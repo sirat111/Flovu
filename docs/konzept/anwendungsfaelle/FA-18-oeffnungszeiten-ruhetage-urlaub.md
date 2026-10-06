@@ -1,7 +1,9 @@
 # FA-18: Öffnungszeiten, Ruhetage und Urlaub pflegen
 
-- **Status:** mit Sirat durchgegangen (Runde 44, 2026-09-22)
-- **Stand:** 2026-09-22
+- **Status:** mit Sirat durchgegangen (Runde 44, 2026-09-22); Querverweis Kreuzverhör K5 (Runde 57, 2026-10-06)
+- **Stand:** 2026-10-06
+
+> **Querverweis Runde 57 (Kreuzverhör K5, [ENTSCHIEDEN Sirat 2026-10-06]):** Die **Tagesgrenze** des Geschäftstags (`tenants.business_day_cutoff`, Standard 04:00, Einstellung je Restaurant — FA-16/FA-20) wird **gegen die hier gepflegten Öffnungsfenster validiert**: Sie darf **nicht in ein Öffnungsfenster** fallen (sonst würde ein Geschäftstag mitten im Betrieb umschlagen). Die Öffnungszeiten aus diesem Fall sind damit auch die Prüfgrundlage für diese Einstellung. → K5 (`tenants.business_day_cutoff`), FA-16, FA-20.
 
 > **Geändert (Runde 29, 2026-09-22, B15):** Es gibt **keinen eigenen Bestellschluss** mehr — **Bestellschluss = Ladenschluss**: solange das Restaurant geöffnet hat, werden Bestellungen angenommen. Das Feld/der Begriff „eigener Bestellschluss" (Runde 13/21) ist damit **gestrichen**. Muss der Laden an einem vollen Abend **früher dicht machen**, ist das ein **Annahmestopp** (FA-23), kein Bestellschluss ([ENTSCHIEDEN Sirat 2026-09-22], Mitschrift Runde 29). **Feiertage/abweichende Einzeltage** werden benötigt (Runde 29).
 

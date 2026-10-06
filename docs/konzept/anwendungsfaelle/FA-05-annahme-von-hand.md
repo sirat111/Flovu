@@ -1,7 +1,9 @@
 # FA-05: Bestellung von Hand annehmen (alle drei Bestellarten)
 
-- **Status:** mit Sirat durchgegangen (Runden 38–39, 2026-09-22)
-- **Stand:** 2026-09-22
+- **Status:** mit Sirat durchgegangen (Runden 38–39, 2026-09-22); Nachtrag Kreuzverhör K5 (Runde 57, 2026-10-06) eingearbeitet
+- **Stand:** 2026-10-06
+
+> **Nachtrag Runde 57 (Kreuzverhör K5, [ENTSCHIEDEN Sirat 2026-10-06]):** **Name bei Mitnehmen ist freiwillig.** Bei **Telefon** (Lieferung/Abholung) bleibt der **Name Pflicht** (Schritt 3, Runde 15). Bei **Mitnehmen am Tresen** ist der Name **freiwillig** — der Aufruf läuft über die **Bestellnummer**. Ob ein Restaurant ihn bei Mitnehmen dennoch verlangt, ist die **Einstellung je Restaurant `tenants.require_name_takeaway`** (Standard: **aus**, Leitlinie „anpassbar je Restaurant", ADR 0019). **Mitnehmen ohne Name und ohne andere Angaben** erzeugt **keine** Kundendaten-Zeile (`order_customer_details`, K5-Beziehung 1:0..1). → K5 (`contact_name` nullable, `tenants.require_name_takeaway`), FA-15 (Übergabe/Nachdruck), FA-20 (Onboarding-Einstellung).
 
 | | |
 |---|---|
@@ -96,6 +98,8 @@
 | FA-05-T12 · Handannahme bei Annahmestopp „gar nichts mehr" (Runde 39) | Annahmestopp „gar nichts mehr" aktiv (FA-23); Annahme legt trotzdem von Hand an | System **warnt**, bietet „trotzdem anlegen"; keine harte Sperre; beim Übersteuern Bestellung Eingegangen **mit Protokolleintrag** (Person, Uhrzeit, Bestellung) | Harte Sperre; stilles Anlegen ohne Warnung; Übersteuern ohne Protokolleintrag | manuell + automatisch |
 | FA-05-T13 · Internet weg (Grenzfall offline) | Verbindung getrennt beim Anlegen | Bestellung landet in Warteschlange, wird nachgespielt (FA-14) | Bestellung verschwindet lautlos | manuell + automatisch |
 | FA-05-T14 · Zwei-Restaurant-Fall | Restaurant A und B, je eigene Speisekarte, gleiche Testrufnummer `+49 30 23125 202` | Bestellung nur bei A sichtbar; B sieht nichts | Übergriff auf fremden Tenant | automatisch |
+| FA-05-T15 · Mitnehmen ohne Name, keine Kundendaten-Zeile (Runde 57) | `require_name_takeaway=false`; Mitnehmen am Tresen, 1 Artikel, kein Name/keine weiteren Angaben erfasst, sofort bar bezahlt | Bestellung Eingegangen, Bestellart Mitnehmen; **keine** `order_customer_details`-Zeile; Aufruf/Übergabe über Bestellnummer | Mitnehmen ohne Name blockieren; leere Kundendaten-Zeile anlegen | manuell + automatisch |
+| FA-05-T16 · Name bei Mitnehmen Pflicht per Einstellung (Runde 57) | `require_name_takeaway=true`; Mitnehmen am Tresen ohne Name | Anlegen erst nach Erfassen des Namens möglich (Einstellung greift); bei Telefon/Lieferung/Abholung ist der Name unabhängig davon Pflicht | Mitnehmen ohne Name trotz aktivierter Einstellung anlegen | automatisch |
 
 ## Rückverfolgung
 
@@ -103,7 +107,7 @@
 - **Zustandsübergänge:** (kein Vorzustand) → **Eingegangen**
 - **Technische Anwendungsfälle:** TU-? (`createOrder`, Verfügbarkeits-/Liefergebietsprüfung, Zuordnung in K7)
 - **Verträge / Events:** `order.created` (K6 noch offen)
-- **Testszenarien:** FA-05-T1 … FA-05-T14 (Tabelle oben)
+- **Testszenarien:** FA-05-T1 … FA-05-T16 (Tabelle oben; T15/T16 aus Runde 57)
 - **Nachbar-Fälle:** FA-03 (Ausnahme Mindestbestellwert **und Ausnahme Liefergebiet** — die KI eskaliert, die Annahme entscheidet hier), FA-06 (Bon), FA-07 (Küche) — **entfällt im Piloten** (keine Küchen-Status), FA-14 (Internet weg), FA-15 (Übergabe/Zahlung), FA-16 (Tagesabschluss Abholung/Mitnehmen), FA-17 (Lieferzonen — Zonen-Lieferzeit/Abhol-Zeitwert auf demselben Raster), FA-23 (Annahmestopp — Handannahme bei „gar nichts mehr" = **Warnung, übersteuerbar**, Runde 39)
 
 ## Offene Fragen

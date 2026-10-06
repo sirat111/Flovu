@@ -1,7 +1,17 @@
 # FA-15: Bestellung wird abgeholt bzw. vor Ort übergeben und bezahlt
 
-- **Status:** mit Sirat durchgegangen (Runden 36–37, 2026-09-22)
-- **Stand:** 2026-09-22
+- **Status:** mit Sirat durchgegangen (Runden 36–37, 2026-09-22); Nachträge Kreuzverhör K3 (Runde 56) und K5 (Runde 57) eingearbeitet
+- **Stand:** 2026-10-06
+
+> **Nachtrag Runde 57 (Kreuzverhör K5, [ENTSCHIEDEN Sirat 2026-10-06]):**
+> - **Mitnehmen ohne Name:** Bei Mitnehmen ist der Name **freiwillig** (Einstellung `tenants.require_name_takeaway`, Standard aus); der Aufruf/die Übergabe läuft dann über die **Bestellnummer**. Ohne Name und ohne andere Angaben gibt es **keine** `order_customer_details`-Zeile — ein (Nach-)Druck zeigt nur Bestellung/Positionen/Summen (K5, FA-05). Bei Abholung nach Anruf bleibt der Name Pflicht.
+> - **`ended_unpaid`-Gründe je Restaurant:** zusätzlich zur festen Grundliste kann ein Restaurant eigene Gründe ergänzen/ausblenden (`tenant_end_reasons`, K5); im Ereignis steht ein **Code** (Grund-Code oder `tenant_end_reason:<id>`), der eigene Freitext getrennt in `order_customer_details.end_reason_note` (≤ 200 Zeichen, Klasse a).
+> → K5 (`contact_name` nullable, 1:0..1, `tenant_end_reasons`, `end_reason_note`), K3.
+
+> **Nachtrag Runde 56 (Kreuzverhör K3, [ENTSCHIEDEN Sirat 2026-10-06]):**
+> - **`ended_unpaid`-Gründe = feste Kategorie, eigener Text getrennt.** Die Auswahl ist eine **feste Liste** (für alle Restaurants gleich): **nicht abgeholt · nicht zustellbar · Kunde verweigert Annahme/Zahlung · Sonstiges.** Eigener Text zusätzlich möglich ⇒ Kategorie `sonstiges`. **Im Ereignis (`order_events`) steht nur die Kategorie**; der eigene Text liegt **getrennt** (Kundendaten der Bestellung, Datenklasse a, max. 200 Zeichen, Hinweis „Bitte keine Namen, Telefonnummern oder Adressen", nie in Logs). Jeder Fall trägt die **Mitarbeiter-/Inhaber-ID (actor, kein Name)**.
+> - **Nicht zustellbar (Lieferung kommt zurück):** Die Annahme setzt `ended_unpaid` mit Grund „nicht zustellbar" — **Schwund, kein Storno, kein neuer Zustand**; ein eigener Weg entsteht erst mit der **Fahrer-App** (ADR 0008).
+> → K3 (Übergangstabelle, Sonderfälle, K3-T3/T5/T7), FA-16 (Zählung je Mitarbeiter), K5 (Freitext-Spalte, Datenklasse a).
 
 | | |
 |---|---|
@@ -87,6 +97,9 @@ Die Bestellarten Abholung und Mitnehmen laufen **nicht** über einen Fahrer und 
 | FA-15-T7 · Nie abgeholt, Annahme bestätigt mit Grund (Runde 36) | wie oben; die **Annahme** bestätigt das Ende ohne Bezahlung mit Pflichtgrund | Bestätigung durch die Annahme möglich; Grund Pflicht; Vorgang protokolliert und im Inhaber-Log sichtbar (ADR 0010) | Ende ohne Grund bestätigen; Vorgang nicht protokollieren | manuell + automatisch |
 | FA-15-T8 · Internet weg beim Kassieren (Grenzfall offline) | Verbindung getrennt bei Schritt 4 | Zahlung/Übergabe in Warteschlange, nach Verbindung übergeben und bezahlt | Datenverlust; doppelte Anwendung | manuell + automatisch |
 | FA-15-T9 · Zwei-Restaurant-Fall | Abhol-Bestellung von Restaurant A; Restaurant B `+49 30 23125 402` hat eigene Tresen-Bestellungen | Nur Bestellungen/Beträge von A sichtbar und kassierbar | Übergriff auf fremden Tenant | automatisch |
+| FA-15-T10 · Nie abgeholt, feste Kategorie + actor (Runde 56) | Abhol-Bestellung nie abgeholt; Annahme beendet mit Kategorie „nicht abgeholt" | `ended_unpaid` mit **Kategorie** + Mitarbeiter-ID (actor); eigenes Ereignis `order.ended_unpaid`, getrennt von Storno | als `cancelled` verbuchen; Grund-Freitext im Ereignis; actor fehlt | manuell + automatisch |
+| FA-15-T11 · Nicht zustellbar (Lieferung kommt zurück) (Runde 56) | Liefer-Bestellung kommt zurück; Annahme setzt `ended_unpaid` Kategorie „nicht zustellbar" | `ended_unpaid` (Schwund); **kein** Storno, **kein** neuer Zustand; eigener Weg erst mit Fahrer-App | als Storno verbuchen; neuen Zustand anlegen | manuell + automatisch |
+| FA-15-T12 · Mitnehmen ohne Name, Übergabe über Bestellnummer (Runde 57) | `require_name_takeaway=false`; Mitnehmen ohne Name, sofort bar bezahlt; Übergabe am Tresen | Aufruf/Übergabe über Bestellnummer; **keine** `order_customer_details`-Zeile; (Nach-)Druck ohne Name/Adresse/Telefon | Name erzwingen; leere Kundendaten-Zeile anlegen | manuell + automatisch |
 
 ## Rückverfolgung
 
@@ -94,7 +107,7 @@ Die Bestellarten Abholung und Mitnehmen laufen **nicht** über einen Fahrer und 
 - **Zustandsübergänge:** **Eingegangen** → beschreibend **„übergeben und bezahlt"** — dieser Weg ist in der festen Kette (`… Fertig → Unterwegs → Geliefert → Abgerechnet`, [FEST 2]) **nicht** vorgesehen (kein „Unterwegs"); Auflösung offen, siehe unten (K3)
 - **Technische Anwendungsfälle:** TU-? (Zahlung/Übergabe erfassen, Kassierung der angemeldeten Person zuordnen; Personenwechsel/Login → K10/Q11; Zuordnung in K7)
 - **Verträge / Events:** `order.handed_over` (Übergabe als fertig markiert), `order.paid`, für das Ende ohne Bezahlung `order.ended_unpaid` (eigenes Ereignis mit Pflichtgrund, getrennt vom Storno; K3, ADR 0015) (Namen vorläufig, K6 noch offen); `payments` (Briefing §5.2)
-- **Testszenarien:** FA-15-T1 … FA-15-T9 (Tabelle oben)
+- **Testszenarien:** FA-15-T1 … FA-15-T12 (Tabelle oben; T10/T11 aus Runde 56, T12 aus Runde 57)
 - **Nachbar-Fälle:** FA-01 (KI-Annahme Abholung/Vorbestellung), FA-05 (Annahme von Hand), FA-06 (Bon: Abholung/Mitnehmen **ein** Exemplar, kein Fahrer-QR; Lieferung zwei Exemplare, ADR 0008), FA-11 (Ändern/Storno), FA-16 (Tagesabschluss Tresen), FA-10 (Abgrenzung Fahrer-Kassensturz — **zurückgestellt**, ADR 0008)
 
 ## Offene Fragen
@@ -103,7 +116,7 @@ Die Bestellarten Abholung und Mitnehmen laufen **nicht** über einen Fahrer und 
 
 > **Beantwortet (Runde 53, K3/ADR 0015):** Eine **Abhol-Bestellung, die nie abgeholt wird**, bleibt in `received`, bis ein Mensch sie am Tagesende (FA-16) bewusst beendet. Der benannte Endzustand ist **`ended_unpaid`** (Ohne Bezahlung beendet) — ein **eigenes** Ende, getrennt vom Storno-Pfad, mit eigenem Ereignis `order.ended_unpaid` und Pflichtgrund ([ENTSCHIEDEN Sirat 2026-09-23], Mitschrift Runde 53). **Keine automatische Statusänderung durch das System.** Offen bleibt nur die **fiskalische** Behandlung → Q3 (Steuerberaterin).
 
-> **Frage an Sirat / architect (K3):** Für Abholung/Mitnehmen gibt es in der festen Zustandskette **keinen** Weg ohne „Unterwegs", und „In Küche"/„Fertig" werden im Piloten nicht von Hand gesetzt. Wie läuft eine solche Bestellung durch das Zustandsmodell (überspringen, eigener Pfad, Zustand getrennt vom Status)? → wird in K3 mit `architect` vorbereitet, Sirat entscheidet.
+> **Beantwortet (K3 abgenommen 2026-10-06):** Abholung/Mitnehmen laufen `received → handed_over` (übergeben und bezahlt); nie abgeholt → `received → ended_unpaid`. Keine Küchen-/„Unterwegs"-Zustände im Piloten (ADR 0015). Siehe `docs/konzept/modelle/zustand-bestellung.md`.
 
 > **Beantwortet (Runde 29 + 31):** Der Papier-Gutschein muss **nicht auf dem Bon** stehen; es reicht, dass der Tresen die **Einlösung bestätigt** (Runde 29). Die Gutscheine werden **nicht tief ins System eingebunden** — **keine** Verwaltung, **keine** Nummern, **keine** Entwertung, **kein** fester Wert im System; **der Inhaber legt die Handhabung selbst fest** ([ENTSCHIEDEN Sirat 2026-09-22], Mitschrift Runde 31). Damit sind die früheren Fragen nach Nummer/Entwertung/festem Wert gegenstandslos. **Bleibt bei Q2:** ob/wie die Einlösung für Kasse/TSE zählt → Steuerberaterin.
 

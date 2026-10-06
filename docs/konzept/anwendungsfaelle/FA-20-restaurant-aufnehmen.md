@@ -1,7 +1,13 @@
 # FA-20: Restaurant aufnehmen (Onboarding)
 
-- **Status:** mit Sirat durchgegangen (Runden 48–49, 2026-09-22) — Reihenfolge als Lesart zu bestätigen
-- **Stand:** 2026-09-22
+- **Status:** mit Sirat durchgegangen (Runden 48–49, 2026-09-22) — Reihenfolge als Lesart zu bestätigen; Nachtrag Kreuzverhör K5 (Runde 57, 2026-10-06) eingearbeitet
+- **Stand:** 2026-10-06
+
+> **Nachtrag Runde 57 (Kreuzverhör K5, [ENTSCHIEDEN Sirat 2026-10-06]):** Drei **Einstellungen je Restaurant mit Standardwert** kommen ins Onboarding (Leitlinie „anpassbar je Restaurant", ADR 0019; Standard gilt, wenn nicht geändert):
+> - **Tagesgrenze `business_day_cutoff`** (Standard **04:00**): ab wann ein neuer Geschäftstag zählt (FA-16). **Validierung:** die Grenze darf **nicht in ein Öffnungsfenster** (FA-18) fallen — wird sie das, lehnt das System sie ab.
+> - **`require_name_takeaway`** (Standard **aus**): ob bei Mitnehmen am Tresen ein Name Pflicht ist (FA-05/FA-15). Bei Telefon/Lieferung/Abholung ist der Name ohnehin Pflicht.
+> - **Eigene Beende-Gründe** (`tenant_end_reasons`, K5): das Restaurant kann die feste Grundliste (Storno/`ended_unpaid`, K3) um **eigene Gründe ergänzen** und **Grundgründe ausblenden** (nicht löschen). Pflege danach durch Inhaber/Annahme.
+> → K5 (`tenants.business_day_cutoff`, `tenants.require_name_takeaway`, `tenant_end_reasons`), FA-16, FA-05/FA-15, FA-18 (Öffnungsfenster-Validierung).
 
 | | |
 |---|---|
@@ -90,6 +96,8 @@ Die folgende **Reihenfolge** ist die **Lesart Jarvis** aus Runde 49 (Sirat hat i
 | FA-20-T6 · Testbestellung wird ausgeblendet (B20) | Startklar-Prüfung erzeugt eine Testbestellung (Testanruf/Testbon) | Testbestellung als **Test markiert**; erscheint **nicht** in Zählungen (FA-22 „Anzahl Bestellungen"), Übersichten und Kasse | Testbestellung als echte Bestellung zählen/anzeigen | manuell + automatisch |
 | FA-20-T7 · Übergabe an Inhaber | Restaurant startklar, Inhaber-Zugang erteilt | Inhaber kann Preise/Öffnungszeiten/Liefergebiet selbst ändern; kann Module/Rufnummer/Steuerdaten **nicht** ändern | Inhaber schaltet Module/Rufnummer | manuell + automatisch |
 | FA-20-T8 · Zwei-Restaurant-Fall | Restaurant A „Musterpizza" und B „Testdöner" (Rufnummer `+49 30 23125 402`) parallel im Onboarding | Jedes Restaurant nur mit eigenen Daten; A sieht nichts von B und umgekehrt | Übergriff auf fremden Tenant | automatisch |
+| FA-20-T9 · Einstellungen mit Standardwert (Runde 57) | Onboarding ohne Änderung der neuen Einstellungen | `business_day_cutoff` = **04:00**, `require_name_takeaway` = **aus**, nur die feste Grundliste der Beende-Gründe aktiv | Einstellung ohne Standardwert lassen; Pflichtfeld erzwingen, wo ein Standard gilt | manuell + automatisch |
+| FA-20-T10 · Tagesgrenze in Öffnungszeit wird abgelehnt (Runde 57) | Restaurant hat ein Öffnungsfenster, das die Uhrzeit der gewählten `business_day_cutoff` enthält | Die Tagesgrenze wird **abgelehnt** (nie stumm); eine Grenze außerhalb aller Öffnungsfenster wird akzeptiert | Grenze innerhalb eines Öffnungsfensters speichern | automatisch |
 
 ## Rückverfolgung
 
@@ -97,7 +105,7 @@ Die folgende **Reihenfolge** ist die **Lesart Jarvis** aus Runde 49 (Sirat hat i
 - **Zustandsübergänge:** Restaurant: (nicht vorhanden) → in Einrichtung → **startklar** (Restaurant-Lebenszyklus, in K3/K9 zu bestätigen; kein Bestell-Zustand)
 - **Technische Anwendungsfälle:** TU-? (Restaurant anlegen, Entitlements setzen, Speisekarten-Import mit Freigabe, Drucker koppeln, Testanruf/Testbon — in K7)
 - **Verträge / Events:** `tenant.created`, `tenant.went_live` (Namen vorläufig, K6 noch offen)
-- **Testszenarien:** FA-20-T1 … FA-20-T8 (Tabelle oben)
+- **Testszenarien:** FA-20-T1 … FA-20-T10 (Tabelle oben; T9/T10 aus Runde 57)
 - **Nachbar-Fälle:** FA-21 (Module/Paket schalten), FA-22 (Überwachung — Testbestellung nicht in „Anzahl Bestellungen"), FA-12 (Speisekarte pflegen — Inhaber/Annahme), FA-17 (Lieferzonen — Inhaber pflegt alle drei Zonenwerte und legt Zonen an; die Annahme ändert nur Lieferzeit/Abholzeit, Runde 20 B11), FA-18 (Öffnungszeiten/Ruhetage/Urlaub/Feiertage — Pflichtpunkt, kein Bestellschluss, Inhaber/Annahme), FA-13 (KI-Annahme ein/aus), FA-19 (Mitarbeiter melden sich zu Schichtbeginn an)
 
 ## Offene Fragen

@@ -1,7 +1,18 @@
 # FA-11: Bestellung ändern oder stornieren
 
-- **Status:** mit Sirat durchgegangen (Runden 40–41, 2026-09-22)
-- **Stand:** 2026-09-22
+- **Status:** mit Sirat durchgegangen (Runden 40–41, 2026-09-22); Nachträge Kreuzverhör K3 (Runde 56) und K5 (Runde 57) eingearbeitet
+- **Stand:** 2026-10-06
+
+> **Nachtrag Runde 57 (Kreuzverhör K5, [ENTSCHIEDEN Sirat 2026-10-06]):** Zwei Präzisierungen zur Modellierung:
+> - **Änderung = neue Fassung, nichts überschrieben.** Jede Änderung (`order.amended`) legt eine **neue Fassung** der Positionen an (`order_items.revision` ab 1, `orders.current_revision`) — bestehende Positionen werden **nie** überschrieben/gelöscht (GoBD-Lesart, append-only). Bon, Summe und Abschluss nutzen die **gültige** Fassung. Kopfänderungen (Bestellart, Liefergebühr, Summen) stehen als Ereignis mit **alter/neuer Summe (von/nach)** im Protokoll. Das deckt sich mit der bisherigen Regel „neues Ereignis, nichts überschrieben" — K5 benennt jetzt das konkrete Modell. Die Änderungsfunktion baut **AP-023** (nach den Scheiben AP-017…022).
+> - **Storno-Gründe je Restaurant anpassbar.** Die feste Grund-Liste (Runde 56) gilt für jedes Restaurant (Literal-Union); zusätzlich kann ein Restaurant **eigene Gründe ergänzen** und **Grundgründe ausblenden** (nicht löschen) — Tabelle `tenant_end_reasons` (K5). Im Ereignis steht nur ein **Code** (Grund-Code oder `tenant_end_reason:<id>`), der eigene Freitext getrennt in `order_customer_details.end_reason_note` (≤ 200 Zeichen, Klasse a).
+> → K5 (`order_items.revision`/`current_revision`, `tenant_end_reasons`, `end_reason_note`), K3 (Pflichtgrund-Sonderfall).
+
+> **Nachtrag Runde 56 (Kreuzverhör K3, [ENTSCHIEDEN Sirat 2026-10-06]):** Drei Präzisierungen zu diesem Fall:
+> - **Storno-Gründe = feste Kategorie, eigener Text getrennt.** Die Grund-Auswahl bei `cancelled` ist eine **feste Liste** (für alle Restaurants gleich): Kunde hat abgesagt · Fehleingabe/doppelt angelegt · Artikel nicht lieferbar · Restaurant kann nicht liefern · **Reklamation (nur Inhaber, aus Endzustand)** · Sonstiges. Eigener Text ist zusätzlich möglich ⇒ Kategorie `sonstiges`. **Im Ereignis (`order_events`) steht nur die Kategorie**; der eigene Text wird **getrennt** gespeichert (Kundendaten der Bestellung, Datenklasse a, max. 200 Zeichen, Hinweis „Bitte keine Namen, Telefonnummern oder Adressen", nie in Logs). Jeder Storno trägt die **Mitarbeiter-/Inhaber-ID (actor, kein Name)**. *Präzisiert die frühere Formulierung „Auswahl, Beispiele nicht abschließend" — die Kategorie-Liste ist jetzt abschließend, der Freitext fängt den Rest.*
+> - **Storno aus einem Endzustand (`delivered`/`handed_over`, nur Inhaber) ist nur bis zum Tagesabschluss des Fälligkeitstags möglich.** Danach ist der Tag zu, die Bestellung bleibt. Spätere Kulanz läuft außerhalb des Systems; später ein eigener Vorgang „Erstattung", **kein** nachträglicher Storno. Steuerliche Bestätigung → Q3.
+> - **Bestellartwechsel (3d) nur offen + unbezahlt.** Der Wechsel Lieferung ↔ Abholung ist eine Änderung (`order.amended`, **kein** Statuswechsel), **solange die Bestellung offen (`received`) und keine Zahlung erfasst** ist. Server rechnet neu; Abholung→Lieferung kann **als typisiertes Ergebnis abgelehnt** werden (Zone/Mindestbestellwert). Für die **Endübergänge zählt die aktuelle Bestellart**.
+> → K3 (Übergangstabelle, Sonderfälle, K3-T8/T9/T10/T13/T14), K5 (Freitext-Spalte, Datenklasse a).
 
 | | |
 |---|---|
@@ -117,6 +128,13 @@
 | FA-11-T19 · Nachbestellung nach bezahltem Mitnehmen | Bestellung `#A-09` Mitnehmen, bereits bezahlt; Kunde will noch ein Getränk | **Neue** Bestellung angelegt (FA-05); die bezahlte `#A-09` bleibt unverändert; keine Nachzahlung daran | Nachzahlung an die bezahlte Bestellung hängen | manuell + automatisch |
 | FA-11-T20 · Neue Adresse außerhalb aller Zonen (Grenzfall) | Bestellung Lieferung, Annahme ändert auf Adresse außerhalb aller Zonen | System **warnt**; Annahme darf als **Ausnahme** speichern; **Liefergebühr von Hand**, **Lieferzeit aus dem 15-Minuten-Raster**; Übersteuern **protokolliert** (Person, Zeit, Bestellung) | Adresse außerhalb still als lieferbar behandeln; Speichern hart blockieren; Lieferzeit frei tippen | manuell + automatisch |
 | FA-11-T21 · Zwei-Restaurant-Fall | Bestellung `#A-03` bei Restaurant A; Inhaber von B `+49 30 23125 402` versucht Storno | B kann A nicht stornieren/ändern; A sieht nichts von B | Restaurant B ändert/storniert Bestellung von A | automatisch |
+| FA-11-T22 · Storno-Grund feste Kategorie, actor protokolliert (Runde 56) | Annahme storniert `#A-02` mit Kategorie „Kunde hat abgesagt" | `order.cancelled` trägt **nur die Kategorie** + Mitarbeiter-ID (actor, kein Name); kein Grund-Freitext im Ereignis | Freitext ins Ereignis schreiben; actor fehlt | automatisch |
+| FA-11-T23 · Eigener Storno-Text ⇒ Kategorie `sonstiges`, Text getrennt (Runde 56) | Annahme tippt eigenen Grund „Doppelbestellung vom selben Kunden" | Ereignis-Kategorie `sonstiges`; Text **getrennt** gespeichert (Datenklasse a, max. 200 Zeichen); Text **nicht** im Ereignis/Log | Text ins Ereignis/Log; > 200 Zeichen zulassen | manuell + automatisch |
+| FA-11-T24 · Storno aus Endzustand nach Tagesabschluss abgelehnt (Runde 56) | `#A-05` in `delivered`, Fälligkeitstag bereits abgeschlossen; Inhaber versucht Storno | Storno **abgelehnt** (Tag zu), nie stumm; Bestellung bleibt; Verweis auf späteren Vorgang „Erstattung" | Storno nach Abschluss durchführen | automatisch |
+| FA-11-T25 · Storno aus Endzustand vor Abschluss (Inhaber, Reklamation) | `#A-06` in `handed_over` am selben, noch offenen Geschäftstag; Inhaber storniert mit Kategorie „Reklamation" | Storno wirksam (nur Inhaber), actor-ID + Kategorie protokolliert; fiskalisch → Q3 | Annahme storniert aus Endzustand; Reklamation durch die Annahme | manuell + automatisch |
+| FA-11-T26 · Bestellartwechsel nach erfasster Zahlung abgelehnt (Runde 56) | bezahltes Mitnehmen `#A-09` (`paid` in `received`), Wechsel auf Lieferung versucht | Wechsel **abgelehnt** (nur offen + keine Zahlung erfasst), nie stumm | Wechsel nach erfasster Zahlung zulassen | automatisch |
+| FA-11-T27 · Änderung erzeugt Fassung 2, Fassung 1 bleibt (Runde 57) | Bestellung `#A-11` (Fassung 1: 2 Pizza); Kunde ergänzt eine 3. Pizza | Positionen als **Fassung 2** angelegt, `orders.current_revision=2`; **Fassung 1 bleibt** unverändert erhalten (append-only); Bon/Summe/Abschluss nutzen Fassung 2; `order.amended` trägt alte/neue Summe | Fassung 1 überschreiben/löschen; Summe aus alter Fassung nehmen | manuell + automatisch |
+| FA-11-T28 · eigener Storno-Grund je Restaurant / ausgeblendeter Grundgrund (Runde 57) | Restaurant hat eigenen `cancelled`-Grund in `tenant_end_reasons` und blendet „Artikel nicht lieferbar" aus; Annahme storniert mit dem eigenen Grund | Ereignis trägt `tenant_end_reason:<id>` (kein Freitext); der ausgeblendete Grundgrund ist **nicht wählbar**; alte Ereignisse mit dessen Code bleiben lesbar | ausgeblendeten Grund anbieten; Freitext ins Ereignis schreiben | manuell + automatisch |
 
 ## Rückverfolgung
 
@@ -124,7 +142,7 @@
 - **Zustandsübergänge:** Änderung: **kein** Statuswechsel (Bestellung bleibt im bisherigen Status, neues Ereignis). Storno: bisheriger Status → **Storno-Pfad** (eigener protokollierter Pfad, in K3 zu modellieren)
 - **Technische Anwendungsfälle:** TU-? (Bestellung bearbeiten als Ereignis, neuen Bon als „geändert" erzeugen, Storno-Befehl mit Inhaber-Recht, Neuberechnung im Kern; Zuordnung in K7)
 - **Verträge / Events:** vorläufig `order.amended` (mit neuem Bestandteil), Nachdruck als geänderter Bon, `order.cancelled` (mit Grund) auf dem Storno-Pfad — **kein Storno-Bon und keine eigene Storno-Anzeige**; der Storno wird über die **Bestellübersicht / das Log** sichtbar (FA-06) (Namen vorläufig, K6 noch offen); Neuberechnung im Kern
-- **Testszenarien:** FA-11-T1 … FA-11-T21 (Tabelle oben)
+- **Testszenarien:** FA-11-T1 … FA-11-T28 (Tabelle oben; T22–T26 aus Runde 56, T27/T28 aus Runde 57)
 - **Nachbar-Fälle:** FA-03 (KI übergibt Änderungs-/Stornowunsch an Menschen), FA-05 (Bestellung von Hand), FA-06 (Bon / geänderter Bon / **kein Storno-Bon, Storno sichtbar im Log** / zwei Liefer-Exemplare / Nachdruck), FA-08 (Fahrer kassiert — App-Betrag maßgeblich; **zurückgestellt**, gilt erst mit der Fahrer-App), FA-09 (nicht zustellbar — **zurückgestellt**), K3 (Storno-Pfad im Zustandsmodell)
 - **Vorgemerkte Anforderung — Tagesübersicht für den Inhaber (Mitschrift Runde 16):** Der Inhaber sieht je Tag, **was wann bestellt** wurde, ob alles in Ordnung ist, und **was wann von welchem Kollegen geändert/storniert** wurde. „Löschen" gibt es nicht — sichtbar werden Änderungen, entfernte Positionen und Stornos mit **Person und Uhrzeit** aus dem unveränderlichen **Ereignisprotokoll** ([FEST 6], Briefing §2.6). Bisher in keinem Fall abgebildet; **kein** neuer Fall angelegt — Kandidat für einen eigenen Fall oder Teil des Inhaber-Bereichs (K10). Die Änderungs-/Storno-Ereignisse dieses Falls (FA-11) sind die Datenquelle dafür.
 
@@ -142,7 +160,7 @@
 
 > **Frage an Sirat / Steuerberaterin (Q3):** Die **fiskalische** Seite eines Storno nach Zahlung bleibt offen: **Teilstorno**, Storno nach Lieferung, Erstattung, Signaturzeitpunkt, was mit bereits bezahlten Bestellungen buchhalterisch passiert. (open-questions.md Q3; hier nicht gelöst.)
 
-> **Frage an architect (K3):** Der Storno-Pfad ist im Briefing „eigener protokollierter Pfad" (§5.3), aber im Zustandsmodell **nicht modelliert**. Wie fügt sich Storno in die feste Kette `Eingegangen → In Küche → Fertig → Unterwegs → Geliefert → Abgerechnet` ([FEST 2]) ein?
+> **Beantwortet (K3 abgenommen 2026-10-06, Runde 56):** Der Storno-Pfad ist im Zustandsmodell **modelliert** — `received → cancelled` (Annahme vor Zahlung, sonst nur Inhaber) und `delivered`/`handed_over → cancelled` (nur Inhaber, **nur bis zum Tagesabschluss des Fälligkeitstags**), jeweils als eigenes Ereignis `order.cancelled` mit Kategorie und actor-ID. Siehe `docs/konzept/modelle/zustand-bestellung.md`.
 
 ## Nicht Teil dieses Anwendungsfalls
 

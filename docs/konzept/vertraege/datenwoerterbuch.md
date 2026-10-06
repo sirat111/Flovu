@@ -1,6 +1,6 @@
 # K5 · Datenwörterbuch für den Piloten-Durchstich
 
-- **Status:** Entwurf — Gegenlesen DB + Compliance 2026-09-23 eingearbeitet; **Datenklassen entschieden (ADR 0016); Runde 54 eingearbeitet (Options-/Varianten-Modell, keine geplanten Preise); Runde 55 eingearbeitet (variantenlose Artikel → jeder Artikel mind. eine Variante/Standardvariante, `base_price_cents` entfällt); Durchgang mit Sirat erfolgt (Runden 54–55)**; Kreuzverhör und Abnahme stehen aus; offene Entscheidungen: siehe Fragen · **Paket:** AP-007 · **Skill:** `konzept-vertraege`
+- **Status:** **abgenommen (2026-10-06, Kreuzverhör Runde 57, Sirat)** — mit **vier ausdrücklichen Vorbehalten**, die AP-017 **nicht** blockieren: S1 (brutto + `tax_cents`), Q2 (`collected_*` statt `payments`/TSE), A1–A6 (Löschfristen/Einwilligung), A4 (Gesundheitsdaten im Notizfeld). Historie: Gegenlesen DB + Compliance 2026-09-23; Datenklassen entschieden (ADR 0016); Runde 54 (Options-/Varianten-Modell, keine geplanten Preise); Runde 55 (variantenlose Artikel, `base_price_cents` entfällt); Durchgang mit Sirat (Runden 54–55); **Kreuzverhör Runde 57 (2026-10-06) eingearbeitet (Fassungen/`revision`, Geschäftstag + Tagesgrenze, `tenant_end_reasons`, Grund-Freitext, Name bei Mitnehmen nullable; Leitlinie „anpassbar je Restaurant", ADR [0019](../../decisions/0019-anpassbar-je-restaurant.md))** · **Paket:** AP-007 · **Skill:** `konzept-vertraege`
 - **Zweck:** Je Tabelle jedes Feld mit Typ, Pflicht, **Datenklasse** und Herkunft. Gehört zum ER-Diagramm ([../modelle/er-durchstich.md](../modelle/er-durchstich.md)); dort stehen Beziehungen und Kardinalitäten.
 - **Maßgeblich in der Konzeptphase ist diese Datei.** Sobald Code entsteht, wird daraus ein Zod-Schema in `packages/schemas`; ab dann ist das Schema maßgeblich und diese Datei verweist nur darauf. Nie beides pflegen.
 
@@ -11,7 +11,8 @@
 - **`tenant_id`** (Kennung, Pflicht) trägt **jede** Tabelle mit Verweis auf `tenants(id)`; unten nur dort einzeln genannt, wo es der Klarheit dient. Klasse folgt der Tabelle. Bei der Übersetzung wird `tenant_id not null` **und** die RLS-Policy je Tabelle in **derselben** Migration gesetzt — ausdrücklich auch in `menu_categories/items/options/variants/option_variant_prices` (DB 1.6).
 - **Fremdschlüssel:** Jede `Kennung`, die auf eine andere Tabelle desselben Tenants verweist (`menu_id`, `category_id`, `item_id`, `order_id`, `customer_id`, `zone_id`, `shift_id`, `device_id`, `collected_by`, `known_place_id` …), referenziert **zusammengesetzt `(tenant_id, id)`** auf ein zusammengesetztes Unique/PK der Elterntabelle (Skill `fluvo-multi-tenant`, DB 1.1). Ausnahme: die tenant-agnostischen Lookup-Schlüssel (`devices.token_hash`, `voice_calls.provider_call_id`, `voice_agents`), die **global** eindeutig sind (DB 1.4/1.5).
 - **Geld:** `Cents` (Ganzzahl). Rundung an **einer** Stelle im Kern; Währung EUR als Annahme (Single-Currency, DB 4.3).
-- **Bestellzustände** werden hier **nicht** festgelegt — `orders.status` und `tenants.status` sind Platzhalter, Verweis auf **K3** ([../modelle/zustand-bestellung.md](../modelle/zustand-bestellung.md)).
+- **Bestellzustände:** `orders.status` ist **kein Platzhalter mehr** — es trägt die in **K3** abgenommene String-Literal-Union `received \| delivered \| handed_over \| ended_unpaid \| cancelled` (aus dem Zod-Schema; **kein** DB-`ENUM`, Textspalte ggf. mit CHECK, per Migration erweiterbar; „offen/terminal" als abgeleitete Mengen im Kern). Nur `tenants.status` (Restaurant-Lebenszyklus) bleibt Platzhalter → **K9/FA-20**. ([../modelle/zustand-bestellung.md](../modelle/zustand-bestellung.md)).
+- **Leitlinie „anpassbar je Restaurant" ([ENTSCHIEDEN Sirat 2026-10-06], Runde 57, ADR 0019):** Was sich je Restaurant unterscheidet, ist eine **Einstellung je Restaurant mit Standardwert**, nicht fest verdrahtet. Hier: `tenants.business_day_cutoff` (Standard 04:00), `tenants.require_name_takeaway` (Standard false), `tenant_end_reasons` (eigene Gründe).
 - **Konkrete Löschfristen:** [OFFEN] Q10 (Anwalt). Vorläufig genannte Werte (z. B. 12 Monate) stehen unter Vorbehalt.
 
 ---
@@ -26,10 +27,12 @@
 | `name` | Text | ja | c | FA-20 | Name des Restaurants. |
 | `timezone` | Text | ja | c | DB 6.1 | **IANA-Zeitzone** (z. B. `Europe/Berlin`). Trägt jede Tagesgrenze, Öffnungsprüfung (`opening_hours`), Vorbestellung (`requested_time`), Annahmestopp-Ende und Tagesabschluss. Ohne sie sind diese Zeiten nicht korrekt interpretierbar. |
 | `entitlements` | JSON | ja | c | [FEST 5], FA-21 | Aktive Module, KI-Paket, Minutenkontingent, Overflow-Modus. Per Zod typisiert; Upsell = Flag umlegen. |
-| `status` | Status-Liste | ja | c | FA-20/21, Q13(f) | **Platzhalter → K3** (Lebenszyklus des Restaurants: in Einrichtung / startklar / gesperrt). Hier nicht festgelegt. |
+| `status` | Status-Liste | ja | c | FA-20/21, Q13(f) | **Platzhalter → K9/FA-20** (Lebenszyklus des Restaurants: in Einrichtung / startklar / gesperrt). Hier nicht festgelegt. |
 | `payment_options` | Status-Liste | ja | c | FA-01 (Runde 51) | Zahlungsmöglichkeit bei Lieferung als Stammdatum: `nur_bar` \| `bar_und_karte`. Die KI sagt es in der Zusammenfassung an. *Ob der Fahrer des Piloten Karte kann → Fakt, vor Pilotstart erfragen (FA-01).* |
 | `large_order_threshold` | Zahl | nein | c | FA-01 9b (Runde 51) | Schwelle „Großbestellung" als **Artikelanzahl**, je Restaurant, im Onboarding gesetzt, änderbar. |
 | `pickup_time_minutes` | Zahl | nein | c | FA-17 | Abhol-Zeitwert („Abholung in ca. X Minuten"), 10er-Raster (10…60). |
+| `business_day_cutoff` | Uhrzeit | ja | c | FA-16 (Runde 57) | **Tagesgrenze** des Geschäftstags, **Standard 04:00** in `timezone`: alles davor zählt zum **Vortag**. Einstellung je Restaurant (Leitlinie, ADR 0019). **Validierung:** darf **nicht in ein Öffnungsfenster** (`opening_hours`) fallen. Eine spätere Änderung verschiebt **bestehende** Bestellungen nicht (`orders.business_date` ist fix gesetzt). |
+| `require_name_takeaway` | Ja/Nein | ja | c | FA-05/FA-15 (Runde 57) | Ob bei **Mitnehmen** am Tresen ein Name Pflicht ist. **Standard `false`** (freiwillig, Aufruf über Bestellnummer). Bei Telefon/KI, Lieferung und Abholung ist der Name ohnehin Pflicht (unabhängig von dieser Einstellung). Einstellung je Restaurant (Leitlinie, ADR 0019). |
 | `created_at` | Zeitpunkt | ja | c | — | Anlage. |
 
 > **Kein Feld** für Wechselgeld-Start / Anfangsbestand — Wechselgeld liegt außerhalb des Systems (ADR 0012). Steuerdaten/TSE-Einrichtung: Betreiber-Sache, im Piloten-Durchstich nicht modelliert (Q2, Q5).
@@ -207,6 +210,18 @@
 | `auto_end_at` | Zeitpunkt | ja | c | FA-23 (Runde 42) | Automatisches Ende beim Ladenschluss des Tages. |
 | `ended_at` / `ended_by` | Zeitpunkt / Kennung | nein | c | FA-23 | Manuelles Ende. |
 
+### `tenant_end_reasons` — restaurant-eigene Beende-Gründe · Klasse c
+
+> **Neu (Runde 57, [ENTSCHIEDEN Sirat 2026-10-06]).** Die **feste Grundliste** der Gründe (K3, Runde 56) gilt für **jedes** Restaurant und ist im Schema eine **Literal-Union** (nicht in dieser Tabelle doppelt gehalten — keine zweite Wahrheit). Diese Tabelle trägt nur die **restaurant-eigenen** Abweichungen: eigene Gründe **ergänzen** und Grundgründe **ausblenden** (nicht löschen). Im Ereignis (`order_events`) steht nur ein **Code** — ein Grund-Code aus der Literal-Union **oder** ein Verweis auf den eigenen Grund (`tenant_end_reason:<id>`), **nie Freitext**. Übergreifende (tenantübergreifende) Auswertung zählt eigene Gründe als „sonstiges (restaurant-eigen)". Alte Ereignisse bleiben lesbar, auch wenn ein Grund später ausgeblendet wird. Der **eigene getippte Text** bleibt getrennt (Klasse a) in `order_customer_details.end_reason_note`.
+
+| Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
+|---|---|---|---|---|---|
+| `id` | Kennung | ja | c | — | — |
+| `applies_to` | Status-Liste | ja | c | K3 (Runde 57) | `cancelled` \| `ended_unpaid` — für welchen Endübergang der Grund gilt. |
+| `label` | Text | ja | c | K3 (Runde 57) | Anzeigetext (eigener Grund) bzw. abweichender Anzeigetext. **Betrieblich, keine Personendaten** (Bedienführung/`redact`). |
+| `base_code` | Text | nein | c | K3 (Runde 57) | **null** bei einem eigenen Grund; bei einem **ausgeblendeten Grundgrund** trägt die Zeile dessen Grund-Code aus der Literal-Union. `unique (tenant_id, base_code) where base_code is not null` (ein Grundgrund wird je Restaurant höchstens einmal übersteuert). |
+| `is_active` | Ja/Nein | ja | c | K3 (Runde 57) | `false` blendet den Grund aus (nicht mehr wählbar). Grundgründe werden nur **ausgeblendet, nie gelöscht**; eigene Gründe werden ebenfalls deaktiviert statt gelöscht, damit alte Ereignisse lesbar bleiben. |
+
 ---
 
 ## Kunden (Stammdaten, nur mit Einwilligung)
@@ -247,9 +262,11 @@
 | `id` | Kennung | ja | b | — | — |
 | `order_number` | Text | ja | b | FA-06, DB 1.2 | Bestellnummer, auf dem Bon. **`unique (tenant_id, order_number)`**, Vergabe per **je-Tenant-Zähler** — nie globaler Serial (verrät Fremdvolumen). |
 | `order_type` | Status-Liste | ja | b | FA-01/05 (ADR 0010) | `delivery` \| `pickup` \| `takeaway`. „Hier essen" ist im Piloten gestrichen (läuft über die bestehende Kasse). |
-| `status` | Status-Liste | ja | b | [FEST 4] | **Platzhalter → K3.** Hier **nicht** festgelegt (inkl. benannter Enden „nie abgeholt", „nicht zustellbar", Merkmal „quittiert"). |
+| `status` | Status-Liste | ja | b | [FEST 4], K3 | **K3-Literal-Union** `received \| delivered \| handed_over \| ended_unpaid \| cancelled` (aus dem Zod-Schema; **kein** DB-`ENUM`, Textspalte ggf. mit CHECK, per Migration erweiterbar). „offen/terminal" als abgeleitete Mengen `OPEN_STATES`/`TERMINAL_STATES` an **einer** Stelle im Kern, nicht an Einzelwerte gebunden. Merkmal „quittiert" ist **kein** Status (K3). |
+| `current_revision` | Zahl | ja | b | FA-11 (Runde 57) | Zeigt auf die **gültige Positions-Fassung** in `order_items` (ab **1**). Jede Änderung (`order.amended`) erhöht sie; Bon, Summe und Abschluss nutzen diese Fassung. `order_items` wird **nie** überschrieben (Fassungen, siehe dort). |
+| `business_date` | Datum | ja | b | FA-16 (Runde 57) | **Geschäftstag**, bei der Anlage **fest** aus der Fälligkeit gesetzt: **Sofort** = Anlagezeitpunkt, **Vorbestellung** = Wunschzeit — in `tenants.timezone` mit der Tagesgrenze `tenants.business_day_cutoff` (Standard 04:00; alles davor zählt zum Vortag). Tagesabschluss, Sperre (nur fällige `received`, K3) und Auswertung (FA-16) arbeiten **nur** mit `business_date`. Eine spätere Änderung der Tagesgrenze verschiebt bestehende Werte **nicht**. Ändert sich die Wunschzeit einer **offenen** Vorbestellung (`order.amended`), wird `business_date` per Änderungsereignis neu gesetzt — nur solange offen. |
 | `is_preorder` | Ja/Nein | ja | b | FA-01 3b | Vorbestellung, auch auf dem Bon gekennzeichnet. |
-| `requested_time` | Zeitpunkt | nein | b | FA-01/05 | Wunschzeit bei Vorbestellung; nur gegen Öffnungsfenster geprüft. |
+| `requested_time` | Zeitpunkt | nein | b | FA-01/05 | Wunschzeit bei Vorbestellung; nur gegen Öffnungsfenster geprüft. Bestimmt bei Vorbestellungen das `business_date`. |
 | `is_test` | Ja/Nein | ja | b | FA-20 (B20) | Testbestellung — aus Zählung/Kasse ausgeblendet. Ob eine Testbestellung an die TSE darf → **Frage S2 (Steuerberaterin)**, C B13 / Q2. |
 | `channel` | Text | ja | b | createOrder | `voice` \| `manual` — nur Information fürs Event, Logik verzweigt nicht danach ([FEST 3]). |
 | `acknowledged` | Ja/Nein | ja | b | FA-06 (Runde 34/35) | Quittiert? KI-Bestellung druckt erst nach Quittierung (2-Min-Notdruck); Handannahme gilt als direkt quittiert. Ob eigener Zustand oder Merkmal → K3. |
@@ -273,17 +290,18 @@
 
 | Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
 |---|---|---|---|---|---|
-| `order_id` | Kennung | ja | a | — | 1:1 zu `orders` (Primär- und Fremdschlüssel). |
+| `order_id` | Kennung | ja | a | — | **1:0..1** zu `orders` (Primär- und Fremdschlüssel). **Keine Zeile** bei Mitnehmen **ohne Name und ohne andere Angaben** (Runde 57) — dann hat die Bestellung keine personenbezogenen Felder. |
 | `customer_id` | Kennung | nein | a | FA-01, DB 5.2 | Verweis auf Stammkunde, falls vorhanden. **`ON DELETE SET NULL`**, wenn der Stammkunde nach Frist entfällt. |
-| `contact_name` | Text | ja | a | FA-01 (Runde 15) | KI fragt immer nach dem Namen. |
+| `contact_name` | Text | **nein** | a | FA-01 (Runde 15), FA-05/15 (Runde 57) | **Nullable (Runde 57):** Pflicht bei **Telefon/KI**, **Lieferung** und **Abholung** (KI/Annahme fragen immer nach dem Namen); bei **Mitnehmen** am Tresen **freiwillig** (Aufruf über Bestellnummer), Pflicht nur wenn `tenants.require_name_takeaway = true`. Die Pflicht ist eine **Validierung im Kern** je Bestellart/Einstellung, nicht als NOT-NULL in der Spalte. |
 | `contact_phone` | Text | nein | a | FA-01 (Runde 15), C B8 | Steht auf dem Bon (Fahrer braucht sie), **E.164-normalisiert**. Fehlt sie beim Anruf, fragt die KI nach. Kann **ohne** `customers`-Zeile existieren (Kunde sagte „Nein") — Auskunft/Löschung per Rufnummer müssen daher direkt über dieses Feld greifen, nicht nur über `customers` (C B8). |
 | `note` | Text | nein | a | FA-01 (Runde 51), C B10 | **Freies Notizfeld je Bestellung** — Anweisung an Küche/Fahrer, steht auf dem Bon. Reine Weitergabe, **keine** kostenpflichtigen Wünsche. Kann Namen Dritter oder Gesundheitsdaten (Art. 9) enthalten: **nie** in `order_events`, Logs, Sentry, URLs oder an den Voice-Anbieter (in `redact`-Liste); nur Bon + Küche/Fahrer. Die KI **erfragt keine Gesundheitsdaten** aktiv (K4). Länge → K8. LLM-Ausgabe ist Daten, keine Anweisung. Behandlung genannter Gesundheitsdaten → **Frage A4 (Anwalt)**. |
+| `end_reason_note` | Text | nein | a | K3/FA-11/15 (Runde 57) | **Eigener Grund-Freitext** bei Storno/`ended_unpaid`, wenn der Mensch Kategorie `sonstiges`/einen eigenen Grund wählt. **Höchstens 200 Zeichen**, Hinweis an der Eingabe „Bitte keine Namen, Telefonnummern oder Adressen". **Nie** in `order_events`, Logs, Sentry, URLs oder an den Voice-Anbieter (in `redact`-Liste). Im Ereignis steht nur der **Code** (`sonstiges` bzw. `tenant_end_reason:<id>`). Wird mit der Zeile gelöscht (Löschfrist wie die übrigen a-Felder). |
 | `delivery_street` / `_house_number` / `_postal_code` | Text | nein | a | FA-01 (Runde 51) | Strukturierte, **eingefrorene** Lieferadresse (nur `delivery`). |
 | `delivery_city_district` | Text | nein | a | FA-01 (Runde 51) | Ort/Ortsteil, eigenes Feld. |
 | `delivery_floor` | Text | nein | a | FA-01 (Runde 51) | Stockwerk, eigenes Feld. |
 | `known_place_id` | Kennung | nein | a | FA-24 | Statt Adresse ein bekannter Lieferort. |
 
-> **Löschung (DB 5.2, C-Antwort 2):** Diese Zeile wird nach Frist (Q10) **ganz gelöscht** (nicht in-place pseudonymisiert — `contact_name` ist NOT NULL); `orders`, `order_items`, `order_events` bleiben als Beleg (Briefing §5.2). Ein **Bon-Nachdruck nach der Löschung** zeigt Bestellung, Positionen und Summen, **ohne** Name/Adresse/Telefon (Belegfunktion, DB 5.3).
+> **Löschung (DB 5.2, C-Antwort 2):** Diese Zeile wird nach Frist (Q10) **ganz gelöscht** (nicht in-place pseudonymisiert); `orders`, `order_items`, `order_events` bleiben als Beleg (Briefing §5.2). **Beziehung 1:0..1 (Runde 57):** Bei **Mitnehmen ohne Name und ohne andere Angaben** existiert diese Zeile von vornherein **nicht** — dann gibt es nichts zu löschen, und der Bon-(Nach)druck zeigt ohnehin nur Bestellung/Positionen/Summen. Ein **Bon-Nachdruck nach der Löschung** (bzw. ohne Zeile) zeigt Bestellung, Positionen und Summen, **ohne** Name/Adresse/Telefon (Belegfunktion, DB 5.3).
 > **Achtung Papier:** Das gedruckte Stations-Exemplar des Liefer-Bons trägt dieselben Personendaten und liegt **außerhalb** dieser Löschung → Q20 (Aufbewahrung/Vernichtung, Einweisung FA-20).
 
 ### `order_items` — Positionen (eingefroren) · Klasse b
@@ -292,6 +310,8 @@
 |---|---|---|---|---|---|
 | `id` | Kennung | ja | b | — | — |
 | `order_id` | Kennung | ja | b | FA-01 | — |
+| `revision` | Zahl | ja | b | FA-11 (Runde 57) | **Fassung** der Positionen, ab **1**. Jede Änderung (`order.amended`) legt eine **neue** Fassung an; die gültige ist `orders.current_revision`. **Append-only:** bestehende Zeilen werden **nie** überschrieben/gelöscht (GoBD-Lesart). |
+| `position_no` | Zahl | ja | b | FA-11 (Runde 57) | Positionsnummer **innerhalb** der Fassung. Eindeutigkeit: `unique (tenant_id, order_id, revision, position_no)`. |
 | `item_name_snapshot` | Text | ja | b | §5.2 | **Eingefrorener** Artikeltext — hängt nie an der aktuellen Karte. |
 | `variant_name_snapshot` | Text | nein | b | FA-12 (Runde 54/55) | **Eingefrorene** gewählte Größe/Variante (z. B. „klein"). Bleibt bei einem variantenlosen Artikel (Standardvariante) leer — die Position bezieht ihren Preis trotzdem aus der Variante. Der Preis steht in `unit_price_cents`. |
 | `quantity` | Zahl | ja | b | FA-01 | — |
@@ -301,6 +321,8 @@
 | `options_snapshot` | JSON | nein | b | FA-01/12 (Runde 51/54), DB 4.2 | Gewählte Extras mit **eingefrorenem** Aufpreis (vom Server je gewählter Variante aus `menu_option_variant_prices` aufgelöst). **Festes Zod-Schema:** je Eintrag `name` (Text) + `surcharge_cents` (Cents), sodass `line_total = (unit_price + Σ surcharge) × quantity` prüfbar bleibt (DB 4.2). |
 | `line_total_cents` | Cents | ja | b | FA-01 | Positionssumme. |
 
+> **Fassungen statt Überschreiben (Runde 57, [ENTSCHIEDEN Sirat 2026-10-06]):** `order_items` ist **append-only**. Eine Bestelländerung überschreibt/löscht **keine** Position, sondern legt eine **neue Fassung** an (`revision = current_revision + 1`, Positionen neu durchnummeriert); `orders.current_revision` wird erhöht. **Bon, Summe und Abschluss** lesen immer `where revision = orders.current_revision`. Die Kopfänderung selbst (z. B. Bestellartwechsel, Liefergebühr) trägt alte/neue Summe (von/nach) im `order.amended`-Payload (ohne Personendaten). **GoBD-Lesart:** jede Fassung bleibt als Beleg erhalten. Die Änderungsfunktion wird in **AP-023** gebaut (nach den Scheiben AP-017…022); das Modell sieht sie jetzt vor. *Hinweis Laufzeitrolle:* Auf `order_items` sind im Piloten nur `INSERT`/`SELECT` nötig — wie bei `order_events` kann `UPDATE`/`DELETE` für `fluvo_app` entzogen werden (Durchsetzung der Append-only-Regel; Detail K6/Migration).
+
 ### `order_events` — Ereignisprotokoll (append-only) · Klasse b
 
 | Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
@@ -309,7 +331,7 @@
 | `seq` | Zahl | ja | b | DB 2.1 | **Sequenz je Bestellung** (`bigint`/`BIGSERIAL` oder `order_seq`). Bestimmt die Reihenfolge deterministisch — **nie** über `occurred_at` allein (zwei Events mit gleichem Zeitstempel). |
 | `order_id` | Kennung | nein | b | [FEST 7] | Optional — auch Ereignisse ohne Bestellbezug (z. B. Kassenabschluss, Menü-Änderung, Einwilligung ohne Order). |
 | `type` | Status-Liste | ja | b | K6 | Ereignisart; Katalog in **K6**. Vorläufig: `order.created`, `order.acknowledged`, `order.changed`, `order.cancelled`, `counter.shift_settled`, **`consent.recorded`, `consent.revoked`** … |
-| `payload` | JSON | nein | b | Skill `konzept-vertraege` | **Ohne Personendaten** — nur IDs und betriebliche Werte. Storno-Grund ist eine Kategorie, kein Freitext mit Personenbezug. Beim Einwilligungs-Nachweis: **Fragetext-Version**, Antwort **Ja/Nein** — **ohne Name/Rufnummer/Audio**. |
+| `payload` | JSON | nein | b | Skill `konzept-vertraege` | **Ohne Personendaten** — nur IDs und betriebliche Werte. **Storno/`ended_unpaid`-Grund ist ein Code** (Grund-Code aus der Literal-Union **oder** `tenant_end_reason:<id>`), **nie** der eigene Freitext (der steht in `order_customer_details.end_reason_note`, Klasse a). Bei `order.amended`: Fassungsnummer sowie alte/neue Summe (**von/nach**), kein Personenbezug. Beim Einwilligungs-Nachweis: **Fragetext-Version**, Antwort **Ja/Nein** — **ohne Name/Rufnummer/Audio**. |
 | `actor` | Text | ja | b | fluvo-core-domain, DB 2.4 | Reine ID: `user:<id>` \| `device:<id>` \| `voice` \| `system`. Für das Inhaber-Log (wer, was, wann). **Kein FK** (Referenzintegrität bewusst nicht erzwungen — für Klasse b als reine ID akzeptabel). |
 | `idempotency_key` | Text | nein | b | fluvo-core-domain, DB 2.2 | Doppelte/Offline-Aktionen (FA-01 13a, doppelte Quittierung FA-06 4c) werden wirkungslos. **Partieller Unique:** `unique (tenant_id, idempotency_key) where idempotency_key is not null`. |
 | `occurred_at` | Zeitpunkt | ja | b | — | — |
