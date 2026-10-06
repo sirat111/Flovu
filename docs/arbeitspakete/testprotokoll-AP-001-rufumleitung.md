@@ -257,6 +257,26 @@ Den Piloten erst verlassen, wenn der Kontrollanruf sauber ist. Eine vergessene U
 |---|---|
 | Kosten für Umleitung auf der Rechnung | |
 
+## Plan B — Testnummer bei der Plattform ist nicht rechtzeitig fertig (ergänzt 2026-09-24)
+
+Stufe 1 braucht für eine deutsche Ortsnetznummer oft 1–3 Tage Prüfung. Ist sie am Termin nicht freigeschaltet, **Ziel der Umleitung = eigenes Handy C** (deutsche Mobilnummer, kein Auslandsziel). Dann trotzdem machen: A, B (Anzeige der Nummer auf Handy C statt im Dashboard), C, D, D2, D3, D5, E.
+**Was Plan B nicht klärt:** ob die Plattform (Retell) die Nummer genauso anzeigt wie Handy C. Das wird später mit der Testnummer zu Hause (Stufe 2) nachgeholt, ohne erneuten Termin beim Piloten. Im Ergebnis ausdrücklich als „nur mit Handy C geprüft" kennzeichnen.
+
+## Stufe 4 — Außerdem vor Ort erfragen (ergänzt 2026-09-24)
+
+Keine Entscheidungen — nur Fakten aufnehmen. Quellen: Q25, Q26, FA-18, Fragen an die Steuerberaterin.
+
+| # | Frage an den Piloten | Wofür | Antwort |
+|---|---|---|---|
+| 1 | Nimmt der Fahrer Kartenzahlung an der Tür an? | Q25a, Zusammenfassung der KI | |
+| 2 | Welche Sprachen sprechen die Anrufer (außer Deutsch, Englisch)? Ungefährer Anteil? | Q25b, Testanrufe K4 | |
+| 3 | Öffnungszeiten inkl. Mittagspause bestätigen — weichen sie von den öffentlichen Angaben ab? | FA-18, Q15 | |
+| 4 | Wie werden Extras bepreist — hängt der Aufpreis von der Größe ab? Ein, zwei Beispiele notieren | Q26, FA-12 | |
+| 5 | Welches Kassensystem mit TSE läuft im Gastraum (Hersteller)? | Steuerberaterin, Frage 1 | |
+| 6 | Hat das Restaurant eine eigene Steuerberatung, die wir einbeziehen dürfen? | Steuerberaterin, Hinweis zu 1–5 | |
+| 7 | Welcher Bon-Drucker steht heute da (Modell)? Netzwerkanschluss vorhanden? | AP-002 (R2) | |
+| 8 | Aktuelle Speisekarte als Foto/PDF mitnehmen | Q5 (Prompt-Größe), FA-12 | |
+
 ---
 
 ## Ergebnisse lesen
