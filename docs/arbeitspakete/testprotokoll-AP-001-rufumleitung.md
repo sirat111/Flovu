@@ -268,16 +268,29 @@ Keine Entscheidungen — nur Fakten aufnehmen. Quellen: Q25, Q26, FA-18, Fragen 
 
 | # | Frage an den Piloten | Wofür | Antwort |
 |---|---|---|---|
-| 1 | Nimmt der Fahrer Kartenzahlung an der Tür an? | Q25a, Zusammenfassung der KI | |
-| 2 | Welche Sprachen sprechen die Anrufer (außer Deutsch, Englisch)? Ungefährer Anteil? | Q25b, Testanrufe K4 | |
-| 3 | Öffnungszeiten inkl. Mittagspause bestätigen — weichen sie von den öffentlichen Angaben ab? | FA-18, Q15 | |
-| 4 | Wie werden Extras bepreist — hängt der Aufpreis von der Größe ab? Ein, zwei Beispiele notieren | Q26, FA-12 | |
-| 5 | Welches Kassensystem mit TSE läuft im Gastraum (Hersteller)? | Steuerberaterin, Frage 1 | |
-| 6 | Hat das Restaurant eine eigene Steuerberatung, die wir einbeziehen dürfen? | Steuerberaterin, Hinweis zu 1–5 | |
-| 7 | Welcher Bon-Drucker steht heute da (Modell)? Netzwerkanschluss vorhanden? | AP-002 (R2) | |
-| 8 | Aktuelle Speisekarte als Foto/PDF mitnehmen | Q5 (Prompt-Größe), FA-12 | |
+| 1 | Nimmt der Fahrer Kartenzahlung an der Tür an? | Q25a, Zusammenfassung der KI | Nein — nur bar |
+| 2 | Welche Sprachen sprechen die Anrufer (außer Deutsch, Englisch)? Ungefährer Anteil? | Q25b, Testanrufe K4 | Ausschließlich Deutsch und Englisch |
+| 3 | Öffnungszeiten inkl. Mittagspause bestätigen — weichen sie von den öffentlichen Angaben ab? | FA-18, Q15 | Bestätigt — keine Abweichung |
+| 4 | Wie werden Extras bepreist — hängt der Aufpreis von der Größe ab? Ein, zwei Beispiele notieren | Q26, FA-12 | Ja, Aufpreis hängt von der Größe ab (bestätigt Runde 54) |
+| 5 | Welches Kassensystem mit TSE läuft im Gastraum (Hersteller)? | Steuerberaterin, Frage 1 | Nicht angegeben (Sirat: für fluvo nicht relevant) — für Q2/Steuerberaterin weiter offen |
+| 6 | Hat das Restaurant eine eigene Steuerberatung, die wir einbeziehen dürfen? | Steuerberaterin, Hinweis zu 1–5 | Nein |
+| 7 | Welcher Bon-Drucker steht heute da (Modell)? Netzwerkanschluss vorhanden? | AP-002 (R2) | Android-Handgerät (POS-Terminal, Android 13 / 8.1, 4G) mit eingebautem 58-mm-Thermodrucker, Scanner, NFC — **kein** Netzwerk-Bondrucker; Modell nicht genauer bekannt |
+| 8 | Aktuelle Speisekarte als Foto/PDF mitnehmen | Q5 (Prompt-Größe), FA-12 | Liegt bei Sirat vor (nicht im Repo — vertraulich) |
 
 ---
+
+## Ergebnis Termin 2026-09-25 (nachgetragen 2026-10-06, Angaben Sirat)
+
+| Punkt | Ergebnis |
+|---|---|
+| Durchgeführt mit | **Plan B** — Umleitung bei Nichtmelden auf eigenes Handy (Handy C), nicht auf die Plattform-Testnummer |
+| Nummer des Anrufers am Ziel angezeigt? | **Ja**, vollständig (Kriterium 2 — **nur mit Handy C geprüft**) |
+| Zeit bis zur Umleitung | ca. **5 Sekunden** (Kriterium 3); ob kürzer/länger einstellbar: nicht berichtet |
+| Besetzt-Umleitung (D), gleichzeitige Anrufe (D2), Sofort-Umleitung (D3), Umschalten im Alltag (D5) | **nicht berichtet** — offen |
+| Anbieter/Anschlussart (Kriterium 1) | **nicht berichtet** — offen |
+| Aufräumen (E) | nicht berichtet |
+
+**Noch offen:** Stufe 2 zu Hause — Anzeige der Anrufernummer bei der Voice-Plattform selbst (`from_number`), sobald die Testnummer freigeschaltet ist.
 
 ## Ergebnisse lesen
 

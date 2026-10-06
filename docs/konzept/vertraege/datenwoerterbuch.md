@@ -1,6 +1,6 @@
 # K5 · Datenwörterbuch für den Piloten-Durchstich
 
-- **Status:** **abgenommen (2026-10-06, Kreuzverhör Runde 57, Sirat)** — mit **vier ausdrücklichen Vorbehalten**, die AP-017 **nicht** blockieren: S1 (brutto + `tax_cents`), Q2 (`collected_*` statt `payments`/TSE), A1–A6 (Löschfristen/Einwilligung), A4 (Gesundheitsdaten im Notizfeld). Historie: Gegenlesen DB + Compliance 2026-09-23; Datenklassen entschieden (ADR 0016); Runde 54 (Options-/Varianten-Modell, keine geplanten Preise); Runde 55 (variantenlose Artikel, `base_price_cents` entfällt); Durchgang mit Sirat (Runden 54–55); **Kreuzverhör Runde 57 (2026-10-06) eingearbeitet (Fassungen/`revision`, Geschäftstag + Tagesgrenze, `tenant_end_reasons`, Grund-Freitext, Name bei Mitnehmen nullable; Leitlinie „anpassbar je Restaurant", ADR [0019](../../decisions/0019-anpassbar-je-restaurant.md))** · **Paket:** AP-007 · **Skill:** `konzept-vertraege`
+- **Status:** **abgenommen (2026-10-06, Kreuzverhör Runde 57, Sirat)** — mit **vier ausdrücklichen Vorbehalten**, die AP-017 **nicht** blockieren: S1 (brutto + `tax_cents`), Q2 (`collected_*` statt `payments`/TSE), A1–A6 (Löschfristen/Einwilligung), A4 (Gesundheitsdaten im Notizfeld). **Nachträge Runde 62/63 (2026-10-06, FA-15/FA-16) eingearbeitet:** neue Tabelle **`business_day_closings`** (Tagesabschluss durch den Inhaber); `orders.collected_late` (Nachtrag nach Ausfall); `cash_settlements.expected_voucher_cents`/`voucher_count` (Gutschein-Zeile je Mitarbeiter). **Nachträge Runde 59–61 (2026-10-06) eingearbeitet:** `menu_items.archived_at`/`menu_options.archived_at` (Runde 59); `delivery_zone_areas` + `zone_time_overrides` (Runde 60); `opening_hours` über Mitternacht (Runde 61). **Nachtrag Runde 58 (2026-10-06, Kreuzverhör FA-05) eingearbeitet** (Felder `orders.quoted_minutes`/`confirmed_minutes`; Tenant-Einstellungen Zeitraster/Vorbestellungs-Hervorhebung/Tresen-Zahlarten; `order.acknowledged` trägt die gewählte Zeit; **Befund** `acknowledged` Ja/Nein vs. 3-Wert-Merkmal). Historie: Gegenlesen DB + Compliance 2026-09-23; Datenklassen entschieden (ADR 0016); Runde 54 (Options-/Varianten-Modell, keine geplanten Preise); Runde 55 (variantenlose Artikel, `base_price_cents` entfällt); Durchgang mit Sirat (Runden 54–55); **Kreuzverhör Runde 57 (2026-10-06) eingearbeitet (Fassungen/`revision`, Geschäftstag + Tagesgrenze, `tenant_end_reasons`, Grund-Freitext, Name bei Mitnehmen nullable; Leitlinie „anpassbar je Restaurant", ADR [0019](../../decisions/0019-anpassbar-je-restaurant.md))** · **Paket:** AP-007 · **Skill:** `konzept-vertraege`
 - **Zweck:** Je Tabelle jedes Feld mit Typ, Pflicht, **Datenklasse** und Herkunft. Gehört zum ER-Diagramm ([../modelle/er-durchstich.md](../modelle/er-durchstich.md)); dort stehen Beziehungen und Kardinalitäten.
 - **Maßgeblich in der Konzeptphase ist diese Datei.** Sobald Code entsteht, wird daraus ein Zod-Schema in `packages/schemas`; ab dann ist das Schema maßgeblich und diese Datei verweist nur darauf. Nie beides pflegen.
 
@@ -12,7 +12,7 @@
 - **Fremdschlüssel:** Jede `Kennung`, die auf eine andere Tabelle desselben Tenants verweist (`menu_id`, `category_id`, `item_id`, `order_id`, `customer_id`, `zone_id`, `shift_id`, `device_id`, `collected_by`, `known_place_id` …), referenziert **zusammengesetzt `(tenant_id, id)`** auf ein zusammengesetztes Unique/PK der Elterntabelle (Skill `fluvo-multi-tenant`, DB 1.1). Ausnahme: die tenant-agnostischen Lookup-Schlüssel (`devices.token_hash`, `voice_calls.provider_call_id`, `voice_agents`), die **global** eindeutig sind (DB 1.4/1.5).
 - **Geld:** `Cents` (Ganzzahl). Rundung an **einer** Stelle im Kern; Währung EUR als Annahme (Single-Currency, DB 4.3).
 - **Bestellzustände:** `orders.status` ist **kein Platzhalter mehr** — es trägt die in **K3** abgenommene String-Literal-Union `received \| delivered \| handed_over \| ended_unpaid \| cancelled` (aus dem Zod-Schema; **kein** DB-`ENUM`, Textspalte ggf. mit CHECK, per Migration erweiterbar; „offen/terminal" als abgeleitete Mengen im Kern). Nur `tenants.status` (Restaurant-Lebenszyklus) bleibt Platzhalter → **K9/FA-20**. ([../modelle/zustand-bestellung.md](../modelle/zustand-bestellung.md)).
-- **Leitlinie „anpassbar je Restaurant" ([ENTSCHIEDEN Sirat 2026-10-06], Runde 57, ADR 0019):** Was sich je Restaurant unterscheidet, ist eine **Einstellung je Restaurant mit Standardwert**, nicht fest verdrahtet. Hier: `tenants.business_day_cutoff` (Standard 04:00), `tenants.require_name_takeaway` (Standard false), `tenant_end_reasons` (eigene Gründe).
+- **Leitlinie „anpassbar je Restaurant" ([ENTSCHIEDEN Sirat 2026-10-06], Runde 57/58, ADR 0019):** Was sich je Restaurant unterscheidet, ist eine **Einstellung je Restaurant mit Standardwert**, nicht fest verdrahtet, und wird **nur vom Inhaber** geändert (Rechte K9/FA-20). Hier: `tenants.business_day_cutoff` (Standard 04:00), `tenants.require_name_takeaway` (Standard false), `tenant_end_reasons` (eigene Gründe); **Runde 58:** `tenants.delivery_time_step_minutes`/`_max_minutes` (Standard 15/120), `tenants.pickup_time_step_minutes`/`_max_minutes` (Standard 10/60), `tenants.preorder_highlight_minutes` (Standard 30), `tenants.counter_payment_methods` (Standard nur `bar`).
 - **Konkrete Löschfristen:** [OFFEN] Q10 (Anwalt). Vorläufig genannte Werte (z. B. 12 Monate) stehen unter Vorbehalt.
 
 ---
@@ -30,7 +30,13 @@
 | `status` | Status-Liste | ja | c | FA-20/21, Q13(f) | **Platzhalter → K9/FA-20** (Lebenszyklus des Restaurants: in Einrichtung / startklar / gesperrt). Hier nicht festgelegt. |
 | `payment_options` | Status-Liste | ja | c | FA-01 (Runde 51) | Zahlungsmöglichkeit bei Lieferung als Stammdatum: `nur_bar` \| `bar_und_karte`. Die KI sagt es in der Zusammenfassung an. *Ob der Fahrer des Piloten Karte kann → Fakt, vor Pilotstart erfragen (FA-01).* |
 | `large_order_threshold` | Zahl | nein | c | FA-01 9b (Runde 51) | Schwelle „Großbestellung" als **Artikelanzahl**, je Restaurant, im Onboarding gesetzt, änderbar. |
-| `pickup_time_minutes` | Zahl | nein | c | FA-17 | Abhol-Zeitwert („Abholung in ca. X Minuten"), 10er-Raster (10…60). |
+| `pickup_time_minutes` | Zahl | nein | c | FA-17, FA-01 | Abhol-Zeitwert („Abholung in ca. X Minuten"); die KI nennt ihn als ca.-Zeit (FA-01, Runde 58). |
+| `delivery_time_step_minutes` | Zahl | ja | c | FA-05 (Runde 58) | **Schrittweite** des Liefer-Zeitrasters, **Standard 15**. Einstellung je Restaurant, nur Inhaber (ADR 0019). |
+| `delivery_time_max_minutes` | Zahl | ja | c | FA-05 (Runde 58) | **Obergrenze** des Liefer-Zeitrasters, **Standard 120** (2 Std). Nur Inhaber. |
+| `pickup_time_step_minutes` | Zahl | ja | c | FA-05 (Runde 58) | **Schrittweite** des Abhol-Zeitrasters, **Standard 10**. Nur Inhaber. |
+| `pickup_time_max_minutes` | Zahl | ja | c | FA-05 (Runde 58) | **Obergrenze** des Abhol-Zeitrasters, **Standard 60**. Nur Inhaber. |
+| `preorder_highlight_minutes` | Zahl | ja | c | FA-05 (Runde 58) | Wie viele Minuten **vor der Wunschzeit** eine heute fällige Vorbestellung am Annahme-Bildschirm **hervorgehoben** wird, **Standard 30**. Nur Inhaber. |
+| `counter_payment_methods` | Status-Liste | ja | c | FA-05/FA-15 (Runde 58) | Welche **Zahlarten am Tresen** angeboten werden (Abholung/Mitnehmen). **Standard `["bar"]`** („nur bar"); `karte` erst nach Klärung **Q2** (Steuerberaterin). Nur Inhaber. |
 | `business_day_cutoff` | Uhrzeit | ja | c | FA-16 (Runde 57) | **Tagesgrenze** des Geschäftstags, **Standard 04:00** in `timezone`: alles davor zählt zum **Vortag**. Einstellung je Restaurant (Leitlinie, ADR 0019). **Validierung:** darf **nicht in ein Öffnungsfenster** (`opening_hours`) fallen. Eine spätere Änderung verschiebt **bestehende** Bestellungen nicht (`orders.business_date` ist fix gesetzt). |
 | `require_name_takeaway` | Ja/Nein | ja | c | FA-05/FA-15 (Runde 57) | Ob bei **Mitnehmen** am Tresen ein Name Pflicht ist. **Standard `false`** (freiwillig, Aufruf über Bestellnummer). Bei Telefon/KI, Lieferung und Abholung ist der Name ohnehin Pflicht (unabhängig von dieser Einstellung). Einstellung je Restaurant (Leitlinie, ADR 0019). |
 | `created_at` | Zeitpunkt | ja | c | — | Anlage. |
@@ -104,6 +110,7 @@
 | `tax_rate` | Status-Liste | ja | c | Briefing §5.2, FA-12 | Steuersatz je Artikel (LMIV/Steuer). Nur Inhaber ändert, mit Warnung + Protokoll. Wertliste offen (Steuersätze DE). |
 | `allergens` | JSON | nein | c | Briefing §5.2, FA-12 | Allergen-Kennzeichnung (LMIV). Änderung nur Inhaber, mit Warnung + Protokoll. |
 | `available` | Ja/Nein | ja | c | FA-12 (B12) | „momentan aus" = `false`. Kein automatisches Zurücksetzen; von Hand wieder einschalten. |
+| `archived_at` | Zeitpunkt | nein | c | FA-12 (Runde 59) | **„Entfernen" = archivieren** (Runde 59). `null` = aktiv; gesetzt = archiviert: Größen/Preise/Aufpreise **bleiben**, aber Karten-Abfragen für KI/Website/Annahme filtern `archived_at is not null` **heraus**. **Wiederherstellen** (auf `null` setzen) darf **nur der Inhaber**; endgültig gelöscht wird nichts. Archivieren durch die Annahme steht im Inhaber-Protokoll. Archivieren/Wiederherstellen als `order_events`-/Protokoll-Ereignis. |
 | `sort_order` | Zahl | nein | c | FA-12 | — |
 
 > **Kein `base_price_cents` mehr (Runde 55).** `menu_items` trägt **keinen** Preis: Weil **jeder Artikel mindestens eine Variante** hat (ein Artikel ohne Größe genau eine **Standardvariante**, Runde 55), kommt der Preis **immer** aus `menu_item_variants.price_cents`. Ein Grundpreis am Artikel wäre eine **zweite Preis-Wahrheit** neben der Variante (Regel 9 „eine Speisekarte") und ist deshalb entfernt ([ENTSCHIEDEN Sirat 2026-09-23]). „Ohne Preis wird nichts angelegt" bleibt — der Preis liegt jetzt an der (Standard-)Variante.
@@ -116,6 +123,7 @@
 | `id` | Kennung | ja | c | — | — |
 | `item_id` | Kennung | ja | c | FA-12 | Extra zu einem Gericht (z. B. „extra Zwiebeln"). |
 | `name` | Text | ja | c | FA-01/FA-12 (Runde 51) | — |
+| `archived_at` | Zeitpunkt | nein | c | FA-12 (Runde 59) | Wie `menu_items.archived_at`: „Entfernen" = archivieren (Aufpreise bleiben), aus KI/Website/Annahme ausgefiltert, Wiederherstellen nur durch den Inhaber. |
 | `sort_order` | Zahl | nein | c | FA-12 | Reihenfolge. |
 
 > **Kein `surcharge_cents` mehr an `menu_options` (Runde 54).** Der Aufpreis eines Extras ist **größenabhängig** und liegt je Paar (Extra × Variante) in `menu_option_variant_prices` ([ENTSCHIEDEN Sirat 2026-09-23]).
@@ -154,12 +162,38 @@
 | Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
 |---|---|---|---|---|---|
 | `id` | Kennung | ja | c | — | — |
-| `name` | Text | ja | c | FA-17 (B18) | Zone als **Ortsteil/Stadtteil**, nicht als gezeichnete Fläche. Zuordnung Adresse→Ortsteil per Geocoder (Q6). |
-| `delivery_time_minutes` | Zahl | nein | c | FA-17 | Lieferzeit, **15er-Raster** (15…120). Fehlt sie: KI nennt „ca. eine Stunde" + Hinweis an die Annahme (nie still). |
+| `name` | Text | ja | c | FA-17 (B18) | Zone als **Ortsteil/Stadtteil**, nicht als gezeichnete Fläche. Zuordnung Adresse→Zone **deterministisch** über `delivery_zone_areas` (Runde 60), nicht per Geocoder. |
+| `delivery_time_minutes` | Zahl | nein | c | FA-17 | **Dauerwert** der Lieferzeit, Raster (Standard 15…120, je Restaurant einstellbar, Runde 58/60). Eine **Tagesüberschreibung** der Annahme liegt getrennt in `zone_time_overrides` (Runde 60). Fehlt der Wert: KI nennt „ca. eine Stunde" + Hinweis an die Annahme (nie still). |
 | `delivery_fee_cents` | Cents | nein | c | FA-17 | Liefergebühr. Fehlt sie: kein Standard, KI übergibt an Mensch (FA-03). |
 | `min_order_cents` | Cents | nein | c | FA-17 (B17) | Mindestbestellwert auf den **Warenwert** (ohne Liefergebühr). Fehlt er: kein Standard, KI übergibt. |
 
-> Geometrie/PostGIS-Grenzen der Zone: **offen** (Q6), im Durchstich nicht als Feld modelliert.
+> Geometrie/PostGIS-Grenzen der Zone: **bewusst nicht** modelliert (Runde 60) — die Zone wird über die PLZ-/Ortsteil-Liste `delivery_zone_areas` bestimmt; der Geocoder (Q6) dient nur Existenzprüfung/Ortsteil-Ergänzung.
+
+### `delivery_zone_areas` — PLZ/Ortsteile einer Zone · Klasse c
+
+> **Neu (Runde 60, [ENTSCHIEDEN Sirat 2026-10-06]).** Jede Zone besteht aus einer **Liste von PLZ und/oder Ortsteil-Namen**; der Server bestimmt damit **deterministisch** die Zone einer strukturierten Adresse (PLZ + Ortsteil). **Keine PLZ/Ortsteil-Kombination darf zwei Zonen desselben Tenants gehören** — sonst wird der Treffer explizit als „mehrdeutig" behandelt (KI übergibt FA-03, Annahme wählt FA-05). Radius/gezeichnete Fläche als weitere Beschreibungsart: später (ADR 0019).
+
+| Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
+|---|---|---|---|---|---|
+| `id` | Kennung | ja | c | — | — |
+| `zone_id` | Kennung | ja | c | FA-17 (Runde 60) | Verweis auf `delivery_zones` (zusammengesetzt `(tenant_id, id)`). |
+| `postal_code` | Text | ja | c | FA-17 (Runde 60) | PLZ. |
+| `district` | Text | nein | c | FA-17 (Runde 60) | Ortsteil-Name, **nullable** (Zone nur über PLZ definierbar). |
+
+> **Eindeutigkeit:** `unique (tenant_id, postal_code, district)` (NULL-sicher, z. B. per Ausdruck/`coalesce` oder partiellem Index), damit dieselbe PLZ/Ortsteil-Kombination höchstens einer Zone je Tenant gehört. Echter Mehrfachtreffer → „mehrdeutig", nichts raten.
+
+### `zone_time_overrides` — Tagesüberschreibung der Zeitwerte · Klasse c
+
+> **Neu (Runde 60, [ENTSCHIEDEN Sirat 2026-10-06]).** Die **Annahme** darf die **Zonen-Lieferzeit** oder den **Abhol-Zeitwert** **nur für den laufenden Geschäftstag** ändern; der **Inhaber** ändert dagegen den **Dauerwert** (in `delivery_zones` bzw. `tenants.pickup_time_minutes`). Diese Tabelle hält die Tagesüberschreibung **getrennt vom Dauerwert**. Beim Lesen wird auf `business_date` gefiltert; **kein Rücksetz-Job nötig** — der „Rücksprung" zur Tagesgrenze ist bloß das Fehlen eines Satzes für den neuen Geschäftstag.
+
+| Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
+|---|---|---|---|---|---|
+| `id` | Kennung | ja | c | — | — |
+| `zone_id` | Kennung | nein | c | FA-17 (Runde 60) | Zone, deren Lieferzeit heute überschrieben wird. **`null` = Abhol-Zeitwert** des Restaurants. |
+| `business_date` | Datum | ja | c | FA-17 (Runde 60) | Geschäftstag, für den die Überschreibung gilt (Tagesgrenze `tenants.business_day_cutoff`). `unique (tenant_id, zone_id, business_date)` (NULL-sicher für den Abholwert). |
+| `override_minutes` | Zahl | ja | c | FA-17 (Runde 60) | Der heute geltende Zeitwert (aus dem Raster). |
+| `set_by` | Kennung | ja | c | FA-17 (Runde 60) | Annahme-Person (Verweis `users`). |
+| `set_at` | Zeitpunkt | ja | c | FA-17 (Runde 60) | Für Hinweis/Protokoll. |
 
 ### `known_delivery_places` — bekannte Lieferorte · Klasse a
 
@@ -185,9 +219,9 @@
 | Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
 |---|---|---|---|---|---|
 | `id` | Kennung | ja | c | — | — |
-| `weekday` | Zahl | ja | c | FA-18 | 0–6. **Mehrere Zeilen je Tag** (Mittagspause). |
+| `weekday` | Zahl | ja | c | FA-18 | 0–6, der **Beginntag** des Fensters. **Mehrere Zeilen je Tag** (Mittagspause). Die feste Wochenregel ändert **nur der Inhaber** (Runde 61); datierte Ausnahmen (auch durch die Annahme) in `closures`. |
 | `open_time` | Uhrzeit | ja | c | FA-18 | — |
-| `close_time` | Uhrzeit | ja | c | FA-18, FA-23 | Ladenschluss = auch Ende eines Annahmestopps und Bestellschluss (kein eigenes Bestellschluss-Feld, Runde 29). |
+| `close_time` | Uhrzeit | ja | c | FA-18, FA-23 | Ladenschluss = auch Ende eines Annahmestopps und Bestellschluss (kein eigenes Bestellschluss-Feld, Runde 29). **Runde 61:** ist `close_time < open_time`, geht das Fenster **über Mitternacht** (gleichwertig ein Merkmal `ends_next_day`) und gehört zum **Beginntag** `weekday`; Ruhetag/Urlaub/Feiertag des Beginntags wirken auf die ganze Spanne. **Validierung:** `tenants.business_day_cutoff` darf **in kein** Fenster fallen. |
 
 ### `closures` — Ruhetage / Urlaub / Feiertage · Klasse c
 
@@ -269,7 +303,9 @@
 | `requested_time` | Zeitpunkt | nein | b | FA-01/05 | Wunschzeit bei Vorbestellung; nur gegen Öffnungsfenster geprüft. Bestimmt bei Vorbestellungen das `business_date`. |
 | `is_test` | Ja/Nein | ja | b | FA-20 (B20) | Testbestellung — aus Zählung/Kasse ausgeblendet. Ob eine Testbestellung an die TSE darf → **Frage S2 (Steuerberaterin)**, C B13 / Q2. |
 | `channel` | Text | ja | b | createOrder | `voice` \| `manual` — nur Information fürs Event, Logik verzweigt nicht danach ([FEST 3]). |
-| `acknowledged` | Ja/Nein | ja | b | FA-06 (Runde 34/35) | Quittiert? KI-Bestellung druckt erst nach Quittierung (2-Min-Notdruck); Handannahme gilt als direkt quittiert. Ob eigener Zustand oder Merkmal → K3. |
+| `acknowledged` | Ja/Nein | ja | b | FA-06 (Runde 34/35) | Quittiert? KI-Bestellung druckt erst nach Quittierung (2-Min-Notdruck); Handannahme gilt als direkt quittiert. **Befund (Runde 58, nicht still gelöst):** K3 führt „quittiert" als **3-Wert** (unquittiert / quittiert / **unquittiert gedruckt**); ein Ja/Nein bildet den dritten Wert **nicht** ab (er steckt heute nur in `print_jobs.status=unacked_print`/`triggered_by=timeout`). **Vorschlag:** durch Status-Literal-Union ersetzen (`pending \| acknowledged \| printed_unacknowledged`). Entscheidung K5/K6 mit `architect`. |
+| `quoted_minutes` | Zahl | nein | b | FA-01/FA-06 (Runde 58) | **Von der KI genannte** ca.-Zeit (Minuten) — aus der Zonen-Lieferzeit bzw. `pickup_time_minutes`. Am Annahme-Bildschirm vorausgewählt/markiert; der **2-Minuten-Notdruck** druckt diese Zeit. Leer bei Handannahme (keine KI-Ansage) und bei Vorbestellung (Zeit = `requested_time`). |
+| `confirmed_minutes` | Zahl | nein | b | FA-05/FA-06 (Runde 58) | **Bestätigte/gewählte** Zeit (Minuten): bei KI-Bestellungen die beim Quittieren per Zeitknopf gewählte, bei Handannahme die beim Anlegen gewählte. Steht auf dem Bon. Leer bei Vorbestellung (Zeit = `requested_time`). Wert aus dem Raster (`tenants.*_time_step/_max_minutes`); **kein Freitext**. |
 | `delivery_zone_id` | Kennung | nein | b | FA-17 | Zone der Lieferung (bei `delivery`). |
 | `subtotal_cents` | Cents | ja | b | FA-01/17 | **Warenwert** (Artikel ohne Gebühr) — Basis der Mindestbestellwert-Prüfung. Server rechnet ([FEST 8]). |
 | `delivery_fee_cents` | Cents | nein | b | FA-17 | Liefergebühr (bei Lieferung). Außerhalb aller Zonen von Hand (FA-05). |
@@ -280,7 +316,8 @@
 | `shift_id` | Kennung | nein | b | FA-16, DB 7.2 | Schicht, in der kassiert wurde (Verweis `staff_shifts`). Macht den Abschluss je Mitarbeiter zu `sum … where shift_id = X` — **kein Zeitfenster-Join**, sauber indizierbar. |
 | `collected_at` | Zeitpunkt | nein | b | FA-16, DB 7.2 | Zeitpunkt des Kassierens am Tresen (Fallback/Prüfung, wenn `shift_id` fehlt). |
 | `collected_cash_cents` | Cents | nein | b | FA-15/16 | Bar kassierter Anteil am Tresen. Summe je Person/Schicht = Soll im Abschluss. |
-| `collected_voucher_cents` | Cents | nein | b | FA-15 (Runde 29/31) | Per Papier-Gutschein beglichener Anteil — zählt **nicht** ins zurückzugebende Bargeld. Keine Gutschein-Verwaltung. |
+| `collected_voucher_cents` | Cents | nein | b | FA-15 (Runde 29/31) | Per Papier-Gutschein beglichener Anteil — zählt **nicht** ins zurückzugebende Bargeld. Keine Gutschein-Verwaltung. Fließt in die **Gutschein-Zeile** des Abschlusses je Mitarbeiter (`cash_settlements.expected_voucher_cents`/`voucher_count`, Runde 62); die Mitarbeiter-ID der Einlösung ist `collected_by`. |
+| `collected_late` | Ja/Nein | nein | b | FA-15 4d (Runde 62) | **Nachgetragen nach Ausfall.** `true`, wenn die Bestellung während eines Internetausfalls am Tresen übergeben/bezahlt und erst **nach** dem Ausfall **bewusst** abgeschlossen wurde (kein stilles Puffern, FA-15 4d). Im Abschluss (FA-16) als „nachgetragen nach Ausfall" sichtbar. Die **tatsächliche** und die **erfasste** Zeit stehen im `order.handed_over`-Payload (personenfrei); ob zusätzlich eine eigene Spalte `collected_effective_at` nötig ist → K6. Neu auf Papier angenommene Bestellungen werden **nicht** nachgetragen (FA-14). |
 | `created_at` | Zeitpunkt | ja | b | createOrder | — |
 
 > **Kein Personenbezug in `orders`** (Klasse b). Name, Rufnummer, Adresse und Notiz stehen in `order_customer_details` (a), damit die Löschung dort greift und der Beleg bleibt.
@@ -328,14 +365,15 @@
 | Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
 |---|---|---|---|---|---|
 | `id` | Kennung | ja | b | — | — |
-| `seq` | Zahl | ja | b | DB 2.1 | **Sequenz je Bestellung** (`bigint`/`BIGSERIAL` oder `order_seq`). Bestimmt die Reihenfolge deterministisch — **nie** über `occurred_at` allein (zwei Events mit gleichem Zeitstempel). |
+| `seq` | Zahl | nur mit `order_id` | b | DB 2.1 | **Sequenz je Bestellung** (`bigint`, vom Event-Writer vergeben — **kein** `BIGSERIAL`, verrät kein Fremdvolumen). Bestimmt die Reihenfolge deterministisch — **nie** über `occurred_at` allein (zwei Events mit gleichem Zeitstempel). **Gebaute Realität (AP-017):** `seq` ist **genau dann gesetzt, wenn `order_id` gesetzt ist**, und sonst `null` — erzwungen per CHECK `order_events_seq_order_ck`: `(order_id is null) = (seq is null)`. Lückenlos je `(tenant_id, order_id)` über Advisory-Lock + partiellen Unique (siehe Zod-Schema/Migration). |
 | `order_id` | Kennung | nein | b | [FEST 7] | Optional — auch Ereignisse ohne Bestellbezug (z. B. Kassenabschluss, Menü-Änderung, Einwilligung ohne Order). |
-| `type` | Status-Liste | ja | b | K6 | Ereignisart; Katalog in **K6**. Vorläufig: `order.created`, `order.acknowledged`, `order.changed`, `order.cancelled`, `counter.shift_settled`, **`consent.recorded`, `consent.revoked`** … |
-| `payload` | JSON | nein | b | Skill `konzept-vertraege` | **Ohne Personendaten** — nur IDs und betriebliche Werte. **Storno/`ended_unpaid`-Grund ist ein Code** (Grund-Code aus der Literal-Union **oder** `tenant_end_reason:<id>`), **nie** der eigene Freitext (der steht in `order_customer_details.end_reason_note`, Klasse a). Bei `order.amended`: Fassungsnummer sowie alte/neue Summe (**von/nach**), kein Personenbezug. Beim Einwilligungs-Nachweis: **Fragetext-Version**, Antwort **Ja/Nein** — **ohne Name/Rufnummer/Audio**. |
+| `type` | Status-Liste | ja | b | K6 | Ereignisart; Katalog in **K6**. Vorläufig: `order.created`, `order.acknowledged`, `order.changed`, `order.cancelled`, `counter.shift_settled`, **`business_day.closed`** (Tagesabschluss, Runde 63), **`order.reprint_decision`** (Runde 64 — Wahl beim Pflicht-Hinweis nach Betragsänderung eines bereits gedruckten **Liefer**-Bons; **keine neue Tabelle**, nur dieses Ereignis), **`consent.recorded`, `consent.revoked`** … |
+| `payload` | JSON | nein | b | Skill `konzept-vertraege` | **Ohne Personendaten** — nur IDs und betriebliche Werte. **Storno/`ended_unpaid`-Grund ist ein Code** (Grund-Code aus der Literal-Union **oder** `tenant_end_reason:<id>`), **nie** der eigene Freitext (der steht in `order_customer_details.end_reason_note`, Klasse a). Bei `order.amended`: Fassungsnummer sowie alte/neue Summe (**von/nach**), kein Personenbezug. Bei **`order.acknowledged`** (Runde 58): die **gewählte Zeit** (`confirmed_minutes`); bei **`order.printed_unacknowledged`** (Notdruck): die **von der KI genannte Zeit** (`quoted_minutes`) — beide personenfrei. Bei **`order.reprint_decision`** (Runde 64): die Wahl **`printed`** \| **`driver_informed`** samt **alter/neuer Summe (von/nach)** und Bon-Bezug — **personenfrei**, actor = Mitarbeiter-/Inhaber-ID; **keine neue Tabelle** (nur dieses Ereignis im append-only-Log). Beim Einwilligungs-Nachweis: **Fragetext-Version**, Antwort **Ja/Nein** — **ohne Name/Rufnummer/Audio**. |
 | `actor` | Text | ja | b | fluvo-core-domain, DB 2.4 | Reine ID: `user:<id>` \| `device:<id>` \| `voice` \| `system`. Für das Inhaber-Log (wer, was, wann). **Kein FK** (Referenzintegrität bewusst nicht erzwungen — für Klasse b als reine ID akzeptabel). |
 | `idempotency_key` | Text | nein | b | fluvo-core-domain, DB 2.2 | Doppelte/Offline-Aktionen (FA-01 13a, doppelte Quittierung FA-06 4c) werden wirkungslos. **Partieller Unique:** `unique (tenant_id, idempotency_key) where idempotency_key is not null`. |
 | `occurred_at` | Zeitpunkt | ja | b | — | — |
 
+> **Gebaut in AP-017 (2026-10-06).** Für `tenants`, `order_events` und `event_dispatch` sind ab jetzt die **Zod-Schemas in `packages/schemas`** (`tenant.ts`, `order-event.ts`, `event-dispatch.ts`, `actor.ts`) **und die Migration** (`packages/db/migrations/0000_narrow_wolfsbane.sql`) **maßgeblich** — nicht mehr diese Tabelle (K5-Leitlinie oben, „sobald Code entsteht"). Diese Einträge bleiben als fachliche Übersicht stehen, werden aber nicht doppelt gepflegt.
 > **Nie `UPDATE`/`DELETE`.** Laufzeitrolle `fluvo_app` hat auf dieser Tabelle nur `INSERT`/`SELECT`.
 > **Outbox getrennt (DB 2.3):** Der In-Process-Verteiler markiert verarbeitete Events **nicht** hier (das wäre ein verbotenes `UPDATE`), sondern in `event_dispatch` (siehe unten). `order_events` bleibt reines INSERT/SELECT.
 
@@ -403,7 +441,9 @@
 | `id` | Kennung | ja | b | — | — |
 | `shift_id` | Kennung | ja | b | FA-16/19 | — |
 | `user_id` | Kennung | ja | b | FA-16, C B3 | Der Abschluss bleibt der Person zugeordnet, die die Schicht hatte — **Beschäftigtenbezug** (eigene Aufbewahrung, nicht Kundenlöschung; Frist → A5). |
-| `expected_cash_cents` | Cents | ja | b | FA-16 (ADR 0012) | **Soll = Summe der bar kassierten Beträge** dieser Person (`collected_cash_cents`). **Kein Wechselgeld-Start.** Server rechnet, wird nie überschrieben ([FEST 8]). |
+| `expected_cash_cents` | Cents | ja | b | FA-16 (ADR 0012) | **Bargeld-Soll = Summe der bar kassierten Beträge** dieser Person (`collected_cash_cents`). **Kein Wechselgeld-Start.** Server rechnet, wird nie überschrieben ([FEST 8]). |
+| `expected_voucher_cents` | Cents | nein | b | FA-16 (Runde 62) | **Gutschein-Zeile (Summe).** Vom Server gerechnete Summe der per Papier-Gutschein beglichenen Anteile dieser Person/Schicht (`collected_voucher_cents`). **Getrennt** vom Bargeld — wird **nicht** abgezogen und **nicht** ins zurückzugebende Bargeld gezogen; die Gutscheine gibt der Mitarbeiter mit ab, der Inhaber gleicht mit den Papier-Gutscheinen ab. |
+| `voucher_count` | Zahl | nein | b | FA-16 (Runde 62) | **Gutschein-Zeile (Anzahl).** Anzahl der Einlösungen dieser Person/Schicht. **Keine Vorab-Freigabe** (Runde 62). |
 | `reported_cash_cents` | Cents | nein | b | FA-16 (ADR 0007) | Vom Mitarbeiter gemeldeter Betrag, falls abweichend. Steht **zusätzlich** neben dem Soll. |
 | `comment` | Text | nein | b | FA-16 (Runde 19), C B4 | **Pflicht bei Abweichung** (weniger oder mehr); ohne Kommentar nicht absendbar. **Keine Personendaten** — landet dauerhaft in Belegdaten (append-only/GoBD); per Bedienführung/Validierung absichern, in der `redact`-Liste (C B4). Fiskalische Aufbewahrungspflicht → **Frage S3 (Steuerberaterin)**. |
 | `owner_confirmed` | Ja/Nein | ja | b | FA-16 | Inhaber-Bestätigung schließt den Abschluss (auch vom registrierten Handy). |
@@ -414,6 +454,19 @@
 | `settled_at` | Zeitpunkt | ja | b | FA-16 | Append-only, unveränderlich. |
 
 > **Widerspruch zum Briefing §5.2 (bewusst so, nicht geglättet):** Dort ist `cash_settlements` als „Bar/Karte/Storno **je Fahrer** und Schicht" mit implizitem Wechselgeld beschrieben. Im Piloten ist es der **Tresen-Abschluss je Mitarbeiter, nur bar/Gutschein, ohne Wechselgeld** (ADR 0012) und **ohne Fahrer** (Fahrer-Teil zurückgestellt, ADR 0008). Der Fahrer-Kassensturz kommt mit `driver_shifts` später (gleiches Muster: nur kassierte Beträge).
+
+### `business_day_closings` — Tagesabschluss (Schritt b) · Klasse b
+
+> **Neu (Runde 63, [ENTSCHIEDEN Sirat 2026-10-06]).** Der **Tagesabschluss** ist der **zweite** Schritt von FA-16 (getrennt vom Abschluss je Mitarbeiter): Er schließt einen **Geschäftstag** und ist dem **Inhaber** vorbehalten (auch vom registrierten Handy). Ein Satz entsteht nur, wenn (1) keine an diesem `business_date` **fällige** Bestellung mehr in `received` steht und (2) **alle** Mitarbeiter-Abschlüsse dieses Tages bestätigt sind. Nach dem Satz ist der Tag **zu** — der Kern lehnt Storno aus einem Endzustand für diesen Tag ab (K3). Ein **vergessener** Tagesabschluss sperrt den Betrieb **nicht**: fehlt der Satz, ist der Tag offen (Hinweis an Annahme/Inhaber), Storno aus Endzustand bleibt möglich. **Append-only** (kein `UPDATE`/`DELETE` für `fluvo_app`). Ereignis `business_day.closed` (K6).
+
+| Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
+|---|---|---|---|---|---|
+| `id` | Kennung | ja | b | — | — |
+| `business_date` | Datum | ja | b | FA-16 (Runde 63) | Der geschlossene Geschäftstag (Tagesgrenze `tenants.business_day_cutoff`). **`unique (tenant_id, business_date)`** — ein Tag wird höchstens einmal geschlossen. |
+| `closed_by` | Kennung | ja | b | FA-16 (Runde 63) | **Inhaber**, der schließt (Verweis `users`). Nur Inhaber-Rolle (K9). |
+| `closed_at` | Zeitpunkt | ja | b | FA-16 (Runde 63) | Zeitpunkt des Abschlusses, append-only. |
+
+> **Lücke benannt (→ K6):** Wie „alle Mitarbeiter-Abschlüsse **dieses Tages**" ermittelt werden, ist noch offen — über die `orders.business_date` der in der Schicht kassierten Bestellungen oder über das Schicht-Zeitfenster. Eine Schicht kann die Tagesgrenze überspannen; die Zuordnung wird in K6 festgelegt, nicht hier geraten.
 
 ### `tenant_health` — Betreiber-Aggregat (Gesundheit) · Klasse c
 

@@ -1,7 +1,9 @@
 # FA-23: Annahmestopp — „wir nehmen (nichts / keine Lieferung) mehr an"
 
-- **Status:** mit Sirat durchgegangen (Runde 42, 2026-09-22)
-- **Stand:** 2026-09-22
+- **Status:** mit Sirat durchgegangen (Runde 42, 2026-09-22); Querverweis Kreuzverhör FA-18 (Runde 61, 2026-10-06)
+- **Stand:** 2026-10-06
+
+> **Querverweis Runde 61 (Kreuzverhör FA-18, [ENTSCHIEDEN Sirat 2026-10-06]):** Will der Laden **heute früher schließen**, ist das **kein** Öffnungszeit-Eintrag (die feste Wochenregel ändert ohnehin nur der Inhaber), sondern **dieser Annahmestopp** — von der Annahme oder dem Inhaber von Hand gesetzt, endet spätestens beim regulären Ladenschluss des Tages (siehe unten). So bleibt die gepflegte Wochenregel unberührt und die KI sagt für den Rest des Tages ab bzw. bietet Vorbestellungen an. → FA-18 (Abgrenzung Öffnungszeit vs. Annahmestopp).
 - **Hinweis:** Aus Mitschrift Runde 21/23. **Schnitt von Sirat bestätigt** ([ENTSCHIEDEN Sirat 2026-09-22], Mitschrift Runde 30): FA-23 gehört in den Schnitt (jetzt FA-01 … FA-06, FA-08 … FA-23; FA-07 entfällt, FA-19 „Schicht beginnen" neu). Beim Setzen sind die **zwei Stufen anzugeben** („gar nichts mehr" oder „Lieferung gestoppt, Abholung noch in Ordnung"); **setzen und aufheben** dürfen **Annahme und Inhaber**.
 
 | | |

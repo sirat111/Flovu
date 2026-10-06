@@ -1,7 +1,9 @@
 # FA-14: Internet fällt im Laden aus
 
-- **Status:** mit Sirat durchgegangen (Runden 45–46, 2026-09-22)
-- **Stand:** 2026-09-22
+- **Status:** mit Sirat durchgegangen (Runden 45–46, 2026-09-22); Nachtrag Kreuzverhör FA-15 (Runde 62) eingearbeitet
+- **Stand:** 2026-10-06
+
+> **Nachtrag Runde 62 (aus Kreuzverhör FA-15, [ENTSCHIEDEN Sirat 2026-10-06]):** Zwei Fälle sauber getrennt. **(1) Neue** Bestellungen während des Ausfalls laufen auf **Papier** und werden **nicht** nachgetragen (Variante B, Runde 46 — unverändert; Papier-Bargeld außerhalb, FA-16). **(2) Bestellungen, die schon im System waren** und während des Ausfalls am Tresen bar bezahlt/übergeben wurden, werden nach dem Ausfall von der Annahme **bewusst nachgetragen** (`handed_over` mit erfasster Barzahlung), markiert als **„nachgetragen nach Ausfall"** (`orders.collected_late`, tatsächliche + erfasste Zeit) und im Abschluss sichtbar. **Kein automatisches Puffern** am Tablet; die Liste offener Bestellungen (FA-16) zwingt zum Nachtragen. → FA-15 (4d), FA-16, K5 (`orders.collected_late`).
 
 | | |
 |---|---|

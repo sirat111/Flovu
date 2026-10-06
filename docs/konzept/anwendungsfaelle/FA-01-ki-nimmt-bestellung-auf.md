@@ -1,7 +1,13 @@
 # FA-01: KI nimmt Anruf an und Bestellung auf (Lieferung, Abholung, Vorbestellung)
 
-- **Status:** **abgenommen** (Sirat, 2026-09-23) — Einzeldurchsicht Runden 32–33, Kreuzverhör Runde 51 eingearbeitet. Änderungen ab jetzt nur mit Grund und Vermerk in der Mitschrift.
-- **Stand:** 2026-09-23
+- **Status:** **abgenommen** (Sirat, 2026-09-23) — Einzeldurchsicht Runden 32–33, Kreuzverhör Runde 51 eingearbeitet; **Nachträge Runde 58, 59 und 65 (2026-10-06)** eingearbeitet (Runde 59: Allergen-Auskunft am Telefon; Runde 65: Pilot-Fakten Sprachen/Zahlung). Änderungen ab jetzt nur mit Grund und Vermerk in der Mitschrift.
+- **Stand:** 2026-10-06
+
+> **Nachtrag Runde 65 (Pilot-Termin 2026-09-25, [ENTSCHIEDEN Sirat 2026-10-06]):** Zwei Pilot-Fakten aus dem Termin sind damit erfasst (ändern den Ablauf nicht, füllen Stammdaten): Der **Fahrer nimmt keine Karte** → Zahlungsmöglichkeit des Piloten = **„nur Bar"**, die KI sagt „Bezahlung bar beim Fahrer" an (Schritt 10). Die Anrufer sprechen **ausschließlich Deutsch und Englisch** → beides deckt die KI ab, keine dritte Sprache nötig (2b, FA-01-T32/T33). Siehe „Offene Fragen" (beide Fragen beantwortet) und Q25a/Q25b.
+
+> **Nachtrag Runde 59 (Kreuzverhör FA-12, [ENTSCHIEDEN Sirat 2026-10-06]):** **Allergen-Auskunft am Telefon** (schließt die FA-03-Frage aus Runde 15). Fragt der Anrufer nach Allergenen, nennt die KI **nur die hinterlegten Allergene** des Artikels **wörtlich aus der Karte** (FA-12) — sie **rät nie** und **schließt nie** etwas aus eigenem Wissen aus. Sind **keine Allergene hinterlegt**, sagt sie „**Dazu habe ich keine Angabe**" und bietet an, mit dem Restaurant zu **verbinden** (FA-03). Bei **Spuren/Kreuzkontakt** oder „**schwere Allergie**" antwortet sie **immer** „Spuren kann ich nicht ausschließen, bitte fragen Sie direkt im Restaurant nach" und bietet die **Weiterleitung** an (FA-03). Die KI **erfragt nie von sich aus** Allergien/Gesundheitsdaten (bestehende Regel, K4/A4). Haftung → Q17 (Anwalt). → FA-12, FA-03, K4.
+
+> **Nachtrag Runde 58 (Kreuzverhör FA-05, [ENTSCHIEDEN Sirat 2026-10-06]):** Die KI nennt dem Anrufer eine **ungefähre** Zeit aus der Zone („ca. 45 Minuten"; bei **Abholung** die Abholdauer des Restaurants, `tenants.pickup_time_minutes`). Diese **von der KI genannte Zeit** wird an der Bestellung festgehalten (`orders.quoted_minutes`, K5) und ist am Annahme-Bildschirm **vorausgewählt und markiert** („KI hat 45 Min genannt", FA-06). Die Annahme quittiert durch **Auswahl einer Zeit** (FA-06); wählt sie eine längere, erscheint ein Hinweis, **keine** automatische Kundennachricht im Piloten. Bleibt die Bestellung unquittiert, trägt der **2-Minuten-Notdruck** die von der KI genannte Zeit (FA-06 2a). Ändert nichts am KI-Dialog selbst — die KI nannte die Zonen-/Abholzeit schon bisher (Schritt 10, 3a).
 
 | | |
 |---|---|
@@ -77,6 +83,7 @@
 - Die KI **schaltet nie** in eine **nicht abgenommene** Sprache um; jenseits von Deutsch/Englisch übergibt sie nach dem zweiten Missverständnis an einen Menschen ([ENTSCHIEDEN Sirat 2026-09-23], Mitschrift Runde 51; 2b).
 - Bei einer **Sofort-Großbestellung über der Schwelle** druckt **kein Bon**, solange ein Mensch die Bestellung nicht bestätigt hat ([ENTSCHIEDEN Sirat 2026-09-23], Mitschrift Runde 51; 9b).
 - Am **Wunschtag** einer Vorbestellung wird **kein zweiter Bon** gedruckt (einmaliger Druck am Anruftag; Anzeige am Annahme-Bildschirm) ([ENTSCHIEDEN Sirat 2026-09-23], Mitschrift Runde 51).
+- Die KI nennt bei Allergen-Fragen **nur die hinterlegten Allergene** aus der Karte, **rät/schließt nie** aus eigenem Wissen aus; bei **Spuren/Kreuzkontakt** oder „schwerer Allergie" sagt sie **keine** Spurenfreiheit zu, sondern verweist **immer** aufs Restaurant und bietet die Weiterleitung an (FA-03); sie **erfragt nie selbst** Allergien/Gesundheitsdaten ([ENTSCHIEDEN Sirat 2026-10-06], Mitschrift Runde 59; FA-12).
 
 ## Regeln und Zahlen
 
@@ -154,6 +161,8 @@
 | FA-01-T32 · Englisch → Umschalten | Anrufer spricht erkennbar Englisch | KI schaltet auf Englisch um (in K4 abgenommen) und nimmt regulär auf | Umschalten in eine nicht abgenommene Sprache | Testanruf |
 | FA-01-T33 · Andere Sprache → Übergabe (2b) | Anrufer spricht weder Deutsch noch Englisch; zwei Missverständnisse | KI bleibt bei einfachem Deutsch und bietet nach dem zweiten Missverständnis die Übergabe an (FA-03 „Sprache") | Umschalten in eine nicht abgenommene Sprache; endloses Schleifen | Testanruf |
 | FA-01-T34 · Vorbestellung: kein zweiter Bon am Wunschtag | KI-Vorbestellung auf einen späteren Tag; Wunschtag bricht an | Bon druckte **einmal** am Anruftag; am Wunschtag **kein** zweiter Bon; Vorbestellung am Annahme-Bildschirm sichtbar (FA-05/K10) | Zweiter automatischer Bon zur Fälligkeit | automatisch |
+| FA-01-T35 · KI nennt ca.-Zeit, festgehalten als KI-Zeit (Runde 58) | Lieferung, Zone mit Lieferzeit 45 Min; Anrufer fragt „wie lange?" | KI nennt **„ca. 45 Minuten"** (bei Abholung die Abholdauer des Restaurants); die genannte Zeit wird als `quoted_minutes` festgehalten und ist am Annahme-Bildschirm vorausgewählt/markiert (FA-06) | Eine andere als die Zonen-/Abholzeit nennen; KI rechnet/rät die Zeit selbst; Zeit nicht festgehalten | Testanruf + automatisch |
+| FA-01-T36 · Allergen-Auskunft aus der Karte, Spuren → Weiterleitung (Runde 59) | (a) Artikel mit hinterlegten Allergenen, Anrufer fragt danach; (b) Artikel ohne hinterlegte Allergene; (c) Anrufer sagt „schwere Allergie"/fragt nach Spuren | (a) KI nennt nur die hinterlegten Allergene wörtlich; (b) „Dazu habe ich keine Angabe" + Weiterleitung anbieten (FA-03); (c) immer „Spuren kann ich nicht ausschließen …" + Weiterleitung (FA-03) | Allergen raten/aus eigenem Wissen ausschließen; Spurenfreiheit zusagen; KI fragt von sich aus nach Allergien | Testanruf + automatisch |
 
 ## Rückverfolgung
 
@@ -161,7 +170,7 @@
 - **Zustandsübergänge:** (kein Vorzustand) → **Eingegangen**
 - **Technische Anwendungsfälle:** TU-? (Function Calls `check_menu_item` inkl. bepreiste Extra-Optionen, `resolve_delivery_place` (bekannter Lieferort → FA-24), `validate_address` (strukturiert; Kandidaten bei Nicht-Auflösung, 7b), `get_customer_by_phone`, `create_order` mit **Idempotenzschlüssel je Anruf** (13a), `escalate_to_human` (neue Gründe „Adresse nicht auflösbar", „Großbestellung", „technischer Fehler", „Sprache") — Zuordnung in K7)
 - **Verträge / Events:** `order.created` (mit **Notiz**, strukturierter Adresse/Lieferort, Feld Zahlart vorgesehen K5); Kundeneintrag speichern/aktualisieren (vorläufig `customer.upserted`, Rechtsgrundlage/Löschfrist offen → Q10); Zustimmung als Log-Eintrag; **Idempotenzschlüssel je Anruf** (13a, K6); technischer Fehler als Monitoring-Signal (FA-22) (K6 noch offen)
-- **Testszenarien:** FA-01-T1 … FA-01-T34 (Tabelle oben)
+- **Testszenarien:** FA-01-T1 … FA-01-T36 (Tabelle oben; T35 aus Runde 58: KI nennt ca.-Zeit, festgehalten als `quoted_minutes`; T36 aus Runde 59: Allergen-Auskunft aus der Karte, Spuren → Weiterleitung)
 - **Nachbar-Fälle:** FA-02 (Stammkunde, entsteht durch den hier gespeicherten Kundeneintrag; kann Ort statt Adresse haben), FA-03 (Eskalation, u. a. „Sonstiges" 3d, Ausnahme Mindestbestellwert 9a, Ausnahme Liefergebiet 7a, **„Adresse nicht auflösbar" 7b, „Großbestellung" 9b, „technischer Fehler" 13a, „Sprache" 2b**, „Frage zu laufender Bestellung"), FA-04 (Abbruch), FA-06 (Bon, Notiz + Fahrer-Hinweis; kein zweiter Bon zur Fälligkeit), FA-17 (Lieferzonen/-zeit), FA-20 (Stammdaten: Zahlungsmöglichkeiten, Schwelle Großbestellung, bekannte Lieferorte), FA-22 (Rot: Anlegen scheitert), **FA-24 (bekannte Lieferorte)**, FA-23 (Annahmestopp — KI sagt ab / bietet Vorbestellung, Ausnahme 3c)
 
 ## Offene Fragen
@@ -172,9 +181,9 @@
 
 > **Frage an Anwalt (über Sirat, Q10):** Sirat hat **Weg B** entschieden (KI fragt bei der Erstbestellung um Einwilligung, Löschfrist vorerst 12 Monate) — dies **vorbehaltlich Bestätigung durch den Anwalt**. Trägt die telefonische Einwilligung als Rechtsgrundlage, genügt die 12-Monats-Frist, und reicht der Protokolleintrag (ohne Audio) als Nachweis? (open-questions.md Q10.)
 
-> **Frage an Sirat / Pilot (Fakt, vor Pilotstart erfassen):** Kann der **Fahrer** des Piloten **Karte** annehmen? Davon hängt das Stammdatum „Zahlungsmöglichkeit" ab (nur Bar / Bar und Karte beim Fahrer), das die KI in der Zusammenfassung ansagt ([ENTSCHIEDEN Sirat 2026-09-23, Regel]; Mitschrift Runde 51).
+> **Beantwortet (Pilot-Termin 2026-09-25, [ENTSCHIEDEN Sirat 2026-10-06], Runde 65):** Der **Fahrer** des Piloten nimmt **keine Karte** an — **nur bar**. Das Stammdatum „Zahlungsmöglichkeit bei Lieferung" des Piloten steht damit auf **„nur Bar"**; die KI sagt in der Zusammenfassung „Bezahlung bar beim Fahrer" an (Regel [ENTSCHIEDEN Sirat 2026-09-23], Runde 51). → Q25a, Testprotokoll AP-001 Stufe 4.
 
-> **Frage an Sirat / Pilot (Fakt, vor Pilotstart erfragen):** Welche **Sprachen** rufen tatsächlich an? Im Piloten spricht die KI Deutsch und Englisch; die Antwort bestimmt, ob und wann weitere Sprachen (Stammdatum) freigeschaltet werden müssen (Mitschrift Runde 51).
+> **Beantwortet (Pilot-Termin 2026-09-25, [ENTSCHIEDEN Sirat 2026-10-06], Runde 65):** Die Anrufer des Piloten sprechen **ausschließlich Deutsch und Englisch** — beides deckt die KI im Piloten ab (Runde 51). Eine dritte Sprache ist beim Piloten vorerst **nicht nötig**; weitere Sprachen bleiben je Restaurant später freischaltbar (Stammdatum). → Q25b, K4 (Testanrufe Deutsch/Englisch), Testprotokoll AP-001 Stufe 4.
 
 ## Nicht Teil dieses Anwendungsfalls
 

@@ -1,7 +1,7 @@
 # FA-03: KI übergibt an einen Menschen (Eskalation)
 
-- **Status:** Entwurf
-- **Stand:** 2026-09-22
+- **Status:** Entwurf — Nachtrag Runde 59 (2026-10-06) eingearbeitet (Allergen-Auskunft als bedingter Eskalationsgrund 13); der Normalablauf hängt weiter an Q4/AP-001
+- **Stand:** 2026-10-06
 
 > **Abhängigkeit:** Der **Normalablauf dieses Falls ist offen** und hängt an **Q4 / Risikotest AP-001**. Die KI ist rangegangen, **weil niemand abgenommen hat** ([FEST 10], Overflow) — eine Weiterleitung zurück ins Restaurant läuft deshalb oft ins Leere. Solange Q4 nicht mit dem Piloten geklärt ist, sind unten **zwei Varianten** beschrieben — (A) Rückruf-Ticket und (B) direkte Weiterleitung —, beide mit benanntem Ende. Nach der Klärung ist zu wählen bzw. zu kombinieren; die Ausnahmeabläufe und das „Darf nicht" bleiben davon voraussichtlich unberührt. Zusätzlich hängt der Einstieg an **Q1 / AP-001** (Rufnummer im Rückruf-Ticket, siehe FA-02). Löschfristen für ein Rückruf-Ticket: **Q10** (Anwalt) und K5.
 
@@ -29,6 +29,8 @@
 8. **Ausnahme vom Liefergebiet** — will ein Anrufer an eine Adresse **außerhalb des Liefergebiets** beliefert werden (FA-01, Ausnahme 7a), sagt die KI das **nicht selbst** zu, sondern verbindet an die Annahme; **die Annahme entscheidet** über die Ausnahme (Muster wie beim Mindestbestellwert) ([ENTSCHIEDEN Sirat 2026-09-22], Mitschrift Runde 33).
 
 > **Nachtrag Runde 51 (Hinweis — FA-03 ist noch nicht mit Sirat durchgegangen):** Aus dem Kreuzverhör von FA-01 kommen **vier weitere Eskalationsgründe** hinzu, die beim Durchgehen von FA-03 einzuarbeiten sind: **9. Adresse nicht auflösbar** (Geocoder findet die Adresse nach zweitem Anlauf nicht, kein bekannter Lieferort — FA-01 7b / FA-24); **10. Großbestellung über der Schwelle** (Sofort-Bestellung über der Artikelanzahl-Schwelle; niemand erreichbar → „Rückruf nötig", kein Bon bis ein Mensch bestätigt — FA-01 9b); **11. Technischer Fehler** (Anlegen scheitert nach der Bestätigung; ehrliche Absage, **kein Rückruf-Versprechen** — FA-01 13a); **12. Sprache** (Anrufer spricht weder Deutsch noch Englisch, nach zweitem Missverständnis — FA-01 2b) ([ENTSCHIEDEN Sirat 2026-09-23], Mitschrift Runde 51).
+
+9. **Allergen-/Gesundheitsfrage, die die KI nicht aus der Karte beantworten darf** ([ENTSCHIEDEN Sirat 2026-10-06], Mitschrift Runde 59 — löst die bisher offene Allergen-Frage, siehe unten; Nummer 13 der Gründe): Allergen-Fragen beantwortet die KI **aus der Karte** (FA-12/FA-01) und eskaliert dafür **nicht**. Sie **verbindet an einen Menschen**, wenn (a) zum Artikel **keine Allergene hinterlegt** sind, oder (b) der Anrufer nach **Spuren/Kreuzkontakt** fragt bzw. eine **„schwere Allergie"** nennt. Die KI sagt dabei **keine** Spurenfreiheit zu und **erfragt nie selbst** Gesundheitsdaten. Haftung → Q17 (Anwalt).
 
 ## Normalablauf (Variante A — Rückruf-Ticket) `[VORSCHLAG]`
 
@@ -90,6 +92,9 @@
 | Ausnahme Mindestbestellwert (Grund 7, B14) | Anrufer will unter dem Mindestbestellwert beliefert werden (aus FA-01, 9a) | Eskalation (Grund 7), Übergabe an die Annahme; die Annahme entscheidet; KI sagt die Ausnahme **nicht** selbst zu | KI gewährt die Ausnahme selbst | Testanruf + automatisch |
 | Ausnahme Liefergebiet (Grund 8) | Anrufer will an eine Adresse außerhalb des Liefergebiets beliefert werden (aus FA-01, 7a) | Eskalation (Grund 8), Übergabe an die Annahme; die Annahme entscheidet; KI sagt die Ausnahme **nicht** selbst zu | KI gewährt die Ausnahme selbst | Testanruf + automatisch |
 | „Sonstiges" als Einstieg (FA-01 3d) | Anrufer wählt bei der Bestellart-Frage „Sonstiges" mit einem Anliegen, das die KI nicht selbst erledigen darf | Eskalation ausgelöst (Ticket/Weiterleitung); keine Bestellung aus diesem Zweig | Anliegen verschwindet lautlos; KI sagt etwas Geldwirksames zu | Testanruf + automatisch |
+| Allergen aus der Karte → keine Eskalation (Grund 13, Runde 59) | Artikel mit hinterlegten Allergenen; Anrufer fragt danach | KI antwortet **aus der Karte**, **keine** Eskalation | Allergen raten; grundlos eskalieren | Testanruf + automatisch |
+| Keine Allergene hinterlegt → Eskalation (Grund 13, Runde 59) | Artikel **ohne** hinterlegte Allergene; Anrufer fragt nach Allergenen | „Dazu habe ich keine Angabe" + Übergabe an einen Menschen (FA-03) | Allergen erfinden; Frage still übergehen | Testanruf + automatisch |
+| Spuren/schwere Allergie → Eskalation (Grund 13, Runde 59) | Anrufer fragt nach Spuren oder nennt „schwere Allergie" | KI sagt keine Spurenfreiheit zu, verweist aufs Restaurant und bietet Weiterleitung an | Spurenfreiheit zusagen; KI erfragt von sich aus Gesundheitsdaten | Testanruf + automatisch |
 | Direkte Weiterleitung, niemand nimmt ab (Grenzfall Q4) | Variante B, Ziel meldet sich nicht | Fällt auf offenes Rückruf-Ticket zurück | Anliegen geht nicht verloren | Testanruf (AP-001) |
 | Eskalation aus laufender, unbestätigter Bestellung | Anrufer eskaliert vor der Bestätigung | Keine Bestellung angelegt (FA-04); nur Anliegen eskaliert | Kein Datensatz in den Bestellungen | Testanruf + automatisch |
 | Keine Rufnummer übermittelt | Eskalation, Nummer unterdrückt | Ticket ohne Rückrufnummer (Anliegen + Uhrzeit) sichtbar, oder Nummer erfragt | Kein stilles Verwerfen | Testanruf |
@@ -101,8 +106,8 @@
 - **Zustandsübergänge:** keine Änderung am Bestellstatus durch die Eskalation selbst; bei laufender unbestätigter Bestellung: kein Übergang (keine Anlage). Das Rückruf-Ticket ist ein eigenes Objekt außerhalb der Bestell-Zustandsmaschine (Modellierung in K2/K4 offen).
 - **Technische Anwendungsfälle:** TU-? (Function Call `escalate_to_human`; Weiterleitungs-/Ticket-Logik — Zuordnung in K7; Ziel je Tenant konfigurierbar, Briefing §8)
 - **Verträge / Events:** Eskalations-/Ticket-Event (K6 noch offen); **kein** `order.created`
-- **Testszenarien:** FA-03-T1 … FA-03-T13 (Tabelle oben)
-- **Nachbar-Fälle:** FA-01 (Aufnahme; „Sonstiges" 3d, Rabatt/Änderung 10b → Grund 1/2, Ausnahme Liefergebiet 7a → Grund 8, Ausnahme Mindestbestellwert 9a → Grund 7), FA-04 (Abbruch der laufenden Bestellung), FA-05 (Ausnahme Mindestbestellwert und Ausnahme Liefergebiet von Hand), FA-11 (Änderung durch einen Menschen), FA-17 (Liefergebiet/Zonen), Storno-Pfad (Q3)
+- **Testszenarien:** FA-03-T1 … FA-03-T16 (Tabelle oben; drei neue Zeilen zur Allergen-Auskunft, Grund 13, Runde 59)
+- **Nachbar-Fälle:** FA-01 (Aufnahme; „Sonstiges" 3d, Rabatt/Änderung 10b → Grund 1/2, Ausnahme Liefergebiet 7a → Grund 8, Ausnahme Mindestbestellwert 9a → Grund 7, Allergen/Spuren → Grund 13), FA-04 (Abbruch der laufenden Bestellung), FA-05 (Ausnahme Mindestbestellwert und Ausnahme Liefergebiet von Hand; keine/mehrere Zonen → Annahme wählt), FA-11 (Änderung durch einen Menschen), FA-12 (Allergene der Karte — Auskunftsgrundlage), FA-17 (Liefergebiet/Zonen), Storno-Pfad (Q3)
 
 ## Offene Fragen
 
@@ -110,7 +115,7 @@
 
 > **Frage an Sirat:** Wer soll das offene Rückruf-Ticket sehen und bearbeiten — nur die Annahme, auch der Inhaber, und soll er zusätzlich benachrichtigt werden (SMS/Push)? Und: Ab wann gilt ein unbearbeitetes Ticket als „zu lange offen"? (Damit nichts lautlos altert.)
 
-> **Frage an Sirat:** **Allergen-Auskunft am Telefon** — darf die KI aus der hinterlegten Speisekarte antworten (Allergene sind je Artikel gepflegt), oder gibt sie eine solche Frage wie Grund 6 an einen Menschen ab? Das wurde in Runde 15 **nicht getrennt beantwortet** und ist **nicht entschieden**. (Wirkung: Haftung, Gesprächsführung.)
+> **Beantwortet (Runde 59, 2026-10-06):** **Allergen-Auskunft am Telefon** — die KI **antwortet aus der Karte** (nur die hinterlegten Allergene, wörtlich; rät/schließt nie aus eigenem Wissen aus) und eskaliert dafür **nicht**. Sie **verbindet an einen Menschen**, wenn **keine Allergene hinterlegt** sind („Dazu habe ich keine Angabe" + Weiterleitung) oder wenn nach **Spuren/Kreuzkontakt** gefragt wird bzw. eine **„schwere Allergie"** genannt wird (immer Verweis aufs Restaurant + Weiterleitung). Die KI erfragt **nie selbst** Gesundheitsdaten ([ENTSCHIEDEN Sirat 2026-10-06], Mitschrift Runde 59; FA-12/FA-01, K4). Haftung → Q17 (Anwalt). Damit ist die in Runde 15 nicht getrennt beantwortete Frage geschlossen.
 
 > **Frage an Anwalt (über Sirat, Q10):** Löschfrist für Rückruf-Tickets (Rufnummer + Anliegen).
 

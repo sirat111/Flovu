@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-09-23 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-06 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen. Beantwortete Fragen bekommen ein ✅ in der Überschrift, das Datum und einen Verweis auf das ADR — sie werden nicht gelöscht.
 
@@ -8,11 +8,12 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 
 ---
 
-### Q1 · Rufumleitung: Kommt die Nummer des Anrufers an?
+### Q1 · Rufumleitung: Kommt die Nummer des Anrufers an? (teilweise beantwortet)
 **Warum wichtig:** Der Overflow-Modus nutzt „Rufumleitung bei Nichtmelden". Je nach Netzbetreiber wird dabei die Nummer des Restaurants statt der des Anrufers übermittelt — dann funktioniert die Stammkunden-Erkennung per Rufnummer nicht. Außerdem hört der Kunde erst 15–20 Sekunden Klingeln.
 **Klären durch:** Test mit dem echten Anschluss des Piloten (Roadmap R1).
 **Beide Wege offen halten:** `get_customer_by_phone` muss mit „keine Nummer" umgehen können. Alternative wäre Portierung der Nummer bzw. SIP-Anbindung.
-**Wer:** Sirat + Netzbetreiber des Piloten.
+**Teilweise beantwortet (Pilot-Termin 2026-09-25, nachgetragen 2026-10-06, Runde 65):** Durchgeführt mit **Plan B** (Umleitung bei Nichtmelden auf ein eigenes **Handy**, nicht auf die Plattform-Testnummer). Ergebnis: Die **Nummer des Anrufers kam vollständig an** — **aber nur mit Handy geprüft**; die Umleitung griff nach **ca. 5 Sekunden**. **Noch offen (→ AP-001 Stufe 2, zu Hause, ohne erneuten Pilot-Termin):** ob die **Voice-Plattform selbst** die Anrufernummer (`from_number`) genauso anzeigt; außerdem **nicht berichtet/offen:** kürzeste einstellbare Zeit, Besetzt-Umleitung, gleichzeitige Anrufe, der Alltag des Umschaltens (Testprotokoll D5) und **Telefonanbieter/Anschlussart** des Piloten. Details im Testprotokoll AP-001, Abschnitt „Ergebnis Termin 2026-09-25". Die Einstellbarkeit der Klingeldauer/des KI-Modus über Tastencodes ist in **FA-13** (Runde 65) ausgearbeitet, der Anbieter als Onboarding-Angabe in **FA-20**.
+**Wer:** Sirat + Netzbetreiber des Piloten; Rest über AP-001 Stufe 2.
 
 ### Q2 · TSE bei Internetausfall und Signaturzeitpunkt
 **Warum wichtig:** Küche und Bon sollen offline laufen, die Cloud-TSE braucht Internet. Offen: Ausfallregeln (Dokumentation, Hinweis auf dem Bon, Nachsignatur) und wann signiert wird — bei Bestellung oder bei Zahlung (bei Barzahlung an der Tür liegen beide auseinander). Ebenso: Online-Zahlungen, Trinkgeld.
@@ -31,19 +32,22 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 
 **Ergänzung 2026-09-23 (K5-Gegenlesen):** Aus dem Datenmodell kommen drei fertig formulierte Steuerberaterin-Fragen hinzu — **S1** (Brutto-Führung des eingefrorenen Positionspreises + `tax_cents` je Position, DSFinV-K-Pflichtangaben nach Löschung der Personendaten), **S2** (darf eine als Test markierte Bestellung `orders.is_test` an die TSE?), **S3** (sind die Freitextfelder des Tresen-Abschlusses `comment`/`discrepancy_reason` fiskalisch aufbewahrungspflichtig und personenbezugsfrei zu halten?). Wortlaut siehe `docs/konzept/vertraege/datenwoerterbuch.md`, Abschnitt „Fragen zur Weiterleitung".
 
-**Wer:** Steuerberaterin, **vor Pilotstart**. Sirat leitet weiter.
+**Ergänzung 2026-10-06 (Pilot-Termin 2026-09-25, Runde 65):** Der Pilot hat **keine eigene Steuerberatung**, die wir einbeziehen könnten (Stufe 4, Frage 6). **Folge:** fluvo braucht eine **eigene** Steuerberaterin, um **S1–S3, Q2 und Q3 vor Pilotstart** zu klären — das kann nicht über den Piloten laufen. Das **Kassensystem** des Piloten wurde **nicht angegeben** (Sirat: für fluvo nicht relevant); für die TSE-Frage (Q2, S2) bleibt es damit offen.
+
+**Wer:** **eigene** Steuerberaterin von fluvo (nicht die des Piloten — Pilot hat keine), **vor Pilotstart**. Sirat beauftragt/leitet weiter.
 
 ### Q3 · Storno und Teilstorno nach Signatur bzw. nach Lieferung
 **Warum wichtig:** Der Storno-Pfad ist im Briefing erwähnt, aber nicht modelliert. Unklar: bis zu welchem Status ist Storno möglich, wie läuft er fiskalisch, wer darf ihn auslösen, was passiert mit bereits bezahlten Online-Bestellungen (Erstattung)?
 **Ergänzung 2026-09-21 (ADR 0007):** Der **Rechte-Teil ist entschieden.** Vor erfasster Zahlung storniert die **Annahme** frei (abgesichert durch Log/Tagesübersicht, kein Vier-Augen-Prinzip vorab); nach erfasster Zahlung storniert **nur der Inhaber**. Ein **Storno-Grund** ist Pflicht (kurze Auswahl), die Küche bekommt einen deutlich gekennzeichneten **Storno-Bon**. Fahrer dürfen nicht stornieren. **Offen bleibt die fiskalische Seite** (bis zu welchem Zustand, TSE-Behandlung, Erstattung bezahlter Online-Bestellungen) → Steuerberaterin; bis zu welchem Zustand fachlich → K3.
 **Ergänzung 2026-09-22 (ADR 0009):** Der Satz „die Küche bekommt einen deutlich gekennzeichneten **Storno-Bon**" ist **überholt.** Bei einem Storno wird **kein Bon** gedruckt; stattdessen erscheint an der **Annahme** ein Hinweis/eine Anzeige, die Küche wird wie heute per Zuruf informiert. Der **Storno-Grund** ist bei **jedem** Storno Pflicht — unabhängig vom Zustand und davon, wer storniert (nicht nur „kurze Auswahl beim Storno"). Risiko: Küche kocht ohne gedruckten Beleg weiter → nicht übersehbarer Hinweis an der Annahme + festgelegter Ausnahmeablauf (FA-06/FA-11).
-**Wer:** Sirat (Ablauf, für den Rechte-Teil erledigt) + Steuerberaterin (fiskalisch).
+**Wer:** Sirat (Ablauf, für den Rechte-Teil erledigt) + Steuerberaterin (fiskalisch) — **eigene** Steuerberaterin von fluvo, da der Pilot keine hat (siehe Q2, Ergänzung 2026-10-06).
 
 ### Q4 · Eskalation, wenn niemand abnimmt
 **Warum wichtig:** Die KI geht ran, *weil* niemand abnimmt. Eine Weiterleitung an das Restaurant läuft dann oft ins Leere — die ≈ 15 % Eskalationen wären verloren.
 **Mögliche Wege:** Rückruf-Ticket in der Annahme-Oberfläche, SMS/Push an den Inhaber, zweite Nummer. Im MVP vermutlich Rückruf-Ticket.
 **Ergänzung 2026-09-18 (K1, Runde 6):** Sirat hat bestätigt, dass Änderungs- und Stornowünsche nach dem Auflegen die KI nie selbst entscheidet, sondern immer an einen Menschen vor Ort weitergibt. Damit wird diese Frage dringender: Nimmt dort niemand ab, hängt der Kunde ohne Weg. FA-03 enthält beide Varianten (Rückruf-Ticket / direkte Weiterleitung) als Vorschlag.
 **Ergänzung 2026-09-21 (K1, Runde 15, B6):** Ein **sechster Eskalationsgrund „Frage zu einer laufenden Bestellung"** („Wo bleibt mein Essen?") ist **entschieden** — die KI gibt solche Anrufe an einen Mitarbeiter weiter (ADR 0007, Gespräch). **Offen bleibt der Weg** (Rückruf-Ticket / direkte Weiterleitung, siehe oben) und **ob die Allergen-Auskunft am Telefon eskaliert** (darf die KI aus der Karte antworten oder gibt sie ab?) — von Sirat nicht getrennt beantwortet, nachfragen.
+**Ergänzung 2026-10-06 (Pilot-Termin 2026-09-25, Runde 65):** Der Pilot-Termin hat zur **Eskalation** (Weg, wenn niemand abnimmt) **nichts** beigetragen — der für Q4 einschlägige **Schleifen-Test D4** (stellt die KI an dieselbe/zweite Nummer zurück?) wurde **nicht berichtet**, ebenso D2/D3/D5. Der Weg (Rückruf-Ticket vs. Weiterleitung) bleibt also unverändert **offen**. Bekannt ist nur, dass die Umleitung bei Nichtmelden grundsätzlich funktioniert (Plan B, ca. 5 s, nur mit Handy geprüft → Q1).
 **Wer:** Sirat, mit dem Piloten besprechen.
 
 ### Q5 · Sehr große Speisekarten im Voice-Prompt
@@ -55,7 +59,8 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Warum wichtig:** Fehlt im Stack. Er liegt im Latenz-kritischen Pfad des Gesprächs und verarbeitet Adressen (Unterauftragsverarbeiter, EU-Standort, Kosten).
 **Kandidaten prüfen:** EU-gehostete Dienste auf OpenStreetMap-Basis, selbst betriebenes Nominatim/Photon, kommerzielle Anbieter. Zeitlimit und Cache sind in jedem Fall nötig.
 **Ergänzung 2026-09-22 (K1, Runde 28, B18):** Der Inhaber beschreibt **Zonen als Ortsteile** (Namen), nicht als gezeichnete Fläche. Der Geocoder muss also **Adresse → Ortsteil** zuordnen, damit deterministischer Code die Zone (Gebühr, Mindestbestellwert, Lieferzeit) bestimmen kann. Die **KI rät nie** eine Zone; bei Unsicherheit oder Adresse außerhalb aller Zonen entscheidet die Annahme (→ Q22).
-**Wer:** Sirat entscheidet nach Vorschlag des `architect`.
+**Präzisierung 2026-10-06 (K1, Runde 60, Kreuzverhör FA-17):** Der Inhaber beschreibt jede Zone als **Liste von PLZ und/oder Ortsteil-Namen** (`delivery_zone_areas`, K5). Die **Zuordnung Adresse → Zone macht deterministischer Code** über PLZ + Ortsteil der strukturierten Adresse — **nicht** der Geocoder. Der **Geocoder** wird damit **nur noch** für die **Existenzprüfung** der Adresse bzw. die **Ergänzung des fehlenden Ortsteils** gebraucht; die Zone-Entscheidung hängt **nicht** an ihm. Folge: **Q6 blockiert AP-020 nicht** — die Zonen-Logik kann ohne gewählten Geocoder gebaut werden; die Geocoder-Wahl bleibt offen, aber unkritisch. Passt eine Adresse auf **keine oder mehrere** Zonen → KI übergibt (FA-03), Annahme wählt (FA-05). Radius/gezeichnete Fläche als weitere Beschreibungsart: später (ADR 0019).
+**Wer:** Sirat entscheidet nach Vorschlag des `architect` (nur Geocoder-Wahl für Existenzprüfung/Ortsteil-Ergänzung — nicht mehr für die Zone-Zuordnung).
 
 ### Q7 · Online-Zahlung: Mollie oder Stripe
 **Warum wichtig:** Stripe ist für die SaaS-Abrechnung ohnehin gesetzt — Stripe (Connect) auch für Kundenzahlungen wäre ein Anbieter weniger. Mollie hat EU-Sitz und ist im DACH-Raum verbreitet. Auszahlung direkt an das Restaurant muss in beiden Fällen geklärt werden.
@@ -67,6 +72,8 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Klären durch:** Test mit echtem Star-Drucker (Roadmap R2). Wege: TLS auf dem Drucker, Bluetooth/USB, oder kleines lokales Hilfsprogramm (widerspräche „keine Software im Laden").
 **Ergänzung 2026-09-22 (ADR 0010):** Der Bon einer KI-Bestellung druckt jetzt **erst nach Quittierung** am Annahme-Gerät (nach 2 Minuten ohne Quittierung Notdruck mit Hinweis; von Hand angelegte Bestellungen drucken sofort). **Offen:** das Verhalten der Quittierung und der 2-Minuten-Frist bei **Internet-/Geräteausfall** — signalisiert und quittiert das lokale Gerät auch offline, läuft die Frist lokal? Gehört zu FA-14 (Offline-Verhalten).
 **Ergänzung 2026-09-22 (Runde 45):** **Ende B geklärt** — druckt der Bon offline nicht, bleibt die Bestellung am Tablet sichtbar, der Bon wird **nach Netz-Rückkehr nachgedruckt**, und die Küche bekommt solange einen **handgeschriebenen Zettel** ([ENTSCHIEDEN Sirat 2026-09-22], FA-14 Ausnahme 2a). Offen bleibt nur, ob **Ende A** (lokaler Druck) technisch geht → AP-002. Die Quittierungsfrage ist durch die automatische KI-Pause (FA-14, 1a) weitgehend gegenstandslos; Restfall bleibt als Hinweis an K3/K8.
+**Ergänzung 2026-10-06 (Pilot-Termin 2026-09-25, Runde 65):** Der Druck läuft beim Piloten **nicht** über einen Netzwerk-Bondrucker, sondern über das **Annahme-Gerät selbst** (Drucker im Gerät eingebaut). Das ändert die technische Grundlage von Q8 (Mixed-Content/PNA gegen einen separaten LAN-Drucker ist dann nicht der Pilot-Fall). Die konkrete Geräte-/Druck-Frage wird **in AP-002** geführt und entschieden (dort umgebaut) — **nicht hier**. Q8 verweist dafür auf **AP-002** („Druck auf dem Annahme-Gerät").
+**Wer:** AP-002 (Risikotest Drucker) / Sirat.
 
 ### Q9 · Kostenampel: Was steckt in den gemessenen 0,13 €/Min?
 **Warum wichtig:** Test vom 2026-09-18 ergab 0,13 €/Min bei einer Grenze von 0,15 €. Unklar, ob Telefonie-Minuten, Eskalationsanrufe und LLM-Kosten der Function Calls enthalten sind.
@@ -121,6 +128,7 @@ Zu klären als **eine** Frage mit Unterpunkten:
 **Überlegung Sirat (2026-09-21, noch keine Entscheidung):** statt drei Modi ein Regler „KI übernimmt nach X Sekunden" (sofort / 10 / 15 / 20 / 30 s), und die KI evtl. **nie ganz abschalten** (immer Sicherheitsnetz; außerhalb der Öffnungszeit nur Ansage der Öffnungszeiten). **Würde ADR 0006 ändern** („KI jederzeit an/aus", „klingelt durch wie heute") — nur auf Sirats ausdrückliche Ansage nachziehen. Folge: Ist die KI nie aus und wird die Wartezeit selten geändert, genügt **Variante X** (Netzbetreiber steuert: `*61*Ziel*Sek#` + `*67*`, „KI nimmt alles" per `*21*`, Codes in der App anzeigen) — Mensch-Minuten kostenlos, kein Nadelöhr, keine zweite Nummer, billiger Trunk reicht. **Variante Y** (fluvo steuert, Regler in der App) nur, wenn im Piloten häufig umgeschaltet wird. Empfehlung Jarvis: Pilot mit X starten, Umschalt-Häufigkeit messen (→ K11 Pilot-Kriterien). Technischer Hinweis zu Y: Timeout zählt ab Wählbeginn, 2–4 s Aufbau → sinnvolles Minimum ca. 8–10 s, in AP-001 messen. Notausschalter für den Inhaber bleibt in beiden Varianten nötig.
 **Ergänzung 2026-09-21 (K1, Runde 22 — Pilot-Öffnungszeiten):** Der Pilot-Typ hat werktags eine **Mittagspause** — also **mehrere Zeitfenster je Tag** (grob vormittags bis früher Nachmittag und später Nachmittag bis spät abends), am Wochenende ein durchgehendes Fenster mit späterem Beginn (öffentliche Quellen, von Sirat vor Ort zu bestätigen, Termin 2026-09-25). Folge: **In der Mittagspause gilt „außerhalb der Öffnungszeit"** — das Telefon klingelt durch wie heute (Runde 14), die KI übernimmt nicht. FA-18 braucht dafür mehrere Zeitfenster je Tag. **Abgrenzung zum Annahmestopp (FA-23):** Beim Annahmestopp ist geöffnet, aber es wird nichts mehr angenommen — dort **geht die KI ran und sagt ab** (bietet ggf. eine Vorbestellung an, Runde 23); in der Pause geht sie gar nicht ran. Beides deterministisch trennen.
 **Ergänzung 2026-09-22 (ADR 0009 / K1, Runde 29):** Es gibt **keinen eigenen Bestellschluss** mehr (kein Feld, keine Einstellung) — solange geöffnet ist, wird angenommen; früh schließen läuft über den Annahmestopp (FA-23). **Offen bleibt:** ob die KI **außerhalb der Öffnungszeit** doch rangeht und dabei **Vorbestellungen** annimmt (zur nächsten Öffnung), oder ob das Telefon dann wie heute nur durchklingelt. Hängt an derselben deterministischen Trennung (KI aktiv nur bei eingeschaltet **und** innerhalb der Öffnungszeit) und an AP-001.
+**Ergänzung 2026-10-06 (Pilot-Termin 2026-09-25, Runde 65):** **Bekannt:** Die **Öffnungszeiten** (inkl. Mittagspause) sind beim Termin **bestätigt** — keine Abweichung von den öffentlichen Angaben (FA-18, Stufe 4). Die **Klingeldauer/der KI-Modus ist einstellbar**; im Piloten setzt sie der **Telefonanbieter per Tastencode**, die App zeigt nur den passenden Code (FA-13, Runde 65 — klärt die „drei Modi"-/Regler-Überlegung als **Variante X**, Tastencode-Weg, für den Piloten). **Offen:** der Alltag des Umschaltens (Testprotokoll D5), die kürzeste einstellbare Zeit und ob die KI außerhalb der Öffnungszeit rangeht — alles **nicht berichtet** (→ AP-001). **Variante Y** (fluvo steuert direkt) bleibt für die spätere **SIP-Anbindung**, nicht im Piloten.
 **Wer:** mit AP-001 (Risikotest Rufumleitung) und K4 klären; Sirat + Netzbetreiber des Piloten.
 
 ### Q16 · Betreiber-Zentrale und Mandantentrennung
@@ -191,16 +199,19 @@ Die Fragen Q22–Q24 stammen aus der Einzeldurchsicht von FA-05 (K1, Runde 38 vo
 
 Die Fragen Q25–Q26 stammen aus dem Kreuzverhör von FA-01 (K1, Runde 51 vom 2026-09-23); Quelle ist die Mitschrift `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`.
 
-### Q25 · Pilot-Fakten für den Vor-Ort-Termin 2026-09-25 (keine Entscheidungen)
+### Q25 · Pilot-Fakten für den Vor-Ort-Termin 2026-09-25 ✅ beantwortet (Pilot-Termin 2026-09-25, Sirat 2026-10-06, Runde 65)
 **Warum wichtig:** Aus dem Kreuzverhör FA-01 sind zwei Angaben offen, die **nur der Pilot** kennt und die als **Fakten** vor dem Pilotstart zu erfassen sind — sie ändern keine Entscheidung, aber sie füllen Stammdaten und Testanrufe:
 - **(a) Nimmt der Fahrer des Piloten Karte an?** Die Zahlungsmöglichkeit bei Lieferung ist ein Stammdatum je Restaurant (nur Bar / Bar und Karte beim Fahrer; Online später), das die KI in der Zusammenfassung ansagt (Runde 51, entschieden). Eine Zahlart je Bestellung erfasst der erste Pilot nicht (ADR 0008), das Feld ist im Datenmodell vorgesehen (K5).
+  **Antwort (Q25a, Pilot-Termin 2026-09-25):** Der Fahrer nimmt **keine Karte** — **nur bar**. Das Stammdatum „Zahlungsmöglichkeit bei Lieferung" des Piloten = **„nur Bar"**; die KI sagt „Bezahlung bar beim Fahrer" an. → FA-01 (Schritt 10, Offene Fragen beantwortet).
 - **(b) Welche Sprachen rufen tatsächlich an?** Die KI spricht im Piloten Deutsch und Englisch (Runde 51, entschieden); weitere Sprachen sind je Restaurant später freischaltbar. Welche Sprachen beim Piloten real vorkommen, bestimmt die Testanrufe (K4) und ob eine dritte Sprache früh nötig wird.
-**Beide Wege offen halten:** Zahlungsmöglichkeit und Sprachen als Stammdaten je Restaurant bauen, nicht fest verdrahten.
-**Wer:** Sirat, beim Termin beim Piloten am **2026-09-25** erfassen.
+  **Antwort (Q25b, Pilot-Termin 2026-09-25):** Die Anrufer sprechen **ausschließlich Deutsch und Englisch** — beides deckt die KI im Piloten ab; eine dritte Sprache ist vorerst **nicht nötig**. → FA-01 (2b, T32/T33), K4 (Testanrufe DE/EN).
+**Beide Wege offen halten:** Zahlungsmöglichkeit und Sprachen als Stammdaten je Restaurant bauen, nicht fest verdrahten (bleibt — der Pilot-Wert ist nur der Startwert).
+**Wer:** Sirat, beim Termin beim Piloten am **2026-09-25** erfasst (erledigt).
 
 ### Q26 · Optionen-/Varianten-Modell: Extra-Aufpreis je Größe/Variante ✅ beantwortet (Sirat, 2026-09-23, Runde 54, ADR 0015 K5-Ausschnitt)
 **Warum wichtig:** Extra-Zutaten sind bepreiste Optionen, deren **Aufpreis von der Größe/Variante** des Artikels abhängt (Sirat, Runde 51, entschieden — Beispiel: kleine Pizza, Extra Zwiebel = 50 Cent). Der Server rechnet den Aufpreis, die KI nennt ihn. Offen war das **Datenmodell dahinter**: Wird der Aufpreis je (Option × Variante) als Matrix gepflegt, je Option mit Variantenfaktor, oder je Größenklasse — und wie viel Pflegeaufwand entsteht dem Inhaber. Das berührt FA-12 (Speisekarte), K5 (Datenmodell Option/Variante) und die Function-Call-Argumente in K4.
 **Antwort (Sirat, 2026-09-23, Runde 54 — K5-Durchgang):** Der **Aufpreis je Extra hängt an der Kombination (Option × Variante)** und wird als eigene Tabelle `menu_option_variant_prices` geführt — nicht am Artikel allein. **Keine geplanten Preise** („gültig ab"-Preisstand): `price_valid_from` entfällt, eine Preisänderung wirkt sofort und wird über das eingefrorene `order_items` je Bestellung historisiert. **Runde 55 (Nachtrag):** Jeder Artikel hat **mindestens eine Variante** (variantenlose Artikel bekommen eine Standardvariante), damit der Preis immer an der Variante hängt; `base_price_cents` entfällt. → FA-12, `konzept/modelle/er-durchstich.md`, `konzept/vertraege/datenwoerterbuch.md`. Wie der Pilot Extras real bepreist, bleibt ein Pilot-Fakt (mit Q25 beim Termin 2026-09-25).
+**Bestätigt am Pilot (Pilot-Termin 2026-09-25, nachgetragen 2026-10-06, Runde 65):** Der Pilot bepreist Extras **abhängig von der Größe** (Stufe 4, Frage 4) — das bestätigt die Modellannahme (Option × Variante). Keine Modelländerung nötig.
 **Wer:** `architect`/`database-reviewer` haben das Modell in K5 vorbereitet; Sirat hat das Modell bestätigt. Kreuzverhör/Abnahme des K5-Ausschnitts stehen noch aus.
 
 ---
@@ -238,3 +249,20 @@ Q31 ist die bei der Runde-53-Entscheidung (ADR 0015 Nachtrag) ausdrücklich als 
 **Antwort (Sirat, 2026-09-23, Runde 55 — ADR 0015 Nachtrag):** **Blockieren.** Der Tagesabschluss ist gesperrt, solange noch eine Bestellung in `received` steht; er wird erst möglich, wenn **jede** offene Bestellung bewusst beendet wurde (`delivered` / `cancelled` / `ended_unpaid`, jeweils mit den bestehenden Rechten und Pflichtgründen). Das System ändert weiterhin **keinen** Status automatisch. → K3, FA-16 (Regel + Testszenario FA-16-T25). Die fiskalische Seite von `ended_unpaid`/Storno bleibt Q3 (Steuerberaterin).
 **Beide Wege offen halten:** Die offenen Bestellungen über die abgeleitete Menge `OPEN_STATES` ermitteln (nicht über `status = 'received'` verdrahten).
 **Wer:** Sirat (erledigt); ausarbeiten in K3/K10 (FA-16).
+
+---
+
+Q32–Q34 sind in AP-017 (Scheibe 1, Phase 5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen.
+
+### Q32 · TLS zur Datenbank vor dem ersten Betrieb Pflicht
+**Warum wichtig:** Im Piloten-Gerüst läuft die lokale PostgreSQL ohne TLS (nur `127.0.0.1`, nie aus dem Netz). Das wurde in AP-017 als Abweichung **akzeptiert** (von Sirat, 2026-10-06), gilt aber nur lokal: Sobald fluvo gegen eine echte, nicht-lokale Datenbank läuft, ist **TLS zur Datenbank Pflicht** — sonst liefen Zugangsdaten und Tenant-Daten unverschlüsselt. Vor dem ersten Betrieb umzusetzen und zu prüfen (Pool-Konfiguration `packages/db/src/pool.ts`).
+**Beide Wege offen halten:** TLS-Parameter als Umgebungsvariablen vorsehen, nicht fest aus/ein verdrahten.
+**Wer:** Sirat / `security-reviewer`, **vor dem ersten nicht-lokalen Betrieb**.
+
+### Q33 · Eigene Test-DB `fluvo_test` statt lokaler `fluvo` für den Lösch-Schutz
+**Warum wichtig:** Der Lösch-Schutz der DB-Tests (`assertLocalTestDatabase`) erlaubt destruktive Operationen (Tabellen verwerfen vor jedem Lauf) auf einer lokalen DB namens `fluvo` **oder** einer, die auf `_test` endet. Solange die Entwicklungs-DB `fluvo` heißt, baut der Test-Setup also die Entwicklungs-DB mit auf. **Sauberer:** eine eigene Test-DB `fluvo_test` nutzen und `fluvo` dem Entwickeln vorbehalten. Das braucht eine Änderung in Sirats lokaler `.env` (`PGDATABASE=fluvo_test` für Testläufe) — Agenten fassen `.env` nicht an.
+**Wer:** Sirat (lokale `.env`).
+
+### Q34 · `pnpm test:coverage` soll beide Testprojekte messen
+**Warum wichtig:** `pnpm test:coverage` misst derzeit nur das Unit-Testprojekt (`--project unit`); der Kern-Code in `packages/db` (Event-Writer, `withTenant`) wird nur über die DB-Tests abgedeckt und fehlt damit in der Standard-Abdeckungszahl. Die Gesamtabdeckung geht vorläufig nur von Hand (`npx vitest run --coverage --coverage.include='packages/*/src/**'`, siehe `docs/entwicklung.md`). Folgeaufgabe: das Skript so einrichten, dass es beide Projekte misst.
+**Wer:** Entwicklung (nächste passende Scheibe).
