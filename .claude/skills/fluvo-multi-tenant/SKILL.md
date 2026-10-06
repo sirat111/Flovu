@@ -14,14 +14,18 @@ Ein Pool gibt Verbindungen an den nächsten Request weiter. Ein `SET app.tenant_
 **Regel:** Tenant immer mit `SET LOCAL` (bzw. `set_config(..., true)`) **innerhalb einer Transaktion**. Am Transaktionsende verfällt der Wert automatisch.
 
 ```ts
-// packages/db/src/with-tenant.ts — der einzige erlaubte Weg zur Datenbank
+// packages/db/src/with-tenant.ts — der einzige erlaubte Weg zur Datenbank (AP-017)
+const TenantIdSchema = z.uuid(); // Grenzschutz, BEVOR die ID in set_config/Policy geht
 export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true)`);
+  const id = TenantIdSchema.parse(tenantId);
+  return getDb().transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.tenant_id', ${id}, true)`);
     return fn(tx);
   });
 }
 ```
+
+Die `tenantId` wird mit `z.uuid()` geprüft, bevor sie gesetzt wird — eine ungültige ID scheitert an der Grenze, statt als Text in die Policy zu gelangen. Der Pool und das drizzle-Handle (`pool.ts`) sind modulintern und werden aus `@fluvo/db` **nicht** exportiert; nach außen gibt es nur `withTenant` und den Event-Writer `appendOrderEvent`.
 
 Kein Code außerhalb von `packages/db` greift direkt auf `db` zu. Alles läuft über `withTenant`. Tenant-übergreifende Wartung (Löschfristen-Job, Abrechnung) bekommt eine eigene, klar benannte Funktion, die Tenant für Tenant durchläuft — keine Rolle mit `BYPASSRLS` in der Anwendung.
 
@@ -38,6 +42,19 @@ create policy tenant_isolation on orders
 ```
 
 `current_setting` **ohne** `missing_ok`: fehlt der Tenant, schlägt die Abfrage fehl, statt alles oder nichts zu liefern. `FORCE` gilt auch für den Tabelleneigentümer.
+
+### Sonderfall `tenants` selbst (AP-017)
+
+`tenants` trägt keine `tenant_id` — die Policy geht über die **eigene `id`**:
+
+```sql
+create policy tenant_isolation on tenants
+  using (id = current_setting('app.tenant_id')::uuid)
+  with check (id = current_setting('app.tenant_id')::uuid);
+```
+
+- `fluvo_app` bekommt auf `tenants` **nur `SELECT`** — Restaurants legt nach FA-20 der Betreiber an, nicht die Laufzeitrolle (UPDATE erst mit Inhaber-Einstellungen ab AP-018+, dann mit Protokollereignis).
+- Der **Anlage-Pfad** (Seed als `fluvo_migrator`, später Betreiber-Pfad) setzt `app.tenant_id` auf die **neue** id, bevor er die Zeile schreibt — so erfüllt der `with check` der Policy sich selbst. **Nie `BYPASSRLS`**, auch nicht beim Anlegen.
 
 ## Rollen
 
@@ -85,8 +102,16 @@ Für jede neue Route und jede neue Abfrage:
 
 1. Tenant A und B mit je eigenen Daten anlegen.
 2. Als A: eigene Daten sichtbar, Daten von B nicht — Liste **und** Einzelabruf per ID von B (erwartet 404).
-3. Als A: Schreiben auf eine ID von B schlägt fehl und verändert nichts.
-4. Direkt auf DB-Ebene mit Rolle `fluvo_app` ohne gesetzten Tenant: Abfrage schlägt fehl.
-5. Nacheinander A und B über **dieselbe** Pool-Verbindung (Pool-Größe 1 im Test): kein Überlaufen.
+3. Als A: Schreiben (INSERT/UPDATE) auf eine ID von B schlägt fehl und verändert nichts — **Lesen und Schreiben beide testen**, nicht nur Lesen.
+4. Direkt auf DB-Ebene mit Rolle `fluvo_app` **ohne gesetzten Tenant**: kein Zugriff. Zwei präzise Fälle (AP-017):
+   - **frische Verbindung** → `current_setting('app.tenant_id')` existiert nicht → SQLSTATE **42704** (`unrecognized configuration parameter`);
+   - **benutzte Verbindung**, auf der der Wert am Transaktionsende verfallen ist → leerer String → `::uuid`-Cast scheitert mit SQLSTATE **22P02** (`invalid_text_representation`).
+
+   In **beiden** Fällen kommen **keine Zeilen** heraus — genau das soll RLS ohne Tenant leisten.
+5. Nacheinander A und B über **dieselbe** Pool-Verbindung (Pool-Größe 1 im Test, über die interne `FLUVO_PG_POOL_MAX`): kein Überlaufen des Tenant-Kontexts.
 
 Tests laufen gegen echtes PostgreSQL. RLS lässt sich nicht mocken.
+
+## `pg` nur in `packages/db` (dependency-cruiser)
+
+Die Regel `no-direct-pg` in `.dependency-cruiser.cjs` verbietet, dass der Treiber `pg` (node-postgres) **oder verwandte Pakete** (`pg-pool`, `pg-native`, `pg-cursor`, `postgres`) außerhalb von `packages/db` importiert werden — Regel 10 (Anbieter hinter Adaptern), einziger DB-Zugang ist `withTenant`. Eine Gegenprobe-Fixture (`apps/__fixtures__/`, von `pnpm depcruise` per `--exclude __fixtures__` ausgenommen) stellt sicher, dass die Regel wirklich rot wird.

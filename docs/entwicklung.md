@@ -2,7 +2,7 @@
 
 Diese Seite erklärt, wie du fluvo auf deinem Rechner zum Laufen bringst, die Tests startest und vor „fertig" alles prüfst. Sie ist für dich geschrieben, nicht für einen Profi-Entwickler. Jeder Fachbegriff bekommt beim ersten Mal einen kurzen Halbsatz Erklärung.
 
-Stand: 2026-09-23. Grundlage ist AP-014 (das Gerüst des Projekts).
+Stand: 2026-10-06. Grundlage sind AP-014 (das Gerüst des Projekts) und AP-017 (erste Scheibe Kern: Mandanten-Wände und Event-Log — Migrationen, DB-Tests, Vorführung).
 
 ---
 
@@ -100,6 +100,22 @@ pnpm format:check
 
 Reihenfolge in der Praxis: erst `pnpm format`, dann `pnpm typecheck`, `pnpm test`, `pnpm test:db` (bei laufender DB) und `pnpm depcruise`. Wenn etwas rot ist, erst das reparieren — nichts wird passend gemacht, damit es grün wird (siehe `.claude/rules/testing.md` und der Arbeitsablauf in `CLAUDE.md`).
 
+### Abdeckung (Coverage)
+
+„Abdeckung" (Coverage) misst, wie viel vom Code die Tests tatsächlich ausführen. Dafür ist `@vitest/coverage-v8` eingebunden (seit AP-017, von Sirat freigegeben).
+
+```bash
+pnpm test:coverage
+```
+
+> **Einschränkung (offener Punkt, siehe `docs/open-questions.md`):** `pnpm test:coverage` misst derzeit **nur das Unit-Testprojekt** (`--project unit`), nicht die Datenbank-Tests. Der entscheidende Kern-Code in `packages/db` (Event-Writer, `withTenant`) wird aber über die DB-Tests abgedeckt. Die **Gesamtabdeckung über beide Testprojekte** erhältst du vorläufig von Hand so (DB muss laufen):
+>
+> ```bash
+> npx vitest run --coverage --coverage.include='packages/*/src/**'
+> ```
+>
+> In AP-017 (Phase 5) gemessen: 91 % Zeilen / 75 % Zweige über alle Tests. Dass `pnpm test:coverage` beide Projekte misst, ist als Folgeaufgabe notiert.
+
 ---
 
 ## 4. Die Datenbank
@@ -139,13 +155,55 @@ PostGIS ist aktiv. Die Datenbank ist nur von deinem eigenen Rechner erreichbar (
 
 `pnpm test:db` schlägt dann **laut** fehl, mit einer klaren Meldung — die Tests werden nicht stillschweigend übersprungen. Fehlt außerdem die `.env`-Datei, bricht der Lauf ebenfalls mit einem klaren Hinweis auf `.env.example` ab.
 
-### drizzle-kit
+### Migrationen (drizzle-kit)
 
-drizzle-kit ist das Werkzeug für die Migrationen. Es erwartet die oben genannten Variablen bereits in der Umgebung und lädt die `.env` **nicht** selbst. Gebraucht wird es erst ab AP-015; im Gerüst von AP-014 ist noch keine Tabelle und keine Migration vorhanden.
+Eine Migration ist ein versionierter Schritt, der die Struktur der Datenbank verändert (Tabelle anlegen, Spalte hinzufügen …). Das Werkzeug dafür ist drizzle-kit. Die Migrationsdateien liegen in `packages/db/migrations/`.
+
+**SQL aus dem Drizzle-Schema erzeugen** (wenn sich eine Tabelle in `packages/db/src/schema/` geändert hat):
+
+```bash
+pnpm db:generate
+```
+
+**Migrationen anwenden** (führt die noch nicht angewendeten Migrationen gegen die Datenbank aus):
+
+```bash
+pnpm db:migrate
+```
+
+drizzle-kit lädt die `.env` **nicht** selbst — es erwartet die Datenbank-Variablen in der Umgebung. Deshalb reichen die beiden Skripte sie über `node --env-file=../../.env` herein (so bekommt drizzle-kit `PGHOST`, `FLUVO_MIGRATOR_USER` usw.). Die Migrationen laufen als Eigentümer-Rolle `fluvo_migrator`.
+
+**Row-Level-Security von Hand, in derselben Datei.** drizzle-kit erzeugt nur die Tabellen, Indizes und Fremdschlüssel. Die Zeilen-Sicherheit ist sicherheitskritisch und wird **nicht** aus dem Schema abgeleitet: `ENABLE`/`FORCE ROW LEVEL SECURITY`, die Policies über `current_setting('app.tenant_id')` und die exakten `GRANT`s für `fluvo_app` werden **von Hand unten an dieselbe Migrationsdatei** angehängt (siehe `packages/db/migrations/0000_narrow_wolfsbane.sql`). So steht die Tabelle nie ohne ihre Wände da. Keine pauschalen `DEFAULT PRIVILEGES` — jede Tabelle bekommt ihre Rechte einzeln (`order_events` z. B. nur `SELECT`/`INSERT`, append-only).
+
+> **Migrationen nie nachträglich ändern.** Sobald eine Migrationsdatei eingecheckt ist, wird sie nicht mehr bearbeitet (auch nicht der von Hand ergänzte RLS-Teil). Eine Korrektur oder Erweiterung kommt immer als **neue** Migration (`.claude/rules/git.md`).
+
+## 5. Die Vorführung von AP-017
+
+AP-017 hat eine Vorführung, die auf der Konsole zeigt, dass die Mandanten-Wände und das append-only Event-Log halten (DB muss laufen):
+
+```bash
+pnpm demo:ap017
+```
+
+Das Skript (`packages/db/demo/ap017.ts`) legt Restaurant A und B je mit einem Ereignis an, zeigt, dass A keine Zeile von B sieht, dass ein Versuch, ein Ereignis zu ändern oder zu löschen, scheitert, und dass die laufende Nummer `seq` je Bestellung lückenlos ist. Es nutzt denselben Lösch-Schutz wie die Tests (nur lokale Datenbank).
+
+## 6. Die Datenbank-Tests im Detail
+
+- **Frischer Aufbau vor jedem Lauf:** Vor dem db-Testprojekt wendet ein globaler Setup-Schritt (`packages/db/test/global-setup.db.ts`) die Migrationen als `fluvo_migrator` an. Er verwirft zuvor die fluvo-Tabellen und baut sie frisch aus den Migrationen auf — so sind die Läufe deterministisch und wiederholbar und hängen nicht an angesammelten Seed-Zeilen. Test-Seeds laufen als `fluvo_migrator`; die eigentlichen Tests verbinden als `fluvo_app` (sonst griffe RLS nicht).
+- **Lösch-Schutz (`assertLocalTestDatabase`):** Bevor irgendetwas verworfen wird, prüft eine Schutzfunktion, dass die Ziel-DB wirklich lokal ist. Zwei Bedingungen müssen beide gelten, sonst bricht der Lauf **laut** ab: `PGHOST` ist eine lokale Adresse (`localhost` / `127.0.0.1` / `::1`), **und** `PGDATABASE` ist die dokumentierte Entwicklungs-DB `fluvo` **oder** endet auf `_test` (z. B. `fluvo_test`). So kann eine entfernte oder produktive Datenbank nie getroffen werden.
+- **Keine erreichbare DB → lauter Fehler**, kein stilles Überspringen (siehe oben).
+
+### Woher der Verbindungs-Pool seine Zugangsdaten nimmt
+
+Der Datenbank-Pool wird in `packages/db/src/pool.ts` erst beim ersten Zugriff gebaut; die Umgebung wird dabei einmal mit Zod geprüft (`resolvePoolConfig`):
+
+- **Im Betrieb** sind `PGHOST`, `PGPORT`, `PGDATABASE`, `FLUVO_APP_USER`, `FLUVO_APP_PASSWORD` **Pflicht — ohne Default**. Fehlt ein Wert, scheitert der Start **laut** und nennt die fehlenden Variablennamen (nie Werte/Geheimnisse). Es gibt **keinen** stillen Rückfall auf eine Default-Datenbank oder ein leeres Passwort (`.claude/rules/security.md`).
+- **Sichere lokale Test-Defaults** (u. a. DB `fluvo_test`, Benutzer `fluvo_app`) gelten **nur**, wenn ein echtes Testkennzeichen gesetzt ist: `VITEST=true` **oder** `NODE_ENV=test`. Ein leer gesetztes `VITEST` zählt bewusst **nicht**.
+- `FLUVO_PG_POOL_MAX` ist eine **interne, nicht exportierte** Stellschraube für die Pool-Größe. Sie dient den Tests, die Pool-Größe auf 1 zu setzen (damit der Zwei-Tenant-Test über **dieselbe** Verbindung prüft, dass kein Tenant-Kontext überläuft), ohne den Pool selbst zu exportieren.
 
 ---
 
-## 5. Wo was liegt
+## 7. Wo was liegt
 
 | Ordner | Inhalt |
 |---|---|
@@ -159,7 +217,7 @@ Genaueres zur Struktur steht im Briefing, Abschnitt §5.1 (`docs/briefing.md`).
 
 ---
 
-## 6. Wenn etwas klemmt
+## 8. Wenn etwas klemmt
 
 **„Datenbank nicht erreichbar" oder `pnpm test:db` bricht ab:**
 Starte Docker Desktop und dann die Datenbank:

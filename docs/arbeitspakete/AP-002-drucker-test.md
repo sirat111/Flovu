@@ -1,41 +1,46 @@
-# AP-002 · Risikotest Bon-Druck: CloudPRNT und Druck ohne Internet
+# AP-002 · Druck auf dem Annahme-Gerät: Entscheidungsvorlage und Gerätetest
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-09-18
-- **Herkunft:** Vorschlag Jarvis
+- **Status:** freigegeben
+- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-10-06
+- **Herkunft:** Vorschlag Jarvis; am 2026-10-06 umgebaut nach dem Pilot-Befund (Auftrag Sirat)
 - **Roadmap-Schritt:** R2
-- **Entsteht Code?** nein
+- **Entsteht Code?** nein (Entscheidungsvorlage; ein Prototyp der Android-Hülle bräuchte eine eigene Code-Ansage)
 - **Phase:** —
-- **Rang:** 5 — Risiko: Bon-Druck ohne Internet (R2) vor der Druck-Scheibe klären
+- **Rang:** 5 — Risiko: Der Pilot hat **keinen Star-Netzwerkdrucker**, sondern ein Android-Handgerät mit eingebautem 58-mm-Drucker — kippt den [STACK]-Druckweg CloudPRNT
 - **Epic:** —
 - **In Arbeit seit:** — · **Fertig am:** —
 
+> **Umgebaut am 2026-10-06.** Befund aus dem Pilot-Termin (AP-001, Stufe 4): Am Tresen steht ein Android-POS-Handgerät (4G, Android 13/8.1, eingebauter 58-mm-Thermodrucker, Scanner, NFC), kein Netzwerk-Bondrucker. Sirats Idee: **Die Annahme-App läuft auf diesem Gerät; die Annahme quittiert per Zeitknopf und das Gerät druckt sofort selbst** — kein Server-Abruf (CloudPRNT), kein Webhook. Favorit, aber noch nicht entschieden.
+
 ## Ziel
 
-Mit einem echten Star-Drucker klären, ob beide Druckwege aus dem Briefing tragen: CloudPRNT (Drucker fragt den Server ab) und der lokale Rückfall aus der PWA, wenn das Internet ausfällt. „Offline-First für Küche und Bon" ist [FEST] — scheitert der lokale Druck, braucht es früh eine Alternative.
+> Als Annahme-Kraft will ich auf dem Gerät, auf dem ich eine Bestellung bestätige, sofort den Bon drucken — auch ohne Internet —, damit ich kein zweites Gerät brauche und der Bon nie ausbleibt.
+
+Eine Entscheidungsvorlage, wie fluvo beim Piloten (und künftig bei ähnlichen Restaurants) druckt, plus ein kurzer Test am echten Gerät. Danach entscheidet Sirat, ADR folgt.
 
 ## Einordnung
 
-- **Berührt:** [FEST] Offline-First für Küche und Bon, fluvo verkauft keine Hardware · [STACK] Star CloudPRNT · [OFFEN] Q8
-- **Business Brain:** `@Hardware & Onboarding`, `Zero-Hardware-Start`
-- **Nicht Teil dieses Pakets:** Bon-Layout, TSE-Block auf dem Bon, Modul `printing`
+- **Berührt:** [FEST] Offline-First für Küche und Bon; fluvo verkauft keine Hardware · [STACK] Star CloudPRNT, PWA als Annahme-Oberfläche · [OFFEN] Q8 (lokaler Druck ohne Internet) · ADR 0019 (anpassbar je Restaurant: Druckweg als Einstellung?)
+- **Business Brain:** `Zero-Hardware-Start` (A21), `@Hardware & Onboarding`
+- **Nicht Teil dieses Pakets:** Bon-Layout, TSE-Block, Modul `printing` bauen
 
 ## Abnahmekriterien
 
-- [ ] Druckermodell festgelegt (unterstützt CloudPRNT **und** einen lokalen Druckweg)
-- [ ] CloudPRNT: Drucker holt einen Testauftrag von einem einfachen Testserver ab und bestätigt ihn; Abfrage-Intervall und Verzögerung bis zum Druck gemessen
-- [ ] Lokaler Druck aus einer per HTTPS geladenen Seite im selben WLAN ohne Internet: funktioniert / funktioniert nicht, mit genauer Fehlermeldung des Browsers
-- [ ] Falls nicht: mindestens eine Alternative geprüft (TLS auf dem Drucker, Bluetooth, USB)
-- [ ] Ergebnis und Empfehlung als ADR-Entwurf; Q8 beantwortet oder mit klarem nächsten Schritt versehen
+- [ ] Genaues Gerätemodell und Hersteller bekannt (von Sirat), Druck-Schnittstelle des Herstellers recherchiert (SDK, Android-Druckdienst, ESC/POS über Bluetooth/intern)
+- [ ] Drei Wege bewertet (Aufwand, Offline, Notdruck nach Frist, Zwei Exemplare bei Lieferung auf 58 mm, Wartung, Übertragbarkeit auf andere Restaurants): **a)** Annahme-App auf dem Gerät mit dünner Android-Hülle, Druck über Hersteller-SDK · **b)** zusätzlicher Star-Drucker mit CloudPRNT (Hardware-Kauf) · **c)** Web-App druckt über Android-Druckdienst/Bluetooth ohne Hülle
+- [ ] Prüfen, ob der Notdruck nach Frist (FA-06) und das Quittieren per Zeitknopf (Runde 58) auf dem Gerät tragen
+- [ ] Kurzer Gerätetest (wenn möglich): Testbon aus einer Web-Seite bzw. einer Test-App, Umlaute und €-Zeichen, Druckzeit
+- [ ] `/council` zur Wahl, Sirat entscheidet, ADR-Entwurf durch `architect`; Q8 beantwortet; Folgen für FA-06, Briefing [STACK] und Skill `fluvo-printing` benannt
 
 ## Team
 
 | Reihenfolge | Agent / Skill | Wofür |
 |---|---|---|
-| 1 | jarvis | Testaufbau beschreiben, Ergebnisse aufnehmen |
-| 2 | fluvo-printing (Skill) | Protokollablauf und bekannte Hürden |
-| 3 | architect | Alternativen bewerten, ADR-Entwurf |
-| 4 | doc-updater | Q8, Roadmap R2 nachziehen |
+| 1 | jarvis | Gerätedaten von Sirat holen, Test am Gerät begleiten |
+| 2 | fluvo-printing, fluvo-offline-pwa (Skills) | bekannte Hürden Druck/PWA |
+| 3 | architect | Wege bewerten, [STACK]-Folge (Android-Hülle), ADR-Entwurf |
+| 4 | /council | vier unabhängige Stimmen vor Sirats Entscheidung |
+| 5 | doc-updater | Q8, Roadmap R2, Skill `fluvo-printing` nachziehen |
 
 ## Schritte
 

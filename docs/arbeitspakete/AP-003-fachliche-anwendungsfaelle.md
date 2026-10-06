@@ -1,6 +1,6 @@
 # AP-003 · Konzept K1: Fachliche Anwendungsfälle für den Piloten
 
-- **Status:** freigegeben
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-10-06
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** K1
@@ -8,9 +8,9 @@
 - **Phase:** —
 - **Rang:** 6 — Notwendigkeit: restliche K1-Durchstich-Fälle, sobald eine Scheibe sie braucht
 - **Epic:** —
-- **In Arbeit seit:** 2026-09-18 · **Fertig am:** —
+- **In Arbeit seit:** 2026-10-06 · **Fertig am:** 2026-10-06
 
-> **Pausiert am 2026-10-06 wegen WIP-Limit (ADR 0018). FA-01 ist abgenommen; weitere Fälle werden je Scheibe geklärt (Zeitbox 3 Runden).**
+> **Abgeschlossen am 2026-10-06 (ADR 0014/0018):** Alle Durchstich-Fälle für AP-017…AP-023 sind nach Kreuzverhör abgenommen — FA-01 (Runde 51), FA-05 (58), FA-12 (59), FA-17 (60), FA-18 (61), FA-15 (62), FA-16 (63), FA-11 (64). Die übrigen Fälle (u. a. FA-02, 03, 04, 06, 13, 14, 19–24) bleiben „mit Sirat durchgegangen" und werden fallweise abgenommen, wenn eine Scheibe sie braucht — dafür entsteht dann ein eigenes AP.
 
 ## Ziel
 

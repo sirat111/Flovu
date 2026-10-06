@@ -64,3 +64,9 @@ _Keine Übergabe-Notiz von heute gefunden — beim nächsten Mal /handoff ausfü
 - Notiz: [2026-09-23-ap014-geruest-k3-k5-durchgang.md](2026-09-23-ap014-geruest-k3-k5-durchgang.md)
 - AP-014 Monorepo-Gerüst fertig (geprüft), in main, erstmals nach GitHub gepusht; ADR 0017 (Werkzeuge); K3/K5 mit Sirat durchgegangen (Runden 53–55: delivered = Ende, ended_unpaid eigenes Ende, Tagesabschluss blockiert, Aufpreis je Extra je Größe, Standardvariante); Kreuzverhör/Abnahme K3/K5 offen.
 - Commits: 23e27a5, 5f87b0d, 4178d08 (main). Konzept-Nachträge auf docs/k3-k5-abnahme nicht committet.
+
+## 2026-10-06 · Zweig main · Sitzung 22c80b64
+
+- Notiz: [2026-10-06-agil-kreuzverhoere-ap017.md](2026-10-06-agil-kreuzverhoere-ap017.md)
+- ADR 0018 (agil, Kanban) und 0019 (anpassbar je Restaurant); Agent `code-erklaerer`; Kreuzverhöre K3, K5, FA-05/11/12/15/16/17/18 abgenommen (Runden 56–64); Pilot-Termin nachgetragen (Runde 65); AP-015 → Scheiben AP-017…024; **AP-017 fertig (geprüft)** mit Vorführung.
+- Commits: 2f28fa5, a8a1f3b, a2a228f, a085401, 0633ca0 (main). AP-017-Code und Doku-Nachzüge uncommittet.

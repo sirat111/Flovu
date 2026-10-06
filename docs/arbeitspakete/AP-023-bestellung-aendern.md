@@ -32,6 +32,9 @@ Größe: 3–4 Tage. Abhängig von: AP-019, AP-020, AP-021 (nutzt deren Preis-, 
 - [ ] Bestellartwechsel: Lieferung → Abholung entfernt die Liefergebühr; Abholung → Lieferung prüft Zone und Mindestbestellwert neu, Ablehnung als typisiertes Ergebnis
 - [ ] Jede Änderung schreibt `order.amended` mit alter und neuer Summe; kein Statuswechsel; Endübergänge nutzen die aktuelle Bestellart
 - [ ] Zwei-Tenant-Test für die neuen Abfragen; Idempotenz bei doppelter Änderung
+- [ ] Ändert sich der Betrag einer Lieferung mit bereits gedrucktem Bon: nicht wegklickbarer Hinweis; Wahl `printed | driver_informed` als Ereignis `order.reprint_decision` (actor-ID, von/nach-Summe, personenfrei) — FA-11 Runde 64 (Tests FA-11-T29, FA-06-T19)
+- [ ] Ohne Betragsänderung bzw. bei Abholung/Mitnehmen kein Pflicht-Hinweis, geänderter Bon nur auf Anforderung (FA-11-T30)
+- [ ] Storno bis zum Tagesabschluss (`business_day_closings`) des Fälligkeitstags, danach abgelehnt; nach Zahlung nur Inhaber (FA-11-T32)
 
 ## Team
 
