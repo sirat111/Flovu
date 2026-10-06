@@ -10,13 +10,11 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **1 von höchstens 2** (Stand 2026-10-06).
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-06).
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
 | 1 | [AP-001](AP-001-rufumleitung-test.md) | Risikotest Rufumleitung am Pilot-Anschluss | freigegeben | R1 | nein | Risiko: kann die Telefonie-Anbindung kippen; Termin war 2026-09-25, Ergebnis fehlt — Begonnenes zuerst beenden | 2026-09-21 |
-| 2 | [AP-005](AP-005-zustandsmodell.md) | Konzept K3: Zustandsmodell der Bestellung | in Arbeit | K3 | nein | Notwendigkeit: Abnahme K3 blockiert den ersten Kern-Code (AP-015) | 2026-09-23 |
-| 3 | [AP-007](AP-007-datenmodell.md) | Konzept K5: Datenmodell und Datenwörterbuch | freigegeben | K5 | nein | Notwendigkeit: Abnahme K5-Ausschnitt blockiert den ersten Kern-Code (AP-015) | 2026-10-06 |
 | 4 | [AP-015](AP-015-kern-durchstich.md) | Kern-Durchstich: Bestellung anlegen, Zustandsmaschine, Event-Log, Mandantentrennung | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: erstes fachliches Software-Inkrement; **Epic**, gebaut wird in den Scheiben AP-017 … AP-022 | 2026-10-06 |
 | 4.1 | [AP-017](AP-017-kern-tenant-waende-eventlog.md) | Scheibe 1: Mandanten-Wände und unveränderliches Event-Log | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Fundament jeder weiteren Scheibe (RLS, `withTenant`, GoBD-Kette) | 2026-10-06 |
 | 4.2 | [AP-018](AP-018-speisekarte-und-preisrechnung.md) | Scheibe 2: Speisekarte und Preisrechnung | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: Preise rechnet nur Code (Regel 5) | 2026-10-06 |
@@ -24,6 +22,7 @@ In Arbeit: **1 von höchstens 2** (Stand 2026-10-06).
 | 4.4 | [AP-020](AP-020-lieferung-zonen-oeffnungszeiten.md) | Scheibe 4: Lieferung mit Zone, Mindestbestellwert und Öffnungszeit | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: Lieferbestellung, der Hauptfall des Piloten | 2026-10-06 |
 | 4.5 | [AP-021](AP-021-varianten-extras-aufpreise.md) | Scheibe 5: Größen, Extras und Aufpreise je Größe | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: echte Speisekarte des Piloten abbildbar (Runden 54–55) | 2026-10-06 |
 | 4.6 | [AP-022](AP-022-zustandsmaschine-endzustaende.md) | Scheibe 6: Zustandsmaschine und Endzustände | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Regel 4, Schwund und Storno getrennt auswertbar | 2026-10-06 |
+| 4.7 | [AP-023](AP-023-bestellung-aendern.md) | Scheibe 7: Bestellung ändern — Positionen, Bestellart, Fassungen | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Änderungen sind Alltag (FA-11); Modell steht seit Runde 57, Bau nach den Scheiben 1–6 | 2026-10-06 |
 | 5 | [AP-002](AP-002-drucker-test.md) | Risikotest Bon-Druck: CloudPRNT und Druck ohne Internet | vorgeschlagen | R2 | nein | Risiko: Bon-Druck ohne Internet (R2) vor der Druck-Scheibe klären | 2026-09-18 |
 | 6 | [AP-003](AP-003-fachliche-anwendungsfaelle.md) | Konzept K1: Fachliche Anwendungsfälle für den Piloten | freigegeben | K1 | nein | Notwendigkeit: restliche K1-Durchstich-Fälle, sobald eine Scheibe sie braucht | 2026-10-06 |
 | 7 | [AP-016](AP-016-cockpit-durchlaufzeit.md) | Cockpit: Durchlaufzeit und WIP-Limit anzeigen | vorgeschlagen | — | ja — Ansage steht aus (Cockpit) | Nutzen: Fluss sichtbar machen (Kanban KP3); klein, aber nicht dringlich | 2026-10-06 |
@@ -40,4 +39,6 @@ In Arbeit: **1 von höchstens 2** (Stand 2026-10-06).
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
+| 2 | [AP-005](AP-005-zustandsmodell.md) | Konzept K3: Zustandsmodell der Bestellung | fertig (geprüft) | K3 | nein | Notwendigkeit: Abnahme K3 blockiert den ersten Kern-Code (AP-015) | 2026-10-06 |
+| 3 | [AP-007](AP-007-datenmodell.md) | Konzept K5: Datenmodell und Datenwörterbuch | fertig (geprüft) | K5 | nein | Notwendigkeit: Abnahme K5-Ausschnitt blockiert den ersten Kern-Code (AP-015) | 2026-10-06 |
 | — | [AP-014](AP-014-monorepo-geruest.md) | Monorepo-Gerüst und lokale Entwicklungsumgebung | fertig (geprüft) | 1 | ja — Ansage von Sirat am 2026-09-23 (Gerüst, kein Fachcode) | (fertig) | 2026-09-23 |

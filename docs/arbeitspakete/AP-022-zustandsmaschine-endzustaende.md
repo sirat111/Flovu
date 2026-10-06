@@ -33,6 +33,9 @@ Größe: 3–4 Tage. Abhängig von: AP-019.
 - [ ] Storno-Recht am Merkmal „bezahlt" als reine, erschöpfend getestete Funktion; Pflichtgrund bei `cancelled` und `ended_unpaid` als Kategorie ohne Personenbezug
 - [ ] `ended_unpaid` hat ein eigenes Ereignis, nicht `order.cancelled`
 - [ ] Doppelter Übergang wirkungslos, kein Fehler; verspäteter Übergang auf stornierte Bestellung wird abgelehnt, nie stumm
+- [ ] **Grund = feste Kategorie im Ereignis, Freitext getrennt (K3/Runde 56):** `order_events` trägt **nur die Kategorie** aus der festen Liste (`ended_unpaid`: nicht abgeholt · nicht zustellbar · Kunde verweigert Annahme/Zahlung · Sonstiges; `cancelled`: Kunde hat abgesagt · Fehleingabe/doppelt angelegt · Artikel nicht lieferbar · Restaurant kann nicht liefern · Reklamation (nur Inhaber, aus Endzustand) · Sonstiges); eigener Text ⇒ Kategorie `sonstiges`, Text **getrennt** gespeichert (Datenklasse a, max. 200 Zeichen), **nie** im Ereignis/Log; „nicht zustellbar" ist `ended_unpaid` (Schwund), kein Storno/kein neuer Zustand
+- [ ] **Jeder End-/Storno-Übergang trägt actor = Mitarbeiter-/Inhaber-ID (kein Name) (K3/Runde 56):** keine Vorab-Freigabe, keine Warnschwelle; Zählung `ended_unpaid`/Storno je Mitarbeiter ableitbar (für FA-16)
+- [ ] **Storno aus Endzustand (`delivered`/`handed_over`, nur Inhaber) nur bis zum Tagesabschluss des Fälligkeitstags (K3/Runde 56):** danach abgelehnt (nie stumm), Bestellung bleibt; kein nachträglicher Storno (späterer Vorgang „Erstattung" außerhalb dieser Scheibe)
 
 ## Team
 
