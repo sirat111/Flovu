@@ -6,6 +6,9 @@
 - **Roadmap-Schritt:** K4
 - **Entsteht Code?** nein
 - **Phase:** —
+- **Rang:** 8 — Notwendigkeit: K4 entsteht mit der Voice-Scheibe (ADR 0014 Stufe 2)
+- **Epic:** —
+- **In Arbeit seit:** — · **Fertig am:** —
 
 ## Ziel
 

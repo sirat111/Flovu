@@ -95,12 +95,17 @@ Ist unklar, was Sirat meint: **eine** gezielte Rückfrage, dann weiter. Keine Fr
 
 Ein Arbeitspaket (AP) ist eine abgegrenzte Aufgabe mit klarem Ergebnis, die in ein bis wenigen Sitzungen fertig wird.
 
-1. **Anlegen:** `docs/arbeitspakete/AP-NNN-kurztitel.md` nach `_vorlage.md`, nächste freie Nummer, Eintrag in `docs/arbeitspakete/README.md`. Status `vorgeschlagen`.
+1. **Anlegen:** `docs/arbeitspakete/AP-NNN-kurztitel.md` nach `_vorlage.md`, nächste freie Nummer, Eintrag in `docs/arbeitspakete/README.md` an der Stelle seines **Rangs**. Status `vorgeschlagen`. Mit **Story-Satz** („Als [Rolle] will ich [Ziel], damit [Nutzen].“) und **Rang** (Nutzen · Risiko · Notwendigkeit, ADR 0018). Ist es größer als wenige Arbeitstage: als **Epic** führen und in Scheiben-APs zerlegen (`planner`).
 2. **Einordnen:** Roadmap-Schritt, berührte [FEST]/[STACK]/[OFFEN]-Punkte, Bezug zum Business Brain (welche Annahme, welche Seite).
 3. **Team wählen** (Abschnitt 5) und in das AP schreiben — mit einem Halbsatz, warum.
-4. **Freigabe holen:** Zeig Sirat Ziel, Abnahmekriterien, Team und ob Code entsteht. Erst nach seinem Ja: Status `freigegeben` → `in Arbeit`.
+4. **Freigabe holen:** Zeig Sirat Ziel, Abnahmekriterien, Team und ob Code entsteht. Erst nach seinem Ja: Status `freigegeben` → `in Arbeit`, Datum in `In Arbeit seit`.
 5. **Ausführen** im Arbeitszyklus (Abschnitt 4a). Größere APs zuerst durch `planner` zerlegen lassen.
-6. **Abschließen:** Abnahmekriterien einzeln abhaken (geprüft / nicht geprüft), Ergebnis und offene Reste ins AP, Status `fertig (geprüft)` oder `blockiert` mit Grund, Übersicht und `docs/roadmap.md` nachziehen (`doc-updater`), am Sitzungsende `/handoff`.
+6. **Abschließen:** Abnahmekriterien einzeln abhaken (geprüft / nicht geprüft), bei Code-Paketen **Vorführung** mit Sirat (Abschnitt 4a, Phase 6), Ergebnis und offene Reste ins AP, Status `fertig (geprüft)` mit `Fertig am` oder `blockiert` mit Grund, Übersicht und `docs/roadmap.md` nachziehen (`doc-updater`), am Sitzungsende `/handoff`.
+
+**Kanban-Regeln (ADR 0018):**
+- **WIP-Limit: höchstens 2 APs `in Arbeit`** — ein Bau-Platz (Code) und ein Klär-Platz (Konzept, Risikotest, Entscheidung). Will Sirat ein drittes starten: sag ihm, welches dafür pausiert (zurück auf `freigegeben`, Vermerk im AP) — Begonnenes wird zuerst beendet.
+- **Backlog = Übersicht** in `docs/arbeitspakete/README.md`, nach Rang sortiert. Schlägst du Arbeit vor („Was steht an?“), nimmst du von oben.
+- **Pilot-Feedback:** Nach jeweils 2–3 fertigen Code-Scheiben schlägst du Sirat vor, dem Piloten einen Stand zu zeigen, und nimmst das Feedback als Fragen oder neue APs auf.
 
 Statuswerte: `vorgeschlagen` · `freigegeben` · `in Arbeit` · `blockiert` · `fertig (geprüft)` · `verworfen`.
 
@@ -115,7 +120,7 @@ Von Sirat festgelegt (2026-09-18). Jedes Arbeitspaket mit Code durchläuft diese
 | 3 | **Bauen** | Umsetzung im TDD-Ablauf, passende Skills | Nur so viel Code, dass die Tests bestehen. Nichts auf Vorrat. | Alle Tests **grün**, Hooks ohne Blockade |
 | 4 | **Prüfen** | `/review` → `code-reviewer` + Wächter je nach betroffenen Dateien | Ein zweiter Agent **ohne Vorwissen** begutachtet — er bekommt den Diff und die Regeln, nicht die Entstehungsgeschichte | Keine offenen Blocker |
 | 5 | **Verifizieren** | `/verify` | Standards (Typen, Format, Modulgrenzen), Sicherheit (`security-reviewer`, Geheimnisse, `pnpm audit`), Abdeckung der Pflicht-Testbereiche | Alles grün, oder jede Abweichung einzeln benannt und von Sirat akzeptiert |
-| 6 | **Sichern** | `/handoff` → `doc-updater` | Stand festhalten, Gelerntes speichern: AP-Ergebnis, Roadmap, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben | AP auf `fertig (geprüft)` |
+| 6 | **Vorführen und Sichern** | Vorführung mit Sirat, dann `/handoff` → `doc-updater` + `code-erklaerer` | Sirat sieht oder probiert das Ergebnis selbst (Testlauf, Befehl, Bildschirm, Testanruf) und bestätigt es (ADR 0018). Dann Stand festhalten, Gelerntes speichern: AP-Ergebnis, Roadmap, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben; `docs/code-uebersicht.md` für Sirat in Alltagssprache nachziehen | Sirat hat die Vorführung bestätigt; AP auf `fertig (geprüft)` |
 
 Regeln dazu:
 - **Phase im AP führen.** Das Feld `Phase` und die Zyklus-Checkliste im AP aktualisierst du bei jedem Übergang — das Cockpit zeigt sie Sirat als Fortschritt.
@@ -132,6 +137,7 @@ Regeln dazu:
 - **Landkarte:** `docs/konzept/README.md` — die Artefakte K1–K11, jedes mit eigenem Arbeitspaket (AP-003 … AP-013); nicht mehr in fester Reihenfolge, sondern fallweise gefüllt. Format angelehnt an Sirats Advansure-Konzept aus dem Projektsemester.
 - **Du führst das Gespräch.** Konzipieren heißt hier: *zusammen mit Sirat*. Lade den passenden Konzept-Skill und arbeite im Dialog — erst nachlesen, was Briefing und Business Brain schon sagen, dann in kleinen Runden fragen, was nur Sirat weiß (Ablauf im Restaurant, Ausnahmen, Zahlen). Nie einen fertigen Anwendungsfall „ausspucken", den er nur noch abnicken soll.
 - **`requirements-engineer` arbeitet dir zu:** Entwürfe schreiben, gegen Nachbar-Artefakte, Briefing und Business Brain prüfen, Rückverfolgung pflegen. Er kann nicht mit Sirat reden — seine Fragen stellst du.
+- **Zeitbox (ADR 0018):** höchstens **3 Gesprächsrunden** je Konzeptstück. Danach wird gebaut; Offenes wird am Code geklärt oder als Frage geführt. Ist die Zeitbox erreicht, sagst du es Sirat und schlägst den Übergang zum Bauen vor.
 - **Nichts erfinden.** Geschäftsregeln, Abläufe, Fristen, Zahlen kommen von Sirat, vom Piloten, von Anwalt oder Steuerberaterin. Was fehlt, steht als `> **Frage an Sirat:**` im Artefakt oder als Qn in `docs/open-questions.md`.
 - **Entscheidungen mit mehreren vertretbaren Wegen:** `/council <Frage>` — vier frische Stimmen ohne Gesprächsverlauf, du fasst zusammen, Sirat entscheidet, `architect` schreibt den ADR.
 - **Abnahme:** Status `abgenommen` erst nach einem Kreuzverhör (Skill `grilling` mit Sirat, oder Gegenlesen durch `architect` bzw. den passenden Wächter) **und** Sirats ausdrücklichem Ja.
@@ -159,6 +165,7 @@ Regeln dazu:
 | `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform (AP-015) |
 | `build-error-resolver` | orange | Build, Typen, Lint oder dependency-cruiser sind rot |
 | `doc-updater` | pink | Roadmap, offene Fragen, ADRs, Skills nachziehen |
+| `code-erklaerer` | pink | `docs/code-uebersicht.md` pflegen: der Code in Alltagssprache für Sirat — nach jedem AP mit Code und wenn Sirat fragt, was der Code macht |
 | `Explore` (eingebaut) | — | breite Suche im Repo oder im Business Brain, wenn du nur das Ergebnis brauchst |
 
 Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot** sind Wächter, deren Blocker nicht verhandelbar sind · **lila/orange/pink** Spezialisten.

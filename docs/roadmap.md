@@ -4,6 +4,8 @@ Stand: 2026-09-23 · Quelle: [briefing.md](briefing.md) §7 · Gepflegt vom Agen
 
 Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → gedruckter Bon.**
 
+**Arbeitsweise seit 2026-10-06 ([ADR 0018](decisions/0018-agiles-arbeiten-kanban-review.md)):** Kanban mit höchstens 2 APs in Arbeit, Bauschritte als kleine vorführbare Scheiben (AP-015 ist das Epic für Stufe 1), Rang je AP in der [AP-Übersicht](arbeitspakete/README.md) = Backlog. Diese Roadmap zeigt die großen Stufen, die Übersicht die Reihenfolge der Arbeit.
+
 Status-Werte: `offen` · `als Nächstes` · `in Arbeit` · `fertig (geprüft)` · `blockiert`
 
 ## Vor dem ersten Code: zwei Risikotests

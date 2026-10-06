@@ -6,6 +6,9 @@
 - **Roadmap-Schritt:** 1
 - **Entsteht Code?** ja — Ansage von Sirat am 2026-09-23 (Gerüst, kein Fachcode)
 - **Phase:** 6 · Sichern
+- **Rang:** — (fertig)
+- **Epic:** —
+- **In Arbeit seit:** 2026-09-23 · **Fertig am:** 2026-09-23
 
 ## Ziel
 

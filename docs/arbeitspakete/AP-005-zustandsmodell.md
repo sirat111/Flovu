@@ -6,6 +6,9 @@
 - **Roadmap-Schritt:** K3
 - **Entsteht Code?** nein
 - **Phase:** —
+- **Rang:** 2 — Notwendigkeit: Abnahme K3 blockiert den ersten Kern-Code (AP-015)
+- **Epic:** —
+- **In Arbeit seit:** 2026-09-23 · **Fertig am:** —
 
 ## Ziel
 

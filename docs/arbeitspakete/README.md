@@ -4,24 +4,40 @@ Gepflegt von **Jarvis**. Ein Arbeitspaket (AP) ist eine abgegrenzte Aufgabe mit 
 
 Ablauf: `vorgeschlagen` → Sirat gibt frei → `freigegeben` → `in Arbeit` → `fertig (geprüft)` (oder `blockiert` / `verworfen`). Code entsteht nur, wenn Sirat es für das jeweilige Paket ausdrücklich ansagt.
 
+**Arbeitsweise (ADR 0018):** Diese Übersicht ist das **Backlog**, sortiert nach **Rang** (Nutzen · Risiko · Notwendigkeit). Gearbeitet wird von oben. **Höchstens 2 APs `in Arbeit`** — ein Bau-Platz (Code), ein Klär-Platz (Konzept, Risikotest, Entscheidung). Große Vorhaben sind **Epics** und werden in kleine, vorführbare Scheiben zerlegt (Rang 4.1, 4.2 … gehören zum Epic mit Rang 4).
+
 Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-| AP | Titel | Status | Roadmap | Code? | Zuletzt |
-|---|---|---|---|---|---|
-| [AP-001](AP-001-rufumleitung-test.md) | Risikotest Rufumleitung am Pilot-Anschluss | freigegeben | R1 | nein | 2026-09-21 |
-| [AP-002](AP-002-drucker-test.md) | Risikotest Bon-Druck: CloudPRNT und Druck ohne Internet | vorgeschlagen | R2 | nein | 2026-09-18 |
-| [AP-003](AP-003-fachliche-anwendungsfaelle.md) | Konzept K1: Fachliche Anwendungsfälle für den Piloten | in Arbeit | K1 | nein | 2026-09-23 |
-| [AP-004](AP-004-prozessmodell.md) | Konzept K2: Prozessmodell Gesamtprozess und KI-Gespräch | vorgeschlagen | K2 | nein | 2026-09-18 |
-| [AP-005](AP-005-zustandsmodell.md) | Konzept K3: Zustandsmodell der Bestellung | in Arbeit | K3 | nein | 2026-09-23 |
-| [AP-006](AP-006-gespraechsdesign.md) | Konzept K4: Gesprächsdesign der KI | vorgeschlagen | K4 | nein | 2026-09-18 |
-| [AP-007](AP-007-datenmodell.md) | Konzept K5: Datenmodell und Datenwörterbuch | in Arbeit | K5 | nein | 2026-09-23 |
-| [AP-008](AP-008-vertraege.md) | Konzept K6: Kern-Befehle, Ereignis-Katalog, API und Webhooks | vorgeschlagen | K6 | nein | 2026-09-18 |
-| [AP-009](AP-009-technische-anwendungsfaelle.md) | Konzept K7: Technische Anwendungsfälle | vorgeschlagen | K7 | nein | 2026-09-18 |
-| [AP-010](AP-010-nfa.md) | Konzept K8: Nicht-funktionale Anforderungen mit Zahlen | vorgeschlagen | K8 | nein | 2026-09-18 |
-| [AP-011](AP-011-kontext-ausfaelle-rollen.md) | Konzept K9: Kontext und Datenfluss, Ausfall-Tabelle, Rollen und Rechte | vorgeschlagen | K9 | nein | 2026-09-18 |
-| [AP-012](AP-012-oberflaechen.md) | Konzept K10: Wireframes und Bon-Layout | vorgeschlagen | K10 | nein | 2026-09-18 |
-| [AP-013](AP-013-pilot-erfolgskriterien.md) | Konzept K11: Pilot-Erfolgskriterien und MVP-Schnitt | vorgeschlagen | K11 | nein | 2026-09-18 |
-| [AP-014](AP-014-monorepo-geruest.md) | Monorepo-Gerüst und lokale Entwicklungsumgebung | fertig (geprüft) | 1 | ja — Ansage 2026-09-23 | 2026-09-23 |
-| [AP-015](AP-015-kern-durchstich.md) | Kern-Durchstich: createOrder, Zustandsmaschine, Event-Log, Mandantentrennung | vorgeschlagen | 1 | ja — Ansage steht aus | 2026-09-23 |
+In Arbeit: **1 von höchstens 2** (Stand 2026-10-06).
+
+| Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
+|---|---|---|---|---|---|---|---|
+| 1 | [AP-001](AP-001-rufumleitung-test.md) | Risikotest Rufumleitung am Pilot-Anschluss | freigegeben | R1 | nein | Risiko: kann die Telefonie-Anbindung kippen; Termin war 2026-09-25, Ergebnis fehlt — Begonnenes zuerst beenden | 2026-09-21 |
+| 2 | [AP-005](AP-005-zustandsmodell.md) | Konzept K3: Zustandsmodell der Bestellung | in Arbeit | K3 | nein | Notwendigkeit: Abnahme K3 blockiert den ersten Kern-Code (AP-015) | 2026-09-23 |
+| 3 | [AP-007](AP-007-datenmodell.md) | Konzept K5: Datenmodell und Datenwörterbuch | freigegeben | K5 | nein | Notwendigkeit: Abnahme K5-Ausschnitt blockiert den ersten Kern-Code (AP-015) | 2026-10-06 |
+| 4 | [AP-015](AP-015-kern-durchstich.md) | Kern-Durchstich: Bestellung anlegen, Zustandsmaschine, Event-Log, Mandantentrennung | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: erstes fachliches Software-Inkrement; **Epic**, gebaut wird in den Scheiben AP-017 … AP-022 | 2026-10-06 |
+| 4.1 | [AP-017](AP-017-kern-tenant-waende-eventlog.md) | Scheibe 1: Mandanten-Wände und unveränderliches Event-Log | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Fundament jeder weiteren Scheibe (RLS, `withTenant`, GoBD-Kette) | 2026-10-06 |
+| 4.2 | [AP-018](AP-018-speisekarte-und-preisrechnung.md) | Scheibe 2: Speisekarte und Preisrechnung | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: Preise rechnet nur Code (Regel 5) | 2026-10-06 |
+| 4.3 | [AP-019](AP-019-createorder-abholung.md) | Scheibe 3: createOrder — Abholbestellung als dünnster Durchstich | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: erste echte Bestellung im Kern (Regel 3, ein Eingang) | 2026-10-06 |
+| 4.4 | [AP-020](AP-020-lieferung-zonen-oeffnungszeiten.md) | Scheibe 4: Lieferung mit Zone, Mindestbestellwert und Öffnungszeit | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: Lieferbestellung, der Hauptfall des Piloten | 2026-10-06 |
+| 4.5 | [AP-021](AP-021-varianten-extras-aufpreise.md) | Scheibe 5: Größen, Extras und Aufpreise je Größe | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: echte Speisekarte des Piloten abbildbar (Runden 54–55) | 2026-10-06 |
+| 4.6 | [AP-022](AP-022-zustandsmaschine-endzustaende.md) | Scheibe 6: Zustandsmaschine und Endzustände | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Regel 4, Schwund und Storno getrennt auswertbar | 2026-10-06 |
+| 5 | [AP-002](AP-002-drucker-test.md) | Risikotest Bon-Druck: CloudPRNT und Druck ohne Internet | vorgeschlagen | R2 | nein | Risiko: Bon-Druck ohne Internet (R2) vor der Druck-Scheibe klären | 2026-09-18 |
+| 6 | [AP-003](AP-003-fachliche-anwendungsfaelle.md) | Konzept K1: Fachliche Anwendungsfälle für den Piloten | freigegeben | K1 | nein | Notwendigkeit: restliche K1-Durchstich-Fälle, sobald eine Scheibe sie braucht | 2026-10-06 |
+| 7 | [AP-016](AP-016-cockpit-durchlaufzeit.md) | Cockpit: Durchlaufzeit und WIP-Limit anzeigen | vorgeschlagen | — | ja — Ansage steht aus (Cockpit) | Nutzen: Fluss sichtbar machen (Kanban KP3); klein, aber nicht dringlich | 2026-10-06 |
+| 8 | [AP-006](AP-006-gespraechsdesign.md) | Konzept K4: Gesprächsdesign der KI | vorgeschlagen | K4 | nein | Notwendigkeit: K4 entsteht mit der Voice-Scheibe (ADR 0014 Stufe 2) | 2026-09-18 |
+| 9 | [AP-004](AP-004-prozessmodell.md) | Konzept K2: Prozessmodell Gesamtprozess und KI-Gespräch | vorgeschlagen | K2 | nein | dünn: wächst mit dem Code (ADR 0014) | 2026-09-18 |
+| 9 | [AP-008](AP-008-vertraege.md) | Konzept K6: Kern-Befehle, Ereignis-Katalog, API und Webhooks | vorgeschlagen | K6 | nein | dünn: wächst mit dem Code; Verträge entstehen als Zod-Schemas in den Scheiben | 2026-09-18 |
+| 9 | [AP-009](AP-009-technische-anwendungsfaelle.md) | Konzept K7: Technische Anwendungsfälle | vorgeschlagen | K7 | nein | dünn: wächst mit dem Code (ADR 0014) | 2026-09-18 |
+| 9 | [AP-010](AP-010-nfa.md) | Konzept K8: Nicht-funktionale Anforderungen mit Zahlen | vorgeschlagen | K8 | nein | dünn: wächst mit dem Code (ADR 0014) | 2026-09-18 |
+| 9 | [AP-011](AP-011-kontext-ausfaelle-rollen.md) | Konzept K9: Kontext und Datenfluss, Ausfall-Tabelle, Rollen und Rechte | vorgeschlagen | K9 | nein | dünn: wächst mit dem Code (ADR 0014) | 2026-09-18 |
+| 9 | [AP-012](AP-012-oberflaechen.md) | Konzept K10: Wireframes und Bon-Layout | vorgeschlagen | K10 | nein | dünn: wächst mit dem Code; vor der ersten Oberflächen-Scheibe | 2026-09-18 |
+| 9 | [AP-013](AP-013-pilot-erfolgskriterien.md) | Konzept K11: Pilot-Erfolgskriterien und MVP-Schnitt | vorgeschlagen | K11 | nein | dünn: vor der ersten Vorführung beim Piloten nachschärfen | 2026-09-18 |
+
+## Fertig
+
+| Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
+|---|---|---|---|---|---|---|---|
+| — | [AP-014](AP-014-monorepo-geruest.md) | Monorepo-Gerüst und lokale Entwicklungsumgebung | fertig (geprüft) | 1 | ja — Ansage von Sirat am 2026-09-23 (Gerüst, kein Fachcode) | (fertig) | 2026-09-23 |

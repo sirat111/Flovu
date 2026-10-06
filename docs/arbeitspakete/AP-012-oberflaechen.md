@@ -6,6 +6,9 @@
 - **Roadmap-Schritt:** K10
 - **Entsteht Code?** nein
 - **Phase:** —
+- **Rang:** 9 — dünn: wächst mit dem Code; vor der ersten Oberflächen-Scheibe
+- **Epic:** —
+- **In Arbeit seit:** — · **Fertig am:** —
 
 ## Ziel
 

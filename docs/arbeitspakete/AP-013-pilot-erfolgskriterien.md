@@ -6,6 +6,9 @@
 - **Roadmap-Schritt:** K11
 - **Entsteht Code?** nein
 - **Phase:** —
+- **Rang:** 9 — dünn: vor der ersten Vorführung beim Piloten nachschärfen
+- **Epic:** —
+- **In Arbeit seit:** — · **Fertig am:** —
 
 ## Ziel
 

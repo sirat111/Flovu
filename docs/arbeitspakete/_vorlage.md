@@ -6,10 +6,17 @@
 - **Roadmap-Schritt:** z. B. R1, 0b, 1 …
 - **Entsteht Code?** nein | ja — von Sirat angesagt am JJJJ-MM-TT
 - **Phase:** — | Planen | Testen zuerst | Bauen | Prüfen | Verifizieren | Sichern
+- **Rang:** N — Halbsatz: Nutzen | Risiko | Notwendigkeit (ADR 0018)
+- **Epic:** — | AP-NNN (wenn dieses AP eine Scheibe eines größeren Vorhabens ist)
+- **In Arbeit seit:** — | JJJJ-MM-TT · **Fertig am:** — | JJJJ-MM-TT
 
 ## Ziel
 
-Ein bis zwei Sätze: Was ist danach anders, und wofür ist das gut?
+> Als [Rolle] will ich [Ziel], damit [Nutzen].
+
+Ein bis zwei Sätze: Was ist danach anders, und wofür ist das gut? Klein halten — wenige Arbeitstage (INVEST). Größer: als Epic führen und in Scheiben zerlegen.
+
+**Vorführung** (nur bei Code): Was Sirat am Ende selbst sieht oder ausprobiert — …
 
 ## Einordnung
 
@@ -45,7 +52,7 @@ Nur bei Paketen mit Code. Reihenfolge ist verbindlich; jede Zeile wird beim Übe
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
 - [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Sichern — `/handoff`, Doku und Skills nachgezogen
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 

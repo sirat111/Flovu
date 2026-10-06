@@ -6,6 +6,9 @@
 - **Roadmap-Schritt:** K6
 - **Entsteht Code?** nein
 - **Phase:** —
+- **Rang:** 9 — dünn: wächst mit dem Code; Verträge entstehen als Zod-Schemas in den Scheiben
+- **Epic:** —
+- **In Arbeit seit:** — · **Fertig am:** —
 
 ## Ziel
 

@@ -1,11 +1,16 @@
 # AP-003 · Konzept K1: Fachliche Anwendungsfälle für den Piloten
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-09-23
+- **Status:** freigegeben
+- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-10-06
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** K1
 - **Entsteht Code?** nein
 - **Phase:** —
+- **Rang:** 6 — Notwendigkeit: restliche K1-Durchstich-Fälle, sobald eine Scheibe sie braucht
+- **Epic:** —
+- **In Arbeit seit:** 2026-09-18 · **Fertig am:** —
+
+> **Pausiert am 2026-10-06 wegen WIP-Limit (ADR 0018). FA-01 ist abgenommen; weitere Fälle werden je Scheibe geklärt (Zeitbox 3 Runden).**
 
 ## Ziel
 

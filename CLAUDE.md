@@ -48,9 +48,11 @@ Sirat redet mit **Jarvis**. Jarvis legt das Arbeitspaket an, wählt das Team und
 | 3 | **Bauen** | Umsetzung im TDD-Ablauf; Hooks prüfen automatisch | Tests grün — nur so viel Code, wie dafür nötig ist |
 | 4 | **Prüfen** | `/review` → `code-reviewer` + Wächter (`tenant-isolation-guard`, `database-reviewer`, `compliance-guard`, `security-reviewer`, `silent-failure-hunter`; bei Oberflächen zusätzlich `react-reviewer`, `a11y-architect`; bei Schemas `type-design-analyzer`) — ein zweiter Agent ohne Vorwissen | keine offenen Blocker |
 | 5 | **Verifizieren** | `/verify` — Standards, Sicherheit, Abdeckung | alles grün oder Abweichung von Sirat akzeptiert |
-| 6 | **Sichern** | `/handoff` → `doc-updater` — Stand festhalten, Gelerntes in Doku und Skills | AP `fertig (geprüft)` |
+| 6 | **Vorführen und Sichern** | Sirat sieht/probiert das Ergebnis; dann `/handoff` → `doc-updater` + `code-erklaerer` — Stand festhalten, Gelerntes in Doku und Skills, Code-Übersicht für Sirat (`docs/code-uebersicht.md`) | Vorführung bestätigt, AP `fertig (geprüft)` |
 
 Zurückgehen ist erlaubt (Befund in 4/5 → zurück nach 2 oder 3), vorwärts springen nicht. Ein roter Test wird nie passend gemacht. Commit frühestens nach Phase 5 und nur auf Ansage. Details: `.claude/agents/jarvis.md` §4a.
+
+**Agil nach ADR 0018:** Kanban mit höchstens 2 APs `in Arbeit` (ein Bau-, ein Klär-Platz), kleine Scheiben mit Story-Satz statt großer Pakete, Rang je AP, Vorführung am Ende jedes Code-Pakets, Zeitbox von 3 Gesprächsrunden je Konzeptstück, Mini-Retrospektive in jeder Übergabe.
 
 Befehle: `/plan`, `/review`, `/verify`, `/handoff`, dazu `/durchstich-test`.
 

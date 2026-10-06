@@ -6,6 +6,9 @@
 - **Roadmap-Schritt:** K7
 - **Entsteht Code?** nein
 - **Phase:** —
+- **Rang:** 9 — dünn: wächst mit dem Code (ADR 0014)
+- **Epic:** —
+- **In Arbeit seit:** — · **Fertig am:** —
 
 ## Ziel
 

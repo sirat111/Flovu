@@ -6,6 +6,9 @@
 - **Roadmap-Schritt:** R2
 - **Entsteht Code?** nein
 - **Phase:** —
+- **Rang:** 5 — Risiko: Bon-Druck ohne Internet (R2) vor der Druck-Scheibe klären
+- **Epic:** —
+- **In Arbeit seit:** — · **Fertig am:** —
 
 ## Ziel
 

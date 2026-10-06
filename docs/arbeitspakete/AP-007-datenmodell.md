@@ -1,11 +1,16 @@
 # AP-007 · Konzept K5: Datenmodell und Datenwörterbuch
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-09-23
+- **Status:** freigegeben
+- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-10-06
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** K5
 - **Entsteht Code?** nein
 - **Phase:** —
+- **Rang:** 3 — Notwendigkeit: Abnahme K5-Ausschnitt blockiert den ersten Kern-Code (AP-015)
+- **Epic:** —
+- **In Arbeit seit:** 2026-09-23 · **Fertig am:** —
+
+> **Pausiert am 2026-10-06 wegen WIP-Limit (ADR 0018): Klär-Platz hat AP-005 (K3). Weiter direkt nach der Abnahme von K3.**
 
 ## Ziel
 
