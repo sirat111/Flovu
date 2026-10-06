@@ -1,0 +1,123 @@
+import { randomUUID } from 'node:crypto';
+import type { Client } from 'pg';
+
+// Test-Seeds fuer die Speisekarten-Tabellen (AP-018) als Eigentuemer-Rolle (`fluvo_migrator`),
+// Muster wie `seed.ts` (AP-017): jede Anlage setzt `app.tenant_id` per `set_config(..., true)` auf
+// den Tenant und laeuft so unter dessen RLS-Kontext (FORCE gilt auch fuer den Eigentuemer; nichts
+// wird umgangen). Erfundene, erkennbar unechte Testdaten; keine Personendaten.
+//
+// In Phase 2 existieren die Tabellen noch nicht (keine Migration 0001) — diese Inserts scheitern dann
+// mit „relation does not exist". Genau so sind die DB-Tests aus dem richtigen Grund rot (fehlende
+// Tabelle), nicht wegen Setup. Ab Phase 3 legen sie die Karten-Zeilen an.
+
+async function inTenant(
+  migrator: Client,
+  tenantId: string,
+  fn: () => Promise<void>,
+): Promise<void> {
+  await migrator.query('begin');
+  try {
+    await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await fn();
+    await migrator.query('commit');
+  } catch (error) {
+    await migrator.query('rollback').catch(() => {});
+    throw error;
+  }
+}
+
+export async function seedMenu(
+  migrator: Client,
+  tenantId: string,
+  overrides: { readonly id?: string; readonly version?: number } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menus (id, tenant_id, version, updated_at) values ($1, $2, $3, now())`,
+      [id, tenantId, overrides.version ?? 1],
+    );
+  });
+  return id;
+}
+
+export async function seedCategory(
+  migrator: Client,
+  tenantId: string,
+  menuId: string,
+  overrides: { readonly id?: string; readonly name?: string; readonly sortOrder?: number } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_categories (id, tenant_id, menu_id, name, sort_order) values ($1, $2, $3, $4, $5)`,
+      [id, tenantId, menuId, overrides.name ?? 'Pizza (erfunden)', overrides.sortOrder ?? 0],
+    );
+  });
+  return id;
+}
+
+export async function seedItem(
+  migrator: Client,
+  tenantId: string,
+  categoryId: string,
+  overrides: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly taxRate?: 'standard' | 'reduced';
+    readonly allergens?: readonly string[];
+    readonly available?: boolean;
+    readonly archivedAt?: string | null;
+    readonly sortOrder?: number;
+  } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_items
+         (id, tenant_id, category_id, name, tax_rate, allergens, available, archived_at, sort_order)
+       values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9)`,
+      [
+        id,
+        tenantId,
+        categoryId,
+        overrides.name ?? 'Pizza Margherita (erfunden)',
+        overrides.taxRate ?? 'standard',
+        JSON.stringify(overrides.allergens ?? []),
+        overrides.available ?? true,
+        overrides.archivedAt ?? null,
+        overrides.sortOrder ?? 0,
+      ],
+    );
+  });
+  return id;
+}
+
+export async function seedVariant(
+  migrator: Client,
+  tenantId: string,
+  itemId: string,
+  overrides: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly priceCents?: number;
+    readonly sortOrder?: number;
+  } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_item_variants (id, tenant_id, item_id, name, price_cents, sort_order)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [
+        id,
+        tenantId,
+        itemId,
+        overrides.name ?? 'klein',
+        overrides.priceCents ?? 795,
+        overrides.sortOrder ?? 0,
+      ],
+    );
+  });
+  return id;
+}

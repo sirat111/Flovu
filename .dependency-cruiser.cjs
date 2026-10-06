@@ -32,6 +32,36 @@ module.exports = {
       },
     },
     {
+      name: 'core-allowed-deps',
+      comment:
+        'packages/core darf nur @fluvo/schemas, @fluvo/db, npm-Pakete und Node-Builtins importieren (ADR 0020: Schichtung core → db, nie in Module oder Apps).',
+      severity: 'error',
+      from: { path: '^packages/core/' },
+      to: {
+        dependencyTypesNot: ['core'],
+        pathNot: ['^packages/core/', '^packages/(?:schemas|db)/', '(?:^|/)node_modules/'],
+      },
+    },
+    {
+      name: 'db-allowed-deps',
+      comment:
+        'packages/db darf nur @fluvo/schemas, npm-Pakete und Node-Builtins importieren — NIE aufwärts (core, modules, apps). ADR 0020: db ist Infrastruktur unter core. Ausgenommen: Demo-Skripte unter packages/db/demo sind Vorführungs-Kompositionswurzeln (wie apps), keine Bibliotheks-Schicht — sie dürfen core nutzen.',
+      severity: 'error',
+      from: { path: '^packages/db/', pathNot: '^packages/db/demo/' },
+      to: {
+        dependencyTypesNot: ['core'],
+        pathNot: ['^packages/db/', '^packages/schemas/', '(?:^|/)node_modules/'],
+      },
+    },
+    {
+      name: 'no-circular',
+      comment:
+        'Keine zyklischen Abhängigkeiten zwischen Paketen/Modulen (ADR 0020: azyklisch core → db → schemas).',
+      severity: 'error',
+      from: {},
+      to: { circular: true },
+    },
+    {
       name: 'no-direct-pg',
       comment:
         'Der pg-Treiber (node-postgres) und verwandte Pakete (pg-pool, pg-native, pg-cursor, postgres) dürfen nur innerhalb packages/db auftauchen (Regel 10: Anbieter hinter Adaptern; einziger DB-Zugang ist withTenant). Direkte Importe außerhalb packages/db sind verboten.',

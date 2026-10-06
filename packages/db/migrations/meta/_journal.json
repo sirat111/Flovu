@@ -8,6 +8,13 @@
       "when": 1791289289168,
       "tag": "0000_narrow_wolfsbane",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1791297472922,
+      "tag": "0001_old_kulan_gath",
+      "breakpoints": true
     }
   ]
 }

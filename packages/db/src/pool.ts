@@ -15,6 +15,16 @@ import * as schema from './schema/index.js';
 // `FLUVO_PG_POOL_MAX` ist eine interne, nicht exportierte Stellschraube (Standard: pg-Default),
 // damit Tests die Pool-Groesse minimal-invasiv auf 1 setzen koennen (kein Export des Pools).
 
+// Zeitlimits der Laufzeit-Verbindung (fluvo_app): warte nicht endlos auf eine Zeilensperre und lass
+// keine Abfrage ewig laufen. Standard lock_timeout 5 s (eine Pflege-/Bestellaktion soll nach wenigen
+// Sekunden laut scheitern, nicht haengen), statement_timeout 15 s (grosszuegige Obergrenze gegen
+// Ausreisser). Beide ueber die Umgebung uebersteuerbar (Tests setzen ein kurzes lock_timeout).
+// positive(): 0 hiesse in PostgreSQL "Limit aus" (unbegrenzt warten) — das Gegenteil der Absicht.
+const TIMEOUT_FIELDS = {
+  FLUVO_LOCK_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  FLUVO_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+};
+
 // Im Betrieb Pflicht (keine Defaults).
 const ProdEnvSchema = z.object({
   PGHOST: z.string().min(1),
@@ -23,6 +33,7 @@ const ProdEnvSchema = z.object({
   FLUVO_APP_USER: z.string().min(1),
   FLUVO_APP_PASSWORD: z.string().min(1),
   FLUVO_PG_POOL_MAX: z.coerce.number().int().positive().optional(),
+  ...TIMEOUT_FIELDS,
 });
 
 // Nur mit Testkennzeichen: sichere lokale Defaults, damit DB-Tests ohne vollstaendige Umgebung laufen.
@@ -33,6 +44,7 @@ const TestEnvSchema = z.object({
   FLUVO_APP_USER: z.string().min(1).default('fluvo_app'),
   FLUVO_APP_PASSWORD: z.string().default(''),
   FLUVO_PG_POOL_MAX: z.coerce.number().int().positive().optional(),
+  ...TIMEOUT_FIELDS,
 });
 
 export interface PoolConfig {
@@ -42,6 +54,8 @@ export interface PoolConfig {
   readonly user: string;
   readonly password: string;
   readonly max?: number;
+  readonly lockTimeoutMs: number;
+  readonly statementTimeoutMs: number;
 }
 
 // Echter Wahrheitswert, nicht nur „gesetzt": VITEST='' oder 'false' zaehlt NICHT als Testlauf
@@ -70,6 +84,8 @@ export function resolvePoolConfig(env: NodeJS.ProcessEnv): PoolConfig {
     database: e.PGDATABASE,
     user: e.FLUVO_APP_USER,
     password: e.FLUVO_APP_PASSWORD,
+    lockTimeoutMs: e.FLUVO_LOCK_TIMEOUT_MS,
+    statementTimeoutMs: e.FLUVO_STATEMENT_TIMEOUT_MS,
     ...(e.FLUVO_PG_POOL_MAX !== undefined ? { max: e.FLUVO_PG_POOL_MAX } : {}),
   };
 }
@@ -83,7 +99,17 @@ let dbInstance: Database | undefined;
 export function getDb(): Database {
   if (dbInstance === undefined) {
     const config = resolvePoolConfig(process.env);
-    const pool = new Pool(config);
+    // lock_timeout/statement_timeout als Server-Startoptionen der Verbindung setzen (gilt fuer jede
+    // Verbindung des fluvo_app-Pools, also den gesamten Laufzeit-Zugang).
+    const pool = new Pool({
+      host: config.host,
+      port: config.port,
+      database: config.database,
+      user: config.user,
+      password: config.password,
+      ...(config.max !== undefined ? { max: config.max } : {}),
+      options: `-c lock_timeout=${config.lockTimeoutMs} -c statement_timeout=${config.statementTimeoutMs}`,
+    });
     dbInstance = drizzle(pool, { schema });
   }
   return dbInstance;

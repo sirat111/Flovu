@@ -43,8 +43,21 @@ function migratorClient(): Client {
 }
 
 async function resetAndMigrate(migrator: Client): Promise<void> {
-  const tables = ['event_dispatch', 'order_events', 'tenants'].map((t) => `"${t}"`).join(', ');
+  // Alle fluvo-Tabellen (inkl. der Karten-Tabellen ab AP-018) und das Migrations-Ledger verwerfen,
+  // damit die Vorführung deterministisch von vorn aufbaut — auch nach einem Lauf von demo:ap018.
+  const tables = [
+    'menu_item_variants',
+    'menu_items',
+    'menu_categories',
+    'menus',
+    'event_dispatch',
+    'order_events',
+    'tenants',
+  ]
+    .map((t) => `"${t}"`)
+    .join(', ');
   await migrator.query(`drop table if exists ${tables} cascade`);
+  await migrator.query(`drop schema if exists drizzle cascade`);
   const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort();
   for (const file of files) {
     const text = await readFile(path.join(MIGRATIONS_DIR, file), 'utf8');
