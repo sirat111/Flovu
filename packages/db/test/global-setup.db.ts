@@ -1,0 +1,28 @@
+import './load-env.js';
+import { assertLocalTestDatabase } from './helpers/assert-local-db.js';
+import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { applyMigrations } from './helpers/migrate.js';
+
+// Vitest globalSetup fuer das db-Projekt (AP-017, Bauschritt B5): Vor dem ersten DB-Test werden die
+// Migrationen als Eigentuemer-Rolle `fluvo_migrator` angewendet. Laeuft einmal im Hauptprozess;
+// `load-env.js` laedt die Umgebungsdatei (die Test-Worker laden sie separat ueber setupFiles).
+// Ohne erreichbare DB scheitert der Lauf hier **laut** mit klarer Meldung.
+//
+// Fuer deterministische, wiederholbare Laeufe gegen die lokale Test-DB werden die fluvo-Tabellen
+// zuvor verworfen (Policies/Indizes/angesammelte Seed-Zeilen fallen mit weg), danach frisch aus den
+// Migrationen aufgebaut. Das betrifft nur die lokale Test-DB (PGDATABASE, Standard fluvo_test).
+// Tabellennamen aus einer Liste gebildet — Absicht: das ist Test-Geruest, kein Produktions-/Migrationscode.
+const FLUVO_TABLES = ['event_dispatch', 'order_events', 'tenants'];
+
+export default async function setup(): Promise<void> {
+  // Schutz: nur auf lokaler Entwicklungs-/Test-DB droppen (bricht laut ab, bevor etwas passiert).
+  assertLocalTestDatabase({ PGHOST: process.env['PGHOST'], PGDATABASE: process.env['PGDATABASE'] });
+  const migrator = await connectOrFail(newMigratorClient());
+  try {
+    const tableList = FLUVO_TABLES.map((t) => `"${t}"`).join(', ');
+    await migrator.query(`drop table if exists ${tableList} cascade`);
+    await applyMigrations(migrator);
+  } finally {
+    await migrator.end().catch(() => {});
+  }
+}

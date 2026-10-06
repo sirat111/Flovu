@@ -2,6 +2,12 @@ packages:
   - 'apps/*'
   - 'packages/*'
   - 'packages/modules/*'
+# esbuild-Dev-Lücke (AP-014/AP-017): GHSA-67mh-4wv8-2f99 betrifft esbuild <=0.24.2, das über
+# drizzle-kit > @esbuild-kit hereinkommt. Auf eine gepatchte Fassung anheben.
+overrides:
+  esbuild: '>=0.25.0'
+  # source-map-js-Lücke (dev-only, GHSA-68fv-2mgg-jv7q) über vite/postcss; von Sirat freigegeben 2026-10-06.
+  source-map-js: '>=1.2.2'
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:

@@ -1,2 +1,10 @@
-// Platzhalter, bis echter Inhalt entsteht (AP-015). Belegt nur, dass das Paket über seinen Namen auflösbar ist.
+// Oeffentliche Oberflaeche von @fluvo/db: NUR der tenant-gebundene Zugang und der Event-Writer.
+// Der rohe Pool / das drizzle-Handle (./pool.js) wird bewusst NICHT exportiert — der einzige Weg
+// zur Datenbank ist `withTenant` (Skill fluvo-multi-tenant, [FEST 6]).
 export const packageName = '@fluvo/db';
+
+export { withTenant } from './with-tenant.js';
+export { appendOrderEvent, type AppendOrderEventResult } from './append-order-event.js';
+export type { Tx } from './pool.js';
+// Eingabeform des Writers ist der aus packages/schemas abgeleitete Typ (eine Definition je Datenform).
+export type { OrderEventInput } from '@fluvo/schemas';

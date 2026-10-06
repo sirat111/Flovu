@@ -8,6 +8,7 @@
   },
   "scripts": {
     "test": "vitest run --project unit",
+    "test:coverage": "vitest run --project unit --coverage",
     "test:db": "vitest run --project db",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "depcruise": "depcruise apps packages --config .dependency-cruiser.cjs --exclude __fixtures__",
@@ -15,13 +16,17 @@
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
-    "db:reset": "docker compose down -v && docker compose up -d --wait"
+    "db:reset": "docker compose down -v && docker compose up -d --wait",
+    "db:generate": "cd packages/db && node --env-file=../../.env ../../node_modules/drizzle-kit/bin.cjs generate",
+    "db:migrate": "cd packages/db && node --env-file=../../.env ../../node_modules/drizzle-kit/bin.cjs migrate",
+    "demo:ap017": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap017.ts"
   },
   "devDependencies": {
     "@fluvo/core": "workspace:*",
     "@fluvo/db": "workspace:*",
     "@fluvo/schemas": "workspace:*",
     "@types/node": "^24.13.6",
+    "@vitest/coverage-v8": "^5.0.3",
     "dependency-cruiser": "^18.4.0",
     "drizzle-kit": "^0.31.11",
     "prettier": "^3.9.9",

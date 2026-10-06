@@ -1,0 +1,100 @@
+import { randomUUID } from 'node:crypto';
+import type { Client } from 'pg';
+
+// Test-Seeds als Eigentuemer-Rolle (`fluvo_migrator`), architect-Entscheidung 2: Das Anlegen setzt
+// `app.tenant_id` per `set_config(..., true)` auf die **neue** id und laeuft so unter dem
+// Tenant-Kontext der neuen Zeile — die RLS bleibt aktiv (FORCE gilt auch fuer den Eigentuemer),
+// nichts wird umgangen. Erfundene, erkennbar unechte Testdaten; keine Personendaten.
+
+export interface SeededTenant {
+  readonly id: string;
+  readonly name: string;
+  readonly timezone: string;
+}
+
+export async function seedTenant(
+  migrator: Client,
+  overrides: Partial<SeededTenant> = {},
+): Promise<SeededTenant> {
+  const tenant: SeededTenant = {
+    id: overrides.id ?? randomUUID(),
+    name: overrides.name ?? 'Test-Pizzeria (erfunden)',
+    timezone: overrides.timezone ?? 'Europe/Berlin',
+  };
+  await migrator.query('begin');
+  try {
+    await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenant.id]);
+    await migrator.query(`insert into tenants (id, name, timezone) values ($1, $2, $3)`, [
+      tenant.id,
+      tenant.name,
+      tenant.timezone,
+    ]);
+    await migrator.query('commit');
+  } catch (error) {
+    await migrator.query('rollback').catch(() => {});
+    throw error;
+  }
+  return tenant;
+}
+
+// Legt ein order_events-Ereignis als Eigentuemer an (fuer Lese-/Append-only-/Isolationstests, die
+// eine bestehende Zeile brauchen). Unter Tenant-Kontext der Zeile. Gibt die neue id zurueck.
+//
+// NUR fuer Ereignisse OHNE Bestellbezug (`orderId` muss null sein): dieser Seed vergibt kein `seq`,
+// und die DB-Invariante koppelt seq↔order_id (CHECK). Fuer bestellbezogene Ereignisse ist der
+// Produktions-Writer `appendOrderEvent` zustaendig (vergibt die lueckenlose Nummer). Ein orderId
+// != null wird hier bewusst laut abgelehnt, statt an der CHECK-Constraint undurchsichtig zu scheitern.
+export async function seedOrderEvent(
+  migrator: Client,
+  tenantId: string,
+  fields: {
+    readonly orderId: null;
+    readonly type: string;
+    readonly actor: string;
+    readonly idempotencyKey?: string | null;
+  },
+): Promise<string> {
+  if (fields.orderId !== null) {
+    throw new Error(
+      'seedOrderEvent: nur fuer order_id = null; fuer Bestellereignisse appendOrderEvent nutzen',
+    );
+  }
+  await migrator.query('begin');
+  try {
+    await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const res = await migrator.query<{ id: string }>(
+      `insert into order_events (tenant_id, order_id, type, actor, idempotency_key)
+       values ($1, $2, $3, $4, $5)
+       returning id`,
+      [tenantId, fields.orderId, fields.type, fields.actor, fields.idempotencyKey ?? null],
+    );
+    await migrator.query('commit');
+    const id = res.rows[0]?.id;
+    if (id === undefined) throw new Error('seedOrderEvent: insert returned no id');
+    return id;
+  } catch (error) {
+    await migrator.query('rollback').catch(() => {});
+    throw error;
+  }
+}
+
+// Legt einen event_dispatch-Satz (Outbox-Zustand) als Eigentuemer an. Unter Tenant-Kontext.
+export async function seedEventDispatch(
+  migrator: Client,
+  tenantId: string,
+  eventId: string,
+  status: 'pending' | 'dispatched' = 'pending',
+): Promise<void> {
+  await migrator.query('begin');
+  try {
+    await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await migrator.query(
+      `insert into event_dispatch (tenant_id, event_id, status) values ($1, $2, $3)`,
+      [tenantId, eventId, status],
+    );
+    await migrator.query('commit');
+  } catch (error) {
+    await migrator.query('rollback').catch(() => {});
+    throw error;
+  }
+}

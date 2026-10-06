@@ -1,9 +1,10 @@
 import { defineConfig } from 'drizzle-kit';
 import { z } from 'zod';
 
-// Nur Konfiguration für drizzle-kit, noch ohne Tabellen und Migrationen (kommen mit AP-015).
+// Konfiguration für drizzle-kit (Schema unter ./src/schema, Migrationen unter ./migrations).
 // drizzle-kit arbeitet als Eigentümer-Rolle (Migrationen/DDL), nie als Laufzeitrolle.
-// Die Werte kommen aus der Umgebung und werden beim Start einmal geprüft.
+// Die Werte kommen aus der Umgebung (über die Skripte db:generate/db:migrate mit --env-file) und
+// werden beim Start einmal geprüft.
 const MigratorEnvSchema = z.object({
   PGHOST: z.string().min(1),
   PGPORT: z.coerce.number().int().positive(),

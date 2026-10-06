@@ -27,3 +27,6 @@ Thumbs.db
 
 # Cockpit-Ereignislog (lokal)
 .claude/state/
+
+# Versehentliche zweite Kopie des Repos (2026-09-30) — nicht einchecken
+/fluvo/

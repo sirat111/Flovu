@@ -11,6 +11,8 @@ dist/
 build/
 coverage/
 pnpm-lock.yaml
+# Von drizzle-kit generierte Migrations-Metadaten (werden neu erzeugt, nicht von Hand formatiert)
+packages/db/migrations/meta/
 
 # Fixtures bewusst roh halten (absichtlich verbotene Importe)
 packages/modules/__fixtures__/

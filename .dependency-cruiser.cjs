@@ -31,6 +31,14 @@ module.exports = {
         pathNot: [SAME_MODULE, '^packages/(?:core|schemas|db)/', '(?:^|/)node_modules/'],
       },
     },
+    {
+      name: 'no-direct-pg',
+      comment:
+        'Der pg-Treiber (node-postgres) und verwandte Pakete (pg-pool, pg-native, pg-cursor, postgres) dürfen nur innerhalb packages/db auftauchen (Regel 10: Anbieter hinter Adaptern; einziger DB-Zugang ist withTenant). Direkte Importe außerhalb packages/db sind verboten.',
+      severity: 'error',
+      from: { pathNot: ['^packages/db/', '(?:^|/)node_modules/'] },
+      to: { path: '(?:^|/)(?:pg|pg-pool|pg-native|pg-cursor|postgres)(?:/|$)' },
+    },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
