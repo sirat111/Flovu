@@ -76,3 +76,10 @@ _Keine Übergabe-Notiz von heute gefunden — beim nächsten Mal /handoff ausfü
 - Notiz: [2026-10-06-ap018-speisekarte-preise.md](2026-10-06-ap018-speisekarte-preise.md)
 - AP-017 committet/gepusht (bc62ea8, 9f9dbf9, bade248). KI-Modus entschieden (Runde 66). ADR 0020 (core → db). AP-018 Phasen 1–5 durch (4 Prüfrunden, 226 Tests, 96 % Abdeckung, 0 Blocker) — Phase 6 wartet auf Sirats Bestätigung von Vorführung und zwei Abweichungen.
 - Nachtrag: Vorführung von Sirat bestätigt, Abweichungen akzeptiert, AP-018 fertig (geprüft); Code und Doku auf Ansage committet und nach `main` gepusht.
+
+## 2026-10-06 (3) · Zweig feat/ap-019-create-order · Sitzung c480397c
+
+- Notiz: Übergabe-Notiz folgt am Sitzungsende (`/handoff`).
+- **AP-019 (createOrder, Abholbestellung) fertig (geprüft)** — Phasen 1–6 in einer Sitzung: Plan (`planner` + `architect`), 94 neue Tests zuerst (rot), Bau, 2 Prüfrunden mit 9 Prüfläufen (1 Blocker Testlücke behoben, 0 Code-Fehler), `/verify` grün, Vorführung `pnpm demo:ap019` von Sirat bestätigt. Geliefert: Tabellen `orders`/`order_items`/`order_customer_details`/`order_counters` (Migration `0002`, RLS, append-only), `createOrder(tx, input, {now, newId})` für `pickup`/`takeaway` mit eingefrorenen Preisen und personenfreiem `order.created`; 331 Tests.
+- Entscheidungen Sirat: Idempotenz „erster gewinnt"; Obergrenzen 99 Stück / 50 Positionen / 100 000 Cent Einzelpreis / 1 000 000 Cent Summe; Bestellnummer fortlaufend je Tenant. **Q35/Q36 zu.** Akzeptierte Abweichungen → Q42–Q45 (FK `order_events → orders` mit AP-022/023; Tenant-Zeit-Validierung; `is_test`; Löschweg Klasse a).
+- Commit/Push auf Ansage folgt.

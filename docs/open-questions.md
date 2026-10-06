@@ -34,6 +34,8 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 
 **Ergänzung 2026-10-06 (Pilot-Termin 2026-09-25, Runde 65):** Der Pilot hat **keine eigene Steuerberatung**, die wir einbeziehen könnten (Stufe 4, Frage 6). **Folge:** fluvo braucht eine **eigene** Steuerberaterin, um **S1–S3, Q2 und Q3 vor Pilotstart** zu klären — das kann nicht über den Piloten laufen. Das **Kassensystem** des Piloten wurde **nicht angegeben** (Sirat: für fluvo nicht relevant); für die TSE-Frage (Q2, S2) bleibt es damit offen.
 
+**Ergänzung 2026-10-06 (AP-019, S1):** Aus der Realisierung der Bestellnummer kommt eine fertig formulierte Steuerberaterin-Frage hinzu: Muss die **`order_number` in DSFinV-K lückenlos** sein, oder genügt die **Lückenlosigkeit von `order_events.seq`** (dem append-only Audit-Trail je Bestellung)? Hintergrund: Die Bestellnummer wird über einen Je-Tenant-Zähler (`order_counters`) vergeben; **Lücken bei einem Transaktions-Rollback sind im Bauweg hinnehmbar** — die lückenlose Reihenfolge trägt `order_events.seq`. Bis zur Antwort wird so gebaut; vor dem ersten echten Einsatz muss die Antwort vorliegen.
+
 **Wer:** **eigene** Steuerberaterin von fluvo (nicht die des Piloten — Pilot hat keine), **vor Pilotstart**. Sirat beauftragt/leitet weiter.
 
 ### Q3 · Storno und Teilstorno nach Signatur bzw. nach Lieferung
@@ -271,15 +273,17 @@ Q32–Q34 sind in AP-017 (Scheibe 1, Phase 5, 2026-10-06) als **akzeptierte Abwe
 
 Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen.
 
-### Q35 · Obergrenze für Menge und Preis an der Bestellgrenze
+### Q35 · Obergrenze für Menge und Preis an der Bestellgrenze ✅ beantwortet (Sirat, 2026-10-06, AP-019)
 **Warum wichtig:** Die reine Preisrechnung (`priceLine` = `unit_price_cents × quantity`) und die Karten-Preise haben in AP-018 **keine Obergrenze**; ein Überlauf entstünde erst bei unrealistisch großen Werten. Das wurde als Abweichung **akzeptiert** (Sirat, 2026-10-06, zur Vorführung vorgelegt). Die sinnvolle Obergrenze für Menge und Einzelpreis gehört **an die Bestellgrenze** (`createOrder`, Eingangsvalidierung der Position), nicht in die reine Rechenfunktion — dort mit AP-019 setzen (Zod am Eingang, typisierter Fehler).
+**Antwort (Sirat, 2026-10-06, AP-019):** Obergrenzen an der Bestellgrenze, geprüft per **Zod am Eingang** (typisierter Fehler `invalid_input`, nichts wird geschrieben): **99 Stück je Position**, **50 Positionen**, **Einzelpreis ≤ 100 000 Cent** (1 000 €), **Summe ≤ 1 000 000 Cent** (10 000 €). Als **benannte Konstanten** in `@fluvo/schemas` bzw. `packages/core/src/order-pricing.ts` geführt, nicht in der reinen Rechenfunktion verdrahtet.
 **Beide Wege offen halten:** Grenze als Validierung am Befehlseingang, nicht in der reinen Rechenfunktion verdrahten.
-**Wer:** Entwicklung / `architect`, mit **AP-019**.
+**Wer:** Entwicklung / `architect`, mit **AP-019** (erledigt).
 
-### Q36 · Preis über int4 soll typisiertes `invalid_input` liefern
+### Q36 · Preis über int4 soll typisiertes `invalid_input` liefern ✅ beantwortet (Sirat, 2026-10-06, AP-019)
 **Warum wichtig:** `price_cents` liegt in der DB als `integer` (int4, max. 2 147 483 647). Ein Preis darüber **wirft** derzeit (DB-Fehler), statt am Befehlseingang als typisiertes `invalid_input` abgelehnt zu werden. Das wurde in AP-018 als Abweichung **akzeptiert** (Sirat, 2026-10-06). Sauberer: die Obergrenze (Cent) im Zod-Schema am Eingang prüfen → `invalid_input` als erwartbarer Fall, kein geworfener DB-Fehler (`typescript.md`).
+**Antwort (Sirat, 2026-10-06, AP-019):** Mit der Einzelpreis-Obergrenze **≤ 100 000 Cent** (und Summe ≤ 1 000 000 Cent) aus Q35 greift die **Zod-Prüfung am Eingang** weit **unterhalb** von int4 — ein zu großer Preis ist jetzt ein erwartbarer `invalid_input`, kein geworfener int4-DB-Fehler. Die Preisgrenze über int4 ist damit erledigt.
 **Beide Wege offen halten:** Obergrenze als Schema-Regel am Eingang, zusammen mit Q35.
-**Wer:** Entwicklung, mit **AP-019** (gemeinsam mit Q35).
+**Wer:** Entwicklung, mit **AP-019** (erledigt, gemeinsam mit Q35).
 
 ### Q37 · Kategorie-Gruppierung und Varianten im Karten-Leseweg
 **Warum wichtig:** `listMenuForOrdering` liefert in AP-018 bewusst nur eine flache Liste aktiver Artikel (`id`, `name`, `available`, Archiviertes ausgefiltert, Sortierung `sort_order, id`). Für KI-Prompt, Website und Annahme werden später **Gruppierung nach Kategorie** und die **Varianten/Preise je Artikel** im Leseweg gebraucht. Das wird **mit der jeweiligen Oberfläche** ausgearbeitet (welche Felder, welche Form), nicht vorab.
@@ -305,3 +309,27 @@ Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte A
 **Warum wichtig:** Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_item.created`/`.archived`/`.restored`/`.price_changed`/`.tax_rate_changed`/`.allergens_changed`/`.availability_changed` — ohne `order_id`/`seq`). Der Typname `OrderEventType` ist dafür zu eng; `EventType` träfe es besser. Reine Benennung, kein Verhalten — erwägen, wenn der Ereignis-Katalog in K6 ohnehin angefasst wird.
 **Beide Wege offen halten:** Umbenennung an einer Stelle (`packages/schemas`), falls entschieden.
 **Wer:** Entwicklung / `architect`, bei der nächsten Arbeit am Ereignis-Katalog (K6).
+
+---
+
+Q42–Q45 sind in AP-019 (Scheibe 3, Phasen 4/5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen.
+
+### Q42 · FK `order_events → orders` nachtragen
+**Warum wichtig:** In AP-019 wurde der Fremdschlüssel von `order_events` auf `orders` **bewusst nicht** angelegt. Grund: Die AP-017-Tests schreiben Ereignisse mit gewürfelten `order_id` ohne zugehörige Bestellung; ein FK würde diese Fixtures brechen. `architect` und `database-reviewer` haben entschieden, den FK **später** zu ergänzen (mit **AP-022/023**, inkl. **Umbau der AP-017-Test-Fixtures** auf echte Bestellungen) — es besteht **kein Mandanten-Risiko**, da RLS und `tenant_id` auf beiden Tabellen greifen.
+**Beide Wege offen halten:** Zusammengesetzten FK `(tenant_id, order_id)` vorsehen; die Fixtures so umbauen, dass jede Ereigniszeile eine echte Bestellung hat.
+**Wer:** Entwicklung / `architect` / `database-reviewer`, mit **AP-022/023**.
+
+### Q43 · Validierung `tenants.timezone`/`business_day_cutoff` an der Schreibgrenze
+**Warum wichtig:** `createOrder` liest `tenants.timezone` und `tenants.business_day_cutoff` für die Geschäftstag-Berechnung (`businessDateFor`). Beide werden heute **nicht** an einer Schreibgrenze auf Gültigkeit geprüft (gültige IANA-Zone, `HH:MM`), weil es **noch keinen Tenant-Schreibbefehl** gibt. Sobald ein solcher Befehl entsteht (Onboarding/Einstellungen, FA-20), müssen beide Felder dort mit Zod geprüft werden.
+**Beide Wege offen halten:** Validierung als Schema-Regel am künftigen Tenant-Schreibbefehl, nicht nachträglich verstreut.
+**Wer:** Entwicklung / `architect`, sobald ein **Tenant-Schreibbefehl** entsteht (K9/FA-20).
+
+### Q44 · `is_test` über `createOrder` setzbar machen
+**Warum wichtig:** `orders.is_test` existiert (Default `false`), ist aber über `createOrder` **noch nicht setzbar**. Die Testbestellung beim Onboarding (FA-20, B20) muss als Test gekennzeichnet werden können, damit sie in Bon, Zählung und später Kasse/TSE als Test erkennbar bleibt bzw. fiskalisch außen vor bleibt (S2/Q2).
+**Beide Wege offen halten:** `is_test` als Eingabefeld von `createOrder` ergänzen, Default bleibt `false`; die fiskalische Behandlung bleibt Q2/S2.
+**Wer:** Entwicklung, mit der **Onboarding-Scheibe** (FA-20).
+
+### Q45 · Löschweg Klasse a und Betroffenenrechte als eigene Scheibe
+**Warum wichtig:** `order_customer_details` (Klasse a) wird in AP-019 getrennt angelegt, aber der **Löschweg** (ganze Zeile entfernen, Beleg bleibt) und die **Betroffenenrechte** (Auskunft, Löschung per Rufnummer, auch über `known_delivery_places`/`customers`) sind noch nicht gebaut. Das gehört in eine **eigene Scheibe**, zusammen mit den Löschfristen (Anwalt A1–A6, Q10).
+**Beide Wege offen halten:** Löschung tabellen-/regelscharf (Klasse a), Beleg (b) bleibt; Fristen als Einstellung, nicht fest verdrahtet.
+**Wer:** Entwicklung / `architect` / Sirat, eigene Scheibe nach den Kern-Scheiben (hängt an Q10/A1–A6).

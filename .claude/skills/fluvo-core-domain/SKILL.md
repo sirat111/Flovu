@@ -93,11 +93,24 @@ Das Event-Log trägt auch Ereignisse **ohne Bestellbezug**: `menu_item.created` 
 
 ## createOrder
 
-Ein Befehl für alle Kanäle. Eingabe enthält `channel` nur als Information fürs Event — die Logik verzweigt nicht danach.
+Ein Befehl für alle Kanäle. Eingabe enthält `channel` nur als Information fürs Event — die Logik verzweigt nicht danach. Die Logik verzweigt nur an `order_type` und den Tenant-Einstellungen (Regel 3).
 
-Prüft in dieser Reihenfolge: Entitlements des Tenants → Öffnungszeiten → jeder Artikel und jede Option gegen die aktuelle Speisekarte (Existenz, Verfügbarkeit, erlaubte Kombination) → Adresse im Liefergebiet (PostGIS) → Mindestbestellwert.
+Prüft in dieser Reihenfolge: Entitlements des Tenants → Öffnungszeiten → jeder Artikel und jede Option gegen die aktuelle Speisekarte (Existenz, Verfügbarkeit, erlaubte Kombination) → (bei Lieferung, AP-020) Adresse im Liefergebiet → Mindestbestellwert.
 
-Schreibt `orders` und `order_items` mit **eingefrorenen** Werten: Artikeltext, Einzelpreis, Optionen, Steuersatz. Historische Bestellungen hängen nie an der aktuellen Karte.
+Schreibt `orders` und `order_items` mit **eingefrorenen** Werten: Artikeltext, Variante, Einzelpreis, Optionen, Steuersatz, enthaltene USt. Historische Bestellungen hängen nie an der aktuellen Karte.
+
+### AP-019: `pickup`/`takeaway` (`packages/core/src/create-order.ts`)
+
+Signatur `createOrder(tx, input, { now, newId })` — `tx`/Uhr/ID-Erzeuger hereingereicht (ADR 0020, core → db); `withTenant` ruft der Aufrufer, alles in **einer** Transaktion.
+
+- **Zod am Eingang** (`.strict()`): scheitert sie → `invalid_input`, **nichts** geschrieben. Hier sitzen die **Obergrenzen** als **benannte Konstanten** (`@fluvo/schemas`/`order-pricing.ts`): 99 Stück je Position, 50 Positionen, Einzelpreis ≤ 100 000 Cent, Summe ≤ 1 000 000 Cent (schließt Q35/Q36; die reine Rechenfunktion `price.ts` trägt **keine** Grenze).
+- **Fehlerset** (typisierte Ergebnisse, nicht geworfen): `invalid_input` (Grenzen/leere Liste/`delivery` in dieser Scheibe) · `not_found` (fremder/unbekannter Artikel, Variante nicht zum Artikel, **archiviert** → wegen RLS wie unbekannt) · `item_unavailable` (`available = false`) · `name_required` (Name bei Mitnehmen Pflicht laut `tenants.require_name_takeaway`).
+- **Preise einfrieren:** jede Position gegen die AP-018-Karte prüfen, dann Variante/Einzelpreis/Steuersatz/USt in `order_items` einfrieren (`freezeOrderLines`/`exceedsOrderLimits`). Zustand `received`, genau ein `order.created` mit `seq` und **personenfreier** Payload.
+- **Bestellnummer** fortlaufend je Tenant aus `order_counters` (`UPDATE … RETURNING`, serialisiert je Tenant). Lücken bei Rollback sind hinnehmbar — die lückenlose Reihenfolge trägt `order_events.seq` (fiskaler Vorbehalt S1/Q2).
+- **Idempotenz „erster gewinnt":** `orders.idempotency_key` mit `unique (tenant_id, idempotency_key)` + Vorab-Lesung; eine Unique-Kollision wird im **SAVEPOINT** gefangen und die bestehende Bestellung zurückgegeben (gleicher Key, anderer Inhalt → der erste gewinnt).
+- **Kundendaten-Zeile** (`order_customer_details`, Klasse a) entsteht **nur**, wenn irgendein Klasse-a-Feld gesetzt ist (Mitnehmen ohne Name → keine Zeile).
+- **`actor`** kommt **aus dem Input** (reine ID), nie aus `channel` abgeleitet; `channel` ist nur Event-Information.
+- `businessDateFor` (rein) setzt den Geschäftstag aus `tenants.timezone` + `business_day_cutoff`. Deren Validierung an der Schreibgrenze fehlt noch (kein Tenant-Schreibbefehl → Q43). FK `order_events → orders` folgt mit AP-022/023 (Q42).
 
 ## Geld
 

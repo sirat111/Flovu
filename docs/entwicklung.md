@@ -197,6 +197,14 @@ pnpm demo:ap018
 
 Das Skript (`packages/db/demo/ap018.ts`) legt eine kleine Testkarte an und rechnet „2× Pizza klein" Zeile für Zeile in Cent und Euro mit enthaltener Steuer, führt Archivieren/Wiederherstellen vor, zeigt die Ablehnung der Annahme beim Wiederherstellen (`forbidden`) und dass Restaurant A die Karte von B nicht sieht. Gleicher Lösch-Schutz (nur lokale Datenbank).
 
+**Vorführung von AP-019 (Bestellung / `createOrder`):**
+
+```bash
+pnpm demo:ap019
+```
+
+Das Skript (`packages/db/demo/ap019.ts`) legt eine Abholbestellung an (Nr. 1, Kanal `voice`) und zeigt Bestellnummer, Status `received`, eingefrorene Position und genau ein Ereignis `order.created` ohne Name/Notiz; ein zweiter Aufruf mit gleichem Idempotenz-Schlüssel liefert dieselbe Bestellung (keine zweite), eine Mitnahme-Bestellung ohne Name legt keine Kundendaten-Zeile an, und ein nicht verfügbarer Artikel ergibt `item_unavailable`. Gleicher Lösch-Schutz (nur lokale Datenbank).
+
 ## 6. Die Datenbank-Tests im Detail
 
 - **Frischer Aufbau vor jedem Lauf:** Vor dem db-Testprojekt wendet ein globaler Setup-Schritt (`packages/db/test/global-setup.db.ts`) die Migrationen als `fluvo_migrator` an. Er verwirft zuvor die fluvo-Tabellen und baut sie frisch aus den Migrationen auf — so sind die Läufe deterministisch und wiederholbar und hängen nicht an angesammelten Seed-Zeilen. Test-Seeds laufen als `fluvo_migrator`; die eigentlichen Tests verbinden als `fluvo_app` (sonst griffe RLS nicht).
