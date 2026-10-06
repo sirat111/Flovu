@@ -266,3 +266,42 @@ Q32–Q34 sind in AP-017 (Scheibe 1, Phase 5, 2026-10-06) als **akzeptierte Abwe
 ### Q34 · `pnpm test:coverage` soll beide Testprojekte messen
 **Warum wichtig:** `pnpm test:coverage` misst derzeit nur das Unit-Testprojekt (`--project unit`); der Kern-Code in `packages/db` (Event-Writer, `withTenant`) wird nur über die DB-Tests abgedeckt und fehlt damit in der Standard-Abdeckungszahl. Die Gesamtabdeckung geht vorläufig nur von Hand (`npx vitest run --coverage --coverage.include='packages/*/src/**'`, siehe `docs/entwicklung.md`). Folgeaufgabe: das Skript so einrichten, dass es beide Projekte misst.
 **Wer:** Entwicklung (nächste passende Scheibe).
+
+---
+
+Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen.
+
+### Q35 · Obergrenze für Menge und Preis an der Bestellgrenze
+**Warum wichtig:** Die reine Preisrechnung (`priceLine` = `unit_price_cents × quantity`) und die Karten-Preise haben in AP-018 **keine Obergrenze**; ein Überlauf entstünde erst bei unrealistisch großen Werten. Das wurde als Abweichung **akzeptiert** (Sirat, 2026-10-06, zur Vorführung vorgelegt). Die sinnvolle Obergrenze für Menge und Einzelpreis gehört **an die Bestellgrenze** (`createOrder`, Eingangsvalidierung der Position), nicht in die reine Rechenfunktion — dort mit AP-019 setzen (Zod am Eingang, typisierter Fehler).
+**Beide Wege offen halten:** Grenze als Validierung am Befehlseingang, nicht in der reinen Rechenfunktion verdrahten.
+**Wer:** Entwicklung / `architect`, mit **AP-019**.
+
+### Q36 · Preis über int4 soll typisiertes `invalid_input` liefern
+**Warum wichtig:** `price_cents` liegt in der DB als `integer` (int4, max. 2 147 483 647). Ein Preis darüber **wirft** derzeit (DB-Fehler), statt am Befehlseingang als typisiertes `invalid_input` abgelehnt zu werden. Das wurde in AP-018 als Abweichung **akzeptiert** (Sirat, 2026-10-06). Sauberer: die Obergrenze (Cent) im Zod-Schema am Eingang prüfen → `invalid_input` als erwartbarer Fall, kein geworfener DB-Fehler (`typescript.md`).
+**Beide Wege offen halten:** Obergrenze als Schema-Regel am Eingang, zusammen mit Q35.
+**Wer:** Entwicklung, mit **AP-019** (gemeinsam mit Q35).
+
+### Q37 · Kategorie-Gruppierung und Varianten im Karten-Leseweg
+**Warum wichtig:** `listMenuForOrdering` liefert in AP-018 bewusst nur eine flache Liste aktiver Artikel (`id`, `name`, `available`, Archiviertes ausgefiltert, Sortierung `sort_order, id`). Für KI-Prompt, Website und Annahme werden später **Gruppierung nach Kategorie** und die **Varianten/Preise je Artikel** im Leseweg gebraucht. Das wird **mit der jeweiligen Oberfläche** ausgearbeitet (welche Felder, welche Form), nicht vorab.
+**Beide Wege offen halten:** Leseweg erweitern, wenn die erste konsumierende Oberfläche entsteht; die eine Karten-Wahrheit bleibt die API (Regel 9).
+**Wer:** Entwicklung, mit der ersten konsumierenden Oberfläche (Voice/Website/Annahme).
+
+### Q38 · Gebrandetes `Cents` statt roher `number`
+**Warum wichtig:** `Cents` ist heute ein Alias auf `number`. Ein **gebrandeter** Typ (`number & { readonly __brand: 'Cents' }`) würde verhindern, dass versehentlich ein roher Euro-`number` oder eine Menge dort landet, wo Cent erwartet werden — der `type-design-analyzer` hat das in AP-018 als Verbesserung angemerkt (kein Blocker).
+**Beide Wege offen halten:** Entscheidung über Branding zentral in `packages/schemas`; bei Einführung alle `Cents`-Stellen gleichzeitig umstellen.
+**Wer:** `architect`.
+
+### Q39 · Payload je Ereignistyp als diskriminierte Union
+**Warum wichtig:** `order_events.payload` ist heute generisch (die Payload-Form je Ereignistyp wird im Event-Writer **nicht** geprüft, AP-017). Mit mehr Ereignistypen (AP-018 fügte `menu_item.*` hinzu) wächst der Nutzen einer **diskriminierten Union** `type → payload` als eine Definition je Datenform (`typescript.md`), geprüft am Eingang. Gehört zu K6 (Ereignis-Katalog) und wird mit den Bestell-Ereignissen in **AP-019** konkret.
+**Beide Wege offen halten:** Payload-Schema je Typ zentral in `packages/schemas`, nicht je Aufrufstelle.
+**Wer:** Entwicklung / `architect`, mit **AP-019 / K6**.
+
+### Q40 · Herkunft von `role` und `actor` aus der authentifizierten Sitzung
+**Warum wichtig:** Die Karten-Befehle bekommen `role` (Rechte-Guard) und `actor` (Audit) **als Eingabe hereingereicht**; AP-018 trennt beide (Rolle ≠ Akteur) und hat per Warnkommentar festgehalten, dass **weder `role` noch `actor` je aus Client-Eingaben** stammen dürfen. Es gibt aber **noch keine Authentifizierung** — woher `role`/`actor` im Betrieb kommen (Sitzung → Nutzer/Gerät → Rolle), ist offen und wird in **K9 / FA-19 (Schicht beginnen) / FA-20 (Onboarding)** festgelegt.
+**Beide Wege offen halten:** `role`/`actor` immer serverseitig aus der authentifizierten Sitzung ableiten, nie aus dem Request-Body (wie der Tenant, Skill `fluvo-multi-tenant`).
+**Wer:** Sirat / `architect`, in **K9 / FA-19 / FA-20**.
+
+### Q41 · `OrderEventType` → `EventType` umbenennen?
+**Warum wichtig:** Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_item.created`/`.archived`/`.restored`/`.price_changed`/`.tax_rate_changed`/`.allergens_changed`/`.availability_changed` — ohne `order_id`/`seq`). Der Typname `OrderEventType` ist dafür zu eng; `EventType` träfe es besser. Reine Benennung, kein Verhalten — erwägen, wenn der Ereignis-Katalog in K6 ohnehin angefasst wird.
+**Beide Wege offen halten:** Umbenennung an einer Stelle (`packages/schemas`), falls entschieden.
+**Wer:** Entwicklung / `architect`, bei der nächsten Arbeit am Ereignis-Katalog (K6).

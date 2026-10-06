@@ -82,6 +82,8 @@
 
 ## Speisekarte
 
+> **Implementiert in AP-018 (2026-10-06, Phase „Sichern" offen bis zu Sirats Vorführungs-Bestätigung).** Für `menus`, `menu_categories`, `menu_items` und `menu_item_variants` sind ab jetzt die **Zod-Schemas in `packages/schemas`** und die **Migration `0001`** maßgeblich (wie im Kopf dieser Datei beschrieben); die Spalten unten verweisen nur noch darauf. Umgesetzt wie hier entworfen, mit diesen harten Festlegungen aus dem Code: `menus.unique (tenant_id)`; `menu_items.tax_rate` als `text` mit **CHECK** `tax_rate in ('standard','reduced')`; **Allergene** als feste **Literal-Liste der 14 LMIV-Allergene** (kein Freitext), in `menu_items.allergens` als `jsonb` (Standard `[]`); Indizes `(tenant_id, menu_id)` / `(tenant_id, category_id)` / `(tenant_id, item_id)`; zusammengesetzte FKs `(tenant_id, parent_id)`, der direkte `tenant_id → tenants`-FK als `NOT VALID` (Begründung siehe Skill `fluvo-multi-tenant`); RLS/Grants (`SELECT`/`INSERT`/`UPDATE`, **kein DELETE** — „Entfernen" = archivieren) in derselben Migration. **`menu_options` und `menu_option_variant_prices` (Extras/Aufpreise) sind in AP-018 NICHT enthalten** — kommen mit AP-021; die Einträge unten bleiben Entwurf.
+
 ### `menus` — die eine Karte · Klasse c
 
 | Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |

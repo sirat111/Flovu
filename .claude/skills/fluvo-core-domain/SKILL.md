@@ -75,6 +75,22 @@ Event-Felder: `id`, `tenant_id`, `seq` (Sequenz **je Bestellung** — bestimmt d
 
 Ereignisnamen (K3, vorläufig bis K6): `order.created`, `order.acknowledged` (menschliche Quittierung), `order.printed_unacknowledged` (2-Minuten-Notdruck — eigenes Ereignis, nicht `acknowledged`), `order.paid`/`payment.captured` (an einen Zahlungssatz gebunden, entkoppelt von der Erfüllungskante), `order.delivered`, `order.handed_over`, `order.cancelled`, `order.ended_unpaid`, `consent.recorded`, `consent.revoked`. Namen sind bedeutungsstabil (`order.delivered` = „Lieferung abgeschlossen", auch wenn später `out_for_delivery` davorsteht). Die **`OrderEventType`-Union wächst je Scheibe** — in AP-017 nur die entschiedenen Namen (`order.created`, `consent.recorded`). Die Spalte `type` ist **`text` ohne Werte-CHECK** (architect-Entscheidung 3); der Grenzschutz ist die **Zod-Union**, nicht die DB.
 
+### Kern-Befehle: core → db, `tx`/`now`/`newId` hereingereicht (ADR 0020, AP-018)
+
+`core` darf `@fluvo/schemas` **und** `@fluvo/db` importieren (Richtung **core → db**, nie umgekehrt — ADR 0020; drei depcruise-Regeln `core-allowed-deps`/`db-allowed-deps`/`no-circular` sichern das, Gegenprobe-Fixture `db → core`). Muster jedes orchestrierenden Kern-Befehls (`createMenuItem`, `updateMenuItem`, `archiveMenuItem`, `restoreMenuItem`, `setMenuItemAvailability`; später `createOrder`, `advanceOrder`, …):
+
+- **Abhängigkeiten hereingereicht:** Die Transaktion `tx: Tx`, die Uhr `now: () => Date` und (fürs Anlegen) der ID-Erzeuger `newId: () => string` kommen als Parameter — **testbar ohne Zeit/Zufall** (`testing.md`). `withTenant` ruft **der Aufrufer** (`apps/api`, Demo/Seed); der Tenant steckt im Kontext (`current_setting('app.tenant_id')`), der Befehl schreibt über `tx` und `appendOrderEvent(tx, …)`.
+- **Zod am Befehlseingang:** Die **gesamte** Eingabe wird am Eingang mit dem Zod-Schema (`.strict()`, bei Bedarf `.refine` für Eingabe-Exklusivität) via `safeParse` geprüft → scheitert sie, `invalid_input`, **nichts** wird geschrieben. Ein leerer Update (kein Feld zu ändern) ist `invalid_input`.
+- **Typisierte Ergebnisse, kein Werfen bei erwartbaren Fällen** (`typescript.md`): Erfolg als `{ ok: true, … }` bzw. `{ ok: true, changed: boolean }` (Idempotenz im Zielzustand: doppelte Aktion → `changed:false`, **kein** Ereignis); erwartbare Fehler als `{ ok: false, error }` mit `forbidden` (Rechte-Guard), `not_found` (unbekannte/fremde ID — fremd ist wegen RLS wie unbekannt), `invalid_input`, `price_missing`.
+- **Nebenläufigkeit:** Jeder ändernde Befehl sperrt die betroffene(n) Zeile(n) am Anfang mit `select … for update` (Varianten nach `id` geordnet gegen Deadlocks), prüft den Zustand und führt **bedingte** UPDATEs (`where archived_at is null` usw.) aus. Die betroffene Zeilenzahl wird mit `assertAffected(rowCount)` geprüft: 0 Zeilen trotz gehaltener Sperre heißt verletzte Invariante → **laut werfen**. Ein Ereignis entsteht **nur** bei tatsächlicher Änderung.
+- **Timeouts:** Die Laufzeit-Verbindung trägt `lock_timeout` 5 s und `statement_timeout` 15 s (`packages/db/src/pool.ts`, über `FLUVO_LOCK_TIMEOUT_MS`/`FLUVO_STATEMENT_TIMEOUT_MS` übersteuerbar; Tests setzen ein kurzes `lock_timeout`) — eine Pflege-/Bestellaktion hängt nie, sondern scheitert nach Sekunden laut (SQLSTATE 55P03).
+- **Rolle ≠ Akteur:** Der Rechte-Guard (`assertMenuEditRole(role, action)`, rein, typisiertes `forbidden`) bekommt die **Rolle** (`owner | annahme`, `UserRoleSchema`); der Audit-**Akteur** (`actor`, reine ID) steht getrennt im Ereignis. Beide kommen **nie aus Client-Eingaben** — Herkunft aus der authentifizierten Sitzung ist offen (→ `open-questions.md` Q40, K9/FA-19/FA-20).
+- **Allergene als Menge:** Beim Vergleich/Ändern zählt die **Menge**, nicht die Reihenfolge — Umsortieren ist keine Änderung (kein Schein-Ereignis), Dubletten sind am Schema ausgeschlossen.
+
+### Karten-Ereignisse `menu_item.*` (AP-018)
+
+Das Event-Log trägt auch Ereignisse **ohne Bestellbezug**: `menu_item.created` (Payload `item_id`, `variant_ids`, `tax_rate`, `allergens`), `.archived`, `.restored`, `.availability_changed`, `.price_changed` (Payload `variant_id`, `from`/`to`), `.tax_rate_changed`, `.allergens_changed`. Diese tragen **kein `order_id`/`seq`** (CHECK `(order_id is null) = (seq is null)`) und **keinen `idempotency_key`** — das Ergebnis von `appendOrderEvent` ist hier bedeutungslos (kein `already_recorded`, keine `seq`); die Idempotenz steckt in der Zustandsprüfung (`changed`). Nur IDs und betriebliche Werte in den Payloads, **keine Personendaten**. (Der Typname `OrderEventType` ist dadurch zu eng → Umbenennung erwägen, `open-questions.md` Q41.)
+
 ## createOrder
 
 Ein Befehl für alle Kanäle. Eingabe enthält `channel` nur als Information fürs Event — die Logik verzweigt nicht danach.
@@ -89,6 +105,14 @@ Schreibt `orders` und `order_items` mit **eingefrorenen** Werten: Artikeltext, E
 - Steuer je Position mit dem Steuersatz des Artikels; Rundungsregel an einer einzigen Stelle im Kern.
 - Summen entstehen ausschließlich im Kern. Kein Client, kein LLM, kein Modul rechnet nach.
 
+### Preis-/Steuerrechnung (AP-018, `packages/core/src/price.ts`)
+
+Reine Funktionen, keine DB, keine Seiteneffekte (`priceLine`, `includedTax`, `priceGoods`):
+
+- `priceLine(unitPriceCents, quantity) = unitPriceCents × quantity`, **exakt**. `quantity` ist eine **positive Ganzzahl**; eine ungültige Menge ist ein Programmierfehler an der Grenze → **laut werfen** (`RangeError`), kein typisiertes Ergebnis. **Noch keine Obergrenze** für Menge/Preis (akzeptierte Abweichung, → `open-questions.md` Q35/Q36); die Grenze kommt mit AP-019 an die Bestellgrenze.
+- **Steuer brutto + enthaltene USt je Zeile** (Bauannahme bis zur Freigabe S1): Satz in **Basispunkten** (1900/700) an **einer** Stelle (`BASIS_POINTS`). Half-up ohne Gleitkomma: `tax = floor((2·line_total·bp + (10000+bp)) / (2·(10000+bp)))`. Umstellung auf netto bliebe eine neue Migration **ohne** Neuberechnung.
+- `priceGoods`: Warenwert = Summe der `line_total`; Gesamtsteuer = Summe der **je Zeile** gerundeten Steuer — **nicht** auf die Gesamtsumme gerundet („je Zeile" ≠ „je Summe", eigener Testfall).
+
 ## Entitlements
 
 `tenants.entitlements` (JSON, per Zod-Schema typisiert): aktive Module, KI-Paket, Minutenkontingent, Overflow-Modus. Prüfung an einer Stelle im Kern (`hasEntitlement(tenant, 'kitchen')`). Upsell = Flag umlegen, kein Code-Pfad je Paket.
@@ -96,3 +120,11 @@ Schreibt `orders` und `order_items` mit **eingefrorenen** Werten: Artikeltext, E
 ## Speisekarte
 
 Zweite Kernressource, genau eine Wahrheit. Jeder Verbraucher (KI-Prompt, Website, Bon, Küche, Abrechnung) liest über den Kern. Abgeleitete Kopien (Voice-Prompt, IndexedDB) sind Caches mit Versionsnummer der Karte und werden bei `menu.changed` neu erzeugt.
+
+### Struktur und Regeln (AP-018)
+
+- Tabellen `menus` (genau eine je Tenant, `unique (tenant_id)`), `menu_categories`, `menu_items` (**ohne** Preisfeld), `menu_item_variants` (`price_cents`). Preis hängt **immer** an der (Standard-)Variante — **jeder Artikel hat mindestens eine Variante** (K5, Runde 55). Ohne jeden Preis entsteht keine Variante → `createMenuItem` legt den Artikel nicht an (`price_missing`).
+- **„Entfernen" = archivieren** (`archived_at`): archiviert bleibt alles erhalten, die Karten-Leseabfrage (`listMenuForOrdering`) filtert `archived_at is not null` **heraus**. **Wiederherstellen nur Inhaber.** Endgültig gelöscht wird nichts → `fluvo_app` hat auf den Karten-Tabellen `SELECT`/`INSERT`/`UPDATE`, **kein DELETE**.
+- **„Momentan aus"** (`available=false`) bleibt in der Leseabfrage sichtbar (nur markiert), kein automatisches Zurücksetzen.
+- **Steuersatz** `tax_rate` ist eine Literal-Union (`standard | reduced`), in der DB `text` mit **CHECK** `tax_rate in ('standard','reduced')`; Grenzschutz bleibt die Zod-Union. **Allergene** sind die feste Liste der **14 LMIV-Allergene** (`packages/schemas/src/allergen`), kein Freitext.
+- Karten-Leseabfrage ist bewusst flach (Kategorie-Gruppierung/Varianten im Leseweg → mit der Oberfläche, `open-questions.md` Q37). Deterministische Reihenfolge `sort_order, id`.

@@ -70,3 +70,9 @@ _Keine Übergabe-Notiz von heute gefunden — beim nächsten Mal /handoff ausfü
 - Notiz: [2026-10-06-agil-kreuzverhoere-ap017.md](2026-10-06-agil-kreuzverhoere-ap017.md)
 - ADR 0018 (agil, Kanban) und 0019 (anpassbar je Restaurant); Agent `code-erklaerer`; Kreuzverhöre K3, K5, FA-05/11/12/15/16/17/18 abgenommen (Runden 56–64); Pilot-Termin nachgetragen (Runde 65); AP-015 → Scheiben AP-017…024; **AP-017 fertig (geprüft)** mit Vorführung.
 - Commits: 2f28fa5, a8a1f3b, a2a228f, a085401, 0633ca0 (main). AP-017-Code und Doku-Nachzüge uncommittet.
+
+## 2026-10-06 (2) · Zweig feat/ap-018-menu-pricing · Sitzung 22c80b64
+
+- Notiz: [2026-10-06-ap018-speisekarte-preise.md](2026-10-06-ap018-speisekarte-preise.md)
+- AP-017 committet/gepusht (bc62ea8, 9f9dbf9, bade248). KI-Modus entschieden (Runde 66). ADR 0020 (core → db). AP-018 Phasen 1–5 durch (4 Prüfrunden, 226 Tests, 96 % Abdeckung, 0 Blocker) — Phase 6 wartet auf Sirats Bestätigung von Vorführung und zwei Abweichungen.
+- Nachtrag: Vorführung von Sirat bestätigt, Abweichungen akzeptiert, AP-018 fertig (geprüft); Code und Doku auf Ansage committet und nach `main` gepusht.

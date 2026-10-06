@@ -2,7 +2,7 @@
 
 Diese Seite erklärt, wie du fluvo auf deinem Rechner zum Laufen bringst, die Tests startest und vor „fertig" alles prüfst. Sie ist für dich geschrieben, nicht für einen Profi-Entwickler. Jeder Fachbegriff bekommt beim ersten Mal einen kurzen Halbsatz Erklärung.
 
-Stand: 2026-10-06. Grundlage sind AP-014 (das Gerüst des Projekts) und AP-017 (erste Scheibe Kern: Mandanten-Wände und Event-Log — Migrationen, DB-Tests, Vorführung).
+Stand: 2026-10-06. Grundlage sind AP-014 (das Gerüst des Projekts), AP-017 (erste Scheibe Kern: Mandanten-Wände und Event-Log — Migrationen, DB-Tests, Vorführung) und AP-018 (zweite Scheibe: Speisekarte und Preisrechnung — Migration `0001`, Kern-Befehle, Timeouts, Vorführung `demo:ap018`).
 
 ---
 
@@ -173,6 +173,8 @@ pnpm db:migrate
 
 drizzle-kit lädt die `.env` **nicht** selbst — es erwartet die Datenbank-Variablen in der Umgebung. Deshalb reichen die beiden Skripte sie über `node --env-file=../../.env` herein (so bekommt drizzle-kit `PGHOST`, `FLUVO_MIGRATOR_USER` usw.). Die Migrationen laufen als Eigentümer-Rolle `fluvo_migrator`.
 
+**Ein einziger Runner, ein Ledger (seit AP-018).** Welche Migrationen schon gelaufen sind, merkt sich drizzles eigene Ledger-Tabelle `drizzle.__drizzle_migrations` — der Datenbank-Abgleich läuft **ausschließlich** über drizzles `migrate`. Es gibt **keinen** zweiten, selbstgebauten Mechanismus daneben. Auch das **Test-Setup** (`packages/db/test/global-setup.db.ts`) nutzt denselben `migrate`-Runner: es verwirft zuvor die fluvo-Tabellen **samt** dem Ledger und baut deterministisch aus den Migrationsdateien neu auf. So kann eine neue Migration nicht „halb" gelten und die Läufe hängen nicht an angesammelten Zeilen.
+
 **Row-Level-Security von Hand, in derselben Datei.** drizzle-kit erzeugt nur die Tabellen, Indizes und Fremdschlüssel. Die Zeilen-Sicherheit ist sicherheitskritisch und wird **nicht** aus dem Schema abgeleitet: `ENABLE`/`FORCE ROW LEVEL SECURITY`, die Policies über `current_setting('app.tenant_id')` und die exakten `GRANT`s für `fluvo_app` werden **von Hand unten an dieselbe Migrationsdatei** angehängt (siehe `packages/db/migrations/0000_narrow_wolfsbane.sql`). So steht die Tabelle nie ohne ihre Wände da. Keine pauschalen `DEFAULT PRIVILEGES` — jede Tabelle bekommt ihre Rechte einzeln (`order_events` z. B. nur `SELECT`/`INSERT`, append-only).
 
 > **Migrationen nie nachträglich ändern.** Sobald eine Migrationsdatei eingecheckt ist, wird sie nicht mehr bearbeitet (auch nicht der von Hand ergänzte RLS-Teil). Eine Korrektur oder Erweiterung kommt immer als **neue** Migration (`.claude/rules/git.md`).
@@ -187,6 +189,14 @@ pnpm demo:ap017
 
 Das Skript (`packages/db/demo/ap017.ts`) legt Restaurant A und B je mit einem Ereignis an, zeigt, dass A keine Zeile von B sieht, dass ein Versuch, ein Ereignis zu ändern oder zu löschen, scheitert, und dass die laufende Nummer `seq` je Bestellung lückenlos ist. Es nutzt denselben Lösch-Schutz wie die Tests (nur lokale Datenbank).
 
+**Vorführung von AP-018 (Speisekarte und Preisrechnung):**
+
+```bash
+pnpm demo:ap018
+```
+
+Das Skript (`packages/db/demo/ap018.ts`) legt eine kleine Testkarte an und rechnet „2× Pizza klein" Zeile für Zeile in Cent und Euro mit enthaltener Steuer, führt Archivieren/Wiederherstellen vor, zeigt die Ablehnung der Annahme beim Wiederherstellen (`forbidden`) und dass Restaurant A die Karte von B nicht sieht. Gleicher Lösch-Schutz (nur lokale Datenbank).
+
 ## 6. Die Datenbank-Tests im Detail
 
 - **Frischer Aufbau vor jedem Lauf:** Vor dem db-Testprojekt wendet ein globaler Setup-Schritt (`packages/db/test/global-setup.db.ts`) die Migrationen als `fluvo_migrator` an. Er verwirft zuvor die fluvo-Tabellen und baut sie frisch aus den Migrationen auf — so sind die Läufe deterministisch und wiederholbar und hängen nicht an angesammelten Seed-Zeilen. Test-Seeds laufen als `fluvo_migrator`; die eigentlichen Tests verbinden als `fluvo_app` (sonst griffe RLS nicht).
@@ -200,6 +210,7 @@ Der Datenbank-Pool wird in `packages/db/src/pool.ts` erst beim ersten Zugriff ge
 - **Im Betrieb** sind `PGHOST`, `PGPORT`, `PGDATABASE`, `FLUVO_APP_USER`, `FLUVO_APP_PASSWORD` **Pflicht — ohne Default**. Fehlt ein Wert, scheitert der Start **laut** und nennt die fehlenden Variablennamen (nie Werte/Geheimnisse). Es gibt **keinen** stillen Rückfall auf eine Default-Datenbank oder ein leeres Passwort (`.claude/rules/security.md`).
 - **Sichere lokale Test-Defaults** (u. a. DB `fluvo_test`, Benutzer `fluvo_app`) gelten **nur**, wenn ein echtes Testkennzeichen gesetzt ist: `VITEST=true` **oder** `NODE_ENV=test`. Ein leer gesetztes `VITEST` zählt bewusst **nicht**.
 - `FLUVO_PG_POOL_MAX` ist eine **interne, nicht exportierte** Stellschraube für die Pool-Größe. Sie dient den Tests, die Pool-Größe auf 1 zu setzen (damit der Zwei-Tenant-Test über **dieselbe** Verbindung prüft, dass kein Tenant-Kontext überläuft), ohne den Pool selbst zu exportieren.
+- **Zeit-Schranken der Verbindung (seit AP-018):** `FLUVO_LOCK_TIMEOUT_MS` (Standard **5000** = 5 s) und `FLUVO_STATEMENT_TIMEOUT_MS` (Standard **15000** = 15 s) werden als Server-Startoptionen jeder Laufzeit-Verbindung gesetzt. Dadurch hängt eine Pflege-/Bestellaktion nie endlos an einer Zeilensperre, sondern scheitert nach wenigen Sekunden **laut** (SQLSTATE 55P03), und ein Ausreißer-Statement wird nach 15 s abgebrochen. Beide Werte sind positive Ganzzahlen (0 ist bewusst unzulässig, wäre „unbegrenzt"); die DB-Tests setzen ein kurzes `lock_timeout`, um die Sperr-Grenze nachzuweisen.
 
 ---
 

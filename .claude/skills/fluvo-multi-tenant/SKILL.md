@@ -112,6 +112,12 @@ Für jede neue Route und jede neue Abfrage:
 
 Tests laufen gegen echtes PostgreSQL. RLS lässt sich nicht mocken.
 
+**Auch auf Befehlsebene (AP-018), nicht nur auf der rohen Abfrage:** Zu jedem Kern-Befehl (`createMenuItem`, `updateMenuItem`, `archiveMenuItem`, …) gehört ein Zwei-Tenant-Test, der den **ganzen Befehl** unter `withTenant(A)` gegen eine ID von B laufen lässt — erwartet `not_found` (fremd ist wegen RLS wie unbekannt), und bei B wird **nichts** verändert. Ein Befund aus Phase 4 Runde 2: Der reine Tabellen-Test genügt nicht, weil ein Befehl bei fremder ID fälschlich Erfolg melden und ein Ereignis schreiben könnte — der Befehlstest deckt genau das ab.
+
+## `NOT VALID` für direkte `tenant_id → tenants`-Fremdschlüssel (AP-018)
+
+In späteren Migrationen werden die **direkten** `tenant_id → tenants(id)`-Fremdschlüssel neuer Tabellen mit `NOT VALID` angelegt. Grund: `tenants` trägt seit Migration 0000 `FORCE ROW LEVEL SECURITY`. Ein normaler `ADD CONSTRAINT` löst einen **Validierungs-Scan** aus, der `tenants` joint; bei der Migration ist **kein `app.tenant_id` gesetzt**, also scheitert die RLS-Policy mit **42704**. `NOT VALID` überspringt nur den Scan der (leeren) **neuen** Tabellen — der Fremdschlüssel wird bei jedem künftigen INSERT/UPDATE **voll erzwungen**. Die eigentliche Mandanten-Wand läuft ohnehin über die **zusammengesetzten** FKs `(tenant_id, parent_id)`, die normal validiert sind. drizzle-kit verfolgt `NOT VALID` nicht → kein Drift bei `db:generate`.
+
 ## `pg` nur in `packages/db` (dependency-cruiser)
 
 Die Regel `no-direct-pg` in `.dependency-cruiser.cjs` verbietet, dass der Treiber `pg` (node-postgres) **oder verwandte Pakete** (`pg-pool`, `pg-native`, `pg-cursor`, `postgres`) außerhalb von `packages/db` importiert werden — Regel 10 (Anbieter hinter Adaptern), einziger DB-Zugang ist `withTenant`. Eine Gegenprobe-Fixture (`apps/__fixtures__/`, von `pnpm depcruise` per `--exclude __fixtures__` ausgenommen) stellt sicher, dass die Regel wirklich rot wird.

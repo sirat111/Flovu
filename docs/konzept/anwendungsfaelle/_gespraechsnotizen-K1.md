@@ -680,3 +680,9 @@ Sirat hat zwei Dinge bestätigt (Kennzeichnung `[ENTSCHIEDEN Sirat 2026-10-06]`,
 
 **B. Klingeldauer / KI-Modus einstellbar (Nachtrag FA-13, Sirat entschieden):** Die Zeit, nach der die KI abnimmt, ist **einstellbar**. Technisch stellt sie der **Telefonanbieter per Tastencode** (z. B. `*61*<Ziel>*<Sek>#`); **fluvo kann die Leitung nicht fernsteuern**. In der Annahme-App: Einstellung **„Wann soll die KI abnehmen?"** mit **nach X Sekunden** (z. B. 5/10/15/20), **sofort** (KI nimmt alles) oder **aus** (nur Personal). Nach der Wahl zeigt die App den **passenden Code** mit Knopf **„jetzt anrufen"** (Code ins Telefon übernehmen) und fragt **„Hat es geklappt?"**; die App **merkt** den Modus und **zeigt ihn sichtbar** an. **Wer darf umschalten:** wie die bestehende Regel KI an/aus (Inhaber und Annahme, Betriebsrecht Runde 11); ob der **Standardwert** der Klingeldauer darüber hinaus Inhaber-only ist (wie ADR-0019-Einstellungen), ist **nicht eigens entschieden** → Frage an Sirat. Codes **unterscheiden sich je Anbieter** → Telefonanbieter ist **Onboarding-Angabe** (FA-20). Später mit eigener Telefonanbindung (**SIP**) direkt schaltbar — **nicht im Piloten**.
 → FA-13 (neuer Normalablauf „einstellen, wann die KI abnimmt", Darf nicht, Regeln, T11–T14), FA-20 (Schritt 3 + Regel + T15), Testprotokoll AP-001 (Variante X, D5).
+
+
+## Runde 66 · 2026-10-06 · KI-Modus: wer schaltet um
+
+- **Frage (Jarvis):** Wer darf den KI-Modus (nach X Sekunden / sofort / aus) umschalten, wer den Standardwert festlegen?
+- **Sirat:** Zustimmung zum Vorschlag — **Annahme schaltet im Alltag um**, **nur der Inhaber legt den Standard fest**; Abweichung vom Standard sichtbar mit „zurück zum Standard"; kein automatisches Zurückstellen (Modus liegt beim Telefonanbieter). → FA-13.
