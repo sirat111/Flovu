@@ -55,7 +55,13 @@ const PgErrorSchema = z.object({
   cause: z.object({ code: z.string().optional(), constraint: z.string().optional() }).optional(),
 });
 
-function pgError(error: unknown): { code: string | undefined; constraint: string | undefined } {
+// Auch fuer Kern-Befehle exportiert (ueber @fluvo/db), die eigene Unique-Kollisionen im SAVEPOINT
+// fangen (z. B. createOrder: Idempotenz-Schluessel). Die Form des Treiberfehlers ist Wissen der
+// db-Schicht (Regel 10) — kein zweites Zod-Parsing in core.
+export function pgError(error: unknown): {
+  code: string | undefined;
+  constraint: string | undefined;
+} {
   const parsed = PgErrorSchema.safeParse(error);
   if (!parsed.success) return { code: undefined, constraint: undefined };
   return {

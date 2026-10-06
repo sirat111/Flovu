@@ -6,3 +6,8 @@ export { menus } from './menus.js';
 export { menuCategories } from './menu-categories.js';
 export { menuItems } from './menu-items.js';
 export { menuItemVariants } from './menu-item-variants.js';
+// AP-019 — Bestellung
+export { orders } from './orders.js';
+export { orderItems } from './order-items.js';
+export { orderCustomerDetails } from './order-customer-details.js';
+export { orderCounters } from './order-counters.js';

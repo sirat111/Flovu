@@ -15,6 +15,13 @@
       "when": 1791297472922,
       "tag": "0001_old_kulan_gath",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791308685222,
+      "tag": "0002_lovely_quentin_quire",
+      "breakpoints": true
     }
   ]
 }

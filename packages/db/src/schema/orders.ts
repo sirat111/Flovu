@@ -1,0 +1,66 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  date,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { tenants } from './tenants.js';
+
+// Bestellung ohne Personenbezug (AP-019, K5, Klasse b — ADR 0016). Name/Telefon/Notiz liegen getrennt
+// in `order_customer_details`, damit die Loeschung dort greift und der Beleg bleibt. Umfang: nur die in
+// dieser Scheibe gesetzten Pflichtspalten (architect-Entscheidung 4); Lieferung/Zahlung/Quittierung
+// kommen nullable mit ihrer Scheibe. Belegdaten sind append-only: `fluvo_app` bekommt SELECT/INSERT,
+// kein UPDATE/DELETE (Migration 0002, von Hand). Status/Art/Kanal sind `text` mit CHECK auf die
+// Literal-Werte (kein DB-ENUM — per Migration erweiterbar; Grenzschutz bleibt die Zod-Union).
+export const orders = pgTable(
+  'orders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull(),
+    // Je-Tenant-Zaehler (order_counters), nie globaler Serial (verraet Fremdvolumen). Als Text, weil
+    // sie auf dem Bon steht und ihr Format nicht festgelegt ist.
+    orderNumber: text('order_number').notNull(),
+    orderType: text('order_type').notNull(),
+    status: text('status').notNull(),
+    currentRevision: integer('current_revision').notNull().default(1),
+    // Geschaeftstag, bei der Anlage fest aus Zeitzone + Tagesgrenze des Tenants gesetzt (FA-16).
+    businessDate: date('business_date').notNull(),
+    isPreorder: boolean('is_preorder').notNull().default(false),
+    isTest: boolean('is_test').notNull().default(false),
+    channel: text('channel').notNull(),
+    acknowledged: boolean('acknowledged').notNull().default(false),
+    subtotalCents: integer('subtotal_cents').notNull(),
+    totalCents: integer('total_cents').notNull(),
+    // Idempotenz je Tenant (FA-01 13a): gleicher Schluessel → dieselbe Bestellung („erster gewinnt").
+    // Nullable, weil Bestellungen auch ohne Schluessel entstehen koennen (Seed/Betreiber-Pfad).
+    idempotencyKey: text('idempotency_key'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),
+    unique('orders_tenant_order_number_uq').on(t.tenantId, t.orderNumber),
+    unique('orders_tenant_idempotency_uq').on(t.tenantId, t.idempotencyKey),
+    // Ziel der zusammengesetzten Fremdschluessel der Kind-Tabellen (tenant_id, order_id).
+    unique('orders_tenant_id_id_uq').on(t.tenantId, t.id),
+    // Offene Bestellungen je Tenant (Annahme-Liste, Tagesabschluss-Sperre ueber OPEN_STATES).
+    index('orders_tenant_status_idx').on(t.tenantId, t.status),
+    check(
+      'orders_status_ck',
+      sql`status in ('received', 'delivered', 'handed_over', 'ended_unpaid', 'cancelled')`,
+    ),
+    check('orders_order_type_ck', sql`order_type in ('delivery', 'pickup', 'takeaway')`),
+    check('orders_channel_ck', sql`channel in ('voice', 'manual')`),
+    // Geld ist Ganzzahl in Cent und nie negativ; die Fassung zaehlt ab 1 — am DB-Boden, nicht nur im Kern.
+    check('orders_subtotal_cents_ck', sql`subtotal_cents >= 0`),
+    check('orders_total_cents_ck', sql`total_cents >= 0`),
+    check('orders_current_revision_ck', sql`current_revision > 0`),
+  ],
+);

@@ -20,7 +20,8 @@
     "db:generate": "cd packages/db && node --env-file=../../.env ../../node_modules/drizzle-kit/bin.cjs generate",
     "db:migrate": "cd packages/db && node --env-file=../../.env ../../node_modules/drizzle-kit/bin.cjs migrate",
     "demo:ap017": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap017.ts",
-    "demo:ap018": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap018.ts"
+    "demo:ap018": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap018.ts",
+    "demo:ap019": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap019.ts"
   },
   "devDependencies": {
     "@fluvo/core": "workspace:*",

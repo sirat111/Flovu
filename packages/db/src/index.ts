@@ -4,7 +4,7 @@
 export const packageName = '@fluvo/db';
 
 export { withTenant } from './with-tenant.js';
-export { appendOrderEvent, type AppendOrderEventResult } from './append-order-event.js';
+export { appendOrderEvent, type AppendOrderEventResult, pgError } from './append-order-event.js';
 export type { Tx } from './pool.js';
 // Der sql-Tag von drizzle wird hier weitergereicht, damit orchestrierende Kern-Befehle (ADR 0020:
 // core → db) Abfragen ueber den hereingereichten `tx` bauen koennen, ohne `drizzle-orm` direkt zu

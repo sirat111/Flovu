@@ -14,8 +14,14 @@ import { applyMigrations } from './helpers/migrate.js';
 // Tabellennamen aus einer Liste gebildet — Absicht: das ist Test-Geruest, kein Produktions-/Migrationscode.
 // Reihenfolge egal (drop ... cascade). Karten-Tabellen (AP-018) sind mit aufgefuehrt, damit der
 // deterministische Neuaufbau sie ab Migration 0001 wieder mit verwirft; solange es sie nicht gibt,
-// ist `drop table if exists` ein No-op.
+// ist `drop table if exists` ein No-op. Ebenso die Bestell-Tabellen (AP-019, Migration 0002): sie
+// existieren in Phase 2 noch nicht, `drop table if exists` ist dann wirkungslos — so bleiben die
+// bestehenden DB-Tests gruen, waehrend die neuen Bestell-Tests aus dem richtigen Grund rot sind.
 const FLUVO_TABLES = [
+  'order_customer_details',
+  'order_items',
+  'order_counters',
+  'orders',
   'menu_item_variants',
   'menu_items',
   'menu_categories',
