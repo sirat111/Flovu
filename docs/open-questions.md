@@ -38,6 +38,8 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 
 **Ergänzung 2026-10-06 (AP-020, S1):** Aus der Realisierung der Lieferung kommt eine fertig formulierte Steuerberaterin-Frage hinzu: **Welcher Steuersatz gilt für die Liefergebühr?** Folgt sie als **Nebenleistung der Hauptleistung** (bei gemischten Sätzen in einer Bestellung also anteilig), und muss die **enthaltene USt der Gebühr je Beleg gespeichert** werden (wie `order_items.tax_cents`)? AP-020 speichert die Gebühr (`orders.delivery_fee_cents`) als **reinen Betrag ohne Steueraufteilung**; die Steuerspalten (`delivery_fee_tax_rate`/`_tax_cents`) kämen später **additiv per Migration** ohne Neuberechnung. Bis zur Antwort wird so gebaut.
 
+**Ergänzung 2026-10-07 (AP-021, S1):** Aus der Realisierung der Extras kommt eine fertig formulierte Steuerberaterin-Frage hinzu: **Welcher Steuersatz gilt für den Aufpreis eines Extras?** fluvo rechnet ihn als Teil der Position: `line_total = (Einzelpreis + Σ Aufpreise) × Menge`, die enthaltene USt (`order_items.tax_cents`) auf den ganzen Zeilenbetrag mit dem **Steuersatz des Artikels**. Ist das richtig, auch wenn ein Extra für sich einem anderen Satz unterläge (z. B. Getränke-Zusatz zu einer 7-%-Speise)? Muss der Aufpreis je Extra mit eigenem Satz und eigener USt im Beleg stehen (dann Modelländerung: `options_snapshot` um `tax_rate`/`tax_cents` je Extra)? Bauannahme bis zur Antwort: Aufpreis erbt den Satz der Position (von Sirat am 2026-10-07 als Bauentscheidung bestätigt, keine steuerliche Entscheidung).
+
 **Wer:** **eigene** Steuerberaterin von fluvo (nicht die des Piloten — Pilot hat keine), **vor Pilotstart**. Sirat beauftragt/leitet weiter.
 
 ### Q3 · Storno und Teilstorno nach Signatur bzw. nach Lieferung

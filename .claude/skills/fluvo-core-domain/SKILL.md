@@ -123,6 +123,14 @@ Der `delivery`-Zweig verzweigt **nur** an `order_type`, nie an `channel` (Regel 
 - **Adresse ist Klasse a:** liegt in `order_customer_details.delivery_*`, **nie** im Ereignis (auch nicht als Teilstring); `order.created` bleibt personenfrei. `orders.delivery_zone_id`/`delivery_fee_cents` sind **nullable** (Q22-Ausnahmepfad, open-questions.md Q48).
 - Die Stammdaten-Tabellen (`delivery_zones`/`delivery_zone_areas`/`opening_hours`/`closures`, Migration `0003`, RLS) sind Klasse c, Laufzeitrolle **nur SELECT**; Pflegebefehl folgt (Q47). Gebühr ohne Steueraufteilung (S1, open-questions.md Q2).
 
+### AP-021: Extras/Optionen je Variante (`packages/core/src/create-order.ts`, `order-pricing.ts`)
+
+- Eine `createOrder`-Position trägt optional `option_ids` (UUIDs, **max 10, keine Duplikate** → sonst `invalid_input`). Der Kern löst den **Aufpreis der gewählten Variante** auf (variantenloser Artikel: Standardvariante) aus `menu_option_variant_prices`.
+- **Formel:** `line_total_cents = (unit_price_cents + Σ surcharge_cents) × quantity`; `tax_cents` auf den **ganzen** Zeilenbetrag mit dem **Steuersatz des Artikels** — der Aufpreis erbt den Satz der Position (Bauannahme, Steuerberaterin-Frage → S1/Q2). Die **Einzelpreis-Obergrenze** (100 000 Cent) gilt gegen den **effektiven** Einzelpreis **inkl. Extras**.
+- **`options_snapshot`** = `[{ name, surcharge_cents }]`, eingefroren, **deterministisch sortiert** (`sort_order`, Name per UTF-16-Code-Unit, `id`); `id`/`sort_order` stehen **nicht** im Snapshot. `order.created` bleibt unverändert und personenfrei.
+- **Neuer typisierter Fehler `price_missing`** (Extra gefunden, aber **kein Aufpreissatz** für die gewählte Größe — **kein stilles 0 €**). Unbekannt/fremd/artikelfremd/archiviert → `not_found`; **`not_found` gewinnt vor `price_missing`**.
+- Tabellen `menu_options` (Extras ohne Preis) / `menu_option_variant_prices` (Migration `0004`, RLS, Laufzeitrolle **nur SELECT**); die Preiszeile trägt `item_id` und **dreispaltige** FKs (Extra und Variante nur zum **selben Artikel**), `surcharge_cents ≥ 0`, `unique (tenant_id, option_id, variant_id)`; in `0004` auch `unique (tenant_id, item_id, id)` auf `menu_item_variants` nachgezogen. **Nicht in dieser Scheibe:** Pflegebefehl, Mengen je Extra, Pflicht-/Auswahlgruppen, kostenlose Abwahl, eigener Steuersatz je Extra, Extras im Karten-Leseweg (Q37).
+
 ## Geld
 
 - Immer Ganzzahl in Cent. Nie `number` mit Nachkommastellen, nie Gleitkomma-Arithmetik.

@@ -89,3 +89,10 @@ _Keine Übergabe-Notiz von heute gefunden — beim nächsten Mal /handoff ausfü
 - Notiz: [2026-10-06-ap019-ap020-createorder-lieferung.md](2026-10-06-ap019-ap020-createorder-lieferung.md)
 - AP-018 abgeschlossen und gepusht; **AP-019 fertig (geprüft)** (createOrder pickup/takeaway, 331 Tests, Vorführung bestätigt) und gepusht (`8d714c6`, `f1a455c`); **AP-020 Phasen 1–5** (Lieferung mit Zone/Mindestbestellwert/Öffnungszeit, 444 Tests, 2 Prüfrunden 0 Blocker) — Phase 6 wartet auf Sirats Vorführung `pnpm demo:ap020`. Entscheidungen Sirat: erster gewinnt, Obergrenzen, fortlaufende Nummer; PLZ Deutschland zuerst, Zonen „genauere gewinnt". Offen: TSE-Frage § 146a AO (unterbrochen), Liefergebühr-Steuer (S1), Zonenbezug im Beleg (Anwalt).
 - `main` = `f1a455c`. AP-020 uncommittet.
+
+## 2026-10-07 · Zweig feat/ap-021-options-surcharges · Sitzung e5dcc39a
+
+- Notiz: [2026-10-07-ap020-abschluss-ap021-extras.md](2026-10-07-ap020-abschluss-ap021-extras.md)
+- **AP-020 abgeschlossen** (Vorführung bestätigt, `30617b7`/`47c794b`, gepusht); **AP-021 (Extras, Aufpreise je Größe) fertig (geprüft)** — Plan, 22 Tests zuerst, Bau, 2 Prüfrunden (0 Blocker, 1 echter Befund: locale-abhängige Snapshot-Sortierung behoben), Phase 5 grün (253 unit + 247 db), Vorführung `pnpm demo:ap021` bestätigt; Code `39cf786`.
+- Entscheidungen Sirat: `price_missing` statt 0 €, Duplikate ablehnen, max 10 Extras, Aufpreis erbt Steuersatz (S1-Frage in Q2). Kein Pilot-Stand ohne UI. AP-001/AP-002 bleiben wie sie sind.
+- Nächste Scheibe: AP-022 (Zustandsmaschine).

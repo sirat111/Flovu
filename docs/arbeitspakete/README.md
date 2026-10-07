@@ -10,7 +10,7 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **1 von höchstens 2** (Stand 2026-10-06).
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-07).
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
@@ -19,7 +19,7 @@ In Arbeit: **1 von höchstens 2** (Stand 2026-10-06).
 | 4.2 | [AP-018](AP-018-speisekarte-und-preisrechnung.md) | Scheibe 2: Speisekarte und Preisrechnung | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Nutzen: Preise rechnet nur Code (Regel 5) | 2026-10-06 |
 | 4.3 | [AP-019](AP-019-createorder-abholung.md) | Scheibe 3: createOrder — Abholbestellung als dünnster Durchstich | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Nutzen: erste echte Bestellung im Kern (Regel 3, ein Eingang) | 2026-10-06 |
 | 4.4 | [AP-020](AP-020-lieferung-zonen-oeffnungszeiten.md) | Scheibe 4: Lieferung mit Zone, Mindestbestellwert und Öffnungszeit | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Nutzen: Lieferbestellung, der Hauptfall des Piloten | 2026-10-06 |
-| 4.5 | [AP-021](AP-021-varianten-extras-aufpreise.md) | Scheibe 5: Größen, Extras und Aufpreise je Größe | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: echte Speisekarte des Piloten abbildbar (Runden 54–55) | 2026-10-06 |
+| 4.5 | [AP-021](AP-021-varianten-extras-aufpreise.md) | Scheibe 5: Größen, Extras und Aufpreise je Größe | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-07 | Nutzen: echte Speisekarte des Piloten abbildbar (Runden 54–55) | 2026-10-07 |
 | 4.6 | [AP-022](AP-022-zustandsmaschine-endzustaende.md) | Scheibe 6: Zustandsmaschine und Endzustände | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Regel 4, Schwund und Storno getrennt auswertbar | 2026-10-06 |
 | 4.7 | [AP-023](AP-023-bestellung-aendern.md) | Scheibe 7: Bestellung ändern — Positionen, Bestellart, Fassungen | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Änderungen sind Alltag (FA-11); Modell steht seit Runde 57, Bau nach den Scheiben 1–6 | 2026-10-06 |
 | 4.8 | [AP-024](AP-024-tagesabschluss-tresen.md) | Scheibe 8: Abschluss je Mitarbeiter und Tagesabschluss | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Tresen-Geld und Tagesabschluss sind im Piloten Alltag; AP-022 liest `business_day_closings` nur | 2026-10-06 |
