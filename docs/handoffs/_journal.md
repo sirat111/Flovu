@@ -83,3 +83,9 @@ _Keine Übergabe-Notiz von heute gefunden — beim nächsten Mal /handoff ausfü
 - **AP-019 (createOrder, Abholbestellung) fertig (geprüft)** — Phasen 1–6 in einer Sitzung: Plan (`planner` + `architect`), 94 neue Tests zuerst (rot), Bau, 2 Prüfrunden mit 9 Prüfläufen (1 Blocker Testlücke behoben, 0 Code-Fehler), `/verify` grün, Vorführung `pnpm demo:ap019` von Sirat bestätigt. Geliefert: Tabellen `orders`/`order_items`/`order_customer_details`/`order_counters` (Migration `0002`, RLS, append-only), `createOrder(tx, input, {now, newId})` für `pickup`/`takeaway` mit eingefrorenen Preisen und personenfreiem `order.created`; 331 Tests.
 - Entscheidungen Sirat: Idempotenz „erster gewinnt"; Obergrenzen 99 Stück / 50 Positionen / 100 000 Cent Einzelpreis / 1 000 000 Cent Summe; Bestellnummer fortlaufend je Tenant. **Q35/Q36 zu.** Akzeptierte Abweichungen → Q42–Q45 (FK `order_events → orders` mit AP-022/023; Tenant-Zeit-Validierung; `is_test`; Löschweg Klasse a).
 - Commit/Push auf Ansage folgt.
+
+## 2026-10-06 (4) · Zweig feat/ap-020-delivery-zones · Sitzung c480397c
+
+- Notiz: [2026-10-06-ap019-ap020-createorder-lieferung.md](2026-10-06-ap019-ap020-createorder-lieferung.md)
+- AP-018 abgeschlossen und gepusht; **AP-019 fertig (geprüft)** (createOrder pickup/takeaway, 331 Tests, Vorführung bestätigt) und gepusht (`8d714c6`, `f1a455c`); **AP-020 Phasen 1–5** (Lieferung mit Zone/Mindestbestellwert/Öffnungszeit, 444 Tests, 2 Prüfrunden 0 Blocker) — Phase 6 wartet auf Sirats Vorführung `pnpm demo:ap020`. Entscheidungen Sirat: erster gewinnt, Obergrenzen, fortlaufende Nummer; PLZ Deutschland zuerst, Zonen „genauere gewinnt". Offen: TSE-Frage § 146a AO (unterbrochen), Liefergebühr-Steuer (S1), Zonenbezug im Beleg (Anwalt).
+- `main` = `f1a455c`. AP-020 uncommittet.

@@ -112,6 +112,17 @@ Signatur `createOrder(tx, input, { now, newId })` — `tx`/Uhr/ID-Erzeuger herei
 - **`actor`** kommt **aus dem Input** (reine ID), nie aus `channel` abgeleitet; `channel` ist nur Event-Information.
 - `businessDateFor` (rein) setzt den Geschäftstag aus `tenants.timezone` + `business_day_cutoff`. Deren Validierung an der Schreibgrenze fehlt noch (kein Tenant-Schreibbefehl → Q43). FK `order_events → orders` folgt mit AP-022/023 (Q42).
 
+### AP-020: `delivery` (`packages/core/src/create-order.ts`)
+
+Der `delivery`-Zweig verzweigt **nur** an `order_type`, nie an `channel` (Regel 3).
+
+- **`CreateOrderInput` ist eine diskriminierte Union auf `order_type`:** bei `delivery` ist die **strukturierte Lieferadresse** Pflicht (`delivery_street`/`_house_number`/`_postal_code` Pflicht, `_city_district`/`_floor` optional), bei `pickup`/`takeaway` ist sie per `.strict()` **verboten**. Der Name ist bei Lieferung Pflicht (`requireContactName`).
+- **Reihenfolge der Prüfung:** Adresse → **Zone** (`resolveDeliveryZone`) → `delivery_unavailable` (Zone ohne Gebühr/Mindestbestellwert) bzw. `outside_delivery_area` (keine **oder mehrdeutige** Zone) → **Öffnungszeit** (`isOpenAt`) → `closed` → **Mindestbestellwert** (`meetsMinimumOrder`) → `below_minimum_order` → Inserts inkl. Zone/Gebühr/Adresse.
+- **Neue typisierte Fehler** (zusätzlich zu AP-019): `outside_delivery_area` | `below_minimum_order` | `closed` | `delivery_unavailable` — alle als Ergebnis, nicht geworfen.
+- **Reine Funktionen** (keine DB, Uhr/Daten hereingereicht): `resolveDeliveryZone(address, areas)` → Zone | `none` | `ambiguous` (**„genauere gewinnt"**: Ortsteil-Treffer schlägt PLZ-only, ≥ 2 gleich spezifische → `ambiguous`; Normalisierung PLZ ohne Leerzeichen, Ortsteil `trim`+lower); `isOpenAt(now, timezone, openingHours, closures)` (Fenster `[open, close)`, `close < open` = über Mitternacht am Beginntag; `weekday` 0 = Sonntag … 6 = Samstag); `applyDeliveryFee` (Gebühr der Zone in `total_cents = subtotal_cents + delivery_fee_cents`); `meetsMinimumOrder` — **Mindestbestellwert gegen `subtotal_cents`** (Warenwert **ohne** Gebühr, FA-01 9a).
+- **Adresse ist Klasse a:** liegt in `order_customer_details.delivery_*`, **nie** im Ereignis (auch nicht als Teilstring); `order.created` bleibt personenfrei. `orders.delivery_zone_id`/`delivery_fee_cents` sind **nullable** (Q22-Ausnahmepfad, open-questions.md Q48).
+- Die Stammdaten-Tabellen (`delivery_zones`/`delivery_zone_areas`/`opening_hours`/`closures`, Migration `0003`, RLS) sind Klasse c, Laufzeitrolle **nur SELECT**; Pflegebefehl folgt (Q47). Gebühr ohne Steueraufteilung (S1, open-questions.md Q2).
+
 ## Geld
 
 - Immer Ganzzahl in Cent. Nie `number` mit Nachkommastellen, nie Gleitkomma-Arithmetik.

@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-06 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-07 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen. Beantwortete Fragen bekommen ein ✅ in der Überschrift, das Datum und einen Verweis auf das ADR — sie werden nicht gelöscht.
 
@@ -36,6 +36,8 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 
 **Ergänzung 2026-10-06 (AP-019, S1):** Aus der Realisierung der Bestellnummer kommt eine fertig formulierte Steuerberaterin-Frage hinzu: Muss die **`order_number` in DSFinV-K lückenlos** sein, oder genügt die **Lückenlosigkeit von `order_events.seq`** (dem append-only Audit-Trail je Bestellung)? Hintergrund: Die Bestellnummer wird über einen Je-Tenant-Zähler (`order_counters`) vergeben; **Lücken bei einem Transaktions-Rollback sind im Bauweg hinnehmbar** — die lückenlose Reihenfolge trägt `order_events.seq`. Bis zur Antwort wird so gebaut; vor dem ersten echten Einsatz muss die Antwort vorliegen.
 
+**Ergänzung 2026-10-06 (AP-020, S1):** Aus der Realisierung der Lieferung kommt eine fertig formulierte Steuerberaterin-Frage hinzu: **Welcher Steuersatz gilt für die Liefergebühr?** Folgt sie als **Nebenleistung der Hauptleistung** (bei gemischten Sätzen in einer Bestellung also anteilig), und muss die **enthaltene USt der Gebühr je Beleg gespeichert** werden (wie `order_items.tax_cents`)? AP-020 speichert die Gebühr (`orders.delivery_fee_cents`) als **reinen Betrag ohne Steueraufteilung**; die Steuerspalten (`delivery_fee_tax_rate`/`_tax_cents`) kämen später **additiv per Migration** ohne Neuberechnung. Bis zur Antwort wird so gebaut.
+
 **Wer:** **eigene** Steuerberaterin von fluvo (nicht die des Piloten — Pilot hat keine), **vor Pilotstart**. Sirat beauftragt/leitet weiter.
 
 ### Q3 · Storno und Teilstorno nach Signatur bzw. nach Lieferung
@@ -62,6 +64,7 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Kandidaten prüfen:** EU-gehostete Dienste auf OpenStreetMap-Basis, selbst betriebenes Nominatim/Photon, kommerzielle Anbieter. Zeitlimit und Cache sind in jedem Fall nötig.
 **Ergänzung 2026-09-22 (K1, Runde 28, B18):** Der Inhaber beschreibt **Zonen als Ortsteile** (Namen), nicht als gezeichnete Fläche. Der Geocoder muss also **Adresse → Ortsteil** zuordnen, damit deterministischer Code die Zone (Gebühr, Mindestbestellwert, Lieferzeit) bestimmen kann. Die **KI rät nie** eine Zone; bei Unsicherheit oder Adresse außerhalb aller Zonen entscheidet die Annahme (→ Q22).
 **Präzisierung 2026-10-06 (K1, Runde 60, Kreuzverhör FA-17):** Der Inhaber beschreibt jede Zone als **Liste von PLZ und/oder Ortsteil-Namen** (`delivery_zone_areas`, K5). Die **Zuordnung Adresse → Zone macht deterministischer Code** über PLZ + Ortsteil der strukturierten Adresse — **nicht** der Geocoder. Der **Geocoder** wird damit **nur noch** für die **Existenzprüfung** der Adresse bzw. die **Ergänzung des fehlenden Ortsteils** gebraucht; die Zone-Entscheidung hängt **nicht** an ihm. Folge: **Q6 blockiert AP-020 nicht** — die Zonen-Logik kann ohne gewählten Geocoder gebaut werden; die Geocoder-Wahl bleibt offen, aber unkritisch. Passt eine Adresse auf **keine oder mehrere** Zonen → KI übergibt (FA-03), Annahme wählt (FA-05). Radius/gezeichnete Fläche als weitere Beschreibungsart: später (ADR 0019).
+**Ergänzung 2026-10-06 (AP-020, bestätigt):** AP-020 wurde **ohne Geocoder** gebaut — die Zone wird rein über die **PLZ-/Ortsteil-Liste** (`delivery_zone_areas`) deterministisch im Kern bestimmt (reine Funktion `resolveDeliveryZone`, FA-17 Runde 60). Q6 blockierte die Scheibe damit nicht; die Geocoder-Wahl bleibt offen und betrifft nur Existenzprüfung/Ortsteil-Ergänzung.
 **Wer:** Sirat entscheidet nach Vorschlag des `architect` (nur Geocoder-Wahl für Existenzprüfung/Ortsteil-Ergänzung — nicht mehr für die Zone-Zuordnung).
 
 ### Q7 · Online-Zahlung: Mollie oder Stripe
@@ -333,3 +336,22 @@ Q42–Q45 sind in AP-019 (Scheibe 3, Phasen 4/5, 2026-10-06) als **akzeptierte A
 **Warum wichtig:** `order_customer_details` (Klasse a) wird in AP-019 getrennt angelegt, aber der **Löschweg** (ganze Zeile entfernen, Beleg bleibt) und die **Betroffenenrechte** (Auskunft, Löschung per Rufnummer, auch über `known_delivery_places`/`customers`) sind noch nicht gebaut. Das gehört in eine **eigene Scheibe**, zusammen mit den Löschfristen (Anwalt A1–A6, Q10).
 **Beide Wege offen halten:** Löschung tabellen-/regelscharf (Klasse a), Beleg (b) bleibt; Fristen als Einstellung, nicht fest verdrahtet.
 **Wer:** Entwicklung / `architect` / Sirat, eigene Scheibe nach den Kern-Scheiben (hängt an Q10/A1–A6).
+
+---
+
+Q46–Q48 sind in AP-020 (Scheibe 4, Phasen 4/5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen.
+
+### Q46 · Zählt der Zonenbezug im 10-Jahres-Beleg als Personenbezug?
+**Warum wichtig:** Eine Lieferbestellung trägt `orders.delivery_zone_id` (Klasse b, bleibt 10 Jahre). Nach Löschung der Kundendaten (Klasse a, `order_customer_details`) bleibt der Zonenbezug am Beleg stehen. Umfasst eine Zone **nur eine einzige PLZ**, grenzt der Zonenbezug den Lieferort so eng ein, dass er faktisch wieder auf einen kleinen Personenkreis zeigen könnte. Befund des `compliance-guard` in AP-020: Ist der verbleibende `delivery_zone_id` im GoBD-Beleg dann noch **personenbezugsfrei**, oder muss er bei der Kundenlöschung ebenfalls entfernt/vergröbert werden?
+**Beide Wege offen halten:** `delivery_zone_id` ist nullable (Q22-Pfad); ein späterer Löschweg könnte ihn bei der Kundenlöschung mitnehmen, ohne den Beleg (Summe, Positionen, Gebühr) zu brechen.
+**Wer:** Anwalt (gemeinsam mit Q10/A1–A6).
+
+### Q47 · Pflegebefehl für Zonen und Öffnungszeiten (Fehlpflege beim Einrichten abfangen)
+**Warum wichtig:** AP-020 legt die Stammdaten-Tabellen (`delivery_zones`, `delivery_zone_areas`, `opening_hours`, `closures`) mit der Laufzeitrolle **nur SELECT** an — es gibt noch **keinen** Schreib-/Pflegebefehl. Solange er fehlt, zeigt sich **Fehlpflege erst als Ablehnung beim Kunden**, nicht beim Einrichten (akzeptierte Abweichung AP-020, Phase 5). Der künftige Pflegebefehl braucht: INSERT/UPDATE-Grants; Validierung „keine Öffnungszeiten gepflegt", „Zone ohne Gebühr oder Mindestbestellwert" (→ sonst `delivery_unavailable`), `tenants.business_day_cutoff` fällt in **kein** Öffnungsfenster (FA-18-T12); `closures.note`; gültige Zeitzone (Q43). Fehlpflege soll **beim Einrichten** auffallen, nicht erst als Ablehnung beim Kunden.
+**Beide Wege offen halten:** Validierung als Schema-/Domänenregel am künftigen Pflegebefehl, nicht nachträglich verstreut; Grants mit dem Befehl, nichts auf Vorrat.
+**Wer:** Entwicklung / `architect`, eigene Scheibe (zusammen mit Oberfläche FA-17/FA-18/FA-20).
+
+### Q48 · Q22-Ausnahmepfad (Handannahme außerhalb aller Zonen) als eigene FA-05-Scheibe
+**Warum wichtig:** Q22 (beantwortet 2026-09-22) sieht vor, dass die **Annahme** per Ausnahme eine Lieferung an eine Adresse **außerhalb aller Zonen** anlegt — mit **manueller Liefergebühr** und einer Lieferzeit aus dem **15-Minuten-Raster**. AP-020 baut diesen Pfad **nicht**, hält ihn aber offen: `orders.delivery_zone_id` und `orders.delivery_fee_cents` sind **nullable**, der Pfad ist damit ohne Migration möglich. Gehört in eine **eigene FA-05-Scheibe**.
+**Beide Wege offen halten:** Zone-Bezug und Gebühr nullable (umgesetzt); der Kern lehnt heute außerhalb aller Zonen mit `outside_delivery_area` ab — der Ausnahmepfad käme als eigener Eingang (Handannahme), nicht über `createOrder` `delivery`.
+**Wer:** Entwicklung / `architect` / Sirat, eigene FA-05-Scheibe.

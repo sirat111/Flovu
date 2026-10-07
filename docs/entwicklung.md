@@ -205,6 +205,14 @@ pnpm demo:ap019
 
 Das Skript (`packages/db/demo/ap019.ts`) legt eine Abholbestellung an (Nr. 1, Kanal `voice`) und zeigt Bestellnummer, Status `received`, eingefrorene Position und genau ein Ereignis `order.created` ohne Name/Notiz; ein zweiter Aufruf mit gleichem Idempotenz-Schlüssel liefert dieselbe Bestellung (keine zweite), eine Mitnahme-Bestellung ohne Name legt keine Kundendaten-Zeile an, und ein nicht verfügbarer Artikel ergibt `item_unavailable`. Gleicher Lösch-Schutz (nur lokale Datenbank).
 
+**Vorführung von AP-020 (Lieferung mit Zone, Mindestbestellwert und Öffnungszeit):**
+
+```bash
+pnpm demo:ap020
+```
+
+Das Skript (`packages/db/demo/ap020.ts`) zeigt die vier Fälle der Vorführung: eine Lieferung in der Zone mit Liefergebühr in der Summe und bestimmter Zone (über PLZ/Ortsteil); eine Adresse außerhalb aller Zonen → `outside_delivery_area`; eine Bestellung unter dem Mindestbestellwert → `below_minimum_order` (die Gebühr zählt nicht mit); und eine Bestellung außerhalb der Öffnungszeit → `closed` (Uhr wird hereingereicht). Gleicher Lösch-Schutz (nur lokale Datenbank).
+
 ## 6. Die Datenbank-Tests im Detail
 
 - **Frischer Aufbau vor jedem Lauf:** Vor dem db-Testprojekt wendet ein globaler Setup-Schritt (`packages/db/test/global-setup.db.ts`) die Migrationen als `fluvo_migrator` an. Er verwirft zuvor die fluvo-Tabellen und baut sie frisch aus den Migrationen auf — so sind die Läufe deterministisch und wiederholbar und hängen nicht an angesammelten Seed-Zeilen. Test-Seeds laufen als `fluvo_migrator`; die eigentlichen Tests verbinden als `fluvo_app` (sonst griffe RLS nicht).
