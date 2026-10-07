@@ -30,6 +30,10 @@ export {
   type MenuItem,
   MenuItemVariantSchema,
   type MenuItemVariant,
+  MenuOptionSchema,
+  type MenuOption,
+  MenuOptionVariantPriceSchema,
+  type MenuOptionVariantPrice,
 } from './menu.js';
 export {
   CreateMenuItemInputSchema,
@@ -70,6 +74,7 @@ export {
   type CreateOrderResult,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_QUANTITY,
+  MAX_POSITION_OPTIONS,
 } from './create-order.js';
 
 // AP-020 — Lieferung: Zonen, Oeffnungszeiten, Lieferadresse

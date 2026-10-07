@@ -6,6 +6,9 @@ export { menus } from './menus.js';
 export { menuCategories } from './menu-categories.js';
 export { menuItems } from './menu-items.js';
 export { menuItemVariants } from './menu-item-variants.js';
+// AP-021 — Extras und ihre Aufpreise je Variante
+export { menuOptions } from './menu-options.js';
+export { menuOptionVariantPrices } from './menu-option-variant-prices.js';
 // AP-019 — Bestellung
 export { orders } from './orders.js';
 export { orderItems } from './order-items.js';

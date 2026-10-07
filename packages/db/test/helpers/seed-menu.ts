@@ -121,3 +121,65 @@ export async function seedVariant(
   });
   return id;
 }
+
+// AP-021: Extra zu einem Artikel (`menu_options`) — OHNE Preis; der Aufpreis haengt an der Groesse und
+// steht je Paar (Extra × Variante) in `menu_option_variant_prices` (Runde 54/55). `archived_at`
+// „entfernt = archiviert" (null = aktiv). Als Eigentuemer unter Tenant-Kontext (FORCE RLS bleibt aktiv).
+// In Phase 2 existiert die Tabelle noch nicht (keine Migration 0004) — dieser Insert scheitert dann mit
+// „relation does not exist", so dass die AP-021-DB-Tests aus dem richtigen Grund rot sind.
+export async function seedOption(
+  migrator: Client,
+  tenantId: string,
+  itemId: string,
+  overrides: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly sortOrder?: number;
+    readonly archivedAt?: string | null;
+  } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_options (id, tenant_id, item_id, name, sort_order, archived_at)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [
+        id,
+        tenantId,
+        itemId,
+        overrides.name ?? 'extra Zwiebeln (erfunden)',
+        overrides.sortOrder ?? 0,
+        overrides.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
+// AP-021: Aufpreis eines Extras je Variante (`menu_option_variant_prices`) — ein direkter Wert je Paar
+// (`option_id`, `variant_id`), `surcharge_cents` >= 0 (kein Faktor, keine Staffel). `item_id` wird
+// mitgefuehrt, damit die dreispaltigen Fremdschluessel Option UND Variante an DENSELBEN Artikel binden.
+// Als Eigentuemer unter Tenant-Kontext. In Phase 2 existiert die Tabelle noch nicht → der Insert
+// scheitert mit „relation does not exist" (rot aus dem richtigen Grund).
+export async function seedOptionVariantPrice(
+  migrator: Client,
+  tenantId: string,
+  params: {
+    readonly itemId: string;
+    readonly optionId: string;
+    readonly variantId: string;
+    readonly surchargeCents: number;
+    readonly id?: string;
+  },
+): Promise<string> {
+  const id = params.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_option_variant_prices
+         (id, tenant_id, item_id, option_id, variant_id, surcharge_cents)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [id, tenantId, params.itemId, params.optionId, params.variantId, params.surchargeCents],
+    );
+  });
+  return id;
+}

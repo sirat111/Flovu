@@ -41,6 +41,7 @@ export {
   MAX_UNIT_PRICE_CENTS,
   MAX_ORDER_TOTAL_CENTS,
   type OrderLineInput,
+  type OrderLineOption,
   type FrozenOrderLine,
   type FrozenOrder,
 } from './order-pricing.js';

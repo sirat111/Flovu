@@ -30,6 +30,12 @@ const FLUVO_TABLES = [
   'order_items',
   'order_counters',
   'orders',
+  // AP-021 (Migration 0004): Extras und ihre Aufpreise je Variante. In Phase 2 existieren sie noch
+  // nicht, `drop table if exists` ist dann wirkungslos — so bleiben bestehende DB-Tests gruen, waehrend
+  // die neuen Options-Tests aus dem richtigen Grund rot sind. `drop ... cascade` loest die
+  // dreispaltigen Fremdschluessel auf `menu_options`/`menu_item_variants`, die Reihenfolge ist egal.
+  'menu_option_variant_prices',
+  'menu_options',
   'menu_item_variants',
   'menu_items',
   'menu_categories',

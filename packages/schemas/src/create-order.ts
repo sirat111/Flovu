@@ -18,6 +18,9 @@ import { ChannelSchema } from './order-type.js';
 
 export const MAX_ORDER_POSITIONS = 50;
 export const MAX_POSITION_QUANTITY = 99;
+// Hoechstzahl bepreister Extras je Position (Sirat 2026-10-07, AP-021). Schutz gegen Tippfehler/KI-
+// Fehlgriff, nicht gegen Betrug; der Server loest je Extra den Aufpreis der gewaehlten Variante auf.
+export const MAX_POSITION_OPTIONS = 10;
 
 // Obergrenzen der Textfelder (Pruefrunde 1). Der Idempotenz-Schluessel ist eine technische Kennung
 // (Anruf-ID, Geraete-ID + Zaehler), nie Rufnummer oder Freitext: Der enge Zeichensatz macht das
@@ -35,6 +38,20 @@ const CreateOrderItemSchema = z
     item_id: z.uuid(),
     variant_id: z.uuid(),
     quantity: z.number().int().min(1).max(MAX_POSITION_QUANTITY),
+    // Bepreiste Extras der Position (AP-021): nur die AUSWAHL (welche Extras), nie der Aufpreis — den
+    // loest der Server je gewaehlter Variante auf ([FEST 5]). Optional (Bestand ohne Extras bleibt
+    // gueltig), hoechstens 10, keine Duplikate: dieselbe Option zweimal ist ein Eingabefehler, nicht
+    // „Menge 2" (Mengen je Extra sind in dieser Scheibe nicht vorgesehen).
+    // `.readonly()` wie bei `items`: der Befehl aendert die Eingabe nie, so sind auch `as const`-
+    // Eingaben (readonly Tupel) der Aufrufer zuweisbar.
+    option_ids: z
+      .array(z.uuid())
+      .max(MAX_POSITION_OPTIONS)
+      .refine((ids) => new Set(ids).size === ids.length, {
+        message: 'option_ids must not contain duplicates',
+      })
+      .readonly()
+      .optional(),
   })
   .strict();
 export type CreateOrderItem = z.infer<typeof CreateOrderItemSchema>;
@@ -93,6 +110,9 @@ export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 //  - below_minimum_order: Warenwert ohne Gebuehr unter dem Mindestbestellwert der Zone (FA-01 9a),
 //  - closed: ausserhalb der Oeffnungszeit bzw. Ruhetag/Urlaub/Feiertag (FA-18),
 //  - delivery_unavailable: Zone ohne Gebuehr oder Mindestbestellwert (FA-17 1a).
+//  AP-021 (Extras):
+//  - price_missing: Option existiert und gehoert zum Artikel, aber fuer die GEWAEHLTE Variante gibt es
+//    keinen Aufpreissatz → ablehnen statt still 0 EUR zu berechnen (Sirat 2026-10-07, Q1).
 export const CreateOrderErrorSchema = z.enum([
   'invalid_input',
   'not_found',
@@ -102,6 +122,7 @@ export const CreateOrderErrorSchema = z.enum([
   'below_minimum_order',
   'closed',
   'delivery_unavailable',
+  'price_missing',
 ]);
 export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
 

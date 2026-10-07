@@ -18,6 +18,7 @@ import {
   meetsMinimumOrder,
   type FrozenOrder,
   type OrderLineInput,
+  type OrderLineOption,
 } from './order-pricing.js';
 import { resolveDeliveryZone, type ZoneArea } from './zone-assignment.js';
 
@@ -74,6 +75,15 @@ type MenuLineRow = {
   archived_at: Date | null;
   variant_name: string;
   price_cents: string | number;
+};
+// Eine Zeile je gewaehltem Extra der Position: der Extra-Name/-Reihenfolge aus `menu_options` und der
+// je GEWAEHLTER Variante aufgeloeste Aufpreis aus `menu_option_variant_prices` (LEFT JOIN →
+// `surcharge_cents` ist null, wenn fuer die Groesse kein Satz existiert).
+type OptionLineRow = {
+  id: string;
+  name: string;
+  sort_order: string | number;
+  surcharge_cents: string | number | null;
 };
 type CounterRow = { next_order_number: string | number };
 type ZoneAreaRow = { zone_id: string; postal_code: string; district: string | null };
@@ -211,6 +221,48 @@ async function resolveDeliveryTerms(
   };
 }
 
+// Loest die gewaehlten Extras EINER Position auf (AP-021, Plan B4) — in EINER Abfrage, gebunden an den
+// Tenant (RLS), den Artikel der Position (`item_id`) UND die gewaehlte/Standard-Variante (`variant_id`).
+// Nur aktive Extras (`archived_at is null`). Eine Option, die unbekannt, fremd (RLS: unsichtbar),
+// artikelfremd oder archiviert ist, taucht nicht auf → weniger Treffer als angefragt → `not_found`
+// (kein Hinweis darauf, dass es sie gibt). Eine gefundene Option OHNE Aufpreissatz fuer die gewaehlte
+// Groesse (`surcharge_cents is null`) → `price_missing` (kein stilles 0 EUR, Q1). Keine Personendaten.
+async function resolveLineOptions(
+  tx: Tx,
+  itemId: string,
+  variantId: string,
+  optionIds: readonly string[],
+): Promise<readonly OrderLineOption[] | Rejected> {
+  const res = await tx.execute<OptionLineRow>(sql`
+    select o.id as id, o.name as name, o.sort_order as sort_order, p.surcharge_cents as surcharge_cents
+      from menu_options o
+      left join menu_option_variant_prices p
+        on p.tenant_id = o.tenant_id and p.item_id = o.item_id
+       and p.option_id = o.id and p.variant_id = ${variantId}
+     where o.item_id = ${itemId} and o.archived_at is null and o.id in ${optionIds}
+     order by o.sort_order, o.name, o.id
+  `);
+  // `order by` ist ein doppelter Boden: Die endgueltige Reihenfolge im Snapshot bestimmt `compareOptions`
+  // im Kern; ohne `order by` haengt die Eingabereihenfolge aber an der Zeilenreihenfolge von Postgres.
+  // Treffer zaehlen = Zahl der gefundenen, aktiven Optionen dieses Artikels: weniger als angefragt →
+  // mindestens eine Option unbekannt/fremd/artikelfremd/archiviert → `not_found`. Dieser Vergleich ist
+  // nur korrekt, weil (a) das Eingabeschema Duplikate in `option_ids` ausschliesst und (b) der Unique
+  // `(tenant_id, option_id, variant_id)` je Option HOECHSTENS einen Preissatz fuer die Variante zulaesst
+  // — sonst koennte der LEFT JOIN mehrere Zeilen je Option liefern und eine fehlende Option maskieren.
+  if (res.rows.length !== optionIds.length) return { ok: false, error: 'not_found' };
+  const options: OrderLineOption[] = [];
+  for (const row of res.rows) {
+    if (row.surcharge_cents === null) return { ok: false, error: 'price_missing' };
+    options.push({
+      id: row.id,
+      name: row.name,
+      surcharge_cents: Number(row.surcharge_cents),
+      sort_order: Number(row.sort_order),
+    });
+  }
+  return options;
+}
+
 export async function createOrder(
   tx: Tx,
   input: CreateOrderInput,
@@ -265,12 +317,29 @@ export async function createOrder(
     // Die Spalte traegt einen CHECK auf die Literal-Werte; ein anderer Wert waere eine DB-Invariante.
     const taxRate = TaxRateSchema.safeParse(row.tax_rate);
     if (!taxRate.success) throw new Error('createOrder: unbekannter Steuersatz an der Karte');
+
+    // Bepreiste Extras der Position (AP-021) gegen Artikel UND gewaehlte Variante aufloesen; bei
+    // Ablehnung sofort zurueck (nichts geschrieben — die Inserts kommen erst nach der Schleife).
+    let options: readonly OrderLineOption[] | undefined;
+    if (position.option_ids !== undefined && position.option_ids.length > 0) {
+      const resolved = await resolveLineOptions(
+        tx,
+        position.item_id,
+        position.variant_id,
+        position.option_ids,
+      );
+      if ('ok' in resolved) return resolved;
+      options = resolved;
+    }
+
     lines.push({
       item_name: row.item_name,
       variant_name: row.variant_name,
       quantity: position.quantity,
       unit_price_cents: Number(row.price_cents),
       tax_rate: taxRate.data,
+      // exactOptionalPropertyTypes: `options` nur setzen, wenn es Extras gibt (nie `undefined` zuweisen).
+      ...(options !== undefined ? { options } : {}),
     });
   }
 
@@ -320,7 +389,8 @@ export async function createOrder(
           values
             (${deps.newId()}, ${TENANT}, ${orderId}, 1, ${positionNo}, ${line.item_name},
              ${line.variant_name}, ${line.quantity}, ${line.unit_price_cents}, ${line.tax_rate},
-             ${line.tax_cents}, '[]'::jsonb, ${line.line_total_cents})
+             ${line.tax_cents}, ${JSON.stringify(line.options_snapshot)}::jsonb,
+             ${line.line_total_cents})
         `);
         positionNo += 1;
       }
