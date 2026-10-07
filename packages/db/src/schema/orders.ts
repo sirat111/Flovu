@@ -12,6 +12,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { deliveryZones } from './delivery-zones.js';
 import { tenants } from './tenants.js';
 
 // Bestellung ohne Personenbezug (AP-019, K5, Klasse b — ADR 0016). Name/Telefon/Notiz liegen getrennt
@@ -43,9 +44,19 @@ export const orders = pgTable(
     // Nullable, weil Bestellungen auch ohne Schluessel entstehen koennen (Seed/Betreiber-Pfad).
     idempotencyKey: text('idempotency_key'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    // AP-020 — Lieferung: Zone und Gebuehr der Zone zum Bestellzeitpunkt (eingefroren). Beide nullable,
+    // auch bei `delivery` (architect-Entscheidung 8: Handannahme ausserhalb jeder Zone mit manueller
+    // Gebuehr, Q22, bleibt ohne Migration moeglich). `total_cents = subtotal_cents + delivery_fee_cents`.
+    deliveryZoneId: uuid('delivery_zone_id'),
+    deliveryFeeCents: integer('delivery_fee_cents'),
   },
   (t) => [
     foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),
+    foreignKey({
+      columns: [t.tenantId, t.deliveryZoneId],
+      foreignColumns: [deliveryZones.tenantId, deliveryZones.id],
+    }),
+    check('orders_delivery_fee_cents_ck', sql`delivery_fee_cents >= 0`),
     unique('orders_tenant_order_number_uq').on(t.tenantId, t.orderNumber),
     unique('orders_tenant_idempotency_uq').on(t.tenantId, t.idempotencyKey),
     // Ziel der zusammengesetzten Fremdschluessel der Kind-Tabellen (tenant_id, order_id).

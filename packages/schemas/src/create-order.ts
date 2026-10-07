@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
-import { ChannelSchema, OrderTypeSchema } from './order-type.js';
+import { DeliveryAddressSchema } from './delivery-address.js';
+import { ChannelSchema } from './order-type.js';
 
-// Eingabe des Kern-Befehls `createOrder` (AP-019, Plan B1). Eine Definition je Datenform; Typ per
-// z.infer; `.strict()` lehnt unbekannte Felder ab. Alle Kanaele (Telefon-KI, Annahme von Hand, spaeter
-// Website) rufen DIESELBE Form auf ([FEST 3]); `channel` ist nur Information fuers Ereignis.
+// Eingabe des Kern-Befehls `createOrder` (AP-019, Plan B1; AP-020 erweitert um `delivery`). Eine
+// Definition je Datenform; Typ per z.infer; `.strict()` lehnt unbekannte Felder ab. Alle Kanaele
+// (Telefon-KI, Annahme von Hand, spaeter Website) rufen DIESELBE Form auf ([FEST 3]); `channel` ist
+// nur Information fuers Ereignis.
 //
 // Obergrenzen am Eingang (Sirat 2026-10-06, Q35/Q36): hoechstens 50 Positionen, Menge 1..99 je
 // Position. Die Grenzen fuer Einzelpreis (<= 100 000 Cent) und gerechnete Summe (<= 1 000 000 Cent)
@@ -37,43 +39,69 @@ const CreateOrderItemSchema = z
   .strict();
 export type CreateOrderItem = z.infer<typeof CreateOrderItemSchema>;
 
-// In dieser Scheibe nur Sofort-Bestellungen zum Abholen/Mitnehmen; `delivery` kommt mit AP-020
-// (Zonen, Adresse, Liefergebuehr) und wird hier als ungueltige Eingabe abgelehnt.
-export const CreateOrderTypeSchema = OrderTypeSchema.extract(['pickup', 'takeaway']);
+// Bestellarten, die `createOrder` in dieser Scheibe annimmt (AP-020: alle drei; „Hier essen" ist im
+// Piloten gestrichen, ADR 0010). Bleibt exportiert, weil AP-019 es als eigenen Wert eingefuehrt hat.
+export const CreateOrderTypeSchema = z.enum(['delivery', 'pickup', 'takeaway']);
 
-export const CreateOrderInputSchema = z
+// Gemeinsame Felder aller Bestellarten — einmal definiert, je Variante erweitert (architect-
+// Entscheidung 7: diskriminierte Union statt superRefine).
+const CreateOrderBaseShape = {
+  channel: ChannelSchema,
+  actor: ActorSchema,
+  // Idempotenz je Tenant (FA-01 13a): gleicher Schluessel → dieselbe Bestellung, „erster gewinnt".
+  idempotency_key: z.string().min(1).max(MAX_IDEMPOTENCY_KEY_LENGTH).regex(IDEMPOTENCY_KEY_PATTERN),
+  // `.readonly()`: der Befehl aendert die Eingabe nie; so sind auch `as const`-Eingaben (readonly
+  // Tupel) der Aufrufer zuweisbar.
+  items: z.array(CreateOrderItemSchema).min(1).max(MAX_ORDER_POSITIONS).readonly(),
+  // Klasse-a-Felder (ADR 0016) — landen nur in order_customer_details, nie im Ereignis.
+  contact_name: z.string().min(1).max(MAX_CONTACT_NAME_LENGTH).optional(),
+  contact_phone: z.string().min(1).max(MAX_CONTACT_PHONE_LENGTH).optional(),
+  note: z.string().min(1).max(MAX_NOTE_LENGTH).optional(),
+} as const;
+
+// Abholen/Mitnehmen OHNE Adresse: `.strict()` lehnt ein mitgeschicktes `delivery_address` ab.
+const CreateOrderPickupInputSchema = z
+  .object({ ...CreateOrderBaseShape, order_type: z.literal('pickup') })
+  .strict();
+const CreateOrderTakeawayInputSchema = z
+  .object({ ...CreateOrderBaseShape, order_type: z.literal('takeaway') })
+  .strict();
+// Lieferung MIT Pflicht-Adresse (Klasse a, nur in order_customer_details.delivery_*).
+const CreateOrderDeliveryInputSchema = z
   .object({
-    order_type: CreateOrderTypeSchema,
-    channel: ChannelSchema,
-    actor: ActorSchema,
-    // Idempotenz je Tenant (FA-01 13a): gleicher Schluessel → dieselbe Bestellung, „erster gewinnt".
-    idempotency_key: z
-      .string()
-      .min(1)
-      .max(MAX_IDEMPOTENCY_KEY_LENGTH)
-      .regex(IDEMPOTENCY_KEY_PATTERN),
-    // `.readonly()`: der Befehl aendert die Eingabe nie; so sind auch `as const`-Eingaben (readonly
-    // Tupel) der Aufrufer zuweisbar.
-    items: z.array(CreateOrderItemSchema).min(1).max(MAX_ORDER_POSITIONS).readonly(),
-    // Klasse-a-Felder (ADR 0016) — landen nur in order_customer_details, nie im Ereignis.
-    contact_name: z.string().min(1).max(MAX_CONTACT_NAME_LENGTH).optional(),
-    contact_phone: z.string().min(1).max(MAX_CONTACT_PHONE_LENGTH).optional(),
-    note: z.string().min(1).max(MAX_NOTE_LENGTH).optional(),
+    ...CreateOrderBaseShape,
+    order_type: z.literal('delivery'),
+    delivery_address: DeliveryAddressSchema,
   })
   .strict();
+
+export const CreateOrderInputSchema = z.discriminatedUnion('order_type', [
+  CreateOrderPickupInputSchema,
+  CreateOrderTakeawayInputSchema,
+  CreateOrderDeliveryInputSchema,
+]);
 export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 
 // Erwartbare Fehlerfaelle als typisiertes Ergebnis, nie geworfen (architect-Entscheidung 3):
-//  - invalid_input: Schema verletzt, Obergrenzen ueberschritten, `delivery` in dieser Scheibe,
+//  - invalid_input: Schema verletzt, Obergrenzen ueberschritten,
 //  - not_found: Artikel/Variante unbekannt, fremd (RLS: fremd == unbekannt), archiviert oder Variante
 //    gehoert nicht zum Artikel,
 //  - item_unavailable: Artikel „momentan aus" (available=false),
-//  - name_required: Namenspflicht nach Bestellart/Einstellung nicht erfuellt.
+//  - name_required: Namenspflicht nach Bestellart/Einstellung nicht erfuellt,
+//  AP-020 (nur `delivery`):
+//  - outside_delivery_area: keine oder mehrdeutige Zone zur Adresse (FA-17 Runde 60, nichts raten),
+//  - below_minimum_order: Warenwert ohne Gebuehr unter dem Mindestbestellwert der Zone (FA-01 9a),
+//  - closed: ausserhalb der Oeffnungszeit bzw. Ruhetag/Urlaub/Feiertag (FA-18),
+//  - delivery_unavailable: Zone ohne Gebuehr oder Mindestbestellwert (FA-17 1a).
 export const CreateOrderErrorSchema = z.enum([
   'invalid_input',
   'not_found',
   'item_unavailable',
   'name_required',
+  'outside_delivery_area',
+  'below_minimum_order',
+  'closed',
+  'delivery_unavailable',
 ]);
 export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
 

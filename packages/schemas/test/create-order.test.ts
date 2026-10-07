@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
-// Eingabe-Schema des Kern-Befehls `createOrder` (AP-019, Plan B1). Eine Definition je Datenform in
-// `@fluvo/schemas`, Typ per z.infer; snake_case wie die uebrigen Schemas. `.strict()` lehnt unbekannte
-// Felder ab. In dieser Scheibe nur `pickup`/`takeaway` (delivery kommt mit AP-020); Obergrenzen am
-// Eingang: <= 50 Positionen, Menge positive Ganzzahl <= 99. Rot aus dem richtigen Grund, solange das
-// Schema fehlt (Phase 3).
-import { CreateOrderInputSchema } from '@fluvo/schemas';
+// Eingabe-Schema des Kern-Befehls `createOrder` (AP-019/AP-020, Plan B1). Eine Definition je Datenform
+// in `@fluvo/schemas`, Typ per z.infer; snake_case wie die uebrigen Schemas. `.strict()` lehnt
+// unbekannte Felder ab. Obergrenzen am Eingang: <= 50 Positionen, Menge positive Ganzzahl <= 99.
+//
+// AP-020: `CreateOrderInput` ist eine DISKRIMINIERTE UNION auf `order_type` — die Variante `delivery`
+// verlangt `delivery_address` (Pflicht), die Varianten `pickup`/`takeaway` verbieten es (`.strict()`).
+// Die vier neuen typisierten Ablehnungen stehen in `CreateOrderErrorSchema`. Rot aus dem richtigen
+// Grund, solange die Union-Variante `delivery`/die neuen Fehlerwerte fehlen (Phase 3).
+import { CreateOrderInputSchema, CreateOrderErrorSchema } from '@fluvo/schemas';
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
 const ITEM_ID = '11111111-1111-4111-8111-111111111111';
@@ -16,6 +19,22 @@ const valid = {
   actor: USER,
   idempotency_key: 'call-abholung-0001',
   items: [{ item_id: ITEM_ID, variant_id: VARIANT_ID, quantity: 1 }],
+} as const;
+
+const ADDRESS = {
+  street: 'Teststraße',
+  house_number: '7a',
+  postal_code: '10115',
+} as const;
+
+const validDelivery = {
+  order_type: 'delivery',
+  channel: 'voice',
+  actor: USER,
+  idempotency_key: 'call-lieferung-0001',
+  items: [{ item_id: ITEM_ID, variant_id: VARIANT_ID, quantity: 1 }],
+  contact_name: 'Testkunde',
+  delivery_address: ADDRESS,
 } as const;
 
 describe('CreateOrderInputSchema — valid shapes', () => {
@@ -60,13 +79,76 @@ describe('CreateOrderInputSchema — valid shapes', () => {
   });
 });
 
-describe('CreateOrderInputSchema — rejected shapes', () => {
-  it('rejects order_type delivery in this slice', () => {
-    expect(CreateOrderInputSchema.safeParse({ ...valid, order_type: 'delivery' }).success).toBe(
-      false,
-    );
+describe('CreateOrderInputSchema — delivery variant (discriminated union, AP-020)', () => {
+  it('accepts a delivery order that carries a delivery_address', () => {
+    expect(CreateOrderInputSchema.safeParse(validDelivery).success).toBe(true);
   });
 
+  it('rejects a delivery order WITHOUT a delivery_address', () => {
+    const { delivery_address: _omit, ...noAddress } = validDelivery;
+    expect(CreateOrderInputSchema.safeParse(noAddress).success).toBe(false);
+  });
+
+  it('rejects a pickup/takeaway order that carries a delivery_address (.strict)', () => {
+    expect(CreateOrderInputSchema.safeParse({ ...valid, delivery_address: ADDRESS }).success).toBe(
+      false,
+    );
+    expect(
+      CreateOrderInputSchema.safeParse({
+        ...valid,
+        order_type: 'takeaway',
+        channel: 'manual',
+        delivery_address: ADDRESS,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts a delivery_address with optional city_district and floor', () => {
+    expect(
+      CreateOrderInputSchema.safeParse({
+        ...validDelivery,
+        delivery_address: {
+          ...ADDRESS,
+          city_district: 'Testviertel-Nord (erfunden)',
+          floor: '2. OG (erfunden)',
+        },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a delivery_address missing the required postal_code', () => {
+    const { postal_code: _omit, ...noPostal } = ADDRESS;
+    expect(
+      CreateOrderInputSchema.safeParse({ ...validDelivery, delivery_address: noPostal }).success,
+    ).toBe(false);
+  });
+});
+
+describe('CreateOrderErrorSchema — delivery rejections (AP-020)', () => {
+  it('includes the four new typed delivery rejections', () => {
+    for (const error of [
+      'outside_delivery_area',
+      'below_minimum_order',
+      'closed',
+      'delivery_unavailable',
+    ] as const) {
+      expect(CreateOrderErrorSchema.safeParse(error).success).toBe(true);
+    }
+  });
+
+  it('still carries the AP-019 errors', () => {
+    for (const error of [
+      'invalid_input',
+      'not_found',
+      'item_unavailable',
+      'name_required',
+    ] as const) {
+      expect(CreateOrderErrorSchema.safeParse(error).success).toBe(true);
+    }
+  });
+});
+
+describe('CreateOrderInputSchema — rejected shapes', () => {
   it('rejects an unknown order_type and an unknown channel', () => {
     expect(CreateOrderInputSchema.safeParse({ ...valid, order_type: 'dinein' }).success).toBe(
       false,

@@ -16,6 +16,14 @@ export const orderCustomerDetails = pgTable(
     contactName: text('contact_name'),
     contactPhone: text('contact_phone'),
     note: text('note'),
+    // AP-020 — strukturierte, EINGEFRORENE Lieferadresse (Klasse a, FA-01 Runde 51). Nullable: Pflicht
+    // je `order_type` prueft der Kern (bei `delivery` Strasse/Hausnummer/PLZ); Ortsteil und Etage
+    // sind freiwillig. Gespeichert wie erfasst; gematcht wurde ueber die normalisierte Form.
+    deliveryStreet: text('delivery_street'),
+    deliveryHouseNumber: text('delivery_house_number'),
+    deliveryPostalCode: text('delivery_postal_code'),
+    deliveryCityDistrict: text('delivery_city_district'),
+    deliveryFloor: text('delivery_floor'),
   },
   (t) => [
     foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),

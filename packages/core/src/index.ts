@@ -45,6 +45,16 @@ export {
   type FrozenOrder,
 } from './order-pricing.js';
 
+// AP-020 — reine Logik der Lieferung
+export {
+  resolveDeliveryZone,
+  type ZoneLookupAddress,
+  type ZoneArea,
+  type ZoneResolution,
+} from './zone-assignment.js';
+export { isOpenAt, type OpeningWindow, type DatedClosure } from './opening-hours-rule.js';
+export { applyDeliveryFee, meetsMinimumOrder } from './order-pricing.js';
+
 // AP-019 — der eine Eingang fuer Bestellungen ([FEST 3])
 export { createOrder } from './create-order.js';
 

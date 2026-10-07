@@ -72,6 +72,9 @@ export type OrderItem = z.infer<typeof OrderItemSchema>;
 // wenn irgendein Feld gesetzt ist (Mitnehmen ohne Angaben → keine Zeile, nichts zu loeschen). Alle
 // Felder nullable: die Namenspflicht ist eine Kern-Validierung je Bestellart/Einstellung, kein NOT NULL.
 // Nie in Ereignissen, Logs, Fehlermeldungen oder URLs.
+// Die `delivery_*`-Spalten aus Migration 0003 (AP-020) fehlen hier BEWUSST: diese Lese-Datenform hat
+// noch keinen Lesepfad fuer die Adresse. Sie kommen dazu, sobald einer entsteht (Folgeaufgabe, z. B.
+// Bon/Fahrer) — nichts auf Vorrat. Die Eingabeform ist `DeliveryAddressSchema`.
 export const OrderCustomerDetailsSchema = z
   .object({
     order_id: z.uuid(),

@@ -4,12 +4,22 @@ import {
   TaxRateSchema,
   type CreateOrderInput,
   type CreateOrderResult,
+  type DeliveryAddress,
   type OrderStatus,
 } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
 import { requireContactName } from './contact-name-rule.js';
 import type { Clock, IdSource } from './menu-item-commands.js';
-import { exceedsOrderLimits, freezeOrderLines, type OrderLineInput } from './order-pricing.js';
+import { isOpenAt, type DatedClosure, type OpeningWindow } from './opening-hours-rule.js';
+import {
+  applyDeliveryFee,
+  exceedsOrderLimits,
+  freezeOrderLines,
+  meetsMinimumOrder,
+  type FrozenOrder,
+  type OrderLineInput,
+} from './order-pricing.js';
+import { resolveDeliveryZone, type ZoneArea } from './zone-assignment.js';
 
 // Der EINE Eingang fuer Bestellungen ([FEST 3], AP-019, ADR 0020): Telefon-KI, Annahme von Hand und
 // spaeter die Website rufen denselben Befehl. `channel` wird nur gespeichert und ins Ereignis
@@ -18,21 +28,30 @@ import { exceedsOrderLimits, freezeOrderLines, type OrderLineInput } from './ord
 // werden hereingereicht; den Tenant setzt der Aufrufer ueber `withTenant`.
 //
 // Ablauf in der einen Transaktion:
-//  1. Zod `.strict()` am Eingang → `invalid_input`, nichts geschrieben.
+//  1. Zod-Union am Eingang (`delivery` mit Adresse, pickup/takeaway strikt ohne) → `invalid_input`,
+//     nichts geschrieben.
 //  2. Vorab-Lesung nach `idempotency_key` → Treffer: bestehende Bestellung zurueck, nichts geschrieben.
 //  3. Tenant-Einstellungen (Zeitzone, Tagesgrenze, Namenspflicht) → `name_required`.
-//  4. Je Position Artikel + Variante laden; unbekannt/fremd (RLS: fremd == unbekannt)/archiviert/
+//  4. Nur `delivery` (AP-020, Verzweigung an der BESTELLART, nie am Kanal): Zone deterministisch ueber
+//     die PLZ-/Ortsteil-Saetze des Tenants → keine/mehrdeutig `outside_delivery_area`; Zone ohne
+//     Gebuehr oder Mindestbestellwert → `delivery_unavailable`; Oeffnungszeit/Ausnahmen in der
+//     Zeitzone des Tenants → `closed`.
+//  5. Je Position Artikel + Variante laden; unbekannt/fremd (RLS: fremd == unbekannt)/archiviert/
 //     Variante nicht zum Artikel → `not_found`; „momentan aus" → `item_unavailable`.
-//  5. Preise einfrieren (order-pricing.ts), Obergrenzen → `invalid_input`; Geschaeftstag bestimmen.
-//  6.–8. In einem SAVEPOINT: Bestellnummer aus `order_counters` (UPDATE … RETURNING, die Zeilensperre
-//     serialisiert gleichzeitige Bestellungen des Tenants), Inserts `orders`/`order_items`/
-//     `order_customer_details` (nur bei gesetztem Klasse-a-Feld), genau ein `order.created` ohne
-//     Personendaten. Kollidiert der Idempotenz-Schluessel (23505 auf `orders_tenant_idempotency_uq`,
-//     zwei gleichzeitige Aufrufe), rollt der SAVEPOINT alles — auch den Zaehler — zurueck und die
-//     bestehende Bestellung wird nachgelesen: „erster gewinnt" (Sirat 2026-10-06).
+//  6. Preise einfrieren (order-pricing.ts); bei Lieferung Mindestbestellwert gegen den WARENWERT
+//     (`below_minimum_order`, Gebuehr zaehlt nicht mit) und Gebuehr auf die Gesamtsumme; Obergrenzen →
+//     `invalid_input`; Geschaeftstag bestimmen.
+//  7.–9. In einem SAVEPOINT: Bestellnummer aus `order_counters` (UPDATE … RETURNING, die Zeilensperre
+//     serialisiert gleichzeitige Bestellungen des Tenants), Inserts `orders` (inkl. Zone/Gebuehr)/
+//     `order_items`/`order_customer_details` (bei gesetztem Klasse-a-Feld — bei Lieferung immer, die
+//     Adresse ist Klasse a), genau ein `order.created` ohne Personendaten. Kollidiert der
+//     Idempotenz-Schluessel (23505 auf `orders_tenant_idempotency_uq`, zwei gleichzeitige Aufrufe),
+//     rollt der SAVEPOINT alles — auch den Zaehler — zurueck und die bestehende Bestellung wird
+//     nachgelesen: „erster gewinnt" (Sirat 2026-10-06).
 //
 // Erwartbare Faelle sind typisierte Ergebnisse; geworfen wird nur Unerwartetes (verletzte Invarianten,
-// Treiberfehler). Keine Personendaten in Ereignis-Payload oder Fehlermeldungen.
+// Treiberfehler). Keine Personendaten in Ereignis-Payload oder Fehlermeldungen — die Lieferadresse
+// steht ausschliesslich in `order_customer_details.delivery_*`.
 
 const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 const UNIQUE_VIOLATION = '23505';
@@ -57,8 +76,32 @@ type MenuLineRow = {
   price_cents: string | number;
 };
 type CounterRow = { next_order_number: string | number };
+type ZoneAreaRow = { zone_id: string; postal_code: string; district: string | null };
+type ZoneRow = {
+  delivery_fee_cents: string | number | null;
+  min_order_cents: string | number | null;
+};
+type OpeningHoursRow = { weekday: string | number; open_time: string; close_time: string };
+// `date`-Spalten liefert der Treiber je nach Konfiguration als Date oder Text; beides wird vor dem
+// Aufruf von `isOpenAt` zu `YYYY-MM-DD` gemacht.
+type ClosureRow = {
+  kind: string;
+  date_from: string | Date;
+  date_to: string | Date;
+  special_open: string | null;
+  special_close: string | null;
+};
 
 type CreatedOrder = Extract<CreateOrderResult, { ok: true }>;
+type Rejected = Extract<CreateOrderResult, { ok: false }>;
+
+// Ergebnis der Lieferpruefung: entweder eine typisierte Ablehnung oder die Werte der Zone, die in
+// die Bestellung eingefroren werden.
+type DeliveryTerms = {
+  readonly zone_id: string;
+  readonly delivery_fee_cents: number;
+  readonly min_order_cents: number;
+};
 
 // Liest die Bestellung zu einem Idempotenz-Schluessel (RLS: nur der eigene Tenant). In dieser Scheibe
 // ist `received` der einzige erreichbare Zustand; ein anderer Wert waere eine verletzte Invariante.
@@ -92,6 +135,82 @@ async function nextOrderNumber(tx: Tx): Promise<string> {
   return String(row.next_order_number);
 }
 
+function isoDate(value: string | Date): string {
+  return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+}
+
+const MS_PER_DAY = 86_400_000;
+
+// Ortsdatum des Tenants minus einen Tag als `YYYY-MM-DD`. `businessDateFor` mit Tagesgrenze 00:00
+// liefert das reine Kalenderdatum in der Zeitzone; „ein Tag zurueck" ist dann UTC-Arithmetik.
+function localDateMinusOneDay(now: Date, timezone: string): string {
+  const localDate = businessDateFor(now, timezone, '00:00');
+  return new Date(Date.parse(`${localDate}T00:00:00.000Z`) - MS_PER_DAY).toISOString().slice(0, 10);
+}
+
+// Lieferpruefung (AP-020, Plan B4): Zone → Vollstaendigkeit → Oeffnungszeit. Liest nur Stammdaten
+// des eigenen Tenants (RLS; `fluvo_app` hat auf diese Tabellen nur SELECT). Die Adresse geht nur in
+// die reine Zuordnung, nie in eine Fehlermeldung.
+async function resolveDeliveryTerms(
+  tx: Tx,
+  address: DeliveryAddress,
+  timezone: string,
+  now: Date,
+): Promise<DeliveryTerms | Rejected> {
+  const areasRes = await tx.execute<ZoneAreaRow>(
+    sql`select zone_id, postal_code, district from delivery_zone_areas`,
+  );
+  const areas: readonly ZoneArea[] = areasRes.rows;
+  const resolution = resolveDeliveryZone(
+    { postal_code: address.postal_code, city_district: address.city_district },
+    areas,
+  );
+  // Mehrdeutig = fehlerhafte Pflege; nichts raten, gleiche Antwort wie „ausserhalb" (FA-17 Runde 60).
+  if (resolution.kind !== 'zone') return { ok: false, error: 'outside_delivery_area' };
+
+  const zoneRes = await tx.execute<ZoneRow>(
+    sql`select delivery_fee_cents, min_order_cents from delivery_zones where id = ${resolution.zone_id}`,
+  );
+  const zone = zoneRes.rows[0];
+  // Die Zone ist ueber ihren Satz referenziert (FK) — fehlt sie, ist das eine verletzte Invariante.
+  if (zone === undefined) throw new Error('createOrder: Zone zum Satz nicht lesbar');
+  if (zone.delivery_fee_cents === null || zone.min_order_cents === null) {
+    return { ok: false, error: 'delivery_unavailable' };
+  }
+
+  const hoursRes = await tx.execute<OpeningHoursRow>(
+    sql`select weekday, open_time, close_time from opening_hours`,
+  );
+  // Nur Ausnahmen im relevanten Bereich lesen: `isOpenAt` prueft den heutigen UND den gestrigen
+  // Beginntag (Fenster ueber Mitternacht gehoeren zum Vortag) — eine Ausnahme ist also relevant,
+  // solange sie nicht VOR gestern (Ortsdatum des Tenants) endet. Historische Urlaube und Feiertage
+  // bleiben so draussen, statt die ganze Tabelle je Bestellung zu laden.
+  const closuresRes = await tx.execute<ClosureRow>(sql`
+    select kind, date_from, date_to, special_open, special_close
+      from closures
+     where date_to >= ${localDateMinusOneDay(now, timezone)}::date
+  `);
+  const windows: readonly OpeningWindow[] = hoursRes.rows.map((r) => ({
+    weekday: Number(r.weekday),
+    open_time: r.open_time,
+    close_time: r.close_time,
+  }));
+  const closures: readonly DatedClosure[] = closuresRes.rows.map((r) => ({
+    kind: r.kind,
+    date_from: isoDate(r.date_from),
+    date_to: isoDate(r.date_to),
+    special_open: r.special_open,
+    special_close: r.special_close,
+  }));
+  if (!isOpenAt(now, timezone, windows, closures)) return { ok: false, error: 'closed' };
+
+  return {
+    zone_id: resolution.zone_id,
+    delivery_fee_cents: Number(zone.delivery_fee_cents),
+    min_order_cents: Number(zone.min_order_cents),
+  };
+}
+
 export async function createOrder(
   tx: Tx,
   input: CreateOrderInput,
@@ -116,6 +235,16 @@ export async function createOrder(
     data.contact_name === undefined
   ) {
     return { ok: false, error: 'name_required' };
+  }
+
+  const now = deps.now();
+  // Verzweigung an der Bestellart (Union-Diskriminator), nie am Kanal ([FEST 3]).
+  const address = data.order_type === 'delivery' ? data.delivery_address : undefined;
+  let terms: DeliveryTerms | undefined;
+  if (address !== undefined) {
+    const resolved = await resolveDeliveryTerms(tx, address, tenant.timezone, now);
+    if ('ok' in resolved) return resolved;
+    terms = resolved;
   }
 
   // Variante UND Artikel in einer Abfrage, gebunden ueber `v.item_id = item_id`: eine Variante eines
@@ -145,14 +274,25 @@ export async function createOrder(
     });
   }
 
-  const frozen = freezeOrderLines(lines);
+  let frozen: FrozenOrder = freezeOrderLines(lines);
+  if (terms !== undefined) {
+    // Mindestbestellwert gegen den Warenwert OHNE Gebuehr (FA-01 9a); erst danach die Gebuehr drauf.
+    if (!meetsMinimumOrder(frozen, terms.min_order_cents)) {
+      return { ok: false, error: 'below_minimum_order' };
+    }
+    frozen = applyDeliveryFee(frozen, terms.delivery_fee_cents);
+  }
   if (exceedsOrderLimits(frozen)) return { ok: false, error: 'invalid_input' };
 
-  const now = deps.now();
   const businessDate = businessDateFor(now, tenant.timezone, tenant.business_day_cutoff);
   const orderId = deps.newId();
+  // Klasse-a-Zeile nur, wenn irgendeine Personenangabe vorliegt (ADR 0016, Runde 57): ohne Angaben
+  // gibt es spaeter nichts zu loeschen. Die Lieferadresse ist Klasse a → bei Lieferung immer.
   const hasCustomerDetails =
-    data.contact_name !== undefined || data.contact_phone !== undefined || data.note !== undefined;
+    address !== undefined ||
+    data.contact_name !== undefined ||
+    data.contact_phone !== undefined ||
+    data.note !== undefined;
 
   try {
     return await tx.transaction(async (sp) => {
@@ -162,10 +302,11 @@ export async function createOrder(
         insert into orders
           (id, tenant_id, order_number, order_type, status, current_revision, business_date,
            is_preorder, is_test, channel, acknowledged, subtotal_cents, total_cents,
-           idempotency_key, created_at)
+           delivery_zone_id, delivery_fee_cents, idempotency_key, created_at)
         values
           (${orderId}, ${TENANT}, ${orderNumber}, ${data.order_type}, 'received', 1, ${businessDate},
            false, false, ${data.channel}, false, ${frozen.subtotal_cents}, ${frozen.total_cents},
+           ${terms?.zone_id ?? null}, ${terms?.delivery_fee_cents ?? null},
            ${data.idempotency_key}, ${now})
       `);
 
@@ -184,19 +325,24 @@ export async function createOrder(
         positionNo += 1;
       }
 
-      // Klasse-a-Zeile nur, wenn irgendeine Personenangabe vorliegt (ADR 0016, Runde 57): ohne Angaben
-      // gibt es spaeter nichts zu loeschen.
       if (hasCustomerDetails) {
         await sp.execute(sql`
-          insert into order_customer_details (order_id, tenant_id, contact_name, contact_phone, note)
-          values (${orderId}, ${TENANT}, ${data.contact_name ?? null},
-                  ${data.contact_phone ?? null}, ${data.note ?? null})
+          insert into order_customer_details
+            (order_id, tenant_id, contact_name, contact_phone, note,
+             delivery_street, delivery_house_number, delivery_postal_code,
+             delivery_city_district, delivery_floor)
+          values
+            (${orderId}, ${TENANT}, ${data.contact_name ?? null}, ${data.contact_phone ?? null},
+             ${data.note ?? null}, ${address?.street ?? null}, ${address?.house_number ?? null},
+             ${address?.postal_code ?? null}, ${address?.city_district ?? null},
+             ${address?.floor ?? null})
         `);
       }
 
       // Genau ein Ereignis, Payload personenfrei: nur IDs und betriebliche Werte — niemals Name,
-      // Telefon oder Notiz ([FEST 7/8]). Der Idempotenz-Schluessel haengt an `orders`, nicht am Ereignis
-      // (architect-Entscheidung 2).
+      // Telefon, Notiz oder Adresse ([FEST 7/8]). Zone und Gebuehr sind betriebliche Werte (Klasse b)
+      // und stehen in `orders`; die Payload bleibt wie in AP-019 schlank. Der Idempotenz-Schluessel
+      // haengt an `orders`, nicht am Ereignis (architect-Entscheidung 2).
       const event = await appendOrderEvent(sp, {
         type: 'order.created',
         order_id: orderId,

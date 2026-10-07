@@ -21,7 +21,8 @@
     "db:migrate": "cd packages/db && node --env-file=../../.env ../../node_modules/drizzle-kit/bin.cjs migrate",
     "demo:ap017": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap017.ts",
     "demo:ap018": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap018.ts",
-    "demo:ap019": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap019.ts"
+    "demo:ap019": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap019.ts",
+    "demo:ap020": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap020.ts"
   },
   "devDependencies": {
     "@fluvo/core": "workspace:*",

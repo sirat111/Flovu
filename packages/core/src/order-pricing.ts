@@ -23,10 +23,21 @@ export interface FrozenOrder {
   readonly lines: readonly FrozenOrderLine[];
   // Warenwert (Artikel ohne Gebuehr).
   readonly subtotal_cents: Cents;
-  // Gesamtsumme. In dieser Scheibe (Abholen/Mitnehmen) ohne Liefergebuehr → gleich dem Warenwert;
-  // die Liefergebuehr kommt mit AP-020 hier dazu.
+  // Gesamtsumme = Warenwert + Liefergebuehr (bei Abholen/Mitnehmen gleich dem Warenwert).
   readonly total_cents: Cents;
   readonly tax_cents: Cents;
+}
+
+// Liefergebuehr der Zone auf die Bestellung legen (AP-020, FA-17): nur die Gesamtsumme waechst, der
+// Warenwert bleibt — gegen ihn wird der Mindestbestellwert geprueft. Die Gebuehr ist ein reiner
+// Betrag ohne Steueraufteilung (architect-Entscheidung 4, Frage an S1).
+export function applyDeliveryFee(order: FrozenOrder, deliveryFeeCents: Cents): FrozenOrder {
+  return { ...order, total_cents: order.subtotal_cents + deliveryFeeCents };
+}
+
+// Mindestbestellwert gegen den WARENWERT ohne Gebuehr (FA-01 9a); exakt gleich reicht (FA-17-T2).
+export function meetsMinimumOrder(order: FrozenOrder, minOrderCents: Cents): boolean {
+  return order.subtotal_cents >= minOrderCents;
 }
 
 export function freezeOrderLines(lines: readonly OrderLineInput[]): FrozenOrder {

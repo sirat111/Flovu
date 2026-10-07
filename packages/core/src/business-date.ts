@@ -3,23 +3,18 @@
 // (`tenants.business_day_cutoff`, Standard 04:00), zaehlt die Bestellung zum Vortag. Reine Funktion:
 // Uhr wird hereingereicht, keine neue Abhaengigkeit — die Zeitzonen-Arithmetik macht
 // `Intl.DateTimeFormat` der Laufzeit. Ergebnis als ISO-Datum `YYYY-MM-DD`.
+import { minutesOfDay } from './time-of-day.js';
 
-// `HH:MM`, wie die Einstellung gepflegt wird; `HH:MM:SS[.fff]` wird toleriert, weil PostgreSQL eine
-// `time`-Spalte so zurueckgibt. Sekunden spielen fuer die Tagesgrenze keine Rolle.
-const CUTOFF_PATTERN = /^(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/;
 const MS_PER_DAY = 86_400_000;
 
+// Uhrzeit-Parsing (HH:MM, tolerant HH:MM:SS) liegt seit AP-020 in time-of-day.ts, geteilt mit der
+// Oeffnungszeit-Pruefung.
 function cutoffMinutes(cutoff: string): number {
-  const match = CUTOFF_PATTERN.exec(cutoff);
-  const hours = match?.[1];
-  const minutes = match?.[2];
-  if (hours === undefined || minutes === undefined) {
+  try {
+    return minutesOfDay(cutoff);
+  } catch {
     throw new RangeError('cutoff must be HH:MM');
   }
-  const h = Number(hours);
-  const m = Number(minutes);
-  if (h > 23 || m > 59) throw new RangeError('cutoff must be a valid time of day');
-  return h * 60 + m;
 }
 
 function partValue(parts: readonly Intl.DateTimeFormatPart[], type: string): number {

@@ -17,7 +17,15 @@ import { applyMigrations } from './helpers/migrate.js';
 // ist `drop table if exists` ein No-op. Ebenso die Bestell-Tabellen (AP-019, Migration 0002): sie
 // existieren in Phase 2 noch nicht, `drop table if exists` ist dann wirkungslos — so bleiben die
 // bestehenden DB-Tests gruen, waehrend die neuen Bestell-Tests aus dem richtigen Grund rot sind.
+// Die Liefergebiets-/Oeffnungszeiten-Tabellen (AP-020, Migration 0003) stehen ebenfalls hier: solange
+// es sie nicht gibt, ist `drop table if exists` wirkungslos; ab Migration 0003 werden sie beim
+// deterministischen Neuaufbau mit verworfen. `drop ... cascade` loest die FK-Abhaengigkeiten
+// (orders.delivery_zone_id → delivery_zones), die Reihenfolge in der Liste ist deshalb egal.
 const FLUVO_TABLES = [
+  'closures',
+  'opening_hours',
+  'delivery_zone_areas',
+  'delivery_zones',
   'order_customer_details',
   'order_items',
   'order_counters',

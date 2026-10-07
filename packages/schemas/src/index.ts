@@ -71,3 +71,27 @@ export {
   MAX_ORDER_POSITIONS,
   MAX_POSITION_QUANTITY,
 } from './create-order.js';
+
+// AP-020 — Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
+export {
+  DeliveryZoneSchema,
+  type DeliveryZone,
+  DeliveryZoneAreaSchema,
+  type DeliveryZoneArea,
+} from './delivery-zone.js';
+export {
+  TIME_OF_DAY_PATTERN,
+  TimeOfDaySchema,
+  type TimeOfDay,
+  WeekdaySchema,
+  type Weekday,
+  OpeningHoursSchema,
+  type OpeningHours,
+  ClosureKindSchema,
+  type ClosureKind,
+  FullDayClosureSchema,
+  SpecialHoursClosureSchema,
+  ClosureSchema,
+  type Closure,
+} from './opening-hours.js';
+export { DeliveryAddressSchema, type DeliveryAddress } from './delivery-address.js';

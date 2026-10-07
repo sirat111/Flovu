@@ -1,4 +1,4 @@
-import { createOrder } from '@fluvo/core';
+import { createOrder, type CreateOrderResult } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -12,18 +12,6 @@ import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
 // Liefergebuehr. Uhr/ID hereingereicht (ADR 0020), `withTenant` ruft der Aufrufer. Lesen zur
 // Verifikation als Eigentuemer unter Tenant-Kontext. Rot aus dem richtigen Grund, solange
 // `createOrder`/die Bestell-Tabellen fehlen (Phase 3).
-
-type CreateOrderResult =
-  | {
-      readonly ok: true;
-      readonly order_id: string;
-      readonly order_number: string;
-      readonly status: 'received';
-    }
-  | {
-      readonly ok: false;
-      readonly error: 'invalid_input' | 'not_found' | 'item_unavailable' | 'name_required';
-    };
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
 const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
