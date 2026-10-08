@@ -28,12 +28,22 @@ if (/(^|\/)\.env(\.(?!example$)[\w.-]+)?$/.test(file)) {
 }
 
 if (!isDoc && !isHookOrSkill) {
-  // 2) Event-Log ist unveränderlich (GoBD-Audit-Trail)
-  const eventLogMutation =
-    /\b(update|delete\s+from|truncate(\s+table)?|drop\s+table(\s+if\s+exists)?|alter\s+table)\s+("?public"?\.)?"?order_events"?\b/i.test(text) ||
+  // 2) Event-Log ist unveränderlich (GoBD-Audit-Trail).
+  //    Zeilen-Mutationen (UPDATE/DELETE/TRUNCATE/DROP TABLE) sind immer verboten. ALTER TABLE ist
+  //    Struktur, keine Zeilenmutation: erlaubt sind ADD COLUMN, ADD/VALIDATE CONSTRAINT (z. B. der
+  //    FK auf orders, AP-022/Q42) und ENABLE/FORCE ROW LEVEL SECURITY; jedes andere ALTER (DROP
+  //    COLUMN, ALTER COLUMN, RENAME, DROP CONSTRAINT, SET UNLOGGED …) bleibt blockiert (Sirat 2026-10-08).
+  const rowMutation =
+    /\b(update|delete\s+from|truncate(\s+table)?|drop\s+table(\s+if\s+exists)?)\s+("?public"?\.)?"?order_events"?\b/i.test(text) ||
     /\.(update|delete)\(\s*(schema\.)?orderEvents\s*\)/.test(text);
-  if (eventLogMutation && !/alter\s+table\s+("?public"?\.)?"?order_events"?\s+(enable|force)\s+row\s+level\s+security/i.test(text)) {
-    findings.push('order_events darf nur per INSERT beschrieben werden — kein UPDATE/DELETE/TRUNCATE/DROP/ALTER. Korrekturen sind neue Events (CLAUDE.md Regel 7).');
+  if (rowMutation) {
+    findings.push('order_events darf nur per INSERT beschrieben werden — kein UPDATE/DELETE/TRUNCATE/DROP. Korrekturen sind neue Events (CLAUDE.md Regel 7).');
+  }
+  const alterRe = /\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:"?public"?\.)?"?order_events"?\s*([^;]*)/gi;
+  const allowedAlter = /^\s*(?:add\s+column|add\s+constraint|validate\s+constraint|(?:enable|force)\s+row\s+level\s+security)\b/i;
+  const forbiddenAlter = [...text.matchAll(alterRe)].some(([, rest]) => !allowedAlter.test(rest ?? ''));
+  if (forbiddenAlter) {
+    findings.push('ALTER TABLE order_events: erlaubt sind nur ADD COLUMN, ADD/VALIDATE CONSTRAINT und ENABLE/FORCE ROW LEVEL SECURITY. Spalten löschen/ändern oder Constraints entfernen würde den Audit-Trail antasten (CLAUDE.md Regel 7).');
   }
 
   // 3) Modulgrenze: modules/<a> importiert nie modules/<b>

@@ -221,6 +221,14 @@ pnpm demo:ap021
 
 Das Skript (`packages/db/demo/ap021.ts`) legt eine Position mit Extras an und zeigt, wie der Server den größenabhängigen Aufpreis der gewählten Variante auflöst, `line_total = (Einzelpreis + Σ Aufpreise) × Menge` rechnet und die Extras in `options_snapshot` deterministisch sortiert einfriert; außerdem die Ablehnung `price_missing`, wenn für die gewählte Größe kein Aufpreissatz hinterlegt ist, und dass `not_found` davor gewinnt. Gleicher Lösch-Schutz (nur lokale Datenbank).
 
+**Vorführung von AP-022 (Zustandsmaschine und Endzustände):**
+
+```bash
+pnpm demo:ap022
+```
+
+Das Skript (`packages/db/demo/ap022.ts`) führt drei Bestellungen in je ein Ende — `delivered`, `ended_unpaid` (ein Beenden **ohne Grund** wird vorher abgelehnt) und `cancelled` — zeigt, dass jeder Rückwärts-Versuch abgelehnt wird (nie stumm) und dass ein wiederholter Übergang wirkungslos ist (`changed:false`, kein zweites Ereignis); am Ende stehen **Schwund (`ended_unpaid`) und Storno (`cancelled`) getrennt gezählt**. Gleicher Lösch-Schutz (nur lokale Datenbank).
+
 ## 6. Die Datenbank-Tests im Detail
 
 - **Frischer Aufbau vor jedem Lauf:** Vor dem db-Testprojekt wendet ein globaler Setup-Schritt (`packages/db/test/global-setup.db.ts`) die Migrationen als `fluvo_migrator` an. Er verwirft zuvor die fluvo-Tabellen und baut sie frisch aus den Migrationen auf — so sind die Läufe deterministisch und wiederholbar und hängen nicht an angesammelten Seed-Zeilen. Test-Seeds laufen als `fluvo_migrator`; die eigentlichen Tests verbinden als `fluvo_app` (sonst griffe RLS nicht).

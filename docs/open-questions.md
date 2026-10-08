@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-07 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-08 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen. Beantwortete Fragen bekommen ein ✅ in der Überschrift, das Datum und einen Verweis auf das ADR — sie werden nicht gelöscht.
 
@@ -46,6 +46,7 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Warum wichtig:** Der Storno-Pfad ist im Briefing erwähnt, aber nicht modelliert. Unklar: bis zu welchem Status ist Storno möglich, wie läuft er fiskalisch, wer darf ihn auslösen, was passiert mit bereits bezahlten Online-Bestellungen (Erstattung)?
 **Ergänzung 2026-09-21 (ADR 0007):** Der **Rechte-Teil ist entschieden.** Vor erfasster Zahlung storniert die **Annahme** frei (abgesichert durch Log/Tagesübersicht, kein Vier-Augen-Prinzip vorab); nach erfasster Zahlung storniert **nur der Inhaber**. Ein **Storno-Grund** ist Pflicht (kurze Auswahl), die Küche bekommt einen deutlich gekennzeichneten **Storno-Bon**. Fahrer dürfen nicht stornieren. **Offen bleibt die fiskalische Seite** (bis zu welchem Zustand, TSE-Behandlung, Erstattung bezahlter Online-Bestellungen) → Steuerberaterin; bis zu welchem Zustand fachlich → K3.
 **Ergänzung 2026-09-22 (ADR 0009):** Der Satz „die Küche bekommt einen deutlich gekennzeichneten **Storno-Bon**" ist **überholt.** Bei einem Storno wird **kein Bon** gedruckt; stattdessen erscheint an der **Annahme** ein Hinweis/eine Anzeige, die Küche wird wie heute per Zuruf informiert. Der **Storno-Grund** ist bei **jedem** Storno Pflicht — unabhängig vom Zustand und davon, wer storniert (nicht nur „kurze Auswahl beim Storno"). Risiko: Küche kocht ohne gedruckten Beleg weiter → nicht übersehbarer Hinweis an der Annahme + festgelegter Ausnahmeablauf (FA-06/FA-11).
+**Ergänzung 2026-10-08 (AP-022):** AP-022 baut **nur die Rechte-/Zustandsseite** des Storno (und von `ended_unpaid`): Übergangstabelle, Storno-Recht am Merkmal „bezahlt" (`payment_recorded`), Storno aus Endzustand nur Inhaber bis Tagesabschluss, Pflichtgrund als Kategorie. Die **fiskalische** Seite (bis zu welchem Zustand zulässig, TSE/Signatur, Erstattung bezahlter Online-Bestellungen, Teilstorno, DSFinV-K) bleibt **unverändert offen** — AP-022 nimmt sie nicht vorweg: „Zahlung erfasst" ist nur ein Funktionsparameter, nicht persistiert (kein `paid_at`, kein `order.paid`); die Tabelle `business_day_closings` wird nur **gelesen**.
 **Wer:** Sirat (Ablauf, für den Rechte-Teil erledigt) + Steuerberaterin (fiskalisch) — **eigene** Steuerberaterin von fluvo, da der Pilot keine hat (siehe Q2, Ergänzung 2026-10-06).
 
 ### Q4 · Eskalation, wenn niemand abnimmt
@@ -307,6 +308,7 @@ Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte A
 
 ### Q40 · Herkunft von `role` und `actor` aus der authentifizierten Sitzung
 **Warum wichtig:** Die Karten-Befehle bekommen `role` (Rechte-Guard) und `actor` (Audit) **als Eingabe hereingereicht**; AP-018 trennt beide (Rolle ≠ Akteur) und hat per Warnkommentar festgehalten, dass **weder `role` noch `actor` je aus Client-Eingaben** stammen dürfen. Es gibt aber **noch keine Authentifizierung** — woher `role`/`actor` im Betrieb kommen (Sitzung → Nutzer/Gerät → Rolle), ist offen und wird in **K9 / FA-19 (Schicht beginnen) / FA-20 (Onboarding)** festgelegt.
+**Ergänzung 2026-10-08 (AP-022):** Die Kern-Befehle `advanceOrder`/`cancelOrder` nehmen `role` (`owner | annahme`) und `actor` weiter **als serverseitige Eingabe** (reine Rechtefunktion `mayCancel`); AP-022 hat keine HTTP-Grenze gebaut. **Folgeaufgabe für die künftige Route:** ein Test muss nachweisen, dass `role` (und `actor`) **aus der authentifizierten Sitzung** stammen und ein im **Client-Body** mitgeschicktes `role`/`actor` **ignoriert** wird — sonst könnte ein Client sich selbst zum Inhaber erklären und aus einem Endzustand stornieren (`security-reviewer`-Hinweis AP-022, Phase 5).
 **Beide Wege offen halten:** `role`/`actor` immer serverseitig aus der authentifizierten Sitzung ableiten, nie aus dem Request-Body (wie der Tenant, Skill `fluvo-multi-tenant`).
 **Wer:** Sirat / `architect`, in **K9 / FA-19 / FA-20**.
 
@@ -319,10 +321,10 @@ Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte A
 
 Q42–Q45 sind in AP-019 (Scheibe 3, Phasen 4/5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen.
 
-### Q42 · FK `order_events → orders` nachtragen
+### Q42 · FK `order_events → orders` nachtragen ✅ erledigt durch AP-022 (2026-10-08)
 **Warum wichtig:** In AP-019 wurde der Fremdschlüssel von `order_events` auf `orders` **bewusst nicht** angelegt. Grund: Die AP-017-Tests schreiben Ereignisse mit gewürfelten `order_id` ohne zugehörige Bestellung; ein FK würde diese Fixtures brechen. `architect` und `database-reviewer` haben entschieden, den FK **später** zu ergänzen (mit **AP-022/023**, inkl. **Umbau der AP-017-Test-Fixtures** auf echte Bestellungen) — es besteht **kein Mandanten-Risiko**, da RLS und `tenant_id` auf beiden Tabellen greifen.
-**Beide Wege offen halten:** Zusammengesetzten FK `(tenant_id, order_id)` vorsehen; die Fixtures so umbauen, dass jede Ereigniszeile eine echte Bestellung hat.
-**Wer:** Entwicklung / `architect` / `database-reviewer`, mit **AP-022/023**.
+**Erledigt (AP-022, 2026-10-08):** Migration `0005` legt den zusammengesetzten FK `order_events (tenant_id, order_id) → orders (tenant_id, id)` an; die AP-017-Fixtures (`event-seq`, `append-order-event-idempotency`, `seq-order-invariant`, `order-rls-grants`) sind auf **echte** Bestellungen umgebaut (`seedOrder`-Helfer). Der FK ist **NOT VALID** angelegt: `FORCE ROW LEVEL SECURITY` auf `orders` blockiert den sofortigen Validierungs-Scan über den Bestand; **neue** Zeilen werden voll geprüft. **Folgeaufgabe (offen):** einmalige Prüfabfrage auf verwaiste Ereignisse (Ereignis mit `order_id`, zu dem keine Bestellung existiert), danach `VALIDATE CONSTRAINT` unter einer Rolle mit `BYPASSRLS` (Wartungsschritt, nicht die Laufzeitrolle) — als eigene kleine Migration/Betriebsschritt vor dem ersten echten Betrieb.
+**Wer:** Entwicklung / `architect` / `database-reviewer` — FK erledigt; die Validierung (`VALIDATE CONSTRAINT`) bleibt als Folgeaufgabe.
 
 ### Q43 · Validierung `tenants.timezone`/`business_day_cutoff` an der Schreibgrenze
 **Warum wichtig:** `createOrder` liest `tenants.timezone` und `tenants.business_day_cutoff` für die Geschäftstag-Berechnung (`businessDateFor`). Beide werden heute **nicht** an einer Schreibgrenze auf Gültigkeit geprüft (gültige IANA-Zone, `HH:MM`), weil es **noch keinen Tenant-Schreibbefehl** gibt. Sobald ein solcher Befehl entsteht (Onboarding/Einstellungen, FA-20), müssen beide Felder dort mit Zod geprüft werden.
@@ -357,3 +359,12 @@ Q46–Q48 sind in AP-020 (Scheibe 4, Phasen 4/5, 2026-10-06) als **akzeptierte A
 **Warum wichtig:** Q22 (beantwortet 2026-09-22) sieht vor, dass die **Annahme** per Ausnahme eine Lieferung an eine Adresse **außerhalb aller Zonen** anlegt — mit **manueller Liefergebühr** und einer Lieferzeit aus dem **15-Minuten-Raster**. AP-020 baut diesen Pfad **nicht**, hält ihn aber offen: `orders.delivery_zone_id` und `orders.delivery_fee_cents` sind **nullable**, der Pfad ist damit ohne Migration möglich. Gehört in eine **eigene FA-05-Scheibe**.
 **Beide Wege offen halten:** Zone-Bezug und Gebühr nullable (umgesetzt); der Kern lehnt heute außerhalb aller Zonen mit `outside_delivery_area` ab — der Ausnahmepfad käme als eigener Eingang (Handannahme), nicht über `createOrder` `delivery`.
 **Wer:** Entwicklung / `architect` / Sirat, eigene FA-05-Scheibe.
+
+---
+
+Q49 ist in AP-022 (Scheibe 6, Phase 5, 2026-10-08) als **Folgeaufgabe** entstanden — ein offener Punkt, keine Entscheidung.
+
+### Q49 · Konvention der Ergebnis-Typen vereinheitlichen (TS-Typ vs. Zod-Schema)
+**Warum wichtig:** Die Kern-Befehle liefern typisierte Ergebnis-Unionen, aber **uneinheitlich definiert**: `createOrder` (AP-019) führt sein `CreateOrderResult` als **reinen TypeScript-Typ**, die neuen Befehle `advanceOrder`/`cancelOrder` (AP-022) führen `AdvanceOrderResult`/`CancelOrderResult` als **Zod-Schema** (mit `z.infer`). Beide Wege funktionieren, aber zwei Konventionen für dieselbe Sache erschweren das Lesen und die nächste Scheibe. Ergebnisse werden an der Grenze **nicht** erneut geparst (sie entstehen im Kern, nicht als Eingabe) — ein Zod-Schema ist dafür streng genommen nicht nötig; umgekehrt gibt ein Schema eine zentrale, eine-Definition-je-Datenform-Fassung. **Kleine Entscheidungsvorlage:** eine Konvention wählen (reiner TS-Typ **oder** Zod-Schema für Ergebnis-Unionen) und die Abweichler bei nächster Berührung angleichen.
+**Beide Wege offen halten:** Entscheidung zentral; die bestehende Form nicht einzeln umbauen, bevor die Konvention feststeht.
+**Wer:** Entwicklung / `architect` / `type-design-analyzer`, bei der nächsten Arbeit an den Kern-Befehlen (AP-023).

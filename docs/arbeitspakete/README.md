@@ -10,7 +10,7 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **0 von höchstens 2** (Stand 2026-10-07).
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-08).
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
@@ -20,7 +20,7 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-07).
 | 4.3 | [AP-019](AP-019-createorder-abholung.md) | Scheibe 3: createOrder — Abholbestellung als dünnster Durchstich | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Nutzen: erste echte Bestellung im Kern (Regel 3, ein Eingang) | 2026-10-06 |
 | 4.4 | [AP-020](AP-020-lieferung-zonen-oeffnungszeiten.md) | Scheibe 4: Lieferung mit Zone, Mindestbestellwert und Öffnungszeit | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Nutzen: Lieferbestellung, der Hauptfall des Piloten | 2026-10-06 |
 | 4.5 | [AP-021](AP-021-varianten-extras-aufpreise.md) | Scheibe 5: Größen, Extras und Aufpreise je Größe | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-07 | Nutzen: echte Speisekarte des Piloten abbildbar (Runden 54–55) | 2026-10-07 |
-| 4.6 | [AP-022](AP-022-zustandsmaschine-endzustaende.md) | Scheibe 6: Zustandsmaschine und Endzustände | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Regel 4, Schwund und Storno getrennt auswertbar | 2026-10-06 |
+| 4.6 | [AP-022](AP-022-zustandsmaschine-endzustaende.md) | Scheibe 6: Zustandsmaschine und Endzustände | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-08 | Notwendigkeit: Regel 4, Schwund und Storno getrennt auswertbar | 2026-10-08 |
 | 4.7 | [AP-023](AP-023-bestellung-aendern.md) | Scheibe 7: Bestellung ändern — Positionen, Bestellart, Fassungen | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Änderungen sind Alltag (FA-11); Modell steht seit Runde 57, Bau nach den Scheiben 1–6 | 2026-10-06 |
 | 4.8 | [AP-024](AP-024-tagesabschluss-tresen.md) | Scheibe 8: Abschluss je Mitarbeiter und Tagesabschluss | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Tresen-Geld und Tagesabschluss sind im Piloten Alltag; AP-022 liest `business_day_closings` nur | 2026-10-06 |
 | 5 | [AP-002](AP-002-drucker-test.md) | Druck auf dem Annahme-Gerät: Entscheidungsvorlage und Gerätetest | freigegeben | R2 | nein | Risiko: Der Pilot hat **keinen Star-Netzwerkdrucker**, sondern ein Android-Handgerät mit eingebautem 58-mm-Drucker — kippt den [STACK]-Druckweg CloudPRNT | 2026-10-06 |
