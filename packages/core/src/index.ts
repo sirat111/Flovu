@@ -72,6 +72,17 @@ export type {
   CancelOrderResult,
 } from '@fluvo/schemas';
 
+// AP-023 — Bestellung aendern (Fassungen, Bestellartwechsel), Aenderungs-Recht und Nachdruck-Entscheidung
+export { mayAmend, type AmendRight, type AmendRightInput } from './amend-right.js';
+export { amendOrder } from './amend-order.js';
+export { recordReprintDecision } from './record-reprint-decision.js';
+export type {
+  AmendOrderInput,
+  AmendOrderResult,
+  ReprintDecisionInput,
+  ReprintDecisionResult,
+} from '@fluvo/schemas';
+
 // Eingabe-Typen der Kern-Befehle stammen aus @fluvo/schemas (eine Definition je Datenform) und
 // werden hier zur Bequemlichkeit weitergereicht.
 export type {

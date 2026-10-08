@@ -90,11 +90,14 @@ describe('order belegdaten are append-only at runtime (fluvo_app)', () => {
     if (migrator) await migrator.end().catch(() => {});
   });
 
-  // GEAENDERT durch ADR 0021 (AP-022): `orders` ist der veraenderliche Ist-Zustand-Kopf — die
-  // Laufzeitrolle darf GENAU `status` aendern (spaltenbeschraenktes GRANT UPDATE (status), Migration
-  // 0005). Frueher war JEDES UPDATE auf orders verboten; jetzt gilt: status erlaubt, Belegspalten
-  // weiter verboten. Die feinkoernige Spalten-Matrix prueft order-status-update-grants.db.test.ts.
-  it('allows UPDATE of status but denies UPDATE of a beleg column on orders at runtime', async () => {
+  // GEAENDERT durch ADR 0021 (AP-022) und ADR 0022 (AP-023): `orders` ist der veraenderliche
+  // Ist-Zustand-Kopf — die Laufzeitrolle darf `status` (ADR 0021) und ab ADR 0022 weitere
+  // Projektionsspalten der gueltigen Fassung aendern (total_cents, order_type, …). Die echten
+  // Belegspalten (order_number, business_date, …) bleiben verboten. Als Beleg-Beispiel HIER bewusst
+  // `order_number` (bleibt unter ADR 0022 unveraenderlich — nicht mehr total_cents, das jetzt eine
+  // aenderbare Projektionsspalte ist). Die feinkoernige Spalten-Matrix prueft
+  // order-status-update-grants.db.test.ts (ADR 0022).
+  it('allows UPDATE of status but denies UPDATE of a beleg column (order_number) on orders at runtime', async () => {
     const orderId = randomUUID();
     await runAsTenant(migrator, tenant.id, async () => {
       await migrator.query(
@@ -112,7 +115,7 @@ describe('order belegdaten are append-only at runtime (fluvo_app)', () => {
     ).resolves.toBeDefined();
     await expect(
       runAsTenant(app, tenant.id, () =>
-        app.query(`update orders set total_cents = 0 where id = $1`, [orderId]),
+        app.query(`update orders set order_number = '999' where id = $1`, [orderId]),
       ),
     ).rejects.toMatchObject({ code: '42501' });
   });

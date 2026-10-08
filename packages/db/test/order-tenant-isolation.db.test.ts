@@ -102,13 +102,28 @@ describe('order tenant isolation via RLS (fluvo_app)', () => {
   });
 
   it("updating tenant B's order while acting as A affects 0 rows and changes nothing", async () => {
-    // Belegdaten sind append-only → fluvo_app hat kein UPDATE-Recht; der Versuch scheitert mit 42501
-    // (das ist strenger als RLS-„0 Zeilen" und schuetzt zusaetzlich).
-    await expect(
-      runAsTenant(app, tenantA.id, () =>
-        app.query(`update orders set total_cents = 0 where id = $1`, [orderB.orderId]),
-      ),
-    ).rejects.toMatchObject({ code: '42501' });
+    // GEAENDERT durch ADR 0022 (AP-023): `total_cents` ist jetzt eine aenderbare Projektionsspalte
+    // (Fassungsmodell) — der frueher erwartete 42501 (kein UPDATE-Recht) greift hier nicht mehr.
+    // Die Mandantentrennung liegt damit bei der RLS-Policy: ein UPDATE auf B's Zeile, waehrend A
+    // aktiv ist, trifft 0 Zeilen (B ist fuer A unsichtbar) und aendert nichts. Das ist genau die
+    // Zusage dieses Tests („affects 0 rows and changes nothing"). Eine echte Belegspalte (order_number)
+    // bleibt daneben per Grant geschuetzt — siehe order-status-update-grants.db.test.ts (ADR 0022).
+    const affected = await runAsTenant(app, tenantA.id, async () => {
+      const res = await app.query(`update orders set total_cents = 0 where id = $1`, [
+        orderB.orderId,
+      ]);
+      return res.rowCount;
+    });
+    expect(affected).toBe(0);
+    // B's Bestellung bleibt unveraendert (795).
+    const bTotal = await runAsTenant(migrator, tenantB.id, async () => {
+      const res = await migrator.query<{ total_cents: string | number }>(
+        `select total_cents from orders where id = $1`,
+        [orderB.orderId],
+      );
+      return Number(res.rows[0]?.total_cents ?? -1);
+    });
+    expect(bTotal).toBe(795);
   });
 
   it('composite FK forbids a position of A pointing at an order of B (23503)', async () => {

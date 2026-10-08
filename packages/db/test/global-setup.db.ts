@@ -31,6 +31,8 @@ const FLUVO_TABLES = [
   'delivery_zones',
   'order_customer_details',
   'order_items',
+  // AP-023 (Migration 0006): Kopf-Stand je Fassung. Haengt per FK an `orders` (cascade), hier explizit.
+  'order_revisions',
   'order_counters',
   'orders',
   // AP-021 (Migration 0004): Extras und ihre Aufpreise je Variante. In Phase 2 existieren sie noch

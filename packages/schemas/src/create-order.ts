@@ -54,6 +54,8 @@ const CreateOrderItemSchema = z
       .optional(),
   })
   .strict();
+// Exportiert (AP-023): `amendOrder` nimmt dieselbe Positions-Form — eine Definition je Datenform.
+export { CreateOrderItemSchema };
 export type CreateOrderItem = z.infer<typeof CreateOrderItemSchema>;
 
 // Bestellarten, die `createOrder` in dieser Scheibe annimmt (AP-020: alle drei; „Hier essen" ist im

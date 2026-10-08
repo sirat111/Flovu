@@ -129,3 +129,25 @@ export {
   CancelOrderResultSchema,
   type CancelOrderResult,
 } from './cancel-order.js';
+
+// AP-023 — Bestellung aendern (Fassungen, Bestellartwechsel) und Nachdruck-Entscheidung
+export {
+  AmendOrderInputSchema,
+  type AmendOrderInput,
+  AmendOrderErrorSchema,
+  type AmendOrderError,
+  AmendOrderWarningSchema,
+  type AmendOrderWarning,
+  AmendOrderResultSchema,
+  type AmendOrderResult,
+} from './amend-order.js';
+export {
+  ReprintDecisionInputSchema,
+  type ReprintDecisionInput,
+  ReprintDecisionSchema,
+  type ReprintDecision,
+  ReprintDecisionErrorSchema,
+  type ReprintDecisionError,
+  ReprintDecisionResultSchema,
+  type ReprintDecisionResult,
+} from './reprint-decision.js';

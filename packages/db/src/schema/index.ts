@@ -14,6 +14,8 @@ export { orders } from './orders.js';
 export { orderItems } from './order-items.js';
 export { orderCustomerDetails } from './order-customer-details.js';
 export { orderCounters } from './order-counters.js';
+// AP-023 — Kopf-Stand je Fassung (Bestellung aendern)
+export { orderRevisions } from './order-revisions.js';
 // AP-020 — Lieferung: Zonen, Oeffnungszeiten, Ausnahmen
 export { deliveryZones } from './delivery-zones.js';
 export { deliveryZoneAreas } from './delivery-zone-areas.js';

@@ -8,12 +8,20 @@ import { ActorSchema } from './actor.js';
 // Bestellbezug (`order_id`/`seq` null).
 // AP-022: die vier End-/Storno-Ereignisse der Zustandsmaschine (K3, [FEST 4]). Jedes traegt `from`/`to`
 // im Payload und einen `reason_code` (bei ended_unpaid/cancelled), nie Freitext.
+// AP-023 (FA-11, K5, ADR 0022): `order.amended` (jede Aenderung = neue Fassung; Payload personenfrei:
+// `from_revision`/`to_revision`/`from_total_cents`/`to_total_cents` — nie Adresse/Notiz) und
+// `order.reprint_decision` (die protokollierte Nachdruck-Wahl; Payload `decision`/`from_total_cents`/
+// `to_total_cents`). Die enge Payload-Form schreibt der jeweilige Kern-Befehl (amendOrder/
+// recordReprintDecision) — `OrderEventInputSchema.payload` bleibt (wie fuer alle Ereignisarten) das
+// generische, personenfreie JSON-Objekt.
 export const OrderEventTypeSchema = z.enum([
   'order.created',
   'order.delivered',
   'order.handed_over',
   'order.ended_unpaid',
   'order.cancelled',
+  'order.amended',
+  'order.reprint_decision',
   'consent.recorded',
   'menu_item.created',
   'menu_item.archived',

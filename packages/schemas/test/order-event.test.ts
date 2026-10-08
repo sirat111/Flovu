@@ -58,3 +58,42 @@ describe('OrderEventInputSchema', () => {
     expect(result.success).toBe(false);
   });
 });
+
+// AP-023, Plan B1: Die `OrderEventType`-Union waechst um die zwei Aenderungs-Ereignisse (FA-11, K3,
+// K5, ADR 0022): `order.amended` (jede Aenderung = neue Fassung, von/nach-Summe im Payload) und
+// `order.reprint_decision` (die protokollierte Nachdruck-Wahl, FA-11 Runde 64). ROT AUS DEM RICHTIGEN
+// GRUND, solange die Union diese Arten nicht kennt — Phase 3 fuegt sie in order-event.ts hinzu.
+describe('OrderEventTypeSchema — AP-023 amend events', () => {
+  it('accepts order.amended', () => {
+    expect(OrderEventTypeSchema.safeParse('order.amended').success).toBe(true);
+  });
+
+  it('accepts order.reprint_decision', () => {
+    expect(OrderEventTypeSchema.safeParse('order.reprint_decision').success).toBe(true);
+  });
+
+  it('accepts an order.amended event bound to an order with from/to totals (personenfrei)', () => {
+    const result = OrderEventInputSchema.safeParse({
+      type: 'order.amended',
+      order_id: ORDER_ID,
+      actor: 'user:0a11ce00-0000-4000-8000-000000000088',
+      payload: {
+        from_revision: 1,
+        to_revision: 2,
+        from_total_cents: 2500,
+        to_total_cents: 3250,
+      },
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts an order.reprint_decision event (decision + from/to totals, personenfrei)', () => {
+    const result = OrderEventInputSchema.safeParse({
+      type: 'order.reprint_decision',
+      order_id: ORDER_ID,
+      actor: 'user:0a11ce00-0000-4000-8000-000000000088',
+      payload: { decision: 'printed', from_total_cents: 2500, to_total_cents: 3250 },
+    });
+    expect(result.success).toBe(true);
+  });
+});

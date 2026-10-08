@@ -43,6 +43,13 @@
       "when": 1791456286997,
       "tag": "0005_spotty_virginia_dare",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791474909250,
+      "tag": "0006_lucky_spiral",
+      "breakpoints": true
     }
   ]
 }
