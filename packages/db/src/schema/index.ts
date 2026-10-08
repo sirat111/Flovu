@@ -19,3 +19,5 @@ export { deliveryZones } from './delivery-zones.js';
 export { deliveryZoneAreas } from './delivery-zone-areas.js';
 export { openingHours } from './opening-hours.js';
 export { closures } from './closures.js';
+// AP-022 — Tagesabschluss (nur gelesen)
+export { businessDayClosings } from './business-day-closings.js';

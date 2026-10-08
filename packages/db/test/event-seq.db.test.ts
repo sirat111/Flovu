@@ -10,11 +10,13 @@ import {
   newMigratorClient,
   runAsTenant,
 } from './helpers/db-clients.js';
-import { seedTenant, type SeededTenant } from './helpers/seed.js';
+import { seedOrder, seedTenant, type SeededTenant } from './helpers/seed.js';
 
 // `seq` je `(tenant_id, order_id)` ist lueckenlos 1..N — auch bei N parallelen Inserts
 // (architect-Entscheidung 1: max(seq)+1 in der Transaktion, partieller Unique, SAVEPOINT-Retry).
 // Geprueft ueber den Writer `appendOrderEvent` innerhalb `withTenant`, gelesen als `fluvo_app`.
+// Seit AP-022 traegt `order_events` den FK (tenant_id, order_id) → orders: die Bestellungen werden
+// vorher per `seedOrder` angelegt (Verhalten unveraendert, nur echtes Setup statt erfundener order_id).
 
 describe('order_events seq is gapless per order', () => {
   let app: Client;
@@ -44,6 +46,7 @@ describe('order_events seq is gapless per order', () => {
 
   it('assigns seq 1..N for sequential appends to the same order', async () => {
     const orderId = randomUUID();
+    await seedOrder(migrator, tenant.id, orderId);
     await withTenant(tenant.id, async (tx) => {
       for (let i = 0; i < 5; i += 1) {
         await appendOrderEvent(tx, { order_id: orderId, type: 'order.created', actor: 'system' });
@@ -54,6 +57,7 @@ describe('order_events seq is gapless per order', () => {
 
   it('stays gapless under concurrent appends to the same order', async () => {
     const orderId = randomUUID();
+    await seedOrder(migrator, tenant.id, orderId);
     const N = 10;
     await Promise.all(
       Array.from({ length: N }, () =>

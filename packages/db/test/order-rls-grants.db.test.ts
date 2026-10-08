@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -89,10 +90,29 @@ describe('order belegdaten are append-only at runtime (fluvo_app)', () => {
     if (migrator) await migrator.end().catch(() => {});
   });
 
-  it('denies UPDATE on orders at runtime (SQLSTATE 42501)', async () => {
+  // GEAENDERT durch ADR 0021 (AP-022): `orders` ist der veraenderliche Ist-Zustand-Kopf — die
+  // Laufzeitrolle darf GENAU `status` aendern (spaltenbeschraenktes GRANT UPDATE (status), Migration
+  // 0005). Frueher war JEDES UPDATE auf orders verboten; jetzt gilt: status erlaubt, Belegspalten
+  // weiter verboten. Die feinkoernige Spalten-Matrix prueft order-status-update-grants.db.test.ts.
+  it('allows UPDATE of status but denies UPDATE of a beleg column on orders at runtime', async () => {
+    const orderId = randomUUID();
+    await runAsTenant(migrator, tenant.id, async () => {
+      await migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, business_date, channel,
+            subtotal_cents, total_cents)
+         values ($1, $2, '1', 'pickup', 'received', current_date, 'manual', 795, 795)`,
+        [orderId, tenant.id],
+      );
+    });
     await expect(
       runAsTenant(app, tenant.id, () =>
-        app.query(`update orders set status = 'cancelled' where tenant_id = $1`, [tenant.id]),
+        app.query(`update orders set status = 'delivered' where id = $1`, [orderId]),
+      ),
+    ).resolves.toBeDefined();
+    await expect(
+      runAsTenant(app, tenant.id, () =>
+        app.query(`update orders set total_cents = 0 where id = $1`, [orderId]),
       ),
     ).rejects.toMatchObject({ code: '42501' });
   });

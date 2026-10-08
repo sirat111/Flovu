@@ -22,6 +22,9 @@ import { applyMigrations } from './helpers/migrate.js';
 // deterministischen Neuaufbau mit verworfen. `drop ... cascade` loest die FK-Abhaengigkeiten
 // (orders.delivery_zone_id → delivery_zones), die Reihenfolge in der Liste ist deshalb egal.
 const FLUVO_TABLES = [
+  // AP-022 (Migration 0005): Tagesabschluss. In fruehen Phasen wirkungslos (`drop table if exists`),
+  // ab Migration 0005 beim deterministischen Neuaufbau mit verworfen.
+  'business_day_closings',
   'closures',
   'opening_hours',
   'delivery_zone_areas',

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectOrFail, newMigratorClient, runAsTenant } from './helpers/db-clients.js';
 import {
   seedEventDispatch,
+  seedOrder,
   seedOrderEvent,
   seedTenant,
   type SeededTenant,
@@ -94,6 +95,9 @@ describe('tenant write isolation via withTenant (fluvo_app)', () => {
   it('does not overflow the tenant context across A and B over a single pooled connection', async () => {
     const orderA = randomOrder();
     const orderB = randomOrder();
+    // Echte Bestellungen je Tenant (FK order_events → orders, AP-022); Verhalten unveraendert.
+    await seedOrder(migrator, tenantA.id, orderA);
+    await seedOrder(migrator, tenantB.id, orderB);
     await withTenant(tenantA.id, (tx) =>
       tx.execute(
         sql`insert into ${sql.raw(EVENTS_TABLE)} (tenant_id, seq, order_id, type, actor)

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
-import { seedTenant, type SeededTenant } from './helpers/seed.js';
+import { seedOrder, seedTenant, type SeededTenant } from './helpers/seed.js';
 
 // DB-Invariante (AP-017, Phase-4-Nachbesserung): seq und order_id sind gekoppelt — entweder beide
 // gesetzt oder beide null (CHECK ((order_id IS NULL) = (seq IS NULL))). Damit kann keine Zeile mit
@@ -44,7 +44,9 @@ describe('order_events seq <-> order_id invariant (CHECK)', () => {
   });
 
   it('rejects an order-bound event with a null seq (23514)', async () => {
-    await expect(insertRaw(migrator, tenant.id, randomUUID(), null)).rejects.toMatchObject({
+    // Echte Bestellung (FK AP-022), damit NUR der CHECK (seq null bei gesetzter order_id) verletzt ist.
+    const orderId = await seedOrder(migrator, tenant.id, randomUUID());
+    await expect(insertRaw(migrator, tenant.id, orderId, null)).rejects.toMatchObject({
       code: '23514',
     });
   });
@@ -57,6 +59,7 @@ describe('order_events seq <-> order_id invariant (CHECK)', () => {
 
   it('allows both null (event without order) and both set (order-bound event)', async () => {
     await expect(insertRaw(migrator, tenant.id, null, null)).resolves.toBeUndefined();
-    await expect(insertRaw(migrator, tenant.id, randomUUID(), 1)).resolves.toBeUndefined();
+    const orderId = await seedOrder(migrator, tenant.id, randomUUID());
+    await expect(insertRaw(migrator, tenant.id, orderId, 1)).resolves.toBeUndefined();
   });
 });

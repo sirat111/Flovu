@@ -8,7 +8,7 @@ import {
   newMigratorClient,
   runAsTenant,
 } from './helpers/db-clients.js';
-import { seedTenant, type SeededTenant } from './helpers/seed.js';
+import { seedOrder, seedTenant, type SeededTenant } from './helpers/seed.js';
 
 // Idempotenz (K3/FA-06 4c/fluvo-core-domain): Eine doppelte Aktion ist WIRKUNGSLOS, kein Fehler.
 // appendOrderEvent liefert bei einem bereits vergebenen idempotency_key das bereits vorhandene
@@ -58,6 +58,7 @@ describe('appendOrderEvent idempotency (duplicate key is a no-op, not an error)'
 
   it('with order_id: a duplicate key returns the same event and does not consume a seq', async () => {
     const order = randomUUID();
+    await seedOrder(migrator, tenant.id, order); // FK order_events → orders (AP-022)
     const key = `idem-order-${randomUUID()}`;
     const first = await withTenant(tenant.id, (tx) =>
       appendOrderEvent(tx, {
@@ -120,11 +121,15 @@ describe('appendOrderEvent idempotency (duplicate key is a no-op, not an error)'
 
   it('reusing a key with a different order_id throws and writes no second row', async () => {
     const key = `idem-mismatch-order-${randomUUID()}`;
+    const orderA = randomUUID();
+    const orderB = randomUUID();
+    await seedOrder(migrator, tenant.id, orderA); // beide Bestellungen echt (FK AP-022);
+    await seedOrder(migrator, tenant.id, orderB); // der Konflikt ist der WIEDERVERWENDETE Schluessel
     await withTenant(tenant.id, (tx) =>
       appendOrderEvent(tx, {
         type: 'order.created',
         actor: 'system',
-        order_id: randomUUID(),
+        order_id: orderA,
         idempotency_key: key,
       }),
     );
@@ -133,7 +138,7 @@ describe('appendOrderEvent idempotency (duplicate key is a no-op, not an error)'
         appendOrderEvent(tx, {
           type: 'order.created',
           actor: 'system',
-          order_id: randomUUID(),
+          order_id: orderB,
           idempotency_key: key,
         }),
       ),

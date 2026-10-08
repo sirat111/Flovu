@@ -78,6 +78,34 @@ export async function seedOrderEvent(
   }
 }
 
+// Legt eine minimale `orders`-Zeile als Eigentuemer an (unter Tenant-Kontext). Seit AP-022 traegt
+// `order_events` den Fremdschluessel (tenant_id, order_id) → orders; bestellbezogene Ereignisse
+// brauchen deshalb eine echte Bestellung. Dieser Helper liefert genau diese Zeile fuer die
+// AP-017-Ereignistests (seq/Idempotenz/Invariante/Isolation) — der Produktions-Pfad ist `createOrder`.
+// `order_number` = die uebergebene id (eindeutig je Tenant). Beträge 0 (reine Geruest-Zeile).
+export async function seedOrder(
+  migrator: Client,
+  tenantId: string,
+  orderId: string,
+): Promise<string> {
+  await migrator.query('begin');
+  try {
+    await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await migrator.query(
+      `insert into orders
+         (id, tenant_id, order_number, order_type, status, business_date, channel,
+          subtotal_cents, total_cents)
+       values ($1, $2, $3, 'takeaway', 'received', current_date, 'manual', 0, 0)`,
+      [orderId, tenantId, orderId],
+    );
+    await migrator.query('commit');
+  } catch (error) {
+    await migrator.query('rollback').catch(() => {});
+    throw error;
+  }
+  return orderId;
+}
+
 // Legt einen event_dispatch-Satz (Outbox-Zustand) als Eigentuemer an. Unter Tenant-Kontext.
 export async function seedEventDispatch(
   migrator: Client,

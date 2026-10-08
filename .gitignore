@@ -30,3 +30,6 @@ Thumbs.db
 
 # Versehentliche zweite Kopie des Repos (2026-09-30) — nicht einchecken
 /fluvo/
+
+# Vitest-Cache
+.vitest/

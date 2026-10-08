@@ -6,8 +6,14 @@ import { ActorSchema } from './actor.js';
 // AP-017: `order.created`, `consent.recorded`.
 // AP-018 (architect-Entscheidung 3): Karten-Aenderungen werden protokolliert — `menu_item.*` ohne
 // Bestellbezug (`order_id`/`seq` null).
+// AP-022: die vier End-/Storno-Ereignisse der Zustandsmaschine (K3, [FEST 4]). Jedes traegt `from`/`to`
+// im Payload und einen `reason_code` (bei ended_unpaid/cancelled), nie Freitext.
 export const OrderEventTypeSchema = z.enum([
   'order.created',
+  'order.delivered',
+  'order.handed_over',
+  'order.ended_unpaid',
+  'order.cancelled',
   'consent.recorded',
   'menu_item.created',
   'menu_item.archived',

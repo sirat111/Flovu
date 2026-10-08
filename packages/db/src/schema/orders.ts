@@ -18,9 +18,12 @@ import { tenants } from './tenants.js';
 // Bestellung ohne Personenbezug (AP-019, K5, Klasse b — ADR 0016). Name/Telefon/Notiz liegen getrennt
 // in `order_customer_details`, damit die Loeschung dort greift und der Beleg bleibt. Umfang: nur die in
 // dieser Scheibe gesetzten Pflichtspalten (architect-Entscheidung 4); Lieferung/Zahlung/Quittierung
-// kommen nullable mit ihrer Scheibe. Belegdaten sind append-only: `fluvo_app` bekommt SELECT/INSERT,
-// kein UPDATE/DELETE (Migration 0002, von Hand). Status/Art/Kanal sind `text` mit CHECK auf die
-// Literal-Werte (kein DB-ENUM — per Migration erweiterbar; Grenzschutz bleibt die Zod-Union).
+// kommen nullable mit ihrer Scheibe. `orders` ist der VERAENDERLICHE Ist-Zustand-Kopf (K5): ab AP-022
+// darf die Laufzeitrolle GENAU die Spalte `status` aendern (spaltenbeschraenktes GRANT UPDATE (status),
+// Migration 0005, ADR 0021) — kein Uebergangs-Trigger (Regel 9), die Zustandsmaschine entscheidet im
+// Kern. Alle BELEG-Spalten (order_number, total_cents, business_date, order_type, …) bleiben
+// unveraenderlich; DELETE bleibt verboten ([FEST 7]-Lesart fuer Belege). Status/Art/Kanal sind `text`
+// mit CHECK auf die Literal-Werte (kein DB-ENUM — per Migration erweiterbar; Grenzschutz Zod-Union).
 export const orders = pgTable(
   'orders',
   {

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   check,
+  foreignKey,
   jsonb,
   pgTable,
   text,
@@ -10,6 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { orders } from './orders.js';
 import { tenants } from './tenants.js';
 
 // Unveraenderliches Ereignisprotokoll (append-only, [FEST 7]). `seq` ist je Bestellung lueckenlos
@@ -24,7 +26,9 @@ export const orderEvents = pgTable(
       .notNull()
       .references(() => tenants.id),
     seq: bigint('seq', { mode: 'number' }),
-    // order_id ist nullable und ohne FK bis AP-019 (dann FK (tenant_id, order_id) -> orders).
+    // order_id ist nullable; ab AP-022 traegt ein bestellbezogenes Ereignis den zusammengesetzten
+    // Fremdschluessel (tenant_id, order_id) -> orders (Q42). Ereignisse ohne Bestellbezug lassen beide
+    // null; der FK greift dann nicht (NULL in einer FK-Spalte = keine Pruefung).
     orderId: uuid('order_id'),
     type: text('type').notNull(),
     payload: jsonb('payload'),
@@ -47,5 +51,13 @@ export const orderEvents = pgTable(
     // Invariante: seq und order_id sind gekoppelt — entweder beide gesetzt (Bestellbezug) oder beide
     // null (Ereignis ohne Bestellbezug). Verhindert "order_id ohne seq" und umgekehrt auf DB-Ebene.
     check('order_events_seq_order_ck', sql`(order_id is null) = (seq is null)`),
+    // AP-022 (Q42): ein bestellbezogenes Ereignis kann nicht auf eine fremde/fehlende Bestellung
+    // zeigen. Zusammengesetzt (tenant_id, order_id), damit eine Zeile nie auf einen fremden Tenant
+    // verweist. In der Migration als NOT VALID angelegt (orders traegt FORCE RLS; der Scan joint
+    // orders ohne app.tenant_id → 42704) — der FK wird bei jedem INSERT/UPDATE voll erzwungen.
+    foreignKey({
+      columns: [t.tenantId, t.orderId],
+      foreignColumns: [orders.tenantId, orders.id],
+    }),
   ],
 );

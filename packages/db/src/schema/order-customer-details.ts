@@ -24,6 +24,11 @@ export const orderCustomerDetails = pgTable(
     deliveryPostalCode: text('delivery_postal_code'),
     deliveryCityDistrict: text('delivery_city_district'),
     deliveryFloor: text('delivery_floor'),
+    // AP-022 — eigener Grund-Freitext bei Storno/ended_unpaid Kategorie `sonstiges` (Klasse a, ≤ 200,
+    // Kern-Validierung). GETRENNT vom Ereignis gespeichert, NIE in Logs/Events. Als EINZIGE Spalte
+    // dieser Tabelle per Laufzeitrolle UPDATE-bar (spaltenbeschraenktes GRANT, Migration 0005);
+    // die uebrigen Klasse-a-Felder bleiben unveraenderlich (Loeschung als ganze Zeile, Betreiber-Pfad).
+    endReasonNote: text('end_reason_note'),
   },
   (t) => [
     foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),

@@ -100,3 +100,32 @@ export {
   type Closure,
 } from './opening-hours.js';
 export { DeliveryAddressSchema, type DeliveryAddress } from './delivery-address.js';
+
+// AP-022 — Zustandsmaschine: Endzustaende, Storno, Pflichtgruende
+export {
+  EndedUnpaidReasonSchema,
+  type EndedUnpaidReason,
+  CancelReasonSchema,
+  type CancelReason,
+  EndedUnpaidReasonCodeSchema,
+  type EndedUnpaidReasonCode,
+  CancelReasonCodeSchema,
+  type CancelReasonCode,
+  MAX_END_REASON_NOTE_LENGTH,
+} from './order-end-reason.js';
+export {
+  AdvanceOrderInputSchema,
+  type AdvanceOrderInput,
+  AdvanceOrderErrorSchema,
+  type AdvanceOrderError,
+  AdvanceOrderResultSchema,
+  type AdvanceOrderResult,
+} from './advance-order.js';
+export {
+  CancelOrderInputSchema,
+  type CancelOrderInput,
+  CancelOrderErrorSchema,
+  type CancelOrderError,
+  CancelOrderResultSchema,
+  type CancelOrderResult,
+} from './cancel-order.js';

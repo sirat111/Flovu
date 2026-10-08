@@ -59,6 +59,19 @@ export { applyDeliveryFee, meetsMinimumOrder } from './order-pricing.js';
 // AP-019 — der eine Eingang fuer Bestellungen ([FEST 3])
 export { createOrder } from './create-order.js';
 
+// AP-022 — Zustandsmaschine: reine Regeln und Kern-Befehle
+export { canTransition, type TransitionCheck } from './order-transitions.js';
+export { mayCancel, type CancelRight, type CancelRightInput } from './cancel-right.js';
+export { checkEndReason, type EndReasonCheck, type EndReasonInput } from './end-reason-rule.js';
+export { advanceOrder } from './advance-order.js';
+export { cancelOrder } from './cancel-order.js';
+export type {
+  AdvanceOrderInput,
+  AdvanceOrderResult,
+  CancelOrderInput,
+  CancelOrderResult,
+} from '@fluvo/schemas';
+
 // Eingabe-Typen der Kern-Befehle stammen aus @fluvo/schemas (eine Definition je Datenform) und
 // werden hier zur Bequemlichkeit weitergereicht.
 export type {
