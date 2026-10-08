@@ -327,6 +327,7 @@
 
 > **Kein Personenbezug in `orders`** (Klasse b). Name, Rufnummer, Adresse und Notiz stehen in `order_customer_details` (a), damit die Löschung dort greift und der Beleg bleibt.
 > **Modellhinweis ([STACK]):** Die `collected_*`-Felder ersetzen im Piloten eine generische `payments`-Tabelle (Teilzahlungen je Zahlart, Karte, online, Fahrer) — die kommt später (K6, Q2).
+> **Realisiert AP-023 (2026-10-08, ADR 0022 Punkt 2):** `orders` ist die **materialisierte Projektion der gültigen Fassung**, keine zweite Wahrheit. `fluvo_app` darf dafür eine **erweiterte, weiterhin spaltenbeschränkte** Liste ändern: `GRANT UPDATE (status, current_revision, order_type, subtotal_cents, total_cents, delivery_fee_cents, delivery_zone_id)` — **nie** pauschal `GRANT UPDATE ON orders`. Die echten Belegspalten (`id`, `tenant_id`, `order_number`, `business_date`, `channel`, `created_at`, `is_test`, `idempotency_key`) bleiben für die Laufzeitrolle **unveränderlich**, `DELETE` verboten (umformulierter Beleg-Test aus ADR 0021).
 
 ### `order_customer_details` — Personendaten einer Bestellung · Klasse a
 
@@ -345,6 +346,7 @@
 
 > **Löschung (DB 5.2, C-Antwort 2):** Diese Zeile wird nach Frist (Q10) **ganz gelöscht** (nicht in-place pseudonymisiert); `orders`, `order_items`, `order_events` bleiben als Beleg (Briefing §5.2). **Beziehung 1:0..1 (Runde 57):** Bei **Mitnehmen ohne Name und ohne andere Angaben** existiert diese Zeile von vornherein **nicht** — dann gibt es nichts zu löschen, und der Bon-(Nach)druck zeigt ohnehin nur Bestellung/Positionen/Summen. Ein **Bon-Nachdruck nach der Löschung** (bzw. ohne Zeile) zeigt Bestellung, Positionen und Summen, **ohne** Name/Adresse/Telefon (Belegfunktion, DB 5.3).
 > **Achtung Papier:** Das gedruckte Stations-Exemplar des Liefer-Bons trägt dieselben Personendaten und liegt **außerhalb** dieser Löschung → Q20 (Aufbewahrung/Vernichtung, Einweisung FA-20).
+> **Realisiert AP-023 (2026-10-08, ADR 0022 Punkt 4):** `note` und die `delivery_*`-Felder sind jetzt **per Laufzeitrolle änderbar** (`GRANT UPDATE (note, delivery_street, delivery_house_number, delivery_postal_code, delivery_city_district, delivery_floor)`, neben `end_reason_note` aus 0005) — eine Änderung schreibt die Adresse beim Wechsel zu Lieferung **per Upsert** (die a-Zeile kann fehlen). Zulässig, weil Klasse a (DSGVO-löschbar, **kein** Beleg) — verletzt Regel 7 nicht. `contact_name`/`contact_phone` bleiben für die Laufzeitrolle unveränderlich. Die **alte** Adresse beim Wechsel **zu Abholung** wird in AP-023 noch nicht geräumt (vorgemerkt, Datensparsamkeit; Privacy-Scheibe Q45/Q10). Adresse/Notiz stehen **nie** im `order.amended`-Ereignis ([FEST 8]).
 
 ### `order_items` — Positionen (eingefroren) · Klasse b
 
@@ -363,7 +365,26 @@
 | `options_snapshot` | JSON | nein | b | FA-01/12 (Runde 51/54), DB 4.2 | Gewählte Extras mit **eingefrorenem** Aufpreis (vom Server je gewählter Variante aus `menu_option_variant_prices` aufgelöst). **Festes Zod-Schema:** je Eintrag `name` (Text) + `surcharge_cents` (Cents), sodass `line_total = (unit_price + Σ surcharge) × quantity` prüfbar bleibt (DB 4.2). **In AP-021 realisiert:** je Eintrag nur `name`/`surcharge_cents` (ohne `id`/`sort_order`), **deterministisch sortiert** nach `sort_order`, Name (UTF-16-Code-Unit), `id`. Die Einzelpreis-Obergrenze (1 000 €) gilt gegen den **effektiven** Einzelpreis inkl. Extras. |
 | `line_total_cents` | Cents | ja | b | FA-01 | Positionssumme. |
 
-> **Fassungen statt Überschreiben (Runde 57, [ENTSCHIEDEN Sirat 2026-10-06]):** `order_items` ist **append-only**. Eine Bestelländerung überschreibt/löscht **keine** Position, sondern legt eine **neue Fassung** an (`revision = current_revision + 1`, Positionen neu durchnummeriert); `orders.current_revision` wird erhöht. **Bon, Summe und Abschluss** lesen immer `where revision = orders.current_revision`. Die Kopfänderung selbst (z. B. Bestellartwechsel, Liefergebühr) trägt alte/neue Summe (von/nach) im `order.amended`-Payload (ohne Personendaten). **GoBD-Lesart:** jede Fassung bleibt als Beleg erhalten. Die Änderungsfunktion wird in **AP-023** gebaut (nach den Scheiben AP-017…022); das Modell sieht sie jetzt vor. *Hinweis Laufzeitrolle:* Auf `order_items` sind im Piloten nur `INSERT`/`SELECT` nötig — wie bei `order_events` kann `UPDATE`/`DELETE` für `fluvo_app` entzogen werden (Durchsetzung der Append-only-Regel; Detail K6/Migration).
+> **Fassungen statt Überschreiben (Runde 57, [ENTSCHIEDEN Sirat 2026-10-06]):** `order_items` ist **append-only**. Eine Bestelländerung überschreibt/löscht **keine** Position, sondern legt eine **neue Fassung** an (`revision = current_revision + 1`, Positionen neu durchnummeriert); `orders.current_revision` wird erhöht. **Bon, Summe und Abschluss** lesen immer `where revision = orders.current_revision`. Die Kopfänderung selbst (z. B. Bestellartwechsel, Liefergebühr) trägt alte/neue Summe (von/nach) im `order.amended`-Payload (ohne Personendaten). **GoBD-Lesart:** jede Fassung bleibt als Beleg erhalten. Die Änderungsfunktion ist in **AP-023** gebaut (`amendOrder`; `createOrder` schreibt Fassung 1). *Hinweis Laufzeitrolle:* Auf `order_items` sind nur `INSERT`/`SELECT` nötig — wie bei `order_events` ist `UPDATE`/`DELETE` für `fluvo_app` entzogen (Durchsetzung der Append-only-Regel; Beleg-Test).
+> **Realisiert AP-023 (2026-10-08):** `order_items` bleibt `GRANT SELECT, INSERT` — eine Änderung **fügt** die Fassung `current_revision + 1` an; der Kopf-Stand je Fassung steht zusätzlich in `order_revisions` (siehe unten, ADR 0022 Punkt 7).
+
+### `order_revisions` — Kopf-Stand je Fassung (append-only) · Klasse c
+
+> **Neu (AP-023, ADR 0022 Punkt 7, Migration `0006_lucky_spiral`).** Eine **append-only** Zeile je Fassung einer Bestellung = ein **Bon-Stand**: erlaubt die Rekonstruktion der gültigen Fassung **ohne** Ereignis-Replay. Der eigentliche Beleg bleibt `order_items` + `order_events` (ADR 0022 Punkt 1) — diese Tabelle ist eine **personenfreie Projektion je Fassung** (keine Adresse/Notiz; `created_by` ist eine reine Actor-/Rollen-ID). RLS ENABLE+FORCE+Policy; `fluvo_app` nur `SELECT, INSERT` (nie `UPDATE`/`DELETE`).
+
+| Feld | Typ | Pflicht | Klasse | Herkunft | Bemerkung |
+|---|---|---|---|---|---|
+| `id` | Kennung | ja | c | — | — |
+| `tenant_id` | Kennung | ja | c | DB 1.1 | Teil des zusammengesetzten FK `(tenant_id, order_id) → orders (tenant_id, id)` — eine Fassung kann nie auf die Bestellung eines fremden Tenants zeigen. |
+| `order_id` | Kennung | ja | c | FA-11 (Runde 57) | Bestellung, zu der die Fassung gehört. |
+| `revision` | Zahl | ja | c | FA-11 (Runde 57) | **Fassung**, ab **1** (CHECK `> 0`). `unique (tenant_id, order_id, revision)` — genau eine Zeile je Fassung. |
+| `order_type` | Status-Liste | ja | c | FA-11 | `delivery` \| `pickup` \| `takeaway` — Bestellart **dieser** Fassung (CHECK). |
+| `subtotal_cents` | Cents | ja | c | FA-11 | Warenwert dieser Fassung (CHECK `>= 0`). |
+| `delivery_fee_cents` | Cents | nein | c | FA-11 | Liefergebühr dieser Fassung; **null** bei Abholung/Mitnehmen (CHECK `>= 0`, wenn gesetzt). |
+| `total_cents` | Cents | ja | c | FA-11 | Gesamtsumme dieser Fassung (CHECK `>= 0`). |
+| `delivery_zone_id` | Kennung | nein | c | FA-17 | Zone dieser Fassung; **null** außer bei Lieferung. |
+| `created_by` | Text | ja | c | fluvo-core-domain | Reine Actor-/Rollen-ID (`user:<id>` …), **kein Name**. |
+| `created_at` | Zeitpunkt | ja | c | — | `DEFAULT now()`. |
 
 ### `order_events` — Ereignisprotokoll (append-only) · Klasse b
 
@@ -381,6 +402,7 @@
 > **Gebaut in AP-017 (2026-10-06).** Für `tenants`, `order_events` und `event_dispatch` sind ab jetzt die **Zod-Schemas in `packages/schemas`** (`tenant.ts`, `order-event.ts`, `event-dispatch.ts`, `actor.ts`) **und die Migration** (`packages/db/migrations/0000_narrow_wolfsbane.sql`) **maßgeblich** — nicht mehr diese Tabelle (K5-Leitlinie oben, „sobald Code entsteht"). Diese Einträge bleiben als fachliche Übersicht stehen, werden aber nicht doppelt gepflegt.
 > **Nie `UPDATE`/`DELETE`.** Laufzeitrolle `fluvo_app` hat auf dieser Tabelle nur `INSERT`/`SELECT`.
 > **Outbox getrennt (DB 2.3):** Der In-Process-Verteiler markiert verarbeitete Events **nicht** hier (das wäre ein verbotenes `UPDATE`), sondern in `event_dispatch` (siehe unten). `order_events` bleibt reines INSERT/SELECT.
+> **Realisiert AP-023 (2026-10-08) — Payload-Formen (personenfrei):** `order.amended` = `{ from_revision, to_revision, from_total_cents, to_total_cents }` (Fassungen und von/nach-Summe; nie Adresse/Notiz). `order.reprint_decision` = `{ decision: 'printed' | 'driver_informed', from_total_cents, to_total_cents }` (Wahl beim Pflicht-Hinweis nach Betragsänderung eines gedruckten Liefer-Bons; `to_total_cents` **serverseitig** aus `orders.total_cents`). Beide über `appendOrderEvent`; `OrderEventTypeSchema` kennt jetzt `order.amended`/`order.reprint_decision`. Die **feine** Payload-Prüfung je Typ (diskriminierte Union) bleibt K6/Q39.
 
 ### `event_dispatch` — Verteil-/Verarbeitet-Zustand · Klasse c
 
