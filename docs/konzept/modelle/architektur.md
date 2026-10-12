@@ -1,8 +1,8 @@
 # Architekturbild fluvo — Durchstich für den Piloten
 
-> **Status:** Entwurf (architect, 2026-09-23) — mit Sirat noch nicht durchgegangen.
+> **Status:** **abgenommen (Sirat, 2026-10-12)** — Entwurf architect 2026-09-23; Durchgang mit Sirat 2026-10-12 (Runde 1), nachgezogen auf Kern-Stand AP-024; Gegenlesen `architect` 2026-10-12 (2 Blocker behoben: Tabellen-Ist-Stand, Entitlements; Kostenampel-Zahlen von Sirat als nicht vertraulich bestätigt). Druckgerät bleibt offen bis AP-002.
 
-**Zweck:** Ein Bild, das ohne Entwicklerausbildung lesbar ist und zeigt, *welche Technik* fluvo benutzt, *wie die Teile zusammenhängen* und *wie das System wächst*. Grundlage: [briefing.md](../../briefing.md) §4 und §5 (nicht geändert), aktualisiert um die jüngsten Entscheidungen ADR [0008](../../decisions/0008-fahrer-teil-spaeter-zwei-bons.md) bis [0013](../../decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md). Dieses Bild erfindet nichts Neues; wo etwas offen ist, steht ein Verweis auf eine Q-Nummer in [open-questions.md](../../open-questions.md).
+**Zweck:** Ein Bild, das ohne Entwicklerausbildung lesbar ist und zeigt, *welche Technik* fluvo benutzt, *wie die Teile zusammenhängen* und *wie das System wächst*. Grundlage: [briefing.md](../../briefing.md) §4 und §5 (nicht geändert), aktualisiert um die Entscheidungen ADR [0008](../../decisions/0008-fahrer-teil-spaeter-zwei-bons.md) bis [0023](../../decisions/0023-tresen-zahlung-und-tagesabschluss-append-only.md) und auf den Stand des gebauten Kerns vom 2026-10-12 (AP-014, AP-017–AP-024). Dieses Bild erfindet nichts Neues; wo etwas offen ist, steht ein Verweis auf eine Q-Nummer in [open-questions.md](../../open-questions.md).
 
 *Fachbegriffe sind mit einem Halbsatz erklärt. „PD" markiert einen Weg, auf dem **personenbezogene Daten** (Name, Adresse, Rufnummer) fließen — jeder solche Weg braucht später in K9/DSFA eine Begründung.*
 
@@ -10,7 +10,7 @@
 
 ## 1. Gesamtbild
 
-**Konvention:** Durchgezogene Linie = im Piloten-Durchstich gebaut. Gestrichelt = kommt später. Kantenbeschriftung mit **PD** = auf diesem Weg fließen personenbezogene Daten.
+**Konvention:** Durchgezogene Linie = gehört zum Bauumfang des Piloten (ob schon gebaut, steht in §3, Spalte „Stand“). Gestrichelt = kommt erst nach dem Piloten. Kantenbeschriftung mit **PD** = auf diesem Weg fließen personenbezogene Daten.
 
 ```mermaid
 flowchart LR
@@ -21,23 +21,23 @@ flowchart LR
     direction TB
     voice["Modul voice - Webhook plus Function Calls"]
     intake["Modul intake - manuelle Annahme"]
-    printing["Modul printing - CloudPRNT und Bon-Layout"]
-    core["core - der Kern - Bestellung, Zustandsmaschine, Speisekarte, Preise, Event-Log"]
+    printing["Modul printing - Bon-Layout und Druckansteuerung - Weg offen AP-002"]
+    core["core - der Kern - Bestellung, Zustandsmaschine mit vier Enden, Bestellung aendern als neue Fassung, Kassieren, Schicht und Tagesabschluss, Speisekarte, Preise, Event-Log - Fassungen und Protokoll unveraenderlich"]
     voice --> core
     intake --> core
-    core --> printing
   end
 
   db[("PostgreSQL - eine Datenbank - tenant_id plus Row-Level-Security")]
-  annahme["Annahme-PWA im Laden - Tablet, Offline-Cache"]
-  printer["Star-Drucker im Laden - fragt den Server ab"]
+  annahme["Annahme-PWA im Laden - Tablet oder Android-Handgeraet, Offline-Cache"]
+  printer["Druckgeraet im Laden - Geraet und Weg offen bis AP-002"]
 
-  caller -->|"PD Sprache, Name, Adresse"| retell
+  caller -->|"PD Sprache, Name - Nummer kommt an AP-001 - Klingeldauer offen"| retell
   retell -->|"PD Function Calls z. B. create_order"| voice
-  core -->|"createOrder, Zustandswechsel"| db
+  core -->|"createOrder, Zustandswechsel, Kassendaten - in einer DB-Transaktion"| db
+  core -->|"nach Quittierung - Druckauftrag"| printing
   printing -->|"PD Bon mit Name, Adresse, Rufnummer"| printer
-  printer -.->|"CloudPRNT Polling - Drucker fragt alle paar Sekunden"| printing
   annahme <-->|"PD Bestellungen live per WebSocket"| core
+  annahme -->|"Quittierung - Zeit antippen - Ereignis"| core
 
   website["Website Astro - spaeter"]:::later
   fahrer["Fahrer-PWA - spaeter, ADR 0008"]:::later
@@ -58,16 +58,16 @@ flowchart LR
 | Anrufer im Telefonnetz | der Kunde, der anruft | Voice-Anbieter | ja |
 | Voice-Anbieter Retell | fremder Dienst, der den Anruf annimmt und mit der KI spricht; **hinter einem Adapter** (austauschbare Zwischenschicht), damit ein Anbieterwechsel den Kern nicht berührt | fluvo-Server (Modul `voice`) | ja |
 | fluvo-Server (Fastify) | ein einziges dauerlaufendes Programm — der **modulare Monolith**: ein Kern plus Module, die nur vom Kern abhängen | Datenbank, PWA, Drucker | — |
-| `core` (Kern) | das Herz: legt jede Bestellung über **einen** Befehl `createOrder` an, schaltet ihren Zustand weiter, kennt Speisekarte und Preise, schreibt jedes Ereignis unveränderlich ins Event-Log | Datenbank, Module | — |
+| `core` (Kern) | das Herz: legt jede Bestellung über **einen** Befehl `createOrder` an, schaltet ihren Zustand über eine Zustandsmaschine mit **vier Enden** weiter (geliefert, übergeben, ohne Bezahlung beendet, storniert — ADR 0015), ändert eine offene Bestellung als **neue Fassung** statt sie zu überschreiben (ADR 0022), führt **Kassieren am Tresen, Schicht und Tagesabschluss** als nur anfügbare Kassendaten (ADR 0023), kennt Speisekarte und Preise und schreibt jedes Ereignis unveränderlich ins Event-Log; **Fassungen und Ereignisprotokoll sind unveränderlich** (nur anfügen). Jeder Kern-Befehl läuft in **einer** Datenbank-Transaktion durch die Tür `withTenant` (ADR 0020) — ganz oder gar nicht, immer für genau ein Restaurant | Datenbank, Module | — |
 | Modul `voice` | nimmt die Rückmeldungen des Voice-Anbieters entgegen (Webhook = „der Fremddienst ruft fluvo zurück") und beantwortet dessen Function Calls (die KI fragt Preise/Adresse gegen die echte API ab) | Kern | ja |
 | Modul `intake` | die manuelle Annahme — ein Mensch tippt eine Bestellung ein, über **denselben** Kern-Befehl wie die KI | Kern | ja |
-| Modul `printing` | baut den Bon und bedient den Drucker per CloudPRNT | Drucker | ja |
+| Modul `printing` | baut den Bon und steuert das Druckgerät an; **wie** gedruckt wird, ist bis AP-002 offen (der Pilot hat kein Netzwerk-Drucker, sondern ein Android-Handgerät mit eingebautem Drucker) | Druckgerät | ja |
 | PostgreSQL | **eine** Datenbank für alle Restaurants; jede Zeile trägt `tenant_id`, und die Datenbank selbst sperrt fremde Mandanten aus (**Row-Level-Security**, kurz RLS = „Zeilen-Schutz in der DB") | Kern | ja (gespeichert) |
-| Annahme-PWA | die Weboberfläche im Laden auf einem Tablet (PWA = „installierbare Web-App", läuft auch kurz offline); zeigt Bestellungen live | Kern (per WebSocket = dauerhafte Live-Verbindung) | ja |
-| Star-Drucker | der Bondrucker; **er fragt den Server ab** (CloudPRNT-Polling), es läuft keine Software im Laden | Modul `printing` | ja (Bon) |
+| Annahme-PWA | die Weboberfläche im Laden auf einem Tablet oder dem Android-Handgerät des Piloten (PWA = „installierbare Web-App", läuft auch kurz offline); zeigt Bestellungen live und **quittiert** eine KI-Bestellung, indem die Annahme eine Zeit antippt — **erst diese Quittierung löst den Bon-Druck aus** (FA-06); von Hand angelegte Bestellungen gelten als sofort quittiert, nach 2 Minuten ohne Quittierung druckt der Bon als Notdruck | Kern (per WebSocket = dauerhafte Live-Verbindung) | ja |
+| Druckgerät | das Gerät, das den Bon ausgibt; **welches Gerät und welcher Weg** (eingebauter Drucker im Android-Handgerät, Netzwerk-Drucker per CloudPRNT oder Bluetooth) steht erst nach dem Test **AP-002** fest — CloudPRNT ist bis dahin nur eine [STACK]-Annahme | Modul `printing` | ja (Bon) |
 | Website, Fahrer-PWA, TSE, Zahlung | **später** (gestrichelt) — nicht Teil des ersten Durchstichs | Kern | teils |
 
-Offen an diesem Bild: der **Geocoder** (Dienst, der eine Adresse einer Zone zuordnet) fehlt im Stack und liegt im Anruf-Pfad → Q6. Die **Telefonie/Rufumleitung** zwischen Anrufer und Retell ist noch nicht getestet → Q1, Q15.
+Offen an diesem Bild: der **Geocoder** (Dienst, der eine Adresse einer Zone zuordnet) fehlt im Stack und liegt im Anruf-Pfad → Q6. Bei der **Telefonie/Rufumleitung** zwischen Anrufer und Retell ist seit AP-001 geklärt, dass die **Anrufernummer ankommt** (Sirat 2026-10-12); **Klingeldauer und Verhalten bei besetzt** bleiben offen → Q1, Q15. Das **Druckgerät** des Piloten ist ein Android-Handgerät mit eingebautem 58-mm-Drucker; Gerät und Druckweg entscheidet AP-002 → Q8.
 
 ---
 
@@ -88,7 +88,7 @@ Aus Briefing §4 übernommen. Diese Wahl ist **Arbeitsgrundlage [STACK]**, kein 
 | Website | **Astro**, ein Template, Domains über **Caddy** (Webserver, holt HTTPS-Zertifikate selbst) | Ein wartbares Muster für alle Restaurant-Websites statt vieler Einzelseiten. |
 | Online-Zahlung | **Mollie** oder **Stripe Checkout** (gehostete Zahlseite) | fluvo berührt nie Kartendaten — die Zahlung läuft auf der Seite des Anbieters (Q7). |
 | Voice | **Retell** hinter `VoiceProvider`-Adapter | Voice kaufen statt bauen; der Adapter macht einen Anbieterwechsel möglich, ohne den Kern umzubauen. |
-| Bon-Druck | **Star CloudPRNT** (Drucker fragt den Server ab) | Keine Software im Laden zu installieren und zu warten. |
+| Bon-Druck | **offen, AP-002** — Star CloudPRNT war die [STACK]-Annahme; der Pilot hat jedoch ein Android-Handgerät mit eingebautem 58-mm-Drucker, nicht den angenommenen Netzwerk-Drucker (AP-002) | Ziel bleibt „keine zu wartende Software im Laden"; welches Gerät und welcher Weg trägt, entscheidet der Test AP-002 (Q8). |
 | TSE (Kassen-Sicherung) | **fiskaly** per API, hinter `FiscalProvider`-Adapter | Cloud-TSE statt eigener Hardware; austauschbar. |
 | SaaS-Abrechnung | **Stripe Billing** mit Metern (nutzungsbasiert) | Rechnet die verbrauchten KI-Minuten automatisch ab. |
 | Hosting | **Hetzner (Deutschland)**, Docker, Deploy mit Coolify oder Kamal | EU-Hosting; Docker hält die Wahl „selbst betreiben oder Managed-Dienst" offen. |
@@ -103,28 +103,32 @@ Aus Briefing §4 übernommen. Diese Wahl ist **Arbeitsgrundlage [STACK]**, kein 
 
 Ziel des Durchstichs: **Anruf → Bestellung → gedruckter Bon** (Briefing §7). Der Fahrer-Teil kommt **nach** dem ersten Piloten (ADR [0008](../../decisions/0008-fahrer-teil-spaeter-zwei-bons.md)); der Internetausfall wird im Piloten mit Papier überbrückt, nicht mit der Warteschlange (ADR [0013](../../decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md)).
 
-| Repo-Baustein (Briefing §5.1) | Im Durchstich? | Rolle im Durchstich |
-|---|---|---|
-| `packages/core` | **ja** | Bestellung, Zustandsmaschine, Speisekarte, Preise, Event-Log, Entitlements — die nicht verhandelbare Grundlage. |
-| `packages/schemas` | **ja** | Die eine Definition jeder Datenform (Zod), von allen genutzt. |
-| `packages/db` | **ja** | Datenbankschema und Migrationen inkl. `tenant_id` + RLS; die Tabellen für später (`fiscal_transactions`, Teilzahlungen, Fahrer-Zuordnung) werden **schon jetzt angelegt**, bleiben im Piloten aber leer (K5, ADR 0008 Folgen). |
-| `modules/voice` | **ja** | Retell-Adapter, Function Calls, Minuten-Zählung — gegen die Sandbox (Testumgebung des Anbieters). |
-| `modules/printing` | **ja** | Bon-Druck über CloudPRNT; bei Lieferung **zwei Exemplare** (ADR 0008). |
-| `modules/intake` | **ja (minimal)** | Manuelle Annahme über denselben `createOrder`. |
-| `apps/api` | **ja** | Der Fastify-Server, der den Monolithen ausliefert. |
-| `apps/web-staff` | **ja (minimal)** | Nur die Annahme-Ansicht; Küche/Fahrer/Admin-Ansichten später. |
-| `modules/fiscal` | **später** | TSE-Anbindung als Code; die *Datenfelder* existieren aber ab Tag 1. Fiskalische Klärung → Q2 (Steuerberaterin, vor Pilotstart). |
-| `modules/billing` | **später** | SaaS-Abrechnung der fluvo-Kunden. |
-| `modules/driver` | **später** | Fahrer-App, eigene App nach dem Piloten (ADR 0008; berührt [FEST 17] → Q19). |
-| `apps/site` (Website) | **später** | Provisionsfreier Bestellkanal. |
-| Zahlung (`PaymentProvider`) | **später** | Online-Zahlung (Q7). |
-| `modules/privacy` | **später (Grundlage jetzt)** | Auskunft/Löschung per Rufnummer; die Datenklassen dafür stehen ab K5. |
+Gebaut wurde zuerst der **Kern** (ADR [0014](../../decisions/0014-vorgehen-durchstich-spur.md)/[0018](../../decisions/0018-agiles-arbeiten-kanban-review.md): in vorführbaren Scheiben), die **Kanäle** (Telefon, Druck, Annahme-Oberfläche) folgen.
+
+| Repo-Baustein (Briefing §5.1) | Im Durchstich? | Rolle im Durchstich | Stand 2026-10-12 |
+|---|---|---|---|
+| `packages/core` | **ja** | Bestellung, Zustandsmaschine, Speisekarte, Preise, Event-Log — die nicht verhandelbare Grundlage; Entitlements (Modul-Freischaltung je Restaurant) folgen später. | **gebaut** (AP-017–AP-024): Preise, Karte, `createOrder`, Zonen/Öffnung, Zustandsmaschine mit vier Enden, Ändern als Fassung, Kassieren/Schicht/Tagesabschluss. |
+| `packages/schemas` | **ja** | Die eine Definition jeder Datenform (Zod), von allen genutzt. | **gebaut** (AP-014, AP-017–AP-024). |
+| `packages/db` | **ja** | Datenbankschema und Migrationen inkl. `tenant_id` + RLS; die Tabellen für später (`fiscal_transactions`, Teilzahlungen, Fahrer-Zuordnung) sind ab K5/ADR 0008 **geplant, aber noch nicht angelegt** (Stand Migration 0007); sie kommen mit ihrer jeweiligen Scheibe. | **gebaut** (AP-017–AP-024): Migrationen 0000–0007, RLS; insgesamt 530 unit + 447 db Tests grün. |
+| `modules/voice` | **ja** | Retell-Adapter, Function Calls, Minuten-Zählung — gegen die Sandbox (Testumgebung des Anbieters). | **noch nicht begonnen** (hängt an AP-001/R1). |
+| `modules/printing` | **ja** | Bon-Druck; bei Lieferung **zwei Exemplare** (ADR 0008); ausgelöst durch die Quittierung an der Annahme (FA-06). | **noch nicht begonnen** (Druckweg offen bis AP-002/R2). |
+| `modules/intake` | **ja (minimal)** | Manuelle Annahme über denselben `createOrder`. | **noch nicht begonnen** (der Kern-Eingang `createOrder` steht). |
+| `apps/api` | **ja** | Der Fastify-Server, der den Monolithen ausliefert. | **nur `/health`-Platzhalter** (AP-014) — fachlich noch nicht begonnen. |
+| `apps/web-staff` | **ja (minimal)** | Nur die Annahme-Ansicht; Küche/Fahrer/Admin-Ansichten später. | **noch nicht begonnen**. |
+| `modules/fiscal` | **später** | TSE-Anbindung als Code; die *Datenfelder* existieren aber ab Tag 1. Fiskalische Klärung → Q2 (Steuerberaterin, vor Pilotstart). | später (unverändert). |
+| `modules/billing` | **später** | SaaS-Abrechnung der fluvo-Kunden. | später (unverändert). |
+| `modules/driver` | **später** | Fahrer-App, eigene App nach dem Piloten (ADR 0008; berührt [FEST 17] → Q19). | später (unverändert). |
+| `apps/site` (Website) | **später** | Provisionsfreier Bestellkanal. | später (unverändert). |
+| Zahlung (`PaymentProvider`) | **später** | Online-Zahlung (Q7). | später (unverändert). |
+| `modules/privacy` | **später (Grundlage jetzt)** | Auskunft/Löschung per Rufnummer; die Datenklassen dafür stehen ab K5. | später (unverändert). |
 
 ---
 
 ## 4. Wie es skaliert — ehrlich
 
 **Wichtigster Satz zuerst:** fluvo bleibt ein **modularer Monolith [FEST 1]** — eine Codebasis, eine Datenbank, ein Deployment. Skaliert wird durch **einen größeren Server, Lesekopien der Datenbank und mehr Instanzen derselben Codebasis** — **nicht** durch Microservices. Microservices sind für einen Solo-Gründer kein Weg: sie vervielfachen die beweglichen Teile, ohne bei diesem Lastprofil einen Nutzen zu bringen.
+
+Auch die **Nebenläufigkeit im Kern** (dass zwei Vorgänge sich nicht in die Quere kommen, etwa Storno und Tagesabschluss gleichzeitig) ist mit **Postgres-Bordmitteln** gelöst — Zeilensperren und ein kurzlebiger Advisory-Lock je Restaurant und Geschäftstag (ADR [0023](../../decisions/0023-tresen-zahlung-und-tagesabschluss-append-only.md)). Auch hier gilt: **kein zweites System** (kein Redis, kein Kafka).
 
 ### 4.1 Voraussetzung: Mandantentrennung ermöglicht Skalierung
 
@@ -175,15 +179,15 @@ Aus Briefing §4 und §6.
 
 Nichts davon wird hier entschieden — Verweise auf [open-questions.md](../../open-questions.md):
 
-- **Q1 · Rufumleitung / Telefonie:** Kommt die Anrufernummer an? Betrifft die Kante Anrufer → Retell. Test AP-001 (Termin 2026-09-25).
+- **Q1 · Rufumleitung / Telefonie (teilweise beantwortet):** Die **Anrufernummer kommt an** (AP-001, Sirat 2026-10-12) — die Stammkunden-Erkennung per Rufnummer bleibt möglich. **Offen:** Klingeldauer und Verhalten bei besetzt. Betrifft die Kante Anrufer → Retell.
 - **Q5 · Große Speisekarten im Voice-Prompt:** kann Größe, Kosten und Latenz treiben — Messung mit der echten Karte.
 - **Q6 · Geocoder für `validate_address`:** fehlt im Stack, liegt im Anruf-Pfad, ist ein neuer Unterauftragsverarbeiter (EU-Standort). Betrifft die Zone-Zuordnung.
 - **Q7 · Online-Zahlung:** Mollie oder Stripe — später, hinter `PaymentProvider`-Adapter.
-- **Q8 · Lokaler Bon-Druck ohne Internet:** Test AP-002; im Piloten sonst Nachdruck + handgeschriebener Zettel (ADR 0013).
+- **Q8 · Lokaler Bon-Druck ohne Internet:** Test AP-002; im Piloten sonst Nachdruck + handgeschriebener Zettel (ADR 0013). **Gerät des Piloten:** ein Android-Handgerät mit eingebautem 58-mm-Drucker (kein Netzwerk-Drucker) — Gerät und Druckweg entscheidet AP-002.
 - **Q9 · Kostenampel:** Was steckt in den 0,13 €/Min? Betrifft die Voice-Grenze in Abschnitt 4.3.
-- **Q11 · Login/Gerätebindung:** PIN/QR-Token, Gerätebindung — betrifft die Annahme-PWA.
-- **Q13 · Statuskette und Bestellarten:** die feste Kette passt noch nicht auf alle Bestellarten → K3 mit `architect`, berührt [FEST 2].
+- **Q11 / Q40 · Login und Rollenbindung an der HTTP-Grenze:** PIN/QR-Token und Gerätebindung betreffen die Annahme-PWA. Der gebaute Kern trägt **keine** Rollenbindung für Kassieren, Schicht und Abschluss (`recordCollection`/`beginShift`/`settleShift`, aus AP-024) — „wer darf kassieren/abschließen" muss die künftige **HTTP-/Geräte-Grenze** erzwingen (Rolle und Akteur serverseitig aus Sitzung + registriertem Gerät, nie aus dem Client). Die Inhaber-Gates für `confirmSettlement`/`closeBusinessDay` sind im Kern schon vorhanden.
 - **Q15 · KI außerhalb der Öffnungszeit vs. Rufumleitung:** deterministische Trennung, hängt an AP-001.
+- **Q50 · `createOrder` nach Tagesabschluss:** Was geschieht, wenn nach dem bewussten `closeBusinessDay` noch eine Bestellung für **genau diesen** Geschäftstag entsteht (später Tresen-Fall, Vorbestellung)? AP-024 prüft das nicht; Varianten (Ablehnung, nächster offener Tag, Wieder-Öffnen) → K6.
 - **Selbst betriebener Server vs. Managed-Dienst** (Briefing §8): Docker hält beides offen; Sirat entscheidet nach Betriebserfahrung.
 
 ---
@@ -191,6 +195,8 @@ Nichts davon wird hier entschieden — Verweise auf [open-questions.md](../../op
 ## Verknüpfungen
 
 - Quelle der Wahrheit: [briefing.md](../../briefing.md) §2 (feste Entscheidungen), §4 (Stack), §5 (Architektur).
-- Vorgehen dazu: ADR [0014](../../decisions/0014-vorgehen-durchstich-spur.md) (Durchstich-Spur).
-- Nächste Modelle: K3 [Zustandsmodell](zustand-bestellung.md), K5 Datenmodell (ER + Datenwörterbuch).
+- Vorgehen dazu: ADR [0014](../../decisions/0014-vorgehen-durchstich-spur.md) (Durchstich-Spur), [0018](../../decisions/0018-agiles-arbeiten-kanban-review.md) (Kanban/Scheiben).
+- Entscheidungen hinter dem gebauten Kern: ADR [0015](../../decisions/0015-zustandskette-bestellung-pilot.md) (Zustandskette), [0016](../../decisions/0016-drei-datenklassen.md) (Datenklassen), [0017](../../decisions/0017-werkzeug-grundlagen-monorepo.md) (Werkzeuge), [0019](../../decisions/0019-anpassbar-je-restaurant.md) (anpassbar je Restaurant), [0020](../../decisions/0020-abhaengigkeitsrichtung-core-db.md) (core → db, `withTenant`), [0021](../../decisions/0021-veraenderlicher-bestellkopf-spaltengrant.md) (veränderlicher Kopf als Projektion), [0022](../../decisions/0022-bestellung-aendern-fassungen-spaltengrant.md) (Ändern als Fassung), [0023](../../decisions/0023-tresen-zahlung-und-tagesabschluss-append-only.md) (Kassendaten append-only).
+- Abgenommene Modelle (2026-10-06): K3 [Zustandsmodell](zustand-bestellung.md) und der K5-Ausschnitt [Datenmodell](er-durchstich.md) (ER + Datenwörterbuch).
+- Druckweg und Quittierung: Anwendungsfall FA-06 (Bon-Druck); Gerätetest AP-002.
 - Zehn Regeln, die dieses Bild einhält: [CLAUDE.md](../../../CLAUDE.md).

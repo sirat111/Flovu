@@ -1,7 +1,7 @@
 # AP-001 · Risikotest Rufumleitung am Pilot-Anschluss
 
 - **Status:** freigegeben
-- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-09-21
+- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-10-12
 - **Herkunft:** Vorschlag Jarvis
 - **Roadmap-Schritt:** R1
 - **Entsteht Code?** nein
@@ -23,7 +23,7 @@ Klären, ob der Overflow-Modus („Rufumleitung bei Nichtmelden" auf die Nummer 
 ## Abnahmekriterien
 
 - [ ] Netzbetreiber und Anschlussart des Piloten sind bekannt
-- [ ] Testanruf mit Umleitung: Es ist dokumentiert, welche Rufnummer bei der Voice-Plattform ankommt (Anrufer oder Restaurant)
+- [x] Testanruf mit Umleitung: Es ist dokumentiert, welche Rufnummer bei der Voice-Plattform ankommt (Anrufer oder Restaurant) — **Angabe Sirat 2026-10-12: die Nummer des Anrufers kommt an** (mündlich, keine Messwerte; Details zum Test fehlen noch)
 - [ ] Gemessen, wie viele Sekunden der Anrufer klingeln hört, bis die KI abnimmt; kürzeste einstellbare Umleitungszeit notiert
 - [ ] Verhalten bei „besetzt" geprüft (greift die Umleitung auch dann?)
 - [ ] Ergebnis und Empfehlung als ADR-Entwurf; Q1 in `docs/open-questions.md` beantwortet oder mit klarem nächsten Schritt versehen

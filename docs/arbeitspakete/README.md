@@ -15,6 +15,7 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-12).
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
 | 1 | [AP-001](AP-001-rufumleitung-test.md) | Risikotest Rufumleitung am Pilot-Anschluss | freigegeben | R1 | nein | Risiko: kann die Telefonie-Anbindung kippen; Termin war 2026-09-25, Ergebnis fehlt — Begonnenes zuerst beenden | 2026-09-21 |
+| 3 | [AP-025](AP-025-whatsapp-klaerung.md) | WhatsApp als Bestellkanal: Abgleich Vault-Konzept ↔ Kern, Entscheidungsvorlage | freigegeben (pausiert) | — | nein | Risiko: Business Brain führt WhatsApp im MVP, Repo kennt es nicht; kippt Modulzuschnitt, Unterauftragsverarbeiter und kritischen Pfad (Meta-Verifizierung) | 2026-10-12 |
 | 4 | [AP-015](AP-015-kern-durchstich.md) | Kern-Durchstich: Bestellung anlegen, Zustandsmaschine, Event-Log, Mandantentrennung | vorgeschlagen | 1 | ja — Ansage steht aus | Nutzen: erstes fachliches Software-Inkrement; **Epic**, gebaut wird in den Scheiben AP-017 … AP-022 | 2026-10-06 |
 | 4.2 | [AP-018](AP-018-speisekarte-und-preisrechnung.md) | Scheibe 2: Speisekarte und Preisrechnung | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Nutzen: Preise rechnet nur Code (Regel 5) | 2026-10-06 |
 | 4.3 | [AP-019](AP-019-createorder-abholung.md) | Scheibe 3: createOrder — Abholbestellung als dünnster Durchstich | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Nutzen: erste echte Bestellung im Kern (Regel 3, ein Eingang) | 2026-10-06 |

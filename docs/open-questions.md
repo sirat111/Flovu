@@ -15,6 +15,9 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Teilweise beantwortet (Pilot-Termin 2026-09-25, nachgetragen 2026-10-06, Runde 65):** Durchgeführt mit **Plan B** (Umleitung bei Nichtmelden auf ein eigenes **Handy**, nicht auf die Plattform-Testnummer). Ergebnis: Die **Nummer des Anrufers kam vollständig an** — **aber nur mit Handy geprüft**; die Umleitung griff nach **ca. 5 Sekunden**. **Noch offen (→ AP-001 Stufe 2, zu Hause, ohne erneuten Pilot-Termin):** ob die **Voice-Plattform selbst** die Anrufernummer (`from_number`) genauso anzeigt; außerdem **nicht berichtet/offen:** kürzeste einstellbare Zeit, Besetzt-Umleitung, gleichzeitige Anrufe, der Alltag des Umschaltens (Testprotokoll D5) und **Telefonanbieter/Anschlussart** des Piloten. Details im Testprotokoll AP-001, Abschnitt „Ergebnis Termin 2026-09-25". Die Einstellbarkeit der Klingeldauer/des KI-Modus über Tastencodes ist in **FA-13** (Runde 65) ausgearbeitet, der Anbieter als Onboarding-Angabe in **FA-20**.
 **Wer:** Sirat + Netzbetreiber des Piloten; Rest über AP-001 Stufe 2.
 
+**Ergänzung 2026-10-12 (Durchgang K0, Angabe Sirat):** Beim Test am Pilot-Anschluss **kommt die Nummer des Anrufers an**. Damit ist der Kernpunkt beantwortet (Stammkunden-Erkennung am Telefon möglich). Offen bleiben Klingeldauer bis zur KI, Verhalten bei „besetzt“ und Netzbetreiber/Anschlussart → AP-001 bleibt offen für diese Reste.
+
+
 ### Q2 · TSE bei Internetausfall und Signaturzeitpunkt
 **Warum wichtig:** Küche und Bon sollen offline laufen, die Cloud-TSE braucht Internet. Offen: Ausfallregeln (Dokumentation, Hinweis auf dem Bon, Nachsignatur) und wann signiert wird — bei Bestellung oder bei Zahlung (bei Barzahlung an der Tür liegen beide auseinander). Ebenso: Online-Zahlungen, Trinkgeld.
 **Beide Wege offen halten:** `fiscal_transactions` mit Status `pending / signed / failed_outage`, verknüpft mit einem Event statt mit einem festen Bestellstatus.
