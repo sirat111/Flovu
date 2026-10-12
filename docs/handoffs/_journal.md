@@ -96,3 +96,9 @@ _Keine Übergabe-Notiz von heute gefunden — beim nächsten Mal /handoff ausfü
 - **AP-020 abgeschlossen** (Vorführung bestätigt, `30617b7`/`47c794b`, gepusht); **AP-021 (Extras, Aufpreise je Größe) fertig (geprüft)** — Plan, 22 Tests zuerst, Bau, 2 Prüfrunden (0 Blocker, 1 echter Befund: locale-abhängige Snapshot-Sortierung behoben), Phase 5 grün (253 unit + 247 db), Vorführung `pnpm demo:ap021` bestätigt; Code `39cf786`.
 - Entscheidungen Sirat: `price_missing` statt 0 €, Duplikate ablehnen, max 10 Extras, Aufpreis erbt Steuersatz (S1-Frage in Q2). Kein Pilot-Stand ohne UI. AP-001/AP-002 bleiben wie sie sind.
 - Nächste Scheibe: AP-022 (Zustandsmaschine).
+
+## 2026-10-12 · Zweig feat/ap-024-business-day-closing · Sitzung eec22693
+
+- Notiz: [2026-10-12-ap024-tagesabschluss-abschluss.md](2026-10-12-ap024-tagesabschluss-abschluss.md)
+- **AP-024 (Abschluss je Mitarbeiter und Tagesabschluss) fertig (geprüft)** — Vorführung `pnpm demo:ap024` bestätigt, Prüfstand erneut grün (530 unit + 447 db), Code-Commit `936dcd0`. Doku-Nachzug durch `doc-updater`/`code-erklaerer`; Doku-Commit und Push warten auf Ansage. Keine neuen Entscheidungen (ADR 0023 trägt).
+- Offen: Rollenbindung an der HTTP-Grenze (Q11/Q40), WhatsApp-Klär-AP, Steuerberaterin Q2, Pilot-Feedback seit drei Scheiben fällig → nächste Scheibe zeigbar wählen.

@@ -46,6 +46,14 @@ fiscal_transactions.status:  pending → signed
 - Aufbewahrung 10 Jahre. DSGVO-Löschung entfernt oder pseudonymisiert den Personenbezug; der Beleg bleibt. Deshalb stehen Name, Rufnummer, Adresse nicht in diesen Tabellen, sondern nur ein Verweis auf `customers`.
 - Backups und Exporte gehören zur Aufbewahrung — täglich, Wiederherstellung getestet.
 
+## Stand im Code (AP-024, ADR 0023, 2026-10-12)
+
+- Kassenfakten sind **append-only Zeilen**: `order_collections` (Kassiervorgang bar/Gutschein), `cash_settlements` (Abschluss je Schicht) + getrennter `cash_settlement_confirmations`-Fakt (gemeldet → bestätigt), `business_day_closings`. `fluvo_app` nur `SELECT, INSERT`.
+- **Zahlungsstand nie als Parameter vom Aufrufer:** `cancelOrder`/`amendOrder` leiten „bezahlt?" serverseitig aus dem persistierten Kassen-Fakt ab (`payment_recorded` ist aus den Eingaben entfernt).
+- **Soll rechnet der Server** aus den Kassen-Fakten der Schicht (deterministisch, Regel 5) — der gemeldete Betrag wird nie zum Soll.
+- **Advisory-Lock** (`pg_advisory_xact_lock`) je (Tenant, Geschäftstag) beim Tagesabschluss und im Endzustands-Storno gegen das Rennen Storno ↔ Abschluss.
+- Eine **Schicht gehört zum Geschäftstag ihres Beginns** (`business_date` aus `started_at` mit `business_day_cutoff`); Soll je Schicht über `shift_id`, nicht per Zeitfenster.
+
 ## DSFinV-K
 
 Der Export ist eine Ableitung aus dem Datenmodell, kein Nachgedanke. Beim Entwurf jeder Kassentabelle prüfen, ob die nötigen Angaben vorhanden sind: Kassen-/Geräte-ID, Bon-Nummer fortlaufend je Kasse, Zeitpunkte, Positionen mit eingefrorenem Text/Preis/Steuersatz, Zahlarten, Storno-Kennzeichen, TSE-Daten, Kassenabschluss. Genaue Feldliste aus der aktuellen DSFinV-K-Spezifikation — nicht aus dem Gedächtnis.

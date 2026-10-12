@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-08 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-12 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen. Beantwortete Fragen bekommen ein ✅ in der Überschrift, das Datum und einen Verweis auf das ADR — sie werden nicht gelöscht.
 
@@ -39,6 +39,8 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Ergänzung 2026-10-06 (AP-020, S1):** Aus der Realisierung der Lieferung kommt eine fertig formulierte Steuerberaterin-Frage hinzu: **Welcher Steuersatz gilt für die Liefergebühr?** Folgt sie als **Nebenleistung der Hauptleistung** (bei gemischten Sätzen in einer Bestellung also anteilig), und muss die **enthaltene USt der Gebühr je Beleg gespeichert** werden (wie `order_items.tax_cents`)? AP-020 speichert die Gebühr (`orders.delivery_fee_cents`) als **reinen Betrag ohne Steueraufteilung**; die Steuerspalten (`delivery_fee_tax_rate`/`_tax_cents`) kämen später **additiv per Migration** ohne Neuberechnung. Bis zur Antwort wird so gebaut.
 
 **Ergänzung 2026-10-07 (AP-021, S1):** Aus der Realisierung der Extras kommt eine fertig formulierte Steuerberaterin-Frage hinzu: **Welcher Steuersatz gilt für den Aufpreis eines Extras?** fluvo rechnet ihn als Teil der Position: `line_total = (Einzelpreis + Σ Aufpreise) × Menge`, die enthaltene USt (`order_items.tax_cents`) auf den ganzen Zeilenbetrag mit dem **Steuersatz des Artikels**. Ist das richtig, auch wenn ein Extra für sich einem anderen Satz unterläge (z. B. Getränke-Zusatz zu einer 7-%-Speise)? Muss der Aufpreis je Extra mit eigenem Satz und eigener USt im Beleg stehen (dann Modelländerung: `options_snapshot` um `tax_rate`/`tax_cents` je Extra)? Bauannahme bis zur Antwort: Aufpreis erbt den Satz der Position (von Sirat am 2026-10-07 als Bauentscheidung bestätigt, keine steuerliche Entscheidung).
+
+**Ergänzung 2026-10-12 (AP-024):** Die **Kassendaten** liegen jetzt als **append-only Fakten** vor (ADR 0023): `order_collections` (Kassier-Fakt je Bestellung, bar/Gutschein), `cash_settlements` (Abschluss je Schicht) + `cash_settlement_confirmations` (Bestätigungs-Fakt) und `business_day_closings` (Tagesabschluss). `fluvo_app` darf auf diesen Tabellen nur `SELECT, INSERT` (kein `UPDATE`/`DELETE`). Der **TSE-Signaturzeitpunkt** (Bestellung vs. Zahlung), `payments`/`fiscal_transactions`, Karte und der fiskalische Storno bleiben **unverändert offen** — AP-024 nimmt sie nicht vorweg (kein fixer `paid`-Status; der Kassen-Fakt ist an ein Ereignis gebunden).
 
 **Wer:** **eigene** Steuerberaterin von fluvo (nicht die des Piloten — Pilot hat keine), **vor Pilotstart**. Sirat beauftragt/leitet weiter.
 
@@ -99,6 +101,7 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 ### Q11 · Login-Details für Küche und Fahrer
 **Warum wichtig:** PIN bzw. QR-Token sind gesetzt; offen sind Gerätebindung, Sperre nach Fehlversuchen, Gültigkeit des QR-Tokens (Vorschlag: bis „Geliefert", an Schicht gebunden, statt echtem Einmal-Token — sonst scheitert der zweite Scan nach App-Neustart).
 **2026-09-22 (Runde 43):** Inhaber-Zugang auch vom Handy → Gerätebindung des Inhaber-Handys, Absicherung durch `security-reviewer` zu klären.
+**Ergänzung 2026-10-12 (AP-024):** Die Kern-Befehle `settleShift`/`recordCollection`/`beginShift` tragen **keine Rollenbindung** — „wer darf kassieren/abschließen/Schicht beginnen" muss die künftige **HTTP-/Geräte-Grenze** erzwingen (Gerät + PIN der kassierenden Person). Die **Inhaber-Gates** für `confirmSettlement` und `closeBusinessDay` sind im Kern bereits vorhanden. `security-reviewer`-Sollte aus AP-024 (Phase 5), zusammen mit Q40.
 **Wer:** Sirat nach Vorschlag.
 
 ### Q12 · Original des Briefings
@@ -312,6 +315,7 @@ Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte A
 **Warum wichtig:** Die Karten-Befehle bekommen `role` (Rechte-Guard) und `actor` (Audit) **als Eingabe hereingereicht**; AP-018 trennt beide (Rolle ≠ Akteur) und hat per Warnkommentar festgehalten, dass **weder `role` noch `actor` je aus Client-Eingaben** stammen dürfen. Es gibt aber **noch keine Authentifizierung** — woher `role`/`actor` im Betrieb kommen (Sitzung → Nutzer/Gerät → Rolle), ist offen und wird in **K9 / FA-19 (Schicht beginnen) / FA-20 (Onboarding)** festgelegt.
 **Ergänzung 2026-10-08 (AP-022):** Die Kern-Befehle `advanceOrder`/`cancelOrder` nehmen `role` (`owner | annahme`) und `actor` weiter **als serverseitige Eingabe** (reine Rechtefunktion `mayCancel`); AP-022 hat keine HTTP-Grenze gebaut. **Folgeaufgabe für die künftige Route:** ein Test muss nachweisen, dass `role` (und `actor`) **aus der authentifizierten Sitzung** stammen und ein im **Client-Body** mitgeschicktes `role`/`actor` **ignoriert** wird — sonst könnte ein Client sich selbst zum Inhaber erklären und aus einem Endzustand stornieren (`security-reviewer`-Hinweis AP-022, Phase 5).
 **Ergänzung 2026-10-08 (AP-023):** Auch die neuen Kern-Befehle `amendOrder` und `recordReprintDecision` nehmen `role`/`actor` **als serverseitige Eingabe**; `amendOrder` zusätzlich **`payment_recorded`** (das Merkmal, das über die Änderbarkeit entscheidet — `mayAmend`). AP-023 hat keine HTTP-Grenze gebaut. **Folgeaufgabe für die künftige Route (wie bei AP-022):** `role`, `actor` **und** `payment_recorded` müssen **serverseitig** aus der authentifizierten Sitzung bzw. dem Zahlungsstand gesetzt werden, ein im **Client-Body** mitgeschicktes `role`/`actor`/`payment_recorded` wird **ignoriert** — sonst könnte ein Client eine Änderung an einer bereits bezahlten Bestellung erzwingen oder sich die Reprint-Entscheidung zuschreiben (`security-reviewer`-Hinweis AP-023, Phase 5).
+**Ergänzung 2026-10-12 (AP-024):** Die neuen Kassen-Befehle `settleShift`/`recordCollection`/`beginShift` tragen im Kern **keine Rollenbindung** — „wer darf kassieren/abschließen/Schicht beginnen" muss die künftige **HTTP-/Geräte-Grenze** erzwingen (`role`/`actor` serverseitig aus Sitzung + registriertem Gerät, nie aus dem Client-Body). Die **Inhaber-Gates** für `confirmSettlement` und `closeBusinessDay` sind im Kern vorhanden. `security-reviewer`-Sollte aus AP-024 (Phase 5), zusammen mit Q11.
 **Beide Wege offen halten:** `role`/`actor` immer serverseitig aus der authentifizierten Sitzung ableiten, nie aus dem Request-Body (wie der Tenant, Skill `fluvo-multi-tenant`).
 **Wer:** Sirat / `architect`, in **K9 / FA-19 / FA-20**.
 
@@ -371,3 +375,12 @@ Q49 ist in AP-022 (Scheibe 6, Phase 5, 2026-10-08) als **Folgeaufgabe** entstand
 **Warum wichtig:** Die Kern-Befehle liefern typisierte Ergebnis-Unionen, aber **uneinheitlich definiert**: `createOrder` (AP-019) führt sein `CreateOrderResult` als **reinen TypeScript-Typ**, die neuen Befehle `advanceOrder`/`cancelOrder` (AP-022) führen `AdvanceOrderResult`/`CancelOrderResult` als **Zod-Schema** (mit `z.infer`). Beide Wege funktionieren, aber zwei Konventionen für dieselbe Sache erschweren das Lesen und die nächste Scheibe. Ergebnisse werden an der Grenze **nicht** erneut geparst (sie entstehen im Kern, nicht als Eingabe) — ein Zod-Schema ist dafür streng genommen nicht nötig; umgekehrt gibt ein Schema eine zentrale, eine-Definition-je-Datenform-Fassung. **Kleine Entscheidungsvorlage:** eine Konvention wählen (reiner TS-Typ **oder** Zod-Schema für Ergebnis-Unionen) und die Abweichler bei nächster Berührung angleichen.
 **Beide Wege offen halten:** Entscheidung zentral; die bestehende Form nicht einzeln umbauen, bevor die Konvention feststeht.
 **Wer:** Entwicklung / `architect` / `type-design-analyzer`, bei der nächsten Arbeit an den Kern-Befehlen (AP-023).
+
+---
+
+Q50 ist in AP-024 (Scheibe 8, Plan Phase 1 / ADR 0023 Punkt 11, 2026-10-12) als **K6-Frage** entstanden — ein offener Punkt, keine Entscheidung.
+
+### Q50 · Verhalten von `createOrder` für einen bereits geschlossenen Geschäftstag
+**Warum wichtig:** Mit AP-024 kann ein Geschäftstag per `closeBusinessDay` bewusst geschlossen werden (`business_day_closings`, `unique (tenant_id, business_date)`). Offen ist, was passiert, wenn danach noch eine Bestellung für **genau diesen** `business_date` entsteht — etwa ein spät nachgetragener Tresen-Fall oder eine Vorbestellung, deren Fälligkeit in einen bereits geschlossenen Tag fällt. AP-024 löst das **nicht**: `createOrder` prüft `business_day_closings` nicht und der Advisory-Lock sichert nur Storno/Änderung ↔ Tagesabschluss, nicht die Neuanlage. Varianten: Ablehnung (`day_closed`), Zuordnung zum nächsten offenen Tag, oder Wieder-Öffnen des Tages mit Protokoll.
+**Beide Wege offen halten:** `orders.business_date` wird bei Anlage fest aus der Fälligkeit gesetzt; eine spätere Prüfung gegen `business_day_closings` ist additiv möglich, ohne das Datenmodell zu brechen.
+**Wer:** Entwicklung / `architect` / Sirat, in **K6** (zusammen mit dem Ereignis-Katalog).

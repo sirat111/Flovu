@@ -10,7 +10,7 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **0 von höchstens 2** (Stand 2026-10-08).
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-12).
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
@@ -22,7 +22,7 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-08).
 | 4.5 | [AP-021](AP-021-varianten-extras-aufpreise.md) | Scheibe 5: Größen, Extras und Aufpreise je Größe | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-07 | Nutzen: echte Speisekarte des Piloten abbildbar (Runden 54–55) | 2026-10-07 |
 | 4.6 | [AP-022](AP-022-zustandsmaschine-endzustaende.md) | Scheibe 6: Zustandsmaschine und Endzustände | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-08 | Notwendigkeit: Regel 4, Schwund und Storno getrennt auswertbar | 2026-10-08 |
 | 4.7 | [AP-023](AP-023-bestellung-aendern.md) | Scheibe 7: Bestellung ändern — Positionen, Bestellart, Fassungen | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-08 | Notwendigkeit: Änderungen sind Alltag (FA-11); Modell steht seit Runde 57, Bau nach den Scheiben 1–6 | 2026-10-08 |
-| 4.8 | [AP-024](AP-024-tagesabschluss-tresen.md) | Scheibe 8: Abschluss je Mitarbeiter und Tagesabschluss | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: Tresen-Geld und Tagesabschluss sind im Piloten Alltag; AP-022 liest `business_day_closings` nur | 2026-10-06 |
+| 4.8 | [AP-024](AP-024-tagesabschluss-tresen.md) | Scheibe 8: Abschluss je Mitarbeiter und Tagesabschluss | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-08 | Notwendigkeit: Tresen-Geld und Tagesabschluss sind im Piloten Alltag; AP-022 liest `business_day_closings` nur | 2026-10-12 |
 | 5 | [AP-002](AP-002-drucker-test.md) | Druck auf dem Annahme-Gerät: Entscheidungsvorlage und Gerätetest | freigegeben | R2 | nein | Risiko: Der Pilot hat **keinen Star-Netzwerkdrucker**, sondern ein Android-Handgerät mit eingebautem 58-mm-Drucker — kippt den [STACK]-Druckweg CloudPRNT | 2026-10-06 |
 | 7 | [AP-016](AP-016-cockpit-durchlaufzeit.md) | Cockpit: Durchlaufzeit und WIP-Limit anzeigen | vorgeschlagen | — | ja — Ansage steht aus (Cockpit) | Nutzen: Fluss sichtbar machen (Kanban KP3); klein, aber nicht dringlich | 2026-10-06 |
 | 8 | [AP-006](AP-006-gespraechsdesign.md) | Konzept K4: Gesprächsdesign der KI | vorgeschlagen | K4 | nein | Notwendigkeit: K4 entsteht mit der Voice-Scheibe (ADR 0014 Stufe 2) | 2026-09-18 |
