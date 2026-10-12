@@ -4,7 +4,8 @@ import { OPEN_STATES, type OrderStatus } from '@fluvo/schemas';
 // DB-frei. Eine Aenderung (`order.amended`) ist NUR zulaessig, solange die Bestellung offen (`received`)
 // UND keine Zahlung erfasst ist; sonst „nicht aenderbar". Das Recht haengt — wie beim Storno — am
 // abgeleiteten Zustand und am Merkmal „Zahlung erfasst", NICHT an `status = 'received'` verdrahtet.
-// `payment_recorded` wird hereingereicht (nicht persistiert, wie bei `mayCancel`).
+// `payment_recorded` wird hereingereicht — seit B3 (ADR 0023 Punkt 2) leitet der Kern es aus
+// `order_collections` ab (wie bei `mayCancel`); diese reine Regel bleibt unveraendert.
 export interface AmendRightInput {
   readonly status: OrderStatus;
   readonly payment_recorded: boolean;

@@ -11,6 +11,7 @@ import {
   type OrderStatus,
 } from '@fluvo/schemas';
 import { mayAmend } from './amend-right.js';
+import { cashCollectionExists } from './collection-fact.js';
 import { resolveDeliveryTerms } from './delivery-terms.js';
 import type { Clock, IdSource } from './menu-item-commands.js';
 import { resolveOrderLines } from './order-lines.js';
@@ -334,7 +335,10 @@ export async function amendOrder(
     };
   }
 
-  if (mayAmend({ status: from, payment_recorded: data.payment_recorded }) === 'not_amendable') {
+  // Zahlungsstand serverseitig ableiten (B3, ADR 0023 Punkt 2): existiert eine Kassierung dieser
+  // Bestellung (unter der gehaltenen `FOR UPDATE`-Sperre)? `mayAmend` (Boolean-Eingang) bleibt unveraendert.
+  const paymentRecorded = await cashCollectionExists(tx, data.order_id);
+  if (mayAmend({ status: from, payment_recorded: paymentRecorded }) === 'not_amendable') {
     return { ok: false, error: 'not_amendable' };
   }
 

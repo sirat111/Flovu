@@ -1,8 +1,11 @@
 import {
   advanceOrder,
   amendOrder,
+  beginShift,
   cancelOrder,
   createOrder,
+  recordCollection,
+  type BeginShiftResult,
   type CreateOrderResult,
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
@@ -81,7 +84,7 @@ describe('amendOrder — guard: only received + unpaid is amendable', () => {
     });
   }
 
-  function amend(orderId: string, paymentRecorded: boolean) {
+  function amend(orderId: string) {
     return withTenant(tenant.id, (tx) =>
       amendOrder(
         tx,
@@ -90,7 +93,6 @@ describe('amendOrder — guard: only received + unpaid is amendable', () => {
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `amend-guard-op-${randomUUID()}`,
-          payment_recorded: paymentRecorded,
           items: [{ item_id: itemId, variant_id: variantId, quantity: 2 }],
         },
         deps,
@@ -98,11 +100,36 @@ describe('amendOrder — guard: only received + unpaid is amendable', () => {
     );
   }
 
-  it('T31/K3-T25: amending a received order WITH recorded payment -> not_amendable, nothing changed', async () => {
+  // REFORMULIERT (B3, ADR 0023 Punkt 8): „received mit erfasster Zahlung" ist seit der Ableitung des
+  // Zahlungsstands aus `order_collections` NICHT mehr darstellbar — eine Kassierung fuehrt die Bestellung
+  // nach `handed_over` (die „bezahltes Mitnehmen in received"-Variante kommt erst mit der Zahlart-
+  // Scheibe). K3-T25 „Aenderung nach erfasster Zahlung abgelehnt" wird daher ueber eine echte Kassierung
+  // geprueft: kassiert (→ handed_over) → `amendOrder` → `not_amendable`.
+  it('K3-T25: amending after a recorded collection (handed_over) -> not_amendable, nothing changed', async () => {
     const orderId = await makeReceivedOrder();
-    const result = await amend(orderId, true);
+    const userId = randomUUID();
+    const shift = await withTenant<BeginShiftResult>(tenant.id, (tx) =>
+      beginShift(tx, { user_id: userId, device_id: null, actor: ANNAHME }, deps),
+    );
+    if (!shift.ok) throw new Error(`setup beginShift failed: ${shift.error}`);
+    const collected = await withTenant(tenant.id, (tx) =>
+      recordCollection(
+        tx,
+        {
+          order_id: orderId,
+          shift_id: shift.shift_id,
+          collected_by: userId,
+          cash_cents: 795,
+          voucher_cents: 0,
+          actor: ANNAHME,
+        },
+        deps,
+      ),
+    );
+    if (!collected.ok) throw new Error(`setup recordCollection failed: ${collected.error}`);
+    const result = await amend(orderId);
     expect(result).toEqual({ ok: false, error: 'not_amendable' });
-    expect(await headOf(orderId)).toEqual({ status: 'received', current_revision: 1 });
+    expect(await headOf(orderId)).toEqual({ status: 'handed_over', current_revision: 1 });
     expect(await amendedCount(orderId)).toBe(0);
   });
 
@@ -150,14 +177,13 @@ describe('amendOrder — guard: only received + unpaid is amendable', () => {
           role: 'owner',
           actor: OWNER,
           reason: 'kunde_abgesagt',
-          payment_recorded: false,
         },
         deps,
       ),
     );
 
     for (const orderId of [delivered, handedOver, endedUnpaid, cancelled]) {
-      const result = await amend(orderId, false);
+      const result = await amend(orderId);
       expect(result).toEqual({ ok: false, error: 'not_amendable' });
       expect(await amendedCount(orderId)).toBe(0);
     }

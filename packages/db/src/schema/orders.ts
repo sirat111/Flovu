@@ -66,6 +66,8 @@ export const orders = pgTable(
     unique('orders_tenant_id_id_uq').on(t.tenantId, t.id),
     // Offene Bestellungen je Tenant (Annahme-Liste, Tagesabschluss-Sperre ueber OPEN_STATES).
     index('orders_tenant_status_idx').on(t.tenantId, t.status),
+    // Faelligkeit je Geschaeftstag (Tagesabschluss „heute faellig in received", AP-024 Review 6).
+    index('orders_tenant_business_date_idx').on(t.tenantId, t.businessDate),
     check(
       'orders_status_ck',
       sql`status in ('received', 'delivered', 'handed_over', 'ended_unpaid', 'cancelled')`,

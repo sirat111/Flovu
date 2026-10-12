@@ -87,7 +87,6 @@ describe('amendOrder honours tenant isolation (B cannot amend A)', () => {
           role: 'annahme',
           actor: STAFF_B,
           idempotency_key: `amend-iso-op-${randomUUID()}`,
-          payment_recorded: false,
           items: [{ item_id: itemA, variant_id: variantA, quantity: 5 }],
         },
         deps,

@@ -9,12 +9,16 @@ import {
 } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// AP-022, Migration 0005, architect-Entscheidung 4 ([FEST 6]): Die Tabelle `business_day_closings`
-// (Tagesabschluss je `(tenant_id, business_date)`) wird jetzt nach K5 angelegt. AP-022 LIEST sie nur
-// (Storno aus Endzustand nur bis zum Abschluss) — das Schreiben kommt mit der Tagesabschluss-Scheibe.
-// Daher: RLS ENABLE **und** FORCE, `fluvo_app` nur SELECT (INSERT/UPDATE/DELETE → 42501),
-// Zwei-Tenant-Isolation, und ohne gesetzten Tenant keine Zeile. Rot aus dem richtigen Grund, solange
-// Migration 0005 die Tabelle/RLS/Grants nicht angelegt hat.
+// ANFORDERUNG GEAENDERT, ADR 0023 (AP-024, 2026-10-08). Frueher (AP-022, Migration 0005): die Tabelle
+// `business_day_closings` wird angelegt, aber nur GELESEN — `fluvo_app` hatte NUR SELECT. Mit der
+// Tagesabschluss-Scheibe SCHREIBT der Inhaber nun den Abschluss: `fluvo_app` bekommt zusaetzlich INSERT
+// (die Tabelle bleibt append-only — UPDATE/DELETE weiterhin verboten). Dieser Test ist deshalb mit
+// Begruendung UMFORMULIERT: er erwartet jetzt SELECT **und** INSERT und ein erfolgreiches Laufzeit-INSERT.
+//
+// ROT AUS DEM RICHTIGEN GRUND: Der INSERT-Grant kommt erst mit der AP-024-Migration (Phase 3). Bis
+// dahin hat `fluvo_app` kein INSERT (has_table_privilege('INSERT') = false) und ein Laufzeit-INSERT
+// scheitert mit 42501 — genau diese beiden „jetzt erlaubt"-Erwartungen sind rot. RLS ENABLE+FORCE,
+// Zwei-Tenant-Isolation, kein Zugriff ohne Tenant und die UPDATE/DELETE-Sperre bleiben gruen.
 
 const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
 
@@ -80,9 +84,11 @@ describe('business_day_closings table, RLS and grants (fluvo_app)', () => {
     return res.rows[0]?.has ?? false;
   }
 
-  it('grants fluvo_app SELECT only (no INSERT/UPDATE/DELETE)', async () => {
+  it('grants fluvo_app SELECT AND INSERT but never UPDATE/DELETE (AP-024: Tagesabschluss writes, append-only)', async () => {
     expect(await priv('SELECT')).toBe(true);
-    expect(await priv('INSERT')).toBe(false);
+    // AP-024: der Inhaber schreibt den Tagesabschluss → INSERT jetzt erlaubt (rot bis Phase 3).
+    expect(await priv('INSERT')).toBe(true);
+    // Append-only: nie Aendern/Loeschen (bleibt gruen).
     expect(await priv('UPDATE')).toBe(false);
     expect(await priv('DELETE')).toBe(false);
   });
@@ -109,14 +115,34 @@ describe('business_day_closings is read-only and tenant-isolated at runtime (flu
     if (migrator) await migrator.end().catch(() => {});
   });
 
-  it('denies INSERT at runtime (SQLSTATE 42501)', async () => {
+  it('allows INSERT of a closing at runtime (AP-024: Tagesabschluss writes; rot bis Phase 3)', async () => {
+    // Anderer Geschaeftstag als der Seed (DATE), damit die Unique (tenant_id, business_date) nicht greift.
     await expect(
       runAsTenant(app, tenantA.id, () =>
         app.query(
           `insert into business_day_closings (id, tenant_id, business_date, closed_by, closed_at)
-           values ($1, $2, current_date, $3, now())`,
+           values ($1, $2, '2026-10-07'::date, $3, now())`,
           [randomUUID(), tenantA.id, randomUUID()],
         ),
+      ),
+    ).resolves.toBeDefined();
+  });
+
+  it('still denies UPDATE at runtime (SQLSTATE 42501 — append-only)', async () => {
+    await expect(
+      runAsTenant(app, tenantA.id, () =>
+        app.query(
+          `update business_day_closings set closed_at = now() where business_date = $1::date`,
+          [DATE],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('still denies DELETE at runtime (SQLSTATE 42501 — append-only)', async () => {
+    await expect(
+      runAsTenant(app, tenantA.id, () =>
+        app.query(`delete from business_day_closings where business_date = $1::date`, [DATE]),
       ),
     ).rejects.toMatchObject({ code: '42501' });
   });
@@ -128,8 +154,10 @@ describe('business_day_closings is read-only and tenant-isolated at runtime (flu
       );
       return res.rows;
     });
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.tenant_id).toBe(tenantA.id);
+    // Nach dem Laufzeit-INSERT oben kann A mehr als einen Abschluss haben — maßgeblich ist, dass JEDE
+    // sichtbare Zeile A gehoert und KEINE B (Mandantentrennung), nicht die genaue Anzahl.
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+    expect(rows.every((r) => r.tenant_id === tenantA.id)).toBe(true);
     expect(rows.some((r) => r.tenant_id === tenantB.id)).toBe(false);
   });
 

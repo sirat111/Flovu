@@ -7,9 +7,11 @@ import { UserRoleSchema } from './user-role.js';
 
 // Eingabe des Kern-Befehls `cancelOrder` (AP-022, Plan B1) — eigener, protokollierter Storno-Pfad
 // (K3, FA-11). Pflicht-Grund aus der festen Storno-Grundliste (Basis; Verweisform nimmt der Befehl
-// NICHT an), optionaler Freitext ≤ 200 (nur bei `sonstiges`, das prueft der Kern), das Rechte-Merkmal
-// `payment_recorded` (nicht persistiert — architect-Entscheidung 3) und ein optionaler
-// `idempotency_key`. `.strict()`; Rolle und Akteur getrennt und serverseitig (Muster menu-commands.ts).
+// NICHT an), optionaler Freitext ≤ 200 (nur bei `sonstiges`, das prueft der Kern) und ein optionaler
+// `idempotency_key`. Der Zahlungsstand ist KEIN Eingabefeld mehr (B3, ADR 0023 Punkt 2): der Kern
+// leitet ihn serverseitig aus `order_collections` unter der `FOR UPDATE`-Sperre ab — ein vom Client
+// gemeldetes `payment_recorded` wird vom strikten Schema abgelehnt. `.strict()`; Rolle und Akteur
+// getrennt und serverseitig (Muster menu-commands.ts).
 
 export const CancelOrderInputSchema = z
   .object({
@@ -18,7 +20,6 @@ export const CancelOrderInputSchema = z
     actor: ActorSchema,
     reason: CancelReasonSchema,
     note: z.string().min(1).max(MAX_END_REASON_NOTE_LENGTH).optional(),
-    payment_recorded: z.boolean(),
     idempotency_key: z
       .string()
       .min(1)

@@ -5,7 +5,9 @@ import {
   type CancelOrderInput,
   type CancelOrderResult,
 } from '@fluvo/schemas';
+import { cashCollectionExists } from './collection-fact.js';
 import { mayCancel } from './cancel-right.js';
+import { closingLockKey } from './closing-lock.js';
 import { checkEndReason } from './end-reason-rule.js';
 import type { Clock, IdSource } from './menu-item-commands.js';
 import { writeTransition } from './order-state-write.js';
@@ -20,12 +22,17 @@ import { canTransition } from './order-transitions.js';
 //  3. Uebergang `… → cancelled` einordnen (`canTransition`): schon storniert → `{ changed:false }`
 //     (Doppelklick wirkungslos, kein Fehler — K3); aus einem anderen Ende (`ended_unpaid`) →
 //     `invalid_transition` (nie stumm); sonst weiter.
-//  4. Storno-Recht (`mayCancel`, Merkmal „Zahlung erfasst"/Endzustand): nicht diese Rolle → `forbidden`.
-//  5. Pflichtgrund-Regel (`checkEndReason`): `reklamation` nur Inhaber aus Endzustand; Freitext nur
+//  4. Zahlungsstand SERVERSEITIG ableiten (B3, ADR 0023 Punkt 2): existiert eine Kassierung dieser
+//     Bestellung in `order_collections` (unter der gehaltenen `FOR UPDATE`-Sperre)? Der Client meldet
+//     `payment_recorded` nicht mehr. `mayCancel` (Boolean-Eingang) bleibt unveraendert.
+//  5. Storno-Recht (`mayCancel`, Merkmal „Zahlung erfasst"/Endzustand): nicht diese Rolle → `forbidden`.
+//  6. Pflichtgrund-Regel (`checkEndReason`): `reklamation` nur Inhaber aus Endzustand; Freitext nur
 //     bei `sonstiges` → sonst `invalid_reason`.
-//  6. Storno aus Endzustand nur bis zum Tagesabschluss: `business_day_closings` (nur gelesen, RLS
-//     filtert den Tenant) → vorhanden → `day_closed` (nie stumm).
-//  7. Status bedingt auf `cancelled` + genau ein `order.cancelled` (`writeTransition`); Freitext
+//  7. Storno aus Endzustand nur bis zum Tagesabschluss: VOR der Pruefung `pg_advisory_xact_lock` auf
+//     (Tenant, Geschaeftstag) (ADR 0023 Punkt 6) — serialisiert gegen `closeBusinessDay`, das denselben
+//     Schluessel haelt. Danach `business_day_closings` ERNEUT lesen (schliesst die Read-Committed-Luecke):
+//     vorhanden → `day_closed` (nie stumm). RLS filtert den Tenant.
+//  8. Status bedingt auf `cancelled` + genau ein `order.cancelled` (`writeTransition`); Freitext
 //     getrennt. `deps` ungenutzt (seq/id vom Event-Writer, occurred_at von der DB).
 
 export async function cancelOrder(
@@ -54,12 +61,16 @@ export async function cancelOrder(
   if (check === 'already_in_target') return { ok: true, status: 'cancelled', changed: false };
   if (check === 'invalid') return { ok: false, error: 'invalid_transition', from, to: 'cancelled' };
 
+  // Zahlungsstand serverseitig ableiten (B3): existiert eine Kassierung dieser Bestellung? Unter der
+  // oben gehaltenen `FOR UPDATE`-Sperre konsistent (ADR 0023 Punkt 2).
+  const paymentRecorded = await cashCollectionExists(tx, data.order_id);
+
   // Ab hier ist der Uebergang strukturell erlaubt (from ∈ received/delivered/handed_over) → `mayCancel`
   // liefert nur noch `allowed`/`forbidden`.
   const right = mayCancel({
     role: data.role,
     status: from,
-    payment_recorded: data.payment_recorded,
+    payment_recorded: paymentRecorded,
   });
   if (right === 'forbidden') return { ok: false, error: 'forbidden' };
 
@@ -73,10 +84,26 @@ export async function cancelOrder(
   // `reason_required` ist hier unerreichbar (das Schema verlangt den Grund); nur `invalid_reason` bleibt.
   if (verdict !== 'ok') return { ok: false, error: 'invalid_reason' };
 
-  // Storno aus einem Endzustand nur bis zum Tagesabschluss des Faelligkeitstags (K3/Runde 56).
-  // Vergleich reines SQL (gelesener Faelligkeitstag gegen die Abschluesse des Tenants); ein Abschluss
-  // eines ANDEREN Tenants sperrt nicht (RLS filtert den Tenant-Kontext).
+  // Storno aus einem Endzustand nur bis zum Tagesabschluss des Faelligkeitstags (K3/Runde 56, ADR 0023
+  // Punkt 6). Advisory-Lock auf (Tenant, Geschaeftstag) VOR der Pruefung — serialisiert gegen
+  // `closeBusinessDay`; danach `business_day_closings` erneut lesen (kein Abschluss kann sich zwischen
+  // Pruefung und Commit schieben). Ein Abschluss eines ANDEREN Tenants sperrt nicht (RLS).
+  //
+  // Sperr-Reihenfolge (deadlockfrei): Hier wird zuerst die Bestellzeile (FOR UPDATE, oben) und DANN der
+  // Advisory-Lock genommen; `closeBusinessDay` nimmt zuerst den Advisory-Lock und DANN `FOR UPDATE` auf
+  // die OFFENEN (`OPEN_STATES`) Bestellungen. Die Zeilen-Mengen sind DISJUNKT — Storno hier laeuft nur
+  // aus einem ENDzustand (delivered/handed_over), der Abschluss sperrt nur OFFENE Zeilen —, also kann
+  // keine Transaktion auf eine Zeile warten, die die andere haelt; es entsteht kein Zyklus.
   if (from === 'delivered' || from === 'handed_over') {
+    const tenantRes = await tx.execute<{ tid: string }>(
+      sql`select current_setting('app.tenant_id') as tid`,
+    );
+    const tid = tenantRes.rows[0]?.tid;
+    if (tid === undefined) throw new Error('cancelOrder: app.tenant_id nicht gesetzt');
+    // Derselbe Schluessel wie `closeBusinessDay` (closingLockKey) → beide serialisieren auf (Tenant, Tag).
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${closingLockKey(tid, row.business_date)}, 0))`,
+    );
     const closed = await tx.execute(
       sql`select 1 from business_day_closings where business_date = ${row.business_date}::date`,
     );

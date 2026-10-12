@@ -50,6 +50,13 @@
       "when": 1791474909250,
       "tag": "0006_lucky_spiral",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791487070264,
+      "tag": "0007_useful_groot",
+      "breakpoints": true
     }
   ]
 }

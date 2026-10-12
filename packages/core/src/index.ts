@@ -83,6 +83,31 @@ export type {
   ReprintDecisionResult,
 } from '@fluvo/schemas';
 
+// AP-024 — Abschluss je Mitarbeiter und Tagesabschluss (Tresen): reine Regeln und Kern-Befehle
+export { hasCashDiscrepancy } from './settlement-rules.js';
+export { shiftBusinessDate } from './shift-business-date.js';
+export { closingLockKey } from './closing-lock.js';
+export { beginShift } from './begin-shift.js';
+export { recordCollection } from './record-collection.js';
+export { settleShift } from './settle-shift.js';
+export { confirmSettlement } from './confirm-settlement.js';
+export { closeBusinessDay } from './close-business-day.js';
+export { listUnclosedBusinessDays, countEndReasonsByActor } from './business-day-reads.js';
+export type {
+  BeginShiftInput,
+  BeginShiftResult,
+  RecordCollectionInput,
+  RecordCollectionResult,
+  SettleShiftInput,
+  SettleShiftResult,
+  ConfirmSettlementInput,
+  ConfirmSettlementResult,
+  CloseBusinessDayInput,
+  CloseBusinessDayResult,
+  UnclosedBusinessDay,
+  EndReasonActorCount,
+} from '@fluvo/schemas';
+
 // Eingabe-Typen der Kern-Befehle stammen aus @fluvo/schemas (eine Definition je Datenform) und
 // werden hier zur Bequemlichkeit weitergereicht.
 export type {

@@ -118,7 +118,6 @@ describe('amendOrder — order-type switch to delivery respects the total cap on
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `limit-op-${randomUUID()}`,
-          payment_recorded: false,
           order_type: 'delivery',
           delivery_address: ADDRESS,
         },

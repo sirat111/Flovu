@@ -3,8 +3,9 @@ import { type OrderStatus, type UserRole } from '@fluvo/schemas';
 // Storno-Recht (AP-022, K3-Sonderfall, fluvo-core-domain). Reine Funktion, DB-frei. Das Recht haengt
 // am Merkmal „Zahlung erfasst", NICHT am Zustand: Die Annahme storniert frei, solange `received` und
 // KEINE Zahlung erfasst ist; sobald eine Zahlung erfasst ist ODER die Bestellung in einem Endzustand
-// steht, storniert nur der Inhaber. `payment_recorded` wird hereingereicht (nicht persistiert,
-// architect-Entscheidung 3).
+// steht, storniert nur der Inhaber. `payment_recorded` wird hereingereicht — seit B3 (ADR 0023 Punkt 2)
+// leitet der Kern es aus `order_collections` ab (Existenz einer Kassierung) und reicht es hier herein;
+// diese reine Regel bleibt unveraendert (nur die Herkunft des Booleans wechselte).
 export interface CancelRightInput {
   readonly role: UserRole;
   readonly status: OrderStatus;

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 // AP-022, Plan B1: Eingabe des Kern-Befehls `cancelOrder` (eigener, protokollierter Storno-Pfad).
-// `.strict()`, Pflicht-Grund aus der Storno-Grundliste, optionaler Freitext ≤ 200, das
-// Rechte-Merkmal `payment_recorded` (nicht persistiert — architect-Entscheidung 3) und ein
-// optionaler `idempotency_key`. Rolle und Akteur getrennt (Muster menu-commands.ts). Verhaltenstest
-// an der Schemagrenze. Rot aus dem richtigen Grund, solange `@fluvo/schemas` das Schema nicht hat.
+// `.strict()`, Pflicht-Grund aus der Storno-Grundliste, optionaler Freitext ≤ 200 und ein optionaler
+// `idempotency_key`. Rolle und Akteur getrennt (Muster menu-commands.ts). Verhaltenstest an der
+// Schemagrenze.
+//
+// B3 (ADR 0023 Punkt 2): `payment_recorded` ist KEIN Eingabefeld mehr — der Kern leitet den
+// Zahlungsstand serverseitig aus `order_collections` ab. Dass ein mitgegebenes `payment_recorded`
+// abgelehnt und das Fehlen akzeptiert wird, prueft `payment-recorded-removed.test.ts`.
 import { CancelOrderInputSchema } from '@fluvo/schemas';
 
 // Erfundene, erkennbar unechte IDs.
@@ -15,7 +18,6 @@ const base = {
   role: 'owner',
   actor: ACTOR,
   reason: 'kunde_abgesagt',
-  payment_recorded: false,
 } as const;
 
 describe('CancelOrderInputSchema', () => {
@@ -37,12 +39,6 @@ describe('CancelOrderInputSchema', () => {
     expect(CancelOrderInputSchema.safeParse({ ...base, note: 'x'.repeat(201) }).success).toBe(
       false,
     );
-  });
-
-  it('requires payment_recorded (the right is bound to it)', () => {
-    const { payment_recorded, ...withoutPayment } = base;
-    void payment_recorded;
-    expect(CancelOrderInputSchema.safeParse(withoutPayment).success).toBe(false);
   });
 
   it('requires a reason', () => {

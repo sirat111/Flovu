@@ -1,4 +1,11 @@
-import { amendOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import {
+  amendOrder,
+  beginShift,
+  createOrder,
+  recordCollection,
+  type BeginShiftResult,
+  type CreateOrderResult,
+} from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -161,7 +168,6 @@ describe('amendOrder — order-type switch recomputes delivery terms, no status 
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `ts-op-${randomUUID()}`,
-          payment_recorded: false,
           order_type: 'pickup',
         },
         deps,
@@ -191,7 +197,6 @@ describe('amendOrder — order-type switch recomputes delivery terms, no status 
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `ts-op-${randomUUID()}`,
-          payment_recorded: false,
           order_type: 'delivery',
           delivery_address: ADDRESS_IN_ZONE,
         },
@@ -229,7 +234,6 @@ describe('amendOrder — order-type switch recomputes delivery terms, no status 
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `ts-op-${randomUUID()}`,
-          payment_recorded: false,
           order_type: 'delivery',
           delivery_address: { ...ADDRESS_IN_ZONE, postal_code: OUT_OF_ZONE },
         },
@@ -245,8 +249,31 @@ describe('amendOrder — order-type switch recomputes delivery terms, no status 
     expect(await amendedPayloads(orderId)).toHaveLength(0);
   });
 
-  it('K3-T10/FA-11-T26: switching order type after recorded payment is rejected (not_amendable)', async () => {
+  // REFORMULIERT (B3, ADR 0023 Punkt 8): „erfasste Zahlung in received" ist nicht mehr darstellbar —
+  // eine Kassierung fuehrt die Bestellung nach `handed_over`. K3-T10 „Bestellartwechsel nach Zahlung
+  // abgelehnt" wird daher ueber eine echte Kassierung geprueft (→ handed_over → not_amendable).
+  it('K3-T10/FA-11-T26: switching order type after a recorded collection (handed_over) is rejected (not_amendable)', async () => {
     const orderId = await makePickup();
+    const userId = randomUUID();
+    const shift = await withTenant<BeginShiftResult>(tenant.id, (tx) =>
+      beginShift(tx, { user_id: userId, device_id: null, actor: ANNAHME }, deps),
+    );
+    if (!shift.ok) throw new Error(`setup beginShift failed: ${shift.error}`);
+    const collected = await withTenant(tenant.id, (tx) =>
+      recordCollection(
+        tx,
+        {
+          order_id: orderId,
+          shift_id: shift.shift_id,
+          collected_by: userId,
+          cash_cents: 795,
+          voucher_cents: 0,
+          actor: ANNAHME,
+        },
+        deps,
+      ),
+    );
+    if (!collected.ok) throw new Error(`setup recordCollection failed: ${collected.error}`);
     const result = await withTenant(tenant.id, (tx) =>
       amendOrder(
         tx,
@@ -255,7 +282,6 @@ describe('amendOrder — order-type switch recomputes delivery terms, no status 
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `ts-op-${randomUUID()}`,
-          payment_recorded: true,
           order_type: 'delivery',
           delivery_address: ADDRESS_IN_ZONE,
         },

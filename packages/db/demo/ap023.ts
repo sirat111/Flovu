@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
   amendOrder,
+  beginShift,
   createMenuItem,
   createOrder,
+  recordCollection,
   type AmendOrderInput,
+  type BeginShiftResult,
   type CreateOrderInput,
 } from '@fluvo/core';
 import { sql } from 'drizzle-orm';
@@ -234,7 +237,6 @@ async function main(): Promise<void> {
       role: 'annahme',
       actor: ANNAHME,
       idempotency_key: `demo-amend-${randomUUID()}`,
-      payment_recorded: false,
       order_type: 'pickup',
       items: [{ item_id: pizza.itemId, variant_id: variantId, quantity: 3 }],
     };
@@ -310,7 +312,6 @@ async function main(): Promise<void> {
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `demo-min-op-${randomUUID()}`,
-          payment_recorded: false,
           // Eine Pizza (8,50 €) liegt unter dem Mindestbestellwert der Zone (15,00 €).
           items: [{ item_id: pizza.itemId, variant_id: variantId, quantity: 1 }],
         },
@@ -345,6 +346,28 @@ async function main(): Promise<void> {
       ),
     );
     if (!paidOrder.ok) throw new Error(`Bestellung nicht angelegt: ${paidOrder.error}`);
+    // B3 (ADR 0023): „bezahlt" = „kassiert". Eine Kassierung führt die Bestellung nach handed_over;
+    // der Zahlungsstand wird aus order_collections abgeleitet (kein Client-Flag mehr).
+    const demoCollector = randomUUID();
+    const demoShift = await withTenant<BeginShiftResult>(restaurant.id, (tx) =>
+      beginShift(tx, { user_id: demoCollector, device_id: null, actor: ANNAHME }, deps),
+    );
+    if (!demoShift.ok) throw new Error(`Schicht nicht eröffnet: ${demoShift.error}`);
+    const paidCollection = await withTenant(restaurant.id, (tx) =>
+      recordCollection(
+        tx,
+        {
+          order_id: paidOrder.order_id,
+          shift_id: demoShift.shift_id,
+          collected_by: demoCollector,
+          cash_cents: 1000,
+          voucher_cents: 0,
+          actor: ANNAHME,
+        },
+        deps,
+      ),
+    );
+    if (!paidCollection.ok) throw new Error(`Kassierung fehlgeschlagen: ${paidCollection.error}`);
     const afterPay = await withTenant(restaurant.id, (tx) =>
       amendOrder(
         tx,
@@ -353,7 +376,6 @@ async function main(): Promise<void> {
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `demo-afterpay-${randomUUID()}`,
-          payment_recorded: true,
           items: [{ item_id: pizza.itemId, variant_id: variantId, quantity: 2 }],
         },
         deps,

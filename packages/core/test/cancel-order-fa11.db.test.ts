@@ -1,4 +1,12 @@
-import { advanceOrder, cancelOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import {
+  advanceOrder,
+  beginShift,
+  cancelOrder,
+  createOrder,
+  recordCollection,
+  type BeginShiftResult,
+  type CreateOrderResult,
+} from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -74,6 +82,33 @@ describe('FA-11 cancellation cases map onto the existing cancelOrder (regression
     return orderId;
   }
 
+  // Kassiert eine Bestellung (→ handed_over + append-only order_collections). Seit B3 (ADR 0023 Punkt 8)
+  // ist „bezahlt" gleichbedeutend mit „kassiert" — eine erfasste Zahlung in `received` gibt es nicht mehr.
+  async function makeCollected(ctx: Ctx): Promise<string> {
+    const orderId = await makeReceived(ctx);
+    const userId = randomUUID();
+    const shift = await withTenant<BeginShiftResult>(ctx.tenantId, (tx) =>
+      beginShift(tx, { user_id: userId, device_id: null, actor: ANNAHME }, deps),
+    );
+    if (!shift.ok) throw new Error(`setup beginShift failed: ${shift.error}`);
+    const collected = await withTenant(ctx.tenantId, (tx) =>
+      recordCollection(
+        tx,
+        {
+          order_id: orderId,
+          shift_id: shift.shift_id,
+          collected_by: userId,
+          cash_cents: 795,
+          voucher_cents: 0,
+          actor: ANNAHME,
+        },
+        deps,
+      ),
+    );
+    if (!collected.ok) throw new Error(`setup recordCollection failed: ${collected.error}`);
+    return orderId;
+  }
+
   async function businessDateOf(ctx: Ctx, orderId: string): Promise<string> {
     return runAsTenant(migrator, ctx.tenantId, async () => {
       const res = await migrator.query<{ business_date: string }>(
@@ -96,19 +131,17 @@ describe('FA-11 cancellation cases map onto the existing cancelOrder (regression
     });
   }
 
-  it('FA-11-T6: annahme cannot cancel after payment (forbidden), owner can', async () => {
+  // REFORMULIERT (B3, ADR 0023 Punkt 8): „nach erfasster Zahlung" = „nach einer Kassierung". Eine
+  // Kassierung fuehrt die Bestellung nach `handed_over` (ein bezahltes `received` ist nicht mehr
+  // darstellbar — kommt mit der Zahlart-Scheibe). FA-11-T6/T7 pruefen das Storno-Recht an der kassierten,
+  // also `handed_over`-Bestellung: die Annahme darf aus dem Endzustand nicht stornieren, der Inhaber schon.
+  it('FA-11-T6: annahme cannot cancel a collected (handed_over) order (forbidden), owner can', async () => {
     const ctx = await freshContext('T6');
-    const orderId = await makeReceived(ctx);
+    const orderId = await makeCollected(ctx);
     const asAnnahme = await withTenant(ctx.tenantId, (tx) =>
       cancelOrder(
         tx,
-        {
-          order_id: orderId,
-          role: 'annahme',
-          actor: ANNAHME,
-          reason: 'kunde_abgesagt',
-          payment_recorded: true,
-        },
+        { order_id: orderId, role: 'annahme', actor: ANNAHME, reason: 'reklamation' },
         deps,
       ),
     );
@@ -117,32 +150,20 @@ describe('FA-11 cancellation cases map onto the existing cancelOrder (regression
     const asOwner = await withTenant(ctx.tenantId, (tx) =>
       cancelOrder(
         tx,
-        {
-          order_id: orderId,
-          role: 'owner',
-          actor: OWNER,
-          reason: 'kunde_abgesagt',
-          payment_recorded: true,
-        },
+        { order_id: orderId, role: 'owner', actor: OWNER, reason: 'reklamation' },
         deps,
       ),
     );
     expect(asOwner).toEqual({ ok: true, status: 'cancelled', changed: true });
   });
 
-  it('FA-11-T7: owner cancels after payment with a reason -> ok', async () => {
+  it('FA-11-T7: owner cancels a collected (handed_over) order with a reason -> ok', async () => {
     const ctx = await freshContext('T7');
-    const orderId = await makeReceived(ctx);
+    const orderId = await makeCollected(ctx);
     const result = await withTenant(ctx.tenantId, (tx) =>
       cancelOrder(
         tx,
-        {
-          order_id: orderId,
-          role: 'owner',
-          actor: OWNER,
-          reason: 'fehleingabe',
-          payment_recorded: true,
-        },
+        { order_id: orderId, role: 'owner', actor: OWNER, reason: 'reklamation' },
         deps,
       ),
     );
@@ -160,7 +181,6 @@ describe('FA-11 cancellation cases map onto the existing cancelOrder (regression
           role: 'owner',
           actor: OWNER,
           reason: 'reklamation',
-          payment_recorded: false,
         },
         deps,
       ),
@@ -180,7 +200,6 @@ describe('FA-11 cancellation cases map onto the existing cancelOrder (regression
           role: 'owner',
           actor: OWNER,
           reason: 'reklamation',
-          payment_recorded: false,
         },
         deps,
       ),

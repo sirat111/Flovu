@@ -14,9 +14,10 @@ import { UserRoleSchema } from './user-role.js';
 // ADR 0022). Eine Aenderung tauscht/ergaenzt Positionen und/oder wechselt die Bestellart; der Server
 // rechnet neu und legt eine neue Fassung an (nichts ueberschrieben). KEIN Statuswechsel.
 //
-// `idempotency_key` ist PFLICHT (dieselbe Aenderung zweimal → eine Fassung, FA-11-T13). `payment_recorded`
-// ist das hereingereichte Rechte-/Aenderbarkeits-Merkmal (nicht persistiert — wie bei cancelOrder,
-// ADR 0022). `items`/`order_type` sind optional: reine Positionsaenderung, reiner Bestellartwechsel
+// `idempotency_key` ist PFLICHT (dieselbe Aenderung zweimal → eine Fassung, FA-11-T13). Der
+// Zahlungsstand ist KEIN Eingabefeld mehr (B3, ADR 0023 Punkt 2): der Kern leitet ihn serverseitig aus
+// `order_collections` unter der `FOR UPDATE`-Sperre ab — ein vom Client gemeldetes `payment_recorded`
+// wird vom strikten Schema abgelehnt. `items`/`order_type` sind optional: reine Positionsaenderung, reiner Bestellartwechsel
 // oder beides. Die Adresse (Klasse a) ist NUR beim Wechsel zu `delivery` erlaubt und dort Pflicht —
 // modelliert als Union dreier STRIKTER Varianten (architect-Entscheidung 7: Union statt superRefine):
 //  (a) ohne `order_type` (keine Adresse),
@@ -34,7 +35,6 @@ const AmendOrderBaseShape = {
   role: UserRoleSchema,
   actor: ActorSchema,
   idempotency_key: z.string().min(1).max(MAX_IDEMPOTENCY_KEY_LENGTH).regex(IDEMPOTENCY_KEY_PATTERN),
-  payment_recorded: z.boolean(),
   // Neue Positions-Fassung (dieselbe Form wie createOrder). Optional: ein reiner Bestellartwechsel
   // kopiert die bestehenden Positionen (ADR 0022 Punkt 8). `.readonly()` wie bei createOrder.
   items: z.array(CreateOrderItemSchema).min(1).max(MAX_ORDER_POSITIONS).readonly().optional(),

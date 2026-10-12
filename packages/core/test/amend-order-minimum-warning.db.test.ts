@@ -100,7 +100,6 @@ describe('amendOrder — below minimum order warns but still saves (FA-11-T17/T1
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `min-op-${randomUUID()}`,
-          payment_recorded: false,
           items: [{ item_id: itemId, variant_id: variantId, quantity }],
         },
         deps,
@@ -151,7 +150,6 @@ describe('amendOrder — below minimum order warns but still saves (FA-11-T17/T1
       role: 'annahme' as const,
       actor: ANNAHME,
       idempotency_key: key,
-      payment_recorded: false,
       items: [{ item_id: itemId, variant_id: variantId, quantity: 2 }],
     };
     const first = await withTenant(tenant.id, (tx) => amendOrder(tx, input, deps));
@@ -192,7 +190,6 @@ describe('amendOrder — below minimum order warns but still saves (FA-11-T17/T1
       role: 'annahme' as const,
       actor: ANNAHME,
       idempotency_key: key,
-      payment_recorded: false,
       items: [{ item_id: itemId, variant_id: variantId, quantity: 2 }],
     };
     const first = await withTenant(tenant.id, (tx) => amendOrder(tx, input, deps));

@@ -5,10 +5,9 @@ import { describe, expect, it } from 'vitest';
 // `delivery` Pflicht-`delivery_address`. Ergebnis-Union mit `warnings` (Literal-Union) und fester
 // Fehlermenge.
 //
-// ROT AUS DEM RICHTIGEN GRUND: `AmendOrderInputSchema` ist in Phase 2 ein Stub (`z.never()`) — die
-// echte strikte/diskriminierte Validierung fehlt noch. Deshalb sind die „akzeptiert …"-Faelle unten
-// rot (eine gueltige Aenderungs-Eingabe wird noch nicht erkannt). Phase 3 baut die echte Form, dann
-// werden sie gruen und die „lehnt … ab"-Faelle bleiben gruen.
+// B3 (ADR 0023 Punkt 2): `payment_recorded` ist KEIN Eingabefeld mehr — der Kern leitet den
+// Zahlungsstand serverseitig aus `order_collections` ab. Dass ein mitgegebenes `payment_recorded`
+// abgelehnt und das Fehlen akzeptiert wird, prueft `payment-recorded-removed.test.ts`.
 import {
   AmendOrderErrorSchema,
   AmendOrderInputSchema,
@@ -28,7 +27,6 @@ const base = {
   role: 'annahme',
   actor: ACTOR,
   idempotency_key: 'amend-dev-1',
-  payment_recorded: false,
 } as const;
 
 describe('AmendOrderInputSchema — accepts the valid amend shapes (red until Phase 3 builds it)', () => {

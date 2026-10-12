@@ -1,4 +1,12 @@
-import { advanceOrder, cancelOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import {
+  advanceOrder,
+  beginShift,
+  cancelOrder,
+  createOrder,
+  recordCollection,
+  type BeginShiftResult,
+  type CreateOrderResult,
+} from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -79,6 +87,33 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
     return orderId;
   }
 
+  // Kassiert die Bestellung (→ handed_over + append-only order_collections). Seit B3 ist „bezahlt" =
+  // „kassiert"; der Zahlungsstand wird daraus abgeleitet (ADR 0023 Punkt 2/8).
+  async function makeCollectedOrder(ctx: Ctx): Promise<string> {
+    const orderId = await makeReceivedOrder(ctx);
+    const userId = randomUUID();
+    const shift = await withTenant<BeginShiftResult>(ctx.tenantId, (tx) =>
+      beginShift(tx, { user_id: userId, device_id: null, actor: ANNAHME }, deps),
+    );
+    if (!shift.ok) throw new Error(`setup beginShift failed: ${shift.error}`);
+    const collected = await withTenant(ctx.tenantId, (tx) =>
+      recordCollection(
+        tx,
+        {
+          order_id: orderId,
+          shift_id: shift.shift_id,
+          collected_by: userId,
+          cash_cents: 795,
+          voucher_cents: 0,
+          actor: ANNAHME,
+        },
+        deps,
+      ),
+    );
+    if (!collected.ok) throw new Error(`setup recordCollection failed: ${collected.error}`);
+    return orderId;
+  }
+
   // business_date als TEXT lesen (ein pg-`date` wuerde als JS-Date in der lokalen Zeitzone beim
   // toISOString um einen Tag verrutschen). `::text` liefert exakt 'YYYY-MM-DD'.
   async function businessDateOf(tenantId: string, orderId: string): Promise<string> {
@@ -134,7 +169,6 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
           role: 'annahme',
           actor: ANNAHME,
           reason: 'kunde_abgesagt',
-          payment_recorded: false,
         },
         deps,
       ),
@@ -147,42 +181,34 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
     expect(cancelled?.payload).toMatchObject({ from: 'received', reason_code: 'kunde_abgesagt' });
   });
 
-  it('T6: annahme cancelling received WITH recorded payment -> forbidden, no change', async () => {
+  // REFORMULIERT (B3, ADR 0023 Punkt 8): „received mit erfasster Zahlung" ist nicht mehr darstellbar —
+  // eine Kassierung fuehrt die Bestellung nach `handed_over` (der Zahlungsstand wird aus
+  // `order_collections` abgeleitet, nicht als Flag geglaubt). Das Storno-Recht „nach Zahlung" wird
+  // daher an der kassierten, also `handed_over`-Bestellung geprueft.
+  it('T6: annahme cancelling a collected (handed_over) order -> forbidden, no change', async () => {
     const ctx = await freshContext('T6b');
-    const orderId = await makeReceivedOrder(ctx);
+    const orderId = await makeCollectedOrder(ctx);
     const result = await withTenant(ctx.tenantId, (tx) =>
       cancelOrder(
         tx,
-        {
-          order_id: orderId,
-          role: 'annahme',
-          actor: ANNAHME,
-          reason: 'kunde_abgesagt',
-          payment_recorded: true,
-        },
+        { order_id: orderId, role: 'annahme', actor: ANNAHME, reason: 'reklamation' },
         deps,
       ),
     );
     expect(result).toEqual({ ok: false, error: 'forbidden' });
-    expect(await statusOf(ctx.tenantId, orderId)).toBe('received');
+    expect(await statusOf(ctx.tenantId, orderId)).toBe('handed_over');
     expect((await eventsOf(ctx.tenantId, orderId)).some((e) => e.type === 'order.cancelled')).toBe(
       false,
     );
   });
 
-  it('T6: owner cancelling received WITH recorded payment -> ok', async () => {
+  it('T6: owner cancelling a collected (handed_over) order -> ok', async () => {
     const ctx = await freshContext('T6c');
-    const orderId = await makeReceivedOrder(ctx);
+    const orderId = await makeCollectedOrder(ctx);
     const result = await withTenant(ctx.tenantId, (tx) =>
       cancelOrder(
         tx,
-        {
-          order_id: orderId,
-          role: 'owner',
-          actor: OWNER,
-          reason: 'kunde_abgesagt',
-          payment_recorded: true,
-        },
+        { order_id: orderId, role: 'owner', actor: OWNER, reason: 'reklamation' },
         deps,
       ),
     );
@@ -202,7 +228,6 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
           role: 'owner',
           actor: OWNER,
           reason: 'reklamation',
-          payment_recorded: false,
         },
         deps,
       ),
@@ -226,7 +251,6 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
           role: 'owner',
           actor: OWNER,
           reason: 'reklamation',
-          payment_recorded: false,
         },
         deps,
       ),
@@ -245,7 +269,6 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
           role: 'owner',
           actor: OWNER,
           reason: 'reklamation',
-          payment_recorded: false,
         },
         deps,
       ),
@@ -268,7 +291,6 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
           role: 'annahme',
           actor: ANNAHME,
           reason: 'reklamation',
-          payment_recorded: false,
         },
         deps,
       ),
@@ -288,7 +310,6 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
           role: 'annahme',
           actor: ANNAHME,
           reason: 'kunde_abgesagt',
-          payment_recorded: false,
         },
         deps,
       ),
@@ -302,7 +323,6 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
           role: 'owner',
           actor: OWNER,
           reason: 'reklamation',
-          payment_recorded: false,
         },
         deps,
       ),
@@ -326,7 +346,6 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
           role: 'annahme',
           actor: ANNAHME,
           reason: 'kunde_abgesagt',
-          payment_recorded: false,
           idempotency_key: key,
         },
         deps,
@@ -340,7 +359,6 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
           role: 'annahme',
           actor: ANNAHME,
           reason: 'kunde_abgesagt',
-          payment_recorded: false,
           idempotency_key: key,
         },
         deps,
@@ -363,7 +381,6 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
           role: 'owner',
           actor: OWNER,
           reason: 'reklamation',
-          payment_recorded: false,
         },
         deps,
       ),

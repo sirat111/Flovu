@@ -14,6 +14,10 @@ import { ActorSchema } from './actor.js';
 // `to_total_cents`). Die enge Payload-Form schreibt der jeweilige Kern-Befehl (amendOrder/
 // recordReprintDecision) — `OrderEventInputSchema.payload` bleibt (wie fuer alle Ereignisarten) das
 // generische, personenfreie JSON-Objekt.
+// AP-024 (FA-16, ADR 0023 Punkt 5/7): der Tagesabschluss (`business_day.closed`, ohne Bestellbezug —
+// `order_id`/`seq` null, Payload `{business_date, closing_id}`) und die Inhaber-Bestaetigung eines
+// Mitarbeiter-Abschlusses (`counter.settlement_confirmed`, Payload personenfrei: settlement_id,
+// shift_id, self_confirmed, closed_with_discrepancy, Betraege — NIE `comment`/`discrepancy_reason`).
 export const OrderEventTypeSchema = z.enum([
   'order.created',
   'order.delivered',
@@ -22,6 +26,8 @@ export const OrderEventTypeSchema = z.enum([
   'order.cancelled',
   'order.amended',
   'order.reprint_decision',
+  'counter.settlement_confirmed',
+  'business_day.closed',
   'consent.recorded',
   'menu_item.created',
   'menu_item.archived',

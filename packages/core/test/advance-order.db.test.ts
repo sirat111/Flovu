@@ -228,7 +228,6 @@ describe('advanceOrder — forward ends out of received', () => {
           role: 'annahme',
           actor: STAFF,
           reason: 'kunde_abgesagt',
-          payment_recorded: false,
         },
         deps,
       ),

@@ -235,7 +235,6 @@ async function main(): Promise<void> {
           role: 'annahme',
           actor: ANNAHME,
           reason: 'kunde_abgesagt',
-          payment_recorded: false,
         },
         deps,
       ),

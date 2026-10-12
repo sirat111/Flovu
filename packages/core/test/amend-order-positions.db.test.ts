@@ -122,7 +122,6 @@ describe('amendOrder — positions create a new revision, revision 1 is kept (FA
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `amend-pos-op-${randomUUID()}`,
-          payment_recorded: false,
           items: [{ item_id: itemId, variant_id: variantId, quantity: 3 }],
         },
         deps,

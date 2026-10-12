@@ -85,7 +85,6 @@ describe('ended_unpaid and cancelled are counted separately per event type', () 
             role: 'annahme',
             actor: STAFF,
             reason: 'kunde_abgesagt',
-            payment_recorded: false,
           },
           deps,
         ),

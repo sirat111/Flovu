@@ -70,7 +70,6 @@ describe('amendOrder under concurrency — revisions 2 and 3, no collision', () 
           role: 'annahme',
           actor: ANNAHME,
           idempotency_key: `amend-conc-op-${randomUUID()}`,
-          payment_recorded: false,
           items: [{ item_id: itemId, variant_id: variantId, quantity }],
         },
         deps,

@@ -21,5 +21,10 @@ export { deliveryZones } from './delivery-zones.js';
 export { deliveryZoneAreas } from './delivery-zone-areas.js';
 export { openingHours } from './opening-hours.js';
 export { closures } from './closures.js';
-// AP-022 — Tagesabschluss (nur gelesen)
+// AP-022 — Tagesabschluss (ab AP-024 auch geschrieben)
 export { businessDayClosings } from './business-day-closings.js';
+// AP-024 — Tresen-Abschluss: Schicht, Kassierung, Mitarbeiter-Abschluss, Bestaetigung
+export { staffShifts } from './staff-shifts.js';
+export { orderCollections } from './order-collections.js';
+export { cashSettlements } from './cash-settlements.js';
+export { cashSettlementConfirmations } from './cash-settlement-confirmations.js';

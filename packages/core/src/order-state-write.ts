@@ -41,6 +41,10 @@ export interface TransitionWrite {
   // gespeichert, NIE in den Ereignis-Payload (security.md, [FEST 8]).
   readonly note?: string;
   readonly idempotencyKey?: string;
+  // Zusaetzliche, PERSONENFREIE Payload-Felder des Uebergangs (z. B. bei `order.handed_over` die
+  // kassierten Betraege + `collected_late` + tatsaechliche/erfasste Zeit, FA-15). Nur IDs/Betraege/
+  // Zeiten/Flags — nie Name/Adresse/Freitext. Wird in den Ereignis-Payload gemischt.
+  readonly extraPayload?: Record<string, unknown>;
 }
 
 export async function writeTransition(tx: Tx, w: TransitionWrite): Promise<void> {
@@ -67,6 +71,7 @@ export async function writeTransition(tx: Tx, w: TransitionWrite): Promise<void>
       from: w.from,
       to: w.to,
       ...(w.reasonCode !== undefined ? { reason_code: w.reasonCode } : {}),
+      ...(w.extraPayload ?? {}),
     },
     ...(w.idempotencyKey !== undefined ? { idempotency_key: w.idempotencyKey } : {}),
   });
