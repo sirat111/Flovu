@@ -2,7 +2,7 @@
 
 Sitzung: Jarvis mit Sirat · Zweig `feat/ap-026-http-grenze-anmeldung` · Vorgänger: [2026-10-12-ap024-tagesabschluss-abschluss.md](2026-10-12-ap024-tagesabschluss-abschluss.md)
 
-Eine Sitzung, eine Scheibe: Der Kern hat erstmals eine Tür nach außen. AP-026 wurde angelegt, geplant (ADR 0025), freigegeben, durch alle sechs Phasen geführt und von Sirat per `pnpm demo:ap026` abgenommen. Commit-Stand siehe „Offen" — zum Zeitpunkt dieser Notiz noch **nicht committet**.
+Eine Sitzung, eine Scheibe: Der Kern hat erstmals eine Tür nach außen. AP-026 wurde angelegt, geplant (ADR 0025), freigegeben, durch alle sechs Phasen geführt und von Sirat per `pnpm demo:ap026` abgenommen. **Commits:** Code `c7896d7`, Doku `daed6bd`, Zweig gepusht (Sirats Ansage). Merge nach `main` steht aus.
 
 ## Erledigt
 
@@ -39,8 +39,8 @@ Eine Sitzung, eine Scheibe: Der Kern hat erstmals eine Tür nach außen. AP-026 
 
 ## Offen / blockiert
 
-- **Commit/Push** von AP-026: wartet auf Sirats Ansage (Vorschlag: Code-Commit + Doku-Commit auf dem Zweig, Push, Merge nach `main` auf zweite Ansage).
-- **`.env.example`**: `FLUVO_OPERATOR_KEY=` und `FLUVO_CORS_ORIGINS=` müssen ergänzt werden — Hook sperrt `.env.*` auch für die Beispieldatei; Sirat trägt manuell nach, Bestätigung steht aus.
+- **Merge nach `main`:** Zweig `feat/ap-026-http-grenze-anmeldung` ist gepusht (`c7896d7`, `daed6bd`); Merge/Fast-Forward auf Sirats Ansage.
+- **`.env.example`**: von Sirat manuell um die zwei Namen ergänzt (bestätigt 2026-10-13, im Code-Commit enthalten; Jarvis kann die Datei wegen der Hook-Regel nicht lesen).
 - **Q52** (neu): Fehler-Sichtbarkeit (Sentry = neuer Unterauftragsverarbeiter) und Rate-Limit vor dem ersten Internet-Deployment — Sirat.
 - **Anwalt:** Auth-Ereignisse mit Beschäftigtenbezug im 10-Jahre-Trail (Q10-Ergänzung).
 - **Folge-Scheiben-Kandidaten:** Migration 0009 (FK `staff_shifts`), `endShift` (FA-19-T6/T7), Inhaber-E-Mail-Login (löst Bootstrap ab), Fahrer, AP-025 WhatsApp (pausiert), AP-002 Druckertest, AP-001 Reste.
