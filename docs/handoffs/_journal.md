@@ -102,3 +102,9 @@ _Keine Übergabe-Notiz von heute gefunden — beim nächsten Mal /handoff ausfü
 - Notiz: [2026-10-12-ap024-tagesabschluss-abschluss.md](2026-10-12-ap024-tagesabschluss-abschluss.md)
 - **AP-024 fertig (geprüft)** — Vorführung bestätigt, 530 unit + 447 db, Code `936dcd0`, Doku `a6b8d19`, **`main` fast-forward + Push**. **AP-025 WhatsApp-Klär-AP**: ADR-0024-Entwurf (Abgleich Vault-Konzept ↔ Kern, 7 Scheiben, Q51–Q67 Kandidaten), 2 Wächter-Runden eingearbeitet, dann **pausiert** auf Sirats Ansage (Gewerbe wird selbst angemeldet). **K0 Architekturbild abgenommen** (1 Runde; Roadmap Schritt 0 fertig). AP-001 Teilergebnis: Anrufernummer kommt an. Doku `b6e6bed` gepusht.
 - Offen: AP-025-Entscheidungen a–d, Druckgerät (AP-002), Rollenbindung HTTP-Grenze (Q11/Q40), Pilot-Feedback. Vorschlag nächste Sitzung: K9 Rollen → HTTP-Grenze.
+
+## 2026-10-13 · Zweig feat/ap-026-http-grenze-anmeldung · Sitzung ac0b908e
+
+- Notiz: [2026-10-13-ap026-http-grenze.md](2026-10-13-ap026-http-grenze.md)
+- **AP-026 fertig (geprüft)** — erste HTTP-Grenze (`apps/api`): Geräteregistrierung, PIN-Anmeldung am registrierten Gerät, Sitzung als Cookie, `tenant`/`role`/`actor` nur aus der Sitzung (Q40 für die gebauten Routen beantwortet, Q11 teilweise); Migration `0008` mit `users`/`devices`/`auth_sessions`/`auth_attempts` und RLS-Lookup-Modus; **ADR 0025** angenommen (alle Empfehlungen, Sirat). 538 unit + 568 db; zwei Prüfrunden 0 Blocker; Vorführung `pnpm demo:ap026` bestätigt. Doku-Commit `28b30bd` auf `main` gepusht; AP-026-Code zum Notizzeitpunkt **nicht committet**.
+- Offen: Commit-Ansage, `.env.example` (Hook), Q52 (Sentry/Rate-Limit vor Deployment), Anwalt (Auth-Ereignisse im Trail), nächste Scheibe (Vorschlag: Inhaber-E-Mail-Login oder erste Annahme-Oberfläche).

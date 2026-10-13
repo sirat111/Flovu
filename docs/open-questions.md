@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-12 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-13 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen. Beantwortete Fragen bekommen ein ✅ in der Überschrift, das Datum und einen Verweis auf das ADR — sie werden nicht gelöscht.
 
@@ -100,11 +100,13 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage / Hinweis) und Löschfrist als Einstellung je Restaurant bauen, nicht fest verdrahten.
 **Datenklassen entschieden (Sirat, 2026-09-23, Runde 52 — ADR 0016 (drei Datenklassen)):** Die dritte Klasse (c) „betrieblich" ist beschlossen: (a) DSGVO-löschbar · (b) GoBD 10 Jahre · (c) betriebliche Stammdaten ohne Personenbezug/Buchungscharakter (Speisekarte, Zonen, Öffnungszeiten, Geräte). Beschäftigtendaten sind nicht (c) und nicht der Kundenlöschung unterworfen (eigene Frist → A5); Löschjobs tabellen-scharf. Abweichung von Briefing §5.2 — Briefing-Änderung nur auf Ansage. Skill `fluvo-compliance` nachgezogen. **Offen bleiben nur die konkreten Fristen/Rechtsfragen an den Anwalt A1–A6** (Wortlaut siehe `docs/konzept/vertraege/datenwoerterbuch.md`, Abschnitt „Fragen zur Weiterleitung").
 **Ergänzung 2026-10-08 (AP-023):** Die spätere **Privacy-Scheibe** (Löschweg Klasse a, Q45) muss **Löschung/Auskunft auch adressbezogen** abdecken: AP-023 schreibt beim Wechsel zu Lieferung eine Lieferadresse (`order_customer_details.delivery_*`, Klasse a) per Upsert — **ohne** dass daran eine Rufnummer hängen muss (Lieferzeile ohne Rufnummer). Der Löschweg darf also nicht nur an der Rufnummer ansetzen. Die **alte** Adresse beim Wechsel **zu Abholung** wird in AP-023 noch **nicht geräumt** (vorgemerkt, Datensparsamkeit).
-**Wer:** Anwalt (Fristen A1–A6).
+**Ergänzung 2026-10-13 (AP-026, `compliance-guard`):** Mit der HTTP-Grenze entstehen zwei neue Beschäftigten-nahe Tabellen mit **noch offener Löschfrist**: `auth_sessions` (Sitzungen am Gerät, Klasse a/Beschäftigtenbezug über `user_id`, kurze Frist) und `auth_attempts` (Fehlversuch-/Sperrzähler). Beide brauchen eine konkrete Aufbewahrungs-/Löschfrist (zusammen mit A5, § 26 BDSG). **Rechtsfrage zusätzlich:** Die Auth-Ereignisse `staff.signed_in`/`auth.failed`/`auth.locked` liegen personenfrei (nur IDs), aber mit **Beschäftigtenbezug** im unveränderlichen 10-Jahre-Trail (`order_events`, Klasse b) — ist dieser Beschäftigtenbezug im GoBD-Trail über 10 Jahre zulässig, oder muss er gesondert behandelt werden? → Anwalt.
+**Wer:** Anwalt (Fristen A1–A6; Löschfristen `auth_sessions`/`auth_attempts` und Auth-Ereignisse im Trail — AP-026).
 
-### Q11 · Login-Details für Küche und Fahrer
+### Q11 · Login-Details für Küche und Fahrer (teilweise beantwortet — Annahme/Inhaber: AP-026, 2026-10-13, ADR 0025)
 **Warum wichtig:** PIN bzw. QR-Token sind gesetzt; offen sind Gerätebindung, Sperre nach Fehlversuchen, Gültigkeit des QR-Tokens (Vorschlag: bis „Geliefert", an Schicht gebunden, statt echtem Einmal-Token — sonst scheitert der zweite Scan nach App-Neustart).
 **2026-09-22 (Runde 43):** Inhaber-Zugang auch vom Handy → Gerätebindung des Inhaber-Handys, Absicherung durch `security-reviewer` zu klären.
+**Teilweise beantwortet 2026-10-13 (AP-026, ADR 0025 — Annahme-/Inhaber-Teil am geteilten Tablet):** **Gerätebindung** per Geräte-Token (256-Bit-Zufall, nur SHA-256-Hash, `revoked_at`); **Anmeldung** = Person antippen + PIN am registrierten Gerät (scrypt); **Sperre** nach **5** Fehlversuchen für **5 Minuten**, gezählt je (Tenant, Gerät) **und** je (Tenant, Person); **Sitzung** bis Personenwechsel oder Abmeldung, keine Pausen-Abmeldung, absoluter Deckel **24 h**; eine aktive Sitzung je Gerät (Wechsel ersetzt die Sitzung, Schicht bleibt offen). **Offen bleibt:** **Fahrer-QR-Token** (ADR 0008, Fahrer-Teil nach dem Piloten), **Offline-Anmeldung** (FA-14/ADR 0013), **Inhaber-E-Mail-Link-Login** (löst den Betreiber-Bootstrap aus AP-026 ab). Q11 ist damit **teilweise**, nicht geschlossen.
 **Ergänzung 2026-10-12 (AP-024):** Die Kern-Befehle `settleShift`/`recordCollection`/`beginShift` tragen **keine Rollenbindung** — „wer darf kassieren/abschließen/Schicht beginnen" muss die künftige **HTTP-/Geräte-Grenze** erzwingen (Gerät + PIN der kassierenden Person). Die **Inhaber-Gates** für `confirmSettlement` und `closeBusinessDay` sind im Kern bereits vorhanden. `security-reviewer`-Sollte aus AP-024 (Phase 5), zusammen mit Q40.
 **Wer:** Sirat nach Vorschlag.
 
@@ -315,13 +317,14 @@ Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte A
 **Beide Wege offen halten:** Payload-Schema je Typ zentral in `packages/schemas`, nicht je Aufrufstelle.
 **Wer:** Entwicklung / `architect`, mit **AP-019 / K6**.
 
-### Q40 · Herkunft von `role` und `actor` aus der authentifizierten Sitzung
+### Q40 · Herkunft von `role` und `actor` aus der authentifizierten Sitzung ✅ beantwortet für die gebauten Routen (AP-026, 2026-10-13, ADR 0025)
 **Warum wichtig:** Die Karten-Befehle bekommen `role` (Rechte-Guard) und `actor` (Audit) **als Eingabe hereingereicht**; AP-018 trennt beide (Rolle ≠ Akteur) und hat per Warnkommentar festgehalten, dass **weder `role` noch `actor` je aus Client-Eingaben** stammen dürfen. Es gibt aber **noch keine Authentifizierung** — woher `role`/`actor` im Betrieb kommen (Sitzung → Nutzer/Gerät → Rolle), ist offen und wird in **K9 / FA-19 (Schicht beginnen) / FA-20 (Onboarding)** festgelegt.
 **Ergänzung 2026-10-08 (AP-022):** Die Kern-Befehle `advanceOrder`/`cancelOrder` nehmen `role` (`owner | annahme`) und `actor` weiter **als serverseitige Eingabe** (reine Rechtefunktion `mayCancel`); AP-022 hat keine HTTP-Grenze gebaut. **Folgeaufgabe für die künftige Route:** ein Test muss nachweisen, dass `role` (und `actor`) **aus der authentifizierten Sitzung** stammen und ein im **Client-Body** mitgeschicktes `role`/`actor` **ignoriert** wird — sonst könnte ein Client sich selbst zum Inhaber erklären und aus einem Endzustand stornieren (`security-reviewer`-Hinweis AP-022, Phase 5).
 **Ergänzung 2026-10-08 (AP-023):** Auch die neuen Kern-Befehle `amendOrder` und `recordReprintDecision` nehmen `role`/`actor` **als serverseitige Eingabe**; `amendOrder` zusätzlich **`payment_recorded`** (das Merkmal, das über die Änderbarkeit entscheidet — `mayAmend`). AP-023 hat keine HTTP-Grenze gebaut. **Folgeaufgabe für die künftige Route (wie bei AP-022):** `role`, `actor` **und** `payment_recorded` müssen **serverseitig** aus der authentifizierten Sitzung bzw. dem Zahlungsstand gesetzt werden, ein im **Client-Body** mitgeschicktes `role`/`actor`/`payment_recorded` wird **ignoriert** — sonst könnte ein Client eine Änderung an einer bereits bezahlten Bestellung erzwingen oder sich die Reprint-Entscheidung zuschreiben (`security-reviewer`-Hinweis AP-023, Phase 5).
 **Ergänzung 2026-10-12 (AP-024):** Die neuen Kassen-Befehle `settleShift`/`recordCollection`/`beginShift` tragen im Kern **keine Rollenbindung** — „wer darf kassieren/abschließen/Schicht beginnen" muss die künftige **HTTP-/Geräte-Grenze** erzwingen (`role`/`actor` serverseitig aus Sitzung + registriertem Gerät, nie aus dem Client-Body). Die **Inhaber-Gates** für `confirmSettlement` und `closeBusinessDay` sind im Kern vorhanden. `security-reviewer`-Sollte aus AP-024 (Phase 5), zusammen mit Q11.
+**Beantwortet für die gebauten Routen 2026-10-13 (AP-026, ADR 0025):** Die HTTP-Grenze in `apps/api` setzt `tenant`/`role`/`actor` **ausschließlich** aus `request.auth` (Cookie-Sitzung → `preHandler`-Hook → `{tenantId, userId, role, deviceId}`), nie aus dem Body. Die Route-Body-Schemas (`.omit().strict()`-Projektionen in `packages/schemas/src/http/route-bodies.ts`) tragen `role`/`actor`/`tenant_id`/`*_by`/`channel` **nicht** → ein mitgeschicktes Fremdfeld wird mit **400** abgelehnt (strenger als ignorieren); `channel` setzt die Route serverseitig auf `manual`. Q40-Test je Route grün, `security-reviewer` bestätigt. **Offen bleibt** nur für künftige, hier **noch nicht gebaute** Eingänge (Voice-Webhooks, Website, Fahrer-App) — dasselbe Muster gilt dort analog.
 **Beide Wege offen halten:** `role`/`actor` immer serverseitig aus der authentifizierten Sitzung ableiten, nie aus dem Request-Body (wie der Tenant, Skill `fluvo-multi-tenant`).
-**Wer:** Sirat / `architect`, in **K9 / FA-19 / FA-20**.
+**Wer:** Sirat / `architect`, in **K9 / FA-19 / FA-20** — für die gebauten Routen erledigt (AP-026).
 
 ### Q41 · `OrderEventType` → `EventType` umbenennen?
 **Warum wichtig:** Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_item.created`/`.archived`/`.restored`/`.price_changed`/`.tax_rate_changed`/`.allergens_changed`/`.availability_changed` — ohne `order_id`/`seq`). Der Typname `OrderEventType` ist dafür zu eng; `EventType` träfe es besser. Reine Benennung, kein Verhalten — erwägen, wenn der Ereignis-Katalog in K6 ohnehin angefasst wird.
@@ -391,7 +394,7 @@ Q50 ist in AP-024 (Scheibe 8, Plan Phase 1 / ADR 0023 Punkt 11, 2026-10-12) als 
 
 ---
 
-Q51 ist im Gespräch Sirat/Jarvis (2026-10-12, AP-025) entstanden — ein offener Punkt, keine Entscheidung. **Nummern-Hinweis:** ADR 0024 §6 schlägt Q51–Q67 als WhatsApp-Kandidaten vor; diese sind **nicht eingetragen**. Da Q51 jetzt hier vergeben ist, müssen die ADR-0024-Kandidaten bei ihrer Eintragung **ab Q52** umnummeriert werden.
+Q51 ist im Gespräch Sirat/Jarvis (2026-10-12, AP-025) entstanden — ein offener Punkt, keine Entscheidung. **Nummern-Hinweis:** ADR 0024 §6 schlägt Q51–Q67 als WhatsApp-Kandidaten vor; diese sind **nicht eingetragen**. Da Q51 und Q52 jetzt hier vergeben sind, müssen die ADR-0024-Kandidaten bei ihrer Eintragung **ab Q53** umnummeriert werden.
 
 ### Q51 · Kontoinhaberschaft Meta/Twilio und Auftreten als Dienstleister vor Gründung
 **Warum wichtig:** WhatsApp (Meta) und Telefonie (Twilio) brauchen Konten mit einem rechtlichen Inhaber. Sirat meldet ein **eigenes Gewerbe (Einzelunternehmen)** an; die Konten bei Meta/Twilio laufen damit auf **fluvo**, nicht auf den Piloten. fluvo tritt dem Piloten damit schon vor einer Kapitalgesellschaft als Dienstleister gegenüber.
@@ -401,3 +404,15 @@ Q51 ist im Gespräch Sirat/Jarvis (2026-10-12, AP-025) entstanden — ein offene
 **Bauvorgabe (kein Rechtsvorbehalt):** Für Tests wird **nie** die bestehende WhatsApp-Nummer des Piloten genutzt — sonst wandert die Nummer aus seiner App an die API und steht ihm dort nicht mehr zur Verfügung. Für den Test immer eine **neue** Nummer.
 **Herkunft:** Gespräch Sirat/Jarvis 2026-10-12, AP-025; hängt an ADR 0024 (WhatsApp, Entwurf) und Vault Q18.
 **Wer:** Anwalt (AVV, Verifizierung bei Rechtsformwechsel); Sirat (Gewerbeanmeldung, Nummernwahl für Tests).
+
+---
+
+Q52 ist in AP-026 (Scheibe 9, Phasen 4/5, 2026-10-13) als **Folgeaufgabe** entstanden — ein offener Punkt, keine Entscheidung.
+
+### Q52 · Fehler-Sichtbarkeit und Härtung der HTTP-Grenze vor Internet-Deployment
+**Warum wichtig:** AP-026 baut den ersten Fastify-Eingang. Zwei Punkte bleiben bewusst draußen und werden **vor dem ersten nicht-lokalen Betrieb** fällig:
+- **Fehler-Sichtbarkeit (Sentry):** Der 500er-Pfad des Error-Handlers ist heute ungetestet und es gibt keine Fehlerüberwachung. **Sentry (EU-Region)** wäre ein **neuer Unterauftragsverarbeiter** (security.md: neuer externer Dienst → Rückfrage + Eintrag) — **ja/nein/wann?** Falls ja: nur personenfreie Ereignisse/IDs, keine Payloads, kein PIN/Token, EU-Standort, AVV. Falls nein: welche Alternative (strukturierte personenfreie Logs, eigenes Aggregat)?
+- **Rate-Limit (hier mit aufgenommen statt eigener Frage):** `/auth/login` und `/devices` haben heute **kein HTTP-Rate-Limit** (akzeptierte Abweichung AP-026; Schutz heute: PIN-Sperre 5/5 min + Betreiber-Schlüssel-Entropie ≥ 32 Zeichen). Ein Drossler (`@fastify/rate-limit` o. Ä.) wäre eine **neue Abhängigkeit** — vor einem Internet-Deployment als eigene kleine Scheibe nachzuziehen, zusammen mit engen CORS/Sicherheits-Headern (bereits gesetzt). Bewusst **bei Q52 gebündelt**, weil beide Punkte dieselbe Auslösebedingung haben (HTTP-Grenze vor dem öffentlichen Betrieb härten) und so keine Nummer gegen die ADR-0024-WhatsApp-Kandidaten kollidiert.
+**Beide Wege offen halten:** Error-Handler und Rate-Limit-Hook so bauen, dass ein Monitoring-/Drossel-Adapter additiv eingehängt werden kann, ohne die Routen umzubauen; kein externer Dienst ohne Sirats Ja.
+**Herkunft:** AP-026 (Phase 4 Runde 1 `security-reviewer`, Phase 5 akzeptierte Abweichungen a/b).
+**Wer:** Sirat (Sentry ja/nein, neuer Unterauftragsverarbeiter) / Entwicklung / `security-reviewer`, **vor dem ersten nicht-lokalen Betrieb**.

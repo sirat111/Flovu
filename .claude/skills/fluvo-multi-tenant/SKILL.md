@@ -89,6 +89,37 @@ Nie aus einem ungeprüften Feld im Request-Body.
 
 **Tenant-agnostischer Lookup vor gesetztem Tenant:** Manche Schlüssel müssen den Tenant erst *ableiten* — `devices.token_hash` (CloudPRNT), `voice_calls.provider_call_id` und die Zuordnung `voice_agents` (Voice-Webhook). Diese Schlüssel sind **global eindeutig** (Ausnahme zur „Eindeutigkeit je Tenant"-Regel), und der Lese-Pfad ist eine **klar benannte, tenant-agnostische Funktion**, die Token/Anbieter-ID → Tenant auflöst und dann `withTenant` betritt — **kein `BYPASSRLS`**.
 
+### Gebautes Muster: Lookup-Modus in der Policy (AP-026, `devices`/`auth_sessions`)
+
+Der tenant-agnostische Nachschlag läuft **nicht** über `BYPASSRLS`, sondern über eine zweite, **engere** Policy-Bedingung an denselben Tabellen: eine **transaktionslokale Variable** `app.auth_token_hash` macht genau die **eine** Zeile mit diesem Hash lesbar — mehr nicht.
+
+```sql
+-- in derselben Migration wie devices (RLS ENABLE+FORCE), zusätzlich zur tenant_isolation-SELECT-Policy:
+create policy token_lookup on devices for select
+  using (token_hash = current_setting('app.auth_token_hash', true));
+```
+
+```ts
+// packages/db/src/auth-resolvers.ts — klar benannte, tenant-agnostische Funktion
+export async function resolveDeviceByToken(tokenHash: string): Promise<DeviceRow | null> {
+  return inTokenLookup(tokenHash, async (tx) => {
+    // SET LOCAL app.auth_token_hash; nur SELECT auf die eine Zeile; danach withTenant(row.tenantId, …)
+  });
+}
+```
+
+Regeln dieses Musters:
+- **Nur SELECT** über diesen Pfad. Schreiben (INSERT/UPDATE) bleibt an die `tenant_isolation`-Policy mit gesetztem `app.tenant_id` gebunden — der Lookup-Modus schreibt nie (eigener Test: „Lookup-Modus schreibt nicht").
+- `app.auth_token_hash` wird **nie in derselben Transaktion** wie `app.tenant_id` gesetzt — Lookup zuerst (Tenant ableiten), dann in einer **neuen** Transaktion `withTenant`.
+- `current_setting(..., true)` (missing_ok), damit ohne gesetzten Lookup-Wert **keine** Zeile matcht.
+- **Kein `BYPASSRLS`**, keine Eigentümer-Rolle. Von `tenant-isolation-guard` und `database-reviewer` als dicht bestätigt (AP-026).
+
+### Gebautes Muster: HTTP-Grenze setzt tenant/role/actor (AP-026, `apps/api`)
+
+- Der Tenant der Staff-PWA kommt **ausschließlich** aus der Cookie-Sitzung: `preHandler`-Hook liest `fluvo_session` (HttpOnly/Secure/SameSite=Strict), löst Sitzung + Gerät auf und setzt `request.auth = { tenantId, userId, role, deviceId }`. Jede Route ruft `withTenant(request.auth.tenantId, …)` — nie ein Feld aus dem Body.
+- **Route-Body-Schemas tragen `tenant_id`/`role`/`actor`/`*_by`/`channel` NICHT.** Sie sind `.omit().strict()`-Projektionen der Kern-Schemas (`packages/schemas/src/http/route-bodies.ts`); die Route ergänzt `role`/`actor`/`tenant` aus `request.auth` und setzt `channel` serverseitig. Ein mitgeschicktes Fremdfeld → **400** (`.strict()`, strenger als ignorieren).
+- **Fremd-Tenant → 404** (fremd = unbekannt, keine Existenz-Auskunft), Sperre → 423, Auth-Fehler → 401 generisch. Zwei-Tenant-Test **und** Q40-Test (Body-`role: owner` wirkungslos) je Route sind Pflicht.
+
 ## Tabellenentwurf
 
 - `tenant_id uuid not null references tenants(id)` auf jeder Tabelle.

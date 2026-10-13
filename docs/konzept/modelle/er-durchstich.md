@@ -30,6 +30,9 @@
 erDiagram
   TENANTS ||--o{ USERS : "hat Personal"
   TENANTS ||--o{ DEVICES : "hat Geraete"
+  USERS ||--o{ AUTH_SESSIONS : "meldet sich an (AP-026)"
+  DEVICES ||--o{ AUTH_SESSIONS : "Sitzung am Geraet"
+  DEVICES ||--o{ AUTH_ATTEMPTS : "Fehlversuche/Sperre"
   TENANTS ||--o{ VOICE_AGENTS : "hat Anbieter-Zuordnung"
   TENANTS ||--|| MENUS : "hat eine Karte"
   MENUS ||--o{ MENU_CATEGORIES : "gliedert in"
@@ -90,8 +93,28 @@ erDiagram
     uuid id PK
     uuid tenant_id FK
     text kind "annahme_tablet | printer | owner_phone"
-    text token_hash "GLOBAL-UNIQUE, nie geloggt"
+    text token_hash "SHA-256, GLOBAL-UNIQUE, nie geloggt"
+    text label "Anzeigename"
     timestamptz last_seen_at "fuer Offline-Erkennung"
+    timestamptz revoked_at "Geraet gesperrt, null=aktiv"
+  }
+  AUTH_SESSIONS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid user_id FK
+    uuid device_id FK
+    text token_hash "GLOBAL-UNIQUE, nie geloggt (Cookie)"
+    timestamptz expires_at "+24h Deckel"
+    timestamptz ended_at "null=aktiv"
+    text end_reason "replaced | signed_out | expired"
+  }
+  AUTH_ATTEMPTS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid device_id FK
+    uuid user_id FK "null=geraeteweiter Zaehler"
+    int failed_count
+    timestamptz locked_until "Sperre bis, null=frei"
   }
   VOICE_AGENTS {
     uuid id PK
@@ -477,3 +500,5 @@ Als Verweise mitgedacht, aber **nicht** für den ersten Piloten modelliert:
 > **Modellentscheidung (technisch, [STACK], nicht Produktwahrheit):** Tresen-Barzahlung im Piloten als Felder an `orders` (`collected_by`, `collected_cash_cents`, `collected_voucher_cents`) statt als generische `payments`-Tabelle. Grund: Teilzahlungen je Zahlart, Karte, online und Fahrer kommen erst später (ADR 0008). Ob das so bleibt oder früh auf eine `payments`-Tabelle umgestellt wird, klärt K6 zusammen mit Q2 (Steuerberaterin, DSFinV-K).
 >
 > **Stand 2026-10-12 (ADR [0023](../../decisions/0023-tresen-zahlung-und-tagesabschluss-append-only.md), AP-024):** Die Kassierung ist **umgesetzt als append-only Tabelle `order_collections`** (ein Fakt je Kassiervorgang: `method` bar/Gutschein, `cash_cents`/`voucher_cents`, `shift_id`, `collected_late`) **statt als `collected_*`-Spalten an `orders`** — Kassendaten brauchen einen append-only Ursprung ([FEST 7]), ein blankes `UPDATE collected_cash_cents` wäre mutable Kassendaten gewesen. Die `collected_*`-Felder im Diagramm oben bleiben als mögliche Kopf-Projektion mitgedacht, sind aber **nicht die Wahrheit**. Ebenso realisiert: `cash_settlements` (Abschluss je Schicht, Soll serverseitig) + getrennter `cash_settlement_confirmations`-Fakt (Zwei-Fakten-Variante), `staff_shifts`, `business_day_closings` (Schreiben). Kein Umbau dieses Artefakts — nur Nachtrag.
+>
+> **Stand AP-026 (ADR [0025](../../decisions/0025-http-grenze-sitzung-geraet-pin.md), 2026-10-13, Migration `0008_broad_weapon_omega`):** Die HTTP-Grenze mit Anmeldung ist gebaut. `users` ist realisiert **wie im Bild** (Klasse a/§ 26 BDSG: `display_name`, `role owner|annahme`, scrypt-`pin_hash`, `email` nullable für den späteren Inhaber-Link, `active`); `devices` **wie im Bild** (Klasse c: `kind annahme_tablet|owner_phone|printer`, `token_hash` SHA-256 global unique, `label`, `revoked_at`, `last_seen_at`). **Neu** sind zwei schmale Tabellen: **`auth_sessions`** (die aktive Anmeldung am Gerät — `token_hash` des HttpOnly-Cookies global unique, `expires_at` = +24 h absoluter Deckel, `ended_at`/`end_reason` `replaced|signed_out|expired`, höchstens **eine aktive Sitzung je Gerät** als partieller Unique; Klasse a/Beschäftigtenbezug über `user_id`, kurze Frist → Q10) und **`auth_attempts`** (Fehlversuch-/Sperrzähler je (Tenant, Gerät) **und** je (Tenant, Person), `locked_until`; Zweck: Sperre 5 Versuche/5 min). Alle drei neuen/berührten Tabellen RLS ENABLE+FORCE, spaltenbeschränkte Grants, **kein DELETE**. **Lookup-Modus** (ein Satz): die Policies von `devices`/`auth_sessions` erlauben über eine transaktionslokale Variable `app.auth_token_hash` genau die **eine** Zeile mit diesem Hash lesbar zu machen (tenant-agnostischer Nachschlag vor gesetztem Tenant, Schreiben weiterhin nur mit Tenant, **kein `BYPASSRLS`**). **Rolle `role` kommt per JOIN aus `users`**, nicht als Spalte in `auth_sessions` (eine Quelle). **FK `staff_shifts (tenant_id, user_id/device_id) → users`/`devices`** ist in AP-026 **noch offen** → neue Migration `0009` (Migration nie nachträglich ändern). Kein Umbau dieses Artefakts — nur Nachtrag.

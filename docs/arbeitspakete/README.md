@@ -10,7 +10,7 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **0 von höchstens 2** (Stand 2026-10-12).
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-13).
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
@@ -42,5 +42,6 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-12).
 | 2 | [AP-005](AP-005-zustandsmodell.md) | Konzept K3: Zustandsmodell der Bestellung | fertig (geprüft) | K3 | nein | Notwendigkeit: Abnahme K3 blockiert den ersten Kern-Code (AP-015) | 2026-10-06 |
 | 3 | [AP-007](AP-007-datenmodell.md) | Konzept K5: Datenmodell und Datenwörterbuch | fertig (geprüft) | K5 | nein | Notwendigkeit: Abnahme K5-Ausschnitt blockiert den ersten Kern-Code (AP-015) | 2026-10-06 |
 | 4.1 | [AP-017](AP-017-kern-tenant-waende-eventlog.md) | Scheibe 1: Mandanten-Wände und unveränderliches Event-Log | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Notwendigkeit: Fundament jeder weiteren Scheibe (RLS, `withTenant`, GoBD-Kette) | 2026-10-06 |
+| 4.9 | [AP-026](AP-026-http-grenze-anmeldung-rollen.md) | Scheibe 9: HTTP-Grenze mit Anmeldung und Rollenbindung | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-13 | Notwendigkeit: erster Eingang in den Kern; schließt den offenen Sicherheitsbefund Q40 (role/actor aus Sitzung, nie aus dem Client) und Q11 | 2026-10-13 |
 | 6 | [AP-003](AP-003-fachliche-anwendungsfaelle.md) | Konzept K1: Fachliche Anwendungsfälle für den Piloten | fertig (geprüft) | K1 | nein | Notwendigkeit: restliche K1-Durchstich-Fälle, sobald eine Scheibe sie braucht | 2026-10-06 |
 | — | [AP-014](AP-014-monorepo-geruest.md) | Monorepo-Gerüst und lokale Entwicklungsumgebung | fertig (geprüft) | 1 | ja — Ansage von Sirat am 2026-09-23 (Gerüst, kein Fachcode) | (fertig) | 2026-09-23 |
