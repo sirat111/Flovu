@@ -100,5 +100,5 @@ _Keine Übergabe-Notiz von heute gefunden — beim nächsten Mal /handoff ausfü
 ## 2026-10-12 · Zweig feat/ap-024-business-day-closing · Sitzung eec22693
 
 - Notiz: [2026-10-12-ap024-tagesabschluss-abschluss.md](2026-10-12-ap024-tagesabschluss-abschluss.md)
-- **AP-024 (Abschluss je Mitarbeiter und Tagesabschluss) fertig (geprüft)** — Vorführung `pnpm demo:ap024` bestätigt, Prüfstand erneut grün (530 unit + 447 db), Code-Commit `936dcd0`. Doku-Nachzug durch `doc-updater`/`code-erklaerer`; Doku-Commit und Push warten auf Ansage. Keine neuen Entscheidungen (ADR 0023 trägt).
-- Offen: Rollenbindung an der HTTP-Grenze (Q11/Q40), WhatsApp-Klär-AP, Steuerberaterin Q2, Pilot-Feedback seit drei Scheiben fällig → nächste Scheibe zeigbar wählen.
+- **AP-024 fertig (geprüft)** — Vorführung bestätigt, 530 unit + 447 db, Code `936dcd0`, Doku `a6b8d19`, **`main` fast-forward + Push**. **AP-025 WhatsApp-Klär-AP**: ADR-0024-Entwurf (Abgleich Vault-Konzept ↔ Kern, 7 Scheiben, Q51–Q67 Kandidaten), 2 Wächter-Runden eingearbeitet, dann **pausiert** auf Sirats Ansage (Gewerbe wird selbst angemeldet). **K0 Architekturbild abgenommen** (1 Runde; Roadmap Schritt 0 fertig). AP-001 Teilergebnis: Anrufernummer kommt an. Doku `b6e6bed` gepusht.
+- Offen: AP-025-Entscheidungen a–d, Druckgerät (AP-002), Rollenbindung HTTP-Grenze (Q11/Q40), Pilot-Feedback. Vorschlag nächste Sitzung: K9 Rollen → HTTP-Grenze.

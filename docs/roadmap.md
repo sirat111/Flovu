@@ -14,7 +14,7 @@ Beide können die Architektur noch kippen und kosten wenig. Details in [open-que
 
 | # | Test | Status | Ergebnis |
 |---|---|---|---|
-| R1 | Rufumleitung bei Nichtmelden mit dem echten Pilot-Anschluss: Kommt die Nummer des Anrufers an? Wie lange klingelt es? | als Nächstes | AP-001 **freigegeben**; Termin beim Piloten **Freitag 2026-09-25** |
+| R1 | Rufumleitung bei Nichtmelden mit dem echten Pilot-Anschluss: Kommt die Nummer des Anrufers an? Wie lange klingelt es? | als Nächstes | AP-001 **freigegeben** (bleibt offen für die Reste). Termin beim Piloten **2026-09-25** durchgeführt; **Angabe Sirat 2026-10-12: die Anrufernummer kommt an** (Stammkunden-Erkennung am Telefon möglich). Offen bleiben Klingeldauer bis zur KI, Verhalten bei „besetzt" und Netzbetreiber/Anschlussart → AP-001 Stufe 2 (Q1) |
 | R2 | Star-Drucker: CloudPRNT-Abfrage und lokaler Druck aus einer HTTPS-PWA ohne Internet | als Nächstes | AP-002 weiter **vorgeschlagen**. Hinweis: durch ADR 0008 druckt der Pilot bei **Lieferung zwei Exemplare** — für den Druckertest einplanen |
 
 ## Durchstich-Spur — Konzept und Code (ADR 0014)

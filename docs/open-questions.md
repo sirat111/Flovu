@@ -91,6 +91,7 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 
 ### Q9 · Kostenampel: Was steckt in den gemessenen 0,13 €/Min?
 **Warum wichtig:** Test vom 2026-09-18 ergab 0,13 €/Min bei einer Grenze von 0,15 €. Unklar, ob Telefonie-Minuten, Eskalationsanrufe und LLM-Kosten der Function Calls enthalten sind.
+**Ergänzung 2026-10-12 (Nachfrage `architect`):** Die Kostenampel-Zahlen im Repo (z. B. 0,13 €/Min, Grenze 0,15 €) sind **nicht vertraulich** und dürfen hier stehen (Sirat, 2026-10-12).
 **Wer:** Sirat.
 
 ### Q10 · Löschfristen
@@ -387,3 +388,16 @@ Q50 ist in AP-024 (Scheibe 8, Plan Phase 1 / ADR 0023 Punkt 11, 2026-10-12) als 
 **Warum wichtig:** Mit AP-024 kann ein Geschäftstag per `closeBusinessDay` bewusst geschlossen werden (`business_day_closings`, `unique (tenant_id, business_date)`). Offen ist, was passiert, wenn danach noch eine Bestellung für **genau diesen** `business_date` entsteht — etwa ein spät nachgetragener Tresen-Fall oder eine Vorbestellung, deren Fälligkeit in einen bereits geschlossenen Tag fällt. AP-024 löst das **nicht**: `createOrder` prüft `business_day_closings` nicht und der Advisory-Lock sichert nur Storno/Änderung ↔ Tagesabschluss, nicht die Neuanlage. Varianten: Ablehnung (`day_closed`), Zuordnung zum nächsten offenen Tag, oder Wieder-Öffnen des Tages mit Protokoll.
 **Beide Wege offen halten:** `orders.business_date` wird bei Anlage fest aus der Fälligkeit gesetzt; eine spätere Prüfung gegen `business_day_closings` ist additiv möglich, ohne das Datenmodell zu brechen.
 **Wer:** Entwicklung / `architect` / Sirat, in **K6** (zusammen mit dem Ereignis-Katalog).
+
+---
+
+Q51 ist im Gespräch Sirat/Jarvis (2026-10-12, AP-025) entstanden — ein offener Punkt, keine Entscheidung. **Nummern-Hinweis:** ADR 0024 §6 schlägt Q51–Q67 als WhatsApp-Kandidaten vor; diese sind **nicht eingetragen**. Da Q51 jetzt hier vergeben ist, müssen die ADR-0024-Kandidaten bei ihrer Eintragung **ab Q52** umnummeriert werden.
+
+### Q51 · Kontoinhaberschaft Meta/Twilio und Auftreten als Dienstleister vor Gründung
+**Warum wichtig:** WhatsApp (Meta) und Telefonie (Twilio) brauchen Konten mit einem rechtlichen Inhaber. Sirat meldet ein **eigenes Gewerbe (Einzelunternehmen)** an; die Konten bei Meta/Twilio laufen damit auf **fluvo**, nicht auf den Piloten. fluvo tritt dem Piloten damit schon vor einer Kapitalgesellschaft als Dienstleister gegenüber.
+**Offen (Anwalt):**
+- **AVV-Vorlage für den Piloten** (fluvo als Auftragsverarbeiter) — Wortlaut und Zulässigkeit für das Einzelunternehmen.
+- Ob ein **späterer Wechsel zur UG** eine **neue Meta-Verifizierung** erzwingt (Vault-Hinweis Q18 — Rechtsform liegt auf dem kritischen Pfad).
+**Bauvorgabe (kein Rechtsvorbehalt):** Für Tests wird **nie** die bestehende WhatsApp-Nummer des Piloten genutzt — sonst wandert die Nummer aus seiner App an die API und steht ihm dort nicht mehr zur Verfügung. Für den Test immer eine **neue** Nummer.
+**Herkunft:** Gespräch Sirat/Jarvis 2026-10-12, AP-025; hängt an ADR 0024 (WhatsApp, Entwurf) und Vault Q18.
+**Wer:** Anwalt (AVV, Verifizierung bei Rechtsformwechsel); Sirat (Gewerbeanmeldung, Nummernwahl für Tests).
