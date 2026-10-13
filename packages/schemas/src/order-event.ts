@@ -18,6 +18,10 @@ import { ActorSchema } from './actor.js';
 // `order_id`/`seq` null, Payload `{business_date, closing_id}`) und die Inhaber-Bestaetigung eines
 // Mitarbeiter-Abschlusses (`counter.settlement_confirmed`, Payload personenfrei: settlement_id,
 // shift_id, self_confirmed, closed_with_discrepancy, Betraege — NIE `comment`/`discrepancy_reason`).
+// AP-026 (FA-19, ADR 0025 Punkt 4): die Anmeldung als Ereignis, ohne Bestellbezug (`order_id`/`seq`
+// null) — `staff.signed_in` (Payload nur IDs: user_id, device_id, session_id, shift_id), `auth.failed`
+// (je Fehlversuch: device_id, user_id) und `auth.locked` (5. Fehlversuch: device_id, user_id). NIE PIN,
+// NIE Token, NIE Name (Regel 8, FA-19-T9).
 export const OrderEventTypeSchema = z.enum([
   'order.created',
   'order.delivered',
@@ -28,6 +32,9 @@ export const OrderEventTypeSchema = z.enum([
   'order.reprint_decision',
   'counter.settlement_confirmed',
   'business_day.closed',
+  'staff.signed_in',
+  'auth.failed',
+  'auth.locked',
   'consent.recorded',
   'menu_item.created',
   'menu_item.archived',

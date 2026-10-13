@@ -11,7 +11,10 @@ import { OrderStatusSchema } from './order-status.js';
 // Uhr; `occurred_at` (tatsaechlich) weicht nur beim Nachtrag nach Ausfall ab (FA-15 4d, `collected_late`).
 // `.strict()`; Akteur serverseitig.
 
-export const RecordCollectionInputSchema = z
+// Die Felder OHNE die Verfeinerung unten — paketintern exportiert (nicht ueber index.ts), weil Zod 4 ein
+// `.omit()` auf verfeinerten Objekten verweigert und `http/` die Route-Projektion hieraus ABLEITET
+// (AP-026). Die Verfeinerung prueft der Kern ueber `RecordCollectionInputSchema` in jedem Fall.
+export const RecordCollectionFieldsSchema = z
   .object({
     order_id: z.uuid(),
     shift_id: z.uuid(),
@@ -27,13 +30,17 @@ export const RecordCollectionInputSchema = z
     collected_late: z.boolean().optional(),
     occurred_at: z.iso.datetime().optional(),
   })
-  .strict()
-  // `occurred_at` (die abweichende tatsaechliche Zeit) ist NUR beim Nachtrag sinnvoll: ohne
-  // `collected_late: true` wird sie nicht still verworfen, sondern als `invalid_input` abgelehnt.
-  .refine((v) => v.occurred_at === undefined || v.collected_late === true, {
+  .strict();
+
+// `occurred_at` (die abweichende tatsaechliche Zeit) ist NUR beim Nachtrag sinnvoll: ohne
+// `collected_late: true` wird sie nicht still verworfen, sondern als `invalid_input` abgelehnt.
+export const RecordCollectionInputSchema = RecordCollectionFieldsSchema.refine(
+  (v) => v.occurred_at === undefined || v.collected_late === true,
+  {
     message: 'occurred_at is only allowed together with collected_late: true',
     path: ['occurred_at'],
-  });
+  },
+);
 export type RecordCollectionInput = z.infer<typeof RecordCollectionInputSchema>;
 
 // Erwartbare Fehler (typisierte Ergebnisse, nie geworfen): Bestellung unbekannt/fremd (RLS) →

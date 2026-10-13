@@ -40,11 +40,13 @@ const AmendOrderBaseShape = {
   items: z.array(CreateOrderItemSchema).min(1).max(MAX_ORDER_POSITIONS).readonly().optional(),
 } as const;
 
-const AmendNoTypeChangeSchema = z.object({ ...AmendOrderBaseShape }).strict();
-const AmendToPickupLikeSchema = z
+// Die drei Glieder sind paketintern exportiert (nicht ueber index.ts), damit `http/` daraus die engere
+// Route-Projektion ABLEITET (AP-026) — eine Definition je Datenform.
+export const AmendNoTypeChangeSchema = z.object({ ...AmendOrderBaseShape }).strict();
+export const AmendToPickupLikeSchema = z
   .object({ ...AmendOrderBaseShape, order_type: z.enum(['pickup', 'takeaway']) })
   .strict();
-const AmendToDeliverySchema = z
+export const AmendToDeliverySchema = z
   .object({
     ...AmendOrderBaseShape,
     order_type: z.literal('delivery'),

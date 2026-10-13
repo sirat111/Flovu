@@ -23,10 +23,12 @@ const AdvanceOrderBaseShape = {
     .optional(),
 } as const;
 
-const AdvanceToDeliveredSchema = z
+// Die drei Glieder sind paketintern exportiert (nicht ueber index.ts), damit `http/` daraus die engere
+// Route-Projektion ABLEITET (AP-026) — eine Definition je Datenform.
+export const AdvanceToDeliveredSchema = z
   .object({ ...AdvanceOrderBaseShape, to: z.literal('delivered') })
   .strict();
-const AdvanceToHandedOverSchema = z
+export const AdvanceToHandedOverSchema = z
   .object({ ...AdvanceOrderBaseShape, to: z.literal('handed_over') })
   .strict();
 // Nur `ended_unpaid` traegt `reason` (und optional `note`). `reason` ist hier bewusst nur ein
@@ -34,7 +36,7 @@ const AdvanceToHandedOverSchema = z
 // reine Regel `checkEndReason` im Kern (fehlt → `reason_required`, ungueltiger/leerer Code →
 // `invalid_reason`) — nicht das Schema. Die Verweisform `tenant_end_reason:<id>` nimmt der Befehl
 // NICHT an (ohne Tabelle nicht pruefbar); maßgeblich ist die feste Basisliste in `checkEndReason`.
-const AdvanceToEndedUnpaidSchema = z
+export const AdvanceToEndedUnpaidSchema = z
   .object({
     ...AdvanceOrderBaseShape,
     to: z.literal('ended_unpaid'),

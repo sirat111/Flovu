@@ -5,6 +5,16 @@ export const packageName = '@fluvo/db';
 
 export { withTenant } from './with-tenant.js';
 export { appendOrderEvent, type AppendOrderEventResult, pgError } from './append-order-event.js';
+// AP-026 — tenant-agnostische Auth-Resolver (Token → Tenant, vor `withTenant`).
+export {
+  hashAuthToken,
+  resolveDeviceByToken,
+  type ResolvedDevice,
+  findSessionByToken,
+  type FoundSession,
+  resolveSession,
+  type ResolvedSession,
+} from './auth-resolvers.js';
 export type { Tx } from './pool.js';
 // Der sql-Tag von drizzle wird hier weitergereicht, damit orchestrierende Kern-Befehle (ADR 0020:
 // core → db) Abfragen ueber den hereingereichten `tx` bauen koennen, ohne `drizzle-orm` direkt zu

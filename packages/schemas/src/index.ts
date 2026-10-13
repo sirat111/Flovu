@@ -203,3 +203,58 @@ export {
   EndReasonActorCountSchema,
   type EndReasonActorCount,
 } from './business-day-reads.js';
+
+// AP-026 — HTTP-Grenze: Geraete, Nutzer, Anmelde-Sitzung (B1–B3)
+export { DeviceKindSchema, type DeviceKind } from './device.js';
+export { UserSchema, type User } from './user.js';
+export {
+  AuthSessionEndReasonSchema,
+  type AuthSessionEndReason,
+  AuthAttemptSubjectKindSchema,
+  type AuthAttemptSubjectKind,
+} from './auth-session.js';
+export {
+  RegisterDeviceInputSchema,
+  type RegisterDeviceInput,
+  RegisterDeviceErrorSchema,
+  type RegisterDeviceError,
+  RegisterDeviceResultSchema,
+  type RegisterDeviceResult,
+} from './register-device.js';
+export {
+  SignInInputSchema,
+  type SignInInput,
+  SignInReasonSchema,
+  type SignInReason,
+  SignInResultSchema,
+  type SignInResult,
+  SignOutReasonSchema,
+  type SignOutReason,
+  SignOutResultSchema,
+  type SignOutResult,
+} from './sign-in.js';
+// AP-026 — HTTP-Grenze: Route-Body-Schemas als abgeleitete, engere Projektionen der Kern-Eingaben (B4/B5)
+export {
+  RegisterDeviceBodySchema,
+  type RegisterDeviceBody,
+  SignInBodySchema,
+  type SignInBody,
+  CreateOrderBodySchema,
+  type CreateOrderBody,
+  AdvanceOrderBodySchema,
+  type AdvanceOrderBody,
+  CancelOrderBodySchema,
+  type CancelOrderBody,
+  AmendOrderBodySchema,
+  type AmendOrderBody,
+  RecordCollectionBodySchema,
+  type RecordCollectionBody,
+  BeginShiftBodySchema,
+  type BeginShiftBody,
+  SettleShiftBodySchema,
+  type SettleShiftBody,
+  ConfirmSettlementBodySchema,
+  type ConfirmSettlementBody,
+  CloseBusinessDayBodySchema,
+  type CloseBusinessDayBody,
+} from './http/route-bodies.js';

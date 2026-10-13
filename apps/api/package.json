@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "@fluvo/core": "workspace:*",
+    "@fluvo/db": "workspace:*",
+    "@fluvo/schemas": "workspace:*",
     "fastify": "^5.12.5"
   }
 }

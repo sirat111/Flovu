@@ -79,14 +79,16 @@ const CreateOrderBaseShape = {
 } as const;
 
 // Abholen/Mitnehmen OHNE Adresse: `.strict()` lehnt ein mitgeschicktes `delivery_address` ab.
-const CreateOrderPickupInputSchema = z
+// Die drei Glieder sind paketintern exportiert (nicht ueber index.ts), damit `http/` daraus die engere
+// Route-Projektion ABLEITET (AP-026) — eine Definition je Datenform.
+export const CreateOrderPickupInputSchema = z
   .object({ ...CreateOrderBaseShape, order_type: z.literal('pickup') })
   .strict();
-const CreateOrderTakeawayInputSchema = z
+export const CreateOrderTakeawayInputSchema = z
   .object({ ...CreateOrderBaseShape, order_type: z.literal('takeaway') })
   .strict();
 // Lieferung MIT Pflicht-Adresse (Klasse a, nur in order_customer_details.delivery_*).
-const CreateOrderDeliveryInputSchema = z
+export const CreateOrderDeliveryInputSchema = z
   .object({
     ...CreateOrderBaseShape,
     order_type: z.literal('delivery'),

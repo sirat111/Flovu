@@ -26,7 +26,8 @@
     "demo:ap021": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap021.ts",
     "demo:ap022": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap022.ts",
     "demo:ap023": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap023.ts",
-    "demo:ap024": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap024.ts"
+    "demo:ap024": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs packages/db/demo/ap024.ts",
+    "demo:ap026": "node --env-file=.env --import ./packages/db/demo/enable-ts.mjs apps/api/demo/ap026.ts"
   },
   "devDependencies": {
     "@fluvo/core": "workspace:*",

@@ -93,6 +93,19 @@ export { settleShift } from './settle-shift.js';
 export { confirmSettlement } from './confirm-settlement.js';
 export { closeBusinessDay } from './close-business-day.js';
 export { listUnclosedBusinessDays, countEndReasonsByActor } from './business-day-reads.js';
+// AP-026 — HTTP-Grenze: Geraeteregistrierung, PIN-Anmeldung/Abmeldung, PIN-Helfer (B2/B3)
+export { hashPin, verifyPin, type RandomBytes } from './pin-hash.js';
+export { registerDevice } from './register-device.js';
+export { signIn } from './sign-in.js';
+export { signOut } from './sign-out.js';
+export type {
+  RegisterDeviceInput,
+  RegisterDeviceResult,
+  SignInInput,
+  SignInResult,
+  SignOutResult,
+} from '@fluvo/schemas';
+
 export type {
   BeginShiftInput,
   BeginShiftResult,

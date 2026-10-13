@@ -22,6 +22,12 @@ import { applyMigrations } from './helpers/migrate.js';
 // deterministischen Neuaufbau mit verworfen. `drop ... cascade` loest die FK-Abhaengigkeiten
 // (orders.delivery_zone_id → delivery_zones), die Reihenfolge in der Liste ist deshalb egal.
 const FLUVO_TABLES = [
+  // AP-026 (Migration 0008): HTTP-Grenze — Sitzungen haengen per FK an users/devices (cascade), hier
+  // explizit vor ihren Eltern. In fruehen Phasen wirkungslos (`drop table if exists`).
+  'auth_sessions',
+  'auth_attempts',
+  'users',
+  'devices',
   // AP-024 (Migration 0007): Tresen-Abschluss. Haengen per FK an orders/staff_shifts/cash_settlements
   // (cascade), hier explizit vor ihren Eltern. In fruehen Phasen wirkungslos (`drop table if exists`).
   'cash_settlement_confirmations',
