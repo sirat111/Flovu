@@ -8,17 +8,10 @@ import type { Clock, IdSource, RandomBytes } from './deps.js';
 import { hashPin } from './pin-hash.js';
 import { TENANT } from './sql-helpers.js';
 
-// Kern-Befehl `createStaffUser` (AP-027, Plan B3; ADR 0026 Teilentscheidung 5). Legt eine Person an
-// (IMMER role `annahme`, optional mit Start-PIN → `hashPin`). Rechte-Guard: `role_of_caller === 'owner'`
-// (sonst `forbidden`, vor DB-Zugriff). Ereignis `staff.created` (Payload nur user_id + role — nie
-// `display_name`, nie PIN). Laeuft als `(tx, input, deps)` unter `withTenant`; Uhr/ID/Zufall
-// hereingereicht. Der Guard liegt VOR der Schemapruefung wie bei `confirmSettlement`: wer nicht darf,
-// bekommt auch keine Auskunft ueber die Eingabeform.
-//
-// Es gibt genau einen Inhaber je Restaurant (Sirat, 2026-10-13): die Rolle kommt deshalb NICHT aus der
-// Eingabe, der Kern setzt sie fest. Der Inhaber entsteht nur ueber die Betreiber-Einladung
-// (`createInvitation`, `owner_setup`); die DB sichert das zusaetzlich (partieller Unique
-// `users_tenant_single_owner_uq`, Migration 0009).
+// Legt eine Person der Annahme an. Die Rolle kommt nicht aus der Eingabe: es gibt genau einen Inhaber je
+// Restaurant, und der entsteht nur ueber die Betreiber-Einladung (ADR 0026); die DB sichert das
+// zusaetzlich per partiellem Unique. Der Rechte-Guard liegt vor der Schemapruefung, damit wer nicht
+// darf auch nichts ueber die Eingabeform erfaehrt. Payload ohne Anzeigename und PIN.
 
 const STAFF_ROLE = 'annahme';
 

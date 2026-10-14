@@ -31,34 +31,26 @@ import {
   SetStaffPinInputSchema,
 } from '../staff-admin.js';
 
-// Route-Body-Schemas der HTTP-Grenze (AP-026, Plan B4/B5; ADR 0025 Punkt 6). Jedes ist eine ENGERE
-// Projektion der zugehoerigen Kern-Eingabe — ABGELEITET per `.omit()` aus derselben Definition, nie
-// abgeschrieben (eine Definition je Datenform). Entfernt werden genau die Felder, die die Route
-// serverseitig aus der Sitzung (`request.auth`) oder dem Pfad setzt: `tenant_id`/`role`/`actor`,
-// Personen-IDs wie `collected_by`/`reported_by`/`confirmed_by`/`closed_by`/`user_id` und die Ressourcen-
-// ID aus dem Pfad. `.strict()` wird nach dem `.omit()` ausdruecklich erneut gesetzt: ein mitgeschicktes
-// `role: "owner"` oder sonstiges Fremdfeld ist `invalid_input` (400), nicht stilles Ignorieren (Q40).
+// Route-Bodies der HTTP-Grenze: jeder ist per `.omit()` aus der Kern-Eingabe abgeleitet, nie
+// abgeschrieben. Entfernt werden genau die Felder, die die Route serverseitig aus der Sitzung oder dem
+// Pfad setzt (Tenant, Rolle, Akteur, Personen-IDs, Ressourcen-ID), damit ein Client sie nicht vorgeben
+// kann. `.strict()` wird nach dem `.omit()` erneut gesetzt: ein mitgeschicktes `role: "owner"` ist 400,
+// nicht still ignoriert.
 //
-// Hinweis zu `.omit()` in Zod 4: auf verfeinerten Objekten (`.refine`) ist es nicht erlaubt. Fuer
-// `recordCollection` wird deshalb aus den unverfeinerten FELDERN abgeleitet; die Regel „occurred_at nur
-// mit collected_late" prueft der Kern ueber das volle Schema und meldet `invalid_input` → 400, BEVOR
-// etwas geschrieben wird.
+// Zod 4 erlaubt `.omit()` nicht auf verfeinerten Objekten. `recordCollection` wird deshalb aus den
+// unverfeinerten Feldern abgeleitet; die Regel „occurred_at nur mit collected_late" prueft der Kern
+// ueber das volle Schema, bevor etwas geschrieben wird.
 
-// POST /devices (owner-Sitzung; AP-027 B5, ADR 0026 Teilentscheidung 6 — loest den Betreiber-Bootstrap
-// aus ADR 0025 P9 ab): `tenantId` und `actor` kommen aus der Sitzung, ein `tenant_id` im Body ist ein
-// Fremdfeld → 400.
+// POST /devices (Inhaber-Sitzung): ein `tenant_id` im Body ist ein Fremdfeld.
 export const RegisterDeviceBodySchema = RegisterDeviceInputSchema.omit({
   tenantId: true,
   actor: true,
 }).strict();
 export type RegisterDeviceBody = z.infer<typeof RegisterDeviceBodySchema>;
 
-// POST /invitations → createInvitation (AP-027 B4; ADR 0026 Teilentscheidung 2/5/6, Nachtrag N1).
-// HTTP-Form snake_case (wie /auth/login); Felder aus der Kern-Eingabe wiederverwendet, `actor` setzt die
-// Route. GENAU EINE Projektion: der Betreiber-Schluessel-Weg MIT Pflicht-`tenant_id` (es gibt noch keine
-// Sitzung). Die fruehere Sitzungsvariante ohne `tenant_id` ist entfernt (ADR 0026 N1 / security-reviewer
-// R2): der Inhaber-Code wird ausschliesslich ueber den Betreiber-Pfad neu gesetzt, nie aus einer
-// Inhaber-Sitzung.
+// POST /invitations: nur der Betreiber-Weg mit Pflicht-`tenant_id`, weil es noch keine Sitzung gibt.
+// Bewusst keine Sitzungsvariante: der Inhaber-Code wird nur ueber den Betreiber neu gesetzt, nie aus
+// einer Inhaber-Sitzung (ADR 0026).
 export const CreateInvitationOperatorBodySchema = z
   .object({
     tenant_id: CreateInvitationInputSchema.shape.tenantId,
@@ -70,8 +62,8 @@ export const CreateInvitationOperatorBodySchema = z
   .strict();
 export type CreateInvitationOperatorBody = z.infer<typeof CreateInvitationOperatorBodySchema>;
 
-// POST /invitations/redeem → redeemInvitation (oeffentlich, Token im Body — ADR 0026 Teilentscheidung
-// 4/7). Reine Laengengrenzen aus der Kern-Eingabe, kein Formatzwang (kein Oracle).
+// POST /invitations/redeem (oeffentlich): nur Laengengrenzen, kein Formatzwang, damit die Antwort kein
+// Orakel fuer gueltige Token-Formen ist.
 export const RedeemInvitationBodySchema = z
   .object({
     token: RedeemInvitationInputSchema.shape.token,
@@ -81,8 +73,7 @@ export const RedeemInvitationBodySchema = z
   .strict();
 export type RedeemInvitationBody = z.infer<typeof RedeemInvitationBodySchema>;
 
-// Inhaber-Verwaltung (AP-027 B4; ADR 0026 Teilentscheidung 5): `role_of_caller`/`actor` aus der Sitzung,
-// die Personen-/Geraete-ID aus dem Pfad.
+// Inhaber-Verwaltung: Personen-/Geraete-ID aus dem Pfad.
 export const CreateStaffUserBodySchema = CreateStaffUserInputSchema.omit({
   role_of_caller: true,
   actor: true,
@@ -110,7 +101,7 @@ export const RevokeDeviceBodySchema = RevokeDeviceInputSchema.omit({
 }).strict();
 export type RevokeDeviceBody = z.infer<typeof RevokeDeviceBodySchema>;
 
-// POST /auth/login: Person antippen + PIN am registrierten Geraet (ADR 0025 Punkt 3).
+// POST /auth/login: Person antippen + PIN am registrierten Geraet (ADR 0025).
 export const SignInBodySchema = z
   .object({
     device_token: SignInInputSchema.shape.deviceToken,
@@ -120,9 +111,8 @@ export const SignInBodySchema = z
   .strict();
 export type SignInBody = z.infer<typeof SignInBodySchema>;
 
-// POST /orders → createOrder (ohne `actor` und ohne `channel`): diese Route IST die manuelle Annahme —
-// der Server setzt `channel='manual'` selbst; ein mitgeschicktes `channel` ist ein Fremdfeld → 400
-// (Review AP-026 R1, C2). Der Voice-Kanal ruft `createOrder` spaeter ueber seinen eigenen Adapter.
+// POST /orders ist die manuelle Annahme: der Server setzt `channel='manual'` selbst, ein mitgeschicktes
+// `channel` ist ein Fremdfeld. Der Voice-Kanal ruft `createOrder` ueber seinen eigenen Adapter.
 const CREATE_ORDER_OMIT = { actor: true, channel: true } as const;
 export const CreateOrderBodySchema = z.discriminatedUnion('order_type', [
   CreateOrderPickupInputSchema.omit(CREATE_ORDER_OMIT).strict(),
@@ -165,7 +155,7 @@ export const RecordCollectionBodySchema = RecordCollectionFieldsSchema.omit({
 }).strict();
 export type RecordCollectionBody = z.infer<typeof RecordCollectionBodySchema>;
 
-// POST /shifts → beginShift: user_id/device_id/actor kommen ALLE aus der Sitzung → leer-strict.
+// POST /shifts: alle Felder kommen aus der Sitzung, der Body ist leer.
 export const BeginShiftBodySchema = BeginShiftInputSchema.omit({
   user_id: true,
   device_id: true,

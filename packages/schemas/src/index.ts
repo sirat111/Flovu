@@ -15,7 +15,7 @@ export {
   type EventDispatch,
 } from './event-dispatch.js';
 
-// AP-018 — Speisekarte und Preisrechnung
+// Speisekarte und Preisrechnung
 export { NonNegativeCentsSchema, type Cents } from './money.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
 export { PinSchema, type Pin } from './pin.js';
@@ -44,7 +44,7 @@ export {
   type UpdateMenuItemInput,
 } from './menu-commands.js';
 
-// AP-019 — Bestellung und createOrder
+// Bestellung und createOrder
 export {
   OrderStatusSchema,
   type OrderStatus,
@@ -73,7 +73,7 @@ export {
   MAX_POSITION_QUANTITY,
 } from './create-order.js';
 
-// AP-020 — Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
+// Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
 export {
   DeliveryZoneSchema,
   type DeliveryZone,
@@ -97,7 +97,7 @@ export {
 } from './opening-hours.js';
 export { DeliveryAddressSchema, type DeliveryAddress } from './delivery-address.js';
 
-// AP-022 — Zustandsmaschine: Endzustaende, Storno, Pflichtgruende
+// Zustandsmaschine: Endzustaende, Storno, Pflichtgruende
 export {
   EndedUnpaidReasonSchema,
   type EndedUnpaidReason,
@@ -126,7 +126,7 @@ export {
   type CancelOrderResult,
 } from './cancel-order.js';
 
-// AP-023 — Bestellung aendern (Fassungen, Bestellartwechsel) und Nachdruck-Entscheidung
+// Bestellung aendern und Nachdruck-Entscheidung
 export {
   AmendOrderInputSchema,
   type AmendOrderInput,
@@ -148,7 +148,7 @@ export {
   type ReprintDecisionResult,
 } from './reprint-decision.js';
 
-// AP-024 — Abschluss je Mitarbeiter und Tagesabschluss (Tresen)
+// Schicht, Kassierung, Abschluss je Mitarbeiter und Tagesabschluss
 export {
   ShiftStatusSchema,
   type ShiftStatus,
@@ -200,7 +200,7 @@ export {
   type EndReasonActorCount,
 } from './business-day-reads.js';
 
-// AP-026 — HTTP-Grenze: Geraete, Nutzer, Anmelde-Sitzung (B1–B3)
+// Geraete und Anmelde-Sitzung
 export { DeviceKindSchema, type DeviceKind } from './device.js';
 export {
   RegisterDeviceInputSchema,
@@ -220,7 +220,7 @@ export {
   SignOutResultSchema,
   type SignOutResult,
 } from './sign-in.js';
-// AP-027 — Inhaber-Zugang per Einladung und regulaere Geraete-/Personenverwaltung (B1–B3)
+// Einladung des Inhabers, Personen- und Geraeteverwaltung
 export { InvitationPurposeSchema, type InvitationPurpose } from './invitation.js';
 export {
   SendInvitationInputSchema,
@@ -274,7 +274,7 @@ export {
   type RevokeDeviceResult,
 } from './staff-admin.js';
 
-// AP-026 — HTTP-Grenze: Route-Body-Schemas als abgeleitete, engere Projektionen der Kern-Eingaben (B4/B5)
+// HTTP-Grenze: Route-Bodies als abgeleitete, engere Projektionen der Kern-Eingaben
 export {
   RegisterDeviceBodySchema,
   type RegisterDeviceBody,
@@ -298,7 +298,7 @@ export {
   type ConfirmSettlementBody,
   CloseBusinessDayBodySchema,
   type CloseBusinessDayBody,
-  // AP-027 B4/B5 — Einladung und Inhaber-Verwaltung
+  // Einladung und Inhaber-Verwaltung
   CreateInvitationOperatorBodySchema,
   type CreateInvitationOperatorBody,
   RedeemInvitationBodySchema,

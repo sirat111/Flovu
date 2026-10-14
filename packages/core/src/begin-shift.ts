@@ -4,18 +4,12 @@ import type { Clock, IdSource } from './deps.js';
 import { shiftBusinessDate } from './business-date.js';
 import { isUniqueViolation, TENANT } from './sql-helpers.js';
 
-// Kern-Befehl `beginShift` (AP-024, Plan B1; FA-19, K5 `staff_shifts`, ADR 0023 Punkt 9/10). Eroeffnet
-// eine offene Schicht fuer eine Person (ID), optional an einem Geraet, OHNE PIN/Geraete-Bindung
-// (Q11/FA-20). `started_at` = `deps.now()`; `business_date` = Geschaeftstag des Beginns
-// (`shiftBusinessDate` mit `tenants.business_day_cutoff`). Transaktion/Uhr/ID hereingereicht; den Tenant
-// setzt der Aufrufer ueber `withTenant` (RLS/Policy traegt ihn in die Zeile). KEIN Ereignis, kein
-// Wechselgeld-Start (ADR 0012). `actor` wird an der Grenze geprueft (Audit-ID), in dieser minimalen
-// Scheibe aber nicht protokolliert (kein `shift.opened`-Ereignis — nichts auf Vorrat).
+// Eroeffnet eine Schicht fuer eine Person; sie zaehlt zum Geschaeftstag ihres Beginns. Kein Ereignis
+// und kein Wechselgeld-Start (ADR 0012); `actor` wird geprueft, aber noch nicht protokolliert.
 //
-// DEDUP (Review 5): Doppeltipp/Offline-Retry darf KEINE zweite offene Schicht erzeugen (sonst blockiert
-// sie den Tagesabschluss). Pro Person hoechstens eine offene Schicht (partieller Unique-Index
-// `(tenant_id, user_id) WHERE status = 'open'`): ein zweiter `beginShift` fuer denselben `user_id` gibt
-// die bestehende offene Schicht mit `changed:false` zurueck. Vorabpruefung + SAVEPOINT gegen das Rennen.
+// Je Person hoechstens eine offene Schicht (partieller Unique-Index): ein Doppeltipp oder Offline-Retry
+// darf keine zweite erzeugen, sonst blockierte sie den Tagesabschluss. Ein zweiter Aufruf liefert die
+// bestehende Schicht mit `changed:false`.
 
 const OPEN_SHIFT_UNIQUE = 'staff_shifts_tenant_user_open_uq';
 
@@ -38,7 +32,6 @@ export async function beginShift(
     return res.rows[0];
   };
 
-  // Bereits eine offene Schicht dieser Person → unveraendert zurueckgeben (changed:false).
   const existing = await findOpen();
   if (existing !== undefined) {
     return {
@@ -60,8 +53,8 @@ export async function beginShift(
   const businessDate = shiftBusinessDate(now, tenant.timezone, tenant.business_day_cutoff);
   const shiftId = deps.newId();
 
-  // Insert im SAVEPOINT: gewinnt ein gleichzeitiger beginShift das Rennen (partieller Unique), faengt der
-  // 23505 ihn ab und wir geben die bestehende offene Schicht zurueck (changed:false) — nie zwei offene.
+  // SAVEPOINT: gewinnt ein gleichzeitiger beginShift das Rennen, wird der Unique-Verstoss abgefangen und
+  // die bestehende Schicht zurueckgegeben.
   try {
     return await tx.transaction(async (sp) => {
       await sp.execute(sql`

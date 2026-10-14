@@ -9,22 +9,10 @@ import { hashPin } from './pin-hash.js';
 import { insertDevice } from './register-device.js';
 import { assertAffected } from './sql-helpers.js';
 
-// Kern-Befehl `redeemInvitation` (AP-027, Plan B2; ADR 0026 Teilentscheidung 4). Loest den Token
-// tenant-agnostisch auf (`resolveInvitationByToken`) und fuehrt dann ATOMAR in EINER `withTenant`-
-// Transaktion aus: Person pruefen (aktiver `owner`), bedingtes `UPDATE invitations SET used_at WHERE id
-// AND used_at IS NULL AND expires_at > now AND keine juengere offene Einladung RETURNING` (einmalig; nur
-// die juengste offene Einladung der Person gilt), ein Gerät `owner_phone` registrieren (tx-skopig,
-// `insertDevice`), `users.pin_hash` per `hashPin` setzen; Ereignisse `invitation.redeemed` +
-// `device.registered`. Es meldet NICHT an (keine Sitzung) — der Inhaber meldet sich danach einmal
-// regulaer per Person + Code am neuen Geraet an.
-//
-// Jeder Ablehnungsgrund (unbekannt/abgelaufen/verbraucht/ersetzt/Nutzer inaktiv/nicht-owner) ist
-// derselbe: `invitation_invalid` (keine Existenz-Auskunft, ADR 0026 Teilentscheidung 7).
-//
-// Nebenlaeufigkeit: zwei gleichzeitige Einlösungen desselben Tokens treffen dasselbe bedingte UPDATE;
-// der zweite wartet auf die Zeilensperre, sieht danach `used_at` gesetzt und trifft 0 Zeilen → abgelehnt,
-// ohne Geraet, ohne Code. Die Personen-Pruefung laeuft VOR dem UPDATE, damit eine Ablehnung die Einladung
-// nicht verbraucht (ein typisiertes Ergebnis committet die Transaktion).
+// Einloesen einer Inhaber-Einladung: Einladung verbrauchen, Inhaber-Handy registrieren und Code setzen,
+// alles in einer Transaktion. Es entsteht bewusst keine Sitzung; der Inhaber meldet sich danach regulaer
+// am neuen Geraet an. Jeder Ablehnungsgrund liefert dasselbe `invitation_invalid`, damit nichts ueber
+// die Existenz einer Einladung oder Person verraten wird (ADR 0026).
 
 const OWNER_PHONE = 'owner_phone';
 
@@ -35,7 +23,7 @@ export async function redeemInvitation(
   input: RedeemInvitationInput,
   deps: Clock & IdSource & RandomBytes,
 ): Promise<RedeemInvitationResult> {
-  // Formfehler fuehlen sich wie ein unbekannter Token an (kein Oracle; die Route lehnt vorher mit 400 ab).
+  // Formfehler sehen aus wie ein unbekannter Token (kein Orakel).
   const parsed = RedeemInvitationInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: 'invitation_invalid' };
   const data = parsed.data;
@@ -46,7 +34,8 @@ export async function redeemInvitation(
   return withTenant(found.tenant_id, async (tx) => {
     const now = deps.now();
 
-    // Nur ein aktiver Inhaber loest eine Inhaber-Einladung ein (RLS: fremd == unbekannt).
+    // Vor dem Verbrauchen pruefen: ein typisiertes Ergebnis committet die Transaktion, eine Ablehnung
+    // darf die Einladung also nicht schon verbraucht haben.
     const userRes = await tx.execute<UserRow>(
       sql`select role, active from users where id = ${found.user_id}`,
     );
@@ -55,12 +44,10 @@ export async function redeemInvitation(
       return { ok: false, reason: 'invitation_invalid' };
     }
 
-    // Einmaliges Einlösen unter Bedingungen, in EINEM Statement (serialisiert ueber die Zeilensperre):
-    // noch offen, nicht abgelaufen (hereingereichte Uhr) und von keiner juengeren offenen Einladung
-    // derselben Person ersetzt (ADR 0026 Teilentscheidung 3: eine neue Einladung entwertet die alte).
-    // „Juenger" ist die Zeilenordnung (created_at, id): bei IDENTISCHEM created_at (gleicher Tick, Seed in
-    // einer Transaktion) entscheidet die id — so ist immer GENAU EINE Einladung die juengste und nie
-    // beide einloesbar (Review AP-027, SFH-S2/Code-K3).
+    // Ein einziges bedingtes UPDATE: eine gleichzeitige zweite Einloesung wartet auf die Zeilensperre,
+    // sieht danach `used_at` gesetzt und trifft 0 Zeilen. Eine neuere offene Einladung derselben Person
+    // entwertet diese (ADR 0026). „Neuer" ordnet nach (created_at, id), damit bei gleichem created_at
+    // trotzdem genau eine Einladung die juengste ist.
     const upd = await tx.execute<RedeemedRow>(sql`
       update invitations inv
          set used_at = ${now}::timestamptz
@@ -81,14 +68,12 @@ export async function redeemInvitation(
 
     const actor = `user:${found.user_id}`;
 
-    // Inhaber-Handy in DERSELBEN Transaktion registrieren (Ereignis `device.registered` inklusive).
     const device = await insertDevice(
       tx,
       { kind: OWNER_PHONE, label: data.deviceLabel, actor },
       deps,
     );
 
-    // Inhaber-Code setzen (scrypt, AP-026) — Grant `UPDATE (pin_hash)` aus Migration 0008.
     const pinHash = await hashPin(data.pin, deps);
     const pinUpd = await tx.execute(
       sql`update users set pin_hash = ${pinHash} where id = ${found.user_id}`,
@@ -109,8 +94,7 @@ export async function redeemInvitation(
       },
     });
 
-    // Einzige Stelle, an der das Geraete-Token im Klartext das System verlaesst (zum Einrichten des
-    // Handys). KEINE Sitzung.
+    // Einzige Stelle, an der das Geraete-Token im Klartext das System verlaesst.
     return {
       ok: true,
       device_id: device.device_id,

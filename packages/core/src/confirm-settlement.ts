@@ -8,20 +8,10 @@ import type { Clock, IdSource } from './deps.js';
 import { hasCashDiscrepancy } from './settlement-rules.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
-// Kern-Befehl `confirmSettlement` (AP-024, Plan B4; FA-16 Schritt a/5/5a/5c, ADR 0023 Punkt 3/7). Die
-// Inhaber-Bestaetigung ist ein GETRENNTER append-only Fakt in EINER Transaktion:
-//  1. Zod am Eingang (`.strict()`) → `invalid_input`.
-//  2. Nur der Inhaber darf bestaetigen → sonst `forbidden` (vor DB-Zugriff; leakt keine Existenz).
-//  3. Abschluss `select … for update` sperren (shift_id, user_id, Betraege) → `not_found`.
-//  4. Bereits bestaetigt? (eine Bestaetigung je Abschluss) → Eingabe mit gespeichertem Stand vergleichen:
-//     gleicher `confirmed_by` UND gleiche Begruendung → `changed:false`; sonst `already_confirmed` mit
-//     dem gespeicherten Stand (Review 3).
-//  5. Abweichung (`hasCashDiscrepancy`) ohne Begruendung → `discrepancy_reason_required`.
-//  6. Selbstbestaetigung, wenn der Bestaetigende die kassierende Person der Schicht ist (`user_id`).
-//  7. INSERT `cash_settlement_confirmations` im SAVEPOINT (append-only; `discrepancy_reason` NUR hier):
-//     ein gleichzeitiger zweiter Confirm (Unique-Kollision 23505) wird gefangen und ueber dieselbe
-//     Vergleichslogik aufgeloest (Review 4). Danach Ereignis `counter.settlement_confirmed` (`order_id`
-//     null, Payload personenfrei — NIE `comment`/`discrepancy_reason`). `changed:true`.
+// Die Inhaber-Bestaetigung eines Kassenabschlusses ist ein eigener append-only Fakt neben dem
+// Abschluss (ADR 0023). Der Abschluss selbst wird nicht gesperrt; je Abschluss gibt es hoechstens eine
+// Bestaetigung, das erzwingt der Unique-Index auf `cash_settlement_confirmations`. Die Begruendung
+// einer Abweichung steht nur dort, nie im Ereignis.
 
 const CONFIRMATION_UNIQUE = 'cash_settlement_confirmations_tenant_settlement_uq';
 
@@ -48,13 +38,12 @@ export async function confirmSettlement(
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const data = parsed.data;
 
-  // Geldrecht: nur der Inhaber (FA-16-T11). Vor dem DB-Zugriff.
+  // Vor dem DB-Zugriff, damit die Antwort nichts ueber die Existenz des Abschlusses verraet.
   if (data.role !== 'owner') return { ok: false, error: 'forbidden' };
 
-  // KEIN `for update`: `cash_settlements` ist append-only (nur SELECT/INSERT fuer die Laufzeitrolle,
-  // kein UPDATE-Recht → FOR UPDATE scheitert mit 42501). Die Serialisierung/Idempotenz gibt die
-  // `unique (tenant_id, settlement_id)` auf `cash_settlement_confirmations` (zweite Bestaetigung → 23505,
-  // hier ueber die Vorabpruefung `changed:false`).
+  // Kein FOR UPDATE: die Laufzeitrolle hat auf `cash_settlements` kein UPDATE-Recht (append-only),
+  // FOR UPDATE scheiterte mit 42501. Gleichzeitige Bestaetigungen serialisiert stattdessen der
+  // Unique-Index auf `cash_settlement_confirmations`.
   const settlementRes = await tx.execute<SettlementRow>(sql`
     select shift_id, user_id, expected_cash_cents, reported_cash_cents
       from cash_settlements where id = ${data.settlement_id}
@@ -62,7 +51,8 @@ export async function confirmSettlement(
   const settlement = settlementRes.rows[0];
   if (settlement === undefined) return { ok: false, error: 'not_found' };
 
-  // Bestehende Bestaetigung → gegen die Eingabe vergleichen (changed:false) oder `already_confirmed`.
+  // Gleiche Person und gleiche Begruendung gelten als Wiederholung (`changed:false`), alles andere als
+  // `already_confirmed`.
   const resolveExisting = (row: ConfirmationRow): ConfirmSettlementResult => {
     const sameWho = row.confirmed_by === data.confirmed_by;
     const sameReason = (row.discrepancy_reason ?? undefined) === data.discrepancy_reason;
@@ -99,16 +89,15 @@ export async function confirmSettlement(
     Number(settlement.expected_cash_cents),
     Number(settlement.reported_cash_cents),
   );
-  // Abschluss mit Abweichung nur mit Begruendung (FA-16-T10).
   if (closedWithDiscrepancy && data.discrepancy_reason === undefined) {
     return { ok: false, error: 'discrepancy_reason_required' };
   }
 
-  // Selbstbestaetigung: der Inhaber hat die Schicht selbst kassiert (FA-16-T12).
+  // Der Inhaber hat die Schicht selbst kassiert; erlaubt, aber kenntlich gemacht (FA-16).
   const selfConfirmed = data.confirmed_by === settlement.user_id;
 
-  // Insert im SAVEPOINT: ein gleichzeitiger zweiter Confirm (Unique 23505) wird gefangen → die
-  // gespeicherte Bestaetigung lesen und ueber dieselbe Logik aufloesen (Review 4, Muster appendOrderEvent).
+  // SAVEPOINT, damit eine Unique-Kollision durch eine gleichzeitige Bestaetigung die aeussere
+  // Transaktion nicht abbricht; sie wird ueber dieselbe Vergleichslogik aufgeloest.
   try {
     await tx.transaction(async (sp) => {
       await sp.execute(sql`
@@ -131,7 +120,7 @@ export async function confirmSettlement(
     throw error;
   }
 
-  // Ereignis OHNE Bestellbezug (order_id null), Payload personenfrei — NIE comment/discrepancy_reason.
+  // Ohne Bestellbezug; Payload personenfrei, nie Kommentar oder Begruendung (Freitext).
   const event = await appendOrderEvent(tx, {
     type: 'counter.settlement_confirmed',
     actor: data.actor,

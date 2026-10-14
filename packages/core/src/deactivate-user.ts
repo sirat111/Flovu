@@ -7,30 +7,22 @@ import {
 import type { Clock, IdSource } from './deps.js';
 import { assertAffected } from './sql-helpers.js';
 
-// Kern-Befehl `deactivateUser` (AP-027, Plan B3; ADR 0026 Teilentscheidung 5). Setzt `users.active =
-// false` (nie loeschen). Rechte-Guard: `role_of_caller === 'owner'` (sonst `forbidden`). Fremde/
-// unbekannte Person (RLS) → `not_found`. Bereits deaktiviert → `changed:false` (doppelte Aktion
-// wirkungslos, kein Ereignis). GUARD: der Inhaber kann NIE deaktiviert werden → `last_owner` — es gibt
-// genau einen Inhaber je Restaurant (Sirat, 2026-10-13), er ist damit immer der letzte, und ohne ihn
-// saegt sich ein Restaurant den einzigen Zugang zu Verwaltung und Tagesabschluss ab. Ein Inhaberwechsel
-// ist ein Betreiber-Vorgang (Folge-AP, nicht Teil dieses Befehls). Ereignis `staff.deactivated` (Payload
-// nur user_id). `(tx, input, deps)` unter `withTenant`.
+// Deaktiviert eine Person; geloescht wird nie. Der Inhaber kann nie deaktiviert werden (`last_owner`):
+// es gibt genau einen je Restaurant, ohne ihn verloere das Restaurant den einzigen Zugang zu
+// Verwaltung und Tagesabschluss. Ein Inhaberwechsel ist ein Betreiber-Vorgang (ADR 0026).
 //
-// Der Guard braucht KEINE Sperre ueber die Inhaber-Menge mehr (frueher `select … for update` ueber alle
-// aktiven owner): die Entscheidung haengt nur an der Rolle der gesperrten Zielzeile. Damit entfaellt der
-// Deadlock zweier gleichzeitiger Deaktivierungen, die sich ueber Kreuz sperrten (Review AP-027, DB-S1/
-// SFH-S3).
+// Die Entscheidung haengt nur an der Rolle der gesperrten Zielzeile, nicht an einer Sperre ueber alle
+// Inhaber; so koennen sich zwei gleichzeitige Deaktivierungen nicht ueber Kreuz sperren (Deadlock).
 //
 // Sitzungen werden nicht angefasst: `resolveSession` und `signIn` pruefen `active` bei jedem Zugriff,
-// die Deaktivierung wirkt damit sofort (AP-026).
+// die Deaktivierung wirkt damit sofort.
 
 type UserRow = { id: string; role: string; active: boolean };
 
 export async function deactivateUser(
   tx: Tx,
   input: DeactivateUserInput,
-  // Einheitliche Befehlssignatur `(tx, input, deps)`; `users` traegt keinen Deaktivierungs-Zeitstempel
-  // (nur `active`), daher wird hier weder Uhr noch ID gebraucht.
+  // Einheitliche Befehlssignatur; `users` traegt keinen Deaktivierungs-Zeitstempel, daher ungenutzt.
   _deps: Clock & IdSource,
 ): Promise<DeactivateUserResult> {
   if (input.role_of_caller !== 'owner') return { ok: false, error: 'forbidden' };

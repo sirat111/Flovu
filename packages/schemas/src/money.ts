@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-// Geld ist IMMER eine Ganzzahl in Cent ([FEST], typescript.md) — nie Gleitkomma. Typname `Cents`.
-// Bewusst ein reiner `number`-Alias (kein Branding): Rechenkerne im Kern arbeiten mit Ganzzahlen,
-// die Ganzzahligkeit sichert das Schema an der Grenze bzw. die DB-Spalte.
+// Geld ist immer eine Ganzzahl in Cent, nie Gleitkomma. Bewusst ein reiner `number`-Alias ohne
+// Branding: die Ganzzahligkeit sichern das Schema an der Grenze und die DB-Spalte.
 export type Cents = number;
 
-// Preis als nicht-negative Ganzzahl in Cent (0 erlaubt, z. B. Gratis-Beilage; negativ nie).
+// 0 ist erlaubt, z. B. fuer eine Gratis-Beilage.
 export const NonNegativeCentsSchema = z.number().int().nonnegative();

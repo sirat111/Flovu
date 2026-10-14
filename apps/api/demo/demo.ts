@@ -14,32 +14,10 @@ import { resetDatabase } from '../../../packages/db/test/helpers/reset-database.
 import { seedTenant } from '../../../packages/db/test/helpers/seed.js';
 import { seedMenuTree, seedOrderableItem } from '../../../packages/db/test/helpers/seed-order.js';
 
-// Vorführung des heutigen Gesamtablaufs (`pnpm demo`): vom leeren Restaurant bis zur stornierten
-// Bestellung und zum widerrufenen Tablet. Läuft OHNE Netz über `app.inject()` — wie die Routen-Tests —
-// gegen die lokale Postgres aus `.env`. Jeder Schritt zeigt eine Zeile in Alltagssprache und den
-// HTTP-Status; ein unerwarteter Status bricht sofort mit Exit-Code 1 ab. Die DB wird zu Beginn
-// zurückgesetzt (`resetDatabase`) — die Vorführung lässt sich beliebig oft hintereinander starten.
-//
-//  1) Betreiber stellt die Inhaber-Einladung aus (Betreiber-Schlüssel) → Link, gekürzt
-//  2) Inhaber löst den Link ein → Handy registriert, Code gesetzt; keine Sitzung aus dem Link
-//  3) derselbe Link ein zweites Mal → 409; abgelaufene Einladung → 409, ununterscheidbar
-//  4) Inhaber meldet sich am Handy an → 200
-//  5) Inhaber legt Mitarbeiter mit PIN an → 201 (Rolle im Body → 400)
-//  6) Inhaber registriert das Annahme-Tablet → 201, Token genau einmal sichtbar
-//  7) ohne Anmeldung bestellen → 401
-//  8) falscher PIN → 401; fünf Fehlversuche → 423 gesperrt; Sperre läuft per Zeitsprung ab
-//  9) Mitarbeiter meldet sich am Tablet an → 200, Schicht eröffnet; Personen anlegen → 403
-// 10) Bestellung (Abholung) → 201, Ereignis trägt den Akteur der Sitzung; Rolle im Body → 400
-// 11) Kassieren → 200 (`handed_over`); Storno aus Endzustand als Mitarbeiter → 403
-// 12) Sitzung von Restaurant A greift auf Bestellung von Restaurant B zu → 404
-// 13) Inhaber meldet sich am Tablet an (ersetzt die Sitzung) → Storno als Inhaber → 200
-// 14) Inhaber widerruft das Tablet → laufende Sitzung endet, Anmeldung dort → 401
-// 15) Inhaber kann sich nicht aussperren (`last_owner`), kein zweiter Inhaber (`owner_exists`)
-// 16) Abmelden → 204; altes Cookie → 401
-//
-// Die Uhr wird hereingereicht (Dienstag 2026-10-13, 12:00 Europe/Berlin) — keine echte Wartezeit.
-// Nur erfundene Daten; in der Ausgabe stehen nur IDs (gekürzt), nie PIN, Link oder vollständige Token.
-// Die Demo liegt bei der API (Kompositionswurzel) und nutzt die DB-Test-Helfer wie die Routen-Tests.
+// Vorführung des Gesamtablaufs (`pnpm demo`) ohne Netz über `app.inject()` gegen die lokale Postgres.
+// Ein unerwarteter Status bricht sofort mit Exit-Code 1 ab. Die DB wird zu Beginn zurückgesetzt, damit
+// sich die Vorführung beliebig oft starten lässt. Die Uhr wird hereingereicht, damit Sperrfristen ohne
+// echte Wartezeit ablaufen. In der Ausgabe stehen nur gekürzte IDs, nie PIN, Link oder vollständige Token.
 
 const print = (text: string): void => {
   process.stdout.write(`${text}\n`);
@@ -76,7 +54,6 @@ function short(id: string): string {
   return `${id.slice(0, 8)}…`;
 }
 
-// Liest ein String-Feld aus einem unbekannten JSON-Body — ohne Cast, per Eingrenzung.
 function stringField(body: unknown, key: string): string | undefined {
   if (typeof body !== 'object' || body === null || !(key in body)) return undefined;
   const value: unknown = Reflect.get(body, key);

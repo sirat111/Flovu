@@ -8,17 +8,9 @@ import type { Clock, IdSource, RandomBytes } from './deps.js';
 import { hashPin } from './pin-hash.js';
 import { assertAffected } from './sql-helpers.js';
 
-// Kern-Befehl `setStaffPin` (AP-027, Plan B3; ADR 0026 Teilentscheidung 5). Setzt den PIN einer
-// `annahme`-Person neu (`users.pin_hash` per `hashPin`). Rechte-Guard: `role_of_caller === 'owner'`
-// (sonst `forbidden`). Fremde/unbekannte Person (RLS: fremd == unbekannt) → `not_found`. Ereignis
-// `staff.pin_set` (Payload nur user_id — nie PIN). `(tx, input, deps)` unter `withTenant`. Die Zeile wird
-// zuerst gesperrt, damit ein gleichzeitiges Deaktivieren/Neusetzen nacheinander laeuft und das UPDATE
-// unter Sperre genau eine Zeile trifft.
-//
-// Das ZIEL muss `annahme` sein: Der Inhaber-Code wird nie ueber diesen Befehl gesetzt — weder der eigene
-// noch (es gibt genau einen Inhaber je Restaurant, Sirat 2026-10-13) ein fremder. Den Inhaber-Code setzt
-// allein das Einloesen einer Betreiber-Einladung `owner_reset` (ADR 0026 Teilentscheidung 3/4) → hier
-// `forbidden`.
+// Setzt den PIN einer Person der Annahme neu. Den Inhaber-Code setzt allein das Einloesen einer
+// Betreiber-Einladung `owner_reset`, nie dieser Befehl (ADR 0026). Die Zeile wird zuerst gesperrt,
+// damit ein gleichzeitiges Deaktivieren oder Neusetzen nacheinander laeuft.
 
 type UserRow = { id: string; role: string };
 

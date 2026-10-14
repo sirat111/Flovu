@@ -7,38 +7,19 @@ import {
 import type { Clock, IdSource, RandomBytes } from './deps.js';
 import { isUniqueViolation, TENANT } from './sql-helpers.js';
 
-// Kern-Befehl `createInvitation` (AP-027, Plan B2; ADR 0026 Teilentscheidung 3). Stellt eine einmalige,
-// ablaufende Einladung aus: erzeugt ein 32-Byte-Zufallstoken (`deps.randomBytes`), legt die
-// `invitations`-Zeile NUR mit dem SHA-256-Hash an und gibt den Klartext GENAU EINMAL zurueck. Bei
-// `owner_setup` ohne `userId` legt er zuvor den Inhaber-`users`-Satz an (role `owner`, `pin_hash` null,
-// `email`, `active`). `expires_at = now + 7 Tage`. Ereignis `invitation.created` (order_id null, Payload
-// nur IDs — nie E-Mail, nie Token, nie Name). Setzt den Tenant selbst via `withTenant` (laeuft vor jeder
-// Inhaber-Sitzung). Uhr/ID/Zufall hereingereicht (testbar).
+// Stellt eine einmalige, ablaufende Inhaber-Einladung aus. Gespeichert wird nur der Hash des Tokens,
+// der Klartext verlaesst das System genau einmal. Laeuft vor jeder Inhaber-Sitzung und setzt den
+// Tenant daher selbst. Je Restaurant gibt es genau einen aktiven Inhaber (ADR 0026).
 //
-// Eine neue Einladung entwertet aeltere offene Einladungen derselben Person NICHT durch Umschreiben
-// (die Laufzeitrolle darf nur `used_at` aendern), sondern ueber die Regel "nur die juengste offene
-// Einladung gilt" in `redeemInvitation` — so bleibt die Zeile unveraenderlich und trotzdem ist immer
-// hoechstens eine Einladung einloesbar.
-//
-// GENAU EIN INHABER je Restaurant (Sirat, 2026-10-13; Review AP-027 S1/K2):
-//  - `owner_setup` OHNE `userId` legt den Inhaber nur an, wenn der Tenant noch keinen aktiven Inhaber hat →
-//    sonst `owner_exists`. Das Rennen zweier gleichzeitiger Erst-Einladungen faengt die DB (partieller
-//    Unique `users_tenant_single_owner_uq`, Migration 0009): der Inhaber-INSERT laeuft im SAVEPOINT, ein
-//    23505 auf genau diesem Constraint wird zum typisierten `owner_exists` (Muster `beginShift`/
-//    `confirmSettlement`; security-reviewer R2). Jeder andere Fehler wird weiterhin geworfen.
-//  - `owner_setup`/`owner_reset` MIT `userId`: nur fuer einen bestehenden AKTIVEN Inhaber dieses Tenants;
-//    alles andere (fremd, unbekannt, `annahme`, deaktiviert) ist `not_found` — ohne Existenz-Auskunft.
-//  - Unbekannter Tenant → `not_found` statt FK-Fehler aus der Tiefe: `tenants` traegt dieselbe RLS-Policy
-//    (`id = app.tenant_id`), die Zeile ist unter `withTenant` genau dann sichtbar, wenn sie existiert.
+// Eine neue Einladung entwertet aeltere nicht durch Umschreiben (die Laufzeitrolle darf nur `used_at`
+// aendern), sondern ueber die Regel „nur die juengste offene Einladung gilt" in `redeemInvitation`.
 
-// 256 Bit Zufall (> geforderte 128 Bit, security.md), base64url — ADR 0026 Teilentscheidung 3.
+// 256 Bit Zufall.
 const INVITATION_TOKEN_BYTES = 32;
-// Gueltigkeit: 7 Tage (Sirat, 2026-10-13).
 const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
-// Anzeigename des Inhaber-Satzes, wenn der Betreiber keinen mitgibt (kein Personendatum; der Inhaber
-// kann spaeter einen eigenen Satz anlegen lassen — Umbenennen ist bewusst nicht vorgesehen, ADR 0026 P5).
+// Kein Personendatum; Umbenennen ist bewusst nicht vorgesehen (ADR 0026).
 const DEFAULT_OWNER_DISPLAY_NAME = 'Inhaber';
-// Partieller Unique aus Migration 0009: hoechstens ein aktiver Inhaber je Tenant.
+// Partieller Unique: hoechstens ein aktiver Inhaber je Tenant.
 const SINGLE_OWNER_UNIQUE = 'users_tenant_single_owner_uq';
 
 type UserRow = { id: string; role: string; active: boolean };
@@ -63,7 +44,8 @@ export async function createInvitation(
   const actor = data.actor ?? 'system';
 
   return withTenant(data.tenantId, async (tx) => {
-    // Tenant muss existieren (Betreiber-Pfad nennt ihn im Body) — erwartbarer Fall, typisiert.
+    // Der Betreiber nennt den Tenant im Body; ein unbekannter liefert `not_found` statt eines FK-Fehlers.
+    // Unter `withTenant` ist die Zeile per RLS genau dann sichtbar, wenn sie existiert.
     const tenantRes = await tx.execute<{ id: string }>(
       sql`select id from tenants where id = ${TENANT}`,
     );
@@ -71,16 +53,14 @@ export async function createInvitation(
 
     let userId: string;
     if (data.userId === undefined) {
-      // Erst-Einrichtung: nur, wenn es noch keinen aktiven Inhaber gibt (ein Inhaber je Restaurant).
       const ownerRes = await tx.execute<{ id: string }>(
         sql`select id from users where role = 'owner' and active = true`,
       );
       if (ownerRes.rows[0] !== undefined) return { ok: false, error: 'owner_exists' };
 
       userId = deps.newId();
-      // Insert im SAVEPOINT: verliert dieser Aufruf das Rennen gegen eine gleichzeitige Erst-Einladung
-      // (die Vorabpruefung oben sah noch keinen Inhaber), faengt der 23505 auf dem partiellen Unique ihn
-      // ab → `owner_exists`, die Transaktion bleibt benutzbar und wird mit dem Ergebnis beendet.
+      // SAVEPOINT: verliert dieser Aufruf das Rennen gegen eine gleichzeitige Erst-Einladung, wird der
+      // Unique-Verstoss zu `owner_exists` und die Transaktion bleibt benutzbar.
       const ownerIdForInsert = userId;
       try {
         await tx.transaction(async (sp) => {
@@ -98,9 +78,8 @@ export async function createInvitation(
         throw error;
       }
     } else {
-      // Die Person muss zu diesem Tenant gehoeren (RLS: fremd == unbekannt) UND der aktive Inhaber sein:
-      // eine Inhaber-Einladung fuer jemand anderen gibt es nicht. Erwartbarer Fall, kein FK-Fehler aus
-      // der Tiefe — typisiert als `not_found` (Route: 404 ohne Existenz-Auskunft).
+      // Eine Inhaber-Einladung gibt es nur fuer den aktiven Inhaber. Fremd, unbekannt, andere Rolle oder
+      // deaktiviert sehen gleich aus (`not_found`), ohne Existenz-Auskunft.
       const userRes = await tx.execute<UserRow>(
         sql`select id, role, active from users where id = ${data.userId}`,
       );
@@ -128,6 +107,7 @@ export async function createInvitation(
     });
 
     // Einzige Stelle, an der der Klartext das System verlaesst (zum Versand durch den Betreiber).
+    // Das Ereignis oben traegt nur IDs, nie E-Mail, Token oder Name.
     return { ok: true, invitation_id: invitationId, user_id: userId, token };
   });
 }

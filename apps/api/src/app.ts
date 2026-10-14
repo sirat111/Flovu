@@ -13,16 +13,7 @@ import { staffAdminRoutes } from './routes/staff-admin.js';
 
 // Baut die App ohne zu lauschen, damit Tests ueber inject() ohne Netz laufen.
 // Logger bleibt aus, bis ein Logger ohne Personendaten konfiguriert ist.
-//
-// Aufbau (AP-026 B4/B5, AP-027 B4/B5): Sicherheits-Header + enge CORS auf jeder Antwort, Cookie-Handling
-// und der Sitzungs-Hook (`request.auth`, nur serverseitig), dann die Routen — offen: `/health`,
-// `/auth/*`, `/invitations/redeem` (Token im Body); nur Betreiber-Schluessel: `/invitations` (Einladung
-// und Inhaber-Reset — ADR 0026 N1, keine Sitzung oeffnet sie); geschuetzt (Sitzung noetig): `/orders*`, `/shifts*`,
-// `/settlements*`, `/business-days*`; nur `owner`: `/users*`, `/devices*` (der Betreiber-Schluessel
-// oeffnet `/devices` seit ADR 0026 Teilentscheidung 6 nicht mehr). Fehlerantworten tragen nie etwas aus
-// dem Request.
-// Erkennt einen von Fastify selbst erzeugten Client-Fehler (4xx mit `statusCode`/`code`) — ohne Cast,
-// per schrittweiser Eingrenzung des `unknown`.
+// Fehlerantworten tragen nie etwas aus dem Request, damit keine Personendaten zurueckgespiegelt werden.
 function clientError(
   error: unknown,
 ): { readonly status: number; readonly code: string } | undefined {
@@ -43,8 +34,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const allowedOrigins = options.corsOrigins ?? corsOriginsFromEnv(process.env.FLUVO_CORS_ORIGINS);
   const app = fastify({ logger: false });
 
-  // Unerwartetes → 500 ohne Details; Fastify-eigene Client-Fehler (Body nicht lesbar, falscher
-  // Content-Type …) → ihr Status mit dem Fastify-Fehlercode, aber nie mit Meldung oder Eingabe.
+  // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
   app.setErrorHandler(async (error: unknown, _request, reply) => {
     const client = clientError(error);
     if (client === undefined) return reply.code(500).send({ error: 'internal_error' });
@@ -58,7 +48,6 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   app.get('/health', async () => ({ ok: true }));
   app.register(authRoutes, { deps });
-  // Mail-Port fuer den Einladungsversand: fehlt er in den Deps (Tests), gilt der Null-Adapter des Piloten.
   app.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider });
   app.register(orderRoutes, { deps });
   app.register(shiftRoutes, { deps });

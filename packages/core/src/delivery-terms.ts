@@ -4,10 +4,9 @@ import { businessDateFor } from './business-date.js';
 import { isOpenAt, type DatedClosure, type OpeningWindow } from './opening-hours-rule.js';
 import { resolveDeliveryZone, type ZoneArea } from './zone-assignment.js';
 
-// Lieferpruefung (AP-020, herausgeloest aus create-order.ts in AP-023 B2, Verhalten unveraendert): Zone
-// → Vollstaendigkeit → Oeffnungszeit. Liest nur Stammdaten des eigenen Tenants (RLS; `fluvo_app` hat
-// auf diese Tabellen nur SELECT). Die Adresse geht nur in die reine Zuordnung, nie in eine
-// Fehlermeldung. Von `createOrder` UND `amendOrder` (Bestellartwechsel zu Lieferung) genutzt.
+// Lieferpruefung in der Reihenfolge Zone, Vollstaendigkeit der Zone, Oeffnungszeit; gemeinsam fuer
+// `createOrder` und `amendOrder`. Die Adresse geht nur in die reine Zuordnung, nie in eine
+// Fehlermeldung.
 
 // Werte der Zone, die in die Bestellung eingefroren werden.
 export type DeliveryTerms = {
@@ -16,12 +15,11 @@ export type DeliveryTerms = {
   readonly min_order_cents: number;
 };
 
-// Erwartbare Ablehnungen der Lieferpruefung — Teilmenge von CreateOrderError und AmendOrderError, die
-// beide Aufrufer unveraendert zurueckgeben koennen.
+// Teilmenge von CreateOrderError und AmendOrderError, damit beide Aufrufer sie unveraendert
+// zurueckgeben koennen.
 export type DeliveryTermsError = 'outside_delivery_area' | 'delivery_unavailable' | 'closed';
 
-// Type-Aliase (nicht interface), damit der generische execute<…>-Constraint Record<string, unknown>
-// erfuellt ist.
+// Type-Aliase statt interface, damit der Constraint Record<string, unknown> von execute<…> passt.
 type ZoneAreaRow = { zone_id: string; postal_code: string; district: string | null };
 type ZoneRow = {
   delivery_fee_cents: string | number | null;
@@ -63,7 +61,7 @@ export async function resolveDeliveryTerms(
     { postal_code: address.postal_code, city_district: address.city_district },
     areas,
   );
-  // Mehrdeutig = fehlerhafte Pflege; nichts raten, gleiche Antwort wie „ausserhalb" (FA-17 Runde 60).
+  // Mehrdeutig heisst fehlerhafte Pflege: nichts raten, gleiche Antwort wie „ausserhalb" (FA-17).
   if (resolution.kind !== 'zone') return { ok: false, error: 'outside_delivery_area' };
 
   const zoneRes = await tx.execute<ZoneRow>(

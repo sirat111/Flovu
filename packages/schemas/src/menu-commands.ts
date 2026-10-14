@@ -5,17 +5,12 @@ import { NonNegativeCentsSchema } from './money.js';
 import { TaxRateSchema } from './tax-rate.js';
 import { UserRoleSchema } from './user-role.js';
 
-// Eingabe-Schemas der Kern-Befehle der Kartenpflege (AP-018). Eine Definition je Datenform; Typ per
-// z.infer (keine handgeschriebenen Doppel-Typen im Kern). Durchgehend snake_case wie die übrigen
-// Schemas und DB-Spalten (AP-017-Konvention). `.strict()` lehnt unbekannte Felder ab (volle
-// Validierung an der Grenze). Rolle und Akteur sind getrennt: `role` steuert die Rechte,
-// `actor` ist die reine Audit-ID.
+// Rolle und Akteur sind getrennt: `role` steuert die Rechte, `actor` ist die reine Audit-ID.
 //
-// SICHERHEIT: `role` und `actor` sind KEINE Client-Angaben. Eine aufrufende Schicht (API, Voice,
-// Job) leitet sie ausschließlich serverseitig aus der authentifizierten Sitzung/dem Gerät ab und
-// übernimmt sie nie aus dem Request-Body — sonst setzt ein Client `role: "owner"` und umgeht die
-// Rechteprüfung. Der Kern prüft nur Rechte über die hereingereichte Rolle, er authentifiziert
-// nicht (ADR 0020; Herkunft der Rolle: K9/FA-19/FA-20).
+// SICHERHEIT: `role` und `actor` sind keine Client-Angaben. Die aufrufende Schicht (API, Voice, Job)
+// leitet sie aus der authentifizierten Sitzung bzw. dem Geraet ab, nie aus dem Request-Body — sonst
+// setzt ein Client `role: "owner"` und umgeht die Rechtepruefung. Der Kern prueft Rechte nur ueber
+// die hereingereichte Rolle, er authentifiziert nicht (ADR 0020).
 
 const VariantInputSchema = z
   .object({ name: z.string().min(1), price_cents: NonNegativeCentsSchema })
@@ -33,10 +28,9 @@ export const CreateMenuItemInputSchema = z
     default_price_cents: NonNegativeCentsSchema.nullable().optional(),
   })
   .strict()
-  // Preisquelle eindeutig: NICHT beides zugleich (Groessen UND Standardpreis) — das waere
-  // mehrdeutig. „Keins von beiden" bleibt bewusst erlaubt und ist der fachliche Fall „ohne Preis",
-  // den der Kern-Befehl als typisiertes `price_missing` behandelt (FA-12: eigener, nutzerseitiger
-  // Hinweis „Preis fehlt"), nicht als Struktur-/Schemafehler.
+  // Nicht Groessen und Standardpreis zugleich, das waere mehrdeutig. „Keins von beiden" bleibt bewusst
+  // erlaubt: der Kern meldet es als `price_missing`, damit die Oberflaeche „Preis fehlt" zeigen kann
+  // statt eines Schemafehlers (FA-12).
   .refine(
     (d) =>
       !(

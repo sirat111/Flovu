@@ -3,16 +3,10 @@ import { foreignKey, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-cor
 import { deliveryZones } from './delivery-zones.js';
 import { tenants } from './tenants.js';
 
-// PLZ-/Ortsteil-Saetze einer Lieferzone (AP-020, K5, Klasse c; Runde 60). `district` nullable = Satz
-// gilt fuer die ganze PLZ. Eindeutigkeit NULL-sicher ueber `coalesce(district, '')` und NORMALISIERT
-// (Pruefrunde 1 AP-020): PLZ ohne Leerzeichen, Ortsteil trim + Kleinschreibung — dieselbe PLZ/
-// Ortsteil-Kombination gehoert je Tenant hoechstens EINER Zone, auch wenn sie „Mitte" und „mitte "
-// geschrieben wird. Die JS-Normalisierung in `resolveDeliveryZone` (`normalize('NFC')`, Leerraum
-// entfernen, trim, `toLocaleLowerCase('de-DE')`) und dieser SQL-Ausdruck sollen DIESELBE Invariante
-// tragen; SQL kann NFC nicht ausdruecken (ebenso wenig die Case-Sonderfaelle ß/ẞ und İ von `lower()` vs.
-// `toLocaleLowerCase`), deshalb bleibt der Kern die letzte Instanz (ein echter Mehrfachtreffer dort →
-// „mehrdeutig", nie geraten). Zusammengesetzter FK `(tenant_id, zone_id)`.
-// Nur SELECT fuer `fluvo_app`; RLS/Grants setzt Migration 0003 von Hand.
+// PLZ-/Ortsteil-Saetze einer Lieferzone; `district` null = ganze PLZ. Die Eindeutigkeit ist
+// normalisiert, damit „Mitte" und „mitte " nicht in zwei Zonen landen. SQL kann NFC und manche
+// Case-Sonderfaelle nicht wie `resolveDeliveryZone` abbilden; deshalb bleibt der Kern die letzte
+// Instanz (Mehrfachtreffer → „mehrdeutig", nie geraten). RLS und Grants in Migration 0003.
 export const deliveryZoneAreas = pgTable(
   'delivery_zone_areas',
   {
@@ -28,7 +22,7 @@ export const deliveryZoneAreas = pgTable(
       columns: [t.tenantId, t.zoneId],
       foreignColumns: [deliveryZones.tenantId, deliveryZones.id],
     }),
-    // Dient zugleich als tenant-fuehrender Index fuer die Zuordnung nach PLZ.
+    // Zugleich der Index fuer die Zuordnung nach PLZ.
     uniqueIndex('delivery_zone_areas_tenant_postal_district_uq').on(
       t.tenantId,
       sql`replace(${t.postalCode}, ' ', '')`,

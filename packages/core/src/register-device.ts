@@ -9,19 +9,15 @@ import {
 import type { Clock, RandomBytes } from './deps.js';
 import { TENANT } from './sql-helpers.js';
 
-// Geraeteregistrierung `registerDevice` (AP-026, Plan B2; ADR 0025 Punkt 2/6, FA-20 Schritt 9; seit
-// AP-027 auch aus der Inhaber-Sitzung und beim Einlösen einer Einladung). Registriert ein Geraet fuer
-// `input.tenantId`: erzeugt ein 32-Byte-Zufallstoken (`deps.randomBytes`), legt die Zeile in `devices`
-// NUR mit dem SHA-256-Hash des Tokens an (`token_hash`) und gibt den Klartext GENAU EINMAL zurueck. Der
-// Klartext wird nie gespeichert und nie geloggt. Der Befehl setzt den Tenant-Kontext selbst
-// (`withTenant(input.tenantId, …)`) — er ist kein tx-Kommando, weil er vor jedem Sitzungskontext laeuft.
-// Uhr/Zufall hereingereicht (testbar).
+// Geraeteregistrierung (ADR 0025). Gespeichert wird nur der Hash des Tokens, der Klartext verlaesst das
+// System genau einmal und wird nie geloggt. `registerDevice` setzt den Tenant selbst, weil es vor
+// jedem Sitzungskontext laeuft.
 //
-// Die eigentliche Arbeit steckt in der tx-skopigen Hilfe `insertDevice`, damit `redeemInvitation` das
-// Inhaber-Handy in DERSELBEN Transaktion wie `used_at`/`pin_hash` registriert (ADR 0026 Teilentscheidung
-// 4) — eine Einladung darf nie "verbraucht, aber ohne Geraet" enden.
+// Die Arbeit steckt in `insertDevice`, damit `redeemInvitation` das Inhaber-Handy in derselben
+// Transaktion registriert, in der es die Einladung verbraucht: eine Einladung darf nie „verbraucht, aber
+// ohne Geraet" enden (ADR 0026).
 
-// 256 Bit Zufall (> geforderte 128 Bit, security.md), base64url-kodiert — ADR 0025 Punkt 2.
+// 256 Bit Zufall.
 const DEVICE_TOKEN_BYTES = 32;
 
 type InsertedDevice = { id: string };
@@ -29,8 +25,7 @@ type InsertedDevice = { id: string };
 export interface InsertDeviceInput {
   readonly kind: DeviceKind;
   readonly label?: string | undefined;
-  // Audit-Akteur des Ereignisses `device.registered`: `system` fuer den Betreiber-Bootstrap (keine
-  // Person authentifiziert), sonst `user:<uuid>`.
+  // `system` fuer den Betreiber-Bootstrap, weil dort keine Person authentifiziert ist.
   readonly actor: Actor;
 }
 
@@ -40,8 +35,6 @@ export interface InsertedDeviceResult {
   readonly token: string;
 }
 
-// Legt die Geraetezeile an und schreibt `device.registered` (Payload nur device_id + kind, Regel 8) —
-// innerhalb der vom Aufrufer gehaltenen Tenant-Transaktion.
 export async function insertDevice(
   tx: Tx,
   input: InsertDeviceInput,

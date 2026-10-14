@@ -9,22 +9,14 @@ import { closingLockKey } from './closing-lock.js';
 import type { Clock, IdSource } from './deps.js';
 import { assertRecorded, TENANT } from './sql-helpers.js';
 
-// Kern-Befehl `closeBusinessDay` (AP-024, Plan B5; FA-16 Schritt b, K3-T23/T24, ADR 0023 Punkt 5/6) in
-// EINER Transaktion:
-//  1. Zod am Eingang (`.strict()`) → `invalid_input`.
-//  2. Nur der Inhaber schliesst → sonst `forbidden`.
-//  3. `pg_advisory_xact_lock` auf (Tenant, Geschaeftstag) (`closingLockKey`) — serialisiert gegen den
-//     Endzustands-Storno (cancelOrder) und gegen parallele Abschluesse. Sperr-Reihenfolge (deadlockfrei):
-//     hier zuerst Advisory, DANN `FOR UPDATE` auf die OFFENEN Bestellungen; der Endzustands-Storno nimmt
-//     zuerst `FOR UPDATE` auf eine ENDzustands-Zeile, DANN den Advisory-Lock. Die Zeilen-Mengen (offen vs.
-//     Endzustand) sind disjunkt → kein Wartezyklus.
-//  4. Bereits geschlossen? (unique je (tenant, business_date)) → `changed:false`.
-//  5. Zwei Bedingungen pruefen (nie stumm): keine an diesem `business_date` faellige Bestellung mehr in
-//     einem offenen Zustand (`OPEN_STATES`, `SELECT … FOR UPDATE` — kein Uebergang schiebt sich dazwischen)
-//     UND alle Schichten des Tages abgeschlossen (settled) und bestaetigt (confirmed). Fehlt etwas →
-//     `day_not_closable` mit den drei offenen Listen (reine IDs).
-//  6. INSERT `business_day_closings` + Ereignis `business_day.closed` (`order_id` null, Payload
-//     `{ business_date, closing_id }`). `changed:true`.
+// Tagesabschluss (ADR 0023). Geschlossen werden kann nur, wenn keine faellige Bestellung mehr offen ist
+// und alle Schichten des Tages abgeschlossen und bestaetigt sind; sonst kommen die offenen Punkte als
+// ID-Listen zurueck, nie stumm.
+//
+// Sperr-Reihenfolge, deadlockfrei: hier zuerst der Advisory-Lock auf (Tenant, Geschaeftstag), dann
+// FOR UPDATE auf die offenen Bestellungen. Der Endzustands-Storno nimmt zuerst FOR UPDATE auf eine
+// Endzustands-Zeile, dann denselben Advisory-Lock. Die Zeilenmengen (offen vs. Endzustand) sind
+// disjunkt, also entsteht kein Wartezyklus.
 
 export async function closeBusinessDay(
   tx: Tx,
@@ -37,7 +29,7 @@ export async function closeBusinessDay(
 
   if (data.role !== 'owner') return { ok: false, error: 'forbidden' };
 
-  // Advisory-Lock auf (Tenant, Geschaeftstag) — derselbe Schluessel wie im Endzustands-Storno.
+  // Derselbe Schluessel wie im Endzustands-Storno.
   const tenantRes = await tx.execute<{ tid: string }>(
     sql`select current_setting('app.tenant_id') as tid`,
   );
@@ -47,7 +39,6 @@ export async function closeBusinessDay(
     sql`select pg_advisory_xact_lock(hashtextextended(${closingLockKey(tid, data.business_date)}, 0))`,
   );
 
-  // Bereits geschlossen → Wiederholung (changed:false), kein zweites Ereignis.
   const existingRes = await tx.execute<{ id: string }>(
     sql`select id from business_day_closings where business_date = ${data.business_date}::date`,
   );
@@ -56,8 +47,7 @@ export async function closeBusinessDay(
     return { ok: true, business_date: data.business_date, closing_id: existing.id, changed: false };
   }
 
-  // (1) An diesem Geschaeftstag faellige, noch OFFENE Bestellungen (OPEN_STATES, nicht `received`
-  //     verdrahtet) — `FOR UPDATE`, damit sich kein Uebergang zwischen Pruefung und Commit schiebt.
+  // FOR UPDATE, damit sich kein Uebergang zwischen Pruefung und Commit schiebt.
   const openStates = sql.join(
     OPEN_STATES.map((s) => sql`${s}`),
     sql`, `,
@@ -69,7 +59,6 @@ export async function closeBusinessDay(
   `);
   const openDueOrders = openOrdersRes.rows.map((r) => r.id);
 
-  // (2a) Schichten des Tages OHNE Abschluss.
   const unsettledRes = await tx.execute<{ id: string }>(sql`
     select s.id from staff_shifts s
      where s.business_date = ${data.business_date}::date
@@ -77,7 +66,6 @@ export async function closeBusinessDay(
   `);
   const unsettledShifts = unsettledRes.rows.map((r) => r.id);
 
-  // (2b) Abschluesse des Tages OHNE Inhaber-Bestaetigung.
   const unconfirmedRes = await tx.execute<{ id: string }>(sql`
     select c.id from cash_settlements c
       join staff_shifts s on s.id = c.shift_id
@@ -104,7 +92,6 @@ export async function closeBusinessDay(
     values (${closingId}, ${TENANT}, ${data.business_date}::date, ${data.closed_by}, ${deps.now()})
   `);
 
-  // Ereignis OHNE Bestellbezug (order_id null), Payload personenfrei.
   const event = await appendOrderEvent(tx, {
     type: 'business_day.closed',
     actor: data.actor,

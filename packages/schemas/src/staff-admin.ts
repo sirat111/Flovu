@@ -3,25 +3,17 @@ import { ActorSchema } from './actor.js';
 import { PinSchema } from './pin.js';
 import { UserRoleSchema } from './user-role.js';
 
-// Eingaben/Ergebnisse der Inhaber-Verwaltungsbefehle (AP-027, Plan B3; ADR 0026 Teilentscheidung 5).
-// Alle laufen als `(tx, input, deps)` unter `withTenant` und tragen einen Rechte-Guard als EINGABE:
-// `role_of_caller` muss `owner` sein (sonst `forbidden`, VOR DB-Zugriff — wie `confirmSettlement.role`).
-// `actor` ist die Audit-ID fuer das Ereignis. Beides kommt an der Route aus `request.auth`, nie aus dem
-// rohen Body (Q40). Ereignisse sind personenfrei (nur IDs + Rolle, nie `display_name`, nie PIN).
-// `.strict()` ueberall.
+// Inhaber-Verwaltung (ADR 0026). `role_of_caller` ist ein Rechte-Guard als Eingabe, `actor` die
+// Audit-ID; beides setzt die Route aus der Sitzung, nie aus dem rohen Body.
 
 // --- createStaffUser: Mitarbeiter anlegen -----------------------------------------------------------
-// Die neue Person ist IMMER `annahme` — es gibt genau einen Inhaber je Restaurant (Sirat, 2026-10-13),
-// der nur ueber die Betreiber-Einladung entsteht (`createInvitation`, `owner_setup`). Deshalb traegt die
-// Eingabe KEINE `role`; ein mitgeschicktes `role` ist ein Fremdfeld (`.strict()` → `invalid_input`, an der
-// Route 400 — Q40-Muster).
+// Keine `role` in der Eingabe: die neue Person ist immer `annahme`, denn der eine Inhaber je Restaurant
+// entsteht nur ueber die Betreiber-Einladung. Ein mitgeschicktes `role` ist ein Fremdfeld.
 export const CreateStaffUserInputSchema = z
   .object({
     displayName: z.string().min(1).max(100),
-    // Start-PIN optional, 4–6 Ziffern (ADR 0025 Punkt 3, `PinSchema` — nie gespeichert ausser als Hash,
-    // nie geloggt). Fehlt er, wird die Person ohne PIN angelegt.
+    // Optional: ohne Start-PIN wird die Person ohne PIN angelegt.
     pin: PinSchema.optional(),
-    // Rechte-Guard (Rolle des Aufrufers) und Audit-Akteur.
     role_of_caller: UserRoleSchema,
     actor: ActorSchema,
   })
@@ -45,7 +37,6 @@ export type CreateStaffUserResult = z.infer<typeof CreateStaffUserResultSchema>;
 export const SetStaffPinInputSchema = z
   .object({
     userId: z.uuid(),
-    // 4–6 Ziffern beim Setzen (ADR 0025 Punkt 3).
     pin: PinSchema,
     role_of_caller: UserRoleSchema,
     actor: ActorSchema,
@@ -53,9 +44,8 @@ export const SetStaffPinInputSchema = z
   .strict();
 export type SetStaffPinInput = z.infer<typeof SetStaffPinInputSchema>;
 
-// `not_found`: fremde/unbekannte Person (RLS: fremd == unbekannt). `forbidden` auch, wenn das ZIEL der
-// Inhaber ist: der Inhaber-Code wird nur ueber die Betreiber-Einladung `owner_reset` neu gesetzt
-// (Sirat, 2026-10-13: ein Inhaber je Restaurant; ADR 0026 Teilentscheidung 3/4).
+// `forbidden` auch, wenn das Ziel der Inhaber ist: dessen Code wird nur ueber die Betreiber-Einladung
+// `owner_reset` neu gesetzt (ADR 0026).
 export const SetStaffPinErrorSchema = z.enum(['forbidden', 'not_found', 'invalid_input']);
 export type SetStaffPinError = z.infer<typeof SetStaffPinErrorSchema>;
 
@@ -76,8 +66,8 @@ export const DeactivateUserInputSchema = z
   .strict();
 export type DeactivateUserInput = z.infer<typeof DeactivateUserInputSchema>;
 
-// `last_owner`: der Inhaber kann nie deaktiviert werden — er ist immer der letzte, denn es gibt genau einen
-// je Restaurant (Sirat, 2026-10-13). Ein Inhaberwechsel ist ein Betreiber-Vorgang (Folge-AP).
+// `last_owner`: der Inhaber kann nie deaktiviert werden, denn es gibt genau einen je Restaurant. Ein
+// Inhaberwechsel ist ein Betreiber-Vorgang.
 export const DeactivateUserErrorSchema = z.enum([
   'forbidden',
   'not_found',
@@ -86,7 +76,7 @@ export const DeactivateUserErrorSchema = z.enum([
 ]);
 export type DeactivateUserError = z.infer<typeof DeactivateUserErrorSchema>;
 
-// `changed:false`, wenn die Person bereits deaktiviert war (doppelte Aktion wirkungslos).
+// `changed:false`, wenn die Person bereits deaktiviert war.
 const DeactivateUserOkSchema = z
   .object({ ok: z.literal(true), user_id: z.uuid(), changed: z.boolean() })
   .strict();
@@ -112,7 +102,7 @@ export type RevokeDeviceInput = z.infer<typeof RevokeDeviceInputSchema>;
 export const RevokeDeviceErrorSchema = z.enum(['forbidden', 'not_found', 'invalid_input']);
 export type RevokeDeviceError = z.infer<typeof RevokeDeviceErrorSchema>;
 
-// `changed:false`, wenn das Gerät bereits widerrufen war (doppelte Aktion wirkungslos).
+// `changed:false`, wenn das Gerät bereits widerrufen war.
 const RevokeDeviceOkSchema = z
   .object({ ok: z.literal(true), device_id: z.uuid(), changed: z.boolean() })
   .strict();

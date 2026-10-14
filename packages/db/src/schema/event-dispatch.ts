@@ -2,8 +2,8 @@ import { foreignKey, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-
 import { orderEvents } from './order-events.js';
 import { tenants } from './tenants.js';
 
-// Outbox-/Verteil-Zustand je Ereignis (K5 DB 2.3). Getrennt von order_events, weil hier ein UPDATE
-// erlaubt ist (dort verboten). Die App-Rolle erhaelt SELECT/INSERT/UPDATE (Migration 0000).
+// Outbox-Zustand je Ereignis, getrennt von order_events, weil hier ein UPDATE erlaubt ist (dort
+// verboten).
 export const eventDispatch = pgTable(
   'event_dispatch',
   {
@@ -16,8 +16,7 @@ export const eventDispatch = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.eventId] }),
-    // Zusammengesetzter FK (tenant_id, event_id) -> order_events(tenant_id, id): ein Dispatch-Satz
-    // kann nie auf das Ereignis eines fremden Tenants zeigen.
+    // Zusammengesetzt: nie das Ereignis eines fremden Tenants.
     foreignKey({
       columns: [t.tenantId, t.eventId],
       foreignColumns: [orderEvents.tenantId, orderEvents.id],

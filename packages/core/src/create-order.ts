@@ -18,30 +18,10 @@ import {
 } from './order-pricing.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
-// Der EINE Eingang fuer Bestellungen ([FEST 3], AP-019, ADR 0020): Telefon-KI, Annahme von Hand und
-// spaeter die Website rufen denselben Befehl. `channel` wird nur gespeichert und ins Ereignis
-// geschrieben — die Logik verzweigt nie danach; `actor` kommt aus der Eingabe und wird nie aus dem
-// Kanal abgeleitet (architect-Entscheidung 5). Transaktion `tx`, Uhr `now` und ID-Erzeuger `newId`
-// werden hereingereicht; den Tenant setzt der Aufrufer ueber `withTenant`.
-//
-// Ablauf in der einen Transaktion:
-//  1. Zod-Union am Eingang (`delivery` mit Adresse, pickup/takeaway strikt ohne) → `invalid_input`.
-//  2. Vorab-Lesung nach `idempotency_key` → Treffer: bestehende Bestellung zurueck, nichts geschrieben.
-//  3. Tenant-Einstellungen (Zeitzone, Tagesgrenze, Namenspflicht) → `name_required`.
-//  4. Nur `delivery`: Lieferpruefung (delivery-terms.ts, Verzweigung an der BESTELLART, nie am Kanal) →
-//     `outside_delivery_area` | `delivery_unavailable` | `closed`. ZUERST, damit die Reihenfolge der
-//     Ablehnungen (Liefer- vor Positions-Fehler) stabil bleibt.
-//  5. Positionen/Extras aufloesen (order-lines.ts) → `not_found` | `item_unavailable` | `price_missing`.
-//  6. Preise einfrieren (order-pricing.ts); bei Lieferung Mindestbestellwert gegen den WARENWERT
-//     (`below_minimum_order`) und Gebuehr auf die Gesamtsumme; Obergrenzen → `invalid_input`.
-//  7.–9. In einem SAVEPOINT: Bestellnummer aus `order_counters`, Inserts `orders`/`order_items`
-//     (Fassung 1)/`order_revisions` (Kopf-Stand der Fassung 1, AP-023)/`order_customer_details`, genau
-//     ein `order.created`. Kollidiert der Idempotenz-Schluessel, rollt der SAVEPOINT alles zurueck und
-//     die bestehende Bestellung wird nachgelesen: „erster gewinnt".
-//
-// Erwartbare Faelle sind typisierte Ergebnisse; geworfen wird nur Unerwartetes. Keine Personendaten in
-// Ereignis-Payload oder Fehlermeldungen — die Lieferadresse steht ausschliesslich in
-// `order_customer_details.delivery_*`.
+// Der eine Eingang fuer Bestellungen: Telefon-KI, Annahme von Hand und Website rufen denselben Befehl.
+// `channel` wird nur gespeichert, die Logik verzweigt nie danach, und `actor` wird nie aus dem Kanal
+// abgeleitet (ADR 0020). Personendaten stehen ausschliesslich in `order_customer_details`, nie im
+// Ereignis oder in Fehlermeldungen.
 
 const IDEMPOTENCY_UNIQUE_CONSTRAINT = 'orders_tenant_idempotency_uq';
 
@@ -58,8 +38,8 @@ type CounterRow = { next_order_number: string | number };
 
 type CreatedOrder = Extract<CreateOrderResult, { ok: true }>;
 
-// Liest die Bestellung zu einem Idempotenz-Schluessel (RLS: nur der eigene Tenant). In dieser Scheibe
-// ist `received` der einzige erreichbare Zustand; ein anderer Wert waere eine verletzte Invariante.
+// Der Ergebnistyp kennt nur `received`. Ist die Bestellung inzwischen weitergelaufen, wirft ein spaeter
+// Replay mit demselben Schluessel, statt die bestehende Bestellung zurueckzugeben.
 async function findByIdempotencyKey(tx: Tx, key: string): Promise<CreatedOrder | undefined> {
   const res = await tx.execute<ExistingOrderRow>(
     sql`select id, order_number, status from orders where idempotency_key = ${key}`,
@@ -116,7 +96,7 @@ export async function createOrder(
   }
 
   const now = deps.now();
-  // Verzweigung an der Bestellart (Union-Diskriminator), nie am Kanal ([FEST 3]).
+  // Lieferpruefung vor den Positionen, damit die Reihenfolge der Ablehnungen stabil bleibt.
   const address = data.order_type === 'delivery' ? data.delivery_address : undefined;
   let terms: DeliveryTerms | undefined;
   if (address !== undefined) {
@@ -130,7 +110,7 @@ export async function createOrder(
 
   let frozen = freezeOrderLines(resolvedLines);
   if (terms !== undefined) {
-    // Mindestbestellwert gegen den Warenwert OHNE Gebuehr (FA-01 9a); erst danach die Gebuehr drauf.
+    // Mindestbestellwert gegen den Warenwert ohne Gebuehr; erst danach die Gebuehr drauf (FA-01).
     if (!meetsMinimumOrder(frozen, terms.min_order_cents)) {
       return { ok: false, error: 'below_minimum_order' };
     }
@@ -140,14 +120,16 @@ export async function createOrder(
 
   const businessDate = businessDateFor(now, tenant.timezone, tenant.business_day_cutoff);
   const orderId = deps.newId();
-  // Klasse-a-Zeile nur, wenn irgendeine Personenangabe vorliegt (ADR 0016, Runde 57): ohne Angaben
-  // gibt es spaeter nichts zu loeschen. Die Lieferadresse ist Klasse a → bei Lieferung immer.
+  // Klasse-a-Zeile nur, wenn eine Personenangabe vorliegt: ohne Angaben gibt es spaeter nichts zu
+  // loeschen (ADR 0016).
   const hasCustomerDetails =
     address !== undefined ||
     data.contact_name !== undefined ||
     data.contact_phone !== undefined ||
     data.note !== undefined;
 
+  // SAVEPOINT: kollidiert der Idempotenz-Schluessel mit einer parallelen Anlage, rollt er alles
+  // zurueck und die bestehende Bestellung wird nachgelesen ("erster gewinnt").
   try {
     return await tx.transaction(async (sp) => {
       const orderNumber = await nextOrderNumber(sp);
@@ -180,8 +162,7 @@ export async function createOrder(
         positionNo += 1;
       }
 
-      // Kopf-Stand der Fassung 1 (AP-023, ADR 0022 Punkt 7): append-only, ein Bon-Stand je Fassung.
-      // `created_by` traegt die Actor-ID (personenfrei), nicht einen Namen.
+      // `created_by` traegt die Actor-ID, keinen Namen.
       await sp.execute(sql`
         insert into order_revisions
           (id, tenant_id, order_id, revision, order_type, subtotal_cents, delivery_fee_cents,
@@ -206,8 +187,7 @@ export async function createOrder(
         `);
       }
 
-      // Genau ein Ereignis, Payload personenfrei: nur IDs und betriebliche Werte — niemals Name,
-      // Telefon, Notiz oder Adresse ([FEST 7/8]).
+      // Payload personenfrei: nur IDs und betriebliche Werte, nie Name, Telefon, Notiz oder Adresse.
       const event = await appendOrderEvent(sp, {
         type: 'order.created',
         order_id: orderId,

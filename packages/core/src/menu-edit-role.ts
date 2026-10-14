@@ -1,8 +1,7 @@
 import type { UserRole } from '@fluvo/schemas';
 
-// Reiner Rechte-Guard der Kartenpflege (AP-018, architect-Entscheidung 2, FA-12). Getrennt vom
-// Audit-Akteur: Eingabe ist die Rolle (nicht die ID). Verbotene Aktionen liefern ein typisiertes
-// `forbidden` — kein Werfen (erwartbarer Fall, typescript.md). Keine DB.
+// Rechte-Guard der Kartenpflege. Eingabe ist die Rolle, nicht die Akteurs-ID: Recht und Audit-Akteur
+// sind getrennte Dinge.
 
 export type MenuEditAction =
   | 'create'

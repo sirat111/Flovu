@@ -5,11 +5,7 @@ import { MAX_END_REASON_NOTE_LENGTH } from './order-end-reason.js';
 import { OrderStatusSchema } from './order-status.js';
 import { UserRoleSchema } from './user-role.js';
 
-// Eingabe des Kern-Befehls `advanceOrder` (AP-022, Plan B1) — Vorwaerts-Ende aus `received`. Eine
-// diskriminierte Union auf `to` ([FEST 4]): `delivered` | `handed_over` (ohne Grund) und
-// `ended_unpaid` (Pflicht-Grund als feste Kategorie, optionaler Freitext ≤ 200 — nur bei `sonstiges`,
-// das prueft der Kern). `.strict()` lehnt unbekannte Felder ab. Rolle und Akteur sind GETRENNTE,
-// serverseitige Eingaben (Muster menu-commands.ts) — nie aus dem Client-Body.
+// Rolle und Akteur setzt der Server, nie der Client-Body.
 
 const AdvanceOrderBaseShape = {
   order_id: z.uuid(),
@@ -18,19 +14,18 @@ const AdvanceOrderBaseShape = {
   idempotency_key: IdempotencyKeySchema.optional(),
 } as const;
 
-// Die drei Glieder sind paketintern exportiert (nicht ueber index.ts), damit `http/` daraus die engere
-// Route-Projektion ABLEITET (AP-026) — eine Definition je Datenform.
+// Paketintern exportiert (nicht ueber index.ts), damit `http/` die engere Route-Form daraus ableitet
+// statt sie neu zu definieren.
 export const AdvanceToDeliveredSchema = z
   .object({ ...AdvanceOrderBaseShape, to: z.literal('delivered') })
   .strict();
 export const AdvanceToHandedOverSchema = z
   .object({ ...AdvanceOrderBaseShape, to: z.literal('handed_over') })
   .strict();
-// Nur `ended_unpaid` traegt `reason` (und optional `note`). `reason` ist hier bewusst nur ein
-// optionaler String: Die Grund-PFLICHT und die Gueltigkeit des Codes entscheidet an EINER Stelle die
-// reine Regel `checkEndReason` im Kern (fehlt → `reason_required`, ungueltiger/leerer Code →
-// `invalid_reason`) — nicht das Schema. Die Verweisform `tenant_end_reason:<id>` nimmt der Befehl
-// NICHT an (ohne Tabelle nicht pruefbar); maßgeblich ist die feste Basisliste in `checkEndReason`.
+// `reason` ist bewusst nur ein optionaler String: Pflicht und Gueltigkeit entscheidet an einer Stelle
+// `checkEndReason` im Kern, damit ein fehlender Grund `reason_required` statt `invalid_input` ergibt.
+// Die Verweisform `tenant_end_reason:<id>` wird nicht angenommen, weil sie ohne Tabelle nicht pruefbar
+// ist.
 export const AdvanceToEndedUnpaidSchema = z
   .object({
     ...AdvanceOrderBaseShape,
@@ -47,16 +42,13 @@ export const AdvanceOrderInputSchema = z.discriminatedUnion('to', [
 ]);
 export type AdvanceOrderInput = z.infer<typeof AdvanceOrderInputSchema>;
 
-// Typisiertes Ergebnis (AP-022, architect-Entscheidung 2). Erfolg traegt den (neuen) Status und
-// `changed` (Idempotenz: bereits im Ziel → `changed:false`, kein Ereignis). Erwartbare Fehler sind
-// eine feste Menge; `invalid_transition` traegt zusaetzlich `from`/`to` (nie stumm). `invalid_input`
-// deckt schemawidrige Eingaben ab (wie bei createOrder seit AP-021).
+// `changed:false`: bereits im Ziel, kein Ereignis.
 const AdvanceOrderOkSchema = z
   .object({ ok: z.literal(true), status: OrderStatusSchema, changed: z.boolean() })
   .strict();
-// `advanceOrder` ist NICHT rollen-gated (jeder Endzustand aus `received` steht Annahme und Inhaber
-// offen) → KEIN `forbidden`. Fehlermenge als Referenz; die Ergebnis-Schemas sind je Fehler eigene,
-// strikte Glieder, damit `from`/`to` NUR (und dann Pflicht) im `invalid_transition`-Glied vorkommen.
+// Kein `forbidden`: jeder Endzustand aus `received` steht Annahme und Inhaber offen. Je Fehler ein
+// eigenes striktes Glied, damit `from`/`to` nur im `invalid_transition`-Glied und dort als Pflicht
+// vorkommen.
 export const AdvanceOrderErrorSchema = z.enum([
   'not_found',
   'invalid_transition',

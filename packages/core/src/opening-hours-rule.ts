@@ -1,11 +1,7 @@
 import { ClosureKindSchema, type Closure, type OpeningHours } from '@fluvo/schemas';
 import { minutesOfDay } from './time-of-day.js';
 
-// Betriebspruefung „ist zur Zeit X geoeffnet?" (AP-020, Plan B3; FA-18 Runde 61; architect-
-// Entscheidung 3). Reine Funktion: Uhr hereingereicht, Zeitzonen-Arithmetik ueber
-// `Intl.DateTimeFormat` der Laufzeit (wie business-date.ts, keine neue Abhaengigkeit).
-//
-// Regeln:
+// „Ist zur Zeit X geoeffnet?" (FA-18). Regeln:
 //  - Kalender-Wochentag + Ortszeit in `timezone`; `weekday` 0 = Sonntag … 6 = Samstag.
 //  - Fenster `[open, close)`: open inklusive, close exklusiv.
 //  - `close < open` = ueber Mitternacht; das Fenster gehoert zum BEGINNTAG `weekday`. Deshalb werden
@@ -16,7 +12,6 @@ import { minutesOfDay } from './time-of-day.js';
 //    `special_open..special_close` statt der Wochenregel. Volle Schliessung schlaegt Sonderzeit.
 //  - Unabhaengig von `business_day_cutoff` (Geschaeftstag ist eine andere Frage, business-date.ts).
 
-// Eingabeformen als Ausschnitt der Schema-Typen (eine Definition je Datenform, @fluvo/schemas).
 export type OpeningWindow = Pick<OpeningHours, 'weekday' | 'open_time' | 'close_time'>;
 
 // `Omit` auf der Union `Closure` ist nicht distributiv: `special_open`/`special_close` werden hier

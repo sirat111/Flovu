@@ -2,10 +2,8 @@ import { foreignKey, index, integer, pgTable, text, unique, uuid } from 'drizzle
 import { menus } from './menus.js';
 import { tenants } from './tenants.js';
 
-// Rubriken der Karte (AP-018, K5). `tenant_id` verweist auf `tenants`; der zusammengesetzte
-// Fremdschluessel `(tenant_id, menu_id)` auf `menus(tenant_id, id)` sorgt dafuer, dass eine Rubrik
-// nie auf eine fremde Tenant-Karte zeigen kann (Skill fluvo-multi-tenant). `unique (tenant_id, id)`
-// als Ziel fuer die Artikel.
+// Rubriken der Karte. Der zusammengesetzte Fremdschluessel verhindert, dass eine Rubrik auf die Karte
+// eines fremden Tenants zeigt.
 export const menuCategories = pgTable(
   'menu_categories',
   {

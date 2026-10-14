@@ -2,14 +2,10 @@ import { findSessionByToken, sql, withTenant } from '@fluvo/db';
 import type { SignOutResult } from '@fluvo/schemas';
 import { rowCountOf } from './sql-helpers.js';
 
-// Abmelde-Befehl `signOut` (AP-026, Plan B3; ADR 0025 Punkt 5). Beendet die aktive Sitzung zum
-// `sessionToken`: setzt `ended_at` und `end_reason = 'signed_out'`. Loest das Token tenant-agnostisch
-// auf (Hash, `findSessionByToken`) und beendet die Zeile unter `withTenant`. Ein unbekanntes oder
-// bereits beendetes Token → `session_unknown` (typisiert, nie geworfen; keine Existenz-Auskunft).
-// `changed:false` nur im Rennen: die Sitzung wurde zwischen Auflösen und Beenden bereits anderweitig
-// beendet (z. B. durch einen Personenwechsel am Geraet) — dann ist nichts mehr zu tun.
-//
-// Die Signatur traegt keine Uhr (nur das Token); `ended_at` setzt deshalb die Datenbank (`now()`).
+// Unbekanntes und bereits beendetes Token sehen gleich aus (`session_unknown`), ohne Existenz-Auskunft.
+// `changed:false` gibt es nur im Rennen, wenn die Sitzung zwischen Aufloesen und Beenden schon
+// anderweitig beendet wurde (z. B. Personenwechsel am Geraet). Die Signatur traegt keine Uhr, daher
+// setzt die Datenbank `ended_at`.
 
 export async function signOut(sessionToken: string): Promise<SignOutResult> {
   const found = await findSessionByToken(sessionToken);

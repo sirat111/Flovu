@@ -3,10 +3,6 @@ import { AllergensSchema } from './allergen.js';
 import { NonNegativeCentsSchema } from './money.js';
 import { TaxRateSchema } from './tax-rate.js';
 
-// Speisekarten-Schemas (AP-018, K5). Eine Definition je Datenform; Typ per z.infer. Durchgehend
-// snake_case wie DB-Spalten und die uebrigen Schemas. `.strict()` an jeder Form — keine stillen
-// Extra-Daten. Zeitpunkte als ISO-String in UTC.
-
 export const MenuCategorySchema = z
   .object({
     id: z.uuid(),
@@ -17,8 +13,8 @@ export const MenuCategorySchema = z
   .strict();
 export type MenuCategory = z.infer<typeof MenuCategorySchema>;
 
-// Groesse/Variante eines Artikels. Der Preis kommt IMMER aus der Variante (Ganzzahl in Cent) — der
-// Artikel selbst traegt keinen Preis (Runde 55, [FEST 9]).
+// Der Preis kommt immer aus der Variante; der Artikel selbst traegt keinen, damit es keine zweite
+// Preis-Wahrheit gibt.
 export const MenuItemVariantSchema = z
   .object({
     id: z.uuid(),
@@ -30,26 +26,22 @@ export const MenuItemVariantSchema = z
   .strict();
 export type MenuItemVariant = z.infer<typeof MenuItemVariantSchema>;
 
-// Extra zu einem Gericht (AP-021, K5, Runde 54/55). KEIN Preisfeld am Extra — der Aufpreis haengt an
-// der Groesse und steht je Paar (Extra × Variante) in `MenuOptionVariantPriceSchema`. `archived_at` ist
-// „entfernt = archiviert" (null = aktiv), die Karten-Leseabfrage filtert Archiviertes heraus.
+// Kein Preisfeld am Extra: der Aufpreis haengt an der Groesse und steht je Paar (Extra × Variante) in
+// `MenuOptionVariantPriceSchema`. Entfernen heisst archivieren (`archived_at`, null = aktiv).
 export const MenuOptionSchema = z
   .object({
     id: z.uuid(),
     item_id: z.uuid(),
     name: z.string().min(1),
-    // Pflicht: die Spalte ist NOT NULL DEFAULT 0 — die gelesene Zeile traegt immer eine sort_order
-    // (die deterministische Snapshot-Ordnung haengt daran), also ist `optional` hier irrefuehrend.
+    // Pflicht, weil die Spalte NOT NULL ist und die deterministische Snapshot-Ordnung daran haengt.
     sort_order: z.number().int(),
     archived_at: z.iso.datetime().nullable(),
   })
   .strict();
 export type MenuOption = z.infer<typeof MenuOptionSchema>;
 
-// Aufpreis eines Extras je Variante (AP-021). Ein direkter Wert je Paar (`option_id`, `variant_id`) —
-// kein Faktor, keine Staffel (Runde 54). `item_id` wird mitgefuehrt, damit Extra UND Variante auf DB-
-// Ebene an denselben Artikel gebunden sind (dreispaltige Fremdschluessel). `surcharge_cents` ist der je
-// Einheit aufgeloeste, nicht-negative Betrag; `createOrder` friert ihn in `order_items` ein.
+// Ein direkter Wert je Paar (Extra, Variante), kein Faktor und keine Staffel. `item_id` wird
+// mitgefuehrt, damit Extra und Variante per dreispaltigem FK an denselben Artikel gebunden sind.
 export const MenuOptionVariantPriceSchema = z
   .object({
     id: z.uuid(),
@@ -61,9 +53,8 @@ export const MenuOptionVariantPriceSchema = z
   .strict();
 export type MenuOptionVariantPrice = z.infer<typeof MenuOptionVariantPriceSchema>;
 
-// Gericht. KEIN Preisfeld am Artikel (keine zweite Preis-Wahrheit). `tax_rate`/`allergens` aendert
-// nur der Inhaber (Rechte-Guard im Kern); `available` ist „momentan aus"; `archived_at` ist
-// „entfernt = archiviert" (null = aktiv), die Karten-Leseabfrage filtert Archiviertes heraus.
+// Kein Preisfeld am Artikel (siehe Variante). `available=false` heisst „momentan aus", `archived_at`
+// heisst entfernt (null = aktiv).
 export const MenuItemSchema = z
   .object({
     id: z.uuid(),

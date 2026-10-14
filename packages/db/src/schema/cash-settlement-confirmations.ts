@@ -2,12 +2,9 @@ import { boolean, foreignKey, pgTable, text, timestamp, unique, uuid } from 'dri
 import { cashSettlements } from './cash-settlements.js';
 import { tenants } from './tenants.js';
 
-// Inhaber-Bestaetigung eines Mitarbeiter-Abschlusses (AP-024, K5, FA-16 Schritt a/5, ADR 0023 Punkt 3/7).
-// Getrennter append-only Fakt: eine Zeile je Abschluss (`unique (tenant_id, settlement_id)`). Trägt, ob
-// der Inhaber selbst kassiert hat (`self_confirmed`) und ob mit Abweichung geschlossen wurde
-// (`closed_with_discrepancy`) samt Begruendung (`discrepancy_reason`, Belegfreitext OHNE Personenbezug —
-// NIE im Ereignis `counter.settlement_confirmed`). `confirmed_by` ist eine reine ID. Zusammengesetzter
-// Fremdschluessel `(tenant_id, settlement_id)` → cash_settlements. Laufzeitrolle NUR SELECT/INSERT.
+// Inhaber-Bestaetigung eines Mitarbeiter-Abschlusses (ADR 0023) als getrennter append-only Fakt, damit
+// der Abschluss selbst unveraendert bleibt. `discrepancy_reason` ist Belegfreitext und steht deshalb nie
+// im Ereignis. Laufzeitrolle nur SELECT/INSERT.
 export const cashSettlementConfirmations = pgTable(
   'cash_settlement_confirmations',
   {
@@ -26,7 +23,6 @@ export const cashSettlementConfirmations = pgTable(
       columns: [t.tenantId, t.settlementId],
       foreignColumns: [cashSettlements.tenantId, cashSettlements.id],
     }),
-    // Genau eine Bestaetigung je Abschluss.
     unique('cash_settlement_confirmations_tenant_settlement_uq').on(t.tenantId, t.settlementId),
   ],
 );

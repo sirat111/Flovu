@@ -3,14 +3,9 @@ import { ActorSchema } from './actor.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { NonNegativeCentsSchema } from './money.js';
 
-// Eingabe/Ergebnis des Kern-Befehls `recordReprintDecision` (AP-023, Plan B1/B6; FA-11 Runde 64,
-// ADR 0022 Punkt 9). Aendert sich der Betrag einer Lieferung mit bereits gedrucktem Bon, waehlt die
-// Annahme „Drucken" oder „Fahrer anders informiert"; die Wahl wird als Ereignis `order.reprint_decision`
-// protokolliert (personenfrei: actor-ID, von/nach-Summe, decision — nie Adresse/Notiz). Eigener,
-// schlanker Befehl, NICHT Teil des Aenderungsbefehls; der Druckzustand kommt als Parameter herein,
-// bis die Druck-Stufe ihn liefert. `.strict()`; Akteur serverseitig.
-
-// Die zwei Wahlen aus dem nicht wegklickbaren Hinweis (FA-11 Runde 64). Literal-Union, kein freier String.
+// Aendert sich der Betrag einer Lieferung mit bereits gedrucktem Bon, waehlt die Annahme „Drucken"
+// oder „Fahrer anders informiert"; die Wahl wird protokolliert (ADR 0022). Eigener Befehl, nicht Teil
+// der Aenderung.
 export const ReprintDecisionSchema = z.enum(['printed', 'driver_informed']);
 export type ReprintDecision = z.infer<typeof ReprintDecisionSchema>;
 
@@ -19,20 +14,16 @@ export const ReprintDecisionInputSchema = z
     order_id: z.uuid(),
     actor: ActorSchema,
     decision: ReprintDecisionSchema,
-    // Stand des BEREITS gedruckten Bons (Cent, Ganzzahl, personenfrei). Kommt von aussen, weil nur die
-    // Druck-Stufe weiss, welcher Betrag auf dem Papier steht; bis es sie gibt, reicht der Aufrufer ihn
-    // herein. Die NEUE Summe (`to_total_cents`) steht NICHT in der Eingabe — der Server liest sie
-    // serverseitig aus dem Bestellkopf ([FEST 5]/[FEST 8], Pruefrunde 1 SOLLTE 5).
+    // Betrag des bereits gedruckten Bons. Kommt von aussen, weil nur die Druck-Stufe weiss, was auf dem
+    // Papier steht; bis es sie gibt, reicht der Aufrufer ihn herein. Die neue Summe steht bewusst nicht
+    // in der Eingabe, der Server liest sie aus dem Bestellkopf.
     from_total_cents: NonNegativeCentsSchema,
-    // Pflicht (schreibender Befehl, Pruefrunde 1 SOLLTE 4): doppelte Zustellung derselben Wahl → ein
-    // Ereignis. Ohne Schluessel greift die versprochene Idempotenz nicht.
+    // Pflicht: eine doppelt zugestellte Wahl darf nur ein Ereignis ergeben.
     idempotency_key: IdempotencyKeySchema,
   })
   .strict();
 export type ReprintDecisionInput = z.infer<typeof ReprintDecisionInputSchema>;
 
-// Erwartbare Fehler: Bestellung unbekannt/fremd (RLS) → `not_found`; schemawidrige Eingabe →
-// `invalid_input`. Kein Statuswechsel, keine Kopfaenderung — nur ein Ereignis.
 export const ReprintDecisionErrorSchema = z.enum(['not_found', 'invalid_input']);
 export type ReprintDecisionError = z.infer<typeof ReprintDecisionErrorSchema>;
 

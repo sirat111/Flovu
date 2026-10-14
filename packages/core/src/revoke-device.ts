@@ -7,13 +7,8 @@ import {
 import type { Clock, IdSource } from './deps.js';
 import { assertAffected } from './sql-helpers.js';
 
-// Kern-Befehl `revokeDevice` (AP-027, Plan B3; ADR 0026 Teilentscheidung 5). Setzt `devices.revoked_at =
-// now` (hereingereichte Uhr). Rechte-Guard: `role_of_caller === 'owner'` (sonst `forbidden`). Fremdes/
-// unbekanntes Gerät (RLS: fremd == unbekannt) → `not_found`. Bereits widerrufen → `changed:false`
-// (doppelte Aktion wirkungslos, kein Ereignis). Ereignis `device.revoked` (Payload nur device_id).
-// Nach dem Widerruf liefert `resolveSession` fuer eine Sitzung dieses Geraets `null` und `signIn` dort
-// `device_unknown` (AP-026 prueft `revoked_at` bei jedem Zugriff — Sitzungszeilen bleiben als Historie).
-// `(tx, input, deps)` unter `withTenant`.
+// Widerruft ein Geraet. Sitzungen werden nicht angefasst und bleiben als Historie: `resolveSession` und
+// `signIn` pruefen `revoked_at` bei jedem Zugriff, der Widerruf wirkt damit sofort.
 
 type DeviceRow = { id: string; revoked: boolean };
 

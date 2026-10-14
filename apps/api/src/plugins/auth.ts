@@ -3,10 +3,8 @@ import type { FastifyPluginAsync, FastifyRequest, preHandlerAsyncHookHandler } f
 import { resolveSession } from '@fluvo/db';
 import type { UserRole } from '@fluvo/schemas';
 
-// Auth-Grenze (AP-026, Plan B4; ADR 0025 Punkt 1/6). Ein `preHandler`-Hook liest das HttpOnly-Cookie
-// `fluvo_session`, loest die Sitzung tenant-agnostisch auf (`resolveSession`, inkl. 24-h-Deckel und
-// Geraetebindung) und setzt `request.auth` NUR serverseitig. Fehlt/ungueltig → 401, die Route wird nie
-// erreicht. `tenant`/`role`/`actor` der Kern-Befehle stammen AUSSCHLIESSLICH hieraus, nie aus dem Body.
+// Auth-Grenze (ADR 0025). Tenant, Rolle und Akteur der Kern-Befehle stammen ausschliesslich aus
+// `request.auth`, nie aus dem Body.
 export interface RequestAuth {
   readonly tenantId: string;
   readonly userId: string;
@@ -16,7 +14,7 @@ export interface RequestAuth {
 
 export const COOKIE_NAME = 'fluvo_session';
 
-// Audit-Akteur der Sitzung (K5: reine ID, `user:<uuid>`) — dieselbe Form, die `signIn` protokolliert.
+// Dieselbe Form, die `signIn` protokolliert.
 export function actorOf(auth: RequestAuth): string {
   return `user:${auth.userId}`;
 }
@@ -27,26 +25,22 @@ declare module 'fastify' {
     auth: RequestAuth | null;
   }
   interface FastifyInstance {
-    // Der `preHandler`-Hook fuer geschuetzte Routen (siehe `authPlugin`).
     requireSession: preHandlerAsyncHookHandler;
   }
 }
 
 export interface AuthPluginOptions {
-  // Uhr hereingereicht (testbar) — der 24-h-Deckel wird gegen sie gemessen.
   readonly now: () => Date;
 }
 
-// Liefert die Sitzung einer geschuetzten Route. Fehlt sie, ist das ein Programmierfehler (Route ohne
-// `requireSession` registriert) — Unerwartetes wird geworfen, nie still weitergearbeitet.
+// Fehlt die Sitzung, wurde die Route ohne `requireSession` registriert — Programmierfehler, laut werfen.
 export function authOf(request: FastifyRequest): RequestAuth {
   if (request.auth === null) throw new Error('authOf: route reached without a resolved session');
   return request.auth;
 }
 
 export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opts) => {
-  // Cookie-Handling ueber `@fastify/cookie` (genehmigte Abhaengigkeit, Sirat 2026-10-13). Unsigniert:
-  // das Sitzungs-Token ist selbst 256 Bit Zufall und wird serverseitig als Hash nachgeschlagen.
+  // Unsigniert: das Sitzungs-Token ist selbst 256 Bit Zufall und wird serverseitig nachgeschlagen.
   await app.register(fastifyCookie);
   app.decorateRequest('auth', null);
 
@@ -68,7 +62,6 @@ export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
   app.decorate('requireSession', requireSession);
 };
 
-// Die Dekorationen muessen die GESCHWISTER-Plugins (Routen) erreichen. Fastify kapselt Plugins normaler-
-// weise; dieses Symbol hebt die Kapselung fuer dieses eine Plugin auf — genau das, was `fastify-plugin`
-// tut, ohne die Zusatzabhaengigkeit.
+// Die Dekorationen muessen die Routen-Plugins erreichen; das Symbol hebt Fastifys Kapselung auf wie
+// `fastify-plugin`, ohne die Zusatzabhaengigkeit.
 Object.defineProperty(authPlugin, Symbol.for('skip-override'), { value: true });
