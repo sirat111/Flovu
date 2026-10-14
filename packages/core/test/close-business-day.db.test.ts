@@ -2,35 +2,38 @@ import { advanceOrder, closeBusinessDay } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+} from '@fluvo/db/testing';
 
-// AP-024, Plan B5: Kern-Befehl `closeBusinessDay(tx, input, deps)` — der Inhaber schliesst den
+// Kern-Befehl `closeBusinessDay(tx, input, deps)` — der Inhaber schliesst den
 // Geschaeftstag (FA-16-T25/T27/T32, K3-T23, ADR 0023 Punkt 5/6). Nur moeglich, wenn (1) keine an diesem
 // `business_date` faellige Bestellung mehr in `received` steht UND (2) alle Mitarbeiter-Abschluesse des
 // Tages bestaetigt sind; sonst `day_not_closable` mit den drei offenen Listen (nie stumm). Erfolg
 // schreibt `business_day_closings` + Ereignis `business_day.closed` (order_id null,
 // Payload { business_date, closing_id }). Wiederholung → `changed:false`.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `closeBusinessDay` ist ein Phase-2-Stub (wirft); `staff_shifts`/
-// `cash_settlements` existieren noch nicht und `business_day_closings` hat noch keinen INSERT-Grant.
 
 const FIXED_NOW = new Date('2026-10-09T09:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(FIXED_NOW);
 const OWNER_UUID = '0a11ce00-0000-4000-8000-000000000601';
 const OWNER = `user:${OWNER_UUID}`;
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-000000000602';
 const DAY = '2026-10-08';
 
 describe('closeBusinessDay — owner closes the day only when nothing due is open and all settled', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   // Raw-Seed einer Bestellung mit explizitem Geschaeftstag/Status (Eigentuemer, Tenant-Kontext). Die

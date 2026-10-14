@@ -1,40 +1,32 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import {
-  connectOrFail,
-  newMigratorClient,
-  runAsTenant,
-} from '../../../packages/db/test/helpers/db-clients.js';
+import { connectMigrator, closeQuietly, type DbClient, runAsTenant } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 
-// AP-027, Plan B4 · `POST /users` → createStaffUser, NUR hinter einer owner-Sitzung (ADR 0026
+// `POST /users` → createStaffUser, NUR hinter einer owner-Sitzung (ADR 0026
 // Teilentscheidung 5). `role_of_caller`/`actor`/`tenant` kommen AUSSCHLIESSLICH aus `request.auth`, nie
 // aus dem Body. Body `{ displayName, pin? }` strict (Projektion von CreateStaffUserInput ohne
 // `role_of_caller`/`actor`). Erfolg → 201 `{ user_id }`. `annahme` → 403 (vor DB). Ereignis
 // `staff.created` traegt den Akteur der Sitzung.
 //
-// Umformuliert im Review AP-027 (Anforderung geaendert — Sirat 2026-10-13: „Es gibt genau einen Inhaber je
-// Restaurant"): der Body traegt KEINE `role` mehr, die neue Person ist immer `annahme`; ein `role` im Body
-// ist ein Fremdfeld → 400 (Q40). Vorher: Body `{ role, displayName, pin? }`.
+// Sirat, 2026-10-13: „Es gibt genau einen Inhaber je Restaurant." Der Body traegt deshalb KEINE `role`,
+// die neue Person ist immer `annahme`; ein `role` im Body ist ein Fremdfeld → 400 (Q40).
 //
 // Pflichttests: Q40 (Fremdfeld → 400), Rollen-Gate (`annahme` → 403, `owner` → 201), Zwei-Tenant. Zu
 // `POST /users` gibt es keine Pfad-/Body-Referenz auf eine fremde Ressource (die neue Person landet
 // immer im Tenant der Sitzung); der Zwei-Tenant-Test prueft daher die ISOLATION des Ergebnisses: die von
-// A angelegte Person ist unter Tenant B NICHT sichtbar. Die Positivkontrolle (201) macht den Test rot-
-// zuerst, nicht die fehlende Route.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `/users` ist in Phase 2 NICHT registriert → 404 statt des erwarteten
-// Codes. `createStaffUser` ist zudem ein Stub (Phase 3).
+// A angelegte Person ist unter Tenant B NICHT sichtbar; die Positivkontrolle (201) zeigt, dass die
+// Route antwortet.
 
 describe('POST /users — createStaffUser behind the owner session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('Q40: a body carrying role_of_caller/actor is rejected with 400 (strict)', async () => {
@@ -57,7 +49,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
     }
   });
 
-  // ADR 0025 Punkt 3 (Review-Runde 2): Start-PIN beim Setzen 4–6 Ziffern — "12"/"abcd" → 400.
+  // ADR 0025 Punkt 3: Start-PIN beim Setzen 4–6 Ziffern — "12"/"abcd" → 400.
   it('PIN rule when setting: a start PIN "12" or "abcd" is rejected with 400', async () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner' });
     const app = buildApp();
@@ -157,7 +149,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
     const ownerB = await seedSignedInSession(migrator, { role: 'owner' });
     const app = buildApp();
     try {
-      // Positivkontrolle (rot-zuerst): A legt eine Person an → 201.
+      // Positivkontrolle: A legt eine Person an → 201.
       const created = await app.inject({
         method: 'POST',
         url: '/users',

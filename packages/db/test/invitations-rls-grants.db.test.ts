@@ -1,18 +1,14 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { hasColumnUpdatePrivilege, APP_ROLE } from './helpers/grants.js';
+import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
-// AP-027, Plan B1 (ADR 0026 Teilentscheidung 3; [FEST 6/7/8]). Die neue Tabelle `invitations` an der
+// ADR 0026 Teilentscheidung 3; [FEST 6/7/8]. Die Tabelle `invitations` an der
 // HTTP-Grenze:
 //  - Spalten: id, tenant_id, purpose, user_id, token_hash, expires_at, used_at, created_by, created_at.
 //  - RLS ENABLE+FORCE+Policy (Lookup-Modus wie `devices`/`auth_sessions`).
 //  - unique (tenant_id, id) UND GLOBAL unique auf `token_hash` (tenant-agnostischer Lookup beim Einlösen).
 //  - Laufzeitrolle `fluvo_app`: SELECT, INSERT und SPALTENBESCHRAENKTES UPDATE nur (used_at); kein DELETE.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `invitations` entsteht erst mit Migration 0009 (Phase 3). Bis dahin
-// liefern information_schema/pg_class nichts und has_(table|column)_privilege wirft (42P01).
-
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
 
 const EXPECTED_COLUMNS = [
   'id',
@@ -39,15 +35,15 @@ const NOT_UPDATABLE = [
   'created_at',
 ] as const;
 
-describe('AP-027 invitations table — structure, RLS, grants, unique indexes', () => {
+describe('invitations table — structure, RLS, grants, unique indexes', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function columns(): Promise<Set<string>> {
@@ -82,12 +78,8 @@ describe('AP-027 invitations table — structure, RLS, grants, unique indexes', 
     return res.rows[0]?.has ?? false;
   }
 
-  async function colPriv(column: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_column_privilege($1, 'public.invitations', $2, 'UPDATE') as has`,
-      [APP_ROLE, column],
-    );
-    return res.rows[0]?.has ?? false;
+  function colPriv(column: string): Promise<boolean> {
+    return hasColumnUpdatePrivilege(migrator, 'invitations', column);
   }
 
   it('exists in the public schema', async () => {

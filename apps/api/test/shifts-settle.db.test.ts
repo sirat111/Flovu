@@ -1,31 +1,25 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
-import {
-  connectOrFail,
-  newMigratorClient,
-  runAsTenant,
-} from '../../../packages/db/test/helpers/db-clients.js';
+import { connectMigrator, closeQuietly, type DbClient, runAsTenant } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 import { buildOpenShift } from './helpers/state-fixture.js';
 
-// AP-026, Plan B5 · `POST /shifts/:id/settle` → settleShift. shift_id im PFAD; `reported_by` und `actor`
+// `POST /shifts/:id/settle` → settleShift. shift_id im PFAD; `reported_by` und `actor`
 // aus der SITZUNG; Body `{ reported_cash_cents, comment? }` strict. Pflichttests: (1) Q40 → 400,
 // (2) Zwei-Tenant → 404 (A auf die Schicht von B). Kein Rollen-Gate (settleShift ist nicht Inhaber-only).
 // KEIN FA-19-T2 ueber `order_events`: settleShift schreibt kein Bestell-Ereignis — stattdessen wird
 // geprueft, dass `reported_by` serverseitig die Sitzungs-Person ist.
-//
-// ROT AUS DEM RICHTIGEN GRUND: Route nicht registriert (→ 404); Auth-Tabellen fehlen (Phase 3).
 
 describe('POST /shifts/:id/settle — settleShift behind the session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('Q40: a body carrying reported_by/actor is rejected with 400 (strict)', async () => {
@@ -78,7 +72,7 @@ describe('POST /shifts/:id/settle — settleShift behind the session', () => {
     const shiftB = await buildOpenShift(sessionB.tenantId, sessionB.userId, sessionB.actor);
     const app = buildApp();
     try {
-      // Positivkontrolle (rot-zuerst, nicht durch fehlende Route): A schliesst die EIGENE Schicht ab.
+      // Positivkontrolle: A schliesst die EIGENE Schicht ab.
       const own = await app.inject({
         method: 'POST',
         url: `/shifts/${shiftA}/settle`,

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// AP-024, Plan B1: Schicht-Status und Eingabe/Ergebnis von `beginShift` (FA-19, K5 `staff_shifts`,
+// Schicht-Status und Eingabe/Ergebnis von `beginShift` (FA-19, K5 `staff_shifts`,
 // ADR 0023 Punkt 9/10). Verhaltenstest an der Schemagrenze.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `BeginShiftInputSchema` ist in Phase 2 ein Stub (`z.never()`) — die
-// echte strikte Form fehlt noch, deshalb sind die „akzeptiert eine gueltige Eingabe"-Faelle rot. Phase 3
-// baut die echte Form (Muster create-order.ts), dann werden sie gruen; die „lehnt … ab"-Faelle bleiben
-// gruen (z.never lehnt in Phase 2 ohnehin alles ab).
 import {
   BeginShiftErrorSchema,
   BeginShiftInputSchema,
@@ -36,7 +31,7 @@ describe('ShiftStatusSchema', () => {
   });
 });
 
-describe('BeginShiftInputSchema — accepts the valid shift shape (red until Phase 3 builds it)', () => {
+describe('BeginShiftInputSchema — accepts the valid shift shape', () => {
   it('accepts a person with a device', () => {
     expect(BeginShiftInputSchema.safeParse(validInput).success).toBe(true);
   });

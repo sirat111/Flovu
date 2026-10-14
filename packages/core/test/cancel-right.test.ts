@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// AP-022, Plan B2 (reine Funktion, DB-frei): `mayCancel({ role, status, payment_recorded })` ist das
+// Reine Funktion, DB-frei: `mayCancel({ role, status, payment_recorded })` ist das
 // Storno-Recht am Merkmal „Zahlung erfasst", nicht am Zustand (K3-Sonderfall, fluvo-core-domain).
 // Drei Ergebnisse:
 //   'allowed'   — diese Rolle darf aus diesem Zustand stornieren,
@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 //   'invalid'   — aus einem Ende (`ended_unpaid`/`cancelled`) storniert NIEMAND (Uebergang ungueltig,
 //                 NICHT forbidden — der Unterschied ist wichtig fuers Ergebnis des Befehls).
 // Matrix: `annahme` nur aus `received` OHNE erfasste Zahlung; `owner` aus `received`
-// (mit/ohne Zahlung), `delivered`, `handed_over`. Rot, solange `@fluvo/core` die Funktion nicht hat.
+// (mit/ohne Zahlung), `delivered`, `handed_over`.
 import { mayCancel } from '@fluvo/core';
 
 const STATES = ['received', 'delivered', 'handed_over', 'ended_unpaid', 'cancelled'] as const;

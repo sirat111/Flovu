@@ -1,53 +1,48 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { connectOrFail, newMigratorClient } from '../../../packages/db/test/helpers/db-clients.js';
-import { seedTenant, type SeededTenant } from '../../../packages/db/test/helpers/seed.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-026, Plan B4 · `POST /devices` (urspruenglich Betreiber-Bootstrap, ADR 0025 Punkt 9) — seit AP-027
-// B5 (ADR 0026 Teilentscheidung 6) UMFORMULIERT, nicht geloescht: Der Betreiber-Schluessel
-// (`FLUVO_OPERATOR_KEY`) oeffnet `POST /devices` NICHT mehr; Geraete entstehen nur noch ueber die
-// owner-Sitzung (`devices-owner.db.test.ts`) oder das Einloesen einer Einladung. Der Schluessel sichert
-// allein noch die ERSTE Einladung (`POST /invitations`, `invitations-create.db.test.ts`).
+// `POST /devices` mit dem Betreiber-Schluessel (ADR 0026 Teilentscheidung 6, loest ADR 0025 Punkt 9
+// ab): Der Schluessel (`FLUVO_OPERATOR_KEY`) oeffnet `POST /devices` NICHT; Geraete entstehen nur ueber
+// die owner-Sitzung (`devices-owner.db.test.ts`) oder das Einloesen einer Einladung. Der Schluessel
+// sichert allein die ERSTE Einladung (`POST /invitations`, `invitations-create.db.test.ts`).
 //
 // Diese Datei prueft deshalb, dass der Schluessel-Weg auf `/devices` GESCHLOSSEN ist: ohne Sitzung ist
 // jede Spielart (kein Schluessel, falscher, korrekter, zu kurzer, unkonfigurierter Schluessel; auch mit
 // Fremdfeld im Body) ein generisches 401 — ohne Hinweis und VOR jeder Body-Pruefung. Die Antwort
-// traegt nie den Schluessel.
-//
-// Umformuliert mit B5 (Anforderung geaendert, ADR 0026 Teilentscheidung 6; Testregel: ein roter Test
-// wird nur mit Begruendung angepasst):
-//   • ehemals „registers a device with the correct key: 201 …" → jetzt „correct key alone → 401".
-//     Die positive Aussage (201, Token nur als Hash) lebt weiter in `devices-owner.db.test.ts` und im
-//     Kern-Test `register-device.db.test.ts`.
-//   • ehemals „rejects a body with an unknown field as 400 (strict)" → jetzt 401: ohne Sitzung gibt es
-//     keine Auskunft ueber die Body-Form. Die Q40-Aussage (Fremdfeld → 400) lebt weiter in
-//     `devices-owner.db.test.ts` (owner-Sitzung + `tenant_id` im Body).
-//   • Die reinen 401-Faelle bleiben inhaltlich gleich — ihre Praemisse ist jetzt „ohne owner-Sitzung".
+// traegt nie den Schluessel. Die positive Aussage (201, Token nur als Hash) und Q40 (Fremdfeld → 400)
+// prueft `devices-owner.db.test.ts` hinter der owner-Sitzung, dazu der Kern-Test
+// `register-device.db.test.ts`.
 
-// Mindestens 32 Zeichen (Review AP-026 R1, C4: Mindest-Entropie des Betreiber-Schluessels, Provisorium
-// ADR 0025 P9) — der bisherige Wert hatte 31 Zeichen und wuerde seit C4 fail-closed abgelehnt.
+// Mindestens 32 Zeichen: Mindest-Entropie des Betreiber-Schluessels (Provisorium ADR 0025 P9); ein
+// kuerzerer Wert wuerde fail-closed abgelehnt.
 const OPERATOR_KEY = 'operator-key-erfunden-ap026-xyz-mindestens-32-zeichen';
 const SHORT_KEY = 'zu-kurz-erfunden-ap026';
 
-describe('POST /devices — operator key no longer opens the route (B5)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+describe('POST /devices — operator key does not open the route', () => {
+  let migrator: DbClient;
   let tenant: SeededTenant;
 
-  // Env wird gesichert und im afterAll zurückgesetzt, damit kein Wert prozessweit liegen bleibt
-  // (Review AP-026 R2, silent-failure-hunter K1).
+  // Env wird gesichert und im afterAll zurückgesetzt, damit kein Wert prozessweit liegen bleibt.
   let savedOperatorKey: string | undefined;
 
   beforeAll(async () => {
     savedOperatorKey = process.env.FLUVO_OPERATOR_KEY;
     process.env.FLUVO_OPERATOR_KEY = OPERATOR_KEY;
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator, { name: 'Pizzeria Bootstrap (erfunden)' });
   });
 
   afterAll(async () => {
     if (savedOperatorKey === undefined) delete process.env.FLUVO_OPERATOR_KEY;
     else process.env.FLUVO_OPERATOR_KEY = savedOperatorKey;
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   function body(): Record<string, unknown> {
@@ -81,7 +76,7 @@ describe('POST /devices — operator key no longer opens the route (B5)', () => 
     }
   });
 
-  // Review AP-026 R1 (T3): fail-closed — ohne gesetzte Variable ist der Pfad geschlossen; ein zu kurzer
+  // Fail-closed: ohne gesetzte Variable ist der Pfad geschlossen; ein zu kurzer
   // Schluessel (< 32 Zeichen) gilt auch dann als „kein Schluessel", wenn der Header ihn exakt trifft.
   it('rejects every request as 401 when FLUVO_OPERATOR_KEY is unset', async () => {
     const saved = process.env.FLUVO_OPERATOR_KEY;
@@ -119,10 +114,9 @@ describe('POST /devices — operator key no longer opens the route (B5)', () => 
     }
   });
 
-  // Umformuliert mit AP-027 B5 (vorher: „correct key → 201, Token nur als Hash"). Anforderung geaendert
-  // (ADR 0026 Teilentscheidung 6): der korrekte Betreiber-Schluessel ALLEIN oeffnet `/devices` nicht mehr —
+  // ADR 0026 Teilentscheidung 6: der korrekte Betreiber-Schluessel ALLEIN oeffnet `/devices` nicht —
   // generisches 401 wie bei jedem Aufruf ohne owner-Sitzung, ohne Hinweis auf Schluessel oder Konfig.
-  it('rejects the CORRECT operator key alone as 401 — the key no longer registers devices (B5)', async () => {
+  it('rejects the CORRECT operator key alone as 401 — the key does not register devices', async () => {
     const app = buildApp();
     try {
       const res = await app.inject({
@@ -139,9 +133,8 @@ describe('POST /devices — operator key no longer opens the route (B5)', () => 
     }
   });
 
-  // Umformuliert mit AP-027 B5 (vorher: „unknown field → 400 (strict)" auf dem Schluessel-Pfad). Ohne
-  // Sitzung antwortet die Route 401 VOR der Body-Pruefung — wer nicht darf, erfaehrt nichts ueber die
-  // Body-Form. Q40 (Fremdfeld → 400) wird hinter der owner-Sitzung in `devices-owner.db.test.ts` geprueft.
+  // Ohne Sitzung antwortet die Route 401 VOR der Body-Pruefung — wer nicht darf, erfaehrt nichts ueber
+  // die Body-Form. Q40 (Fremdfeld → 400) prueft `devices-owner.db.test.ts` hinter der owner-Sitzung.
   it('rejects a body with an unknown field as 401 (no session → no body validation)', async () => {
     const app = buildApp();
     try {

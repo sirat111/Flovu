@@ -3,19 +3,13 @@ import { type OrderEventInput } from '@fluvo/schemas';
 import { appendOrderEvent, withTenant } from '@fluvo/db';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// Eine Definition, volle Validierung (AP-017, Phase-4-Nachbesserung): die GESAMTE Eingabe von
+// Eine Definition, volle Validierung: die GESAMTE Eingabe von
 // appendOrderEvent wird an der Grenze mit dem Zod-Schema OrderEventInputSchema (.strict) geprüft —
 // leerer idempotency_key, unbekanntes Feld, ungültige order_id werden abgelehnt, BEVOR etwas
-// geschrieben wird (typisierter Fehler / Ablehnung, keine Zeile im Log). Rot zuerst, solange nur
-// type/actor geprüft werden und der Rest ungeprüft durchgeht.
+// geschrieben wird (typisierter Fehler / Ablehnung, keine Zeile im Log).
 
 describe('appendOrderEvent input validation', () => {
   let app: Client;
@@ -23,14 +17,14 @@ describe('appendOrderEvent input validation', () => {
   let tenant: SeededTenant;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   async function countEvents(): Promise<number> {

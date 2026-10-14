@@ -1,30 +1,27 @@
 import { resolveInvitationByToken } from '@fluvo/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly, type DbClient } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 import { freshToken, seedInvitation, seedUser, sha256Hex } from './helpers/seed-auth.js';
 
-// AP-027, Plan B2: tenant-agnostischer Resolver `resolveInvitationByToken(token)` (ADR 0026
+// Tenant-agnostischer Resolver `resolveInvitationByToken(token)` (ADR 0026
 // Teilentscheidung 4, Skill fluvo-multi-tenant). Loest ein Klartext-Token GLOBAL (ueber den
 // SHA-256-Hash) zur rohen Einladungszeile auf — oder `null` (unbekannt). Ablauf/Verbrauch wertet erst
 // `redeemInvitation` unter `withTenant` aus (nicht der Resolver), damit das Einlösen atomar bleibt.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `resolveInvitationByToken` ist in Phase 2 ein Stub (wirft `not
-// implemented`); die Tabelle `invitations` entsteht erst mit Migration 0009 (Phase 3).
 
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 const NOW = new Date('2026-10-13T09:00:00.000Z');
 const EXPIRES = new Date(NOW.getTime() + WEEK_MS);
 
 describe('resolveInvitationByToken — global token lookup, tenant-agnostic', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantA: SeededTenant;
   let tenantB: SeededTenant;
   let userA: string;
   let userB: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     userA = await seedUser(migrator, tenantA.id, { role: 'owner', pinHash: null });
@@ -32,7 +29,7 @@ describe('resolveInvitationByToken — global token lookup, tenant-agnostic', ()
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('resolves a valid token to its tenant, invitation, user, purpose and timestamps', async () => {

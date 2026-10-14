@@ -1,30 +1,30 @@
 import { signOut } from '@fluvo/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
   freshToken,
   seedDevice,
   seedSession,
   seedUser,
   sha256Hex,
-} from '../../db/test/helpers/seed-auth.js';
+} from '@fluvo/db/testing';
 
-// AP-026, Plan B3: Abmelde-Befehl `signOut(sessionToken)` — beendet die aktive Sitzung mit
+// Abmelde-Befehl `signOut(sessionToken)` — beendet die aktive Sitzung mit
 // `ended_at` und `end_reason = 'signed_out'`. Ein unbekanntes Token → `session_unknown`.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `signOut` ist in Phase 2 ein Stub (wirft `not implemented`); die
-// Auth-Tabellen entstehen erst mit der AP-026-Migration (Phase 3).
 
 describe('signOut — ends the active session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('sets ended_at and end_reason = signed_out on the active session', async () => {

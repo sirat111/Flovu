@@ -1,14 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 import { seedDeliveryZone } from './helpers/seed-delivery.js';
 
-// CHECK-Invarianten der Stammdaten-Tabellen (AP-020, Migration 0003): Wochentag 0–6, Beträge ≥ 0,
+// CHECK-Invarianten der Stammdaten-Tabellen (Migration 0003): Wochentag 0–6, Beträge ≥ 0,
 // `closures.kind` nur aus der Literal-Liste. Gesät wird als Eigentümer (`fluvo_migrator`) unter
-// Tenant-Kontext (FORCE RLS bleibt aktiv). 23514 = check_violation. Rot aus dem richtigen Grund,
-// solange Migration 0003 die Tabellen/CHECKs nicht angelegt hat.
+// Tenant-Kontext (FORCE RLS bleibt aktiv). 23514 = check_violation.
 
 async function insertErrorCode(
   migrator: Client,
@@ -27,7 +26,7 @@ describe('delivery master-data CHECK constraints (23514)', () => {
   let zoneId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator, { name: 'Pizzeria Pruef (erfunden)' });
     zoneId = randomUUID();
     await runAsTenant(migrator, tenant.id, () =>
@@ -40,7 +39,7 @@ describe('delivery master-data CHECK constraints (23514)', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('delivery_zones.delivery_fee_cents = -1 is rejected', async () => {
@@ -113,10 +112,9 @@ describe('delivery master-data CHECK constraints (23514)', () => {
     expect(code).toBe('23514');
   });
 
-  // Nachbesserung Phase 2: Die Sonderzeiten sind AN DIE ART gekoppelt — am DB-Boden, nicht nur in Zod.
-  // `sonderzeit` BRAUCHT beide Zeiten; die uebrigen Arten DUERFEN keine haben. Verlangt eine neue
-  // CHECK-Invariante → beide Inserts muessen zuerst durchgehen (rot), bis der CHECK sie mit 23514 ablehnt.
-  it('closures sonderzeit WITHOUT special_open is rejected (coupling CHECK, ROT bis Migration)', async () => {
+  // Die Sonderzeiten sind AN DIE ART gekoppelt — am DB-Boden, nicht nur in Zod.
+  // `sonderzeit` BRAUCHT beide Zeiten; die uebrigen Arten DUERFEN keine haben (CHECK, 23514).
+  it('closures sonderzeit WITHOUT special_open is rejected (coupling CHECK)', async () => {
     const code = await insertErrorCode(migrator, tenant.id, () =>
       migrator.query(
         `insert into closures (id, tenant_id, kind, date_from, date_to, special_open, special_close)
@@ -127,7 +125,7 @@ describe('delivery master-data CHECK constraints (23514)', () => {
     expect(code).toBe('23514');
   });
 
-  it('closures ruhetag WITH special_open set is rejected (coupling CHECK, ROT bis Migration)', async () => {
+  it('closures ruhetag WITH special_open set is rejected (coupling CHECK)', async () => {
     const code = await insertErrorCode(migrator, tenant.id, () =>
       migrator.query(
         `insert into closures (id, tenant_id, kind, date_from, date_to, special_open, special_close)
@@ -139,11 +137,11 @@ describe('delivery master-data CHECK constraints (23514)', () => {
   });
 });
 
-// Nachbesserung Phase 2: Der Unique-Index auf `delivery_zone_areas` muss NORMALISIERT eindeutig sein
+// Der Unique-Index auf `delivery_zone_areas` muss NORMALISIERT eindeutig sein
 // (PLZ ohne Leerzeichen, Ortsteil trim + Kleinschreibung) — sonst entstehen genau die mehrdeutigen
-// Pflege-Saetze, die `resolveDeliveryZone` erst muehsam entschaerft. Verlangt einen geaenderten Index
-// → die beiden „zweiten Inserts" muessen zuerst DURCHGEHEN (rot), bis der Index sie mit 23505
-// (unique_violation) ablehnt. Der Index ist je Tenant: identische Saetze in zwei Tenants bleiben ok.
+// Pflege-Saetze, die `resolveDeliveryZone` erst muehsam entschaerft. Die beiden „zweiten Inserts"
+// lehnt der Index mit 23505 (unique_violation) ab. Der Index ist je Tenant: identische Saetze in zwei
+// Tenants bleiben ok.
 describe('delivery_zone_areas unique index is normalised (23505)', () => {
   let migrator: Client;
   let tenantA: SeededTenant;
@@ -152,7 +150,7 @@ describe('delivery_zone_areas unique index is normalised (23505)', () => {
   let zoneB: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Pizzeria Norm-A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Pizzeria Norm-B (erfunden)' });
     zoneA = await seedDeliveryZone(migrator, tenantA.id, { name: 'Norm-Zone-A (erfunden)' });
@@ -160,7 +158,7 @@ describe('delivery_zone_areas unique index is normalised (23505)', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function insertArea(

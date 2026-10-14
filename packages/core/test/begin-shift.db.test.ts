@@ -2,18 +2,21 @@ import { beginShift, businessDateFor } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+} from '@fluvo/db/testing';
 
-// AP-024, Plan B1: Kern-Befehl `beginShift(tx, input, deps)` — eroeffnet eine offene Tresen-Schicht
+// Kern-Befehl `beginShift(tx, input, deps)` — eroeffnet eine offene Tresen-Schicht
 // (FA-19-T1/T8/T11, K5 `staff_shifts`, ADR 0023 Punkt 9/10). Minimal, OHNE PIN. `started_at` aus der
 // hereingereichten Uhr; `business_date` = Geschaeftstag des Beginns. Zwei-Tenant-Isolation Pflicht.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `beginShift` ist in Phase 2 ein Stub (wirft `not implemented`), und die
-// Tabelle `staff_shifts` entsteht erst mit der AP-024-Migration (Phase 3). Beide Gruende fuer Rot.
 
 const FIXED_NOW = new Date('2026-10-08T09:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(FIXED_NOW);
 const M1 = 'user:0a11ce00-0000-4000-8000-000000000101';
 
 interface ShiftRow {
@@ -23,14 +26,14 @@ interface ShiftRow {
 }
 
 describe('beginShift — opens an open shift for a person (no PIN)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function shiftsOf(tenantId: string): Promise<readonly ShiftRow[]> {
@@ -77,7 +80,7 @@ describe('beginShift — opens an open shift for a person (no PIN)', () => {
     expect(bShifts).toHaveLength(0);
   });
 
-  it('Review 5: a second beginShift for the same person returns the existing open shift (changed:false)', async () => {
+  it('a second beginShift for the same person returns the existing open shift (changed:false)', async () => {
     const tenant = await seedTenant(migrator);
     const userId = randomUUID();
     const first = await withTenant(tenant.id, (tx) =>

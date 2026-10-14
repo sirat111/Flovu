@@ -2,19 +2,24 @@ import { setStaffPin, signIn } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
-import { freshToken, seedDevice, seedUser, sha256Hex } from '../../db/test/helpers/seed-auth.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+  freshToken,
+  seedDevice,
+  seedUser,
+  sha256Hex,
+} from '@fluvo/db/testing';
 
-// AP-027, Plan B3: Kern-Befehl `setStaffPin(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Setzt den
+// Kern-Befehl `setStaffPin(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Setzt den
 // PIN einer `annahme`-Person neu (hashPin). Rechte-Guard: nur `owner` (sonst `forbidden`). Fremde/
 // unbekannte Person (RLS) → `not_found`. Ereignis `staff.pin_set` personenfrei (nur user_id — nie PIN).
-//
-// Ergaenzt im Review AP-027 (Sirat 2026-10-13: ein Inhaber je Restaurant): das ZIEL muss `annahme` sein —
-// der Inhaber-Code wird nur ueber die Betreiber-Einladung `owner_reset` gesetzt, nie ueber `setStaffPin`
-// (auch nicht der eigene) → `forbidden`.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `setStaffPin` ist in Phase 2 ein Stub (wirft `not implemented`).
+// Sirat, 2026-10-13: ein Inhaber je Restaurant — das ZIEL muss `annahme` sein; der Inhaber-Code wird
+// nur ueber die Betreiber-Einladung `owner_reset` gesetzt, nie ueber `setStaffPin` (auch nicht der
+// eigene) → `forbidden`.
 
 const FIXED_NOW = new Date('2026-10-13T08:00:00.000Z');
 const OWNER_ACTOR = 'user:0a11ce00-0000-4000-8000-0000000000a1';
@@ -33,14 +38,14 @@ const deps = {
 };
 
 describe('setStaffPin — owner-only PIN reset', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function pinHashOf(tenantId: string, userId: string): Promise<string | null> {
@@ -62,7 +67,7 @@ describe('setStaffPin — owner-only PIN reset', () => {
     });
   }
 
-  // ADR 0025 Punkt 3 (Review-Runde 2): beim Setzen 4–6 Ziffern — sonst `invalid_input`, pin_hash bleibt.
+  // ADR 0025 Punkt 3: beim Setzen 4–6 Ziffern — sonst `invalid_input`, pin_hash bleibt.
   it('PIN rule when setting: "12" and "abcd" are invalid_input and change nothing', async () => {
     const tenant = await seedTenant(migrator);
     const userId = await seedUser(migrator, tenant.id, { role: 'annahme', pinHash: null });

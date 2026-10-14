@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// Schutz gegen destruktive Operationen (drop/reset) auf einer Nicht-lokal-/Nicht-Test-DB (AP-017,
-// Phase-4-Nachbesserung). Reine Funktion → Unit-Test. Rot zuerst, solange die Guard-Funktion fehlt.
+// Schutz gegen destruktive Operationen (drop/reset) auf einer Nicht-lokal-/Nicht-Test-DB.
+// Reine Funktion → Unit-Test.
 import { assertLocalTestDatabase } from './helpers/assert-local-db.js';
 
 describe('assertLocalTestDatabase', () => {

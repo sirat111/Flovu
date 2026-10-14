@@ -1,24 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// Zwei-Tenant-Test je neuer Bestell-Tabelle (Pflicht, Skill fluvo-multi-tenant) gegen echtes
+// Zwei-Tenant-Test je Bestell-Tabelle (Pflicht, Skill fluvo-multi-tenant) gegen echtes
 // PostgreSQL als `fluvo_app`: A sieht nie Daten von B — Lesen UND Schreiben. Der WITH-CHECK der
 // Policy verbietet, als A eine Zeile fuer B zu schreiben; der zusammengesetzte Fremdschluessel
 // `(tenant_id, order_id)` verbietet, dass eine Position auf eine Bestellung eines FREMDEN Tenants
-// zeigt. Je-Tenant-Zaehler: zwei Tenants duerfen dieselbe `order_number` tragen. Rot aus dem richtigen
-// Grund, solange Migration 0002 die Tabellen/RLS/FKs nicht angelegt hat.
+// zeigt. Je-Tenant-Zaehler: zwei Tenants duerfen dieselbe `order_number` tragen.
 //
 // Gesaet wird als Eigentuemer (`fluvo_migrator`) unter Tenant-Kontext (RLS bleibt aktiv, FORCE).
-// Die Spaltenauswahl folgt dem Datenwoerterbuch (K5) und Plan architect-Entscheidung 4 (nur die in
-// dieser Scheibe gesetzten NOT-NULL-Spalten).
+// Die Spaltenauswahl folgt dem Datenwoerterbuch (K5) (nur die gesetzten NOT-NULL-Spalten).
 
 interface SeededOrder {
   readonly orderId: string;
@@ -52,8 +45,8 @@ describe('order tenant isolation via RLS (fluvo_app)', () => {
   let orderB: SeededOrder;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Pizzeria B (erfunden)' });
     // Je-Tenant-Zaehler: beide tragen bewusst DIESELBE Nummer '1' — zwei Tenants duerfen das.
@@ -62,8 +55,8 @@ describe('order tenant isolation via RLS (fluvo_app)', () => {
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('two tenants may hold the same order_number (per-tenant counter)', () => {
@@ -102,9 +95,8 @@ describe('order tenant isolation via RLS (fluvo_app)', () => {
   });
 
   it("updating tenant B's order while acting as A affects 0 rows and changes nothing", async () => {
-    // GEAENDERT durch ADR 0022 (AP-023): `total_cents` ist jetzt eine aenderbare Projektionsspalte
-    // (Fassungsmodell) — der frueher erwartete 42501 (kein UPDATE-Recht) greift hier nicht mehr.
-    // Die Mandantentrennung liegt damit bei der RLS-Policy: ein UPDATE auf B's Zeile, waehrend A
+    // ADR 0022: `total_cents` ist eine aenderbare Projektionsspalte (Fassungsmodell) — kein 42501.
+    // Die Mandantentrennung liegt deshalb bei der RLS-Policy: ein UPDATE auf B's Zeile, waehrend A
     // aktiv ist, trifft 0 Zeilen (B ist fuer A unsichtbar) und aendert nichts. Das ist genau die
     // Zusage dieses Tests („affects 0 rows and changes nothing"). Eine echte Belegspalte (order_number)
     // bleibt daneben per Grant geschuetzt — siehe order-status-update-grants.db.test.ts (ADR 0022).
@@ -140,9 +132,7 @@ describe('order tenant isolation via RLS (fluvo_app)', () => {
     ).rejects.toMatchObject({ code: '23503' });
   });
 
-  // --- order_customer_details: Lesen UND Schreiben (Pruefrunde 1, Blocker) ---
-  // GRUEN erwartet: RLS/Policy dieser Tabelle besteht bereits (Migration 0002). Lueckenschluss, kein
-  // geaendertes Verhalten.
+  // --- order_customer_details: Lesen UND Schreiben ---
   it("tenant B never sees A's customer details, and cannot insert a row for tenant A", async () => {
     // A legt zu seiner Bestellung eine Personendaten-Zeile an (Eigentuemer unter A-Kontext, RLS aktiv).
     await runAsTenant(migrator, tenantA.id, () =>
@@ -177,7 +167,7 @@ describe('order tenant isolation via RLS (fluvo_app)', () => {
     expect(['42501', '23503']).toContain(code);
   });
 
-  // --- order_counters: Lesen UND Schreiben (Pruefrunde 1, Blocker) ---
+  // --- order_counters: Lesen UND Schreiben ---
   it("tenant B never sees A's counter row, and B's update of A's counter affects 0 rows", async () => {
     // A hat einen Zaehlerstand (Eigentuemer unter A-Kontext gesetzt).
     await runAsTenant(migrator, tenantA.id, () =>
@@ -216,7 +206,7 @@ describe('order tenant isolation via RLS (fluvo_app)', () => {
     expect(aValue).toBe(42);
   });
 
-  // --- order_items: Lesen UND Schreiben (Pruefrunde 1, Blocker) ---
+  // --- order_items: Lesen UND Schreiben ---
   it("tenant B never reads A's order items, and cannot insert one for tenant A (42501)", async () => {
     // A legt eine Position zu seiner Bestellung an (Eigentuemer unter A-Kontext).
     await runAsTenant(migrator, tenantA.id, () =>

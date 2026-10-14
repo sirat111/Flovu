@@ -3,25 +3,30 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedOpeningHours,
-} from '../../db/test/helpers/seed-delivery.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+  countOrders,
+} from '@fluvo/db/testing';
 
-// Typisierte Liefer-Ablehnungen (AP-020; FA-17-T2/T3/T9/T11/T11b, FA-18): keine/mehrdeutige Zone →
+// Typisierte Liefer-Ablehnungen (FA-17-T2/T3/T9/T11/T11b, FA-18): keine/mehrdeutige Zone →
 // `outside_delivery_area`; Zone ohne Gebuehr/Mindestbestellwert → `delivery_unavailable`; geschlossen
 // → `closed`; Warenwert unter Mindestbestellwert → `below_minimum_order` (Gebuehr zaehlt NICHT mit,
 // exakt gleich → ok); fehlender Name bei Lieferung → `name_required`. Geprueft wird jeweils nur das
 // ERGEBNIS; jede Lage loest genau eine Bedingung aus (Reihenfolge nicht festgeschrieben). Es wird
-// nichts geschrieben. Rot aus dem richtigen Grund, solange der Liefer-Zweig/Tabellen fehlen.
+// nichts geschrieben.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z'); // 12:00 Europe/Berlin, Dienstag (im Fenster)
 const BEFORE_OPEN = new Date('2026-10-06T06:00:00.000Z'); // 08:00 Europe/Berlin, vor 11:00 → geschlossen
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const depsClosed = { now: () => BEFORE_OPEN, newId: () => randomUUID() };
 
 function address(postalCode: string, cityDistrict?: string) {
@@ -34,7 +39,7 @@ function address(postalCode: string, cityDistrict?: string) {
 }
 
 describe('createOrder — delivery rejections (typed results, nothing written)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let item795: string;
   let variant795: string;
@@ -42,7 +47,7 @@ describe('createOrder — delivery rejections (typed results, nothing written)',
   let variant1500: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId: item795, variantId: variant795 } = await seedOrderableItem(
@@ -72,10 +77,9 @@ describe('createOrder — delivery rejections (typed results, nothing written)',
     await seedDeliveryZoneArea(migrator, tenant.id, nord, { postalCode: '99901' });
 
     // Mehrdeutig (FA-17-T11b, fehlerhafte Pflege): zwei Zonen, deren Ortsteile sich nur in der
-    // Unicode-Schreibweise unterscheiden (vorkomponiertes ü vs. u + kombinierendes Trema). Seit
-    // Prüfrunde 1 (AP-020) ist der Unique-Index normalisiert (Groß/Klein, Leerzeichen) — Anforderung
-    // geändert, der frühere Seed „Nord"/„nord" wird jetzt korrekt mit 23505 abgewiesen. SQL kann NFC
-    // nicht; genau diese Lücke lässt der Index durch, die NFC-normalisierte Zuordnung macht den
+    // Unicode-Schreibweise unterscheiden (vorkomponiertes ü vs. u + kombinierendes Trema). Der
+    // Unique-Index ist normalisiert (Groß/Klein, Leerzeichen) — „Nord"/„nord" wird mit 23505
+    // abgewiesen. SQL kann NFC nicht; genau diese Lücke lässt der Index durch, die NFC-normalisierte Zuordnung macht den
     // Treffer mehrdeutig.
     const ambA = await seedDeliveryZone(migrator, tenant.id, { name: 'Ambi-A (erfunden)' });
     const ambB = await seedDeliveryZone(migrator, tenant.id, { name: 'Ambi-B (erfunden)' });
@@ -104,14 +108,11 @@ describe('createOrder — delivery rejections (typed results, nothing written)',
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function orderCount(): Promise<number> {
-    return runAsTenant(migrator, tenant.id, async () => {
-      const res = await migrator.query<{ n: string }>(`select count(*)::text as n from orders`);
-      return Number(res.rows[0]?.n ?? '0');
-    });
+  function orderCount(): Promise<number> {
+    return countOrders(migrator, tenant.id);
   }
 
   function orderDelivery(overrides: {

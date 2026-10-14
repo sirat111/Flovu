@@ -1,15 +1,17 @@
 import { registerDevice } from '@fluvo/core';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+} from '@fluvo/db/testing';
 
-// AP-026, Plan B2: Betreiber-Bootstrap `registerDevice(input, deps)` — registriert ein Geraet, gibt das
+// Betreiber-Bootstrap `registerDevice(input, deps)` — registriert ein Geraet, gibt das
 // Token GENAU EINMAL im Klartext zurueck und legt NUR dessen SHA-256-Hash ab (ADR 0025 Punkt 2). Zufall
 // (`randomBytes`) wird hereingereicht → deterministisch testbar.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `registerDevice` ist in Phase 2 ein Stub (wirft `not implemented`); die
-// Tabelle `devices` entsteht erst mit der AP-026-Migration (Phase 3).
 
 const FIXED_NOW = new Date('2026-10-13T08:00:00.000Z');
 // 32 feste Bytes → deterministisches Token. Base64url-Kodierung wie in der Umsetzung erwartet.
@@ -30,14 +32,14 @@ interface DeviceRow {
 }
 
 describe('registerDevice — one-time plaintext token, only a hash is stored', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function deviceRows(tenantId: string): Promise<readonly DeviceRow[]> {

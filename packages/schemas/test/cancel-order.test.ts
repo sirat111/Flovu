@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-// AP-022, Plan B1: Eingabe des Kern-Befehls `cancelOrder` (eigener, protokollierter Storno-Pfad).
+// Eingabe des Kern-Befehls `cancelOrder` (eigener, protokollierter Storno-Pfad).
 // `.strict()`, Pflicht-Grund aus der Storno-Grundliste, optionaler Freitext ≤ 200 und ein optionaler
 // `idempotency_key`. Rolle und Akteur getrennt (Muster menu-commands.ts). Verhaltenstest an der
 // Schemagrenze.
 //
-// B3 (ADR 0023 Punkt 2): `payment_recorded` ist KEIN Eingabefeld mehr — der Kern leitet den
+// ADR 0023 Punkt 2: `payment_recorded` ist KEIN Eingabefeld mehr — der Kern leitet den
 // Zahlungsstand serverseitig aus `order_collections` ab. Dass ein mitgegebenes `payment_recorded`
 // abgelehnt und das Fehlen akzeptiert wird, prueft `payment-recorded-removed.test.ts`.
 import { CancelOrderInputSchema } from '@fluvo/schemas';

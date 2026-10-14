@@ -1,27 +1,24 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import {
-  connectOrFail,
-  newMigratorClient,
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
   runAsTenant,
-} from '../../../packages/db/test/helpers/db-clients.js';
+  freshToken,
+  seedDevice,
+  sha256Hex,
+} from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
-import { freshToken, seedDevice, sha256Hex } from '../../../packages/db/test/helpers/seed-auth.js';
 
-// AP-027, Plan B4 · `POST /devices/:id/revoke` → revokeDevice, NUR hinter einer owner-Sitzung (ADR 0026
+// `POST /devices/:id/revoke` → revokeDevice, NUR hinter einer owner-Sitzung (ADR 0026
 // Teilentscheidung 5). `device_id` im PFAD; `role_of_caller`/`actor`/`tenant` aus `request.auth`. Body
 // `{}` strict. Erfolg → 200 `{ device_id, changed }`. Fremdes/unbekanntes Gerät → 404. `annahme` → 403.
 // Doppelter Widerruf → `changed:false`. Ereignis `device.revoked` traegt den Akteur der Sitzung.
 //
 // Pflichttests: Q40, Rollen-Gate, Zwei-Tenant mit Positivkontrolle. Dazu: doppelt → changed:false.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `/devices/:id/revoke` ist in Phase 2 NICHT registriert → 404.
-// `revokeDevice` ist ein Stub (Phase 3).
 
-async function seedTablet(
-  migrator: Awaited<ReturnType<typeof connectOrFail>>,
-  tenantId: string,
-): Promise<string> {
+async function seedTablet(migrator: DbClient, tenantId: string): Promise<string> {
   return seedDevice(migrator, tenantId, {
     kind: 'annahme_tablet',
     tokenHash: sha256Hex(freshToken()),
@@ -29,14 +26,14 @@ async function seedTablet(
 }
 
 describe('POST /devices/:id/revoke — revokeDevice behind the owner session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('Q40: a body carrying role_of_caller/actor is rejected with 400 (strict)', async () => {
@@ -89,7 +86,7 @@ describe('POST /devices/:id/revoke — revokeDevice behind the owner session', (
     const deviceB = await seedTablet(migrator, ownerB.tenantId);
     const app = buildApp();
     try {
-      // Positivkontrolle (rot-zuerst): A widerruft das EIGENE Gerät → 200.
+      // Positivkontrolle: A widerruft das EIGENE Gerät → 200.
       const own = await app.inject({
         method: 'POST',
         url: `/devices/${deviceA}/revoke`,
@@ -111,8 +108,8 @@ describe('POST /devices/:id/revoke — revokeDevice behind the owner session', (
     }
   });
 
-  // Hinweis: ein eigener Test „unbekannte device_id → 404" ist bewusst WEGGELASSEN. Solange die Route
-  // fehlt, waere er schon gruen (404 vom Not-Found-Handler) und bewiese nichts (Regel „zuerst rot").
+  // Hinweis: ein eigener Test „unbekannte device_id → 404" ist bewusst WEGGELASSEN. Ohne
+  // Positivkontrolle koennte das 404 auch vom Not-Found-Handler kommen und bewiese nichts.
   // Der 404-Pfad fuer fremde/unbekannte Geraete wird im Zwei-Tenant-Test MIT Positivkontrolle geprueft.
 
   it('is idempotent: revoking an already-revoked device returns 200 with changed:false', async () => {

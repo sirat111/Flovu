@@ -2,28 +2,27 @@ import { deactivateUser, hashPin, signIn } from '@fluvo/core';
 import { resolveSession, withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
   freshToken,
   seedDevice,
   seedSession,
   seedUser,
   sha256Hex,
-} from '../../db/test/helpers/seed-auth.js';
+} from '@fluvo/db/testing';
 
-// AP-027, Plan B3: Kern-Befehl `deactivateUser(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Setzt
-// `active=false` (nie loeschen). Nur `owner` (sonst `forbidden`); fremde ID (RLS) → `not_found`; doppelt
-// → `changed:false`. GUARD: der Inhaber kann NIE deaktiviert werden → `last_owner`. Nach der
+// Kern-Befehl `deactivateUser(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Setzt `active=false`
+// (nie loeschen). Nur `owner` (sonst `forbidden`); fremde ID (RLS) → `not_found`; doppelt →
+// `changed:false`. GUARD: der Inhaber kann NIE deaktiviert werden → `last_owner`. Nach der
 // Deaktivierung ist `signIn` `invalid_credentials` und `resolveSession` `null`. Ereignis
 // `staff.deactivated` personenfrei.
-//
-// Umformuliert im Review AP-027 (Anforderung geaendert — Sirat 2026-10-13: „Es gibt genau einen Inhaber je
-// Restaurant"): vorher „ein owner darf deaktiviert werden, solange ein zweiter aktiver owner bleibt";
-// jetzt gibt es keinen zweiten Inhaber (DB: `users_tenant_single_owner_uq`), der Inhaber ist immer der
-// letzte → `last_owner` ohne Ausnahme. Ein Inhaberwechsel ist ein Betreiber-Vorgang (Folge-AP).
-//
-// ROT AUS DEM RICHTIGEN GRUND: `deactivateUser` ist in Phase 2 ein Stub (wirft `not implemented`).
+// Sirat, 2026-10-13: „Es gibt genau einen Inhaber je Restaurant" — einen zweiten Inhaber gibt es nicht
+// (DB: `users_tenant_single_owner_uq`), der Inhaber ist immer der letzte → `last_owner` ohne Ausnahme.
+// Ein Inhaberwechsel ist ein Betreiber-Vorgang, nicht Teil dieses Befehls.
 
 const FIXED_NOW = new Date('2026-10-13T09:00:00.000Z');
 const OWNER_ACTOR = 'user:0a11ce00-0000-4000-8000-0000000000a1';
@@ -42,14 +41,14 @@ const deps = {
 };
 
 describe('deactivateUser — owner-only, last-owner guard, idempotent', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function isActive(tenantId: string, userId: string): Promise<boolean | undefined> {
@@ -160,10 +159,9 @@ describe('deactivateUser — owner-only, last-owner guard, idempotent', () => {
     expect(await deactivatedEvents(tenant.id)).toHaveLength(0);
   });
 
-  // Umformuliert (vorher: „allows deactivating one owner while another active owner remains"). Sirat
-  // 2026-10-13: ein Inhaber je Restaurant — einen zweiten aktiven owner gibt es nicht (die DB weist ihn
-  // mit 23505 ab, s. auth-tables-rls-grants.db.test.ts). Der Inhaber bleibt auch dann unantastbar, wenn
-  // weitere Personen (annahme) im Tenant existieren.
+  // Sirat, 2026-10-13: ein Inhaber je Restaurant — einen zweiten aktiven owner gibt es nicht (die DB
+  // weist ihn mit 23505 ab, s. auth-tables-rls-grants.db.test.ts). Der Inhaber bleibt auch dann
+  // unantastbar, wenn weitere Personen (annahme) im Tenant existieren.
   it('refuses to deactivate the owner even when other (annahme) users exist', async () => {
     const tenant = await seedTenant(migrator);
     const ownerId = await seedUser(migrator, tenant.id, { role: 'owner', pinHash: null });

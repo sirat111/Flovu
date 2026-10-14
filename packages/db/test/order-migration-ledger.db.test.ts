@@ -1,13 +1,12 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
-// Migration 0002 (AP-019, Plan B2) wird ueber DENSELBEN drizzle-kit-Runner wie 0000/0001 angewandt
-// (Test-Setup/Ledger, architect-Entscheidung 7 aus AP-018). Dieser Test prueft, dass die Migration
+// Migration 0002 wird ueber DENSELBEN drizzle-kit-Runner wie 0000/0001 angewandt
+// (Test-Setup/Ledger). Dieser Test prueft, dass die Migration
 // die Bestell-Tabellen samt der tragenden Eindeutigkeiten angelegt hat:
 //  - Tabellen orders, order_items, order_customer_details, order_counters,
 //  - unique (tenant_id, order_number) und unique (tenant_id, idempotency_key) auf orders.
-// Rot aus dem richtigen Grund, solange Migration 0002 fehlt (Tabellen/Indizes existieren nicht).
 
 const TABLES = ['orders', 'order_items', 'order_customer_details', 'order_counters'] as const;
 
@@ -15,11 +14,11 @@ describe('order schema from migration 0002', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it.each(TABLES)('table %s exists in the public schema', async (table) => {

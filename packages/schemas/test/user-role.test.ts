@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer UserRoleSchema (AP-018, architect-Entscheidung 2). Die Rolle eines Bearbeiters
-// ist getrennt vom Audit-Akteur: `owner | annahme`. Sie ist KEINE ID und KEIN Freitext. Rot aus dem
-// richtigen Grund, solange `@fluvo/schemas` kein `UserRoleSchema` exportiert (Phase 3).
+// Verhaltenstest fuer UserRoleSchema. Die Rolle eines Bearbeiters ist getrennt vom Audit-Akteur:
+// `owner | annahme`. Sie ist KEINE ID und KEIN Freitext.
 import { UserRoleSchema } from '@fluvo/schemas';
 
 describe('UserRoleSchema', () => {

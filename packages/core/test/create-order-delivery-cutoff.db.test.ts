@@ -3,24 +3,29 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedOpeningHours,
-} from '../../db/test/helpers/seed-delivery.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Kurz nach Mitternacht (AP-020; FA-18-T10 + Geschaeftstag): Ein Fenster „Fr 17:00–02:00" geht ueber
+// Kurz nach Mitternacht (FA-18-T10 + Geschaeftstag): Ein Fenster „Fr 17:00–02:00" geht ueber
 // Mitternacht und gehoert zum Beginntag Freitag. Eine Lieferbestellung um Sa 01:30 Ortszeit ist offen
 // (Teil des Freitag-Betriebs) UND faellt wegen der Tagesgrenze 04:00 auf den GESCHAEFTSTAG Freitag
-// (Vortag). 2026-10-09 ist ein Freitag (weekday 5). Uhr hereingereicht. Rot aus dem richtigen Grund,
-// solange der Liefer-Zweig/Tabellen fehlen.
+// (Vortag). 2026-10-09 ist ein Freitag (weekday 5). Uhr hereingereicht.
 
 // Sa 2026-10-10 01:30 Europe/Berlin (CEST, UTC+2) == 2026-10-09T23:30:00Z.
 const AFTER_MIDNIGHT = new Date('2026-10-09T23:30:00.000Z');
-const deps = { now: () => AFTER_MIDNIGHT, newId: () => randomUUID() };
+const deps = fixedDeps(AFTER_MIDNIGHT);
 
 interface OrderRow {
   readonly status: string;
@@ -29,14 +34,14 @@ interface OrderRow {
 }
 
 describe('createOrder — delivery just after midnight (window over midnight, business_date = previous day)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
   let zoneId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -56,7 +61,7 @@ describe('createOrder — delivery just after midnight (window over midnight, bu
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('accepts the order and stamps the business_date to the Friday (begin day)', async () => {

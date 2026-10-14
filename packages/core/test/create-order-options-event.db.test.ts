@@ -3,24 +3,27 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedCategory,
   seedItem,
   seedMenu,
   seedOption,
   seedOptionVariantPrice,
   seedVariant,
-} from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Ereignis bleibt schlank ([FEST 7/8], AP-021 Plan): `order.created` traegt wie bisher NUR IDs und
+// Ereignis bleibt schlank ([FEST 7/8]): `order.created` traegt NUR IDs und
 // betriebliche Summen — die EXTRAS stehen ausschliesslich in `order_items.options_snapshot`, nie im
 // Ereignis (kein Extra-Name, kein Aufpreis als eigenes Feld). Genau EIN `order.created` mit `seq = 1`.
-// ROT aus dem richtigen Grund, solange Schema/Tabellen/Options-Logik fehlen (Phase 3).
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 const OPTION_NAME = 'extra Zwiebeln (erfunden)';
 
@@ -31,14 +34,14 @@ interface EventRow {
 }
 
 describe('createOrder — order.created stays lean, extras only in order_items', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
   let optionId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const menuId = await seedMenu(migrator, tenant.id);
     const categoryId = await seedCategory(migrator, tenant.id, menuId);
@@ -54,7 +57,7 @@ describe('createOrder — order.created stays lean, extras only in order_items',
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function eventsOf(orderId: string): Promise<readonly EventRow[]> {

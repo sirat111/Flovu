@@ -1,7 +1,7 @@
 import { Client } from 'pg';
 import { z } from 'zod';
 
-// Gemeinsame Verbindungs-Helfer fuer die DB-Tests (AP-017). Zwei Rollen, getrennt mit Absicht
+// Gemeinsame Verbindungs-Helfer fuer die DB-Tests. Zwei Rollen, getrennt mit Absicht
 // (docs/entwicklung.md §4): `fluvo_app` (Laufzeitrolle, RLS greift) und `fluvo_migrator`
 // (Eigentuemer, legt Seeds/Migrationen an). Zugangsdaten kommen aus der lokalen Umgebungsdatei
 // (load-env.ts / global-setup), nie aus dem Repo. Ohne erreichbare DB scheitert der Lauf **laut**
@@ -47,6 +47,10 @@ export function newMigratorClient(): Client {
   });
 }
 
+// Testdateien ausserhalb packages/db importieren `pg` nicht selbst (Regel no-direct-pg); sie
+// typisieren ihre Verbindungen ueber diesen Alias.
+export type DbClient = Client;
+
 export async function connectOrFail(client: Client): Promise<Client> {
   try {
     await client.connect();
@@ -59,9 +63,23 @@ export async function connectOrFail(client: Client): Promise<Client> {
   }
 }
 
+export function connectMigrator(): Promise<Client> {
+  return connectOrFail(newMigratorClient());
+}
+
+export function connectApp(): Promise<Client> {
+  return connectOrFail(newAppClient());
+}
+
+// Fuer afterAll: schliesst eine Verbindung, falls beforeAll sie aufgebaut hat. Ein Fehler beim
+// Schliessen ist hier ohne Belang — der Testlauf endet ohnehin.
+export async function closeQuietly(client: Client | undefined): Promise<void> {
+  if (client) await client.end().catch(() => {});
+}
+
 // Fuehrt `fn` als Tenant `tenantId` aus: SET LOCAL app.tenant_id in einer Transaktion (Muster
 // withTenant), damit die Lese-Pfade der Tests unter gesetztem Tenant laufen. Nur fuer Tests —
-// der Produktions-Zugang ist `withTenant` aus `@fluvo/db` (Phase 3).
+// der Produktions-Zugang ist `withTenant` aus `@fluvo/db`.
 export async function runAsTenant<T>(
   client: Client,
   tenantId: string,

@@ -1,30 +1,26 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// AP-022, Migration 0005, Q42: Der zusammengesetzte Fremdschluessel
-// `order_events (tenant_id, order_id) → orders (tenant_id, id)` wird jetzt angelegt (in AP-019 noch
-// bewusst zurueckgestellt, Migration 0002). Ein bestellbezogenes Ereignis kann danach NICHT mehr auf
-// eine nicht existierende Bestellung zeigen → 23503. Ereignisse ohne Bestellbezug (order_id null)
-// bleiben erlaubt. Rot aus dem richtigen Grund, solange der FK fehlt (Insert mit erfundener order_id
-// gelingt heute faelschlich).
-//
-// ACHTUNG Phase 3: Dieser FK bricht bestehende AP-017-Fixtures, die bestellbezogene Ereignisse mit
-// frei erfundener order_id schreiben (siehe Bericht) — dort muessen echte Bestellungen her.
+// Migration 0005, Q42: Der zusammengesetzte Fremdschluessel
+// `order_events (tenant_id, order_id) → orders (tenant_id, id)`. Ein bestellbezogenes Ereignis kann
+// NICHT auf eine nicht existierende Bestellung zeigen → 23503. Ereignisse ohne Bestellbezug
+// (order_id null) bleiben erlaubt. Fixtures mit bestellbezogenen Ereignissen brauchen deshalb echte
+// Bestellungen (`seedOrder`).
 
 describe('order_events -> orders foreign key (composite tenant_id, order_id)', () => {
   let migrator: Client;
   let tenant: SeededTenant;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('rejects an order event whose order_id has no matching orders row (SQLSTATE 23503)', async () => {

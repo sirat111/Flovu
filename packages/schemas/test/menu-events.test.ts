@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer die Karten-Ereignisarten (AP-018, architect-Entscheidung 3). Karten-Aenderungen
-// werden ab dieser Scheibe protokolliert: `menu_item.created|archived|restored|price_changed|
-// allergens_changed|tax_rate_changed|availability_changed`. Diese Ereignisse haben KEINEN
+// Verhaltenstest fuer die Karten-Ereignisarten. Karten-Aenderungen werden protokolliert:
+// `menu_item.created|archived|restored|price_changed|allergens_changed|tax_rate_changed|
+// availability_changed`. Diese Ereignisse haben KEINEN
 // Bestellbezug (`order_id` fehlt → `seq` null), der Akteur ist eine reine ID, die Payload traegt nur
-// IDs/betriebliche Werte (price_changed: variant_id, von/nach). Rot aus dem richtigen Grund, solange
-// die `OrderEventTypeSchema`-Union die Karten-Arten noch nicht kennt (Phase 3).
+// IDs/betriebliche Werte (price_changed: variant_id, von/nach).
 import { OrderEventInputSchema, OrderEventTypeSchema } from '@fluvo/schemas';
 
 const USER_ID = '0a11ce00-0000-4000-8000-000000000001';

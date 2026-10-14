@@ -3,50 +3,46 @@ import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import type { ApiDeps } from '../src/deps.js';
 import {
-  connectOrFail,
-  newMigratorClient,
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
   runAsTenant,
-} from '../../../packages/db/test/helpers/db-clients.js';
+  seedTenant,
+  type SeededTenant,
+  seedUser,
+} from '@fluvo/db/testing';
 import type { MailProvider } from '@fluvo/schemas';
-import { seedTenant, type SeededTenant } from '../../../packages/db/test/helpers/seed.js';
-import { seedUser } from '../../../packages/db/test/helpers/seed-auth.js';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 
-// AP-027, Plan B4 · `POST /invitations` → createInvitation. GENAU EIN Weg (ADR 0026 Teilentscheidung
+// `POST /invitations` → createInvitation. GENAU EIN Weg (ADR 0026 Teilentscheidung
 // 2/5/6 und Nachtrag N1): der Betreiber-Schluessel im Header `X-Operator-Key` (>= 32 Zeichen, zeitkonstant
 // — Muster devices-bootstrap.db.test.ts). `tenant_id` im Body ist PFLICHT (es gibt noch keine Sitzung).
 // Body `{ tenant_id, purpose, user_id?, display_name?, email? }` strict. Erfolg → 201
 // `{ invitation_id, user_id, token, delivery }` — der Klartext-Token NUR hier. Ohne gueltigen Schluessel →
 // 401, AUCH mit gueltiger owner-Sitzung.
 //
-// UMFORMULIERT nach Review-Runde 2 (ADR 0026 N1 / security-reviewer R2: owner-Zweig entfernt). Vorher
-// hatte die Route einen zweiten Weg ueber die owner-Sitzung (Cookie). Unter N1 (genau ein Inhaber je
-// Restaurant) haette er nur noch den Inhaber-SELBSTreset bewirkt — und der ist laut N1 ausschliesslich dem
-// Betreiber vorbehalten (`owner_reset`): eine gekaperte Inhaber-Sitzung haette sich sonst per Einladung
-// einen neuen Code und ein neues Geraet geben koennen (dauerhafte Uebernahme). Deshalb jetzt:
-//  - owner-Sitzung ohne Schluessel → 401 (vorher 201); `annahme`-Sitzung → 401 (vorher 403: es gibt kein
-//    Rollen-Gate mehr, weil die Sitzung gar nicht gelesen wird);
-//  - leerer Header `X-Operator-Key: ""` → 401 (vorher: „gilt als nicht gesendet → Sitzungsweg", SFH-K6);
-//  - der Akteur im Ereignis `invitation.created` ist IMMER `system` (vorher: Akteur der Sitzung);
+// Keine Sitzung oeffnet `/invitations` (ADR 0026 N1, genau ein Inhaber je Restaurant): ein Weg ueber
+// die owner-Sitzung bewirkte nur den Inhaber-SELBSTreset, und der ist ausschliesslich dem Betreiber
+// vorbehalten (`owner_reset`) — eine gekaperte Inhaber-Sitzung koennte sich sonst per Einladung einen
+// neuen Code und ein neues Geraet geben (dauerhafte Uebernahme). Deshalb:
+//  - owner-Sitzung ohne Schluessel → 401; `annahme`-Sitzung → 401 (kein Rollen-Gate, weil die Sitzung
+//    gar nicht gelesen wird);
+//  - leerer Header `X-Operator-Key: ""` → 401;
+//  - der Akteur im Ereignis `invitation.created` ist IMMER `system`;
 //  - der Zwei-Tenant-Test laeuft ueber den Betreiber-Pfad (tenant_id B, user_id aus A → 404);
-//  - behalten: „Header gesendet (falsch) → kein Rueckfall auf eine gueltige Sitzung".
+//  - Header gesendet (falsch) → kein Rueckfall auf eine gueltige Sitzung.
 //
 // Die Pflichttests (Q40, Zwei-Tenant mit Positivkontrolle) plus: der Token taucht nur bei 201 auf.
-//
-// Ergaenzt im Review AP-027:
+// Dazu:
 //  - Sirat 2026-10-13 „genau ein Inhaber je Restaurant": zweite `owner_setup`-Einladung ohne `user_id` →
 //    409 `owner_exists`; `owner_setup`/`owner_reset` mit `user_id` nur fuer den aktiven Inhaber (sonst 404);
 //    unbekannte `tenant_id` → 404.
-//  - SFH-S1: Versand vom 201 entkoppelt — Antwort traegt `delivery: 'manual' | 'sent' | 'failed'`.
-//  - security-reviewer R2: ein HAENGENDER Adapter laeuft in eine Frist (`mailTimeoutMs`) → `failed`.
-//  - Security S3/S4: Haertung des Schluessels gespiegelt (falsch, zu kurz, unkonfiguriert, mehrfach →
-//    401; Header gesendet → kein Rueckfall auf eine gueltige Sitzung).
-//
-// ROT AUS DEM RICHTIGEN GRUND: `/invitations` ist in Phase 2 NICHT registriert (nur Kommentar-
-// Einhaengepunkt in app.ts) → 404 statt des erwarteten Codes. Zusaetzlich sind `createInvitation` ein
-// Stub und die Tabelle `invitations` fehlt (Migration 0009 erst Phase 3).
+//  - Versand vom 201 entkoppelt — Antwort traegt `delivery: 'manual' | 'sent' | 'failed'`.
+//  - ein HAENGENDER Adapter laeuft in eine Frist (`mailTimeoutMs`) → `failed`.
+//  - Haertung des Schluessels gespiegelt (falsch, zu kurz, unkonfiguriert, mehrfach → 401; Header
+//    gesendet → kein Rueckfall auf eine gueltige Sitzung).
 
-// Erfundener Betreiber-Schluessel, >= 32 Zeichen (fail-closed-Mindestlaenge, Review AP-026 R1 C4).
+// Erfundener Betreiber-Schluessel, >= 32 Zeichen (fail-closed-Mindestlaenge).
 const OPERATOR_KEY = 'operator-key-erfunden-ap027-xyz-mindestens-32-zeichen';
 
 // Feste Uhr; die owner-Sitzung wird mit derselben `now` geseedet, damit sie unter der injizierten Uhr
@@ -67,19 +63,19 @@ function fixedDeps(): ApiDeps {
 }
 
 describe('POST /invitations — operator key only', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let savedOperatorKey: string | undefined;
 
   beforeAll(async () => {
     savedOperatorKey = process.env.FLUVO_OPERATOR_KEY;
     process.env.FLUVO_OPERATOR_KEY = OPERATOR_KEY;
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
     if (savedOperatorKey === undefined) delete process.env.FLUVO_OPERATOR_KEY;
     else process.env.FLUVO_OPERATOR_KEY = savedOperatorKey;
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   // --- Betreiber-Schluessel ----------------------------------------------------------------------------
@@ -250,7 +246,7 @@ describe('POST /invitations — operator key only', () => {
     }
   });
 
-  // Zwei-Tenant ueber den Betreiber-Pfad (Review TIG-S1, hier an der Route): tenant_id B mit der Person
+  // Zwei-Tenant ueber den Betreiber-Pfad (hier an der Route): tenant_id B mit der Person
   // von A → 404 ohne Hinweis auf A; Positivkontrolle: dieselbe Person unter ihrem eigenen Tenant → 201.
   it("two-tenant (operator path): tenant_id B with A's owner is 404 (own tenant: 201)", async () => {
     const tenantA: SeededTenant = await seedTenant(migrator);
@@ -287,7 +283,7 @@ describe('POST /invitations — operator key only', () => {
     }
   });
 
-  // --- SFH-S1: Versand entkoppelt vom 201 --------------------------------------------------------------
+  // --- Versand entkoppelt vom 201 ----------------------------------------------------------------------
 
   it('a throwing MailProvider does not lose the invitation: 201 with the token and delivery:"failed"', async () => {
     const tenant: SeededTenant = await seedTenant(migrator);
@@ -324,7 +320,7 @@ describe('POST /invitations — operator key only', () => {
     }
   });
 
-  // security-reviewer R2: ein Adapter, der NIE antwortet, darf die Antwort nicht unbegrenzt aufhalten. Die
+  // Ein Adapter, der NIE antwortet, darf die Antwort nicht unbegrenzt aufhalten. Die
   // Frist ist ueber `deps.mailTimeoutMs` steuerbar (Standard 10 s), damit der Test nicht wartet.
   it('a MailProvider that never resolves hits the deadline: 201 with the token and delivery:"failed"', async () => {
     const tenant: SeededTenant = await seedTenant(migrator);
@@ -374,7 +370,7 @@ describe('POST /invitations — operator key only', () => {
     }
   });
 
-  // --- Security S3/S4: Haertung des Betreiber-Schluessels (Spiegel von devices-bootstrap) ---------------
+  // --- Haertung des Betreiber-Schluessels (Spiegel von devices-bootstrap) -------------------------------
 
   it('rejects a wrong operator key as 401 without a hint', async () => {
     const tenant: SeededTenant = await seedTenant(migrator);
@@ -465,9 +461,8 @@ describe('POST /invitations — operator key only', () => {
     }
   });
 
-  // Umformuliert (ADR 0026 N1 / security-reviewer R2: owner-Zweig entfernt). Vorher SFH-K6: „leerer Header
-  // gilt als nicht gesendet → Sitzungsweg". Ohne Sitzungsweg ist ein leerer Header einfach kein gueltiger
-  // Schluessel → 401, mit und ohne Cookie.
+  // ADR 0026 N1: ohne Sitzungsweg ist ein leerer Header einfach kein gueltiger Schluessel → 401, mit
+  // und ohne Cookie.
   it('an EMPTY X-Operator-Key header is 401 — with or without a valid owner session', async () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
     const app = buildApp({ deps: fixedDeps() });
@@ -507,11 +502,10 @@ describe('POST /invitations — operator key only', () => {
     }
   });
 
-  // --- ADR 0026 N1 / security-reviewer R2: keine Sitzung oeffnet /invitations -------------------------
+  // --- ADR 0026 N1: keine Sitzung oeffnet /invitations ----------------------------------------------
 
-  // Umformuliert: vorher „Rollen-Gate: annahme → 403, owner → 201" (Sitzungsweg). Der Sitzungsweg ist
-  // entfernt, weil er unter N1 nur den Inhaber-Selbstreset bewirkt haette, der dem Betreiber vorbehalten
-  // ist (gekaperte Sitzung → dauerhafte Uebernahme). Jetzt: beide Rollen ohne Schluessel → 401.
+  // Es gibt keinen Sitzungsweg: unter N1 bewirkte er nur den Inhaber-Selbstreset, der dem Betreiber
+  // vorbehalten ist (gekaperte Sitzung → dauerhafte Uebernahme). Beide Rollen ohne Schluessel → 401.
   it('a valid owner session WITHOUT the operator key is 401 (no owner self-reset via session)', async () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
     const app = buildApp({ deps: fixedDeps() });
@@ -554,8 +548,8 @@ describe('POST /invitations — operator key only', () => {
     }
   });
 
-  // Umformuliert (vorher FA-19-T2: „Akteur aus der Sitzung"): ohne Sitzungsweg ist der Akteur des
-  // Betreiber-Pfads immer `system` — auch wenn ein Cookie mitgeschickt wird.
+  // Ohne Sitzungsweg ist der Akteur des Betreiber-Pfads immer `system` — auch wenn ein Cookie
+  // mitgeschickt wird.
   it('the invitation.created event carries actor "system" on the operator path, even with a cookie present', async () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
     const app = buildApp({ deps: fixedDeps() });

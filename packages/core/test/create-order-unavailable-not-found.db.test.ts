@@ -3,20 +3,26 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Typisierte Ergebnisse statt Werfen (typescript.md, Plan architect-Entscheidung 3):
+// Typisierte Ergebnisse statt Werfen (typescript.md):
 //  - Artikel `available=false` → `item_unavailable` (FA-01-T13 / FA-05-T8),
 //  - archivierter Artikel, unbekannte/fremde item_id/variant_id, Variante nicht zum Artikel →
 //    `not_found`.
-// In jedem Fehlerfall wird NICHTS geschrieben (keine Bestellung, kein Ereignis). Rot aus dem
-// richtigen Grund, solange `createOrder`/die Bestell-Tabellen fehlen (Phase 3).
+// In jedem Fehlerfall wird NICHTS geschrieben (keine Bestellung, kein Ereignis).
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 function base(itemId: string, variantId: string) {
   return {
@@ -29,7 +35,7 @@ function base(itemId: string, variantId: string) {
 }
 
 describe('createOrder — item_unavailable and not_found', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let foreign: SeededTenant;
   let categoryId: string;
@@ -52,7 +58,7 @@ describe('createOrder — item_unavailable and not_found', () => {
   }
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator, { name: 'Pizzeria A (erfunden)' });
     foreign = await seedTenant(migrator, { name: 'Pizzeria B (erfunden)' });
     const tree = await seedMenuTree(migrator, tenant.id);
@@ -74,7 +80,7 @@ describe('createOrder — item_unavailable and not_found', () => {
       migrator,
       tenant.id,
       categoryId,
-      { name: 'Archiviert (erfunden)', archivedAt: FIXED_NOW.toISOString() },
+      { name: 'Archiviert (erfunden)', archivedAt: TUESDAY_NOON_BERLIN.toISOString() },
     ));
     ({ itemId: otherItem, variantId: otherVariant } = await seedOrderableItem(
       migrator,
@@ -93,7 +99,7 @@ describe('createOrder — item_unavailable and not_found', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('FA-01-T13 / FA-05-T8: an unavailable item yields item_unavailable and writes nothing', async () => {

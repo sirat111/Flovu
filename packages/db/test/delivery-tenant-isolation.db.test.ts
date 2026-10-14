@@ -1,20 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// Zwei-Tenant-Test je neuer Stammdaten-Tabelle (Pflicht, Skill fluvo-multi-tenant) gegen echtes
+// Zwei-Tenant-Test je Stammdaten-Tabelle (Pflicht, Skill fluvo-multi-tenant) gegen echtes
 // PostgreSQL als `fluvo_app`: A sieht nie Daten von B — Lesen UND Schreiben. `fluvo_app` darf diese
 // Tabellen nur LESEN; der Schreibversuch scheitert ohnehin mit 42501 (Grants). Zusätzlich: dieselbe
 // PLZ darf in beiden Tenants einer je eigenen Zone gehören (der Unique-Index ist je Tenant). Gesät
-// wird als Eigentümer (`fluvo_migrator`) unter Tenant-Kontext (FORCE RLS). Rot aus dem richtigen Grund,
-// solange Migration 0003 die Tabellen/RLS fehlen.
+// wird als Eigentümer (`fluvo_migrator`) unter Tenant-Kontext (FORCE RLS).
 
 describe('delivery master-data tenant isolation (fluvo_app)', () => {
   let app: Client;
@@ -25,8 +19,8 @@ describe('delivery master-data tenant isolation (fluvo_app)', () => {
   let zoneB: string;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Pizzeria B (erfunden)' });
     zoneA = randomUUID();
@@ -62,8 +56,8 @@ describe('delivery master-data tenant isolation (fluvo_app)', () => {
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('two tenants may hold the same postal code, each in its own zone', () => {
@@ -132,7 +126,7 @@ describe('delivery master-data tenant isolation (fluvo_app)', () => {
     }
   });
 
-  // Nachbesserung Phase 2 (Lueckenschluss, gruen erwartet): eine Bestellung darf keine FREMDE Zone
+  // Eine Bestellung darf keine FREMDE Zone
   // tragen. `fluvo_app` hat zwar INSERT auf `orders` (Belege sind append-only), aber der
   // zusammengesetzte FK `(tenant_id, delivery_zone_id) → delivery_zones` und RLS verhindern den Leak.
   async function insertOrderCode(

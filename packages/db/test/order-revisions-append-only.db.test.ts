@@ -1,25 +1,16 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { hasTablePrivilege } from './helpers/grants.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedOrder, seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// AP-023, Plan B3, ADR 0022 Punkt 7 ([FEST 6/7]): Die append-only Tabelle `order_revisions` haelt den
+// ADR 0022 Punkt 7 ([FEST 6/7]): Die append-only Tabelle `order_revisions` haelt den
 // Kopf-Stand je Fassung (ein Bon-Stand pro Zeile), damit die Rekonstruktion ohne Ereignis-Replay geht.
 // Spalten: tenant_id, order_id, revision, order_type, subtotal_cents, delivery_fee_cents, total_cents,
 // delivery_zone_id, created_at, created_by (Rollen-/Actor-ID, personenfrei). RLS ENABLE **und** FORCE
 // + Policy, zusammengesetzter FK (tenant_id, order_id) → orders, Laufzeitrolle NUR SELECT/INSERT
 // (UPDATE/DELETE → 42501: eine Fassung wird angefuegt, nie geaendert). Zwei-Tenant-Isolation.
-//
-// ROT AUS DEM RICHTIGEN GRUND: Die Tabelle entsteht erst mit Migration 0006 (Phase 3). Bis dahin
-// liefert information_schema/pg_class nichts und jeder Zugriff scheitert (fehlende Tabelle).
-
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
 
 // Legt eine order_revisions-Zeile als Eigentuemer unter Tenant-Kontext an (fuer Isolations-/Lesetests).
 async function seedRevision(
@@ -43,11 +34,11 @@ describe('order_revisions table, RLS and grants (fluvo_app)', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('table exists in the public schema', async () => {
@@ -107,12 +98,8 @@ describe('order_revisions table, RLS and grants (fluvo_app)', () => {
     expect(row?.relforcerowsecurity).toBe(true);
   });
 
-  async function priv(privilege: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_table_privilege($1, 'public.order_revisions', $2) as has`,
-      [APP_ROLE, privilege],
-    );
-    return res.rows[0]?.has ?? false;
+  function priv(privilege: string): Promise<boolean> {
+    return hasTablePrivilege(migrator, 'order_revisions', privilege);
   }
 
   it('grants fluvo_app SELECT/INSERT but never UPDATE/DELETE (append-only)', async () => {
@@ -132,8 +119,8 @@ describe('order_revisions is append-only and tenant-isolated at runtime (fluvo_a
   let orderB: string;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     orderA = await seedOrder(migrator, tenantA.id, randomUUID());
@@ -143,8 +130,8 @@ describe('order_revisions is append-only and tenant-isolated at runtime (fluvo_a
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('allows INSERT of a new revision at runtime (append a fassung)', async () => {
@@ -177,7 +164,7 @@ describe('order_revisions is append-only and tenant-isolated at runtime (fluvo_a
     ).rejects.toMatchObject({ code: '42501' });
   });
 
-  // Pruefrunde 1 SOLLTE 7: Der zusammengesetzte Fremdschluessel `(tenant_id, order_id)` → orders
+  // Der zusammengesetzte Fremdschluessel `(tenant_id, order_id)` → orders
   // verbietet, als A eine Fassung auf B's Bestellung zu schreiben — selbst mit eigener tenant_id = A
   // (die WITH-CHECK-Policy liesse das durch, aber (A, orderB) existiert nicht in orders → 23503).
   it("denies writing a revision for A pointing at B's order (composite FK, 23503)", async () => {

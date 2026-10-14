@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// AP-024, Plan B4: Eingabe/Ergebnis von `confirmSettlement` + die neue Ereignisart
+// Eingabe/Ergebnis von `confirmSettlement` und die Ereignisart
 // `counter.settlement_confirmed` (FA-16 Schritt a/5, ADR 0023 Punkt 3/7).
-//
-// ROT AUS DEM RICHTIGEN GRUND: `ConfirmSettlementInputSchema` ist in Phase 2 ein Stub (`z.never()`);
-// und `OrderEventTypeSchema` kennt `counter.settlement_confirmed` noch nicht (Phase 3 fuegt sie in
-// order-event.ts hinzu). Deshalb sind die „akzeptiert …"-/Ereignis-Faelle rot.
 import {
   ConfirmSettlementErrorSchema,
   ConfirmSettlementInputSchema,
@@ -25,7 +21,7 @@ const base = {
   confirmed_by: USER_ID,
 } as const;
 
-describe('ConfirmSettlementInputSchema — accepts the valid confirm shapes (red until Phase 3)', () => {
+describe('ConfirmSettlementInputSchema — accepts the valid confirm shapes', () => {
   it('accepts a plain confirmation (no discrepancy)', () => {
     expect(ConfirmSettlementInputSchema.safeParse(base).success).toBe(true);
   });
@@ -63,7 +59,7 @@ describe('ConfirmSettlementErrorSchema / ResultSchema', () => {
     expect(ConfirmSettlementErrorSchema.safeParse(error).success).toBe(true);
   });
 
-  it('accepts an already_confirmed result carrying the stored state (Review 3)', () => {
+  it('accepts an already_confirmed result carrying the stored state', () => {
     expect(
       ConfirmSettlementResultSchema.safeParse({
         ok: false,
@@ -88,7 +84,7 @@ describe('ConfirmSettlementErrorSchema / ResultSchema', () => {
   });
 });
 
-describe('OrderEventTypeSchema — counter.settlement_confirmed (red until Phase 3 adds it)', () => {
+describe('OrderEventTypeSchema — counter.settlement_confirmed', () => {
   it('accepts counter.settlement_confirmed', () => {
     expect(OrderEventTypeSchema.safeParse('counter.settlement_confirmed').success).toBe(true);
   });

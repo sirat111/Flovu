@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer die Speisekarten-Schemas (AP-018, K5). Der Preis liegt IMMER an der Variante
+// Verhaltenstest fuer die Speisekarten-Schemas (K5). Der Preis liegt IMMER an der Variante
 // (`menu_item_variants.price_cents`, Ganzzahl in Cent) — der Artikel traegt KEINEN Preis mehr
-// (`base_price_cents` entfaellt, Runde 55, [FEST 9] „eine Speisekarte"). Steuersatz und Allergene
-// sind typisierte Unions, nicht frei. Rot aus dem richtigen Grund, solange `@fluvo/schemas` die
-// Schemas noch nicht exportiert (Phase 3).
+// (kein `base_price_cents`, [FEST 9] „eine Speisekarte"). Steuersatz und Allergene sind
+// typisierte Unions, nicht frei.
 import { MenuItemSchema, MenuItemVariantSchema } from '@fluvo/schemas';
 
 // Erfundene, erkennbar unechte IDs.

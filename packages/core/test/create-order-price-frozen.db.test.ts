@@ -3,31 +3,37 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Preis-Einfrieren (Plan, fluvo-core-domain „historische Bestellungen haengen nie an der aktuellen
+// Preis-Einfrieren (fluvo-core-domain „historische Bestellungen haengen nie an der aktuellen
 // Karte"): Nach `createOrder` aendert eine Preisaenderung an der Karte die bereits eingefrorene
-// `order_items`-Position NICHT. Geprueft ueber den echten Karten-Befehl `updateMenuItem` (AP-018).
-// Rot aus dem richtigen Grund, solange `createOrder`/die Bestell-Tabellen fehlen (Phase 3).
+// `order_items`-Position NICHT. Geprueft ueber den echten Karten-Befehl `updateMenuItem`.
 
 type GuardResult =
   | { readonly ok: true; readonly changed: boolean }
   | { readonly ok: false; readonly error: 'forbidden' | 'not_found' | 'invalid_input' };
 
 const OWNER = 'user:0a11ce00-0000-4000-8000-000000000001';
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 describe('createOrder — frozen prices survive a later menu price change', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -36,7 +42,7 @@ describe('createOrder — frozen prices survive a later menu price change', () =
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function frozenPriceAndTotal(
@@ -91,7 +97,7 @@ describe('createOrder — frozen prices survive a later menu price change', () =
           item_id: itemId,
           variant_prices: [{ variant_id: variantId, price_cents: 950 }],
         },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     expect(update).toEqual({ ok: true, changed: true });

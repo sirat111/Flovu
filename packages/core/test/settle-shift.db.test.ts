@@ -3,47 +3,40 @@ import type { BeginShiftResult, CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  seedOrderableTenant,
+  type OrderableTenant,
+} from '@fluvo/db/testing';
 
-// AP-024, Plan B4: Kern-Befehl `settleShift(tx, input, deps)` — Abschluss je Mitarbeiter (FA-16-T1/T6/
+// Kern-Befehl `settleShift(tx, input, deps)` — Abschluss je Mitarbeiter (FA-16-T1/T6/
 // T7/T8/T15/T16/T17/T31/T34, ADR 0023 Punkt 3/7). Der SERVER rechnet das Soll (Bargeld-Summe +
 // Gutschein-Zeile) aus den `order_collections` der Schicht ([FEST 8]); gemeldeter Betrag + Pflicht-
 // Kommentar bei Abweichung als append-only `cash_settlements`-Zeile. Offene Bestellungen sperren diesen
 // Schritt NIE. Wiederholung → `changed:false`. Uhr hereingereicht.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `settleShift`/`beginShift`/`recordCollection` sind Phase-2-Stubs
-// (werfen); `staff_shifts`/`order_collections`/`cash_settlements` entstehen erst mit der AP-024-Migration.
 
 const FIXED_NOW = new Date('2026-10-08T18:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(FIXED_NOW);
 const M1 = 'user:0a11ce00-0000-4000-8000-000000000401';
 
-interface Ctx {
-  readonly tenantId: string;
-  readonly itemId: string;
-  readonly variantId: string;
-}
+type Ctx = OrderableTenant;
 
 describe('settleShift — per-employee settlement, server-computed soll', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function freshContext(label: string): Promise<Ctx> {
-    const tenant = await seedTenant(migrator, { name: `Test-Pizzeria ${label} (erfunden)` });
-    const tree = await seedMenuTree(migrator, tenant.id);
-    const { itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
-      priceCents: 2200,
-    });
-    return { tenantId: tenant.id, itemId, variantId };
+  function freshContext(label: string): Promise<Ctx> {
+    return seedOrderableTenant(migrator, label, { priceCents: 2200 });
   }
 
   async function openShift(ctx: Ctx, userId: string): Promise<string> {
@@ -255,7 +248,7 @@ describe('settleShift — per-employee settlement, server-computed soll', () => 
     expect(second).toMatchObject({ ok: true, changed: false });
   });
 
-  it('Review 2: settle closes the shift; a later collection (nachtrag) is rejected, soll unchanged', async () => {
+  it('settle closes the shift; a later collection (nachtrag) is rejected, soll unchanged', async () => {
     const ctx = await freshContext('close');
     const userId = randomUUID();
     const shiftId = await openShift(ctx, userId);
@@ -314,7 +307,7 @@ describe('settleShift — per-employee settlement, server-computed soll', () => 
     expect(again).toMatchObject({ ok: true, changed: false, expected_cash_cents: 2200 });
   });
 
-  it('Review 3: a second settlement with a DIFFERENT reported value -> already_settled (stored state)', async () => {
+  it('a second settlement with a DIFFERENT reported value -> already_settled (stored state)', async () => {
     const ctx = await freshContext('diff');
     const userId = randomUUID();
     const shiftId = await openShift(ctx, userId);
@@ -351,7 +344,7 @@ describe('settleShift — per-employee settlement, server-computed soll', () => 
     });
   });
 
-  it('Review P2-3: same numbers but a DIFFERENT reported_by -> already_settled (not a silent no-op)', async () => {
+  it('same numbers but a DIFFERENT reported_by -> already_settled (not a silent no-op)', async () => {
     const ctx = await freshContext('reporter');
     const userId = randomUUID();
     const shiftId = await openShift(ctx, userId);

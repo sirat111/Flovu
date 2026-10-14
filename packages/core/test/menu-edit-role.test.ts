@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer den reinen Rechte-Guard der Kartenpflege (AP-018, architect-Entscheidung 2,
-// FA-12). Preise/Steuer/Allergene aendern und Artikel anlegen darf NUR der Inhaber (`owner`);
-// „momentan aus" und Archivieren duerfen Inhaber UND Annahme; Wiederherstellen nur der Inhaber.
-// Verbotene Aktionen liefern ein typisiertes `forbidden` (kein Werfen). Rot aus dem richtigen Grund,
-// solange `@fluvo/core` `assertMenuEditRole` noch nicht exportiert (Phase 3).
+// Verhaltenstest fuer den reinen Rechte-Guard der Kartenpflege (FA-12). Preise/Steuer/Allergene
+// aendern und Artikel anlegen darf NUR der Inhaber (`owner`); „momentan aus" und Archivieren duerfen
+// Inhaber UND Annahme; Wiederherstellen nur der Inhaber. Verbotene Aktionen liefern ein typisiertes
+// `forbidden` (kein Werfen).
 import { assertMenuEditRole } from '@fluvo/core';
 import { ActorSchema, UserRoleSchema } from '@fluvo/schemas';
 

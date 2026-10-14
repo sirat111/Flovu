@@ -1,15 +1,11 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { hasColumnUpdatePrivilege, APP_ROLE } from './helpers/grants.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedOrder, seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// AP-024, Migration (Phase 3), ADR 0023 ([FEST 6/7], Skill fluvo-fiscal). Die neuen Kassendaten-Tabellen
+// ADR 0023 ([FEST 6/7], Skill fluvo-fiscal). Die Kassendaten-Tabellen
 // des Tresen-Abschlusses:
 //  - `staff_shifts`       (Beschaeftigtendaten, § 26 BDSG / Anwalt A5 — NICHT Klasse c und KEINE
 //                          Kassendaten): RLS ENABLE+FORCE+Policy, unique (tenant_id, id); Laufzeitrolle
@@ -19,15 +15,8 @@ import { seedOrder, seedTenant, type SeededTenant } from './helpers/seed.js';
 //                          Laufzeitrolle NUR SELECT/INSERT — kein UPDATE/DELETE.
 //  - `cash_settlements`   (append-only, Klasse b): RLS, unique (tenant_id, shift_id); SELECT/INSERT.
 //  - `cash_settlement_confirmations` (append-only): RLS, unique (tenant_id, settlement_id); SELECT/INSERT.
-//  - `business_day_closings`: bekommt jetzt zusaetzlich INSERT (bisher nur SELECT) — der Tagesabschluss
-//                          schreibt (AP-024). Die Reformulierung des reinen Lese-Grants steht in
-//                          business-day-closings-rls-grants.db.test.ts.
-//
-// ROT AUS DEM RICHTIGEN GRUND: Die vier Tabellen entstehen erst mit der AP-024-Migration (Phase 3); bis
-// dahin liefern information_schema/pg_class nichts und has_(table|column)_privilege wirft (42P01). Der
-// INSERT-Grant auf `business_day_closings` fehlt bis Phase 3 ebenfalls.
-
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
+//  - `business_day_closings`: SELECT und INSERT — der Tagesabschluss schreibt. Die Grant-Pruefung
+//                          steht in business-day-closings-rls-grants.db.test.ts.
 
 const NEW_APPEND_ONLY_TABLES = [
   'order_collections',
@@ -90,15 +79,15 @@ const UNIQUE_COLUMNS: Record<string, readonly string[]> = {
   cash_settlement_confirmations: ['tenant_id', 'settlement_id'],
 };
 
-describe('AP-024 cash-data tables — structure, RLS, grants, unique indexes', () => {
+describe('cash-data tables — structure, RLS, grants, unique indexes', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function tableExists(table: string): Promise<boolean> {
@@ -137,12 +126,8 @@ describe('AP-024 cash-data tables — structure, RLS, grants, unique indexes', (
     return res.rows[0]?.has ?? false;
   }
 
-  async function colPriv(table: string, column: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_column_privilege($1, $2, $3, 'UPDATE') as has`,
-      [APP_ROLE, `public.${table}`, column],
-    );
-    return res.rows[0]?.has ?? false;
+  function colPriv(table: string, column: string): Promise<boolean> {
+    return hasColumnUpdatePrivilege(migrator, table, column);
   }
 
   async function uniqueOver(table: string, cols: readonly string[]): Promise<boolean> {
@@ -198,7 +183,7 @@ describe('AP-024 cash-data tables — structure, RLS, grants, unique indexes', (
     expect(await colPriv('staff_shifts', 'user_id')).toBe(false);
   });
 
-  it('business_day_closings now also grants INSERT (Tagesabschluss writes; still no UPDATE/DELETE)', async () => {
+  it('business_day_closings also grants INSERT (Tagesabschluss writes; still no UPDATE/DELETE)', async () => {
     expect(await tablePriv('business_day_closings', 'SELECT')).toBe(true);
     expect(await tablePriv('business_day_closings', 'INSERT')).toBe(true);
     expect(await tablePriv('business_day_closings', 'UPDATE')).toBe(false);
@@ -208,7 +193,7 @@ describe('AP-024 cash-data tables — structure, RLS, grants, unique indexes', (
 
 // Laufzeit (fluvo_app): append-only (UPDATE/DELETE → 42501), Zwei-Tenant-Isolation und die
 // zusammengesetzten Cross-Tenant-FKs. Seeds als Eigentuemer unter Tenant-Kontext (RLS bleibt aktiv).
-describe('AP-024 cash data is append-only and tenant-isolated at runtime (fluvo_app)', () => {
+describe('cash data is append-only and tenant-isolated at runtime (fluvo_app)', () => {
   let app: Client;
   let migrator: Client;
   let tenantA: SeededTenant;
@@ -273,8 +258,8 @@ describe('AP-024 cash data is append-only and tenant-isolated at runtime (fluvo_
   let settlementB: string;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     orderA = await seedOrder(migrator, tenantA.id, randomUUID());
@@ -290,8 +275,8 @@ describe('AP-024 cash data is append-only and tenant-isolated at runtime (fluvo_
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('allows INSERT of a collection at runtime (append a Kassierung)', async () => {

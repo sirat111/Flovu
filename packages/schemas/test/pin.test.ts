@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer PinSchema (AP-027 Review-Runde 2, ADR 0025 Punkt 3): beim SETZEN 4–6 Ziffern.
+// Verhaltenstest fuer PinSchema (ADR 0025 Punkt 3): beim SETZEN 4–6 Ziffern.
 // Beim Anmelden (`SignInInputSchema.pin`) gilt die Regel bewusst NICHT — dort nur die Laengengrenze, damit
 // ein Formatfehler nicht von „falscher PIN" unterscheidbar ist (kein Oracle).
 import {

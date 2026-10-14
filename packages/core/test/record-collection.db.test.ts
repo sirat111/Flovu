@@ -3,29 +3,28 @@ import type { BeginShiftResult, CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedOrderableTenant,
+  type OrderableTenant,
+} from '@fluvo/db/testing';
 
-// AP-024, Plan B2: Kern-Befehl `recordCollection(tx, input, deps)` — Kassieren am Tresen (FA-15-T1/T4/
+// Kern-Befehl `recordCollection(tx, input, deps)` — Kassieren am Tresen (FA-15-T1/T4/
 // T5/T9/T13, K3-T2, ADR 0023 Punkt 1). Schreibt eine append-only `order_collections`-Zeile UND setzt die
 // Bestellung `received → handed_over` mit genau einem `order.handed_over` (Betraege, `collected_late`,
 // tatsaechliche/erfasste Zeit — personenfrei). Eine Kassierung je Bestellung (`already_collected`); ohne
 // offene Schicht `no_active_shift`. Zwei-Tenant-Isolation Pflicht. Uhr hereingereicht.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `recordCollection`/`beginShift` sind in Phase 2 Stubs (werfen), und die
-// Tabellen `staff_shifts`/`order_collections` entstehen erst mit der AP-024-Migration (Phase 3).
 
 const FIXED_NOW = new Date('2026-10-08T12:00:00.000Z');
 const OUTAGE_ACTUAL = new Date('2026-10-08T11:30:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(FIXED_NOW);
 const M1 = 'user:0a11ce00-0000-4000-8000-000000000201';
 
-interface Ctx {
-  readonly tenantId: string;
-  readonly itemId: string;
-  readonly variantId: string;
-}
+type Ctx = OrderableTenant;
 
 interface EventRow {
   readonly type: string;
@@ -38,21 +37,18 @@ interface CollectionRow {
 }
 
 describe('recordCollection — cashing at the counter, handed_over + append-only collection', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function freshContext(label: string): Promise<Ctx> {
-    const tenant = await seedTenant(migrator, { name: `Test-Pizzeria ${label} (erfunden)` });
-    const tree = await seedMenuTree(migrator, tenant.id);
-    const { itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId);
-    return { tenantId: tenant.id, itemId, variantId };
+  function freshContext(label: string): Promise<Ctx> {
+    return seedOrderableTenant(migrator, label);
   }
 
   async function makeReceived(ctx: Ctx): Promise<string> {
@@ -302,7 +298,7 @@ describe('recordCollection — cashing at the counter, handed_over + append-only
     expect(result).toEqual({ ok: false, error: 'not_found' });
   });
 
-  it('Review 9: collected_by that is not the shift person -> collector_mismatch', async () => {
+  it('collected_by that is not the shift person -> collector_mismatch', async () => {
     const ctx = await freshContext('mismatch');
     const orderId = await makeReceived(ctx);
     const userId = randomUUID();
@@ -325,7 +321,7 @@ describe('recordCollection — cashing at the counter, handed_over + append-only
     expect(await statusOf(ctx.tenantId, orderId)).toBe('received');
   });
 
-  it('Review 9: a delivery order cannot be collected at the counter -> not_counter_order', async () => {
+  it('a delivery order cannot be collected at the counter -> not_counter_order', async () => {
     const ctx = await freshContext('delivery');
     // Lieferung direkt roh anlegen (received) — der Tresenpfad gilt nur fuer Abholung/Mitnehmen.
     const orderId = randomUUID();

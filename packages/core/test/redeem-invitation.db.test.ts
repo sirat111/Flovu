@@ -1,18 +1,23 @@
 import { redeemInvitation, signIn } from '@fluvo/core';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
-import { freshToken, seedInvitation, seedUser } from '../../db/test/helpers/seed-auth.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+  type SeededTenant,
+  freshToken,
+  seedInvitation,
+  seedUser,
+} from '@fluvo/db/testing';
 
-// AP-027, Plan B2: Kern-Befehl `redeemInvitation(input, deps)` (ADR 0026 Teilentscheidung 4). Loest den
+// Kern-Befehl `redeemInvitation(input, deps)` (ADR 0026 Teilentscheidung 4). Loest den
 // Token tenant-agnostisch auf und fuehrt ATOMAR in einer `withTenant`-Transaktion aus: `used_at` setzen
 // (einmalig), Gerät `owner_phone` registrieren, `pin_hash` setzen; Ereignisse `invitation.redeemed` +
 // `device.registered`; KEINE Sitzung. Jeder Ablehnungsgrund ist derselbe (`invitation_invalid`, keine
-// Existenz-Auskunft). End-to-End: nach dem Einlösen meldet `signIn` (AP-026) am neuen Gerät an.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `redeemInvitation` ist in Phase 2 ein Stub (wirft `not implemented`); die
-// Tabelle `invitations` entsteht erst mit Migration 0009 (Phase 3).
+// Existenz-Auskunft). End-to-End: nach dem Einlösen meldet `signIn` am neuen Gerät an.
 
 const FIXED_NOW = new Date('2026-10-13T08:00:00.000Z');
 const WEEK_MS = 7 * 24 * 3600 * 1000;
@@ -58,14 +63,14 @@ interface Setup {
 }
 
 describe('redeemInvitation — one-time redemption, device + code, no session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   // Eine offene owner_setup-Einladung fuer einen aktiven Inhaber ohne PIN.
@@ -230,7 +235,7 @@ describe('redeemInvitation — one-time redemption, device + code, no session', 
     expect(newer.ok).toBe(true);
   });
 
-  // Review AP-027 (SFH-S2 / Code-K3): Tiebreaker bei IDENTISCHEM created_at — die Zeilenordnung
+  // Tiebreaker bei IDENTISCHEM created_at — die Zeilenordnung
   // (created_at, id) macht genau eine Einladung zur juengsten; nie sind beide einloesbar.
   it('tiebreaker: two open invitations with the SAME created_at → only the one with the greater id redeems', async () => {
     const tenant = await seedTenant(migrator);
@@ -267,7 +272,7 @@ describe('redeemInvitation — one-time redemption, device + code, no session', 
     expect(await deviceCount(tenant.id)).toBe(1);
   });
 
-  // Review AP-027 (SFH Test 4): Fehler NACH dem `used_at`-UPDATE (hier: die Zufallsquelle wirft beim
+  // Fehler NACH dem `used_at`-UPDATE (hier: die Zufallsquelle wirft beim
   // Geraete-Token) → die ganze Transaktion rollt zurueck: `used_at` bleibt NULL, kein Geraet, kein Code.
   it('fault injection: a throw after the used_at UPDATE rolls everything back (used_at NULL, no device, no code)', async () => {
     const s = await setup();

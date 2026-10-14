@@ -1,11 +1,10 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
-// Migration 0003 (AP-020, Plan B2) wird über DENSELBEN drizzle-kit-Runner wie 0000–0002 angewandt
+// Migration 0003 wird über DENSELBEN drizzle-kit-Runner wie 0000–0002 angewandt
 // (Test-Setup/Ledger). Dieser Test prüft, dass sie die vier Stammdaten-Tabellen samt der tragenden
 // Eindeutigkeiten angelegt und `orders`/`order_customer_details` um die Liefer-Spalten erweitert hat.
-// Rot aus dem richtigen Grund, solange Migration 0003 fehlt.
 
 const NEW_TABLES = ['delivery_zones', 'delivery_zone_areas', 'opening_hours', 'closures'] as const;
 
@@ -13,11 +12,11 @@ describe('delivery schema from migration 0003', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it.each(NEW_TABLES)('table %s exists in the public schema', async (table) => {

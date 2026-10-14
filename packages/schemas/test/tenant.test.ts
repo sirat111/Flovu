@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer das Tenant-Schema (AP-017). Grenzschutz fuer die Stammdaten eines
+// Verhaltenstest fuer das Tenant-Schema. Grenzschutz fuer die Stammdaten eines
 // Restaurants: id (UUID), name (nicht leer), timezone (IANA), created_at (UTC-ISO).
-// Rot aus dem richtigen Grund, solange `@fluvo/schemas` kein `TenantSchema` exportiert
-// (Produktionscode ist Phase 3). Der Import schlaegt dann zur Ladezeit mit klarer Meldung fehl.
 import { TenantSchema } from '@fluvo/schemas';
 
 // Erfundene, erkennbar unechte Testdaten (keine Personendaten).

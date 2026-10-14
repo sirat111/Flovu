@@ -1,11 +1,6 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import {
   seedCategory,
   seedItem,
@@ -16,11 +11,10 @@ import {
 } from './helpers/seed-menu.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// Zwei-Tenant-Test je neuer Options-Tabelle (Pflicht, Skill fluvo-multi-tenant) gegen echtes PostgreSQL
+// Zwei-Tenant-Test je Options-Tabelle (Pflicht, Skill fluvo-multi-tenant) gegen echtes PostgreSQL
 // als `fluvo_app`: A sieht nie Daten von B — Lesen UND Schreiben. `fluvo_app` darf diese Tabellen nur
 // LESEN; der Schreibversuch scheitert ohnehin mit 42501 (Grants). Gesaet wird als Eigentuemer
-// (`fluvo_migrator`) unter Tenant-Kontext (FORCE RLS). ROT aus dem richtigen Grund, solange Migration
-// 0004 die Tabellen/RLS fehlen (seedOption/seedOptionVariantPrice scheitern dann im Setup).
+// (`fluvo_migrator`) unter Tenant-Kontext (FORCE RLS).
 
 interface SeededSide {
   readonly itemId: string;
@@ -56,8 +50,8 @@ describe('menu options tenant isolation (fluvo_app)', () => {
   let sideB: SeededSide;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Pizzeria B (erfunden)' });
     await seedSide(migrator, tenantA.id);
@@ -65,8 +59,8 @@ describe('menu options tenant isolation (fluvo_app)', () => {
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   const COUNT = {
@@ -129,9 +123,8 @@ describe('menu options tenant isolation (fluvo_app)', () => {
     }
   });
 
-  // Zwei-Tenant-Checkliste Punkt 4 (Nachbesserung Pruefrunde 1): OHNE gesetzten Tenant kommt KEINE
-  // Zeile zurueck (current_setting ohne missing_ok). Beleg-Test, sofort gruen — die Policy existiert
-  // seit Migration 0004; kein TDD-Fall. Beide Tabellen tragen Zeilen (beforeAll), damit die Policy
+  // Zwei-Tenant-Checkliste Punkt 4: OHNE gesetzten Tenant kommt KEINE Zeile zurueck
+  // (current_setting ohne missing_ok). Beide Tabellen tragen Zeilen (beforeAll), damit die Policy
   // ueberhaupt ausgewertet wird (leere Tabelle → kein Fehler). Zwei praezise SQLSTATE wie im
   // bestehenden Muster (tenant-isolation.db.test.ts): frische Verbindung → 42704 (GUC nie gesetzt),
   // benutzte Verbindung → 22P02 (GUC als Leerstring, ''::uuid scheitert).
@@ -156,7 +149,7 @@ describe('menu options tenant isolation (fluvo_app)', () => {
   it.each(TABLES)(
     'a fresh connection without any tenant GUC reads no row from %s (42704)',
     async (table) => {
-      const fresh = await connectOrFail(newAppClient());
+      const fresh = await connectApp();
       try {
         const { rows, code } = await readWithoutTenant(fresh, table);
         expect(rows).toBeUndefined();
@@ -170,7 +163,7 @@ describe('menu options tenant isolation (fluvo_app)', () => {
   it.each(TABLES)(
     'a used connection whose tenant GUC expired reads no row from %s (22P02)',
     async (table) => {
-      const used = await connectOrFail(newAppClient());
+      const used = await connectApp();
       try {
         // Einmal einen Tenant lokal setzen und die Transaktion beenden → der GUC bleibt als Leerstring.
         await runAsTenant(used, tenantA.id, async () => {});

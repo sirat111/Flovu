@@ -5,18 +5,27 @@ process.env['FLUVO_PG_POOL_MAX'] = '4';
 import { archiveMenuItem, setMenuItemAvailability, updateMenuItem } from '@fluvo/core';
 import { withTenant, type Tx } from '@fluvo/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedCategory, seedItem, seedMenu, seedVariant } from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedCategory,
+  seedItem,
+  seedMenu,
+  seedVariant,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Nebenlaeufigkeit (AP-018, Phase 4 Runde 2, BLOCKER): zwei gleichzeitige Aufrufe auf DENSELBEN
-// Artikel duerfen das unveraenderliche Log nicht doppelt beschreiben. Der Fix sperrt die Artikelzeile
-// am Anfang mit `select … for update`; die zweite Transaktion blockiert dort, bis die erste committet,
-// und sieht dann den neuen Zustand → wirkungslos (`changed:false`, kein Ereignis).
+// Nebenlaeufigkeit: zwei gleichzeitige Aufrufe auf DENSELBEN Artikel duerfen das unveraenderliche Log
+// nicht doppelt beschreiben. Der Befehl sperrt die Artikelzeile am Anfang mit `select … for update`;
+// die zweite Transaktion blockiert dort, bis die erste committet, und sieht dann den neuen Zustand →
+// wirkungslos (`changed:false`, kein Ereignis).
 //
 // Deterministisch OHNE sleep: eine Barriere (ueber einen `tx`-Proxy) laesst beide Befehle ihre ERSTE
 // Abfrage (die Sperr-Lese) GEMEINSAM abschicken — so ist das Rennen maximal, aber die Sperre
-// serialisiert das Ergebnis. Rot heute (unbedingtes Lesen/Schreiben → zwei Ereignisse), gruen nach Fix.
+// serialisiert das Ergebnis. Ohne Sperre (unbedingtes Lesen/Schreiben) entstuenden zwei Ereignisse.
 
 type GuardResult =
   | { readonly ok: true; readonly changed: boolean }
@@ -68,19 +77,19 @@ function barrieredTx(tx: Tx, barrier: Barrier): Tx {
 }
 
 describe('menu commands are safe under concurrency (row lock, exactly one event)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let categoryId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const menuId = await seedMenu(migrator, tenant.id);
     categoryId = await seedCategory(migrator, tenant.id, menuId);
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function countEvents(type: string, itemId: string): Promise<number> {

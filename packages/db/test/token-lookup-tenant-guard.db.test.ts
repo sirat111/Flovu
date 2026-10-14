@@ -1,6 +1,6 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newAppClient, newMigratorClient } from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 import {
   freshToken,
@@ -51,7 +51,7 @@ describe('token lookup mode is disabled once a tenant is set (RLS)', () => {
     opts: { readonly tenantId?: string; readonly hash?: string },
     fn: (c: Client) => Promise<T>,
   ): Promise<T> {
-    const fresh = await connectOrFail(newAppClient());
+    const fresh = await connectApp();
     try {
       await fresh.query('begin');
       try {
@@ -71,8 +71,8 @@ describe('token lookup mode is disabled once a tenant is set (RLS)', () => {
   }
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
 
@@ -133,8 +133,8 @@ describe('token lookup mode is disabled once a tenant is set (RLS)', () => {
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   // Fall 1: Tenant A gesetzt UND Hash einer B-Zeile gesetzt → die B-Zeile bleibt unsichtbar.

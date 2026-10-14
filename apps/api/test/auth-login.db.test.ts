@@ -2,24 +2,23 @@ import { hashPin } from '@fluvo/core';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { connectOrFail, newMigratorClient } from '../../../packages/db/test/helpers/db-clients.js';
-import { seedTenant } from '../../../packages/db/test/helpers/seed.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  seedTenant,
   freshToken,
   seedDevice,
   seedUser,
   sha256Hex,
-} from '../../../packages/db/test/helpers/seed-auth.js';
+} from '@fluvo/db/testing';
 
-// AP-026, Plan B4 · `POST /auth/login` (ADR 0025 Punkt 1/3/4/5/8). Person antippen + PIN am registrierten
+// `POST /auth/login` (ADR 0025 Punkt 1/3/4/5/8). Person antippen + PIN am registrierten
 // Geraet. Erfolg → 200 setzt das HttpOnly-Cookie `fluvo_session` (Secure, SameSite=Strict, Path=/), Body
 // `{ user_id, role, shift_id }` OHNE Token; falscher PIN / unbekannter Nutzer → 401 generisch; gesperrt →
 // 423; unbekanntes Geraet → 401 (ununterscheidbar). PIN taucht in keiner Antwort/Fehlermeldung auf.
 //
 // Jeder Test seedet sein eigenes Szenario (kein geteilter Zaehler-Zustand → reihenfolgeunabhaengig).
-//
-// ROT AUS DEM RICHTIGEN GRUND: Route `/auth/login` noch nicht registriert (→ 404) und `signIn`/`hashPin`
-// sind Stubs; die Auth-Tabellen fehlen (Migration erst Phase 3).
 
 const PIN = '1357';
 const WRONG = '2468';
@@ -45,14 +44,14 @@ interface Scenario {
 }
 
 describe('POST /auth/login — PIN sign-in at a registered device', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function scenario(role: 'owner' | 'annahme' = 'annahme'): Promise<Scenario> {
@@ -161,7 +160,7 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
     }
   });
 
-  // Review AP-026 R1 (T6): Ein Drucker (`kind='printer'`, CloudPRNT) ist in `devices` erlaubt, aber kein
+  // Ein Drucker (`kind='printer'`, CloudPRNT) ist in `devices` erlaubt, aber kein
   // Anmelde-Geraet (ADR 0025 Punkt 2) — sein Token loest nicht auf → 401 wie unbekannt.
   it('rejects a login with the token of a printer device as 401', async () => {
     const tenant = await seedTenant(migrator);

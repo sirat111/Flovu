@@ -1,31 +1,25 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { hasTablePrivilege } from './helpers/grants.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// RLS und Rechte je neuer Stammdaten-Tabelle (AP-020, Migration 0003, [FEST 6]). Jede Tabelle hat
+// RLS und Rechte je Stammdaten-Tabelle (Migration 0003, [FEST 6]). Jede Tabelle hat
 // ENABLE **und** FORCE ROW LEVEL SECURITY. Es sind Klasse-c-Stammdaten, die im Piloten nur GELESEN
 // werden: `fluvo_app` hat NUR SELECT — INSERT/UPDATE/DELETE kommen erst mit dem Pflegebefehl (nichts
-// auf Vorrat). Rot aus dem richtigen Grund, solange Migration 0003 die Tabellen/RLS/Grants nicht
-// angelegt hat.
+// auf Vorrat).
 
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
 const TABLES = ['delivery_zones', 'delivery_zone_areas', 'opening_hours', 'closures'] as const;
 
 describe('delivery master-data tables RLS and grants (fluvo_app)', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it.each(TABLES)('table %s has RLS enabled and forced', async (table) => {
@@ -41,12 +35,8 @@ describe('delivery master-data tables RLS and grants (fluvo_app)', () => {
     expect(row?.relforcerowsecurity).toBe(true);
   });
 
-  async function priv(table: string, privilege: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_table_privilege($1, $2, $3) as has`,
-      [APP_ROLE, `public.${table}`, privilege],
-    );
-    return res.rows[0]?.has ?? false;
+  function priv(table: string, privilege: string): Promise<boolean> {
+    return hasTablePrivilege(migrator, table, privilege);
   }
 
   it.each(TABLES)('grants fluvo_app SELECT only on %s (no INSERT/UPDATE/DELETE)', async (table) => {
@@ -63,14 +53,14 @@ describe('delivery master-data are read-only at runtime (fluvo_app)', () => {
   let tenant: SeededTenant;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('denies INSERT into delivery_zones at runtime (SQLSTATE 42501)', async () => {

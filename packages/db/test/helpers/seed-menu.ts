@@ -1,14 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 
-// Test-Seeds fuer die Speisekarten-Tabellen (AP-018) als Eigentuemer-Rolle (`fluvo_migrator`),
-// Muster wie `seed.ts` (AP-017): jede Anlage setzt `app.tenant_id` per `set_config(..., true)` auf
+// Test-Seeds fuer die Speisekarten-Tabellen als Eigentuemer-Rolle (`fluvo_migrator`),
+// Muster wie `seed.ts`: jede Anlage setzt `app.tenant_id` per `set_config(..., true)` auf
 // den Tenant und laeuft so unter dessen RLS-Kontext (FORCE gilt auch fuer den Eigentuemer; nichts
 // wird umgangen). Erfundene, erkennbar unechte Testdaten; keine Personendaten.
-//
-// In Phase 2 existieren die Tabellen noch nicht (keine Migration 0001) — diese Inserts scheitern dann
-// mit „relation does not exist". Genau so sind die DB-Tests aus dem richtigen Grund rot (fehlende
-// Tabelle), nicht wegen Setup. Ab Phase 3 legen sie die Karten-Zeilen an.
 
 async function inTenant(
   migrator: Client,
@@ -122,11 +118,9 @@ export async function seedVariant(
   return id;
 }
 
-// AP-021: Extra zu einem Artikel (`menu_options`) — OHNE Preis; der Aufpreis haengt an der Groesse und
-// steht je Paar (Extra × Variante) in `menu_option_variant_prices` (Runde 54/55). `archived_at`
+// Extra zu einem Artikel (`menu_options`) — OHNE Preis; der Aufpreis haengt an der Groesse und
+// steht je Paar (Extra × Variante) in `menu_option_variant_prices`. `archived_at`
 // „entfernt = archiviert" (null = aktiv). Als Eigentuemer unter Tenant-Kontext (FORCE RLS bleibt aktiv).
-// In Phase 2 existiert die Tabelle noch nicht (keine Migration 0004) — dieser Insert scheitert dann mit
-// „relation does not exist", so dass die AP-021-DB-Tests aus dem richtigen Grund rot sind.
 export async function seedOption(
   migrator: Client,
   tenantId: string,
@@ -156,11 +150,10 @@ export async function seedOption(
   return id;
 }
 
-// AP-021: Aufpreis eines Extras je Variante (`menu_option_variant_prices`) — ein direkter Wert je Paar
+// Aufpreis eines Extras je Variante (`menu_option_variant_prices`) — ein direkter Wert je Paar
 // (`option_id`, `variant_id`), `surcharge_cents` >= 0 (kein Faktor, keine Staffel). `item_id` wird
 // mitgefuehrt, damit die dreispaltigen Fremdschluessel Option UND Variante an DENSELBEN Artikel binden.
-// Als Eigentuemer unter Tenant-Kontext. In Phase 2 existiert die Tabelle noch nicht → der Insert
-// scheitert mit „relation does not exist" (rot aus dem richtigen Grund).
+// Als Eigentuemer unter Tenant-Kontext.
 export async function seedOptionVariantPrice(
   migrator: Client,
   tenantId: string,

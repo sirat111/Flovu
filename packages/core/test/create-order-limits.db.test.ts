@@ -3,38 +3,42 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+  countOrders,
+} from '@fluvo/db/testing';
 
-// Obergrenzen an der Bestellgrenze (Plan architect-Entscheidung 6, Q35/Q36), NICHT in price.ts:
+// Obergrenzen an der Bestellgrenze (Q35/Q36), NICHT in price.ts:
 //  - GERECHNETE Summe <= 1 000 000 Cent (10 000 EUR),
 //  - Einzelpreis (eingefroren aus der Variante) <= 100 000 Cent (1 000 EUR).
 // Verletzung → `invalid_input`, nichts geschrieben. Die Grenzen Menge <= 99 / <= 50 Positionen sind am
 // Schema geprueft (create-order.test.ts); hier zaehlt der aus Menge x eingefrorenem Preis GERECHNETE
-// Betrag. Rot aus dem richtigen Grund, solange `createOrder`/die Tabellen fehlen (Phase 3).
+// Betrag.
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 describe('createOrder — computed amount and unit-price limits', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let categoryId: string;
   let cheap: { itemId: string; variantId: string };
   let maxUnit: { itemId: string; variantId: string };
   let overUnit: { itemId: string; variantId: string };
 
-  async function orderCount(): Promise<number> {
-    return runAsTenant(migrator, tenant.id, async () => {
-      const res = await migrator.query<{ n: string }>(`select count(*)::text as n from orders`);
-      return Number(res.rows[0]?.n ?? '0');
-    });
+  function orderCount(): Promise<number> {
+    return countOrders(migrator, tenant.id);
   }
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     ({ categoryId } = await seedMenuTree(migrator, tenant.id));
     // Einzelpreis genau an der Obergrenze (1 000 EUR) — gueltig, auch mit Menge 1.
@@ -55,7 +59,7 @@ describe('createOrder — computed amount and unit-price limits', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   function input(itemId: string, variantId: string, quantity: number, key: string) {

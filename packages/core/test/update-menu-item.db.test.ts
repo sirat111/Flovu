@@ -2,11 +2,21 @@ import { updateMenuItem } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedCategory, seedItem, seedMenu, seedVariant } from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedCategory,
+  seedItem,
+  seedMenu,
+  seedVariant,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Kern-Befehl `updateMenuItem` (AP-018, FA-12-T1/T11/T12/T13). Nur der Inhaber darf Preis je Variante,
+// Kern-Befehl `updateMenuItem` (FA-12-T1/T11/T12/T13). Nur der Inhaber darf Preis je Variante,
 // Steuersatz und Allergene aendern (Guard change_price/change_tax_rate/change_allergens). Je TATSÄCHLICHER
 // Aenderung genau ein Ereignis (`menu_item.price_changed` {item_id, variant_id, from, to},
 // `.tax_rate_changed`, `.allergens_changed`); ohne echte Aenderung kein Ereignis. Unbekannt/fremd →
@@ -21,23 +31,22 @@ const OWNER_ID = '0a11ce00-0000-4000-8000-000000000001';
 const ANNAHME_ID = '0a22ce00-0000-4000-8000-000000000002';
 const ownerActor = `user:${OWNER_ID}`;
 const annahmeActor = `user:${ANNAHME_ID}`;
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW };
+const deps = { now: () => TUESDAY_NOON_BERLIN };
 
 describe('updateMenuItem (core command, real PostgreSQL)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let categoryId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const menuId = await seedMenu(migrator, tenant.id);
     categoryId = await seedCategory(migrator, tenant.id, menuId);
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function seedItemWithVariant(opts?: {

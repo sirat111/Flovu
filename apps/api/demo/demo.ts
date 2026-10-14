@@ -8,11 +8,15 @@ import {
   OPERATOR_KEY_MIN_LENGTH,
 } from '../src/operator-key.js';
 import { COOKIE_NAME } from '../src/plugins/auth.js';
-import { assertLocalTestDatabase } from '../../../packages/db/test/helpers/assert-local-db.js';
-import { connectOrFail, newMigratorClient } from '../../../packages/db/test/helpers/db-clients.js';
-import { resetDatabase } from '../../../packages/db/test/helpers/reset-database.js';
-import { seedTenant } from '../../../packages/db/test/helpers/seed.js';
-import { seedMenuTree, seedOrderableItem } from '../../../packages/db/test/helpers/seed-order.js';
+import {
+  assertLocalTestDatabase,
+  connectOrFail,
+  newMigratorClient,
+  resetDatabase,
+  seedTenant,
+  seedMenuTree,
+  seedOrderableItem,
+} from '@fluvo/db/testing';
 
 // Vorführung des Gesamtablaufs (`pnpm demo`) ohne Netz über `app.inject()` gegen die lokale Postgres.
 // Ein unerwarteter Status bricht sofort mit Exit-Code 1 ab. Die DB wird zu Beginn zurückgesetzt, damit

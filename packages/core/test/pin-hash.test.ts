@@ -1,10 +1,8 @@
 import { hashPin, verifyPin, type RandomBytes } from '@fluvo/core';
 import { describe, expect, it } from 'vitest';
 
-// AP-026, Plan B3: reine PIN-Helfer (ADR 0025 Punkt 3). `hashPin` nutzt scrypt + zufaelligen Salt JE
+// Reine PIN-Helfer (ADR 0025 Punkt 3). `hashPin` nutzt scrypt + zufaelligen Salt JE
 // PIN (Salt aus `deps.randomBytes`), `verifyPin` prueft dagegen. Reiner Einheitstest, kein Netz/DB.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `hashPin`/`verifyPin` sind in Phase 2 Stubs (werfen `not implemented`).
 
 // Deterministische, aber JE AUFRUF VERSCHIEDENE Zufallsquelle (Salt soll unterschiedlich sein, sonst
 // waeren zwei Hashes desselben PINs gleich). Zaehler statt echtem Zufall → reproduzierbar.

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-// AP-022, Plan B1: Typisierte Ergebnis-Schemas der beiden Kern-Befehle. Erfolg traegt `status` und
+// Typisierte Ergebnis-Schemas der beiden Kern-Befehle. Erfolg traegt `status` und
 // `changed` (Idempotenz: `changed:false` bei bereits erreichtem Zielzustand); Fehler sind je ein
 // eigenes, striktes Glied (discriminatedUnion auf `error`). `from`/`to` liegen NUR — und dort Pflicht
 // — im `invalid_transition`-Glied. `advanceOrder` ist NICHT rollen-gated → KEIN `forbidden`;
-// `cancelOrder` kennt `forbidden` und zusaetzlich `day_closed`. Rot, solange die Schemas fehlen.
+// `cancelOrder` kennt `forbidden` und zusaetzlich `day_closed`.
 import { AdvanceOrderResultSchema, CancelOrderResultSchema } from '@fluvo/schemas';
 
 describe('AdvanceOrderResultSchema', () => {

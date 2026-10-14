@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer die reine Preis-/Steuerrechnung im Kern (AP-018, architect-Entscheidung 4,
-// [FEST 5/8] „Gehirn vs. Haende"). Alles Ganzzahl in Cent, kein Gleitkomma. `line_total =
-// unit_price_cents × quantity` exakt; enthaltene Steuer je Position kaufmaennisch half-up mit reiner
-// Ganzzahl-Arithmetik, Satz in Basispunkten (1900 = 19 %, 700 = 7 %):
+// Verhaltenstest fuer die reine Preis-/Steuerrechnung im Kern ([FEST 5/8] „Gehirn vs. Haende").
+// Alles Ganzzahl in Cent, kein Gleitkomma. `line_total = unit_price_cents × quantity` exakt;
+// enthaltene Steuer je Position kaufmaennisch half-up mit reiner Ganzzahl-Arithmetik, Satz in
+// Basispunkten (1900 = 19 %, 700 = 7 %):
 //   tax_cents = floor((2·line_total·bp + (10000+bp)) / (2·(10000+bp)))
-// Gesamtsteuer = Summe der Zeilen (je Zeile gerundet, NICHT je Summe). Rot aus dem richtigen Grund,
-// solange `@fluvo/core` `priceLine`/`includedTax`/`priceGoods` noch nicht exportiert (Phase 3).
+// Gesamtsteuer = Summe der Zeilen (je Zeile gerundet, NICHT je Summe).
 import { includedTax, priceGoods, priceLine } from '@fluvo/core';
 
 describe('priceLine', () => {

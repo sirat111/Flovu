@@ -1,18 +1,20 @@
 import { createInvitation } from '@fluvo/core';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
-import { seedUser } from '../../db/test/helpers/seed-auth.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+  seedUser,
+} from '@fluvo/db/testing';
 
-// AP-027, Plan B2: Kern-Befehl `createInvitation(input, deps)` (ADR 0026 Teilentscheidung 3). Stellt eine
+// Kern-Befehl `createInvitation(input, deps)` (ADR 0026 Teilentscheidung 3). Stellt eine
 // einmalige, ablaufende Einladung aus; bei `owner_setup` ohne `userId` legt er den Inhaber-`users`-Satz
 // an (role owner, pin_hash null, email, active). Token GENAU EINMAL im Klartext, nur SHA-256-Hash
 // gespeichert; `expires_at = now + 7 Tage`; Ereignis `invitation.created` (order_id null, Payload nur
 // IDs — nie E-Mail, nie Token). Uhr/ID/Zufall hereingereicht → deterministisch.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `createInvitation` ist in Phase 2 ein Stub (wirft `not implemented`); die
-// Tabelle `invitations` entsteht erst mit Migration 0009 (Phase 3).
 
 const FIXED_NOW = new Date('2026-10-13T08:00:00.000Z');
 const WEEK_MS = 7 * 24 * 3600 * 1000;
@@ -54,14 +56,14 @@ interface UserRow {
 }
 
 describe('createInvitation — one-time plaintext token, owner user bootstrap, 7-day expiry', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function invitationById(tenantId: string, id: string): Promise<InvitationRow | undefined> {
@@ -186,7 +188,7 @@ describe('createInvitation — one-time plaintext token, owner user bootstrap, 7
     expect(serialised.includes('Chefin (erfunden)')).toBe(false);
   });
 
-  // --- Review AP-027: genau ein Inhaber je Restaurant (Sirat, 2026-10-13) ----------------------------
+  // --- Genau ein Inhaber je Restaurant (Sirat, 2026-10-13) ------------------------------------------
 
   it('owner_setup without userId is owner_exists once the tenant has an active owner (no second owner)', async () => {
     const tenant = await seedTenant(migrator);
@@ -236,7 +238,7 @@ describe('createInvitation — one-time plaintext token, owner user bootstrap, 7
     expect(result).toEqual({ ok: false, error: 'not_found' });
   });
 
-  // Review AP-027 TIG-S1: Betreiber-Pfad nennt Tenant B, aber die Person von A.
+  // Betreiber-Pfad nennt Tenant B, aber die Person von A.
   it('two-tenant (operator path): tenantId B with a userId from A → not_found, nothing written in A or B', async () => {
     const tenantA = await seedTenant(migrator);
     const tenantB = await seedTenant(migrator);
@@ -258,7 +260,7 @@ describe('createInvitation — one-time plaintext token, owner user bootstrap, 7
     expect(result).toEqual({ ok: false, error: 'not_found' });
   });
 
-  // Review-Runde 2 (security-reviewer R2, Muster redeem-invitation.db.test.ts Fault-Injection): ein Fehler
+  // Fault-Injection (Muster redeem-invitation.db.test.ts): ein Fehler
   // NACH dem Inhaber-INSERT (hier: die ID-Quelle wirft bei der zweiten ID, der Einladungs-ID) rollt die
   // GANZE Transaktion zurueck — kein `users`-Satz, keine Einladung, kein Ereignis. Der Inhaber-INSERT
   // laeuft zwar im SAVEPOINT, der schuetzt aber nur gegen die Unique-Kollision; alles andere faellt mit

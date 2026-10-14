@@ -1,14 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import {
-  connectOrFail,
-  newMigratorClient,
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
   runAsTenant,
-} from '../../../packages/db/test/helpers/db-clients.js';
+  seedUser,
+} from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
-import { seedUser } from '../../../packages/db/test/helpers/seed-auth.js';
 
-// AP-027, Plan B4 · `POST /users/:id/deactivate` → deactivateUser, NUR hinter einer owner-Sitzung (ADR
+// `POST /users/:id/deactivate` → deactivateUser, NUR hinter einer owner-Sitzung (ADR
 // 0026 Teilentscheidung 5). `user_id` im PFAD; `role_of_caller`/`actor`/`tenant` aus `request.auth`.
 // Body `{}` strict. Erfolg → 200 `{ user_id, changed }`. Fremde/unbekannte Person → 404. `annahme` →
 // 403. GUARD: der Inhaber kann nie deaktiviert werden (Sirat 2026-10-13: genau ein Inhaber je Restaurant,
@@ -18,19 +19,16 @@ import { seedUser } from '../../../packages/db/test/helpers/seed-auth.js';
 //
 // Pflichttests: Q40, Rollen-Gate, Zwei-Tenant mit Positivkontrolle. Dazu: last_owner → 409, doppelt →
 // changed:false.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `/users/:id/deactivate` ist in Phase 2 NICHT registriert → 404.
-// `deactivateUser` ist ein Stub (Phase 3).
 
 describe('POST /users/:id/deactivate — deactivateUser behind the owner session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('Q40: a body carrying role_of_caller/actor is rejected with 400 (strict)', async () => {
@@ -83,7 +81,7 @@ describe('POST /users/:id/deactivate — deactivateUser behind the owner session
     const targetB = await seedUser(migrator, ownerB.tenantId, { role: 'annahme', pinHash: null });
     const app = buildApp();
     try {
-      // Positivkontrolle (rot-zuerst): A deaktiviert die EIGENE (Nicht-owner-)Person → 200.
+      // Positivkontrolle: A deaktiviert die EIGENE (Nicht-owner-)Person → 200.
       const own = await app.inject({
         method: 'POST',
         url: `/users/${targetA}/deactivate`,

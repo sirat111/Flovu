@@ -2,14 +2,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import {
-  connectOrFail,
-  newMigratorClient,
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  countOrders,
   runAsTenant,
-} from '../../../packages/db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../../packages/db/test/helpers/seed-order.js';
+  seedMenuTree,
+  seedOrderableItem,
+} from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 
-// AP-026, Plan B4 · `POST /orders` → createOrder hinter der Sitzung.
+// `POST /orders` → createOrder hinter der Sitzung.
 //  - gueltige Sitzung + gueltiger Body → 201 mit Bestellergebnis
 //  - Q40: Body mit zusaetzlichem `role`/`actor`/`tenant_id`/`tenantId` → 400 (strict) UND es wird KEINE
 //    Bestellung angelegt
@@ -17,33 +20,21 @@ import { seedSignedInSession } from './helpers/auth-fixture.js';
 //  - Zwei-Tenant: Sitzung A, Body verweist auf einen Artikel von B → 404 (RLS: fremd == unbekannt), ohne
 //    jeden Hinweis auf B
 //
-// Routenform (Vorschlag der Vorlage uebernommen): der Body ist die ENGERE Projektion der createOrder-
+// Routenform: der Body ist die ENGERE Projektion der createOrder-
 // Eingabe OHNE `actor` (und ohne tenant/role) — `actor` setzt die Route aus `request.auth`.
-// Review AP-026 R1 (C2): auch `channel` ist aus dem Body genommen — diese Route IST die manuelle Annahme,
-// der Server setzt `channel='manual'` selbst. Die Bodies hier senden deshalb kein `channel` mehr; ein
-// mitgeschicktes `channel` ist ein Fremdfeld → 400.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `/orders` noch nicht registriert (→ 404); Auth-Tabellen fehlen (Phase 3).
-
-async function orderCount(
-  migrator: Awaited<ReturnType<typeof connectOrFail>>,
-  tenantId: string,
-): Promise<number> {
-  return runAsTenant(migrator, tenantId, async () => {
-    const r = await migrator.query<{ n: string }>(`select count(*)::text as n from orders`);
-    return Number(r.rows[0]?.n ?? '0');
-  });
-}
+// Auch `channel` steht nicht im Body — diese Route IST die manuelle Annahme, der Server setzt
+// `channel='manual'` selbst. Die Bodies hier senden deshalb kein `channel`; ein mitgeschicktes
+// `channel` ist ein Fremdfeld → 400.
 
 describe('POST /orders — createOrder behind the session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function itemFor(tenantId: string): Promise<{ itemId: string; variantId: string }> {
@@ -86,9 +77,9 @@ describe('POST /orders — createOrder behind the session', () => {
     }
   });
 
-  // Review AP-026 R1 (C2): Der Kanal kommt vom Server, nie vom Client. Ein Body mit `channel: 'voice'`
+  // Der Kanal kommt vom Server, nie vom Client. Ein Body mit `channel: 'voice'`
   // ist ein Fremdfeld (400) und legt nichts an; eine gueltige Bestellung traegt `channel='manual'`.
-  it("C2: a body carrying channel is rejected with 400; the created order's event says channel=manual", async () => {
+  it("a body carrying channel is rejected with 400; the created order's event says channel=manual", async () => {
     const session = await seedSignedInSession(migrator, { role: 'annahme' });
     const { itemId, variantId } = await itemFor(session.tenantId);
     const base = {
@@ -98,7 +89,7 @@ describe('POST /orders — createOrder behind the session', () => {
     };
     const app = buildApp();
     try {
-      const before = await orderCount(migrator, session.tenantId);
+      const before = await countOrders(migrator, session.tenantId);
       const spoofed = await app.inject({
         method: 'POST',
         url: '/orders',
@@ -106,7 +97,7 @@ describe('POST /orders — createOrder behind the session', () => {
         payload: { ...base, idempotency_key: `api-${randomUUID()}`, channel: 'voice' },
       });
       expect(spoofed.statusCode).toBe(400);
-      expect(await orderCount(migrator, session.tenantId)).toBe(before);
+      expect(await countOrders(migrator, session.tenantId)).toBe(before);
 
       const ok = await app.inject({
         method: 'POST',
@@ -146,7 +137,7 @@ describe('POST /orders — createOrder behind the session', () => {
     ];
     const app = buildApp();
     try {
-      const before = await orderCount(migrator, session.tenantId);
+      const before = await countOrders(migrator, session.tenantId);
       for (const extra of forbiddenExtras) {
         const res = await app.inject({
           method: 'POST',
@@ -157,7 +148,7 @@ describe('POST /orders — createOrder behind the session', () => {
         expect(res.statusCode).toBe(400);
       }
       // Kein einziger dieser Versuche hat eine Bestellung angelegt.
-      expect(await orderCount(migrator, session.tenantId)).toBe(before);
+      expect(await countOrders(migrator, session.tenantId)).toBe(before);
     } finally {
       await app.close();
     }
@@ -169,8 +160,8 @@ describe('POST /orders — createOrder behind the session', () => {
     const b = await itemFor((await seedSignedInSession(migrator, { role: 'annahme' })).tenantId);
     const app = buildApp();
     try {
-      // Positivkontrolle (macht den Test rot-zuerst, nicht durch die fehlende Route): A kann mit dem
-      // EIGENEN Artikel bestellen — die Route existiert und antwortet 201.
+      // Positivkontrolle: A kann mit dem EIGENEN Artikel bestellen — die Route existiert und
+      // antwortet 201.
       const own = await app.inject({
         method: 'POST',
         url: '/orders',

@@ -2,22 +2,23 @@ import { hashPin, revokeDevice, signIn } from '@fluvo/core';
 import { resolveSession, withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
   freshToken,
   seedDevice,
   seedSession,
   seedUser,
   sha256Hex,
-} from '../../db/test/helpers/seed-auth.js';
+} from '@fluvo/db/testing';
 
-// AP-027, Plan B3: Kern-Befehl `revokeDevice(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Setzt
+// Kern-Befehl `revokeDevice(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Setzt
 // `revoked_at=now`. Nur `owner` (sonst `forbidden`); fremde ID (RLS) → `not_found`; doppelt →
 // `changed:false`. Nach dem Widerruf liefert `resolveSession` fuer eine Sitzung dieses Geraets `null` und
 // `signIn` dort `device_unknown`. Ereignis `device.revoked` personenfrei.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `revokeDevice` ist in Phase 2 ein Stub (wirft `not implemented`).
 
 const FIXED_NOW = new Date('2026-10-13T09:00:00.000Z');
 const OWNER_ACTOR = 'user:0a11ce00-0000-4000-8000-0000000000a1';
@@ -36,14 +37,14 @@ const deps = {
 };
 
 describe('revokeDevice — owner-only, idempotent, kills sessions', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function revokedAt(tenantId: string, deviceId: string): Promise<Date | null | 'missing'> {

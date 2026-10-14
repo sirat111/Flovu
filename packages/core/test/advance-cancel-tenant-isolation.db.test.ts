@@ -3,28 +3,34 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-022, Plan B4 / K3-T19 (Zwei-Tenant): Tenant B darf einen Uebergang/Storno an einer Bestellung
-// von A NICHT ausloesen. Da B unter seinem Kontext laeuft, sieht RLS A's Zeile nicht → `not_found`;
-// A bleibt unveraendert und bei A landet KEIN zusaetzliches Ereignis. Rot aus dem richtigen Grund,
-// solange `@fluvo/core` advanceOrder/cancelOrder nicht exportiert.
+// K3-T19 (Zwei-Tenant): Tenant B darf einen Uebergang/Storno an einer Bestellung von A NICHT
+// ausloesen. Da B unter seinem Kontext laeuft, sieht RLS A's Zeile nicht → `not_found`;
+// A bleibt unveraendert und bei A landet KEIN zusaetzliches Ereignis.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const STAFF_A = 'user:0a11ce00-0000-4000-8000-00000000003a';
 const STAFF_B = 'user:0a11ce00-0000-4000-8000-00000000003b';
 
 describe('advanceOrder/cancelOrder honour tenant isolation (B cannot touch A)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantA: SeededTenant;
   let tenantB: SeededTenant;
   let orderA: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     const tree = await seedMenuTree(migrator, tenantA.id);
@@ -47,7 +53,7 @@ describe('advanceOrder/cancelOrder honour tenant isolation (B cannot touch A)', 
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function statusOfA(): Promise<string> {

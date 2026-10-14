@@ -2,7 +2,7 @@ import { archiveMenuItem, setMenuItemAvailability, updateMenuItem } from '@fluvo
 import type { Tx } from '@fluvo/db';
 import { describe, expect, it } from 'vitest';
 
-// Unmögliche Zweige sind laut (AP-018, Phase 4 Runde 3): Unter der `for update`-Sperre MUSS ein
+// Unmögliche Zweige sind laut: Unter der `for update`-Sperre MUSS ein
 // bedingtes UPDATE bei beabsichtigter Änderung genau eine Zeile treffen. Trifft es 0, ist eine
 // Invariante verletzt → der Befehl wirft (unerwartet), statt still `changed:false` zu liefern und
 // damit einen stillen Fehlschlag zu verstecken. Reiner Unit-Test mit gefälschtem `tx`, der die

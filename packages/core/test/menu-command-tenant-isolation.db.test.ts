@@ -8,9 +8,18 @@ import {
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedCategory, seedItem, seedMenu, seedVariant } from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedCategory,
+  seedItem,
+  seedMenu,
+  seedVariant,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
 // Mandantentrennung ÜBER DIE KERN-BEFEHLE (nicht nur auf Tabellenebene): Restaurant A darf mit einer
 // ID von B nichts ausrichten. Da A unter seinem Tenant-Kontext laeuft, sieht die RLS B's Zeile nicht →
@@ -30,7 +39,7 @@ type CreateResult =
 const OWNER = `user:0a11ce00-0000-4000-8000-000000000001`;
 
 describe('menu commands honour tenant isolation (A cannot touch B)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantA: SeededTenant;
   let tenantB: SeededTenant;
   let categoryB: string;
@@ -38,7 +47,7 @@ describe('menu commands honour tenant isolation (A cannot touch B)', () => {
   let variantB: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     const menuA = await seedMenu(migrator, tenantA.id);
@@ -50,7 +59,7 @@ describe('menu commands honour tenant isolation (A cannot touch B)', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function eventCountInA(): Promise<number> {

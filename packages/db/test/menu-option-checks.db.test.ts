@@ -1,20 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedCategory, seedItem, seedMenu, seedOption, seedVariant } from './helpers/seed-menu.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// Invarianten der Options-Aufpreise am DB-Boden (AP-021, Migration 0004), nicht nur im Kern:
+// Invarianten der Options-Aufpreise am DB-Boden (Migration 0004), nicht nur im Kern:
 //  - `surcharge_cents >= 0` (CHECK, 23514) — 0 ist erlaubt (kostenloses Extra bewusst gepflegt);
-//  - `unique (tenant_id, option_id, variant_id)` — EIN Satz je Paar (23505, Runde 54);
+//  - `unique (tenant_id, option_id, variant_id)` — EIN Satz je Paar (23505);
 //  - die dreispaltigen Fremdschluessel `(tenant_id, item_id, option_id)` und
 //    `(tenant_id, item_id, variant_id)` binden Extra UND Groesse an DENSELBEN Artikel und denselben
 //    Tenant → eine Option/Variante aus einem anderen Artikel ODER einem anderen Tenant scheitert mit
 //    23503 (foreign_key_violation).
-// Gesaet als Eigentuemer (`fluvo_migrator`) unter Tenant-Kontext (FORCE RLS bleibt aktiv). ROT aus dem
-// richtigen Grund, solange Migration 0004 die Tabellen/CHECKs/FKs nicht angelegt hat (seedOption
-// scheitert dann bereits mit „relation does not exist").
+// Gesaet als Eigentuemer (`fluvo_migrator`) unter Tenant-Kontext (FORCE RLS bleibt aktiv).
 
 async function insertPriceCode(
   migrator: Client,
@@ -55,7 +53,7 @@ describe('menu_option_variant_prices CHECK / UNIQUE / composite FK', () => {
   let foreignVariant: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Pizzeria Pruef-A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Pizzeria Pruef-B (erfunden)' });
 
@@ -84,7 +82,7 @@ describe('menu_option_variant_prices CHECK / UNIQUE / composite FK', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('rejects surcharge_cents = -1 (CHECK 23514)', async () => {

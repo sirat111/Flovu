@@ -1,34 +1,32 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import {
-  connectOrFail,
-  newMigratorClient,
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
   runAsTenant,
-} from '../../../packages/db/test/helpers/db-clients.js';
+  seedUser,
+} from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
-import { seedUser } from '../../../packages/db/test/helpers/seed-auth.js';
 
-// AP-027, Plan B4 · `POST /users/:id/pin` → setStaffPin, NUR hinter einer owner-Sitzung (ADR 0026
+// `POST /users/:id/pin` → setStaffPin, NUR hinter einer owner-Sitzung (ADR 0026
 // Teilentscheidung 5). `user_id` im PFAD; `role_of_caller`/`actor`/`tenant` aus `request.auth`. Body
 // `{ pin }` strict. Erfolg → 200. Fremde/unbekannte Person (RLS) → 404. `annahme` → 403. Ereignis
 // `staff.pin_set` traegt den Akteur der Sitzung. Der PIN taucht in keiner Antwort/keinem Ereignis auf.
 //
 // Pflichttests: Q40, Rollen-Gate, Zwei-Tenant mit Positivkontrolle.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `/users/:id/pin` ist in Phase 2 NICHT registriert → 404. `setStaffPin`
-// ist ein Stub (Phase 3).
 
 const NEW_PIN = '2468';
 
 describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('Q40: a body carrying role_of_caller/actor is rejected with 400 (strict)', async () => {
@@ -48,7 +46,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
     }
   });
 
-  // ADR 0025 Punkt 3 (Review-Runde 2): beim Setzen 4–6 Ziffern — "12"/"abcd" → 400, pin_hash bleibt.
+  // ADR 0025 Punkt 3: beim Setzen 4–6 Ziffern — "12"/"abcd" → 400, pin_hash bleibt.
   it('PIN rule when setting: "12" or "abcd" is rejected with 400 and pin_hash stays unchanged', async () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner' });
     const target = await seedUser(migrator, owner.tenantId, { role: 'annahme', pinHash: null });
@@ -112,7 +110,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
     const targetB = await seedUser(migrator, ownerB.tenantId, { role: 'annahme', pinHash: null });
     const app = buildApp();
     try {
-      // Positivkontrolle (rot-zuerst): A setzt den PIN der EIGENEN Person → 200.
+      // Positivkontrolle: A setzt den PIN der EIGENEN Person → 200.
       const own = await app.inject({
         method: 'POST',
         url: `/users/${targetA}/pin`,
@@ -160,8 +158,8 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
     }
   });
 
-  // Hinweis: ein eigener Test „unbekannte user_id → 404" ist bewusst WEGGELASSEN. Solange die Route
-  // fehlt, waere er schon gruen (404 vom Not-Found-Handler) und bewiese nichts (Regel „zuerst rot").
+  // Hinweis: ein eigener Test „unbekannte user_id → 404" ist bewusst WEGGELASSEN. Ohne
+  // Positivkontrolle koennte das 404 auch vom Not-Found-Handler kommen und bewiese nichts.
   // Der 404-Pfad fuer fremde/unbekannte Personen wird im Zwei-Tenant-Test MIT Positivkontrolle geprueft.
 
   it('FA-19-T2: the staff.pin_set event carries the actor from the session', async () => {

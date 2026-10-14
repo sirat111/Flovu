@@ -7,13 +7,11 @@ import {
   type SendInvitationInput,
 } from '@fluvo/schemas';
 
-// AP-027, Plan B2: der Anbieter-Port `MailProvider` (ADR 0026 Teilentscheidung 2, Regel 10). Im Piloten
-// wird der Link MANUELL verschickt; der Port erlaubt den spaeteren Adaptertausch. Minimal: die Eingabe-
-// Datenform ist dicht (nur IDs + Link, `.strict()`), und ein Null-Adapter (verschickt nichts) wirft
-// nicht.
+// Der Anbieter-Port `MailProvider` (ADR 0026 Teilentscheidung 2, Regel 10). Im Piloten wird der Link
+// MANUELL verschickt; der Port erlaubt den spaeteren Adaptertausch. Minimal: die Eingabe-Datenform ist
+// dicht (nur IDs + Link, `.strict()`), und ein Null-Adapter (verschickt nichts) wirft nicht.
 //
-// Hinweis: Dieser Test ist eine reine Datenform-/Port-Pruefung und wird gruen, sobald der Schema-Export
-// existiert — die ROTEN Verhaltenstests dieser Scheibe liegen in den `*.db.test.ts` (Tabellen/Befehle).
+// Reine Datenform-/Port-Pruefung; das Verhalten der Einladungs-Befehle pruefen die `*.db.test.ts`.
 
 const VALID: SendInvitationInput = {
   to_user_id: '11111111-1111-4111-8111-111111111111',

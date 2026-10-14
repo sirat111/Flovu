@@ -3,16 +3,22 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedOpeningHours,
-} from '../../db/test/helpers/seed-delivery.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-023, Pruefrunde 2 Punkt 2: Auch der Kopier-Pfad (reiner Bestellartwechsel, `items` undefiniert)
+// Auch der Kopier-Pfad (reiner Bestellartwechsel, `items` undefiniert)
 // muss die Obergrenze pruefen — beim Wechsel zu Lieferung kommt eine Gebuehr auf die Summe, die den
 // gueltigen Abhol-Stand knapp ueber die Gesamtobergrenze schieben kann. `amendOrder` wendet dort
 // `applyDeliveryFee` auf den kopierten Stand an und prueft `exceedsOrderLimits` → `invalid_input`,
@@ -20,8 +26,7 @@ import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
 //
 // 2026-10-06 Dienstag (weekday 2), 12:00 Europe/Berlin im Fenster 11:00–22:00.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-00000000003f';
 const IN_ZONE = '99901';
 const FEE = 250;
@@ -36,13 +41,13 @@ const ADDRESS = {
 } as const;
 
 describe('amendOrder — order-type switch to delivery respects the total cap on the copy path', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -61,7 +66,7 @@ describe('amendOrder — order-type switch to delivery respects the total cap on
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function head(orderId: string): Promise<{ order_type: string; current_revision: number }> {

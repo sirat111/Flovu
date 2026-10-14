@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-// AP-022, Plan B2 (reine Funktion, DB-frei): `canTransition(from, to)` entscheidet jeden Uebergang
+// Reine Funktion, DB-frei: `canTransition(from, to)` entscheidet jeden Uebergang
 // der Piloten-Zustandsmaschine (K3, [FEST 4]). Drei Ergebnisse, erschoepfend fuer alle 5×5
 // Kombinationen:
 //   'allowed'            — gueltiger Vorwaerts-/Storno-Uebergang,
 //   'already_in_target'  — from === to: Zielzustand schon erreicht, KEIN Uebergang (Doppelklick),
 //   'invalid'            — alles andere (Rueckwaerts, zwischen Enden, aus einem Ende heraus).
 // Nur: received → delivered|handed_over|ended_unpaid|cancelled, delivered → cancelled,
-// handed_over → cancelled. Rot aus dem richtigen Grund, solange `@fluvo/core` die Funktion nicht hat.
+// handed_over → cancelled.
 import { canTransition } from '@fluvo/core';
 
 const STATES = ['received', 'delivered', 'handed_over', 'ended_unpaid', 'cancelled'] as const;

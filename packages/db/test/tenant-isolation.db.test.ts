@@ -1,11 +1,6 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import {
   seedEventDispatch,
   seedOrderEvent,
@@ -16,7 +11,7 @@ import {
 // Zwei-Tenant-Test (Pflicht, Skill fluvo-multi-tenant) gegen echtes PostgreSQL als `fluvo_app`:
 // A sieht nie Daten von B — je Tabelle (tenants, order_events, event_dispatch) ueber die DB-Rolle
 // (RLS). Zusaetzlich: ohne gesetzten Tenant scheitert der Zugriff (current_setting ohne missing_ok).
-// Seeds als `fluvo_migrator` (architect-Entscheidung 2). Ohne erreichbare DB: klare Meldung.
+// Seeds als `fluvo_migrator`. Ohne erreichbare DB: klare Meldung.
 
 describe('tenant isolation via RLS (fluvo_app)', () => {
   let app: Client;
@@ -25,8 +20,8 @@ describe('tenant isolation via RLS (fluvo_app)', () => {
   let tenantB: SeededTenant;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     const eventA = await seedOrderEvent(migrator, tenantA.id, {
@@ -44,8 +39,8 @@ describe('tenant isolation via RLS (fluvo_app)', () => {
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('tenant A sees only its own tenants row, never B', async () => {
@@ -97,7 +92,7 @@ describe('tenant isolation via RLS (fluvo_app)', () => {
   }
 
   it('rejects on a fresh connection whose tenant GUC was never set — exactly 42704, no row', async () => {
-    const fresh = await connectOrFail(newAppClient());
+    const fresh = await connectApp();
     try {
       const { rows, code } = await readOrderEventsWithoutTenant(fresh);
       expect(rows).toBeUndefined(); // keine Zeile zurückgekommen — die Abfrage ist gescheitert
@@ -108,7 +103,7 @@ describe('tenant isolation via RLS (fluvo_app)', () => {
   });
 
   it('rejects on a connection where a tenant was set locally before — GUC now empty, exactly 22P02, no row', async () => {
-    const used = await connectOrFail(newAppClient());
+    const used = await connectApp();
     try {
       // Einmal einen Tenant lokal setzen und die Transaktion beenden: der GUC bleibt als Leerstring.
       await runAsTenant(used, tenantA.id, async () => {});

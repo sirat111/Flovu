@@ -13,30 +13,37 @@ import type { BeginShiftResult, CreateOrderResult, SettleShiftResult } from '@fl
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+} from '@fluvo/db/testing';
 
-// AP-024, Review 4: Zwei gleichzeitige `confirmSettlement` auf DENSELBEN Abschluss duerfen GENAU eine
+// Zwei gleichzeitige `confirmSettlement` auf DENSELBEN Abschluss duerfen GENAU eine
 // Bestaetigung und genau ein Ereignis erzeugen. Der Verlierer der Unique-Kollision (23505 auf
 // `cash_settlement_confirmations_tenant_settlement_uq`) wird im SAVEPOINT gefangen und liefert — bei
 // gleichen Werten — `changed:false` (Muster appendOrderEvent.findExisting). Nebenlaeufigkeit ist
 // zeitabhaengig; flackert der Test, bitte als Luecke melden statt die Erwartung aufzuweichen.
 
 const FIXED_NOW = new Date('2026-10-08T19:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(FIXED_NOW);
 const OWNER_UUID = '0a11ce00-0000-4000-8000-0000000000e1';
 const OWNER = `user:${OWNER_UUID}`;
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-0000000000e2';
 
 describe('confirmSettlement under concurrency — exactly one confirmation wins', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantId: string;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     const tenant = await seedTenant(migrator);
     tenantId = tenant.id;
     const tree = await seedMenuTree(migrator, tenant.id);
@@ -46,7 +53,7 @@ describe('confirmSettlement under concurrency — exactly one confirmation wins'
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('two parallel confirmations yield one row, one event and a consistent result', async () => {

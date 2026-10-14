@@ -1,26 +1,13 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { hasTablePrivilege } from './helpers/grants.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// ANFORDERUNG GEAENDERT, ADR 0023 (AP-024, 2026-10-08). Frueher (AP-022, Migration 0005): die Tabelle
-// `business_day_closings` wird angelegt, aber nur GELESEN — `fluvo_app` hatte NUR SELECT. Mit der
-// Tagesabschluss-Scheibe SCHREIBT der Inhaber nun den Abschluss: `fluvo_app` bekommt zusaetzlich INSERT
-// (die Tabelle bleibt append-only — UPDATE/DELETE weiterhin verboten). Dieser Test ist deshalb mit
-// Begruendung UMFORMULIERT: er erwartet jetzt SELECT **und** INSERT und ein erfolgreiches Laufzeit-INSERT.
-//
-// ROT AUS DEM RICHTIGEN GRUND: Der INSERT-Grant kommt erst mit der AP-024-Migration (Phase 3). Bis
-// dahin hat `fluvo_app` kein INSERT (has_table_privilege('INSERT') = false) und ein Laufzeit-INSERT
-// scheitert mit 42501 — genau diese beiden „jetzt erlaubt"-Erwartungen sind rot. RLS ENABLE+FORCE,
-// Zwei-Tenant-Isolation, kein Zugriff ohne Tenant und die UPDATE/DELETE-Sperre bleiben gruen.
-
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
+// ADR 0023: Der Inhaber SCHREIBT den Tagesabschluss in `business_day_closings` — `fluvo_app` hat
+// SELECT und INSERT. Die Tabelle ist append-only: UPDATE/DELETE bleiben verboten. Dazu RLS
+// ENABLE+FORCE, Zwei-Tenant-Isolation und kein Zugriff ohne Tenant.
 
 async function seedClosing(
   migrator: Client,
@@ -40,11 +27,11 @@ describe('business_day_closings table, RLS and grants (fluvo_app)', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('table exists in the public schema', async () => {
@@ -76,25 +63,21 @@ describe('business_day_closings table, RLS and grants (fluvo_app)', () => {
     expect(row?.relforcerowsecurity).toBe(true);
   });
 
-  async function priv(privilege: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_table_privilege($1, 'public.business_day_closings', $2) as has`,
-      [APP_ROLE, privilege],
-    );
-    return res.rows[0]?.has ?? false;
+  function priv(privilege: string): Promise<boolean> {
+    return hasTablePrivilege(migrator, 'business_day_closings', privilege);
   }
 
-  it('grants fluvo_app SELECT AND INSERT but never UPDATE/DELETE (AP-024: Tagesabschluss writes, append-only)', async () => {
+  it('grants fluvo_app SELECT AND INSERT but never UPDATE/DELETE (Tagesabschluss writes, append-only)', async () => {
     expect(await priv('SELECT')).toBe(true);
-    // AP-024: der Inhaber schreibt den Tagesabschluss → INSERT jetzt erlaubt (rot bis Phase 3).
+    // Der Inhaber schreibt den Tagesabschluss → INSERT erlaubt.
     expect(await priv('INSERT')).toBe(true);
-    // Append-only: nie Aendern/Loeschen (bleibt gruen).
+    // Append-only: nie Aendern/Loeschen.
     expect(await priv('UPDATE')).toBe(false);
     expect(await priv('DELETE')).toBe(false);
   });
 });
 
-describe('business_day_closings is read-only and tenant-isolated at runtime (fluvo_app)', () => {
+describe('business_day_closings is append-only and tenant-isolated at runtime (fluvo_app)', () => {
   let app: Client;
   let migrator: Client;
   let tenantA: SeededTenant;
@@ -102,8 +85,8 @@ describe('business_day_closings is read-only and tenant-isolated at runtime (flu
   const DATE = '2026-10-06';
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     await seedClosing(migrator, tenantA.id, DATE);
@@ -111,11 +94,11 @@ describe('business_day_closings is read-only and tenant-isolated at runtime (flu
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
-  it('allows INSERT of a closing at runtime (AP-024: Tagesabschluss writes; rot bis Phase 3)', async () => {
+  it('allows INSERT of a closing at runtime (Tagesabschluss writes)', async () => {
     // Anderer Geschaeftstag als der Seed (DATE), damit die Unique (tenant_id, business_date) nicht greift.
     await expect(
       runAsTenant(app, tenantA.id, () =>
@@ -162,7 +145,7 @@ describe('business_day_closings is read-only and tenant-isolated at runtime (flu
   });
 
   it('yields no rows without a tenant context (fresh connection, SQLSTATE 42704)', async () => {
-    const fresh = await connectOrFail(newAppClient());
+    const fresh = await connectApp();
     try {
       await expect(fresh.query(`select count(*) from business_day_closings`)).rejects.toMatchObject(
         { code: '42704' },

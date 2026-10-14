@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-// AP-024, Plan B1 (reine Regel): `shiftBusinessDate(startedAt, timezone, cutoff)` ordnet eine Schicht
+// Reine Regel: `shiftBusinessDate(startedAt, timezone, cutoff)` ordnet eine Schicht
 // dem Geschaeftstag ihres BEGINNS zu (FA-19, ADR 0023 Punkt 9) — identische Tagesgrenzen-Logik wie
 // `businessDateFor` einer Sofortbestellung. Uhr/Zeit hereingereicht (testbar). Ergebnis als ISO-Datum.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `@fluvo/core` hat die Funktion in Phase 2 nur als Stub (wirft). Phase 3
-// delegiert an `businessDateFor` — die erwarteten Werte unten spiegeln genau dessen Verhalten.
+// Die Funktion delegiert an `businessDateFor` — die erwarteten Werte unten spiegeln dessen Verhalten.
 import { shiftBusinessDate } from '@fluvo/core';
 
 describe('shiftBusinessDate — business day of the shift start, with cutoff', () => {

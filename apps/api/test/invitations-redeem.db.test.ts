@@ -2,20 +2,23 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import type { ApiDeps } from '../src/deps.js';
-import { connectOrFail, newMigratorClient } from '../../../packages/db/test/helpers/db-clients.js';
-import { seedTenant, type SeededTenant } from '../../../packages/db/test/helpers/seed.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  seedTenant,
+  type SeededTenant,
   freshToken,
   seedInvitation,
   seedUser,
   sha256Hex,
-} from '../../../packages/db/test/helpers/seed-auth.js';
+} from '@fluvo/db/testing';
 
-// AP-027, Plan B4 · `POST /invitations/redeem` → redeemInvitation. OEFFENTLICH (kein `requireSession`,
+// `POST /invitations/redeem` → redeemInvitation. OEFFENTLICH (kein `requireSession`,
 // kein Cookie): der Token steht im BODY, nicht in der URL (ADR 0026 Teilentscheidung 4/7). Body
 // `{ token, pin, device_label? }` strict → 200 `{ device_id, user_id, device_token }`. KEINE Sitzung,
 // KEIN Cookie wird gesetzt — der Inhaber meldet sich danach EINMAL regulaer per Person + Code an
-// (`POST /auth/login`, AP-026).
+// (`POST /auth/login`).
 //
 // GENERISCHE ABLEHNUNG, EIN STATUS: unbekannt / bereits verbraucht / abgelaufen sind nach aussen EIN
 // Fall (keine Existenz-Auskunft, keine Enumeration — ADR 0026 Teilentscheidung 7). Gewaehlter Status:
@@ -24,10 +27,6 @@ import {
 // device_unknown/session_unknown) und faellt deshalb in den Default-Zweig → 409 mit dem typisierten
 // Ergebnis (nur der Code, keine IDs). Die Tests pruefen daher 409 + GLEICHHEIT der drei Ablehnungs-
 // Antworten statt eines festen Feldnamens, und dass Token/PIN nie in Antwort/Fehler stehen.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `/invitations/redeem` ist in Phase 2 NICHT registriert → 404. Zusaetzlich
-// ist `redeemInvitation` ein Stub und die Tabelle `invitations` fehlt (Migration 0009 erst Phase 3) —
-// dann scheitert bereits `seedInvitation` mit 42P01 (Tabelle fehlt), ebenfalls der richtige Grund.
 
 const FIXED_NOW = new Date('2026-10-13T10:00:00.000Z');
 const WEEK_MS = 7 * 24 * 3600 * 1000;
@@ -56,14 +55,14 @@ interface Setup {
 }
 
 describe('POST /invitations/redeem — public, token in the body, no session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   // Eine offene owner_setup-Einladung fuer einen aktiven Inhaber ohne PIN.
@@ -125,7 +124,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
     }
   });
 
-  // ADR 0025 Punkt 3 (Review-Runde 2): beim SETZEN muss der Code 4–6 Ziffern haben — zu kurz oder nicht
+  // ADR 0025 Punkt 3: beim SETZEN muss der Code 4–6 Ziffern haben — zu kurz oder nicht
   // numerisch → 400, nichts verbraucht. (Beim Anmelden gilt die Regel bewusst NICHT — kein Oracle.)
   it('PIN rule when setting: "12" and "abcd" are 400 and the invitation stays redeemable', async () => {
     const s = await setup();

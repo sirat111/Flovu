@@ -1,33 +1,22 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { hasColumnUpdatePrivilege, APP_ROLE } from './helpers/grants.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// ANFORDERUNG GEAENDERT, ADR 0022 (AP-023). Dieser Beleg-/Spalten-Grant-Test hiess frueher „nur
-// `status` ist aenderbar" (AP-022, ADR 0021). Mit dem Fassungsmodell (FA-11, K5 Runde 57) wird der
-// Kopf `orders` zur materialisierten Projektion der gueltigen Fassung: die Laufzeitrolle `fluvo_app`
-// darf jetzt eine ERWEITERTE, weiterhin spaltenbeschraenkte Liste aendern — `status`,
+// ADR 0021/0022: Mit dem Fassungsmodell (FA-11, K5) ist der Kopf `orders` die materialisierte
+// Projektion der gueltigen Fassung: die Laufzeitrolle `fluvo_app` darf eine spaltenbeschraenkte
+// Liste aendern — `status`,
 // `current_revision`, `order_type`, `subtotal_cents`, `total_cents`, `delivery_fee_cents`,
 // `delivery_zone_id`. Die ECHTEN Belegspalten (`order_number`, `business_date`, `created_at`,
 // `channel`, `idempotency_key`, `is_test`, `id`, `tenant_id`) bleiben fuer `fluvo_app` unveraenderlich;
 // `DELETE` auf `orders`/`order_items` bleibt verboten; `order_items`-Zeilen bleiben unveraenderlich
 // (append-only — eine Aenderung FUEGT eine Fassung an). Zusaetzlich: `order_customer_details` gibt neben
-// `end_reason_note` nun `note` und die `delivery_*`-Felder frei (Klasse a, DSGVO-loeschbar — kein
+// `end_reason_note` auch `note` und die `delivery_*`-Felder frei (Klasse a, DSGVO-loeschbar — kein
 // Beleg), `contact_name`/`contact_phone` bleiben unveraenderlich.
-//
-// ROT AUS DEM RICHTIGEN GRUND: Die erweiterte Grant-Liste kommt erst mit Migration 0006 (Phase 3).
-// Bis dahin hat `fluvo_app` auf den neuen Projektionsspalten KEIN UPDATE (has_column_privilege = false)
-// und ein Laufzeit-UPDATE scheitert mit 42501 — genau diese Erwartungen sind hier rot.
 
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
-
-// Projektionsspalten der gueltigen Fassung — ab ADR 0022 per Laufzeitrolle aenderbar.
+// Projektionsspalten der gueltigen Fassung — per Laufzeitrolle aenderbar (ADR 0022).
 const ORDERS_UPDATABLE = [
   'status',
   'current_revision',
@@ -79,19 +68,15 @@ describe('orders column-level UPDATE grants after ADR 0022 (fluvo_app)', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function colPriv(table: string, column: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_column_privilege($1, $2, $3, 'UPDATE') as has`,
-      [APP_ROLE, `public.${table}`, column],
-    );
-    return res.rows[0]?.has ?? false;
+  function colPriv(table: string, column: string): Promise<boolean> {
+    return hasColumnUpdatePrivilege(migrator, table, column);
   }
 
   it.each(ORDERS_UPDATABLE)(
@@ -153,15 +138,15 @@ describe('orders projection columns are updatable at runtime, beleg columns are 
   let orderId: string;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     orderId = await seedBareOrder(migrator, tenant.id);
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('allows UPDATE of total_cents (projection of the valid revision)', async () => {

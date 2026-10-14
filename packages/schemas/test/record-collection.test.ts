@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// AP-024, Plan B2: Eingabe/Ergebnis von `recordCollection` (FA-15, K3-T2, ADR 0023 Punkt 1).
-// Verhaltenstest an der Schemagrenze.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `RecordCollectionInputSchema` ist in Phase 2 ein Stub (`z.never()`) —
-// die echte strikte Form (bar/Gutschein-Betraege, Schicht, Nachtrag-Marker) fehlt noch; die
-// „akzeptiert …"-Faelle sind rot. Phase 3 baut sie; die „lehnt … ab"-Faelle bleiben gruen.
+// Eingabe/Ergebnis von `recordCollection` (FA-15, K3-T2, ADR 0023 Punkt 1): strikte Form mit
+// bar/Gutschein-Betraegen, Schicht und Nachtrag-Marker. Verhaltenstest an der Schemagrenze.
 import {
   RecordCollectionErrorSchema,
   RecordCollectionInputSchema,
@@ -23,7 +19,7 @@ const base = {
   actor: ACTOR,
 } as const;
 
-describe('RecordCollectionInputSchema — accepts the valid collection shapes (red until Phase 3)', () => {
+describe('RecordCollectionInputSchema — accepts the valid collection shapes', () => {
   it('accepts a cash collection (bar)', () => {
     expect(
       RecordCollectionInputSchema.safeParse({ ...base, cash_cents: 2200, voucher_cents: 0 })
@@ -76,7 +72,7 @@ describe('RecordCollectionInputSchema — rejects invalid shapes (strict)', () =
     ).toBe(false);
   });
 
-  it('rejects occurred_at without collected_late: true (no silent discard, Review 8)', () => {
+  it('rejects occurred_at without collected_late: true (no silent discard)', () => {
     expect(
       RecordCollectionInputSchema.safeParse({
         ...base,

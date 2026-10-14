@@ -1,10 +1,11 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { hasColumnUpdatePrivilege, APP_ROLE } from './helpers/grants.js';
+import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 import { seedTenant } from './helpers/seed.js';
 import { seedUser } from './helpers/seed-auth.js';
 
-// AP-026, Plan B1 (ADR 0025 Punkt 7; [FEST 6/7/8]). Die vier Auth-Tabellen der HTTP-Grenze:
+// ADR 0025 Punkt 7; [FEST 6/7/8]. Die vier Auth-Tabellen der HTTP-Grenze:
 //  - `users`         (Klasse a, Beschaeftigtendaten): RLS ENABLE+FORCE+Policy, unique (tenant_id, id);
 //                     PARTIELLER unique `users_tenant_single_owner_uq` (genau ein aktiver owner je Tenant —
 //                     Sirat 2026-10-13, Migration 0009); Laufzeitrolle SELECT/INSERT + SPALTENBESCHRAENKTES
@@ -17,11 +18,6 @@ import { seedUser } from './helpers/seed-auth.js';
 //  - `auth_attempts` (Sperr-Zaehler): RLS; unique (tenant_id, subject_kind, subject_id); SELECT/INSERT +
 //                     UPDATE nur (failed_count, locked_until, updated_at).
 // Nirgends DELETE. Grants exakt (keine DEFAULT PRIVILEGES).
-//
-// ROT AUS DEM RICHTIGEN GRUND: Die vier Tabellen entstehen erst mit der AP-026-Migration (Phase 3). Bis
-// dahin liefern information_schema/pg_class nichts und has_(table|column)_privilege wirft (42P01).
-
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
 
 const ALL_TABLES = ['users', 'devices', 'auth_sessions', 'auth_attempts'] as const;
 
@@ -79,15 +75,15 @@ const NOT_UPDATABLE: Record<string, readonly string[]> = {
   auth_attempts: ['subject_kind', 'subject_id', 'tenant_id'],
 };
 
-describe('AP-026 auth tables — structure, RLS, grants, unique indexes', () => {
+describe('auth tables — structure, RLS, grants, unique indexes', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function tableExists(table: string): Promise<boolean> {
@@ -134,12 +130,8 @@ describe('AP-026 auth tables — structure, RLS, grants, unique indexes', () => 
     return res.rows[0]?.has ?? false;
   }
 
-  async function colPriv(table: string, column: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_column_privilege($1, $2, $3, 'UPDATE') as has`,
-      [APP_ROLE, `public.${table}`, column],
-    );
-    return res.rows[0]?.has ?? false;
+  function colPriv(table: string, column: string): Promise<boolean> {
+    return hasColumnUpdatePrivilege(migrator, table, column);
   }
 
   it.each(ALL_TABLES)('%s exists in the public schema', async (table) => {
@@ -182,7 +174,7 @@ describe('AP-026 auth tables — structure, RLS, grants, unique indexes', () => 
     expect(defs.some((d) => d.includes('device_id') && d.includes('where'))).toBe(true);
   });
 
-  // Sirat, 2026-10-13: „Es gibt genau einen Inhaber je Restaurant." (Review AP-027, Migration 0009.)
+  // Sirat, 2026-10-13: „Es gibt genau einen Inhaber je Restaurant." (Migration 0009.)
   it('users has a PARTIAL unique index over tenant_id for active owners (exactly one owner per tenant)', async () => {
     const defs = await uniqueDefs('users');
     expect(

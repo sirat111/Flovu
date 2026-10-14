@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
-// Datenformen der Lieferzone und ihrer PLZ-/Ortsteil-Liste (AP-020, Plan B1; K5 `delivery_zones`,
-// `delivery_zone_areas`, FA-17 Runde 60). Eine Definition je Datenform in `@fluvo/schemas`, Typ per
+// Datenformen der Lieferzone und ihrer PLZ-/Ortsteil-Liste (K5 `delivery_zones`,
+// `delivery_zone_areas`, FA-17). Eine Definition je Datenform in `@fluvo/schemas`, Typ per
 // z.infer; snake_case wie die DB-Spalten; `.strict()` lehnt unbekannte Felder ab. `tenant_id` ist
 // eine reine DB-Spalte (wie bei `OrderSchema`) und steht hier NICHT.
 //
 // Die drei Zonenwerte sind je nullable (FA-17 1a): eine Zone darf ohne Lieferzeit/Gebuehr/
 // Mindestbestellwert existieren — der Kern macht daraus eine typisierte Ablehnung, kein DB-Fehler.
-// Betraege sind Ganzzahl in Cent und nie negativ. Rot aus dem richtigen Grund, solange die Schemas
-// fehlen (Phase 3).
+// Betraege sind Ganzzahl in Cent und nie negativ.
 import { DeliveryZoneSchema, DeliveryZoneAreaSchema } from '@fluvo/schemas';
 
 const ZONE_ID = '33333333-3333-4333-8333-333333333331';

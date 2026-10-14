@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-// Eingabe-Schema des Kern-Befehls `createOrder` (AP-019/AP-020, Plan B1). Eine Definition je Datenform
+// Eingabe-Schema des Kern-Befehls `createOrder`. Eine Definition je Datenform
 // in `@fluvo/schemas`, Typ per z.infer; snake_case wie die uebrigen Schemas. `.strict()` lehnt
 // unbekannte Felder ab. Obergrenzen am Eingang: <= 50 Positionen, Menge positive Ganzzahl <= 99.
 //
-// AP-020: `CreateOrderInput` ist eine DISKRIMINIERTE UNION auf `order_type` — die Variante `delivery`
+// `CreateOrderInput` ist eine DISKRIMINIERTE UNION auf `order_type` — die Variante `delivery`
 // verlangt `delivery_address` (Pflicht), die Varianten `pickup`/`takeaway` verbieten es (`.strict()`).
-// Die vier neuen typisierten Ablehnungen stehen in `CreateOrderErrorSchema`. Rot aus dem richtigen
-// Grund, solange die Union-Variante `delivery`/die neuen Fehlerwerte fehlen (Phase 3).
+// Die vier typisierten Liefer-Ablehnungen stehen in `CreateOrderErrorSchema`.
 import { CreateOrderInputSchema, CreateOrderErrorSchema } from '@fluvo/schemas';
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
@@ -79,7 +78,7 @@ describe('CreateOrderInputSchema — valid shapes', () => {
   });
 });
 
-describe('CreateOrderInputSchema — delivery variant (discriminated union, AP-020)', () => {
+describe('CreateOrderInputSchema — delivery variant (discriminated union)', () => {
   it('accepts a delivery order that carries a delivery_address', () => {
     expect(CreateOrderInputSchema.safeParse(validDelivery).success).toBe(true);
   });
@@ -124,7 +123,7 @@ describe('CreateOrderInputSchema — delivery variant (discriminated union, AP-0
   });
 });
 
-describe('CreateOrderErrorSchema — delivery rejections (AP-020)', () => {
+describe('CreateOrderErrorSchema — delivery rejections', () => {
   it('includes the four new typed delivery rejections', () => {
     for (const error of [
       'outside_delivery_area',
@@ -136,7 +135,7 @@ describe('CreateOrderErrorSchema — delivery rejections (AP-020)', () => {
     }
   });
 
-  it('still carries the AP-019 errors', () => {
+  it('still carries the earlier createOrder errors', () => {
     for (const error of [
       'invalid_input',
       'not_found',
@@ -205,10 +204,9 @@ describe('CreateOrderInputSchema — rejected shapes', () => {
   });
 });
 
-// ROT erwartet (Pruefrunde 1): Das Schema hat noch keine Obergrenzen und keinen Zeichensatz am
-// idempotency_key, contact_name, contact_phone, note — diese Tests verlangen geaendertes Verhalten
-// (Phase 3). Grenzwert gueltig, Grenzwert+1 ungueltig; der Idempotenz-Schluessel darf nur
-// [A-Za-z0-9._:-] enthalten, damit nie eine Rufnummer oder Freitext als Schluessel landet.
+// Obergrenzen und Zeichensatz an idempotency_key, contact_name, contact_phone, note: Grenzwert
+// gueltig, Grenzwert+1 ungueltig; der Idempotenz-Schluessel darf nur [A-Za-z0-9._:-] enthalten,
+// damit nie eine Rufnummer oder Freitext als Schluessel landet.
 describe('CreateOrderInputSchema — length and format limits', () => {
   it('accepts an idempotency_key of 200 chars but rejects 201', () => {
     expect(

@@ -3,19 +3,20 @@ import { withTenant } from '@fluvo/db';
 import type { CreateStaffUserInput } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-027, Plan B3: Kern-Befehl `createStaffUser(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Legt
-// eine Person an (IMMER `annahme`, optional mit Start-PIN → hashPin). Rechte-Guard: nur `owner` (sonst
-// `forbidden`). Ereignis `staff.created` personenfrei (nur user_id + role — nie display_name, nie PIN).
-//
-// Umformuliert im Review AP-027 (Anforderung geaendert — Sirat 2026-10-13: „Es gibt genau einen Inhaber je
-// Restaurant"): die Eingabe traegt KEINE `role` mehr, der Kern setzt `annahme`; ein mitgeschicktes `role`
-// ist ein Fremdfeld → `invalid_input`. Vorher: `role` aus der Eingabe (auch `owner` moeglich).
-//
-// ROT AUS DEM RICHTIGEN GRUND: `createStaffUser` ist in Phase 2 ein Stub (wirft `not implemented`); die
-// Tabelle `users` traegt dann noch keine durch diesen Befehl erzeugte Zeile.
+// Kern-Befehl `createStaffUser(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Legt eine Person an
+// (IMMER `annahme`, optional mit Start-PIN → hashPin). Rechte-Guard: nur `owner` (sonst `forbidden`).
+// Ereignis `staff.created` personenfrei (nur user_id + role — nie display_name, nie PIN).
+// Sirat, 2026-10-13: „Es gibt genau einen Inhaber je Restaurant" — die Eingabe traegt deshalb KEINE
+// `role`, der Kern setzt `annahme`; ein mitgeschicktes `role` ist ein Fremdfeld → `invalid_input`.
 
 const FIXED_NOW = new Date('2026-10-13T08:00:00.000Z');
 const OWNER_ACTOR = 'user:0a11ce00-0000-4000-8000-0000000000a1';
@@ -41,14 +42,14 @@ interface UserRow {
 }
 
 describe('createStaffUser — owner-only, personenfrei event', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function userById(tenantId: string, id: string): Promise<UserRow | undefined> {
@@ -79,7 +80,7 @@ describe('createStaffUser — owner-only, personenfrei event', () => {
     });
   }
 
-  // ADR 0025 Punkt 3 (Review-Runde 2): Start-PIN beim Setzen 4–6 Ziffern — sonst `invalid_input`, nichts
+  // ADR 0025 Punkt 3: Start-PIN beim Setzen 4–6 Ziffern — sonst `invalid_input`, nichts
   // angelegt.
   it('PIN rule when setting: "12" and "abcd" are invalid_input and create nothing', async () => {
     const tenant = await seedTenant(migrator);

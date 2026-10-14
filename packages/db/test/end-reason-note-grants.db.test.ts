@@ -1,22 +1,15 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { hasColumnUpdatePrivilege } from './helpers/grants.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// AP-022, Migration 0005, architect-Entscheidung 5 (Freitext-Variante C1): Der eigene Grund-Freitext
+// Migration 0005: Der eigene Grund-Freitext
 // (nur bei Kategorie `sonstiges`, Klasse a, ≤ 200) liegt in `order_customer_details.end_reason_note`.
 // Die Laufzeitrolle darf GENAU diese Spalte per UPDATE setzen — spaltenbeschraenktes
 // `GRANT UPDATE (end_reason_note)`. Die uebrigen Klasse-a-Felder (z. B. `contact_name`) bleiben
 // unveraenderlich (append-only Beleg; Loeschung laeuft als ganze Zeile ueber den Betreiber-Pfad).
-// Rot aus dem richtigen Grund, solange Migration 0005 die Spalte/das Grant nicht angelegt hat.
-
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
 
 async function seedOrderWithDetails(
   migrator: Client,
@@ -44,11 +37,11 @@ describe('order_customer_details.end_reason_note column and grant', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('end_reason_note column exists', async () => {
@@ -61,12 +54,8 @@ describe('order_customer_details.end_reason_note column and grant', () => {
     expect(Number(res.rows[0]?.n ?? '0')).toBe(1);
   });
 
-  async function colPriv(column: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_column_privilege($1, 'public.order_customer_details', $2, 'UPDATE') as has`,
-      [APP_ROLE, column],
-    );
-    return res.rows[0]?.has ?? false;
+  function colPriv(column: string): Promise<boolean> {
+    return hasColumnUpdatePrivilege(migrator, 'order_customer_details', column);
   }
 
   it('fluvo_app may UPDATE end_reason_note', async () => {
@@ -85,15 +74,15 @@ describe('end_reason_note is updatable at runtime, contact_name is not (fluvo_ap
   let orderId: string;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     ({ orderId } = await seedOrderWithDetails(migrator, tenant.id));
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('allows UPDATE of end_reason_note', async () => {

@@ -1,54 +1,54 @@
-import { advanceOrder, cancelOrder, createOrder } from '@fluvo/core';
-import type { CreateOrderResult } from '@fluvo/schemas';
+import { advanceOrder, cancelOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { createReceivedOrder } from './helpers/received-order.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-022, Plan B4 / Abnahmekriterium „Schwund und Storno getrennt zaehlbar": `ended_unpaid` und
-// `cancelled` tragen je ein EIGENES Ereignis (`order.ended_unpaid` ≠ `order.cancelled`), damit eine
-// Abfrage auf `order_events` beide getrennt je Typ zaehlt. Rot, solange advanceOrder/cancelOrder und
-// die Ereignistypen fehlen.
+// Abnahmekriterium „Schwund und Storno getrennt zaehlbar": `ended_unpaid` und `cancelled` tragen je
+// ein EIGENES Ereignis (`order.ended_unpaid` ≠ `order.cancelled`), damit eine Abfrage auf
+// `order_events` beide getrennt je Typ zaehlt.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const STAFF = 'user:0a11ce00-0000-4000-8000-000000000040';
 
 describe('ended_unpaid and cancelled are counted separately per event type', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function makeReceivedOrder(): Promise<string> {
-    const result = await withTenant<CreateOrderResult>(tenant.id, (tx) =>
-      createOrder(
-        tx,
-        {
-          order_type: 'takeaway',
-          channel: 'manual',
-          actor: STAFF,
-          idempotency_key: `count-${randomUUID()}`,
-          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
-        },
-        deps,
-      ),
+  function makeReceivedOrder(): Promise<string> {
+    return createReceivedOrder(
+      {
+        tenantId: tenant.id,
+        itemId: itemId,
+        variantId: variantId,
+        actor: STAFF,
+        keyPrefix: 'count',
+      },
+      deps,
     );
-    if (!result.ok) throw new Error(`setup createOrder failed: ${result.error}`);
-    return result.order_id;
   }
 
   async function countByType(): Promise<Record<string, number>> {

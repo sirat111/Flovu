@@ -1,25 +1,22 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { connectOrFail, newMigratorClient } from '../../../packages/db/test/helpers/db-clients.js';
+import { connectMigrator, closeQuietly, type DbClient } from '@fluvo/db/testing';
 import { seedSignedInSession, unknownSessionCookie } from './helpers/auth-fixture.js';
 
-// AP-026, Plan B4 · Auth-`preHandler`-Hook (ADR 0025 Punkt 1/6). Ohne/ungueltiges Cookie → 401, die Route
+// Auth-`preHandler`-Hook (ADR 0025 Punkt 1/6). Ohne/ungueltiges Cookie → 401, die Route
 // wird nie erreicht. Mit gueltiger Sitzung setzt der Hook `request.auth = { tenantId, userId, role,
 // deviceId }` serverseitig — indirekt geprueft: eine geschuetzte Route (`/orders`) wird dann ERREICHT
 // (ein leerer Body scheitert an der Zod-Validierung mit 400, NICHT mehr an der Sitzung mit 401).
-//
-// ROT AUS DEM RICHTIGEN GRUND: `/orders` und der Hook sind in Phase 2 nicht registriert (→ 404 statt
-// 401/400); die Auth-Tabellen fehlen (Migration erst Phase 3).
 
 describe('auth preHandler hook — session is required and set server-side', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('rejects a protected route without a cookie as 401', async () => {
@@ -79,7 +76,7 @@ describe('auth preHandler hook — session is required and set server-side', () 
     }
   });
 
-  // Review AP-026 R1 (T4): Die Sitzungszeile ist intakt, aber das Geraet ist widerrufen bzw. die Person
+  // Die Sitzungszeile ist intakt, aber das Geraet ist widerrufen bzw. die Person
   // deaktiviert — `resolveSession` liest beides unter dem Tenant nach und lehnt sofort ab.
   it('rejects a valid cookie whose device has been revoked as 401', async () => {
     const session = await seedSignedInSession(migrator, { role: 'annahme', deviceRevoked: true });

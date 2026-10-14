@@ -1,30 +1,35 @@
-import { amendOrder, createOrder } from '@fluvo/core';
-import type { CreateOrderResult } from '@fluvo/schemas';
+import { amendOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { createReceivedOrder } from './helpers/received-order.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-023, Plan B4 (FA-11-T13): Dieselbe Aenderung zweimal mit demselben `idempotency_key` → EINE
+// FA-11-T13: Dieselbe Aenderung zweimal mit demselben `idempotency_key` → EINE
 // Fassung, EIN `order.amended`-Ereignis; der zweite Aufruf liefert `changed:false` (wirkungslos, kein
 // Fehler). `orders.current_revision` bleibt bei 2, `order_revisions` hat zwei Zeilen (nicht drei).
-//
-// ROT AUS DEM RICHTIGEN GRUND, solange `amendOrder` ein Stub ist (wirft „not implemented").
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-000000000026';
 
 describe('amendOrder — idempotency (FA-11-T13: same key twice = one revision, one event)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -33,25 +38,20 @@ describe('amendOrder — idempotency (FA-11-T13: same key twice = one revision, 
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function makeReceivedOrder(): Promise<string> {
-    const result = await withTenant<CreateOrderResult>(tenant.id, (tx) =>
-      createOrder(
-        tx,
-        {
-          order_type: 'takeaway',
-          channel: 'manual',
-          actor: ANNAHME,
-          idempotency_key: `amend-idem-${randomUUID()}`,
-          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
-        },
-        deps,
-      ),
+  function makeReceivedOrder(): Promise<string> {
+    return createReceivedOrder(
+      {
+        tenantId: tenant.id,
+        itemId: itemId,
+        variantId: variantId,
+        actor: ANNAHME,
+        keyPrefix: 'amend-idem',
+      },
+      deps,
     );
-    if (!result.ok) throw new Error(`setup createOrder failed: ${result.error}`);
-    return result.order_id;
   }
 
   async function currentRevision(orderId: string): Promise<number> {
@@ -105,7 +105,7 @@ describe('amendOrder — idempotency (FA-11-T13: same key twice = one revision, 
     expect(await revisionCount(orderId)).toBe(2);
   });
 
-  // Pruefrunde 1 SOLLTE 2: Der Idempotenz-Schluessel gehoert zu EINER Aktion auf EINER Bestellung —
+  // Der Idempotenz-Schluessel gehoert zu EINER Aktion auf EINER Bestellung —
   // nicht tenant-weit „schon mal gesehen". Wird derselbe Schluessel fuer eine ANDERE Bestellung benutzt,
   // ist das ein Programmierfehler: laut werfen (wie appendOrderEvent.findExisting), NICHT still
   // `changed:false`. Die andere Bestellung bleibt unveraendert (Transaktion rollt zurueck).

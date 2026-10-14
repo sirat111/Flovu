@@ -2,14 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { runAsTenant } from './db-clients.js';
 
-// Test-Seeds fuer die Liefergebiets- und Oeffnungszeiten-Stammdaten (AP-020, Plan B5) als
+// Test-Seeds fuer die Liefergebiets- und Oeffnungszeiten-Stammdaten als
 // Eigentuemer-Rolle (`fluvo_migrator`) unter gesetztem Tenant-Kontext (`runAsTenant` → set_config),
 // so dass RLS aktiv bleibt (FORCE gilt auch fuer den Eigentuemer). `createOrder` selbst schreibt die
 // Bestell-Zeilen; dieser Helper legt nur die Stammdaten an, gegen die der Liefer-Zweig prueft.
 // Erfundene, erkennbar unechte Testdaten; keine Personendaten.
-//
-// In Phase 2 existieren die vier Tabellen noch nicht (keine Migration 0003) — diese Inserts scheitern
-// dann mit „relation does not exist", so dass die Liefer-Tests aus dem richtigen Grund rot sind.
 
 export async function seedDeliveryZone(
   migrator: Client,

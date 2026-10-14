@@ -5,17 +5,21 @@ process.env['FLUVO_PG_POOL_MAX'] = '2';
 import { redeemInvitation } from '@fluvo/core';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
-import { freshToken, seedInvitation, seedUser } from '../../db/test/helpers/seed-auth.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+  freshToken,
+  seedInvitation,
+  seedUser,
+} from '@fluvo/db/testing';
 
-// AP-027, Plan B2: Nebenlaeufigkeit — zwei gleichzeitige Einlösungen DESSELBEN Tokens duerfen GENAU EINE
+// Nebenlaeufigkeit — zwei gleichzeitige Einlösungen DESSELBEN Tokens duerfen GENAU EINE
 // Bestellung/… ergeben: eine gewinnt (ok), die andere wird generisch abgelehnt. Das bedingte
 // `UPDATE invitations SET used_at WHERE used_at IS NULL … RETURNING` serialisiert das (nur ein Update
 // trifft eine Zeile). Zeitabhaengig; flackert er, als Luecke melden statt die Erwartung aufzuweichen.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `redeemInvitation` ist in Phase 2 ein Stub (wirft `not implemented`); die
-// Tabelle `invitations` entsteht erst mit Migration 0009 (Phase 3).
 
 const FIXED_NOW = new Date('2026-10-13T12:00:00.000Z');
 const FUTURE = new Date(FIXED_NOW.getTime() + 7 * 24 * 3600 * 1000);
@@ -38,14 +42,14 @@ function sha256Hex(token: string): string {
 }
 
 describe('redeemInvitation — concurrent redemptions: exactly one wins', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('two simultaneous redemptions of one token: one ok, one rejected, one device', async () => {

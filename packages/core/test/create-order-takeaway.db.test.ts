@@ -3,26 +3,30 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedMenuTree,
   seedOrderableItem,
   setRequireNameTakeaway,
-} from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
 // Mitnehmen am Tresen und die Namenspflicht (K5/FA-05 Runde 57). Standard: Name bei Mitnehmen
 // freiwillig → eine Bestellung OHNE jede Personenangabe erzeugt KEINE Zeile in
 // `order_customer_details` (FA-05-T5/T15). Bei `tenants.require_name_takeaway=true` ist der Name
 // Pflicht → ohne Name `name_required` (FA-05-T16). Bei Abholung ist der Name unabhaengig von der
-// Einstellung Pflicht. Rot aus dem richtigen Grund, solange `createOrder`/Tabellen/Spalte fehlen.
+// Einstellung Pflicht.
 
 const USER = 'user:0a22ce00-0000-4000-8000-000000000002';
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 async function countCustomerDetails(
-  migrator: Awaited<ReturnType<typeof connectOrFail>>,
+  migrator: DbClient,
   tenantId: string,
   orderId: string,
 ): Promise<number> {
@@ -34,10 +38,7 @@ async function countCustomerDetails(
     return Number(res.rows[0]?.n ?? '0');
   });
 }
-async function countOrders(
-  migrator: Awaited<ReturnType<typeof connectOrFail>>,
-  tenantId: string,
-): Promise<number> {
+async function countOrders(migrator: DbClient, tenantId: string): Promise<number> {
   return runAsTenant(migrator, tenantId, async () => {
     const res = await migrator.query<{ n: string }>(`select count(*)::text as n from orders`);
     return Number(res.rows[0]?.n ?? '0');
@@ -45,14 +46,14 @@ async function countOrders(
 }
 
 describe('createOrder — takeaway and the contact-name rule', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('FA-05-T5/T15: takeaway without any personal data creates NO order_customer_details row', async () => {

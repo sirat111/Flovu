@@ -69,6 +69,14 @@ module.exports = {
       from: { pathNot: ['^packages/db/', '(?:^|/)node_modules/'] },
       to: { path: '(?:^|/)(?:pg|pg-pool|pg-native|pg-cursor|postgres)(?:/|$)' },
     },
+    {
+      name: 'no-testing-helpers-in-src',
+      comment:
+        'Produktionscode (src/) importiert nie Test-Helfer — weder `@fluvo/db/testing` noch sonst etwas unter einem test/-Ordner. Sonst rutschen Test-Seeds und Test-Verbindungen in den Betrieb.',
+      severity: 'error',
+      from: { path: '^(?:apps|packages)/.+/src/' },
+      to: { path: '^(?:apps|packages)/.+/test/' },
+    },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-// Reine Funktion `businessDateFor(now, timezone, cutoff)` (AP-019, Plan B3): bestimmt den
+// Reine Funktion `businessDateFor(now, timezone, cutoff)`: bestimmt den
 // Geschaeftstag einer Sofortbestellung aus dem UTC-Zeitpunkt, der Restaurant-Zeitzone und der
 // Tagesgrenze (Standard 04:00, K5). Alles davor zaehlt zum Vortag. Uhr wird hereingereicht
-// (testbar, keine echte Zeit). Rot aus dem richtigen Grund, solange der Export fehlt (Phase 3).
+// (testbar, keine echte Zeit).
 //
-// ANNAHME (im Bericht vermerkt): Rueckgabe ist das Geschaeftsdatum als ISO-Datum 'YYYY-MM-DD'
+// ANNAHME: Rueckgabe ist das Geschaeftsdatum als ISO-Datum 'YYYY-MM-DD'
 // (K5 `orders.business_date` ist ein Datum) und `cutoff` ist 'HH:MM' in der Restaurant-Zeitzone.
 import { businessDateFor } from '@fluvo/core';
 

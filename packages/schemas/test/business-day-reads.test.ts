@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// AP-024, Plan B6: Lese-Projektionen (FA-16-T33/T28, K3-T24/T15). Kleine, echte Schemas (kein Stub) —
-// Vorsorge fuer die typisierten Ergebnisse der Kern-Lesefunktionen. Diese Schema-Tests sind gruen; die
-// ROTEN Tests der Scheibe liegen bei den Lesefunktionen selbst (DB-Tests, Stub wirft).
+// Lese-Projektionen (FA-16-T33/T28, K3-T24/T15): kleine Schemas fuer die typisierten Ergebnisse der
+// Kern-Lesefunktionen. Das Verhalten der Lesefunktionen selbst pruefen die DB-Tests.
 import { EndReasonActorCountSchema, UnclosedBusinessDaySchema } from '@fluvo/schemas';
 
 describe('UnclosedBusinessDaySchema', () => {

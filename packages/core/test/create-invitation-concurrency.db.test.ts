@@ -5,10 +5,15 @@ process.env['FLUVO_PG_POOL_MAX'] = '2';
 import { createInvitation } from '@fluvo/core';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+} from '@fluvo/db/testing';
 
-// AP-027, Review-Runde 2 (security-reviewer R2): Nebenlaeufigkeit — zwei gleichzeitige `owner_setup`-
+// Nebenlaeufigkeit — zwei gleichzeitige `owner_setup`-
 // Einladungen OHNE `userId` fuer denselben Tenant duerfen GENAU EINEN Inhaber ergeben. Die Vorabpruefung
 // („gibt es schon einen aktiven Inhaber?") sieht in beiden Transaktionen noch nichts; der partielle Unique
 // `users_tenant_single_owner_uq` (Migration 0009) faengt den Verlierer, und der Kern uebersetzt den 23505
@@ -31,14 +36,14 @@ const deps = {
 };
 
 describe('createInvitation — concurrent owner_setup: exactly one owner', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('two simultaneous owner_setup without userId: one ok, one owner_exists, one active owner', async () => {

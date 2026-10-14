@@ -1,38 +1,33 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { connectOrFail, newMigratorClient } from '../../../packages/db/test/helpers/db-clients.js';
+import { connectMigrator, closeQuietly, type DbClient } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 
-// AP-027, Plan B5 · `POST /devices` wird vom Betreiber-Bootstrap auf die owner-SITZUNG umgestellt (ADR
-// 0026 Teilentscheidung 6, loest ADR 0025 P9 ab). NEUE Erwartung (ersetzt den Schluessel-Weg aus
-// devices-bootstrap.db.test.ts — siehe dortigen Kopfkommentar):
+// `POST /devices` nur hinter der owner-SITZUNG (ADR 0026 Teilentscheidung 6, loest ADR 0025 P9 ab;
+// der geschlossene Schluessel-Weg ist in devices-bootstrap.db.test.ts geprueft):
 //  - owner-Sitzung → 201 `{ device_id, token }` (Tenant aus der Sitzung; Body `{ kind, label? }` strict,
 //    OHNE `tenant_id`).
 //  - Betreiber-Schluessel ALLEIN (ohne Sitzung) → 401: der Schluessel oeffnet `/devices` nicht mehr.
 //  - ohne Sitzung (und ohne Schluessel) → 401.
 //  - `annahme`-Sitzung → 403 (nur `owner` verwaltet Geraete).
 //  - Q40: ein Fremdfeld (z. B. `tenant_id`) → 400 (strict).
-//
-// ROT AUS DEM RICHTIGEN GRUND: In Phase 2 bewacht `POST /devices` noch den Betreiber-Schluessel (ADR
-// 0025, devices.ts unveraendert). Darum liefert die owner-Sitzung heute 401 (kein Schluessel) statt 201,
-// und der Schluessel allein liefert 201 statt 401 — genau die Faelle, die B5 in Phase 3 umkehrt.
 
 const OPERATOR_KEY = 'operator-key-erfunden-ap027-b5-mindestens-32-zeichen';
 
-describe('POST /devices — owner session only (B5)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+describe('POST /devices — owner session only', () => {
+  let migrator: DbClient;
   let savedOperatorKey: string | undefined;
 
   beforeAll(async () => {
     savedOperatorKey = process.env.FLUVO_OPERATOR_KEY;
     process.env.FLUVO_OPERATOR_KEY = OPERATOR_KEY;
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
     if (savedOperatorKey === undefined) delete process.env.FLUVO_OPERATOR_KEY;
     else process.env.FLUVO_OPERATOR_KEY = savedOperatorKey;
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('registers a device with an owner session: 201 with device_id and a one-time token', async () => {

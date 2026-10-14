@@ -3,30 +3,33 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedCategory,
   seedItem,
   seedMenu,
   seedOption,
   seedOptionVariantPrice,
   seedVariant,
-} from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Typisierte Ablehnungen bei Extras (AP-021, Plan): In JEDEM Fall wird NICHTS geschrieben.
+// Typisierte Ablehnungen bei Extras: In JEDEM Fall wird NICHTS geschrieben.
 //  - unbekannte Option / Option eines anderen Artikels / archivierte Option → `not_found`
 //    (RLS/Bindung: fremd/artikelfremd == unbekannt, kein Hinweis auf Existenz);
 //  - Option ohne Aufpreissatz fuer die gewaehlte Groesse → `price_missing` (kein stilles 0 EUR, Q1).
-// ROT aus dem richtigen Grund, solange Schema (`option_ids`/`price_missing`)/Tabellen/Options-Logik
-// fehlen (Phase 3). Uhr/ID hereingereicht.
+// Uhr/ID hereingereicht.
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 describe('createOrder — option rejections write nothing', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
@@ -43,7 +46,7 @@ describe('createOrder — option rejections write nothing', () => {
   }
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const menuId = await seedMenu(migrator, tenant.id);
     const categoryId = await seedCategory(migrator, tenant.id, menuId);
@@ -63,7 +66,7 @@ describe('createOrder — option rejections write nothing', () => {
     // Archivierte Option (entfernt = archiviert) — in der Leseabfrage herausgefiltert → not_found.
     archivedOption = await seedOption(migrator, tenant.id, itemId, {
       name: 'extra Archiviert (erfunden)',
-      archivedAt: FIXED_NOW.toISOString(),
+      archivedAt: TUESDAY_NOON_BERLIN.toISOString(),
     });
     await seedOptionVariantPrice(migrator, tenant.id, {
       itemId,
@@ -86,7 +89,7 @@ describe('createOrder — option rejections write nothing', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function order(optionIds: readonly string[]): Promise<CreateOrderResult> {
@@ -131,7 +134,7 @@ describe('createOrder — option rejections write nothing', () => {
     expect(await countOrders()).toBe(before);
   });
 
-  // Nachbesserung Pruefrunde 1 (Hinweis 3c): Eine unbekannte UND eine preislose Option gemeinsam →
+  // Eine unbekannte UND eine preislose Option gemeinsam →
   // `not_found` gewinnt (die Trefferzahl stimmt schon nicht), BEVOR `price_missing` geprueft wird —
   // so verraet die Antwort nicht, dass die preislose Option existiert (kein Existenzhinweis).
   it('an unknown AND a priceless option together yield not_found (no existence hint), writing nothing', async () => {

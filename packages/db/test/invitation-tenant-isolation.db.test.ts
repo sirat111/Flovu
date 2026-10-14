@@ -3,26 +3,18 @@ import { withTenant } from '@fluvo/db';
 import { sql } from 'drizzle-orm';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 import { freshToken, seedInvitation, seedUser, sha256Hex } from './helpers/seed-auth.js';
 
-// AP-027, Plan B1 — Zwei-Tenant-Isolation der `invitations`-Tabelle auf DB-Ebene (Rolle `fluvo_app`, RLS
+// Zwei-Tenant-Isolation der `invitations`-Tabelle auf DB-Ebene (Rolle `fluvo_app`, RLS
 // greift): A sieht nie B (Lesen UND Schreiben), ohne Tenant-Kontext kein Zugriff, `token_hash` ist GLOBAL
 // eindeutig (ueber die Tenant-Grenze hinweg — Grundlage des tenant-agnostischen Lookups), und der
 // Lookup-Modus liest genau eine Zeile und kann weder INSERT noch UPDATE.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `invitations` entsteht erst mit Migration 0009 (Phase 3); die Seeds
-// scheitern bis dahin mit 42P01 (Tabelle fehlt).
 
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
-describe('AP-027 invitations are tenant-isolated at runtime (fluvo_app)', () => {
+describe('invitations are tenant-isolated at runtime (fluvo_app)', () => {
   let app: Client;
   let migrator: Client;
   let tenantA: SeededTenant;
@@ -34,8 +26,8 @@ describe('AP-027 invitations are tenant-isolated at runtime (fluvo_app)', () => 
   const EXPIRES = new Date(NOW.getTime() + WEEK_MS);
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     userA = await seedUser(migrator, tenantA.id, {
@@ -63,8 +55,8 @@ describe('AP-027 invitations are tenant-isolated at runtime (fluvo_app)', () => 
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('A reads only its own invitations, never B', async () => {
@@ -111,7 +103,7 @@ describe('AP-027 invitations are tenant-isolated at runtime (fluvo_app)', () => 
   });
 
   it('yields no rows without a tenant context (fresh connection, SQLSTATE 42704)', async () => {
-    const fresh = await connectOrFail(newAppClient());
+    const fresh = await connectApp();
     try {
       await expect(fresh.query(`select count(*) from invitations`)).rejects.toMatchObject({
         code: '42704',
@@ -147,7 +139,7 @@ describe('AP-027 invitations are tenant-isolated at runtime (fluvo_app)', () => 
   // scheitert jeder INSERT/UPDATE laut mit 42704 (unbekannter Konfigurationsparameter), nie still.
   describe('lookup mode (app.auth_token_hash set, app.tenant_id unset) is read-only', () => {
     async function inLookupMode<T>(hash: string, fn: (c: Client) => Promise<T>): Promise<T> {
-      const fresh = await connectOrFail(newAppClient());
+      const fresh = await connectApp();
       try {
         await fresh.query('begin');
         try {

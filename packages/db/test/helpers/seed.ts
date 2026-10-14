@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 
-// Test-Seeds als Eigentuemer-Rolle (`fluvo_migrator`), architect-Entscheidung 2: Das Anlegen setzt
+// Test-Seeds als Eigentuemer-Rolle (`fluvo_migrator`): Das Anlegen setzt
 // `app.tenant_id` per `set_config(..., true)` auf die **neue** id und laeuft so unter dem
 // Tenant-Kontext der neuen Zeile — die RLS bleibt aktiv (FORCE gilt auch fuer den Eigentuemer),
 // nichts wird umgangen. Erfundene, erkennbar unechte Testdaten; keine Personendaten.
@@ -78,10 +78,10 @@ export async function seedOrderEvent(
   }
 }
 
-// Legt eine minimale `orders`-Zeile als Eigentuemer an (unter Tenant-Kontext). Seit AP-022 traegt
-// `order_events` den Fremdschluessel (tenant_id, order_id) → orders; bestellbezogene Ereignisse
-// brauchen deshalb eine echte Bestellung. Dieser Helper liefert genau diese Zeile fuer die
-// AP-017-Ereignistests (seq/Idempotenz/Invariante/Isolation) — der Produktions-Pfad ist `createOrder`.
+// Legt eine minimale `orders`-Zeile als Eigentuemer an (unter Tenant-Kontext). `order_events` traegt
+// den Fremdschluessel (tenant_id, order_id) → orders; bestellbezogene Ereignisse brauchen deshalb eine
+// echte Bestellung. Dieser Helper liefert genau diese Zeile fuer die Ereignistests
+// (seq/Idempotenz/Invariante/Isolation) — der Produktions-Pfad ist `createOrder`.
 // `order_number` = die uebergebene id (eindeutig je Tenant). Beträge 0 (reine Geruest-Zeile).
 export async function seedOrder(
   migrator: Client,

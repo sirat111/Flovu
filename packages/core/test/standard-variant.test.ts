@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer die reine Standardvariante-Invariante (AP-018, architect-Entscheidung 1,
-// FA-12 Runde 55). Jeder Artikel hat mindestens eine Variante; ein Artikel OHNE Groesse bekommt
-// GENAU EINE Standardvariante mit dem einen Preis. Der Preis kommt immer aus der Variante — es gibt
+// Verhaltenstest fuer die reine Standardvariante-Invariante (FA-12 Runde 55). Jeder Artikel hat
+// mindestens eine Variante; ein Artikel OHNE Groesse bekommt GENAU EINE Standardvariante mit dem
+// einen Preis. Der Preis kommt immer aus der Variante — es gibt
 // keinen Artikel-Grundpreis. Ohne jeden Preis entsteht keine Variante (das „ohne Preis kein
-// Datensatz" entscheidet dann der Kern-Befehl). Rot aus dem richtigen Grund, solange `@fluvo/core`
-// `resolveItemVariants` noch nicht exportiert (Phase 3).
+// Datensatz" entscheidet dann der Kern-Befehl).
 import { resolveItemVariants } from '@fluvo/core';
 
 // Erwartete Form einer aufgeloesten Variante (nur fuer die Lambda-Annotation im Test; die maßgebliche
-// Definition entsteht in Phase 3 in `@fluvo/schemas`/`@fluvo/core`).
+// Definition liegt in `@fluvo/schemas`/`@fluvo/core`).
 interface ResolvedVariant {
   readonly name: string;
   readonly price_cents: number;

@@ -1,25 +1,25 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { hasTablePrivilege } from './helpers/grants.js';
+import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
-// RLS und Rechte je Tabelle (AP-017). Jede Tabelle hat ENABLE **und** FORCE ROW LEVEL SECURITY
+// RLS und Rechte je Tabelle. Jede Tabelle hat ENABLE **und** FORCE ROW LEVEL SECURITY
 // (FORCE, damit die Policy auch fuer den Eigentuemer gilt). Die Laufzeitrolle `fluvo_app` hat
 // exakt: `tenants` nur SELECT; `order_events` SELECT/INSERT; `event_dispatch` SELECT/INSERT/UPDATE
 // (keine DEFAULT PRIVILEGES — jede Migration vergibt die Rechte selbst). Katalog-Abfragen; fehlt
-// eine Tabelle/Policy/ein Recht, ist der Test rot aus dem richtigen Grund.
+// eine Tabelle/Policy/ein Recht, schlaegt der Test fehl.
 
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
 const TABLES = ['tenants', 'order_events', 'event_dispatch'] as const;
 
 describe('RLS and grants (fluvo_app)', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it.each(TABLES)('table %s has RLS enabled and forced', async (table) => {
@@ -35,12 +35,8 @@ describe('RLS and grants (fluvo_app)', () => {
     expect(row?.relforcerowsecurity).toBe(true);
   });
 
-  async function priv(table: string, privilege: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_table_privilege($1, $2, $3) as has`,
-      [APP_ROLE, `public.${table}`, privilege],
-    );
-    return res.rows[0]?.has ?? false;
+  function priv(table: string, privilege: string): Promise<boolean> {
+    return hasTablePrivilege(migrator, table, privilege);
   }
 
   it('grants fluvo_app only SELECT on tenants', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-// Eingabe-Schemas der Kern-Befehle (AP-018, Plan-Checkliste „volle Validierung"). Eine Definition je
-// Datenform in `@fluvo/schemas`, Typen per z.infer; snake_case wie die AP-017-Konvention. `.strict()`
-// lehnt unbekannte Felder ab. Rot aus dem richtigen Grund, solange die Schemas fehlen (Phase 3).
+// Eingabe-Schemas der Karten-Befehle (volle Validierung). Eine Definition je Datenform in
+// `@fluvo/schemas`, Typen per z.infer; snake_case wie die uebrigen Schemas. `.strict()` lehnt
+// unbekannte Felder ab.
 import {
   CreateMenuItemInputSchema,
   SetAvailabilityInputSchema,

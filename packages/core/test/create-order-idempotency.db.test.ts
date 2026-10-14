@@ -3,28 +3,35 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+  countOrders,
+} from '@fluvo/db/testing';
 
-// Idempotenz je Tenant ueber `idempotency_key` (FA-01-T31 / 13a, Plan architect-Entscheidung 2):
+// Idempotenz je Tenant ueber `idempotency_key` (FA-01-T31 / 13a):
 // derselbe Schluessel zweimal → EINE Bestellung, EIN order.created-Ereignis, EIN Bon. Der zweite
 // Aufruf gibt dieselbe `order_id`/`order_number` zurueck. Auch bei ANDEREM Inhalt gilt „erster
-// gewinnt" (Sirat 2026-10-06): die zweite Eingabe wird nicht angewandt. Rot aus dem richtigen Grund,
-// solange `createOrder`/die Bestell-Tabellen fehlen (Phase 3).
+// gewinnt" (Sirat 2026-10-06): die zweite Eingabe wird nicht angewandt.
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 describe('createOrder — idempotency (same key → one order, one event)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -33,14 +40,11 @@ describe('createOrder — idempotency (same key → one order, one event)', () =
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function orderCount(): Promise<number> {
-    return runAsTenant(migrator, tenant.id, async () => {
-      const res = await migrator.query<{ n: string }>(`select count(*)::text as n from orders`);
-      return Number(res.rows[0]?.n ?? '0');
-    });
+  function orderCount(): Promise<number> {
+    return countOrders(migrator, tenant.id);
   }
   async function createdEventCount(orderId: string): Promise<number> {
     return runAsTenant(migrator, tenant.id, async () => {

@@ -1,30 +1,27 @@
 import { resolveDeviceByToken } from '@fluvo/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly, type DbClient } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 import { freshToken, seedDevice, sha256Hex } from './helpers/seed-auth.js';
 
-// AP-026, Plan B2: tenant-agnostischer Resolver `resolveDeviceByToken(token)` (ADR 0025 Punkt 2, Skill
+// Tenant-agnostischer Resolver `resolveDeviceByToken(token)` (ADR 0025 Punkt 2, Skill
 // fluvo-multi-tenant). Loest ein Klartext-Token GLOBAL (ueber den SHA-256-Hash) zu `{tenant_id,
 // device_id, kind}` auf — oder `null` (unbekannt/widerrufen). Grundlage, dass die Anmeldung den Tenant
 // aus dem Geraet ableitet, OHNE Existenz-Auskunft nach aussen.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `resolveDeviceByToken` ist in Phase 2 ein Stub (wirft `not implemented`);
-// die Tabelle `devices` entsteht erst mit der AP-026-Migration (Phase 3).
 
 describe('resolveDeviceByToken — global token lookup, tenant-agnostic', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantA: SeededTenant;
   let tenantB: SeededTenant;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('resolves a valid token to its tenant, device and kind', async () => {

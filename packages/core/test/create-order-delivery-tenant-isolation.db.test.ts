@@ -3,25 +3,29 @@ import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedOpeningHours,
-} from '../../db/test/helpers/seed-delivery.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Mandantentrennung des Liefer-Zweigs über den KERN-BEFEHL (AP-020, Skill fluvo-multi-tenant): Beide
+// Mandantentrennung des Liefer-Zweigs über den KERN-BEFEHL (Skill fluvo-multi-tenant): Beide
 // Tenants pflegen dieselbe PLZ 99901, aber JE EIGENE Zone. Eine Lieferbestellung bei A wird NIE der
-// Zone von B zugeordnet (RLS: B-Zonen sind für A unsichtbar) und umgekehrt. Rot aus dem richtigen
-// Grund, solange der Liefer-Zweig/Tabellen fehlen.
+// Zone von B zugeordnet (RLS: B-Zonen sind für A unsichtbar) und umgekehrt.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z'); // 12:00 Europe/Berlin, Dienstag
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 describe('createOrder — delivery honours tenant isolation (same postal, each its own zone)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantA: SeededTenant;
   let tenantB: SeededTenant;
   let itemA: string;
@@ -54,7 +58,7 @@ describe('createOrder — delivery honours tenant isolation (same postal, each i
   }
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Pizzeria B (erfunden)' });
     ({ itemId: itemA, variantId: variantA, zoneId: zoneA } = await seedSide(tenantA));
@@ -62,7 +66,7 @@ describe('createOrder — delivery honours tenant isolation (same postal, each i
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function zoneOfOrder(tenantId: string, orderId: string): Promise<string | null> {
