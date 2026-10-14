@@ -11,6 +11,8 @@ import {
 } from '@fluvo/schemas';
 import { assertMenuEditRole, type MenuEditAction } from './menu-edit-role.js';
 import { resolveItemVariants } from './variants.js';
+import type { Clock, IdSource } from './deps.js';
+import { assertAffected, TENANT } from './sql-helpers.js';
 
 // Orchestrierende Kern-Befehle der Kartenpflege (AP-018, ADR 0020). Jeder Befehl bekommt die
 // Transaktion `tx`, die Uhr `now` und (fuers Anlegen) den ID-Erzeuger `newId` HEREINGEREICHT; den
@@ -34,31 +36,9 @@ import { resolveItemVariants } from './variants.js';
 // Werfen): `forbidden`, `not_found` (unbekannte/fremde ID; fremd ist wegen RLS wie unbekannt),
 // `price_missing`. Keine Personendaten in Payloads — nur IDs und betriebliche Werte.
 
-export interface Clock {
-  readonly now: () => Date;
-}
-export interface IdSource {
-  readonly newId: () => string;
-}
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
-
-// Betroffene Zeilenzahl eines UPDATE/INSERT (node-postgres QueryResult.rowCount). Optional typisiert,
-// damit kein `as`-Cast noetig ist; fehlt der Wert, zaehlt 0.
-function rowCountOf(res: { readonly rowCount?: number | null }): number {
-  return res.rowCount ?? 0;
-}
-
-// Unter der `for update`-Sperre MUSS ein bedingtes UPDATE bei beabsichtigter Aenderung genau eine
-// Zeile treffen. 0 Zeilen hiesse: der Zustand hat sich trotz gehaltener Sperre geaendert — eine
-// verletzte Invariante. Dann laut werfen (unerwartet), statt still nichts zu tun. Die bedingten
-// WHERE-Klauseln bleiben als Tiefenverteidigung. Meldung ohne Personendaten (nur IDs waeren hier
-// ohnehin nicht dabei).
-function assertAffected(count: number): void {
-  if (count === 0) {
-    throw new Error('Kartenänderung trotz Zeilensperre ohne Wirkung (Invariante verletzt)');
-  }
-}
+// Meldung, falls ein bedingtes UPDATE unter der `for update`-Sperre keine Zeile trifft (Invariante).
+const MENU_INVARIANT_MESSAGE =
+  'Kartenänderung trotz Zeilensperre ohne Wirkung (Invariante verletzt)';
 
 export type CreateMenuItemResult =
   | { readonly ok: true; readonly itemId: string; readonly variantIds: readonly string[] }
@@ -158,7 +138,7 @@ export async function archiveMenuItem(
   const upd = await tx.execute(
     sql`update menu_items set archived_at = ${deps.now()} where id = ${data.item_id} and archived_at is null`,
   );
-  assertAffected(rowCountOf(upd));
+  assertAffected(upd, MENU_INVARIANT_MESSAGE);
   await appendOrderEvent(tx, {
     type: 'menu_item.archived',
     actor: data.actor,
@@ -187,7 +167,7 @@ export async function restoreMenuItem(
   const upd = await tx.execute(
     sql`update menu_items set archived_at = null where id = ${data.item_id} and archived_at is not null`,
   );
-  assertAffected(rowCountOf(upd));
+  assertAffected(upd, MENU_INVARIANT_MESSAGE);
   await appendOrderEvent(tx, {
     type: 'menu_item.restored',
     actor: data.actor,
@@ -218,7 +198,7 @@ export async function setMenuItemAvailability(
   const upd = await tx.execute(
     sql`update menu_items set available = ${data.available} where id = ${data.item_id} and available <> ${data.available}`,
   );
-  assertAffected(rowCountOf(upd));
+  assertAffected(upd, MENU_INVARIANT_MESSAGE);
   await appendOrderEvent(tx, {
     type: 'menu_item.availability_changed',
     actor: data.actor,
@@ -287,7 +267,7 @@ export async function updateMenuItem(
     const upd = await tx.execute(
       sql`update menu_item_variants set price_cents = ${change.to} where id = ${change.variant_id} and price_cents = ${change.from}`,
     );
-    assertAffected(rowCountOf(upd));
+    assertAffected(upd, MENU_INVARIANT_MESSAGE);
     await appendOrderEvent(tx, {
       type: 'menu_item.price_changed',
       actor: data.actor,
@@ -305,7 +285,7 @@ export async function updateMenuItem(
     const upd = await tx.execute(
       sql`update menu_items set tax_rate = ${data.tax_rate} where id = ${data.item_id} and tax_rate = ${item.tax_rate}`,
     );
-    assertAffected(rowCountOf(upd));
+    assertAffected(upd, MENU_INVARIANT_MESSAGE);
     await appendOrderEvent(tx, {
       type: 'menu_item.tax_rate_changed',
       actor: data.actor,

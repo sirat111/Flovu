@@ -9,7 +9,7 @@ import { cashCollectionExists } from './collection-fact.js';
 import { mayCancel } from './cancel-right.js';
 import { closingLockKey } from './closing-lock.js';
 import { checkEndReason } from './end-reason-rule.js';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
 import { writeTransition } from './order-state-write.js';
 import { canTransition } from './order-transitions.js';
 

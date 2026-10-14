@@ -4,8 +4,9 @@ import {
   type SettleShiftInput,
   type SettleShiftResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
 import { hasCashDiscrepancy } from './settlement-rules.js';
+import { assertAffected, TENANT } from './sql-helpers.js';
 
 // Kern-Befehl `settleShift` (AP-024, Plan B4; FA-16 Schritt a, ADR 0023 Punkt 3/7). Abschluss je
 // Mitarbeiter in EINER Transaktion:
@@ -22,8 +23,6 @@ import { hasCashDiscrepancy } from './settlement-rules.js';
 //     der Schicht, `reported_by` = meldende Person. SCHLIESST die Schicht (`status='closed'`, `ended_at`),
 //     damit eine Kassierung NACH dem Abschluss abgelehnt wird (`recordCollection` → `no_active_shift`)
 //     und kein stiller Schwund entsteht (Review 2). `changed:true`.
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 
 // Type-Alias (nicht interface), damit der generische execute<…>-Constraint Record<string, unknown>
 // erfuellt ist (Muster append-order-event.ts).
@@ -133,11 +132,10 @@ export async function settleShift(
   const closed = await tx.execute(
     sql`update staff_shifts set status = 'closed', ended_at = ${now} where id = ${data.shift_id}`,
   );
-  if ((closed.rowCount ?? 0) === 0) {
-    throw new Error(
-      'settleShift: Schicht-Schliessen ohne Wirkung trotz Sperre (Invariante verletzt)',
-    );
-  }
+  assertAffected(
+    closed,
+    'settleShift: Schicht-Schliessen ohne Wirkung trotz Sperre (Invariante verletzt)',
+  );
 
   return {
     ok: true,

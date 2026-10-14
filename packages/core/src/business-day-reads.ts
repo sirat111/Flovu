@@ -1,12 +1,11 @@
 import { sql, type Tx } from '@fluvo/db';
 import type { EndReasonActorCount, UnclosedBusinessDay } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
+import { TENANT } from './sql-helpers.js';
 
 // Kern-Leseabfragen (AP-024, Plan B6; FA-16-T33/T28, K3-T24/T15). DB-gestuetzt (Transaktion
 // hereingereicht; den Tenant setzt der Aufrufer ueber `withTenant`, RLS filtert). Keine Ereignisse,
 // kein Schreibweg.
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 
 // Vergangene Geschaeftstage (vor dem heutigen `business_date`) mit Bestellungen, aber OHNE
 // `business_day_closings`-Satz — der Hinweis „<Tag> noch nicht abgeschlossen". Der heutige Geschaeftstag

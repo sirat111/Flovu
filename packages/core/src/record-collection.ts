@@ -5,9 +5,10 @@ import {
   type RecordCollectionInput,
   type RecordCollectionResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
 import { writeTransition } from './order-state-write.js';
 import { canTransition } from './order-transitions.js';
+import { TENANT } from './sql-helpers.js';
 
 // Kern-Befehl `recordCollection` (AP-024, Plan B2; FA-15, K3-T2, ADR 0023 Punkt 1). Kassieren am Tresen
 // in EINER Transaktion: eine append-only Zeile `order_collections` UND der Vorwaerts-Uebergang
@@ -22,8 +23,6 @@ import { canTransition } from './order-transitions.js';
 //  5. INSERT `order_collections` (bar/Gutschein, Schicht, Person; `collected_at` = Uhr, `occurred_at` =
 //     tatsaechliche Zeit nur beim Nachtrag) + `writeTransition` nach `handed_over` mit personenfreier
 //     Zusatz-Payload. Uhr/ID hereingereicht; den Tenant setzt der Aufrufer ueber `withTenant`.
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 
 export async function recordCollection(
   tx: Tx,

@@ -8,10 +8,8 @@ import {
   createOrder,
   recordCollection,
   settleShift,
-  type BeginShiftResult,
-  type CreateOrderResult,
-  type SettleShiftResult,
 } from '@fluvo/core';
+import type { BeginShiftResult, CreateOrderResult, SettleShiftResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

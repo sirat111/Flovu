@@ -3,14 +3,8 @@
 // das Rennen zwischen Kassierung und Abschluss waere nie belastet.
 process.env['FLUVO_PG_POOL_MAX'] = '2';
 
-import {
-  beginShift,
-  createOrder,
-  recordCollection,
-  settleShift,
-  type BeginShiftResult,
-  type CreateOrderResult,
-} from '@fluvo/core';
+import { beginShift, createOrder, recordCollection, settleShift } from '@fluvo/core';
+import type { BeginShiftResult, CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

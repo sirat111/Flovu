@@ -6,8 +6,8 @@ import {
   type RegisterDeviceInput,
   type RegisterDeviceResult,
 } from '@fluvo/schemas';
-import type { Clock } from './menu-item-commands.js';
-import type { RandomBytes } from './pin-hash.js';
+import type { Clock, RandomBytes } from './deps.js';
+import { TENANT } from './sql-helpers.js';
 
 // Geraeteregistrierung `registerDevice` (AP-026, Plan B2; ADR 0025 Punkt 2/6, FA-20 Schritt 9; seit
 // AP-027 auch aus der Inhaber-Sitzung und beim Einlösen einer Einladung). Registriert ein Geraet fuer
@@ -23,7 +23,6 @@ import type { RandomBytes } from './pin-hash.js';
 
 // 256 Bit Zufall (> geforderte 128 Bit, security.md), base64url-kodiert — ADR 0025 Punkt 2.
 const DEVICE_TOKEN_BYTES = 32;
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 
 type InsertedDevice = { id: string };
 

@@ -4,8 +4,9 @@ import {
   type CreateStaffUserInput,
   type CreateStaffUserResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
-import { hashPin, type RandomBytes } from './pin-hash.js';
+import type { Clock, IdSource, RandomBytes } from './deps.js';
+import { hashPin } from './pin-hash.js';
+import { TENANT } from './sql-helpers.js';
 
 // Kern-Befehl `createStaffUser` (AP-027, Plan B3; ADR 0026 Teilentscheidung 5). Legt eine Person an
 // (IMMER role `annahme`, optional mit Start-PIN → `hashPin`). Rechte-Guard: `role_of_caller === 'owner'`
@@ -20,8 +21,6 @@ import { hashPin, type RandomBytes } from './pin-hash.js';
 // `users_tenant_single_owner_uq`, Migration 0009).
 
 const STAFF_ROLE = 'annahme';
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 
 export async function createStaffUser(
   tx: Tx,

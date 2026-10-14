@@ -1,4 +1,5 @@
-import { createOrder, includedTax, type CreateOrderResult } from '@fluvo/core';
+import { createOrder, includedTax } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

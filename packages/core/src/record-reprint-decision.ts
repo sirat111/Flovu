@@ -4,7 +4,7 @@ import {
   type ReprintDecisionInput,
   type ReprintDecisionResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
 
 // Kern-Befehl `recordReprintDecision` (AP-023, Plan B6; FA-11 Runde 64, ADR 0022 Punkt 9). Protokolliert
 // die Wahl aus dem nicht wegklickbaren Hinweis nach Betragsaenderung eines gedruckten Liefer-Bons:

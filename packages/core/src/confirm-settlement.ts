@@ -1,11 +1,12 @@
-import { appendOrderEvent, pgError, sql, type Tx } from '@fluvo/db';
+import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
   ConfirmSettlementInputSchema,
   type ConfirmSettlementInput,
   type ConfirmSettlementResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
 import { hasCashDiscrepancy } from './settlement-rules.js';
+import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
 // Kern-Befehl `confirmSettlement` (AP-024, Plan B4; FA-16 Schritt a/5/5a/5c, ADR 0023 Punkt 3/7). Die
 // Inhaber-Bestaetigung ist ein GETRENNTER append-only Fakt in EINER Transaktion:
@@ -22,7 +23,6 @@ import { hasCashDiscrepancy } from './settlement-rules.js';
 //     Vergleichslogik aufgeloest (Review 4). Danach Ereignis `counter.settlement_confirmed` (`order_id`
 //     null, Payload personenfrei — NIE `comment`/`discrepancy_reason`). `changed:true`.
 
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 const CONFIRMATION_UNIQUE = 'cash_settlement_confirmations_tenant_settlement_uq';
 
 type SettlementRow = {
@@ -121,8 +121,7 @@ export async function confirmSettlement(
       `);
     });
   } catch (error) {
-    const { code, constraint } = pgError(error);
-    if (code === '23505' && constraint === CONFIRMATION_UNIQUE) {
+    if (isUniqueViolation(error, CONFIRMATION_UNIQUE)) {
       const raced = await findExisting();
       if (raced === undefined) {
         throw new Error('confirmSettlement: Unique-Kollision, aber keine Bestaetigung gefunden');
@@ -145,9 +144,7 @@ export async function confirmSettlement(
       reported_cash_cents: Number(settlement.reported_cash_cents),
     },
   });
-  if (event.status !== 'recorded') {
-    throw new Error('confirmSettlement: Bestaetigungs-Ereignis wurde nicht neu aufgezeichnet');
-  }
+  assertRecorded(event, 'confirmSettlement: Bestaetigungs-Ereignis wurde nicht neu aufgezeichnet');
 
   return {
     ok: true,

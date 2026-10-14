@@ -1,11 +1,11 @@
-import { appendOrderEvent, hashAuthToken, pgError, sql, withTenant } from '@fluvo/db';
+import { appendOrderEvent, hashAuthToken, sql, withTenant } from '@fluvo/db';
 import {
   CreateInvitationInputSchema,
   type CreateInvitationInput,
   type CreateInvitationResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
-import type { RandomBytes } from './pin-hash.js';
+import type { Clock, IdSource, RandomBytes } from './deps.js';
+import { isUniqueViolation, TENANT } from './sql-helpers.js';
 
 // Kern-Befehl `createInvitation` (AP-027, Plan B2; ADR 0026 Teilentscheidung 3). Stellt eine einmalige,
 // ablaufende Einladung aus: erzeugt ein 32-Byte-Zufallstoken (`deps.randomBytes`), legt die
@@ -40,8 +40,6 @@ const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const DEFAULT_OWNER_DISPLAY_NAME = 'Inhaber';
 // Partieller Unique aus Migration 0009: hoechstens ein aktiver Inhaber je Tenant.
 const SINGLE_OWNER_UNIQUE = 'users_tenant_single_owner_uq';
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 
 type UserRow = { id: string; role: string; active: boolean };
 type InsertedRow = { id: string };
@@ -94,8 +92,7 @@ export async function createInvitation(
           `);
         });
       } catch (error) {
-        const { code, constraint } = pgError(error);
-        if (code === '23505' && constraint === SINGLE_OWNER_UNIQUE) {
+        if (isUniqueViolation(error, SINGLE_OWNER_UNIQUE)) {
           return { ok: false, error: 'owner_exists' };
         }
         throw error;

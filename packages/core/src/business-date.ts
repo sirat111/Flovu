@@ -46,3 +46,11 @@ export function businessDateFor(now: Date, timezone: string, cutoff = '04:00'): 
   if (localMinutes < cutoffAt) localDay -= MS_PER_DAY;
   return new Date(localDay).toISOString().slice(0, 10);
 }
+
+// Geschaeftstag einer Tresen-Schicht (AP-024, Plan B1; FA-19, ADR 0023 Punkt 9): eine Schicht zaehlt zum
+// Geschaeftstag ihres BEGINNS — identische Tagesgrenzen-Logik wie `businessDateFor`. Eigener, benannter
+// Name, damit der Schicht→Geschaeftstag-Schnitt an EINER Stelle sichtbar ist und der K6-Vorbehalt
+// (schichtuebergreifende Tagesgrenze) hier haengt.
+export function shiftBusinessDate(startedAt: Date, timezone: string, cutoff = '04:00'): string {
+  return businessDateFor(startedAt, timezone, cutoff);
+}

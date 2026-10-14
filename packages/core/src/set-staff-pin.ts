@@ -4,8 +4,9 @@ import {
   type SetStaffPinInput,
   type SetStaffPinResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
-import { hashPin, type RandomBytes } from './pin-hash.js';
+import type { Clock, IdSource, RandomBytes } from './deps.js';
+import { hashPin } from './pin-hash.js';
+import { assertAffected } from './sql-helpers.js';
 
 // Kern-Befehl `setStaffPin` (AP-027, Plan B3; ADR 0026 Teilentscheidung 5). Setzt den PIN einer
 // `annahme`-Person neu (`users.pin_hash` per `hashPin`). Rechte-Guard: `role_of_caller === 'owner'`
@@ -42,11 +43,10 @@ export async function setStaffPin(
   const upd = await tx.execute(
     sql`update users set pin_hash = ${pinHash} where id = ${data.userId}`,
   );
-  if ((upd.rowCount ?? 0) === 0) {
-    throw new Error(
-      'setStaffPin: PIN-Aenderung trotz Zeilensperre ohne Wirkung (Invariante verletzt)',
-    );
-  }
+  assertAffected(
+    upd,
+    'setStaffPin: PIN-Aenderung trotz Zeilensperre ohne Wirkung (Invariante verletzt)',
+  );
 
   await appendOrderEvent(tx, {
     type: 'staff.pin_set',

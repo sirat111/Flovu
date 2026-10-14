@@ -6,6 +6,7 @@ import {
   type OrderEventType,
   type OrderStatus,
 } from '@fluvo/schemas';
+import { assertAffected, assertRecorded, TENANT } from './sql-helpers.js';
 
 // Gemeinsamer Schreibweg der Zustandsmaschine (AP-022, Plan B4): den Bestellstatus VORWAERTS setzen
 // und in DERSELBEN Transaktion genau ein Ereignis ins append-only Log schreiben. Von `advanceOrder`
@@ -15,18 +16,6 @@ import {
 // Die Bestellzeile ist vom Aufrufer bereits mit `select … for update` gesperrt; das UPDATE ist
 // bedingt (`where status = <from>`) als Tiefenverteidigung. 0 betroffene Zeilen trotz gehaltener
 // Sperre = verletzte Invariante → laut werfen (kein stilles Nichtstun).
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
-
-function rowCountOf(res: { readonly rowCount?: number | null }): number {
-  return res.rowCount ?? 0;
-}
-
-function assertAffected(count: number): void {
-  if (count === 0) {
-    throw new Error('Statuswechsel trotz Zeilensperre ohne Wirkung (Invariante verletzt)');
-  }
-}
 
 export interface TransitionWrite {
   readonly orderId: string;
@@ -51,7 +40,7 @@ export async function writeTransition(tx: Tx, w: TransitionWrite): Promise<void>
   const upd = await tx.execute(
     sql`update orders set status = ${w.to} where id = ${w.orderId} and status = ${w.from}`,
   );
-  assertAffected(rowCountOf(upd));
+  assertAffected(upd, 'Statuswechsel trotz Zeilensperre ohne Wirkung (Invariante verletzt)');
 
   // Freitext getrennt ablegen (Upsert: Mitnehmen ohne Angaben hat keine Kundendaten-Zeile → anlegen).
   if (w.note !== undefined) {
@@ -79,7 +68,5 @@ export async function writeTransition(tx: Tx, w: TransitionWrite): Promise<void>
   // sein. Ein `already_recorded` hiesse: der Kopf wandert, der Trail aber nicht — Kopf und Protokoll
   // liefen still auseinander. Das ist eine verletzte Invariante → laut werfen (symmetrisch zu
   // assertAffected), ohne Personendaten in der Meldung.
-  if (event.status !== 'recorded') {
-    throw new Error('Statuswechsel ohne neues Ereignis (already_recorded trotz Aenderung)');
-  }
+  assertRecorded(event, 'Statuswechsel ohne neues Ereignis (already_recorded trotz Aenderung)');
 }

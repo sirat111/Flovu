@@ -4,7 +4,8 @@ import {
   type DeactivateUserInput,
   type DeactivateUserResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
+import { assertAffected } from './sql-helpers.js';
 
 // Kern-Befehl `deactivateUser` (AP-027, Plan B3; ADR 0026 Teilentscheidung 5). Setzt `users.active =
 // false` (nie loeschen). Rechte-Guard: `role_of_caller === 'owner'` (sonst `forbidden`). Fremde/
@@ -49,11 +50,10 @@ export async function deactivateUser(
   const upd = await tx.execute(
     sql`update users set active = false where id = ${data.userId} and active = true`,
   );
-  if ((upd.rowCount ?? 0) === 0) {
-    throw new Error(
-      'deactivateUser: Deaktivierung trotz Zeilensperre ohne Wirkung (Invariante verletzt)',
-    );
-  }
+  assertAffected(
+    upd,
+    'deactivateUser: Deaktivierung trotz Zeilensperre ohne Wirkung (Invariante verletzt)',
+  );
 
   await appendOrderEvent(tx, {
     type: 'staff.deactivated',

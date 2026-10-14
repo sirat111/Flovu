@@ -8,7 +8,8 @@
 // importiertes Modul den Pool kuenftig schon zur Importzeit, laeuft dieser Test still mit Pool 1.
 process.env['FLUVO_PG_POOL_MAX'] = '2';
 
-import { advanceOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import { advanceOrder, createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

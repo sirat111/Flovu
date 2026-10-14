@@ -4,7 +4,8 @@ import {
   type RevokeDeviceInput,
   type RevokeDeviceResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
+import { assertAffected } from './sql-helpers.js';
 
 // Kern-Befehl `revokeDevice` (AP-027, Plan B3; ADR 0026 Teilentscheidung 5). Setzt `devices.revoked_at =
 // now` (hereingereichte Uhr). Rechte-Guard: `role_of_caller === 'owner'` (sonst `forbidden`). Fremdes/
@@ -37,9 +38,10 @@ export async function revokeDevice(
     update devices set revoked_at = ${deps.now()}::timestamptz
      where id = ${data.deviceId} and revoked_at is null
   `);
-  if ((upd.rowCount ?? 0) === 0) {
-    throw new Error('revokeDevice: Widerruf trotz Zeilensperre ohne Wirkung (Invariante verletzt)');
-  }
+  assertAffected(
+    upd,
+    'revokeDevice: Widerruf trotz Zeilensperre ohne Wirkung (Invariante verletzt)',
+  );
 
   await appendOrderEvent(tx, {
     type: 'device.revoked',

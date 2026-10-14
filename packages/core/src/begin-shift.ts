@@ -1,7 +1,8 @@
-import { pgError, sql, type Tx } from '@fluvo/db';
+import { sql, type Tx } from '@fluvo/db';
 import { BeginShiftInputSchema, type BeginShiftInput, type BeginShiftResult } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
-import { shiftBusinessDate } from './shift-business-date.js';
+import type { Clock, IdSource } from './deps.js';
+import { shiftBusinessDate } from './business-date.js';
+import { isUniqueViolation, TENANT } from './sql-helpers.js';
 
 // Kern-Befehl `beginShift` (AP-024, Plan B1; FA-19, K5 `staff_shifts`, ADR 0023 Punkt 9/10). Eroeffnet
 // eine offene Schicht fuer eine Person (ID), optional an einem Geraet, OHNE PIN/Geraete-Bindung
@@ -16,7 +17,6 @@ import { shiftBusinessDate } from './shift-business-date.js';
 // `(tenant_id, user_id) WHERE status = 'open'`): ein zweiter `beginShift` fuer denselben `user_id` gibt
 // die bestehende offene Schicht mit `changed:false` zurueck. Vorabpruefung + SAVEPOINT gegen das Rennen.
 
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 const OPEN_SHIFT_UNIQUE = 'staff_shifts_tenant_user_open_uq';
 
 type OpenShiftRow = { id: string; business_date: string };
@@ -77,8 +77,7 @@ export async function beginShift(
       };
     });
   } catch (error) {
-    const { code, constraint } = pgError(error);
-    if (code === '23505' && constraint === OPEN_SHIFT_UNIQUE) {
+    if (isUniqueViolation(error, OPEN_SHIFT_UNIQUE)) {
       const raced = await findOpen();
       if (raced === undefined) {
         throw new Error('beginShift: Unique-Kollision, aber keine offene Schicht gefunden');

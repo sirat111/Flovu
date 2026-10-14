@@ -1,4 +1,5 @@
 import { scrypt, timingSafeEqual } from 'node:crypto';
+import type { RandomBytes } from './deps.js';
 
 // Reine PIN-Helfer (AP-026, Plan B3; ADR 0025 Punkt 3). `hashPin`/`verifyPin` kapseln das
 // PIN-Hashing mit Node-eingebautem `crypto.scrypt` und einem zufaelligen Salt JE PIN (keine neue
@@ -9,12 +10,6 @@ import { scrypt, timingSafeEqual } from 'node:crypto';
 // Die eigentliche Absicherung eines 4–6-stelligen PINs leisten Sperre (5 Versuche / 5 min) und
 // Gerätebindung, nicht die KDF-Haerte — die Kosten sind deshalb moderat gewaehlt, damit die Anmeldung am
 // Tresen nicht spuerbar bremst.
-
-// Hereingereichte Zufallsquelle (wie `Clock`/`IdSource` fuer Uhr/ID). Node `crypto.randomBytes` erfuellt
-// diese Form; im Test wird sie deterministisch ersetzt.
-export interface RandomBytes {
-  randomBytes(size: number): Buffer;
-}
 
 // Benannte Kostenparameter (scrypt): N = CPU-/Speicherkosten (2^14), r = Blockgroesse, p = Parallelitaet.
 // Speicherbedarf ≈ 128 · N · r = 16 MiB — unter Nodes Standard-`maxmem` (32 MiB).

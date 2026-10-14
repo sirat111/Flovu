@@ -14,8 +14,9 @@ import {
 } from '@fluvo/schemas';
 import { randomBytes as nodeRandomBytes } from 'node:crypto';
 import { beginShift } from './begin-shift.js';
-import type { Clock, IdSource } from './menu-item-commands.js';
-import { hashPin, verifyPin, type RandomBytes } from './pin-hash.js';
+import type { Clock, IdSource, RandomBytes } from './deps.js';
+import { hashPin, verifyPin } from './pin-hash.js';
+import { TENANT } from './sql-helpers.js';
 
 // Anmelde-Befehl `signIn` (AP-026, Plan B3; FA-19, ADR 0025 Punkt 3/4/5/6/8). Ablauf:
 //  1. Geraete-Token tenant-agnostisch aufloesen (`resolveDeviceByToken`) → sonst `device_unknown`
@@ -41,8 +42,6 @@ const LOCK_DURATION_MS = 5 * 60 * 1000;
 const SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000;
 // 256 Bit Zufall, base64url (ADR 0025 Punkt 1/2).
 const SESSION_TOKEN_BYTES = 32;
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 
 type LockRow = { subject_kind: string };
 type UserRow = { role: string; pin_hash: string | null; active: boolean };

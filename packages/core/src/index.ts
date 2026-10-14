@@ -27,12 +27,13 @@ export {
   listMenuForOrdering,
   type MenuItemCommandResult,
   type OrderableMenuItem,
-  type Clock,
-  type IdSource,
 } from './menu-item-commands.js';
 
+// Hereingereichte Abhaengigkeiten der Kern-Befehle (Uhr, ID-Erzeuger, Zufall)
+export type { Clock, IdSource, RandomBytes } from './deps.js';
+
 // AP-019 — reine Logik der Bestellung
-export { businessDateFor } from './business-date.js';
+export { businessDateFor, shiftBusinessDate } from './business-date.js';
 export { requireContactName } from './contact-name-rule.js';
 export {
   freezeOrderLines,
@@ -64,27 +65,14 @@ export { mayCancel, type CancelRight, type CancelRightInput } from './cancel-rig
 export { checkEndReason, type EndReasonCheck, type EndReasonInput } from './end-reason-rule.js';
 export { advanceOrder } from './advance-order.js';
 export { cancelOrder } from './cancel-order.js';
-export type {
-  AdvanceOrderInput,
-  AdvanceOrderResult,
-  CancelOrderInput,
-  CancelOrderResult,
-} from '@fluvo/schemas';
 
 // AP-023 — Bestellung aendern (Fassungen, Bestellartwechsel), Aenderungs-Recht und Nachdruck-Entscheidung
 export { mayAmend, type AmendRight, type AmendRightInput } from './amend-right.js';
 export { amendOrder } from './amend-order.js';
 export { recordReprintDecision } from './record-reprint-decision.js';
-export type {
-  AmendOrderInput,
-  AmendOrderResult,
-  ReprintDecisionInput,
-  ReprintDecisionResult,
-} from '@fluvo/schemas';
 
 // AP-024 — Abschluss je Mitarbeiter und Tagesabschluss (Tresen): reine Regeln und Kern-Befehle
 export { hasCashDiscrepancy } from './settlement-rules.js';
-export { shiftBusinessDate } from './shift-business-date.js';
 export { closingLockKey } from './closing-lock.js';
 export { beginShift } from './begin-shift.js';
 export { recordCollection } from './record-collection.js';
@@ -93,17 +81,10 @@ export { confirmSettlement } from './confirm-settlement.js';
 export { closeBusinessDay } from './close-business-day.js';
 export { listUnclosedBusinessDays, countEndReasonsByActor } from './business-day-reads.js';
 // AP-026 — HTTP-Grenze: Geraeteregistrierung, PIN-Anmeldung/Abmeldung, PIN-Helfer (B2/B3)
-export { hashPin, verifyPin, type RandomBytes } from './pin-hash.js';
+export { hashPin, verifyPin } from './pin-hash.js';
 export { registerDevice } from './register-device.js';
 export { signIn } from './sign-in.js';
 export { signOut } from './sign-out.js';
-export type {
-  RegisterDeviceInput,
-  RegisterDeviceResult,
-  SignInInput,
-  SignInResult,
-  SignOutResult,
-} from '@fluvo/schemas';
 
 // AP-027 — Inhaber-Zugang per Einladung und regulaere Geraete-/Personenverwaltung (B2/B3)
 export { createInvitation } from './create-invitation.js';
@@ -112,43 +93,3 @@ export { createStaffUser } from './create-staff-user.js';
 export { setStaffPin } from './set-staff-pin.js';
 export { deactivateUser } from './deactivate-user.js';
 export { revokeDevice } from './revoke-device.js';
-export type {
-  CreateInvitationInput,
-  CreateInvitationResult,
-  RedeemInvitationInput,
-  RedeemInvitationResult,
-  CreateStaffUserInput,
-  CreateStaffUserResult,
-  SetStaffPinInput,
-  SetStaffPinResult,
-  DeactivateUserInput,
-  DeactivateUserResult,
-  RevokeDeviceInput,
-  RevokeDeviceResult,
-} from '@fluvo/schemas';
-
-export type {
-  BeginShiftInput,
-  BeginShiftResult,
-  RecordCollectionInput,
-  RecordCollectionResult,
-  SettleShiftInput,
-  SettleShiftResult,
-  ConfirmSettlementInput,
-  ConfirmSettlementResult,
-  CloseBusinessDayInput,
-  CloseBusinessDayResult,
-  UnclosedBusinessDay,
-  EndReasonActorCount,
-} from '@fluvo/schemas';
-
-// Eingabe-Typen der Kern-Befehle stammen aus @fluvo/schemas (eine Definition je Datenform) und
-// werden hier zur Bequemlichkeit weitergereicht.
-export type {
-  CreateMenuItemInput,
-  MenuItemActionInput,
-  SetAvailabilityInput,
-  UpdateMenuItemInput,
-  CreateOrderInput,
-  CreateOrderResult,
-} from '@fluvo/schemas';

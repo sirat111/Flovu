@@ -6,7 +6,8 @@ import {
   type CloseBusinessDayResult,
 } from '@fluvo/schemas';
 import { closingLockKey } from './closing-lock.js';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
+import { assertRecorded, TENANT } from './sql-helpers.js';
 
 // Kern-Befehl `closeBusinessDay` (AP-024, Plan B5; FA-16 Schritt b, K3-T23/T24, ADR 0023 Punkt 5/6) in
 // EINER Transaktion:
@@ -24,8 +25,6 @@ import type { Clock, IdSource } from './menu-item-commands.js';
 //     `day_not_closable` mit den drei offenen Listen (reine IDs).
 //  6. INSERT `business_day_closings` + Ereignis `business_day.closed` (`order_id` null, Payload
 //     `{ business_date, closing_id }`). `changed:true`.
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 
 export async function closeBusinessDay(
   tx: Tx,
@@ -111,9 +110,7 @@ export async function closeBusinessDay(
     actor: data.actor,
     payload: { business_date: data.business_date, closing_id: closingId },
   });
-  if (event.status !== 'recorded') {
-    throw new Error('closeBusinessDay: business_day.closed wurde nicht neu aufgezeichnet');
-  }
+  assertRecorded(event, 'closeBusinessDay: business_day.closed wurde nicht neu aufgezeichnet');
 
   return { ok: true, business_date: data.business_date, closing_id: closingId, changed: true };
 }

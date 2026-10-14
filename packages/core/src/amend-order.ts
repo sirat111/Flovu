@@ -15,7 +15,7 @@ import {
 import { mayAmend } from './amend-right.js';
 import { cashCollectionExists } from './collection-fact.js';
 import { resolveDeliveryTerms } from './delivery-terms.js';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
 import { resolveOrderLines } from './order-lines.js';
 import {
   applyDeliveryFee,
@@ -23,6 +23,7 @@ import {
   freezeOrderLines,
   type FrozenOrder,
 } from './order-pricing.js';
+import { assertAffected, assertRecorded, TENANT } from './sql-helpers.js';
 
 // Kern-Befehl `amendOrder` (AP-023, Plan B4/B5; FA-11, K3 Runde 56/64, K5 Runde 57, ADR 0022). Aendert
 // Positionen und/oder die Bestellart einer offenen, unbezahlten Bestellung: der SERVER rechnet Summen,
@@ -47,8 +48,6 @@ import {
 //     `order.amended` (von/nach-Summe + von/nach-Fassung, personenfrei).
 //
 // Erwartbare Faelle sind typisierte Ergebnisse; geworfen wird nur Unerwartetes.
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 
 type OrderRow = {
   status: string;
@@ -193,17 +192,23 @@ async function deriveWarnings(
   if (row === undefined) throw new Error('amendOrder: Fassungszeile fehlt (Invariante)');
   // Abholung/Mitnehmen: keine Liefer-Warnung (kein Invariantenbruch).
   if (row.order_type !== 'delivery') return [];
-  if (row.delivery_zone_id === null) {
-    throw new Error('amendOrder: Lieferfassung ohne Zone (Invariante)');
-  }
+  const minOrderCents = await readZoneMinOrderCents(tx, row.delivery_zone_id);
+  return Number(row.subtotal_cents) < minOrderCents ? ['below_minimum_order'] : [];
+}
+
+// Mindestbestellwert der Zone einer bestehenden Lieferung, LIVE gelesen. Eine Lieferung ohne Zone oder
+// eine Zone ohne Mindestbestellwert ist eine verletzte Invariante (der zusammengesetzte FK
+// orders → delivery_zones schuetzt davor) → laut werfen. Meldungen personenfrei.
+async function readZoneMinOrderCents(tx: Tx, zoneId: string | null): Promise<number> {
+  if (zoneId === null) throw new Error('amendOrder: Lieferung ohne Zone (Invariante)');
   const zoneRes = await tx.execute<{ min_order_cents: string | number | null }>(
-    sql`select min_order_cents from delivery_zones where id = ${row.delivery_zone_id}`,
+    sql`select min_order_cents from delivery_zones where id = ${zoneId}`,
   );
   const minRaw = zoneRes.rows[0]?.min_order_cents;
   if (minRaw === null || minRaw === undefined) {
     throw new Error('amendOrder: Zone ohne Mindestbestellwert (Invariante)');
   }
-  return Number(row.subtotal_cents) < Number(minRaw) ? ['below_minimum_order'] : [];
+  return Number(minRaw);
 }
 
 // Lieferbedingungen (Zone/Gebuehr/Mindestwert) fuer die NEUE Bestellart; traegt die Projektionswerte
@@ -254,19 +259,11 @@ async function resolveDeliveryForAmend(
     // (die Adresse hat sich nicht geaendert ⇒ die Zone auch nicht; in dieser Scheibe bewusst, keine
     // Neuzuordnung ohne Adressaenderung). Nur der Mindestbestellwert wird fuer die Warnung LIVE aus der
     // Zone gelesen — ein geloeschte Zone waere eine Invariantenverletzung (der zusammengesetzte FK
-    // orders → delivery_zones schuetzt davor); der Wurf unten ist daher als „kann nicht eintreten"
-    // akzeptiert (Pruefrunde 1 SOLLTE 11/KANN 11).
+    // orders → delivery_zones schuetzt davor); der Wurf in `readZoneMinOrderCents` ist daher als „kann
+    // nicht eintreten" akzeptiert (Pruefrunde 1 SOLLTE 11/KANN 11).
     zoneId = current.delivery_zone_id;
     feeCents = current.delivery_fee_cents === null ? null : Number(current.delivery_fee_cents);
-    if (zoneId === null) throw new Error('amendOrder: Lieferbestellung ohne Zone (Invariante)');
-    const zoneRes = await tx.execute<{ min_order_cents: string | number | null }>(
-      sql`select min_order_cents from delivery_zones where id = ${zoneId}`,
-    );
-    const minRaw = zoneRes.rows[0]?.min_order_cents;
-    if (minRaw === null || minRaw === undefined) {
-      throw new Error('amendOrder: Zone ohne Mindestbestellwert (Invariante)');
-    }
-    minOrderCents = Number(minRaw);
+    minOrderCents = await readZoneMinOrderCents(tx, zoneId);
   }
 
   // Unterschreitung des Mindestbestellwerts (nur Warenwert, OHNE Gebuehr — FA-11-T18): WARNEN, aber
@@ -420,9 +417,7 @@ export async function amendOrder(
       delivery_zone_id = ${delivery.delivery_zone_id}
     where id = ${data.order_id} and status = ${from} and current_revision = ${currentRevision}
   `);
-  if ((upd.rowCount ?? 0) === 0) {
-    throw new Error('amendOrder: Kopf-UPDATE ohne Wirkung trotz Sperre (Invariante verletzt)');
-  }
+  assertAffected(upd, 'amendOrder: Kopf-UPDATE ohne Wirkung trotz Sperre (Invariante verletzt)');
 
   // Genau ein Ereignis, Payload personenfrei: nur Fassungen und von/nach-Summe ([FEST 7/8]).
   const event = await appendOrderEvent(tx, {
@@ -437,9 +432,7 @@ export async function amendOrder(
     },
     idempotency_key: data.idempotency_key,
   });
-  if (event.status !== 'recorded') {
-    throw new Error('amendOrder: order.amended wurde nicht neu aufgezeichnet');
-  }
+  assertRecorded(event, 'amendOrder: order.amended wurde nicht neu aufgezeichnet');
 
   const status: OrderStatus = from;
   return {

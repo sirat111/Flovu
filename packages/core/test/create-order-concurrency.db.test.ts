@@ -2,7 +2,8 @@
 // Transaktionen wirklich nebenlaeufig auf getrennten Verbindungen.
 process.env['FLUVO_PG_POOL_MAX'] = '4';
 
-import { createOrder, type CreateOrderResult } from '@fluvo/core';
+import { createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant, type Tx } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

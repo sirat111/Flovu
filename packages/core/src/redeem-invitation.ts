@@ -4,9 +4,10 @@ import {
   type RedeemInvitationInput,
   type RedeemInvitationResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
-import { hashPin, type RandomBytes } from './pin-hash.js';
+import type { Clock, IdSource, RandomBytes } from './deps.js';
+import { hashPin } from './pin-hash.js';
 import { insertDevice } from './register-device.js';
+import { assertAffected } from './sql-helpers.js';
 
 // Kern-Befehl `redeemInvitation` (AP-027, Plan B2; ADR 0026 Teilentscheidung 4). Loest den Token
 // tenant-agnostisch auf (`resolveInvitationByToken`) und fuehrt dann ATOMAR in EINER `withTenant`-
@@ -92,11 +93,10 @@ export async function redeemInvitation(
     const pinUpd = await tx.execute(
       sql`update users set pin_hash = ${pinHash} where id = ${found.user_id}`,
     );
-    if ((pinUpd.rowCount ?? 0) === 0) {
-      throw new Error(
-        'redeemInvitation: pin_hash konnte nicht gesetzt werden (Invariante verletzt)',
-      );
-    }
+    assertAffected(
+      pinUpd,
+      'redeemInvitation: pin_hash konnte nicht gesetzt werden (Invariante verletzt)',
+    );
 
     await appendOrderEvent(tx, {
       type: 'invitation.redeemed',

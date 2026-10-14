@@ -1,4 +1,4 @@
-import { appendOrderEvent, pgError, sql, type Tx } from '@fluvo/db';
+import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
   CreateOrderInputSchema,
   type CreateOrderInput,
@@ -8,7 +8,7 @@ import {
 import { businessDateFor } from './business-date.js';
 import { requireContactName } from './contact-name-rule.js';
 import { resolveDeliveryTerms, type DeliveryTerms } from './delivery-terms.js';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
 import { resolveOrderLines } from './order-lines.js';
 import {
   applyDeliveryFee,
@@ -16,6 +16,7 @@ import {
   freezeOrderLines,
   meetsMinimumOrder,
 } from './order-pricing.js';
+import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
 // Der EINE Eingang fuer Bestellungen ([FEST 3], AP-019, ADR 0020): Telefon-KI, Annahme von Hand und
 // spaeter die Website rufen denselben Befehl. `channel` wird nur gespeichert und ins Ereignis
@@ -42,8 +43,6 @@ import {
 // Ereignis-Payload oder Fehlermeldungen — die Lieferadresse steht ausschliesslich in
 // `order_customer_details.delivery_*`.
 
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
-const UNIQUE_VIOLATION = '23505';
 const IDEMPOTENCY_UNIQUE_CONSTRAINT = 'orders_tenant_idempotency_uq';
 
 // Type-Alias (nicht interface), damit der generische execute<…>-Constraint Record<string, unknown>
@@ -225,15 +224,12 @@ export async function createOrder(
       // Heute unerreichbar (ohne idempotency_key am Ereignis gibt es kein `already_recorded`); schuetzt
       // davor, dass eine kuenftige Idempotenz am Ereignis eine neue Bestellung ohne eigenes
       // `order.created` stillschweigend durchwinkt.
-      if (event.status !== 'recorded') {
-        throw new Error('createOrder: order.created wurde nicht neu aufgezeichnet');
-      }
+      assertRecorded(event, 'createOrder: order.created wurde nicht neu aufgezeichnet');
 
       return { ok: true, order_id: orderId, order_number: orderNumber, status: 'received' };
     });
   } catch (error) {
-    const { code, constraint } = pgError(error);
-    if (code === UNIQUE_VIOLATION && constraint === IDEMPOTENCY_UNIQUE_CONSTRAINT) {
+    if (isUniqueViolation(error, IDEMPOTENCY_UNIQUE_CONSTRAINT)) {
       const winner = await findByIdempotencyKey(tx, data.idempotency_key);
       if (winner === undefined) {
         throw new Error('createOrder: Idempotenz-Kollision, aber Bestellung nicht gefunden');
