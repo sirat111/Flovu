@@ -7,16 +7,6 @@ import { TaxRateSchema } from './tax-rate.js';
 // snake_case wie DB-Spalten und die uebrigen Schemas. `.strict()` an jeder Form — keine stillen
 // Extra-Daten. Zeitpunkte als ISO-String in UTC.
 
-// Die eine Karte je Tenant ([FEST 3]); `version` ist die Cache-Marke fuer Voice-Prompt/Offline.
-export const MenuSchema = z
-  .object({
-    id: z.uuid(),
-    version: z.number().int().positive(),
-    updated_at: z.iso.datetime(),
-  })
-  .strict();
-export type Menu = z.infer<typeof MenuSchema>;
-
 export const MenuCategorySchema = z
   .object({
     id: z.uuid(),

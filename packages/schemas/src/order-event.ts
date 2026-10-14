@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
+import { IdempotencyKeySchema } from './idempotency-key.js';
 
 // Ereignisart im unveraenderlichen Event-Log. Die Union waechst je Scheibe; sie ist der Grenzschutz
 // gegen unbekannte Arten (String-Literal-Union aus dem Schema, kein enum).
@@ -67,7 +68,7 @@ export const OrderEventInputSchema = z
     order_id: z.uuid().optional(),
     actor: ActorSchema,
     payload: z.record(z.string(), z.unknown()).optional(),
-    idempotency_key: z.string().min(1).optional(),
+    idempotency_key: IdempotencyKeySchema.optional(),
   })
   // .strict(): unbekannte Felder werden abgelehnt (volle Validierung der gesamten Eingabe an der Grenze).
   .strict();

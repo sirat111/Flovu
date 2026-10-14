@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
-import { IDEMPOTENCY_KEY_PATTERN, MAX_IDEMPOTENCY_KEY_LENGTH } from './create-order.js';
+import { IdempotencyKeySchema } from './idempotency-key.js';
 import { NonNegativeCentsSchema } from './money.js';
 
 // Eingabe/Ergebnis des Kern-Befehls `recordReprintDecision` (AP-023, Plan B1/B6; FA-11 Runde 64,
@@ -26,11 +26,7 @@ export const ReprintDecisionInputSchema = z
     from_total_cents: NonNegativeCentsSchema,
     // Pflicht (schreibender Befehl, Pruefrunde 1 SOLLTE 4): doppelte Zustellung derselben Wahl → ein
     // Ereignis. Ohne Schluessel greift die versprochene Idempotenz nicht.
-    idempotency_key: z
-      .string()
-      .min(1)
-      .max(MAX_IDEMPOTENCY_KEY_LENGTH)
-      .regex(IDEMPOTENCY_KEY_PATTERN),
+    idempotency_key: IdempotencyKeySchema,
   })
   .strict();
 export type ReprintDecisionInput = z.infer<typeof ReprintDecisionInputSchema>;
@@ -40,15 +36,16 @@ export type ReprintDecisionInput = z.infer<typeof ReprintDecisionInputSchema>;
 export const ReprintDecisionErrorSchema = z.enum(['not_found', 'invalid_input']);
 export type ReprintDecisionError = z.infer<typeof ReprintDecisionErrorSchema>;
 
-export type ReprintDecisionResult =
-  | { readonly ok: true; readonly changed: boolean }
-  | { readonly ok: false; readonly error: ReprintDecisionError };
-
-const ReprintDecisionOkSchema = z.object({ ok: z.literal(true), changed: z.boolean() }).strict();
+const ReprintDecisionOkSchema = z
+  .object({ ok: z.literal(true), changed: z.boolean() })
+  .strict()
+  .readonly();
 const ReprintDecisionErrSchema = z
   .object({ ok: z.literal(false), error: ReprintDecisionErrorSchema })
-  .strict();
+  .strict()
+  .readonly();
 export const ReprintDecisionResultSchema = z.union([
   ReprintDecisionOkSchema,
   ReprintDecisionErrSchema,
 ]);
+export type ReprintDecisionResult = z.infer<typeof ReprintDecisionResultSchema>;

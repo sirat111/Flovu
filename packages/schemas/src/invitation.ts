@@ -10,22 +10,3 @@ import { z } from 'zod';
 // dem Schema, kein DB-enum (Muster `order_status`/`users.role`).
 export const InvitationPurposeSchema = z.enum(['owner_setup', 'owner_reset']);
 export type InvitationPurpose = z.infer<typeof InvitationPurposeSchema>;
-
-// Datenform einer `invitations`-Zeile (K5-Ausschnitt AP-027). `used_at` ist append-artig: von null auf
-// einen Zeitstempel, nie zurueck (einmaliges Einlösen). `created_by` ist der Audit-Akteur als reine ID
-// (`operator` oder `user:<uuid>`) oder null (Erst-Einladung vor jeder Inhaber-Sitzung). KEIN Klartext-
-// Token in dieser Datenform.
-export const InvitationSchema = z
-  .object({
-    id: z.uuid(),
-    tenant_id: z.uuid(),
-    purpose: InvitationPurposeSchema,
-    user_id: z.uuid(),
-    token_hash: z.string().min(1),
-    expires_at: z.iso.datetime(),
-    used_at: z.iso.datetime().nullable(),
-    created_by: z.string().min(1).nullable(),
-    created_at: z.iso.datetime(),
-  })
-  .strict();
-export type Invitation = z.infer<typeof InvitationSchema>;

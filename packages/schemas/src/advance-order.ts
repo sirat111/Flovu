@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
-import { IDEMPOTENCY_KEY_PATTERN, MAX_IDEMPOTENCY_KEY_LENGTH } from './create-order.js';
+import { IdempotencyKeySchema } from './idempotency-key.js';
 import { MAX_END_REASON_NOTE_LENGTH } from './order-end-reason.js';
 import { OrderStatusSchema } from './order-status.js';
 import { UserRoleSchema } from './user-role.js';
@@ -15,12 +15,7 @@ const AdvanceOrderBaseShape = {
   order_id: z.uuid(),
   role: UserRoleSchema,
   actor: ActorSchema,
-  idempotency_key: z
-    .string()
-    .min(1)
-    .max(MAX_IDEMPOTENCY_KEY_LENGTH)
-    .regex(IDEMPOTENCY_KEY_PATTERN)
-    .optional(),
+  idempotency_key: IdempotencyKeySchema.optional(),
 } as const;
 
 // Die drei Glieder sind paketintern exportiert (nicht ueber index.ts), damit `http/` daraus die engere

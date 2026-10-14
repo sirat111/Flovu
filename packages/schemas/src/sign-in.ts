@@ -43,8 +43,7 @@ export type SignInResult = z.infer<typeof SignInResultSchema>;
 
 // Abmelden (AP-026, Plan B3): beendet die Sitzung zum Token mit `end_reason = 'signed_out'`. Ein
 // unbekanntes/bereits beendetes Token → `session_unknown` (typisiert, nie geworfen).
-export const SignOutReasonSchema = z.enum(['session_unknown']);
-export type SignOutReason = z.infer<typeof SignOutReasonSchema>;
+const SignOutReasonSchema = z.enum(['session_unknown']);
 
 const SignOutOkSchema = z.object({ ok: z.literal(true), changed: z.boolean() }).strict();
 const SignOutErrSchema = z.object({ ok: z.literal(false), reason: SignOutReasonSchema }).strict();

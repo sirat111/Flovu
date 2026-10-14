@@ -5,6 +5,6 @@
 //
 // Liegt unter `__fixtures__/` und wird von `pnpm depcruise` per `--exclude __fixtures__` nicht
 // mitgeprueft; nur der Test `packages/db/test/core-db-layering.test.ts` cruist diese Datei gezielt.
-import { packageName } from '@fluvo/core';
+import { businessDateFor } from '@fluvo/core';
 
-export const probe = packageName;
+export const probe = businessDateFor;

@@ -1,13 +1,9 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
-import {
-  CreateOrderItemSchema,
-  IDEMPOTENCY_KEY_PATTERN,
-  MAX_IDEMPOTENCY_KEY_LENGTH,
-  MAX_ORDER_POSITIONS,
-} from './create-order.js';
+import { CreateOrderItemSchema, MAX_ORDER_POSITIONS } from './create-order.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
-import { OrderStatusSchema, type OrderStatus } from './order-status.js';
+import { IdempotencyKeySchema } from './idempotency-key.js';
+import { OrderStatusSchema } from './order-status.js';
 import { UserRoleSchema } from './user-role.js';
 
 // Eingabe/Ergebnis des Kern-Befehls `amendOrder` (AP-023, Plan B1; FA-11, K3 Runde 56/64, K5 Runde 57,
@@ -34,7 +30,7 @@ const AmendOrderBaseShape = {
   // Punkt 5). Nicht streichen (Pruefrunde 1 SOLLTE 6).
   role: UserRoleSchema,
   actor: ActorSchema,
-  idempotency_key: z.string().min(1).max(MAX_IDEMPOTENCY_KEY_LENGTH).regex(IDEMPOTENCY_KEY_PATTERN),
+  idempotency_key: IdempotencyKeySchema,
   // Neue Positions-Fassung (dieselbe Form wie createOrder). Optional: ein reiner Bestellartwechsel
   // kopiert die bestehenden Positionen (ADR 0022 Punkt 8). `.readonly()` wie bei createOrder.
   items: z.array(CreateOrderItemSchema).min(1).max(MAX_ORDER_POSITIONS).readonly().optional(),
@@ -90,18 +86,8 @@ export type AmendOrderWarning = z.infer<typeof AmendOrderWarningSchema>;
 
 // Erfolg traegt die neue gueltige Fassung (`revision` = `orders.current_revision`), den (unveraenderten)
 // Status, `changed` (Idempotenz: gleicher Schluessel erneut → `changed:false`, keine zweite Fassung,
-// kein zweites Ereignis) und die Warnungen. Fehler als typisiertes Ergebnis.
-export type AmendOrderResult =
-  | {
-      readonly ok: true;
-      readonly order_id: string;
-      readonly revision: number;
-      readonly status: OrderStatus;
-      readonly changed: boolean;
-      readonly warnings: readonly AmendOrderWarning[];
-    }
-  | { readonly ok: false; readonly error: AmendOrderError };
-
+// kein zweites Ereignis) und die Warnungen. Fehler als typisiertes Ergebnis. `.readonly()`: der Befehl
+// gibt ein unveraenderliches Ergebnis zurueck (Typ per z.infer, eine Definition je Datenform).
 const AmendOrderOkSchema = z
   .object({
     ok: z.literal(true),
@@ -109,10 +95,13 @@ const AmendOrderOkSchema = z
     revision: z.number().int().positive(),
     status: OrderStatusSchema,
     changed: z.boolean(),
-    warnings: z.array(AmendOrderWarningSchema),
+    warnings: z.array(AmendOrderWarningSchema).readonly(),
   })
-  .strict();
+  .strict()
+  .readonly();
 const AmendOrderErrSchema = z
   .object({ ok: z.literal(false), error: AmendOrderErrorSchema })
-  .strict();
+  .strict()
+  .readonly();
 export const AmendOrderResultSchema = z.union([AmendOrderOkSchema, AmendOrderErrSchema]);
+export type AmendOrderResult = z.infer<typeof AmendOrderResultSchema>;

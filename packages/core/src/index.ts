@@ -1,6 +1,5 @@
 // Fachkern von fluvo. Reine Rechenkerne (DB-frei) und orchestrierende Kern-Befehle (mit
 // hereingereichtem tx/Uhr/ID-Erzeuger, ADR 0020).
-export const packageName = '@fluvo/core';
 
 // AP-018 — reine Rechenkerne
 export {

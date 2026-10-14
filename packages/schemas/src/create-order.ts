@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
+import { IdempotencyKeySchema } from './idempotency-key.js';
 import { ChannelSchema } from './order-type.js';
 
 // Eingabe des Kern-Befehls `createOrder` (AP-019, Plan B1; AP-020 erweitert um `delivery`). Eine
@@ -20,15 +21,11 @@ export const MAX_ORDER_POSITIONS = 50;
 export const MAX_POSITION_QUANTITY = 99;
 // Hoechstzahl bepreister Extras je Position (Sirat 2026-10-07, AP-021). Schutz gegen Tippfehler/KI-
 // Fehlgriff, nicht gegen Betrug; der Server loest je Extra den Aufpreis der gewaehlten Variante auf.
-export const MAX_POSITION_OPTIONS = 10;
+const MAX_POSITION_OPTIONS = 10;
 
-// Obergrenzen der Textfelder (Pruefrunde 1). Der Idempotenz-Schluessel ist eine technische Kennung
-// (Anruf-ID, Geraete-ID + Zaehler), nie Rufnummer oder Freitext: Der enge Zeichensatz macht das
-// unmoeglich (ein `+` oder Leerzeichen wird abgelehnt) — er landet im Unique-Index und im Ereignis-
-// Umfeld, muss also personenfrei bleiben (security.md). Die Laengen begrenzen den Index und die
-// Klasse-a-Spalten gegen Aufblaehung durch die KI oder einen fehlerhaften Aufrufer.
-export const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
-export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
+// Obergrenzen der Textfelder (Pruefrunde 1); die des Idempotenz-Schluessels steht in idempotency-key.ts.
+// Die Laengen begrenzen die Klasse-a-Spalten gegen Aufblaehung durch die KI oder einen fehlerhaften
+// Aufrufer.
 export const MAX_CONTACT_NAME_LENGTH = 100;
 export const MAX_CONTACT_PHONE_LENGTH = 50;
 export const MAX_NOTE_LENGTH = 500;
@@ -58,17 +55,13 @@ const CreateOrderItemSchema = z
 export { CreateOrderItemSchema };
 export type CreateOrderItem = z.infer<typeof CreateOrderItemSchema>;
 
-// Bestellarten, die `createOrder` in dieser Scheibe annimmt (AP-020: alle drei; „Hier essen" ist im
-// Piloten gestrichen, ADR 0010). Bleibt exportiert, weil AP-019 es als eigenen Wert eingefuehrt hat.
-export const CreateOrderTypeSchema = z.enum(['delivery', 'pickup', 'takeaway']);
-
 // Gemeinsame Felder aller Bestellarten — einmal definiert, je Variante erweitert (architect-
 // Entscheidung 7: diskriminierte Union statt superRefine).
 const CreateOrderBaseShape = {
   channel: ChannelSchema,
   actor: ActorSchema,
   // Idempotenz je Tenant (FA-01 13a): gleicher Schluessel → dieselbe Bestellung, „erster gewinnt".
-  idempotency_key: z.string().min(1).max(MAX_IDEMPOTENCY_KEY_LENGTH).regex(IDEMPOTENCY_KEY_PATTERN),
+  idempotency_key: IdempotencyKeySchema,
   // `.readonly()`: der Befehl aendert die Eingabe nie; so sind auch `as const`-Eingaben (readonly
   // Tupel) der Aufrufer zuweisbar.
   items: z.array(CreateOrderItemSchema).min(1).max(MAX_ORDER_POSITIONS).readonly(),
@@ -130,12 +123,21 @@ export const CreateOrderErrorSchema = z.enum([
 ]);
 export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
 
-export type CreateOrderResult =
-  | {
-      readonly ok: true;
-      readonly order_id: string;
-      readonly order_number: string;
-      // In dieser Scheibe ist `received` der einzige erreichbare Zustand (K3).
-      readonly status: 'received';
-    }
-  | { readonly ok: false; readonly error: CreateOrderError };
+// Ergebnis als Schema, Typ per z.infer (eine Definition je Datenform). `.readonly()`: der Befehl gibt
+// ein unveraenderliches Ergebnis zurueck.
+const CreateOrderOkSchema = z
+  .object({
+    ok: z.literal(true),
+    order_id: z.uuid(),
+    order_number: z.string(),
+    // In dieser Scheibe ist `received` der einzige erreichbare Zustand (K3).
+    status: z.literal('received'),
+  })
+  .strict()
+  .readonly();
+const CreateOrderErrSchema = z
+  .object({ ok: z.literal(false), error: CreateOrderErrorSchema })
+  .strict()
+  .readonly();
+const CreateOrderResultSchema = z.union([CreateOrderOkSchema, CreateOrderErrSchema]);
+export type CreateOrderResult = z.infer<typeof CreateOrderResultSchema>;

@@ -2,6 +2,7 @@ import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
   AmendOrderInputSchema,
   OrderStatusSchema,
+  OrderTypeSchema,
   TaxRateSchema,
   type AmendOrderInput,
   type AmendOrderResult,
@@ -9,6 +10,7 @@ import {
   type CreateOrderItem,
   type DeliveryAddress,
   type OrderStatus,
+  type OrderType,
 } from '@fluvo/schemas';
 import { mayAmend } from './amend-right.js';
 import { cashCollectionExists } from './collection-fact.js';
@@ -48,8 +50,6 @@ import {
 
 const TENANT = sql`current_setting('app.tenant_id')::uuid`;
 
-type OrderTypeValue = 'delivery' | 'pickup' | 'takeaway';
-
 type OrderRow = {
   status: string;
   current_revision: string | number;
@@ -85,12 +85,6 @@ type LineToWrite = {
 };
 
 type Rejected = Extract<AmendOrderResult, { ok: false }>;
-
-// Die Spalte traegt den CHECK auf die Literal-Werte; parse verengt den Typ ohne `as`-Cast.
-function parseOrderType(value: string): OrderTypeValue {
-  if (value === 'delivery' || value === 'pickup' || value === 'takeaway') return value;
-  throw new Error('amendOrder: unbekannte Bestellart am Kopf');
-}
 
 // Liest die Positionen der gueltigen Fassung (reiner Bestellartwechsel: Positionen werden kopiert).
 async function readRevisionLines(
@@ -215,7 +209,7 @@ async function deriveWarnings(
 // Lieferbedingungen (Zone/Gebuehr/Mindestwert) fuer die NEUE Bestellart; traegt die Projektionswerte
 // fuer den Kopf und etwaige Warnungen. Nicht-Lieferung → keine Gebuehr/Zone.
 type DeliveryOutcome = {
-  readonly order_type: OrderTypeValue;
+  readonly order_type: OrderType;
   readonly delivery_zone_id: string | null;
   readonly delivery_fee_cents: number | null;
   readonly total_cents: number;
@@ -224,7 +218,7 @@ type DeliveryOutcome = {
 
 async function resolveDeliveryForAmend(
   tx: Tx,
-  newType: OrderTypeValue,
+  newType: OrderType,
   newAddress: DeliveryAddress | undefined,
   current: OrderRow,
   subtotal: number,
@@ -297,8 +291,7 @@ export async function amendOrder(
   const data = parsed.data;
 
   // Optionale Felder einmal aus der Union herausziehen (Variante ohne Bestellartwechsel hat sie nicht).
-  const inputOrderType: OrderTypeValue | undefined =
-    'order_type' in data ? data.order_type : undefined;
+  const inputOrderType: OrderType | undefined = 'order_type' in data ? data.order_type : undefined;
   const inputAddress: DeliveryAddress | undefined =
     'delivery_address' in data ? data.delivery_address : undefined;
 
@@ -345,7 +338,7 @@ export async function amendOrder(
   const resolvedLines = await resolveAmendedLines(tx, data.order_id, data.items, currentRevision);
   if ('ok' in resolvedLines) return resolvedLines;
 
-  const newType: OrderTypeValue = inputOrderType ?? parseOrderType(order.order_type);
+  const newType: OrderType = inputOrderType ?? OrderTypeSchema.parse(order.order_type);
   const now = deps.now();
   const delivery = await resolveDeliveryForAmend(
     tx,

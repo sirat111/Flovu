@@ -1,5 +1,4 @@
 // Zentrale Datenformen (Zod). Eine Definition je Datenform; Typen per z.infer.
-export const packageName = '@fluvo/schemas';
 
 export { TenantSchema, type Tenant } from './tenant.js';
 export { ActorSchema, type Actor } from './actor.js';
@@ -19,12 +18,10 @@ export {
 // AP-018 — Speisekarte und Preisrechnung
 export { NonNegativeCentsSchema, type Cents } from './money.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
-export { PinSchema, PIN_PATTERN, type Pin } from './pin.js';
+export { PinSchema, type Pin } from './pin.js';
 export { TaxRateSchema, type TaxRate } from './tax-rate.js';
 export { AllergenSchema, type Allergen, AllergensSchema, type Allergens } from './allergen.js';
 export {
-  MenuSchema,
-  type Menu,
   MenuCategorySchema,
   type MenuCategory,
   MenuItemSchema,
@@ -69,13 +66,11 @@ export {
   CreateOrderInputSchema,
   type CreateOrderInput,
   type CreateOrderItem,
-  CreateOrderTypeSchema,
   CreateOrderErrorSchema,
   type CreateOrderError,
   type CreateOrderResult,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_QUANTITY,
-  MAX_POSITION_OPTIONS,
 } from './create-order.js';
 
 // AP-020 — Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
@@ -189,7 +184,7 @@ export {
   ConfirmSettlementResultSchema,
   type ConfirmSettlementResult,
 } from './confirm-settlement.js';
-export { BUSINESS_DATE_PATTERN, BusinessDateSchema, type BusinessDate } from './business-date.js';
+export { BusinessDateSchema, type BusinessDate } from './business-date.js';
 export {
   CloseBusinessDayInputSchema,
   type CloseBusinessDayInput,
@@ -207,13 +202,6 @@ export {
 
 // AP-026 — HTTP-Grenze: Geraete, Nutzer, Anmelde-Sitzung (B1–B3)
 export { DeviceKindSchema, type DeviceKind } from './device.js';
-export { UserSchema, type User } from './user.js';
-export {
-  AuthSessionEndReasonSchema,
-  type AuthSessionEndReason,
-  AuthAttemptSubjectKindSchema,
-  type AuthAttemptSubjectKind,
-} from './auth-session.js';
 export {
   RegisterDeviceInputSchema,
   type RegisterDeviceInput,
@@ -229,18 +217,11 @@ export {
   type SignInReason,
   SignInResultSchema,
   type SignInResult,
-  SignOutReasonSchema,
-  type SignOutReason,
   SignOutResultSchema,
   type SignOutResult,
 } from './sign-in.js';
 // AP-027 — Inhaber-Zugang per Einladung und regulaere Geraete-/Personenverwaltung (B1–B3)
-export {
-  InvitationPurposeSchema,
-  type InvitationPurpose,
-  InvitationSchema,
-  type Invitation,
-} from './invitation.js';
+export { InvitationPurposeSchema, type InvitationPurpose } from './invitation.js';
 export {
   SendInvitationInputSchema,
   type SendInvitationInput,

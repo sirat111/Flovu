@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
-import { IDEMPOTENCY_KEY_PATTERN, MAX_IDEMPOTENCY_KEY_LENGTH } from './create-order.js';
+import { IdempotencyKeySchema } from './idempotency-key.js';
 import { CancelReasonSchema, MAX_END_REASON_NOTE_LENGTH } from './order-end-reason.js';
 import { OrderStatusSchema } from './order-status.js';
 import { UserRoleSchema } from './user-role.js';
@@ -20,12 +20,7 @@ export const CancelOrderInputSchema = z
     actor: ActorSchema,
     reason: CancelReasonSchema,
     note: z.string().min(1).max(MAX_END_REASON_NOTE_LENGTH).optional(),
-    idempotency_key: z
-      .string()
-      .min(1)
-      .max(MAX_IDEMPOTENCY_KEY_LENGTH)
-      .regex(IDEMPOTENCY_KEY_PATTERN)
-      .optional(),
+    idempotency_key: IdempotencyKeySchema.optional(),
   })
   .strict();
 export type CancelOrderInput = z.infer<typeof CancelOrderInputSchema>;
