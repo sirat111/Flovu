@@ -1,11 +1,14 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { seedTenant } from './helpers/seed.js';
+import { seedUser } from './helpers/seed-auth.js';
 
 // AP-026, Plan B1 (ADR 0025 Punkt 7; [FEST 6/7/8]). Die vier Auth-Tabellen der HTTP-Grenze:
 //  - `users`         (Klasse a, Beschaeftigtendaten): RLS ENABLE+FORCE+Policy, unique (tenant_id, id);
-//                     Laufzeitrolle SELECT/INSERT + SPALTENBESCHRAENKTES UPDATE nur (pin_hash, active);
-//                     kein DELETE.
+//                     PARTIELLER unique `users_tenant_single_owner_uq` (genau ein aktiver owner je Tenant —
+//                     Sirat 2026-10-13, Migration 0009); Laufzeitrolle SELECT/INSERT + SPALTENBESCHRAENKTES
+//                     UPDATE nur (pin_hash, active); kein DELETE.
 //  - `devices`       (Klasse c): RLS; unique (tenant_id, id) UND GLOBAL unique auf `token_hash` (der
 //                     tenant-agnostische Lookup); SELECT/INSERT + UPDATE nur (revoked_at, last_seen_at).
 //  - `auth_sessions` (Klasse a, kurze Frist): RLS; unique (tenant_id, id), GLOBAL unique `token_hash`,
@@ -177,6 +180,42 @@ describe('AP-026 auth tables — structure, RLS, grants, unique indexes', () => 
     const defs = await uniqueDefs('auth_sessions');
     // Partiell (WHERE … ended_at is null) auf device_id — FA-19-T5.
     expect(defs.some((d) => d.includes('device_id') && d.includes('where'))).toBe(true);
+  });
+
+  // Sirat, 2026-10-13: „Es gibt genau einen Inhaber je Restaurant." (Review AP-027, Migration 0009.)
+  it('users has a PARTIAL unique index over tenant_id for active owners (exactly one owner per tenant)', async () => {
+    const defs = await uniqueDefs('users');
+    expect(
+      defs.some(
+        (d) =>
+          d.includes('users_tenant_single_owner_uq') &&
+          d.includes('where') &&
+          d.includes("role = 'owner'") &&
+          d.includes('active'),
+      ),
+    ).toBe(true);
+  });
+
+  it('users: a second ACTIVE owner in the same tenant is rejected by the DB (23505)', async () => {
+    const tenant = await seedTenant(migrator);
+    await seedUser(migrator, tenant.id, { role: 'owner', pinHash: null });
+    await expect(
+      seedUser(migrator, tenant.id, { role: 'owner', pinHash: null }),
+    ).rejects.toMatchObject({ code: '23505' });
+  });
+
+  it('users: a deactivated owner does not block a new active owner, nor do annahme users or another tenant', async () => {
+    const tenant = await seedTenant(migrator);
+    const other = await seedTenant(migrator);
+    // Deaktivierter Inhaber-Satz (Historie) zaehlt nicht …
+    await seedUser(migrator, tenant.id, { role: 'owner', pinHash: null, active: false });
+    // … `annahme`-Personen zaehlen nicht …
+    await seedUser(migrator, tenant.id, { role: 'annahme', pinHash: null });
+    // … und ein Inhaber eines ANDEREN Tenants auch nicht.
+    await seedUser(migrator, other.id, { role: 'owner', pinHash: null });
+    await expect(
+      seedUser(migrator, tenant.id, { role: 'owner', pinHash: null }),
+    ).resolves.toBeTypeOf('string');
   });
 
   it.each(ALL_TABLES)('%s grants fluvo_app SELECT and INSERT but never DELETE', async (table) => {

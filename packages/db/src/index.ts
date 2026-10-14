@@ -14,6 +14,9 @@ export {
   type FoundSession,
   resolveSession,
   type ResolvedSession,
+  // AP-027 — tenant-agnostischer Einladungs-Lookup (Token → Einladungszeile, vor `withTenant`).
+  resolveInvitationByToken,
+  type ResolvedInvitation,
 } from './auth-resolvers.js';
 export type { Tx } from './pool.js';
 // Der sql-Tag von drizzle wird hier weitergereicht, damit orchestrierende Kern-Befehle (ADR 0020:

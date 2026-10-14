@@ -33,3 +33,5 @@ export { users } from './users.js';
 export { devices } from './devices.js';
 export { authSessions } from './auth-sessions.js';
 export { authAttempts } from './auth-attempts.js';
+// AP-027 — Inhaber-Zugang: einmalige Einladung (Token nur als Hash)
+export { invitations } from './invitations.js';

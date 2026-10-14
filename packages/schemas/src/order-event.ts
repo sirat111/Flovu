@@ -22,6 +22,11 @@ import { ActorSchema } from './actor.js';
 // null) — `staff.signed_in` (Payload nur IDs: user_id, device_id, session_id, shift_id), `auth.failed`
 // (je Fehlversuch: device_id, user_id) und `auth.locked` (5. Fehlversuch: device_id, user_id). NIE PIN,
 // NIE Token, NIE Name (Regel 8, FA-19-T9).
+// AP-027 (FA-20, ADR 0026 Teilentscheidung 5): Einladung und regulaere Geraete-/Personenverwaltung, alle
+// ohne Bestellbezug (`order_id`/`seq` null), Payload personenfrei (nur IDs + Rolle — NIE E-Mail, NIE
+// Token, NIE `display_name`, NIE PIN): `invitation.created`, `invitation.redeemed`, `staff.created`
+// (user_id + role), `staff.pin_set` (user_id), `staff.deactivated` (user_id), `device.registered`
+// (device_id + kind) und `device.revoked` (device_id).
 export const OrderEventTypeSchema = z.enum([
   'order.created',
   'order.delivered',
@@ -35,6 +40,13 @@ export const OrderEventTypeSchema = z.enum([
   'staff.signed_in',
   'auth.failed',
   'auth.locked',
+  'invitation.created',
+  'invitation.redeemed',
+  'staff.created',
+  'staff.pin_set',
+  'staff.deactivated',
+  'device.registered',
+  'device.revoked',
   'consent.recorded',
   'menu_item.created',
   'menu_item.archived',

@@ -57,7 +57,9 @@ export async function seedSignedInSession(
   },
 ): Promise<SessionFixture> {
   const tenant = opts.tenant ?? (await seedTenant(migrator));
-  const now = opts.now ?? new Date('2026-10-13T10:00:00.000Z');
+  // Ohne `opts.now` gilt die echte Uhr — wie in `buildApp()` ohne `deps`. Ein fester Zeitpunkt liesse
+  // die Sitzung 24 h nach diesem Datum ablaufen und die Tests ab dann rot werden.
+  const now = opts.now ?? new Date();
 
   const deviceToken = freshToken();
   const deviceId = await seedDevice(migrator, tenant.id, {

@@ -1,4 +1,11 @@
-import { DeviceKindSchema, UserRoleSchema, type DeviceKind, type UserRole } from '@fluvo/schemas';
+import {
+  DeviceKindSchema,
+  InvitationPurposeSchema,
+  UserRoleSchema,
+  type DeviceKind,
+  type InvitationPurpose,
+  type UserRole,
+} from '@fluvo/schemas';
 import { sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { getDb, type Tx } from './pool.js';
@@ -144,6 +151,52 @@ export async function resolveSession(token: string, now: Date): Promise<Resolved
       user_id: found.user_id,
       device_id: found.device_id,
       role: UserRoleSchema.parse(row.role),
+    };
+  });
+}
+
+// Tenant-agnostisch aufgeloeste Einladung (AP-027, Plan B2; ADR 0026 Teilentscheidung 4). Loest ein
+// Klartext-Einladungs-Token GLOBAL (ueber den SHA-256-Hash) zu der rohen Einladungszeile auf — oder
+// `null` (unbekannt). Ablauf/Verbrauch (`expires_at`/`used_at`) wertet der aufrufende Befehl
+// `redeemInvitation` DANACH unter `withTenant` aus (nicht hier), damit das Einlösen atomar bleibt und
+// nach aussen keinen Unterschied zwischen unbekannt/abgelaufen/verbraucht zeigt.
+export interface ResolvedInvitation {
+  readonly tenant_id: string;
+  readonly invitation_id: string;
+  readonly user_id: string;
+  readonly purpose: InvitationPurpose;
+  readonly expires_at: Date;
+  readonly used_at: Date | null;
+}
+
+// Zeitstempel als ISO-Text (siehe `SessionRow`): `tx.execute` reicht Rohwerte des Treibers durch.
+type InvitationRow = {
+  tenant_id: string;
+  id: string;
+  user_id: string;
+  purpose: string;
+  expires_at_iso: string;
+  used_at_iso: string | null;
+};
+
+export async function resolveInvitationByToken(token: string): Promise<ResolvedInvitation | null> {
+  return inTokenLookup(token, async (tx, hash) => {
+    const res = await tx.execute<InvitationRow>(
+      sql`select tenant_id, id, user_id, purpose,
+                 to_json(expires_at) #>> '{}' as expires_at_iso,
+                 to_json(used_at) #>> '{}' as used_at_iso
+            from invitations where token_hash = ${hash}`,
+    );
+    const row = res.rows[0];
+    if (row === undefined) return null;
+    return {
+      tenant_id: row.tenant_id,
+      invitation_id: row.id,
+      user_id: row.user_id,
+      // Der DB-CHECK garantiert die Literal-Union; ein anderer Wert waere ein Programmierfehler → laut.
+      purpose: InvitationPurposeSchema.parse(row.purpose),
+      expires_at: new Date(row.expires_at_iso),
+      used_at: row.used_at_iso === null ? null : new Date(row.used_at_iso),
     };
   });
 }

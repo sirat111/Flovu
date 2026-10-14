@@ -19,6 +19,7 @@ export {
 // AP-018 — Speisekarte und Preisrechnung
 export { NonNegativeCentsSchema, type Cents } from './money.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
+export { PinSchema, PIN_PATTERN, type Pin } from './pin.js';
 export { TaxRateSchema, type TaxRate } from './tax-rate.js';
 export { AllergenSchema, type Allergen, AllergensSchema, type Allergens } from './allergen.js';
 export {
@@ -233,6 +234,65 @@ export {
   SignOutResultSchema,
   type SignOutResult,
 } from './sign-in.js';
+// AP-027 — Inhaber-Zugang per Einladung und regulaere Geraete-/Personenverwaltung (B1–B3)
+export {
+  InvitationPurposeSchema,
+  type InvitationPurpose,
+  InvitationSchema,
+  type Invitation,
+} from './invitation.js';
+export {
+  SendInvitationInputSchema,
+  type SendInvitationInput,
+  SendInvitationOutcomeSchema,
+  type SendInvitationOutcome,
+  InvitationDeliverySchema,
+  type InvitationDelivery,
+  type MailProvider,
+} from './mail-provider.js';
+export {
+  CreateInvitationInputSchema,
+  type CreateInvitationInput,
+  CreateInvitationErrorSchema,
+  type CreateInvitationError,
+  CreateInvitationResultSchema,
+  type CreateInvitationResult,
+} from './create-invitation.js';
+export {
+  RedeemInvitationInputSchema,
+  type RedeemInvitationInput,
+  RedeemInvitationReasonSchema,
+  type RedeemInvitationReason,
+  RedeemInvitationResultSchema,
+  type RedeemInvitationResult,
+} from './redeem-invitation.js';
+export {
+  CreateStaffUserInputSchema,
+  type CreateStaffUserInput,
+  CreateStaffUserErrorSchema,
+  type CreateStaffUserError,
+  CreateStaffUserResultSchema,
+  type CreateStaffUserResult,
+  SetStaffPinInputSchema,
+  type SetStaffPinInput,
+  SetStaffPinErrorSchema,
+  type SetStaffPinError,
+  SetStaffPinResultSchema,
+  type SetStaffPinResult,
+  DeactivateUserInputSchema,
+  type DeactivateUserInput,
+  DeactivateUserErrorSchema,
+  type DeactivateUserError,
+  DeactivateUserResultSchema,
+  type DeactivateUserResult,
+  RevokeDeviceInputSchema,
+  type RevokeDeviceInput,
+  RevokeDeviceErrorSchema,
+  type RevokeDeviceError,
+  RevokeDeviceResultSchema,
+  type RevokeDeviceResult,
+} from './staff-admin.js';
+
 // AP-026 — HTTP-Grenze: Route-Body-Schemas als abgeleitete, engere Projektionen der Kern-Eingaben (B4/B5)
 export {
   RegisterDeviceBodySchema,
@@ -257,4 +317,17 @@ export {
   type ConfirmSettlementBody,
   CloseBusinessDayBodySchema,
   type CloseBusinessDayBody,
+  // AP-027 B4/B5 — Einladung und Inhaber-Verwaltung
+  CreateInvitationOperatorBodySchema,
+  type CreateInvitationOperatorBody,
+  RedeemInvitationBodySchema,
+  type RedeemInvitationBody,
+  CreateStaffUserBodySchema,
+  type CreateStaffUserBody,
+  SetStaffPinBodySchema,
+  type SetStaffPinBody,
+  DeactivateUserBodySchema,
+  type DeactivateUserBody,
+  RevokeDeviceBodySchema,
+  type RevokeDeviceBody,
 } from './http/route-bodies.js';

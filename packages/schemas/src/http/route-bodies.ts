@@ -12,16 +12,24 @@ import {
 import { CancelOrderInputSchema } from '../cancel-order.js';
 import { CloseBusinessDayInputSchema } from '../close-business-day.js';
 import { ConfirmSettlementInputSchema } from '../confirm-settlement.js';
+import { CreateInvitationInputSchema } from '../create-invitation.js';
 import {
   CreateOrderDeliveryInputSchema,
   CreateOrderPickupInputSchema,
   CreateOrderTakeawayInputSchema,
 } from '../create-order.js';
 import { RecordCollectionFieldsSchema } from '../record-collection.js';
+import { RedeemInvitationInputSchema } from '../redeem-invitation.js';
 import { RegisterDeviceInputSchema } from '../register-device.js';
 import { SettleShiftInputSchema } from '../settle-shift.js';
 import { BeginShiftInputSchema } from '../shift.js';
 import { SignInInputSchema } from '../sign-in.js';
+import {
+  CreateStaffUserInputSchema,
+  DeactivateUserInputSchema,
+  RevokeDeviceInputSchema,
+  SetStaffPinInputSchema,
+} from '../staff-admin.js';
 
 // Route-Body-Schemas der HTTP-Grenze (AP-026, Plan B4/B5; ADR 0025 Punkt 6). Jedes ist eine ENGERE
 // Projektion der zugehoerigen Kern-Eingabe — ABGELEITET per `.omit()` aus derselben Definition, nie
@@ -36,17 +44,71 @@ import { SignInInputSchema } from '../sign-in.js';
 // mit collected_late" prueft der Kern ueber das volle Schema und meldet `invalid_input` → 400, BEVOR
 // etwas geschrieben wird.
 
-// POST /devices (Betreiber-Bootstrap, ADR 0025 Punkt 9): HTTP-Form snake_case; `tenant_id` kommt hier
-// ausnahmsweise aus dem Body, weil der Bootstrap-Pfad KEINE Sitzung hat — abgesichert ueber den
-// Betreiber-Schluessel. Felder aus der Kern-Eingabe wiederverwendet (Form bleibt eine).
-export const RegisterDeviceBodySchema = z
+// POST /devices (owner-Sitzung; AP-027 B5, ADR 0026 Teilentscheidung 6 — loest den Betreiber-Bootstrap
+// aus ADR 0025 P9 ab): `tenantId` und `actor` kommen aus der Sitzung, ein `tenant_id` im Body ist ein
+// Fremdfeld → 400.
+export const RegisterDeviceBodySchema = RegisterDeviceInputSchema.omit({
+  tenantId: true,
+  actor: true,
+}).strict();
+export type RegisterDeviceBody = z.infer<typeof RegisterDeviceBodySchema>;
+
+// POST /invitations → createInvitation (AP-027 B4; ADR 0026 Teilentscheidung 2/5/6, Nachtrag N1).
+// HTTP-Form snake_case (wie /auth/login); Felder aus der Kern-Eingabe wiederverwendet, `actor` setzt die
+// Route. GENAU EINE Projektion: der Betreiber-Schluessel-Weg MIT Pflicht-`tenant_id` (es gibt noch keine
+// Sitzung). Die fruehere Sitzungsvariante ohne `tenant_id` ist entfernt (ADR 0026 N1 / security-reviewer
+// R2): der Inhaber-Code wird ausschliesslich ueber den Betreiber-Pfad neu gesetzt, nie aus einer
+// Inhaber-Sitzung.
+export const CreateInvitationOperatorBodySchema = z
   .object({
-    tenant_id: RegisterDeviceInputSchema.shape.tenantId,
-    kind: RegisterDeviceInputSchema.shape.kind,
-    label: RegisterDeviceInputSchema.shape.label,
+    tenant_id: CreateInvitationInputSchema.shape.tenantId,
+    purpose: CreateInvitationInputSchema.shape.purpose,
+    user_id: CreateInvitationInputSchema.shape.userId,
+    display_name: CreateInvitationInputSchema.shape.displayName,
+    email: CreateInvitationInputSchema.shape.email,
   })
   .strict();
-export type RegisterDeviceBody = z.infer<typeof RegisterDeviceBodySchema>;
+export type CreateInvitationOperatorBody = z.infer<typeof CreateInvitationOperatorBodySchema>;
+
+// POST /invitations/redeem → redeemInvitation (oeffentlich, Token im Body — ADR 0026 Teilentscheidung
+// 4/7). Reine Laengengrenzen aus der Kern-Eingabe, kein Formatzwang (kein Oracle).
+export const RedeemInvitationBodySchema = z
+  .object({
+    token: RedeemInvitationInputSchema.shape.token,
+    pin: RedeemInvitationInputSchema.shape.pin,
+    device_label: RedeemInvitationInputSchema.shape.deviceLabel,
+  })
+  .strict();
+export type RedeemInvitationBody = z.infer<typeof RedeemInvitationBodySchema>;
+
+// Inhaber-Verwaltung (AP-027 B4; ADR 0026 Teilentscheidung 5): `role_of_caller`/`actor` aus der Sitzung,
+// die Personen-/Geraete-ID aus dem Pfad.
+export const CreateStaffUserBodySchema = CreateStaffUserInputSchema.omit({
+  role_of_caller: true,
+  actor: true,
+}).strict();
+export type CreateStaffUserBody = z.infer<typeof CreateStaffUserBodySchema>;
+
+export const SetStaffPinBodySchema = SetStaffPinInputSchema.omit({
+  userId: true,
+  role_of_caller: true,
+  actor: true,
+}).strict();
+export type SetStaffPinBody = z.infer<typeof SetStaffPinBodySchema>;
+
+export const DeactivateUserBodySchema = DeactivateUserInputSchema.omit({
+  userId: true,
+  role_of_caller: true,
+  actor: true,
+}).strict();
+export type DeactivateUserBody = z.infer<typeof DeactivateUserBodySchema>;
+
+export const RevokeDeviceBodySchema = RevokeDeviceInputSchema.omit({
+  deviceId: true,
+  role_of_caller: true,
+  actor: true,
+}).strict();
+export type RevokeDeviceBody = z.infer<typeof RevokeDeviceBodySchema>;
 
 // POST /auth/login: Person antippen + PIN am registrierten Geraet (ADR 0025 Punkt 3).
 export const SignInBodySchema = z

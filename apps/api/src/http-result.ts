@@ -8,8 +8,9 @@ import type { FastifyReply } from 'fastify';
 // 2. Typisierte Kern-Ergebnisse auf Status-Codes: `not_found` → 404 ohne jede Information (fremder Tenant
 //    und „gibt es nicht" sehen gleich aus), `forbidden` → 403, `invalid_input` → 400, `locked` → 423,
 //    `invalid_credentials`/`device_unknown` → 401 (generisch), jede andere typisierte Ablehnung (z. B.
-//    `invalid_transition`, `already_settled`, `day_not_closable`, `outside_delivery_area`) → 409 mit dem
-//    Ergebnis des Kerns (nur IDs/Codes, personenfrei). Erfolg → 200/201 mit dem Kern-Ergebnis.
+//    `invalid_transition`, `already_settled`, `day_not_closable`, `outside_delivery_area`, `last_owner`,
+//    `owner_exists`, `invitation_invalid`) → 409 mit dem Ergebnis des Kerns (nur IDs/Codes, personenfrei).
+//    Erfolg → 200/201 mit dem Kern-Ergebnis.
 
 // Strukturelle Sicht auf `schema.safeParse` — so braucht apps/api keinen eigenen zod-Import.
 export interface BodySchema<T> {

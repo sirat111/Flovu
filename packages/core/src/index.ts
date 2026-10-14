@@ -106,6 +106,28 @@ export type {
   SignOutResult,
 } from '@fluvo/schemas';
 
+// AP-027 — Inhaber-Zugang per Einladung und regulaere Geraete-/Personenverwaltung (B2/B3)
+export { createInvitation } from './create-invitation.js';
+export { redeemInvitation } from './redeem-invitation.js';
+export { createStaffUser } from './create-staff-user.js';
+export { setStaffPin } from './set-staff-pin.js';
+export { deactivateUser } from './deactivate-user.js';
+export { revokeDevice } from './revoke-device.js';
+export type {
+  CreateInvitationInput,
+  CreateInvitationResult,
+  RedeemInvitationInput,
+  RedeemInvitationResult,
+  CreateStaffUserInput,
+  CreateStaffUserResult,
+  SetStaffPinInput,
+  SetStaffPinResult,
+  DeactivateUserInput,
+  DeactivateUserResult,
+  RevokeDeviceInput,
+  RevokeDeviceResult,
+} from '@fluvo/schemas';
+
 export type {
   BeginShiftInput,
   BeginShiftResult,

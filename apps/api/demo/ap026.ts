@@ -13,7 +13,9 @@ import { seedMenuTree, seedOrderableItem } from '../../../packages/db/test/helpe
 // die Routen-Tests — gegen die lokale Postgres aus `.env`. Jeder Schritt zeigt eine Zeile in Alltags-
 // sprache und den HTTP-Status; ein unerwarteter Status bricht sofort mit Exit-Code 1 ab.
 //
-//  1) Gerät registrieren (Betreiber-Schlüssel) → Token genau einmal sichtbar
+//  1) Einladung (Betreiber-Schlüssel) → Inhaber löst ein (Handy, Code) → meldet sich an →
+//     registriert das Tresen-Tablet als Inhaber → Token genau einmal sichtbar (ADR 0026 T6: der
+//     Betreiber-Schlüssel öffnet `POST /devices` seit AP-027 nicht mehr)
 //  2) ohne Anmeldung bestellen → 401
 //  3) falscher PIN → 401; fünf Fehlversuche → 423 gesperrt; Sperre läuft per Zeitsprung ab
 //  4) Annahme-Person meldet sich an → 200, Cookie, Schicht eröffnet
@@ -55,6 +57,7 @@ const DEMO_OPERATOR_KEY = 'demo-betreiber-schluessel-erfunden-ap026-nur-lokal';
 const SESSION_COOKIE = 'fluvo_session';
 
 const RESET_TABLES = [
+  'invitations',
   'auth_attempts',
   'auth_sessions',
   'devices',
@@ -211,7 +214,9 @@ async function main(): Promise<void> {
     print('='.repeat(78));
 
     await resetAndMigrate(migrator);
-    print('\nTabellen frisch angelegt (dazu: users, devices, auth_sessions, auth_attempts).');
+    print(
+      '\nTabellen frisch angelegt (dazu: users, devices, auth_sessions, auth_attempts, invitations).',
+    );
 
     const operatorKey = process.env[OPERATOR_KEY_ENV];
     if (operatorKey === undefined || operatorKey.length < OPERATOR_KEY_MIN_LENGTH) {
@@ -223,7 +228,8 @@ async function main(): Promise<void> {
     }
     const presentedKey = process.env[OPERATOR_KEY_ENV] ?? '';
 
-    // Restaurant A mit Karte und zwei Personen (PIN nur als Hash), Restaurant B als Nachbar.
+    // Restaurant A mit Karte und einer Annahme-Person (PIN nur als Hash), Restaurant B als Nachbar.
+    // Der Inhaber entsteht erst in Schritt 1 über die Einladung (AP-027).
     const a = await seedRestaurant(migrator, 'Pizzeria Demo A (erfunden)');
     const b = await seedRestaurant(migrator, 'Pizzeria Demo B (erfunden)');
     const annahmeId = await seedUser(migrator, a.id, {
@@ -231,35 +237,68 @@ async function main(): Promise<void> {
       displayName: 'Annahme (erfunden)',
       pinHash: await hashPin(PIN_ANNAHME, deps),
     });
-    const ownerId = await seedUser(migrator, a.id, {
-      role: 'owner',
-      displayName: 'Inhaber (erfunden)',
-      pinHash: await hashPin(PIN_OWNER, deps),
-    });
     print(
-      `Restaurant A ${short(a.id)} mit Annahme-Person ${short(annahmeId)} und Inhaber ${short(ownerId)}; ` +
-        `Restaurant B ${short(b.id)}.`,
+      `Restaurant A ${short(a.id)} mit Annahme-Person ${short(annahmeId)}; Restaurant B ${short(b.id)}.`,
     );
 
-    // ------------------------------------------------------------------ 1) Gerät registrieren
+    // ------------------------------------------------------------------ 1) Inhaber-Zugang, Gerät
     heading(
       1,
-      'Gerät registrieren',
-      'Der Betreiber meldet das Tresen-Tablet an — nur mit seinem Schlüssel; das Token erscheint genau einmal.',
+      'Inhaber-Zugang einrichten und Tresen-Tablet registrieren',
+      'Der Betreiber-Schlüssel stellt nur noch die erste Einladung aus (AP-027). Der Inhaber löst sie ein, ' +
+        'meldet sich an und registriert das Tablet selbst — das Token erscheint genau einmal.',
     );
-    await expectStatus('POST /devices ohne Betreiber-Schlüssel', 401, () =>
-      app.inject({
-        method: 'POST',
-        url: '/devices',
-        payload: { tenant_id: a.id, kind: 'annahme_tablet' },
-      }),
-    );
-    const registered = await expectStatus('POST /devices mit Betreiber-Schlüssel', 201, () =>
+    await expectStatus('POST /devices mit Betreiber-Schlüssel (seit AP-027 geschlossen)', 401, () =>
       app.inject({
         method: 'POST',
         url: '/devices',
         headers: { 'x-operator-key': presentedKey },
-        payload: { tenant_id: a.id, kind: 'annahme_tablet', label: 'Tresen-Tablet (erfunden)' },
+        payload: { kind: 'annahme_tablet' },
+      }),
+    );
+    const invited = await expectStatus('POST /invitations mit Betreiber-Schlüssel', 201, () =>
+      app.inject({
+        method: 'POST',
+        url: '/invitations',
+        headers: { 'x-operator-key': presentedKey },
+        payload: { tenant_id: a.id, purpose: 'owner_setup', display_name: 'Inhaber (erfunden)' },
+      }),
+    );
+    const invitedBody: unknown = invited.json();
+    const ownerId = requireField(invitedBody, 'user_id');
+    const invitationToken = requireField(invitedBody, 'token');
+    print(
+      `   Inhaber ${short(ownerId)} angelegt; der Einladungs-Link geht im Piloten manuell an den Inhaber.`,
+    );
+    const redeemed = await expectStatus(
+      'POST /invitations/redeem (Handy registrieren, Code setzen)',
+      200,
+      () =>
+        app.inject({
+          method: 'POST',
+          url: '/invitations/redeem',
+          payload: {
+            token: invitationToken,
+            pin: PIN_OWNER,
+            device_label: 'Inhaber-Handy (erfunden)',
+          },
+        }),
+    );
+    const phoneToken = requireField(redeemed.json(), 'device_token');
+    const ownerPhoneSignedIn = await expectStatus('POST /auth/login (Inhaber am Handy)', 200, () =>
+      app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        payload: { device_token: phoneToken, user_id: ownerId, pin: PIN_OWNER },
+      }),
+    );
+    const ownerPhoneCookie = sessionCookieOf(ownerPhoneSignedIn);
+    const registered = await expectStatus('POST /devices als Inhaber (Tresen-Tablet)', 201, () =>
+      app.inject({
+        method: 'POST',
+        url: '/devices',
+        headers: { cookie: ownerPhoneCookie },
+        payload: { kind: 'annahme_tablet', label: 'Tresen-Tablet (erfunden)' },
       }),
     );
     const registeredBody: unknown = registered.json();
@@ -423,7 +462,7 @@ async function main(): Promise<void> {
     heading(
       9,
       'Inhaber meldet sich am selben Gerät an',
-      'Ein Gerät hat genau eine Sitzung: die der Annahme endet, der Inhaber darf aus dem Endzustand stornieren.',
+      'Ein Gerät hat genau eine Sitzung: die der Annahme endet; der Inhaber (Code aus der Einladung) darf aus dem Endzustand stornieren.',
     );
     const ownerSignedIn = await expectStatus('POST /auth/login (Inhaber)', 200, () =>
       login(ownerId, PIN_OWNER),

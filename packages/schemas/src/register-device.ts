@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ActorSchema } from './actor.js';
 import { DeviceKindSchema } from './device.js';
 
 // Eingabe/Ergebnis des Betreiber-Bootstrap-Befehls `registerDevice` (AP-026, Plan B2; ADR 0025 Punkt
@@ -12,6 +13,10 @@ export const RegisterDeviceInputSchema = z
     kind: DeviceKindSchema,
     // Optionales Etikett zur Wiedererkennung am Tresen (kein Personenbezug). Darf fehlen.
     label: z.string().min(1).max(100).optional(),
+    // Audit-Akteur fuer das Ereignis `device.registered` (AP-027). Fehlt er (Betreiber-Bootstrap ohne
+    // Sitzung), schreibt der Kern `system`; aus einer Inhaber-Sitzung kommt `user:<uuid>` — an der
+    // Route aus `request.auth`, nie aus dem Body (Q40).
+    actor: ActorSchema.optional(),
   })
   .strict();
 export type RegisterDeviceInput = z.infer<typeof RegisterDeviceInputSchema>;

@@ -74,6 +74,48 @@ export async function seedDevice(
   return deviceId;
 }
 
+// AP-027: seedt eine `invitations`-Zeile als Eigentuemer-Rolle UNTER Tenant-Kontext (RLS bleibt aktiv).
+// Roher SQL-Pfad (Produktions-Pfad ist `createInvitation`). In Phase 2 existiert die Tabelle noch nicht
+// → der Seed scheitert mit 42P01 (Tabelle fehlt), was die darauf bauenden Tests aus dem RICHTIGEN Grund
+// rot macht.
+export async function seedInvitation(
+  migrator: Client,
+  tenantId: string,
+  opts: {
+    readonly purpose: 'owner_setup' | 'owner_reset';
+    readonly userId: string;
+    readonly tokenHash: string;
+    readonly expiresAt: Date;
+    readonly usedAt?: Date | null;
+    readonly createdBy?: string | null;
+    // Festes `created_at` (Standard: now()) — fuer den Tiebreaker-Test „identisches created_at".
+    readonly createdAt?: Date;
+    // Feste id (Standard: zufaellig) — damit ein Test die Zeilenordnung (created_at, id) kennt.
+    readonly id?: string;
+  },
+): Promise<string> {
+  const invitationId = opts.id ?? randomUUID();
+  await runAsTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into invitations
+         (id, tenant_id, purpose, user_id, token_hash, expires_at, used_at, created_by, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9::timestamptz, now()))`,
+      [
+        invitationId,
+        tenantId,
+        opts.purpose,
+        opts.userId,
+        opts.tokenHash,
+        opts.expiresAt,
+        opts.usedAt ?? null,
+        opts.createdBy ?? null,
+        opts.createdAt ?? null,
+      ],
+    );
+  });
+  return invitationId;
+}
+
 export async function seedSession(
   migrator: Client,
   tenantId: string,
