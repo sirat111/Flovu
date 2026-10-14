@@ -2,7 +2,7 @@
 
 Diese Seite erklärt, wie du fluvo auf deinem Rechner zum Laufen bringst, die Tests startest und vor „fertig" alles prüfst. Sie ist für dich geschrieben, nicht für einen Profi-Entwickler. Jeder Fachbegriff bekommt beim ersten Mal einen kurzen Halbsatz Erklärung.
 
-Stand: 2026-10-06. Grundlage sind AP-014 (das Gerüst des Projekts), AP-017 (erste Scheibe Kern: Mandanten-Wände und Event-Log — Migrationen, DB-Tests, Vorführung) und AP-018 (zweite Scheibe: Speisekarte und Preisrechnung — Migration `0001`, Kern-Befehle, Timeouts, Vorführung `demo:ap018`).
+Stand: 2026-10-14. Grundlage sind AP-014 (das Gerüst des Projekts) und die darauf folgenden Kern-Scheiben bis AP-027 (Inhaber-Zugang); die Prüfkette und das eine Vorführ-Skript `pnpm demo` wurden mit AP-029 vereinheitlicht.
 
 ---
 
@@ -98,7 +98,21 @@ pnpm format
 pnpm format:check
 ```
 
-Reihenfolge in der Praxis: erst `pnpm format`, dann `pnpm typecheck`, `pnpm test`, `pnpm test:db` (bei laufender DB) und `pnpm depcruise`. Wenn etwas rot ist, erst das reparieren — nichts wird passend gemacht, damit es grün wird (siehe `.claude/rules/testing.md` und der Arbeitsablauf in `CLAUDE.md`).
+**Lint** — ESLint (das Werkzeug, das über die Typprüfung hinaus auf verdächtige Muster und Stil achtet):
+
+```bash
+pnpm lint
+```
+
+**Die ganze Kette auf einmal** — `pnpm check` führt nacheinander alles aus: Typprüfung, Lint, Modulgrenze, Format-Prüfung, Unit-Tests und DB-Tests (dafür muss die Datenbank laufen, siehe Abschnitt 4):
+
+```bash
+pnpm check
+```
+
+> Genau dieses `pnpm check` läuft auch in der **GitHub-CI** (`.github/workflows/ci.yml`) — bei jedem Push auf `main` und bei jedem Pull Request, gegen ein echtes PostgreSQL mit denselben Rollen wie lokal. So fällt dasselbe rot auf wie auf deinem Rechner.
+
+Reihenfolge in der Praxis: erst `pnpm format` (schreibt die Form), dann `pnpm check` (prüft alles in einem Durchlauf, DB muss laufen). Wenn etwas rot ist, erst das reparieren — nichts wird passend gemacht, damit es grün wird (siehe `.claude/rules/testing.md` und der Arbeitsablauf in `CLAUDE.md`).
 
 ### Abdeckung (Coverage)
 
@@ -179,55 +193,19 @@ drizzle-kit lädt die `.env` **nicht** selbst — es erwartet die Datenbank-Vari
 
 > **Migrationen nie nachträglich ändern.** Sobald eine Migrationsdatei eingecheckt ist, wird sie nicht mehr bearbeitet (auch nicht der von Hand ergänzte RLS-Teil). Eine Korrektur oder Erweiterung kommt immer als **neue** Migration (`.claude/rules/git.md`).
 
-## 5. Die Vorführung von AP-017
+## 5. Die Vorführung: `pnpm demo`
 
-AP-017 hat eine Vorführung, die auf der Konsole zeigt, dass die Mandanten-Wände und das append-only Event-Log halten (DB muss laufen):
-
-```bash
-pnpm demo:ap017
-```
-
-Das Skript (`packages/db/demo/ap017.ts`) legt Restaurant A und B je mit einem Ereignis an, zeigt, dass A keine Zeile von B sieht, dass ein Versuch, ein Ereignis zu ändern oder zu löschen, scheitert, und dass die laufende Nummer `seq` je Bestellung lückenlos ist. Es nutzt denselben Lösch-Schutz wie die Tests (nur lokale Datenbank).
-
-**Vorführung von AP-018 (Speisekarte und Preisrechnung):**
+Es gibt **ein** Vorführ-Skript, das den heutigen Gesamtablauf auf der Konsole zeigt — vom leeren Restaurant bis zur stornierten Bestellung und zum widerrufenen Tablet:
 
 ```bash
-pnpm demo:ap018
+pnpm demo
 ```
 
-Das Skript (`packages/db/demo/ap018.ts`) legt eine kleine Testkarte an und rechnet „2× Pizza klein" Zeile für Zeile in Cent und Euro mit enthaltener Steuer, führt Archivieren/Wiederherstellen vor, zeigt die Ablehnung der Annahme beim Wiederherstellen (`forbidden`) und dass Restaurant A die Karte von B nicht sieht. Gleicher Lösch-Schutz (nur lokale Datenbank).
+**Voraussetzung:** Docker läuft und die Datenbank ist gestartet (`pnpm db:up`), und die `.env` ist angelegt (Abschnitt 2) — das Skript liest die Datenbank-Zugangsdaten von dort.
 
-**Vorführung von AP-019 (Bestellung / `createOrder`):**
+Das Skript (`apps/api/demo/demo.ts`) führt in 16 Schritten durch den ganzen Weg: Der Betreiber stellt die Inhaber-Einladung aus; der Inhaber löst den Link ein (Handy wird registriert, Code gesetzt) und ein zweites Einlösen wird abgelehnt; der Inhaber meldet sich an, legt einen Mitarbeiter mit PIN an, registriert ein Annahme-Tablet; ein falscher PIN sperrt die Person nach fünf Fehlversuchen; der Mitarbeiter meldet sich am Tablet an, eröffnet eine Schicht, legt eine Bestellung an und kassiert; Storno aus dem Endzustand darf nur der Inhaber; ein Zugriff auf das fremde Restaurant endet mit 404; der Inhaber widerruft das Tablet; am Ende das Abmelden. Es prüft jeden Schritt selbst (Abweichung → Abbruch mit Exit-Code 1), die Uhr wird hereingereicht (keine echte Wartezeit), und in der Ausgabe stehen nur gekürzte IDs, nie ein PIN, ein Link oder ein vollständiges Token — alle Daten sind erfunden.
 
-```bash
-pnpm demo:ap019
-```
-
-Das Skript (`packages/db/demo/ap019.ts`) legt eine Abholbestellung an (Nr. 1, Kanal `voice`) und zeigt Bestellnummer, Status `received`, eingefrorene Position und genau ein Ereignis `order.created` ohne Name/Notiz; ein zweiter Aufruf mit gleichem Idempotenz-Schlüssel liefert dieselbe Bestellung (keine zweite), eine Mitnahme-Bestellung ohne Name legt keine Kundendaten-Zeile an, und ein nicht verfügbarer Artikel ergibt `item_unavailable`. Gleicher Lösch-Schutz (nur lokale Datenbank).
-
-**Vorführung von AP-020 (Lieferung mit Zone, Mindestbestellwert und Öffnungszeit):**
-
-```bash
-pnpm demo:ap020
-```
-
-Das Skript (`packages/db/demo/ap020.ts`) zeigt die vier Fälle der Vorführung: eine Lieferung in der Zone mit Liefergebühr in der Summe und bestimmter Zone (über PLZ/Ortsteil); eine Adresse außerhalb aller Zonen → `outside_delivery_area`; eine Bestellung unter dem Mindestbestellwert → `below_minimum_order` (die Gebühr zählt nicht mit); und eine Bestellung außerhalb der Öffnungszeit → `closed` (Uhr wird hereingereicht). Gleicher Lösch-Schutz (nur lokale Datenbank).
-
-**Vorführung von AP-021 (Größen, Extras und Aufpreise je Größe):**
-
-```bash
-pnpm demo:ap021
-```
-
-Das Skript (`packages/db/demo/ap021.ts`) legt eine Position mit Extras an und zeigt, wie der Server den größenabhängigen Aufpreis der gewählten Variante auflöst, `line_total = (Einzelpreis + Σ Aufpreise) × Menge` rechnet und die Extras in `options_snapshot` deterministisch sortiert einfriert; außerdem die Ablehnung `price_missing`, wenn für die gewählte Größe kein Aufpreissatz hinterlegt ist, und dass `not_found` davor gewinnt. Gleicher Lösch-Schutz (nur lokale Datenbank).
-
-**Vorführung von AP-022 (Zustandsmaschine und Endzustände):**
-
-```bash
-pnpm demo:ap022
-```
-
-Das Skript (`packages/db/demo/ap022.ts`) führt drei Bestellungen in je ein Ende — `delivered`, `ended_unpaid` (ein Beenden **ohne Grund** wird vorher abgelehnt) und `cancelled` — zeigt, dass jeder Rückwärts-Versuch abgelehnt wird (nie stumm) und dass ein wiederholter Übergang wirkungslos ist (`changed:false`, kein zweites Ereignis); am Ende stehen **Schwund (`ended_unpaid`) und Storno (`cancelled`) getrennt gezählt**. Gleicher Lösch-Schutz (nur lokale Datenbank).
+> **Wichtig:** `pnpm demo` **setzt die lokale Test-Datenbank zu Beginn zurück** (`resetDatabase`, wie die DB-Tests). Lass es deshalb **nicht parallel** zu `pnpm test:db` laufen — beide würden sich gegenseitig die Daten unter den Füßen wegziehen. Dank des Rücksetzens lässt sich die Vorführung beliebig oft hintereinander starten. Es greift derselbe Lösch-Schutz wie bei den Tests (nur lokale Datenbank, siehe Abschnitt 6).
 
 ## 6. Die Datenbank-Tests im Detail
 

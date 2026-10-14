@@ -45,9 +45,9 @@ module.exports = {
     {
       name: 'db-allowed-deps',
       comment:
-        'packages/db darf nur @fluvo/schemas, npm-Pakete und Node-Builtins importieren — NIE aufwärts (core, modules, apps). ADR 0020: db ist Infrastruktur unter core. Ausgenommen: Demo-Skripte unter packages/db/demo sind Vorführungs-Kompositionswurzeln (wie apps), keine Bibliotheks-Schicht — sie dürfen core nutzen.',
+        'packages/db darf nur @fluvo/schemas, npm-Pakete und Node-Builtins importieren — NIE aufwärts (core, modules, apps). ADR 0020: db ist Infrastruktur unter core.',
       severity: 'error',
-      from: { path: '^packages/db/', pathNot: '^packages/db/demo/' },
+      from: { path: '^packages/db/' },
       to: {
         dependencyTypesNot: ['core'],
         pathNot: ['^packages/db/', '^packages/schemas/', '(?:^|/)node_modules/'],

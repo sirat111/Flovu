@@ -1,4 +1,4 @@
-// Minimaler, abhängigkeitsfreier ESM-Resolver-Hook nur für das Demo-Skript (`pnpm demo:ap017`).
+// Minimaler, abhängigkeitsfreier ESM-Resolver-Hook nur für die Vorführung (`pnpm demo`).
 // Der Code nutzt die NodeNext-Konvention mit .js-Endung in den Import-Pfaden (z. B. './pool.js'),
 // die zur Laufzeit auf die .ts-Quelle zeigt. Node strippt zwar Typen, bildet aber .js nicht auf .ts
 // ab. Dieser Hook versucht bei einem nicht auflösbaren relativen .js-Import die gleichnamige .ts-Datei.

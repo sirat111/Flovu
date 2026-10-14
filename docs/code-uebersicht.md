@@ -70,7 +70,7 @@ Gestrichelte Pfeile sind **geplante** Verbindungen. Der Kern darf die Datenbank 
     | Gerät registrieren / widerrufen | `POST /devices` · `/devices/:id/revoke` | nur Inhaber |
 
     Die Inhaber-Routen lehnen eine Annahme-Person schon an der Tür mit 403 ab; der Kern prüft die Rolle danach noch einmal. Fremde Bestellungen eines anderen Restaurants sind durch die Zeilen-Sicherheit unsichtbar (404). `POST /invitations/redeem` braucht keine Sitzung, weil der Inhaber sich gerade erst einrichtet.
-  - `demo/ap026.ts`, `demo/ap027.ts` — die **Vorführungen** (siehe Abschnitt 5).
+  - `demo/demo.ts` — die **eine Vorführung** des Gesamtablaufs `pnpm demo` (siehe Abschnitt 5).
   - `test/…` — die Sicherheitsnetze (siehe Abschnitt 6).
 - *Stand:* `in Arbeit`, der AP-027-Teil `fertig (geprüft, verifiziert)`. Es fehlen bewusst ein echter Mail-Dienst, ein Rate-Limit und die Fehler-Sichtbarkeit.
 - *Regeln:* Regel 3 (ein Eingang — `POST /orders` setzt den Kanal `manual` selbst). Regel 6 (Middleware setzt den Tenant-Kontext aus der Sitzung, zusätzlich zur Zeilen-Sicherheit). Regel 8 (kein PIN, kein Token in Antworten, Fehlern, URLs oder Logs). „Berechtigungen vom Server" (Regel 5): Rolle/Person/Restaurant nur aus der Sitzung.
@@ -114,7 +114,7 @@ Gestrichelte Pfeile sind **geplante** Verbindungen. Der Kern darf die Datenbank 
     - `invitations` — die **Einladungen**: Token nur als Fingerabdruck (**global eindeutig**, damit es sein Restaurant ableiten kann), Zweck (`owner_setup`/`owner_reset`), Person, Ablauf, `used_at` (von leer auf Zeitstempel, nie zurück — einmalig). `fluvo_app` darf lesen, anfügen und nur `used_at` ändern, nie löschen. Die Policy kennt denselben **Lookup-Modus** wie `devices`/`auth_sessions`.
     - `users` hat **neu in AP-027** einen **teilweisen eindeutigen Index** `(tenant_id) WHERE role='owner' AND active` — er sichert „genau ein aktiver Inhaber je Restaurant".
   - `migrations/0000…0009` — die Bauschritte. Jede legt ihre Tabellen an **und** setzt in derselben Datei Zeilen-Sicherheit, Policy und spaltengenaue Rechte von Hand (nirgends DELETE). **Neu: `0009_tiresome_wildside`** legt `invitations` an (RLS ENABLE+FORCE mit Lookup-Modus, Grants `SELECT, INSERT, UPDATE(used_at)`, zusammengesetzte Unique/FK, FKs als `NOT VALID`) und zieht den teilweisen Inhaber-Unique auf `users`.
-  - `demo/ap017.ts`…`ap024.ts` (bei `packages/db`); die Anmelde-/Verwaltungs-Demos liegen bei der API. `test/helpers/…` — Migrations-Einspieler und Seed-Helfer (erfundene Daten).
+  - `test/helpers/…` — Migrations-Einspieler, Seed-Helfer und das Zurücksetzen der lokalen Test-Datenbank (erfundene Daten); die eine Vorführung `pnpm demo` liegt bei der API (`apps/api/demo/demo.ts`) und nutzt diese Helfer wie die Routen-Tests.
   - `src/index.ts` — gibt nach außen **nur** `withTenant`, den Schreiber, die Fehler-Hilfe `pgError`, den `sql`-Baustein, die Token-Resolver und `hashAuthToken` frei.
   - `drizzle.config.ts` — Einstellungen für drizzle-kit (arbeitet als Eigentümer-Rolle, nie als Laufzeitrolle).
 - *Stand:* `in Arbeit`, der AP-027-Teil `fertig (geprüft, verifiziert)`. Offen: Pflege der Stammdaten, TSE-Daten, Fahrer-Kassensturz, Löschfristen für Sitzungen/Fehlversuche/Einladungen (Q10), fester Fremdschlüssel `staff_shifts → users/devices` (eigene Migration später).
@@ -153,18 +153,28 @@ Gestrichelte Pfeile sind **geplante** Verbindungen. Der Kern darf die Datenbank 
 
 ## 5. Die Vorführung
 
-Es gibt zehn Vorführungen (`pnpm demo:ap017`…`ap024`, `ap026`, `ap027`). **Voraussetzung:** Docker läuft und die Datenbank ist gestartet (`pnpm db:up`). Alle Skripte arbeiten nur mit erfundenen Daten, prüfen ihre Ergebnisse selbst (Exit-Code 0 nur, wenn alles stimmt) und zeigen, dass in den Ereignissen keine Personendaten stehen. Bis AP-024 liegen die Skripte bei `packages/db`, die Anmelde-/Verwaltungs-Demos bei der API.
+Es gibt **eine** Vorführung (`pnpm demo`, Skript `apps/api/demo/demo.ts`). Sie ersetzt die früheren Einzel-Demos je Bauschritt und zeigt stattdessen den **ganzen heutigen Ablauf am Stück** — so, wie es im Betrieb nacheinander passiert. **Voraussetzung:** Docker läuft, die Datenbank ist gestartet (`pnpm db:up`) und die `.env` ist angelegt. Alles arbeitet nur mit erfundenen Daten, prüft jeden Schritt selbst (Abbruch, sobald etwas nicht stimmt) und zeigt nur gekürzte IDs — nie einen PIN, einen Link oder ein vollständiges Token.
 
-- **`ap017`** — die Trennwände halten (Zwei-Restaurant-Trennung, Unveränderlichkeit, lückenlose `seq`).
-- **`ap018`** — Speisekarte und Preisrechnung; Preis ändern nur als Inhaber; Archivieren/Wiederherstellen.
-- **`ap019`** — die erste echte Bestellung; Idempotenz; „momentan aus".
-- **`ap020`** — Lieferung mit Zone, Gebühr, Mindestwert, Öffnungszeit (die vier Ablehnungen).
-- **`ap021`** — Extras und Aufpreis je Größe; `price_missing` statt still 0 €.
-- **`ap022`** — Zustandsmaschine und Endzustände; rückwärts geht nicht; Doppelklick wirkungslos; Schwund und Storno getrennt gezählt.
-- **`ap023`** — Ändern einer Bestellung (neue Fassung, Server rechnet neu); Mindestwert als Warnung; Änderung nach Zahlung abgelehnt.
-- **`ap024`** — Geld am Tresen und Tagesabschluss; `day_not_closable` mit Liste; Storno nach dem Abschluss abgelehnt.
-- **`ap026`** — HTTP-Grenze, Anmeldung, Rollenbindung (feste Uhr, zwei Restaurants): Gerät registrieren, PIN-Sperre nach fünf Fehlversuchen, Anmelden, `role: owner` im Körper → 400, Kassieren und Storno-Rechte, fremdes Restaurant → 404, Personenwechsel am Gerät, Abmelden.
-- **`ap027`** (`apps/api/demo/ap027.ts`) — der Inhaber-Zugang in zehn Schritten: Betreiber erzeugt die Einladung → Link (gekürzt) → Inhaber löst ihn ein (Handy registriert, Code gesetzt) → zweites Einlösen abgelehnt → abgelaufene Einladung abgelehnt → Inhaber meldet sich an → legt einen Mitarbeiter mit PIN an → registriert ein Annahme-Tablet → Mitarbeiter meldet sich dort an → Inhaber widerruft das Tablet → die Anmeldung dort schlägt fehl. In der Ausgabe stehen nur gekürzte IDs, nie ein PIN oder ein vollständiges Token.
+> Das Skript **setzt die lokale Test-Datenbank zu Beginn zurück** und baut sie frisch auf; deshalb nicht gleichzeitig mit `pnpm test:db` laufen lassen. Dank des Rücksetzens kannst du die Vorführung beliebig oft hintereinander starten.
+
+In 16 Schritten läuft der Weg vom leeren Restaurant bis zur stornierten Bestellung:
+
+1. Der Betreiber stellt die Inhaber-Einladung aus (nur mit dem Betreiber-Schlüssel) und bekommt einen Link.
+2. Der Inhaber löst den Link ein: sein Handy wird als Gerät registriert, sein Code gesetzt — angemeldet wird er dabei bewusst noch nicht.
+3. Derselbe Link ein zweites Mal und eine abgelaufene Einladung werden abgelehnt — ohne zu verraten, ob der Link je existiert hat.
+4. Der Inhaber meldet sich am Handy an (Person + Code am registrierten Gerät).
+5. Er legt einen Mitarbeiter mit PIN an — nur der Inhaber darf das, und immer als Annahme-Person (eine Rolle im Körper wird abgelehnt).
+6. Er registriert das Annahme-Tablet (Token nur einmal sichtbar).
+7. Ohne Anmeldung an eine Bestellroute zu kommen scheitert (401).
+8. Ein falscher PIN sperrt die Person nach fünf Fehlversuchen für fünf Minuten; die Sperre läuft per Zeitsprung ab.
+9. Der Mitarbeiter meldet sich am Tablet an, eine Schicht wird eröffnet; Personen verwalten darf er nicht.
+10. Er legt eine Abholbestellung an; der Server stempelt den Akteur aus der Sitzung in jedes Ereignis.
+11. Er kassiert bar (die Bestellung ist damit übergeben); ein Storno aus dem Endzustand bleibt dem Mitarbeiter verwehrt.
+12. Ein Zugriff der Sitzung von Restaurant A auf eine Bestellung von Restaurant B endet mit 404 — als gäbe es sie nicht.
+13. Der Inhaber meldet sich am Tablet an (die Sitzung des Mitarbeiters endet) und storniert.
+14. Der Inhaber widerruft das Tablet: die laufende Sitzung dort endet sofort, eine neue Anmeldung scheitert.
+15. Der Inhaber kann sich nicht selbst aussperren (`last_owner`), und es gibt keinen zweiten Inhaber (`owner_exists`).
+16. Nach dem Abmelden ist das Cookie wertlos — auch wenn es jemand kopiert hat.
 
 ---
 

@@ -9,11 +9,11 @@ Dieses Repo enthält den Code (`apps/`, `packages/`) und das **Agentic Operating
 ```bash
 pnpm install
 pnpm db:up        # lokale PostgreSQL per docker compose
-pnpm typecheck    # Typen
-pnpm test         # Unit-Tests (Vitest)
-pnpm test:db      # DB-Tests gegen echtes PostgreSQL (Laufzeitrolle fluvo_app, RLS)
-pnpm depcruise    # Modulgrenzen
+pnpm check        # ganze Prüfkette: typecheck, lint, depcruise, format:check, test, test:db
+pnpm demo         # Vorführung des Gesamtablaufs (setzt die lokale Test-DB zurück, DB muss laufen)
 ```
+
+`pnpm check` bündelt die Einzelbefehle (`pnpm typecheck`, `pnpm lint`, `pnpm depcruise`, `pnpm format:check`, `pnpm test`, `pnpm test:db` gegen echtes PostgreSQL als `fluvo_app` mit RLS). Genau dieses `pnpm check` läuft auch in der GitHub-CI (`.github/workflows/ci.yml`) bei Push auf `main` und bei Pull Requests.
 
 Lokale Übersicht (Board, Live, Team, Betrieb): `node tools/cockpit/server.mjs` → http://localhost:4777. Entwicklungsdetails in [docs/entwicklung.md](docs/entwicklung.md).
 

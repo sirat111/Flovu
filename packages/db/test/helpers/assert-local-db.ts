@@ -1,5 +1,5 @@
 // Gemeinsamer Schutz vor destruktiven DB-Operationen (drop/reset) auf der falschen Datenbank.
-// Genutzt von global-setup.db.ts (Tests) und demo/ap017.ts. Bricht LAUT ab, bevor irgendetwas
+// Genutzt von global-setup.db.ts (Tests) und apps/api/demo/demo.ts. Bricht LAUT ab, bevor irgendetwas
 // gedroppt wird, wenn die Ziel-DB nicht lokal bzw. keine Entwicklungs-/Test-DB ist.
 //
 // Zwei Bedingungen (beide müssen gelten):
