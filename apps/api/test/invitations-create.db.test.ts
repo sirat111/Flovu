@@ -372,6 +372,9 @@ describe('POST /invitations — operator key only', () => {
 
   // --- Haertung des Betreiber-Schluessels (Spiegel von devices-bootstrap) -------------------------------
 
+  // Ein 401-Smoke am Routen-Verhalten: falscher Schluessel → 401 ohne Leck (kein Schluessel/Token im
+  // Body). Die reine Schluessel-Matrix (fehlt/leer/zu kurz/falsch/richtig/mehrfach) prueft der
+  // Unit-Test `operator-key.test.ts`.
   it('rejects a wrong operator key as 401 without a hint', async () => {
     const tenant: SeededTenant = await seedTenant(migrator);
     const app = buildApp({ deps: fixedDeps() });
@@ -385,61 +388,6 @@ describe('POST /invitations — operator key only', () => {
       expect(res.statusCode).toBe(401);
       expect(res.body).not.toContain(OPERATOR_KEY);
       expect(res.body).not.toContain('token');
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('rejects every keyed request as 401 when FLUVO_OPERATOR_KEY is unset (fail-closed)', async () => {
-    const tenant: SeededTenant = await seedTenant(migrator);
-    const saved = process.env.FLUVO_OPERATOR_KEY;
-    delete process.env.FLUVO_OPERATOR_KEY;
-    const app = buildApp({ deps: fixedDeps() });
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/invitations',
-        headers: { 'x-operator-key': OPERATOR_KEY },
-        payload: { tenant_id: tenant.id, purpose: 'owner_setup' },
-      });
-      expect(res.statusCode).toBe(401);
-    } finally {
-      process.env.FLUVO_OPERATOR_KEY = saved;
-      await app.close();
-    }
-  });
-
-  it('rejects a matching but too short operator key (< 32 chars) as 401', async () => {
-    const tenant: SeededTenant = await seedTenant(migrator);
-    const saved = process.env.FLUVO_OPERATOR_KEY;
-    const shortKey = 'zu-kurz-erfunden-ap027';
-    process.env.FLUVO_OPERATOR_KEY = shortKey;
-    const app = buildApp({ deps: fixedDeps() });
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/invitations',
-        headers: { 'x-operator-key': shortKey },
-        payload: { tenant_id: tenant.id, purpose: 'owner_setup' },
-      });
-      expect(res.statusCode).toBe(401);
-    } finally {
-      process.env.FLUVO_OPERATOR_KEY = saved;
-      await app.close();
-    }
-  });
-
-  it('rejects the header sent more than once (array value) as 401', async () => {
-    const tenant: SeededTenant = await seedTenant(migrator);
-    const app = buildApp({ deps: fixedDeps() });
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/invitations',
-        headers: { 'x-operator-key': [OPERATOR_KEY, OPERATOR_KEY] },
-        payload: { tenant_id: tenant.id, purpose: 'owner_setup' },
-      });
-      expect(res.statusCode).toBe(401);
     } finally {
       await app.close();
     }

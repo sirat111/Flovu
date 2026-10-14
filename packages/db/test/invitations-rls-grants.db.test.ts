@@ -1,6 +1,5 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hasColumnUpdatePrivilege, APP_ROLE } from './helpers/grants.js';
 import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
 // ADR 0026 Teilentscheidung 3; [FEST 6/7/8]. Die Tabelle `invitations` an der
@@ -22,20 +21,10 @@ const EXPECTED_COLUMNS = [
   'created_at',
 ] as const;
 
-// Per Laufzeitrolle aenderbar: NUR `used_at` (einmaliges Einlösen). Alles andere ist unveraenderlich.
-const UPDATABLE = ['used_at'] as const;
-const NOT_UPDATABLE = [
-  'id',
-  'tenant_id',
-  'purpose',
-  'user_id',
-  'token_hash',
-  'expires_at',
-  'created_by',
-  'created_at',
-] as const;
+// Die reinen Rechte-/RLS-Flag-/Spalten-Grant-Pruefungen stehen in grants-matrix.db.test.ts und
+// rls-catalogue.db.test.ts. Hier bleiben Struktur (Spalten, Unique-Indizes, globale Eindeutigkeit).
 
-describe('invitations table — structure, RLS, grants, unique indexes', () => {
+describe('invitations table — structure and unique indexes', () => {
   let migrator: Client;
 
   beforeAll(async () => {
@@ -54,32 +43,11 @@ describe('invitations table — structure, RLS, grants, unique indexes', () => {
     return new Set(res.rows.map((r) => r.column_name));
   }
 
-  async function rls(): Promise<{ enabled: boolean; forced: boolean }> {
-    const res = await migrator.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
-      `select relrowsecurity, relforcerowsecurity from pg_class
-        where relname = 'invitations' and relnamespace = 'public'::regnamespace`,
-    );
-    const row = res.rows[0];
-    return { enabled: row?.relrowsecurity ?? false, forced: row?.relforcerowsecurity ?? false };
-  }
-
   async function uniqueDefs(): Promise<readonly string[]> {
     const res = await migrator.query<{ indexdef: string }>(
       `select indexdef from pg_indexes where schemaname = 'public' and tablename = 'invitations'`,
     );
     return res.rows.map((r) => r.indexdef.toLowerCase()).filter((d) => d.includes('unique'));
-  }
-
-  async function tablePriv(privilege: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_table_privilege($1, 'public.invitations', $2) as has`,
-      [APP_ROLE, privilege],
-    );
-    return res.rows[0]?.has ?? false;
-  }
-
-  function colPriv(column: string): Promise<boolean> {
-    return hasColumnUpdatePrivilege(migrator, 'invitations', column);
   }
 
   it('exists in the public schema', async () => {
@@ -97,12 +65,6 @@ describe('invitations table — structure, RLS, grants, unique indexes', () => {
     }
   });
 
-  it('has RLS enabled AND forced', async () => {
-    const { enabled, forced } = await rls();
-    expect(enabled).toBe(true);
-    expect(forced).toBe(true);
-  });
-
   it('has its tenant-scoped unique index (tenant_id, id)', async () => {
     const defs = await uniqueDefs();
     expect(defs.some((d) => d.includes('tenant_id') && d.includes('id'))).toBe(true);
@@ -112,20 +74,5 @@ describe('invitations table — structure, RLS, grants, unique indexes', () => {
     const defs = await uniqueDefs();
     // Ein Unique-Index ueber `token_hash` OHNE `tenant_id` → global eindeutig (tenant-agnostischer Lookup).
     expect(defs.some((d) => d.includes('token_hash') && !d.includes('tenant_id'))).toBe(true);
-  });
-
-  it('grants fluvo_app SELECT and INSERT but never DELETE', async () => {
-    expect(await tablePriv('SELECT')).toBe(true);
-    expect(await tablePriv('INSERT')).toBe(true);
-    expect(await tablePriv('DELETE')).toBe(false);
-  });
-
-  it('allows UPDATE only on used_at', async () => {
-    for (const column of UPDATABLE) {
-      expect(await colPriv(column)).toBe(true);
-    }
-    for (const column of NOT_UPDATABLE) {
-      expect(await colPriv(column)).toBe(false);
-    }
   });
 });

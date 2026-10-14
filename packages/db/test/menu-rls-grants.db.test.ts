@@ -1,52 +1,12 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hasTablePrivilege } from './helpers/grants.js';
 import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedCategory, seedItem, seedMenu, seedVariant } from './helpers/seed-menu.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// RLS und Rechte je Karten-Tabelle. Jede Tabelle hat
-// ENABLE **und** FORCE ROW LEVEL SECURITY. Die Laufzeitrolle `fluvo_app` hat SELECT/INSERT/UPDATE,
-// aber KEIN DELETE (Entfernen = Archivieren — endgueltig geloescht wird nichts).
-// `menus` hat `unique (tenant_id)` (genau eine Karte je Tenant, [FEST 3]).
-
-const TABLES = ['menus', 'menu_categories', 'menu_items', 'menu_item_variants'] as const;
-
-describe('menu tables RLS and grants (fluvo_app)', () => {
-  let migrator: Client;
-
-  beforeAll(async () => {
-    migrator = await connectMigrator();
-  });
-
-  afterAll(async () => {
-    await closeQuietly(migrator);
-  });
-
-  it.each(TABLES)('table %s has RLS enabled and forced', async (table) => {
-    const res = await migrator.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
-      `select relrowsecurity, relforcerowsecurity
-         from pg_class
-        where relname = $1 and relnamespace = 'public'::regnamespace`,
-      [table],
-    );
-    const row = res.rows[0];
-    expect(row).toBeDefined();
-    expect(row?.relrowsecurity).toBe(true);
-    expect(row?.relforcerowsecurity).toBe(true);
-  });
-
-  function priv(table: string, privilege: string): Promise<boolean> {
-    return hasTablePrivilege(migrator, table, privilege);
-  }
-
-  it.each(TABLES)('grants fluvo_app SELECT/INSERT/UPDATE but never DELETE on %s', async (table) => {
-    expect(await priv(table, 'SELECT')).toBe(true);
-    expect(await priv(table, 'INSERT')).toBe(true);
-    expect(await priv(table, 'UPDATE')).toBe(true);
-    expect(await priv(table, 'DELETE')).toBe(false);
-  });
-});
+// Laufzeit-Verhalten der Karten-Tabellen (fluvo_app): kein DELETE (Archivieren statt Loeschen),
+// genau eine Karte je Tenant, Steuersatz-CHECK. Die reinen Rechte-/RLS-Flag-Pruefungen stehen in
+// grants-matrix.db.test.ts und rls-catalogue.db.test.ts.
 
 describe('menu tables — no DELETE at runtime, unique menu per tenant', () => {
   let app: Client;

@@ -1,7 +1,6 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hasColumnUpdatePrivilege, APP_ROLE } from './helpers/grants.js';
 import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedOrder, seedTenant, type SeededTenant } from './helpers/seed.js';
 
@@ -108,28 +107,6 @@ describe('cash-data tables — structure, RLS, grants, unique indexes', () => {
     return new Set(res.rows.map((r) => r.column_name));
   }
 
-  async function rls(table: string): Promise<{ enabled: boolean; forced: boolean }> {
-    const res = await migrator.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
-      `select relrowsecurity, relforcerowsecurity from pg_class
-        where relname = $1 and relnamespace = 'public'::regnamespace`,
-      [table],
-    );
-    const row = res.rows[0];
-    return { enabled: row?.relrowsecurity ?? false, forced: row?.relforcerowsecurity ?? false };
-  }
-
-  async function tablePriv(table: string, privilege: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_table_privilege($1, $2, $3) as has`,
-      [APP_ROLE, `public.${table}`, privilege],
-    );
-    return res.rows[0]?.has ?? false;
-  }
-
-  function colPriv(table: string, column: string): Promise<boolean> {
-    return hasColumnUpdatePrivilege(migrator, table, column);
-  }
-
   async function uniqueOver(table: string, cols: readonly string[]): Promise<boolean> {
     const res = await migrator.query<{ indexdef: string }>(
       `select indexdef from pg_indexes where schemaname = 'public' and tablename = $1`,
@@ -152,42 +129,8 @@ describe('cash-data tables — structure, RLS, grants, unique indexes', () => {
     }
   });
 
-  it.each(ALL_TABLES)('%s has RLS enabled AND forced', async (table) => {
-    const { enabled, forced } = await rls(table);
-    expect(enabled).toBe(true);
-    expect(forced).toBe(true);
-  });
-
   it.each(ALL_TABLES)('%s has its tenant-scoped unique index', async (table) => {
     expect(await uniqueOver(table, UNIQUE_COLUMNS[table] ?? [])).toBe(true);
-  });
-
-  it.each(NEW_APPEND_ONLY_TABLES)(
-    '%s grants fluvo_app SELECT/INSERT but never UPDATE/DELETE (append-only Kassendaten)',
-    async (table) => {
-      expect(await tablePriv(table, 'SELECT')).toBe(true);
-      expect(await tablePriv(table, 'INSERT')).toBe(true);
-      expect(await tablePriv(table, 'UPDATE')).toBe(false);
-      expect(await tablePriv(table, 'DELETE')).toBe(false);
-    },
-  );
-
-  it('staff_shifts grants SELECT/INSERT and column-scoped UPDATE (status, ended_at) only, no DELETE', async () => {
-    expect(await tablePriv('staff_shifts', 'SELECT')).toBe(true);
-    expect(await tablePriv('staff_shifts', 'INSERT')).toBe(true);
-    expect(await tablePriv('staff_shifts', 'DELETE')).toBe(false);
-    // Nur `status`/`ended_at` sind aenderbar (Schicht schliessen) — keine Kassendaten.
-    expect(await colPriv('staff_shifts', 'status')).toBe(true);
-    expect(await colPriv('staff_shifts', 'ended_at')).toBe(true);
-    expect(await colPriv('staff_shifts', 'started_at')).toBe(false);
-    expect(await colPriv('staff_shifts', 'user_id')).toBe(false);
-  });
-
-  it('business_day_closings also grants INSERT (Tagesabschluss writes; still no UPDATE/DELETE)', async () => {
-    expect(await tablePriv('business_day_closings', 'SELECT')).toBe(true);
-    expect(await tablePriv('business_day_closings', 'INSERT')).toBe(true);
-    expect(await tablePriv('business_day_closings', 'UPDATE')).toBe(false);
-    expect(await tablePriv('business_day_closings', 'DELETE')).toBe(false);
   });
 });
 

@@ -1,7 +1,6 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hasColumnUpdatePrivilege } from './helpers/grants.js';
 import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
@@ -52,18 +51,6 @@ describe('order_customer_details.end_reason_note column and grant', () => {
           and column_name = 'end_reason_note'`,
     );
     expect(Number(res.rows[0]?.n ?? '0')).toBe(1);
-  });
-
-  function colPriv(column: string): Promise<boolean> {
-    return hasColumnUpdatePrivilege(migrator, 'order_customer_details', column);
-  }
-
-  it('fluvo_app may UPDATE end_reason_note', async () => {
-    expect(await colPriv('end_reason_note')).toBe(true);
-  });
-
-  it('fluvo_app may NOT UPDATE contact_name', async () => {
-    expect(await colPriv('contact_name')).toBe(false);
   });
 });
 

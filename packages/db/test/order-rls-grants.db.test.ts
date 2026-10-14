@@ -1,64 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hasTablePrivilege } from './helpers/grants.js';
 import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// RLS und Rechte je Bestell-Tabelle (Migration 0002, [FEST 6/7]). Jede Tabelle hat
-// ENABLE **und** FORCE ROW LEVEL SECURITY. Die Belegdaten-Tabellen (orders, order_items,
-// order_customer_details): `fluvo_app` hat SELECT/INSERT, aber kein tabellenweites UPDATE und kein
-// DELETE (spaltenbeschraenkte UPDATE-Grants auf `orders` siehe unten). `order_counters` braucht
-// zusaetzlich UPDATE (Bestellnummern-Zaehler, UPDATE … RETURNING je Tenant), aber kein DELETE.
-
-const ALL_TABLES = ['orders', 'order_items', 'order_customer_details', 'order_counters'] as const;
-const APPEND_ONLY = ['orders', 'order_items', 'order_customer_details'] as const;
-
-describe('order tables RLS and grants (fluvo_app)', () => {
-  let migrator: Client;
-
-  beforeAll(async () => {
-    migrator = await connectMigrator();
-  });
-
-  afterAll(async () => {
-    await closeQuietly(migrator);
-  });
-
-  it.each(ALL_TABLES)('table %s has RLS enabled and forced', async (table) => {
-    const res = await migrator.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
-      `select relrowsecurity, relforcerowsecurity
-         from pg_class
-        where relname = $1 and relnamespace = 'public'::regnamespace`,
-      [table],
-    );
-    const row = res.rows[0];
-    expect(row).toBeDefined();
-    expect(row?.relrowsecurity).toBe(true);
-    expect(row?.relforcerowsecurity).toBe(true);
-  });
-
-  function priv(table: string, privilege: string): Promise<boolean> {
-    return hasTablePrivilege(migrator, table, privilege);
-  }
-
-  it.each(APPEND_ONLY)(
-    'grants fluvo_app SELECT/INSERT but never UPDATE/DELETE on append-only %s',
-    async (table) => {
-      expect(await priv(table, 'SELECT')).toBe(true);
-      expect(await priv(table, 'INSERT')).toBe(true);
-      expect(await priv(table, 'UPDATE')).toBe(false);
-      expect(await priv(table, 'DELETE')).toBe(false);
-    },
-  );
-
-  it('grants fluvo_app SELECT/INSERT/UPDATE on order_counters but never DELETE', async () => {
-    expect(await priv('order_counters', 'SELECT')).toBe(true);
-    expect(await priv('order_counters', 'INSERT')).toBe(true);
-    expect(await priv('order_counters', 'UPDATE')).toBe(true);
-    expect(await priv('order_counters', 'DELETE')).toBe(false);
-  });
-});
+// Laufzeit-Verhalten der Bestell-Belegdaten (fluvo_app): spaltenbeschraenktes UPDATE auf `orders`
+// (status ja, order_number nein), kein DELETE. Die reinen Rechte-/RLS-Flag-Pruefungen stehen in
+// grants-matrix.db.test.ts und rls-catalogue.db.test.ts.
 
 describe('order belegdaten are append-only at runtime (fluvo_app)', () => {
   let app: Client;

@@ -13,17 +13,15 @@ import {
 // die owner-Sitzung (`devices-owner.db.test.ts`) oder das Einloesen einer Einladung. Der Schluessel
 // sichert allein die ERSTE Einladung (`POST /invitations`, `invitations-create.db.test.ts`).
 //
-// Diese Datei prueft deshalb, dass der Schluessel-Weg auf `/devices` GESCHLOSSEN ist: ohne Sitzung ist
-// jede Spielart (kein Schluessel, falscher, korrekter, zu kurzer, unkonfigurierter Schluessel; auch mit
-// Fremdfeld im Body) ein generisches 401 — ohne Hinweis und VOR jeder Body-Pruefung. Die Antwort
-// traegt nie den Schluessel. Die positive Aussage (201, Token nur als Hash) und Q40 (Fremdfeld → 400)
+// Diese Datei prueft deshalb, dass der Schluessel-Weg auf `/devices` GESCHLOSSEN ist: ob ohne
+// Schluessel, mit korrektem Schluessel oder mit Fremdfeld im Body — jede Spielart ist ein generisches
+// 401, ohne Hinweis und VOR jeder Body-Pruefung. Die Antwort traegt nie den Schluessel. Die reine
+// Schluessel-Matrix (fehlt/leer/zu kurz/falsch/richtig/mehrfach) prueft der Unit-Test
+// `operator-key.test.ts`. Die positive Aussage (201, Token nur als Hash) und Q40 (Fremdfeld → 400)
 // prueft `devices-owner.db.test.ts` hinter der owner-Sitzung, dazu der Kern-Test
 // `register-device.db.test.ts`.
 
-// Mindestens 32 Zeichen: Mindest-Entropie des Betreiber-Schluessels (Provisorium ADR 0025 P9); ein
-// kuerzerer Wert wuerde fail-closed abgelehnt.
 const OPERATOR_KEY = 'operator-key-erfunden-ap026-xyz-mindestens-32-zeichen';
-const SHORT_KEY = 'zu-kurz-erfunden-ap026';
 
 describe('POST /devices — operator key does not open the route', () => {
   let migrator: DbClient;
@@ -57,59 +55,6 @@ describe('POST /devices — operator key does not open the route', () => {
       // Keine Existenz-/Konfig-Auskunft im Body (personenfrei, kein Schluessel-Hinweis).
       expect(res.body).not.toContain(OPERATOR_KEY);
     } finally {
-      await app.close();
-    }
-  });
-
-  it('rejects a wrong operator key as 401', async () => {
-    const app = buildApp();
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/devices',
-        headers: { 'x-operator-key': 'falsch' },
-        payload: body(),
-      });
-      expect(res.statusCode).toBe(401);
-    } finally {
-      await app.close();
-    }
-  });
-
-  // Fail-closed: ohne gesetzte Variable ist der Pfad geschlossen; ein zu kurzer
-  // Schluessel (< 32 Zeichen) gilt auch dann als „kein Schluessel", wenn der Header ihn exakt trifft.
-  it('rejects every request as 401 when FLUVO_OPERATOR_KEY is unset', async () => {
-    const saved = process.env.FLUVO_OPERATOR_KEY;
-    delete process.env.FLUVO_OPERATOR_KEY;
-    const app = buildApp();
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/devices',
-        headers: { 'x-operator-key': OPERATOR_KEY },
-        payload: body(),
-      });
-      expect(res.statusCode).toBe(401);
-    } finally {
-      process.env.FLUVO_OPERATOR_KEY = saved;
-      await app.close();
-    }
-  });
-
-  it('rejects a matching but too short operator key (< 32 chars) as 401', async () => {
-    const saved = process.env.FLUVO_OPERATOR_KEY;
-    process.env.FLUVO_OPERATOR_KEY = SHORT_KEY;
-    const app = buildApp();
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/devices',
-        headers: { 'x-operator-key': SHORT_KEY },
-        payload: body(),
-      });
-      expect(res.statusCode).toBe(401);
-    } finally {
-      process.env.FLUVO_OPERATOR_KEY = saved;
       await app.close();
     }
   });

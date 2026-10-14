@@ -1,7 +1,6 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hasTablePrivilege } from './helpers/grants.js';
 import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
@@ -50,30 +49,6 @@ describe('business_day_closings table, RLS and grants (fluvo_app)', () => {
     );
     const defs = res.rows.map((r) => r.indexdef.toLowerCase()).filter((d) => d.includes('unique'));
     expect(defs.some((d) => d.includes('tenant_id') && d.includes('business_date'))).toBe(true);
-  });
-
-  it('has RLS enabled and forced', async () => {
-    const res = await migrator.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
-      `select relrowsecurity, relforcerowsecurity
-         from pg_class
-        where relname = 'business_day_closings' and relnamespace = 'public'::regnamespace`,
-    );
-    const row = res.rows[0];
-    expect(row?.relrowsecurity).toBe(true);
-    expect(row?.relforcerowsecurity).toBe(true);
-  });
-
-  function priv(privilege: string): Promise<boolean> {
-    return hasTablePrivilege(migrator, 'business_day_closings', privilege);
-  }
-
-  it('grants fluvo_app SELECT AND INSERT but never UPDATE/DELETE (Tagesabschluss writes, append-only)', async () => {
-    expect(await priv('SELECT')).toBe(true);
-    // Der Inhaber schreibt den Tagesabschluss → INSERT erlaubt.
-    expect(await priv('INSERT')).toBe(true);
-    // Append-only: nie Aendern/Loeschen.
-    expect(await priv('UPDATE')).toBe(false);
-    expect(await priv('DELETE')).toBe(false);
   });
 });
 

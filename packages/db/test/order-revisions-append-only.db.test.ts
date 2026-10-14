@@ -1,7 +1,6 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hasTablePrivilege } from './helpers/grants.js';
 import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedOrder, seedTenant, type SeededTenant } from './helpers/seed.js';
 
@@ -85,28 +84,6 @@ describe('order_revisions table, RLS and grants (fluvo_app)', () => {
     expect(
       defs.some((d) => d.includes('tenant_id') && d.includes('order_id') && d.includes('revision')),
     ).toBe(true);
-  });
-
-  it('has RLS enabled and forced', async () => {
-    const res = await migrator.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
-      `select relrowsecurity, relforcerowsecurity
-         from pg_class
-        where relname = 'order_revisions' and relnamespace = 'public'::regnamespace`,
-    );
-    const row = res.rows[0];
-    expect(row?.relrowsecurity).toBe(true);
-    expect(row?.relforcerowsecurity).toBe(true);
-  });
-
-  function priv(privilege: string): Promise<boolean> {
-    return hasTablePrivilege(migrator, 'order_revisions', privilege);
-  }
-
-  it('grants fluvo_app SELECT/INSERT but never UPDATE/DELETE (append-only)', async () => {
-    expect(await priv('SELECT')).toBe(true);
-    expect(await priv('INSERT')).toBe(true);
-    expect(await priv('UPDATE')).toBe(false);
-    expect(await priv('DELETE')).toBe(false);
   });
 });
 
