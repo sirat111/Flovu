@@ -206,3 +206,7 @@ Zusätzlich zu den bestehenden Auslösern neu zu bewerten:
 - **Information des Inhabers nach Art. 13/14 DSGVO**, wenn der **Betreiber** den Inhaber-Account anlegt (die Person erhält ihre Daten nicht selbst, sondern wird vom Betreiber eingetragen) — **Rechtsfrage (Anwalt)**.
 - **Rate-Limit auf `POST /invitations/redeem`** (Teil von Q52, Härtung vor Internet-Deployment).
 - **Zweiter Inhaber oder Inhaberwechsel:** sobald gebraucht, ist der protokollierte **Betreiber-Vorgang** (N1) als Folge-AP zu bauen; erst dann darf die „genau ein Inhaber"-Regel kontrolliert aufgeweicht werden.
+
+## Nachtrag 2026-10-14 — Routenpfade
+
+Umgesetzt sind die Inhaber-Routen als `POST /users`, `POST /users/:id/pin` und `POST /users/:id/deactivate` (`apps/api/src/routes/staff-admin.ts`), nicht als `/staff…` wie in der Tabelle zu Teilentscheidung 5. Inhalt und Rechte sind unverändert; maßgeblich sind die Pfade im Code.

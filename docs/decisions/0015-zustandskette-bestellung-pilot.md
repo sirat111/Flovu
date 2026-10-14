@@ -9,7 +9,7 @@
 
 Die feste Statuskette aus Briefing §5.3 (`Eingegangen → In Küche → Fertig → Unterwegs → Geliefert → Abgerechnet` mit Storno als eigenem Pfad) ist auf die volle Lieferung mit Küchendisplay und Fahrer-App zugeschnitten. Der Piloten-Schnitt hat davon Teile gestrichen: ADR 0006 die Küchen-Status (kein `in_kitchen`/`ready` von Hand), ADR 0008 den Fahrer-Teil (kein `out_for_delivery`, keine Zahlart-Erfassung bei Lieferung). Damit passte die Kette nicht mehr, was in `open-questions.md` als **Q13** („Statuskette und Bestellarten", berührt [FEST 2]) festgehalten war.
 
-Im Rahmen der Durchstich-Spur (ADR 0014) hat `requirements-engineer` den K3-Entwurf `docs/konzept/modelle/zustand-bestellung.md` als eine Seite mit Übergangstabelle vorgelegt, `architect` hat ihn gegen [FEST 2] gegengelesen (`docs/konzept/modelle/_gegenlesen-K3.md`) und zwei Korrekturen empfohlen (bezahltes „Mitnehmen"; Storno-Recht am Merkmal statt am Zustand). Sirat hat den reduzierten Weg im Gespräch entschieden (Mitschrift `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`, Runde 52).
+Im Rahmen der Durchstich-Spur (ADR 0014) hat `requirements-engineer` den K3-Entwurf `docs/konzept/modelle/zustand-bestellung.md` als eine Seite mit Übergangstabelle vorgelegt, `architect` hat ihn gegen [FEST 2] gegengelesen (`docs/archiv/_gegenlesen-K3.md`) und zwei Korrekturen empfohlen (bezahltes „Mitnehmen"; Storno-Recht am Merkmal statt am Zustand). Sirat hat den reduzierten Weg im Gespräch entschieden (Mitschrift `docs/archiv/_gespraechsnotizen-K1.md`, Runde 52).
 
 ## Entscheidung
 

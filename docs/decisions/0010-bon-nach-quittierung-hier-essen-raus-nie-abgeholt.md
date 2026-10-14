@@ -7,7 +7,7 @@
 
 ## Anlass
 
-Bei der Einzeldurchsicht von FA-06 und FA-15 (Mitschrift in `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`, Runden 34–37) hat Sirat drei Punkte entschieden, die frühere Festlegungen ändern: den Auslöser des Bon-Drucks, den Schnitt der Bestellarten für den Piloten und das Geldrecht „Ende ohne Bezahlung". Bestehende ADRs werden nicht geändert; dieser ADR hält fest, welche Sätze er ersetzt. Die Fassung von heute gilt.
+Bei der Einzeldurchsicht von FA-06 und FA-15 (Mitschrift in `docs/archiv/_gespraechsnotizen-K1.md`, Runden 34–37) hat Sirat drei Punkte entschieden, die frühere Festlegungen ändern: den Auslöser des Bon-Drucks, den Schnitt der Bestellarten für den Piloten und das Geldrecht „Ende ohne Bezahlung". Bestehende ADRs werden nicht geändert; dieser ADR hält fest, welche Sätze er ersetzt. Die Fassung von heute gilt.
 
 ## Entscheidung
 

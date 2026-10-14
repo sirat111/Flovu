@@ -15,10 +15,12 @@ const parts = [];
 parts.push(c('1;36', (input.agent?.name || 'kein Agent').replace(/^./, (x) => x.toUpperCase())));
 if (input.model?.display_name) parts.push(c('2', input.model.display_name));
 
-const rows = read('docs/arbeitspakete/README.md').split(/\r?\n/).filter((l) => /^\|\s*\[?AP-\d+/.test(l));
-const working = rows.filter((l) => /in Arbeit/i.test(l)).map((l) => (l.match(/AP-\d+/) || [''])[0]);
-const open = rows.filter((l) => !/fertig \(geprüft\)|verworfen/i.test(l)).length;
-const blocked = rows.filter((l) => /blockiert/i.test(l)).length;
+const rows = read('docs/arbeitspakete/README.md').split(/\r?\n/).filter((l) => /^\|\s*(?:[\d.]+\s*\|\s*)?\[?AP-\d+/.test(l));
+// Nur die Status-Zelle zählt — Begründungstexte erwähnen „blockiert" o. Ä. auch beiläufig.
+const statusOf = (l) => l.split('|').map((c) => c.trim()).find((c) => /^(vorgeschlagen|freigegeben|in Arbeit|blockiert|fertig|verworfen)/i.test(c)) || '';
+const working = rows.filter((l) => /^in Arbeit/i.test(statusOf(l))).map((l) => (l.match(/AP-\d+/) || [''])[0]);
+const open = rows.filter((l) => !/^(fertig|verworfen)/i.test(statusOf(l))).length;
+const blocked = rows.filter((l) => /^blockiert/i.test(statusOf(l))).length;
 parts.push(working.length ? c('33', `${working.join(', ')} in Arbeit`) + c('2', ` (${open} offen)`) : c('2', `${open} AP offen`));
 if (blocked) parts.push(c('31', `${blocked} blockiert`));
 

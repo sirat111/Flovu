@@ -1,8 +1,10 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-13 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-14 · Gepflegt vom Agenten `doc-updater`.
 
-Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen. Beantwortete Fragen bekommen ein ✅ in der Überschrift, das Datum und einen Verweis auf das ADR — sie werden nicht gelöscht.
+Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
+
+**Vollständig beantwortete Fragen** (✅ / erledigt / geschlossen) stehen in [open-questions-erledigt.md](open-questions-erledigt.md) — mit Datum und ADR-Verweis, nicht gelöscht. Hier bleiben nur die **offenen** und **teilweise beantworteten** Fragen. Die Nummern Qn bleiben unverändert; neue Fragen bekommen die nächste freie Nummer.
 
 Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind noch nicht mit Sirat durchgesprochen.
 
@@ -116,22 +118,7 @@ Das Briefing liegt als Arbeitskopie in `docs/briefing.md`; das Original im Busin
 
 ---
 
-Die Fragen Q13–Q18 stammen aus der Konzeptarbeit K1 (AP-003) vom 2026-09-18; Quelle ist die Mitschrift `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`.
-
-### Q13 · Statuskette und Bestellarten ✅ beantwortet (Sirat, 2026-09-23, ADR 0015 — für den Bestell-Durchstich)
-**Warum wichtig:** Die feste Statuskette `… Fertig → Unterwegs → Geliefert → Abgerechnet` [FEST 2] ist auf Lieferung zugeschnitten. K1 hat vier Bestellarten bestätigt (Lieferung, Abholung nach Anruf, Mitnehmen ohne Anruf, Hier essen) und im Piloten keine Küchen-Status. Damit passt die Kette nicht mehr überall und muss überarbeitet werden. **Berührt [FEST 2]** → in K3 durch `architect` vorbereiten, Sirat entscheidet. Nichts davon ist entschieden.
-Zu klären als **eine** Frage mit Unterpunkten:
-- (a) Ein Weg **ohne** „Unterwegs" für Abholung, Mitnehmen und Hier essen.
-- (b) „In Küche" und „Fertig" werden im Piloten **nicht von Hand** gesetzt (keine Küchen-Status, Runde 9) — wie geht die Kette damit um: überspringen, automatisch setzen?
-- (c) Fahrer-Scan wieder lösen können (Runde 6) vs. der Grundsatz „nur Vorwärts-Übergänge" — Lösen als neues Ereignis, kein Rücksprung.
-- (d) Benannte Enden „nicht zustellbar" und „nie abgeholt" (Runden 6, 10).
-- (e) Storno-Pfad (ergänzt Q3) — Storno bestätigt nur der Inhaber (Runde 11).
-- (f) Lebenszyklus des Restaurants selbst: in Einrichtung → startklar ↔ gesperrt (Runden 1, 10).
-- (g) Zustand/Merkmal **„quittiert"** (ADR 0010): eine KI-Bestellung ist bis zur Quittierung „neu/unquittiert", der Bon-Druck wird erst durch die Quittierung ausgelöst (2-Minuten-Notdruck sonst) — K3 hält fest, ob eigener Zustand oder Merkmal.
-**Ergänzung 2026-09-21 (ADR 0008):** Für den **ersten Piloten** ist die Liefer-Bestellung jetzt schärfer umrissen und muss in die Kette eingepasst werden: (a) **kein „Unterwegs"** — der Fahrer-Teil kommt später, es gibt keinen Fahrer-Scan; (b) das **Ende setzt die Annahme durch „geliefert"** (Runde 26, entschieden), sobald sie weiß, dass geliefert wurde — nicht automatisch beim Bon-Druck; dabei wird **keine Zahlart und kein Bar-Eingang** erfasst; (c) offen ist das **Verhältnis zu „Abgerechnet"** (gibt es das für eine Lieferung ohne erfasste Zahlung noch?) und (d) der Fall, dass **niemand „geliefert" drückt** (die Bestellung bliebe offen). Das **Wieder-Lösen des Fahrer-Scans** aus (c) der ursprünglichen Liste ist mit FA-08 **zurückgestellt** (ADR 0008), bleibt aber für die spätere Fahrer-App vorgemerkt. **Storno-Pfad** (ergänzt Q3): vor Zahlung die Annahme, nach Zahlung der Inhaber, immer mit Grund (ADR 0007).
-**Ergänzung 2026-09-23 (ADR 0014, Durchstich-Spur):** Ein **K3-Entwurf liegt vor** (`docs/konzept/modelle/zustand-bestellung.md`, requirements-engineer, Übergangstabelle als eine Seite). `architect` liest ihn gegen [FEST 2] gegen; der Durchgang mit Sirat steht aus. Die offenen Unterpunkte (a)–(g) sind darin als Vorschlag beantwortet, aber **nicht entschieden** — die Abnahme des K3-Durchstich-Ausschnitts erfolgt erst nach Kreuzverhör und Sirats Ja.
-**Antwort (Sirat, 2026-09-23, Runde 52 — ADR 0015 (Zustandskette im Piloten)):** Reduzierte Kette für den Piloten bestätigt: `received` → `delivered` | `handed_over` | `cancelled` (Storno-Pfad), `ended_unpaid` bleibt [VORSCHLAG] bis Q3. Quittierung, Vorbestellung, Test und Zahlung sind **Merkmale**, keine Zustände (klärt (a) ohne „Unterwegs", (b) „In Küche"/„Fertig" nicht von Hand → bleibt `received`, (g) „quittiert" als Merkmal, (e) Storno-Recht am Merkmal „bezahlt", (d) „nie abgeholt" → `ended_unpaid`). Küchen-/Fahrer-Zustände (`in_kitchen`, `ready`, `out_for_delivery`, `settled`) werden später **zwischen** `received` und `delivered` eingeschoben; Status als erweiterbare Literal-Union, kein DB-Enum. Abweichung von Briefing §5.3 — Briefing-Änderung nur auf Sirats Ansage. Skill `fluvo-core-domain` nachgezogen. **Rest-Unterpunkte nicht mitgeschlossen** → Q27–Q30. Die fiskalischen Storno-Grenzen bleiben Q3 (Steuerberaterin).
-**Wer:** Sirat entscheidet nach Vorbereitung durch `architect` (K3). Erledigt für den Bestell-Durchstich.
+Die Fragen Q13–Q18 stammen aus der Konzeptarbeit K1 (AP-003) vom 2026-09-18; Quelle ist die Mitschrift `docs/archiv/_gespraechsnotizen-K1.md`. **Q13 ist beantwortet → [open-questions-erledigt.md](open-questions-erledigt.md).**
 
 ### Q14 · Zahlart Gutschein (Papier-Gutschein des Restaurants)
 **Warum wichtig:** Das Briefing kennt als Zahlarten Bar/Karte/Storno; der Papier-Gutschein des Restaurants fehlt dort. In K1 bestätigt: Gutschein ist eine kleine Zahlart beim Kassieren, und eine Bestellung kann **zwei** Zahlarten haben (Gutscheinbetrag + Rest bar, Runde 8). In den Kassensturz des Fahrers geht nur der bar kassierte Teil ein; den Gutschein gibt der Fahrer ab. Offen: fiskalische Behandlung des Gutscheins und ob eine Nummer/Entwertung nötig ist oder „Gutschein über X €" reicht.
@@ -166,7 +153,7 @@ Zu klären als **eine** Frage mit Unterpunkten:
 
 ---
 
-Die Fragen Q19–Q21 stammen aus der Konzeptarbeit K1 (AP-003) vom 2026-09-21; Quellen sind die Mitschrift `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md` (Runden 15–26 und der Rat), das Gegenlesen `docs/konzept/anwendungsfaelle/_gegenlesen-K1.md` und ADR 0007 / 0008.
+Die Fragen Q19–Q21 stammen aus der Konzeptarbeit K1 (AP-003) vom 2026-09-21; Quellen sind die Mitschrift `docs/archiv/_gespraechsnotizen-K1.md` (Runden 15–26 und der Rat), das Gegenlesen `docs/archiv/_gegenlesen-K1.md` und ADR 0007 / 0008.
 
 ### Q19 · [FEST 17] und die Fahrer-App im App-Store
 **Warum wichtig:** [FEST 17] sagt „PWA auf dem Privathandy, kein App-Store". Sirat will die spätere, eigene Fahrer-App (ADR 0008 — Fahrer-Teil nach dem ersten Piloten) im **App-Store** anbieten (Runde 26, Absicht, keine Entscheidung im Sinne des Briefings). Das kann nicht stillschweigend übernommen werden: Store-Hülle für eine Codebasis oder native App, Entwicklerkonten, Freigabeprozess, Update-Wege, Offline-Verhalten hängen daran.
@@ -197,57 +184,7 @@ Die Fragen Q19–Q21 stammen aus der Konzeptarbeit K1 (AP-003) vom 2026-09-21; Q
 
 ---
 
-Die Fragen Q22–Q24 stammen aus der Einzeldurchsicht von FA-05 (K1, Runde 38 vom 2026-09-22); Quelle ist die Mitschrift `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`. Alle drei am 2026-09-22 (Runde 39) beantwortet und in FA-05, FA-17, FA-23 eingearbeitet.
-
-### Q22 · Liefergebühr und Lieferzeit bei Adresse außerhalb aller Zonen ✅ beantwortet (Sirat, 2026-09-22, Runde 39)
-**Warum wichtig:** Legt die Annahme per Ausnahme eine Lieferung an eine Adresse **außerhalb aller Zonen** an (Runde 33/38), fehlen die sonst zonengebundenen Werte Liefergebühr und Lieferzeit. Ohne Regel bleibt unklar, was auf Bon und Bestellung steht.
-**Antwort (Sirat, 2026-09-22, Runde 39):** Die **Liefergebühr** gibt die Annahme **von Hand** ein; die **Lieferzeit** wird **nie frei getippt**, sondern **aus dem 15-Minuten-Raster** (15 · 30 · 45 · 1 Std …) gewählt, die Abholzeit aus dem 10-Minuten-Raster — das Raster gilt bei jeder Handannahme (in einer Zone ist der Zonenwert vorausgewählt). → FA-05, FA-17, K5, K10.
-**Wer:** Sirat.
-
-### Q23 · Manuelle Annahme bei Annahmestopp „gar nichts mehr" ✅ beantwortet (Sirat, 2026-09-22, Runde 39)
-**Warum wichtig:** Ist der Annahmestopp auf „gar nichts mehr" gesetzt (FA-23) und die Annahme will trotzdem von Hand eine Bestellung anlegen (Runde 38): harte **Sperre** oder nur eine **Warnung** mit „trotzdem anlegen"?
-**Antwort (Sirat, 2026-09-22, Runde 39):** **Warnung** mit „trotzdem anlegen" — **keine harte Sperre**; das Übersteuern wird protokolliert (Person, Zeit, Bestellung; Protokollteil Lesart Jarvis). → FA-05 (Ausnahme 1d), FA-23.
-**Wer:** Sirat.
-
-### Q24 · Pflichtangabe „Adresse merken?" bei manueller Annahme ✅ beantwortet (Sirat, 2026-09-22, Runde 39)
-**Warum wichtig:** Bei der Handannahme muss die Einwilligung „Kunde nach dem Merken der Adresse gefragt?" festgehalten werden (Q10, ADR 0007). Offen (Runde 38): **streng** (ohne Antwort kein Anlegen) oder **Standard „Nein"**, nur bei „Ja" antippen?
-**Antwort (Sirat, 2026-09-22, Runde 39):** Es bleibt bei **Weg B**: Der Mitarbeiter **fragt den Kunden immer** und merkt die Adresse **nur bei „Ja"** (kein pauschales Merken). FA-05 bleibt wie entworfen, ADR 0007 unverändert; ob die Pflichtangabe streng ist, wurde nicht eigens entschieden (Lesart Jarvis: streng wie im Entwurf). Rechtsgrundlage weiter über den Anwalt (Q10).
-**Wer:** Sirat.
-
----
-
-Die Fragen Q25–Q26 stammen aus dem Kreuzverhör von FA-01 (K1, Runde 51 vom 2026-09-23); Quelle ist die Mitschrift `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`.
-
-### Q25 · Pilot-Fakten für den Vor-Ort-Termin 2026-09-25 ✅ beantwortet (Pilot-Termin 2026-09-25, Sirat 2026-10-06, Runde 65)
-**Warum wichtig:** Aus dem Kreuzverhör FA-01 sind zwei Angaben offen, die **nur der Pilot** kennt und die als **Fakten** vor dem Pilotstart zu erfassen sind — sie ändern keine Entscheidung, aber sie füllen Stammdaten und Testanrufe:
-- **(a) Nimmt der Fahrer des Piloten Karte an?** Die Zahlungsmöglichkeit bei Lieferung ist ein Stammdatum je Restaurant (nur Bar / Bar und Karte beim Fahrer; Online später), das die KI in der Zusammenfassung ansagt (Runde 51, entschieden). Eine Zahlart je Bestellung erfasst der erste Pilot nicht (ADR 0008), das Feld ist im Datenmodell vorgesehen (K5).
-  **Antwort (Q25a, Pilot-Termin 2026-09-25):** Der Fahrer nimmt **keine Karte** — **nur bar**. Das Stammdatum „Zahlungsmöglichkeit bei Lieferung" des Piloten = **„nur Bar"**; die KI sagt „Bezahlung bar beim Fahrer" an. → FA-01 (Schritt 10, Offene Fragen beantwortet).
-- **(b) Welche Sprachen rufen tatsächlich an?** Die KI spricht im Piloten Deutsch und Englisch (Runde 51, entschieden); weitere Sprachen sind je Restaurant später freischaltbar. Welche Sprachen beim Piloten real vorkommen, bestimmt die Testanrufe (K4) und ob eine dritte Sprache früh nötig wird.
-  **Antwort (Q25b, Pilot-Termin 2026-09-25):** Die Anrufer sprechen **ausschließlich Deutsch und Englisch** — beides deckt die KI im Piloten ab; eine dritte Sprache ist vorerst **nicht nötig**. → FA-01 (2b, T32/T33), K4 (Testanrufe DE/EN).
-**Beide Wege offen halten:** Zahlungsmöglichkeit und Sprachen als Stammdaten je Restaurant bauen, nicht fest verdrahten (bleibt — der Pilot-Wert ist nur der Startwert).
-**Wer:** Sirat, beim Termin beim Piloten am **2026-09-25** erfasst (erledigt).
-
-### Q26 · Optionen-/Varianten-Modell: Extra-Aufpreis je Größe/Variante ✅ beantwortet (Sirat, 2026-09-23, Runde 54, ADR 0015 K5-Ausschnitt)
-**Warum wichtig:** Extra-Zutaten sind bepreiste Optionen, deren **Aufpreis von der Größe/Variante** des Artikels abhängt (Sirat, Runde 51, entschieden — Beispiel: kleine Pizza, Extra Zwiebel = 50 Cent). Der Server rechnet den Aufpreis, die KI nennt ihn. Offen war das **Datenmodell dahinter**: Wird der Aufpreis je (Option × Variante) als Matrix gepflegt, je Option mit Variantenfaktor, oder je Größenklasse — und wie viel Pflegeaufwand entsteht dem Inhaber. Das berührt FA-12 (Speisekarte), K5 (Datenmodell Option/Variante) und die Function-Call-Argumente in K4.
-**Antwort (Sirat, 2026-09-23, Runde 54 — K5-Durchgang):** Der **Aufpreis je Extra hängt an der Kombination (Option × Variante)** und wird als eigene Tabelle `menu_option_variant_prices` geführt — nicht am Artikel allein. **Keine geplanten Preise** („gültig ab"-Preisstand): `price_valid_from` entfällt, eine Preisänderung wirkt sofort und wird über das eingefrorene `order_items` je Bestellung historisiert. **Runde 55 (Nachtrag):** Jeder Artikel hat **mindestens eine Variante** (variantenlose Artikel bekommen eine Standardvariante), damit der Preis immer an der Variante hängt; `base_price_cents` entfällt. → FA-12, `konzept/modelle/er-durchstich.md`, `konzept/vertraege/datenwoerterbuch.md`. Wie der Pilot Extras real bepreist, bleibt ein Pilot-Fakt (mit Q25 beim Termin 2026-09-25).
-**Bestätigt am Pilot (Pilot-Termin 2026-09-25, nachgetragen 2026-10-06, Runde 65):** Der Pilot bepreist Extras **abhängig von der Größe** (Stufe 4, Frage 4) — das bestätigt die Modellannahme (Option × Variante). Keine Modelländerung nötig.
-**Wer:** `architect`/`database-reviewer` haben das Modell in K5 vorbereitet; Sirat hat das Modell bestätigt. Kreuzverhör/Abnahme des K5-Ausschnitts stehen noch aus.
-
----
-
-Die Fragen Q27–Q30 sind die vier bei der Q13-Entscheidung (Runde 52, ADR 0015) **ausdrücklich nicht mitgeschlossenen** Rest-Unterpunkte aus dem K3-Zustandsmodell (`docs/konzept/modelle/zustand-bestellung.md`, Gegenlesen `_gegenlesen-K3.md`). Sie werden getrennt weitergeführt, damit Q13 nicht fälschlich als vollständig erledigt gilt.
-
-### Q27 · Verhältnis `delivered` ↔ „Abgerechnet" für Lieferungen ohne erfasste Zahlung ✅ beantwortet (Sirat, 2026-09-23, Runde 53, ADR 0015 Nachtrag)
-**Warum wichtig:** Im Piloten erfasst fluvo bei einer Lieferung keine Zahlart und keinen Bar-Eingang (ADR 0008); das Tür-Bargeld läuft auf Papier. Offen: Ist `delivered` das **Ende** der Bestellung, oder folgt für eine Lieferung noch ein „Abgerechnet" (der spätere `settled`-Zustand), obwohl im System nie eine Zahlung steht?
-**Antwort (Sirat, 2026-09-23, Runde 53 — ADR 0015 Nachtrag, Punkt 1):** `delivered` ist im Piloten das **Ende der Lieferung** — es folgt **kein „Abgerechnet"**. Der Zustand `settled` wird später **mit der Fahrer-App eingeschoben** (ADR 0015 Punkt 4). `delivered` bleibt terminal (`TERMINAL_STATES`), Status als erweiterbare Literal-Union.
-**Beide Wege offen halten:** `delivered` als terminal führen (`TERMINAL_STATES`), aber `settled` als später einschiebbaren Zustand vorsehen (Status als erweiterbare Literal-Union, kein DB-Enum).
-**Wer:** Sirat (erledigt für den Piloten); fiskalisch → Steuerberaterin (Q2); `settled` fällig mit dem Fahrer-Teil (nach dem ersten Piloten).
-
-### Q28 · „Niemand drückt geliefert" — sichtbarer Abschlussweg am Tagesende ✅ beantwortet (Sirat, 2026-09-23, Runde 53, ADR 0015 Nachtrag)
-**Warum wichtig:** Eine Liefer-Bestellung, bei der niemand „geliefert" auslöst, bliebe für immer in `received` — es entstehen Halden offener Bestellungen. Der Pilot braucht einen **sichtbaren Abschlussweg am Tagesende** (nicht still schließen).
-**Antwort (Sirat, 2026-09-23, Runde 53 — ADR 0015 Nachtrag, Punkt 2):** Der **Tagesabschluss (FA-16)** zeigt alle Bestellungen in `received`. Inhaber oder Annahme schließen sie **einzeln und bewusst** ab; das System **ändert keinen Status automatisch** (kein stilles Schließen). Der sichtbare Abschlussweg ist damit entschieden. **Verbleibende Detailfrage** (blockieren vs. nur anzeigen) → Q31.
-**Beide Wege offen halten:** Monitoring/Listen über die abgeleitete Menge `OPEN_STATES`, nicht über `status = 'received'` verdrahten; einen bewussten Endübergang am Tagesende vorsehen, ohne ihn jetzt zu automatisieren.
-**Wer:** Sirat (Ablauf am Tagesende, erledigt); Detailfrage Q31; ausarbeiten in K3/K10.
+Q29 und Q30 waren die bei der Q13-Entscheidung (Runde 52, ADR 0015) **ausdrücklich nicht mitgeschlossenen** Rest-Unterpunkte aus dem K3-Zustandsmodell (`docs/konzept/modelle/zustand-bestellung.md`). Q27, Q28 und Q31 aus derselben Reihe sind beantwortet → [open-questions-erledigt.md](open-questions-erledigt.md).
 
 ### Q29 · Fahrer-Enden (Scan lösen, „nicht zustellbar", Bargeld-Kassensturz)
 **Warum wichtig:** Die Fahrer-bezogenen Endübergänge und das Wieder-Lösen des Fahrer-Scans sind mit dem Fahrer-Teil **zurückgestellt** (ADR 0008) und gehören nicht in das Piloten-Zustandsmodell. Vorgemerkt für die spätere Fahrer-App (FA-08/09/10).
@@ -258,16 +195,6 @@ Die Fragen Q27–Q30 sind die vier bei der Q13-Entscheidung (Runde 52, ADR 0015)
 **Warum wichtig:** `tenants.status` (in Einrichtung / startklar / gesperrt) ist ein eigenes Zustandsmodell, **nicht** das der Bestellung — es gehört zu **K9 / FA-20 / FA-21**, nicht in das Bestell-Zustandsmodell K3. Im Datenwörterbuch ist `tenants.status` als Platzhalter geführt.
 **Beide Wege offen halten:** Status als erweiterbare Literal-Union je Objekt; nicht mit dem Bestellstatus vermengen.
 **Wer:** Sirat, ausarbeiten in K9 (Rollen/Rechte, FA-20/FA-21).
-
----
-
-Q31 ist die bei der Runde-53-Entscheidung (ADR 0015 Nachtrag) ausdrücklich als offen belassene Detailfrage aus Q28.
-
-### Q31 · Tagesabschluss mit offenen Bestellungen — blockieren oder nur anzeigen? ✅ beantwortet (Sirat, 2026-09-23, Runde 55, ADR 0015 Nachtrag)
-**Warum wichtig:** Der Tagesabschluss (FA-16) zeigt alle noch offenen Bestellungen in `received`; Inhaber oder Annahme schließen sie einzeln und bewusst ab, das System ändert keinen Status automatisch (ADR 0015 Nachtrag, Runde 53, Punkt 2 — klärt Q28). **Offen war:** Sollen offene Bestellungen den Tagesabschluss **blockieren** (kein Abschluss, solange etwas in `received` steht), oder werden sie nur **angezeigt** und der Abschluss ist trotzdem möglich?
-**Antwort (Sirat, 2026-09-23, Runde 55 — ADR 0015 Nachtrag):** **Blockieren.** Der Tagesabschluss ist gesperrt, solange noch eine Bestellung in `received` steht; er wird erst möglich, wenn **jede** offene Bestellung bewusst beendet wurde (`delivered` / `cancelled` / `ended_unpaid`, jeweils mit den bestehenden Rechten und Pflichtgründen). Das System ändert weiterhin **keinen** Status automatisch. → K3, FA-16 (Regel + Testszenario FA-16-T25). Die fiskalische Seite von `ended_unpaid`/Storno bleibt Q3 (Steuerberaterin).
-**Beide Wege offen halten:** Die offenen Bestellungen über die abgeleitete Menge `OPEN_STATES` ermitteln (nicht über `status = 'received'` verdrahten).
-**Wer:** Sirat (erledigt); ausarbeiten in K3/K10 (FA-16).
 
 ---
 
@@ -288,19 +215,7 @@ Q32–Q34 sind in AP-017 (Scheibe 1, Phase 5, 2026-10-06) als **akzeptierte Abwe
 
 ---
 
-Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen.
-
-### Q35 · Obergrenze für Menge und Preis an der Bestellgrenze ✅ beantwortet (Sirat, 2026-10-06, AP-019)
-**Warum wichtig:** Die reine Preisrechnung (`priceLine` = `unit_price_cents × quantity`) und die Karten-Preise haben in AP-018 **keine Obergrenze**; ein Überlauf entstünde erst bei unrealistisch großen Werten. Das wurde als Abweichung **akzeptiert** (Sirat, 2026-10-06, zur Vorführung vorgelegt). Die sinnvolle Obergrenze für Menge und Einzelpreis gehört **an die Bestellgrenze** (`createOrder`, Eingangsvalidierung der Position), nicht in die reine Rechenfunktion — dort mit AP-019 setzen (Zod am Eingang, typisierter Fehler).
-**Antwort (Sirat, 2026-10-06, AP-019):** Obergrenzen an der Bestellgrenze, geprüft per **Zod am Eingang** (typisierter Fehler `invalid_input`, nichts wird geschrieben): **99 Stück je Position**, **50 Positionen**, **Einzelpreis ≤ 100 000 Cent** (1 000 €), **Summe ≤ 1 000 000 Cent** (10 000 €). Als **benannte Konstanten** in `@fluvo/schemas` bzw. `packages/core/src/order-pricing.ts` geführt, nicht in der reinen Rechenfunktion verdrahtet.
-**Beide Wege offen halten:** Grenze als Validierung am Befehlseingang, nicht in der reinen Rechenfunktion verdrahten.
-**Wer:** Entwicklung / `architect`, mit **AP-019** (erledigt).
-
-### Q36 · Preis über int4 soll typisiertes `invalid_input` liefern ✅ beantwortet (Sirat, 2026-10-06, AP-019)
-**Warum wichtig:** `price_cents` liegt in der DB als `integer` (int4, max. 2 147 483 647). Ein Preis darüber **wirft** derzeit (DB-Fehler), statt am Befehlseingang als typisiertes `invalid_input` abgelehnt zu werden. Das wurde in AP-018 als Abweichung **akzeptiert** (Sirat, 2026-10-06). Sauberer: die Obergrenze (Cent) im Zod-Schema am Eingang prüfen → `invalid_input` als erwartbarer Fall, kein geworfener DB-Fehler (`typescript.md`).
-**Antwort (Sirat, 2026-10-06, AP-019):** Mit der Einzelpreis-Obergrenze **≤ 100 000 Cent** (und Summe ≤ 1 000 000 Cent) aus Q35 greift die **Zod-Prüfung am Eingang** weit **unterhalb** von int4 — ein zu großer Preis ist jetzt ein erwartbarer `invalid_input`, kein geworfener int4-DB-Fehler. Die Preisgrenze über int4 ist damit erledigt.
-**Beide Wege offen halten:** Obergrenze als Schema-Regel am Eingang, zusammen mit Q35.
-**Wer:** Entwicklung, mit **AP-019** (erledigt, gemeinsam mit Q35).
+Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen. Aus dieser Reihe sind Q35, Q36 und Q40 beantwortet → [open-questions-erledigt.md](open-questions-erledigt.md).
 
 ### Q37 · Kategorie-Gruppierung und Varianten im Karten-Leseweg
 **Warum wichtig:** `listMenuForOrdering` liefert in AP-018 bewusst nur eine flache Liste aktiver Artikel (`id`, `name`, `available`, Archiviertes ausgefiltert, Sortierung `sort_order, id`). Für KI-Prompt, Website und Annahme werden später **Gruppierung nach Kategorie** und die **Varianten/Preise je Artikel** im Leseweg gebraucht. Das wird **mit der jeweiligen Oberfläche** ausgearbeitet (welche Felder, welche Form), nicht vorab.
@@ -317,15 +232,6 @@ Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte A
 **Beide Wege offen halten:** Payload-Schema je Typ zentral in `packages/schemas`, nicht je Aufrufstelle.
 **Wer:** Entwicklung / `architect`, mit **AP-019 / K6**.
 
-### Q40 · Herkunft von `role` und `actor` aus der authentifizierten Sitzung ✅ beantwortet für die gebauten Routen (AP-026, 2026-10-13, ADR 0025)
-**Warum wichtig:** Die Karten-Befehle bekommen `role` (Rechte-Guard) und `actor` (Audit) **als Eingabe hereingereicht**; AP-018 trennt beide (Rolle ≠ Akteur) und hat per Warnkommentar festgehalten, dass **weder `role` noch `actor` je aus Client-Eingaben** stammen dürfen. Es gibt aber **noch keine Authentifizierung** — woher `role`/`actor` im Betrieb kommen (Sitzung → Nutzer/Gerät → Rolle), ist offen und wird in **K9 / FA-19 (Schicht beginnen) / FA-20 (Onboarding)** festgelegt.
-**Ergänzung 2026-10-08 (AP-022):** Die Kern-Befehle `advanceOrder`/`cancelOrder` nehmen `role` (`owner | annahme`) und `actor` weiter **als serverseitige Eingabe** (reine Rechtefunktion `mayCancel`); AP-022 hat keine HTTP-Grenze gebaut. **Folgeaufgabe für die künftige Route:** ein Test muss nachweisen, dass `role` (und `actor`) **aus der authentifizierten Sitzung** stammen und ein im **Client-Body** mitgeschicktes `role`/`actor` **ignoriert** wird — sonst könnte ein Client sich selbst zum Inhaber erklären und aus einem Endzustand stornieren (`security-reviewer`-Hinweis AP-022, Phase 5).
-**Ergänzung 2026-10-08 (AP-023):** Auch die neuen Kern-Befehle `amendOrder` und `recordReprintDecision` nehmen `role`/`actor` **als serverseitige Eingabe**; `amendOrder` zusätzlich **`payment_recorded`** (das Merkmal, das über die Änderbarkeit entscheidet — `mayAmend`). AP-023 hat keine HTTP-Grenze gebaut. **Folgeaufgabe für die künftige Route (wie bei AP-022):** `role`, `actor` **und** `payment_recorded` müssen **serverseitig** aus der authentifizierten Sitzung bzw. dem Zahlungsstand gesetzt werden, ein im **Client-Body** mitgeschicktes `role`/`actor`/`payment_recorded` wird **ignoriert** — sonst könnte ein Client eine Änderung an einer bereits bezahlten Bestellung erzwingen oder sich die Reprint-Entscheidung zuschreiben (`security-reviewer`-Hinweis AP-023, Phase 5).
-**Ergänzung 2026-10-12 (AP-024):** Die neuen Kassen-Befehle `settleShift`/`recordCollection`/`beginShift` tragen im Kern **keine Rollenbindung** — „wer darf kassieren/abschließen/Schicht beginnen" muss die künftige **HTTP-/Geräte-Grenze** erzwingen (`role`/`actor` serverseitig aus Sitzung + registriertem Gerät, nie aus dem Client-Body). Die **Inhaber-Gates** für `confirmSettlement` und `closeBusinessDay` sind im Kern vorhanden. `security-reviewer`-Sollte aus AP-024 (Phase 5), zusammen mit Q11.
-**Beantwortet für die gebauten Routen 2026-10-13 (AP-026, ADR 0025):** Die HTTP-Grenze in `apps/api` setzt `tenant`/`role`/`actor` **ausschließlich** aus `request.auth` (Cookie-Sitzung → `preHandler`-Hook → `{tenantId, userId, role, deviceId}`), nie aus dem Body. Die Route-Body-Schemas (`.omit().strict()`-Projektionen in `packages/schemas/src/http/route-bodies.ts`) tragen `role`/`actor`/`tenant_id`/`*_by`/`channel` **nicht** → ein mitgeschicktes Fremdfeld wird mit **400** abgelehnt (strenger als ignorieren); `channel` setzt die Route serverseitig auf `manual`. Q40-Test je Route grün, `security-reviewer` bestätigt. **Offen bleibt** nur für künftige, hier **noch nicht gebaute** Eingänge (Voice-Webhooks, Website, Fahrer-App) — dasselbe Muster gilt dort analog.
-**Beide Wege offen halten:** `role`/`actor` immer serverseitig aus der authentifizierten Sitzung ableiten, nie aus dem Request-Body (wie der Tenant, Skill `fluvo-multi-tenant`).
-**Wer:** Sirat / `architect`, in **K9 / FA-19 / FA-20** — für die gebauten Routen erledigt (AP-026).
-
 ### Q41 · `OrderEventType` → `EventType` umbenennen?
 **Warum wichtig:** Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_item.created`/`.archived`/`.restored`/`.price_changed`/`.tax_rate_changed`/`.allergens_changed`/`.availability_changed` — ohne `order_id`/`seq`). Der Typname `OrderEventType` ist dafür zu eng; `EventType` träfe es besser. Reine Benennung, kein Verhalten — erwägen, wenn der Ereignis-Katalog in K6 ohnehin angefasst wird.
 **Beide Wege offen halten:** Umbenennung an einer Stelle (`packages/schemas`), falls entschieden.
@@ -333,12 +239,7 @@ Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte A
 
 ---
 
-Q42–Q45 sind in AP-019 (Scheibe 3, Phasen 4/5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen.
-
-### Q42 · FK `order_events → orders` nachtragen ✅ erledigt durch AP-022 (2026-10-08)
-**Warum wichtig:** In AP-019 wurde der Fremdschlüssel von `order_events` auf `orders` **bewusst nicht** angelegt. Grund: Die AP-017-Tests schreiben Ereignisse mit gewürfelten `order_id` ohne zugehörige Bestellung; ein FK würde diese Fixtures brechen. `architect` und `database-reviewer` haben entschieden, den FK **später** zu ergänzen (mit **AP-022/023**, inkl. **Umbau der AP-017-Test-Fixtures** auf echte Bestellungen) — es besteht **kein Mandanten-Risiko**, da RLS und `tenant_id` auf beiden Tabellen greifen.
-**Erledigt (AP-022, 2026-10-08):** Migration `0005` legt den zusammengesetzten FK `order_events (tenant_id, order_id) → orders (tenant_id, id)` an; die AP-017-Fixtures (`event-seq`, `append-order-event-idempotency`, `seq-order-invariant`, `order-rls-grants`) sind auf **echte** Bestellungen umgebaut (`seedOrder`-Helfer). Der FK ist **NOT VALID** angelegt: `FORCE ROW LEVEL SECURITY` auf `orders` blockiert den sofortigen Validierungs-Scan über den Bestand; **neue** Zeilen werden voll geprüft. **Folgeaufgabe (offen):** einmalige Prüfabfrage auf verwaiste Ereignisse (Ereignis mit `order_id`, zu dem keine Bestellung existiert), danach `VALIDATE CONSTRAINT` unter einer Rolle mit `BYPASSRLS` (Wartungsschritt, nicht die Laufzeitrolle) — als eigene kleine Migration/Betriebsschritt vor dem ersten echten Betrieb.
-**Wer:** Entwicklung / `architect` / `database-reviewer` — FK erledigt; die Validierung (`VALIDATE CONSTRAINT`) bleibt als Folgeaufgabe.
+Q42–Q45 sind in AP-019 (Scheibe 3, Phasen 4/5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen. Q42 (FK `order_events → orders`) ist erledigt → [open-questions-erledigt.md](open-questions-erledigt.md); die dort vermerkte `VALIDATE CONSTRAINT`-Folgeaufgabe bleibt vor dem ersten echten Betrieb offen.
 
 ### Q43 · Validierung `tenants.timezone`/`business_day_cutoff` an der Schreibgrenze
 **Warum wichtig:** `createOrder` liest `tenants.timezone` und `tenants.business_day_cutoff` für die Geschäftstag-Berechnung (`businessDateFor`). Beide werden heute **nicht** an einer Schreibgrenze auf Gültigkeit geprüft (gültige IANA-Zone, `HH:MM`), weil es **noch keinen Tenant-Schreibbefehl** gibt. Sobald ein solcher Befehl entsteht (Onboarding/Einstellungen, FA-20), müssen beide Felder dort mit Zod geprüft werden.
@@ -394,7 +295,7 @@ Q50 ist in AP-024 (Scheibe 8, Plan Phase 1 / ADR 0023 Punkt 11, 2026-10-12) als 
 
 ---
 
-Q51 ist im Gespräch Sirat/Jarvis (2026-10-12, AP-025) entstanden — ein offener Punkt, keine Entscheidung. **Nummern-Hinweis:** ADR 0024 §6 schlägt Q51–Q67 als WhatsApp-Kandidaten vor; diese sind **nicht eingetragen**. Da Q51 und Q52 jetzt hier vergeben sind, müssen die ADR-0024-Kandidaten bei ihrer Eintragung **ab Q53** umnummeriert werden.
+Q51 ist im Gespräch Sirat/Jarvis (2026-10-12, AP-025) entstanden — ein offener Punkt, keine Entscheidung. **Nummern-Hinweis:** ADR 0024 §6 schlägt Q51–Q67 als WhatsApp-Kandidaten vor; diese sind **nicht eingetragen**. Da Q51, Q52 und Q53 jetzt hier vergeben sind, müssen die ADR-0024-Kandidaten bei ihrer Eintragung **ab Q54** umnummeriert werden.
 
 ### Q51 · Kontoinhaberschaft Meta/Twilio und Auftreten als Dienstleister vor Gründung
 **Warum wichtig:** WhatsApp (Meta) und Telefonie (Twilio) brauchen Konten mit einem rechtlichen Inhaber. Sirat meldet ein **eigenes Gewerbe (Einzelunternehmen)** an; die Konten bei Meta/Twilio laufen damit auf **fluvo**, nicht auf den Piloten. fluvo tritt dem Piloten damit schon vor einer Kapitalgesellschaft als Dienstleister gegenüber.
@@ -416,3 +317,13 @@ Q52 ist in AP-026 (Scheibe 9, Phasen 4/5, 2026-10-13) als **Folgeaufgabe** entst
 **Beide Wege offen halten:** Error-Handler und Rate-Limit-Hook so bauen, dass ein Monitoring-/Drossel-Adapter additiv eingehängt werden kann, ohne die Routen umzubauen; kein externer Dienst ohne Sirats Ja.
 **Herkunft:** AP-026 (Phase 4 Runde 1 `security-reviewer`, Phase 5 akzeptierte Abweichungen a/b).
 **Wer:** Sirat (Sentry ja/nein, neuer Unterauftragsverarbeiter) / Entwicklung / `security-reviewer`, **vor dem ersten nicht-lokalen Betrieb**.
+
+---
+
+Q53 ist in AP-028 (Design-Framework, 2026-10-13) entstanden — ein offener Punkt, keine Entscheidung.
+
+### Q53 · Pilot-Handgerät: Modell, Bildschirmdiagonale, Auflösung
+**Warum wichtig:** Die Touch-Dichte des Design-Frameworks (AP-028) ist auf **360 px** Mindestbreite und **≥ 48 px** Tippziele ausgelegt, die Kachelhöhe auf `tile-touch` 72. Ein sehr kleines oder sehr grobes Display des Pilot-Handgeräts kann Kachelhöhe und Zeilenhöhe verschieben — erst mit dem realen Gerät prüfbar. Das Gerät bestimmt zugleich den Druckweg (AP-002: Android-Handgerät mit eingebautem 58-mm-Drucker).
+**Beide Wege offen halten:** Touch-Dichte über Tokens (`data-density`) führen, nicht je Screen verdrahten; am realen Gerät nachjustieren.
+**Herkunft:** `docs/konzept/oberflaechen/design-system.md` § 9; AP-028 „Braucht von Sirat".
+**Wer:** Sirat — **Foto vom Typenschild angefragt 2026-10-13** (Modell, Bildschirmdiagonale, Auflösung); gemeinsam mit AP-002 (Gerät/Druck) und AP-028 (Touch-Dichte).

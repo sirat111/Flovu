@@ -30,3 +30,6 @@ Thumbs.db
 
 # Vitest-Cache
 .vitest/
+
+# Generiert aus docs/konzept (tools/konzept-html/build.mjs)
+tools/konzept-html/konzept.html
