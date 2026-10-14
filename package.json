@@ -11,9 +11,11 @@
     "test:coverage": "vitest run --project unit --coverage",
     "test:db": "vitest run --project db",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
     "depcruise": "depcruise apps packages --config .dependency-cruiser.cjs --exclude __fixtures__",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "check": "pnpm typecheck && pnpm lint && pnpm depcruise && pnpm format:check && pnpm test && pnpm test:db",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && docker compose up -d --wait",
@@ -38,8 +40,10 @@
     "@vitest/coverage-v8": "^5.0.3",
     "dependency-cruiser": "^18.4.0",
     "drizzle-kit": "^0.31.11",
+    "eslint": "10.12.0",
     "prettier": "^3.9.9",
     "typescript": "^6.0.3",
+    "typescript-eslint": "8.71.1",
     "vitest": "^5.0.1"
   }
 }
