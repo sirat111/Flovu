@@ -68,6 +68,7 @@ export {
   type CreateOrderItem,
   CreateOrderErrorSchema,
   type CreateOrderError,
+  CreateOrderResultSchema,
   type CreateOrderResult,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_QUANTITY,

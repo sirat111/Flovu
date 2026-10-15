@@ -1,0 +1,42 @@
+# 0028 · Qualitätswerkzeuge: Lint, `pnpm check` und GitHub-CI
+
+- **Status:** angenommen (Sirat, 2026-10-14)
+- **Datum:** 2026-10-14
+- **Stufe:** [STACK] (ergänzt die Werkzeug-Grundlagen aus ADR [0017](0017-werkzeug-grundlagen-monorepo.md); setzt den Tech-Stack Briefing §4 um, keine Stack-Änderung)
+- **Entschieden von:** Sirat, 2026-10-14 (Freigabe des Stufe-B/C-Plans von AP-029)
+
+## Anlass
+
+Das Codebase-Audit (2026-10-13) fand die Technik solide, aber ohne automatisches Sicherheitsnetz unterhalb der Tests: kein Linter, keine gemeinsame Prüfkette, keine Prüfung bei GitHub. Ein versehentlich vergessenes `await` oder ein unbemerkter `any` fiel erst im Review auf, und jede/r führte die Prüfschritte (Typen, Grenzen, Format, Tests) von Hand und in eigener Reihenfolge aus. AP-029 (Stufe C) sollte dieses Netz einziehen, bevor weitere Scheiben darauf bauen. Die dafür nötigen Werkzeug-Entscheidungen werden hier festgehalten, weil sie alle folgenden Scheiben binden und sonst nur im Arbeitspaket verstreut stünden.
+
+## Entscheidung
+
+1. **typescript-eslint als neue Abhängigkeit mit gezielter Regelliste.** Aktiv sind nur Regeln, die echte Fehler finden: `no-floating-promises`, `no-misused-promises`, `await-thenable`, `no-explicit-any`, `consistent-type-assertions`. **Keine Stilregeln** — Formatierung macht weiterhin allein Prettier (ADR-Linie „Formatierung macht Prettier, nicht der Mensch und nicht der Agent").
+2. **`as`-Cast bleibt erlaubt, nur mit Begründungs-Kommentar** — durchgesetzt als **Review-Pflicht, nicht als Lint-Fehler** (`consistent-type-assertions` erzwingt die Objekt-Form, verbietet den Cast aber nicht). Grund: Ein hartes Lint-Verbot hätte berechtigte Einzelfälle (Branding, geprüfte Schmalstellen) blockiert; die Begründung gehört in den Kommentar, die Angemessenheit prüft der Mensch.
+3. **`pnpm check` als eine Prüfkette und Gate vor dem Commit.** Reihenfolge: `typecheck → lint → depcruise → format:check → test → test:db`. Was hier rot ist, geht nicht in einen Commit. Ersetzt die bisher einzeln und uneinheitlich ausgeführten Schritte.
+4. **GitHub-CI führt `pnpm check` gegen PostGIS mit denselben Rollen wie lokal aus** (Laufzeitrolle `fluvo_app`, kein Eigentümer — sonst griffe RLS nicht, siehe `rules/testing.md`). Ausgelöst **bei Push auf `main` und bei Pull Requests**. Alle Actions sind **per Commit-SHA gepinnt** (nicht per Tag), damit ein verschobenes Tag keinen fremden Code in die CI zieht.
+5. **HTTP-Feldnamen-Vereinheitlichung bewusst vertagt.** Das Angleichen der HTTP-Feldnamen (camelCase/snake_case, `role`/`role_of_caller`) ändert den Vertrag der Grenze und wird als **eigenes AP** geführt, nicht in AP-029 miterledigt.
+
+## Betrachtete Alternativen
+
+| Alternative | Dafür | Dagegen |
+|---|---|---|
+| **Gezielte Lint-Regelliste + `pnpm check` + CI (gewählt)** | findet echte Fehler (vergessenes `await`, `any`) automatisch; eine Kette, eine Reihenfolge; CI prüft, was lokal grün sein muss | eine neue Abhängigkeit (typescript-eslint); CI braucht PostGIS und die Laufzeitrolle |
+| ESLint mit Standard-/Stil-Regelsatz (empfohlene Presets) | breitere Abdeckung „out of the box" | Stilstreit mit Prettier; viel Rauschen ohne Fehlerwert; widerspricht „Formatierung macht Prettier" |
+| `as` per Lint hart verbieten | erzwingt Typprüfung ausnahmslos | blockiert berechtigte Einzelfälle; Begründung lässt sich nicht maschinell bewerten → besser Review |
+| CI ohne DB-Tests (nur Unit) | schneller, kein DB-Dienst in CI | der Kern-Code in `packages/db` (RLS, `withTenant`, Event-Writer) bliebe in der CI ungeprüft — genau die sensibelsten Stellen |
+| Actions per Tag statt SHA pinnen | bequemer bei Updates | ein verschobenes Tag kann fremden Code einschleusen; nicht reproduzierbar |
+
+## Folgen
+
+- **`package.json`:** Skripte `lint`, `check`, `format:check`; neue devDependency typescript-eslint. **`eslint.config.mjs`** trägt die Regelliste und die Datei-Muster (Quellcode vs. Tests).
+- **`.github/workflows/ci.yml`:** Dienst PostGIS (Image wie lokal, ADR 0017), Rollen-Setup `fluvo_app`, `pnpm check`; Trigger `push: main` und `pull_request`; Actions per SHA gepinnt.
+- **Regeln angeglichen:** `rules/testing.md` und `rules/git.md` nennen als Vor-Commit-/Vor-„fertig"-Tor jetzt **`pnpm check` grün** statt der drei Einzelbefehle.
+- **Folge-AP:** HTTP-Feldnamen vereinheitlichen (Vertragänderung, eigenes AP).
+
+## Wann neu bewerten
+
+- Wenn eine Lint-Regel mehr Rauschen als Fehler bringt (einzelne Regel abschalten mit Begründung) oder eine neue Regel echten Fehlerwert zeigt.
+- Wenn `pnpm check` durch wachsende Testzahl zu langsam für ein Vor-Commit-Gate wird (dann DB-Tests ggf. nur in CI, nicht lokal im Gate).
+- Wenn die CI-Umgebung (anderer Runner, anderes DB-Angebot) PostGIS oder die Rollen anders bereitstellen muss.
+- Wenn TypeScript 7 / eine neue dependency-cruiser-Reihe ansteht (gemeinsam mit ADR 0017 Punkt 4).

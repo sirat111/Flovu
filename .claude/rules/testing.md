@@ -9,4 +9,4 @@
 - Keine festen Wartezeiten, keine Abhängigkeit von Reihenfolge oder Uhrzeit (Uhr wird hereingereicht).
 - Testdaten sind erfunden und erkennbar unecht (Rufnummern aus dem Bereich `+49 30 23125 xxx` o. Ä., keine echten Adressen von Kunden).
 - Ein roter Test wird nicht gelöscht, übersprungen oder angepasst, um grün zu werden — außer die Anforderung hat sich geändert, dann mit Begründung im Commit.
-- Vor „fertig": `pnpm typecheck`, `pnpm test`, `pnpm depcruise` grün. Ergebnis ehrlich berichten, auch wenn etwas rot ist.
+- Vor „fertig": `pnpm check` grün (ADR 0028). Ergebnis ehrlich berichten, auch wenn etwas rot ist.
