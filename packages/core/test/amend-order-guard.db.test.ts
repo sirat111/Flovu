@@ -1,39 +1,37 @@
-import {
-  advanceOrder,
-  amendOrder,
-  beginShift,
-  cancelOrder,
-  createOrder,
-  recordCollection,
-  type BeginShiftResult,
-  type CreateOrderResult,
-} from '@fluvo/core';
+import { advanceOrder, amendOrder, beginShift, cancelOrder, recordCollection } from '@fluvo/core';
+import type { BeginShiftResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { createReceivedOrder } from './helpers/received-order.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-023, Plan B4 (FA-11-T31/T26, K3-T25): `amendOrder` ist nur zulaessig, solange die Bestellung
+// FA-11-T31/T26, K3-T25: `amendOrder` ist nur zulaessig, solange die Bestellung
 // offen (`received`) UND keine Zahlung erfasst ist. Nach erfasster Zahlung und aus jedem Endzustand →
 // typisiertes `not_amendable` (nie stumm), Status/Fassung unveraendert, kein `order.amended`.
-//
-// ROT AUS DEM RICHTIGEN GRUND, solange `amendOrder` ein Stub ist (wirft „not implemented").
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const OWNER = 'user:0a11ce00-0000-4000-8000-000000000024';
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-000000000025';
 
 describe('amendOrder — guard: only received + unpaid is amendable', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -42,25 +40,20 @@ describe('amendOrder — guard: only received + unpaid is amendable', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function makeReceivedOrder(): Promise<string> {
-    const result = await withTenant<CreateOrderResult>(tenant.id, (tx) =>
-      createOrder(
-        tx,
-        {
-          order_type: 'takeaway',
-          channel: 'manual',
-          actor: ANNAHME,
-          idempotency_key: `amend-guard-${randomUUID()}`,
-          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
-        },
-        deps,
-      ),
+  function makeReceivedOrder(): Promise<string> {
+    return createReceivedOrder(
+      {
+        tenantId: tenant.id,
+        itemId: itemId,
+        variantId: variantId,
+        actor: ANNAHME,
+        keyPrefix: 'amend-guard',
+      },
+      deps,
     );
-    if (!result.ok) throw new Error(`setup createOrder failed: ${result.error}`);
-    return result.order_id;
   }
 
   async function headOf(orderId: string): Promise<{ status: string; current_revision: number }> {
@@ -100,8 +93,8 @@ describe('amendOrder — guard: only received + unpaid is amendable', () => {
     );
   }
 
-  // REFORMULIERT (B3, ADR 0023 Punkt 8): „received mit erfasster Zahlung" ist seit der Ableitung des
-  // Zahlungsstands aus `order_collections` NICHT mehr darstellbar — eine Kassierung fuehrt die Bestellung
+  // ADR 0023 Punkt 8: „received mit erfasster Zahlung" ist nicht darstellbar, weil der Zahlungsstand
+  // aus `order_collections` abgeleitet wird — eine Kassierung fuehrt die Bestellung
   // nach `handed_over` (die „bezahltes Mitnehmen in received"-Variante kommt erst mit der Zahlart-
   // Scheibe). K3-T25 „Aenderung nach erfasster Zahlung abgelehnt" wird daher ueber eine echte Kassierung
   // geprueft: kassiert (→ handed_over) → `amendOrder` → `not_amendable`.

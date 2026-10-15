@@ -5,25 +5,14 @@ import {
   type RecordCollectionInput,
   type RecordCollectionResult,
 } from '@fluvo/schemas';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
 import { writeTransition } from './order-state-write.js';
 import { canTransition } from './order-transitions.js';
+import { TENANT } from './sql-helpers.js';
 
-// Kern-Befehl `recordCollection` (AP-024, Plan B2; FA-15, K3-T2, ADR 0023 Punkt 1). Kassieren am Tresen
-// in EINER Transaktion: eine append-only Zeile `order_collections` UND der Vorwaerts-Uebergang
-// `received → handed_over` ueber den bestehenden Schreibweg (`writeTransition`), mit genau einem
-// `order.handed_over` (Betraege, `collected_late`, tatsaechliche/erfasste Zeit — personenfrei). Ablauf:
-//  1. Zod am Eingang (`.strict()`) → `invalid_input`.
-//  2. Bestellzeile `select … for update` sperren, Status lesen → `not_found` (RLS: fremd == unbekannt).
-//  3. Offene Schicht pruefen (gehoert dem Tenant, Status open) → sonst `no_active_shift`.
-//  4. Uebergang `received → handed_over` einordnen: schon `handed_over` (bereits kassiert) →
-//     `already_collected`; aus einem anderen Zustand (storniert/ended_unpaid/delivered) →
-//     `invalid_transition`; aus `received` → weiter.
-//  5. INSERT `order_collections` (bar/Gutschein, Schicht, Person; `collected_at` = Uhr, `occurred_at` =
-//     tatsaechliche Zeit nur beim Nachtrag) + `writeTransition` nach `handed_over` mit personenfreier
-//     Zusatz-Payload. Uhr/ID hereingereicht; den Tenant setzt der Aufrufer ueber `withTenant`.
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
+// Kassieren am Tresen (ADR 0023): eine append-only Zeile in `order_collections` und der Uebergang
+// `received → handed_over` in derselben Transaktion, sodass es keine Kassierung ohne Uebergabe gibt und
+// umgekehrt.
 
 export async function recordCollection(
   tx: Tx,
@@ -41,33 +30,29 @@ export async function recordCollection(
   if (orderRow === undefined) return { ok: false, error: 'not_found' };
   const from = OrderStatusSchema.parse(orderRow.status);
 
-  // Offene Schicht desselben Tenants (RLS filtert) — ohne sie kein Kassieren (FA-15-T2). `for update`
-  // schliesst das Rennen mit `settleShift` (TOCTOU, Review P2-1): Schliesst `settleShift` die Schicht
-  // zuerst, liefert dieser gefilterte Lock KEINE Zeile mehr (`status='open'` trifft nicht) → die
-  // Kassierung wird mit `no_active_shift` abgelehnt; committet diese Kassierung zuerst, rechnet
-  // `settleShift` sie ins Soll ein. Nie „Kassierung existiert, fehlt im Soll".
+  // FOR UPDATE schliesst das Rennen mit `settleShift`: schliesst es die Schicht zuerst, trifft dieser
+  // gefilterte Lock keine Zeile mehr (`no_active_shift`); committet die Kassierung zuerst, rechnet
+  // `settleShift` sie ins Soll ein. Es gibt nie eine Kassierung, die im Soll fehlt.
   //
-  // Sperr-Reihenfolge (deadlockfrei): `recordCollection` sperrt zuerst die BESTELLzeile (oben, FOR
-  // UPDATE) und DANN die SCHICHTzeile hier; `settleShift` sperrt NUR die Schichtzeile (keine Bestellung).
-  // Kein Pfad sperrt Schicht-dann-Bestellung — es gibt keinen Zyklus.
+  // Sperr-Reihenfolge, deadlockfrei: hier erst die Bestellzeile, dann die Schichtzeile; `settleShift`
+  // sperrt nur die Schichtzeile. Kein Pfad sperrt Schicht vor Bestellung.
   const shiftRes = await tx.execute<{ user_id: string }>(
     sql`select user_id from staff_shifts where id = ${data.shift_id} and status = 'open' for update`,
   );
   const shift = shiftRes.rows[0];
   if (shift === undefined) return { ok: false, error: 'no_active_shift' };
 
-  // Die kassierende Person MUSS die Person der offenen Schicht sein (FA-15: jede Kassierung ist der
-  // angemeldeten Person zugeordnet) — sonst liefe die Zuordnung ins Leere.
+  // Jede Kassierung gehoert zur Schicht der angemeldeten Person, sonst stimmt deren Abschluss nicht
+  // (FA-15).
   if (data.collected_by !== shift.user_id) return { ok: false, error: 'collector_mismatch' };
 
-  // Nur Tresen-Bestellarten (Abholung/Mitnehmen) laufen ueber diesen Pfad; eine Lieferung wird nicht am
-  // Tresen kassiert (ADR 0008 — kein Bar-Eingang fuer Lieferungen im Piloten).
+  // Eine Lieferung wird nicht am Tresen kassiert (ADR 0008).
   if (orderRow.order_type !== 'pickup' && orderRow.order_type !== 'takeaway') {
     return { ok: false, error: 'not_counter_order' };
   }
 
   const check = canTransition(from, 'handed_over');
-  // Schon `handed_over` = bereits kassiert (eine Kassierung je Bestellung) → `already_collected`.
+  // Schon `handed_over` heisst bereits kassiert: eine Kassierung je Bestellung.
   if (check === 'already_in_target') return { ok: false, error: 'already_collected' };
   if (check === 'invalid') return { ok: false, error: 'invalid_transition' };
 
@@ -92,7 +77,7 @@ export async function recordCollection(
     to: 'handed_over',
     eventType: 'order.handed_over',
     actor: data.actor,
-    // Personenfrei: nur Betraege, Nachtrag-Marker und Zeiten (keine Namen/Adressen).
+    // Personenfrei: nur Betraege, Nachtrag-Marker und Zeiten.
     extraPayload: {
       cash_cents: data.cash_cents,
       voucher_cents: data.voucher_cents,

@@ -7,7 +7,7 @@
 
 ## Anlass
 
-Beim weiteren Gegenlesen der Anwendungsfälle (Mitschrift in `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`, Runden 27–31) hat Sirat vier Punkte präzisiert. Zwei davon kehren Festlegungen aus dem Nachtrag zu ADR 0007 (Runden 20–21 vom 2026-09-21) um bzw. schärfen sie; einer ergänzt ADR 0008. Bestehende ADRs werden nicht geändert; dieser ADR hält fest, welche Sätze er ersetzt. Die Fassung von heute gilt.
+Beim weiteren Gegenlesen der Anwendungsfälle (Mitschrift in `docs/archiv/_gespraechsnotizen-K1.md`, Runden 27–31) hat Sirat vier Punkte präzisiert. Zwei davon kehren Festlegungen aus dem Nachtrag zu ADR 0007 (Runden 20–21 vom 2026-09-21) um bzw. schärfen sie; einer ergänzt ADR 0008. Bestehende ADRs werden nicht geändert; dieser ADR hält fest, welche Sätze er ersetzt. Die Fassung von heute gilt.
 
 ## Entscheidung
 

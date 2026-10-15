@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 // Modulgrenze: `modules/*` darf nur core/schemas/db (plus npm/Node-Builtins) importieren,
 // nie ein anderes Modul und nichts ausserhalb der Modulwelt (z. B. `apps/`).
 // Dieser Test wendet die dependency-cruiser-Regeln `no-cross-module` und `module-allowed-deps`
-// auf die Fixtures an. Rot, solange `.dependency-cruiser.cjs` fehlt: das Laden der Konfiguration wirft.
+// auf die Fixtures an.
 
 const require = createRequire(import.meta.url);
 const configPath = fileURLToPath(new URL('../../../.dependency-cruiser.cjs', import.meta.url));
@@ -38,7 +38,6 @@ interface CruiseOutput {
 }
 
 function loadConfig(): IConfiguration {
-  // Wirft jetzt (Datei fehlt) → Test rot aus dem richtigen Grund.
   // require liefert unknown-artig; die Form ist die dokumentierte Konfigurationsform von dependency-cruiser.
   return require(configPath) as IConfiguration;
 }

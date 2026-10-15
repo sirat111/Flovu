@@ -2,6 +2,7 @@ import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
   AmendOrderInputSchema,
   OrderStatusSchema,
+  OrderTypeSchema,
   TaxRateSchema,
   type AmendOrderInput,
   type AmendOrderResult,
@@ -9,11 +10,12 @@ import {
   type CreateOrderItem,
   type DeliveryAddress,
   type OrderStatus,
+  type OrderType,
 } from '@fluvo/schemas';
 import { mayAmend } from './amend-right.js';
 import { cashCollectionExists } from './collection-fact.js';
 import { resolveDeliveryTerms } from './delivery-terms.js';
-import type { Clock, IdSource } from './menu-item-commands.js';
+import type { Clock, IdSource } from './deps.js';
 import { resolveOrderLines } from './order-lines.js';
 import {
   applyDeliveryFee,
@@ -21,34 +23,13 @@ import {
   freezeOrderLines,
   type FrozenOrder,
 } from './order-pricing.js';
+import { assertAffected, assertRecorded, TENANT } from './sql-helpers.js';
 
-// Kern-Befehl `amendOrder` (AP-023, Plan B4/B5; FA-11, K3 Runde 56/64, K5 Runde 57, ADR 0022). Aendert
-// Positionen und/oder die Bestellart einer offenen, unbezahlten Bestellung: der SERVER rechnet Summen,
-// Liefergebuehr, Zone und Mindestbestellwert neu ([FEST 5]) und legt eine NEUE Fassung an (append-only),
-// ohne etwas zu ueberschreiben. KEIN Statuswechsel. Transaktion/Uhr/ID hereingereicht; den Tenant setzt
-// der Aufrufer ueber `withTenant`. Ablauf in EINER Transaktion:
-//  1. Zod am Eingang (`.strict()`-Union) → `invalid_input`.
-//  2. Bestellzeile `select … for update` sperren (serialisiert gleichzeitige Aenderungen, ADR 0022
-//     Punkt 6) → unbekannt/fremd (RLS) `not_found`.
-//  3. Idempotenz-Vorabpruefung ueber `order_events.idempotency_key`: schon angewandt → `{changed:false}`
-//     (keine zweite Fassung, kein zweites Ereignis) — VOR dem Schreiben, damit keine Waisen entstehen.
-//  4. `mayAmend` (abgeleitete Menge + „Zahlung erfasst") → `not_amendable` (nie stumm).
-//  5. Positionen aufloesen (neu via order-lines.ts ODER die gueltige Fassung kopieren bei reinem
-//     Bestellartwechsel, ADR 0022 Punkt 8) → `not_found`/`item_unavailable`/`price_missing`/
-//     `invalid_input`.
-//  6. Lieferbedingungen fuer die NEUE Bestellart: Wechsel zu Lieferung mit Adresse → delivery-terms.ts
-//     (`outside_delivery_area`/`delivery_unavailable`/`closed`); bleibt Lieferung → bestehende Zone/
-//     Gebuehr behalten. Unterschreitung des Mindestbestellwerts → WARNUNG `below_minimum_order`, ABER
-//     gespeichert (anders als createOrder, FA-11-T17/T18).
-//  7. Schreiben: neue `order_items`-Fassung, `order_revisions`-Zeile, Adresse per Upsert (nie im
-//     Ereignis), bedingtes `UPDATE orders … WHERE status = from AND current_revision = alt`, genau ein
-//     `order.amended` (von/nach-Summe + von/nach-Fassung, personenfrei).
-//
-// Erwartbare Faelle sind typisierte Ergebnisse; geworfen wird nur Unerwartetes.
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
-
-type OrderTypeValue = 'delivery' | 'pickup' | 'takeaway';
+// Aendert Positionen und/oder Bestellart einer offenen, unbezahlten Bestellung. Nichts wird
+// ueberschrieben: jede Aenderung legt eine neue Fassung an (order_items/order_revisions sind
+// append-only), der Kopf in `orders` ist nur die Projektion der gueltigen Fassung. Kein Statuswechsel.
+// Unterschreitet die Aenderung den Mindestbestellwert, wird sie trotzdem gespeichert und nur gewarnt —
+// anders als createOrder, das ablehnt (FA-11, ADR 0022).
 
 type OrderRow = {
   status: string;
@@ -71,7 +52,6 @@ type ItemRow = {
   line_total_cents: string | number;
 };
 
-// Eine zu schreibende Position der neuen Fassung (aus neuer Aufloesung ODER aus der kopierten Fassung).
 type LineToWrite = {
   readonly position_no: number;
   readonly item_name_snapshot: string;
@@ -86,13 +66,6 @@ type LineToWrite = {
 
 type Rejected = Extract<AmendOrderResult, { ok: false }>;
 
-// Die Spalte traegt den CHECK auf die Literal-Werte; parse verengt den Typ ohne `as`-Cast.
-function parseOrderType(value: string): OrderTypeValue {
-  if (value === 'delivery' || value === 'pickup' || value === 'takeaway') return value;
-  throw new Error('amendOrder: unbekannte Bestellart am Kopf');
-}
-
-// Liest die Positionen der gueltigen Fassung (reiner Bestellartwechsel: Positionen werden kopiert).
 async function readRevisionLines(
   tx: Tx,
   orderId: string,
@@ -119,10 +92,8 @@ async function readRevisionLines(
 }
 
 // Positionen der neuen Fassung: aus der Eingabe neu bepreisen ODER die gueltige Fassung kopieren.
-// `frozen` ist IMMER gesetzt — darauf prueft die Obergrenze NACH der Liefergebuehr (wie createOrder;
-// Pruefrunde 1 SOLLTE 8). Auch der Kopier-Pfad braucht die Pruefung: ein Wechsel zu Lieferung legt eine
-// Gebuehr auf die Summe, die einen sonst gueltigen Abhol-Stand ueber die Gesamtobergrenze schieben kann
-// (Pruefrunde 2 Punkt 2) — „bereits gueltig" gilt also NICHT fuer die Gesamtsumme mit neuer Gebuehr.
+// `frozen` ist auch im Kopier-Pfad gesetzt, weil ein Wechsel zu Lieferung eine Gebuehr aufschlaegt, die
+// einen sonst gueltigen Abhol-Stand ueber die Gesamtobergrenze schieben kann.
 type ResolvedLines = {
   readonly lines: readonly LineToWrite[];
   readonly subtotal_cents: number;
@@ -151,11 +122,9 @@ async function resolveAmendedLines(
     }));
     return { lines, subtotal_cents: frozen.subtotal_cents, frozen };
   }
-  // Kopier-Pfad (reiner Bestellartwechsel): die Fassung VERBATIM kopieren (die geschriebenen Zeilen
-  // bleiben `lines`, Snapshot-Reihenfolge unveraendert). Fuer die Obergrenzen-Pruefung wird ein
-  // FrozenOrder aus denselben Zeilen gebaut. Die Extra-Aufpreise (`options`) werden hier bewusst NICHT
-  // rekonstruiert: die Einzelpreise stammen aus einer bereits geprueften Fassung (≤ Einzelpreis-Grenze)
-  // — relevant ist allein die GESAMTSUMME mit neuer Gebuehr (im Hauptfluss nach `applyDeliveryFee`).
+  // Kopier-Pfad (reiner Bestellartwechsel): die Fassung unveraendert uebernehmen. Die Extras werden
+  // fuer `frozen` bewusst nicht rekonstruiert: die Einzelpreise stammen aus einer bereits geprueften
+  // Fassung, neu zu pruefen ist allein die Gesamtsumme mit Gebuehr.
   const lines = await readRevisionLines(tx, orderId, currentRevision);
   const subtotal = lines.reduce((sum, line) => sum + line.line_total_cents, 0);
   const frozen: FrozenOrder = {
@@ -176,11 +145,9 @@ async function resolveAmendedLines(
   return { lines, subtotal_cents: subtotal, frozen };
 }
 
-// Leitet die `below_minimum_order`-Warnung aus einem GESPEICHERTEN Fassungs-Stand ab (fuer den
-// idempotenten Replay, Pruefrunde 1 SOLLTE 3): nur bei Lieferung und wenn der Warenwert der Fassung
-// unter dem aktuellen Mindestbestellwert ihrer Zone liegt (Gebuehr zaehlt nicht, FA-11-T18).
-// Invariantenbrueche werden LAUT geworfen — symmetrisch zum Live-Pfad `resolveDeliveryForAmend` und
-// NICHT still als `[]` verschluckt (Pruefrunde 2 Punkt 1). Meldungen personenfrei (nur IDs).
+// Beim idempotenten Replay muss dieselbe Warnung zurueckkommen wie beim ersten Lauf, daher aus der
+// gespeicherten Fassung abgeleitet. Warenwert ohne Gebuehr zaehlt (FA-11). Invariantenbrueche werden
+// geworfen wie im Live-Pfad, nicht als `[]` verschluckt.
 async function deriveWarnings(
   tx: Tx,
   orderId: string,
@@ -197,25 +164,27 @@ async function deriveWarnings(
   const row = res.rows[0];
   // Die Fassungszeile wurde beim ersten Lauf geschrieben und steht unter der Bestellzeilensperre.
   if (row === undefined) throw new Error('amendOrder: Fassungszeile fehlt (Invariante)');
-  // Abholung/Mitnehmen: keine Liefer-Warnung (kein Invariantenbruch).
   if (row.order_type !== 'delivery') return [];
-  if (row.delivery_zone_id === null) {
-    throw new Error('amendOrder: Lieferfassung ohne Zone (Invariante)');
-  }
+  const minOrderCents = await readZoneMinOrderCents(tx, row.delivery_zone_id);
+  return Number(row.subtotal_cents) < minOrderCents ? ['below_minimum_order'] : [];
+}
+
+// Eine Lieferung ohne Zone oder eine Zone ohne Mindestbestellwert ist eine verletzte Invariante (der
+// zusammengesetzte FK orders → delivery_zones schuetzt davor), daher wird geworfen.
+async function readZoneMinOrderCents(tx: Tx, zoneId: string | null): Promise<number> {
+  if (zoneId === null) throw new Error('amendOrder: Lieferung ohne Zone (Invariante)');
   const zoneRes = await tx.execute<{ min_order_cents: string | number | null }>(
-    sql`select min_order_cents from delivery_zones where id = ${row.delivery_zone_id}`,
+    sql`select min_order_cents from delivery_zones where id = ${zoneId}`,
   );
   const minRaw = zoneRes.rows[0]?.min_order_cents;
   if (minRaw === null || minRaw === undefined) {
     throw new Error('amendOrder: Zone ohne Mindestbestellwert (Invariante)');
   }
-  return Number(row.subtotal_cents) < Number(minRaw) ? ['below_minimum_order'] : [];
+  return Number(minRaw);
 }
 
-// Lieferbedingungen (Zone/Gebuehr/Mindestwert) fuer die NEUE Bestellart; traegt die Projektionswerte
-// fuer den Kopf und etwaige Warnungen. Nicht-Lieferung → keine Gebuehr/Zone.
 type DeliveryOutcome = {
-  readonly order_type: OrderTypeValue;
+  readonly order_type: OrderType;
   readonly delivery_zone_id: string | null;
   readonly delivery_fee_cents: number | null;
   readonly total_cents: number;
@@ -224,7 +193,7 @@ type DeliveryOutcome = {
 
 async function resolveDeliveryForAmend(
   tx: Tx,
-  newType: OrderTypeValue,
+  newType: OrderType,
   newAddress: DeliveryAddress | undefined,
   current: OrderRow,
   subtotal: number,
@@ -244,7 +213,6 @@ async function resolveDeliveryForAmend(
   let feeCents: number | null;
   let minOrderCents: number;
   if (newAddress !== undefined) {
-    // Wechsel zu Lieferung / neue Adresse → Zone/Gebuehr/Oeffnung neu aufloesen.
     const tenantRes = await tx.execute<{ timezone: string }>(
       sql`select timezone from tenants where id = ${TENANT}`,
     );
@@ -256,27 +224,14 @@ async function resolveDeliveryForAmend(
     feeCents = terms.delivery_fee_cents;
     minOrderCents = terms.min_order_cents;
   } else {
-    // Reine Positionsaenderung an einer bestehenden Lieferung → Zone und Gebuehr bleiben EINGEFROREN
-    // (die Adresse hat sich nicht geaendert ⇒ die Zone auch nicht; in dieser Scheibe bewusst, keine
-    // Neuzuordnung ohne Adressaenderung). Nur der Mindestbestellwert wird fuer die Warnung LIVE aus der
-    // Zone gelesen — ein geloeschte Zone waere eine Invariantenverletzung (der zusammengesetzte FK
-    // orders → delivery_zones schuetzt davor); der Wurf unten ist daher als „kann nicht eintreten"
-    // akzeptiert (Pruefrunde 1 SOLLTE 11/KANN 11).
+    // Ohne neue Adresse bleibt die Zone dieselbe, also bleiben Zone und Gebuehr eingefroren. Nur der
+    // Mindestbestellwert wird fuer die Warnung aktuell aus der Zone gelesen.
     zoneId = current.delivery_zone_id;
     feeCents = current.delivery_fee_cents === null ? null : Number(current.delivery_fee_cents);
-    if (zoneId === null) throw new Error('amendOrder: Lieferbestellung ohne Zone (Invariante)');
-    const zoneRes = await tx.execute<{ min_order_cents: string | number | null }>(
-      sql`select min_order_cents from delivery_zones where id = ${zoneId}`,
-    );
-    const minRaw = zoneRes.rows[0]?.min_order_cents;
-    if (minRaw === null || minRaw === undefined) {
-      throw new Error('amendOrder: Zone ohne Mindestbestellwert (Invariante)');
-    }
-    minOrderCents = Number(minRaw);
+    minOrderCents = await readZoneMinOrderCents(tx, zoneId);
   }
 
-  // Unterschreitung des Mindestbestellwerts (nur Warenwert, OHNE Gebuehr — FA-11-T18): WARNEN, aber
-  // speichern (FA-11-T17, anders als createOrder, das ablehnt).
+  // Warenwert ohne Gebuehr; nur warnen, nicht ablehnen (FA-11).
   const warnings: AmendOrderWarning[] = subtotal < minOrderCents ? ['below_minimum_order'] : [];
   return {
     order_type: 'delivery',
@@ -296,12 +251,11 @@ export async function amendOrder(
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const data = parsed.data;
 
-  // Optionale Felder einmal aus der Union herausziehen (Variante ohne Bestellartwechsel hat sie nicht).
-  const inputOrderType: OrderTypeValue | undefined =
-    'order_type' in data ? data.order_type : undefined;
+  const inputOrderType: OrderType | undefined = 'order_type' in data ? data.order_type : undefined;
   const inputAddress: DeliveryAddress | undefined =
     'delivery_address' in data ? data.delivery_address : undefined;
 
+  // Die Zeilensperre serialisiert gleichzeitige Aenderungen derselben Bestellung.
   const orderRes = await tx.execute<OrderRow>(sql`
     select status, current_revision, order_type, total_cents, delivery_zone_id, delivery_fee_cents
       from orders where id = ${data.order_id} for update
@@ -312,11 +266,9 @@ export async function amendOrder(
   const currentRevision = Number(order.current_revision);
   const fromTotalCents = Number(order.total_cents);
 
-  // Idempotenz-Vorabpruefung ueber den Schluessel — eingegrenzt auf DIESE Bestellung UND
-  // `order.amended` (Pruefrunde 1 SOLLTE 2). Treffer mit abweichender Bestellung/Art bedeutet: der
-  // Schluessel ist fuer ein ANDERES Ereignis vergeben → Programmierfehler, laut werfen (gleiche
-  // Semantik wie appendOrderEvent.findExisting), NICHT still `changed:false`. Beim echten Replay wird
-  // die `below_minimum_order`-Warnung aus dem gespeicherten Stand neu abgeleitet (SOLLTE 3).
+  // Idempotenz VOR dem Schreiben pruefen, damit beim Replay keine verwaiste Fassung entsteht. Ein
+  // Treffer fuer eine andere Bestellung oder Ereignisart ist ein Programmierfehler und wird geworfen
+  // (wie in appendOrderEvent), nicht als `changed:false` verschluckt.
   const dup = await tx.execute<{ order_id: string | null; type: string }>(
     sql`select order_id, type from order_events where idempotency_key = ${data.idempotency_key} limit 1`,
   );
@@ -335,8 +287,8 @@ export async function amendOrder(
     };
   }
 
-  // Zahlungsstand serverseitig ableiten (B3, ADR 0023 Punkt 2): existiert eine Kassierung dieser
-  // Bestellung (unter der gehaltenen `FOR UPDATE`-Sperre)? `mayAmend` (Boolean-Eingang) bleibt unveraendert.
+  // Der Zahlungsstand wird serverseitig aus einer vorhandenen Kassierung abgeleitet, nie vom Client
+  // uebernommen (ADR 0023).
   const paymentRecorded = await cashCollectionExists(tx, data.order_id);
   if (mayAmend({ status: from, payment_recorded: paymentRecorded }) === 'not_amendable') {
     return { ok: false, error: 'not_amendable' };
@@ -345,7 +297,7 @@ export async function amendOrder(
   const resolvedLines = await resolveAmendedLines(tx, data.order_id, data.items, currentRevision);
   if ('ok' in resolvedLines) return resolvedLines;
 
-  const newType: OrderTypeValue = inputOrderType ?? parseOrderType(order.order_type);
+  const newType: OrderType = inputOrderType ?? OrderTypeSchema.parse(order.order_type);
   const now = deps.now();
   const delivery = await resolveDeliveryForAmend(
     tx,
@@ -357,9 +309,8 @@ export async function amendOrder(
   );
   if ('ok' in delivery) return delivery;
 
-  // Obergrenzen NACH der Liefergebuehr pruefen (wie createOrder, Pruefrunde 1 SOLLTE 8) — fuer BEIDE
-  // Pfade (Pruefrunde 2 Punkt 2): auch ein reiner Bestellartwechsel zu Lieferung kann durch die Gebuehr
-  // die Gesamtobergrenze reissen.
+  // Obergrenzen erst nach der Gebuehr pruefen: auch ein reiner Wechsel zu Lieferung kann die
+  // Gesamtobergrenze reissen.
   const withFee =
     delivery.delivery_fee_cents !== null
       ? applyDeliveryFee(resolvedLines.frozen, delivery.delivery_fee_cents)
@@ -368,7 +319,6 @@ export async function amendOrder(
 
   const newRevision = currentRevision + 1;
 
-  // Neue Positions-Fassung anfuegen (order_items ist append-only; Fassung < newRevision bleibt).
   for (const line of resolvedLines.lines) {
     await tx.execute(sql`
       insert into order_items
@@ -383,7 +333,6 @@ export async function amendOrder(
     `);
   }
 
-  // Kopf-Stand der neuen Fassung (append-only, ADR 0022 Punkt 7).
   await tx.execute(sql`
     insert into order_revisions
       (id, tenant_id, order_id, revision, order_type, subtotal_cents, delivery_fee_cents,
@@ -394,8 +343,8 @@ export async function amendOrder(
        ${delivery.delivery_zone_id}, ${data.actor}, ${now})
   `);
 
-  // Adresse (Klasse a) nur bei Wechsel zu Lieferung mit neuer Adresse — per Upsert (die a-Zeile kann
-  // fehlen); NIE im Ereignis (security.md, [FEST 8]).
+  // Upsert, weil die Klasse-a-Zeile bei einer Bestellung ohne Personenangaben noch fehlen kann. Die
+  // Adresse steht nur hier, nie im Ereignis.
   if (inputAddress !== undefined) {
     await tx.execute(sql`
       insert into order_customer_details
@@ -414,9 +363,8 @@ export async function amendOrder(
     `);
   }
 
-  // Bedingtes UPDATE des Kopfes (Projektion der gueltigen Fassung). WHERE status = from AND
-  // current_revision = alt: eine parallel durchgerutschte Aenderung/Statuskante wuerde nicht
-  // uebergeschrieben (ADR 0022 Punkt 6). 0 Zeilen trotz Sperre = verletzte Invariante → laut werfen.
+  // Die Bedingung auf Status und Fassung verhindert, dass eine parallel durchgerutschte Aenderung
+  // ueberschrieben wird; 0 Zeilen trotz Sperre ist eine verletzte Invariante.
   const upd = await tx.execute(sql`
     update orders set
       order_type = ${delivery.order_type},
@@ -427,11 +375,9 @@ export async function amendOrder(
       delivery_zone_id = ${delivery.delivery_zone_id}
     where id = ${data.order_id} and status = ${from} and current_revision = ${currentRevision}
   `);
-  if ((upd.rowCount ?? 0) === 0) {
-    throw new Error('amendOrder: Kopf-UPDATE ohne Wirkung trotz Sperre (Invariante verletzt)');
-  }
+  assertAffected(upd, 'amendOrder: Kopf-UPDATE ohne Wirkung trotz Sperre (Invariante verletzt)');
 
-  // Genau ein Ereignis, Payload personenfrei: nur Fassungen und von/nach-Summe ([FEST 7/8]).
+  // Payload personenfrei: nur Fassungen und Summen.
   const event = await appendOrderEvent(tx, {
     type: 'order.amended',
     order_id: data.order_id,
@@ -444,9 +390,7 @@ export async function amendOrder(
     },
     idempotency_key: data.idempotency_key,
   });
-  if (event.status !== 'recorded') {
-    throw new Error('amendOrder: order.amended wurde nicht neu aufgezeichnet');
-  }
+  assertRecorded(event, 'amendOrder: order.amended wurde nicht neu aufgezeichnet');
 
   const status: OrderStatus = from;
   return {

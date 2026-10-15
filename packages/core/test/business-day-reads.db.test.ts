@@ -7,32 +7,36 @@ import {
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+} from '@fluvo/db/testing';
 
-// AP-024, Plan B6: Kern-Leseabfragen (FA-16-T33/T28, K3-T24/T15, ADR 0023).
+// Kern-Leseabfragen (FA-16-T33/T28, K3-T24/T15, ADR 0023).
 //  - `listUnclosedBusinessDays(now)` zeigt vergangene Geschaeftstage OHNE `business_day_closings`-Satz
 //    (der Hinweis „<Tag> noch nicht abgeschlossen"; der Betrieb bleibt unbeeintraechtigt — kein
 //    automatischer Abschluss). Zwei-Tenant: A sieht nie B.
 //  - `countEndReasonsByActor(businessDate)` zaehlt `ended_unpaid`/`cancelled` je Mitarbeiter-ID (actor),
 //    ohne Vorab-Freigabe/Warnschwelle.
-//
-// ROT AUS DEM RICHTIGEN GRUND: beide Lesefunktionen sind Phase-2-Stubs (werfen).
 
 const FIXED_NOW = new Date('2026-10-09T09:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(FIXED_NOW);
 const M1 = 'user:0a11ce00-0000-4000-8000-000000000801';
 const M2 = 'user:0a11ce00-0000-4000-8000-000000000802';
 
 describe('business-day read projections', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function seedReceivedOrder(tenantId: string, businessDate: string): Promise<string> {

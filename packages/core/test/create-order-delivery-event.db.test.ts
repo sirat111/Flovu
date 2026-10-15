@@ -1,24 +1,29 @@
-import { createOrder, type CreateOrderResult } from '@fluvo/core';
+import { createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedOpeningHours,
-} from '../../db/test/helpers/seed-delivery.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Ereignis-Log bei Lieferung (AP-020, [FEST 7/8], Risiko „Personendaten im Event"): `createOrder`
+// Ereignis-Log bei Lieferung ([FEST 7/8], Risiko „Personendaten im Event"): `createOrder`
 // schreibt genau ein `order.created` OHNE Personendaten — insbesondere steht die Lieferadresse nie in
 // der Payload, auch nicht als Teilstring von Straße/PLZ/Ortsteil. Die Adresse lebt ausschließlich in
-// `order_customer_details.delivery_*` (Klasse a). Rot aus dem richtigen Grund, solange der Liefer-Zweig
-// fehlt.
+// `order_customer_details.delivery_*` (Klasse a).
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z'); // 12:00 Europe/Berlin, Dienstag
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 const STREET = 'Geheimstraße (erfunden)';
 const POSTAL = '99901';
@@ -31,13 +36,13 @@ interface EventRow {
 }
 
 describe('createOrder — delivery writes one personal-data-free event (address never in payload)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -56,7 +61,7 @@ describe('createOrder — delivery writes one personal-data-free event (address 
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('writes a single order.created with seq 1 and no address in the payload', async () => {

@@ -1,65 +1,14 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// ANFORDERUNG GEAENDERT, ADR 0022 (AP-023). Dieser Beleg-/Spalten-Grant-Test hiess frueher „nur
-// `status` ist aenderbar" (AP-022, ADR 0021). Mit dem Fassungsmodell (FA-11, K5 Runde 57) wird der
-// Kopf `orders` zur materialisierten Projektion der gueltigen Fassung: die Laufzeitrolle `fluvo_app`
-// darf jetzt eine ERWEITERTE, weiterhin spaltenbeschraenkte Liste aendern — `status`,
-// `current_revision`, `order_type`, `subtotal_cents`, `total_cents`, `delivery_fee_cents`,
-// `delivery_zone_id`. Die ECHTEN Belegspalten (`order_number`, `business_date`, `created_at`,
-// `channel`, `idempotency_key`, `is_test`, `id`, `tenant_id`) bleiben fuer `fluvo_app` unveraenderlich;
-// `DELETE` auf `orders`/`order_items` bleibt verboten; `order_items`-Zeilen bleiben unveraenderlich
-// (append-only — eine Aenderung FUEGT eine Fassung an). Zusaetzlich: `order_customer_details` gibt neben
-// `end_reason_note` nun `note` und die `delivery_*`-Felder frei (Klasse a, DSGVO-loeschbar — kein
-// Beleg), `contact_name`/`contact_phone` bleiben unveraenderlich.
-//
-// ROT AUS DEM RICHTIGEN GRUND: Die erweiterte Grant-Liste kommt erst mit Migration 0006 (Phase 3).
-// Bis dahin hat `fluvo_app` auf den neuen Projektionsspalten KEIN UPDATE (has_column_privilege = false)
-// und ein Laufzeit-UPDATE scheitert mit 42501 — genau diese Erwartungen sind hier rot.
-
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
-
-// Projektionsspalten der gueltigen Fassung — ab ADR 0022 per Laufzeitrolle aenderbar.
-const ORDERS_UPDATABLE = [
-  'status',
-  'current_revision',
-  'order_type',
-  'subtotal_cents',
-  'total_cents',
-  'delivery_fee_cents',
-  'delivery_zone_id',
-] as const;
-// Echte Belegspalten + Schluessel — bleiben unveraenderlich.
-const ORDERS_NOT_UPDATABLE = [
-  'order_number',
-  'business_date',
-  'created_at',
-  'channel',
-  'idempotency_key',
-  'is_test',
-  'id',
-  'tenant_id',
-] as const;
-
-// Klasse-a-Felder der Aenderung (ADR 0022 Punkt 4) — aenderbar, weil kein Beleg (DSGVO-loeschbar).
-const DETAILS_UPDATABLE = [
-  'end_reason_note',
-  'note',
-  'delivery_street',
-  'delivery_house_number',
-  'delivery_postal_code',
-  'delivery_city_district',
-  'delivery_floor',
-] as const;
-const DETAILS_NOT_UPDATABLE = ['contact_name', 'contact_phone'] as const;
+// ADR 0021/0022: Mit dem Fassungsmodell (FA-11, K5) ist der Kopf `orders` die materialisierte
+// Projektion der gueltigen Fassung. Dieser Test prueft das tatsaechliche Laufzeit-Verhalten der
+// spaltenbeschraenkten UPDATE-Grants (Projektionsspalten aenderbar, Belegspalten/DELETE verboten).
+// Die reine Spalten-Grant-Matrix (welche Spalte per has_column_privilege aenderbar ist) steht in
+// grants-matrix.db.test.ts.
 
 async function seedBareOrder(migrator: Client, tenantId: string): Promise<string> {
   const orderId = randomUUID();
@@ -75,77 +24,6 @@ async function seedBareOrder(migrator: Client, tenantId: string): Promise<string
   return orderId;
 }
 
-describe('orders column-level UPDATE grants after ADR 0022 (fluvo_app)', () => {
-  let migrator: Client;
-
-  beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
-  });
-
-  afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
-  });
-
-  async function colPriv(table: string, column: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_column_privilege($1, $2, $3, 'UPDATE') as has`,
-      [APP_ROLE, `public.${table}`, column],
-    );
-    return res.rows[0]?.has ?? false;
-  }
-
-  it.each(ORDERS_UPDATABLE)(
-    'fluvo_app MAY UPDATE orders.%s (projection of the valid revision)',
-    async (column) => {
-      expect(await colPriv('orders', column)).toBe(true);
-    },
-  );
-
-  it.each(ORDERS_NOT_UPDATABLE)(
-    'fluvo_app may NOT UPDATE beleg column orders.%s',
-    async (column) => {
-      expect(await colPriv('orders', column)).toBe(false);
-    },
-  );
-
-  it.each(DETAILS_UPDATABLE)(
-    'fluvo_app MAY UPDATE order_customer_details.%s (class a, no beleg)',
-    async (column) => {
-      expect(await colPriv('order_customer_details', column)).toBe(true);
-    },
-  );
-
-  it.each(DETAILS_NOT_UPDATABLE)(
-    'fluvo_app may NOT UPDATE order_customer_details.%s',
-    async (column) => {
-      expect(await colPriv('order_customer_details', column)).toBe(false);
-    },
-  );
-
-  it('fluvo_app may NEVER UPDATE order_items (append-only: an amend INSERTs a new revision)', async () => {
-    // Keine einzige Spalte von order_items ist per Laufzeitrolle aenderbar.
-    for (const column of [
-      'quantity',
-      'unit_price_cents',
-      'line_total_cents',
-      'revision',
-      'item_name_snapshot',
-    ] as const) {
-      expect(await colPriv('order_items', column)).toBe(false);
-    }
-  });
-
-  it('fluvo_app may NOT DELETE from orders or order_items', async () => {
-    for (const table of ['orders', 'order_items'] as const) {
-      const res = await migrator.query<{ has: boolean }>(
-        `select has_table_privilege($1, $2, 'DELETE') as has`,
-        [APP_ROLE, `public.${table}`],
-      );
-      expect(res.rows[0]?.has ?? false).toBe(false);
-    }
-  });
-});
-
 describe('orders projection columns are updatable at runtime, beleg columns are not (fluvo_app)', () => {
   let app: Client;
   let migrator: Client;
@@ -153,15 +31,15 @@ describe('orders projection columns are updatable at runtime, beleg columns are 
   let orderId: string;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     orderId = await seedBareOrder(migrator, tenant.id);
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('allows UPDATE of total_cents (projection of the valid revision)', async () => {

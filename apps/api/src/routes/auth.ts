@@ -5,16 +5,10 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { COOKIE_NAME } from '../plugins/auth.js';
 
-// Anmelde-/Abmelde-Routen (AP-026, Plan B4; ADR 0025 Punkt 1/3/4/5/8).
-//  - `POST /auth/login`  Body `{ device_token, user_id, pin }` strict → 200 setzt das HttpOnly-Cookie
-//    `fluvo_session` (Secure, SameSite=Strict, Path=/) und gibt `{ user_id, role, shift_id }` zurueck —
-//    OHNE Token. Falscher PIN / unbekannter Nutzer / unbekanntes Geraet → 401 generisch (ununterscheidbar);
-//    gesperrt → 423. PIN und Token tauchen in keiner Antwort, keinem Fehler, keinem Log auf.
-//  - `POST /auth/logout` → 204, Cookie geloescht, Sitzung danach ungueltig. Ohne/unbekanntes Cookie → 401
-//    (das Cookie wird trotzdem geloescht).
+// Anmeldung (ADR 0025): falscher PIN, unbekannte Person und unbekanntes Geraet ergeben dasselbe
+// generische 401, damit nichts ueber Existenz verraten wird. PIN und Token erscheinen in keiner Antwort.
 
-// Cookie-Attribute der Sitzung (ADR 0025 Punkt 1). Beim Loeschen dieselben, damit der Browser das
-// richtige Cookie trifft.
+// Beim Loeschen dieselben Attribute, damit der Browser das richtige Cookie trifft.
 const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: true,
@@ -39,7 +33,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
       await sendOutcome(reply, result);
       return reply;
     }
-    // Einzige Stelle, an der das Sitzungs-Token das System verlaesst — nur im HttpOnly-Cookie.
+    // Einzige Stelle, an der das Sitzungs-Token das System verlaesst — nur im HttpOnly-Cookie, nie im Body.
     reply.setCookie(COOKIE_NAME, result.session_token, SESSION_COOKIE_OPTIONS);
     return reply
       .code(200)

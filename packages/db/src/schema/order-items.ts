@@ -13,12 +13,8 @@ import {
 import { orders } from './orders.js';
 import { tenants } from './tenants.js';
 
-// Eingefrorene Positionen (AP-019, K5, Klasse b). Text, Variante, Einzelpreis, Steuersatz und USt
-// haengen nie an der aktuellen Karte (Briefing §5.2). Fassungen statt Ueberschreiben (FA-11, Sirat
-// 2026-10-06): `revision` ab 1, `position_no` innerhalb der Fassung, `unique (tenant_id, order_id,
-// revision, position_no)`; bestehende Zeilen werden nie geaendert → `fluvo_app` nur SELECT/INSERT.
-// Zusammengesetzter Fremdschluessel `(tenant_id, order_id)` → `orders(tenant_id, id)`: eine Position
-// kann nie auf die Bestellung eines fremden Tenants zeigen.
+// Eingefrorene Positionen: Text, Preis und Steuer haengen nie an der aktuellen Karte. Eine Aenderung
+// legt eine neue Fassung (`revision`) an statt zu ueberschreiben; Laufzeitrolle nur SELECT/INSERT.
 export const orderItems = pgTable(
   'order_items',
   {
@@ -28,14 +24,13 @@ export const orderItems = pgTable(
     revision: integer('revision').notNull(),
     positionNo: integer('position_no').notNull(),
     itemNameSnapshot: text('item_name_snapshot').notNull(),
-    // Leer bei variantenlosem Artikel (Standardvariante).
     variantNameSnapshot: text('variant_name_snapshot'),
     quantity: integer('quantity').notNull(),
     unitPriceCents: integer('unit_price_cents').notNull(),
     taxRate: text('tax_rate').notNull(),
-    // Enthaltene USt je Position (Bauannahme brutto, S1-Vorbehalt in price.ts).
+    // Enthaltene USt (Bauannahme brutto, siehe price.ts).
     taxCents: integer('tax_cents'),
-    // Gewaehlte Extras mit eingefrorenem Aufpreis (feste Zod-Form); in AP-019 immer leer.
+    // Gewaehlte Extras mit eingefrorenem Aufpreis.
     optionsSnapshot: jsonb('options_snapshot')
       .notNull()
       .default(sql`'[]'::jsonb`),
@@ -53,11 +48,9 @@ export const orderItems = pgTable(
       t.revision,
       t.positionNo,
     ),
-    // Positionen einer Bestellung lesen (Bon, Summe, Abschluss: where revision = current_revision).
     index('order_items_tenant_order_idx').on(t.tenantId, t.orderId),
     check('order_items_tax_rate_ck', sql`tax_rate in ('standard', 'reduced')`),
     check('order_items_quantity_ck', sql`quantity > 0`),
-    // Geld nie negativ, Fassung und Position zaehlen ab 1 — am DB-Boden, nicht nur im Kern.
     check('order_items_unit_price_cents_ck', sql`unit_price_cents >= 0`),
     check('order_items_line_total_cents_ck', sql`line_total_cents >= 0`),
     check('order_items_revision_ck', sql`revision > 0`),

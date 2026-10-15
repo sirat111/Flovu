@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-// Strukturierte Lieferadresse (AP-020, Plan B1; K5 `order_customer_details.delivery_*`, FA-01 Runde
-// 51). Eingabeform (kein `id`, kein `tenant_id`): `street`, `house_number`, `postal_code` Pflicht;
-// `city_district`, `floor` optional. `.strict()`. Gematcht wird spaeter ueber eine normalisierte Form
-// (zone-assignment.ts); die Adresse selbst speichert der Kern wie erfasst. Rot aus dem richtigen Grund,
-// solange das Schema fehlt (Phase 3).
+// Strukturierte Lieferadresse (K5 `order_customer_details.delivery_*`, FA-01). Eingabeform (kein
+// `id`, kein `tenant_id`): `street`, `house_number`, `postal_code` Pflicht; `city_district`, `floor`
+// optional. `.strict()`. Gematcht wird spaeter ueber eine normalisierte Form
+// (zone-assignment.ts); die Adresse selbst speichert der Kern wie erfasst.
 import { DeliveryAddressSchema } from '@fluvo/schemas';
 
 const FULL = {

@@ -12,18 +12,9 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { actorOf, authOf } from '../plugins/auth.js';
 
-// Bestell-Routen hinter der Sitzung (AP-026, Plan B4/B5). Jede Route nimmt `tenant`/`role`/`actor`
-// ausschliesslich aus `request.auth` und baut daraus den Kern-Input; die Body-Schemas sind engere
-// `.strict()`-Projektionen OHNE `role`/`actor`/`tenant_id` (Q40 → 400 bei Fremdfeld, bevor irgendetwas
-// geschrieben wird). Die Bestell-ID steht im Pfad.
-//  - `POST /orders`               → createOrder (201); `channel='manual'` setzt der Server — diese
-//                                   Route ist die manuelle Annahme (Review AP-026 R1, C2)
-//  - `POST /orders/:id/advance`   → advanceOrder
-//  - `POST /orders/:id/cancel`    → cancelOrder   (Storno aus Endzustand nur `owner` — das Gate liegt im
-//                                   Kern und sieht die Rolle der Sitzung)
-//  - `POST /orders/:id/amend`     → amendOrder
-//  - `POST /orders/:id/collect`   → recordCollection (collected_by = Sitzungs-Person)
-// Fremde Bestellungen sind durch RLS unsichtbar → `not_found` → 404 ohne Information.
+// Tenant, Rolle und Akteur kommen nur aus der Sitzung; die Body-Schemas sind strict und kennen diese
+// Felder nicht, sodass ein Client sie nicht unterschieben kann. `channel='manual'` setzt der Server,
+// weil diese Routen die manuelle Annahme sind. Fremde Bestellungen sind per RLS unsichtbar → 404.
 
 export interface OrderRoutesOptions {
   readonly deps: ApiDeps;

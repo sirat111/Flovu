@@ -7,22 +7,18 @@ import {
 } from '@fluvo/core';
 import { describe, expect, it } from 'vitest';
 
-// Reine Preisrechnung mit Extras (AP-021, Plan B3) — keine DB, keine Seiteneffekte, alles Ganzzahl in
+// Reine Preisrechnung mit Extras — keine DB, keine Seiteneffekte, alles Ganzzahl in
 // Cent ([FEST 5/8]). Erwartetes Verhalten:
 //  - `line_total = (unit_price + Σ surcharge) × quantity`, Steuer auf den ZEILENBETRAG mit dem Satz des
 //    Artikels (die Extras erben den Steuersatz der Position);
 //  - `options_snapshot` deterministisch sortiert (sort_order, dann name), als {name, surcharge_cents};
 //  - variantenloser Artikel (Standardvariante) bekommt den Aufpreis genauso;
 //  - die Einzelpreis-Obergrenze gilt gegen den EFFEKTIVEN Einzelpreis (unit_price + Σ surcharge).
-//
-// ROT aus dem richtigen Grund (Phase 2): `freezeOrderLines` ignoriert die Extras noch (Stub) — der
-// Zeilenbetrag bleibt ohne Aufpreis, der Snapshot leer, und `exceedsOrderLimits` sieht nur den
-// Grundpreis. Phase 3 (B3) rechnet die Extras ein.
 
 const onions = { name: 'extra Zwiebeln (erfunden)', surcharge_cents: 100, sort_order: 1 } as const;
 const cheese = { name: 'extra Kaese (erfunden)', surcharge_cents: 150, sort_order: 0 } as const;
 
-describe('freezeOrderLines with options (AP-021)', () => {
+describe('freezeOrderLines with options', () => {
   it('adds the surcharges to the effective unit price and line_total', () => {
     const line: OrderLineInput = {
       item_name: 'Pizza klein (erfunden)',
@@ -79,7 +75,7 @@ describe('freezeOrderLines with options (AP-021)', () => {
     ]);
   });
 
-  it('a line WITHOUT options is unchanged (regression guard, AP-019/AP-020)', () => {
+  it('a line WITHOUT options is unchanged (regression guard)', () => {
     const line: OrderLineInput = {
       item_name: 'Pizza klein (erfunden)',
       variant_name: 'klein',
@@ -93,15 +89,15 @@ describe('freezeOrderLines with options (AP-021)', () => {
   });
 });
 
-// Nachbesserung Pruefrunde 1 (Sollte 1): Die Snapshot-Sortierung muss UMGEBUNGSUNABHAENGIG sein — der
+// Die Snapshot-Sortierung muss UMGEBUNGSUNABHAENGIG sein — der
 // eingefrorene Snapshot ist ein GoBD-Datensatz und muss auf jedem Rechner/Locale reproduzierbar sein.
 // `localeCompare` ohne festes Locale sortiert je nach System verschieden (z. B. Gross/Klein und Umlaute
 // case-insensitiv), deshalb ist hier der Code-Point-Vergleich (`<`/`>`) verbindlich: ALLE Grossbuchstaben
 // (U+0041..) vor ALLEN Kleinbuchstaben (U+0061..). Der Fall unten trennt die beiden Ordnungen sicher:
 // bei gleicher sort_order liefert Code-Point [Extra Käse, extra Zwiebeln, extra käse] ('E'<'e'; dann
 // 'Z'=0x5A < 'k'=0x6B), eine Locale-Collation dagegen gruppiert case-/umlaut-insensitiv und stellt
-// „extra käse" vor „extra Zwiebeln" (k vor Z). ROT bei localeCompare, GRUEN nach dem Code-Point-Fix.
-describe('freezeOrderLines snapshot ordering is locale-independent (AP-021, Pruefrunde 1)', () => {
+// „extra käse" vor „extra Zwiebeln" (k vor Z). Mit `localeCompare` waere dieser Test rot.
+describe('freezeOrderLines snapshot ordering is locale-independent', () => {
   it('orders equal-sort_order names by code point (uppercase before lowercase), not by locale', () => {
     const line: OrderLineInput = {
       item_name: 'Pizza (erfunden)',
@@ -124,7 +120,7 @@ describe('freezeOrderLines snapshot ordering is locale-independent (AP-021, Prue
   });
 });
 
-describe('exceedsOrderLimits uses the effective unit price (AP-021)', () => {
+describe('exceedsOrderLimits uses the effective unit price', () => {
   it('a surcharge that pushes the effective unit price over the limit is rejected', () => {
     const line: OrderLineInput = {
       item_name: 'Teurer Artikel (erfunden)',

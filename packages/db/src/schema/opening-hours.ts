@@ -2,10 +2,8 @@ import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, integer, pgTable, time, uuid } from 'drizzle-orm/pg-core';
 import { tenants } from './tenants.js';
 
-// Oeffnungsfenster (AP-020, K5, Klasse c; FA-18 Runde 61). Mehrere Zeilen je Tag (Mittagspause).
-// `weekday` 0 = Sonntag … 6 = Samstag ist der BEGINNTAG; `close_time < open_time` = ueber Mitternacht
-// (kein eigenes Merkmal, die Bedeutung liegt in `isOpenAt`). Zeiten in der Zeitzone des Tenants.
-// Nur SELECT fuer `fluvo_app`; RLS/Grants setzt Migration 0003 von Hand.
+// Oeffnungsfenster, mehrere je Tag (Mittagspause). `weekday` (0 = Sonntag) ist der Beginntag;
+// `close_time < open_time` heisst ueber Mitternacht. Zeiten in der Zeitzone des Tenants.
 export const openingHours = pgTable(
   'opening_hours',
   {

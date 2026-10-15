@@ -14,9 +14,6 @@ const docs = [
   ["FA-01 (abgenommen)", "docs/konzept/anwendungsfaelle/FA-01-ki-nimmt-bestellung-auf.md"],
   ["FA-24 (neu)", "docs/konzept/anwendungsfaelle/FA-24-bekannte-lieferorte.md"],
   ["ADR 0014 · Vorgehen", "docs/decisions/0014-vorgehen-durchstich-spur.md"],
-  ["Gegenlesen K3", "docs/konzept/modelle/_gegenlesen-K3.md"],
-  ["Gegenlesen K5 · DB", "docs/konzept/modelle/_gegenlesen-K5-db.md"],
-  ["Gegenlesen K5 · Compliance", "docs/konzept/modelle/_gegenlesen-K5-compliance.md"],
 ].filter(([, p]) => existsSync(resolve(root, p)));
 
 const esc = (s) => s.replace(/<\/script/gi, "<\/script");

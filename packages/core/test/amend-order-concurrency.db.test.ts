@@ -4,34 +4,40 @@
 // Worker-Prozess.
 process.env['FLUVO_PG_POOL_MAX'] = '2';
 
-import { amendOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import { amendOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { createReceivedOrder } from './helpers/received-order.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-023, Plan B4 / Nebenlaeufigkeit (ADR 0022 Punkt 6): Zwei gleichzeitige `amendOrder` auf DIESELBE
+// Nebenlaeufigkeit (ADR 0022 Punkt 6): Zwei gleichzeitige `amendOrder` auf DIESELBE
 // Bestellung (verschiedene Schluessel) duerfen sich nicht ueberschreiben — der `FOR UPDATE`-Riegel
 // serialisiert die Fassungsvergabe: GENAU Fassung 2 und Fassung 3 entstehen (keine kollidierende
 // doppelte Fassung 2), `orders.current_revision` endet bei 3, `order_revisions` hat drei Zeilen, es
-// gibt zwei `order.amended`-Ereignisse. Zeitabhaengig; flackert er, im Bericht als Luecke melden.
-//
-// ROT AUS DEM RICHTIGEN GRUND, solange `amendOrder` ein Stub ist (wirft „not implemented").
+// gibt zwei `order.amended`-Ereignisse. Zeitabhaengig; flackert er, als Luecke melden.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-000000000027';
 
 describe('amendOrder under concurrency — revisions 2 and 3, no collision', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -40,25 +46,20 @@ describe('amendOrder under concurrency — revisions 2 and 3, no collision', () 
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function makeReceivedOrder(): Promise<string> {
-    const result = await withTenant<CreateOrderResult>(tenant.id, (tx) =>
-      createOrder(
-        tx,
-        {
-          order_type: 'takeaway',
-          channel: 'manual',
-          actor: ANNAHME,
-          idempotency_key: `amend-conc-${randomUUID()}`,
-          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
-        },
-        deps,
-      ),
+  function makeReceivedOrder(): Promise<string> {
+    return createReceivedOrder(
+      {
+        tenantId: tenant.id,
+        itemId: itemId,
+        variantId: variantId,
+        actor: ANNAHME,
+        keyPrefix: 'amend-conc',
+      },
+      deps,
     );
-    if (!result.ok) throw new Error(`setup createOrder failed: ${result.error}`);
-    return result.order_id;
   }
 
   function amend(orderId: string, quantity: number) {

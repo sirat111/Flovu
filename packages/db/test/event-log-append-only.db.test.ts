@@ -1,11 +1,6 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import {
   seedEventDispatch,
   seedOrderEvent,
@@ -13,10 +8,10 @@ import {
   type SeededTenant,
 } from './helpers/seed.js';
 
-// Unveraenderliches Event-Log (AP-017, [FEST 7]) gegen echtes PostgreSQL als `fluvo_app`:
+// Unveraenderliches Event-Log ([FEST 7]) gegen echtes PostgreSQL als `fluvo_app`:
 // auf `order_events` nur SELECT/INSERT — UPDATE/DELETE scheitern mit SQLSTATE 42501.
 // Idempotenz-Unique macht doppelte Schluessel wirkungslos (23505). `event_dispatch` darf UPDATE
-// (Outbox-Zustand, kein append-only). Ohne `order_id` ist `seq` null (architect-Entscheidung 1).
+// (Outbox-Zustand, kein append-only). Ohne `order_id` ist `seq` null.
 // Seeds als `fluvo_migrator`. Ohne erreichbare DB: klare Meldung.
 //
 // Hinweis: Der Tabellenname fuer die verbotenen Schreibzugriffe wird aus einer Variablen gebildet.
@@ -31,8 +26,8 @@ describe('order_events is append-only (fluvo_app)', () => {
   let eventId: string;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     eventId = await seedOrderEvent(migrator, tenant.id, {
       orderId: null,
@@ -43,8 +38,8 @@ describe('order_events is append-only (fluvo_app)', () => {
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('denies UPDATE on order_events (SQLSTATE 42501)', async () => {

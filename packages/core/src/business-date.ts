@@ -1,14 +1,10 @@
-// Geschaeftstag einer Sofortbestellung (AP-019, Plan B3, K5 `orders.business_date`, FA-16): der
-// UTC-Zeitpunkt wird in die Restaurant-Zeitzone uebersetzt; liegt die Ortszeit VOR der Tagesgrenze
-// (`tenants.business_day_cutoff`, Standard 04:00), zaehlt die Bestellung zum Vortag. Reine Funktion:
-// Uhr wird hereingereicht, keine neue Abhaengigkeit — die Zeitzonen-Arithmetik macht
-// `Intl.DateTimeFormat` der Laufzeit. Ergebnis als ISO-Datum `YYYY-MM-DD`.
+// Geschaeftstag: liegt die Ortszeit des Restaurants vor der Tagesgrenze (Standard 04:00), zaehlt der
+// Zeitpunkt zum Vortag, damit die Nacht nach Mitternacht noch zum laufenden Betriebstag gehoert.
+// Die Zeitzonen-Arithmetik macht `Intl.DateTimeFormat`, keine zusaetzliche Abhaengigkeit.
 import { minutesOfDay } from './time-of-day.js';
 
 const MS_PER_DAY = 86_400_000;
 
-// Uhrzeit-Parsing (HH:MM, tolerant HH:MM:SS) liegt seit AP-020 in time-of-day.ts, geteilt mit der
-// Oeffnungszeit-Pruefung.
 function cutoffMinutes(cutoff: string): number {
   try {
     return minutesOfDay(cutoff);
@@ -45,4 +41,10 @@ export function businessDateFor(now: Date, timezone: string, cutoff = '04:00'): 
   );
   if (localMinutes < cutoffAt) localDay -= MS_PER_DAY;
   return new Date(localDay).toISOString().slice(0, 10);
+}
+
+// Eine Schicht zaehlt zum Geschaeftstag ihres Beginns (ADR 0023). Eigener Name, damit diese Regel an
+// einer Stelle sichtbar ist, falls Schichten ueber die Tagesgrenze spaeter anders zu behandeln sind.
+export function shiftBusinessDate(startedAt: Date, timezone: string, cutoff = '04:00'): string {
+  return businessDateFor(startedAt, timezone, cutoff);
 }

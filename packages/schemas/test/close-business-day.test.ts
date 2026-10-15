@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// AP-024, Plan B5: Eingabe/Ergebnis von `closeBusinessDay` + die neue Ereignisart `business_day.closed`
+// Eingabe/Ergebnis von `closeBusinessDay` und die Ereignisart `business_day.closed`
 // (FA-16 Schritt b, K3-T23/T24, ADR 0023 Punkt 5/6).
-//
-// ROT AUS DEM RICHTIGEN GRUND: `CloseBusinessDayInputSchema` ist in Phase 2 ein Stub (`z.never()`);
-// und `OrderEventTypeSchema` kennt `business_day.closed` noch nicht (Phase 3 fuegt sie hinzu). Deshalb
-// sind die „akzeptiert …"-/Ereignis-Faelle rot.
 import {
   BusinessDateSchema,
   CloseBusinessDayErrorSchema,
@@ -38,7 +34,7 @@ describe('BusinessDateSchema', () => {
   });
 });
 
-describe('CloseBusinessDayInputSchema — accepts the valid shape (red until Phase 3)', () => {
+describe('CloseBusinessDayInputSchema — accepts the valid shape', () => {
   it('accepts an owner closing a business date', () => {
     expect(CloseBusinessDayInputSchema.safeParse(base).success).toBe(true);
   });
@@ -90,7 +86,7 @@ describe('CloseBusinessDayErrorSchema / ResultSchema', () => {
     ).toBe(false);
   });
 
-  it('rejects a day_not_closable result with three EMPTY lists (refine: >=1 blocker, Review 8)', () => {
+  it('rejects a day_not_closable result with three EMPTY lists (refine: >=1 blocker)', () => {
     expect(
       CloseBusinessDayResultSchema.safeParse({
         ok: false,
@@ -103,7 +99,7 @@ describe('CloseBusinessDayErrorSchema / ResultSchema', () => {
   });
 });
 
-describe('OrderEventTypeSchema — business_day.closed (red until Phase 3 adds it)', () => {
+describe('OrderEventTypeSchema — business_day.closed', () => {
   it('accepts business_day.closed', () => {
     expect(OrderEventTypeSchema.safeParse('business_day.closed').success).toBe(true);
   });

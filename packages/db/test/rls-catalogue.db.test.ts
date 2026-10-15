@@ -1,0 +1,115 @@
+import type { Client } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
+import { hasTablePrivilege } from './helpers/grants.js';
+
+// Katalog-weiter Waechter (Regel 6/7): JEDE vom Migrator besessene Tabelle im Schema `public` mit
+// Spalte `tenant_id` MUSS RLS ENABLE **und** FORCE tragen, mindestens eine Policy haben und der
+// Laufzeitrolle `fluvo_app` KEIN DELETE geben. Anders als die Tabellen-Einzeltests zaehlt dieser
+// Test keine festen Namen auf — er liest den Katalog und deckt damit JEDE kuenftige Tabelle
+// automatisch ab. Faellt eine neue Tabelle ohne tenant_id an, muss sie bewusst in EXCEPTIONS mit
+// Begruendung aufgenommen werden; sonst schlaegt der Strukturtest fehl.
+//
+// Ausnahmen (Tabellen OHNE tenant_id):
+//  - `tenants`: traegt selbst keine `tenant_id` — die Policy laeuft ueber die eigene `id`
+//    (SKILL fluvo-multi-tenant, AP-017). RLS ist trotzdem ENABLE+FORCE mit Policy; `fluvo_app` hat
+//    nur SELECT. Wird von der tenant_id-Schleife bewusst ausgenommen und separat geprueft.
+const EXCEPTIONS = new Set<string>(['tenants']);
+
+interface CatalogueRow {
+  relname: string;
+  has_tenant_id: boolean;
+  relrowsecurity: boolean;
+  relforcerowsecurity: boolean;
+  policies: number;
+  tenant_scoped_policies: number;
+}
+
+describe('RLS catalogue — every tenant table is sealed (fluvo_app)', () => {
+  let migrator: Client;
+  let rows: CatalogueRow[];
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+    const res = await migrator.query<{
+      relname: string;
+      has_tenant_id: boolean;
+      relrowsecurity: boolean;
+      relforcerowsecurity: boolean;
+      policies: string;
+      tenant_scoped_policies: string;
+    }>(
+      `select c.relname,
+              bool_or(a.attname = 'tenant_id') as has_tenant_id,
+              bc.relrowsecurity,
+              bc.relforcerowsecurity,
+              (select count(*) from pg_policy p where p.polrelid = c.oid)::text as policies,
+              -- Eine Policy, die tenant_id gar nicht erwaehnt, trennt keine Mandanten.
+              (select count(*) from pg_policy p
+                where p.polrelid = c.oid
+                  and pg_get_expr(p.polqual, p.polrelid) like '%tenant_id%')::text as tenant_scoped_policies
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+         join pg_roles ro on ro.oid = c.relowner and ro.rolname = 'fluvo_migrator'
+         join pg_class bc on bc.oid = c.oid
+         left join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+        where c.relkind in ('r', 'p')
+        group by c.relname, bc.relrowsecurity, bc.relforcerowsecurity, c.oid
+        order by c.relname`,
+    );
+    rows = res.rows.map((r) => ({
+      relname: r.relname,
+      has_tenant_id: r.has_tenant_id,
+      relrowsecurity: r.relrowsecurity,
+      relforcerowsecurity: r.relforcerowsecurity,
+      policies: Number(r.policies),
+      tenant_scoped_policies: Number(r.tenant_scoped_policies),
+    }));
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  it('finds migrator-owned tables to check (catalogue is not empty)', () => {
+    expect(rows.length).toBeGreaterThan(0);
+  });
+
+  it('every migrator-owned table without tenant_id is a documented exception', () => {
+    const withoutTenantId = rows
+      .filter((r) => !r.has_tenant_id)
+      .map((r) => r.relname)
+      .sort();
+    // Jede Tabelle ohne tenant_id muss bewusst in EXCEPTIONS stehen — sonst ist sie entweder falsch
+    // modelliert oder die Ausnahme fehlt. Begruendung je Ausnahme steht oben an EXCEPTIONS.
+    expect(withoutTenantId).toEqual([...EXCEPTIONS].sort());
+  });
+
+  // Tabellengetrieben: eine Zusicherung je tenant-tragender Tabelle. Neue Tabellen erscheinen hier
+  // automatisch, ohne dass der Test angefasst werden muss.
+  it('every tenant table has RLS enabled, forced, at least one policy, and no DELETE for fluvo_app', async () => {
+    const tenantTables = rows.filter((r) => r.has_tenant_id && !EXCEPTIONS.has(r.relname));
+    expect(tenantTables.length).toBeGreaterThan(0);
+    for (const row of tenantTables) {
+      expect(row.relrowsecurity, `${row.relname}: relrowsecurity`).toBe(true);
+      expect(row.relforcerowsecurity, `${row.relname}: relforcerowsecurity`).toBe(true);
+      expect(row.policies, `${row.relname}: policy count`).toBeGreaterThanOrEqual(1);
+      expect(
+        row.tenant_scoped_policies,
+        `${row.relname}: policy references tenant_id`,
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        await hasTablePrivilege(migrator, row.relname, 'DELETE'),
+        `${row.relname}: fluvo_app DELETE`,
+      ).toBe(false);
+    }
+  });
+
+  it('tenants (the documented exception) still has RLS enabled, forced, and a policy', () => {
+    const tenants = rows.find((r) => r.relname === 'tenants');
+    expect(tenants).toBeDefined();
+    expect(tenants?.relrowsecurity).toBe(true);
+    expect(tenants?.relforcerowsecurity).toBe(true);
+    expect(tenants?.policies).toBeGreaterThanOrEqual(1);
+  });
+});

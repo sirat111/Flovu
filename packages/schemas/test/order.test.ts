@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
-// Datenformen der Bestellung (AP-019, K5). Eine Definition je Datenform in `@fluvo/schemas`, Typ per
-// z.infer; snake_case wie DB-Spalten, `.strict()` an jeder Form. Geld immer Ganzzahl in Cent. Rot aus
-// dem richtigen Grund, solange die Schemas fehlen (Phase 3).
+// Datenformen der Bestellung (K5). Eine Definition je Datenform in `@fluvo/schemas`, Typ per
+// z.infer; snake_case wie DB-Spalten, `.strict()` an jeder Form. Geld immer Ganzzahl in Cent.
 //
-// ANNAHME (Vertragsluecke, im Bericht vermerkt): Der genaue Feldsatz von OrderSchema/OrderItemSchema/
-// OrderCustomerDetailsSchema ist im Plan nicht feldscharf festgelegt — hier aus dem Datenwoerterbuch
-// (K5) abgeleitet: die Pflichtfelder der jeweiligen Tabelle, tenant_id NICHT im Schema (wie bei
-// MenuItemSchema — es ist eine reine DB-Spalte).
+// Der Feldsatz von OrderSchema/OrderItemSchema/OrderCustomerDetailsSchema ist aus dem
+// Datenwoerterbuch (K5) abgeleitet: die Pflichtfelder der jeweiligen Tabelle, tenant_id NICHT im
+// Schema (wie bei MenuItemSchema — es ist eine reine DB-Spalte).
 import {
   ChannelSchema,
   OrderCustomerDetailsSchema,
@@ -82,7 +80,7 @@ describe('OrderItemSchema', () => {
     unit_price_cents: 795,
     tax_rate: 'standard',
     tax_cents: 254,
-    // Seit Pruefrunde 1 Pflichtfeld (Anforderung geaendert): leer, weil Extras erst mit AP-021 kommen.
+    // Pflichtfeld; leer, weil diese Position keine Extras traegt.
     options_snapshot: [],
     line_total_cents: 1590,
   };
@@ -99,7 +97,7 @@ describe('OrderItemSchema', () => {
     expect(OrderItemSchema.safeParse({ ...valid, unit_price_cents: 7.95 }).success).toBe(false);
   });
 
-  // Seit Pruefrunde 1 (AP-019) ist options_snapshot Pflichtfeld (war .optional()), damit
+  // options_snapshot ist Pflichtfeld, damit
   // `line_total` immer nachrechenbar ist und keine Position ohne das Feld in die DB kommt. Eigener,
   // vom gemeinsamen `valid` unabhaengiger Datensatz, damit eine spaetere Aenderung an `valid` diesen
   // Test nicht verfaelscht.

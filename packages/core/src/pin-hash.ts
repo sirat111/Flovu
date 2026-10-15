@@ -1,20 +1,12 @@
 import { scrypt, timingSafeEqual } from 'node:crypto';
+import type { RandomBytes } from './deps.js';
 
-// Reine PIN-Helfer (AP-026, Plan B3; ADR 0025 Punkt 3). `hashPin`/`verifyPin` kapseln das
-// PIN-Hashing mit Node-eingebautem `crypto.scrypt` und einem zufaelligen Salt JE PIN (keine neue
-// Abhaengigkeit — argon2 bewusst nicht aufgenommen). Der Zufall (Salt) wird als `deps.randomBytes`
-// HEREINGEREICHT (testbar, deterministisch). Der gespeicherte Hash traegt Parameter und Salt in sich;
-// `verifyPin` liest sie daraus. KEIN PIN-Klartext wird je gespeichert oder geloggt (Regel 8, FA-19-T9).
+// PIN-Hashing mit dem eingebauten `crypto.scrypt` statt argon2, um keine Abhaengigkeit aufzunehmen
+// (ADR 0025). Der gespeicherte Hash traegt Parameter und Salt in sich. PIN-Klartext wird nie
+// gespeichert oder geloggt.
 //
-// Die eigentliche Absicherung eines 4–6-stelligen PINs leisten Sperre (5 Versuche / 5 min) und
-// Gerätebindung, nicht die KDF-Haerte — die Kosten sind deshalb moderat gewaehlt, damit die Anmeldung am
-// Tresen nicht spuerbar bremst.
-
-// Hereingereichte Zufallsquelle (wie `Clock`/`IdSource` fuer Uhr/ID). Node `crypto.randomBytes` erfuellt
-// diese Form; im Test wird sie deterministisch ersetzt.
-export interface RandomBytes {
-  randomBytes(size: number): Buffer;
-}
+// Einen 4–6-stelligen PIN schuetzen Sperre und Geraetebindung, nicht die KDF-Haerte; die Kosten sind
+// deshalb moderat, damit die Anmeldung am Tresen nicht spuerbar bremst.
 
 // Benannte Kostenparameter (scrypt): N = CPU-/Speicherkosten (2^14), r = Blockgroesse, p = Parallelitaet.
 // Speicherbedarf ≈ 128 · N · r = 16 MiB — unter Nodes Standard-`maxmem` (32 MiB).
@@ -47,9 +39,7 @@ function deriveKey(pin: string, salt: Buffer, n: number, r: number, p: number): 
   });
 }
 
-// Erzeugt den zu speichernden PIN-Hash (scrypt + zufaelliger Salt aus `deps.randomBytes`). Zwei gleiche
-// PINs ergeben wegen des Salts VERSCHIEDENE Hashes. Format:
-// `scrypt$<N>$<r>$<p>$<salt base64url>$<key base64url>`.
+// Format: `scrypt$<N>$<r>$<p>$<salt base64url>$<key base64url>`.
 export async function hashPin(pin: string, deps: RandomBytes): Promise<string> {
   const salt = deps.randomBytes(SALT_BYTES);
   const key = await deriveKey(
@@ -83,8 +73,8 @@ function parsePositiveInt(text: string, max: number): number | null {
   return Number.isSafeInteger(value) && value > 0 && value <= max ? value : null;
 }
 
-// Liest einen gespeicherten Hash. `null` bei fremdem/beschaedigtem Format — der Aufrufer behandelt das
-// wie „PIN passt nicht" (kein Werfen, keine Existenz-Auskunft).
+// `null` bei fremdem oder beschaedigtem Format; der Aufrufer behandelt das wie „PIN passt nicht",
+// ohne Werfen und ohne Existenz-Auskunft.
 function parsePinHash(stored: string): ParsedPinHash | null {
   const parts = stored.split(FIELD_SEPARATOR);
   if (parts.length !== 6 || parts[0] !== FORMAT_TAG) return null;
@@ -99,8 +89,7 @@ function parsePinHash(stored: string): ParsedPinHash | null {
   return { n, r, p, salt, key };
 }
 
-// Prueft einen PIN gegen den gespeicherten Hash (Salt und Parameter aus dem Hash, kein neuer Zufall
-// noetig). Vergleich in konstanter Zeit.
+// Vergleich in konstanter Zeit, damit die Laufzeit nichts ueber den Hash verraet.
 export async function verifyPin(pin: string, storedHash: string): Promise<boolean> {
   const parsed = parsePinHash(storedHash);
   if (parsed === null) return false;

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer das Actor-Schema (AP-017). Der Akteur eines Ereignisses ist eine reine ID:
+// Verhaltenstest fuer das Actor-Schema. Der Akteur eines Ereignisses ist eine reine ID:
 // `user:<id>` | `device:<id>` | `voice` | `system` (K5/fluvo-core-domain). Kein Name, kein Freitext.
-// Rot aus dem richtigen Grund, solange `@fluvo/schemas` kein `ActorSchema` exportiert (Phase 3).
 import { ActorSchema } from '@fluvo/schemas';
 
 // Erfundene, erkennbar unechte IDs.

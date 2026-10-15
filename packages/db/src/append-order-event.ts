@@ -3,23 +3,15 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from './pool.js';
 
-// Schreibt genau ein Ereignis ins append-only Log (fluvo-core-domain). Der Tenant steckt im
-// Transaktionskontext (`withTenant` → app.tenant_id); die Zeile uebernimmt ihn, damit die RLS-Policy
-// greift. `seq` je `(tenant_id, order_id)` = max(seq)+1 (architect-Entscheidung 1): ohne `order_id`
-// bleibt `seq` null. Kein BIGSERIAL (verraet Fremdvolumen nicht).
+// Schreibt genau ein Ereignis ins append-only Log. Der Tenant kommt aus dem Transaktionskontext
+// (app.tenant_id), damit die RLS-Policy greift. `seq` = max(seq)+1 je (tenant_id, order_id), ohne
+// `order_id` null. Kein BIGSERIAL: eine globale Folge verriete das Volumen anderer Tenants.
 //
-// Eine Definition je Datenform: Die Eingabe IST `OrderEventInput` aus `@fluvo/schemas` (kein
-// zweiter, handgeschriebener Typ). Durchgehend snake_case — dieselbe Schreibweise wie die
-// Zod-Schema-Felder und die DB-Spalten, daher KEIN camel/snake-Mapping noetig. Die GESAMTE Eingabe
-// wird an der Grenze mit `OrderEventInputSchema` (.strict) geprueft, bevor irgendetwas geschrieben wird.
-//
-// Idempotenz vs. seq-Kollision (zwei verschiedene Unique-Verletzungen, beide SQLSTATE 23505):
-//  - seq-Unique (`order_events_tenant_order_seq_uq`): zwei Inserts haben dieselbe laufende Nummer
-//    gewaehlt → als Kollision begrenzt per SAVEPOINT erneut versuchen. (Entfaellt praktisch, weil der
-//    Advisory-Lock je Bestellung serialisiert; bleibt als Sicherung.)
-//  - idempotency-Unique (`order_events_tenant_idempotency_uq`): die Aktion gab es schon → doppelte
-//    Aktion ist WIRKUNGSLOS, kein Fehler (K3/FA-06 4c). Nicht wiederholen, sondern das bereits
-//    vorhandene Ereignis als `already_recorded` zurueckgeben. So wird keine seq verbraucht.
+// Zwei verschiedene Unique-Verletzungen (beide 23505):
+//  - seq-Unique: Kollision der laufenden Nummer → begrenzt erneut versuchen (Sicherung; der
+//    Advisory-Lock unten serialisiert ohnehin).
+//  - idempotency-Unique: die Aktion gab es schon → wirkungslos, kein Fehler; das vorhandene Ereignis
+//    als `already_recorded` zurueckgeben, ohne eine seq zu verbrauchen.
 
 export type AppendOrderEventResult =
   | { readonly status: 'recorded'; readonly id: string; readonly seq: number | null }
@@ -32,7 +24,6 @@ type InsertedRow = {
   seq: string | number | null;
 };
 
-// Zur Prüfung einer Idempotenz-Kollision: zusätzlich type und order_id des vorhandenen Ereignisses.
 type ExistingRow = {
   id: string;
   seq: string | number | null;
@@ -46,18 +37,15 @@ const SEQ_UNIQUE_CONSTRAINT = 'order_events_tenant_order_seq_uq';
 const IDEMPOTENCY_UNIQUE_CONSTRAINT = 'order_events_tenant_idempotency_uq';
 const MAX_SEQ_ATTEMPTS = 5;
 
-// Form eines PG-Fehlers, soweit wir ihn auswerten: SQLSTATE in `code` und Constraint-/Indexname in
-// `constraint` — jeweils direkt (roher pg-Fehler) oder in `cause` (von drizzle umhuellter Fehler).
-// Zod statt `as`-Narrowing (unknown → geprueft).
+// SQLSTATE und Constraint stehen direkt (roher pg-Fehler) oder in `cause` (von drizzle umhuellt).
 const PgErrorSchema = z.object({
   code: z.string().optional(),
   constraint: z.string().optional(),
   cause: z.object({ code: z.string().optional(), constraint: z.string().optional() }).optional(),
 });
 
-// Auch fuer Kern-Befehle exportiert (ueber @fluvo/db), die eigene Unique-Kollisionen im SAVEPOINT
-// fangen (z. B. createOrder: Idempotenz-Schluessel). Die Form des Treiberfehlers ist Wissen der
-// db-Schicht (Regel 10) — kein zweites Zod-Parsing in core.
+// Exportiert, damit Kern-Befehle eigene Unique-Kollisionen erkennen, ohne die Form des
+// Treiberfehlers kennen zu muessen.
 export function pgError(error: unknown): {
   code: string | undefined;
   constraint: string | undefined;
@@ -79,9 +67,7 @@ export async function appendOrderEvent(
   tx: Tx,
   input: OrderEventInput,
 ): Promise<AppendOrderEventResult> {
-  // Grenzschutz: die GESAMTE Eingabe wird geprueft (Ereignisart, Akteur, order_id als UUID,
-  // idempotency_key nicht leer, keine unbekannten Felder dank .strict). Wirft bei Ungueltigkeit
-  // einen typisierten ZodError, BEVOR etwas geschrieben wird → keine Zeile im Log.
+  // Vor jedem Schreiben pruefen: eine ungueltige Eingabe darf keine Zeile im Log hinterlassen.
   const parsed = OrderEventInputSchema.parse(input);
   const type = parsed.type;
   const actor = parsed.actor;
@@ -89,12 +75,9 @@ export async function appendOrderEvent(
   const idempotencyKey = parsed.idempotency_key ?? null;
   const payloadJson = parsed.payload === undefined ? null : JSON.stringify(parsed.payload);
 
-  // Das bereits vorhandene Ereignis zu diesem Idempotenz-Schluessel (nach einer Idempotenz-Kollision).
-  // Stimmen `type` und `order_id` mit der aktuellen Eingabe ueberein, ist es dieselbe Aktion →
-  // `already_recorded` (wirkungslos). Weichen sie ab, ist der Schluessel fuer ein ANDERES Ereignis
-  // vergeben — Programmierfehler → laut werfen (unerwartet, Exception, kein typisiertes Ergebnis),
-  // ohne Payload/Personendaten in der Meldung. Die Payload wird bewusst NICHT verglichen: ihre Form
-  // je Ereignistyp wird erst mit K6 festgelegt.
+  // Gleiche `type` und `order_id` → dieselbe Aktion. Sonst ist der Schluessel fuer ein anderes
+  // Ereignis vergeben: Programmierfehler, laut werfen (ohne Payload in der Meldung). Die Payload wird
+  // nicht verglichen, weil ihre Form je Ereignistyp noch nicht festgelegt ist.
   const findExisting = async (): Promise<AppendOrderEventResult> => {
     const res = await tx.execute<ExistingRow>(sql`
       select id, seq, type, order_id from order_events
@@ -116,9 +99,8 @@ export async function appendOrderEvent(
     return { status: 'already_recorded', id: row.id, seq: normalizeSeq(row.seq) };
   };
 
-  // Ein Insert-Versuch in einem SAVEPOINT (damit ein 23505 die aeussere Transaktion nicht abbricht und
-  // wir danach das vorhandene Ereignis lesen koennen). `seqValue` ist entweder SQL-null (ohne Bestellung)
-  // oder die berechnete max+1-Nummer.
+  // SAVEPOINT, damit ein 23505 die aeussere Transaktion nicht abbricht und danach noch gelesen
+  // werden kann.
   const insertOnce = (seqValue: ReturnType<typeof sql>): Promise<AppendOrderEventResult> =>
     tx.transaction(async (sp) => {
       const res = await sp.execute<InsertedRow>(sql`
@@ -139,7 +121,6 @@ export async function appendOrderEvent(
       return { status: 'recorded', id: row.id, seq: normalizeSeq(row.seq) };
     });
 
-  // Ohne Bestellbezug: seq bleibt null, keine Sequenz, kein seq-Retry — nur Idempotenz.
   if (orderId === null) {
     try {
       return await insertOnce(sql`null`);
@@ -152,12 +133,9 @@ export async function appendOrderEvent(
     }
   }
 
-  // Mit Bestellbezug: seq = max(seq)+1 je (tenant_id, order_id). Die Vergabe wird je (tenant, order)
-  // ueber eine Transaktions-Advisory-Lock serialisiert (architect-Alternative C, Jarvis 2026-10-06).
-  // WARUM: Reines "max+1 + SAVEPOINT-Retry (~5)" konvergiert bei vielen gleichzeitigen Inserts auf
-  // DIESELBE Bestellung nicht (der 10. braeuchte 10 Retries, real fehlgeschlagen). Der Lock
-  // serialisiert → lueckenlos auch nebenlaeufig. Verschiedene Bestellungen blockieren sich nicht.
-  // 64-bit-Schluessel (hashtextextended): groesserer Raum, geringere Kollisionsgefahr.
+  // Advisory-Lock je (tenant, order): Reines max+1 mit Retry konvergiert bei vielen gleichzeitigen
+  // Inserts auf dieselbe Bestellung nicht. Der Lock haelt seq lueckenlos; verschiedene Bestellungen
+  // blockieren sich nicht. 64-bit-Hash fuer geringe Kollisionsgefahr.
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(current_setting('app.tenant_id') || ':' || ${orderId}::text, 0))`,
   );
@@ -167,11 +145,9 @@ export async function appendOrderEvent(
       return await insertOnce(nextSeq);
     } catch (error) {
       const { code, constraint } = pgError(error);
-      // Idempotenz-Kollision: doppelte Aktion → vorhandenes Ereignis zurueckgeben, kein Retry.
       if (code === UNIQUE_VIOLATION && constraint === IDEMPOTENCY_UNIQUE_CONSTRAINT) {
         return findExisting();
       }
-      // seq-Kollision: begrenzt erneut versuchen.
       if (
         code === UNIQUE_VIOLATION &&
         constraint === SEQ_UNIQUE_CONSTRAINT &&
@@ -182,6 +158,5 @@ export async function appendOrderEvent(
       throw error;
     }
   }
-  // Nach allen Versuchen laut scheitern (kein stilles Verschlucken), ohne Personendaten.
   throw new Error('appendOrderEvent: seq konnte nach mehreren Versuchen nicht vergeben werden');
 }

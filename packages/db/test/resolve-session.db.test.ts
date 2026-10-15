@@ -1,21 +1,18 @@
 import { resolveSession } from '@fluvo/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly, type DbClient } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 import { freshToken, seedDevice, seedSession, seedUser, sha256Hex } from './helpers/seed-auth.js';
 
-// AP-026, Plan B3: tenant-agnostischer Resolver `resolveSession(token, now)` (ADR 0025 Punkt 6). Loest
+// Tenant-agnostischer Resolver `resolveSession(token, now)` (ADR 0025 Punkt 6). Loest
 // ein Sitzungs-Token global (ueber den Hash) zu `{tenant_id, user_id, device_id, role}` auf — oder
 // `null`, wenn es abgelaufen/beendet/unbekannt ist oder das Geraet widerrufen wurde. `role` stammt aus
 // `users` (JOIN), nicht aus der Sitzungszeile.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `resolveSession` ist in Phase 2 ein Stub (wirft `not implemented`); die
-// Auth-Tabellen entstehen erst mit der AP-026-Migration (Phase 3).
 
 const NOW = new Date('2026-10-13T12:00:00.000Z');
 
 async function session(
-  migrator: Awaited<ReturnType<typeof connectOrFail>>,
+  migrator: DbClient,
   tenantId: string,
   opts: {
     readonly role: 'owner' | 'annahme';
@@ -47,18 +44,18 @@ async function session(
 }
 
 describe('resolveSession — global session lookup, tenant-agnostic', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantA: SeededTenant;
   let tenantB: SeededTenant;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('resolves an active session to tenant, user, device and role', async () => {

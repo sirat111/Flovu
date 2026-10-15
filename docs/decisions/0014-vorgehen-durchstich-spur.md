@@ -7,7 +7,7 @@
 
 ## Anlass
 
-Die Konzeptphase (K1–K11, ADR [0005](0005-konzeptphase.md)) war als **feste Reihenfolge** angelegt: erst alle elf Artefakte abnehmen, dann bauen. K1 (fachliche Anwendungsfälle) hat sich über **51 Gesprächsrunden** gezogen (Mitschrift `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`). In Runde 52 hat Sirat entschieden, **agiler** vorzugehen und **früher Code** zu schreiben — aber **nicht blind**: Zuerst will er ein **Architekturbild mit Skalierungsaussage** und das **Datenmodell** sehen, „damit man weiß, welche Technologien man verwendet, wie es aussieht und wie es skaliert". Danach soll am **echten Anruf** gelernt werden, statt das Konzept vollständig vorab zu Ende zu schreiben.
+Die Konzeptphase (K1–K11, ADR [0005](0005-konzeptphase.md)) war als **feste Reihenfolge** angelegt: erst alle elf Artefakte abnehmen, dann bauen. K1 (fachliche Anwendungsfälle) hat sich über **51 Gesprächsrunden** gezogen (Mitschrift `docs/archiv/_gespraechsnotizen-K1.md`). In Runde 52 hat Sirat entschieden, **agiler** vorzugehen und **früher Code** zu schreiben — aber **nicht blind**: Zuerst will er ein **Architekturbild mit Skalierungsaussage** und das **Datenmodell** sehen, „damit man weiß, welche Technologien man verwendet, wie es aussieht und wie es skaliert". Danach soll am **echten Anruf** gelernt werden, statt das Konzept vollständig vorab zu Ende zu schreiben.
 
 ## Entscheidung
 

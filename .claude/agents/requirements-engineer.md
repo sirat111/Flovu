@@ -18,7 +18,7 @@ Das Gespräch mit Sirat führt Jarvis. Du arbeitest ihm zu: Du entwirfst, prüfs
 4. **Alles muss prüfbar sein.** Kein „korrekt", „schnell", „sicher" ohne Zahl oder beobachtbares Ergebnis.
 5. **Annahmen-Status beachten.** Stützt sich ein Artefakt auf eine Annahme aus dem Business Brain, nenne ID und Status (z. B. A11b `[Validated]`). `[Unvalidated]` ist eine Vermutung — so hinschreiben.
 6. **Widersprüche nicht glätten.** Widerspricht ein Wunsch dem Briefing oder zwei Quellen einander: beide Stellen nennen, nicht still eine wählen.
-7. **Klein schneiden.** Konzipiert wird für den Piloten-Durchstich (Anruf → Bestellung → Bon → Fahrer). Was später kommt, steht unter „Nicht Teil dieses Artefakts".
+7. **Klein schneiden.** Konzipiert wird für den Piloten-Durchstich (Anruf → Bestellung → Bon). Der Fahrer-Teil kommt nach dem ersten Piloten als eigene App (ADR 0008); was später kommt, steht unter „Nicht Teil dieses Artefakts".
 8. Business Brain nur lesen. Nichts Vertrauliches (Zahlen, Name des Piloten) in die Artefakte — sie liegen im Git. Der Pilot heißt „der Pilot".
 
 ## Vorgehen je Artefakt

@@ -1,27 +1,32 @@
-import { amendOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import { amendOrder, createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedOpeningHours,
-} from '../../db/test/helpers/seed-delivery.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-023, Plan B5 (FA-11-T17/T18): Faellt der WARENWERT durch eine Aenderung unter den Mindestbestellwert
+// FA-11-T17/T18: Faellt der WARENWERT durch eine Aenderung unter den Mindestbestellwert
 // der Zone, wird die Aenderung TROTZDEM gespeichert — MIT Warnung `below_minimum_order` im Ergebnis
 // (anders als createOrder, das ablehnt). Der Mindestbestellwert zaehlt NUR den Warenwert, die
 // Liefergebuehr NICHT (FA-11-T18): die Aenderung bleibt unter dem Mindestwert, obwohl Warenwert + Gebuehr
 // ihn uebersteigt.
 //
-// ROT AUS DEM RICHTIGEN GRUND, solange `amendOrder` ein Stub ist (wirft „not implemented").
 // 2026-10-06 Dienstag (weekday 2), 12:00 Europe/Berlin im Fenster 11:00–22:00.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-000000000029';
 const PRICE = 700;
 const FEE = 250;
@@ -41,14 +46,14 @@ interface OrderRow {
 }
 
 describe('amendOrder — below minimum order warns but still saves (FA-11-T17/T18)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
   let zoneId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -68,7 +73,7 @@ describe('amendOrder — below minimum order warns but still saves (FA-11-T17/T1
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function makeDeliveryOrder(quantity: number): Promise<string> {
@@ -139,7 +144,7 @@ describe('amendOrder — below minimum order warns but still saves (FA-11-T17/T1
     expect(Number(order.total_cents)).toBe(2 * PRICE + FEE);
   });
 
-  // Pruefrunde 1 SOLLTE 3: Der idempotente Replay (gleicher Schluessel) liefert `changed:false`, MUSS
+  // Der idempotente Replay (gleicher Schluessel) liefert `changed:false`, MUSS
   // aber die `below_minimum_order`-Warnung wieder tragen — sie wird aus dem gespeicherten Stand neu
   // abgeleitet (gueltige order_revisions-Fassung: Lieferung, Warenwert < Mindestwert der Zone).
   it('idempotent replay keeps the below_minimum_order warning (changed:false)', async () => {
@@ -175,8 +180,8 @@ describe('amendOrder — below minimum order warns but still saves (FA-11-T17/T1
     expect(result.warnings).toEqual([]);
   });
 
-  // Pruefrunde 2 Punkt 1: Die Warnungs-Ableitung beim Replay darf einen Invariantenbruch NICHT still
-  // schlucken (frueher `[]`), sondern muss — wie der Live-Pfad `resolveDeliveryForAmend` — LAUT werfen.
+  // Die Warnungs-Ableitung beim Replay darf einen Invariantenbruch NICHT still schlucken (etwa als
+  // `[]`), sondern muss — wie der Live-Pfad `resolveDeliveryForAmend` — LAUT werfen.
   // Hier: eine gueltige Liefer-Fassung existiert, aber die Zone hat keinen Mindestbestellwert mehr
   // (`min_order_cents = null`). Der Replay (gleicher Key) muss eine Exception liefern, nicht
   // `changed:false` ohne Warnung. MUSS der LETZTE Test sein: er macht die geteilte Zone unvollstaendig

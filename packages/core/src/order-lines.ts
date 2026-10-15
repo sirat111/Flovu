@@ -2,18 +2,12 @@ import { sql, type Tx } from '@fluvo/db';
 import { TaxRateSchema, type CreateOrderItem } from '@fluvo/schemas';
 import { type OrderLineInput, type OrderLineOption } from './order-pricing.js';
 
-// Positions- und Extra-Aufloesung (AP-019/021, herausgeloest aus create-order.ts in AP-023 B2,
-// Verhalten unveraendert): je Position Artikel + Variante laden, bepreiste Extras je gewaehlter Variante
-// aufloesen, in `OrderLineInput` fuer das Einfrieren uebersetzen. Liest nur die Karte des eigenen
-// Tenants (RLS; `fluvo_app` hat auf diese Tabellen nur SELECT). Von `createOrder` UND `amendOrder`
-// genutzt. Die ABLEHNUNGSREIHENFOLGE bleibt: unbekannt/fremd/archiviert → `not_found`, „momentan aus"
-// → `item_unavailable`, fehlender Aufpreissatz → `price_missing` (kein stilles 0 EUR, Q1). Keine
-// Personendaten.
+// Loest Positionen und Extras gegen die Karte auf, gemeinsam fuer `createOrder` und `amendOrder`.
+// Ein fehlender Aufpreissatz fuer die gewaehlte Groesse ist `price_missing`, nie ein stilles 0 EUR.
 
 export type OrderLinesError = 'not_found' | 'item_unavailable' | 'price_missing';
 
-// Type-Aliase (nicht interface), damit der generische execute<…>-Constraint Record<string, unknown>
-// erfuellt ist.
+// Type-Aliase statt interface, damit der Constraint Record<string, unknown> von execute<…> passt.
 type MenuLineRow = {
   item_name: string;
   tax_rate: string;
@@ -29,10 +23,8 @@ type OptionLineRow = {
   surcharge_cents: string | number | null;
 };
 
-// Loest die gewaehlten Extras EINER Position auf — in EINER Abfrage, gebunden an Tenant (RLS), Artikel
-// (`item_id`) UND gewaehlte/Standard-Variante (`variant_id`). Nur aktive Extras (`archived_at is null`).
-// Weniger Treffer als angefragt → mindestens eine Option unbekannt/fremd/artikelfremd/archiviert →
-// `not_found`. Eine gefundene Option OHNE Aufpreissatz fuer die Groesse → `price_missing`.
+// Weniger Treffer als angefragt heisst: mindestens eine Option ist unbekannt, fremd, gehoert zu einem
+// anderen Artikel oder ist archiviert → `not_found`.
 async function resolveLineOptions(
   tx: Tx,
   itemId: string,
@@ -48,9 +40,8 @@ async function resolveLineOptions(
      where o.item_id = ${itemId} and o.archived_at is null and o.id in ${optionIds}
      order by o.sort_order, o.name, o.id
   `);
-  // `order by` ist ein doppelter Boden fuer die deterministische Snapshot-Ordnung. Der Treffer-Vergleich
-  // ist nur korrekt, weil (a) das Eingabeschema Duplikate in `option_ids` ausschliesst und (b) der
-  // Unique `(tenant_id, option_id, variant_id)` je Option HOECHSTENS einen Preissatz zulaesst.
+  // Der Treffer-Vergleich ist nur korrekt, weil das Eingabeschema Duplikate in `option_ids` ausschliesst
+  // und der Unique `(tenant_id, option_id, variant_id)` je Option hoechstens einen Preissatz zulaesst.
   if (res.rows.length !== optionIds.length) return { ok: false, error: 'not_found' };
   const options: OrderLineOption[] = [];
   for (const row of res.rows) {
@@ -69,9 +60,8 @@ export async function resolveOrderLines(
   tx: Tx,
   items: readonly CreateOrderItem[],
 ): Promise<readonly OrderLineInput[] | { readonly ok: false; readonly error: OrderLinesError }> {
-  // Variante UND Artikel in einer Abfrage, gebunden ueber `v.item_id = item_id`: eine Variante eines
-  // anderen Artikels ist dadurch wie unbekannt. Fremde IDs sind durch RLS unsichtbar → ebenfalls
-  // `not_found` (kein Hinweis darauf, dass es sie gibt).
+  // Ueber `v.item_id` gebunden: eine Variante eines anderen Artikels ist wie unbekannt. Fremde IDs sind
+  // per RLS unsichtbar, also ebenfalls `not_found`.
   const lines: OrderLineInput[] = [];
   for (const position of items) {
     const res = await tx.execute<MenuLineRow>(sql`

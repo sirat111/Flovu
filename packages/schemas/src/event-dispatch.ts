@@ -1,11 +1,10 @@
 import { z } from 'zod';
 
-// Outbox-/Verteil-Zustand je Ereignis (K5 DB 2.3). Getrennt von order_events, weil hier ein UPDATE
-// erlaubt ist (dort verboten). `z.enum` erzeugt eine String-Literal-Union (kein TS-enum).
+// Outbox-/Verteil-Zustand je Ereignis. Getrennt von order_events, weil hier ein UPDATE erlaubt ist und
+// dort verboten.
 export const EventDispatchStatusSchema = z.enum(['pending', 'dispatched']);
 export type EventDispatchStatus = z.infer<typeof EventDispatchStatusSchema>;
 
-// Bildet eine Zeile der Tabelle event_dispatch ab: tenant_id, event_id, status, dispatched_at.
 // Diskriminierte Union ueber `status` schliesst den unmoeglichen Zustand aus:
 //  - `pending`: noch nicht verteilt → KEIN dispatched_at (und, dank .strict, auch nicht erlaubt).
 //  - `dispatched`: verteilt → dispatched_at ist Pflicht.

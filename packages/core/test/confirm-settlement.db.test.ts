@@ -4,39 +4,35 @@ import {
   createOrder,
   recordCollection,
   settleShift,
-  type BeginShiftResult,
-  type CreateOrderResult,
-  type SettleShiftResult,
 } from '@fluvo/core';
+import type { BeginShiftResult, CreateOrderResult, SettleShiftResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedOrderableTenant,
+  type OrderableTenant,
+} from '@fluvo/db/testing';
 
-// AP-024, Plan B4: Kern-Befehl `confirmSettlement(tx, input, deps)` — die Inhaber-Bestaetigung eines
+// Kern-Befehl `confirmSettlement(tx, input, deps)` — die Inhaber-Bestaetigung eines
 // Mitarbeiter-Abschlusses (FA-16-T9/T10/T11/T12, ADR 0023 Punkt 3/7). GETRENNTER append-only Fakt:
 // Zeile in `cash_settlement_confirmations` UND Ereignis `counter.settlement_confirmed` (order_id null),
 // Payload personenfrei (settlement_id, shift_id, self_confirmed, closed_with_discrepancy, Betraege —
 // NIE `comment`/`discrepancy_reason`/Namen). Nur der Inhaber darf (sonst `forbidden`); kassierte der
 // Inhaber selbst → Selbstbestaetigung; Abweichung ohne Begruendung → `discrepancy_reason_required`.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `confirmSettlement` und die vorgelagerten Befehle sind Phase-2-Stubs
-// (werfen); die Kassendaten-Tabellen und die Ereignisart `counter.settlement_confirmed` entstehen erst
-// mit der AP-024-Migration/Phase 3.
 
 const FIXED_NOW = new Date('2026-10-08T19:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(FIXED_NOW);
 const OWNER_UUID = '0a11ce00-0000-4000-8000-000000000501';
 const OWNER = `user:${OWNER_UUID}`;
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-000000000502';
 
-interface Ctx {
-  readonly tenantId: string;
-  readonly itemId: string;
-  readonly variantId: string;
-}
+type Ctx = OrderableTenant;
 
 interface EventRow {
   readonly type: string;
@@ -45,23 +41,18 @@ interface EventRow {
 }
 
 describe('confirmSettlement — owner confirmation as a separate append-only fact', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function freshContext(label: string): Promise<Ctx> {
-    const tenant = await seedTenant(migrator, { name: `Test-Pizzeria ${label} (erfunden)` });
-    const tree = await seedMenuTree(migrator, tenant.id);
-    const { itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
-      priceCents: 2200,
-    });
-    return { tenantId: tenant.id, itemId, variantId };
+  function freshContext(label: string): Promise<Ctx> {
+    return seedOrderableTenant(migrator, label, { priceCents: 2200 });
   }
 
   // Eroeffnet eine Schicht fuer `userId`, kassiert eine Bar-Bestellung und meldet den Abschluss.
@@ -254,7 +245,7 @@ describe('confirmSettlement — owner confirmation as a separate append-only fac
     expect(second).toMatchObject({ ok: true, changed: false });
   });
 
-  it('Review 3: a second confirmation by a DIFFERENT owner-id -> already_confirmed (stored state)', async () => {
+  it('a second confirmation by a DIFFERENT owner-id -> already_confirmed (stored state)', async () => {
     const ctx = await freshContext('diff');
     const settlementId = await settledShift(ctx, randomUUID(), 2200);
     const first = await withTenant(ctx.tenantId, (tx) =>

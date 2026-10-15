@@ -3,39 +3,40 @@
 // das Rennen zwischen Kassierung und Abschluss waere nie belastet.
 process.env['FLUVO_PG_POOL_MAX'] = '2';
 
-import {
-  beginShift,
-  createOrder,
-  recordCollection,
-  settleShift,
-  type BeginShiftResult,
-  type CreateOrderResult,
-} from '@fluvo/core';
+import { beginShift, createOrder, recordCollection, settleShift } from '@fluvo/core';
+import type { BeginShiftResult, CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+} from '@fluvo/db/testing';
 
-// AP-024, Review P2-1 (TOCTOU): `recordCollection` und `settleShift` laufen gleichzeitig auf derselben
+// TOCTOU: `recordCollection` und `settleShift` laufen gleichzeitig auf derselben
 // Schicht. Beide sperren die Schichtzeile (`for update`); daher gilt immer: ENTWEDER landet die neue
 // Kassierung im Soll (sie committete vor dem Abschluss), ODER sie wird mit `no_active_shift` abgelehnt
 // (der Abschluss schloss die Schicht zuerst). NIE „Kassierung existiert, fehlt aber im Soll". Zeitabhaengig
 // — flackert er, bitte als Luecke melden statt die Erwartung aufzuweichen.
 
 const FIXED_NOW = new Date('2026-10-08T18:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(FIXED_NOW);
 const M1 = 'user:0a11ce00-0000-4000-8000-0000000000f1';
 
 describe('recordCollection vs. settleShift — no collection outside the soll', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantId: string;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     const tenant = await seedTenant(migrator);
     tenantId = tenant.id;
     const tree = await seedMenuTree(migrator, tenant.id);
@@ -43,7 +44,7 @@ describe('recordCollection vs. settleShift — no collection outside the soll', 
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function makeOrder(): Promise<string> {

@@ -7,7 +7,7 @@
 
 ## Anlass
 
-Im Gespräch zur Konzeptarbeit K1 (fachliche Anwendungsfälle, AP-003) hat Sirat den Piloten-Schnitt festgelegt und eine Reihe fachlicher Fragen entschieden. Quelle für alles: die Mitschrift `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md` (Runden 1–14). Die FA-Entwürfe (FA-01 … FA-18, FA-20 … FA-22; FA-07 entfällt im Piloten) stehen im Status `Entwurf`; Durchgehen und Abnahme mit Sirat stehen noch aus. Dieser ADR hält die inhaltlichen Produktentscheidungen fest, damit sie nicht in der Mitschrift verloren gehen.
+Im Gespräch zur Konzeptarbeit K1 (fachliche Anwendungsfälle, AP-003) hat Sirat den Piloten-Schnitt festgelegt und eine Reihe fachlicher Fragen entschieden. Quelle für alles: die Mitschrift `docs/archiv/_gespraechsnotizen-K1.md` (Runden 1–14). Die FA-Entwürfe (FA-01 … FA-18, FA-20 … FA-22; FA-07 entfällt im Piloten) stehen im Status `Entwurf`; Durchgehen und Abnahme mit Sirat stehen noch aus. Dieser ADR hält die inhaltlichen Produktentscheidungen fest, damit sie nicht in der Mitschrift verloren gehen.
 
 ## Entscheidung
 

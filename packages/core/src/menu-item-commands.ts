@@ -11,54 +11,19 @@ import {
 } from '@fluvo/schemas';
 import { assertMenuEditRole, type MenuEditAction } from './menu-edit-role.js';
 import { resolveItemVariants } from './variants.js';
+import type { Clock, IdSource } from './deps.js';
+import { assertAffected, TENANT } from './sql-helpers.js';
 
-// Orchestrierende Kern-Befehle der Kartenpflege (AP-018, ADR 0020). Jeder Befehl bekommt die
-// Transaktion `tx`, die Uhr `now` und (fuers Anlegen) den ID-Erzeuger `newId` HEREINGEREICHT; den
-// Tenant setzt der Aufrufer ueber `withTenant` (der Kontext steckt in `app.tenant_id`). Geschrieben
-// wird ueber den `tx`; Ereignisse laufen ausschliesslich ueber `appendOrderEvent` und IMMER erst nach
-// bestaetigter Aenderung in derselben `tx`.
+// Kartenpflege. Jeder aendernde Befehl sperrt zuerst die Artikelzeile mit FOR UPDATE: eine zweite
+// gleichzeitige Transaktion wartet dort und sieht danach den neuen Zustand, ihre Aenderung wird
+// wirkungslos (`changed:false`). Die UPDATEs sind zusaetzlich bedingt und werden per rowCount
+// geprueft; ein Ereignis entsteht nur bei tatsaechlicher Aenderung.
 //
-// NEBENLAEUFIGKEIT (Phase 4 Runde 2): Jeder aendernde Befehl sperrt die betroffene Artikelzeile am
-// Anfang mit `select … for update` (bei Preisaenderung zusaetzlich die Varianten-Zeilen, nach id
-// geordnet gegen Deadlocks). Eine zweite gleichzeitige Transaktion blockiert dort, bis die erste
-// committet, und sieht dann den neuen Zustand → wirkungslos. Zusaetzlich sind die UPDATEs bedingt
-// (`where archived_at is null` usw.) und werden per `rowCount` geprueft (Tiefenverteidigung); ein
-// Ereignis entsteht NUR bei tatsaechlicher Aenderung.
-//
-// Das Ergebnis von `appendOrderEvent` ist hier bedeutungslos: Karten-Ereignisse tragen keinen
-// `idempotency_key` und keine `order_id`, also gibt es weder ein `already_recorded` noch eine `seq`.
-// Die Idempotenz steckt in der Zustandspruefung (changed) oben, nicht im Event-Writer.
-//
-// Die GESAMTE Eingabe wird am Eingang mit dem Zod-Schema (`.strict()`) geprueft → ungueltig liefert
-// `invalid_input`, nichts wird geschrieben. Erwartbare Faelle sind typisierte Ergebnisse (kein
-// Werfen): `forbidden`, `not_found` (unbekannte/fremde ID; fremd ist wegen RLS wie unbekannt),
-// `price_missing`. Keine Personendaten in Payloads — nur IDs und betriebliche Werte.
+// Das Ergebnis von `appendOrderEvent` wird nicht ausgewertet: Karten-Ereignisse tragen weder
+// `idempotency_key` noch `order_id`, die Idempotenz steckt in der Zustandspruefung.
 
-export interface Clock {
-  readonly now: () => Date;
-}
-export interface IdSource {
-  readonly newId: () => string;
-}
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
-
-// Betroffene Zeilenzahl eines UPDATE/INSERT (node-postgres QueryResult.rowCount). Optional typisiert,
-// damit kein `as`-Cast noetig ist; fehlt der Wert, zaehlt 0.
-function rowCountOf(res: { readonly rowCount?: number | null }): number {
-  return res.rowCount ?? 0;
-}
-
-// Unter der `for update`-Sperre MUSS ein bedingtes UPDATE bei beabsichtigter Aenderung genau eine
-// Zeile treffen. 0 Zeilen hiesse: der Zustand hat sich trotz gehaltener Sperre geaendert — eine
-// verletzte Invariante. Dann laut werfen (unerwartet), statt still nichts zu tun. Die bedingten
-// WHERE-Klauseln bleiben als Tiefenverteidigung. Meldung ohne Personendaten (nur IDs waeren hier
-// ohnehin nicht dabei).
-function assertAffected(count: number): void {
-  if (count === 0) {
-    throw new Error('Kartenänderung trotz Zeilensperre ohne Wirkung (Invariante verletzt)');
-  }
-}
+const MENU_INVARIANT_MESSAGE =
+  'Kartenänderung trotz Zeilensperre ohne Wirkung (Invariante verletzt)';
 
 export type CreateMenuItemResult =
   | { readonly ok: true; readonly itemId: string; readonly variantIds: readonly string[] }
@@ -67,8 +32,7 @@ export type CreateMenuItemResult =
       readonly error: 'price_missing' | 'forbidden' | 'invalid_input' | 'not_found';
     };
 
-// Gemeinsames Ergebnis der aendernden Befehle: bei Erfolg zeigt `changed`, ob tatsaechlich etwas
-// geaendert wurde (Zielzustand/Idempotenz: doppelte Aktion → `changed:false`, kein Ereignis).
+// `changed:false`: der Zielzustand bestand schon, es wurde kein Ereignis geschrieben.
 export type MenuItemCommandResult =
   | { readonly ok: true; readonly changed: boolean }
   | { readonly ok: false; readonly error: 'forbidden' | 'not_found' | 'invalid_input' };
@@ -85,16 +49,15 @@ export async function createMenuItem(
   const guard = assertMenuEditRole(data.role, 'create');
   if (!guard.ok) return { ok: false, error: 'forbidden' };
 
-  // Standardvariante-Invariante rein ermitteln: ohne jeden Preis entsteht keine Variante → der
-  // Artikel wird nicht angelegt (FA-12: „ohne Preis kein Datensatz").
+  // Ohne jeden Preis entsteht keine Variante und damit kein Artikel (FA-12).
   const resolved = resolveItemVariants({
     variants: data.variants.map((v) => ({ name: v.name, price_cents: v.price_cents })),
     defaultPriceCents: data.default_price_cents ?? null,
   });
   if (resolved.length === 0) return { ok: false, error: 'price_missing' };
 
-  // Rubrik muss zum eigenen Tenant gehoeren — sonst scheitert sonst der FK mit 23503 (fremd = wegen
-  // RLS unsichtbar). Vorab pruefen → typisiertes `not_found`, kein geworfener Fehler.
+  // Vorab pruefen, sonst scheiterte eine fremde (per RLS unsichtbare) Rubrik erst am FK mit 23503
+  // statt mit typisiertem `not_found`.
   const category = await tx.execute<{ ok: number }>(
     sql`select 1 as ok from menu_categories where id = ${data.category_id}`,
   );
@@ -120,7 +83,8 @@ export async function createMenuItem(
     sortOrder += 1;
   }
 
-  // Anfangs-Steuersatz/-Allergene im created-Ereignis festhalten (Audit-Historie, [FEST 7]).
+  // Anfangs-Steuersatz und -Allergene gehoeren in den Audit-Trail, spaetere Aenderungen beziehen sich
+  // darauf.
   await appendOrderEvent(tx, {
     type: 'menu_item.created',
     actor: data.actor,
@@ -129,8 +93,7 @@ export async function createMenuItem(
   return { ok: true, itemId, variantIds };
 }
 
-// Sperrt die Artikelzeile (SELECT … FOR UPDATE) und liefert `archived_at`; `undefined` = kein
-// (eigener) Artikel. Die Sperre serialisiert gleichzeitige Befehle auf denselben Artikel.
+// `undefined` = kein Artikel des eigenen Tenants.
 async function lockArchivedAt(tx: Tx, itemId: string): Promise<Date | null | undefined> {
   const res = await tx.execute<{ archived_at: Date | null }>(
     sql`select archived_at from menu_items where id = ${itemId} for update`,
@@ -158,7 +121,7 @@ export async function archiveMenuItem(
   const upd = await tx.execute(
     sql`update menu_items set archived_at = ${deps.now()} where id = ${data.item_id} and archived_at is null`,
   );
-  assertAffected(rowCountOf(upd));
+  assertAffected(upd, MENU_INVARIANT_MESSAGE);
   await appendOrderEvent(tx, {
     type: 'menu_item.archived',
     actor: data.actor,
@@ -176,7 +139,6 @@ export async function restoreMenuItem(
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const data = parsed.data;
 
-  // Wiederherstellen darf NUR der Inhaber (FA-12 Runde 59).
   const guard = assertMenuEditRole(data.role, 'restore');
   if (!guard.ok) return { ok: false, error: 'forbidden' };
 
@@ -187,7 +149,7 @@ export async function restoreMenuItem(
   const upd = await tx.execute(
     sql`update menu_items set archived_at = null where id = ${data.item_id} and archived_at is not null`,
   );
-  assertAffected(rowCountOf(upd));
+  assertAffected(upd, MENU_INVARIANT_MESSAGE);
   await appendOrderEvent(tx, {
     type: 'menu_item.restored',
     actor: data.actor,
@@ -218,7 +180,7 @@ export async function setMenuItemAvailability(
   const upd = await tx.execute(
     sql`update menu_items set available = ${data.available} where id = ${data.item_id} and available <> ${data.available}`,
   );
-  assertAffected(rowCountOf(upd));
+  assertAffected(upd, MENU_INVARIANT_MESSAGE);
   await appendOrderEvent(tx, {
     type: 'menu_item.availability_changed',
     actor: data.actor,
@@ -227,7 +189,7 @@ export async function setMenuItemAvailability(
   return { ok: true, changed: true };
 }
 
-// Mengenvergleich zweier Allergen-Listen (Reihenfolge egal) — keine Schein-Aenderung beim Umsortieren.
+// Reihenfolge egal: Umsortieren ist keine Aenderung und erzeugt kein Ereignis.
 function sameAllergenSet(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false;
   const set = new Set(a);
@@ -243,7 +205,6 @@ export async function updateMenuItem(
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const data = parsed.data;
 
-  // Rechte je angefragter Aenderungsart (alle nur Inhaber): Preis/Steuer/Allergene.
   const actions: MenuEditAction[] = [];
   if (data.variant_prices !== undefined && data.variant_prices.length > 0) {
     actions.push('change_price');
@@ -254,15 +215,14 @@ export async function updateMenuItem(
     if (!assertMenuEditRole(data.role, action).ok) return { ok: false, error: 'forbidden' };
   }
 
-  // Artikelzeile sperren (serialisiert gleichzeitige Updates auf denselben Artikel).
   const itemRes = await tx.execute<{ tax_rate: string; allergens: readonly string[] }>(
     sql`select tax_rate, allergens from menu_items where id = ${data.item_id} for update`,
   );
   const item = itemRes.rows[0];
   if (item === undefined) return { ok: false, error: 'not_found' };
 
-  // Varianten in deterministischer Reihenfolge (nach id) sperren und lesen → kein Deadlock, korrektes
-  // `from` auch unter Nebenlaeufigkeit (die zweite Transaktion sieht den committeten Wert der ersten).
+  // Varianten nach id geordnet sperren, damit zwei Transaktionen sie nie in gegenlaeufiger Reihenfolge
+  // sperren (Deadlock). Unter der Sperre gelesen ist `from` auch bei Nebenlaeufigkeit korrekt.
   const sorted = [...(data.variant_prices ?? [])].sort((a, b) =>
     a.variant_id < b.variant_id ? -1 : a.variant_id > b.variant_id ? 1 : 0,
   );
@@ -287,7 +247,7 @@ export async function updateMenuItem(
     const upd = await tx.execute(
       sql`update menu_item_variants set price_cents = ${change.to} where id = ${change.variant_id} and price_cents = ${change.from}`,
     );
-    assertAffected(rowCountOf(upd));
+    assertAffected(upd, MENU_INVARIANT_MESSAGE);
     await appendOrderEvent(tx, {
       type: 'menu_item.price_changed',
       actor: data.actor,
@@ -305,7 +265,7 @@ export async function updateMenuItem(
     const upd = await tx.execute(
       sql`update menu_items set tax_rate = ${data.tax_rate} where id = ${data.item_id} and tax_rate = ${item.tax_rate}`,
     );
-    assertAffected(rowCountOf(upd));
+    assertAffected(upd, MENU_INVARIANT_MESSAGE);
     await appendOrderEvent(tx, {
       type: 'menu_item.tax_rate_changed',
       actor: data.actor,
@@ -316,7 +276,6 @@ export async function updateMenuItem(
 
   if (data.allergens !== undefined) {
     const before = [...item.allergens];
-    // Mengenvergleich: Umsortieren ist keine Aenderung.
     if (!sameAllergenSet(before, data.allergens)) {
       // Artikelzeile ist bereits FOR UPDATE gesperrt → unbedingtes UPDATE ist hier sicher.
       await tx.execute(
@@ -340,8 +299,7 @@ export interface OrderableMenuItem {
   readonly available: boolean;
 }
 
-// Karten-Leseabfrage fuer KI/Website/Annahme: filtert Archiviertes heraus (FA-12). „Momentan aus"
-// bleibt sichtbar (mit available=false). Deterministische Reihenfolge: sort_order, dann id.
+// Archiviertes faellt heraus, „momentan aus" bleibt sichtbar (available=false) (FA-12).
 export async function listMenuForOrdering(tx: Tx): Promise<readonly OrderableMenuItem[]> {
   const res = await tx.execute<{ id: string; name: string; available: boolean }>(
     sql`select id, name, available from menu_items where archived_at is null order by sort_order, id`,

@@ -1,62 +1,12 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedCategory, seedItem, seedMenu, seedVariant } from './helpers/seed-menu.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// RLS und Rechte je neuer Karten-Tabelle (AP-018, architect-Entscheidung 5/6). Jede Tabelle hat
-// ENABLE **und** FORCE ROW LEVEL SECURITY. Die Laufzeitrolle `fluvo_app` hat SELECT/INSERT/UPDATE,
-// aber KEIN DELETE (Entfernen = Archivieren, Runde 59 — endgueltig geloescht wird nichts).
-// `menus` hat `unique (tenant_id)` (genau eine Karte je Tenant, [FEST 3]).
-// Rot aus dem richtigen Grund, solange Migration 0001 die Tabellen/RLS/Grants nicht angelegt hat.
-
-const APP_ROLE = process.env['FLUVO_APP_USER'] ?? 'fluvo_app';
-const TABLES = ['menus', 'menu_categories', 'menu_items', 'menu_item_variants'] as const;
-
-describe('menu tables RLS and grants (fluvo_app)', () => {
-  let migrator: Client;
-
-  beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
-  });
-
-  afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
-  });
-
-  it.each(TABLES)('table %s has RLS enabled and forced', async (table) => {
-    const res = await migrator.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
-      `select relrowsecurity, relforcerowsecurity
-         from pg_class
-        where relname = $1 and relnamespace = 'public'::regnamespace`,
-      [table],
-    );
-    const row = res.rows[0];
-    expect(row).toBeDefined();
-    expect(row?.relrowsecurity).toBe(true);
-    expect(row?.relforcerowsecurity).toBe(true);
-  });
-
-  async function priv(table: string, privilege: string): Promise<boolean> {
-    const res = await migrator.query<{ has: boolean }>(
-      `select has_table_privilege($1, $2, $3) as has`,
-      [APP_ROLE, `public.${table}`, privilege],
-    );
-    return res.rows[0]?.has ?? false;
-  }
-
-  it.each(TABLES)('grants fluvo_app SELECT/INSERT/UPDATE but never DELETE on %s', async (table) => {
-    expect(await priv(table, 'SELECT')).toBe(true);
-    expect(await priv(table, 'INSERT')).toBe(true);
-    expect(await priv(table, 'UPDATE')).toBe(true);
-    expect(await priv(table, 'DELETE')).toBe(false);
-  });
-});
+// Laufzeit-Verhalten der Karten-Tabellen (fluvo_app): kein DELETE (Archivieren statt Loeschen),
+// genau eine Karte je Tenant, Steuersatz-CHECK. Die reinen Rechte-/RLS-Flag-Pruefungen stehen in
+// grants-matrix.db.test.ts und rls-catalogue.db.test.ts.
 
 describe('menu tables — no DELETE at runtime, unique menu per tenant', () => {
   let app: Client;
@@ -67,8 +17,8 @@ describe('menu tables — no DELETE at runtime, unique menu per tenant', () => {
   let itemId: string;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     menuId = await seedMenu(migrator, tenant.id);
     categoryId = await seedCategory(migrator, tenant.id, menuId);
@@ -77,8 +27,8 @@ describe('menu tables — no DELETE at runtime, unique menu per tenant', () => {
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('denies DELETE on menu_items (SQLSTATE 42501 — archiving instead of deleting)', async () => {

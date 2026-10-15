@@ -1,21 +1,13 @@
 import type { FastifyPluginAsync } from 'fastify';
 
-// Sicherheits-Header und enge CORS-Grundlage an der HTTP-Grenze (AP-026, Plan B4; ADR 0025 Punkt 6,
-// security.md „Sicherheits-Header eng, CORS eng, same-origin fuer die Staff-PWA"). Das Plugin setzt auf
-// JEDER Antwort (auch Fehlern und 404) `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
-// `Referrer-Policy: no-referrer` und `Cache-Control: no-store`.
-//
-// CORS von Hand, klein: Es gibt KEINEN Freibrief (`*`) und keine Spiegelung eines beliebigen `Origin`.
-// Nur Herkuenfte aus der Allowlist `FLUVO_CORS_ORIGINS` (kommagetrennt; Standard leer = kein CORS, die
-// Staff-PWA laeuft same-origin) bekommen `Access-Control-Allow-Origin` mit genau ihrer Herkunft und
-// duerfen Cookies mitsenden. Ein Preflight (`OPTIONS`) einer erlaubten Herkunft wird mit 204 beantwortet;
-// alles andere laeuft ohne CORS-Header weiter (der Browser blockt dann).
+// CORS von Hand und eng: kein `*` und keine Spiegelung beliebiger Origins, weil Cookies mitgehen.
+// Standard ist eine leere Allowlist, denn die Staff-PWA laeuft same-origin. Fremde Herkuenfte bekommen
+// keine CORS-Header, der Browser blockt dann.
 
 export interface SecurityHeadersOptions {
   readonly allowedOrigins: ReadonlySet<string>;
 }
 
-// Liest die Allowlist einmal aus der Umgebung (leer, wenn nicht gesetzt).
 export function corsOriginsFromEnv(value: string | undefined): ReadonlySet<string> {
   if (value === undefined) return new Set();
   return new Set(
@@ -27,8 +19,8 @@ export function corsOriginsFromEnv(value: string | undefined): ReadonlySet<strin
 }
 
 const ALLOWED_METHODS = 'POST, GET, OPTIONS';
-// Nur Content-Type: der Betreiber-Bootstrap (X-Operator-Key) ist Server-zu-Server, nicht Browser —
-// kein Grund, den Header für Browser-Herkünfte freizugeben (Review AP-026 R2, security-reviewer K1).
+// Nur Content-Type: der Betreiber-Schluessel wird Server-zu-Server gesendet, nie aus dem Browser —
+// also kein Grund, X-Operator-Key fuer Browser-Herkuenfte freizugeben.
 const ALLOWED_HEADERS = 'Content-Type';
 
 export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> = async (
@@ -59,7 +51,6 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
   });
 };
 
-// Die Hooks muessen fuer ALLE Routen gelten, nicht nur innerhalb dieses Plugins. Fastify kapselt Hooks je
-// Plugin; dieses Symbol hebt die Kapselung auf — genau das, was `fastify-plugin` tut, ohne die
-// Zusatzabhaengigkeit.
+// Die Hooks muessen fuer alle Routen gelten; das Symbol hebt Fastifys Kapselung auf wie
+// `fastify-plugin`, ohne die Zusatzabhaengigkeit.
 Object.defineProperty(securityHeadersPlugin, Symbol.for('skip-override'), { value: true });

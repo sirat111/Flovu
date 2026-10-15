@@ -1,17 +1,23 @@
 import { hashPin, signIn } from '@fluvo/core';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
-import { freshToken, seedDevice, seedUser, sha256Hex } from '../../db/test/helpers/seed-auth.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+  freshToken,
+  seedDevice,
+  seedUser,
+  sha256Hex,
+} from '@fluvo/db/testing';
 
-// AP-026, Plan B3: Anmelde-Befehl `signIn` (FA-19, ADR 0025 Punkt 3–6/8). Person antippen + PIN am
+// Anmelde-Befehl `signIn` (FA-19, ADR 0025 Punkt 3–6/8). Person antippen + PIN am
 // registrierten Geraet; Sitzung + idempotentes `beginShift`; Sperre nach 5 Fehlversuchen je Geraet UND
 // Person; Ereignisse personenfrei (nie PIN/Token).
 //
-// ROT AUS DEM RICHTIGEN GRUND: `signIn`/`hashPin` sind in Phase 2 Stubs (werfen `not implemented`); die
-// Auth-Tabellen entstehen erst mit der AP-026-Migration (Phase 3). Zeitabhaengige Erwartungen nutzen die
-// hereingereichte Uhr (keine echten Wartezeiten).
+// Zeitabhaengige Erwartungen nutzen die hereingereichte Uhr (keine echten Wartezeiten).
 
 const PIN = '1357';
 const WRONG = '2468';
@@ -20,8 +26,8 @@ const DAY_MS = 24 * 3600 * 1000;
 
 // Hereingereichte Uhr (mutierbar) und eine deterministische, je Aufruf VERSCHIEDENE Zufallsquelle
 // (Salt/Session-Token muessen sich unterscheiden).
-// Signatur um IdSource erweitert, Review AP-026 R1 (C1): `signIn` reicht `newId` an `beginShift` durch
-// (ADR 0020 „ID-Erzeuger hereingereicht") statt selbst `randomUUID` zu ziehen.
+// `signIn` reicht `newId` an `beginShift` durch (ADR 0020 „ID-Erzeuger hereingereicht") statt selbst
+// `randomUUID` zu ziehen.
 let nowValue = new Date('2026-10-13T09:00:00.000Z');
 let randomCounter = 1;
 const deps = {
@@ -43,10 +49,10 @@ interface Scenario {
 }
 
 describe('signIn — PIN login at a registered device', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   beforeEach(() => {
@@ -54,7 +60,7 @@ describe('signIn — PIN login at a registered device', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function scenario(): Promise<Scenario> {
@@ -267,7 +273,7 @@ describe('signIn — PIN login at a registered device', () => {
     for (const r of rows) expect(r.failed_count).toBe(0);
   });
 
-  // Review AP-026 R1 (T5): Die Sperre je GERAET trifft auch eine ZWEITE Person am selben Geraet — ohne
+  // Die Sperre je GERAET trifft auch eine ZWEITE Person am selben Geraet — ohne
   // PIN-Pruefung (FA-19-T3); die Sperre je PERSON folgt ihr auf ein anderes Geraet; eine dritte Person am
   // anderen Geraet bleibt frei (kein Ueberschwappen).
   it('device lock: after 5 failures of person 1, person 2 at the SAME device is locked too', async () => {

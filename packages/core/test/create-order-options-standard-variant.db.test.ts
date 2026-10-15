@@ -1,25 +1,29 @@
-import { createOrder, includedTax, type CreateOrderResult } from '@fluvo/core';
+import { createOrder, includedTax } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedCategory,
   seedItem,
   seedMenu,
   seedOption,
   seedOptionVariantPrice,
   seedVariant,
-} from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Variantenloser Artikel (Runde 55): ein Getraenk ohne Groesse hat GENAU EINE Standardvariante, und ein
+// Variantenloser Artikel: ein Getraenk ohne Groesse hat GENAU EINE Standardvariante, und ein
 // bepreistes Extra haengt auch hier an einer Variante (der Standardvariante). `createOrder` loest den
-// Aufpreis ueber die Standardvariante auf, ohne Sonderfall. ROT aus dem richtigen Grund, solange
-// Schema/Tabellen/Options-Logik fehlen (Phase 3).
+// Aufpreis ueber die Standardvariante auf, ohne Sonderfall.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 interface ItemRow {
   readonly unit_price_cents: string | number;
@@ -29,14 +33,14 @@ interface ItemRow {
 }
 
 describe('createOrder — options on a variantless item (standard variant)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let standardVariant: string;
   let optionId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const menuId = await seedMenu(migrator, tenant.id);
     const categoryId = await seedCategory(migrator, tenant.id, menuId);
@@ -59,7 +63,7 @@ describe('createOrder — options on a variantless item (standard variant)', () 
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function itemRow(orderId: string): Promise<ItemRow | undefined> {

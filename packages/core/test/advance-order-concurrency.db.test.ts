@@ -1,6 +1,6 @@
 // Pool-Größe ≥ 2 ERZWINGEN, BEVOR das erste withTenant den (lazy) Pool erzeugt. Mit nur einer
 // Verbindung wuerden die beiden withTenant-Transaktionen seriell laufen und das `select … for update`
-// NIE belasten (der Test waere gruen, ohne die Sperre zu pruefen — Befund Phase 4). Interne, nicht
+// NIE belasten (der Test waere gruen, ohne die Sperre zu pruefen). Interne, nicht
 // exportierte Stellschraube; jede db.test-Datei laeuft in einem eigenen Worker-Prozess.
 // ACHTUNG ESM: Die `import`-Zeilen unten werden VOR dieser Zuweisung ausgefuehrt (Hoisting). Dass
 // die Zuweisung trotzdem greift, liegt allein daran, dass @fluvo/db den Pool LAZY beim ersten
@@ -8,61 +8,62 @@
 // importiertes Modul den Pool kuenftig schon zur Importzeit, laeuft dieser Test still mit Pool 1.
 process.env['FLUVO_PG_POOL_MAX'] = '2';
 
-import { advanceOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import { advanceOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { createReceivedOrder } from './helpers/received-order.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-022, Plan B4 / Risiko (1) Nebenlaeufigkeit: Zwei gleichzeitige advanceOrder auf DIESELBE
+// Nebenlaeufigkeit: Zwei gleichzeitige advanceOrder auf DIESELBE
 // Bestellung mit demselben Ziel duerfen GENAU ein Ereignis erzeugen und einen konsistenten Endzustand
 // hinterlassen (SELECT … FOR UPDATE auf die Bestellzeile, dann bedingtes UPDATE). Genau einer gewinnt
 // (`changed:true`), der andere ist wirkungslos (`changed:false`) — kein zweites order.delivered.
-// Rot aus dem richtigen Grund, solange advanceOrder fehlt.
 //
 // HINWEIS: Nebenlaeufigkeit ist zeitabhaengig; dieser Test nutzt zwei parallele `withTenant`-
-// Transaktionen (Muster event-seq.db.test.ts). Flackert er in Phase 3, bitte im Bericht als Luecke
-// melden statt die Erwartung aufzuweichen.
+// Transaktionen (Muster event-seq.db.test.ts). Flackert er, bitte als Luecke melden statt die
+// Erwartung aufzuweichen.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const STAFF = 'user:0a11ce00-0000-4000-8000-000000000050';
 
 describe('advanceOrder under concurrency — exactly one event wins', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function makeReceivedOrder(): Promise<string> {
-    const result = await withTenant<CreateOrderResult>(tenant.id, (tx) =>
-      createOrder(
-        tx,
-        {
-          order_type: 'takeaway',
-          channel: 'manual',
-          actor: STAFF,
-          idempotency_key: `conc-${randomUUID()}`,
-          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
-        },
-        deps,
-      ),
+  function makeReceivedOrder(): Promise<string> {
+    return createReceivedOrder(
+      {
+        tenantId: tenant.id,
+        itemId: itemId,
+        variantId: variantId,
+        actor: STAFF,
+        keyPrefix: 'conc',
+      },
+      deps,
     );
-    if (!result.ok) throw new Error(`setup createOrder failed: ${result.error}`);
-    return result.order_id;
   }
 
   it('two parallel advances to delivered yield one event and a consistent end state', async () => {

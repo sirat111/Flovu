@@ -5,21 +5,26 @@ process.env['FLUVO_PG_POOL_MAX'] = '2';
 import { hashPin, signIn } from '@fluvo/core';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
-import { freshToken, seedDevice, seedUser, sha256Hex } from '../../db/test/helpers/seed-auth.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+  freshToken,
+  seedDevice,
+  seedUser,
+  sha256Hex,
+} from '@fluvo/db/testing';
 
-// AP-026, Plan B3: Nebenlaeufigkeit — zwei gleichzeitige Fehlversuche derselben Person muessen BEIDE
+// Nebenlaeufigkeit — zwei gleichzeitige Fehlversuche derselben Person muessen BEIDE
 // zaehlen (kein verlorenes Update auf dem Zaehler). Zeitabhaengig; flackert er, als Luecke melden statt
 // die Erwartung aufzuweichen.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `signIn`/`hashPin` sind in Phase 2 Stubs (werfen `not implemented`); die
-// Auth-Tabellen entstehen erst mit der AP-026-Migration (Phase 3).
 
 const PIN = '1357';
 const WRONG = '2468';
-// Signatur um IdSource erweitert, Review AP-026 R1 (C1): `signIn` reicht `newId` an `beginShift` durch
-// (ADR 0020 „ID-Erzeuger hereingereicht") statt selbst `randomUUID` zu ziehen.
+// `signIn` reicht `newId` an `beginShift` durch (ADR 0020 „ID-Erzeuger hereingereicht") statt selbst
+// `randomUUID` zu ziehen.
 // Zufall je Aufruf VERSCHIEDEN: zwei gleichzeitige Erfolge brauchen zwei verschiedene Sitzungs-Token
 // (`token_hash` ist global eindeutig).
 let randomCounter = 1;
@@ -35,14 +40,14 @@ const deps = {
 };
 
 describe('signIn — concurrent failed attempts both count', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('two simultaneous wrong PINs raise the user failure count to 2', async () => {
@@ -71,7 +76,7 @@ describe('signIn — concurrent failed attempts both count', () => {
     expect(count).toBe(2);
   });
 
-  // Review AP-026 R1 (T2): Zwei GLEICHZEITIGE Erfolge verschiedener Personen am selben Geraet duerfen
+  // Zwei GLEICHZEITIGE Erfolge verschiedener Personen am selben Geraet duerfen
   // nicht am partiellen Unique `auth_sessions_device_active_uq` scheitern (23505 → 500). Das `FOR UPDATE`
   // auf der Geraetezeile serialisiert beide; der zweite sieht die Sitzung des ersten und ersetzt sie.
   it('two simultaneous successful sign-ins at one device: no throw, exactly one active session, one replaced', async () => {

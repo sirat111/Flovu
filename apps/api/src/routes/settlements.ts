@@ -6,10 +6,7 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { actorOf, authOf } from '../plugins/auth.js';
 
-// Abschluss-Bestaetigung hinter der Sitzung (AP-026, Plan B5).
-//  - `POST /settlements/:id/confirm` → confirmSettlement (NUR `owner`, sonst 403 noch VOR dem DB-Zugriff;
-//    confirmed_by/role/actor aus der Sitzung; settlement_id im Pfad). Der Kern prueft die Rolle zusaetzlich
-//    selbst — die Route erspart nur die Transaktion.
+// Der Kern prueft die Rolle selbst; die Rollenpruefung hier erspart nur die Transaktion.
 
 export interface SettlementRoutesOptions {
   readonly deps: ApiDeps;

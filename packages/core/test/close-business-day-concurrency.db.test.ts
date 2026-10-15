@@ -7,37 +7,38 @@ import { cancelOrder, closeBusinessDay } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedTenant,
+} from '@fluvo/db/testing';
 
-// AP-024, Plan B5 / Rennen (ADR 0023 Punkt 6): Endzustands-Storno und Tagesabschluss laufen gleichzeitig.
+// Rennen (ADR 0023 Punkt 6): Endzustands-Storno und Tagesabschluss laufen gleichzeitig.
 // Beide nehmen `pg_advisory_xact_lock` auf (Tenant, Geschaeftstag) — es gewinnt GENAU einer, NIE beides:
 // schliesst der Abschluss zuerst, lehnt der Storno mit `day_closed` ab (die Bestellung bleibt im
 // Endzustand); storniert der Inhaber zuerst, ist die Bestellung storniert und der Tag schliesst trotzdem
 // (ein storniertes/geliefertes Ende ist keine faellige `received`-Bestellung). Nach dem Abschluss ist ein
-// Endzustands-Storno immer `day_closed` (K3-T13, FA-16-T35).
-//
-// REFORMULIERUNG IN PHASE 3 (B3): `cancelOrder` traegt in Phase 2 noch `payment_recorded` (das Schema
-// verlangt es); Phase 3 entfernt es. Fuer ein `delivered` haengt das Storno-Recht ohnehin am Zustand.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `closeBusinessDay` ist ein Phase-2-Stub (wirft), `business_day_closings`
-// hat noch keinen INSERT-Grant — die nebenlaeufigen/sequentiellen Ablaeufe sind rot.
+// Endzustands-Storno immer `day_closed` (K3-T13, FA-16-T35). Fuer ein `delivered` haengt das
+// Storno-Recht am Zustand.
 
 const FIXED_NOW = new Date('2026-10-09T09:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(FIXED_NOW);
 const OWNER_UUID = '0a11ce00-0000-4000-8000-000000000701';
 const OWNER = `user:${OWNER_UUID}`;
 const DAY = '2026-10-08';
 
 describe('closeBusinessDay vs. end-state cancel — exactly one wins, never both', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function seedDeliveredOrder(tenantId: string): Promise<string> {

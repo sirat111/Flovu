@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// AP-024, Plan B4: Eingabe/Ergebnis von `settleShift` (FA-16 Schritt a, ADR 0023 Punkt 3/7).
-//
-// ROT AUS DEM RICHTIGEN GRUND: `SettleShiftInputSchema` ist in Phase 2 ein Stub (`z.never()`) — die
-// echte strikte Form (gemeldeter Betrag, optionaler Kommentar) fehlt noch; die „akzeptiert …"-Faelle
-// sind rot. Phase 3 baut sie; die „lehnt … ab"-Faelle bleiben gruen.
+// Eingabe/Ergebnis von `settleShift` (FA-16 Schritt a, ADR 0023 Punkt 3/7): strikte Form mit
+// gemeldetem Betrag und optionalem Kommentar.
 import {
   MAX_SETTLEMENT_COMMENT_LENGTH,
   SettleShiftErrorSchema,
@@ -22,7 +19,7 @@ const base = {
   actor: ACTOR,
 } as const;
 
-describe('SettleShiftInputSchema — accepts the valid settle shapes (red until Phase 3)', () => {
+describe('SettleShiftInputSchema — accepts the valid settle shapes', () => {
   it('accepts a report that matches (no comment needed)', () => {
     expect(SettleShiftInputSchema.safeParse({ ...base, reported_cash_cents: 4550 }).success).toBe(
       true,
@@ -65,7 +62,7 @@ describe('SettleShiftErrorSchema / ResultSchema', () => {
     expect(SettleShiftErrorSchema.safeParse(error).success).toBe(true);
   });
 
-  it('accepts an already_settled result carrying the stored state (Review 3)', () => {
+  it('accepts an already_settled result carrying the stored state', () => {
     expect(
       SettleShiftResultSchema.safeParse({
         ok: false,

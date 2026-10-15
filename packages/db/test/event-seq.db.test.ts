@@ -1,22 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-// Der Event-Writer und der einzige DB-Zugang kommen aus `@fluvo/db` (Phase 3, Bauschritt B3).
-// Rot aus dem richtigen Grund, solange diese Exporte fehlen: der Import schlaegt zur Ladezeit fehl.
+// Der Event-Writer und der einzige DB-Zugang kommen aus `@fluvo/db`.
 import { appendOrderEvent, withTenant } from '@fluvo/db';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedOrder, seedTenant, type SeededTenant } from './helpers/seed.js';
 
 // `seq` je `(tenant_id, order_id)` ist lueckenlos 1..N — auch bei N parallelen Inserts
-// (architect-Entscheidung 1: max(seq)+1 in der Transaktion, partieller Unique, SAVEPOINT-Retry).
+// (max(seq)+1 in der Transaktion, partieller Unique, SAVEPOINT-Retry).
 // Geprueft ueber den Writer `appendOrderEvent` innerhalb `withTenant`, gelesen als `fluvo_app`.
-// Seit AP-022 traegt `order_events` den FK (tenant_id, order_id) → orders: die Bestellungen werden
-// vorher per `seedOrder` angelegt (Verhalten unveraendert, nur echtes Setup statt erfundener order_id).
+// `order_events` traegt den FK (tenant_id, order_id) → orders: die Bestellungen werden vorher per
+// `seedOrder` angelegt.
 
 describe('order_events seq is gapless per order', () => {
   let app: Client;
@@ -24,14 +18,14 @@ describe('order_events seq is gapless per order', () => {
   let tenant: SeededTenant;
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   async function readSeqs(orderId: string): Promise<readonly number[]> {

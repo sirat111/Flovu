@@ -1,20 +1,20 @@
-import {
-  advanceOrder,
-  beginShift,
-  cancelOrder,
-  createOrder,
-  recordCollection,
-  type BeginShiftResult,
-  type CreateOrderResult,
-} from '@fluvo/core';
+import { advanceOrder, beginShift, cancelOrder, createOrder, recordCollection } from '@fluvo/core';
+import type { BeginShiftResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { createReceivedOrder } from './helpers/received-order.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedOrderableTenant,
+  type OrderableTenant,
+} from '@fluvo/db/testing';
 
-// AP-022, Plan B4: Kern-Befehl `cancelOrder(tx, input, deps)` — eigener, protokollierter Storno-Pfad
+// Kern-Befehl `cancelOrder(tx, input, deps)` — eigener, protokollierter Storno-Pfad
 // (K3-T6/T13/T14). Recht am Merkmal „Zahlung erfasst" (received) bzw. „nur Inhaber" (Endzustand);
 // Storno aus Endzustand nur bis zum Tagesabschluss (`business_day_closings` wird nur gelesen). Echte
 // Bestellung aus `createOrder`, Uhr hereingereicht.
@@ -23,8 +23,7 @@ import { seedTenant } from '../../db/test/helpers/seed.js';
 // Tagesabschluss gilt fuer den ganzen Tag — ein geteilter Tenant wuerde die Tests ueber den Abschluss
 // hinweg koppeln. Eigene Tenants halten sie unabhaengig (und pruefen nebenbei die Mandantentrennung).
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const OWNER = 'user:0a11ce00-0000-4000-8000-000000000020';
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-000000000021';
 
@@ -33,46 +32,34 @@ interface EventRow {
   readonly payload: Record<string, unknown> | null;
 }
 
-interface Ctx {
-  readonly tenantId: string;
-  readonly itemId: string;
-  readonly variantId: string;
-}
+type Ctx = OrderableTenant;
 
 describe('cancelOrder — rights, day-close boundary and reklamation', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function freshContext(label: string): Promise<Ctx> {
-    const tenant = await seedTenant(migrator, { name: `Test-Pizzeria ${label} (erfunden)` });
-    const tree = await seedMenuTree(migrator, tenant.id);
-    const { itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId);
-    return { tenantId: tenant.id, itemId, variantId };
+  function freshContext(label: string): Promise<Ctx> {
+    return seedOrderableTenant(migrator, label);
   }
 
-  async function makeReceivedOrder(ctx: Ctx): Promise<string> {
-    const result = await withTenant<CreateOrderResult>(ctx.tenantId, (tx) =>
-      createOrder(
-        tx,
-        {
-          order_type: 'takeaway',
-          channel: 'manual',
-          actor: ANNAHME,
-          idempotency_key: `can-${randomUUID()}`,
-          items: [{ item_id: ctx.itemId, variant_id: ctx.variantId, quantity: 1 }],
-        },
-        deps,
-      ),
+  function makeReceivedOrder(ctx: Ctx): Promise<string> {
+    return createReceivedOrder(
+      {
+        tenantId: ctx.tenantId,
+        itemId: ctx.itemId,
+        variantId: ctx.variantId,
+        actor: ANNAHME,
+        keyPrefix: 'can',
+      },
+      deps,
     );
-    if (!result.ok) throw new Error(`setup createOrder failed: ${result.error}`);
-    return result.order_id;
   }
 
   async function makeDeliveredOrder(ctx: Ctx): Promise<string> {
@@ -87,7 +74,7 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
     return orderId;
   }
 
-  // Kassiert die Bestellung (→ handed_over + append-only order_collections). Seit B3 ist „bezahlt" =
+  // Kassiert die Bestellung (→ handed_over + append-only order_collections). „Bezahlt" heisst
   // „kassiert"; der Zahlungsstand wird daraus abgeleitet (ADR 0023 Punkt 2/8).
   async function makeCollectedOrder(ctx: Ctx): Promise<string> {
     const orderId = await makeReceivedOrder(ctx);
@@ -181,7 +168,7 @@ describe('cancelOrder — rights, day-close boundary and reklamation', () => {
     expect(cancelled?.payload).toMatchObject({ from: 'received', reason_code: 'kunde_abgesagt' });
   });
 
-  // REFORMULIERT (B3, ADR 0023 Punkt 8): „received mit erfasster Zahlung" ist nicht mehr darstellbar —
+  // ADR 0023 Punkt 8: „received mit erfasster Zahlung" ist nicht darstellbar —
   // eine Kassierung fuehrt die Bestellung nach `handed_over` (der Zahlungsstand wird aus
   // `order_collections` abgeleitet, nicht als Flag geglaubt). Das Storno-Recht „nach Zahlung" wird
   // daher an der kassierten, also `handed_over`-Bestellung geprueft.

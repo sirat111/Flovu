@@ -1,26 +1,30 @@
-import { createOrder, includedTax, type CreateOrderResult } from '@fluvo/core';
+import { createOrder, includedTax } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedCategory,
   seedItem,
   seedMenu,
   seedOption,
   seedOptionVariantPrice,
   seedVariant,
-} from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
 // FA-01-T22: „kleine Pizza mit extra Zwiebeln". `createOrder` loest den Aufpreis der GEWAEHLTEN Groesse
 // auf (klein ≠ gross), friert ihn in `order_items.options_snapshot` ({name, surcharge_cents}) ein und
 // rechnet `line_total = (unit_price + Σ surcharge) × quantity`, Steuer auf den Zeilenbetrag mit dem Satz
-// des Artikels. Uhr/ID hereingereicht; `withTenant` ruft der Aufrufer. ROT aus dem richtigen Grund,
-// solange Schema (`option_ids`)/Tabellen/Options-Logik fehlen (Phase 3).
+// des Artikels. Uhr/ID hereingereicht; `withTenant` ruft der Aufrufer.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 interface ItemRow {
   readonly variant_name_snapshot: string | null;
@@ -31,7 +35,7 @@ interface ItemRow {
 }
 
 describe('createOrder — options (FA-01-T22: surcharge of the chosen size, frozen)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantSmall: string;
@@ -39,7 +43,7 @@ describe('createOrder — options (FA-01-T22: surcharge of the chosen size, froz
   let optionId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const menuId = await seedMenu(migrator, tenant.id);
     const categoryId = await seedCategory(migrator, tenant.id, menuId);
@@ -73,7 +77,7 @@ describe('createOrder — options (FA-01-T22: surcharge of the chosen size, froz
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function itemRow(orderId: string): Promise<ItemRow | undefined> {
@@ -102,8 +106,7 @@ describe('createOrder — options (FA-01-T22: surcharge of the chosen size, froz
   }
 
   it('creates a received order with the small-size surcharge in line_total and a frozen snapshot', async () => {
-    // option_ids wird ueber eine Variable gereicht (strukturelle Zuweisung) — das Schema nimmt es erst
-    // in Phase 3 an; bis dahin lehnt createOrder mit invalid_input ab (rot).
+    // option_ids wird ueber eine Variable gereicht (strukturelle Zuweisung).
     const items = [
       { item_id: itemId, variant_id: variantSmall, quantity: 2, option_ids: [optionId] },
     ];

@@ -7,7 +7,7 @@
 
 ## Anlass
 
-Bei der Einzeldurchsicht von FA-14 (Internet fällt im Laden aus) sind zwei Fragen aufgeschlagen, die das Briefing so nicht beantwortet (Mitschrift `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`, Runden 45 und 46):
+Bei der Einzeldurchsicht von FA-14 (Internet fällt im Laden aus) sind zwei Fragen aufgeschlagen, die das Briefing so nicht beantwortet (Mitschrift `docs/archiv/_gespraechsnotizen-K1.md`, Runden 45 und 46):
 
 - **Befund Jarvis (Runde 45):** Ein Internetausfall **im Laden** stoppt die KI **nicht** — sie läuft in der Cloud, die Rufumleitung im Telefonnetz. Ohne Gegenmaßnahme nähme die KI weiter Bestellungen an, während Annahme-Tablet und Drucker (CloudPRNT braucht Internet) nichts davon sehen. Die Annahme aus Briefing §5.4 und dem FA-14-Entwurf „das Telefon klingelt normal durch" / „KI-Telefonie ruht" ist damit falsch.
 - **Runde 46:** Wie arbeitet das Personal beim Ausfall praktisch — am Tablet in der Offline-Warteschlange ([FEST 18], §5.5) oder ganz auf Papier? Und werden die auf Papier angenommenen Bestellungen samt Bargeld nachgetragen?

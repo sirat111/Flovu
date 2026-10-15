@@ -1,26 +1,30 @@
-import { createOrder, type CreateOrderResult } from '@fluvo/core';
+import { createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedCategory,
   seedItem,
   seedMenu,
   seedOption,
   seedOptionVariantPrice,
   seedVariant,
-} from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
 // Mandantentrennung ueber den Kern-Befehl mit Extras (Pflicht, Skill fluvo-multi-tenant): Eine
 // `option_id` eines FREMDEN Tenants ist wie unbekannt (RLS) → `not_found`, und es wird NICHTS
-// geschrieben — weder bei A noch bei B. Zwei Tenants, je eigene Karte/Extras. ROT aus dem richtigen
-// Grund, solange Schema/Tabellen/Options-Logik fehlen (Phase 3).
+// geschrieben — weder bei A noch bei B. Zwei Tenants, je eigene Karte/Extras.
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 interface Side {
   readonly itemId: string;
@@ -29,7 +33,7 @@ interface Side {
 }
 
 describe("createOrder — option tenant isolation (A cannot use B's option)", () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantA: SeededTenant;
   let tenantB: SeededTenant;
   let sideA: Side;
@@ -63,7 +67,7 @@ describe("createOrder — option tenant isolation (A cannot use B's option)", ()
   }
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Pizzeria B (erfunden)' });
     sideA = await seedSide(tenantA.id);
@@ -71,7 +75,7 @@ describe("createOrder — option tenant isolation (A cannot use B's option)", ()
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it("A ordering its item with B's option_id yields not_found and writes nothing for either tenant", async () => {

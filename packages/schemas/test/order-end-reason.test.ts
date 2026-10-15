@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-// AP-022, Plan B1 / architect-Entscheidung 5, K3/Runde 56+57: Feste Grundlisten als Zod-Literal-
+// K3: Feste Grundlisten als Zod-Literal-
 // Union — eine fuer `ended_unpaid`, eine fuer `cancelled`. Zusaetzlich je ein `…ReasonCodeSchema`,
 // das NEBEN der festen Liste auch die Verweisform `tenant_end_reason:<uuid>` akzeptiert (Vorsorge
 // fuer eigene Gruende je Restaurant, Tabelle folgt spaeter — K3-T20). Im Ereignis steht nur ein Code,
-// nie Freitext. Rot aus dem richtigen Grund, solange `@fluvo/schemas` diese Schemas nicht exportiert.
+// nie Freitext.
 import {
   CancelReasonCodeSchema,
   CancelReasonSchema,

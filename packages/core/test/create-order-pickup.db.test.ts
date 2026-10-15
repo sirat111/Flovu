@@ -1,21 +1,28 @@
-import { createOrder, type CreateOrderResult } from '@fluvo/core';
+import { createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
 // Dünnster Durchstich: `createOrder` legt eine Abholbestellung an (FA-01-T9 Anruf/voice, FA-05-T4 von
 // Hand/manual). Kanalneutral (Regel 3): voice und manual verzweigen NICHT in der Logik — nur `channel`
 // im Datensatz unterscheidet. Status `received`, Positionen mit eingefrorenem Text/Preis, keine
 // Liefergebuehr. Uhr/ID hereingereicht (ADR 0020), `withTenant` ruft der Aufrufer. Lesen zur
-// Verifikation als Eigentuemer unter Tenant-Kontext. Rot aus dem richtigen Grund, solange
-// `createOrder`/die Bestell-Tabellen fehlen (Phase 3).
+// Verifikation als Eigentuemer unter Tenant-Kontext.
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 interface OrderRow {
   readonly order_type: string;
@@ -33,13 +40,13 @@ interface ItemRow {
 }
 
 describe('createOrder — pickup (FA-01-T9 voice, FA-05-T4 manual)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     const item = await seedOrderableItem(migrator, tenant.id, tree.categoryId, { priceCents: 795 });
@@ -48,7 +55,7 @@ describe('createOrder — pickup (FA-01-T9 voice, FA-05-T4 manual)', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function orderRow(orderId: string): Promise<OrderRow | undefined> {

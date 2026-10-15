@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-// apps/api Gesundheitsendpunkt. Rot, solange apps/api/src/app.ts (buildApp) fehlt:
-// der Import ist nicht aufloesbar. Getestet wird ueber fastify.inject, ohne Netz.
+// apps/api Gesundheitsendpunkt. Getestet wird ueber fastify.inject, ohne Netz.
 import { buildApp } from '../src/app.js';
 
 describe('apps/api /health', () => {

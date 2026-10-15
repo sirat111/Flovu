@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 // Kein stiller Rückfall auf die Test-DB (security.md: Umgebung einmal beim Start mit Zod prüfen).
 // `resolvePoolConfig` nimmt eine Umgebung als Argument (testbar, unabhängig von der echten Prozess-
 // umgebung). Defaults NUR mit Testkennzeichen (VITEST / NODE_ENV=test); sonst müssen Werte da sein.
-// Rot zuerst, solange `resolvePoolConfig` nicht existiert.
 import { resolvePoolConfig } from '../src/pool.js';
 
 describe('resolvePoolConfig', () => {

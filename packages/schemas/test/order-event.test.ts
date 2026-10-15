@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer das OrderEvent-Schema (AP-017). Die Zod-Union ist der Grenzschutz fuer
-// die Ereignisart: im Umfang dieser Scheibe nur `order.created` (mit Bestellbezug) und
-// `consent.recorded` (ohne Bestellbezug). Unbekannte Arten werden abgelehnt (architect-Entscheidung 3).
-// Der Akteur ist eine reine ID. Rot aus dem richtigen Grund, solange `@fluvo/schemas` kein
-// `OrderEventInputSchema` / `OrderEventTypeSchema` exportiert (Phase 3).
+// Verhaltenstest fuer das OrderEvent-Schema. Die Zod-Union ist der Grenzschutz fuer die
+// Ereignisart, hier am Beispiel `order.created` (mit Bestellbezug) und `consent.recorded` (ohne
+// Bestellbezug). Unbekannte Arten werden abgelehnt. Der Akteur ist eine reine ID.
 import { OrderEventInputSchema, OrderEventTypeSchema } from '@fluvo/schemas';
 
 // Erfundene, erkennbar unechte IDs.
@@ -59,11 +57,10 @@ describe('OrderEventInputSchema', () => {
   });
 });
 
-// AP-023, Plan B1: Die `OrderEventType`-Union waechst um die zwei Aenderungs-Ereignisse (FA-11, K3,
-// K5, ADR 0022): `order.amended` (jede Aenderung = neue Fassung, von/nach-Summe im Payload) und
-// `order.reprint_decision` (die protokollierte Nachdruck-Wahl, FA-11 Runde 64). ROT AUS DEM RICHTIGEN
-// GRUND, solange die Union diese Arten nicht kennt — Phase 3 fuegt sie in order-event.ts hinzu.
-describe('OrderEventTypeSchema — AP-023 amend events', () => {
+// Die `OrderEventType`-Union kennt die zwei Aenderungs-Ereignisse (FA-11, K3, K5, ADR 0022):
+// `order.amended` (jede Aenderung = neue Fassung, von/nach-Summe im Payload) und
+// `order.reprint_decision` (die protokollierte Nachdruck-Wahl, FA-11).
+describe('OrderEventTypeSchema — amend events', () => {
   it('accepts order.amended', () => {
     expect(OrderEventTypeSchema.safeParse('order.amended').success).toBe(true);
   });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer das EventDispatch-Schema (AP-017). Bildet eine Zeile der Tabelle event_dispatch
+// Verhaltenstest fuer das EventDispatch-Schema. Bildet eine Zeile der Tabelle event_dispatch
 // ab (K5 DB 2.3): tenant_id, event_id, status, dispatched_at. Diskriminierte Union ueber `status`:
 // `pending` ohne dispatched_at, `dispatched` mit Pflicht-dispatched_at. `.strict`: keine unbekannten
-// Felder. Rot zuerst fuer die neuen Grenzen (tenant_id Pflicht, dispatched_at an Status gekoppelt, strict).
+// Felder. Geprueft werden diese Grenzen: tenant_id Pflicht, dispatched_at an Status gekoppelt, strict.
 import { EventDispatchSchema, EventDispatchStatusSchema } from '@fluvo/schemas';
 
 // Erfundene, erkennbar unechte IDs.

@@ -6,27 +6,12 @@ import {
   type OrderEventType,
   type OrderStatus,
 } from '@fluvo/schemas';
+import { assertAffected, assertRecorded, TENANT } from './sql-helpers.js';
 
-// Gemeinsamer Schreibweg der Zustandsmaschine (AP-022, Plan B4): den Bestellstatus VORWAERTS setzen
-// und in DERSELBEN Transaktion genau ein Ereignis ins append-only Log schreiben. Von `advanceOrder`
-// und `cancelOrder` genutzt. Die Entscheidung (welcher Uebergang, welches Recht, welcher Grund) faellt
-// im jeweiligen Befehl; hier steht nur das bedingte UPDATE + die Nebenwirkungen.
-//
-// Die Bestellzeile ist vom Aufrufer bereits mit `select … for update` gesperrt; das UPDATE ist
-// bedingt (`where status = <from>`) als Tiefenverteidigung. 0 betroffene Zeilen trotz gehaltener
-// Sperre = verletzte Invariante → laut werfen (kein stilles Nichtstun).
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
-
-function rowCountOf(res: { readonly rowCount?: number | null }): number {
-  return res.rowCount ?? 0;
-}
-
-function assertAffected(count: number): void {
-  if (count === 0) {
-    throw new Error('Statuswechsel trotz Zeilensperre ohne Wirkung (Invariante verletzt)');
-  }
-}
+// Gemeinsamer Schreibweg der Zustandsmaschine: Status setzen und in derselben Transaktion genau ein
+// Ereignis schreiben, damit Kopf und Audit-Trail nie auseinanderlaufen. Die Entscheidung ueber Uebergang,
+// Recht und Grund faellt im jeweiligen Befehl. Der Aufrufer haelt bereits die Zeilensperre; das
+// bedingte UPDATE ist Tiefenverteidigung.
 
 export interface TransitionWrite {
   readonly orderId: string;
@@ -34,16 +19,13 @@ export interface TransitionWrite {
   readonly to: OrderStatus;
   readonly eventType: OrderEventType;
   readonly actor: Actor;
-  // Feste Kategorie (Basis-Grund) — steht im Ereignis als `reason_code`, nie Freitext. Eng typisiert,
-  // damit die Verengung aus den Befehlen bis zum Schreibweg traegt (kein beliebiger String).
+  // Eng typisiert, damit kein beliebiger String als Grund ins Ereignis gelangt.
   readonly reasonCode?: EndedUnpaidReason | CancelReason;
-  // Eigener Freitext (nur bei `sonstiges`, Klasse a) — wird GETRENNT in order_customer_details
-  // gespeichert, NIE in den Ereignis-Payload (security.md, [FEST 8]).
+  // Freitext ist Personendatum der Klasse a: er wird getrennt in order_customer_details gespeichert,
+  // nie im Ereignis.
   readonly note?: string;
   readonly idempotencyKey?: string;
-  // Zusaetzliche, PERSONENFREIE Payload-Felder des Uebergangs (z. B. bei `order.handed_over` die
-  // kassierten Betraege + `collected_late` + tatsaechliche/erfasste Zeit, FA-15). Nur IDs/Betraege/
-  // Zeiten/Flags — nie Name/Adresse/Freitext. Wird in den Ereignis-Payload gemischt.
+  // Wird in den Payload gemischt, muss also personenfrei sein: nur IDs, Betraege, Zeiten, Flags.
   readonly extraPayload?: Record<string, unknown>;
 }
 
@@ -51,9 +33,9 @@ export async function writeTransition(tx: Tx, w: TransitionWrite): Promise<void>
   const upd = await tx.execute(
     sql`update orders set status = ${w.to} where id = ${w.orderId} and status = ${w.from}`,
   );
-  assertAffected(rowCountOf(upd));
+  assertAffected(upd, 'Statuswechsel trotz Zeilensperre ohne Wirkung (Invariante verletzt)');
 
-  // Freitext getrennt ablegen (Upsert: Mitnehmen ohne Angaben hat keine Kundendaten-Zeile → anlegen).
+  // Upsert, weil z. B. Mitnehmen ohne Angaben noch keine Kundendaten-Zeile hat.
   if (w.note !== undefined) {
     await tx.execute(sql`
       insert into order_customer_details (order_id, tenant_id, end_reason_note)
@@ -62,7 +44,6 @@ export async function writeTransition(tx: Tx, w: TransitionWrite): Promise<void>
     `);
   }
 
-  // Genau ein Ereignis, Payload personenfrei: nur from/to und (bei End-/Storno) die Grund-Kategorie.
   const event = await appendOrderEvent(tx, {
     type: w.eventType,
     order_id: w.orderId,
@@ -75,11 +56,7 @@ export async function writeTransition(tx: Tx, w: TransitionWrite): Promise<void>
     },
     ...(w.idempotencyKey !== undefined ? { idempotency_key: w.idempotencyKey } : {}),
   });
-  // Der Status wurde gerade tatsaechlich geaendert (assertAffected oben) → es MUSS ein neues Ereignis
-  // sein. Ein `already_recorded` hiesse: der Kopf wandert, der Trail aber nicht — Kopf und Protokoll
-  // liefen still auseinander. Das ist eine verletzte Invariante → laut werfen (symmetrisch zu
-  // assertAffected), ohne Personendaten in der Meldung.
-  if (event.status !== 'recorded') {
-    throw new Error('Statuswechsel ohne neues Ereignis (already_recorded trotz Aenderung)');
-  }
+  // Der Status wurde gerade geaendert, also muss das Ereignis neu sein. Ein `already_recorded` hiesse,
+  // Kopf und Protokoll liefen still auseinander.
+  assertRecorded(event, 'Statuswechsel ohne neues Ereignis (already_recorded trotz Aenderung)');
 }

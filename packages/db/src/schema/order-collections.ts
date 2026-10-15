@@ -14,13 +14,9 @@ import { orders } from './orders.js';
 import { staffShifts } from './staff-shifts.js';
 import { tenants } from './tenants.js';
 
-// Kassierung am Tresen (AP-024, K5, FA-15, ADR 0023 Punkt 1). Append-only Kassendaten ([FEST 7]):
-// EINE Zeile je Bestellung (`unique (tenant_id, order_id)` — eine Kassierung je Bestellung im Piloten),
-// bar und/oder Gutschein getrennt. `collected_at` = erfasste Zeit (Uhr), `occurred_at` = tatsaechliche
-// Zeit (weicht nur beim Nachtrag nach Ausfall ab, `collected_late`). `collected_by` ist eine reine ID.
-// Zusammengesetzte Fremdschluessel `(tenant_id, order_id)` → orders und `(tenant_id, shift_id)` →
-// staff_shifts: nie auf einen fremden Tenant. Laufzeitrolle NUR SELECT/INSERT (Grants/RLS/Policy setzt
-// die AP-024-Migration von Hand).
+// Kassierung am Tresen (ADR 0023): append-only Kassendaten, Laufzeitrolle nur SELECT/INSERT.
+// `collected_at` = erfasste Zeit, `occurred_at` = tatsaechliche Zeit; beide weichen nur beim Nachtrag
+// nach einem Ausfall ab (`collected_late`).
 export const orderCollections = pgTable(
   'order_collections',
   {
@@ -42,9 +38,8 @@ export const orderCollections = pgTable(
       columns: [t.tenantId, t.shiftId],
       foreignColumns: [staffShifts.tenantId, staffShifts.id],
     }),
-    // Eine Kassierung je Bestellung (Piloten-Regel).
     unique('order_collections_tenant_order_uq').on(t.tenantId, t.orderId),
-    // Soll-Summe je Schicht (settleShift) — Lese-Pfad `where shift_id = …` (Review 6).
+    // Soll-Summe je Schicht beim Abschluss.
     index('order_collections_tenant_shift_idx').on(t.tenantId, t.shiftId),
     check('order_collections_cash_cents_ck', sql`cash_cents >= 0`),
     check('order_collections_voucher_cents_ck', sql`voucher_cents >= 0`),

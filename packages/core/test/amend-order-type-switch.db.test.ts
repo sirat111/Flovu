@@ -1,24 +1,24 @@
-import {
-  amendOrder,
-  beginShift,
-  createOrder,
-  recordCollection,
-  type BeginShiftResult,
-  type CreateOrderResult,
-} from '@fluvo/core';
+import { amendOrder, beginShift, createOrder, recordCollection } from '@fluvo/core';
+import type { BeginShiftResult, CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedOpeningHours,
-} from '../../db/test/helpers/seed-delivery.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-023, Plan B5 (FA-11-T15/T16/T26, K3-T9/T10): Bestellartwechsel. Der Server rechnet Zone,
+// FA-11-T15/T16/T26, K3-T9/T10: Bestellartwechsel. Der Server rechnet Zone,
 // Liefergebuehr und Mindestbestellwert neu und legt eine neue Fassung an — KEIN Statuswechsel.
 //  - Lieferung → Abholung: Gebuehr entfaellt (total == subtotal), neue Fassung auch ohne
 //    Positionsaenderung (ADR 0022 Punkt 8).
@@ -27,11 +27,9 @@ import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
 //  - Abholung → Lieferung ausserhalb aller Zonen: `outside_delivery_area`, nichts geschrieben.
 //  - Wechsel nach erfasster Zahlung: `not_amendable`.
 //
-// ROT AUS DEM RICHTIGEN GRUND, solange `amendOrder` ein Stub ist (wirft „not implemented").
-// 2026-10-06 ist Dienstag (weekday 2); FIXED_NOW = 12:00 Europe/Berlin liegt im Fenster 11:00–22:00.
+// 2026-10-06 ist Dienstag (weekday 2); TUESDAY_NOON_BERLIN = 12:00 Europe/Berlin liegt im Fenster 11:00–22:00.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-000000000028';
 const PRICE = 1500; // Warenwert erreicht den Mindestbestellwert (1500) der Zone
 const FEE = 250;
@@ -59,14 +57,14 @@ interface DetailsRow {
 }
 
 describe('amendOrder — order-type switch recomputes delivery terms, no status change', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
   let zoneId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -86,7 +84,7 @@ describe('amendOrder — order-type switch recomputes delivery terms, no status 
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function makePickup(): Promise<string> {
@@ -249,7 +247,7 @@ describe('amendOrder — order-type switch recomputes delivery terms, no status 
     expect(await amendedPayloads(orderId)).toHaveLength(0);
   });
 
-  // REFORMULIERT (B3, ADR 0023 Punkt 8): „erfasste Zahlung in received" ist nicht mehr darstellbar —
+  // ADR 0023 Punkt 8: „erfasste Zahlung in received" ist nicht darstellbar —
   // eine Kassierung fuehrt die Bestellung nach `handed_over`. K3-T10 „Bestellartwechsel nach Zahlung
   // abgelehnt" wird daher ueber eine echte Kassierung geprueft (→ handed_over → not_amendable).
   it('K3-T10/FA-11-T26: switching order type after a recorded collection (handed_over) is rejected (not_amendable)', async () => {

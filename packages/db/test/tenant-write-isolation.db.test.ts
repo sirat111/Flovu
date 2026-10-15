@@ -8,7 +8,7 @@ import { withTenant } from '@fluvo/db';
 import { sql } from 'drizzle-orm';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import {
   seedEventDispatch,
   seedOrder,
@@ -20,7 +20,7 @@ import {
 // Zwei-Tenant-Schreibtests als Laufzeitrolle `fluvo_app` ueber den Produktions-`withTenant`
 // (Skill fluvo-multi-tenant, Schritte 3 und 5): Schreiben auf einen fremden Tenant schlaegt fehl
 // bzw. trifft keine Zeile; und ueber eine einzige Pool-Verbindung laeuft der Tenant-Kontext nicht
-// ueber. Verifiziert bestehendes RLS-/withTenant-Verhalten (gruen von Anfang an).
+// ueber.
 
 const EVENTS_TABLE = 'order_events';
 
@@ -31,7 +31,7 @@ describe('tenant write isolation via withTenant (fluvo_app)', () => {
   let eventIdB: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     eventIdB = await seedOrderEvent(migrator, tenantB.id, {
@@ -43,7 +43,7 @@ describe('tenant write isolation via withTenant (fluvo_app)', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function countEventsOf(tenantId: string): Promise<number> {
@@ -95,7 +95,7 @@ describe('tenant write isolation via withTenant (fluvo_app)', () => {
   it('does not overflow the tenant context across A and B over a single pooled connection', async () => {
     const orderA = randomOrder();
     const orderB = randomOrder();
-    // Echte Bestellungen je Tenant (FK order_events → orders, AP-022); Verhalten unveraendert.
+    // Echte Bestellungen je Tenant (FK order_events → orders).
     await seedOrder(migrator, tenantA.id, orderA);
     await seedOrder(migrator, tenantB.id, orderB);
     await withTenant(tenantA.id, (tx) =>

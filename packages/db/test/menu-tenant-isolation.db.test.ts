@@ -1,19 +1,13 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedCategory, seedItem, seedMenu, seedVariant } from './helpers/seed-menu.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// Zwei-Tenant-Test je neuer Karten-Tabelle (Pflicht, Skill fluvo-multi-tenant) gegen echtes
+// Zwei-Tenant-Test je Karten-Tabelle (Pflicht, Skill fluvo-multi-tenant) gegen echtes
 // PostgreSQL als `fluvo_app`: A sieht nie Daten von B — Lesen UND Schreiben. Zusaetzlich schuetzt
 // der zusammengesetzte Fremdschluessel `(tenant_id, category_id)`, dass ein Artikel nie auf die
-// Kategorie eines FREMDEN Tenants zeigen kann. Rot aus dem richtigen Grund, solange Migration 0001
-// die Tabellen/RLS/FKs nicht angelegt hat.
+// Kategorie eines FREMDEN Tenants zeigen kann.
 
 interface SeededMenuTree {
   readonly menuId: string;
@@ -41,8 +35,8 @@ describe('menu tenant isolation via RLS (fluvo_app)', () => {
   }
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     treeA = await seedTree(tenantA.id);
@@ -50,8 +44,8 @@ describe('menu tenant isolation via RLS (fluvo_app)', () => {
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it.each(TABLES)('tenant A reads only its own rows of %s, never B', async (table) => {

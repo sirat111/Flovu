@@ -2,12 +2,9 @@ import { foreignKey, index, integer, pgTable, text, unique, uuid } from 'drizzle
 import { menuItems } from './menu-items.js';
 import { tenants } from './tenants.js';
 
-// Groessen/Varianten je Artikel (AP-018, K5). Der Preis des Artikels in dieser Groesse als Ganzzahl
-// in Cent (`price_cents`). Jeder Artikel hat mind. eine Variante (ohne Groesse genau eine
-// Standardvariante) — der Kern setzt die Invariante beim Speichern durch. Zusammengesetzter
-// Fremdschluessel `(tenant_id, item_id)` auf `menu_items(tenant_id, id)`. RLS/Grants: Migration 0001.
-// Der Unique `(tenant_id, item_id, id)` (AP-021, Migration 0004 — AP-018-Luecke) ist das Ziel des
-// dreispaltigen Fremdschluessels aus `menu_option_variant_prices` (Aufpreis an Groesse UND Artikel).
+// Groessen je Artikel; hier liegt der Preis. Jeder Artikel hat mindestens eine Variante — die
+// Invariante setzt der Kern durch. Der Unique `(tenant_id, item_id, id)` ist Ziel des dreispaltigen
+// Fremdschluessels aus `menu_option_variant_prices`.
 export const menuItemVariants = pgTable(
   'menu_item_variants',
   {

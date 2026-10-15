@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-// Datenformen der Oeffnungszeiten und der datierten Ausnahmen (AP-020, Plan B1; K5 `opening_hours`,
-// `closures`, FA-18 Runde 61). `tenant_id` ist eine reine DB-Spalte und steht hier NICHT; `.strict()`
-// lehnt unbekannte Felder ab. Rot aus dem richtigen Grund, solange die Schemas fehlen (Phase 3).
+// Datenformen der Oeffnungszeiten und der datierten Ausnahmen (K5 `opening_hours`, `closures`,
+// FA-18). `tenant_id` ist eine reine DB-Spalte und steht hier NICHT; `.strict()` lehnt unbekannte
+// Felder ab.
 import { OpeningHoursSchema, ClosureSchema } from '@fluvo/schemas';
 
 const WINDOW = {
@@ -30,7 +30,7 @@ describe('OpeningHoursSchema', () => {
     expect(OpeningHoursSchema.safeParse({ ...WINDOW, weekday: 2.5 }).success).toBe(false);
   });
 
-  it('accepts a window that crosses midnight (close_time < open_time, FA-18 Runde 61)', () => {
+  it('accepts a window that crosses midnight (close_time < open_time, FA-18)', () => {
     // Fr 17:00–02:00: die Form erlaubt es; die „ueber Mitternacht"-Bedeutung liegt in isOpenAt.
     expect(
       OpeningHoursSchema.safeParse({
@@ -61,8 +61,7 @@ describe('ClosureSchema', () => {
     expect(ClosureSchema.safeParse(CLOSURE).success).toBe(true);
   });
 
-  // Anforderung geändert (Prüfrunde 1 AP-020): `sonderzeit` braucht beide Zeiten (diskriminierte
-  // Union), die drei Ganztags-Arten bleiben ohne.
+  // `sonderzeit` braucht beide Zeiten (diskriminierte Union), die drei Ganztags-Arten bleiben ohne.
   it('accepts all four kinds', () => {
     for (const kind of ['ruhetag', 'urlaub', 'feiertag'] as const) {
       expect(ClosureSchema.safeParse({ ...CLOSURE, kind }).success).toBe(true);
@@ -97,13 +96,12 @@ describe('ClosureSchema', () => {
   });
 });
 
-// Nachbesserung Phase 2: `special_open`/`special_close` sind AN DIE ART gekoppelt. Eine flache Form,
-// die beide Zeiten unabhaengig von `kind` nullable laesst, nimmt unvollstaendige/widerspruechliche
-// Saetze an. Die Form soll eine DISKRIMINIERTE UNION auf `kind` sein: `sonderzeit` BRAUCHT beide
-// Zeiten; `ruhetag|urlaub|feiertag` DUERFEN keine haben. Verlangt geaendertes Verhalten → die beiden
-// Ablehnungen muessen zuerst rot sein; die beiden Zulassungen belegen die gueltigen Formen.
+// `special_open`/`special_close` sind AN DIE ART gekoppelt. Eine flache Form, die beide Zeiten
+// unabhaengig von `kind` nullable laesst, naehme unvollstaendige/widerspruechliche Saetze an. Die Form
+// ist deshalb eine DISKRIMINIERTE UNION auf `kind`: `sonderzeit` BRAUCHT beide Zeiten;
+// `ruhetag|urlaub|feiertag` DUERFEN keine haben. Die beiden Zulassungen belegen die gueltigen Formen.
 describe('ClosureSchema — special times are coupled to kind (discriminated union)', () => {
-  it('rejects a sonderzeit WITHOUT special_open/special_close (ROT bis Union)', () => {
+  it('rejects a sonderzeit WITHOUT special_open/special_close', () => {
     expect(
       ClosureSchema.safeParse({
         ...CLOSURE,
@@ -114,7 +112,7 @@ describe('ClosureSchema — special times are coupled to kind (discriminated uni
     ).toBe(false);
   });
 
-  it('rejects a ruhetag WITH special times set (ROT bis Union)', () => {
+  it('rejects a ruhetag WITH special times set', () => {
     expect(
       ClosureSchema.safeParse({
         ...CLOSURE,

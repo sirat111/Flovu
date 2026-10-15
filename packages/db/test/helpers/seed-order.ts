@@ -1,16 +1,13 @@
 import type { Client } from 'pg';
 import { runAsTenant } from './db-clients.js';
 import { seedCategory, seedItem, seedMenu, seedVariant } from './seed-menu.js';
+import { seedTenant } from './seed.js';
 
-// Test-Seeds fuer den Bestell-Durchstich (AP-019), aufbauend auf den Karten-Seeds (seed-menu.ts).
-// Alles als Eigentuemer-Rolle (`fluvo_migrator`) unter gesetztem Tenant-Kontext (`set_config`), so
-// dass RLS aktiv bleibt (FORCE gilt auch fuer den Eigentuemer). Erfundene, erkennbar unechte
-// Testdaten; keine Personendaten. `createOrder` selbst schreibt die Bestell-Zeilen — dieser Helper
-// legt nur die Karte an, gegen die `createOrder` prueft, und stellt Tenant-Einstellungen ein.
-//
-// In Phase 2 existieren weder die Bestell-Tabellen noch die neuen `tenants`-Spalten; die Aufrufe, die
-// sie brauchen (setRequireNameTakeaway), scheitern dann aus dem richtigen Grund (fehlende Spalte).
-// Die Karten-Seeds laufen gegen die bereits vorhandenen AP-018-Tabellen.
+// Test-Seeds fuer Bestellungen, aufbauend auf den Karten-Seeds (seed-menu.ts). Alles als
+// Eigentuemer-Rolle (`fluvo_migrator`) unter gesetztem Tenant-Kontext (`set_config`), so dass RLS
+// aktiv bleibt (FORCE gilt auch fuer den Eigentuemer). Erfundene, erkennbar unechte Testdaten; keine
+// Personendaten. `createOrder` selbst schreibt die Bestell-Zeilen — dieser Helper legt nur die Karte
+// an, gegen die `createOrder` prueft, und stellt Tenant-Einstellungen ein.
 
 export interface MenuTree {
   readonly menuId: string;
@@ -55,6 +52,38 @@ export async function seedOrderableItem(
     priceCents: overrides.priceCents ?? 795,
   });
   return { itemId, variantId };
+}
+
+export interface OrderableTenant {
+  readonly tenantId: string;
+  readonly itemId: string;
+  readonly variantId: string;
+}
+
+// Frischer Tenant mit Karte und einem bestellbaren Artikel — fuer Tests, die je Fall einen eigenen
+// Tenant brauchen, damit sich Zustaende (Schichten, Abschluesse) nicht gegenseitig beeinflussen.
+export async function seedOrderableTenant(
+  migrator: Client,
+  label: string,
+  itemOverrides: Parameters<typeof seedOrderableItem>[3] = {},
+): Promise<OrderableTenant> {
+  const tenant = await seedTenant(migrator, { name: `Test-Pizzeria ${label} (erfunden)` });
+  const tree = await seedMenuTree(migrator, tenant.id);
+  const { itemId, variantId } = await seedOrderableItem(
+    migrator,
+    tenant.id,
+    tree.categoryId,
+    itemOverrides,
+  );
+  return { tenantId: tenant.id, itemId, variantId };
+}
+
+// Anzahl der Bestellungen, die der Tenant unter RLS sieht.
+export async function countOrders(client: Client, tenantId: string): Promise<number> {
+  return runAsTenant(client, tenantId, async () => {
+    const res = await client.query<{ n: string }>(`select count(*)::text as n from orders`);
+    return Number(res.rows[0]?.n ?? '0');
+  });
 }
 
 // Stellt `tenants.require_name_takeaway` ein (Standard false). Fuer FA-05-T16: Pflichtname bei

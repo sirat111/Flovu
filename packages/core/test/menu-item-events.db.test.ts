@@ -2,13 +2,23 @@ import { archiveMenuItem, createMenuItem, setMenuItemAvailability } from '@fluvo
 import { withTenant } from '@fluvo/db';
 import { ActorSchema } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedCategory, seedItem, seedMenu, seedVariant } from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedCategory,
+  seedItem,
+  seedMenu,
+  seedVariant,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Karten-Aenderungen werden protokolliert (AP-018, architect-Entscheidung 3). Jeder Kern-Befehl
-// schreibt genau ein `menu_item.*`-Ereignis ins unveraenderliche Log. Diese Ereignisse haben KEINEN
-// Bestellbezug: `order_id` null → `seq` null (DB-Invariante CHECK, AP-017). Der `actor` ist eine
+// Karten-Aenderungen werden protokolliert. Jeder Kern-Befehl schreibt genau ein `menu_item.*`-Ereignis
+// ins unveraenderliche Log. Diese Ereignisse haben KEINEN Bestellbezug: `order_id` null → `seq` null
+// (DB-Invariante CHECK). Der `actor` ist eine
 // reine ID (kein Name, keine Personendaten).
 
 type CreateResult =
@@ -25,7 +35,6 @@ const OWNER_ID = '0a11ce00-0000-4000-8000-000000000001';
 const ANNAHME_ID = '0a22ce00-0000-4000-8000-000000000002';
 const ownerActor = `user:${OWNER_ID}`;
 const annahmeActor = `user:${ANNAHME_ID}`;
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
 
 const ITEM_ID = 'd0d0d0d0-0000-4000-8000-000000000021';
 const VARIANT_ID = 'd0d0d0d0-0000-4000-8000-000000000022';
@@ -33,7 +42,7 @@ const VARIANT_ID = 'd0d0d0d0-0000-4000-8000-000000000022';
 function makeDeps(ids: readonly string[]) {
   let i = 0;
   return {
-    now: () => FIXED_NOW,
+    now: () => TUESDAY_NOON_BERLIN,
     newId: () => {
       const id = ids[i++];
       if (id === undefined) throw new Error('id generator exhausted (erfunden)');
@@ -50,19 +59,19 @@ interface EventRow {
 }
 
 describe('menu_item.* events are logged without order binding and with an id actor', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let categoryId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const menuId = await seedMenu(migrator, tenant.id);
     categoryId = await seedCategory(migrator, tenant.id, menuId);
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function latestEvent(type: string): Promise<EventRow | undefined> {
@@ -115,7 +124,7 @@ describe('menu_item.* events are logged without order binding and with an id act
       archiveMenuItem(
         tx,
         { item_id: itemId, role: 'annahme', actor: annahmeActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     expectMenuEvent(await latestEvent('menu_item.archived'), annahmeActor);
@@ -128,7 +137,7 @@ describe('menu_item.* events are logged without order binding and with an id act
       setMenuItemAvailability(
         tx,
         { item_id: itemId, available: false, role: 'annahme', actor: annahmeActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     expectMenuEvent(await latestEvent('menu_item.availability_changed'), annahmeActor);

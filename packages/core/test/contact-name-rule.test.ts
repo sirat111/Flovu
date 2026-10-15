@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-// Reine Regel `requireContactName(orderType, requireNameTakeaway)` (AP-019, Plan B3, K5/FA-05
-// Runde 57): Bei Abholung ist der Name Pflicht; bei Mitnehmen nur, wenn die Restaurant-Einstellung
+// Reine Regel `requireContactName(orderType, requireNameTakeaway)` (K5/FA-05): Bei Abholung ist der Name Pflicht; bei Mitnehmen nur, wenn die Restaurant-Einstellung
 // `require_name_takeaway` aktiv ist (Standard aus). Bei Lieferung ist der Name ohnehin Pflicht
-// (Datenwoerterbuch `order_customer_details.contact_name`). Rot aus dem richtigen Grund, solange der
-// Export fehlt (Phase 3).
+// (Datenwoerterbuch `order_customer_details.contact_name`).
 import { requireContactName } from '@fluvo/core';
 
 describe('requireContactName', () => {

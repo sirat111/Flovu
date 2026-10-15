@@ -1,21 +1,27 @@
-import { amendOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import { amendOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { createReceivedOrder } from './helpers/received-order.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-023, Plan B4 (FA-11-T1/T11/T27, K3-T8): `amendOrder` aendert die Positionen einer offenen,
+// FA-11-T1/T11/T27, K3-T8: `amendOrder` aendert die Positionen einer offenen,
 // unbezahlten Bestellung. Der Server rechnet neu und legt FASSUNG 2 an — Fassung 1 bleibt unveraendert
 // erhalten (append-only), `orders.current_revision = 2`, `order_revisions` hat zwei Zeilen, Summe/Bon
 // nutzen Fassung 2. Genau ein `order.amended` mit from/to-Summe und from/to-Fassung, personenfrei.
 // KEIN Statuswechsel (bleibt `received`). Uhr/ID hereingereicht.
-//
-// ROT AUS DEM RICHTIGEN GRUND, solange `amendOrder` ein Stub ist (wirft „not implemented").
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-000000000023';
 const PRICE = 795;
 
@@ -30,13 +36,13 @@ interface ItemRow {
 }
 
 describe('amendOrder — positions create a new revision, revision 1 is kept (FA-11-T27, K3-T8)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -45,26 +51,22 @@ describe('amendOrder — positions create a new revision, revision 1 is kept (FA
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function makeReceivedOrder(): Promise<string> {
-    const result = await withTenant<CreateOrderResult>(tenant.id, (tx) =>
-      createOrder(
-        tx,
-        {
-          order_type: 'takeaway',
-          channel: 'manual',
-          actor: ANNAHME,
-          idempotency_key: `amend-pos-${randomUUID()}`,
-          items: [{ item_id: itemId, variant_id: variantId, quantity: 2 }],
-          note: 'ohne Zwiebeln (erfunden)',
-        },
-        deps,
-      ),
+  function makeReceivedOrder(): Promise<string> {
+    return createReceivedOrder(
+      {
+        tenantId: tenant.id,
+        itemId: itemId,
+        variantId: variantId,
+        actor: ANNAHME,
+        keyPrefix: 'amend-pos',
+        quantity: 2,
+        note: 'ohne Zwiebeln (erfunden)',
+      },
+      deps,
     );
-    if (!result.ok) throw new Error(`setup createOrder failed: ${result.error}`);
-    return result.order_id;
   }
 
   async function orderHead(orderId: string): Promise<{ status: string; current_revision: number }> {

@@ -1,10 +1,9 @@
 import { z } from 'zod';
 
-// Bestellstatus (K3, [FEST 4], ADR 0015 — reduzierte Kette des Piloten). String-Literal-Union aus dem
-// Schema, kein DB-ENUM: die Spalte ist `text` mit CHECK, per Migration erweiterbar. Die vollen
-// Zustaende (`in_kitchen`, `ready`, `out_for_delivery`, `settled`) werden spaeter ZWISCHEN `received`
-// und die Enden eingeschoben — deshalb haengen „offen"/„terminal" nicht an Einzelwerten, sondern
-// werden hier an EINER Stelle abgeleitet (fluvo-core-domain).
+// Reduzierte Statuskette des Piloten (ADR 0015). Kein DB-ENUM: die Spalte ist `text` mit CHECK, per
+// Migration erweiterbar. Weitere Zustaende (`in_kitchen`, `ready`, …) werden spaeter zwischen
+// `received` und die Enden eingeschoben; deshalb werden „offen" und „terminal" hier an einer Stelle
+// abgeleitet statt an Einzelwerten zu haengen.
 export const OrderStatusSchema = z.enum([
   'received',
   'delivered',

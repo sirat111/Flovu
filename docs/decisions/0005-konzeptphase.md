@@ -1,6 +1,6 @@
 # 0005 · Konzeptphase vor der Entwicklung, mit eigenem Konzept-Team
 
-- **Status:** angenommen
+- **Status:** ersetzt durch ADR 0014 (2026-09-23) — das Vorgehen „erst konzipieren, dann entwickeln" gilt nicht mehr; der Inhalt unten bleibt als Historie stehen
 - **Datum:** 2026-09-18
 - **Stufe:** [FEST] (Arbeitsweise)
 - **Entschieden von:** Sirat

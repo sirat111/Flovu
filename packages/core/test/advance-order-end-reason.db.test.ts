@@ -1,19 +1,25 @@
-import { advanceOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import { advanceOrder, createOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { createReceivedOrder } from './helpers/received-order.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-022, Plan B4: Pflichtgrund und Freitext bei `ended_unpaid` (K3-T4/T5). Der Grund ist Pflicht;
+// Pflichtgrund und Freitext bei `ended_unpaid` (K3-T4/T5). Der Grund ist Pflicht;
 // der Freitext (nur bei Kategorie `sonstiges`) wird GETRENNT in `order_customer_details.end_reason_note`
 // gespeichert und taucht NIE im Ereignis/Log auf (Teilstring-Pruefung). Echte Bestellung aus
-// `createOrder`, Uhr hereingereicht. Rot aus dem richtigen Grund, solange `@fluvo/core` advanceOrder
-// und Migration 0005 die Spalte end_reason_note nicht hat.
+// `createOrder`, Uhr hereingereicht.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const STAFF = 'user:0a11ce00-0000-4000-8000-000000000011';
 const NOTE = 'Kunde war nicht da (erfunden)';
 
@@ -23,40 +29,29 @@ interface EventRow {
 }
 
 describe('advanceOrder — ended_unpaid reason and separated free text', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   // Mitnehmen OHNE Kontaktangaben → createOrder legt KEINE order_customer_details-Zeile an. So prueft
   // T5, dass advanceOrder die Zeile bei Freitext per Upsert anlegt.
-  async function makeReceivedOrderWithoutDetails(): Promise<string> {
-    const result = await withTenant<CreateOrderResult>(tenant.id, (tx) =>
-      createOrder(
-        tx,
-        {
-          order_type: 'takeaway',
-          channel: 'manual',
-          actor: STAFF,
-          idempotency_key: `end-${randomUUID()}`,
-          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
-        },
-        deps,
-      ),
+  function makeReceivedOrderWithoutDetails(): Promise<string> {
+    return createReceivedOrder(
+      { tenantId: tenant.id, itemId: itemId, variantId: variantId, actor: STAFF, keyPrefix: 'end' },
+      deps,
     );
-    if (!result.ok) throw new Error(`setup createOrder failed: ${result.error}`);
-    return result.order_id;
   }
 
   async function statusOf(orderId: string): Promise<string> {
@@ -172,7 +167,7 @@ describe('advanceOrder — ended_unpaid reason and separated free text', () => {
         deps,
       ),
     );
-    // Schemawidrige Eingabe (note > 200) → invalid_input (wie bei createOrder seit AP-021).
+    // Schemawidrige Eingabe (note > 200) → invalid_input (wie bei createOrder).
     expect(result).toMatchObject({ ok: false, error: 'invalid_input' });
     expect(await statusOf(orderId)).toBe('received');
     expect((await eventsOf(orderId)).some((e) => e.type === 'order.ended_unpaid')).toBe(false);

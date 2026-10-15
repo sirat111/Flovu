@@ -15,11 +15,8 @@ import {
 import { menuCategories } from './menu-categories.js';
 import { tenants } from './tenants.js';
 
-// Gerichte (AP-018, K5). KEIN Preisfeld — der Preis liegt immer an der Variante (Runde 55, [FEST 9]).
-// `tax_rate`/`allergens` sind betriebliche Werte (Aenderung nur Inhaber, mit Protokoll; der
-// Grenzschutz der Werte ist die Zod-Union, die Spalte bleibt `text`/`jsonb`). `available` = „momentan
-// aus"; `archived_at` = „entfernt = archiviert" (null = aktiv). Zusammengesetzter Fremdschluessel
-// `(tenant_id, category_id)` auf `menu_categories(tenant_id, id)`. RLS/Grants setzt Migration 0001.
+// Gerichte. Bewusst kein Preisfeld: der Preis liegt immer an der Variante, damit es nur eine Wahrheit
+// gibt. `available` = momentan aus; `archived_at` = entfernt (Archiv statt Loeschen).
 export const menuItems = pgTable(
   'menu_items',
   {
@@ -43,9 +40,8 @@ export const menuItems = pgTable(
       foreignColumns: [menuCategories.tenantId, menuCategories.id],
     }),
     unique('menu_items_tenant_id_id_uq').on(t.tenantId, t.id),
-    // Tenant-fuehrender Index fuer die Abfrage je Rubrik (Karte lesen, Rubrik anzeigen).
     index('menu_items_tenant_category_idx').on(t.tenantId, t.categoryId),
-    // Tiefenverteidigung: nur die Piloten-Steuersaetze sind erlaubt (Grenzschutz bleibt die Zod-Union).
+    // Tiefenverteidigung hinter der Zod-Union.
     check('menu_items_tax_rate_ck', sql`tax_rate in ('standard', 'reduced')`),
   ],
 );

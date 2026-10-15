@@ -1,32 +1,26 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
-import {
-  connectOrFail,
-  newMigratorClient,
-  runAsTenant,
-} from '../../../packages/db/test/helpers/db-clients.js';
+import { connectMigrator, closeQuietly, type DbClient, runAsTenant } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 
-// AP-026, Plan B5 · `POST /shifts` → beginShift. `user_id` und `actor` kommen aus der SITZUNG, nicht aus
+// `POST /shifts` → beginShift. `user_id` und `actor` kommen aus der SITZUNG, nicht aus
 // dem Body — der Body ist deshalb leer-strict. Pflichttests: (1) Q40 → 400 (jedes Feld, auch `user_id`,
 // ist ein Fremdfeld). (2) Zwei-Tenant: beginShift hat keine Fremd-Ressource mit ID — statt „404 auf B"
 // wird die ISOLATION geprueft: die eroeffnete Schicht gehoert der Sitzungs-Person und ist fuer einen
 // anderen Tenant unsichtbar (RLS). Kein Rollen-Gate (Annahme und Inhaber duerfen eine Schicht eroeffnen).
 // KEIN FA-19-T2: beginShift schreibt KEIN `order_events`-Ereignis (shift.ts) — stattdessen wird geprueft,
 // dass die Schicht der Sitzungs-Person zugeordnet ist.
-//
-// ROT AUS DEM RICHTIGEN GRUND: Route `/shifts` nicht registriert (→ 404); Auth-Tabellen fehlen (Phase 3).
 
 describe('POST /shifts — beginShift behind the session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('Q40: a body carrying user_id/actor/role is rejected with 400 (strict)', async () => {

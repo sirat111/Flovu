@@ -1,19 +1,26 @@
-import { createOrder, type CreateOrderResult } from '@fluvo/core';
+import { createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Ereignis-Log (Plan, [FEST 7], Risiko „Personendaten im Event"): `createOrder` schreibt GENAU ein
+// Ereignis-Log ([FEST 7], Risiko „Personendaten im Event"): `createOrder` schreibt GENAU ein
 // `order.created`-Ereignis mit `seq = 1` und OHNE Personendaten in der Payload — auch dann, wenn
 // Name UND Notiz im Input gesetzt sind. Geprueft wird sowohl das Fehlen der Felder als auch, dass die
-// Klartexte nicht als Teilstring in der serialisierten Payload stehen. Rot aus dem richtigen Grund,
-// solange `createOrder`/die Tabellen fehlen (Phase 3).
+// Klartexte nicht als Teilstring in der serialisierten Payload stehen.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 const NAME = 'Testkunde Mustermann';
 const PHONE = '+49 30 23125 111';
@@ -27,20 +34,20 @@ interface EventRow {
 }
 
 describe('createOrder — exactly one order.created event, seq 1, no personal data', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function eventsOf(orderId: string): Promise<readonly EventRow[]> {

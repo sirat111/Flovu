@@ -1,13 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { connectOrFail, newMigratorClient } from '../../../packages/db/test/helpers/db-clients.js';
+import { connectMigrator, closeQuietly, type DbClient } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 
-// AP-026, Plan B4 · `POST /auth/logout` (ADR 0025 Punkt 5). Beendet die aktive Sitzung: 204, Cookie
+// `POST /auth/logout` (ADR 0025 Punkt 5). Beendet die aktive Sitzung: 204, Cookie
 // geloescht, Sitzung danach UNGUELTIG (die naechste geschuetzte Anfrage mit demselben Cookie → 401).
-//
-// ROT AUS DEM RICHTIGEN GRUND: Routen `/auth/logout` und `/orders` noch nicht registriert; `signOut` ist
-// ein Stub und die Auth-Tabellen fehlen (Migration erst Phase 3).
 
 function setCookieString(value: string | string[] | undefined): string {
   if (value === undefined) return '';
@@ -15,14 +12,14 @@ function setCookieString(value: string | string[] | undefined): string {
 }
 
 describe('POST /auth/logout — ends the session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('logs out (204), clears the cookie and invalidates the session', async () => {
@@ -54,7 +51,7 @@ describe('POST /auth/logout — ends the session', () => {
     }
   });
 
-  // Review AP-026 R1 (T8): Ohne Cookie → 401, das Cookie wird TROTZDEM geloescht (der Browser bleibt
+  // Ohne Cookie → 401, das Cookie wird TROTZDEM geloescht (der Browser bleibt
   // sauber); ein zweites Logout mit demselben, inzwischen beendeten Cookie → 401 (nicht nochmal 204).
   it('logout without a cookie: 401 and the cookie is cleared anyway', async () => {
     const app = buildApp();

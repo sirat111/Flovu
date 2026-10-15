@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Reine, DB-freie Betriebspruefung „ist zur Zeit X geoeffnet?" (AP-020, Plan B3; FA-18 Runde 61,
+// Reine, DB-freie Betriebspruefung „ist zur Zeit X geoeffnet?" (FA-18 Runde 61,
 // T1/T5/T7/T10/T11). `isOpenAt(now, timezone, openingHours, closures)` → boolean. Uhr wird
 // hereingereicht (testbar, keine echte Zeit).
 //
@@ -12,7 +12,6 @@ import { describe, expect, it } from 'vitest';
 //  - Datierte `closures` haben Vorrang und wirken auf den BEGINNTAG: `ruhetag|urlaub|feiertag` auf dem
 //    Beginntag → zu; `sonderzeit` → nur `special_open..special_close` offen (Wochenregel ueberschrieben).
 //  - `open_time`/`close_time` als `HH:MM`; `HH:MM:SS` (so liefert PostgreSQL `time`) wird toleriert.
-// Rot aus dem richtigen Grund, solange der Export fehlt (Phase 3).
 import { isOpenAt } from '@fluvo/core';
 
 const TZ = 'Europe/Berlin'; // Oktober 2026 = CEST (UTC+2)
@@ -153,9 +152,9 @@ describe('isOpenAt — dated closures take precedence', () => {
   });
 });
 
-// Nachbesserung Phase 2: Randfaelle, die vorhandenes Verhalten belegen (gruen) — leere Woche, Fenster,
-// das exakt um Mitternacht endet, Sonderzeit ueber Mitternacht, Grenzen eines Fensters ueber Mitternacht.
-describe('isOpenAt — Nachbesserung Phase 2: edge cases', () => {
+// Randfaelle: leere Woche, Fenster, das exakt um Mitternacht endet, Sonderzeit ueber Mitternacht,
+// Grenzen eines Fensters ueber Mitternacht.
+describe('isOpenAt — edge cases', () => {
   it('is closed when there are no opening hours at all (empty week → closed)', () => {
     expect(isOpenAt(new Date('2026-10-06T10:00:00.000Z'), TZ, [], NO_CLOSURES)).toBe(false);
   });

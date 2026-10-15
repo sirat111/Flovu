@@ -7,7 +7,7 @@
 
 ## Anlass
 
-Beim Gegenlesen der 20 FA-Entwürfe (`docs/konzept/anwendungsfaelle/_gegenlesen-K1.md`, Teil B) fielen Lücken an den Nähten zwischen den Fällen auf. Sirat hat sie im Gespräch beantwortet (Mitschrift Runden 15–18). Eine Antwort ändert eine Entscheidung aus ADR 0006 (Storno), deshalb dieser ADR.
+Beim Gegenlesen der 20 FA-Entwürfe (`docs/archiv/_gegenlesen-K1.md`, Teil B) fielen Lücken an den Nähten zwischen den Fällen auf. Sirat hat sie im Gespräch beantwortet (Mitschrift Runden 15–18). Eine Antwort ändert eine Entscheidung aus ADR 0006 (Storno), deshalb dieser ADR.
 
 ## Entscheidung
 

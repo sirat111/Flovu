@@ -12,43 +12,96 @@ import {
 import { CancelOrderInputSchema } from '../cancel-order.js';
 import { CloseBusinessDayInputSchema } from '../close-business-day.js';
 import { ConfirmSettlementInputSchema } from '../confirm-settlement.js';
+import { CreateInvitationInputSchema } from '../create-invitation.js';
 import {
   CreateOrderDeliveryInputSchema,
   CreateOrderPickupInputSchema,
   CreateOrderTakeawayInputSchema,
 } from '../create-order.js';
 import { RecordCollectionFieldsSchema } from '../record-collection.js';
+import { RedeemInvitationInputSchema } from '../redeem-invitation.js';
 import { RegisterDeviceInputSchema } from '../register-device.js';
 import { SettleShiftInputSchema } from '../settle-shift.js';
 import { BeginShiftInputSchema } from '../shift.js';
 import { SignInInputSchema } from '../sign-in.js';
+import {
+  CreateStaffUserInputSchema,
+  DeactivateUserInputSchema,
+  RevokeDeviceInputSchema,
+  SetStaffPinInputSchema,
+} from '../staff-admin.js';
 
-// Route-Body-Schemas der HTTP-Grenze (AP-026, Plan B4/B5; ADR 0025 Punkt 6). Jedes ist eine ENGERE
-// Projektion der zugehoerigen Kern-Eingabe — ABGELEITET per `.omit()` aus derselben Definition, nie
-// abgeschrieben (eine Definition je Datenform). Entfernt werden genau die Felder, die die Route
-// serverseitig aus der Sitzung (`request.auth`) oder dem Pfad setzt: `tenant_id`/`role`/`actor`,
-// Personen-IDs wie `collected_by`/`reported_by`/`confirmed_by`/`closed_by`/`user_id` und die Ressourcen-
-// ID aus dem Pfad. `.strict()` wird nach dem `.omit()` ausdruecklich erneut gesetzt: ein mitgeschicktes
-// `role: "owner"` oder sonstiges Fremdfeld ist `invalid_input` (400), nicht stilles Ignorieren (Q40).
+// Route-Bodies der HTTP-Grenze: jeder ist per `.omit()` aus der Kern-Eingabe abgeleitet, nie
+// abgeschrieben. Entfernt werden genau die Felder, die die Route serverseitig aus der Sitzung oder dem
+// Pfad setzt (Tenant, Rolle, Akteur, Personen-IDs, Ressourcen-ID), damit ein Client sie nicht vorgeben
+// kann. `.strict()` wird nach dem `.omit()` erneut gesetzt: ein mitgeschicktes `role: "owner"` ist 400,
+// nicht still ignoriert.
 //
-// Hinweis zu `.omit()` in Zod 4: auf verfeinerten Objekten (`.refine`) ist es nicht erlaubt. Fuer
-// `recordCollection` wird deshalb aus den unverfeinerten FELDERN abgeleitet; die Regel „occurred_at nur
-// mit collected_late" prueft der Kern ueber das volle Schema und meldet `invalid_input` → 400, BEVOR
-// etwas geschrieben wird.
+// Zod 4 erlaubt `.omit()` nicht auf verfeinerten Objekten. `recordCollection` wird deshalb aus den
+// unverfeinerten Feldern abgeleitet; die Regel „occurred_at nur mit collected_late" prueft der Kern
+// ueber das volle Schema, bevor etwas geschrieben wird.
 
-// POST /devices (Betreiber-Bootstrap, ADR 0025 Punkt 9): HTTP-Form snake_case; `tenant_id` kommt hier
-// ausnahmsweise aus dem Body, weil der Bootstrap-Pfad KEINE Sitzung hat — abgesichert ueber den
-// Betreiber-Schluessel. Felder aus der Kern-Eingabe wiederverwendet (Form bleibt eine).
-export const RegisterDeviceBodySchema = z
-  .object({
-    tenant_id: RegisterDeviceInputSchema.shape.tenantId,
-    kind: RegisterDeviceInputSchema.shape.kind,
-    label: RegisterDeviceInputSchema.shape.label,
-  })
-  .strict();
+// POST /devices (Inhaber-Sitzung): ein `tenant_id` im Body ist ein Fremdfeld.
+export const RegisterDeviceBodySchema = RegisterDeviceInputSchema.omit({
+  tenantId: true,
+  actor: true,
+}).strict();
 export type RegisterDeviceBody = z.infer<typeof RegisterDeviceBodySchema>;
 
-// POST /auth/login: Person antippen + PIN am registrierten Geraet (ADR 0025 Punkt 3).
+// POST /invitations: nur der Betreiber-Weg mit Pflicht-`tenant_id`, weil es noch keine Sitzung gibt.
+// Bewusst keine Sitzungsvariante: der Inhaber-Code wird nur ueber den Betreiber neu gesetzt, nie aus
+// einer Inhaber-Sitzung (ADR 0026).
+export const CreateInvitationOperatorBodySchema = z
+  .object({
+    tenant_id: CreateInvitationInputSchema.shape.tenantId,
+    purpose: CreateInvitationInputSchema.shape.purpose,
+    user_id: CreateInvitationInputSchema.shape.userId,
+    display_name: CreateInvitationInputSchema.shape.displayName,
+    email: CreateInvitationInputSchema.shape.email,
+  })
+  .strict();
+export type CreateInvitationOperatorBody = z.infer<typeof CreateInvitationOperatorBodySchema>;
+
+// POST /invitations/redeem (oeffentlich): nur Laengengrenzen, kein Formatzwang, damit die Antwort kein
+// Orakel fuer gueltige Token-Formen ist.
+export const RedeemInvitationBodySchema = z
+  .object({
+    token: RedeemInvitationInputSchema.shape.token,
+    pin: RedeemInvitationInputSchema.shape.pin,
+    device_label: RedeemInvitationInputSchema.shape.deviceLabel,
+  })
+  .strict();
+export type RedeemInvitationBody = z.infer<typeof RedeemInvitationBodySchema>;
+
+// Inhaber-Verwaltung: Personen-/Geraete-ID aus dem Pfad.
+export const CreateStaffUserBodySchema = CreateStaffUserInputSchema.omit({
+  role_of_caller: true,
+  actor: true,
+}).strict();
+export type CreateStaffUserBody = z.infer<typeof CreateStaffUserBodySchema>;
+
+export const SetStaffPinBodySchema = SetStaffPinInputSchema.omit({
+  userId: true,
+  role_of_caller: true,
+  actor: true,
+}).strict();
+export type SetStaffPinBody = z.infer<typeof SetStaffPinBodySchema>;
+
+export const DeactivateUserBodySchema = DeactivateUserInputSchema.omit({
+  userId: true,
+  role_of_caller: true,
+  actor: true,
+}).strict();
+export type DeactivateUserBody = z.infer<typeof DeactivateUserBodySchema>;
+
+export const RevokeDeviceBodySchema = RevokeDeviceInputSchema.omit({
+  deviceId: true,
+  role_of_caller: true,
+  actor: true,
+}).strict();
+export type RevokeDeviceBody = z.infer<typeof RevokeDeviceBodySchema>;
+
+// POST /auth/login: Person antippen + PIN am registrierten Geraet (ADR 0025).
 export const SignInBodySchema = z
   .object({
     device_token: SignInInputSchema.shape.deviceToken,
@@ -58,9 +111,8 @@ export const SignInBodySchema = z
   .strict();
 export type SignInBody = z.infer<typeof SignInBodySchema>;
 
-// POST /orders → createOrder (ohne `actor` und ohne `channel`): diese Route IST die manuelle Annahme —
-// der Server setzt `channel='manual'` selbst; ein mitgeschicktes `channel` ist ein Fremdfeld → 400
-// (Review AP-026 R1, C2). Der Voice-Kanal ruft `createOrder` spaeter ueber seinen eigenen Adapter.
+// POST /orders ist die manuelle Annahme: der Server setzt `channel='manual'` selbst, ein mitgeschicktes
+// `channel` ist ein Fremdfeld. Der Voice-Kanal ruft `createOrder` ueber seinen eigenen Adapter.
 const CREATE_ORDER_OMIT = { actor: true, channel: true } as const;
 export const CreateOrderBodySchema = z.discriminatedUnion('order_type', [
   CreateOrderPickupInputSchema.omit(CREATE_ORDER_OMIT).strict(),
@@ -103,7 +155,7 @@ export const RecordCollectionBodySchema = RecordCollectionFieldsSchema.omit({
 }).strict();
 export type RecordCollectionBody = z.infer<typeof RecordCollectionBodySchema>;
 
-// POST /shifts → beginShift: user_id/device_id/actor kommen ALLE aus der Sitzung → leer-strict.
+// POST /shifts: alle Felder kommen aus der Sitzung, der Body ist leer.
 export const BeginShiftBodySchema = BeginShiftInputSchema.omit({
   user_id: true,
   device_id: true,

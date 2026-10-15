@@ -1,36 +1,41 @@
-import { createOrder, type CreateOrderResult } from '@fluvo/core';
+import { createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedCategory,
   seedItem,
   seedMenu,
   seedOption,
   seedOptionVariantPrice,
   seedVariant,
-} from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
 // Preis-Einfrieren der Extras (Briefing §5.2 „historische Bestellungen haengen nie an der aktuellen
 // Karte"): Nach `createOrder` aendert ein spaeterer Aufpreis an der Karte die bereits eingefrorene
-// `options_snapshot`/`line_total`-Position NICHT. Es gibt in dieser Scheibe keinen Options-Pflegebefehl
-// (Plan), daher wird der Aufpreis direkt ueber die Eigentuemer-Rolle geaendert — das genuegt, um das
-// Einfrieren zu beweisen. ROT aus dem richtigen Grund, solange Schema/Tabellen/Options-Logik fehlen.
+// `options_snapshot`/`line_total`-Position NICHT. Es gibt keinen Options-Pflegebefehl, daher wird
+// der Aufpreis direkt ueber die Eigentuemer-Rolle geaendert — das genuegt, um das Einfrieren zu
+// beweisen.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 describe('createOrder — frozen option surcharge survives a later card change', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
   let optionId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const menuId = await seedMenu(migrator, tenant.id);
     const categoryId = await seedCategory(migrator, tenant.id, menuId);
@@ -46,7 +51,7 @@ describe('createOrder — frozen option surcharge survives a later card change',
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function frozen(

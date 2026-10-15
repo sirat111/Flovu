@@ -1,25 +1,31 @@
-import { createOrder, type CreateOrderResult } from '@fluvo/core';
+import { createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedOpeningHours,
-} from '../../db/test/helpers/seed-delivery.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// Liefer-Durchstich (AP-020, FA-01-T1): `createOrder` legt eine Lieferbestellung an, wenn Adresse in
+// Liefer-Durchstich (FA-01-T1): `createOrder` legt eine Lieferbestellung an, wenn Adresse in
 // einer Zone liegt, das Restaurant geoeffnet ist und der Warenwert den Mindestbestellwert erreicht.
 // Die Liefergebuehr der Zone fliesst in `total_cents = subtotal_cents + delivery_fee_cents`; die
 // Adresse wird in `order_customer_details.delivery_*` EINGEFROREN. Uhr/ID hereingereicht; `withTenant`
-// ruft der Aufrufer. 2026-10-06 ist ein Dienstag (weekday 2); FIXED_NOW = 12:00 Europe/Berlin liegt im
-// Fenster 11:00–22:00. Rot aus dem richtigen Grund, solange Liefer-Zweig/Tabellen/Spalten fehlen.
+// ruft der Aufrufer. 2026-10-06 ist ein Dienstag (weekday 2); TUESDAY_NOON_BERLIN = 12:00 Europe/Berlin liegt im
+// Fenster 11:00–22:00.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z'); // 12:00 Europe/Berlin, Dienstag
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 interface OrderRow {
   readonly order_type: string;
@@ -40,14 +46,14 @@ interface DetailsRow {
 }
 
 describe('createOrder — delivery (FA-01-T1: zone fee in total, address frozen)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
   let zoneId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
@@ -67,7 +73,7 @@ describe('createOrder — delivery (FA-01-T1: zone fee in total, address frozen)
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function orderRow(orderId: string): Promise<OrderRow | undefined> {

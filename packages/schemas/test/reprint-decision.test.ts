@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-// AP-023, Plan B1/B6: Eingabe/Ergebnis von `recordReprintDecision` (FA-11 Runde 64, ADR 0022 Punkt 9).
+// Eingabe/Ergebnis von `recordReprintDecision` (FA-11, ADR 0022 Punkt 9).
 // Protokolliert die Wahl aus dem nicht wegklickbaren Hinweis nach Betragsaenderung eines gedruckten
 // Liefer-Bons — `printed` | `driver_informed`, actor-ID, personenfrei.
 //
-// Pruefrunde 1 (SOLLTE 4/5): `idempotency_key` ist PFLICHT (schreibender Befehl, versprochene
-// Idempotenz greift sonst nicht). `to_total_cents` steht NICHT mehr in der Eingabe — der Server liest
+// `idempotency_key` ist PFLICHT (schreibender Befehl, versprochene Idempotenz greift sonst
+// nicht). `to_total_cents` steht NICHT in der Eingabe — der Server liest
 // die aktuelle Summe aus dem Bestellkopf (`orders.total_cents`); nur `from_total_cents` (Stand des
 // gedruckten Bons) kommt von aussen.
 import {

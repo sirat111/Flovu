@@ -12,6 +12,8 @@ Prüfe die aktuellen Änderungen ($ARGUMENTS, sonst `git diff` inkl. gestageter 
    - `modules/voice` → `voice-integrator`, `compliance-guard`
    - `modules/fiscal`, `modules/privacy`, Logging, Personendaten, Website-Checkout → `compliance-guard`
    - Webhooks, Druck, Offline-Warteschlange, Adapter → `silent-failure-hunter`
+   - `.tsx`-Dateien / Oberflächen → `react-reviewer` **und** `a11y-architect`
+   - `packages/schemas` oder Kern-Typen (z. B. Zod-Schemas, Ergebnis-Unionen) → `type-design-analyzer`
 3. Fasse zusammen: Blocker zuerst, dann Wichtiges, dann Hinweise — jeweils mit Datei:Zeile. Doppelte Befunde zusammenführen.
 4. Sag klar, ob die Änderung so eingecheckt werden kann.
 

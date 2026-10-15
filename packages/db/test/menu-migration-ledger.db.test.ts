@@ -2,16 +2,12 @@ import { readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
-// Migrations-Ledger (AP-018, architect-Entscheidung 7): drizzle-kit `migrate` mit
+// Migrations-Ledger: drizzle-kit `migrate` mit
 // `__drizzle_migrations` als EINZIGEM Mechanismus; das Test-Setup nutzt denselben Runner und baut
 // deterministisch neu auf. Dieser Test prueft, dass das Ledger die angewandten Migrationen fuehrt —
 // genau eine Zeile je Migrationsdatei.
-//
-// Rot aus dem richtigen Grund, solange das Test-Setup die Migrationen von Hand anwendet (AP-017,
-// helpers/migrate.ts) und KEIN Ledger schreibt: die Ledger-Tabelle existiert dann nicht, die Abfrage
-// scheitert. Ab Phase 3 (B2) fuehrt der drizzle-kit-Runner das Ledger.
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations', import.meta.url));
 
@@ -32,11 +28,11 @@ describe('migration ledger (__drizzle_migrations)', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('records exactly one ledger row per migration file', async () => {

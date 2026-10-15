@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-// AP-023, Plan B1 (reine Funktion, DB-frei): `mayAmend({ status, payment_recorded })` ist das
-// Aenderungs-Recht (FA-11/K3 Runde 64, ADR 0022 Punkt 5). Eine Aenderung ist NUR zulaessig, solange die
+// Reine Funktion, DB-frei: `mayAmend({ status, payment_recorded })` ist das
+// Aenderungs-Recht (FA-11/K3, ADR 0022 Punkt 5). Eine Aenderung ist NUR zulaessig, solange die
 // Bestellung offen (`received`) UND keine Zahlung erfasst ist; sonst `not_amendable`. Zwei Ergebnisse:
 //   'allowed'       — received und unbezahlt,
 //   'not_amendable' — jeder Endzustand ODER received mit erfasster Zahlung (nie stumm).
-// ROT AUS DEM RICHTIGEN GRUND, solange `@fluvo/core` die Funktion nur als Stub hat (wirft
-// „not implemented") — die erschoepfende Matrix ist damit rot.
 import { mayAmend } from '@fluvo/core';
 
 const STATES = ['received', 'delivered', 'handed_over', 'ended_unpaid', 'cancelled'] as const;

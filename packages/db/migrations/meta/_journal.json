@@ -64,6 +64,20 @@
       "when": 1791888289310,
       "tag": "0008_broad_weapon_omega",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791904430970,
+      "tag": "0009_tiresome_wildside",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792002041614,
+      "tag": "0010_harden_token_lookup",
+      "breakpoints": true
     }
   ]
 }

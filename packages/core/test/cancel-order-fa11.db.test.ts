@@ -1,55 +1,45 @@
-import {
-  advanceOrder,
-  beginShift,
-  cancelOrder,
-  createOrder,
-  recordCollection,
-  type BeginShiftResult,
-  type CreateOrderResult,
-} from '@fluvo/core';
+import { advanceOrder, beginShift, cancelOrder, createOrder, recordCollection } from '@fluvo/core';
+import type { BeginShiftResult, CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedOrderableTenant,
+  type OrderableTenant,
+} from '@fluvo/db/testing';
 
-// AP-023, Plan B6 — BESTANDSWAECHTER (Regression). Der Storno-Teil von FA-11 ist bereits durch den
-// AP-022-Befehl `cancelOrder` abgedeckt; AP-023 baut NICHTS Neues fuer Storno, sondern bildet die
-// FA-11-Faelle NUR auf den bestehenden Befehl ab. Diese Tests sichern, dass das so bleibt — sie duerfen
-// GRUEN sein (kein TDD-Rot). Abgedeckt: FA-11-T6/T7 (Recht vor/nach Zahlung), FA-11-T24/T25 & K3-T13/T14
+// BESTANDSWAECHTER (Regression). Der Storno-Teil von FA-11 ist durch den Befehl `cancelOrder`
+// abgedeckt; die FA-11-Faelle werden NUR auf den bestehenden Befehl abgebildet. Diese Tests sichern,
+// dass das so bleibt. Abgedeckt: FA-11-T6/T7 (Recht vor/nach Zahlung), FA-11-T24/T25 & K3-T13/T14
 // (Storno aus Endzustand, Tagesabschluss-Grenze), FA-11-T32 (Storno nach Tagesabschluss abgelehnt).
 //
 // Jeder Test seedet seinen EIGENEN Tenant (fixe Uhr; ein Tagesabschluss gilt fuer den ganzen Tag —
 // geteilte Tenants wuerden die Tests koppeln). Muster: cancel-order.db.test.ts.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const OWNER = 'user:0a11ce00-0000-4000-8000-00000000002d';
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-00000000002e';
 
-interface Ctx {
-  readonly tenantId: string;
-  readonly itemId: string;
-  readonly variantId: string;
-}
+type Ctx = OrderableTenant;
 
 describe('FA-11 cancellation cases map onto the existing cancelOrder (regression guard)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function freshContext(label: string): Promise<Ctx> {
-    const tenant = await seedTenant(migrator, { name: `Test-Pizzeria ${label} (erfunden)` });
-    const tree = await seedMenuTree(migrator, tenant.id);
-    const { itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId);
-    return { tenantId: tenant.id, itemId, variantId };
+  function freshContext(label: string): Promise<Ctx> {
+    return seedOrderableTenant(migrator, label);
   }
 
   async function makeReceived(ctx: Ctx): Promise<string> {
@@ -82,8 +72,8 @@ describe('FA-11 cancellation cases map onto the existing cancelOrder (regression
     return orderId;
   }
 
-  // Kassiert eine Bestellung (→ handed_over + append-only order_collections). Seit B3 (ADR 0023 Punkt 8)
-  // ist „bezahlt" gleichbedeutend mit „kassiert" — eine erfasste Zahlung in `received` gibt es nicht mehr.
+  // Kassiert eine Bestellung (→ handed_over + append-only order_collections). Nach ADR 0023 Punkt 8
+  // ist „bezahlt" gleichbedeutend mit „kassiert" — eine erfasste Zahlung in `received` gibt es nicht.
   async function makeCollected(ctx: Ctx): Promise<string> {
     const orderId = await makeReceived(ctx);
     const userId = randomUUID();
@@ -131,7 +121,7 @@ describe('FA-11 cancellation cases map onto the existing cancelOrder (regression
     });
   }
 
-  // REFORMULIERT (B3, ADR 0023 Punkt 8): „nach erfasster Zahlung" = „nach einer Kassierung". Eine
+  // ADR 0023 Punkt 8: „nach erfasster Zahlung" = „nach einer Kassierung". Eine
   // Kassierung fuehrt die Bestellung nach `handed_over` (ein bezahltes `received` ist nicht mehr
   // darstellbar — kommt mit der Zahlart-Scheibe). FA-11-T6/T7 pruefen das Storno-Recht an der kassierten,
   // also `handed_over`-Bestellung: die Annahme darf aus dem Endzustand nicht stornieren, der Inhaber schon.

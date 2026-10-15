@@ -1,10 +1,8 @@
 import type { Cents } from '@fluvo/schemas';
 
-// Reine Standardvariante-Invariante (AP-018, architect-Entscheidung 1, FA-12 Runde 55). Jeder Artikel
-// hat mindestens eine Variante; ein Artikel OHNE Groesse bekommt GENAU EINE Standardvariante mit dem
-// einen Preis. Der Preis kommt immer aus der Variante — es gibt keinen Artikel-Grundpreis. Ohne jeden
-// Preis entsteht keine Variante (das „ohne Preis kein Datensatz" entscheidet dann der Kern-Befehl).
-// Keine DB, keine Seiteneffekte.
+// Jeder Artikel hat mindestens eine Variante, ein Artikel ohne Groesse genau eine Standardvariante. So
+// kommt der Preis immer aus der Variante und es gibt keinen zweiten Ort fuer einen Artikel-Grundpreis
+// (FA-12). Ohne jeden Preis entsteht keine Variante; was daraus folgt, entscheidet der Kern-Befehl.
 
 export interface VariantDraft {
   readonly name: string;
@@ -16,7 +14,7 @@ export interface ResolveVariantsInput {
   readonly defaultPriceCents: Cents | null;
 }
 
-// Interner Name der Standardvariante (Anzeige ohne Groessennamen regelt K10/die Oberflaeche).
+// Interner Name; die Anzeige ohne Groessennamen regelt die Oberflaeche.
 const STANDARD_VARIANT_NAME = 'Standard';
 
 export function resolveItemVariants(input: ResolveVariantsInput): readonly VariantDraft[] {

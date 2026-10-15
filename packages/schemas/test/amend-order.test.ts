@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-// AP-023, Plan B1: Eingabe/Ergebnis des Kern-Befehls `amendOrder` (Bestellung aendern — Positionen,
-// Bestellart, Fassungen; FA-11, K3 Runde 56/64, K5 Runde 57, ADR 0022). Verhaltenstest an der
+// Eingabe/Ergebnis des Kern-Befehls `amendOrder` (Bestellung aendern — Positionen,
+// Bestellart, Fassungen; FA-11, K3, K5, ADR 0022). Verhaltenstest an der
 // Schemagrenze. `.strict()`, Pflicht-`idempotency_key`, optionale `items`/`order_type`, bei Wechsel zu
 // `delivery` Pflicht-`delivery_address`. Ergebnis-Union mit `warnings` (Literal-Union) und fester
 // Fehlermenge.
 //
-// B3 (ADR 0023 Punkt 2): `payment_recorded` ist KEIN Eingabefeld mehr — der Kern leitet den
+// ADR 0023 Punkt 2: `payment_recorded` ist KEIN Eingabefeld mehr — der Kern leitet den
 // Zahlungsstand serverseitig aus `order_collections` ab. Dass ein mitgegebenes `payment_recorded`
 // abgelehnt und das Fehlen akzeptiert wird, prueft `payment-recorded-removed.test.ts`.
 import {
@@ -29,7 +29,7 @@ const base = {
   idempotency_key: 'amend-dev-1',
 } as const;
 
-describe('AmendOrderInputSchema — accepts the valid amend shapes (red until Phase 3 builds it)', () => {
+describe('AmendOrderInputSchema — accepts the valid amend shapes', () => {
   it('accepts a positions-only amend (new item set, no order_type change)', () => {
     expect(AmendOrderInputSchema.safeParse({ ...base, items: [line] }).success).toBe(true);
   });

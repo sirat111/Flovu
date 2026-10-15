@@ -14,22 +14,23 @@ out.push(existsSync(join(root, 'package.json'))
   : 'Arbeitsmodus: Discovery-Phase — es gibt noch keinen Code. Produktionscode nur auf ausdrückliche Ansage von Sirat.');
 
 const roadmap = read('docs/roadmap.md');
+// Zeilen kappen: die Roadmap darf lange Zellen haben, der Sitzungskontext nicht.
+const clip = (l, n = 300) => (l.length > n ? l.slice(0, n) + ' …' : l);
 const current = roadmap.split(/\r?\n/).filter((l) => /^\|/.test(l) && /(in Arbeit|als Nächstes)/i.test(l));
-if (current.length) out.push('', '## Aktuell laut docs/roadmap.md', ...current.slice(0, 5));
+if (current.length) out.push('', '## Aktuell laut docs/roadmap.md', ...current.slice(0, 5).map((l) => clip(l)));
 
+// Tabellenzeile eines APs, mit oder ohne vorangestellte Rang-Spalte (ADR 0018).
+const AP_ROW = /^\|\s*(?:[\d.]+\s*\|\s*)?\[?AP-\d+/;
 const packages = read('docs/arbeitspakete/README.md')
   .split(/\r?\n/)
-  .filter((l) => /^\|\s*\[?AP-\d+/.test(l) && !/fertig \(geprüft\)|verworfen/i.test(l));
-out.push('', `## Offene Arbeitspakete (${packages.length}) — docs/arbeitspakete/README.md`, ...(packages.length ? packages.slice(0, 10) : ['- keine']));
+  .filter((l) => AP_ROW.test(l) && !/fertig \(geprüft\)|verworfen/i.test(l));
+out.push('', `## Offene Arbeitspakete (${packages.length}) — docs/arbeitspakete/README.md`, ...(packages.length ? packages.slice(0, 10).map((l) => clip(l, 220)) : ['- keine']));
 
-// Konzeptphase: Stand der Artefakte K1–K11 und das nächste, das dran ist
+// Konzept-Artefakte: nur Zählstand. Seit ADR 0014 gibt es keine feste Reihenfolge mehr.
 const artifacts = read('docs/konzept/README.md').split(/\r?\n/).filter((l) => /^\|\s*K\d+\s*\|/.test(l)).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
 if (artifacts.length) {
-  const done = artifacts.filter((a) => /abgenommen/i.test(a[3])).length;
-  const next = artifacts.find((a) => !/abgenommen/i.test(a[3]));
-  out.push('', `## Konzeptphase — ${done} von ${artifacts.length} Artefakten abgenommen (docs/konzept/README.md)`,
-    next ? `Als Nächstes: ${next[0]} ${next[1]} — Status „${next[3]}", Paket ${next[4]}. Arbeitsweise: jarvis.md §4b, Start mit /konzept ${next[0]}.` : 'Alle Artefakte abgenommen — Übergang zur Entwicklung mit Sirat klären.',
-    'Konzipiert wird im Gespräch mit Sirat; nichts erfinden, was nur er, der Pilot, Anwalt oder Steuerberaterin wissen.');
+  const done = artifacts.filter((a) => /abgenommen/i.test(a[3] || '')).length;
+  out.push('', `## Konzept-Artefakte — ${done} von ${artifacts.length} abgenommen (docs/konzept/README.md); entstehen fallweise mit dem Code (ADR 0014)`);
 }
 
 const questions = read('docs/open-questions.md');

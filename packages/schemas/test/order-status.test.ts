@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // Bestellstatus als String-Literal-Union aus dem Schema (K3, kein DB-ENUM) und die abgeleiteten
-// Mengen OPEN_STATES/TERMINAL_STATES an EINER Stelle (K3-Vorgabe, fluvo-core-domain). Rot aus dem
-// richtigen Grund, solange `@fluvo/schemas` diese Exporte nicht hat (Phase 3).
+// Mengen OPEN_STATES/TERMINAL_STATES an EINER Stelle (K3-Vorgabe, fluvo-core-domain).
 import { OPEN_STATES, OrderStatusSchema, TERMINAL_STATES } from '@fluvo/schemas';
 
 // Die fuenf Zustaende des Piloten (K3): received offen, die vier Enden terminal.

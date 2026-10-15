@@ -3,23 +3,15 @@ import { withTenant } from '@fluvo/db';
 import { sql } from 'drizzle-orm';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  connectOrFail,
-  newAppClient,
-  newMigratorClient,
-  runAsTenant,
-} from './helpers/db-clients.js';
+import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 import { freshToken, seedDevice, seedSession, seedUser, sha256Hex } from './helpers/seed-auth.js';
 
-// AP-026, Plan B1 — Zwei-Tenant-Isolation der vier Auth-Tabellen auf DB-Ebene (Rolle `fluvo_app`, RLS
+// Zwei-Tenant-Isolation der vier Auth-Tabellen auf DB-Ebene (Rolle `fluvo_app`, RLS
 // greift): A sieht nie B (Lesen UND Schreiben), ohne Tenant-Kontext kein Zugriff, und `token_hash` ist
 // GLOBAL eindeutig (ueber die Tenant-Grenze hinweg — Grundlage des tenant-agnostischen Lookups).
-//
-// ROT AUS DEM RICHTIGEN GRUND: Die Tabellen entstehen erst mit der AP-026-Migration (Phase 3); die
-// Seeds scheitern bis dahin mit 42P01 (Tabelle fehlt).
 
-describe('AP-026 auth tables are tenant-isolated at runtime (fluvo_app)', () => {
+describe('auth tables are tenant-isolated at runtime (fluvo_app)', () => {
   let app: Client;
   let migrator: Client;
   let tenantA: SeededTenant;
@@ -31,8 +23,8 @@ describe('AP-026 auth tables are tenant-isolated at runtime (fluvo_app)', () => 
   const PIN_HASH = 'scrypt$test$erfundener-hash';
 
   beforeAll(async () => {
-    app = await connectOrFail(newAppClient());
-    migrator = await connectOrFail(newMigratorClient());
+    app = await connectApp();
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     userA = await seedUser(migrator, tenantA.id, { role: 'annahme', pinHash: PIN_HASH });
@@ -64,8 +56,8 @@ describe('AP-026 auth tables are tenant-isolated at runtime (fluvo_app)', () => 
   });
 
   afterAll(async () => {
-    if (app) await app.end().catch(() => {});
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(app);
+    await closeQuietly(migrator);
   });
 
   it('A reads only its own users/devices/sessions, never B', async () => {
@@ -114,7 +106,7 @@ describe('AP-026 auth tables are tenant-isolated at runtime (fluvo_app)', () => 
   });
 
   it('yields no rows without a tenant context (fresh connection, SQLSTATE 42704)', async () => {
-    const fresh = await connectOrFail(newAppClient());
+    const fresh = await connectApp();
     try {
       await expect(fresh.query(`select count(*) from users`)).rejects.toMatchObject({
         code: '42704',
@@ -134,13 +126,13 @@ describe('AP-026 auth tables are tenant-isolated at runtime (fluvo_app)', () => 
     ).rejects.toMatchObject({ code: '23505' });
   });
 
-  // Lookup-Modus (Migration 0008, Review AP-026 R1): Ist NUR `app.auth_token_hash` gesetzt (kein
+  // Lookup-Modus (Migration 0008): Ist NUR `app.auth_token_hash` gesetzt (kein
   // `app.tenant_id`), darf GENAU die eine Token-Zeile gelesen werden — Schreiben verlangt weiterhin den
   // Tenant. Der WITH-CHECK-Zweig der Policy liest `app.tenant_id` ohne `missing_ok` → ohne Tenant
   // scheitert jeder INSERT/UPDATE laut mit 42704 (unbekannter Konfigurationsparameter), nie still.
   describe('lookup mode (app.auth_token_hash set, app.tenant_id unset) is read-only', () => {
     async function inLookupMode<T>(hash: string, fn: (c: Client) => Promise<T>): Promise<T> {
-      const fresh = await connectOrFail(newAppClient());
+      const fresh = await connectApp();
       try {
         await fresh.query('begin');
         try {

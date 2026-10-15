@@ -1,22 +1,30 @@
-import { createOrder, type CreateOrderResult } from '@fluvo/core';
+import { createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+  countOrders,
+} from '@fluvo/db/testing';
 
 // Mandantentrennung ueber den KERN-BEFEHL (FA-01-T20 / FA-05-T14, Skill fluvo-multi-tenant): A sieht
 // nie Daten von B und kann mit einer ID von B nichts anlegen (RLS → fremd == unbekannt → not_found).
-// Zusaetzlich: zwei Tenants duerfen DIESELBE Bestellnummer haben (je-Tenant-Zaehler, K5). Rot aus dem
-// richtigen Grund, solange `createOrder`/die Bestell-Tabellen fehlen (Phase 3).
+// Zusaetzlich: zwei Tenants duerfen DIESELBE Bestellnummer haben (je-Tenant-Zaehler, K5).
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 
 describe('createOrder honours tenant isolation (A cannot reach B)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantA: SeededTenant;
   let tenantB: SeededTenant;
   let itemA: string;
@@ -25,7 +33,7 @@ describe('createOrder honours tenant isolation (A cannot reach B)', () => {
   let variantB: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Pizzeria B (erfunden)' });
     const treeA = await seedMenuTree(migrator, tenantA.id);
@@ -43,14 +51,11 @@ describe('createOrder honours tenant isolation (A cannot reach B)', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function orderCount(tenantId: string): Promise<number> {
-    return runAsTenant(migrator, tenantId, async () => {
-      const res = await migrator.query<{ n: string }>(`select count(*)::text as n from orders`);
-      return Number(res.rows[0]?.n ?? '0');
-    });
+  function orderCount(tenantId: string): Promise<number> {
+    return countOrders(migrator, tenantId);
   }
   async function orderIdsVisibleTo(tenantId: string): Promise<readonly string[]> {
     return runAsTenant(migrator, tenantId, async () => {

@@ -39,6 +39,24 @@ Wie es **eine** Speisekarte gibt (Regel 9) und **eine** Definition je Datenform 
 - Jeder Zustands-Token (wartet, abgelehnt, storniert, Vorbestellung, Ampel) hat in beiden Themen mind. 3:1 gegen die Fläche; Text 4,5:1. Kontrast wird beim Anlegen eines Tokens geprüft, nicht später in der Komponente.
 - Zustände brauchen zusätzlich Text oder Symbol — Tokens ersetzen keine Beschriftung.
 
+## Beschlossene Regeln (AP-028, Kreuzverhör 2026-10-13)
+
+Quelle der Regeln: Material 3 in der Ausprägung von SaasAble (Phoenixcoded, MIT, `admin/vite/src/themes`) — übernommen wird die **Logik**, nicht die Optik. Die maßgebliche Fassung steht in `docs/konzept/oberflaechen/design-system.md` (K10) und im Design-System-Artefakt; sobald `tokens.css` existiert, gilt der Code.
+
+- **Fünf Tonstufen je Farbe** nach Material 3: `10` (Text auf Fläche) · `30` (dunkle Variante, Hover/aktiv) · `40` (Hauptton für Knöpfe, Links, Marken) · `80` (gedämpfte Fläche, dunkles Thema als Hauptton) · `90` (helle Fläche hinter Text in `10`). Token-Namen semantisch: `--color-primary`, `--color-primary-container`, `--color-on-primary-container`, …
+- **Primär = fluvo-Teal** `#14B8A6` als Markenton (Logo, große Flächen). Knöpfe und Links nehmen **Stufe 40** (abgedunkelt), weil das Original auf Weiß nur ~2,5:1 erreicht. Neutral leicht teal-getönt, nie reines Grau.
+- **Oberflächen-Treppe statt Schatten:** Grund `98` → Container `96/94/92/90` → Rand `80` → Outline `50`. Karten: Fläche + 1-px-Rand, kein Schatten. Schatten nur als Haarlinie unter Knöpfen/Eingaben (≈ 5 % Alpha), für Tooltips und als **Fokusring** (3 px, Primär 20 % Alpha).
+- **Radien:** `--radius-md` 8 px für Bedienelemente und Eingaben, `--radius-lg` 16 px für Karten, `--radius-full` für Pillen (Website) und Avatare.
+- **Schrift: Archivo**, mitgeliefert (woff2, nie von Google geladen). Gewichte **400 und 500**; 600 nur für große Beträge. Tabellenziffern (`font-variant-numeric: tabular-nums`) für Preise, Summen, Uhrzeiten. Skala kompakt: 12/16 · 14/18 · 16/20 · 18/22 · 20/24 · 24/28 · 28/32 · 32/36 · 40/44 (Größe/Zeilenhöhe, px). Überschriften in 500, nie fett, keine Versalien.
+- **Zwei Dichten** als Token-Sätze, umgeschaltet über `data-density` auf `:root`:
+  - *kompakt* (Inhaber am Rechner, Betreiber-Zentrale): Fließtext 14 px, Bedienelemente 40 px, Eingaben 36 px, Zeilenabstand 8 px.
+  - *touch* (Annahme am Handgerät, Inhaber am Handy): Fließtext 16 px, Tippflächen **≥ 48 px**, Hauptknopf 56 px, Abstand zwischen Zielen ≥ 8 px. Alles funktioniert ab 360 px Breite.
+- **Zwei Themen**, beide vollständig; Standard folgt `prefers-color-scheme`, Umschalter je **Gerät** (`data-theme`), nicht je Person. Website nur hell. Im dunklen Thema wird Stufe 80 zum Hauptton und Stufe 30 zur Fläche (Material-3-Regel).
+- **Sechs Zustände** mit eigenem Token-Paar (Fläche + Text): `new` (KI-Bestellung, zu quittieren) · `waiting` (Offline-Warteschlange) · `rejected` (vom Server abgelehnt) · `cancelled` · `preorder` · Ampel `alert-red` / `alert-yellow` / `alert-info`. Immer Farbe **und** Text **und** Symbol; Farben unterscheiden sich auch in der Helligkeit (kein Rot/Grün allein).
+- **Kontrast beim Anlegen geprüft:** Text ≥ 4,5:1 (ab 24 px: 3:1), Zustände und Bedienelemente ≥ 3:1 — in beiden Themen. Ein Token ohne Nachweis existiert nicht.
+- **Bausteine des Frameworks (12):** Knopf · Kachel · Listenzeile Bestellung · Statusmarke · Hinweisband · Kopfzeile · Eingabefeld · Dialog · Betrag · Segment-Schalter · Seitenleiste · Karte/Kartengruppe. Neue Bausteine entstehen im Framework (`/design`), nicht im Screen.
+- **Referenz: Android/Chrome.** Kein MUI, kein CSS-Framework — die Regeln werden als eigene CSS-Variablen umgesetzt.
+
 ## Prüfliste für PRs, die Styling berühren
 
 - [ ] Kein Hex-, `rgb`- oder `hsl`-Wert außerhalb der Token-Datei.

@@ -160,6 +160,7 @@ Regeln dazu:
 | `compliance-guard` | rot | Voice, Logs, Personendaten, Kasse/TSE, Löschung, Website-Checkout |
 | `security-reviewer` | rot | Login, Tokens, Webhooks, Zahlung, Uploads, Domains |
 | `voice-integrator` | lila | Anrufmanager KI, Retell, Function Calls, Metering |
+| `ui-designer` | lila | Oberflächen entwerfen: Tokens herleiten, Bausteine und Screens als Artboards, `design-system.md` pflegen — in `/design`, AP-028, AP-012, vor jeder Oberflächen-Scheibe; kein Produktionscode |
 | `react-reviewer` | gelb | React/PWA-Code in `apps/web-staff`, `apps/site`: Hooks, Rendering, Offline-Muster — ergänzt `code-reviewer` |
 | `a11y-architect` | gelb | Barrierefreiheit (WCAG 2.2 AA) jeder Oberfläche, K10-Wireframes, Website vor Release |
 | `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform (AP-015) |
@@ -201,7 +202,8 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | Kern-Funktion | `planner` → `tdd-guide` → Umsetzung → `code-reviewer` + `database-reviewer` + `tenant-isolation-guard` → `doc-updater` |
 | Neues Modul | `architect` (kurz) → Skill `new-module` → wie Kern-Funktion |
 | Voice | `voice-integrator` + `tdd-guide` → `compliance-guard` + `security-reviewer` + `silent-failure-hunter` |
-| Oberfläche (PWA, Website) | Skills `fluvo-ui-design` + `fluvo-offline-pwa` (+ `fluvo-design-system`, sobald Tokens existieren) → `code-reviewer` + `react-reviewer` + `a11y-architect` → `e2e-runner` |
+| Oberfläche entwerfen | `/design <Screen>` → du (fünf Fragen mit Sirat) → `ui-designer` (Fälle, Artboards, K10-Text) → `a11y-architect` → Vorführung + `grilling` → `doc-updater`; kein Code |
+| Oberfläche bauen (PWA, Website) | Entwurf aus `/design` als Vorlage → Skills `fluvo-design-system` + `fluvo-ui-design` + `fluvo-offline-pwa` → Arbeitszyklus → `code-reviewer` + `react-reviewer` + `a11y-architect` → `e2e-runner` |
 | Kasse / TSE / Löschung | Skill `fluvo-fiscal` bzw. `fluvo-compliance` → `compliance-guard` + `database-reviewer` |
 | Etwas ist rot | `build-error-resolver`, danach die ursprünglichen Reviewer erneut |
 

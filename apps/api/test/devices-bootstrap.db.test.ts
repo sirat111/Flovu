@@ -1,45 +1,46 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import {
-  connectOrFail,
-  newMigratorClient,
-  runAsTenant,
-} from '../../../packages/db/test/helpers/db-clients.js';
-import { seedTenant, type SeededTenant } from '../../../packages/db/test/helpers/seed.js';
-import { sha256Hex } from '../../../packages/db/test/helpers/seed-auth.js';
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-026, Plan B4 · `POST /devices` (Betreiber-Bootstrap, ADR 0025 Punkt 9). Der Betreiber-Schluessel
-// kommt NUR aus der Umgebungsvariable `FLUVO_OPERATOR_KEY` und wird zeitkonstant verglichen; ohne/falsch
-// → 401 OHNE Hinweis; richtig → 201 mit `{ device_id, token }`, der Klartext-Token NUR einmal. Body
-// `{ tenant_id, kind, label? }` strict. Der Token wird nur als SHA-256-Hash gespeichert, nie geloggt.
+// `POST /devices` mit dem Betreiber-Schluessel (ADR 0026 Teilentscheidung 6, loest ADR 0025 Punkt 9
+// ab): Der Schluessel (`FLUVO_OPERATOR_KEY`) oeffnet `POST /devices` NICHT; Geraete entstehen nur ueber
+// die owner-Sitzung (`devices-owner.db.test.ts`) oder das Einloesen einer Einladung. Der Schluessel
+// sichert allein die ERSTE Einladung (`POST /invitations`, `invitations-create.db.test.ts`).
 //
-// ROT AUS DEM RICHTIGEN GRUND: Die Route `/devices` ist in Phase 2 noch nicht registriert → 404 statt des
-// erwarteten Codes; `registerDevice` ist ein Stub und die `devices`-Tabelle fehlt (Migration erst Phase 3).
+// Diese Datei prueft deshalb, dass der Schluessel-Weg auf `/devices` GESCHLOSSEN ist: ob ohne
+// Schluessel, mit korrektem Schluessel oder mit Fremdfeld im Body — jede Spielart ist ein generisches
+// 401, ohne Hinweis und VOR jeder Body-Pruefung. Die Antwort traegt nie den Schluessel. Die reine
+// Schluessel-Matrix (fehlt/leer/zu kurz/falsch/richtig/mehrfach) prueft der Unit-Test
+// `operator-key.test.ts`. Die positive Aussage (201, Token nur als Hash) und Q40 (Fremdfeld → 400)
+// prueft `devices-owner.db.test.ts` hinter der owner-Sitzung, dazu der Kern-Test
+// `register-device.db.test.ts`.
 
-// Mindestens 32 Zeichen (Review AP-026 R1, C4: Mindest-Entropie des Betreiber-Schluessels, Provisorium
-// ADR 0025 P9) — der bisherige Wert hatte 31 Zeichen und wuerde seit C4 fail-closed abgelehnt.
 const OPERATOR_KEY = 'operator-key-erfunden-ap026-xyz-mindestens-32-zeichen';
-const SHORT_KEY = 'zu-kurz-erfunden-ap026';
 
-describe('POST /devices — operator bootstrap', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+describe('POST /devices — operator key does not open the route', () => {
+  let migrator: DbClient;
   let tenant: SeededTenant;
 
-  // Env wird gesichert und im afterAll zurückgesetzt, damit kein Wert prozessweit liegen bleibt
-  // (Review AP-026 R2, silent-failure-hunter K1).
+  // Env wird gesichert und im afterAll zurückgesetzt, damit kein Wert prozessweit liegen bleibt.
   let savedOperatorKey: string | undefined;
 
   beforeAll(async () => {
     savedOperatorKey = process.env.FLUVO_OPERATOR_KEY;
     process.env.FLUVO_OPERATOR_KEY = OPERATOR_KEY;
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator, { name: 'Pizzeria Bootstrap (erfunden)' });
   });
 
   afterAll(async () => {
     if (savedOperatorKey === undefined) delete process.env.FLUVO_OPERATOR_KEY;
     else process.env.FLUVO_OPERATOR_KEY = savedOperatorKey;
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   function body(): Record<string, unknown> {
@@ -58,26 +59,9 @@ describe('POST /devices — operator bootstrap', () => {
     }
   });
 
-  it('rejects a wrong operator key as 401', async () => {
-    const app = buildApp();
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/devices',
-        headers: { 'x-operator-key': 'falsch' },
-        payload: body(),
-      });
-      expect(res.statusCode).toBe(401);
-    } finally {
-      await app.close();
-    }
-  });
-
-  // Review AP-026 R1 (T3): fail-closed — ohne gesetzte Variable ist der Pfad geschlossen; ein zu kurzer
-  // Schluessel (< 32 Zeichen) gilt auch dann als „kein Schluessel", wenn der Header ihn exakt trifft.
-  it('rejects every request as 401 when FLUVO_OPERATOR_KEY is unset', async () => {
-    const saved = process.env.FLUVO_OPERATOR_KEY;
-    delete process.env.FLUVO_OPERATOR_KEY;
+  // ADR 0026 Teilentscheidung 6: der korrekte Betreiber-Schluessel ALLEIN oeffnet `/devices` nicht —
+  // generisches 401 wie bei jedem Aufruf ohne owner-Sitzung, ohne Hinweis auf Schluessel oder Konfig.
+  it('rejects the CORRECT operator key alone as 401 — the key does not register devices', async () => {
     const app = buildApp();
     try {
       const res = await app.inject({
@@ -87,62 +71,16 @@ describe('POST /devices — operator bootstrap', () => {
         payload: body(),
       });
       expect(res.statusCode).toBe(401);
-    } finally {
-      process.env.FLUVO_OPERATOR_KEY = saved;
-      await app.close();
-    }
-  });
-
-  it('rejects a matching but too short operator key (< 32 chars) as 401', async () => {
-    const saved = process.env.FLUVO_OPERATOR_KEY;
-    process.env.FLUVO_OPERATOR_KEY = SHORT_KEY;
-    const app = buildApp();
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/devices',
-        headers: { 'x-operator-key': SHORT_KEY },
-        payload: body(),
-      });
-      expect(res.statusCode).toBe(401);
-    } finally {
-      process.env.FLUVO_OPERATOR_KEY = saved;
-      await app.close();
-    }
-  });
-
-  it('registers a device with the correct key: 201 with device_id and a one-time token stored only as hash', async () => {
-    const app = buildApp();
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/devices',
-        headers: { 'x-operator-key': OPERATOR_KEY },
-        payload: body(),
-      });
-      expect(res.statusCode).toBe(201);
-      const json = res.json() as { device_id: string; token: string };
-      expect(typeof json.device_id).toBe('string');
-      expect(typeof json.token).toBe('string');
-      expect(json.token.length).toBeGreaterThan(20);
-
-      // Der Klartext-Token ist NUR als SHA-256-Hash abgelegt — nie im Klartext in der Zeile.
-      const row = await runAsTenant(migrator, tenant.id, async () => {
-        const r = await migrator.query<{ token_hash: string }>(
-          `select token_hash from devices where id = $1`,
-          [json.device_id],
-        );
-        return r.rows[0];
-      });
-      expect(row).toBeDefined();
-      expect(row?.token_hash).toBe(sha256Hex(json.token));
-      expect(row?.token_hash).not.toBe(json.token);
+      expect(res.body).not.toContain(OPERATOR_KEY);
+      expect(res.body).not.toContain('device_id');
     } finally {
       await app.close();
     }
   });
 
-  it('rejects a body with an unknown field as 400 (strict)', async () => {
+  // Ohne Sitzung antwortet die Route 401 VOR der Body-Pruefung — wer nicht darf, erfaehrt nichts ueber
+  // die Body-Form. Q40 (Fremdfeld → 400) prueft `devices-owner.db.test.ts` hinter der owner-Sitzung.
+  it('rejects a body with an unknown field as 401 (no session → no body validation)', async () => {
     const app = buildApp();
     try {
       const res = await app.inject({
@@ -151,7 +89,7 @@ describe('POST /devices — operator bootstrap', () => {
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { ...body(), role: 'owner' },
       });
-      expect(res.statusCode).toBe(400);
+      expect(res.statusCode).toBe(401);
     } finally {
       await app.close();
     }

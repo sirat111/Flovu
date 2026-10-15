@@ -1,24 +1,30 @@
-import { amendOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import { amendOrder, createOrder } from '@fluvo/core';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-023, Plan B4 (FA-11-T21, Mandantentrennung): Tenant B darf eine Bestellung von A NICHT aendern.
+// FA-11-T21 (Mandantentrennung): Tenant B darf eine Bestellung von A NICHT aendern.
 // Unter B's Kontext sieht RLS A's Zeile nicht → `not_found`; A bleibt unveraendert (Fassung 1,
 // `received`) und bekommt KEIN zusaetzliches Ereignis/keine zweite Fassung.
-//
-// ROT AUS DEM RICHTIGEN GRUND, solange `amendOrder` ein Stub ist (wirft „not implemented").
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const STAFF_A = 'user:0a11ce00-0000-4000-8000-00000000002a';
 const STAFF_B = 'user:0a11ce00-0000-4000-8000-00000000002b';
 
 describe('amendOrder honours tenant isolation (B cannot amend A)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenantA: SeededTenant;
   let tenantB: SeededTenant;
   let orderA: string;
@@ -26,7 +32,7 @@ describe('amendOrder honours tenant isolation (B cannot amend A)', () => {
   let variantA: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
     const tree = await seedMenuTree(migrator, tenantA.id);
@@ -54,7 +60,7 @@ describe('amendOrder honours tenant isolation (B cannot amend A)', () => {
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function headOfA(): Promise<{ status: string; current_revision: number }> {

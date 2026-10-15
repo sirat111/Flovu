@@ -1,28 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { advanceOrder, beginShift, createOrder, recordCollection, settleShift } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { connectOrFail } from '../../../../packages/db/test/helpers/db-clients.js';
-import {
-  seedMenuTree,
-  seedOrderableItem,
-} from '../../../../packages/db/test/helpers/seed-order.js';
+import { type DbClient, seedMenuTree, seedOrderableItem } from '@fluvo/db/testing';
 
-// Baut Bestell-/Schicht-/Abschluss-Zustand fuer die B5-Routen-Tests ueber die ECHTEN Kern-Befehle
+// Baut Bestell-/Schicht-/Abschluss-Zustand fuer die Routen-Tests ueber die ECHTEN Kern-Befehle
 // (nicht ueber rohe Inserts) — so bleibt der Zustand gueltig und der Test prueft Verhalten, nicht die
 // Tabellenform. Wird vor allem fuer die Zwei-Tenant-Tests gebraucht: eine ECHTE Ressource von Tenant B,
 // auf die Sitzung A dann 404 bekommt. Erfundene Testdaten; Akteur serverseitig als `system`/`user:<id>`.
 //
-// ROT AUS DEM RICHTIGEN GRUND: In Phase 2 sind die Kern-Befehle teils Stubs bzw. die Routen fehlen; die
-// Builder laufen erst in Phase 3 durch. Sie werfen laut, wenn ein Schritt scheitert (kein stilles Gruen).
-
-type Migrator = Awaited<ReturnType<typeof connectOrFail>>;
+// Die Builder werfen laut, wenn ein Schritt scheitert (kein stilles Gruen).
 
 const SEED_NOW = new Date('2026-10-13T10:00:00.000Z');
 const deps = { now: () => SEED_NOW, newId: (): string => randomUUID() };
 
 // Eine bestellbare Karte je Tenant anlegen und eine Position liefern.
 async function orderableItem(
-  migrator: Migrator,
+  migrator: DbClient,
   tenantId: string,
 ): Promise<{ itemId: string; variantId: string }> {
   const tree = await seedMenuTree(migrator, tenantId);
@@ -38,7 +31,7 @@ export interface ReceivedOrder {
 // Eine Bestellung im Zustand `received` (Tresen/takeaway) anlegen; liefert die Bestell- UND die Artikel-/
 // Varianten-id (fuer amendOrder, das eine neue Fassung mit Positionen desselben Tenants braucht).
 export async function buildReceivedOrderWithItem(
-  migrator: Migrator,
+  migrator: DbClient,
   tenantId: string,
   actor = 'system',
 ): Promise<ReceivedOrder> {
@@ -63,7 +56,7 @@ export async function buildReceivedOrderWithItem(
 
 // Eine Bestellung im Zustand `received` (Tresen/takeaway) anlegen und nur die id zurueckgeben.
 export async function buildReceivedOrder(
-  migrator: Migrator,
+  migrator: DbClient,
   tenantId: string,
   actor = 'system',
 ): Promise<string> {
@@ -74,7 +67,7 @@ export async function buildReceivedOrder(
 // Eine Bestellung bis in einen Endzustand (`handed_over`) bringen — fuer den Rollen-Gate-Test des Stornos
 // aus dem Endzustand (nur `owner` darf).
 export async function buildTerminalOrder(
-  migrator: Migrator,
+  migrator: DbClient,
   tenantId: string,
   actor = 'system',
 ): Promise<string> {
@@ -107,7 +100,7 @@ export interface SettlementState {
 // Liefert settlement_id fuer den confirmSettlement-Pfad. `userId` ist die Person der Schicht (kassiert und
 // meldet), `actor` deren Audit-ID.
 export async function buildSettlement(
-  migrator: Migrator,
+  migrator: DbClient,
   tenantId: string,
   userId: string,
   actor: string,

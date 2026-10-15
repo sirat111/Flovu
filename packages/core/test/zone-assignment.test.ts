@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Reine, DB-freie Zuordnung Adresse → Lieferzone (AP-020, Plan B3; FA-17 Runde 60, T10/T11/T11b).
+// Reine, DB-freie Zuordnung Adresse → Lieferzone (FA-17 Runde 60, T10/T11/T11b).
 // `resolveDeliveryZone(address, areas)` bestimmt die Zone DETERMINISTISCH ueber die PLZ-/Ortsteil-
 // Liste (`delivery_zone_areas`) — nie per Geocoder, nie geraten.
 //
@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest';
 //  - GENAUERE GEWINNT: ein Ortsteil-Treffer (Spezifitaet 1) schlaegt einen Nur-PLZ-Treffer (0).
 //  - Bleiben auf der obersten Spezifitaet >= 2 verschiedene Zonen → `{ kind: 'ambiguous' }`
 //    (nichts raten). Kein Treffer → `{ kind: 'none' }`. Genau eine Zone → `{ kind: 'zone', zone_id }`.
-// Rot aus dem richtigen Grund, solange der Export fehlt (Phase 3).
 import { resolveDeliveryZone } from '@fluvo/core';
 
 const ZONE_A = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -71,8 +70,8 @@ describe('resolveDeliveryZone (pure, deterministic PLZ/Ortsteil matching)', () =
     ).toEqual({ kind: 'zone', zone_id: ZONE_A });
   });
 
-  // Nachbesserung Phase 2: Umlaut-Ortsteil greift case-insensitiv — belegt vorhandenes Verhalten
-  // (gruen). Vorkomponiertes ö (U+00F6) auf beiden Seiten, nur Gross-/Kleinschreibung weicht ab.
+  // Umlaut-Ortsteil greift case-insensitiv. Vorkomponiertes ö (U+00F6) auf beiden Seiten, nur
+  // Gross-/Kleinschreibung weicht ab.
   it('matches an umlaut district case-insensitively (precomposed ö on both sides)', () => {
     const areas = [
       { zone_id: ZONE_A, postal_code: '99901', district: 'Testviertel-Hö (erfunden)' },
@@ -85,10 +84,10 @@ describe('resolveDeliveryZone (pure, deterministic PLZ/Ortsteil matching)', () =
     ).toEqual({ kind: 'zone', zone_id: ZONE_A });
   });
 
-  // Nachbesserung Phase 2 (ROT bis NFC-Normalisierung umgesetzt ist): derselbe Ortsteil, einmal mit
+  // NFC-Normalisierung: derselbe Ortsteil, einmal mit
   // VORKOMPONIERTEM ü (U+00FC) im Gebietssatz und einmal als u + KOMBINIERENDES Trema (U+0075 U+0308)
   // in der Adresse. Visuell identisch, als Bytes verschieden — ohne beidseitige NFC-Normalisierung
-  // treffen sie nicht aufeinander. Verlangt geaendertes Verhalten → muss zuerst rot sein.
+  // treffen sie nicht aufeinander.
   it('normalises Unicode (NFC) on both sides: precomposed ü matches combining diacritic', () => {
     const precomposed = 'Testviertel-Süd (erfunden)'; // „Süd" mit ü = U+00FC
     const decomposed = 'Testviertel-Süd (erfunden)'; // „Süd" mit u + U+0308 (combining diaeresis)

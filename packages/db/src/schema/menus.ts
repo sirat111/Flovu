@@ -1,9 +1,7 @@
 import { integer, pgTable, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { tenants } from './tenants.js';
 
-// Die eine Karte je Tenant (AP-018, K5, [FEST 3]). `unique (tenant_id)` erzwingt „genau eine Karte"
-// nicht nur als Prosa. Zusaetzlich `unique (tenant_id, id)` als Ziel der zusammengesetzten
-// Fremdschluessel der Kind-Tabellen. RLS/Policy/Grants setzt die Migration 0001 von Hand.
+// Genau eine Karte je Tenant, in der DB erzwungen. RLS und Grants in Migration 0001.
 export const menus = pgTable(
   'menus',
   {

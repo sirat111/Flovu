@@ -1,15 +1,25 @@
 import type { Clock, IdSource, RandomBytes } from '@fluvo/core';
+import type { MailProvider } from '@fluvo/schemas';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { nullMailProvider } from './mail/null-mail-provider.js';
 
-// Hereingereichte Umwelt der HTTP-Grenze: Uhr, ID-Erzeuger und Zufall (ADR 0020-Muster der Kern-Befehle).
-// `buildApp` nimmt sie optional entgegen, damit Tests Zeit und Zufall deterministisch setzen koennen; im
-// Betrieb gelten die Plattform-Quellen.
-export interface ApiDeps extends Clock, IdSource, RandomBytes {}
+// Ein haengender Mail-Dienst darf die Route nicht blockieren: nach der Frist meldet sie
+// `delivery: 'failed'`, die Einladung ist trotzdem ausgestellt.
+export const DEFAULT_MAIL_TIMEOUT_MS = 10_000;
+
+// Hereingereicht, damit Tests Zeit und Zufall deterministisch setzen koennen. `mailTimeoutMs` ist
+// einstellbar, damit ein Test mit haengendem Adapter nicht die volle Frist wartet.
+export interface ApiDeps extends Clock, IdSource, RandomBytes {
+  readonly mail?: MailProvider;
+  readonly mailTimeoutMs?: number;
+}
 
 export function defaultDeps(): ApiDeps {
   return {
     now: () => new Date(),
     newId: () => randomUUID(),
     randomBytes: (size) => randomBytes(size),
+    mail: nullMailProvider,
+    mailTimeoutMs: DEFAULT_MAIL_TIMEOUT_MS,
   };
 }

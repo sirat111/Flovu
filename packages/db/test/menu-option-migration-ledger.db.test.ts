@@ -1,12 +1,12 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
-// Migration 0004 (AP-021, Plan B2) wird ueber DENSELBEN drizzle-kit-Runner wie 0000–0003 angewandt.
-// Dieser Test prueft, dass sie die zwei neuen Klasse-c-Tabellen samt der tragenden Eindeutigkeiten
+// Migration 0004 wird ueber DENSELBEN drizzle-kit-Runner wie 0000–0003 angewandt.
+// Dieser Test prueft, dass sie die zwei Klasse-c-Tabellen samt der tragenden Eindeutigkeiten
 // angelegt hat: `menu_options` (OHNE Preis) und `menu_option_variant_prices` (Aufpreis je Paar), und
 // dass `menu_item_variants` den fuer die dreispaltigen Fremdschluessel noetigen Unique bekommt
-// (AP-018-Luecke, in 0004 nachgezogen). ROT aus dem richtigen Grund, solange Migration 0004 fehlt.
+// (in 0004 nachgezogen).
 
 const NEW_TABLES = ['menu_options', 'menu_option_variant_prices'] as const;
 
@@ -14,11 +14,11 @@ describe('menu options schema from migration 0004', () => {
   let migrator: Client;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it.each(NEW_TABLES)('table %s exists in the public schema', async (table) => {
@@ -45,7 +45,7 @@ describe('menu options schema from migration 0004', () => {
     for (const column of ['tenant_id', 'item_id', 'name', 'sort_order', 'archived_at']) {
       expect(await hasColumn('menu_options', column)).toBe(true);
     }
-    // Der Aufpreis haengt an der Groesse, nie am Extra selbst (Runde 54/55).
+    // Der Aufpreis haengt an der Groesse, nie am Extra selbst.
     expect(await hasColumn('menu_options', 'surcharge_cents')).toBe(false);
     expect(await hasColumn('menu_options', 'price_cents')).toBe(false);
   });
@@ -71,7 +71,7 @@ describe('menu options schema from migration 0004', () => {
     ).toBe(true);
   });
 
-  it('menu_item_variants gained a unique over (tenant_id, item_id, id) (AP-018 gap closed in 0004)', async () => {
+  it('menu_item_variants gained a unique over (tenant_id, item_id, id) (gap closed in 0004)', async () => {
     const defs = (await indexDefs('menu_item_variants')).filter((d) => d.includes('unique'));
     expect(
       defs.some((d) => d.includes('tenant_id') && d.includes('item_id') && /\bid\b/.test(d)),

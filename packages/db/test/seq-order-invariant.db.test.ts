@@ -1,14 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 import { seedOrder, seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// DB-Invariante (AP-017, Phase-4-Nachbesserung): seq und order_id sind gekoppelt — entweder beide
+// DB-Invariante: seq und order_id sind gekoppelt — entweder beide
 // gesetzt oder beide null (CHECK ((order_id IS NULL) = (seq IS NULL))). Damit kann keine Zeile mit
 // Bestellbezug ohne laufende Nummer (oder umgekehrt) entstehen, egal über welchen Pfad. Geprüft über
 // Roh-Inserts als Eigentümer-Rolle. SQLSTATE 23514 = check_violation.
-// Rot zuerst, solange die Migration 0000 den CHECK noch nicht hat (Roh-Insert geht durch).
 
 async function insertRaw(
   migrator: Client,
@@ -35,16 +34,16 @@ describe('order_events seq <-> order_id invariant (CHECK)', () => {
   let tenant: SeededTenant;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('rejects an order-bound event with a null seq (23514)', async () => {
-    // Echte Bestellung (FK AP-022), damit NUR der CHECK (seq null bei gesetzter order_id) verletzt ist.
+    // Echte Bestellung (FK), damit NUR der CHECK (seq null bei gesetzter order_id) verletzt ist.
     const orderId = await seedOrder(migrator, tenant.id, randomUUID());
     await expect(insertRaw(migrator, tenant.id, orderId, null)).rejects.toMatchObject({
       code: '23514',

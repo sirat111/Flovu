@@ -21,8 +21,8 @@ export default defineConfig({
           exclude: ['**/node_modules/**', '**/dist/**'],
           // Zugangsdaten kommen aus der lokalen Umgebungsdatei, nie aus dem Repo.
           setupFiles: ['packages/db/test/load-env.ts'],
-          // Vor dem ersten DB-Test die Migrationen als fluvo_migrator anwenden (AP-017, B5);
-          // in Phase 2 gibt es noch keine — dann wird nichts angewendet.
+          // Vor dem ersten DB-Test die DB frisch aufbauen und die Migrationen als fluvo_migrator
+          // anwenden.
           globalSetup: ['packages/db/test/global-setup.db.ts'],
         },
       },

@@ -1,18 +1,13 @@
-// Zuordnung Adresse → Lieferzone (AP-020, Plan B3; FA-17 Runde 60; architect-Entscheidung 2, Sirat
-// 2026-10-06 „genauere gewinnt"). DETERMINISTISCH ueber die PLZ-/Ortsteil-Liste
-// `delivery_zone_areas` — nie per Geocoder, nie geraten. Reine Funktion, keine DB.
-//
-// Regeln:
+// Zuordnung Adresse → Lieferzone, deterministisch ueber die PLZ-/Ortsteil-Liste, nie per Geocoder und
+// nie geraten (FA-17). Regeln:
 //  - Ein Satz trifft bei gleicher normalisierter PLZ und (Ortsteil des Satzes leer ODER gleich dem
 //    Adress-Ortsteil). Normalisierung auf beiden Seiten: NFC, PLZ ohne Leerzeichen; Ortsteil trim +
 //    Kleinschreibung. Gespeichert wird die Adresse trotzdem wie erfasst (Beleg).
 //  - Genauere gewinnt: ein Ortsteil-Treffer (Spezifitaet 1) schlaegt einen Nur-PLZ-Treffer (0).
 //  - Bleiben auf der obersten Spezifitaet >= 2 verschiedene Zonen → `ambiguous` (nichts raten; der
-//    Kern macht daraus `outside_delivery_area`, KI uebergibt an Mensch FA-03).
+//    Kern macht daraus `outside_delivery_area`, die KI uebergibt an einen Menschen, FA-03).
 //
-// Die Datenformen kommen aus @fluvo/schemas (eine Definition je Datenform): die Zuordnung braucht nur
-// einen Ausschnitt davon, deshalb `Pick`. `city_district` darf zusaetzlich `null` sein, weil die
-// Adresse auch als DB-Zeile (nullable Spalte) hereinkommen kann.
+// `city_district` darf zusaetzlich `null` sein, weil die Adresse auch als DB-Zeile hereinkommen kann.
 
 import type { DeliveryAddress, DeliveryZoneArea } from '@fluvo/schemas';
 
@@ -31,7 +26,7 @@ export type ZoneResolution =
 // NFC zuerst: Umlaute koennen vorkomponiert (ü = U+00FC) oder als Grundbuchstabe + kombinierendes
 // Trema (u + U+0308) ankommen — visuell gleich, als Bytes verschieden. Ohne Normalform treffen
 // „Süd" und „Süd" nicht aufeinander. Dieselbe Invariante traegt der normalisierte Unique-Index auf
-// `delivery_zone_areas` (Migration 0003), soweit SQL sie ausdruecken kann.
+// `delivery_zone_areas`, soweit SQL sie ausdruecken kann.
 function normalizePostalCode(postalCode: string): string {
   return postalCode.normalize('NFC').replace(/\s+/g, '');
 }

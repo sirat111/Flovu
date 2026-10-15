@@ -6,9 +6,7 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { actorOf, authOf } from '../plugins/auth.js';
 
-// Schicht-Routen hinter der Sitzung (AP-026, Plan B5).
-//  - `POST /shifts`            → beginShift  (201; user_id/device_id/actor aus der Sitzung; Body leer-strict)
-//  - `POST /shifts/:id/settle` → settleShift (reported_by/actor aus der Sitzung; shift_id im Pfad)
+// Person, Geraet und Akteur kommen aus der Sitzung, nie aus dem Body.
 
 export interface ShiftRoutesOptions {
   readonly deps: ApiDeps;

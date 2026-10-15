@@ -1,19 +1,26 @@
-import { advanceOrder, cancelOrder, createOrder, type CreateOrderResult } from '@fluvo/core';
+import { advanceOrder, cancelOrder, createOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { createReceivedOrder } from './helpers/received-order.js';
+import { fixedDeps, TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedMenuTree,
+  seedOrderableItem,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
-// AP-022, Plan B4: Kern-Befehl `advanceOrder(tx, input, deps)` — Vorwaerts-Ende aus `received`
+// Kern-Befehl `advanceOrder(tx, input, deps)` — Vorwaerts-Ende aus `received`
 // (K3-T1/T2/T3/T7/T16/T17/T18). Jeder Uebergang entscheidet der Server, schreibt GENAU ein Ereignis
 // mit `from`/`to` und `actor` in der Spalte, mit fortlaufender `seq`. Echte Bestellung aus
-// `createOrder`, Uhr hereingereicht. Rot aus dem richtigen Grund, solange `@fluvo/core` die Funktion
-// nicht exportiert (advanceOrder/cancelOrder sind undefined → TypeError beim Aufruf).
+// `createOrder`, Uhr hereingereicht.
 
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(TUESDAY_NOON_BERLIN);
 const STAFF = 'user:0a11ce00-0000-4000-8000-000000000010';
 
 interface EventRow {
@@ -24,38 +31,27 @@ interface EventRow {
 }
 
 describe('advanceOrder — forward ends out of received', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let itemId: string;
   let variantId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function makeReceivedOrder(): Promise<string> {
-    const result = await withTenant<CreateOrderResult>(tenant.id, (tx) =>
-      createOrder(
-        tx,
-        {
-          order_type: 'takeaway',
-          channel: 'manual',
-          actor: STAFF,
-          idempotency_key: `adv-${randomUUID()}`,
-          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
-        },
-        deps,
-      ),
+  function makeReceivedOrder(): Promise<string> {
+    return createReceivedOrder(
+      { tenantId: tenant.id, itemId: itemId, variantId: variantId, actor: STAFF, keyPrefix: 'adv' },
+      deps,
     );
-    if (!result.ok) throw new Error(`setup createOrder failed: ${result.error}`);
-    return result.order_id;
   }
 
   async function statusOf(orderId: string): Promise<string> {

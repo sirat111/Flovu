@@ -3,35 +3,24 @@ import { ActorSchema } from './actor.js';
 import { MAX_SETTLEMENT_COMMENT_LENGTH } from './settle-shift.js';
 import { UserRoleSchema } from './user-role.js';
 
-// Eingabe/Ergebnis des Kern-Befehls `confirmSettlement` (AP-024, Plan B4; FA-16 Schritt a/5/5a/5c,
-// ADR 0023 Punkt 3/7). Die Inhaber-Bestaetigung eines Mitarbeiter-Abschlusses ist ein GETRENNTER
-// append-only Fakt: eine Zeile in `cash_settlement_confirmations` UND ein Ereignis
-// `counter.settlement_confirmed` (Payload: settlement_id, shift_id, self_confirmed,
-// closed_with_discrepancy, Betrage — NIE `comment`/`discrepancy_reason`/Namen). Nur der Inhaber darf
-// bestaetigen (sonst `forbidden`); kassierte der Inhaber selbst, ist es eine Selbstbestaetigung
-// (`self_confirmed`). Bei Abweichung ist eine Begruendung Pflicht (`discrepancy_reason_required`).
-// Wiederholung (unique je settlement): gleiche Werte → `changed:false`; inhaltlich andere → typisierter
-// Fehler `already_confirmed` mit dem gespeicherten Stand (Review 3).
+// Inhaber-Bestaetigung eines Mitarbeiter-Abschlusses, ein eigener append-only Fakt (ADR 0023).
+// Eine Wiederholung mit gleichen Werten ist `changed:false`, mit anderen Werten `already_confirmed`.
 
 export const ConfirmSettlementInputSchema = z
   .object({
     settlement_id: z.uuid(),
-    // Nur der Inhaber darf bestaetigen (prueft der Kern → `forbidden` bei `annahme`).
+    // Nur der Inhaber darf bestaetigen; das prueft der Kern, nicht das Schema.
     role: UserRoleSchema,
     actor: ActorSchema,
-    // Bestaetigende Person (reine ID); Selbstbestaetigung, wenn sie die kassierende Person der Schicht ist.
+    // Ist sie die kassierende Person der Schicht, ist es eine Selbstbestaetigung.
     confirmed_by: z.uuid(),
-    // Begruendung bei Abweichung — Belegfreitext OHNE Personenbezug; NIE im Ereignis, nur in der
-    // Bestaetigungszeile. Pflicht bei Abweichung (prueft der Kern → `discrepancy_reason_required`).
+    // Belegfreitext ohne Personenbezug; steht nur in der Bestaetigungszeile, nie im Ereignis. Die
+    // Pflicht bei Abweichung prueft der Kern.
     discrepancy_reason: z.string().min(1).max(MAX_SETTLEMENT_COMMENT_LENGTH).optional(),
   })
   .strict();
 export type ConfirmSettlementInput = z.infer<typeof ConfirmSettlementInputSchema>;
 
-// Erwartbare Fehler: nicht der Inhaber → `forbidden` (FA-16-T11); Abschluss unbekannt/fremd (RLS) →
-// `not_found`; Abweichung ohne Begruendung → `discrepancy_reason_required` (FA-16-T10); bereits
-// bestaetigt mit ANDEREN Werten → `already_confirmed` (Review 3, mit gespeichertem Stand); schemawidrig →
-// `invalid_input`.
 export const ConfirmSettlementErrorSchema = z.enum([
   'forbidden',
   'not_found',
@@ -50,7 +39,7 @@ const ConfirmSettlementOkSchema = z
     changed: z.boolean(),
   })
   .strict();
-// `already_confirmed` traegt den GESPEICHERTEN Stand (Review 3).
+// Traegt den gespeicherten Stand, damit der Aufrufer den Widerspruch sieht.
 const ConfirmSettlementAlreadyConfirmedSchema = z
   .object({
     ok: z.literal(false),

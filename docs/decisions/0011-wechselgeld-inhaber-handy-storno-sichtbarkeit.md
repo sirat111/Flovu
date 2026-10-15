@@ -7,7 +7,7 @@
 
 ## Anlass
 
-Bei der Einzeldurchsicht von FA-11 (Ändern/Stornieren) sowie FA-19 (Schicht beginnen) und FA-16 (Abschluss je Mitarbeiter) hat Sirat vier Punkte entschieden bzw. präzisiert (Mitschrift in `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`, Runden 40, 41 und 43). Zwei davon ändern Geld- bzw. Zugangsregeln aus ADR 0007, zwei betreffen ADR 0009 (eine Präzisierung, eine Ergänzung). Bestehende ADRs werden nicht umgeschrieben; dieser ADR hält fest, welche Sätze er ersetzt oder präzisiert. Die Fassung von heute gilt.
+Bei der Einzeldurchsicht von FA-11 (Ändern/Stornieren) sowie FA-19 (Schicht beginnen) und FA-16 (Abschluss je Mitarbeiter) hat Sirat vier Punkte entschieden bzw. präzisiert (Mitschrift in `docs/archiv/_gespraechsnotizen-K1.md`, Runden 40, 41 und 43). Zwei davon ändern Geld- bzw. Zugangsregeln aus ADR 0007, zwei betreffen ADR 0009 (eine Präzisierung, eine Ergänzung). Bestehende ADRs werden nicht umgeschrieben; dieser ADR hält fest, welche Sätze er ersetzt oder präzisiert. Die Fassung von heute gilt.
 
 ## Entscheidung
 

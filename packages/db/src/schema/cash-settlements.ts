@@ -12,12 +12,9 @@ import {
 import { staffShifts } from './staff-shifts.js';
 import { tenants } from './tenants.js';
 
-// Abschluss je Mitarbeiter (AP-024, K5, FA-16 Schritt a, ADR 0023 Punkt 3/7). Append-only Kassendaten,
-// Klasse b (Beschaeftigtenbezug ueber `user_id`, NICHT der Kundenloeschung unterworfen). EINE Zeile beim
-// Absenden: der vom Server gerechnete Soll (Bargeld + Gutschein-Zeile getrennt), der gemeldete Betrag und
-// — bei Abweichung — ein Pflicht-Kommentar (`comment`, Belegfreitext OHNE Personenbezug, nie im
-// Ereignis). Die Inhaber-BESTAETIGUNG ist ein getrennter Fakt (cash_settlement_confirmations). Genau ein
-// Abschluss je Schicht (`unique (tenant_id, shift_id)`). Laufzeitrolle NUR SELECT/INSERT.
+// Abschluss je Mitarbeiter (ADR 0023): append-only Kassendaten, Klasse b (nicht der Kundenloeschung
+// unterworfen). Der Soll kommt vom Server, nie vom Client. `comment` ist Belegfreitext und steht nie im
+// Ereignis. Laufzeitrolle nur SELECT/INSERT.
 export const cashSettlements = pgTable(
   'cash_settlements',
   {
@@ -39,9 +36,7 @@ export const cashSettlements = pgTable(
       columns: [t.tenantId, t.shiftId],
       foreignColumns: [staffShifts.tenantId, staffShifts.id],
     }),
-    // Genau ein Abschluss je Schicht.
     unique('cash_settlements_tenant_shift_uq').on(t.tenantId, t.shiftId),
-    // Ziel des zusammengesetzten Fremdschluessels der Bestaetigung (tenant_id, settlement_id) → (tenant_id, id).
     unique('cash_settlements_tenant_id_id_uq').on(t.tenantId, t.id),
     check('cash_settlements_expected_cash_cents_ck', sql`expected_cash_cents >= 0`),
     check('cash_settlements_expected_voucher_cents_ck', sql`expected_voucher_cents >= 0`),

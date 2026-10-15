@@ -1,26 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { connectOrFail } from '../../../../packages/db/test/helpers/db-clients.js';
-import { seedTenant, type SeededTenant } from '../../../../packages/db/test/helpers/seed.js';
-
-// Migrator-Client-Typ aus dem Verbindungs-Helfer ableiten, statt `pg` direkt zu importieren (apps/api
-// darf den Treiber nicht sehen — Regel 10 / depcruise `no-direct-pg`; Muster aus den Kern-DB-Tests).
-type Migrator = Awaited<ReturnType<typeof connectOrFail>>;
 import {
+  type DbClient,
+  seedTenant,
+  type SeededTenant,
   freshToken,
   seedDevice,
   seedSession,
   seedUser,
   sha256Hex,
-} from '../../../../packages/db/test/helpers/seed-auth.js';
+} from '@fluvo/db/testing';
 
-// Test-Stuetze fuer die AP-026-Routen-Tests (B4/B5): legt eine ANGEMELDETE Sitzung direkt in der DB an
+// Test-Stuetze fuer die Routen-Tests: legt eine ANGEMELDETE Sitzung direkt in der DB an
 // (ueber die bestehenden Seed-Helfer aus packages/db) und liefert das Klartext-Sitzungs-Token als Cookie.
 // So haengen die Routen-Tests NICHT am Anmelde-Pfad (`/auth/login`) — sie pruefen das Verhalten HINTER
 // der Sitzung. Erfundene, erkennbar unechte Testdaten; keine Personendaten.
-//
-// ROT AUS DEM RICHTIGEN GRUND: In Phase 2 fehlen die Auth-Tabellen (`users`/`devices`/`auth_sessions`)
-// → `seedUser`/`seedDevice`/`seedSession` scheitern mit 42P01, bevor eine Route erreicht wird. Sobald die
-// AP-026-Migration steht (Phase 3), bauen diese Helfer eine echte Sitzung.
 
 // Cookie-Name der Sitzung (ADR 0025 Punkt 1). Doppelt mit apps/api/src/plugins/auth.ts gehalten, damit
 // die Tests nicht am noch werfenden Produktions-Stub haengen.
@@ -43,21 +36,22 @@ export interface SessionFixture {
 // Legt (optional in einem vorhandenen Tenant) Geraet + Nutzer + aktive Sitzung an und gibt den Cookie
 // zurueck. `expired`/`ended` erzeugen eine serverseitig UNGUELTIGE Sitzung (fuer die Auth-Hook-Tests).
 export async function seedSignedInSession(
-  migrator: Migrator,
+  migrator: DbClient,
   opts: {
     readonly role: 'owner' | 'annahme';
     readonly tenant?: SeededTenant;
     readonly now?: Date;
     readonly expired?: boolean;
     readonly ended?: boolean;
-    // Sitzungszeile intakt, aber Geraet widerrufen bzw. Person deaktiviert → serverseitig ungueltig
-    // (Review AP-026 R1, T4).
+    // Sitzungszeile intakt, aber Geraet widerrufen bzw. Person deaktiviert → serverseitig ungueltig.
     readonly deviceRevoked?: boolean;
     readonly userInactive?: boolean;
   },
 ): Promise<SessionFixture> {
   const tenant = opts.tenant ?? (await seedTenant(migrator));
-  const now = opts.now ?? new Date('2026-10-13T10:00:00.000Z');
+  // Ohne `opts.now` gilt die echte Uhr — wie in `buildApp()` ohne `deps`. Ein fester Zeitpunkt liesse
+  // die Sitzung 24 h nach diesem Datum ablaufen und die Tests ab dann rot werden.
+  const now = opts.now ?? new Date();
 
   const deviceToken = freshToken();
   const deviceId = await seedDevice(migrator, tenant.id, {

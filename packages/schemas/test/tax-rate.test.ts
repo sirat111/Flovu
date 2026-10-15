@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer TaxRateSchema (AP-018, Entscheidung Sirat 2026-10-06: im Piloten `standard`
+// Verhaltenstest fuer TaxRateSchema (Entscheidung Sirat 2026-10-06: im Piloten `standard`
 // (19 %) und `reduced` (7 %)). Steuersatz je Artikel ist eine String-Literal-Union aus dem Schema,
-// kein freier String und kein Prozentwert. Rot aus dem richtigen Grund, solange `@fluvo/schemas`
-// kein `TaxRateSchema` exportiert (Phase 3).
+// kein freier String und kein Prozentwert.
 import { TaxRateSchema } from '@fluvo/schemas';
 
 describe('TaxRateSchema', () => {

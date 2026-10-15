@@ -1,0 +1,212 @@
+import type { Client } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { hasTablePrivilege, hasColumnUpdatePrivilege } from './helpers/grants.js';
+import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
+
+// Eine tabellengetriebene Matrix der reinen Rechte- und Flag-Pruefungen (Regel 6/7, keine DEFAULT
+// PRIVILEGES — jede Migration vergibt exakt). Zusammengefuehrt aus den frueheren
+// `*-rls-grants.db.test.ts` sowie den Grant-/Flag-Teilen von cash-data-append-only,
+// order-revisions-append-only, end-reason-note-grants und order-status-update-grants (AP-029, Schritt 9).
+//
+// Hier stehen NUR Katalog-Abfragen: Tabellen-Rechte (SELECT/INSERT/UPDATE/DELETE), spaltenweise
+// UPDATE-Rechte und RLS ENABLE+FORCE. Das tatsaechliche Laufzeit-Verhalten (INSERT/UPDATE/DELETE als
+// `fluvo_app`, Trigger, zusammengesetzte FKs, Unique-Verletzungen) bleibt in den jeweiligen
+// Verhaltenstests. Fehlt ein Recht/Flag, schlaegt der passende Matrix-Fall fehl.
+
+type Priv = 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
+
+// Nur die Rechte, die vorher irgendwo geprueft wurden, stehen hier (fehlender Eintrag = damals nicht
+// auf Tabellenebene geprueft, weil spaltenbeschraenkt — siehe COLUMN_UPDATE unten).
+const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
+  // Kern-Tabellen (frueher rls-grants.db.test.ts)
+  tenants: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  order_events: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  event_dispatch: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
+  // Karte (menu-rls-grants.db.test.ts)
+  menus: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
+  menu_categories: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
+  menu_items: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
+  menu_item_variants: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
+  // Liefer-Stammdaten (delivery-rls-grants.db.test.ts) — nur lesen im Piloten
+  delivery_zones: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  delivery_zone_areas: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  opening_hours: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  closures: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  // Options-Stammdaten (menu-option-rls-grants.db.test.ts) — nur lesen im Piloten
+  menu_options: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  menu_option_variant_prices: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  // Bestellungen (order-rls-grants.db.test.ts): orders/order_items/order_customer_details haben KEIN
+  // Tabellen-UPDATE (nur spaltenbeschraenkt, siehe COLUMN_UPDATE), order_counters braucht UPDATE.
+  orders: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  order_items: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  order_customer_details: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  order_counters: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
+  // Auth-Tabellen (auth-tables-rls-grants.db.test.ts): UPDATE nur spaltenbeschraenkt → hier nicht auf
+  // Tabellenebene geprueft (war es vorher auch nicht).
+  users: { SELECT: true, INSERT: true, DELETE: false },
+  devices: { SELECT: true, INSERT: true, DELETE: false },
+  auth_sessions: { SELECT: true, INSERT: true, DELETE: false },
+  auth_attempts: { SELECT: true, INSERT: true, DELETE: false },
+  // Einladungen (invitations-rls-grants.db.test.ts): UPDATE nur spaltenbeschraenkt (used_at).
+  invitations: { SELECT: true, INSERT: true, DELETE: false },
+  // Tagesabschluss (business-day-closings-rls-grants.db.test.ts + cash-data-append-only.db.test.ts)
+  business_day_closings: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Fassungs-Kopf (order-revisions-append-only.db.test.ts)
+  order_revisions: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Kassendaten (cash-data-append-only.db.test.ts): append-only; staff_shifts UPDATE nur spaltenweise.
+  staff_shifts: { SELECT: true, INSERT: true, DELETE: false },
+  order_collections: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  cash_settlements: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  cash_settlement_confirmations: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+};
+
+// Spaltenweise UPDATE-Rechte (spaltenbeschraenktes GRANT UPDATE (...)). `updatable` MUSS true sein,
+// `notUpdatable` MUSS false sein.
+const COLUMN_UPDATE: Record<
+  string,
+  { updatable: readonly string[]; notUpdatable: readonly string[] }
+> = {
+  // auth-tables-rls-grants.db.test.ts
+  users: {
+    updatable: ['pin_hash', 'active'],
+    notUpdatable: ['role', 'display_name', 'email', 'id', 'tenant_id', 'created_at'],
+  },
+  devices: {
+    updatable: ['revoked_at', 'last_seen_at'],
+    notUpdatable: ['kind', 'token_hash', 'id', 'tenant_id', 'created_at'],
+  },
+  auth_sessions: {
+    updatable: ['ended_at', 'end_reason'],
+    notUpdatable: [
+      'user_id',
+      'device_id',
+      'token_hash',
+      'created_at',
+      'expires_at',
+      'id',
+      'tenant_id',
+    ],
+  },
+  auth_attempts: {
+    updatable: ['failed_count', 'locked_until', 'updated_at'],
+    notUpdatable: ['subject_kind', 'subject_id', 'tenant_id'],
+  },
+  // invitations-rls-grants.db.test.ts
+  invitations: {
+    updatable: ['used_at'],
+    notUpdatable: [
+      'id',
+      'tenant_id',
+      'purpose',
+      'user_id',
+      'token_hash',
+      'expires_at',
+      'created_by',
+      'created_at',
+    ],
+  },
+  // order-status-update-grants.db.test.ts + end-reason-note-grants.db.test.ts
+  orders: {
+    updatable: [
+      'status',
+      'current_revision',
+      'order_type',
+      'subtotal_cents',
+      'total_cents',
+      'delivery_fee_cents',
+      'delivery_zone_id',
+    ],
+    notUpdatable: [
+      'order_number',
+      'business_date',
+      'created_at',
+      'channel',
+      'idempotency_key',
+      'is_test',
+      'id',
+      'tenant_id',
+    ],
+  },
+  order_customer_details: {
+    updatable: [
+      'end_reason_note',
+      'note',
+      'delivery_street',
+      'delivery_house_number',
+      'delivery_postal_code',
+      'delivery_city_district',
+      'delivery_floor',
+    ],
+    notUpdatable: ['contact_name', 'contact_phone'],
+  },
+  order_items: {
+    updatable: [],
+    notUpdatable: [
+      'quantity',
+      'unit_price_cents',
+      'line_total_cents',
+      'revision',
+      'item_name_snapshot',
+    ],
+  },
+  // cash-data-append-only.db.test.ts
+  staff_shifts: {
+    updatable: ['status', 'ended_at'],
+    notUpdatable: ['started_at', 'user_id'],
+  },
+};
+
+// Flache (Tabelle, Recht)-Paare fuer it.each.
+const GRANT_CASES: ReadonlyArray<[string, Priv, boolean]> = Object.entries(TABLE_GRANTS).flatMap(
+  ([table, grants]) =>
+    (Object.entries(grants) as Array<[Priv, boolean]>).map(
+      ([priv, expected]) => [table, priv, expected] as [string, Priv, boolean],
+    ),
+);
+
+const COLUMN_CASES: ReadonlyArray<[string, string, boolean]> = Object.entries(
+  COLUMN_UPDATE,
+).flatMap(([table, { updatable, notUpdatable }]) => [
+  ...updatable.map((c) => [table, c, true] as [string, string, boolean]),
+  ...notUpdatable.map((c) => [table, c, false] as [string, string, boolean]),
+]);
+
+const RLS_TABLES = Object.keys(TABLE_GRANTS);
+
+describe('grants and RLS matrix (fluvo_app)', () => {
+  let migrator: Client;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  it.each(RLS_TABLES)('table %s has RLS enabled AND forced', async (table) => {
+    const res = await migrator.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+      `select relrowsecurity, relforcerowsecurity from pg_class
+        where relname = $1 and relnamespace = 'public'::regnamespace`,
+      [table],
+    );
+    const row = res.rows[0];
+    expect(row).toBeDefined();
+    expect(row?.relrowsecurity).toBe(true);
+    expect(row?.relforcerowsecurity).toBe(true);
+  });
+
+  it.each(GRANT_CASES)(
+    'fluvo_app %s privilege on %s is as expected',
+    async (table, priv, expected) => {
+      expect(await hasTablePrivilege(migrator, table, priv)).toBe(expected);
+    },
+  );
+
+  it.each(COLUMN_CASES)(
+    'fluvo_app column-UPDATE on %s.%s is as expected',
+    async (table, column, expected) => {
+      expect(await hasColumnUpdatePrivilege(migrator, table, column)).toBe(expected);
+    },
+  );
+});

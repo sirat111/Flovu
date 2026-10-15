@@ -2,14 +2,12 @@ import { randomUUID, createHash, randomBytes } from 'node:crypto';
 import type { Client } from 'pg';
 import { runAsTenant } from './db-clients.js';
 
-// Test-Seeds der AP-026-Auth-Tabellen (`users`, `devices`, `auth_sessions`, `auth_attempts`) als
+// Test-Seeds der Auth-Tabellen (`users`, `devices`, `auth_sessions`, `auth_attempts`) als
 // Eigentuemer-Rolle (`fluvo_migrator`) UNTER Tenant-Kontext (`runAsTenant` setzt `app.tenant_id`), damit
 // die RLS-Policy aktiv bleibt (FORCE gilt auch fuer den Eigentuemer). Erfundene, erkennbar unechte
 // Testdaten; keine echten Personendaten (nur IDs, unverfaengliche Anzeigenamen).
 //
-// Diese Helfer sprechen die Tabellen per ROHEM SQL an (Produktions-Pfad sind die Kern-Befehle). In
-// Phase 2 existieren die Tabellen noch nicht → die Seeds scheitern mit 42P01 (Tabelle fehlt), was die
-// darauf aufbauenden Tests aus dem RICHTIGEN Grund rot macht.
+// Diese Helfer sprechen die Tabellen per ROHEM SQL an (Produktions-Pfad sind die Kern-Befehle).
 
 // SHA-256 eines Klartext-Tokens als Hex — dieselbe Form, die die Resolver/Befehle fuer `token_hash`
 // erwarten. Der Test legt damit die erwartete Kodierung fest (Verhalten, nicht Umsetzung).
@@ -57,7 +55,7 @@ export async function seedDevice(
   tenantId: string,
   opts: {
     // `printer` ist in der Tabelle erlaubt (CHECK), aber kein Anmelde-Geraet — Seeds brauchen ihn fuer
-    // den Negativfall „Drucker-Token meldet sich an" (Review AP-026 R1, T6).
+    // den Negativfall „Drucker-Token meldet sich an".
     readonly kind: 'annahme_tablet' | 'owner_phone' | 'printer';
     readonly tokenHash: string;
     readonly revokedAt?: Date | null;
@@ -72,6 +70,46 @@ export async function seedDevice(
     );
   });
   return deviceId;
+}
+
+// Seedt eine `invitations`-Zeile als Eigentuemer-Rolle UNTER Tenant-Kontext (RLS bleibt aktiv).
+// Roher SQL-Pfad (Produktions-Pfad ist `createInvitation`).
+export async function seedInvitation(
+  migrator: Client,
+  tenantId: string,
+  opts: {
+    readonly purpose: 'owner_setup' | 'owner_reset';
+    readonly userId: string;
+    readonly tokenHash: string;
+    readonly expiresAt: Date;
+    readonly usedAt?: Date | null;
+    readonly createdBy?: string | null;
+    // Festes `created_at` (Standard: now()) — fuer den Tiebreaker-Test „identisches created_at".
+    readonly createdAt?: Date;
+    // Feste id (Standard: zufaellig) — damit ein Test die Zeilenordnung (created_at, id) kennt.
+    readonly id?: string;
+  },
+): Promise<string> {
+  const invitationId = opts.id ?? randomUUID();
+  await runAsTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into invitations
+         (id, tenant_id, purpose, user_id, token_hash, expires_at, used_at, created_by, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9::timestamptz, now()))`,
+      [
+        invitationId,
+        tenantId,
+        opts.purpose,
+        opts.userId,
+        opts.tokenHash,
+        opts.expiresAt,
+        opts.usedAt ?? null,
+        opts.createdBy ?? null,
+        opts.createdAt ?? null,
+      ],
+    );
+  });
+  return invitationId;
 }
 
 export async function seedSession(

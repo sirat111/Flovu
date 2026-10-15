@@ -1,0 +1,13 @@
+// Oeffentlicher Test-Zugang `@fluvo/db/testing`: Verbindungen, Migrationen und Seeds fuer Tests und
+// die Vorfuehrung (`pnpm demo`). Nie aus Produktionscode importieren — die Regel
+// `no-testing-helpers-in-src` in `.dependency-cruiser.cjs` verbietet es fuer jedes `src/`.
+export * from './assert-local-db.js';
+export * from './db-clients.js';
+export * from './grants.js';
+export * from './migrate.js';
+export * from './reset-database.js';
+export * from './seed-auth.js';
+export * from './seed-delivery.js';
+export * from './seed-menu.js';
+export * from './seed-order.js';
+export * from './seed.js';

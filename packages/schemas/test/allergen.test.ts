@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer AllergenSchema (AP-018, Entscheidung Sirat 2026-10-06: feste Liste der 14
-// LMIV-Allergene, kein Freitext). Code/Bezeichner Englisch. Rot aus dem richtigen Grund, solange
-// `@fluvo/schemas` kein `AllergenSchema` exportiert (Phase 3).
+// Verhaltenstest fuer AllergenSchema (Entscheidung Sirat 2026-10-06: feste Liste der 14
+// LMIV-Allergene, kein Freitext). Code/Bezeichner Englisch.
 import { AllergenSchema, AllergensSchema } from '@fluvo/schemas';
 
 // Die 14 Allergene nach LMIV / EU-VO 1169/2011 Anhang II (Code-Bezeichner Englisch).

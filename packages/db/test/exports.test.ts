@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-// Zugangs-Test (AP-017): `@fluvo/db` gibt `withTenant` als einzigen Weg zur Datenbank heraus
+// Zugangs-Test: `@fluvo/db` gibt `withTenant` als einzigen Weg zur Datenbank heraus
 // (Skill fluvo-multi-tenant) und reicht **keinen rohen Pool / kein db-Handle** nach aussen.
 // Unit-Test (kein Netz): er prueft nur die oeffentliche Oberflaeche des Pakets.
-// Rot aus dem richtigen Grund, solange `@fluvo/db` nur den Platzhalter exportiert (Phase 3):
-// der statische Import von `withTenant` schlaegt zur Ladezeit fehl.
 import { withTenant } from '@fluvo/db';
 import * as dbModule from '@fluvo/db';
 

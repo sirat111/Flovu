@@ -6,10 +6,7 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { actorOf, authOf } from '../plugins/auth.js';
 
-// Tagesabschluss hinter der Sitzung (AP-026, Plan B5).
-//  - `POST /business-days/close` → closeBusinessDay (NUR `owner`, sonst 403 noch VOR dem DB-Zugriff;
-//    closed_by/role/actor aus der Sitzung; Body `{ business_date }` strict). Der Kern prueft die Rolle
-//    zusaetzlich selbst — die Route erspart nur die Transaktion.
+// Der Kern prueft die Rolle selbst; die Rollenpruefung hier erspart nur die Transaktion.
 
 export interface BusinessDayRoutesOptions {
   readonly deps: ApiDeps;

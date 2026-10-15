@@ -1,15 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from './helpers/db-clients.js';
+import { connectMigrator, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// CHECK-Invarianten der Bestell-Tabellen (Pruefrunde 1, Blocker): Geld ist Ganzzahl in Cent und nie
-// negativ, Fassungs-/Positionszaehler sind positiv. ROT erwartet — Migration 0002 kennt diese CHECKs
-// noch nicht (nur `quantity > 0` und die Literal-Unions sind vorhanden), ein Insert mit -1 bzw. 0
-// geht heute durch. Der Durchstich braucht sie am DB-Boden, nicht nur im Kern. Verhaltensaenderung →
-// zuerst rot (23514 = check_violation). Gesaet wird als Eigentuemer (`fluvo_migrator`) unter
-// Tenant-Kontext (FORCE RLS bleibt aktiv). Erfundene, erkennbar unechte Testdaten.
+// CHECK-Invarianten der Bestell-Tabellen: Geld ist Ganzzahl in Cent und nie negativ,
+// Fassungs-/Positionszaehler sind positiv — am DB-Boden, nicht nur im Kern (23514 = check_violation).
+// Gesaet wird als Eigentuemer (`fluvo_migrator`) unter Tenant-Kontext (FORCE RLS bleibt aktiv).
+// Erfundene, erkennbar unechte Testdaten.
 
 async function insertErrorCode(
   migrator: Client,
@@ -28,7 +26,7 @@ describe('order tables reject negative money and non-positive counters (CHECK 23
   let orderId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator, { name: 'Pizzeria Pruef (erfunden)' });
     // Eine gueltige Bestellung als Anker fuer die order_items-Faelle (zusammengesetzter FK).
     orderId = randomUUID();
@@ -44,7 +42,7 @@ describe('order tables reject negative money and non-positive counters (CHECK 23
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('orders.subtotal_cents = -1 is rejected', async () => {

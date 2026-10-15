@@ -1,28 +1,26 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
-import { connectOrFail, newMigratorClient } from '../../../packages/db/test/helpers/db-clients.js';
+import { connectMigrator, closeQuietly, type DbClient } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 import { buildSettlement } from './helpers/state-fixture.js';
 
-// AP-026, Plan B5 · `POST /settlements/:id/confirm` → confirmSettlement. settlement_id im PFAD;
+// `POST /settlements/:id/confirm` → confirmSettlement. settlement_id im PFAD;
 // `confirmed_by`, `role`, `actor` aus der SITZUNG; Body `{ discrepancy_reason? }` strict. Pflichttests:
 // (1) Q40 → 400, (2) Zwei-Tenant → 404, (3) Rollen-Gate: `annahme` → 403, `owner` erlaubt.
 //
 // WICHTIG: confirmSettlement prueft `role !== 'owner'` → forbidden VOR dem DB-Zugriff. Der Zwei-Tenant-
 // Test braucht deshalb eine OWNER-Sitzung A (sonst 403 statt 404) und eine echte Abschluss-Ressource von B.
-//
-// ROT AUS DEM RICHTIGEN GRUND: Route nicht registriert (→ 404); Auth-Tabellen fehlen (Phase 3).
 
 describe('POST /settlements/:id/confirm — confirmSettlement behind the session', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   it('Q40: a body carrying role/actor/confirmed_by is rejected with 400 (strict)', async () => {
@@ -58,7 +56,7 @@ describe('POST /settlements/:id/confirm — confirmSettlement behind the session
     );
     const app = buildApp();
     try {
-      // Positivkontrolle (rot-zuerst, nicht durch fehlende Route): A bestaetigt den EIGENEN Abschluss.
+      // Positivkontrolle: A bestaetigt den EIGENEN Abschluss.
       const own = await app.inject({
         method: 'POST',
         url: `/settlements/${settlementA.settlementId}/confirm`,

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-// AP-022, Plan B2 (reine Funktion, DB-frei): `checkEndReason(input)` prueft den Pflichtgrund eines
+// Reine Funktion, DB-frei: `checkEndReason(input)` prueft den Pflichtgrund eines
 // End-/Storno-Uebergangs (K3/Runde 56+57). Ergebnisse:
 //   'ok'              — Grund (und ggf. Freitext) zulaessig,
 //   'reason_required' — kein Grund angegeben,
 //   'invalid_reason'  — Grund gehoert nicht zur Art, ODER `reklamation` ausserhalb (nur Inhaber, nur
 //                       aus Endzustand), ODER Freitext (`note`) ohne Kategorie `sonstiges`.
-// Freitext NUR bei `sonstiges`; ein `note` zu einer anderen Kategorie wird ABGELEHNT (nichts Stilles,
-// architect-Entscheidung 5). Rot aus dem richtigen Grund, solange `@fluvo/core` die Funktion nicht hat.
+// Freitext NUR bei `sonstiges`; ein `note` zu einer anderen Kategorie wird ABGELEHNT (nichts Stilles).
 import { checkEndReason } from '@fluvo/core';
 
 describe('checkEndReason — reason is mandatory', () => {

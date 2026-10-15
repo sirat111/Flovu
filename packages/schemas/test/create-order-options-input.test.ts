@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
-// Eingabe von `createOrder` je Position um `option_ids` erweitert (AP-021, Plan B1). Eine Position darf
-// bepreiste Extras tragen: eine Liste von UUIDs, hoechstens 10, ohne Duplikate; `.strict()` bleibt. Der
-// Aufpreis kommt NIE aus der Eingabe — nur die Auswahl (welche Extras), der Server loest den Preis je
-// gewaehlter Variante auf. Dazu der neue typisierte Fehlerwert `price_missing` in CreateOrderErrorSchema.
+// Eingabe von `createOrder` je Position mit `option_ids`. Eine Position darf bepreiste Extras tragen:
+// eine Liste von UUIDs, hoechstens 10, ohne Duplikate; `.strict()` bleibt. Der Aufpreis kommt NIE aus
+// der Eingabe — nur die Auswahl (welche Extras), der Server loest den Preis je gewaehlter Variante auf.
+// Dazu der typisierte Fehlerwert `price_missing` in CreateOrderErrorSchema.
 //
-// ROT aus dem richtigen Grund (Phase 2): Das Schema kennt `option_ids` noch nicht — `.strict()` lehnt es
-// heute ab, also ist jedes „akzeptiert option_ids" rot; und `price_missing` ist noch nicht im Fehler-Enum.
-// Jeder Grenz-/Dubletten-Test PAART eine jetzt-rote Positivzusage mit der Ablehnung, damit kein Fall nur
-// durch das heutige Pauschal-`.strict()` zufaellig gruen ist.
+// Jeder Grenz-/Dubletten-Test PAART eine Positivzusage mit der Ablehnung, damit kein Fall nur durch ein
+// pauschales `.strict()` zufaellig gruen ist.
 import { CreateOrderInputSchema, CreateOrderErrorSchema } from '@fluvo/schemas';
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
@@ -35,8 +33,8 @@ function withItem(options: readonly string[] | undefined): unknown {
   return { ...base, items: [item] };
 }
 
-describe('CreateOrderItemSchema — option_ids (AP-021)', () => {
-  it('still accepts a position without option_ids (optional, unchanged for AP-019/AP-020)', () => {
+describe('CreateOrderItemSchema — option_ids', () => {
+  it('still accepts a position without option_ids (optional)', () => {
     expect(CreateOrderInputSchema.safeParse(withItem(undefined)).success).toBe(true);
   });
 
@@ -75,12 +73,12 @@ describe('CreateOrderItemSchema — option_ids (AP-021)', () => {
   });
 });
 
-describe('CreateOrderErrorSchema — price_missing (AP-021)', () => {
+describe('CreateOrderErrorSchema — price_missing', () => {
   it('includes the new typed rejection price_missing (no silent 0 EUR)', () => {
     expect(CreateOrderErrorSchema.safeParse('price_missing').success).toBe(true);
   });
 
-  it('still carries the AP-019/AP-020 errors', () => {
+  it('still carries the earlier createOrder errors', () => {
     for (const error of [
       'invalid_input',
       'not_found',

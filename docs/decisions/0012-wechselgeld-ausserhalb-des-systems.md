@@ -7,7 +7,7 @@
 
 ## Anlass
 
-Beim Durchgehen der Onboarding-Reihenfolge (FA-20) fragte Sirat, was der Schritt „Wechselgeld-Start" bedeutet (Mitschrift `docs/konzept/anwendungsfaelle/_gespraechsnotizen-K1.md`, Runde 48). In Runde 49 hat er entschieden, das Wechselgeld ganz aus dem System zu nehmen. Das ändert die bisherige Linie: Runde 12 hatte einen **festen Wechselgeld-Start je Börse** eingeführt, ADR 0007 ein Geldrecht „Wechselgeld-Ausgabe am Schichtbeginn bestätigen", ADR 0011 hatte die Bestätigung gestrichen, den **Startwert je Restaurant** aber behalten. Dieser ADR hält fest, welche Sätze dadurch entfallen. Bestehende ADRs werden nicht umgeschrieben; die Fassung von heute gilt.
+Beim Durchgehen der Onboarding-Reihenfolge (FA-20) fragte Sirat, was der Schritt „Wechselgeld-Start" bedeutet (Mitschrift `docs/archiv/_gespraechsnotizen-K1.md`, Runde 48). In Runde 49 hat er entschieden, das Wechselgeld ganz aus dem System zu nehmen. Das ändert die bisherige Linie: Runde 12 hatte einen **festen Wechselgeld-Start je Börse** eingeführt, ADR 0007 ein Geldrecht „Wechselgeld-Ausgabe am Schichtbeginn bestätigen", ADR 0011 hatte die Bestätigung gestrichen, den **Startwert je Restaurant** aber behalten. Dieser ADR hält fest, welche Sätze dadurch entfallen. Bestehende ADRs werden nicht umgeschrieben; die Fassung von heute gilt.
 
 ## Entscheidung
 

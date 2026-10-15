@@ -1,0 +1,575 @@
+import { createOrder } from '@fluvo/core';
+import { sql, withTenant } from '@fluvo/db';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { buildApp } from '../src/app.js';
+import {
+  OPERATOR_KEY_ENV,
+  OPERATOR_KEY_HEADER,
+  OPERATOR_KEY_MIN_LENGTH,
+} from '../src/operator-key.js';
+import { COOKIE_NAME } from '../src/plugins/auth.js';
+import {
+  assertLocalTestDatabase,
+  connectOrFail,
+  newMigratorClient,
+  resetDatabase,
+  seedTenant,
+  seedMenuTree,
+  seedOrderableItem,
+} from '@fluvo/db/testing';
+
+// Vorführung des Gesamtablaufs (`pnpm demo`) ohne Netz über `app.inject()` gegen die lokale Postgres.
+// Ein unerwarteter Status bricht sofort mit Exit-Code 1 ab. Die DB wird zu Beginn zurückgesetzt, damit
+// sich die Vorführung beliebig oft starten lässt. Die Uhr wird hereingereicht, damit Sperrfristen ohne
+// echte Wartezeit ablaufen. In der Ausgabe stehen nur gekürzte IDs, nie PIN, Link oder vollständige Token.
+
+const print = (text: string): void => {
+  process.stdout.write(`${text}\n`);
+};
+
+const OK = '✓';
+const FAIL = '✗';
+
+// Dienstag 2026-10-13, 12:00 Europe/Berlin (CEST).
+let clock = new Date('2026-10-13T10:00:00.000Z');
+const deps = {
+  now: (): Date => clock,
+  newId: (): string => randomUUID(),
+  randomBytes: (size: number): Buffer => randomBytes(size),
+};
+
+const PIN_OWNER = '1357';
+const PIN_STAFF = '2580';
+const PIN_WRONG = '0000';
+const LOCK_ATTEMPTS = 5;
+const LOCK_DURATION_MS = 5 * 60 * 1000;
+const INVITATION_LIFETIME_DAYS = 7;
+const EXPIRY_JUMP_DAYS = 8;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const PRICE_CENTS = 850;
+const DEMO_OPERATOR_KEY = 'demo-betreiber-schluessel-erfunden-nur-lokal';
+
+type App = ReturnType<typeof buildApp>;
+type Injected = Awaited<ReturnType<App['inject']>>;
+
+class UnexpectedStatus extends Error {}
+
+function short(id: string): string {
+  return `${id.slice(0, 8)}…`;
+}
+
+function stringField(body: unknown, key: string): string | undefined {
+  if (typeof body !== 'object' || body === null || !(key in body)) return undefined;
+  const value: unknown = Reflect.get(body, key);
+  return typeof value === 'string' ? value : undefined;
+}
+
+function requireField(body: unknown, key: string): string {
+  const value = stringField(body, key);
+  if (value === undefined) throw new Error(`Antwort ohne Feld "${key}"`);
+  return value;
+}
+
+function setCookieLines(res: Injected): string[] {
+  const raw = res.headers['set-cookie'];
+  return raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+}
+
+// Holt `fluvo_session=<token>` aus dem Set-Cookie-Header — der fertige Cookie-Wert für den nächsten Request.
+function sessionCookieOf(res: Injected): string {
+  const pair = setCookieLines(res)
+    .find((l) => l.startsWith(`${COOKIE_NAME}=`))
+    ?.split(';')[0];
+  if (pair === undefined || pair === `${COOKIE_NAME}=`) throw new Error('kein Sitzungs-Cookie');
+  return pair;
+}
+
+function hasSessionCookie(res: Injected): boolean {
+  return setCookieLines(res).some((l) => l.startsWith(`${COOKIE_NAME}=`));
+}
+
+// Ein Schritt: Erklärung, Request, Status-Vergleich. Abweichung → Kreuz und Abbruch (Exit 1).
+async function expectStatus(
+  label: string,
+  expected: number,
+  request: () => Promise<Injected>,
+): Promise<Injected> {
+  const res = await request();
+  const ok = res.statusCode === expected;
+  print(
+    `   ${ok ? OK : FAIL} ${label} → HTTP ${res.statusCode}${ok ? '' : ` (erwartet ${expected})`}`,
+  );
+  if (!ok) throw new UnexpectedStatus(`Schritt „${label}" lieferte ${res.statusCode}`);
+  return res;
+}
+
+function check(ok: boolean, label: string): void {
+  print(`   ${ok ? OK : FAIL} ${label}`);
+  if (!ok) throw new UnexpectedStatus(`Prüfung „${label}" fehlgeschlagen`);
+}
+
+function heading(step: number, title: string, explanation: string): void {
+  print(`\n${'-'.repeat(78)}\n${step}) ${title}\n   ${explanation}`);
+}
+
+interface Restaurant {
+  readonly id: string;
+  readonly itemId: string;
+  readonly variantId: string;
+}
+
+async function seedRestaurant(
+  migrator: Parameters<typeof seedTenant>[0],
+  name: string,
+): Promise<Restaurant> {
+  const tenant = await seedTenant(migrator, { name });
+  const tree = await seedMenuTree(migrator, tenant.id);
+  const item = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
+    name: 'Pizza Margherita (erfunden)',
+    variantName: 'normal',
+    priceCents: PRICE_CENTS,
+  });
+  return { id: tenant.id, itemId: item.itemId, variantId: item.variantId };
+}
+
+function pickupBody(r: Restaurant): Record<string, unknown> {
+  return {
+    order_type: 'pickup',
+    idempotency_key: `demo-${randomUUID()}`,
+    items: [{ item_id: r.itemId, variant_id: r.variantId, quantity: 1 }],
+    contact_name: 'Abholer (erfunden)',
+  };
+}
+
+async function orderCount(tenantId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ n: string }>(sql`select count(*)::text as n from orders`);
+    return Number(r.rows[0]?.n ?? '0');
+  });
+}
+
+async function orderStatus(tenantId: string, orderId: string): Promise<string> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ status: string }>(
+      sql`select status from orders where id = ${orderId}`,
+    );
+    return r.rows[0]?.status ?? '—';
+  });
+}
+
+async function eventActors(
+  tenantId: string,
+  orderId: string,
+): Promise<ReadonlyArray<{ type: string; actor: string }>> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ type: string; actor: string }>(
+      sql`select type, actor from order_events where order_id = ${orderId} order by seq`,
+    );
+    return r.rows;
+  });
+}
+
+async function main(): Promise<void> {
+  assertLocalTestDatabase({ PGHOST: process.env['PGHOST'], PGDATABASE: process.env['PGDATABASE'] });
+  const migrator = await connectOrFail(newMigratorClient());
+  const app = buildApp({ deps });
+  try {
+    print('fluvo — Vorführung: vom leeren Restaurant bis zur ersten Bestellung');
+    print('='.repeat(78));
+
+    await resetDatabase(migrator);
+    print('\nDatenbank zurückgesetzt, alle Migrationen frisch angewendet.');
+
+    const operatorKey = process.env[OPERATOR_KEY_ENV];
+    if (operatorKey === undefined || operatorKey.length < OPERATOR_KEY_MIN_LENGTH) {
+      process.env[OPERATOR_KEY_ENV] = DEMO_OPERATOR_KEY;
+      print(
+        `Hinweis: ${OPERATOR_KEY_ENV} war nicht (ausreichend lang) gesetzt — die Demo setzt einen ` +
+          'erfundenen Schlüssel nur für diesen Lauf.',
+      );
+    }
+    const operatorHeaders = { [OPERATOR_KEY_HEADER]: process.env[OPERATOR_KEY_ENV] ?? '' };
+
+    // Restaurant A mit Karte und ohne Personen — der Inhaber entsteht erst über die Einladung, der
+    // Mitarbeiter legt der Inhaber selbst an. Restaurant B ist der Nachbar für die Mandantentrennung.
+    const a = await seedRestaurant(migrator, 'Pizzeria Demo A (erfunden)');
+    const b = await seedRestaurant(migrator, 'Pizzeria Demo B (erfunden)');
+    print(
+      `Restaurant A ${short(a.id)} und Restaurant B ${short(b.id)} angelegt, je mit Karte (Tenant bleibt Seed, ADR 0026).`,
+    );
+
+    const createInvitation = (
+      payload: Record<string, unknown>,
+      headers: Record<string, string>,
+    ): Promise<Injected> => app.inject({ method: 'POST', url: '/invitations', headers, payload });
+    const redeem = (token: string, pin: string, label: string): Promise<Injected> =>
+      app.inject({
+        method: 'POST',
+        url: '/invitations/redeem',
+        payload: { token, pin, device_label: label },
+      });
+    const login = (deviceToken: string, userId: string, pin: string): Promise<Injected> =>
+      app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        payload: { device_token: deviceToken, user_id: userId, pin },
+      });
+    const post = (
+      url: string,
+      cookie: string,
+      payload: Record<string, unknown>,
+    ): Promise<Injected> => app.inject({ method: 'POST', url, headers: { cookie }, payload });
+
+    // ------------------------------------------------------------------ 1) Einladung
+    heading(
+      1,
+      'Betreiber stellt die Inhaber-Einladung aus',
+      `Nur der Betreiber-Schlüssel darf die ERSTE Einladung eines Restaurants ausstellen. Gültig ${INVITATION_LIFETIME_DAYS} Tage, einmalig.`,
+    );
+    await expectStatus('POST /invitations ohne Schlüssel und ohne Sitzung', 401, () =>
+      createInvitation({ tenant_id: a.id, purpose: 'owner_setup' }, {}),
+    );
+    const invited = await expectStatus('POST /invitations mit Betreiber-Schlüssel', 201, () =>
+      createInvitation(
+        { tenant_id: a.id, purpose: 'owner_setup', display_name: 'Inhaber (erfunden)' },
+        operatorHeaders,
+      ),
+    );
+    const invitedBody: unknown = invited.json();
+    const ownerId = requireField(invitedBody, 'user_id');
+    const invitationId = requireField(invitedBody, 'invitation_id');
+    const invitationToken = requireField(invitedBody, 'token');
+    check(
+      stringField(invitedBody, 'delivery') === 'manual',
+      'Zustellung „manual" — im Piloten verschickt Sirat den Link selbst, kein Mail-Dienst',
+    );
+    print(
+      `   Inhaber ${short(ownerId)} angelegt (noch ohne Code), Einladung ${short(invitationId)}.` +
+        `\n   Link: /einladung#${invitationToken.slice(0, 6)}… (gekürzt).`,
+    );
+
+    // ------------------------------------------------------------------ 2) Einlösen
+    heading(
+      2,
+      'Inhaber löst den Link ein',
+      'Der Link registriert das Handy des Inhabers als Gerät und setzt seinen Code. Er meldet NICHT an.',
+    );
+    const redeemed = await expectStatus('POST /invitations/redeem (Handy, Code)', 200, () =>
+      redeem(invitationToken, PIN_OWNER, 'Inhaber-Handy (erfunden)'),
+    );
+    const redeemedBody: unknown = redeemed.json();
+    const phoneId = requireField(redeemedBody, 'device_id');
+    const phoneToken = requireField(redeemedBody, 'device_token');
+    check(
+      stringField(redeemedBody, 'user_id') === ownerId,
+      'Antwort nennt den eingeladenen Inhaber',
+    );
+    check(!hasSessionCookie(redeemed), 'Kein Sitzungs-Cookie — Einlösen meldet nicht an');
+    check(
+      !redeemed.body.includes(invitationToken) && !redeemed.body.includes(PIN_OWNER),
+      'Weder Einladungs-Token noch Code stehen in der Antwort',
+    );
+    print(
+      `   Handy ${short(phoneId)} registriert, Geräte-Token ${phoneToken.slice(0, 6)}… (nur einmal sichtbar).`,
+    );
+
+    // ------------------------------------------------------------------ 3) zweites Einlösen, Ablauf
+    heading(
+      3,
+      'Derselbe Link ein zweites Mal — und eine abgelaufene Einladung',
+      'Ein Einladungs-Link ist genau einmal und nur befristet gültig. Abgelehnt wird generisch — ohne zu verraten, ob er je existiert hat.',
+    );
+    const second = await expectStatus('POST /invitations/redeem mit verbrauchtem Link', 409, () =>
+      redeem(invitationToken, PIN_OWNER, 'Fremdes Handy (erfunden)'),
+    );
+    check(second.body.includes('invitation_invalid'), 'Generische Ablehnung „invitation_invalid"');
+    const reset = await expectStatus(
+      'POST /invitations (owner_reset) mit Betreiber-Schlüssel',
+      201,
+      () =>
+        createInvitation(
+          { tenant_id: a.id, purpose: 'owner_reset', user_id: ownerId },
+          operatorHeaders,
+        ),
+    );
+    const resetToken = requireField(reset.json(), 'token');
+    clock = new Date(clock.getTime() + EXPIRY_JUMP_DAYS * DAY_MS);
+    print(`   Demo-Uhr springt ${EXPIRY_JUMP_DAYS} Tage vor — die neue Einladung ist abgelaufen.`);
+    const expired = await expectStatus('POST /invitations/redeem mit abgelaufenem Link', 409, () =>
+      redeem(resetToken, PIN_OWNER, 'Inhaber-Handy (erfunden)'),
+    );
+    check(
+      expired.body === second.body,
+      'Ablehnung ist ununterscheidbar von der des verbrauchten Links',
+    );
+
+    // ------------------------------------------------------------------ 4) Anmeldung Inhaber
+    heading(
+      4,
+      'Inhaber meldet sich am Handy an',
+      'Alltag wie beim Personal: Person + Code am registrierten Gerät. Sitzung als HttpOnly-Cookie.',
+    );
+    const ownerSignedIn = await expectStatus('POST /auth/login (Inhaber, Handy)', 200, () =>
+      login(phoneToken, ownerId, PIN_OWNER),
+    );
+    const ownerPhoneCookie = sessionCookieOf(ownerSignedIn);
+    check(stringField(ownerSignedIn.json(), 'role') === 'owner', 'Antwort nennt die Rolle „owner"');
+
+    // ------------------------------------------------------------------ 5) Mitarbeiter
+    heading(
+      5,
+      'Inhaber legt Mitarbeiter an',
+      'Nur der Inhaber darf Personen anlegen — und zwar immer Annahme-Personen: eine Rolle im Body wird abgelehnt. Der PIN wird nur als Hash gespeichert und erscheint nirgends.',
+    );
+    await expectStatus('POST /users mit role: owner im Body', 400, () =>
+      post('/users', ownerPhoneCookie, {
+        role: 'owner',
+        displayName: 'Zweiter Inhaber (erfunden)',
+      }),
+    );
+    const staffCreated = await expectStatus('POST /users (Annahme mit PIN)', 201, () =>
+      post('/users', ownerPhoneCookie, { displayName: 'Annahme (erfunden)', pin: PIN_STAFF }),
+    );
+    const staffId = requireField(staffCreated.json(), 'user_id');
+    check(!staffCreated.body.includes(PIN_STAFF), 'PIN steht nicht in der Antwort');
+    print(`   Mitarbeiter ${short(staffId)} angelegt (Rolle „annahme", vom Server gesetzt).`);
+
+    // ------------------------------------------------------------------ 6) Tablet
+    heading(
+      6,
+      'Inhaber registriert das Annahme-Tablet',
+      'Geräte registriert der Inhaber selbst — der Betreiber-Schlüssel öffnet /devices nicht (ADR 0026 T6).',
+    );
+    await expectStatus('POST /devices mit Betreiber-Schlüssel', 401, () =>
+      app.inject({
+        method: 'POST',
+        url: '/devices',
+        headers: operatorHeaders,
+        payload: { kind: 'annahme_tablet' },
+      }),
+    );
+    const tabletRegistered = await expectStatus('POST /devices als Inhaber', 201, () =>
+      post('/devices', ownerPhoneCookie, {
+        kind: 'annahme_tablet',
+        label: 'Annahme-Tablet (erfunden)',
+      }),
+    );
+    const tabletBody: unknown = tabletRegistered.json();
+    const tabletId = requireField(tabletBody, 'device_id');
+    const tabletToken = requireField(tabletBody, 'token');
+    print(
+      `   Tablet ${short(tabletId)}, Token ${tabletToken.slice(0, 6)}… (wird nie wieder angezeigt, nur als Hash gespeichert).`,
+    );
+
+    // ------------------------------------------------------------------ 7) ohne Anmeldung
+    heading(
+      7,
+      'Ohne Anmeldung bestellen',
+      'Wer kein Sitzungs-Cookie hat, kommt an keine Bestellroute.',
+    );
+    await expectStatus('POST /orders ohne Cookie', 401, () =>
+      app.inject({ method: 'POST', url: '/orders', payload: pickupBody(a) }),
+    );
+
+    // ------------------------------------------------------------------ 8) falscher PIN, Sperre
+    heading(
+      8,
+      'Falscher PIN und Sperre',
+      `Ein falscher PIN wird generisch abgelehnt; nach ${LOCK_ATTEMPTS} Fehlversuchen ist die Person 5 Minuten gesperrt.`,
+    );
+    await expectStatus('Anmeldung mit falschem PIN', 401, () =>
+      login(tabletToken, staffId, PIN_WRONG),
+    );
+    for (let i = 2; i <= LOCK_ATTEMPTS; i += 1) {
+      await expectStatus(`Fehlversuch ${i} von ${LOCK_ATTEMPTS}`, 401, () =>
+        login(tabletToken, staffId, PIN_WRONG),
+      );
+    }
+    await expectStatus('Anmeldung mit RICHTIGEM PIN während der Sperre', 423, () =>
+      login(tabletToken, staffId, PIN_STAFF),
+    );
+    clock = new Date(clock.getTime() + LOCK_DURATION_MS + 1000);
+    print('   Demo-Uhr springt 5 Minuten und 1 Sekunde vor — die Sperre ist abgelaufen.');
+
+    // ------------------------------------------------------------------ 9) Anmeldung Mitarbeiter
+    heading(
+      9,
+      'Mitarbeiter meldet sich am Tablet an',
+      'Richtiger PIN am registrierten Gerät: Sitzung als HttpOnly-Cookie, Schicht wird eröffnet. Personen verwalten darf er nicht — die Rolle kommt aus der Sitzung.',
+    );
+    const staffSignedIn = await expectStatus('POST /auth/login (Mitarbeiter, Tablet)', 200, () =>
+      login(tabletToken, staffId, PIN_STAFF),
+    );
+    const staffCookie = sessionCookieOf(staffSignedIn);
+    const staffSignedInBody: unknown = staffSignedIn.json();
+    const shiftId = requireField(staffSignedInBody, 'shift_id');
+    check(
+      stringField(staffSignedInBody, 'role') === 'annahme',
+      'Antwort nennt die Rolle „annahme"',
+    );
+    check(
+      !JSON.stringify(staffSignedInBody).includes(staffCookie.split('=')[1] ?? '\u0000'),
+      'Sitzungs-Token steht NUR im Cookie, nicht im Antwort-Body',
+    );
+    print(`   Schicht ${short(shiftId)} eröffnet.`);
+    await expectStatus('POST /users als Mitarbeiter', 403, () =>
+      post('/users', staffCookie, { displayName: 'Kollege (erfunden)' }),
+    );
+
+    // ------------------------------------------------------------------ 10) Bestellung anlegen
+    heading(
+      10,
+      'Bestellung anlegen (Abholung)',
+      'Der Server stempelt den Akteur aus der Sitzung in jedes Ereignis — der Client kann ihn nicht wählen, auch keine Rolle mitschicken.',
+    );
+    const created = await expectStatus('POST /orders mit Sitzung', 201, () =>
+      post('/orders', staffCookie, pickupBody(a)),
+    );
+    const orderId = requireField(created.json(), 'order_id');
+    const actors = await eventActors(a.id, orderId);
+    check(
+      actors.length > 0 && actors.every((e) => e.actor === `user:${staffId}`),
+      `Ereignis(se) ${actors.map((e) => e.type).join(', ')} tragen actor = user:${short(staffId)}`,
+    );
+    const before = await orderCount(a.id);
+    await expectStatus('POST /orders mit role: owner im Body', 400, () =>
+      post('/orders', staffCookie, { ...pickupBody(a), role: 'owner' }),
+    );
+    check((await orderCount(a.id)) === before, `Bestellzahl unverändert (${before})`);
+
+    // ------------------------------------------------------------------ 11) Kassieren, Storno-Versuch
+    heading(
+      11,
+      'Kassieren und Storno-Versuch',
+      'Der Mitarbeiter kassiert bar; die Bestellung ist damit übergeben. Storno aus dem Endzustand darf nur der Inhaber.',
+    );
+    await expectStatus('POST /orders/:id/collect (bar)', 200, () =>
+      post(`/orders/${orderId}/collect`, staffCookie, {
+        shift_id: shiftId,
+        cash_cents: PRICE_CENTS,
+        voucher_cents: 0,
+      }),
+    );
+    const statusAfterCollect = await orderStatus(a.id, orderId);
+    check(statusAfterCollect === 'handed_over', `Bestellung steht auf „${statusAfterCollect}"`);
+    await expectStatus('POST /orders/:id/cancel als Mitarbeiter aus Endzustand', 403, () =>
+      post(`/orders/${orderId}/cancel`, staffCookie, { reason: 'reklamation' }),
+    );
+
+    // ------------------------------------------------------------------ 12) Fremdes Restaurant
+    heading(
+      12,
+      'Fremdes Restaurant',
+      'Restaurant B hat eine eigene Bestellung. Die Sitzung von A sieht sie nicht — als gäbe es sie nicht.',
+    );
+    const orderB = await withTenant(b.id, (tx) =>
+      createOrder(
+        tx,
+        {
+          order_type: 'takeaway',
+          channel: 'manual',
+          actor: 'system',
+          idempotency_key: `demo-b-${randomUUID()}`,
+          items: [{ item_id: b.itemId, variant_id: b.variantId, quantity: 1 }],
+        },
+        deps,
+      ),
+    );
+    if (!orderB.ok) throw new Error(`Bestellung bei B nicht angelegt: ${orderB.error}`);
+    await expectStatus('POST /orders/:id/cancel mit Sitzung A auf Bestellung B', 404, () =>
+      post(`/orders/${orderB.order_id}/cancel`, staffCookie, { reason: 'kunde_abgesagt' }),
+    );
+    check(
+      (await orderStatus(b.id, orderB.order_id)) === 'received',
+      'Bestellung bei B ist unverändert „received"',
+    );
+
+    // ------------------------------------------------------------------ 13) Inhaber storniert
+    heading(
+      13,
+      'Inhaber meldet sich am Tablet an und storniert',
+      'Ein Gerät hat genau eine Sitzung: die des Mitarbeiters endet; der Inhaber darf aus dem Endzustand stornieren.',
+    );
+    const ownerTabletSignedIn = await expectStatus('POST /auth/login (Inhaber, Tablet)', 200, () =>
+      login(tabletToken, ownerId, PIN_OWNER),
+    );
+    const ownerTabletCookie = sessionCookieOf(ownerTabletSignedIn);
+    await expectStatus('Altes Mitarbeiter-Cookie nach dem Wechsel', 401, () =>
+      post('/orders', staffCookie, pickupBody(a)),
+    );
+    await expectStatus('POST /orders/:id/cancel als Inhaber aus Endzustand', 200, () =>
+      post(`/orders/${orderId}/cancel`, ownerTabletCookie, { reason: 'reklamation' }),
+    );
+    const statusAfterCancel = await orderStatus(a.id, orderId);
+    check(statusAfterCancel === 'cancelled', `Bestellung steht auf „${statusAfterCancel}"`);
+    const cancelActor = (await eventActors(a.id, orderId)).at(-1);
+    check(
+      cancelActor?.actor === `user:${ownerId}`,
+      `Storno-Ereignis trägt actor = user:${short(ownerId)}`,
+    );
+
+    // ------------------------------------------------------------------ 14) Tablet widerrufen
+    heading(
+      14,
+      'Inhaber widerruft das Tablet',
+      'Ein widerrufenes Gerät ist sofort wertlos: die laufende Sitzung dort endet, neue Anmeldung scheitert.',
+    );
+    await expectStatus('POST /devices/:id/revoke als Inhaber (vom Handy)', 200, () =>
+      post(`/devices/${tabletId}/revoke`, ownerPhoneCookie, {}),
+    );
+    await expectStatus('Alte Sitzung am Tablet', 401, () =>
+      post('/orders', ownerTabletCookie, pickupBody(a)),
+    );
+    await expectStatus('POST /auth/login am widerrufenen Tablet', 401, () =>
+      login(tabletToken, staffId, PIN_STAFF),
+    );
+
+    // ------------------------------------------------------------------ 15) Inhaber unantastbar
+    heading(
+      15,
+      'Der Inhaber kann sich nicht aussperren — und es gibt keinen zweiten',
+      'Genau ein Inhaber je Restaurant: nie deaktivierbar, Code nur per Betreiber-Einladung. Eine zweite Erst-Einladung wird abgelehnt.',
+    );
+    const lastOwner = await expectStatus('POST /users/:id/deactivate (sich selbst)', 409, () =>
+      post(`/users/${ownerId}/deactivate`, ownerPhoneCookie, {}),
+    );
+    check(lastOwner.body.includes('last_owner'), 'Grund „last_owner"');
+    await expectStatus('POST /users/:id/pin (eigener Inhaber-Code über die Verwaltung)', 403, () =>
+      post(`/users/${ownerId}/pin`, ownerPhoneCookie, { pin: '9999' }),
+    );
+    const secondSetup = await expectStatus(
+      'POST /invitations (owner_setup ohne user_id, Inhaber existiert)',
+      409,
+      () =>
+        createInvitation(
+          { tenant_id: a.id, purpose: 'owner_setup', display_name: 'Zweiter (erfunden)' },
+          operatorHeaders,
+        ),
+    );
+    check(secondSetup.body.includes('owner_exists'), 'Grund „owner_exists"');
+    check(!secondSetup.body.includes('token'), 'Kein Token in der Ablehnung');
+
+    // ------------------------------------------------------------------ 16) Abmelden
+    heading(
+      16,
+      'Abmelden',
+      'Nach dem Abmelden ist das Cookie wertlos — auch wenn es jemand kopiert hat.',
+    );
+    await expectStatus('POST /auth/logout', 204, () =>
+      app.inject({ method: 'POST', url: '/auth/logout', headers: { cookie: ownerPhoneCookie } }),
+    );
+    await expectStatus('POST /orders mit altem Inhaber-Cookie', 401, () =>
+      post('/orders', ownerPhoneCookie, pickupBody(a)),
+    );
+
+    print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
+  } finally {
+    await app.close().catch(() => {});
+    await migrator.end().catch(() => {});
+  }
+}
+
+main().catch((error: unknown) => {
+  print(`\n[FEHLER] ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+});

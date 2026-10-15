@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-// AP-022, Plan B1: Eingabe des Kern-Befehls `advanceOrder` (Vorwaerts-Ende aus `received`). Eine
+// Eingabe des Kern-Befehls `advanceOrder` (Vorwaerts-Ende aus `received`). Eine
 // diskriminierte Union auf `to`: `delivered` | `handed_over` (ohne Grund) und `ended_unpaid`
 // (mit Pflicht-Grund und optionalem Freitext ≤ 200). `.strict()` lehnt unbekannte Felder ab; Rolle
 // und Akteur sind getrennte, serverseitige Eingaben (Muster menu-commands.ts). Verhaltenstest an der
-// Schemagrenze. Rot aus dem richtigen Grund, solange `@fluvo/schemas` das Schema nicht exportiert.
+// Schemagrenze.
 import { AdvanceOrderInputSchema } from '@fluvo/schemas';
 
 // Erfundene, erkennbar unechte IDs.

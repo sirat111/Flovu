@@ -1,20 +1,19 @@
-import {
-  amendOrder,
-  beginShift,
-  cancelOrder,
-  createOrder,
-  recordCollection,
-  type BeginShiftResult,
-  type CreateOrderResult,
-} from '@fluvo/core';
+import { amendOrder, beginShift, cancelOrder, createOrder, recordCollection } from '@fluvo/core';
+import type { BeginShiftResult, CreateOrderResult } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedMenuTree, seedOrderableItem } from '../../db/test/helpers/seed-order.js';
-import { seedTenant } from '../../db/test/helpers/seed.js';
+import { fixedDeps } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedOrderableTenant,
+  type OrderableTenant,
+} from '@fluvo/db/testing';
 
-// AP-024, Plan B3, ADR 0023 Punkt 2/8: Der Zahlungsstand wird SERVERSEITIG aus den persistierten
+// ADR 0023 Punkt 2/8: Der Zahlungsstand wird SERVERSEITIG aus den persistierten
 // `order_collections` abgeleitet (unter der `FOR UPDATE`-Sperre), nicht als Parameter geglaubt. In
 // DIESER Scheibe fuehrt eine Kassierung die Bestellung immer nach `handed_over` — ein „bezahltes
 // Mitnehmen in `received`" (FA-11-T6, FA-15-1a) ist bis zur Zahlart-Scheibe NICHT darstellbar (Punkt 8).
@@ -22,43 +21,27 @@ import { seedTenant } from '../../db/test/helpers/seed.js';
 // (die EINZIGE Quelle, aus der der Guard ableitet) und die Bestellung ist `handed_over`; (2) eine
 // kassierte Bestellung storniert die Annahme NICHT (Endzustand), der Inhaber schon (Tag offen); (3) eine
 // Aenderung nach der Kassierung ist `not_amendable`.
-//
-// REFORMULIERUNG IN PHASE 3 (B3): Die Aufrufe von `cancelOrder`/`amendOrder` tragen in Phase 2 noch
-// `payment_recorded` mit, DAMIT ES KOMPILIERT (das aktuelle Schema verlangt es). Phase 3 ENTFERNT das
-// Feld aus den Schemas (siehe schemas/test/payment-recorded-removed.test.ts) UND aus diesen Aufrufen —
-// dann leitet der Guard den Zahlungsstand aus `order_collections` ab. Der Wert `false` ist hier bewusst
-// bedeutungslos fuer das Ergebnis: aus `handed_over` haengt das Storno-/Aenderungs-Recht am Zustand.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `recordCollection`/`beginShift` sind in Phase 2 Stubs (werfen), und
-// `order_collections`/`staff_shifts` entstehen erst mit der AP-024-Migration (Phase 3).
 
 const FIXED_NOW = new Date('2026-10-08T12:00:00.000Z');
-const deps = { now: () => FIXED_NOW, newId: () => randomUUID() };
+const deps = fixedDeps(FIXED_NOW);
 const OWNER = 'user:0a11ce00-0000-4000-8000-000000000301';
 const M1 = 'user:0a11ce00-0000-4000-8000-000000000302';
 
-interface Ctx {
-  readonly tenantId: string;
-  readonly itemId: string;
-  readonly variantId: string;
-}
+type Ctx = OrderableTenant;
 
-describe('B3: payment is derived from order_collections, not a client flag', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+describe('payment is derived from order_collections, not a client flag', () => {
+  let migrator: DbClient;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
-  async function freshContext(label: string): Promise<Ctx> {
-    const tenant = await seedTenant(migrator, { name: `Test-Pizzeria ${label} (erfunden)` });
-    const tree = await seedMenuTree(migrator, tenant.id);
-    const { itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId);
-    return { tenantId: tenant.id, itemId, variantId };
+  function freshContext(label: string): Promise<Ctx> {
+    return seedOrderableTenant(migrator, label);
   }
 
   async function makeReceived(ctx: Ctx): Promise<string> {
@@ -132,7 +115,7 @@ describe('B3: payment is derived from order_collections, not a client flag', () 
     const ctx = await freshContext('cancel');
     const orderId = await makeReceived(ctx);
     await collect(ctx, orderId);
-    // Phase 3 (B3) entfernt `payment_recorded` aus diesen Aufrufen (Guard leitet ab).
+    // Die Aufrufe tragen kein `payment_recorded` — der Guard leitet den Zahlungsstand ab.
     const asAnnahme = await withTenant(ctx.tenantId, (tx) =>
       cancelOrder(
         tx,

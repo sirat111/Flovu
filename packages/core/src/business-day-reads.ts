@@ -1,16 +1,10 @@
 import { sql, type Tx } from '@fluvo/db';
 import type { EndReasonActorCount, UnclosedBusinessDay } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
+import { TENANT } from './sql-helpers.js';
 
-// Kern-Leseabfragen (AP-024, Plan B6; FA-16-T33/T28, K3-T24/T15). DB-gestuetzt (Transaktion
-// hereingereicht; den Tenant setzt der Aufrufer ueber `withTenant`, RLS filtert). Keine Ereignisse,
-// kein Schreibweg.
-
-const TENANT = sql`current_setting('app.tenant_id')::uuid`;
-
-// Vergangene Geschaeftstage (vor dem heutigen `business_date`) mit Bestellungen, aber OHNE
-// `business_day_closings`-Satz — der Hinweis „<Tag> noch nicht abgeschlossen". Der heutige Geschaeftstag
-// kommt aus der hereingereichten Uhr + Tagesgrenze des Tenants; kein automatischer Abschluss.
+// Vergangene Geschaeftstage mit Bestellungen, aber ohne Abschluss, fuer den Hinweis „<Tag> noch nicht
+// abgeschlossen". Es gibt bewusst keinen automatischen Abschluss.
 export async function listUnclosedBusinessDays(
   tx: Tx,
   now: Date,
@@ -34,8 +28,7 @@ export async function listUnclosedBusinessDays(
   return res.rows.map((r) => ({ business_date: r.business_date }));
 }
 
-// Anzahl `ended_unpaid`/`cancelled` je Mitarbeiter-ID (actor) fuer einen Geschaeftstag — die Zaehlung je
-// Person im Tagesabschluss, ohne Vorab-Freigabe/Warnschwelle. Nur Bestellungen dieses `business_date`.
+// Zaehlung je Person fuer den Tagesabschluss, bewusst ohne Vorab-Freigabe oder Warnschwelle (FA-16).
 export async function countEndReasonsByActor(
   tx: Tx,
   businessDate: string,

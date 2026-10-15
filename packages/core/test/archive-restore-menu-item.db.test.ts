@@ -2,12 +2,22 @@ import { archiveMenuItem, listMenuForOrdering, restoreMenuItem } from '@fluvo/co
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectOrFail, newMigratorClient, runAsTenant } from '../../db/test/helpers/db-clients.js';
-import { seedCategory, seedItem, seedMenu, seedVariant } from '../../db/test/helpers/seed-menu.js';
-import { seedTenant, type SeededTenant } from '../../db/test/helpers/seed.js';
+import { TUESDAY_NOON_BERLIN } from './helpers/clock.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  runAsTenant,
+  seedCategory,
+  seedItem,
+  seedMenu,
+  seedVariant,
+  seedTenant,
+  type SeededTenant,
+} from '@fluvo/db/testing';
 
 // Kern-Befehle `archiveMenuItem`/`restoreMenuItem` und die Karten-Leseabfrage `listMenuForOrdering`
-// gegen echtes PostgreSQL (AP-018, FA-12 Runde 59). „Entfernen" = Archivieren: `archived_at` wird
+// gegen echtes PostgreSQL (FA-12). „Entfernen" = Archivieren: `archived_at` wird
 // gesetzt, Groessen/Preise bleiben. Leseabfrage filtert Archiviertes. Wiederherstellen nur Inhaber.
 // Unbekannte ID → typisiertes `not_found`, KEIN Ereignis. Doppelte Aktion ist WIRKUNGSLOS
 // (`changed:false`, kein neues Ereignis, Zeitstempel bleibt der erste); echte Aenderung → `changed:true`.
@@ -21,23 +31,22 @@ const OWNER_ID = '0a11ce00-0000-4000-8000-000000000001';
 const ANNAHME_ID = '0a22ce00-0000-4000-8000-000000000002';
 const ownerActor = `user:${OWNER_ID}`;
 const annahmeActor = `user:${ANNAHME_ID}`;
-const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
 const LATER = new Date('2026-10-07T12:00:00.000Z');
 
 describe('archiveMenuItem / restoreMenuItem / listMenuForOrdering (core commands, real PostgreSQL)', () => {
-  let migrator: Awaited<ReturnType<typeof connectOrFail>>;
+  let migrator: DbClient;
   let tenant: SeededTenant;
   let categoryId: string;
 
   beforeAll(async () => {
-    migrator = await connectOrFail(newMigratorClient());
+    migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
     const menuId = await seedMenu(migrator, tenant.id);
     categoryId = await seedCategory(migrator, tenant.id, menuId);
   });
 
   afterAll(async () => {
-    if (migrator) await migrator.end().catch(() => {});
+    await closeQuietly(migrator);
   });
 
   async function seedItemWithTwoVariants(): Promise<{
@@ -86,14 +95,14 @@ describe('archiveMenuItem / restoreMenuItem / listMenuForOrdering (core commands
       archiveMenuItem(
         tx,
         { item_id: itemId, role: 'owner', actor: ownerActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     expect(result).toEqual({ ok: true, changed: true });
 
     const archivedAt = await readArchivedAt(itemId);
     if (archivedAt === null) throw new Error('archived_at was not set (erfunden)');
-    expect(new Date(archivedAt).getTime()).toBe(FIXED_NOW.getTime());
+    expect(new Date(archivedAt).getTime()).toBe(TUESDAY_NOON_BERLIN.getTime());
     expect(new Set(await readVariantIds(itemId))).toEqual(new Set(variantIds));
     expect(await countEvents('menu_item.archived', itemId)).toBe(1);
   });
@@ -104,7 +113,7 @@ describe('archiveMenuItem / restoreMenuItem / listMenuForOrdering (core commands
       archiveMenuItem(
         tx,
         { item_id: itemId, role: 'owner', actor: ownerActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     const second = await withTenant<GuardResult>(tenant.id, (tx) =>
@@ -118,7 +127,7 @@ describe('archiveMenuItem / restoreMenuItem / listMenuForOrdering (core commands
     const archivedAt = await readArchivedAt(itemId);
     if (archivedAt === null) throw new Error('archived_at was not set (erfunden)');
     // Zeitstempel bleibt der ERSTE (nicht LATER) — die doppelte Aktion hat nichts geaendert.
-    expect(new Date(archivedAt).getTime()).toBe(FIXED_NOW.getTime());
+    expect(new Date(archivedAt).getTime()).toBe(TUESDAY_NOON_BERLIN.getTime());
     expect(await countEvents('menu_item.archived', itemId)).toBe(1);
   });
 
@@ -128,7 +137,7 @@ describe('archiveMenuItem / restoreMenuItem / listMenuForOrdering (core commands
       archiveMenuItem(
         tx,
         { item_id: unknownId, role: 'owner', actor: ownerActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     expect(result).toEqual({ ok: false, error: 'not_found' });
@@ -142,7 +151,7 @@ describe('archiveMenuItem / restoreMenuItem / listMenuForOrdering (core commands
       archiveMenuItem(
         tx,
         { item_id: archivedId, role: 'owner', actor: ownerActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     const ids = await withTenant<ReadonlyArray<{ id: string }>>(tenant.id, (tx) =>
@@ -158,14 +167,14 @@ describe('archiveMenuItem / restoreMenuItem / listMenuForOrdering (core commands
       archiveMenuItem(
         tx,
         { item_id: itemId, role: 'owner', actor: ownerActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     const denied = await withTenant<GuardResult>(tenant.id, (tx) =>
       restoreMenuItem(
         tx,
         { item_id: itemId, role: 'annahme', actor: annahmeActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     expect(denied).toEqual({ ok: false, error: 'forbidden' });
@@ -175,7 +184,7 @@ describe('archiveMenuItem / restoreMenuItem / listMenuForOrdering (core commands
       restoreMenuItem(
         tx,
         { item_id: itemId, role: 'owner', actor: ownerActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     expect(allowed).toEqual({ ok: true, changed: true });
@@ -188,7 +197,7 @@ describe('archiveMenuItem / restoreMenuItem / listMenuForOrdering (core commands
       restoreMenuItem(
         tx,
         { item_id: itemId, role: 'owner', actor: ownerActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     expect(result).toEqual({ ok: true, changed: false });
@@ -217,14 +226,14 @@ describe('archiveMenuItem / restoreMenuItem / listMenuForOrdering (core commands
       archiveMenuItem(
         tx,
         { item_id: itemId, role: 'owner', actor: ownerActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     await withTenant<GuardResult>(tenant.id, (tx) =>
       restoreMenuItem(
         tx,
         { item_id: itemId, role: 'owner', actor: ownerActor },
-        { now: () => FIXED_NOW },
+        { now: () => TUESDAY_NOON_BERLIN },
       ),
     );
     const after = await readVariantIds(itemId);

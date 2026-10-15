@@ -1,18 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-// AP-026, Plan B4 (ADR 0025 Punkt 6, security.md): Sicherheits-Header und enge CORS-Grundlage gehoeren
+// ADR 0025 Punkt 6, security.md: Sicherheits-Header und enge CORS-Grundlage gehoeren
 // in den Fastify-Rumpf AB DER ERSTEN ROUTE. Getestet ueber fastify.inject (ohne Netz, ohne DB) am
 // bestehenden /health-Endpunkt — die Header muessen auf JEDER Antwort stehen.
-//
-// ROT AUS DEM RICHTIGEN GRUND: `buildApp` setzt heute keine Sicherheits-Header und keine CORS-Grundlage
-// (der security-headers-Plugin-Stub ist noch nicht eingehaengt) → die Erwartungen schlagen fehl.
 import { buildApp } from '../src/app.js';
 import { corsOriginsFromEnv } from '../src/plugins/security-headers.js';
 
 const ALLOWED = 'https://pwa-erfunden.example';
 
-describe('apps/api security headers and CORS (B4)', () => {
-  // Review AP-026 R1 (T7): der POSITIVE CORS-Pfad — eine erlaubte Herkunft (Allowlist ueber `buildApp`)
+describe('apps/api security headers and CORS', () => {
+  // Der POSITIVE CORS-Pfad — eine erlaubte Herkunft (Allowlist ueber `buildApp`)
   // wird exakt gespiegelt, darf Cookies senden und traegt `Vary: Origin`; ihr Preflight endet mit 204.
   it('mirrors an allowed origin with credentials and Vary: Origin', async () => {
     const app = buildApp({ corsOrigins: new Set([ALLOWED]) });
@@ -79,11 +76,10 @@ describe('apps/api security headers and CORS (B4)', () => {
     expect(corsOriginsFromEnv('').size).toBe(0);
   });
 
-  // Ein einziger Test: die Header-Erwartungen sind HEUTE rot (buildApp setzt sie nicht). Die
-  // CORS-Guards (kein `*`, keine Spiegelung des fremden Origin) stehen BEWUSST im selben, roten Test —
-  // als alleinstehender Test waeren sie ohne Umsetzung schon gruen (die Header fehlen schlicht) und
-  // wuerden nichts beweisen (testing.md). Erst wenn Phase 3 die Sicherheits-Header setzt, wird der Test
-  // gruen — und bleibt rot, falls dabei versehentlich ein CORS-Freibrief erteilt wird.
+  // Ein einziger Test: die CORS-Guards (kein `*`, keine Spiegelung des fremden Origin) stehen BEWUSST
+  // im selben Test wie die Header-Erwartungen — allein waeren sie auch ohne Sicherheits-Header gruen
+  // und bewiesen nichts (testing.md). So schlaegt der Test fehl, falls mit den Headern versehentlich
+  // ein CORS-Freibrief erteilt wird.
   it('sets strict security headers and never a wildcard CORS allowance (even for a foreign origin)', async () => {
     const app = buildApp();
     try {
