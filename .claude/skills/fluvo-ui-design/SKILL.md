@@ -53,7 +53,7 @@ Der Inhaber bestätigt Abschlüsse auch vom eigenen Handy, oft unterwegs. Hochfo
 
 - Provisionsfrei bestellen in wenigen Schritten: Karte → Warenkorb → Angaben → „zahlungspflichtig bestellen" (Button-Lösung, Skill `fluvo-compliance`).
 - Erste Ansicht ist die **Speisekarte**, nicht ein Hero-Bild. Allergene je Artikel vor dem Kauf sichtbar (LMIV).
-- Ein Template für alle Tenants; Restaurant-Identität über Tokens (Farbe, Logo, Schrift) — nicht über eigene Layouts je Restaurant.
+- Ein Template für alle Tenants; Restaurant-Identität über Tokens (Farbe, Logo, Schrift) — nicht über eigene Layouts je Restaurant. **Der Tenant-Akzent gilt nur hier auf der Website** (beschlossen AP-031, 2026-10-15); die Werkzeuge nutzen immer die fluvo-Farbe, der Zustand „neu" hängt fest an fluvo-`primary`.
 - Keine extern geladenen Schriften, keine Tracker, nur technisch notwendige Cookies.
 
 ## Umsetzungsregeln
@@ -61,13 +61,30 @@ Der Inhaber bestätigt Abschlüsse auch vom eigenen Handy, oft unterwegs. Hochfo
 - **Tokens statt Einzelfarben:** jede Farbe, jeder Abstand, jede Schriftgröße kommt aus den CSS-Variablen des Design-Systems (Skill `fluvo-design-system`). Kein Hex-Wert in einer Komponente.
 - **Bestehende Komponenten zuerst.** Ein neues Muster erst, wenn das vorhandene nachweislich nicht trägt.
 - **Stabile Maße:** Listen, Kacheln, Zähler, Werkzeugleisten springen nicht, wenn Texte länger werden oder Zustände wechseln. Lange Artikelnamen umbrechen sauber.
-- **Bewegung nur als Signal:** Zustandswechsel (Bestellung angelegt, Aktion gesendet) darf kurz sichtbar sein; Dekorationsanimation gibt es nicht. `prefers-reduced-motion` beachten.
+- **Bewegung nur als Signal (Motion-Tokens, AP-031 2026-10-15):** `motion-fast` 120 ms, `motion-base` 200 ms, Easing `motion-standard` `cubic-bezier(0.2, 0, 0, 1)` (ausklingend, kein Bounce); ein Zustandswechsel (Bestellung angelegt, Aktion gesendet) darf kurz sichtbar sein, Dekorationsanimation gibt es nicht. Im Ruhezustand bewegt sich nichts; unter `prefers-reduced-motion` Dauer 0 (nur Endzustand).
 - **Keine Landingpage-Optik für Werkzeuge:** keine Verläufe, keine Blobs, keine Karten in Karten, keine übergroßen Überschriften, kein Text, der erklärt, was der Knopf daneben tut.
 - **Keine neue Abhängigkeit** für eine Gestaltungsidee ohne Rückfrage (`.claude/rules/typescript.md`).
+
+## Gegen den KI-Einheitslook („AI-Slop")
+
+Generatoren bauen eine erkennbare Gleichförmigkeit (Verläufe, Glas-Optik, Symbol-Kachel über jeder Überschrift, Floskeln). Die ausführlichen Regeln — Verbotsliste, Mindest-Qualitätsgrenze, Bewegung, Oberflächentexte, Browser-Standardflächen — stehen in `docs/konzept/oberflaechen/design-system.md` **§ 7b** (Herkunft: Impeccable, Apache-2.0; UI UX Pro Max, MIT, beide in eigenen Worten). Dort ist maßgeblich. Kurz-Prüfliste je Screen:
+
+- [ ] Kein Verlauf, Glow, Glas-Effekt, dekoratives Gitter; Fläche aus der Oberflächen-Treppe.
+- [ ] Farbe nur mit Bedeutung; Dunkel ohne Neon; keine Lila/Cyan-„KI-Palette".
+- [ ] Neutrale teal-getönt, nie reines Grau; kein Creme/Beige.
+- [ ] Karten: 1-px-Rand, kein Tiefenschatten, keine Karte in Karte; farbig nur die Zustandskante.
+- [ ] Überschrift direkt — kein Eyebrow, kein Badge, keine Symbol-Kachel darüber; Hierarchie sichtbar.
+- [ ] Höchstens **ein** prägendes Detail (bei fluvo: Zustandskante + „neu" als einzige Vollfläche) — kein zweites.
+- [ ] Bewegung nur als Signal, kurz, ausklingend, kein Bounce; im Ruhezustand pulsiert/blinkt nichts; `prefers-reduced-motion`.
+- [ ] Knopf benennt die Handlung; Fehler = Problem + Ausweg; keine Floskeln; **keine Gedankenstriche in UI-Texten** (Mittelpunkt/Komma/Doppelpunkt), kein „Server:".
+- [ ] Browser-Flächen gestaltet: Markierung, Schreibmarke, Scrollbalken, Fokusring, Platzhalter, Tabellenziffern.
+- [ ] Alle Zustände echt gefüllt (leer/laden/offline/Fehler), keine Platzhaltertexte.
+- [ ] Selbsttest: Wirkt der Screen ohne Logo wie ein glaubwürdiges Produkt seiner Art und klarer als der Durchschnitt?
 
 ## Checkliste „vor dem ersten Screen"
 
 - [ ] Die fünf Fragen sind beantwortet und im AP oder K10 notiert.
+- [ ] Der Screen besteht die Anti-Slop-Kurz-Prüfliste (Abschnitt „Gegen den KI-Einheitslook", § 7b).
 - [ ] Der erste Blick zeigt die Aufgabe (Bestellliste, Speisekarte, Ampel) — nicht eine Begrüßung.
 - [ ] Die Hauptaktion ist mit einem Fingertipp erreichbar und steht stabil an einer Stelle.
 - [ ] Offline-, Lade- und Fehlerzustand sind entworfen, nicht nur der Schönwetterfall.

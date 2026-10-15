@@ -49,7 +49,7 @@ Ein Satz je Scheibe; Ergebnis, Migrationen, Tests und Prüfrunden stehen in der 
 | [AP-027](arbeitspakete/AP-027-inhaber-zugang-einladung.md) | Inhaber-Zugang per E-Mail-Link, Geräte-/Personenverwaltung | fertig (geprüft) 2026-10-14 |
 | [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md) | createOrder: verspätete Wiederholung liefert die bestehende Bestellung statt HTTP 500 | fertig (geprüft) 2026-10-15 |
 
-AP-027 und der Querschnitt [AP-029](arbeitspakete/AP-029-codebase-aufraeumen.md) (Codebase und Doku aufräumen, fertig (geprüft) 2026-10-15) sind über Pull Request #1 auf `main` (Merge-Commit `5e895c5`, 2026-10-15; CI grün). [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md) ist fertig (geprüft) am 2026-10-15 (noch nicht auf `main`). Die nächste Scheibe ist noch nicht festgelegt (Kandidaten: Fahrer, WhatsApp-Klär-AP, Inhaber-E-Mail-Login, Rate-Limit/Fehler-Sichtbarkeit vor Deployment — siehe AP-026).
+AP-027 und der Querschnitt [AP-029](arbeitspakete/AP-029-codebase-aufraeumen.md) (Codebase und Doku aufräumen, fertig (geprüft) 2026-10-15) sind über Pull Request #1 auf `main` (Merge-Commit `5e895c5`, 2026-10-15; CI grün). [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md) ist fertig (geprüft) am 2026-10-15 und über Pull Request #2 auf `main` (Merge-Commit `e15579e`). Die nächste Scheibe ist noch nicht festgelegt (Kandidaten: [AP-032](arbeitspakete/AP-032-artikelnummer-positionsnotiz.md) Artikelnummer und Notiz je Position (aus AP-031), Fahrer, WhatsApp-Klär-AP, Inhaber-E-Mail-Login, Rate-Limit/Fehler-Sichtbarkeit vor Deployment — siehe AP-026).
 
 ### Konzept-Fortschritt (K1–K11)
 
@@ -58,7 +58,7 @@ Landkarte und Status je Artefakt in [konzept/README.md](konzept/README.md), je A
 | # | Schritt | Status |
 |---|---|---|
 | K1 | Fachliche Anwendungsfälle ([AP-003](arbeitspakete/AP-003-fachliche-anwendungsfaelle.md)) | fertig (geprüft) — Durchstich-Fälle abgenommen; FA-02/03/04 warten auf AP-001, FA-24 zurückgestellt |
-| K10 | Oberflächen ([AP-012](arbeitspakete/AP-012-oberflaechen.md)) | Design-Framework [AP-028](arbeitspakete/AP-028-design-framework.md) fertig (geprüft) 2026-10-13 (ADR 0027); Wireframes offen |
+| K10 | Oberflächen ([AP-012](arbeitspakete/AP-012-oberflaechen.md)) | Design-Framework [AP-028](arbeitspakete/AP-028-design-framework.md) fertig (geprüft) 2026-10-13 (ADR 0027); Annahme-Bausteine + Anti-Slop [AP-031](arbeitspakete/AP-031-design-bausteine-annahme.md) fertig (geprüft) 2026-10-15 (ADR 0027 Nachtrag); Wireframes offen |
 
 ## Bauschritte (Briefing §7, großes Bild)
 
