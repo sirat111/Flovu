@@ -1,14 +1,14 @@
 # AP-029 · Codebase aufräumen nach dem Audit vom 2026-10-13
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-10-14 · **Zuletzt geändert:** 2026-10-14
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-10-14 · **Zuletzt geändert:** 2026-10-15
 - **Herkunft:** Auftrag Sirat (2026-10-14, „führe die Stufen aus") nach dem Codebase-Audit von fünf unabhängigen Prüfern
 - **Roadmap-Schritt:** 1
 - **Entsteht Code?** ja (Stufe B/C) — von Sirat angesagt am 2026-10-14; Stufe A ohne Code
-- **Phase:** 6 · Vorführen und Sichern
+- **Phase:** abgeschlossen
 - **Rang:** 4.11 — Notwendigkeit: Ticket-Prosa, Kopien und widersprüchliche Doku verteuern jede weitere Scheibe; ein falscher Sitzungsstand führt zu falschen Entscheidungen
 - **Epic:** AP-015
-- **In Arbeit seit:** 2026-10-14 · **Fertig am:** —
+- **In Arbeit seit:** 2026-10-14 · **Fertig am:** 2026-10-15
 
 ## Ziel
 
@@ -92,11 +92,11 @@ Nicht in diesem AP: rohes SQL → Drizzle-Abfragen; vertragsändernde Umbenennun
 - [x] 3 · Bauen — 9 Schritte, je ein Commit (`e10e2e9` … `002434f`); `pnpm check` nach jedem Schritt grün
 - [x] 4 · Prüfen — je Schritt ohne Vorwissen: `code-reviewer` (1+2, 6, 7, 8), `tenant-isolation-guard` + `database-reviewer` (3), `database-reviewer` (4), `type-design-analyzer` (5), `tenant-isolation-guard` (9). Blocker: keine; Sollte/Kann-Punkte umgesetzt (CI-Trigger, Lint-Dateimuster, Reset-Hinweis, `IdempotencyKeySchema` im Event-Log, Katalog-Test prüft `tenant_id` in der Policy und partitionierte Tabellen)
 - [x] 5 · Verifizieren — 2026-10-14: typecheck · lint · depcruise (355 Module, 0) · Prettier · unit 554/554 · db 823/823 · `pnpm audit --prod` 0 · kein Geheimnis, kein Pilotname im Diff · Zeilenabdeckung `src` 97,1 % → 97,4 % · `pnpm demo` Exit 0. Nur-Kommentar-Änderungen maschinell belegt (Transpilat ohne Kommentare identisch, 132 Dateien)
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — **Sirat hat die Vorführung bestätigt am 2026-10-15** (`pnpm check`, `pnpm demo` laufen); erste GitHub-CI auf PR siratjan/Fluvo#1 grün (3 min 17 s); Übergabe `docs/handoffs/2026-10-15-ap029-aufraeumen.md`
 
 ## Braucht von Sirat
 
-- 2026-10-14: **Vorführung** — `pnpm check` und `pnpm demo` selbst laufen lassen; danach Push und Pull Request ansagen
+- ~~2026-10-14: Vorführung, Push und Pull Request~~ — erledigt 2026-10-15 (PR siratjan/Fluvo#1, CI grün); **Merge nach `main` auf Ansage**
 - 2026-10-14: Folge-AP-030 (Fehler: verspätete Wiederholung von `createOrder` nach Statuswechsel → 500) freigeben?
 
 - ~~2026-10-14: AP-027 vorführen und Commit ansagen~~ — erledigt 2026-10-14
@@ -106,7 +106,7 @@ Nicht in diesem AP: rohes SQL → Drizzle-Abfragen; vertragsändernde Umbenennun
 
 ## Ergebnis
 
-**Entstanden** (Zweig `chore/ap-029-aufraeumen`, nicht gepusht):
+**Entstanden** (Zweig `chore/ap-029-aufraeumen`, Pull Request https://github.com/siratjan/Fluvo/pull/1, CI grün):
 
 | Commit | Inhalt |
 |---|---|

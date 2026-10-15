@@ -10,14 +10,13 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **1 von höchstens 2** (Stand 2026-10-14) — Bau-Platz: AP-029. AP-015 ist ein Epic und belegt keinen WIP-Platz.
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-15) — beide Plätze frei; Vorschlag als Nächstes: AP-030. AP-015 ist ein Epic und belegt keinen WIP-Platz.
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
 | 1 | [AP-001](AP-001-rufumleitung-test.md) | Risikotest Rufumleitung am Pilot-Anschluss | freigegeben | R1 | nein | Risiko: kann die Telefonie-Anbindung kippen; Termin 2026-09-25 durchgeführt — Anrufernummer kommt an (Angabe Sirat 2026-10-12), offen bleiben Klingeldauer/„besetzt"/Anschlussart → AP-001 Stufe 2 (Q1) | 2026-10-12 |
 | 3 | [AP-025](AP-025-whatsapp-klaerung.md) | WhatsApp als Bestellkanal: Abgleich Vault-Konzept ↔ Kern, Entscheidungsvorlage | freigegeben (pausiert) | — | nein | Risiko: Business Brain führt WhatsApp im MVP, Repo kennt es nicht; kippt Modulzuschnitt, Unterauftragsverarbeiter und kritischen Pfad (Meta-Verifizierung) | 2026-10-12 |
 | 4 | [AP-015](AP-015-kern-durchstich.md) | Kern-Durchstich: Bestellung anlegen, Zustandsmaschine, Event-Log, Mandantentrennung | in Arbeit (Epic, belegt keinen WIP-Platz) | 1 | ja | Nutzen: erstes fachliches Software-Inkrement; **Epic**, gebaut wird in den Scheiben AP-017 … AP-027 | 2026-10-14 |
-| 4.11 | [AP-029](AP-029-codebase-aufraeumen.md) | Codebase und Doku aufräumen nach dem Audit | in Arbeit (Bau-Platz, Phase 6 — Vorführung) | 1 | ja — Stufe B/C angesagt am 2026-10-14 (Stufe A ohne Code) | Notwendigkeit: Ticket-Prosa, Kopien und widersprüchliche Doku verteuern jede weitere Scheibe | 2026-10-14 |
 | 4.12 | [AP-030](AP-030-createorder-wiederholung.md) | createOrder: verspätete Wiederholung liefert die bestehende Bestellung statt HTTP 500 | vorgeschlagen | 1 | ja — Ansage steht aus | Risiko: Telefon-KI wiederholt nach Störungen; Fund aus AP-029 | 2026-10-14 |
 | 4.2 | [AP-018](AP-018-speisekarte-und-preisrechnung.md) | Scheibe 2: Speisekarte und Preisrechnung | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Nutzen: Preise rechnet nur Code (Regel 5) | 2026-10-06 |
 | 4.3 | [AP-019](AP-019-createorder-abholung.md) | Scheibe 3: createOrder — Abholbestellung als dünnster Durchstich | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Nutzen: erste echte Bestellung im Kern (Regel 3, ein Eingang) | 2026-10-06 |
@@ -46,6 +45,7 @@ In Arbeit: **1 von höchstens 2** (Stand 2026-10-14) — Bau-Platz: AP-029. AP-0
 | 3 | [AP-007](AP-007-datenmodell.md) | Konzept K5: Datenmodell und Datenwörterbuch | fertig (geprüft) | K5 | nein | Notwendigkeit: Abnahme K5-Ausschnitt blockiert den ersten Kern-Code (AP-015) | 2026-10-06 |
 | 4.1 | [AP-017](AP-017-kern-tenant-waende-eventlog.md) | Scheibe 1: Mandanten-Wände und unveränderliches Event-Log | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Notwendigkeit: Fundament jeder weiteren Scheibe (RLS, `withTenant`, GoBD-Kette) | 2026-10-06 |
 | 4.10 | [AP-027](AP-027-inhaber-zugang-einladung.md) | Scheibe 10: Inhaber-Zugang per E-Mail-Link, Mitarbeiter- und Geräteverwaltung | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-13 | Notwendigkeit: löst das Betreiber-Bootstrap-Provisorium ab (ADR 0025 P9); ohne Inhaber-Zugang keine reguläre Geräte-/Mitarbeiterverwaltung | 2026-10-14 |
+| 4.11 | [AP-029](AP-029-codebase-aufraeumen.md) | Codebase und Doku aufräumen nach dem Audit | fertig (geprüft) | 1 | ja — Stufe B/C angesagt am 2026-10-14 (Stufe A ohne Code) | Notwendigkeit: Ticket-Prosa, Kopien und widersprüchliche Doku verteuern jede weitere Scheibe | 2026-10-15 |
 | 4.9 | [AP-026](AP-026-http-grenze-anmeldung-rollen.md) | Scheibe 9: HTTP-Grenze mit Anmeldung und Rollenbindung | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-13 | Notwendigkeit: erster Eingang in den Kern; schließt den offenen Sicherheitsbefund Q40 (role/actor aus Sitzung, nie aus dem Client) und Q11 | 2026-10-13 |
 | 6 | [AP-003](AP-003-fachliche-anwendungsfaelle.md) | Konzept K1: Fachliche Anwendungsfälle für den Piloten | fertig (geprüft) | K1 | nein | Notwendigkeit: restliche K1-Durchstich-Fälle, sobald eine Scheibe sie braucht | 2026-10-06 |
 | — | [AP-014](AP-014-monorepo-geruest.md) | Monorepo-Gerüst und lokale Entwicklungsumgebung | fertig (geprüft) | 1 | ja — Ansage von Sirat am 2026-09-23 (Gerüst, kein Fachcode) | (fertig) | 2026-09-23 |

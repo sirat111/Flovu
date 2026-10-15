@@ -46,7 +46,7 @@ Ein Satz je Scheibe; Ergebnis, Migrationen, Tests und Prüfrunden stehen in der 
 | [AP-026](arbeitspakete/AP-026-http-grenze-anmeldung-rollen.md) | HTTP-Grenze mit Anmeldung und Rollenbindung | fertig (geprüft) 2026-10-13 |
 | [AP-027](arbeitspakete/AP-027-inhaber-zugang-einladung.md) | Inhaber-Zugang per E-Mail-Link, Geräte-/Personenverwaltung | fertig (geprüft) 2026-10-14 |
 
-Die Scheibe nach AP-027 ist noch nicht festgelegt (Kandidaten: Fahrer, WhatsApp-Klär-AP, Inhaber-E-Mail-Login, Rate-Limit/Fehler-Sichtbarkeit vor Deployment — siehe AP-026). Querschnitt: [AP-029](arbeitspakete/AP-029-codebase-aufraeumen.md) (Codebase und Doku aufräumen, in Arbeit).
+Die Scheibe nach AP-027 ist noch nicht festgelegt (Kandidaten: Fahrer, WhatsApp-Klär-AP, Inhaber-E-Mail-Login, Rate-Limit/Fehler-Sichtbarkeit vor Deployment — siehe AP-026). Querschnitt: [AP-029](arbeitspakete/AP-029-codebase-aufraeumen.md) (Codebase und Doku aufräumen, fertig (geprüft) 2026-10-15). Vorschlag als Nächstes: [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md).
 
 ### Konzept-Fortschritt (K1–K11)
 
