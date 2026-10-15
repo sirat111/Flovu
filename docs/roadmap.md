@@ -1,10 +1,12 @@
 # Roadmap
 
-Stand: 2026-10-14 · Quelle: [briefing.md](briefing.md) §7 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-15 · Quelle: [briefing.md](briefing.md) §7 · Gepflegt vom Agenten `doc-updater`.
 
 Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → gedruckter Bon.** Status und Ergebnis je Arbeitspaket (Migrationen, Testzahlen, Prüfrunden) stehen in der jeweiligen AP-Datei und als eine Zeile in der [AP-Übersicht](arbeitspakete/README.md); diese Roadmap zeigt nur die großen Stufen, einen Satz je Schritt und den Link.
 
 **Arbeitsweise seit 2026-10-06 ([ADR 0018](decisions/0018-agiles-arbeiten-kanban-review.md)):** Kanban, höchstens 2 APs in Arbeit, Bauschritte als kleine vorführbare Scheiben (AP-015 ist das Epic für Stufe 1). **Vorgehen seit 2026-09-23 ([ADR 0014](decisions/0014-vorgehen-durchstich-spur.md)):** Konzept und Code als **eine Durchstich-Spur** statt K1–K11 vorab; Kern-Qualität (Zustandsmaschine, RLS, Event-Log) von Anfang an voll; Code je Stufe nur auf Sirats Ansage.
+
+**Qualitätswerkzeuge seit 2026-10-14 ([ADR 0028](decisions/0028-qualitaetswerkzeuge-lint-check-ci.md)):** Lint (typescript-eslint, gezielte Regelliste), `pnpm check` (typecheck → lint → depcruise → format → unit → db) als Gate vor Commit und GitHub-CI gegen PostGIS bei Push auf `main` und bei Pull Requests.
 
 Status-Werte: `offen` · `als Nächstes` · `in Arbeit` · `fertig (geprüft)` · `blockiert`
 
@@ -45,8 +47,9 @@ Ein Satz je Scheibe; Ergebnis, Migrationen, Tests und Prüfrunden stehen in der 
 | [AP-024](arbeitspakete/AP-024-tagesabschluss-tresen.md) | Abschluss je Mitarbeiter und Tagesabschluss | fertig (geprüft) 2026-10-12 |
 | [AP-026](arbeitspakete/AP-026-http-grenze-anmeldung-rollen.md) | HTTP-Grenze mit Anmeldung und Rollenbindung | fertig (geprüft) 2026-10-13 |
 | [AP-027](arbeitspakete/AP-027-inhaber-zugang-einladung.md) | Inhaber-Zugang per E-Mail-Link, Geräte-/Personenverwaltung | fertig (geprüft) 2026-10-14 |
+| [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md) | createOrder: verspätete Wiederholung liefert die bestehende Bestellung statt HTTP 500 | fertig (geprüft) 2026-10-15 |
 
-Die Scheibe nach AP-027 ist noch nicht festgelegt (Kandidaten: Fahrer, WhatsApp-Klär-AP, Inhaber-E-Mail-Login, Rate-Limit/Fehler-Sichtbarkeit vor Deployment — siehe AP-026). Querschnitt: [AP-029](arbeitspakete/AP-029-codebase-aufraeumen.md) (Codebase und Doku aufräumen, fertig (geprüft) 2026-10-15). Vorschlag als Nächstes: [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md).
+AP-027 und der Querschnitt [AP-029](arbeitspakete/AP-029-codebase-aufraeumen.md) (Codebase und Doku aufräumen, fertig (geprüft) 2026-10-15) sind über Pull Request #1 auf `main` (Merge-Commit `5e895c5`, 2026-10-15; CI grün). [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md) ist fertig (geprüft) am 2026-10-15 (noch nicht auf `main`). Die nächste Scheibe ist noch nicht festgelegt (Kandidaten: Fahrer, WhatsApp-Klär-AP, Inhaber-E-Mail-Login, Rate-Limit/Fehler-Sichtbarkeit vor Deployment — siehe AP-026).
 
 ### Konzept-Fortschritt (K1–K11)
 

@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-14 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-15 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -110,6 +110,7 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **2026-09-22 (Runde 43):** Inhaber-Zugang auch vom Handy → Gerätebindung des Inhaber-Handys, Absicherung durch `security-reviewer` zu klären.
 **Teilweise beantwortet 2026-10-13 (AP-026, ADR 0025 — Annahme-/Inhaber-Teil am geteilten Tablet):** **Gerätebindung** per Geräte-Token (256-Bit-Zufall, nur SHA-256-Hash, `revoked_at`); **Anmeldung** = Person antippen + PIN am registrierten Gerät (scrypt); **Sperre** nach **5** Fehlversuchen für **5 Minuten**, gezählt je (Tenant, Gerät) **und** je (Tenant, Person); **Sitzung** bis Personenwechsel oder Abmeldung, keine Pausen-Abmeldung, absoluter Deckel **24 h**; eine aktive Sitzung je Gerät (Wechsel ersetzt die Sitzung, Schicht bleibt offen). **Offen bleibt:** **Fahrer-QR-Token** (ADR 0008, Fahrer-Teil nach dem Piloten), **Offline-Anmeldung** (FA-14/ADR 0013), **Inhaber-E-Mail-Link-Login** (löst den Betreiber-Bootstrap aus AP-026 ab). Q11 ist damit **teilweise**, nicht geschlossen.
 **Ergänzung 2026-10-12 (AP-024):** Die Kern-Befehle `settleShift`/`recordCollection`/`beginShift` tragen **keine Rollenbindung** — „wer darf kassieren/abschließen/Schicht beginnen" muss die künftige **HTTP-/Geräte-Grenze** erzwingen (Gerät + PIN der kassierenden Person). Die **Inhaber-Gates** für `confirmSettlement` und `closeBusinessDay` sind im Kern bereits vorhanden. `security-reviewer`-Sollte aus AP-024 (Phase 5), zusammen mit Q40.
+**Ergänzung 2026-10-14 (AP-027, ADR 0026):** Der oben als offen genannte **Inhaber-E-Mail-Link-Login** ist gebaut — AP-027 löst das Betreiber-Bootstrap-Provisorium aus AP-026 ab (Einladung/Übergabe per einmaligem, tenant-/zweckgebundenem E-Mail-Link, nur als Hash gespeichert; danach reguläre Geräte-/Personenverwaltung durch den Inhaber). **Weiterhin offen** (Q11 bleibt teilweise): **Fahrer-QR-Token** (ADR 0008, nach dem Piloten) und **Offline-Anmeldung** (FA-14/ADR 0013).
 **Wer:** Sirat nach Vorschlag.
 
 ### Q12 · Original des Briefings
@@ -295,7 +296,7 @@ Q50 ist in AP-024 (Scheibe 8, Plan Phase 1 / ADR 0023 Punkt 11, 2026-10-12) als 
 
 ---
 
-Q51 ist im Gespräch Sirat/Jarvis (2026-10-12, AP-025) entstanden — ein offener Punkt, keine Entscheidung. **Nummern-Hinweis:** ADR 0024 §6 schlägt Q51–Q67 als WhatsApp-Kandidaten vor; diese sind **nicht eingetragen**. Da Q51, Q52 und Q53 jetzt hier vergeben sind, müssen die ADR-0024-Kandidaten bei ihrer Eintragung **ab Q54** umnummeriert werden.
+Q51 ist im Gespräch Sirat/Jarvis (2026-10-12, AP-025) entstanden — ein offener Punkt, keine Entscheidung. **Nummern-Hinweis:** ADR 0024 §6 schlägt Q51–Q67 als WhatsApp-Kandidaten vor; diese sind **nicht eingetragen**. Da Q51–Q55 jetzt hier vergeben sind, müssen die ADR-0024-Kandidaten bei ihrer Eintragung **ab Q56** umnummeriert werden.
 
 ### Q51 · Kontoinhaberschaft Meta/Twilio und Auftreten als Dienstleister vor Gründung
 **Warum wichtig:** WhatsApp (Meta) und Telefonie (Twilio) brauchen Konten mit einem rechtlichen Inhaber. Sirat meldet ein **eigenes Gewerbe (Einzelunternehmen)** an; die Konten bei Meta/Twilio laufen damit auf **fluvo**, nicht auf den Piloten. fluvo tritt dem Piloten damit schon vor einer Kapitalgesellschaft als Dienstleister gegenüber.
@@ -315,7 +316,8 @@ Q52 ist in AP-026 (Scheibe 9, Phasen 4/5, 2026-10-13) als **Folgeaufgabe** entst
 - **Fehler-Sichtbarkeit (Sentry):** Der 500er-Pfad des Error-Handlers ist heute ungetestet und es gibt keine Fehlerüberwachung. **Sentry (EU-Region)** wäre ein **neuer Unterauftragsverarbeiter** (security.md: neuer externer Dienst → Rückfrage + Eintrag) — **ja/nein/wann?** Falls ja: nur personenfreie Ereignisse/IDs, keine Payloads, kein PIN/Token, EU-Standort, AVV. Falls nein: welche Alternative (strukturierte personenfreie Logs, eigenes Aggregat)?
 - **Rate-Limit (hier mit aufgenommen statt eigener Frage):** `/auth/login` und `/devices` haben heute **kein HTTP-Rate-Limit** (akzeptierte Abweichung AP-026; Schutz heute: PIN-Sperre 5/5 min + Betreiber-Schlüssel-Entropie ≥ 32 Zeichen). Ein Drossler (`@fastify/rate-limit` o. Ä.) wäre eine **neue Abhängigkeit** — vor einem Internet-Deployment als eigene kleine Scheibe nachzuziehen, zusammen mit engen CORS/Sicherheits-Headern (bereits gesetzt). Bewusst **bei Q52 gebündelt**, weil beide Punkte dieselbe Auslösebedingung haben (HTTP-Grenze vor dem öffentlichen Betrieb härten) und so keine Nummer gegen die ADR-0024-WhatsApp-Kandidaten kollidiert.
 **Beide Wege offen halten:** Error-Handler und Rate-Limit-Hook so bauen, dass ein Monitoring-/Drossel-Adapter additiv eingehängt werden kann, ohne die Routen umzubauen; kein externer Dienst ohne Sirats Ja.
-**Herkunft:** AP-026 (Phase 4 Runde 1 `security-reviewer`, Phase 5 akzeptierte Abweichungen a/b).
+- **Wiederholungen sichtbar machen (Nachtrag AP-030):** Eine späte Wiederholung von `createOrder` liefert jetzt die bestehende Bestellung mit HTTP 201 statt eines 500ers — gewollt, aber damit ist ein auffälliger Fall (Wiederholung gegen eine stornierte oder beendete Bestellung) nirgends mehr sichtbar. Sobald es Fehler-Sichtbarkeit gibt: ein personenfreies Signal (Tenant-ID, Bestell-ID, Status) für solche Wiederholungen mitnehmen. Vor dem Anschluss der Telefon-KI außerdem festlegen, dass ein Idempotenz-Schlüssel nie für eine inhaltlich andere Bestellung wiederverwendet wird (Skill `fluvo-voice`).
+**Herkunft:** AP-026 (Phase 4 Runde 1 `security-reviewer`, Phase 5 akzeptierte Abweichungen a/b); Nachtrag AP-030 (`silent-failure-hunter`).
 **Wer:** Sirat (Sentry ja/nein, neuer Unterauftragsverarbeiter) / Entwicklung / `security-reviewer`, **vor dem ersten nicht-lokalen Betrieb**.
 
 ---
@@ -327,3 +329,19 @@ Q53 ist in AP-028 (Design-Framework, 2026-10-13) entstanden — ein offener Punk
 **Beide Wege offen halten:** Touch-Dichte über Tokens (`data-density`) führen, nicht je Screen verdrahten; am realen Gerät nachjustieren.
 **Herkunft:** `docs/konzept/oberflaechen/design-system.md` § 9; AP-028 „Braucht von Sirat".
 **Wer:** Sirat — **Foto vom Typenschild angefragt 2026-10-13** (Modell, Bildschirmdiagonale, Auflösung); gemeinsam mit AP-002 (Gerät/Druck) und AP-028 (Touch-Dichte).
+
+---
+
+Q54 und Q55 sind in AP-029 (Codebase aufräumen, 2026-10-15) als **Folgeentscheidungen** entstanden — offene Punkte, keine Entscheidungen.
+
+### Q54 · 18 ungeparste `*ResultSchema` behalten oder streichen?
+**Warum wichtig:** In `packages/schemas` liegen 18 `*ResultSchema`, die von **keinem Produktionscode** geparst werden (9 nur von Tests, 9 von niemandem). Ergebnis-Typen der Kern-Befehle entstehen **im Kern** und werden an der Grenze nicht erneut geparst (keine Eingabe) — ein Zod-Schema ist dafür nicht nötig (vgl. Q49, Konvention TS-Typ vs. Zod-Schema). Offen: behalten als **Vertragsdokumentation** einer Datenform an einem Ort (`typescript.md`, „eine Definition je Datenform") oder streichen, weil ungenutzter Code das Lesen und die nächste Scheibe belastet. Die Entscheidung hängt an Q49 (eine Konvention für Ergebnis-Unionen).
+**Beide Wege offen halten:** Entscheidung zentral in `packages/schemas` zusammen mit Q49; nicht einzeln umbauen, bevor die Konvention feststeht.
+**Herkunft:** AP-029 „Offen / Folge-Scheiben".
+**Wer:** Entwicklung / `type-design-analyzer`, gemeinsam mit Q49.
+
+### Q55 · Ruhende Agenten und Skills behalten, als ruhend kennzeichnen oder entfernen?
+**Warum wichtig:** Vier Agenten/Skills beschreiben Muster, die der Pilot **nicht** nutzt: `react-reviewer` und `a11y-architect` (noch keine Oberflächen-Scheibe gebaut), `fluvo-printing` (setzt **Star CloudPRNT** voraus — laut AP-002 hat der Pilot **keinen Star-Drucker**, sondern ein Android-Handgerät mit eingebautem 58-mm-Drucker) und `fluvo-offline-pwa` (verlangt eine **Offline-Warteschlange** — ADR 0013 sieht im Piloten **Papier** statt Offline-Warteschlange vor). Ruhende, fachlich überholte Anweisungen können einen Agenten ohne Vorwissen in die falsche Richtung lenken. Offen: behalten (für die spätere Website/Fahrer-App bzw. Nicht-Pilot-Betreiber), **als ruhend kennzeichnen** (Hinweis „nicht im Piloten-Schnitt, siehe AP-002/ADR 0013") oder entfernen.
+**Beide Wege offen halten:** Entscheidung je Datei getrennt; `fluvo-printing`/`fluvo-offline-pwa` sind am engsten an überholte Pilot-Annahmen gebunden (AP-002, ADR 0013), die Reviewer-Agenten an die noch ausstehende erste Oberflächen-Scheibe.
+**Herkunft:** AP-029 „Braucht von Sirat" / Übergabe 2026-10-15.
+**Wer:** Sirat, ohne Eile.
