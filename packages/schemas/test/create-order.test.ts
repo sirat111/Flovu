@@ -6,7 +6,11 @@ import { describe, expect, it } from 'vitest';
 // `CreateOrderInput` ist eine DISKRIMINIERTE UNION auf `order_type` — die Variante `delivery`
 // verlangt `delivery_address` (Pflicht), die Varianten `pickup`/`takeaway` verbieten es (`.strict()`).
 // Die vier typisierten Liefer-Ablehnungen stehen in `CreateOrderErrorSchema`.
-import { CreateOrderInputSchema, CreateOrderErrorSchema } from '@fluvo/schemas';
+import {
+  CreateOrderInputSchema,
+  CreateOrderErrorSchema,
+  CreateOrderResultSchema,
+} from '@fluvo/schemas';
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
 const ITEM_ID = '11111111-1111-4111-8111-111111111111';
@@ -144,6 +148,33 @@ describe('CreateOrderErrorSchema — delivery rejections', () => {
     ] as const) {
       expect(CreateOrderErrorSchema.safeParse(error).success).toBe(true);
     }
+  });
+});
+
+// Das Ergebnis-Schema von createOrder traegt bei einer verspaeteten Wiederholung den
+// AKTUELLEN Status der bestehenden Bestellung, nicht mehr fest `received`. `status` ist deshalb die
+// Status-Union (OrderStatusSchema), kein Literal. Ein unbekannter Status wird weiter abgelehnt.
+describe('CreateOrderResultSchema — ok result carries the current order status', () => {
+  const ok = {
+    ok: true,
+    order_id: '33333333-3333-4333-8333-333333333333',
+    order_number: '42',
+  } as const;
+
+  it('accepts an ok result with status received (new order)', () => {
+    expect(CreateOrderResultSchema.safeParse({ ...ok, status: 'received' }).success).toBe(true);
+  });
+
+  it('accepts an ok result with status delivered (late replay)', () => {
+    expect(CreateOrderResultSchema.safeParse({ ...ok, status: 'delivered' }).success).toBe(true);
+  });
+
+  it('accepts an ok result with status cancelled (late replay)', () => {
+    expect(CreateOrderResultSchema.safeParse({ ...ok, status: 'cancelled' }).success).toBe(true);
+  });
+
+  it('rejects an ok result with an unknown status', () => {
+    expect(CreateOrderResultSchema.safeParse({ ...ok, status: 'shipped' }).success).toBe(false);
   });
 });
 

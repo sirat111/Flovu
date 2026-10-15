@@ -38,18 +38,15 @@ type CounterRow = { next_order_number: string | number };
 
 type CreatedOrder = Extract<CreateOrderResult, { ok: true }>;
 
-// Der Ergebnistyp kennt nur `received`. Ist die Bestellung inzwischen weitergelaufen, wirft ein spaeter
-// Replay mit demselben Schluessel, statt die bestehende Bestellung zurueckzugeben.
+// Ein spaeter Replay (z. B. die Telefon-KI nach einer Stoerung) liefert die bestehende Bestellung mit
+// ihrem aktuellen Status, auch wenn sie laengst weitergelaufen oder storniert ist.
 async function findByIdempotencyKey(tx: Tx, key: string): Promise<CreatedOrder | undefined> {
   const res = await tx.execute<ExistingOrderRow>(
     sql`select id, order_number, status from orders where idempotency_key = ${key}`,
   );
   const row = res.rows[0];
   if (row === undefined) return undefined;
-  if (row.status !== 'received') {
-    throw new Error('createOrder: bestehende Bestellung zum Schluessel hat unerwarteten Status');
-  }
-  return { ok: true, order_id: row.id, order_number: row.order_number, status: 'received' };
+  return { ok: true, order_id: row.id, order_number: row.order_number, status: row.status };
 }
 
 // Zieht die naechste Bestellnummer des Tenants. Die Zaehlerzeile entsteht beim ersten Mal; das UPDATE

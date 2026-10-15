@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ActorSchema } from './actor.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
+import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema } from './order-type.js';
 
 // Alle Kanaele rufen dieselbe Form auf; `channel` ist nur Information fuers Ereignis.
@@ -108,8 +109,8 @@ const CreateOrderOkSchema = z
     ok: z.literal(true),
     order_id: z.uuid(),
     order_number: z.string(),
-    // Eine neue Bestellung ist immer `received`.
-    status: z.literal('received'),
+    // Neu angelegt ist sie `received`; ein spaeter Replay liefert den aktuellen Status.
+    status: OrderStatusSchema,
   })
   .strict()
   .readonly();
@@ -117,5 +118,5 @@ const CreateOrderErrSchema = z
   .object({ ok: z.literal(false), error: CreateOrderErrorSchema })
   .strict()
   .readonly();
-const CreateOrderResultSchema = z.union([CreateOrderOkSchema, CreateOrderErrSchema]);
+export const CreateOrderResultSchema = z.union([CreateOrderOkSchema, CreateOrderErrSchema]);
 export type CreateOrderResult = z.infer<typeof CreateOrderResultSchema>;
