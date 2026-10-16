@@ -106,6 +106,31 @@ export async function seedOrder(
   return orderId;
 }
 
+// Legt eine Bestellposition (order_items) als Eigentuemer an, z. B. als Anker fuer eine
+// Positionsnotiz (FK order_item_notes → order_items, AP-032). Unter Tenant-Kontext; erfundene Werte.
+export async function seedOrderItem(
+  migrator: Client,
+  tenantId: string,
+  orderId: string,
+  position: { readonly revision?: number; readonly positionNo?: number } = {},
+): Promise<void> {
+  await migrator.query('begin');
+  try {
+    await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await migrator.query(
+      `insert into order_items
+         (tenant_id, order_id, revision, position_no, item_name_snapshot, quantity,
+          unit_price_cents, tax_rate, line_total_cents)
+       values ($1, $2, $3, $4, 'Pizza Margherita (erfunden)', 1, 795, 'reduced', 795)`,
+      [tenantId, orderId, position.revision ?? 1, position.positionNo ?? 1],
+    );
+    await migrator.query('commit');
+  } catch (error) {
+    await migrator.query('rollback').catch(() => {});
+    throw error;
+  }
+}
+
 // Legt einen event_dispatch-Satz (Outbox-Zustand) als Eigentuemer an. Unter Tenant-Kontext.
 export async function seedEventDispatch(
   migrator: Client,

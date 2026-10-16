@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeSearchText } from './search-normalize.js';
 
 // Gemeinsame Strassenliste (ADR 0029, AP-034): oeffentliche Nachschlagedaten ohne Personenbezug —
 // Strasse, Ort, Ortsteil, PLZ. Keine Hausnummern, keine Koordinaten.
@@ -22,12 +23,7 @@ const ABBREVIATION_WITH_DOT = /str\./g;
 const ABBREVIATION_AT_WORD_END = /str(?=\s|$)/g;
 
 export function normalizeStreetName(raw: string): string {
-  return raw
-    .normalize('NFC')
-    .toLocaleLowerCase('de-DE')
-    .replace(/ß/g, 'ss')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return normalizeSearchText(raw)
     .replace(ABBREVIATION_WITH_DOT, 'strasse')
     .replace(ABBREVIATION_AT_WORD_END, 'strasse')
     .replace(/\s+/g, ' ')
@@ -45,12 +41,7 @@ export function normalizePostalCode(raw: string): string {
 // wird '', damit der Unique-Index ohne NULL-Sonderfall greift.
 export function normalizeLocality(raw: string | null): string {
   if (raw === null) return '';
-  return raw
-    .normalize('NFC')
-    .toLocaleLowerCase('de-DE')
-    .replace(/ß/g, 'ss')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return normalizeSearchText(raw);
 }
 
 // Steuer- (Cc) und Formatzeichen (Cf, darunter Bidi-Steuerung wie U+202E, Nullbreite, weiches

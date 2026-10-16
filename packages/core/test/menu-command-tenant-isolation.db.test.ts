@@ -5,6 +5,7 @@ import {
   restoreMenuItem,
   setMenuItemAvailability,
   updateMenuItem,
+  type CreateMenuItemResult,
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -29,12 +30,8 @@ import {
 type GuardResult =
   | { readonly ok: true; readonly changed: boolean }
   | { readonly ok: false; readonly error: 'forbidden' | 'not_found' | 'invalid_input' };
-type CreateResult =
-  | { readonly ok: true; readonly itemId: string; readonly variantIds: readonly string[] }
-  | {
-      readonly ok: false;
-      readonly error: 'price_missing' | 'forbidden' | 'invalid_input' | 'not_found';
-    };
+// Ergebnistyp aus dem Kern statt einer handgeschriebenen Kopie (eine Definition je Datenform).
+type CreateResult = CreateMenuItemResult;
 
 const OWNER = `user:0a11ce00-0000-4000-8000-000000000001`;
 

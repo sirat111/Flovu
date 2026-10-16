@@ -12,6 +12,7 @@ export { menuOptionVariantPrices } from './menu-option-variant-prices.js';
 export { orders } from './orders.js';
 export { orderItems } from './order-items.js';
 export { orderCustomerDetails } from './order-customer-details.js';
+export { orderItemNotes } from './order-item-notes.js';
 export { orderCounters } from './order-counters.js';
 export { orderRevisions } from './order-revisions.js';
 // Lieferung und Oeffnungszeiten

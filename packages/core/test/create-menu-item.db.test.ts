@@ -1,4 +1,4 @@
-import { createMenuItem } from '@fluvo/core';
+import { createMenuItem, type CreateMenuItemResult } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -23,12 +23,8 @@ import {
 // Lesezugriffe zur Verifikation ueber die Eigentuemer-Rolle (`runAsTenant`); geschrieben wird allein
 // durch den Kern-Befehl als `fluvo_app` ueber den hereingereichten `tx`.
 
-type CreateResult =
-  | { readonly ok: true; readonly itemId: string; readonly variantIds: readonly string[] }
-  | {
-      readonly ok: false;
-      readonly error: 'price_missing' | 'forbidden' | 'invalid_input' | 'not_found';
-    };
+// Ergebnistyp aus dem Kern statt einer handgeschriebenen Kopie (eine Definition je Datenform).
+type CreateResult = CreateMenuItemResult;
 
 const OWNER_ID = '0a11ce00-0000-4000-8000-000000000001';
 const ANNAHME_ID = '0a22ce00-0000-4000-8000-000000000002';

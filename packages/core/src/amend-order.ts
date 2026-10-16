@@ -16,6 +16,11 @@ import { mayAmend } from './amend-right.js';
 import { cashCollectionExists } from './collection-fact.js';
 import { resolveDeliveryTerms } from './delivery-terms.js';
 import type { Clock, IdSource } from './deps.js';
+import {
+  positionNotesFromItems,
+  readPositionNotes,
+  writePositionNotes,
+} from './order-item-notes.js';
 import { resolveOrderLines } from './order-lines.js';
 import {
   applyDeliveryFee,
@@ -318,6 +323,12 @@ export async function amendOrder(
   if (exceedsOrderLimits(withFee)) return { ok: false, error: 'invalid_input' };
 
   const newRevision = currentRevision + 1;
+  // Notizen der neuen Fassung: aus der Eingabe, beim reinen Bestellartwechsel aus der gueltigen
+  // Fassung kopiert (E3). Die alte Fassung behaelt ihre Notizen.
+  const positionNotes =
+    data.items !== undefined
+      ? positionNotesFromItems(data.items)
+      : await readPositionNotes(tx, data.order_id, currentRevision);
 
   for (const line of resolvedLines.lines) {
     await tx.execute(sql`
@@ -332,6 +343,8 @@ export async function amendOrder(
          ${JSON.stringify(line.options_snapshot ?? [])}::jsonb, ${line.line_total_cents})
     `);
   }
+
+  await writePositionNotes(tx, data.order_id, newRevision, positionNotes);
 
   await tx.execute(sql`
     insert into order_revisions
@@ -387,6 +400,8 @@ export async function amendOrder(
       to_revision: newRevision,
       from_total_cents: fromTotalCents,
       to_total_cents: delivery.total_cents,
+      // Nur die Anzahl, nie der Notiztext (Klasse a).
+      positions_with_note: positionNotes.length,
     },
     idempotency_key: data.idempotency_key,
   });
