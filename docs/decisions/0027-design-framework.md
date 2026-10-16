@@ -52,6 +52,15 @@ AP-028 (Vorstufe K10) braucht **eine** Quelle für Farbe, Schrift, Abstand, Radi
 - **Erstes Oberflächen-Code-AP:** `tokens.css` aus `tokens.json`, Archivo-woff2 (SIL OFL) mitliefern, Token-Hook aktivieren, Cockpit-Token-Seite aus `tokens.css` erzeugt.
 - **Offen:** Pilot-Handgerät (Modell/Diagonale/Auflösung) → **Q53** / AP-002, Touch-Dichte ggf. nachjustieren; händischer a11y-Durchgang (Tastatur, Screenreader, 200 %) erst am gecodeten Baustein; Stufe C (Muster) nach den ersten echten Screens.
 
+## Nachtrag 2026-10-15 (AP-031)
+
+AP-031 (Verfeinerung des Frameworks für die Bestellannahme) hat vier Festlegungen ergänzt, ohne eine neue ADR-Nummer:
+
+- **Markenton verschoben** von Teal `#14B8A6` (= Tailwind-Standard teal-500, KI-Einheitslook) auf **Petrol `#02A7A7`** (LCh-Farbton 196°); Helligkeiten gleich, Kontraste unverändert. Arbeitsstufe für Text/Knöpfe `#006A69` (6,43:1 auf Weiß), dunkles Thema `#9BD0CF`; Neutrale weniger getönt.
+- **Tenant-Akzent nur auf der Website** — die Werkzeuge (Annahme, Inhaber-Bereich, Zentrale) behalten immer die fluvo-Farbe (präzisiert die Tenant-Akzent-Regel oben).
+- **Motion-Tokens** verbindlich aufgenommen.
+- **Anti-Slop-Kapitel § 7b** und das **Kritik-Verfahren** (zwei unabhängige Prüfungen, Nielsen 0–4, Befunde P0–P3; `a11y-architect` mit UX-Prüfliste) sind in `/design`, `ui-designer` und `a11y-architect` verbindlich.
+
 ## Wann neu bewerten
 
 Wenn `tokens.css` entsteht (Artefakt wird Historie, Code übernimmt) · wenn das reale Pilot-Handgerät die Touch-Dichte kippt (Q53/AP-002) · wenn die Website dran ist (weichere Varianten als Framework-Erweiterung, nie im Screen) · wenn ein Tenant-Akzent außerhalb der Tonstufen-Rechnung nötig würde.
