@@ -10,7 +10,9 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
-          include: ['{apps,packages}/**/*.test.ts'],
+          // tools/osm-streets: die reine OSM-Umwandlung des Werkzeugs (AP-034); der Rest von tools/ hat
+          // keine Tests.
+          include: ['{apps,packages}/**/*.test.ts', 'tools/osm-streets/**/*.test.ts'],
           exclude: ['**/*.db.test.ts', '**/node_modules/**', '**/dist/**', '**/__fixtures__/**'],
         },
       },

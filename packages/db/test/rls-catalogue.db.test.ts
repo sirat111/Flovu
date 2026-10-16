@@ -14,7 +14,13 @@ import { hasTablePrivilege } from './helpers/grants.js';
 //  - `tenants`: traegt selbst keine `tenant_id` — die Policy laeuft ueber die eigene `id`
 //    (SKILL fluvo-multi-tenant, AP-017). RLS ist trotzdem ENABLE+FORCE mit Policy; `fluvo_app` hat
 //    nur SELECT. Wird von der tenant_id-Schleife bewusst ausgenommen und separat geprueft.
-const EXCEPTIONS = new Set<string>(['tenants']);
+//  - `streets`: gemeinsame Nachschlage-Tabelle mit ausschliesslich oeffentlichen OpenStreetMap-Daten
+//    OHNE jeden Personenbezug, fuer alle Tenants identisch (ADR 0029, [FEST], Sirat 2026-10-15). Eng
+//    umrissene, dokumentierte Ausnahme von Regel 6 nach Vorbild `tenants`: RLS ist ENABLE+FORCE mit
+//    Policy fuer alle lesbar; `fluvo_app` hat nur SELECT (kein INSERT/UPDATE/DELETE — Pflege nur ueber
+//    den Import als Migrator-/Importer-Rolle). Jede Lese-Abfrage laeuft weiter INNERHALB `withTenant`
+//    und joint auf `delivery_zone_areas` des Tenants. Separat geprueft (siehe unten + grants-matrix).
+const EXCEPTIONS = new Set<string>(['tenants', 'streets']);
 
 interface CatalogueRow {
   relname: string;
@@ -111,5 +117,13 @@ describe('RLS catalogue — every tenant table is sealed (fluvo_app)', () => {
     expect(tenants?.relrowsecurity).toBe(true);
     expect(tenants?.relforcerowsecurity).toBe(true);
     expect(tenants?.policies).toBeGreaterThanOrEqual(1);
+  });
+
+  it('streets (the ADR-0029 exception) still has RLS enabled, forced, and a policy', () => {
+    const streets = rows.find((r) => r.relname === 'streets');
+    expect(streets).toBeDefined();
+    expect(streets?.relrowsecurity).toBe(true);
+    expect(streets?.relforcerowsecurity).toBe(true);
+    expect(streets?.policies).toBeGreaterThanOrEqual(1);
   });
 });

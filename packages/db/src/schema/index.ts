@@ -19,6 +19,7 @@ export { deliveryZones } from './delivery-zones.js';
 export { deliveryZoneAreas } from './delivery-zone-areas.js';
 export { openingHours } from './opening-hours.js';
 export { closures } from './closures.js';
+export { streets } from './streets.js';
 // Abschluss und Kasse
 export { businessDayClosings } from './business-day-closings.js';
 export { staffShifts } from './staff-shifts.js';

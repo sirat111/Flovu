@@ -54,6 +54,8 @@ export {
   type ZoneResolution,
 } from './zone-assignment.js';
 export { isOpenAt, type OpeningWindow, type DatedClosure } from './opening-hours-rule.js';
+// Strassenvorschlaege aus der gemeinsamen Liste, begrenzt auf das eigene Liefergebiet (ADR 0029)
+export { findStreetSuggestions } from './street-suggestions.js';
 export { applyDeliveryFee, meetsMinimumOrder } from './order-pricing.js';
 
 // Der eine Eingang fuer Bestellungen

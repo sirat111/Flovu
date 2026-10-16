@@ -2,6 +2,8 @@ packages:
   - 'apps/*'
   - 'packages/*'
   - 'packages/modules/*'
+  # Aufbereitungswerkzeug OSM → CSV (AP-034), laeuft offline vom Betrieb
+  - 'tools/osm-streets'
 # esbuild-Dev-Lücke (AP-014/AP-017): GHSA-67mh-4wv8-2f99 betrifft esbuild <=0.24.2, das über
 # drizzle-kit > @esbuild-kit hereinkommt. Auf eine gepatchte Fassung anheben.
 overrides:

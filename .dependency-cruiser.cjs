@@ -54,6 +54,22 @@ module.exports = {
       },
     },
     {
+      name: 'no-maintenance-in-runtime',
+      comment:
+        'Der Wartungs-Eingang @fluvo/db/maintenance schreibt als Migrator ohne withTenant (ADR 0029). Erlaubt nur in packages/db, Werkzeugen unter tools/ und der Vorführung apps/api/demo — nie in Laufzeitcode (apps/*/src, packages/core/src, packages/modules).',
+      severity: 'error',
+      from: {
+        path: [
+          '^apps/[^/]+/src/',
+          '^packages/core/src/',
+          // Gegenprobe-Fixture des Regel-Tests (no-maintenance-in-runtime.test.ts)
+          '^packages/core/__fixtures__/maintenance-in-src/src/',
+          '^packages/modules/',
+        ],
+      },
+      to: { path: '^packages/db/src/maintenance/' },
+    },
+    {
       name: 'no-circular',
       comment:
         'Keine zyklischen Abhängigkeiten zwischen Paketen/Modulen (ADR 0020: azyklisch core → db → schemas).',

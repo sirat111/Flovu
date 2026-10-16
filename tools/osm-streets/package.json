@@ -1,0 +1,10 @@
+{
+  "name": "@fluvo/tool-osm-streets",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fluvo/schemas": "workspace:*",
+    "zod": "^4.6.5"
+  }
+}

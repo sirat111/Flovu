@@ -20,6 +20,9 @@ type Priv = 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
 const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Kern-Tabellen (frueher rls-grants.db.test.ts)
   tenants: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  // Gemeinsame Strassenliste (AP-034, ADR 0029): nur lesen fuer fluvo_app; Pflege nur ueber den
+  // Import als Migrator-/Importer-Rolle. RLS ENABLE+FORCE (ueber RLS_TABLES mitgeprueft).
+  streets: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
   order_events: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   event_dispatch: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   // Karte (menu-rls-grants.db.test.ts)

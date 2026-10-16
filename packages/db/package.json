@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./maintenance": "./src/maintenance/index.ts",
     "./testing": "./test/helpers/index.ts"
   },
   "dependencies": {

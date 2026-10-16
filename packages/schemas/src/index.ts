@@ -97,6 +97,15 @@ export {
   type Closure,
 } from './opening-hours.js';
 export { DeliveryAddressSchema, type DeliveryAddress } from './delivery-address.js';
+// Gemeinsame Strassenliste (ADR 0029): Zeilenform und die eine Normalisierung fuer Import und Suche
+export {
+  StreetRowSchema,
+  type StreetRow,
+  normalizeStreetName,
+  normalizePostalCode,
+  normalizeLocality,
+} from './street.js';
+export { parseStreetCsv, streetRowsToCsv } from './street-csv.js';
 
 // Zustandsmaschine: Endzustaende, Storno, Pflichtgruende
 export {
