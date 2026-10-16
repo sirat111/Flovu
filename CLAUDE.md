@@ -54,7 +54,7 @@ Zurückgehen ist erlaubt (Befund in 4/5 → zurück nach 2 oder 3), vorwärts sp
 
 **Agil nach ADR 0018:** Kanban mit höchstens 2 APs `in Arbeit` (ein Bau-, ein Klär-Platz), kleine Scheiben mit Story-Satz statt großer Pakete, Rang je AP, Vorführung am Ende jedes Code-Pakets, Zeitbox von 3 Gesprächsrunden je Konzeptstück, Mini-Retrospektive in jeder Übergabe.
 
-Befehle: `/plan`, `/review`, `/verify`, `/handoff`, dazu `/durchstich-test`, `/konzept`, `/council` und `/design <Screen>` (Entwurfs-Workflow für Oberflächen, kein Code; Agent `ui-designer`).
+Befehle: `/plan`, `/review`, `/verify`, `/handoff`, dazu `/durchstich-test`, `/konzept`, `/council`. Design und Oberflächen sind seit 2026-10-16 archiviert — Neuanfang von null (ADR 0031, `docs/archiv/design-2026-10/`).
 
 ### Konzept und Code — Durchstich-Spur (ADR 0014)
 

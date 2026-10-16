@@ -24,7 +24,7 @@ Die Nummern K0–K11 geben die Gliederung, **nicht** die Arbeitsreihenfolge: Sei
 | K7 | Technische Anwendungsfälle (TU-xx) mit Testszenarien | [anwendungsfaelle/](anwendungsfaelle/) | leer | AP-009 | 2.4 + 2.7.2 |
 | K8 | Nicht-funktionale Anforderungen mit Zahlen | [vertraege/nfa.md](vertraege/) | leer | AP-010 | — (neu) |
 | K9 | Kontext- und Datenfluss, Ausfall-Tabelle, Rollen und Rechte | [modelle/](modelle/), [vertraege/](vertraege/) | leer | AP-011 | 2.5 |
-| K10 | Oberflächen: Wireframes Annahme · Fahrer · Admin, Bon-Layout | [oberflaechen/](oberflaechen/) | Design-Framework und Annahme-Bausteine **abgenommen** ([oberflaechen/design-system.md](oberflaechen/design-system.md); AP-028 fertig (geprüft) 2026-10-13, ADR 0027; AP-031 fertig (geprüft) 2026-10-15, Anti-Slop § 7b + 7 Annahme-Bausteine, ADR 0027 Nachtrag); Wireframes (AP-012) leer/offen | AP-012 | — (neu) |
+| K10 | Oberflächen: Wireframes Annahme · Fahrer · Admin, Bon-Layout | [oberflaechen/](oberflaechen/) | leer — Neuanfang von null; bisheriges Design archiviert 2026-10-16 (ADR 0031, `docs/archiv/design-2026-10/`) | — | — (neu) |
 | K11 | Pilot-Erfolgskriterien und MVP-Schnitt | [pilot.md](.) | leer | AP-013 | 1.3 + 3.2 |
 
 Bereits vorhanden und **nicht** neu zu schreiben: Problem, Lösung, Zielgruppe, feste Entscheidungen, Tech-Stack → [../briefing.md](../briefing.md). Das Architekturbild fasst K0 als Durchstich-Entwurf aus Briefing §4/§5 zusammen. Offene Entscheidungen → [../open-questions.md](../open-questions.md).

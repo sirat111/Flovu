@@ -52,7 +52,7 @@ Ein Satz je Scheibe; Ergebnis, Migrationen, Tests und Prüfrunden stehen in der 
 
 AP-027 und der Querschnitt [AP-029](arbeitspakete/AP-029-codebase-aufraeumen.md) (Codebase und Doku aufräumen, fertig (geprüft) 2026-10-15) sind über Pull Request #1 auf `main` (Merge-Commit `5e895c5`, 2026-10-15; CI grün). [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md) ist fertig (geprüft) am 2026-10-15 und über Pull Request #2 auf `main` (Merge-Commit `e15579e`). Die nächste Scheibe ist noch nicht festgelegt (Kandidaten: [AP-035](arbeitspakete/AP-035-strassenliste-aktualisierung.md) Quartals-Aktualisierung der Straßenliste (aus AP-034), Fahrer, WhatsApp-Klär-AP, Inhaber-E-Mail-Login, Rate-Limit/Fehler-Sichtbarkeit vor Deployment — siehe AP-026).
 
-**Vorbereitung Schritt 2 (manuelle Annahme), Straßenvorschläge (Q6):** [AP-033](arbeitspakete/AP-033-strassenvorschlaege-osm-test.md) (Machbarkeitstest Straßen aus OpenStreetMap) fertig (geprüft) 2026-10-15; [AP-034](arbeitspakete/AP-034-strassenliste-bauen.md) (Tabelle `streets`, wiederholbarer Import aus OpenStreetMap, Suche `findStreetSuggestions`; Ausnahme von Regel 6 per [ADR 0029](decisions/0029-strassenliste-ohne-tenant-id.md)) fertig (geprüft) 2026-10-16, Vorführung bestätigt. [AP-031](arbeitspakete/AP-031-design-bausteine-annahme.md), AP-033 und AP-034 sind inzwischen über Pull Request #4 auf `main` (Merge-Commit `a233e10`); [AP-032](arbeitspakete/AP-032-artikelnummer-positionsnotiz.md) ist fertig (geprüft) 2026-10-16 und folgt per PR. Offene Reste aus AP-034: Quartals-Aktualisierung → [AP-035](arbeitspakete/AP-035-strassenliste-aktualisierung.md); ODbL-Weitergabepflicht → Q57 (vor der Website-Scheibe klären).
+**Vorbereitung Schritt 2 (manuelle Annahme), Straßenvorschläge (Q6):** [AP-033](arbeitspakete/AP-033-strassenvorschlaege-osm-test.md) (Machbarkeitstest Straßen aus OpenStreetMap) fertig (geprüft) 2026-10-15; [AP-034](arbeitspakete/AP-034-strassenliste-bauen.md) (Tabelle `streets`, wiederholbarer Import aus OpenStreetMap, Suche `findStreetSuggestions`; Ausnahme von Regel 6 per [ADR 0029](decisions/0029-strassenliste-ohne-tenant-id.md)) fertig (geprüft) 2026-10-16, Vorführung bestätigt. AP-031 (archiviert), AP-033 und AP-034 sind inzwischen über Pull Request #4 auf `main` (Merge-Commit `a233e10`); [AP-032](arbeitspakete/AP-032-artikelnummer-positionsnotiz.md) ist fertig (geprüft) 2026-10-16 und folgt per PR. Offene Reste aus AP-034: Quartals-Aktualisierung → [AP-035](arbeitspakete/AP-035-strassenliste-aktualisierung.md); ODbL-Weitergabepflicht → Q57 (vor der Website-Scheibe klären).
 
 ### Konzept-Fortschritt (K1–K11)
 
@@ -61,7 +61,7 @@ Landkarte und Status je Artefakt in [konzept/README.md](konzept/README.md), je A
 | # | Schritt | Status |
 |---|---|---|
 | K1 | Fachliche Anwendungsfälle ([AP-003](arbeitspakete/AP-003-fachliche-anwendungsfaelle.md)) | fertig (geprüft) — Durchstich-Fälle abgenommen; FA-02/03/04 warten auf AP-001, FA-24 zurückgestellt |
-| K10 | Oberflächen ([AP-012](arbeitspakete/AP-012-oberflaechen.md)) | Design-Framework [AP-028](arbeitspakete/AP-028-design-framework.md) fertig (geprüft) 2026-10-13 (ADR 0027); Annahme-Bausteine + Anti-Slop [AP-031](arbeitspakete/AP-031-design-bausteine-annahme.md) fertig (geprüft) 2026-10-15 (ADR 0027 Nachtrag); Wireframes offen |
+| K10 | Oberflächen | leer — Neuanfang von null; Design-Framework, System B/C und AP-012/028/031/036 archiviert 2026-10-16 (ADR [0031](decisions/0031-design-archiviert-neuanfang.md)) |
 
 ## Bauschritte (Briefing §7, großes Bild)
 

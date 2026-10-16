@@ -333,8 +333,9 @@ Q53 ist in AP-028 (Design-Framework, 2026-10-13) entstanden — ein offener Punk
 **Warum wichtig:** Die Touch-Dichte des Design-Frameworks (AP-028) ist auf **360 px** Mindestbreite und **≥ 48 px** Tippziele ausgelegt, die Kachelhöhe auf `tile-touch` 72. Ein sehr kleines oder sehr grobes Display des Pilot-Handgeräts kann Kachelhöhe und Zeilenhöhe verschieben — erst mit dem realen Gerät prüfbar. Das Gerät bestimmt zugleich den Druckweg (AP-002: Android-Handgerät mit eingebautem 58-mm-Drucker).
 **Beide Wege offen halten:** Touch-Dichte über Tokens (`data-density`) führen, nicht je Screen verdrahten; am realen Gerät nachjustieren.
 **Ergänzung 2026-10-15 (AP-031):** Vom realen Gerät hängt jetzt auch die **safe-area** des unten fixierten `ActionBar`-/`ItemPicker`-Fußes ab (unterer Rand, Gesten-/Navigationsleiste) — am realen Gerät mitzuprüfen.
-**Herkunft:** `docs/konzept/oberflaechen/design-system.md` § 9; AP-028 „Braucht von Sirat".
+**Herkunft:** AP-028 „Braucht von Sirat" (Design-Framework archiviert 2026-10-16, ADR 0031 — die Gerätefakten gelten weiter, die Token-Bezüge nicht).
 **Wer:** Sirat — **Foto vom Typenschild angefragt 2026-10-13** (Modell, Bildschirmdiagonale, Auflösung); gemeinsam mit AP-002 (Gerät/Druck) und AP-028 (Touch-Dichte).
+**Teilantwort Sirat 2026-10-16 (AP-036):** Annahme-Gerät ist ein **Android-Tablet statt des Handgeräts**, Klasse 11 Zoll, 1920 × 1200 px (Beispiel Samsung Galaxy Tab A9+; ≈ 1280 × 800 CSS-Pixel quer). Das genaue Modell beim Piloten ist noch offen. **Folgen:** Annahme wird quer mit mehreren Bereichen nebeneinander entworfen; der Druckweg aus AP-002 (Handgerät mit eingebautem 58-mm-Drucker) ist neu zu klären, weil das Tablet keinen Drucker hat.
 
 ---
 
@@ -356,7 +357,8 @@ Q54 und Q55 sind in AP-029 (Codebase aufräumen, 2026-10-15) als **Folgeentschei
 
 Q56 ist in AP-031 (Design-Framework verfeinern, 2026-10-15) entstanden — ein offener Punkt, keine Entscheidung.
 
-### Q56 · Impeccable-Detektor und Design-Hooks im ersten Oberflächen-Code-AP?
+### Q56 · Impeccable-Detektor und Design-Hooks im ersten Oberflächen-Code-AP? — **gegenstandslos (2026-10-16)**
+**Stand:** Das Design ist archiviert (ADR 0031), Neuanfang von null. Die Frage stellt sich nur neu, falls der neue Ansatz wieder Impeccable nutzt.
 **Warum wichtig:** Impeccable (Apache-2.0) bringt ein festes Prüfprogramm mit rund 60 Regeln gegen typische KI-Gestaltungsmuster und Abweichungen vom Design-System, als Kommandozeile (CI-fähig, Exit-Codes) und als Claude-Hooks nach jeder Änderung an Oberflächen-Dateien. Das deckt sich mit Zaun 1 aus `design-system.md` § 7 („Hook gegen freie Werte"). Sinnvoll erst, wenn es Oberflächen-Code gibt.
 **Bedenken:** lädt beim ersten Start ein fertiges Programm aus dem Netz und führt es aus (neue Abhängigkeit); der Skill ruft bei neuen Entwürfen den Dienst impeccable.style auf und sendet ohne Abschaltung anonyme Nutzungsdaten (abschaltbar: `DO_NOT_TRACK=1`, `"telemetry": false`); legt eine eigene `DESIGN.md` an — Gefahr einer zweiten Quelle neben `design-system.md`.
 **Beide Wege offen halten:** Die Regeln sind als Wissen bereits in `design-system.md` § 7b übernommen (AP-031 Stufe 0); der eigene Zaun-1-Hook bleibt geplant. Ob zusätzlich der Detektor läuft — nur Kommandozeile/CI oder auch Hooks, Telemetrie aus, ohne eigenen Skill —, entscheidet Sirat im ersten Oberflächen-Code-AP.

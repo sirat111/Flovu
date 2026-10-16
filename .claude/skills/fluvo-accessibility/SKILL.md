@@ -79,7 +79,5 @@ Testdaten sind erfunden (Rufnummern `+49 30 23125 xxx`); keine Personendaten in 
 
 ## Verwandt
 
-- `fluvo-ui-design` — Design-Richtung je Oberfläche
-- `fluvo-design-system` — Kontrast-Tokens hell/dunkel
 - `fluvo-compliance` — Website-Pflichten (WCAG, LMIV, Button-Lösung)
 - Agent `a11y-architect` (Wächter), `react-reviewer` (Grundcheck im Code-Review)

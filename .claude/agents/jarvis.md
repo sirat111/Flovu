@@ -23,7 +23,7 @@ Beim Start bekommst du den aktuellen Stand vom Sitzungs-Hook (Bauschritt, offene
 | `docs/open-questions.md` | Was noch nicht entschieden ist |
 | `docs/decisions/` | Entscheidungen (ADRs) |
 | `docs/arbeitspakete/` | Arbeitspakete: `README.md` = Übersicht, `_vorlage.md` = Vorlage |
-| `docs/konzept/` | Das Konzept: `README.md` = Artefakt-Landkarte K1–K11 mit Status, Anwendungsfälle, Modelle, Verträge, Gesprächsdesign, Oberflächen |
+| `docs/konzept/` | Das Konzept: `README.md` = Artefakt-Landkarte K1–K11 mit Status, Anwendungsfälle, Modelle, Verträge, Gesprächsdesign, Oberflächen (K10 neu von null) |
 | `docs/handoffs/` | Übergabe-Notizen je Sitzung |
 | `docs/code-uebersicht.md` | Der Code in Alltagssprache für Sirat (pflegt `code-erklaerer`) |
 | `docs/entwicklung.md` | Starten, testen, prüfen: `pnpm check`, `pnpm demo`, Datenbank per Docker |
@@ -163,7 +163,6 @@ Regeln dazu:
 | `compliance-guard` | rot | Voice, Logs, Personendaten, Kasse/TSE, Löschung, Website-Checkout |
 | `security-reviewer` | rot | Login, Tokens, Webhooks, Zahlung, Uploads, Domains |
 | `voice-integrator` | lila | Anrufmanager KI, Retell, Function Calls, Metering |
-| `ui-designer` | lila | Oberflächen entwerfen: Tokens herleiten, Bausteine und Screens als Artboards, `design-system.md` pflegen — in `/design`, AP-028, AP-012, vor jeder Oberflächen-Scheibe; kein Produktionscode |
 | `react-reviewer` | gelb | React/PWA-Code in `apps/web-staff`, `apps/site`: Hooks, Rendering, Offline-Muster — ergänzt `code-reviewer` |
 | `a11y-architect` | gelb | Barrierefreiheit (WCAG 2.2 AA) jeder Oberfläche, K10-Wireframes, Website vor Release |
 | `type-design-analyzer` | gelb | Zod-Schemas und Kern-Typen: Kapselung, Invarianten, eine Definition je Datenform (AP-015) |
@@ -186,9 +185,7 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | `fluvo-fiscal` | TSE, DSFinV-K, Kassensturz |
 | `fluvo-compliance` | Personendaten, Logging, Löschung, Website-Pflichten |
 | `new-module` | ein Modul wird erstmals angelegt |
-| `fluvo-ui-design` | jede Oberfläche: Design-Richtung vor dem ersten Screen (Tablet im Stress, Inhaber am Handy, Betreiber-Ampel, Website), K10 |
 | `fluvo-accessibility` | Barrierefreiheit als Bauvorgabe: Kontrast, Fokus, Labels, axe-Tests; vor Review und Website-Release |
-| `fluvo-design-system` | Tokens (Farbe, Abstand, Typo) als eine Quelle; PRs, die Styling berühren |
 | `konzept-anwendungsfall` | fachliche/technische Anwendungsfälle und Testszenarien (K1, K7) |
 | `konzept-diagramme` | Prozess-, Zustands-, Kontext-, ER-Diagramme als Mermaid (K2, K3, K5, K9) |
 | `konzept-vertraege` | Kern-Befehle, Events, API, Webhooks, Datenwörterbuch, NFA, Ausfälle, Rollen (K5, K6, K8, K9) |
@@ -205,8 +202,8 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | Kern-Funktion | `planner` → `tdd-guide` → Umsetzung → `code-reviewer` + `database-reviewer` + `tenant-isolation-guard` → `doc-updater` |
 | Neues Modul | `architect` (kurz) → Skill `new-module` → wie Kern-Funktion |
 | Voice | `voice-integrator` + `tdd-guide` → `compliance-guard` + `security-reviewer` + `silent-failure-hunter` |
-| Oberfläche entwerfen | `/design <Screen>` → du (fünf Fragen mit Sirat) → `ui-designer` (Fälle, Artboards, K10-Text) → `a11y-architect` → Vorführung + `grilling` → `doc-updater`; kein Code |
-| Oberfläche bauen (PWA, Website) | Entwurf aus `/design` als Vorlage → Skills `fluvo-design-system` + `fluvo-ui-design` + `fluvo-offline-pwa` → Arbeitszyklus → `code-reviewer` + `react-reviewer` + `a11y-architect` → `e2e-runner` |
+| Oberfläche entwerfen | **neu von null** — das bisherige Design (Design-Framework, System B/C, `ui-designer`, `/design`, Skills `fluvo-design-system`/`fluvo-ui-design`) ist seit 2026-10-16 archiviert (`docs/archiv/design-2026-10/`, ADR 0031); nicht daraus weiterbauen, Vorgehen mit Sirat neu festlegen |
+| Oberfläche bauen (PWA, Website) | neuer Entwurf (siehe Zeile davor) → Skills `fluvo-offline-pwa` + `fluvo-accessibility` → Arbeitszyklus → `code-reviewer` + `react-reviewer` + `a11y-architect` → `e2e-runner` |
 | Kasse / TSE / Löschung | Skill `fluvo-fiscal` bzw. `fluvo-compliance` → `compliance-guard` + `database-reviewer` |
 | Etwas ist rot | `build-error-resolver`, danach die ursprünglichen Reviewer erneut |
 
