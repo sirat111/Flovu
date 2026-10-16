@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-15 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-16 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -76,7 +76,9 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Ergänzung 2026-09-22 (K1, Runde 28, B18):** Der Inhaber beschreibt **Zonen als Ortsteile** (Namen), nicht als gezeichnete Fläche. Der Geocoder muss also **Adresse → Ortsteil** zuordnen, damit deterministischer Code die Zone (Gebühr, Mindestbestellwert, Lieferzeit) bestimmen kann. Die **KI rät nie** eine Zone; bei Unsicherheit oder Adresse außerhalb aller Zonen entscheidet die Annahme (→ Q22).
 **Präzisierung 2026-10-06 (K1, Runde 60, Kreuzverhör FA-17):** Der Inhaber beschreibt jede Zone als **Liste von PLZ und/oder Ortsteil-Namen** (`delivery_zone_areas`, K5). Die **Zuordnung Adresse → Zone macht deterministischer Code** über PLZ + Ortsteil der strukturierten Adresse — **nicht** der Geocoder. Der **Geocoder** wird damit **nur noch** für die **Existenzprüfung** der Adresse bzw. die **Ergänzung des fehlenden Ortsteils** gebraucht; die Zone-Entscheidung hängt **nicht** an ihm. Folge: **Q6 blockiert AP-020 nicht** — die Zonen-Logik kann ohne gewählten Geocoder gebaut werden; die Geocoder-Wahl bleibt offen, aber unkritisch. Passt eine Adresse auf **keine oder mehrere** Zonen → KI übergibt (FA-03), Annahme wählt (FA-05). Radius/gezeichnete Fläche als weitere Beschreibungsart: später (ADR 0019).
 **Ergänzung 2026-10-06 (AP-020, bestätigt):** AP-020 wurde **ohne Geocoder** gebaut — die Zone wird rein über die **PLZ-/Ortsteil-Liste** (`delivery_zone_areas`) deterministisch im Kern bestimmt (reine Funktion `resolveDeliveryZone`, FA-17 Runde 60). Q6 blockierte die Scheibe damit nicht; die Geocoder-Wahl bleibt offen und betrifft nur Existenzprüfung/Ortsteil-Ergänzung.
-**Wer:** Sirat entscheidet nach Vorschlag des `architect` (nur Geocoder-Wahl für Existenzprüfung/Ortsteil-Ergänzung — nicht mehr für die Zone-Zuordnung).
+**Ergänzung 2026-10-15 (AP-033, Machbarkeitstest):** Neuer Kandidat für **Straßenvorschläge im Adressfeld** (und Existenzprüfung auf Straßenebene): eine **gemeinsame, deutschlandweite Straßenliste aus OpenStreetMap** (Straße + Ort/Ortsteil + PLZ), einmalig importiert und vierteljährlich aufgefrischt, gefiltert nach den PLZ der Zonen eines Restaurants — kein Aufwand je Restaurant, keine Kundendaten nach außen, kein Unterauftragsverarbeiter. Test an 3 neutralen PLZ: **trägt mit Einschränkungen** (Grenzstraßen, Ortsteil nur räumlich, Lücken → freie Eingabe bleibt, keine Hausnummern, Vollständigkeit nicht amtlich belegt, ODbL-Weitergabepflicht zu prüfen). Die Liste schlägt nur vor und wird nie zur Zonen-Autorität. Offen: ADR zur Ausnahme von Regel 6 (Tabelle ohne `tenant_id`) — Sirat. Details: [AP-033](arbeitspakete/AP-033-strassenvorschlaege-osm-test.md).
+**Ergänzung 2026-10-16 (AP-034 gebaut):** Die **Straßenvorschläge** laufen jetzt **ohne externen Geocoder** über die gemeinsame OSM-Straßentabelle `streets` ([ADR 0029](decisions/0029-strassenliste-ohne-tenant-id.md), Ausnahme von Regel 6) mit der Kern-Suche `findStreetSuggestions` (nur PLZ der eigenen Zonen, Zwei-Tenant-Test); AP-034 ist fertig (geprüft) 2026-10-16. Damit ist für das Vorschlagen kein Unterauftragsverarbeiter nötig. **Offen bleibt die Geocoder-Frage nur noch für die Existenzprüfung der Adresse und die Ergänzung eines fehlenden Ortsteils** (die Straßentabelle belegt die Existenz nicht amtlich und löst Ortsteile nur aus der OSM-Angabe, nicht räumlich). ODbL-Weitergabepflicht → Q57.
+**Wer:** Sirat entscheidet nach Vorschlag des `architect` (nur Geocoder-Wahl für Existenzprüfung/Ortsteil-Ergänzung — nicht mehr für die Zone-Zuordnung oder das Straßen-Vorschlagen).
 
 ### Q7 · Online-Zahlung: Mollie oder Stripe
 **Warum wichtig:** Stripe ist für die SaaS-Abrechnung ohnehin gesetzt — Stripe (Connect) auch für Kundenzahlungen wäre ein Anbieter weniger. Mollie hat EU-Sitz und ist im DACH-Raum verbreitet. Auszahlung direkt an das Restaurant muss in beiden Fällen geklärt werden.
@@ -327,6 +329,7 @@ Q53 ist in AP-028 (Design-Framework, 2026-10-13) entstanden — ein offener Punk
 ### Q53 · Pilot-Handgerät: Modell, Bildschirmdiagonale, Auflösung
 **Warum wichtig:** Die Touch-Dichte des Design-Frameworks (AP-028) ist auf **360 px** Mindestbreite und **≥ 48 px** Tippziele ausgelegt, die Kachelhöhe auf `tile-touch` 72. Ein sehr kleines oder sehr grobes Display des Pilot-Handgeräts kann Kachelhöhe und Zeilenhöhe verschieben — erst mit dem realen Gerät prüfbar. Das Gerät bestimmt zugleich den Druckweg (AP-002: Android-Handgerät mit eingebautem 58-mm-Drucker).
 **Beide Wege offen halten:** Touch-Dichte über Tokens (`data-density`) führen, nicht je Screen verdrahten; am realen Gerät nachjustieren.
+**Ergänzung 2026-10-15 (AP-031):** Vom realen Gerät hängt jetzt auch die **safe-area** des unten fixierten `ActionBar`-/`ItemPicker`-Fußes ab (unterer Rand, Gesten-/Navigationsleiste) — am realen Gerät mitzuprüfen.
 **Herkunft:** `docs/konzept/oberflaechen/design-system.md` § 9; AP-028 „Braucht von Sirat".
 **Wer:** Sirat — **Foto vom Typenschild angefragt 2026-10-13** (Modell, Bildschirmdiagonale, Auflösung); gemeinsam mit AP-002 (Gerät/Druck) und AP-028 (Touch-Dichte).
 
@@ -345,3 +348,63 @@ Q54 und Q55 sind in AP-029 (Codebase aufräumen, 2026-10-15) als **Folgeentschei
 **Beide Wege offen halten:** Entscheidung je Datei getrennt; `fluvo-printing`/`fluvo-offline-pwa` sind am engsten an überholte Pilot-Annahmen gebunden (AP-002, ADR 0013), die Reviewer-Agenten an die noch ausstehende erste Oberflächen-Scheibe.
 **Herkunft:** AP-029 „Braucht von Sirat" / Übergabe 2026-10-15.
 **Wer:** Sirat, ohne Eile.
+
+---
+
+Q56 ist in AP-031 (Design-Framework verfeinern, 2026-10-15) entstanden — ein offener Punkt, keine Entscheidung.
+
+### Q56 · Impeccable-Detektor und Design-Hooks im ersten Oberflächen-Code-AP?
+**Warum wichtig:** Impeccable (Apache-2.0) bringt ein festes Prüfprogramm mit rund 60 Regeln gegen typische KI-Gestaltungsmuster und Abweichungen vom Design-System, als Kommandozeile (CI-fähig, Exit-Codes) und als Claude-Hooks nach jeder Änderung an Oberflächen-Dateien. Das deckt sich mit Zaun 1 aus `design-system.md` § 7 („Hook gegen freie Werte"). Sinnvoll erst, wenn es Oberflächen-Code gibt.
+**Bedenken:** lädt beim ersten Start ein fertiges Programm aus dem Netz und führt es aus (neue Abhängigkeit); der Skill ruft bei neuen Entwürfen den Dienst impeccable.style auf und sendet ohne Abschaltung anonyme Nutzungsdaten (abschaltbar: `DO_NOT_TRACK=1`, `"telemetry": false`); legt eine eigene `DESIGN.md` an — Gefahr einer zweiten Quelle neben `design-system.md`.
+**Beide Wege offen halten:** Die Regeln sind als Wissen bereits in `design-system.md` § 7b übernommen (AP-031 Stufe 0); der eigene Zaun-1-Hook bleibt geplant. Ob zusätzlich der Detektor läuft — nur Kommandozeile/CI oder auch Hooks, Telemetrie aus, ohne eigenen Skill —, entscheidet Sirat im ersten Oberflächen-Code-AP.
+**Herkunft:** AP-031, Analyse 2026-10-15 (impeccable.style, github.com/pbakaus/impeccable).
+**Wer:** Sirat (neue Abhängigkeit) / `security-reviewer` (heruntergeladenes Programm), **im ersten Oberflächen-Code-AP**.
+
+---
+
+Q57 ist aus AP-033/AP-034 (Straßenliste, 2026-10-15) entstanden — ein offener Punkt, **kein Bau-Blocker**. **Nicht juristisch geprüft:** Dies ist eine Einschätzung aus dem Lesen der Lizenztexte, keine Rechtsberatung.
+
+### Q57 · ODbL und die OSM-Straßentabelle: greift Share-Alike, und welcher Hinweis ist Pflicht?
+**Frage:** fluvo hält eine aus OpenStreetMap abgeleitete Straßentabelle (Straße, Ort, Ortsteil, PLZ; ADR 0029) in der eigenen Datenbank und zeigt daraus in der Staff-App Straßenvorschläge. Muss fluvo diese Tabelle unter der ODbL 1.0 weitergeben (Share-Alike)? Welchen Quellenhinweis braucht es wo? Was ändert sich, wenn die Restaurant-Website später Vorschläge zeigt?
+
+**Einschätzung (nicht juristisch geprüft):**
+1. **Die Tabelle ist sehr wahrscheinlich eine „Derivative Database".** Ein deutschlandweiter, systematischer Auszug aller Straßen (~1–1,5 Mio. Zeilen) ist „Substantial" (Menge oder Qualität, ODbL §1.0). Die OSMF-Leitlinie „Substantial" nennt als unbedenklich nur < 100 Features einmalig oder nicht-systematisch bzw. Gebiete bis ca. 1.000 Einwohner; wiederholte kleine Auszüge zählen als ein großer. Der vierteljährliche Komplettimport liegt weit darüber. Die Normalisierung zu einer Tabelle ist eine „arrangement/adaptation" im Sinn der Definition.
+2. **Share-Alike (§4.4) greift nur bei „Publicly Use".** „Publicly" heißt: gegenüber Personen außer fluvo oder Personen unter fluvos Kontrolle (§1.0). Rein interne Nutzung löst §4.4 nicht aus; das Speichern und Verknüpfen der Tabelle in der eigenen DB allein ist keine Weitergabe.
+3. **Kritischer Punkt: die Restaurant-Mitarbeiter.** Die Vorschläge in der Staff-App sehen Beschäftigte von Restaurants, also Dritte außerhalb von fluvo. Ob sie „unter fluvos Kontrolle" stehen, ist zweifelhaft (eigene Rechtsträger, nur Kunden) — die Annahme „nur interner Gebrauch" ist daher **nicht sicher**. Ich würde sie nicht als belastbar führen.
+4. **Was dann gilt: eher „Produced Work", aber mit Folgen.** Ein einzelner Vorschlag, der auf dem Bildschirm erscheint, ist Ergebnis, nicht zur Extraktion der Originaldaten gedacht — das spricht für „Produced Work" (OSMF-Leitlinie „Produced Work"; Leitlinie „Geocoding": einzelne Ergebnisse und nicht-systematische Sammlungen von Namen/Adressen sind kein „Substantial"-Auszug und lösen kein Share-Alike aus). **Aber:** §4.6 verlangt bei öffentlicher Nutzung eines Produced Work *aus einer Derivative Database* zusätzlich ein Angebot der abgeleiteten Datenbank (oder der Änderungsdatei) in maschinenlesbarer Form. Die Leitlinie „Geocoding" deckt dies nur, solange keine Kopie der Datenbank im Hintergrund liegt; hier liegt sie. Darum ist 4.6 das eigentliche Risiko, nicht 4.4.
+5. **Reichweite von Share-Alike ist klein.** Betroffen wäre nur die Straßentabelle selbst. Bestellungen, Zonen, Speisekarten u. a. bleiben getrennt (§4.5: Produced Work bzw. unabhängige Datenbanken als „Collective Database"; OSMF-Leitlinien „Collective Database" und „Horizontal Map Layers"), solange wir keine eigenen Daten *in* die Straßentabelle schreiben. Der Join zur Laufzeit gegen `delivery_zone_areas` ist ein Abfrageergebnis, keine Vermischung der Tabellen — von einem Anwalt bestätigen lassen.
+6. **Der Quellenhinweis ist in jedem Fall Pflicht,** sobald Vorschläge Dritten angezeigt werden (§4.3, „Notice for using output"; Leitlinie „Geocoding": Anwendungen, die OSM-Geocoder/-Daten einsetzen, müssen OSM nennen). Form laut OSMF-Attribution-Guidelines: Text „OpenStreetMap" bzw. „© OpenStreetMap-Mitwirkende", Verweis auf die Lizenz (Link auf openstreetmap.org/copyright), **sichtbar nahe am Inhalt ohne Klick**, plus ein erreichbarer Ort mit Herkunft und Lizenz.
+
+**Je Oberfläche:**
+| Oberfläche | Wer sieht es | Hinweis | Weitere Folge |
+|---|---|---|---|
+| Staff-App (Annahme) | Restaurant-Personal (Dritte) | Kleiner Text unter/neben dem Adressfeld „© OpenStreetMap-Mitwirkende" mit Link zur Lizenz; zusätzlich Eintrag in „Über/Lizenzen" | §4.6-Angebot vorsorglich erfüllen (s. Empfehlung) |
+| Restaurant-Website (später) | Endkunden, öffentlich — eindeutig „Publicly" | wie oben, sichtbar am Feld; außerdem Impressum-/Datenschutz-Seite | Share-Alike-/§4.6-Frage ist dann nicht mehr ausweichbar; **Abruf-Schnittstelle muss gedrosselt sein** (Rate-Limit, keine Massenabfrage), sonst wird die Liste öffentlich ausleitbar |
+
+**Was ein Anwalt bestätigen müsste:**
+- Sind Restaurant-Mitarbeiter gegenüber fluvo „Publicly" (§1.0, „under Your control")?
+- Ist eine Anzeige einzelner Vorschläge ein „Produced Work", obwohl die vollständige Tabelle dahinter steht — und löst das §4.6 aus?
+- Reicht es, den Import-CSV (Straße, Ort, Ortsteil, PLZ, Quelle, Stand) plus Importskript zum Download anzubieten, um §4.4/§4.6 zu erfüllen? Genügt „Quelle/Stand" je Zeile als Herkunftsnachweis?
+- Bleibt die übrige fluvo-Datenbank unberührt, wenn Vorschläge per Join mit eigenen Tabellen verknüpft werden (Collective Database)?
+- Wirkt sich die PLZ-Zuordnung aus, falls sie aus einer anderen Quelle als OSM stammt (andere Lizenz)?
+
+**Empfehlung:**
+1. **Bauen wie geplant (AP-034), nicht blockieren.** Vorsichtshalber so behandeln, *als ob* Dritte die Vorschläge sehen — nicht auf „nur intern" verlassen.
+2. **Quellenhinweis von Anfang an** unter dem Adressfeld der Staff-App und auf einer Lizenzseite (Text und Link wie oben). Kostet nichts, ist in jedem Szenario Pflicht.
+3. **Tabelle sauber trennen:** nur öffentliche OSM-Spalten plus `quelle`/`stand`, keine eigenen oder Kundendaten hinein (deckt sich mit ADR 0029). Dann ist ein Share-Alike-Fall auf diese Tabelle beschränkt.
+4. **Vorsorglich §4.6 erfüllen,** weil es billig ist: den Import-CSV samt Importskript und Stand als ODbL-Datei zum Abruf bereitstellen (Ort noch zu entscheiden). Die Daten sind öffentlich und enthalten keine Geschäftsgeheimnisse; vorher mit Anwalt klären, nicht aus dem Bauch veröffentlichen.
+5. **Vor der Website-Scheibe** die Anwaltsfragen klären und die Abruf-Schnittstelle drosseln.
+6. **Rückfall:** Die Quelle ist laut ADR 0029 hinter dem neutralen CSV-Format austauschbar (Regel 10); sollte die ODbL nicht passen, kann eine amtliche Straßenliste (andere Lizenz) einspringen.
+
+**Fundstellen (zuletzt gelesen 2026-10-15; Wortlaut gegen das Original prüfen):**
+- ODbL 1.0, Volltext: https://opendatacommons.org/licenses/odbl/1-0/ — §1.0 Definitionen (Derivative Database, Produced Work, Publicly, Substantial, Use), §4.3 Hinweis bei Produced Work, §4.4 Share-Alike, §4.5 Grenzen von Share-Alike, §4.6 Zugang zu Derivative Databases.
+- OSMF Community Guidelines (Übersicht): https://osmfoundation.org/wiki/Licence/Community_Guidelines — dort „Produced Work", „Substantial", „Geocoding", „Collective Database", „Horizontal Map Layers".
+- „Substantial": https://osmfoundation.org/wiki/Licence/Community_Guidelines/Substantial_-_Guideline
+- „Produced Work": https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline
+- „Geocoding": https://osmfoundation.org/wiki/Licence/Community_Guidelines/Geocoding_-_Guideline
+- Attribution: https://osmfoundation.org/wiki/Licence/Attribution_Guidelines
+- Hinweis: Die Leitlinien sind Auslegungshilfen der OSMF, keine Gerichtsentscheidungen. Die Abschnittsnummern und Zitate habe ich aus abgerufenen Seitenzusammenfassungen übernommen — vor der Anwaltsrunde im Originaltext gegenlesen.
+
+**Beide Wege offen halten:** Tabelle und Import bleiben austauschbar (ADR 0029); Hinweis und ggf. Bereitstellung sind nachträglich ergänzbar.
+**Herkunft:** AP-033 / AP-034, ADR 0029 („Wann neu bewerten": ODbL-Prüfung).
+**Wer:** Sirat → Anwalt (Gesamtfrage gemeinsam mit den übrigen Rechtsfragen); `compliance-guard` vor der Website-Scheibe.
