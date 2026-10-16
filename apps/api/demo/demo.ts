@@ -1,4 +1,6 @@
-import { createOrder } from '@fluvo/core';
+import { createOrder, findStreetSuggestions } from '@fluvo/core';
+import { importStreets } from '@fluvo/db/maintenance';
+import type { StreetRow } from '@fluvo/schemas';
 import { sql, withTenant } from '@fluvo/db';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
@@ -14,6 +16,8 @@ import {
   newMigratorClient,
   resetDatabase,
   seedTenant,
+  seedDeliveryZone,
+  seedDeliveryZoneArea,
   seedMenuTree,
   seedOrderableItem,
 } from '@fluvo/db/testing';
@@ -167,6 +171,106 @@ async function eventActors(
     );
     return r.rows;
   });
+}
+
+// Kleine Straßenliste im neutralen CSV-Format (AP-034). Öffentliche Ortsnamen/PLZ, Straßen erfunden
+// gekennzeichnet — keine Personendaten, kein Netz. 74405 = Gaildorf mit Teilorten, 10115 = Berlin-Mitte.
+const DEMO_STREETS_CSV = [
+  'street,city,district,postal_code',
+  'Hauptstraße,Gaildorf (erfunden),Gaildorf (erfunden),74405',
+  'Hauptstraße,Unterrot (erfunden),Unterrot (erfunden),74405',
+  'Gartenweg (erfunden),Gaildorf (erfunden),,74405',
+  'Hauptstraße,Berlin-Mitte (erfunden),,10115',
+  'Lindenstraße (erfunden),Berlin-Mitte (erfunden),,10115',
+].join('\n');
+const DEMO_STREET_ROWS = 5;
+
+function describeStreet(s: StreetRow): string {
+  const place = [s.city, s.district !== null && s.district !== s.city ? s.district : null]
+    .filter((p) => p !== null)
+    .join(', ');
+  return `${s.street} — ${place === '' ? 'Ort unbekannt' : place}, PLZ ${s.postal_code}`;
+}
+
+async function suggest(tenantId: string, typed: string): Promise<readonly StreetRow[]> {
+  const hits = await withTenant(tenantId, (tx) => findStreetSuggestions(tx, typed));
+  print(
+    `   Getippt „${typed}" → ${hits.length === 0 ? 'keine Vorschläge' : `${hits.length} ${hits.length === 1 ? 'Vorschlag' : 'Vorschläge'}:`}`,
+  );
+  for (const hit of hits) print(`       • ${describeStreet(hit)}`);
+  return hits;
+}
+
+async function streetCount(migrator: Parameters<typeof seedTenant>[0]): Promise<number> {
+  const r = await migrator.query<{ n: string }>('select count(*)::text as n from streets');
+  return Number(r.rows[0]?.n ?? '0');
+}
+
+async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0]): Promise<void> {
+  heading(
+    17,
+    'Straßenvorschläge im Adressfeld (nur aus dem eigenen Liefergebiet)',
+    'Beim Tippen einer Straße schlägt fluvo passende Straßen vor — aber nur aus den PLZ, in die das Restaurant liefert. Die Liste hilft nur beim Tippen; ob geliefert wird, entscheidet weiter die Zonen-Prüfung.',
+  );
+  // Zwei eigene Restaurants nur mit Liefergebiet, damit der Abschnitt unabhängig von A/B bleibt.
+  const gaildorf = await seedTenant(migrator, { name: 'Pizzeria Gaildorf Demo (erfunden)' });
+  const gaildorfZone = await seedDeliveryZone(migrator, gaildorf.id, {
+    name: 'Zone Gaildorf (erfunden)',
+  });
+  await seedDeliveryZoneArea(migrator, gaildorf.id, gaildorfZone, { postalCode: '74405' });
+  const berlin = await seedTenant(migrator, { name: 'Pizzeria Berlin Demo (erfunden)' });
+  const berlinZone = await seedDeliveryZone(migrator, berlin.id, { name: 'Zone Mitte (erfunden)' });
+  await seedDeliveryZoneArea(migrator, berlin.id, berlinZone, { postalCode: '10115' });
+  print('   Restaurant „Gaildorf" liefert in PLZ 74405, Restaurant „Berlin" in PLZ 10115.');
+
+  const first = await importStreets(migrator, DEMO_STREETS_CSV);
+  print(
+    `   Straßenliste eingelesen: ${first.inserted} Straßen neu (gemeinsame Liste für alle Restaurants, 74405 und 10115).`,
+  );
+  check(
+    first.inserted === DEMO_STREET_ROWS,
+    `Alle ${DEMO_STREET_ROWS} Zeilen der Beispieldatei angelegt`,
+  );
+
+  print('\n   (1) Gleichnamige Straße in zwei Orten — Restaurant „Gaildorf":');
+  for (const typed of ['Haupt', 'hauptstr']) {
+    const hits = await suggest(gaildorf.id, typed);
+    check(
+      hits.length === 2 &&
+        hits.every((h) => h.street === 'Hauptstraße' && h.postal_code === '74405') &&
+        new Set(hits.map((h) => h.city)).size === 2,
+      'Zwei getrennte Treffer „Hauptstraße" (Gaildorf und Unterrot), jeweils mit Ort und PLZ',
+    );
+  }
+
+  print('\n   (2) Straße aus einer PLZ außerhalb des Liefergebiets — Restaurant „Gaildorf":');
+  const outside = await suggest(gaildorf.id, 'Linden');
+  check(outside.length === 0, 'Lindenstraße (PLZ 10115) wird in Gaildorf nicht vorgeschlagen');
+
+  print('\n   (3) Das zweite Restaurant sieht die Straßen des ersten nicht — Restaurant „Berlin":');
+  const berlinHaupt = await suggest(berlin.id, 'Haupt');
+  check(
+    berlinHaupt.length === 1 && berlinHaupt[0]?.postal_code === '10115',
+    'Nur die Hauptstraße in 10115, keine aus Gaildorf',
+  );
+  const berlinGarten = await suggest(berlin.id, 'Garten');
+  check(berlinGarten.length === 0, 'Gartenweg aus Gaildorf erscheint in Berlin nicht');
+
+  print('\n   (4) Dieselbe Datei ein zweites Mal einlesen:');
+  const before = await streetCount(migrator);
+  const second = await importStreets(migrator, DEMO_STREETS_CSV);
+  const after = await streetCount(migrator);
+  print(
+    `   Zweiter Lauf: ${second.inserted} neu, ${second.skipped} schon vorhanden; Straßen in der Liste vorher ${before}, nachher ${after}.`,
+  );
+  check(
+    second.inserted === 0 && second.skipped === DEMO_STREET_ROWS && after === before,
+    'Nichts doppelt angelegt',
+  );
+
+  print(
+    '\n   Straßendaten © OpenStreetMap-Mitwirkende (in der Vorführung erfundene Beispielzeilen).',
+  );
 }
 
 async function main(): Promise<void> {
@@ -561,6 +665,8 @@ async function main(): Promise<void> {
     await expectStatus('POST /orders mit altem Inhaber-Cookie', 401, () =>
       post('/orders', ownerPhoneCookie, pickupBody(a)),
     );
+
+    await demoStreetSuggestions(migrator);
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

@@ -52,6 +52,22 @@ Du denkst dabei an die Menschen, die fluvo tatsächlich bedienen: die Annahme-Pe
 - Live-Region `assertive`, wo `polite` reicht.
 - axe oder `eslint-plugin-jsx-a11y` nicht eingerichtet — als Befund an `code-reviewer` weitergeben.
 
+## UX-Prüfliste (Bedienbarkeit, über die WCAG-Punkte hinaus)
+
+> Quelle: UI UX Pro Max (nextlevelbuilder, MIT), in eigenen Worten — ergänzt die obigen WCAG-Prüfpunkte, ohne sie zu wiederholen. Befunde hier als **Wichtig**, sofern sie nicht Menschen ausschließen.
+
+- Knopf während der Verarbeitung gesperrt mit sichtbarem Fortschritt — kein Doppel-Tippen löst zweimal aus (`aria-busy`, Baustein 1).
+- Bestätigung vor Unumkehrbarem (Storno, Löschen).
+- Prüfung beim Verlassen des Feldes, nicht erst beim Absenden; bei fehlgeschlagenem Absenden eine Fehlerzusammenfassung oben, die den Fokus erhält und auf die Felder verlinkt.
+- Passende `type`/`inputmode` (Rufnummer, Betrag, PIN); Einfügen und Passwortmanager nie blockieren.
+- Fokus wird nie von klebenden Leisten (Kopfzeile, Hauptknopf unten) verdeckt.
+- Pflichtinhalt wird nie abgeschnitten: Text fließt um, Chips brechen um oder bieten ein bedienbares „mehr", lange IDs/Namen dürfen umbrechen; kein horizontales Scrollen für Kernaktionen.
+- Platz für nachladende Inhalte reservieren — die Liste verspringt nicht, wenn Daten eintreffen; Ladeanzeige passend zur Wartezeit, kein Flackern.
+- Live-Region nur für **eine** sinnvolle Meldung (neue Bestellung, „abgelehnt", „offline") — nicht jede Zahländerung vorlesen.
+- Erfolg bestätigen; Toasts nur für Unkritisches und selbst verschwindend, nie für Fehler, die eine Handlung verlangen.
+- Zahlen-, Betrags- und Datumsformat nach Gebietsschema (de-DE, Cent → €, `tabular-nums`).
+- Alternative zum Ziehen/Wischen vorhanden (Tipp-Weg).
+
 ## Was du nicht tust
 
 - Du schreibst keinen Code und keine Wireframes; du beschreibst, was fehlt, und nennst das Muster aus `fluvo-accessibility`.

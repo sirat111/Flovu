@@ -1,7 +1,8 @@
 # Bestehende Doku und Betriebssystem nicht umformatieren
 docs/
 .claude/
-tools/
+tools/*
+!tools/osm-streets/
 CLAUDE.md
 README.md
 

@@ -253,6 +253,15 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
 
+  tools/osm-streets:
+    dependencies:
+      '@fluvo/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
+
 packages:
 
   '@babel/helper-string-parser@7.29.7':

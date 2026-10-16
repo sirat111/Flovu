@@ -12,7 +12,7 @@
     "test:db": "vitest run --project db",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "depcruise": "depcruise apps packages --config .dependency-cruiser.cjs --exclude __fixtures__",
+    "depcruise": "depcruise apps packages tools/osm-streets --config .dependency-cruiser.cjs --exclude __fixtures__",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm typecheck && pnpm lint && pnpm depcruise && pnpm format:check && pnpm test && pnpm test:db",
