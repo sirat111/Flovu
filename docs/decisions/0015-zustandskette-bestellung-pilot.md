@@ -83,6 +83,10 @@ Im Kreuzverhör zu K3 (Skill `grilling`) hat Sirat jede Antwort bestätigt und K
 
 Weitere Runde-56-Entscheidungen (ohne ADR-Änderung, in K3 dokumentiert): „nicht zustellbar" = `ended_unpaid` (Schwund, kein Storno/kein neuer Zustand; Fahrer-Weg erst mit ADR 0008); Pflichtgrund als **feste Kategorie im Ereignis**, eigener Freitext getrennt gespeichert (Datenklasse a, max. 200 Zeichen, nie in Logs); Bestellartwechsel als `order.amended` (kein Statuswechsel), nur solange offen + keine Zahlung erfasst, Server rechnet neu; jeder End-/Storno-Übergang trägt die **actor-ID** (kein Name), Zählung `ended_unpaid`/Storno je Mitarbeiter, keine Vorab-Freigabe/Warnschwelle.
 
+## Nachtrag 2026-10-18 (ADR 0033 — Bedeutung `handed_over`)
+
+[ENTSCHIEDEN Sirat 2026-10-18] `handed_over` bedeutet fortan **„übergeben/abgeholt"**, nicht mehr „übergeben **und bezahlt**" (Entscheidung Punkt 1 oben). Grund: fluvo kassiert im Piloten nicht mehr (ADR [0033](0033-fluvo-kassiert-vorerst-nicht.md)). Abholung und Mitnehmen enden weiterhin über `advanceOrder` mit `received → handed_over`, aber **ohne Geld** — die Zahlung erfolgt an der Kasse des Restaurants, außerhalb von fluvo. Der Endzustand `handed_over`, die Übergangstabelle und das Merkmal „Zahlung erfasst" bleiben als Code/Modell bestehen, werden im Piloten aber nicht mehr mit einer Kassierung belegt. `ended_unpaid` („nie abgeholt") bleibt unverändert. Das in Entscheidung Punkt 3 beschriebene Storno-Recht „nach erfasster Zahlung nur der Inhaber" greift im Piloten mangels erfasster Zahlung nicht mehr; der Storno aus dem Endzustand bleibt (nur Inhaber, bis Tagesabschluss). Die volle Zustandskette als Zielbild ist unberührt.
+
 ## Wann neu bewerten
 
 Wenn Küchendisplay oder Fahrer-App gebaut werden (dann die eingeschobenen Zustände `in_kitchen`/`ready`/`out_for_delivery`/`settled` einführen) · wenn die Steuerberaterin zu Q3 Vorgaben macht, die die Enden oder den Storno-Pfad verändern · wenn der Pilot zeigt, dass `received` als einziger Vor-Endzustand zu überladen ist (dann Merkmale in Sichten sauberer ableiten oder Zustände vorziehen).

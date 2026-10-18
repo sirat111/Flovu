@@ -4,6 +4,8 @@
 - **Stand:** 2026-09-22
 - **Hinweis:** **Neu am 2026-09-22** ([ENTSCHIEDEN Sirat 2026-09-22], Mitschrift Runde 30; Inhalt nach `_gegenlesen-K1.md` B3). Schließt die Lücke, die FA-15/FA-16 (und später FA-08/FA-10) mit „offene Schicht je Person" voraussetzen, aber bisher kein Fall beschreibt. Der **Fahrer-Teil ist zurückgestellt** (ADR 0008) — dieser Fall betrifft im ersten Piloten die **Annahme/Tresen-Person**.
 
+> **Nachtrag 2026-10-18 (ADR 0033 — Schicht ruht, [ENTSCHIEDEN Sirat 2026-10-18]):** fluvo kassiert im Piloten **nirgends** (ADR [0033](../../decisions/0033-fluvo-kassiert-vorerst-nicht.md)). Die **Schicht ruht damit für den Piloten:** Ohne Kassieren in fluvo entfällt der einzige harte Grund für eine „offene Schicht je Person mit eigener Börse" — der Abschluss je Mitarbeiter (FA-16 Schritt a) ruht ebenfalls. `beginShift`/`staff_shifts` bleiben als Kern-Befehl und Tabelle erhalten (Migrationen unverändert), die zugehörige HTTP-Route wird stillgelegt. **Die Anmeldung am Gerät (Person antippen + PIN, registriertes Gerät, Sitzung, Rate-Limit/Sperre aus AP-026/ADR 0025) bleibt davon unberührt** — die Zuordnung „wer hat angelegt/geändert/storniert" für Event-Log und Inhaber-Log wird weiterhin gebraucht; nur der **Kassen-/Börsen-Teil** der Schicht ruht. Wiederaufnahme = Route wieder anschließen, kein Neubau.
+
 | | |
 |---|---|
 | **Ziel** | Eine Annahme-Person meldet sich zu Schichtbeginn am Tablet an, damit **jede Bestellung, Änderung, jeder Storno und der Abschluss je Mitarbeiter** (FA-16) einer Person zugeordnet sind — und der Inhaber im Log/der Tagesübersicht sieht, **wer** was getan hat. |

@@ -55,11 +55,11 @@ Drei **Bestellarten**: Lieferung · Abholung nach Anruf · Mitnehmen (Kunde komm
 | FA-12 | Speisekarte und Preise pflegen (Entfernen = Archivieren, „momentan aus", Allergene mit Warnung) | Inhaber, Annahme | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 59 |
 | FA-13 | KI-Annahme ein- und ausschalten (Overflow) | Inhaber, Annahme | mit Sirat durchgegangen 2026-09-22; **Nachtrag Runde 65 (2026-10-06): Klingeldauer/KI-Modus einstellbar (Tastencode-Weg im Piloten, Anbieter als Onboarding-Angabe)** |
 | FA-14 | Internet fällt im Laden aus | Annahme | mit Sirat durchgegangen 2026-09-22 |
-| FA-15 | Bestellung wird abgeholt bzw. vor Ort übergeben und bezahlt | Annahme, Kunde | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 62 (Nachtrag nach Ausfall, Gutschein-Zeile je Mitarbeiter); Vorbehalt Q2 |
-| FA-16 | Abschluss je Mitarbeiter und Tagesabschluss | Annahme, Inhaber | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 63 (zwei Schritte: Mitarbeiter-Abschluss nie gesperrt, Tagesabschluss durch Inhaber); Vorbehalt Q2 |
+| FA-15 | Bestellung wird abgeholt bzw. vor Ort übergeben | Annahme, Kunde | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 62; **Nachtrag ADR 0033 (2026-10-18): fluvo kassiert nicht — Geld/Gutschein raus, Übergabe bleibt als Statuswechsel**; Vorbehalt Q2 |
+| FA-16 | Abschluss je Mitarbeiter und Tagesabschluss | Annahme, Inhaber | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 63; **Nachtrag ADR 0033 (2026-10-18): Abschluss je Mitarbeiter ruht, Tagesabschluss bleibt als Tor ohne Geld**; Vorbehalt Q2 |
 | FA-17 | Lieferzonen mit Lieferzeit einstellen | Inhaber, Annahme | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 60 |
 | FA-18 | Öffnungszeiten, Ruhetage und Urlaub pflegen | Inhaber, Annahme | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 61 |
-| FA-19 | Schicht beginnen (Annahme-Person meldet sich am Tablet an) | Annahme | mit Sirat durchgegangen 2026-09-22 |
+| FA-19 | Schicht beginnen (Annahme-Person meldet sich am Tablet an) | Annahme | mit Sirat durchgegangen 2026-09-22; **Nachtrag ADR 0033 (2026-10-18): Schicht ruht (fluvo kassiert nicht); Geräte-Anmeldung/Personenzuordnung bleibt** |
 | FA-20 | Restaurant aufnehmen (Onboarding) | Betreiber | mit Sirat durchgegangen 2026-09-22 (Reihenfolge zu bestätigen) |
 | FA-21 | Module und Paket eines Restaurants schalten | Betreiber | mit Sirat durchgegangen 2026-09-22 |
 | FA-22 | Gesundheitszustand der Restaurants überwachen (ohne Einsicht in Bestellungen) | Betreiber | mit Sirat durchgegangen 2026-09-22 |
