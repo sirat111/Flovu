@@ -1,0 +1,1155 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-16T12:03:07.560Z",
+  "title": "Design System: fluvo (Variante B)",
+  "extensions": {
+    "colorMeta": {
+      "counter-ground": {
+        "role": "neutral",
+        "displayName": "Tresen-Grund",
+        "canonical": "oklch(97% 0.01 195)",
+        "description": "Seitengrund der Arbeitsfläche, leicht aus dem Markenpetrol getönt.",
+        "tonalRamp": [
+          "oklch(15.0% 0.004 195.0)",
+          "oklch(26.4% 0.007 195.0)",
+          "oklch(37.9% 0.009 195.0)",
+          "oklch(49.3% 0.010 195.0)",
+          "oklch(60.7% 0.010 195.0)",
+          "oklch(72.1% 0.009 195.0)",
+          "oklch(83.6% 0.007 195.0)",
+          "oklch(95.0% 0.004 195.0)"
+        ]
+      },
+      "tile-white": {
+        "role": "neutral",
+        "displayName": "Kachel-Weiß",
+        "canonical": "oklch(99.2% 0.004 195)",
+        "description": "Felder, Trefferzeilen, Warenkorb, Blatt, Dialog. Nie reines Weiß.",
+        "tonalRamp": [
+          "oklch(15.0% 0.002 195.0)",
+          "oklch(26.4% 0.003 195.0)",
+          "oklch(37.9% 0.004 195.0)",
+          "oklch(49.3% 0.004 195.0)",
+          "oklch(60.7% 0.004 195.0)",
+          "oklch(72.1% 0.004 195.0)",
+          "oklch(83.6% 0.003 195.0)",
+          "oklch(95.0% 0.002 195.0)"
+        ]
+      },
+      "rail-mist": {
+        "role": "neutral",
+        "displayName": "Leisten-Nebel",
+        "canonical": "oklch(93.6% 0.014 198)",
+        "description": "Zweite neutrale Ebene: Kopfleiste, Bestellart-Umschalter, momentan aus, Skelett-Zeilen.",
+        "tonalRamp": [
+          "oklch(15.0% 0.006 198.0)",
+          "oklch(26.4% 0.010 198.0)",
+          "oklch(37.9% 0.012 198.0)",
+          "oklch(49.3% 0.014 198.0)",
+          "oklch(60.7% 0.014 198.0)",
+          "oklch(72.1% 0.012 198.0)",
+          "oklch(83.6% 0.010 198.0)",
+          "oklch(95.0% 0.006 198.0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Tafel-Tinte",
+        "canonical": "oklch(22% 0.028 205)",
+        "description": "Haupttext; Text auf fluvo-Petrol in beiden Themen. Nie reines Schwarz.",
+        "tonalRamp": [
+          "oklch(15.0% 0.011 205.0)",
+          "oklch(26.4% 0.020 205.0)",
+          "oklch(37.9% 0.025 205.0)",
+          "oklch(49.3% 0.028 205.0)",
+          "oklch(60.7% 0.028 205.0)",
+          "oklch(72.1% 0.025 205.0)",
+          "oklch(83.6% 0.020 205.0)",
+          "oklch(95.0% 0.011 205.0)"
+        ]
+      },
+      "ink-quiet": {
+        "role": "neutral",
+        "displayName": "Leise Tinte",
+        "canonical": "oklch(43% 0.024 205)",
+        "description": "Nebentext, Platzhalter-Beispiele, momentan aus, ca.-Beträge.",
+        "tonalRamp": [
+          "oklch(15.0% 0.010 205.0)",
+          "oklch(26.4% 0.017 205.0)",
+          "oklch(37.9% 0.021 205.0)",
+          "oklch(49.3% 0.024 205.0)",
+          "oklch(60.7% 0.024 205.0)",
+          "oklch(72.1% 0.021 205.0)",
+          "oklch(83.6% 0.017 205.0)",
+          "oklch(95.0% 0.010 205.0)"
+        ]
+      },
+      "ink-faint": {
+        "role": "neutral",
+        "displayName": "Blasse Tinte",
+        "canonical": "oklch(60% 0.014 205)",
+        "description": "Nur deaktivierte Bedienelemente. Trägt nie Information.",
+        "tonalRamp": [
+          "oklch(15.0% 0.006 205.0)",
+          "oklch(26.4% 0.010 205.0)",
+          "oklch(37.9% 0.012 205.0)",
+          "oklch(49.3% 0.014 205.0)",
+          "oklch(60.7% 0.014 205.0)",
+          "oklch(72.1% 0.012 205.0)",
+          "oklch(83.6% 0.010 205.0)",
+          "oklch(95.0% 0.006 205.0)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Haarlinie",
+        "canonical": "oklch(87.5% 0.014 200)",
+        "description": "Rein dekorative Trenner zwischen Listenzeilen.",
+        "tonalRamp": [
+          "oklch(15.0% 0.006 200.0)",
+          "oklch(26.4% 0.010 200.0)",
+          "oklch(37.9% 0.012 200.0)",
+          "oklch(49.3% 0.014 200.0)",
+          "oklch(60.7% 0.014 200.0)",
+          "oklch(72.1% 0.012 200.0)",
+          "oklch(83.6% 0.010 200.0)",
+          "oklch(95.0% 0.006 200.0)"
+        ]
+      },
+      "field-edge": {
+        "role": "neutral",
+        "displayName": "Feldkante",
+        "canonical": "oklch(56% 0.022 205)",
+        "description": "Rahmen von Eingabefeldern, Wahl-Chips, Stepper (UI-Grafik ≥ 3:1).",
+        "tonalRamp": [
+          "oklch(15.0% 0.009 205.0)",
+          "oklch(26.4% 0.015 205.0)",
+          "oklch(37.9% 0.020 205.0)",
+          "oklch(49.3% 0.022 205.0)",
+          "oklch(60.7% 0.022 205.0)",
+          "oklch(72.1% 0.020 205.0)",
+          "oklch(83.6% 0.015 205.0)",
+          "oklch(95.0% 0.009 205.0)"
+        ]
+      },
+      "fluvo-petrol": {
+        "role": "primary",
+        "displayName": "fluvo-Petrol",
+        "canonical": "oklch(66% 0.112 194.8)",
+        "description": "Markenton aus Logo und App-Icon. Nur Füllung (Primärknopf, Nummernmarke im Korb), darauf Tafel-Tinte.",
+        "tonalRamp": [
+          "oklch(15.0% 0.028 194.8)",
+          "oklch(26.4% 0.046 194.8)",
+          "oklch(37.9% 0.064 194.8)",
+          "oklch(49.3% 0.083 194.8)",
+          "oklch(60.7% 0.103 194.8)",
+          "oklch(72.1% 0.100 194.8)",
+          "oklch(83.6% 0.078 194.8)",
+          "oklch(95.0% 0.046 194.8)"
+        ]
+      },
+      "petrol-deep": {
+        "role": "primary",
+        "displayName": "Petrol-Tiefe",
+        "canonical": "oklch(36% 0.058 203)",
+        "description": "Feld der Aktionsleiste, Petrol als Schrift, Fokusring hell, Kante des Primärknopfs.",
+        "tonalRamp": [
+          "oklch(15.0% 0.024 203.0)",
+          "oklch(26.4% 0.040 203.0)",
+          "oklch(37.9% 0.052 203.0)",
+          "oklch(49.3% 0.057 203.0)",
+          "oklch(60.7% 0.057 203.0)",
+          "oklch(72.1% 0.052 203.0)",
+          "oklch(83.6% 0.040 203.0)",
+          "oklch(95.0% 0.024 203.0)"
+        ]
+      },
+      "petrol-wash": {
+        "role": "primary",
+        "displayName": "Petrol-Hauch",
+        "canonical": "oklch(92% 0.04 195)",
+        "description": "Auswahlfläche und Grund der Nummernmarke, Stammkunden-Hinweis.",
+        "tonalRamp": [
+          "oklch(15.0% 0.016 195.0)",
+          "oklch(26.4% 0.028 195.0)",
+          "oklch(37.9% 0.036 195.0)",
+          "oklch(49.3% 0.040 195.0)",
+          "oklch(60.7% 0.040 195.0)",
+          "oklch(72.1% 0.036 195.0)",
+          "oklch(83.6% 0.028 195.0)",
+          "oklch(95.0% 0.016 195.0)"
+        ]
+      },
+      "on-petrol-deep": {
+        "role": "primary",
+        "displayName": "Hell auf Petrol-Tiefe",
+        "canonical": "oklch(97% 0.012 195)",
+        "description": "Schrift und Fokusring in der Aktionsleiste.",
+        "tonalRamp": [
+          "oklch(15.0% 0.005 195.0)",
+          "oklch(26.4% 0.008 195.0)",
+          "oklch(37.9% 0.011 195.0)",
+          "oklch(49.3% 0.012 195.0)",
+          "oklch(60.7% 0.012 195.0)",
+          "oklch(72.1% 0.011 195.0)",
+          "oklch(83.6% 0.008 195.0)",
+          "oklch(95.0% 0.005 195.0)"
+        ]
+      },
+      "on-petrol-deep-quiet": {
+        "role": "primary",
+        "displayName": "Leise auf Petrol-Tiefe",
+        "canonical": "oklch(86% 0.04 195)",
+        "description": "Nebentext in der Aktionsleiste, aus dem Petrol getönt statt grau.",
+        "tonalRamp": [
+          "oklch(15.0% 0.016 195.0)",
+          "oklch(26.4% 0.028 195.0)",
+          "oklch(37.9% 0.036 195.0)",
+          "oklch(49.3% 0.040 195.0)",
+          "oklch(60.7% 0.040 195.0)",
+          "oklch(72.1% 0.036 195.0)",
+          "oklch(83.6% 0.028 195.0)",
+          "oklch(95.0% 0.016 195.0)"
+        ]
+      },
+      "band-slate": {
+        "role": "utility",
+        "displayName": "Band-Schiefer",
+        "canonical": "oklch(27% 0.026 230)",
+        "description": "Ausschließlich das Offline-Band (invertiert).",
+        "tonalRamp": [
+          "oklch(15.0% 0.011 230.0)",
+          "oklch(26.4% 0.018 230.0)",
+          "oklch(37.9% 0.023 230.0)",
+          "oklch(49.3% 0.026 230.0)",
+          "oklch(60.7% 0.026 230.0)",
+          "oklch(72.1% 0.023 230.0)",
+          "oklch(83.6% 0.018 230.0)",
+          "oklch(95.0% 0.011 230.0)"
+        ]
+      },
+      "on-band": {
+        "role": "utility",
+        "displayName": "Hell auf Schiefer",
+        "canonical": "oklch(96% 0.01 230)",
+        "description": "Schrift im Offline-Band.",
+        "tonalRamp": [
+          "oklch(15.0% 0.004 230.0)",
+          "oklch(26.4% 0.007 230.0)",
+          "oklch(37.9% 0.009 230.0)",
+          "oklch(49.3% 0.010 230.0)",
+          "oklch(60.7% 0.010 230.0)",
+          "oklch(72.1% 0.009 230.0)",
+          "oklch(83.6% 0.007 230.0)",
+          "oklch(95.0% 0.004 230.0)"
+        ]
+      },
+      "on-band-quiet": {
+        "role": "utility",
+        "displayName": "Leise auf Schiefer",
+        "canonical": "oklch(84% 0.03 230)",
+        "description": "Zweite Zeile im Offline-Band.",
+        "tonalRamp": [
+          "oklch(15.0% 0.012 230.0)",
+          "oklch(26.4% 0.021 230.0)",
+          "oklch(37.9% 0.027 230.0)",
+          "oklch(49.3% 0.030 230.0)",
+          "oklch(60.7% 0.030 230.0)",
+          "oklch(72.1% 0.027 230.0)",
+          "oklch(83.6% 0.021 230.0)",
+          "oklch(95.0% 0.012 230.0)"
+        ]
+      },
+      "state-new": {
+        "role": "state",
+        "displayName": "Neu-Blau",
+        "canonical": "oklch(45% 0.13 255)",
+        "description": "Status neu, Info: Schrift- und Symbolfarbe.",
+        "tonalRamp": [
+          "oklch(15.0% 0.053 255.0)",
+          "oklch(26.4% 0.089 255.0)",
+          "oklch(37.9% 0.116 255.0)",
+          "oklch(49.3% 0.128 255.0)",
+          "oklch(60.7% 0.128 255.0)",
+          "oklch(72.1% 0.116 255.0)",
+          "oklch(83.6% 0.083 255.0)",
+          "oklch(95.0% 0.023 255.0)"
+        ]
+      },
+      "state-new-wash": {
+        "role": "state",
+        "displayName": "Neu-Blau Hauch",
+        "canonical": "oklch(94.5% 0.025 255)",
+        "description": "Status neu, Info: Hauch-Fläche hinter Wort und Symbol.",
+        "tonalRamp": [
+          "oklch(15.0% 0.010 255.0)",
+          "oklch(26.4% 0.017 255.0)",
+          "oklch(37.9% 0.022 255.0)",
+          "oklch(49.3% 0.025 255.0)",
+          "oklch(60.7% 0.025 255.0)",
+          "oklch(72.1% 0.022 255.0)",
+          "oklch(83.6% 0.017 255.0)",
+          "oklch(95.0% 0.010 255.0)"
+        ]
+      },
+      "state-waiting": {
+        "role": "state",
+        "displayName": "Warte-Ocker",
+        "canonical": "oklch(47% 0.1 65)",
+        "description": "Status wartet, Warnung, außerhalb, Annahmestopp: Schrift- und Symbolfarbe.",
+        "tonalRamp": [
+          "oklch(15.0% 0.041 65.0)",
+          "oklch(26.4% 0.060 65.0)",
+          "oklch(37.9% 0.085 65.0)",
+          "oklch(49.3% 0.099 65.0)",
+          "oklch(60.7% 0.099 65.0)",
+          "oklch(72.1% 0.089 65.0)",
+          "oklch(83.6% 0.070 65.0)",
+          "oklch(95.0% 0.033 65.0)"
+        ]
+      },
+      "state-waiting-wash": {
+        "role": "state",
+        "displayName": "Warte-Ocker Hauch",
+        "canonical": "oklch(94.5% 0.05 85)",
+        "description": "Status wartet, Warnung, außerhalb, Annahmestopp: Hauch-Fläche hinter Wort und Symbol.",
+        "tonalRamp": [
+          "oklch(15.0% 0.020 85.0)",
+          "oklch(26.4% 0.035 85.0)",
+          "oklch(37.9% 0.045 85.0)",
+          "oklch(49.3% 0.049 85.0)",
+          "oklch(60.7% 0.049 85.0)",
+          "oklch(72.1% 0.045 85.0)",
+          "oklch(83.6% 0.035 85.0)",
+          "oklch(95.0% 0.020 85.0)"
+        ]
+      },
+      "state-rejected": {
+        "role": "state",
+        "displayName": "Abgelehnt-Rot",
+        "canonical": "oklch(48% 0.17 27)",
+        "description": "Status abgelehnt, Server-Ablehnung, Feldfehler, zerstörende Aktion: Schrift- und Symbolfarbe.",
+        "tonalRamp": [
+          "oklch(15.0% 0.067 27.0)",
+          "oklch(26.4% 0.109 27.0)",
+          "oklch(37.9% 0.151 27.0)",
+          "oklch(49.3% 0.168 27.0)",
+          "oklch(60.7% 0.168 27.0)",
+          "oklch(72.1% 0.151 27.0)",
+          "oklch(83.6% 0.091 27.0)",
+          "oklch(95.0% 0.023 27.0)"
+        ]
+      },
+      "state-rejected-wash": {
+        "role": "state",
+        "displayName": "Abgelehnt-Rot Hauch",
+        "canonical": "oklch(94.5% 0.025 25)",
+        "description": "Status abgelehnt, Server-Ablehnung, Feldfehler, zerstörende Aktion: Hauch-Fläche hinter Wort und Symbol.",
+        "tonalRamp": [
+          "oklch(15.0% 0.010 25.0)",
+          "oklch(26.4% 0.017 25.0)",
+          "oklch(37.9% 0.022 25.0)",
+          "oklch(49.3% 0.025 25.0)",
+          "oklch(60.7% 0.025 25.0)",
+          "oklch(72.1% 0.022 25.0)",
+          "oklch(83.6% 0.017 25.0)",
+          "oklch(95.0% 0.010 25.0)"
+        ]
+      },
+      "state-ok": {
+        "role": "state",
+        "displayName": "Passt-Grün",
+        "canonical": "oklch(45% 0.11 150)",
+        "description": "Liefergebiet gefunden, kurze Erfolgsrückmeldung: Schrift- und Symbolfarbe.",
+        "tonalRamp": [
+          "oklch(15.0% 0.045 150.0)",
+          "oklch(26.4% 0.075 150.0)",
+          "oklch(37.9% 0.098 150.0)",
+          "oklch(49.3% 0.109 150.0)",
+          "oklch(60.7% 0.109 150.0)",
+          "oklch(72.1% 0.098 150.0)",
+          "oklch(83.6% 0.077 150.0)",
+          "oklch(95.0% 0.045 150.0)"
+        ]
+      },
+      "state-ok-wash": {
+        "role": "state",
+        "displayName": "Passt-Grün Hauch",
+        "canonical": "oklch(94.5% 0.035 150)",
+        "description": "Liefergebiet gefunden, kurze Erfolgsrückmeldung: Hauch-Fläche hinter Wort und Symbol.",
+        "tonalRamp": [
+          "oklch(15.0% 0.014 150.0)",
+          "oklch(26.4% 0.024 150.0)",
+          "oklch(37.9% 0.031 150.0)",
+          "oklch(49.3% 0.035 150.0)",
+          "oklch(60.7% 0.035 150.0)",
+          "oklch(72.1% 0.031 150.0)",
+          "oklch(83.6% 0.024 150.0)",
+          "oklch(95.0% 0.014 150.0)"
+        ]
+      },
+      "state-preorder": {
+        "role": "state",
+        "displayName": "Vorbestell-Violett",
+        "canonical": "oklch(46% 0.14 305)",
+        "description": "Status Vorbestellung, Wunschzeit: Schrift- und Symbolfarbe.",
+        "tonalRamp": [
+          "oklch(15.0% 0.057 305.0)",
+          "oklch(26.4% 0.098 305.0)",
+          "oklch(37.9% 0.125 305.0)",
+          "oklch(49.3% 0.138 305.0)",
+          "oklch(60.7% 0.138 305.0)",
+          "oklch(72.1% 0.125 305.0)",
+          "oklch(83.6% 0.098 305.0)",
+          "oklch(95.0% 0.029 305.0)"
+        ]
+      },
+      "state-preorder-wash": {
+        "role": "state",
+        "displayName": "Vorbestell-Violett Hauch",
+        "canonical": "oklch(94.5% 0.025 305)",
+        "description": "Status Vorbestellung, Wunschzeit: Hauch-Fläche hinter Wort und Symbol.",
+        "tonalRamp": [
+          "oklch(15.0% 0.010 305.0)",
+          "oklch(26.4% 0.017 305.0)",
+          "oklch(37.9% 0.022 305.0)",
+          "oklch(49.3% 0.025 305.0)",
+          "oklch(60.7% 0.025 305.0)",
+          "oklch(72.1% 0.022 305.0)",
+          "oklch(83.6% 0.017 305.0)",
+          "oklch(95.0% 0.010 305.0)"
+        ]
+      },
+      "counter-ground-night": {
+        "role": "neutral",
+        "displayName": "Tresen-Grund Nacht",
+        "canonical": "oklch(21% 0.018 205)",
+        "description": "Dunkles Thema. Seitengrund der Arbeitsfläche, leicht aus dem Markenpetrol getönt.",
+        "tonalRamp": [
+          "oklch(15.0% 0.007 205.0)",
+          "oklch(26.4% 0.013 205.0)",
+          "oklch(37.9% 0.016 205.0)",
+          "oklch(49.3% 0.018 205.0)",
+          "oklch(60.7% 0.018 205.0)",
+          "oklch(72.1% 0.016 205.0)",
+          "oklch(83.6% 0.013 205.0)",
+          "oklch(95.0% 0.007 205.0)"
+        ]
+      },
+      "tile-white-night": {
+        "role": "neutral",
+        "displayName": "Kachel Nacht",
+        "canonical": "oklch(26% 0.02 205)",
+        "description": "Dunkles Thema. Felder, Trefferzeilen, Warenkorb, Blatt, Dialog. Nie reines Weiß.",
+        "tonalRamp": [
+          "oklch(15.0% 0.008 205.0)",
+          "oklch(26.4% 0.014 205.0)",
+          "oklch(37.9% 0.018 205.0)",
+          "oklch(49.3% 0.020 205.0)",
+          "oklch(60.7% 0.020 205.0)",
+          "oklch(72.1% 0.018 205.0)",
+          "oklch(83.6% 0.014 205.0)",
+          "oklch(95.0% 0.008 205.0)"
+        ]
+      },
+      "rail-mist-night": {
+        "role": "neutral",
+        "displayName": "Leiste Nacht",
+        "canonical": "oklch(17.5% 0.016 205)",
+        "description": "Dunkles Thema. Zweite neutrale Ebene: Kopfleiste, Bestellart-Umschalter, momentan aus, Skelett-Zeilen.",
+        "tonalRamp": [
+          "oklch(15.0% 0.007 205.0)",
+          "oklch(26.4% 0.011 205.0)",
+          "oklch(37.9% 0.014 205.0)",
+          "oklch(49.3% 0.016 205.0)",
+          "oklch(60.7% 0.016 205.0)",
+          "oklch(72.1% 0.014 205.0)",
+          "oklch(83.6% 0.011 205.0)",
+          "oklch(95.0% 0.007 205.0)"
+        ]
+      },
+      "ink-night": {
+        "role": "neutral",
+        "displayName": "Tinte Nacht",
+        "canonical": "oklch(94.5% 0.01 195)",
+        "description": "Dunkles Thema. Haupttext; Text auf fluvo-Petrol in beiden Themen. Nie reines Schwarz.",
+        "tonalRamp": [
+          "oklch(15.0% 0.004 195.0)",
+          "oklch(26.4% 0.007 195.0)",
+          "oklch(37.9% 0.009 195.0)",
+          "oklch(49.3% 0.010 195.0)",
+          "oklch(60.7% 0.010 195.0)",
+          "oklch(72.1% 0.009 195.0)",
+          "oklch(83.6% 0.007 195.0)",
+          "oklch(95.0% 0.004 195.0)"
+        ]
+      },
+      "ink-quiet-night": {
+        "role": "neutral",
+        "displayName": "Leise Tinte Nacht",
+        "canonical": "oklch(79% 0.02 195)",
+        "description": "Dunkles Thema. Nebentext, Platzhalter-Beispiele, momentan aus, ca.-Beträge.",
+        "tonalRamp": [
+          "oklch(15.0% 0.008 195.0)",
+          "oklch(26.4% 0.014 195.0)",
+          "oklch(37.9% 0.018 195.0)",
+          "oklch(49.3% 0.020 195.0)",
+          "oklch(60.7% 0.020 195.0)",
+          "oklch(72.1% 0.018 195.0)",
+          "oklch(83.6% 0.014 195.0)",
+          "oklch(95.0% 0.008 195.0)"
+        ]
+      },
+      "ink-faint-night": {
+        "role": "neutral",
+        "displayName": "Blasse Tinte Nacht",
+        "canonical": "oklch(60% 0.016 200)",
+        "description": "Dunkles Thema. Nur deaktivierte Bedienelemente. Trägt nie Information.",
+        "tonalRamp": [
+          "oklch(15.0% 0.007 200.0)",
+          "oklch(26.4% 0.011 200.0)",
+          "oklch(37.9% 0.014 200.0)",
+          "oklch(49.3% 0.016 200.0)",
+          "oklch(60.7% 0.016 200.0)",
+          "oklch(72.1% 0.014 200.0)",
+          "oklch(83.6% 0.011 200.0)",
+          "oklch(95.0% 0.007 200.0)"
+        ]
+      },
+      "hairline-night": {
+        "role": "neutral",
+        "displayName": "Haarlinie Nacht",
+        "canonical": "oklch(34% 0.02 205)",
+        "description": "Dunkles Thema. Rein dekorative Trenner zwischen Listenzeilen.",
+        "tonalRamp": [
+          "oklch(15.0% 0.008 205.0)",
+          "oklch(26.4% 0.014 205.0)",
+          "oklch(37.9% 0.018 205.0)",
+          "oklch(49.3% 0.020 205.0)",
+          "oklch(60.7% 0.020 205.0)",
+          "oklch(72.1% 0.018 205.0)",
+          "oklch(83.6% 0.014 205.0)",
+          "oklch(95.0% 0.008 205.0)"
+        ]
+      },
+      "field-edge-night": {
+        "role": "neutral",
+        "displayName": "Feldkante Nacht",
+        "canonical": "oklch(62% 0.024 200)",
+        "description": "Dunkles Thema. Rahmen von Eingabefeldern, Wahl-Chips, Stepper (UI-Grafik ≥ 3:1).",
+        "tonalRamp": [
+          "oklch(15.0% 0.010 200.0)",
+          "oklch(26.4% 0.017 200.0)",
+          "oklch(37.9% 0.021 200.0)",
+          "oklch(49.3% 0.024 200.0)",
+          "oklch(60.7% 0.024 200.0)",
+          "oklch(72.1% 0.021 200.0)",
+          "oklch(83.6% 0.017 200.0)",
+          "oklch(95.0% 0.010 200.0)"
+        ]
+      },
+      "petrol-deep-night": {
+        "role": "primary",
+        "displayName": "Petrol-Tiefe Nacht",
+        "canonical": "oklch(30% 0.048 203)",
+        "description": "Dunkles Thema. Feld der Aktionsleiste, Petrol als Schrift, Fokusring hell, Kante des Primärknopfs.",
+        "tonalRamp": [
+          "oklch(15.0% 0.020 203.0)",
+          "oklch(26.4% 0.033 203.0)",
+          "oklch(37.9% 0.043 203.0)",
+          "oklch(49.3% 0.047 203.0)",
+          "oklch(60.7% 0.047 203.0)",
+          "oklch(72.1% 0.043 203.0)",
+          "oklch(83.6% 0.033 203.0)",
+          "oklch(95.0% 0.020 203.0)"
+        ]
+      },
+      "petrol-text-night": {
+        "role": "primary",
+        "displayName": "Petrol-Schrift Nacht",
+        "canonical": "oklch(82% 0.09 192)",
+        "description": "Dunkles Thema. Petrol als Schrift, Fokusring und Ziffern der Nummernmarke im dunklen Thema.",
+        "tonalRamp": [
+          "oklch(15.0% 0.029 192.0)",
+          "oklch(26.4% 0.045 192.0)",
+          "oklch(37.9% 0.064 192.0)",
+          "oklch(49.3% 0.085 192.0)",
+          "oklch(60.7% 0.089 192.0)",
+          "oklch(72.1% 0.080 192.0)",
+          "oklch(83.6% 0.063 192.0)",
+          "oklch(95.0% 0.037 192.0)"
+        ]
+      },
+      "petrol-wash-night": {
+        "role": "primary",
+        "displayName": "Petrol-Hauch Nacht",
+        "canonical": "oklch(34% 0.05 198)",
+        "description": "Dunkles Thema. Auswahlfläche und Grund der Nummernmarke, Stammkunden-Hinweis.",
+        "tonalRamp": [
+          "oklch(15.0% 0.020 198.0)",
+          "oklch(26.4% 0.035 198.0)",
+          "oklch(37.9% 0.045 198.0)",
+          "oklch(49.3% 0.049 198.0)",
+          "oklch(60.7% 0.049 198.0)",
+          "oklch(72.1% 0.045 198.0)",
+          "oklch(83.6% 0.035 198.0)",
+          "oklch(95.0% 0.020 198.0)"
+        ]
+      },
+      "band-slate-night": {
+        "role": "utility",
+        "displayName": "Band Nacht",
+        "canonical": "oklch(90% 0.02 230)",
+        "description": "Dunkles Thema. Ausschließlich das Offline-Band (invertiert).",
+        "tonalRamp": [
+          "oklch(15.0% 0.008 230.0)",
+          "oklch(26.4% 0.014 230.0)",
+          "oklch(37.9% 0.018 230.0)",
+          "oklch(49.3% 0.020 230.0)",
+          "oklch(60.7% 0.020 230.0)",
+          "oklch(72.1% 0.018 230.0)",
+          "oklch(83.6% 0.014 230.0)",
+          "oklch(95.0% 0.008 230.0)"
+        ]
+      },
+      "on-band-night": {
+        "role": "utility",
+        "displayName": "Dunkel auf Band Nacht",
+        "canonical": "oklch(22% 0.026 230)",
+        "description": "Dunkles Thema. Schrift im Offline-Band.",
+        "tonalRamp": [
+          "oklch(15.0% 0.011 230.0)",
+          "oklch(26.4% 0.018 230.0)",
+          "oklch(37.9% 0.023 230.0)",
+          "oklch(49.3% 0.026 230.0)",
+          "oklch(60.7% 0.026 230.0)",
+          "oklch(72.1% 0.023 230.0)",
+          "oklch(83.6% 0.018 230.0)",
+          "oklch(95.0% 0.011 230.0)"
+        ]
+      },
+      "on-band-quiet-night": {
+        "role": "utility",
+        "displayName": "Leise auf Band Nacht",
+        "canonical": "oklch(36% 0.03 230)",
+        "description": "Dunkles Thema. Zweite Zeile im Offline-Band.",
+        "tonalRamp": [
+          "oklch(15.0% 0.012 230.0)",
+          "oklch(26.4% 0.021 230.0)",
+          "oklch(37.9% 0.027 230.0)",
+          "oklch(49.3% 0.030 230.0)",
+          "oklch(60.7% 0.030 230.0)",
+          "oklch(72.1% 0.027 230.0)",
+          "oklch(83.6% 0.021 230.0)",
+          "oklch(95.0% 0.012 230.0)"
+        ]
+      },
+      "state-new-night": {
+        "role": "state",
+        "displayName": "Neu-Blau Nacht",
+        "canonical": "oklch(80% 0.09 255)",
+        "description": "Dunkles Thema. Status neu, Info: Schrift- und Symbolfarbe.",
+        "tonalRamp": [
+          "oklch(15.0% 0.037 255.0)",
+          "oklch(26.4% 0.063 255.0)",
+          "oklch(37.9% 0.080 255.0)",
+          "oklch(49.3% 0.089 255.0)",
+          "oklch(60.7% 0.089 255.0)",
+          "oklch(72.1% 0.080 255.0)",
+          "oklch(83.6% 0.063 255.0)",
+          "oklch(95.0% 0.023 255.0)"
+        ]
+      },
+      "state-new-wash-night": {
+        "role": "state",
+        "displayName": "Neu-Blau Hauch Nacht",
+        "canonical": "oklch(31% 0.05 255)",
+        "description": "Dunkles Thema. Status neu, Info: Hauch-Fläche hinter Wort und Symbol.",
+        "tonalRamp": [
+          "oklch(15.0% 0.020 255.0)",
+          "oklch(26.4% 0.035 255.0)",
+          "oklch(37.9% 0.045 255.0)",
+          "oklch(49.3% 0.049 255.0)",
+          "oklch(60.7% 0.049 255.0)",
+          "oklch(72.1% 0.045 255.0)",
+          "oklch(83.6% 0.035 255.0)",
+          "oklch(95.0% 0.020 255.0)"
+        ]
+      },
+      "state-waiting-night": {
+        "role": "state",
+        "displayName": "Warte-Ocker Nacht",
+        "canonical": "oklch(84% 0.11 80)",
+        "description": "Dunkles Thema. Status wartet, Warnung, außerhalb, Annahmestopp: Schrift- und Symbolfarbe.",
+        "tonalRamp": [
+          "oklch(15.0% 0.037 80.0)",
+          "oklch(26.4% 0.057 80.0)",
+          "oklch(37.9% 0.078 80.0)",
+          "oklch(49.3% 0.103 80.0)",
+          "oklch(60.7% 0.109 80.0)",
+          "oklch(72.1% 0.098 80.0)",
+          "oklch(83.6% 0.077 80.0)",
+          "oklch(95.0% 0.045 80.0)"
+        ]
+      },
+      "state-waiting-wash-night": {
+        "role": "state",
+        "displayName": "Warte-Ocker Hauch Nacht",
+        "canonical": "oklch(31% 0.045 70)",
+        "description": "Dunkles Thema. Status wartet, Warnung, außerhalb, Annahmestopp: Hauch-Fläche hinter Wort und Symbol.",
+        "tonalRamp": [
+          "oklch(15.0% 0.018 70.0)",
+          "oklch(26.4% 0.031 70.0)",
+          "oklch(37.9% 0.040 70.0)",
+          "oklch(49.3% 0.044 70.0)",
+          "oklch(60.7% 0.044 70.0)",
+          "oklch(72.1% 0.040 70.0)",
+          "oklch(83.6% 0.031 70.0)",
+          "oklch(95.0% 0.018 70.0)"
+        ]
+      },
+      "state-rejected-night": {
+        "role": "state",
+        "displayName": "Abgelehnt-Rot Nacht",
+        "canonical": "oklch(79% 0.11 25)",
+        "description": "Dunkles Thema. Status abgelehnt, Server-Ablehnung, Feldfehler, zerstörende Aktion: Schrift- und Symbolfarbe.",
+        "tonalRamp": [
+          "oklch(15.0% 0.045 25.0)",
+          "oklch(26.4% 0.077 25.0)",
+          "oklch(37.9% 0.098 25.0)",
+          "oklch(49.3% 0.109 25.0)",
+          "oklch(60.7% 0.109 25.0)",
+          "oklch(72.1% 0.098 25.0)",
+          "oklch(83.6% 0.077 25.0)",
+          "oklch(95.0% 0.025 25.0)"
+        ]
+      },
+      "state-rejected-wash-night": {
+        "role": "state",
+        "displayName": "Abgelehnt-Rot Hauch Nacht",
+        "canonical": "oklch(31% 0.06 25)",
+        "description": "Dunkles Thema. Status abgelehnt, Server-Ablehnung, Feldfehler, zerstörende Aktion: Hauch-Fläche hinter Wort und Symbol.",
+        "tonalRamp": [
+          "oklch(15.0% 0.024 25.0)",
+          "oklch(26.4% 0.042 25.0)",
+          "oklch(37.9% 0.053 25.0)",
+          "oklch(49.3% 0.059 25.0)",
+          "oklch(60.7% 0.059 25.0)",
+          "oklch(72.1% 0.053 25.0)",
+          "oklch(83.6% 0.042 25.0)",
+          "oklch(95.0% 0.024 25.0)"
+        ]
+      },
+      "state-ok-night": {
+        "role": "state",
+        "displayName": "Passt-Grün Nacht",
+        "canonical": "oklch(81% 0.11 150)",
+        "description": "Dunkles Thema. Liefergebiet gefunden, kurze Erfolgsrückmeldung: Schrift- und Symbolfarbe.",
+        "tonalRamp": [
+          "oklch(15.0% 0.045 150.0)",
+          "oklch(26.4% 0.075 150.0)",
+          "oklch(37.9% 0.098 150.0)",
+          "oklch(49.3% 0.109 150.0)",
+          "oklch(60.7% 0.109 150.0)",
+          "oklch(72.1% 0.098 150.0)",
+          "oklch(83.6% 0.077 150.0)",
+          "oklch(95.0% 0.045 150.0)"
+        ]
+      },
+      "state-ok-wash-night": {
+        "role": "state",
+        "displayName": "Passt-Grün Hauch Nacht",
+        "canonical": "oklch(31% 0.045 150)",
+        "description": "Dunkles Thema. Liefergebiet gefunden, kurze Erfolgsrückmeldung: Hauch-Fläche hinter Wort und Symbol.",
+        "tonalRamp": [
+          "oklch(15.0% 0.018 150.0)",
+          "oklch(26.4% 0.031 150.0)",
+          "oklch(37.9% 0.040 150.0)",
+          "oklch(49.3% 0.044 150.0)",
+          "oklch(60.7% 0.044 150.0)",
+          "oklch(72.1% 0.040 150.0)",
+          "oklch(83.6% 0.031 150.0)",
+          "oklch(95.0% 0.018 150.0)"
+        ]
+      },
+      "state-preorder-night": {
+        "role": "state",
+        "displayName": "Vorbestell-Violett Nacht",
+        "canonical": "oklch(80% 0.09 305)",
+        "description": "Dunkles Thema. Status Vorbestellung, Wunschzeit: Schrift- und Symbolfarbe.",
+        "tonalRamp": [
+          "oklch(15.0% 0.037 305.0)",
+          "oklch(26.4% 0.063 305.0)",
+          "oklch(37.9% 0.080 305.0)",
+          "oklch(49.3% 0.089 305.0)",
+          "oklch(60.7% 0.089 305.0)",
+          "oklch(72.1% 0.080 305.0)",
+          "oklch(83.6% 0.063 305.0)",
+          "oklch(95.0% 0.029 305.0)"
+        ]
+      },
+      "state-preorder-wash-night": {
+        "role": "state",
+        "displayName": "Vorbestell-Violett Hauch Nacht",
+        "canonical": "oklch(31% 0.055 305)",
+        "description": "Dunkles Thema. Status Vorbestellung, Wunschzeit: Hauch-Fläche hinter Wort und Symbol.",
+        "tonalRamp": [
+          "oklch(15.0% 0.022 305.0)",
+          "oklch(26.4% 0.038 305.0)",
+          "oklch(37.9% 0.049 305.0)",
+          "oklch(49.3% 0.054 305.0)",
+          "oklch(60.7% 0.054 305.0)",
+          "oklch(72.1% 0.049 305.0)",
+          "oklch(83.6% 0.038 305.0)",
+          "oklch(95.0% 0.022 305.0)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Bildschirmtitel, selten.",
+        "tabletSize": "28 px (ADR 0030, 2026-10-16)"
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Artikelname im Auswahlblatt, Dialogtitel, Abschnittsköpfe.",
+        "tabletSize": "24 px (ADR 0030, 2026-10-16)"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Fließtext, Feldinhalt, Hinweistexte; höchstens 65 Zeichen je Zeile.",
+        "tabletSize": "18 px (ADR 0030, 2026-10-16)"
+      },
+      "body-strong": {
+        "displayName": "Body Strong",
+        "purpose": "Artikelname in der Trefferzeile, Knopfbeschriftung.",
+        "tabletSize": "18 px (ADR 0030, 2026-10-16)"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Feldlabels, Statusmarke; normale Schreibung, keine Versalien.",
+        "tabletSize": "16 px (ADR 0030, 2026-10-16)"
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Größe und Extras unter dem Namen, Zonen-Details.",
+        "tabletSize": "16 px (ADR 0030, 2026-10-16)"
+      },
+      "number": {
+        "displayName": "Number",
+        "purpose": "Ziffern der Nummernmarke, Mono, feste Breite.",
+        "tabletSize": "20 px (ADR 0030, 2026-10-16)"
+      },
+      "amount": {
+        "displayName": "Amount",
+        "purpose": "Zeilenbeträge und Summenblock, Mono, rechtsbündig.",
+        "tabletSize": "18 px (ADR 0030, 2026-10-16)"
+      },
+      "total": {
+        "displayName": "Total",
+        "purpose": "Summe in der Aktionsleiste.",
+        "tabletSize": "32 px (neue Stufe) (ADR 0030, 2026-10-16)"
+      }
+    },
+    "roundedMeta": {
+      "status": {
+        "value": "4px",
+        "purpose": "Statusmarke (nicht interaktiv, fast eckig)."
+      },
+      "mark": {
+        "value": "6px",
+        "purpose": "Nummernmarke, wie das Ziffernfeld der Leuchttafel."
+      },
+      "control": {
+        "value": "8px",
+        "purpose": "Alle Bedienelemente, Ergebnisflächen."
+      },
+      "sheet": {
+        "value": "16px",
+        "purpose": "Obere Ecken des Blatts, Ecken des Dialogs."
+      },
+      "count": {
+        "value": "999px",
+        "purpose": "Nur der Mengenzähler am Warenkorb."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sheet",
+        "value": "0 -4px 16px 0 oklch(22% 0.028 205 / 0.16)",
+        "purpose": "Blatt von unten, helles Thema."
+      },
+      {
+        "name": "dialog",
+        "value": "0 8px 32px 0 oklch(22% 0.028 205 / 0.24)",
+        "purpose": "Dialog, helles Thema."
+      },
+      {
+        "name": "scrim-light",
+        "value": "oklch(22% 0.028 205 / 0.48)",
+        "purpose": "Abdunkelung hinter Blatt und Dialog, hell."
+      },
+      {
+        "name": "scrim-dark",
+        "value": "oklch(21% 0.018 205 / 0.72)",
+        "purpose": "Abdunkelung hinter Blatt und Dialog, dunkel; dort kein Schatten, sondern hellere Fläche und Haarlinie."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-arrive",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Alle Übergänge; exponentielles Ausklingen, nie Federn."
+      },
+      {
+        "name": "duration-press",
+        "value": "100ms",
+        "purpose": "Gedrückt-Rückmeldung."
+      },
+      {
+        "name": "duration-mark",
+        "value": "150ms",
+        "purpose": "Füllen der Nummernmarke beim Hinzufügen (der eine gestaltete Moment)."
+      },
+      {
+        "name": "duration-sheet-in",
+        "value": "240ms",
+        "purpose": "Blatt erscheint."
+      },
+      {
+        "name": "duration-sheet-out",
+        "value": "160ms",
+        "purpose": "Blatt verschwindet (Austritt schneller als Eintritt)."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "100ms opacity/color only",
+        "purpose": "Bei prefers-reduced-motion keine Wege und Skalierungen; Farb- und Deckkraftwechsel mit Bedeutung bleiben."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "base",
+        "value": "360px",
+        "purpose": "Handgerät-Dichte, eine Spalte; gilt unverändert für Küche, Fahrer und kleine Bildschirme. (ADR 0030, 2026-10-16)"
+      },
+      {
+        "name": "wide-phone",
+        "value": "600px",
+        "purpose": "Eine Spalte, Inhalt bis 560 px; Annahme-Tablet im Hochformat (800 px) davon abweichend in voller Breite mit Tablet-Lesestufe. (ADR 0030, 2026-10-16)"
+      },
+      {
+        "name": "two-column",
+        "value": "840px",
+        "purpose": "Annahme-Tablet quer und Rechner: Arbeitsbereich links, Bestellzettel rechts (480 px fest). (ADR 0030, 2026-10-16)"
+      },
+      {
+        "name": "annahme-tablet",
+        "value": "1280px x 800px",
+        "purpose": "Standardgerät der Annahme (Android-Tablet ~11 Zoll quer, Modell offen Q53); Querformat Hauptfall, Hochformat 800 x 1280 möglich. (ADR 0030, 2026-10-16)"
+      },
+      {
+        "name": "desktop",
+        "value": "1200px",
+        "purpose": "Inhaber am Rechner: Inhalt höchstens 1200 px, Seitenleiste; die Annahme nutzt die volle Breite. (ADR 0030, 2026-10-16)"
+      }
+    ],
+    "fontPolicy": {
+      "default": "Atkinson Hyperlegible Next / Atkinson Hyperlegible Mono",
+      "rule": "Jede Stimmung darf eine eigene frei lizenzierte (SIL OFL 1.1 oder Apache-2.0), selbst gehostete Schrift vorschlagen, die nicht auf der Liste überstrapazierter Schriften steht; nach Sirats Wahl gilt die gewählte Schrift als Regel. Im Produktcode ist eine neue Schrift eine neue Abhängigkeit und braucht vorher Sirats Ja. (ADR 0030, 2026-10-16)",
+      "overused": [
+        "Inter",
+        "Roboto",
+        "Fraunces",
+        "Geist",
+        "Plus Jakarta Sans",
+        "Space Grotesk"
+      ]
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Genau einer je Ansicht; in der Aktionsleiste nennt er den nächsten fehlenden Schritt.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Bestellung anlegen</button>",
+      "css": ".ds-btn-primary{font-family: \"Atkinson Hyperlegible Next\", system-ui, sans-serif;font-size:1rem;font-weight:600;line-height:1.5;min-height:56px;padding:0 20px;border:1px solid var(--petrol-deep, #08464B);border-radius:8px;background:var(--fluvo-petrol, #02A7A7);color:var(--ink, #081E21);cursor:pointer;transition:box-shadow 100ms cubic-bezier(0.16,1,0.3,1);} @media (hover:hover){.ds-btn-primary:hover{box-shadow:inset 0 0 0 1px var(--petrol-deep, #08464B);}} .ds-btn-primary:focus-visible{outline: 2px solid var(--petrol-deep, #08464B); outline-offset: 2px;} .ds-btn-primary:active{box-shadow:inset 0 0 0 2px var(--ink, #081E21);} .ds-btn-primary[aria-busy=\"true\"]{cursor:progress;}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Ausweg neben dem Primärknopf, z. B. „Als Abholung weiter“.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Als Abholung weiter</button>",
+      "css": ".ds-btn-secondary{font-family: \"Atkinson Hyperlegible Next\", system-ui, sans-serif;font-size:1rem;font-weight:600;min-height:48px;padding:0 16px;border:1px solid var(--petrol-deep, #08464B);border-radius:8px;background:var(--tile-white, #F9FDFD);color:var(--petrol-deep, #08464B);cursor:pointer;} @media (hover:hover){.ds-btn-secondary:hover{background:var(--petrol-wash, #C7EDED);}} .ds-btn-secondary:focus-visible{outline: 2px solid var(--petrol-deep, #08464B); outline-offset: 2px;} .ds-btn-secondary:active{box-shadow:inset 0 0 0 2px var(--ink, #081E21);}"
+    },
+    {
+      "name": "Number Search",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Suchfeld „Nummer oder Name“, öffnet mit Zifferntastatur; „23“ findet 23, 23a, 23b.",
+      "html": "<div class=\"ds-search\" role=\"search\"><label class=\"ds-search-label\" for=\"ds-q\">Nummer oder Name</label><div class=\"ds-search-box\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M16 16l4 4\"/></svg><input id=\"ds-q\" class=\"ds-search-input\" inputmode=\"numeric\" placeholder=\"z. B. 23\" autocomplete=\"off\"></div></div>",
+      "css": ".ds-search{font-family: \"Atkinson Hyperlegible Next\", system-ui, sans-serif;} .ds-search-label{display:block;font-size:0.875rem;font-weight:600;letter-spacing:0.01em;color:var(--ink, #081E21);margin-bottom:8px;} .ds-search-box{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 12px;border:1px solid var(--field-edge, #66787B);border-radius:8px;background:var(--tile-white, #F9FDFD);color:var(--ink-quiet, #415456);} .ds-search-box:focus-within{border:2px solid var(--petrol-deep, #08464B);padding:0 11px;} .ds-search-input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:1rem;color:var(--ink, #081E21);} .ds-search-input::placeholder{color:var(--ink-quiet, #415456);}"
+    },
+    {
+      "name": "Item Row with Number Mark",
+      "kind": "custom",
+      "refersTo": "item-row",
+      "description": "Signatur: Trefferzeile mit Nummernmarke links; liegt der Artikel im Korb, füllt sich die Marke mit fluvo-Petrol und zeigt die Menge.",
+      "html": "<ul class=\"ds-items\"><li><button class=\"ds-item\" type=\"button\"><span class=\"ds-mark\">23</span><span class=\"ds-item-text\"><span class=\"ds-item-name\">Pizza Beispiel</span><span class=\"ds-item-meta\">klein · groß</span></span><span class=\"ds-item-price\">ab 8,50 €</span><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg></button></li><li><button class=\"ds-item\" type=\"button\"><span class=\"ds-mark ds-mark-in-cart\">23a<small>2 ×</small></span><span class=\"ds-item-text\"><span class=\"ds-item-name\">Pizza Beispiel scharf</span><span class=\"ds-item-meta\">2 im Warenkorb</span></span><span class=\"ds-item-price\">ab 9,00 €</span><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg></button></li></ul>",
+      "css": ".ds-items{list-style:none;margin:0;padding:0;font-family: \"Atkinson Hyperlegible Next\", system-ui, sans-serif;} .ds-item{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:12px 16px;border:0;border-bottom:1px solid var(--hairline, #CCD9D9);background:var(--tile-white, #F9FDFD);color:var(--ink, #081E21);text-align:left;font:inherit;cursor:pointer;} .ds-item:focus-visible{outline: 2px solid var(--petrol-deep, #08464B); outline-offset: 2px;} .ds-item:active{box-shadow:inset 0 0 0 2px var(--ink, #081E21);} .ds-mark{font-family: \"Atkinson Hyperlegible Mono\", ui-monospace, monospace;flex:none;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;width:56px;height:48px;padding:0 8px;box-sizing:border-box;border-radius:6px;background:var(--petrol-wash, #C7EDED);color:var(--petrol-deep, #08464B);font-size:1.125rem;font-weight:700;line-height:1;transition:background-color 150ms cubic-bezier(0.16,1,0.3,1),color 150ms cubic-bezier(0.16,1,0.3,1);} .ds-mark small{font-size:0.875rem;font-weight:500;margin-top:2px;} .ds-mark-in-cart{background:var(--fluvo-petrol, #02A7A7);color:var(--ink, #081E21);} .ds-item-text{flex:1;min-width:0;display:flex;flex-direction:column;} .ds-item-name{font-size:1rem;font-weight:600;line-height:1.3;} .ds-item-meta{font-size:0.875rem;color:var(--ink-quiet, #415456);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .ds-item-price{font-family: \"Atkinson Hyperlegible Mono\", ui-monospace, monospace;font-size:1rem;font-weight:500;white-space:nowrap;} @media (prefers-reduced-motion:reduce){.ds-mark{transition:none;}}"
+    },
+    {
+      "name": "Choice Chip",
+      "kind": "chip",
+      "refersTo": "choice-chip",
+      "description": "Wahl für Größe, Zeitraster und „Adresse merken?“; gewählt mit Petrol-Hauch, 2-px-Kante und Häkchen.",
+      "html": "<div class=\"ds-chips\" role=\"radiogroup\" aria-label=\"Größe\"><button class=\"ds-chip\" role=\"radio\" aria-checked=\"false\" type=\"button\">klein 8,50 €</button><button class=\"ds-chip\" role=\"radio\" aria-checked=\"true\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>groß 11,50 €</button></div>",
+      "css": ".ds-chips{display:flex;flex-wrap:wrap;gap:8px;font-family: \"Atkinson Hyperlegible Next\", system-ui, sans-serif;} .ds-chip{display:inline-flex;align-items:center;gap:6px;min-height:48px;padding:0 16px;border:1px solid var(--field-edge, #66787B);border-radius:8px;background:var(--tile-white, #F9FDFD);color:var(--ink, #081E21);font:inherit;font-size:1rem;font-weight:600;cursor:pointer;} .ds-chip[aria-checked=\"true\"]{border:2px solid var(--petrol-deep, #08464B);padding:0 15px;background:var(--petrol-wash, #C7EDED);color:var(--petrol-deep, #08464B);} .ds-chip:focus-visible{outline: 2px solid var(--petrol-deep, #08464B); outline-offset: 2px;} .ds-chip:active{box-shadow:inset 0 0 0 2px var(--ink, #081E21);}"
+    },
+    {
+      "name": "Delivery Area Result",
+      "kind": "custom",
+      "refersTo": "zone-result-outside",
+      "description": "Ergebnis unter der Adresse: gefunden / außerhalb mit Ausweg / prüft / offline; hier „außerhalb“.",
+      "html": "<div class=\"ds-zone ds-zone-outside\" role=\"status\"><span class=\"ds-zone-icon\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 4l9 16H3z\"/><path d=\"M12 10v4M12 17v.5\"/></svg></span><div class=\"ds-zone-body\"><p class=\"ds-zone-title\">Außerhalb des Liefergebiets.</p><p class=\"ds-zone-text\">Trotzdem liefern ist eine Ausnahme und wird protokolliert.</p><div class=\"ds-zone-actions\"><button class=\"ds-zone-btn ds-zone-btn-sec\" type=\"button\">Als Abholung weiter</button><button class=\"ds-zone-btn ds-zone-btn-quiet\" type=\"button\">Trotzdem liefern</button></div></div></div><div class=\"ds-zone ds-zone-found\" role=\"status\"><span class=\"ds-zone-icon\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12.5l2.5 2.5L16 9.5\"/></svg></span><div class=\"ds-zone-body\"><p class=\"ds-zone-title\">Zone 2</p><p class=\"ds-zone-text\">Lieferzeit 30 Min · Liefergebühr 2,50 € · Mindestbestellwert 15,00 €</p></div></div>",
+      "css": ".ds-zone{font-family: \"Atkinson Hyperlegible Next\", system-ui, sans-serif;display:flex;gap:12px;padding:12px 16px;border-radius:8px;color:var(--ink, #081E21);margin-bottom:8px;} .ds-zone p{margin:0;} .ds-zone-outside{background:var(--state-waiting-wash, #FCEBC7);} .ds-zone-outside .ds-zone-icon,.ds-zone-outside .ds-zone-title{color:var(--state-waiting, #804D0C);} .ds-zone-found{background:var(--state-ok-wash, #DDF4E1);} .ds-zone-found .ds-zone-icon,.ds-zone-found .ds-zone-title{color:var(--state-ok, #196632);} .ds-zone-title{font-weight:600;font-size:1rem;} .ds-zone-text{font-size:1rem;line-height:1.5;} .ds-zone-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;} .ds-zone-btn{min-height:48px;padding:0 16px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;} .ds-zone-btn-sec{border:1px solid var(--petrol-deep, #08464B);background:var(--tile-white, #F9FDFD);color:var(--petrol-deep, #08464B);} .ds-zone-btn-quiet{border:0;background:transparent;color:var(--petrol-deep, #08464B);text-decoration:underline;text-underline-offset:3px;} .ds-zone-btn:focus-visible{outline: 2px solid var(--petrol-deep, #08464B); outline-offset: 2px;}"
+    },
+    {
+      "name": "Offline Band",
+      "kind": "custom",
+      "refersTo": "offline-band",
+      "description": "Die einzige invertierte Fläche; bleibt sichtbar, solange keine Verbindung besteht, und nennt wartende Aktionen.",
+      "html": "<div class=\"ds-offline\" role=\"region\" aria-label=\"Verbindung\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 18h10a4 4 0 0 0 .8-7.9A6 6 0 0 0 6.3 9 4.5 4.5 0 0 0 7 18z\"/><path d=\"M4 4l16 16\"/></svg><span><strong>Offline · 3 Aktionen warten</strong><small>Werden gesendet, sobald das Netz zurück ist.</small></span></div>",
+      "css": ".ds-offline{font-family: \"Atkinson Hyperlegible Next\", system-ui, sans-serif;display:flex;align-items:center;gap:12px;min-height:48px;padding:12px 16px;box-sizing:border-box;background:var(--band-slate, #192931);color:var(--on-band, #EBF3F7);} .ds-offline strong{display:block;font-weight:600;font-size:1rem;} .ds-offline small{display:block;font-size:0.875rem;color:var(--on-band-quiet, #B8CFDB);}"
+    },
+    {
+      "name": "Status Mark",
+      "kind": "chip",
+      "refersTo": "status-mark-waiting",
+      "description": "Nicht antippbar; Farbe + Symbol + Wort für neu, wartet, abgelehnt, storniert, Vorbestellung.",
+      "html": "<span class=\"ds-status ds-status-waiting\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9\"/></svg>wartet</span>",
+      "css": ".ds-status{font-family: \"Atkinson Hyperlegible Next\", system-ui, sans-serif;display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:4px 8px;box-sizing:border-box;border-radius:4px;font-size:0.875rem;font-weight:600;letter-spacing:0.01em;} .ds-status-waiting{background:var(--state-waiting-wash, #FCEBC7);color:var(--state-waiting, #804D0C);}"
+    },
+    {
+      "name": "Action Bar",
+      "kind": "nav",
+      "refersTo": "action-bar",
+      "description": "Festes Petrol-Feld unten: Artikelzahl und Summe vom Server links, Primärknopf mit dem nächsten Schritt rechts.",
+      "html": "<div class=\"ds-actionbar\" role=\"region\" aria-label=\"Bestellung abschließen\"><button class=\"ds-actionbar-sum\" type=\"button\" aria-label=\"Warenkorb öffnen, 3 Artikel, 23,50 Euro\"><small>3 Artikel</small><span>23,50 €</span></button><button class=\"ds-actionbar-go\" type=\"button\">Weiter: Kunde</button></div>",
+      "css": ".ds-actionbar{font-family: \"Atkinson Hyperlegible Next\", system-ui, sans-serif;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:72px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));box-sizing:border-box;background:var(--petrol-deep, #08464B);color:var(--on-petrol-deep, #ECF8F7);} .ds-actionbar-sum{display:flex;flex-direction:column;align-items:flex-start;min-height:48px;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;} .ds-actionbar-sum small{font-size:0.875rem;color:var(--on-petrol-deep-quiet, #B4DAD9);} .ds-actionbar-sum span{font-family: \"Atkinson Hyperlegible Mono\", ui-monospace, monospace;font-size:1.75rem;font-weight:700;line-height:1.1;} .ds-actionbar-go{min-height:56px;padding:0 20px;border:1px solid var(--petrol-deep, #08464B);border-radius:8px;background:var(--fluvo-petrol, #02A7A7);color:var(--ink, #081E21);font:inherit;font-size:1rem;font-weight:600;cursor:pointer;} .ds-actionbar-sum:focus-visible,.ds-actionbar-go:focus-visible{outline: 2px solid var(--on-petrol-deep, #ECF8F7); outline-offset: 2px;} .ds-actionbar-go:active{box-shadow:inset 0 0 0 2px var(--ink, #081E21);}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Die Leuchttafel über dem Tresen",
+    "overview": "In jedem kleinen Liefer-Restaurant hängt sie: die beleuchtete Speisekarten-Tafel mit den großen Nummern, die Gäste und Personal gleichermaßen lesen. Am Tresen wird in Nummern gesprochen („zweimal die 23a, einmal 41 groß\"). Dieses System nimmt von der Tafel genau vier Dinge und sonst nichts: eine sehr gut lesbare Schrift, deren Ziffern als Daten gesetzt sind; eine ruhige, aus dem Markenpetrol getönte Palette mit einem festen Petrol-Feld unten; die Dichte eines Tresens (wenige, große, eindeutige Dinge); und eine Signatur, die **Nummernmarke**. Layout, Navigation und Bedienelemente kommen nicht aus der Tafel, sondern sind die bekannten Standards von Web und Android: Knöpfe, Felder, Umschalter, Listen, Blätter von unten.\n\nDie Persönlichkeit ist ruhig, griffig und zahlenfest. Ruhig heißt hier nicht grau: Farbe arbeitet. Der Grund ist leicht petrolgetönt, die Aktionsleiste unten ist ein ganzes Feld in Petrol-Tiefe, das die Summe vom Server trägt, Auswahl ist Petrol-Hauch, und jeder Zustand hat eine eigene Farbe, die nie allein steht. Die Dichte ist „Tresen-Dichte\": eine Spalte auf dem Handgerät, Tippziele von 48 px, der Hauptknopf 56 px, eine Sache nach der anderen. Auf dem Annahme-Tablet (Standardgerät der Annahme, ~11 Zoll quer, ≈ 1280 × 800 CSS-px) stehen die Bereiche nebeneinander und die Schrift ist eine Stufe größer; das Handgerät bleibt die Dichte für Küche, Fahrer und kleine Bildschirme (ADR 0030, 2026-10-16).\n\nBestätigte Ablehnungen: kein Kostüm aus dem Werkzeug des Tresens (kein Durchschlag-Zettel als Hintergrund, kein Thermobon-Streifen als Warenkorb, kein Kassen-Tastenfeld), kein Creme-Grund, kein Neon auf Schwarz, keine Karten in Karten, keine Kicker über Überschriften.",
+    "keyCharacteristics": [
+      "Nummern zuerst: Suche, Trefferzeile, Warenkorbzeile und Bon-Vorschau zeigen dieselbe Nummernmarke.",
+      "Ein festes Farbfeld: die Aktionsleiste in Petrol-Tiefe mit Server-Summe und dem Knopf für den nächsten Schritt.",
+      "Marken-Petrol `#02A7A7` nur als Füllung, nie als Schrift.",
+      "Eine Schriftfamilie in zwei Schnitten: Atkinson Hyperlegible Next für Text, Atkinson Hyperlegible Mono nur für Nummern, Beträge und Uhrzeiten. Das ist der Ausgangswert; jede Stimmung darf eine eigene frei lizenzierte Schrift vorschlagen, nach Sirats Wahl gilt die gewählte (ADR 0030, 2026-10-16).",
+      "Flach in Ruhe; Schatten nur für Blatt und Dialog.",
+      "Jeder Zustand: Farbe, Text und Symbol; Offline ist ein invertiertes Band, das nie verschwindet, solange es gilt.",
+      "Hell ist der Ausgangspunkt der Annahme (helle Tresenbeleuchtung), dunkel ist vollwertig komponiert, nicht invertiert."
+    ],
+    "rules": [
+      {
+        "name": "The Petrol Is a Fill Rule",
+        "body": "Marken-Petrol `#02A7A7` ist eine Füllung mit Tafel-Tinte darauf, nie eine Schrift- oder Linienfarbe. Wer Petrol als Text braucht, nimmt Petrol-Tiefe (hell) oder Petrol-Schrift Nacht (dunkel).",
+        "section": "colors"
+      },
+      {
+        "name": "The Night Remap Rule",
+        "body": "Das dunkle Thema ist eine Neuzuordnung der Rollen auf die `-night`-Geschwister, keine Invertierung. Flächen werden nach oben heller (Leiste 17,5 %, Grund 21 %, Kachel 26 % L), Zustandsfarben werden zu hellen Schriften auf dunklem Hauch. Tafel-Tinte auf fluvo-Petrol bleibt in beiden Themen gleich.",
+        "section": "colors"
+      },
+      {
+        "name": "The Inverted Band Rule",
+        "body": "Nur das Offline-Band ist invertiert. Keine andere Fläche darf Band-Schiefer benutzen, damit „offline\" auf einen Blick erkannt wird.",
+        "section": "colors"
+      },
+      {
+        "name": "The State Triplet Rule",
+        "body": "Kein Zustand nur über Farbe: Farbe, Wort und Symbol erscheinen immer zusammen, auch in der Statusmarke, im Liefergebiet-Ergebnis und im Band.",
+        "section": "colors"
+      },
+      {
+        "name": "The Scene Picks the Theme Rule",
+        "body": "Annahme- und Küchengeräte starten hell, unabhängig vom Kategorie-Reflex „Profi-Werkzeug = dunkel\". Der Inhaber-Bereich folgt dem System.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numbers Are Data Rule",
+        "body": "Artikelnummern, Beträge und Uhrzeiten stehen im Mono-Schnitt, alles andere nie. Mono ist hier Messwert, kein Technik-Kostüm. Wählt eine Stimmung eine Schrift ohne Mono-Schnitt, stehen diese Werte in ihren Ziffern mit fester Breite (`tabular-nums`) (ADR 0030, 2026-10-16).",
+        "section": "typography"
+      },
+      {
+        "name": "The Fixed Scale Rule",
+        "body": "Sieben Stufen (14, 16, 18, 20, 24, 28, 32 px; Stufe 32 nur für Total in der Tablet-Lesestufe, ADR 0030, 2026-10-16), feste rem-Werte, kein `clamp()`. Nichts unter 14 px auf dem Handgerät, nichts unter 16 px auf dem Annahme-Tablet; Eingabefelder nie unter 16 px.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mood Picks the Font Rule",
+        "body": "Atkinson Hyperlegible Next/Mono ist der Ausgangswert. Jede Stimmung darf eine eigene frei lizenzierte (SIL OFL oder Apache-2.0), selbst gehostete Schrift vorschlagen, die nicht auf der Liste überstrapazierter Schriften steht; nach Sirats Wahl gilt die gewählte Schrift als Regel. Im Produktcode bleibt eine neue Schrift eine Rückfrage an Sirat (ADR 0030, 2026-10-16).",
+        "section": "typography"
+      },
+      {
+        "name": "The Night Air Rule",
+        "body": "Im dunklen Thema bekommt Fließtext 0,05 mehr Zeilenhöhe (1,55) und 0,01em Laufweite; die Schnitte bleiben gleich.",
+        "section": "typography"
+      },
+      {
+        "name": "The Thumb Owns the Bottom Rule",
+        "body": "Die Hauptaktion liegt immer unten in der Aktionsleiste, nie oben rechts. Auf dem Handgerät ist das der Daumenbereich, auf dem Annahme-Tablet die Ecke unten rechts im Bestellzettel, die die freie Hand ohne Suchen trifft (ADR 0030, 2026-10-16). Oben liegt nur, was einmal je Bestellung gewählt wird (Bestellart).",
+        "section": "layout"
+      },
+      {
+        "name": "The Ticket Stays Rule",
+        "body": "Auf dem Annahme-Tablet bleibt der Bestellzettel (Warenkorb, Summe, Aktionsleiste) immer sichtbar; gewechselt wird nur der Arbeitsbereich links. Einzige Ausnahme ist das Seitenpanel der Artikel-Auswahl, das ihn für einen Moment überdeckt (ADR 0030, 2026-10-16).",
+        "section": "layout"
+      },
+      {
+        "name": "The One Thing at a Time Rule",
+        "body": "Je Entscheidungspunkt höchstens vier sichtbare Optionen auf einmal (Bestellart: drei; Größe: meist zwei bis vier; Zeitraster: die vier nächsten Werte plus „Mehr Zeiten\"). Was mehr ist, kommt gestaffelt.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Zeilen, Felder, Knöpfe und Bänder haben keinen Schatten. Tiefe bedeutet immer: Hier liegt etwas über der Arbeit und will eine Entscheidung.",
+        "section": "elevation"
+      },
+      {
+        "name": "The One Marker Rule",
+        "body": "Dieselbe Nummer sieht überall gleich aus: in der Suche, in der Trefferzeile, im Warenkorb, auf dem Bildschirm der Küche. Wer eine Nummer anders setzt, hat einen Fehler gemacht.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "**Do** setze Artikelnummern, Beträge und Uhrzeiten im Mono-Schnitt und richte Beträge rechtsbündig aus.",
+      "**Do** halte jedes Tippziel bei mindestens 48 × 48 px, den Primärknopf bei 56 px Höhe, und lass zwischen Zielen mindestens 8 px.",
+      "**Do** zeige jeden Zustand mit Farbe, Wort und Symbol (The State Triplet Rule).",
+      "**Do** schreibe „ca.\" vor jeden Betrag, der nicht frisch vom Server kommt, und nenne im Offline-Band die Zahl der wartenden Aktionen („Offline · 3 Aktionen warten\").",
+      "**Do** beschrifte Knöpfe mit Verb und Objekt („Bestellung anlegen\", „Als Abholung weiter\", „Trotzdem liefern\").",
+      "**Do** halte Eingaben nach einer Ablehnung durch den Server vollständig fest und sag, was abgelehnt wurde und was jetzt geht.",
+      "**Do** komponiere das dunkle Thema über die `-night`-Rollen und prüfe jede neue Farbkombination mit dem Kontrastskript.",
+      "**Do** verwende Skelett-Zeilen in Leisten-Nebel beim Laden der Speisekarte, keine Kreisel mitten im Inhalt.",
+      "**Do** zeige auf dem Annahme-Tablet Arbeitsbereich und Bestellzettel nebeneinander, in der Tablet-Lesestufe, und prüfe jede Ansicht mit offener Bildschirmtastatur (ADR 0030, 2026-10-16)."
+    ],
+    "donts": [
+      "**Don't** benutze fluvo-Petrol `#02A7A7` als Schrift- oder Linienfarbe auf hellem Grund.",
+      "**Don't** baue den Durchschlag-Zettel, den Thermobon oder ein Kassen-Tastenfeld als Oberfläche nach.",
+      "**Don't** lege Karten in Karten oder baue die Speisekarte als Raster gleich großer Kacheln mit Bild, Überschrift und Text.",
+      "**Don't** setze Kicker, Versalien-Labels oder Abschnittsnummern über Überschriften.",
+      "**Don't** benutze farbige Seitenränder über 1 px an Zeilen, Bändern oder Hinweisen.",
+      "**Don't** benutze Emojis oder Unicode-Zeichen als Symbole; Symbole sind eigene SVG mit 2 px Strich auf 24-px-Raster.",
+      "**Don't** deaktiviere den Primärknopf der Aktionsleiste stumm; er sagt, was fehlt, und springt dorthin.",
+      "**Don't** öffne einen Dialog, wo ein Band, ein Blatt oder eine Rückgängig-Möglichkeit reicht.",
+      "**Don't** benutze `#000000` oder `#FFFFFF`, Glas-Effekte, Verläufe, Leuchtränder oder harte Versatzschatten.",
+      "**Don't** zeige einen Betrag, der nicht vom Server bestätigt ist, ohne „ca.\"; eine Offline-Vorschau ist nie der verbindliche Betrag und landet nie auf dem Bon.",
+      "**Don't** strecke das Handy-Layout auf 1280 px und lege kein Eingabefeld dorthin, wo die Bildschirmtastatur es verdeckt (ADR 0030, 2026-10-16).",
+      "**Don't** benutze eine Schrift von der Liste überstrapazierter Schriften oder eine, die von einem fremden Server geladen wird (ADR 0030, 2026-10-16)."
+    ]
+  }
+}

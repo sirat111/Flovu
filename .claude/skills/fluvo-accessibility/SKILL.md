@@ -14,7 +14,7 @@ Maßstab ist **WCAG 2.2 Level AA** — für die Restaurant-Website (Skill `fluvo
 | Grundsatz | Bedeutet bei fluvo |
 |---|---|
 | **Wahrnehmbar** | Text 4,5:1 Kontrast, große Schrift und Bedienelemente 3:1; Zustände nie nur durch Farbe; Alternativtexte für Symbole; Layout überlebt 200 % Zoom und Textvergrößerung |
-| **Bedienbar** | alles per Tastatur erreichbar, sichtbarer Fokus; Tippziele mind. 24 × 24 px (WCAG 2.5.8) — fluvo-Vorgabe **48 px** (Skill `fluvo-offline-pwa`); kein Wischen oder Ziehen ohne Tipp-Alternative; keine Tastaturfalle |
+| **Bedienbar** | alles per Tastatur erreichbar, sichtbarer Fokus; Tippziele mind. 24 × 24 px (WCAG 2.5.8) — fluvo-Vorgabe **52 px**, in Bestellzeilen mind. **44 px** (Design-System „Fokus“, Skill `fluvo-design-system`); kein Wischen oder Ziehen ohne Tipp-Alternative; keine Tastaturfalle |
 | **Verständlich** | gleiche Elemente an gleicher Stelle; Fehlertexte sagen, was zu tun ist; nichts zweimal abfragen, was schon eingegeben wurde |
 | **Robust** | natives HTML vor ARIA; Name, Rolle, Wert für jedes Bedienelement; Statusmeldungen als Live-Region |
 
@@ -79,7 +79,6 @@ Testdaten sind erfunden (Rufnummern `+49 30 23125 xxx`); keine Personendaten in 
 
 ## Verwandt
 
-- `fluvo-ui-design` — Design-Richtung je Oberfläche
-- `fluvo-design-system` — Kontrast-Tokens hell/dunkel
+- `fluvo-design-system` — Design-System „Fokus“: Kontrastpaare hell/dunkel (`docs/konzept/oberflaechen/design-system/pruefung/kontrast.mjs`), Tippziele, Fokus-Umriss
 - `fluvo-compliance` — Website-Pflichten (WCAG, LMIV, Button-Lösung)
 - Agent `a11y-architect` (Wächter), `react-reviewer` (Grundcheck im Code-Review)

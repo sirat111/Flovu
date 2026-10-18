@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-16 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-18 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -49,6 +49,8 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 
 **Ergänzung 2026-10-16 (Gespräch Sirat/Jarvis):** Produktentscheidung neu offen — **Kassiert fluvo im Pilot bei Abholung/Mitnehmen** (so gebaut: `recordCollection`, Schicht-Abschluss, Tagesabschluss; Stand 2026-09-22) **oder nur die bestehende Kasse des Piloten** (fluvo nimmt dann nur auf und druckt den Bon)? Mit Kassieren in fluvo ist fluvo für diesen Teil sehr wahrscheinlich ein Kassensystem mit TSE-Pflicht; ohne entfällt die TSE voraussichtlich, aber Abhol-Bestellungen würden doppelt erfasst. Frage an die Steuerberaterin: **Ist fluvo ohne Kassierfunktion (nur Bestellaufnahme + Bon) ein elektronisches Aufzeichnungssystem nach § 146a AO, und welche GoBD-Pflichten bleiben für die Bestelldaten?** Sirat entscheidet zusammen mit der Antwort vor Pilotstart. Gebautes bleibt; der Kassier-Schritt wäre je Restaurant abschaltbar.
 
+**Ergänzung 2026-10-18 ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)):** Die **Produktfrage ist entschieden — fluvo kassiert vorerst nirgends.** Keine Zahlung in fluvo (auch nicht bei Abholung/Mitnehmen); bezahlt wird an der Kasse des Restaurants, außerhalb von fluvo. Damit ist die seit dem 2026-10-16 offene Produktentscheidung beantwortet (kein Kassieren); Kassier-/Schicht-/Abschluss-Routen werden stillgelegt (AP-040), Code und Migrationen bleiben. **Weiterhin offen an die Steuerberaterin, vor Pilotstart:** Ist fluvo **ohne Kassierfunktion** (nur Bestellaufnahme + Bon + Übergabe-Status) ein elektronisches Aufzeichnungssystem nach **§ 146a AO** mit **TSE-Pflicht**, und welche **GoBD-Pflichten** bleiben für Bons und Bestellsummen? Die Teilfragen aus 2026-09-22 (Barzahlung neben TSE-Kasse) und 2026-10-12 (`collected_*`/TSE-Zeitpunkt) sind für den Piloten **gegenstandslos**, solange nicht kassiert wird — sie leben wieder auf, falls das Kassieren zurückkommt.
+
 **Wer:** **eigene** Steuerberaterin von fluvo (nicht die des Piloten — Pilot hat keine), **vor Pilotstart**. Sirat beauftragt/leitet weiter.
 
 ### Q3 · Storno und Teilstorno nach Signatur bzw. nach Lieferung
@@ -57,6 +59,7 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Ergänzung 2026-09-22 (ADR 0009):** Der Satz „die Küche bekommt einen deutlich gekennzeichneten **Storno-Bon**" ist **überholt.** Bei einem Storno wird **kein Bon** gedruckt; stattdessen erscheint an der **Annahme** ein Hinweis/eine Anzeige, die Küche wird wie heute per Zuruf informiert. Der **Storno-Grund** ist bei **jedem** Storno Pflicht — unabhängig vom Zustand und davon, wer storniert (nicht nur „kurze Auswahl beim Storno"). Risiko: Küche kocht ohne gedruckten Beleg weiter → nicht übersehbarer Hinweis an der Annahme + festgelegter Ausnahmeablauf (FA-06/FA-11).
 **Ergänzung 2026-10-08 (AP-022):** AP-022 baut **nur die Rechte-/Zustandsseite** des Storno (und von `ended_unpaid`): Übergangstabelle, Storno-Recht am Merkmal „bezahlt" (`payment_recorded`), Storno aus Endzustand nur Inhaber bis Tagesabschluss, Pflichtgrund als Kategorie. Die **fiskalische** Seite (bis zu welchem Zustand zulässig, TSE/Signatur, Erstattung bezahlter Online-Bestellungen, Teilstorno, DSFinV-K) bleibt **unverändert offen** — AP-022 nimmt sie nicht vorweg: „Zahlung erfasst" ist nur ein Funktionsparameter, nicht persistiert (kein `paid_at`, kein `order.paid`); die Tabelle `business_day_closings` wird nur **gelesen**.
 **Ergänzung 2026-10-08 (AP-023):** AP-023 (`amendOrder`) **lehnt jede Änderung nach erfasster Zahlung ab** (nur `received` + unbezahlt, reine Regel `mayAmend`) — eine inhaltliche Korrektur läuft dann nur über Storno (nur Inhaber) + Neuanlage (K3-T25, FA-11-T31). Das nimmt die **fiskalische** Frage **nicht** vorweg: „Zahlung erfasst" bleibt nur ein Funktionsparameter (`payment_recorded`), nichts persistiert; **beide Antworten bleiben möglich** — ob Änderung/Teilstorno nach Zahlung künftig zulässig wird, entscheidet die Steuerberaterin.
+**Ergänzung 2026-10-18 ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)):** fluvo kassiert im Piloten nicht — es wird **keine Zahlung erfasst**. Der Zweig „Storno nur durch den Inhaber **nach erfasster Zahlung**" wird im Piloten damit nicht mehr ausgelöst (es gibt kein bezahltes Mitnehmen mehr). **Unberührt** bleibt die zahlungsunabhängige Grenze „Storno aus einem Endzustand (`delivered`/`handed_over`) nur durch den Inhaber, nur bis zum Tagesabschluss des Fälligkeitstags" (FA-11/K3). Die **fiskalische** Seite (Storno, Teilstorno, `ended_unpaid`) bleibt unverändert offen.
 **Wer:** Sirat (Ablauf, für den Rechte-Teil erledigt) + Steuerberaterin (fiskalisch) — **eigene** Steuerberaterin von fluvo, da der Pilot keine hat (siehe Q2, Ergänzung 2026-10-06).
 
 ### Q4 · Eskalation, wenn niemand abnimmt
@@ -130,6 +133,7 @@ Die Fragen Q13–Q18 stammen aus der Konzeptarbeit K1 (AP-003) vom 2026-09-18; Q
 **Warum wichtig:** Das Briefing kennt als Zahlarten Bar/Karte/Storno; der Papier-Gutschein des Restaurants fehlt dort. In K1 bestätigt: Gutschein ist eine kleine Zahlart beim Kassieren, und eine Bestellung kann **zwei** Zahlarten haben (Gutscheinbetrag + Rest bar, Runde 8). In den Kassensturz des Fahrers geht nur der bar kassierte Teil ein; den Gutschein gibt der Fahrer ab. Offen: fiskalische Behandlung des Gutscheins und ob eine Nummer/Entwertung nötig ist oder „Gutschein über X €" reicht.
 **Ergänzung 2026-09-21 (ADR 0008):** Für **Lieferungen im ersten Piloten gegenstandslos** — dort erfasst fluvo weder Bar-Eingang noch Zahlart (Tür-Bargeld läuft wie heute auf Papier, Fahrer-Teil kommt später). Für den **Tresen** (Abholung, Mitnehmen, Hier essen) bleibt der Gutschein als Zahlart relevant, dort wird im System kassiert.
 **Beide Wege offen halten:** Zahlung an einer Bestellung als Liste von Teilzahlungen je Zahlart, nicht als eine feste Zahlart.
+**Ergänzung 2026-10-18 ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)):** Die **Gutschein-Einlösung entfällt im Piloten** — fluvo kassiert nicht, also gibt es keinen Gutschein-Fakt (FA-15 4a/4b, Gutschein-Zeile im Abschluss FA-16 entfallen). Die Frage (fiskalische Behandlung, Nummer/Entwertung) bleibt für den Fall offen, dass das Kassieren zurückkommt; für den Piloten ist sie ruhend.
 **Wer:** fiskalische Behandlung → Steuerberaterin. (Der **kundengebundene** Gutschein im System ist eine eigene, spätere Funktion — von Sirat auf später verschoben, Runde 10, nicht im Piloten-Schnitt.)
 
 ### Q15 · KI außerhalb der Öffnungszeit vs. Rufumleitung
@@ -330,11 +334,12 @@ Q52 ist in AP-026 (Scheibe 9, Phasen 4/5, 2026-10-13) als **Folgeaufgabe** entst
 Q53 ist in AP-028 (Design-Framework, 2026-10-13) entstanden — ein offener Punkt, keine Entscheidung.
 
 ### Q53 · Pilot-Handgerät: Modell, Bildschirmdiagonale, Auflösung
-**Warum wichtig:** Die Touch-Dichte des Design-Frameworks (AP-028) ist auf **360 px** Mindestbreite und **≥ 48 px** Tippziele ausgelegt, die Kachelhöhe auf `tile-touch` 72. Ein sehr kleines oder sehr grobes Display des Pilot-Handgeräts kann Kachelhöhe und Zeilenhöhe verschieben — erst mit dem realen Gerät prüfbar. Das Gerät bestimmt zugleich den Druckweg (AP-002: Android-Handgerät mit eingebautem 58-mm-Drucker).
-**Beide Wege offen halten:** Touch-Dichte über Tokens (`data-density`) führen, nicht je Screen verdrahten; am realen Gerät nachjustieren.
+**Warum wichtig:** Das Design-System „Fokus“ (ADR 0032) ist auf Tablet quer **1280 × 800** als Hauptfall ausgelegt, mit 800 und 360 px als weiteren Breiten und Tippzielen von 52 px (in Bestellzeilen 44 px). Ein abweichendes Display kann Lesbarkeit und Zeilenhöhe verschieben — erst mit dem realen Gerät prüfbar. *(Ursprünglich aus AP-028 mit dem inzwischen archivierten Design-Framework.)* Das Gerät bestimmt zugleich den Druckweg (AP-002: Android-Handgerät mit eingebautem 58-mm-Drucker).
+**Beide Wege offen halten:** Maße nur über die Tokens in `docs/konzept/oberflaechen/design-system/tokens.css` führen, nicht je Screen verdrahten; am realen Gerät nachjustieren.
 **Ergänzung 2026-10-15 (AP-031):** Vom realen Gerät hängt jetzt auch die **safe-area** des unten fixierten `ActionBar`-/`ItemPicker`-Fußes ab (unterer Rand, Gesten-/Navigationsleiste) — am realen Gerät mitzuprüfen.
-**Herkunft:** `docs/konzept/oberflaechen/design-system.md` § 9; AP-028 „Braucht von Sirat".
-**Wer:** Sirat — **Foto vom Typenschild angefragt 2026-10-13** (Modell, Bildschirmdiagonale, Auflösung); gemeinsam mit AP-002 (Gerät/Druck) und AP-028 (Touch-Dichte).
+**Herkunft:** AP-028 „Braucht von Sirat" (Design-Framework archiviert 2026-10-16, ADR 0031 — die Gerätefakten gelten weiter, die Token-Bezüge nicht).
+**Wer:** Sirat — **Foto vom Typenschild angefragt 2026-10-13** (Modell, Bildschirmdiagonale, Auflösung); gemeinsam mit AP-002 (Gerät/Druck) und dem Design-System „Fokus“ (Maße).
+**Teilantwort Sirat 2026-10-16 (AP-036):** Annahme-Gerät ist ein **Android-Tablet statt des Handgeräts**, Klasse 11 Zoll, 1920 × 1200 px (Beispiel Samsung Galaxy Tab A9+; ≈ 1280 × 800 CSS-Pixel quer). Das genaue Modell beim Piloten ist noch offen. **Folgen:** Annahme wird quer mit mehreren Bereichen nebeneinander entworfen; der Druckweg aus AP-002 (Handgerät mit eingebautem 58-mm-Drucker) ist neu zu klären, weil das Tablet keinen Drucker hat.
 
 ---
 
@@ -357,6 +362,7 @@ Q54 und Q55 sind in AP-029 (Codebase aufräumen, 2026-10-15) als **Folgeentschei
 Q56 ist in AP-031 (Design-Framework verfeinern, 2026-10-15) entstanden — ein offener Punkt, keine Entscheidung.
 
 ### Q56 · Impeccable-Detektor und Design-Hooks im ersten Oberflächen-Code-AP?
+**Stand 2026-10-18 ([ADR 0032](decisions/0032-design-system-fokus.md)):** Mit dem Design-System „Fokus“ ist der Neuanfang aus ADR 0031 abgeschlossen; es gibt wieder ein verbindliches Design-System (Werte-Quelle `docs/konzept/oberflaechen/design-system/tokens.css`, Regeln in der dortigen `README.md`). ADR 0032 entscheidet die Impeccable-Detektor-/Hook-Frage **nicht** — sie bleibt für den ersten Oberflächen-Code-AP offen; der eigene Zaun-1-Hook gegen freie Werte ist weiter geplant, jetzt gegen `tokens.css` statt gegen das archivierte `design-system.md`. (Impeccable wurde zwischen dem 16.–18.10. als einmaliges Prüfwerkzeug beim Variantenvergleich eingesetzt, nicht als dauerhafte Abhängigkeit — ADR 0032.) Die Frage war am 2026-10-16 als „gegenstandslos" geführt (Design archiviert); mit ADR 0032 ist sie wieder offen.
 **Warum wichtig:** Impeccable (Apache-2.0) bringt ein festes Prüfprogramm mit rund 60 Regeln gegen typische KI-Gestaltungsmuster und Abweichungen vom Design-System, als Kommandozeile (CI-fähig, Exit-Codes) und als Claude-Hooks nach jeder Änderung an Oberflächen-Dateien. Das deckt sich mit Zaun 1 aus `design-system.md` § 7 („Hook gegen freie Werte"). Sinnvoll erst, wenn es Oberflächen-Code gibt.
 **Bedenken:** lädt beim ersten Start ein fertiges Programm aus dem Netz und führt es aus (neue Abhängigkeit); der Skill ruft bei neuen Entwürfen den Dienst impeccable.style auf und sendet ohne Abschaltung anonyme Nutzungsdaten (abschaltbar: `DO_NOT_TRACK=1`, `"telemetry": false`); legt eine eigene `DESIGN.md` an — Gefahr einer zweiten Quelle neben `design-system.md`.
 **Beide Wege offen halten:** Die Regeln sind als Wissen bereits in `design-system.md` § 7b übernommen (AP-031 Stufe 0); der eigene Zaun-1-Hook bleibt geplant. Ob zusätzlich der Detektor läuft — nur Kommandozeile/CI oder auch Hooks, Telemetrie aus, ohne eigenen Skill —, entscheidet Sirat im ersten Oberflächen-Code-AP.
@@ -411,3 +417,47 @@ Q57 ist aus AP-033/AP-034 (Straßenliste, 2026-10-15) entstanden — ein offener
 **Beide Wege offen halten:** Tabelle und Import bleiben austauschbar (ADR 0029); Hinweis und ggf. Bereitstellung sind nachträglich ergänzbar.
 **Herkunft:** AP-033 / AP-034, ADR 0029 („Wann neu bewerten": ODbL-Prüfung).
 **Wer:** Sirat → Anwalt (Gesamtfrage gemeinsam mit den übrigen Rechtsfragen); `compliance-guard` vor der Website-Scheibe.
+
+---
+
+Q58–Q61 sind aus AP-037 / [ADR 0032](decisions/0032-design-system-fokus.md) (Design-System „Fokus“, 2026-10-18) entstanden — offene Punkte, keine Entscheidungen.
+
+### Q58 · Wo liegt das Bausteine-CSS (Komponenten) im Repo, sobald Oberflächen-Code entsteht?
+**Warum wichtig:** Das Design-System „Fokus“ lebt als privates Claude-Design-System „fluvo Fokus“ (Markenbuch, Bausteine mit Live-Vorschau, Referenz-Screen Annahme). Im Repo liegen bislang nur `docs/konzept/oberflaechen/design-system/tokens.css` und `pruefung/kontrast.mjs` (ADR 0032, Nachtrag). Die Bausteine (im Artifact als Komponenten / `bundle.css`) haben noch keinen Ort im Repo. Sobald der erste Oberflächen-Code entsteht, muss feststehen, wo die Bausteine als versionierter, prüfbarer Code liegen und wie sie mit dem Artifact synchron gehalten werden (ein Wert ändert sich an beiden Stellen, ADR 0032) — sonst droht eine zweite Quelle der Wahrheit.
+**Beide Wege offen halten:** `tokens.css` bleibt die einzige Werte-Quelle; die Bausteine beim ersten UI-Code als Code ins Repo übernehmen, das Artifact bleibt Vorschau/Markenbuch.
+**Herkunft:** ADR 0032 (Nachtrag), AP-037.
+**Wer:** Entwicklung / Sirat, im ersten Oberflächen-Code-AP.
+**Antwort Sirat 2026-10-18 (AP-038):** Die Bausteine liegen als `docs/konzept/oberflaechen/design-system/bausteine.css` neben `tokens.css` (gleicher Inhalt wie `components/bundle.css` im Artifact; Änderungen an beiden Stellen). Prototyp und spätere App nutzen dieselbe Datei. → kann nach `open-questions-erledigt.md`.
+
+### Q59 · Schrift Nunito im Produkt selbst hosten (DSGVO)
+**Warum wichtig:** Das Design-System „Fokus“ nutzt die Schrift Nunito. Wird sie zur Laufzeit von einem externen CDN (z. B. Google Fonts) geladen, überträgt der Browser die IP-Adresse der Nutzer an Dritte — DSGVO-kritisch. ADR 0032 hält als Folge fest, dass Nunito im Produkt **selbst gehostet** werden muss. Umzusetzen mit dem ersten Oberflächen-Code (Font-Dateien im Repo/Build, kein externer Font-Abruf); Lizenz der Schrift (SIL OFL) beachten.
+**Beide Wege offen halten:** Font-Einbindung von Anfang an self-hosted; kein externer Font-Abruf in Produktionscode.
+**Herkunft:** ADR 0032 „Folgen“.
+**Wer:** Entwicklung, im ersten Oberflächen-Code-AP.
+
+### Q60 · Markenprüfung „fluvo“ (Domain, DPMA, EUIPO)
+**Warum wichtig:** Das Design-System baut auf Markenfarben, Logo und Tagline von fluvo auf. Die Marke ist laut ADR 0032 „Folgen“ noch **nicht geprüft**: Verfügbarkeit der Domain, Wort-/Bildmarke beim DPMA (Deutschland) und EUIPO (EU), Kollision mit bestehenden Marken. Ändert sich die Marke, ändern sich nur die `--brand-*`-Tokens und die daraus abgeleiteten Rollen (ADR 0032) — der Rest des Design-Systems bleibt. Vor einem öffentlichen Auftritt (Website, App-Store) zu klären.
+**Beide Wege offen halten:** Markenwerte ausschließlich über die `--brand-*`-Tokens führen, nicht je Screen verdrahten, damit ein Markenwechsel billig bleibt.
+**Herkunft:** ADR 0032 „Folgen“ / „Wann neu bewerten“.
+**Wer:** Sirat (Recherche/Beauftragung), ggf. Anwalt/Markenrecherche, vor dem ersten öffentlichen Auftritt.
+
+### Q61 · Test des Annahme-Screens mit einer echten Aushilfe beim Piloten
+**Warum wichtig:** Der Referenz-Screen Annahme und das Design-System „Fokus“ sind gegen Prüfwerkzeuge und WCAG AA abgenommen, aber noch **nicht mit einer echten Aushilfe** unter Stoßzeit-Bedingungen getestet (Lesbarkeit, Klickwege, Jetzt-Leiste, Tippziele 52/44/64 px). ADR 0032 nennt diesen Test ausdrücklich als Anlass zur Neubewertung. Erst am realen Gerät (Q53) und mit einer echten Aushilfe beim Piloten belastbar; Ergebnisse fließen in Tippziele, Zeilenhöhen und Spalten zurück.
+**Beide Wege offen halten:** Maße und Farben über die Tokens justierbar halten (ADR 0032), nicht je Screen verdrahten.
+**Herkunft:** ADR 0032 „Wann neu bewerten“.
+**Wer:** Sirat, beim Piloten (gemeinsam mit Q53, reales Gerät).
+
+---
+
+Q62 ist aus dem Durchgang des Handannahme-Prototyps AP-039 (2026-10-18) entstanden — offene Produktentscheidungen, keine Beschlüsse. Die am 2026-10-18 **entschiedenen** Punkte stehen im Nachtrag oben in [FA-05](konzept/anwendungsfaelle/FA-05-annahme-von-hand.md); hier stehen nur die dort als **Annahme** oder „offen bei Sirat" markierten Reste.
+
+### Q62 · Handannahme-Prototyp (AP-039): offene Produktregeln vor dem Code-AP
+**Warum wichtig:** Beim Durchgehen des Annahme-Prototyps (`prototyp/annahme-bestellung/`, [AP-039](arbeitspakete/AP-039-prototyp-bestellung-von-hand.md), Abschnitt „Ergebnis") hat Sirat mehrere Punkte nur als **Annahme** gebaut bzw. ausdrücklich als „offen bei Sirat" markiert. Sie müssen vor dem jeweiligen Code-AP entschieden werden, damit der Kern (Preisrechnung, `createOrder`) richtig gebaut wird:
+- **Preisregel „Ohne" (nur Weglassen macht nicht billiger):** Wird eine Zutat weggelassen, die ein gleichnamiges Extra hat, gleicht ihr Wert hinzugefügte Extras aus. **Annahme:** reines Weglassen macht **nicht** billiger — der Ausgleich geht höchstens bis zum Wert der hinzugefügten Extras, nie darunter. Gilt diese Obergrenze? (Backend fehlt: Zutatenliste je Gericht statt nur Allergene; Ausgleichsregel in der Preisrechnung `price.ts`/`order-pricing.ts`, FA-12; berührt [FEST] „Preise rechnet nur Code" → `architect`.)
+- **Gesamtpreis von Hand — Rechte, Obergrenze, Gründe-Liste:** Die Gesamtsumme ist mit Grund von Hand änderbar (Preis-Ausnahme auf Bestellebene, serverseitig gerechnet, im Event-Log). Offen: **wer darf** (jede Annahme oder nur Inhaber), **Obergrenze** des Nachlasses, **endgültige Gründe-Liste** (Prototyp-Vorschlag: Reklamation, Stammkunde, Aktion, Fehler auf der Karte, Sonstiges mit Freitext). (Backend fehlt: Preis-Ausnahme mit Grund/Rolle, GoBD/Kasse-Beleg.)
+- **Übersteuern des Annahmestopps bei „keine Lieferung mehr":** FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar. **Annahme:** eine Lieferung von Hand ist auch bei „keine Lieferung mehr" nur gewarnt und übersteuerbar (protokolliert). Gilt das so? (Backend fehlt: Annahmestopp samt protokolliertem Übersteuern, FA-23.)
+- **Name-Pflicht vs. weiche Felder (Konflikt):** Im Prototyp sind Name und Adressfelder **weich** (sperren nicht). Das widerspricht „Name bei telefonischen Bestellungen Pflicht" (FA-05 Schritt 3 / Runde 15) und dem heutigen Backend (`createOrder` verlangt bei Lieferung/Abholung `name_required`, bei Lieferung zusätzlich `delivery_address`). Bleibt der Name weich (dann Backend/Schema optional, Bon/Fahrer mit Lücken), oder bleibt er Pflicht?
+- **„Adresse merken?" nach Übernahme eines gemerkten Kunden:** **Annahme:** nach dem Antippen eines gemerkten Kunden steht „Adresse merken?" auf **Ja** (Eintrag besteht schon), umstellbar; Nein lässt ihn unverändert. Gilt diese Vorbelegung? (Zieht einen Teil von FA-02 herein; Backend fehlt: Kundeneintrag + Rufnummer-Suche je Tenant, Weg B.)
+**Beide Wege offen halten:** Preisrechnung und `createOrder` so bauen, dass sowohl „Name Pflicht" als auch „Name weich" möglich bleiben; Preis-Ausnahme, Ausgleichsregel und Annahmestopp-Übersteuern als additive Kern-Regeln vorsehen, nicht in der Oberfläche verdrahten.
+**Herkunft:** AP-039 „Ergebnis" (Entscheidungen und Annahmen Sirat 2026-10-18); FA-05-Nachtrag 2026-10-18, Punkte 1, 3, 6, 7, 8.
+**Wer:** Sirat (Produktregeln), mit `architect` für die Backend-Folgen (Preisrechnung im Kern [FEST], Preis-Ausnahme auf Bestellebene, `name_required`/`delivery_address`), beim jeweiligen Code-AP.

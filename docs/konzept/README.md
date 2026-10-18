@@ -24,7 +24,7 @@ Die Nummern K0–K11 geben die Gliederung, **nicht** die Arbeitsreihenfolge: Sei
 | K7 | Technische Anwendungsfälle (TU-xx) mit Testszenarien | [anwendungsfaelle/](anwendungsfaelle/) | leer | AP-009 | 2.4 + 2.7.2 |
 | K8 | Nicht-funktionale Anforderungen mit Zahlen | [vertraege/nfa.md](vertraege/) | leer | AP-010 | — (neu) |
 | K9 | Kontext- und Datenfluss, Ausfall-Tabelle, Rollen und Rechte | [modelle/](modelle/), [vertraege/](vertraege/) | leer | AP-011 | 2.5 |
-| K10 | Oberflächen: Wireframes Annahme · Fahrer · Admin, Bon-Layout | [oberflaechen/](oberflaechen/) | Design-Framework und Annahme-Bausteine **abgenommen** ([oberflaechen/design-system.md](oberflaechen/design-system.md); AP-028 fertig (geprüft) 2026-10-13, ADR 0027; AP-031 fertig (geprüft) 2026-10-15, Anti-Slop § 7b + 7 Annahme-Bausteine, ADR 0027 Nachtrag); Wireframes (AP-012) leer/offen | AP-012 | — (neu) |
+| K10 | Oberflächen: Wireframes Annahme · Fahrer · Admin, Bon-Layout | [oberflaechen/](oberflaechen/) | Design-System „Fokus“ als Anker gewählt 2026-10-18 (ADR 0032): Claude-Design-System „fluvo Fokus“ mit Bausteinen und Referenz-Screen Annahme · Default View, Tokens im Repo (`oberflaechen/design-system/tokens.css`); weitere Screens entstehen daraus | AP-037 | — (neu) |
 | K11 | Pilot-Erfolgskriterien und MVP-Schnitt | [pilot.md](.) | leer | AP-013 | 1.3 + 3.2 |
 
 Bereits vorhanden und **nicht** neu zu schreiben: Problem, Lösung, Zielgruppe, feste Entscheidungen, Tech-Stack → [../briefing.md](../briefing.md). Das Architekturbild fasst K0 als Durchstich-Entwurf aus Briefing §4/§5 zusammen. Offene Entscheidungen → [../open-questions.md](../open-questions.md).
@@ -55,11 +55,11 @@ Drei **Bestellarten**: Lieferung · Abholung nach Anruf · Mitnehmen (Kunde komm
 | FA-12 | Speisekarte und Preise pflegen (Entfernen = Archivieren, „momentan aus", Allergene mit Warnung) | Inhaber, Annahme | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 59 |
 | FA-13 | KI-Annahme ein- und ausschalten (Overflow) | Inhaber, Annahme | mit Sirat durchgegangen 2026-09-22; **Nachtrag Runde 65 (2026-10-06): Klingeldauer/KI-Modus einstellbar (Tastencode-Weg im Piloten, Anbieter als Onboarding-Angabe)** |
 | FA-14 | Internet fällt im Laden aus | Annahme | mit Sirat durchgegangen 2026-09-22 |
-| FA-15 | Bestellung wird abgeholt bzw. vor Ort übergeben und bezahlt | Annahme, Kunde | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 62 (Nachtrag nach Ausfall, Gutschein-Zeile je Mitarbeiter); Vorbehalt Q2 |
-| FA-16 | Abschluss je Mitarbeiter und Tagesabschluss | Annahme, Inhaber | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 63 (zwei Schritte: Mitarbeiter-Abschluss nie gesperrt, Tagesabschluss durch Inhaber); Vorbehalt Q2 |
+| FA-15 | Bestellung wird abgeholt bzw. vor Ort übergeben | Annahme, Kunde | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 62; **Nachtrag ADR 0033 (2026-10-18): fluvo kassiert nicht — Geld/Gutschein raus, Übergabe bleibt als Statuswechsel**; Vorbehalt Q2 |
+| FA-16 | Abschluss je Mitarbeiter und Tagesabschluss | Annahme, Inhaber | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 63; **Nachtrag ADR 0033 (2026-10-18): Abschluss je Mitarbeiter ruht, Tagesabschluss bleibt als Tor ohne Geld**; Vorbehalt Q2 |
 | FA-17 | Lieferzonen mit Lieferzeit einstellen | Inhaber, Annahme | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 60 |
 | FA-18 | Öffnungszeiten, Ruhetage und Urlaub pflegen | Inhaber, Annahme | **abgenommen** (Sirat, 2026-10-06) — Kreuzverhör Runde 61 |
-| FA-19 | Schicht beginnen (Annahme-Person meldet sich am Tablet an) | Annahme | mit Sirat durchgegangen 2026-09-22 |
+| FA-19 | Schicht beginnen (Annahme-Person meldet sich am Tablet an) | Annahme | mit Sirat durchgegangen 2026-09-22; **Nachtrag ADR 0033 (2026-10-18): Schicht ruht (fluvo kassiert nicht); Geräte-Anmeldung/Personenzuordnung bleibt** |
 | FA-20 | Restaurant aufnehmen (Onboarding) | Betreiber | mit Sirat durchgegangen 2026-09-22 (Reihenfolge zu bestätigen) |
 | FA-21 | Module und Paket eines Restaurants schalten | Betreiber | mit Sirat durchgegangen 2026-09-22 |
 | FA-22 | Gesundheitszustand der Restaurants überwachen (ohne Einsicht in Bestellungen) | Betreiber | mit Sirat durchgegangen 2026-09-22 |

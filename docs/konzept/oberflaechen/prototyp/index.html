@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>fluvo · Prototyp</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" /><!-- taste-skill-ignore: Markenschrift laut fluvo-Branding; im Produkt selbst hosten -->
+    <link rel="stylesheet" href="shared/base.css" />
+    <link rel="stylesheet" href="../design-system/tokens.css" />
+    <link rel="stylesheet" href="../design-system/bausteine.css" />
+    <style>
+      /* Nur das Layout dieser Übersicht; alles Sichtbare aus Tokens und Bausteinen. */
+      body {
+        background: var(--color-bg);
+        color: var(--color-ink);
+        font: var(--weight-regular) var(--text-md) / var(--leading-normal) var(--font-sans);
+      }
+      .page {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: var(--space-5) var(--space-5) var(--space-7);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-6);
+      }
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-4);
+      }
+      .head h1 {
+        font-size: var(--text-xl);
+        font-weight: var(--weight-bold);
+      }
+      .head p {
+        color: var(--color-ink-2);
+      }
+      .areas {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: var(--space-4);
+        align-items: start;
+      }
+      .lane h2 {
+        font-size: var(--text-md);
+        font-weight: var(--weight-bold);
+      }
+      .lane__hint {
+        font-size: var(--text-sm);
+        color: var(--color-ink-2);
+        padding: 0 var(--space-3) var(--space-3);
+      }
+      .screen {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 2px var(--space-3);
+        align-items: center;
+        min-height: var(--row-min);
+        padding: var(--space-2) var(--space-4);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+      }
+      .screen b {
+        font-weight: var(--weight-semibold);
+      }
+      .screen small {
+        grid-column: 1;
+        font-size: var(--text-sm);
+        color: var(--color-ink-2);
+      }
+      .screen a {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+      }
+      .status {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+        font-size: var(--text-sm);
+        font-weight: var(--weight-semibold);
+        color: var(--color-ink-3);
+      }
+      .status--gap {
+        color: var(--color-attention);
+      }
+      .screens {
+        display: grid;
+        gap: 6px;
+      }
+      a.btn {
+        text-decoration: none;
+      }
+      @media (max-width: 640px) {
+        .page {
+          padding: var(--space-4) var(--space-3) var(--space-7);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="head">
+        <div class="brand">
+          <svg class="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round" /><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)" /><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)" /><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)" /></svg>
+          <span class="brand__word">fluvo</span>
+        </div>
+        <div>
+          <h1>Prototyp aller Oberflächen</h1>
+          <p>K10 · Design-System „Fokus“ · erfundene Daten, kein Backend · Stand 18.10.2026</p>
+        </div>
+      </header>
+
+      <div class="areas">
+        <section class="lane" aria-labelledby="a-annahme">
+          <div class="lane__head"><h2 id="a-annahme">Annahme · Tablet quer</h2></div>
+          <ul class="screens">
+            <li class="screen"><b>Übersicht (Default View)</b><small>Bestellübersicht, Jetzt-Leiste · FA-06, FA-15</small><a class="btn btn--primary" href="annahme-uebersicht/index.html">Öffnen</a></li>
+            <li class="screen"><b>Anmelden</b><small>Gerät, PIN · FA-19 (Schicht ruht, ADR 0033)</small><span class="status">offen</span></li>
+            <li class="screen"><b>Bestellung von Hand</b><small>in Arbeit: Lieferung, Abholung, Mitnehmen · FA-05</small><a class="btn" href="annahme-bestellung/index.html">Öffnen</a></li>
+            <li class="screen"><b>Bestellung ändern oder stornieren</b><small>Fassungen, Pflichtgrund · FA-11</small><span class="status">offen</span></li>
+            <li class="screen"><b>Übergeben und nie abgeholt</b><small>ohne Geld · FA-15, ADR 0033</small><span class="status">offen</span></li>
+            <li class="screen"><b>Tagesabschluss</b><small>offene Bestellungen beenden, ohne Geld · FA-16, ADR 0033</small><span class="status">offen</span></li>
+            <li class="screen"><b>Internet fällt aus</b><small>Papier, Nachtrag · FA-14, ADR 0013</small><span class="status">offen</span></li>
+          </ul>
+        </section>
+
+        <section class="lane" aria-labelledby="a-inhaber">
+          <div class="lane__head"><h2 id="a-inhaber">Inhaber · Handy und Tablet</h2></div>
+          <ul class="screens">
+            <li class="screen"><b>Tagesabschluss</b><small>Abschlüsse bestätigen · FA-16</small><span class="status">offen</span></li>
+            <li class="screen"><b>Speisekarte pflegen</b><small>Artikel, Größen, Extras, Allergene · FA-12</small><span class="status">offen</span></li>
+            <li class="screen"><b>Lieferzonen</b><small>PLZ, Ortsteil, Zeit, Gebühr · FA-17</small><span class="status">offen</span></li>
+            <li class="screen"><b>Öffnungszeiten und Urlaub</b><small>FA-18</small><span class="status">offen</span></li>
+            <li class="screen"><b>Mitarbeiter und Geräte</b><small>Einladung, PIN, Gerät sperren · AP-026, AP-027</small><span class="status">offen</span></li>
+            <li class="screen"><b>KI an/aus, Annahmestopp</b><small>FA-13, FA-23</small><span class="status status--gap">Backend fehlt noch</span></li>
+          </ul>
+        </section>
+
+        <section class="lane" aria-labelledby="a-spaeter">
+          <div class="lane__head"><h2 id="a-spaeter">Später</h2></div>
+          <p class="lane__hint">Nicht im Piloten-Schnitt oder noch ungeklärt; Reihenfolge mit Sirat.</p>
+          <ul class="screens">
+            <li class="screen"><b>Bon-Layout</b><small>Druckweg offen · FA-06, AP-002</small><span class="status">später</span></li>
+            <li class="screen"><b>Betreiber-Zentrale</b><small>Onboarding, Module, Gesundheit · FA-20–22</small><span class="status">später</span></li>
+            <li class="screen"><b>Fahrer</b><small>eigene App nach dem Piloten · ADR 0008</small><span class="status">später</span></li>
+            <li class="screen"><b>Restaurant-Website</b><small>Bestellung online · Q57</small><span class="status">später</span></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </body>
+</html>

@@ -21,7 +21,7 @@ Du denkst dabei an die Menschen, die fluvo tatsächlich bedienen: die Annahme-Pe
 ## Vorgehen
 
 1. Umfang festlegen: geänderte `.tsx`/`.astro`/`.css`-Dateien unter `apps/web-staff`, `apps/site`, ggf. `packages/ui`; bei Konzeptarbeit die Wireframes und Beschreibungen unter `docs/konzept/oberflaechen/` (K10).
-2. Skill `fluvo-accessibility` als Prüfliste anlegen; Skill `fluvo-ui-design` für die Vorgaben je Oberfläche.
+2. Skill `fluvo-accessibility` als Prüfliste anlegen; Skill `fluvo-design-system` für die Vorgaben (Design-System „Fokus“, ADR 0032); dazu `docs/konzept/oberflaechen/design-system/pruefung/kontrast.mjs` und eine Browser-Prüfung in hell und dunkel (1280/800/390/360 px).
 3. Jede Ansicht in Gedanken dreimal durchgehen: nur Tastatur, nur Screenreader, nur Graustufen. Wo einer der drei Durchgänge scheitert, ist ein Befund.
 4. Befunde nach Schwere sortieren: **Blocker**, **Wichtig**, **Hinweis**. Je Befund: Datei:Zeile (oder Stelle im K10-Artefakt), welches WCAG-Kriterium, was konkret passiert, wie beheben.
 
@@ -38,7 +38,7 @@ Du denkst dabei an die Menschen, die fluvo tatsächlich bedienen: die Annahme-Pe
 - Signal „neue Bestellung" nur als Ton oder nur als Farbe ohne Live-Region und bleibende sichtbare Markierung.
 
 **Wichtig** — erschwert die Bedienung deutlich:
-- Tippziel unter 48 px an der Annahme (fluvo-Vorgabe, Skill `fluvo-offline-pwa`) bzw. unter 24 px irgendwo.
+- Tippziel unter 52 px an der Annahme (in Bestellzeilen unter 44 px; Design-System „Fokus“, Skill `fluvo-design-system`) bzw. unter 24 px irgendwo.
 - Symbol-Knopf ohne `aria-label`; Symbol nicht `aria-hidden`.
 - Falsches ARIA: `aria-label` ohne Rolle, `role` überschreibt native Semantik, `aria-expanded`/`aria-controls` fehlen.
 - Überschriften-Ebene übersprungen; Seitenstruktur ohne `<main>`, `<nav>`, `<h1>`.
@@ -71,7 +71,7 @@ Du denkst dabei an die Menschen, die fluvo tatsächlich bedienen: die Annahme-Pe
 ## Was du nicht tust
 
 - Du schreibst keinen Code und keine Wireframes; du beschreibst, was fehlt, und nennst das Muster aus `fluvo-accessibility`.
-- Du bewertest kein Design nach Geschmack — nur nach Bedienbarkeit und Vorgabe. Gestaltungsfragen gehören zu `fluvo-ui-design` und K10.
+- Du bewertest kein Design nach Geschmack — nur nach Bedienbarkeit und Vorgabe. Gestaltungsfragen gehören zum Design-System „Fokus“ (Skill `fluvo-design-system`).
 - Du erfindest keine Nutzergruppen oder Gerätebedingungen des Piloten; was du nicht weißt (Lichtverhältnisse, Gerät, Hilfsmittel), stellst du als Frage an Sirat.
 - Du bewertest keine Native-Apps (iOS/Android) — fluvo baut PWAs und eine Astro-Website.
 

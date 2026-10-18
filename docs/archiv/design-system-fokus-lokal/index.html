@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>fluvo Design-System · Fokus</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" /><!-- taste-skill-ignore: Markenschrift laut fluvo-Branding; im Produkt selbst hosten -->
+    <link rel="stylesheet" href="referenz/shared/base.css" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="bausteine.css" />
+    <style>
+      /* Nur das Layout dieser Übersichtsseite. Alles Sichtbare an Bausteinen kommt aus bausteine.css. */
+      body {
+        background: var(--color-bg);
+        color: var(--color-ink);
+        font: var(--weight-regular) var(--text-md) / var(--leading-normal) var(--font-sans);
+      }
+      .page {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: var(--space-5) var(--space-5) var(--space-7);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-7);
+      }
+      .page > * {
+        min-width: 0;
+      }
+      .page-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-4);
+      }
+      .page-head p {
+        color: var(--color-ink-2);
+      }
+      .page-head .seg {
+        margin-left: auto;
+      }
+      h1 {
+        font-size: var(--text-xl);
+        font-weight: var(--weight-bold);
+      }
+      h2.sec {
+        font-size: var(--text-lg);
+        font-weight: var(--weight-bold);
+        margin-bottom: var(--space-2);
+      }
+      .lead {
+        color: var(--color-ink-2);
+        margin-bottom: var(--space-4);
+        max-width: 72ch;
+      }
+      .lead a,
+      .links a {
+        color: var(--color-ink);
+        text-underline-offset: 3px;
+      }
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-4);
+      }
+      .swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: var(--space-3);
+      }
+      .sw {
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        padding: var(--space-3);
+        display: grid;
+        gap: var(--space-2);
+      }
+      .sw__chip {
+        height: 56px;
+        border-radius: var(--radius-sm);
+        display: grid;
+        place-items: center;
+        font-weight: var(--weight-bold);
+      }
+      .sw b {
+        font-weight: var(--weight-semibold);
+      }
+      .sw span {
+        font-size: var(--text-sm);
+        color: var(--color-ink-2);
+      }
+      .type > * + * {
+        margin-top: var(--space-3);
+      }
+      .type small {
+        display: block;
+        font-size: var(--text-sm);
+        color: var(--color-ink-2);
+      }
+      .scale {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: var(--space-4);
+      }
+      .scale div {
+        display: grid;
+        gap: var(--space-1);
+        justify-items: start;
+        font-size: var(--text-sm);
+        color: var(--color-ink-2);
+      }
+      .scale i {
+        display: block;
+        background: var(--color-primary);
+        border-radius: 3px;
+      }
+      .stack {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-3);
+      }
+      .stack .seg {
+        flex-wrap: wrap;
+      }
+      .rowline {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        align-items: center;
+      }
+      .demo-lane {
+        max-width: 420px;
+      }
+      .demo-sheet {
+        position: static;
+        width: 100%;
+        max-width: 420px;
+        box-shadow: none; /* taste-skill-ignore: Vorschau ohne Schweben */
+        border-radius: var(--radius-lg);
+      }
+      .demo-toast {
+        position: static;
+        transform: none;
+        display: inline-block;
+      }
+      .note-text {
+        font-size: var(--text-sm);
+        color: var(--color-ink-2);
+        margin-top: var(--space-2);
+      }
+      @media (max-width: 640px) {
+        .now {
+          grid-template-columns: auto minmax(0, 1fr);
+        }
+        .now__actions {
+          grid-column: 1 / -1;
+          flex-wrap: wrap;
+        }
+        .now__actions .btn--big {
+          flex: 1 1 100%;
+        }
+        .seg .btn {
+          padding: 0 var(--space-3);
+        }
+        .btn--big {
+          padding: 0 var(--space-4);
+        }
+        .rowline .btn {
+          flex: 1 1 auto;
+        }
+        .page {
+          padding: var(--space-4) var(--space-3) var(--space-7);
+        }
+        .page-head .seg {
+          margin-left: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="page-head">
+        <div class="brand">
+          <svg class="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round" /><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)" /><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)" /><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)" /></svg>
+          <span class="brand__word">fluvo</span>
+        </div>
+        <div>
+          <h1>Design-System „Fokus“</h1>
+          <p>Anker seit 18.10.2026 (ADR 0032) · Reibungslos – vom Anruf bis zum Kunden.</p>
+        </div>
+        <div class="seg" role="group" aria-label="Farbthema">
+          <button type="button" class="btn" data-theme-set="auto">Auto</button>
+          <button type="button" class="btn" data-theme-set="light">Hell</button>
+          <button type="button" class="btn" data-theme-set="dark">Dunkel</button>
+        </div>
+      </header>
+
+      <section aria-labelledby="s-links">
+        <h2 class="sec" id="s-links">Dokumente</h2>
+        <p class="links">
+          <a href="README.md">Regeln (README)</a>
+          <a href="bausteine.md">Bausteine</a>
+          <a href="tokens.css">Tokens</a>
+          <a href="bausteine.css">Bausteine-CSS</a>
+          <a href="referenz/annahme-uebersicht/index.html">Referenz-Screen Annahme</a>
+          <a href="referenz/annahme-uebersicht/index.html?state=stoss">… in der Stoßzeit</a>
+        </p>
+      </section>
+
+      <section aria-labelledby="s-farbe">
+        <h2 class="sec" id="s-farbe">Farbrollen</h2>
+        <p class="lead">Werte werden live aus <code>tokens.css</code> gelesen und wechseln mit dem Thema. Komponenten nutzen nur diese Rollen.</p>
+        <div class="swatches" id="swatches"></div>
+      </section>
+
+      <section aria-labelledby="s-schrift" class="type">
+        <h2 class="sec" id="s-schrift">Schrift · Nunito</h2>
+        <p style="font-size: var(--text-2xl); font-weight: var(--weight-bold); line-height: 1">0:40 <small>48 · die eine große Zahl je Ansicht</small></p>
+        <p style="font-size: var(--text-xl); font-weight: var(--weight-bold)">Bestellung 0418 <small>28 · Überschrift Blatt, Leerzustand</small></p>
+        <p style="font-size: var(--text-lg); font-weight: var(--weight-bold)">0412 · 33,50 € <small>22 · Nummer und Summe</small></p>
+        <p>Testkunde A · Musterstraße 12 <small>17 · Text und Knöpfe (500 / 700)</small></p>
+        <p style="font-size: var(--text-sm); color: var(--color-ink-2)">KI · seit 8 Min · bis 19:50 <small>15 · Nebenzeilen — kleiner wird nichts</small></p>
+      </section>
+
+      <section aria-labelledby="s-mass">
+        <h2 class="sec" id="s-mass">Abstand und Radius</h2>
+        <div class="scale" aria-label="Abstände">
+          <div><i style="width: var(--space-1); height: var(--space-1)"></i>4</div>
+          <div><i style="width: var(--space-2); height: var(--space-2)"></i>8</div>
+          <div><i style="width: var(--space-3); height: var(--space-3)"></i>12</div>
+          <div><i style="width: var(--space-4); height: var(--space-4)"></i>16</div>
+          <div><i style="width: var(--space-5); height: var(--space-5)"></i>24</div>
+          <div><i style="width: var(--space-6); height: var(--space-6)"></i>32</div>
+          <div><i style="width: var(--space-7); height: var(--space-7)"></i>48</div>
+        </div>
+        <div class="scale" style="margin-top: var(--space-4)" aria-label="Radien">
+          <div><i style="width: 64px; height: 40px; border-radius: var(--radius-sm)"></i>10 Innenfläche</div>
+          <div><i style="width: 64px; height: 40px; border-radius: var(--radius-md)"></i>16 Zeile, Hinweis</div>
+          <div><i style="width: 64px; height: 40px; border-radius: var(--radius-lg)"></i>24 Spalte, Leiste</div>
+          <div><i style="width: 96px; height: 40px; border-radius: var(--radius-pill)"></i>Pille Knopf</div>
+        </div>
+      </section>
+
+      <section aria-labelledby="s-knopf">
+        <h2 class="sec" id="s-knopf">Knöpfe und Umschalter</h2>
+        <div class="stack">
+          <div class="rowline">
+            <button type="button" class="btn btn--primary">Kassieren 16,00 €</button>
+            <button type="button" class="btn btn--attention" data-icon="check">Quittieren</button>
+            <button type="button" class="btn">Ansehen</button>
+            <button type="button" class="btn" aria-disabled="true">Kassieren 7,50 €</button>
+          </div>
+          <div class="rowline">
+            <button type="button" class="btn btn--big btn--attention" data-icon="check">Quittieren</button>
+            <button type="button" class="btn btn--big btn--primary">Geliefert</button>
+          </div>
+          <div class="seg" role="group" aria-label="Neue Bestellung (Beispiel)" style="justify-self: start">
+            <button type="button" class="btn" data-icon="plus">Lieferung</button>
+            <button type="button" class="btn" data-icon="plus">Abholung</button>
+            <button type="button" class="btn" data-icon="plus">Mitnehmen</button>
+          </div>
+          <p class="blocked">Keine offene Schicht – erst Schicht beginnen</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="s-jetzt">
+        <h2 class="sec" id="s-jetzt">Jetzt-Leiste (drei Fälle)</h2>
+        <div class="stack">
+          <section class="now now--ack" style="position: static; margin: 0" aria-label="Beispiel unquittiert">
+            <span class="now__time">0:40</span>
+            <div class="now__what"><p class="now__label" data-icon="ai">Neue KI-Bestellung · Minuten bis der Bon von selbst druckt</p><b>0418 · Lieferung · 28,40 €</b><span>Testkunde A · Musterstraße 12</span></div>
+            <div class="now__actions"><button type="button" class="btn btn--big btn--attention" data-icon="check">Quittieren</button><button type="button" class="btn">Ansehen</button></div>
+            <span class="now__bar" aria-hidden="true"><span style="width: 33%"></span></span>
+            <p class="now__more">+ 1 weitere zu quittieren, siehe Spalte „Quittieren“.</p>
+          </section>
+          <section class="now now--late" style="position: static; margin: 0" aria-label="Beispiel über der Zeit">
+            <span class="now__time">+7</span>
+            <div class="now__what"><p class="now__label" data-icon="alert">Minuten über der Zeit · fällig war 19:35</p><b>0412 · Lieferung · 33,50 €</b><span>Testkunde D · Probestraße 8</span></div>
+            <div class="now__actions"><button type="button" class="btn btn--big btn--primary">Geliefert</button><button type="button" class="btn">Ansehen</button></div>
+          </section>
+          <section class="now now--calm" style="position: static; margin: 0" aria-label="Beispiel ruhig">
+            <svg class="wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal-dark)" stroke-width="6" stroke-linecap="round" /><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)" /><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)" /><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)" /></svg>
+            <p class="now__calm">Alles im Fluss. Nichts ist überfällig, nichts wartet aufs Quittieren.</p>
+          </section>
+        </div>
+      </section>
+
+      <section aria-labelledby="s-hinweis">
+        <h2 class="sec" id="s-hinweis">Hinweise</h2>
+        <div class="notes" style="padding: 0">
+          <div class="note note--error" role="note"><span data-icon="offline"></span><div><b>Keine Verbindung</b><span>Neue Bestellungen auf Papier aufnehmen. Aktionen sind gesperrt, bis die Verbindung wieder steht.</span></div></div>
+          <div class="note note--warning" role="note"><span data-icon="printer"></span><div><b>Bestellung 0418 wurde unquittiert gedruckt</b><span>Die 2 Minuten sind abgelaufen, der Bon liegt in der Küche. Bitte trotzdem ansehen und quittieren.</span></div></div>
+        </div>
+      </section>
+
+      <section aria-labelledby="s-spalte">
+        <h2 class="sec" id="s-spalte">Spalte mit Bestellzeilen</h2>
+        <section class="lane demo-lane" aria-label="Beispielspalte">
+          <div class="lane__head"><span data-icon="delivery"></span><h3 style="font-size: var(--text-md); font-weight: var(--weight-bold)">Lieferungen</h3><span class="lane__count">4</span></div>
+          <ul class="rows">
+            <li class="row row--ack"><span class="row__no">0418</span><span class="row__who">Testkunde A · Musterstraße 12</span><span class="row__sum">28,40 €</span><span class="row__sub">KI · noch 0:40</span><span class="row__act"><button type="button" class="btn btn--attention">Quittieren</button></span></li>
+            <li class="row row--late"><span class="row__no">0412</span><span class="row__who">Testkunde D · Probestraße 8</span><span class="row__sum">33,50 €</span><span class="row__sub"><span class="is-late">7 Min über der Zeit</span></span><span class="row__act"><button type="button" class="btn btn--primary">Geliefert</button></span></li>
+            <li class="row" data-selected="true"><span class="row__no">0414</span><span class="row__who">Testkundin E · Probeallee 27</span><span class="row__sum">17,40 €</span><span class="row__sub">bis 19:50</span><span class="row__act"><button type="button" class="btn btn--primary">Geliefert</button></span></li>
+            <li class="row"><span class="row__no">0413</span><span class="row__who">Testkunde F</span><span class="row__sum">16,00 €</span><span class="row__sub">Abholung · <span class="is-info">Vorbestellung</span></span><span class="row__act"><button type="button" class="btn btn--primary">Kassieren</button></span></li>
+          </ul>
+        </section>
+        <p class="note-text">Dritte Zeile: gewählt (Sky-Rahmen, im Screen zusätzlich <code>aria-pressed</code>).</p>
+      </section>
+
+      <section aria-labelledby="s-blatt">
+        <h2 class="sec" id="s-blatt">Seitenblatt mit Wellen-Status</h2>
+        <aside class="sheet demo-sheet" aria-label="Beispiel Seitenblatt">
+          <div class="sheet__head"><h3 style="font-size: var(--text-xl); font-weight: var(--weight-bold); flex: 1">Bestellung 0418</h3><button type="button" class="btn">Schließen</button></div>
+          <ol class="stages" aria-label="Stand der Bestellung">
+            <svg viewBox="0 0 300 32" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="stage-wave" d="M50 16 Q100 0 150 16 T250 16" /><circle class="stage-node is-done" cx="50" cy="16" r="8" /><circle class="stage-node" cx="150" cy="16" r="8" /><circle class="stage-node" cx="250" cy="16" r="8" /></svg>
+            <li><b>Eingegangen</b>19:41 · KI</li>
+            <li><b>Quittieren</b>noch 0:40</li>
+            <li><b>Geliefert</b>offen · bis 20:11</li>
+          </ol>
+          <ul class="lines" aria-label="Positionen">
+            <li><span>1×</span><span>23a Pizza Salami, groß<small>+ Extra Käse</small></span><span>13,00 €</span></li>
+            <li><span>1×</span><span>41 Döner Teller<small class="itemnote">Notiz: ohne Zwiebeln</small></span><span>9,90 €</span></li>
+          </ul>
+          <div class="sum"><span>Liefergebühr Zone 1</span><span>2,00 €</span><span class="total">Summe</span><span class="total">28,40 €</span></div>
+          <div class="sheet__actions"><button type="button" class="btn btn--big btn--attention" data-icon="check">Quittieren</button><div class="secondary"><button type="button" class="btn">Ändern</button><button type="button" class="btn">Stornieren</button></div></div>
+        </aside>
+      </section>
+
+      <section aria-labelledby="s-rest">
+        <h2 class="sec" id="s-rest">Meldung und Leerzustand</h2>
+        <div class="stack">
+          <div class="toast demo-toast">Bestellung 0418 quittiert. Bon wird gedruckt.</div>
+          <div class="empty" style="margin: 0"><h3 style="font-size: var(--text-xl); font-weight: var(--weight-bold); margin-bottom: var(--space-2)">Alles im Fluss. Noch keine Bestellung heute.</h3><p>Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit.</p></div>
+        </div>
+      </section>
+    </div>
+
+    <script src="referenz/shared/app.js"></script>
+    <script>
+      // Symbole aus der gemeinsamen Symbolreihe einsetzen (dieselben wie im Referenz-Screen).
+      for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', window.fluvoIcon(el.dataset.icon));
+
+      // Thema umschalten wie im Produkt: Überblendungen während des Wechsels aus.
+      const KEY = 'fluvo-theme';
+      const read = () => {
+        try {
+          return localStorage.getItem(KEY) || 'auto';
+        } catch {
+          return 'auto';
+        }
+      };
+      const apply = (t) => {
+        const root = document.documentElement;
+        root.classList.add('theme-switching');
+        if (t === 'auto') delete root.dataset.theme;
+        else root.dataset.theme = t;
+        for (const b of document.querySelectorAll('[data-theme-set]')) b.setAttribute('aria-pressed', String(b.dataset.themeSet === t));
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          root.classList.remove('theme-switching');
+          paintSwatches();
+        }));
+      };
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-theme-set]');
+        if (!b) return;
+        try {
+          localStorage.setItem(KEY, b.dataset.themeSet);
+        } catch {
+          /* privater Modus: nur für diese Sitzung */
+        }
+        apply(b.dataset.themeSet);
+      });
+
+      // Farbrollen live aus den Tokens lesen.
+      const ROLES = [
+        ['color-bg', 'color-ink', 'Seitengrund'],
+        ['color-surface', 'color-ink', 'Zeile, Blatt'],
+        ['color-surface-2', 'color-ink', 'Spalte, Nebenknopf'],
+        ['color-surface-3', 'color-ink', 'Hover, gewählt'],
+        ['color-primary', 'color-on-primary', 'Haupthandlung (Teal)'],
+        ['color-attention-strong', 'color-on-attention', 'Quittieren'],
+        ['color-attention-bg', 'color-attention', 'wartet auf Quittung'],
+        ['color-error-bg', 'color-error', 'Fehler, über der Zeit'],
+        ['color-info-bg', 'color-info', 'Vorbestellung, Info'],
+        ['color-primary-soft', 'color-ink', 'Alles im Fluss'],
+        ['color-ink', 'color-surface', 'Text, Meldung'],
+        ['color-accent', 'color-on-primary', 'gewählt (nur Rahmen)'],
+      ];
+      const cs = () => getComputedStyle(document.documentElement);
+      function paintSwatches() {
+        const s = cs();
+        document.getElementById('swatches').innerHTML = ROLES.map(([bg, fg, why]) => {
+          const v = s.getPropertyValue(`--${bg}`).trim();
+          return `<div class="sw"><div class="sw__chip" style="background:var(--${bg});color:var(--${fg})">Aa 0:40</div><b>--${bg}</b><span>${v} · ${why}</span></div>`;
+        }).join('');
+      }
+      apply(read());
+    </script>
+  </body>
+</html>

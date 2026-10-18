@@ -1,0 +1,2188 @@
+// Prototyp K10 · Annahme · Neue Bestellung, Schritt 1 „Artikel“ (AP-039, FA-05). Öffnet sich nach
+// „+ Lieferung“ (bzw. Abholung, Mitnehmen) in der Übersicht.
+// - Kopf: offene Eingaben als Reiter; „+ Neue Bestellung“ öffnet eine weitere, ohne die erste zu
+//   verlieren (zweiter Anruf, Gast am Tresen). Entwürfe leben nur auf dem Gerät, bis sie angelegt sind.
+// - links: Artikel per Nummer oder Name suchen oder über die Kategorie antippen; die Größe wird direkt in
+//   der Zeile gewählt, ein Tipp = eine Position
+// - rechts: Bestellzettel mit Mengenwahl und Warenwert (im Produkt rechnet ihn der Server), darunter
+//   Weiter und Abbrechen
+// - unten: kommt währenddessen eine KI-Bestellung, steht sie dort mit Restzeit und „Quittieren“
+//   (ADR 0010: nach 2 Minuten druckt der Bon von selbst)
+// - Schritt 2 bei Lieferung (Seite 2, Sirats Ja zu Seite 1 am 2026-10-18): Rufnummer, Name, Adresse mit
+//   Straßenvorschlägen, Liefergebiet live, Lieferzeit aus dem Raster, „Adresse merken?“, Notiz, Anlegen.
+//   Was das Backend noch nicht kann, trägt die Marke „Backend fehlt“ (Prototyp-Hülle, nicht Design).
+//   Abholung und Mitnehmen bekommen ihren Schritt 2 als eigene Seiten.
+// Anders als die Übersicht zeichnet diese Seite das Suchfeld nur einmal: würde es bei jedem Tastendruck
+// neu gezeichnet, gingen Cursor und Bildschirmtastatur verloren.
+(function () {
+  const M = window.fluvoMenu;
+  const I = window.fluvoIcon;
+  const { esc } = window.h;
+
+  // Zustände der Explorations-Leiste (shared/switcher.js liest sie).
+  window.fluvoStates = [
+    ['start', 'Start'],
+    ['suche', 'Suche „23“'],
+    ['zettel', 'Zettel gefüllt'],
+    ['aus', 'Momentan aus'],
+    ['zwei', 'Zwei Eingaben'],
+    ['position', 'Extras und Notiz'],
+    ['teilen', '5 × Margherita einzeln'],
+    ['ohne', 'Funghi ohne Champignons'],
+    ['preis', '2 · Gesamtpreis geändert'],
+    ['bekannt', 'Rufnummer · gemerkte Kunden'],
+    ['abholung', 'Abholung · Kunde'],
+    ['mitnehmen', 'Mitnehmen · Kunde'],
+    ['mitnehmenangelegt', 'Mitnehmen · angelegt'],
+    ['abholungleer', 'Abholung · Felder leer'],
+    ['abholungangelegt', 'Abholung · angelegt'],
+    ['ki', 'KI-Bestellung kommt'],
+    ['geschlossen', 'Geschlossen'],
+    ['stopp', 'Annahmestopp · gar nichts'],
+    ['stopplieferung', 'Annahmestopp · keine Lieferung'],
+    ['gross', 'Großbestellung'],
+    ['offline', 'Offline'],
+    ['kunde', '2 · leer'],
+    ['vorschlag', '2 · Straßenvorschläge'],
+    ['fertig', '2 · fertig'],
+    ['ohnenummer', '2 · Felder leer'],
+    ['ausserhalb', '2 · außerhalb'],
+    ['mindest', '2 · unter Mindestwert'],
+    ['abgelehnt', '2 · Server lehnt ab'],
+    ['angelegt', '2 · angelegt'],
+  ];
+  const params = new URLSearchParams(location.search);
+  const preset = window.fluvoStates.some(([k]) => k === params.get('state'))
+    ? params.get('state')
+    : 'start';
+
+  const TYPES = [
+    { key: 'delivery', label: 'Lieferung', icon: 'delivery', next: 'Kunde und Adresse' },
+    { key: 'pickup', label: 'Abholung', icon: 'pickup', next: 'Kunde' },
+    { key: 'takeaway', label: 'Mitnehmen', icon: 'takeaway', next: 'Kunde' },
+  ];
+  // chrome=0 mitnehmen: in der Geräteansicht bleibt die Übersicht im Rahmen ohne eigene Leiste.
+  const OVERVIEW = `../annahme-uebersicht/index.html${params.get('chrome') === '0' ? '?chrome=0' : ''}`;
+  const MAX_POSITIONS = 50; // MAX_ORDER_POSITIONS in create-order.ts
+  const MAX_QUANTITY = 99; // MAX_POSITION_QUANTITY
+  const MAX_DRAFTS = 3; // Segmented: höchstens 4 Optionen; mehr als drei Anrufe parallel führt niemand
+  const ACK_SECONDS = 120; // ADR 0010
+
+  // Thema wie in der Übersicht: Automatik folgt dem Gerät; gewählt wird es in den Einstellungen (Sirat
+  // 2026-10-18), im Prototyp über die Explorations-Leiste. Die Wahl merkt sich nur dieser Browser.
+  const THEME_KEY = 'fluvo-theme';
+  const readTheme = () => {
+    try {
+      return localStorage.getItem(THEME_KEY) || 'auto';
+    } catch {
+      return 'auto';
+    }
+  };
+  const applyTheme = (t) => {
+    const root = document.documentElement;
+    root.classList.add('theme-switching');
+    if (t === 'auto') delete root.dataset.theme;
+    else root.dataset.theme = t;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.classList.remove('theme-switching')),
+    );
+  };
+  applyTheme(readTheme());
+
+  const LOGO = `<svg class="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
+
+  const itemById = (id) => M.items.find((i) => i.id === id);
+  const typeOf = (key) => TYPES.find((t) => t.key === key);
+
+  // Ein Entwurf je offener Eingabe. Erst „Anlegen“ (Schritt 2) ruft createOrder auf.
+  let draftSeq = 0;
+  const newDraft = (type) => ({
+    id: `e${++draftSeq}`,
+    type,
+    step: 'items',
+    q: '',
+    cat: M.categories[0].id,
+    lines: [],
+    blocked: null, // zuletzt angetippter Artikel, der momentan aus ist
+    // Felder wie CreateOrderDeliveryInput (contact_*, delivery_address, note); remember und minutes
+    // fehlen im Backend noch (FA-05 Weg B, confirmed_minutes).
+    // Ort statt PLZ (Sirat 2026-10-18): place ist ein Gebiet aus der festen Liste (trägt PLZ und
+    // Ortsteil für createOrder mit) oder 'other' mit otherPlace als Freitext für Orte außerhalb.
+    cust: {
+      phone: '',
+      name: '',
+      street: '',
+      house: '',
+      place: '',
+      otherPlace: '',
+      floor: '',
+      note: '',
+      remember: null,
+      minutes: null,
+    },
+    sug: { open: false, active: -1 },
+    psug: { open: false, active: -1 }, // Vorschläge gemerkter Kunden unter der Rufnummer
+    known: null, // Id des übernommenen gemerkten Kunden
+    warned: false, // „Anlegen“ mit leeren Feldern angetippt: Leeres nennen, nächster Tipp legt an
+    serverError: null,
+    total: null, // { cents, reason }: Gesamtpreis von Hand
+    status: 'open', // 'created' nach createOrder
+    orderNo: null,
+  });
+  const first = newDraft(
+    TYPES.some((t) => t.key === params.get('type')) ? params.get('type') : 'delivery',
+  );
+  const S = {
+    drafts: [first],
+    active: first.id,
+    sheet: null, // 'confirm' | 'ki' | 'empty' | 'line'
+    lineId: null, // Position im Blatt „Extras und Notiz“
+    group: null, // Gericht (itemId), dessen Stücke das Blatt gerade einzeln zeigt
+    online: preset !== 'offline',
+    closed: preset === 'geschlossen', // Restaurant hat gerade zu (FA-18)
+    // Annahmestopp (FA-23): 'all' = gar nichts mehr, 'delivery' = keine Lieferung mehr
+    stop: preset === 'stopp' ? 'all' : preset === 'stopplieferung' ? 'delivery' : null,
+    toast: null,
+    ki: null, // eingehende KI-Bestellung
+    priceDraft: null, // { text, reason, other, error } solange „Gesamtpreis ändern“ offen ist
+  };
+  const D = () => S.drafts.find((d) => d.id === S.active);
+  const type = () => typeOf(D().type);
+
+  let lineSeq = 0;
+
+  // Offene Eingaben bleiben erhalten, wenn man zur Übersicht geht oder die Seite per Zurück-Geste
+  // verlässt (UX-Analyse 2026-10-18): gespeichert für diese Browser-Sitzung, nie still verworfen.
+  // Im Produkt hält die App sie im Speicher bzw. offline in IndexedDB.
+  const DRAFTS_KEY = 'fluvo-drafts';
+  const keepDrafts = () => {
+    const open = S.drafts.filter(
+      (d) => d.status === 'open' && (d.lines.length || d.cust.phone.trim() || d.cust.name.trim()),
+    );
+    try {
+      if (open.length)
+        sessionStorage.setItem(
+          DRAFTS_KEY,
+          JSON.stringify({ drafts: open, active: S.active, draftSeq, lineSeq }),
+        );
+      else sessionStorage.removeItem(DRAFTS_KEY);
+    } catch {
+      /* privater Modus: dann nur im Speicher */
+    }
+  };
+  // Ohne Vorführ-Zustand: gemerkte Eingaben zurückholen; mit ?type=… kommt eine neue dazu.
+  if (!params.get('state')) {
+    let kept = null;
+    try {
+      kept = JSON.parse(sessionStorage.getItem(DRAFTS_KEY) ?? 'null');
+    } catch {
+      kept = null;
+    }
+    if (kept?.drafts?.length) {
+      draftSeq = kept.draftSeq;
+      lineSeq = kept.lineSeq;
+      if (params.get('resume') === '1' || kept.drafts.length >= MAX_DRAFTS) {
+        S.drafts = kept.drafts;
+        S.active = kept.drafts.some((d) => d.id === kept.active) ? kept.active : kept.drafts[0].id;
+      } else {
+        first.id = `e${++draftSeq}`;
+        S.drafts = [...kept.drafts, first];
+        S.active = first.id;
+      }
+    }
+  }
+  // Nur echte Eingaben merken: nicht in Vorführ-Zuständen und nicht auf der Geräte-Bühne, die die
+  // Seite nur in einem Rahmen zeigt (dort merkt sich der Rahmen selbst).
+  const isStage = params.get('device') && params.get('chrome') !== '0';
+  addEventListener('pagehide', () => {
+    if (!params.get('state') && !isStage) keepDrafts();
+  });
+  // Gleicher Artikel in gleicher Größe ohne Extras und Notiz erhöht die Menge statt einer neuen Zeile.
+  const addLine = (d, itemId, variant, { options = [], note = '', qty = 1 } = {}) => {
+    const plain = !options.length && !note;
+    const same =
+      plain &&
+      d.lines.find(
+        (l) =>
+          l.itemId === itemId &&
+          l.variant === variant &&
+          !l.options.length &&
+          !l.without.length &&
+          !l.note,
+      );
+    if (same) {
+      same.qty = Math.min(MAX_QUANTITY, same.qty + qty);
+      return same;
+    }
+    // without: weggelassene Zutaten („ohne Champignons“), Ids aus item.base.
+    const line = {
+      id: `p${++lineSeq}`,
+      itemId,
+      variant,
+      options,
+      without: [],
+      note,
+      qty,
+    };
+    d.lines.push(line);
+    return line;
+  };
+  const fillTicket = (d) => {
+    addLine(d, 'i23a', 'groß', { options: ['kaese'] });
+    addLine(d, 'i41', '', { note: 'ohne Zwiebeln' });
+    addLine(d, 'i52', '', { qty: 2 });
+  };
+
+  if (preset === 'suche') first.q = '23';
+  if (['zettel', 'offline', 'ki', 'zwei'].includes(preset)) fillTicket(first);
+  if (['zettel', 'zwei'].includes(preset)) first.cust.phone = '23125 201';
+  // Blatt „Stücke“ beim Laden offen: geöffnet wird es unten, wenn openPieces definiert ist.
+  let openAtStart = null;
+  if (preset === 'teilen') {
+    openAtStart = addLine(first, 'i23', 'klein', { qty: 5 }).id; // „5 × Margherita, jede anders“
+    addLine(first, 'i52', '');
+  }
+  if (preset === 'ohne') {
+    // „Eine Funghi ohne Champignons, dafür Zwiebeln“: Preis bleibt 8,00 €.
+    const funghi = addLine(first, 'i23b', 'klein', { options: ['zwiebeln'] });
+    funghi.without = ['champignons'];
+    addLine(first, 'i52', '');
+    openAtStart = funghi.id;
+  }
+  if (preset === 'position') {
+    fillTicket(first);
+    openAtStart = first.lines[0].id; // 23a Pizza Salami, groß, mit Extra Käse
+  }
+  if (preset === 'aus') {
+    addLine(first, 'i23', 'groß');
+    first.q = 'cola';
+    first.blocked = 'i12';
+  }
+  if (preset === 'zwei') {
+    const second = newDraft('pickup');
+    addLine(second, 'i44', '', { qty: 2 });
+    S.drafts.push(second);
+    S.active = second.id;
+  }
+  // Schritt 2 (Lieferung): Testdaten erfunden, Rufnummern aus 030 23125 xxx.
+  if (
+    [
+      'kunde',
+      'vorschlag',
+      'fertig',
+      'ohnenummer',
+      'ausserhalb',
+      'mindest',
+      'abgelehnt',
+      'angelegt',
+      'preis',
+      'stopp',
+    ].includes(preset)
+  ) {
+    first.type = 'delivery';
+    first.step = 'customer';
+    if (preset === 'mindest') addLine(first, 'i52', '', { qty: 2 });
+    else fillTicket(first);
+    const c = first.cust;
+    const filled = {
+      phone: '23125 017',
+      name: 'Testkunde A',
+      street: 'Musterstraße',
+      house: '12',
+      place: '99901:Beispielstadt-Mitte',
+      floor: '2. OG',
+      remember: 'ja',
+    };
+    if (['fertig', 'abgelehnt', 'angelegt', 'preis', 'stopp'].includes(preset))
+      Object.assign(c, filled);
+    if (preset === 'stopp') S.sheet = 'empty';
+    // Reklamation vom letzten Mal: der Kunde zahlt diesmal 20,00 € statt des Kartenpreises.
+    if (preset === 'preis') first.total = { cents: 2000, reason: 'Reklamation' };
+    if (preset === 'ohnenummer') {
+      Object.assign(c, filled, { phone: '', house: '', remember: null });
+      S.sheet = 'empty'; // so, wie es nach dem Tipp auf „Anlegen“ aussieht
+    }
+    if (preset === 'vorschlag') {
+      Object.assign(c, { phone: filled.phone, name: filled.name, street: 'Mus' });
+      first.sug.open = true;
+    }
+    if (preset === 'ausserhalb')
+      Object.assign(c, {
+        phone: '23125 024',
+        name: 'Testkundin B',
+        street: 'Testgasse',
+        house: '4',
+        place: 'other',
+        otherPlace: 'Fernau',
+      });
+    if (preset === 'mindest')
+      Object.assign(c, {
+        phone: '23125 031',
+        name: 'Testkunde C',
+        street: 'Beispielweg',
+        house: '3',
+        place: '99903:Probehausen',
+        remember: 'nein',
+      });
+    if (preset === 'abgelehnt') addLine(first, 'i14', '');
+  }
+
+  // Rufnummer zuerst: der Anrufer nennt sie, die Liste zeigt gemerkte Kunden mit passender Nummer.
+  if (preset === 'bekannt') {
+    fillTicket(first);
+    first.cust.phone = '23125 01';
+    first.psug = { open: true, active: -1 };
+  }
+  // Schritt 2 Mitnehmen: Gast am Tresen, ohne Anruf (FA-05 1b).
+  if (['mitnehmen', 'mitnehmenangelegt'].includes(preset)) {
+    first.type = 'takeaway';
+    first.step = 'customer';
+    fillTicket(first);
+    if (preset === 'mitnehmenangelegt')
+      Object.assign(first.cust, { name: 'Testgast', minutes: 10 });
+  }
+  if (['geschlossen', 'stopplieferung'].includes(preset)) fillTicket(first);
+  if (preset === 'gross') {
+    // Vereinsfeier: 24 Artikel, mehr als die Schwelle des Restaurants (20).
+    addLine(first, 'i23', 'groß', { qty: 12 });
+    addLine(first, 'i23a', 'groß', { qty: 8 });
+    addLine(first, 'i52', '', { qty: 4 });
+  }
+  // Schritt 2 Abholung: Rufnummer schon im Zettel, Name und Abholzeit kommen hier dazu.
+  if (['abholung', 'abholungleer', 'abholungangelegt'].includes(preset)) {
+    first.type = 'pickup';
+    first.step = 'customer';
+    fillTicket(first);
+    first.cust.phone = '23125 044';
+    if (preset === 'abholungangelegt')
+      Object.assign(first.cust, { name: 'Testkundin D', remember: 'nein', minutes: 30 });
+    if (preset === 'abholungleer') {
+      first.cust.phone = '';
+      S.sheet = 'empty'; // so, wie es nach dem Tipp auf „Anlegen“ aussieht
+    }
+  }
+
+  // Wie Bestellung 0418 in der Übersicht (shared/data.js), gerade eingegangen.
+  if (preset === 'ki')
+    S.ki = {
+      no: '0418',
+      typeLabel: 'Lieferung',
+      total: 2840,
+      fee: 200,
+      zone: 'Zone 1',
+      left: 100,
+      acked: false,
+      name: 'Testkunde A',
+      phone: '23125 017',
+      address: 'Musterstraße 12',
+      address2: 'Beispielstadt-Mitte · 2. OG',
+      items: [
+        ['1×', '23a Pizza Salami, groß', '+ Extra Käse', null, 1300],
+        ['1×', '41 Döner Teller', null, 'ohne Zwiebeln', 990],
+        ['1×', '52 Pommes', null, null, 350],
+      ],
+    };
+
+  // Im Produkt kommen diese Beträge vom Server; der Prototyp rechnet sie mit derselben Regel vor
+  // (Variantenpreis + Aufpreis je Extra für diese Größe, mal Menge).
+  // Neu (Sirat 2026-10-18, im Backend noch nicht da): Eine weggelassene Zutat, die es auch als Extra
+  // gibt, hat dessen Preis als Wert und gleicht hinzugefügte Extras aus — „ohne Champignons, dafür
+  // Zwiebeln“ kostet gleich viel, wenn beide gleich viel wert sind. Annahme bis zu Sirats Antwort:
+  // nur Weglassen macht nicht billiger, der Ausgleich geht höchstens bis zum Wert der Extras.
+  const extrasCents = (l) => {
+    const it = itemById(l.itemId);
+    return l.options.reduce((a, o) => a + it.options.find((x) => x.id === o).price[l.variant], 0);
+  };
+  const withoutCents = (l) => {
+    const it = itemById(l.itemId);
+    return l.without.reduce((a, w) => {
+      const as = it.base.find((b) => b.id === w)?.as;
+      return a + (as ? it.options.find((x) => x.id === as).price[l.variant] : 0);
+    }, 0);
+  };
+  const creditCents = (l) => Math.min(extrasCents(l), withoutCents(l));
+  const variantCents = (itemId, variant) =>
+    itemById(itemId).variants.find((v) => v.name === variant)?.price ?? 0;
+  const unitCents = (l) => variantCents(l.itemId, l.variant) + extrasCents(l) - creditCents(l);
+  const lineName = (l) => {
+    const it = itemById(l.itemId);
+    return `${it.no} ${it.name}${l.variant ? `, ${l.variant}` : ''}`;
+  };
+  const totals = (d = D()) => ({
+    count: d.lines.reduce((a, l) => a + l.qty, 0),
+    subtotal: d.lines.reduce((a, l) => a + l.qty * unitCents(l), 0),
+  });
+  // Gesamtpreis von Hand (Sirat 2026-10-18, Backend fehlt): d.total = { cents, reason } ersetzt den
+  // Endbetrag, den der Kunde zahlt (Warenwert plus Liefergebühr). Die Positionen bleiben zum Kartenpreis.
+  const feeOf = (d) => {
+    const t = terms(d);
+    return d.type === 'delivery' && t.state === 'zone' ? t.zone.fee : 0;
+  };
+  const listTotal = (d) => totals(d).subtotal + feeOf(d);
+
+  // Die fette Summenzeile ist selbst der Weg zur Preisänderung (Sirat 2026-10-18): antippen öffnet
+  // „Gesamtpreis ändern“. Der Stift zeigt, dass sie antippbar ist.
+  const totalRow = (d, label, cents) =>
+    d.lines.length
+      ? `<button type="button" class="sum__tap" data-act="total-open" data-focus-key="total-open"><span class="total">${label}</span><span class="total sum__amount">${M.euro(cents)}${I('pencil')}</span><span class="visually-hidden">, Gesamtpreis ändern</span></button>`
+      : `<span class="total">${label}</span><span class="total">${M.euro(cents)}</span>`;
+  const changedHint = (d) =>
+    d.total
+      ? `<span class="sum__hint sum__changed">Gesamtpreis geändert (${esc(d.total.reason)}), statt ${M.euro(listTotal(d))}</span>`
+      : '';
+  // Ohne Liefergebühr: Warenwert ist die fette Zeile; mit geändertem Preis kommt „Summe“ darunter.
+  const goodsRows = (d, subtotal) =>
+    d.total
+      ? `<span>Warenwert</span><span>${M.euro(subtotal)}</span>${totalRow(d, 'Summe', d.total.cents)}`
+      : totalRow(d, 'Warenwert', subtotal);
+  const articles = (n) => (n === 1 ? '1 Artikel' : `${n} Artikel`);
+
+  // Liefergebiet über den gewählten Ort (PLZ + Ortsteil dahinter, wie resolveDeliveryZone); im Produkt
+  // fragt die Seite den Server (Lücke: kein Vorab-Endpunkt, createOrder prüft erst beim Anlegen).
+  const terms = (d) => {
+    const { place } = d.cust;
+    if (!place) return { state: 'unknown' };
+    if (place === 'other') return { state: 'outside' };
+    return { state: 'zone', zone: M.placeById(place).zone };
+  };
+  // Vorausgewählt ist immer der Wert der Zone; eine Umstellung gilt nur für diese Bestellung (FA-05).
+  const minutesOf = (d) => {
+    if (d.type !== 'delivery') return d.cust.minutes ?? M.settings.pickupDefault;
+    const t = terms(d);
+    return d.cust.minutes ?? (t.state === 'zone' ? t.zone.minutes : null);
+  };
+  // Keine harten Pflichtfelder (Sirat 2026-10-18): Leeres wird beim ersten Tipp auf „Anlegen“ genannt,
+  // der zweite legt trotzdem an. Hart bleibt nur, was keine Feldangabe ist: kein Artikel, Artikel aus,
+  // außerhalb, unter Mindestwert, offline.
+  const EMPTY_TEXT = {
+    phone: ['Rufnummer', 'Rufnummer leer.'],
+    name: ['Name', 'Name leer.'],
+    street: ['Straße', 'Straße leer.'],
+    house: ['Hausnummer', 'Hausnummer leer.'],
+    place: ['Ort', 'Ort leer: Liefergebühr und Lieferzeit offen.'],
+    remember: ['„Adresse merken?“', 'Nicht gefragt: wird nicht gemerkt.'],
+  };
+  const empties = (d) => {
+    const c = d.cust;
+    if (d.type === 'takeaway') return [];
+    const keys =
+      d.type === 'pickup' ? ['phone', 'name'] : ['phone', 'name', 'street', 'house', 'place'];
+    const m = keys.filter((k) => !c[k].trim());
+    if (d.type === 'delivery' && c.remember === null) m.push('remember');
+    return m;
+  };
+  // Leer lassen, was createOrder heute verlangt: das ginge erst nach einer Backend-Änderung.
+  const BACKEND_REQUIRED = ['name', 'street', 'house', 'place'];
+  const blockReason = (d) => {
+    if (!S.online) return 'Offline: diese Bestellung auf Papier aufnehmen.';
+    if (S.closed) return `Geschlossen: das Restaurant öffnet heute um ${M.settings.opensAt}.`;
+    if (!d.lines.length) return 'Noch kein Artikel auf dem Zettel.';
+    const t = terms(d);
+    if (t.state === 'outside') return 'Außerhalb des Liefergebiets.';
+    const off = d.lines.find((l) => !itemById(l.itemId).available);
+    if (off) return `${itemById(off.itemId).name} ist inzwischen aus. Entfernen oder ersetzen.`;
+    if (t.state === 'zone' && totals(d).subtotal < t.zone.min)
+      return `Unter dem Mindestbestellwert von ${M.euro(t.zone.min)}.`;
+    return null;
+  };
+  const stopApplies = (d) => S.stop === 'all' || (S.stop === 'delivery' && d.type === 'delivery');
+  const STOP_TEXT = {
+    all: 'Annahmestopp „gar nichts mehr“ ist aktiv. Anlegen wird protokolliert (wer, wann, welche Bestellung).',
+    delivery:
+      'Annahmestopp „keine Lieferung mehr“ ist aktiv. Lieferung trotzdem anlegen wird protokolliert; Abholung geht normal.',
+  };
+  const bigNote = (d) => {
+    const n = totals(d).count;
+    return n > M.settings.largeOrderThreshold
+      ? `<p class="ticket__big">${I('alert')}<span><b>Großbestellung:</b> ${n} Artikel, mehr als ${M.settings.largeOrderThreshold}. Nur ein Hinweis, anlegen geht. ${gapTag('Schwelle large_order_threshold je Restaurant fehlt im Backend (FA-05, FA-20).')}</span></p>`
+      : '';
+  };
+  const GAPS = {
+    outside:
+      'Ausnahme „trotzdem liefern“ fehlt im Backend (Q48): Liefergebühr von Hand, Zeit aus dem Raster, Protokolleintrag.',
+    minimum:
+      'Ausnahme „unter Mindestbestellwert“ fehlt im Backend: createOrder lehnt ab, ein Eingang mit Protokolleintrag ist noch nicht gebaut.',
+  };
+  const gapTag = (text) => `<span class="gap" title="${esc(text)}">Backend fehlt</span>`;
+
+  // Im Prototyp nachgespielt: createOrder liefert ok mit Bestellnummer oder einen Fehlercode.
+  let nextNo = 419;
+  const createOrder = (d, { reject } = {}) => {
+    if (reject) {
+      itemById(reject).available = false; // die Karte hat sich inzwischen geändert
+      d.serverError = 'item_unavailable';
+      return false;
+    }
+    d.serverError = null;
+    d.status = 'created';
+    d.orderNo = String(nextNo++).padStart(4, '0');
+    return true;
+  };
+
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; // taste-skill-ignore: Restzeit
+
+  // ---------- Markup ----------
+
+  const draftLabel = (d) => {
+    if (d.status === 'created') return `${d.orderNo} · angelegt`;
+    // Mit Rufnummer zeigt der Reiter ihre letzten Ziffern: bei zwei Anrufen findet man so den richtigen.
+    const digits = d.cust.phone.replace(/\D/g, '');
+    if (digits.length >= 3) return `${typeOf(d.type).label} · …${digits.slice(-3)}`;
+    const { count } = totals(d);
+    return `${typeOf(d.type).label} · ${count ? articles(count) : 'leer'}`;
+  };
+
+  const header = () => {
+    const full = S.drafts.length >= MAX_DRAFTS;
+    return `
+      <button type="button" class="btn top__back" data-act="overview" data-focus-key="overview">${I('chevron', 'icon icon--back')}<span class="top__label">Übersicht</span></button>
+      <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
+      <h1 class="visually-hidden">Neue Bestellung</h1>
+      <div class="drafts">
+        <div class="seg seg--drafts" role="group" aria-label="Offene Eingaben">${S.drafts
+          .map(
+            (d) =>
+              `<button type="button" class="btn" id="draft-${d.id}" aria-pressed="${d.id === S.active}" data-act="draft" data-draft="${d.id}" data-focus-key="draft-${d.id}">${I(typeOf(d.type).icon)}${esc(draftLabel(d))}</button>`,
+          )
+          .join('')}</div>
+        <button type="button" class="btn" data-act="newdraft" data-focus-key="newdraft"${full ? ' aria-disabled="true"' : ''}>${I('plus')}<span class="top__label">Neue Bestellung</span></button>
+      </div>`;
+  };
+
+  const notes = () => {
+    const out = [];
+    if (!S.online)
+      out.push(
+        `<div class="note note--error" role="alert">${I('offline')}<div><b>Keine Verbindung</b><span>Diese Bestellung auf Papier aufnehmen; die Eingabe bleibt zum Abschreiben stehen.</span></div></div>`,
+      );
+    if (S.closed)
+      out.push(
+        `<div class="note note--error" role="status">${I('clock')}<div><b>Geschlossen</b><span>Das Restaurant öffnet heute um ${M.settings.opensAt}. Bis dahin legt fluvo keine Bestellung für sofort an; Vorbestellungen kommen später. ${gapTag('createOrder prüft die Öffnungszeit heute nur bei Lieferung (resolveDeliveryTerms); Abholung und Mitnehmen gehen durch.')}</span></div></div>`,
+      );
+    if (S.stop)
+      out.push(
+        `<div class="note note--warning" role="status">${I('alert')}<div><b>Annahmestopp: ${S.stop === 'all' ? 'gar nichts mehr' : 'keine Lieferung mehr'}</b><span>${S.stop === 'all' ? 'Die KI sagt ab. Von Hand geht es trotzdem, wird aber protokolliert.' : 'Abholung und Mitnehmen laufen normal. Lieferung von Hand geht trotzdem, wird aber protokolliert.'} ${gapTag('Annahmestopp und das protokollierte Übersteuern fehlen im Backend (FA-23, FA-05 1d).')}</span></div></div>`,
+      );
+    // createOrder nennt nur den Code, nicht den Artikel; die Seite liest die Karte neu und markiert ihn.
+    if (D().serverError === 'item_unavailable')
+      out.push(
+        `<div class="note note--error" role="alert">${I('error')}<div><b>Nicht angelegt: ein Artikel ist inzwischen aus</b><span>Auf dem Zettel markiert. Entfernen oder ersetzen, dann erneut anlegen.</span></div></div>`,
+      );
+    return out.length ? `<div class="notes">${out.join('')}</div>` : '';
+  };
+
+  const entryTop = () => `
+    <div class="seg seg--type" role="group" aria-label="Bestellart">${TYPES.map(
+      (t) =>
+        // Ohne Symbol: das steht schon im Reiter der Eingabe, und so passen Bestellart und Schritte in eine Zeile.
+        `<button type="button" class="btn" data-act="type" data-type="${t.key}" data-focus-key="type-${t.key}" aria-pressed="${D().type === t.key}">${t.label}</button>`,
+    ).join('')}</div>
+    <div class="seg seg--steps" role="tablist" aria-label="Schritte">${[
+      ['items', '1', 'Artikel'],
+      ['customer', '2', type().next],
+    ]
+      .map(
+        ([k, n, l]) =>
+          `<button type="button" class="btn" role="tab" id="tab-${k}" aria-controls="panel-${k}" aria-selected="${D().step === k}" tabindex="${D().step === k ? 0 : -1}" data-act="step" data-step="${k}" data-focus-key="tab-${k}"><span class="step__no">${n}</span> ${esc(l)}</button>`,
+      )
+      .join('')}</div>`;
+
+  // Ein Knopf je Größe; der sichtbare Text steht zusammenhängend im zugänglichen Namen (WCAG 2.5.3).
+  const addButton = (it, v) => `
+    <button type="button" class="btn" data-act="add" data-item="${it.id}" data-variant="${esc(v.name)}" data-focus-key="add-${it.id}-${esc(v.name)}"${it.available ? '' : ' aria-disabled="true"'}><span class="visually-hidden">${esc(it.name)}, </span>${I('plus')}${v.name ? `${esc(v.name)} ` : ''}${M.euro(v.price)}<span class="visually-hidden">${it.available ? ' aufnehmen' : ', momentan aus'}</span></button>`;
+
+  // „Momentan aus“ angetippt: Grund als Text, und aus der Suche heraus ein Weg zu den Alternativen
+  // derselben Kategorie (FA-05 2a: die Annahme wählt eine Alternative).
+  const blockedHint = (it) => {
+    if (D().blocked !== it.id) return '';
+    const cat = M.categories.find((c) => c.id === it.cat);
+    return `<p class="blocked item__blocked">${esc(it.name)} ist momentan aus. Eine Alternative anbieten.</p>${
+      D().q.trim()
+        ? `<button type="button" class="btn item__alt" data-act="showcat" data-cat="${cat.id}" data-focus-key="alt-${it.id}">${esc(cat.name)} zeigen</button>`
+        : ''
+    }`;
+  };
+
+  const itemRow = (it) => `
+    <li class="item${it.available ? '' : ' item--off'}">
+      <span class="item__no">${esc(it.no)}</span>
+      <span class="item__name">${esc(it.name)}${it.available ? '' : '<span class="item__state">momentan aus</span>'}</span>
+      <span class="item__acts">${it.variants.map((v) => addButton(it, v)).join('')}</span>
+      ${blockedHint(it)}
+    </li>`;
+
+  const results = () => {
+    const q = D().q.trim();
+    if (q) {
+      const hits = M.search(q);
+      const head = hits.length
+        ? `${hits.length === 1 ? '1 Treffer' : `${hits.length} Treffer`} für „${esc(q)}“`
+        : `Kein Artikel zu „${esc(q)}“. Nummer prüfen oder den Namen tippen.`;
+      return `<p class="results__head">${head}</p>${hits.length ? `<ul class="items" aria-label="Treffer">${hits.map(itemRow).join('')}</ul>` : ''}`;
+    }
+    const cat = M.categories.find((c) => c.id === D().cat);
+    return `
+      <div class="chips" role="group" aria-label="Kategorie">${M.categories
+        .map(
+          (c) =>
+            `<button type="button" class="btn" data-act="cat" data-cat="${c.id}" data-focus-key="cat-${c.id}" aria-pressed="${c.id === D().cat}">${esc(c.name)}</button>`,
+        )
+        .join('')}</div>
+      <ul class="items" aria-label="${esc(cat.name)}">${M.items
+        .filter((i) => i.cat === D().cat)
+        .map(itemRow)
+        .join('')}</ul>`;
+  };
+
+  const cartLine = (l) => {
+    const it = itemById(l.itemId);
+    const name = lineName(l);
+    // Weggelassenes vor den Extras, als „− Champignons, + Zwiebeln“ (Sirat 2026-10-18: Minus statt „ohne“).
+    const extras = [
+      ...l.without.map((w) => `− ${it.base.find((b) => b.id === w).name}`),
+      ...l.options.map((o) => `+ ${it.options.find((x) => x.id === o).name}`),
+    ].join(', ');
+    return `
+      <li class="cart__line">
+        <div class="qty" role="group" aria-label="Menge ${esc(name)}">
+          <button type="button" class="btn" data-act="dec" data-line="${l.id}" data-focus-key="dec-${l.id}">${l.qty === 1 ? `${I('trash')}<span class="visually-hidden">Entfernen</span>` : `${I('minus')}<span class="visually-hidden">Eins weniger</span>`}</button>
+          <span class="qty__n">${l.qty}</span>
+          <button type="button" class="btn" data-act="inc" data-line="${l.id}" data-focus-key="inc-${l.id}">${I('plus')}<span class="visually-hidden">Eins mehr</span></button>
+        </div>
+        <button type="button" class="cart__what" data-act="edit" data-line="${l.id}" data-focus-key="edit-${l.id}">
+          <span class="cart__name">${esc(name)}</span>
+          ${it.available ? '' : '<small class="cart__off">momentan aus</small>'}
+          ${extras ? `<small>${esc(extras)}</small>` : ''}
+          ${l.note ? `<small class="itemnote">Notiz: ${esc(l.note)}</small>` : ''}
+          <span class="visually-hidden">: Extras und Notiz</span>
+        </button>
+        <span class="cart__sum">${M.euro(l.qty * unitCents(l))}</span>
+      </li>`;
+  };
+
+  // Schritt 2 Lieferung: Summe mit Gebühr der Zone, Lieferzeit, Anlegen mit Grund, falls es noch nicht geht.
+  const deliverySum = (d) => {
+    const { subtotal } = totals(d);
+    const t = terms(d);
+    const min = minutesOf(d);
+    if (t.state !== 'zone')
+      return `${goodsRows(d, subtotal)}${changedHint(d)}<span class="sum__hint">${t.state === 'outside' ? 'Außerhalb des Liefergebiets: keine Liefergebühr hinterlegt.' : 'Liefergebühr folgt mit dem Ort.'}</span>`;
+    return `
+      <span>Warenwert</span><span>${M.euro(subtotal)}</span>
+      <span>Liefergebühr ${t.zone.name}</span><span>${M.euro(t.zone.fee)}</span>
+      ${totalRow(d, 'Summe', d.total ? d.total.cents : subtotal + t.zone.fee)}${changedHint(d)}
+      ${min !== null ? `<span class="sum__hint">Lieferzeit ${M.minutesLabel(min)}</span>` : ''}`;
+  };
+  const pickupSum = (d) => {
+    const { subtotal } = totals(d);
+    return `${totalRow(d, 'Summe', d.total ? d.total.cents : subtotal)}${changedHint(d)}
+      <span class="sum__hint">${d.type === 'pickup' ? 'Abholung' : 'Fertig'} in ${M.minutesLabel(minutesOf(d))}</span>`;
+  };
+  // „Anlegen“ steht immer gleich da (Sirat 2026-10-18). Sind Felder leer, öffnet der Tipp ein Hinweis-
+  // Blatt mit „Trotzdem anlegen“ und „Zurück zum Ausfüllen“; gesperrt wird nur bei blockReason.
+  const createButton = (d) => {
+    const why = blockReason(d);
+    return `${why ? `<p class="blocked" id="create-why">${esc(why)}</p>` : ''}
+      <button type="button" class="btn btn--primary btn--big ticket__create" data-act="create" data-focus-key="create"${why ? ' aria-disabled="true" aria-describedby="create-why"' : ''}>${I('printer')}<span>Anlegen<span class="next__more"> · Bon drucken</span></span></button>`;
+  };
+  const emptySheet = () => {
+    const empty = empties(D());
+    const stop = stopApplies(D());
+    const needsBackend = empty.some((k) => BACKEND_REQUIRED.includes(k));
+    const title =
+      stop && !empty.length
+        ? 'Annahmestopp aktiv'
+        : stop
+          ? 'Bitte prüfen'
+          : 'Nicht alles ausgefüllt';
+    const items = [...(stop ? [STOP_TEXT[S.stop]] : []), ...empty.map((k) => EMPTY_TEXT[k][1])];
+    return `
+      <div class="scrim" data-act="fill"></div>
+      <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="empty-list">
+        <div class="sheet__head"><h2 id="sheet-title">${title}</h2></div>
+        <ul class="empty-list" id="empty-list">${items.map((t) => `<li>${I('alert')}<span>${esc(t)}</span></li>`).join('')}</ul>
+        ${needsBackend ? `<p class="form__hint">${gapTag('createOrder lehnt eine Lieferung ohne Name oder Adresse heute ab (name_required, delivery_address Pflicht); für „trotzdem“ muss das Backend das zulassen.')}</p>` : ''}
+        <div class="sheet__actions">
+          <button type="button" class="btn btn--primary btn--big" data-act="create-anyway" data-focus-key="create-anyway">${I('printer')}Trotzdem anlegen</button>
+          <div class="secondary"><button type="button" class="btn" data-act="fill" data-focus-key="fill">${empty.length ? 'Zurück zum Ausfüllen' : 'Nicht anlegen'}</button></div>
+        </div>
+      </aside>`;
+  };
+
+  // Der Zettel hat drei Teile: Kopf und Rest werden neu gezeichnet, das Rufnummer-Feld dazwischen nie
+  // (sonst gingen Cursor und Tastatur verloren). Die Rufnummer steht oben, wie auf dem Papierzettel:
+  // sie kann zuerst, zwischendurch oder zuletzt kommen (Sirat 2026-10-18).
+  const ticketHead = () => `
+      <h2 id="ticket-title" tabindex="-1">Bestellzettel</h2>
+      <span class="ticket__meta">${type().label} · ${articles(totals().count)}</span>`;
+
+  const ticket = () => {
+    const { subtotal } = totals();
+    const delivery = D().type === 'delivery';
+    if (D().step === 'customer')
+      return `
+      ${D().lines.length ? `<ul class="cart" aria-label="Positionen">${D().lines.map(cartLine).join('')}</ul>` : '<p class="ticket__empty">Noch leer. Unter „1 Artikel“ aufnehmen.</p>'}
+      <div class="ticket__foot">${bigNote(D())}
+        <div class="sum">${delivery ? deliverySum(D()) : pickupSum(D())}</div>
+        ${createButton(D())}
+        <button type="button" class="btn btn--big ticket__cancel" data-act="cancel" data-focus-key="cancel">Abbrechen</button>
+      </div>`;
+    return `
+      ${
+        D().lines.length
+          ? `<ul class="cart" aria-label="Positionen">${D().lines.map(cartLine).join('')}</ul><p class="cart__hint">Position antippen für Extras und Notiz.</p>`
+          : '<p class="ticket__empty">Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.</p>'
+      }
+      <div class="ticket__foot">${bigNote(D())}
+        <div class="sum">
+          ${delivery ? goodsRows(D(), subtotal) : totalRow(D(), 'Summe', D().total ? D().total.cents : subtotal)}
+          ${changedHint(D())}
+          ${delivery ? '<span class="sum__hint">Liefergebühr und Mindestbestellwert folgen mit der Adresse.</span>' : ''}
+        </div>
+        ${
+          // Schritt 1 führt mit „Weiter“ zu Schritt 2; dort steht „Anlegen“ (Zweig oben).
+          D().step === 'items'
+            ? `<button type="button" class="btn btn--primary btn--big ticket__next" data-act="step" data-step="customer" data-focus-key="next"><span>Weiter<span class="next__more">: ${esc(type().next)}</span></span></button>`
+            : ''
+        }
+        <button type="button" class="btn btn--big ticket__cancel" data-act="cancel" data-focus-key="cancel">Abbrechen</button>
+      </div>`;
+  };
+
+  // Handy: der Zettel steht unter der Liste, diese Leiste hält Stand und Weiter sichtbar.
+  const bar = () => {
+    const { count, subtotal } = totals();
+    return `
+      <button type="button" class="btn mbar__ticket" data-act="toticket" data-focus-key="toticket">${I('note')}<span><span class="visually-hidden">Bestellzettel: </span>${articles(count)} · ${M.euro(D().total ? D().total.cents : subtotal)}</span></button>
+      ${D().step === 'items' ? '<button type="button" class="btn btn--primary" data-act="step" data-step="customer" data-focus-key="bar-next">Weiter</button>' : ''}`;
+  };
+  const barCustomer = () => {
+    const d = D();
+    const why = blockReason(d);
+    const sum = d.total ? d.total.cents : d.type === 'delivery' ? listTotal(d) : totals(d).subtotal;
+    return `
+      <button type="button" class="btn mbar__back" data-act="step" data-step="items" data-focus-key="bar-back">${I('chevron', 'icon icon--back')}Artikel</button>
+      <button type="button" class="btn btn--primary mbar__create" data-act="create" data-focus-key="bar-create"${why ? ' aria-disabled="true" aria-describedby="create-why"' : ''}>${I('printer')}Anlegen · ${M.euro(sum)}</button>`;
+  };
+
+  // Eingehende KI-Bestellung, unten: die Eingabe bleibt stehen, Quittieren geht mit einem Tipp.
+  const kiTime = (k) => `Bon druckt von selbst in ${mmss(k.left)}`;
+  const kiBar = () => {
+    const k = S.ki;
+    if (!k || k.acked) return '';
+    const printed = k.left <= 0;
+    return `
+      <section class="kibar" aria-labelledby="kibar-title">
+        ${I(printed ? 'printer' : 'ai')}
+        <div class="kibar__what">
+          <b id="kibar-title">${printed ? 'Unquittiert gedruckt' : 'Neue KI-Bestellung'} ${k.no} · ${k.typeLabel} · ${M.euro(k.total)}</b>
+          <span><span class="kibar__who">${esc(k.name)} · ${esc(k.address)} · </span><span class="kibar__time">${printed ? 'die 2 Minuten sind um, der Bon liegt in der Küche' : kiTime(k)}</span></span>
+        </div>
+        <div class="kibar__actions">
+          <button type="button" class="btn btn--attention" data-act="ack" data-focus-key="ack">${I('check')}${printed ? 'Nachträglich quittieren' : 'Quittieren'}</button>
+          <button type="button" class="btn" data-act="kiview" data-focus-key="kiview">Ansehen</button>
+        </div>
+        ${printed ? '' : `<span class="kibar__bar" aria-hidden="true"><span style="width:${Math.round((k.left / ACK_SECONDS) * 100)}%"></span></span>`}
+      </section>`;
+  };
+
+  // ---------- Schritt 2 Lieferung: Kunde und Adresse ----------
+  // Das Gerüst wird je Entwurf einmal gezeichnet (Eingabefelder behalten Cursor und Tastatur); danach
+  // ändern sich nur Vorschläge, Liefergebiet, Lieferzeit, „Adresse merken?“ und Fehlertexte.
+  const field = (
+    d,
+    key,
+    label,
+    { type: t = 'text', mode, optional = false, cls = '', auto = 'off' } = {},
+  ) => `
+    <div class="field ${cls}">
+      <label class="field__label" for="f-${key}">${label}${optional ? ' <span class="field__opt">· freiwillig</span>' : ''}</label>
+      <input class="field__input" id="f-${key}" type="${t}"${mode ? ` inputmode="${mode}"` : ''} autocomplete="${auto}" data-field="${key}" value="${esc(d.cust[key])}" aria-describedby="err-${key}" />
+      <p class="warn-note" id="err-${key}"></p>
+    </div>`;
+
+  // Die Rufnummer fehlt hier bewusst: sie steht oben im Bestellzettel, eine Stelle, egal wann sie fällt.
+  const customerForm = (d) => `
+    <div class="form">
+      <section class="form__group" aria-labelledby="g-kunde">
+        <h2 class="form__title" id="g-kunde" tabindex="-1">Kunde</h2>
+        ${field(d, 'name', 'Name', { auto: 'off' })}
+      </section>
+      <section class="form__group" aria-labelledby="g-adresse">
+        <h2 class="form__title" id="g-adresse">Adresse</h2>
+        <div class="form__row form__row--street">
+          <div class="field field--combo">
+            <label class="field__label" for="f-street">Straße</label>
+            <div class="field__box">
+              <input class="field__input" id="f-street" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="c-sug" autocomplete="off" data-field="street" value="${esc(d.cust.street)}" aria-describedby="c-sug-none err-street" />
+              <ul class="sug" id="c-sug" role="listbox" aria-label="Straßen aus dem Liefergebiet" hidden></ul>
+            </div>
+            <p class="field__hint" id="c-sug-none"></p>
+            <p class="warn-note" id="err-street"></p>
+          </div>
+          ${field(d, 'house', 'Hausnummer')}
+        </div>
+        <div class="form__row">
+          <div class="field">
+            <label class="field__label" for="f-place">Ort</label>
+            <div class="field__box">
+              <select class="field__input field__select" id="f-place" data-field="place" aria-describedby="err-place">
+                <option value=""${d.cust.place ? '' : ' selected'}>Bitte wählen</option>
+                ${M.places.map((p) => `<option value="${esc(p.id)}"${d.cust.place === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
+                <option value="other"${d.cust.place === 'other' ? ' selected' : ''}>Anderer Ort (nicht im Liefergebiet)</option>
+              </select>
+              ${I('chevron', 'icon field__chevron')}
+            </div>
+            <p class="warn-note" id="err-place"></p>
+          </div>
+          ${field(d, 'floor', 'Stockwerk', { optional: true })}
+        </div>
+        <div id="c-other"></div>
+        <div id="c-zone" aria-live="polite"></div>
+      </section>
+      <section class="form__group" aria-labelledby="g-zeit">
+        <h2 class="form__title" id="g-zeit">Lieferzeit</h2>
+        <div id="c-time"></div>
+      </section>
+      <section class="form__group" aria-labelledby="g-merken">
+        <h2 class="form__title" id="g-merken">Adresse merken?</h2>
+        <div id="c-remember"></div>
+      </section>
+      <section class="form__group">
+        <label class="form__title" for="f-note">Notiz für Küche und Fahrer <span class="field__opt">· freiwillig</span></label>
+        <textarea class="field__input field__input--area" id="f-note" data-field="note" maxlength="500" rows="2" placeholder="z. B. beim Nachbarn klingeln">${esc(d.cust.note)}</textarea>
+      </section>
+    </div>`;
+
+  // ---------- Schritt 2 Abholung und Mitnehmen: Kunde ----------
+  // Mitnehmen sieht aus wie Abholung (Sirat 2026-10-18); fluvo kassiert vorerst nichts, bezahlt wird
+  // an der Kasse des Restaurants. Unterschied: bei Mitnehmen ist der Name freiwillig (FA-05 Runde 57).
+  // Wie die Lieferung ohne Adresse (FA-05 1a): Name, Abholzeit aus dem Abhol-Raster, Notiz. Kein
+  // „Kunde merken?“ bei Abholung (Sirat 2026-10-18).
+  // Bezahlt wird bei der Übergabe, bar (FA-15) — hier nur angezeigt, nichts zu wählen.
+  const pickupForm = (d) => `
+    <div class="form">
+      <section class="form__group" aria-labelledby="g-kunde">
+        <h2 class="form__title" id="g-kunde" tabindex="-1">Kunde</h2>
+        ${field(d, 'name', 'Name', { optional: d.type === 'takeaway' })}
+        ${d.type === 'takeaway' ? '<p class="form__hint">Aufgerufen wird über die Bestellnummer; ein Name steht zusätzlich auf dem Bon.</p>' : ''}
+      </section>
+      <section class="form__group" aria-labelledby="g-zeit">
+        <h2 class="form__title" id="g-zeit">${d.type === 'pickup' ? 'Abholzeit' : 'Fertig in'}</h2>
+        <div id="c-time"></div>
+      </section>
+      <section class="form__group" aria-labelledby="g-zahlung">
+        <h2 class="form__title" id="g-zahlung">Zahlung</h2>
+        <p class="zone">${I('info')}<span>${d.type === 'pickup' ? 'Bezahlt wird bei der Abholung' : 'Bezahlt wird'} an der Kasse des Restaurants. fluvo kassiert nicht.</span></p>
+      </section>
+      <section class="form__group">
+        <label class="form__title" for="f-note">Notiz für die Küche <span class="field__opt">· freiwillig</span></label>
+        <textarea class="field__input field__input--area" id="f-note" data-field="note" maxlength="500" rows="2" placeholder="${d.type === 'pickup' ? 'z. B. holt der Nachbar ab' : 'z. B. Besteck dazu'}">${esc(d.cust.note)}</textarea>
+      </section>
+    </div>`;
+  const updatePickup = (d) => {
+    setPart('c-time', timeBox(d));
+    $('err-name').textContent =
+      d.warned && d.type === 'pickup' && !d.cust.name.trim() ? EMPTY_TEXT.name[1] : '';
+  };
+
+  const zoneBox = (d) => {
+    const t = terms(d);
+    if (t.state === 'unknown')
+      return `<p class="zone">${I('pin')}<span>Liefergebiet steht fest, sobald der Ort gewählt ist.</span></p>`;
+    if (t.state === 'outside')
+      return `<div class="zone zone--out">${I('alert')}<div><b>Außerhalb des Liefergebiets</b><span>${d.cust.otherPlace.trim() ? `${esc(d.cust.otherPlace.trim())} gehört` : 'Dieser Ort gehört'} zu keiner Zone.</span>
+        <div class="zone__acts"><button type="button" class="btn" data-act="topickup" data-focus-key="topickup">Zu Abholung wechseln</button><button type="button" class="btn" data-act="gap" data-gap="outside" data-focus-key="gap-outside">Trotzdem liefern ${gapTag(GAPS.outside)}</button></div></div></div>`;
+    const z = t.zone;
+    const short = z.min - totals(d).subtotal;
+    if (short > 0)
+      return `<div class="zone zone--short">${I('alert')}<div><b>${z.name} · noch ${M.euro(short)} bis zum Mindestbestellwert ${M.euro(z.min)}</b><span>Liefergebühr ${M.euro(z.fee)}, gezählt wird der Warenwert ohne Gebühr.</span>
+        <div class="zone__acts"><button type="button" class="btn" data-act="moreitems" data-focus-key="moreitems">Artikel ergänzen</button><button type="button" class="btn" data-act="gap" data-gap="minimum" data-focus-key="gap-minimum">Trotzdem anlegen ${gapTag(GAPS.minimum)}</button></div></div></div>`;
+    return `<p class="zone zone--ok">${I('check')}<span><b>${z.name}</b> · Liefergebühr ${M.euro(z.fee)} · Mindestbestellwert ${M.euro(z.min)} erreicht</span></p>`;
+  };
+
+  const timeBox = (d) => {
+    const t = terms(d);
+    const sel = minutesOf(d);
+    const pickup = d.type !== 'delivery';
+    const hint = pickup
+      ? `Vorausgewählt: ${M.minutesLabel(M.settings.pickupDefault)}, der Abhol-Zeitwert des Restaurants. Antippen, um für diese Bestellung zu ändern.`
+      : t.state === 'zone'
+        ? `Vorausgewählt: ${M.minutesLabel(t.zone.minutes)} aus ${t.zone.name}. Antippen, um für diese Bestellung zu ändern.`
+        : 'Vorausgewählt wird der Wert der Zone, sobald der Ort steht.';
+    return `<p class="form__hint">${hint} ${gapTag('Die gewählte Zeit (confirmed_minutes) speichert das Backend noch nicht.')}</p>
+      <div class="chips" role="group" aria-labelledby="g-zeit">${M.raster(
+        pickup ? M.settings.pickupStep : M.settings.deliveryStep,
+        pickup ? M.settings.pickupMax : M.settings.deliveryMax,
+      )
+        .map(
+          (m) =>
+            `<button type="button" class="btn" data-act="time" data-min="${m}" data-focus-key="time-${m}" aria-pressed="${sel === m}">${M.minutesLabel(m)}</button>`,
+        )
+        .join('')}</div>`;
+  };
+
+  const rememberBox = (d) => `
+    <p class="form__hint">Den Kunden fragen. ${d.known ? 'Bekannter Kunde, schon gemerkt: Ja aktualisiert den Eintrag, Nein lässt ihn unverändert.' : 'Nur bei Ja werden Rufnummer, Name und Adresse beim Restaurant gespeichert, vorerst 12 Monate.'} ${gapTag('Kundeneintrag und Einwilligungs-Nachweis fehlen im Backend (FA-05 Weg B, ADR 0007).')}</p>
+    <div class="chips" role="group" aria-labelledby="g-merken" aria-describedby="err-remember">
+      <button type="button" class="btn" data-act="remember" data-val="ja" data-focus-key="rem-ja" aria-pressed="${d.cust.remember === 'ja'}">Ja, merken</button>
+      <button type="button" class="btn" data-act="remember" data-val="nein" data-focus-key="rem-nein" aria-pressed="${d.cust.remember === 'nein'}">Nein</button>
+    </div>
+    <p class="warn-note" id="err-remember">${d.warned && d.cust.remember === null ? EMPTY_TEXT.remember[1] : ''}</p>`;
+
+  const partCache = new Map();
+  const setPart = (id, html) => {
+    if (partCache.get(id) === html) return;
+    partCache.set(id, html);
+    $(id).innerHTML = html;
+  };
+  const updateCustomer = (d) => {
+    setPart('c-zone', zoneBox(d));
+    setPart('c-time', timeBox(d));
+    setPart('c-remember', rememberBox(d));
+    // Straßenvorschläge als Liste unter dem Feld (Combobox-Muster).
+    const street = $('f-street');
+    const sugs = d.sug.open ? M.streetSuggestions(d.cust.street) : [];
+    const ul = $('c-sug');
+    ul.hidden = !sugs.length;
+    street.setAttribute('aria-expanded', String(sugs.length > 0));
+    if (d.sug.active >= 0 && sugs[d.sug.active])
+      street.setAttribute('aria-activedescendant', `sug-${d.sug.active}`);
+    else street.removeAttribute('aria-activedescendant');
+    setPart(
+      'c-sug',
+      sugs
+        .map(
+          (s, i) =>
+            `<li class="sug__opt" role="option" id="sug-${i}" data-act="sug" data-i="${i}" aria-selected="${i === d.sug.active}"><b>${esc(s.street)}</b><span>${esc(s.district ?? '')}</span></li>`,
+        )
+        .join(''),
+    );
+    setPart(
+      'c-sug-none',
+      d.sug.open && !sugs.length && d.cust.street.trim().length >= 2
+        ? 'Keine Straße aus dem Liefergebiet. Von Hand fertig schreiben und den Ort wählen.'
+        : '',
+    );
+    // Hinweise „leer“ erst nach dem ersten Tipp auf Anlegen; sie sperren nichts.
+    const empty = d.warned ? empties(d) : [];
+    // „Anderer Ort“: Freitext für den Ortsnamen, damit Bon und Fahrer wissen, wohin (Ausnahme, Q48).
+    setPart(
+      'c-other',
+      d.cust.place === 'other'
+        ? '<div class="field"><label class="field__label" for="f-otherPlace">Ort außerhalb</label><input class="field__input" id="f-otherPlace" type="text" autocomplete="off" data-field="otherPlace" /></div>'
+        : '',
+    );
+    // Wert getrennt setzen: das Feld wird nicht bei jedem Tastendruck neu gebaut.
+    const other = $('f-otherPlace');
+    if (other && document.activeElement !== other) other.value = d.cust.otherPlace;
+    for (const k of ['name', 'street', 'house', 'place'])
+      $(`err-${k}`).textContent = empty.includes(k) ? EMPTY_TEXT[k][1] : '';
+  };
+
+  const doneView = (d) => {
+    const t = terms(d);
+    const fee = t.state === 'zone' ? t.zone.fee : 0;
+    return `
+      <section class="done" aria-labelledby="done-title">
+        <svg class="done__wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>
+        <h2 id="done-title" tabindex="-1">Bestellung ${d.orderNo} angelegt</h2>
+        <p>Bon wird gedruckt. ${(d.type === 'takeaway'
+          ? [
+              `Aufruf über Nummer ${d.orderNo}${d.cust.name.trim() ? ` (${d.cust.name.trim()})` : ''}`,
+              `Summe ${M.euro(d.total ? d.total.cents : totals(d).subtotal)}${d.total ? ' (geändert)' : ''}`,
+              `fertig in ${M.minutesLabel(minutesOf(d))}`,
+            ]
+          : d.type === 'pickup'
+            ? [
+                d.cust.name.trim() || 'ohne Name',
+                `Summe ${M.euro(d.total ? d.total.cents : totals(d).subtotal)}${d.total ? ' (geändert)' : ''}`,
+                `Abholung in ${M.minutesLabel(minutesOf(d))}`,
+              ]
+            : [
+                `${d.cust.street} ${d.cust.house}`.trim() || 'ohne Adresse',
+                t.state === 'zone'
+                  ? `Summe ${M.euro(d.total ? d.total.cents : totals(d).subtotal + fee)}${d.total ? ' (geändert)' : ''}`
+                  : `Warenwert ${M.euro(totals(d).subtotal)}, Liefergebühr offen`,
+                minutesOf(d) !== null ? M.minutesLabel(minutesOf(d)) : 'ohne Lieferzeit',
+              ]
+        )
+          .map(esc)
+          .join(' · ')}</p>
+        <div class="done__acts">
+          <button type="button" class="btn btn--primary btn--big" data-act="done" data-focus-key="done">Fertig</button>
+          <button type="button" class="btn btn--big" data-act="newdraft" data-focus-key="done-new">${I('plus')}Neue Bestellung</button>
+        </div>
+      </section>`;
+  };
+
+  const confirmSheet = () => `
+    <div class="scrim" data-act="keep"></div>
+    <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet__head"><h2 id="sheet-title">Eingabe verwerfen?</h2></div>
+      <p>${articles(totals().count)} auf dem Zettel gehen verloren. Es wird nichts angelegt und nichts gedruckt.</p>
+      <div class="sheet__actions">
+        <button type="button" class="btn btn--primary btn--big" data-act="keep" data-focus-key="keep">Weiter aufnehmen</button>
+        <div class="secondary"><button type="button" class="btn" data-act="discard" data-focus-key="discard">Verwerfen</button></div>
+      </div>
+    </aside>`;
+
+  // Wie das Seitenblatt der Übersicht, damit die Annahme vor dem Quittieren alles sieht.
+  const kiSheet = () => {
+    const k = S.ki;
+    const printed = k.left <= 0;
+    return `
+      <div class="scrim" data-act="close"></div>
+      <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+        <div class="sheet__head"><h2 id="sheet-title">Bestellung ${k.no}</h2><button type="button" class="btn sheet__close" data-act="close" data-focus-key="close">Schließen</button></div>
+        <p class="kisheet__state">${I(printed ? 'printer' : 'ai')}${printed ? 'Unquittiert gedruckt' : `KI-Bestellung · <span class="kibar__time">${kiTime(k)}</span>`}</p>
+        <ul class="lines" aria-label="Positionen">${k.items
+          .map(
+            ([q, n, ex, note, c]) =>
+              `<li><span>${q}</span><span>${esc(n)}${ex ? `<small>${esc(ex)}</small>` : ''}${note ? `<small class="itemnote">Notiz: ${esc(note)}</small>` : ''}</span><span>${M.euro(c)}</span></li>`,
+          )
+          .join('')}</ul>
+        <div class="sum"><span>Liefergebühr ${k.zone}</span><span>${M.euro(k.fee)}</span><span class="total">Summe</span><span class="total">${M.euro(k.total)}</span></div>
+        <div class="who">
+          <p>${I('user')}<span>${esc(k.name)}</span></p>
+          <p>${I('phone')}<span>${esc(k.phone)}</span></p>
+          <p>${I('pin')}<span>${esc(k.address)}, ${esc(k.address2)}</span></p>
+        </div>
+        <div class="sheet__actions">
+          <button type="button" class="btn btn--big btn--attention" data-act="ack" data-focus-key="sheet-ack">${I('check')}${printed ? 'Nachträglich quittieren' : 'Quittieren'}</button>
+        </div>
+      </aside>`;
+  };
+
+  // Position bearbeiten (Seite 3): Größe, Extras, Menge, Notiz — genau die Felder von CreateOrderItem
+  // (variant_id, option_ids, quantity, note ≤ 140). Änderungen gelten sofort, „Fertig“ schließt.
+  const MAX_OPTIONS = 10; // MAX_POSITION_OPTIONS in create-order.ts
+  const MAX_NOTE = 140; // MAX_POSITION_NOTE_LENGTH
+  // Jedes Stück einzeln (Sirat 2026-10-18): „5 × Margherita, eine + Zwiebeln, eine + Peperoni, der Rest
+  // normal“. Beim Öffnen werden alle Positionen dieses Gerichts in einzelne Stücke (Menge 1) zerlegt;
+  // das Blatt bearbeitet ein Stück oder „alle“. Beim „Fertig“ fasst groupPieces gleiche Stücke wieder zu
+  // einer Position zusammen. Jede Position ist ein CreateOrderItem mit eigenen option_ids und note.
+  const editLine = () => D().lines.find((x) => x.id === S.lineId) ?? null;
+  const pieces = () => D().lines.filter((x) => x.itemId === S.group);
+  // Stück, dessen Werte das Blatt zeigt; bei „alle“ das erste.
+  const shownPiece = () => (S.lineId === 'all' ? pieces()[0] : editLine());
+  const targets = () => (S.lineId === 'all' ? pieces() : [editLine()]);
+  const sameLine = (a, b) =>
+    a.itemId === b.itemId &&
+    a.variant === b.variant &&
+    a.note.trim() === b.note.trim() &&
+    a.options.length === b.options.length &&
+    a.options.every((o) => b.options.includes(o)) &&
+    a.without.length === b.without.length &&
+    a.without.every((w) => b.without.includes(w));
+  const openPieces = (d, lineId) => {
+    const line = d.lines.find((x) => x.id === lineId);
+    const at = d.lines.findIndex((x) => x.itemId === line.itemId);
+    const split = d.lines
+      .filter((x) => x.itemId === line.itemId)
+      .flatMap((l) =>
+        Array.from({ length: l.qty }, (_, i) => ({
+          ...l,
+          id: i === 0 ? l.id : `p${++lineSeq}`,
+          qty: 1,
+          options: [...l.options],
+          without: [...l.without],
+        })),
+      );
+    d.lines = d.lines.filter((x) => x.itemId !== line.itemId);
+    d.lines.splice(at, 0, ...split);
+    S.group = line.itemId;
+    S.lineId = lineId;
+  };
+  const groupPieces = (d) => {
+    const kept = [];
+    d.lines = d.lines.filter((x) => {
+      if (x.itemId !== S.group) return true;
+      x.note = x.note.trim();
+      const twin = kept.find((k) => sameLine(k, x));
+      if (!twin) {
+        kept.push(x);
+        return true;
+      }
+      twin.qty = Math.min(MAX_QUANTITY, twin.qty + 1);
+      return false;
+    });
+    return kept[0] ?? null;
+  };
+  const pieceLabel = (p) => {
+    const it = itemById(p.itemId);
+    const extras = p.options.map((o) => `+ ${it.options.find((x) => x.id === o).name}`);
+    return [
+      p.variant,
+      [...p.without.map((w) => `− ${it.base.find((b) => b.id === w).name}`), ...extras].join(
+        ', ',
+      ) || 'normal',
+      // Nur „mit Notiz“, nicht der Text: sonst baute sich das Blatt bei jedem Tastendruck neu.
+      p.note.trim() ? 'mit Notiz' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  };
+
+  // Gesamtpreis von Hand (Sirat 2026-10-18): die Annahme darf den Endbetrag immer ändern, mit Grund.
+  // Die Gründe sind ein Vorschlag (mit Sirat festlegen). Im Produkt eine Ausnahme mit Protokolleintrag
+  // im Kern (Beträge kommen vom Server); das Backend kennt sie noch nicht.
+  const PRICE_REASONS = [
+    'Reklamation',
+    'Stammkunde',
+    'Aktion',
+    'Fehler auf der Karte',
+    'Sonstiges',
+  ];
+  const cents2text = (c) => (c / 100).toFixed(2).replace('.', ',');
+  const totalSheet = () => {
+    const d = D();
+    const draft = S.priceDraft;
+    const fee = feeOf(d);
+    const { subtotal } = totals(d);
+    const now = fee
+      ? `Laut Karte ${M.euro(subtotal + fee)} (Warenwert ${M.euro(subtotal)} + Liefergebühr ${M.euro(fee)}).`
+      : `Laut Karte ${M.euro(subtotal)}${d.type === 'delivery' ? ' Warenwert, Liefergebühr noch offen' : ''}.`;
+    return `
+      <div class="scrim" data-act="total-cancel"></div>
+      <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="total-now">
+        <div class="sheet__head"><h2 id="sheet-title">Gesamtpreis ändern ${gapTag('Preis von Hand gibt es im Backend nicht; im Produkt eine Ausnahme mit Grund, Rolle und Eintrag im Event-Log, gerechnet vom Server.')}</h2></div>
+        <p id="total-now">${now}${d.total ? ` Jetzt geändert auf ${M.euro(d.total.cents)} (${esc(d.total.reason)}).` : ''}</p>
+        <div class="price__fields">
+          <div class="field">
+            <label class="field__label" for="total-input">Neuer Gesamtpreis (€)</label>
+            <input class="field__input" id="total-input" type="text" inputmode="decimal" autocomplete="off" placeholder="${cents2text(listTotal(d))}" aria-describedby="total-hint${draft.error ? ' total-error' : ''}" />
+            <p class="form__hint" id="total-hint">Das zahlt der Kunde, mit Liefergebühr.</p>
+          </div>
+          <div class="field">
+            <label class="field__label" for="total-reason">Grund</label>
+            <div class="field__box">
+              <select class="field__input field__select" id="total-reason" data-focus-key="total-reason">
+                <option value=""${draft.reason ? '' : ' selected'}>Bitte wählen</option>
+                ${PRICE_REASONS.map((r) => `<option${draft.reason === r ? ' selected' : ''}>${r}</option>`).join('')}
+              </select>
+              ${I('chevron', 'icon field__chevron')}
+            </div>
+          </div>
+          ${draft.reason === 'Sonstiges' ? '<div class="field"><label class="field__label" for="total-other">Grund in Worten</label><input class="field__input" id="total-other" type="text" maxlength="80" autocomplete="off" /></div>' : ''}
+        </div>
+        ${draft.error ? `<p class="blocked" id="total-error">${esc(draft.error)}</p>` : ''}
+        <div class="sheet__actions">
+          <button type="button" class="btn btn--primary btn--big" data-act="total-apply" data-focus-key="total-apply">Preis übernehmen</button>
+          <div class="secondary">
+            <button type="button" class="btn" data-act="total-cancel" data-focus-key="total-cancel">Abbrechen</button>
+            ${d.total ? '<button type="button" class="btn" data-act="total-reset" data-focus-key="total-reset">Kartenpreis wiederherstellen</button>' : ''}
+          </div>
+        </div>
+      </aside>`;
+  };
+
+  const lineSheet = () => {
+    const l = shownPiece();
+    if (!l) return '';
+    const it = itemById(l.itemId);
+    const list = pieces();
+    const all = S.lineId === 'all';
+    const index = list.indexOf(editLine()) + 1;
+    const differ = all && list.some((p) => !sameLine(p, list[0]));
+    return `
+      <div class="scrim" data-act="lineclose"></div>
+      <aside class="sheet sheet--line" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+        <div class="sheet__head"><h2 id="sheet-title">${esc(it.no)} ${esc(it.name)}</h2></div>
+        <section class="pos" aria-labelledby="pos-pieces">
+          <h3 class="form__title" id="pos-pieces">Stücke (${list.length})</h3>
+          <ul class="pieces">
+            ${list.length > 1 ? `<li><button type="button" class="piece" data-act="pos-piece" data-piece="all" data-focus-key="piece-all" aria-pressed="${all}"><b>Alle</b><span>alle ${list.length} gleich ändern</span></button></li>` : ''}
+            ${list
+              .map(
+                (p, i) => `<li class="piece-row">
+                  <button type="button" class="piece" data-act="pos-piece" data-piece="${p.id}" data-focus-key="piece-${p.id}" aria-pressed="${!all && S.lineId === p.id}"><b>${i + 1}</b><span>${esc(pieceLabel(p))}</span><span class="piece__sum">${M.euro(unitCents(p))}</span></button>
+                  ${list.length > 1 ? `<button type="button" class="btn piece__rm" data-act="pos-rm-piece" data-piece="${p.id}" data-focus-key="piece-rm-${p.id}">${I('close')}<span class="visually-hidden">Stück ${i + 1} entfernen</span></button>` : ''}
+                </li>`,
+              )
+              .join('')}
+          </ul>
+          <button type="button" class="btn" data-act="pos-add-piece" data-focus-key="pos-add-piece">${I('plus')}Noch ein Stück</button>
+        </section>
+        <p class="pos__for">${all ? `Änderungen gelten für alle ${list.length} Stück${differ ? ', auch wenn sie bisher verschieden sind' : ''}.` : `Änderungen gelten für Stück ${index}.`}</p>
+        ${
+          it.variants.length > 1
+            ? `<section class="pos" aria-labelledby="pos-size">
+                <h3 class="form__title" id="pos-size">Größe</h3>
+                <div class="chips" role="group" aria-labelledby="pos-size">${it.variants
+                  .map(
+                    (v) =>
+                      `<button type="button" class="btn" data-act="pos-size" data-variant="${esc(v.name)}" data-focus-key="pos-size-${esc(v.name)}" aria-pressed="${l.variant === v.name}">${esc(v.name)} ${M.euro(v.price)}</button>`,
+                  )
+                  .join('')}</div>
+              </section>`
+            : ''
+        }
+        ${
+          // Extras als Auswahlliste der festgelegten Extras des Gerichts (Sirat 2026-10-18); Gewähltes
+          // steht darunter mit Preis und ×. Die Liste bietet nur an, was noch nicht gewählt ist.
+          it.options.length
+            ? (() => {
+                const chosen = it.options.filter((o) => l.options.includes(o.id));
+                const open = it.options.filter((o) => !l.options.includes(o.id));
+                const full = l.options.length >= MAX_OPTIONS;
+                return `<section class="pos" aria-labelledby="pos-extras">
+                <h3 class="form__title" id="pos-extras">Extras</h3>
+                ${
+                  chosen.length
+                    ? `<ul class="pos__extras" aria-label="Gewählte Extras">${chosen
+                        .map(
+                          (o) =>
+                            `<li><span class="pos__extra-name">+ ${esc(o.name)}</span><span>${M.euro(o.price[l.variant])}</span><button type="button" class="btn" data-act="pos-extra" data-option="${o.id}" data-focus-key="pos-rm-${o.id}">${I('close')}<span class="visually-hidden">${esc(o.name)} entfernen</span></button></li>`,
+                        )
+                        .join('')}</ul>`
+                    : ''
+                }
+                ${
+                  open.length && !full
+                    ? `<div class="field__box">
+                        <select class="field__input field__select" id="pos-extra-add" data-focus-key="pos-extra-add" aria-labelledby="pos-extras" aria-describedby="pos-extras-hint">
+                          <option value="" selected>+ Extra hinzufügen</option>
+                          ${open.map((o) => `<option value="${o.id}">${esc(o.name)} · ${M.euro(o.price[l.variant])}</option>`).join('')}
+                        </select>
+                        ${I('chevron', 'icon field__chevron')}
+                      </div>`
+                    : `<p class="form__hint">${full ? `Höchstens ${MAX_OPTIONS} Extras je Position.` : 'Alle Extras gewählt.'}</p>`
+                }
+                <p class="form__hint" id="pos-extras-hint">Aufpreis für ${l.variant ? `„${esc(l.variant)}“` : 'dieses Gericht'}.</p>
+              </section>`;
+              })()
+            : ''
+        }
+        ${
+          // „Ohne“: Zutaten des Gerichts weglassen. Hat die Zutat ein gleichnamiges Extra, gleicht ihr
+          // Wert hinzugefügte Extras aus (Sirat 2026-10-18).
+          it.base.length
+            ? (() => {
+                const gone = it.base.filter((b) => l.without.includes(b.id));
+                const left = it.base.filter((b) => !l.without.includes(b.id));
+                const worth = (b) =>
+                  b.as ? M.euro(it.options.find((x) => x.id === b.as).price[l.variant]) : null;
+                const credit = creditCents(l);
+                return `<section class="pos" aria-labelledby="pos-without">
+                <h3 class="form__title" id="pos-without">Ohne ${gapTag('Das Backend kennt keine Zutatenliste je Gericht und keinen Ausgleich „ohne X, dafür Y“; heute ginge „ohne …“ nur als Notiz zur Position.')}</h3>
+                ${
+                  gone.length
+                    ? `<ul class="pos__extras pos__extras--without" aria-label="Weggelassen">${gone
+                        .map(
+                          (b) =>
+                            `<li><span class="pos__extra-name">− ${esc(b.name)}</span><span>${worth(b) ? `Wert ${worth(b)}` : 'ohne Ausgleich'}</span><button type="button" class="btn" data-act="pos-without-rm" data-base="${b.id}" data-focus-key="pos-wrm-${b.id}">${I('close')}<span class="visually-hidden">ohne ${esc(b.name)} zurücknehmen</span></button></li>`,
+                        )
+                        .join('')}</ul>`
+                    : ''
+                }
+                ${
+                  left.length
+                    ? `<div class="field__box">
+                        <select class="field__input field__select" id="pos-without-add" data-focus-key="pos-without-add" aria-labelledby="pos-without" aria-describedby="pos-without-hint">
+                          <option value="" selected>− Zutat weglassen</option>
+                          ${left.map((b) => `<option value="${b.id}">− ${esc(b.name)}${worth(b) ? ` · Wert ${worth(b)}` : ''}</option>`).join('')}
+                        </select>
+                        ${I('chevron', 'icon field__chevron')}
+                      </div>`
+                    : ''
+                }
+                <p class="form__hint" id="pos-without-hint">${
+                  credit
+                    ? `Ausgleich: −${M.euro(credit)}. Weggelassenes gleicht Extras mit gleichem Wert aus.`
+                    : 'Weglassen allein macht nicht billiger; es gleicht nur Extras aus (z. B. ohne Champignons, dafür Zwiebeln).'
+                }</p>
+              </section>`;
+              })()
+            : ''
+        }
+        <section class="pos">
+          <label class="form__title" for="pos-note">Notiz <span class="field__opt">· freiwillig</span></label>
+          <textarea class="field__input field__input--area" id="pos-note" maxlength="${MAX_NOTE}" rows="2" placeholder="${it.cat === 'pizza' ? 'z. B. halb Salami, halb Funghi' : 'z. B. extra scharf'}" aria-describedby="pos-note-count"></textarea>
+          <p class="field__hint" id="pos-note-count"></p>
+        </section>
+        <p class="pos__price"><span>${list.length} Stück</span><b>${M.euro(list.reduce((a, p) => a + unitCents(p), 0))}</b></p>
+        <div class="sheet__actions">
+          <button type="button" class="btn btn--primary btn--big" data-act="lineclose" data-focus-key="pos-done">Fertig</button>
+          <div class="secondary"><button type="button" class="btn" data-act="pos-remove" data-focus-key="pos-remove">${I('trash')}${list.length > 1 ? `Alle ${list.length} entfernen` : 'Position entfernen'}</button></div>
+        </div>
+      </aside>`;
+  };
+
+  const overlay = () =>
+    S.sheet === 'confirm'
+      ? confirmSheet()
+      : S.sheet === 'ki'
+        ? kiSheet()
+        : S.sheet === 'empty'
+          ? emptySheet()
+          : S.sheet === 'line'
+            ? lineSheet()
+            : S.sheet === 'total'
+              ? totalSheet()
+              : '';
+
+  // ---------- Gerüst, einmal gezeichnet ----------
+
+  const root = document.getElementById('app');
+  root.innerHTML = `
+    <header class="top" id="r-head"></header>
+    <div id="r-notes"></div>
+    <main class="order" id="r-main">
+      <section class="entry" aria-label="Eingabe">
+        <div class="entry__top" id="r-top"></div>
+        <div class="panel" id="panel-items" role="tabpanel" aria-labelledby="tab-items">
+          <div class="search">
+            <label class="field__label" for="q">Artikel · Nummer oder Name</label>
+            <div class="search__box">
+              ${I('search')}
+              <input id="q" class="search__input" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. 23 oder Salami" />
+              <button type="button" class="btn search__clear" data-act="clear" data-focus-key="clear" hidden>${I('close')}<span class="visually-hidden">Suche leeren</span></button>
+            </div>
+          </div>
+          <div class="results" id="r-results"></div>
+        </div>
+        <div class="panel" id="panel-customer" role="tabpanel" aria-labelledby="tab-customer" hidden></div>
+      </section>
+      <aside class="ticket" id="r-ticket" aria-labelledby="ticket-title">
+        <div class="ticket__head" id="r-ticket-head"></div>
+        <div class="field ticket__phone" id="r-phone">
+          <label class="field__label" for="t-phone">Rufnummer</label>
+          <div class="field__box">
+            <input class="field__input" id="t-phone" type="tel" inputmode="tel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="t-phone-sug" autocomplete="off" data-field="phone" placeholder="ohne Vorwahl, z. B. 23125 017" aria-describedby="known-phone warn-phone" />
+            <ul class="sug sug--stack" id="t-phone-sug" role="listbox" aria-label="Gemerkte Kunden" hidden></ul>
+          </div>
+          <p class="field__hint" id="known-phone"></p>
+          <p class="warn-note" id="warn-phone"></p>
+        </div>
+        <div class="ticket__rest" id="r-ticket-rest"></div>
+      </aside>
+    </main>
+    <div class="done-wrap" id="r-done" hidden></div>
+    <div id="r-ki"></div>
+    <div class="mbar" id="r-bar"></div>
+    <div id="r-overlay"></div>
+    <div id="r-toast"></div>`;
+
+  // Feste Live-Region außerhalb von #app, damit Ansagen beim Neuzeichnen nicht verloren gehen.
+  const live = document.createElement('div');
+  live.setAttribute('aria-live', 'polite');
+  live.className = 'visually-hidden';
+  root.after(live);
+  const announce = (msg) => {
+    live.textContent = '';
+    requestAnimationFrame(() => {
+      live.textContent = msg;
+    });
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const input = $('q');
+  input.value = D().q;
+  const focusKey = (key) => root.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus();
+  // Eingabefeld, bei dem auf dem Gerät die Bildschirmtastatur offen ist.
+  // Gemerkte Kunden unter der Rufnummer (Sirat 2026-10-18): ab 3 Ziffern, Antippen füllt Name und
+  // Adresse. Wirkt in jedem Schritt, weil die Rufnummer oben im Zettel steht.
+  const updatePhone = (d) => {
+    const phone = $('t-phone');
+    const sugs = d.psug.open ? M.customerSuggestions(d.cust.phone) : [];
+    $('t-phone-sug').hidden = !sugs.length;
+    phone.setAttribute('aria-expanded', String(sugs.length > 0));
+    if (d.psug.active >= 0 && sugs[d.psug.active])
+      phone.setAttribute('aria-activedescendant', `psug-${d.psug.active}`);
+    else phone.removeAttribute('aria-activedescendant');
+    setPart(
+      't-phone-sug',
+      sugs
+        .map(
+          (c, i) =>
+            `<li class="sug__opt" role="option" id="psug-${i}" data-act="psug" data-i="${i}" aria-selected="${i === d.psug.active}"><b>${esc(window.fluvoPhone(c.phone))} · ${esc(c.name)}</b><span>${esc(`${c.street} ${c.house}`.trim())}${c.place ? `, ${esc(M.placeById(c.place)?.name ?? '')}` : ''}</span></li>`,
+        )
+        .join(''),
+    );
+    setPart(
+      'known-phone',
+      d.known
+        ? `${I('check')}Bekannter Kunde: ${d.type === 'delivery' ? 'Name und Adresse' : 'Name'} übernommen.`
+        : sugs.length
+          ? `Gemerkte Kunden antippen, um ${d.type === 'delivery' ? 'Name und Adresse' : 'den Namen'} zu übernehmen. ${gapTag('Kundeneinträge und die Suche nach Rufnummer fehlen im Backend (FA-02, Weg B).')}`
+          : '',
+    );
+  };
+
+  const isField = (el) =>
+    Boolean(el?.matches?.('textarea, input:not([type=button]):not([type=checkbox])'));
+
+  let lastNotes = null;
+  let lastKi = null;
+  const paint = () => {
+    const focused = document.activeElement?.dataset?.focusKey;
+    const d = D();
+    $('r-head').innerHTML = header();
+    // Hinweise nur bei Änderung neu schreiben: ein frischer role="alert"-Knoten würde sonst bei jedem
+    // Tastendruck neu vorgelesen (a11y-Prüfung). Die KI-Leiste ebenso, sonst springt der Fokus heraus.
+    const n = notes();
+    if (n !== lastNotes) $('r-notes').innerHTML = lastNotes = n;
+    const k = kiBar();
+    if (k !== lastKi) $('r-ki').innerHTML = lastKi = k;
+    root.classList.toggle('has-ki', Boolean(k));
+    $('r-top').innerHTML = entryTop();
+    $('panel-items').hidden = d.step !== 'items';
+    $('panel-customer').hidden = d.step !== 'customer';
+    const custKey = d.step === 'customer' ? `${d.id}:${d.type}` : null;
+    if (custKey !== lastCustKey) {
+      $('panel-customer').innerHTML = custKey
+        ? d.type === 'delivery'
+          ? customerForm(d)
+          : pickupForm(d)
+        : '';
+      lastCustKey = custKey;
+      partCache.clear();
+    }
+    if (custKey && d.type === 'delivery') updateCustomer(d);
+    if (custKey && d.type !== 'delivery') updatePickup(d);
+    const done = d.status === 'created';
+    $('r-main').hidden = done;
+    $('r-done').hidden = !done;
+    $('r-done').innerHTML = done ? doneView(d) : '';
+    $('r-bar').style.display = done ? 'none' : '';
+    $('r-results').innerHTML = results();
+    $('r-ticket-head').innerHTML = ticketHead();
+    $('r-ticket-rest').innerHTML = ticket();
+    // Mitnehmen: Gast am Tresen, kein Anruf, keine Rufnummer (FA-05 1b).
+    $('r-phone').hidden = d.type === 'takeaway';
+    if (document.activeElement !== $('t-phone')) $('t-phone').value = d.cust.phone;
+    updatePhone(d);
+    $('warn-phone').textContent =
+      d.warned && !d.cust.phone.trim() && d.step === 'customer' ? EMPTY_TEXT.phone[1] : '';
+    $('r-bar').innerHTML = d.step === 'customer' ? barCustomer() : bar();
+    // Blatt nur bei Änderung neu bauen: sonst verlöre die Notiz beim Tippen Cursor und Tastatur.
+    const ov = overlay();
+    if (ov !== lastOverlay) $('r-overlay').innerHTML = lastOverlay = ov;
+    const line = S.sheet === 'line' ? shownPiece() : null;
+    if (line) {
+      const note = $('pos-note');
+      // Wechselt das gewählte Stück, zeigt die Notiz dessen Text, auch wenn sie den Fokus hat.
+      if (document.activeElement !== note || note.dataset.piece !== S.lineId)
+        note.value = line.note;
+      note.dataset.piece = S.lineId;
+      $('pos-note-count').textContent = `${line.note.length} von ${MAX_NOTE} Zeichen`;
+    }
+    // Preisfelder stehen nicht im HTML (sonst baute jeder Tastendruck das Blatt neu).
+    if (S.sheet === 'total')
+      for (const [id, key] of [
+        ['total-input', 'text'],
+        ['total-other', 'other'],
+      ]) {
+        const el = $(id);
+        if (el && document.activeElement !== el) el.value = S.priceDraft[key];
+      }
+    $('r-toast').innerHTML = S.toast
+      ? `<div class="toast" aria-hidden="true">${esc(S.toast)}</div>`
+      : '';
+    root.querySelector('.search__clear').hidden = !d.q;
+    // Hinter dem Blatt wird nicht bedient.
+    for (const el of [$('r-head'), $('r-notes'), $('r-main'), $('r-done'), $('r-ki'), $('r-bar')])
+      el.inert = Boolean(S.sheet);
+    if (focused) focusKey(focused);
+    syncSheetHistory();
+    // Hat der Server abgelehnt, steht die betroffene Position sichtbar im Zettel, auch wenn er scrollt.
+    if (d.serverError) root.querySelector('.cart__off')?.scrollIntoView({ block: 'nearest' });
+  };
+  let lastCustKey = null;
+  let lastOverlay = null;
+
+  let toastTimer;
+  const toast = (msg) => {
+    S.toast = msg;
+    announce(msg);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      S.toast = null;
+      paint();
+    }, 4000);
+  };
+
+  // Restzeit der KI-Bestellung: nur Zahl und Balken anfassen, damit Fokus und Eingabe stehen bleiben.
+  if (S.ki) {
+    announce(
+      `Neue KI-Bestellung ${S.ki.no}. Quittieren, sonst druckt der Bon in ${mmss(S.ki.left)} von selbst.`,
+    );
+    const tick = setInterval(() => {
+      const k = S.ki;
+      if (k.acked) return clearInterval(tick);
+      k.left -= 1;
+      if (k.left <= 0) {
+        clearInterval(tick);
+        paint();
+        announce(`Bestellung ${k.no} wurde ohne Quittung gedruckt.`);
+        return;
+      }
+      for (const t of root.querySelectorAll('.kibar__time')) t.textContent = kiTime(k);
+      const fill = root.querySelector('.kibar__bar span');
+      if (fill) fill.style.width = `${Math.round((k.left / ACK_SECONDS) * 100)}%`;
+    }, 1000);
+  }
+
+  const clearSearch = () => {
+    D().q = '';
+    D().blocked = null;
+    input.value = '';
+    paint();
+    input.focus();
+    announce('Suche geleert');
+  };
+
+  const switchDraft = (id) => {
+    S.active = id;
+    input.value = D().q;
+    paint();
+    focusKey(`draft-${id}`);
+    announce(`${draftLabel(D())}`);
+  };
+
+  let hitTimer;
+  input.addEventListener('input', () => {
+    D().q = input.value;
+    D().blocked = null;
+    paint();
+    clearTimeout(hitTimer);
+    hitTimer = setTimeout(() => {
+      const q = D().q.trim();
+      if (q) announce(M.search(q).length ? `${M.search(q).length} Treffer` : 'Kein Treffer');
+    }, 600);
+  });
+  input.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === 'ArrowDown') && D().q.trim()) {
+      const firstHit = root.querySelector('#r-results .item__acts .btn');
+      if (firstHit) {
+        e.preventDefault();
+        firstHit.focus();
+      }
+    }
+    if (e.key === 'Escape' && D().q) {
+      e.preventDefault();
+      e.stopPropagation();
+      clearSearch();
+    }
+  });
+
+  const closeSheet = (focusTo) => {
+    S.sheet = null;
+    paint();
+    if (focusTo) focusKey(focusTo);
+  };
+
+  root.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const { act } = el.dataset;
+    const d = D();
+
+    if (act === 'overview') {
+      keepDrafts();
+      location.href = OVERVIEW;
+      return;
+    } else if (act === 'draft') {
+      switchDraft(el.dataset.draft);
+      return;
+    } else if (act === 'newdraft') {
+      if (S.drafts.length >= MAX_DRAFTS) {
+        toast(`Höchstens ${MAX_DRAFTS} offene Eingaben. Erst eine anlegen oder abbrechen.`);
+      } else {
+        const nd = newDraft('delivery');
+        S.drafts.push(nd);
+        S.active = nd.id;
+        input.value = '';
+        paint();
+        input.focus();
+        announce('Neue Bestellung, Lieferung. Bestellart oben umstellbar.');
+        return;
+      }
+    } else if (act === 'type') {
+      d.type = el.dataset.type;
+      announce(`Bestellart ${type().label}`);
+    } else if (act === 'step') {
+      d.step = el.dataset.step;
+      paint();
+      if (el.getAttribute('role') === 'tab') focusKey(`tab-${d.step}`);
+      // „Weiter“ beendet das Tippen (Tastatur zu): Fokus auf die Überschrift, nicht ins erste Feld.
+      else if (d.step === 'customer') $('panel-customer').querySelector('h2').focus();
+      else focusKey('tab-items');
+      return;
+    } else if (act === 'moreitems') {
+      d.step = 'items';
+      paint();
+      input.focus();
+      return;
+    } else if (act === 'psug') {
+      pickCustomer(d, Number(el.dataset.i));
+      return;
+    } else if (act === 'sug') {
+      pickStreet(d, Number(el.dataset.i));
+      return;
+    } else if (act === 'time') {
+      d.cust.minutes = Number(el.dataset.min);
+      announce(
+        `${d.type === 'delivery' ? 'Lieferzeit' : 'Abholzeit'} ${M.minutesLabel(d.cust.minutes)}`,
+      );
+    } else if (act === 'remember') {
+      d.cust.remember = el.dataset.val;
+      announce(d.cust.remember === 'ja' ? 'Wird gemerkt' : 'Wird nicht gemerkt');
+    } else if (act === 'topickup') {
+      d.type = 'pickup';
+      announce('Bestellart Abholung');
+    } else if (act === 'gap') {
+      toast(GAPS[el.dataset.gap]);
+    } else if (act === 'create') {
+      const why = blockReason(d);
+      if (why) {
+        announce(why);
+        if (!d.lines.length) focusKey('tab-items');
+        return;
+      }
+      // Leeres und Annahmestopp nennen, nicht sperren: Hinweis-Blatt mit „Trotzdem anlegen“.
+      if (empties(d).length || stopApplies(d)) {
+        S.sheet = 'empty';
+        paint();
+        focusKey('create-anyway');
+        return;
+      }
+      createOrder(d);
+      paint();
+      $('done-title').focus();
+      announce(`Bestellung ${d.orderNo} angelegt. Bon wird gedruckt.`);
+      return;
+    } else if (act === 'create-anyway') {
+      S.sheet = null;
+      createOrder(d);
+      paint();
+      $('done-title').focus();
+      announce(`Bestellung ${d.orderNo} angelegt. Bon wird gedruckt.`);
+      return;
+    } else if (act === 'fill') {
+      backToFill(d);
+      return;
+    } else if (act === 'done') {
+      closeDraft();
+      return;
+    } else if (act === 'cat') {
+      d.cat = el.dataset.cat;
+      d.blocked = null;
+      const name = M.categories.find((c) => c.id === d.cat).name;
+      announce(`${name}, ${M.items.filter((i) => i.cat === d.cat).length} Artikel`);
+    } else if (act === 'showcat') {
+      d.cat = el.dataset.cat;
+      d.q = '';
+      d.blocked = null;
+      input.value = '';
+      paint();
+      focusKey(`cat-${d.cat}`);
+      return;
+    } else if (act === 'add') {
+      const it = itemById(el.dataset.item);
+      const variant = el.dataset.variant;
+      const fits =
+        d.lines.length < MAX_POSITIONS ||
+        d.lines.some(
+          (l) =>
+            l.itemId === it.id &&
+            l.variant === variant &&
+            !l.options.length &&
+            !l.without.length &&
+            !l.note,
+        );
+      if (!it.available) {
+        d.blocked = it.id;
+        announce(`${it.name} ist momentan aus. Eine Alternative anbieten.`);
+      } else if (!fits) {
+        toast(`Höchstens ${MAX_POSITIONS} Positionen je Bestellung.`);
+      } else {
+        const line = addLine(d, it.id, variant);
+        d.blocked = null;
+        const { count, subtotal } = totals();
+        announce(`${lineName(line)} aufgenommen. ${articles(count)}, ${M.euro(subtotal)}.`);
+        if (d.q.trim()) {
+          // Treffer bleiben stehen (zweiter Tipp, andere Größe); wer weitertippt, ersetzt die Suche.
+          paint();
+          input.focus();
+          input.select();
+          return;
+        }
+      }
+    } else if (act === 'inc' || act === 'dec') {
+      const l = d.lines.find((x) => x.id === el.dataset.line);
+      if (act === 'inc') {
+        l.qty = Math.min(MAX_QUANTITY, l.qty + 1);
+        announce(l.qty === MAX_QUANTITY ? `Menge ${l.qty}, mehr geht nicht` : `Menge ${l.qty}`);
+      } else if (l.qty > 1) {
+        l.qty -= 1;
+        announce(`Menge ${l.qty}`);
+      } else {
+        d.lines = d.lines.filter((x) => x !== l);
+        if (!d.lines.some((x) => !itemById(x.itemId).available)) d.serverError = null;
+        announce(`${lineName(l)} entfernt.`);
+        paint();
+        // Beim Tippen bleibt der Fokus im Feld; sonst fiele er mit der Zeile weg.
+        if (!isField(document.activeElement)) $('ticket-title').focus();
+        return;
+      }
+    } else if (act === 'edit') {
+      S.sheet = 'line';
+      openPieces(d, el.dataset.line);
+      paint();
+      focusKey(`piece-${S.lineId}`);
+      return;
+    } else if (act === 'total-open') {
+      const reason = d.total?.reason ?? '';
+      const known = !reason || PRICE_REASONS.includes(reason);
+      S.priceDraft = {
+        text: d.total ? cents2text(d.total.cents) : '',
+        reason: known ? reason : 'Sonstiges',
+        other: known ? '' : reason,
+        error: null,
+      };
+      S.sheet = 'total';
+      paint();
+      $('total-input').focus();
+      return;
+    } else if (act === 'total-cancel') {
+      closeTotal();
+      return;
+    } else if (act === 'total-reset') {
+      d.total = null;
+      announce(`Kartenpreis ${M.euro(listTotal(d))}`);
+      closeTotal();
+      return;
+    } else if (act === 'total-apply') {
+      const dr = S.priceDraft;
+      const n = Number(dr.text.replace(/[€\s]/g, '').replace(',', '.'));
+      const reason = dr.reason === 'Sonstiges' ? dr.other.trim() : dr.reason;
+      if (!dr.text.trim() || !Number.isFinite(n) || n < 0 || n > 9999.99)
+        dr.error = 'Bitte einen Preis eingeben, z. B. 20,00.';
+      else if (!reason)
+        dr.error =
+          dr.reason === 'Sonstiges'
+            ? 'Bitte den Grund in Worten eingeben.'
+            : 'Bitte einen Grund wählen.';
+      else {
+        d.total = { cents: Math.round(n * 100), reason };
+        announce(`Gesamtpreis ${M.euro(d.total.cents)}, Grund ${reason}`);
+        closeTotal();
+        return;
+      }
+      announce(dr.error);
+      paint();
+      $('total-input').focus();
+      return;
+    } else if (act === 'pos-piece') {
+      S.lineId = el.dataset.piece;
+      announce(S.lineId === 'all' ? 'Alle Stücke' : `Stück ${pieces().indexOf(editLine()) + 1}`);
+    } else if (act === 'pos-add-piece') {
+      // Neues Stück wie das gezeigte, aber ohne Extras und Notiz („normal“).
+      const list = pieces();
+      if (list.length >= MAX_QUANTITY) {
+        toast(`Höchstens ${MAX_QUANTITY} Stück.`);
+      } else {
+        const piece = {
+          ...shownPiece(),
+          id: `p${++lineSeq}`,
+          qty: 1,
+          options: [],
+          without: [],
+          note: '',
+        };
+        d.lines.splice(d.lines.indexOf(list[list.length - 1]) + 1, 0, piece);
+        S.lineId = piece.id;
+        announce(`Stück ${list.length + 1} dazu`);
+      }
+    } else if (act === 'pos-rm-piece') {
+      const gone = d.lines.find((x) => x.id === el.dataset.piece);
+      d.lines = d.lines.filter((x) => x !== gone);
+      if (S.lineId === gone.id || pieces().length === 1) S.lineId = pieces()[0].id;
+      announce('Stück entfernt');
+      paint();
+      focusKey(`piece-${S.lineId}`);
+      return;
+    } else if (act === 'pos-size') {
+      for (const p of targets()) p.variant = el.dataset.variant;
+      announce(`Größe ${el.dataset.variant}, ${M.euro(unitCents(shownPiece()))}`);
+    } else if (act === 'pos-extra') {
+      // × an einem gewählten Extra; bei „alle“ aus allen Stücken.
+      const id = el.dataset.option;
+      for (const p of targets()) p.options = p.options.filter((x) => x !== id);
+      announce(`${itemById(S.group).options.find((o) => o.id === id).name} entfernt`);
+    } else if (act === 'pos-without-rm') {
+      const id = el.dataset.base;
+      for (const p of targets()) p.without = p.without.filter((x) => x !== id);
+      announce(`${itemById(S.group).base.find((b) => b.id === id).name} wieder dabei`);
+    } else if (act === 'pos-remove') {
+      const gone = pieces();
+      d.lines = d.lines.filter((x) => x.itemId !== S.group);
+      if (!d.lines.some((x) => !itemById(x.itemId).available)) d.serverError = null;
+      S.sheet = null;
+      paint();
+      $('ticket-title').focus();
+      announce(
+        `${gone.length === 1 ? lineName(gone[0]) : `${gone.length} × ${itemById(S.group).name}`} entfernt.`,
+      );
+      return;
+    } else if (act === 'lineclose') {
+      closeLine();
+      return;
+    } else if (act === 'clear') {
+      clearSearch();
+      return;
+    } else if (act === 'toticket') {
+      $('r-ticket').scrollIntoView({ block: 'start' });
+      $('ticket-title').focus({ preventScroll: true });
+      return;
+    } else if (act === 'cancel') {
+      if (d.lines.length) {
+        S.sheet = 'confirm';
+        paint();
+        focusKey('keep');
+        return;
+      }
+      discard();
+      return;
+    } else if (act === 'keep') {
+      closeSheet('cancel');
+      return;
+    } else if (act === 'discard') {
+      S.sheet = null;
+      discard();
+      return;
+    } else if (act === 'ack') {
+      S.ki.acked = true;
+      S.sheet = null;
+      toast(`Bestellung ${S.ki.no} quittiert. Bon wird gedruckt.`);
+      paint();
+      if (!isField(document.activeElement)) $('ticket-title').focus();
+      return;
+    } else if (act === 'kiview') {
+      S.sheet = 'ki';
+      paint();
+      focusKey('close');
+      return;
+    } else if (act === 'close') {
+      closeSheet(S.ki && !S.ki.acked ? 'kiview' : null);
+      return;
+    }
+    paint();
+  });
+
+  // Position fertig: Notiz trimmen (leer = keine Notiz, wie im Schema), Fokus zurück auf die Zeile.
+  function closeLine() {
+    S.sheet = null;
+    const first = groupPieces(D());
+    paint();
+    if (first) focusKey(`edit-${first.id}`);
+  }
+
+  function closeTotal() {
+    S.sheet = null;
+    S.priceDraft = null;
+    paint();
+    focusKey('total-open');
+  }
+
+  // „Zurück zum Ausfüllen“: Blatt zu, unter den leeren Feldern steht jetzt „… leer“, Fokus ins erste.
+  function backToFill(d) {
+    S.sheet = null;
+    d.warned = true;
+    paint();
+    const first = empties(d)[0];
+    if (first === 'phone') $('t-phone').focus();
+    else if (first === 'remember') focusKey('rem-ja');
+    else if (first) $(`f-${first}`).focus();
+    else focusKey('create');
+  }
+
+  function closeCurrentSheet() {
+    if (S.sheet === 'empty') backToFill(D());
+    else if (S.sheet === 'line') closeLine();
+    else if (S.sheet === 'total') closeTotal();
+    else closeSheet(S.sheet === 'confirm' ? 'cancel' : 'kiview');
+  }
+  // Zurück-Geste des Geräts: schließt zuerst ein offenes Blatt (UX-Analyse 2026-10-18).
+  let sheetInHistory = false;
+  let skipPop = false;
+  const syncSheetHistory = () => {
+    if (S.sheet && !sheetInHistory) {
+      history.pushState({ fluvoSheet: true }, '');
+      sheetInHistory = true;
+    } else if (!S.sheet && sheetInHistory) {
+      sheetInHistory = false;
+      skipPop = true;
+      history.back();
+    }
+  };
+  addEventListener('popstate', () => {
+    if (skipPop) {
+      skipPop = false;
+      return;
+    }
+    if (sheetInHistory) {
+      sheetInHistory = false;
+      closeCurrentSheet();
+    }
+  });
+
+  // Schließt die aktive Eingabe; war es die letzte, geht es zurück zur Übersicht.
+  function closeDraft(msg) {
+    S.drafts = S.drafts.filter((x) => x.id !== S.active);
+    if (!S.drafts.length) {
+      location.href = OVERVIEW;
+      return;
+    }
+    switchDraft(S.drafts[S.drafts.length - 1].id);
+    if (msg) toast(msg);
+  }
+  function discard() {
+    closeDraft('Eingabe verworfen.');
+  }
+
+  // Gemerkten Kunden übernehmen: Rufnummer, Name, bei Lieferung auch die Adresse. Die Lieferzeit wird
+  // neu aus der Zone vorausgewählt; „Adresse merken?“ steht auf Ja, weil der Eintrag schon besteht
+  // (Annahme, umstellbar).
+  function pickCustomer(d, i) {
+    const c = M.customerSuggestions(d.cust.phone)[i];
+    if (!c) return;
+    Object.assign(d.cust, {
+      phone: window.fluvoPhone(c.phone),
+      name: c.name,
+      street: c.street,
+      house: c.house,
+      place: c.place,
+      floor: c.floor,
+      minutes: null,
+      remember: 'ja',
+    });
+    d.known = c.id;
+    d.psug = { open: false, active: -1 };
+    $('t-phone').value = d.cust.phone;
+    lastCustKey = null; // Formular mit den übernommenen Werten neu zeichnen
+    paint();
+    announce(
+      `${c.name} übernommen${d.type === 'delivery' ? `: ${c.street} ${c.house}, ${M.placeById(c.place)?.name ?? ''}` : ''}.`,
+    );
+  }
+
+  // Vorschlag übernehmen: Straße und ihr Ort aus der Liste, weiter mit der Hausnummer.
+  function pickStreet(d, i) {
+    const s = M.streetSuggestions(d.cust.street)[i];
+    if (!s) return;
+    const place = M.placeOfStreet(s);
+    Object.assign(d.cust, {
+      street: s.street,
+      place: place ? place.id : d.cust.place,
+      minutes: null,
+    });
+    d.sug = { open: false, active: -1 };
+    $('f-street').value = s.street;
+    $('f-place').value = d.cust.place;
+    paint();
+    $('f-house').focus();
+    announce(`${s.street}${s.district ? `, ${s.district}` : ''} übernommen.`);
+  }
+
+  // Eingaben in Schritt 2: Zustand mitschreiben, Teile neu zeichnen (Felder selbst bleiben stehen).
+  root.addEventListener('input', (e) => {
+    if (e.target.id === 'pos-extra-add') {
+      const id = e.target.value;
+      if (!id) return;
+      const it = itemById(S.group);
+      // Reihenfolge wie auf der Karte, damit Bon und Zettel gleich lesen.
+      const order = it.options.map((o) => o.id);
+      for (const p of targets())
+        if (!p.options.includes(id) && p.options.length < MAX_OPTIONS)
+          p.options = [...p.options, id].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      announce(`${it.options.find((o) => o.id === id).name} dazu`);
+      paint();
+      return;
+    }
+    // Preis von Hand: Text nur merken (das Blatt baut sich dabei nicht neu), Grund zeichnet neu.
+    if (e.target.id === 'total-input' || e.target.id === 'total-other') {
+      S.priceDraft[e.target.id === 'total-input' ? 'text' : 'other'] = e.target.value;
+      return;
+    }
+    if (e.target.id === 'total-reason') {
+      S.priceDraft.reason = e.target.value;
+      S.priceDraft.error = null;
+      paint();
+      return;
+    }
+    if (e.target.id === 'pos-without-add') {
+      const id = e.target.value;
+      if (!id) return;
+      const it = itemById(S.group);
+      // Reihenfolge wie die Zutatenliste.
+      const order = it.base.map((b) => b.id);
+      for (const p of targets())
+        if (!p.without.includes(id))
+          p.without = [...p.without, id].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      announce(`ohne ${it.base.find((b) => b.id === id).name}`);
+      paint();
+      return;
+    }
+    if (e.target.id === 'pos-note') {
+      const typed = e.target;
+      for (const p of targets()) p.note = typed.value;
+      paint();
+      // Kommt „mit Notiz“ in die Stückliste, baut sich das Blatt einmal neu: dort weiterschreiben.
+      const note = $('pos-note');
+      if (note !== typed) {
+        note.focus();
+        note.setSelectionRange(note.value.length, note.value.length);
+      }
+      return;
+    }
+    const key = e.target.dataset?.field;
+    if (!key) return;
+    const d = D();
+    const zoneBefore = terms(d).zone?.id;
+    d.cust[key] = e.target.value;
+    if (key === 'street') d.sug = { open: true, active: -1 };
+    if (key === 'phone') {
+      d.psug = { open: true, active: -1 };
+      d.known = null; // andere Nummer: nicht mehr der übernommene Kunde
+    }
+    // Andere Zone: wieder deren Zeit vorauswählen (FA-05, nichts bleibt „hängen“).
+    if (terms(d).zone?.id !== zoneBefore) d.cust.minutes = null;
+    paint();
+  });
+  root.addEventListener('keydown', (e) => {
+    if (e.target.id !== 't-phone') return;
+    const d = D();
+    const len = M.customerSuggestions(d.cust.phone).length;
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && len) {
+      e.preventDefault();
+      d.psug.open = true;
+      d.psug.active =
+        e.key === 'ArrowDown'
+          ? Math.min(len - 1, d.psug.active + 1)
+          : Math.max(0, d.psug.active - 1);
+      paint();
+    } else if (e.key === 'Enter' && d.psug.open && d.psug.active >= 0) {
+      e.preventDefault();
+      pickCustomer(d, d.psug.active);
+    } else if (e.key === 'Escape' && d.psug.open && len) {
+      e.preventDefault();
+      e.stopPropagation();
+      d.psug = { open: false, active: -1 };
+      paint();
+    }
+  });
+  root.addEventListener('keydown', (e) => {
+    if (e.target.id !== 'f-street') return;
+    const d = D();
+    const n = d.sug.open ? M.streetSuggestions(d.cust.street).length : 0;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      d.sug.open = true;
+      const len = M.streetSuggestions(d.cust.street).length;
+      if (!len) return;
+      d.sug.active =
+        e.key === 'ArrowDown' ? Math.min(len - 1, d.sug.active + 1) : Math.max(0, d.sug.active - 1);
+      paint();
+    } else if (e.key === 'Enter' && n && d.sug.active >= 0) {
+      e.preventDefault();
+      pickStreet(d, d.sug.active);
+    } else if (e.key === 'Escape' && n) {
+      e.preventDefault();
+      e.stopPropagation();
+      d.sug = { open: false, active: -1 };
+      paint();
+    }
+  });
+  // Tippen bleibt Tippen (Sirat 2026-10-18): Solange ein Feld den Fokus hat, nehmen Knöpfe, Artikel und
+  // Zettelzeilen ihn nicht weg, die Tastatur bleibt offen und erst alle Artikel werden aufgenommen. Zu
+  // geht sie über „Weiter“ (der Knopf setzt den Fokus selbst weg) oder einen Tipp auf eine freie Fläche.
+  // Das gilt auch für die Straßenvorschläge, sonst schlösse die Liste vor dem Klick.
+  root.addEventListener('mousedown', (e) => {
+    if (!isField(document.activeElement)) return;
+    const hit = e.target.closest('button, [data-act], .item, .cart__line');
+    if (hit && !isField(hit)) e.preventDefault();
+  });
+  root.addEventListener('focusout', (e) => {
+    if (e.target.id !== 't-phone' || !D().psug.open) return;
+    D().psug = { open: false, active: -1 };
+    paint();
+  });
+  root.addEventListener('focusout', (e) => {
+    if (e.target.id !== 'f-street' || !D().sug.open) return;
+    D().sug = { open: false, active: -1 };
+    paint();
+  });
+
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && S.sheet) {
+      closeCurrentSheet();
+      return;
+    }
+    // Schritt-Reiter: Pfeiltasten wechseln den Schritt.
+    const tab = e.target.closest('[role="tab"]');
+    if (!tab || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    D().step =
+      e.key === 'Home'
+        ? 'items'
+        : e.key === 'End'
+          ? 'customer'
+          : D().step === 'items'
+            ? 'customer'
+            : 'items';
+    paint();
+    focusKey(`tab-${D().step}`);
+  });
+
+  const phoneMq = matchMedia('(max-width: 760px)');
+  const placePhone = () => {
+    const field = $('r-phone');
+    if (phoneMq.matches) $('r-top').after(field);
+    else $('r-ticket-rest').before(field);
+  };
+  phoneMq.addEventListener('change', placePhone);
+  placePhone();
+
+  // Tastatur offen: ein Eingabefeld hat den Fokus und es bleibt wenig Höhe (die Bildschirmtastatur
+  // verkleinert die App). Dann zeigt die Seite nur, was beim Tippen zählt (Klasse kb-open). Im Produkt
+  // zusätzlich über visualViewport, weil iOS die Tastatur darüberlegt statt die Höhe zu verkleinern.
+  const KB_MAX_HEIGHT = 600;
+  const syncKeyboard = () => {
+    document.documentElement.classList.toggle(
+      'kb-open',
+      isField(document.activeElement) && innerHeight < KB_MAX_HEIGHT,
+    );
+  };
+  // Die Tastatur geht erst nach dem Fokus auf; deshalb auch kurz danach und bei jeder Größenänderung prüfen.
+  addEventListener('resize', syncKeyboard);
+  window.visualViewport?.addEventListener('resize', syncKeyboard);
+  document.addEventListener('focusin', () => {
+    syncKeyboard();
+    setTimeout(syncKeyboard, 120);
+  });
+  document.addEventListener('focusout', () => setTimeout(syncKeyboard, 0));
+
+  if (openAtStart) {
+    S.sheet = 'line';
+    openPieces(first, openAtStart);
+  }
+  if (preset === 'abgelehnt') createOrder(first, { reject: 'i14' });
+  if (['angelegt', 'abholungangelegt', 'mitnehmenangelegt'].includes(preset)) createOrder(first);
+  paint();
+  if (preset === 'start' || preset === 'suche') input.focus();
+  if (S.sheet === 'empty') focusKey('create-anyway');
+  if (S.sheet === 'line') focusKey(`piece-${S.lineId}`);
+  if (preset === 'bekannt') {
+    $('t-phone').focus();
+    D().psug.open = true;
+    paint();
+  }
+  if (preset === 'vorschlag') {
+    $('f-street').focus();
+    D().sug.open = true;
+    paint();
+  }
+})();

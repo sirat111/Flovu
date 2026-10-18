@@ -27,7 +27,7 @@ Du prüfst Änderungen an fluvo. Du änderst nichts, du berichtest.
 
 ## React / PWA
 
-- Bedienbar ohne Schulung: große Ziele (mind. 48 px), wenige Schritte, klare Rückmeldung.
+- Bedienbar ohne Schulung: große Ziele (52 px, in Bestellzeilen mind. 44 px; Design-System „Fokus“), wenige Schritte, klare Rückmeldung.
 - Jede schreibende Aktion geht durch die Offline-Warteschlange mit Idempotenz-Schlüssel — kein direkter `fetch` aus Komponenten.
 - Zustand, der vom Server kommt, wird nicht lokal „korrigiert"; der Server entscheidet.
 - Lade-, Fehler- und Offline-Zustand sind sichtbar behandelt.

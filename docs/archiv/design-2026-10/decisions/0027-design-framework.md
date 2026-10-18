@@ -1,6 +1,6 @@
 # 0027 · Design-Framework für alle fluvo-Oberflächen: Tokens, Bausteine, Prozess
 
-- **Status:** angenommen
+- **Status:** archiviert 2026-10-16 (ADR 0031, Neuanfang von null)
 - **Datum:** 2026-10-13
 - **Stufe:** [STACK] (setzt [STACK] „React + Vite PWA, Astro-Website" und [FEST] „bedienbar ohne Schulung" / [FEST 17] BYOD konkret um; führt **kein** MUI ein, sondern die Material-3-Logik als eigene Tokens; berührt keine [FEST]-Entscheidung neu)
 - **Entschieden von:** Sirat (2026-10-13 — nach Kreuzverhör Runden 1–3 und Prüfung `a11y-architect`, AP-028 abgenommen)
@@ -60,6 +60,10 @@ AP-031 (Verfeinerung des Frameworks für die Bestellannahme) hat vier Festlegung
 - **Tenant-Akzent nur auf der Website** — die Werkzeuge (Annahme, Inhaber-Bereich, Zentrale) behalten immer die fluvo-Farbe (präzisiert die Tenant-Akzent-Regel oben).
 - **Motion-Tokens** verbindlich aufgenommen.
 - **Anti-Slop-Kapitel § 7b** und das **Kritik-Verfahren** (zwei unabhängige Prüfungen, Nielsen 0–4, Befunde P0–P3; `a11y-architect` mit UX-Prüfliste) sind in `/design`, `ui-designer` und `a11y-architect` verbindlich.
+
+## Nachtrag 2026-10-16 (ADR 0030)
+
+Die hier beschriebene gestalterische Basis (**System A**, `docs/konzept/oberflaechen/design-system.md`) ist seit **ADR 0030** nicht mehr maßgeblich für neue Oberflächen-Entwürfe; sie bleibt als Archiv/Referenz. Neue Entwürfe laufen über **System B (Impeccable)**, je Seite in drei Stimmungen, Annahme-Gerät ist ein ~11-Zoll-Android-Tablet quer. Tokens, Zustände und a11y-Regeln dieses ADR gelten als Mindestmaß weiter. Siehe `0030-design-system-b-impeccable-stimmungen.md`.
 
 ## Wann neu bewerten
 

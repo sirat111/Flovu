@@ -6,11 +6,13 @@ Ablauf: `vorgeschlagen` → Sirat gibt frei → `freigegeben` → `in Arbeit` �
 
 **Arbeitsweise (ADR 0018):** Diese Übersicht ist das **Backlog**, sortiert nach **Rang** (Nutzen · Risiko · Notwendigkeit). Gearbeitet wird von oben. **Höchstens 2 APs `in Arbeit`** — ein Bau-Platz (Code), ein Klär-Platz (Konzept, Risikotest, Entscheidung). Große Vorhaben sind **Epics** und werden in kleine, vorführbare Scheiben zerlegt (Rang 4.1, 4.2 … gehören zum Epic mit Rang 4).
 
+**Archiviert 2026-10-16:** AP-012, AP-028, AP-031 und AP-036 (Design und Oberflächen) liegen unter [docs/archiv/design-2026-10/arbeitspakete/](../archiv/design-2026-10/arbeitspakete/) — Neuanfang von null, ADR [0031](../decisions/0031-design-archiviert-neuanfang.md).
+
 Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **0 von höchstens 2** (Stand 2026-10-16) — Bau-Platz frei, Klär-Platz frei. AP-015 ist ein Epic und belegt keinen WIP-Platz.
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-18) — Bau- und Klär-Platz frei; AP-039 (Prototyp Bestellung von Hand) am 2026-10-18 abgenommen. AP-015 und AP-038 sind Epics und belegen keinen WIP-Platz.
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
@@ -28,6 +30,10 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-16) — Bau-Platz frei, Klär-P
 | 4.14 | [AP-033](AP-033-strassenvorschlaege-osm-test.md) | Straßenvorschläge aus OpenStreetMap: Machbarkeitstest | fertig (geprüft) | 2 | nein | Risiko: trägt „Straßen je PLZ aus OSM" ohne externen Dienst und ohne Aufwand je Restaurant? Vor dem Adressfeld klären (Q6) | 2026-10-15 |
 | 4.15 | [AP-034](AP-034-strassenliste-bauen.md) | Straßenliste: Tabelle, Import aus OpenStreetMap, Suchabfrage | fertig (geprüft) | 2 | ja — von Sirat angesagt am 2026-10-15 | Nutzen: Straßenvorschläge ohne Aufwand je Restaurant und ohne Kundendaten nach außen (AP-033) | 2026-10-16 |
 | 4.16 | [AP-035](AP-035-strassenliste-aktualisierung.md) | Straßenliste aktuell halten: Quartals-Aktualisierung aus OpenStreetMap | vorgeschlagen | 2 | ja — Ansage steht aus | Notwendigkeit: ohne Aktualisierung veraltet die Liste; dringend erst beim ersten Quartalslauf oder zweiten Liefergebiet (Befunde aus AP-034) | 2026-10-15 |
+| 4.17 | [AP-037](AP-037-design-system-fokus.md) | Design-System „Fokus“ festschreiben | fertig (geprüft) | K10 | nein | Notwendigkeit: Grundlage, auf der alle weiteren Oberflächen gebaut werden (ADR 0032) | 2026-10-18 |
+| 4.18 | [AP-038](AP-038-prototyp-oberflaechen.md) | Prototyp aller Oberflächen (K10) | in Arbeit (Epic, belegt keinen WIP-Platz) | K10 | nein | Notwendigkeit: alle Oberflächen fertig gestalten, dann implementieren (Sirat) | 2026-10-18 |
+| 4.19 | [AP-039](AP-039-prototyp-bestellung-von-hand.md) | Prototyp: Annahme · Bestellung von Hand | fertig (geprüft) | K10 | nein | Notwendigkeit: zweite Seite der Annahme (FA-05) | 2026-10-18 |
+| 4.20 | [AP-040](AP-040-kassieren-stilllegen.md) | Kassieren stilllegen (ADR 0033) | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: setzt ADR 0033 im Code um (fluvo kassiert nicht), Routen stilllegen + `closeBusinessDay` reduzieren; Risiko gering, keine Migration | 2026-10-18 |
 | 5 | [AP-002](AP-002-drucker-test.md) | Druck auf dem Annahme-Gerät: Entscheidungsvorlage und Gerätetest | freigegeben | R2 | nein | Risiko: Der Pilot hat **keinen Star-Netzwerkdrucker**, sondern ein Android-Handgerät mit eingebautem 58-mm-Drucker — kippt den [STACK]-Druckweg CloudPRNT | 2026-10-06 |
 | 7 | [AP-016](AP-016-cockpit-durchlaufzeit.md) | Cockpit: Durchlaufzeit und WIP-Limit anzeigen | vorgeschlagen | — | ja — Ansage steht aus (Cockpit) | Nutzen: Fluss sichtbar machen (Kanban KP3); klein, aber nicht dringlich | 2026-10-06 |
 | 8 | [AP-006](AP-006-gespraechsdesign.md) | Konzept K4: Gesprächsdesign der KI | vorgeschlagen | K4 | nein | Notwendigkeit: K4 entsteht mit der Voice-Scheibe (ADR 0014 Stufe 2) | 2026-09-18 |
@@ -36,7 +42,6 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-16) — Bau-Platz frei, Klär-P
 | 9 | [AP-009](AP-009-technische-anwendungsfaelle.md) | Konzept K7: Technische Anwendungsfälle | vorgeschlagen | K7 | nein | dünn: wächst mit dem Code (ADR 0014) | 2026-09-18 |
 | 9 | [AP-010](AP-010-nfa.md) | Konzept K8: Nicht-funktionale Anforderungen mit Zahlen | vorgeschlagen | K8 | nein | dünn: wächst mit dem Code (ADR 0014) | 2026-09-18 |
 | 9 | [AP-011](AP-011-kontext-ausfaelle-rollen.md) | Konzept K9: Kontext und Datenfluss, Ausfall-Tabelle, Rollen und Rechte | vorgeschlagen | K9 | nein | dünn: wächst mit dem Code (ADR 0014) | 2026-09-18 |
-| 9 | [AP-012](AP-012-oberflaechen.md) | Konzept K10: Wireframes und Bon-Layout | vorgeschlagen | K10 | nein | dünn: wächst mit dem Code; vor der ersten Oberflächen-Scheibe | 2026-09-18 |
 | 9 | [AP-013](AP-013-pilot-erfolgskriterien.md) | Konzept K11: Pilot-Erfolgskriterien und MVP-Schnitt | vorgeschlagen | K11 | nein | dünn: vor der ersten Vorführung beim Piloten nachschärfen | 2026-09-18 |
 
 ## Fertig
@@ -44,8 +49,6 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-16) — Bau-Platz frei, Klär-P
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
 | 2 | [AP-005](AP-005-zustandsmodell.md) | Konzept K3: Zustandsmodell der Bestellung | fertig (geprüft) | K3 | nein | Notwendigkeit: Abnahme K3 blockiert den ersten Kern-Code (AP-015) | 2026-10-06 |
-| 2 | [AP-028](AP-028-design-framework.md) | Design-Framework: Tokens und Bausteine für alle Oberflächen | fertig (geprüft) | K10 | nein | Notwendigkeit: blockiert die erste Oberflächen-Scheibe und AP-012; Material-3-Logik mit fluvo-Teal, Archivo, zwei Dichten, zwei Themen, Agent `ui-designer`, Befehl `/design` (ADR 0027) | 2026-10-13 |
-| 4.9 | [AP-031](AP-031-design-bausteine-annahme.md) | Design-Framework verfeinern: Bausteine für die Bestellannahme | fertig (geprüft) | K10 | nein | Notwendigkeit: 12 Grundbausteine reichen nicht für die Annahme von Hand; Anti-Slop § 7b, Petrol-Markenton, 7 Annahme-Bausteine (ADR 0027 Nachtrag) | 2026-10-15 |
 | 3 | [AP-007](AP-007-datenmodell.md) | Konzept K5: Datenmodell und Datenwörterbuch | fertig (geprüft) | K5 | nein | Notwendigkeit: Abnahme K5-Ausschnitt blockiert den ersten Kern-Code (AP-015) | 2026-10-06 |
 | 4.1 | [AP-017](AP-017-kern-tenant-waende-eventlog.md) | Scheibe 1: Mandanten-Wände und unveränderliches Event-Log | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-06 | Notwendigkeit: Fundament jeder weiteren Scheibe (RLS, `withTenant`, GoBD-Kette) | 2026-10-06 |
 | 4.10 | [AP-027](AP-027-inhaber-zugang-einladung.md) | Scheibe 10: Inhaber-Zugang per E-Mail-Link, Mitarbeiter- und Geräteverwaltung | fertig (geprüft) | 1 | ja — von Sirat angesagt am 2026-10-13 | Notwendigkeit: löst das Betreiber-Bootstrap-Provisorium ab (ADR 0025 P9); ohne Inhaber-Zugang keine reguläre Geräte-/Mitarbeiterverwaltung | 2026-10-14 |

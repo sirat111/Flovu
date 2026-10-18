@@ -1,0 +1,443 @@
+/* Annahme · Neue Bestellung, Schritt 1 „Artikel“ — nur Seitenlayout.
+   Bausteine aus ../../design-system/bausteine.css (seit 2026-10-18 inkl. der Eingabe-Bausteine), Tokens aus tokens.css. */
+
+/* Kopf: Marke · offene Eingaben als Reiter + „Neue Bestellung“ (Thema nur in den Einstellungen) */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-6);
+}
+.drafts {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Eingabe links, Bestellzettel rechts (Tablet quer, Hauptfall) */
+.order {
+  display: grid;
+  /* Zettel breit genug, dass „23a Pizza Salami, groß“ neben der Mengenwahl in eine Zeile passt */
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 0.6fr);
+  gap: var(--space-4);
+  align-items: start;
+  padding: 0 var(--space-6) var(--space-6);
+}
+.entry {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+}
+.entry__top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.panel,
+.results {
+  display: grid;
+  gap: var(--space-4);
+}
+.panel[hidden],
+#panel-items[hidden],
+.order[hidden] {
+  display: none;
+}
+.results__head {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-2);
+}
+.kibar {
+  margin: 0 var(--space-6) var(--space-4);
+}
+.done-wrap {
+  padding: 0 var(--space-6) var(--space-6);
+}
+/* Prototyp: Seitenblatt unter der Explorations-Leiste beginnen lassen (im Produkt gibt es sie nicht) */
+.sheet,
+.scrim {
+  top: var(--proto-bar, 0px);
+}
+/* Marke „Backend fehlt“: Prototyp-Hülle wie die Explorations-Leiste, nicht Teil des Designs */
+.gap {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #111;
+  color: #eee;
+  font:
+    600 12px/1.4 system-ui,
+    sans-serif;
+} /* taste-skill-ignore: Prototyp-Marke */
+
+/* Tablet: feste Höhe wie eine App. Kopf, Suche und Kategorien bleiben stehen, nur die Artikelliste und
+   die Positionen scrollen in sich; Weiter und Abbrechen stehen immer sichtbar unten im Zettel, eine
+   eingehende KI-Bestellung darunter. */
+@media (min-width: 761px) {
+  body {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  #app {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .order {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .has-ki .order {
+    padding-bottom: var(--space-4);
+  }
+  .entry,
+  #panel-items,
+  .results {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #panel-items,
+  .results {
+    flex: 1 1 auto;
+  }
+  .entry > *,
+  #panel-items > .search,
+  .results > :not(.items) {
+    flex: none;
+  }
+  /* Innenabstand, damit Fokus-Umrisse am Rand des Scrollbereichs nicht abgeschnitten werden */
+  .results .items,
+  .ticket .cart {
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--space-2);
+    margin: calc(-1 * var(--space-2));
+  }
+  .results .items {
+    flex: 1 1 auto;
+    align-content: start;
+  }
+  #panel-customer {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--space-2);
+    margin: calc(-1 * var(--space-2));
+  }
+  .ticket {
+    min-height: 0;
+  }
+}
+.kisheet__state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-attention-bg);
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+.mbar {
+  display: none;
+}
+/* Schmaler Zettel (Tablet hoch): große Knöpfe in Textgröße, dürfen umbrechen statt den Zettel zu sprengen */
+@container (max-width: 360px) {
+  .ticket__next,
+  .ticket__create,
+  .ticket__cancel {
+    padding: 0 var(--space-4);
+    font-size: var(--text-md);
+    white-space: normal;
+  }
+}
+
+/* Tastatur offen (Klasse kb-open, siehe render.js): nur was beim Tippen zählt. Kopf, Bestellart,
+   Schritte und Kategorien kommen zurück, sobald die Tastatur zu ist. Ziel Tablet quer mit Tastatur
+   (≈ 1280 × 470): etwa sechs Artikelzeilen und vier Positionen samt Weiter/Abbrechen sichtbar. */
+.kb-open .top,
+.kb-open .entry__top,
+.kb-open .next__more,
+.kb-open .results .chips,
+.kb-open .cart__hint,
+.kb-open .sum__hint,
+.kb-open .kibar__bar {
+  display: none;
+}
+.kb-open .search .field__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.kb-open .order {
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+.kb-open .entry,
+.kb-open .panel,
+.kb-open .results {
+  gap: var(--space-3);
+}
+.kb-open .entry {
+  padding: var(--space-3);
+}
+.kb-open .search__input {
+  min-height: var(--target-min);
+  font-size: var(--text-md);
+}
+.kb-open .item {
+  min-height: var(--target-min);
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+.kb-open .item__acts .btn {
+  min-height: var(--target-compact);
+}
+.kb-open .ticket {
+  padding: var(--space-4);
+  gap: var(--space-3);
+}
+.kb-open .ticket__foot {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.kb-open .ticket__foot > :not(.btn) {
+  grid-column: 1 / -1;
+}
+/* Gesamtpreis bleibt auch kompakt erkennbar als geändert. */
+.kb-open .sum .sum__changed {
+  display: block;
+}
+.kb-open .ticket__foot .btn--big {
+  min-height: var(--target-min);
+  padding: 0 var(--space-4);
+  font-size: var(--text-md);
+  white-space: normal;
+}
+.kb-open .form__group {
+  padding: var(--space-3);
+  gap: var(--space-2);
+}
+.kb-open .kibar {
+  padding: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+/* Tablet hoch: Zettel schmaler */
+@media (max-width: 1100px) {
+  .top {
+    padding: var(--space-4) var(--space-5);
+  }
+  .notes {
+    padding: 0 var(--space-5) var(--space-4);
+  }
+  .kibar {
+    margin: 0 var(--space-5) var(--space-4);
+  }
+  .done-wrap {
+    padding: 0 var(--space-5) var(--space-5);
+  }
+  .order {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+    padding: 0 var(--space-5) var(--space-5);
+  }
+  .seg--type {
+    flex: 1 1 100%;
+  }
+  .seg--type .btn {
+    flex: 1 1 0;
+  }
+}
+
+/* Handy: eine Spalte, Zettel unter der Liste, unten eine feste Leiste mit Stand und Weiter; eine
+   KI-Bestellung schwebt darüber */
+@media (max-width: 760px) {
+  /* Ein Feld, das in Sicht rollt (Tastatur geht auf), darf nicht unter der festen Leiste landen. */
+  html {
+    scroll-padding-bottom: calc(var(--target-big) + var(--space-5));
+  }
+  .order {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: 0 var(--space-3) calc(var(--target-big) + var(--space-5));
+  }
+  .has-ki .order {
+    padding-bottom: calc(3 * var(--target-big) + var(--space-6));
+  }
+  /* Auch bei offener Tastatur bleibt unten Platz für die feste Leiste. */
+  .kb-open .order {
+    padding-bottom: calc(var(--target-big) + var(--space-5));
+  }
+  .ticket__next {
+    display: none;
+  }
+  .mbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
+    background: var(--color-surface);
+    box-shadow: var(--shadow-float); /* taste-skill-ignore: schwebt über der Liste */
+  }
+  .mbar__ticket {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-start;
+  }
+  .mbar__ticket span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kibar {
+    position: fixed;
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: calc(var(--target-min) + var(--space-4) + env(safe-area-inset-bottom));
+    z-index: 11;
+    margin: 0;
+    box-shadow: var(--shadow-float); /* taste-skill-ignore: schwebt über der Liste */
+  }
+  .toast {
+    bottom: calc(var(--target-min) + var(--space-5));
+  }
+}
+@media (max-width: 640px) {
+  .top {
+    padding: var(--space-3);
+  }
+  .notes {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+  .entry {
+    padding: var(--space-3);
+  }
+  .ticket {
+    padding: var(--space-4);
+  }
+  .seg .btn {
+    padding: 0 var(--space-3);
+  }
+  .seg--type .btn,
+  .seg--drafts .btn {
+    min-width: 0;
+    white-space: normal;
+    padding: 0 6px;
+  }
+  .seg--drafts .btn .icon {
+    display: none;
+  }
+  .next-page {
+    padding: var(--space-6) var(--space-4);
+  }
+}
+
+/* Tablet quer (Sirat 2026-10-18): der Zettel braucht die Höhe für Positionen. Haupthandlung und
+   Abbrechen nebeneinander und in Standardhöhe (52 px) statt übereinander mit 64 px. Abweichung von
+   „Fokus“ (64 px für die eine Haupthandlung) auf Sirats Wunsch; Tablet hoch und Handy bleiben groß. */
+@media (min-width: 761px) and (orientation: landscape) {
+  .ticket__foot {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .ticket__foot > :not(.btn) {
+    grid-column: 1 / -1;
+  }
+  .ticket__foot .btn--big {
+    min-height: var(--target-min);
+    padding: 0 var(--space-4);
+    font-size: var(--text-md);
+  }
+}
+
+/* UX-Analyse 2026-10-18: Rückweg zur Übersicht, kompakter Kopf und Handy-Leiste */
+.icon--back {
+  transform: rotate(180deg);
+}
+.top__back {
+  padding: 0 var(--space-4) 0 var(--space-3);
+}
+@media (max-width: 760px) {
+  /* Kopf in einer Zeile: zurück · offene Eingaben (wischbar) · neu; Marke entfällt */
+  .top {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+  .top .brand {
+    display: none;
+  }
+  .drafts {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+  .seg--drafts {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+  }
+  .seg--drafts .btn {
+    flex: none;
+    white-space: nowrap;
+  }
+  .top__back,
+  .drafts > .btn {
+    flex: none;
+    min-width: var(--target-compact);
+    padding: 0 var(--space-3);
+  }
+  .top__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* Schritte führt die untere Leiste (Weiter / Artikel) */
+  .seg--steps {
+    display: none;
+  }
+  .ticket__phone {
+    margin: 0;
+  }
+  .mbar__back {
+    flex: none;
+    padding: 0 var(--space-4);
+  }
+  .mbar__create {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+  }
+  /* KI-Leiste kompakt: Nummer, Art, Betrag und Restzeit; Name und Adresse stehen unter „Ansehen“ */
+  .kibar__who,
+  .kibar__bar {
+    display: none;
+  }
+  .kibar__actions .btn {
+    min-height: var(--target-compact);
+    padding: 0 var(--space-4);
+  }
+}

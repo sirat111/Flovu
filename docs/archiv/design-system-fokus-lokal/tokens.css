@@ -1,0 +1,183 @@
+/* ==========================================================================
+   fluvo Design-System „Fokus“ — Tokens (die eine Quelle)
+   Anker: Variante 8 „Fokus“ der Design-Exploration, gewählt von Sirat am 2026-10-18 (ADR 0032).
+   Regeln und Bausteine: README.md und bausteine.md in diesem Ordner.
+
+   Aufbau:
+   1. Marke        — wörtlich aus dem fluvo-Branding, nie direkt in Komponenten verwenden
+   2. Grundlagen   — Schrift, Größen, Abstand, Radius, Bewegung, Bedienmaße (themenunabhängig)
+   3. Rollen hell  — semantische Farben (Ausgang)
+   4. Rollen dunkel— dieselben Namen, eigens gestaltet, nicht invertiert
+   Komponenten verwenden ausschließlich Grundlagen und Rollen (--color-*), nie --brand-* oder Hex-Werte.
+   Ausnahme: das Logo und der Wellen-Status zeichnen mit --brand-teal / --brand-teal-dark.
+   ========================================================================== */
+
+:root {
+  /* ---------- 1. Marke (Branding, Stand 2026-07-24) ---------- */
+  --brand-teal: #14b8a6; /* Primär: Welle, Handlungsflächen */
+  --brand-teal-dark: #0d9488; /* Knotenpunkte */
+  --brand-sky: #38bdf8; /* Akzent: aktive Zustände */
+  --brand-ink: #12312e; /* Text dunkel, Wortmarke */
+  --brand-ink-muted: #4b6b68; /* Sekundärtext */
+  --brand-light: #eafbf7; /* Hell (invers) */
+  --brand-teal-light: #2dd4bf; /* Welle auf dunklem Grund */
+  --brand-warm: #fb923c; /* warme Alternative aus dem Logo-Brief → Quittieren */
+
+  /* ---------- 2. Grundlagen ---------- */
+  /* Schrift: Nunito (Markenvorgabe). Ziffern sind ab Werk gleich breit (gemessen 2026-10-18).
+     Im Produkt selbst hosten (DSGVO), nicht von Google laden. */
+  --font-sans: 'Nunito', system-ui, 'Segoe UI', sans-serif;
+
+  /* Größen: Faktor ≈ 1,25. Fließtext nie unter 15 px (Abstand 50–70 cm am Tablet). */
+  --text-sm: 0.9375rem; /* 15 — Meta, Nebenzeilen */
+  --text-md: 1.0625rem; /* 17 — Text, Knöpfe */
+  --text-lg: 1.375rem; /* 22 — Bestellnummer in Zeilen, Blatt-Zwischenwerte */
+  --text-xl: 1.75rem; /* 28 — Überschrift Blatt, Leerzustand */
+  --text-2xl: 3rem; /* 48 — die eine große Zahl (Restzeit) */
+
+  /* Gewichte: Nunito wirkt unter 500 auf Abstand zu dünn */
+  --weight-regular: 500;
+  --weight-medium: 600;
+  --weight-semibold: 700;
+  --weight-bold: 800;
+  --leading-tight: 1.15;
+  --leading-normal: 1.5;
+
+  /* Abstand: 4er-Raster; eng innerhalb einer Gruppe, weit zwischen Gruppen */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Radius: weich wie die Welle („keine Ecken, keine Brüche“) */
+  --radius-sm: 10px; /* Innenflächen, Detailblöcke */
+  --radius-md: 16px; /* Zeilen, Hinweise */
+  --radius-lg: 24px; /* Spalten, Jetzt-Leiste, Leerzustand */
+  --radius-pill: 999px; /* Knöpfe, Umschalter, Zähler */
+
+  /* Bedienmaße */
+  --target-min: 52px; /* Standardknopf */
+  --target-compact: 44px; /* Knopf in einer Zeile; nie kleiner */
+  --target-big: 64px; /* die eine Haupthandlung (Jetzt-Leiste, Blatt) */
+  --row-min: 64px; /* Bestellzeile */
+  --sheet-width: 420px; /* Seitenblatt */
+  --bar-height: 8px; /* ablaufender Balken */
+
+  /* Bewegung: nur Zustandswechsel, 140–220 ms, nie Bounce, nie Lade-Choreografie */
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* ---------- 3. Rollen · hell (Ausgang) ---------- */
+  --color-bg: #f3faf8; /* Seitengrund */
+  --color-surface: #ffffff; /* Zeilen, Blatt, Leisten */
+  --color-surface-2: #e3f3ef; /* Spaltengrund, Nebenknopf */
+  --color-surface-3: #d2ebe5; /* Hover, gewählt im Umschalter */
+  --color-ink: #12312e; /* Text · 13,9:1 auf surface */
+  --color-ink-2: #4b6b68; /* Nebentext · 5,8:1 */
+  --color-ink-3: #42625f; /* Meta auf surface-2 · 5,8:1 */
+  --color-line: #c7e3dc; /* nur Tabellenlinien */
+
+  --color-primary: #14b8a6; /* Handlungsfläche = Marken-Teal */
+  --color-primary-hover: #2dd4bf; /* heller, damit die dunkle Schrift lesbar bleibt */
+  --color-on-primary: #12312e; /* 5,6:1 — PFLICHT: auf Teal nie weiße Schrift (2,5:1) */
+  --color-primary-soft: #ccf3ec; /* ruhige Fläche „Alles im Fluss“ */
+  --color-focus: #0d9488; /* Fokus-Umriss · 3,5:1 */
+  --color-accent: #38bdf8; /* Rahmen „gewählt/offen“ — nur zusätzlich, nie allein */
+
+  --color-attention: #8f3a0d; /* unquittiert: Text · 6,5:1 auf attention-bg */
+  --color-attention-bg: #ffead9;
+  --color-attention-strong: #fb923c; /* Quittier-Knopf, Balken */
+  --color-attention-strong-hover: #fdae6b;
+  --color-on-attention: #12312e; /* 6,2:1 */
+
+  --color-error: #a8261c; /* Fehler, über der Zeit · 5,9:1 auf error-bg */
+  --color-error-bg: #fde5e2;
+  --color-info: #0b5577; /* Vorbestellung, Hinweis · 7,1:1 auf info-bg */
+  --color-info-bg: #dff3fd;
+  --color-success: #0f6b5f;
+  --color-success-bg: #d5f5ee;
+
+  --color-scrim: rgb(18 49 46 / 0.32); /* Schleier hinter dem Seitenblatt */
+  --shadow-float: 0 16px 40px rgb(18 49 46 / 0.22); /* nur Schwebendes: Blatt, Meldung */
+
+  color-scheme: light;
+}
+
+/* ---------- 4. Rollen · dunkel ----------
+   Gewählt per data-theme="dark" oder automatisch (Gerät), solange nicht data-theme="light".
+   Beide Blöcke müssen identisch bleiben. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #0b1f1d;
+  --color-surface: #13302c;
+  --color-surface-2: #0f2724;
+  --color-surface-3: #1b3f3a;
+  --color-ink: #eafbf7; /* 15,6:1 auf surface */
+  --color-ink-2: #a9cec7; /* 8,6:1 */
+  --color-ink-3: #94bdb5; /* 8,1:1 auf surface-2 */
+  --color-line: #24504a;
+  --color-primary: #14b8a6;
+  --color-primary-hover: #2dd4bf;
+  --color-on-primary: #0b1f1d; /* 7,6:1 */
+  --color-primary-soft: #134e46;
+  --color-focus: #2dd4bf;
+  --color-accent: #38bdf8;
+  --color-attention: #fdba74;
+  --color-attention-bg: #3a2210;
+  --color-attention-strong: #fb923c;
+  --color-attention-strong-hover: #fdae6b;
+  --color-on-attention: #0b1f1d; /* 8,4:1 */
+  --color-error: #fca5a5;
+  --color-error-bg: #3b1716;
+  --color-info: #7dd3fc;
+  --color-info-bg: #0c2f42;
+  --color-success: #5eead4;
+  --color-success-bg: #0f3a33;
+  --color-scrim: rgb(0 0 0 / 0.5);
+  --shadow-float: 0 16px 40px rgb(0 0 0 / 0.5);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-bg: #0b1f1d;
+    --color-surface: #13302c;
+    --color-surface-2: #0f2724;
+    --color-surface-3: #1b3f3a;
+    --color-ink: #eafbf7;
+    --color-ink-2: #a9cec7;
+    --color-ink-3: #94bdb5;
+    --color-line: #24504a;
+    --color-primary: #14b8a6;
+    --color-primary-hover: #2dd4bf;
+    --color-on-primary: #0b1f1d;
+    --color-primary-soft: #134e46;
+    --color-focus: #2dd4bf;
+    --color-accent: #38bdf8;
+    --color-attention: #fdba74;
+    --color-attention-bg: #3a2210;
+    --color-attention-strong: #fb923c;
+    --color-attention-strong-hover: #fdae6b;
+    --color-on-attention: #0b1f1d;
+    --color-error: #fca5a5;
+    --color-error-bg: #3b1716;
+    --color-info: #7dd3fc;
+    --color-info-bg: #0c2f42;
+    --color-success: #5eead4;
+    --color-success-bg: #0f3a33;
+    --color-scrim: rgb(0 0 0 / 0.5);
+    --shadow-float: 0 16px 40px rgb(0 0 0 / 0.5);
+  }
+}
+
+/* Themenwechsel ohne Überblendung: sonst bleiben Hintergründe im alten Thema hängen, während die
+   Schrift schon umgeschaltet ist (gefunden im Audit 2026-10-18, Kontrast 1,1:1). Die Seite setzt die
+   Klasse beim Umschalten für zwei Frames. */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}

@@ -1,0 +1,208 @@
+// Referenz-Screen des Design-Systems „Fokus“: Annahme · Default View (Bestellübersicht).
+// - Jetzt-Leiste oben (fest beim Scrollen): genau die dringendste Bestellung, Restzeit 48 px + Balken
+// - Spalten als kompakte Zeilen (64 px): 16 Bestellungen bleiben überschaubar
+// - Details im Seitenblatt mit Wellen-Status Eingang → Bon → Übergabe (echte Felder)
+// - eigenes dunkles Thema, umschaltbar Auto / Hell / Dunkel
+(function () {
+  const { esc, typeIcon, runAttrs, selAttrs, newAttrs } = window.h;
+  const I = window.fluvoIcon;
+  const ACK_SECONDS = 120; // ADR 0010
+  const NOTE_ICON = { printed_unacked: 'printer', offline: 'offline', rejected: 'error' };
+
+  // Thema: Automatik folgt dem Gerät; die Wahl merkt sich nur dieser Browser (Bequemlichkeit).
+  const THEME_KEY = 'fluvo-theme';
+  const readTheme = () => {
+    try {
+      return localStorage.getItem(THEME_KEY) || 'auto';
+    } catch {
+      return 'auto';
+    }
+  };
+  // Überblendungen beim Themenwechsel kurz abschalten: sonst bleiben Knopf-Hintergründe im alten Thema
+  // hängen, während die Schrift schon umgeschaltet ist (hell auf hell, im Audit gefunden).
+  const applyTheme = (t) => {
+    const root = document.documentElement;
+    root.classList.add('theme-switching');
+    if (t === 'auto') delete root.dataset.theme;
+    else root.dataset.theme = t;
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
+  };
+  applyTheme(readTheme());
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-theme-set]');
+    if (b) {
+      const t = b.dataset.themeSet;
+      try {
+        localStorage.setItem(THEME_KEY, t);
+      } catch {
+        /* privater Modus: nur für diese Sitzung */
+      }
+      applyTheme(t);
+      for (const x of document.querySelectorAll('[data-theme-set]'))
+        x.setAttribute('aria-pressed', String(x.dataset.themeSet === t));
+    }
+    // Öffnet sich das Seitenblatt, geht der Fokus hinein (sonst bliebe er hinter dem Schleier).
+    requestAnimationFrame(() => {
+      const sheet = document.querySelector('.sheet');
+      if (sheet && !sheet.contains(document.activeElement))
+        sheet.querySelector('.sheet__close')?.focus();
+    });
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelector('.sheet__close')?.click();
+  });
+
+  const LOGO = `<svg class="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
+
+  const pickNow = (open) =>
+    open.find((o) => o.needsAck) || open.find((o) => o.overdueMin > 0) || null;
+
+  const nowBar = (v, ack) => {
+    if (!v.open.length) return '';
+    const o = pickNow(v.open);
+    if (!o)
+      return `<section class="now now--calm" aria-label="Jetzt">${`<svg class="wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal-dark)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`}<p class="now__calm">Alles im Fluss. Nichts ist überfällig, nichts wartet aufs Quittieren.</p></section>`;
+    const isAck = o.needsAck;
+    const more =
+      isAck && ack.length > 1
+        ? `<p class="now__more">+ ${ack.length - 1} weitere zu quittieren, siehe Spalte „Quittieren“.</p>`
+        : '';
+    const time = isAck ? (o.printedWithoutAck ? '' : o.ackLeftLabel) : `+${o.overdueMin}`;
+    const label = isAck
+      ? o.printedWithoutAck
+        ? `${I('printer')} Unquittiert gedruckt`
+        : `${I('ai')} Neue KI-Bestellung · Minuten bis der Bon von selbst druckt`
+      : `${I('alert')} Minuten über der Zeit · fällig war ${o.dueLabel}`;
+    const pct =
+      isAck && !o.printedWithoutAck ? Math.round((o.ackSecondsLeft / ACK_SECONDS) * 100) : null;
+    return `
+      <section class="now ${isAck ? 'now--ack' : 'now--late'}" aria-label="Jetzt">
+        <span class="now__time">${time || I('printer')}</span>
+        <div class="now__what">
+          <p class="now__label">${label}</p>
+          <b>${o.order_number} · ${o.typeLabel} · ${o.totalLabel}</b>
+          <span>${o.name ? esc(o.name) : 'ohne Namen'}${o.address ? ` · ${esc(o.address)}` : ''}</span>
+        </div>
+        <div class="now__actions">
+          <button type="button" class="btn btn--big ${isAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${isAck ? I('check') : ''}${esc(o.next.label)}</button>
+          <button type="button" class="btn" ${selAttrs(o, false)}>Ansehen</button>
+        </div>
+        ${pct !== null ? `<span class="now__bar" aria-hidden="true"><span style="width:${pct}%"></span></span>` : ''}
+        ${more}
+      </section>`;
+  };
+
+  const sub = (o, lane) => {
+    const bits = [];
+    if (o.needsAck)
+      bits.push(
+        `<span class="is-ack">${o.printedWithoutAck ? 'unquittiert gedruckt' : `KI · noch ${o.ackLeftLabel}`}</span>`,
+      );
+    if (o.overdueMin > 0)
+      bits.push(`<span class="is-late">${o.overdueMin} Min über der Zeit</span>`);
+    else if (o.dueLabel && !o.needsAck) bits.push(`bis ${o.dueLabel}`);
+    if (o.is_preorder) bits.push('<span class="is-info">Vorbestellung</span>');
+    if (lane === 'counter') bits.unshift(o.typeLabel);
+    if (!o.dueLabel && !o.is_preorder && !o.needsAck) bits.push(`seit ${o.ageMin} Min`);
+    return bits.join(' · ');
+  };
+
+  const row = (o, lane, sel) => `
+    <li class="row${o.needsAck ? ' row--ack' : ''}${o.overdueMin > 0 ? ' row--late' : ''}" data-selected="${sel}">
+      <button type="button" class="row__open" ${selAttrs(o, sel)}><span class="visually-hidden">Details zu Bestellung ${o.order_number}</span></button>
+      <span class="row__no">${o.order_number}</span>
+      <span class="row__who">${o.name ? esc(o.name) : 'Gast ohne Namen'}${o.address ? ` · ${esc(o.address)}` : ''}</span>
+      <span class="row__sum">${o.totalLabel}</span>
+      <span class="row__sub">${sub(o, lane)}</span>
+      <span class="row__act"><button type="button" class="btn ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${esc(o.next.key === 'collect' ? 'Kassieren' : o.needsAck ? 'Quittieren' : o.next.label)}</button></span>
+    </li>`;
+
+  const lane = (key, cls, title, icon, list, ui, emptyText) => `
+    <section class="lane ${cls}" aria-labelledby="h-${cls}">
+      <div class="lane__head">${I(icon)}<h2 id="h-${cls}">${title}</h2><span class="lane__count" aria-label="${list.length} Bestellungen">${list.length}</span></div>
+      ${list.length ? `<ul class="rows">${list.map((o) => row(o, key, ui.picked && ui.selected === o.order_number)).join('')}</ul>` : `<p class="lane__empty">${emptyText}</p>`}
+    </section>`;
+
+  // Wellen-Status mit Beschriftung: 1 eingegangen, 2 quittiert/Bon, 3 übergeben/geliefert.
+  const stages = (o) => {
+    const second = o.needsAck ? (o.printedWithoutAck ? 'is-warn' : '') : 'is-done';
+    const third = o.order_type === 'delivery' ? 'Geliefert' : 'Übergeben';
+    return `
+      <ol class="stages" aria-label="Stand der Bestellung">
+        <svg viewBox="0 0 300 32" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="stage-wave" d="M50 16 Q100 0 150 16 T250 16"/><circle class="stage-node is-done" cx="50" cy="16" r="8"/><circle class="stage-node ${second}" cx="150" cy="16" r="8"/><circle class="stage-node" cx="250" cy="16" r="8"/></svg>
+        <li><b>Eingegangen</b>${o.createdLabel} · ${o.channelLabel}</li>
+        <li><b>${o.needsAck ? (o.printedWithoutAck ? 'Bon gedruckt' : 'Quittieren') : 'Bon gedruckt'}</b>${o.needsAck ? (o.printedWithoutAck ? 'ohne Quittung' : `noch ${o.ackLeftLabel}`) : 'quittiert'}</li>
+        <li><b>${third}</b>offen${o.dueLabel ? ` · bis ${o.dueLabel}` : ''}</li>
+      </ol>`;
+  };
+
+  const sheet = (o) => `
+    <button type="button" class="scrim" ${selAttrs(o, true)} tabindex="-1" aria-hidden="true"></button>
+    <aside class="sheet" aria-labelledby="sheet-title">
+      <div class="sheet__head">
+        <h2 id="sheet-title">Bestellung ${o.order_number}</h2>
+        <button type="button" class="btn sheet__close" ${selAttrs(o, true)}>Schließen</button>
+      </div>
+      ${stages(o)}
+      <ul class="lines" aria-label="Positionen">
+        ${o.items.map((i) => `<li><span>${i.quantity}×</span><span>${esc(i.item_number)} ${esc(i.item_name_snapshot)}${i.variant_name_snapshot ? `, ${esc(i.variant_name_snapshot)}` : ''}${i.optionsLabel ? `<small>${esc(i.optionsLabel)}</small>` : ''}${i.note ? `<small class="itemnote">Notiz: ${esc(i.note)}</small>` : ''}</span><span>${i.lineLabel}</span></li>`).join('')}
+      </ul>
+      <div class="sum">
+        ${o.feeLabel ? `<span>Liefergebühr ${o.zone.name}</span><span>${o.feeLabel}</span>` : ''}
+        <span class="total">Summe</span><span class="total">${o.totalLabel}</span>
+      </div>
+      <div class="who">
+        <p>${I('user')}<span>${o.name ? esc(o.name) : 'ohne Namen (Mitnehmen)'}</span></p>
+        ${o.phone ? `<p>${I('phone')}<span>${esc(o.phone)}</span></p>` : ''}
+        ${o.address ? `<p>${I('pin')}<span>${esc(o.address)}, ${esc(o.addressLine2)}</span></p>` : ''}
+        ${o.note ? `<p class="ordernote">${I('note')}<span>${esc(o.note)}</span></p>` : ''}
+      </div>
+      <div class="sheet__actions">
+        ${o.blocked ? `<p class="blocked">${esc(o.blocked)}</p>` : ''}
+        <button type="button" class="btn btn--big ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${o.needsAck ? I('check') : ''}${esc(o.next.label)}</button>
+        <div class="secondary">${o.secondary.map((s) => `<button type="button" class="btn" ${runAttrs(o, s.key)}>${esc(s.label)}</button>`).join('')}</div>
+      </div>
+    </aside>`;
+
+  window.fluvoApp.start((v, ui) => {
+    const ack = v.open.filter((o) => o.needsAck);
+    const counter = v.open.filter((o) => !o.needsAck && o.order_type !== 'delivery');
+    const deliver = v.open.filter((o) => !o.needsAck && o.order_type === 'delivery');
+    const theme = readTheme();
+    const picked = ui.picked ? v.open.find((o) => o.order_number === ui.selected) : null;
+    const notes = v.alerts.filter((a) => a.kind !== 'unacked');
+    return `
+      <header class="top">
+        <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
+        <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel} · ${v.shiftOpen ? `${esc(v.staff.name)}, Schicht seit ${v.staff.sinceLabel}` : `${esc(v.staff.name)}, <span class="warn">keine Schicht offen</span>`}</p>
+        <div class="top__right">
+          <div class="seg" role="group" aria-label="Farbthema">${[
+            ['auto', 'Auto'],
+            ['light', 'Hell'],
+            ['dark', 'Dunkel'],
+          ]
+            .map(
+              ([k, l]) =>
+                `<button type="button" class="btn" data-theme-set="${k}" aria-pressed="${theme === k}">${l}</button>`,
+            )
+            .join('')}</div>
+          <div class="seg seg--new" role="group" aria-label="Neue Bestellung">${v.newOrderTypes.map((t) => `<button type="button" class="btn" ${newAttrs(v, t)}>${I('plus')} ${t.label}</button>`).join('')}</div>
+        </div>
+      </header>
+      ${nowBar(v, ack)}
+      ${notes.length ? `<div class="notes">${notes.map((a) => `<div class="note note--${a.tone === 'error' ? 'error' : 'warning'}" role="${a.tone === 'error' ? 'alert' : 'status'}">${I(NOTE_ICON[a.kind])}<div><b>${esc(a.title)}</b><span>${esc(a.text)}</span></div></div>`).join('')}</div>` : ''}
+      ${
+        v.open.length
+          ? `<main class="lanes">
+              <h1 class="visually-hidden">Offene Bestellungen</h1>
+              ${lane('ack', 'lane--ack', 'Quittieren', 'ai', ack, ui, 'Alles quittiert. Neue KI-Bestellungen erscheinen oben mit Ton.')}
+              ${lane('counter', 'lane--counter', 'Am Tresen kassieren', 'pickup', counter, ui, 'Niemand wartet am Tresen.')}
+              ${lane('deliver', 'lane--deliver', 'Lieferungen', 'delivery', deliver, ui, 'Keine Lieferung offen.')}
+            </main>`
+          : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Schicht seit ${v.staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
+      }
+      <footer class="foot">${v.done.length ? `<details><summary>Erledigt heute: ${v.done.length} · bar kassiert ${v.staff.cashLabel ?? '—'}</summary><ul>${v.done.map((d) => `<li>${d.order_number} · ${d.statusLabel} · ${d.totalLabel}</li>`).join('')}</ul></details>` : ''}</footer>
+      ${picked ? sheet(picked) : ''}
+      ${ui.toast ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>` : ''}`;
+  });
+})();

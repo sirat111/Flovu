@@ -1,0 +1,1467 @@
+/* fluvo Design-System „Fokus“ — Bausteine (Quelle für Prototyp und Code, entschieden 2026-10-18, Q58)
+   Gleicher Inhalt wie components/bundle.css im Claude-Design-System „fluvo Fokus“
+   (https://claude.ai/artifact/1xDfTzK2AfAH4zvLPDxBCa). Änderungen immer an beiden Stellen.
+   Nur Tokens aus tokens.css verwenden; Beschreibung je Baustein: components/<Name>/README.md im Artifact. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+button {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+button[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+/* Variante 8 · Fokus — die dringendste Bestellung in einer festen Jetzt-Leiste, darunter kompakte
+   Zeilen je nächster Handlung, Details in einem Seitenblatt. Hell und dunkel. */
+html {
+  color-scheme: light;
+}
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font: var(--weight-regular) var(--text-md) / var(--leading-normal) var(--font-sans);
+}
+::selection {
+  background: var(--color-primary-soft);
+  color: var(--color-ink);
+}
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.brand__mark {
+  width: 52px;
+  height: 17px;
+}
+.brand__word {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.03em;
+}
+.seg {
+  display: flex;
+  gap: 2px;
+  background: var(--color-surface);
+  padding: 4px;
+  border-radius: var(--radius-pill);
+}
+.seg .btn {
+  background: transparent;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+}
+.seg .btn:hover {
+  background: var(--color-surface-2);
+}
+.seg .btn[aria-pressed='true'] {
+  background: var(--color-surface-3);
+  color: var(--color-ink);
+}
+/* Knöpfe */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-md);
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.btn:hover {
+  background: var(--color-surface-3);
+}
+.btn--primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--weight-bold);
+}
+.btn--primary:hover {
+  background: var(--color-primary-hover);
+}
+.btn--attention {
+  background: var(--color-attention-strong);
+  color: var(--color-on-attention);
+  font-weight: var(--weight-bold);
+}
+.btn--attention:hover {
+  background: var(--color-attention-strong-hover);
+}
+.btn[aria-disabled='true'] {
+  background: var(--color-surface-2);
+  color: var(--color-ink-3);
+}
+.btn--big {
+  min-height: 64px;
+  font-size: var(--text-lg);
+  padding: 0 var(--space-6);
+}
+/* Jetzt-Leiste: genau eine Sache, groß */
+.now {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 var(--space-6) var(--space-4);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-5);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-5);
+  align-items: center;
+  background: var(--color-surface);
+}
+.now--ack {
+  background: var(--color-attention-bg);
+}
+.now--late {
+  background: var(--color-error-bg);
+}
+.now--calm {
+  background: var(--color-primary-soft);
+}
+.now__time {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  min-width: 3.2ch;
+}
+.now--late .now__time {
+  color: var(--color-error);
+}
+.now__what b {
+  display: block;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.now__what span {
+  display: block;
+  font-size: var(--text-md);
+  color: var(--color-ink-2);
+}
+.now--ack .now__what span,
+.now--ack .now__label {
+  color: var(--color-attention);
+}
+.now--late .now__what span,
+.now--late .now__label {
+  color: var(--color-error);
+}
+.now__label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.now__actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.now__bar {
+  grid-column: 1 / -1;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.now__bar span {
+  display: block;
+  height: 100%;
+  background: var(--color-attention-strong);
+  border-radius: inherit;
+}
+.now__more {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.now__calm {
+  grid-column: 2 / -1;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-lg);
+}
+.now svg.wave {
+  width: 88px;
+  height: 28px;
+}
+/* Hinweise */
+.notes {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-6) var(--space-4);
+}
+.note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-md);
+}
+.note .icon {
+  width: 26px;
+  height: 26px;
+}
+.note b {
+  display: block;
+}
+.note span {
+  font-size: var(--text-sm);
+}
+.note--warning {
+  background: var(--color-attention-bg);
+  color: var(--color-attention);
+}
+.note--error {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+.lane {
+  min-width: 0;
+  background: var(--color-surface-2);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3);
+}
+.lane__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+.lane__head h2 {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+.lane__count {
+  margin-left: auto;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  display: grid;
+  place-items: center;
+  font-weight: var(--weight-bold);
+}
+.rows {
+  display: grid;
+  gap: 6px;
+}
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'no who sum' 'no sub act';
+  gap: 2px var(--space-3);
+  align-items: center;
+  min-height: var(--row-min);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.row[data-selected='true'] {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+.row--ack {
+  background: var(--color-attention-bg);
+}
+.row--late {
+  outline: 2px solid var(--color-error);
+  outline-offset: -2px;
+}
+.row__open {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+.row__open:hover {
+  background: rgb(127 127 127 / 0.08);
+}
+.row > :not(.row__open) {
+  position: relative;
+  pointer-events: none;
+}
+.row > .row__act {
+  pointer-events: auto;
+}
+.row__no {
+  grid-area: no;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.row__who {
+  grid-area: who;
+  font-weight: var(--weight-semibold);
+  min-width: 0;
+}
+/* Adresse ganz, als eigene Zeile unter dem Namen: man sieht die Richtung (Sirat 2026-10-18). */
+.row__addr {
+  display: block;
+  font-weight: var(--weight-regular);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.row__sub {
+  grid-area: sub;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.row--ack .row__sub,
+.row__sub .is-ack {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+.row__sub .is-late {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+}
+.row__sub .is-info {
+  color: var(--color-info);
+  font-weight: var(--weight-semibold);
+}
+.row__sum {
+  grid-area: sum;
+  font-weight: var(--weight-bold);
+  text-align: right;
+}
+.row__act {
+  grid-area: act;
+}
+.row__act .btn {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  font-size: var(--text-sm);
+}
+.lane__empty {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+/* Seitenblatt mit allen Details */
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--color-scrim);
+  z-index: 20;
+  border: 0;
+}
+.sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(var(--sheet-width), 100vw);
+  z-index: 21;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float); /* taste-skill-ignore: echtes Overlay */
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  overflow-y: auto;
+}
+.sheet__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.sheet__head h2 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  flex: 1;
+}
+.stages {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  position: relative;
+  padding-top: 36px;
+}
+.stages svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 32px;
+}
+.stages li {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  text-align: center;
+}
+.stages li b {
+  display: block;
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+.stage-wave {
+  fill: none;
+  stroke: var(--brand-teal);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.stage-node {
+  fill: var(--color-surface);
+  stroke: var(--brand-teal-dark);
+  stroke-width: 3;
+}
+.stage-node.is-done {
+  fill: var(--brand-teal-dark);
+}
+.stage-node.is-warn {
+  fill: var(--color-attention-strong);
+}
+.lines li {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  font-size: var(--text-md);
+}
+.lines li + li {
+  box-shadow: 0 -1px 0 var(--color-line); /* taste-skill-ignore: Positions-Tabelle */
+}
+.lines li span:last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.lines small {
+  display: block;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.lines .itemnote {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+.sum {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1);
+}
+.sum .total {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.who {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+}
+.who p {
+  display: flex;
+  gap: var(--space-2);
+}
+.who .icon {
+  color: var(--color-ink-3);
+  margin-top: 3px;
+}
+.who .ordernote {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+.sheet__actions {
+  margin-top: auto;
+  display: grid;
+  gap: var(--space-2);
+}
+.sheet__actions .secondary {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.sheet__actions .secondary .btn {
+  flex: 1;
+}
+.blocked {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+}
+.empty {
+  margin: 0 var(--space-6) var(--space-6);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  padding: var(--space-7) var(--space-6);
+  max-width: 720px;
+}
+.empty h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  margin-bottom: var(--space-2);
+}
+.empty p {
+  color: var(--color-ink-2);
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-5);
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-ink);
+  color: var(--color-surface);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-float); /* taste-skill-ignore: echtes Overlay */
+  font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+   Jetzt-Leiste: zugesagte Uhrzeit mit Zeitwahl (TimePick), aufgenommen 2026-10-18
+   ========================================================================== */
+/* Zugesagte Uhrzeit in der Jetzt-Leiste: die große Zahl ist ein Knopf (Pfeil = antippbar), darunter
+   öffnet sich die Zeitwahl als schwebende Fläche mit Zeit-Knöpfen (Kandidat „Zeitwahl“). */
+.now__pick {
+  position: relative;
+}
+.now__clock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target-min);
+  padding: 0 var(--space-2);
+  margin: 0 calc(-1 * var(--space-2));
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.now__clock:hover,
+.now__clock[aria-expanded='true'] {
+  background: var(--color-surface);
+}
+.now__clock[aria-expanded='true'] {
+  outline: 2px solid var(--color-accent);
+}
+.now__chev {
+  width: 24px;
+  height: 24px;
+  transform: rotate(90deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.now__clock[aria-expanded='true'] .now__chev {
+  transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .now__chev {
+    transition: none;
+  }
+}
+.timepick {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 20;
+  width: min(500px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-float); /* taste-skill-ignore: schwebt über der Übersicht */
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
+}
+.timepick__title {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.timepick__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.timepick__opt {
+  flex-direction: column;
+  gap: 0;
+  min-height: var(--target-big);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+}
+.timepick__opt b {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.timepick__opt span {
+  white-space: normal;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.timepick__opt[aria-pressed='true'] {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+  background: var(--color-primary-soft);
+}
+@media (max-width: 480px) {
+  .timepick__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   Eingabe von Hand (AP-039), aufgenommen 2026-10-18: Feld, Suche, Kategorien, Artikelzeile,
+   Bestellzettel, Mengenwahl, Eingangs-Leiste, Formular, Vorschläge, Liefergebiet, Bestätigung,
+   Positionsblatt, Schritte, Großbestellung
+   ========================================================================== */
+/* ---------- Feldbeschriftung: steht sichtbar über jedem Feld, nie nur als Platzhalter ---------- */
+.field__label {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-2);
+}
+
+/* ---------- Suchfeld: eine Zeile, groß, Symbol links, Leeren-Knopf rechts ----------
+   Rahmen in ink-3, weil ein weißes Feld auf hellem Grund sonst nicht als Feld erkennbar ist
+   (WCAG 1.4.11 verlangt 3:1 für die Feldgrenze). */
+.search {
+  display: grid;
+  gap: var(--space-2);
+}
+.search__box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search__box > .icon {
+  position: absolute;
+  left: var(--space-5);
+  color: var(--color-ink-2);
+  pointer-events: none;
+}
+.search__input {
+  width: 100%;
+  min-height: var(--target-big);
+  padding: 0 var(--target-min) 0 var(--space-7);
+  border: 2px solid var(--color-ink-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: var(--weight-semibold) var(--text-lg) / var(--leading-tight) var(--font-sans);
+  appearance: none;
+}
+.search__input::placeholder {
+  color: var(--color-ink-2);
+  font-weight: var(--weight-regular);
+  opacity: 1;
+}
+.search__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.search__clear {
+  position: absolute;
+  right: var(--space-2);
+  width: var(--target-compact);
+  min-height: var(--target-compact);
+  padding: 0;
+}
+.search__clear[hidden] {
+  display: none;
+}
+
+/* ---------- Kategorie-Leiste: beliebig viele Kategorien, bricht um, scrollt nie waagerecht ----------
+   Gewählt: Fläche surface-3 und Rahmen accent (Sky, nur zusätzlich zu aria-pressed). */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.chips .btn {
+  background: var(--color-surface);
+}
+.chips .btn:hover {
+  background: var(--color-surface-3);
+}
+.chips .btn[aria-pressed='true'] {
+  background: var(--color-surface-3);
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+.chips .btn[aria-pressed='true']:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+/* ---------- Artikelzeile: Nummer · Name · je Größe ein Knopf mit Preis; ein Tipp = eine Position ----------
+   „momentan aus“ bleibt sichtbar, steht als Wort da, die Knöpfe sind aria-disabled und nennen den Grund. */
+.items {
+  display: grid;
+  gap: 6px;
+  container-type: inline-size;
+}
+.item {
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr) auto;
+  grid-template-areas: 'no name acts';
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  min-height: var(--row-min);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.item__no {
+  grid-area: no;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.item__name {
+  grid-area: name;
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+}
+.item__state {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-error);
+}
+.item__acts {
+  grid-area: acts;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.item__acts .btn {
+  padding: 0 var(--space-4);
+}
+.item--off .item__no,
+.item--off .item__name {
+  color: var(--color-ink-2);
+}
+.item--off .item__state {
+  color: var(--color-error);
+}
+.item__blocked,
+.item__alt {
+  grid-column: 2 / -1;
+}
+.item__alt {
+  justify-self: start;
+}
+@container (max-width: 540px) {
+  .item {
+    grid-template-columns: 4ch minmax(0, 1fr);
+    grid-template-areas: 'no name' 'no acts';
+  }
+  .item__acts {
+    justify-content: flex-start;
+  }
+  /* Plus-Zeichen entfällt, damit zwei Größen nebeneinander passen */
+  .item__acts .btn {
+    padding: 0 var(--space-3);
+  }
+  .item__acts .btn .icon {
+    display: none;
+  }
+}
+
+/* ---------- Bestellzettel: die Bestellung im Entstehen, neben der Eingabe ----------
+   Positionen wie im Seitenblatt (Linien nur als Tabelle), dazu die Mengenwahl. Beträge rechnet im
+   Produkt der Server. */
+.ticket {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.ticket__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+.ticket__head h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.ticket__meta {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.ticket__empty {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+/* Rufnummer oben auf dem Zettel (wie auf Papier); darunter der Rest, der Positionen scrollen lässt */
+.ticket__phone[hidden] {
+  display: none;
+}
+.ticket__rest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* Fuß: Summe, darunter Weiter (Haupthandlung, Teal) und Abbrechen (gleiche Form, Nebenfläche) */
+.ticket__foot {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: auto;
+}
+/* Lange Beschriftungen („Trotzdem anlegen · Bon drucken“) brechen um, statt den Zettel zu sprengen. */
+.ticket__foot .btn {
+  white-space: normal;
+  text-align: center;
+}
+.cart {
+  display: grid;
+}
+.cart__line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'qty what sum';
+  gap: var(--space-2);
+  align-items: start;
+  padding: var(--space-2) 0;
+}
+.cart__line + .cart__line {
+  box-shadow: 0 -1px 0 var(--color-line); /* taste-skill-ignore: Positions-Tabelle */
+}
+.cart__what {
+  grid-area: what;
+  min-height: var(--target-compact);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+}
+.cart__what:hover {
+  background: var(--color-surface-2);
+}
+.cart__name {
+  display: block;
+  font-weight: var(--weight-semibold);
+}
+.cart__what small {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.cart__what .itemnote {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+.cart__sum {
+  grid-area: sum;
+  padding-top: var(--space-2);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+.cart__hint,
+.sum__hint {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.sum__hint {
+  grid-column: 1 / -1;
+}
+/* Schmaler Zettel: Mengenwahl unter den Namen, damit der Name nicht in Silben zerfällt */
+@container (max-width: 360px) {
+  .cart__line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'what sum' 'qty qty';
+  }
+}
+
+/* ---------- Mengenwahl: minus · Zahl · plus, je 44 px (in Zeilen); bei 1 wird minus zu „Entfernen“ ---------- */
+.qty {
+  grid-area: qty;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.qty .btn {
+  width: var(--target-compact);
+  min-height: var(--target-compact);
+  padding: 0;
+}
+.qty__n {
+  min-width: 2ch;
+  text-align: center;
+  font-weight: var(--weight-bold);
+}
+
+/* ---------- Eingangs-Leiste: eine KI-Bestellung kommt herein, während die Annahme etwas anderes tut ----------
+   Unten, damit die laufende Eingabe oben stehen bleibt. Fläche und Text wie „unquittiert“ (attention),
+   Restzeit als Wort, Balken nur zusätzlich; ein Quittier-Knopf, daneben Ansehen. Die 48-px-Zahl bleibt
+   der Jetzt-Leiste vorbehalten. */
+.kibar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-attention-bg);
+  color: var(--color-ink);
+}
+.kibar > .icon {
+  width: 26px;
+  height: 26px;
+  color: var(--color-attention);
+}
+.kibar__what b {
+  display: block;
+  font-weight: var(--weight-bold);
+}
+.kibar__what > span {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-attention);
+}
+.kibar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.kibar__bar {
+  grid-column: 1 / -1;
+  height: var(--bar-height);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.kibar__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-attention-strong);
+}
+@media (max-width: 760px) {
+  .kibar {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--space-3) var(--space-4);
+  }
+  .kibar__actions {
+    grid-column: 1 / -1;
+  }
+  .kibar__actions .btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* ---------- Formular (Seite 2): Gruppen als ruhige Flächen, Felder mit Rahmen wie das Suchfeld ----------
+   Pflicht ist der Normalfall; nur Freiwilliges trägt „· freiwillig“. Fehlertexte erst nach dem ersten
+   Versuch anzulegen, immer als Satz unter dem Feld, nie nur als rote Linie. */
+.form {
+  display: grid;
+  gap: var(--space-3);
+  container-type: inline-size;
+}
+.form__group {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.form__title {
+  display: block;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+.form__hint,
+.field__hint {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.form__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.form__row--street {
+  grid-template-columns: minmax(0, 1fr) 12ch;
+}
+.form__row--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@container (max-width: 480px) {
+  .form__row,
+  .form__row--3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .form__row--street {
+    grid-template-columns: minmax(0, 1fr) 11ch;
+  }
+}
+.form__group .chips .btn {
+  background: var(--color-surface-2);
+}
+.form__group .chips .btn:hover,
+.form__group .chips .btn[aria-pressed='true'] {
+  background: var(--color-surface-3);
+}
+.field {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  min-width: 0;
+}
+.field__opt {
+  font-weight: var(--weight-regular);
+}
+.field__input {
+  width: 100%;
+  min-height: var(--target-min);
+  padding: 0 var(--space-4);
+  border: 2px solid var(--color-ink-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: var(--weight-semibold) var(--text-md) / var(--leading-normal) var(--font-sans);
+}
+.field__input::placeholder {
+  color: var(--color-ink-2);
+  font-weight: var(--weight-regular);
+  opacity: 1;
+}
+/* Auswahlliste (feste Orte): sieht aus wie ein Feld, Pfeil rechts; öffnet die Liste des Geräts */
+.field__select {
+  appearance: none;
+  padding-right: var(--space-7);
+  cursor: pointer;
+}
+.field__chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--space-4);
+  transform: translateY(-50%) rotate(90deg);
+  color: var(--color-ink-2);
+  pointer-events: none;
+}
+.field__input--area {
+  padding: var(--space-3) var(--space-4);
+  resize: vertical;
+}
+.field__input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+.field__error {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-error);
+}
+.field__error:empty,
+.field__hint:empty {
+  display: none;
+}
+/* Warnung, die nicht sperrt (z. B. Rufnummer leer): Aufmerksamkeit statt Fehler-Rot, als Satz */
+.warn-note {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-attention);
+}
+.warn-note:empty {
+  display: none;
+}
+/* Liste leerer Felder im Hinweis-Blatt vor dem Anlegen */
+.empty-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.empty-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-attention-bg);
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- Adressfeld mit Vorschlägen: Liste schwebt unter dem Feld (Combobox) ---------- */
+.field__box {
+  position: relative;
+}
+.sug {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+  max-height: calc(5 * var(--target-min));
+  overflow-y: auto;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float); /* taste-skill-ignore: schwebt über dem Formular */
+}
+.sug__opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--target-min);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.sug__opt span {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.sug__opt:hover,
+.sug__opt[aria-selected='true'] {
+  background: var(--color-surface-3);
+}
+.sug__opt[aria-selected='true'] {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+
+/* Gemerkte Kunden im schmalen Zettel: Nummer und Name oben, Adresse darunter. */
+.sug--stack .sug__opt {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+/* ---------- Liefergebiet: Ergebnis der Prüfung als Satz, Ausweg als Knopf ---------- */
+.zone {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-ink-2);
+}
+.zone b {
+  font-weight: var(--weight-bold);
+}
+.zone div > b,
+.zone div > span {
+  display: block;
+}
+.zone div > span {
+  font-size: var(--text-sm);
+}
+.zone--ok {
+  background: var(--color-primary-soft);
+  color: var(--color-ink);
+}
+.zone--out {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+.zone--short {
+  background: var(--color-attention-bg);
+  color: var(--color-attention);
+}
+.zone__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.zone > div {
+  min-width: 0;
+}
+.zone__acts .btn {
+  color: var(--color-ink);
+  white-space: normal; /* schmal: Beschriftung bricht um statt die Seite zu verbreitern */
+}
+
+/* ---------- Angelegt: kurze Bestätigung mit der Welle, dann zurück oder die nächste Bestellung ---------- */
+.done {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  max-width: 720px;
+  padding: var(--space-7) var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.done__wave {
+  width: 88px;
+  height: 28px;
+}
+.done h2 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+}
+.done p {
+  color: var(--color-ink-2);
+}
+.done__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.cart__what .cart__off {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- Position bearbeiten (Seitenblatt): Größe, Extras, Menge, Notiz, Preis der Zeile ---------- */
+.pos {
+  display: grid;
+  gap: var(--space-2);
+}
+.sheet .chips .btn {
+  background: var(--color-surface-2);
+}
+.sheet .chips .btn:hover,
+.sheet .chips .btn[aria-pressed='true'] {
+  background: var(--color-surface-3);
+}
+.pos .qty {
+  grid-area: auto;
+}
+/* Gewählte Extras: je Zeile Name, Aufpreis und × zum Entfernen; darunter die Auswahlliste */
+.pos__extras {
+  display: grid;
+  gap: var(--space-2);
+}
+.pos__extras li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.pos__extra-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+}
+.pos__extras .btn {
+  width: var(--target-compact);
+  min-height: var(--target-compact);
+  padding: 0;
+  background: var(--color-surface);
+}
+/* Ein Feld, das in Sicht rollt (Notiz, Tastatur geht auf), landet über den festen Knöpfen */
+.sheet--line {
+  scroll-padding-bottom: calc(var(--target-big) + var(--target-min) + var(--space-6));
+}
+/* „Fertig“ bleibt unten stehen, auch wenn der Inhalt scrollt (Haupthandlung immer erreichbar) */
+.sheet--line .sheet__actions {
+  position: sticky;
+  bottom: calc(-1 * var(--space-5));
+  margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
+  padding: var(--space-3) var(--space-5) var(--space-5);
+  background: var(--color-surface);
+}
+/* Stückliste: jedes Stück eines Gerichts als eigene Zeile, wählbar (aria-pressed + Sky-Rahmen),
+   mit Kurzbeschreibung („groß · + Zwiebeln“) und × zum Entfernen */
+.pieces {
+  display: grid;
+  gap: var(--space-2);
+}
+.piece-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.piece {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  text-align: left;
+}
+.piece:hover {
+  background: var(--color-surface-3);
+}
+.piece[aria-pressed='true'] {
+  background: var(--color-surface-3);
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+.piece[aria-pressed='true']:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+.piece b {
+  min-width: 2ch;
+  font-weight: var(--weight-bold);
+}
+.piece span:not(.piece__sum) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.piece__sum {
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+.piece__rm {
+  flex: none;
+  width: var(--target-compact);
+  min-height: var(--target-compact);
+  padding: 0;
+}
+.pos__for {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+.pos__price {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--color-ink-2);
+}
+.pos__price b {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+/* Gesamtpreis von Hand: nie nur Farbe — der Text sagt „geändert“ und nennt Grund und Kartenpreis. */
+.sum .sum__changed {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+/* Summenzeile als Knopf: sieht aus wie die Zeile, der Stift zeigt „antippbar“ (Sirat 2026-10-18). */
+.sum__tap {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  min-height: var(--target-compact);
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sum__tap:hover {
+  background: var(--color-surface-2);
+}
+.sum__amount {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.sum__amount .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--color-ink-2);
+}
+/* Untereinander: im schmalen Blatt würde der Grund neben dem Preis abgeschnitten. */
+.price__fields {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* ---------- Schritte als Reiter im Umschalter (Segmented), gewählt wie aria-pressed ---------- */
+.seg .btn[aria-selected='true'] {
+  background: var(--color-surface-3);
+  color: var(--color-ink);
+}
+.step__no {
+  font-weight: var(--weight-bold);
+}
+
+/* ---------- Großbestellung: Hinweis im Zettel, sperrt nichts ---------- */
+.ticket__big {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-attention-bg);
+  color: var(--color-attention);
+  font-size: var(--text-sm);
+}
+.ticket__big .icon {
+  flex: none;
+}
+
+/* Themenwechsel ohne Überblendung (Klasse für zwei Frames setzen) */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
