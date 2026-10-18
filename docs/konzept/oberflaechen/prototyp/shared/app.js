@@ -25,17 +25,32 @@
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     chevron: '<path d="M9 6l6 6-6 6"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+    minus: '<path d="M5 12h14"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/>',
   };
   window.fluvoIcon = (name, cls = 'icon') =>
     `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`;
+
+  // Rufnummer ohne Ortsvorwahl des Restaurants zeigen (Sirat 2026-10-18): „+49 30 23125 017“ wird
+  // „23125 017“, fremde Vorwahlen und Handynummern mit 0 („0151 …“). Ortsvorwahl 030 erfunden
+  // (Testbereich); im Produkt eine Einstellung je Restaurant, gespeichert wird die volle Nummer.
+  const AREA_CODE = '30';
+  window.fluvoPhone = (p) => {
+    const m = /^\+49\s*(\d+)\s+(.*)$/.exec(p ?? '');
+    if (!m) return p;
+    return m[1] === AREA_CODE ? m[2] : `0${m[1]} ${m[2]}`;
+  };
 
   window.fluvoApp = {
     start(render) {
       const root = document.getElementById('app');
       const state = window.fluvoState();
-      const ov = { acked: [], ended: {} };
+      const ov = { acked: [], ended: {}, minutes: {} };
       // picked: von Hand gewaehlt (fuer Varianten, die nur dann aufklappen); erneuter Tipp klappt zu.
-      const ui = { selected: null, picked: false, toast: null };
+      const ui = { selected: null, picked: false, toast: null, timePick: null };
       // Feste Live-Region ausserhalb von #app, damit Ansagen beim Neuzeichnen nicht verloren gehen.
       const live = document.createElement('div');
       live.setAttribute('aria-live', 'polite');
@@ -50,8 +65,16 @@
         if (!ui.selected || !v.open.some((o) => o.order_number === ui.selected))
           ui.selected = v.open[0]?.order_number ?? null;
         const focused = document.activeElement?.dataset?.focusKey;
+        const before = root.querySelector('.sheet .sheet__close')?.dataset.no ?? null;
         root.innerHTML = render(v, ui);
         if (focused) root.querySelector(`[data-focus-key="${focused}"]`)?.focus();
+        // Seitenblatt ist ein Dialog: Hintergrund inert, Fokus beim Öffnen hinein, beim Schließen
+        // zurück auf die Zeile. Nur beim Wechsel, nicht bei jeder Aktion im Blatt (a11y-Prüfung).
+        const sheet = root.querySelector('.sheet');
+        for (const el of root.children)
+          el.inert = Boolean(sheet) && !el.matches('.sheet, .scrim, .toast');
+        if (sheet && !before) sheet.querySelector('.sheet__close')?.focus();
+        if (!sheet && before) root.querySelector(`[data-focus-key="sel-${before}"]`)?.focus();
       };
       const toast = (msg) => {
         ui.toast = msg;
@@ -63,9 +86,43 @@
         }, 4000);
       };
 
+      // Zeitwahl der Jetzt-Leiste schließt mit Escape; der Fokus geht zurück auf die Uhrzeit.
+      root.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !ui.timePick) return;
+        ui.timePick = null;
+        paint();
+        root.querySelector('[data-focus-key="now-time"]')?.focus();
+      });
+
       root.addEventListener('click', (e) => {
+        // Tipp außerhalb schließt die Zeitwahl.
+        if (ui.timePick && !e.target.closest('.now__pick')) {
+          ui.timePick = null;
+          paint();
+        }
         const el = e.target.closest('[data-act]');
         if (!el) return;
+        // Zugesagte Zeit umstellen: gilt nur für diese Bestellung (Backend fehlt: confirmed_minutes).
+        if (el.dataset.act === 'timepick' || el.dataset.act === 'timeset') {
+          const no = el.dataset.no;
+          const before = view().open.find((x) => x.order_number === no);
+          if (el.dataset.act === 'timepick') {
+            ui.timePick = ui.timePick === no ? null : no;
+            paint();
+            if (ui.timePick) root.querySelector('.timepick__opt[aria-pressed="true"]')?.focus();
+            return;
+          }
+          ui.timePick = null;
+          if (before?.blocked) toast(before.blocked);
+          else {
+            ov.minutes[no] = Number(el.dataset.min);
+            const o = view().open.find((x) => x.order_number === no);
+            toast(`Bestellung ${no}: neue Zeit ${o.promisedLabel} (${o.promisedMinLabel}).`);
+          }
+          paint();
+          root.querySelector('[data-focus-key="now-time"]')?.focus();
+          return;
+        }
         const { act, no, key } = el.dataset;
         const v = view();
         const o = v.open.find((x) => x.order_number === no);
@@ -73,12 +130,17 @@
           ui.picked = !(ui.picked && ui.selected === no);
           ui.selected = no;
         }
-        if (act === 'new')
-          toast(
-            v.online
-              ? `Neue Bestellung (${el.dataset.label}) öffnet die Eingabe. Nicht Teil dieses Screens.`
-              : 'Offline: neue Bestellung bitte auf Papier aufnehmen.',
-          );
+        if (act === 'new') {
+          // Eingabe von Hand (AP-039); offline bleibt es beim Hinweis auf Papier (FA-14).
+          if (v.online) {
+            // chrome=0 mitnehmen: in der Geräteansicht bleibt die Folgeseite im Rahmen ohne eigene Leiste.
+            const chrome =
+              new URLSearchParams(location.search).get('chrome') === '0' ? '&chrome=0' : '';
+            location.href = `../annahme-bestellung/index.html?type=${el.dataset.type}${chrome}`;
+            return;
+          }
+          toast('Offline: neue Bestellung bitte auf Papier aufnehmen.');
+        }
         if (act === 'run' && o) {
           ui.selected = no;
           if (o.blocked && key !== 'amend') toast(o.blocked);
@@ -88,9 +150,9 @@
           } else if (key === 'deliver') {
             ov.ended[no] = 'delivered';
             toast(`Bestellung ${no} als geliefert markiert.`);
-          } else if (key === 'collect') {
+          } else if (key === 'handover') {
             ov.ended[no] = 'handed_over';
-            toast(`${o.totalLabel} bar kassiert. Bestellung ${no} übergeben.`);
+            toast(`Bestellung ${no} als ${o.next.label.toLowerCase()} markiert.`);
           } else if (key === 'unpaid')
             toast(
               '„Nie abgeholt“ fragt als Nächstes den Pflichtgrund ab (nicht Teil dieses Screens).',
@@ -120,6 +182,6 @@
     selAttrs: (o, selected) =>
       `data-act="select" data-no="${o.order_number}" data-focus-key="sel-${o.order_number}" aria-pressed="${selected}"`,
     newAttrs: (v, t) =>
-      `data-act="new" data-label="${t.label}" data-focus-key="new-${t.key}"${v.online ? '' : ' aria-disabled="true"'}`,
+      `data-act="new" data-type="${t.key}" data-label="${t.label}" data-focus-key="new-${t.key}"${v.online ? '' : ' aria-disabled="true"'}`,
   };
 })();

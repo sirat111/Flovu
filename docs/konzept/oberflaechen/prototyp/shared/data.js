@@ -1,6 +1,6 @@
 // Gemeinsamer, erfundener Datensatz fuer alle fuenf Varianten der Annahme-Bestelluebersicht.
 // Felder folgen den echten Lese-Datenformen (packages/schemas: OrderSchema, OrderItemSchema,
-// OrderCustomerDetails, DeliveryZone, order_collections, staff_shifts). Abgeleitete Werte (Alter,
+// OrderCustomerDetails, DeliveryZone). fluvo kassiert nicht (ADR 0033). Abgeleitete Werte (Alter,
 // faellig, naechste Aktion) rechnet nur diese Datei, damit alle Varianten dasselbe zeigen.
 // Zustand per URL: ?state=normal|leer|hinweis|offline
 (function () {
@@ -15,7 +15,7 @@
     z2: {
       id: 'z2',
       name: 'Zone 2',
-      delivery_time_minutes: 40,
+      delivery_time_minutes: 45,
       delivery_fee_cents: 300,
       min_order_cents: 2000,
     },
@@ -68,7 +68,7 @@
         contact_phone: '+49 30 23125 017',
         street: 'Musterstraße',
         house_number: '12',
-        postal_code: '10115',
+        postal_code: '99901',
         floor: '2. OG',
         note: null,
       },
@@ -113,7 +113,7 @@
         contact_phone: '+49 30 23125 031',
         street: 'Beispielweg',
         house_number: '3',
-        postal_code: '10117',
+        postal_code: '99902',
         floor: null,
         note: null,
       },
@@ -137,7 +137,7 @@
         contact_phone: '+49 30 23125 058',
         street: 'Probeallee',
         house_number: '27',
-        postal_code: '10115',
+        postal_code: '99901',
         floor: 'EG links',
         note: null,
       },
@@ -171,7 +171,7 @@
         contact_phone: '+49 30 23125 044',
         street: 'Probestraße',
         house_number: '8',
-        postal_code: '10115',
+        postal_code: '99901',
         floor: null,
         note: 'Klingel defekt, bitte anrufen',
       },
@@ -328,7 +328,7 @@
                 ? {
                     street,
                     house_number,
-                    postal_code: delivery_zone_id === 'z2' ? '10117' : '10115',
+                    postal_code: delivery_zone_id === 'z2' ? '99902' : '99901',
                     floor: null,
                   }
                 : {}),
@@ -364,6 +364,8 @@
   const ACK_DEADLINE_SECONDS = 120; // ADR 0010: 2 Minuten bis zum Zwangsdruck
 
   const TYPE_LABEL = { delivery: 'Lieferung', pickup: 'Abholung', takeaway: 'Mitnehmen' };
+  // Erfundene Orte wie in menu.js (Liefergebiete der Zonen).
+  const PLACE_NAME = { 99901: 'Beispielstadt-Mitte', 99902: 'Musterdorf' };
   const STATUS_LABEL = {
     received: 'offen',
     delivered: 'Geliefert',
@@ -379,13 +381,30 @@
     `${String(Math.floor(sec / 3600)).padStart(2, '0')}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}`; // taste-skill-ignore: Uhrzeit
   const mmss = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; // taste-skill-ignore: Uhrzeit
 
-  function deriveOrder(o, now, { online, shiftOpen, printedUnacked }) {
+  // Zugesagte Zeit (Sirat 2026-10-18): Lieferung nach der Zone, Abholung/Mitnehmen nach dem
+  // Abhol-Zeitwert; die Annahme kann sie in der Jetzt-Leiste im Raster umstellen (minutesOverride).
+  const PICKUP_MINUTES = 20; // Abhol-Zeitwert des Restaurants (erfunden)
+  const RASTER = { delivery: [15, 120], counter: [10, 60] }; // Schrittweite, Obergrenze (FA-05 Standard)
+  const minutesLabel = (m) =>
+    m < 60
+      ? `${m} Min`
+      : m % 60 === 0
+        ? `${m / 60} Std`
+        : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Std`; // taste-skill-ignore: Dauer
+
+  function deriveOrder(o, now, { online, printedUnacked, minutesOverride }) {
     const subtotal_cents = o.items.reduce((a, i) => a + i.line_total_cents, 0);
     const zone = o.delivery_zone_id ? ZONES[o.delivery_zone_id] : null;
     const delivery_fee_cents = zone ? zone.delivery_fee_cents : null;
     const total_cents = subtotal_cents + (delivery_fee_cents ?? 0);
     const ageMin = Math.floor((now - o.created_at) / 60);
-    const dueAt = zone ? o.created_at + zone.delivery_time_minutes * 60 : null;
+    const promisedMin = minutesOverride ?? (zone ? zone.delivery_time_minutes : PICKUP_MINUTES);
+    const promisedAt = o.created_at + promisedMin * 60;
+    const [step, max] = zone ? RASTER.delivery : RASTER.counter;
+    const timeOptions = [];
+    for (let m = step; m <= max; m += step)
+      timeOptions.push({ min: m, label: clock(o.created_at + m * 60), minLabel: minutesLabel(m) });
+    const dueAt = zone ? promisedAt : null;
     const overdueMin = dueAt !== null && now > dueAt ? Math.floor((now - dueAt) / 60) : 0;
     const dueInMin = dueAt !== null && now <= dueAt ? Math.ceil((dueAt - now) / 60) : null;
     const needsAck = o.channel === 'voice' && !o.acknowledged;
@@ -401,7 +420,9 @@
         label: printedWithoutAck ? 'Nachträglich quittieren' : 'Quittieren',
       };
     else if (o.order_type === 'delivery') next = { key: 'deliver', label: 'Geliefert' };
-    else next = { key: 'collect', label: `Kassieren ${euro(total_cents)}` };
+    // Abholung und Mitnehmen enden mit der Übergabe, ohne Geld: bezahlt wird an der Kasse des
+    // Restaurants (ADR 0033).
+    else next = { key: 'handover', label: o.order_type === 'pickup' ? 'Abgeholt' : 'Übergeben' };
 
     const secondary = [
       { key: 'amend', label: 'Ändern' },
@@ -411,8 +432,6 @@
 
     let blocked = null;
     if (!online) blocked = 'Offline – erst wieder möglich, wenn die Verbindung steht';
-    else if (next.key === 'collect' && !shiftOpen)
-      blocked = 'Keine offene Schicht – erst Schicht beginnen';
 
     const c = o.customer;
     return {
@@ -425,6 +444,10 @@
       zone,
       dueAt,
       dueLabel: dueAt !== null ? clock(dueAt) : null,
+      promisedMin,
+      promisedLabel: clock(promisedAt),
+      promisedMinLabel: minutesLabel(promisedMin),
+      timeOptions,
       dueInMin,
       overdueMin,
       needsAck,
@@ -445,7 +468,14 @@
       name: c?.contact_name ?? null,
       phone: c?.contact_phone ?? null,
       address: c?.street ? `${c.street} ${c.house_number}` : null,
-      addressLine2: c?.street ? [c.postal_code, c.floor].filter(Boolean).join(' · ') : null,
+      // Angezeigt wird der Ort, nicht die PLZ (Sirat 2026-10-18); die PLZ bleibt nur in den Daten.
+      addressLine2: c?.street
+        ? [PLACE_NAME[c.postal_code] ?? c.postal_code, c.floor].filter(Boolean).join(' · ')
+        : null,
+      // Ganze Adresse mit Ort, damit man die Richtung sieht (Sirat 2026-10-18).
+      addressFull: c?.street
+        ? [`${c.street} ${c.house_number}`, PLACE_NAME[c.postal_code] ?? c.postal_code].join(', ')
+        : null,
       note: c?.note ?? null,
       next,
       secondary,
@@ -462,7 +492,6 @@
     const s = ['normal', 'leer', 'hinweis', 'offline', 'stoss'].includes(state) ? state : 'normal';
     const empty = s === 'leer';
     const online = s !== 'offline';
-    const shiftOpen = s !== 'hinweis';
     const now = empty ? t(17, 5, 0) : t(19, 42, 20);
     const printedUnacked = s === 'hinweis';
 
@@ -475,7 +504,13 @@
       ov.acked.includes(o.order_number) ? { ...o, acknowledged: true } : o,
     );
 
-    const derived = source.map((o) => deriveOrder(o, now, { online, shiftOpen, printedUnacked }));
+    const derived = source.map((o) =>
+      deriveOrder(o, now, {
+        online,
+        printedUnacked,
+        minutesOverride: ov.minutes?.[o.order_number],
+      }),
+    );
     const open = derived
       .filter((o) => !ov.ended[o.order_number])
       .sort((a, b) => urgency(a) - urgency(b) || sortKey(a) - sortKey(b));
@@ -524,14 +559,6 @@
           text: `Quittieren, damit der Bon druckt. Sonst druckt er automatisch in ${o.ackLeftLabel} Min.`,
         });
     }
-    if (!shiftOpen && !ov.ended['0416'])
-      alerts.push({
-        kind: 'rejected',
-        tone: 'error',
-        code: 'no_active_shift',
-        title: 'Kassieren abgelehnt: keine offene Schicht',
-        text: 'Bestellung 0416 wurde nicht kassiert. Erst eine Schicht beginnen, dann erneut kassieren.',
-      });
 
     const counts = {
       open: open.length,
@@ -540,7 +567,7 @@
       takeaway: open.filter((o) => o.order_type === 'takeaway').length,
       overdue: open.filter((o) => o.overdueMin > 0).length,
       unacked: open.filter((o) => o.needsAck).length,
-      toCollect: open.filter((o) => o.next.key === 'collect').length,
+      toHandOver: open.filter((o) => o.next.key === 'handover').length,
       done: done.length,
     };
 
@@ -550,10 +577,7 @@
       businessDateLabel: 'Fr 16.10.',
       nowLabel: clock(now),
       online,
-      shiftOpen,
-      staff: shiftOpen
-        ? { name: 'Jana', role: 'Annahme', sinceLabel: '17:02', cashLabel: euro(empty ? 0 : 4640) }
-        : { name: 'Jana', role: 'Annahme', sinceLabel: null, cashLabel: null },
+      staff: { name: 'Jana', role: 'Annahme', sinceLabel: '17:02' }, // angemeldet seit
       alerts,
       open,
       done,

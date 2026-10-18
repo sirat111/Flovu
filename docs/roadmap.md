@@ -44,7 +44,8 @@ Ein Satz je Scheibe; Ergebnis, Migrationen, Tests und Prüfrunden stehen in der 
 | [AP-021](arbeitspakete/AP-021-varianten-extras-aufpreise.md) | Größen, Extras, Aufpreise je Variante | fertig (geprüft) 2026-10-07 |
 | [AP-022](arbeitspakete/AP-022-zustandsmaschine-endzustaende.md) | Zustandsmaschine und Endzustände | fertig (geprüft) 2026-10-08 |
 | [AP-023](arbeitspakete/AP-023-bestellung-aendern.md) | Bestellung ändern (Fassungen) | fertig (geprüft) 2026-10-08 |
-| [AP-024](arbeitspakete/AP-024-tagesabschluss-tresen.md) | Abschluss je Mitarbeiter und Tagesabschluss | fertig (geprüft) 2026-10-12 |
+| [AP-024](arbeitspakete/AP-024-tagesabschluss-tresen.md) | Abschluss je Mitarbeiter und Tagesabschluss | fertig (geprüft) 2026-10-12 — **Kassier-/Abschluss-Teil ruht ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md), 2026-10-18): fluvo kassiert nicht; Tagesabschluss bleibt als Tor ohne Geld, Stilllegung in AP-040** |
+| [AP-040](arbeitspakete/AP-040-kassieren-stilllegen.md) | Kassieren stilllegen (Routen `/orders/:id/collect`, `/shifts`, `/shifts/:id/settle`, `/settlements/:id/confirm`; `closeBusinessDay` auf das Tor reduzieren) — ADR 0033 | vorgeschlagen — Code, Ansage steht aus |
 | [AP-026](arbeitspakete/AP-026-http-grenze-anmeldung-rollen.md) | HTTP-Grenze mit Anmeldung und Rollenbindung | fertig (geprüft) 2026-10-13 |
 | [AP-027](arbeitspakete/AP-027-inhaber-zugang-einladung.md) | Inhaber-Zugang per E-Mail-Link, Geräte-/Personenverwaltung | fertig (geprüft) 2026-10-14 |
 | [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md) | createOrder: verspätete Wiederholung liefert die bestehende Bestellung statt HTTP 500 | fertig (geprüft) 2026-10-15 |
@@ -61,7 +62,7 @@ Landkarte und Status je Artefakt in [konzept/README.md](konzept/README.md), je A
 | # | Schritt | Status |
 |---|---|---|
 | K1 | Fachliche Anwendungsfälle ([AP-003](arbeitspakete/AP-003-fachliche-anwendungsfaelle.md)) | fertig (geprüft) — Durchstich-Fälle abgenommen; FA-02/03/04 warten auf AP-001, FA-24 zurückgestellt |
-| K10 | Oberflächen | Design-System „Fokus“ gewählt 2026-10-18 ([ADR 0032](decisions/0032-design-system-fokus.md), [AP-037](arbeitspakete/AP-037-design-system-fokus.md)): Claude-Design-System „fluvo Fokus“ (Bausteine, Referenz-Screen Annahme), Tokens hell/dunkel im Repo; früheres Design archiviert (ADR 0031) |
+| K10 | Oberflächen | Design-System „Fokus“ gewählt 2026-10-18 ([ADR 0032](decisions/0032-design-system-fokus.md), [AP-037](arbeitspakete/AP-037-design-system-fokus.md)): Claude-Design-System „fluvo Fokus“ (Bausteine, Referenz-Screen Annahme), Tokens hell/dunkel im Repo; früheres Design archiviert (ADR 0031). Prototyp aller Oberflächen als Epic [AP-038](arbeitspakete/AP-038-prototyp-oberflaechen.md) in Arbeit (Seite „Übersicht“ fertig als Referenz); Seite „Bestellung von Hand“ [AP-039](arbeitspakete/AP-039-prototyp-bestellung-von-hand.md) inhaltlich fertig (a11y-Befunde behoben, Eingabe-Bausteine ins Design-System übernommen, ADR-0032-Nachtrag 2026-10-18), **am 2026-10-18 abgenommen (fertig, geprüft)** |
 
 ## Bauschritte (Briefing §7, großes Bild)
 
@@ -77,7 +78,7 @@ Landkarte und Status je Artefakt in [konzept/README.md](konzept/README.md), je A
 | 6 | Website mit Online-Zahlung und Kundendomains | offen |
 | 7 | Abrechnung der fluvo-Kunden (Stripe Meters), Speisekarten-Digitalisierung | offen |
 
-**Abweichung von Briefing §7 (ADR 0008, 2026-09-21):** Der Fahrer-Teil (Schritt 4) kommt nach dem ersten Piloten als eigene App. Der erste Pilot läuft **Anruf → Bestellung → Bon** (plus Tresen: Abholung und Mitnehmen mit Kassieren im System); „Hier essen" ist gestrichen und läuft über die bestehende Kasse des Piloten (ADR 0010). Bei Lieferung druckt fluvo zwei Bon-Exemplare, das Tür-Bargeld läuft wie heute auf Papier. Berührt [FEST 17] (Fahrer-App im App-Store, → Q19).
+**Abweichung von Briefing §7 (ADR 0008, 2026-09-21):** Der Fahrer-Teil (Schritt 4) kommt nach dem ersten Piloten als eigene App. Der erste Pilot läuft **Anruf → Bestellung → Bon** (plus Tresen: Abholung und Mitnehmen — **fluvo kassiert aber nicht mehr**, ADR 0033 (2026-10-18); bezahlt wird an der Kasse des Restaurants, die Übergabe ist nur ein Statuswechsel `handed_over`); „Hier essen" ist gestrichen und läuft über die bestehende Kasse des Piloten (ADR 0010). Bei Lieferung druckt fluvo zwei Bon-Exemplare, das Tür-Bargeld läuft wie heute auf Papier. Berührt [FEST 17] (Fahrer-App im App-Store, → Q19).
 
 ## Vor dem Pilot (nicht technisch)
 

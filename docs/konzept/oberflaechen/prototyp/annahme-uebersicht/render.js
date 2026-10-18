@@ -7,9 +7,19 @@
   const { esc, typeIcon, runAttrs, selAttrs, newAttrs } = window.h;
   const I = window.fluvoIcon;
   const ACK_SECONDS = 120; // ADR 0010
+  // Offene Eingaben von Hand (Bestellseite, sessionStorage): mit einem Tipp zurück (UX-Analyse 2026-10-18).
+  const openDrafts = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem('fluvo-drafts') ?? 'null')?.drafts?.length ?? 0;
+    } catch {
+      return 0;
+    }
+  })();
+  const resumeHref = `../annahme-bestellung/index.html?resume=1${new URLSearchParams(location.search).get('chrome') === '0' ? '&chrome=0' : ''}`;
   const NOTE_ICON = { printed_unacked: 'printer', offline: 'offline', rejected: 'error' };
 
-  // Thema: Automatik folgt dem Gerät; die Wahl merkt sich nur dieser Browser (Bequemlichkeit).
+  // Thema: Automatik folgt dem Gerät; gewählt wird es in den Einstellungen, nicht im Kopf jeder Seite
+  // (Sirat 2026-10-18). Im Prototyp schaltet die Explorations-Leiste; die Wahl merkt sich der Browser.
   const THEME_KEY = 'fluvo-theme';
   const readTheme = () => {
     try {
@@ -25,29 +35,11 @@
     root.classList.add('theme-switching');
     if (t === 'auto') delete root.dataset.theme;
     else root.dataset.theme = t;
-    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.classList.remove('theme-switching')),
+    );
   };
   applyTheme(readTheme());
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-theme-set]');
-    if (b) {
-      const t = b.dataset.themeSet;
-      try {
-        localStorage.setItem(THEME_KEY, t);
-      } catch {
-        /* privater Modus: nur für diese Sitzung */
-      }
-      applyTheme(t);
-      for (const x of document.querySelectorAll('[data-theme-set]'))
-        x.setAttribute('aria-pressed', String(x.dataset.themeSet === t));
-    }
-    // Öffnet sich das Seitenblatt, geht der Fokus hinein (sonst bliebe er hinter dem Schleier).
-    requestAnimationFrame(() => {
-      const sheet = document.querySelector('.sheet');
-      if (sheet && !sheet.contains(document.activeElement))
-        sheet.querySelector('.sheet__close')?.focus();
-    });
-  });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') document.querySelector('.sheet__close')?.click();
   });
@@ -57,7 +49,7 @@
   const pickNow = (open) =>
     open.find((o) => o.needsAck) || open.find((o) => o.overdueMin > 0) || null;
 
-  const nowBar = (v, ack) => {
+  const nowBar = (v, ack, ui) => {
     if (!v.open.length) return '';
     const o = pickNow(v.open);
     if (!o)
@@ -67,21 +59,42 @@
       isAck && ack.length > 1
         ? `<p class="now__more">+ ${ack.length - 1} weitere zu quittieren, siehe Spalte „Quittieren“.</p>`
         : '';
-    const time = isAck ? (o.printedWithoutAck ? '' : o.ackLeftLabel) : `+${o.overdueMin}`;
+    // Groß steht die zugesagte Uhrzeit; ein Tipp öffnet die Zeitwahl (Zeit-Knöpfe im Raster, wie die
+    // Lieferzeit in der Bestellung von Hand). Daneben nur Zustand, Nummer, Art und Adresse — kein Preis,
+    // kein Name, keine Sätze zur Zeit (Sirat 2026-10-18). Die Restzeit bis zum Selbstdruck (ADR 0010)
+    // zeigen Balken, Spalte „Quittieren“ und der Vorlesetext.
+    const what = o.order_type === 'delivery' ? 'Lieferzeit' : 'Abholzeit';
     const label = isAck
       ? o.printedWithoutAck
         ? `${I('printer')} Unquittiert gedruckt`
-        : `${I('ai')} Neue KI-Bestellung · Minuten bis der Bon von selbst druckt`
-      : `${I('alert')} Minuten über der Zeit · fällig war ${o.dueLabel}`;
+        : `${I('ai')} Neue KI-Bestellung<span class="visually-hidden">, Bon druckt von selbst in ${o.ackLeftLabel}</span>`
+      : `${I('alert')} ${o.overdueMin} Min über der Zeit`;
+    const open = ui.timePick === o.order_number;
+    const timePick = `
+        <div class="now__time now__pick">
+          <button type="button" class="now__clock" data-act="timepick" data-no="${o.order_number}" data-focus-key="now-time" aria-expanded="${open}" aria-controls="timepick"><span>${o.promisedLabel}</span>${I('chevron', 'icon now__chev')}<span class="visually-hidden">, ${what} ändern</span></button>
+          ${
+            open
+              ? `<div class="timepick" id="timepick" role="group" aria-labelledby="timepick-title">
+                  <p class="timepick__title" id="timepick-title">${what} für ${o.order_number} · Eingang ${o.createdLabel}</p>
+                  <div class="timepick__grid">${o.timeOptions
+                    .map(
+                      (t) =>
+                        `<button type="button" class="btn timepick__opt" data-act="timeset" data-no="${o.order_number}" data-min="${t.min}" data-focus-key="timeset-${t.min}" aria-pressed="${t.min === o.promisedMin}"><b>${t.label}</b><span>${t.min === o.promisedMin ? 'jetzt · ' : ''}${t.minLabel}</span></button>`,
+                    )
+                    .join('')}</div>
+                </div>`
+              : ''
+          }
+        </div>`;
     const pct =
       isAck && !o.printedWithoutAck ? Math.round((o.ackSecondsLeft / ACK_SECONDS) * 100) : null;
     return `
       <section class="now ${isAck ? 'now--ack' : 'now--late'}" aria-label="Jetzt">
-        <span class="now__time">${time || I('printer')}</span>
+        ${timePick}
         <div class="now__what">
           <p class="now__label">${label}</p>
-          <b>${o.order_number} · ${o.typeLabel} · ${o.totalLabel}</b>
-          <span>${o.name ? esc(o.name) : 'ohne Namen'}${o.address ? ` · ${esc(o.address)}` : ''}</span>
+          <b>${o.order_number} · ${o.typeLabel}${o.addressFull ? ` · ${esc(o.addressFull)}` : ''}</b>
         </div>
         <div class="now__actions">
           <button type="button" class="btn btn--big ${isAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${isAck ? I('check') : ''}${esc(o.next.label)}</button>
@@ -111,10 +124,10 @@
     <li class="row${o.needsAck ? ' row--ack' : ''}${o.overdueMin > 0 ? ' row--late' : ''}" data-selected="${sel}">
       <button type="button" class="row__open" ${selAttrs(o, sel)}><span class="visually-hidden">Details zu Bestellung ${o.order_number}</span></button>
       <span class="row__no">${o.order_number}</span>
-      <span class="row__who">${o.name ? esc(o.name) : 'Gast ohne Namen'}${o.address ? ` · ${esc(o.address)}` : ''}</span>
+      <span class="row__who">${o.name ? esc(o.name) : 'Gast ohne Namen'}${o.addressFull ? `<span class="row__addr">${esc(o.addressFull)}</span>` : ''}</span>
       <span class="row__sum">${o.totalLabel}</span>
       <span class="row__sub">${sub(o, lane)}</span>
-      <span class="row__act"><button type="button" class="btn ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${esc(o.next.key === 'collect' ? 'Kassieren' : o.needsAck ? 'Quittieren' : o.next.label)}</button></span>
+      <span class="row__act"><button type="button" class="btn ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${esc(o.needsAck ? 'Quittieren' : o.next.label)}</button></span>
     </li>`;
 
   const lane = (key, cls, title, icon, list, ui, emptyText) => `
@@ -137,11 +150,11 @@
   };
 
   const sheet = (o) => `
-    <button type="button" class="scrim" ${selAttrs(o, true)} tabindex="-1" aria-hidden="true"></button>
-    <aside class="sheet" aria-labelledby="sheet-title">
+    <button type="button" class="scrim" data-act="select" data-no="${o.order_number}" tabindex="-1" aria-hidden="true"></button>
+    <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="sheet__head">
         <h2 id="sheet-title">Bestellung ${o.order_number}</h2>
-        <button type="button" class="btn sheet__close" ${selAttrs(o, true)}>Schließen</button>
+        <button type="button" class="btn sheet__close" data-act="select" data-no="${o.order_number}" data-focus-key="close-${o.order_number}">Schließen</button>
       </div>
       ${stages(o)}
       <ul class="lines" aria-label="Positionen">
@@ -153,7 +166,7 @@
       </div>
       <div class="who">
         <p>${I('user')}<span>${o.name ? esc(o.name) : 'ohne Namen (Mitnehmen)'}</span></p>
-        ${o.phone ? `<p>${I('phone')}<span>${esc(o.phone)}</span></p>` : ''}
+        ${o.phone ? `<p>${I('phone')}<span>${esc(window.fluvoPhone(o.phone))}</span></p>` : ''}
         ${o.address ? `<p>${I('pin')}<span>${esc(o.address)}, ${esc(o.addressLine2)}</span></p>` : ''}
         ${o.note ? `<p class="ordernote">${I('note')}<span>${esc(o.note)}</span></p>` : ''}
       </div>
@@ -168,40 +181,30 @@
     const ack = v.open.filter((o) => o.needsAck);
     const counter = v.open.filter((o) => !o.needsAck && o.order_type !== 'delivery');
     const deliver = v.open.filter((o) => !o.needsAck && o.order_type === 'delivery');
-    const theme = readTheme();
     const picked = ui.picked ? v.open.find((o) => o.order_number === ui.selected) : null;
     const notes = v.alerts.filter((a) => a.kind !== 'unacked');
     return `
       <header class="top">
         <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
-        <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel} · ${v.shiftOpen ? `${esc(v.staff.name)}, Schicht seit ${v.staff.sinceLabel}` : `${esc(v.staff.name)}, <span class="warn">keine Schicht offen</span>`}</p>
+        <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel} · ${esc(v.staff.name)}, angemeldet seit ${v.staff.sinceLabel}</p>
         <div class="top__right">
-          <div class="seg" role="group" aria-label="Farbthema">${[
-            ['auto', 'Auto'],
-            ['light', 'Hell'],
-            ['dark', 'Dunkel'],
-          ]
-            .map(
-              ([k, l]) =>
-                `<button type="button" class="btn" data-theme-set="${k}" aria-pressed="${theme === k}">${l}</button>`,
-            )
-            .join('')}</div>
+          ${openDrafts ? `<a class="btn btn--attention top__resume" href="${resumeHref}">${I('note')}${openDrafts === 1 ? 'Offene Eingabe' : `${openDrafts} offene Eingaben`}</a>` : ''}
           <div class="seg seg--new" role="group" aria-label="Neue Bestellung">${v.newOrderTypes.map((t) => `<button type="button" class="btn" ${newAttrs(v, t)}>${I('plus')} ${t.label}</button>`).join('')}</div>
         </div>
       </header>
-      ${nowBar(v, ack)}
+      ${nowBar(v, ack, ui)}
       ${notes.length ? `<div class="notes">${notes.map((a) => `<div class="note note--${a.tone === 'error' ? 'error' : 'warning'}" role="${a.tone === 'error' ? 'alert' : 'status'}">${I(NOTE_ICON[a.kind])}<div><b>${esc(a.title)}</b><span>${esc(a.text)}</span></div></div>`).join('')}</div>` : ''}
       ${
         v.open.length
           ? `<main class="lanes">
               <h1 class="visually-hidden">Offene Bestellungen</h1>
               ${lane('ack', 'lane--ack', 'Quittieren', 'ai', ack, ui, 'Alles quittiert. Neue KI-Bestellungen erscheinen oben mit Ton.')}
-              ${lane('counter', 'lane--counter', 'Am Tresen kassieren', 'pickup', counter, ui, 'Niemand wartet am Tresen.')}
+              ${lane('counter', 'lane--counter', 'Abholung und Mitnehmen', 'pickup', counter, ui, 'Niemand wartet am Tresen.')}
               ${lane('deliver', 'lane--deliver', 'Lieferungen', 'delivery', deliver, ui, 'Keine Lieferung offen.')}
             </main>`
-          : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Schicht seit ${v.staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
+          : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Angemeldet seit ${v.staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
       }
-      <footer class="foot">${v.done.length ? `<details><summary>Erledigt heute: ${v.done.length} · bar kassiert ${v.staff.cashLabel ?? '—'}</summary><ul>${v.done.map((d) => `<li>${d.order_number} · ${d.statusLabel} · ${d.totalLabel}</li>`).join('')}</ul></details>` : ''}</footer>
+      <footer class="foot">${v.done.length ? `<details><summary>Erledigt heute: ${v.done.length}</summary><ul>${v.done.map((d) => `<li>${d.order_number} · ${d.statusLabel} · ${d.totalLabel}</li>`).join('')}</ul></details>` : ''}</footer>
       ${picked ? sheet(picked) : ''}
       ${ui.toast ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>` : ''}`;
   });

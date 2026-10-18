@@ -12,7 +12,7 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **0 von höchstens 2** (Stand 2026-10-18) — Bau-Platz frei, Klär-Platz frei. AP-015 ist ein Epic und belegt keinen WIP-Platz.
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-18) — Bau- und Klär-Platz frei; AP-039 (Prototyp Bestellung von Hand) am 2026-10-18 abgenommen. AP-015 und AP-038 sind Epics und belegen keinen WIP-Platz.
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
@@ -32,7 +32,8 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-18) — Bau-Platz frei, Klär-P
 | 4.16 | [AP-035](AP-035-strassenliste-aktualisierung.md) | Straßenliste aktuell halten: Quartals-Aktualisierung aus OpenStreetMap | vorgeschlagen | 2 | ja — Ansage steht aus | Notwendigkeit: ohne Aktualisierung veraltet die Liste; dringend erst beim ersten Quartalslauf oder zweiten Liefergebiet (Befunde aus AP-034) | 2026-10-15 |
 | 4.17 | [AP-037](AP-037-design-system-fokus.md) | Design-System „Fokus“ festschreiben | fertig (geprüft) | K10 | nein | Notwendigkeit: Grundlage, auf der alle weiteren Oberflächen gebaut werden (ADR 0032) | 2026-10-18 |
 | 4.18 | [AP-038](AP-038-prototyp-oberflaechen.md) | Prototyp aller Oberflächen (K10) | in Arbeit (Epic, belegt keinen WIP-Platz) | K10 | nein | Notwendigkeit: alle Oberflächen fertig gestalten, dann implementieren (Sirat) | 2026-10-18 |
-| 4.19 | [AP-039](AP-039-prototyp-bestellung-von-hand.md) | Prototyp: Annahme · Bestellung von Hand | freigegeben | K10 | nein | Notwendigkeit: zweite Seite der Annahme (FA-05) | 2026-10-18 |
+| 4.19 | [AP-039](AP-039-prototyp-bestellung-von-hand.md) | Prototyp: Annahme · Bestellung von Hand | fertig (geprüft) | K10 | nein | Notwendigkeit: zweite Seite der Annahme (FA-05) | 2026-10-18 |
+| 4.20 | [AP-040](AP-040-kassieren-stilllegen.md) | Kassieren stilllegen (ADR 0033) | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: setzt ADR 0033 im Code um (fluvo kassiert nicht), Routen stilllegen + `closeBusinessDay` reduzieren; Risiko gering, keine Migration | 2026-10-18 |
 | 5 | [AP-002](AP-002-drucker-test.md) | Druck auf dem Annahme-Gerät: Entscheidungsvorlage und Gerätetest | freigegeben | R2 | nein | Risiko: Der Pilot hat **keinen Star-Netzwerkdrucker**, sondern ein Android-Handgerät mit eingebautem 58-mm-Drucker — kippt den [STACK]-Druckweg CloudPRNT | 2026-10-06 |
 | 7 | [AP-016](AP-016-cockpit-durchlaufzeit.md) | Cockpit: Durchlaufzeit und WIP-Limit anzeigen | vorgeschlagen | — | ja — Ansage steht aus (Cockpit) | Nutzen: Fluss sichtbar machen (Kanban KP3); klein, aber nicht dringlich | 2026-10-06 |
 | 8 | [AP-006](AP-006-gespraechsdesign.md) | Konzept K4: Gesprächsdesign der KI | vorgeschlagen | K4 | nein | Notwendigkeit: K4 entsteht mit der Voice-Scheibe (ADR 0014 Stufe 2) | 2026-09-18 |
