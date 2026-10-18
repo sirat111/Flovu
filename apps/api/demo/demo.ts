@@ -1,4 +1,12 @@
-import { createOrder, findStreetSuggestions } from '@fluvo/core';
+import {
+  amendOrder,
+  createMenuItem,
+  createOrder,
+  findMenuItemSuggestions,
+  findStreetSuggestions,
+  type CreateMenuItemResult,
+  type MenuItemSuggestion,
+} from '@fluvo/core';
 import { importStreets } from '@fluvo/db/maintenance';
 import type { StreetRow } from '@fluvo/schemas';
 import { sql, withTenant } from '@fluvo/db';
@@ -270,6 +278,244 @@ async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0])
 
   print(
     '\n   Straßendaten © OpenStreetMap-Mitwirkende (in der Vorführung erfundene Beispielzeilen).',
+  );
+}
+
+// ---------------------------------------------------------------- 18) Artikelnummer und Positionsnotiz
+// AP-032: direkt über die Kern-Befehle (eine HTTP-Route kommt erst mit der Annahme-Oberfläche).
+const DEMO_OWNER_ACTOR = `user:${randomUUID()}`;
+const POSITION_NOTE = 'ohne Zwiebeln (erfunden)';
+
+function describeSuggestion(s: MenuItemSuggestion): string {
+  return `${(s.item_number ?? '—').padEnd(4)} ${s.name}`;
+}
+
+async function suggestItems(
+  tenantId: string,
+  typed: string,
+): Promise<readonly MenuItemSuggestion[]> {
+  const hits = await withTenant(tenantId, (tx) => findMenuItemSuggestions(tx, typed));
+  print(
+    `   Getippt „${typed}" → ${hits.length === 0 ? 'keine Vorschläge' : `${hits.length} ${hits.length === 1 ? 'Vorschlag' : 'Vorschläge'}:`}`,
+  );
+  for (const hit of hits) print(`       • ${describeSuggestion(hit)}`);
+  return hits;
+}
+
+async function createNumberedItem(
+  tenantId: string,
+  categoryId: string,
+  name: string,
+  itemNumber: string,
+): Promise<CreateMenuItemResult> {
+  return withTenant(tenantId, (tx) =>
+    createMenuItem(
+      tx,
+      {
+        role: 'owner',
+        actor: DEMO_OWNER_ACTOR,
+        category_id: categoryId,
+        name,
+        item_number: itemNumber,
+        tax_rate: 'reduced',
+        variants: [{ name: 'normal', price_cents: PRICE_CENTS }],
+      },
+      deps,
+    ),
+  );
+}
+
+function createdIds(
+  result: CreateMenuItemResult,
+  label: string,
+): { item: string; variant: string } {
+  const variant = result.ok ? result.variantIds[0] : undefined;
+  check(result.ok && variant !== undefined, label);
+  if (!result.ok || variant === undefined) throw new UnexpectedStatus(label);
+  return { item: result.itemId, variant };
+}
+
+async function positionNotes(
+  tenantId: string,
+  orderId: string,
+): Promise<ReadonlyArray<{ revision: number; position_no: number; note: string }>> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ revision: number; position_no: number; note: string }>(
+      sql`select revision, position_no, note from order_item_notes
+           where order_id = ${orderId} order by revision, position_no`,
+    );
+    return r.rows.map((n) => ({
+      revision: Number(n.revision),
+      position_no: Number(n.position_no),
+      note: n.note,
+    }));
+  });
+}
+
+async function eventPayloads(
+  tenantId: string,
+  orderId: string,
+): Promise<ReadonlyArray<{ type: string; payload: unknown }>> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ type: string; payload: unknown }>(
+      sql`select type, payload from order_events where order_id = ${orderId} order by seq`,
+    );
+    return r.rows;
+  });
+}
+
+function positionsWithNote(payload: unknown): unknown {
+  return typeof payload === 'object' && payload !== null && 'positions_with_note' in payload
+    ? payload.positions_with_note
+    : undefined;
+}
+
+async function demoItemNumbersAndNotes(migrator: Parameters<typeof seedTenant>[0]): Promise<void> {
+  heading(
+    18,
+    'Artikelnummer, Artikelsuche und Notiz an der Position',
+    'Artikel bekommen eine Nummer wie auf der Speisekarte. Beim Tippen von Nummer oder Name schlägt fluvo passende Artikel vor. Eine Position kann eine kurze Notiz tragen („ohne Zwiebeln") — sie steht an der Bestellung, aber nie im Ereignis-Protokoll.',
+  );
+  // Zwei eigene Restaurants, damit der Abschnitt unabhängig von A/B bleibt.
+  const nordTenant = await seedTenant(migrator, { name: 'Pizzeria Nord Demo (erfunden)' });
+  const nordMenu = await seedMenuTree(migrator, nordTenant.id);
+  const suedTenant = await seedTenant(migrator, { name: 'Pizzeria Süd Demo (erfunden)' });
+  const suedMenu = await seedMenuTree(migrator, suedTenant.id);
+
+  print('\n   (1) Artikel mit Nummern anlegen:');
+  const salami = createdIds(
+    await createNumberedItem(nordTenant.id, nordMenu.categoryId, 'Pizza Salami (erfunden)', '23'),
+    'Nord: „23" Pizza Salami angelegt',
+  );
+  createdIds(
+    await createNumberedItem(
+      nordTenant.id,
+      nordMenu.categoryId,
+      'Pizza Salami scharf (erfunden)',
+      '23a',
+    ),
+    'Nord: „23a" Pizza Salami scharf angelegt',
+  );
+  createdIds(
+    await createNumberedItem(
+      nordTenant.id,
+      nordMenu.categoryId,
+      'Pasta Weißwein-Sahne (erfunden)',
+      'P12',
+    ),
+    'Nord: „P12" Pasta Weißwein-Sahne angelegt',
+  );
+  createdIds(
+    await createNumberedItem(
+      suedTenant.id,
+      suedMenu.categoryId,
+      'Pizza Salami Süd (erfunden)',
+      '23',
+    ),
+    'Süd: ebenfalls Nummer „23" — gleiche Nummer in zwei Restaurants ist erlaubt',
+  );
+  const duplicate = await createNumberedItem(
+    nordTenant.id,
+    nordMenu.categoryId,
+    'Pizza Tonno (erfunden)',
+    '23A',
+  );
+  print(
+    `   Nord: „23A" ein zweites Mal anlegen → ${duplicate.ok ? 'angelegt' : `abgelehnt (${duplicate.error})`}`,
+  );
+  check(
+    !duplicate.ok && duplicate.error === 'item_number_taken',
+    '„23A" gilt als dieselbe Nummer wie „23a" (Groß/klein egal) und ist in „Nord" schon vergeben',
+  );
+
+  print('\n   (2) Artikelsuche in „Nord":');
+  const byNumber = await suggestItems(nordTenant.id, '23');
+  check(
+    byNumber.map((h) => h.item_number).join(',') === '23,23a',
+    'Nummern-Treffer zuerst: 23, dann 23a',
+  );
+  const byName = await suggestItems(nordTenant.id, 'sala');
+  check(
+    byName.length === 2 && byName.every((h) => h.name.startsWith('Pizza Salami')),
+    '„sala" findet beide Salami-Pizzen am Wortanfang im Namen',
+  );
+  const byEszett = await suggestItems(nordTenant.id, 'weiss');
+  check(
+    byEszett.length === 1 && byEszett[0]?.item_number === 'P12',
+    '„weiss" findet „Weißwein" (ß und ss gelten gleich)',
+  );
+  print('   fluvo schlägt nur vor, die Auswahl trifft der Mitarbeiter.');
+
+  print('\n   (3) Dieselbe Eingabe in „Süd":');
+  const sued = await suggestItems(suedTenant.id, '23');
+  check(
+    sued.length === 1 && sued[0]?.name === 'Pizza Salami Süd (erfunden)',
+    'Nur der eigene Artikel aus „Süd", nichts aus „Nord"',
+  );
+
+  print('\n   (4) Bestellung mit Notiz an der Position:');
+  const created = await withTenant(nordTenant.id, (tx) =>
+    createOrder(
+      tx,
+      {
+        order_type: 'pickup',
+        channel: 'manual',
+        actor: DEMO_OWNER_ACTOR,
+        idempotency_key: `demo-note-${randomUUID()}`,
+        contact_name: 'Abholer (erfunden)',
+        items: [
+          { item_id: salami.item, variant_id: salami.variant, quantity: 1, note: POSITION_NOTE },
+        ],
+      },
+      deps,
+    ),
+  );
+  check(created.ok, 'Bestellung angelegt: 1 × Pizza Salami mit Notiz');
+  if (!created.ok) return;
+  const notesV1 = await positionNotes(nordTenant.id, created.order_id);
+  for (const n of notesV1)
+    print(`       Fassung ${n.revision}, Position ${n.position_no}: „${n.note}"`);
+  check(
+    notesV1.length === 1 && notesV1[0]?.note === POSITION_NOTE,
+    'Notiz steht an Position 1 der Bestellung',
+  );
+
+  const amended = await withTenant(nordTenant.id, (tx) =>
+    amendOrder(
+      tx,
+      {
+        order_id: created.order_id,
+        role: 'owner',
+        actor: DEMO_OWNER_ACTOR,
+        idempotency_key: `demo-note-amend-${randomUUID()}`,
+        items: [
+          { item_id: salami.item, variant_id: salami.variant, quantity: 2, note: POSITION_NOTE },
+        ],
+      },
+      deps,
+    ),
+  );
+  check(amended.ok && amended.revision === 2, 'Geändert auf 2 × Pizza Salami → neue Fassung 2');
+  const notesAll = await positionNotes(nordTenant.id, created.order_id);
+  for (const n of notesAll)
+    print(`       Fassung ${n.revision}, Position ${n.position_no}: „${n.note}"`);
+  check(
+    notesAll.some((n) => n.revision === 2 && n.position_no === 1 && n.note === POSITION_NOTE),
+    'Notiz steht weiter an der Position — jetzt in Fassung 2, Fassung 1 bleibt unverändert',
+  );
+
+  print('\n   Ereignis-Protokoll dieser Bestellung:');
+  const events = await eventPayloads(nordTenant.id, created.order_id);
+  for (const e of events) {
+    print(`       ${e.type}: ${String(positionsWithNote(e.payload))} Position mit Notiz`);
+  }
+  check(
+    events.length === 2 && events.every((e) => positionsWithNote(e.payload) === 1),
+    'Im Protokoll steht nur „1 Position mit Notiz"',
+  );
+  check(
+    events.every((e) => !JSON.stringify(e.payload).includes(POSITION_NOTE)),
+    'Der Notiztext steht nicht im Ereignis-Protokoll',
   );
 }
 
@@ -667,6 +913,7 @@ async function main(): Promise<void> {
     );
 
     await demoStreetSuggestions(migrator);
+    await demoItemNumbersAndNotes(migrator);
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

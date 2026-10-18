@@ -12,7 +12,7 @@ import {
 import { assertMenuEditRole, type MenuEditAction } from './menu-edit-role.js';
 import { resolveItemVariants } from './variants.js';
 import type { Clock, IdSource } from './deps.js';
-import { assertAffected, TENANT } from './sql-helpers.js';
+import { assertAffected, isUniqueViolation, TENANT } from './sql-helpers.js';
 
 // Kartenpflege. Jeder aendernde Befehl sperrt zuerst die Artikelzeile mit FOR UPDATE: eine zweite
 // gleichzeitige Transaktion wartet dort und sieht danach den neuen Zustand, ihre Aenderung wird
@@ -22,6 +22,9 @@ import { assertAffected, TENANT } from './sql-helpers.js';
 // Das Ergebnis von `appendOrderEvent` wird nicht ausgewertet: Karten-Ereignisse tragen weder
 // `idempotency_key` noch `order_id`, die Idempotenz steckt in der Zustandspruefung.
 
+// Name des partiellen Unique-Index aus Migration 0012 (je Tenant, ohne Gross/klein).
+const ITEM_NUMBER_UNIQUE_INDEX = 'menu_items_tenant_item_number_uq';
+
 const MENU_INVARIANT_MESSAGE =
   'Kartenänderung trotz Zeilensperre ohne Wirkung (Invariante verletzt)';
 
@@ -29,7 +32,8 @@ export type CreateMenuItemResult =
   | { readonly ok: true; readonly itemId: string; readonly variantIds: readonly string[] }
   | {
       readonly ok: false;
-      readonly error: 'price_missing' | 'forbidden' | 'invalid_input' | 'not_found';
+      readonly error:
+        'price_missing' | 'forbidden' | 'invalid_input' | 'not_found' | 'item_number_taken';
     };
 
 // `changed:false`: der Zielzustand bestand schon, es wurde kein Ereignis geschrieben.
@@ -65,11 +69,23 @@ export async function createMenuItem(
 
   const itemId = deps.newId();
   const allergens = data.allergens ?? [];
-  await tx.execute(sql`
-    insert into menu_items (id, tenant_id, category_id, name, tax_rate, allergens, available)
-    values (${itemId}, ${TENANT}, ${data.category_id}, ${data.name}, ${data.tax_rate},
-            ${JSON.stringify(allergens)}::jsonb, true)
-  `);
+  // Doppelte Nummer ohne Vorab-SELECT: der Unique-Index entscheidet, auch bei gleichzeitiger Anlage.
+  // Der SAVEPOINT haelt die aeussere Transaktion nach der Verletzung benutzbar.
+  try {
+    await tx.transaction(async (sp) => {
+      await sp.execute(sql`
+        insert into menu_items
+          (id, tenant_id, category_id, name, tax_rate, allergens, available, item_number)
+        values (${itemId}, ${TENANT}, ${data.category_id}, ${data.name}, ${data.tax_rate},
+                ${JSON.stringify(allergens)}::jsonb, true, ${data.item_number ?? null})
+      `);
+    });
+  } catch (error) {
+    if (isUniqueViolation(error, ITEM_NUMBER_UNIQUE_INDEX)) {
+      return { ok: false, error: 'item_number_taken' };
+    }
+    throw error;
+  }
 
   const variantIds: string[] = [];
   let sortOrder = 0;

@@ -72,6 +72,7 @@ export {
   type CreateOrderResult,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_QUANTITY,
+  MAX_POSITION_NOTE_LENGTH,
 } from './create-order.js';
 
 // Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
@@ -106,6 +107,8 @@ export {
   normalizeLocality,
 } from './street.js';
 export { parseStreetCsv, streetRowsToCsv } from './street-csv.js';
+// Gemeinsame Such-Normalisierung (AP-032) fuer Strassen- und Artikelsuche
+export { normalizeSearchText } from './search-normalize.js';
 
 // Zustandsmaschine: Endzustaende, Storno, Pflichtgruende
 export {

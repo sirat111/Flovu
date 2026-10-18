@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
 import { AllergensSchema } from './allergen.js';
+import { ItemNumberSchema } from './menu.js';
 import { NonNegativeCentsSchema } from './money.js';
 import { TaxRateSchema } from './tax-rate.js';
 import { UserRoleSchema } from './user-role.js';
@@ -22,6 +23,7 @@ export const CreateMenuItemInputSchema = z
     actor: ActorSchema,
     category_id: z.uuid(),
     name: z.string().min(1),
+    item_number: ItemNumberSchema.optional(),
     tax_rate: TaxRateSchema,
     allergens: AllergensSchema.optional(),
     variants: z.array(VariantInputSchema),

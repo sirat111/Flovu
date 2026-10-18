@@ -44,6 +44,10 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   order_items: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   order_customer_details: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   order_counters: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
+  // Positionsnotiz (AP-032, Migration 0013): loeschbare Klasse-a-Notiz je Position. fluvo_app darf
+  // sie lesen und anfuegen, aber NICHT aendern oder loeschen (append-only; endgueltiges Loeschen nur
+  // ueber den Betreiber-Pfad als ganze Zeile, wie order_customer_details).
+  order_item_notes: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Auth-Tabellen (auth-tables-rls-grants.db.test.ts): UPDATE nur spaltenbeschraenkt → hier nicht auf
   // Tabellenebene geprueft (war es vorher auch nicht).
   users: { SELECT: true, INSERT: true, DELETE: false },

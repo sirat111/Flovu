@@ -9,6 +9,7 @@ import { businessDateFor } from './business-date.js';
 import { requireContactName } from './contact-name-rule.js';
 import { resolveDeliveryTerms, type DeliveryTerms } from './delivery-terms.js';
 import type { Clock, IdSource } from './deps.js';
+import { positionNotesFromItems, writePositionNotes } from './order-item-notes.js';
 import { resolveOrderLines } from './order-lines.js';
 import {
   applyDeliveryFee,
@@ -124,6 +125,7 @@ export async function createOrder(
     data.contact_name !== undefined ||
     data.contact_phone !== undefined ||
     data.note !== undefined;
+  const positionNotes = positionNotesFromItems(data.items);
 
   // SAVEPOINT: kollidiert der Idempotenz-Schluessel mit einer parallelen Anlage, rollt er alles
   // zurueck und die bestehende Bestellung wird nachgelesen ("erster gewinnt").
@@ -158,6 +160,7 @@ export async function createOrder(
         `);
         positionNo += 1;
       }
+      await writePositionNotes(sp, orderId, 1, positionNotes);
 
       // `created_by` traegt die Actor-ID, keinen Namen.
       await sp.execute(sql`
@@ -194,6 +197,8 @@ export async function createOrder(
           order_type: data.order_type,
           channel: data.channel,
           item_count: frozen.lines.length,
+          // Nur die Anzahl, nie der Notiztext (Klasse a).
+          positions_with_note: positionNotes.length,
           subtotal_cents: frozen.subtotal_cents,
           total_cents: frozen.total_cents,
         },

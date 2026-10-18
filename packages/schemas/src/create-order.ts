@@ -22,6 +22,9 @@ const MAX_POSITION_OPTIONS = 10;
 export const MAX_CONTACT_NAME_LENGTH = 100;
 export const MAX_CONTACT_PHONE_LENGTH = 50;
 export const MAX_NOTE_LENGTH = 500;
+// Positionsnotiz (Sonderwunsch wie „ohne Zwiebeln"), Sirat 2026-10-15. Klasse a: landet nur in
+// `order_item_notes`, nie im Ereignis.
+export const MAX_POSITION_NOTE_LENGTH = 140;
 
 const CreateOrderItemSchema = z
   .object({
@@ -38,6 +41,7 @@ const CreateOrderItemSchema = z
       })
       .readonly()
       .optional(),
+    note: z.string().trim().min(1).max(MAX_POSITION_NOTE_LENGTH).optional(),
   })
   .strict();
 // `amendOrder` nimmt dieselbe Positions-Form.

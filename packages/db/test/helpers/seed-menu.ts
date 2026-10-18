@@ -65,14 +65,38 @@ export async function seedItem(
     readonly available?: boolean;
     readonly archivedAt?: string | null;
     readonly sortOrder?: number;
+    // AP-032: optionale Artikelnummer. Wird NUR dann in das INSERT aufgenommen, wenn gesetzt — so
+    // bleibt das INSERT fuer alle bestehenden Aufrufer unveraendert (die Spalte kommt erst mit
+    // Migration 0012). Erst Tests, die die Nummer brauchen, referenzieren die neue Spalte.
+    readonly itemNumber?: string;
   } = {},
 ): Promise<string> {
   const id = overrides.id ?? randomUUID();
   await inTenant(migrator, tenantId, async () => {
+    if (overrides.itemNumber === undefined) {
+      await migrator.query(
+        `insert into menu_items
+           (id, tenant_id, category_id, name, tax_rate, allergens, available, archived_at, sort_order)
+         values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9)`,
+        [
+          id,
+          tenantId,
+          categoryId,
+          overrides.name ?? 'Pizza Margherita (erfunden)',
+          overrides.taxRate ?? 'standard',
+          JSON.stringify(overrides.allergens ?? []),
+          overrides.available ?? true,
+          overrides.archivedAt ?? null,
+          overrides.sortOrder ?? 0,
+        ],
+      );
+      return;
+    }
     await migrator.query(
       `insert into menu_items
-         (id, tenant_id, category_id, name, tax_rate, allergens, available, archived_at, sort_order)
-       values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9)`,
+         (id, tenant_id, category_id, name, tax_rate, allergens, available, archived_at, sort_order,
+          item_number)
+       values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10)`,
       [
         id,
         tenantId,
@@ -83,6 +107,7 @@ export async function seedItem(
         overrides.available ?? true,
         overrides.archivedAt ?? null,
         overrides.sortOrder ?? 0,
+        overrides.itemNumber,
       ],
     );
   });

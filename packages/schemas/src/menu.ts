@@ -53,6 +53,12 @@ export const MenuOptionVariantPriceSchema = z
   .strict();
 export type MenuOptionVariantPrice = z.infer<typeof MenuOptionVariantPriceSchema>;
 
+// Artikelnummer der Karte (AP-032): Text, weil Nummern Buchstaben tragen („23a", „P12"). Getrimmt nicht
+// leer. Optional, weil nicht jeder Artikel eine Nummer hat. Eindeutig je Tenant ohne Gross/klein —
+// das erzwingen Kern und Unique-Index, nicht das Schema.
+const MAX_ITEM_NUMBER_LENGTH = 16;
+export const ItemNumberSchema = z.string().trim().min(1).max(MAX_ITEM_NUMBER_LENGTH);
+
 // Kein Preisfeld am Artikel (siehe Variante). `available=false` heisst „momentan aus", `archived_at`
 // heisst entfernt (null = aktiv).
 export const MenuItemSchema = z
@@ -60,6 +66,7 @@ export const MenuItemSchema = z
     id: z.uuid(),
     category_id: z.uuid(),
     name: z.string().min(1),
+    item_number: ItemNumberSchema.optional(),
     description: z.string().optional(),
     tax_rate: TaxRateSchema,
     allergens: AllergensSchema,

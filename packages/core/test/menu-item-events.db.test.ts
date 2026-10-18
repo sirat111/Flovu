@@ -1,4 +1,9 @@
-import { archiveMenuItem, createMenuItem, setMenuItemAvailability } from '@fluvo/core';
+import {
+  archiveMenuItem,
+  createMenuItem,
+  setMenuItemAvailability,
+  type CreateMenuItemResult,
+} from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { ActorSchema } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -21,12 +26,8 @@ import {
 // (DB-Invariante CHECK). Der `actor` ist eine
 // reine ID (kein Name, keine Personendaten).
 
-type CreateResult =
-  | { readonly ok: true; readonly itemId: string; readonly variantIds: readonly string[] }
-  | {
-      readonly ok: false;
-      readonly error: 'price_missing' | 'forbidden' | 'invalid_input' | 'not_found';
-    };
+// Ergebnistyp aus dem Kern statt einer handgeschriebenen Kopie (eine Definition je Datenform).
+type CreateResult = CreateMenuItemResult;
 type GuardResult =
   | { readonly ok: true; readonly changed: boolean }
   | { readonly ok: false; readonly error: 'forbidden' | 'not_found' | 'invalid_input' };
