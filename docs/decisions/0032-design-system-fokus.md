@@ -11,7 +11,7 @@ Nach der Archivierung des bisherigen Designs (ADR 0031) sollten die Oberflächen
 
 ## Entscheidung
 
-Das Design-System „Fokus“ in `docs/konzept/oberflaechen/design-system/` ist die verbindliche Grundlage aller fluvo-Oberflächen. `tokens.css` ist die einzige Quelle für Werte (hell und dunkel), `bausteine.css`/`bausteine.md` die Bausteine, `README.md` die Regeln. Agenten laden dafür den Skill `fluvo-design-system`.
+*(Ursprüngliche Fassung; es gilt mit dem Nachtrag darunter.)* Das Design-System „Fokus“ in `docs/konzept/oberflaechen/design-system/` ist die verbindliche Grundlage aller fluvo-Oberflächen. `tokens.css` ist die einzige Quelle für Werte (hell und dunkel), `bausteine.css`/`bausteine.md` die Bausteine, `README.md` die Regeln. Agenten laden dafür den Skill `fluvo-design-system`.
 
 **Nachtrag 2026-10-18 (Sirat):** Das Design-System liegt als Claude-Design-System „fluvo Fokus“ (https://claude.ai/artifact/1xDfTzK2AfAH4zvLPDxBCa, privat): Markenbuch, Bausteine mit Live-Vorschau, Referenz-Screen, Logos, `tokens.json`. Im Repo bleiben nur `tokens.css` (Quelle für den Code) und `pruefung/kontrast.mjs`; ein Wert ändert sich immer an beiden Stellen. Der lokale Stand davor liegt in `docs/archiv/design-system-fokus-lokal/`. Ausnahme zur Regel „nichts aus dem Business Brain in Artifacts“: Markenfarben, Logo und Tagline dürfen ins private Artifact (Sirat, 2026-10-18); Vertrauliches (Zahlen, Pilot, Recht) nicht.
 
@@ -27,11 +27,11 @@ Das Design-System „Fokus“ in `docs/konzept/oberflaechen/design-system/` ist 
 
 ## Folgen
 
-- Neuer Skill `fluvo-design-system` (ersetzt den archivierten gleichen Namens); Jarvis, `a11y-architect` und `react-reviewer` verweisen darauf.
+- Neuer Skill `fluvo-design-system` (ersetzt den archivierten gleichen Namens); Jarvis, `a11y-architect`, `react-reviewer`, `code-reviewer` sowie die Skills `fluvo-offline-pwa` und `fluvo-accessibility` verweisen darauf (Tippziele einheitlich 52/44/64 px).
 - K10 ist nicht mehr leer: Design-System und Referenz-Screen Annahme liegen vor. Weitere Screens entstehen aus den Bausteinen.
 - Schrift Nunito muss im Produkt selbst gehostet werden (DSGVO).
 - Marke laut Branding noch nicht geprüft (Domain, DPMA, EUIPO). Ändert sie sich, ändern sich nur die `--brand-*`-Tokens und die abgeleiteten Rollen.
-- Die Explorations-Ordner `design-exploration/` (diese Sitzung) und `design-exploration-2/` (Parallelsitzung) sind Herkunft, nicht maßgeblich.
+- Die Explorations-Ordner `design-exploration/` und `design-exploration-2/` wurden nach der Wahl auf Sirats Wunsch gelöscht (2026-10-18); die gewählte Variante lebt im Artifact und im Archiv `docs/archiv/design-system-fokus-lokal/` weiter.
 
 ## Wann neu bewerten
 

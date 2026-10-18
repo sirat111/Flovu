@@ -48,7 +48,7 @@ CloudPRNT braucht den Server. Rückfall: Druck aus der PWA direkt an den Drucker
 
 ## Bedienbarkeit
 
-Wenig technikaffines, wechselndes Personal: Ziele mind. 48 px, ein Hauptknopf je Ansicht, keine versteckten Gesten. Verbindungsstatus dauerhaft sichtbar („Offline — 3 Aktionen warten"). Küchendisplay im Kiosk-Modus: Bildschirm wach halten (Wake Lock), kein Scrollen für die wichtigsten Bestellungen. Fahrer-PWA läuft auf Privathandys — alte Geräte und schwaches Netz einplanen.
+Wenig technikaffines, wechselndes Personal: Tippziele nach Design-System „Fokus“: **52 px** Standard, **mind. 44 px** in Bestellzeilen, **64 px** für die eine Haupthandlung (Skill `fluvo-design-system`); je Ansicht steht genau eine Sache groß (Jetzt-Leiste), je Zeile höchstens ein Aktionsknopf; keine versteckten Gesten. Verbindungsstatus dauerhaft sichtbar („Offline — 3 Aktionen warten"). Küchendisplay im Kiosk-Modus: Bildschirm wach halten (Wake Lock), kein Scrollen für die wichtigsten Bestellungen. Fahrer-PWA läuft auf Privathandys — alte Geräte und schwaches Netz einplanen.
 
 ## Tests
 

@@ -63,7 +63,7 @@ rg -n "console\.(log|error|warn)" apps/web-staff/src           # Kandidaten für
 
 - Keine Umbauten, keine Vorschläge zu Server-Komponenten oder Next.js — fluvo nutzt Vite und Astro.
 - Keine Bewertung von Kern-Logik, DB oder Modulgrenzen — das ist `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`.
-- Keine Geschmacksurteile zur Gestaltung — Vorgaben dazu stehen in K10.
+- Keine Geschmacksurteile zur Gestaltung — Vorgaben dazu stehen im Design-System „Fokus“ (Skill `fluvo-design-system`).
 
 ## Abgabe
 

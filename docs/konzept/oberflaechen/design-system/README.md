@@ -16,4 +16,4 @@ https://claude.ai/artifact/1xDfTzK2AfAH4zvLPDxBCa (privat, nur Sirat und freigeg
 
 **Für Agenten:** Skill `fluvo-design-system` laden. Er sagt, welche Dateien aus dem Artifact zu lesen sind (Artifact-Werkzeug, `action: "read"`).
 
-Der frühere lokale Stand (Markenbuch, Bausteine-CSS, Übersichtsseite, Referenz-Screen, Browser-Prüfung) liegt im Archiv: [docs/archiv/design-system-fokus-lokal/](../../archiv/design-system-fokus-lokal/).
+Der frühere lokale Stand (Markenbuch, Bausteine-CSS, Übersichtsseite, Referenz-Screen, Browser-Prüfung) liegt im Archiv: [docs/archiv/design-system-fokus-lokal/](../../../archiv/design-system-fokus-lokal/).

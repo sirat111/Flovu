@@ -330,11 +330,11 @@ Q52 ist in AP-026 (Scheibe 9, Phasen 4/5, 2026-10-13) als **Folgeaufgabe** entst
 Q53 ist in AP-028 (Design-Framework, 2026-10-13) entstanden — ein offener Punkt, keine Entscheidung.
 
 ### Q53 · Pilot-Handgerät: Modell, Bildschirmdiagonale, Auflösung
-**Warum wichtig:** Die Touch-Dichte des Design-Frameworks (AP-028) ist auf **360 px** Mindestbreite und **≥ 48 px** Tippziele ausgelegt, die Kachelhöhe auf `tile-touch` 72. Ein sehr kleines oder sehr grobes Display des Pilot-Handgeräts kann Kachelhöhe und Zeilenhöhe verschieben — erst mit dem realen Gerät prüfbar. Das Gerät bestimmt zugleich den Druckweg (AP-002: Android-Handgerät mit eingebautem 58-mm-Drucker).
-**Beide Wege offen halten:** Touch-Dichte über Tokens (`data-density`) führen, nicht je Screen verdrahten; am realen Gerät nachjustieren.
+**Warum wichtig:** Das Design-System „Fokus“ (ADR 0032) ist auf Tablet quer **1280 × 800** als Hauptfall ausgelegt, mit 800 und 360 px als weiteren Breiten und Tippzielen von 52 px (in Bestellzeilen 44 px). Ein abweichendes Display kann Lesbarkeit und Zeilenhöhe verschieben — erst mit dem realen Gerät prüfbar. *(Ursprünglich aus AP-028 mit dem inzwischen archivierten Design-Framework.)* Das Gerät bestimmt zugleich den Druckweg (AP-002: Android-Handgerät mit eingebautem 58-mm-Drucker).
+**Beide Wege offen halten:** Maße nur über die Tokens in `docs/konzept/oberflaechen/design-system/tokens.css` führen, nicht je Screen verdrahten; am realen Gerät nachjustieren.
 **Ergänzung 2026-10-15 (AP-031):** Vom realen Gerät hängt jetzt auch die **safe-area** des unten fixierten `ActionBar`-/`ItemPicker`-Fußes ab (unterer Rand, Gesten-/Navigationsleiste) — am realen Gerät mitzuprüfen.
 **Herkunft:** AP-028 „Braucht von Sirat" (Design-Framework archiviert 2026-10-16, ADR 0031 — die Gerätefakten gelten weiter, die Token-Bezüge nicht).
-**Wer:** Sirat — **Foto vom Typenschild angefragt 2026-10-13** (Modell, Bildschirmdiagonale, Auflösung); gemeinsam mit AP-002 (Gerät/Druck) und AP-028 (Touch-Dichte).
+**Wer:** Sirat — **Foto vom Typenschild angefragt 2026-10-13** (Modell, Bildschirmdiagonale, Auflösung); gemeinsam mit AP-002 (Gerät/Druck) und dem Design-System „Fokus“ (Maße).
 **Teilantwort Sirat 2026-10-16 (AP-036):** Annahme-Gerät ist ein **Android-Tablet statt des Handgeräts**, Klasse 11 Zoll, 1920 × 1200 px (Beispiel Samsung Galaxy Tab A9+; ≈ 1280 × 800 CSS-Pixel quer). Das genaue Modell beim Piloten ist noch offen. **Folgen:** Annahme wird quer mit mehreren Bereichen nebeneinander entworfen; der Druckweg aus AP-002 (Handgerät mit eingebautem 58-mm-Drucker) ist neu zu klären, weil das Tablet keinen Drucker hat.
 
 ---

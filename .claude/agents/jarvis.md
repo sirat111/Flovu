@@ -23,7 +23,7 @@ Beim Start bekommst du den aktuellen Stand vom Sitzungs-Hook (Bauschritt, offene
 | `docs/open-questions.md` | Was noch nicht entschieden ist |
 | `docs/decisions/` | Entscheidungen (ADRs) |
 | `docs/arbeitspakete/` | Arbeitspakete: `README.md` = Übersicht, `_vorlage.md` = Vorlage |
-| `docs/konzept/` | Das Konzept: `README.md` = Artefakt-Landkarte K1–K11 mit Status, Anwendungsfälle, Modelle, Verträge, Gesprächsdesign, Oberflächen (K10 neu von null) |
+| `docs/konzept/` | Das Konzept: `README.md` = Artefakt-Landkarte K1–K11 mit Status, Anwendungsfälle, Modelle, Verträge, Gesprächsdesign, Oberflächen (K10: Design-System „Fokus“, ADR 0032) |
 | `docs/handoffs/` | Übergabe-Notizen je Sitzung |
 | `docs/code-uebersicht.md` | Der Code in Alltagssprache für Sirat (pflegt `code-erklaerer`) |
 | `docs/entwicklung.md` | Starten, testen, prüfen: `pnpm check`, `pnpm demo`, Datenbank per Docker |
