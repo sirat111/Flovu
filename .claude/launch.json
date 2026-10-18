@@ -4,8 +4,19 @@
     {
       "name": "cockpit",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["tools/cockpit/server.mjs"],
+      "runtimeArgs": [
+        "tools/cockpit/server.mjs"
+      ],
       "port": 4777,
+      "autoPort": true
+    },
+    {
+      "name": "prototyp",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "docs/konzept/oberflaechen/prototyp/serve.mjs"
+      ],
+      "port": 4794,
       "autoPort": true
     }
   ]

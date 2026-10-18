@@ -423,6 +423,7 @@ Q58–Q61 sind aus AP-037 / [ADR 0032](decisions/0032-design-system-fokus.md) (D
 **Beide Wege offen halten:** `tokens.css` bleibt die einzige Werte-Quelle; die Bausteine beim ersten UI-Code als Code ins Repo übernehmen, das Artifact bleibt Vorschau/Markenbuch.
 **Herkunft:** ADR 0032 (Nachtrag), AP-037.
 **Wer:** Entwicklung / Sirat, im ersten Oberflächen-Code-AP.
+**Antwort Sirat 2026-10-18 (AP-038):** Die Bausteine liegen als `docs/konzept/oberflaechen/design-system/bausteine.css` neben `tokens.css` (gleicher Inhalt wie `components/bundle.css` im Artifact; Änderungen an beiden Stellen). Prototyp und spätere App nutzen dieselbe Datei. → kann nach `open-questions-erledigt.md`.
 
 ### Q59 · Schrift Nunito im Produkt selbst hosten (DSGVO)
 **Warum wichtig:** Das Design-System „Fokus“ nutzt die Schrift Nunito. Wird sie zur Laufzeit von einem externen CDN (z. B. Google Fonts) geladen, überträgt der Browser die IP-Adresse der Nutzer an Dritte — DSGVO-kritisch. ADR 0032 hält als Folge fest, dass Nunito im Produkt **selbst gehostet** werden muss. Umzusetzen mit dem ersten Oberflächen-Code (Font-Dateien im Repo/Build, kein externer Font-Abruf); Lizenz der Schrift (SIL OFL) beachten.

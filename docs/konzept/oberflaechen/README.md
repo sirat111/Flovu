@@ -4,8 +4,8 @@
 
 | Screen | Stand |
 |---|---|
-| Annahme · Default View (Bestellübersicht) | Referenz-Screen im Artifact (Karte „AnnahmeUebersicht“, alle Zustände) |
-| Annahme · Bestellung von Hand | offen |
-| Inhaber-Bereich, Betreiber-Zentrale, Küche, Fahrer, Website | offen |
+| Annahme · Default View (Bestellübersicht) | im [Prototyp](prototyp/index.html) fertig (`prototyp/annahme-uebersicht/`), auch als Karte „AnnahmeUebersicht“ im Artifact |
+| Annahme · Bestellung von Hand | als Nächstes ([AP-039](../../arbeitspakete/AP-039-prototyp-bestellung-von-hand.md)) |
+| alle weiteren Seiten | Liste und Stand in [AP-038](../../arbeitspakete/AP-038-prototyp-oberflaechen.md) |
 
 Das frühere Design liegt archiviert unter [docs/archiv/design-2026-10/](../../archiv/design-2026-10/) (ADR 0031) und ist nicht maßgeblich.

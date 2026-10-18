@@ -1,0 +1,145 @@
+/* Referenz-Screen Annahme · Default View (Bestellübersicht) — nur Seitenlayout.
+   Bausteine kommen aus ../../bausteine.css, Tokens aus ../../tokens.css. */
+
+/* Kopf */
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+}
+.top__meta {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.top__meta b {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+.top__meta .warn {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+}
+.top__right {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+/* Spalten mit kompakten Zeilen */
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  padding: 0 var(--space-6) var(--space-6);
+  align-items: start;
+}
+.foot {
+  padding: 0 var(--space-6) var(--space-6);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.foot summary {
+  cursor: pointer;
+  min-height: var(--target-min);
+  display: flex;
+  align-items: center;
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+}
+.foot ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.foot li {
+  background: var(--color-surface);
+  border-radius: var(--radius-pill);
+  padding: 2px var(--space-3);
+}
+@media (max-width: 1100px) {
+  .lanes {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lane--deliver {
+    grid-column: 1 / -1;
+  }
+  .top {
+    flex-wrap: wrap;
+    padding: var(--space-4) var(--space-5);
+  }
+  .top__right {
+    margin-left: 0;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .now,
+  .notes,
+  .lanes,
+  .foot {
+    margin-left: 0;
+    margin-right: 0;
+    padding-left: var(--space-5);
+    padding-right: var(--space-5);
+  }
+  .now {
+    margin: 0 var(--space-5) var(--space-4);
+  }
+}
+@media (max-width: 640px) {
+  .lanes {
+    grid-template-columns: 1fr;
+  }
+  .now {
+    grid-template-columns: auto minmax(0, 1fr);
+    margin: 0 var(--space-3) var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+  .now__actions {
+    grid-column: 1 / -1;
+  }
+  .now__actions .btn {
+    flex: 1;
+  }
+  .btn--big {
+    padding: 0 var(--space-4);
+  }
+  .now__time {
+    font-size: var(--text-xl);
+  }
+  .notes,
+  .lanes,
+  .foot,
+  .top {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+  .note {
+    flex-wrap: wrap;
+  }
+  .seg .btn {
+    padding: 0 var(--space-3);
+  }
+  .seg--new {
+    width: 100%;
+  }
+  .seg--new .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: normal;
+    padding: 0 6px;
+  }
+  .seg--new .btn .icon {
+    display: none;
+  }
+}
+/* Schmale Breiten: Jetzt-Knöpfe dürfen umbrechen (sonst sprengt „Nachträglich quittieren“ die Zeile) */
+@media (max-width: 640px) {
+  .now__actions {
+    flex-wrap: wrap;
+  }
+  .now__actions .btn--big {
+    white-space: normal;
+    flex: 1 1 100%;
+  }
+}
