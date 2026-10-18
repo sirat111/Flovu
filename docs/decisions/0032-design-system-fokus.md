@@ -15,6 +15,8 @@ Nach der Archivierung des bisherigen Designs (ADR 0031) sollten die Oberflächen
 
 **Nachtrag 2026-10-18 (Sirat):** Das Design-System liegt als Claude-Design-System „fluvo Fokus“ (https://claude.ai/artifact/1xDfTzK2AfAH4zvLPDxBCa, privat): Markenbuch, Bausteine mit Live-Vorschau, Referenz-Screen, Logos, `tokens.json`. Im Repo bleiben nur `tokens.css` (Quelle für den Code) und `pruefung/kontrast.mjs`; ein Wert ändert sich immer an beiden Stellen. Der lokale Stand davor liegt in `docs/archiv/design-system-fokus-lokal/`. Ausnahme zur Regel „nichts aus dem Business Brain in Artifacts“: Markenfarben, Logo und Tagline dürfen ins private Artifact (Sirat, 2026-10-18); Vertrauliches (Zahlen, Pilot, Recht) nicht.
 
+**Nachtrag 2026-10-18 (Sirat, zur Eingabe von Hand — [AP-039](../arbeitspakete/AP-039-prototyp-bestellung-von-hand.md)):** Beim Bauen der Prototyp-Seite „Bestellung von Hand“ sind drei bewusste Abweichungen vom Markenbuch entschieden und ins Artifact übernommen: (1) Der Themen-Umschalter (Auto · Hell · Dunkel) steht in den **Einstellungen**, nicht im Kopf jeder Oberfläche. (2) Die **48-px-Zahl der Jetzt-Leiste** zeigt die **zugesagte Uhrzeit** statt der Restzeit bis zum Selbstdruck (die Restzeit steht klein darüber und im Balken). (3) Auf **Tablet quer** hat die eine Haupthandlung im Bestellzettel **52 px** statt 64 px, damit die Positionen sichtbar bleiben (Tablet hoch und Handy weiter 64 px). Außerdem sind die neuen Eingabe-Bausteine (u. a. TimePick, ItemSearch, Ticket, Field, PositionSheet, IncomingBar, Confirmation; angepasst NowBar, OrderRow, Lane, Sheet, Button, Segmented) in `bausteine.css` **und** ins Artifact „fluvo Fokus“ (Version 3) übernommen; `pruefung/kontrast.mjs` ist um 6 Farbpaare erweitert (grün in hell und dunkel). Ein Wert ändert sich weiter an beiden Stellen. Die Markenwerte bleiben unverändert — die Entscheidung dieses ADR gilt fort.
+
 ## Betrachtete Alternativen
 
 | Alternative | Dafür | Dagegen |
@@ -38,3 +40,5 @@ Nach der Archivierung des bisherigen Designs (ADR 0031) sollten die Oberflächen
 - Nach dem ersten Test mit einer echten Aushilfe beim Piloten (Lesbarkeit, Klickwege, Stoßzeit).
 - Wenn Küchen- oder Fahrerzustände dazukommen (Spalten und Wellen-Status erweitern).
 - Wenn sich die Marke ändert.
+
+**Nachtrag 2026-10-18 (Sirat) — dunkles Thema „Graphit“:** Das dunkle Thema ist nicht mehr Teal-Schwarz, sondern **Graphit** (neutrales Dunkelgrau ohne Farbstich), gewählt aus drei Vorschlägen (Graphit, Nachtblau, Espresso) im Vergleich auf allen Prototyp-Seiten. Es ändern sich nur Flächen und Schrift des dunklen Themas (15 Rollen); Markenrollen (Teal, Orange, Rot, Sky) und das helle Thema bleiben. `tokens.css` und `tokens.json` des Artifacts geändert, `kontrast.mjs` grün (Schrift ≥ 10:1 auf allen dunklen Flächen). Siehe AP-038.

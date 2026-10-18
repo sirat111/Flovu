@@ -64,6 +64,13 @@ const PAIRS = [
   ['color-focus', 'color-bg', 3, 'Fokus-Umriss auf Grund'],
   ['color-focus', 'color-surface', 3, 'Fokus-Umriss auf Zeile'],
   ['color-error', 'color-surface', 3, 'Rahmen „über der Zeit“'],
+  // Bausteine der Eingabe von Hand (AP-039, aufgenommen 2026-10-18)
+  ['color-attention', 'color-surface', 4.5, 'Feldwarnung „… leer“, Positionsnotiz, „Gesamtpreis geändert“'],
+  ['color-attention', 'color-surface-2', 4.5, 'Feldwarnung in Formular-Gruppe'],
+  ['color-error', 'color-surface-2', 4.5, 'Sperrgrund in Formular-Gruppe'],
+  ['color-ink-2', 'color-primary-soft', 4.5, 'Dauer im gewählten Zeit-Knopf, Liefergebiet ok'],
+  ['color-ink-2', 'color-surface-3', 4.5, 'Nebentext im gewählten Chip'],
+  ['color-ink-2', 'color-attention-bg', 4.5, 'Nebentext in gelber Fläche'],
 ];
 
 let failed = 0;

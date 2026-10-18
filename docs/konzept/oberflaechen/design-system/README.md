@@ -10,7 +10,7 @@ https://claude.ai/artifact/1xDfTzK2AfAH4zvLPDxBCa (privat, nur Sirat und freigeg
 | Datei | Zweck |
 |---|---|
 | [tokens.css](tokens.css) | Werte hell und dunkel als CSS-Variablen. Diese Datei bindet der Produktcode ein (`apps/web-staff`, später `apps/site`). |
-| [bausteine.css](bausteine.css) | Bausteine als CSS (Knopf, Jetzt-Leiste, Spalte, Zeile, Seitenblatt …), gleicher Inhalt wie `components/bundle.css` im Artifact (Q58, 18.10.). Prototyp und spätere App binden sie ein. |
+| [bausteine.css](bausteine.css) | Bausteine als CSS (Knopf, Jetzt-Leiste mit Zeitwahl, Spalte, Zeile, Seitenblatt; seit 18.10. auch die Eingabe von Hand: Suche, Bestellzettel, Formular, Positionsblatt, Eingangs-Leiste, Bestätigung), gleicher Inhalt wie `components/bundle.css` im Artifact (Q58, 18.10.). Prototyp und spätere App binden sie ein. |
 | [pruefung/kontrast.mjs](pruefung/kontrast.mjs) | Prüft alle erlaubten Farbpaare in beiden Themen gegen WCAG AA. `node docs/konzept/oberflaechen/design-system/pruefung/kontrast.mjs` |
 
 **Regel für Änderungen:** Ein Wert oder Baustein ändert sich immer an beiden Stellen, in `tokens.css`/`bausteine.css` hier und in `project/tokens.json`/`components/bundle.css` des Artifacts, und erst nach Sirats Ja. Danach `kontrast.mjs` laufen lassen.

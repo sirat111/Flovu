@@ -110,67 +110,67 @@
   color-scheme: light;
 }
 
-/* ---------- 4. Rollen · dunkel ----------
+/* ---------- 4. Rollen · dunkel: Graphit (Sirat 2026-10-18, neutrales Dunkelgrau statt Teal-Schwarz) ----------
    Gewählt per data-theme="dark" oder automatisch (Gerät), solange nicht data-theme="light".
    Beide Blöcke müssen identisch bleiben. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-bg: #0b1f1d;
-  --color-surface: #13302c;
-  --color-surface-2: #0f2724;
-  --color-surface-3: #1b3f3a;
-  --color-ink: #eafbf7; /* 15,6:1 auf surface */
-  --color-ink-2: #a9cec7; /* 8,6:1 */
-  --color-ink-3: #94bdb5; /* 8,1:1 auf surface-2 */
-  --color-line: #24504a;
+  --color-bg: #111315;
+  --color-surface: #1c2023;
+  --color-surface-2: #16191c;
+  --color-surface-3: #282d31;
+  --color-ink: #f2f5f5; /* 15,0:1 auf surface */
+  --color-ink-2: #b4bdbe; /* 8,6:1 */
+  --color-ink-3: #9ca6a8; /* 7,1:1 auf surface-2 */
+  --color-line: #323a3e;
   --color-primary: #14b8a6;
   --color-primary-hover: #2dd4bf;
-  --color-on-primary: #0b1f1d; /* 7,6:1 */
-  --color-primary-soft: #134e46;
+  --color-on-primary: #0b1f1d; /* 6,9:1 */
+  --color-primary-soft: #123f3a;
   --color-focus: #2dd4bf;
   --color-accent: #38bdf8;
   --color-attention: #fdba74;
-  --color-attention-bg: #3a2210;
+  --color-attention-bg: #3a2611;
   --color-attention-strong: #fb923c;
   --color-attention-strong-hover: #fdae6b;
-  --color-on-attention: #0b1f1d; /* 8,4:1 */
+  --color-on-attention: #111315; /* 8,2:1 */
   --color-error: #fca5a5;
-  --color-error-bg: #3b1716;
+  --color-error-bg: #3d1b1b;
   --color-info: #7dd3fc;
-  --color-info-bg: #0c2f42;
+  --color-info-bg: #102a3c;
   --color-success: #5eead4;
-  --color-success-bg: #0f3a33;
+  --color-success-bg: #11352f;
   --color-scrim: rgb(0 0 0 / 0.5);
   --shadow-float: 0 16px 40px rgb(0 0 0 / 0.5);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --color-bg: #0b1f1d;
-    --color-surface: #13302c;
-    --color-surface-2: #0f2724;
-    --color-surface-3: #1b3f3a;
-    --color-ink: #eafbf7;
-    --color-ink-2: #a9cec7;
-    --color-ink-3: #94bdb5;
-    --color-line: #24504a;
+    --color-bg: #111315;
+    --color-surface: #1c2023;
+    --color-surface-2: #16191c;
+    --color-surface-3: #282d31;
+    --color-ink: #f2f5f5;
+    --color-ink-2: #b4bdbe;
+    --color-ink-3: #9ca6a8;
+    --color-line: #323a3e;
     --color-primary: #14b8a6;
     --color-primary-hover: #2dd4bf;
     --color-on-primary: #0b1f1d;
-    --color-primary-soft: #134e46;
+    --color-primary-soft: #123f3a;
     --color-focus: #2dd4bf;
     --color-accent: #38bdf8;
     --color-attention: #fdba74;
-    --color-attention-bg: #3a2210;
+    --color-attention-bg: #3a2611;
     --color-attention-strong: #fb923c;
     --color-attention-strong-hover: #fdae6b;
-    --color-on-attention: #0b1f1d;
+    --color-on-attention: #111315;
     --color-error: #fca5a5;
-    --color-error-bg: #3b1716;
+    --color-error-bg: #3d1b1b;
     --color-info: #7dd3fc;
-    --color-info-bg: #0c2f42;
+    --color-info-bg: #102a3c;
     --color-success: #5eead4;
-    --color-success-bg: #0f3a33;
+    --color-success-bg: #11352f;
     --color-scrim: rgb(0 0 0 / 0.5);
     --shadow-float: 0 16px 40px rgb(0 0 0 / 0.5);
   }
