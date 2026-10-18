@@ -1,0 +1,151 @@
+/* Prototyp K10 · Annahme · Anmelden (AP-041) — nur Seitenlayout. Hinweis neutral, Personenkachel, PinPad und
+   Navigationsleiste sind seit 2026-10-18 Bausteine im Design-System.
+   Bausteine aus ../../design-system/bausteine.css, Werte aus ../../design-system/tokens.css. */
+
+/* Kopf wie in der Übersicht */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-6);
+}
+.top__meta {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.top__meta b {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+.top__right {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-3);
+}
+a.btn {
+  text-decoration: none;
+}
+
+/* Inhalt: links Personen, rechts PIN. Schmal: erst Person, dann PIN (ein Schritt je Ansicht). */
+.signin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  gap: var(--space-4);
+  align-items: start;
+  padding: 0 var(--space-6) var(--space-6);
+}
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.panel h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.panel__hint {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+
+/* Kopf der PIN-Fläche: Name und „Andere Person“; Punkte und Ziffernfeld sind Baustein PinPad */
+.pin__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.pin__head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pin__back {
+  margin-left: auto;
+}
+.pin__error {
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+}
+
+/* Noch keine Person gewählt (breit): ruhiger Platzhalter statt leerem Ziffernfeld */
+.pin__wait {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-ink-3);
+  text-align: center;
+}
+.pin__wait .icon {
+  justify-self: center;
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+/* Gerät nicht eingerichtet / niemand angelegt: eine ruhige Fläche statt der beiden Spalten */
+.empty {
+  margin: 0 var(--space-6) var(--space-6);
+}
+.empty__acts {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* Marke „Backend fehlt“ und Prototyp-Hinweis: Prototyp-Hülle wie die Explorations-Leiste, nicht Teil des Designs */
+.gap {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #111;
+  color: #eee;
+  font:
+    600 12px/1.4 system-ui,
+    sans-serif;
+} /* taste-skill-ignore: Prototyp-Marke */
+
+@media (max-width: 899px) {
+  .signin {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 var(--space-5) var(--space-5);
+    max-width: 560px;
+  }
+  .signin--pin .panel--people,
+  .signin--people .panel--pin {
+    display: none;
+  }
+  .top,
+  .notes {
+    padding-left: var(--space-5);
+    padding-right: var(--space-5);
+  }
+  .empty {
+    margin: 0 var(--space-5) var(--space-5);
+  }
+}
+@media (max-width: 640px) {
+  .top,
+  .notes,
+  .signin {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+  .top__right {
+    margin-left: 0;
+    width: 100%;
+  }
+  .panel {
+    padding: var(--space-4);
+  }
+  .empty {
+    margin: 0 var(--space-3) var(--space-3);
+    padding: var(--space-6) var(--space-4);
+  }
+}

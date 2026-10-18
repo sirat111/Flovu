@@ -35,11 +35,11 @@ Jede Seite entsteht als Scheibe aus dem Design-System „Fokus“ (ADR 0032): Ba
 | # | Seite | Fälle | Stand |
 |---|---|---|---|
 | 1 | Annahme · Übersicht (Default View) | FA-06, FA-15 | fertig — `prototyp/annahme-uebersicht/` (Referenz) |
-| 2 | Annahme · Bestellung von Hand | FA-05 | [AP-039](AP-039-prototyp-bestellung-von-hand.md) |
-| 3 | Annahme · Anmelden und Schicht beginnen | FA-19 | offen |
+| 2 | Annahme · Bestellung von Hand | FA-05 | fertig — [AP-039](AP-039-prototyp-bestellung-von-hand.md) |
+| 3 | Annahme · Anmelden (ohne Schicht, ADR 0033) | FA-19 | fertig — [AP-041](AP-041-prototyp-anmelden.md) |
 | 4 | Annahme · Bestellung ändern oder stornieren | FA-11 | offen |
-| 5 | Annahme · Kassieren und übergeben, nie abgeholt | FA-15 | offen |
-| 6 | Annahme · Abschluss je Mitarbeiter | FA-16 | offen |
+| 5 | Annahme · Übergeben und nie abgeholt (ohne Geld, ADR 0033) | FA-15 | offen |
+| ~~6~~ | ~~Annahme · Abschluss je Mitarbeiter~~ | FA-16 | **gestrichen** (Sirat 2026-10-18): ruht mit ADR 0033 |
 | 7 | Annahme · Internet fällt aus | FA-14, ADR 0013 | offen |
 | 8 | Inhaber · Tagesabschluss | FA-16 | offen |
 | 9 | Inhaber · Speisekarte pflegen | FA-12 | offen |
@@ -73,3 +73,4 @@ Ordner `docs/konzept/oberflaechen/prototyp/` mit Übersicht `index.html`, gemein
 - **Adresse vollständig:** Jetzt-Leiste und Zeilen zeigen Straße, Hausnummer und Ort ganz (in den Zeilen als eigene Zeile unter dem Namen), damit man die Richtung sieht.
 - **fluvo kassiert nicht (ADR 0033):** „Kassieren …“ heißt „Abgeholt“ bzw. „Übergeben“, Spalte „Abholung und Mitnehmen“, „angemeldet seit“ statt Schicht, keine Kassen-Hinweise.
 - **Entscheidung Sirat 2026-10-18 — dunkles Thema „Graphit“:** Nach dem Vergleich der Startseite und aller Seiten in vier Paletten (heute Teal-Schwarz, Graphit, Nachtblau, Espresso) wählt Sirat **Graphit**: neutrales Dunkelgrau ohne Farbstich (Grund `#111315`, Fläche `#1c2023`, Spalte `#16191c`, Schrift `#f2f5f5`); Teal, Orange, Rot, Sky bleiben. Übernommen in `design-system/tokens.css` (beide dunklen Blöcke) und ins Artifact „fluvo Fokus“ (Version 4: `tokens.json`, Markenbuch); `kontrast.mjs` grün, Repo und Artifact ohne Abweichung. Erkundung (Vergleichsseite, Farbwahl in der Leiste) wieder entfernt.
+- **Navigationsleiste unten (Sirat 2026-10-18, mit AP-041):** feste Leiste am unteren Rand, mittig in Umschalter-Form, nur Symbole: Ansichten (heute „Bestellungen“) und daneben die angemeldete Person; Platz für spätere Ansichten. Seit 18.10. Baustein `NavBar` im Design-System (Repo und Artifact Version 5, Seitenaufbau im Markenbuch angepasst); Markup kommt aus `prototyp/shared/nav.js`.

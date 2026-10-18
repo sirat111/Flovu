@@ -12,7 +12,7 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **0 von höchstens 2** (Stand 2026-10-18) — Bau- und Klär-Platz frei; AP-039 (Prototyp Bestellung von Hand) am 2026-10-18 abgenommen. AP-015 und AP-038 sind Epics und belegen keinen WIP-Platz.
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-18) — Bau- und Klär-Platz frei; AP-039 (Bestellung von Hand) und AP-041 (Anmelden) am 2026-10-18 abgenommen. AP-015 und AP-038 sind Epics und belegen keinen WIP-Platz.
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
@@ -34,6 +34,7 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-18) — Bau- und Klär-Platz fr
 | 4.18 | [AP-038](AP-038-prototyp-oberflaechen.md) | Prototyp aller Oberflächen (K10) | in Arbeit (Epic, belegt keinen WIP-Platz) | K10 | nein | Notwendigkeit: alle Oberflächen fertig gestalten, dann implementieren (Sirat) | 2026-10-18 |
 | 4.19 | [AP-039](AP-039-prototyp-bestellung-von-hand.md) | Prototyp: Annahme · Bestellung von Hand | fertig (geprüft) | K10 | nein | Notwendigkeit: zweite Seite der Annahme (FA-05) | 2026-10-18 |
 | 4.20 | [AP-040](AP-040-kassieren-stilllegen.md) | Kassieren stilllegen (ADR 0033) | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: setzt ADR 0033 im Code um (fluvo kassiert nicht), Routen stilllegen + `closeBusinessDay` reduzieren; Risiko gering, keine Migration | 2026-10-18 |
+| 4.21 | [AP-041](AP-041-prototyp-anmelden.md) | Prototyp: Annahme · Anmelden | fertig (geprüft) | K10 | nein | Notwendigkeit: dritte Seite der Annahme (FA-19, ohne Schicht nach ADR 0033) | 2026-10-18 |
 | 5 | [AP-002](AP-002-drucker-test.md) | Druck auf dem Annahme-Gerät: Entscheidungsvorlage und Gerätetest | freigegeben | R2 | nein | Risiko: Der Pilot hat **keinen Star-Netzwerkdrucker**, sondern ein Android-Handgerät mit eingebautem 58-mm-Drucker — kippt den [STACK]-Druckweg CloudPRNT | 2026-10-06 |
 | 7 | [AP-016](AP-016-cockpit-durchlaufzeit.md) | Cockpit: Durchlaufzeit und WIP-Limit anzeigen | vorgeschlagen | — | ja — Ansage steht aus (Cockpit) | Nutzen: Fluss sichtbar machen (Kanban KP3); klein, aber nicht dringlich | 2026-10-06 |
 | 8 | [AP-006](AP-006-gespraechsdesign.md) | Konzept K4: Gesprächsdesign der KI | vorgeschlagen | K4 | nein | Notwendigkeit: K4 entsteht mit der Voice-Scheibe (ADR 0014 Stufe 2) | 2026-09-18 |

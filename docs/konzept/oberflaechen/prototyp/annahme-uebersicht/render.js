@@ -177,7 +177,17 @@
       </div>
     </aside>`;
 
+  // Angemeldete Person: kommt von der Seite „Anmelden“ (Prototyp: sessionStorage), sonst die Beispielperson.
+  const signedIn = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem('fluvo-staff') ?? 'null');
+    } catch {
+      return null;
+    }
+  })();
+
   window.fluvoApp.start((v, ui) => {
+    const staff = { ...v.staff, ...(signedIn ?? {}) };
     const ack = v.open.filter((o) => o.needsAck);
     const counter = v.open.filter((o) => !o.needsAck && o.order_type !== 'delivery');
     const deliver = v.open.filter((o) => !o.needsAck && o.order_type === 'delivery');
@@ -186,7 +196,7 @@
     return `
       <header class="top">
         <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
-        <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel} · ${esc(v.staff.name)}, angemeldet seit ${v.staff.sinceLabel}</p>
+        <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel}</p>
         <div class="top__right">
           ${openDrafts ? `<a class="btn btn--attention top__resume" href="${resumeHref}">${I('note')}${openDrafts === 1 ? 'Offene Eingabe' : `${openDrafts} offene Eingaben`}</a>` : ''}
           <div class="seg seg--new" role="group" aria-label="Neue Bestellung">${v.newOrderTypes.map((t) => `<button type="button" class="btn" ${newAttrs(v, t)}>${I('plus')} ${t.label}</button>`).join('')}</div>
@@ -202,9 +212,10 @@
               ${lane('counter', 'lane--counter', 'Abholung und Mitnehmen', 'pickup', counter, ui, 'Niemand wartet am Tresen.')}
               ${lane('deliver', 'lane--deliver', 'Lieferungen', 'delivery', deliver, ui, 'Keine Lieferung offen.')}
             </main>`
-          : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Angemeldet seit ${v.staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
+          : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Angemeldet seit ${staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
       }
       <footer class="foot">${v.done.length ? `<details><summary>Erledigt heute: ${v.done.length}</summary><ul>${v.done.map((d) => `<li>${d.order_number} · ${d.statusLabel} · ${d.totalLabel}</li>`).join('')}</ul></details>` : ''}</footer>
+      ${window.fluvoNav('orders', staff)}
       ${picked ? sheet(picked) : ''}
       ${ui.toast ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>` : ''}`;
   });
