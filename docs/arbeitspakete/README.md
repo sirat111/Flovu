@@ -12,7 +12,7 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **0 von höchstens 2** (Stand 2026-10-16) — Bau-Platz frei, Klär-Platz frei. AP-015 ist ein Epic und belegt keinen WIP-Platz.
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-18) — Bau-Platz frei, Klär-Platz frei. AP-015 ist ein Epic und belegt keinen WIP-Platz.
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
@@ -30,6 +30,7 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-16) — Bau-Platz frei, Klär-P
 | 4.14 | [AP-033](AP-033-strassenvorschlaege-osm-test.md) | Straßenvorschläge aus OpenStreetMap: Machbarkeitstest | fertig (geprüft) | 2 | nein | Risiko: trägt „Straßen je PLZ aus OSM" ohne externen Dienst und ohne Aufwand je Restaurant? Vor dem Adressfeld klären (Q6) | 2026-10-15 |
 | 4.15 | [AP-034](AP-034-strassenliste-bauen.md) | Straßenliste: Tabelle, Import aus OpenStreetMap, Suchabfrage | fertig (geprüft) | 2 | ja — von Sirat angesagt am 2026-10-15 | Nutzen: Straßenvorschläge ohne Aufwand je Restaurant und ohne Kundendaten nach außen (AP-033) | 2026-10-16 |
 | 4.16 | [AP-035](AP-035-strassenliste-aktualisierung.md) | Straßenliste aktuell halten: Quartals-Aktualisierung aus OpenStreetMap | vorgeschlagen | 2 | ja — Ansage steht aus | Notwendigkeit: ohne Aktualisierung veraltet die Liste; dringend erst beim ersten Quartalslauf oder zweiten Liefergebiet (Befunde aus AP-034) | 2026-10-15 |
+| 4.17 | [AP-037](AP-037-design-system-fokus.md) | Design-System „Fokus“ festschreiben | fertig (geprüft) | K10 | nein | Notwendigkeit: Grundlage, auf der alle weiteren Oberflächen gebaut werden (ADR 0032) | 2026-10-18 |
 | 5 | [AP-002](AP-002-drucker-test.md) | Druck auf dem Annahme-Gerät: Entscheidungsvorlage und Gerätetest | freigegeben | R2 | nein | Risiko: Der Pilot hat **keinen Star-Netzwerkdrucker**, sondern ein Android-Handgerät mit eingebautem 58-mm-Drucker — kippt den [STACK]-Druckweg CloudPRNT | 2026-10-06 |
 | 7 | [AP-016](AP-016-cockpit-durchlaufzeit.md) | Cockpit: Durchlaufzeit und WIP-Limit anzeigen | vorgeschlagen | — | ja — Ansage steht aus (Cockpit) | Nutzen: Fluss sichtbar machen (Kanban KP3); klein, aber nicht dringlich | 2026-10-06 |
 | 8 | [AP-006](AP-006-gespraechsdesign.md) | Konzept K4: Gesprächsdesign der KI | vorgeschlagen | K4 | nein | Notwendigkeit: K4 entsteht mit der Voice-Scheibe (ADR 0014 Stufe 2) | 2026-09-18 |

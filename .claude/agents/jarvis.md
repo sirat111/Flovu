@@ -185,6 +185,7 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | `fluvo-fiscal` | TSE, DSFinV-K, Kassensturz |
 | `fluvo-compliance` | Personendaten, Logging, Löschung, Website-Pflichten |
 | `new-module` | ein Modul wird erstmals angelegt |
+| `fluvo-design-system` | jede Oberfläche: Design-System „Fokus“ (Tokens hell/dunkel, Bausteine, Markenregeln, Prüfung) — ADR 0032 |
 | `fluvo-accessibility` | Barrierefreiheit als Bauvorgabe: Kontrast, Fokus, Labels, axe-Tests; vor Review und Website-Release |
 | `konzept-anwendungsfall` | fachliche/technische Anwendungsfälle und Testszenarien (K1, K7) |
 | `konzept-diagramme` | Prozess-, Zustands-, Kontext-, ER-Diagramme als Mermaid (K2, K3, K5, K9) |
@@ -202,8 +203,8 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | Kern-Funktion | `planner` → `tdd-guide` → Umsetzung → `code-reviewer` + `database-reviewer` + `tenant-isolation-guard` → `doc-updater` |
 | Neues Modul | `architect` (kurz) → Skill `new-module` → wie Kern-Funktion |
 | Voice | `voice-integrator` + `tdd-guide` → `compliance-guard` + `security-reviewer` + `silent-failure-hunter` |
-| Oberfläche entwerfen | **neu von null** — das bisherige Design (Design-Framework, System B/C, `ui-designer`, `/design`, Skills `fluvo-design-system`/`fluvo-ui-design`) ist seit 2026-10-16 archiviert (`docs/archiv/design-2026-10/`, ADR 0031); nicht daraus weiterbauen, Vorgehen mit Sirat neu festlegen |
-| Oberfläche bauen (PWA, Website) | neuer Entwurf (siehe Zeile davor) → Skills `fluvo-offline-pwa` + `fluvo-accessibility` → Arbeitszyklus → `code-reviewer` + `react-reviewer` + `a11y-architect` → `e2e-runner` |
+| Oberfläche entwerfen | Skill `fluvo-design-system` laden → Claude-Design-System „fluvo Fokus“ lesen (Markenbuch, Bausteine; ADR 0032), Werte aus `docs/konzept/oberflaechen/design-system/tokens.css`: Seitenaufbau und Bausteine wählen, Inhalt aus echten Schemas, Zustände festlegen → Entwurf aus Bausteinen → `kontrast.mjs` + Browser-Prüfung hell/dunkel → `a11y-architect` → Sirat sieht es; fehlt ein Baustein, zuerst im Artifact ergänzen |
+| Oberfläche bauen (PWA, Website) | Entwurf aus Bausteinen (siehe Zeile davor) → Skills `fluvo-design-system` + `fluvo-offline-pwa` + `fluvo-accessibility` → Arbeitszyklus → `code-reviewer` + `react-reviewer` + `a11y-architect` → `e2e-runner` |
 | Kasse / TSE / Löschung | Skill `fluvo-fiscal` bzw. `fluvo-compliance` → `compliance-guard` + `database-reviewer` |
 | Etwas ist rot | `build-error-resolver`, danach die ursprünglichen Reviewer erneut |
 

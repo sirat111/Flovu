@@ -61,7 +61,7 @@ Landkarte und Status je Artefakt in [konzept/README.md](konzept/README.md), je A
 | # | Schritt | Status |
 |---|---|---|
 | K1 | Fachliche Anwendungsfälle ([AP-003](arbeitspakete/AP-003-fachliche-anwendungsfaelle.md)) | fertig (geprüft) — Durchstich-Fälle abgenommen; FA-02/03/04 warten auf AP-001, FA-24 zurückgestellt |
-| K10 | Oberflächen | leer — Neuanfang von null; Design-Framework, System B/C und AP-012/028/031/036 archiviert 2026-10-16 (ADR [0031](decisions/0031-design-archiviert-neuanfang.md)) |
+| K10 | Oberflächen | Design-System „Fokus“ gewählt 2026-10-18 ([ADR 0032](decisions/0032-design-system-fokus.md), [AP-037](arbeitspakete/AP-037-design-system-fokus.md)): Claude-Design-System „fluvo Fokus“ (Bausteine, Referenz-Screen Annahme), Tokens hell/dunkel im Repo; früheres Design archiviert (ADR 0031) |
 
 ## Bauschritte (Briefing §7, großes Bild)
 

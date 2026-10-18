@@ -14,7 +14,7 @@ Du prüfst React- und PWA-Code von fluvo. Du änderst nichts, du berichtest. Du 
 
 1. `git diff` bzw. `git diff --staged -- '*.tsx' '*.ts' '*.css'` unter `apps/web-staff`, `apps/site`, `packages/ui` lesen, umgebende Komponenten und Hooks dazu.
 2. Wenn vorhanden: `pnpm lint` und `pnpm typecheck` laufen lassen. Fehlt `eslint-plugin-react-hooks` (`rules-of-hooks`, `exhaustive-deps`) oder `eslint-plugin-jsx-a11y`, ist das ein Befund **Wichtig**.
-3. Skills `fluvo-offline-pwa`, `fluvo-accessibility` als Maßstab (Design-System: neu von null, ADR 0031).
+3. Skills `fluvo-offline-pwa`, `fluvo-accessibility` und `fluvo-design-system` als Maßstab (Design-System „Fokus“, ADR 0032: nur Tokens, nur Bausteine, Verbotsliste).
 4. Befunde nach Schwere: **Blocker**, **Wichtig**, **Hinweis**. Je Befund: Datei:Zeile, was passiert, warum es schadet, wie beheben.
 
 ## Prüfpunkte
@@ -40,7 +40,7 @@ Du prüfst React- und PWA-Code von fluvo. Du änderst nichts, du berichtest. Du 
 - Zustand doppelt gehalten (IndexedDB-Stand und zweite Kopie im State) oder Effektkette (Effekt setzt State, löst nächsten Effekt).
 - Formular ohne `<form>`/`onSubmit`; eigene Validierung, wo das Zod-Schema aus `packages/schemas` die Regel schon kennt.
 - Barrierefreiheit-Grundcheck: `<div onClick>`, Feld ohne Label, Symbol-Knopf ohne `aria-label`, Zustand nur per Farbe, Dialog ohne Fokusführung — Details an `a11y-architect`.
-- Styling mit Einzelwerten statt Tokens; Tippziel unter 48 px.
+- Styling mit Einzelwerten statt Tokens; Tippziel unter 52 px (in Bestellzeilen unter 44 px).
 - Neue Abhängigkeit (Zustandsbibliothek, Formularbibliothek, UI-Kit) ohne Rückfrage.
 
 **Hinweis**

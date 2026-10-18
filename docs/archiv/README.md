@@ -12,3 +12,4 @@ Hierher gehören (Verschiebung per Dateisystem, AP-029 Stufe A, 2026-10-14):
   - `konzept/modelle/_gegenlesen-K5-compliance.md`
 - `handoffs/` — Übergabe-Notizen von Sitzungen **vor dem 2026-10-06**.
 - `design-2026-10/` — **Design und Oberflächen bis 2026-10-16** (ADR [0031](../decisions/0031-design-archiviert-neuanfang.md)): Design-Framework, System B (Impeccable) und C (UI UX Pro Max), Kritiken, AP-012/028/031/036, ADR 0027/0030, Agent `ui-designer`, Befehl `/design`, Skills `fluvo-design-system`/`fluvo-ui-design`. Auf Sirats Wunsch archiviert — Neuanfang von null.
+- `design-system-fokus-lokal/` — **lokaler Stand des Design-Systems „Fokus“ vom 18.10.2026** (Markenbuch, Bausteine-CSS, Übersichtsseite, Referenz-Screen, Browser-Prüfung). Abgelöst durch das Claude-Design-System „fluvo Fokus“; im Repo gilt nur noch `docs/konzept/oberflaechen/design-system/tokens.css` (ADR 0032, Nachtrag).

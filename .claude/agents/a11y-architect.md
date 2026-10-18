@@ -21,7 +21,7 @@ Du denkst dabei an die Menschen, die fluvo tatsächlich bedienen: die Annahme-Pe
 ## Vorgehen
 
 1. Umfang festlegen: geänderte `.tsx`/`.astro`/`.css`-Dateien unter `apps/web-staff`, `apps/site`, ggf. `packages/ui`; bei Konzeptarbeit die Wireframes und Beschreibungen unter `docs/konzept/oberflaechen/` (K10).
-2. Skill `fluvo-accessibility` als Prüfliste anlegen; Vorgaben je Oberfläche aus dem jeweils aktuellen K10-Entwurf (das frühere Design ist archiviert, ADR 0031).
+2. Skill `fluvo-accessibility` als Prüfliste anlegen; Skill `fluvo-design-system` für die Vorgaben (Design-System „Fokus“, ADR 0032); dazu `docs/konzept/oberflaechen/design-system/pruefung/kontrast.mjs` und eine Browser-Prüfung in hell und dunkel (1280/800/390/360 px).
 3. Jede Ansicht in Gedanken dreimal durchgehen: nur Tastatur, nur Screenreader, nur Graustufen. Wo einer der drei Durchgänge scheitert, ist ein Befund.
 4. Befunde nach Schwere sortieren: **Blocker**, **Wichtig**, **Hinweis**. Je Befund: Datei:Zeile (oder Stelle im K10-Artefakt), welches WCAG-Kriterium, was konkret passiert, wie beheben.
 
