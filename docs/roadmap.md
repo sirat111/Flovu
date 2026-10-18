@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: 2026-10-16 · Quelle: [briefing.md](briefing.md) §7 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-18 · Quelle: [briefing.md](briefing.md) §7 · Gepflegt vom Agenten `doc-updater`.
 
 Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → gedruckter Bon.** Status und Ergebnis je Arbeitspaket (Migrationen, Testzahlen, Prüfrunden) stehen in der jeweiligen AP-Datei und als eine Zeile in der [AP-Übersicht](arbeitspakete/README.md); diese Roadmap zeigt nur die großen Stufen, einen Satz je Schritt und den Link.
 

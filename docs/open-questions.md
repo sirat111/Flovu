@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-16 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-18 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -357,8 +357,8 @@ Q54 und Q55 sind in AP-029 (Codebase aufräumen, 2026-10-15) als **Folgeentschei
 
 Q56 ist in AP-031 (Design-Framework verfeinern, 2026-10-15) entstanden — ein offener Punkt, keine Entscheidung.
 
-### Q56 · Impeccable-Detektor und Design-Hooks im ersten Oberflächen-Code-AP? — **gegenstandslos (2026-10-16)**
-**Stand:** Das Design ist archiviert (ADR 0031), Neuanfang von null. Die Frage stellt sich nur neu, falls der neue Ansatz wieder Impeccable nutzt.
+### Q56 · Impeccable-Detektor und Design-Hooks im ersten Oberflächen-Code-AP?
+**Stand 2026-10-18 ([ADR 0032](decisions/0032-design-system-fokus.md)):** Mit dem Design-System „Fokus“ ist der Neuanfang aus ADR 0031 abgeschlossen; es gibt wieder ein verbindliches Design-System (Werte-Quelle `docs/konzept/oberflaechen/design-system/tokens.css`, Regeln in der dortigen `README.md`). ADR 0032 entscheidet die Impeccable-Detektor-/Hook-Frage **nicht** — sie bleibt für den ersten Oberflächen-Code-AP offen; der eigene Zaun-1-Hook gegen freie Werte ist weiter geplant, jetzt gegen `tokens.css` statt gegen das archivierte `design-system.md`. (Impeccable wurde zwischen dem 16.–18.10. als einmaliges Prüfwerkzeug beim Variantenvergleich eingesetzt, nicht als dauerhafte Abhängigkeit — ADR 0032.) Die Frage war am 2026-10-16 als „gegenstandslos" geführt (Design archiviert); mit ADR 0032 ist sie wieder offen.
 **Warum wichtig:** Impeccable (Apache-2.0) bringt ein festes Prüfprogramm mit rund 60 Regeln gegen typische KI-Gestaltungsmuster und Abweichungen vom Design-System, als Kommandozeile (CI-fähig, Exit-Codes) und als Claude-Hooks nach jeder Änderung an Oberflächen-Dateien. Das deckt sich mit Zaun 1 aus `design-system.md` § 7 („Hook gegen freie Werte"). Sinnvoll erst, wenn es Oberflächen-Code gibt.
 **Bedenken:** lädt beim ersten Start ein fertiges Programm aus dem Netz und führt es aus (neue Abhängigkeit); der Skill ruft bei neuen Entwürfen den Dienst impeccable.style auf und sendet ohne Abschaltung anonyme Nutzungsdaten (abschaltbar: `DO_NOT_TRACK=1`, `"telemetry": false`); legt eine eigene `DESIGN.md` an — Gefahr einer zweiten Quelle neben `design-system.md`.
 **Beide Wege offen halten:** Die Regeln sind als Wissen bereits in `design-system.md` § 7b übernommen (AP-031 Stufe 0); der eigene Zaun-1-Hook bleibt geplant. Ob zusätzlich der Detektor läuft — nur Kommandozeile/CI oder auch Hooks, Telemetrie aus, ohne eigenen Skill —, entscheidet Sirat im ersten Oberflächen-Code-AP.
@@ -413,3 +413,31 @@ Q57 ist aus AP-033/AP-034 (Straßenliste, 2026-10-15) entstanden — ein offener
 **Beide Wege offen halten:** Tabelle und Import bleiben austauschbar (ADR 0029); Hinweis und ggf. Bereitstellung sind nachträglich ergänzbar.
 **Herkunft:** AP-033 / AP-034, ADR 0029 („Wann neu bewerten": ODbL-Prüfung).
 **Wer:** Sirat → Anwalt (Gesamtfrage gemeinsam mit den übrigen Rechtsfragen); `compliance-guard` vor der Website-Scheibe.
+
+---
+
+Q58–Q61 sind aus AP-037 / [ADR 0032](decisions/0032-design-system-fokus.md) (Design-System „Fokus“, 2026-10-18) entstanden — offene Punkte, keine Entscheidungen.
+
+### Q58 · Wo liegt das Bausteine-CSS (Komponenten) im Repo, sobald Oberflächen-Code entsteht?
+**Warum wichtig:** Das Design-System „Fokus“ lebt als privates Claude-Design-System „fluvo Fokus“ (Markenbuch, Bausteine mit Live-Vorschau, Referenz-Screen Annahme). Im Repo liegen bislang nur `docs/konzept/oberflaechen/design-system/tokens.css` und `pruefung/kontrast.mjs` (ADR 0032, Nachtrag). Die Bausteine (im Artifact als Komponenten / `bundle.css`) haben noch keinen Ort im Repo. Sobald der erste Oberflächen-Code entsteht, muss feststehen, wo die Bausteine als versionierter, prüfbarer Code liegen und wie sie mit dem Artifact synchron gehalten werden (ein Wert ändert sich an beiden Stellen, ADR 0032) — sonst droht eine zweite Quelle der Wahrheit.
+**Beide Wege offen halten:** `tokens.css` bleibt die einzige Werte-Quelle; die Bausteine beim ersten UI-Code als Code ins Repo übernehmen, das Artifact bleibt Vorschau/Markenbuch.
+**Herkunft:** ADR 0032 (Nachtrag), AP-037.
+**Wer:** Entwicklung / Sirat, im ersten Oberflächen-Code-AP.
+
+### Q59 · Schrift Nunito im Produkt selbst hosten (DSGVO)
+**Warum wichtig:** Das Design-System „Fokus“ nutzt die Schrift Nunito. Wird sie zur Laufzeit von einem externen CDN (z. B. Google Fonts) geladen, überträgt der Browser die IP-Adresse der Nutzer an Dritte — DSGVO-kritisch. ADR 0032 hält als Folge fest, dass Nunito im Produkt **selbst gehostet** werden muss. Umzusetzen mit dem ersten Oberflächen-Code (Font-Dateien im Repo/Build, kein externer Font-Abruf); Lizenz der Schrift (SIL OFL) beachten.
+**Beide Wege offen halten:** Font-Einbindung von Anfang an self-hosted; kein externer Font-Abruf in Produktionscode.
+**Herkunft:** ADR 0032 „Folgen“.
+**Wer:** Entwicklung, im ersten Oberflächen-Code-AP.
+
+### Q60 · Markenprüfung „fluvo“ (Domain, DPMA, EUIPO)
+**Warum wichtig:** Das Design-System baut auf Markenfarben, Logo und Tagline von fluvo auf. Die Marke ist laut ADR 0032 „Folgen“ noch **nicht geprüft**: Verfügbarkeit der Domain, Wort-/Bildmarke beim DPMA (Deutschland) und EUIPO (EU), Kollision mit bestehenden Marken. Ändert sich die Marke, ändern sich nur die `--brand-*`-Tokens und die daraus abgeleiteten Rollen (ADR 0032) — der Rest des Design-Systems bleibt. Vor einem öffentlichen Auftritt (Website, App-Store) zu klären.
+**Beide Wege offen halten:** Markenwerte ausschließlich über die `--brand-*`-Tokens führen, nicht je Screen verdrahten, damit ein Markenwechsel billig bleibt.
+**Herkunft:** ADR 0032 „Folgen“ / „Wann neu bewerten“.
+**Wer:** Sirat (Recherche/Beauftragung), ggf. Anwalt/Markenrecherche, vor dem ersten öffentlichen Auftritt.
+
+### Q61 · Test des Annahme-Screens mit einer echten Aushilfe beim Piloten
+**Warum wichtig:** Der Referenz-Screen Annahme und das Design-System „Fokus“ sind gegen Prüfwerkzeuge und WCAG AA abgenommen, aber noch **nicht mit einer echten Aushilfe** unter Stoßzeit-Bedingungen getestet (Lesbarkeit, Klickwege, Jetzt-Leiste, Tippziele 52/44/64 px). ADR 0032 nennt diesen Test ausdrücklich als Anlass zur Neubewertung. Erst am realen Gerät (Q53) und mit einer echten Aushilfe beim Piloten belastbar; Ergebnisse fließen in Tippziele, Zeilenhöhen und Spalten zurück.
+**Beide Wege offen halten:** Maße und Farben über die Tokens justierbar halten (ADR 0032), nicht je Screen verdrahten.
+**Herkunft:** ADR 0032 „Wann neu bewerten“.
+**Wer:** Sirat, beim Piloten (gemeinsam mit Q53, reales Gerät).
