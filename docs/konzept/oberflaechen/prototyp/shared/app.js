@@ -85,7 +85,15 @@
       };
       // picked: von Hand gewaehlt (fuer Varianten, die nur dann aufklappen); erneuter Tipp klappt zu.
       // cancel: { no, reason, note } solange das Blatt „Stornieren“ offen ist (FA-11).
-      const ui = { selected: null, picked: false, toast: null, timePick: null, cancel: null };
+      // late: { no } solange „wann übergeben?“ nach dem Ausfall offen ist (AP-045).
+      const ui = {
+        selected: null,
+        picked: false,
+        toast: null,
+        timePick: null,
+        cancel: null,
+        late: null,
+      };
       const MAX_CANCEL_NOTE = 200; // MAX_END_REASON_NOTE_LENGTH
       // Feste Live-Region ausserhalb von #app, damit Ansagen beim Neuzeichnen nicht verloren gehen.
       const live = document.createElement('div');
@@ -145,6 +153,14 @@
 
       // Zeitwahl der Jetzt-Leiste schließt mit Escape; der Fokus geht zurück auf die Uhrzeit.
       root.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && ui.late) {
+          e.stopPropagation();
+          const no = ui.late.no;
+          ui.late = null;
+          paint();
+          root.querySelector(`[data-focus-key="sel-${no}"]`)?.focus();
+          return;
+        }
         if (e.key === 'Escape' && ui.cancel) {
           e.stopPropagation();
           const { no, kind } = ui.cancel;
@@ -190,6 +206,43 @@
         }
         const { act, no, key } = el.dataset;
         const v = view();
+        // ---------- Nach dem Ausfall: nachtragen (AP-045) ----------
+        if (act === 'recovered') {
+          ov.recovered = true;
+          toast('Nachtragen beendet.');
+          paint();
+          (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot a'))?.focus();
+          return;
+        }
+        if (act === 'lateback') {
+          const back = ui.late.no;
+          ui.late = null;
+          paint();
+          root.querySelector(`[data-focus-key="sel-${back}"]`)?.focus();
+          return;
+        }
+        if (act === 'lateat') {
+          const lno = el.dataset.no;
+          ov.ended[lno] = el.dataset.key === 'deliver' ? 'delivered' : 'handed_over';
+          ov.reasons[lno] = `nachgetragen, ca. ${el.dataset.at}`;
+          ui.late = null;
+          ui.picked = false;
+          toast(`Bestellung ${lno} nachgetragen: ca. ${el.dataset.at}.`);
+          paint();
+          (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot a'))?.focus();
+          return;
+        }
+        if (act === 'latenow') {
+          const lno = el.dataset.no;
+          const lo = v.open.find((x) => x.order_number === lno);
+          ov.ended[lno] = el.dataset.key === 'deliver' ? 'delivered' : 'handed_over';
+          ui.late = null;
+          ui.picked = false;
+          undoable(lno, `Bestellung ${lno} ${lo.next.label.toLowerCase()}.`);
+          paint();
+          root.querySelector('.toast__undo')?.focus();
+          return;
+        }
         if (act === 'undo') {
           const back = ui.undo?.no;
           if (!back) return;
@@ -264,6 +317,13 @@
           else if (key === 'acknowledge') {
             ov.acked.push(no);
             toast(`Bestellung ${no} quittiert. Bon wird gedruckt.`);
+          } else if ((key === 'deliver' || key === 'handover') && v.recovery) {
+            // Nach dem Ausfall erst fragen, wann übergeben wurde.
+            ui.late = { no };
+            ui.picked = true;
+            paint();
+            root.querySelector('[data-act="latenow"]')?.focus();
+            return;
           } else if (key === 'deliver') {
             ov.ended[no] = 'delivered';
             ui.picked = false;
@@ -304,11 +364,16 @@
         if (n) n.textContent = `${e.target.value.length} von ${MAX_CANCEL_NOTE} Zeichen`;
       });
 
+      // Pflicht-Störungsmeldung (FA-14): Steht sie schon beim Laden da, liest ein Vorleser die Rolle alert
+      // nicht vor. Deshalb Titel und Satz einmal über die dauerhafte Live-Region ansagen.
+      const status = view().alerts.find((a) => a.kind === 'offline' || a.kind === 'reconnected');
+      if (status) setTimeout(() => (live.textContent = `${status.title}. ${status.text}`), 600);
       // Vorführ-Zustände der Explorations-Leiste: Blatt gleich offen.
       const OPEN_AT_START = {
         storno: ['cancel', '0414'],
         nieabgeholt: ['unpaid', '0417'],
         nichtzugestellt: ['unpaid', '0414'],
+        nachtragen: ['late', '0414'],
       }[new URLSearchParams(location.search).get('state')];
       const openNo = new URLSearchParams(location.search).get('open');
       if (openNo && view().open.some((o) => o.order_number === openNo)) {
@@ -318,10 +383,12 @@
       if (OPEN_AT_START) {
         ui.selected = OPEN_AT_START[1];
         ui.picked = true;
-        ui.cancel = { kind: OPEN_AT_START[0], no: OPEN_AT_START[1], reason: null, note: '' };
+        if (OPEN_AT_START[0] === 'late') ui.late = { no: OPEN_AT_START[1] };
+        else ui.cancel = { kind: OPEN_AT_START[0], no: OPEN_AT_START[1], reason: null, note: '' };
       }
       paint();
-      if (OPEN_AT_START) root.querySelector('[data-act="creason"]')?.focus();
+      if (OPEN_AT_START)
+        root.querySelector('[data-act="creason"], [data-act="latenow"]')?.focus();
       // Rückkehr von „Ändern“: kurze Meldung (Prototyp: ?msg=…).
       const msg = new URLSearchParams(location.search).get('msg');
       if (msg) {

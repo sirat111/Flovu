@@ -478,7 +478,7 @@
     });
 
     let blocked = null;
-    if (!online) blocked = 'Offline – erst wieder möglich, wenn die Verbindung steht';
+    if (!online) blocked = 'Offline: auf dem Bon abhaken und nach der Rückkehr hier nachtragen.';
 
     const c = o.customer;
     return {
@@ -564,10 +564,17 @@
 
   // `ov` spielt Klicks im Prototyp nach: quittierte Nummern und beendete Bestellungen (Nummer → Status).
   function getView(state, ov = { acked: [], ended: {} }) {
-    const s = ['normal', 'leer', 'hinweis', 'offline', 'stoss'].includes(state) ? state : 'normal';
+    // „nachtragen“ ist „zurueck“ mit offenem Nachtrag-Blatt (Vorführ-Zustand der Übersicht).
+    const asked = state === 'nachtragen' ? 'zurueck' : state;
+    const s = ['normal', 'leer', 'hinweis', 'offline', 'stoss', 'zurueck'].includes(asked)
+      ? asked
+      : 'normal';
     const empty = s === 'leer';
     const online = s !== 'offline';
-    const now = empty ? t(17, 5, 0) : t(19, 42, 20);
+    // Wieder verbunden (AP-045): Ausfall von 19:41 bis 20:12, jetzt ist es 20:12.
+    const back = s === 'zurueck';
+    const OUTAGE = { from: t(19, 41), to: t(20, 12) };
+    const now = empty ? t(17, 5, 0) : back ? OUTAGE.to : t(19, 42, 20);
     const printedUnacked = s === 'hinweis';
 
     let source = empty ? [] : s === 'stoss' ? [...OPEN_ORDERS, ...RUSH_ORDERS] : OPEN_ORDERS;
@@ -578,6 +585,11 @@
     source = source.map((o) =>
       ov.acked.includes(o.order_number) ? { ...o, acknowledged: true } : o,
     );
+    // 0418 wurde kurz vor dem Ausfall quittiert; der Bon konnte nicht drucken und kommt jetzt nach (ADR 0013).
+    if (back)
+      source = source.map((o) =>
+        o.order_number === '0418' ? { ...o, acknowledged: true, reprint: true } : o,
+      );
     source = source.map((o) => {
       const a = ov.amended?.[o.order_number];
       if (!a) return o;
@@ -627,13 +639,38 @@
     }));
 
     const alerts = [];
+    // Offline (FA-14, ADR 0013): Pflicht-Meldung mit Anleitung; Papier statt Warteschlange.
     if (!online)
       alerts.push({
         kind: 'offline',
         tone: 'error',
-        title: 'Keine Verbindung',
-        text: 'Neue Bestellungen auf Papier aufnehmen. Angezeigt ist der Stand von 19:41. Aktionen sind gesperrt, bis die Verbindung wieder steht.',
+        title: 'Keine Verbindung seit 19:41',
+        text: 'Angezeigt ist der Stand von 19:41. Jetzt auf Papier weiterarbeiten:',
+        steps: [
+          'Neue Bestellungen auf Papier aufnehmen. Sie werden später nicht nachgetragen.',
+          'Die KI nimmt gerade nichts an: Solange dieses Tablet offline ist, sagt sie Anrufern freundlich ab.',
+          'Was jetzt abgeholt oder geliefert wird, auf dem Bon abhaken und nach der Rückkehr hier nachtragen.',
+          'Druckt ein Bon nicht, bekommt die Küche einen handgeschriebenen Zettel; der Bon kommt nach.',
+        ],
+        gap: 'Automatische KI-Pause bei nicht erreichbarem Gerät fehlt im Backend (FA-14 1a, ADR 0013).',
       });
+    // Wieder verbunden: Dauer, KI wieder an, Nachtragen, nachgedruckte Bons (bis „Alles nachgetragen“).
+    if (back && !ov.recovered) {
+      alerts.push({
+        kind: 'reconnected',
+        tone: 'info',
+        title: `Wieder verbunden seit ${clock(OUTAGE.to)} · ${Math.round((OUTAGE.to - OUTAGE.from) / 60)} Min offline`,
+        text: 'Die KI nimmt wieder an. Was während des Ausfalls abgeholt oder geliefert wurde, jetzt nachtragen: beim Abhaken fragt fluvo nach der Uhrzeit. Papier-Bestellungen bleiben auf Papier.',
+        action: { act: 'recovered', label: 'Alles nachgetragen' },
+      });
+      alerts.push({
+        kind: 'reprint',
+        tone: 'warning',
+        title: 'Bon 0418 wird jetzt nachgedruckt',
+        text: 'Er konnte während des Ausfalls nicht drucken. Die Küche hat dafür schon einen handgeschriebenen Zettel: nicht doppelt kochen.',
+        gap: 'Nachdruck nach der Rückkehr hängt am Druckweg (AP-002, Q8).',
+      });
+    }
     for (const o of open.filter((x) => x.needsAck)) {
       if (o.printedWithoutAck)
         alerts.push({
@@ -665,8 +702,14 @@
     };
 
     for (const o of open) o.history = historyOf(o, now);
+    // Uhrzeiten für „während des Ausfalls übergeben“ (5-Minuten-Raster im Ausfall)
+    const outageTimes = [];
+    for (let at = OUTAGE.from + 4 * 60; at < OUTAGE.to; at += 5 * 60)
+      outageTimes.push({ at, label: clock(at) });
     return {
       state: s,
+      recovery: back && !ov.recovered,
+      outage: back ? { fromLabel: clock(OUTAGE.from), toLabel: clock(OUTAGE.to), times: outageTimes } : null,
       restaurant: 'Pizzeria Beispiel',
       businessDateLabel: 'Fr 16.10.',
       nowLabel: clock(now),

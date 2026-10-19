@@ -41,7 +41,7 @@ Jede Seite entsteht als Scheibe aus dem Design-System „Fokus“ (ADR 0032): Ba
 | 5 | Annahme · Übergeben und nie abgeholt (ohne Geld, ADR 0033) | FA-15 | fertig — [AP-043](AP-043-prototyp-uebergeben-nie-abgeholt.md) |
 | 5a | Annahme · Heute (alle Bestellungen des Tages) | FA-06, FA-16 | fertig — [AP-044](AP-044-prototyp-heute.md) |
 | ~~6~~ | ~~Annahme · Abschluss je Mitarbeiter~~ | FA-16 | **gestrichen** (Sirat 2026-10-18): ruht mit ADR 0033 |
-| 7 | Annahme · Internet fällt aus | FA-14, ADR 0013 | offen |
+| 7 | Annahme · Internet fällt aus | FA-14, ADR 0013 | fertig — [AP-045](AP-045-prototyp-internet-faellt-aus.md) |
 | 8 | Inhaber · Tagesabschluss | FA-16 | offen |
 | 9 | Inhaber · Speisekarte pflegen | FA-12 | offen |
 | 10 | Inhaber · Lieferzonen | FA-17 | offen |
