@@ -1,9 +1,11 @@
 import { defineConfig } from 'vitest/config';
+import react from '@vitejs/plugin-react';
 
-// Zwei getrennte Projekte:
-//   unit — schnelle Tests ohne Netz/DB (*.test.ts, aber nicht *.db.test.ts)
-//   db   — Tests gegen echtes PostgreSQL (*.db.test.ts), nur ueber `pnpm test:db`
-// `pnpm test` laeuft nur das unit-Projekt und schliesst DB-Tests aus.
+// Drei getrennte Projekte:
+//   unit      — schnelle Tests ohne Netz/DB (*.test.ts, aber nicht *.db.test.ts)
+//   db        — Tests gegen echtes PostgreSQL (*.db.test.ts), nur ueber `pnpm test:db`
+//   web-staff — Komponententests der Oberflaeche (*.test.tsx) in jsdom mit React-Plugin
+// `pnpm test` laeuft unit und web-staff (beide ohne DB), `pnpm test:db` nur db.
 export default defineConfig({
   test: {
     projects: [
@@ -26,6 +28,18 @@ export default defineConfig({
           // Vor dem ersten DB-Test die DB frisch aufbauen und die Migrationen als fluvo_migrator
           // anwenden.
           globalSetup: ['packages/db/test/global-setup.db.ts'],
+        },
+      },
+      {
+        // Das React-Plugin uebersetzt JSX/TSX fuer die Komponententests.
+        plugins: [react()],
+        test: {
+          name: 'web-staff',
+          environment: 'jsdom',
+          include: ['apps/web-staff/**/*.test.tsx'],
+          exclude: ['**/node_modules/**', '**/dist/**', '**/__fixtures__/**'],
+          // Nach jedem Test den jsdom-Baum leeren (kein @testing-library/jest-dom, Sirat 2026-10-19).
+          setupFiles: ['apps/web-staff/test/setup.ts'],
         },
       },
     ],

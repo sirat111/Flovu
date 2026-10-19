@@ -7,10 +7,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "vitest run --project unit",
+    "test": "vitest run --project unit --project web-staff",
     "test:coverage": "vitest run --project unit --coverage",
     "test:db": "vitest run --project db",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit",
     "lint": "eslint .",
     "depcruise": "depcruise apps packages tools/osm-streets --config .dependency-cruiser.cjs --exclude __fixtures__",
     "format": "prettier --write .",
@@ -26,13 +26,19 @@
   "devDependencies": {
     "@fluvo/core": "workspace:*",
     "@types/node": "^24.13.6",
+    "@vitejs/plugin-react": "^5.2.0",
     "@vitest/coverage-v8": "^5.0.3",
     "dependency-cruiser": "^18.4.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "10.12.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "jsdom": "^30.1.3",
     "prettier": "^3.9.9",
     "typescript": "^6.0.3",
     "typescript-eslint": "8.71.1",
+    "vite": "^7.3.6",
     "vitest": "^5.0.1"
   }
 }

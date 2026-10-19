@@ -9,6 +9,20 @@
 const MODULE = '^packages/modules/(?:__fixtures__/)?([^/]+)/';
 const SAME_MODULE = '^packages/modules/(?:__fixtures__/)?$1/';
 
+// Oberflaechen-Apps (apps/*, ausser apps/api): nur @fluvo/schemas, npm-Pakete und Node-Builtins.
+// Die Backend-App apps/api ist ausgenommen (negatives Lookahead). Wie bei MODULE laesst das Muster
+// den Zwischenschritt `__fixtures__/` zu, damit `apps/web-staff/test/module-boundary.test.ts` die
+// Regel an absichtlich verbotenen Importen nachweist; `pnpm depcruise` schliesst `__fixtures__` aus.
+const SURFACE_APP = '^apps/(?!api(?:/|$))([^/]+)/(?:__fixtures__/)?';
+const SAME_SURFACE_APP = '^apps/$1/';
+// Browser-Code einer Oberflaechen-App (alles unter src/, auch in einem Fixture-Unterordner). Zwei
+// einfache Muster statt einer optionalen Gruppe mit Wiederholung, die dependency-cruiser als
+// unsicheren regulaeren Ausdruck ablehnt.
+const SURFACE_APP_SRC = [
+  '^apps/(?!api(?:/|$))[^/]+/src/',
+  '^apps/(?!api(?:/|$))[^/]+/__fixtures__/[^/]+/src/',
+];
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -30,6 +44,26 @@ module.exports = {
         dependencyTypesNot: ['core'],
         pathNot: [SAME_MODULE, '^packages/(?:core|schemas|db)/', '(?:^|/)node_modules/'],
       },
+    },
+    {
+      name: 'app-allowed-deps',
+      comment:
+        'Oberflaechen-Apps (apps/*, ausser apps/api) duerfen nur @fluvo/schemas (Zod/Typen), npm-Pakete und Node-Builtins importieren — nie @fluvo/core oder @fluvo/db (die pg hereinziehen, ADR 0020) und kein anderes Repo-Paket. Backend bleibt apps/api. Regel 2 sinngemaess fuer Apps (ADR 0034).',
+      severity: 'error',
+      from: { path: SURFACE_APP },
+      to: {
+        dependencyTypesNot: ['core'],
+        // Erlaubt: eigene App-Dateien, @fluvo/schemas sowie npm-Pakete/Node-Builtins.
+        pathNot: [SAME_SURFACE_APP, '^packages/schemas/', '(?:^|/)node_modules/'],
+      },
+    },
+    {
+      name: 'app-src-no-node-builtins',
+      comment:
+        'Browser-Code einer Oberflaechen-App (src/) darf keine Node-Builtins importieren — dort laeuft kein Node, ein solcher Import waere Server-Code im Browser. Ausgenommen sind Testdateien (*.test.ts/x, auch unter src/) und alles ausserhalb von src/ wie vite.config.ts (ADR 0034).',
+      severity: 'error',
+      from: { path: SURFACE_APP_SRC, pathNot: '\\.test\\.tsx?$' },
+      to: { dependencyTypes: ['core'] },
     },
     {
       name: 'core-allowed-deps',
@@ -100,7 +134,7 @@ module.exports = {
     enhancedResolveOptions: {
       exportsFields: ['exports'],
       conditionNames: ['import', 'require', 'node', 'default', 'types'],
-      extensions: ['.ts', '.js', '.mjs', '.cjs', '.json'],
+      extensions: ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json'],
       mainFields: ['main', 'types', 'typings'],
     },
     skipAnalysisNotInRules: true,
