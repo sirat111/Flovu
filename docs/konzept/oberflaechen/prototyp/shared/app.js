@@ -49,9 +49,18 @@
     start(render) {
       const root = document.getElementById('app');
       const state = window.fluvoState();
-      const ov = { acked: [], ended: {}, minutes: {} };
+      // Geänderte Bestellungen kommen von der Seite „Ändern“ (Prototyp: sessionStorage, AP-042).
+      let amended = {};
+      try {
+        amended = JSON.parse(sessionStorage.getItem('fluvo-amended') ?? '{}') ?? {};
+      } catch {
+        amended = {};
+      }
+      const ov = { acked: [], ended: {}, minutes: {}, reasons: {}, amended };
       // picked: von Hand gewaehlt (fuer Varianten, die nur dann aufklappen); erneuter Tipp klappt zu.
-      const ui = { selected: null, picked: false, toast: null, timePick: null };
+      // cancel: { no, reason, note } solange das Blatt „Stornieren“ offen ist (FA-11).
+      const ui = { selected: null, picked: false, toast: null, timePick: null, cancel: null };
+      const MAX_CANCEL_NOTE = 200; // MAX_END_REASON_NOTE_LENGTH
       // Feste Live-Region ausserhalb von #app, damit Ansagen beim Neuzeichnen nicht verloren gehen.
       const live = document.createElement('div');
       live.setAttribute('aria-live', 'polite');
@@ -89,6 +98,14 @@
 
       // Zeitwahl der Jetzt-Leiste schließt mit Escape; der Fokus geht zurück auf die Uhrzeit.
       root.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && ui.cancel) {
+          e.stopPropagation();
+          const no = ui.cancel.no;
+          ui.cancel = null;
+          paint();
+          root.querySelector(`[data-focus-key="cancel-${no}"]`)?.focus();
+          return;
+        }
         if (e.key !== 'Escape' || !ui.timePick) return;
         ui.timePick = null;
         paint();
@@ -126,6 +143,42 @@
         }
         const { act, no, key } = el.dataset;
         const v = view();
+        // ---------- Blatt „Stornieren“ ----------
+        if (act === 'creason') {
+          ui.cancel.reason = el.dataset.reason;
+          paint();
+          live.textContent = `Grund: ${el.textContent.trim()}`;
+          return;
+        }
+        if (act === 'cback') {
+          const back = ui.cancel.no;
+          ui.cancel = null;
+          paint();
+          root.querySelector(`[data-focus-key="cancel-${back}"]`)?.focus();
+          return;
+        }
+        if (act === 'cconfirm') {
+          const c = ui.cancel;
+          const o = v.open.find((x) => x.order_number === c.no);
+          if (!c.reason) {
+            live.textContent = 'Erst einen Grund wählen.';
+            root.querySelector('[data-act="creason"]')?.focus();
+            return;
+          }
+          if (o?.blocked) {
+            toast(o.blocked);
+            paint();
+            return;
+          }
+          ov.ended[c.no] = 'cancelled';
+          ov.reasons[c.no] = window.fluvoData.CANCEL_REASONS.find((r) => r.key === c.reason).label;
+          ui.cancel = null;
+          ui.picked = false;
+          toast(`Bestellung ${c.no} storniert. Der Küche Bescheid sagen.`);
+          paint();
+          (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot summary'))?.focus();
+          return;
+        }
         const o = v.open.find((x) => x.order_number === no);
         if (act === 'select') {
           ui.picked = !(ui.picked && ui.selected === no);
@@ -158,15 +211,42 @@
             toast(
               '„Nie abgeholt“ fragt als Nächstes den Pflichtgrund ab (nicht Teil dieses Screens).',
             );
-          else if (key === 'cancel')
-            toast('Stornieren fragt als Nächstes den Pflichtgrund ab (nicht Teil dieses Screens).');
-          else if (key === 'amend')
-            toast('Ändern öffnet die Bestellung in der Eingabe (nicht Teil dieses Screens).');
+          else if (key === 'cancel') {
+            ui.cancel = { no, reason: null, note: '' };
+            ui.picked = true;
+            paint();
+            root.querySelector('[data-act="creason"]')?.focus();
+            return;
+          } else if (key === 'amend') {
+            // Ändern öffnet die Bestellung in der Eingabe von Hand (AP-042).
+            const chrome =
+              new URLSearchParams(location.search).get('chrome') === '0' ? '&chrome=0' : '';
+            location.href = `../annahme-bestellung/index.html?amend=${no}${chrome}`;
+            return;
+          }
         }
         paint();
       });
 
+      // Freitext beim Storno: nur mitschreiben, nicht neu zeichnen (Cursor und Tastatur bleiben).
+      root.addEventListener('input', (e) => {
+        if (e.target.id !== 'cancel-note' || !ui.cancel) return;
+        ui.cancel.note = e.target.value;
+        const n = root.querySelector('#cancel-note-count');
+        if (n) n.textContent = `${e.target.value.length} von ${MAX_CANCEL_NOTE} Zeichen`;
+      });
+
       paint();
+      // Rückkehr von „Ändern“: kurze Meldung (Prototyp: ?msg=…).
+      const msg = new URLSearchParams(location.search).get('msg');
+      if (msg) {
+        toast(msg);
+        paint();
+        // Nach dem Neuladen nicht noch einmal melden.
+        const clean = new URLSearchParams(location.search);
+        clean.delete('msg');
+        history.replaceState(null, '', `${location.pathname}${clean.size ? `?${clean}` : ''}`);
+      }
     },
   };
 

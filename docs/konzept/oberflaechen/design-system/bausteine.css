@@ -1264,6 +1264,17 @@ body {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+/* Schmal: lange Knöpfe („Geänderten Bon drucken“) brechen um und nehmen die volle Breite, statt die Seite
+   zu sprengen (AP-042, von Sirat übernommen 2026-10-19) */
+@media (max-width: 640px) {
+  .done__acts {
+    width: 100%;
+  }
+  .done__acts .btn {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+}
 .cart__what .cart__off {
   color: var(--color-error);
   font-weight: var(--weight-semibold);

@@ -50,11 +50,29 @@
     ['mindest', '2 · unter Mindestwert'],
     ['abgelehnt', '2 · Server lehnt ab'],
     ['angelegt', '2 · angelegt'],
+    ['aendern', 'Ändern · geladen'],
+    ['aendernmindest', 'Ändern · unter Mindestwert'],
+    ['aendernadresse', 'Ändern · Adresse'],
+    ['aendernwechsel', 'Ändern · zu Lieferung'],
+    ['aenderndruck', 'Ändern · Fahrer-Bon?'],
+    ['aendernbon', 'Ändern · gespeichert'],
+    ['aendernabgelehnt', 'Ändern · nicht mehr offen'],
   ];
   const params = new URLSearchParams(location.search);
   const preset = window.fluvoStates.some(([k]) => k === params.get('state'))
     ? params.get('state')
     : 'start';
+  // Ändern (AP-042, FA-11): ?amend=0414 aus der Übersicht oder ein Ändern-Zustand der Explorations-Leiste.
+  const AMEND_PRESET = {
+    aendern: '0414',
+    aendernmindest: '0414',
+    aenderndruck: '0414',
+    aendernabgelehnt: '0414',
+    aendernadresse: '0414',
+    aendernwechsel: '0417',
+    aendernbon: '0417',
+  };
+  const AMEND = params.get('amend') ?? AMEND_PRESET[preset] ?? null;
 
   const TYPES = [
     { key: 'delivery', label: 'Lieferung', icon: 'delivery', next: 'Kunde und Adresse' },
@@ -156,6 +174,7 @@
   // Im Produkt hält die App sie im Speicher bzw. offline in IndexedDB.
   const DRAFTS_KEY = 'fluvo-drafts';
   const keepDrafts = () => {
+    if (AMEND) return;
     const open = S.drafts.filter(
       (d) => d.status === 'open' && (d.lines.length || d.cust.phone.trim() || d.cust.name.trim()),
     );
@@ -232,6 +251,83 @@
     addLine(d, 'i41', '', { note: 'ohne Zwiebeln' });
     addLine(d, 'i52', '', { qty: 2 });
   };
+
+  // ---------- Ändern: offene Bestellung in den Zettel laden ----------
+  // amendOrder ändert Positionen und Bestellart (beim Wechsel zu Lieferung mit Adresse). Kontakt, eine
+  // reine Adressänderung, Notiz und Zeit kann es nicht: die stehen nur zum Lesen da (Backend fehlt).
+  // Die Bestellung bleibt in ihrem Status; der Server legt eine neue Fassung an (ADR 0022).
+  const placeOfPostal = (pc) => M.places.find((p) => p.postal_code === pc)?.id ?? '';
+  const lineKey = (l) =>
+    [l.itemId, l.variant, [...l.options].sort().join('+'), [...l.without].sort().join('+'), l.note, l.qty].join('|');
+  const amendSig = (d) =>
+    `${d.type}#${d.lines.map(lineKey).sort().join(';')}#${d.type === 'delivery' ? addrOf(d) : ''}`;
+  // Wechsel zu Lieferung braucht eine Adresse (AmendToDelivery); sonst genügt Schritt 1.
+  const needsAddress = (d) => Boolean(d.amend) && d.type === 'delivery' && d.amend.origType !== 'delivery';
+  // Adresse ändern (Sirat 2026-10-19, FA-11 3d): bei jeder Lieferung gibt es Schritt 2 „Adresse“. Eine
+  // reine Adressänderung nimmt amendOrder noch nicht an (Backend fehlt); der Server rechnet dann Zone,
+  // Liefergebühr und Mindestbestellwert neu.
+  const addressStep = (d) => Boolean(d.amend) && d.type === 'delivery';
+  const addrOf = (d) => [d.cust.street.trim(), d.cust.house.trim(), d.cust.place, d.cust.floor.trim()].join('|');
+  const addrLabel = (d) =>
+    `${d.cust.street.trim()} ${d.cust.house.trim()}, ${M.placeById(d.cust.place)?.name ?? ''}${d.cust.floor.trim() ? ` · ${d.cust.floor.trim()}` : ''}`;
+  const addressChanged = (d) =>
+    d.type === 'delivery' && d.amend.origType === 'delivery' && addrOf(d) !== d.amend.origAddr;
+  if (AMEND) {
+    const o = window.fluvoData.getView('normal').open.find((x) => x.order_number === AMEND) ?? null;
+    const d = newDraft(o ? o.order_type : 'delivery');
+    if (o) {
+      for (const i of o.items) {
+        const id = `i${i.item_number}`;
+        const it = itemById(id);
+        if (!it) continue;
+        addLine(d, id, i.variant_name_snapshot ?? '', {
+          options: i.options_snapshot
+            .map((x) => it.options.find((op) => op.name === x.name)?.id)
+            .filter(Boolean),
+          note: i.note ?? '',
+          qty: i.quantity,
+        });
+      }
+      const c = o.customer ?? {};
+      Object.assign(d.cust, {
+        phone: c.contact_phone ? window.fluvoPhone(c.contact_phone) : '',
+        name: c.contact_name ?? '',
+        street: c.street ?? '',
+        house: c.house_number ?? '',
+        place: c.postal_code ? placeOfPostal(c.postal_code) : '',
+        floor: c.floor ?? '',
+        note: c.note ?? '',
+      });
+    }
+    // printed: Bon schon gedruckt (quittiert oder von Hand); eine unquittierte KI-Bestellung druckt erst
+    // beim Quittieren, dann schon mit der neuen Fassung.
+    d.amend = {
+      no: AMEND,
+      origType: o ? o.order_type : 'delivery',
+      origTotal: o ? o.total_cents : 0,
+      printed: o ? !o.needsAck : false,
+      status: o ? 'open' : 'rejected',
+      newTotal: null,
+      warning: false,
+      reprint: null,
+    };
+    d.amend.origAddr = addrOf(d);
+    d.amend.origAddrLabel = addrLabel(d);
+    d.amend.base = amendSig(d);
+    if (preset === 'aendernmindest') d.lines = d.lines.filter((l) => l.itemId !== 'i14');
+    if (['aenderndruck', 'aendernabgelehnt'].includes(preset)) addLine(d, 'i52', '');
+    if (preset === 'aendernbon') addLine(d, 'i23', 'klein');
+    if (preset === 'aendernadresse') {
+      d.step = 'customer';
+      Object.assign(d.cust, { street: 'Probestraße', house: '15', place: '99901:Beispielstadt-Nord', floor: '' });
+    }
+    if (preset === 'aendernwechsel') {
+      d.type = 'delivery';
+      d.step = 'customer';
+    }
+    S.drafts = [d];
+    S.active = d.id;
+  }
 
   if (preset === 'suche') first.q = '23';
   if (['zettel', 'offline', 'ki', 'zwei'].includes(preset)) fillTicket(first);
@@ -423,7 +519,7 @@
   // Die fette Summenzeile ist selbst der Weg zur Preisänderung (Sirat 2026-10-18): antippen öffnet
   // „Gesamtpreis ändern“. Der Stift zeigt, dass sie antippbar ist.
   const totalRow = (d, label, cents) =>
-    d.lines.length
+    d.lines.length && !d.amend
       ? `<button type="button" class="sum__tap" data-act="total-open" data-focus-key="total-open"><span class="total">${label}</span><span class="total sum__amount">${M.euro(cents)}${I('pencil')}</span><span class="visually-hidden">, Gesamtpreis ändern</span></button>`
       : `<span class="total">${label}</span><span class="total">${M.euro(cents)}</span>`;
   const changedHint = (d) =>
@@ -534,6 +630,11 @@
 
   const header = () => {
     const full = S.drafts.length >= MAX_DRAFTS;
+    if (D().amend)
+      return `
+      <button type="button" class="btn top__back" data-act="overview" data-focus-key="overview">${I('chevron', 'icon icon--back')}<span class="top__label">Übersicht</span></button>
+      <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
+      <h1 class="top__title">${I('pencil')}Bestellung ${esc(D().amend.no)} ändern</h1>`;
     return `
       <button type="button" class="btn top__back" data-act="overview" data-focus-key="overview">${I('chevron', 'icon icon--back')}<span class="top__label">Übersicht</span></button>
       <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
@@ -563,6 +664,10 @@
       out.push(
         `<div class="note note--warning" role="status">${I('alert')}<div><b>Annahmestopp: ${S.stop === 'all' ? 'gar nichts mehr' : 'keine Lieferung mehr'}</b><span>${S.stop === 'all' ? 'Die KI sagt ab. Von Hand geht es trotzdem, wird aber protokolliert.' : 'Abholung und Mitnehmen laufen normal. Lieferung von Hand geht trotzdem, wird aber protokolliert.'} ${gapTag('Annahmestopp und das protokollierte Übersteuern fehlen im Backend (FA-23, FA-05 1d).')}</span></div></div>`,
       );
+    if (D().amend?.status === 'rejected')
+      out.push(
+        `<div class="note note--error" role="alert">${I('error')}<div><b>Nicht gespeichert: Bestellung ${esc(D().amend.no)} ist nicht mehr offen</b><span>Inzwischen geliefert, abgeholt oder storniert. Es wurde nichts geändert.</span></div><div class="note__acts"><button type="button" class="btn" data-act="discard" data-focus-key="rejected-back">Zur Übersicht</button></div></div>`,
+      );
     // createOrder nennt nur den Code, nicht den Artikel; die Seite liest die Karte neu und markiert ihn.
     if (D().serverError === 'item_unavailable')
       out.push(
@@ -577,15 +682,19 @@
         // Ohne Symbol: das steht schon im Reiter der Eingabe, und so passen Bestellart und Schritte in eine Zeile.
         `<button type="button" class="btn" data-act="type" data-type="${t.key}" data-focus-key="type-${t.key}" aria-pressed="${D().type === t.key}">${t.label}</button>`,
     ).join('')}</div>
-    <div class="seg seg--steps" role="tablist" aria-label="Schritte">${[
+    ${
+      D().amend && !addressStep(D())
+        ? ''
+        : `<div class="seg seg--steps" role="tablist" aria-label="Schritte">${[
       ['items', '1', 'Artikel'],
-      ['customer', '2', type().next],
+      ['customer', '2', D().amend ? 'Adresse' : type().next],
     ]
       .map(
         ([k, n, l]) =>
           `<button type="button" class="btn" role="tab" id="tab-${k}" aria-controls="panel-${k}" aria-selected="${D().step === k}" tabindex="${D().step === k ? 0 : -1}" data-act="step" data-step="${k}" data-focus-key="tab-${k}"><span class="step__no">${n}</span> ${esc(l)}</button>`,
       )
-      .join('')}</div>`;
+      .join('')}</div>`
+    }`;
 
   // Ein Knopf je Größe; der sichtbare Text steht zusammenhängend im zugänglichen Namen (WCAG 2.5.3).
   const addButton = (it, v) => `
@@ -716,7 +825,77 @@
       <h2 id="ticket-title" tabindex="-1">Bestellzettel</h2>
       <span class="ticket__meta">${type().label} · ${articles(totals().count)}</span>`;
 
+  // ---------- Ändern: Zettel-Fuß, Speichern, Kunde nur zum Lesen ----------
+  const amendBlock = (d) => {
+    if (!S.online)
+      return 'Offline: Änderung erst mit Verbindung speichern; bis dahin den Zettel in der Küche von Hand ergänzen.';
+    if (d.amend.status === 'rejected') return 'Nicht mehr offen: nichts zu speichern.';
+    if (!d.lines.length) return 'Keine Position mehr. Ganz absagen über „Stornieren“ in der Übersicht.';
+    const off = d.lines.find((l) => !itemById(l.itemId).available);
+    if (off) return `${itemById(off.itemId).name} ist inzwischen aus. Entfernen oder ersetzen.`;
+    if (d.type === 'delivery' && terms(d).state === 'outside') return 'Außerhalb des Liefergebiets.';
+    if (addressStep(d) && (!d.cust.street.trim() || !d.cust.house.trim() || !d.cust.place))
+      return 'Für die Lieferung fehlt noch die Adresse (Straße, Hausnummer, Ort).';
+    if (amendSig(d) === d.amend.base) return 'Noch nichts geändert.';
+    return null;
+  };
+  const belowMin = (d) => {
+    const t = terms(d);
+    return d.type === 'delivery' && t.state === 'zone' && totals(d).subtotal < t.zone.min ? t.zone : null;
+  };
+  const amendSum = (d) => {
+    const { subtotal } = totals(d);
+    const t = terms(d);
+    const fee = feeOf(d);
+    const zone = d.type === 'delivery' && t.state === 'zone';
+    const z = belowMin(d);
+    return `
+      ${zone ? `<span>Warenwert</span><span>${M.euro(subtotal)}</span><span>Liefergebühr ${t.zone.name}</span><span>${M.euro(fee)}</span>` : ''}
+      <span class="total">Neue Summe</span><span class="total">${M.euro(subtotal + fee)}</span>
+      <span class="sum__hint">Bisher ${M.euro(d.amend.origTotal)} · der Server rechnet beim Speichern neu.</span>
+      ${z ? `<span class="sum__hint warn-note">Unter dem Mindestbestellwert von ${M.euro(z.min)}. Speichern geht trotzdem (Änderung).</span>` : ''}`;
+  };
+  const saveButton = (d) => {
+    const why = amendBlock(d);
+    return `${why ? `<p class="blocked" id="create-why">${esc(why)}</p>` : ''}
+      <button type="button" class="btn btn--primary btn--big ticket__create" data-act="create" data-focus-key="create"${why ? ' aria-disabled="true" aria-describedby="create-why"' : ''}>${I('check')}<span>Änderung speichern</span></button>`;
+  };
+  // Kontakt ändert amendOrder nicht: zum Lesen, damit man die richtige Bestellung vor sich hat. Die
+  // Adresse steht mit „Ändern“ da (Schritt 2), sobald es eine Lieferung ist.
+  const amendWho = (d) => {
+    const place = M.placeById(d.cust.place)?.name;
+    const addr =
+      d.type === 'delivery' && d.cust.street
+        ? `${d.cust.street} ${d.cust.house}${place ? `, ${place}` : ''}${d.cust.floor.trim() ? ` · ${d.cust.floor.trim()}` : ''}`
+        : '';
+    return `
+      <div class="who ticket__who">
+        ${d.cust.name ? `<p>${I('user')}<span>${esc(d.cust.name)}</span></p>` : ''}
+        ${d.cust.phone ? `<p>${I('phone')}<span>${esc(d.cust.phone)}</span></p>` : ''}
+        ${addr ? `<p class="who__addr">${I('pin')}<span>${esc(addr)}${addressChanged(d) ? ' <b class="who__new">neu</b>' : ''}</span>${d.step === 'items' ? '<button type="button" class="btn" data-act="step" data-step="customer" data-focus-key="addr-edit">Ändern<span class="visually-hidden">: Adresse</span></button>' : ''}</p>` : ''}
+        <p class="form__hint">Kontakt hier nur zum Lesen. ${gapTag('amendOrder ändert Positionen und Bestellart; Kontakt, Notiz und Zeit fehlen (FA-11 T14).')}</p>
+      </div>`;
+  };
+  const amendTicket = (d) => {
+    const lines = d.lines.length
+      ? `<ul class="cart" aria-label="Positionen">${d.lines.map(cartLine).join('')}</ul>${d.step === 'items' ? '<p class="cart__hint">Position antippen für Extras und Notiz.</p>' : ''}`
+      : '<p class="ticket__empty">Keine Position mehr. Ganz absagen über „Stornieren“ in der Übersicht.</p>';
+    const next =
+      needsAddress(d) && d.step === 'items'
+        ? '<button type="button" class="btn btn--primary btn--big ticket__next" data-act="step" data-step="customer" data-focus-key="next"><span>Weiter<span class="next__more">: Adresse</span></span></button>'
+        : saveButton(d);
+    return `
+      ${amendWho(d)}
+      ${lines}
+      <div class="ticket__foot">
+        <div class="sum">${amendSum(d)}</div>
+        ${next}
+        <button type="button" class="btn btn--big ticket__cancel" data-act="cancel" data-focus-key="cancel">Abbrechen</button>
+      </div>`;
+  };
+
   const ticket = () => {
+    if (D().amend) return amendTicket(D());
     const { subtotal } = totals();
     const delivery = D().type === 'delivery';
     if (D().step === 'customer')
@@ -752,12 +931,24 @@
   // Handy: der Zettel steht unter der Liste, diese Leiste hält Stand und Weiter sichtbar.
   const bar = () => {
     const { count, subtotal } = totals();
+    if (D().amend) {
+      const d = D();
+      const why = amendBlock(d);
+      return `
+      <button type="button" class="btn mbar__ticket" data-act="toticket" data-focus-key="toticket">${I('note')}<span><span class="visually-hidden">Bestellzettel: </span>${articles(count)} · ${M.euro(subtotal + feeOf(d))}</span></button>
+      ${
+        needsAddress(d) && d.step === 'items'
+          ? '<button type="button" class="btn btn--primary" data-act="step" data-step="customer" data-focus-key="bar-next">Weiter</button>'
+          : `<button type="button" class="btn btn--primary" data-act="create" data-focus-key="bar-create"${why ? ' aria-disabled="true" aria-describedby="create-why"' : ''}>Speichern</button>`
+      }`;
+    }
     return `
       <button type="button" class="btn mbar__ticket" data-act="toticket" data-focus-key="toticket">${I('note')}<span><span class="visually-hidden">Bestellzettel: </span>${articles(count)} · ${M.euro(D().total ? D().total.cents : subtotal)}</span></button>
       ${D().step === 'items' ? '<button type="button" class="btn btn--primary" data-act="step" data-step="customer" data-focus-key="bar-next">Weiter</button>' : ''}`;
   };
   const barCustomer = () => {
     const d = D();
+    if (d.amend) return bar();
     const why = blockReason(d);
     const sum = d.total ? d.total.cents : d.type === 'delivery' ? listTotal(d) : totals(d).subtotal;
     return `
@@ -810,6 +1001,38 @@
       </section>
       <section class="form__group" aria-labelledby="g-adresse">
         <h2 class="form__title" id="g-adresse">Adresse</h2>
+        ${addressFields(d)}
+      </section>
+      <section class="form__group" aria-labelledby="g-zeit">
+        <h2 class="form__title" id="g-zeit">Lieferzeit</h2>
+        <div id="c-time"></div>
+      </section>
+      <section class="form__group" aria-labelledby="g-merken">
+        <h2 class="form__title" id="g-merken">Adresse merken?</h2>
+        <div id="c-remember"></div>
+      </section>
+      <section class="form__group">
+        <label class="form__title" for="f-note">Notiz für Küche und Fahrer <span class="field__opt">· freiwillig</span></label>
+        <textarea class="field__input field__input--area" id="f-note" data-field="note" maxlength="500" rows="2" placeholder="z. B. beim Nachbarn klingeln">${esc(d.cust.note)}</textarea>
+      </section>
+    </div>`;
+
+  // Wechsel zu Lieferung beim Ändern: nur die Adresse (AmendToDelivery.delivery_address).
+  const amendAddressForm = (d) => `
+    <div class="form">
+      <section class="form__group" aria-labelledby="g-adresse">
+        <h2 class="form__title" id="g-adresse" tabindex="-1">${needsAddress(d) ? 'Adresse für die Lieferung' : 'Adresse ändern'}</h2>
+        <p class="form__hint">${
+          needsAddress(d)
+            ? `Bisher ${esc(typeOf(d.amend.origType).label)}. Der Server prüft Liefergebiet und rechnet die Liefergebühr dazu.`
+            : `Der Server prüft das Liefergebiet neu und rechnet Liefergebühr und Mindestbestellwert neu. ${gapTag('Reine Adressänderung fehlt im Backend: amendOrder nimmt delivery_address nur beim Wechsel zu Lieferung (FA-11 3d, T14).')}`
+        }</p>
+        ${addressFields(d)}
+      </section>
+    </div>`;
+
+  // Straße mit Vorschlägen, Hausnummer, Ort, Stockwerk, Liefergebiet: gleich für Neuanlage und Ändern.
+  const addressFields = (d) => `
         <div class="form__row form__row--street">
           <div class="field field--combo">
             <label class="field__label" for="f-street">Straße</label>
@@ -838,21 +1061,7 @@
           ${field(d, 'floor', 'Stockwerk', { optional: true })}
         </div>
         <div id="c-other"></div>
-        <div id="c-zone" aria-live="polite"></div>
-      </section>
-      <section class="form__group" aria-labelledby="g-zeit">
-        <h2 class="form__title" id="g-zeit">Lieferzeit</h2>
-        <div id="c-time"></div>
-      </section>
-      <section class="form__group" aria-labelledby="g-merken">
-        <h2 class="form__title" id="g-merken">Adresse merken?</h2>
-        <div id="c-remember"></div>
-      </section>
-      <section class="form__group">
-        <label class="form__title" for="f-note">Notiz für Küche und Fahrer <span class="field__opt">· freiwillig</span></label>
-        <textarea class="field__input field__input--area" id="f-note" data-field="note" maxlength="500" rows="2" placeholder="z. B. beim Nachbarn klingeln">${esc(d.cust.note)}</textarea>
-      </section>
-    </div>`;
+        <div id="c-zone" aria-live="polite"></div>`;
 
   // ---------- Schritt 2 Abholung und Mitnehmen: Kunde ----------
   // Mitnehmen sieht aus wie Abholung (Sirat 2026-10-18); fluvo kassiert vorerst nichts, bezahlt wird
@@ -895,6 +1104,8 @@
         <div class="zone__acts"><button type="button" class="btn" data-act="topickup" data-focus-key="topickup">Zu Abholung wechseln</button><button type="button" class="btn" data-act="gap" data-gap="outside" data-focus-key="gap-outside">Trotzdem liefern ${gapTag(GAPS.outside)}</button></div></div></div>`;
     const z = t.zone;
     const short = z.min - totals(d).subtotal;
+    if (short > 0 && d.amend)
+      return `<div class="zone zone--short">${I('alert')}<div><b>${z.name} · noch ${M.euro(short)} bis zum Mindestbestellwert ${M.euro(z.min)}</b><span>Bei einer Änderung wird nur gewarnt; speichern geht trotzdem.</span></div></div>`;
     if (short > 0)
       return `<div class="zone zone--short">${I('alert')}<div><b>${z.name} · noch ${M.euro(short)} bis zum Mindestbestellwert ${M.euro(z.min)}</b><span>Liefergebühr ${M.euro(z.fee)}, gezählt wird der Warenwert ohne Gebühr.</span>
         <div class="zone__acts"><button type="button" class="btn" data-act="moreitems" data-focus-key="moreitems">Artikel ergänzen</button><button type="button" class="btn" data-act="gap" data-gap="minimum" data-focus-key="gap-minimum">Trotzdem anlegen ${gapTag(GAPS.minimum)}</button></div></div></div>`;
@@ -932,9 +1143,10 @@
 
   const partCache = new Map();
   const setPart = (id, html) => {
-    if (partCache.get(id) === html) return;
+    const el = $(id);
+    if (!el || partCache.get(id) === html) return;
     partCache.set(id, html);
-    $(id).innerHTML = html;
+    el.innerHTML = html;
   };
   const updateCustomer = (d) => {
     setPart('c-zone', zoneBox(d));
@@ -976,8 +1188,10 @@
     // Wert getrennt setzen: das Feld wird nicht bei jedem Tastendruck neu gebaut.
     const other = $('f-otherPlace');
     if (other && document.activeElement !== other) other.value = d.cust.otherPlace;
-    for (const k of ['name', 'street', 'house', 'place'])
-      $(`err-${k}`).textContent = empty.includes(k) ? EMPTY_TEXT[k][1] : '';
+    for (const k of ['name', 'street', 'house', 'place']) {
+      const err = $(`err-${k}`);
+      if (err) err.textContent = empty.includes(k) ? EMPTY_TEXT[k][1] : '';
+    }
   };
 
   const doneView = (d) => {
@@ -1016,13 +1230,80 @@
       </section>`;
   };
 
+  // Nach dem Speichern: geänderter Bon wird angeboten, nicht erzwungen (FA-11 Variante B): drucken
+  // („GEÄNDERT“, bei Lieferung zwei Exemplare) oder den alten Zettel in der Küche von Hand ergänzen.
+  const amendDoneView = (d) => {
+    const a = d.amend;
+    const bonGap = gapTag('Druck des geänderten Bons fehlt (Druck-Modul, Bon-Layout „GEÄNDERT“).');
+    let bon;
+    if (!a.printed)
+      bon = `<p>Der Bon ist noch nicht gedruckt. Er druckt beim Quittieren schon mit der neuen Fassung.</p>
+        <div class="done__acts"><button type="button" class="btn btn--primary btn--big" data-act="afinish" data-msg="Bestellung ${esc(a.no)} geändert." data-focus-key="done">Fertig</button></div>`;
+    else if (a.reprint === 'printed')
+      bon = `<p>Geänderter Bon wird gedruckt, mit „GEÄNDERT“${d.type === 'delivery' ? ', zwei Exemplare: Küche und Fahrer' : ''}. ${bonGap}</p>
+        <div class="done__acts"><button type="button" class="btn btn--primary btn--big" data-act="afinish" data-msg="Bestellung ${esc(a.no)} geändert. Geänderter Bon wird gedruckt." data-focus-key="done">Fertig</button></div>`;
+    else
+      bon = `<p>${a.reprint === 'driver_informed' ? 'Fahrer anders informiert, protokolliert. ' : ''}Der alte Bon liegt in der Küche. Den geänderten Bon drucken oder den alten Zettel von Hand ergänzen. ${bonGap}</p>
+        <div class="done__acts">
+          <button type="button" class="btn btn--primary btn--big" data-act="afinish" data-msg="Bestellung ${esc(a.no)} geändert. Geänderter Bon wird gedruckt." data-focus-key="done">${I('printer')}Geänderten Bon drucken</button>
+          <button type="button" class="btn btn--big" data-act="afinish" data-msg="Bestellung ${esc(a.no)} geändert. Zettel in der Küche von Hand ergänzen." data-focus-key="done-hand">Zettel von Hand ergänzen</button>
+        </div>`;
+    return `
+      <section class="done" aria-labelledby="done-title">
+        <svg class="done__wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>
+        <h2 id="done-title" tabindex="-1">Bestellung ${esc(a.no)} geändert</h2>
+        <p>Neue Fassung gespeichert · ${esc(typeOf(d.type).label)}${addressChanged(d) ? ` an ${esc(`${d.cust.street} ${d.cust.house}`)}, ${esc(M.placeById(d.cust.place)?.name ?? '')}` : ''}${d.type !== a.origType ? ` statt ${esc(typeOf(a.origType).label)}` : ''} · Summe ${M.euro(a.origTotal)} → ${M.euro(a.newTotal)}. Die Bestellung bleibt offen, Person und Uhrzeit stehen im Protokoll.</p>
+        ${a.warning ? `<p class="warn-note">Unter dem Mindestbestellwert; bei einer Änderung erlaubt.</p>` : ''}
+        ${bon}
+      </section>`;
+  };
+
+  // Nicht wegklickbar (FA-11 Runde 64): Betrag einer Lieferung geändert, deren Bon schon gedruckt ist —
+  // der Fahrer kassiert bar nach dem Bon. Die Wahl wird protokolliert (order.reprint_decision).
+  const reprintSheet = () => {
+    const d = D();
+    const a = d.amend;
+    const sum = a.newTotal !== a.origTotal;
+    const addr = addressChanged(d);
+    const title =
+      sum && addr
+        ? 'Betrag und Adresse geändert'
+        : sum
+          ? `Betrag geändert: ${M.euro(a.origTotal)} → ${M.euro(a.newTotal)}`
+          : 'Adresse geändert';
+    const why = [
+      sum ? 'der Fahrer kassiert bar nach dem Bon' : '',
+      addr ? 'auf dem Bon steht noch die alte Adresse' : '',
+    ]
+      .filter(Boolean)
+      .join(', und ');
+    return `
+      <div class="scrim"></div>
+      <aside class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="reprint-text">
+        <div class="sheet__head"><h2 id="sheet-title">${title}</h2></div>
+        ${
+          sum && addr
+            ? `<ul class="reprint__what"><li>Betrag: ${M.euro(a.origTotal)} → ${M.euro(a.newTotal)}</li><li>Adresse: ${esc(a.origAddrLabel)} → ${esc(addrLabel(d))}</li></ul>`
+            : addr
+              ? `<p class="reprint__what">${esc(a.origAddrLabel)} → <b>${esc(addrLabel(d))}</b></p>`
+              : ''
+        }
+        <p id="reprint-text">Der Bon für Bestellung ${esc(a.no)} ist schon gedruckt, ${why}. Fahrer-Bon neu drucken?</p>
+        <p class="form__hint">Die Wahl wird protokolliert. ${gapTag('Kern-Befehl recordReprintDecision ist gebaut, die HTTP-Route fehlt; Druck fehlt.')}</p>
+        <div class="sheet__actions">
+          <button type="button" class="btn btn--primary btn--big" data-act="reprint" data-val="printed" data-focus-key="reprint-print">${I('printer')}Drucken</button>
+          <div class="secondary"><button type="button" class="btn" data-act="reprint" data-val="driver_informed" data-focus-key="reprint-other">Fahrer anders informiert</button></div>
+        </div>
+      </aside>`;
+  };
+
   const confirmSheet = () => `
     <div class="scrim" data-act="keep"></div>
     <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-      <div class="sheet__head"><h2 id="sheet-title">Eingabe verwerfen?</h2></div>
-      <p>${articles(totals().count)} auf dem Zettel gehen verloren. Es wird nichts angelegt und nichts gedruckt.</p>
+      <div class="sheet__head"><h2 id="sheet-title">${D().amend ? 'Änderung verwerfen?' : 'Eingabe verwerfen?'}</h2></div>
+      <p>${D().amend ? `Bestellung ${esc(D().amend.no)} bleibt, wie sie war. Es wird nichts gespeichert und nichts gedruckt.` : `${articles(totals().count)} auf dem Zettel gehen verloren. Es wird nichts angelegt und nichts gedruckt.`}</p>
       <div class="sheet__actions">
-        <button type="button" class="btn btn--primary btn--big" data-act="keep" data-focus-key="keep">Weiter aufnehmen</button>
+        <button type="button" class="btn btn--primary btn--big" data-act="keep" data-focus-key="keep">${D().amend ? 'Weiter ändern' : 'Weiter aufnehmen'}</button>
         <div class="secondary"><button type="button" class="btn" data-act="discard" data-focus-key="discard">Verwerfen</button></div>
       </div>
     </aside>`;
@@ -1320,7 +1601,9 @@
             ? lineSheet()
             : S.sheet === 'total'
               ? totalSheet()
-              : '';
+              : S.sheet === 'reprint'
+                ? reprintSheet()
+                : '';
 
   // ---------- Gerüst, einmal gezeichnet ----------
 
@@ -1369,10 +1652,15 @@
   live.setAttribute('aria-live', 'polite');
   live.className = 'visually-hidden';
   root.after(live);
+  // Mehrere Ansagen aus einem Tipp („Pommes entfernt“ und „unter Mindestwert“) kommen gemeinsam an.
+  let pendingSay = [];
   const announce = (msg) => {
+    pendingSay.push(msg);
+    if (pendingSay.length > 1) return;
     live.textContent = '';
     requestAnimationFrame(() => {
-      live.textContent = msg;
+      live.textContent = pendingSay.join(' ');
+      pendingSay = [];
     });
   };
 
@@ -1428,13 +1716,41 @@
     root.classList.toggle('has-ki', Boolean(k));
     $('r-top').innerHTML = entryTop();
     $('panel-items').hidden = d.step !== 'items';
+    const tabs = Boolean(root.querySelector('#tab-items'));
+    for (const [id, label] of [
+      ['panel-items', 'Artikel'],
+      ['panel-customer', 'Adresse'],
+    ]) {
+      const el = $(id);
+      el.setAttribute('role', tabs ? 'tabpanel' : 'region');
+      if (tabs) {
+        el.setAttribute('aria-labelledby', id === 'panel-items' ? 'tab-items' : 'tab-customer');
+        el.removeAttribute('aria-label');
+      } else {
+        el.removeAttribute('aria-labelledby');
+        el.setAttribute('aria-label', label);
+      }
+    }
+    // Ändern: Wechsel über oder unter den Mindestbestellwert ansagen (die Warnung sperrt nicht).
+    if (d.amend && d.status !== 'created') {
+      const below = Boolean(belowMin(d));
+      if (lastBelow !== null && below !== lastBelow)
+        announce(
+          below
+            ? 'Jetzt unter dem Mindestbestellwert. Speichern geht trotzdem.'
+            : 'Mindestbestellwert wieder erreicht.',
+        );
+      lastBelow = below;
+    }
     $('panel-customer').hidden = d.step !== 'customer';
     const custKey = d.step === 'customer' ? `${d.id}:${d.type}` : null;
     if (custKey !== lastCustKey) {
       $('panel-customer').innerHTML = custKey
-        ? d.type === 'delivery'
-          ? customerForm(d)
-          : pickupForm(d)
+        ? d.amend
+          ? amendAddressForm(d)
+          : d.type === 'delivery'
+            ? customerForm(d)
+            : pickupForm(d)
         : '';
       lastCustKey = custKey;
       partCache.clear();
@@ -1444,13 +1760,13 @@
     const done = d.status === 'created';
     $('r-main').hidden = done;
     $('r-done').hidden = !done;
-    $('r-done').innerHTML = done ? doneView(d) : '';
+    $('r-done').innerHTML = done ? (d.amend ? amendDoneView(d) : doneView(d)) : '';
     $('r-bar').style.display = done ? 'none' : '';
     $('r-results').innerHTML = results();
     $('r-ticket-head').innerHTML = ticketHead();
     $('r-ticket-rest').innerHTML = ticket();
     // Mitnehmen: Gast am Tresen, kein Anruf, keine Rufnummer (FA-05 1b).
-    $('r-phone').hidden = d.type === 'takeaway';
+    $('r-phone').hidden = d.type === 'takeaway' || Boolean(d.amend);
     if (document.activeElement !== $('t-phone')) $('t-phone').value = d.cust.phone;
     updatePhone(d);
     $('warn-phone').textContent =
@@ -1491,6 +1807,7 @@
   };
   let lastCustKey = null;
   let lastOverlay = null;
+  let lastBelow = null;
 
   let toastTimer;
   const toast = (msg) => {
@@ -1579,6 +1896,37 @@
     const { act } = el.dataset;
     const d = D();
 
+    if (d.amend && (act === 'overview' || act === 'cancel')) {
+      // Unverändert oder abgelehnt: einfach zurück; sonst fragen, bevor die Änderung verloren geht.
+      if (d.status === 'created' || d.amend.status === 'rejected' || amendSig(d) === d.amend.base) {
+        location.href = OVERVIEW;
+        return;
+      }
+      S.sheet = 'confirm';
+      paint();
+      focusKey('keep');
+      return;
+    }
+    if (d.amend && act === 'create') {
+      saveAmend(d);
+      return;
+    }
+    if (act === 'reprint') {
+      d.amend.reprint = el.dataset.val;
+      S.sheet = null;
+      paint();
+      $('done-title').focus();
+      announce(
+        d.amend.reprint === 'printed'
+          ? 'Fahrer-Bon wird neu gedruckt.'
+          : 'Fahrer anders informiert, protokolliert.',
+      );
+      return;
+    }
+    if (act === 'afinish') {
+      location.href = `${OVERVIEW}${OVERVIEW.includes('?') ? '&' : '?'}msg=${encodeURIComponent(el.dataset.msg)}`;
+      return;
+    }
     if (act === 'overview') {
       keepDrafts();
       location.href = OVERVIEW;
@@ -1900,6 +2248,14 @@
   }
 
   function closeCurrentSheet() {
+    if (S.sheet === 'reprint') {
+      announce('Erst wählen: Drucken oder Fahrer anders informiert.');
+      if (!sheetInHistory) {
+        history.pushState({ fluvoSheet: true }, '');
+        sheetInHistory = true;
+      }
+      return;
+    }
     if (S.sheet === 'empty') backToFill(D());
     else if (S.sheet === 'line') closeLine();
     else if (S.sheet === 'total') closeTotal();
@@ -1928,6 +2284,83 @@
       closeCurrentSheet();
     }
   });
+
+  // Ändern speichern (amendOrder, im Prototyp nachgespielt). Warnung unter Mindestwert speichert trotzdem.
+  function saveAmend(d) {
+    const why = amendBlock(d);
+    if (why) {
+      announce(why);
+      return;
+    }
+    if (preset === 'aendernabgelehnt') {
+      d.amend.status = 'rejected';
+      paint();
+      focusKey('rejected-back');
+      return;
+    }
+    const t = terms(d);
+    d.amend.newTotal = totals(d).subtotal + feeOf(d);
+    d.amend.warning = Boolean(belowMin(d));
+    d.status = 'created';
+    if (!params.get('state')) storeAmended(d, t);
+    // Pflicht-Hinweis, wenn der gedruckte Liefer-Bon nicht mehr stimmt: neuer Betrag (FA-11 Runde 64)
+    // oder neue Adresse (Sirat 2026-10-19: der Fahrer hätte sonst die alte Adresse).
+    const mustAsk =
+      d.amend.origType === 'delivery' &&
+      d.type === 'delivery' &&
+      d.amend.printed &&
+      (d.amend.newTotal !== d.amend.origTotal || addressChanged(d));
+    if (mustAsk) {
+      S.sheet = 'reprint';
+      paint();
+      focusKey('reprint-print');
+      return;
+    }
+    paint();
+    $('done-title').focus();
+    announce(`Bestellung ${d.amend.no} geändert.`);
+  }
+  // Prototyp: die Übersicht zeigt die neue Fassung (sessionStorage), wie später nach dem Server-Ereignis.
+  function storeAmended(d, t) {
+    const items = d.lines.map((l) => {
+      const it = itemById(l.itemId);
+      return {
+        quantity: l.qty,
+        item_number: it.no,
+        name: it.name,
+        variant: l.variant || null,
+        unit_price_cents: variantCents(l.itemId, l.variant) - creditCents(l),
+        options: l.options.map((o) => {
+          const op = it.options.find((x) => x.id === o);
+          return [op.name, op.price[l.variant] ?? 0];
+        }),
+        note: l.note || undefined,
+      };
+    });
+    const place = M.placeById(d.cust.place);
+    const entry = {
+      order_type: d.type,
+      zone_id: t.state === 'zone' ? t.zone.id : null,
+      items,
+      ...(needsAddress(d) || addressChanged(d)
+        ? {
+            customer: {
+              street: d.cust.street,
+              house_number: d.cust.house,
+              postal_code: place?.postal_code ?? '',
+              floor: d.cust.floor || null,
+            },
+          }
+        : {}),
+    };
+    try {
+      const all = JSON.parse(sessionStorage.getItem('fluvo-amended') ?? '{}') ?? {};
+      all[d.amend.no] = entry;
+      sessionStorage.setItem('fluvo-amended', JSON.stringify(all));
+    } catch {
+      /* privater Modus: Übersicht zeigt dann die alte Fassung */
+    }
+  }
 
   // Schließt die aktive Eingabe; war es die letzte, geht es zurück zur Übersicht.
   function closeDraft(msg) {
@@ -2171,7 +2604,9 @@
   }
   if (preset === 'abgelehnt') createOrder(first, { reject: 'i14' });
   if (['angelegt', 'abholungangelegt', 'mitnehmenangelegt'].includes(preset)) createOrder(first);
-  paint();
+  if (['aenderndruck', 'aendernbon'].includes(preset)) {
+    saveAmend(D());
+  } else paint();
   if (preset === 'start' || preset === 'suche') input.focus();
   if (S.sheet === 'empty') focusKey('create-anyway');
   if (S.sheet === 'line') focusKey(`piece-${S.lineId}`);

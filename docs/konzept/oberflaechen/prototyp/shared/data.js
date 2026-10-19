@@ -503,6 +503,22 @@
     source = source.map((o) =>
       ov.acked.includes(o.order_number) ? { ...o, acknowledged: true } : o,
     );
+    source = source.map((o) => {
+      const a = ov.amended?.[o.order_number];
+      if (!a) return o;
+      const items = a.items.map((i) =>
+        item(i.quantity, i.item_number, i.name, i.variant, i.unit_price_cents, i.options, i.note),
+      );
+      return {
+        ...o,
+        order_type: a.order_type,
+        items,
+        amended: true,
+        ...(a.order_type === 'delivery' ? { delivery_zone_id: a.zone_id ?? o.delivery_zone_id } : {}),
+        ...(a.order_type !== 'delivery' ? { delivery_zone_id: undefined } : {}),
+        customer: a.customer ? { ...o.customer, ...a.customer } : o.customer,
+      };
+    });
 
     const derived = source.map((o) =>
       deriveOrder(o, now, {
@@ -523,6 +539,7 @@
         channel: o.channel,
         total_cents: o.total_cents,
         ended_at: now,
+        reason: ov.reasons?.[o.order_number],
       }));
     const done = [...justEnded, ...(empty ? [] : DONE_ORDERS)].map((d) => ({
       ...d,
@@ -590,6 +607,16 @@
     };
   }
 
-  window.fluvoData = { getView, euro };
+  // Storno-Gründe der Annahme (CancelReasonSchema ohne „reklamation“: die gibt es nur für den Inhaber aus
+  // einem Endzustand, FA-11 Runde 56).
+  const CANCEL_REASONS = [
+    { key: 'kunde_abgesagt', label: 'Kunde hat abgesagt' },
+    { key: 'fehleingabe', label: 'Fehleingabe oder doppelt angelegt' },
+    { key: 'artikel_nicht_lieferbar', label: 'Artikel nicht lieferbar' },
+    { key: 'restaurant_kann_nicht_liefern', label: 'Restaurant kann nicht liefern' },
+    { key: 'sonstiges', label: 'Sonstiges' },
+  ];
+
+  window.fluvoData = { getView, euro, CANCEL_REASONS, ZONES };
   window.fluvoState = () => new URLSearchParams(location.search).get('state') || 'normal';
 })();

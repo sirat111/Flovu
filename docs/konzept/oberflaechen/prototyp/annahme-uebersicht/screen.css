@@ -143,3 +143,15 @@
     flex: 1 1 100%;
   }
 }
+/* Blatt „Stornieren“ (AP-042): Bestellung, Hinweis Küche, Grund, Freitext */
+.cancel__what {
+  color: var(--color-ink-2);
+}
+.cancel__what b {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+.cancel {
+  display: grid;
+  gap: var(--space-3);
+}

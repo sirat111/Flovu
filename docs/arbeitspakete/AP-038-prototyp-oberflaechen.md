@@ -37,7 +37,7 @@ Jede Seite entsteht als Scheibe aus dem Design-System „Fokus“ (ADR 0032): Ba
 | 1 | Annahme · Übersicht (Default View) | FA-06, FA-15 | fertig — `prototyp/annahme-uebersicht/` (Referenz) |
 | 2 | Annahme · Bestellung von Hand | FA-05 | fertig — [AP-039](AP-039-prototyp-bestellung-von-hand.md) |
 | 3 | Annahme · Anmelden (ohne Schicht, ADR 0033) | FA-19 | fertig — [AP-041](AP-041-prototyp-anmelden.md) |
-| 4 | Annahme · Bestellung ändern oder stornieren | FA-11 | offen |
+| 4 | Annahme · Bestellung ändern oder stornieren | FA-11 | fertig — [AP-042](AP-042-prototyp-aendern-stornieren.md) |
 | 5 | Annahme · Übergeben und nie abgeholt (ohne Geld, ADR 0033) | FA-15 | offen |
 | ~~6~~ | ~~Annahme · Abschluss je Mitarbeiter~~ | FA-16 | **gestrichen** (Sirat 2026-10-18): ruht mit ADR 0033 |
 | 7 | Annahme · Internet fällt aus | FA-14, ADR 0013 | offen |

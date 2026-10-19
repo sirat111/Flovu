@@ -115,6 +115,7 @@
       bits.push(`<span class="is-late">${o.overdueMin} Min über der Zeit</span>`);
     else if (o.dueLabel && !o.needsAck) bits.push(`bis ${o.dueLabel}`);
     if (o.is_preorder) bits.push('<span class="is-info">Vorbestellung</span>');
+    if (o.amended) bits.push('<span class="is-info">geändert</span>');
     if (lane === 'counter') bits.unshift(o.typeLabel);
     if (!o.dueLabel && !o.is_preorder && !o.needsAck) bits.push(`seit ${o.ageMin} Min`);
     return bits.join(' · ');
@@ -186,6 +187,47 @@
     }
   })();
 
+  // Stornieren (AP-042, FA-11): Grund aus der festen Liste ist Pflicht, Freitext nur bei „Sonstiges“
+  // (getrennt gespeichert, nie im Ereignis). Kein Storno-Bon: die Küche erfährt es durch Zuruf.
+  // sheet--line: „Stornieren“ bleibt unten stehen, auch wenn das Blatt scrollt.
+  const MAX_CANCEL_NOTE = 200;
+  const cancelSheet = (o, c) => {
+    const reasons = window.fluvoData.CANCEL_REASONS;
+    return `
+    <button type="button" class="scrim" data-act="cback" tabindex="-1" aria-hidden="true"></button>
+    <aside class="sheet sheet--line" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet__head">
+        <h2 id="sheet-title">Bestellung ${o.order_number} stornieren</h2>
+        <button type="button" class="btn sheet__close" data-act="cback" data-no="${o.order_number}" data-focus-key="cback">Zurück</button>
+      </div>
+      <p class="cancel__what"><b>${o.order_number} · ${o.typeLabel}</b>${o.addressFull ? ` · ${esc(o.addressFull)}` : o.name ? ` · ${esc(o.name)}` : ''} · ${o.totalLabel}</p>
+      <div class="note note--info">${I('info')}<div><b>Vorher mit der Küche klären.</b><span>Es gibt keinen Storno-Bon: der Küche Bescheid sagen.</span></div></div>
+      <div class="cancel">
+        <h3 class="form__title" id="cancel-reason-title">Grund</h3>
+        <div class="chips" role="group" aria-labelledby="cancel-reason-title">${reasons
+          .map(
+            (r) =>
+              `<button type="button" class="btn" data-act="creason" data-reason="${r.key}" data-focus-key="creason-${r.key}" aria-pressed="${c.reason === r.key}">${esc(r.label)}</button>`,
+          )
+          .join('')}</div>
+        ${
+          c.reason === 'sonstiges'
+            ? `<div class="field">
+                <label class="field__label" for="cancel-note">Was ist passiert? <span class="field__opt">· freiwillig</span></label>
+                <textarea class="field__input field__input--area" id="cancel-note" rows="2" maxlength="${MAX_CANCEL_NOTE}" aria-describedby="cancel-note-hint cancel-note-count">${esc(c.note)}</textarea>
+                <p class="field__hint" id="cancel-note-hint">Bitte keine Namen, Telefonnummern oder Adressen.</p>
+                <p class="field__hint" id="cancel-note-count">${c.note.length} von ${MAX_CANCEL_NOTE} Zeichen</p>
+              </div>`
+            : ''
+        }
+      </div>
+      <div class="sheet__actions">
+        ${o.blocked ? `<p class="blocked" id="cancel-why">${esc(o.blocked)}</p>` : !c.reason ? '<p class="blocked" id="cancel-why">Erst einen Grund wählen.</p>' : ''}
+        <button type="button" class="btn btn--primary btn--big" data-act="cconfirm" data-focus-key="cconfirm"${o.blocked || !c.reason ? ' aria-disabled="true" aria-describedby="cancel-why"' : ''}>Stornieren</button>
+      </div>
+    </aside>`;
+  };
+
   window.fluvoApp.start((v, ui) => {
     const staff = { ...v.staff, ...(signedIn ?? {}) };
     const ack = v.open.filter((o) => o.needsAck);
@@ -214,9 +256,9 @@
             </main>`
           : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Angemeldet seit ${staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
       }
-      <footer class="foot">${v.done.length ? `<details><summary>Erledigt heute: ${v.done.length}</summary><ul>${v.done.map((d) => `<li>${d.order_number} · ${d.statusLabel} · ${d.totalLabel}</li>`).join('')}</ul></details>` : ''}</footer>
+      <footer class="foot">${v.done.length ? `<details><summary>Erledigt heute: ${v.done.length}</summary><ul>${v.done.map((d) => `<li>${d.order_number} · ${d.statusLabel}${d.reason ? ` (${esc(d.reason)})` : ''} · ${d.totalLabel}</li>`).join('')}</ul></details>` : ''}</footer>
       ${window.fluvoNav('orders', staff)}
-      ${picked ? sheet(picked) : ''}
+      ${ui.cancel ? cancelSheet(v.open.find((o) => o.order_number === ui.cancel.no), ui.cancel) : picked ? sheet(picked) : ''}
       ${ui.toast ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>` : ''}`;
   });
 })();
