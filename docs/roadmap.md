@@ -45,7 +45,7 @@ Ein Satz je Scheibe; Ergebnis, Migrationen, Tests und Prüfrunden stehen in der 
 | [AP-022](arbeitspakete/AP-022-zustandsmaschine-endzustaende.md) | Zustandsmaschine und Endzustände | fertig (geprüft) 2026-10-08 |
 | [AP-023](arbeitspakete/AP-023-bestellung-aendern.md) | Bestellung ändern (Fassungen) | fertig (geprüft) 2026-10-08 |
 | [AP-024](arbeitspakete/AP-024-tagesabschluss-tresen.md) | Abschluss je Mitarbeiter und Tagesabschluss | fertig (geprüft) 2026-10-12 — **Kassier-/Abschluss-Teil ruht ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md), 2026-10-18): fluvo kassiert nicht; Tagesabschluss bleibt als Tor ohne Geld, Stilllegung in AP-040** |
-| [AP-040](arbeitspakete/AP-040-kassieren-stilllegen.md) | Kassieren stilllegen (Routen `/orders/:id/collect`, `/shifts`, `/shifts/:id/settle`, `/settlements/:id/confirm`; `closeBusinessDay` auf das Tor reduzieren) — ADR 0033 | vorgeschlagen — Code, Ansage steht aus |
+| [AP-040](arbeitspakete/AP-040-kassieren-stilllegen.md) | Kassieren stilllegen (Routen `/orders/:id/collect`, `/shifts`, `/shifts/:id/settle`, `/settlements/:id/confirm`; `closeBusinessDay` auf das Tor reduzieren) — ADR 0033 | fertig (geprüft) 2026-10-19 — Commit 6cadb9f, Teil von AP-060 |
 | [AP-026](arbeitspakete/AP-026-http-grenze-anmeldung-rollen.md) | HTTP-Grenze mit Anmeldung und Rollenbindung | fertig (geprüft) 2026-10-13 |
 | [AP-027](arbeitspakete/AP-027-inhaber-zugang-einladung.md) | Inhaber-Zugang per E-Mail-Link, Geräte-/Personenverwaltung | fertig (geprüft) 2026-10-14 |
 | [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md) | createOrder: verspätete Wiederholung liefert die bestehende Bestellung statt HTTP 500 | fertig (geprüft) 2026-10-15 |
@@ -54,6 +54,17 @@ Ein Satz je Scheibe; Ergebnis, Migrationen, Tests und Prüfrunden stehen in der 
 AP-027 und der Querschnitt [AP-029](arbeitspakete/AP-029-codebase-aufraeumen.md) (Codebase und Doku aufräumen, fertig (geprüft) 2026-10-15) sind über Pull Request #1 auf `main` (Merge-Commit `5e895c5`, 2026-10-15; CI grün). [AP-030](arbeitspakete/AP-030-createorder-wiederholung.md) ist fertig (geprüft) am 2026-10-15 und über Pull Request #2 auf `main` (Merge-Commit `e15579e`). Die nächste Scheibe ist noch nicht festgelegt (Kandidaten: [AP-035](arbeitspakete/AP-035-strassenliste-aktualisierung.md) Quartals-Aktualisierung der Straßenliste (aus AP-034), Fahrer, WhatsApp-Klär-AP, Inhaber-E-Mail-Login, Rate-Limit/Fehler-Sichtbarkeit vor Deployment — siehe AP-026).
 
 **Vorbereitung Schritt 2 (manuelle Annahme), Straßenvorschläge (Q6):** [AP-033](arbeitspakete/AP-033-strassenvorschlaege-osm-test.md) (Machbarkeitstest Straßen aus OpenStreetMap) fertig (geprüft) 2026-10-15; [AP-034](arbeitspakete/AP-034-strassenliste-bauen.md) (Tabelle `streets`, wiederholbarer Import aus OpenStreetMap, Suche `findStreetSuggestions`; Ausnahme von Regel 6 per [ADR 0029](decisions/0029-strassenliste-ohne-tenant-id.md)) fertig (geprüft) 2026-10-16, Vorführung bestätigt. AP-031 (archiviert), AP-033 und AP-034 sind inzwischen über Pull Request #4 auf `main` (Merge-Commit `a233e10`); [AP-032](arbeitspakete/AP-032-artikelnummer-positionsnotiz.md) ist fertig (geprüft) 2026-10-16 und folgt per PR. Offene Reste aus AP-034: Quartals-Aktualisierung → [AP-035](arbeitspakete/AP-035-strassenliste-aktualisierung.md); ODbL-Weitergabepflicht → Q57 (vor der Website-Scheibe klären).
+
+### Stufe 3 — Annahme als echte App (Epic AP-060, ohne Bon-Druck)
+
+Seit 2026-10-19 auf Sirats Ansage: `apps/web-staff` als React-+-Vite-PWA gegen das echte Backend, Vorlage ist der Prototyp aus [AP-038](arbeitspakete/AP-038-prototyp-oberflaechen.md). Der Bon-Druck bleibt bei R2 ([AP-002](arbeitspakete/AP-002-drucker-test.md)) und folgt als eigene Scheibe. Schnitt, Lückenliste und Reihenfolge stehen in [AP-060](arbeitspakete/AP-060-annahme-app.md).
+
+| Scheibe | Inhalt | Status |
+|---|---|---|
+| [AP-040](arbeitspakete/AP-040-kassieren-stilllegen.md) | Kassieren stilllegen (ADR 0033) — erste Scheibe | fertig (geprüft) 2026-10-19 — Commit 6cadb9f, Teil von AP-060 |
+| [AP-061](arbeitspakete/AP-061-web-staff-geruest.md) | App-Gerüst, Werkzeuge, Design-System eingebunden | vorgeschlagen |
+| [AP-062](arbeitspakete/AP-062-betriebsschale-testdaten.md) | Betriebsschale: Server, HTTPS fürs Tablet, Testdaten, Ende-zu-Ende-Tests | vorgeschlagen |
+| AP-063 … AP-071 | Anmelden, Übersicht, Live-Meldung, Quittieren, Bestellung von Hand, Ändern und Stornieren (je Leseweg und Oberfläche) | geplant, siehe AP-060 |
 
 ### Konzept-Fortschritt (K1–K11)
 
