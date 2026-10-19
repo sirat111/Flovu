@@ -6,6 +6,10 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { actorOf, authOf } from '../plugins/auth.js';
 
+// STILLGELEGT (ADR 0033, AP-040): fluvo kassiert vorerst nicht; diese Route ist in app.ts bewusst
+// nicht registriert. Rueckkehr = in app.ts wieder registrieren und den ruhenden HTTP-Test
+// (settlements-confirm) entsperren.
+
 // Der Kern prueft die Rolle selbst; die Rollenpruefung hier erspart nur die Transaktion.
 
 export interface SettlementRoutesOptions {

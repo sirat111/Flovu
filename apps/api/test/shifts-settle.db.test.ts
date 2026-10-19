@@ -11,7 +11,10 @@ import { buildOpenShift } from './helpers/state-fixture.js';
 // KEIN FA-19-T2 ueber `order_events`: settleShift schreibt kein Bestell-Ereignis — stattdessen wird
 // geprueft, dass `reported_by` serverseitig die Sitzungs-Person ist.
 
-describe('POST /shifts/:id/settle — settleShift behind the session', () => {
+// Route stillgelegt nach ADR 0033 (2026-10-18, AP-040): fluvo kassiert im Piloten nicht. Der Kern-Befehl
+// settleShift bleibt durch packages/core/test/settle-shift.db.test.ts gedeckt. Reaktivierung = Route in
+// apps/api/src/app.ts wieder registrieren und das `.skip` hier entfernen.
+describe.skip('POST /shifts/:id/settle — settleShift behind the session', () => {
   let migrator: DbClient;
 
   beforeAll(async () => {

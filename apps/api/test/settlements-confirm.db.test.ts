@@ -12,7 +12,10 @@ import { buildSettlement } from './helpers/state-fixture.js';
 // WICHTIG: confirmSettlement prueft `role !== 'owner'` → forbidden VOR dem DB-Zugriff. Der Zwei-Tenant-
 // Test braucht deshalb eine OWNER-Sitzung A (sonst 403 statt 404) und eine echte Abschluss-Ressource von B.
 
-describe('POST /settlements/:id/confirm — confirmSettlement behind the session', () => {
+// Route stillgelegt nach ADR 0033 (2026-10-18, AP-040): fluvo kassiert im Piloten nicht. Der Kern-Befehl
+// confirmSettlement bleibt durch packages/core/test/confirm-settlement.db.test.ts gedeckt. Reaktivierung =
+// Route in apps/api/src/app.ts wieder registrieren und das `.skip` hier entfernen.
+describe.skip('POST /settlements/:id/confirm — confirmSettlement behind the session', () => {
   let migrator: DbClient;
 
   beforeAll(async () => {

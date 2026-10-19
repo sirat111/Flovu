@@ -7,8 +7,6 @@ import { authRoutes } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
 import { invitationRoutes } from './routes/invitations.js';
 import { orderRoutes } from './routes/orders.js';
-import { settlementRoutes } from './routes/settlements.js';
-import { shiftRoutes } from './routes/shifts.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 
 // Baut die App ohne zu lauschen, damit Tests ueber inject() ohne Netz laufen.
@@ -50,8 +48,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.register(authRoutes, { deps });
   app.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider });
   app.register(orderRoutes, { deps });
-  app.register(shiftRoutes, { deps });
-  app.register(settlementRoutes, { deps });
+  // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
+  // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder registrieren.
   app.register(businessDayRoutes, { deps });
   app.register(staffAdminRoutes, { deps });
 

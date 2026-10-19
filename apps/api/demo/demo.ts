@@ -169,6 +169,26 @@ async function orderStatus(tenantId: string, orderId: string): Promise<string> {
   });
 }
 
+async function orderBusinessDate(tenantId: string, orderId: string): Promise<string> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ d: string }>(
+      sql`select business_date::text as d from orders where id = ${orderId}`,
+    );
+    const d = r.rows[0]?.d;
+    if (d === undefined) throw new Error('Geschäftstag der Bestellung nicht gefunden');
+    return d;
+  });
+}
+
+async function shiftStatus(tenantId: string, shiftId: string): Promise<string> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ status: string }>(
+      sql`select status from staff_shifts where id = ${shiftId}`,
+    );
+    return r.rows[0]?.status ?? '—';
+  });
+}
+
 async function eventActors(
   tenantId: string,
   orderId: string,
@@ -216,7 +236,7 @@ async function streetCount(migrator: Parameters<typeof seedTenant>[0]): Promise<
 
 async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0]): Promise<void> {
   heading(
-    17,
+    18,
     'Straßenvorschläge im Adressfeld (nur aus dem eigenen Liefergebiet)',
     'Beim Tippen einer Straße schlägt fluvo passende Straßen vor — aber nur aus den PLZ, in die das Restaurant liefert. Die Liste hilft nur beim Tippen; ob geliefert wird, entscheidet weiter die Zonen-Prüfung.',
   );
@@ -281,7 +301,7 @@ async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0])
   );
 }
 
-// ---------------------------------------------------------------- 18) Artikelnummer und Positionsnotiz
+// ---------------------------------------------------------------- 19) Artikelnummer und Positionsnotiz
 // AP-032: direkt über die Kern-Befehle (eine HTTP-Route kommt erst mit der Annahme-Oberfläche).
 const DEMO_OWNER_ACTOR = `user:${randomUUID()}`;
 const POSITION_NOTE = 'ohne Zwiebeln (erfunden)';
@@ -372,7 +392,7 @@ function positionsWithNote(payload: unknown): unknown {
 
 async function demoItemNumbersAndNotes(migrator: Parameters<typeof seedTenant>[0]): Promise<void> {
   heading(
-    18,
+    19,
     'Artikelnummer, Artikelsuche und Notiz an der Position',
     'Artikel bekommen eine Nummer wie auf der Speisekarte. Beim Tippen von Nummer oder Name schlägt fluvo passende Artikel vor. Eine Position kann eine kurze Notiz tragen („ohne Zwiebeln") — sie steht an der Bestellung, aber nie im Ereignis-Protokoll.',
   );
@@ -787,21 +807,17 @@ async function main(): Promise<void> {
     );
     check((await orderCount(a.id)) === before, `Bestellzahl unverändert (${before})`);
 
-    // ------------------------------------------------------------------ 11) Kassieren, Storno-Versuch
+    // ------------------------------------------------------------------ 11) Übergeben ohne Geld, Storno-Versuch
     heading(
       11,
-      'Kassieren und Storno-Versuch',
-      'Der Mitarbeiter kassiert bar; die Bestellung ist damit übergeben. Storno aus dem Endzustand darf nur der Inhaber.',
+      'Übergeben ohne Geld und Storno-Versuch',
+      'fluvo kassiert nicht (ADR 0033): Der Mitarbeiter übergibt die Bestellung, das Geld bleibt an der Kasse des Restaurants. Storno aus dem Endzustand darf nur der Inhaber.',
     );
-    await expectStatus('POST /orders/:id/collect (bar)', 200, () =>
-      post(`/orders/${orderId}/collect`, staffCookie, {
-        shift_id: shiftId,
-        cash_cents: PRICE_CENTS,
-        voucher_cents: 0,
-      }),
+    await expectStatus('POST /orders/:id/advance (übergeben)', 200, () =>
+      post(`/orders/${orderId}/advance`, staffCookie, { to: 'handed_over' }),
     );
-    const statusAfterCollect = await orderStatus(a.id, orderId);
-    check(statusAfterCollect === 'handed_over', `Bestellung steht auf „${statusAfterCollect}"`);
+    const statusAfterHandover = await orderStatus(a.id, orderId);
+    check(statusAfterHandover === 'handed_over', `Bestellung steht auf „${statusAfterHandover}"`);
     await expectStatus('POST /orders/:id/cancel als Mitarbeiter aus Endzustand', 403, () =>
       post(`/orders/${orderId}/cancel`, staffCookie, { reason: 'reklamation' }),
     );
@@ -858,9 +874,50 @@ async function main(): Promise<void> {
       `Storno-Ereignis trägt actor = user:${short(ownerId)}`,
     );
 
-    // ------------------------------------------------------------------ 14) Tablet widerrufen
+    // ------------------------------------------------------------------ 14) fluvo kassiert nicht
     heading(
       14,
+      'fluvo kassiert nicht: Kassier-Wege stillgelegt, Tagesabschluss ohne Geld',
+      'Seit ADR 0033 bleibt das Geld an der Kasse des Restaurants. Kassieren, Schicht- und Mitarbeiter-Abschluss gibt es über HTTP nicht mehr. Der Tag schließt, sobald keine fällige Bestellung mehr offen ist — auch wenn die Schicht des Mitarbeiters nie abgeschlossen wurde.',
+    );
+    const retiredRoutes: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+      [
+        'POST /orders/:id/collect',
+        `/orders/${orderId}/collect`,
+        { shift_id: shiftId, cash_cents: PRICE_CENTS, voucher_cents: 0 },
+      ],
+      ['POST /shifts', '/shifts', {}],
+      ['POST /shifts/:id/settle', `/shifts/${shiftId}/settle`, {}],
+      ['POST /settlements/:id/confirm', `/settlements/${randomUUID()}/confirm`, {}],
+    ];
+    for (const [label, url, payload] of retiredRoutes) {
+      await expectStatus(`${label} (stillgelegt)`, 404, () => post(url, ownerPhoneCookie, payload));
+    }
+    const dueOrder = await expectStatus('POST /orders (Inhaber, Abholung)', 201, () =>
+      post('/orders', ownerPhoneCookie, pickupBody(a)),
+    );
+    const dueOrderId = requireField(dueOrder.json(), 'order_id');
+    const businessDate = await orderBusinessDate(a.id, dueOrderId);
+    const blocked = await expectStatus(
+      'POST /business-days/close, eine Bestellung ist noch offen',
+      409,
+      () => post('/business-days/close', ownerPhoneCookie, { business_date: businessDate }),
+    );
+    check(blocked.body.includes(dueOrderId), 'Ablehnung nennt die offene Bestellung (nur ihre ID)');
+    await expectStatus('POST /orders/:id/advance (übergeben, ohne Geld)', 200, () =>
+      post(`/orders/${dueOrderId}/advance`, ownerPhoneCookie, { to: 'handed_over' }),
+    );
+    await expectStatus('POST /business-days/close, nichts Fälliges mehr offen', 200, () =>
+      post('/business-days/close', ownerPhoneCookie, { business_date: businessDate }),
+    );
+    check(
+      (await shiftStatus(a.id, shiftId)) === 'open',
+      `Schicht ${short(shiftId)} des Mitarbeiters ist nie abgeschlossen worden — der Tag ist trotzdem zu`,
+    );
+
+    // ------------------------------------------------------------------ 15) Tablet widerrufen
+    heading(
+      15,
       'Inhaber widerruft das Tablet',
       'Ein widerrufenes Gerät ist sofort wertlos: die laufende Sitzung dort endet, neue Anmeldung scheitert.',
     );
@@ -874,9 +931,9 @@ async function main(): Promise<void> {
       login(tabletToken, staffId, PIN_STAFF),
     );
 
-    // ------------------------------------------------------------------ 15) Inhaber unantastbar
+    // ------------------------------------------------------------------ 16) Inhaber unantastbar
     heading(
-      15,
+      16,
       'Der Inhaber kann sich nicht aussperren — und es gibt keinen zweiten',
       'Genau ein Inhaber je Restaurant: nie deaktivierbar, Code nur per Betreiber-Einladung. Eine zweite Erst-Einladung wird abgelehnt.',
     );
@@ -899,9 +956,9 @@ async function main(): Promise<void> {
     check(secondSetup.body.includes('owner_exists'), 'Grund „owner_exists"');
     check(!secondSetup.body.includes('token'), 'Kein Token in der Ablehnung');
 
-    // ------------------------------------------------------------------ 16) Abmelden
+    // ------------------------------------------------------------------ 17) Abmelden
     heading(
-      16,
+      17,
       'Abmelden',
       'Nach dem Abmelden ist das Cookie wertlos — auch wenn es jemand kopiert hat.',
     );
