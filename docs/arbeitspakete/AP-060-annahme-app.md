@@ -50,7 +50,7 @@ Reihenfolge nach Prüfung durch `planner`, `architect` und einen Vollständigkei
 | # | AP | Titel | Größe | Baut auf | Vorführung |
 |---|---|---|---|---|---|
 | 1 | [AP-040](AP-040-kassieren-stilllegen.md) | Kassieren stilllegen (ADR 0033) — **fertig (geprüft) 2026-10-19**, Commit `6cadb9f` | S | — | `pnpm demo` Schritt 14: Kassier-Routen abgelehnt, Abholung ohne Geld übergeben, Tagesabschluss ohne Mitarbeiter-Abschluss — von Sirat bestätigt |
-| 2a | [AP-061](AP-061-web-staff-geruest.md) | App-Gerüst, Werkzeuge, Design-System eingebunden | M | — | gestylte, leere fluvo-Shell im Browser, hell und dunkel; `pnpm check` grün mit erstem React-Test |
+| 2a | [AP-061](AP-061-web-staff-geruest.md) | App-Gerüst, Werkzeuge, Design-System eingebunden — **fertig (geprüft) 2026-10-19**, Commit `c07f520` | M | — | gestylte, leere fluvo-Shell im Browser, hell und dunkel; `pnpm check` grün mit erstem React-Test |
 | 2b | [AP-062](AP-062-betriebsschale-testdaten.md) | Betriebsschale: Server, HTTPS fürs Tablet, Testdaten, Ende-zu-Ende-Tests | M | 2a | Tablet öffnet die HTTPS-Adresse und sieht die Shell vom echten Server; Testdaten-Kommando |
 | 3 | AP-063 (reserviert) | Anmelde-Leseweg: Personen je Gerät, „wer ist angemeldet" | M | 1 | `pnpm demo`: Personen nur des eigenen Restaurants, unbekanntes Gerät abgewiesen |
 | 4 | AP-064 (reserviert) | Anmelden (Oberfläche) mit Navigationsleiste | M | 2a, 2b, 3 | am Tablet anmelden, falsche PIN, Sperre, fremdes Gerät, abmelden |
@@ -203,7 +203,7 @@ Kein neuer externer Dienst, kein neuer Unterauftragsverarbeiter.
 
 ## Braucht von Sirat
 
-Angefragt 2026-10-19:
+**Entschieden von Sirat am 2026-10-19:** Schnitt und Reihenfolge bestätigt; neue Abhängigkeiten für 2a und 2b freigegeben; Design-System direkt aus `docs/` einbinden; HTTPS mit `mkcert`. Die ursprünglichen Fragen:
 
 - Schnitt und Reihenfolge bestätigen, inklusive: Druck und Offline außerhalb des Epics, Quittieren ohne Bon-Druck, KI-Bestellung der Vorführung über ein Kommando mit `createOrder` (Kanal `voice`).
 - Neue Abhängigkeiten für 2a und 2b freigeben (Tabelle oben).

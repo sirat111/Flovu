@@ -62,7 +62,7 @@ Seit 2026-10-19 auf Sirats Ansage: `apps/web-staff` als React-+-Vite-PWA gegen d
 | Scheibe | Inhalt | Status |
 |---|---|---|
 | [AP-040](arbeitspakete/AP-040-kassieren-stilllegen.md) | Kassieren stilllegen (ADR 0033) — erste Scheibe | fertig (geprüft) 2026-10-19 — Commit 6cadb9f, Teil von AP-060 |
-| [AP-061](arbeitspakete/AP-061-web-staff-geruest.md) | App-Gerüst, Werkzeuge, Design-System eingebunden | vorgeschlagen |
+| [AP-061](arbeitspakete/AP-061-web-staff-geruest.md) | App-Gerüst, Werkzeuge, Design-System eingebunden | fertig (geprüft) 2026-10-19 — Commit c07f520 |
 | [AP-062](arbeitspakete/AP-062-betriebsschale-testdaten.md) | Betriebsschale: Server, HTTPS fürs Tablet, Testdaten, Ende-zu-Ende-Tests | vorgeschlagen |
 | AP-063 … AP-071 | Anmelden, Übersicht, Live-Meldung, Quittieren, Bestellung von Hand, Ändern und Stornieren (je Leseweg und Oberfläche) | geplant, siehe AP-060 |
 

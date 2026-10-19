@@ -465,3 +465,13 @@ Q62 ist aus dem Durchgang des Handannahme-Prototyps AP-039 (2026-10-18) entstand
 **Beide Wege offen halten:** Preisrechnung und `createOrder` so bauen, dass sowohl „Name Pflicht" als auch „Name weich" möglich bleiben; Preis-Ausnahme, Ausgleichsregel und Annahmestopp-Übersteuern als additive Kern-Regeln vorsehen, nicht in der Oberfläche verdrahten.
 **Herkunft:** AP-039 „Ergebnis" (Entscheidungen und Annahmen Sirat 2026-10-18); FA-05-Nachtrag 2026-10-18, Punkte 1, 3, 6, 7, 8.
 **Wer:** Sirat (Produktregeln), mit `architect` für die Backend-Folgen (Preisrechnung im Kern [FEST], Preis-Ausnahme auf Bestellebene, `name_required`/`delivery_address`), beim jeweiligen Code-AP.
+
+---
+
+Q63 ist aus AP-061 (App-Gerüst der Annahme-App, 2026-10-19) entstanden — ein offener Punkt, keine Entscheidung.
+
+### Q63 · Aktualisierung der Annahme-App auf dauerhaft laufenden Tablets
+**Warum wichtig:** Die Annahme-App (`apps/web-staff`) ist eine PWA mit Service Worker (AP-061, [ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)). Ein Service Worker übernimmt eine neu ausgelieferte Fassung erst, wenn alle Fenster/Tabs der App geschlossen wurden. Auf einem Tablet, das im Betrieb dauerhaft läuft und nie geschlossen wird (Q53), bliebe sonst die alte Fassung beliebig lange aktiv — eine neue Version käme nicht an. Zu klären: Wie wird eine neue Fassung zuverlässig übernommen (z. B. `skipWaiting` mit Hinweis und Neuladen in der App, Prüfintervall), ohne eine laufende Annahme zu stören.
+**Beide Wege offen halten:** Den Update-Weg (automatisch im Hintergrund vs. sichtbarer Hinweis mit manuellem Neuladen) als bewusste Entscheidung in AP-062 treffen; der Service Worker aus AP-061 bedient vorerst nur die App-Hülle und ist nicht fest auf eine Übernahme-Strategie verdrahtet.
+**Herkunft:** AP-061 ([ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)).
+**Wer:** Entwicklung, zu klären mit AP-062.

@@ -22,6 +22,7 @@ Heute gibt es keinen laufenden Server: `buildApp()` baut nur die Fastify-Instanz
 
 - **Berührt:** [STACK] Fastify als dauerhafter Server (Briefing §4) · ADR 0025 (Cookie `Secure`, `SameSite=Strict`, nur same-origin; Geräte-Token nie geloggt) · ADR 0028 (`pnpm check`) · [FEST] Regel 8 (Logger ohne Personendaten) · Q32, Q52 nur abgegrenzt
 - **Business Brain:** —
+- **Aus AP-061 übernommen (2026-10-19):** Content-Security-Policy nur mit eigenen Quellen (die App hat kein Inline-Skript); klären, wie sich die App auf dauerhaft laufenden Tablets aktualisiert (der Service Worker übernimmt eine neue Fassung erst, wenn alle Fenster geschlossen sind); Service-Worker-Verhalten im Ende-zu-Ende-Test prüfen.
 - **Nicht Teil dieses Pakets:** Anmelden, Übersicht, Live (spätere Scheiben); Inhaber-Oberfläche für Geräte; Härtung vor dem Betrieb im Internet (Rate-Limit, TLS zur Datenbank, Fehler-Sichtbarkeit); Offline-Teil nach ADR 0013
 
 ## Abnahmekriterien
@@ -67,8 +68,8 @@ Heute gibt es keinen laufenden Server: `buildApp()` baut nur die Fastify-Instanz
 
 Angefragt 2026-10-19:
 
-- Freigabe der neuen Abhängigkeiten: `@fastify/static`, `@playwright/test`, `@axe-core/playwright` (lädt einmalig Browser für die Tests herunter).
-- HTTPS fürs Tablet: `mkcert` auf dem Entwicklungsrechner und dessen Zertifikat einmal am Tablet als vertrauenswürdig installieren (Empfehlung, kein Dienst im Internet) oder Reverse-Proxy mit echter Domain.
+- ~~Freigabe der neuen Abhängigkeiten~~ — **freigegeben von Sirat am 2026-10-19:** `@fastify/static`, `@playwright/test`, `@axe-core/playwright` (lädt einmalig Browser für die Tests herunter).
+- ~~HTTPS fürs Tablet~~ — **entschieden von Sirat am 2026-10-19: `mkcert`.** Abgewogen war: `mkcert` auf dem Entwicklungsrechner und dessen Zertifikat einmal am Tablet als vertrauenswürdig installieren (Empfehlung, kein Dienst im Internet) oder Reverse-Proxy mit echter Domain.
 - Welches Tablet für die Vorführung (Q53) und ob es im selben WLAN wie der Entwicklungsrechner ist.
 - Soll die Anmeldung das Schließen des Browsers überleben (dauerhaftes Cookie, höchstens 24 h)? Empfehlung: ja; Entscheidung spätestens mit Scheibe 4.
 

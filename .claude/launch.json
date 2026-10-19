@@ -18,6 +18,19 @@
       ],
       "port": 4794,
       "autoPort": true
+    },
+    {
+      "name": "web-staff",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@fluvo/web-staff",
+        "dev",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "port": 5173
     }
   ]
 }
