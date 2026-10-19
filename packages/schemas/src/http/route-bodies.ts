@@ -148,6 +148,7 @@ export const AmendOrderBodySchema = z.union([
 export type AmendOrderBody = z.infer<typeof AmendOrderBodySchema>;
 
 // POST /orders/:id/collect → recordCollection (order_id im Pfad; collected_by/actor aus der Sitzung).
+// Route stillgelegt (ADR 0033, AP-040); das Schema bleibt fuer eine spaetere Rueckkehr.
 export const RecordCollectionBodySchema = RecordCollectionFieldsSchema.omit({
   order_id: true,
   collected_by: true,
@@ -156,6 +157,7 @@ export const RecordCollectionBodySchema = RecordCollectionFieldsSchema.omit({
 export type RecordCollectionBody = z.infer<typeof RecordCollectionBodySchema>;
 
 // POST /shifts: alle Felder kommen aus der Sitzung, der Body ist leer.
+// Route stillgelegt (ADR 0033, AP-040); das Schema bleibt fuer eine spaetere Rueckkehr.
 export const BeginShiftBodySchema = BeginShiftInputSchema.omit({
   user_id: true,
   device_id: true,
@@ -164,6 +166,7 @@ export const BeginShiftBodySchema = BeginShiftInputSchema.omit({
 export type BeginShiftBody = z.infer<typeof BeginShiftBodySchema>;
 
 // POST /shifts/:id/settle → settleShift (shift_id im Pfad; reported_by/actor aus der Sitzung).
+// Route stillgelegt (ADR 0033, AP-040); das Schema bleibt fuer eine spaetere Rueckkehr.
 export const SettleShiftBodySchema = SettleShiftInputSchema.omit({
   shift_id: true,
   reported_by: true,
@@ -172,7 +175,7 @@ export const SettleShiftBodySchema = SettleShiftInputSchema.omit({
 export type SettleShiftBody = z.infer<typeof SettleShiftBodySchema>;
 
 // POST /settlements/:id/confirm → confirmSettlement (settlement_id im Pfad; role/actor/confirmed_by aus
-// der Sitzung).
+// der Sitzung). Route stillgelegt (ADR 0033, AP-040); das Schema bleibt fuer eine spaetere Rueckkehr.
 export const ConfirmSettlementBodySchema = ConfirmSettlementInputSchema.omit({
   settlement_id: true,
   role: true,
