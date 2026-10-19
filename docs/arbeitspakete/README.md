@@ -12,7 +12,7 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 ## Übersicht
 
-In Arbeit: **0 von höchstens 2** (Stand 2026-10-19) — Bau- und Klär-Platz frei; AP-041 (Anmelden) am 2026-10-18 und AP-042 (Ändern/Stornieren) am 2026-10-19 abgenommen. AP-015 und AP-038 sind Epics und belegen keinen WIP-Platz.
+In Arbeit: **0 von höchstens 2** (Stand 2026-10-19) — Bau- und Klär-Platz frei; AP-042 (Ändern/Stornieren), AP-043 (Übergeben/nie abgeholt) und AP-044 (Heute) am 2026-10-19 abgenommen. AP-015 und AP-038 sind Epics und belegen keinen WIP-Platz.
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
@@ -36,6 +36,8 @@ In Arbeit: **0 von höchstens 2** (Stand 2026-10-19) — Bau- und Klär-Platz fr
 | 4.20 | [AP-040](AP-040-kassieren-stilllegen.md) | Kassieren stilllegen (ADR 0033) | vorgeschlagen | 1 | ja — Ansage steht aus | Notwendigkeit: setzt ADR 0033 im Code um (fluvo kassiert nicht), Routen stilllegen + `closeBusinessDay` reduzieren; Risiko gering, keine Migration | 2026-10-18 |
 | 4.21 | [AP-041](AP-041-prototyp-anmelden.md) | Prototyp: Annahme · Anmelden | fertig (geprüft) | K10 | nein | Notwendigkeit: dritte Seite der Annahme (FA-19, ohne Schicht nach ADR 0033) | 2026-10-18 |
 | 4.22 | [AP-042](AP-042-prototyp-aendern-stornieren.md) | Prototyp: Annahme · Bestellung ändern oder stornieren | fertig (geprüft) | K10 | nein | Notwendigkeit: vierte Seite der Annahme (FA-11) | 2026-10-18 |
+| 4.23 | [AP-043](AP-043-prototyp-uebergeben-nie-abgeholt.md) | Prototyp: Annahme · Übergeben und nie abgeholt | fertig (geprüft) | K10 | nein | Notwendigkeit: fünfte Seite der Annahme (FA-15, ohne Geld) | 2026-10-19 |
+| 4.24 | [AP-044](AP-044-prototyp-heute.md) | Prototyp: Annahme · Heute (alle Bestellungen des Tages) | fertig (geprüft) | K10 | nein | Nutzen: jede Bestellung des Tages finden, auch erledigte | 2026-10-19 |
 | 5 | [AP-002](AP-002-drucker-test.md) | Druck auf dem Annahme-Gerät: Entscheidungsvorlage und Gerätetest | freigegeben | R2 | nein | Risiko: Der Pilot hat **keinen Star-Netzwerkdrucker**, sondern ein Android-Handgerät mit eingebautem 58-mm-Drucker — kippt den [STACK]-Druckweg CloudPRNT | 2026-10-06 |
 | 7 | [AP-016](AP-016-cockpit-durchlaufzeit.md) | Cockpit: Durchlaufzeit und WIP-Limit anzeigen | vorgeschlagen | — | ja — Ansage steht aus (Cockpit) | Nutzen: Fluss sichtbar machen (Kanban KP3); klein, aber nicht dringlich | 2026-10-06 |
 | 8 | [AP-006](AP-006-gespraechsdesign.md) | Konzept K4: Gesprächsdesign der KI | vorgeschlagen | K4 | nein | Notwendigkeit: K4 entsteht mit der Voice-Scheibe (ADR 0014 Stufe 2) | 2026-09-18 |

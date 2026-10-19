@@ -1,0 +1,243 @@
+/* Prototyp K10 · Annahme · Heute (AP-044) — nur Seitenlayout. Bausteine aus bausteine.css, Werte aus tokens.css. */
+
+/* Kopf wie in der Übersicht */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-6);
+}
+.top__meta {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.top__meta b {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: 0 var(--space-6) var(--space-6);
+}
+.day__title {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+/* Werkzeuge: Anzahlen als Filter, darunter Suche und Bestellart */
+.day__tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.day__find {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+}
+.day__find .search {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.chips .count {
+  font-weight: var(--weight-bold);
+}
+
+/* Liste als Tabelle (Tablet quer): Linien nur hier, wie im Markenbuch erlaubt */
+.daylist {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.daylist caption {
+  text-align: left;
+  padding: 0 0 var(--space-2);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.daylist th {
+  text-align: left;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-2);
+  padding: var(--space-3) var(--space-3);
+}
+.daylist td,
+.daylist tbody th {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-line);
+  vertical-align: middle;
+}
+.daylist tbody tr {
+  cursor: pointer;
+}
+.daylist tbody tr:hover {
+  background: var(--color-surface-2);
+}
+.daylist tr[data-selected='true'] {
+  background: var(--color-surface-3);
+}
+.daylist .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.day__open {
+  min-height: var(--target-compact);
+  padding: 0 var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  background: transparent;
+}
+.who__name {
+  display: block;
+  font-weight: var(--weight-semibold);
+}
+.who__sub {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.who__sub--small {
+  display: none;
+}
+/* Stand als Wort; Farbe nur zusätzlich */
+.st {
+  font-weight: var(--weight-semibold);
+}
+.st small {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--color-ink-2);
+}
+.st--open {
+  color: var(--color-info);
+}
+.st--cancelled {
+  color: var(--color-error);
+}
+.st--unpaid {
+  color: var(--color-attention);
+}
+.st--attention {
+  color: var(--color-attention);
+}
+.day__none {
+  padding: var(--space-6) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-ink-2);
+}
+
+/* Verlauf im Detailblatt */
+.history {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+.history li {
+  display: grid;
+  grid-template-columns: 6ch minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.history time {
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.sheet__hint {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+a.btn {
+  text-decoration: none;
+}
+
+/* Marke „Backend fehlt“: Prototyp-Hülle, nicht Teil des Designs */
+.gap {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #111;
+  color: #eee;
+  font:
+    600 12px/1.4 system-ui,
+    sans-serif;
+} /* taste-skill-ignore: Prototyp-Marke */
+
+@media (max-width: 1100px) {
+  .top,
+  .notes,
+  .day {
+    padding-left: var(--space-5);
+    padding-right: var(--space-5);
+  }
+}
+/* Schmal: Eingang und Art wandern in die Kundenspalte */
+@media (max-width: 760px) {
+  .col-time,
+  .col-type {
+    display: none;
+  }
+  .who__sub--small {
+    display: block;
+  }
+  .daylist td,
+  .daylist th {
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+  }
+}
+@media (max-width: 640px) {
+  .top,
+  .notes,
+  .day {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+  /* Bestellart zweizeilig, damit „Mitnehmen“ nicht abgeschnitten wird */
+  .day__find .seg {
+    width: 100%;
+    flex-wrap: wrap;
+    border-radius: var(--radius-lg);
+  }
+  .day__find .seg .btn {
+    flex: 1 1 40%;
+    padding: 0 var(--space-2);
+  }
+}
+/* Handy: Tabelle mit festen Anteilen, lange Wörter brechen; Filter-Knöpfe brechen um statt die Zeile zu sprengen */
+@media (max-width: 640px) {
+  .daylist {
+    table-layout: fixed;
+  }
+  .daylist th:first-child {
+    width: 72px;
+  }
+  .daylist th.num {
+    width: 76px;
+  }
+  .daylist td,
+  .daylist tbody th {
+    overflow-wrap: anywhere;
+  }
+  .day__open {
+    padding: 0 var(--space-2);
+  }
+  .day__tools .chips .btn {
+    white-space: normal;
+    text-align: left;
+    max-width: 100%;
+  }
+}

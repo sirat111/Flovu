@@ -1,9 +1,13 @@
 // Navigationsleiste unten (Baustein NavBar im Design-System, Sirat 2026-10-18): mittig in Umschalter-Form, erst die Ansichten,
-// daneben die angemeldete Person. Heute gibt es eine Ansicht („Bestellungen“); weitere kommen in VIEWS dazu, sobald sie gebaut sind.
+// daneben die angemeldete Person. Ansichten: „Bestellungen“ (offen) und „Heute“; weitere kommen in VIEWS dazu, sobald sie gebaut sind.
 // Erfundene Ansichten zeigt die Leiste nicht. Die Bestellung von Hand bleibt ohne Leiste (eine Aufgabe,
 // eigene Fußknöpfe und Eingangs-Leiste unten).
 (function () {
-  const VIEWS = [{ key: 'orders', label: 'Bestellungen', icon: 'list', href: '../annahme-uebersicht/index.html' }];
+  const VIEWS = [
+    { key: 'orders', label: 'Bestellungen', icon: 'list', href: '../annahme-uebersicht/index.html' },
+    // Alle Bestellungen des Geschäftstags, auch erledigte (AP-044, Sirat 2026-10-19).
+    { key: 'today', label: 'Heute', icon: 'calendar', href: '../annahme-heute/index.html' },
+  ];
   const keep = new URLSearchParams(location.search).get('chrome') === '0' ? '?chrome=0' : '';
   const esc = (s) => window.h.esc(s);
 

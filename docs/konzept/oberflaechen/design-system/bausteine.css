@@ -556,6 +556,20 @@ body {
   font-size: var(--text-sm);
 }
 
+/* Meldung mit Rückgängig (Toast, AP-043, von Sirat übernommen 2026-10-19): für eine Handlung, die die
+   Zustandsmaschine nicht zurücknimmt (Abgeholt, Übergeben, Geliefert). 5 Sekunden „Rückgängig“, erst danach
+   geht der Befehl an den Server. Fokus auf „Rückgängig“; der Text kommt über die dauerhafte Live-Region. */
+.toast--undo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-5);
+}
+.toast__undo {
+  flex: none;
+  min-height: var(--target-compact);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn {
     transition: none;

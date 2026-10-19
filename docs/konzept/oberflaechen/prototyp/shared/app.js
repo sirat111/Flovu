@@ -56,7 +56,33 @@
       } catch {
         amended = {};
       }
-      const ov = { acked: [], ended: {}, minutes: {}, reasons: {}, amended };
+      // Beendete Bestellungen merkt sich die Sitzung (Prototyp), damit „Heute“ (AP-044) sie zeigt. Nicht in
+      // Vorführ-Zuständen, damit diese immer gleich aussehen.
+      const PERSIST = !new URLSearchParams(location.search).get('state');
+      let kept = {};
+      try {
+        kept = PERSIST ? (JSON.parse(sessionStorage.getItem('fluvo-ended') ?? '{}') ?? {}) : {};
+      } catch {
+        kept = {};
+      }
+      const ov = {
+        acked: kept.acked ?? [],
+        ended: kept.ended ?? {},
+        minutes: {},
+        reasons: kept.reasons ?? {},
+        amended,
+      };
+      const persist = () => {
+        if (!PERSIST) return;
+        try {
+          sessionStorage.setItem(
+            'fluvo-ended',
+            JSON.stringify({ ended: ov.ended, reasons: ov.reasons, acked: ov.acked }),
+          );
+        } catch {
+          /* privater Modus */
+        }
+      };
       // picked: von Hand gewaehlt (fuer Varianten, die nur dann aufklappen); erneuter Tipp klappt zu.
       // cancel: { no, reason, note } solange das Blatt „Stornieren“ offen ist (FA-11).
       const ui = { selected: null, picked: false, toast: null, timePick: null, cancel: null };
@@ -71,6 +97,7 @@
 
       const view = () => window.fluvoData.getView(state, ov);
       const paint = () => {
+        persist();
         const v = view();
         if (!ui.selected || !v.open.some((o) => o.order_number === ui.selected))
           ui.selected = v.open[0]?.order_number ?? null;
@@ -86,7 +113,27 @@
         if (sheet && !before) sheet.querySelector('.sheet__close')?.focus();
         if (!sheet && before) root.querySelector(`[data-focus-key="sel-${before}"]`)?.focus();
       };
+      // Rückgängig (Sirat 2026-10-19): „Abgeholt/Übergeben/Geliefert“ ist ein Tipp; 5 Sekunden lang steht
+      // „Rückgängig“ in der Meldung, erst danach geht advanceOrder an den Server (die Zustandsmaschine
+      // kennt kein Zurück). Im Prototyp verschwindet die Bestellung sofort aus den Spalten.
+      const UNDO_SECONDS = 5;
+      const finishUndo = () => {
+        const inToast = document.activeElement?.closest?.('.toast');
+        ui.undo = null;
+        ui.toast = null;
+        paint();
+        if (inToast)
+          (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot a'))?.focus();
+      };
+      const undoable = (no, msg) => {
+        ui.undo = { no };
+        ui.toast = msg;
+        live.textContent = `${msg} Rückgängig ist ${UNDO_SECONDS} Sekunden lang möglich.`;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(finishUndo, UNDO_SECONDS * 1000);
+      };
       const toast = (msg) => {
+        ui.undo = null;
         ui.toast = msg;
         live.textContent = msg;
         clearTimeout(toastTimer);
@@ -100,10 +147,10 @@
       root.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && ui.cancel) {
           e.stopPropagation();
-          const no = ui.cancel.no;
+          const { no, kind } = ui.cancel;
           ui.cancel = null;
           paint();
-          root.querySelector(`[data-focus-key="cancel-${no}"]`)?.focus();
+          root.querySelector(`[data-focus-key="${kind}-${no}"]`)?.focus();
           return;
         }
         if (e.key !== 'Escape' || !ui.timePick) return;
@@ -143,6 +190,16 @@
         }
         const { act, no, key } = el.dataset;
         const v = view();
+        if (act === 'undo') {
+          const back = ui.undo?.no;
+          if (!back) return;
+          delete ov.ended[back];
+          clearTimeout(toastTimer);
+          toast(`Bestellung ${back} wieder offen.`);
+          paint();
+          root.querySelector(`[data-focus-key="sel-${back}"]`)?.focus();
+          return;
+        }
         // ---------- Blatt „Stornieren“ ----------
         if (act === 'creason') {
           ui.cancel.reason = el.dataset.reason;
@@ -151,10 +208,10 @@
           return;
         }
         if (act === 'cback') {
-          const back = ui.cancel.no;
+          const { no: back, kind } = ui.cancel;
           ui.cancel = null;
           paint();
-          root.querySelector(`[data-focus-key="cancel-${back}"]`)?.focus();
+          root.querySelector(`[data-focus-key="${kind}-${back}"]`)?.focus();
           return;
         }
         if (act === 'cconfirm') {
@@ -170,13 +227,19 @@
             paint();
             return;
           }
-          ov.ended[c.no] = 'cancelled';
-          ov.reasons[c.no] = window.fluvoData.CANCEL_REASONS.find((r) => r.key === c.reason).label;
+          const unpaid = c.kind === 'unpaid';
+          const list = unpaid ? window.fluvoData.UNPAID_REASONS : window.fluvoData.CANCEL_REASONS;
+          ov.ended[c.no] = unpaid ? 'ended_unpaid' : 'cancelled';
+          ov.reasons[c.no] = list.find((r) => r.key === c.reason).label;
           ui.cancel = null;
           ui.picked = false;
-          toast(`Bestellung ${c.no} storniert. Der Küche Bescheid sagen.`);
+          toast(
+            unpaid
+              ? `Bestellung ${c.no} beendet: ${ov.reasons[c.no]}.`
+              : `Bestellung ${c.no} storniert. Der Küche Bescheid sagen.`,
+          );
           paint();
-          (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot summary'))?.focus();
+          (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot a'))?.focus();
           return;
         }
         const o = v.open.find((x) => x.order_number === no);
@@ -203,16 +266,21 @@
             toast(`Bestellung ${no} quittiert. Bon wird gedruckt.`);
           } else if (key === 'deliver') {
             ov.ended[no] = 'delivered';
-            toast(`Bestellung ${no} als geliefert markiert.`);
+            ui.picked = false;
+            undoable(no, `Bestellung ${no} geliefert.`);
+            paint();
+            root.querySelector('.toast__undo')?.focus();
+            return;
           } else if (key === 'handover') {
             ov.ended[no] = 'handed_over';
-            toast(`Bestellung ${no} als ${o.next.label.toLowerCase()} markiert.`);
-          } else if (key === 'unpaid')
-            toast(
-              '„Nie abgeholt“ fragt als Nächstes den Pflichtgrund ab (nicht Teil dieses Screens).',
-            );
-          else if (key === 'cancel') {
-            ui.cancel = { no, reason: null, note: '' };
+            ui.picked = false;
+            undoable(no, `Bestellung ${no} ${o.next.label.toLowerCase()}.`);
+            paint();
+            root.querySelector('.toast__undo')?.focus();
+            return;
+          } else if (key === 'unpaid' || key === 'cancel') {
+            // Beide Enden mit Pflichtgrund nutzen dasselbe Blatt (kind: cancel | unpaid).
+            ui.cancel = { kind: key, no, reason: null, note: '' };
             ui.picked = true;
             paint();
             root.querySelector('[data-act="creason"]')?.focus();
@@ -236,7 +304,24 @@
         if (n) n.textContent = `${e.target.value.length} von ${MAX_CANCEL_NOTE} Zeichen`;
       });
 
+      // Vorführ-Zustände der Explorations-Leiste: Blatt gleich offen.
+      const OPEN_AT_START = {
+        storno: ['cancel', '0414'],
+        nieabgeholt: ['unpaid', '0417'],
+        nichtzugestellt: ['unpaid', '0414'],
+      }[new URLSearchParams(location.search).get('state')];
+      const openNo = new URLSearchParams(location.search).get('open');
+      if (openNo && view().open.some((o) => o.order_number === openNo)) {
+        ui.selected = openNo;
+        ui.picked = true;
+      }
+      if (OPEN_AT_START) {
+        ui.selected = OPEN_AT_START[1];
+        ui.picked = true;
+        ui.cancel = { kind: OPEN_AT_START[0], no: OPEN_AT_START[1], reason: null, note: '' };
+      }
       paint();
+      if (OPEN_AT_START) root.querySelector('[data-act="creason"]')?.focus();
       // Rückkehr von „Ändern“: kurze Meldung (Prototyp: ?msg=…).
       const msg = new URLSearchParams(location.search).get('msg');
       if (msg) {

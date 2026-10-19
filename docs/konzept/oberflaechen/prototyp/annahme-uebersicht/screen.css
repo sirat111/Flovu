@@ -155,3 +155,26 @@
   display: grid;
   gap: var(--space-3);
 }
+/* Detailblatt bei Abholung und Mitnehmen: fluvo kassiert nicht, die Summe nennt die Annahme dem Kunden */
+.sheet__pay {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.sheet__pay .icon {
+  flex: none;
+  margin-top: 2px;
+}
+/* Lange Gründe („Kunde verweigert Annahme oder Zahlung“) brechen im schmalen Blatt um, statt es zu sprengen */
+.cancel .chips .btn {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+}
+/* Verweis auf „Heute“ statt eingeklappter Liste (AP-044) */
+.foot__all {
+  text-decoration: none;
+  white-space: normal;
+  text-align: left;
+}

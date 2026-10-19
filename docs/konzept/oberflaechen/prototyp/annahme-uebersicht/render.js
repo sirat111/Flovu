@@ -173,7 +173,8 @@
       </div>
       <div class="sheet__actions">
         ${o.blocked ? `<p class="blocked">${esc(o.blocked)}</p>` : ''}
-        <button type="button" class="btn btn--big ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${o.needsAck ? I('check') : ''}${esc(o.next.label)}</button>
+        ${o.order_type !== 'delivery' && !o.needsAck ? `<p class="sheet__pay" id="pay-${o.order_number}">${I('info')}<span>fluvo kassiert nicht: ${o.totalLabel} an der Kasse des Restaurants.</span></p>` : ''}
+        <button type="button" class="btn btn--big ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}${o.order_type !== 'delivery' && !o.needsAck ? ` aria-describedby="pay-${o.order_number}"` : ''}>${o.needsAck ? I('check') : ''}${esc(o.next.label)}</button>
         <div class="secondary">${o.secondary.map((s) => `<button type="button" class="btn" ${runAttrs(o, s.key)}>${esc(s.label)}</button>`).join('')}</div>
       </div>
     </aside>`;
@@ -191,17 +192,47 @@
   // (getrennt gespeichert, nie im Ereignis). Kein Storno-Bon: die Küche erfährt es durch Zuruf.
   // sheet--line: „Stornieren“ bleibt unten stehen, auch wenn das Blatt scrollt.
   const MAX_CANCEL_NOTE = 200;
+  // Nie abgeholt / Nicht zugestellt (AP-043, FA-15, K3): ended_unpaid mit Pflichtgrund, kein Storno; im
+  // Tagesabschluss getrennt vom Storno gezählt (FA-16). Gleiches Blatt wie Stornieren.
+  const END_TEXT = {
+    cancel: () => ({
+      title: (o) => `Bestellung ${o.order_number} stornieren`,
+      noteTitle: 'Vorher mit der Küche klären.',
+      noteText: 'Es gibt keinen Storno-Bon: der Küche Bescheid sagen.',
+      confirm: 'Stornieren',
+    }),
+    unpaid: (o) =>
+      o.order_type === 'delivery'
+        ? {
+            title: () => `Bestellung ${o.order_number} nicht zugestellt`,
+            noteTitle: 'Für Lieferungen, die zurückkommen.',
+            noteText:
+              'Kein Storno: die Bestellung endet als nicht zugestellt und zählt im Tagesabschluss getrennt.',
+            confirm: 'Als nicht zugestellt beenden',
+          }
+        : {
+            title: () => `Bestellung ${o.order_number} nie abgeholt`,
+            noteTitle: 'Kein Storno.',
+            noteText:
+              'Die Bestellung endet als nicht abgeholt und zählt im Tagesabschluss getrennt. Der Bon bleibt, wie er ist.',
+            confirm: 'Als nie abgeholt beenden',
+          },
+  };
   const cancelSheet = (o, c) => {
-    const reasons = window.fluvoData.CANCEL_REASONS;
+    const unpaid = c.kind === 'unpaid';
+    const reasons = unpaid
+      ? window.fluvoData.UNPAID_REASONS.filter((r) => r.types.includes(o.order_type))
+      : window.fluvoData.CANCEL_REASONS;
+    const t = END_TEXT[c.kind](o);
     return `
     <button type="button" class="scrim" data-act="cback" tabindex="-1" aria-hidden="true"></button>
     <aside class="sheet sheet--line" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="sheet__head">
-        <h2 id="sheet-title">Bestellung ${o.order_number} stornieren</h2>
+        <h2 id="sheet-title">${t.title(o)}</h2>
         <button type="button" class="btn sheet__close" data-act="cback" data-no="${o.order_number}" data-focus-key="cback">Zurück</button>
       </div>
       <p class="cancel__what"><b>${o.order_number} · ${o.typeLabel}</b>${o.addressFull ? ` · ${esc(o.addressFull)}` : o.name ? ` · ${esc(o.name)}` : ''} · ${o.totalLabel}</p>
-      <div class="note note--info">${I('info')}<div><b>Vorher mit der Küche klären.</b><span>Es gibt keinen Storno-Bon: der Küche Bescheid sagen.</span></div></div>
+      <div class="note note--info">${I('info')}<div><b>${t.noteTitle}</b><span>${t.noteText}</span></div></div>
       <div class="cancel">
         <h3 class="form__title" id="cancel-reason-title">Grund</h3>
         <div class="chips" role="group" aria-labelledby="cancel-reason-title">${reasons
@@ -223,10 +254,24 @@
       </div>
       <div class="sheet__actions">
         ${o.blocked ? `<p class="blocked" id="cancel-why">${esc(o.blocked)}</p>` : !c.reason ? '<p class="blocked" id="cancel-why">Erst einen Grund wählen.</p>' : ''}
-        <button type="button" class="btn btn--primary btn--big" data-act="cconfirm" data-focus-key="cconfirm"${o.blocked || !c.reason ? ' aria-disabled="true" aria-describedby="cancel-why"' : ''}>Stornieren</button>
+        <button type="button" class="btn btn--primary btn--big" data-act="cconfirm" data-focus-key="cconfirm"${o.blocked || !c.reason ? ' aria-disabled="true" aria-describedby="cancel-why"' : ''}>${t.confirm}</button>
       </div>
     </aside>`;
   };
+
+  // „Erledigt heute“ führt in den Reiter „Heute“ (AP-044), statt die Liste hier ein zweites Mal zu zeigen.
+  const todayHref = `../annahme-heute/index.html${new URLSearchParams(location.search).get('chrome') === '0' ? '?chrome=0' : ''}`;
+
+  window.fluvoStates = [
+    ['normal', 'Normal'],
+    ['leer', 'Leer'],
+    ['hinweis', 'Hinweis'],
+    ['offline', 'Offline'],
+    ['stoss', 'Stoßzeit'],
+    ['storno', 'Stornieren'],
+    ['nieabgeholt', 'Nie abgeholt'],
+    ['nichtzugestellt', 'Nicht zugestellt'],
+  ];
 
   window.fluvoApp.start((v, ui) => {
     const staff = { ...v.staff, ...(signedIn ?? {}) };
@@ -256,9 +301,15 @@
             </main>`
           : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Angemeldet seit ${staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
       }
-      <footer class="foot">${v.done.length ? `<details><summary>Erledigt heute: ${v.done.length}</summary><ul>${v.done.map((d) => `<li>${d.order_number} · ${d.statusLabel}${d.reason ? ` (${esc(d.reason)})` : ''} · ${d.totalLabel}</li>`).join('')}</ul></details>` : ''}</footer>
+      <footer class="foot">${v.done.length ? `<a class="btn foot__all" href="${todayHref}">${I('calendar')}Erledigt heute: ${v.done.length} · alle ${v.done.length + v.open.length} von heute ansehen</a>` : ''}</footer>
       ${window.fluvoNav('orders', staff)}
       ${ui.cancel ? cancelSheet(v.open.find((o) => o.order_number === ui.cancel.no), ui.cancel) : picked ? sheet(picked) : ''}
-      ${ui.toast ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>` : ''}`;
+      ${
+        ui.undo
+          ? `<div class="toast toast--undo"><span aria-hidden="true">${esc(ui.toast)}</span><button type="button" class="btn toast__undo" data-act="undo" data-focus-key="undo">Rückgängig<span class="visually-hidden">: Bestellung ${ui.undo.no} wieder öffnen</span></button></div>`
+          : ui.toast
+            ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>`
+            : ''
+      }`;
   });
 })();
