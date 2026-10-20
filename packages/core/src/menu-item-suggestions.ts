@@ -1,7 +1,7 @@
 import { sql, type Tx } from '@fluvo/db';
 import { normalizeSearchText } from '@fluvo/schemas';
 
-// Artikelvorschlaege fuer die Annahme (AP-032): per Artikelnummer oder Name. Laeuft im
+// Artikelvorschlaege fuer die Annahme: per Artikelnummer oder Name. Laeuft im
 // `withTenant`-Kontext des Aufrufers; RLS liefert nur die eigene Karte.
 //
 // Gefiltert wird im Code, nicht in SQL: eine Karte hat wenige hundert Artikel, und so gibt es nur

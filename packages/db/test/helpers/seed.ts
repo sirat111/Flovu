@@ -107,7 +107,7 @@ export async function seedOrder(
 }
 
 // Legt eine Bestellposition (order_items) als Eigentuemer an, z. B. als Anker fuer eine
-// Positionsnotiz (FK order_item_notes → order_items, AP-032). Unter Tenant-Kontext; erfundene Werte.
+// Positionsnotiz (FK order_item_notes → order_items). Unter Tenant-Kontext; erfundene Werte.
 export async function seedOrderItem(
   migrator: Client,
   tenantId: string,

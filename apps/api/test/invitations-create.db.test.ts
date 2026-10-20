@@ -34,7 +34,7 @@ import { seedSignedInSession } from './helpers/auth-fixture.js';
 //
 // Die Pflichttests (Q40, Zwei-Tenant mit Positivkontrolle) plus: der Token taucht nur bei 201 auf.
 // Dazu:
-//  - Sirat 2026-10-13 „genau ein Inhaber je Restaurant": zweite `owner_setup`-Einladung ohne `user_id` →
+//  - ADR 0026 N1: „genau ein Inhaber je Restaurant": zweite `owner_setup`-Einladung ohne `user_id` →
 //    409 `owner_exists`; `owner_setup`/`owner_reset` mit `user_id` nur fuer den aktiven Inhaber (sonst 404);
 //    unbekannte `tenant_id` → 404.
 //  - Versand vom 201 entkoppelt — Antwort traegt `delivery: 'manual' | 'sent' | 'failed'`.
@@ -86,7 +86,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: {
           tenant_id: tenant.id,
@@ -108,7 +108,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { purpose: 'owner_setup' },
       });
@@ -124,7 +124,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: {
           tenant_id: tenant.id,
@@ -158,7 +158,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { tenant_id: tenant.id, purpose: 'owner_reset', user_id: ownerId },
       });
@@ -169,7 +169,7 @@ describe('POST /invitations — operator key only', () => {
     }
   });
 
-  // --- Sirat 2026-10-13: genau ein Inhaber je Restaurant ----------------------------------------------
+  // --- ADR 0026 N1: genau ein Inhaber je Restaurant ----------------------------------------------
 
   it('a second owner_setup without user_id for the same tenant is 409 owner_exists (no second owner)', async () => {
     const tenant: SeededTenant = await seedTenant(migrator);
@@ -177,7 +177,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const first = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: {
           tenant_id: tenant.id,
@@ -189,7 +189,7 @@ describe('POST /invitations — operator key only', () => {
 
       const second = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: {
           tenant_id: tenant.id,
@@ -220,7 +220,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { tenant_id: tenant.id, purpose: 'owner_reset', user_id: staffId },
       });
@@ -236,7 +236,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { tenant_id: randomUUID(), purpose: 'owner_setup' },
       });
@@ -256,7 +256,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const own = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { tenant_id: tenantA.id, purpose: 'owner_reset', user_id: ownerA },
       });
@@ -264,7 +264,7 @@ describe('POST /invitations — operator key only', () => {
 
       const foreign = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { tenant_id: tenantB.id, purpose: 'owner_reset', user_id: ownerA },
       });
@@ -296,7 +296,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { tenant_id: tenant.id, purpose: 'owner_setup' },
       });
@@ -335,7 +335,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { tenant_id: tenant.id, purpose: 'owner_setup' },
       });
@@ -359,7 +359,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { tenant_id: tenant.id, purpose: 'owner_setup' },
       });
@@ -381,7 +381,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': 'falsch' },
         payload: { tenant_id: tenant.id, purpose: 'owner_setup' },
       });
@@ -399,7 +399,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': 'falsch', cookie: owner.cookie },
         payload: { tenant_id: owner.tenantId, purpose: 'owner_reset', user_id: owner.userId },
       });
@@ -417,7 +417,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const withSession = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': '', cookie: owner.cookie },
         payload: { tenant_id: owner.tenantId, purpose: 'owner_reset', user_id: owner.userId },
       });
@@ -425,7 +425,7 @@ describe('POST /invitations — operator key only', () => {
 
       const withoutSession = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': '' },
         payload: { tenant_id: owner.tenantId, purpose: 'owner_reset', user_id: owner.userId },
       });
@@ -441,7 +441,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         payload: { tenant_id: tenant.id, purpose: 'owner_setup', display_name: 'X (erfunden)' },
       });
       expect(res.statusCode).toBe(401);
@@ -460,7 +460,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { cookie: owner.cookie },
         payload: { tenant_id: owner.tenantId, purpose: 'owner_reset', user_id: owner.userId },
       });
@@ -486,7 +486,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { cookie: annahme.cookie },
         payload: { tenant_id: annahme.tenantId, purpose: 'owner_reset', user_id: annahme.userId },
       });
@@ -504,7 +504,7 @@ describe('POST /invitations — operator key only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations',
+        url: '/api/invitations',
         headers: { 'x-operator-key': OPERATOR_KEY, cookie: owner.cookie },
         payload: { tenant_id: owner.tenantId, purpose: 'owner_reset', user_id: owner.userId },
       });

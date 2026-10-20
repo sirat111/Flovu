@@ -143,3 +143,60 @@
     flex: 1 1 100%;
   }
 }
+/* Blatt „Stornieren“ (AP-042): Bestellung, Hinweis Küche, Grund, Freitext */
+.cancel__what {
+  color: var(--color-ink-2);
+}
+.cancel__what b {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+.cancel {
+  display: grid;
+  gap: var(--space-3);
+}
+/* Detailblatt bei Abholung und Mitnehmen: fluvo kassiert nicht, die Summe nennt die Annahme dem Kunden */
+.sheet__pay {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.sheet__pay .icon {
+  flex: none;
+  margin-top: 2px;
+}
+/* Lange Gründe („Kunde verweigert Annahme oder Zahlung“) brechen im schmalen Blatt um, statt es zu sprengen */
+.cancel .chips .btn {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+}
+/* Verweis auf „Heute“ statt eingeklappter Liste (AP-044) */
+.foot__all {
+  text-decoration: none;
+  white-space: normal;
+  text-align: left;
+}
+/* Offline-Anleitung im Hinweis (AP-045): nummerierte Schritte */
+.offline__steps {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding-left: var(--space-5);
+  list-style: decimal;
+  font-size: var(--text-sm);
+}
+/* Marke „Backend fehlt“: Prototyp-Hülle, nicht Teil des Designs */
+.gap {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #111;
+  color: #eee;
+  font:
+    600 12px/1.4 system-ui,
+    sans-serif;
+} /* taste-skill-ignore: Prototyp-Marke */

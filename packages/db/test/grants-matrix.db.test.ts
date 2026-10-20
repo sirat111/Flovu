@@ -6,7 +6,7 @@ import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 // Eine tabellengetriebene Matrix der reinen Rechte- und Flag-Pruefungen (Regel 6/7, keine DEFAULT
 // PRIVILEGES — jede Migration vergibt exakt). Zusammengefuehrt aus den frueheren
 // `*-rls-grants.db.test.ts` sowie den Grant-/Flag-Teilen von cash-data-append-only,
-// order-revisions-append-only, end-reason-note-grants und order-status-update-grants (AP-029, Schritt 9).
+// order-revisions-append-only, end-reason-note-grants und order-status-update-grants.
 //
 // Hier stehen NUR Katalog-Abfragen: Tabellen-Rechte (SELECT/INSERT/UPDATE/DELETE), spaltenweise
 // UPDATE-Rechte und RLS ENABLE+FORCE. Das tatsaechliche Laufzeit-Verhalten (INSERT/UPDATE/DELETE als
@@ -20,7 +20,7 @@ type Priv = 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
 const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Kern-Tabellen (frueher rls-grants.db.test.ts)
   tenants: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  // Gemeinsame Strassenliste (AP-034, ADR 0029): nur lesen fuer fluvo_app; Pflege nur ueber den
+  // Gemeinsame Strassenliste (ADR 0029): nur lesen fuer fluvo_app; Pflege nur ueber den
   // Import als Migrator-/Importer-Rolle. RLS ENABLE+FORCE (ueber RLS_TABLES mitgeprueft).
   streets: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
   order_events: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
@@ -44,7 +44,7 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   order_items: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   order_customer_details: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   order_counters: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
-  // Positionsnotiz (AP-032, Migration 0013): loeschbare Klasse-a-Notiz je Position. fluvo_app darf
+  // Positionsnotiz (Migration 0013): loeschbare Klasse-a-Notiz je Position. fluvo_app darf
   // sie lesen und anfuegen, aber NICHT aendern oder loeschen (append-only; endgueltiges Loeschen nur
   // ueber den Betreiber-Pfad als ganze Zeile, wie order_customer_details).
   order_item_notes: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },

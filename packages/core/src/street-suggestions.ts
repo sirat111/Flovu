@@ -1,7 +1,7 @@
 import { sql, type Tx } from '@fluvo/db';
 import { normalizeStreetName, type StreetRow } from '@fluvo/schemas';
 
-// Strassenvorschlaege fuer das Adressfeld (AP-034): Strassen aus der gemeinsamen Liste (ADR 0029),
+// Strassenvorschlaege fuer das Adressfeld: Strassen aus der gemeinsamen Liste (ADR 0029),
 // deren PLZ in einer Lieferzone des aufrufenden Restaurants liegt und deren Name mit dem Getippten
 // beginnt. Laeuft im `withTenant`-Kontext des Aufrufers: `streets` selbst hat keine tenant_id, die
 // Mandantentrennung kommt aus der RLS auf `delivery_zone_areas` — die Unterabfrage sieht nur die PLZ

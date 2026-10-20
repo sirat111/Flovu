@@ -556,6 +556,20 @@ body {
   font-size: var(--text-sm);
 }
 
+/* Meldung mit Rückgängig (Toast, AP-043, von Sirat übernommen 2026-10-19): für eine Handlung, die die
+   Zustandsmaschine nicht zurücknimmt (Abgeholt, Übergeben, Geliefert). 5 Sekunden „Rückgängig“, erst danach
+   geht der Befehl an den Server. Fokus auf „Rückgängig“; der Text kommt über die dauerhafte Live-Region. */
+.toast--undo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-5);
+}
+.toast__undo {
+  flex: none;
+  min-height: var(--target-compact);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn {
     transition: none;
@@ -1264,6 +1278,17 @@ body {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+/* Schmal: lange Knöpfe („Geänderten Bon drucken“) brechen um und nehmen die volle Breite, statt die Seite
+   zu sprengen (AP-042, von Sirat übernommen 2026-10-19) */
+@media (max-width: 640px) {
+  .done__acts {
+    width: 100%;
+  }
+  .done__acts .btn {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+}
 .cart__what .cart__off {
   color: var(--color-error);
   font-weight: var(--weight-semibold);
@@ -1457,6 +1482,184 @@ body {
 }
 .ticket__big .icon {
   flex: none;
+}
+
+/* ==========================================================================
+   Anmelden und Navigation (AP-041, von Sirat übernommen 2026-10-18)
+   ========================================================================== */
+
+/* ---------- Hinweis neutral (Notice, note--info): Zustände ohne Fehler, z. B. „Jana ist angemeldet“,
+   „Bitte neu anmelden“. Knöpfe im Hinweis in .note__acts; der Text bricht nie unter das Symbol. ---------- */
+.note--info {
+  background: var(--color-info-bg);
+  color: var(--color-info);
+}
+.note > div:not(.note__acts) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.note__acts {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ---------- Personenkachel (PersonTile): Person antippen vor dem PIN; Name groß, Rolle als Wort ---------- */
+.people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-3);
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--target-big);
+  padding: var(--space-2) var(--space-4);
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.person:hover {
+  background: var(--color-surface-3);
+}
+.person[aria-pressed='true'] {
+  background: var(--color-surface-3);
+  border-color: var(--color-accent);
+}
+.person[aria-disabled='true'] {
+  color: var(--color-ink-3);
+}
+.person__name {
+  display: grid;
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+.person__name small {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--color-ink-2);
+}
+.person__check {
+  margin-left: auto;
+}
+
+/* ---------- PinPad: PIN als Punkte (nie die Ziffern), eigenes Ziffernfeld 3 × 4 mit 64-px-Tasten,
+   unten Löschen · 0 · Anmelden. Die Zahl der Ziffern sagt eine dauerhafte Live-Region an. ---------- */
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: var(--target-min);
+  align-items: center;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.dot {
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--color-ink-3);
+}
+.dot--on {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+
+/* Ziffernfeld: 3 Spalten, jede Taste 64 px hoch; unten Löschen · 0 · Anmelden */
+.keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.keys .btn {
+  min-height: var(--target-big);
+  padding: 0 var(--space-2);
+  font-size: var(--text-lg);
+  border-radius: var(--radius-md);
+}
+.keys .key--word {
+  font-size: var(--text-md);
+}
+
+/* ---------- Navigationsleiste (NavBar): unten fest, mittig, Umschalter-Form, nur Symbole (Name für Vorleser
+   im Link, Tooltip). Streifen durchsichtig, nur die Gruppe schwebt. Erst die Ansichten, daneben die
+   angemeldete Person. Seiten mit Leiste tragen .has-nav am body. ---------- */
+.has-nav {
+  /* Platz für die Leiste, damit nichts dahinter verschwindet */
+  padding-bottom: calc(var(--target-min) + var(--space-2) + 2 * var(--space-3) + env(safe-area-inset-bottom, 0px));
+}
+.has-nav .toast {
+  bottom: calc(var(--target-min) + var(--space-2) + 3 * var(--space-3) + env(safe-area-inset-bottom, 0px));
+}
+.nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+.nav .seg {
+  max-width: 100%;
+  pointer-events: auto;
+  /* Nebenfläche statt Zeilenfläche: hebt sich über Bestellzeilen (surface) in beiden Themen ab */
+  background: var(--color-surface-2);
+  box-shadow: var(--shadow-float); /* taste-skill-ignore: schwebende Leiste */
+}
+.nav .btn {
+  text-decoration: none;
+  min-width: 0;
+}
+.nav .btn:hover {
+  background: var(--color-surface-3);
+}
+/* Aktuelle Ansicht wie „gewählt“ im Umschalter; aria-current statt aria-pressed, weil es Links sind */
+.nav .btn[aria-current='page'] {
+  background: var(--color-surface-3);
+  color: var(--color-ink);
+}
+/* Nur Symbole (Sirat 2026-10-18): Knopf breiter als hoch, Symbol 24 px, Tippziel 52 × 64 px */
+.nav .nav__btn {
+  min-height: var(--target-min);
+  min-width: var(--target-big);
+  padding: 0 var(--space-4);
+}
+.nav__btn .icon {
+  width: 24px;
+  height: 24px;
+}
+
+@media (max-width: 640px) {
+  .people {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .note:has(.note__acts) {
+    flex-wrap: wrap;
+  }
+  .note__acts {
+    margin-left: 0;
+    width: 100%;
+  }
+  .note__acts .btn {
+    flex: 1 1 auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .person {
+    transition: none;
+  }
 }
 
 /* Themenwechsel ohne Überblendung (Klasse für zwei Frames setzen) */

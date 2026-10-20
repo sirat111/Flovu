@@ -2,7 +2,7 @@ import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
-// Nachbesserung S6 (AP-034, Pruefrunde 1): Die Schreib-Policy auf `streets` ist beim Anlegen fest an
+// Die Schreib-Policy auf `streets` ist beim Anlegen fest an
 // die Rolle gebunden, die Migration 0011 ausgefuehrt hat (`TO CURRENT_USER` wird dabei aufgeloest).
 // Absicherung: genau eine Schreib-Policy, nur INSERT, gebunden an genau diese Rolle (= Eigentuemer
 // der Tabelle) — nicht an PUBLIC, nicht an fluvo_app. Keine UPDATE-/DELETE-Policy.

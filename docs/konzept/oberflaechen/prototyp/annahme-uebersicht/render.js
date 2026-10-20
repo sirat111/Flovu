@@ -16,7 +16,19 @@
     }
   })();
   const resumeHref = `../annahme-bestellung/index.html?resume=1${new URLSearchParams(location.search).get('chrome') === '0' ? '&chrome=0' : ''}`;
-  const NOTE_ICON = { printed_unacked: 'printer', offline: 'offline', rejected: 'error' };
+  const NOTE_ICON = {
+    printed_unacked: 'printer',
+    offline: 'offline',
+    rejected: 'error',
+    reconnected: 'check',
+    reprint: 'printer',
+    vortag: 'calendar',
+  };
+  const NOTE_TONE = { error: 'note--error', warning: 'note--warning', info: 'note--info' };
+  const gapTag = (t) => `<span class="gap" aria-hidden="true" title="${esc(t)}">Backend fehlt</span>`;
+  // Hinweis mit optionaler Anleitung (Schritte) und Handlung (Offline, wieder verbunden; AP-045).
+  const noteHtml = (a) => `
+    <div class="note ${NOTE_TONE[a.tone] ?? 'note--warning'}" role="${a.tone === 'error' ? 'alert' : 'status'}">${I(NOTE_ICON[a.kind])}<div><b>${esc(a.title)}</b><span>${esc(a.text)}${a.gap ? ` ${gapTag(a.gap)}` : ''}</span>${a.steps ? `<ol class="offline__steps">${a.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}</div>${a.action ? `<div class="note__acts"><button type="button" class="btn" data-act="${a.action.act}" data-focus-key="${a.action.act}">${esc(a.action.label)}</button></div>` : ''}</div>`;
 
   // Thema: Automatik folgt dem Gerät; gewählt wird es in den Einstellungen, nicht im Kopf jeder Seite
   // (Sirat 2026-10-18). Im Prototyp schaltet die Explorations-Leiste; die Wahl merkt sich der Browser.
@@ -115,6 +127,8 @@
       bits.push(`<span class="is-late">${o.overdueMin} Min über der Zeit</span>`);
     else if (o.dueLabel && !o.needsAck) bits.push(`bis ${o.dueLabel}`);
     if (o.is_preorder) bits.push('<span class="is-info">Vorbestellung</span>');
+    if (o.amended) bits.push('<span class="is-info">geändert</span>');
+    if (o.reprint) bits.push('<span class="is-info">Bon kommt nach</span>');
     if (lane === 'counter') bits.unshift(o.typeLabel);
     if (!o.dueLabel && !o.is_preorder && !o.needsAck) bits.push(`seit ${o.ageMin} Min`);
     return bits.join(' · ');
@@ -149,6 +163,14 @@
       </ol>`;
   };
 
+  // Grund einer Sperre und Kasse-Hinweis gehören zur Haupthandlung (Vorleser hört beides beim Fokus).
+  const describedBy = (o) => {
+    const ids = [
+      o.blocked ? `why-${o.order_number}` : '',
+      o.order_type !== 'delivery' && !o.needsAck ? `pay-${o.order_number}` : '',
+    ].filter(Boolean);
+    return ids.length ? ` aria-describedby="${ids.join(' ')}"` : '';
+  };
   const sheet = (o) => `
     <button type="button" class="scrim" data-act="select" data-no="${o.order_number}" tabindex="-1" aria-hidden="true"></button>
     <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
@@ -171,13 +193,140 @@
         ${o.note ? `<p class="ordernote">${I('note')}<span>${esc(o.note)}</span></p>` : ''}
       </div>
       <div class="sheet__actions">
-        ${o.blocked ? `<p class="blocked">${esc(o.blocked)}</p>` : ''}
-        <button type="button" class="btn btn--big ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${o.needsAck ? I('check') : ''}${esc(o.next.label)}</button>
+        ${o.blocked ? `<p class="blocked" id="why-${o.order_number}">${esc(o.blocked)}</p>` : ''}
+        ${o.order_type !== 'delivery' && !o.needsAck ? `<p class="sheet__pay" id="pay-${o.order_number}">${I('info')}<span>fluvo kassiert nicht: ${o.totalLabel} an der Kasse des Restaurants.</span></p>` : ''}
+        <button type="button" class="btn btn--big ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}${describedBy(o)}>${o.needsAck ? I('check') : ''}${esc(o.next.label)}</button>
         <div class="secondary">${o.secondary.map((s) => `<button type="button" class="btn" ${runAttrs(o, s.key)}>${esc(s.label)}</button>`).join('')}</div>
       </div>
     </aside>`;
 
+  // Angemeldete Person: kommt von der Seite „Anmelden“ (Prototyp: sessionStorage), sonst die Beispielperson.
+  const signedIn = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem('fluvo-staff') ?? 'null');
+    } catch {
+      return null;
+    }
+  })();
+
+  // Stornieren (AP-042, FA-11): Grund aus der festen Liste ist Pflicht, Freitext nur bei „Sonstiges“
+  // (getrennt gespeichert, nie im Ereignis). Kein Storno-Bon: die Küche erfährt es durch Zuruf.
+  // sheet--line: „Stornieren“ bleibt unten stehen, auch wenn das Blatt scrollt.
+  const MAX_CANCEL_NOTE = 200;
+  // Nie abgeholt / Nicht zugestellt (AP-043, FA-15, K3): ended_unpaid mit Pflichtgrund, kein Storno; im
+  // Tagesabschluss getrennt vom Storno gezählt (FA-16). Gleiches Blatt wie Stornieren.
+  const END_TEXT = {
+    cancel: () => ({
+      title: (o) => `Bestellung ${o.order_number} stornieren`,
+      noteTitle: 'Vorher mit der Küche klären.',
+      noteText: 'Es gibt keinen Storno-Bon: der Küche Bescheid sagen.',
+      confirm: 'Stornieren',
+    }),
+    unpaid: (o) =>
+      o.order_type === 'delivery'
+        ? {
+            title: () => `Bestellung ${o.order_number} nicht zugestellt`,
+            noteTitle: 'Für Lieferungen, die zurückkommen.',
+            noteText:
+              'Kein Storno: die Bestellung endet als nicht zugestellt und zählt im Tagesabschluss getrennt.',
+            confirm: 'Als nicht zugestellt beenden',
+          }
+        : {
+            title: () => `Bestellung ${o.order_number} nie abgeholt`,
+            noteTitle: 'Kein Storno.',
+            noteText:
+              'Die Bestellung endet als nicht abgeholt und zählt im Tagesabschluss getrennt. Der Bon bleibt, wie er ist.',
+            confirm: 'Als nie abgeholt beenden',
+          },
+  };
+  const cancelSheet = (o, c) => {
+    const unpaid = c.kind === 'unpaid';
+    const reasons = unpaid
+      ? window.fluvoData.UNPAID_REASONS.filter((r) => r.types.includes(o.order_type))
+      : window.fluvoData.CANCEL_REASONS;
+    const t = END_TEXT[c.kind](o);
+    return `
+    <button type="button" class="scrim" data-act="cback" tabindex="-1" aria-hidden="true"></button>
+    <aside class="sheet sheet--line" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet__head">
+        <h2 id="sheet-title">${t.title(o)}</h2>
+        <button type="button" class="btn sheet__close" data-act="cback" data-no="${o.order_number}" data-focus-key="cback">Zurück</button>
+      </div>
+      <p class="cancel__what"><b>${o.order_number} · ${o.typeLabel}</b>${o.addressFull ? ` · ${esc(o.addressFull)}` : o.name ? ` · ${esc(o.name)}` : ''} · ${o.totalLabel}</p>
+      <div class="note note--info">${I('info')}<div><b>${t.noteTitle}</b><span>${t.noteText}</span></div></div>
+      <div class="cancel">
+        <h3 class="form__title" id="cancel-reason-title">Grund</h3>
+        <div class="chips" role="group" aria-labelledby="cancel-reason-title">${reasons
+          .map(
+            (r) =>
+              `<button type="button" class="btn" data-act="creason" data-reason="${r.key}" data-focus-key="creason-${r.key}" aria-pressed="${c.reason === r.key}">${esc(r.label)}</button>`,
+          )
+          .join('')}</div>
+        ${
+          c.reason === 'sonstiges'
+            ? `<div class="field">
+                <label class="field__label" for="cancel-note">Was ist passiert? <span class="field__opt">· freiwillig</span></label>
+                <textarea class="field__input field__input--area" id="cancel-note" rows="2" maxlength="${MAX_CANCEL_NOTE}" aria-describedby="cancel-note-hint cancel-note-count">${esc(c.note)}</textarea>
+                <p class="field__hint" id="cancel-note-hint">Bitte keine Namen, Telefonnummern oder Adressen.</p>
+                <p class="field__hint" id="cancel-note-count">${c.note.length} von ${MAX_CANCEL_NOTE} Zeichen</p>
+              </div>`
+            : ''
+        }
+      </div>
+      <div class="sheet__actions">
+        ${o.blocked ? `<p class="blocked" id="cancel-why">${esc(o.blocked)}</p>` : !c.reason ? '<p class="blocked" id="cancel-why">Erst einen Grund wählen.</p>' : ''}
+        <button type="button" class="btn btn--primary btn--big" data-act="cconfirm" data-focus-key="cconfirm"${o.blocked || !c.reason ? ' aria-disabled="true" aria-describedby="cancel-why"' : ''}>${t.confirm}</button>
+      </div>
+    </aside>`;
+  };
+
+  // „Erledigt heute“ führt in den Reiter „Heute“ (AP-044), statt die Liste hier ein zweites Mal zu zeigen.
+  const todayHref = `../annahme-heute/index.html${new URLSearchParams(location.search).get('chrome') === '0' ? '?chrome=0' : ''}`;
+
+  // Nach dem Ausfall (AP-045, FA-15 4d): Übergabe mit Uhrzeit aus dem Ausfall nachtragen, markiert
+  // „nachgetragen“. Oder „gerade eben“, dann wie sonst mit Rückgängig.
+  const lateSheet = (o, v) => {
+    const what = o.next.label.toLowerCase();
+    return `
+    <button type="button" class="scrim" data-act="lateback" tabindex="-1" aria-hidden="true"></button>
+    <aside class="sheet sheet--line" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="late-text">
+      <div class="sheet__head">
+        <h2 id="sheet-title">Bestellung ${o.order_number}: wann ${what}?</h2>
+        <button type="button" class="btn sheet__close" data-act="lateback" data-no="${o.order_number}" data-focus-key="lateback">Zurück</button>
+      </div>
+      <p id="late-text">Das Internet war von ${v.outage.fromLabel} bis ${v.outage.toLabel} weg. Wurde die Bestellung in dieser Zeit ${what}, die ungefähre Uhrzeit wählen. Sie wird als „nachgetragen“ markiert.</p>
+      <div class="cancel">
+        <h3 class="form__title" id="late-times">Während des Ausfalls, ungefähr</h3>
+        <div class="chips" role="group" aria-labelledby="late-times">${v.outage.times
+          .map(
+            (x) =>
+              `<button type="button" class="btn" data-act="lateat" data-no="${o.order_number}" data-key="${o.next.key}" data-at="${x.label}" data-focus-key="lateat-${x.label}">${x.label}</button>`,
+          )
+          .join('')}</div>
+        <p class="form__hint">${gapTag('advanceOrder kennt keinen Nachtrag mit Uhrzeit; collected_late hängt am stillgelegten Kassieren (ADR 0033).')}</p>
+      </div>
+      <div class="sheet__actions">
+        <button type="button" class="btn btn--primary btn--big" data-act="latenow" data-no="${o.order_number}" data-key="${o.next.key}" data-focus-key="latenow">Gerade eben ${what}</button>
+      </div>
+    </aside>`;
+  };
+
+  window.fluvoStates = [
+    ['normal', 'Normal'],
+    ['leer', 'Leer'],
+    ['hinweis', 'Hinweis'],
+    ['offline', 'Offline'],
+    ['stoss', 'Stoßzeit'],
+    ['storno', 'Stornieren'],
+    ['nieabgeholt', 'Nie abgeholt'],
+    ['nichtzugestellt', 'Nicht zugestellt'],
+    ['zurueck', 'Wieder verbunden'],
+    ['nachtragen', 'Nachtragen · Blatt'],
+    ['vortag', 'Vortag offen'],
+  ];
+
   window.fluvoApp.start((v, ui) => {
+    const staff = { ...v.staff, ...(signedIn ?? {}) };
     const ack = v.open.filter((o) => o.needsAck);
     const counter = v.open.filter((o) => !o.needsAck && o.order_type !== 'delivery');
     const deliver = v.open.filter((o) => !o.needsAck && o.order_type === 'delivery');
@@ -186,14 +335,20 @@
     return `
       <header class="top">
         <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
-        <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel} · ${esc(v.staff.name)}, angemeldet seit ${v.staff.sinceLabel}</p>
+        <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel}</p>
         <div class="top__right">
           ${openDrafts ? `<a class="btn btn--attention top__resume" href="${resumeHref}">${I('note')}${openDrafts === 1 ? 'Offene Eingabe' : `${openDrafts} offene Eingaben`}</a>` : ''}
           <div class="seg seg--new" role="group" aria-label="Neue Bestellung">${v.newOrderTypes.map((t) => `<button type="button" class="btn" ${newAttrs(v, t)}>${I('plus')} ${t.label}</button>`).join('')}</div>
         </div>
       </header>
+      ${
+        // Offline ist Pflicht-Meldung (FA-14) und steht deshalb über der Jetzt-Leiste.
+        notes.some((a) => a.kind === 'offline')
+          ? `<div class="notes">${notes.filter((a) => a.kind === 'offline').map(noteHtml).join('')}</div>`
+          : ''
+      }
       ${nowBar(v, ack, ui)}
-      ${notes.length ? `<div class="notes">${notes.map((a) => `<div class="note note--${a.tone === 'error' ? 'error' : 'warning'}" role="${a.tone === 'error' ? 'alert' : 'status'}">${I(NOTE_ICON[a.kind])}<div><b>${esc(a.title)}</b><span>${esc(a.text)}</span></div></div>`).join('')}</div>` : ''}
+      ${notes.some((a) => a.kind !== 'offline') ? `<div class="notes">${notes.filter((a) => a.kind !== 'offline').map(noteHtml).join('')}</div>` : ''}
       ${
         v.open.length
           ? `<main class="lanes">
@@ -202,10 +357,18 @@
               ${lane('counter', 'lane--counter', 'Abholung und Mitnehmen', 'pickup', counter, ui, 'Niemand wartet am Tresen.')}
               ${lane('deliver', 'lane--deliver', 'Lieferungen', 'delivery', deliver, ui, 'Keine Lieferung offen.')}
             </main>`
-          : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Angemeldet seit ${v.staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
+          : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Angemeldet seit ${staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
       }
-      <footer class="foot">${v.done.length ? `<details><summary>Erledigt heute: ${v.done.length}</summary><ul>${v.done.map((d) => `<li>${d.order_number} · ${d.statusLabel} · ${d.totalLabel}</li>`).join('')}</ul></details>` : ''}</footer>
-      ${picked ? sheet(picked) : ''}
-      ${ui.toast ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>` : ''}`;
+      <footer class="foot">${v.done.length ? `<a class="btn foot__all" href="${todayHref}">${I('calendar')}Erledigt heute: ${v.done.length} · alle ${v.done.length + v.open.length} von heute ansehen</a>` : ''}</footer>
+      ${window.fluvoNav('orders', staff)}
+      ${ui.late ? lateSheet(v.open.find((o) => o.order_number === ui.late.no), v) : ''}
+      ${ui.cancel ? cancelSheet(v.open.find((o) => o.order_number === ui.cancel.no), ui.cancel) : picked ? sheet(picked) : ''}
+      ${
+        ui.undo
+          ? `<div class="toast toast--undo"><span aria-hidden="true">${esc(ui.toast)}</span><button type="button" class="btn toast__undo" data-act="undo" data-focus-key="undo">Rückgängig<span class="visually-hidden">: Bestellung ${ui.undo.no} wieder öffnen</span></button></div>`
+          : ui.toast
+            ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>`
+            : ''
+      }`;
   });
 })();

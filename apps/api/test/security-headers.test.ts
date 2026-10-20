@@ -16,7 +16,7 @@ describe('apps/api security headers and CORS', () => {
     try {
       const res = await app.inject({
         method: 'GET',
-        url: '/health',
+        url: '/api/health',
         headers: { origin: ALLOWED },
       });
       expect(res.statusCode).toBe(200);
@@ -33,7 +33,7 @@ describe('apps/api security headers and CORS', () => {
     try {
       const res = await app.inject({
         method: 'OPTIONS',
-        url: '/orders',
+        url: '/api/orders',
         headers: {
           origin: ALLOWED,
           'access-control-request-method': 'POST',
@@ -56,7 +56,7 @@ describe('apps/api security headers and CORS', () => {
     try {
       const res = await app.inject({
         method: 'OPTIONS',
-        url: '/orders',
+        url: '/api/orders',
         headers: { origin: 'https://angreifer.example', 'access-control-request-method': 'POST' },
       });
       expect(res.statusCode).not.toBe(204);
@@ -85,7 +85,7 @@ describe('apps/api security headers and CORS', () => {
     try {
       const res = await app.inject({
         method: 'GET',
-        url: '/health',
+        url: '/api/health',
         headers: { origin: 'https://angreifer.example' },
       });
 
@@ -98,6 +98,49 @@ describe('apps/api security headers and CORS', () => {
       // Enge CORS-Grundlage: kein Freibrief — weder `*` noch die fremde Herkunft gespiegelt.
       expect(res.headers['access-control-allow-origin']).not.toBe('*');
       expect(res.headers['access-control-allow-origin']).not.toBe('https://angreifer.example');
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+// ADR 0035 D6: strenge Content-Security-Policy, nur eigene Quellen, ohne 'unsafe-inline'.
+// Sie muss EXAKT so und auf JEDER Antwort stehen — Route, 404 und Fehler. Rot heute, weil das
+// Sicherheits-Header-Plugin noch keine CSP setzt.
+const EXPECTED_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+  "font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; " +
+  "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+describe('apps/api Content-Security-Policy', () => {
+  it('traegt die exakte CSP auf einer Routen-Antwort (GET /api/health)', async () => {
+    const app = buildApp();
+    try {
+      const res = await app.inject({ method: 'GET', url: '/api/health' });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-security-policy']).toBe(EXPECTED_CSP);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('traegt die exakte CSP auf einer 404-Antwort', async () => {
+    const app = buildApp();
+    try {
+      const res = await app.inject({ method: 'GET', url: '/gibtsnicht' });
+      expect(res.statusCode).toBe(404);
+      expect(res.headers['content-security-policy']).toBe(EXPECTED_CSP);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('traegt die exakte CSP auf einer Fehler-Antwort (401 ohne Sitzung)', async () => {
+    const app = buildApp();
+    try {
+      const res = await app.inject({ method: 'POST', url: '/api/orders', payload: {} });
+      expect(res.statusCode).toBe(401);
+      expect(res.headers['content-security-policy']).toBe(EXPECTED_CSP);
     } finally {
       await app.close();
     }

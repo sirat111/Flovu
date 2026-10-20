@@ -65,7 +65,7 @@ export async function seedItem(
     readonly available?: boolean;
     readonly archivedAt?: string | null;
     readonly sortOrder?: number;
-    // AP-032: optionale Artikelnummer. Wird NUR dann in das INSERT aufgenommen, wenn gesetzt — so
+    // Optionale Artikelnummer. Wird NUR dann in das INSERT aufgenommen, wenn gesetzt — so
     // bleibt das INSERT fuer alle bestehenden Aufrufer unveraendert (die Spalte kommt erst mit
     // Migration 0012). Erst Tests, die die Nummer brauchen, referenzieren die neue Spalte.
     readonly itemNumber?: string;

@@ -1,5 +1,8 @@
-import { fastify, type FastifyInstance } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import { fastify, type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
+import { loggerOptions, type LogTarget } from './logger.js';
 import { authPlugin } from './plugins/auth.js';
 import { corsOriginsFromEnv, securityHeadersPlugin } from './plugins/security-headers.js';
 import { nullMailProvider } from './mail/null-mail-provider.js';
@@ -7,12 +10,10 @@ import { authRoutes } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
 import { invitationRoutes } from './routes/invitations.js';
 import { orderRoutes } from './routes/orders.js';
-import { settlementRoutes } from './routes/settlements.js';
-import { shiftRoutes } from './routes/shifts.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 
-// Baut die App ohne zu lauschen, damit Tests ueber inject() ohne Netz laufen.
-// Logger bleibt aus, bis ein Logger ohne Personendaten konfiguriert ist.
+// Baut die App ohne zu lauschen, damit Tests ueber inject() ohne Netz laufen. Der Logger ist nur an,
+// wenn ein Ziel hereingereicht wird; seine Serializer lassen keine Personendaten durch (logger.ts).
 // Fehlerantworten tragen nie etwas aus dem Request, damit keine Personendaten zurueckgespiegelt werden.
 function clientError(
   error: unknown,
@@ -27,33 +28,84 @@ function clientError(
 export interface BuildAppOptions {
   readonly deps?: ApiDeps;
   readonly corsOrigins?: ReadonlySet<string>;
+  // Ordner der gebauten Staff-App; gesetzt liefert der Server sie same-origin aus (ADR 0035 Punkt 2).
+  readonly staticDir?: string;
+  readonly log?: LogTarget;
+  readonly tls?: { readonly key: Buffer; readonly cert: Buffer };
+}
+
+export const API_PREFIX = '/api';
+
+// Unter /api antwortet nie die App: ein Tippfehler im API-Pfad soll ein 404 sein, kein HTML.
+function isApiPath(url: string): boolean {
+  const path = url.split('?', 1)[0] ?? '';
+  return path === API_PREFIX || path.startsWith(`${API_PREFIX}/`);
+}
+
+function serverOptions(options: BuildAppOptions): FastifyServerOptions {
+  const logger = options.log === undefined ? false : loggerOptions(options.log);
+  // Ausdruecklich, nicht nur Fastify-5-Standard: ein Client-Header darf nie die reqId jeder Logzeile
+  // bestimmen (Regel 8).
+  const base = { logger, requestIdHeader: false } as const;
+  const tls = options.tls;
+  if (tls === undefined) return base;
+  // https.Server erfuellt den Typ von http.Server, Fastify bleibt dadurch beim Standard-Servertyp.
+  return {
+    ...base,
+    serverFactory: (handler) => createHttpsServer({ key: tls.key, cert: tls.cert }, handler),
+  };
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deps = options.deps ?? defaultDeps();
   const allowedOrigins = options.corsOrigins ?? corsOriginsFromEnv(process.env.FLUVO_CORS_ORIGINS);
-  const app = fastify({ logger: false });
+  const staticDir = options.staticDir;
+  const app = fastify(serverOptions(options));
 
   // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
-  app.setErrorHandler(async (error: unknown, _request, reply) => {
+  app.setErrorHandler(async (error: unknown, request, reply) => {
     const client = clientError(error);
-    if (client === undefined) return reply.code(500).send({ error: 'internal_error' });
-    return reply.code(client.status).send({ error: 'bad_request', code: client.code });
+    if (client !== undefined) {
+      return reply.code(client.status).send({ error: 'bad_request', code: client.code });
+    }
+    // Ohne diese Zeile bliebe ein Serverfehler im Betrieb unsichtbar; der Serializer kuerzt auf Typ/Code.
+    request.log.error({ err: error }, 'request failed');
+    return reply.code(500).send({ error: 'internal_error' });
   });
-  // Der Standard-404 wuerde Methode und Pfad zurueckspiegeln.
-  app.setNotFoundHandler(async (_request, reply) => reply.code(404).send({ error: 'not_found' }));
+  // Der Standard-404 wuerde Methode und Pfad zurueckspiegeln. Mit ausgelieferter App bekommen
+  // Seitenaufrufe ausserhalb /api die App-Huelle (SPA-Rueckfall); die App waehlt die Ansicht selbst.
+  app.setNotFoundHandler(async (request, reply) => {
+    const wantsApp =
+      staticDir !== undefined &&
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      !isApiPath(request.url);
+    if (wantsApp) return reply.sendFile('index.html');
+    return reply.code(404).send({ error: 'not_found' });
+  });
 
   app.register(securityHeadersPlugin, { allowedOrigins });
   app.register(authPlugin, { now: deps.now });
 
-  app.get('/health', async () => ({ ok: true }));
-  app.register(authRoutes, { deps });
-  app.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider });
-  app.register(orderRoutes, { deps });
-  app.register(shiftRoutes, { deps });
-  app.register(settlementRoutes, { deps });
-  app.register(businessDayRoutes, { deps });
-  app.register(staffAdminRoutes, { deps });
+  if (staticDir !== undefined) {
+    // `wildcard: false`: nur beim Start vorhandene Dateien bekommen eine Route, alles andere landet
+    // im 404-Handler oben. Kein Dateisystem-Zugriff fuer beliebige Pfade.
+    app.register(fastifyStatic, { root: staticDir, wildcard: false });
+  }
+
+  app.register(
+    async (api) => {
+      api.get('/health', async () => ({ ok: true }));
+      api.register(authRoutes, { deps });
+      api.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider });
+      api.register(orderRoutes, { deps });
+      // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
+      // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder
+      // registrieren.
+      api.register(businessDayRoutes, { deps });
+      api.register(staffAdminRoutes, { deps });
+    },
+    { prefix: API_PREFIX },
+  );
 
   return app;
 }

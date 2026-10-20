@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// AP-032, Schritt 2: optionale Artikelnummer `item_number` — TEXT (der Pilot nutzt Buchstaben:
+// Optionale Artikelnummer `item_number` — TEXT (der Pilot nutzt Buchstaben:
 // „23a", „P12"), 1–16 Zeichen, getrimmt nicht leer. Eine Definition je Datenform (K5): die Nummer
 // steht in `MenuItemSchema` (Leseform) UND `CreateMenuItemInputSchema` (Anlage-Eingabe). Optional,
 // weil nicht jeder Artikel eine Nummer bekommt.

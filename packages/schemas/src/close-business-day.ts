@@ -3,8 +3,9 @@ import { ActorSchema } from './actor.js';
 import { BusinessDateSchema } from './business-date.js';
 import { UserRoleSchema } from './user-role.js';
 
-// Tagesabschluss (ADR 0023): nur moeglich, wenn keine faellige Bestellung mehr offen ist und alle
-// Mitarbeiter-Abschluesse des Tages bestaetigt sind. Wiederholung → `changed:false`.
+// Tagesabschluss (ADR 0023, seit ADR 0033 ohne Geld): nur moeglich, wenn keine faellige Bestellung
+// mehr offen ist. Schichten und Mitarbeiter-Abschluesse ruhen und blockieren nicht mehr.
+// Wiederholung → `changed:false`.
 
 export const CloseBusinessDayInputSchema = z
   .object({
@@ -32,22 +33,15 @@ const CloseBusinessDayOkSchema = z
     changed: z.boolean(),
   })
   .strict();
-// Traegt die offenen Posten als IDs, damit das System benennt, was noch fehlt (FA-16). Der `.refine`
-// erzwingt mindestens einen Blocker: mit drei leeren Listen waere der Tag ja schliessbar.
+// Traegt die offenen Bestellungen als IDs, damit das System benennt, was noch fehlt (FA-16). Mindestens
+// eine: mit leerer Liste waere der Tag ja schliessbar.
 const CloseBusinessDayNotClosableSchema = z
   .object({
     ok: z.literal(false),
     error: z.literal('day_not_closable'),
-    open_due_orders: z.array(z.uuid()),
-    unsettled_shifts: z.array(z.uuid()),
-    unconfirmed_settlements: z.array(z.uuid()),
+    open_due_orders: z.array(z.uuid()).min(1),
   })
-  .strict()
-  .refine(
-    (r) =>
-      r.open_due_orders.length + r.unsettled_shifts.length + r.unconfirmed_settlements.length > 0,
-    { message: 'day_not_closable must carry at least one blocker' },
-  );
+  .strict();
 const CloseBusinessDayErrSchema = z.discriminatedUnion('error', [
   CloseBusinessDayNotClosableSchema,
   z.object({ ok: z.literal(false), error: z.literal('forbidden') }).strict(),

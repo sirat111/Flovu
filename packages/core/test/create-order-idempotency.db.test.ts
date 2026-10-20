@@ -19,7 +19,7 @@ import {
 // Idempotenz je Tenant ueber `idempotency_key` (FA-01-T31 / 13a):
 // derselbe Schluessel zweimal → EINE Bestellung, EIN order.created-Ereignis, EIN Bon. Der zweite
 // Aufruf gibt dieselbe `order_id`/`order_number` zurueck. Auch bei ANDEREM Inhalt gilt „erster
-// gewinnt" (Sirat 2026-10-06): die zweite Eingabe wird nicht angewandt.
+// gewinnt": die zweite Eingabe wird nicht angewandt.
 
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';
 const deps = fixedDeps(TUESDAY_NOON_BERLIN);

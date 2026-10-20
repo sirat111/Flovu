@@ -33,7 +33,7 @@ export const menuItems = pgTable(
     available: boolean('available').notNull().default(true),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     sortOrder: integer('sort_order').notNull().default(0),
-    // Artikelnummer der Karte (AP-032), Text mit Buchstaben („23a"). NULL = keine Nummer.
+    // Artikelnummer der Karte, Text mit Buchstaben („23a"). NULL = keine Nummer.
     itemNumber: text('item_number'),
   },
   (t) => [

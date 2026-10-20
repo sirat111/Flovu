@@ -12,9 +12,9 @@ import {
   type SeededTenant,
 } from '@fluvo/db/testing';
 
-// AP-032, Schritt 3: `findMenuItemSuggestions(tx, query, limit?)` im Kern. Die Suche laeuft INNERHALB
+// `findMenuItemSuggestions(tx, query, limit?)` im Kern. Die Suche laeuft INNERHALB
 // `withTenant` (als fluvo_app, RLS), liest die aktiven Artikel der EIGENEN Karte und filtert sie im
-// Code mit `normalizeSearchText` — eine Normalisierung, keine zweite in SQL (Jarvis-Vereinfachung).
+// Code mit `normalizeSearchText` — eine Normalisierung, keine zweite in SQL.
 //
 // Vertrag fuer die Bau-Phase (@fluvo/core):
 //   findMenuItemSuggestions(tx, query: string, limit?: number):

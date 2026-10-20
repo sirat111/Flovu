@@ -33,3 +33,6 @@ Thumbs.db
 
 # Generiert aus docs/konzept (tools/konzept-html/build.mjs)
 tools/konzept-html/konzept.html
+
+# Lokaler Wissensgraph (Werkzeug graphify), nie einchecken
+graphify-out/

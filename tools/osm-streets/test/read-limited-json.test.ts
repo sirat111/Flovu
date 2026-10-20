@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Nachbesserung Phase 5 (AP-034, security-reviewer SOLLTE): Die Overpass-Antwort wurde ungebremst
+// Die Overpass-Antwort wurde ungebremst
 // komplett in den Speicher gelesen. Ein fehlerhafter oder fremder Server koennte so beliebig viele
 // Daten schicken. Die Antwort wird jetzt hoechstens bis zu einer festen Groesse gelesen.
 import { readJsonWithLimit } from '../src/read-limited-json.js';

@@ -24,6 +24,7 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     chevron: '<path d="M9 6l6 6-6 6"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
     minus: '<path d="M5 12h14"/>',
@@ -48,9 +49,52 @@
     start(render) {
       const root = document.getElementById('app');
       const state = window.fluvoState();
-      const ov = { acked: [], ended: {}, minutes: {} };
+      // Geänderte Bestellungen kommen von der Seite „Ändern“ (Prototyp: sessionStorage, AP-042).
+      let amended = {};
+      try {
+        amended = JSON.parse(sessionStorage.getItem('fluvo-amended') ?? '{}') ?? {};
+      } catch {
+        amended = {};
+      }
+      // Beendete Bestellungen merkt sich die Sitzung (Prototyp), damit „Heute“ (AP-044) sie zeigt. Nicht in
+      // Vorführ-Zuständen, damit diese immer gleich aussehen.
+      const PERSIST = !new URLSearchParams(location.search).get('state');
+      let kept = {};
+      try {
+        kept = PERSIST ? (JSON.parse(sessionStorage.getItem('fluvo-ended') ?? '{}') ?? {}) : {};
+      } catch {
+        kept = {};
+      }
+      const ov = {
+        acked: kept.acked ?? [],
+        ended: kept.ended ?? {},
+        minutes: {},
+        reasons: kept.reasons ?? {},
+        amended,
+      };
+      const persist = () => {
+        if (!PERSIST) return;
+        try {
+          sessionStorage.setItem(
+            'fluvo-ended',
+            JSON.stringify({ ended: ov.ended, reasons: ov.reasons, acked: ov.acked }),
+          );
+        } catch {
+          /* privater Modus */
+        }
+      };
       // picked: von Hand gewaehlt (fuer Varianten, die nur dann aufklappen); erneuter Tipp klappt zu.
-      const ui = { selected: null, picked: false, toast: null, timePick: null };
+      // cancel: { no, reason, note } solange das Blatt „Stornieren“ offen ist (FA-11).
+      // late: { no } solange „wann übergeben?“ nach dem Ausfall offen ist (AP-045).
+      const ui = {
+        selected: null,
+        picked: false,
+        toast: null,
+        timePick: null,
+        cancel: null,
+        late: null,
+      };
+      const MAX_CANCEL_NOTE = 200; // MAX_END_REASON_NOTE_LENGTH
       // Feste Live-Region ausserhalb von #app, damit Ansagen beim Neuzeichnen nicht verloren gehen.
       const live = document.createElement('div');
       live.setAttribute('aria-live', 'polite');
@@ -61,6 +105,7 @@
 
       const view = () => window.fluvoData.getView(state, ov);
       const paint = () => {
+        persist();
         const v = view();
         if (!ui.selected || !v.open.some((o) => o.order_number === ui.selected))
           ui.selected = v.open[0]?.order_number ?? null;
@@ -76,7 +121,27 @@
         if (sheet && !before) sheet.querySelector('.sheet__close')?.focus();
         if (!sheet && before) root.querySelector(`[data-focus-key="sel-${before}"]`)?.focus();
       };
+      // Rückgängig (Sirat 2026-10-19): „Abgeholt/Übergeben/Geliefert“ ist ein Tipp; 5 Sekunden lang steht
+      // „Rückgängig“ in der Meldung, erst danach geht advanceOrder an den Server (die Zustandsmaschine
+      // kennt kein Zurück). Im Prototyp verschwindet die Bestellung sofort aus den Spalten.
+      const UNDO_SECONDS = 5;
+      const finishUndo = () => {
+        const inToast = document.activeElement?.closest?.('.toast');
+        ui.undo = null;
+        ui.toast = null;
+        paint();
+        if (inToast)
+          (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot a'))?.focus();
+      };
+      const undoable = (no, msg) => {
+        ui.undo = { no };
+        ui.toast = msg;
+        live.textContent = `${msg} Rückgängig ist ${UNDO_SECONDS} Sekunden lang möglich.`;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(finishUndo, UNDO_SECONDS * 1000);
+      };
       const toast = (msg) => {
+        ui.undo = null;
         ui.toast = msg;
         live.textContent = msg;
         clearTimeout(toastTimer);
@@ -88,6 +153,22 @@
 
       // Zeitwahl der Jetzt-Leiste schließt mit Escape; der Fokus geht zurück auf die Uhrzeit.
       root.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && ui.late) {
+          e.stopPropagation();
+          const no = ui.late.no;
+          ui.late = null;
+          paint();
+          root.querySelector(`[data-focus-key="sel-${no}"]`)?.focus();
+          return;
+        }
+        if (e.key === 'Escape' && ui.cancel) {
+          e.stopPropagation();
+          const { no, kind } = ui.cancel;
+          ui.cancel = null;
+          paint();
+          root.querySelector(`[data-focus-key="${kind}-${no}"]`)?.focus();
+          return;
+        }
         if (e.key !== 'Escape' || !ui.timePick) return;
         ui.timePick = null;
         paint();
@@ -125,6 +206,95 @@
         }
         const { act, no, key } = el.dataset;
         const v = view();
+        // ---------- Nach dem Ausfall: nachtragen (AP-045) ----------
+        if (act === 'recovered') {
+          ov.recovered = true;
+          toast('Nachtragen beendet.');
+          paint();
+          (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot a'))?.focus();
+          return;
+        }
+        if (act === 'lateback') {
+          const back = ui.late.no;
+          ui.late = null;
+          paint();
+          root.querySelector(`[data-focus-key="sel-${back}"]`)?.focus();
+          return;
+        }
+        if (act === 'lateat') {
+          const lno = el.dataset.no;
+          ov.ended[lno] = el.dataset.key === 'deliver' ? 'delivered' : 'handed_over';
+          ov.reasons[lno] = `nachgetragen, ca. ${el.dataset.at}`;
+          ui.late = null;
+          ui.picked = false;
+          toast(`Bestellung ${lno} nachgetragen: ca. ${el.dataset.at}.`);
+          paint();
+          (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot a'))?.focus();
+          return;
+        }
+        if (act === 'latenow') {
+          const lno = el.dataset.no;
+          const lo = v.open.find((x) => x.order_number === lno);
+          ov.ended[lno] = el.dataset.key === 'deliver' ? 'delivered' : 'handed_over';
+          ui.late = null;
+          ui.picked = false;
+          undoable(lno, `Bestellung ${lno} ${lo.next.label.toLowerCase()}.`);
+          paint();
+          root.querySelector('.toast__undo')?.focus();
+          return;
+        }
+        if (act === 'undo') {
+          const back = ui.undo?.no;
+          if (!back) return;
+          delete ov.ended[back];
+          clearTimeout(toastTimer);
+          toast(`Bestellung ${back} wieder offen.`);
+          paint();
+          root.querySelector(`[data-focus-key="sel-${back}"]`)?.focus();
+          return;
+        }
+        // ---------- Blatt „Stornieren“ ----------
+        if (act === 'creason') {
+          ui.cancel.reason = el.dataset.reason;
+          paint();
+          live.textContent = `Grund: ${el.textContent.trim()}`;
+          return;
+        }
+        if (act === 'cback') {
+          const { no: back, kind } = ui.cancel;
+          ui.cancel = null;
+          paint();
+          root.querySelector(`[data-focus-key="${kind}-${back}"]`)?.focus();
+          return;
+        }
+        if (act === 'cconfirm') {
+          const c = ui.cancel;
+          const o = v.open.find((x) => x.order_number === c.no);
+          if (!c.reason) {
+            live.textContent = 'Erst einen Grund wählen.';
+            root.querySelector('[data-act="creason"]')?.focus();
+            return;
+          }
+          if (o?.blocked) {
+            toast(o.blocked);
+            paint();
+            return;
+          }
+          const unpaid = c.kind === 'unpaid';
+          const list = unpaid ? window.fluvoData.UNPAID_REASONS : window.fluvoData.CANCEL_REASONS;
+          ov.ended[c.no] = unpaid ? 'ended_unpaid' : 'cancelled';
+          ov.reasons[c.no] = list.find((r) => r.key === c.reason).label;
+          ui.cancel = null;
+          ui.picked = false;
+          toast(
+            unpaid
+              ? `Bestellung ${c.no} beendet: ${ov.reasons[c.no]}.`
+              : `Bestellung ${c.no} storniert. Der Küche Bescheid sagen.`,
+          );
+          paint();
+          (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot a'))?.focus();
+          return;
+        }
         const o = v.open.find((x) => x.order_number === no);
         if (act === 'select') {
           ui.picked = !(ui.picked && ui.selected === no);
@@ -147,25 +317,88 @@
           else if (key === 'acknowledge') {
             ov.acked.push(no);
             toast(`Bestellung ${no} quittiert. Bon wird gedruckt.`);
+          } else if ((key === 'deliver' || key === 'handover') && v.recovery) {
+            // Nach dem Ausfall erst fragen, wann übergeben wurde.
+            ui.late = { no };
+            ui.picked = true;
+            paint();
+            root.querySelector('[data-act="latenow"]')?.focus();
+            return;
           } else if (key === 'deliver') {
             ov.ended[no] = 'delivered';
-            toast(`Bestellung ${no} als geliefert markiert.`);
+            ui.picked = false;
+            undoable(no, `Bestellung ${no} geliefert.`);
+            paint();
+            root.querySelector('.toast__undo')?.focus();
+            return;
           } else if (key === 'handover') {
             ov.ended[no] = 'handed_over';
-            toast(`Bestellung ${no} als ${o.next.label.toLowerCase()} markiert.`);
-          } else if (key === 'unpaid')
-            toast(
-              '„Nie abgeholt“ fragt als Nächstes den Pflichtgrund ab (nicht Teil dieses Screens).',
-            );
-          else if (key === 'cancel')
-            toast('Stornieren fragt als Nächstes den Pflichtgrund ab (nicht Teil dieses Screens).');
-          else if (key === 'amend')
-            toast('Ändern öffnet die Bestellung in der Eingabe (nicht Teil dieses Screens).');
+            ui.picked = false;
+            undoable(no, `Bestellung ${no} ${o.next.label.toLowerCase()}.`);
+            paint();
+            root.querySelector('.toast__undo')?.focus();
+            return;
+          } else if (key === 'unpaid' || key === 'cancel') {
+            // Beide Enden mit Pflichtgrund nutzen dasselbe Blatt (kind: cancel | unpaid).
+            ui.cancel = { kind: key, no, reason: null, note: '' };
+            ui.picked = true;
+            paint();
+            root.querySelector('[data-act="creason"]')?.focus();
+            return;
+          } else if (key === 'amend') {
+            // Ändern öffnet die Bestellung in der Eingabe von Hand (AP-042).
+            const chrome =
+              new URLSearchParams(location.search).get('chrome') === '0' ? '&chrome=0' : '';
+            location.href = `../annahme-bestellung/index.html?amend=${no}${chrome}`;
+            return;
+          }
         }
         paint();
       });
 
+      // Freitext beim Storno: nur mitschreiben, nicht neu zeichnen (Cursor und Tastatur bleiben).
+      root.addEventListener('input', (e) => {
+        if (e.target.id !== 'cancel-note' || !ui.cancel) return;
+        ui.cancel.note = e.target.value;
+        const n = root.querySelector('#cancel-note-count');
+        if (n) n.textContent = `${e.target.value.length} von ${MAX_CANCEL_NOTE} Zeichen`;
+      });
+
+      // Pflicht-Störungsmeldung (FA-14): Steht sie schon beim Laden da, liest ein Vorleser die Rolle alert
+      // nicht vor. Deshalb Titel und Satz einmal über die dauerhafte Live-Region ansagen.
+      const status = view().alerts.find((a) => a.kind === 'offline' || a.kind === 'reconnected');
+      if (status) setTimeout(() => (live.textContent = `${status.title}. ${status.text}`), 600);
+      // Vorführ-Zustände der Explorations-Leiste: Blatt gleich offen.
+      const OPEN_AT_START = {
+        storno: ['cancel', '0414'],
+        nieabgeholt: ['unpaid', '0417'],
+        nichtzugestellt: ['unpaid', '0414'],
+        nachtragen: ['late', '0414'],
+      }[new URLSearchParams(location.search).get('state')];
+      const openNo = new URLSearchParams(location.search).get('open');
+      if (openNo && view().open.some((o) => o.order_number === openNo)) {
+        ui.selected = openNo;
+        ui.picked = true;
+      }
+      if (OPEN_AT_START) {
+        ui.selected = OPEN_AT_START[1];
+        ui.picked = true;
+        if (OPEN_AT_START[0] === 'late') ui.late = { no: OPEN_AT_START[1] };
+        else ui.cancel = { kind: OPEN_AT_START[0], no: OPEN_AT_START[1], reason: null, note: '' };
+      }
       paint();
+      if (OPEN_AT_START)
+        root.querySelector('[data-act="creason"], [data-act="latenow"]')?.focus();
+      // Rückkehr von „Ändern“: kurze Meldung (Prototyp: ?msg=…).
+      const msg = new URLSearchParams(location.search).get('msg');
+      if (msg) {
+        toast(msg);
+        paint();
+        // Nach dem Neuladen nicht noch einmal melden.
+        const clean = new URLSearchParams(location.search);
+        clean.delete('msg');
+        history.replaceState(null, '', `${location.pathname}${clean.size ? `?${clean}` : ''}`);
+      }
     },
   };
 

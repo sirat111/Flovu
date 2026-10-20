@@ -38,3 +38,9 @@ Der `architect` hat die Folgen geprüft: Keine der zehn Regeln aus CLAUDE.md und
 ## Wann neu bewerten
 
 Wenn die Steuerberaterin Q2 beantwortet; wenn ein Restaurant doch in fluvo am Tresen kassieren will; wenn der Fahrer-Teil (ADR 0008) kommt und eine Bargeldabrechnung mitbringt.
+
+## Nachtrag 2026-10-19 (AP-040) — umgesetzt und Präzisierung zu Punkt 6
+
+**Umgesetzt in Commit `6cadb9f`** (Zweig `feat/annahme-app`, nicht gepusht; erste Scheibe von Epic AP-060). Die vier HTTP-Routen (`/orders/:id/collect`, `/shifts`, `/shifts/:id/settle`, `/settlements/:id/confirm`) sind nicht mehr registriert (generische 404); `closeBusinessDay` ist auf das Tor „keine an diesem `business_date` fällige Bestellung offen" reduziert; die Übergabe läuft geldfrei über `advanceOrder` (`received → handed_over`).
+
+**Präzisierung zu Punkt 6 („… die Tabellen `order_collections`, `cash_settlements`, `cash_settlement_confirmations`, `staff_shifts` stehen ungenutzt"):** Ungenutzt stehen `order_collections`, `cash_settlements` und `cash_settlement_confirmations`. **`staff_shifts` dagegen wird weiter geschrieben, aber nur einmal je Person:** Bei der ersten Anmeldung einer Person legt `signIn` über `beginShift` genau eine offene Schicht an; jede weitere Anmeldung derselben Person bekommt dieselbe offene Schicht zurück, ohne neue Zeile (`changed:false`, partieller Unique-Index `staff_shifts_tenant_user_open_uq`). Da keine Schicht mehr abgeschlossen wird, bleibt **je Person dauerhaft genau eine** Zeile „open". Das Ereignis `staff.signed_in` schreibt `signIn` selbst bei jeder Anmeldung. Das bleibt **bewusst so** (Nachvollziehbarkeit der Anmeldung für Event- und Inhaber-Log); die Lösch-/Aufbewahrungsfrist dieser dauerhaft offenen Schicht-Zeilen ist offen (Anwalt A5, § 26 BDSG, open-questions Q10).

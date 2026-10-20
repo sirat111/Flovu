@@ -73,7 +73,7 @@ describe('tenant isolation via RLS (fluvo_app)', () => {
   // kommt KEINE Zeile zurück (kein stilles "alles/nichts"). Der genaue SQLSTATE haengt vom
   // Verbindungszustand ab: Ein zweiteiliger Custom-GUC (app.tenant_id) ist, sobald er einmal per
   // set_config(..., true) lokal gesetzt wurde, in der Session als LEERSTRING bekannt (nicht wieder
-  // "ungesetzt"). Deshalb zwei praezise Faelle (Anforderungsklaerung Jarvis 2026-10-06) — statt die
+  // "ungesetzt"). Deshalb zwei praezise Faelle — statt die
   // Anforderung mit toThrow()/Regex aufzuweichen. Die Seeds sorgen dafuer, dass order_events Zeilen
   // hat, damit die Policy ueberhaupt ausgewertet wird (nicht leere Tabelle → kein 42P01).
 

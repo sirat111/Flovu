@@ -1,4 +1,4 @@
-// Die eine Such-Normalisierung (AP-032): Eingabe und durchsuchte Felder fallen auf dieselbe Form —
+// Die eine Such-Normalisierung: Eingabe und durchsuchte Felder fallen auf dieselbe Form —
 // NFC, deutsche Kleinschreibung, ß→ss, Leerzeichen zusammengefasst und getrimmt. Sie steht in
 // `schemas`, weil Strassensuche, Import und Artikelsuche sie teilen; weichen zwei Stellen auch nur
 // minimal ab, findet die Suche gespeicherte Werte nicht mehr. Fachspezifische Erweiterungen (die

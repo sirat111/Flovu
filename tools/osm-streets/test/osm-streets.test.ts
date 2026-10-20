@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// AP-034, Schritt 2b: Aufbereitungswerkzeug OSM → CSV (unter tools/, getrennt vom Server). Die REINE,
+// Aufbereitungswerkzeug OSM → CSV (unter tools/, getrennt vom Server). Die REINE,
 // DB- und netzfreie Umwandlung lebt im Werkzeug selbst (`tools/osm-streets/src`, OSM-Tag-Wissen gehoert
 // nicht in den Kern); das unit-Projekt nimmt `tools/osm-streets/**/*.test.ts` mit. Das duenne CLI
 // (Overpass holen, Wiederholung bei 5xx, Node-fetch, CSV schreiben) ruft nur diese Funktion.
@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 //     postalCode: string,
 //   ): readonly { street: string; city: string | null; district: string | null; postal_code: string }[]
 //
-// Erwartung (AP-033 „Weg A ∪ B"):
+// Erwartung (ADR 0029, „Weg A ∪ B"):
 //   - Weg A: benannte Ways mit ADRESS-TAUGLICHER highway-Art (residential, living_street, …) → Strasse.
 //   - Weg B: Adress-Elemente mit addr:street (+ addr:postcode) → Strasse, Ort aus addr:city,
 //     Ortsteil aus addr:suburb WO VORHANDEN (sonst null).

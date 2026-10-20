@@ -5,6 +5,16 @@
 // `{…} as T` ist verboten — dort ist `satisfies` die sichere Form.
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
+import reactPlugin from 'eslint-plugin-react';
+import reactHooks from 'eslint-plugin-react-hooks';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+
+// Die Oberflaechen-App apps/web-staff bringt ihre eigenen Regeln mit: React-Hooks (richtiger Umgang
+// mit Hooks) und jsx-a11y (Barrierefreiheit). Diese laufen nur auf apps/web-staff, der Rest des Repos
+// bleibt bei der gezielten TypeScript-Liste. Hinweis: eslint-plugin-react und -jsx-a11y nennen
+// ESLint 10 noch nicht in ihrem peer-Bereich (nur bis ^9); sie laufen aber gegen das installierte
+// ESLint 10.12.0 (eine einzige ESLint-Fassung) — bei Unstimmigkeiten anhalten und berichten.
+const APP_FILES = ['apps/web-staff/**/*.{ts,tsx}'];
 
 export default defineConfig(
   {
@@ -14,7 +24,7 @@ export default defineConfig(
       '**/coverage/**',
       '**/__fixtures__/**',
       'tools/*',
-      // Das OSM-Werkzeug ist echter TypeScript-Code (AP-034) und laeuft durch dieselben Regeln.
+      // Das OSM-Werkzeug ist echter TypeScript-Code und laeuft durch dieselben Regeln.
       '!tools/osm-streets/',
       '.claude/**',
       'docs/**',
@@ -22,7 +32,9 @@ export default defineConfig(
     ],
   },
   {
-    files: ['**/*.{ts,mts,cts}'],
+    // `.tsx` zusaetzlich: die Oberflaeche braucht dieselben typbasierten Regeln (vergessene Promises,
+    // `any`, Typ-Behauptungen). projectService findet pro Datei die passende tsconfig.
+    files: ['**/*.{ts,mts,cts,tsx}'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
@@ -42,5 +54,24 @@ export default defineConfig(
         { assertionStyle: 'as', objectLiteralTypeAssertions: 'never' },
       ],
     },
+  },
+  // React, Hooks und Barrierefreiheit nur fuer die Oberflaechen-App.
+  { ...reactPlugin.configs.flat.recommended, files: APP_FILES },
+  // jsx-runtime: kein `import React` noetig (automatic runtime, jsx: 'react-jsx').
+  { ...reactPlugin.configs.flat['jsx-runtime'], files: APP_FILES },
+  { ...jsxA11y.flatConfigs.recommended, files: APP_FILES },
+  // eslint-plugin-react-hooks liefert in `recommended-latest` die Plugins noch als String-Liste
+  // (altes Format). Darum das Plugin hier selbst als Objekt registrieren und nur die Regeln uebernehmen.
+  {
+    files: APP_FILES,
+    plugins: { 'react-hooks': reactHooks },
+    rules: reactHooks.configs['recommended-latest'].rules,
+  },
+  {
+    files: APP_FILES,
+    // Feste React-Version statt 'detect': die Auto-Erkennung von eslint-plugin-react@7.37.5 ruft
+    // context.getFilename() auf, das ESLint 10 entfernt hat, und wuerde abstuerzen. Mit fester
+    // Version wird dieser Pfad uebersprungen.
+    settings: { react: { version: '19.3' } },
   },
 );

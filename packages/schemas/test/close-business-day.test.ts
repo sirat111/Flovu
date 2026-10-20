@@ -13,7 +13,6 @@ import {
 const CLOSING_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbb501';
 const ORDER_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbb001';
 const SHIFT_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbf01';
-const SETTLEMENT_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbb601';
 const USER_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbba01';
 const OWNER = 'user:0a11ce00-0000-4000-8000-0000000000b1';
 
@@ -68,32 +67,33 @@ describe('CloseBusinessDayErrorSchema / ResultSchema', () => {
     ).toBe(true);
   });
 
-  it('accepts a day_not_closable result carrying the three open lists (personenfrei IDs)', () => {
+  it('accepts a day_not_closable result carrying only open_due_orders (non-empty, personenfrei IDs)', () => {
+    expect(
+      CloseBusinessDayResultSchema.safeParse({
+        ok: false,
+        error: 'day_not_closable',
+        open_due_orders: [ORDER_ID],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a day_not_closable result carrying an extra list (strict: only open_due_orders, ADR 0033)', () => {
     expect(
       CloseBusinessDayResultSchema.safeParse({
         ok: false,
         error: 'day_not_closable',
         open_due_orders: [ORDER_ID],
         unsettled_shifts: [SHIFT_ID],
-        unconfirmed_settlements: [SETTLEMENT_ID],
       }).success,
-    ).toBe(true);
-  });
-
-  it('rejects a day_not_closable result missing the open lists (strict)', () => {
-    expect(
-      CloseBusinessDayResultSchema.safeParse({ ok: false, error: 'day_not_closable' }).success,
     ).toBe(false);
   });
 
-  it('rejects a day_not_closable result with three EMPTY lists (refine: >=1 blocker)', () => {
+  it('rejects a day_not_closable result with EMPTY open_due_orders (min(1): mindestens eine offene Bestellung)', () => {
     expect(
       CloseBusinessDayResultSchema.safeParse({
         ok: false,
         error: 'day_not_closable',
         open_due_orders: [],
-        unsettled_shifts: [],
-        unconfirmed_settlements: [],
       }).success,
     ).toBe(false);
   });

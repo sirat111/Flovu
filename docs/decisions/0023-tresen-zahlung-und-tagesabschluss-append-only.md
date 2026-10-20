@@ -53,3 +53,9 @@ Die Doktrin aus ADR 0021/0022 lautet: Ein **veränderlicher Kopf (`orders`) ist 
 ## Wann neu bewerten
 
 Wenn die Steuerberaterin Q2 beantwortet (TSE-Zeitpunkt, `payments`/`fiscal_transactions`) · wenn der Abschluss-Zuordnungsschnitt (Schicht vs. `business_date`) in K6 entschieden wird · wenn `SELECT … FOR UPDATE` + Advisory-Lock unter Last zum Engpass werden.
+
+## Nachtrag 2026-10-19 (AP-040) — umgesetzt und Präzisierung zum Nachtrag 2026-10-18
+
+**Umgesetzt in Commit `6cadb9f`** (Teil von Epic AP-060): Die Kassier-/Abschluss-Routen sind stillgelegt (generische 404), `closeBusinessDay` ist auf das geldfreie Tor reduziert.
+
+**Präzisierung zum Nachtrag 2026-10-18 („… die Tabellen `order_collections`, `cash_settlements`, `cash_settlement_confirmations`, `staff_shifts` stehen ungenutzt"):** Ungenutzt stehen `order_collections`, `cash_settlements` und `cash_settlement_confirmations`. **`staff_shifts` dagegen wird weiter geschrieben, aber nur einmal je Person:** Bei der ersten Anmeldung einer Person legt `signIn` über `beginShift` genau eine offene Schicht an; jede weitere Anmeldung derselben Person bekommt dieselbe offene Schicht zurück, ohne neue Zeile (`changed:false`, partieller Unique-Index `staff_shifts_tenant_user_open_uq`). Da keine Schicht mehr abgeschlossen wird, bleibt **je Person dauerhaft genau eine** Zeile „open". Das Ereignis `staff.signed_in` schreibt `signIn` selbst bei jeder Anmeldung. Das bleibt bewusst so (Nachvollziehbarkeit der Anmeldung); Löschfrist offen (Anwalt A5, open-questions Q10). Der **append-only-Grundsatz** dieses ADR ([FEST 7]) bleibt unberührt und greift sofort wieder, falls das Kassieren zurückkommt.

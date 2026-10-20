@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// AP-032, Schritt 1: EINE gemeinsame Such-Normalisierung `normalizeSearchText` in `@fluvo/schemas`.
+// EINE gemeinsame Such-Normalisierung `normalizeSearchText` in `@fluvo/schemas`.
 // Sie bildet Eingabe und durchsuchte Felder auf eine Form ab: NFC, Kleinschreibung (de), ß→ss,
 // Mehrfach-Leerzeichen zu einem, trim. Sie ist bewusst SCHLANKER als `normalizeStreetName`: KEINE
 // „str"→„strasse"-Erweiterung — die gehoert nur zur Strassensuche, nicht zur Artikelsuche.

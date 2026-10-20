@@ -12,7 +12,10 @@ import { buildSettlement } from './helpers/state-fixture.js';
 // WICHTIG: confirmSettlement prueft `role !== 'owner'` → forbidden VOR dem DB-Zugriff. Der Zwei-Tenant-
 // Test braucht deshalb eine OWNER-Sitzung A (sonst 403 statt 404) und eine echte Abschluss-Ressource von B.
 
-describe('POST /settlements/:id/confirm — confirmSettlement behind the session', () => {
+// Route stillgelegt nach ADR 0033: fluvo kassiert im Piloten nicht. Der Kern-Befehl
+// confirmSettlement bleibt durch packages/core/test/confirm-settlement.db.test.ts gedeckt. Reaktivierung =
+// Route in apps/api/src/app.ts wieder registrieren und das `.skip` hier entfernen.
+describe.skip('POST /settlements/:id/confirm — confirmSettlement behind the session', () => {
   let migrator: DbClient;
 
   beforeAll(async () => {
@@ -29,7 +32,7 @@ describe('POST /settlements/:id/confirm — confirmSettlement behind the session
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/settlements/${randomUUID()}/confirm`,
+        url: `/api/settlements/${randomUUID()}/confirm`,
         headers: { cookie: owner.cookie },
         payload: { role: 'owner', actor: owner.actor, confirmed_by: owner.userId },
       });
@@ -59,7 +62,7 @@ describe('POST /settlements/:id/confirm — confirmSettlement behind the session
       // Positivkontrolle: A bestaetigt den EIGENEN Abschluss.
       const own = await app.inject({
         method: 'POST',
-        url: `/settlements/${settlementA.settlementId}/confirm`,
+        url: `/api/settlements/${settlementA.settlementId}/confirm`,
         headers: { cookie: ownerA.cookie },
         payload: {},
       });
@@ -67,7 +70,7 @@ describe('POST /settlements/:id/confirm — confirmSettlement behind the session
 
       const res = await app.inject({
         method: 'POST',
-        url: `/settlements/${settlementB.settlementId}/confirm`,
+        url: `/api/settlements/${settlementB.settlementId}/confirm`,
         headers: { cookie: ownerA.cookie },
         payload: {},
       });
@@ -90,7 +93,7 @@ describe('POST /settlements/:id/confirm — confirmSettlement behind the session
     try {
       const asAnnahme = await app.inject({
         method: 'POST',
-        url: `/settlements/${settlement.settlementId}/confirm`,
+        url: `/api/settlements/${settlement.settlementId}/confirm`,
         headers: { cookie: annahme.cookie },
         payload: {},
       });
@@ -98,7 +101,7 @@ describe('POST /settlements/:id/confirm — confirmSettlement behind the session
 
       const asOwner = await app.inject({
         method: 'POST',
-        url: `/settlements/${settlement.settlementId}/confirm`,
+        url: `/api/settlements/${settlement.settlementId}/confirm`,
         headers: { cookie: owner.cookie },
         payload: {},
       });

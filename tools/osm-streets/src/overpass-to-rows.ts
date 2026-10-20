@@ -1,6 +1,6 @@
 import { normalizePostalCode, normalizeStreetName, type StreetRow } from '@fluvo/schemas';
 
-// Reine Umwandlung Overpass-Elemente → Zeilen der Strassenliste (AP-033 „Weg A ∪ B"). Lebt im
+// Reine Umwandlung Overpass-Elemente → Zeilen der Strassenliste (ADR 0029, „Weg A ∪ B"). Lebt im
 // Werkzeug und nicht im Kern, weil OSM-Tag-Wissen Wissen ueber eine Datenquelle ist (Regel 10
 // sinngemaess): der Server kennt nur das neutrale CSV-Format.
 //

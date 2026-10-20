@@ -18,6 +18,23 @@ export function corsOriginsFromEnv(value: string | undefined): ReadonlySet<strin
   );
 }
 
+// Nur eigene Quellen (ADR 0035 Punkt 6). Die App hat kein Inline-Skript und keinen Inline-Stil
+// (vite-plugin-pwa mit `injectRegister: false`, ADR 0034); `data:` nur fuer Bilder.
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join('; ');
+
 const ALLOWED_METHODS = 'POST, GET, OPTIONS';
 // Nur Content-Type: der Betreiber-Schluessel wird Server-zu-Server gesendet, nie aus dem Browser —
 // also kein Grund, X-Operator-Key fuer Browser-Herkuenfte freizugeben.
@@ -47,6 +64,7 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Cache-Control', 'no-store');
+    reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
     return payload;
   });
 };

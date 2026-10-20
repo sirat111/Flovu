@@ -1,18 +1,16 @@
 # AP-015 · Kern-Durchstich: Bestellung anlegen, Zustandsmaschine, Event-Log, Mandantentrennung
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-09-23 · **Zuletzt geändert:** 2026-10-06
+- **Status:** in Arbeit
+- **Angelegt:** 2026-09-23 · **Zuletzt geändert:** 2026-10-20
 - **Herkunft:** Vorschlag Jarvis (Durchstich-Spur, ADR 0014, Stufe 1)
 - **Roadmap-Schritt:** 1
-- **Entsteht Code?** ja — Ansage von Sirat steht aus
+- **Entsteht Code?** ja — je Scheibe von Sirat angesagt
 - **Phase:** —
-- **Rang:** 4 — Nutzen: erstes fachliches Software-Inkrement; **Epic**, gebaut wird in den Scheiben AP-017 … AP-022
+- **Rang:** 4 — Nutzen: erstes fachliches Software-Inkrement; **Epic**, gebaut wird in Scheiben (alle APs mit „Epic: AP-015", Stand in der AP-Übersicht)
 - **Epic:** —
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-10-06 · **Fertig am:** —
 
-> **Epic seit 2026-10-06 (ADR 0018).** Dieses AP wird nicht als Ganzes gebaut, sondern in sechs Scheiben, je mit eigenem Arbeitszyklus und Vorführung:
-> [AP-017](AP-017-kern-tenant-waende-eventlog.md) Mandanten-Wände + Event-Log · [AP-018](AP-018-speisekarte-und-preisrechnung.md) Speisekarte + Preise · [AP-019](AP-019-createorder-abholung.md) `createOrder` Abholung · [AP-020](AP-020-lieferung-zonen-oeffnungszeiten.md) Lieferung, Zone, Öffnungszeit · [AP-021](AP-021-varianten-extras-aufpreise.md) Größen + Extras · [AP-022](AP-022-zustandsmaschine-endzustaende.md) Zustandsmaschine + Endzustände.
-> Das Epic ist fertig, wenn alle sechs Scheiben `fertig (geprüft)` sind. Die Abnahmekriterien unten bleiben die Gesamtsicht.
+> **Epic seit 2026-10-06 (ADR 0018).** Dieses AP wird nicht als Ganzes gebaut, sondern in Scheiben mit je eigenem Arbeitszyklus und Vorführung — alle APs mit „Epic: AP-015"; Status und Reihenfolge stehen nur in der [AP-Übersicht](README.md). Die Abnahmekriterien unten bleiben die Gesamtsicht.
 >
 > **Veraltet gegenüber K3/K5 (Runden 52–55) — maßgeblich sind die Scheiben:** Q26 ist entschieden (Varianten mit `price_cents`, `menu_option_variant_prices` mit Aufpreis je Größe — jetzt bauen, nicht offenhalten); es fehlen `menu_item_variants`, `menu_option_variant_prices` und `variant_name_snapshot`; kein Grundpreis am Artikel, jeder Artikel hat mindestens eine Variante; Zustandsmaschine: `delivered` endet ohne „Abgerechnet", `ended_unpaid` ist ein eigener Endzustand mit eigenem Ereignis, `handed_over` ist ein Ende. Tresen-Kassieren und Tagesabschluss bleiben zurückgestellt; die Übergangs-Mechanik dafür entsteht in AP-022.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Reine, DB-freie Betriebspruefung „ist zur Zeit X geoeffnet?" (FA-18 Runde 61,
+// Reine, DB-freie Betriebspruefung „ist zur Zeit X geoeffnet?" (FA-18,
 // T1/T5/T7/T10/T11). `isOpenAt(now, timezone, openingHours, closures)` → boolean. Uhr wird
 // hereingereicht (testbar, keine echte Zeit).
 //

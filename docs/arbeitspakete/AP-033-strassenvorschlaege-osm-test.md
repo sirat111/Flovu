@@ -24,13 +24,13 @@ Dieses Paket baut das noch nicht. Es prüft nur, ob der geplante Weg trägt: **e
 
 ## Abnahmekriterien
 
-- [x] Für **3 Beispiel-PLZ** (Großstadt, Kleinstadt, ländliche PLZ mit mehreren Dörfern) liegen Straßenlisten aus OpenStreetMap vor, mit Anzahl je PLZ.
-- [x] **Zwei Ableitungswege verglichen:** (A) benannte Straßen innerhalb der PLZ-Grenze, (B) Straßen aus Hausadressen mit PLZ-Angabe. Ergebnis: Überschneidung und was nur ein Weg findet — mit Beispielen.
-- [x] **Ortsteile:** geprüft, ob sich je Straße der Ortsteil ableiten lässt (unsere Zonen können Ortsteile nutzen).
-- [x] **Grenzfälle benannt:** Straßen über mehrere PLZ, gleichnamige Straßen in verschiedenen Orten einer PLZ, Schreibweisen (`Str.`/`Straße`, Umlaute).
-- [x] **Größe hochgerechnet:** *(Schätzung aus den 3 Stichproben, nicht gemessen)* grobe Zeilenzahl und Speicherbedarf für ganz Deutschland.
-- [x] **Pflege und Lizenz:** *(aus Kenntnis der Lizenz, nicht juristisch geprüft)* wie oft auffrischen, woher die Gesamtdaten kommen, welcher Quellenhinweis Pflicht ist (ODbL).
-- [x] **Empfehlung** in einem Absatz: Weg trägt / trägt mit Einschränkung / trägt nicht — und was als Nächstes kommt (ADR-Vorlage für `architect`, Ergänzung Q6).
+- [x] Straßenlisten aus OSM für **3 Beispiel-PLZ** (Großstadt, Kleinstadt, ländlich), mit Anzahl je PLZ.
+- [x] **Zwei Ableitungswege verglichen** (A benannte Straßen in der PLZ-Grenze, B Straßen aus Hausadressen): Überschneidung und was nur ein Weg findet.
+- [x] **Ortsteile:** ob je Straße ableitbar.
+- [x] **Grenzfälle benannt** (Straßen über mehrere PLZ, gleichnamige in einer PLZ, Schreibweisen `Str.`/`Straße`, Umlaute).
+- [x] **Größe hochgerechnet** *(Schätzung)* für ganz Deutschland.
+- [x] **Pflege und Lizenz** *(nicht juristisch geprüft)*: Auffrischung, Quelle, Quellenhinweis ODbL.
+- [x] **Empfehlung**: trägt / mit Einschränkung / trägt nicht, plus nächste Schritte (ADR-Vorlage, Q6).
 
 ## Team
 
@@ -43,12 +43,11 @@ Dieses Paket baut das noch nicht. Es prüft nur, ob der geplante Weg trägt: **e
 ## Schritte
 
 1. Drei neutrale Beispiel-PLZ festlegen.
-2. Je PLZ über die öffentliche Overpass-Schnittstelle von OpenStreetMap abfragen (gesendet wird nur die PLZ, keine Kundendaten; je Abfrage wenige hundert KB). Wegwerf-Skript im Scratchpad.
-3. Wege A und B vergleichen, Ortsteile und Grenzfälle auswerten.
-4. Hochrechnung Deutschland, Pflege, Lizenz.
-5. Ergebnis und Empfehlung hier eintragen; `architect` liest gegen.
+2. Je PLZ über die öffentliche Overpass-Schnittstelle abfragen (nur die PLZ, keine Kundendaten); Wegwerf-Skript im Scratchpad.
+3. Wege A/B vergleichen, Ortsteile und Grenzfälle auswerten; Hochrechnung, Pflege, Lizenz.
+4. Ergebnis und Empfehlung eintragen; `architect` liest gegen.
 
-**Gegengelesen:** `architect`, 2026-10-15 — Empfehlung trägt, keine Blocker; ergänzt wurden Vorbehalt (e), ODbL als Einschränkung (f), Leitplanke „nie Zonen-Autorität", ADR-Punkte zur `tenant_id`-Ausnahme und eine korrigierte Quellenangabe (FA-17 statt ADR 0019).
+**Gegengelesen:** `architect`, 2026-10-15 — Empfehlung trägt, keine Blocker; ergänzt: Vorbehalt (e), ODbL (f), Leitplanke „nie Zonen-Autorität", ADR-Punkte zur `tenant_id`-Ausnahme, korrigierte Quellenangabe (FA-17 statt ADR 0019).
 
 ## Braucht von Sirat
 
@@ -58,7 +57,7 @@ Dieses Paket baut das noch nicht. Es prüft nur, ob der geplante Weg trägt: **e
 
 ## Ergebnis
 
-Stand 2026-10-15 · Test durchgeführt von Jarvis. Rohdaten und Wegwerf-Skripte nur im Scratchpad der Sitzung, nichts im Repo. Abfragen gingen an die öffentlichen Overpass-Server von OpenStreetMap; gesendet wurde nur die PLZ.
+Test durchgeführt 2026-10-15; Rohdaten/Skripte nur im Scratchpad, nichts im Repo; gesendet wurde nur die PLZ.
 
 **Beispiel-PLZ:** 10115 (Großstadt, Berlin-Mitte) · 74405 (Kleinstadt mit Teilorten, Gaildorf) · 17166 (ländlich, Teterow und rund 60 Dörfer und Weiler).
 
@@ -77,24 +76,24 @@ Stand 2026-10-15 · Test durchgeführt von Jarvis. Rohdaten und Wegwerf-Skripte 
 
 **Was die Zahlen sagen**
 
-1. **Keiner der beiden Wege reicht allein, zusammen sind sie gut.** Weg B (Hausadressen) ist nur so gut wie die Adresspflege vor Ort: in 17166 fehlt fast der Hälfte der Adressen die PLZ, deshalb findet B dort nur 119 statt ~230 Straßen. Weg A (Fläche) findet fast alles, nimmt aber **Grenzstraßen** mit: In 10115 tauchen Friedrichstraße, Oranienburger Straße, Tucholskystraße auf, deren Hausnummern überwiegend in 10117 liegen. Die Vereinigung A ∪ B deckt in allen drei Stichproben praktisch alles ab; „nur B"-Straßen sind Einzelfälle (neue Plätze, Höfe, ein `Caroline-Michaelis-Str.`).
-2. **Grenzstraßen sind für Vorschläge harmlos, für die Zone nicht.** Eine lange Straße gehört zu mehreren PLZ. Das Vorschlagsfeld darf sie in jeder dieser PLZ anbieten; die **Zone entscheidet weiter der Kern** aus der PLZ der Adresse (FA-17). Folge für den Bau: Bei Straßen in mehreren PLZ muss die Annahme die PLZ sehen und wählen (oder sie ergibt sich aus der Hausnummer — dafür bräuchte es Hausnummern-Daten, siehe unten).
-3. **Gleiche Straßennamen in einer PLZ sind häufig.** 74405: 18 Namen gibt es in Gaildorf **und** Unterrot (Hauptstraße, Daimlerstraße …); 17166: „Dorfstraße" in Dahmen, Groß Wokern und Hohen Demzin. Ein Vorschlag muss deshalb immer **Straße + Ort/Ortsteil** zeigen, nie nur den Straßennamen.
-4. **Ortsteil lässt sich ableiten, aber nicht aus den Adress-Angaben.** `addr:suburb` steht nur an 3–13 % der Adressen auf dem Land (Berlin 79 %). In 17166 steht der Dorfname zum Teil im Feld „Ort" (`addr:city` = Groß Wokern, Dalkendorf …), zum Teil steht dort nur „Teterow". Verlässlich ginge es nur **räumlich**: Straße der nächstgelegenen Orts-/Ortsteilgrenze zuordnen (die Grenzen und Ortspunkte sind in OSM vorhanden: 6 / 39 / 68 Stück). Das ist ein zusätzlicher Rechenschritt beim Import, kein Problem im Betrieb. Gebraucht wird er nur, wo ein Restaurant eine Zone **innerhalb** einer PLZ nach Ortsteilen teilt.
-5. **Schreibweisen sind kein großes Problem.** Fast durchgängig „Straße" ausgeschrieben (1 Abkürzung in 3 Stichproben), Umlaute sauber. Für die Suche trotzdem nötig: „str"/„straße", „ß"/„ss" und Groß-/Kleinschreibung beim Tippen gleich behandeln.
-6. **Die öffentlichen Server taugen nicht für den Betrieb.** Je Abfrage 20–60 Sekunden, mehrfach Fehler 500/502 mit Wiederholung. Bestätigt den Plan: **einmaliger Import in die eigene Datenbank**, im Betrieb keine Abfrage nach außen.
+1. **Keiner der beiden Wege reicht allein, zusammen sind sie gut.** Weg B (Hausadressen) ist nur so gut wie die Adresspflege vor Ort (in 17166 fehlt fast der Hälfte der Adressen die PLZ → nur 119 statt ~230 Straßen). Weg A (Fläche) findet fast alles, nimmt aber **Grenzstraßen** mit (Hausnummern in einer anderen PLZ). A ∪ B deckt in allen drei Stichproben praktisch alles ab; „nur B"-Straßen sind Einzelfälle.
+2. **Grenzstraßen sind für Vorschläge harmlos, für die Zone nicht.** Eine lange Straße gehört zu mehreren PLZ; das Feld darf sie in jeder anbieten, die **Zone entscheidet weiter der Kern** aus der PLZ (FA-17). Folge: Bei Straßen in mehreren PLZ muss die Annahme die PLZ sehen und wählen.
+3. **Gleiche Straßennamen in einer PLZ sind häufig** (74405: 18 Namen in Gaildorf **und** Unterrot; 17166: „Dorfstraße" in drei Dörfern). Ein Vorschlag muss immer **Straße + Ort/Ortsteil** zeigen.
+4. **Ortsteil lässt sich ableiten, aber nicht aus den Adress-Angaben.** `addr:suburb` steht nur an 3–13 % der Land-Adressen (Berlin 79 %). Verlässlich ginge es nur **räumlich** (Straße der nächsten Orts-/Ortsteilgrenze zuordnen; Grenzen in OSM vorhanden) — ein Rechenschritt beim Import, gebraucht nur, wo ein Restaurant eine PLZ nach Ortsteilen teilt.
+5. **Schreibweisen sind kein großes Problem** (fast durchgängig „Straße" ausgeschrieben, Umlaute sauber). Für die Suche trotzdem „str"/„straße", „ß"/„ss", Groß/klein gleich behandeln.
+6. **Die öffentlichen Server taugen nicht für den Betrieb** (je Abfrage 20–60 s, Fehler 500/502). Bestätigt den Plan: **einmaliger Import in die eigene Datenbank**, im Betrieb keine Abfrage nach außen.
 
-**Hochrechnung Deutschland** *(Schätzung)*: ca. 8 200 PLZ × im Mittel 100–200 Straßen ≈ **1–1,5 Mio. Zeilen** (Straße, PLZ, Ort, Ortsteil). Mit Suchindex grob **100–300 MB** in Postgres — unkritisch.
+**Hochrechnung Deutschland** *(Schätzung)*: ca. 8 200 PLZ × 100–200 Straßen ≈ **1–1,5 Mio. Zeilen**, mit Suchindex grob **100–300 MB** in Postgres — unkritisch.
 
-**Pflege und Lizenz** *(nicht juristisch geprüft)*: Gesamtdaten als Deutschland-Auszug (Geofabrik, täglich aktuell, einige GB); Import-Job **vierteljährlich** reicht. Lizenz ODbL: kostenlos, Quellenhinweis „© OpenStreetMap-Mitwirkende" dort, wo Vorschläge angezeigt werden. Die Weitergabepflicht („Share-Alike") greift nach meinem Verständnis nur, wenn wir die Straßentabelle selbst veröffentlichen — vor dem Bau einmal kurz prüfen lassen.
+**Pflege und Lizenz** *(nicht juristisch geprüft)*: Gesamtdaten als Deutschland-Auszug (Geofabrik); Import-Job **vierteljährlich** reicht. Lizenz ODbL: kostenlos, Quellenhinweis „© OpenStreetMap-Mitwirkende" dort, wo Vorschläge erscheinen. Die Share-Alike-Weitergabepflicht greift vermutlich nur beim Veröffentlichen der Tabelle — vor dem Bau prüfen lassen.
 
-**Empfehlung: trägt — mit Einschränkungen.** Eine gemeinsame Straßenliste aus OSM (Weg A ∪ B, Straße + Ort/Ortsteil + PLZ) liefert für alle drei Gebietsarten brauchbare Vorschläge, ohne Aufwand je Restaurant und ohne Kundendaten nach außen. Einschränkungen: (a) Grenzstraßen → PLZ bleibt sichtbar und wählbar; (b) Ortsteil nur über räumliche Zuordnung beim Import; (c) Lücken bei ganz neuen Straßen → **freie Eingabe bleibt immer möglich**, die Liste schlägt nur vor; (d) Hausnummern prüft sie nicht; (e) **Vollständigkeit ist nicht gegen eine amtliche Straßenliste gemessen** — „deckt praktisch alles ab" heißt: A und B bestätigen sich gegenseitig, in 3 Stichproben; (f) die ODbL-Weitergabepflicht ist ungeklärt und vor dem Bau zu prüfen.
+**Empfehlung: trägt — mit Einschränkungen.** Eine gemeinsame Straßenliste aus OSM (Weg A ∪ B, Straße + Ort/Ortsteil + PLZ) liefert für alle drei Gebietsarten brauchbare Vorschläge, ohne Aufwand je Restaurant und ohne Kundendaten nach außen. Einschränkungen: (a) Grenzstraßen → PLZ sichtbar und wählbar; (b) Ortsteil nur räumlich beim Import; (c) Lücken bei neuen Straßen → **freie Eingabe bleibt immer möglich**; (d) Hausnummern prüft sie nicht; (e) **Vollständigkeit nicht gegen eine amtliche Liste gemessen** (nur gegenseitige Bestätigung A/B in 3 Stichproben); (f) ODbL-Weitergabepflicht ungeklärt, vor dem Bau prüfen.
 
-**Leitplanke für den Bau:** Die Straßenliste **schlägt nur vor** und wird **nie zur Zonen-Autorität** — die Zone bestimmt weiter allein `resolveDeliveryZone` aus PLZ und Ortsteil der erfassten Adresse.
+**Leitplanke für den Bau:** Die Straßenliste **schlägt nur vor** und wird **nie zur Zonen-Autorität** — die Zone bestimmt allein `resolveDeliveryZone` aus PLZ und Ortsteil der Adresse.
 
 **Nächste Schritte (nicht Teil dieses Pakets)**
 
-- `architect` + Sirat: ADR „gemeinsame Nachschlage-Tabelle ohne `tenant_id`" — Ausnahme von Regel 6 [FEST], daher nur mit Sirats Ja. Vorbild: `tenants` steht heute schon als dokumentierte Ausnahme im RLS-Katalog-Test. Die ADR muss klären: Eintrag in die Ausnahmeliste mit Begründung; RLS-Haltung (für alle lesbar, für `fluvo_app` kein Schreiben, Pflege nur über den Import); wie Lese-Abfragen ohne Tenant-Kontext laufen, obwohl DB-Zugriff sonst nur über `withTenant` geht; ODbL-Quellenhinweis; Zusicherung, dass nie Personendaten hineingelangen; Datenquelle austauschbar halten (Regel 10).
-- `doc-updater`: Q6 um diesen Kandidaten und das Ergebnis ergänzen.
-- Später eigenes Bau-AP „Straßenvorschläge im Adressfeld" (Import-Job, Tabelle, Suchabfrage, Zustand „Vorschläge" in Baustein 17) — erst wenn die Annahme-Oberfläche gebaut wird.
-- Optional: Gegentest mit einer PLZ des Piloten, damit Sirat die Liste aus Ortskenntnis prüft.
+- ADR „gemeinsame Nachschlage-Tabelle ohne `tenant_id`" (Ausnahme von Regel 6 [FEST], nur mit Sirats Ja; Vorbild `tenants` im RLS-Katalog) → **umgesetzt als ADR 0029 (AP-034)**: Ausnahmeliste mit Begründung, für alle lesbar / `fluvo_app` kein Schreiben / Pflege nur über Import, Lesen ohne Tenant-Kontext, ODbL-Quellenhinweis, nie Personendaten, Datenquelle austauschbar (Regel 10).
+- `doc-updater`: Q6 um diesen Kandidaten ergänzen.
+- Bau-AP „Straßenvorschläge im Adressfeld" (Import-Job, Tabelle, Suchabfrage, Zustand „Vorschläge" in Baustein 17) → **AP-034**.
+- Optional: Gegentest mit einer PLZ des Piloten.

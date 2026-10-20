@@ -3,7 +3,7 @@ import { check, foreignKey, integer, pgTable, primaryKey, text, uuid } from 'dri
 import { orderItems } from './order-items.js';
 import { tenants } from './tenants.js';
 
-// Positionsnotiz (AP-032, Sonderwunsch wie „ohne Zwiebeln"). Klasse a (ADR 0016): getrennt von den
+// Positionsnotiz (Sonderwunsch wie „ohne Zwiebeln"). Klasse a (ADR 0016): getrennt von den
 // append-only Positionen, damit sie als ganze Zeile geloescht werden kann, waehrend der Beleg bleibt.
 // Je Fassung und Position hoechstens eine Notiz; eine Aenderung schreibt die Notizen der neuen Fassung
 // neu, statt alte zu ueberschreiben. Nie in Ereignissen, Logs, Fehlermeldungen oder URLs — das

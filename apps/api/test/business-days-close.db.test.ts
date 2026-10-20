@@ -29,7 +29,7 @@ describe('POST /business-days/close — closeBusinessDay behind the session', ()
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/business-days/close',
+        url: '/api/business-days/close',
         headers: { cookie: owner.cookie },
         payload: {
           business_date: '2099-01-15',
@@ -52,7 +52,7 @@ describe('POST /business-days/close — closeBusinessDay behind the session', ()
     try {
       const asAnnahme = await app.inject({
         method: 'POST',
-        url: '/business-days/close',
+        url: '/api/business-days/close',
         headers: { cookie: annahme.cookie },
         payload: { business_date: businessDate },
       });
@@ -60,7 +60,7 @@ describe('POST /business-days/close — closeBusinessDay behind the session', ()
 
       const asOwner = await app.inject({
         method: 'POST',
-        url: '/business-days/close',
+        url: '/api/business-days/close',
         headers: { cookie: owner.cookie },
         payload: { business_date: businessDate },
       });
@@ -80,7 +80,7 @@ describe('POST /business-days/close — closeBusinessDay behind the session', ()
     try {
       const a = await app.inject({
         method: 'POST',
-        url: '/business-days/close',
+        url: '/api/business-days/close',
         headers: { cookie: ownerA.cookie },
         payload: { business_date: businessDate },
       });
@@ -100,7 +100,7 @@ describe('POST /business-days/close — closeBusinessDay behind the session', ()
       // B schliesst denselben Tag mit einer eigenen, anderen closing_id.
       const b = await app.inject({
         method: 'POST',
-        url: '/business-days/close',
+        url: '/api/business-days/close',
         headers: { cookie: ownerB.cookie },
         payload: { business_date: businessDate },
       });

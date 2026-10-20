@@ -53,7 +53,7 @@ export const MenuOptionVariantPriceSchema = z
   .strict();
 export type MenuOptionVariantPrice = z.infer<typeof MenuOptionVariantPriceSchema>;
 
-// Artikelnummer der Karte (AP-032): Text, weil Nummern Buchstaben tragen („23a", „P12"). Getrimmt nicht
+// Artikelnummer der Karte: Text, weil Nummern Buchstaben tragen („23a", „P12"). Getrimmt nicht
 // leer. Optional, weil nicht jeder Artikel eine Nummer hat. Eindeutig je Tenant ohne Gross/klein —
 // das erzwingen Kern und Unique-Index, nicht das Schema.
 const MAX_ITEM_NUMBER_LENGTH = 16;

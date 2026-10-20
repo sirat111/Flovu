@@ -441,3 +441,36 @@
     padding: 0 var(--space-4);
   }
 }
+
+/* Ändern (AP-042): Titel statt Reitern, Kunde zum Lesen oben im Zettel */
+.top__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.ticket__who {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+/* Adresse im Zettel beim Ändern: „Ändern“ rechts, eine geänderte Adresse trägt das Wort „neu“ */
+.who__addr {
+  align-items: center;
+}
+.who__addr .btn {
+  margin-left: auto;
+  min-height: var(--target-compact);
+  padding: 0 var(--space-4);
+}
+.who__new {
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+/* Pflicht-Hinweis „Fahrer-Bon neu drucken?“: was sich geändert hat, alt → neu */
+.reprint__what {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: var(--weight-semibold);
+}

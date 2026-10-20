@@ -16,7 +16,7 @@ import {
   type SeededTenant,
 } from '@fluvo/db/testing';
 
-// Mitnehmen am Tresen und die Namenspflicht (K5/FA-05 Runde 57). Standard: Name bei Mitnehmen
+// Mitnehmen am Tresen und die Namenspflicht (K5/FA-05). Standard: Name bei Mitnehmen
 // freiwillig → eine Bestellung OHNE jede Personenangabe erzeugt KEINE Zeile in
 // `order_customer_details` (FA-05-T5/T15). Bei `tenants.require_name_takeaway=true` ist der Name
 // Pflicht → ohne Name `name_required` (FA-05-T16). Bei Abholung ist der Name unabhaengig von der

@@ -339,27 +339,69 @@
   );
 
   // Erledigt heute (Endzustaende). Nur das, was die Uebersicht braucht.
-  const DONE_ORDERS = [
-    ['0411', 'pickup', 'handed_over', 'voice', 1850, t(19, 31)],
-    ['0410', 'delivery', 'delivered', 'voice', 2440, t(19, 26)],
-    ['0409', 'delivery', 'cancelled', 'manual', 1640, t(19, 10), 'Fehleingabe'],
-    ['0408', 'takeaway', 'handed_over', 'manual', 750, t(19, 2)],
-    ['0407', 'delivery', 'delivered', 'voice', 3180, t(18, 55)],
-    ['0406', 'delivery', 'delivered', 'manual', 2150, t(18, 41)],
-    ['0405', 'pickup', 'handed_over', 'voice', 1600, t(18, 30)],
-    ['0404', 'delivery', 'delivered', 'voice', 1940, t(18, 22)],
-    ['0403', 'takeaway', 'handed_over', 'manual', 990, t(18, 5)],
-    ['0402', 'delivery', 'delivered', 'manual', 2700, t(17, 58)],
-    ['0401', 'delivery', 'delivered', 'voice', 2290, t(17, 40)],
-  ].map(([order_number, order_type, status, channel, total_cents, ended_at, reason]) => ({
+  // Erledigt heute (Endzustände), vollständig wie die offenen, damit „Heute“ (AP-044) jede Bestellung mit
+  // Kunde, Positionen und Verlauf zeigen kann. ended_at: Zeit des Endes; reason: Grund als Wort.
+  const done = (order_number, order_type, status, channel, created_at, ended_at, items, customer, extra = {}) => ({
     order_number,
     order_type,
     status,
     channel,
-    total_cents,
+    acknowledged: true,
+    is_preorder: false,
+    created_at,
     ended_at,
-    reason,
-  }));
+    items,
+    customer,
+    ...extra,
+  });
+  const addr = (contact_name, phone, street, house_number, postal_code) => ({
+    contact_name,
+    contact_phone: `+49 30 23125 ${phone}`,
+    street,
+    house_number,
+    postal_code,
+    floor: null,
+    note: null,
+  });
+  const counter = (contact_name, phone) => ({
+    contact_name,
+    contact_phone: phone ? `+49 30 23125 ${phone}` : null,
+    note: null,
+  });
+  const DONE_ORDERS = [
+    done('0411', 'pickup', 'handed_over', 'voice', t(19, 5), t(19, 31),
+      [item(1, '23a', 'Pizza Salami', 'groß', 1150), item(1, '52', 'Pommes', null, 350), item(1, '14', 'Ayran', null, 200)],
+      counter('Testkunde G', '071')),
+    done('0410', 'delivery', 'delivered', 'voice', t(18, 58), t(19, 26),
+      [item(1, '41', 'Döner Teller', null, 990), item(1, '52', 'Pommes', null, 350), item(2, '14', 'Ayran', null, 200)],
+      addr('Testkundin H', '074', 'Musterstraße', '4', '99901'), { delivery_zone_id: 'z1' }),
+    done('0409', 'delivery', 'cancelled', 'manual', t(18, 52), t(19, 10),
+      [item(1, '23', 'Pizza Margherita', 'groß', 1050), item(1, '14', 'Ayran', null, 200)],
+      addr('Testkunde I', '079', 'Probestraße', '2', '99901'),
+      { delivery_zone_id: 'z1', reason: 'Fehleingabe oder doppelt angelegt' }),
+    done('0408', 'takeaway', 'handed_over', 'manual', t(18, 50), t(19, 2),
+      [item(1, '23', 'Pizza Margherita', 'klein', 750)], null),
+    done('0407', 'delivery', 'delivered', 'voice', t(18, 20), t(18, 55),
+      [item(1, '23b', 'Pizza Funghi', 'groß', 1100), item(1, '7', 'Spaghetti Bolognese', null, 950), item(1, '52', 'Pommes', null, 350)],
+      addr('Testkundin K', '081', 'Beispielweg', '9', '99902'), { delivery_zone_id: 'z2' }),
+    done('0406', 'delivery', 'delivered', 'manual', t(18, 10), t(18, 41),
+      [item(1, '23a', 'Pizza Salami', 'groß', 1150), item(1, '41', 'Döner Teller', null, 990)],
+      addr('Testkunde L', '083', 'Probeallee', '3', '99901'), { delivery_zone_id: 'z1', amended: true }),
+    done('0405', 'pickup', 'ended_unpaid', 'voice', t(17, 55), t(18, 30),
+      [item(1, '23', 'Pizza Margherita', 'klein', 750), item(1, '14', 'Ayran', null, 200)],
+      counter('Testkunde M', '082'), { reason: 'Nicht abgeholt' }),
+    done('0404', 'delivery', 'delivered', 'voice', t(17, 50), t(18, 22),
+      [item(2, '44', 'Lahmacun', null, 550), item(1, '52', 'Pommes', null, 350), item(1, '14', 'Ayran', null, 200)],
+      addr('Testkundin N', '086', 'Musterstraße', '20', '99901'), { delivery_zone_id: 'z1' }),
+    done('0403', 'takeaway', 'handed_over', 'manual', t(17, 52), t(18, 5),
+      [item(1, '41', 'Döner Teller', null, 990)], null),
+    done('0402', 'delivery', 'delivered', 'manual', t(17, 20), t(17, 58),
+      [item(2, '23', 'Pizza Margherita', 'groß', 1050)],
+      addr('Testkunde O', '088', 'Beispielplatz', '1', '99902'), { delivery_zone_id: 'z2' }),
+    done('0401', 'delivery', 'delivered', 'voice', t(17, 5), t(17, 40),
+      [item(1, '23a', 'Pizza Salami', 'klein', 850), item(1, '23b', 'Pizza Funghi', 'klein', 800), item(1, '52', 'Pommes', null, 350)],
+      addr('Testkundin P', '091', 'Probestraße', '11', '99901'), { delivery_zone_id: 'z1' }),
+  ];
 
   const ACK_DEADLINE_SECONDS = 120; // ADR 0010: 2 Minuten bis zum Zwangsdruck
 
@@ -370,7 +412,7 @@
     received: 'offen',
     delivered: 'Geliefert',
     handed_over: 'Übergeben',
-    ended_unpaid: 'Ohne Bezahlung beendet',
+    ended_unpaid: 'Nicht abgeholt oder nicht zugestellt',
     cancelled: 'Storniert',
   };
   const CHANNEL_LABEL = { voice: 'KI', manual: 'Von Hand' };
@@ -428,10 +470,15 @@
       { key: 'amend', label: 'Ändern' },
       { key: 'cancel', label: 'Stornieren' },
     ];
-    if (o.order_type === 'pickup') secondary.splice(1, 0, { key: 'unpaid', label: 'Nie abgeholt' });
+    // Ende ohne Übergabe (ended_unpaid, K3): Abholung und Mitnehmen „nie abgeholt“, eine Lieferung, die
+    // zurückkommt, „nicht zugestellt“ (K3-T7). Kein Storno.
+    secondary.splice(1, 0, {
+      key: 'unpaid',
+      label: o.order_type === 'delivery' ? 'Nicht zugestellt' : 'Nie abgeholt',
+    });
 
     let blocked = null;
-    if (!online) blocked = 'Offline – erst wieder möglich, wenn die Verbindung steht';
+    if (!online) blocked = 'Offline: auf dem Bon abhaken und nach der Rückkehr hier nachtragen.';
 
     const c = o.customer;
     return {
@@ -483,16 +530,51 @@
     };
   }
 
+  // Verlauf (AP-044): wie order_events es liefern würde, mit Namen statt IDs (Backend fehlt: Lese-Route
+  // für den Verlauf). Wer von Hand handelt, ist erfunden (Jana bzw. Mehmet je nach Nummer).
+  const END_TEXT = {
+    delivered: 'Geliefert',
+    handed_over: 'Übergeben',
+    cancelled: 'Storniert',
+    ended_unpaid: 'Beendet ohne Übergabe',
+  };
+  function historyOf(o, now) {
+    const who = Number(o.order_number) % 2 ? 'Jana' : 'Mehmet';
+    const h = [
+      {
+        at: o.created_at,
+        text: o.channel === 'voice' ? 'Eingegangen über die KI' : `Von Hand angelegt · ${who}`,
+      },
+    ];
+    if (o.channel === 'voice' && o.acknowledged)
+      h.push({ at: o.created_at + 60, text: `Quittiert, Bon gedruckt · ${who}` });
+    if (o.channel === 'manual') h.push({ at: o.created_at, text: 'Bon gedruckt' });
+    if (o.amended) h.push({ at: null, text: `Geändert, Fassung 2 · ${who}` });
+    if (o.status !== 'received')
+      h.push({
+        at: o.ended_at ?? now,
+        text: `${END_TEXT[o.status]}${o.reason ? ` (${o.reason})` : ''} · ${who}`,
+      });
+    return h.map((x) => ({ ...x, atLabel: x.at === null ? '' : clock(x.at) }));
+  }
+
   // Dringlichkeit: unquittiert zuerst, dann ueberfaellig, dann nach Faelligkeit bzw. Eingang (+20 Min).
   const urgency = (o) => (o.needsAck ? 0 : o.overdueMin > 0 ? 1 : 2);
   const sortKey = (o) => (o.dueAt !== null ? o.dueAt : o.created_at + 20 * 60);
 
   // `ov` spielt Klicks im Prototyp nach: quittierte Nummern und beendete Bestellungen (Nummer → Status).
   function getView(state, ov = { acked: [], ended: {} }) {
-    const s = ['normal', 'leer', 'hinweis', 'offline', 'stoss'].includes(state) ? state : 'normal';
+    // „nachtragen“ ist „zurueck“ mit offenem Nachtrag-Blatt (Vorführ-Zustand der Übersicht).
+    const asked = state === 'nachtragen' ? 'zurueck' : state;
+    const s = ['normal', 'leer', 'hinweis', 'offline', 'stoss', 'zurueck', 'vortag'].includes(asked)
+      ? asked
+      : 'normal';
     const empty = s === 'leer';
     const online = s !== 'offline';
-    const now = empty ? t(17, 5, 0) : t(19, 42, 20);
+    // Wieder verbunden (AP-045): Ausfall von 19:41 bis 20:12, jetzt ist es 20:12.
+    const back = s === 'zurueck';
+    const OUTAGE = { from: t(19, 41), to: t(20, 12) };
+    const now = empty ? t(17, 5, 0) : back ? OUTAGE.to : t(19, 42, 20);
     const printedUnacked = s === 'hinweis';
 
     let source = empty ? [] : s === 'stoss' ? [...OPEN_ORDERS, ...RUSH_ORDERS] : OPEN_ORDERS;
@@ -503,6 +585,27 @@
     source = source.map((o) =>
       ov.acked.includes(o.order_number) ? { ...o, acknowledged: true } : o,
     );
+    // 0418 wurde kurz vor dem Ausfall quittiert; der Bon konnte nicht drucken und kommt jetzt nach (ADR 0013).
+    if (back)
+      source = source.map((o) =>
+        o.order_number === '0418' ? { ...o, acknowledged: true, reprint: true } : o,
+      );
+    source = source.map((o) => {
+      const a = ov.amended?.[o.order_number];
+      if (!a) return o;
+      const items = a.items.map((i) =>
+        item(i.quantity, i.item_number, i.name, i.variant, i.unit_price_cents, i.options, i.note),
+      );
+      return {
+        ...o,
+        order_type: a.order_type,
+        items,
+        amended: true,
+        ...(a.order_type === 'delivery' ? { delivery_zone_id: a.zone_id ?? o.delivery_zone_id } : {}),
+        ...(a.order_type !== 'delivery' ? { delivery_zone_id: undefined } : {}),
+        customer: a.customer ? { ...o.customer, ...a.customer } : o.customer,
+      };
+    });
 
     const derived = source.map((o) =>
       deriveOrder(o, now, {
@@ -517,30 +620,65 @@
     const justEnded = derived
       .filter((o) => ov.ended[o.order_number])
       .map((o) => ({
-        order_number: o.order_number,
-        order_type: o.order_type,
+        ...o,
         status: ov.ended[o.order_number],
-        channel: o.channel,
-        total_cents: o.total_cents,
-        ended_at: now,
+        ended_at: ov.endedAt?.[o.order_number] ?? now,
+        reason: ov.reasons?.[o.order_number],
       }));
-    const done = [...justEnded, ...(empty ? [] : DONE_ORDERS)].map((d) => ({
+    const doneDerived = (empty ? [] : DONE_ORDERS).map((o) =>
+      deriveOrder(o, now, { online, printedUnacked: false }),
+    );
+    const done = [...justEnded, ...doneDerived].map((d) => ({
       ...d,
       typeLabel: TYPE_LABEL[d.order_type],
       statusLabel: STATUS_LABEL[d.status],
       channelLabel: CHANNEL_LABEL[d.channel],
       totalLabel: euro(d.total_cents),
       endedLabel: clock(d.ended_at),
+      history: historyOf(d, now),
     }));
 
     const alerts = [];
+    // Offline (FA-14, ADR 0013): Pflicht-Meldung mit Anleitung; Papier statt Warteschlange.
     if (!online)
       alerts.push({
         kind: 'offline',
         tone: 'error',
-        title: 'Keine Verbindung',
-        text: 'Neue Bestellungen auf Papier aufnehmen. Angezeigt ist der Stand von 19:41. Aktionen sind gesperrt, bis die Verbindung wieder steht.',
+        title: 'Keine Verbindung seit 19:41',
+        text: 'Angezeigt ist der Stand von 19:41. Jetzt auf Papier weiterarbeiten:',
+        steps: [
+          'Neue Bestellungen auf Papier aufnehmen. Sie werden später nicht nachgetragen.',
+          'Die KI nimmt gerade nichts an: Solange dieses Tablet offline ist, sagt sie Anrufern freundlich ab.',
+          'Was jetzt abgeholt oder geliefert wird, auf dem Bon abhaken und nach der Rückkehr hier nachtragen.',
+          'Druckt ein Bon nicht, bekommt die Küche einen handgeschriebenen Zettel; der Bon kommt nach.',
+        ],
+        gap: 'Automatische KI-Pause bei nicht erreichbarem Gerät fehlt im Backend (FA-14 1a, ADR 0013).',
       });
+    // Vergessener Tagesabschluss (FA-16 9a, AP-046): auch die Annahme sieht ihn, der Betrieb läuft weiter.
+    if (s === 'vortag')
+      alerts.push({
+        kind: 'vortag',
+        tone: 'warning',
+        title: 'Do 15.10. ist noch nicht abgeschlossen',
+        text: 'Der Inhaber schließt den Tag ab, auch vom Handy. Der Betrieb läuft normal weiter.',
+      });
+    // Wieder verbunden: Dauer, KI wieder an, Nachtragen, nachgedruckte Bons (bis „Alles nachgetragen“).
+    if (back && !ov.recovered) {
+      alerts.push({
+        kind: 'reconnected',
+        tone: 'info',
+        title: `Wieder verbunden seit ${clock(OUTAGE.to)} · ${Math.round((OUTAGE.to - OUTAGE.from) / 60)} Min offline`,
+        text: 'Die KI nimmt wieder an. Was während des Ausfalls abgeholt oder geliefert wurde, jetzt nachtragen: beim Abhaken fragt fluvo nach der Uhrzeit. Papier-Bestellungen bleiben auf Papier.',
+        action: { act: 'recovered', label: 'Alles nachgetragen' },
+      });
+      alerts.push({
+        kind: 'reprint',
+        tone: 'warning',
+        title: 'Bon 0418 wird jetzt nachgedruckt',
+        text: 'Er konnte während des Ausfalls nicht drucken. Die Küche hat dafür schon einen handgeschriebenen Zettel: nicht doppelt kochen.',
+        gap: 'Nachdruck nach der Rückkehr hängt am Druckweg (AP-002, Q8).',
+      });
+    }
     for (const o of open.filter((x) => x.needsAck)) {
       if (o.printedWithoutAck)
         alerts.push({
@@ -571,8 +709,15 @@
       done: done.length,
     };
 
+    for (const o of open) o.history = historyOf(o, now);
+    // Uhrzeiten für „während des Ausfalls übergeben“ (5-Minuten-Raster im Ausfall)
+    const outageTimes = [];
+    for (let at = OUTAGE.from + 4 * 60; at < OUTAGE.to; at += 5 * 60)
+      outageTimes.push({ at, label: clock(at) });
     return {
       state: s,
+      recovery: back && !ov.recovered,
+      outage: back ? { fromLabel: clock(OUTAGE.from), toLabel: clock(OUTAGE.to), times: outageTimes } : null,
       restaurant: 'Pizzeria Beispiel',
       businessDateLabel: 'Fr 16.10.',
       nowLabel: clock(now),
@@ -590,6 +735,29 @@
     };
   }
 
-  window.fluvoData = { getView, euro };
+  // Storno-Gründe der Annahme (CancelReasonSchema ohne „reklamation“: die gibt es nur für den Inhaber aus
+  // einem Endzustand, FA-11 Runde 56).
+  const CANCEL_REASONS = [
+    { key: 'kunde_abgesagt', label: 'Kunde hat abgesagt' },
+    { key: 'fehleingabe', label: 'Fehleingabe oder doppelt angelegt' },
+    { key: 'artikel_nicht_lieferbar', label: 'Artikel nicht lieferbar' },
+    { key: 'restaurant_kann_nicht_liefern', label: 'Restaurant kann nicht liefern' },
+    { key: 'sonstiges', label: 'Sonstiges' },
+  ];
+
+  // Gründe für ended_unpaid (EndedUnpaidReasonSchema); je Art nur die passenden, „nicht zustellbar“ gibt es
+  // nur bei Lieferung, „nicht abgeholt“ nur am Tresen.
+  const UNPAID_REASONS = [
+    { key: 'nicht_abgeholt', label: 'Nicht abgeholt', types: ['pickup', 'takeaway'] },
+    { key: 'nicht_zustellbar', label: 'Nicht zustellbar', types: ['delivery'] },
+    {
+      key: 'annahme_verweigert',
+      label: 'Kunde verweigert Annahme oder Zahlung',
+      types: ['pickup', 'takeaway', 'delivery'],
+    },
+    { key: 'sonstiges', label: 'Sonstiges', types: ['pickup', 'takeaway', 'delivery'] },
+  ];
+
+  window.fluvoData = { getView, euro, CANCEL_REASONS, UNPAID_REASONS, ZONES };
   window.fluvoState = () => new URLSearchParams(location.search).get('state') || 'normal';
 })();

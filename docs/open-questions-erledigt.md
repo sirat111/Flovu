@@ -1,6 +1,6 @@
 # Beantwortete Fragen (Archiv der offenen Fragen)
 
-Stand: 2026-10-14 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-20 · Gepflegt vom Agenten `doc-updater`.
 
 Hier stehen die Fragen aus [open-questions.md](open-questions.md), die mit ✅ / „erledigt" / „geschlossen" markiert sind — mit Datum und Verweis auf das jeweilige ADR. Sie werden **nicht gelöscht**, nur aus der Liste der offenen Fragen ausgelagert. Die **Nummern Qn bleiben unverändert**; neue Fragen bekommen weiterhin in `open-questions.md` die nächste freie Nummer. Teilweise beantwortete Fragen (z. B. Q1, Q11) bleiben in `open-questions.md`.
 
@@ -106,3 +106,10 @@ Zu klären als **eine** Frage mit Unterpunkten:
 **Warum wichtig:** In AP-019 wurde der Fremdschlüssel von `order_events` auf `orders` **bewusst nicht** angelegt. Grund: Die AP-017-Tests schreiben Ereignisse mit gewürfelten `order_id` ohne zugehörige Bestellung; ein FK würde diese Fixtures brechen. `architect` und `database-reviewer` haben entschieden, den FK **später** zu ergänzen (mit **AP-022/023**, inkl. **Umbau der AP-017-Test-Fixtures** auf echte Bestellungen) — es besteht **kein Mandanten-Risiko**, da RLS und `tenant_id` auf beiden Tabellen greifen.
 **Erledigt (AP-022, 2026-10-08):** Migration `0005` legt den zusammengesetzten FK `order_events (tenant_id, order_id) → orders (tenant_id, id)` an; die AP-017-Fixtures (`event-seq`, `append-order-event-idempotency`, `seq-order-invariant`, `order-rls-grants`) sind auf **echte** Bestellungen umgebaut (`seedOrder`-Helfer). Der FK ist **NOT VALID** angelegt: `FORCE ROW LEVEL SECURITY` auf `orders` blockiert den sofortigen Validierungs-Scan über den Bestand; **neue** Zeilen werden voll geprüft. **Folgeaufgabe (offen):** einmalige Prüfabfrage auf verwaiste Ereignisse (Ereignis mit `order_id`, zu dem keine Bestellung existiert), danach `VALIDATE CONSTRAINT` unter einer Rolle mit `BYPASSRLS` (Wartungsschritt, nicht die Laufzeitrolle) — als eigene kleine Migration/Betriebsschritt vor dem ersten echten Betrieb.
 **Wer:** Entwicklung / `architect` / `database-reviewer` — FK erledigt; die Validierung (`VALIDATE CONSTRAINT`) bleibt als Folgeaufgabe.
+
+### Q58 · Wo liegt das Bausteine-CSS (Komponenten) im Repo, sobald Oberflächen-Code entsteht? ✅ beantwortet (Sirat, 2026-10-18, AP-038)
+**Warum wichtig:** Das Design-System „Fokus“ lebt als privates Claude-Design-System „fluvo Fokus“ (Markenbuch, Bausteine mit Live-Vorschau, Referenz-Screen Annahme). Im Repo liegen bislang nur `docs/konzept/oberflaechen/design-system/tokens.css` und `pruefung/kontrast.mjs` (ADR 0032, Nachtrag). Die Bausteine (im Artifact als Komponenten / `bundle.css`) haben noch keinen Ort im Repo. Sobald der erste Oberflächen-Code entsteht, muss feststehen, wo die Bausteine als versionierter, prüfbarer Code liegen und wie sie mit dem Artifact synchron gehalten werden (ein Wert ändert sich an beiden Stellen, ADR 0032) — sonst droht eine zweite Quelle der Wahrheit.
+**Beide Wege offen halten:** `tokens.css` bleibt die einzige Werte-Quelle; die Bausteine beim ersten UI-Code als Code ins Repo übernehmen, das Artifact bleibt Vorschau/Markenbuch.
+**Herkunft:** ADR 0032 (Nachtrag), AP-037.
+**Wer:** Entwicklung / Sirat, im ersten Oberflächen-Code-AP.
+**Antwort Sirat 2026-10-18 (AP-038):** Die Bausteine liegen als `docs/konzept/oberflaechen/design-system/bausteine.css` neben `tokens.css` (gleicher Inhalt wie `components/bundle.css` im Artifact; Änderungen an beiden Stellen). Prototyp und spätere App nutzen dieselbe Datei.

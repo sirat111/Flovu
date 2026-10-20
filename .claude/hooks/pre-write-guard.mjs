@@ -17,11 +17,9 @@ if (/Business_Brain/i.test(file) || /Business_Brain/i.test(String((input.tool_in
 const isDoc = /\.(md|mdx|txt)$/i.test(file);
 const isHookOrSkill = file.startsWith('.claude/');
 
-// 1) Geheimnisse — überall außer in .env.example-artigen Platzhaltern
-if (!isHookOrSkill) {
-  for (const name of findSecrets(text)) {
-    findings.push(`${name} im Inhalt erkannt. Geheimnisse gehören in Umgebungsvariablen, nie ins Repo (rules/security.md).`);
-  }
+// 1) Geheimnisse — überall, auch in .claude/: das Betriebssystem wird mit nach GitHub gepusht.
+for (const name of findSecrets(text)) {
+  findings.push(`${name} im Inhalt erkannt. Geheimnisse gehören in Umgebungsvariablen, nie ins Repo (rules/security.md).`);
 }
 if (/(^|\/)\.env(\.(?!example$)[\w.-]+)?$/.test(file)) {
   findings.push(`${file}: .env-Dateien legt Sirat selbst an. Erlaubt ist nur .env.example mit Namen ohne Werte.`);

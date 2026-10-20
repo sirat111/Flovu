@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer AllergenSchema (Entscheidung Sirat 2026-10-06: feste Liste der 14
+// Verhaltenstest fuer AllergenSchema (feste Liste der 14
 // LMIV-Allergene, kein Freitext). Code/Bezeichner Englisch.
 import { AllergenSchema, AllergensSchema } from '@fluvo/schemas';
 

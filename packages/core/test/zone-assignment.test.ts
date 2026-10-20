@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Reine, DB-freie Zuordnung Adresse → Lieferzone (FA-17 Runde 60, T10/T11/T11b).
+// Reine, DB-freie Zuordnung Adresse → Lieferzone (FA-17, T10/T11/T11b).
 // `resolveDeliveryZone(address, areas)` bestimmt die Zone DETERMINISTISCH ueber die PLZ-/Ortsteil-
 // Liste (`delivery_zone_areas`) — nie per Geocoder, nie geraten.
 //

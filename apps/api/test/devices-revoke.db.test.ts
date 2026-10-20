@@ -43,7 +43,7 @@ describe('POST /devices/:id/revoke — revokeDevice behind the owner session', (
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/devices/${device}/revoke`,
+        url: `/api/devices/${device}/revoke`,
         headers: { cookie: owner.cookie },
         payload: { role_of_caller: 'owner', actor: owner.actor },
       });
@@ -61,7 +61,7 @@ describe('POST /devices/:id/revoke — revokeDevice behind the owner session', (
     try {
       const asAnnahme = await app.inject({
         method: 'POST',
-        url: `/devices/${device}/revoke`,
+        url: `/api/devices/${device}/revoke`,
         headers: { cookie: annahme.cookie },
         payload: {},
       });
@@ -69,7 +69,7 @@ describe('POST /devices/:id/revoke — revokeDevice behind the owner session', (
 
       const asOwner = await app.inject({
         method: 'POST',
-        url: `/devices/${device}/revoke`,
+        url: `/api/devices/${device}/revoke`,
         headers: { cookie: owner.cookie },
         payload: {},
       });
@@ -89,7 +89,7 @@ describe('POST /devices/:id/revoke — revokeDevice behind the owner session', (
       // Positivkontrolle: A widerruft das EIGENE Gerät → 200.
       const own = await app.inject({
         method: 'POST',
-        url: `/devices/${deviceA}/revoke`,
+        url: `/api/devices/${deviceA}/revoke`,
         headers: { cookie: ownerA.cookie },
         payload: {},
       });
@@ -98,7 +98,7 @@ describe('POST /devices/:id/revoke — revokeDevice behind the owner session', (
       // Negativfall: A nennt die device_id von B → 404 (RLS: fremd == unbekannt).
       const res = await app.inject({
         method: 'POST',
-        url: `/devices/${deviceB}/revoke`,
+        url: `/api/devices/${deviceB}/revoke`,
         headers: { cookie: ownerA.cookie },
         payload: {},
       });
@@ -119,7 +119,7 @@ describe('POST /devices/:id/revoke — revokeDevice behind the owner session', (
     try {
       const first = await app.inject({
         method: 'POST',
-        url: `/devices/${device}/revoke`,
+        url: `/api/devices/${device}/revoke`,
         headers: { cookie: owner.cookie },
         payload: {},
       });
@@ -128,7 +128,7 @@ describe('POST /devices/:id/revoke — revokeDevice behind the owner session', (
 
       const second = await app.inject({
         method: 'POST',
-        url: `/devices/${device}/revoke`,
+        url: `/api/devices/${device}/revoke`,
         headers: { cookie: owner.cookie },
         payload: {},
       });
@@ -146,7 +146,7 @@ describe('POST /devices/:id/revoke — revokeDevice behind the owner session', (
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/devices/${device}/revoke`,
+        url: `/api/devices/${device}/revoke`,
         headers: { cookie: owner.cookie },
         payload: {},
       });

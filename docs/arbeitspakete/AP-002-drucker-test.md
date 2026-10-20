@@ -1,7 +1,7 @@
 # AP-002 · Druck auf dem Annahme-Gerät: Entscheidungsvorlage und Gerätetest
 
 - **Status:** freigegeben
-- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-10-06
+- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-10-20
 - **Herkunft:** Vorschlag Jarvis; am 2026-10-06 umgebaut nach dem Pilot-Befund (Auftrag Sirat)
 - **Roadmap-Schritt:** R2
 - **Entsteht Code?** nein (Entscheidungsvorlage; ein Prototyp der Android-Hülle bräuchte eine eigene Code-Ansage)
@@ -50,7 +50,7 @@ Eine Entscheidungsvorlage, wie fluvo beim Piloten (und künftig bei ähnlichen R
 
 ## Braucht von Sirat
 
-- Einen Star-Drucker zum Testen (kaufen oder leihen) — Entscheidung über das Modell
+- Einen Star-Drucker nur, falls der Favorit (Druck direkt am Android-Handgerät) verworfen wird. Vorarbeit zum Star-Weg (CloudPRNT/WebPRNT): [testprotokoll-AP-002-bondruck.md](testprotokoll-AP-002-bondruck.md)
 - Ansage, ob ein Wegwerf-Testskript geschrieben werden darf
 
 ## Ergebnis

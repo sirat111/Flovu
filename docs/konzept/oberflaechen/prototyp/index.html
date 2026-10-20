@@ -117,19 +117,20 @@
           <div class="lane__head"><h2 id="a-annahme">Annahme · Tablet quer</h2></div>
           <ul class="screens">
             <li class="screen"><b>Übersicht (Default View)</b><small>Bestellübersicht, Jetzt-Leiste · FA-06, FA-15</small><a class="btn btn--primary" href="annahme-uebersicht/index.html">Öffnen</a></li>
-            <li class="screen"><b>Anmelden</b><small>Gerät, PIN · FA-19 (Schicht ruht, ADR 0033)</small><span class="status">offen</span></li>
-            <li class="screen"><b>Bestellung von Hand</b><small>in Arbeit: Lieferung, Abholung, Mitnehmen · FA-05</small><a class="btn" href="annahme-bestellung/index.html">Öffnen</a></li>
-            <li class="screen"><b>Bestellung ändern oder stornieren</b><small>Fassungen, Pflichtgrund · FA-11</small><span class="status">offen</span></li>
-            <li class="screen"><b>Übergeben und nie abgeholt</b><small>ohne Geld · FA-15, ADR 0033</small><span class="status">offen</span></li>
-            <li class="screen"><b>Tagesabschluss</b><small>offene Bestellungen beenden, ohne Geld · FA-16, ADR 0033</small><span class="status">offen</span></li>
-            <li class="screen"><b>Internet fällt aus</b><small>Papier, Nachtrag · FA-14, ADR 0013</small><span class="status">offen</span></li>
+            <li class="screen"><b>Anmelden</b><small>Person, PIN, Wechsel · FA-19 (ohne Schicht, ADR 0033)</small><a class="btn" href="annahme-anmelden/index.html">Öffnen</a></li>
+            <li class="screen"><b>Bestellung von Hand</b><small>Lieferung, Abholung, Mitnehmen · FA-05</small><a class="btn" href="annahme-bestellung/index.html">Öffnen</a></li>
+            <li class="screen"><b>Heute</b><small>alle Bestellungen des Tages, Suche, Verlauf · FA-06, FA-16</small><a class="btn" href="annahme-heute/index.html">Öffnen</a></li>
+            <li class="screen"><b>Bestellung ändern oder stornieren</b><small>Ändern in der Eingabe (auch Adresse), Stornieren im Blatt der Übersicht · FA-11</small><a class="btn" href="annahme-bestellung/index.html?state=aendern">Öffnen</a></li>
+            <li class="screen"><b>Übergeben und nie abgeholt</b><small>ohne Geld, 5 s Rückgängig, Ende mit Grund · FA-15, ADR 0033</small><a class="btn" href="annahme-uebersicht/index.html?state=nieabgeholt">Öffnen</a></li>
+            <li class="screen"><b>Tagesabschluss</b><small>Annahme räumt in Übersicht und „Heute“ auf; schließen darf nur der Inhaber · FA-16</small><span class="status">kein eigener Screen</span></li>
+            <li class="screen"><b>Internet fällt aus</b><small>Offline-Anleitung, wieder verbunden, Nachtragen · FA-14, ADR 0013</small><a class="btn" href="annahme-uebersicht/index.html?state=offline">Öffnen</a></li>
           </ul>
         </section>
 
         <section class="lane" aria-labelledby="a-inhaber">
           <div class="lane__head"><h2 id="a-inhaber">Inhaber · Handy und Tablet</h2></div>
           <ul class="screens">
-            <li class="screen"><b>Tagesabschluss</b><small>Abschlüsse bestätigen · FA-16</small><span class="status">offen</span></li>
+            <li class="screen"><b>Tagesabschluss</b><small>in Arbeit: offen beenden, Zahlen, Tag schließen (ohne Geld) · FA-16</small><a class="btn" href="inhaber-tagesabschluss/index.html">Öffnen</a></li>
             <li class="screen"><b>Speisekarte pflegen</b><small>Artikel, Größen, Extras, Allergene · FA-12</small><span class="status">offen</span></li>
             <li class="screen"><b>Lieferzonen</b><small>PLZ, Ortsteil, Zeit, Gebühr · FA-17</small><span class="status">offen</span></li>
             <li class="screen"><b>Öffnungszeiten und Urlaub</b><small>FA-18</small><span class="status">offen</span></li>

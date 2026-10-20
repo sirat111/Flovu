@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedOrder, seedOrderItem, seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// AP-032, Migration 0013: Zwei-Tenant-Test fuer `order_item_notes` gegen echtes PostgreSQL als
+// Migration 0013: Zwei-Tenant-Test fuer `order_item_notes` gegen echtes PostgreSQL als
 // `fluvo_app` (Pflicht, Skill fluvo-multi-tenant). A sieht nie die Notizen von B — Lesen UND
 // Schreiben. Der WITH-CHECK der Policy verbietet, als B eine Zeile fuer A zu schreiben; ohne
 // gesetzten Tenant kommt nichts heraus (RLS ohne Kontext).

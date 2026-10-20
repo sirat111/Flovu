@@ -107,7 +107,7 @@ export {
   normalizeLocality,
 } from './street.js';
 export { parseStreetCsv, streetRowsToCsv } from './street-csv.js';
-// Gemeinsame Such-Normalisierung (AP-032) fuer Strassen- und Artikelsuche
+// Gemeinsame Such-Normalisierung fuer Strassen- und Artikelsuche
 export { normalizeSearchText } from './search-normalize.js';
 
 // Zustandsmaschine: Endzustaende, Storno, Pflichtgruende

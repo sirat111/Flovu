@@ -50,7 +50,7 @@ describe('POST /devices — operator key does not open the route', () => {
   it('rejects a request without the operator key as 401 without a hint', async () => {
     const app = buildApp();
     try {
-      const res = await app.inject({ method: 'POST', url: '/devices', payload: body() });
+      const res = await app.inject({ method: 'POST', url: '/api/devices', payload: body() });
       expect(res.statusCode).toBe(401);
       // Keine Existenz-/Konfig-Auskunft im Body (personenfrei, kein Schluessel-Hinweis).
       expect(res.body).not.toContain(OPERATOR_KEY);
@@ -66,7 +66,7 @@ describe('POST /devices — operator key does not open the route', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/devices',
+        url: '/api/devices',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: body(),
       });
@@ -85,7 +85,7 @@ describe('POST /devices — operator key does not open the route', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/devices',
+        url: '/api/devices',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { ...body(), role: 'owner' },
       });

@@ -7,7 +7,7 @@ import { seedUser } from './helpers/seed-auth.js';
 // ADR 0025 Punkt 7; [FEST 6/7/8]. Die vier Auth-Tabellen der HTTP-Grenze:
 //  - `users`         (Klasse a, Beschaeftigtendaten): RLS ENABLE+FORCE+Policy, unique (tenant_id, id);
 //                     PARTIELLER unique `users_tenant_single_owner_uq` (genau ein aktiver owner je Tenant —
-//                     Sirat 2026-10-13, Migration 0009); Laufzeitrolle SELECT/INSERT + SPALTENBESCHRAENKTES
+//                     ADR 0026 N1, Migration 0009); Laufzeitrolle SELECT/INSERT + SPALTENBESCHRAENKTES
 //                     UPDATE nur (pin_hash, active); kein DELETE.
 //  - `devices`       (Klasse c): RLS; unique (tenant_id, id) UND GLOBAL unique auf `token_hash` (der
 //                     tenant-agnostische Lookup); SELECT/INSERT + UPDATE nur (revoked_at, last_seen_at).
@@ -127,7 +127,7 @@ describe('auth tables — structure and unique indexes', () => {
     expect(defs.some((d) => d.includes('device_id') && d.includes('where'))).toBe(true);
   });
 
-  // Sirat, 2026-10-13: „Es gibt genau einen Inhaber je Restaurant." (Migration 0009.)
+  // ADR 0026 N1: „Es gibt genau einen Inhaber je Restaurant." (Migration 0009.)
   it('users has a PARTIAL unique index over tenant_id for active owners (exactly one owner per tenant)', async () => {
     const defs = await uniqueDefs('users');
     expect(

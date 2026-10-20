@@ -15,7 +15,7 @@ import {
   type SeededTenant,
 } from '@fluvo/db/testing';
 
-// AP-032, Schritt 4: eine Position kann eine kurze Notiz tragen. Sie wird LOESCHBAR gespeichert
+// Eine Position kann eine kurze Notiz tragen. Sie wird LOESCHBAR gespeichert
 // (Klasse a, ADR 0016) in der neuen Tabelle `order_item_notes (tenant_id, order_id, revision,
 // position_no, note)` — NICHT im Ereignis-Log ([FEST 7/8]). Das `order.created`-Ereignis traegt nur
 // die ANZAHL der Positionen mit Notiz (`positions_with_note`), nie den Text.

@@ -6,7 +6,7 @@ Sitzung: Jarvis mit Sirat · Zweig `main` (AP-017 und Doku-Nachzüge **uncommitt
 
 **Geprüft (von Jarvis selbst nachgeprüft: Befehle ausgeführt oder gelesen)**
 - **Agiles Arbeiten (ADR 0018)** nach Abgleich mit Sirats SE2-Notizen: Kanban mit höchstens 2 APs in Arbeit, Rang je AP, Story-Satz, Epics in Scheiben, Vorführung in Phase 6, Zeitbox 3 Runden je Konzeptstück, Mini-Retro in `/handoff`. `jarvis.md`, CLAUDE.md, Vorlage, Übersicht, `/handoff` angepasst; committet (`2f28fa5`).
-- **Agent `code-erklaerer`** + [docs/code-uebersicht.md](../code-uebersicht.md) (Code in Alltagssprache; nach AP-017 aktualisiert, Unit-Tests vom Agenten selbst gelaufen).
+- **Agent `code-erklaerer`** + [docs/code-uebersicht.md](../../code-uebersicht.md) (Code in Alltagssprache; nach AP-017 aktualisiert, Unit-Tests vom Agenten selbst gelaufen).
 - **Kreuzverhöre, alle mit Sirats Abnahme:** K3 (Runde 56), K5 (57, Leitlinie **ADR 0019** „anpassbar je Restaurant"), FA-05 (58), FA-12 (59), FA-17 (60), FA-18 (61), FA-15 (62), FA-16 (63), FA-11 (64). Damit sind **alle Durchstich-Fälle für AP-017…AP-023 abgenommen**; AP-003/005/007 fertig. K3/K5 + ADR 0019 committet (`a085401`, `0633ca0`).
 - **Pilot-Termin 25.09. nachgetragen** (Testprotokoll AP-001, Runde 65): Plan B, Anrufernummer kommt an (nur mit Handy geprüft), ca. 5 s bis Umleitung, keine Karte beim Fahrer, nur DE/EN, keine eigene Steuerberatung, Drucker = Android-Handgerät mit eingebautem 58-mm-Drucker. Klingeldauer/KI-Modus als Einstellung mit Code-Hilfe (FA-13).
 - **AP-015 als Epic** in Scheiben AP-017…AP-022 geschnitten (`planner`), dazu AP-023 (Bestellung ändern) und AP-024 (Abschluss je Mitarbeiter/Tagesabschluss); AP-002 umgebaut zu „Druck auf dem Annahme-Gerät"; AP-016 (Cockpit-Durchlaufzeit) vorgeschlagen.

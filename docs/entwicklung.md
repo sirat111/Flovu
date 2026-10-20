@@ -128,7 +128,7 @@ pnpm test:coverage
 > npx vitest run --coverage --coverage.include='packages/*/src/**'
 > ```
 >
-> In AP-017 (Phase 5) gemessen: 91 % Zeilen / 75 % Zweige über alle Tests. Dass `pnpm test:coverage` beide Projekte misst, ist als Folgeaufgabe notiert.
+> Gemessen am 2026-10-19 (Audit): 96,8 % Zeilen / 84,4 % Zweige über alle Tests. Dass `pnpm test:coverage` beide Projekte misst, ist als Folgeaufgabe notiert.
 
 ---
 
@@ -203,7 +203,7 @@ pnpm demo
 
 **Voraussetzung:** Docker läuft und die Datenbank ist gestartet (`pnpm db:up`), und die `.env` ist angelegt (Abschnitt 2) — das Skript liest die Datenbank-Zugangsdaten von dort.
 
-Das Skript (`apps/api/demo/demo.ts`) führt in 16 Schritten durch den ganzen Weg: Der Betreiber stellt die Inhaber-Einladung aus; der Inhaber löst den Link ein (Handy wird registriert, Code gesetzt) und ein zweites Einlösen wird abgelehnt; der Inhaber meldet sich an, legt einen Mitarbeiter mit PIN an, registriert ein Annahme-Tablet; ein falscher PIN sperrt die Person nach fünf Fehlversuchen; der Mitarbeiter meldet sich am Tablet an, eröffnet eine Schicht, legt eine Bestellung an und kassiert; Storno aus dem Endzustand darf nur der Inhaber; ein Zugriff auf das fremde Restaurant endet mit 404; der Inhaber widerruft das Tablet; am Ende das Abmelden. Es prüft jeden Schritt selbst (Abweichung → Abbruch mit Exit-Code 1), die Uhr wird hereingereicht (keine echte Wartezeit), und in der Ausgabe stehen nur gekürzte IDs, nie ein PIN, ein Link oder ein vollständiges Token — alle Daten sind erfunden.
+Das Skript (`apps/api/demo/demo.ts`) führt in 18 Schritten durch den ganzen Weg: Der Betreiber stellt die Inhaber-Einladung aus; der Inhaber löst den Link ein (Handy wird registriert, Code gesetzt) und ein zweites Einlösen wird abgelehnt; der Inhaber meldet sich an, legt einen Mitarbeiter mit PIN an, registriert ein Annahme-Tablet; ein falscher PIN sperrt die Person nach fünf Fehlversuchen; der Mitarbeiter meldet sich am Tablet an, eröffnet eine Schicht, legt eine Bestellung an und kassiert; Storno aus dem Endzustand darf nur der Inhaber; ein Zugriff auf das fremde Restaurant endet mit 404; der Inhaber widerruft das Tablet; am Ende das Abmelden. Es prüft jeden Schritt selbst (Abweichung → Abbruch mit Exit-Code 1), die Uhr wird hereingereicht (keine echte Wartezeit), und in der Ausgabe stehen nur gekürzte IDs, nie ein PIN, ein Link oder ein vollständiges Token — alle Daten sind erfunden.
 
 > **Wichtig:** `pnpm demo` **setzt die lokale Test-Datenbank zu Beginn zurück** (`resetDatabase`, wie die DB-Tests). Lass es deshalb **nicht parallel** zu `pnpm test:db` laufen — beide würden sich gegenseitig die Daten unter den Füßen wegziehen. Dank des Rücksetzens lässt sich die Vorführung beliebig oft hintereinander starten. Es greift derselbe Lösch-Schutz wie bei den Tests (nur lokale Datenbank, siehe Abschnitt 6).
 
@@ -228,7 +228,7 @@ Der Datenbank-Pool wird in `packages/db/src/pool.ts` erst beim ersten Zugriff ge
 
 | Ordner | Inhalt |
 |---|---|
-| `apps/api` | die Server-Anwendung (aktuell nur eine Hülle mit einem `/health`-Endpunkt) |
+| `apps/api` | die Server-Anwendung (Fastify): Routen für Anmeldung, Einladungen, Personal, Bestellungen, Schichten, Abschlüsse in `src/routes/`; die Vorführung in `demo/` |
 | `packages/core` | der Kern — die Fachlogik (Zustandsmaschine, Regeln) |
 | `packages/schemas` | die Datenformen, einmal zentral definiert (mit Zod, dem Werkzeug zum Prüfen von Eingaben) |
 | `packages/db` | der Datenbank-Zugang |

@@ -42,7 +42,7 @@ describe('POST /orders/:id/amend — amendOrder behind the session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${order.orderId}/amend`,
+        url: `/api/orders/${order.orderId}/amend`,
         headers: { cookie: session.cookie },
         payload: {
           idempotency_key: `api-${randomUUID()}`,
@@ -67,7 +67,7 @@ describe('POST /orders/:id/amend — amendOrder behind the session', () => {
       // Positivkontrolle: A kann die EIGENE Bestellung aendern.
       const own = await app.inject({
         method: 'POST',
-        url: `/orders/${orderA.orderId}/amend`,
+        url: `/api/orders/${orderA.orderId}/amend`,
         headers: { cookie: sessionA.cookie },
         payload: {
           idempotency_key: `api-${randomUUID()}`,
@@ -78,7 +78,7 @@ describe('POST /orders/:id/amend — amendOrder behind the session', () => {
 
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderB}/amend`,
+        url: `/api/orders/${orderB}/amend`,
         headers: { cookie: sessionA.cookie },
         payload: {
           idempotency_key: `api-${randomUUID()}`,
@@ -98,7 +98,7 @@ describe('POST /orders/:id/amend — amendOrder behind the session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${order.orderId}/amend`,
+        url: `/api/orders/${order.orderId}/amend`,
         headers: { cookie: session.cookie },
         payload: {
           idempotency_key: `api-${randomUUID()}`,

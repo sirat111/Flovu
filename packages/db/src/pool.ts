@@ -79,6 +79,11 @@ export function resolvePoolConfig(env: NodeJS.ProcessEnv): PoolConfig {
   };
 }
 
+// Fuer den Server-Start: die DB-Umgebung pruefen, ohne die Zugangsdaten herauszugeben.
+export function assertDatabaseEnv(env: NodeJS.ProcessEnv): void {
+  resolvePoolConfig(env);
+}
+
 export type Database = NodePgDatabase<typeof schema>;
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 

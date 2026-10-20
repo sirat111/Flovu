@@ -1,0 +1,49 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import {
+  assertLocalTestDatabase,
+  closeQuietly,
+  connectOrFail,
+  newMigratorClient,
+  resetDatabase,
+} from '@fluvo/db/testing';
+import { runSeed } from './run-seed.js';
+
+// `pnpm seed`: setzt die lokale Entwicklungs-DB zurueck und legt die Vorfuehr-Testdaten an
+// (ADR 0035 Punkt 7). Destruktiv — darum nur auf lokaler Entwicklungs-/Test-DB. Die Ausgabe geht auf
+// stdout, nie in den Server-Logger; das Geraete-Token steht hier genau einmal im Klartext.
+
+const print = (text: string): void => {
+  process.stdout.write(`${text}\n`);
+};
+
+assertLocalTestDatabase({ PGHOST: process.env['PGHOST'], PGDATABASE: process.env['PGDATABASE'] });
+const migrator = await connectOrFail(newMigratorClient());
+try {
+  await resetDatabase(migrator);
+  const summary = await runSeed(migrator, {
+    now: () => new Date(),
+    newId: () => randomUUID(),
+    randomBytes: (size) => randomBytes(size),
+  });
+
+  const statuses = Object.entries(summary.orderCountByStatus)
+    .map(([status, count]) => `${status} ${count}`)
+    .join(', ');
+  print('Testdaten angelegt (alles erfunden):');
+  print(`  Restaurant      Pizzeria Vorführung (erfunden), Geschäftstag ${summary.businessDate}`);
+  print(`  Karte           ${summary.menuItemCount} Artikel mit Nummern, Größen und Extras`);
+  print(`  Liefergebiet    PLZ 10115 mit ${summary.streetCount} Straßen, täglich geöffnet`);
+  print(`  Bestellungen    ${statuses}`);
+  print('  Personen (PIN):');
+  for (const person of summary.staff) {
+    print(`    ${person.displayName.padEnd(28)} ${person.role.padEnd(8)} PIN ${person.pin}`);
+  }
+  print(
+    '  Gerät           ein Annahme-Tablet. Geräte-Token (nur jetzt sichtbar, gespeichert ist der Hash):',
+  );
+  print(`    ${summary.deviceToken}`);
+} finally {
+  await closeQuietly(migrator);
+}
+// Der Laufzeit-Pool aus `withTenant` haelt sonst Verbindungen offen und der Prozess endete nicht.
+process.exit(0);

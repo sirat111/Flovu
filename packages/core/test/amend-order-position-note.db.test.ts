@@ -15,7 +15,7 @@ import {
   type SeededTenant,
 } from '@fluvo/db/testing';
 
-// AP-032, Schritt 4 (E3): Positionsnotizen je FASSUNG. `amendOrder` mit `items` nimmt die Notizen der
+// Positionsnotizen je FASSUNG. `amendOrder` mit `items` nimmt die Notizen der
 // NEUEN Fassung aus der Eingabe; die alte Fassung behaelt ihre Notizen (append-only, wie order_items).
 // Ein reiner Bestellartwechsel (ohne `items`) KOPIERT die Notizen der gueltigen Fassung in die neue.
 // `order.amended` traegt wie `order.created` nur `positions_with_note`, nie den Text.
