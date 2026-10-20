@@ -12,10 +12,10 @@ import { hasTablePrivilege } from './helpers/grants.js';
 //
 // Ausnahmen (Tabellen OHNE tenant_id):
 //  - `tenants`: traegt selbst keine `tenant_id` — die Policy laeuft ueber die eigene `id`
-//    (SKILL fluvo-multi-tenant, AP-017). RLS ist trotzdem ENABLE+FORCE mit Policy; `fluvo_app` hat
+//    (SKILL fluvo-multi-tenant). RLS ist trotzdem ENABLE+FORCE mit Policy; `fluvo_app` hat
 //    nur SELECT. Wird von der tenant_id-Schleife bewusst ausgenommen und separat geprueft.
 //  - `streets`: gemeinsame Nachschlage-Tabelle mit ausschliesslich oeffentlichen OpenStreetMap-Daten
-//    OHNE jeden Personenbezug, fuer alle Tenants identisch (ADR 0029, [FEST], Sirat 2026-10-15). Eng
+//    OHNE jeden Personenbezug, fuer alle Tenants identisch (ADR 0029, [FEST]). Eng
 //    umrissene, dokumentierte Ausnahme von Regel 6 nach Vorbild `tenants`: RLS ist ENABLE+FORCE mit
 //    Policy fuer alle lesbar; `fluvo_app` hat nur SELECT (kein INSERT/UPDATE/DELETE — Pflege nur ueber
 //    den Import als Migrator-/Importer-Rolle). Jede Lese-Abfrage laeuft weiter INNERHALB `withTenant`

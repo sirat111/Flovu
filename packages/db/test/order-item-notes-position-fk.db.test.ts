@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, closeQuietly, runAsTenant } from './helpers/db-clients.js';
 import { seedOrder, seedOrderItem, seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// AP-032, Migration 0013: Eine Positionsnotiz gehoert zu genau einer Position einer Fassung. Der
+// Migration 0013: Eine Positionsnotiz gehoert zu genau einer Position einer Fassung. Der
 // zusammengesetzte FK (tenant_id, order_id, revision, position_no) → order_items verhindert eine
 // Notiz ohne Position (verwaiste Klasse-a-Daten). Gesaet und geschrieben als Eigentuemer unter
 // Tenant-Kontext (RLS bleibt aktiv); der FK gilt fuer jede Rolle.

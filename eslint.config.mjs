@@ -14,7 +14,7 @@ export default defineConfig(
       '**/coverage/**',
       '**/__fixtures__/**',
       'tools/*',
-      // Das OSM-Werkzeug ist echter TypeScript-Code (AP-034) und laeuft durch dieselben Regeln.
+      // Das OSM-Werkzeug ist echter TypeScript-Code und laeuft durch dieselben Regeln.
       '!tools/osm-streets/',
       '.claude/**',
       'docs/**',

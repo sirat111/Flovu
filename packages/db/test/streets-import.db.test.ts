@@ -3,7 +3,7 @@ import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, connectApp, closeQuietly } from './helpers/db-clients.js';
 import { buildStreetCsv } from './helpers/street-csv.js';
-// AP-034, Schritt 2: Import CSV → `streets`, als Migrator-Rolle (ADR 0029: Pflege nur ueber den
+// Import CSV → `streets`, als Migrator-Rolle (ADR 0029: Pflege nur ueber den
 // Import; fluvo_app schreibt nie). Jede Zeile wird mit Zod geprueft, die Normalisierung ist dieselbe
 // wie in der Suche; idempotent (ON CONFLICT DO NOTHING ueber den Dubletten-Anker).
 //
@@ -16,7 +16,7 @@ import { buildStreetCsv } from './helpers/street-csv.js';
 //     — `client` ist eine Migrator-/Importer-Verbindung; `skipped` zaehlt die per Anker uebersprungenen
 //       Dubletten; eine kaputte Zeile (z. B. leere PLZ) wird LAUT abgewiesen (throw), nicht still
 //       eingefuegt.
-// Oeffentliche, erfundene Strassennamen/Orte/PLZ (AP-033) — keine Personendaten, keine Hausnummern.
+// Oeffentliche, erfundene Strassennamen/Orte/PLZ — keine Personendaten, keine Hausnummern.
 import { importStreets } from '../src/maintenance/import-streets.js';
 
 describe('streets import (migrator role)', () => {

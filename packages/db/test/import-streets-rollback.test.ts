@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Nachbesserung S1 (AP-034, Pruefrunde 1): Scheitert nach einem Einfuege-Fehler auch das Rollback
+// Scheitert nach einem Einfuege-Fehler auch das Rollback
 // (z. B. Verbindung weg), darf der Rollback-Fehler den eigentlichen Fehler nicht ueberdecken — sonst
 // sucht man im Betrieb an der falschen Stelle. Ohne DB: die Verbindung wird am Rand ersetzt.
 import { importStreets } from '../src/maintenance/import-streets.js';

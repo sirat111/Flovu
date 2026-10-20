@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Nachbesserung S3/S4 (AP-034, Pruefrunde 1):
+// Eingabe-Hygiene der Strassenzeilen:
 //  S3 — Steuer-, Format- und Bidi-Zeichen haben in Strassen-/Ortsnamen nichts zu suchen; sie koennen
 //       Anzeige und Vergleich verfaelschen (z. B. U+202E dreht die Leserichtung).
 //  S4 — EINE Normalisierung auch fuer Ort/Ortsteil (in @fluvo/schemas), „Groß"/„Gross" ergeben

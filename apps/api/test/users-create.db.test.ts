@@ -9,7 +9,7 @@ import { seedSignedInSession } from './helpers/auth-fixture.js';
 // `role_of_caller`/`actor`). Erfolg → 201 `{ user_id }`. `annahme` → 403 (vor DB). Ereignis
 // `staff.created` traegt den Akteur der Sitzung.
 //
-// Sirat, 2026-10-13: „Es gibt genau einen Inhaber je Restaurant." Der Body traegt deshalb KEINE `role`,
+// ADR 0026 N1: „Es gibt genau einen Inhaber je Restaurant." Der Body traegt deshalb KEINE `role`,
 // die neue Person ist immer `annahme`; ein `role` im Body ist ein Fremdfeld → 400 (Q40).
 //
 // Pflichttests: Q40 (Fremdfeld → 400), Rollen-Gate (`annahme` → 403, `owner` → 201), Zwei-Tenant. Zu
@@ -69,7 +69,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
     }
   });
 
-  // Sirat 2026-10-13: ein Inhaber je Restaurant — ueber `/users` entsteht nie ein (zweiter) Inhaber.
+  // ADR 0026 N1: ein Inhaber je Restaurant — ueber `/users` entsteht nie ein (zweiter) Inhaber.
   it('Q40: a body carrying role (even "annahme") is rejected with 400; "owner" creates no second owner', async () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner' });
     const app = buildApp();

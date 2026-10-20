@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Nachbesserung B2 (AP-034, Pruefrunde 1): Eine PLZ ohne einzige Strasse oder verworfene Zeilen
+// Eine PLZ ohne einzige Strasse oder verworfene Zeilen
 // duerfen am Ende eines Laufs nicht untergehen. Die Auswertung listet sie auf (nur PLZ und Zaehler,
 // keine Strassennamen) und verlangt einen Exit-Code ungleich 0.
 import { summarizeRun } from '../src/run-summary.js';

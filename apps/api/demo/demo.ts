@@ -181,7 +181,7 @@ async function eventActors(
   });
 }
 
-// Kleine Straßenliste im neutralen CSV-Format (AP-034). Öffentliche Ortsnamen/PLZ, Straßen erfunden
+// Kleine Straßenliste im neutralen CSV-Format. Öffentliche Ortsnamen/PLZ, Straßen erfunden
 // gekennzeichnet — keine Personendaten, kein Netz. 74405 = Gaildorf mit Teilorten, 10115 = Berlin-Mitte.
 const DEMO_STREETS_CSV = [
   'street,city,district,postal_code',
@@ -282,7 +282,7 @@ async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0])
 }
 
 // ---------------------------------------------------------------- 18) Artikelnummer und Positionsnotiz
-// AP-032: direkt über die Kern-Befehle (eine HTTP-Route kommt erst mit der Annahme-Oberfläche).
+// Direkt über die Kern-Befehle (eine HTTP-Route kommt erst mit der Annahme-Oberfläche).
 const DEMO_OWNER_ACTOR = `user:${randomUUID()}`;
 const POSITION_NOTE = 'ohne Zwiebeln (erfunden)';
 
@@ -591,7 +591,7 @@ async function main(): Promise<void> {
     const invitationToken = requireField(invitedBody, 'token');
     check(
       stringField(invitedBody, 'delivery') === 'manual',
-      'Zustellung „manual" — im Piloten verschickt Sirat den Link selbst, kein Mail-Dienst',
+      'Zustellung „manual" — im Piloten verschickt der Betreiber den Link selbst, kein Mail-Dienst',
     );
     print(
       `   Inhaber ${short(ownerId)} angelegt (noch ohne Code), Einladung ${short(invitationId)}.` +

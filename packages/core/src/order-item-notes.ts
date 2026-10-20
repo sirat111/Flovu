@@ -2,7 +2,7 @@ import { sql, type Tx } from '@fluvo/db';
 import type { CreateOrderItem } from '@fluvo/schemas';
 import { TENANT } from './sql-helpers.js';
 
-// Positionsnotizen (AP-032, Klasse a nach ADR 0016). Sie stehen nur in `order_item_notes`, je Fassung
+// Positionsnotizen (Klasse a nach ADR 0016). Sie stehen nur in `order_item_notes`, je Fassung
 // und Position; das Ereignis bekommt allein die Anzahl. Der Text gelangt nie in Ereignis, Log oder
 // Fehlermeldung.
 

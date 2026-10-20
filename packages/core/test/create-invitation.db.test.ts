@@ -188,7 +188,7 @@ describe('createInvitation — one-time plaintext token, owner user bootstrap, 7
     expect(serialised.includes('Chefin (erfunden)')).toBe(false);
   });
 
-  // --- Genau ein Inhaber je Restaurant (Sirat, 2026-10-13) ------------------------------------------
+  // --- Genau ein Inhaber je Restaurant (ADR 0026 N1) ------------------------------------------
 
   it('owner_setup without userId is owner_exists once the tenant has an active owner (no second owner)', async () => {
     const tenant = await seedTenant(migrator);

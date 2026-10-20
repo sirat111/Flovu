@@ -13,4 +13,5 @@
 - Externe SDKs (Retell, fiskaly, Stripe, Mollie, Star) nur innerhalb ihres Adapters.
 - Neue Abhängigkeit nur mit Rückfrage. Bevorzugt: was Postgres oder die Plattform schon kann.
 - Benennung: Code und Bezeichner Englisch, Domänenbegriffe einheitlich (`order`, `tenant`, `menu`, `shift`, `settlement`). Kommentare erklären das Warum, nicht das Was.
+- Keine Prozess-Spuren in Code und Tests: keine AP-Nummern, Prüfrunden, Phasen, Nachbesserungen, Namen oder Prüfer-Agenten in Kommentaren und Testnamen — das gehört in die AP-Datei und in Git. Verweise auf ADR, Qn, FA/TU und Migrationen sind erlaubt. `pnpm check` prüft das (`pnpm check:traces`).
 - Formatierung macht Prettier, nicht der Mensch und nicht der Agent.

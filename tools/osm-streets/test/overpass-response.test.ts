@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Nachbesserung B1 (AP-034, Pruefrunde 1): Overpass meldet einen Server-Timeout NICHT per HTTP-Status,
+// Overpass meldet einen Server-Timeout NICHT per HTTP-Status,
 // sondern mit HTTP 200, leeren `elements` und einem `remark` („runtime error: …"). Das darf nicht als
 // „PLZ hat 0 Strassen" durchgehen, sondern muss wie ein 5xx wiederholt werden.
 import { evaluateOverpassResponse } from '../src/overpass-response.js';
@@ -21,7 +21,7 @@ describe('evaluateOverpassResponse', () => {
     expect(verdict.kind).toBe('retry');
   });
 
-  // Nachbesserung Pruefrunde 2: JEDES nicht-leere remark gilt als Abbruch — eine vollstaendige
+  // JEDES nicht-leere remark gilt als Abbruch — eine vollstaendige
   // Overpass-Antwort traegt normalerweise keines, und mitgelieferte elements koennen abgeschnitten sein.
   it('treats any other non-empty remark as retryable, even with elements already delivered', () => {
     const verdict = evaluateOverpassResponse({

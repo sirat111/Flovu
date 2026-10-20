@@ -12,7 +12,7 @@ import { seedSignedInSession } from './helpers/auth-fixture.js';
 // `POST /users/:id/deactivate` → deactivateUser, NUR hinter einer owner-Sitzung (ADR
 // 0026 Teilentscheidung 5). `user_id` im PFAD; `role_of_caller`/`actor`/`tenant` aus `request.auth`.
 // Body `{}` strict. Erfolg → 200 `{ user_id, changed }`. Fremde/unbekannte Person → 404. `annahme` →
-// 403. GUARD: der Inhaber kann nie deaktiviert werden (Sirat 2026-10-13: genau ein Inhaber je Restaurant,
+// 403. GUARD: der Inhaber kann nie deaktiviert werden (ADR 0026 N1: genau ein Inhaber je Restaurant,
 // er ist immer der letzte) → der Kern-Code `last_owner` (kein 401/403/404-Code in `http-result.ts`) wird
 // zu 409. Doppelte Deaktivierung → `changed:false`.
 // Ereignis `staff.deactivated` traegt den Akteur der Sitzung.

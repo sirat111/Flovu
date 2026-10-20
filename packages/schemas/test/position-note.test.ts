@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-// AP-032, Schritt 4: kurze Positionsnotiz `note` an einer Bestellposition (Sonderwunsch wie
+// Kurze Positionsnotiz `note` an einer Bestellposition (Sonderwunsch wie
 // „ohne Zwiebeln"). Sie gilt fuer `createOrder` UND `amendOrder`, weil beide dieselbe Positions-Form
-// (`CreateOrderItemSchema`) nutzen. Grenze: 1–140 Zeichen (Konstante MAX_POSITION_NOTE_LENGTH = 140,
-// Sirat 2026-10-15). Leer wird abgelehnt (keine „leere Notiz"), 141 wird abgelehnt.
+// (`CreateOrderItemSchema`) nutzen. Grenze: 1–140 Zeichen (Konstante MAX_POSITION_NOTE_LENGTH = 140).
+// Leer wird abgelehnt (keine „leere Notiz"), 141 wird abgelehnt.
 //
 // Die Notiz ist Klasse a (ADR 0016): sie steht NICHT im Ereignis-Log, nur in der Tabelle
 // `order_item_notes` — das prueft der DB-Test. Hier nur die Eingabeform ueber `CreateOrderInputSchema`.
@@ -54,7 +54,7 @@ describe('CreateOrderItemSchema.note — optional position note (1–140)', () =
     expect(CreateOrderInputSchema.safeParse(orderWithNote('')).success).toBe(false);
   });
 
-  // Nachbesserung Phase 4 (type-design-analyzer, silent-failure-hunter): eine Notiz nur aus
+  // Eine Notiz nur aus
   // Leerzeichen waere auf dem Bon ein scheinbarer Sonderwunsch ohne Inhalt.
   it('rejects a note of only whitespace', () => {
     expect(CreateOrderInputSchema.safeParse(orderWithNote('   ')).success).toBe(false);

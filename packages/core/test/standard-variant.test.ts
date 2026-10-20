@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer die reine Standardvariante-Invariante (FA-12 Runde 55). Jeder Artikel hat
+// Verhaltenstest fuer die reine Standardvariante-Invariante (FA-12). Jeder Artikel hat
 // mindestens eine Variante; ein Artikel OHNE Groesse bekommt GENAU EINE Standardvariante mit dem
 // einen Preis. Der Preis kommt immer aus der Variante — es gibt
 // keinen Artikel-Grundpreis. Ohne jeden Preis entsteht keine Variante (das „ohne Preis kein

@@ -2,7 +2,7 @@ import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
-// AP-032, Migration 0013: neue Tabelle `order_item_notes (tenant_id, order_id, revision,
+// Migration 0013: neue Tabelle `order_item_notes (tenant_id, order_id, revision,
 // position_no, note)` — die loeschbare Positionsnotiz (Klasse a, ADR 0016), getrennt von den
 // append-only Positionen und NIE im Ereignis-Log. Je (tenant_id, order_id, revision, position_no)
 // hoechstens eine Notiz. Rechte (fluvo_app nur SELECT/INSERT) und RLS stehen in grants-matrix bzw.

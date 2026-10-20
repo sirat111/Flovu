@@ -34,7 +34,7 @@ import { seedSignedInSession } from './helpers/auth-fixture.js';
 //
 // Die Pflichttests (Q40, Zwei-Tenant mit Positivkontrolle) plus: der Token taucht nur bei 201 auf.
 // Dazu:
-//  - Sirat 2026-10-13 „genau ein Inhaber je Restaurant": zweite `owner_setup`-Einladung ohne `user_id` →
+//  - ADR 0026 N1: „genau ein Inhaber je Restaurant": zweite `owner_setup`-Einladung ohne `user_id` →
 //    409 `owner_exists`; `owner_setup`/`owner_reset` mit `user_id` nur fuer den aktiven Inhaber (sonst 404);
 //    unbekannte `tenant_id` → 404.
 //  - Versand vom 201 entkoppelt — Antwort traegt `delivery: 'manual' | 'sent' | 'failed'`.
@@ -169,7 +169,7 @@ describe('POST /invitations — operator key only', () => {
     }
   });
 
-  // --- Sirat 2026-10-13: genau ein Inhaber je Restaurant ----------------------------------------------
+  // --- ADR 0026 N1: genau ein Inhaber je Restaurant ----------------------------------------------
 
   it('a second owner_setup without user_id for the same tenant is 409 owner_exists (no second owner)', async () => {
     const tenant: SeededTenant = await seedTenant(migrator);

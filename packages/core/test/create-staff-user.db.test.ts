@@ -15,7 +15,7 @@ import {
 // Kern-Befehl `createStaffUser(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Legt eine Person an
 // (IMMER `annahme`, optional mit Start-PIN → hashPin). Rechte-Guard: nur `owner` (sonst `forbidden`).
 // Ereignis `staff.created` personenfrei (nur user_id + role — nie display_name, nie PIN).
-// Sirat, 2026-10-13: „Es gibt genau einen Inhaber je Restaurant" — die Eingabe traegt deshalb KEINE
+// ADR 0026 N1: „Es gibt genau einen Inhaber je Restaurant" — die Eingabe traegt deshalb KEINE
 // `role`, der Kern setzt `annahme`; ein mitgeschicktes `role` ist ein Fremdfeld → `invalid_input`.
 
 const FIXED_NOW = new Date('2026-10-13T08:00:00.000Z');
@@ -116,7 +116,7 @@ describe('createStaffUser — owner-only, personenfrei event', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const user = await userById(tenant.id, result.user_id);
-    // Rolle kommt vom Kern, nicht aus der Eingabe (Sirat 2026-10-13: ein Inhaber je Restaurant).
+    // Rolle kommt vom Kern, nicht aus der Eingabe (ADR 0026 N1: ein Inhaber je Restaurant).
     expect(user?.role).toBe('annahme');
     expect(user?.display_name).toBe(NAME);
     expect(user?.pin_hash).not.toBeNull();
@@ -146,7 +146,7 @@ describe('createStaffUser — owner-only, personenfrei event', () => {
     expect(serialised.includes('1357')).toBe(false);
   });
 
-  // Sirat 2026-10-13: ein Inhaber je Restaurant — es gibt keinen Weg, ueber `createStaffUser` einen
+  // ADR 0026 N1: ein Inhaber je Restaurant — es gibt keinen Weg, ueber `createStaffUser` einen
   // (zweiten) Inhaber anzulegen. Ein `role` in der Eingabe ist ein Fremdfeld (`.strict()`).
   it('a role in the input (even "owner") is a foreign field: invalid_input, nothing created', async () => {
     const tenant = await seedTenant(migrator);

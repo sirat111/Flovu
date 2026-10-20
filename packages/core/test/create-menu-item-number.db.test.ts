@@ -14,7 +14,7 @@ import {
   type SeededTenant,
 } from '@fluvo/db/testing';
 
-// AP-032, Schritt 2: optionale Artikelnummer `item_number` ueber den Kern-Befehl `createMenuItem`
+// Optionale Artikelnummer `item_number` ueber den Kern-Befehl `createMenuItem`
 // gegen echtes PostgreSQL. Abnahmekriterium: Nummer optional, EINDEUTIG je Tenant OHNE Gross/klein
 // („23A" = „23a", E1), aber zwei Restaurants duerfen dieselbe Nummer tragen (Zwei-Tenant). Eine
 // doppelte Nummer im selben Tenant gibt ein TYPISIERTES Ergebnis `item_number_taken` zurueck (nicht

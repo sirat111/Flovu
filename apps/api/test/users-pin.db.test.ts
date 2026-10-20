@@ -132,7 +132,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
     }
   });
 
-  // Sirat 2026-10-13: ein Inhaber je Restaurant — sein Code wird nur ueber die Betreiber-Einladung
+  // ADR 0026 N1: ein Inhaber je Restaurant — sein Code wird nur ueber die Betreiber-Einladung
   // `owner_reset` gesetzt, nie ueber diese Route (auch nicht der eigene) → 403.
   it('the owner cannot set the owner code via /users/:id/pin (own id): 403, pin_hash unchanged', async () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner' });

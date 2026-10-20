@@ -17,7 +17,7 @@ import {
 // Kern-Befehl `setStaffPin(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Setzt den
 // PIN einer `annahme`-Person neu (hashPin). Rechte-Guard: nur `owner` (sonst `forbidden`). Fremde/
 // unbekannte Person (RLS) → `not_found`. Ereignis `staff.pin_set` personenfrei (nur user_id — nie PIN).
-// Sirat, 2026-10-13: ein Inhaber je Restaurant — das ZIEL muss `annahme` sein; der Inhaber-Code wird
+// ADR 0026 N1: ein Inhaber je Restaurant — das ZIEL muss `annahme` sein; der Inhaber-Code wird
 // nur ueber die Betreiber-Einladung `owner_reset` gesetzt, nie ueber `setStaffPin` (auch nicht der
 // eigene) → `forbidden`.
 
@@ -125,7 +125,7 @@ describe('setStaffPin — owner-only PIN reset', () => {
     expect(await pinHashOf(tenant.id, userId)).toBeNull();
   });
 
-  // Sirat 2026-10-13: ein Inhaber je Restaurant — sein Code wird nur per Betreiber-Einladung gesetzt.
+  // ADR 0026 N1: ein Inhaber je Restaurant — sein Code wird nur per Betreiber-Einladung gesetzt.
   it('an owner cannot set the owner code (own or any owner) via setStaffPin: forbidden, unchanged', async () => {
     const tenant = await seedTenant(migrator);
     const ownerId = await seedUser(migrator, tenant.id, { role: 'owner', pinHash: null });

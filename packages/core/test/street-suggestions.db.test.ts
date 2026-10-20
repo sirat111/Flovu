@@ -11,7 +11,7 @@ import {
   type DbClient,
   type SeededTenant,
 } from '@fluvo/db/testing';
-// AP-034, Schritt 3: Suche `findStreetSuggestions` laeuft INNERHALB `withTenant` (als fluvo_app) und
+// Suche `findStreetSuggestions` laeuft INNERHALB `withTenant` (als fluvo_app) und
 // joint die gemeinsame `streets` (ADR 0029, ohne tenant_id) gegen `delivery_zone_areas` des Tenants.
 // Die bestehende RLS auf delivery_zone_areas sorgt dafuer, dass nur PLZ des EIGENEN Liefergebiets
 // herauskommen — ein Tenant sieht nie Strassen, die nur in den Zonen eines anderen liegen.
@@ -27,10 +27,10 @@ import {
 //   Seeding der globalen `streets` ueber den echten Import `importStreets` (@fluvo/db/maintenance,
 //   siehe streets-import.db.test.ts), damit der Test keine normalisierten Spaltennamen kennen muss.
 //
-// Oeffentliche, erfundene Strassennamen/Orte/PLZ (AP-033) — keine Personendaten, keine Hausnummern.
+// Oeffentliche, erfundene Strassennamen/Orte/PLZ — keine Personendaten, keine Hausnummern.
 import { importStreets } from '@fluvo/db/maintenance';
 
-// Beispiel-PLZ aus AP-033 (oeffentlich): 10115/10117 Berlin-Mitte, 74405 Gaildorf (Teilorte), plus
+// Beispiel-PLZ (oeffentlich): 10115/10117 Berlin-Mitte, 74405 Gaildorf (Teilorte), plus
 // eine erfundene Test-PLZ 99901 fuer den Ortsteil-Zonen-Fall.
 const STREETS = [
   { street: 'Hauptstraße', city: 'Berlin-Mitte (erfunden)', district: null, postalCode: '10115' },

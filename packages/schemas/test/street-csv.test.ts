@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-// Nachbesserung S2 (AP-034, Pruefrunde 1): Das neutrale CSV-Format hat genau EINE Definition
+// Das neutrale CSV-Format hat genau EINE Definition
 // (Schreiber im OSM-Werkzeug, Leser im Import). Roundtrip mit Anfuehrungszeichen, eingebetteten
 // Kommas und "" — erfundene Namen, keine Personendaten.
 import { parseStreetCsv, streetRowsToCsv, type StreetRow } from '@fluvo/schemas';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // Reine Funktion, DB-frei: `checkEndReason(input)` prueft den Pflichtgrund eines
-// End-/Storno-Uebergangs (K3/Runde 56+57). Ergebnisse:
+// End-/Storno-Uebergangs (K3). Ergebnisse:
 //   'ok'              — Grund (und ggf. Freitext) zulaessig,
 //   'reason_required' — kein Grund angegeben,
 //   'invalid_reason'  — Grund gehoert nicht zur Art, ODER `reklamation` ausserhalb (nur Inhaber, nur

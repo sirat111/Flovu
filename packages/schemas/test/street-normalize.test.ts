@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-// AP-034, Schritt 2: EINE gemeinsame, reine Normalisierungsfunktion fuer Import UND Suche
+// EINE gemeinsame, reine Normalisierungsfunktion fuer Import UND Suche
 // (str/straße, ß/ss, Gross/klein, NFC). Sie liegt in `@fluvo/schemas`, weil sie die EINZIGE Schicht
 // ist, die beide Nutzer erreichen koennen: der Import in `@fluvo/db` (db → schemas erlaubt) und die
 // Suche `findStreetSuggestions` in `@fluvo/core` (core → schemas erlaubt). SQL kann NFC nicht,
-// deshalb in TS (ADR 0029, AP-034 Plan).
+// deshalb in TS (ADR 0029).
 //
 // Vertrag fuer die Bau-Phase (Namen/Signaturen, aus `@fluvo/schemas`):
 //   normalizeStreetName(raw: string): string
@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 //   normalizePostalCode(raw: string): string
 //     — NFC, Leerzeichen entfernt (gemeinsame Form fuer den PLZ-Join Streets ↔ delivery_zone_areas).
 //
-// Beispiele sind oeffentliche, erfundene Strassennamen/PLZ (AP-033) — keine Personendaten.
+// Beispiele sind oeffentliche, erfundene Strassennamen/PLZ — keine Personendaten.
 import { normalizeStreetName, normalizePostalCode } from '@fluvo/schemas';
 
 describe('normalizeStreetName (shared by import and search)', () => {

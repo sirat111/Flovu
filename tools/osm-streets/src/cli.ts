@@ -8,12 +8,12 @@ import { readJsonWithLimit } from './read-limited-json.js';
 import { overpassElementsToStreetRows, type OverpassElement } from './overpass-to-rows.js';
 import { summarizeRun, type PostalCodeResult } from './run-summary.js';
 
-// Aufbereitungswerkzeug OSM → CSV (AP-034, Schritt 2b). Holt fuer eine PLZ-Liste die Strassen ueber
+// Aufbereitungswerkzeug OSM → CSV. Holt fuer eine PLZ-Liste die Strassen ueber
 // die oeffentliche Overpass-Schnittstelle und schreibt das neutrale CSV, das `importStreets` liest.
 // Laeuft selten und getrennt vom Betrieb; gesendet wird nur die PLZ, nie eine Kundenadresse.
 // Aufruf, Lizenzhinweis und bekannte Grenzen: README.md im selben Ordner.
 
-// Mehrere oeffentliche Server: die Instanzen antworten unter Last oft mit 429/5xx (AP-033).
+// Mehrere oeffentliche Server: die Instanzen antworten unter Last oft mit 429/5xx.
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',

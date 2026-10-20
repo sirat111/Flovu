@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { normalizeSearchText } from './search-normalize.js';
 
-// Gemeinsame Strassenliste (ADR 0029, AP-034): oeffentliche Nachschlagedaten ohne Personenbezug —
+// Gemeinsame Strassenliste (ADR 0029): oeffentliche Nachschlagedaten ohne Personenbezug —
 // Strasse, Ort, Ortsteil, PLZ. Keine Hausnummern, keine Koordinaten.
 //
 // Die Normalisierung steht hier, weil Import (`@fluvo/db`) und Suche (`@fluvo/core`) sie beide

@@ -20,7 +20,7 @@ import {
 // `changed:false`. GUARD: der Inhaber kann NIE deaktiviert werden → `last_owner`. Nach der
 // Deaktivierung ist `signIn` `invalid_credentials` und `resolveSession` `null`. Ereignis
 // `staff.deactivated` personenfrei.
-// Sirat, 2026-10-13: „Es gibt genau einen Inhaber je Restaurant" — einen zweiten Inhaber gibt es nicht
+// ADR 0026 N1: „Es gibt genau einen Inhaber je Restaurant" — einen zweiten Inhaber gibt es nicht
 // (DB: `users_tenant_single_owner_uq`), der Inhaber ist immer der letzte → `last_owner` ohne Ausnahme.
 // Ein Inhaberwechsel ist ein Betreiber-Vorgang, nicht Teil dieses Befehls.
 
@@ -159,7 +159,7 @@ describe('deactivateUser — owner-only, last-owner guard, idempotent', () => {
     expect(await deactivatedEvents(tenant.id)).toHaveLength(0);
   });
 
-  // Sirat, 2026-10-13: ein Inhaber je Restaurant — einen zweiten aktiven owner gibt es nicht (die DB
+  // ADR 0026 N1: ein Inhaber je Restaurant — einen zweiten aktiven owner gibt es nicht (die DB
   // weist ihn mit 23505 ab, s. auth-tables-rls-grants.db.test.ts). Der Inhaber bleibt auch dann
   // unantastbar, wenn weitere Personen (annahme) im Tenant existieren.
   it('refuses to deactivate the owner even when other (annahme) users exist', async () => {

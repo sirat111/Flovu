@@ -1,4 +1,4 @@
-// Liest eine HTTP-Antwort hoechstens bis `maxBytes` und parst sie als JSON (AP-034, Phase 5).
+// Liest eine HTTP-Antwort hoechstens bis `maxBytes` und parst sie als JSON.
 // Ohne Grenze wuerde `response.json()` alles in den Speicher holen, was ein fehlerhafter oder
 // fremder Server schickt. Kaputtes JSON bleibt ein SyntaxError — der Aufrufer wiederholt das.
 

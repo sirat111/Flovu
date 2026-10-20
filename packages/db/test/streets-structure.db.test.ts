@@ -2,7 +2,7 @@ import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
-// AP-034, Schritt 1: Struktur der gemeinsamen Nachschlage-Tabelle `streets` (ADR 0029, ohne
+// Struktur der gemeinsamen Nachschlage-Tabelle `streets` (ADR 0029, ohne
 // tenant_id). Die Rechte (fluvo_app nur SELECT) und RLS ENABLE+FORCE stehen in grants-matrix und
 // rls-catalogue; hier NUR die Tabellenform:
 //   - Pflichtspalten street + postal_code (NOT NULL), district nullable (Ortsteil nur wo bekannt);

@@ -2,7 +2,7 @@ import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, closeQuietly } from './helpers/db-clients.js';
 
-// AP-032, Migration 0012: optionale Artikelnummer `item_number` auf `menu_items` — TEXT, nullable
+// Migration 0012: optionale Artikelnummer `item_number` auf `menu_items` — TEXT, nullable
 // (nicht jeder Artikel hat eine Nummer). Die Eindeutigkeit je Tenant ist OHNE Gross/klein
 // („23A" = „23a", E1): dafuer ein partieller UNIQUE-Index ueber (tenant_id, lower(item_number)),
 // der NULL (keine Nummer) nicht einschliesst. Nur Katalog-Abfragen als `fluvo_migrator`.

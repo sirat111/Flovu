@@ -40,3 +40,7 @@ Das Codebase-Audit (2026-10-13) fand die Technik solide, aber ohne automatisches
 - Wenn `pnpm check` durch wachsende Testzahl zu langsam für ein Vor-Commit-Gate wird (dann DB-Tests ggf. nur in CI, nicht lokal im Gate).
 - Wenn die CI-Umgebung (anderer Runner, anderes DB-Angebot) PostGIS oder die Rollen anders bereitstellen muss.
 - Wenn TypeScript 7 / eine neue dependency-cruiser-Reihe ansteht (gemeinsam mit ADR 0017 Punkt 4).
+
+## Nachtrag 2026-10-20 — Prosa-Wächter in der Kette
+
+Der Audit vom 2026-10-19 fand die Prozess-Prosa, die AP-029 entfernt hatte, in neuer Arbeit wieder. Deshalb hängt `pnpm check` einen Schritt `check:traces` an (`tools/process-traces/cli.mjs`); Reihenfolge jetzt `typecheck → lint → check:traces → depcruise → format:check → test → test:db`. Er bricht ab bei AP-Nummern, Prüfrunden, Phasen, Nachbesserungen, Namen und Prüfer-Agenten in `apps/`, `packages/` und `tools/osm-streets/` (ohne Migrationen und Fixtures); Verweise auf ADR, Qn, FA/TU und Migrationen bleiben erlaubt (Regel in `rules/typescript.md`). Fehlalarme werden durch Umformulieren gelöst, nicht durch Abschalten. Sirat hat den Schritt am 2026-10-20 angesagt (AP-047).
