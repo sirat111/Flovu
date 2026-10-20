@@ -22,6 +22,7 @@
     rejected: 'error',
     reconnected: 'check',
     reprint: 'printer',
+    vortag: 'calendar',
   };
   const NOTE_TONE = { error: 'note--error', warning: 'note--warning', info: 'note--info' };
   const gapTag = (t) => `<span class="gap" aria-hidden="true" title="${esc(t)}">Backend fehlt</span>`;
@@ -321,6 +322,7 @@
     ['nichtzugestellt', 'Nicht zugestellt'],
     ['zurueck', 'Wieder verbunden'],
     ['nachtragen', 'Nachtragen · Blatt'],
+    ['vortag', 'Vortag offen'],
   ];
 
   window.fluvoApp.start((v, ui) => {

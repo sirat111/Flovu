@@ -566,7 +566,7 @@
   function getView(state, ov = { acked: [], ended: {} }) {
     // „nachtragen“ ist „zurueck“ mit offenem Nachtrag-Blatt (Vorführ-Zustand der Übersicht).
     const asked = state === 'nachtragen' ? 'zurueck' : state;
-    const s = ['normal', 'leer', 'hinweis', 'offline', 'stoss', 'zurueck'].includes(asked)
+    const s = ['normal', 'leer', 'hinweis', 'offline', 'stoss', 'zurueck', 'vortag'].includes(asked)
       ? asked
       : 'normal';
     const empty = s === 'leer';
@@ -653,6 +653,14 @@
           'Druckt ein Bon nicht, bekommt die Küche einen handgeschriebenen Zettel; der Bon kommt nach.',
         ],
         gap: 'Automatische KI-Pause bei nicht erreichbarem Gerät fehlt im Backend (FA-14 1a, ADR 0013).',
+      });
+    // Vergessener Tagesabschluss (FA-16 9a, AP-046): auch die Annahme sieht ihn, der Betrieb läuft weiter.
+    if (s === 'vortag')
+      alerts.push({
+        kind: 'vortag',
+        tone: 'warning',
+        title: 'Do 15.10. ist noch nicht abgeschlossen',
+        text: 'Der Inhaber schließt den Tag ab, auch vom Handy. Der Betrieb läuft normal weiter.',
       });
     // Wieder verbunden: Dauer, KI wieder an, Nachtragen, nachgedruckte Bons (bis „Alles nachgetragen“).
     if (back && !ov.recovered) {
