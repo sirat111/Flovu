@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { connectMigrator, closeQuietly, type DbClient } from '@fluvo/db/testing';
-import { seedSignedInSession } from './helpers/auth-fixture.js';
+import { seedSignedInSession, unknownSessionCookie } from './helpers/auth-fixture.js';
 
 // `POST /auth/logout` (ADR 0025 Punkt 5). Beendet die aktive Sitzung: 204, Cookie
 // geloescht, Sitzung danach UNGUELTIG (die naechste geschuetzte Anfrage mit demselben Cookie → 401).
+// Reihenfolge: erst serverseitig beenden (`signOut`), dann das Cookie loeschen. Bei ok:true wie ok:false
+// ist das Cookie danach geloescht (richtiges Aufraeumen eines ungueltigen Cookies); nur ein WURF in
+// `signOut` liesse das Cookie stehen (nicht ohne tiefes DB-Mocking testbar).
 
 function setCookieString(value: string | string[] | undefined): string {
   if (value === undefined) return '';
@@ -57,6 +60,43 @@ describe('POST /auth/logout — ends the session', () => {
     const app = buildApp();
     try {
       const res = await app.inject({ method: 'POST', url: '/api/auth/logout' });
+      expect(res.statusCode).toBe(401);
+      const cleared = setCookieString(res.headers['set-cookie']);
+      expect(cleared).toContain('fluvo_session=');
+      expect(cleared.toLowerCase()).toMatch(/max-age=0|expires=/);
+    } finally {
+      await app.close();
+    }
+  });
+
+  // signOut scheitert (unbekannte bzw. bereits beendete Sitzung → 401): serverseitig lebt keine Sitzung
+  // mehr, also wird das ungueltige Cookie trotzdem geloescht — richtiges Aufraeumen.
+  it('logout with an unknown session cookie: 401 and the cookie is cleared', async () => {
+    const app = buildApp();
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/auth/logout',
+        headers: { cookie: unknownSessionCookie() },
+      });
+      expect(res.statusCode).toBe(401);
+      const cleared = setCookieString(res.headers['set-cookie']);
+      expect(cleared).toContain('fluvo_session=');
+      expect(cleared.toLowerCase()).toMatch(/max-age=0|expires=/);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('logout with an already ended session cookie: 401 and the cookie is cleared', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', ended: true });
+    const app = buildApp();
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/auth/logout',
+        headers: { cookie: session.cookie },
+      });
       expect(res.statusCode).toBe(401);
       const cleared = setCookieString(res.headers['set-cookie']);
       expect(cleared).toContain('fluvo_session=');

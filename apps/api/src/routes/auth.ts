@@ -1,12 +1,16 @@
-import type { FastifyPluginAsync } from 'fastify';
-import { signIn, signOut } from '@fluvo/core';
-import { SignInBodySchema } from '@fluvo/schemas';
+import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
+import { listPeopleForDevice, signIn, signOut, SESSION_LIFETIME_MS } from '@fluvo/core';
+import { hashAuthToken } from '@fluvo/db';
+import { AuthPeopleBodySchema, SignInBodySchema } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { COOKIE_NAME } from '../plugins/auth.js';
+import type { Throttle } from '../throttle.js';
 
 // Anmeldung (ADR 0025): falscher PIN, unbekannte Person und unbekanntes Geraet ergeben dasselbe
 // generische 401, damit nichts ueber Existenz verraten wird. PIN und Token erscheinen in keiner Antwort.
+// `POST /auth/login` und `POST /auth/people` sind oeffentlich (vor der Anmeldung) und gedrosselt
+// (ADR 0036 D2): Schluessel ist der Hash des Geraete-Tokens, keine IP; nach der Schwelle 429.
 
 // Beim Loeschen dieselben Attribute, damit der Browser das richtige Cookie trifft.
 const SESSION_COOKIE_OPTIONS = {
@@ -18,10 +22,38 @@ const SESSION_COOKIE_OPTIONS = {
 
 export interface AuthRoutesOptions {
   readonly deps: ApiDeps;
+  readonly throttle: Throttle;
+}
+
+// `device_token` aus dem Body lesen, ohne `as`-Cast: `in`-Pruefung verengt die Form, danach ist das Feld
+// `unknown` und wird geprueft. Fehlt es (fehlerhafter Body), wird nicht gedrosselt — die Route lehnt den
+// Body ohnehin mit 400 ab; das ist kein Drossel-Fall.
+function deviceTokenOf(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null || !('device_token' in body)) return undefined;
+  const token = body.device_token;
+  if (typeof token !== 'string' || token.length === 0) return undefined;
+  return token;
 }
 
 export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opts) => {
-  app.post('/auth/login', async (request, reply) => {
+  // Drossel vor der Verarbeitung: der Schluessel ist der Hash des Geraete-Tokens (nie das Token selbst,
+  // nie eine IP). Bei Ueberschreitung 429 ohne Personenbezug und ohne Token.
+  const throttleByDevice: preHandlerAsyncHookHandler = async (request, reply) => {
+    const token = deviceTokenOf(request.body);
+    if (token === undefined) return;
+    const decision = opts.throttle.hit(hashAuthToken(token), opts.deps.now());
+    if (!decision.allowed) {
+      // Genau eine PII-freie Warnung je Fenster, wenn der GLOBALE Deckel bremst (nicht das
+      // Pro-Geraet-Limit): kein Token, kein Hash, keine IP, kein Name — nur das Ereignis.
+      if (decision.logGlobalCap) {
+        request.log.warn({ event: 'throttle.global_cap' }, 'global auth throttle cap reached');
+      }
+      await reply.code(429).send({ error: 'too_many_requests' });
+      return reply;
+    }
+  };
+
+  app.post('/auth/login', { preHandler: throttleByDevice }, async (request, reply) => {
     const body = await parseBody(SignInBodySchema, request.body, reply);
     if (body === undefined) return reply;
 
@@ -33,19 +65,46 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
       await sendOutcome(reply, result);
       return reply;
     }
+    // Dauerhaftes Cookie (ADR 0037 D3): `maxAge` = Lebensdauer der frischen Sitzung. Die Sitzung wird
+    // JETZT angelegt und laeuft `created_at + SESSION_LIFETIME_MS` ab (ADR 0025 Punkt 5); die
+    // verbleibende Frist ist damit die volle Lebensdauer. `maxAge` steht in Sekunden,
+    // `SESSION_LIFETIME_MS` in Millisekunden — darum die Umrechnung. Cookie und serverseitige
+    // `expires_at` laufen so gemeinsam ab, nie laenger.
+    const maxAgeSeconds = SESSION_LIFETIME_MS / 1000;
     // Einzige Stelle, an der das Sitzungs-Token das System verlaesst — nur im HttpOnly-Cookie, nie im Body.
-    reply.setCookie(COOKIE_NAME, result.session_token, SESSION_COOKIE_OPTIONS);
-    return reply
-      .code(200)
-      .send({ user_id: result.user_id, role: result.role, shift_id: result.shift_id });
+    reply.setCookie(COOKIE_NAME, result.session_token, {
+      ...SESSION_COOKIE_OPTIONS,
+      maxAge: maxAgeSeconds,
+    });
+    return reply.code(200).send({ user_id: result.user_id, role: result.role });
+  });
+
+  // Personen des Geraete-Restaurants VOR der Anmeldung. Unbekannt/widerrufen/Drucker → 401 generisch.
+  app.post('/auth/people', { preHandler: throttleByDevice }, async (request, reply) => {
+    const body = await parseBody(AuthPeopleBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+
+    const result = await listPeopleForDevice(body.device_token);
+    if (!result.ok) {
+      await sendOutcome(reply, result);
+      return reply;
+    }
+    return reply.code(200).send({ people: result.people });
   });
 
   app.post('/auth/logout', async (request, reply) => {
     const token = request.cookies[COOKIE_NAME];
-    reply.clearCookie(COOKIE_NAME, SESSION_COOKIE_OPTIONS);
-    if (token === undefined) return reply.code(401).send({ error: 'unauthorized' });
+    if (token === undefined) {
+      reply.clearCookie(COOKIE_NAME, SESSION_COOKIE_OPTIONS);
+      return reply.code(401).send({ error: 'unauthorized' });
+    }
 
+    // Erst serverseitig beenden, DANN das Cookie loeschen. Bei ok:true wie ok:false (unbekannt/bereits
+    // beendet) ist serverseitig keine lebende Sitzung mehr uebrig — ein ungueltiges Cookie zu loeschen
+    // ist richtiges Aufraeumen. Nur wenn `signOut` WIRFT, bleibt das Cookie stehen: der Wurf ueberspringt
+    // das `clearCookie` nach dem `await`, sodass Client und Sitzungszustand nicht auseinanderlaufen.
     const result = await signOut(token);
+    reply.clearCookie(COOKIE_NAME, SESSION_COOKIE_OPTIONS);
     if (!result.ok) return reply.code(401).send({ error: 'unauthorized' });
     return reply.code(204).send();
   });

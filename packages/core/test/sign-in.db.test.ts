@@ -13,8 +13,8 @@ import {
   sha256Hex,
 } from '@fluvo/db/testing';
 
-// Anmelde-Befehl `signIn` (FA-19, ADR 0025 Punkt 3–6/8). Person antippen + PIN am
-// registrierten Geraet; Sitzung + idempotentes `beginShift`; Sperre nach 5 Fehlversuchen je Geraet UND
+// Anmelde-Befehl `signIn` (FA-19, ADR 0025 Punkt 3–6/8, ADR 0036). Person antippen + PIN am
+// registrierten Geraet; Sitzung OHNE Schicht (ADR 0036 D1); Sperre nach 5 Fehlversuchen je Geraet UND
 // Person; Ereignisse personenfrei (nie PIN/Token).
 //
 // Zeitabhaengige Erwartungen nutzen die hereingereichte Uhr (keine echten Wartezeiten).
@@ -26,8 +26,6 @@ const DAY_MS = 24 * 3600 * 1000;
 
 // Hereingereichte Uhr (mutierbar) und eine deterministische, je Aufruf VERSCHIEDENE Zufallsquelle
 // (Salt/Session-Token muessen sich unterscheiden).
-// `signIn` reicht `newId` an `beginShift` durch (ADR 0020 „ID-Erzeuger hereingereicht") statt selbst
-// `randomUUID` zu ziehen.
 let nowValue = new Date('2026-10-13T09:00:00.000Z');
 let randomCounter = 1;
 const deps = {
@@ -134,7 +132,7 @@ describe('signIn — PIN login at a registered device', () => {
     });
   }
 
-  it('FA-19-T1: signs in with the correct PIN, opens a session and an open shift', async () => {
+  it('FA-19-T1: signs in with the correct PIN, opens a session but no shift (ADR 0036)', async () => {
     const s = await scenario();
     const result = await signIn({ deviceToken: s.deviceToken, userId: s.userId, pin: PIN }, deps);
     expect(result.ok).toBe(true);
@@ -142,7 +140,8 @@ describe('signIn — PIN login at a registered device', () => {
     expect(result.user_id).toBe(s.userId);
     expect(result.role).toBe('annahme');
     expect(typeof result.session_token).toBe('string');
-    expect(typeof result.shift_id).toBe('string');
+    // ADR 0036 D1: das Ergebnis traegt kein shift_id mehr.
+    expect('shift_id' in result).toBe(false);
 
     // Genau eine aktive Sitzung am Geraet, Token nur als Hash, 24-h-Deckel.
     const sessions = await sessionsOfDevice(s.tenantId, s.deviceId);
@@ -150,24 +149,26 @@ describe('signIn — PIN login at a registered device', () => {
     expect(active).toHaveLength(1);
     expect(active[0]?.token_hash).toBe(sha256Hex(result.session_token));
 
-    // Anmeldung eroeffnet (ueber beginShift) genau eine offene Schicht fuer die Person.
-    expect(await openShiftsOf(s.tenantId, s.userId)).toHaveLength(1);
+    // ADR 0036 D1: die Anmeldung oeffnet keine Schicht mehr.
+    expect(await openShiftsOf(s.tenantId, s.userId)).toHaveLength(0);
 
-    // Ereignis staff.signed_in im Trail, ohne Bestellbezug.
+    // Ereignis staff.signed_in im Trail, ohne Bestellbezug und ohne shift_id im Payload.
     const events = await authEventPayloads(s.tenantId);
     const signedIn = events.filter((e) => e.type === 'staff.signed_in');
     expect(signedIn).toHaveLength(1);
     expect(signedIn[0]?.order_id).toBeNull();
+    const payload = signedIn[0]?.payload;
+    const hasShiftId = typeof payload === 'object' && payload !== null && 'shift_id' in payload;
+    expect(hasShiftId).toBe(false);
   });
 
-  it('calls beginShift idempotently: a second sign-in of the same person keeps the same open shift', async () => {
+  it('a second sign-in of the same person still opens no shift (ADR 0036)', async () => {
     const s = await scenario();
     const first = await signIn({ deviceToken: s.deviceToken, userId: s.userId, pin: PIN }, deps);
     const second = await signIn({ deviceToken: s.deviceToken, userId: s.userId, pin: PIN }, deps);
     expect(first.ok && second.ok).toBe(true);
     if (!first.ok || !second.ok) return;
-    expect(second.shift_id).toBe(first.shift_id);
-    expect(await openShiftsOf(s.tenantId, s.userId)).toHaveLength(1);
+    expect(await openShiftsOf(s.tenantId, s.userId)).toHaveLength(0);
   });
 
   it('returns the SAME reason (invalid_credentials) for a wrong PIN and for an unknown user', async () => {
@@ -182,6 +183,20 @@ describe('signIn — PIN login at a registered device', () => {
     );
     expect(wrongPin).toEqual({ ok: false, reason: 'invalid_credentials' });
     expect(unknownUser).toEqual({ ok: false, reason: 'invalid_credentials' });
+  });
+
+  // Eine aktive Person ohne gesetzten PIN (pin_hash null) ist nicht „nutzbar": der Platzhalter-Hash
+  // greift, der Versuch endet als invalid_credentials — nie ein Wurf wegen fehlendem Hash.
+  it('an active person without a PIN yields invalid_credentials (no throw)', async () => {
+    const tenant = await seedTenant(migrator);
+    const deviceToken = freshToken();
+    await seedDevice(migrator, tenant.id, {
+      kind: 'annahme_tablet',
+      tokenHash: sha256Hex(deviceToken),
+    });
+    const userId = await seedUser(migrator, tenant.id, { role: 'annahme', pinHash: null });
+    const result = await signIn({ deviceToken, userId, pin: PIN }, deps);
+    expect(result).toEqual({ ok: false, reason: 'invalid_credentials' });
   });
 
   it('FA-19-T4: an unknown device token yields device_unknown', async () => {
@@ -337,8 +352,8 @@ describe('signIn — PIN login at a registered device', () => {
     const replaced = sessions.filter((row) => row.end_reason === 'replaced');
     expect(replaced).toHaveLength(1);
 
-    // M1s Schicht bleibt offen (Sitzungswechsel beendet die Schicht NICHT).
-    expect(await openShiftsOf(tenant.id, m1)).toHaveLength(1);
+    // ADR 0036 D1: keine Schicht wird geoeffnet — auch nicht beim Personenwechsel.
+    expect(await openShiftsOf(tenant.id, m1)).toHaveLength(0);
   });
 
   it('FA-19-T9: PIN and tokens never appear in any event payload, result or error', async () => {

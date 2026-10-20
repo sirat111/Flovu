@@ -325,3 +325,15 @@ export {
   RevokeDeviceBodySchema,
   type RevokeDeviceBody,
 } from './http/route-bodies.js';
+
+// HTTP-Grenze: Lesewege der Anmelde-Oberflaeche (Personen je Geraet, „wer ist angemeldet")
+export {
+  AuthPeopleBodySchema,
+  type AuthPeopleBody,
+  PersonForDeviceSchema,
+  type PersonForDevice,
+  AuthPeopleResponseSchema,
+  type AuthPeopleResponse,
+  SessionInfoSchema,
+  type SessionInfo,
+} from './http/session-reads.js';

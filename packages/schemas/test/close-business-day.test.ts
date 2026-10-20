@@ -26,10 +26,16 @@ const base = {
 describe('BusinessDateSchema', () => {
   it('accepts an ISO date', () => {
     expect(BusinessDateSchema.safeParse('2026-10-08').success).toBe(true);
+    expect(BusinessDateSchema.safeParse('2026-10-20').success).toBe(true);
   });
 
   it('rejects a non-date string', () => {
     expect(BusinessDateSchema.safeParse('08.10.2026').success).toBe(false);
+  });
+
+  it('rejects a well-formed string that is not a real calendar date', () => {
+    expect(BusinessDateSchema.safeParse('2026-13-45').success).toBe(false);
+    expect(BusinessDateSchema.safeParse('2026-02-30').success).toBe(false);
   });
 });
 

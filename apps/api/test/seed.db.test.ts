@@ -146,7 +146,8 @@ describe('runSeed (Testdaten-Kommando)', () => {
       });
       expect(res.statusCode).toBe(200);
       const json: unknown = res.json();
-      expect(json).toMatchObject({ role: 'annahme', shift_id: expect.any(String) });
+      // ADR 0036 D1: die Login-Antwort traegt kein shift_id mehr.
+      expect(json).toMatchObject({ role: 'annahme' });
       // Weder Geraete-Token noch PIN tauchen in der Antwort auf.
       expect(res.body).not.toContain(summary.deviceToken);
       expect(res.body).not.toContain(annahme.pin);

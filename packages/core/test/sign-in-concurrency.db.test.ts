@@ -23,8 +23,6 @@ import {
 
 const PIN = '1357';
 const WRONG = '2468';
-// `signIn` reicht `newId` an `beginShift` durch (ADR 0020 „ID-Erzeuger hereingereicht") statt selbst
-// `randomUUID` zu ziehen.
 // Zufall je Aufruf VERSCHIEDEN: zwei gleichzeitige Erfolge brauchen zwei verschiedene Sitzungs-Token
 // (`token_hash` ist global eindeutig).
 let randomCounter = 1;

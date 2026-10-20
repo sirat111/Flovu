@@ -10,6 +10,8 @@ export interface RequestAuth {
   readonly userId: string;
   readonly role: UserRole;
   readonly deviceId: string;
+  // Anmeldezeitpunkt der Sitzung (created_at) fuer „angemeldet seit".
+  readonly signedInAt: Date;
 }
 
 export const COOKIE_NAME = 'fluvo_session';
@@ -57,6 +59,7 @@ export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opt
       userId: session.user_id,
       role: session.role,
       deviceId: session.device_id,
+      signedInAt: session.signed_in_at,
     };
   };
   app.decorate('requireSession', requireSession);
