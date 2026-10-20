@@ -32,7 +32,7 @@ describe.skip('POST /settlements/:id/confirm — confirmSettlement behind the se
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/settlements/${randomUUID()}/confirm`,
+        url: `/api/settlements/${randomUUID()}/confirm`,
         headers: { cookie: owner.cookie },
         payload: { role: 'owner', actor: owner.actor, confirmed_by: owner.userId },
       });
@@ -62,7 +62,7 @@ describe.skip('POST /settlements/:id/confirm — confirmSettlement behind the se
       // Positivkontrolle: A bestaetigt den EIGENEN Abschluss.
       const own = await app.inject({
         method: 'POST',
-        url: `/settlements/${settlementA.settlementId}/confirm`,
+        url: `/api/settlements/${settlementA.settlementId}/confirm`,
         headers: { cookie: ownerA.cookie },
         payload: {},
       });
@@ -70,7 +70,7 @@ describe.skip('POST /settlements/:id/confirm — confirmSettlement behind the se
 
       const res = await app.inject({
         method: 'POST',
-        url: `/settlements/${settlementB.settlementId}/confirm`,
+        url: `/api/settlements/${settlementB.settlementId}/confirm`,
         headers: { cookie: ownerA.cookie },
         payload: {},
       });
@@ -93,7 +93,7 @@ describe.skip('POST /settlements/:id/confirm — confirmSettlement behind the se
     try {
       const asAnnahme = await app.inject({
         method: 'POST',
-        url: `/settlements/${settlement.settlementId}/confirm`,
+        url: `/api/settlements/${settlement.settlementId}/confirm`,
         headers: { cookie: annahme.cookie },
         payload: {},
       });
@@ -101,7 +101,7 @@ describe.skip('POST /settlements/:id/confirm — confirmSettlement behind the se
 
       const asOwner = await app.inject({
         method: 'POST',
-        url: `/settlements/${settlement.settlementId}/confirm`,
+        url: `/api/settlements/${settlement.settlementId}/confirm`,
         headers: { cookie: owner.cookie },
         payload: {},
       });

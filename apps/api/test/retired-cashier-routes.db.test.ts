@@ -36,7 +36,7 @@ describe('stillgelegte Kassier-/Schicht-/Abschluss-Routen liefern 404 not_found 
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderId}/collect`,
+        url: `/api/orders/${orderId}/collect`,
         headers: { cookie: session.cookie },
         payload: { shift_id: shiftId, cash_cents: 500, voucher_cents: 0 },
       });
@@ -53,7 +53,7 @@ describe('stillgelegte Kassier-/Schicht-/Abschluss-Routen liefern 404 not_found 
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/shifts',
+        url: '/api/shifts',
         headers: { cookie: session.cookie },
         payload: {},
       });
@@ -71,7 +71,7 @@ describe('stillgelegte Kassier-/Schicht-/Abschluss-Routen liefern 404 not_found 
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/shifts/${shiftId}/settle`,
+        url: `/api/shifts/${shiftId}/settle`,
         headers: { cookie: session.cookie },
         payload: { reported_cash_cents: 0 },
       });
@@ -91,7 +91,7 @@ describe('stillgelegte Kassier-/Schicht-/Abschluss-Routen liefern 404 not_found 
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/settlements/${settlement.settlementId}/confirm`,
+        url: `/api/settlements/${settlement.settlementId}/confirm`,
         headers: { cookie: owner.cookie },
         payload: {},
       });

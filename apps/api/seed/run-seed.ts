@@ -1,0 +1,399 @@
+import { advanceOrder, businessDateFor, cancelOrder, createOrder, hashPin } from '@fluvo/core';
+import { sql, withTenant } from '@fluvo/db';
+import { importStreets } from '@fluvo/db/maintenance';
+import {
+  type DbClient,
+  seedCategory,
+  seedDevice,
+  seedDeliveryZone,
+  seedDeliveryZoneArea,
+  seedItem,
+  seedMenu,
+  seedOpeningHours,
+  seedOption,
+  seedOptionVariantPrice,
+  seedTenant,
+  seedUser,
+  seedVariant,
+  sha256Hex,
+} from '@fluvo/db/testing';
+import type { CreateOrderInput, UserRole } from '@fluvo/schemas';
+
+// Testdaten fuer die Vorfuehrung am Geraet (AP-062, ADR 0035 Punkt 7): ein erkennbar erfundenes
+// Restaurant mit Karte, Liefergebiet, Oeffnungszeiten, Personen, einem Geraet und Bestellungen auf dem
+// heutigen Geschaeftstag. Bestellungen laufen ueber die echten Kern-Befehle, damit Preise, Status und
+// Event-Log so entstehen wie im Betrieb. Die DB setzt der Aufrufer zurueck (`pnpm seed`), nicht diese
+// Funktion. Alle Namen, Adressen und Rufnummern sind erfunden.
+
+export interface SeedDeps {
+  now(): Date;
+  newId(): string;
+  randomBytes(size: number): Buffer;
+}
+
+type SeedRole = Extract<UserRole, 'owner' | 'annahme'>;
+
+export interface SeedSummary {
+  readonly tenantId: string;
+  readonly businessDate: string;
+  // Klartext genau einmal fuer das Hinterlegen am Geraet; gespeichert ist nur der Hash.
+  readonly deviceToken: string;
+  readonly staff: readonly {
+    readonly userId: string;
+    readonly displayName: string;
+    readonly role: SeedRole;
+    readonly pin: string;
+  }[];
+  readonly menuItemCount: number;
+  readonly orderCountByStatus: Readonly<Record<string, number>>;
+  readonly streetCount: number;
+}
+
+const TIMEZONE = 'Europe/Berlin';
+const POSTAL_CODE = '10115';
+const DEVICE_TOKEN_BYTES = 32;
+
+// Feste Vorfuehr-PINs, damit Sirat sie am Geraet eintippen kann; nur fuer die lokale Test-DB.
+const STAFF: readonly {
+  readonly displayName: string;
+  readonly role: SeedRole;
+  readonly pin: string;
+}[] = [
+  { displayName: 'Inhaber Test (erfunden)', role: 'owner', pin: '1357' },
+  { displayName: 'Aushilfe Alex (erfunden)', role: 'annahme', pin: '2580' },
+  { displayName: 'Aushilfe Kim (erfunden)', role: 'annahme', pin: '1470' },
+];
+
+const STREETS_CSV = [
+  'street,city,district,postal_code',
+  `Lindenweg (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
+  `Am Testpark (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
+  `Beispielallee (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
+].join('\n');
+
+interface Variant {
+  readonly id: string;
+  readonly name: string;
+}
+
+interface MenuEntry {
+  readonly itemId: string;
+  readonly variants: readonly Variant[];
+  readonly optionIds: readonly string[];
+}
+
+interface SeededMenu {
+  readonly margherita: MenuEntry;
+  readonly salami: MenuEntry;
+  readonly spaghetti: MenuEntry;
+  readonly cola: MenuEntry;
+  readonly itemCount: number;
+}
+
+async function seedSizedItem(
+  migrator: DbClient,
+  tenantId: string,
+  categoryId: string,
+  item: {
+    readonly name: string;
+    readonly itemNumber: string;
+    readonly taxRate: 'standard' | 'reduced';
+    readonly sizes: readonly { readonly name: string; readonly priceCents: number }[];
+    readonly extras?: readonly {
+      readonly name: string;
+      readonly surchargeCents: readonly number[];
+    }[];
+  },
+): Promise<MenuEntry> {
+  const itemId = await seedItem(migrator, tenantId, categoryId, {
+    name: item.name,
+    itemNumber: item.itemNumber,
+    taxRate: item.taxRate,
+  });
+  const variants: Variant[] = [];
+  for (const [sortOrder, size] of item.sizes.entries()) {
+    const id = await seedVariant(migrator, tenantId, itemId, { ...size, sortOrder });
+    variants.push({ id, name: size.name });
+  }
+  const optionIds: string[] = [];
+  for (const [sortOrder, extra] of (item.extras ?? []).entries()) {
+    const optionId = await seedOption(migrator, tenantId, itemId, { name: extra.name, sortOrder });
+    // Ein Aufpreis je Groesse, in derselben Reihenfolge wie `sizes`.
+    for (const [index, variant] of variants.entries()) {
+      const surchargeCents = extra.surchargeCents[index];
+      if (surchargeCents === undefined) continue;
+      await seedOptionVariantPrice(migrator, tenantId, {
+        itemId,
+        optionId,
+        variantId: variant.id,
+        surchargeCents,
+      });
+    }
+    optionIds.push(optionId);
+  }
+  return { itemId, variants, optionIds };
+}
+
+async function seedDemoMenu(migrator: DbClient, tenantId: string): Promise<SeededMenu> {
+  const menuId = await seedMenu(migrator, tenantId);
+  const pizza = await seedCategory(migrator, tenantId, menuId, { name: 'Pizza', sortOrder: 0 });
+  const pasta = await seedCategory(migrator, tenantId, menuId, { name: 'Pasta', sortOrder: 1 });
+  const drinks = await seedCategory(migrator, tenantId, menuId, { name: 'Getränke', sortOrder: 2 });
+
+  const extras = [
+    { name: 'extra Käse', surchargeCents: [100, 150] },
+    { name: 'Zwiebeln', surchargeCents: [50, 80] },
+  ];
+  const margherita = await seedSizedItem(migrator, tenantId, pizza, {
+    name: 'Pizza Margherita (erfunden)',
+    itemNumber: '1',
+    taxRate: 'reduced',
+    sizes: [
+      { name: 'klein', priceCents: 795 },
+      { name: 'groß', priceCents: 1095 },
+    ],
+    extras,
+  });
+  const salami = await seedSizedItem(migrator, tenantId, pizza, {
+    name: 'Pizza Salami (erfunden)',
+    itemNumber: '2',
+    taxRate: 'reduced',
+    sizes: [
+      { name: 'klein', priceCents: 895 },
+      { name: 'groß', priceCents: 1195 },
+    ],
+    extras,
+  });
+  const spaghetti = await seedSizedItem(migrator, tenantId, pasta, {
+    name: 'Spaghetti Bolognese (erfunden)',
+    itemNumber: '20',
+    taxRate: 'reduced',
+    sizes: [{ name: 'normal', priceCents: 950 }],
+  });
+  const cola = await seedSizedItem(migrator, tenantId, drinks, {
+    name: 'Cola 0,33 l (erfunden)',
+    itemNumber: '40',
+    taxRate: 'standard',
+    sizes: [{ name: '0,33 l', priceCents: 250 }],
+  });
+  return { margherita, salami, spaghetti, cola, itemCount: 4 };
+}
+
+function variantOf(entry: MenuEntry, index: number): string {
+  const variant = entry.variants[index];
+  if (variant === undefined) throw new Error('Testdaten: Groesse fehlt in der Karte');
+  return variant.id;
+}
+
+function optionOf(entry: MenuEntry, index: number): string {
+  const option = entry.optionIds[index];
+  if (option === undefined) throw new Error('Testdaten: Extra fehlt in der Karte');
+  return option;
+}
+
+// Verteilt ueber die Bestellarten, damit `delivery_address` nur bei Lieferungen erlaubt bleibt.
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+type OrderDraft = DistributiveOmit<CreateOrderInput, 'channel' | 'actor' | 'idempotency_key'>;
+
+// Was nach dem Anlegen mit der Bestellung geschieht — so entstehen offene und erledigte Zustaende.
+type FollowUp = 'none' | 'delivered' | 'handed_over' | 'cancelled';
+
+function demoOrders(
+  menu: SeededMenu,
+): readonly { readonly draft: OrderDraft; readonly then: FollowUp }[] {
+  return [
+    {
+      then: 'none',
+      draft: {
+        order_type: 'delivery',
+        contact_name: 'Familie Muster (erfunden)',
+        contact_phone: '+49 30 23125 101',
+        delivery_address: {
+          street: 'Lindenweg (erfunden)',
+          house_number: '7',
+          postal_code: POSTAL_CODE,
+          floor: '2. OG',
+        },
+        items: [
+          {
+            item_id: menu.margherita.itemId,
+            variant_id: variantOf(menu.margherita, 1),
+            quantity: 2,
+            option_ids: [optionOf(menu.margherita, 0)],
+          },
+        ],
+      },
+    },
+    {
+      then: 'none',
+      draft: {
+        order_type: 'pickup',
+        contact_name: 'Abholung Beispiel (erfunden)',
+        contact_phone: '+49 30 23125 102',
+        items: [
+          {
+            item_id: menu.salami.itemId,
+            variant_id: variantOf(menu.salami, 0),
+            quantity: 1,
+            note: 'gut durchgebacken',
+          },
+        ],
+      },
+    },
+    {
+      then: 'none',
+      draft: {
+        order_type: 'takeaway',
+        items: [
+          { item_id: menu.spaghetti.itemId, variant_id: variantOf(menu.spaghetti, 0), quantity: 1 },
+          { item_id: menu.cola.itemId, variant_id: variantOf(menu.cola, 0), quantity: 2 },
+        ],
+      },
+    },
+    {
+      then: 'delivered',
+      draft: {
+        order_type: 'delivery',
+        contact_name: 'Büro Testfirma (erfunden)',
+        contact_phone: '+49 30 23125 103',
+        delivery_address: {
+          street: 'Am Testpark (erfunden)',
+          house_number: '12a',
+          postal_code: POSTAL_CODE,
+        },
+        items: [
+          {
+            item_id: menu.salami.itemId,
+            variant_id: variantOf(menu.salami, 1),
+            quantity: 1,
+            option_ids: [optionOf(menu.salami, 1)],
+          },
+          {
+            item_id: menu.margherita.itemId,
+            variant_id: variantOf(menu.margherita, 1),
+            quantity: 1,
+          },
+        ],
+      },
+    },
+    {
+      then: 'handed_over',
+      draft: {
+        order_type: 'pickup',
+        contact_name: 'Abholung Probe (erfunden)',
+        contact_phone: '+49 30 23125 104',
+        items: [
+          {
+            item_id: menu.margherita.itemId,
+            variant_id: variantOf(menu.margherita, 0),
+            quantity: 1,
+          },
+        ],
+      },
+    },
+    {
+      then: 'cancelled',
+      draft: {
+        order_type: 'pickup',
+        contact_name: 'Abholung Storno (erfunden)',
+        contact_phone: '+49 30 23125 105',
+        items: [
+          { item_id: menu.spaghetti.itemId, variant_id: variantOf(menu.spaghetti, 0), quantity: 1 },
+        ],
+      },
+    },
+  ];
+}
+
+async function placeOrder(
+  tenantId: string,
+  actorUserId: string,
+  draft: OrderDraft,
+  then: FollowUp,
+  deps: SeedDeps,
+): Promise<void> {
+  const actor = `user:${actorUserId}`;
+  const created = await withTenant(tenantId, (tx) =>
+    createOrder(
+      tx,
+      { ...draft, channel: 'manual', actor, idempotency_key: `seed-${deps.newId()}` },
+      deps,
+    ),
+  );
+  if (!created.ok) throw new Error(`Testdaten: Bestellung nicht angelegt (${created.error})`);
+  if (then === 'none') return;
+
+  const base = { order_id: created.order_id, role: 'annahme', actor } as const;
+  const error =
+    then === 'cancelled'
+      ? await withTenant(tenantId, async (tx) => {
+          const r = await cancelOrder(tx, { ...base, reason: 'kunde_abgesagt' }, deps);
+          return r.ok ? undefined : r.error;
+        })
+      : await withTenant(tenantId, async (tx) => {
+          const r = await advanceOrder(tx, { ...base, to: then }, deps);
+          return r.ok ? undefined : r.error;
+        });
+  if (error !== undefined) throw new Error(`Testdaten: Folgeschritt fehlgeschlagen (${error})`);
+}
+
+async function countByStatus(tenantId: string): Promise<Record<string, number>> {
+  const rows = await withTenant(tenantId, async (tx) => {
+    const result = await tx.execute<{ status: string; n: string }>(
+      sql`select status, count(*)::text as n from orders group by status order by status`,
+    );
+    return result.rows;
+  });
+  return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
+}
+
+export async function runSeed(migrator: DbClient, deps: SeedDeps): Promise<SeedSummary> {
+  const tenant = await seedTenant(migrator, {
+    name: 'Pizzeria Vorführung (erfunden)',
+    timezone: TIMEZONE,
+  });
+
+  const menu = await seedDemoMenu(migrator, tenant.id);
+
+  const zone = await seedDeliveryZone(migrator, tenant.id, { name: 'Zone Mitte (erfunden)' });
+  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: POSTAL_CODE });
+  const streets = await importStreets(migrator, STREETS_CSV);
+
+  // Jeden Tag ganztags geoeffnet, damit eine Vorfuehrung zu jeder Uhrzeit Lieferungen annimmt.
+  for (let weekday = 0; weekday <= 6; weekday += 1) {
+    await seedOpeningHours(migrator, tenant.id, { weekday, openTime: '00:00', closeTime: '23:59' });
+  }
+
+  const staff: SeedSummary['staff'][number][] = [];
+  for (const person of STAFF) {
+    const pinHash = await hashPin(person.pin, deps);
+    const userId = await seedUser(migrator, tenant.id, {
+      role: person.role,
+      pinHash,
+      displayName: person.displayName,
+    });
+    staff.push({ userId, ...person });
+  }
+
+  const deviceToken = deps.randomBytes(DEVICE_TOKEN_BYTES).toString('base64url');
+  await seedDevice(migrator, tenant.id, {
+    kind: 'annahme_tablet',
+    tokenHash: sha256Hex(deviceToken),
+  });
+
+  const counter = staff.find((person) => person.role === 'annahme');
+  if (counter === undefined) throw new Error('Testdaten: keine Annahme-Person angelegt');
+  for (const order of demoOrders(menu)) {
+    await placeOrder(tenant.id, counter.userId, order.draft, order.then, deps);
+  }
+
+  return {
+    tenantId: tenant.id,
+    businessDate: businessDateFor(deps.now(), TIMEZONE),
+    deviceToken,
+    staff,
+    menuItemCount: menu.itemCount,
+    orderCountByStatus: await countByStatus(tenant.id),
+    streetCount: streets.inserted + streets.skipped,
+  };
+}

@@ -72,7 +72,7 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/auth/login',
+        url: '/api/auth/login',
         payload: { device_token: s.deviceToken, user_id: s.userId, pin: PIN },
       });
       expect(res.statusCode).toBe(200);
@@ -105,12 +105,12 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
     try {
       const wrongPin = await app.inject({
         method: 'POST',
-        url: '/auth/login',
+        url: '/api/auth/login',
         payload: { device_token: s.deviceToken, user_id: s.userId, pin: WRONG },
       });
       const unknownUser = await app.inject({
         method: 'POST',
-        url: '/auth/login',
+        url: '/api/auth/login',
         payload: { device_token: s.deviceToken, user_id: randomUUID(), pin: PIN },
       });
       expect(wrongPin.statusCode).toBe(401);
@@ -129,7 +129,7 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/auth/login',
+        url: '/api/auth/login',
         payload: { device_token: freshToken(), user_id: s.userId, pin: PIN },
       });
       expect(res.statusCode).toBe(401);
@@ -145,13 +145,13 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
       for (let i = 0; i < 5; i += 1) {
         await app.inject({
           method: 'POST',
-          url: '/auth/login',
+          url: '/api/auth/login',
           payload: { device_token: s.deviceToken, user_id: s.userId, pin: WRONG },
         });
       }
       const locked = await app.inject({
         method: 'POST',
-        url: '/auth/login',
+        url: '/api/auth/login',
         payload: { device_token: s.deviceToken, user_id: s.userId, pin: PIN },
       });
       expect(locked.statusCode).toBe(423);
@@ -174,7 +174,7 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/auth/login',
+        url: '/api/auth/login',
         payload: { device_token: printerToken, user_id: userId, pin: PIN },
       });
       expect(res.statusCode).toBe(401);
@@ -190,7 +190,7 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/auth/login',
+        url: '/api/auth/login',
         payload: { device_token: s.deviceToken, user_id: s.userId, pin: PIN, role: 'owner' },
       });
       expect(res.statusCode).toBe(400);

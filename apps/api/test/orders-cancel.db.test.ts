@@ -42,7 +42,7 @@ describe('POST /orders/:id/cancel — cancelOrder behind the session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderId}/cancel`,
+        url: `/api/orders/${orderId}/cancel`,
         headers: { cookie: session.cookie },
         payload: { reason: 'kunde_abgesagt', role: 'owner', actor: `user:${randomUUID()}` },
       });
@@ -62,7 +62,7 @@ describe('POST /orders/:id/cancel — cancelOrder behind the session', () => {
       // Positivkontrolle: A kann die EIGENE Bestellung stornieren.
       const own = await app.inject({
         method: 'POST',
-        url: `/orders/${orderA}/cancel`,
+        url: `/api/orders/${orderA}/cancel`,
         headers: { cookie: sessionA.cookie },
         payload: { reason: 'kunde_abgesagt' },
       });
@@ -70,7 +70,7 @@ describe('POST /orders/:id/cancel — cancelOrder behind the session', () => {
 
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderB}/cancel`,
+        url: `/api/orders/${orderB}/cancel`,
         headers: { cookie: sessionA.cookie },
         payload: { reason: 'kunde_abgesagt' },
       });
@@ -88,7 +88,7 @@ describe('POST /orders/:id/cancel — cancelOrder behind the session', () => {
     try {
       const asAnnahme = await app.inject({
         method: 'POST',
-        url: `/orders/${orderId}/cancel`,
+        url: `/api/orders/${orderId}/cancel`,
         headers: { cookie: annahme.cookie },
         payload: { reason: 'reklamation' },
       });
@@ -96,7 +96,7 @@ describe('POST /orders/:id/cancel — cancelOrder behind the session', () => {
 
       const asOwner = await app.inject({
         method: 'POST',
-        url: `/orders/${orderId}/cancel`,
+        url: `/api/orders/${orderId}/cancel`,
         headers: { cookie: owner.cookie },
         payload: { reason: 'reklamation' },
       });
@@ -113,7 +113,7 @@ describe('POST /orders/:id/cancel — cancelOrder behind the session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderId}/cancel`,
+        url: `/api/orders/${orderId}/cancel`,
         headers: { cookie: session.cookie },
         payload: { reason: 'kunde_abgesagt' },
       });

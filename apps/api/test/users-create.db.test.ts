@@ -35,7 +35,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/users',
+        url: '/api/users',
         headers: { cookie: owner.cookie },
         payload: {
           displayName: 'Neue Person (erfunden)',
@@ -57,7 +57,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
       for (const badPin of ['12', 'abcd']) {
         const res = await app.inject({
           method: 'POST',
-          url: '/users',
+          url: '/api/users',
           headers: { cookie: owner.cookie },
           payload: { displayName: 'Neue Person (erfunden)', pin: badPin },
         });
@@ -77,7 +77,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
       for (const role of ['owner', 'annahme']) {
         const res = await app.inject({
           method: 'POST',
-          url: '/users',
+          url: '/api/users',
           headers: { cookie: owner.cookie },
           payload: { role, displayName: 'Neue Person (erfunden)' },
         });
@@ -101,7 +101,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/users',
+        url: '/api/users',
         headers: { cookie: owner.cookie },
         payload: { displayName: 'Neue Person (erfunden)' },
       });
@@ -126,7 +126,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
     try {
       const asAnnahme = await app.inject({
         method: 'POST',
-        url: '/users',
+        url: '/api/users',
         headers: { cookie: annahme.cookie },
         payload: { displayName: 'Neue Person (erfunden)' },
       });
@@ -134,7 +134,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
 
       const asOwner = await app.inject({
         method: 'POST',
-        url: '/users',
+        url: '/api/users',
         headers: { cookie: owner.cookie },
         payload: { displayName: 'Neue Person (erfunden)' },
       });
@@ -152,7 +152,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
       // Positivkontrolle: A legt eine Person an → 201.
       const created = await app.inject({
         method: 'POST',
-        url: '/users',
+        url: '/api/users',
         headers: { cookie: ownerA.cookie },
         payload: { displayName: 'A-Person (erfunden)' },
       });
@@ -179,7 +179,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/users',
+        url: '/api/users',
         headers: { cookie: owner.cookie },
         payload: { displayName: 'Neue Person (erfunden)' },
       });

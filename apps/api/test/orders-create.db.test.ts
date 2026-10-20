@@ -49,7 +49,7 @@ describe('POST /orders — createOrder behind the session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: session.cookie },
         payload: {
           order_type: 'takeaway',
@@ -92,7 +92,7 @@ describe('POST /orders — createOrder behind the session', () => {
       const before = await countOrders(migrator, session.tenantId);
       const spoofed = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: session.cookie },
         payload: { ...base, idempotency_key: `api-${randomUUID()}`, channel: 'voice' },
       });
@@ -101,7 +101,7 @@ describe('POST /orders — createOrder behind the session', () => {
 
       const ok = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: session.cookie },
         payload: { ...base, idempotency_key: `api-${randomUUID()}` },
       });
@@ -141,7 +141,7 @@ describe('POST /orders — createOrder behind the session', () => {
       for (const extra of forbiddenExtras) {
         const res = await app.inject({
           method: 'POST',
-          url: '/orders',
+          url: '/api/orders',
           headers: { cookie: session.cookie },
           payload: { ...base, idempotency_key: `api-${randomUUID()}`, ...extra },
         });
@@ -164,7 +164,7 @@ describe('POST /orders — createOrder behind the session', () => {
       // antwortet 201.
       const own = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: sessionA.cookie },
         payload: {
           order_type: 'takeaway',
@@ -178,7 +178,7 @@ describe('POST /orders — createOrder behind the session', () => {
       // Negativfall: derselbe Aufruf mit dem Artikel von B → 404 (RLS: fremd == unbekannt).
       const res = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: sessionA.cookie },
         payload: {
           order_type: 'takeaway',

@@ -89,7 +89,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations/redeem',
+        url: '/api/invitations/redeem',
         payload: { token: s.token, pin: PIN, device_label: 'Inhaber-Handy (erfunden)' },
       });
       expect(res.statusCode).toBe(200);
@@ -115,7 +115,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/invitations/redeem',
+        url: '/api/invitations/redeem',
         payload: { token: s.token, pin: PIN, tenant_id: s.tenant.id },
       });
       expect(res.statusCode).toBe(400);
@@ -133,7 +133,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
       for (const badPin of ['12', 'abcd']) {
         const res = await app.inject({
           method: 'POST',
-          url: '/invitations/redeem',
+          url: '/api/invitations/redeem',
           payload: { token: s.token, pin: badPin },
         });
         expect(res.statusCode).toBe(400);
@@ -142,7 +142,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
       }
       const good = await app.inject({
         method: 'POST',
-        url: '/invitations/redeem',
+        url: '/api/invitations/redeem',
         payload: { token: s.token, pin: PIN },
       });
       expect(good.statusCode).toBe(200);
@@ -159,7 +159,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
       // Erst einlösen (Einmal-Link): danach ist der Token verbraucht.
       const first = await app.inject({
         method: 'POST',
-        url: '/invitations/redeem',
+        url: '/api/invitations/redeem',
         payload: { token: valid.token, pin: PIN },
       });
       expect(first.statusCode).toBe(200);
@@ -167,19 +167,19 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
       // Zweites Einlösen desselben Tokens → generisch abgelehnt.
       const used = await app.inject({
         method: 'POST',
-        url: '/invitations/redeem',
+        url: '/api/invitations/redeem',
         payload: { token: valid.token, pin: PIN },
       });
       // Unbekannter Token → generisch abgelehnt.
       const unknown = await app.inject({
         method: 'POST',
-        url: '/invitations/redeem',
+        url: '/api/invitations/redeem',
         payload: { token: freshToken(), pin: PIN },
       });
       // Abgelaufene Einladung (injizierte Uhr) → generisch abgelehnt.
       const expiredRes = await app.inject({
         method: 'POST',
-        url: '/invitations/redeem',
+        url: '/api/invitations/redeem',
         payload: { token: expired.token, pin: PIN },
       });
 
@@ -204,7 +204,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
     try {
       const redeemed = await app.inject({
         method: 'POST',
-        url: '/invitations/redeem',
+        url: '/api/invitations/redeem',
         payload: { token: s.token, pin: PIN },
       });
       expect(redeemed.statusCode).toBe(200);
@@ -212,7 +212,7 @@ describe('POST /invitations/redeem — public, token in the body, no session', (
 
       const login = await app.inject({
         method: 'POST',
-        url: '/auth/login',
+        url: '/api/auth/login',
         payload: { device_token: json.device_token, user_id: json.user_id, pin: PIN },
       });
       expect(login.statusCode).toBe(200);

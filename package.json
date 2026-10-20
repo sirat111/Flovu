@@ -10,7 +10,7 @@
     "test": "vitest run --project unit --project web-staff",
     "test:coverage": "vitest run --project unit --coverage",
     "test:db": "vitest run --project db",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/web-staff/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit",
     "lint": "eslint .",
     "depcruise": "depcruise apps packages tools/osm-streets --config .dependency-cruiser.cjs --exclude __fixtures__",
     "format": "prettier --write .",
@@ -21,10 +21,16 @@
     "db:reset": "docker compose down -v && docker compose up -d --wait",
     "db:generate": "cd packages/db && node --env-file=../../.env ../../node_modules/drizzle-kit/bin.cjs generate",
     "db:migrate": "cd packages/db && node --env-file=../../.env ../../node_modules/drizzle-kit/bin.cjs migrate",
-    "demo": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo.ts"
+    "demo": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/demo/demo.ts",
+    "seed": "node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/seed/seed.ts",
+    "serve": "pnpm --filter @fluvo/web-staff build && node --env-file=.env --import ./apps/api/demo/enable-ts.mjs apps/api/src/server.ts",
+    "serve:e2e": "pnpm seed && pnpm serve",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
     "@fluvo/core": "workspace:*",
+    "@playwright/test": "^1.64.1",
     "@types/node": "^24.13.6",
     "@vitejs/plugin-react": "^5.2.0",
     "@vitest/coverage-v8": "^5.0.3",

@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Ende-zu-Ende-Tests laufen in Node, ihre `page.evaluate`-Rueckrufe aber im Browser: deshalb
+    // DOM-Typen zusaetzlich zu den Node-Typen.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["**/*.ts"]
+}

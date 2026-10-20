@@ -28,7 +28,7 @@ describe('POST /auth/logout — ends the session', () => {
     try {
       const out = await app.inject({
         method: 'POST',
-        url: '/auth/logout',
+        url: '/api/auth/logout',
         headers: { cookie: session.cookie },
       });
       expect(out.statusCode).toBe(204);
@@ -41,7 +41,7 @@ describe('POST /auth/logout — ends the session', () => {
       // Die Sitzung ist danach ungueltig: eine geschuetzte Anfrage mit demselben Cookie → 401.
       const after = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: session.cookie },
         payload: {},
       });
@@ -56,7 +56,7 @@ describe('POST /auth/logout — ends the session', () => {
   it('logout without a cookie: 401 and the cookie is cleared anyway', async () => {
     const app = buildApp();
     try {
-      const res = await app.inject({ method: 'POST', url: '/auth/logout' });
+      const res = await app.inject({ method: 'POST', url: '/api/auth/logout' });
       expect(res.statusCode).toBe(401);
       const cleared = setCookieString(res.headers['set-cookie']);
       expect(cleared).toContain('fluvo_session=');
@@ -72,13 +72,13 @@ describe('POST /auth/logout — ends the session', () => {
     try {
       const first = await app.inject({
         method: 'POST',
-        url: '/auth/logout',
+        url: '/api/auth/logout',
         headers: { cookie: session.cookie },
       });
       expect(first.statusCode).toBe(204);
       const second = await app.inject({
         method: 'POST',
-        url: '/auth/logout',
+        url: '/api/auth/logout',
         headers: { cookie: session.cookie },
       });
       expect(second.statusCode).toBe(401);

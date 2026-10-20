@@ -36,7 +36,7 @@ describe('POST /devices — owner session only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/devices',
+        url: '/api/devices',
         headers: { cookie: owner.cookie },
         payload: { kind: 'annahme_tablet', label: 'Tresen-Tablet (erfunden)' },
       });
@@ -55,7 +55,7 @@ describe('POST /devices — owner session only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/devices',
+        url: '/api/devices',
         headers: { 'x-operator-key': OPERATOR_KEY },
         payload: { kind: 'annahme_tablet', label: 'Tresen-Tablet (erfunden)' },
       });
@@ -70,7 +70,7 @@ describe('POST /devices — owner session only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/devices',
+        url: '/api/devices',
         payload: { kind: 'annahme_tablet' },
       });
       expect(res.statusCode).toBe(401);
@@ -86,7 +86,7 @@ describe('POST /devices — owner session only', () => {
     try {
       const asAnnahme = await app.inject({
         method: 'POST',
-        url: '/devices',
+        url: '/api/devices',
         headers: { cookie: annahme.cookie },
         payload: { kind: 'annahme_tablet' },
       });
@@ -94,7 +94,7 @@ describe('POST /devices — owner session only', () => {
 
       const asOwner = await app.inject({
         method: 'POST',
-        url: '/devices',
+        url: '/api/devices',
         headers: { cookie: owner.cookie },
         payload: { kind: 'annahme_tablet' },
       });
@@ -110,7 +110,7 @@ describe('POST /devices — owner session only', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/devices',
+        url: '/api/devices',
         headers: { cookie: owner.cookie },
         payload: { kind: 'annahme_tablet', tenant_id: owner.tenantId },
       });

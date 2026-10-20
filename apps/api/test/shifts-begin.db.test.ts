@@ -37,7 +37,7 @@ describe.skip('POST /shifts — beginShift behind the session', () => {
       ]) {
         const res = await app.inject({
           method: 'POST',
-          url: '/shifts',
+          url: '/api/shifts',
           headers: { cookie: session.cookie },
           payload: extra,
         });
@@ -55,7 +55,7 @@ describe.skip('POST /shifts — beginShift behind the session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/shifts',
+        url: '/api/shifts',
         headers: { cookie: session.cookie },
         payload: {},
       });

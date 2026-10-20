@@ -47,7 +47,7 @@ describe.skip('POST /orders/:id/collect — recordCollection behind the session'
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderId}/collect`,
+        url: `/api/orders/${orderId}/collect`,
         headers: { cookie: session.cookie },
         payload: {
           shift_id: shiftId,
@@ -74,7 +74,7 @@ describe.skip('POST /orders/:id/collect — recordCollection behind the session'
       // Positivkontrolle: A kassiert die EIGENE Bestellung.
       const own = await app.inject({
         method: 'POST',
-        url: `/orders/${orderA}/collect`,
+        url: `/api/orders/${orderA}/collect`,
         headers: { cookie: sessionA.cookie },
         payload: { shift_id: shiftA, cash_cents: 500, voucher_cents: 0 },
       });
@@ -82,7 +82,7 @@ describe.skip('POST /orders/:id/collect — recordCollection behind the session'
 
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderB}/collect`,
+        url: `/api/orders/${orderB}/collect`,
         headers: { cookie: sessionA.cookie },
         payload: { shift_id: randomUUID(), cash_cents: 500, voucher_cents: 0 },
       });
@@ -100,7 +100,7 @@ describe.skip('POST /orders/:id/collect — recordCollection behind the session'
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderId}/collect`,
+        url: `/api/orders/${orderId}/collect`,
         headers: { cookie: session.cookie },
         payload: { shift_id: shiftId, cash_cents: 500, voucher_cents: 0 },
       });

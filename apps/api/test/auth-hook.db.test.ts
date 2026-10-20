@@ -22,7 +22,7 @@ describe('auth preHandler hook — session is required and set server-side', () 
   it('rejects a protected route without a cookie as 401', async () => {
     const app = buildApp();
     try {
-      const res = await app.inject({ method: 'POST', url: '/orders', payload: {} });
+      const res = await app.inject({ method: 'POST', url: '/api/orders', payload: {} });
       expect(res.statusCode).toBe(401);
     } finally {
       await app.close();
@@ -34,7 +34,7 @@ describe('auth preHandler hook — session is required and set server-side', () 
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: unknownSessionCookie() },
         payload: {},
       });
@@ -50,7 +50,7 @@ describe('auth preHandler hook — session is required and set server-side', () 
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: session.cookie },
         payload: {},
       });
@@ -66,7 +66,7 @@ describe('auth preHandler hook — session is required and set server-side', () 
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: session.cookie },
         payload: {},
       });
@@ -84,7 +84,7 @@ describe('auth preHandler hook — session is required and set server-side', () 
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: session.cookie },
         payload: {},
       });
@@ -100,7 +100,7 @@ describe('auth preHandler hook — session is required and set server-side', () 
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: session.cookie },
         payload: {},
       });
@@ -116,7 +116,7 @@ describe('auth preHandler hook — session is required and set server-side', () 
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/orders',
+        url: '/api/orders',
         headers: { cookie: session.cookie },
         payload: {},
       });

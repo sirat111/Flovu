@@ -32,7 +32,7 @@ describe.skip('POST /shifts/:id/settle — settleShift behind the session', () =
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/shifts/${shiftId}/settle`,
+        url: `/api/shifts/${shiftId}/settle`,
         headers: { cookie: session.cookie },
         payload: { reported_cash_cents: 0, reported_by: session.userId, actor: session.actor },
       });
@@ -49,7 +49,7 @@ describe.skip('POST /shifts/:id/settle — settleShift behind the session', () =
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/shifts/${shiftId}/settle`,
+        url: `/api/shifts/${shiftId}/settle`,
         headers: { cookie: session.cookie },
         payload: { reported_cash_cents: 0 },
       });
@@ -78,7 +78,7 @@ describe.skip('POST /shifts/:id/settle — settleShift behind the session', () =
       // Positivkontrolle: A schliesst die EIGENE Schicht ab.
       const own = await app.inject({
         method: 'POST',
-        url: `/shifts/${shiftA}/settle`,
+        url: `/api/shifts/${shiftA}/settle`,
         headers: { cookie: sessionA.cookie },
         payload: { reported_cash_cents: 0 },
       });
@@ -88,7 +88,7 @@ describe.skip('POST /shifts/:id/settle — settleShift behind the session', () =
       for (const id of [shiftB, randomUUID()]) {
         const res = await app.inject({
           method: 'POST',
-          url: `/shifts/${id}/settle`,
+          url: `/api/shifts/${id}/settle`,
           headers: { cookie: sessionA.cookie },
           payload: { reported_cash_cents: 0 },
         });

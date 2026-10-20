@@ -98,6 +98,18 @@ describe('vite build output', () => {
     }
   });
 
+  // AP-062 S4 / ADR 0035 D6: Die CSP traegt kein `style-src 'unsafe-inline'`. Darum darf die gebaute
+  // index.html weder ein <style>-Element noch `style=`-Attribute enthalten — sonst blockte der Browser
+  // sie und die Oberflaeche braeche. Stylesheets kommen ausschliesslich als verlinkte CSS-Dateien.
+  it('index.html enthaelt kein <style>-Element und keine style=-Attribute', () => {
+    const indexFile = files.find((f) => f.endsWith('index.html'));
+    expect(indexFile, 'index.html fehlt im Build').toBeDefined();
+    if (indexFile === undefined) throw new Error('index.html fehlt im Build');
+    const html = readFileSync(indexFile, 'utf8');
+    expect(/<style\b/i.test(html), 'Inline-<style> im HTML gefunden').toBe(false);
+    expect(/\sstyle\s*=/i.test(html), 'style=-Attribut im HTML gefunden').toBe(false);
+  });
+
   it('keine Datei im Build verweist auf Google Fonts', () => {
     // Ohne Textdateien liefe die Schleife leer und der Test waere grundlos gruen.
     expect(textContents.length).toBeGreaterThan(0);
