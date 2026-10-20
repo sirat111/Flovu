@@ -45,9 +45,18 @@ if (/\bgit\b[^|;&]*\bcommit\b/i.test(cmd) && !findings.length) {
     if (/(^|\/)\.env(\.(?!example$)[\w.-]+)?$/.test(n)) findings.push(`${n} ist zum Commit vorgemerkt. .env-Dateien gehören nicht ins Repo.`);
     if (/\.(wav|mp3|ogg|m4a|flac|webm)$/i.test(n)) findings.push(`${n}: Audiodateien gehören nicht ins Repo (kein Audio speichern).`);
   }
-  const diff = spawnSync('git', ['diff', '--cached', '-U0', '--', '.', ':(exclude).claude'], { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).stdout || '';
-  const added = diff.split(/\r?\n/).filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
-  for (const name of findSecrets(added)) findings.push(`${name} in den vorgemerkten Änderungen erkannt. Entfernen, Schlüssel beim Anbieter erneuern.`);
+  // `commit -a` nimmt auch nicht vorgemerkte Änderungen getrackter Dateien mit.
+  const all = /\bcommit\b[^|;&]*\s(?:--all\b|-(?!-)[a-zA-Z]*a)/.test(cmd);
+  for (const args of all ? [['--cached'], []] : [['--cached']]) {
+    const result = spawnSync('git', ['diff', ...args, '-U0'], { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    // Ohne lesbaren Diff kein Urteil — lieber blockieren als ungeprüft durchlassen.
+    if (result.error || result.status !== 0) {
+      findings.push(`Die Änderungen ließen sich nicht auf Geheimnisse prüfen (git diff ${args.join(' ')}: ${result.error?.message || 'Exit ' + result.status}).`);
+      continue;
+    }
+    const added = result.stdout.split(/\r?\n/).filter((l) => l.startsWith('+') && !l.startsWith('+++')).join('\n');
+    for (const name of findSecrets(added)) findings.push(`${name} in den Änderungen für diesen Commit erkannt. Entfernen, Schlüssel beim Anbieter erneuern.`);
+  }
 }
 
 if (findings.length) reject('Befehl blockiert', findings);

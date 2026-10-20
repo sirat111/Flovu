@@ -10,9 +10,14 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
-          // tools/osm-streets: die reine OSM-Umwandlung des Werkzeugs (AP-034); der Rest von tools/ hat
-          // keine Tests.
-          include: ['{apps,packages}/**/*.test.ts', 'tools/osm-streets/**/*.test.ts'],
+          // tools/osm-streets: die reine OSM-Umwandlung des Werkzeugs. tools/process-traces und die
+          // Wächter-Hooks sind Node-Skripte ohne Build, ihre Tests deshalb .mjs.
+          include: [
+            '{apps,packages}/**/*.test.ts',
+            'tools/osm-streets/**/*.test.ts',
+            'tools/process-traces/**/*.test.mjs',
+            '.claude/hooks/test/**/*.test.mjs',
+          ],
           exclude: ['**/*.db.test.ts', '**/node_modules/**', '**/dist/**', '**/__fixtures__/**'],
         },
       },
