@@ -18,7 +18,13 @@ test.describe('fluvo Betriebsschale', () => {
   }) => {
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+      if (msg.type() !== 'error') return;
+      // Beim Laden ohne Sitzung prueft die PWA GET /api/session und bekommt 401 (Anmeldeweg, ADR 0037).
+      // Chromium protokolliert fehlgeschlagene Ressourcen als Konsolenfehler — das ist der erwartete
+      // Anmeldeweg, kein App-Fehler. Eng auf genau diese Ressource begrenzt (Review).
+      const fromSession = msg.location().url.includes('/api/session');
+      if (fromSession && /401 \(Unauthorized\)/.test(msg.text())) return;
+      consoleErrors.push(msg.text());
     });
     // CSP-Verstoesse im Browser sammeln (securitypolicyviolation-Ereignisse).
     await page.addInitScript(() => {
