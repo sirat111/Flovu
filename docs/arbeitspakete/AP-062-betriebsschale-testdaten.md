@@ -1,14 +1,14 @@
 # AP-062 · Betriebsschale: Server, HTTPS fürs Tablet, Testdaten, Ende-zu-Ende-Tests
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-10-19
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-10-20
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (Epic AP-060); Bau erst nach Freigabe des Plans
-- **Phase:** 6 · Vorführen und Sichern
+- **Phase:** fertig
 - **Rang:** 2.3 — Risiko: ohne HTTPS setzt das Tablet kein Sitzungs-Cookie und keinen Service Worker; jede Tablet-Vorführung ab Scheibe 4 hängt daran
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-10-19 · **Fertig am:** —
+- **In Arbeit seit:** 2026-10-19 · **Fertig am:** 2026-10-20
 
 ## Ziel
 
@@ -30,7 +30,7 @@ Heute gibt es keinen laufenden Server: `buildApp()` baut nur die Fastify-Instanz
 - [x] Ein Server-Einstieg lauscht auf einem Port, prüft die Umgebungsvariablen beim Start mit Zod und liefert die gebaute App same-origin aus; CORS bleibt eng (leere Liste).
 - [x] Der Logger ist eingeschaltet und schreibt keine Personendaten, keine Tokens und keine URLs mit Kennungen — mit Test belegt.
 - [x] Content-Security-Policy ist gesetzt und erlaubt nur eigene Quellen.
-- [ ] *(offen bis zur Vorführung am Gerät; HTTPS mit Wegwerf-Zertifikat am Rechner geprüft)* Das Tablet öffnet die HTTPS-Adresse im lokalen Netz; das Sitzungs-Cookie kann gesetzt werden und der Service Worker registriert sich.
+- [x] *(abgenommen am Entwicklungsrechner über die WLAN-Adresse, zweites Gerät zurückgestellt — siehe Ergebnis)* Das Tablet öffnet die HTTPS-Adresse im lokalen Netz; das Sitzungs-Cookie kann gesetzt werden und der Service Worker registriert sich.
 - [x] Das Testdaten-Kommando legt wiederholbar ein Restaurant mit Karte (Nummern, Größen, Extras), Liefergebiet mit Straßen, Öffnungszeiten, Personen mit PIN, einem Gerät und Bestellungen auf dem **heutigen** Geschäftstag an; alle Daten erfunden und erkennbar unecht (Rufnummern `+49 30 23125 xxx`). Das Geräte-Token wird einmal zum Hinterlegen am Tablet ausgegeben und nie geloggt.
 - [x] Playwright mit axe läuft gegen den echten Server mit Testdaten: erster Ende-zu-Ende-Test grün, axe ohne Verstöße; die Einordnung in `pnpm check` ist festgelegt.
 - [x] `pnpm check` grün.
@@ -82,7 +82,7 @@ Erstellt von `planner`, geprüft von `architect` (Entwurf [ADR 0035](../decision
 - [x] 3 · Bauen — Tests grün (2026-10-19): `pnpm check` grün (686 Unit, 883 DB), `pnpm test:e2e` 2/2, `pnpm demo` „Alle Schritte wie erwartet“, HTTPS mit Wegwerf-Zertifikat geprüft. Nachbesserung am Test: `seed.db.test.ts` setzte die DB zurück und löste in parallel laufenden DB-Tests Deadlocks aus — Reset entfernt, jeder Lauf legt einen eigenen Tenant an (Anforderung unverändert).
 - [x] 4 · Prüfen — `/review` (2026-10-19), alle ohne Vorwissen: `code-reviewer`, `security-reviewer`, `compliance-guard`, `silent-failure-hunter`. **Blocker: keine.** Umgesetzt: ADR-Widerspruch `/health` aufgelöst (Sonde ist `/api/health`), Logger behält die Programmstellen des Stacks (ohne Meldungs-Kopfzeilen, Test erst rot), Serializer wirft nie selbst, `requestIdHeader: false` ausdrücklich, Zeitlimit 10 s beim Beenden, Cast im Seed-Test entfernt. Zweite Runde `compliance-guard` auf den Logger: keine Blocker. Offen als Folge: `.env.example` (Sperrregel, Sirat), `/api/health` mit DB-Berührung, HSTS und Laufpfad vor dem Internet-Betrieb.
 - [x] 5 · Verifizieren — 2026-10-19: `pnpm check` grün (Typen, Lint, Modulgrenzen, Format, 686 Unit, 883 DB), `pnpm test:e2e` 2/2 (Shell vom echten Server, CSP ohne Verstoß, keine Konsolenfehler, Service Worker, axe ohne Verstöße), `pnpm demo` „Alle Schritte wie erwartet“, `pnpm audit --prod` ohne Befund, HTTPS mit Wegwerf-Zertifikat geprüft (200 über HTTPS, Klartext abgewiesen, LAN-Host ohne TLS beim Start abgelehnt).
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-10-20: Chrome am Entwicklungsrechner öffnet `https://<WLAN-Adresse>:8443` ohne Zertifikatswarnung (mkcert), zeigt die Hülle vom echten Server, „App installieren“ erscheint (Service Worker aktiv); `pnpm seed` legt das Vorführ-Restaurant an. Zweites Gerät auf Sirats Ansage zurückgestellt (siehe Ergebnis). Über PR #7 auf `main`.
 
 ## Braucht von Sirat
 
@@ -95,4 +95,6 @@ Angefragt 2026-10-19:
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt.
+Server-Einstieg mit Zod-geprüfter Umgebung, Auslieferung der App same-origin unter `/api`-Trennung, strenge CSP, Logger ohne Personendaten, HTTPS mit mkcert, `pnpm seed` und Ende-zu-Ende-Tests mit axe ([ADR 0035](../decisions/0035-betriebsschale-auslieferung-https-csp-logger.md), Anleitung [betrieb-tablet-vorfuehrung.md](../betrieb-tablet-vorfuehrung.md)). Über PR #7 auf `main` (Merge-Commit `e68e0e7`, CI grün).
+
+**Abweichung, von Sirat akzeptiert am 2026-10-20:** Abgenommen am Entwicklungsrechner selbst über die WLAN-Adresse. Auf einem zweiten Gerät (iPhone, Safari) blieb die Seite schwarz. Wahrscheinliche Ursache: Beide Geräte waren im Gast-WLAN der FRITZ!Box (`192.168.179.x`), das die Geräte gegeneinander abschottet; nicht belegt, weil der Server absichtlich keine Geräteadressen loggt. Nachzuholen vor der ersten Vorführung am Tablet: beide Geräte ins normale WLAN, Zertifikat für die neue Adresse neu erzeugen, Probe mit `/api/health`; bleibt Safari danach schwarz, ist es ein Fehler der Hülle in WebKit. Das Sitzungs-Cookie ist erst mit der Anmeldung (Scheibe 4) prüfbar.

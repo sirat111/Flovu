@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-18 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-20 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -465,6 +465,18 @@ Q63 ist aus AP-061 (App-Gerüst der Annahme-App, 2026-10-19) entstanden — ein 
 
 ### Q63 · Aktualisierung der Annahme-App auf dauerhaft laufenden Tablets
 **Warum wichtig:** Die Annahme-App (`apps/web-staff`) ist eine PWA mit Service Worker (AP-061, [ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)). Ein Service Worker übernimmt eine neu ausgelieferte Fassung erst, wenn alle Fenster/Tabs der App geschlossen wurden. Auf einem Tablet, das im Betrieb dauerhaft läuft und nie geschlossen wird (Q53), bliebe sonst die alte Fassung beliebig lange aktiv — eine neue Version käme nicht an. Zu klären: Wie wird eine neue Fassung zuverlässig übernommen (z. B. `skipWaiting` mit Hinweis und Neuladen in der App, Prüfintervall), ohne eine laufende Annahme zu stören.
-**Beide Wege offen halten:** Den Update-Weg (automatisch im Hintergrund vs. sichtbarer Hinweis mit manuellem Neuladen) als bewusste Entscheidung in AP-062 treffen; der Service Worker aus AP-061 bedient vorerst nur die App-Hülle und ist nicht fest auf eine Übernahme-Strategie verdrahtet.
+**Beide Wege offen halten:** Den Update-Weg (automatisch im Hintergrund vs. sichtbarer Hinweis mit manuellem Neuladen) als bewusste Entscheidung treffen; der Service Worker aus AP-061 bedient vorerst nur die App-Hülle und ist nicht fest auf eine Übernahme-Strategie verdrahtet.
+**Ergänzung 2026-10-20 (AP-062, [ADR 0035](decisions/0035-betriebsschale-auslieferung-https-csp-logger.md)):** AP-062 (Betriebsschale) hat die Übernahme-Strategie **nicht** entschieden — die Frage ist bewusst auf **AP-066** verschoben (Jarvis-Entscheidung im Rahmen der Vorab-Freigabe, umkehrbar). Der Service Worker läuft inzwischen am echten Server (Ende-zu-Ende-Test), bedient aber weiterhin nur die App-Hülle; die Übernahme-Strategie bleibt offen.
 **Herkunft:** AP-061 ([ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)).
-**Wer:** Entwicklung, zu klären mit AP-062.
+**Wer:** Entwicklung, zu klären mit **AP-066**.
+
+---
+
+Q64 ist aus AP-062 (Betriebsschale, 2026-10-20) entstanden — ein offener Prüfpunkt, keine Entscheidung.
+
+### Q64 · HTTPS-Aufruf vom zweiten Gerät: Gast-WLAN-Abschottung oder WebKit-Fehler der Hülle?
+**Warum wichtig:** AP-062 wurde **am Entwicklungsrechner selbst** über dessen WLAN-Adresse in Chrome abgenommen (Abweichung, von Sirat am 2026-10-20 akzeptiert). Auf einem **zweiten Gerät (iPhone, Safari)** blieb die Seite **schwarz**. Wahrscheinliche Ursache: Beide Geräte hingen im **Gast-WLAN der FRITZ!Box** (`192.168.179.x`), das die Geräte gegeneinander abschottet — nicht belegt, weil der Server absichtlich keine Geräteadressen loggt (Regel 8). Solange das nicht geklärt ist, ist nicht gesichert, dass die App am realen Tablet überhaupt erreichbar ist; jede Tablet-Vorführung ab Scheibe 4 hängt daran.
+**Nachzuholen vor der ersten Vorführung am Tablet:** beide Geräte ins **normale WLAN** (nicht Gast), Zertifikat für die neue Adresse neu erzeugen (mkcert), Probe mit `/api/health`. Bleibt Safari danach schwarz, ist es ein **Fehler der Hülle in WebKit** (dann eigener Code-Punkt), nicht die WLAN-Abschottung. Das Sitzungs-Cookie ist erst mit der Anmeldung (Scheibe 4) prüfbar.
+**Beide Wege offen halten:** Server und Hülle so lassen; zuerst die WLAN-/Zertifikats-Ursache ausschließen, bevor ein WebKit-Fehler in der Hülle vermutet und behoben wird.
+**Herkunft:** AP-062 „Ergebnis“ (akzeptierte Abweichung Sirat 2026-10-20); Anleitung [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
+**Wer:** Sirat (WLAN-Umstellung, zweites Gerät, Zertifikat) / Entwicklung, **vor der ersten Tablet-Vorführung** (gemeinsam mit Q53, reales Gerät).
