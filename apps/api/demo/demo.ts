@@ -169,6 +169,26 @@ async function orderStatus(tenantId: string, orderId: string): Promise<string> {
   });
 }
 
+async function orderBusinessDate(tenantId: string, orderId: string): Promise<string> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ d: string }>(
+      sql`select business_date::text as d from orders where id = ${orderId}`,
+    );
+    const d = r.rows[0]?.d;
+    if (d === undefined) throw new Error('Geschäftstag der Bestellung nicht gefunden');
+    return d;
+  });
+}
+
+async function shiftStatus(tenantId: string, shiftId: string): Promise<string> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ status: string }>(
+      sql`select status from staff_shifts where id = ${shiftId}`,
+    );
+    return r.rows[0]?.status ?? '—';
+  });
+}
+
 async function eventActors(
   tenantId: string,
   orderId: string,
@@ -216,7 +236,7 @@ async function streetCount(migrator: Parameters<typeof seedTenant>[0]): Promise<
 
 async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0]): Promise<void> {
   heading(
-    17,
+    18,
     'Straßenvorschläge im Adressfeld (nur aus dem eigenen Liefergebiet)',
     'Beim Tippen einer Straße schlägt fluvo passende Straßen vor — aber nur aus den PLZ, in die das Restaurant liefert. Die Liste hilft nur beim Tippen; ob geliefert wird, entscheidet weiter die Zonen-Prüfung.',
   );
@@ -281,7 +301,7 @@ async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0])
   );
 }
 
-// ---------------------------------------------------------------- 18) Artikelnummer und Positionsnotiz
+// ---------------------------------------------------------------- 19) Artikelnummer und Positionsnotiz
 // Direkt über die Kern-Befehle (eine HTTP-Route kommt erst mit der Annahme-Oberfläche).
 const DEMO_OWNER_ACTOR = `user:${randomUUID()}`;
 const POSITION_NOTE = 'ohne Zwiebeln (erfunden)';
@@ -372,7 +392,7 @@ function positionsWithNote(payload: unknown): unknown {
 
 async function demoItemNumbersAndNotes(migrator: Parameters<typeof seedTenant>[0]): Promise<void> {
   heading(
-    18,
+    19,
     'Artikelnummer, Artikelsuche und Notiz an der Position',
     'Artikel bekommen eine Nummer wie auf der Speisekarte. Beim Tippen von Nummer oder Name schlägt fluvo passende Artikel vor. Eine Position kann eine kurze Notiz tragen („ohne Zwiebeln") — sie steht an der Bestellung, aber nie im Ereignis-Protokoll.',
   );
@@ -551,17 +571,18 @@ async function main(): Promise<void> {
     const createInvitation = (
       payload: Record<string, unknown>,
       headers: Record<string, string>,
-    ): Promise<Injected> => app.inject({ method: 'POST', url: '/invitations', headers, payload });
+    ): Promise<Injected> =>
+      app.inject({ method: 'POST', url: '/api/invitations', headers, payload });
     const redeem = (token: string, pin: string, label: string): Promise<Injected> =>
       app.inject({
         method: 'POST',
-        url: '/invitations/redeem',
+        url: '/api/invitations/redeem',
         payload: { token, pin, device_label: label },
       });
     const login = (deviceToken: string, userId: string, pin: string): Promise<Injected> =>
       app.inject({
         method: 'POST',
-        url: '/auth/login',
+        url: '/api/auth/login',
         payload: { device_token: deviceToken, user_id: userId, pin },
       });
     const post = (
@@ -576,10 +597,10 @@ async function main(): Promise<void> {
       'Betreiber stellt die Inhaber-Einladung aus',
       `Nur der Betreiber-Schlüssel darf die ERSTE Einladung eines Restaurants ausstellen. Gültig ${INVITATION_LIFETIME_DAYS} Tage, einmalig.`,
     );
-    await expectStatus('POST /invitations ohne Schlüssel und ohne Sitzung', 401, () =>
+    await expectStatus('POST /api/invitations ohne Schlüssel und ohne Sitzung', 401, () =>
       createInvitation({ tenant_id: a.id, purpose: 'owner_setup' }, {}),
     );
-    const invited = await expectStatus('POST /invitations mit Betreiber-Schlüssel', 201, () =>
+    const invited = await expectStatus('POST /api/invitations mit Betreiber-Schlüssel', 201, () =>
       createInvitation(
         { tenant_id: a.id, purpose: 'owner_setup', display_name: 'Inhaber (erfunden)' },
         operatorHeaders,
@@ -604,7 +625,7 @@ async function main(): Promise<void> {
       'Inhaber löst den Link ein',
       'Der Link registriert das Handy des Inhabers als Gerät und setzt seinen Code. Er meldet NICHT an.',
     );
-    const redeemed = await expectStatus('POST /invitations/redeem (Handy, Code)', 200, () =>
+    const redeemed = await expectStatus('POST /api/invitations/redeem (Handy, Code)', 200, () =>
       redeem(invitationToken, PIN_OWNER, 'Inhaber-Handy (erfunden)'),
     );
     const redeemedBody: unknown = redeemed.json();
@@ -629,12 +650,14 @@ async function main(): Promise<void> {
       'Derselbe Link ein zweites Mal — und eine abgelaufene Einladung',
       'Ein Einladungs-Link ist genau einmal und nur befristet gültig. Abgelehnt wird generisch — ohne zu verraten, ob er je existiert hat.',
     );
-    const second = await expectStatus('POST /invitations/redeem mit verbrauchtem Link', 409, () =>
-      redeem(invitationToken, PIN_OWNER, 'Fremdes Handy (erfunden)'),
+    const second = await expectStatus(
+      'POST /api/invitations/redeem mit verbrauchtem Link',
+      409,
+      () => redeem(invitationToken, PIN_OWNER, 'Fremdes Handy (erfunden)'),
     );
     check(second.body.includes('invitation_invalid'), 'Generische Ablehnung „invitation_invalid"');
     const reset = await expectStatus(
-      'POST /invitations (owner_reset) mit Betreiber-Schlüssel',
+      'POST /api/invitations (owner_reset) mit Betreiber-Schlüssel',
       201,
       () =>
         createInvitation(
@@ -645,8 +668,10 @@ async function main(): Promise<void> {
     const resetToken = requireField(reset.json(), 'token');
     clock = new Date(clock.getTime() + EXPIRY_JUMP_DAYS * DAY_MS);
     print(`   Demo-Uhr springt ${EXPIRY_JUMP_DAYS} Tage vor — die neue Einladung ist abgelaufen.`);
-    const expired = await expectStatus('POST /invitations/redeem mit abgelaufenem Link', 409, () =>
-      redeem(resetToken, PIN_OWNER, 'Inhaber-Handy (erfunden)'),
+    const expired = await expectStatus(
+      'POST /api/invitations/redeem mit abgelaufenem Link',
+      409,
+      () => redeem(resetToken, PIN_OWNER, 'Inhaber-Handy (erfunden)'),
     );
     check(
       expired.body === second.body,
@@ -659,7 +684,7 @@ async function main(): Promise<void> {
       'Inhaber meldet sich am Handy an',
       'Alltag wie beim Personal: Person + Code am registrierten Gerät. Sitzung als HttpOnly-Cookie.',
     );
-    const ownerSignedIn = await expectStatus('POST /auth/login (Inhaber, Handy)', 200, () =>
+    const ownerSignedIn = await expectStatus('POST /api/auth/login (Inhaber, Handy)', 200, () =>
       login(phoneToken, ownerId, PIN_OWNER),
     );
     const ownerPhoneCookie = sessionCookieOf(ownerSignedIn);
@@ -671,14 +696,14 @@ async function main(): Promise<void> {
       'Inhaber legt Mitarbeiter an',
       'Nur der Inhaber darf Personen anlegen — und zwar immer Annahme-Personen: eine Rolle im Body wird abgelehnt. Der PIN wird nur als Hash gespeichert und erscheint nirgends.',
     );
-    await expectStatus('POST /users mit role: owner im Body', 400, () =>
-      post('/users', ownerPhoneCookie, {
+    await expectStatus('POST /api/users mit role: owner im Body', 400, () =>
+      post('/api/users', ownerPhoneCookie, {
         role: 'owner',
         displayName: 'Zweiter Inhaber (erfunden)',
       }),
     );
-    const staffCreated = await expectStatus('POST /users (Annahme mit PIN)', 201, () =>
-      post('/users', ownerPhoneCookie, { displayName: 'Annahme (erfunden)', pin: PIN_STAFF }),
+    const staffCreated = await expectStatus('POST /api/users (Annahme mit PIN)', 201, () =>
+      post('/api/users', ownerPhoneCookie, { displayName: 'Annahme (erfunden)', pin: PIN_STAFF }),
     );
     const staffId = requireField(staffCreated.json(), 'user_id');
     check(!staffCreated.body.includes(PIN_STAFF), 'PIN steht nicht in der Antwort');
@@ -690,16 +715,16 @@ async function main(): Promise<void> {
       'Inhaber registriert das Annahme-Tablet',
       'Geräte registriert der Inhaber selbst — der Betreiber-Schlüssel öffnet /devices nicht (ADR 0026 T6).',
     );
-    await expectStatus('POST /devices mit Betreiber-Schlüssel', 401, () =>
+    await expectStatus('POST /api/devices mit Betreiber-Schlüssel', 401, () =>
       app.inject({
         method: 'POST',
-        url: '/devices',
+        url: '/api/devices',
         headers: operatorHeaders,
         payload: { kind: 'annahme_tablet' },
       }),
     );
-    const tabletRegistered = await expectStatus('POST /devices als Inhaber', 201, () =>
-      post('/devices', ownerPhoneCookie, {
+    const tabletRegistered = await expectStatus('POST /api/devices als Inhaber', 201, () =>
+      post('/api/devices', ownerPhoneCookie, {
         kind: 'annahme_tablet',
         label: 'Annahme-Tablet (erfunden)',
       }),
@@ -717,8 +742,8 @@ async function main(): Promise<void> {
       'Ohne Anmeldung bestellen',
       'Wer kein Sitzungs-Cookie hat, kommt an keine Bestellroute.',
     );
-    await expectStatus('POST /orders ohne Cookie', 401, () =>
-      app.inject({ method: 'POST', url: '/orders', payload: pickupBody(a) }),
+    await expectStatus('POST /api/orders ohne Cookie', 401, () =>
+      app.inject({ method: 'POST', url: '/api/orders', payload: pickupBody(a) }),
     );
 
     // ------------------------------------------------------------------ 8) falscher PIN, Sperre
@@ -747,8 +772,10 @@ async function main(): Promise<void> {
       'Mitarbeiter meldet sich am Tablet an',
       'Richtiger PIN am registrierten Gerät: Sitzung als HttpOnly-Cookie, Schicht wird eröffnet. Personen verwalten darf er nicht — die Rolle kommt aus der Sitzung.',
     );
-    const staffSignedIn = await expectStatus('POST /auth/login (Mitarbeiter, Tablet)', 200, () =>
-      login(tabletToken, staffId, PIN_STAFF),
+    const staffSignedIn = await expectStatus(
+      'POST /api/auth/login (Mitarbeiter, Tablet)',
+      200,
+      () => login(tabletToken, staffId, PIN_STAFF),
     );
     const staffCookie = sessionCookieOf(staffSignedIn);
     const staffSignedInBody: unknown = staffSignedIn.json();
@@ -762,8 +789,8 @@ async function main(): Promise<void> {
       'Sitzungs-Token steht NUR im Cookie, nicht im Antwort-Body',
     );
     print(`   Schicht ${short(shiftId)} eröffnet.`);
-    await expectStatus('POST /users als Mitarbeiter', 403, () =>
-      post('/users', staffCookie, { displayName: 'Kollege (erfunden)' }),
+    await expectStatus('POST /api/users als Mitarbeiter', 403, () =>
+      post('/api/users', staffCookie, { displayName: 'Kollege (erfunden)' }),
     );
 
     // ------------------------------------------------------------------ 10) Bestellung anlegen
@@ -772,8 +799,8 @@ async function main(): Promise<void> {
       'Bestellung anlegen (Abholung)',
       'Der Server stempelt den Akteur aus der Sitzung in jedes Ereignis — der Client kann ihn nicht wählen, auch keine Rolle mitschicken.',
     );
-    const created = await expectStatus('POST /orders mit Sitzung', 201, () =>
-      post('/orders', staffCookie, pickupBody(a)),
+    const created = await expectStatus('POST /api/orders mit Sitzung', 201, () =>
+      post('/api/orders', staffCookie, pickupBody(a)),
     );
     const orderId = requireField(created.json(), 'order_id');
     const actors = await eventActors(a.id, orderId);
@@ -782,28 +809,24 @@ async function main(): Promise<void> {
       `Ereignis(se) ${actors.map((e) => e.type).join(', ')} tragen actor = user:${short(staffId)}`,
     );
     const before = await orderCount(a.id);
-    await expectStatus('POST /orders mit role: owner im Body', 400, () =>
-      post('/orders', staffCookie, { ...pickupBody(a), role: 'owner' }),
+    await expectStatus('POST /api/orders mit role: owner im Body', 400, () =>
+      post('/api/orders', staffCookie, { ...pickupBody(a), role: 'owner' }),
     );
     check((await orderCount(a.id)) === before, `Bestellzahl unverändert (${before})`);
 
-    // ------------------------------------------------------------------ 11) Kassieren, Storno-Versuch
+    // ------------------------------------------------------------------ 11) Übergeben ohne Geld, Storno-Versuch
     heading(
       11,
-      'Kassieren und Storno-Versuch',
-      'Der Mitarbeiter kassiert bar; die Bestellung ist damit übergeben. Storno aus dem Endzustand darf nur der Inhaber.',
+      'Übergeben ohne Geld und Storno-Versuch',
+      'fluvo kassiert nicht (ADR 0033): Der Mitarbeiter übergibt die Bestellung, das Geld bleibt an der Kasse des Restaurants. Storno aus dem Endzustand darf nur der Inhaber.',
     );
-    await expectStatus('POST /orders/:id/collect (bar)', 200, () =>
-      post(`/orders/${orderId}/collect`, staffCookie, {
-        shift_id: shiftId,
-        cash_cents: PRICE_CENTS,
-        voucher_cents: 0,
-      }),
+    await expectStatus('POST /api/orders/:id/advance (übergeben)', 200, () =>
+      post(`/api/orders/${orderId}/advance`, staffCookie, { to: 'handed_over' }),
     );
-    const statusAfterCollect = await orderStatus(a.id, orderId);
-    check(statusAfterCollect === 'handed_over', `Bestellung steht auf „${statusAfterCollect}"`);
-    await expectStatus('POST /orders/:id/cancel als Mitarbeiter aus Endzustand', 403, () =>
-      post(`/orders/${orderId}/cancel`, staffCookie, { reason: 'reklamation' }),
+    const statusAfterHandover = await orderStatus(a.id, orderId);
+    check(statusAfterHandover === 'handed_over', `Bestellung steht auf „${statusAfterHandover}"`);
+    await expectStatus('POST /api/orders/:id/cancel als Mitarbeiter aus Endzustand', 403, () =>
+      post(`/api/orders/${orderId}/cancel`, staffCookie, { reason: 'reklamation' }),
     );
 
     // ------------------------------------------------------------------ 12) Fremdes Restaurant
@@ -826,8 +849,8 @@ async function main(): Promise<void> {
       ),
     );
     if (!orderB.ok) throw new Error(`Bestellung bei B nicht angelegt: ${orderB.error}`);
-    await expectStatus('POST /orders/:id/cancel mit Sitzung A auf Bestellung B', 404, () =>
-      post(`/orders/${orderB.order_id}/cancel`, staffCookie, { reason: 'kunde_abgesagt' }),
+    await expectStatus('POST /api/orders/:id/cancel mit Sitzung A auf Bestellung B', 404, () =>
+      post(`/api/orders/${orderB.order_id}/cancel`, staffCookie, { reason: 'kunde_abgesagt' }),
     );
     check(
       (await orderStatus(b.id, orderB.order_id)) === 'received',
@@ -840,15 +863,17 @@ async function main(): Promise<void> {
       'Inhaber meldet sich am Tablet an und storniert',
       'Ein Gerät hat genau eine Sitzung: die des Mitarbeiters endet; der Inhaber darf aus dem Endzustand stornieren.',
     );
-    const ownerTabletSignedIn = await expectStatus('POST /auth/login (Inhaber, Tablet)', 200, () =>
-      login(tabletToken, ownerId, PIN_OWNER),
+    const ownerTabletSignedIn = await expectStatus(
+      'POST /api/auth/login (Inhaber, Tablet)',
+      200,
+      () => login(tabletToken, ownerId, PIN_OWNER),
     );
     const ownerTabletCookie = sessionCookieOf(ownerTabletSignedIn);
     await expectStatus('Altes Mitarbeiter-Cookie nach dem Wechsel', 401, () =>
-      post('/orders', staffCookie, pickupBody(a)),
+      post('/api/orders', staffCookie, pickupBody(a)),
     );
-    await expectStatus('POST /orders/:id/cancel als Inhaber aus Endzustand', 200, () =>
-      post(`/orders/${orderId}/cancel`, ownerTabletCookie, { reason: 'reklamation' }),
+    await expectStatus('POST /api/orders/:id/cancel als Inhaber aus Endzustand', 200, () =>
+      post(`/api/orders/${orderId}/cancel`, ownerTabletCookie, { reason: 'reklamation' }),
     );
     const statusAfterCancel = await orderStatus(a.id, orderId);
     check(statusAfterCancel === 'cancelled', `Bestellung steht auf „${statusAfterCancel}"`);
@@ -858,37 +883,80 @@ async function main(): Promise<void> {
       `Storno-Ereignis trägt actor = user:${short(ownerId)}`,
     );
 
-    // ------------------------------------------------------------------ 14) Tablet widerrufen
+    // ------------------------------------------------------------------ 14) fluvo kassiert nicht
     heading(
       14,
+      'fluvo kassiert nicht: Kassier-Wege stillgelegt, Tagesabschluss ohne Geld',
+      'Seit ADR 0033 bleibt das Geld an der Kasse des Restaurants. Kassieren, Schicht- und Mitarbeiter-Abschluss gibt es über HTTP nicht mehr. Der Tag schließt, sobald keine fällige Bestellung mehr offen ist — auch wenn die Schicht des Mitarbeiters nie abgeschlossen wurde.',
+    );
+    const retiredRoutes: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+      [
+        'POST /api/orders/:id/collect',
+        `/api/orders/${orderId}/collect`,
+        { shift_id: shiftId, cash_cents: PRICE_CENTS, voucher_cents: 0 },
+      ],
+      ['POST /api/shifts', '/api/shifts', {}],
+      ['POST /api/shifts/:id/settle', `/api/shifts/${shiftId}/settle`, {}],
+      ['POST /api/settlements/:id/confirm', `/api/settlements/${randomUUID()}/confirm`, {}],
+    ];
+    for (const [label, url, payload] of retiredRoutes) {
+      await expectStatus(`${label} (stillgelegt)`, 404, () => post(url, ownerPhoneCookie, payload));
+    }
+    const dueOrder = await expectStatus('POST /api/orders (Inhaber, Abholung)', 201, () =>
+      post('/api/orders', ownerPhoneCookie, pickupBody(a)),
+    );
+    const dueOrderId = requireField(dueOrder.json(), 'order_id');
+    const businessDate = await orderBusinessDate(a.id, dueOrderId);
+    const blocked = await expectStatus(
+      'POST /api/business-days/close, eine Bestellung ist noch offen',
+      409,
+      () => post('/api/business-days/close', ownerPhoneCookie, { business_date: businessDate }),
+    );
+    check(blocked.body.includes(dueOrderId), 'Ablehnung nennt die offene Bestellung (nur ihre ID)');
+    await expectStatus('POST /api/orders/:id/advance (übergeben, ohne Geld)', 200, () =>
+      post(`/api/orders/${dueOrderId}/advance`, ownerPhoneCookie, { to: 'handed_over' }),
+    );
+    await expectStatus('POST /api/business-days/close, nichts Fälliges mehr offen', 200, () =>
+      post('/api/business-days/close', ownerPhoneCookie, { business_date: businessDate }),
+    );
+    check(
+      (await shiftStatus(a.id, shiftId)) === 'open',
+      `Schicht ${short(shiftId)} des Mitarbeiters ist nie abgeschlossen worden — der Tag ist trotzdem zu`,
+    );
+
+    // ------------------------------------------------------------------ 15) Tablet widerrufen
+    heading(
+      15,
       'Inhaber widerruft das Tablet',
       'Ein widerrufenes Gerät ist sofort wertlos: die laufende Sitzung dort endet, neue Anmeldung scheitert.',
     );
-    await expectStatus('POST /devices/:id/revoke als Inhaber (vom Handy)', 200, () =>
-      post(`/devices/${tabletId}/revoke`, ownerPhoneCookie, {}),
+    await expectStatus('POST /api/devices/:id/revoke als Inhaber (vom Handy)', 200, () =>
+      post(`/api/devices/${tabletId}/revoke`, ownerPhoneCookie, {}),
     );
     await expectStatus('Alte Sitzung am Tablet', 401, () =>
-      post('/orders', ownerTabletCookie, pickupBody(a)),
+      post('/api/orders', ownerTabletCookie, pickupBody(a)),
     );
-    await expectStatus('POST /auth/login am widerrufenen Tablet', 401, () =>
+    await expectStatus('POST /api/auth/login am widerrufenen Tablet', 401, () =>
       login(tabletToken, staffId, PIN_STAFF),
     );
 
-    // ------------------------------------------------------------------ 15) Inhaber unantastbar
+    // ------------------------------------------------------------------ 16) Inhaber unantastbar
     heading(
-      15,
+      16,
       'Der Inhaber kann sich nicht aussperren — und es gibt keinen zweiten',
       'Genau ein Inhaber je Restaurant: nie deaktivierbar, Code nur per Betreiber-Einladung. Eine zweite Erst-Einladung wird abgelehnt.',
     );
-    const lastOwner = await expectStatus('POST /users/:id/deactivate (sich selbst)', 409, () =>
-      post(`/users/${ownerId}/deactivate`, ownerPhoneCookie, {}),
+    const lastOwner = await expectStatus('POST /api/users/:id/deactivate (sich selbst)', 409, () =>
+      post(`/api/users/${ownerId}/deactivate`, ownerPhoneCookie, {}),
     );
     check(lastOwner.body.includes('last_owner'), 'Grund „last_owner"');
-    await expectStatus('POST /users/:id/pin (eigener Inhaber-Code über die Verwaltung)', 403, () =>
-      post(`/users/${ownerId}/pin`, ownerPhoneCookie, { pin: '9999' }),
+    await expectStatus(
+      'POST /api/users/:id/pin (eigener Inhaber-Code über die Verwaltung)',
+      403,
+      () => post(`/api/users/${ownerId}/pin`, ownerPhoneCookie, { pin: '9999' }),
     );
     const secondSetup = await expectStatus(
-      'POST /invitations (owner_setup ohne user_id, Inhaber existiert)',
+      'POST /api/invitations (owner_setup ohne user_id, Inhaber existiert)',
       409,
       () =>
         createInvitation(
@@ -899,17 +967,21 @@ async function main(): Promise<void> {
     check(secondSetup.body.includes('owner_exists'), 'Grund „owner_exists"');
     check(!secondSetup.body.includes('token'), 'Kein Token in der Ablehnung');
 
-    // ------------------------------------------------------------------ 16) Abmelden
+    // ------------------------------------------------------------------ 17) Abmelden
     heading(
-      16,
+      17,
       'Abmelden',
       'Nach dem Abmelden ist das Cookie wertlos — auch wenn es jemand kopiert hat.',
     );
-    await expectStatus('POST /auth/logout', 204, () =>
-      app.inject({ method: 'POST', url: '/auth/logout', headers: { cookie: ownerPhoneCookie } }),
+    await expectStatus('POST /api/auth/logout', 204, () =>
+      app.inject({
+        method: 'POST',
+        url: '/api/auth/logout',
+        headers: { cookie: ownerPhoneCookie },
+      }),
     );
-    await expectStatus('POST /orders mit altem Inhaber-Cookie', 401, () =>
-      post('/orders', ownerPhoneCookie, pickupBody(a)),
+    await expectStatus('POST /api/orders mit altem Inhaber-Cookie', 401, () =>
+      post('/api/orders', ownerPhoneCookie, pickupBody(a)),
     );
 
     await demoStreetSuggestions(migrator);

@@ -48,7 +48,7 @@ fiscal_transactions.status:  pending → signed
 
 ## Stand im Code (AP-024, ADR 0023, 2026-10-12)
 
-- Kassenfakten sind **append-only Zeilen**: `order_collections` (Kassiervorgang bar/Gutschein), `cash_settlements` (Abschluss je Schicht) + getrennter `cash_settlement_confirmations`-Fakt (gemeldet → bestätigt), `business_day_closings`. `fluvo_app` nur `SELECT, INSERT`.
+- Kassenfakten sind **append-only Zeilen**: `order_collections` (Kassiervorgang bar/Gutschein), `cash_settlements` (Abschluss je Schicht) + getrennter `cash_settlement_confirmations`-Fakt (gemeldet → bestätigt), `business_day_closings`. `fluvo_app` nur `SELECT, INSERT`. **Im Piloten ruhen die HTTP-Wege dazu** (ADR 0033, AP-040, Commit 6cadb9f): `recordCollection`/`beginShift`/`settleShift`/`confirmSettlement` sind nicht mehr über HTTP erreichbar; **Tabellen, Migrationen und append-only bleiben unverändert**, und `closeBusinessDay` ist geldfrei (nur noch das Tor „keine an diesem `business_date` fällige Bestellung offen").
 - **Zahlungsstand nie als Parameter vom Aufrufer:** `cancelOrder`/`amendOrder` leiten „bezahlt?" serverseitig aus dem persistierten Kassen-Fakt ab (`payment_recorded` ist aus den Eingaben entfernt).
 - **Soll rechnet der Server** aus den Kassen-Fakten der Schicht (deterministisch, Regel 5) — der gemeldete Betrag wird nie zum Soll.
 - **Advisory-Lock** (`pg_advisory_xact_lock`) je (Tenant, Geschäftstag) beim Tagesabschluss und im Endzustands-Storno gegen das Rennen Storno ↔ Abschluss.

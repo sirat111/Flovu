@@ -11,12 +11,13 @@ import {
   seedTenant,
 } from '@fluvo/db/testing';
 
-// Kern-Befehl `closeBusinessDay(tx, input, deps)` — der Inhaber schliesst den
-// Geschaeftstag (FA-16-T25/T27/T32, K3-T23, ADR 0023 Punkt 5/6). Nur moeglich, wenn (1) keine an diesem
-// `business_date` faellige Bestellung mehr in `received` steht UND (2) alle Mitarbeiter-Abschluesse des
-// Tages bestaetigt sind; sonst `day_not_closable` mit den drei offenen Listen (nie stumm). Erfolg
-// schreibt `business_day_closings` + Ereignis `business_day.closed` (order_id null,
-// Payload { business_date, closing_id }). Wiederholung → `changed:false`.
+// Kern-Befehl `closeBusinessDay(tx, input, deps)` — der Inhaber schliesst den Geschaeftstag
+// (FA-16-T25/T27, K3-T23, ADR 0023 Punkt 5/6). Seit ADR 0033 (fluvo kassiert vorerst nicht) prueft der
+// Abschluss nur noch DAS EINE TOR: keine an diesem `business_date` faellige Bestellung mehr in `received`;
+// sonst `day_not_closable` mit `open_due_orders` (nie stumm, FA-16). Die frueheren Bedingungen zu Schicht
+// und Mitarbeiter-Abschluss sind entfallen — eine offene Schicht oder ein gemeldeter, aber unbestaetigter
+// Abschluss blockieren NICHT mehr. Erfolg schreibt `business_day_closings` + Ereignis `business_day.closed`
+// (order_id null, Payload { business_date, closing_id }). Wiederholung → `changed:false`.
 
 const FIXED_NOW = new Date('2026-10-09T09:00:00.000Z');
 const deps = fixedDeps(FIXED_NOW);
@@ -25,7 +26,7 @@ const OWNER = `user:${OWNER_UUID}`;
 const ANNAHME = 'user:0a11ce00-0000-4000-8000-000000000602';
 const DAY = '2026-10-08';
 
-describe('closeBusinessDay — owner closes the day only when nothing due is open and all settled', () => {
+describe('closeBusinessDay — owner closes the day only when nothing due is open (ADR 0033: just the gate)', () => {
   let migrator: DbClient;
 
   beforeAll(async () => {
@@ -132,6 +133,8 @@ describe('closeBusinessDay — owner closes the day only when nothing due is ope
     expect(result.error).toBe('day_not_closable');
     if (result.error !== 'day_not_closable') return;
     expect(result.open_due_orders).toContain(orderId);
+    // ADR 0033: Das Ergebnis traegt nur noch das eine Tor, keine Schicht-/Abschluss-Listen mehr.
+    expect(Object.keys(result).sort()).toEqual(['error', 'ok', 'open_due_orders']);
   });
 
   it('FA-16-T26/K3-T11: a preorder due TOMORROW does not block today', async () => {
@@ -148,9 +151,9 @@ describe('closeBusinessDay — owner closes the day only when nothing due is ope
     expect(result).toMatchObject({ ok: true, business_date: DAY, changed: true });
   });
 
-  it('FA-16-T32/K3-T23: an unsettled shift blocks the close (unsettled_shifts)', async () => {
+  it('ADR 0033: an open shift does NOT block the close — the day closes (ok:true, closing_id)', async () => {
     const tenant = await seedTenant(migrator);
-    const shiftId = await seedOpenShift(tenant.id, DAY);
+    await seedOpenShift(tenant.id, DAY);
     const result = await withTenant(tenant.id, (tx) =>
       closeBusinessDay(
         tx,
@@ -158,15 +161,16 @@ describe('closeBusinessDay — owner closes the day only when nothing due is ope
         deps,
       ),
     );
-    expect(result.ok).toBe(false);
-    if (result.ok || result.error !== 'day_not_closable') return;
-    expect(result.unsettled_shifts).toContain(shiftId);
+    expect(result).toMatchObject({ ok: true, business_date: DAY, changed: true });
+    if (!result.ok) return;
+    expect(typeof result.closing_id).toBe('string');
+    expect(await closingRows(tenant.id, DAY)).toBe(1);
   });
 
-  it('FA-16-T32/K3-T23: a settled-but-unconfirmed settlement blocks the close (unconfirmed_settlements)', async () => {
+  it('ADR 0033: a settled-but-unconfirmed settlement does NOT block the close — the day closes (ok:true, closing_id)', async () => {
     const tenant = await seedTenant(migrator);
     const shiftId = await seedOpenShift(tenant.id, DAY);
-    const settlementId = await seedSettlement(tenant.id, shiftId);
+    await seedSettlement(tenant.id, shiftId);
     const result = await withTenant(tenant.id, (tx) =>
       closeBusinessDay(
         tx,
@@ -174,9 +178,10 @@ describe('closeBusinessDay — owner closes the day only when nothing due is ope
         deps,
       ),
     );
-    expect(result.ok).toBe(false);
-    if (result.ok || result.error !== 'day_not_closable') return;
-    expect(result.unconfirmed_settlements).toContain(settlementId);
+    expect(result).toMatchObject({ ok: true, business_date: DAY, changed: true });
+    if (!result.ok) return;
+    expect(typeof result.closing_id).toBe('string');
+    expect(await closingRows(tenant.id, DAY)).toBe(1);
   });
 
   it('FA-16-T25: after the due order is ended, the day closes -> business_day_closings + business_day.closed (order_id null)', async () => {
@@ -233,10 +238,12 @@ describe('closeBusinessDay — owner closes the day only when nothing due is ope
   it("two-tenant: B's open due order and unsettled shift never block A's close (tenant-scoped lock)", async () => {
     const tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
     const tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
-    // B haeuft Blocker auf demselben Geschaeftstag an: offene faellige Bestellung + offene Schicht.
+    // Seit ADR 0033 ist nur noch EIN Tor offen: keine offene faellige Bestellung. B haelt auf demselben
+    // Geschaeftstag eine offene faellige Bestellung (das Tor) und zusaetzlich eine offene Schicht (die nach
+    // ADR 0033 ohnehin nicht mehr blockiert) — beides darf A's Abschluss nie beruehren.
     await seedOrder(tenantB.id, DAY, 'received');
     await seedOpenShift(tenantB.id, DAY);
-    // A hat an DAY nichts Offenes → A schliesst, ungeachtet B's Blocker (RLS + tenant-scoped Lock-Key).
+    // A hat an DAY nichts Faelliges offen → A schliesst, ungeachtet B's Bestellung (RLS + tenant-scoped Lock-Key).
     const result = await withTenant(tenantA.id, (tx) =>
       closeBusinessDay(
         tx,

@@ -12,7 +12,10 @@ import { seedSignedInSession } from './helpers/auth-fixture.js';
 // KEIN FA-19-T2: beginShift schreibt KEIN `order_events`-Ereignis (shift.ts) — stattdessen wird geprueft,
 // dass die Schicht der Sitzungs-Person zugeordnet ist.
 
-describe('POST /shifts — beginShift behind the session', () => {
+// Route stillgelegt nach ADR 0033: fluvo kassiert im Piloten nicht. Der Kern-Befehl
+// beginShift bleibt durch packages/core/test/begin-shift.db.test.ts gedeckt. Reaktivierung = Route in
+// apps/api/src/app.ts wieder registrieren und das `.skip` hier entfernen.
+describe.skip('POST /shifts — beginShift behind the session', () => {
   let migrator: DbClient;
 
   beforeAll(async () => {
@@ -34,7 +37,7 @@ describe('POST /shifts — beginShift behind the session', () => {
       ]) {
         const res = await app.inject({
           method: 'POST',
-          url: '/shifts',
+          url: '/api/shifts',
           headers: { cookie: session.cookie },
           payload: extra,
         });
@@ -52,7 +55,7 @@ describe('POST /shifts — beginShift behind the session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: '/shifts',
+        url: '/api/shifts',
         headers: { cookie: session.cookie },
         payload: {},
       });

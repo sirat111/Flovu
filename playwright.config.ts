@@ -1,0 +1,37 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// AP-062 S8 / ADR 0035 D8: Playwright gegen den echten Server ohne TLS auf 127.0.0.1 (Chromium
+// behandelt Loopback als sicheren Kontext -> Secure-Cookie + Service Worker). Nur Chromium.
+// `webServer` setzt die Testdaten neu und startet die Betriebsschale ueber `pnpm serve:e2e`.
+const PORT = 4178;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+
+export default defineConfig({
+  testDir: './e2e',
+  // Nicht von Vitest, aber auch nicht versehentlich App-Unit-Tests aufsammeln.
+  testMatch: /.*\.spec\.ts$/,
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  reporter: 'list',
+  use: {
+    baseURL: BASE_URL,
+    trace: 'on-first-retry',
+  },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  webServer: {
+    command: 'pnpm serve:e2e',
+    url: BASE_URL,
+    // Nie einen laufenden Server mitbenutzen: der koennte mit TLS oder anderen Daten laufen.
+    reuseExistingServer: false,
+    timeout: 120_000,
+    // Gewinnt gegen `.env` (`--env-file` ueberschreibt nichts Gesetztes): Klartext nur auf Loopback.
+    env: {
+      FLUVO_HOST: '127.0.0.1',
+      FLUVO_PORT: String(PORT),
+      FLUVO_TLS_CERT_FILE: '',
+      FLUVO_TLS_KEY_FILE: '',
+      FLUVO_LOG_LEVEL: 'warn',
+    },
+  },
+});

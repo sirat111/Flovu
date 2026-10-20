@@ -36,7 +36,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/users/${target}/pin`,
+        url: `/api/users/${target}/pin`,
         headers: { cookie: owner.cookie },
         payload: { pin: NEW_PIN, role_of_caller: 'owner', actor: owner.actor },
       });
@@ -55,7 +55,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
       for (const badPin of ['12', 'abcd']) {
         const res = await app.inject({
           method: 'POST',
-          url: `/users/${target}/pin`,
+          url: `/api/users/${target}/pin`,
           headers: { cookie: owner.cookie },
           payload: { pin: badPin },
         });
@@ -83,7 +83,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
     try {
       const asAnnahme = await app.inject({
         method: 'POST',
-        url: `/users/${target}/pin`,
+        url: `/api/users/${target}/pin`,
         headers: { cookie: annahme.cookie },
         payload: { pin: NEW_PIN },
       });
@@ -91,7 +91,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
 
       const asOwner = await app.inject({
         method: 'POST',
-        url: `/users/${target}/pin`,
+        url: `/api/users/${target}/pin`,
         headers: { cookie: owner.cookie },
         payload: { pin: NEW_PIN },
       });
@@ -113,7 +113,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
       // Positivkontrolle: A setzt den PIN der EIGENEN Person → 200.
       const own = await app.inject({
         method: 'POST',
-        url: `/users/${targetA}/pin`,
+        url: `/api/users/${targetA}/pin`,
         headers: { cookie: ownerA.cookie },
         payload: { pin: NEW_PIN },
       });
@@ -122,7 +122,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
       // Negativfall: A nennt die user_id von B → 404 (RLS: fremd == unbekannt).
       const res = await app.inject({
         method: 'POST',
-        url: `/users/${targetB}/pin`,
+        url: `/api/users/${targetB}/pin`,
         headers: { cookie: ownerA.cookie },
         payload: { pin: NEW_PIN },
       });
@@ -140,7 +140,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/users/${owner.userId}/pin`,
+        url: `/api/users/${owner.userId}/pin`,
         headers: { cookie: owner.cookie },
         payload: { pin: NEW_PIN },
       });
@@ -169,7 +169,7 @@ describe('POST /users/:id/pin — setStaffPin behind the owner session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/users/${target}/pin`,
+        url: `/api/users/${target}/pin`,
         headers: { cookie: owner.cookie },
         payload: { pin: NEW_PIN },
       });

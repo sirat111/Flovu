@@ -43,7 +43,7 @@ describe('POST /orders/:id/advance — advanceOrder behind the session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderId}/advance`,
+        url: `/api/orders/${orderId}/advance`,
         headers: { cookie: session.cookie },
         payload: { to: 'handed_over', role: 'owner', actor: `user:${randomUUID()}` },
       });
@@ -63,7 +63,7 @@ describe('POST /orders/:id/advance — advanceOrder behind the session', () => {
       // Positivkontrolle: A kann die EIGENE Bestellung weiterschalten.
       const own = await app.inject({
         method: 'POST',
-        url: `/orders/${orderA}/advance`,
+        url: `/api/orders/${orderA}/advance`,
         headers: { cookie: sessionA.cookie },
         payload: { to: 'handed_over' },
       });
@@ -71,7 +71,7 @@ describe('POST /orders/:id/advance — advanceOrder behind the session', () => {
 
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderB}/advance`,
+        url: `/api/orders/${orderB}/advance`,
         headers: { cookie: sessionA.cookie },
         payload: { to: 'handed_over' },
       });
@@ -88,7 +88,7 @@ describe('POST /orders/:id/advance — advanceOrder behind the session', () => {
     try {
       const res = await app.inject({
         method: 'POST',
-        url: `/orders/${orderId}/advance`,
+        url: `/api/orders/${orderId}/advance`,
         headers: { cookie: session.cookie },
         payload: { to: 'handed_over' },
       });

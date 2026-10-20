@@ -9,9 +9,9 @@ import { closingLockKey } from './closing-lock.js';
 import type { Clock, IdSource } from './deps.js';
 import { assertRecorded, TENANT } from './sql-helpers.js';
 
-// Tagesabschluss (ADR 0023). Geschlossen werden kann nur, wenn keine faellige Bestellung mehr offen ist
-// und alle Schichten des Tages abgeschlossen und bestaetigt sind; sonst kommen die offenen Punkte als
-// ID-Listen zurueck, nie stumm.
+// Tagesabschluss (ADR 0023, seit ADR 0033 ohne Geld). Geschlossen werden kann nur, wenn keine faellige
+// Bestellung mehr offen ist; sonst kommen die offenen Bestellungen als IDs zurueck, nie stumm.
+// Schichten und Mitarbeiter-Abschluesse ruhen mit dem Kassieren und blockieren nicht mehr.
 //
 // Sperr-Reihenfolge, deadlockfrei: hier zuerst der Advisory-Lock auf (Tenant, Geschaeftstag), dann
 // FOR UPDATE auf die offenen Bestellungen. Der Endzustands-Storno nimmt zuerst FOR UPDATE auf eine
@@ -59,31 +59,8 @@ export async function closeBusinessDay(
   `);
   const openDueOrders = openOrdersRes.rows.map((r) => r.id);
 
-  const unsettledRes = await tx.execute<{ id: string }>(sql`
-    select s.id from staff_shifts s
-     where s.business_date = ${data.business_date}::date
-       and not exists (select 1 from cash_settlements c where c.shift_id = s.id)
-  `);
-  const unsettledShifts = unsettledRes.rows.map((r) => r.id);
-
-  const unconfirmedRes = await tx.execute<{ id: string }>(sql`
-    select c.id from cash_settlements c
-      join staff_shifts s on s.id = c.shift_id
-     where s.business_date = ${data.business_date}::date
-       and not exists (
-         select 1 from cash_settlement_confirmations k where k.settlement_id = c.id
-       )
-  `);
-  const unconfirmedSettlements = unconfirmedRes.rows.map((r) => r.id);
-
-  if (openDueOrders.length > 0 || unsettledShifts.length > 0 || unconfirmedSettlements.length > 0) {
-    return {
-      ok: false,
-      error: 'day_not_closable',
-      open_due_orders: openDueOrders,
-      unsettled_shifts: unsettledShifts,
-      unconfirmed_settlements: unconfirmedSettlements,
-    };
+  if (openDueOrders.length > 0) {
+    return { ok: false, error: 'day_not_closable', open_due_orders: openDueOrders };
   }
 
   const closingId = deps.newId();
