@@ -26,6 +26,8 @@ Dieser ADR traf acht Einzelentscheidungen; **Sirat hat sie am 2026-10-13 vollst�
 - **Geräte-Bindung:** Die Sitzung wird **an das `device_id`** gebunden (Spalte in der Session-Zeile). Das Cookie allein genügt nie — die Sitzung lebt nur zusammen mit dem registrierten Gerät (siehe Punkt 2).
 - **Gegen Regel 6/8 geprüft:** Das Cookie trägt ein zufälliges opakes Token, **keine** Tenant-/Nutzerdaten im Klartext; der Tenant wird serverseitig aus der Session-Zeile geholt.
 
+> **CSRF für die Browser-Seite präzisiert in [ADR 0037](0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md) (2026-10-20, D4):** Zusätzlich zu `SameSite=Strict` prüft ein `preHandler` bei zustandsändernden POSTs die Herkunft (`Origin`/`Sec-Fetch-Site`), fail-open bei fehlendem Signal (Bootstrap/Seed). Tiefenstaffelung, kein Ersatz für `SameSite=Strict`.
+
 ### 2. Geräte-Token: 256-Bit-Zufall, nur als Hash, Tenant+Zweck gebunden, einmal im Klartext
 
 **Entschieden:**
@@ -61,6 +63,10 @@ Dieser ADR traf acht Einzelentscheidungen; **Sirat hat sie am 2026-10-13 vollst�
 - **Sitzungsdauer:** Die Sitzung endet, wenn (a) eine andere Person sich am selben Gerät anmeldet (Ersetzen), oder (b) die Person sich **ausdrücklich abmeldet**. **Nicht** automatisch bei `settleShift` (Abschluss ≠ Abmeldung) und **nicht** per Inaktivität. Zusätzlich gilt ein **absoluter Sicherheits-Deckel von 24 h**: danach läuft die Sitzung ab und es ist **erneut PIN** nötig (Schutz gegen Diebstahl des Tablets). Der Deckel ist kein Inaktivitäts-Timeout und widerspricht der Regel „keine Auto-Abmeldung" nicht — er greift unabhängig von Aktivität nach fester Lebensdauer.
 - **Verhältnis Sitzung ↔ `staff_shifts`: getrennt halten.** Anmeldung (Sitzung) ist der Auth-Zustand am Gerät; `beginShift` eröffnet die Kassen-/Personenschicht. Die erfolgreiche Anmeldung **ruft `beginShift` auf** (FA-19 Normalablauf Schritt 2→3: „meldet an" → „eröffnet offene Schicht"); `beginShift` ist **idempotent** (höchstens eine offene Schicht je Person, `changed:false` bei Wiederholung) — passt genau. Sitzung und Schicht bleiben **zwei Dinge**: eine Person kann die Sitzung am Gerät verlieren (M2 meldet sich an), während ihre Schicht offen bleibt. Die Sitzung trägt `user_id`, `device_id`, `role`, `tenant_id`; die Schicht-ID wird über `user_id` gefunden.
 - Regeln: 3 (ein Eingang — die Sitzung ist Vorstufe, der Kern bleibt kanalneutral), 4 (Zustandsmaschine unberührt — Schicht ist kein Bestellstatus, FA-19 Rückverfolgung).
+
+> **Cookie-Lebensdauer entschieden in [ADR 0037](0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md) (2026-10-20, D3):** Das Sitzungs-Cookie erhält ein `maxAge`, gekoppelt an die verbleibende Server-Frist (`expires_at` = created_at + 24 h). Es überlebt damit das Schließen/Neuladen der PWA und läuft gemeinsam mit dem Server-Deckel ab; die übrigen `SESSION_COOKIE_OPTIONS` bleiben unverändert.
+
+> **Der `beginShift`-Aufruf aus der Anmeldung ist ersetzt durch [ADR 0036](0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) (2026-10-20, D1):** Seit ADR 0033 kassiert fluvo nicht; die Anmeldung öffnet **keine Schicht mehr** (`signIn` ruft `beginShift` nicht mehr auf, `shift_id` entfällt aus Ergebnis/Ereignis/Login-Antwort). Die Trennung Sitzung ↔ Schicht bleibt bestehen, nur wird keine Schicht mehr eröffnet. Der Rest von Punkt 5 (eine aktive Person je Gerät, 24-h-Deckel, keine Auto-Abmeldung) gilt unverändert.
 
 ### 6. Herkunft von tenant/role/actor: preHandler-Hook → request.auth, Zod-Schemas ohne diese Felder, strict → 400
 
@@ -227,6 +233,7 @@ AP-026 ist umgesetzt, geprüft (zwei Review-Runden, 0 Blocker), verifiziert und 
 
 **Entschieden (von Sirat bei der Vorführung akzeptiert):**
 - **(a) Kein HTTP-Rate-Limit im Piloten.** Auf `/auth/login` und `/devices` gibt es (entgegen security.md „öffentliche Endpunkte haben Rate-Limits") **keinen** Drossler. Schutz heute: die **PIN-Sperre** (5/5 min je Gerät und Person) und die **Schlüsselentropie** des Betreiber-Schlüssels (≥ 32 Zeichen). Ein echter HTTP-Drossler ist eine **neue Abhängigkeit** (→ Rückfrage) und kommt als **eigene Scheibe vor dem ersten Internet-Deployment**.
+  > **Teilweise ersetzt durch [ADR 0036](0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) (2026-10-20, D2):** `/api/auth/login` und `/api/auth/people` haben jetzt eine **prozesslokale In-Memory-Drossel** (ohne neue Abhängigkeit, kein Redis, Speicher begrenzt). Für diese beiden Pfade gilt (a) im Ein-Instanz-Piloten nicht mehr. Der Proxy-/shared-state-Drossel vor Mehr-Instanz-/Internet-Betrieb bleibt wie hier beschrieben offen (Q52).
 - **(b) Geräte-Sperre als Lahmlegungs-Risiko.** Ein Kenner des Geräte-Tokens kann die Geräte-Sperre (Punkt 4) wiederholt auslösen und so das Tablet lahmlegen. **Gegenmittel:** das Gerät **widerrufen + neu registrieren** (`devices.revoked_at`, neuer Token). Als **Betriebsregel in FA-20** festgehalten.
 
 ### 9. Offene Folgen (nicht in dieser Scheibe)

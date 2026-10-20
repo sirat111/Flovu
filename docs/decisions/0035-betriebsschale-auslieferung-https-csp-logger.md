@@ -91,7 +91,7 @@ Für dauerhaft laufende Tablets wird festgelegt: der SW ruft **stündlich `updat
 - **CI (ADR 0028 Punkt 4):** muss Chromium-Browser bereitstellen und den Server mit Testdaten gegen Loopback starten; Laufzeit steigt — vgl. „Wann neu bewerten".
 - **Testdaten-Kommando:** außerhalb `src`, `@fluvo/db/testing`, DB-Reset, Token einmal auf stdout.
 - **`.env.example`:** etwaige neue Variablennamen (TLS-Zertifikatspfade, HTTPS-Schalter) nur als **Namen** (security.md; Deny-Regel auf `.env.*` → an Sirat melden).
-- **Offen/Folge:** Cookie-Dauer (AP-064); SW-Aktualisierung bauen (AP-066, D9); Produktions-TLS per Reverse-Proxy und HTTP-Rate-Limits **vor dem ersten Internet-Deployment** (ADR 0025).
+- **Offen/Folge:** ~~Cookie-Dauer (AP-064)~~ **entschieden in [ADR 0037](0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md) (2026-10-20, D3):** `maxAge` an die verbleibende 24-h-Server-Frist gekoppelt; SW-Aktualisierung bauen (AP-066, D9); Produktions-TLS per Reverse-Proxy und HTTP-Rate-Limits **vor dem ersten Internet-Deployment** (ADR 0025).
 
 ## Offen für Sirat
 
