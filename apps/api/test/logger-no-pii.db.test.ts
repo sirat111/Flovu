@@ -1,5 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import type { ApiDeps } from '../src/deps.js';
+import {
+  connectMigrator,
+  closeQuietly,
+  type DbClient,
+  seedTenant,
+  freshToken,
+  seedDevice,
+  seedSession,
+  seedUser,
+  sha256Hex,
+} from '@fluvo/db/testing';
 
 // ADR 0035 D5 / Regel 8: Der Logger ist eingeschaltet, schreibt aber KEINE Personendaten,
 // keine Tokens, keine URLs mit Kennungen und keine IP. Geloggt werden nur Methode, Routen-MUSTER,
@@ -40,7 +53,28 @@ function collectingLog(lines: string[]): {
   };
 }
 
+const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z');
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function fixedDeps(now: Date): ApiDeps {
+  return {
+    now: () => now,
+    newId: () => randomUUID(),
+    randomBytes: (size: number) => randomBytes(size),
+  };
+}
+
 describe('apps/api request logger (no PII)', () => {
+  let migrator: DbClient;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
   it('loggt Methode, Routen-Muster und Status, aber nie Token, IP, Rufnummer oder Name', async () => {
     const lines: string[] = [];
     const app = buildApp({ log: collectingLog(lines) });
@@ -127,5 +161,77 @@ describe('apps/api request logger (no PII)', () => {
     expect(log).not.toContain(CRASH_MESSAGE);
     expect(log).not.toContain(PHONE);
     expect(log).not.toContain(NAME);
+  });
+
+  // Die neuen Lesewege `/api/auth/people` und `/api/session` loggen Methode, Routen-MUSTER und
+  // Status, aber nie Geraete-/Sitzungs-Token, den Cookie-Namen, den Anzeigenamen oder den Restaurantname.
+  it('loggt die Anmelde-Lesewege ohne Token, Anzeigename oder Restaurantname', async () => {
+    const tenant = await seedTenant(migrator, {
+      name: 'Test-Pizzeria Geheim (erfunden)',
+      timezone: 'Europe/Berlin',
+    });
+    const peopleDeviceToken = freshToken();
+    const peopleDeviceId = await seedDevice(migrator, tenant.id, {
+      kind: 'annahme_tablet',
+      tokenHash: sha256Hex(peopleDeviceToken),
+    });
+    const sessionDeviceToken = freshToken();
+    const sessionDeviceId = await seedDevice(migrator, tenant.id, {
+      kind: 'annahme_tablet',
+      tokenHash: sha256Hex(sessionDeviceToken),
+    });
+    const userId = await seedUser(migrator, tenant.id, {
+      role: 'annahme',
+      pinHash: null,
+      displayName: 'Geheime Person (erfunden)',
+    });
+    const sessionToken = freshToken();
+    await seedSession(migrator, tenant.id, {
+      userId,
+      deviceId: sessionDeviceId,
+      tokenHash: sha256Hex(sessionToken),
+      createdAt: FIXED_NOW,
+      expiresAt: new Date(FIXED_NOW.getTime() + DAY_MS),
+    });
+
+    const lines: string[] = [];
+    const app = buildApp({ deps: fixedDeps(FIXED_NOW), log: collectingLog(lines) });
+    try {
+      const people = await app.inject({
+        method: 'POST',
+        url: '/api/auth/people',
+        payload: { device_token: peopleDeviceToken },
+      });
+      expect(people.statusCode).toBe(200);
+      const session = await app.inject({
+        method: 'GET',
+        url: '/api/session',
+        headers: { cookie: `fluvo_session=${sessionToken}` },
+      });
+      expect(session.statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+
+    const log = lines.join('\n');
+    expect(lines.length).toBeGreaterThan(0);
+    // Betriebssicht: die beiden Routen-Muster und ein 200 sind da.
+    expect(log).toContain('/api/auth/people');
+    expect(log).toContain('/api/session');
+    expect(log).toContain('200');
+    // Nichts Personenbeziehbares, kein Geheimnis:
+    for (const forbidden of [
+      peopleDeviceToken,
+      sessionDeviceToken,
+      sessionToken,
+      'fluvo_session',
+      'Geheime Person (erfunden)',
+      'Test-Pizzeria Geheim (erfunden)',
+      peopleDeviceId,
+      sessionDeviceId,
+      userId,
+    ]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
   });
 });

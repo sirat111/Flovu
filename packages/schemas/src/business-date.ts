@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
-// Geschaeftstag als ISO-Datum 'YYYY-MM-DD'. Geteilt, damit `business_date` ueberall dieselbe strikte
-// Form hat statt eines losen `z.string()`.
-const BUSINESS_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-export const BusinessDateSchema = z.string().regex(BUSINESS_DATE_PATTERN);
+// Geschaeftstag als ISO-Datum 'YYYY-MM-DD'. `z.iso.date()` prueft nicht nur die Form, sondern auch, dass
+// es ein echtes Kalenderdatum ist (kein 2026-13-45) — dieselbe strikte Form wie `orders.business_date`.
+export const BusinessDateSchema = z.iso.date();
 export type BusinessDate = z.infer<typeof BusinessDateSchema>;

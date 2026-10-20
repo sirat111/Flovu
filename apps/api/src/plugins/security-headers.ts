@@ -35,6 +35,39 @@ export const CONTENT_SECURITY_POLICY = [
   "form-action 'self'",
 ].join('; ');
 
+// Zustandsaendernde Methoden; GET/HEAD/OPTIONS bleiben von der Herkunftspruefung ausgenommen (ADR 0037 D4).
+const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+// Ein Header kommt als string | string[] | undefined; fuer die Pruefung zaehlt der erste Wert.
+function firstHeader(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+// Positives Fremdherkunfts-Signal (ADR 0037 D4): nur dann 403. `Sec-Fetch-Site: cross-site` ist ein
+// Bonus-Signal; die eigentliche Pruefung stuetzt sich auf `Origin` gegen die eigene Herkunft (Host-
+// Abgleich; das Schema ist hinter TLS-Terminierung nicht verlaesslich bekannt) oder eine erlaubte
+// CORS-Herkunft. Fehlt `Origin`/`Sec-Fetch-Site` ganz, ist es KEIN Fremdsignal (Bootstrap/Seed/Webview).
+function hasForeignOriginSignal(
+  headers: {
+    readonly origin: string | undefined;
+    readonly host: string | undefined;
+    readonly secFetchSite: string | undefined;
+  },
+  allowedOrigins: ReadonlySet<string>,
+): boolean {
+  if (headers.secFetchSite === 'cross-site') return true;
+  const origin = headers.origin;
+  if (origin === undefined) return false;
+  if (allowedOrigins.has(origin)) return false;
+  try {
+    if (headers.host !== undefined && new URL(origin).host === headers.host) return false;
+  } catch {
+    // Ein unparsebarer Origin ist ein Fremdsignal, kein stiller Durchlass.
+    return true;
+  }
+  return true;
+}
+
 const ALLOWED_METHODS = 'POST, GET, OPTIONS';
 // Nur Content-Type: der Betreiber-Schluessel wird Server-zu-Server gesendet, nie aus dem Browser —
 // also kein Grund, X-Operator-Key fuer Browser-Herkuenfte freizugeben.
@@ -55,6 +88,25 @@ export const securityHeadersPlugin: FastifyPluginAsync<SecurityHeadersOptions> =
       reply.header('Access-Control-Allow-Methods', ALLOWED_METHODS);
       reply.header('Access-Control-Allow-Headers', ALLOWED_HEADERS);
       await reply.code(204).send();
+    }
+  });
+
+  // Herkunftspruefung als Tiefenstaffelung ueber SameSite=Strict (ADR 0037 D4): zustandsaendernde
+  // Anfragen werden mit 403 abgelehnt, sobald ein positives Fremdherkunfts-Signal vorliegt — vor jeder
+  // Verarbeitung. Fehlendes Signal laesst durch (Server-zu-Server-Bootstrap/Seed senden keinen Origin).
+  app.addHook('onRequest', async (request, reply) => {
+    if (!STATE_CHANGING_METHODS.has(request.method)) return;
+    const foreign = hasForeignOriginSignal(
+      {
+        origin: firstHeader(request.headers.origin),
+        host: firstHeader(request.headers.host),
+        secFetchSite: firstHeader(request.headers['sec-fetch-site']),
+      },
+      opts.allowedOrigins,
+    );
+    if (foreign) {
+      await reply.code(403).send({ error: 'forbidden_origin' });
+      return reply;
     }
   });
 

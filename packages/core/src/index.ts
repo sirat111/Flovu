@@ -87,8 +87,15 @@ export { listUnclosedBusinessDays, countEndReasonsByActor } from './business-day
 // Geraeteregistrierung und PIN-Anmeldung
 export { hashPin, verifyPin } from './pin-hash.js';
 export { registerDevice } from './register-device.js';
-export { signIn } from './sign-in.js';
+export { signIn, SESSION_LIFETIME_MS } from './sign-in.js';
 export { signOut } from './sign-out.js';
+// Lesewege der Anmelde-Oberflaeche: Personen je Geraet und „wer ist angemeldet"
+export {
+  listPeopleForDevice,
+  type ListPeopleResult,
+  readSessionHead,
+  type SessionHead,
+} from './session-reads.js';
 
 // Einladung des Inhabers, Personen- und Geraeteverwaltung
 export { createInvitation } from './create-invitation.js';

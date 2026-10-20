@@ -42,6 +42,112 @@
   }
 }
 
+/* Angemeldete Person im Kopf: Name und „seit", der Abmelden-Knopf rechts (wie prototyp nav, hier im
+   Kopf statt in der Leiste, AP-064). */
+.appbar__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.appbar__who b {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.appbar__out {
+  margin-left: auto;
+}
+
+/* Aktionsknöpfe der Hinweis-Flächen (start_error, storage_unavailable, confirm_code, entering-Fehler),
+   wie .empty__acts im Prototyp (annahme-anmelden/screen.css). Schmal brechen die langen btn--big-
+   Beschriftungen um und nehmen die volle Breite (wie .done__acts in bausteine.css) — kein waagerechtes
+   Scrollen bei 360 px / 200 %. */
+.empty__acts {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+@media (max-width: 640px) {
+  .empty__acts {
+    width: 100%;
+  }
+  .empty__acts .btn {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+}
+
+/* Einrichten: Code-Feld und Knopf unter dem Hinweis, in der ruhigen .empty-Flaeche. */
+.setup__form {
+  margin-top: var(--space-4);
+  display: grid;
+  gap: var(--space-4);
+  max-width: 420px;
+}
+
+/* Anmelden: links Personen, rechts PIN (wie prototyp screen.css). Schmal: erst Person, dann PIN. */
+.signin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  gap: var(--space-4);
+  align-items: start;
+  padding: 0 var(--space-6) var(--space-6);
+}
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.panel h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.panel__hint {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.pin__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.pin__head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pin__back {
+  margin-left: auto;
+}
+.pin__wait {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-ink-3);
+  text-align: center;
+}
+
+@media (max-width: 899px) {
+  .signin {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 var(--space-5) var(--space-5);
+    max-width: 560px;
+  }
+  .signin--pin .panel--people,
+  .signin--people .panel--pin {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   .appbar {
     padding-left: var(--space-3);
@@ -50,5 +156,9 @@
   .empty {
     margin-left: var(--space-3);
     margin-right: var(--space-3);
+  }
+  .signin {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
   }
 }

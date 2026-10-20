@@ -82,6 +82,25 @@ function requireField(body: unknown, key: string): string {
   return value;
 }
 
+// Ein verschachteltes Zeichenketten-Feld (z. B. `user.role`, `restaurant.name`) ohne `as`-Cast lesen.
+function nestedString(body: unknown, outer: string, key: string): string | undefined {
+  if (typeof body !== 'object' || body === null || !(outer in body)) return undefined;
+  return stringField(Reflect.get(body, outer), key);
+}
+
+// Die `user_id`s aus einer `{ people: [...] }`-Antwort — ohne Anzeigenamen in die Ausgabe zu ziehen.
+function personIds(body: unknown): Set<string> {
+  const ids = new Set<string>();
+  if (typeof body !== 'object' || body === null || !('people' in body)) return ids;
+  const people: unknown = Reflect.get(body, 'people');
+  if (!Array.isArray(people)) return ids;
+  for (const person of people) {
+    const id = stringField(person, 'user_id');
+    if (id !== undefined) ids.add(id);
+  }
+  return ids;
+}
+
 function setCookieLines(res: Injected): string[] {
   const raw = res.headers['set-cookie'];
   return raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
@@ -177,15 +196,6 @@ async function orderBusinessDate(tenantId: string, orderId: string): Promise<str
     const d = r.rows[0]?.d;
     if (d === undefined) throw new Error('Geschäftstag der Bestellung nicht gefunden');
     return d;
-  });
-}
-
-async function shiftStatus(tenantId: string, shiftId: string): Promise<string> {
-  return withTenant(tenantId, async (tx) => {
-    const r = await tx.execute<{ status: string }>(
-      sql`select status from staff_shifts where id = ${shiftId}`,
-    );
-    return r.rows[0]?.status ?? '—';
   });
 }
 
@@ -590,6 +600,14 @@ async function main(): Promise<void> {
       cookie: string,
       payload: Record<string, unknown>,
     ): Promise<Injected> => app.inject({ method: 'POST', url, headers: { cookie }, payload });
+    const people = (deviceToken: string): Promise<Injected> =>
+      app.inject({
+        method: 'POST',
+        url: '/api/auth/people',
+        payload: { device_token: deviceToken },
+      });
+    const sessionInfo = (cookie: string): Promise<Injected> =>
+      app.inject({ method: 'GET', url: '/api/session', headers: { cookie } });
 
     // ------------------------------------------------------------------ 1) Einladung
     heading(
@@ -766,12 +784,38 @@ async function main(): Promise<void> {
     clock = new Date(clock.getTime() + LOCK_DURATION_MS + 1000);
     print('   Demo-Uhr springt 5 Minuten und 1 Sekunde vor — die Sperre ist abgelaufen.');
 
-    // ------------------------------------------------------------------ 9) Anmeldung Mitarbeiter
+    // ------------------------------------------------------------------ 9) Anmelde-Lesewege + Anmeldung
     heading(
       9,
-      'Mitarbeiter meldet sich am Tablet an',
-      'Richtiger PIN am registrierten Gerät: Sitzung als HttpOnly-Cookie, Schicht wird eröffnet. Personen verwalten darf er nicht — die Rolle kommt aus der Sitzung.',
+      'Anmelde-Lesewege und Anmeldung am Tablet',
+      'Vor der Anmeldung zeigt das Tablet nur die aktiven Personen SEINES Restaurants; ein unbekanntes oder widerrufenes Gerät wird abgewiesen. Nach der Anmeldung (ohne Schicht, ADR 0036) liefert die Sitzung Person, „angemeldet seit", Restaurant, Geschäftstag und Serverzeit.',
     );
+    const peopleRes = await expectStatus('POST /api/auth/people (Tablet)', 200, () =>
+      people(tabletToken),
+    );
+    const peopleIds = personIds(peopleRes.json());
+    check(
+      peopleIds.has(ownerId) && peopleIds.has(staffId) && peopleIds.size === 2,
+      `Liste nennt genau die beiden aktiven Personen des Restaurants (Inhaber und Mitarbeiter)`,
+    );
+    check(!peopleRes.body.includes(tabletToken), 'Geräte-Token steht nicht in der Antwort');
+    await expectStatus('POST /api/auth/people mit unbekanntem Gerät', 401, () =>
+      people(randomUUID()),
+    );
+    // Ein Wegwerf-Tablet registrieren und widerrufen, um „widerrufen → 401" zu zeigen.
+    const scrapDevice = await expectStatus('POST /api/devices (Wegwerf-Tablet)', 201, () =>
+      post('/api/devices', ownerPhoneCookie, { kind: 'annahme_tablet' }),
+    );
+    const scrapBody: unknown = scrapDevice.json();
+    const scrapId = requireField(scrapBody, 'device_id');
+    const scrapToken = requireField(scrapBody, 'token');
+    await expectStatus('POST /api/devices/:id/revoke (Wegwerf-Tablet)', 200, () =>
+      post(`/api/devices/${scrapId}/revoke`, ownerPhoneCookie, {}),
+    );
+    await expectStatus('POST /api/auth/people mit widerrufenem Gerät', 401, () =>
+      people(scrapToken),
+    );
+
     const staffSignedIn = await expectStatus(
       'POST /api/auth/login (Mitarbeiter, Tablet)',
       200,
@@ -779,16 +823,40 @@ async function main(): Promise<void> {
     );
     const staffCookie = sessionCookieOf(staffSignedIn);
     const staffSignedInBody: unknown = staffSignedIn.json();
-    const shiftId = requireField(staffSignedInBody, 'shift_id');
     check(
       stringField(staffSignedInBody, 'role') === 'annahme',
       'Antwort nennt die Rolle „annahme"',
     );
     check(
+      stringField(staffSignedInBody, 'shift_id') === undefined,
+      'Antwort trägt kein shift_id mehr — die Anmeldung öffnet keine Schicht (ADR 0036)',
+    );
+    check(
       !JSON.stringify(staffSignedInBody).includes(staffCookie.split('=')[1] ?? '\u0000'),
       'Sitzungs-Token steht NUR im Cookie, nicht im Antwort-Body',
     );
-    print(`   Schicht ${short(shiftId)} eröffnet.`);
+    const sessionRes = await expectStatus('GET /api/session (angemeldet)', 200, () =>
+      sessionInfo(staffCookie),
+    );
+    const sessionBody: unknown = sessionRes.json();
+    check(
+      nestedString(sessionBody, 'user', 'role') === 'annahme',
+      'Sitzung nennt die Rolle „annahme"',
+    );
+    check(
+      nestedString(sessionBody, 'user', 'display_name') !== undefined &&
+        nestedString(sessionBody, 'restaurant', 'name') !== undefined,
+      'Sitzung nennt Anzeigename und Restaurantname',
+    );
+    const signedInAt = stringField(sessionBody, 'signed_in_at');
+    const businessDay = stringField(sessionBody, 'business_day');
+    check(
+      signedInAt !== undefined &&
+        businessDay !== undefined &&
+        stringField(sessionBody, 'server_time') !== undefined,
+      '„angemeldet seit", Geschäftstag und Serverzeit sind gesetzt',
+    );
+    print(`   Angemeldet seit ${signedInAt ?? '—'}, Geschäftstag ${businessDay ?? '—'}.`);
     await expectStatus('POST /api/users als Mitarbeiter', 403, () =>
       post('/api/users', staffCookie, { displayName: 'Kollege (erfunden)' }),
     );
@@ -887,16 +955,16 @@ async function main(): Promise<void> {
     heading(
       14,
       'fluvo kassiert nicht: Kassier-Wege stillgelegt, Tagesabschluss ohne Geld',
-      'Seit ADR 0033 bleibt das Geld an der Kasse des Restaurants. Kassieren, Schicht- und Mitarbeiter-Abschluss gibt es über HTTP nicht mehr. Der Tag schließt, sobald keine fällige Bestellung mehr offen ist — auch wenn die Schicht des Mitarbeiters nie abgeschlossen wurde.',
+      'Seit ADR 0033 bleibt das Geld an der Kasse des Restaurants. Kassieren, Schicht- und Mitarbeiter-Abschluss gibt es über HTTP nicht mehr. Der Tag schließt, sobald keine fällige Bestellung mehr offen ist.',
     );
     const retiredRoutes: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
       [
         'POST /api/orders/:id/collect',
         `/api/orders/${orderId}/collect`,
-        { shift_id: shiftId, cash_cents: PRICE_CENTS, voucher_cents: 0 },
+        { shift_id: randomUUID(), cash_cents: PRICE_CENTS, voucher_cents: 0 },
       ],
       ['POST /api/shifts', '/api/shifts', {}],
-      ['POST /api/shifts/:id/settle', `/api/shifts/${shiftId}/settle`, {}],
+      ['POST /api/shifts/:id/settle', `/api/shifts/${randomUUID()}/settle`, {}],
       ['POST /api/settlements/:id/confirm', `/api/settlements/${randomUUID()}/confirm`, {}],
     ];
     for (const [label, url, payload] of retiredRoutes) {
@@ -919,9 +987,8 @@ async function main(): Promise<void> {
     await expectStatus('POST /api/business-days/close, nichts Fälliges mehr offen', 200, () =>
       post('/api/business-days/close', ownerPhoneCookie, { business_date: businessDate }),
     );
-    check(
-      (await shiftStatus(a.id, shiftId)) === 'open',
-      `Schicht ${short(shiftId)} des Mitarbeiters ist nie abgeschlossen worden — der Tag ist trotzdem zu`,
+    print(
+      '   Der Tag ist abgeschlossen — ganz ohne Schicht- oder Kassenabschluss (ADR 0033/0036).',
     );
 
     // ------------------------------------------------------------------ 15) Tablet widerrufen
@@ -982,6 +1049,9 @@ async function main(): Promise<void> {
     );
     await expectStatus('POST /api/orders mit altem Inhaber-Cookie', 401, () =>
       post('/api/orders', ownerPhoneCookie, pickupBody(a)),
+    );
+    await expectStatus('GET /api/session nach dem Abmelden', 401, () =>
+      sessionInfo(ownerPhoneCookie),
     );
 
     await demoStreetSuggestions(migrator);

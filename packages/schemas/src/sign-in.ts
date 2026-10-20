@@ -28,8 +28,6 @@ const SignInOkSchema = z
     session_token: z.string().min(1),
     user_id: z.uuid(),
     role: UserRoleSchema,
-    // Die Anmeldung eroeffnet die Schicht.
-    shift_id: z.uuid(),
   })
   .strict();
 const SignInErrSchema = z.object({ ok: z.literal(false), reason: SignInReasonSchema }).strict();

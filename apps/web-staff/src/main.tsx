@@ -1,6 +1,10 @@
+// ZUERST: Zod auf jitless stellen, BEVOR irgendein Schema gebaut wird (strenge CSP, ADR 0035). Dieser
+// Import muss vor `./App` stehen, da dessen Importkette @fluvo/schemas (und damit die Schemas) baut.
+import { JITLESS_CONFIGURED } from './zod-jitless';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { ErrorBoundary } from './ErrorBoundary';
 import { registerServiceWorker } from './pwa/register';
 import './styles.css';
 
@@ -10,10 +14,14 @@ if (!rootEl) {
   // Lauter Fehler statt stiller Leere, falls index.html den Wurzelknoten verliert.
   throw new Error('root element #root not found');
 }
+// Referenz, damit der jitless-Import nicht wegtree-shaked wird und garantiert zuerst laeuft.
+if (!JITLESS_CONFIGURED) throw new Error('zod jitless not configured');
 
 createRoot(rootEl).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );
 

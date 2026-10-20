@@ -13,8 +13,7 @@ import {
   type SignInResult,
 } from '@fluvo/schemas';
 import { randomBytes as nodeRandomBytes } from 'node:crypto';
-import { beginShift } from './begin-shift.js';
-import type { Clock, IdSource, RandomBytes } from './deps.js';
+import type { Clock, RandomBytes } from './deps.js';
 import { hashPin, verifyPin } from './pin-hash.js';
 import { TENANT } from './sql-helpers.js';
 
@@ -25,7 +24,7 @@ import { TENANT } from './sql-helpers.js';
 // Sperrregel und Sitzungsdauer (ADR 0025).
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 5 * 60 * 1000;
-const SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000;
+export const SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000;
 // 256 Bit Zufall.
 const SESSION_TOKEN_BYTES = 32;
 
@@ -116,10 +115,7 @@ async function recordFailure(tx: Tx, s: Subjects, now: Date): Promise<SignInResu
   return { ok: false, reason: 'invalid_credentials' };
 }
 
-export async function signIn(
-  input: SignInInput,
-  deps: Clock & IdSource & RandomBytes,
-): Promise<SignInResult> {
+export async function signIn(input: SignInInput, deps: Clock & RandomBytes): Promise<SignInResult> {
   // Schemawidrige Eingabe (z. B. keine UUID als Person) ist an dieser Grenze wie ein falscher
   // Anmeldeversuch zu behandeln — die Ergebnisform kennt bewusst keinen Unterschied, der etwas
   // ueber Personen verriete. Die Route lehnt Formfehler ohnehin vorher mit 400 ab (Zod .strict).
@@ -162,7 +158,12 @@ export async function signIn(
     const user = userRes.rows[0];
     const usable = user !== undefined && user.active && user.pin_hash !== null;
     const storedHash = usable ? user.pin_hash : await placeholderPinHash();
-    const pinOk = await verifyPin(data.pin, storedHash ?? '');
+    if (storedHash === null) {
+      // `usable` garantiert `pin_hash !== null` und der Platzhalter ist stets gesetzt; ein null hier
+      // waere ein Programmierfehler und wird laut gemeldet, nicht als falscher PIN getarnt.
+      throw new Error('signIn: nutzbare Person ohne PIN-Hash');
+    }
+    const pinOk = await verifyPin(data.pin, storedHash);
     if (!usable || !pinOk) return recordFailure(tx, { deviceId, userId }, now);
     const role = UserRoleSchema.parse(user.role);
 
@@ -194,14 +195,7 @@ export async function signIn(
     if (session === undefined) throw new Error('signIn: Sitzungs-Insert lieferte keine Zeile');
 
     const actor = `user:${userId}`;
-    // Die Anmeldung eroeffnet die Schicht; eine schon offene Schicht derselben Person bleibt dieselbe.
-    const shift = await beginShift(
-      tx,
-      { user_id: userId, device_id: deviceId, actor },
-      { now: deps.now, newId: deps.newId },
-    );
-    if (!shift.ok) throw new Error('signIn: beginShift lehnte gueltige Eingabe ab');
-
+    // Die Anmeldung oeffnet keine Schicht mehr; `staff.signed_in` traegt den Audit allein (ADR 0036 D1).
     await appendOrderEvent(tx, {
       type: 'staff.signed_in',
       actor,
@@ -209,7 +203,6 @@ export async function signIn(
         user_id: userId,
         device_id: deviceId,
         session_id: session.id,
-        shift_id: shift.shift_id,
       },
     });
 
@@ -219,7 +212,6 @@ export async function signIn(
       session_token: sessionToken,
       user_id: userId,
       role,
-      shift_id: shift.shift_id,
     };
   });
 }

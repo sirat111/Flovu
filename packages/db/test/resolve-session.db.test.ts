@@ -5,9 +5,9 @@ import { seedTenant, type SeededTenant } from './helpers/seed.js';
 import { freshToken, seedDevice, seedSession, seedUser, sha256Hex } from './helpers/seed-auth.js';
 
 // Tenant-agnostischer Resolver `resolveSession(token, now)` (ADR 0025 Punkt 6). Loest
-// ein Sitzungs-Token global (ueber den Hash) zu `{tenant_id, user_id, device_id, role}` auf — oder
-// `null`, wenn es abgelaufen/beendet/unbekannt ist oder das Geraet widerrufen wurde. `role` stammt aus
-// `users` (JOIN), nicht aus der Sitzungszeile.
+// ein Sitzungs-Token global (ueber den Hash) zu `{tenant_id, user_id, device_id, role, signed_in_at}`
+// auf — oder `null`, wenn es abgelaufen/beendet/unbekannt ist oder das Geraet widerrufen wurde. `role`
+// stammt aus `users` (JOIN), nicht aus der Sitzungszeile; `signed_in_at` ist das created_at der Sitzung.
 
 const NOW = new Date('2026-10-13T12:00:00.000Z');
 
@@ -58,14 +58,20 @@ describe('resolveSession — global session lookup, tenant-agnostic', () => {
     await closeQuietly(migrator);
   });
 
-  it('resolves an active session to tenant, user, device and role', async () => {
+  it('resolves an active session to tenant, user, device, role and sign-in time', async () => {
     const token = freshToken();
-    const { userId, deviceId } = await session(migrator, tenantA.id, { role: 'annahme', token });
+    const createdAt = new Date('2026-10-13T06:00:00.000Z');
+    const { userId, deviceId } = await session(migrator, tenantA.id, {
+      role: 'annahme',
+      token,
+      createdAt,
+    });
     expect(await resolveSession(token, NOW)).toEqual({
       tenant_id: tenantA.id,
       user_id: userId,
       device_id: deviceId,
       role: 'annahme',
+      signed_in_at: createdAt,
     });
   });
 

@@ -10,7 +10,9 @@ import { authRoutes } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
 import { invitationRoutes } from './routes/invitations.js';
 import { orderRoutes } from './routes/orders.js';
+import { sessionRoutes } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
+import { createThrottle, type ThrottleConfig } from './throttle.js';
 
 // Baut die App ohne zu lauschen, damit Tests ueber inject() ohne Netz laufen. Der Logger ist nur an,
 // wenn ein Ziel hereingereicht wird; seine Serializer lassen keine Personendaten durch (logger.ts).
@@ -32,9 +34,21 @@ export interface BuildAppOptions {
   readonly staticDir?: string;
   readonly log?: LogTarget;
   readonly tls?: { readonly key: Buffer; readonly cert: Buffer };
+  // Drossel fuer die oeffentlichen Anmelde-Lesewege (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
+  readonly throttle?: ThrottleConfig;
 }
 
 export const API_PREFIX = '/api';
+
+// Standard-Drossel (ein Serverprozess, ADR 0035): grosszuegig genug fuer legitime Anmeldefolgen am
+// selben Geraet, aber ein Deckel gegen automatisiertes Raten. Der globale Deckel und die
+// Schluessel-Obergrenze begrenzen den Speicher (ADR 0036 D2).
+const DEFAULT_THROTTLE: ThrottleConfig = {
+  limit: 60,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
 
 // Unter /api antwortet nie die App: ein Tippfehler im API-Pfad soll ein 404 sein, kein HTML.
 function isApiPath(url: string): boolean {
@@ -60,6 +74,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deps = options.deps ?? defaultDeps();
   const allowedOrigins = options.corsOrigins ?? corsOriginsFromEnv(process.env.FLUVO_CORS_ORIGINS);
   const staticDir = options.staticDir;
+  // Eine Drossel-Instanz je App: ihr Zustand lebt im Prozess und wird von allen Requests geteilt.
+  const throttle = createThrottle(options.throttle ?? DEFAULT_THROTTLE);
   const app = fastify(serverOptions(options));
 
   // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
@@ -95,7 +111,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.register(
     async (api) => {
       api.get('/health', async () => ({ ok: true }));
-      api.register(authRoutes, { deps });
+      api.register(authRoutes, { deps, throttle });
+      api.register(sessionRoutes, { deps });
       api.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider });
       api.register(orderRoutes, { deps });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt

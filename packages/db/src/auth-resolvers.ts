@@ -68,6 +68,7 @@ export interface FoundSession {
   readonly session_id: string;
   readonly user_id: string;
   readonly device_id: string;
+  readonly created_at: Date;
   readonly expires_at: Date;
   readonly ended_at: Date | null;
 }
@@ -79,6 +80,7 @@ type SessionRow = {
   id: string;
   user_id: string;
   device_id: string;
+  created_at_iso: string;
   expires_at_iso: string;
   ended_at_iso: string | null;
 };
@@ -87,6 +89,7 @@ export async function findSessionByToken(token: string): Promise<FoundSession | 
   return inTokenLookup(token, async (tx, hash) => {
     const res = await tx.execute<SessionRow>(
       sql`select tenant_id, id, user_id, device_id,
+                 to_json(created_at) #>> '{}' as created_at_iso,
                  to_json(expires_at) #>> '{}' as expires_at_iso,
                  to_json(ended_at) #>> '{}' as ended_at_iso
             from auth_sessions where token_hash = ${hash}`,
@@ -98,6 +101,7 @@ export async function findSessionByToken(token: string): Promise<FoundSession | 
       session_id: row.id,
       user_id: row.user_id,
       device_id: row.device_id,
+      created_at: new Date(row.created_at_iso),
       expires_at: new Date(row.expires_at_iso),
       ended_at: row.ended_at_iso === null ? null : new Date(row.ended_at_iso),
     };
@@ -105,12 +109,13 @@ export async function findSessionByToken(token: string): Promise<FoundSession | 
 }
 
 // `null`, wenn das Token unbekannt, beendet oder abgelaufen ist, die Person deaktiviert oder das Geraet
-// widerrufen wurde.
+// widerrufen wurde. `signed_in_at` ist der Zeitpunkt der Anmeldung (created_at der Sitzung).
 export interface ResolvedSession {
   readonly tenant_id: string;
   readonly user_id: string;
   readonly device_id: string;
   readonly role: UserRole;
+  readonly signed_in_at: Date;
 }
 
 type SessionContextRow = { role: string; active: boolean; revoked: boolean };
@@ -137,6 +142,7 @@ export async function resolveSession(token: string, now: Date): Promise<Resolved
       user_id: found.user_id,
       device_id: found.device_id,
       role: UserRoleSchema.parse(row.role),
+      signed_in_at: found.created_at,
     };
   });
 }

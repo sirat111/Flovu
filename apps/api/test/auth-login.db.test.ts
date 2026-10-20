@@ -13,10 +13,11 @@ import {
   sha256Hex,
 } from '@fluvo/db/testing';
 
-// `POST /auth/login` (ADR 0025 Punkt 1/3/4/5/8). Person antippen + PIN am registrierten
+// `POST /auth/login` (ADR 0025 Punkt 1/3/4/5/8, ADR 0036). Person antippen + PIN am registrierten
 // Geraet. Erfolg → 200 setzt das HttpOnly-Cookie `fluvo_session` (Secure, SameSite=Strict, Path=/), Body
-// `{ user_id, role, shift_id }` OHNE Token; falscher PIN / unbekannter Nutzer → 401 generisch; gesperrt →
-// 423; unbekanntes Geraet → 401 (ununterscheidbar). PIN taucht in keiner Antwort/Fehlermeldung auf.
+// `{ user_id, role }` OHNE Token und OHNE `shift_id` (ADR 0036 D1); falscher PIN / unbekannter Nutzer →
+// 401 generisch; gesperrt → 423; unbekanntes Geraet → 401 (ununterscheidbar). PIN taucht in keiner
+// Antwort/Fehlermeldung auf.
 //
 // Jeder Test seedet sein eigenes Szenario (kein geteilter Zaehler-Zustand → reihenfolgeunabhaengig).
 
@@ -87,7 +88,8 @@ describe('POST /auth/login — PIN sign-in at a registered device', () => {
       const json = res.json() as Record<string, unknown>;
       expect(json.user_id).toBe(s.userId);
       expect(json.role).toBe('annahme');
-      expect(typeof json.shift_id).toBe('string');
+      // ADR 0036 D1: kein shift_id mehr in der Login-Antwort.
+      expect(Object.keys(json)).not.toContain('shift_id');
       // Kein Sitzungs-Token im Body — das Token lebt nur im HttpOnly-Cookie.
       expect(Object.keys(json)).not.toContain('session_token');
       expect(Object.keys(json)).not.toContain('token');
