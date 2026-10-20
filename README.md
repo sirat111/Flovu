@@ -9,7 +9,7 @@ Dieses Repo enthält den Code (`apps/`, `packages/`) und das **Agentic Operating
 ```bash
 pnpm install
 pnpm db:up        # lokale PostgreSQL per docker compose
-pnpm check        # ganze Prüfkette: typecheck, lint, depcruise, format:check, test, test:db
+pnpm check        # ganze Prüfkette: typecheck, lint, check:traces, depcruise, format:check, test, test:db
 pnpm demo         # Vorführung des Gesamtablaufs (setzt die lokale Test-DB zurück, DB muss laufen)
 ```
 

@@ -20,29 +20,27 @@ Du pflegst genau **eine Datei: `docs/code-uebersicht.md`**. Sonst schreibst du n
 
 ## Aufbau von `docs/code-uebersicht.md`
 
-Halte genau diese Reihenfolge ein, damit Sirat sich jedes Mal zurechtfindet:
+Halte genau diese Reihenfolge ein, damit Sirat sich jedes Mal zurechtfindet. Die Übersicht erklärt den **heutigen Code-Stand**, nicht seine Entstehung: kein Änderungsverlauf, keine „neu in AP-xxx"-Marken, keine Prüfrunden, keine Testzahlen je AP — das steht in der AP-Datei und in Git. Je Fakt genau eine Stelle; Zielgröße rund 3.000 Wörter.
 
-1. **Kopf:** Stand-Datum (absolut, z. B. 2026-10-06), Git-Stand (`git log -1 --format="%h %s"`), ein Satz „Was ist seit dem letzten Stand neu".
+1. **Kopf:** Stand-Datum (absolut, z. B. 2026-10-06) und für wen die Datei ist.
 2. **In einem Absatz:** Was der Code heute kann — und was noch nicht.
 3. **Das Bild im Großen:** Ein Mermaid-Diagramm (Kästen und Pfeile) der Bausteine und wer wen benutzt. Darunter eine Erklärung als Alltagsbild (z. B. „Restaurant: Telefon, Küche, Kasse").
 4. **Die Bausteine einzeln:** je Ordner unter `apps/` und `packages/` ein Abschnitt mit
    - *Wofür:* ein, zwei Sätze.
    - *Was drin ist:* die wichtigen Dateien als Liste, je ein Halbsatz.
-   - *Stand:* `fertig` · `in Arbeit` · `Platzhalter` — mit Arbeitspaket (AP-NNN).
    - *Welche der zehn Regeln aus CLAUDE.md hier gilt oder geschützt wird* — in Alltagssprache.
 5. **Die Werkzeuge drumherum:** Datenbank in Docker, Tests, Modulgrenzen-Prüfung, Formatierung — was sie tun und warum es sie gibt.
-6. **Die Sicherheitsnetze:** welche Tests es gibt, was jeder beweist, wie viele grün sind (nur, wenn du sie selbst laufen lassen konntest — sonst „nicht geprüft").
-7. **Was als Nächstes dazukommt:** aus `docs/roadmap.md` und offenen APs, in zwei, drei Sätzen.
+6. **Die Sicherheitsnetze:** was die Tests beweisen, nach Thema (keine Testzahlen).
+7. **Was fehlt:** zwei, drei Sätze, für Reihenfolge und Stand auf `docs/roadmap.md` und die AP-Übersicht verweisen.
 8. **Glossar:** alle verwendeten Fachbegriffe, alphabetisch, je ein Satz.
-9. **Änderungsverlauf:** je Aktualisierung eine Zeile (Datum · AP · was sich im Code geändert hat). Älteste unten.
 
 ## Vorgehen
 
 1. Lies die bestehende `docs/code-uebersicht.md` (falls vorhanden) — du aktualisierst, du schreibst nicht jedes Mal neu.
-2. Stelle fest, was sich geändert hat: `git log --oneline`, `git diff --stat <letzter Stand>..HEAD`, plus ungesicherte Änderungen über `git status`. Den letzten Stand findest du im Kopf der Datei.
+2. Stelle fest, was sich geändert hat: `git log --oneline --since=<Stand-Datum im Kopf>`, `git diff --stat`, plus ungesicherte Änderungen über `git status`.
 3. Lies die geänderten Dateien unter `apps/`, `packages/`, `docker/` und die Konfiguration an der Wurzel. Lies außerdem den passenden Abschnitt in `docs/briefing.md` §5 und das zugehörige AP, um das **Warum** zu verstehen.
-4. Aktualisiere nur die betroffenen Abschnitte, dann Kopf, Glossar und Änderungsverlauf.
-5. Tests laufen lassen nur, wenn Jarvis es im Auftrag erlaubt (`pnpm test`; `pnpm test:db` braucht die laufende Datenbank). Sonst Zahl aus dem AP übernehmen und als „laut AP-NNN" kennzeichnen.
+4. Aktualisiere nur die betroffenen Abschnitte, dann Kopf und Glossar. Ersetze Veraltetes, statt Neues anzuhängen.
+5. Tests laufen lassen nur, wenn Jarvis es im Auftrag erlaubt (`pnpm test`; `pnpm test:db` braucht die laufende Datenbank). Testzahlen gehören nicht in die Übersicht.
 
 ## Grenzen
 

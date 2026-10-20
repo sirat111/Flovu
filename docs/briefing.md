@@ -215,14 +215,13 @@ Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → ged
 6. **Website** mit Online-Zahlung und Kundendomains.
 7. **Abrechnung der fluvo-Kunden** (Stripe Meters) und Speisekarten-Digitalisierung als Onboarding-Werkzeug.
 
-> [!warning] Widerspruch im Vault
-> [[@Technische Architektur]] nennt die Reihenfolge Kern+TSE → Basis+Bon → Fahrer → KI → Küche → Website.
-> [[Go-to-Market & Onboarding]] beschreibt den Rollout mit KI-Telefon zuerst. Die Reihenfolge oben ist der
-> Vorschlag des Agenten (KI auf Platz 3), von Sirat noch nicht als [Entschieden] bestätigt.
+> **Inzwischen entschieden:** Die gültige Reihenfolge und ihr Stand stehen in [roadmap.md](roadmap.md) — Durchstich-Spur nach [ADR 0014](decisions/0014-vorgehen-durchstich-spur.md), Fahrer-Teil nach dem ersten Piloten ([ADR 0008](decisions/0008-fahrer-teil-spaeter-zwei-bons.md)), Bon-Druck am Android-Handgerät statt CloudPRNT in Klärung (AP-002, Q8).
 
 ---
 
 ## 8. Offene Punkte [OFFEN]
+
+> **Stand des Briefings.** Maßgeblich und aktuell ist [open-questions.md](open-questions.md); die Bau-Reihenfolge ist entschieden (ADR 0014, siehe §7).
 
 | # | Frage | Wie damit bauen |
 |---|---|---|
@@ -234,7 +233,7 @@ Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → ged
 | — | Offline-Pufferdauer und Konfliktregeln der Küche im Detail | Start mit der Regel aus §5.5. |
 | — | Eskalation mitten im Anruf (Weiterleitung an welches Telefon?) | `escalate_to_human` als Function Call, Ziel je Tenant konfigurierbar. |
 | — | Zweite Preis-Staffel im Vault noch nicht konsolidiert | Preise nie im Code fest verdrahten; alles über Entitlements/Stripe-Produkte. |
-| — | Reihenfolge Bau vs. Go-to-Market (siehe §7) | Sirat entscheidet. |
+| — | Reihenfolge Bau vs. Go-to-Market (siehe §7) | Entschieden: Durchstich-Spur, ADR 0014. |
 | — | Selbst betriebener Server vs. Managed-Dienste | Hängt von Sirats Betriebserfahrung ab; Docker hält beides offen. |
 
 ---
@@ -252,4 +251,4 @@ Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → ged
 9. Bedienoberflächen für Küche/Fahrer: große Buttons, ein Schritt pro Bildschirm, ohne Schulung verständlich, offline-tauglich.
 10. Tests zuerst für: Zustandsmaschine, Preisberechnung, Mandantentrennung, Kassensturz, Metering.
 11. Keine Zahlen, Kunden oder Testergebnisse erfinden. Was fehlt, als offen markieren und Sirat fragen.
-12. `outputs/fluvo/pitch/build_deck.js` nie ungefragt ausführen (überschreibt manuelle PowerPoint-Änderungen).
+12. Im Business Brain `outputs/fluvo/pitch/build_deck.js` nie ungefragt ausführen (überschreibt manuelle PowerPoint-Änderungen).

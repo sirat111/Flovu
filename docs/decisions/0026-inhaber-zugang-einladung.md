@@ -142,13 +142,7 @@ Briefing §4 sagt „Inhaber: E-Mail-Link". FA-16 (Schritt 5, 5d) und FA-19 sage
 
 ## Entscheidungen Sirat 2026-10-13
 
-Sirat hat am 2026-10-13 **alle fünf** vorgelegten Empfehlungen angenommen und AP-027 freigegeben:
-
-1. **Rolle des Links:** Der Link ist **nur die einmalige Einrichtung** — Handy registrieren und Code setzen; der Alltag läuft danach wie beim Personal über **Person + Code am registrierten Gerät** (keine Mail bei jedem Login). → **Angenommen.**
-2. **Versandweg:** Den Link im Piloten **selbst verschicken** (Sirat erzeugt ihn, der Server zeigt ihn genau einmal, Sirat schickt ihn) — **kein** Mail-Dienst jetzt; ein Mail-Dienst wäre ein neuer Unterauftragsverarbeiter und kommt erst mit mehr Restaurants. `MailProvider`-Port mit Null-Adapter. → **Angenommen (manuell).**
-3. **Gültigkeitsdauer:** **7 Tage**; eine neue Einladung macht die alte sofort ungültig. → **Angenommen.**
-4. **Einlösen:** Nach dem Einlösen meldet sich der Inhaber **einmal normal mit seinem Code** an — der Link meldet **nicht** selbst an (ein Anmeldeweg, der Link wird nie zum Login-Schlüssel). Token im Einlöse-**Body**. → **Angenommen.**
-5. **Betreiber-Schlüssel:** **Tenant-Anlage bleibt im Seed**; der Betreiber-Schlüssel dient nur noch der **allerersten** Einladung — die alte Geräteregistrierung per Schlüssel (`POST /devices`) **entfällt**. Ein eigenes `POST /tenants` erst mit der Betreiber-Zentrale (FA-20). → **Angenommen.**
+Alle sieben Teilentscheidungen (oben, Abschnitt „Entscheidung") hat Sirat am 2026-10-13 angenommen und AP-027 freigegeben.
 
 ### Für den Bau festgehalten (Planer/Jarvis)
 
@@ -177,7 +171,7 @@ AP-027 wurde gebaut und geprüft. Der Review brachte eine Policy-Lücke ans Lich
 - **Auslöser:** Drei Reviewer fanden **unabhängig voneinander**, dass ein Inhaber über die Inhaber-Routen **weitere Inhaber anlegen** und — über das Einladungs-/PIN-Setzen — den **Code eines anderen Inhabers setzen** konnte. Keine Rechteausweitung (alle Inhaber haben dieselben Rechte), aber eine **Impersonation im Audit-Trail**: Handlungen ließen sich einem fremden Inhaber zuschreiben. Das untergräbt die Nachvollziehbarkeit, auf der [FEST 7] (unveränderlicher Audit-Trail) beruht.
 - **Begründung:** Im Piloten ist das Restaurant eine Ein-Inhaber-Sache. Solange es keinen abgesicherten, protokollierten **Inhaberwechsel** gibt, darf kein Weg existieren, über den ein Inhaber einen zweiten Inhaber-Account oder dessen Zugangscode kontrolliert. Die Einschränkung kostet im Piloten nichts und schließt die Impersonationslücke an der Wurzel (Prüfliste 8: weniger Wege, weniger bewegliche Teile).
 - **Folgen (gebaut in AP-027):**
-  - **Partieller Unique** auf `users`: `UNIQUE (tenant_id) WHERE role='owner' AND active`. Liegt in **Migration 0009** (noch **nicht committet**, deshalb darf sie dort noch wachsen — eingecheckte Migrationen werden nie nachträglich geändert, git.md).
+  - **Partieller Unique** auf `users`: `UNIQUE (tenant_id) WHERE role='owner' AND active`. Liegt in **Migration 0009** (`users_tenant_single_owner_uq`), inzwischen committet und damit eingefroren — spätere Änderungen gehen in neue Migrationen (so 0010 für den Token-Lookup; git.md).
   - **`createStaffUser`** legt **nur** `role='annahme'` an. Es gibt **kein `role` im Request-Body** — die Rolle ist serverseitig fest. (Q40-Muster: ein Body-`role` ist wirkungslos bzw. wird abgelehnt.)
   - **`setStaffPin`** wirkt **nur auf `annahme`-Ziele**. Ein Inhaber-Code kann **nicht** über diese Route gesetzt/überschrieben werden.
   - **Inhaber-Code** wird **ausschließlich** über den Betreiber-Pfad `owner_reset` (Einladung) neu gesetzt — nicht durch einen anderen Inhaber, nicht über `setStaffPin`.

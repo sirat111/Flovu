@@ -420,14 +420,7 @@ Q57 ist aus AP-033/AP-034 (Straßenliste, 2026-10-15) entstanden — ein offener
 
 ---
 
-Q58–Q61 sind aus AP-037 / [ADR 0032](decisions/0032-design-system-fokus.md) (Design-System „Fokus“, 2026-10-18) entstanden — offene Punkte, keine Entscheidungen.
-
-### Q58 · Wo liegt das Bausteine-CSS (Komponenten) im Repo, sobald Oberflächen-Code entsteht?
-**Warum wichtig:** Das Design-System „Fokus“ lebt als privates Claude-Design-System „fluvo Fokus“ (Markenbuch, Bausteine mit Live-Vorschau, Referenz-Screen Annahme). Im Repo liegen bislang nur `docs/konzept/oberflaechen/design-system/tokens.css` und `pruefung/kontrast.mjs` (ADR 0032, Nachtrag). Die Bausteine (im Artifact als Komponenten / `bundle.css`) haben noch keinen Ort im Repo. Sobald der erste Oberflächen-Code entsteht, muss feststehen, wo die Bausteine als versionierter, prüfbarer Code liegen und wie sie mit dem Artifact synchron gehalten werden (ein Wert ändert sich an beiden Stellen, ADR 0032) — sonst droht eine zweite Quelle der Wahrheit.
-**Beide Wege offen halten:** `tokens.css` bleibt die einzige Werte-Quelle; die Bausteine beim ersten UI-Code als Code ins Repo übernehmen, das Artifact bleibt Vorschau/Markenbuch.
-**Herkunft:** ADR 0032 (Nachtrag), AP-037.
-**Wer:** Entwicklung / Sirat, im ersten Oberflächen-Code-AP.
-**Antwort Sirat 2026-10-18 (AP-038):** Die Bausteine liegen als `docs/konzept/oberflaechen/design-system/bausteine.css` neben `tokens.css` (gleicher Inhalt wie `components/bundle.css` im Artifact; Änderungen an beiden Stellen). Prototyp und spätere App nutzen dieselbe Datei. → kann nach `open-questions-erledigt.md`.
+Q59–Q61 sind aus AP-037 / [ADR 0032](decisions/0032-design-system-fokus.md) (Design-System „Fokus“, 2026-10-18) entstanden — offene Punkte, keine Entscheidungen; Q58 ist beantwortet (→ `open-questions-erledigt.md`).
 
 ### Q59 · Schrift Nunito im Produkt selbst hosten (DSGVO)
 **Warum wichtig:** Das Design-System „Fokus“ nutzt die Schrift Nunito. Wird sie zur Laufzeit von einem externen CDN (z. B. Google Fonts) geladen, überträgt der Browser die IP-Adresse der Nutzer an Dritte — DSGVO-kritisch. ADR 0032 hält als Folge fest, dass Nunito im Produkt **selbst gehostet** werden muss. Umzusetzen mit dem ersten Oberflächen-Code (Font-Dateien im Repo/Build, kein externer Font-Abruf); Lizenz der Schrift (SIL OFL) beachten.
@@ -449,7 +442,7 @@ Q58–Q61 sind aus AP-037 / [ADR 0032](decisions/0032-design-system-fokus.md) (D
 
 ---
 
-Q62 ist aus dem Durchgang des Handannahme-Prototyps AP-039 (2026-10-18) entstanden — offene Produktentscheidungen, keine Beschlüsse. Die am 2026-10-18 **entschiedenen** Punkte stehen im Nachtrag oben in [FA-05](konzept/anwendungsfaelle/FA-05-annahme-von-hand.md); hier stehen nur die dort als **Annahme** oder „offen bei Sirat" markierten Reste.
+Q62 ist aus dem Durchgang des Handannahme-Prototyps AP-039 (2026-10-18) entstanden — offene Produktentscheidungen, keine Beschlüsse. Die am 2026-10-18 **entschiedenen** Punkte stehen in [FA-05](konzept/anwendungsfaelle/FA-05-annahme-von-hand.md); hier stehen nur die dort als **Annahme** oder „offen bei Sirat" markierten Reste.
 
 ### Q62 · Handannahme-Prototyp (AP-039): offene Produktregeln vor dem Code-AP
 **Warum wichtig:** Beim Durchgehen des Annahme-Prototyps (`prototyp/annahme-bestellung/`, [AP-039](arbeitspakete/AP-039-prototyp-bestellung-von-hand.md), Abschnitt „Ergebnis") hat Sirat mehrere Punkte nur als **Annahme** gebaut bzw. ausdrücklich als „offen bei Sirat" markiert. Sie müssen vor dem jeweiligen Code-AP entschieden werden, damit der Kern (Preisrechnung, `createOrder`) richtig gebaut wird:

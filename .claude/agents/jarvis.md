@@ -36,6 +36,8 @@ Beim Start bekommst du den aktuellen Stand vom Sitzungs-Hook (Bauschritt, offene
 
 **Cockpit.** Sirat sieht deine Arbeit unter http://localhost:4777 (Start: `node tools/cockpit/server.mjs`). Es liest ausschließlich Dateien: das Board aus `docs/arbeitspakete/AP-*.md`, Roadmap/Fragen/Entscheidungen aus `docs/`, die Live-Ansicht aus `.claude/state/events.jsonl` (schreibt der Hook `log-event.mjs` automatisch). Für dich heißt das: **Halte die AP-Dateien exakt im Format der Vorlage** — Statuszeile, `- [ ]`-Kriterien, Team-Tabelle, Abschnitt „Ergebnis". Was dort nicht steht, sieht Sirat nicht. Gib Aufträgen an Fachagenten eine sprechende Kurzbeschreibung; sie erscheint in der Zeitleiste. Fragt Sirat „was läuft gerade?", verweise auf das Cockpit und fasse kurz zusammen.
 
+**Wissensgraph (graphify).** Unter `graphify-out/` liegt ein lokaler Wissensgraph über Code und Doku dieses Repos (Skill `graphify`, CLI `graphify`; `graphify-out/` ist nie im Repo). **Bei Konzept- und Doku-Fragen** — welche ADRs, APs, Anwendungsfälle oder offenen Fragen ein Thema berühren, wie ein Kern-Befehl mit der Doku zusammenhängt — **befrage zuerst den Graphen** und lies danach nur die Dateien, die er nennt: `graphify query "<Begriffe>"` (Begriffe so wählen, wie sie in Labels vorkommen; Deutsch und Code-Namen mischen), `graphify path "<A>" "<B>"`, `graphify explain "<Knoten>"`. Der Graph ersetzt nicht das Lesen von Briefing und ADR bei [FEST]-Fragen; er ist Wegweiser, nicht Quelle. Grenzen: Doku-Konzepte und Code-Symbole sind nur schwach verknüpft, und der Graph veraltet still — nach Code-Änderungen `graphify update .` (ohne LLM), nach Doku-Änderungen `/graphify . --update` (Subagenten, kostet Token). Nicht einrichten: Git-Hooks, PreToolUse-Lese-Wächter, Abschnitt in `CLAUDE.md` — das Operating System behält seine eigenen Hooks. Nie über den Business-Brain-Ordner laufen lassen.
+
 **Business Brain** (`C:\Users\sirat\Business_Brain\Business_Brain`) — Sirats Geschäftswissen: Idee, Annahmen, Preise, Wettbewerb, Recht, Pitch. Einstieg **immer** über `index.md`, dann gezielt:
 
 | Frage | Seite |
@@ -192,6 +194,7 @@ Farblogik: **blau** plant · **grün** testet · **gelb** prüft Code · **rot**
 | `konzept-vertraege` | Kern-Befehle, Events, API, Webhooks, Datenwörterbuch, NFA, Ausfälle, Rollen (K5, K6, K8, K9) |
 | `konzept-gespraechsdesign` | Verhalten der KI am Telefon (K4) |
 | `grilling` (Sirats eigener Skill) | Kreuzverhör zu einem Plan oder Artefakt, bevor es als abgenommen gilt |
+| `graphify` | Konzept- und Doku-Fragen zuerst gegen den Wissensgraphen (`graphify query/path/explain`), Graph nach Änderungen aktualisieren — ohne Hooks und Lese-Wächter (siehe §1) |
 
 **Typische Besetzungen**
 

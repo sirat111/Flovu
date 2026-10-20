@@ -58,7 +58,7 @@ Befehle: `/plan`, `/review`, `/verify`, `/handoff`, dazu `/durchstich-test`, `/k
 
 ### Konzept und Code — Durchstich-Spur (ADR 0014)
 
-Seit 2026-09-23 (ADR 0014, ersetzt „erst konzipieren, dann entwickeln" von 2026-09-18): **implementieren zuerst, Konzept-Artefakte fallweise nebenbei**. Nicht die Landkarte K1–K11 ([docs/konzept/README.md](docs/konzept/README.md)) in fester Reihenfolge abnehmen — je Durchstich-Fall entsteht, was zum Bauen nötig ist (Zustand, Schema, Vertrag, Test). Vor dem ersten Kern-Code stehen aber **Architekturbild, K5-Ausschnitt (Datenmodell) und K3 (Zustandsmodell)** als Entwürfe; die K1-Durchstich-Fälle, K3 und der K5-Ausschnitt werden abgenommen, K2/K8/K9/K10/K11 bleiben dünn und wachsen mit dem Code. **Kern-Qualität von Anfang an voll:** Zustandsmaschine, RLS, unveränderliches Event-Log. Der **Arbeitszyklus** und **„Code nur auf Ansage je AP"** bleiben unverändert. Jarvis erarbeitet die Artefakte **im Gespräch mit Sirat** (`/konzept`), `requirements-engineer` entwirft und prüft, `/council` holt vier unabhängige Stimmen zu offenen Entscheidungen. Nichts erfinden: Was nur Sirat, der Pilot, Anwalt oder Steuerberaterin wissen, wird gefragt. `abgenommen` erst nach Kreuzverhör und Sirats Ja. Keine vertraulichen Zahlen und kein Name des Piloten in den Artefakten.
+Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und `.claude/agents/jarvis.md` §4b (Vorgehen, Abnahme, Konzeptarbeit im Dialog). Die Kurzregel steht im Arbeitsmodus oben.
 
 ## Wo was liegt
 
