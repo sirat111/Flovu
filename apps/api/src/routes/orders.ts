@@ -20,6 +20,7 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { createSeenOnce } from '../seen-once.js';
 import { actorOf, authOf } from '../plugins/auth.js';
 
 // Tenant, Rolle und Akteur kommen nur aus der Sitzung; die Body-Schemas sind strict und kennen diese
@@ -30,7 +31,12 @@ import { actorOf, authOf } from '../plugins/auth.js';
 
 export interface OrderRoutesOptions {
   readonly deps: ApiDeps;
+  readonly listLimit: number;
 }
+
+// Wie viele Log-Anlaesse (unvollstaendige Bestellung, gekuerzte Liste) sich die Route merkt, um jeden
+// nur einmal zu protokollieren.
+const LOG_ONCE_MEMORY = 5000;
 
 interface OrderParams {
   readonly Params: { readonly id: string };
@@ -42,11 +48,16 @@ interface OrdersQuery {
 
 export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
+  // Je App-Instanz: die Uebersicht wird laufend neu geladen; ein dauerhaft kaputter Beleg oder eine
+  // dauerhaft gekuerzte Liste soll nur einmal im Log stehen, nicht bei jedem Abruf. Schluessel tragen
+  // den Tenant, damit sich Restaurants nie gegenseitig beeinflussen.
+  const firstTime = createSeenOnce(LOG_ONCE_MEMORY);
 
   // Uebersicht: offene Bestellungen oder „erledigt heute". `view` ist Pflicht; fehlt sie oder ist sie
   // ungueltig → 400. Inkonsistente Belege kippen die Liste nicht (Decision D): sie stehen im
-  // `incomplete`-Feld und werden hier personenfrei protokolliert (nur ID + Problemart). Die Antwort
-  // wird vor dem Senden gegen das Lese-Schema geprueft.
+  // `incomplete`-Feld und werden hier personenfrei protokolliert (nur ID + Problemart), je Bestellung
+  // einmal und als Warnung — die Liste funktioniert ja weiter. Die Antwort wird vor dem Senden gegen das
+  // Lese-Schema geprueft.
   app.get<OrdersQuery>('/orders', async (request, reply) => {
     const auth = authOf(request);
     const view = OrderListViewSchema.safeParse(request.query.view);
@@ -58,13 +69,20 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const now = opts.deps.now();
     const page =
       view.data === 'open'
-        ? await withTenant(auth.tenantId, (tx) => readTodayOrders(tx, 'open', now))
-        : await withTenant(auth.tenantId, (tx) => readTodayOrders(tx, 'done', now));
+        ? await withTenant(auth.tenantId, (tx) => readTodayOrders(tx, 'open', now, opts.listLimit))
+        : await withTenant(auth.tenantId, (tx) => readTodayOrders(tx, 'done', now, opts.listLimit));
     // Personenfrei: nur Bestell-ID und Problemart (kein Name/keine Adresse) — IDs duerfen geloggt werden.
     for (const item of page.incomplete) {
-      request.log.error(
+      if (!firstTime(`${auth.tenantId}:${item.id}`)) continue;
+      request.log.warn(
         { order_id: item.id, problem: item.problem },
         'order overview: incomplete order skipped',
+      );
+    }
+    if (page.truncated && firstTime(`${auth.tenantId}:truncated:${view.data}`)) {
+      request.log.warn(
+        { view: view.data, limit: opts.listLimit },
+        'order overview: list truncated',
       );
     }
     const schema = view.data === 'open' ? OpenOrdersResponseSchema : DoneOrdersResponseSchema;

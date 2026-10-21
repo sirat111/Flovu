@@ -1,4 +1,5 @@
 import fastifyStatic from '@fastify/static';
+import { ORDER_LIST_LIMIT } from '@fluvo/core';
 import { fastify, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
@@ -36,6 +37,8 @@ export interface BuildAppOptions {
   readonly tls?: { readonly key: Buffer; readonly cert: Buffer };
   // Drossel fuer die oeffentlichen Anmelde-Lesewege (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
   readonly throttle?: ThrottleConfig;
+  // Obergrenze der Bestelllisten. Ohne Angabe gilt die des Kerns.
+  readonly orderListLimit?: number;
 }
 
 export const API_PREFIX = '/api';
@@ -114,7 +117,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       api.register(authRoutes, { deps, throttle });
       api.register(sessionRoutes, { deps });
       api.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider });
-      api.register(orderRoutes, { deps });
+      api.register(orderRoutes, {
+        deps,
+        listLimit: options.orderListLimit ?? ORDER_LIST_LIMIT,
+      });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
       // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder
       // registrieren.
