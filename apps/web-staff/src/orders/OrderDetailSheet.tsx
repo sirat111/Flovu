@@ -1,8 +1,18 @@
-import { useCallback, useEffect, useId, useReducer, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useReducer, useRef } from 'react';
 import type { OrderDetail, OrderDetailAddress } from '@fluvo/schemas';
 import type { OrdersApi } from '../api/orders';
-import { ADVANCE_ACTION, UNPAID_ACTION_LABEL, type EndKind, type OrderTarget } from './end-actions';
+import {
+  ADVANCE_ACTION,
+  COMMAND_FAILURE_TEXT,
+  UNPAID_ACTION_LABEL,
+  UNLOCKED,
+  type CommandFailure,
+  type CommandLock,
+  type EndKind,
+  type OrderTarget,
+} from './end-actions';
 import { CHANNEL_LABEL, ORDER_TYPE_LABEL, formatCents, formatClock } from './format';
+import { needsAcknowledgement } from './needs-ack';
 import { REASON_LABEL } from './reason-labels';
 import { STATUS_LABEL } from './status-labels';
 
@@ -10,7 +20,9 @@ import { STATUS_LABEL } from './status-labels';
 // „Bestellung <Nr>", Escape und „Schließen". Lädt das Detail selbst; jeder Fehlerweg hat eine Fläche
 // mit Überschrift und „Erneut versuchen", eine abgelaufene Sitzung geht nach oben. Alle Beträge kommen
 // vom Server und werden nur formatiert. Bei einer offenen Bestellung zeigt das Blatt den Stand als
-// Wellen-Stufen, die Haupt-Aktion (beenden) und die Nebenaktionen mit Grund; die Rückfrage und das
+// Wellen-Stufen, die Haupt-Aktion (erst quittieren, dann beenden) und die Nebenaktionen mit Grund —
+// die bleiben auch vor dem Quittieren erreichbar, weil der Server ein Ende nicht davon abhängig
+// macht. Quittieren ist ein Tipp ohne Rückfrage (ADR 0010); die Rückfrage und das
 // Grund-Blatt legt die Übersicht als eigene Ebene darüber. Liegt eine Ebene darüber, ist das Blatt
 // inert und Escape gehört der oberen Ebene.
 
@@ -62,6 +74,7 @@ export type SheetLayer = 'top' | 'covered' | 'hidden';
 
 export type SheetAdvanceHandler = (target: OrderTarget, trigger: HTMLElement) => void;
 export type SheetEndHandler = (kind: EndKind, target: OrderTarget, trigger: HTMLElement) => void;
+export type SheetAcknowledgeHandler = (id: string, orderNumber: string) => void;
 
 export interface OrderDetailSheetProps {
   readonly api: OrdersApi;
@@ -74,6 +87,18 @@ export interface OrderDetailSheetProps {
   readonly layer: SheetLayer;
   readonly onAdvance: SheetAdvanceHandler;
   readonly onEnd: SheetEndHandler;
+  readonly onAcknowledge: SheetAcknowledgeHandler;
+  // Ist Quittieren aus diesem Blatt gescheitert, steht der Grund hier statt verdeckt hinter dem Blatt.
+  readonly acknowledgeFailure: CommandFailure | null;
+  // Hinweis zu einer anderen Bestellung, der sonst im inerten Hintergrund verschwaende.
+  readonly notice?: ReactNode;
+  // Jede Aenderung laedt das Detail neu: nach einem unklaren Ausgang zeigt das Blatt so den echten
+  // Stand. Zeigt es schon eine Bestellung, bleibt sie dabei stehen; sonst ist es ein normaler Abruf.
+  readonly reloadKey?: number;
+  // Meldet, ob das Blatt einen Fehler beim Quittieren dieser Bestellung gerade selbst zeigen kann.
+  readonly onAcknowledgeSlotChange?: (canShow: boolean) => void;
+  // Ohne Angabe laeuft kein Befehl.
+  readonly lock?: CommandLock;
 }
 
 export function OrderDetailSheet({
@@ -86,8 +111,18 @@ export function OrderDetailSheet({
   layer,
   onAdvance,
   onEnd,
+  onAcknowledge,
+  acknowledgeFailure,
+  notice,
+  reloadKey = 0,
+  onAcknowledgeSlotChange,
+  lock = UNLOCKED,
 }: OrderDetailSheetProps) {
   const [state, dispatch] = useReducer(reducer, { kind: 'loading' });
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const onExpiredRef = useRef(onSessionExpired);
@@ -97,23 +132,30 @@ export function OrderDetailSheet({
   // Nur das Ergebnis des jüngsten Abrufs zählt (Wechsel der Bestellung, Abbau des Blatts).
   const requestRef = useRef(0);
 
-  const fetchDetail = useCallback(async () => {
-    requestRef.current += 1;
-    const request = requestRef.current;
-    try {
-      const result = await api.getOrderDetail(orderId);
-      if (request !== requestRef.current) return;
-      if (result.status === 'ok') dispatch({ type: 'loaded', order: result.order });
-      else if (result.status === 'not_found') dispatch({ type: 'not_found' });
-      else if (result.status === 'session_expired') onExpiredRef.current();
-      else if (result.status === 'network' || result.status === 'timeout')
-        dispatch({ type: 'failed', failure: result.status });
-      else dispatch({ type: 'failed', failure: 'error' });
-    } catch {
-      // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt das Blatt nicht im Laden hängen.
-      if (request === requestRef.current) dispatch({ type: 'failed', failure: 'error' });
-    }
-  }, [api, orderId]);
+  // `quiet`: ein Nachladen, das scheitert, laesst das Gezeigte stehen statt einer Fehlerflaeche.
+  const fetchDetail = useCallback(
+    async (quiet = false) => {
+      requestRef.current += 1;
+      const request = requestRef.current;
+      try {
+        const result = await api.getOrderDetail(orderId);
+        if (request !== requestRef.current) return;
+        if (result.status === 'ok') dispatch({ type: 'loaded', order: result.order });
+        else if (quiet && result.status !== 'not_found' && result.status !== 'session_expired')
+          return;
+        else if (result.status === 'not_found') dispatch({ type: 'not_found' });
+        else if (result.status === 'session_expired') onExpiredRef.current();
+        else if (result.status === 'network' || result.status === 'timeout')
+          dispatch({ type: 'failed', failure: result.status });
+        else dispatch({ type: 'failed', failure: 'error' });
+      } catch {
+        // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt das Blatt nicht im Laden hängen.
+        if (request === requestRef.current && !quiet)
+          dispatch({ type: 'failed', failure: 'error' });
+      }
+    },
+    [api, orderId],
+  );
 
   useEffect(() => {
     void fetchDetail();
@@ -121,6 +163,29 @@ export function OrderDetailSheet({
       requestRef.current += 1;
     };
   }, [fetchDetail]);
+
+  const loadedKeyRef = useRef(reloadKey);
+  useEffect(() => {
+    if (loadedKeyRef.current === reloadKey) return;
+    loadedKeyRef.current = reloadKey;
+    // Still nur, wenn schon etwas steht: ersetzt das Nachladen einen laufenden ersten Abruf oder steht
+    // eine Fehlerflaeche, braucht ein Scheitern wieder Fehlerflaeche und „Erneut versuchen".
+    void fetchDetail(stateRef.current.kind === 'ready');
+  }, [reloadKey, fetchDetail]);
+
+  // Spiegelt die Bedingung, unter der SheetActions den Fehler beim Quittieren zeigt.
+  const canShowAckFailure =
+    state.kind === 'ready' &&
+    state.order.status === 'received' &&
+    needsAcknowledgement(state.order);
+  const onSlotRef = useRef(onAcknowledgeSlotChange);
+  useEffect(() => {
+    onSlotRef.current = onAcknowledgeSlotChange;
+  }, [onAcknowledgeSlotChange]);
+  useEffect(() => {
+    onSlotRef.current?.(canShowAckFailure);
+  }, [canShowAckFailure]);
+  useEffect(() => () => onSlotRef.current?.(false), []);
 
   const retry = () => {
     // Der Knopf verschwindet mit dem Laden; der Fokus bleibt deshalb im Blatt, auf seiner Überschrift.
@@ -182,12 +247,16 @@ export function OrderDetailSheet({
             Schließen
           </button>
         </div>
+        {notice}
         <SheetBody
           state={state}
           timezone={timezone}
           onRetry={retry}
           onAdvance={onAdvance}
           onEnd={onEnd}
+          onAcknowledge={onAcknowledge}
+          acknowledgeFailure={acknowledgeFailure}
+          lock={lock}
         />
       </aside>
     </>
@@ -200,12 +269,18 @@ function SheetBody({
   onRetry,
   onAdvance,
   onEnd,
+  onAcknowledge,
+  acknowledgeFailure,
+  lock,
 }: {
   readonly state: SheetState;
   readonly timezone: string;
   readonly onRetry: () => void;
   readonly onAdvance: SheetAdvanceHandler;
   readonly onEnd: SheetEndHandler;
+  readonly onAcknowledge: SheetAcknowledgeHandler;
+  readonly acknowledgeFailure: CommandFailure | null;
+  readonly lock: CommandLock;
 }) {
   if (state.kind === 'loading') return <p role="status">Bestellung wird geladen…</p>;
   if (state.kind === 'not_found') {
@@ -223,16 +298,24 @@ function SheetBody({
       ) : null}
       <DetailContent order={state.order} timezone={timezone} />
       {state.order.status === 'received' ? (
-        <SheetActions order={state.order} onAdvance={onAdvance} onEnd={onEnd} />
+        <SheetActions
+          order={state.order}
+          onAdvance={onAdvance}
+          onEnd={onEnd}
+          onAcknowledge={onAcknowledge}
+          acknowledgeFailure={acknowledgeFailure}
+          lock={lock}
+        />
       ) : null}
     </>
   );
 }
 
 // Wellen-Stufen wie im Prototyp (`stages()`), aber ohne Restzeit und ohne Druck-Behauptung: der
-// Bon-Druck ist noch nicht gebaut, deshalb „noch kein Druck" statt „Bon gedruckt".
+// Bon-Druck ist noch nicht gebaut, deshalb nach dem Quittieren „Bon noch nicht gedruckt" statt
+// „Bon gedruckt".
 function Stages({ order, timezone }: { readonly order: OrderDetail; readonly timezone: string }) {
-  const needsAck = order.channel === 'voice' && !order.acknowledged;
+  const needsAck = needsAcknowledgement(order);
   const last = order.order_type === 'delivery' ? 'Geliefert' : 'Übergeben';
   return (
     <div className="stages">
@@ -240,7 +323,7 @@ function Stages({ order, timezone }: { readonly order: OrderDetail; readonly tim
       <svg viewBox="0 0 300 32" preserveAspectRatio="none" aria-hidden="true" focusable="false">
         <path className="stage-wave" d="M50 16 Q100 0 150 16 T250 16" />
         <circle className="stage-node is-done" cx="50" cy="16" r="8" />
-        <circle className="stage-node" cx="150" cy="16" r="8" />
+        <circle className={needsAck ? 'stage-node' : 'stage-node is-done'} cx="150" cy="16" r="8" />
         <circle className="stage-node" cx="250" cy="16" r="8" />
       </svg>
       <ol className="stages__list" aria-label="Stand der Bestellung">
@@ -249,8 +332,8 @@ function Stages({ order, timezone }: { readonly order: OrderDetail; readonly tim
           {formatClock(order.received_at, timezone)} · {CHANNEL_LABEL[order.channel]}
         </li>
         <li>
-          <b>{needsAck ? 'Quittieren' : 'Bon'}</b>
-          {needsAck ? 'noch offen' : 'noch kein Druck'}
+          <b>{needsAck ? 'Quittieren' : 'Quittiert'}</b>
+          {needsAck ? 'noch offen' : 'Bon noch nicht gedruckt'}
         </li>
         <li>
           <b>{last}</b>
@@ -265,12 +348,20 @@ function SheetActions({
   order,
   onAdvance,
   onEnd,
+  onAcknowledge,
+  acknowledgeFailure,
+  lock,
 }: {
   readonly order: OrderDetail;
   readonly onAdvance: SheetAdvanceHandler;
   readonly onEnd: SheetEndHandler;
+  readonly onAcknowledge: SheetAcknowledgeHandler;
+  readonly acknowledgeFailure: CommandFailure | null;
+  readonly lock: CommandLock;
 }) {
   const payId = useId();
+  const busy = lock.acknowledgingId === order.id;
+  const disabled = lock.locked || undefined;
   const target: OrderTarget = {
     id: order.id,
     orderNumber: order.order_number,
@@ -288,20 +379,39 @@ function SheetActions({
           </span>
         </p>
       ) : null}
-      <button
-        type="button"
-        className="btn btn--primary btn--big"
-        aria-haspopup="dialog"
-        aria-describedby={atCounter ? payId : undefined}
-        onClick={(event) => onAdvance(target, event.currentTarget)}
-      >
-        {ADVANCE_ACTION[order.order_type].label}
-      </button>
+      {acknowledgeFailure !== null && needsAcknowledgement(order) ? (
+        <p className="blocked" role="alert">
+          {COMMAND_FAILURE_TEXT[acknowledgeFailure]}
+        </p>
+      ) : null}
+      {needsAcknowledgement(order) ? (
+        <button
+          type="button"
+          className="btn btn--big btn--attention"
+          aria-busy={busy || undefined}
+          aria-disabled={disabled}
+          onClick={() => onAcknowledge(order.id, order.order_number)}
+        >
+          {busy ? 'Quittieren läuft…' : 'Quittieren'}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="btn btn--primary btn--big"
+          aria-haspopup="dialog"
+          aria-describedby={atCounter ? payId : undefined}
+          aria-disabled={disabled}
+          onClick={(event) => onAdvance(target, event.currentTarget)}
+        >
+          {ADVANCE_ACTION[order.order_type].label}
+        </button>
+      )}
       <div className="secondary">
         <button
           type="button"
           className="btn"
           aria-haspopup="dialog"
+          aria-disabled={disabled}
           onClick={(event) => onEnd('unpaid', target, event.currentTarget)}
         >
           {UNPAID_ACTION_LABEL[order.order_type]}
@@ -310,6 +420,7 @@ function SheetActions({
           type="button"
           className="btn"
           aria-haspopup="dialog"
+          aria-disabled={disabled}
           onClick={(event) => onEnd('cancel', target, event.currentTarget)}
         >
           Stornieren

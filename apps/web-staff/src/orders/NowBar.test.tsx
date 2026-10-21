@@ -5,9 +5,11 @@ import { NowBar } from './NowBar';
 
 // Jetzt-Leiste (Prototyp annahme-uebersicht, `nowBar()`): steht eine unquittierte KI-Bestellung an,
 // zeigt die Leiste die erste in der Reihenfolge des Servers — die App urteilt nicht selbst — mit der
-// Eingangszeit groß, „Neue KI-Bestellung" und Nummer · Art · Adresszeile; kein Name, kein Preis.
-// „Quittieren" kommt bald (AP-068), „Ansehen" öffnet das Blatt. Kein Restzeit-Balken und kein „über
-// der Zeit", solange es keinen Druck und keine zugesagte Zeit gibt. Sonst: „Alles im Fluss."
+// Eingangszeit groß (für Vorleser mit „Eingang" davor), „Neue KI-Bestellung" und Nummer · Art ·
+// Adresszeile; kein Name, kein Preis. „Quittieren" meldet die Bestellung genau einmal nach oben,
+// „Ansehen" öffnet das Blatt. Ob quittiert werden muss, sagt nur das Merkmal `acknowledged` —
+// der Kanal zählt nicht. Kein Restzeit-Balken und kein „über der Zeit", solange es keinen Druck und keine
+// zugesagte Zeit gibt. Sonst: „Alles im Fluss."
 
 const BUSINESS_DAY = '2026-10-06';
 
@@ -49,8 +51,16 @@ function renderBar(
   opts: { readonly timezone?: string; readonly onOpen?: () => void } = {},
 ) {
   const onOpen = vi.fn(opts.onOpen);
-  render(<NowBar orders={orders} timezone={opts.timezone ?? 'Europe/Berlin'} onOpen={onOpen} />);
-  return { bar: screen.getByRole('region', { name: 'Jetzt' }), onOpen };
+  const onAcknowledge = vi.fn();
+  render(
+    <NowBar
+      orders={orders}
+      timezone={opts.timezone ?? 'Europe/Berlin'}
+      onOpen={onOpen}
+      onAcknowledge={onAcknowledge}
+    />,
+  );
+  return { bar: screen.getByRole('region', { name: 'Jetzt' }), onOpen, onAcknowledge };
 }
 
 describe('NowBar: unquittierte KI-Bestellung', () => {
@@ -68,6 +78,24 @@ describe('NowBar: unquittierte KI-Bestellung', () => {
     const time = within(bar).getByText('18:05');
     expect(time.textContent).toBe('18:05');
     expect(time.closest('.now__time')).not.toBeNull();
+  });
+
+  it('beginnt den vorgelesenen Text der großen Zeit mit „Eingang", sichtbar bleibt nur die Uhrzeit', () => {
+    const { bar } = renderBar([order()]);
+    const time = bar.querySelector('.now__time');
+    if (time === null) throw new Error('test: no time element');
+
+    expect((time.textContent ?? '').trim()).toMatch(/^Eingang\s*18:05$/);
+    const hidden = time.querySelector('.visually-hidden');
+    expect(hidden?.textContent ?? '').toMatch(/Eingang/);
+    const visible = [...time.childNodes]
+      .filter(
+        (node) => !(node instanceof HTMLElement && node.classList.contains('visually-hidden')),
+      )
+      .map((node) => node.textContent ?? '')
+      .join('')
+      .trim();
+    expect(visible).toBe('18:05');
   });
 
   it('nimmt die Eingangszeit aus der Zeitzone des Restaurants', () => {
@@ -122,16 +150,43 @@ describe('NowBar: unquittierte KI-Bestellung', () => {
     expect(bar.textContent ?? '').not.toMatch(/weitere/);
   });
 
-  it('bietet „Quittieren" als „kommt bald" an, ohne die Bestellung zu öffnen', () => {
-    const { bar, onOpen } = renderBar([order()]);
-    const ack = within(bar).getByRole('button', { name: /Quittieren/ });
-    expect(ack.textContent ?? '').toContain('Bald');
+  it('bietet „Quittieren" als echten Knopf an, mit der Nummer für Vorleser und ohne „Bald"', () => {
+    const { bar } = renderBar([order()]);
+    const ack = within(bar).getByRole('button', { name: /^Quittieren, Bestellung 0412$/ });
 
-    fireEvent.click(ack);
+    expect(ack.tagName).toBe('BUTTON');
+    expect(ack.textContent ?? '').not.toContain('Bald');
+    expect(ack.classList.contains('soon')).toBe(false);
+    expect(ack.classList.contains('btn--attention')).toBe(true);
+    expect(ack.getAttribute('aria-describedby')).toBeNull();
+  });
 
-    const statuses = screen.getAllByRole('status').map((el) => el.textContent ?? '');
-    expect(statuses.some((t) => t.includes('Diese Funktion kommt bald.'))).toBe(true);
+  it('meldet „Quittieren" genau einmal mit ID und Nummer nach oben, ohne das Blatt zu öffnen', () => {
+    const { bar, onOpen, onAcknowledge } = renderBar([MANUAL, order()]);
+
+    fireEvent.click(within(bar).getByRole('button', { name: /^Quittieren/ }));
+
+    expect(onAcknowledge).toHaveBeenCalledTimes(1);
+    expect(onAcknowledge.mock.calls[0]?.slice(0, 2)).toEqual([
+      '0f0f0f0f-0f0f-4f0f-8f0f-000000000001',
+      '0412',
+    ]);
     expect(onOpen).not.toHaveBeenCalled();
+    const statuses = screen.queryAllByRole('status').map((el) => el.textContent ?? '');
+    expect(statuses.some((t) => t.includes('Diese Funktion kommt bald.'))).toBe(false);
+  });
+
+  it('quittiert die erste wartende, auch wenn weitere warten', () => {
+    const second = order({ id: '0f0f0f0f-0f0f-4f0f-8f0f-000000000030', order_number: '0431' });
+    const { bar, onAcknowledge } = renderBar([order(), second]);
+
+    fireEvent.click(within(bar).getByRole('button', { name: /^Quittieren/ }));
+
+    expect(onAcknowledge.mock.calls[0]?.slice(0, 2)).toEqual([
+      '0f0f0f0f-0f0f-4f0f-8f0f-000000000001',
+      '0412',
+    ]);
+    expect(bar.textContent ?? '').toMatch(/\+ 1 weitere zu quittieren/);
   });
 
   it('öffnet mit „Ansehen" genau diese Bestellung', () => {
@@ -161,8 +216,16 @@ describe('NowBar: nichts zu quittieren', () => {
     expect(bar.textContent ?? '').not.toContain('Neue KI-Bestellung');
   });
 
-  it('wertet eine Bestellung von Hand nie als unquittiert', () => {
-    const { bar } = renderBar([order({ channel: 'manual', acknowledged: false })]);
+  it('richtet sich nur nach dem Merkmal: eine quittierte Bestellung von Hand wartet nicht', () => {
+    const { bar } = renderBar([order({ channel: 'manual', acknowledged: true })]);
     expect(bar.textContent ?? '').toContain('Alles im Fluss.');
+  });
+
+  it('zeigt eine unquittierte Bestellung auch dann, wenn sie nicht über die KI kam', () => {
+    // Kommt im Betrieb nicht vor (der Eingang legt Bestellungen von Hand quittiert an); entscheidet
+    // aber der Server anders, folgt die Leiste dem Merkmal statt dem Kanal.
+    const { bar } = renderBar([order({ channel: 'manual', acknowledged: false })]);
+    expect(bar.textContent ?? '').not.toContain('Alles im Fluss.');
+    expect(within(bar).getByRole('button', { name: /^Quittieren/ })).toBeDefined();
   });
 });

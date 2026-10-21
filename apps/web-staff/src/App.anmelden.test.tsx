@@ -24,6 +24,9 @@ const emptyOrdersApi: OrdersApi = {
   async cancelOrder(): Promise<OrderCommandResult> {
     return { status: 'error' };
   },
+  async acknowledgeOrder(): Promise<OrderCommandResult> {
+    return { status: 'error' };
+  },
   async getOrderDetail() {
     return { status: 'not_found' };
   },

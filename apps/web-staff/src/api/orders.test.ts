@@ -1,19 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  AcknowledgeOrderBodySchema,
   AdvanceOrderBodySchema,
   CancelOrderBodySchema,
+  type AcknowledgeOrderBody,
   type AdvanceOrderBody,
   type CancelOrderBody,
   type DoneOrdersResponse,
   type OpenOrdersResponse,
   type OrderDetail,
 } from '@fluvo/schemas';
+import { timedRequest } from './http';
 import { createOrdersApi, type OrdersApi } from './orders';
 
 // Lese-API der Übersicht (ADR 0037, Muster wie api/auth.ts): same-origin `fetch` mit Zeitlimit, jede
 // 200-Antwort an der Grenze mit den Zod-Schemas aus @fluvo/schemas geprüft, je Status ein typisiertes
 // Ergebnis, nichts geworfen. Unser eigenes Zeitlimit ist `timeout`, eine fetch-Ablehnung `network`,
-// alles Unerwartete (kaputtes JSON, falsche Form, 5xx/403) `error`. `fetch` wird hereingereicht.
+// alles Unerwartete (kaputtes JSON, falsche Form, 5xx) `error`; 403 ist nur bei den Befehlen eigener
+// Fall. `fetch` wird hereingereicht.
 
 const ORDER_ID = '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a01';
 const OTHER_ID = '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a02';
@@ -353,9 +357,11 @@ describe('orders API: getOrderDetail', () => {
 });
 // Zustandsändernde Befehle der Übersicht: POST same-origin mit JSON-Body wie api/auth.ts. Der Body ist
 // genau die Route-Form aus @fluvo/schemas (Bestell-ID im Pfad, Rolle und Akteur setzt der Server).
-// Die Antwort bei Erfolg wird nicht gelesen — die Übersicht lädt danach neu. Der Server meldet
-// unzulässige Übergänge, fehlende/ungültige Gründe und einen abgeschlossenen Tag als 409
-// (http-result.ts, `statusForRejection`); das ist hier `conflict`.
+// Die 200-Antwort wird mit dem Ergebnis-Schema des Befehls geprüft und trägt `changed` nach oben:
+// `changed:false` heißt „war schon so“, damit die Übersicht ehrlich melden kann. Ein ungültiger
+// 200-Body ist `error`. Der Server meldet unzulässige Übergänge, fehlende/ungültige Gründe und einen
+// abgeschlossenen Tag als 409 (http-result.ts, `statusForRejection`); das ist hier `conflict`. 403 ist
+// `forbidden` — die Rolle darf das nicht, ein neuer Versuch hilft nicht.
 
 const ADVANCE_DELIVERED: AdvanceOrderBody = { to: 'delivered' };
 const ADVANCE_UNPAID: AdvanceOrderBody = {
@@ -368,13 +374,24 @@ const CANCEL_WITH_NOTE: CancelOrderBody = {
   reason: 'sonstiges',
   note: 'Doppelt angelegt (erfunden)',
 };
+const ACKNOWLEDGE: AcknowledgeOrderBody = {};
+const ACKNOWLEDGE_WITH_KEY: AcknowledgeOrderBody = {
+  idempotency_key: '7c7c7c7c-7c7c-4c7c-8c7c-7c7c7c7c7c01',
+};
 
-type Command = 'advance' | 'cancel';
+type Command = 'advance' | 'cancel' | 'acknowledge';
 
 function send(api: OrdersApi, command: Command, id: string = ORDER_ID) {
-  return command === 'advance'
-    ? api.advanceOrder(id, ADVANCE_DELIVERED)
-    : api.cancelOrder(id, CANCEL);
+  if (command === 'advance') return api.advanceOrder(id, ADVANCE_DELIVERED);
+  if (command === 'cancel') return api.cancelOrder(id, CANCEL);
+  return api.acknowledgeOrder(id, ACKNOWLEDGE);
+}
+
+// Gültige 200-Antworten je Befehl, wie der Server sie schickt (Ergebnis-Schemas in @fluvo/schemas).
+function okBody(command: Command, changed: boolean): Record<string, unknown> {
+  if (command === 'advance') return { ok: true, status: 'delivered', changed };
+  if (command === 'cancel') return { ok: true, status: 'cancelled', changed };
+  return { ok: true, acknowledged: true, changed };
 }
 
 function headerOf(init: RequestInit | undefined, name: string): string | null {
@@ -396,6 +413,7 @@ describe('orders API: advanceOrder', () => {
 
     expect(await api.advanceOrder(ORDER_ID, ADVANCE_DELIVERED)).toEqual({
       status: 'ok',
+      changed: true,
     });
 
     expect(calls).toHaveLength(1);
@@ -439,7 +457,10 @@ describe('orders API: cancelOrder', () => {
     );
     const api = createOrdersApi(fetchImpl);
 
-    expect(await api.cancelOrder(ORDER_ID, CANCEL)).toEqual({ status: 'ok' });
+    expect(await api.cancelOrder(ORDER_ID, CANCEL)).toEqual({
+      status: 'ok',
+      changed: true,
+    });
 
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe(`/api/orders/${ORDER_ID}/cancel`);
@@ -460,17 +481,97 @@ describe('orders API: cancelOrder', () => {
   });
 });
 
+describe('orders API: acknowledgeOrder', () => {
+  it('sendet POST same-origin an /api/orders/<id>/acknowledge mit leerem JSON-Body', async () => {
+    const { fetchImpl, calls } = stubFetch(() =>
+      jsonResponse(200, { ok: true, acknowledged: true, changed: true }),
+    );
+    const api = createOrdersApi(fetchImpl);
+
+    expect(await api.acknowledgeOrder(ORDER_ID, ACKNOWLEDGE)).toEqual({
+      status: 'ok',
+      changed: true,
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`/api/orders/${ORDER_ID}/acknowledge`);
+    expect(calls[0]?.init?.method).toBe('POST');
+    expect(calls[0]?.init?.credentials).toBe('same-origin');
+    expect(headerOf(calls[0]?.init, 'content-type')).toBe('application/json');
+    expect(bodyOf(calls[0]?.init)).toEqual({});
+  });
+
+  it('schickt den Idempotenz-Schlüssel im Body, in der Form, die das Schema der Route annimmt', async () => {
+    const { fetchImpl, calls } = stubFetch(() =>
+      jsonResponse(200, { ok: true, acknowledged: true, changed: true }),
+    );
+    const api = createOrdersApi(fetchImpl);
+
+    await api.acknowledgeOrder(ORDER_ID, ACKNOWLEDGE_WITH_KEY);
+
+    expect(AcknowledgeOrderBodySchema.parse(bodyOf(calls[0]?.init))).toEqual(ACKNOWLEDGE_WITH_KEY);
+    expect(calls[0]?.url).toBe(`/api/orders/${ORDER_ID}/acknowledge`);
+  });
+
+  it('meldet eine schon quittierte Bestellung als ok mit changed: false', async () => {
+    const api = createOrdersApi(
+      stubFetch(() => jsonResponse(200, { ok: true, acknowledged: true, changed: false }))
+        .fetchImpl,
+    );
+
+    expect(await api.acknowledgeOrder(ORDER_ID, ACKNOWLEDGE)).toEqual({
+      status: 'ok',
+      changed: false,
+    });
+  });
+
+  it('nimmt eine 200-Antwort, die nicht quittiert meldet, nicht als Erfolg', async () => {
+    const api = createOrdersApi(
+      stubFetch(() => jsonResponse(200, { ok: true, acknowledged: false, changed: true }))
+        .fetchImpl,
+    );
+
+    expect(await api.acknowledgeOrder(ORDER_ID, ACKNOWLEDGE)).toEqual({
+      status: 'error',
+    });
+  });
+});
+
 describe('orders API: Ergebnisse der Befehle', () => {
-  const commands: readonly Command[] = ['advance', 'cancel'];
+  const commands: readonly Command[] = ['advance', 'cancel', 'acknowledge'];
   for (const command of commands) {
     const make = (status: number, body: unknown = {}) =>
       createOrdersApi(stubFetch(() => jsonResponse(status, body)).fetchImpl);
 
-    it(`${command}: 200 und 201 sind ok, die Antwort wird nicht gelesen`, async () => {
-      expect(await send(make(200), command)).toEqual({ status: 'ok' });
-      expect(await send(make(201), command)).toEqual({ status: 'ok' });
+    it(`${command}: 200 trägt changed aus der Antwort (true und false)`, async () => {
+      expect(await send(make(200, okBody(command, true)), command)).toEqual({
+        status: 'ok',
+        changed: true,
+      });
+      expect(await send(make(200, okBody(command, false)), command)).toEqual({
+        status: 'ok',
+        changed: false,
+      });
+    });
+
+    it(`${command}: eine 200-Antwort ohne gültigen Body ist error, nie ok`, async () => {
+      expect(await send(make(200, {}), command)).toEqual({ status: 'error' });
       const broken = createOrdersApi(stubFetch(() => brokenJsonResponse()).fetchImpl);
-      expect(await send(broken, command)).toEqual({ status: 'ok' });
+      expect(await send(broken, command)).toEqual({ status: 'error' });
+      const extra = { ...okBody(command, true), unexpected: true };
+      expect(await send(make(200, extra), command)).toEqual({
+        status: 'error',
+      });
+      const wrongType = { ...okBody(command, true), changed: 'ja' };
+      expect(await send(make(200, wrongType), command)).toEqual({
+        status: 'error',
+      });
+    });
+
+    it(`${command}: eine 200-Antwort mit ok: false ist error, nicht ok`, async () => {
+      expect(await send(make(200, { ok: false, error: 'not_found' }), command)).toEqual({
+        status: 'error',
+      });
     });
 
     it(`${command}: 400 → bad_request, 401 → session_expired, 404 → not_found`, async () => {
@@ -511,10 +612,23 @@ describe('orders API: Ergebnisse der Befehle', () => {
       expect((await send(api, command)).status).toBe('conflict');
     });
 
-    it(`${command}: 403, 500 und 503 → error`, async () => {
-      expect(await send(make(403, { error: 'forbidden' }), command)).toEqual({
-        status: 'error',
+    it(`${command}: 403 → forbidden, auch bei kaputtem Body`, async () => {
+      expect(await send(make(403, { ok: false, error: 'forbidden' }), command)).toEqual({
+        status: 'forbidden',
       });
+      const api = createOrdersApi(
+        stubFetch(
+          () =>
+            new Response('nicht json', {
+              status: 403,
+              headers: { 'content-type': 'application/json' },
+            }),
+        ).fetchImpl,
+      );
+      expect(await send(api, command)).toEqual({ status: 'forbidden' });
+    });
+
+    it(`${command}: 500 und 503 → error`, async () => {
       expect(await send(make(500), command)).toEqual({ status: 'error' });
       expect(await send(make(503), command)).toEqual({ status: 'error' });
     });
@@ -554,4 +668,148 @@ describe('orders API: Ergebnisse der Befehle', () => {
       });
     });
   }
+});
+
+// Das Zeitlimit gilt für die ganze Antwort, nicht nur bis zum Kopf: ein Server, der den Kopf schickt
+// und dann mit dem Körper hängt, darf die Übersicht nicht dauerhaft blockieren. Das Double verhält sich
+// wie ein echtes fetch: bricht unser AbortController ab, bricht auch das Lesen des Körpers ab.
+function bodyFetch(body: unknown, deliverAfterMs: number | null): typeof fetch {
+  // Testdouble für die globale fetch-Signatur, siehe stubFetch.
+  return ((_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    let done = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        init?.signal?.addEventListener('abort', () => {
+          if (done) return;
+          done = true;
+          controller.error(new DOMException('aborted', 'AbortError'));
+        });
+        if (deliverAfterMs === null) return;
+        setTimeout(() => {
+          if (done) return;
+          done = true;
+          controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+          controller.close();
+        }, deliverAfterMs);
+      },
+    });
+    return Promise.resolve(
+      new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } }),
+    );
+  }) as typeof fetch;
+}
+
+type Call = 'listOrders' | 'getOrderDetail' | Command;
+
+function callOf(api: OrdersApi, call: Call): Promise<unknown> {
+  if (call === 'listOrders') return api.listOrders('open');
+  if (call === 'getOrderDetail') return api.getOrderDetail(ORDER_ID);
+  return send(api, call);
+}
+
+function validBody(call: Call): unknown {
+  if (call === 'listOrders') return OPEN_RESPONSE;
+  if (call === 'getOrderDetail') return DETAIL;
+  return okBody(call, true);
+}
+
+function okResult(call: Call): unknown {
+  if (call === 'listOrders') return { status: 'ok', view: 'open', list: OPEN_RESPONSE };
+  if (call === 'getOrderDetail') return { status: 'ok', order: DETAIL };
+  return { status: 'ok', changed: true };
+}
+
+// Ergebnis festhalten, ohne darauf zu warten: ein hängender Körper würde sonst den Test aufhalten.
+function track<T>(promise: Promise<T>): { readonly value: () => T | undefined } {
+  let value: T | undefined;
+  void promise.then((v) => {
+    value = v;
+  });
+  return { value: () => value };
+}
+
+describe('orders API: Zeitlimit deckt auch den Antwort-Körper ab', () => {
+  const calls: readonly Call[] = [
+    'listOrders',
+    'getOrderDetail',
+    'advance',
+    'cancel',
+    'acknowledge',
+  ];
+  for (const call of calls) {
+    it(`${call}: ein Körper, der nie ankommt, endet mit dem Zeitlimit als timeout`, async () => {
+      vi.useFakeTimers();
+      try {
+        const api = createOrdersApi(bodyFetch(validBody(call), null), 1000);
+        const result = track(callOf(api, call));
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(result.value()).toEqual({ status: 'timeout' });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it(`${call}: ein Körper, der erst nach dem Zeitlimit kommt, ist timeout, nicht ok`, async () => {
+      vi.useFakeTimers();
+      try {
+        const api = createOrdersApi(bodyFetch(validBody(call), 1500), 1000);
+        const result = track(callOf(api, call));
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(result.value()).toEqual({ status: 'timeout' });
+        await vi.advanceTimersByTimeAsync(500);
+        expect(result.value()).toEqual({ status: 'timeout' });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it(`${call}: ein Körper, der vor dem Zeitlimit fertig ist, bleibt ok`, async () => {
+      vi.useFakeTimers();
+      try {
+        const api = createOrdersApi(bodyFetch(validBody(call), 500), 1000);
+        const result = track(callOf(api, call));
+        await vi.advanceTimersByTimeAsync(500);
+        expect(result.value()).toEqual(okResult(call));
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(result.value()).toEqual(okResult(call));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  }
+});
+
+// Der Leser der Antwort (`handle`) wirft vertragsgemaess nicht; tut er es doch, ist das ein Fehler auf
+// unserer Seite und kein Verbindungsproblem — nur unser eigener Abbruch bleibt `timeout`.
+describe('Transport: ein unerwarteter Wurf beim Lesen der Antwort', () => {
+  it('ergibt error, nicht network', async () => {
+    const { fetchImpl } = stubFetch(() => jsonResponse(200, {}));
+    const result = await timedRequest(fetchImpl, '/api/x', { method: 'GET' }, 1000, () => {
+      throw new Error('kaputt');
+    });
+    expect(result).toEqual({ status: 'error' });
+  });
+
+  it('ergibt error auch bei einer abgelehnten Promise aus dem Leser', async () => {
+    const { fetchImpl } = stubFetch(() => jsonResponse(200, {}));
+    const result = await timedRequest(fetchImpl, '/api/x', { method: 'GET' }, 1000, () =>
+      Promise.reject(new Error('kaputt')),
+    );
+    expect(result).toEqual({ status: 'error' });
+  });
+
+  it('bleibt timeout, wenn der Leser wirft, weil unser Zeitlimit das Lesen abgebrochen hat', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = track(
+        timedRequest(bodyFetch(DETAIL, null), '/api/x', { method: 'GET' }, 1000, async (res) => {
+          return res.text();
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(pending.value()).toEqual({ status: 'timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

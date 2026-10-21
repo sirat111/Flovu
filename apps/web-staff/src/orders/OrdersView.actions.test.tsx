@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AdvanceOrderBodySchema,
   CancelOrderBodySchema,
+  type AcknowledgeOrderBody,
   type AdvanceOrderBody,
   type CancelOrderBody,
   type OpenOrderListItem,
@@ -168,6 +169,7 @@ interface Routes {
   readonly details?: readonly OrderDetail[];
   readonly advance?: Answer<OrderCommandResult>[];
   readonly cancel?: Answer<OrderCommandResult>[];
+  readonly acknowledge?: Answer<OrderCommandResult>[];
 }
 
 interface Sent {
@@ -183,6 +185,7 @@ interface Recorded {
   readonly cancels: Sent[];
   readonly advanceKeys: (string | undefined)[];
   readonly cancelKeys: (string | undefined)[];
+  readonly acknowledges: Sent[];
 }
 
 const DEFAULT_ORDERS = [delivery(), pickup(), takeaway()];
@@ -193,6 +196,7 @@ function makeApi(routes: Routes = {}): Recorded {
   const cancels: Sent[] = [];
   const advanceKeys: (string | undefined)[] = [];
   const cancelKeys: (string | undefined)[] = [];
+  const acknowledges: Sent[] = [];
   const details = routes.details ?? DEFAULT_ORDERS.map((item) => detailOf(item));
   const api: OrdersApi = {
     async listOrders(view: OrderListView) {
@@ -214,16 +218,20 @@ function makeApi(routes: Routes = {}): Recorded {
       const { idempotency_key: key, ...rest } = body;
       advances.push({ id, body: rest });
       advanceKeys.push(key);
-      return take(routes.advance, { status: 'ok' });
+      return take(routes.advance, { status: 'ok', changed: true });
     },
     async cancelOrder(id: string, body: CancelOrderBody) {
       const { idempotency_key: key, ...rest } = body;
       cancels.push({ id, body: rest });
       cancelKeys.push(key);
-      return take(routes.cancel, { status: 'ok' });
+      return take(routes.cancel, { status: 'ok', changed: true });
+    },
+    async acknowledgeOrder(id: string, body: AcknowledgeOrderBody) {
+      acknowledges.push({ id, body });
+      return take(routes.acknowledge, { status: 'ok', changed: true });
     },
   };
-  return { api, openViews, advances, cancels, advanceKeys, cancelKeys };
+  return { api, openViews, advances, cancels, advanceKeys, cancelKeys, acknowledges };
 }
 
 function renderView(api: OrdersApi, onSessionExpired: () => void = () => undefined) {
@@ -448,7 +456,7 @@ describe('Zeile: Rückfrage vor dem Beenden', () => {
 
     expect(advances).toHaveLength(1);
     await act(async () => {
-      pending.resolve({ status: 'ok' });
+      pending.resolve({ status: 'ok', changed: true });
       await pending.promise;
     });
   });
@@ -547,7 +555,7 @@ describe('Zeile: Ergebnis des Beendens', () => {
   ];
   for (const [result, text] of failures) {
     it(`lässt die Rückfrage bei ${result.status} offen, mit Fehlertext und „Erneut versuchen"`, async () => {
-      const { api, advances } = makeApi({ advance: [result, { status: 'ok' }] });
+      const { api, advances } = makeApi({ advance: [result, { status: 'ok', changed: true }] });
       renderView(api);
       const dialog = await openConfirmFromRow(DELIVERY_KIND);
 
@@ -586,15 +594,16 @@ function stagesOf(dialog: HTMLElement): string[] {
 }
 
 describe('Detail-Blatt: Stand der Bestellung', () => {
-  it('zeigt drei Stufen: Eingegangen mit Zeit und Kanal, Bon, Geliefert offen (Lieferung von Hand)', async () => {
+  it('zeigt drei Stufen: Eingegangen mit Zeit und Kanal, Quittiert, Geliefert offen (Lieferung von Hand)', async () => {
     renderView(makeApi().api);
     const stages = stagesOf(await openSheet('0412'));
 
     expect(stages).toHaveLength(3);
     expect(stages[0]).toContain('Eingegangen');
     expect(stages[0]).toMatch(/18:05\s*·\s*Von Hand/);
-    expect(stages[1]).toMatch(/Bon\s*·?\s*noch kein Druck/);
-    expect(stages[1]).not.toContain('gedruckt');
+    // Der Eingang legt Bestellungen von Hand quittiert an; einen Druck gibt es noch nicht.
+    expect(stages[1]).toContain('Quittiert');
+    expect(stages[1]).not.toMatch(/Bon gedruckt/);
     expect(stages[2]).toContain('Geliefert');
     expect(stages[2]).toContain('offen');
   });
@@ -1053,7 +1062,7 @@ describe('Grund-Blatt: Aufruf', () => {
 
     expect(cancels).toHaveLength(1);
     await act(async () => {
-      pending.resolve({ status: 'ok' });
+      pending.resolve({ status: 'ok', changed: true });
       await pending.promise;
     });
   });
@@ -1123,7 +1132,9 @@ describe('Grund-Blatt: Ergebnis', () => {
   });
 
   it('bleibt bei network offen, mit Fehlertext und gewähltem Grund, und versucht es erneut', async () => {
-    const { api, cancels } = makeApi({ cancel: [{ status: 'network' }, { status: 'ok' }] });
+    const { api, cancels } = makeApi({
+      cancel: [{ status: 'network' }, { status: 'ok', changed: true }],
+    });
     renderView(api);
     const dialog = await openReasonSheet(CANCEL_DELIVERY);
     pick(dialog, 'Kunde hat abgesagt');
@@ -1185,7 +1196,9 @@ describe('Befehle: Idempotenz-Schlüssel', () => {
   }
 
   it('schickt bei „Erneut versuchen" in der Rückfrage denselben Schlüssel', async () => {
-    const { api, advanceKeys } = makeApi({ advance: [{ status: 'network' }, { status: 'ok' }] });
+    const { api, advanceKeys } = makeApi({
+      advance: [{ status: 'network' }, { status: 'ok', changed: true }],
+    });
     renderView(api);
     const dialog = await openConfirmFromRow(DELIVERY_KIND);
 
@@ -1213,7 +1226,9 @@ describe('Befehle: Idempotenz-Schlüssel', () => {
   });
 
   it('schickt im Grund-Blatt beim neuen Versuch denselben Schlüssel', async () => {
-    const { api, cancelKeys } = makeApi({ cancel: [{ status: 'timeout' }, { status: 'ok' }] });
+    const { api, cancelKeys } = makeApi({
+      cancel: [{ status: 'timeout' }, { status: 'ok', changed: true }],
+    });
     renderView(api);
     const dialog = await openReasonSheet(CANCEL_DELIVERY);
     pick(dialog, 'Kunde hat abgesagt');
@@ -1227,7 +1242,9 @@ describe('Befehle: Idempotenz-Schlüssel', () => {
   });
 
   it('schickt nach „Zurück" und erneutem Öffnen des Grund-Blatts einen neuen Schlüssel', async () => {
-    const { api, cancelKeys } = makeApi({ cancel: [{ status: 'network' }, { status: 'ok' }] });
+    const { api, cancelKeys } = makeApi({
+      cancel: [{ status: 'network' }, { status: 'ok', changed: true }],
+    });
     renderView(api);
     const dialog = await openReasonSheet(CANCEL_DELIVERY);
     pick(dialog, 'Kunde hat abgesagt');
@@ -1285,4 +1302,287 @@ describe('Schleier: Tipp daneben schließt', () => {
     expect(screen.getByRole('alertdialog')).toBeDefined();
     expect(screen.getByRole('dialog', { name: 'Bestellung 0412' })).toBeDefined();
   });
+});
+// ---------------------------------------------------------------------------------------------------
+// Ehrliche Meldungen: `changed:false` heißt, die Bestellung war schon beendet (zweites Tablet, Wieder-
+// holung mit demselben Schlüssel) — dann keine Erfolgsmeldung, sondern „war bereits beendet“. 403 heißt,
+// die Rolle darf das nicht: ein neuer Versuch hilft nicht, also kein „Erneut versuchen“. Nach einem
+// Befehl spricht genau eine Live-Region, damit Vorleser nicht zwei Sätze übereinander hören.
+
+describe('Befehle: changed false ist keine Erfolgsmeldung', () => {
+  it('meldet nach „Ja, geliefert" mit changed false „Bestellung 0412 war bereits beendet."', async () => {
+    const { api, openViews } = makeApi({
+      advance: [{ status: 'ok', changed: false }],
+    });
+    renderView(api);
+    const dialog = await openConfirmFromRow(DELIVERY_KIND);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+
+    await waitFor(() =>
+      expect(statusTexts().some((t) => t.includes('Bestellung 0412 war bereits beendet.'))).toBe(
+        true,
+      ),
+    );
+    expect(statusTexts().some((t) => t.includes('als geliefert beendet.'))).toBe(false);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(openViews).toHaveLength(2));
+  });
+
+  it('meldet nach dem Stornieren mit changed false „war bereits beendet." statt „storniert"', async () => {
+    const { api } = makeApi({ cancel: [{ status: 'ok', changed: false }] });
+    renderView(api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    pick(dialog, 'Kunde hat abgesagt');
+
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+
+    await waitFor(() =>
+      expect(statusTexts().some((t) => t.includes('Bestellung 0412 war bereits beendet.'))).toBe(
+        true,
+      ),
+    );
+    expect(statusTexts().some((t) => t.includes('storniert'))).toBe(false);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('meldet nach „Nie abgeholt" mit changed false „war bereits beendet." ohne Grund', async () => {
+    const { api } = makeApi({ advance: [{ status: 'ok', changed: false }] });
+    renderView(api);
+    const dialog = await openReasonSheet(UNPAID_PICKUP);
+    pick(dialog, 'Nicht abgeholt');
+
+    fireEvent.click(confirmButton(dialog, UNPAID_PICKUP));
+
+    await waitFor(() =>
+      expect(statusTexts().some((t) => t.includes('Bestellung 0413 war bereits beendet.'))).toBe(
+        true,
+      ),
+    );
+    expect(statusTexts().some((t) => t.includes('beendet: Nicht abgeholt'))).toBe(false);
+  });
+
+  it('meldet bei changed true weiter den Erfolg', async () => {
+    const { api } = makeApi({ advance: [{ status: 'ok', changed: true }] });
+    renderView(api);
+    const dialog = await openConfirmFromRow(DELIVERY_KIND);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+
+    await waitFor(() =>
+      expect(statusTexts().some((t) => t.includes('Bestellung 0412 als geliefert beendet.'))).toBe(
+        true,
+      ),
+    );
+    expect(statusTexts().some((t) => t.includes('war bereits'))).toBe(false);
+  });
+});
+
+describe('Befehle: 403 ohne „Erneut versuchen"', () => {
+  it('zeigt in der Rückfrage „Das darfst du nicht." und keinen Knopf „Erneut versuchen"', async () => {
+    const { api, advances } = makeApi({ advance: [{ status: 'forbidden' }] });
+    renderView(api);
+    const dialog = await openConfirmFromRow(DELIVERY_KIND);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+
+    await waitFor(() => expect(document.body.textContent ?? '').toContain('Das darfst du nicht.'));
+    expect(screen.queryByRole('button', { name: /Erneut versuchen/i })).toBeNull();
+    expect(advances).toHaveLength(1);
+    expect(statusTexts().some((t) => t.includes('beendet.'))).toBe(false);
+    // Der Hinweis ist als Meldung erreichbar, nicht nur als Farbe.
+    const alerts = screen.getAllByRole('alert').map((el) => el.textContent ?? '');
+    expect(alerts.some((t) => t.includes('Das darfst du nicht.'))).toBe(true);
+  });
+
+  it('lässt nach 403 einen Weg zurück offen („Abbrechen")', async () => {
+    const { api } = makeApi({ advance: [{ status: 'forbidden' }] });
+    renderView(api);
+    const dialog = await openConfirmFromRow(DELIVERY_KIND);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+    await waitFor(() => expect(document.body.textContent ?? '').toContain('Das darfst du nicht.'));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('zeigt im Grund-Blatt „Das darfst du nicht." ohne Aufforderung, es erneut zu versuchen', async () => {
+    const { api, cancels } = makeApi({ cancel: [{ status: 'forbidden' }] });
+    renderView(api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    pick(dialog, 'Kunde hat abgesagt');
+
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+
+    await waitFor(() => expect(dialog.textContent ?? '').toContain('Das darfst du nicht.'));
+    const alerts = within(dialog)
+      .getAllByRole('alert')
+      .map((el) => el.textContent ?? '');
+    const forbidden = alerts.find((t) => t.includes('Das darfst du nicht.')) ?? '';
+    expect(forbidden).not.toMatch(/erneut versuchen/i);
+    expect(within(dialog).queryByRole('button', { name: /Erneut versuchen/i })).toBeNull();
+    expect(cancels).toHaveLength(1);
+    expect(statusTexts().some((t) => t.includes('storniert'))).toBe(false);
+  });
+});
+
+describe('Befehle: genau eine Ansage nach Erfolg', () => {
+  function listWithNotes(orders: readonly OpenOrderListItem[]): ListOrdersResult {
+    return {
+      status: 'ok',
+      view: 'open',
+      list: {
+        orders: [...orders],
+        incomplete: [
+          {
+            id: '0e0e0e0e-0e0e-4e0e-8e0e-000000000499',
+            order_number: '0499',
+            business_date: BUSINESS_DAY,
+            problem: 'delivery_without_address',
+          },
+        ],
+        truncated: true,
+      },
+    };
+  }
+
+  function speakingRegions(): string[] {
+    return statusTexts().filter((t) => t.trim() !== '');
+  }
+
+  it('spricht nach dem Beenden nur der Toast, nicht zusätzlich die Hinweise der neu geladenen Liste', async () => {
+    const { api, openViews } = makeApi({
+      open: [listWithNotes(DEFAULT_ORDERS), listWithNotes([pickup(), takeaway()])],
+    });
+    renderView(api);
+    const dialog = await openConfirmFromRow(DELIVERY_KIND);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await waitFor(() => expect(lane(DELIVERIES).textContent ?? '').not.toContain('0412'));
+    await waitFor(() =>
+      expect(speakingRegions().some((t) => t.includes('als geliefert beendet.'))).toBe(true),
+    );
+    expect(speakingRegions()).toHaveLength(1);
+  });
+
+  it('spricht nach dem Stornieren genau eine Region', async () => {
+    const { api, openViews } = makeApi({
+      open: [listWithNotes(DEFAULT_ORDERS), listWithNotes([pickup(), takeaway()])],
+    });
+    renderView(api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    pick(dialog, 'Kunde hat abgesagt');
+
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(speakingRegions().some((t) => t.includes('storniert'))).toBe(true));
+    expect(speakingRegions()).toHaveLength(1);
+  });
+
+  it('sagt die Hinweise beim Druck auf „Neu laden" weiterhin an', async () => {
+    const { api, openViews } = makeApi({
+      open: [listWithNotes(DEFAULT_ORDERS)],
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }));
+
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await waitFor(() =>
+      expect(speakingRegions().some((t) => t.includes('Liste gekürzt'))).toBe(true),
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// Unklarer Ausgang beim Beenden: Zeitlimit, Verbindung weg oder unlesbare Antwort heißt nicht „nichts
+// geändert" — die Anfrage kann angekommen sein. Rückfrage und Grund-Blatt sagen das ehrlich und die
+// Liste wird neu geladen. Vom Server sicher Abgelehntes (403, 400) bleibt „Nichts wurde geändert".
+
+const UNCLEAR_END = 'Unklar, ob die Änderung angekommen ist';
+const NOTHING_CHANGED_END = 'Nichts wurde geändert';
+
+describe('Befehle: unklarer Ausgang beim Beenden', () => {
+  const unclear: readonly [OrderCommandResult, RegExp][] = [
+    [{ status: 'timeout' }, /zu lange gedauert/i],
+    [{ status: 'error' }, /schiefgelaufen/i],
+    [{ status: 'network' }, /Keine Verbindung/i],
+  ];
+  for (const [result, text] of unclear) {
+    it(`sagt in der Rückfrage bei ${result.status} „Unklar …" statt „Nichts wurde geändert" und lädt neu`, async () => {
+      const { api, openViews } = makeApi({ advance: [result] });
+      renderView(api);
+      const dialog = await openConfirmFromRow(DELIVERY_KIND);
+      expect(openViews).toHaveLength(1);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+
+      const alert = await within(dialog).findByRole('alert');
+      expect(alert.textContent ?? '').toMatch(text);
+      expect(alert.textContent ?? '').toContain(UNCLEAR_END);
+      expect(alert.textContent ?? '').not.toContain(NOTHING_CHANGED_END);
+      await waitFor(() => expect(openViews).toHaveLength(2));
+    });
+
+    it(`sagt im Grund-Blatt beim Stornieren bei ${result.status} „Unklar …" und lädt neu`, async () => {
+      const { api, openViews } = makeApi({ cancel: [result] });
+      renderView(api);
+      const dialog = await openReasonSheet(CANCEL_DELIVERY);
+      pick(dialog, 'Kunde hat abgesagt');
+      expect(openViews).toHaveLength(1);
+
+      fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+
+      const alert = await within(dialog).findByRole('alert');
+      expect(alert.textContent ?? '').toMatch(text);
+      expect(alert.textContent ?? '').toContain(UNCLEAR_END);
+      expect(alert.textContent ?? '').not.toContain(NOTHING_CHANGED_END);
+      await waitFor(() => expect(openViews).toHaveLength(2));
+    });
+  }
+
+  const rejected: readonly OrderCommandResult[] = [
+    { status: 'forbidden' },
+    { status: 'bad_request' },
+  ];
+  for (const result of rejected) {
+    it(`bleibt in der Rückfrage bei ${result.status} bei „Nichts wurde geändert" und lädt nicht neu`, async () => {
+      const { api, openViews } = makeApi({ advance: [result] });
+      renderView(api);
+      const dialog = await openConfirmFromRow(DELIVERY_KIND);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+
+      const alert = await within(dialog).findByRole('alert');
+      expect(alert.textContent ?? '').toContain(NOTHING_CHANGED_END);
+      expect(alert.textContent ?? '').not.toContain(UNCLEAR_END);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(openViews).toHaveLength(1);
+    });
+
+    it(`bleibt im Grund-Blatt bei ${result.status} bei „Nichts wurde geändert" und lädt nicht neu`, async () => {
+      const { api, openViews } = makeApi({ cancel: [result] });
+      renderView(api);
+      const dialog = await openReasonSheet(CANCEL_DELIVERY);
+      pick(dialog, 'Kunde hat abgesagt');
+
+      fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+
+      const alert = await within(dialog).findByRole('alert');
+      expect(alert.textContent ?? '').toContain(NOTHING_CHANGED_END);
+      expect(alert.textContent ?? '').not.toContain(UNCLEAR_END);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(openViews).toHaveLength(1);
+    });
+  }
 });

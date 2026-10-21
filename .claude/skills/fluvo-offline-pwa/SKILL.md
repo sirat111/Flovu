@@ -38,6 +38,15 @@ Der Server entscheidet, der Client fügt sich:
 - Übergang schon erreicht (zwei Geräte schalten dieselbe Bestellung weiter) → wirkungslos, Erfolg.
 - Übergang ungültig (Bestellung inzwischen storniert) → Ablehnung. Die Aktion verschwindet **nicht lautlos**: Das Personal sieht einen klaren Hinweis, der lokale Stand wird auf den Serverstand gesetzt.
 
+## Befehle in der Oberfläche (gebaut, AP-066/AP-068)
+
+Im Piloten laufen Befehle (Statuswechsel, Storno, Quittieren) heute **online direkt**, ohne Warteschlange (ADR 0013, Q55). Dafür gilt in `apps/web-staff` dieses Muster:
+
+- **Busy-Zustand je Bestell-ID:** Solange ein Befehl für eine Bestellung läuft, ist sie als beschäftigt markiert (`aria-busy`, „Bitte warten"), ihre anderen Befehlsknöpfe sind gesperrt. Ein zweiter Tipp wird sichtbar abgefangen, nie stumm verworfen. Der Idempotenz-Schlüssel gehört zur Bestellung und bleibt bei Wiederholung stabil; nach `bad_request` wird er erneuert.
+- **Befehle wirken nur auf ihre eigene Ebene:** Das Ergebnis eines Befehls schließt oder ändert nur die Oberfläche, aus der er kam (Zeile, Jetzt-Leiste, Blatt, Rückfrage) — nie eine Ebene, die inzwischen geöffnet wurde.
+- **Nach jedem Befehl überholend neu laden:** Liste (und offenes Blatt) werden immer neu geladen — ein gerade laufender Abruf wird überholt, nicht abgewartet oder übersprungen. Bei unklarem Ausgang (Zeitlimit, Netz, Serverfehler) nie „Nichts wurde geändert" behaupten, sondern ehrlich „Unklar, ob die Änderung angekommen ist" und neu laden. `changed:false` ist Erfolg mit eigenem Text („war bereits …").
+- **Zeitlimit deckt den Antwort-Body ab:** Gemeinsamer Transport in `apps/web-staff/src/api/http.ts` (`timedRequest`): das Zeitlimit gilt bis der Body gelesen und geprüft ist, nicht nur bis zum Kopf — sonst hält ein hängender Body den Busy-Zustand und damit alle Knöpfe dauerhaft fest. Ergebnis ist immer typisiert (`timeout` | `network` | `error`), geworfen wird nichts.
+
 ## Offline angelegte Bestellungen
 
 Die Annahme legt Bestellungen offline an. Der Client vergibt eine vorläufige ID und rechnet eine **vorläufige** Summe aus der gecachten Karte, klar als vorläufig markiert. Verbindlich sind ID, Bestellnummer und Summe des Servers. Weicht der Server ab (Karte geändert), wird das angezeigt. TSE-Signatur offline: [OFFEN], siehe `docs/open-questions.md`.

@@ -40,6 +40,17 @@ Bei der Einzeldurchsicht von FA-06 und FA-15 (Mitschrift in `docs/archiv/_gespra
 
 [ENTSCHIEDEN Sirat 2026-10-18] Der Satz aus der Entscheidung oben, **„Das Bargeld von Abholung und Mitnehmen wird in fluvo kassiert"** (Tresen-Kassieren FA-15, Abschluss FA-16), **gilt nicht mehr.** fluvo kassiert im Piloten **nirgends** — bei Abholung und Mitnehmen wird an der Kasse des Restaurants bezahlt, außerhalb von fluvo (ADR [0033](0033-fluvo-kassiert-vorerst-nicht.md)). fluvo nimmt Bestellungen auf, druckt Bons und markiert die Übergabe über `advanceOrder` (`received → handed_over`, ohne Geld). **Unverändert gültig:** Bon erst nach Quittierung, die drei Bestellarten (Lieferung, Abholung, Mitnehmen; „Hier essen" bleibt gestrichen) und das Ende „nie abgeholt" durch die Annahme mit Pflichtgrund (`ended_unpaid`). Entscheidung dieses ADR im Übrigen unberührt.
 
+## Nachtrag 2026-10-21 (AP-068)
+
+[ENTSCHIEDEN Sirat 2026-10-21, Planfreigabe [AP-068](../arbeitspakete/AP-068-quittieren.md)] Die Quittierung ist gebaut — mit drei Festlegungen, die über den Text oben hinausgehen bzw. ihn vorerst einschränken:
+
+- **Merkmal, kein Zustand.** Quittieren setzt das Merkmal `orders.acknowledged` (`false → true`) über den Kern-Befehl `acknowledgeOrder` und schreibt genau ein Ereignis `order.acknowledged` (Payload leer, Akteur = Mitarbeiter-ID). Der Status bleibt unverändert (ADR [0015](0015-zustandskette-bestellung-pilot.md), K3). Eine zweite Quittierung ist idempotent (`changed:false`, kein Ereignis). Spalten-Grant: Nachtrag zu ADR [0022](0022-bestellung-aendern-fassungen-spaltengrant.md).
+- **Vorerst ohne Zeitwahl und ohne Bon-Druck.** Im Piloten quittiert ein Tipp ohne Zeitwahl. Die zugesagte Zeit (`confirmed_minutes`) kommt mit L37 als **optionales** Feld im selben Ereignis `order.acknowledged`; bestehende Ereignisse ohne das Feld bleiben gültig. Der Bon-Druck beim Quittieren und der 2-Minuten-Zwangsdruck kommen mit dem Druck (AP-002) — bis dahin löst die Quittierung keinen Druck aus.
+- **Hand-Bestellungen direkt quittiert, aus der Eingangsschicht.** Die manuelle Route übergibt `acknowledged: true` an `createOrder`; `order.created` trägt das Merkmal (GoBD-Nachvollziehbarkeit). Hand-Bestellungen erzeugen **kein** eigenes `order.acknowledged`. Der Kern verzweigt nicht nach Kanal (Regel 3) — er übernimmt das Merkmal als Tatsache vom Eingang; der HTTP-Body darf es nicht setzen.
+- **„Unquittiert gedruckt" bleibt ein unabhängiges Merkmal.** Der Hinweis aus der Entscheidung oben kommt mit dem Druck als eigenes Merkmal und eigenes Ereignis, nicht als dreiwertige Union an `acknowledged` — sonst bliebe eine nachträgliche Quittierung nach dem Zwangsdruck unsichtbar (L40).
+
+Der DB-seitige Schutz von `acknowledged` gegen `true → false` ist offen (Q68 in `docs/open-questions.md`); heute verhindert es nur der Kern. Entscheidung dieses ADR im Übrigen unberührt.
+
 ## Wann neu bewerten
 
 Wenn im Piloten Bestellungen wegen fehlender Quittierung liegen bleiben (dann Frist/Signal nachschärfen oder Auslöser überdenken) · wenn die Steuerberaterin die Bargelderfassung neben der bestehenden Kasse untersagt (dann wandert das Tresen-Kassieren von Abholung/Mitnehmen zurück in die bestehende Kasse) · wenn der Pilot den Gastraum doch über fluvo führen will (dann „Hier essen" wieder in den Schnitt, größerer Umbau) · wenn Fehlbeträge mit „Ende ohne Bezahlung"-Bestätigungen der Annahme zusammenfallen (dann Vier-Augen-Prinzip erneut erwägen).

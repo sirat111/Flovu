@@ -175,10 +175,10 @@
 .sheet .who p {
   overflow-wrap: anywhere;
 }
-/* Zwei Spalten nach Bestellart statt drei (die Quittieren-Spalte des Prototyps fehlt noch). */
+/* Drei Spalten wie .lanes im Prototyp: „Quittieren" zuerst, dann nach Bestellart. */
 .lanes {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
   align-items: start;
 }
@@ -261,6 +261,14 @@
   .overview {
     padding: 0 var(--space-5) var(--space-5);
   }
+  /* Mittelbreit zwei Spalten (Prototyp); die letzte Spalte nimmt die ganze Breite, damit keine Lücke
+     bleibt und die Lesereihenfolge der Reihenfolge im Quelltext folgt. */
+  .lanes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lane--counter {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 640px) {
@@ -288,6 +296,9 @@
   .lanes {
     grid-template-columns: minmax(0, 1fr);
   }
+  .lane--counter {
+    grid-column: auto;
+  }
   .overview__state {
     padding: var(--space-5) var(--space-4);
   }
@@ -312,6 +323,12 @@
     padding-left: var(--space-3);
     padding-right: var(--space-3);
   }
+}
+
+/* Die Jetzt-Leiste klebt oben; ihre Hoehe setzt die Leiste selbst als --now-height. So rollt der
+   Browser einen per Tastatur fokussierten Knopf nie unter sie (WCAG 2.4.11). */
+html {
+  scroll-padding-top: calc(var(--now-height, 0px) + var(--space-2));
 }
 
 /* Jetzt-Leiste in der Übersicht: Ränder kommen von .overview, nicht vom Baustein. */

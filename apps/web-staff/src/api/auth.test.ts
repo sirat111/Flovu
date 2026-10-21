@@ -244,3 +244,93 @@ describe('web-staff API layer: request timeout', () => {
     expect(await api.getSession()).toEqual({ status: 'network' });
   });
 });
+
+describe('web-staff API layer: request timeout covers the response body', () => {
+  // Der Kopf kommt, der Körper hängt: das Zeitlimit muss bis zum gelesenen Körper gelten. Das Double
+  // verhält sich wie ein echtes fetch — bricht unser AbortController ab, bricht auch das Lesen ab.
+  function bodyFetch(body: unknown, deliverAfterMs: number | null): typeof fetch {
+    // Testdouble für die globale fetch-Signatur; die Überladungen lassen sich ohne Cast nicht nachbilden.
+    return ((_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      let done = false;
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => {
+            if (done) return;
+            done = true;
+            controller.error(new DOMException('aborted', 'AbortError'));
+          });
+          if (deliverAfterMs === null) return;
+          setTimeout(() => {
+            if (done) return;
+            done = true;
+            controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+            controller.close();
+          }, deliverAfterMs);
+        },
+      });
+      return Promise.resolve(
+        new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } }),
+      );
+    }) as typeof fetch;
+  }
+
+  function track<T>(promise: Promise<T>): { readonly value: () => T | undefined } {
+    let value: T | undefined;
+    void promise.then((v) => {
+      value = v;
+    });
+    return { value: () => value };
+  }
+
+  it('maps a getSession body that never arrives to timeout within the limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createAuthApi(bodyFetch(SESSION, null), 1000);
+      const result = track(api.getSession());
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(result.value()).toEqual({ status: 'timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('maps a getSession body that arrives after the limit to timeout, not ok', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createAuthApi(bodyFetch(SESSION, 1500), 1000);
+      const result = track(api.getSession());
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(result.value()).toEqual({ status: 'timeout' });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(result.value()).toEqual({ status: 'timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('maps a listPeople body that never arrives to timeout within the limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createAuthApi(bodyFetch({ people: [PERSON] }, null), 1000);
+      const result = track(api.listPeople(DEVICE_CODE));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(result.value()).toEqual({ status: 'timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a body that completes before the limit as ok', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createAuthApi(bodyFetch(SESSION, 500), 1000);
+      const result = track(api.getSession());
+      await vi.advanceTimersByTimeAsync(500);
+      expect(result.value()).toEqual({ status: 'ok', session: SESSION });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(result.value()).toEqual({ status: 'ok', session: SESSION });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

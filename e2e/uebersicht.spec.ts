@@ -6,7 +6,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // Ende-zu-Ende der Bestelluebersicht nach Prototyp-HTML im echten Browser gegen den echten Server mit
 // Seed-Daten (ADR 0035/0037). Geraete-Code und PIN werden PROGRAMMATISCH aus der Seed-Ausgabe gelesen,
 // nie hart kodiert. Keine festen Wartezeiten — nur web-first-Assertions und expect-Polling.
-// Mutationen (Beenden, Stornieren) veraendern den Seed; die betroffenen Faelle seeden vorher frisch.
+// Mutationen (Beenden, Stornieren, Quittieren) veraendern den Seed; die betroffenen Faelle seeden vorher frisch.
 
 // Sammelstelle fuer CSP-Verstoesse im Browser, gesetzt per addInitScript.
 declare global {
@@ -87,6 +87,11 @@ function rowWith(page: Page, text: string): Locator {
   return page.getByRole('listitem').filter({ hasText: text });
 }
 
+// Eine Spalte der Uebersicht ueber ihre Ueberschrift (Region mit aria-labelledby).
+function lane(page: Page, title: string): Locator {
+  return page.getByRole('region', { name: new RegExp(`^${title}\\b`) });
+}
+
 // Oeffnet die Zeile ueber ihren Oeffnen-Knopf und gibt Nummer, Knopf und das Dialog-Blatt zurueck.
 async function openRow(
   page: Page,
@@ -144,7 +149,7 @@ test.describe('Annahme · Uebersicht', () => {
   });
 
   // (1) Kopf und Spalten nach dem Anmelden; „Bald"-Knoepfe sagen an und aendern nichts.
-  test('Kopf mit Neue-Bestellung-Gruppe und zwei Spalten mit den Seed-Bestellungen', async ({
+  test('Kopf mit Neue-Bestellung-Gruppe und drei Spalten mit den Seed-Bestellungen', async ({
     page,
   }) => {
     await signIn(page, seed);
@@ -164,22 +169,31 @@ test.describe('Annahme · Uebersicht', () => {
     await expect(page.getByText('Diese Funktion kommt bald.')).toBeAttached();
     await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
 
-    // Zwei Spalten nach Bestellart.
+    // Drei Spalten: zuerst „Quittieren", dann nach Bestellart.
+    await expect(page.getByRole('heading', { name: 'Quittieren', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Abholung und Mitnehmen' })).toBeVisible();
 
-    // Lieferung mit Nummer, Name, Summe und Adresszeile.
-    const delivery = rowWith(page, DELIVERY);
+    // Die unquittierte KI-Lieferung steht nur in „Quittieren", mit Nummer, Name, Summe und Adresszeile.
+    const delivery = lane(page, 'Quittieren').getByRole('listitem').filter({ hasText: DELIVERY });
     await expect(delivery).toBeVisible();
+    await expect(
+      lane(page, 'Lieferungen').getByRole('listitem').filter({ hasText: DELIVERY }),
+    ).toHaveCount(0);
     await expect(delivery).toContainText('Lindenweg (erfunden) 7');
     await expect(delivery).toContainText(/\d+,\d{2}\s*€/);
     const deliveryLabel =
       (await delivery.getByRole('button', { name: /öffnen$/ }).textContent()) ?? '';
     expect(deliveryLabel).toMatch(/^Bestellung \d+ öffnen$/);
 
-    // Abholung und Mitnehmen stehen in der zweiten Spalte.
-    await expect(rowWith(page, PICKUP)).toBeVisible();
-    await expect(rowWith(page, TAKEAWAY)).toBeVisible();
+    // Bestellungen von Hand legt der Eingang quittiert an: Abholung und Mitnehmen stehen in ihrer
+    // Art-Spalte, nicht in „Quittieren".
+    const counter = lane(page, 'Abholung und Mitnehmen');
+    await expect(counter.getByRole('listitem').filter({ hasText: PICKUP })).toBeVisible();
+    await expect(counter.getByRole('listitem').filter({ hasText: TAKEAWAY })).toBeVisible();
+    const ackLane = lane(page, 'Quittieren');
+    await expect(ackLane.getByRole('listitem').filter({ hasText: PICKUP })).toHaveCount(0);
+    await expect(ackLane.getByRole('listitem').filter({ hasText: TAKEAWAY })).toHaveCount(0);
   });
 
   // (2) Jetzt-Leiste mit der unquittierten KI-Bestellung.
@@ -198,8 +212,14 @@ test.describe('Annahme · Uebersicht', () => {
     await expect(now).not.toContainText('Familie Muster (erfunden)');
     await expect(now).not.toContainText('€');
 
-    // „Quittieren" ist nur ein „Bald"; „Ansehen" oeffnet das Blatt.
-    await expect(now.getByRole('button', { name: /Quittieren/ })).toContainText('Bald');
+    // Die grosse Zeit heisst fuer Vorleser „Eingang …".
+    await expect(now.locator('.now__time')).toContainText(/^\s*Eingang\s*\d{2}:\d{2}\s*$/);
+
+    // „Quittieren" ist ein echter Knopf (kein „Bald"); hier nicht gedrueckt, das aendert den Seed.
+    // „Ansehen" oeffnet das Blatt.
+    const ack = now.getByRole('button', { name: /^Quittieren/ });
+    await expect(ack).toBeVisible();
+    await expect(ack).not.toContainText('Bald');
     await now.getByRole('button', { name: /Ansehen/ }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: /^Bestellung \d+$/ })).toBeVisible();
@@ -356,13 +376,23 @@ test.describe('Annahme · Uebersicht', () => {
     }) => {
       await page.emulateMedia({ colorScheme });
       await signIn(page, seed);
+      // Uebersicht mit drei Spalten und der Jetzt-Leiste mit „Quittieren".
+      await expect(page.getByRole('heading', { name: 'Quittieren', exact: true })).toBeVisible();
       await expectNoAxeViolations(page); // Uebersicht
 
-      const { dialog } = await openRow(page, DELIVERY);
+      // Blatt der unquittierten Bestellung: „Quittieren" ist die Haupt-Aktion.
+      const unacked = await openRow(page, DELIVERY);
+      await expect(unacked.dialog.getByRole('button', { name: /^Quittieren/ })).toBeVisible();
+      await expectNoAxeViolations(page); // Blatt mit „Quittieren"
+      await page.keyboard.press('Escape');
+      await expect(unacked.dialog).toBeHidden();
+
+      // Eine quittierte Bestellung hat das Beenden als Haupt-Aktion.
+      const { dialog } = await openRow(page, PICKUP);
       await expectNoAxeViolations(page); // offenes Blatt
 
       // Rueckfrage ueber die Haupt-Aktion (ohne zu bestaetigen).
-      await dialog.getByRole('button', { name: /^Geliefert/ }).click();
+      await dialog.getByRole('button', { name: /^Abgeholt/ }).click();
       const confirm = page.getByRole('alertdialog');
       await expect(confirm).toBeVisible();
       await expectNoAxeViolations(page); // Rueckfrage
@@ -376,8 +406,10 @@ test.describe('Annahme · Uebersicht', () => {
     });
   }
 
-  // (10) Schmal (360 px): kein waagerechtes Scrollen; Tippziele >= 44 px.
-  test('schmal (360 px): kein waagerechtes Scrollen, Tippziele >= 44 px', async ({ page }) => {
+  // (10) Schmal (360 px): kein waagerechtes Scrollen; Tippziele >= 44 px, grosse Knoepfe >= 64 px.
+  test('schmal (360 px): kein waagerechtes Scrollen, Tippziele >= 44 px, grosse Knoepfe >= 64 px', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await signIn(page, seed);
 
@@ -393,14 +425,42 @@ test.describe('Annahme · Uebersicht', () => {
       'Zeilen-Statusknoepfe',
     );
 
+    // Drei Spalten passen ohne seitliches Scrollen; „Quittieren" in Zeile und Jetzt-Leiste ist hoch genug.
+    await expect(page.getByRole('heading', { name: 'Quittieren', exact: true })).toBeVisible();
+    await expectTallEnough(
+      lane(page, 'Quittieren').getByRole('button', { name: /^Quittieren/ }),
+      'Quittieren in der Zeile',
+    );
+    // Grosse Knoepfe (btn--big) in der Jetzt-Leiste: 64 px wie im Design-System, nicht nur 44.
+    await expectTallEnough(
+      page.getByRole('region', { name: 'Jetzt' }).getByRole('button'),
+      'grosse Knoepfe in der Jetzt-Leiste',
+      64,
+    );
+
+    // Blatt der unquittierten Bestellung: kein waagerechtes Scrollen, „Quittieren" hoch genug.
+    const unacked = await openRow(page, DELIVERY);
+    await expect
+      .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen im Quittieren-Blatt' })
+      .toBe(true);
+    // Das Blatt laedt das Detail nach dem Oeffnen; erst wenn der Knopf sichtbar ist, lohnt das Messen.
+    await expect(unacked.dialog.getByRole('button', { name: /^Quittieren/ })).toBeVisible();
+    await expectTallEnough(
+      unacked.dialog.getByRole('button', { name: /^Quittieren/ }),
+      'Quittieren im Blatt',
+      64,
+    );
+    await page.keyboard.press('Escape');
+    await expect(unacked.dialog).toBeHidden();
+
     // Blatt: kein waagerechtes Scrollen.
-    const { dialog } = await openRow(page, DELIVERY);
+    const { dialog } = await openRow(page, PICKUP);
     await expect
       .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen mit geoeffnetem Blatt' })
       .toBe(true);
 
     // Rueckfrage: kein waagerechtes Scrollen.
-    await dialog.getByRole('button', { name: /^Geliefert/ }).click();
+    await dialog.getByRole('button', { name: /^Abgeholt/ }).click();
     const confirm = page.getByRole('alertdialog');
     await expect(confirm).toBeVisible();
     await expect
@@ -420,6 +480,55 @@ test.describe('Annahme · Uebersicht', () => {
       cancelSheet.getByRole('group', { name: 'Grund' }).getByRole('button'),
       'Grund-Chips',
     );
+  });
+
+  // Die Jetzt-Leiste klebt oben. Wer rueckwaerts tabbt, landet nie auf einem Knopf, den die Leiste
+  // verdeckt (WCAG 2.4.11 Fokus nicht verdeckt).
+  test('schmal (360 px): Shift+Tab auf einen Zeilenknopf unter der klebenden Leiste zeigt ihn frei', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await signIn(page, seed);
+
+    const now = page.getByRole('region', { name: 'Jetzt' });
+    await expect(now).toBeVisible();
+    const target = lane(page, 'Quittieren')
+      .getByRole('button', { name: /^Quittieren/ })
+      .first();
+    await expect(target).toBeVisible();
+
+    // Die Seite so rollen, dass der Knopf genau unter der klebenden Leiste liegt.
+    await target.evaluate((el) => {
+      const bar = document.querySelector('section[aria-label="Jetzt"]');
+      if (bar === null) throw new Error('Jetzt-Leiste fehlt');
+      const barHeight = bar.getBoundingClientRect().height;
+      const box = el.getBoundingClientRect();
+      const wanted = Math.max(0, (barHeight - box.height) / 2);
+      window.scrollBy({ top: box.top - wanted, behavior: 'instant' });
+    });
+    const covered = async (): Promise<boolean> => {
+      const bar = await now.boundingBox();
+      const box = await target.boundingBox();
+      if (bar === null || box === null) return false;
+      return box.y < bar.y + bar.height && box.y + box.height > bar.y;
+    };
+    expect(await covered(), 'Vorbedingung: der Knopf liegt unter der Leiste').toBe(true);
+
+    // Fokus auf das naechste Tippziel nach dem Knopf, ohne zu rollen; dann Shift+Tab.
+    await target.evaluate((el) => {
+      const all = [
+        ...document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea'),
+      ].filter((node) => node.closest('[inert]') === null && node.getClientRects().length > 0);
+      const next = all[all.indexOf(el as HTMLElement) + 1];
+      if (next === undefined) throw new Error('kein Tippziel nach dem Knopf');
+      next.focus({ preventScroll: true });
+    });
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(target).toBeFocused();
+    await expect
+      .poll(covered, { message: 'der fokussierte Knopf ist nicht von der Leiste verdeckt' })
+      .toBe(false);
   });
 
   // (11) Keine unerwarteten Konsolen-/CSP-Fehler ueber den ganzen Ablauf.
@@ -525,5 +634,163 @@ test.describe('Annahme · Uebersicht', () => {
       ).toBeVisible();
       await expect(rowWith(page, DELIVERY)).toHaveCount(0);
     });
+
+    // (12) Jetzt-Leiste → Quittieren → Toast → Art-Spalte → „Alles im Fluss" → bleibt nach Neuladen.
+    test('Quittieren in der Jetzt-Leiste: ein Tipp, Bestellung wandert in ihre Art-Spalte', async ({
+      page,
+    }) => {
+      const consoleErrors = collectConsoleErrors(page);
+      await watchCsp(page);
+      await signIn(page, seed);
+
+      const now = page.getByRole('region', { name: 'Jetzt' });
+      const ackLane = lane(page, 'Quittieren');
+      await expect(now).toContainText('Neue KI-Bestellung');
+      await expect(ackLane.getByRole('listitem').filter({ hasText: DELIVERY })).toBeVisible();
+      const orderNumber = await nowBarOrderNumber(page);
+
+      // Ein Tipp, keine Rueckfrage.
+      await now.getByRole('button', { name: /^Quittieren/ }).click();
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+      await expect(page.getByText(`Bestellung ${orderNumber} quittiert.`)).toBeVisible();
+      await expect(page.getByText(/Rückgängig/i)).toHaveCount(0);
+
+      // Die Bestellung steht in ihrer Art-Spalte, nicht mehr in „Quittieren".
+      await expect(ackLane.getByRole('listitem').filter({ hasText: DELIVERY })).toHaveCount(0);
+      await expect(
+        lane(page, 'Lieferungen').getByRole('listitem').filter({ hasText: DELIVERY }),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Neu laden' })).toBeFocused();
+
+      // Weitere wartende Bestellungen aus den Testdaten ebenso quittieren, bis nichts mehr wartet.
+      for (let i = 0; i < 5; i += 1) {
+        const more = now.getByRole('button', { name: /^Quittieren/ });
+        if ((await more.count()) === 0) break;
+        const next = await nowBarOrderNumber(page);
+        await more.click();
+        await expect(page.getByText(`Bestellung ${next} quittiert.`)).toBeVisible();
+        // Erst weiter, wenn die neu geladene Liste die quittierte Bestellung nicht mehr anbietet.
+        await expect(now).not.toContainText(`${next} · `);
+      }
+      await expect(now).toContainText('Alles im Fluss.');
+      await expect(ackLane.getByRole('listitem')).toHaveCount(0);
+
+      // Nach dem Neuladen bleibt es quittiert (der Server hat es gespeichert).
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Jetzt' })).toContainText('Alles im Fluss.');
+      await expect(
+        lane(page, 'Lieferungen').getByRole('listitem').filter({ hasText: DELIVERY }),
+      ).toBeVisible();
+      await expect(lane(page, 'Quittieren').getByRole('listitem')).toHaveCount(0);
+
+      // Die Bestellung zeigt im Blatt den Stand „Quittiert", ohne einen Druck zu behaupten.
+      const { dialog } = await openRow(page, DELIVERY);
+      const stages = dialog
+        .getByRole('list', { name: 'Stand der Bestellung' })
+        .getByRole('listitem');
+      await expect(stages.nth(1)).toContainText('Quittiert');
+      await expect(stages.nth(1)).not.toContainText('Bon gedruckt');
+      await expect(dialog.getByRole('button', { name: /^Geliefert/ })).toBeVisible();
+
+      await expectNoCspViolations(page);
+      expect(consoleErrors, 'Konsolenfehler im Browser').toEqual([]);
+    });
+
+    // (13) Zeilenknopf „Quittieren" in der Spalte „Quittieren".
+    test('Quittieren aus der Spalte „Quittieren" mit dem Zeilenknopf', async ({ page }) => {
+      await signIn(page, seed);
+
+      const row = lane(page, 'Quittieren').getByRole('listitem').filter({ hasText: DELIVERY });
+      const button = row.getByRole('button', { name: /^Quittieren/ });
+      await expect(row).toBeVisible();
+      const label = (await row.getByRole('button', { name: /öffnen$/ }).textContent()) ?? '';
+      const match = /^Bestellung (.+) öffnen$/.exec(label.trim());
+      if (match?.[1] === undefined) throw new Error(`Bestellnummer nicht aus "${label}" lesbar`);
+      const orderNumber = match[1];
+
+      await button.click();
+
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+      await expect(page.getByText(`Bestellung ${orderNumber} quittiert.`)).toBeVisible();
+      await expect(
+        lane(page, 'Lieferungen').getByRole('listitem').filter({ hasText: DELIVERY }),
+      ).toBeVisible();
+    });
+
+    // (14) Quittieren aus dem Blatt; Stornieren bleibt dort erreichbar.
+    test('Quittieren aus dem Blatt als Haupt-Aktion; Stornieren bleibt erreichbar', async ({
+      page,
+    }) => {
+      await signIn(page, seed);
+
+      const { orderNumber, dialog } = await openRow(page, DELIVERY);
+      const stages = dialog
+        .getByRole('list', { name: 'Stand der Bestellung' })
+        .getByRole('listitem');
+      await expect(stages.nth(1)).toContainText('Quittieren');
+      await expect(dialog.getByRole('button', { name: 'Stornieren' })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: /^Geliefert/ })).toHaveCount(0);
+
+      await dialog.getByRole('button', { name: /^Quittieren/ }).click();
+
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+      await expect(dialog).toBeHidden();
+      await expect(page.getByText(`Bestellung ${orderNumber} quittiert.`)).toBeVisible();
+      await expect(page).not.toHaveURL(/order=/);
+      await expect(
+        lane(page, 'Lieferungen').getByRole('listitem').filter({ hasText: DELIVERY }),
+      ).toBeVisible();
+    });
+
+    // (15) axe hell und dunkel nach dem Quittieren (Toast sichtbar, drei Spalten).
+    for (const colorScheme of ['light', 'dark'] as const) {
+      test(`axe ohne Verstoesse nach dem Quittieren (${colorScheme})`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await signIn(page, seed);
+
+        const orderNumber = await nowBarOrderNumber(page);
+        await page
+          .getByRole('region', { name: 'Jetzt' })
+          .getByRole('button', { name: /^Quittieren/ })
+          .click();
+        await expect(page.getByText(`Bestellung ${orderNumber} quittiert.`)).toBeVisible();
+        await expectNoAxeViolations(page);
+      });
+    }
   });
 });
+
+// Liest die Bestellnummer der Bestellung in der Jetzt-Leiste („<Nr> · <Art> …").
+async function nowBarOrderNumber(page: Page): Promise<string> {
+  const text = (await page.getByRole('region', { name: 'Jetzt' }).textContent()) ?? '';
+  const match = /(\d+) · (?:Lieferung|Abholung|Mitnehmen)/.exec(text);
+  if (match?.[1] === undefined) throw new Error('Bestellnummer nicht aus der Jetzt-Leiste lesbar');
+  return match[1];
+}
+
+// Sammelt Konsolenfehler; der 401 von GET /api/session beim Laden ohne Sitzung gehoert zum Anmeldeweg.
+function collectConsoleErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    const fromSession = msg.location().url.includes('/api/session');
+    if (fromSession && /401 \(Unauthorized\)/.test(msg.text())) return;
+    errors.push(msg.text());
+  });
+  return errors;
+}
+
+async function watchCsp(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.__cspViolations = [];
+    document.addEventListener('securitypolicyviolation', (event) => {
+      window.__cspViolations.push(`${event.violatedDirective}:${event.blockedURI}`);
+    });
+  });
+}
+
+async function expectNoCspViolations(page: Page): Promise<void> {
+  const cspViolations = await page.evaluate(() => window.__cspViolations);
+  expect(cspViolations, 'CSP-Verstoesse im Browser').toEqual([]);
+}

@@ -59,6 +59,9 @@ function ordersApi(answer: ListOrdersResult): {
     async cancelOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },
+    async acknowledgeOrder(): Promise<OrderCommandResult> {
+      return { status: 'error' };
+    },
     async getOrderDetail(): Promise<GetOrderDetailResult> {
       return { status: 'not_found' };
     },
@@ -184,6 +187,9 @@ describe('App: Bestell-ID in der Adresse beim Sitzungsende', () => {
         return { status: 'error' };
       },
       async cancelOrder(): Promise<OrderCommandResult> {
+        return { status: 'error' };
+      },
+      async acknowledgeOrder(): Promise<OrderCommandResult> {
         return { status: 'error' };
       },
       async getOrderDetail(): Promise<GetOrderDetailResult> {

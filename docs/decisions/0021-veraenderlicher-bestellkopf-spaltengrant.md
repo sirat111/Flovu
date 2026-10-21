@@ -38,6 +38,10 @@ AP-022 (Scheibe 6: Zustandsmaschine und Endzustände) braucht einen schreibenden
 - **K5-Nachtrag (AP-022)** hält fest, dass `orders` veränderlich ist (nur über die freigegebene Spaltenliste) und `end_reason_note` als Klasse-a-Feld geführt wird — **wird nicht hier geschrieben**, sondern von `doc-updater` in Phase 6 nachgezogen.
 - **Grenzen bleiben:** `order_events` und Kassendaten nur anfügen (Regel 7); kein Freitext/Personendaten im Log (Regel 8); DB-Zugriff nur über `withTenant` (Regel 6); Übergangslogik nur im Kern (Regel 4).
 
+## Nachtrag 2026-10-21 (AP-068)
+
+`orders.acknowledged` ist wie `status` eine Projektionsspalte des veränderlichen Kopfs — maßgeblich ist das Ereignis `order.acknowledged` bzw. das Merkmal in `order.created` (Grant per Migration 0016, siehe Nachtrag zu ADR [0022](0022-bestellung-aendern-fassungen-spaltengrant.md)). Wie bei `status` schützt heute nur der Kern vor Rückwärts-Änderungen; ob die DB das zusätzlich erzwingen soll, ist offen (Q68 in `docs/open-questions.md`). Entscheidung im Übrigen unberührt.
+
 ## Wann neu bewerten
 
 Wenn die FEST-Zustände (ADR 0015, Punkt 4) eingeschoben werden und sich die Übergangs- oder Spaltenmenge ändert · wenn die Spaltenliste der `GRANT UPDATE`-Rechte so wächst, dass sie unübersichtlich wird (Zeichen für eine gröbere Schnittform) · wenn `SELECT … FOR UPDATE` unter Last zum Engpass wird und eine andere Serialisierung nötig ist.
