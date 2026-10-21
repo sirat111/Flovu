@@ -1,13 +1,13 @@
 # Code-Übersicht — was im fluvo-Code steckt
 
-- **Stand:** 2026-10-20 · gepflegt vom Agenten `code-erklaerer`
+- **Stand:** 2026-10-21 · gepflegt vom Agenten `code-erklaerer`
 - **Für wen:** Sirat — was es gibt, wofür es da ist, wie die Teile zusammenhängen. Wann was entstand, steht in den AP-Dateien und in Git, nicht hier.
 
 ---
 
 ## 1. In einem Absatz
 
-fluvo kann heute eine **Speisekarte führen** (Kategorien, Artikel mit optionaler Artikelnummer, Größen mit Preis, Extras mit Aufpreis je Größe), **Preise rechnen** (nur deterministischer Code in ganzen Cent, nie die KI — Regel 5) und über den einen Kern-Befehl `createOrder` **Bestellungen annehmen** — egal ob von der Telefon-KI oder von Hand, alles läuft durch dieselbe Tür (Regel 3), für Lieferung, Abholung oder Mitnehmen, mit Zonen-, Mindestwert- und Öffnungszeit-Prüfung. Eine Bestellposition kann eine kurze Notiz tragen („ohne Zwiebeln"). Eine offene Bestellung lässt sich **ändern** (jede Änderung eine neue Fassung) und über die **Zustandsmaschine** nur vorwärts in eines von vier Enden bringen (geliefert, übergeben, ohne Bezahlung beendet, storniert). Es gibt einen **Server mit Anmeldung**: Gerät registrieren, Person meldet sich per PIN am Gerät an; Rolle, Person und Restaurant kommen immer aus der Sitzung. Vor der Anmeldung holt ein registriertes Tablet die **Namensliste seiner Leute**, nach der Anmeldung lässt sich fragen, **wer gerade angemeldet ist**. Das Anmelden öffnet **keine Schicht mehr** ([ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md)); die beiden offenen Anmelde-Wege sind gegen Raten **gedrosselt**. Der **Inhaber** richtet sich per Einladungs-Link ein und verwaltet Mitarbeiter und Geräte selbst. Beim Tippen einer Straße schlägt fluvo Straßen aus den eigenen Liefer-PLZ vor, beim Tippen einer Nummer oder eines Namens passende Artikel — beides nur Vorschläge. **fluvo kassiert vorerst nicht** ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)): Abholung und Mitnehmen werden ohne Geld übergeben, das Bargeld bleibt an der Kasse des Restaurants; die vier Wege zum Kassieren und zur Schicht-Abrechnung sind am Server nicht mehr eingehängt (404), die Kern-Befehle ruhen. Der **Tagesabschluss** ist jetzt geldfrei und gelingt, sobald keine fällige Bestellung mehr offen ist. Ein **echter Server-Einstieg** (geprüfte Umgebung, liefert die App same-origin aus, alle API-Wege unter `/api`, strenge CSP, HTTPS fürs Tablet — [ADR 0035](decisions/0035-betriebsschale-auslieferung-https-csp-logger.md)) trägt die erste **Oberfläche**: die Annahme-App `apps/web-staff` ([ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)). Sie kann jetzt den ganzen **Anmelde-Weg** am Tablet (Gerät einrichten, „Wer arbeitet jetzt?", PIN, angemeldete Hülle, abmelden) und redet dafür **echt mit dem Server** unter `/api`. Jeder Stolperweg ist sichtbar statt stumm — keine Verbindung, gesperrt, Sitzung abgelaufen, „Etwas ist schiefgelaufen", immer mit „Erneut versuchen" ([ADR 0037](decisions/0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md)). **Was noch fehlt:** die eigentliche Bestell-Ansicht hat noch keine Daten (nur der Leerzustand „Alles im Fluss"); es gibt **keine Oberfläche**, um Personen, PINs oder Geräte anzulegen — das geht heute nur über die Server-Wege. Dazu der Telefon-Anschluss, die Zwischenschritte der Zustandsmaschine (Küche, fertig, unterwegs), die Pflege der Stammdaten durch den Inhaber, die Vorbestellung, ein echter Mail-Dienst, ein über mehrere Server geteilter Rate-Limit und Fehler-Sichtbarkeit, der Löschweg für Personendaten.
+fluvo kann heute eine **Speisekarte führen** (Kategorien, Artikel mit optionaler Artikelnummer, Größen mit Preis, Extras mit Aufpreis je Größe), **Preise rechnen** (nur deterministischer Code in ganzen Cent, nie die KI — Regel 5) und über den einen Kern-Befehl `createOrder` **Bestellungen annehmen** — ob von der Telefon-KI oder von Hand, alles läuft durch dieselbe Tür (Regel 3), für Lieferung, Abholung oder Mitnehmen, mit Zonen-, Mindestwert- und Öffnungszeit-Prüfung; eine Position kann eine kurze Notiz tragen („ohne Zwiebeln"). Eine offene Bestellung lässt sich **ändern** (jede Änderung eine neue Fassung) und über die **Zustandsmaschine** nur vorwärts in eines von vier Enden bringen (geliefert, übergeben, ohne Bezahlung beendet, storniert). Es gibt einen **Server mit Anmeldung**: Gerät registrieren, Person meldet sich per PIN am Gerät an, Rolle/Person/Restaurant kommen immer aus der Sitzung. Vor der Anmeldung holt ein registriertes Tablet die **Namensliste seiner Leute**, danach lässt sich fragen, **wer angemeldet ist**. Das Anmelden öffnet **keine Schicht** ([ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md)); die beiden offenen Anmelde-Wege sind gegen Raten **gedrosselt**. Der **Inhaber** richtet sich per Einladungs-Link ein und verwaltet Mitarbeiter und Geräte. Beim Tippen schlägt fluvo Straßen aus den eigenen Liefer-PLZ und passende Artikel vor — nur Vorschläge. **fluvo kassiert vorerst nicht** ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)): Abholung und Mitnehmen werden ohne Geld übergeben, das Bargeld bleibt an der Kasse; die vier Kassier- und Abrechnungs-Wege sind am Server nicht mehr eingehängt (404), die Kern-Befehle ruhen. Der **Tagesabschluss** ist geldfrei und gelingt, sobald keine fällige Bestellung mehr offen ist. Ein **echter Server-Einstieg** (geprüfte Umgebung, App same-origin, alle API-Wege unter `/api`, strenge CSP, HTTPS fürs Tablet — [ADR 0035](decisions/0035-betriebsschale-auslieferung-https-csp-logger.md)) trägt die erste **Oberfläche**: die Annahme-App `apps/web-staff` ([ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)). Sie trägt den ganzen **Anmelde-Weg** am Tablet (Gerät einrichten, „Wer arbeitet jetzt?", PIN, angemeldete Hülle, abmelden) und redet **echt mit dem Server**; jeder Stolperweg ist sichtbar statt stumm (keine Verbindung, gesperrt, Sitzung abgelaufen, „Etwas ist schiefgelaufen"), immer mit „Erneut versuchen" ([ADR 0037](decisions/0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md)). Neu liefert der Server die **Bestellübersicht**: die **offenen** Bestellungen (alle Tage), die **„erledigt heute"** (am heutigen Geschäftstag beendet, aus dem Ereignis-Log) und das **Detail** — Zustände, Beträge und Gründe entscheidet der Server, Personendaten stehen nur im Detail, ein lückenhafter Beleg kippt keine Liste, sondern erscheint als „unvollständig". **Was noch fehlt:** die Bestell-Ansicht der App zeigt diese Daten noch nicht an (nur der Leerzustand „Alles im Fluss") — die Oberfläche folgt; eine **Oberfläche für Personen, PINs und Geräte** gibt es nicht (nur Server-Wege). Dazu der Telefon-Anschluss, die Zwischenschritte der Zustandsmaschine (Küche, fertig, unterwegs), die Stammdatenpflege durch den Inhaber, die Vorbestellung, ein echter Mail-Dienst, ein über mehrere Server geteilter Rate-Limit mit Fehler-Sichtbarkeit und der Löschweg für Personendaten.
 
 ---
 
@@ -18,7 +18,7 @@ flowchart TD
     CLIENT["Telefon-KI / Website (später)"]
     WEBSTAFF["apps/web-staff — die Annahme-App (PWA; Anmelden fertig, Bestell-Ansicht noch leer)"]
     API["apps/api — der Server mit Türsteher (Einstieg, Routen, Sitzung, Drossel, liefert die App aus)"]
-    CORE["packages/core — der Kern (Preise, Karte, createOrder, Verwaltung; Kasse ruht)"]
+    CORE["packages/core — der Kern (Preise, Karte, createOrder, Übersicht-Lesewege, Verwaltung; Kasse ruht)"]
     SCHEMAS["packages/schemas — Datenformen"]
     DB["packages/db — Datenbank-Zugang (withTenant, Event-Writer, Token→Restaurant)"]
     MODULES["packages/modules — Fachmodule (noch keines)"]
@@ -40,7 +40,7 @@ flowchart TD
 
 Gestrichelte Pfeile sind **geplante** Verbindungen. Der Kern darf die Datenbank benutzen, nie umgekehrt.
 
-**Als Restaurant gedacht:** `apps/api` ist der **Tresen mit Türsteher** — der Türsteher prüft den Ausweis (Sitzung) und sagt erst dann, wer jemand ist; derselbe Tresen reicht auch die fertige Annahme-App an das Tablet heraus. `packages/core` ist die **Küchenleitung** — führt die Karte, rechnet Preise, nimmt Bestellungen an, regelt Anmeldung und Verwaltung; die Kassen-Funktionen sind gebaut, ruhen aber. `packages/schemas` ist das **Formular-Set**, damit jeder dasselbe meint. `packages/db` ist das **Lager mit Schlüsselverwaltung**: genau **eine** Tür (`withTenant`), an der gefragt wird „Für welches Restaurant kommst du?", daneben eine **winzige Durchreiche**, die nur für „zu welchem Restaurant gehört dieses Token?" eine Zeile lesen darf. `packages/modules` werden später die **Stationen** (Telefon, Drucker, Küche). `apps/web-staff` ist der **Gastraum, den das Personal sieht** — die Eingangskontrolle am Tablet steht (anmelden, abmelden, Fehlerhinweise), der eigentliche Gastraum mit den Bestellungen ist noch leer bestuhlt.
+**Als Restaurant gedacht:** `apps/api` ist der **Tresen mit Türsteher** — prüft den Ausweis (Sitzung), sagt erst dann, wer jemand ist, und reicht auch die Annahme-App ans Tablet heraus. `packages/core` ist die **Küchenleitung** — führt die Karte, rechnet Preise, nimmt Bestellungen an, liest die Übersicht, regelt Anmeldung und Verwaltung; die Kassen-Funktionen ruhen. `packages/schemas` ist das **Formular-Set**, damit jeder dasselbe meint. `packages/db` ist das **Lager mit Schlüsselverwaltung**: genau **eine** Tür (`withTenant`, „für welches Restaurant kommst du?"), daneben eine **winzige Durchreiche** nur für „zu welchem Restaurant gehört dieses Token?". `packages/modules` werden später die **Stationen** (Telefon, Drucker, Küche). `apps/web-staff` ist der **Gastraum, den das Personal sieht** — die Eingangskontrolle am Tablet steht (anmelden, abmelden, Fehlerhinweise), der Gastraum mit den Bestellungen ist noch leer bestuhlt.
 
 ---
 
@@ -48,15 +48,15 @@ Gestrichelte Pfeile sind **geplante** Verbindungen. Der Kern darf die Datenbank 
 
 ### `apps/api` — der Server mit Türsteher
 
-- `src/app.ts` — baut den Server (ohne zu lauschen, damit Tests ohne Netz laufen), hängt die Sicherheits-Schicht und den Türsteher ein und registriert alle Routen unter `/api`. Ist der App-Ordner gesetzt, liefert er die App **same-origin** aus; Seitenaufrufe außerhalb `/api` bekommen die App-Hülle, ein unbekannter `/api`-Pfad ein 404. Unerwartetes wird ein „500" ohne Details.
-- `src/plugins/security-headers.ts` — die **Sicherheits-Schicht** an jeder Antwort: eine **strenge Content-Security-Policy** (nur eigene Quellen, kein fremdes Skript), eine enge CORS-Liste (Standard leer, weil die App same-origin läuft) und eine **Herkunftsprüfung** gegen fremde Seiten (CSRF-Schutz): eine schreibende Anfrage mit fremdem Herkunfts-Signal wird mit 403 abgewiesen, bevor irgendetwas passiert; fehlt das Signal (Server-zu-Server, Seed), läuft sie durch.
-- `src/server.ts` + `src/server-env.ts` + `src/static-dir.ts` — **der echte Einstieg** (`pnpm serve`): prüft erst mit Zod alles, was fehlen könnte (Umgebung, Datenbank-Zugang, gebaute App), und lauscht erst dann; ein Fehlstart endet sofort und laut. Mit TLS-Dateien läuft er über HTTPS (fürs Tablet nötig), sonst nur lokal. Fehlertexte nennen nur Feldnamen, nie Werte.
-- `src/logger.ts` — **der Logger ohne Personendaten** (Regel 8): lässt nur Methode, Routen-*Muster* (nie die echte Adresse), Status und Fehlertyp/-code durch; Body, Header, Cookies, IP und Fehlermeldung erreichen ihn nie.
-- `src/plugins/auth.ts` — **der Türsteher**: liest das Sitzungs-Cookie, löst die Sitzung auf (24-Stunden-Deckel, Gerätebindung) und legt Restaurant, Rolle und Person **serverseitig** fest. Ohne Cookie: 401. Beim Anmelden setzt `routes/auth.ts` das Cookie als **dauerhaftes** HttpOnly-Cookie mit genau der Sitzungs-Lebensdauer — so übersteht die Anmeldung einen Neustart des Tablets, läuft aber nie länger als die Sitzung selbst.
-- `src/http-result.ts` — übersetzt zwischen Kern und HTTP: prüft den Körper mit Zod (Formfehler → 400 mit Feldpfaden, nie mit Werten) und macht aus Kern-Ergebnissen Status-Codes (404 ohne Auskunft, 403, 423 gesperrt, 401, 409 fachlich abgelehnt, 200/201).
-- `src/operator-key.ts` — prüft den geheimen Betreiber-Schlüssel (zeitkonstant, nie geloggt); schützt nur `POST /invitations`.
-- `src/throttle.ts` — **die Drossel**: eine Zählung im Arbeitsspeicher, die vor den beiden offenen Anmelde-Wegen (Anmelden, Namensliste) zu viele Versuche bremst (429). Schlüssel ist der Fingerabdruck des Geräte-Tokens, nie eine IP und nie das Token. Der Speicher ist gedeckelt (Obergrenze mit Verdrängung, globaler Prozess-Deckel) gegen eine Flut unbekannter Token; beim globalen Deckel fällt genau eine personendatenfreie Warnung. Gilt für genau diesen einen Serverprozess (ADR 0035/0036) — kein Redis (Regel 1).
-- `src/mail/null-mail-provider.ts` — die Steckdose für den Versand (`MailProvider`) mit einem Null-Adapter, der nichts verschickt und `manual` meldet; Link und Zeitlimit liegen in `src/routes/invitations.ts` (Regel 10).
+- `src/app.ts` — baut den Server (ohne zu lauschen, damit Tests ohne Netz laufen), hängt Sicherheits-Schicht und Türsteher ein und registriert alle Routen unter `/api`. Ist der App-Ordner gesetzt, liefert er die App **same-origin** aus; Aufrufe außerhalb `/api` bekommen die App-Hülle, ein unbekannter `/api`-Pfad ein 404. Unerwartetes wird ein „500" ohne Details.
+- `src/plugins/security-headers.ts` — die **Sicherheits-Schicht** an jeder Antwort: eine **strenge CSP** (nur eigene Quellen), eine enge CORS-Liste (Standard leer, App same-origin) und eine **Herkunftsprüfung** (CSRF-Schutz): eine schreibende Anfrage mit fremdem Herkunfts-Signal wird mit 403 abgewiesen; fehlt das Signal (Server-zu-Server, Seed), läuft sie durch.
+- `src/server.ts` + `src/server-env.ts` + `src/static-dir.ts` — **der echte Einstieg** (`pnpm serve`): prüft erst mit Zod alles, was fehlen könnte (Umgebung, DB-Zugang, gebaute App), lauscht erst dann; ein Fehlstart endet sofort und laut. Mit TLS-Dateien HTTPS (fürs Tablet nötig), sonst nur lokal. Fehlertexte nennen nur Feldnamen.
+- `src/logger.ts` — **der Logger ohne Personendaten** (Regel 8): nur Methode, Routen-*Muster* (nie die echte Adresse), Status und Fehlertyp/-code; Body, Header, Cookies, IP und Fehlermeldung erreichen ihn nie.
+- `src/plugins/auth.ts` — **der Türsteher**: liest das Sitzungs-Cookie, löst die Sitzung auf (24-Stunden-Deckel, Gerätebindung) und legt Restaurant, Rolle und Person **serverseitig** fest; ohne Cookie 401. Beim Anmelden setzt `routes/auth.ts` ein **dauerhaftes** HttpOnly-Cookie mit genau der Sitzungs-Lebensdauer — übersteht einen Neustart, nie länger als die Sitzung.
+- `src/http-result.ts` — übersetzt zwischen Kern und HTTP: prüft den Körper mit Zod (Formfehler → 400 mit Feldpfaden, nie Werten) und macht aus Kern-Ergebnissen Status-Codes (404 ohne Auskunft, 403, 423, 401, 409, 200/201).
+- `src/operator-key.ts` — prüft den Betreiber-Schlüssel (zeitkonstant, nie geloggt); schützt nur `POST /invitations`.
+- `src/throttle.ts` — **die Drossel**: eine Zählung im Arbeitsspeicher, die vor den beiden offenen Anmelde-Wegen (Anmelden, Namensliste) zu viele Versuche bremst (429). Schlüssel ist der Fingerabdruck des Geräte-Tokens, nie IP, nie Token. Der Speicher ist gedeckelt (Verdrängung, globaler Prozess-Deckel) gegen eine Flut unbekannter Token; beim Deckel fällt genau eine personendatenfreie Warnung. Gilt nur je Serverprozess (ADR 0035/0036) — kein Redis (Regel 1).
+- `src/mail/null-mail-provider.ts` — die Steckdose für den Versand (`MailProvider`) mit einem Null-Adapter, der nichts verschickt und `manual` meldet; Link und Zeitlimit in `src/routes/invitations.ts` (Regel 10).
 - `src/routes/*.ts` — **die Routen**. Jede geschützte Route nimmt Restaurant/Rolle/Person nur aus der Sitzung; ein mitgeschicktes `role`/`actor`/`tenant_id` ist ein Formfehler (400).
 
   Alle Wege liegen unter `/api` (also `GET /api/health` usw.):
@@ -69,44 +69,47 @@ Gestrichelte Pfeile sind **geplante** Verbindungen. Der Kern darf die Datenbank 
   | Namensliste des eigenen Restaurants holen | `POST /api/auth/people` | offen, Geräte-Token im Körper (unbekannt/widerrufen → 401) |
   | Anmelden / Abmelden | `POST /api/auth/login` · `/logout` | am registrierten Gerät |
   | „Wer ist gerade angemeldet?" | `GET /api/session` | angemeldet |
+  | Bestellübersicht holen (offen / erledigt heute) | `GET /api/orders?view=open\|done` | angemeldet (`view` Pflicht, sonst 400) |
+  | Bestelldetail holen | `GET /api/orders/:id` | angemeldet (fremd/unbekannt/ungültig → 404) |
   | Bestellung anlegen / weiterschalten / stornieren / ändern | `POST /api/orders` · `/orders/:id/advance` · `/cancel` · `/amend` | angemeldet (Storno aus einem Ende nur Inhaber) |
   | ~~Kassieren, Schicht beginnen/abschließen, Abschluss bestätigen~~ *(stillgelegt, ADR 0033 → 404)* | ~~`/orders/:id/collect` · `/shifts` · `/shifts/:id/settle` · `/settlements/:id/confirm`~~ | nicht mehr eingehängt |
   | Geschäftstag schließen *(geldfrei)* | `POST /api/business-days/close` | nur Inhaber |
   | Mitarbeiter anlegen / PIN setzen / deaktivieren | `POST /api/users` · `/users/:id/pin` · `/users/:id/deactivate` | nur Inhaber |
   | Gerät registrieren / widerrufen | `POST /api/devices` · `/devices/:id/revoke` | nur Inhaber |
 
-  Fremde Bestellungen eines anderen Restaurants sind durch die Zeilen-Sicherheit unsichtbar (404). Die vier **Kassier-Wege sind bewusst nicht mehr registriert** (ADR 0033) und antworten wie eine unbekannte Adresse (404); die Dateien `routes/shifts.ts` und `routes/settlements.ts` bleiben als „STILLGELEGT" liegen, damit das Kassieren später nur wieder eingehängt werden muss. Eine Abholung wird stattdessen über `advance` mit Ziel „übergeben" **ohne Geld** beendet.
-- `demo/demo.ts` — die eine Vorführung `pnpm demo` (Abschnitt 5).
-- `seed/seed.ts` + `seed/run-seed.ts` — das **Testdaten-Kommando** `pnpm seed` für die Vorführung am Gerät: setzt die lokale Datenbank zurück und legt ein erkennbar erfundenes Restaurant an (Karte, Liefergebiet, Personen mit festen PINs, ein Tablet, Bestellungen in mehreren Zuständen) über die echten Kern-Befehle, damit Preise, Status und Protokoll wie im Betrieb entstehen. Das Geräte-Token erscheint einmal im Klartext, gespeichert ist nur der Hash. Destruktiv — nur lokal.
+  Fremde Bestellungen sind durch die Zeilen-Sicherheit unsichtbar (404). Die vier **Kassier-Wege sind bewusst nicht mehr registriert** (ADR 0033) und antworten wie eine unbekannte Adresse (404); die Dateien `routes/shifts.ts` und `routes/settlements.ts` bleiben als „STILLGELEGT" liegen, damit das Kassieren später nur wieder eingehängt werden muss. Eine Abholung wird über `advance` nach „übergeben" **ohne Geld** beendet.
+- `demo/demo.ts` — die eine Vorführung `pnpm demo` (Abschnitt 4).
+- `seed/seed.ts` + `seed/run-seed.ts` — das **Testdaten-Kommando** `pnpm seed` für die Vorführung am Gerät: setzt die lokale Datenbank zurück und legt ein erfundenes Restaurant an (Karte mit Artikelnummern, Liefergebiet, Personen mit festen PINs, ein Tablet) über die echten Kern-Befehle. Die Bestellungen decken alle Zustände ab: eine **KI-Bestellung** vom Telefon (`channel='voice'`, unquittiert), offene Abholung/Mitnehmen, gelieferte, übergebene, stornierte und eine **„nie abgeholt"** (Schwund, Ende mit Pflichtgrund). Das Geräte-Token erscheint einmal im Klartext, gespeichert ist nur der Hash. Destruktiv — nur lokal.
 
 ### `apps/web-staff` — die Annahme-App
 
-- *Wofür:* Die erste **Oberfläche** von fluvo — die App, die das Annahme-Personal im Browser eines Tablets öffnet. Der **Anmelde-Weg** ist fertig und spricht mit dem Server; die Bestell-Ansicht dahinter zeigt noch nur einen Leerzustand.
+- *Wofür:* Die erste **Oberfläche** von fluvo — die App, die das Annahme-Personal im Browser eines Tablets öffnet. Der **Anmelde-Weg** ist fertig und spricht mit dem Server; die Bestell-Ansicht dahinter zeigt nur einen Leerzustand.
 - *Was drin ist:*
-  - `index.html` + `src/main.tsx` + `src/NavBar.tsx` — die Seite ohne Inline-Skript (damit die strenge CSP greift), der Einstieg (hängt die App an und legt das letzte Netz darum) und die untere Leiste mit genau einer Ansicht „Bestellungen".
-  - `src/App.tsx` — die Oberfläche als **ein Bildschirm je Lage**: Laden, Verbindungsfehler, **Tablet einrichten**, „neuen Code übernehmen?", „Gerät nicht eingerichtet", **„Wer arbeitet jetzt?"** (Namensliste), **PIN-Ziffernfeld**, die **angemeldete Hülle** mit Name, „Abmelden" und der Leerzustand-Karte „Alles im Fluss". Jeder Fehler (falscher PIN, gesperrt, keine Verbindung, Sitzung abgelaufen) ist ein sichtbarer Hinweis mit „Erneut versuchen" — nie ein ewiger Ladekreis, nie ein toter Knopf. Der ganze Bildschirm ist für Tastatur und Vorleser gebaut.
-  - `src/api/auth.ts` — der **Draht zum Server**: ruft `/api` same-origin per `fetch`, gibt jeder Anfrage ein **Zeitlimit** (eine hängende Verbindung blockiert die App nie), prüft jede Antwort mit Zod und macht daraus ein klares Ergebnis (auch „keine Verbindung" vs. „zu lange gedauert"). Geräte-Code und PIN nur im Body, nie in der Adresse (Regel 8).
-  - `src/device-token.ts` — merkt sich den **Geräte-Code** im Browser-Speicher (`localStorage`), damit das Tablet einen Neustart übersteht; liest ihn aus dem Einrichtungs-Link (nur im `#`-Teil, der nie in Server-Logs landet) und wirft ihn weg, sobald der Server das Gerät nicht mehr kennt.
-  - `src/ErrorBoundary.tsx` + `src/zod-jitless.ts` (+ `packages/schemas/src/zod.ts`) — das **letzte Netz** (statt weißer Seite die Karte „Etwas ist schiefgelaufen" mit „Neu laden", geloggt nur der Fehlertyp) und die **Sonder-Einstellung für Zod im Browser** (`jitless`): unter der strengen CSP darf kein Code „aus dem Nichts" entstehen — die Einstellung wird als Allererstes gesetzt, bevor eine Datenform gebaut wird.
-  - `src/styles.css` + `src/fonts/` — binden die Hausschrift **Nunito** (eigene Dateien, **nie bei Google geholt**) und das Design-System „Fokus" ein; eigenes CSS beschreibt nur das Layout, keine zweite Kopie der Farbwerte.
-  - `src/pwa/` + `vite.config.ts` — die **PWA** (der **Service Worker** speichert bewusst nur die App-Hülle, nie Bestelldaten — ADR 0013) und die Bau-Einstellungen (React, PWA-Werkzeug, die Abkürzung `@fluvo-ds` auf das Design-System unter `docs/` statt einer Kopie, Regel 9). `__fixtures__/…` prüft die Importregeln.
+  - `index.html` + `src/main.tsx` + `src/NavBar.tsx` — die Seite ohne Inline-Skript (damit die strenge CSP greift), der Einstieg (hängt die App an, legt das letzte Netz darum) und die untere Leiste mit genau einer Ansicht „Bestellungen".
+  - `src/App.tsx` — die Oberfläche als **ein Bildschirm je Lage**: Laden, Verbindungsfehler, **Tablet einrichten**, „neuen Code übernehmen?", „Gerät nicht eingerichtet", **„Wer arbeitet jetzt?"** (Namensliste), **PIN-Ziffernfeld**, die **angemeldete Hülle** mit Name, „Abmelden" und die Leerzustand-Karte „Alles im Fluss". Jeder Fehler (falscher PIN, gesperrt, keine Verbindung, Sitzung abgelaufen) ist ein sichtbarer Hinweis mit „Erneut versuchen" — nie ein ewiger Ladekreis, nie ein toter Knopf. Gebaut für Tastatur und Vorleser.
+  - `src/api/auth.ts` — der **Draht zum Server**: ruft `/api` same-origin per `fetch` mit **Zeitlimit** (eine hängende Verbindung blockiert nie), prüft jede Antwort mit Zod und macht daraus ein klares Ergebnis (auch „keine Verbindung" vs. „zu lange gedauert"). Geräte-Code und PIN nur im Body (Regel 8).
+  - `src/device-token.ts` — merkt sich den **Geräte-Code** im `localStorage` (übersteht einen Neustart); liest ihn aus dem Einrichtungs-Link (nur im `#`-Teil, der nie in Server-Logs landet) und wirft ihn weg, sobald der Server das Gerät nicht mehr kennt.
+  - `src/ErrorBoundary.tsx` + `src/zod-jitless.ts` (+ `packages/schemas/src/zod.ts`) — das **letzte Netz** (statt weißer Seite die Karte „Etwas ist schiefgelaufen", geloggt nur der Fehlertyp) und die **Zod-Browser-Einstellung** (`jitless`): unter der strengen CSP darf kein Code „aus dem Nichts" entstehen — als Allererstes gesetzt, bevor eine Datenform entsteht.
+  - `src/styles.css` + `src/fonts/` — binden die Hausschrift **Nunito** (eigene Dateien, **nie bei Google geholt**) und das Design-System „Fokus" ein; eigenes CSS nur fürs Layout, keine zweite Kopie der Farbwerte.
+  - `src/pwa/` + `vite.config.ts` — die **PWA** (der **Service Worker** speichert nur die App-Hülle, nie Bestelldaten — ADR 0013) und die Bau-Einstellungen (React, PWA-Werkzeug, die Abkürzung `@fluvo-ds` auf das Design-System unter `docs/` statt einer Kopie, Regel 9). `__fixtures__/…` prüft die Importregeln.
 - *Starten:* `pnpm --filter @fluvo/web-staff dev` im Entwicklungsbetrieb; `pnpm serve` baut und liefert die App über den echten Server aus.
-- *Regeln:* Regel 2 sinngemäß (die App darf nur `@fluvo/schemas` und npm-Pakete benutzen, nie den Kern — maschinell gesichert). Regel 5/10 (keine Preise, keine Rechte im Browser). Regel 8 (kein Geräte-Code, keine PIN in Adresse oder Log; der Service Worker speichert nur die Hülle). Regel 9 (Farben und Bausteine nur aus dem einen Design-System).
+- *Regeln:* Regel 2 sinngemäß (nur `@fluvo/schemas` und npm, nie den Kern — maschinell gesichert); Regel 5/10 (keine Preise, keine Rechte im Browser); Regel 8 (kein Geräte-Code, keine PIN in Adresse oder Log); Regel 9 (Farben und Bausteine nur aus dem Design-System).
 
 ### `packages/core` — der Kern
 
-- **Preise & Karte:** `price.ts` (Positionssumme, Warenwert, Steuer je Position in Cent), `variants.ts` (jeder Artikel hat mindestens eine Größe), `order-pricing.ts` (Positionen einfrieren, Aufpreise, Liefergebühr, Mindestwert, Obergrenzen), `menu-item-commands.ts` (Kartenpflege; die optionale **Artikelnummer** ist je Restaurant eindeutig, eine Dublette wird als `item_number_taken` abgelehnt), `menu-item-suggestions.ts` (**Artikelsuche**: zuerst Nummern-Treffer, dann Namen am Wortanfang; schlägt nur vor).
-- **Bestellung annehmen:** `create-order.ts` (`createOrder` — der eine Eingang; eine Wiederholung mit bekanntem Idempotenz-Schlüssel gibt die vorhandene Bestellung mit ihrem aktuellen Status zurück), `order-lines.ts`, `delivery-terms.ts`, `zone-assignment.ts` („genauer gewinnt", sonst „mehrdeutig"), `opening-hours-rule.ts`, `business-date.ts`, `order-item-notes.ts` (Positionsnotizen schreiben und lesen; der Text landet nie im Ereignis).
+- **Preise & Karte:** `price.ts` (Positionssumme, Warenwert, Steuer je Position in Cent), `variants.ts` (jeder Artikel mindestens eine Größe), `order-pricing.ts` (Positionen einfrieren, Aufpreise, Liefergebühr, Mindestwert, Obergrenzen), `menu-item-commands.ts` (Kartenpflege; die optionale **Artikelnummer** ist je Restaurant eindeutig, eine Dublette → `item_number_taken`), `menu-item-suggestions.ts` (**Artikelsuche**: zuerst Nummern, dann Namen am Wortanfang; nur Vorschläge).
+- **Bestellung annehmen:** `create-order.ts` (`createOrder` — der eine Eingang; eine Wiederholung mit bekanntem Idempotenz-Schlüssel gibt die vorhandene Bestellung zurück), `order-lines.ts` (löst Positionen gegen die Karte auf und **friert** je Position Name, Preis, Steuersatz **und Artikelnummer** ein — in `order_items.item_number_snapshot`), `delivery-terms.ts`, `zone-assignment.ts` („genauer gewinnt", sonst „mehrdeutig"), `opening-hours-rule.ts`, `business-date.ts` (`businessDateFor` bestimmt den Geschäftstag, `businessDayBoundsUtc` die UTC-Grenzen — korrekt auch über die Zeitumstellung), `order-item-notes.ts` (Positionsnotizen; der Text landet nie im Ereignis).
+- **Lesewege der Übersicht:** `order-reads.ts` — reine Server-Entscheidung, drei Abfragen: `readTodayOrders('open')` listet alle offenen Bestellungen (ältester Geschäftstag zuerst, über alle Tage), `readTodayOrders('done')` die am heutigen Geschäftstag beendeten („erledigt heute", aus dem Ereignis-Log: zählt, wessen **jüngstes** Endereignis heute liegt), `readOrderDetail` die aktuelle Fassung mit Positionen, Kundendaten und Lieferung. Ein lückenhafter Beleg (Lieferung ohne Adresse, Endzustand ohne Ereignis, Grund passt nicht) kippt die Liste nicht, sondern kommt als personenfreier **„unvollständig"**-Eintrag (nur ID, Nummer, Geschäftstag, Problemart); das Detail bricht dann laut ab. Mehr als 500 Treffer → Liste **gekappt** (`truncated`). Nur der Grund-Code erscheint, nie der Freitext.
 - **Zustand & Ändern:** `order-transitions.ts` (die Zustandsmaschine an einer Stelle), `order-state-write.ts` (Status + genau ein Ereignis), `advance-order.ts`, `cancel-order.ts` (Storno als eigener Pfad), `amend-order.ts` (jede Änderung = neue Fassung; bei neuer Positionsliste müssen bestehende Notizen mitgeschickt werden), `record-reprint-decision.ts`.
-- **Geld am Tresen** *(ruht, ADR 0033 — getestet, aber ohne Aufrufer)*: `begin-shift.ts`, `record-collection.ts`, `settle-shift.ts`, `confirm-settlement.ts` und ihre Regeln. Weiter **in Betrieb**: `close-business-day.ts` — der jetzt geldfreie Tagesabschluss prüft nur noch „keine fällige Bestellung mehr offen", offene Schichten blockieren nicht mehr.
-- **Anmeldung:** `pin-hash.ts` (PIN als Fingerabdruck via `scrypt`), `register-device.ts`, `sign-in.ts` (Sperre vor PIN-Prüfung, 5 Fehlversuche → 5 Minuten Sperre; öffnet **keine Schicht mehr**, ADR 0036 — nur das Ereignis `staff.signed_in` hält die Anmeldung fest), `sign-out.ts`, `session-reads.ts` (die beiden Lesewege der Anmelde-Oberfläche: `listPeopleForDevice` leitet aus dem Geräte-Token das Restaurant ab und liest nur dessen **aktive** Personen, `readSessionHead` liest zur Sitzung Person, Restaurantname, Zeitzone und Geschäftstag).
+- **Geld am Tresen** *(ruht, ADR 0033 — getestet, aber ohne Aufrufer)*: `begin-shift.ts`, `record-collection.ts`, `settle-shift.ts`, `confirm-settlement.ts` und ihre Regeln. Weiter **in Betrieb**: `close-business-day.ts` — der geldfreie Tagesabschluss prüft nur „keine fällige Bestellung mehr offen", offene Schichten blockieren nicht mehr.
+- **Anmeldung:** `pin-hash.ts` (PIN als Fingerabdruck via `scrypt`), `register-device.ts`, `sign-in.ts` (Sperre vor PIN-Prüfung, 5 Fehlversuche → 5 Minuten; öffnet **keine Schicht**, ADR 0036 — nur das Ereignis `staff.signed_in`), `sign-out.ts`, `session-reads.ts` (die zwei Anmelde-Lesewege: `listPeopleForDevice` leitet aus dem Geräte-Token das Restaurant ab und liest nur dessen **aktive** Personen, `readSessionHead` liest zur Sitzung Person, Restaurantname, Zeitzone und Geschäftstag).
 - **Verwaltung:** `create-invitation.ts`, `redeem-invitation.ts` (Einlösen in einer Transaktion, keine Sitzung aus dem Link), `create-staff-user.ts` (legt nur `annahme` an), `set-staff-pin.ts`, `deactivate-user.ts` (ein Inhaber nie: `last_owner`), `revoke-device.ts`.
 - **Straßenvorschläge:** `street-suggestions.ts` (nur Straßen aus den Liefer-PLZ des eigenen Restaurants; mindestens zwei Zeichen, höchstens 50 Treffer; entscheidet nie übers Liefergebiet).
 - **Gemeinsam:** `deps.ts` (Uhr, ID-Erzeuger und Zufall werden hereingereicht), `sql-helpers.ts`.
 
 ### `packages/schemas` — die Datenformen
 
-Die eine Beschreibung jeder Datenform (Zod); der Typ wird daraus abgeleitet, keine handgeschriebene Kopie. Grundformen (`money.ts` mit `Cents`, `order-event.ts` mit den Ereignisarten, `actor.ts`, `idempotency-key.ts`, `search-normalize.ts` — die eine Such-Vereinheitlichung für Artikel- und Straßensuche), Karte und Bestellung (`menu.ts`, `create-order.ts`, `order-status.ts` …), Ändern und Tresen, Anmeldung und Verwaltung, Straßenliste (`street.ts`, `street-csv.ts`). `src/http/route-bodies.ts` enthält die **engeren Anfrage-Formen** der Routen: ohne die Felder, die der Server aus der Sitzung setzt, und strikt — ein Fremdfeld ist ein Formfehler. `src/http/session-reads.ts` beschreibt die Anmelde-Lesewege — Anfrage *und* Antwort, weil die App sie prüft: eine anzeigbare Person (`PersonForDevice`) trägt nur Name und Rolle, die Sitzungs-Auskunft (`SessionInfo`) Person, Restaurant und Zeit, nie Rufnummer, PIN oder Token. `src/zod.ts` reicht nur die nackte Zod-Instanz nach außen (ohne die Schemas zu bauen), damit die App ihre Browser-Einstellung setzen kann, bevor eine Datenform entsteht.
+Die eine Beschreibung jeder Datenform (Zod); der Typ wird daraus abgeleitet, keine handgeschriebene Kopie. Grundformen (`money.ts` mit `Cents`, `order-event.ts`, `actor.ts`, `idempotency-key.ts`, `search-normalize.ts` — die eine Such-Vereinheitlichung für Artikel- und Straßensuche), Karte und Bestellung (`menu.ts`, `create-order.ts`, `order-status.ts` …), Ändern und Tresen, Anmeldung und Verwaltung, Straßenliste (`street.ts`, `street-csv.ts`). `src/http/route-bodies.ts` sind die **engeren Anfrage-Formen** der Routen: ohne die Felder, die der Server aus der Sitzung setzt, und strikt — ein Fremdfeld ist ein Formfehler. `src/http/session-reads.ts` beschreibt die Anmelde-Lesewege (Anfrage *und* Antwort, weil die App sie prüft): `PersonForDevice` trägt nur Name und Rolle, `SessionInfo` Person, Restaurant und Zeit, nie Rufnummer, PIN oder Token. `src/http/order-reads.ts` beschreibt die Bestellübersicht; **Regelchecks** schließen unmögliche Kombinationen aus (Adresse nur bei Lieferung; Endzeit und Grund-Code genau zum Endzustand) — der Server kann keine widersprüchliche Antwort senden, die Listen-Adresse trägt keine PLZ. `src/zod.ts` reicht nur die nackte Zod-Instanz nach außen, damit die App ihre Browser-Einstellung setzen kann, bevor eine Datenform entsteht.
 
 ### `packages/db` — der Datenbank-Zugang
 
@@ -114,7 +117,7 @@ Die eine Beschreibung jeder Datenform (Zod); der Typ wird daraus abgeleitet, kei
 - `src/pool.ts` — Verbindungsverwaltung, bewusst nicht nach außen gegeben.
 - `src/append-order-event.ts` — der Schreiber fürs Protokoll: lückenlose `seq` je Bestellung, Doppel am Idempotenz-Schlüssel erkennen.
 - `src/auth-resolvers.ts` — die Durchreiche „Token → Restaurant" über den **Lookup-Modus** (nur lesen, nur ohne gesetztes Restaurant).
-- `src/schema/` und `migrations/0000…0013` — Tabellen und ihre Bauschritte. Jede Migration setzt in derselben Datei Zeilen-Sicherheit, Policy und spaltengenaue Rechte; nirgends DELETE für die Laufzeitrolle. Besonderheiten: `orders` ist der veränderliche Kopf neben den unveränderlichen Fassungen (`order_revisions`, `order_items`); Personendaten liegen getrennt in `order_customer_details` und `order_item_notes` (löschbar, Klasse a); `streets` ist die gemeinsame Straßenliste ohne `tenant_id` (dokumentierte Ausnahme, ADR 0029); `users` sichert per Index „genau ein aktiver Inhaber".
+- `src/schema/` und `migrations/0000…0015` — Tabellen und ihre Bauschritte. Jede Migration setzt in derselben Datei Zeilen-Sicherheit, Policy und spaltengenaue Rechte; nirgends DELETE für die Laufzeitrolle. Die jüngsten Schritte geben `order_items` die eingefrorene Artikelnummer (`item_number_snapshot`) und legen einen **Teilindex** auf `order_events` nur für die vier Endereignisse — damit „erledigt heute" schnell bleibt. Besonderheiten: `orders` ist der veränderliche Kopf neben den unveränderlichen Fassungen (`order_revisions`, `order_items`); Personendaten getrennt in `order_customer_details` und `order_item_notes` (löschbar, Klasse a); `streets` ist die gemeinsame Straßenliste ohne `tenant_id` (ADR 0029); `users` sichert per Index „genau ein aktiver Inhaber".
 - `src/maintenance/` — der Wartungs-Eingang `@fluvo/db/maintenance` (Straßen-Import als Migrator); Laufzeitcode darf ihn nicht importieren.
 - `test/helpers/` — als `@fluvo/db/testing` nach außen gegeben (Datenbank zurücksetzen, Seeds); Produktionscode darf sie nicht benutzen.
 
@@ -124,62 +127,47 @@ Noch kein Modul. Es gibt nur die Grenzregel (ein Modul importiert nur `core`, `s
 
 ---
 
-## 4. Die tragenden Ideen
+## 4. Die Vorführung
 
-- **Mandantentrennung doppelt (Regel 6):** jede Zeile gehört einem Restaurant. Erste Wand: `withTenant`. Zweite Wand: die Zeilen-Sicherheit in der Datenbank (mit `FORCE`). Ohne festgelegtes Restaurant schlägt eine Abfrage laut fehl.
-- **Event-Log unveränderlich (Regel 7):** `order_events` ist Bestellbuch und GoBD-Nachweis; die Laufzeitrolle darf nur lesen und anfügen.
-- **Veränderlicher Kopf, unveränderliche Fassungen (ADR 0021/0022):** `orders` darf nur bestimmte Spalten ändern; jede Änderung legt eine neue Fassung an, alte bleiben.
-- **Zustandsmaschine (Regel 4):** nur vorwärts, der Server entscheidet, ein unmöglicher Schritt wird sauber abgelehnt. Gründe sind feste Codes, Freitext nur getrennt bei den Personendaten.
-- **Idempotenz:** eine doppelt gemeldete Aktion ist wirkungslos („erster gewinnt"); eine wiederholte Bestellung bekommt die vorhandene zurück, nie eine zweite.
-- **Geschäftstag:** bis zur Tagesgrenze (Standard 04:00 Ortszeit) zählt eine Bestellung zum Vortag.
-- **Keine Personendaten im Protokoll (Regel 8):** PINs und Token nur als Fingerabdruck; Name, Telefon, Adresse und Notizen getrennt und löschbar.
-- **Vorschläge statt Entscheidungen:** Straßen- und Artikelsuche schlagen nur vor; ob geliefert wird, entscheidet die Zonen-Prüfung.
+`pnpm demo` (Skript `apps/api/demo/demo.ts`) zeigt den ganzen heutigen Ablauf am Stück in 20 Schritten, nur mit erfundenen Daten, prüft jeden Schritt selbst und zeigt nur gekürzte IDs. **Voraussetzung:** Docker läuft (`pnpm db:up`), `.env` ist angelegt. Das Skript **setzt die lokale Test-Datenbank zurück** — nie gleichzeitig mit `pnpm test:db`.
 
----
-
-## 5. Die Vorführung
-
-`pnpm demo` (Skript `apps/api/demo/demo.ts`) zeigt den ganzen heutigen Ablauf am Stück in 19 Schritten, nur mit erfundenen Daten, prüft jeden Schritt selbst und zeigt nur gekürzte IDs. **Voraussetzung:** Docker läuft (`pnpm db:up`), `.env` ist angelegt. Das Skript **setzt die lokale Test-Datenbank zurück** — nie gleichzeitig mit `pnpm test:db`.
-
-1–3. Der Betreiber stellt die Inhaber-Einladung aus; der Inhaber löst sie ein (Handy registriert, Code gesetzt); ein zweites Einlösen und eine abgelaufene Einladung werden abgelehnt, ohne zu verraten, ob der Link je existierte.
-4–6. Der Inhaber meldet sich an, legt einen Mitarbeiter mit PIN an und registriert das Annahme-Tablet.
-7–8. Ohne Anmeldung keine Bestellroute (401); ein falscher PIN sperrt nach fünf Versuchen für fünf Minuten.
-9. Anmelde-Lesewege: Das Tablet holt vor der Anmeldung nur die aktiven Personen seines Restaurants (ein unbekanntes oder widerrufenes Gerät → 401), meldet sich dann an (ohne Schicht) und fragt, wer angemeldet ist.
-10–13. Der Mitarbeiter legt eine Abholbestellung an und **übergibt sie ohne Geld**; ein Zugriff auf ein fremdes Restaurant endet mit 404; storniert wird aus dem Endzustand nur vom Inhaber (der sich dazu am Tablet anmeldet).
-14. fluvo kassiert nicht (ADR 0033): Die Kassier-Wege antworten mit 404, und der Tag schließt, sobald keine fällige Bestellung mehr offen ist.
+1–6. Der Betreiber stellt die Inhaber-Einladung aus; der Inhaber löst sie ein (ein zweites Einlösen und eine abgelaufene Einladung werden abgelehnt, ohne den Link zu verraten), meldet sich an, legt einen Mitarbeiter mit PIN an und registriert das Tablet.
+7–9. Ohne Anmeldung keine Bestellroute (401); falscher PIN sperrt nach fünf Versuchen für fünf Minuten; die Anmelde-Lesewege (Namensliste nur aktiver Personen, unbekanntes/widerrufenes Gerät → 401; Anmelden ohne Schicht; „wer ist angemeldet?").
+10–14. Der Mitarbeiter legt eine Abholbestellung an und **übergibt sie ohne Geld**; Zugriff auf ein fremdes Restaurant → 404; Storno aus dem Endzustand nur durch den Inhaber; die Kassier-Wege antworten 404, der Tag schließt ohne fällige offene Bestellung.
 15–17. Der Inhaber widerruft das Tablet, kann sich nicht selbst aussperren, und nach dem Abmelden ist das Cookie wertlos.
-18. Straßenvorschläge: nur aus dem eigenen Liefergebiet, ein zweiter Import legt nichts doppelt an.
-19. Artikelnummer, Artikelsuche und Positionsnotiz: Nummer eindeutig je Restaurant, Suche nach Nummer und Name, die Notiz bleibt nach einer Änderung erhalten und steht nie im Protokoll.
+18–19. Straßenvorschläge nur aus dem eigenen Liefergebiet (zweiter Import legt nichts doppelt an); Artikelnummer eindeutig je Restaurant, Suche nach Nummer und Name, die Notiz übersteht eine Änderung und steht nie im Protokoll.
+20. Bestellübersicht über die Routen: offene Liste (auch Vortage), „erledigt heute" (Endzustand und Grund als Code), ein Detail; eine fremde Bestellung taucht nie auf, auch nicht über ihre ID; die Ausgabe nennt nur „Adresse vorhanden", nie Name oder Straße.
 
 **Am Gerät:** `pnpm seed` füllt die Datenbank, `pnpm serve` baut die App und startet den echten Server — so lässt sich die leere Hülle über HTTPS auf einem Tablet öffnen.
 
 ---
 
-## 6. Die Sicherheitsnetze
+## 5. Die Sicherheitsnetze
 
 `pnpm check` lässt alle Prüfungen nacheinander laufen; dieselbe Kette läuft bei GitHub für jeden Pull Request. Was die Netze beweisen:
 
-- **Mandantentrennung:** ein Zwei-Restaurant-Test je Tabelle, Route und Befehl; ein Katalog-Test prüft **jede** Tabelle automatisch auf Zeilen-Sicherheit mit `FORCE` und `tenant_id` in der Policy; eine Rechte-Matrix schreibt je Tabelle fest, was die Laufzeitrolle darf.
+- **Mandantentrennung:** ein Zwei-Restaurant-Test je Tabelle, Route und Befehl; ein Katalog-Test prüft **jede** Tabelle auf Zeilen-Sicherheit mit `FORCE` und `tenant_id` in der Policy; eine Rechte-Matrix schreibt je Tabelle fest, was die Laufzeitrolle darf.
 - **Unveränderlichkeit:** Ändern oder Löschen im Protokoll und in den Fassungen scheitert an den Rechten.
-- **Anmeldung und Tokens:** Lookup per Token zeigt bei gesetztem Restaurant keine fremde Zeile; PIN-Sperre je Gerät und Person; Einladung nur einmal einlösbar, auch bei gleichzeitigem Doppel-Einlösen; die Namensliste eines Geräts zeigt nur aktive Personen des eigenen Restaurants, ein unbekanntes Gerät bekommt generisch 401.
+- **Anmeldung und Tokens:** Lookup per Token zeigt bei gesetztem Restaurant keine fremde Zeile; PIN-Sperre je Gerät und Person; Einladung nur einmal einlösbar, auch bei gleichzeitigem Doppel-Einlösen; die Namensliste zeigt nur aktive Personen des eigenen Restaurants, ein unbekanntes Gerät bekommt generisch 401.
 - **Drossel:** zu viele Anmelde- oder Listen-Versuche je Gerät enden mit 429; der Speicher bleibt auch bei einer Flut unbekannter Token begrenzt (Verdrängung, globaler Deckel), die Deckel-Warnung trägt keine Personendaten.
+- **Bestellübersicht:** die Listen zeigen nur das eigene Restaurant (Zwei-Restaurant-Test), ein fremdes oder unbekanntes Detail gibt dasselbe 404; ein lückenhafter Beleg erscheint als „unvollständig" und kippt die Liste nicht; „erledigt heute" folgt dem jüngsten Endereignis und der Tagesgrenze; die Lese-Schemas weisen jede widersprüchliche Antwort zurück.
 - **Geld und Preise:** Summen in Cent, Obergrenzen, kein stilles 0 € bei fehlendem Aufpreis.
 - **Idempotenz und Wettläufe:** gleichzeitige Wiederholungen erzeugen nie eine zweite Bestellung.
-- **Regeln im Code:** Modulgrenzen (auch die neue Oberflächen-Regel: die App darf nie den Kern importieren und keinen Node-Baustein im Browser-Code), kein Test-Code im Produktionscode, kein Wartungs-Eingang zur Laufzeit, keine Prozess-Spuren in Kommentaren.
-- **Herkunftsprüfung:** eine schreibende Anfrage von einer fremden Seite wird mit 403 abgewiesen; Server-zu-Server-Aufrufe ohne Herkunfts-Signal laufen durch.
-- **Die Oberfläche im echten Browser:** Ende-zu-Ende-Tests (`e2e/`, `playwright.config.ts`, `pnpm test:e2e`) starten den echten Server mit Seed-Daten und prüfen in Chromium, dass die App lädt, die strenge CSP ohne Verstoß trägt, ihren Service Worker anmeldet, nach axe barrierefrei ist und den **ganzen Anmelde-Weg** trägt (einrichten, anmelden, nach dem Neuladen noch angemeldet, abmelden, falscher PIN bis zur Sperre, abgelaufene Sitzung, Ladefehler — auch im dunklen Thema und schmal). Bausteintests prüfen zusätzlich jede Lage und jeden Fehlerweg der App ohne echten Server (richtiges Ergebnis je Antwort, Zeitlimit, kein Doppel-Login, das letzte Netz bei einem Absturz).
+- **Regeln im Code:** Modulgrenzen (auch die Oberflächen-Regel: App nie den Kern, kein Node-Baustein im Browser-Code), kein Test-Code im Produktionscode, kein Wartungs-Eingang zur Laufzeit, keine Prozess-Spuren in Kommentaren.
+- **Herkunftsprüfung:** eine schreibende Anfrage von einer fremden Seite → 403; Server-zu-Server ohne Herkunfts-Signal läuft durch.
+- **Die Oberfläche im echten Browser:** Ende-zu-Ende-Tests (`e2e/`, `pnpm test:e2e`) starten den echten Server mit Seed-Daten und prüfen in Chromium, dass die App lädt, die strenge CSP ohne Verstoß trägt, ihren Service Worker anmeldet, nach axe barrierefrei ist und den **ganzen Anmelde-Weg** trägt (einrichten, anmelden, nach Neuladen noch angemeldet, abmelden, falscher PIN bis zur Sperre, abgelaufene Sitzung, Ladefehler — auch im dunklen Thema und schmal). Bausteintests prüfen zusätzlich jede Lage und jeden Fehlerweg ohne echten Server (Ergebnis je Antwort, Zeitlimit, kein Doppel-Login, letztes Netz bei Absturz).
 
 Bewusst offen (von Sirat akzeptiert): ein über mehrere Server geteilter Rate-Limit (die Drossel wirkt heute nur je Serverprozess) und die Fehler-Sichtbarkeit (Q52), kein echter Mail-Dienst, keine TSE-Signatur (Q2), Löschfristen (Q10).
 
 ---
 
-## 7. Was fehlt
+## 6. Was fehlt
 
-Reihenfolge und Stand: [roadmap.md](roadmap.md) und [AP-Übersicht](arbeitspakete/README.md). Inhaltlich fehlt vor allem die **Bestell-Ansicht der Annahme-App** (echte Bestellungen am Tablet — der Anmelde-Weg steht, die Ansicht dahinter ist noch leer) und eine **Oberfläche für die Stammdaten** (Personen, PINs, Geräte legt heute nur der Server an), der Telefon-Anschluss, die Zwischenschritte der Zustandsmaschine, die Pflege der Stammdaten, die Vorbestellung, der Löschweg für Personendaten und die Härtung vor dem Internet (ein über mehrere Server geteilter Rate-Limit, Fehler-Sichtbarkeit).
+Reihenfolge und Stand: [roadmap.md](roadmap.md) und [AP-Übersicht](arbeitspakete/README.md). Inhaltlich fehlt vor allem die **Bestell-Ansicht der Annahme-App** (der Server liefert die Daten schon, die Ansicht zeigt sie noch nicht) und eine **Oberfläche für die Stammdaten** (Personen, PINs, Geräte legt heute nur der Server an), der Telefon-Anschluss, die Zwischenschritte der Zustandsmaschine, die Vorbestellung, der Löschweg für Personendaten und die Härtung vor dem Internet (ein über mehrere Server geteilter Rate-Limit, Fehler-Sichtbarkeit).
 
 ---
 
-## 8. Glossar
+## 7. Glossar
 
 - **Akteur (Actor)** — wer ein Ereignis ausgelöst hat, immer als reine ID, nie als Name.
 - **Append-only** — nur Anfügen erlaubt: schreiben ja, ändern oder löschen nein.
@@ -193,10 +181,10 @@ Reihenfolge und Stand: [roadmap.md](roadmap.md) und [AP-Übersicht](arbeitspaket
 - **Cookie (HttpOnly)** — Wert, den der Browser automatisch mitschickt; dort liegt das Sitzungs-Token, fremder Seiten-Code kann es nicht lesen.
 - **CORS** — welche fremde Web-Herkunft zugreifen darf; bei fluvo eng, Standard leer.
 - **createOrder** — der eine Kern-Befehl für jede Bestellung, egal über welchen Kanal (Regel 3).
-- **CSRF / Herkunftsprüfung (origin check)** — Schutz davor, dass eine fremde Webseite im Hintergrund eine schreibende Anfrage im Namen des angemeldeten Tablets auslöst; der Server lehnt sie bei fremdem Herkunfts-Signal mit 403 ab.
+- **CSRF / Herkunftsprüfung (origin check)** — Schutz davor, dass eine fremde Webseite eine schreibende Anfrage im Namen des Tablets auslöst; bei fremdem Herkunfts-Signal 403.
 - **Design-System „Fokus"** — die eine Mappe mit Farben und Bausteinen für alle Oberflächen (unter `docs/`); die App liest sie direkt, ohne zweite Kopie (ADR 0032, Regel 9).
-- **Drossel (Rate-Limit)** — eine Zählung im Arbeitsspeicher, die zu viele Versuche je Gerät auf den offenen Anmelde-Wegen bremst (429), ohne IP oder Token zu speichern; wirkt heute nur je Serverprozess.
-- **Einfrieren** — Text, Preis und Steuersatz werden beim Anlegen an die Position geschrieben; spätere Kartenänderungen ändern den Beleg nicht.
+- **Drossel (Rate-Limit)** — eine Zählung im Arbeitsspeicher, die zu viele Versuche je Gerät auf den offenen Anmelde-Wegen bremst (429), ohne IP oder Token zu speichern; nur je Serverprozess.
+- **Einfrieren / eingefroren** — Name, Preis, Steuersatz und Artikelnummer werden beim Anlegen an die Position geschrieben (`item_number_snapshot`); spätere Kartenänderungen ändern den Beleg nicht.
 - **Einladung** — einmaliger, 7 Tage gültiger Link, mit dem der Inhaber Handy und Code einrichtet; Token nur als Fingerabdruck, keine Sitzung aus dem Link.
 - **Ende-zu-Ende-Test (Playwright)** — Prüfung im echten Browser gegen den echten Server, die den ganzen Weg testet, nicht nur ein Einzelteil.
 - **Ereignis / Event-Log (order_events)** — das Bestellbuch, jedes Ereignis eine neue, nie veränderte Zeile; zugleich GoBD-Nachweis.
@@ -205,17 +193,18 @@ Reihenfolge und Stand: [roadmap.md](roadmap.md) und [AP-Übersicht](arbeitspaket
 - **Fingerabdruck (Hash)** — Einwegzahl aus einem Geheimnis: prüfbar, aber nicht zurückrechenbar.
 - **fluvo_app / fluvo_migrator** — die Laufzeitrolle (besitzt nichts, kann die Zeilen-Sicherheit nicht umgehen) und der Bauleiter (dem die Tabellen gehören).
 - **Geschäftstag / Tagesgrenze** — bis zur Tagesgrenze (Standard 04:00) zählt eine Bestellung zum Vortag.
+- **gekappt (truncated)** — eine Liste war länger als die Obergrenze (500); die Antwort trägt dann `truncated: true`.
 - **GoBD** — gesetzliche Vorgaben für lückenlose, unveränderbare Aufzeichnungen.
-- **HTTPS / TLS** — verschlüsselte Verbindung; Cookie und Service Worker am Tablet verlangen sie. Ohne TLS lauscht der Server nur auf dem eigenen Rechner.
+- **HTTPS / TLS** — verschlüsselte Verbindung; Cookie und Service Worker am Tablet verlangen sie; ohne TLS lauscht der Server nur lokal.
 - **Idempotenz-Schlüssel** — Kennung, mit der eine doppelt ausgelöste Aktion erkannt und wirkungslos wird.
 - **jitless** — eine Zod-Einstellung, die verhindert, dass Zod im Browser Code „aus dem Nichts" erzeugt; nötig, weil die strenge CSP genau das sperrt.
 - **Lint** — Prüfung des Programmtexts auf gefährliche Muster (z. B. ein vergessenes `await`).
-- **localStorage / Geräte-Code** — der kleine Browser-Speicher am Tablet, in dem der Geräte-Code liegt, damit das Tablet nach einem Neustart eingerichtet bleibt; der Code allein öffnet keine Sitzung.
+- **localStorage / Geräte-Code** — der Browser-Speicher am Tablet, in dem der Geräte-Code liegt (übersteht einen Neustart); der Code allein öffnet keine Sitzung.
 - **Lookup-Modus** — die eng umrissene Leseausnahme, mit der ein Token sein Restaurant ableitet; nur ohne gesetztes Restaurant, nie schreibend.
-- **MailProvider / Null-Adapter** — die Steckdose für den Versand; der Pilot-Adapter verschickt nichts. Ein echter Dienst ist ein Adaptertausch (Regel 10).
+- **MailProvider / Null-Adapter** — die Steckdose für den Versand; der Pilot-Adapter verschickt nichts, ein echter Dienst wäre ein Adaptertausch (Regel 10).
 - **Mandantentrennung doppelt** — `withTenant` **und** Zeilen-Sicherheit; ein Programmierfehler allein zeigt nie fremde Daten.
 - **Migration** — nummerierter Bauschritt an der Datenbank; einmal eingecheckt nie mehr geändert.
-- **Nunito** — die Hausschrift der Annahme-App; liegt als eigene Datei in der App, wird nie bei Google geholt (Datenschutz).
+- **Nunito** — die Hausschrift der Annahme-App; eigene Datei in der App, nie bei Google geholt (Datenschutz).
 - **Obergrenzen** — gegen Tippfehler: 99 Stück/Position, 50 Positionen, 1 000 € Einzelpreis, 10 000 € Gesamtsumme.
 - **OpenStreetMap / Overpass** — freie Weltkarte und ihre Abfrage-Schnittstelle, aus der die Straßenliste stammt (Lizenzfrage Q57).
 - **Personendaten (order_customer_details, order_item_notes)** — Name, Telefon, Adresse, Notizen in eigenen Tabellen; nie im Protokoll, später löschbar.
@@ -226,17 +215,19 @@ Reihenfolge und Stand: [roadmap.md](roadmap.md) und [AP-Übersicht](arbeitspaket
 - **Rolle (owner / annahme)** — steuert die Rechte, immer aus der Sitzung; genau ein aktiver Inhaber je Restaurant.
 - **Route** — Adresse am Server, die eine Aktion auslöst.
 - **Row-Level-Security (RLS) / Zeilen-Sicherheit** — Sperre in der Datenbank, die jede Zeile einem Restaurant zuordnet und nur diesem zeigt.
-- **same-origin** — App und Server kommen von derselben Web-Herkunft; dann braucht es kein CORS und das Sitzungs-Cookie geht selbstverständlich mit.
+- **same-origin** — App und Server von derselben Web-Herkunft; dann kein CORS nötig und das Sitzungs-Cookie geht mit.
 - **seq** — lückenlose laufende Nummer der Ereignisse einer Bestellung.
-- **Service Worker** — unsichtbarer Helfer im Browser; bei fluvo speichert er nur die App-Hülle zwischen (damit sie auch bei wackligem Netz aufgeht), nie Bestelldaten (ADR 0013).
+- **Service Worker** — unsichtbarer Helfer im Browser; speichert nur die App-Hülle zwischen (für wackliges Netz), nie Bestelldaten (ADR 0013).
 - **Sitzung** — Nachweis, dass eine Person an einem Gerät angemeldet ist; läuft nach spätestens 24 h ab.
 - **Storno (cancelOrder)** — Abbrechen einer Bestellung als eigener, protokollierter Weg.
 - **Straßenliste (streets)** — gemeinsame Liste öffentlicher Straßen ohne `tenant_id` und ohne Personenbezug; die Suche zeigt nur Straßen aus den eigenen Liefer-PLZ.
-- **Such-Vereinheitlichung (normalizeSearchText)** — die eine Regel, die Tippvarianten auf eine Form bringt (Groß/klein, „ß"→„ss"); von Artikel- und Straßensuche geteilt.
+- **Such-Vereinheitlichung (normalizeSearchText)** — bringt Tippvarianten auf eine Form (Groß/klein, „ß"→„ss"); von Artikel- und Straßensuche geteilt.
 - **Tenant** — ein Restaurant, das fluvo nutzt.
+- **Teilindex (partieller Index)** — ein Register der Datenbank nur über bestimmte Zeilen (hier: die vier Endereignisse), damit „erledigt heute" ohne Durchsuchen aller Ereignisse schnell bleibt.
 - **Transaktion** — Arbeitsvorgang in der Datenbank, der ganz oder gar nicht passiert.
 - **TSE** — gesetzlich geforderte Signatur jeder Kassenbuchung; nicht gebaut (Q2), im Piloten durch ADR 0033 nicht nötig.
 - **Türsteher (Auth-Hook)** — prüft vor jeder geschützten Route das Cookie und legt Restaurant, Rolle und Person fest.
+- **unvollständig (incomplete)** — ein lückenhafter Beleg (z. B. Lieferung ohne Adresse) in einer Liste; erscheint als personenfreier Hinweis (nur ID, Nummer, Geschäftstag, Problemart), ohne die Liste zu kippen.
 - **Variante** — Größe eines Artikels mit Preis; ein Artikel ohne Größe bekommt eine Standardgröße.
 - **`withTenant`** — die eine Tür zur Datenbank; legt vor jeder Abfrage das Restaurant fest.
 - **Zod** — Werkzeug, das Daten gegen eine feste Vorlage prüft.

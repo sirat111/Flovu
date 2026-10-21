@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-20 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-21 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -333,7 +333,8 @@ Q52 ist in AP-026 (Scheibe 9, Phasen 4/5, 2026-10-13) als **Folgeaufgabe** entst
 **Beide Wege offen halten:** Error-Handler und Rate-Limit-Hook so bauen, dass ein Monitoring-/Drossel-Adapter additiv eingehängt werden kann, ohne die Routen umzubauen; kein externer Dienst ohne Sirats Ja.
 - **Wiederholungen sichtbar machen (Nachtrag AP-030):** Eine späte Wiederholung von `createOrder` liefert jetzt die bestehende Bestellung mit HTTP 201 statt eines 500ers — gewollt, aber damit ist ein auffälliger Fall (Wiederholung gegen eine stornierte oder beendete Bestellung) nirgends mehr sichtbar. Sobald es Fehler-Sichtbarkeit gibt: ein personenfreies Signal (Tenant-ID, Bestell-ID, Status) für solche Wiederholungen mitnehmen. Vor dem Anschluss der Telefon-KI außerdem festlegen, dass ein Idempotenz-Schlüssel nie für eine inhaltlich andere Bestellung wiederverwendet wird (Skill `fluvo-voice`).
 - **Rate-Limit teilweise umgesetzt (Nachtrag AP-063, [ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) D2):** `/api/auth/login` und `/api/auth/people` haben jetzt eine **prozesslokale In-Memory-Drossel** (ohne neue Abhängigkeit, kein Redis; Schlüssel = Hash des Geräte-Tokens, Speicher begrenzt mit Verdrängung + globalem Deckel, Uhr hereingereicht, 429; Warnung im Log beim globalen Deckel). Damit ist die bei AP-026 akzeptierte Abweichung (a) „kein HTTP-Rate-Limit" für diese beiden Pfade im Ein-Instanz-Piloten (ADR 0035) geschlossen. **Weiter offen:** die Drossel ist **nur prozesslokal** — vor **Mehr-Instanz-Betrieb** oder dem **ersten Internet-Deployment** ist ein geteilter/Proxy-seitiger Schutz nachzuziehen (ADR 0036 „Wann neu bewerten"); Sentry/Fehler-Sichtbarkeit bleibt unverändert offen.
-**Herkunft:** AP-026 (Phase 4 Runde 1 `security-reviewer`, Phase 5 akzeptierte Abweichungen a/b); Nachtrag AP-030 (`silent-failure-hunter`); Nachtrag AP-063 (Drossel umgesetzt, ADR 0036 D2).
+- **Lese-Routen ohne Drossel + Fehler-Log je unvollständiger Bestellung (Nachtrag AP-065):** Die neuen Lesewege der Bestellübersicht (`GET /api/orders?view=open|done`, `GET /api/orders/:id`) haben **keine** Drossel (akzeptierte Abweichung AP-065; dieselbe Auslösebedingung wie oben — HTTP-Grenze vor dem öffentlichen Betrieb härten). Außerdem wird je **unvollständiger** Bestellung bei **jedem** Abruf ein Fehler geloggt; das wird **laut**, sobald die Übersicht regelmäßig neu lädt — in **AP-066** zu reduzieren (Log nur einmal bzw. niedriger beim Neuladen).
+**Herkunft:** AP-026 (Phase 4 Runde 1 `security-reviewer`, Phase 5 akzeptierte Abweichungen a/b); Nachtrag AP-030 (`silent-failure-hunter`); Nachtrag AP-063 (Drossel umgesetzt, ADR 0036 D2); Nachtrag AP-065 (Lese-Routen ohne Drossel, Fehler-Log je unvollständiger Bestellung).
 **Wer:** Sirat (Sentry ja/nein, neuer Unterauftragsverarbeiter) / Entwicklung / `security-reviewer`, **vor dem ersten nicht-lokalen Betrieb**.
 
 ---
@@ -494,3 +495,13 @@ Q65 ist aus AP-064 (Anmelde-Oberfläche, 2026-10-20) entstanden — eine Lücke 
 **Beide Wege offen halten:** Die Verwaltung baut auf den bestehenden Routen auf (keine neue Grenze nötig); der Mail-Versand bleibt ein eigener, austauschbarer Adapter hinter der Einladungs-Route (Regel 10), erst nach Provider-Entscheidung.
 **Herkunft:** AP-064 „Ergebnis" / „Offen" (Lücke für den echten Betrieb); Routen aus [ADR 0025](decisions/0025-http-grenze-sitzung-geraet-pin.md)/[ADR 0026](decisions/0026-inhaber-zugang-einladung.md).
 **Wer:** Sirat (Mail-Provider als Unterauftragsverarbeiter; Umfang der Inhaber-Seite), **vor der ersten echten Einrichtung beim Piloten**.
+
+---
+
+Q66 ist aus AP-065 (Lesewege der Übersicht, 2026-10-21) entstanden — eine Lücke für den echten Betrieb, keine Entscheidung.
+
+### Q66 · Index-Migrationen auf `order_events` ohne `CONCURRENTLY` auf echtem Datenbestand
+**Warum wichtig:** AP-065 legt den Teilindex `order_events_tenant_end_occurred_idx` per Migration 0015 an. drizzle-kit fährt Migrationen **in einer Transaktion**, der Index entsteht also **ohne `CONCURRENTLY`** — das **sperrt kurz die Schreibzugriffe** auf das append-only Ereignis-Protokoll (`order_events`), solange der Index gebaut wird. Auf leerer/kleiner Datenbank unkritisch; auf **echtem, gewachsenem** Datenbestand kann es den laufenden Bestell-Betrieb spürbar blockieren. Der Weg für Index-Migrationen auf echten Daten ist **noch nicht festgelegt**.
+**Beide Wege offen halten:** Künftige Index-Migrationen auf großen append-only Tabellen so vorbereiten, dass ein Weg mit `CREATE INDEX CONCURRENTLY` (außerhalb der Transaktion) oder ein Wartungsfenster möglich ist — **ohne** die bereits eingecheckten Migrationen zu ändern (Migrationen werden nach dem Einchecken nicht mehr angefasst, neue Migration schreiben; git.md).
+**Herkunft:** AP-065 (Phase 5, benannte Abweichung 3).
+**Wer:** Sirat / `architect`, **vor dem ersten Wachsen des echten Datenbestands** (vor Produktivbetrieb).
