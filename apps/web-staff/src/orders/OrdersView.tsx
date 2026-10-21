@@ -5,7 +5,17 @@ import { ComingSoon } from '../ComingSoon';
 import { CalendarIcon, NoteIcon } from '../icons';
 import { CancelSheet, type EndChoice } from './CancelSheet';
 import { ConfirmAdvanceDialog } from './ConfirmAdvanceDialog';
-import { ADVANCE_ACTION, type CommandFailure, type EndKind, type OrderTarget } from './end-actions';
+import {
+  ADVANCE_ACTION,
+  BUSY_TEXT,
+  COMMAND_FAILURE_TEXT,
+  isUnclearFailure,
+  type CommandFailure,
+  type CommandLock,
+  type EndKind,
+  type OrderTarget,
+} from './end-actions';
+import { needsAcknowledgement } from './needs-ack';
 import { NowBar } from './NowBar';
 import { OrderColumns } from './OrderColumns';
 import { OrderDetailSheet, type SheetLayer } from './OrderDetailSheet';
@@ -20,9 +30,12 @@ import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from './order-url';
 // fehlt nur die Zahl, die Übersicht bleibt.
 //
 // Beenden und Stornieren laufen über eigene Ebenen (Rückfrage, Grund-Blatt) über Liste und Blatt; alles
-// darunter ist inert, die Hülle erfährt es über `onCoverChange`. Der Server entscheidet jeden
-// Übergang: ein Konflikt oder eine verschwundene Bestellung führen zu einem Hinweis und neuem Laden. Jeder Fehlerweg hat eine Fläche mit Überschrift und „Erneut
-// versuchen"; eine abgelaufene Sitzung geht nach oben. Zeitzone und heutiger Geschäftstag kommen aus der
+// darunter ist inert, die Hülle erfährt es über `onCoverChange`. Quittieren setzt nur ein Merkmal
+// (ADR 0010) und ist deshalb ein Tipp ohne Rückfrage. Der Server entscheidet jeden Übergang: ein
+// Konflikt oder eine verschwundene Bestellung führen zu einem Hinweis und neuem Laden; `changed:false`
+// wird ehrlich als „war bereits …" gemeldet. Jeder Fehlerweg ist sichtbar; eine abgelaufene Sitzung
+// geht nach oben. Solange ein Befehl läuft, sind alle anderen Befehlsknöpfe gesperrt; seine Antwort
+// schließt nur, was zu seiner Bestellung gehört, und nach jedem Befehl wird neu geladen. Zeitzone und heutiger Geschäftstag kommen aus der
 // Sitzung, nicht aus der Uhr des Geräts. Eine Zeile öffnet das Detail-Blatt; die Adresse trägt dann nur
 // die Bestell-ID (`?order=<uuid>`), damit die Zurück-Taste das Blatt schließt.
 
@@ -112,9 +125,46 @@ type Layer =
   | (LayerBase & { readonly kind: 'confirm' })
   | (LayerBase & { readonly kind: 'end'; readonly endKind: EndKind });
 
+// Welcher Befehl auf einen veralteten Stand traf; der Hinweis nennt nur, was wirklich versucht wurde.
+type StaleCommand = 'end' | 'acknowledge';
+
+interface StaleNotice {
+  readonly command: StaleCommand;
+  readonly orderNumber: string;
+}
+
+interface AcknowledgeFailure {
+  readonly orderId: string;
+  readonly orderNumber: string;
+  readonly failure: CommandFailure;
+  // Blatt, das beim Fehler offen war: dort wurde er angesagt, ein zweiter Alarm danach waere doppelt.
+  readonly sheetId: string | null;
+}
+
+// Wo der Befehl ausgelöst wurde; danach richtet sich, wohin der Fokus geht.
+type CommandOrigin = 'row' | 'bar' | 'sheet' | 'layer';
+
+interface PendingCommand {
+  readonly orderId: string;
+  readonly command: StaleCommand;
+}
+
+interface CommandSpec {
+  readonly call: () => Promise<OrderCommandResult>;
+  readonly orderId: string;
+  readonly origin: CommandOrigin;
+  readonly orderNumber: string;
+  readonly doneText: string;
+  readonly alreadyText: string;
+  readonly staleCommand: StaleCommand;
+  readonly onFailure: (failure: CommandFailure) => void;
+}
+
 interface ToastMessage {
   readonly id: number;
   readonly text: string;
+  // „Bitte warten" gilt nur, solange der Befehl läuft.
+  readonly wait: boolean;
 }
 
 export interface OrdersViewProps {
@@ -167,14 +217,34 @@ export function OrdersView({
   const triggerRef = useRef<HTMLElement | null>(null);
 
   const [layer, setLayer] = useState<Layer | null>(null);
-  // Ein laufender Befehl sperrt jeden weiteren (Doppeltipp).
+  // Ein laufender Befehl sperrt jeden weiteren (Doppeltipp); der Ref sofort, der Zustand für die Knöpfe.
   const busyRef = useRef(false);
+  const [pending, setPending] = useState<PendingCommand | null>(null);
+  // Die Antwort eines Befehls vergleicht mit dem Blatt, das JETZT offen ist, nicht mit dem beim Tipp.
+  const selectedRef = useRef(selected);
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
+  // Nach Quittieren in einer Zeile: die Zeilen danach in „Quittieren", Kandidaten für den Fokus.
+  const laneFocusRef = useRef<readonly string[] | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const focusAfterRef = useRef<HTMLElement | null>(null);
   const reloadButtonRef = useRef<HTMLButtonElement>(null);
   const toastIdRef = useRef(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  // Nummer der Bestellung, die sich nicht beenden ließ, weil der Server sie anders kennt.
-  const [stale, setStale] = useState<string | null>(null);
+  // Bestellung, deren Befehl auf einen anderen Stand des Servers traf.
+  const [stale, setStale] = useState<StaleNotice | null>(null);
+  const [ackFailure, setAckFailure] = useState<AcknowledgeFailure | null>(null);
+  // Ein neuer Tipp nach einem unklaren Ausgang schickt denselben Schlüssel für dieselbe Bestellung.
+  const ackKeyRef = useRef<{ readonly orderId: string; readonly key: string } | null>(null);
+  // Fokus nach einem Befehl auch dann setzen, wenn keine Ebene offen war (Quittieren).
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [sheetReload, setSheetReload] = useState(0);
+  // Ob das offene Blatt einen Fehler beim Quittieren seiner Bestellung gerade selbst zeigen kann.
+  const sheetShowsAckRef = useRef(false);
+  const onAcknowledgeSlotChange = useCallback((canShow: boolean) => {
+    sheetShowsAckRef.current = canShow;
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -234,13 +304,21 @@ export function OrdersView({
     [api, reportExpired],
   );
 
+  // `announce`: die Hinweise der neuen Liste ansagen. Nach einem Befehl spricht schon der Toast oder der
+  // Hinweis; eine zweite Ansage darüber würde Vorleser übertönen. `overtake`: ein laufender Abruf kann
+  // vor dem Befehl gestartet sein und den alten Stand bringen; deshalb ein neuer, der ihn verwirft.
+  const startReload = useCallback(
+    (announce: boolean, overtake = false) => {
+      if (inFlightRef.current && !overtake) return;
+      dispatch({ type: 'reload' });
+      void fetchOpen(announce);
+      void fetchDoneCount();
+    },
+    [fetchOpen, fetchDoneCount],
+  );
+
   // Neu laden aus einer Handlung (Knopf, „Erneut versuchen", Seite wieder sichtbar).
-  const reload = useCallback(() => {
-    if (inFlightRef.current) return;
-    dispatch({ type: 'reload' });
-    void fetchOpen(true);
-    void fetchDoneCount();
-  }, [fetchOpen, fetchDoneCount]);
+  const reload = useCallback(() => startReload(true), [startReload]);
 
   // Erstes Laden: der Anfangszustand ist schon „lädt".
   useEffect(() => {
@@ -303,7 +381,7 @@ export function OrdersView({
     const target = focusAfterRef.current;
     focusAfterRef.current = null;
     if (target !== null && target.isConnected) target.focus();
-  }, [layer]);
+  }, [layer, focusRequest]);
 
   const covered = sheetOpen || layer !== null;
   useEffect(() => {
@@ -312,10 +390,21 @@ export function OrdersView({
 
   const openLayer = (next: Layer) => {
     setStale(null);
+    setAckFailure(null);
     setLayer(next);
   };
 
-  const openConfirm = (target: OrderTarget, trigger: HTMLElement) =>
+  // Ein gesperrter Knopf verpufft nicht still: er sagt, warum nichts geschieht.
+  const showBusy = () => {
+    toastIdRef.current += 1;
+    setToast({ id: toastIdRef.current, text: BUSY_TEXT, wait: true });
+  };
+
+  const openConfirm = (target: OrderTarget, trigger: HTMLElement) => {
+    if (busyRef.current) {
+      showBusy();
+      return;
+    }
     openLayer({
       kind: 'confirm',
       target,
@@ -324,8 +413,13 @@ export function OrdersView({
       failure: null,
       idempotencyKey: crypto.randomUUID(),
     });
+  };
 
-  const openEnd = (endKind: EndKind, target: OrderTarget, trigger: HTMLElement) =>
+  const openEnd = (endKind: EndKind, target: OrderTarget, trigger: HTMLElement) => {
+    if (busyRef.current) {
+      showBusy();
+      return;
+    }
     openLayer({
       kind: 'end',
       endKind,
@@ -335,70 +429,197 @@ export function OrdersView({
       failure: null,
       idempotencyKey: crypto.randomUUID(),
     });
+  };
 
   const closeLayer = () => {
     if (busyRef.current) return;
     focusAfterRef.current = layer?.trigger ?? null;
     setLayer(null);
+    setFocusRequest((n) => n + 1);
   };
 
-  // Nach Erfolg oder Konflikt: alle Ebenen zu, Liste neu, Fokus auf „Neu laden" — die Zeile, die den
-  // Befehl ausgelöst hat, verschwindet mit dem neuen Stand.
-  const finish = () => {
-    focusAfterRef.current = reloadButtonRef.current;
-    if (selected !== null) {
+  // Nach Erfolg oder Konflikt: Ebene und Blatt dieser Bestellung zu, Liste neu. Ein Blatt, das
+  // inzwischen für eine andere Bestellung offen ist, bleibt offen und behält den Fokus. Sonst Fokus auf
+  // „Neu laden" — die auslösende Zeile verschwindet mit dem neuen Stand —, nach einer Zeile in
+  // „Quittieren" auf den nächsten Knopf der Spalte.
+  const finish = (orderId: string, origin: CommandOrigin, laneFocus: readonly string[] | null) => {
+    const open = selectedRef.current;
+    if (open?.id === orderId) {
       triggerRef.current = null;
       closeSheet();
+      focusAfterRef.current = reloadButtonRef.current;
+    } else if (open === null) {
+      if (origin === 'row') laneFocusRef.current = laneFocus;
+      else focusAfterRef.current = reloadButtonRef.current;
     }
-    setLayer(null);
-    reload();
+    setLayer((current) => (current?.target.id === orderId ? null : current));
+    setFocusRequest((n) => n + 1);
+    startReload(false, true);
   };
 
+  // Gemeinsamer Ablauf aller Befehle; der Aufrufer sagt nur, wie ein Fehler angezeigt wird. Ergebnis:
+  // ob der Befehl abgeschlossen ist (Erfolg oder veralteter Stand), also kein neuer Versuch mehr folgt.
   const runCommand = async (
-    call: () => Promise<OrderCommandResult>,
-    target: OrderTarget,
-    successText: string,
-  ) => {
-    if (busyRef.current) return;
+    spec: CommandSpec,
+    laneFocus: readonly string[] | null = null,
+  ): Promise<boolean> => {
+    if (busyRef.current) return false;
     busyRef.current = true;
+    setPending({ orderId: spec.orderId, command: spec.staleCommand });
     setLayer((current) => (current === null ? null : { ...current, busy: true, failure: null }));
     let result: OrderCommandResult;
     try {
-      result = await call();
+      result = await spec.call();
     } catch {
-      // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt die Ebene mit Fehler offen.
+      // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt der Fehler sichtbar.
       result = { status: 'error' };
     } finally {
       busyRef.current = false;
+      setPending(null);
+      setToast((current) => (current?.wait === true ? null : current));
     }
-    if (!mountedRef.current) return;
-    const status = result.status;
-    if (status === 'ok') {
+    if (!mountedRef.current) return false;
+    if (result.status === 'ok') {
       toastIdRef.current += 1;
-      setToast({ id: toastIdRef.current, text: successText });
-      finish();
-    } else if (status === 'conflict' || status === 'not_found') {
-      setStale(target.orderNumber);
-      finish();
-    } else if (status === 'session_expired') {
+      setToast({
+        id: toastIdRef.current,
+        text: result.changed ? spec.doneText : spec.alreadyText,
+        wait: false,
+      });
+      finish(spec.orderId, spec.origin, laneFocus);
+      return true;
+    }
+    const status = result.status;
+    if (status === 'conflict' || status === 'not_found') {
+      setStale({ command: spec.staleCommand, orderNumber: spec.orderNumber });
+      finish(spec.orderId, spec.origin, laneFocus);
+      return true;
+    }
+    if (status === 'session_expired') {
       setLayer(null);
       reportExpired();
-    } else {
-      const failure: CommandFailure =
-        status === 'network' || status === 'timeout' ? status : 'error';
-      setLayer((current) => (current === null ? null : { ...current, busy: false, failure }));
+      return false;
     }
+    spec.onFailure(
+      status === 'network' ||
+        status === 'timeout' ||
+        status === 'forbidden' ||
+        status === 'bad_request'
+        ? status
+        : 'error',
+    );
+    return false;
+  };
+
+  // Die Ebene bleibt offen, mit „Erneut versuchen" (gleicher Schluessel); ist der Ausgang unklar, zeigt
+  // die neu geladene Liste dahinter den echten Stand.
+  const failLayer = (failure: CommandFailure) => {
+    setLayer((current) => (current === null ? null : { ...current, busy: false, failure }));
+    if (isUnclearFailure(failure)) startReload(false, true);
+  };
+
+  const laterInAckLane = (id: string): readonly string[] => {
+    if (state.kind !== 'ready') return [];
+    const ids = state.list.orders.filter(needsAcknowledgement).map((o) => o.id);
+    return ids.slice(ids.indexOf(id) + 1);
+  };
+
+  const acknowledge = async (id: string, orderNumber: string, origin: CommandOrigin) => {
+    if (busyRef.current) {
+      showBusy();
+      return;
+    }
+    setStale(null);
+    setAckFailure(null);
+    const previous = ackKeyRef.current;
+    const key = previous?.orderId === id ? previous.key : crypto.randomUUID();
+    ackKeyRef.current = { orderId: id, key };
+    const laneFocus = origin === 'row' ? laterInAckLane(id) : null;
+    const settled = await runCommand(
+      {
+        call: () => api.acknowledgeOrder(id, { idempotency_key: key }),
+        orderId: id,
+        origin,
+        orderNumber,
+        doneText: `Bestellung ${orderNumber} quittiert.`,
+        alreadyText: `Bestellung ${orderNumber} war bereits quittiert.`,
+        staleCommand: 'acknowledge',
+        onFailure: (failure) => {
+          const open = selectedRef.current;
+          // Ein Blatt dieser Bestellung, das noch laedt oder einen Fehler zeigt, sagt den Hinweis nicht
+          // an; dann gilt er als nicht angesagt und steht nach dem Schliessen als Alarm ueber der Liste.
+          const announced = open !== null && (open.id !== id || sheetShowsAckRef.current);
+          setAckFailure({
+            orderId: id,
+            orderNumber,
+            failure,
+            sheetId: announced ? open.id : null,
+          });
+          // Vielleicht ist es doch angekommen: der neue Stand klaert es, der Hinweis folgt ihm.
+          if (isUnclearFailure(failure)) {
+            if (open === null) laneFocusRef.current = laneFocus;
+            if (open?.id === id) setSheetReload((n) => n + 1);
+            startReload(false, true);
+          } else {
+            // Sicher abgelehnt: der alte Schluessel ist verbraucht, ein neuer Tipp ist ein neuer Befehl.
+            ackKeyRef.current = null;
+          }
+        },
+      },
+      laneFocus,
+    );
+    if (settled) ackKeyRef.current = null;
+  };
+
+  const onAcknowledgeRow = (id: string, orderNumber: string) => {
+    void acknowledge(id, orderNumber, 'row');
+  };
+  const onAcknowledgeBar = (id: string, orderNumber: string) => {
+    void acknowledge(id, orderNumber, 'bar');
+  };
+  const onAcknowledgeSheet = (id: string, orderNumber: string) => {
+    void acknowledge(id, orderNumber, 'sheet');
+  };
+
+  // Verschwindet nach einem Befehl die Zeile, in der der Fokus lag, geht er auf den nächsten
+  // Quittieren-Knopf der Spalte, sonst auf ihre Überschrift. Liegt er woanders (Blatt, Leiste),
+  // bleibt er dort.
+  useEffect(() => {
+    const later = laneFocusRef.current;
+    if (later === null || state.kind === 'loading') return;
+    if (state.kind === 'ready' && state.reloading) return;
+    laneFocusRef.current = null;
+    const root = contentRef.current;
+    if (state.kind !== 'ready' || root === null) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && active.isConnected) return;
+    const next =
+      later
+        .map((id) => root.querySelector<HTMLElement>(`[data-ack-id="${id}"]`))
+        .find((el) => el !== null) ?? root.querySelector<HTMLElement>('.lane--ack h2');
+    next?.focus();
+  }, [state]);
+
+  const lock: CommandLock = {
+    locked: pending !== null,
+    acknowledgingId: pending?.command === 'acknowledge' ? pending.orderId : null,
   };
 
   const confirmAdvance = () => {
     if (layer?.kind !== 'confirm') return;
     const { target } = layer;
     const action = ADVANCE_ACTION[target.orderType];
-    void runCommand(
-      () => api.advanceOrder(target.id, { to: action.to, idempotency_key: layer.idempotencyKey }),
-      target,
-      `Bestellung ${target.orderNumber} als ${action.past} beendet.`,
-    );
+    void runCommand({
+      call: () =>
+        api.advanceOrder(target.id, { to: action.to, idempotency_key: layer.idempotencyKey }),
+      orderId: target.id,
+      origin: 'layer',
+      orderNumber: target.orderNumber,
+      doneText: `Bestellung ${target.orderNumber} als ${action.past} beendet.`,
+      alreadyText: alreadyEnded(target),
+      staleCommand: 'end',
+      onFailure: failLayer,
+    });
   };
 
   const confirmEnd = (choice: EndChoice) => {
@@ -406,28 +627,38 @@ export function OrdersView({
     const { target } = layer;
     const note = choice.note === undefined ? {} : { note: choice.note };
     if (choice.kind === 'cancel') {
-      void runCommand(
-        () =>
+      void runCommand({
+        call: () =>
           api.cancelOrder(target.id, {
             reason: choice.reason,
             ...note,
             idempotency_key: layer.idempotencyKey,
           }),
-        target,
-        `Bestellung ${target.orderNumber} storniert. Der Küche Bescheid sagen.`,
-      );
+        orderId: target.id,
+        origin: 'layer',
+        orderNumber: target.orderNumber,
+        doneText: `Bestellung ${target.orderNumber} storniert. Der Küche Bescheid sagen.`,
+        alreadyText: alreadyEnded(target),
+        staleCommand: 'end',
+        onFailure: failLayer,
+      });
     } else {
-      void runCommand(
-        () =>
+      void runCommand({
+        call: () =>
           api.advanceOrder(target.id, {
             to: 'ended_unpaid',
             reason: choice.reason,
             ...note,
             idempotency_key: layer.idempotencyKey,
           }),
-        target,
-        `Bestellung ${target.orderNumber} beendet: ${REASON_LABEL[choice.reason]}.`,
-      );
+        orderId: target.id,
+        origin: 'layer',
+        orderNumber: target.orderNumber,
+        doneText: `Bestellung ${target.orderNumber} beendet: ${REASON_LABEL[choice.reason]}.`,
+        alreadyText: alreadyEnded(target),
+        staleCommand: 'end',
+        onFailure: failLayer,
+      });
     }
   };
 
@@ -442,7 +673,7 @@ export function OrdersView({
 
   return (
     <>
-      <div className="overview__content" inert={covered}>
+      <div ref={contentRef} className="overview__content" inert={covered}>
         <div className="overview__bar">
           {state.kind === 'ready' ? (
             <button
@@ -476,8 +707,24 @@ export function OrdersView({
         ) : null}
         {state.kind === 'ready' ? (
           <>
-            <NowBar orders={state.list.orders} timezone={timezone} onOpen={openOrder} />
-            {stale !== null ? <StaleNote orderNumber={stale} /> : null}
+            <NowBar
+              orders={state.list.orders}
+              timezone={timezone}
+              onOpen={openOrder}
+              onAcknowledge={onAcknowledgeBar}
+              lock={lock}
+            />
+            {stale !== null ? <StaleNote notice={stale} /> : null}
+            {/* Nur solange die Liste die Bestellung noch als unquittiert führt; bei offenem Blatt
+                steht der Fehler im Blatt, ein zweiter Alarm dahinter würde doppelt angesagt. Wurde er
+                schon im Blatt angesagt, bleibt er nach dem Schließen still stehen. */}
+            {ackFailure !== null &&
+            !sheetOpen &&
+            state.list.orders.some(
+              (o) => o.id === ackFailure.orderId && needsAcknowledgement(o),
+            ) ? (
+              <AcknowledgeFailureNote failure={ackFailure} alert={ackFailure.sheetId === null} />
+            ) : null}
             <ListNotes truncated={state.list.truncated} incomplete={state.list.incomplete} />
             <p className="visually-hidden" role="status">
               {state.announcement !== null ? (
@@ -490,6 +737,8 @@ export function OrdersView({
               businessDay={businessDay}
               onOpen={openOrder}
               onAdvance={openConfirm}
+              onAcknowledge={onAcknowledgeRow}
+              lock={lock}
             />
             <DoneFoot done={doneCount} open={state.list.orders.length} />
           </>
@@ -507,6 +756,18 @@ export function OrdersView({
           layer={sheetLayer}
           onAdvance={openConfirm}
           onEnd={openEnd}
+          onAcknowledge={onAcknowledgeSheet}
+          acknowledgeFailure={ackFailure?.orderId === selected.id ? ackFailure.failure : null}
+          notice={
+            ackFailure !== null &&
+            ackFailure.sheetId === selected.id &&
+            ackFailure.orderId !== selected.id ? (
+              <AcknowledgeFailureNote failure={ackFailure} alert />
+            ) : null
+          }
+          reloadKey={sheetReload}
+          onAcknowledgeSlotChange={onAcknowledgeSlotChange}
+          lock={lock}
         />
       ) : null}
       {layer?.kind === 'end' ? (
@@ -552,18 +813,61 @@ function DoneFoot({ done, open }: { readonly done: number | null; readonly open:
   );
 }
 
+function alreadyEnded(target: OrderTarget): string {
+  return `Bestellung ${target.orderNumber} war bereits beendet.`;
+}
+
+const STALE_TEXT: Record<StaleCommand, { readonly title: string; readonly detail: string }> = {
+  end: {
+    title: 'ließ sich nicht beenden.',
+    detail: 'Sie wurde inzwischen geändert oder ist nicht mehr offen. Die Liste ist neu geladen.',
+  },
+  acknowledge: {
+    title: 'wurde inzwischen geändert.',
+    detail: 'Sie ist nicht mehr offen oder steht anders im System. Die Liste ist neu geladen.',
+  },
+};
+
 // Der Server kannte die Bestellung anders (schon beendet, geändert oder weg): kein Fehler der Annahme,
 // deshalb ein Hinweis statt einer Fehlerfläche. Nur die Nummer, keine Personendaten.
-function StaleNote({ orderNumber }: { readonly orderNumber: string }) {
+function StaleNote({ notice }: { readonly notice: StaleNotice }) {
+  const text = STALE_TEXT[notice.command];
   return (
     <div className="notes">
       <div className="note note--warning" role="alert">
         <NoteIcon />
         <div>
-          <b>Bestellung {orderNumber} ließ sich nicht beenden.</b>
-          <span>
-            Sie wurde inzwischen geändert oder ist nicht mehr offen. Die Liste ist neu geladen.
-          </span>
+          <b>
+            Bestellung {notice.orderNumber} {text.title}
+          </b>
+          <span>{text.detail}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Quittieren ohne Ebene: der Fehler steht als Hinweis über den Spalten; die Bestellung bleibt in
+// „Quittieren", ein neuer Tipp ist der neue Versuch (außer bei `forbidden`). Ist offen, ob der Befehl
+// ankam, behauptet die Überschrift nicht, die Bestellung sei nicht quittiert.
+function AcknowledgeFailureNote({
+  failure,
+  alert,
+}: {
+  readonly failure: AcknowledgeFailure;
+  readonly alert: boolean;
+}) {
+  return (
+    <div className="notes">
+      <div className="note note--error" role={alert ? 'alert' : undefined}>
+        <NoteIcon />
+        <div>
+          <b>
+            {isUnclearFailure(failure.failure)
+              ? `Bestellung ${failure.orderNumber}: Quittieren unklar.`
+              : `Bestellung ${failure.orderNumber} ist nicht quittiert.`}
+          </b>
+          <span>{COMMAND_FAILURE_TEXT[failure.failure]}</span>
         </div>
       </div>
     </div>

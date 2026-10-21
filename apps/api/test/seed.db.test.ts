@@ -162,6 +162,28 @@ describe('runSeed (Testdaten-Kommando)', () => {
     );
   });
 
+  it('legt Hand-Bestellungen quittiert an und laesst mindestens eine KI-Bestellung unquittiert', async () => {
+    const summary = await runSeed(migrator, deps);
+
+    // Wie der Eingang: von Hand angelegt ist quittiert; die KI-Bestellung wartet aufs Quittieren (K3).
+    const manualTotal = await countOf(
+      summary.tenantId,
+      sql`select count(*)::text as n from orders where channel = 'manual'`,
+    );
+    const manualUnacknowledged = await countOf(
+      summary.tenantId,
+      sql`select count(*)::text as n from orders where channel = 'manual' and not acknowledged`,
+    );
+    expect(manualTotal, 'mindestens eine Hand-Bestellung').toBeGreaterThan(0);
+    expect(manualUnacknowledged, 'keine unquittierte Hand-Bestellung').toBe(0);
+
+    const voiceUnacknowledged = await countOf(
+      summary.tenantId,
+      sql`select count(*)::text as n from orders where channel = 'voice' and not acknowledged`,
+    );
+    expect(voiceUnacknowledged, 'mindestens eine unquittierte KI-Bestellung').toBeGreaterThan(0);
+  });
+
   it('erlaubt die Anmeldung mit dem Geraete-Token und der PIN aus der Zusammenfassung', async () => {
     const summary = await runSeed(migrator, deps);
     const annahme = summary.staff.find((s) => s.role === 'annahme');

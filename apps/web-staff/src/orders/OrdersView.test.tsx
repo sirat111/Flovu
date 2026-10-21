@@ -17,8 +17,8 @@ import type {
 } from '../api/orders';
 import { OrdersView } from './OrdersView';
 
-// Übersicht der offenen Bestellungen (Prototyp annahme-uebersicht, ohne Jetzt-Leiste): zwei Spalten
-// nach Bestellart, Zeile mit Nummer, Art, Kanal, Eingang (Zeitzone des Restaurants), Name, Summe und
+// Übersicht der offenen Bestellungen (Prototyp annahme-uebersicht, ohne Jetzt-Leiste): drei Spalten —
+// „Quittieren" für alles, was noch nicht quittiert ist, danach nach Bestellart —, Zeile mit Nummer, Art, Kanal, Eingang (Zeitzone des Restaurants), Name, Summe und
 // Adresszeile. Alle Werte kommen vom Server; die Ansicht formatiert nur. Zeitzone und heutiger
 // Geschäftstag kommen aus der Sitzung, nie aus der Uhr des Geräts. Die API wird hereingereicht.
 // Erfundene, erkennbar unechte Testdaten.
@@ -115,6 +115,9 @@ function makeApi(...answers: (ListOrdersResult | Promise<ListOrdersResult>)[]): 
     async cancelOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },
+    async acknowledgeOrder(): Promise<OrderCommandResult> {
+      return { status: 'error' };
+    },
     async getOrderDetail(): Promise<GetOrderDetailResult> {
       return { status: 'not_found' };
     },
@@ -145,6 +148,7 @@ function lane(name: RegExp): HTMLElement {
 
 const DELIVERIES = /^Lieferungen/;
 const COUNTER = /^Abholung und Mitnehmen/;
+const ACK = /^Quittieren/;
 
 // Die Zeile einer Bestellung innerhalb einer Spalte, gefunden über ihre Bestellnummer.
 function rowOf(laneName: RegExp, orderNumber: string): HTMLElement {
@@ -194,13 +198,34 @@ describe('OrdersView: laden', () => {
 });
 
 describe('OrdersView: Spalten nach Bestellart', () => {
-  it('zeigt zwei Spalten mit Überschriften „Lieferungen" und „Abholung und Mitnehmen"', async () => {
+  it('zeigt drei Spalten, „Quittieren" als erste, dann „Lieferungen" und „Abholung und Mitnehmen"', async () => {
     const { api } = makeApi(openList([delivery(), counter()]));
     renderView(api);
 
     expect(await screen.findByRole('heading', { level: 2, name: DELIVERIES })).toBeDefined();
     expect(screen.getByRole('heading', { level: 2, name: COUNTER })).toBeDefined();
-    expect(screen.queryByRole('heading', { name: /Quittieren/i })).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: ACK })).toBeDefined();
+
+    const lanes = [lane(ACK), lane(DELIVERIES), lane(COUNTER)];
+    const [ackLane, ...rest] = lanes;
+    if (ackLane === undefined) throw new Error('test setup: no lanes');
+    for (const other of rest) {
+      expect(
+        ackLane.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING,
+        'Quittieren steht vor den Art-Spalten',
+      ).toBeTruthy();
+    }
+  });
+
+  it('zeigt in einer leeren Quittieren-Spalte einen Hinweis ohne Versprechen eines Tons', async () => {
+    const { api } = makeApi(openList([delivery(), counter()]));
+    renderView(api);
+    await screen.findByRole('heading', { level: 2, name: ACK });
+
+    expect(within(lane(ACK)).queryAllByRole('listitem')).toHaveLength(0);
+    const text = lane(ACK).textContent ?? '';
+    expect(text).toMatch(/Alles quittiert/);
+    expect(text).not.toMatch(/Ton/);
   });
 
   it('ordnet Lieferung in „Lieferungen", Abholung und Mitnehmen in die zweite Spalte', async () => {
@@ -361,19 +386,54 @@ describe('OrdersView: Marken', () => {
     expect(rowOf(DELIVERIES, '5102').textContent ?? '').not.toMatch(/Vortag/);
   });
 
-  it('markiert eine unquittierte KI-Bestellung mit Text, ohne Knopf zum Quittieren in der Zeile', async () => {
+  it('stellt eine unquittierte KI-Bestellung nur in die Spalte „Quittieren", nicht in ihre Art-Spalte', async () => {
+    const { api } = makeApi(
+      openList([
+        delivery({ order_number: '6001', channel: 'voice', acknowledged: false }),
+        counter({ order_number: '6011', channel: 'voice', acknowledged: false }),
+      ]),
+    );
+    renderView(api);
+    await screen.findByRole('heading', { level: 2, name: ACK });
+
+    expect(lane(ACK).textContent ?? '').toContain('6001');
+    expect(lane(ACK).textContent ?? '').toContain('6011');
+    expect(lane(DELIVERIES).textContent ?? '').not.toContain('6001');
+    expect(lane(COUNTER).textContent ?? '').not.toContain('6011');
+  });
+
+  it('markiert die Zeile in „Quittieren" mit Text und bietet dort genau einen Knopf „Quittieren"', async () => {
     const { api } = makeApi(
       openList([delivery({ order_number: '6001', channel: 'voice', acknowledged: false })]),
     );
     renderView(api);
-    await screen.findByRole('heading', { level: 2, name: DELIVERIES });
+    await screen.findByRole('heading', { level: 2, name: ACK });
 
-    const row = rowOf(DELIVERIES, '6001');
+    const row = rowOf(ACK, '6001');
+    // Zustand als Wort, nicht nur als Farbe.
     expect(row.textContent ?? '').toMatch(/nicht quittiert|unquittiert/i);
-    expect(within(row).queryByRole('button', { name: /quittier/i })).toBeNull();
+    // Art steht trotzdem als Wort in der Zeile, weil die Art-Spalte sie hier nicht sagt.
+    expect(row.textContent ?? '').toContain('Lieferung');
+    const ack = within(row).getByRole('button', { name: /^Quittieren\b.*6001/ });
+    expect(ack.classList.contains('btn--attention')).toBe(true);
+    expect(ack.textContent ?? '').not.toContain('Bald');
+    // Je Zeile höchstens ein Aktionsknopf: kein „Geliefert" neben „Quittieren".
+    expect(within(row).queryByRole('button', { name: /^Geliefert/ })).toBeNull();
   });
 
-  it('markiert eine quittierte KI-Bestellung nicht', async () => {
+  it('nennt im Knopf „Quittieren" keine Personendaten', async () => {
+    const { api } = makeApi(
+      openList([delivery({ order_number: '6001', channel: 'voice', acknowledged: false })]),
+    );
+    renderView(api);
+    await screen.findByRole('heading', { level: 2, name: ACK });
+
+    const ack = within(rowOf(ACK, '6001')).getByRole('button', { name: /^Quittieren/ });
+    expect(ack.textContent ?? '').not.toContain('Erika Beispiel (erfunden)');
+    expect(ack.textContent ?? '').not.toContain('Musterweg');
+  });
+
+  it('stellt eine quittierte KI-Bestellung in ihre Art-Spalte und markiert sie nicht', async () => {
     const { api } = makeApi(
       openList([delivery({ order_number: '6002', channel: 'voice', acknowledged: true })]),
     );
@@ -381,16 +441,31 @@ describe('OrdersView: Marken', () => {
     await screen.findByRole('heading', { level: 2, name: DELIVERIES });
 
     expect(rowOf(DELIVERIES, '6002').textContent ?? '').not.toMatch(/nicht quittiert|unquittiert/i);
+    expect(lane(ACK).textContent ?? '').not.toContain('6002');
   });
 
-  it('markiert eine Bestellung von Hand nie als unquittiert', async () => {
+  it('richtet sich nur nach dem Merkmal: eine unquittierte Bestellung von Hand steht in „Quittieren"', async () => {
+    // Kommt im Betrieb nicht vor (der Eingang legt Bestellungen von Hand quittiert an); die App folgt
+    // aber dem Merkmal des Servers, nicht dem Kanal.
     const { api } = makeApi(
       openList([counter({ order_number: '6003', channel: 'manual', acknowledged: false })]),
     );
     renderView(api);
+    await screen.findByRole('heading', { level: 2, name: ACK });
+
+    expect(lane(ACK).textContent ?? '').toContain('6003');
+    expect(lane(COUNTER).textContent ?? '').not.toContain('6003');
+  });
+
+  it('stellt eine quittierte Bestellung von Hand in ihre Art-Spalte', async () => {
+    const { api } = makeApi(
+      openList([counter({ order_number: '6004', channel: 'manual', acknowledged: true })]),
+    );
+    renderView(api);
     await screen.findByRole('heading', { level: 2, name: COUNTER });
 
-    expect(rowOf(COUNTER, '6003').textContent ?? '').not.toMatch(/nicht quittiert|unquittiert/i);
+    expect(rowOf(COUNTER, '6004').textContent ?? '').not.toMatch(/nicht quittiert|unquittiert/i);
+    expect(lane(ACK).textContent ?? '').not.toContain('6004');
   });
 });
 
@@ -743,6 +818,9 @@ function makeRoutedApi(routes: Routes): {
       return { status: 'error' };
     },
     async cancelOrder(): Promise<OrderCommandResult> {
+      return { status: 'error' };
+    },
+    async acknowledgeOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },
     async getOrderDetail(id: string) {

@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { OpenOrderListItem } from '@fluvo/schemas';
-import { ADVANCE_ACTION, type OrderTarget } from './end-actions';
+import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './end-actions';
 import {
   CHANNEL_LABEL,
   ORDER_TYPE_LABEL,
@@ -8,14 +8,18 @@ import {
   formatClock,
   formatListAddress,
 } from './format';
+import { needsAcknowledgement } from './needs-ack';
 
-// Zwei Spalten nach Bestellart (im Piloten gibt es nur einen offenen Zustand, K3): „Lieferungen" und
-// „Abholung und Mitnehmen". Jede Marke steht als Wort in der Zeile, Farbe kommt nur dazu. Die
-// Reihenfolge der Zeilen ist die des Servers. Jede Zeile öffnet über einen Knopf das Detail-Blatt; der
-// Statusknopf rechts beendet sie nach einer Rückfrage (die stellt die Übersicht).
+// Drei Spalten wie im Prototyp: zuerst „Quittieren" für alles, was noch nicht quittiert ist, danach
+// nach Bestellart „Lieferungen" und „Abholung und Mitnehmen" (im Piloten gibt es nur einen offenen
+// Zustand, K3). Eine unquittierte Bestellung steht nur in „Quittieren", damit sie nicht doppelt
+// erscheint. Jede Marke steht als Wort in der Zeile, Farbe kommt nur dazu. Die Reihenfolge der Zeilen
+// ist die des Servers. Jede Zeile öffnet über einen Knopf das Detail-Blatt; der Knopf rechts quittiert
+// mit einem Tipp oder beendet nach einer Rückfrage (die stellt die Übersicht).
 
 export type OpenOrderHandler = (id: string, orderNumber: string, trigger: HTMLElement) => void;
 export type AdvanceHandler = (target: OrderTarget, trigger: HTMLElement) => void;
+export type AcknowledgeHandler = (id: string, orderNumber: string) => void;
 
 interface ColumnsProps {
   readonly orders: readonly OpenOrderListItem[];
@@ -23,36 +27,46 @@ interface ColumnsProps {
   readonly businessDay: string;
   readonly onOpen: OpenOrderHandler;
   readonly onAdvance: AdvanceHandler;
+  readonly onAcknowledge: AcknowledgeHandler;
+  // Ohne Angabe laeuft kein Befehl.
+  readonly lock?: CommandLock;
 }
 
-export function OrderColumns({ orders, timezone, businessDay, onOpen, onAdvance }: ColumnsProps) {
-  const deliveries = orders.filter((o) => o.order_type === 'delivery');
-  const counter = orders.filter((o) => o.order_type !== 'delivery');
+export function OrderColumns(props: ColumnsProps) {
+  const { orders } = props;
+  const toAcknowledge = orders.filter(needsAcknowledgement);
+  const acknowledged = orders.filter((o) => !needsAcknowledgement(o));
+  const deliveries = acknowledged.filter((o) => o.order_type === 'delivery');
+  const counter = acknowledged.filter((o) => o.order_type !== 'delivery');
   return (
     <div className="lanes">
       <Lane
+        {...props}
+        className="lane--ack"
+        title="Quittieren"
+        emptyText="Alles quittiert. Neue KI-Bestellungen erscheinen hier und oben in der Leiste."
+        orders={toAcknowledge}
+      />
+      <Lane
+        {...props}
+        className="lane--deliver"
         title="Lieferungen"
         emptyText="Keine Lieferung offen."
         orders={deliveries}
-        timezone={timezone}
-        businessDay={businessDay}
-        onOpen={onOpen}
-        onAdvance={onAdvance}
       />
       <Lane
+        {...props}
+        className="lane--counter"
         title="Abholung und Mitnehmen"
         emptyText="Niemand wartet am Tresen."
         orders={counter}
-        timezone={timezone}
-        businessDay={businessDay}
-        onOpen={onOpen}
-        onAdvance={onAdvance}
       />
     </div>
   );
 }
 
 function Lane({
+  className,
   title,
   emptyText,
   orders,
@@ -60,15 +74,26 @@ function Lane({
   businessDay,
   onOpen,
   onAdvance,
-}: ColumnsProps & { readonly title: string; readonly emptyText: string }) {
+  onAcknowledge,
+  lock = UNLOCKED,
+}: ColumnsProps & {
+  readonly className: string;
+  readonly title: string;
+  readonly emptyText: string;
+}) {
   const headingId = useId();
   return (
-    <section className="lane" aria-labelledby={headingId}>
+    <section className={`lane ${className}`} aria-labelledby={headingId}>
       <div className="lane__head">
-        <h2 id={headingId}>{title}</h2>
+        {/* Fokusziel, wenn die letzte Zeile der Spalte nach einem Befehl verschwindet. */}
+        <h2 id={headingId} tabIndex={-1}>
+          {title}
+        </h2>
         <span className="lane__count">
           {orders.length}
-          <span className="visually-hidden"> Bestellungen</span>
+          <span className="visually-hidden">
+            {orders.length === 1 ? ' Bestellung' : ' Bestellungen'}
+          </span>
         </span>
       </div>
       {orders.length > 0 ? (
@@ -81,6 +106,8 @@ function Lane({
               businessDay={businessDay}
               onOpen={onOpen}
               onAdvance={onAdvance}
+              onAcknowledge={onAcknowledge}
+              lock={lock}
             />
           ))}
         </ul>
@@ -119,18 +146,24 @@ function OrderRow({
   businessDay,
   onOpen,
   onAdvance,
+  onAcknowledge,
+  lock,
 }: {
   readonly order: OpenOrderListItem;
   readonly timezone: string;
   readonly businessDay: string;
   readonly onOpen: OpenOrderHandler;
   readonly onAdvance: AdvanceHandler;
+  readonly onAcknowledge: AcknowledgeHandler;
+  readonly lock: CommandLock;
 }) {
   const action = ADVANCE_ACTION[order.order_type];
-  // Nur markiert, ohne Aktion: Quittieren kommt später; hier sieht die Annahme nur, dass es aussteht.
-  const unacknowledged = order.channel === 'voice' && !order.acknowledged;
+  // Je Zeile ein Aktionsknopf: erst quittieren, danach beenden.
+  const unacknowledged = needsAcknowledgement(order);
   // ISO-Daten lassen sich als Zeichenkette vergleichen.
   const fromEarlierDay = order.business_date < businessDay;
+  const busy = lock.acknowledgingId === order.id;
+  const disabled = lock.locked || undefined;
   return (
     <li className={unacknowledged ? 'row row--ack' : 'row'}>
       <RowOpenButton id={order.id} orderNumber={order.order_number} onOpen={onOpen} />
@@ -143,27 +176,42 @@ function OrderRow({
       </span>
       <span className="row__sum">{formatCents(order.total_cents)}</span>
       <span className="row__sub">
-        {unacknowledged ? <span className="is-ack">KI · noch nicht quittiert · </span> : null}
+        {unacknowledged ? <span className="is-ack">Noch nicht quittiert · </span> : null}
         {ORDER_TYPE_LABEL[order.order_type]}
-        {unacknowledged ? null : ` · ${CHANNEL_LABEL[order.channel]}`}
+        {` · ${CHANNEL_LABEL[order.channel]}`}
         {` · Eingang ${formatClock(order.received_at, timezone)}`}
         {fromEarlierDay ? <span className="is-info"> · Vortag</span> : null}
       </span>
       <span className="row__act">
-        <button
-          type="button"
-          className="btn btn--primary"
-          aria-haspopup="dialog"
-          onClick={(event) =>
-            onAdvance(
-              { id: order.id, orderNumber: order.order_number, orderType: order.order_type },
-              event.currentTarget,
-            )
-          }
-        >
-          {action.label}
-          <span className="visually-hidden">, Bestellung {order.order_number}</span>
-        </button>
+        {unacknowledged ? (
+          <button
+            type="button"
+            className="btn btn--attention"
+            data-ack-id={order.id}
+            aria-busy={busy || undefined}
+            aria-disabled={disabled}
+            onClick={() => onAcknowledge(order.id, order.order_number)}
+          >
+            {busy ? 'Quittieren läuft…' : 'Quittieren'}
+            <span className="visually-hidden">, Bestellung {order.order_number}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn--primary"
+            aria-haspopup="dialog"
+            aria-disabled={disabled}
+            onClick={(event) =>
+              onAdvance(
+                { id: order.id, orderNumber: order.order_number, orderType: order.order_type },
+                event.currentTarget,
+              )
+            }
+          >
+            {action.label}
+            <span className="visually-hidden">, Bestellung {order.order_number}</span>
+          </button>
+        )}
       </span>
     </li>
   );

@@ -1,0 +1,1028 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import type {
+  AcknowledgeOrderBody,
+  OpenOrderListItem,
+  OrderDetail,
+  OrderListView,
+} from '@fluvo/schemas';
+import type {
+  GetOrderDetailResult,
+  ListOrdersResult,
+  OrderCommandResult,
+  OrdersApi,
+} from '../api/orders';
+import { OrdersView } from './OrdersView';
+
+// Ablauf rund um das Quittieren: solange ein Befehl läuft, zeigt der getippte Knopf „läuft" und alle
+// anderen Befehlsknöpfe sind gesperrt — ein Tipp darauf sagt „Bitte warten, ein Befehl läuft.", statt
+// still zu verpuffen. Die Antwort eines Befehls schließt nur, was zu ihm gehört; ein Blatt, das
+// inzwischen für eine andere Bestellung offen ist, bleibt offen. Nach jedem Befehl wird neu geladen,
+// auch wenn gerade ein Abruf läuft; die Antwort des älteren Abrufs überschreibt den neuen Stand nicht.
+// Ist unklar, ob ein Befehl angekommen ist (Zeitlimit, Verbindung weg, unlesbare Antwort), sagt die
+// Ansicht das ehrlich und lädt neu; ein Hinweis verschwindet, sobald die Liste ihn widerlegt.
+// Erfundene, erkennbar unechte Testdaten; die API wird hereingereicht.
+
+const BUSINESS_DAY = '2026-10-06';
+const TIMEZONE = 'Europe/Berlin';
+
+const VOICE_DELIVERY_ID = '0d0d0d0d-0d0d-4d0d-8d0d-000000000512';
+const VOICE_PICKUP_ID = '0d0d0d0d-0d0d-4d0d-8d0d-000000000513';
+const MANUAL_PICKUP_ID = '0d0d0d0d-0d0d-4d0d-8d0d-000000000514';
+const MANUAL_DELIVERY_ID = '0d0d0d0d-0d0d-4d0d-8d0d-000000000515';
+
+function voiceDelivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem {
+  return {
+    id: VOICE_DELIVERY_ID,
+    order_number: '0512',
+    order_type: 'delivery',
+    channel: 'voice',
+    acknowledged: false,
+    is_preorder: false,
+    business_date: BUSINESS_DAY,
+    received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
+    contact_name: 'Erika Beispiel (erfunden)',
+    total_cents: 2340,
+    delivery_address: { street: 'Musterweg', house_number: '12', city_district: null },
+    ...overrides,
+  };
+}
+
+function voicePickup(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem {
+  return {
+    ...voiceDelivery(),
+    id: VOICE_PICKUP_ID,
+    order_number: '0513',
+    order_type: 'pickup',
+    contact_name: 'Max Muster (erfunden)',
+    total_cents: 895,
+    delivery_address: null,
+    received_at: '2026-10-06T16:10:00.000Z',
+    ...overrides,
+  };
+}
+
+function manualPickup(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem {
+  return {
+    ...voicePickup(),
+    id: MANUAL_PICKUP_ID,
+    order_number: '0514',
+    channel: 'manual',
+    acknowledged: true,
+    contact_name: null,
+    received_at: '2026-10-06T16:15:00.000Z',
+    ...overrides,
+  };
+}
+
+function manualDelivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem {
+  return {
+    ...voiceDelivery(),
+    id: MANUAL_DELIVERY_ID,
+    order_number: '0515',
+    channel: 'manual',
+    acknowledged: true,
+    contact_name: 'Familie Beispiel (erfunden)',
+    received_at: '2026-10-06T16:20:00.000Z',
+    ...overrides,
+  };
+}
+
+function detailOf(item: OpenOrderListItem): OrderDetail {
+  const isDelivery = item.order_type === 'delivery';
+  const subtotal = isDelivery ? item.total_cents - 350 : item.total_cents;
+  return {
+    id: item.id,
+    order_number: item.order_number,
+    order_type: item.order_type,
+    status: 'received',
+    channel: item.channel,
+    acknowledged: item.acknowledged,
+    is_preorder: false,
+    is_test: true,
+    current_revision: 1,
+    business_date: item.business_date,
+    received_at: item.received_at,
+    subtotal_cents: subtotal,
+    total_cents: item.total_cents,
+    positions: [
+      {
+        position_no: 1,
+        quantity: 1,
+        item_number: '17',
+        item_name: 'Pizza Beispiel',
+        variant_name: null,
+        unit_price_cents: subtotal,
+        line_total_cents: subtotal,
+        options: [],
+        note: null,
+      },
+    ],
+    customer: isDelivery
+      ? {
+          contact_name: item.contact_name,
+          contact_phone: '+49 30 23125 013',
+          note: null,
+          address: {
+            street: 'Musterweg',
+            house_number: '12',
+            postal_code: '99901',
+            city_district: null,
+            floor: null,
+          },
+        }
+      : null,
+    delivery: isDelivery ? { zone_name: 'Zone Mitte (erfunden)', fee_cents: 350 } : null,
+    ended_at: null,
+    reason_code: null,
+  };
+}
+
+function openList(orders: readonly OpenOrderListItem[]): ListOrdersResult {
+  return {
+    status: 'ok',
+    view: 'open',
+    list: { orders: [...orders], incomplete: [], truncated: false },
+  };
+}
+
+type Answer<T> = T | Promise<T>;
+
+interface Deferred<T> {
+  readonly promise: Promise<T>;
+  resolve(value: T): void;
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+// Der Reihe nach; die letzte Antwort gilt für alle weiteren Aufrufe.
+function take<T>(answers: Answer<T>[] | undefined, fallback: T): Answer<T> {
+  if (answers === undefined || answers.length === 0) return fallback;
+  if (answers.length > 1) {
+    const first = answers.shift();
+    if (first !== undefined) return first;
+  }
+  return answers[0] ?? fallback;
+}
+
+const BEFORE = [voiceDelivery(), voicePickup(), manualPickup(), manualDelivery()];
+const AFTER = [
+  voiceDelivery({ acknowledged: true }),
+  voicePickup(),
+  manualPickup(),
+  manualDelivery(),
+];
+
+interface Routes {
+  readonly open?: Answer<ListOrdersResult>[];
+  readonly acknowledge?: Answer<OrderCommandResult>[];
+  // Je Bestell-ID der Reihe nach; ohne Eintrag gilt das Detail aus BEFORE.
+  readonly details?: Readonly<Record<string, Answer<GetOrderDetailResult>[]>>;
+}
+
+interface Recorded {
+  readonly api: OrdersApi;
+  readonly openViews: OrderListView[];
+  readonly acknowledges: string[];
+  readonly acknowledgeKeys: (string | undefined)[];
+  readonly detailCalls: string[];
+  readonly otherCommands: string[];
+}
+
+function makeApi(routes: Routes = {}): Recorded {
+  const openViews: OrderListView[] = [];
+  const acknowledges: string[] = [];
+  const acknowledgeKeys: (string | undefined)[] = [];
+  const detailCalls: string[] = [];
+  const otherCommands: string[] = [];
+  const details = BEFORE.map((item) => detailOf(item));
+  const api: OrdersApi = {
+    async listOrders(view: OrderListView) {
+      if (view === 'done') {
+        return {
+          status: 'ok',
+          view: 'done',
+          list: { orders: [], incomplete: [], truncated: false },
+        };
+      }
+      openViews.push(view);
+      return take(routes.open, openList(BEFORE));
+    },
+    async getOrderDetail(id: string): Promise<GetOrderDetailResult> {
+      detailCalls.push(id);
+      const order = details.find((d) => d.id === id);
+      const fallback: GetOrderDetailResult =
+        order === undefined ? { status: 'not_found' } : { status: 'ok', order };
+      return take(routes.details?.[id], fallback);
+    },
+    async advanceOrder(id: string) {
+      otherCommands.push(`advance:${id}`);
+      return { status: 'ok', changed: true };
+    },
+    async cancelOrder(id: string) {
+      otherCommands.push(`cancel:${id}`);
+      return { status: 'ok', changed: true };
+    },
+    async acknowledgeOrder(id: string, body: AcknowledgeOrderBody) {
+      acknowledges.push(id);
+      acknowledgeKeys.push(body.idempotency_key);
+      return take(routes.acknowledge, { status: 'ok', changed: true });
+    },
+  };
+  return { api, openViews, acknowledges, acknowledgeKeys, detailCalls, otherCommands };
+}
+
+function renderView(api: OrdersApi) {
+  return render(
+    <OrdersView
+      api={api}
+      timezone={TIMEZONE}
+      businessDay={BUSINESS_DAY}
+      onSessionExpired={() => undefined}
+    />,
+  );
+}
+
+const ACK = /^Quittieren/;
+const DELIVERIES = /^Lieferungen/;
+const COUNTER = /^Abholung und Mitnehmen/;
+const WAIT_TEXT = 'Bitte warten, ein Befehl läuft.';
+const UNCLEAR = /Unklar, ob die Änderung angekommen ist/;
+const NOTHING_CHANGED = 'Nichts wurde geändert';
+
+function lane(name: RegExp): HTMLElement {
+  return screen.getByRole('region', { name });
+}
+
+function rowOf(laneName: RegExp, orderNumber: string): HTMLElement {
+  const rows = within(lane(laneName)).getAllByRole('listitem');
+  const row = rows.find((li) => (li.textContent ?? '').includes(orderNumber));
+  if (row === undefined) throw new Error(`no row for ${orderNumber}`);
+  return row;
+}
+
+async function ready(): Promise<void> {
+  await screen.findByRole('heading', { level: 2, name: ACK });
+}
+
+function rowAckButton(orderNumber: string): HTMLElement {
+  return within(rowOf(ACK, orderNumber)).getByRole('button', { name: /^Quittieren/ });
+}
+
+function rowEndButton(laneName: RegExp, orderNumber: string, label: string): HTMLElement {
+  return within(rowOf(laneName, orderNumber)).getByRole('button', {
+    name: new RegExp(`^${label}\\b`),
+  });
+}
+
+function nowBarAckButton(): HTMLElement {
+  return within(screen.getByRole('region', { name: 'Jetzt' })).getByRole('button', {
+    name: /^Quittieren/,
+  });
+}
+
+function reloadButton(): HTMLElement {
+  return screen.getByRole('button', { name: 'Neu laden' });
+}
+
+function statusTexts(): string[] {
+  return screen.queryAllByRole('status').map((el) => el.textContent ?? '');
+}
+
+function alertTexts(): string[] {
+  return screen.queryAllByRole('alert').map((el) => el.textContent ?? '');
+}
+
+// Gesperrt heißt: echt `disabled` oder `aria-disabled="true"` (dann bleibt er fokussierbar).
+function isDisabled(button: HTMLElement): boolean {
+  return button.hasAttribute('disabled') || button.getAttribute('aria-disabled') === 'true';
+}
+
+function expectBusy(button: HTMLElement): void {
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  expect(isDisabled(button)).toBe(true);
+  expect(button.textContent ?? '').toMatch(/läuft/);
+}
+
+function expectIdle(button: HTMLElement): void {
+  expect(button.getAttribute('aria-busy')).not.toBe('true');
+  expect(isDisabled(button)).toBe(false);
+  expect(button.textContent ?? '').not.toMatch(/läuft/);
+}
+
+// Ein gesperrter Knopf löst nichts aus. Ist er nur `aria-disabled`, verpufft der Tipp nicht still,
+// sondern sagt an, warum nichts geschieht.
+async function expectBlockedTap(button: HTMLElement, recorded: Recorded): Promise<void> {
+  expect(isDisabled(button)).toBe(true);
+  const ackCalls = recorded.acknowledges.length;
+  const otherCalls = recorded.otherCommands.length;
+  fireEvent.click(button);
+  if (!button.hasAttribute('disabled')) {
+    await waitFor(() => expect(statusTexts().some((t) => t.includes(WAIT_TEXT))).toBe(true));
+  }
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.queryByRole('dialog', { name: /stornieren$|nicht zugestellt$/ })).toBeNull();
+  expect(recorded.acknowledges).toHaveLength(ackCalls);
+  expect(recorded.otherCommands).toHaveLength(otherCalls);
+}
+
+async function openSheet(number: string): Promise<HTMLElement> {
+  fireEvent.click(screen.getByRole('button', { name: `Bestellung ${number} öffnen` }));
+  const dialog = await screen.findByRole('dialog', { name: `Bestellung ${number}` });
+  await within(dialog).findByRole('list', { name: 'Positionen' });
+  return dialog;
+}
+
+function sheetOf(number: string): HTMLElement {
+  return screen.getByRole('dialog', { name: `Bestellung ${number}` });
+}
+
+async function settle(pending: Deferred<OrderCommandResult>, result: OrderCommandResult) {
+  await act(async () => {
+    pending.resolve(result);
+    await pending.promise;
+  });
+}
+
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
+});
+
+describe('Quittieren läuft: der getippte Knopf', () => {
+  it('zeigt in der Zeile „läuft", aria-busy und ist gesperrt', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api } = makeApi({ acknowledge: [pending.promise] });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+
+    await waitFor(() => expectBusy(rowAckButton('0512')));
+    await settle(pending, { status: 'ok', changed: true });
+  });
+
+  it('zeigt in der Jetzt-Leiste „läuft", aria-busy und ist gesperrt', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api } = makeApi({ acknowledge: [pending.promise] });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(nowBarAckButton());
+
+    await waitFor(() => expectBusy(nowBarAckButton()));
+    await settle(pending, { status: 'ok', changed: true });
+  });
+
+  it('zeigt im Blatt „läuft", aria-busy und ist gesperrt', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api } = makeApi({ acknowledge: [pending.promise] });
+    renderView(api);
+    await ready();
+    const sheet = await openSheet('0512');
+
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Quittieren/ }));
+
+    await waitFor(() =>
+      expectBusy(within(sheetOf('0512')).getByRole('button', { name: /^Quittieren/ })),
+    );
+    await settle(pending, { status: 'ok', changed: true });
+  });
+});
+
+describe('Quittieren läuft: alle anderen Befehlsknöpfe', () => {
+  it('sperrt Quittieren der anderen Zeile, die Leiste und das Beenden — ein Tipp sagt „Bitte warten"', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const recorded = makeApi({ acknowledge: [pending.promise] });
+    renderView(recorded.api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await waitFor(() => expect(recorded.acknowledges).toHaveLength(1));
+
+    expect(isDisabled(nowBarAckButton())).toBe(true);
+    await expectBlockedTap(rowAckButton('0513'), recorded);
+    await expectBlockedTap(rowEndButton(COUNTER, '0514', 'Abgeholt'), recorded);
+    await expectBlockedTap(rowEndButton(DELIVERIES, '0515', 'Geliefert'), recorded);
+
+    await settle(pending, { status: 'ok', changed: true });
+  });
+
+  it('sperrt im Blatt „Nicht zugestellt" und „Stornieren", solange dort quittiert wird', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const recorded = makeApi({ acknowledge: [pending.promise] });
+    renderView(recorded.api);
+    await ready();
+    const sheet = await openSheet('0512');
+
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Quittieren/ }));
+    await waitFor(() => expect(recorded.acknowledges).toHaveLength(1));
+
+    await expectBlockedTap(
+      within(sheetOf('0512')).getByRole('button', { name: 'Nicht zugestellt' }),
+      recorded,
+    );
+    await expectBlockedTap(
+      within(sheetOf('0512')).getByRole('button', { name: 'Stornieren' }),
+      recorded,
+    );
+
+    await settle(pending, { status: 'ok', changed: true });
+  });
+
+  it('macht nach Erfolg alles wieder bedienbar', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api, openViews } = makeApi({
+      open: [openList(BEFORE), openList(AFTER)],
+      acknowledge: [pending.promise],
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await waitFor(() => expect(isDisabled(rowEndButton(COUNTER, '0514', 'Abgeholt'))).toBe(true));
+
+    await settle(pending, { status: 'ok', changed: true });
+
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await waitFor(() => expectIdle(rowAckButton('0513')));
+    expectIdle(nowBarAckButton());
+    expectIdle(rowEndButton(DELIVERIES, '0512', 'Geliefert'));
+    expectIdle(rowEndButton(COUNTER, '0514', 'Abgeholt'));
+    fireEvent.click(rowEndButton(COUNTER, '0514', 'Abgeholt'));
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Bestellung 0514 als abgeholt beenden?' }),
+    ).toBeDefined();
+  });
+
+  const failures: readonly OrderCommandResult[] = [{ status: 'forbidden' }, { status: 'network' }];
+  for (const result of failures) {
+    it(`macht nach ${result.status} alles wieder bedienbar`, async () => {
+      const pending = deferred<OrderCommandResult>();
+      const { api } = makeApi({ acknowledge: [pending.promise] });
+      renderView(api);
+      await ready();
+
+      fireEvent.click(rowAckButton('0512'));
+      await waitFor(() => expect(isDisabled(rowEndButton(COUNTER, '0514', 'Abgeholt'))).toBe(true));
+
+      await settle(pending, result);
+
+      await waitFor(() => expect(alertTexts().some((t) => t.includes('0512'))).toBe(true));
+      await waitFor(() => expectIdle(rowAckButton('0512')));
+      expectIdle(rowAckButton('0513'));
+      expectIdle(nowBarAckButton());
+      expectIdle(rowEndButton(COUNTER, '0514', 'Abgeholt'));
+      fireEvent.click(rowEndButton(COUNTER, '0514', 'Abgeholt'));
+      expect(
+        await screen.findByRole('alertdialog', { name: 'Bestellung 0514 als abgeholt beenden?' }),
+      ).toBeDefined();
+    });
+  }
+});
+
+describe('Antwort auf das Quittieren: nur die eigene Ebene', () => {
+  it('öffnet während des Quittierens keine Rückfrage an einer anderen Bestellung, auch nicht mit der Antwort', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const recorded = makeApi({
+      open: [openList(BEFORE), openList(AFTER)],
+      acknowledge: [pending.promise],
+    });
+    renderView(recorded.api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await waitFor(() => expect(recorded.acknowledges).toHaveLength(1));
+    await expectBlockedTap(rowEndButton(COUNTER, '0514', 'Abgeholt'), recorded);
+
+    await settle(pending, { status: 'ok', changed: true });
+
+    await waitFor(() =>
+      expect(statusTexts().some((t) => t.includes('Bestellung 0512 quittiert.'))).toBe(true),
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(recorded.otherCommands).toEqual([]);
+  });
+
+  it('lässt das Blatt einer anderen Bestellung offen, wenn die Antwort für die Zeile kommt', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api, openViews } = makeApi({
+      open: [openList(BEFORE), openList(AFTER)],
+      acknowledge: [pending.promise],
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await openSheet('0514');
+
+    await settle(pending, { status: 'ok', changed: true });
+
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await waitFor(() =>
+      expect(statusTexts().some((t) => t.includes('Bestellung 0512 quittiert.'))).toBe(true),
+    );
+    const sheet = sheetOf('0514');
+    expect(new URLSearchParams(window.location.search).get('order')).toBe(MANUAL_PICKUP_ID);
+    expect(sheet.contains(document.activeElement)).toBe(true);
+  });
+
+  it('lässt nach Escape und neuem Blatt das neue Blatt offen, wenn die Antwort für das alte kommt', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api, openViews } = makeApi({
+      open: [openList(BEFORE), openList(AFTER)],
+      acknowledge: [pending.promise],
+    });
+    renderView(api);
+    await ready();
+    const first = await openSheet('0512');
+    fireEvent.click(within(first).getByRole('button', { name: /^Quittieren/ }));
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await openSheet('0514');
+
+    await settle(pending, { status: 'ok', changed: true });
+
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await waitFor(() =>
+      expect(statusTexts().some((t) => t.includes('Bestellung 0512 quittiert.'))).toBe(true),
+    );
+    const sheet = sheetOf('0514');
+    expect(new URLSearchParams(window.location.search).get('order')).toBe(MANUAL_PICKUP_ID);
+    expect(sheet.contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe('Nach dem Quittieren wird immer neu geladen', () => {
+  it('lädt nach dem Quittieren neu, auch wenn gerade ein Abruf läuft, und der ältere Abruf überschreibt nichts', async () => {
+    const hanging = deferred<ListOrdersResult>();
+    const { api, openViews, acknowledges } = makeApi({
+      open: [openList(BEFORE), hanging.promise, openList(AFTER)],
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(reloadButton());
+    await waitFor(() => expect(openViews).toHaveLength(2));
+
+    fireEvent.click(rowAckButton('0512'));
+    await waitFor(() => expect(acknowledges).toHaveLength(1));
+
+    await waitFor(() => expect(openViews).toHaveLength(3));
+    await waitFor(() => expect(lane(ACK).textContent ?? '').not.toContain('0512'));
+
+    await act(async () => {
+      hanging.resolve(openList(BEFORE));
+      await hanging.promise;
+    });
+
+    expect(lane(ACK).textContent ?? '').not.toContain('0512');
+    expect(lane(DELIVERIES).textContent ?? '').toContain('0512');
+  });
+});
+
+describe('Hinweis „nicht quittiert" verschwindet mit dem neuen Stand', () => {
+  const NOTE = 'Bestellung 0512 ist nicht quittiert.';
+
+  it('nimmt den Hinweis weg, wenn die neu geladene Liste die Bestellung als quittiert führt', async () => {
+    const { api, openViews } = makeApi({
+      open: [openList(BEFORE), openList(AFTER)],
+      acknowledge: [{ status: 'forbidden' }],
+    });
+    renderView(api);
+    await ready();
+    fireEvent.click(rowAckButton('0512'));
+    await waitFor(() => expect(alertTexts().some((t) => t.includes(NOTE))).toBe(true));
+
+    fireEvent.click(reloadButton());
+
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await waitFor(() => expect(lane(ACK).textContent ?? '').not.toContain('0512'));
+    expect(alertTexts().some((t) => t.includes(NOTE))).toBe(false);
+  });
+
+  it('nimmt den Hinweis weg, wenn die Bestellung in der neu geladenen Liste fehlt', async () => {
+    const { api, openViews } = makeApi({
+      open: [openList(BEFORE), openList([voicePickup(), manualPickup(), manualDelivery()])],
+      acknowledge: [{ status: 'forbidden' }],
+    });
+    renderView(api);
+    await ready();
+    fireEvent.click(rowAckButton('0512'));
+    await waitFor(() => expect(alertTexts().some((t) => t.includes(NOTE))).toBe(true));
+
+    fireEvent.click(reloadButton());
+
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByText('0512')).toBeNull());
+    expect(alertTexts().some((t) => t.includes('0512'))).toBe(false);
+  });
+
+  it('nimmt den Hinweis nach einem Zeitlimit weg, wenn das Neuladen zeigt, dass es doch angekommen ist', async () => {
+    const { api, openViews } = makeApi({
+      open: [openList(BEFORE), openList(AFTER)],
+      acknowledge: [{ status: 'timeout' }],
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await waitFor(() => expect(lane(ACK).textContent ?? '').not.toContain('0512'));
+    expect(alertTexts().some((t) => t.includes('0512'))).toBe(false);
+  });
+
+  it('lässt den Hinweis stehen, solange die neu geladene Liste die Bestellung weiter als unquittiert führt', async () => {
+    const { api, openViews } = makeApi({ acknowledge: [{ status: 'forbidden' }] });
+    renderView(api);
+    await ready();
+    fireEvent.click(rowAckButton('0512'));
+    await waitFor(() => expect(alertTexts().some((t) => t.includes(NOTE))).toBe(true));
+
+    fireEvent.click(reloadButton());
+
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    expect(alertTexts().some((t) => t.includes(NOTE))).toBe(true);
+  });
+});
+
+describe('Ehrliche Texte, wenn unklar ist, ob das Quittieren ankam', () => {
+  const unclear: readonly OrderCommandResult[] = [
+    { status: 'timeout' },
+    { status: 'error' },
+    { status: 'network' },
+  ];
+  for (const result of unclear) {
+    it(`sagt bei ${result.status} nicht „Nichts wurde geändert", sondern „Unklar …" und lädt neu`, async () => {
+      const { api, openViews } = makeApi({ acknowledge: [result] });
+      renderView(api);
+      await ready();
+
+      fireEvent.click(rowAckButton('0512'));
+
+      await waitFor(() => expect(alertTexts().some((t) => UNCLEAR.test(t))).toBe(true));
+      expect(alertTexts().some((t) => t.includes(NOTHING_CHANGED))).toBe(false);
+      await waitFor(() => expect(openViews).toHaveLength(2));
+    });
+  }
+
+  const headline: readonly OrderCommandResult[] = [{ status: 'timeout' }, { status: 'error' }];
+  for (const result of headline) {
+    it(`behauptet bei ${result.status} nicht „ist nicht quittiert", sondern nennt das Quittieren unklar`, async () => {
+      const { api } = makeApi({ acknowledge: [result] });
+      renderView(api);
+      await ready();
+
+      fireEvent.click(rowAckButton('0512'));
+
+      await waitFor(() =>
+        expect(
+          alertTexts().some((t) => t.includes('0512') && t.includes('Quittieren unklar')),
+        ).toBe(true),
+      );
+      expect(alertTexts().some((t) => t.includes('ist nicht quittiert'))).toBe(false);
+    });
+  }
+
+  it('sagt auch im Blatt bei timeout „Unklar …" statt einer Aufforderung, die nichts klärt', async () => {
+    const { api } = makeApi({ acknowledge: [{ status: 'timeout' }] });
+    renderView(api);
+    await ready();
+    const sheet = await openSheet('0512');
+
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Quittieren/ }));
+
+    const alert = await within(sheetOf('0512')).findByRole('alert');
+    expect(alert.textContent ?? '').toMatch(UNCLEAR);
+    expect(alert.textContent ?? '').not.toContain(NOTHING_CHANGED);
+  });
+
+  const rejected: readonly OrderCommandResult[] = [
+    { status: 'forbidden' },
+    { status: 'bad_request' },
+  ];
+  for (const result of rejected) {
+    it(`bleibt bei ${result.status} (vom Server abgelehnt) bei „ist nicht quittiert" und „Nichts wurde geändert"`, async () => {
+      const { api } = makeApi({ acknowledge: [result] });
+      renderView(api);
+      await ready();
+
+      fireEvent.click(rowAckButton('0512'));
+
+      await waitFor(() =>
+        expect(alertTexts().some((t) => t.includes('Bestellung 0512 ist nicht quittiert.'))).toBe(
+          true,
+        ),
+      );
+      expect(alertTexts().some((t) => t.includes(NOTHING_CHANGED))).toBe(true);
+      expect(alertTexts().some((t) => UNCLEAR.test(t))).toBe(false);
+    });
+  }
+});
+
+describe('Scheitert das Quittieren im Blatt, gibt es genau einen Alarm', () => {
+  const failures: readonly OrderCommandResult[] = [{ status: 'forbidden' }, { status: 'network' }];
+  for (const result of failures) {
+    it(`zeigt bei ${result.status} genau ein role="alert" im ganzen Dokument, und zwar im Blatt`, async () => {
+      const { api } = makeApi({ acknowledge: [result] });
+      renderView(api);
+      await ready();
+      const sheet = await openSheet('0512');
+
+      fireEvent.click(within(sheet).getByRole('button', { name: /^Quittieren/ }));
+
+      await within(sheetOf('0512')).findByRole('alert');
+      // Auch inert gemachter Hintergrund zählt: Vorleser kündigen jede Alarm-Region an.
+      const alerts = [...document.querySelectorAll('[role="alert"]')].filter(
+        (el) => (el.textContent ?? '').trim() !== '',
+      );
+      expect(alerts).toHaveLength(1);
+      expect(sheetOf('0512').contains(alerts[0] ?? null)).toBe(true);
+    });
+  }
+});
+
+describe('Fokus nach dem Quittieren in der Zeile', () => {
+  it('setzt den Fokus auf den nächsten „Quittieren"-Knopf der Spalte', async () => {
+    const { api } = makeApi({ open: [openList(BEFORE), openList(AFTER)] });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+
+    await waitFor(() => expect(lane(ACK).textContent ?? '').not.toContain('0512'));
+    await waitFor(() => expect(document.activeElement).toBe(rowAckButton('0513')));
+  });
+
+  it('setzt den Fokus nach dem letzten auf Überschrift oder Leertext der Spalte', async () => {
+    const onlyOne = [voiceDelivery({ acknowledged: true }), voicePickup(), manualPickup()];
+    const none = [
+      voiceDelivery({ acknowledged: true }),
+      voicePickup({ acknowledged: true }),
+      manualPickup(),
+    ];
+    const { api } = makeApi({ open: [openList(onlyOne), openList(none)] });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0513'));
+
+    await waitFor(() => expect(within(lane(ACK)).queryAllByRole('listitem')).toHaveLength(0));
+    await waitFor(() => {
+      const active = document.activeElement;
+      expect(active instanceof HTMLElement && lane(ACK).contains(active)).toBe(true);
+      expect(active?.getAttribute('tabindex')).toBe('-1');
+      const isHeading = active?.tagName === 'H2' && (active.textContent ?? '') === 'Quittieren';
+      const isEmptyText = /Alles quittiert/.test(active?.textContent ?? '');
+      expect(isHeading || isEmptyText).toBe(true);
+    });
+  });
+});
+
+// Alle Alarm-Regionen mit Inhalt, auch im inerten Hintergrund: Vorleser kündigen jede an.
+function filledAlerts(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('[role="alert"]')].filter(
+    (el) => (el.textContent ?? '').trim() !== '',
+  );
+}
+
+function stagesText(sheet: HTMLElement): string {
+  return within(sheet).getByRole('list', { name: 'Stand der Bestellung' }).textContent ?? '';
+}
+
+describe('Unklarer Ausgang im Blatt: das Blatt lädt die Bestellung nach', () => {
+  it('zeigt nach timeout „Quittiert" ohne Knopf und ohne Alarm, wenn das neue Detail quittiert ist', async () => {
+    const { api, detailCalls } = makeApi({
+      open: [openList(BEFORE), openList(AFTER)],
+      acknowledge: [{ status: 'timeout' }],
+      details: {
+        [VOICE_DELIVERY_ID]: [
+          { status: 'ok', order: detailOf(voiceDelivery()) },
+          { status: 'ok', order: detailOf(voiceDelivery({ acknowledged: true })) },
+        ],
+      },
+    });
+    renderView(api);
+    await ready();
+    const sheet = await openSheet('0512');
+    expect(detailCalls).toEqual([VOICE_DELIVERY_ID]);
+
+    fireEvent.click(within(sheet).getByRole('button', { name: ACK }));
+
+    await waitFor(() => expect(detailCalls).toEqual([VOICE_DELIVERY_ID, VOICE_DELIVERY_ID]));
+    await waitFor(() => expect(stagesText(sheetOf('0512'))).toContain('Quittiert'));
+    expect(stagesText(sheetOf('0512'))).not.toContain('Quittieren');
+    expect(within(sheetOf('0512')).queryByRole('button', { name: ACK })).toBeNull();
+    expect(filledAlerts()).toHaveLength(0);
+  });
+
+  it('lässt nach timeout Alarm und Knopf stehen, wenn das neue Detail weiter unquittiert ist', async () => {
+    const { api, detailCalls } = makeApi({ acknowledge: [{ status: 'timeout' }] });
+    renderView(api);
+    await ready();
+    const sheet = await openSheet('0512');
+    expect(detailCalls).toEqual([VOICE_DELIVERY_ID]);
+
+    fireEvent.click(within(sheet).getByRole('button', { name: ACK }));
+
+    await waitFor(() => expect(detailCalls).toEqual([VOICE_DELIVERY_ID, VOICE_DELIVERY_ID]));
+    await waitFor(() => expect(stagesText(sheetOf('0512'))).toContain('Quittieren'));
+    const alert = await within(sheetOf('0512')).findByRole('alert');
+    expect(alert.textContent ?? '').toMatch(UNCLEAR);
+    expectIdle(within(sheetOf('0512')).getByRole('button', { name: ACK }));
+  });
+});
+
+// Das Blatt derselben Bestellung wird geöffnet, während das Quittieren läuft, und lädt noch, als der
+// Befehl unklar endet: das Nachladen ersetzt dann den ersten Abruf und verhält sich wie ein normaler.
+describe('Unklarer Ausgang, während das Blatt derselben Bestellung noch lädt', () => {
+  async function openLoadingSheet(number: string): Promise<HTMLElement> {
+    fireEvent.click(screen.getByRole('button', { name: `Bestellung ${number} öffnen` }));
+    const dialog = await screen.findByRole('dialog', { name: `Bestellung ${number}` });
+    expect(within(dialog).getByRole('status').textContent ?? '').toContain('wird geladen');
+    return dialog;
+  }
+
+  it('zeigt eine Fehlerfläche mit „Erneut versuchen", wenn auch das Nachladen scheitert', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const firstDetail = deferred<GetOrderDetailResult>();
+    const { api, detailCalls } = makeApi({
+      acknowledge: [pending.promise],
+      details: { [VOICE_DELIVERY_ID]: [firstDetail.promise, { status: 'network' }] },
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await openLoadingSheet('0512');
+    await settle(pending, { status: 'timeout' });
+
+    await waitFor(() => expect(detailCalls).toEqual([VOICE_DELIVERY_ID, VOICE_DELIVERY_ID]));
+    const sheet = sheetOf('0512');
+    await within(sheet).findByRole('button', { name: /Erneut versuchen/ });
+    expect(within(sheet).queryByText(/wird geladen/)).toBeNull();
+  });
+
+  it('zeigt den nachgeladenen Stand ohne Hänger, wenn das Nachladen gelingt', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const firstDetail = deferred<GetOrderDetailResult>();
+    const { api, detailCalls } = makeApi({
+      open: [openList(BEFORE), openList(AFTER)],
+      acknowledge: [pending.promise],
+      details: {
+        [VOICE_DELIVERY_ID]: [
+          firstDetail.promise,
+          { status: 'ok', order: detailOf(voiceDelivery({ acknowledged: true })) },
+        ],
+      },
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await openLoadingSheet('0512');
+    await settle(pending, { status: 'timeout' });
+
+    await waitFor(() => expect(detailCalls).toEqual([VOICE_DELIVERY_ID, VOICE_DELIVERY_ID]));
+    await waitFor(() => expect(stagesText(sheetOf('0512'))).toContain('Quittiert'));
+    expect(within(sheetOf('0512')).queryByText(/wird geladen/)).toBeNull();
+    expect(within(sheetOf('0512')).queryByRole('button', { name: ACK })).toBeNull();
+  });
+
+  it('meldet den Fehler nach dem Schließen als Alarm über der Liste, weil das ladende Blatt ihn nicht zeigen konnte', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const firstDetail = deferred<GetOrderDetailResult>();
+    const { api } = makeApi({
+      acknowledge: [pending.promise],
+      details: { [VOICE_DELIVERY_ID]: [firstDetail.promise] },
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await openLoadingSheet('0512');
+    await settle(pending, { status: 'forbidden' });
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await waitFor(() =>
+      expect(filledAlerts().some((el) => (el.textContent ?? '').includes('Bestellung 0512'))).toBe(
+        true,
+      ),
+    );
+  });
+});
+
+describe('Fehler beim Quittieren, während ein anderes Blatt offen ist', () => {
+  const NOTE = 'Bestellung 0512 ist nicht quittiert.';
+
+  it('zeigt den Fehler der Zeile genau einmal und nicht im inerten Hintergrund', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api } = makeApi({ acknowledge: [pending.promise] });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await openSheet('0514');
+    await settle(pending, { status: 'forbidden' });
+
+    await waitFor(() => expect(filledAlerts()).toHaveLength(1));
+    const [alert] = filledAlerts();
+    if (alert === undefined) throw new Error('no alert');
+    expect(alert.textContent ?? '').toContain('Bestellung 0512');
+    expect(alert.closest('[inert]')).toBeNull();
+    expect(alert.closest('[hidden]')).toBeNull();
+  });
+
+  it('lässt den Fehler nach Schließen des Blatts stehen, ohne ihn erneut als Alarm einzuhängen', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api } = makeApi({ acknowledge: [pending.promise] });
+    renderView(api);
+    await ready();
+    fireEvent.click(rowAckButton('0512'));
+    await openSheet('0514');
+    await settle(pending, { status: 'forbidden' });
+    await waitFor(() => expect(filledAlerts()).toHaveLength(1));
+    const [before] = filledAlerts();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(document.body.textContent ?? '').toContain(NOTE);
+    // Erlaubt: derselbe Alarm-Knoten bleibt, oder der Text steht ohne Alarm-Rolle — nur kein neuer.
+    const after = filledAlerts().filter((el) => (el.textContent ?? '').includes('0512'));
+    expect(after.every((el) => el === before)).toBe(true);
+  });
+});
+
+describe('Schließen des Blatts nach gescheitertem Quittieren', () => {
+  it('hängt nach Escape keinen neuen Alarm in den Hintergrund', async () => {
+    const { api } = makeApi({ acknowledge: [{ status: 'forbidden' }] });
+    renderView(api);
+    await ready();
+    const sheet = await openSheet('0512');
+    fireEvent.click(within(sheet).getByRole('button', { name: ACK }));
+    await within(sheetOf('0512')).findByRole('alert');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(filledAlerts()).toHaveLength(0);
+  });
+});
+
+describe('Quittieren: Idempotenz-Schlüssel beim neuen Tipp', () => {
+  it('schickt nach bad_request einen neuen Schlüssel — der Server hat den alten sicher abgelehnt', async () => {
+    const { api, acknowledgeKeys } = makeApi({
+      acknowledge: [{ status: 'bad_request' }, { status: 'ok', changed: true }],
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await waitFor(() =>
+      expect(alertTexts().some((t) => t.includes('Bestellung 0512 ist nicht quittiert.'))).toBe(
+        true,
+      ),
+    );
+    await waitFor(() => expectIdle(rowAckButton('0512')));
+    fireEvent.click(rowAckButton('0512'));
+
+    await waitFor(() => expect(acknowledgeKeys).toHaveLength(2));
+    expect(acknowledgeKeys[0]).toEqual(expect.any(String));
+    expect(acknowledgeKeys[1]).toEqual(expect.any(String));
+    expect(acknowledgeKeys[1]).not.toBe(acknowledgeKeys[0]);
+  });
+
+  it('schickt nach timeout denselben Schlüssel — vielleicht ist der erste angekommen', async () => {
+    const { api, acknowledgeKeys, openViews } = makeApi({
+      acknowledge: [{ status: 'timeout' }, { status: 'ok', changed: true }],
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await waitFor(() => expect(alertTexts().some((t) => UNCLEAR.test(t))).toBe(true));
+    await waitFor(() => expect(openViews).toHaveLength(2));
+    await waitFor(() => expectIdle(rowAckButton('0512')));
+    fireEvent.click(rowAckButton('0512'));
+
+    await waitFor(() => expect(acknowledgeKeys).toHaveLength(2));
+    expect(acknowledgeKeys[0]).toEqual(expect.any(String));
+    expect(acknowledgeKeys[1]).toBe(acknowledgeKeys[0]);
+  });
+});

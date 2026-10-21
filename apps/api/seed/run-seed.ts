@@ -237,6 +237,20 @@ function demoOrders(menu: SeededMenu): readonly DemoOrder[] {
     },
     {
       then: 'none',
+      // Zweite KI-Bestellung, damit die Jetzt-Leiste „+ 1 weitere" zeigt. Sie entsteht nach der
+      // KI-Lieferung: die offene Liste kommt aelteste zuerst, so steht die Lieferung vorn in der Leiste.
+      channel: 'voice',
+      draft: {
+        order_type: 'pickup',
+        contact_name: 'Telefon-Abholung (erfunden)',
+        contact_phone: '+49 30 23125 108',
+        items: [
+          { item_id: menu.spaghetti.itemId, variant_id: variantOf(menu.spaghetti, 0), quantity: 1 },
+        ],
+      },
+    },
+    {
+      then: 'none',
       draft: {
         order_type: 'pickup',
         contact_name: 'Abholung Beispiel (erfunden)',
@@ -357,12 +371,14 @@ async function placeOrder(
 ): Promise<void> {
   const actor = `user:${actorUserId}`;
   const channel = order.channel ?? 'manual';
+  // Wie die Route: von Hand angelegt ist quittiert; die KI-Bestellung legt der Akteur `voice` an und
+  // bleibt unquittiert, bis die Annahme sie quittiert (K3).
+  const intake =
+    channel === 'manual'
+      ? { channel, actor, acknowledged: true }
+      : { channel, actor: 'voice' as const };
   const created = await withTenant(tenantId, (tx) =>
-    createOrder(
-      tx,
-      { ...order.draft, channel, actor, idempotency_key: `seed-${deps.newId()}` },
-      deps,
-    ),
+    createOrder(tx, { ...order.draft, ...intake, idempotency_key: `seed-${deps.newId()}` }, deps),
   );
   if (!created.ok) throw new Error(`Testdaten: Bestellung nicht angelegt (${created.error})`);
   if (order.breakDeliveryAddress === true) {

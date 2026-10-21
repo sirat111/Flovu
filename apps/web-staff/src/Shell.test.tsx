@@ -109,6 +109,9 @@ function makeApi(answers: Answers): {
     async cancelOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },
+    async acknowledgeOrder(): Promise<OrderCommandResult> {
+      return { status: 'error' };
+    },
     async getOrderDetail(): Promise<GetOrderDetailResult> {
       return { status: 'not_found' };
     },

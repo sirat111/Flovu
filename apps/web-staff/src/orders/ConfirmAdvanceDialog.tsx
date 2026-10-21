@@ -56,9 +56,11 @@ export function ConfirmAdvanceDialog({
         {failure !== null ? (
           <div className="confirm__error" role="alert">
             <p>{COMMAND_FAILURE_TEXT[failure]}</p>
-            <button type="button" className="btn" onClick={onConfirm} aria-busy={busy}>
-              Erneut versuchen
-            </button>
+            {failure === 'forbidden' ? null : (
+              <button type="button" className="btn" onClick={onConfirm} aria-busy={busy}>
+                Erneut versuchen
+              </button>
+            )}
           </div>
         ) : null}
         <div className="confirm__acts">
