@@ -18,6 +18,10 @@ export interface OrderLineOption {
 
 export interface OrderLineInput {
   readonly item_name: string;
+  // Artikelnummer der Karte, eingefroren; NULL bei einem Artikel ohne Nummer. Pflichtfeld (nicht
+  // optional): jeder Aufrufer entscheidet ausdruecklich `string | null`, damit die eingefrorene Nummer
+  // nie versehentlich fehlt. `resolveOrderLines` setzt sie aus der Karte.
+  readonly item_number: string | null;
   readonly variant_name: string | null;
   readonly quantity: number;
   readonly unit_price_cents: Cents;

@@ -1,18 +1,28 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { advanceOrder, createOrder } from '@fluvo/core';
+import { withTenant } from '@fluvo/db';
+import type { CreateOrderResult } from '@fluvo/schemas';
 import { buildApp } from '../src/app.js';
 import type { ApiDeps } from '../src/deps.js';
 import {
   connectMigrator,
   closeQuietly,
   type DbClient,
+  runAsTenant,
   seedTenant,
   freshToken,
   seedDevice,
+  seedDeliveryZone,
+  seedDeliveryZoneArea,
+  seedMenuTree,
+  seedOpeningHours,
+  seedOrderableItem,
   seedSession,
   seedUser,
   sha256Hex,
 } from '@fluvo/db/testing';
+import { seedSignedInSession } from './helpers/auth-fixture.js';
 
 // ADR 0035 D5 / Regel 8: Der Logger ist eingeschaltet, schreibt aber KEINE Personendaten,
 // keine Tokens, keine URLs mit Kennungen und keine IP. Geloggt werden nur Methode, Routen-MUSTER,
@@ -231,6 +241,199 @@ describe('apps/api request logger (no PII)', () => {
       sessionDeviceId,
       userId,
     ]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  // Die Uebersicht-Lesewege `GET /api/orders` und `GET /api/orders/:id` loggen Methode, Routen-MUSTER
+  // und Status, aber nie Personendaten der Bestellung (Name, Rufnummer, Adresse, Bestellnotiz,
+  // Grund-Freitext) und nie die Bestell-ID im Pfad (Regel 8).
+  it('loggt die Uebersicht-Lesewege ohne Personendaten und ohne Bestell-ID im Pfad', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const tree = await seedMenuTree(migrator, session.tenantId);
+    const { itemId, variantId } = await seedOrderableItem(
+      migrator,
+      session.tenantId,
+      tree.categoryId,
+      {
+        priceCents: 795,
+      },
+    );
+    const zoneId = await seedDeliveryZone(migrator, session.tenantId, {
+      name: 'Testviertel-Nord (erfunden)',
+      deliveryFeeCents: 200,
+      minOrderCents: 0,
+    });
+    await seedDeliveryZoneArea(migrator, session.tenantId, zoneId, { postalCode: '99901' });
+    await seedOpeningHours(migrator, session.tenantId, {
+      weekday: 2,
+      openTime: '11:00',
+      closeTime: '22:00',
+    });
+
+    const ADDRESS_STREET = 'Geheimstraße (erfunden)';
+    const ORDER_NOTE = 'Klingel kaputt, bei Nachbarin klingeln (erfunden)';
+    const REASON_NOTE = 'Kunde war nicht zu erreichen (erfunden)';
+    const deps = fixedDeps(FIXED_NOW);
+
+    const created = await withTenant<CreateOrderResult>(session.tenantId, (tx) =>
+      createOrder(
+        tx,
+        {
+          order_type: 'delivery',
+          channel: 'voice',
+          actor: session.actor,
+          idempotency_key: `log-${randomUUID()}`,
+          contact_name: NAME,
+          contact_phone: PHONE,
+          note: ORDER_NOTE,
+          delivery_address: {
+            street: ADDRESS_STREET,
+            house_number: '7a',
+            postal_code: '99901',
+            city_district: 'Testviertel-Nord (erfunden)',
+          },
+          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
+        },
+        deps,
+      ),
+    );
+    if (!created.ok) throw new Error(`setup order failed: ${created.error}`);
+
+    const lines: string[] = [];
+    const app = buildApp({ deps, log: collectingLog(lines) });
+    try {
+      const list = await app.inject({
+        method: 'GET',
+        url: '/api/orders?view=open',
+        headers: { cookie: session.cookie },
+      });
+      expect(list.statusCode).toBe(200);
+      const detail = await app.inject({
+        method: 'GET',
+        url: `/api/orders/${created.order_id}`,
+        headers: { cookie: session.cookie },
+      });
+      expect(detail.statusCode).toBe(200);
+      // Einen Grund-Freitext an genau dieser Bestellung ablegen (ended_unpaid) und erneut lesen.
+      await withTenant(session.tenantId, (tx) =>
+        advanceOrder(
+          tx,
+          {
+            order_id: created.order_id,
+            role: 'annahme',
+            actor: session.actor,
+            to: 'ended_unpaid',
+            reason: 'sonstiges',
+            note: REASON_NOTE,
+          },
+          deps,
+        ),
+      );
+      const done = await app.inject({
+        method: 'GET',
+        url: '/api/orders?view=done',
+        headers: { cookie: session.cookie },
+      });
+      expect(done.statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+
+    const log = lines.join('\n');
+    expect(lines.length).toBeGreaterThan(0);
+    // Betriebssicht: Listen- und Detail-Muster und ein 200 sind da; das Detail-Muster traegt `:id`,
+    // nie die konkrete Bestell-ID.
+    expect(log).toContain('/api/orders');
+    expect(log).toContain('/api/orders/:id');
+    expect(log).toContain('200');
+    for (const forbidden of [
+      created.order_id,
+      NAME,
+      PHONE,
+      ADDRESS_STREET,
+      ORDER_NOTE,
+      REASON_NOTE,
+    ]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  // Decision D: ein inkonsistenter Beleg kippt die Liste nicht; er wird personenfrei protokolliert
+  // (nur Bestell-ID + Problemart), nie mit Name/Adresse. Die intakten Bestellungen bleiben vollständig.
+  it('loggt einen inkonsistenten Beleg ohne Personendaten (nur ID und Problemart)', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const tree = await seedMenuTree(migrator, session.tenantId);
+    const { itemId, variantId } = await seedOrderableItem(
+      migrator,
+      session.tenantId,
+      tree.categoryId,
+    );
+    const deps = fixedDeps(FIXED_NOW);
+    const intact = await withTenant<CreateOrderResult>(session.tenantId, (tx) =>
+      createOrder(
+        tx,
+        {
+          order_type: 'pickup',
+          channel: 'manual',
+          actor: session.actor,
+          idempotency_key: `log-intact-${randomUUID()}`,
+          contact_name: 'Intakt (erfunden)',
+          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
+        },
+        deps,
+      ),
+    );
+    if (!intact.ok) throw new Error(`setup intact failed: ${intact.error}`);
+    // Inkonsistenter Beleg mit Personendaten in der Kundenzeile: Lieferung ohne vollständige Adresse.
+    const brokenId = randomUUID();
+    const BROKEN_NAME = 'Kaputt Kunde (erfunden)';
+    const BROKEN_STREET = 'Bruchstraße (erfunden)';
+    await runAsTenant(migrator, session.tenantId, async () => {
+      await migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, business_date, channel,
+            subtotal_cents, total_cents)
+         values ($1, $2, $3, 'delivery', 'received', '2026-10-06'::date, 'manual', 795, 995)`,
+        [brokenId, session.tenantId, brokenId],
+      );
+      // Halbe Adresse (street gesetzt, Hausnummer fehlt) → delivery_without_address; Name/Straße liegen vor.
+      await migrator.query(
+        `insert into order_customer_details
+           (order_id, tenant_id, contact_name, delivery_street)
+         values ($1, $2, $3, $4)`,
+        [brokenId, session.tenantId, BROKEN_NAME, BROKEN_STREET],
+      );
+    });
+
+    const lines: string[] = [];
+    const app = buildApp({ deps, log: collectingLog(lines) });
+    let body: unknown;
+    try {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/orders?view=open',
+        headers: { cookie: session.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      body = res.json();
+    } finally {
+      await app.close();
+    }
+
+    // Intakt vollständig in orders, der kaputte Beleg nur markiert in incomplete.
+    const orders = (body as { orders: { id: string }[] }).orders;
+    const incomplete = (body as { incomplete: { id: string; problem: string }[] }).incomplete;
+    expect(orders.map((o) => o.id)).toContain(intact.order_id);
+    expect(incomplete.map((i) => i.id)).toContain(brokenId);
+    expect(incomplete.find((i) => i.id === brokenId)?.problem).toBe('delivery_without_address');
+
+    const log = lines.join('\n');
+    expect(lines.length).toBeGreaterThan(0);
+    // Die Problemart wird protokolliert ...
+    expect(log).toContain('delivery_without_address');
+    // ... aber keine Personendaten des kaputten Belegs.
+    for (const forbidden of [BROKEN_NAME, BROKEN_STREET]) {
       expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
     }
   });

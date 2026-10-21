@@ -17,7 +17,7 @@ import {
   seedVariant,
   sha256Hex,
 } from '@fluvo/db/testing';
-import type { CreateOrderInput, UserRole } from '@fluvo/schemas';
+import type { Channel, CreateOrderInput, UserRole } from '@fluvo/schemas';
 
 // Testdaten fuer die Vorfuehrung am Geraet (ADR 0035 Punkt 7): ein erkennbar erfundenes
 // Restaurant mit Karte, Liefergebiet, Oeffnungszeiten, Personen, einem Geraet und Bestellungen auf dem
@@ -196,14 +196,21 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 type OrderDraft = DistributiveOmit<CreateOrderInput, 'channel' | 'actor' | 'idempotency_key'>;
 
 // Was nach dem Anlegen mit der Bestellung geschieht — so entstehen offene und erledigte Zustaende.
-type FollowUp = 'none' | 'delivered' | 'handed_over' | 'cancelled';
+type FollowUp = 'none' | 'delivered' | 'handed_over' | 'cancelled' | 'ended_unpaid';
 
-function demoOrders(
-  menu: SeededMenu,
-): readonly { readonly draft: OrderDraft; readonly then: FollowUp }[] {
+interface DemoOrder {
+  readonly draft: OrderDraft;
+  readonly then: FollowUp;
+  // Der eine Eingang gilt fuer alle Kanaele; die KI-Bestellung ist nur `channel='voice'`. Standard manual.
+  readonly channel?: Channel;
+}
+
+function demoOrders(menu: SeededMenu): readonly DemoOrder[] {
   return [
     {
       then: 'none',
+      // KI-Bestellung (Telefon) — unquittiert bis die Annahme sie quittiert.
+      channel: 'voice',
       draft: {
         order_type: 'delivery',
         contact_name: 'Familie Muster (erfunden)',
@@ -302,38 +309,56 @@ function demoOrders(
         ],
       },
     },
+    {
+      // „Nie abgeholt" — Schwund, eigenes Ende mit Pflichtgrund (K3, getrennt vom Storno).
+      then: 'ended_unpaid',
+      draft: {
+        order_type: 'pickup',
+        contact_name: 'Abholung Schwund (erfunden)',
+        contact_phone: '+49 30 23125 106',
+        items: [{ item_id: menu.cola.itemId, variant_id: variantOf(menu.cola, 0), quantity: 2 }],
+      },
+    },
   ];
 }
 
 async function placeOrder(
   tenantId: string,
   actorUserId: string,
-  draft: OrderDraft,
-  then: FollowUp,
+  order: DemoOrder,
   deps: SeedDeps,
 ): Promise<void> {
   const actor = `user:${actorUserId}`;
+  const channel = order.channel ?? 'manual';
   const created = await withTenant(tenantId, (tx) =>
     createOrder(
       tx,
-      { ...draft, channel: 'manual', actor, idempotency_key: `seed-${deps.newId()}` },
+      { ...order.draft, channel, actor, idempotency_key: `seed-${deps.newId()}` },
       deps,
     ),
   );
   if (!created.ok) throw new Error(`Testdaten: Bestellung nicht angelegt (${created.error})`);
+  const then = order.then;
   if (then === 'none') return;
 
   const base = { order_id: created.order_id, role: 'annahme', actor } as const;
-  const error =
-    then === 'cancelled'
-      ? await withTenant(tenantId, async (tx) => {
-          const r = await cancelOrder(tx, { ...base, reason: 'kunde_abgesagt' }, deps);
-          return r.ok ? undefined : r.error;
-        })
-      : await withTenant(tenantId, async (tx) => {
-          const r = await advanceOrder(tx, { ...base, to: then }, deps);
-          return r.ok ? undefined : r.error;
-        });
+  const error = await withTenant(tenantId, async (tx) => {
+    if (then === 'cancelled') {
+      const r = await cancelOrder(tx, { ...base, reason: 'kunde_abgesagt' }, deps);
+      return r.ok ? undefined : r.error;
+    }
+    if (then === 'ended_unpaid') {
+      // Pflichtgrund als Code (nie Freitext): nicht abgeholt.
+      const r = await advanceOrder(
+        tx,
+        { ...base, to: 'ended_unpaid', reason: 'nicht_abgeholt' },
+        deps,
+      );
+      return r.ok ? undefined : r.error;
+    }
+    const r = await advanceOrder(tx, { ...base, to: then }, deps);
+    return r.ok ? undefined : r.error;
+  });
   if (error !== undefined) throw new Error(`Testdaten: Folgeschritt fehlgeschlagen (${error})`);
 }
 
@@ -384,7 +409,7 @@ export async function runSeed(migrator: DbClient, deps: SeedDeps): Promise<SeedS
   const counter = staff.find((person) => person.role === 'annahme');
   if (counter === undefined) throw new Error('Testdaten: keine Annahme-Person angelegt');
   for (const order of demoOrders(menu)) {
-    await placeOrder(tenant.id, counter.userId, order.draft, order.then, deps);
+    await placeOrder(tenant.id, counter.userId, order, deps);
   }
 
   return {

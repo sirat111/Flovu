@@ -48,6 +48,7 @@ type OrderRow = {
 type ItemRow = {
   position_no: string | number;
   item_name_snapshot: string;
+  item_number_snapshot: string | null;
   variant_name_snapshot: string | null;
   quantity: string | number;
   unit_price_cents: string | number;
@@ -60,6 +61,7 @@ type ItemRow = {
 type LineToWrite = {
   readonly position_no: number;
   readonly item_name_snapshot: string;
+  readonly item_number_snapshot: string | null;
   readonly variant_name_snapshot: string | null;
   readonly quantity: number;
   readonly unit_price_cents: number;
@@ -77,8 +79,8 @@ async function readRevisionLines(
   revision: number,
 ): Promise<readonly LineToWrite[]> {
   const res = await tx.execute<ItemRow>(sql`
-    select position_no, item_name_snapshot, variant_name_snapshot, quantity, unit_price_cents,
-           tax_rate, tax_cents, options_snapshot, line_total_cents
+    select position_no, item_name_snapshot, item_number_snapshot, variant_name_snapshot, quantity,
+           unit_price_cents, tax_rate, tax_cents, options_snapshot, line_total_cents
       from order_items
      where order_id = ${orderId} and revision = ${revision}
      order by position_no
@@ -86,6 +88,7 @@ async function readRevisionLines(
   return res.rows.map((r) => ({
     position_no: Number(r.position_no),
     item_name_snapshot: r.item_name_snapshot,
+    item_number_snapshot: r.item_number_snapshot,
     variant_name_snapshot: r.variant_name_snapshot,
     quantity: Number(r.quantity),
     unit_price_cents: Number(r.unit_price_cents),
@@ -117,6 +120,7 @@ async function resolveAmendedLines(
     const lines = frozen.lines.map((line, index) => ({
       position_no: index + 1,
       item_name_snapshot: line.item_name,
+      item_number_snapshot: line.item_number ?? null,
       variant_name_snapshot: line.variant_name,
       quantity: line.quantity,
       unit_price_cents: line.unit_price_cents,
@@ -135,6 +139,7 @@ async function resolveAmendedLines(
   const frozen: FrozenOrder = {
     lines: lines.map((l) => ({
       item_name: l.item_name_snapshot,
+      item_number: l.item_number_snapshot,
       variant_name: l.variant_name_snapshot,
       quantity: l.quantity,
       unit_price_cents: l.unit_price_cents,
@@ -334,12 +339,12 @@ export async function amendOrder(
     await tx.execute(sql`
       insert into order_items
         (id, tenant_id, order_id, revision, position_no, item_name_snapshot,
-         variant_name_snapshot, quantity, unit_price_cents, tax_rate, tax_cents,
-         options_snapshot, line_total_cents)
+         item_number_snapshot, variant_name_snapshot, quantity, unit_price_cents, tax_rate,
+         tax_cents, options_snapshot, line_total_cents)
       values
         (${deps.newId()}, ${TENANT}, ${data.order_id}, ${newRevision}, ${line.position_no},
-         ${line.item_name_snapshot}, ${line.variant_name_snapshot}, ${line.quantity},
-         ${line.unit_price_cents}, ${line.tax_rate}, ${line.tax_cents},
+         ${line.item_name_snapshot}, ${line.item_number_snapshot}, ${line.variant_name_snapshot},
+         ${line.quantity}, ${line.unit_price_cents}, ${line.tax_rate}, ${line.tax_cents},
          ${JSON.stringify(line.options_snapshot ?? [])}::jsonb, ${line.line_total_cents})
     `);
   }
