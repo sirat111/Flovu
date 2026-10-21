@@ -1,4 +1,5 @@
 import type { OrderType } from '@fluvo/schemas';
+import type { OrderCommandResult } from '../api/orders';
 
 // Wie eine offene Bestellung endet, je Bestellart (K3, Piloten-Schnitt: die Annahme löst die Enden
 // aus). Abholung und Mitnehmen enden mit der Übergabe; bezahlt wird an der Kasse des Restaurants
@@ -67,3 +68,76 @@ export interface CommandLock {
 export const UNLOCKED: CommandLock = { locked: false, acknowledgingId: null };
 
 export const BUSY_TEXT = 'Bitte warten, ein Befehl läuft.';
+
+// Welcher Befehl auf einen veralteten Stand traf; der Hinweis nennt nur, was wirklich versucht wurde.
+export type StaleCommand = 'end' | 'acknowledge';
+
+export interface StaleNotice {
+  readonly command: StaleCommand;
+  readonly orderNumber: string;
+}
+
+export interface AcknowledgeFailure {
+  readonly orderId: string;
+  readonly orderNumber: string;
+  readonly failure: CommandFailure;
+  // Blatt, das beim Fehler offen war: dort wurde er angesagt, ein zweiter Alarm danach waere doppelt.
+  readonly sheetId: string | null;
+}
+
+// Wo der Befehl ausgelöst wurde; danach richtet sich, wohin der Fokus geht.
+export type CommandOrigin = 'row' | 'bar' | 'sheet' | 'layer';
+
+export function alreadyEnded(target: OrderTarget): string {
+  return `Bestellung ${target.orderNumber} war bereits beendet.`;
+}
+
+export const STALE_TEXT: Readonly<
+  Record<StaleCommand, { readonly title: string; readonly detail: string }>
+> = {
+  end: {
+    title: 'ließ sich nicht beenden.',
+    detail: 'Sie wurde inzwischen geändert oder ist nicht mehr offen. Die Liste ist neu geladen.',
+  },
+  acknowledge: {
+    title: 'wurde inzwischen geändert.',
+    detail: 'Sie ist nicht mehr offen oder steht anders im System. Die Liste ist neu geladen.',
+  },
+};
+
+// Ausgänge, die eine Fläche als Fehler zeigt; Erfolg, veralteter Stand und abgelaufene Sitzung haben
+// eigene Wege. Kommt ein Status dazu, meldet es der Typprüfer hier.
+type FailedStatus = Exclude<
+  OrderCommandResult['status'],
+  'ok' | 'conflict' | 'not_found' | 'session_expired'
+>;
+
+export function commandFailureOf(status: FailedStatus): CommandFailure {
+  switch (status) {
+    case 'network':
+    case 'timeout':
+    case 'forbidden':
+    case 'bad_request':
+    case 'error':
+      return status;
+  }
+}
+
+interface LayerBase {
+  readonly target: OrderTarget;
+  // Wohin der Fokus nach „Abbrechen" / „Zurück" geht.
+  readonly trigger: HTMLElement;
+  readonly busy: boolean;
+  readonly failure: CommandFailure | null;
+  // Je Ebene ein Schlüssel: ein neuer Versuch nach einem Verbindungsfehler wirkt nicht doppelt.
+  readonly idempotencyKey: string;
+}
+
+// Ebene über Liste und Blatt: Rückfrage (Beenden) oder Grund-Blatt (Stornieren, ohne Übergabe beenden).
+export type Layer =
+  | (LayerBase & { readonly kind: 'confirm' })
+  | (LayerBase & { readonly kind: 'end'; readonly endKind: EndKind });
+
+export function newLayer(target: OrderTarget, trigger: HTMLElement): LayerBase {
+  return { target, trigger, busy: false, failure: null, idempotencyKey: crypto.randomUUID() };
+}
