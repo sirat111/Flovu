@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  acknowledgeOrder,
   advanceOrder,
   amendOrder,
   cancelOrder,
@@ -9,6 +10,8 @@ import {
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
+  AcknowledgeOrderBodySchema,
+  AcknowledgeOrderInputSchema,
   AdvanceOrderBodySchema,
   AmendOrderBodySchema,
   CancelOrderBodySchema,
@@ -109,7 +112,12 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const body = await parseBody(CreateOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
     const result = await withTenant(auth.tenantId, (tx) =>
-      createOrder(tx, { ...body, channel: 'manual', actor: actorOf(auth) }, opts.deps),
+      createOrder(
+        tx,
+        // Wer eine Bestellung von Hand eintippt, hat sie gesehen: sie entsteht direkt quittiert.
+        { ...body, channel: 'manual', acknowledged: true, actor: actorOf(auth) },
+        opts.deps,
+      ),
     );
     await sendOutcome(reply, result, 201);
     return reply;
@@ -123,6 +131,25 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       advanceOrder(
         tx,
         { ...body, order_id: request.params.id, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Quittieren (Merkmal, kein Zustand). Eine ungueltige ID antwortet wie fremd/unbekannt mit 404 statt
+  // 400, damit die Route kein Orakel fuer ID-Formen ist (gleiches Verhalten wie `GET /orders/:id`).
+  app.post<OrderParams>('/orders/:id/acknowledge', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(AcknowledgeOrderBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const orderId = AcknowledgeOrderInputSchema.shape.order_id.safeParse(request.params.id);
+    if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      acknowledgeOrder(
+        tx,
+        { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
         opts.deps,
       ),
     );

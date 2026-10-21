@@ -140,7 +140,8 @@ export async function createOrder(
            delivery_zone_id, delivery_fee_cents, idempotency_key, created_at)
         values
           (${orderId}, ${TENANT}, ${orderNumber}, ${data.order_type}, 'received', 1, ${businessDate},
-           false, false, ${data.channel}, false, ${frozen.subtotal_cents}, ${frozen.total_cents},
+           false, false, ${data.channel}, ${data.acknowledged ?? false},
+           ${frozen.subtotal_cents}, ${frozen.total_cents},
            ${terms?.zone_id ?? null}, ${terms?.delivery_fee_cents ?? null},
            ${data.idempotency_key}, ${now})
       `);
@@ -201,6 +202,7 @@ export async function createOrder(
           positions_with_note: positionNotes.length,
           subtotal_cents: frozen.subtotal_cents,
           total_cents: frozen.total_cents,
+          acknowledged: data.acknowledged ?? false,
         },
       });
       // Heute unerreichbar (ohne idempotency_key am Ereignis gibt es kein `already_recorded`); schuetzt

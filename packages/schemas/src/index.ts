@@ -131,6 +131,14 @@ export {
   type AdvanceOrderResult,
 } from './advance-order.js';
 export {
+  AcknowledgeOrderInputSchema,
+  type AcknowledgeOrderInput,
+  AcknowledgeOrderErrorSchema,
+  type AcknowledgeOrderError,
+  AcknowledgeOrderResultSchema,
+  type AcknowledgeOrderResult,
+} from './acknowledge-order.js';
+export {
   CancelOrderInputSchema,
   type CancelOrderInput,
   CancelOrderErrorSchema,
@@ -297,6 +305,8 @@ export {
   type CreateOrderBody,
   AdvanceOrderBodySchema,
   type AdvanceOrderBody,
+  AcknowledgeOrderBodySchema,
+  type AcknowledgeOrderBody,
   CancelOrderBodySchema,
   type CancelOrderBody,
   AmendOrderBodySchema,

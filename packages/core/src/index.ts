@@ -68,6 +68,7 @@ export { canTransition, type TransitionCheck } from './order-transitions.js';
 export { mayCancel, type CancelRight, type CancelRightInput } from './cancel-right.js';
 export { checkEndReason, type EndReasonCheck, type EndReasonInput } from './end-reason-rule.js';
 export { advanceOrder } from './advance-order.js';
+export { acknowledgeOrder } from './acknowledge-order.js';
 export { cancelOrder } from './cancel-order.js';
 
 // Bestellung aendern und Nachdruck-Entscheidung

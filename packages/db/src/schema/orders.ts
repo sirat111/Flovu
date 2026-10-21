@@ -17,8 +17,9 @@ import { tenants } from './tenants.js';
 
 // Bestellung ohne Personenbezug (Klasse b, ADR 0016); Personendaten liegen in
 // `order_customer_details`, damit die Loeschung dort greift und der Beleg bleibt. Die Laufzeitrolle
-// darf nur `status` aendern (ADR 0021); die Uebergaenge entscheidet die Zustandsmaschine im Kern, kein
-// Trigger. Alle Beleg-Spalten bleiben unveraenderlich, DELETE ist verboten.
+// darf nur die in der Grant-Matrix freigegebenen Projektionsspalten aendern (ADR 0021, siehe
+// packages/db/test/grants-matrix.db.test.ts); die Uebergaenge entscheidet die Zustandsmaschine im
+// Kern, kein Trigger. Alle Beleg-Spalten bleiben unveraenderlich, DELETE ist verboten.
 export const orders = pgTable(
   'orders',
   {

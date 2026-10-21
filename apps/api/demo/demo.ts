@@ -821,6 +821,172 @@ async function demoOrderOverview(migrator: Parameters<typeof seedTenant>[0]): Pr
   }
 }
 
+// ---------------------------------------------------------------- 21) Quittieren
+// Eine KI-Bestellung entsteht unquittiert; die Annahme quittiert sie per Tipp. Quittieren ist ein
+// Merkmal, kein Zustand (ADR 0010): der Status bleibt `received`, es entsteht genau ein Ereignis.
+const ACK_NOW = new Date('2026-10-13T10:00:00.000Z');
+
+async function acknowledgedEventCount(tenantId: string, orderId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ n: string }>(
+      sql`select count(*)::text as n from order_events
+            where order_id = ${orderId} and type = 'order.acknowledged'`,
+    );
+    return Number(r.rows[0]?.n ?? '0');
+  });
+}
+
+async function orderAcknowledged(tenantId: string, orderId: string): Promise<boolean> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute<{ acknowledged: boolean }>(
+      sql`select acknowledged from orders where id = ${orderId}`,
+    );
+    const value = r.rows[0]?.acknowledged;
+    if (value === undefined) throw new Error('Quittier-Merkmal der Bestellung nicht gefunden');
+    return value;
+  });
+}
+
+async function demoAcknowledge(migrator: Parameters<typeof seedTenant>[0]): Promise<void> {
+  heading(
+    21,
+    'Quittieren: die Annahme bestätigt eine KI-Bestellung',
+    'Eine von der KI angenommene Bestellung steht zunächst unquittiert in der Liste. Ein Tipp quittiert sie; ein zweiter Tipp ist wirkungslos. Eine beendete Bestellung lässt sich nicht mehr quittieren, eine fremde ist wie unbekannt (404).',
+  );
+  const ackDeps = {
+    now: (): Date => ACK_NOW,
+    newId: (): string => randomUUID(),
+    randomBytes: (size: number): Buffer => randomBytes(size),
+  };
+  const r = await seedRestaurant(migrator, 'Pizzeria Quittieren Demo (erfunden)');
+  for (let weekday = 0; weekday <= 6; weekday += 1) {
+    await seedOpeningHours(migrator, r.id, { weekday, openTime: '00:00', closeTime: '23:59' });
+  }
+  const userId = await seedUser(migrator, r.id, {
+    role: 'annahme',
+    pinHash: null,
+    displayName: 'Annahme Quittieren (erfunden)',
+  });
+  const deviceToken = freshToken();
+  const deviceId = await seedDevice(migrator, r.id, {
+    kind: 'annahme_tablet',
+    tokenHash: sha256Hex(deviceToken),
+  });
+  const sessionToken = freshToken();
+  await seedSession(migrator, r.id, {
+    userId,
+    deviceId,
+    tokenHash: sha256Hex(sessionToken),
+    createdAt: ACK_NOW,
+    expiresAt: new Date(ACK_NOW.getTime() + DAY_MS),
+  });
+  const cookie = `${COOKIE_NAME}=${sessionToken}`;
+
+  // Der KI-Kanal meldet kein `acknowledged` an `createOrder`: die Bestellung bleibt unquittiert.
+  const voiceOrder = (key: string): Promise<Awaited<ReturnType<typeof createOrder>>> =>
+    withTenant(r.id, (tx) =>
+      createOrder(
+        tx,
+        {
+          order_type: 'takeaway',
+          channel: 'voice',
+          actor: 'voice',
+          idempotency_key: `demo-ack-${key}-${randomUUID()}`,
+          contact_name: 'Anrufer (erfunden)',
+          items: [{ item_id: r.itemId, variant_id: r.variantId, quantity: 1 }],
+        },
+        ackDeps,
+      ),
+    );
+  const order = await voiceOrder('open');
+  if (!order.ok) throw new Error(`Quittieren: KI-Bestellung nicht angelegt (${order.error})`);
+  const app = buildApp({ deps: ackDeps });
+  const acknowledge = (orderId: string): Promise<Injected> =>
+    app.inject({
+      method: 'POST',
+      url: `/api/orders/${orderId}/acknowledge`,
+      headers: { cookie },
+      payload: {},
+    });
+
+  try {
+    print(`\n   (1) KI-Bestellung #${order.order_number} in der offenen Liste:`);
+    const openRes = await expectStatus('GET /api/orders?view=open', 200, () =>
+      app.inject({ method: 'GET', url: '/api/orders?view=open', headers: { cookie } }),
+    );
+    const listed = arrayField(openRes.json(), 'orders').find(
+      (o) => stringField(o, 'order_number') === order.order_number,
+    );
+    check(field(listed, 'acknowledged') === false, 'Sie steht dort als unquittiert');
+
+    print('\n   (2) Die Annahme quittiert — und tippt versehentlich ein zweites Mal:');
+    const first = await expectStatus(
+      `POST /api/orders/${short(order.order_id)}/acknowledge`,
+      200,
+      () => acknowledge(order.order_id),
+    );
+    check(field(first.json(), 'changed') === true, 'Erster Tipp: changed = true');
+    const second = await expectStatus('Derselbe Aufruf noch einmal', 200, () =>
+      acknowledge(order.order_id),
+    );
+    check(field(second.json(), 'changed') === false, 'Zweiter Tipp: changed = false, kein Fehler');
+    check(
+      (await acknowledgedEventCount(r.id, order.order_id)) === 1,
+      'Genau ein „order.acknowledged" im Ereignis-Protokoll',
+    );
+    check(
+      (await orderStatus(r.id, order.order_id)) === 'received',
+      'Der Status bleibt „received" (Merkmal, kein Zustand)',
+    );
+
+    print('\n   (3) Eine Bestellung eines anderen Restaurants — über ihre ID:');
+    const other = await seedRestaurant(migrator, 'Pizzeria Quittieren Fremd (erfunden)');
+    const otherOrder = await withTenant(other.id, (tx) =>
+      createOrder(
+        tx,
+        {
+          order_type: 'takeaway',
+          channel: 'voice',
+          actor: 'voice',
+          idempotency_key: `demo-ack-fremd-${randomUUID()}`,
+          items: [{ item_id: other.itemId, variant_id: other.variantId, quantity: 1 }],
+        },
+        ackDeps,
+      ),
+    );
+    if (!otherOrder.ok)
+      throw new Error(`Quittieren: Fremd-Bestellung nicht angelegt (${otherOrder.error})`);
+    await expectStatus('POST /api/orders/:id/acknowledge auf eine fremde Bestellung', 404, () =>
+      acknowledge(otherOrder.order_id),
+    );
+    check(
+      (await acknowledgedEventCount(other.id, otherOrder.order_id)) === 0 &&
+        (await orderAcknowledged(other.id, otherOrder.order_id)) === false,
+      'Die fremde Bestellung bleibt unquittiert (kein Ereignis, Merkmal weiter false)',
+    );
+
+    print('\n   (4) Eine bereits übergebene Bestellung:');
+    const ended = await voiceOrder('ended');
+    if (!ended.ok) throw new Error(`Quittieren: zweite Bestellung nicht angelegt (${ended.error})`);
+    const advanced = await withTenant(r.id, (tx) =>
+      advanceOrder(
+        tx,
+        { order_id: ended.order_id, role: 'annahme', actor: `user:${userId}`, to: 'handed_over' },
+        ackDeps,
+      ),
+    );
+    if (!advanced.ok) throw new Error(`Quittieren: Übergabe fehlgeschlagen (${advanced.error})`);
+    const late = await expectStatus(
+      `POST /api/orders/${short(ended.order_id)}/acknowledge`,
+      409,
+      () => acknowledge(ended.order_id),
+    );
+    check(stringField(late.json(), 'error') === 'not_open', 'Abgelehnt als „not_open"');
+  } finally {
+    await app.close().catch(() => {});
+  }
+}
+
 async function main(): Promise<void> {
   assertLocalTestDatabase({ PGHOST: process.env['PGHOST'], PGDATABASE: process.env['PGDATABASE'] });
   const migrator = await connectOrFail(newMigratorClient());
@@ -1329,6 +1495,7 @@ async function main(): Promise<void> {
     await demoStreetSuggestions(migrator);
     await demoItemNumbersAndNotes(migrator);
     await demoOrderOverview(migrator);
+    await demoAcknowledge(migrator);
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {
