@@ -1,51 +1,73 @@
+import type { MouseEvent } from 'react';
+import { ComingSoon } from './ComingSoon';
+import { CalendarIcon, ListIcon, UserIcon } from './icons';
+
 // Navigationsleiste unten (Baustein NavBar aus bausteine.css, wie prototyp/shared/nav.js): mittig in
-// Umschalter-Form, nur Symbole; der Name steht fuer Vorleser im Link und als Tooltip. Heute gibt es
-// genau eine Ansicht; erfundene Ansichten zeigt die Leiste nicht. Die angemeldete Person kommt mit der
-// Anmeldung (AP-064) dazu.
+// Umschalter-Form, nur Symbole; der Name steht für Vorleser im Element und als Tooltip. Erst die
+// Ansichten, daneben die angemeldete Person. „Heute“ ist noch nicht gebaut und steht deshalb als
+// „kommt bald“ da. Die Person führt zum Personenwechsel (dort auch Abmelden) — wie im Prototyp, der
+// im Kopf keinen Abmelden-Knopf hat. Auf dem Personenwechsel ist die Person die aktuelle Seite.
 
-interface View {
-  readonly key: 'orders';
-  readonly label: string;
-  readonly href: string;
+export interface NavPerson {
+  readonly name: string;
+  readonly sinceLabel: string;
 }
 
-const VIEWS: readonly View[] = [{ key: 'orders', label: 'Bestellungen', href: '/' }];
-
-// Listen-Symbol wie im Prototyp (shared/app.js); dekorativ, der Name steht im Link.
-function ListIcon() {
-  return (
-    <svg
-      className="icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
-    </svg>
-  );
+export interface NavBarProps {
+  readonly current: 'orders' | 'person';
+  readonly person: NavPerson;
+  readonly onSwitchPerson: () => void;
+  // Ist es gesetzt, führt „Bestellungen“ ohne Neuladen zurück (die Sitzung bleibt im Speicher).
+  readonly onShowOrders?: () => void;
+  readonly inert?: boolean;
 }
 
-export function NavBar({ current }: { readonly current: View['key'] }) {
+export function NavBar({
+  current,
+  person,
+  onSwitchPerson,
+  onShowOrders,
+  inert = false,
+}: NavBarProps) {
+  const showOrders =
+    onShowOrders === undefined
+      ? undefined
+      : (event: MouseEvent<HTMLAnchorElement>) => {
+          event.preventDefault();
+          onShowOrders();
+        };
   return (
-    <nav className="nav" aria-label="Ansichten">
+    <nav className="nav" aria-label="Ansichten" inert={inert}>
       <div className="seg">
-        {VIEWS.map((view) => (
-          <a
-            key={view.key}
-            className="btn nav__btn"
-            href={view.href}
-            title={view.label}
-            aria-current={view.key === current ? 'page' : undefined}
-          >
-            <ListIcon />
-            <span className="visually-hidden">{view.label}</span>
-          </a>
-        ))}
+        <a
+          className="btn nav__btn"
+          href="/"
+          title="Bestellungen"
+          aria-current={current === 'orders' ? 'page' : undefined}
+          onClick={showOrders}
+        >
+          <ListIcon />
+          <span className="visually-hidden">Bestellungen</span>
+        </a>
+        <ComingSoon
+          label="Heute"
+          labelHidden
+          title="Heute"
+          className="nav__btn"
+          icon={<CalendarIcon />}
+        />
+        <button
+          type="button"
+          className="btn nav__btn"
+          title={`${person.name} · seit ${person.sinceLabel}`}
+          aria-current={current === 'person' ? 'page' : undefined}
+          onClick={current === 'person' ? undefined : onSwitchPerson}
+        >
+          <UserIcon />
+          <span className="visually-hidden">
+            {`${person.name}, angemeldet seit ${person.sinceLabel}. Person wechseln oder abmelden`}
+          </span>
+        </button>
       </div>
     </nav>
   );

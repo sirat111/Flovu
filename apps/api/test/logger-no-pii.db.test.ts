@@ -74,6 +74,12 @@ function fixedDeps(now: Date): ApiDeps {
   };
 }
 
+// Der Zeitstempel (`time`, Millisekunden) kann jede Ziffernfolge enthalten — etwa die Test-PIN —
+// und darf die Suche nach Verbotenem nicht zufaellig treffen. Geprueft wird deshalb ohne ihn.
+function withoutTime(lines: readonly string[]): string {
+  return lines.map((line) => line.replace(/"time":\d+,?/, '')).join('\n');
+}
+
 describe('apps/api request logger (no PII)', () => {
   let migrator: DbClient;
 
@@ -110,7 +116,7 @@ describe('apps/api request logger (no PII)', () => {
       await app.close();
     }
 
-    const log = lines.join('\n');
+    const log = withoutTime(lines);
 
     // Der Logger ist an und hat etwas geschrieben.
     expect(lines.length).toBeGreaterThan(0);
@@ -161,7 +167,7 @@ describe('apps/api request logger (no PII)', () => {
       await app.close();
     }
 
-    const log = lines.join('\n');
+    const log = withoutTime(lines);
     expect(lines.length).toBeGreaterThan(0);
     expect(log).toContain('500');
     // Auffindbar bleibt der Fehler ueber die Programmstellen des Stacks (Funktion, Datei, Zeile) —
@@ -223,7 +229,7 @@ describe('apps/api request logger (no PII)', () => {
       await app.close();
     }
 
-    const log = lines.join('\n');
+    const log = withoutTime(lines);
     expect(lines.length).toBeGreaterThan(0);
     // Betriebssicht: die beiden Routen-Muster und ein 200 sind da.
     expect(log).toContain('/api/auth/people');
@@ -340,7 +346,7 @@ describe('apps/api request logger (no PII)', () => {
       await app.close();
     }
 
-    const log = lines.join('\n');
+    const log = withoutTime(lines);
     expect(lines.length).toBeGreaterThan(0);
     // Betriebssicht: Listen- und Detail-Muster und ein 200 sind da; das Detail-Muster traegt `:id`,
     // nie die konkrete Bestell-ID.
@@ -428,7 +434,7 @@ describe('apps/api request logger (no PII)', () => {
     expect(incomplete.map((i) => i.id)).toContain(brokenId);
     expect(incomplete.find((i) => i.id === brokenId)?.problem).toBe('delivery_without_address');
 
-    const log = lines.join('\n');
+    const log = withoutTime(lines);
     expect(lines.length).toBeGreaterThan(0);
     // Die Problemart wird protokolliert ...
     expect(log).toContain('delivery_without_address');

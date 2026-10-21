@@ -1,0 +1,224 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import {
+  MAX_END_REASON_NOTE_LENGTH,
+  type CancelReason,
+  type EndedUnpaidReason,
+} from '@fluvo/schemas';
+import { NoteIcon } from '../icons';
+import {
+  COMMAND_FAILURE_TEXT,
+  type CommandFailure,
+  type EndKind,
+  type OrderTarget,
+} from './end-actions';
+import { ORDER_TYPE_LABEL } from './format';
+import { REASON_LABEL } from './reason-labels';
+import { CANCEL_REASON_OPTIONS, unpaidReasonOptions } from './reason-options';
+
+// Grund-Blatt für Stornieren und „Nie abgeholt / Nicht zugestellt" (Prototyp `cancelSheet()`, FA-11,
+// FA-15): ein Grund aus der festen Liste ist Pflicht, Freitext nur bei „Sonstiges" — mit Hinweis, keine
+// Personendaten einzutragen, denn er wird gespeichert. Bestätigen bleibt bedienbar, aber per
+// `aria-disabled` gesperrt, bis ein Grund gewählt ist, damit Vorleser den Grund der Sperre hören.
+
+export type EndChoice =
+  | { readonly kind: 'cancel'; readonly reason: CancelReason; readonly note?: string }
+  | { readonly kind: 'unpaid'; readonly reason: EndedUnpaidReason; readonly note?: string };
+
+interface EndText {
+  readonly title: string;
+  readonly noteTitle: string;
+  readonly noteText: string;
+  readonly confirm: string;
+}
+
+function endText(kind: EndKind, target: OrderTarget): EndText {
+  const no = target.orderNumber;
+  if (kind === 'cancel') {
+    return {
+      title: `Bestellung ${no} stornieren`,
+      noteTitle: 'Vorher mit der Küche klären.',
+      noteText: 'Es gibt keinen Storno-Bon: der Küche Bescheid sagen.',
+      confirm: 'Stornieren',
+    };
+  }
+  if (target.orderType === 'delivery') {
+    return {
+      title: `Bestellung ${no} nicht zugestellt`,
+      noteTitle: 'Für Lieferungen, die zurückkommen.',
+      noteText:
+        'Kein Storno: die Bestellung endet als nicht zugestellt und zählt im Tagesabschluss getrennt.',
+      confirm: 'Als nicht zugestellt beenden',
+    };
+  }
+  return {
+    title: `Bestellung ${no} nie abgeholt`,
+    noteTitle: 'Kein Storno.',
+    noteText: 'Die Bestellung endet als nicht abgeholt und zählt im Tagesabschluss getrennt.',
+    confirm: 'Als nie abgeholt beenden',
+  };
+}
+
+export interface CancelSheetProps {
+  readonly kind: EndKind;
+  readonly target: OrderTarget;
+  readonly busy: boolean;
+  readonly failure: CommandFailure | null;
+  readonly onBack: () => void;
+  readonly onConfirm: (choice: EndChoice) => void;
+}
+
+export function CancelSheet({ kind, target, busy, failure, onBack, onConfirm }: CancelSheetProps) {
+  const titleId = useId();
+  const reasonTitleId = useId();
+  const whyId = useId();
+  const noteId = useId();
+  const noteHintId = useId();
+  const noteCountId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [cancelReason, setCancelReason] = useState<CancelReason | null>(null);
+  const [unpaidReason, setUnpaidReason] = useState<EndedUnpaidReason | null>(null);
+  const [note, setNote] = useState('');
+  const text = endText(kind, target);
+  const reason = kind === 'cancel' ? cancelReason : unpaidReason;
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+
+  const onBackRef = useRef(onBack);
+  useEffect(() => {
+    onBackRef.current = onBack;
+  }, [onBack]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onBackRef.current();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const confirm = () => {
+    if (busy) return;
+    // Der Text zählt nur bei „Sonstiges"; leer bleibt er weg, weil das Schema mindestens ein Zeichen
+    // verlangt.
+    const trimmed = note.trim();
+    const withNote = reason === 'sonstiges' && trimmed.length > 0 ? { note: trimmed } : {};
+    if (kind === 'cancel' && cancelReason !== null) {
+      onConfirm({ kind: 'cancel', reason: cancelReason, ...withNote });
+    } else if (kind === 'unpaid' && unpaidReason !== null) {
+      onConfirm({ kind: 'unpaid', reason: unpaidReason, ...withNote });
+    }
+  };
+
+  const chips =
+    kind === 'cancel'
+      ? CANCEL_REASON_OPTIONS.map((code) => (
+          <button
+            key={code}
+            type="button"
+            className="btn"
+            aria-pressed={cancelReason === code}
+            onClick={() => setCancelReason(code)}
+          >
+            {REASON_LABEL[code]}
+          </button>
+        ))
+      : unpaidReasonOptions(target.orderType).map((code) => (
+          <button
+            key={code}
+            type="button"
+            className="btn"
+            aria-pressed={unpaidReason === code}
+            onClick={() => setUnpaidReason(code)}
+          >
+            {REASON_LABEL[code]}
+          </button>
+        ));
+
+  return (
+    <>
+      {/* Tipp neben das Grund-Blatt führt zurück zum Detail-Blatt (Prototyp); Tastatur hat Escape
+          und „Zurück“, deshalb bleibt der Schleier aus Fokus und Zugänglichkeitsbaum. */}
+      <div className="scrim" aria-hidden="true" onClick={() => onBackRef.current()} />
+      <aside
+        className="sheet sheet--line"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
+        <div className="sheet__head">
+          <h2 id={titleId} ref={headingRef} tabIndex={-1}>
+            {text.title}
+          </h2>
+          <button type="button" className="btn sheet__close" onClick={onBack}>
+            Zurück
+          </button>
+        </div>
+        <p className="cancel__what">
+          <b>
+            {target.orderNumber} · {ORDER_TYPE_LABEL[target.orderType]}
+          </b>
+        </p>
+        <div className="note note--info">
+          <NoteIcon />
+          <div>
+            <b>{text.noteTitle}</b>
+            <span>{text.noteText}</span>
+          </div>
+        </div>
+        <div className="cancel">
+          <h3 className="form__title" id={reasonTitleId}>
+            Grund
+          </h3>
+          <div className="chips" role="group" aria-labelledby={reasonTitleId}>
+            {chips}
+          </div>
+          {reason === 'sonstiges' ? (
+            <div className="field">
+              <label className="field__label" htmlFor={noteId}>
+                Was ist passiert? <span className="field__opt">· freiwillig</span>
+              </label>
+              <textarea
+                className="field__input field__input--area"
+                id={noteId}
+                rows={2}
+                maxLength={MAX_END_REASON_NOTE_LENGTH}
+                aria-describedby={`${noteHintId} ${noteCountId}`}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+              <p className="field__hint" id={noteHintId}>
+                Bitte keine Namen, Telefonnummern oder Adressen.
+              </p>
+              <p className="field__hint" id={noteCountId}>
+                {note.length} von {MAX_END_REASON_NOTE_LENGTH} Zeichen
+              </p>
+            </div>
+          ) : null}
+        </div>
+        <div className="sheet__actions">
+          {failure !== null ? (
+            <p className="blocked" role="alert">
+              {COMMAND_FAILURE_TEXT[failure]}
+            </p>
+          ) : null}
+          {reason === null ? (
+            <p className="blocked" id={whyId}>
+              Erst einen Grund wählen.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="btn btn--primary btn--big"
+            aria-disabled={reason === null ? true : undefined}
+            aria-describedby={reason === null ? whyId : undefined}
+            aria-busy={busy}
+            onClick={reason === null ? undefined : confirm}
+          >
+            {text.confirm}
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}

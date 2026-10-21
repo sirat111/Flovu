@@ -3,6 +3,24 @@ import { describe, expect, it } from 'vitest';
 import type { SessionInfo } from '@fluvo/schemas';
 import type { AuthApi } from './api/auth';
 import { App } from './App';
+import type { OrdersApi, OrderCommandResult } from './api/orders';
+
+// Lese-API ohne Netz: leere offene Liste, damit die eingebundene Übersicht nicht gegen ein echtes
+// `fetch` läuft. Geprüft wird hier die Anmeldung bzw. die Hülle, nicht die Übersicht.
+const emptyOrdersApi: OrdersApi = {
+  async listOrders() {
+    return { status: 'ok', view: 'open', list: { orders: [], incomplete: [], truncated: false } };
+  },
+  async advanceOrder(): Promise<OrderCommandResult> {
+    return { status: 'error' };
+  },
+  async cancelOrder(): Promise<OrderCommandResult> {
+    return { status: 'error' };
+  },
+  async getOrderDetail() {
+    return { status: 'not_found' };
+  },
+};
 
 // Seitenaufbau der ANGEMELDETEN Hülle (ADR 0037): Kopf mit Wortmarke, genau eine
 // Hauptüberschrift, ein Hauptbereich, ein Navigationsbereich "Ansichten" mit der Ansicht
@@ -41,7 +59,7 @@ const signedInApi: AuthApi = {
 
 // Wartet, bis die Hülle da ist (die Abmelden-Aktion erscheint nur in der angemeldeten Hülle).
 async function renderSignedIn(): Promise<void> {
-  render(<App api={signedInApi} />);
+  render(<App ordersApi={emptyOrdersApi} api={signedInApi} />);
   await screen.findByRole('button', { name: /Abmelden/i });
 }
 
@@ -87,7 +105,7 @@ describe('App shell (angemeldet)', () => {
   it('setzt die Farben der Wortmarke nicht als SVG-Attribut (sondern über CSS)', async () => {
     // var() in SVG-Präsentationsattributen ist nicht in jedem Browser verlässlich; über CSS-Regeln
     // greifen die Tokens sicher, auch unter einer strengen Content-Security-Policy.
-    render(<App api={signedInApi} />);
+    render(<App ordersApi={emptyOrdersApi} api={signedInApi} />);
     await screen.findByRole('button', { name: /Abmelden/i });
     const mark = document.querySelector('.brand__mark');
     expect(mark).not.toBeNull();

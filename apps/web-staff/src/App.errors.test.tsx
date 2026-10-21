@@ -9,7 +9,25 @@ import type {
   LogoutResult,
 } from './api/auth';
 import { App } from './App';
+import type { OrdersApi, OrderCommandResult } from './api/orders';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
+
+// Lese-API ohne Netz: leere offene Liste, damit die eingebundene Übersicht nicht gegen ein echtes
+// `fetch` läuft. Geprüft wird hier die Anmeldung bzw. die Hülle, nicht die Übersicht.
+const emptyOrdersApi: OrdersApi = {
+  async listOrders() {
+    return { status: 'ok', view: 'open', list: { orders: [], incomplete: [], truncated: false } };
+  },
+  async advanceOrder(): Promise<OrderCommandResult> {
+    return { status: 'error' };
+  },
+  async cancelOrder(): Promise<OrderCommandResult> {
+    return { status: 'error' };
+  },
+  async getOrderDetail() {
+    return { status: 'not_found' };
+  },
+};
 
 // Fehlerwege und Feinschliff der Anmelde-Oberfläche (ADR 0037, Review, von Sirat freigegeben
 // 2026-10-20): jeder Fehler ist sichtbar mit „Erneut versuchen" — nie ein ewiger Spinner, nie ein
@@ -46,6 +64,12 @@ function fnApi(overrides: Partial<AuthApi>): AuthApi {
   };
 }
 
+// Abmelden geht über die Person in der Leiste zum Personenwechsel und dort über „<Name> abmelden".
+async function findLogoutButton(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole('button', { name: /Person wechseln/i }));
+  return screen.findByRole('button', { name: 'Aushilfe Alex (erfunden) abmelden' });
+}
+
 function storeCode(code = 'geraet-erfunden'): void {
   localStorage.setItem(DEVICE_TOKEN_STORAGE_KEY, code);
 }
@@ -69,7 +93,7 @@ describe('Personenliste: Ladefehler (1a)', () => {
   it('zeigt einen Fehler mit „Erneut versuchen", nicht „Noch niemand angelegt."', async () => {
     storeCode();
     const api = fnApi({ listPeople: async () => ({ status: 'network' }) });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
 
     expect(await screen.findByRole('button', { name: /Erneut versuchen/i })).toBeDefined();
     expect(screen.queryByText(/Noch niemand angelegt/i)).toBeNull();
@@ -84,7 +108,7 @@ describe('Personenliste: Ladefehler (1a)', () => {
         return attempt === 1 ? { status: 'network' } : { status: 'ok', people: PEOPLE };
       },
     });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
 
     fireEvent.click(await screen.findByRole('button', { name: /Erneut versuchen/i }));
     expect(await screen.findByRole('button', { name: /Aushilfe Alex/i })).toBeDefined();
@@ -95,14 +119,14 @@ describe('Start: unerwarteter Status / kein Netz (1b, 1e)', () => {
   it('zeigt bei unerwartetem Start-Status einen Fehler mit „Erneut versuchen"', async () => {
     storeCode();
     const api = fnApi({ getSession: async () => ({ status: 'error' }) });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     expect(await screen.findByRole('button', { name: /Erneut versuchen/i })).toBeDefined();
   });
 
   it('zeigt bei Netzfehler am Start OHNE Code den Verbindungshinweis, nicht „Tablet einrichten"', async () => {
     // Kein gespeicherter Code: ein Netzfehler darf NICHT fälschlich „nicht eingerichtet" zeigen.
     const api = fnApi({ getSession: async () => ({ status: 'network' }) });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     expect(await screen.findByText(/Keine Verbindung/i)).toBeDefined();
     expect(screen.queryByRole('heading', { name: /Tablet einrichten/i })).toBeNull();
   });
@@ -116,7 +140,7 @@ describe('Start: unerwarteter Status / kein Netz (1b, 1e)', () => {
         return attempt === 1 ? { status: 'error' } : { status: 'ok', session: SESSION };
       },
     });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     fireEvent.click(await screen.findByRole('button', { name: /Erneut versuchen/i }));
     expect(await screen.findByRole('button', { name: /Abmelden/i })).toBeDefined();
   });
@@ -129,11 +153,12 @@ describe('Abmelden: Serverfehler (1b)', () => {
       getSession: async () => ({ status: 'ok', session: SESSION }),
       logout: async () => ({ status: 'error' }),
     });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /Abmelden/i }));
+    fireEvent.click(await findLogoutButton());
     expect(await screen.findByText(/Abmelden hat nicht geklappt/i)).toBeDefined();
-    // Noch angemeldet: die Hülle mit der Navigationsleiste ist weiter da.
+    // Noch angemeldet: Hinweis und Navigationsleiste bleiben, der Weg zurück ist offen.
+    expect(screen.getByText(/ist angemeldet seit/)).toBeDefined();
     expect(screen.getByRole('navigation', { name: 'Ansichten' })).toBeDefined();
   });
 });
@@ -148,7 +173,7 @@ describe('Anmelden: sauberer Ablauf (2)', () => {
         return new Promise<LoginResult>(() => {}); // bleibt hängen → submitting bleibt aktiv
       },
     });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     await screen.findByRole('heading', { name: /PIN für/i });
     await enterDigits('1357');
@@ -178,7 +203,7 @@ describe('Anmelden: sauberer Ablauf (2)', () => {
         return Promise.resolve({ status: 'ok' });
       },
     });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
 
     // Person A wählen, PIN eingeben, Anmelden (Login A hängt).
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
@@ -211,7 +236,7 @@ describe('Anmelden: sauberer Ablauf (2)', () => {
       },
       login: async () => ({ status: 'ok' }),
     });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     await screen.findByRole('heading', { name: /PIN für/i });
     await enterDigits('1357');
@@ -228,7 +253,7 @@ describe('Speicher und Link (3)', () => {
   it('zeigt bei fehlgeschlagenem Speichern einen Hinweis statt Pendeln', async () => {
     // Kein Code → Einrichten. Speichern scheitert (privater Modus).
     const api = fnApi({});
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     const input = await screen.findByRole('textbox');
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota');
@@ -244,7 +269,7 @@ describe('Speicher und Link (3)', () => {
     storeCode('alt-erfunden');
     window.history.replaceState(null, '', '/#token=neu-erfunden');
     const api = fnApi({});
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
 
     expect(await screen.findByRole('heading', { name: /übernehmen/i })).toBeDefined();
     // Alten Code behalten → zurück in den normalen Ablauf (Personenliste), gespeichert bleibt der alte.
@@ -258,9 +283,10 @@ describe('Barrierefreiheit: Fokus und Tastatur (4)', () => {
   it('setzt nach dem Abmelden den Fokus auf die Personen-Überschrift', async () => {
     storeCode();
     const api = fnApi({ getSession: async () => ({ status: 'ok', session: SESSION }) });
-    render(<App api={api} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Abmelden/i }));
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
+    fireEvent.click(await findLogoutButton());
 
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Ansichten' })).toBeNull());
     const heading = await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i });
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
@@ -274,7 +300,7 @@ describe('Barrierefreiheit: Fokus und Tastatur (4)', () => {
         return { status: 'invalid' };
       },
     });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     const pinHeading = await screen.findByRole('heading', { name: /PIN für/i });
     // Ziffern über die Tastatur, damit der Fokus nicht auf einem Knopf landet.
@@ -294,7 +320,7 @@ describe('Barrierefreiheit: Fokus und Tastatur (4)', () => {
   it('beschriftet die PIN-Fläche mit der Überschrift, sobald eine Person gewählt ist', async () => {
     storeCode();
     const api = fnApi({});
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     expect(await screen.findByRole('region', { name: /PIN für Aushilfe Alex/i })).toBeDefined();
   });
@@ -302,15 +328,18 @@ describe('Barrierefreiheit: Fokus und Tastatur (4)', () => {
   it('nennt den Fehlerbereich der Personenliste beim Namen (1/4)', async () => {
     storeCode();
     const api = fnApi({ listPeople: async () => ({ status: 'network' }) });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     // Benannter Bereich → wird beim Fokus vorgelesen.
     expect(await screen.findByRole('group', { name: /Keine Verbindung/i })).toBeDefined();
   });
 
   it('markiert das leere Code-Feld, fokussiert es und sagt den Hinweis an (3)', async () => {
     const api = fnApi({});
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     const input = await screen.findByRole('textbox');
+    // Erst den Auto-Fokus auf die Überschrift abwarten, sonst holt er den Fokus nach dem Klick zurück.
+    const heading = screen.getByRole('heading', { name: 'Tablet einrichten' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
     fireEvent.click(screen.getByRole('button', { name: /einrichten/i }));
 
     await waitFor(() => expect(input.getAttribute('aria-invalid')).toBe('true'));
@@ -332,7 +361,7 @@ describe('Zeitüberschreitung beim Anmelden (1)', () => {
         return { status: 'timeout' };
       },
     });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     await screen.findByRole('heading', { name: /PIN für/i });
     await enterDigits('1357');
@@ -366,13 +395,15 @@ describe('Abmelden gegen Doppelklick (Feinschliff)', () => {
         });
       },
     });
-    render(<App api={api} />);
-    const button = await screen.findByRole('button', { name: /Abmelden/i });
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
+    const button = await findLogoutButton();
     fireEvent.click(button);
     fireEvent.click(button);
 
     expect(logoutCalls).toBe(1);
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'));
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.hasAttribute('disabled')).toBe(false);
 
     resolveLogout({ status: 'ok' });
     expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeDefined();
@@ -388,12 +419,13 @@ describe('Abmelden gegen Doppelklick (Feinschliff)', () => {
         throw new Error('adapter boom (erfunden)');
       },
     });
-    render(<App api={api} />);
-    const button = await screen.findByRole('button', { name: /Abmelden/i });
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
+    const button = await findLogoutButton();
     fireEvent.click(button);
     await waitFor(() => expect(logoutCalls).toBe(1));
 
     // Nach dem Wurf darf der Knopf nicht tot bleiben: ein zweiter Klick löst eine neue Anfrage aus.
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).not.toBe('true'));
     fireEvent.click(button);
     await waitFor(() => expect(logoutCalls).toBe(2));
   });
@@ -409,7 +441,7 @@ describe('Anmelden gegen Doppelklick (Feinschliff)', () => {
         return new Promise<LoginResult>(() => {}); // bleibt hängen
       },
     });
-    render(<App api={api} />);
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     await screen.findByRole('heading', { name: /PIN für/i });
     await enterDigits('1357');
@@ -421,5 +453,109 @@ describe('Anmelden gegen Doppelklick (Feinschliff)', () => {
       anmelden.click();
     });
     expect(loginCalls).toBe(1);
+  });
+});
+
+// Die API wirft vertragsgemäß nicht. Tut sie es doch (Programmierfehler im Adapter), darf keine Fläche
+// ewig laden: jeder Weg endet in einem sichtbaren Fehler mit „Erneut versuchen".
+describe('Unerwarteter Wurf der API', () => {
+  it('zeigt beim Start einen Fehler statt ewig zu laden', async () => {
+    storeCode();
+    const api = fnApi({
+      getSession: async (): Promise<GetSessionResult> => {
+        throw new Error('adapter boom (erfunden)');
+      },
+    });
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
+
+    expect(await screen.findByRole('heading', { name: /schiefgelaufen/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Erneut versuchen/i })).toBeDefined();
+  });
+
+  it('zeigt beim Laden der Personen einen Fehler statt ewig zu laden', async () => {
+    storeCode();
+    const api = fnApi({
+      listPeople: async (): Promise<ListPeopleResult> => {
+        throw new Error('adapter boom (erfunden)');
+      },
+    });
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
+
+    expect(await screen.findByRole('group', { name: /schiefgelaufen/i })).toBeDefined();
+  });
+
+  it('zeigt beim Anmelden einen Fehler, nicht ewig „Anmeldung läuft…", und lässt einen neuen Versuch zu', async () => {
+    storeCode();
+    let loginCalls = 0;
+    const api = fnApi({
+      login: async (): Promise<LoginResult> => {
+        loginCalls += 1;
+        if (loginCalls === 1) throw new Error('adapter boom (erfunden)');
+        return { status: 'ok' };
+      },
+    });
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
+    await enterDigits('1357');
+    fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
+
+    expect((await screen.findAllByText(/schiefgelaufen/i)).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Anmeldung läuft…')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Anmelden' }).getAttribute('aria-busy')).not.toBe(
+      'true',
+    );
+
+    await enterDigits('1357');
+    fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
+    await waitFor(() => expect(loginCalls).toBe(2));
+  });
+
+  it('zeigt nach dem Anmelden einen Hinweis, wenn das Laden der Sitzung wirft', async () => {
+    storeCode();
+    let sessionCalls = 0;
+    const api = fnApi({
+      getSession: async (): Promise<GetSessionResult> => {
+        sessionCalls += 1;
+        if (sessionCalls === 1) return { status: 'unauthenticated' };
+        throw new Error('adapter boom (erfunden)');
+      },
+    });
+    render(<App ordersApi={emptyOrdersApi} api={api} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
+    await enterDigits('1357');
+    fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
+
+    expect(await screen.findByRole('heading', { name: /schiefgelaufen/i })).toBeDefined();
+    expect(screen.queryByText('Anmeldung läuft…')).toBeNull();
+  });
+
+  it('bleibt angemeldet, wenn die Sitzungsprüfung bei Rückkehr ans Tablet wirft', async () => {
+    storeCode();
+    let sessionCalls = 0;
+    const api = fnApi({
+      getSession: async (): Promise<GetSessionResult> => {
+        sessionCalls += 1;
+        if (sessionCalls === 1) return { status: 'ok', session: SESSION };
+        throw new Error('adapter boom (erfunden)');
+      },
+    });
+    const rejections: unknown[] = [];
+    const onRejection = (reason: unknown) => rejections.push(reason);
+    process.on('unhandledRejection', onRejection);
+    try {
+      render(<App ordersApi={emptyOrdersApi} api={api} />);
+      await screen.findByRole('navigation', { name: 'Ansichten' });
+
+      fireEvent(window, new Event('focus'));
+      await waitFor(() => expect(sessionCalls).toBe(2));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(screen.getByRole('navigation', { name: 'Ansichten' })).toBeDefined();
+      expect(rejections).toHaveLength(0);
+    } finally {
+      process.off('unhandledRejection', onRejection);
+    }
   });
 });

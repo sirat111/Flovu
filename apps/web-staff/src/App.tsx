@@ -1,17 +1,30 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { PersonForDevice, SessionInfo } from '@fluvo/schemas';
-import { NavBar } from './NavBar';
-import { createAuthApi, type AuthApi, type LoginResult } from './api/auth';
+import { Shell } from './Shell';
+import {
+  createAuthApi,
+  type AuthApi,
+  type GetSessionResult,
+  type ListPeopleResult,
+  type LoginResult,
+} from './api/auth';
+import { createOrdersApi, type OrdersApi } from './api/orders';
+import { Brand, NoteIcon, UserIcon } from './icons';
 import {
   clearDeviceCode,
   readDeviceCode,
   takeDeviceCodeFromFragment,
   writeDeviceCode,
 } from './device-token';
+import { NavBar, type NavPerson } from './NavBar';
+import { formatClock } from './orders/format';
+import { readOrderIdFromUrl, urlWithoutOrder } from './orders/order-url';
 
 // Anmelde-Oberflaeche der Annahme-PWA (ADR 0025/0036/0037, Prototyp annahme-anmelden). Ein Bildschirm
 // je Zustand: Laden, Verbindungs-/Startfehler, Einrichten, Code bestaetigen, Speicher nicht moeglich,
-// „nicht eingerichtet", Anmelden (Personen + PIN), Sitzung wird geladen, angemeldete Huelle. Jeder
+// „nicht eingerichtet", Anmelden (Personen + PIN), Sitzung wird geladen, angemeldete Huelle. Die
+// Anmeldeseite gibt es auch bei bestehender Sitzung als Personenwechsel (Prototyp, Zustand „wechsel"):
+// mit Hinweis, wer angemeldet ist, Abmelden-Knopf und der Leiste zurück zur Übersicht. Jeder
 // Fehlerweg ist sichtbar mit „Erneut versuchen" — nie ein ewiger Spinner, nie ein toter Knopf. Die API
 // wird hereingereicht (Standard: echtes fetch). Geraete-Code und PIN stehen nie in URL/Log.
 
@@ -23,6 +36,14 @@ type PinError =
 type LoadError = 'throttled' | 'bad_request' | 'network' | 'timeout' | 'error';
 type ConnectVariant = 'network' | 'timeout' | 'error';
 type PeopleState = 'loading' | readonly PersonForDevice[];
+
+// Bestehende Sitzung, von der aus der Personenwechsel geöffnet wurde. Zurück zur Übersicht braucht
+// keinen Serveraufruf; meldet sich jemand an, ersetzt der Server die Sitzung des Geräts.
+interface ActiveSession {
+  readonly session: SessionInfo;
+  readonly loggingOut: boolean;
+  readonly logoutError: boolean;
+}
 
 type State =
   | { readonly screen: 'loading' }
@@ -43,14 +64,10 @@ type State =
       // Zählt jede Auswahländerung; ein Login-Ergebnis zählt nur, wenn der Zähler noch stimmt — so
       // gewinnt kein Ergebnis eines abgebrochenen Versuchs (ADR 0037, Review).
       readonly generation: number;
+      readonly active: ActiveSession | null;
     }
   | { readonly screen: 'entering'; readonly error: ConnectVariant | null }
-  | {
-      readonly screen: 'shell';
-      readonly session: SessionInfo;
-      readonly loggingOut: boolean;
-      readonly logoutError: boolean;
-    };
+  | { readonly screen: 'shell'; readonly session: SessionInfo };
 
 type Action =
   | { readonly type: 'restart' }
@@ -74,10 +91,12 @@ type Action =
   | { readonly type: 'entering_failed'; readonly variant: ConnectVariant }
   | { readonly type: 'retry_entering' }
   | { readonly type: 'to_shell'; readonly session: SessionInfo }
+  | { readonly type: 'switch_person' }
+  | { readonly type: 'back_to_shell' }
   | { readonly type: 'logout_pending' }
   | { readonly type: 'logout_failed' };
 
-function signinBase(expired: boolean): State {
+function signinBase(expired: boolean, active: ActiveSession | null = null): State {
   return {
     screen: 'signin',
     people: 'loading',
@@ -88,6 +107,7 @@ function signinBase(expired: boolean): State {
     expired,
     submitting: false,
     generation: 0,
+    active,
   };
 }
 
@@ -97,7 +117,7 @@ function reducer(state: State, action: Action): State {
       return { screen: 'loading' };
     case 'start_ok':
     case 'to_shell':
-      return { screen: 'shell', session: action.session, loggingOut: false, logoutError: false };
+      return { screen: 'shell', session: action.session };
     case 'start_error':
       return { screen: 'start_error', variant: action.variant };
     case 'need_setup':
@@ -125,12 +145,23 @@ function reducer(state: State, action: Action): State {
   }
 
   if (state.screen === 'shell') {
-    if (action.type === 'logout_pending') return { ...state, loggingOut: true, logoutError: false };
-    if (action.type === 'logout_failed') return { ...state, loggingOut: false, logoutError: true };
+    if (action.type === 'switch_person') {
+      return signinBase(false, { session: state.session, loggingOut: false, logoutError: false });
+    }
     return state;
   }
 
   if (state.screen !== 'signin') return state;
+  const active = state.active;
+  if (active !== null) {
+    if (action.type === 'back_to_shell') return { screen: 'shell', session: active.session };
+    if (action.type === 'logout_pending') {
+      return { ...state, active: { ...active, loggingOut: true, logoutError: false } };
+    }
+    if (action.type === 'logout_failed') {
+      return { ...state, active: { ...active, loggingOut: false, logoutError: true } };
+    }
+  }
   switch (action.type) {
     case 'people_loaded':
       return { ...state, people: action.people, peopleError: null };
@@ -178,55 +209,6 @@ function reducer(state: State, action: Action): State {
   }
 }
 
-// Anmeldezeit in der Zeitzone des Restaurants (Server liefert signed_in_at als UTC-ISO + timezone).
-function sinceLabel(signedInAt: string, timezone: string): string {
-  return new Intl.DateTimeFormat('de-DE', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: timezone,
-  }).format(new Date(signedInAt));
-}
-
-function BrandMark() {
-  return (
-    <svg className="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false">
-      <path d="M60 92 Q82 70 104 92 T148 92" fill="none" strokeWidth="6" strokeLinecap="round" />
-      <circle cx="60" cy="92" r="6" />
-      <circle cx="104" cy="92" r="6" />
-      <circle cx="148" cy="92" r="6" />
-    </svg>
-  );
-}
-
-function Brand() {
-  return (
-    <span className="brand">
-      <BrandMark />
-      <span className="brand__word">fluvo</span>
-      <span className="visually-hidden">, Annahme</span>
-    </span>
-  );
-}
-
-function UserIcon() {
-  return (
-    <svg
-      className="icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
-    </svg>
-  );
-}
-
 function CheckIcon() {
   return (
     <svg
@@ -241,25 +223,6 @@ function CheckIcon() {
       focusable="false"
     >
       <path d="M5 13l4 4L19 7" />
-    </svg>
-  );
-}
-
-function NoteIcon() {
-  return (
-    <svg
-      className="icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 8v5M12 16h.01" />
     </svg>
   );
 }
@@ -309,60 +272,15 @@ const CONNECT_TEXT: Record<ConnectVariant, { readonly title: string; readonly de
   error: { title: 'Etwas ist schiefgelaufen.', detail: 'Bitte erneut versuchen.' },
 };
 
-function Shell({
-  session,
-  loggingOut,
-  logoutError,
-  onLogout,
-  headingRef,
-}: {
-  readonly session: SessionInfo;
-  readonly loggingOut: boolean;
-  readonly logoutError: boolean;
-  readonly onLogout: () => void;
-  readonly headingRef: React.RefObject<HTMLHeadingElement | null>;
-}) {
-  const since = sinceLabel(session.signed_in_at, session.timezone);
-  return (
-    <div className="app-shell has-nav">
-      <header className="appbar">
-        <Brand />
-        <p className="appbar__who">
-          <UserIcon />
-          <b>{session.user.display_name}</b>
-          <span>seit {since}</span>
-        </p>
-        <button type="button" className="btn appbar__out" aria-busy={loggingOut} onClick={onLogout}>
-          Nicht du? Abmelden
-        </button>
-      </header>
-      <main className="empty">
-        <h1 ref={headingRef} tabIndex={-1}>
-          Alles im Fluss. Noch keine Bestellung heute.
-        </h1>
-        <p>Neue Bestellungen erscheinen hier, sobald sie eingehen.</p>
-        {logoutError ? (
-          <div className="note note--error" role="alert">
-            <NoteIcon />
-            <div>
-              <b>Abmelden hat nicht geklappt.</b>
-              <span>Noch angemeldet. Bitte erneut auf „Abmelden“ tippen.</span>
-            </div>
-          </div>
-        ) : null}
-      </main>
-      <NavBar current="orders" />
-    </div>
-  );
-}
-
 function PersonTile({
   person,
   selected,
+  signedIn,
   onPick,
 }: {
   readonly person: PersonForDevice;
   readonly selected: boolean;
+  readonly signedIn: boolean;
   readonly onPick: () => void;
 }) {
   // Person wechseln bleibt auch während eines laufenden Logins möglich; ein veraltetes Ergebnis wird
@@ -374,6 +292,7 @@ function PersonTile({
         <span className="person__name">
           {person.display_name}
           {person.role === 'owner' ? <small>Inhaber</small> : null}
+          {signedIn ? <small>angemeldet</small> : null}
         </span>
         {selected ? (
           <>
@@ -388,11 +307,13 @@ function PersonTile({
 
 export interface AppProps {
   readonly api?: AuthApi;
+  readonly ordersApi?: OrdersApi;
 }
 
 const defaultApi = createAuthApi();
+const defaultOrdersApi = createOrdersApi();
 
-export function App({ api = defaultApi }: AppProps) {
+export function App({ api = defaultApi, ordersApi = defaultOrdersApi }: AppProps) {
   const [state, dispatch] = useReducer(reducer, { screen: 'loading' });
   const bootedRef = useRef(false);
 
@@ -410,6 +331,7 @@ export function App({ api = defaultApi }: AppProps) {
   const shellHeadingRef = useRef<HTMLHeadingElement>(null);
   const peopleHeadingRef = useRef<HTMLHeadingElement>(null);
   const expiredNoteRef = useRef<HTMLDivElement>(null);
+  const switchNoteRef = useRef<HTMLDivElement>(null);
   const peopleErrorRef = useRef<HTMLDivElement>(null);
   const pinHeadingRef = useRef<HTMLHeadingElement>(null);
 
@@ -434,7 +356,14 @@ export function App({ api = defaultApi }: AppProps) {
     }
     let cancelled = false;
     void (async () => {
-      const session = await api.getSession();
+      let session: GetSessionResult;
+      try {
+        session = await api.getSession();
+      } catch {
+        // Die API wirft vertragsgemäß nicht; tut sie es doch, ein Fehler mit „Erneut versuchen".
+        if (!cancelled) dispatch({ type: 'start_error', variant: 'error' });
+        return;
+      }
       if (cancelled) return;
       if (session.status === 'ok') dispatch({ type: 'start_ok', session: session.session });
       else if (session.status === 'unauthenticated') {
@@ -464,7 +393,13 @@ export function App({ api = defaultApi }: AppProps) {
     }
     let cancelled = false;
     void (async () => {
-      const result = await api.listPeople(code);
+      let result: ListPeopleResult;
+      try {
+        result = await api.listPeople(code);
+      } catch {
+        if (!cancelled) dispatch({ type: 'people_failed', error: 'error' });
+        return;
+      }
       if (cancelled) return;
       if (result.status === 'ok') dispatch({ type: 'people_loaded', people: result.people });
       else if (result.status === 'device_unknown') {
@@ -504,15 +439,19 @@ export function App({ api = defaultApi }: AppProps) {
     try {
       // Nach einer Zeitüberschreitung kann serverseitig schon eine Sitzung bestehen (der Login kam
       // evtl. durch, nur die Antwort nicht). Erst prüfen, sonst doppelte Sitzung / Hänger (Review).
+      // Beim Personenwechsel lebt die vorige Sitzung noch: nur eine Sitzung der gewählten Person zählt.
       if (retryingAfterTimeout) {
         const session = await api.getSession();
-        if (session.status === 'ok') {
+        if (session.status === 'ok' && session.session.user.user_id === selectedId) {
           dispatch({ type: 'to_shell', session: session.session });
           return;
         }
       }
       const result = await api.login(code, selectedId, pin);
       dispatch({ type: 'login_result', generation, result });
+    } catch {
+      // Unerwarteter Wurf: wie ein Fehlschlag behandeln, damit „Anmeldung läuft…" nicht hängen bleibt.
+      dispatch({ type: 'login_result', generation, result: { status: 'error' } });
     } finally {
       submittingRef.current = false;
     }
@@ -525,7 +464,13 @@ export function App({ api = defaultApi }: AppProps) {
     if (!enteringPending) return;
     let cancelled = false;
     void (async () => {
-      const session = await api.getSession();
+      let session: GetSessionResult;
+      try {
+        session = await api.getSession();
+      } catch {
+        if (!cancelled) dispatch({ type: 'entering_failed', variant: 'error' });
+        return;
+      }
       if (cancelled) return;
       if (session.status === 'ok') dispatch({ type: 'to_shell', session: session.session });
       else if (session.status === 'network')
@@ -579,6 +524,10 @@ export function App({ api = defaultApi }: AppProps) {
     }
   }, [api]);
 
+  // Ein Lesezugriff der Übersicht meldet 401: wie bei der erneuten Sitzungsprüfung zur Anmeldeseite
+  // mit Hinweis.
+  const sessionExpired = useCallback(() => dispatch({ type: 'to_signin', expired: true }), []);
+
   // Rückkehr an das Tablet (Fenster-Fokus): Sitzung erneut prüfen. Abgelaufen → Anmeldeseite mit
   // Hinweis; noch gültig → Kopf aktualisieren.
   const inShell = state.screen === 'shell';
@@ -587,7 +536,14 @@ export function App({ api = defaultApi }: AppProps) {
     let cancelled = false;
     const handler = () => {
       void (async () => {
-        const session = await api.getSession();
+        let session: GetSessionResult;
+        try {
+          session = await api.getSession();
+        } catch {
+          // Nur eine zusätzliche Prüfung: wirft sie, bleibt die Hülle, wie sie ist; die nächste
+          // Rückkehr oder der nächste Abruf der Übersicht prüft erneut.
+          return;
+        }
         if (cancelled) return;
         if (session.status === 'unauthenticated') dispatch({ type: 'to_signin', expired: true });
         else if (session.status === 'ok') dispatch({ type: 'to_shell', session: session.session });
@@ -600,11 +556,35 @@ export function App({ api = defaultApi }: AppProps) {
     };
   }, [inShell, api]);
 
+  // Personenwechsel ohne offenes Ziffernfeld: Escape führt zurück zur Übersicht (wie „Bestellungen“).
+  // Bei offenem Ziffernfeld nimmt Escape erst die Person zurück (Handler oben).
+  const onSwitchList =
+    state.screen === 'signin' && state.active !== null && state.selectedId === null;
+  useEffect(() => {
+    if (!onSwitchList) return;
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') dispatch({ type: 'back_to_shell' });
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [onSwitchList]);
+
+  // Sitzungsende (Abmelden, abgelaufen) oder neue Anmeldung: die geöffnete Bestellung verlässt die
+  // Adresse, damit die nächste Person nicht das Blatt der vorigen sieht. Der Personenwechsel allein
+  // beendet keine Sitzung; dort bleibt sie für den Weg zurück stehen.
+  const sessionChanges =
+    (state.screen === 'signin' && state.active === null) || state.screen === 'entering';
+  useEffect(() => {
+    if (sessionChanges && readOrderIdFromUrl() !== null) {
+      window.history.replaceState(null, '', urlWithoutOrder());
+    }
+  }, [sessionChanges]);
+
   // Fokus bei jedem Flächenwechsel auf die Hauptüberschrift/den Hinweis der neuen Fläche. Der Schlüssel
   // umfasst die Unterzustände (Fehler/abgelaufen), damit der Fokus auch dann umzieht.
   const screenKey =
     state.screen === 'signin'
-      ? `signin:${state.peopleError ?? (state.expired ? 'expired' : 'list')}`
+      ? `signin:${state.peopleError ?? (state.expired ? 'expired' : state.active !== null ? 'switch' : 'list')}`
       : state.screen === 'entering'
         ? `entering:${state.error ?? 'pending'}`
         : state.screen === 'start_error'
@@ -640,7 +620,9 @@ export function App({ api = defaultApi }: AppProps) {
             ? peopleErrorRef.current
             : state.expired
               ? expiredNoteRef.current
-              : peopleHeadingRef.current;
+              : state.active !== null
+                ? switchNoteRef.current
+                : peopleHeadingRef.current;
         break;
       default:
         break;
@@ -849,32 +831,42 @@ export function App({ api = defaultApi }: AppProps) {
     return (
       <Shell
         session={state.session}
-        loggingOut={state.loggingOut}
-        logoutError={state.logoutError}
-        onLogout={() => void logout()}
+        onSwitchPerson={() => dispatch({ type: 'switch_person' })}
+        ordersApi={ordersApi}
+        onSessionExpired={sessionExpired}
         headingRef={shellHeadingRef}
       />
     );
   }
 
   // screen === 'signin'
-  const { people, peopleError, selectedId, pin, error, expired, submitting } = state;
+  const { people, peopleError, selectedId, pin, error, expired, submitting, active } = state;
   const selected =
     people !== 'loading' ? (people.find((p) => p.user_id === selectedId) ?? null) : null;
   const reason = pin.length < PIN_MIN ? `Der PIN hat mindestens ${PIN_MIN} Ziffern.` : null;
   const blocked = reason !== null || submitting;
 
   return (
-    <div className="app-shell">
+    <div className={active !== null ? 'app-shell has-nav' : 'app-shell'}>
       <header className="appbar">
         <Brand />
       </header>
+      {active !== null ? (
+        <SwitchNotes active={active} noteRef={switchNoteRef} onLogout={() => void logout()} />
+      ) : null}
       {expired ? (
         <div className="notes">
-          <div className="note note--info" role="status" ref={expiredNoteRef} tabIndex={-1}>
+          {/* Fokusziel, keine Live-Region: beides zusammen würde den Hinweis doppelt ansagen. */}
+          <div
+            className="note note--info"
+            role="group"
+            aria-labelledby="expired-note-title"
+            ref={expiredNoteRef}
+            tabIndex={-1}
+          >
             <NoteIcon />
             <div>
-              <b>Bitte neu anmelden.</b>
+              <b id="expired-note-title">Bitte neu anmelden.</b>
               <span>Eine Anmeldung gilt aus Sicherheitsgründen höchstens 24 Stunden.</span>
             </div>
           </div>
@@ -924,6 +916,7 @@ export function App({ api = defaultApi }: AppProps) {
                   key={person.user_id}
                   person={person}
                   selected={person.user_id === selectedId}
+                  signedIn={active !== null && person.user_id === active.session.user.user_id}
                   onPick={() => dispatch({ type: 'select', id: person.user_id })}
                 />
               ))}
@@ -1038,6 +1031,75 @@ export function App({ api = defaultApi }: AppProps) {
           )}
         </section>
       </main>
+      {active !== null ? (
+        <NavBar
+          current="person"
+          person={personOf(active.session)}
+          onSwitchPerson={() => undefined}
+          onShowOrders={() => dispatch({ type: 'back_to_shell' })}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function personOf(session: SessionInfo): NavPerson {
+  return {
+    name: session.user.display_name,
+    sinceLabel: formatClock(session.signed_in_at, session.timezone),
+  };
+}
+
+// Hinweis auf dem Personenwechsel (Prototyp annahme-anmelden, Zustand „wechsel"): wer angemeldet ist,
+// was eine neue Anmeldung bewirkt, und Abmelden ohne neue Anmeldung.
+function SwitchNotes({
+  active,
+  noteRef,
+  onLogout,
+}: {
+  readonly active: ActiveSession;
+  readonly noteRef: React.RefObject<HTMLDivElement | null>;
+  readonly onLogout: () => void;
+}) {
+  const { name, sinceLabel } = personOf(active.session);
+  return (
+    <div className="notes">
+      {active.logoutError ? (
+        <div className="note note--error" role="alert">
+          <NoteIcon />
+          <div>
+            <b>Abmelden hat nicht geklappt.</b>
+            <span>{`${name} ist noch angemeldet. Bitte erneut versuchen.`}</span>
+          </div>
+        </div>
+      ) : null}
+      {/* Fokusziel, keine Live-Region: beides zusammen würde den Hinweis doppelt ansagen. */}
+      <div
+        className="note note--info"
+        role="group"
+        aria-labelledby="switch-note-title"
+        ref={noteRef}
+        tabIndex={-1}
+      >
+        <UserIcon />
+        <div>
+          <b id="switch-note-title">{`${name} ist angemeldet seit ${sinceLabel}.`}</b>
+          <span>{`Wer sich jetzt anmeldet, übernimmt das Tablet; ${name} wird abgemeldet.`}</span>
+        </div>
+        <div className="note__acts">
+          <button
+            type="button"
+            className="btn"
+            aria-busy={active.loggingOut}
+            // aria-disabled statt disabled: der Fokus bleibt auf dem Knopf, auch wenn das Abmelden
+            // scheitert; doppelte Anfragen verhindert zusätzlich die App.
+            aria-disabled={active.loggingOut ? true : undefined}
+            onClick={active.loggingOut ? undefined : onLogout}
+          >
+            {`${name} abmelden`}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

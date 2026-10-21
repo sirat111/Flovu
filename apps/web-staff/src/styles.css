@@ -23,18 +23,43 @@
   fill: var(--brand-teal-dark);
 }
 
-/* Kopf wie .top im Prototyp (annahme-uebersicht/screen.css), damit Wortmarke und Leerzustand-Karte
-   (.empty, Rand --space-6) buendig stehen. */
+/* Kopf wie .top im Prototyp (annahme-uebersicht/screen.css), .appbar auf den Anmeldeseiten:
+   Wortmarke, Restaurant · Geschäftstag · Uhrzeit, rechts „Neue Bestellung". Ränder buendig mit der
+   Leerzustand-Karte (.empty, --space-6). */
+.top,
 .appbar {
   display: flex;
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-6);
 }
+.top__meta {
+  min-width: 0;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.top__meta b {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.top__right {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
 
 @media (max-width: 1100px) {
+  .top,
   .appbar {
+    flex-wrap: wrap;
     padding: var(--space-4) var(--space-5);
+  }
+  .top__right {
+    margin-left: 0;
+    width: 100%;
+    flex-wrap: wrap;
   }
   .empty {
     margin-left: var(--space-5);
@@ -42,23 +67,30 @@
   }
 }
 
-/* Angemeldete Person im Kopf: Name und „seit", der Abmelden-Knopf rechts (wie prototyp nav, hier im
-   Kopf statt in der Leiste, AP-064). */
-.appbar__who {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+/* Ziel, das noch nicht gebaut ist: „Bald" als kleiner Text neben der Beschriftung, nicht nur als
+   Farbe. Gedämpft wie Nebentext, damit der Knopf nicht wie eine fertige Haupt-Aktion wirkt. */
+.soon__mark {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-2);
+}
+/* Auf dem orangen Aufmerksamkeits-Knopf (Jetzt-Leiste) muss die Marke die Knopf-Schriftfarbe
+   erben, sonst fällt der Kontrast unter 4,5:1 (WCAG 1.4.3). */
+.btn--attention .soon__mark {
+  color: var(--color-on-attention);
+}
+.nav .soon {
+  gap: var(--space-1);
+}
+
+/* Fuß unter den Spalten (Prototyp .foot / .foot__all): Verweis auf „Heute". */
+.foot {
   color: var(--color-ink-2);
   font-size: var(--text-sm);
 }
-.appbar__who b {
-  color: var(--color-ink);
-  font-weight: var(--weight-semibold);
-  overflow-wrap: anywhere;
-}
-.appbar__out {
-  margin-left: auto;
+.foot__all {
+  white-space: normal;
+  text-align: left;
 }
 
 /* Aktionsknöpfe der Hinweis-Flächen (start_error, storage_unavailable, confirm_code, entering-Fehler),
@@ -87,6 +119,83 @@
   display: grid;
   gap: var(--space-4);
   max-width: 420px;
+}
+
+/* Übersicht: Hinweise und Spalten untereinander, Ränder wie Kopf und .lanes im Prototyp. Die Bausteine
+   .notes/.lane/.row kommen aus bausteine.css; .notes bringt eigene Ränder mit, die hier entfallen. */
+.overview {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  padding: 0 var(--space-6) var(--space-6);
+}
+.overview .notes {
+  padding: 0;
+}
+.overview__content {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+/* Leiste über den Spalten: „Neu laden" rechts. */
+.overview__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.overview__reload {
+  margin-left: auto;
+}
+/* Stand als Wort im Blatt, Farbe nur zusätzlich (Prototyp, .st). */
+.st {
+  font-weight: var(--weight-semibold);
+}
+.st small {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--color-ink-2);
+}
+/* Detail-Blatt: Fehler- und Hinweisflächen im Blatt; „Schließen" mit vollem Tippziel. */
+.sheet__close {
+  flex: none;
+}
+.sheet__hint {
+  color: var(--color-ink-2);
+}
+.sheet__state h3 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  margin-bottom: var(--space-2);
+}
+.sheet__state p {
+  color: var(--color-ink-2);
+}
+.sheet .who p {
+  overflow-wrap: anywhere;
+}
+/* Zwei Spalten nach Bestellart statt drei (die Quittieren-Spalte des Prototyps fehlt noch). */
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+/* Laden und Fehler: ruhige Karte wie .empty, aber ohne eigene Ränder (die setzt .overview). */
+.overview__state {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  padding: var(--space-7) var(--space-6);
+  max-width: 720px;
+}
+.overview__state h2 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  margin-bottom: var(--space-2);
+}
+.overview__state p {
+  color: var(--color-ink-2);
 }
 
 /* Anmelden: links Personen, rechts PIN (wie prototyp screen.css). Schmal: erst Person, dann PIN. */
@@ -148,10 +257,52 @@
   }
 }
 
+@media (max-width: 1100px) {
+  .overview {
+    padding: 0 var(--space-5) var(--space-5);
+  }
+}
+
 @media (max-width: 640px) {
+  .top,
   .appbar {
     padding-left: var(--space-3);
     padding-right: var(--space-3);
+  }
+  /* Neue Bestellung schmal: drei gleich breite Knöpfe über die ganze Breite, ohne Symbol. */
+  .seg--new {
+    width: 100%;
+  }
+  .seg--new .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: normal;
+    padding: 0 6px;
+  }
+  .seg--new .btn .icon {
+    display: none;
+  }
+  .overview {
+    padding: 0 var(--space-3) var(--space-3);
+  }
+  .lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .overview__state {
+    padding: var(--space-5) var(--space-4);
+  }
+  .note {
+    flex-wrap: wrap;
+  }
+  /* Schmal ist das Blatt Vollbild, damit nichts seitlich herausragt. */
+  .sheet {
+    left: 0;
+    width: 100%;
+    padding: var(--space-4) var(--space-3);
+  }
+  .overview__reload {
+    margin-left: 0;
+    width: 100%;
   }
   .empty {
     margin-left: var(--space-3);
@@ -160,5 +311,111 @@
   .signin {
     padding-left: var(--space-3);
     padding-right: var(--space-3);
+  }
+}
+
+/* Jetzt-Leiste in der Übersicht: Ränder kommen von .overview, nicht vom Baustein. */
+.overview .now {
+  margin: 0;
+}
+
+/* Wellen-Stufen im Blatt: die Welle liegt über der Liste; die Liste ist ein eigenes <ol>, damit sie
+   nur Listeneinträge enthält. */
+.stages {
+  display: block;
+}
+.stages__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+/* Kasse-Hinweis und Grund-Blatt (Prototyp annahme-uebersicht/screen.css). */
+.sheet__pay {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.cancel__what {
+  color: var(--color-ink-2);
+}
+.cancel__what b {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+.cancel {
+  display: grid;
+  gap: var(--space-3);
+}
+/* Lange Gründe brechen im schmalen Blatt um, statt es zu sprengen. */
+.cancel .chips .btn {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+}
+
+/* Rückfrage vor dem Beenden: eigene Ebene über Blatt und Schleier, mittig, schmal genug für 360 px. */
+.scrim--confirm {
+  z-index: 24;
+}
+.confirm {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 25;
+  width: min(440px, calc(100vw - 2 * var(--space-3)));
+  max-height: calc(100dvh - 2 * var(--space-3));
+  overflow-y: auto;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float); /* taste-skill-ignore: echtes Overlay */
+}
+.confirm h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+.confirm__error {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  color: var(--color-error);
+  font-size: var(--text-sm);
+}
+.confirm__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.confirm__acts .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
+}
+
+@media (max-width: 640px) {
+  .now {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--space-3) var(--space-4);
+  }
+  .now__actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+  .now__actions .btn {
+    flex: 1;
+    white-space: normal;
+  }
+  .now__time {
+    font-size: var(--text-xl);
+  }
+  .confirm__acts .btn {
+    flex: 1 1 100%;
   }
 }

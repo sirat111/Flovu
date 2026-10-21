@@ -126,15 +126,31 @@ test.describe('Annahme · Anmelden', () => {
 
     await enterPin(page, happy.pin);
     await expect(page.getByRole('button', { name: /Abmelden/i })).toBeVisible();
-    await expect(page.getByRole('banner')).toContainText(happy.displayName);
+    // Die angemeldete Person steht in der Navigationsleiste, nicht im Kopf (Prototyp annahme-uebersicht).
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Ansichten' })
+        .getByRole('button', { name: new RegExp(happy.displayName.replace(/[()]/g, '\\$&')) }),
+    ).toBeVisible();
     await expectNoAxeViolations(page); // angemeldete Hülle
 
     // Neuladen: die Anmeldung übersteht es (dauerhaftes Cookie, ADR 0037 D3).
     await page.reload();
     await expect(page.getByRole('button', { name: /Abmelden/i })).toBeVisible();
 
-    // Abmelden führt zurück zur Personenliste.
-    await page.getByRole('button', { name: /Abmelden/i }).click();
+    // Die Person in der Leiste öffnet den Personenwechsel: Hinweis, Leiste, Weg zurück ohne Abmelden.
+    const nav = page.getByRole('navigation', { name: 'Ansichten' });
+    await nav.getByRole('button', { name: /Person wechseln oder abmelden/ }).click();
+    await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
+    await expect(page.getByText(/ist angemeldet seit/)).toBeVisible();
+    await expectNoAxeViolations(page); // Personenwechsel
+    await nav.getByRole('link', { name: 'Bestellungen' }).click();
+    await expect(page.getByRole('heading', { name: 'Offene Bestellungen' })).toBeAttached();
+
+    // Abmelden geht über den Personenwechsel und führt zur Personenliste ohne Leiste.
+    await nav.getByRole('button', { name: /Person wechseln oder abmelden/ }).click();
+    await page.getByRole('button', { name: `${happy.displayName} abmelden` }).click();
+    await expect(page.getByRole('navigation', { name: 'Ansichten' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
   });
 

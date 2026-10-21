@@ -203,6 +203,10 @@ interface DemoOrder {
   readonly then: FollowUp;
   // Der eine Eingang gilt fuer alle Kanaele; die KI-Bestellung ist nur `channel='voice'`. Standard manual.
   readonly channel?: Channel;
+  // Nach dem konsistenten Anlegen die Lieferadresse entfernen: so entsteht ein unvollstaendig
+  // gespeicherter Beleg (kommt im Betrieb nicht vor), damit die Uebersicht „Bitte ansehen" ohne
+  // Personendaten zeigt. Nur fuer Lieferungen sinnvoll.
+  readonly breakDeliveryAddress?: boolean;
 }
 
 function demoOrders(menu: SeededMenu): readonly DemoOrder[] {
@@ -310,6 +314,29 @@ function demoOrders(menu: SeededMenu): readonly DemoOrder[] {
       },
     },
     {
+      // Unvollstaendig gespeichert: eine Lieferung, deren Adresse fehlt. Steht nicht in der Spalte,
+      // sondern als „Bitte ansehen" ohne Personendaten (Decision D in order-reads).
+      then: 'none',
+      breakDeliveryAddress: true,
+      draft: {
+        order_type: 'delivery',
+        contact_name: 'Lieferung Unvollständig (erfunden)',
+        contact_phone: '+49 30 23125 107',
+        delivery_address: {
+          street: 'Musterweg (erfunden)',
+          house_number: '3',
+          postal_code: POSTAL_CODE,
+        },
+        items: [
+          {
+            item_id: menu.margherita.itemId,
+            variant_id: variantOf(menu.margherita, 1),
+            quantity: 2,
+          },
+        ],
+      },
+    },
+    {
       // „Nie abgeholt" — Schwund, eigenes Ende mit Pflichtgrund (K3, getrennt vom Storno).
       then: 'ended_unpaid',
       draft: {
@@ -338,6 +365,17 @@ async function placeOrder(
     ),
   );
   if (!created.ok) throw new Error(`Testdaten: Bestellung nicht angelegt (${created.error})`);
+  if (order.breakDeliveryAddress === true) {
+    // Adresse nachtraeglich entfernen (fluvo_app darf diese Spalten aendern) — so entsteht der
+    // unvollstaendige Beleg, den die Uebersicht markiert.
+    await withTenant(tenantId, (tx) =>
+      tx.execute(
+        sql`update order_customer_details
+               set delivery_street = null, delivery_house_number = null
+             where order_id = ${created.order_id}`,
+      ),
+    );
+  }
   const then = order.then;
   if (then === 'none') return;
 
