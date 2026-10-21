@@ -61,6 +61,10 @@ const CreateOrderBaseShape = {
   contact_name: z.string().min(1).max(MAX_CONTACT_NAME_LENGTH).optional(),
   contact_phone: z.string().min(1).max(MAX_CONTACT_PHONE_LENGTH).optional(),
   note: z.string().min(1).max(MAX_NOTE_LENGTH).optional(),
+  // Tatsache der Eingangsschicht (die manuelle Annahme hat die Bestellung gesehen), nie aus `channel`
+  // abgeleitet. Fehlt sie, ist die Bestellung nicht quittiert. Optional statt `.default(false)`, damit
+  // das Feld im Eingabetyp nicht Pflicht wird.
+  acknowledged: z.boolean().optional(),
 } as const;
 
 // `.strict()` lehnt bei Abholen/Mitnehmen ein mitgeschicktes `delivery_address` ab.

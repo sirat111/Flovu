@@ -122,6 +122,8 @@ const COLUMN_UPDATE: Record<
       'total_cents',
       'delivery_fee_cents',
       'delivery_zone_id',
+      // Merkmal Quittieren (ADR 0010): ein Ja/Nein am Kopf, kein Zustand und kein Beleg.
+      'acknowledged',
     ],
     notUpdatable: [
       'order_number',

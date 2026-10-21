@@ -82,6 +82,35 @@ describe('orders projection columns are updatable at runtime, beleg columns are 
     ).rejects.toMatchObject({ code: '42501' });
   });
 
+  // Quittieren ist ein Merkmal am Kopf (ADR 0010): fluvo_app darf genau diese Spalte setzen.
+  it('allows UPDATE of acknowledged (acknowledgement flag)', async () => {
+    await runAsTenant(app, tenant.id, () =>
+      app.query(`update orders set acknowledged = true where id = $1`, [orderId]),
+    );
+    const res = await runAsTenant(migrator, tenant.id, () =>
+      migrator.query<{ acknowledged: boolean }>(`select acknowledged from orders where id = $1`, [
+        orderId,
+      ]),
+    );
+    expect(res.rows[0]?.acknowledged).toBe(true);
+  });
+
+  it('denies UPDATE of channel (SQLSTATE 42501)', async () => {
+    await expect(
+      runAsTenant(app, tenant.id, () =>
+        app.query(`update orders set channel = 'voice' where id = $1`, [orderId]),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('denies UPDATE of created_at (SQLSTATE 42501)', async () => {
+    await expect(
+      runAsTenant(app, tenant.id, () =>
+        app.query(`update orders set created_at = now() where id = $1`, [orderId]),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
   it('denies DELETE on orders (SQLSTATE 42501)', async () => {
     await expect(
       runAsTenant(app, tenant.id, () => app.query(`delete from orders where id = $1`, [orderId])),

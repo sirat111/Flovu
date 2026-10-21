@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { CreateOrderResultSchema } from '@fluvo/schemas';
 import { buildApp } from '../src/app.js';
 import {
   connectMigrator,
@@ -148,6 +149,73 @@ describe('POST /orders — createOrder behind the session', () => {
         expect(res.statusCode).toBe(400);
       }
       // Kein einziger dieser Versuche hat eine Bestellung angelegt.
+      expect(await countOrders(migrator, session.tenantId)).toBe(before);
+    } finally {
+      await app.close();
+    }
+  });
+
+  // Die manuelle Annahme legt direkt quittiert an: wer die Bestellung eintippt, hat sie gesehen. Das
+  // Merkmal setzt der Server, ohne dass es ein `order.acknowledged` braucht.
+  it('a manual order is created acknowledged, without a separate order.acknowledged event', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const { itemId, variantId } = await itemFor(session.tenantId);
+    const app = buildApp();
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders',
+        headers: { cookie: session.cookie },
+        payload: {
+          order_type: 'takeaway',
+          idempotency_key: `api-${randomUUID()}`,
+          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
+          contact_name: 'Testkunde (erfunden)',
+        },
+      });
+      expect(res.statusCode).toBe(201);
+      const json = CreateOrderResultSchema.parse(res.json());
+      if (!json.ok) throw new Error(`createOrder failed: ${json.error}`);
+      const stored = await runAsTenant(migrator, session.tenantId, async () => {
+        const head = await migrator.query<{ acknowledged: boolean }>(
+          `select acknowledged from orders where id = $1`,
+          [json.order_id],
+        );
+        const events = await migrator.query<{ type: string }>(
+          `select type from order_events where order_id = $1 order by seq`,
+          [json.order_id],
+        );
+        return { acknowledged: head.rows[0]?.acknowledged, types: events.rows.map((e) => e.type) };
+      });
+      expect(stored).toEqual({ acknowledged: true, types: ['order.created'] });
+    } finally {
+      await app.close();
+    }
+  });
+
+  // Das Merkmal ist eine Tatsache der Eingangsschicht, kein Client-Wunsch: ein `acknowledged` im Body
+  // ist ein Fremdfeld (400), in beide Richtungen, und legt nichts an.
+  it('a body carrying acknowledged (true or false) is rejected with 400 and creates no order', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const { itemId, variantId } = await itemFor(session.tenantId);
+    const app = buildApp();
+    try {
+      const before = await countOrders(migrator, session.tenantId);
+      for (const acknowledged of [true, false]) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/orders',
+          headers: { cookie: session.cookie },
+          payload: {
+            order_type: 'takeaway',
+            idempotency_key: `api-${randomUUID()}`,
+            items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
+            contact_name: 'Testkunde (erfunden)',
+            acknowledged,
+          },
+        });
+        expect(res.statusCode).toBe(400);
+      }
       expect(await countOrders(migrator, session.tenantId)).toBe(before);
     } finally {
       await app.close();

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AcknowledgeOrderInputSchema } from '../acknowledge-order.js';
 import {
   AdvanceToDeliveredSchema,
   AdvanceToEndedUnpaidSchema,
@@ -113,7 +114,8 @@ export type SignInBody = z.infer<typeof SignInBodySchema>;
 
 // POST /orders ist die manuelle Annahme: der Server setzt `channel='manual'` selbst, ein mitgeschicktes
 // `channel` ist ein Fremdfeld. Der Voice-Kanal ruft `createOrder` ueber seinen eigenen Adapter.
-const CREATE_ORDER_OMIT = { actor: true, channel: true } as const;
+// `acknowledged` setzt ebenfalls der Server: sonst koennte ein Client an der Quittierung vorbei anlegen.
+const CREATE_ORDER_OMIT = { actor: true, channel: true, acknowledged: true } as const;
 export const CreateOrderBodySchema = z.discriminatedUnion('order_type', [
   CreateOrderPickupInputSchema.omit(CREATE_ORDER_OMIT).strict(),
   CreateOrderTakeawayInputSchema.omit(CREATE_ORDER_OMIT).strict(),
@@ -129,6 +131,14 @@ export const AdvanceOrderBodySchema = z.discriminatedUnion('to', [
   AdvanceToEndedUnpaidSchema.omit(ADVANCE_ORDER_OMIT).strict(),
 ]);
 export type AdvanceOrderBody = z.infer<typeof AdvanceOrderBodySchema>;
+
+// POST /orders/:id/acknowledge → acknowledgeOrder (order_id im Pfad; ohne role/actor).
+export const AcknowledgeOrderBodySchema = AcknowledgeOrderInputSchema.omit({
+  order_id: true,
+  role: true,
+  actor: true,
+}).strict();
+export type AcknowledgeOrderBody = z.infer<typeof AcknowledgeOrderBodySchema>;
 
 // POST /orders/:id/cancel → cancelOrder (order_id im Pfad; ohne role/actor).
 export const CancelOrderBodySchema = CancelOrderInputSchema.omit({

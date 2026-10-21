@@ -365,6 +365,64 @@ describe('apps/api request logger (no PII)', () => {
     }
   });
 
+  // Der Quittier-Befehl loggt Methode, Routen-MUSTER und Status, aber nie die Bestell-ID im Pfad, das
+  // Sitzungs-Token oder Personendaten der quittierten Bestellung (Regel 8).
+  it('loggt das Quittieren ohne Personendaten, Token und ohne Bestell-ID im Pfad', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const tree = await seedMenuTree(migrator, session.tenantId);
+    const { itemId, variantId } = await seedOrderableItem(
+      migrator,
+      session.tenantId,
+      tree.categoryId,
+    );
+    const deps = fixedDeps(FIXED_NOW);
+    const created = await withTenant<CreateOrderResult>(session.tenantId, (tx) =>
+      createOrder(
+        tx,
+        {
+          order_type: 'pickup',
+          channel: 'voice',
+          actor: 'voice',
+          idempotency_key: `log-ack-${randomUUID()}`,
+          contact_name: NAME,
+          contact_phone: PHONE,
+          items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
+        },
+        deps,
+      ),
+    );
+    if (!created.ok) throw new Error(`setup order failed: ${created.error}`);
+
+    const lines: string[] = [];
+    const app = buildApp({ deps, log: collectingLog(lines) });
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${created.order_id}/acknowledge`,
+        headers: { cookie: session.cookie },
+        payload: {},
+      });
+      expect(res.statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+
+    const log = withoutTime(lines);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(log).toContain('/api/orders/:id/acknowledge');
+    expect(log).toContain('200');
+    for (const forbidden of [
+      created.order_id,
+      session.sessionToken,
+      'fluvo_session',
+      session.userId,
+      NAME,
+      PHONE,
+    ]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
   // Decision D: ein inkonsistenter Beleg kippt die Liste nicht; er wird personenfrei protokolliert
   // (nur Bestell-ID + Problemart), nie mit Name/Adresse. Die intakten Bestellungen bleiben vollständig.
   it('loggt einen inkonsistenten Beleg ohne Personendaten (nur ID und Problemart)', async () => {
