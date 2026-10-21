@@ -1,14 +1,14 @@
 # AP-066 · Übersicht (Oberfläche): Spalten, Erledigt heute, Detail, Kopf
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-10-21
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (Epic AP-060, je Scheibe nach Planfreigabe); Bau erst nach Freigabe des Plans
-- **Phase:** Sichern
+- **Phase:** —
 - **Rang:** 2.7 — Notwendigkeit: erste Seite der Annahme mit echten Bestelldaten; ohne sie bleibt die Anmeldung eine leere Hülle, und die Live-Meldung (AP-067) hat keinen Ort
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-10-21 · **Fertig am:** —
+- **In Arbeit seit:** 2026-10-21 · **Fertig am:** 2026-10-21 (PR #11 auf `main`, Merge auf Sirats Ansage)
 
 ## Ziel
 
