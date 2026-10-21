@@ -6,7 +6,7 @@
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Epic AP-060 (Ansage 2026-10-19), Bau nach Planfreigabe
 - **Phase:** —
-- **Rang:** 2.9 — Nutzen: die Annahme findet jede Bestellung des Tages, auch erledigte („Wo bleibt meine Bestellung?“); ersetzt den Umschalter „Erledigt heute“ aus AP-066
+- **Rang:** 2.10 — Nutzen: die Annahme findet jede Bestellung des Tages, auch erledigte („Wo bleibt meine Bestellung?“); ersetzt den Umschalter „Erledigt heute“ aus AP-066
 - **Epic:** AP-060
 - **In Arbeit seit:** — · **Fertig am:** —
 

@@ -526,3 +526,13 @@ Q68 ist aus AP-068 (Quittieren, 2026-10-21) entstanden — ein Prüf-Befund des 
 **Beide Wege offen halten:** Projektionsspalten weiter nur über Kern-Befehle schreiben, die Ereignis und Kopf in einer Transaktion ändern; keine neue Spalte, die ohne Ereignis gesetzt wird. Ein Trigger kann später per neuer Migration additiv dazukommen.
 **Herkunft:** AP-068 (Phase 4, `compliance-guard` „Wichtig 2“); betrifft ADR 0021/0022 (Spalten-Grants).
 **Wer:** Sirat / `architect` + `database-reviewer`, vor dem Produktivbetrieb; einfachste Form: ein ADR-Nachtrag zu 0021.
+
+---
+
+Q69 ist bei der Vorführung von AP-068 (2026-10-21) entstanden — eine Produktfrage von Sirat, keine Entscheidung.
+
+### Q69 · Bestellnummern: fortlaufend je Restaurant oder täglich ab 1?
+**Warum wichtig:** Heute vergibt `order_counters` je Restaurant **eine** fortlaufende Nummer, die nie zurückgesetzt wird (`packages/core/src/create-order.ts`, `nextOrderNumber`); nach einem Jahr Betrieb sind die Nummern vier- bis fünfstellig. Restaurants kennen eher „die 12 von heute“. Gleichzeitig vergebene Bestellungen (KI + Hand) bekommen sicher verschiedene Nummern (Zeilensperre auf dem Zähler, Unique `(tenant_id, order_number)`, Nebenläufigkeitstest). Das Konzept legt nur „je Restaurant eindeutig“ fest (K5, DB 1.2), nichts zu „je Tag“. **Zu klären:** Soll täglich (je Geschäftstag `business_date`) ab 1 gezählt werden? Dann: Zähler je (Restaurant, Geschäftstag), Eindeutigkeit auf (Restaurant, Geschäftstag, Nummer), Übersicht/Heute-Seite/Bon zeigen bei Rückfragen zu gestern das Datum mit; Vorbestellungen zählen zum Geschäftstag ihrer Fälligkeit. Nachvollziehbarkeit für Prüfer bleibt in beiden Fällen über die UUID und das Ereignis-Protokoll.
+**Beide Wege offen halten:** Die angezeigte Nummer nirgends als technischen Schlüssel verwenden (heute schon so: `orders.id` ist der Schlüssel, `?order=<uuid>`); keine Abhängigkeit darauf, dass Nummern global fortlaufend sind.
+**Herkunft:** Sirat bei der Vorführung von AP-068, 2026-10-21.
+**Wer:** Sirat (Produktentscheidung), gern nach Rücksprache mit dem Piloten („Wie nennt ihr heute eure Bestellungen?“); Umsetzung als kleine Scheibe vor der Pilot-Vorführung, weil die Nummer auf jedem Bon und in jedem Gespräch vorkommt.

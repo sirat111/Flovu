@@ -45,6 +45,10 @@ Analog zu ADR 0021 (Status ist eine veränderliche Projektion, die Wahrheit lieg
 - **K5-Nachtrag** (doc-updater, Phase 6): `orders`-Kopf trägt die erweiterte änderbare Spaltenliste; Adresse/Notiz als per-Laufzeitrolle setzbare Klasse-a-Felder.
 - **Grenzen bleiben:** `order_events`/Kassendaten nur anfügen (Regel 7); keine Personendaten in Payload/Logs (Regel 8); Zugriff nur über `withTenant` (Regel 6); Änderung nach Zahlung bleibt abgelehnt → Q3.
 
+## Nachtrag 2026-10-21 (AP-068)
+
+Die spaltenbeschränkte Grant-Liste auf `orders` aus Punkt 2 ist um **`UPDATE (acknowledged)`** erweitert (Migration `0016_order_acknowledged_grant.sql`, [AP-068](../arbeitspakete/AP-068-quittieren.md)). Grund: Quittieren setzt das Merkmal `orders.acknowledged` (ADR [0010](0010-bon-nach-quittierung-hier-essen-raus-nie-abgeholt.md), Nachtrag 2026-10-21). Keine neue Spalte, kein pauschales `GRANT UPDATE ON orders`. Der Grant-Matrix-Test (`packages/db/test/grants-matrix.db.test.ts`) ist erweitert: `fluvo_app` darf `acknowledged` schreiben, die Belegspalten aus Punkt 3 und `order_events` bleiben gesperrt. Ein DB-seitiger Schutz gegen `true → false` fehlt bewusst noch (Q68 in `docs/open-questions.md`). Entscheidung im Übrigen unberührt.
+
 ## Wann neu bewerten
 
 wenn die Grant-Liste auf `orders` so wächst, dass sie unübersichtlich wird (Zeichen für eine gröbere Schnittform) · wenn die Steuerberaterin zu Q3 eine Vorgabe macht, die Änderung/Teilstorno nach Zahlung betrifft.

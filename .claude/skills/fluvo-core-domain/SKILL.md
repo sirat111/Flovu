@@ -119,6 +119,16 @@ Eine **Änderung ist kein Zustandsübergang:** die Bestellung bleibt `received`,
 - **Positionsnotiz:** Eine Bestellposition trägt optional `note` (1–140 Zeichen, getrimmt; leer/nur Leerzeichen abgelehnt). Die Notiz liegt in der Klasse-a-Tabelle `order_item_notes` je `(tenant_id, order_id, revision, position_no)` mit FK auf die Position (`fluvo_app` nur SELECT/INSERT, Löschung nur über den Betreiber-Pfad wie `order_customer_details`, ADR 0016) — **nie** im Event-Log; dort steht nur die Zahl `positions_with_note`, nie der Text ([FEST 8]). `amendOrder` mit `items` ersetzt die ganze Positionsliste **inkl. Notizen** (eine Oberfläche muss bestehende Notizen mitschicken, sonst entfallen sie); beim reinen Bestellartwechsel wird die Notiz in die neue Fassung kopiert.
 - **Artikelsuche:** `findMenuItemSuggestions` liest die aktiven Artikel der eigenen Karte (über RLS) und filtert im Code — Nummern-Präfix zuerst, dann Namen am Wortanfang, tolerant gegen Groß/klein und ß/ss; schlägt nur vor, wählt nie aus, leere Liste ohne Treffer. Normalisierung über **eine** Funktion `normalizeSearchText` in `@fluvo/schemas` (auch von der Straßensuche genutzt). `menu_items.item_number` ist optional (Text ≤ 16, eindeutig je Tenant ohne Groß/klein; Dublette → `item_number_taken`).
 
+### AP-068: Merkmale statt Zustände — `acknowledgeOrder` (`packages/core`)
+
+Nicht jeder Schritt ist ein Zustand. Was neben dem Status gilt (quittiert, später „unquittiert gedruckt", Zahlung erfasst, Test), ist ein **Merkmal**: eigene Spalte, eigenes Ereignis, **kein** `canTransition`, Status bleibt (ADR 0015 Punkt 2, ADR 0010 Nachtrag 2026-10-21). Beispiel `orders.acknowledged`:
+
+- **Unabhängige Ja/Nein-Merkmale statt einer mehrwertigen Union.** „Unquittiert gedruckt" wird ein eigenes Merkmal mit eigenem Ereignis, kein dritter Wert von `acknowledged` — sonst wäre eine nachträgliche Quittierung nach dem Notdruck nicht mehr darstellbar.
+- **Idempotenz-Reihenfolge:** unter `SELECT … FOR UPDATE` zuerst das **Merkmal** prüfen (schon `true` → `{ changed: false }`, kein Ereignis — auch wenn die Bestellung inzwischen beendet ist), **erst danach** die Offen-Prüfung über `OPEN_STATES` (unquittiert + beendet → `not_open`). Umgekehrt würde ein Doppeltipp auf eine inzwischen beendete Bestellung zum Fehler.
+- **Schreibweg:** bedingtes `UPDATE orders SET acknowledged = true WHERE acknowledged = false` mit Treffer-Prüfung + genau **ein** `order.acknowledged` (Payload leer, actor = Mitarbeiter-ID) in derselben Transaktion; `already_recorded` trotz Änderung → laut werfen. Spalten-Grant einzeln erweitert (Migration 0016, ADR 0022 Nachtrag). Kein `acknowledged_at` — der Zeitpunkt steht in `order_events.occurred_at`.
+- **Kanalblind:** Der Befehl liest `channel` nie. Dass Hand-Bestellungen quittiert sind, entscheidet die **Eingangsschicht**: die manuelle Route übergibt `acknowledged: true` an `createOrder` (das Feld kommt nicht aus dem HTTP-Body und darf später auch nicht aus den Function-Call-Argumenten der KI kommen), `order.created` trägt das Merkmal.
+- **Rückwärts-Schutz** (`true → false`) heute nur im Kern, nicht in der DB → Q68.
+
 ## createOrder
 
 Ein Befehl für alle Kanäle. Eingabe enthält `channel` nur als Information fürs Event — die Logik verzweigt nicht danach. Die Logik verzweigt nur an `order_type` und den Tenant-Einstellungen (Regel 3).
