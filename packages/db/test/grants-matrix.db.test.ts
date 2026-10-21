@@ -154,6 +154,8 @@ const COLUMN_UPDATE: Record<
       'line_total_cents',
       'revision',
       'item_name_snapshot',
+      // Eingefrorene Artikelnummer: wie die uebrigen Positionsspalten nur SELECT/INSERT, nie UPDATE.
+      'item_number_snapshot',
     ],
   },
   // cash-data-append-only.db.test.ts

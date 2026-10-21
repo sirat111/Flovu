@@ -1,0 +1,1 @@
+ALTER TABLE "order_items" ADD COLUMN "item_number_snapshot" text;

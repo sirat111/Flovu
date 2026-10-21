@@ -3,6 +3,7 @@ import {
   bigint,
   check,
   foreignKey,
+  index,
   jsonb,
   pgTable,
   text,
@@ -36,6 +37,13 @@ export const orderEvents = pgTable(
     uniqueIndex('order_events_tenant_order_seq_uq')
       .on(t.tenantId, t.orderId, t.seq)
       .where(sql`order_id is not null`),
+    // Treibt die „erledigt heute"-Abfrage ereignisgetrieben: Endereignisse eines Tenants nach Zeit,
+    // ohne alle terminalen Bestellungen zu scannen. Partiell auf die vier Endereignis-Typen.
+    index('order_events_tenant_end_occurred_idx')
+      .on(t.tenantId, t.occurredAt)
+      .where(
+        sql`type in ('order.delivered', 'order.handed_over', 'order.ended_unpaid', 'order.cancelled')`,
+      ),
     // Macht doppelte und nachgereichte Offline-Aktionen wirkungslos.
     uniqueIndex('order_events_tenant_idempotency_uq')
       .on(t.tenantId, t.idempotencyKey)

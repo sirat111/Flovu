@@ -1,0 +1,1 @@
+CREATE INDEX "order_events_tenant_end_occurred_idx" ON "order_events" USING btree ("tenant_id","occurred_at") WHERE type in ('order.delivered', 'order.handed_over', 'order.ended_unpaid', 'order.cancelled');
