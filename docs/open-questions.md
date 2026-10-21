@@ -472,8 +472,9 @@ Q63 ist aus AP-061 (App-Gerüst der Annahme-App, 2026-10-19) entstanden — ein 
 **Beide Wege offen halten:** Den Update-Weg (automatisch im Hintergrund vs. sichtbarer Hinweis mit manuellem Neuladen) als bewusste Entscheidung treffen; der Service Worker aus AP-061 bedient vorerst nur die App-Hülle und ist nicht fest auf eine Übernahme-Strategie verdrahtet.
 **Ergänzung 2026-10-20 (AP-062, [ADR 0035](decisions/0035-betriebsschale-auslieferung-https-csp-logger.md)):** AP-062 (Betriebsschale) hat die Übernahme-Strategie **nicht** entschieden — die Frage ist bewusst auf **AP-066** verschoben (Jarvis-Entscheidung im Rahmen der Vorab-Freigabe, umkehrbar). Der Service Worker läuft inzwischen am echten Server (Ende-zu-Ende-Test), bedient aber weiterhin nur die App-Hülle; die Übernahme-Strategie bleibt offen.
 **Ergänzung 2026-10-20 (AP-064, in der Praxis beobachtet):** Bei der Abnahme von AP-064 ist der beschriebene Effekt **tatsächlich eingetreten** — nach einem neuen Build lieferte Chrome über den Service Worker **weiter die alte App-Fassung** aus, bis hart neu geladen bzw. alle Tabs geschlossen wurden. Das unterstreicht die Dringlichkeit, die Übernahme-Strategie **vor der ersten Tablet-Vorführung** zu klären (AP-066).
-**Herkunft:** AP-061 ([ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)); in der Praxis beobachtet in AP-064.
-**Wer:** Entwicklung, zu klären mit **AP-066**.
+**Ergänzung 2026-10-21 (AP-066, erneut beobachtet):** Der Effekt trat beim Bau der Übersicht **erneut** auf — der **Service Worker** hielt die alte Fassung, und zusätzlich **merkt sich der Server die ausgelieferten Dateinamen beim Start**, sodass ein **Neubau erst nach einem Neustart des Servers** (und hartem Neuladen bzw. Schließen aller Tabs) ankommt. AP-066 hat die Übernahme-Strategie **nicht** entschieden; sie bleibt offen und ist mit der ersten Tablet-Vorführung zu klären.
+**Herkunft:** AP-061 ([ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)); in der Praxis beobachtet in AP-064 und erneut in AP-066.
+**Wer:** Entwicklung, zu klären vor der ersten Tablet-Vorführung.
 
 ---
 
@@ -505,3 +506,13 @@ Q66 ist aus AP-065 (Lesewege der Übersicht, 2026-10-21) entstanden — eine Lü
 **Beide Wege offen halten:** Künftige Index-Migrationen auf großen append-only Tabellen so vorbereiten, dass ein Weg mit `CREATE INDEX CONCURRENTLY` (außerhalb der Transaktion) oder ein Wartungsfenster möglich ist — **ohne** die bereits eingecheckten Migrationen zu ändern (Migrationen werden nach dem Einchecken nicht mehr angefasst, neue Migration schreiben; git.md).
 **Herkunft:** AP-065 (Phase 5, benannte Abweichung 3).
 **Wer:** Sirat / `architect`, **vor dem ersten Wachsen des echten Datenbestands** (vor Produktivbetrieb).
+
+---
+
+Q67 ist aus AP-066 (Übersicht als Oberfläche, 2026-10-21) entstanden — eine Lücke in der Anmeldung, keine Entscheidung.
+
+### Q67 · Kein Weg in der App, einen neuen Geräte-Code einzugeben
+**Warum wichtig:** Ein Tablet mit **gesperrtem oder unbekanntem Geräte-Code** zeigt in der App nur die Hinweisfläche „Dieses Tablet ist nicht als Annahme-Gerät eingerichtet" (L25) — es gibt aber **keinen Weg, einen neuen Code einzugeben**. Ein neuer Code kommt heute nur über den **`#token`-Link** (Geräte-Einrichtung) oder durch **Löschen des App-Speichers** an; für eine Aushilfe am Tablet ist beides nicht bedienbar. **Zu klären:** Gehört ein Knopf **„Neuen Code eingeben"** auf die Hinweisfläche (der ein Eingabefeld für den Geräte-Code öffnet), oder bleibt die Geräte-Einrichtung bewusst beim Inhaber über den Link?
+**Beide Wege offen halten:** Die Hinweisfläche so bauen, dass ein „Neuen Code eingeben"-Weg additiv ergänzt werden kann; die Geräte-Registrierung bleibt serverseitig unverändert.
+**Herkunft:** AP-066 (Rest aus AP-064); gehört zur Inhaber-Scheibe „Mitarbeiter und Geräte" (siehe Q65).
+**Wer:** Sirat (Produktentscheidung), bei der Inhaber-Scheibe „Mitarbeiter und Geräte".

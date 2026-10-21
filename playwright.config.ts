@@ -11,6 +11,10 @@ export default defineConfig({
   // Nicht von Vitest, aber auch nicht versehentlich App-Unit-Tests aufsammeln.
   testMatch: /.*\.spec\.ts$/,
   fullyParallel: false,
+  // Ein Server, eine geteilte Test-DB: die Spezifikationen setzen die DB im `beforeAll` neu auf
+  // (`pnpm seed`). Zwei Dateien parallel wuerden dieselbe DB gleichzeitig zuruecksetzen (Rennen beim
+  // Neuaufbau des Schemas). Darum genau ein Worker — die Dateien laufen nacheinander.
+  workers: 1,
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: 'list',

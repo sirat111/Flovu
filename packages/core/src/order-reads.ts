@@ -40,7 +40,8 @@ import { TENANT } from './sql-helpers.js';
 //   `incomplete`-Feld (ohne Personendaten) und wird von der Route protokolliert. Das DETAIL eines
 //   solchen Belegs bleibt 500.
 
-const LIST_LIMIT = 500;
+// Obergrenze je Liste; die Route reicht sie herein und nennt sie im Log, wenn gekuerzt wurde.
+export const ORDER_LIST_LIMIT = 500;
 
 // Grenzschutz vor der Abfrage: eine fehlerhafte ID wird gar nicht erst gereicht (kein Orakel, kein
 // ::uuid-Cast-Fehler) — sie fuehrt zum selben `not_found` wie fremd/unbekannt.
@@ -187,16 +188,14 @@ function toDoneItem(row: DoneRow): DoneOrderListItem {
   };
 }
 
-// Klassifiziert eine Trefferseite: intakte Zeilen werden zu vollen Eintraegen, inkonsistente zu
-// markierten `incomplete`-Eintraegen; `truncated`, wenn mehr als die Obergrenze gefunden wurde.
+// Klassifiziert eine (bereits begrenzte) Trefferseite: intakte Zeilen werden zu vollen Eintraegen,
+// inkonsistente zu markierten `incomplete`-Eintraegen.
 function classify<Row extends ListRow, Item>(
-  rows: readonly Row[],
-  limit: number,
+  page: readonly Row[],
+  truncated: boolean,
   problemOf: (row: Row) => OrderListProblem | null,
   toItem: (row: Row) => Item,
 ): OrdersListPage<Item> {
-  const truncated = rows.length > limit;
-  const page = truncated ? rows.slice(0, limit) : rows;
   const orders: Item[] = [];
   const incomplete: IncompleteOrderListItem[] = [];
   for (const row of page) {
@@ -223,19 +222,25 @@ export async function readTodayOrders(
   tx: Tx,
   view: 'open' | 'done',
   now: Date,
-  limit: number = LIST_LIMIT,
+  limit: number = ORDER_LIST_LIMIT,
 ): Promise<OrdersListPage<OpenOrderListItem> | OrdersListPage<DoneOrderListItem>> {
   if (view === 'open') {
-    // Decision A: ALLE offenen Tage; aeltester Geschaeftstag zuerst (Index `orders_tenant_status_idx`).
+    // Decision A: ALLE offenen Tage. Ueber der Obergrenze bleiben die NEUESTEN erhalten — eine eben
+    // angenommene Bestellung darf nie fehlen, abgeschnitten werden die aeltesten. Darum wird neueste
+    // zuerst gelesen und die behaltene Seite fuer die Ausgabe (aeltester Geschaeftstag zuerst) umgedreht.
+    // `o.id` macht die Ordnung bei gleicher Eingangszeit eindeutig. Je nach Verteilung kann der Planer
+    // `orders_tenant_status_idx` oder `orders_tenant_business_date_idx` nutzen.
     const res = await tx.execute<ListRow>(sql`
       select ${LIST_COLUMNS}
         from orders o
         left join order_customer_details d on d.order_id = o.id
        where o.status in ${[...OPEN_STATES]}
-       order by o.business_date asc, o.created_at asc
+       order by o.business_date desc, o.created_at desc, o.id desc
        limit ${limit + 1}
     `);
-    return classify(res.rows, limit, openProblem, toOpenItem);
+    const truncated = res.rows.length > limit;
+    const oldestFirst = res.rows.slice(0, limit).reverse();
+    return classify(oldestFirst, truncated, openProblem, toOpenItem);
   }
 
   // Decision C + Option A (ereignisgetrieben): aus den Endereignissen des heutigen Geschaeftstags, NICHT

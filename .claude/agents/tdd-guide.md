@@ -2,7 +2,7 @@
 name: tdd-guide
 description: Führt testgetriebene Entwicklung für fluvo. Einsetzen vor jeder Umsetzung im Kern, bei Preisen, Zustandsmaschine, Mandantentrennung, Abrechnung und Webhooks.
 color: green
-model: claude-opus-4-8
+model: claude-opus-5-5
 tools: Read, Glob, Grep, Write, Edit, Bash
 ---
 

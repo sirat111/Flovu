@@ -71,6 +71,7 @@ const PAIRS = [
   ['color-ink-2', 'color-primary-soft', 4.5, 'Dauer im gewählten Zeit-Knopf, Liefergebiet ok'],
   ['color-ink-2', 'color-surface-3', 4.5, 'Nebentext im gewählten Chip'],
   ['color-ink-2', 'color-attention-bg', 4.5, 'Nebentext in gelber Fläche'],
+  ['color-info', 'color-attention-bg', 4.5, 'Info-Marke („Vortag“, „Vorbestellung“) in gelber Zeile'],
 ];
 
 let failed = 0;

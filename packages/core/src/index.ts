@@ -85,7 +85,12 @@ export { confirmSettlement } from './confirm-settlement.js';
 export { closeBusinessDay } from './close-business-day.js';
 export { listUnclosedBusinessDays, countEndReasonsByActor } from './business-day-reads.js';
 // Lesewege der Bestelluebersicht: offene/erledigte Listen des Geschaeftstags und das Detail
-export { readTodayOrders, readOrderDetail, type OrderDetailResult } from './order-reads.js';
+export {
+  ORDER_LIST_LIMIT,
+  readTodayOrders,
+  readOrderDetail,
+  type OrderDetailResult,
+} from './order-reads.js';
 // Geraeteregistrierung und PIN-Anmeldung
 export { hashPin, verifyPin } from './pin-hash.js';
 export { registerDevice } from './register-device.js';
