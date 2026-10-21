@@ -1,7 +1,7 @@
 # FA-16: Abschluss je Mitarbeiter und Tagesabschluss
 
 - **Status:** abgenommen (2026-10-06) — mit Vorbehalt **Q2** (fiskalische Behandlung, Steuerberaterin), der den Bau nicht blockiert.
-- **Stand:** 2026-10-18
+- **Stand:** 2026-10-21
 
 > **fluvo kassiert im Piloten nicht ([ADR 0033](../../decisions/0033-fluvo-kassiert-vorerst-nicht.md), [ENTSCHIEDEN Sirat 2026-10-18]):** Ohne Kassieren in fluvo **ruht der Abschluss je Mitarbeiter (Schritt a)** — kein zurückzugebendes Bargeld, keine Gutschein-Zeile, keine Abweichungs-Logik (`cash_settlements`), keine Mitarbeiter-/Inhaber-Bestätigung; die Schicht (FA-19) ruht ebenfalls. **Der Tagesabschluss (Schritt b) bleibt als Tor ohne Geld:** Bedingung ist nur noch **„keine an diesem `business_date` fällige Bestellung mehr in `received`"**; Bedingung (2) „alle Mitarbeiter-Abschlüsse bestätigt" entfällt mit dem ruhenden Schritt (a). Alles Übrige (Liste offener Bestellungen, `ended_unpaid` mit Pflichtgrund, „Tag nach Abschluss zu", „vergessener Abschluss sperrt nicht") bleibt; `handed_over` heißt „übergeben/abgeholt" (ohne Geld). Die Schritt-(a)-Inhalte unten bleiben als Entscheidung dokumentiert und sind im Code hinter AP-040 stillgelegt.
 
@@ -12,6 +12,11 @@
 | **Auslöser** | **(a)** Ein Mitarbeiter beendet seine Schicht *(ruht)*. **(b)** Der Inhaber schließt am Ende des Geschäftstags den Tag. |
 | **Vorbedingungen** | *(Schritt a, ruht:)* offene Tresen-Schicht (FA-19) mit eigener Börse **ohne** im System geführten Wechselgeld-Start (ADR 0012); über die Schicht bar/per Gutschein kassierte Bestellungen (Abholung/Mitnehmen), jede der kassierenden Person zugeordnet (FA-15), **nicht** über einen Fahrer-Kassensturz (FA-10). *(Schritt b:)* der Geschäftstag läuft. |
 | **Nachbedingungen** | *(Schritt a, ruht:)* der Mitarbeiter kennt den Soll-Betrag und hat ihn übergeben, bestätigt oder eine Abweichung mit Kommentar gemeldet; der **Inhaber hat den Abschluss bestätigt**; mehrere Personen → jede für sich, Inhaber bestätigt jeden einzeln. *(Schritt b:)* der Tag ist geschlossen (`business_day_closings`); offene/nicht beendete Bestellungen waren **Inhaber und Annahme** gelistet. |
+
+> **Ergänzung 2026-10-21 (AP-065, Lesewege der Übersicht):** Die Server-Lesewege für die Bestellübersicht stehen (noch ohne Oberfläche, die folgt mit AP-066). Für die Listen gilt:
+> - **Liste „offen"** ist **nicht** auf den heutigen Geschäftstag begrenzt: Sie zeigt **alle noch offenen Bestellungen** (`received`) über **alle** Geschäftstage, **älteste zuerst**; ein **Vortag** ist am `business_date` erkennbar. (Das Aufräumen/die Sperre am Tagesende betrifft weiterhin nur die an diesem `business_date` **fälligen** Bestellungen — Schritt (b) oben, Schritt 8/8a.)
+> - **„Erledigt heute"** = **heute beendet**: maßgeblich ist der **Zeitpunkt des jüngsten Endereignisses** (aus `order_events`) innerhalb des **heutigen** Geschäftstags — **unabhängig** vom `business_date` der Bestellung. So fällt eine am Vortag angelegte, aber heute beendete Bestellung nicht aus beiden Listen (konsistent mit Schritt 9a/T33: ein vergessener oder nachträglicher Tagesabschluss sperrt nicht, und der Tag kann offen bleiben).
+> - Eine **unstimmige** Bestellung (Endzustand ohne auslesbares Endereignis) legt die Liste **nicht** lahm — sie erscheint als markierter Eintrag **„unvollständig"** (ohne Personendaten); im Detail antwortet der Server mit 500.
 
 ## Einordnung (aus der Mitschrift)
 

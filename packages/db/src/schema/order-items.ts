@@ -24,6 +24,8 @@ export const orderItems = pgTable(
     revision: integer('revision').notNull(),
     positionNo: integer('position_no').notNull(),
     itemNameSnapshot: text('item_name_snapshot').notNull(),
+    // Eingefrorene Artikelnummer der Karte (NULL = Artikel ohne Nummer; alte Bestellungen bleiben ohne).
+    itemNumberSnapshot: text('item_number_snapshot'),
     variantNameSnapshot: text('variant_name_snapshot'),
     quantity: integer('quantity').notNull(),
     unitPriceCents: integer('unit_price_cents').notNull(),

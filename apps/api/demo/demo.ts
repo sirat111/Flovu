@@ -1,4 +1,5 @@
 import {
+  advanceOrder,
   amendOrder,
   createMenuItem,
   createOrder,
@@ -21,13 +22,19 @@ import { COOKIE_NAME } from '../src/plugins/auth.js';
 import {
   assertLocalTestDatabase,
   connectOrFail,
+  freshToken,
   newMigratorClient,
   resetDatabase,
+  seedDevice,
+  seedOpeningHours,
+  seedSession,
   seedTenant,
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedMenuTree,
   seedOrderableItem,
+  seedUser,
+  sha256Hex,
 } from '@fluvo/db/testing';
 
 // Vorführung des Gesamtablaufs (`pnpm demo`) ohne Netz über `app.inject()` gegen die lokale Postgres.
@@ -549,6 +556,271 @@ async function demoItemNumbersAndNotes(migrator: Parameters<typeof seedTenant>[0
   );
 }
 
+// ---------------------------------------------------------------- 20) Übersicht-Lesewege
+// Offene Liste, „erledigt heute" und ein Detail über die HTTP-Routen. Die Ausgabe nennt nur die
+// Tatsache „Adresse vorhanden", nie Name/Straße/Rufnummer (Regel 8).
+const OVERVIEW_ACTOR = `user:${randomUUID()}`;
+
+// Ein beliebiges Feld ohne `as`-Cast lesen (Reflect verlangt ein Objekt, darum die Wache davor).
+function field(body: unknown, key: string): unknown {
+  if (typeof body !== 'object' || body === null || !(key in body)) return undefined;
+  return Reflect.get(body, key);
+}
+
+function arrayField(body: unknown, key: string): readonly unknown[] {
+  const value = field(body, key);
+  return Array.isArray(value) ? value : [];
+}
+
+function numberField(body: unknown, key: string): number | undefined {
+  if (typeof body !== 'object' || body === null || !(key in body)) return undefined;
+  const value: unknown = Reflect.get(body, key);
+  return typeof value === 'number' ? value : undefined;
+}
+
+function present(body: unknown, key: string): boolean {
+  if (typeof body !== 'object' || body === null || !(key in body)) return false;
+  return Reflect.get(body, key) !== null;
+}
+
+async function demoOrderOverview(migrator: Parameters<typeof seedTenant>[0]): Promise<void> {
+  heading(
+    20,
+    'Übersicht: offene Bestellungen, „erledigt heute" und ein Detail',
+    'Die Annahme sieht ALLE offenen Bestellungen (auch von Vortagen, je mit Geschäftstag), die heute erledigten (mit Endzustand und Grund als Code) und eine Bestellung im Detail. Eine Bestellung eines anderen Restaurants taucht nie auf — auch nicht über ihre ID. Die Ausgabe zeigt nur die Tatsache „Adresse vorhanden", nie Name oder Straße.',
+  );
+  // „erledigt heute" vergleicht die ECHTE Ereigniszeit (von der DB gestempelt) mit dem heutigen
+  // Geschäftstag (Decision C). Darum läuft dieser Abschnitt mit der echten Serveruhr, eigener App.
+  const overviewNow = new Date();
+  const overviewDeps = {
+    now: (): Date => overviewNow,
+    newId: (): string => randomUUID(),
+    randomBytes: (size: number): Buffer => randomBytes(size),
+  };
+  // Eigenes Restaurant mit Karte, Liefergebiet, ganztags geöffnet und einer angemeldeten Sitzung.
+  const tenant = await seedTenant(migrator, { name: 'Pizzeria Übersicht Demo (erfunden)' });
+  const tree = await seedMenuTree(migrator, tenant.id);
+  const item = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
+    name: 'Pizza Margherita (erfunden)',
+    variantName: 'normal',
+    priceCents: PRICE_CENTS,
+  });
+  const zone = await seedDeliveryZone(migrator, tenant.id, {
+    name: 'Zone Mitte (erfunden)',
+    deliveryFeeCents: 200,
+    minOrderCents: 0,
+  });
+  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '10115' });
+  for (let weekday = 0; weekday <= 6; weekday += 1) {
+    await seedOpeningHours(migrator, tenant.id, { weekday, openTime: '00:00', closeTime: '23:59' });
+  }
+  const userId = await seedUser(migrator, tenant.id, {
+    role: 'annahme',
+    pinHash: null,
+    displayName: 'Annahme Übersicht (erfunden)',
+  });
+  const deviceToken = freshToken();
+  const deviceId = await seedDevice(migrator, tenant.id, {
+    kind: 'annahme_tablet',
+    tokenHash: sha256Hex(deviceToken),
+  });
+  const sessionToken = freshToken();
+  await seedSession(migrator, tenant.id, {
+    userId,
+    deviceId,
+    tokenHash: sha256Hex(sessionToken),
+    createdAt: overviewNow,
+    expiresAt: new Date(overviewNow.getTime() + DAY_MS),
+  });
+  const cookie = `${COOKIE_NAME}=${sessionToken}`;
+
+  // Eine offene Lieferung mit Adresse, eine übergebene Abholung, eine „nie abgeholt" beendet.
+  const deliveryOrder = await withTenant(tenant.id, (tx) =>
+    createOrder(
+      tx,
+      {
+        order_type: 'delivery',
+        channel: 'voice',
+        actor: OVERVIEW_ACTOR,
+        idempotency_key: `demo-ov-del-${randomUUID()}`,
+        contact_name: 'Familie Beispiel (erfunden)',
+        contact_phone: '+49 30 23125 201',
+        delivery_address: {
+          street: 'Lindenstraße (erfunden)',
+          house_number: '3',
+          postal_code: '10115',
+        },
+        items: [{ item_id: item.itemId, variant_id: item.variantId, quantity: 2 }],
+      },
+      deps,
+    ),
+  );
+  if (!deliveryOrder.ok)
+    throw new Error(`Übersicht: Lieferung nicht angelegt (${deliveryOrder.error})`);
+
+  const pickupHandedOver = await withTenant(tenant.id, (tx) =>
+    createOrder(
+      tx,
+      {
+        order_type: 'pickup',
+        channel: 'manual',
+        actor: OVERVIEW_ACTOR,
+        idempotency_key: `demo-ov-pick-${randomUUID()}`,
+        contact_name: 'Abholer (erfunden)',
+        items: [{ item_id: item.itemId, variant_id: item.variantId, quantity: 1 }],
+      },
+      deps,
+    ),
+  );
+  if (!pickupHandedOver.ok)
+    throw new Error(`Übersicht: Abholung nicht angelegt (${pickupHandedOver.error})`);
+  await withTenant(tenant.id, (tx) =>
+    advanceOrder(
+      tx,
+      {
+        order_id: pickupHandedOver.order_id,
+        role: 'annahme',
+        actor: OVERVIEW_ACTOR,
+        to: 'handed_over',
+      },
+      deps,
+    ),
+  );
+
+  const unpaid = await withTenant(tenant.id, (tx) =>
+    createOrder(
+      tx,
+      {
+        order_type: 'pickup',
+        channel: 'voice',
+        actor: OVERVIEW_ACTOR,
+        idempotency_key: `demo-ov-unpaid-${randomUUID()}`,
+        contact_name: 'Nie abgeholt (erfunden)',
+        items: [{ item_id: item.itemId, variant_id: item.variantId, quantity: 1 }],
+      },
+      deps,
+    ),
+  );
+  if (!unpaid.ok) throw new Error(`Übersicht: Schwund-Bestellung nicht angelegt (${unpaid.error})`);
+  await withTenant(tenant.id, (tx) =>
+    advanceOrder(
+      tx,
+      {
+        order_id: unpaid.order_id,
+        role: 'annahme',
+        actor: OVERVIEW_ACTOR,
+        to: 'ended_unpaid',
+        reason: 'nicht_abgeholt',
+      },
+      deps,
+    ),
+  );
+
+  const app = buildApp({ deps: overviewDeps });
+  try {
+    print('\n   (1) Offene Bestellungen (alle offenen Geschäftstage):');
+    const openRes = await expectStatus('GET /api/orders?view=open', 200, () =>
+      app.inject({ method: 'GET', url: '/api/orders?view=open', headers: { cookie } }),
+    );
+    const openList = arrayField(openRes.json(), 'orders');
+    for (const order of openList) {
+      print(
+        `       • #${stringField(order, 'order_number') ?? '—'} ${stringField(order, 'order_type') ?? '—'} ` +
+          `(${stringField(order, 'channel') ?? '—'}) · Tag ${stringField(order, 'business_date') ?? '—'} · ` +
+          `${numberField(order, 'total_cents') ?? '—'} ct · ` +
+          `Adresse: ${present(order, 'delivery_address') ? 'vorhanden' : '—'}`,
+      );
+    }
+    check(
+      openList.some(
+        (o) => stringField(o, 'order_number') === requireField(deliveryOrder, 'order_number'),
+      ),
+      'Die offene Lieferung steht in der offenen Liste',
+    );
+    check(
+      openList.some((o) => present(o, 'delivery_address')),
+      'Die offene Lieferung trägt ihre Adresszeile (die Oberfläche braucht sie; die Demo-Ausgabe zeigt nur „vorhanden")',
+    );
+
+    print('\n   (2) Erledigt heute (Endzustand und Grund als Code):');
+    const doneRes = await expectStatus('GET /api/orders?view=done', 200, () =>
+      app.inject({ method: 'GET', url: '/api/orders?view=done', headers: { cookie } }),
+    );
+    const doneList = arrayField(doneRes.json(), 'orders');
+    for (const order of doneList) {
+      const reason = stringField(order, 'reason_code');
+      print(
+        `       • #${stringField(order, 'order_number') ?? '—'} ${stringField(order, 'status') ?? '—'}` +
+          `${reason === undefined ? '' : ` (Grund: ${reason})`}`,
+      );
+    }
+    check(
+      doneList.some((o) => stringField(o, 'status') === 'handed_over') &&
+        doneList.some((o) => stringField(o, 'status') === 'ended_unpaid'),
+      'Übergeben und „nie abgeholt" stehen in der erledigt-Liste',
+    );
+
+    print('\n   (3) Eine Bestellung im Detail (die Lieferung):');
+    const detailRes = await expectStatus(
+      `GET /api/orders/${short(deliveryOrder.order_id)}`,
+      200,
+      () =>
+        app.inject({
+          method: 'GET',
+          url: `/api/orders/${deliveryOrder.order_id}`,
+          headers: { cookie },
+        }),
+    );
+    const detail: unknown = detailRes.json();
+    const positions = arrayField(detail, 'positions');
+    const delivery = field(detail, 'delivery');
+    print(
+      `       #${stringField(detail, 'order_number') ?? '—'} · ${positions.length} Position(en) · ` +
+        `Kunde: ${present(detail, 'customer') ? 'vorhanden' : '—'} · Adresse: ${
+          present(field(detail, 'customer'), 'address') ? 'vorhanden' : '—'
+        } · Zone: ${stringField(delivery, 'zone_name') ?? '—'} · Summe ${numberField(detail, 'total_cents') ?? '—'} ct`,
+    );
+    check(
+      present(field(detail, 'customer'), 'address'),
+      'Das Detail trägt die Kundenadresse (für die Oberfläche; die Demo-Ausgabe zeigt nur „vorhanden")',
+    );
+    check(
+      stringField(delivery, 'zone_name') === 'Zone Mitte (erfunden)',
+      'Detail nennt die Liefer-Zone',
+    );
+
+    print('\n   (4) Eine Bestellung eines anderen Restaurants — über ihre ID:');
+    const other = await seedTenant(migrator, { name: 'Pizzeria Übersicht Fremd (erfunden)' });
+    const otherTree = await seedMenuTree(migrator, other.id);
+    const otherItem = await seedOrderableItem(migrator, other.id, otherTree.categoryId, {
+      name: 'Pizza Fremd (erfunden)',
+      variantName: 'normal',
+      priceCents: PRICE_CENTS,
+    });
+    const otherOrder = await withTenant(other.id, (tx) =>
+      createOrder(
+        tx,
+        {
+          order_type: 'takeaway',
+          channel: 'manual',
+          actor: 'system',
+          idempotency_key: `demo-ov-fremd-${randomUUID()}`,
+          items: [{ item_id: otherItem.itemId, variant_id: otherItem.variantId, quantity: 1 }],
+        },
+        deps,
+      ),
+    );
+    if (!otherOrder.ok)
+      throw new Error(`Übersicht: Fremd-Bestellung nicht angelegt (${otherOrder.error})`);
+    await expectStatus('GET /api/orders/:id auf eine fremde Bestellung', 404, () =>
+      app.inject({ method: 'GET', url: `/api/orders/${otherOrder.order_id}`, headers: { cookie } }),
+    );
+    print('   Fremd ist wie unbekannt: 404, ohne jede Auskunft.');
+  } finally {
+    await app.close().catch(() => {});
+  }
+}
+
 async function main(): Promise<void> {
   assertLocalTestDatabase({ PGHOST: process.env['PGHOST'], PGDATABASE: process.env['PGDATABASE'] });
   const migrator = await connectOrFail(newMigratorClient());
@@ -1056,6 +1328,7 @@ async function main(): Promise<void> {
 
     await demoStreetSuggestions(migrator);
     await demoItemNumbersAndNotes(migrator);
+    await demoOrderOverview(migrator);
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

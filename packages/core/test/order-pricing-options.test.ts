@@ -22,6 +22,7 @@ describe('freezeOrderLines with options', () => {
   it('adds the surcharges to the effective unit price and line_total', () => {
     const line: OrderLineInput = {
       item_name: 'Pizza klein (erfunden)',
+      item_number: null,
       variant_name: 'klein',
       quantity: 2,
       unit_price_cents: 795,
@@ -42,6 +43,7 @@ describe('freezeOrderLines with options', () => {
   it('freezes options_snapshot sorted by (sort_order, then name) as {name, surcharge_cents}', () => {
     const line: OrderLineInput = {
       item_name: 'Pizza klein (erfunden)',
+      item_number: null,
       variant_name: 'klein',
       quantity: 1,
       unit_price_cents: 795,
@@ -59,6 +61,7 @@ describe('freezeOrderLines with options', () => {
   it('applies the surcharge to a variantless item (standard variant, null variant name)', () => {
     const line: OrderLineInput = {
       item_name: 'Cola (erfunden)',
+      item_number: null,
       variant_name: null,
       quantity: 3,
       unit_price_cents: 300,
@@ -78,6 +81,7 @@ describe('freezeOrderLines with options', () => {
   it('a line WITHOUT options is unchanged (regression guard)', () => {
     const line: OrderLineInput = {
       item_name: 'Pizza klein (erfunden)',
+      item_number: null,
       variant_name: 'klein',
       quantity: 2,
       unit_price_cents: 795,
@@ -101,6 +105,7 @@ describe('freezeOrderLines snapshot ordering is locale-independent', () => {
   it('orders equal-sort_order names by code point (uppercase before lowercase), not by locale', () => {
     const line: OrderLineInput = {
       item_name: 'Pizza (erfunden)',
+      item_number: null,
       variant_name: 'klein',
       quantity: 1,
       unit_price_cents: 795,
@@ -124,6 +129,7 @@ describe('exceedsOrderLimits uses the effective unit price', () => {
   it('a surcharge that pushes the effective unit price over the limit is rejected', () => {
     const line: OrderLineInput = {
       item_name: 'Teurer Artikel (erfunden)',
+      item_number: null,
       variant_name: 'gross',
       quantity: 1,
       // Grundpreis knapp unter der Obergrenze, der Aufpreis hebt den effektiven Einzelpreis darueber.
@@ -137,6 +143,7 @@ describe('exceedsOrderLimits uses the effective unit price', () => {
   it('without the surcharge the same base price is within the limit (control)', () => {
     const line: OrderLineInput = {
       item_name: 'Teurer Artikel (erfunden)',
+      item_number: null,
       variant_name: 'gross',
       quantity: 1,
       unit_price_cents: MAX_UNIT_PRICE_CENTS - 10,

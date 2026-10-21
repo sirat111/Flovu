@@ -10,6 +10,7 @@ export type OrderLinesError = 'not_found' | 'item_unavailable' | 'price_missing'
 // Type-Aliase statt interface, damit der Constraint Record<string, unknown> von execute<…> passt.
 type MenuLineRow = {
   item_name: string;
+  item_number: string | null;
   tax_rate: string;
   available: boolean;
   archived_at: Date | null;
@@ -65,7 +66,7 @@ export async function resolveOrderLines(
   const lines: OrderLineInput[] = [];
   for (const position of items) {
     const res = await tx.execute<MenuLineRow>(sql`
-      select i.name as item_name, i.tax_rate, i.available, i.archived_at,
+      select i.name as item_name, i.item_number, i.tax_rate, i.available, i.archived_at,
              v.name as variant_name, v.price_cents
         from menu_item_variants v
         join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
@@ -92,6 +93,7 @@ export async function resolveOrderLines(
 
     lines.push({
       item_name: row.item_name,
+      item_number: row.item_number,
       variant_name: row.variant_name,
       quantity: position.quantity,
       unit_price_cents: Number(row.price_cents),

@@ -13,14 +13,17 @@ export const OrderStatusSchema = z.enum([
 ]);
 export type OrderStatus = z.infer<typeof OrderStatusSchema>;
 
-// Die vier Enden sind terminal; alles andere ist offen. OPEN_STATES wird aus der Union abgeleitet,
-// damit ein neuer Zwischenzustand automatisch als „offen" zaehlt (Tagesabschluss-Sperre, Listen).
-export const TERMINAL_STATES: readonly OrderStatus[] = [
+// Die vier Enden sind terminal; alles andere ist offen. Literal-Tupel als Single Source: daraus leiten
+// `OPEN_STATES` (per Filter) und die Done-Status-Union der Leseschemata (`z.enum(TERMINAL_STATES)`) ab.
+export const TERMINAL_STATES = [
   'delivered',
   'handed_over',
   'ended_unpaid',
   'cancelled',
-];
+] as const satisfies readonly OrderStatus[];
+// Auf `readonly OrderStatus[]` geweitet, weil das Tupel eng typisiert ist und `.includes(OrderStatus)`
+// den Status-Typ sonst nicht annimmt.
+const TERMINAL_STATES_WIDE: readonly OrderStatus[] = TERMINAL_STATES;
 export const OPEN_STATES: readonly OrderStatus[] = OrderStatusSchema.options.filter(
-  (status) => !TERMINAL_STATES.includes(status),
+  (status) => !TERMINAL_STATES_WIDE.includes(status),
 );

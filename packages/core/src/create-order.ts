@@ -150,13 +150,13 @@ export async function createOrder(
         await sp.execute(sql`
           insert into order_items
             (id, tenant_id, order_id, revision, position_no, item_name_snapshot,
-             variant_name_snapshot, quantity, unit_price_cents, tax_rate, tax_cents,
-             options_snapshot, line_total_cents)
+             item_number_snapshot, variant_name_snapshot, quantity, unit_price_cents, tax_rate,
+             tax_cents, options_snapshot, line_total_cents)
           values
             (${deps.newId()}, ${TENANT}, ${orderId}, 1, ${positionNo}, ${line.item_name},
-             ${line.variant_name}, ${line.quantity}, ${line.unit_price_cents}, ${line.tax_rate},
-             ${line.tax_cents}, ${JSON.stringify(line.options_snapshot)}::jsonb,
-             ${line.line_total_cents})
+             ${line.item_number}, ${line.variant_name}, ${line.quantity},
+             ${line.unit_price_cents}, ${line.tax_rate}, ${line.tax_cents},
+             ${JSON.stringify(line.options_snapshot)}::jsonb, ${line.line_total_cents})
         `);
         positionNo += 1;
       }

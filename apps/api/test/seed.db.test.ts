@@ -131,6 +131,37 @@ describe('runSeed (Testdaten-Kommando)', () => {
     expect(businessDates).toEqual([EXPECTED_BUSINESS_DATE]);
   });
 
+  it('legt eine KI-Bestellung, Endzustaende inkl. ended_unpaid und eine Lieferung mit Adresse und Zone an', async () => {
+    const summary = await runSeed(migrator, deps);
+
+    // Mindestens eine KI-Bestellung (Kanal voice) — die Uebersicht zeigt „KI" vs. „Von Hand".
+    const voiceOrders = await countOf(
+      summary.tenantId,
+      sql`select count(*)::text as n from orders where channel = 'voice'`,
+    );
+    expect(voiceOrders, 'mindestens eine KI-Bestellung (channel voice)').toBeGreaterThan(0);
+
+    // Endzustaende inkl. ended_unpaid, damit „Erledigt heute" alle Grundfaelle zeigt.
+    const statuses = Object.keys(summary.orderCountByStatus);
+    expect(statuses).toContain('ended_unpaid');
+    const endStates = statuses.filter((s) => s !== 'received');
+    expect(endStates.length, 'mindestens zwei verschiedene Endzustaende').toBeGreaterThanOrEqual(2);
+
+    // Mindestens eine Lieferung mit eingefrorener Adresse und zugeordneter Zone.
+    const deliveryWithAddress = await countOf(
+      summary.tenantId,
+      sql`select count(*)::text as n
+            from orders o
+            join order_customer_details d on d.order_id = o.id
+           where o.order_type = 'delivery'
+             and o.delivery_zone_id is not null
+             and d.delivery_street is not null`,
+    );
+    expect(deliveryWithAddress, 'mindestens eine Lieferung mit Adresse und Zone').toBeGreaterThan(
+      0,
+    );
+  });
+
   it('erlaubt die Anmeldung mit dem Geraete-Token und der PIN aus der Zusammenfassung', async () => {
     const summary = await runSeed(migrator, deps);
     const annahme = summary.staff.find((s) => s.role === 'annahme');

@@ -48,3 +48,73 @@ export function businessDateFor(now: Date, timezone: string, cutoff = '04:00'): 
 export function shiftBusinessDate(startedAt: Date, timezone: string, cutoff = '04:00'): string {
   return businessDateFor(startedAt, timezone, cutoff);
 }
+
+// Offset (ms) der Zeitzone zum gegebenen Zeitpunkt: Ortszeit minus UTC. Dieselbe Intl-Mechanik wie
+// `businessDateFor`, keine zusaetzliche Abhaengigkeit.
+function zoneOffsetMs(timezone: string, instant: Date): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(instant);
+  const asUtc = Date.UTC(
+    partValue(parts, 'year'),
+    partValue(parts, 'month') - 1,
+    partValue(parts, 'day'),
+    partValue(parts, 'hour'),
+    partValue(parts, 'minute'),
+    partValue(parts, 'second'),
+  );
+  return asUtc - instant.getTime();
+}
+
+// UTC-Zeitpunkt zu einer Ortswanduhrzeit (Datum + HH:MM) in der Zeitzone. Zwei Durchlaeufe fangen den
+// Sommerzeit-Sprung ab (der Offset am ersten Schaetzwert kann sich am Ergebnis noch aendern).
+function zonedWallTimeToUtc(
+  year: number,
+  month: number,
+  day: number,
+  minutesOfTheDay: number,
+  timezone: string,
+): Date {
+  const guess = Date.UTC(
+    year,
+    month - 1,
+    day,
+    Math.floor(minutesOfTheDay / 60),
+    minutesOfTheDay % 60,
+  );
+  const firstOffset = zoneOffsetMs(timezone, new Date(guess));
+  const corrected = guess - firstOffset;
+  const secondOffset = zoneOffsetMs(timezone, new Date(corrected));
+  return new Date(firstOffset === secondOffset ? corrected : guess - secondOffset);
+}
+
+// UTC-Grenzen [start, end) des Geschaeftstags, der `now` enthaelt. Leitet den Tag aus `businessDateFor`
+// ab (eine Wahrheit) und rechnet die Ortswanduhrzeit der Tagesgrenze in UTC um.
+export function businessDayBoundsUtc(
+  now: Date,
+  timezone: string,
+  cutoff = '04:00',
+): { readonly start: Date; readonly end: Date } {
+  const cutoffAt = cutoffMinutes(cutoff);
+  const [year, month, day] = businessDateFor(now, timezone, cutoff).split('-').map(Number);
+  if (year === undefined || month === undefined || day === undefined) {
+    throw new Error('businessDayBoundsUtc: unerwartetes Geschaeftstag-Format');
+  }
+  const start = zonedWallTimeToUtc(year, month, day, cutoffAt, timezone);
+  const nextDay = new Date(Date.UTC(year, month - 1, day) + MS_PER_DAY);
+  const end = zonedWallTimeToUtc(
+    nextDay.getUTCFullYear(),
+    nextDay.getUTCMonth() + 1,
+    nextDay.getUTCDate(),
+    cutoffAt,
+    timezone,
+  );
+  return { start, end };
+}
