@@ -516,3 +516,13 @@ Q67 ist aus AP-066 (Übersicht als Oberfläche, 2026-10-21) entstanden — eine 
 **Beide Wege offen halten:** Die Hinweisfläche so bauen, dass ein „Neuen Code eingeben"-Weg additiv ergänzt werden kann; die Geräte-Registrierung bleibt serverseitig unverändert.
 **Herkunft:** AP-066 (Rest aus AP-064); gehört zur Inhaber-Scheibe „Mitarbeiter und Geräte" (siehe Q65).
 **Wer:** Sirat (Produktentscheidung), bei der Inhaber-Scheibe „Mitarbeiter und Geräte".
+
+---
+
+Q68 ist aus AP-068 (Quittieren, 2026-10-21) entstanden — ein Prüf-Befund des `compliance-guard`, keine Entscheidung.
+
+### Q68 · Datenbankseitiger Schutz der Projektionsspalten (`acknowledged`, `status`) gegen Rückwärts-Änderungen
+**Warum wichtig:** Die Laufzeitrolle `fluvo_app` darf `orders.acknowledged` (Migration 0016) und `orders.status` (Migration 0005) per Spalten-Grant ändern. Dass das Merkmal **nur von `false` nach `true`** und der Status **nur vorwärts** wandert, erzwingt heute **allein der Kern-Befehl** (`acknowledgeOrder`, `writeTransition`) — die Datenbank selbst würde ein Zurücksetzen ohne Ereignis zulassen. Kopf und Ereignis-Protokoll (`order_events`, GoBD) könnten dann auseinanderlaufen, wenn ein Fehler im Code oder ein direkter DB-Zugriff die Spalte setzt. **Zu klären:** Soll die DB das zusätzlich absichern (Trigger `BEFORE UPDATE`, der Rückwärts-Übergänge ablehnt und/oder verlangt, dass in derselben Transaktion ein passendes Ereignis angefügt wurde), und gilt das dann **bereichsweit** für alle Projektionsspalten, nicht nur für `acknowledged`?
+**Beide Wege offen halten:** Projektionsspalten weiter nur über Kern-Befehle schreiben, die Ereignis und Kopf in einer Transaktion ändern; keine neue Spalte, die ohne Ereignis gesetzt wird. Ein Trigger kann später per neuer Migration additiv dazukommen.
+**Herkunft:** AP-068 (Phase 4, `compliance-guard` „Wichtig 2“); betrifft ADR 0021/0022 (Spalten-Grants).
+**Wer:** Sirat / `architect` + `database-reviewer`, vor dem Produktivbetrieb; einfachste Form: ein ADR-Nachtrag zu 0021.
