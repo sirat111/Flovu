@@ -3,10 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { NavBar } from './NavBar';
 
 // Navigationsleiste unten (prototyp/shared/nav.js): mittig in Umschalter-Form, nur Symbole; der Name
-// steht für Vorleser im Element und als Tooltip. Erst die Ansichten — „Bestellungen“ (gebaut, aktuelle
-// Seite) und „Heute“ (noch nicht gebaut, deshalb „kommt bald“) —, daneben die angemeldete Person mit
-// „seit“. Ein Tipp auf die Person führt zum Wechseln oder Abmelden; einen eigenen Abmelden-Knopf im
-// Kopf gibt es nicht.
+// steht für Vorleser im Element und als Tooltip. Erst die Ansichten — „Bestellungen“ (aktuelle Seite)
+// und „Heute“ —, daneben die angemeldete Person mit „seit“. Ein Tipp auf die Person führt zum Wechseln
+// oder Abmelden; einen eigenen Abmelden-Knopf im Kopf gibt es nicht.
 
 interface RenderOpts {
   readonly onSwitchPerson?: () => void;
@@ -34,27 +33,9 @@ describe('NavBar: Ansichten', () => {
     expect(link.querySelector('svg')).not.toBeNull();
   });
 
-  it('zeigt „Heute" als Knopf mit „Bald", nicht als Link und nicht als aktuelle Seite', () => {
-    const nav = renderNav();
-    const today = within(nav).getByRole('button', { name: /Heute/ });
-    expect(today.tagName).toBe('BUTTON');
-    expect(today.textContent ?? '').toContain('Bald');
-    expect(today.getAttribute('aria-current')).toBeNull();
-    expect(within(nav).queryByRole('link', { name: /Heute/ })).toBeNull();
-  });
-
-  it('sagt beim Drücken von „Heute" an, dass die Funktion bald kommt', () => {
-    const nav = renderNav();
-
-    fireEvent.click(within(nav).getByRole('button', { name: /Heute/ }));
-
-    const statuses = screen.getAllByRole('status').map((el) => el.textContent ?? '');
-    expect(statuses.some((text) => text.includes('Diese Funktion kommt bald.'))).toBe(true);
-  });
-
   it('verlinkt nur Ansichten, die es gibt', () => {
     const nav = renderNav();
-    expect(within(nav).getAllByRole('link')).toHaveLength(1);
+    expect(within(nav).getAllByRole('link')).toHaveLength(2);
   });
 
   it('ordnet Bestellungen, Heute und Person nebeneinander in dieser Reihenfolge', () => {
@@ -145,5 +126,148 @@ describe('NavBar: auf der Seite Personenwechsel', () => {
     const nav = renderNav();
     const person = within(nav).getByRole('button', { name: PERSON });
     expect(person.getAttribute('aria-current')).toBeNull();
+  });
+});
+
+// „Heute" ist ein echter Link auf `/heute` wie „Bestellungen" auf `/`, ohne „Bald". Die aktuelle
+// Ansicht trägt `aria-current="page"`. Mit Rückruf wechselt der Link die Ansicht ohne Neuladen (die
+// Hülle schreibt die Adresse selbst, ADR 0034); mit Zusatztaste bleibt er ein gewöhnlicher Link.
+describe('NavBar: Ansicht „Heute"', () => {
+  function renderOn(
+    current: 'orders' | 'today' | 'person',
+    opts: { onShowOrders?: () => void; onShowToday?: () => void } = {},
+  ) {
+    render(
+      <NavBar
+        current={current}
+        person={{ name: 'Aushilfe Alex (erfunden)', sinceLabel: '12:00' }}
+        onSwitchPerson={() => undefined}
+        {...(opts.onShowOrders !== undefined ? { onShowOrders: opts.onShowOrders } : {})}
+        {...(opts.onShowToday !== undefined ? { onShowToday: opts.onShowToday } : {})}
+      />,
+    );
+    return screen.getByRole('navigation', { name: 'Ansichten' });
+  }
+
+  it('zeigt „Heute" als Link auf /heute mit Symbol und Tooltip, ohne „Bald"', () => {
+    const nav = renderOn('orders');
+    const today = within(nav).getByRole('link', { name: 'Heute' });
+    expect(today.getAttribute('href')).toBe('/heute');
+    expect(today.getAttribute('title')).toBe('Heute');
+    expect(today.querySelector('svg')).not.toBeNull();
+    expect(today.textContent ?? '').not.toContain('Bald');
+    expect(within(nav).queryByRole('button', { name: /Heute/ })).toBeNull();
+  });
+
+  it('löst beim Tipp auf „Heute" keine Ansage aus', () => {
+    const nav = renderOn('orders', { onShowToday: () => undefined });
+
+    fireEvent.click(within(nav).getByRole('link', { name: 'Heute' }));
+
+    const statuses = screen.queryAllByRole('status').map((el) => el.textContent ?? '');
+    expect(statuses.some((text) => text.includes('kommt bald'))).toBe(false);
+  });
+
+  it('markiert auf der Übersicht „Bestellungen" als aktuelle Seite, „Heute" nicht', () => {
+    const nav = renderOn('orders');
+    expect(
+      within(nav).getByRole('link', { name: 'Bestellungen' }).getAttribute('aria-current'),
+    ).toBe('page');
+    expect(
+      within(nav).getByRole('link', { name: 'Heute' }).getAttribute('aria-current'),
+    ).toBeNull();
+  });
+
+  it('markiert auf „Heute" nur „Heute" als aktuelle Seite', () => {
+    const nav = renderOn('today');
+    expect(within(nav).getByRole('link', { name: 'Heute' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(
+      within(nav).getByRole('link', { name: 'Bestellungen' }).getAttribute('aria-current'),
+    ).toBeNull();
+    expect(
+      within(nav).getByRole('button', { name: PERSON }).getAttribute('aria-current'),
+    ).toBeNull();
+  });
+
+  it('führt über „Heute" genau einmal zur Seite „Heute", ohne die Seite neu zu laden', () => {
+    const onShowToday = vi.fn();
+    const nav = renderOn('orders', { onShowToday });
+
+    // fireEvent.click liefert false, wenn die Standardhandlung (Navigation) verhindert wurde.
+    const notPrevented = fireEvent.click(within(nav).getByRole('link', { name: 'Heute' }));
+
+    expect(onShowToday).toHaveBeenCalledTimes(1);
+    expect(notPrevented).toBe(false);
+  });
+
+  it('führt auch vom Personenwechsel aus über „Heute" zur Seite „Heute"', () => {
+    const onShowToday = vi.fn();
+    const nav = renderOn('person', { onShowOrders: () => undefined, onShowToday });
+
+    const notPrevented = fireEvent.click(within(nav).getByRole('link', { name: 'Heute' }));
+
+    expect(onShowToday).toHaveBeenCalledTimes(1);
+    expect(notPrevented).toBe(false);
+  });
+
+  it('verlinkt genau die beiden Ansichten, in dieser Reihenfolge, vor der Person', () => {
+    const nav = renderOn('orders');
+    const links = within(nav).getAllByRole('link');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/', '/heute']);
+    const items = Array.from(nav.querySelectorAll('a, button'));
+    expect(items).toHaveLength(3);
+    expect(items[2]?.textContent ?? '').toMatch(PERSON);
+  });
+});
+
+describe('NavBar: Links mit Zusatztaste', () => {
+  for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'] as const) {
+    it(`lässt „Heute" und „Bestellungen" mit ${modifier} als gewöhnlichen Link stehen`, () => {
+      const onShowOrders = vi.fn();
+      const onShowToday = vi.fn();
+      render(
+        <NavBar
+          current="person"
+          person={{ name: 'Aushilfe Alex (erfunden)', sinceLabel: '12:00' }}
+          onSwitchPerson={() => undefined}
+          onShowOrders={onShowOrders}
+          onShowToday={onShowToday}
+        />,
+      );
+      const nav = screen.getByRole('navigation', { name: 'Ansichten' });
+
+      const todayNotPrevented = fireEvent.click(within(nav).getByRole('link', { name: 'Heute' }), {
+        [modifier]: true,
+      });
+      const ordersNotPrevented = fireEvent.click(
+        within(nav).getByRole('link', { name: 'Bestellungen' }),
+        { [modifier]: true },
+      );
+
+      expect(todayNotPrevented).toBe(true);
+      expect(ordersNotPrevented).toBe(true);
+      expect(onShowToday).not.toHaveBeenCalled();
+      expect(onShowOrders).not.toHaveBeenCalled();
+    });
+  }
+
+  it('lässt einen Klick mit der mittleren Maustaste als gewöhnlichen Link stehen', () => {
+    const onShowToday = vi.fn();
+    render(
+      <NavBar
+        current="orders"
+        person={{ name: 'Aushilfe Alex (erfunden)', sinceLabel: '12:00' }}
+        onSwitchPerson={() => undefined}
+        onShowToday={onShowToday}
+      />,
+    );
+    const link = within(screen.getByRole('navigation', { name: 'Ansichten' })).getByRole('link', {
+      name: 'Heute',
+    });
+
+    expect(fireEvent.click(link, { button: 1 })).toBe(true);
+    expect(onShowToday).not.toHaveBeenCalled();
   });
 });

@@ -1,12 +1,11 @@
-import type { MouseEvent } from 'react';
-import { ComingSoon } from './ComingSoon';
 import { CalendarIcon, ListIcon, UserIcon } from './icons';
+import { withoutReload } from './link-click';
 
 // Navigationsleiste unten (Baustein NavBar aus bausteine.css, wie prototyp/shared/nav.js): mittig in
 // Umschalter-Form, nur Symbole; der Name steht für Vorleser im Element und als Tooltip. Erst die
-// Ansichten, daneben die angemeldete Person. „Heute“ ist noch nicht gebaut und steht deshalb als
-// „kommt bald“ da. Die Person führt zum Personenwechsel (dort auch Abmelden) — wie im Prototyp, der
-// im Kopf keinen Abmelden-Knopf hat. Auf dem Personenwechsel ist die Person die aktuelle Seite.
+// Ansichten „Bestellungen“ (`/`) und „Heute“ (`/heute`) als echte Links, daneben die angemeldete Person.
+// Die Person führt zum Personenwechsel (dort auch Abmelden) — wie im Prototyp, der im Kopf keinen
+// Abmelden-Knopf hat. Auf dem Personenwechsel ist die Person die aktuelle Seite.
 
 export interface NavPerson {
   readonly name: string;
@@ -14,11 +13,13 @@ export interface NavPerson {
 }
 
 export interface NavBarProps {
-  readonly current: 'orders' | 'person';
+  readonly current: 'orders' | 'today' | 'person';
   readonly person: NavPerson;
   readonly onSwitchPerson: () => void;
-  // Ist es gesetzt, führt „Bestellungen“ ohne Neuladen zurück (die Sitzung bleibt im Speicher).
+  // Ist ein Rückruf gesetzt, wechselt der Link ohne Neuladen (die Sitzung bleibt im Speicher, die Hülle
+  // schreibt die Adresse selbst, ADR 0034); sonst lädt er die Seite wie ein gewöhnlicher Link.
   readonly onShowOrders?: () => void;
+  readonly onShowToday?: () => void;
   readonly inert?: boolean;
 }
 
@@ -27,15 +28,9 @@ export function NavBar({
   person,
   onSwitchPerson,
   onShowOrders,
+  onShowToday,
   inert = false,
 }: NavBarProps) {
-  const showOrders =
-    onShowOrders === undefined
-      ? undefined
-      : (event: MouseEvent<HTMLAnchorElement>) => {
-          event.preventDefault();
-          onShowOrders();
-        };
   return (
     <nav className="nav" aria-label="Ansichten" inert={inert}>
       <div className="seg">
@@ -44,18 +39,21 @@ export function NavBar({
           href="/"
           title="Bestellungen"
           aria-current={current === 'orders' ? 'page' : undefined}
-          onClick={showOrders}
+          onClick={withoutReload(onShowOrders)}
         >
           <ListIcon />
           <span className="visually-hidden">Bestellungen</span>
         </a>
-        <ComingSoon
-          label="Heute"
-          labelHidden
+        <a
+          className="btn nav__btn"
+          href="/heute"
           title="Heute"
-          className="nav__btn"
-          icon={<CalendarIcon />}
-        />
+          aria-current={current === 'today' ? 'page' : undefined}
+          onClick={withoutReload(onShowToday)}
+        >
+          <CalendarIcon />
+          <span className="visually-hidden">Heute</span>
+        </a>
         <button
           type="button"
           className="btn nav__btn"

@@ -207,6 +207,34 @@ interface DemoOrder {
   // gespeicherter Beleg (kommt im Betrieb nicht vor), damit die Uebersicht „Bitte ansehen" ohne
   // Personendaten zeigt. Nur fuer Lieferungen sinnvoll.
   readonly breakDeliveryAddress?: boolean;
+  // Am vorigen Geschaeftstag angelegt (Folgeschritt heute): so steht auf der Seite „Heute" eine
+  // Bestellung mit „Vortag".
+  readonly placedEarlierDay?: boolean;
+}
+
+// Eine Bestellung, die gestern angenommen und heute uebergeben wurde. Nur auf Wunsch (`pnpm seed`):
+// die Grundform der Testdaten liegt ganz auf dem heutigen Geschaeftstag.
+function earlierDayOrder(menu: SeededMenu): DemoOrder {
+  return {
+    then: 'handed_over',
+    placedEarlierDay: true,
+    draft: {
+      order_type: 'pickup',
+      contact_name: 'Abholung Nachtschicht (erfunden)',
+      contact_phone: '+49 30 23125 109',
+      items: [{ item_id: menu.salami.itemId, variant_id: variantOf(menu.salami, 0), quantity: 1 }],
+    },
+  };
+}
+
+// Ein Zeitpunkt auf dem vorigen Geschaeftstag: einen Tag zurueck, und solange die Tagesgrenze (oder ein
+// 25-Stunden-Tag) ihn noch auf heute legt, stundenweise weiter.
+const HOUR_MS = 60 * 60 * 1000;
+function onEarlierBusinessDay(now: Date): Date {
+  const today = businessDateFor(now, TIMEZONE);
+  let at = new Date(now.getTime() - 24 * HOUR_MS);
+  while (businessDateFor(at, TIMEZONE) >= today) at = new Date(at.getTime() - HOUR_MS);
+  return at;
 }
 
 function demoOrders(menu: SeededMenu): readonly DemoOrder[] {
@@ -377,8 +405,16 @@ async function placeOrder(
     channel === 'manual'
       ? { channel, actor, acknowledged: true }
       : { channel, actor: 'voice' as const };
+  const createDeps =
+    order.placedEarlierDay === true
+      ? { ...deps, now: () => onEarlierBusinessDay(deps.now()) }
+      : deps;
   const created = await withTenant(tenantId, (tx) =>
-    createOrder(tx, { ...order.draft, ...intake, idempotency_key: `seed-${deps.newId()}` }, deps),
+    createOrder(
+      tx,
+      { ...order.draft, ...intake, idempotency_key: `seed-${deps.newId()}` },
+      createDeps,
+    ),
   );
   if (!created.ok) throw new Error(`Testdaten: Bestellung nicht angelegt (${created.error})`);
   if (order.breakDeliveryAddress === true) {
@@ -426,7 +462,16 @@ async function countByStatus(tenantId: string): Promise<Record<string, number>> 
   return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
 }
 
-export async function runSeed(migrator: DbClient, deps: SeedDeps): Promise<SeedSummary> {
+export interface SeedOptions {
+  // Zusaetzlich eine am Vortag angenommene, heute uebergebene Bestellung (fuer die Seite „Heute").
+  readonly earlierDayOrder?: boolean;
+}
+
+export async function runSeed(
+  migrator: DbClient,
+  deps: SeedDeps,
+  options: SeedOptions = {},
+): Promise<SeedSummary> {
   const tenant = await seedTenant(migrator, {
     name: 'Pizzeria Vorführung (erfunden)',
     timezone: TIMEZONE,
@@ -462,7 +507,11 @@ export async function runSeed(migrator: DbClient, deps: SeedDeps): Promise<SeedS
 
   const counter = staff.find((person) => person.role === 'annahme');
   if (counter === undefined) throw new Error('Testdaten: keine Annahme-Person angelegt');
-  for (const order of demoOrders(menu)) {
+  const orders =
+    options.earlierDayOrder === true
+      ? [...demoOrders(menu), earlierDayOrder(menu)]
+      : demoOrders(menu);
+  for (const order of orders) {
     await placeOrder(tenant.id, counter.userId, order, deps);
   }
 

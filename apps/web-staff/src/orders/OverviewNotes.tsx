@@ -1,7 +1,7 @@
 import { useId, type ReactNode, type RefObject } from 'react';
 import type { IncompleteOrderListItem, OpenOrdersResponse } from '@fluvo/schemas';
-import { ComingSoon } from '../ComingSoon';
 import { CalendarIcon, NoteIcon } from '../icons';
+import { withoutReload } from '../link-click';
 import {
   COMMAND_FAILURE_TEXT,
   STALE_TEXT,
@@ -65,17 +65,23 @@ export function LoadFailure({
   );
 }
 
-// Fuß wie im Prototyp: ohne erledigte Bestellung kein Verweis. „alle X von heute“ zählt offene und
-// erledigte; bei gekürzten Listen ist das eine Näherung, bis die Seite „Heute“ selbst zählt.
-export function DoneFoot({ done, open }: { readonly done: number | null; readonly open: number }) {
+// Fuß wie im Prototyp: ohne erledigte Bestellung kein Verweis. Er nennt nur die erledigten; eine
+// Gesamtzahl „alle X“ stünde neben der Zählung der Seite „Heute“ (heute angelegt oder heute beendet) und
+// wiche von ihr ab. Mit Rückruf wechselt der Verweis ohne Neuladen, die Hülle schreibt die Adresse.
+export function DoneFoot({
+  done,
+  onShowToday,
+}: {
+  readonly done: number | null;
+  readonly onShowToday: (() => void) | undefined;
+}) {
   if (done === null || done === 0) return null;
   return (
     <footer className="foot">
-      <ComingSoon
-        className="foot__all"
-        icon={<CalendarIcon />}
-        label={`Erledigt heute: ${done} · alle ${done + open} von heute ansehen`}
-      />
+      <a className="btn foot__all" href="/heute" onClick={withoutReload(onShowToday)}>
+        <CalendarIcon />
+        <span>{`Erledigt heute: ${done} · alle von heute ansehen`}</span>
+      </a>
     </footer>
   );
 }

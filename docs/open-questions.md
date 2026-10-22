@@ -548,3 +548,13 @@ Q70 ist aus AP-072 Scheibe A (Tagesliste und Rufnummern-Suche, 2026-10-22) entst
 **Beide Wege offen halten:** Keine zweite Rufnummern-Spalte und kein Index mit Personenbezug anlegen, bevor entschieden ist; Suchen und Vergleiche weiter nur über die Ziffernfolge innerhalb einer fachlichen Vorauswahl (Geschäftstag). Keine Suche über alle Zeiträume (ADR-Entwurf 0038).
 **Herkunft:** AP-072 Phase 4 (`compliance-guard` Befund 1); betrifft Q10, Q45, ADR-Entwurf 0038.
 **Wer:** `architect` + `compliance-guard` als Entscheidungsvorlage, Sirat entscheidet — **vor der Privacy-Scheibe** (Auskunft/Löschung).
+
+---
+
+Q71 ist aus AP-072 Scheibe B (Reiter „Heute", 2026-10-22) entstanden — ein Hinweis des `compliance-guard`, keine Entscheidung; niedrige Priorität.
+
+### Q71 · Reichweite von AI Act Art. 50: Müssen KI-Bestellungen auch gegenüber Personal und auf Bons gekennzeichnet sein?
+**Warum wichtig:** Die Annahme-App zeigt KI-Bestellungen heute mit der Marke „· KI" (Reiter „Heute", Übersicht) — eine freiwillige, betrieblich nützliche Kennzeichnung (Quittierpflicht). Die Offenlegungspflicht nach AI Act Art. 50 Abs. 1 gegenüber dem **Anrufer** erfüllt die Voice-Kette (fester erster Satz, Skill `fluvo-voice`). Offen ist, ob darüber hinaus Belege, Bons oder die Anzeige fürs Personal eine Kennzeichnung brauchen. In `docs/open-questions.md` gab es bisher keinen Eintrag zu Art. 50.
+**Beide Wege offen halten:** Der Kanal (`channel: 'voice'`) steht an jeder Bestellung; die Marke lässt sich auf jeder Oberfläche und auf dem Bon additiv ergänzen oder weglassen, ohne Datenmodell-Änderung.
+**Herkunft:** AP-072 Phase 4 (`compliance-guard`).
+**Wer:** Anwalt (Fragenkatalog), Sirat entscheidet; vor dem Pilot-Start nicht blockierend.
