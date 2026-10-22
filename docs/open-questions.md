@@ -258,6 +258,7 @@ Q35–Q41 sind in AP-018 (Scheibe 2, Phasen 4/5, 2026-10-06) als **akzeptierte A
 Q42–Q45 sind in AP-019 (Scheibe 3, Phasen 4/5, 2026-10-06) als **akzeptierte Abweichungen bzw. Folgeaufgaben** entstanden — offene Punkte, keine Entscheidungen. Q42 (FK `order_events → orders`) ist erledigt → [open-questions-erledigt.md](open-questions-erledigt.md); die dort vermerkte `VALIDATE CONSTRAINT`-Folgeaufgabe bleibt vor dem ersten echten Betrieb offen.
 
 ### Q43 · Validierung `tenants.timezone`/`business_day_cutoff` an der Schreibgrenze
+**Nachtrag 2026-10-22 (AP-072, `database-reviewer`):** Liegt `business_day_cutoff` in der **Umstellungsstunde** (02:00–02:59 Europe/Berlin), passen `businessDateFor` und `businessDayBoundsUtc` an den Umstellungstagen nicht zusammen (gemessen: Cutoff 02:30 → 2.910 falsche Minuten im Jahr; Cutoff 02:00 → 1.500). Endereignisse in dieser Stunde zählen dann zum falschen Tag. Die Validierung soll eine Tagesgrenze in der Umstellungsstunde **ablehnen** (oder `start` als ersten Zeitpunkt mit `businessDateFor == bd` definieren) — dazu ein Test mit Cutoff 02:30.
 **Warum wichtig:** `createOrder` liest `tenants.timezone` und `tenants.business_day_cutoff` für die Geschäftstag-Berechnung (`businessDateFor`). Beide werden heute **nicht** an einer Schreibgrenze auf Gültigkeit geprüft (gültige IANA-Zone, `HH:MM`), weil es **noch keinen Tenant-Schreibbefehl** gibt. Sobald ein solcher Befehl entsteht (Onboarding/Einstellungen, FA-20), müssen beide Felder dort mit Zod geprüft werden.
 **Beide Wege offen halten:** Validierung als Schema-Regel am künftigen Tenant-Schreibbefehl, nicht nachträglich verstreut.
 **Wer:** Entwicklung / `architect`, sobald ein **Tenant-Schreibbefehl** entsteht (K9/FA-20).
@@ -327,6 +328,7 @@ Q51 ist im Gespräch Sirat/Jarvis (2026-10-12, AP-025) entstanden — ein offene
 Q52 ist in AP-026 (Scheibe 9, Phasen 4/5, 2026-10-13) als **Folgeaufgabe** entstanden — ein offener Punkt, keine Entscheidung.
 
 ### Q52 · Fehler-Sichtbarkeit und Härtung der HTTP-Grenze vor Internet-Deployment
+**Nachtrag 2026-10-22 (AP-072, `security-reviewer`):** `POST /api/orders/search` (Rufnummern-Ende) hat keine Drossel; ein Aufruf kostet etwa zwei Tageslisten. `apps/api/src/throttle.ts` schützt bisher nur `/auth/*`. Vor einem Internet-Deployment die Suche je Sitzung/Gerät drosseln. Außerdem: sobald Rollen **ohne** Rufnummern-Recht entstehen (Küche, Fahrer), muss die Suche rollengebunden werden — heute sehen beide Rollen die Rufnummer ohnehin im Detail.
 **Warum wichtig:** AP-026 baut den ersten Fastify-Eingang. Zwei Punkte bleiben bewusst draußen und werden **vor dem ersten nicht-lokalen Betrieb** fällig:
 - **Fehler-Sichtbarkeit (Sentry):** Der 500er-Pfad des Error-Handlers ist heute ungetestet und es gibt keine Fehlerüberwachung. **Sentry (EU-Region)** wäre ein **neuer Unterauftragsverarbeiter** (security.md: neuer externer Dienst → Rückfrage + Eintrag) — **ja/nein/wann?** Falls ja: nur personenfreie Ereignisse/IDs, keine Payloads, kein PIN/Token, EU-Standort, AVV. Falls nein: welche Alternative (strukturierte personenfreie Logs, eigenes Aggregat)?
 - **Rate-Limit (hier mit aufgenommen statt eigener Frage):** `/auth/login` und `/devices` haben heute **kein HTTP-Rate-Limit** (akzeptierte Abweichung AP-026; Schutz heute: PIN-Sperre 5/5 min + Betreiber-Schlüssel-Entropie ≥ 32 Zeichen). Ein Drossler (`@fastify/rate-limit` o. Ä.) wäre eine **neue Abhängigkeit** — vor einem Internet-Deployment als eigene kleine Scheibe nachzuziehen, zusammen mit engen CORS/Sicherheits-Headern (bereits gesetzt). Bewusst **bei Q52 gebündelt**, weil beide Punkte dieselbe Auslösebedingung haben (HTTP-Grenze vor dem öffentlichen Betrieb härten) und so keine Nummer gegen die ADR-0024-WhatsApp-Kandidaten kollidiert.
@@ -536,3 +538,13 @@ Q69 ist bei der Vorführung von AP-068 (2026-10-21) entstanden — eine Produktf
 **Beide Wege offen halten:** Die angezeigte Nummer nirgends als technischen Schlüssel verwenden (heute schon so: `orders.id` ist der Schlüssel, `?order=<uuid>`); keine Abhängigkeit darauf, dass Nummern global fortlaufend sind.
 **Herkunft:** Sirat bei der Vorführung von AP-068, 2026-10-21.
 **Wer:** Sirat (Produktentscheidung), gern nach Rücksprache mit dem Piloten („Wie nennt ihr heute eure Bestellungen?“); Umsetzung als kleine Scheibe vor der Pilot-Vorführung, weil die Nummer auf jedem Bon und in jedem Gespräch vorkommt.
+
+---
+
+Q70 ist aus AP-072 Scheibe A (Tagesliste und Rufnummern-Suche, 2026-10-22) entstanden — ein Prüf-Befund des `compliance-guard`, keine Entscheidung.
+
+### Q70 · Rufnummern sind nicht normalisiert (kein E.164), obwohl Datenwörterbuch und Skill es verlangen
+**Warum wichtig:** `order_customer_details.contact_phone` ist Freitext „wie eingegeben" (`packages/schemas/src/create-order.ts`), das Datenwörterbuch (`docs/konzept/vertraege/datenwoerterbuch.md`, `contact_phone`) und der Skill `fluvo-compliance` (Betroffenenrechte per Rufnummer) setzen **E.164** voraus. Für die Suche nach dem Ende der Rufnummer (AP-072) ist das umgangen (Vergleich nur über die Ziffern). Für **Auskunft und Löschung per Rufnummer** (Modul `privacy`, Q10) bleibt die Lücke: „030 …" und „+49 30 …" passen nicht zusammen, eine Betroffenenanfrage würde Datensätze übersehen. **Zu klären:** Normalisierung beim Anlegen (E.164 in einer eigenen Spalte oder als Ersatz), Rückfall bei nicht parsebaren Eingaben (Voice liefert Freitext), und ob Altdaten nachgezogen werden.
+**Beide Wege offen halten:** Keine zweite Rufnummern-Spalte und kein Index mit Personenbezug anlegen, bevor entschieden ist; Suchen und Vergleiche weiter nur über die Ziffernfolge innerhalb einer fachlichen Vorauswahl (Geschäftstag). Keine Suche über alle Zeiträume (ADR-Entwurf 0038).
+**Herkunft:** AP-072 Phase 4 (`compliance-guard` Befund 1); betrifft Q10, Q45, ADR-Entwurf 0038.
+**Wer:** `architect` + `compliance-guard` als Entscheidungsvorlage, Sirat entscheidet — **vor der Privacy-Scheibe** (Auskunft/Löschung).

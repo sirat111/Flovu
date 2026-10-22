@@ -1,14 +1,14 @@
 # AP-074 · Übersicht entflechten: Befehlslogik aus `OrdersView.tsx` in einen Hook
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-10-22
 - **Herkunft:** Vorschlag Jarvis (Lehre aus AP-068), Auftrag Sirat 2026-10-21
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-21; Bau nach Freigabe des Plans
-- **Phase:** Vorführen und Sichern
+- **Phase:** fertig
 - **Rang:** 2.85 — Notwendigkeit: `OrdersView.tsx` ist mit ~900 Zeilen (Komponente ~590) zu dicht; drei Prüf-Runden in AP-068 fanden Fehler genau in der Verflechtung von Befehlen, Ebenen, Neuladen und Fokus. AP-073 (Zeitwahl) und AP-067 (Live-Meldung) bauen in dieselbe Datei — vorher entflechten (Sirat 2026-10-21)
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-10-21 · **Fertig am:** —
+- **In Arbeit seit:** 2026-10-21 · **Fertig am:** 2026-10-22
 
 ## Ziel
 
@@ -80,7 +80,7 @@ Reiner Umbau (Refactoring): **kein neues Verhalten, keine neue Oberfläche, kein
 - [x] 3 · Bauen — Umbau in S1–S5, `pnpm check` grün (1.403 Unit/Oberfläche, 1.000 DB), kein bestehender Test geändert; Abweichungen: zwei Zusatzdateien `use-command-focus.ts` (51) und `layer-requests.ts` (49, wegen Import-Zyklus), `use-order-commands.ts` 294 statt ≤ 260, `OverviewNotes.tsx` 204 statt ~120 (2026-10-21)
 - [x] 4 · Prüfen — `code-reviewer` + `react-reviewer` ohne Vorwissen, Blocker: keine. Gemeinsamer Hauptbefund: Spiegeln der Eingaben in Refs per `useEffect` ließ ein Fenster nach nicht-diskreten Commits (→ `useLayoutEffect`); dazu Typen enger (`FailedStatus`, `Pick<OpenOrderListItem>`, `Layer | null`), Kommentare, zwei tote Exports, zwei Zusatztests. Nachcheck `react-reviewer`: alles korrekt, nichts Neues (2026-10-21)
 - [x] 5 · Verifizieren — `pnpm check` grün (von Jarvis selbst: 1.405 Unit/Oberfläche, 1.000 DB), `pnpm test:e2e` 30/30, `pnpm audit --prod` ohne Befund, keine Geheimnisse/Personendaten in neuen Dateien; kein DB-/Routen-/Log-Code berührt → `security-reviewer`, `tenant-isolation-guard`, `compliance-guard` nicht nötig (2026-10-21)
-- [ ] 6 · Vorführen und Sichern — **Vorführung von Sirat abgenommen 2026-10-22** (grüner Lauf, Zeilen 915 → 402); Commit/PR angesagt; offen: `/handoff`, Skill `fluvo-offline-pwa` nachziehen, `code-uebersicht.md`
+- [x] 6 · Vorführen und Sichern — Vorführung von Sirat abgenommen 2026-10-22 (grüner Lauf, Zeilen 915 → 402; App am 22.10. zusätzlich am Rechner gezeigt); **PR #15 gemergt** (`main` = 1bc36a3). Sichern: Skill `fluvo-offline-pwa` und `code-uebersicht.md` werden mit `/handoff` am Sitzungsende nachgezogen
 
 ## Braucht von Sirat
 
@@ -90,4 +90,7 @@ Reiner Umbau (Refactoring): **kein neues Verhalten, keine neue Oberfläche, kein
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt.
+- `OrdersView.tsx` 915 → 402 Zeilen (Komponente 298); Befehlslogik in `use-order-commands.ts` (296), `use-command-lock.ts` (58), `use-command-focus.ts` (53); reine Verschiebungen `OverviewNotes.tsx` (204), `layer-requests.ts` (49), `end-actions.ts`, `needs-ack.ts`. 89 neue Hook-Tests, kein bestehender Test geändert; `pnpm check` 1.405 + 1.000 DB, E2E 30/30, Audit sauber. PR #15 gemergt 2026-10-22.
+- Hauptbefund der Prüfung (beide Prüfer unabhängig): Spiegeln der Eingaben in Refs per `useEffect` ließ ein Fenster nach nicht-diskreten Commits → `useLayoutEffect`. Lehre für den Skill: Latest-Ref-Muster mit `useLayoutEffect`, Handler stabil über Refs.
+- **Reste (nicht Teil des Umbaus, als Fragen führen):** (1) Rückfrage-Ebene behält nach `bad_request` denselben Idempotenz-Schlüssel, Quittieren erneuert ihn — Ungereimtheit; (2) `session_expired` nach Abbau der Ansicht löst kein `onExpired` aus; (3) Rufnummern nicht E.164-normalisiert (`contact_phone` Freitext) — Skill `fluvo-compliance` verlangt es, Suche in AP-072 umgeht es per Ziffernvergleich.
+- Wackeltest `App.anmelden.test.tsx` separat untersucht (eigene Sitzung): Test-Problem, kein App-Fehler; Korrektur liegt uncommittet auf eigenem Zweig.
