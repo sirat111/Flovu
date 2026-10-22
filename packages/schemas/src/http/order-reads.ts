@@ -8,7 +8,7 @@ import {
   TERMINAL_STATES,
   type OrderStatus,
 } from '../order-status.js';
-import { ChannelSchema, OrderTypeSchema } from '../order-type.js';
+import { ChannelSchema, OrderTypeSchema, type OrderType } from '../order-type.js';
 import { OptionSnapshotSchema } from '../order.js';
 
 // Lese-Datenformen der Bestelluebersicht (ADR 0016/0033, K3/K5). Request- UND Response-Formen, weil
@@ -18,8 +18,12 @@ import { OptionSnapshotSchema } from '../order.js';
 // Endzeit/Grund an den Zustand gebunden. Die Adresse lebt nur in diesen Read-Schemas;
 // `OrderCustomerDetailsSchema` (order.ts) bleibt adressfrei.
 
-// Pflicht-Parameter der Listenroute: welche Liste (offen oder erledigt heute).
-export const OrderListViewSchema = z.enum(['open', 'done']);
+// Die beiden Listen der Uebersicht (offen, erledigt heute).
+export const OverviewListViewSchema = z.enum(['open', 'done']);
+export type OverviewListView = z.infer<typeof OverviewListViewSchema>;
+
+// Pflicht-Parameter der Listenroute: eine Liste der Uebersicht oder alle des Geschaeftstags („Heute").
+export const OrderListViewSchema = z.enum([...OverviewListViewSchema.options, 'day']);
 export type OrderListView = z.infer<typeof OrderListViewSchema>;
 
 // Endzustaende der „erledigt heute"-Liste — aus TERMINAL_STATES abgeleitet, nicht von Hand getippt.
@@ -36,10 +40,10 @@ const OPEN_STATE_SET: ReadonlySet<OrderStatus> = new Set(OPEN_STATES);
 
 // Endzeit und Grund an den Zustand binden (K3): offen ⇒ beides null; delivered/handed_over ⇒ Endzeit
 // gesetzt, kein Grund; cancelled ⇒ Storno-Grund; ended_unpaid ⇒ ended_unpaid-Grund.
-function refineEndState(
+export function refineEndState(
   status: OrderStatus,
   endedAt: string | null,
-  reasonCode: string | null,
+  reasonCode: OrderEndReasonCode | null,
   ctx: z.core.$RefinementCtx,
 ): void {
   const open = OPEN_STATE_SET.has(status);
@@ -90,7 +94,7 @@ export const OrderListAddressSchema = z
 export type OrderListAddress = z.infer<typeof OrderListAddressSchema>;
 
 // Gemeinsame Basis offener und erledigter Listeneintraege (Uebersicht + Jetzt-Leiste).
-const OrderListBaseShape = {
+export const OrderListBaseShape = {
   id: z.uuid(),
   order_number: z.string().min(1),
   order_type: OrderTypeSchema,
@@ -108,8 +112,8 @@ const OrderListBaseShape = {
 } as const;
 
 // Adresse nur bei Lieferung (gilt für Listen und Detail).
-function refineAddressBinding(
-  orderType: 'delivery' | 'pickup' | 'takeaway',
+export function refineAddressBinding(
+  orderType: OrderType,
   hasAddress: boolean,
   ctx: z.core.$RefinementCtx,
   path: readonly PropertyKey[],
@@ -151,6 +155,11 @@ export const OrderListProblemSchema = z.enum([
   'delivery_without_address',
   'end_state_without_event',
   'unknown_reason_code',
+  // Offener Zustand, aber ein Endereignis im Protokoll: Zustand und Protokoll widersprechen sich.
+  'open_with_end_event',
+  // Die gebaute Zeile verletzt die Listenform (z. B. leerer Name) — sie wird ausgesondert, statt die
+  // ganze Liste mit einem 500 zu kippen.
+  'invalid_list_row',
 ]);
 export type OrderListProblem = z.infer<typeof OrderListProblemSchema>;
 

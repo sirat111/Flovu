@@ -1,0 +1,143 @@
+import { sql, type Tx } from '@fluvo/db';
+import {
+  CancelReasonSchema,
+  ChannelSchema,
+  EndedUnpaidReasonSchema,
+  OrderEndReasonCodeSchema,
+  OrderTypeSchema,
+  type IncompleteOrderListItem,
+  type OpenOrderListItem,
+  type OrderEndReasonCode,
+  type OrderListAddress,
+  type OrderListProblem,
+} from '@fluvo/schemas';
+import { businessDateFor, businessDayBoundsUtc } from './business-date.js';
+import { TENANT } from './sql-helpers.js';
+
+// Gemeinsame Bausteine der Listen-Lesewege (Uebersicht und „Heute"): dieselbe Zeilenform, dieselbe
+// Adresszeile ohne PLZ, dieselben Problemarten. Nur intern — bewusst NICHT aus index.ts exportiert.
+
+export type Numeric = string | number;
+
+// Die vier Endereignis-Arten. Muss mit dem Praedikat des Teilindex `order_events_tenant_end_occurred_idx`
+// (Migration 0015) uebereinstimmen, sonst nutzt der Planer den Index fuer „heute beendet" nicht mehr.
+export const END_TYPES = sql`('order.delivered', 'order.handed_over', 'order.ended_unpaid', 'order.cancelled')`;
+
+// Geschaeftstag des Tenants zu einem Zeitpunkt: Datum und UTC-Grenzen `[start, end)`.
+export interface DayContext {
+  readonly start: Date;
+  readonly end: Date;
+  readonly businessDate: string;
+}
+
+export function toCents(value: Numeric): number {
+  return Number(value);
+}
+
+export function toIso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+const CANCEL_REASONS: ReadonlySet<string> = new Set(CancelReasonSchema.options);
+const UNPAID_REASONS: ReadonlySet<string> = new Set(EndedUnpaidReasonSchema.options);
+
+export function reasonCodeOf(value: string | null): OrderEndReasonCode | null {
+  return value === null ? null : OrderEndReasonCodeSchema.parse(value);
+}
+
+// Gemeinsame Spalten der Listen. PLZ steht NICHT in der Liste (nur im Detail), die Rufnummer nie.
+export type ListRow = {
+  id: string;
+  order_number: string;
+  order_type: string;
+  channel: string;
+  acknowledged: boolean;
+  is_preorder: boolean;
+  business_date: string;
+  created_at: Date | string;
+  total_cents: Numeric;
+  contact_name: string | null;
+  delivery_street: string | null;
+  delivery_house_number: string | null;
+  delivery_city_district: string | null;
+};
+
+export const LIST_COLUMNS = sql`
+  o.id, o.order_number, o.order_type, o.channel, o.acknowledged, o.is_preorder,
+  o.business_date::text as business_date, o.created_at, o.total_cents,
+  d.contact_name, d.delivery_street, d.delivery_house_number, d.delivery_city_district
+`;
+
+export function incompleteOf(row: ListRow, problem: OrderListProblem): IncompleteOrderListItem {
+  return {
+    id: row.id,
+    order_number: row.order_number,
+    business_date: row.business_date,
+    problem,
+  };
+}
+
+// Eine Lieferung mit fehlender oder halber Adresse ist inkonsistent (Strasse/Hausnummer sind
+// all-or-nothing); Abholung/Mitnehmen tragen keine Adresse.
+export function hasBrokenDeliveryAddress(row: ListRow): boolean {
+  return (
+    row.order_type === 'delivery' &&
+    (row.delivery_street === null || row.delivery_house_number === null)
+  );
+}
+
+// Adresszeile der Liste (nur Lieferung, ohne PLZ). Gibt null, wenn keine (vollstaendige) Adresse —
+// der Aufrufer hat inkonsistente Lieferungen zuvor als `incomplete` ausgesondert.
+export function listAddress(row: ListRow): OrderListAddress | null {
+  if (
+    row.order_type !== 'delivery' ||
+    row.delivery_street === null ||
+    row.delivery_house_number === null
+  ) {
+    return null;
+  }
+  return {
+    street: row.delivery_street,
+    house_number: row.delivery_house_number,
+    city_district: row.delivery_city_district,
+  };
+}
+
+export function toOpenItem(row: ListRow): OpenOrderListItem {
+  return {
+    id: row.id,
+    order_number: row.order_number,
+    order_type: OrderTypeSchema.parse(row.order_type),
+    channel: ChannelSchema.parse(row.channel),
+    acknowledged: row.acknowledged,
+    is_preorder: row.is_preorder,
+    business_date: row.business_date,
+    received_at: toIso(row.created_at),
+    contact_name: row.contact_name,
+    total_cents: toCents(row.total_cents),
+    delivery_address: listAddress(row),
+  };
+}
+
+// Grund muss zum Endzustand passen (K3); sonst inkonsistent.
+export function reasonMismatch(status: string, reason: string | null): boolean {
+  if (status === 'cancelled') return reason === null || !CANCEL_REASONS.has(reason);
+  if (status === 'ended_unpaid') return reason === null || !UNPAID_REASONS.has(reason);
+  return reason !== null;
+}
+
+// Geschaeftstag des Tenants zu `now` und seine UTC-Grenzen — eine Quelle fuer beide Lesewege, damit
+// „heute" in Uebersicht und „Heute"-Seite nie auseinanderlaeuft.
+export async function businessDayContext(tx: Tx, now: Date): Promise<DayContext> {
+  const res = await tx.execute<{ timezone: string; business_day_cutoff: string }>(
+    sql`select timezone, business_day_cutoff from tenants where id = ${TENANT}`,
+  );
+  const tenant = res.rows[0];
+  if (tenant === undefined) throw new Error('businessDayContext: Tenant nicht lesbar');
+  const { start, end } = businessDayBoundsUtc(now, tenant.timezone, tenant.business_day_cutoff);
+  return {
+    start,
+    end,
+    businessDate: businessDateFor(now, tenant.timezone, tenant.business_day_cutoff),
+  };
+}

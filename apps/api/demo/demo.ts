@@ -19,6 +19,7 @@ import {
   OPERATOR_KEY_MIN_LENGTH,
 } from '../src/operator-key.js';
 import { COOKIE_NAME } from '../src/plugins/auth.js';
+import { demoDayList } from './demo-day.js';
 import {
   assertLocalTestDatabase,
   connectOrFail,
@@ -1496,6 +1497,7 @@ async function main(): Promise<void> {
     await demoItemNumbersAndNotes(migrator);
     await demoOrderOverview(migrator);
     await demoAcknowledge(migrator);
+    await demoDayList(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

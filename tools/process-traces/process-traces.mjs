@@ -16,6 +16,9 @@ const TRACE = new RegExp(
     /\b(?:Sirat|Jarvis)\b/,
     /\b(?:security-reviewer|code-reviewer|tenant-isolation-guard|database-reviewer|compliance-guard|silent-failure-hunter|type-design-analyzer|react-reviewer|a11y-architect|tdd-guide)\b/,
     /Kreuzverh(?:ö|oe)r/,
+    // Offene Fragen eines Arbeitspakets (F1, F12): sie werden entschieden und verschwinden aus der AP-Datei;
+    // der Code nennt die Regel selbst. `FA-12` bleibt erlaubt (Bindestrich nach dem Buchstaben).
+    /\bF\d{1,2}\b/,
   ]
     .map((re) => re.source)
     .join('|'),

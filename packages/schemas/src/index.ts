@@ -334,6 +334,10 @@ export {
   type DeactivateUserBody,
   RevokeDeviceBodySchema,
   type RevokeDeviceBody,
+  // Suche nach dem Ende der Rufnummer (Seite „Heute")
+  PhoneSuffixSchema,
+  PhoneSuffixSearchBodySchema,
+  type PhoneSuffixSearchBody,
 } from './http/route-bodies.js';
 
 // HTTP-Grenze: Lesewege der Anmelde-Oberflaeche (Personen je Geraet, „wer ist angemeldet")
@@ -350,6 +354,8 @@ export {
 
 // HTTP-Grenze: Lesewege der Bestelluebersicht (offen, erledigt heute, Detail)
 export {
+  OverviewListViewSchema,
+  type OverviewListView,
   OrderListViewSchema,
   type OrderListView,
   DoneOrderStatusSchema,
@@ -381,3 +387,13 @@ export {
   OrderDetailSchema,
   type OrderDetail,
 } from './http/order-reads.js';
+
+// HTTP-Grenze: Leseweg der Seite „Heute" (alle Bestellungen des Geschaeftstags)
+export {
+  DayOrderListItemSchema,
+  type DayOrderListItem,
+  DayOrdersResponseSchema,
+  type DayOrdersResponse,
+  PhoneSuffixSearchResponseSchema,
+  type PhoneSuffixSearchResponse,
+} from './http/day-reads.js';

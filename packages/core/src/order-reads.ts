@@ -1,12 +1,9 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
-  CancelReasonSchema,
   ChannelSchema,
   DoneOrderStatusSchema,
-  EndedUnpaidReasonSchema,
   OPEN_STATES,
   OptionSnapshotSchema,
-  OrderEndReasonCodeSchema,
   OrderStatusSchema,
   OrderTypeSchema,
   TERMINAL_STATES,
@@ -19,13 +16,23 @@ import {
   type OrderDetailCustomer,
   type OrderDetailDelivery,
   type OrderDetailPosition,
-  type OrderEndReasonCode,
-  type OrderListAddress,
   type OrderListProblem,
   type OrderStatus,
 } from '@fluvo/schemas';
-import { businessDateFor, businessDayBoundsUtc } from './business-date.js';
-import { TENANT } from './sql-helpers.js';
+import {
+  businessDayContext,
+  END_TYPES,
+  hasBrokenDeliveryAddress,
+  incompleteOf,
+  LIST_COLUMNS,
+  reasonCodeOf,
+  reasonMismatch,
+  toCents,
+  toIso,
+  toOpenItem,
+  type ListRow,
+  type Numeric,
+} from './order-list-rows.js';
 
 // Lesewege der Bestelluebersicht (ADR 0016/0033, K3/K5). Reine Server-Entscheidung: Zustaende, Betraege
 // und Gruende kommen vom Server, nie vom Client. Personendaten (Name/Adresse/Notiz) stehen nur im
@@ -47,23 +54,10 @@ export const ORDER_LIST_LIMIT = 500;
 // ::uuid-Cast-Fehler) — sie fuehrt zum selben `not_found` wie fremd/unbekannt.
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const CANCEL_REASONS: ReadonlySet<string> = new Set(CancelReasonSchema.options);
-const UNPAID_REASONS: ReadonlySet<string> = new Set(EndedUnpaidReasonSchema.options);
-
-type Numeric = string | number;
-
 export interface OrdersListPage<T> {
   readonly orders: readonly T[];
   readonly incomplete: readonly IncompleteOrderListItem[];
   readonly truncated: boolean;
-}
-
-function toCents(value: Numeric): number {
-  return Number(value);
-}
-
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function isTerminal(status: OrderStatus): boolean {
@@ -76,99 +70,14 @@ function parseOptions(value: unknown): OptionSnapshot[] {
   return value.map((option) => OptionSnapshotSchema.parse(option));
 }
 
-function reasonCodeOf(value: string | null): OrderEndReasonCode | null {
-  return value === null ? null : OrderEndReasonCodeSchema.parse(value);
-}
-
-// Gemeinsame Spalten der Listen (offen + erledigt). PLZ steht NICHT in der Liste (nur im Detail).
-type ListRow = {
-  id: string;
-  order_number: string;
-  order_type: string;
-  channel: string;
-  acknowledged: boolean;
-  is_preorder: boolean;
-  business_date: string;
-  created_at: Date | string;
-  total_cents: Numeric;
-  contact_name: string | null;
-  delivery_street: string | null;
-  delivery_house_number: string | null;
-  delivery_city_district: string | null;
-};
-
 type DoneRow = ListRow & {
   status: string;
   ended_at: Date | string | null;
   reason_code: string | null;
 };
 
-const LIST_COLUMNS = sql`
-  o.id, o.order_number, o.order_type, o.channel, o.acknowledged, o.is_preorder,
-  o.business_date::text as business_date, o.created_at, o.total_cents,
-  d.contact_name, d.delivery_street, d.delivery_house_number, d.delivery_city_district
-`;
-
-function incompleteOf(row: ListRow, problem: OrderListProblem): IncompleteOrderListItem {
-  return {
-    id: row.id,
-    order_number: row.order_number,
-    business_date: row.business_date,
-    problem,
-  };
-}
-
-// Eine Lieferung mit fehlender oder halber Adresse ist inkonsistent (Strasse/Hausnummer sind
-// all-or-nothing); Abholung/Mitnehmen tragen keine Adresse.
-function hasBrokenDeliveryAddress(row: ListRow): boolean {
-  return (
-    row.order_type === 'delivery' &&
-    (row.delivery_street === null || row.delivery_house_number === null)
-  );
-}
-
-// Adresszeile der Liste (nur Lieferung, ohne PLZ). Gibt null, wenn keine (vollstaendige) Adresse —
-// der Aufrufer hat inkonsistente Lieferungen zuvor als `incomplete` ausgesondert.
-function listAddress(row: ListRow): OrderListAddress | null {
-  if (
-    row.order_type !== 'delivery' ||
-    row.delivery_street === null ||
-    row.delivery_house_number === null
-  ) {
-    return null;
-  }
-  return {
-    street: row.delivery_street,
-    house_number: row.delivery_house_number,
-    city_district: row.delivery_city_district,
-  };
-}
-
-function toOpenItem(row: ListRow): OpenOrderListItem {
-  return {
-    id: row.id,
-    order_number: row.order_number,
-    order_type: OrderTypeSchema.parse(row.order_type),
-    channel: ChannelSchema.parse(row.channel),
-    acknowledged: row.acknowledged,
-    is_preorder: row.is_preorder,
-    business_date: row.business_date,
-    received_at: toIso(row.created_at),
-    contact_name: row.contact_name,
-    total_cents: toCents(row.total_cents),
-    delivery_address: listAddress(row),
-  };
-}
-
 function openProblem(row: ListRow): OrderListProblem | null {
   return hasBrokenDeliveryAddress(row) ? 'delivery_without_address' : null;
-}
-
-// Grund muss zum Endzustand passen (K3); sonst inkonsistent.
-function reasonMismatch(status: string, reason: string | null): boolean {
-  if (status === 'cancelled') return reason === null || !CANCEL_REASONS.has(reason);
-  if (status === 'ended_unpaid') return reason === null || !UNPAID_REASONS.has(reason);
-  return reason !== null;
 }
 
 function doneProblem(row: DoneRow): OrderListProblem | null {
@@ -253,7 +162,7 @@ export async function readTodayOrders(
     with candidates as (
       select distinct e.order_id
         from order_events e
-       where e.type in ('order.delivered', 'order.handed_over', 'order.ended_unpaid', 'order.cancelled')
+       where e.type in ${END_TYPES}
          and e.occurred_at >= ${start} and e.occurred_at < ${end}
     ),
     latest as (
@@ -261,7 +170,7 @@ export async function readTodayOrders(
              e.order_id, e.occurred_at, e.payload ->> 'reason_code' as reason_code
         from order_events e
        where e.order_id in (select order_id from candidates)
-         and e.type in ('order.delivered', 'order.handed_over', 'order.ended_unpaid', 'order.cancelled')
+         and e.type in ${END_TYPES}
        order by e.order_id, e.seq desc
     )
     select ${LIST_COLUMNS}, o.status, latest.occurred_at as ended_at, latest.reason_code
@@ -287,7 +196,7 @@ export async function readTodayOrders(
        and not exists (
          select 1 from order_events e
           where e.order_id = o.id
-            and e.type in ('order.delivered', 'order.handed_over', 'order.ended_unpaid', 'order.cancelled')
+            and e.type in ${END_TYPES}
        )
      order by o.created_at desc
      limit ${limit + 1}
@@ -421,7 +330,7 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
         select e.occurred_at, e.payload ->> 'reason_code' as reason_code
           from order_events e
          where e.order_id = o.id
-           and e.type in ('order.delivered', 'order.handed_over', 'order.ended_unpaid', 'order.cancelled')
+           and e.type in ${END_TYPES}
          order by e.seq desc
          limit 1
       ) ev on true
@@ -484,21 +393,4 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     reason_code: reasonCodeOf(head.reason_code),
   };
   return { ok: true, detail };
-}
-
-async function businessDayContext(
-  tx: Tx,
-  now: Date,
-): Promise<{ readonly start: Date; readonly end: Date; readonly businessDate: string }> {
-  const res = await tx.execute<{ timezone: string; business_day_cutoff: string }>(
-    sql`select timezone, business_day_cutoff from tenants where id = ${TENANT}`,
-  );
-  const tenant = res.rows[0];
-  if (tenant === undefined) throw new Error('readTodayOrders: Tenant nicht lesbar');
-  const { start, end } = businessDayBoundsUtc(now, tenant.timezone, tenant.business_day_cutoff);
-  return {
-    start,
-    end,
-    businessDate: businessDateFor(now, tenant.timezone, tenant.business_day_cutoff),
-  };
 }
