@@ -79,7 +79,7 @@ describe('App shell (angemeldet)', () => {
   it('zeigt in der Navigationsleiste nur Ansichten, die es gibt', async () => {
     await renderSignedIn();
     const nav = screen.getByRole('navigation', { name: 'Ansichten' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(1);
+    expect(within(nav).getAllByRole('link')).toHaveLength(2);
   });
 
   it('hat einen Kopfbereich mit der Wortmarke fluvo', async () => {

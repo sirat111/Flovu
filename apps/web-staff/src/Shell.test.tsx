@@ -8,6 +8,7 @@ import type {
   UserRole,
 } from '@fluvo/schemas';
 import type {
+  DayOrdersApi,
   GetOrderDetailResult,
   ListOrdersResult,
   OrdersApi,
@@ -17,8 +18,8 @@ import { Shell } from './Shell';
 
 // Angemeldete Hülle der Annahme (Prototyp annahme-uebersicht): Kopf wie `header.top` mit Wortmarke,
 // Restaurant · Geschäftstag · Uhrzeit und rechts „Neue Bestellung“ (noch nicht gebaut, deshalb
-// „kommt bald“); im Hauptbereich die Übersicht; darunter der Fuß „Erledigt heute: N · alle X von
-// heute ansehen“ (die Seite „Heute“ kommt bald); unten die Navigationsleiste mit der angemeldeten
+// „kommt bald“); im Hauptbereich die Übersicht; darunter der Fuß „Erledigt heute: N · alle von
+// heute ansehen“ (Verweis auf die Seite „Heute“); unten die Navigationsleiste mit der angemeldeten
 // Person, über die abgemeldet wird. Alle Werte kommen aus der Sitzung bzw. vom Server; Zeiten in der
 // Zeitzone des Restaurants. Meldet die Übersicht eine abgelaufene Sitzung, gibt die Hülle das über
 // `onSessionExpired` nach oben.
@@ -126,12 +127,20 @@ interface RenderOpts {
   readonly onSwitchPerson?: () => void;
 }
 
+// Diese Datei bleibt in der Übersicht; die Seite „Heute“ prüft Shell.today.test.tsx.
+const dayOrdersApi: DayOrdersApi = {
+  async listDayOrders() {
+    return { status: 'error' };
+  },
+};
+
 function renderShell(opts: RenderOpts = {}) {
   const { api, views } = makeApi(opts.answers ?? {});
   render(
     <Shell
       session={opts.session ?? session()}
       ordersApi={api}
+      dayOrdersApi={dayOrdersApi}
       onSwitchPerson={opts.onSwitchPerson ?? (() => undefined)}
       onSessionExpired={opts.onSessionExpired ?? (() => undefined)}
     />,
@@ -254,7 +263,7 @@ describe('Shell: Navigation', () => {
       const nav = screen.getByRole('navigation', { name: 'Ansichten' });
       const link = within(nav).getByRole('link', { name: 'Bestellungen' });
       expect(link.getAttribute('aria-current')).toBe('page');
-      expect(within(nav).getAllByRole('link')).toHaveLength(1);
+      expect(within(nav).getAllByRole('link')).toHaveLength(2);
     });
   }
 
@@ -285,7 +294,7 @@ describe('Shell: Navigation', () => {
 });
 
 describe('Shell: Fuß „Erledigt heute"', () => {
-  it('zeigt „Erledigt heute: N · alle X von heute ansehen" mit N erledigten und X = N + offene', async () => {
+  it('zeigt „Erledigt heute: N · alle von heute ansehen" mit N erledigten', async () => {
     const { views } = renderShell({
       answers: {
         open: openList([openOrder('2001'), openOrder('2002')]),
@@ -294,24 +303,21 @@ describe('Shell: Fuß „Erledigt heute"', () => {
     });
     await settled(views);
 
-    const foot = screen.getByRole('button', {
-      name: /Erledigt heute: 3 · alle 5 von heute ansehen/,
+    const foot = screen.getByRole('link', {
+      name: /Erledigt heute: 3 · alle von heute ansehen/,
     });
-    expect(foot.textContent ?? '').toContain('Bald');
+    expect(foot.textContent ?? '').not.toContain('Bald');
   });
 
-  it('sagt beim Drücken an, dass die Seite „Heute" bald kommt, und ruft nichts ab', async () => {
+  it('verweist im Fuß als Link auf die Seite „Heute"', async () => {
     const { views } = renderShell({
       answers: { open: openList([openOrder('2001')]), done: doneList([doneOrder('1901')]) },
     });
     await settled(views);
-    const before = views.length;
 
-    fireEvent.click(screen.getByRole('button', { name: /Erledigt heute: 1 · alle 2 von heute/ }));
-
-    const statuses = screen.getAllByRole('status').map((el) => el.textContent ?? '');
-    expect(statuses.some((text) => text.includes('Diese Funktion kommt bald.'))).toBe(true);
-    expect(views).toHaveLength(before);
+    const foot = screen.getByRole('link', { name: /Erledigt heute: 1 · alle von heute/ });
+    expect(foot.getAttribute('href')).toBe('/heute');
+    expect(screen.queryByRole('button', { name: /Erledigt heute/ })).toBeNull();
   });
 
   it('zeigt keinen Fuß-Link, wenn heute noch nichts erledigt ist', async () => {

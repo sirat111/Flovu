@@ -2,9 +2,11 @@ import {
   AcknowledgeOrderResultSchema,
   AdvanceOrderResultSchema,
   CancelOrderResultSchema,
+  DayOrdersResponseSchema,
   type AcknowledgeOrderBody,
   type AdvanceOrderBody,
   type CancelOrderBody,
+  type DayOrdersResponse,
   DoneOrdersResponseSchema,
   OpenOrdersResponseSchema,
   OrderDetailSchema,
@@ -29,6 +31,10 @@ export type ListOrdersResult =
   | { readonly status: 'ok'; readonly view: 'done'; readonly list: DoneOrdersResponse }
   | { readonly status: Failure };
 
+// Tagesliste der Seite „Heute“ (ADR 0033): eine Form, deshalb ohne Ansicht im Ergebnis.
+export type ListDayOrdersResult =
+  { readonly status: 'ok'; readonly list: DayOrdersResponse } | { readonly status: Failure };
+
 export type GetOrderDetailResult =
   | { readonly status: 'ok'; readonly order: OrderDetail }
   | { readonly status: Failure | 'not_found' };
@@ -51,6 +57,12 @@ export interface OrdersApi {
   acknowledgeOrder(id: string, body: AcknowledgeOrderBody): Promise<OrderCommandResult>;
 }
 
+// Eigene Schnittstelle neben `OrdersApi`: die Übersicht braucht die Tagesliste nicht, und ihre
+// Test-Doubles bleiben ohne sie gültig.
+export interface DayOrdersApi {
+  listDayOrders(): Promise<ListDayOrdersResult>;
+}
+
 const API_BASE = '/api';
 
 // 404 ist nur beim Detail eine eigene Antwort; bei der Liste gibt es ihn nicht und er ist `error`.
@@ -63,7 +75,7 @@ function failureFor(status: number): Failure {
 export function createOrdersApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-): OrdersApi {
+): OrdersApi & DayOrdersApi {
   // `handle` liest auch den Koerper innerhalb des Zeitlimits (siehe http.ts).
   function request<T>(path: string, init: RequestInit, handle: (res: Response) => T | Promise<T>) {
     return timedRequest(fetchImpl, `${API_BASE}${path}`, init, timeoutMs, handle);
@@ -115,6 +127,14 @@ export function createOrdersApi(
         }
         const list = await readParsed(res, DoneOrdersResponseSchema);
         return list === undefined ? { status: 'error' } : { status: 'ok', view, list };
+      });
+    },
+
+    listDayOrders() {
+      return get('/orders?view=day', async (res): Promise<ListDayOrdersResult> => {
+        if (res.status !== 200) return { status: failureFor(res.status) };
+        const list = await readParsed(res, DayOrdersResponseSchema);
+        return list === undefined ? { status: 'error' } : { status: 'ok', list };
       });
     },
 
