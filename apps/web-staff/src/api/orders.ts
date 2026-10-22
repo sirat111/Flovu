@@ -11,7 +11,7 @@ import {
   type DoneOrdersResponse,
   type OpenOrdersResponse,
   type OrderDetail,
-  type OrderListView,
+  type OverviewListView,
 } from '@fluvo/schemas';
 import { DEFAULT_TIMEOUT_MS, type Parser, readParsed, timedRequest } from './http';
 
@@ -44,7 +44,7 @@ export type OrderCommandResult =
   | { readonly status: Failure | 'not_found' | 'conflict' | 'forbidden' };
 
 export interface OrdersApi {
-  listOrders(view: OrderListView): Promise<ListOrdersResult>;
+  listOrders(view: OverviewListView): Promise<ListOrdersResult>;
   getOrderDetail(id: string): Promise<GetOrderDetailResult>;
   advanceOrder(id: string, body: AdvanceOrderBody): Promise<OrderCommandResult>;
   cancelOrder(id: string, body: CancelOrderBody): Promise<OrderCommandResult>;

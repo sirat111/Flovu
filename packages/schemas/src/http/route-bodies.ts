@@ -194,6 +194,13 @@ export const ConfirmSettlementBodySchema = ConfirmSettlementInputSchema.omit({
 }).strict();
 export type ConfirmSettlementBody = z.infer<typeof ConfirmSettlementBodySchema>;
 
+// POST /orders/search: das Ende einer Rufnummer, nur Ziffern. Ab drei Ziffern, damit ein Begriff nicht
+// fast jede Bestellung trifft; hoechstens 15 (laengste E.164-Nummer). Die Rufnummer steht nur in diesem
+// Body, nie in Pfad oder Query; die Antwort (`day-reads.ts`) traegt nur IDs (Regel 8).
+export const PhoneSuffixSchema = z.string().regex(/^[0-9]{3,15}$/);
+export const PhoneSuffixSearchBodySchema = z.object({ phone_suffix: PhoneSuffixSchema }).strict();
+export type PhoneSuffixSearchBody = z.infer<typeof PhoneSuffixSearchBodySchema>;
+
 // POST /business-days/close → closeBusinessDay (role/actor/closed_by aus der Sitzung).
 export const CloseBusinessDayBodySchema = CloseBusinessDayInputSchema.omit({
   role: true,

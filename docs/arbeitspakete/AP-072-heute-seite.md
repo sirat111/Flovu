@@ -1,14 +1,14 @@
 # AP-072 · Heute: alle Bestellungen des Tages (Seite nach AP-044)
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-10-21
+- **Status:** in Arbeit
+- **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-10-22
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — Epic AP-060 (Ansage 2026-10-19), Bau nach Planfreigabe
-- **Phase:** —
+- **Entsteht Code?** ja — Epic AP-060 (Ansage 2026-10-19); **Bau ohne Planfreigabe angesagt von Sirat am 2026-10-22** („planen und danach loslegen, diesmal ohne meine Zusage“) — Abkürzung des Tors von Phase 1; Jarvis hat das Risiko benannt (Zuschnitt-Entscheidungen ohne Rückkopplung); Fachfragen werden trotzdem einzeln gestellt
+- **Phase:** Testen zuerst (Scheibe B) — A abgenommen, PR offen
 - **Rang:** 2.10 — Nutzen: die Annahme findet jede Bestellung des Tages, auch erledigte („Wo bleibt meine Bestellung?“); ersetzt den Umschalter „Erledigt heute“ aus AP-066
 - **Epic:** AP-060
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-10-22 · **Fertig am:** —
 
 ## Ziel
 
@@ -43,18 +43,107 @@ Zweiter Reiter „Heute“ nach Prototyp `docs/konzept/oberflaechen/prototyp/ann
 
 1. Plan, Freigabe. 2. Tests zuerst, bauen. 3. `/review`, `/verify`, Vorführung, `/handoff`.
 
+## Plan (Phase 1, 2026-10-22) — `planner` + `architect`, zusammengeführt von Jarvis
+
+**Vorgehen:** Sirat hat am 2026-10-22 angesagt, ohne Planfreigabe zu bauen. Wo Planer und Architekt sich widersprachen, hat Jarvis entschieden (unten als **J-Entscheidung**); jede offene Fachfrage hat eine Bau-Vorgabe, die später mit einer Bedingung oder einem Text umstellbar bleibt.
+
+### Was im Code schon feststeht (nachgesehen)
+
+- **Geschäftstag** existiert: `tenants.timezone` + `tenants.business_day_cutoff` (Standard 04:00), `businessDateFor`/`businessDayBoundsUtc` in `packages/core/src/business-date.ts`, Sommerzeit getestet (AP-065). `orders.business_date` wird in `createOrder` aus **`now`** gesetzt (Zeile 119) — also aus dem Zeitpunkt der Annahme, nicht aus einer Wunschzeit (der Planer hatte das anders gelesen; Jarvis hat es geprüft). Kein ADR nötig.
+- **Rufnummer** `order_customer_details.contact_phone` ist Freitext, nicht E.164-normalisiert → Suche vergleicht nur Ziffern (`regexp_replace(…, '[^0-9]', '', 'g')`), Muster als Parameter, kein SQL-String.
+- **Logger** (`apps/api/src/logger.ts`) schreibt nur Methode, Routen-Muster, Status, Fehlertyp; Body und URL erreichen ihn nie. Fehlerantworten (`http-result.ts`) spiegeln keine Eingabe. Tests dafür trotzdem.
+- **Indizes** reichen: `orders_tenant_business_date_idx`, `order_events_tenant_end_occurred_idx`, `order_events_tenant_order_seq_uq`. Tagesmenge = Dutzende bis wenige hundert Zeilen → sequentielle Prüfung billig. **Keine Migration geplant** (höchste 0016; falls `database-reviewer` einen Index verlangt: 0017).
+- **SPA-Rückfall** liefert `index.html` für alle Nicht-`/api`-GETs, Service Worker hat `navigateFallback` → Pfad `/heute` überlebt Neuladen.
+- `OrderDetailSheet.tsx` (546 Z.) ist mit Befehlen verflochten → kein reines Lese-Blatt; wiederverwendbar: `DetailContent`, `SheetError`, `formatDetailAddress`.
+
+### J-Entscheidungen bei Widerspruch
+
+| Thema | Planer | Architekt | **Entscheidung Jarvis** |
+|---|---|---|---|
+| Suche | ein `POST /orders/search { query }` über alle Felder, Treffer im Kern, Antwort = Listenzeilen | Tagesliste `GET ?view=day` ohne Begriff; Nummer/Name/Straße **in der App**; nur Rufnummern-Ende als `POST /orders/search { phone_suffix }`, Antwort **nur IDs** | **Architekt.** Datensparsamer (Rufnummer verlässt den Kern nie, nicht einmal als Treffer-Zeile), kleinere Server-Fläche, Suche nach Nummer/Name/Straße funktioniert auch ohne Verbindung. Planer-Trefferregeln (Normalisierung NFC/Kleinschreibung/ß→ss; nicht PLZ/Etage/Notiz) gelten für die App-Suche; Ziffern-Suffix ab 3 Ziffern für den Server. |
+| Verlauf | eigene Route `GET /orders/:id/history` | Feld `history[]` in `GET /orders/:id` | **Planer.** Eigene Route: Detail-Schema und alle Detail-Testdaten der Übersicht bleiben unberührt; Verlauf kann unabhängig fehlschlagen und eigenen Hinweis zeigen. |
+| „Heute“ umfasst offene Bestellungen vom Vortag? | nein (Übersicht zeigt sie markiert) | ja (damit nichts fehlt) | **Planer (F1).** „Heute“ = `business_date = heute` ∪ heute beendet. Offene vom Vortag stehen in der Übersicht; Fuß-Text ohne Zahl (F5) vermeidet die Abweichung. Umstellbar: eine Bedingung in `readDayOrders`. |
+| Zuschnitt | ein AP, fünf PRs | — | **Ein AP, fünf PRs** (A → B → C → D1 → D2); Phasen 2–5 je Scheibe, Vorführung nach A, B, D2. |
+
+**ADR 0038 (Entwurf `architect`, Stufe [STACK], wartet auf Sirats Ja):** Lesewege mit Personendaten in der Eingabe (Rufnummer, Name, Adresse) nehmen sie nur im JSON-Body eines `POST /api/<ressource>/search` an, Zod-strict, keine Werte in Fehlerantworten; Antwort möglichst nur IDs; Suchen immer in `withTenant` mit fachlicher Vorauswahl (Geschäftstag); Suche über alle Zeiträume braucht einen eigenen ADR. Der Bau folgt dem Entwurf, weil nur so Regel 8 eingehalten wird; die ADR-Datei schreibt der `architect` nach Sirats Ja.
+
+### Scheiben
+
+| Scheibe | Inhalt | PR | Vorführung | Schätzung |
+|---|---|---|---|---|
+| **A** | Server: `GET /api/orders?view=day` (Tagesliste, Form wie AP-065 + `status`, `ended_at`/`reason_code`, `business_date`, `incomplete`, `truncated`), `POST /api/orders/search { phone_suffix }` → `{ order_ids }`; Kern `day-orders.ts` (`readDayOrders(tx, now, limit)` = heute angelegt ∪ heute beendet, Endzeit/Grund per `lateral` aus jüngstem Endereignis, `created_at desc, id desc`, Limit+1 → `truncated`), `phone-suffix-search.ts`; Zod: `DayOrderListItemSchema`, `DayOrdersResponseSchema`, `'day'` im View-Enum, `PhoneSuffixSearchBodySchema` (strict, nur Ziffern, 3–15); Demo Abschnitt 22 | `feat/ap-072-heute-server` | `pnpm demo` 22: Tagesliste alle Zustände, Suffix-Suche trifft, fremder Tenant mit gleicher Endung nie | 1,5 Sitzungen |
+| **B** | App: Reiter „Heute“ — `view-url.ts` (`/` Übersicht, `/heute`, Unbekanntes → `/`), `Shell.tsx` Zustand `view` aus Pfad + `pushState`/`popstate` + Fokus auf h1, `NavBar.tsx` echter Link mit `aria-current` (kein „Bald“), `today/TodayView.tsx` (Laden, Zustände, Neu laden per Knopf + `visibilitychange`, kein Polling), `today/TodayTable.tsx`, `today/day-filters.ts` (erschöpfend über `OrderStatus`: Offen / Erledigt / Storniert / Nicht abgeholt oder zugestellt; Art-Filter; Zählen), `OverviewNotes` Fuß → Verweis `/heute`, `screen.css` des Prototyps auf Tokens; `e2e/heute.spec.ts`, Seed ergänzen (Storno mit Grund, `ended_unpaid`, gestern angelegt/heute beendet). **Nicht angefasst:** alle Hooks aus AP-074, `NowBar`, `OrderColumns`, Dialoge, `Toast`. Zeilen in B noch nicht antippbar. | `feat/ap-072-heute-app` (Teil 1) | am Tablet: Reiter, alle Testbestellungen, „Storniert“ zeigt Grund | 1,5 |
+| **C** | App: Suche — Feld nach Prototyp (bleibt beim Tippen stehen, „Suche leeren“, `enterkeyhint`); Nummer/Name/Straße+Hausnummer+Ortsteil **lokal** über die Tagesliste mit `normalizeSearchText` (`@fluvo/schemas`); Begriff aus ≥ 3 Ziffern (Leerzeichen erlaubt) zusätzlich `searchByPhoneSuffix` (POST), Antwort-IDs ∩ Liste; `today/use-day-search.ts` (Entprellen 300 ms, mit Fake-Timern testbar; Abrufzähler gegen veraltete Antworten); `window.location` unverändert; `console.*`-Spion sieht den Begriff nie | Teil 2 | am Tablet: Ende der Rufnummer findet die Bestellung; Request-Listener belegt: keine URL trägt den Begriff | 1 |
+| **D1** | Server: `GET /api/orders/:id/history` → `OrderHistoryResponseSchema { entries[]: type (order.*-Positivliste), occurred_at, actor_kind: voice/staff/device/system, reason_code oder null }`, strict; Kern `order-history.ts` (UUID-Prüfung, nach `seq`, Freigabeliste: `created`, `acknowledged`, `amended` (nur Fassungsnummer), `delivered`, `handed_over`, `ended_unpaid`, `cancelled`; **nicht**: `actor`-ID, `payload`, `end_reason_note`, `reprint_decision`; unbekannte Arten ausgelassen, nicht Fehler); fremd/unbekannt/ungültig → identisches 404; Demo Abschnitt 23 | `feat/ap-072-verlauf-server` | `pnpm demo` 23 | 0,75 |
+| **D2** | App: D2.0 reine Verschiebung `DetailContent`/`SheetError`/`formatDetailAddress` → `orders/detail-content.tsx` (kein Test geändert); `today/TodaySheet.tsx` (Dialog, Fokus auf Überschrift, Escape, Schleier, `inert` via `onCoverChange`, `?order=<uuid>` auf `/heute`); `today/history-labels.ts` erschöpfend; Zeile = Knopf; offene Bestellung → „In der Übersicht bearbeiten“ = `pushState('/?order=<uuid>')`, Übersicht öffnet Blatt wie heute (`readOrderIdFromUrl`); erledigte → Hinweistext ohne Aktion; Verlauf-Fehler eigener Hinweis mit „Erneut versuchen“, Detail bleibt | Teil 3 | Gesamtvorführung laut AP | 1,5 |
+
+**Summe:** ~6–6,5 Sitzungen. D1 kann parallel zu B/C laufen, wenn ein WIP-Platz frei ist.
+
+### Tests zuerst (je Scheibe, Auszug — vollständige Liste führt `tdd-guide`)
+
+- **A:** Unit `phone-suffix` („074“ trifft `+49 30 23125 074` und `030 23125074`; „07“ nicht; Buchstaben → kein Treffer); Schema-Tests (strict, Längen, `DayOrderListItem` Endzustand ↔ Grund); DB-Tests als `fluvo_app` mit hereingereichter Uhr: alle Zustände von heute; gestern angelegt + heute beendet drin; gestern beendet fehlt; offen vom Vortag fehlt (F1); morgen fehlt; Sortierung; Endzeit/Grund aus jüngstem Endereignis; `incomplete`; `truncated` N+1; Tagesgrenze 03:59/04:00, 23-/25-Stunden-Tag; Antwort-JSON enthält nie eine Rufnummer; **Zwei-Tenant** (B mit gleichem Namen und gleicher Endung erscheint nie bei A, Gegenprobe); Route: 200/401/400 (Antwort ohne Begriff)/403 fremde Herkunft; `logger-no-pii` erweitert (Suche + 400er).
+- **B:** API-Schicht (`day` parsen, 401/Netz/Zeitlimit/kaputt), `view-url`, NavBar (`aria-current`), Shell (hin/zurück, Zurück-Taste, Neuladen auf `/heute`, Fokus h1), TodayView (Spalten Nr. · Eingang · Art (+KI) · Kunde · Stand · Summe; Filter mit `aria-pressed` und Anzahl im Namen; Erschöpfung Stand→Filter; leere Zustände; Lade-/Fehlerzustände; Ansage Anzahl; **kein Gesamtbetrag**), Fuß-Test (Anforderung geändert → Begründung in Commit), E2E inkl. axe hell/dunkel, 360 px, Tippziele ≥ 44 px.
+- **C:** API-Schicht ruft genau `/api/orders/search`, Begriff nur im Body; Entprellen; vertauschte Antworten; Filterzahlen folgen der Suche; „Keine Bestellung zu …“ nur in der App; Leeren → Fokus + Ansage; ohne Verbindung bleibt die Liste; `location` unverändert; `console`-Spion; E2E Suffix-Treffer, Request-Listener, axe „ohne Treffer“.
+- **D1:** Reihenfolge `seq`; `voice`→`voice`, `user:<uuid>`→`staff`, UUID nie in Antwort; nur Grund-Code; `amended`/`acknowledged` erscheinen; 404 identisch; **Zwei-Tenant** Kern + Route; Log ohne Personendaten.
+- **D2:** Felder/Stand; Verlauf mit Uhrzeit (Zeitzone Tenant); Erschöpfung Verlaufstexte; Verlauf-Fehler isoliert; offen → `/?order=…` und Übersicht zeigt Blatt; erledigt → Hinweis; Zurück-Taste schließt, Fokus zurück auf Zeile; URL nur UUID; E2E storniert mit Grund in Stand und Verlauf, offen → Übersicht, axe mit Blatt.
+
+### Wächter je Scheibe
+
+A: `tenant-isolation-guard`, `database-reviewer` (EXPLAIN + Messung ~400 Bestellungen/Tag + 1 Jahr Verlauf, kein Seq Scan), `security-reviewer`, `compliance-guard`, `type-design-analyzer`, `silent-failure-hunter`, `code-reviewer` · B/C/D2: `react-reviewer`, `a11y-architect`, `silent-failure-hunter`, `compliance-guard`, `code-reviewer` (+ `security-reviewer` bei C) · D1: wie A ohne Messung.
+
+### Personendaten (jede Scheibe)
+
+Suchbegriff nur im POST-Body, nie in Query/Pfad/`history.state`; Server loggt weder Body noch URL (Test); 400er ohne Echo; `contact_phone` verlässt den Kern nur im Detail wie bisher, **nie** in Tagesliste oder Suchantwort; Verlauf ohne Beschäftigten-IDs und ohne Payload außer Grund-Code; App schreibt den Begriff in keinen `console`-Aufruf/Toast; keine dauerhafte Speicherung der Liste auf dem Gerät; Testdaten erfunden (`+49 30 23125 xxx`).
+
+### Risiken
+
+- > 500 Bestellungen/Tag → Suche nur unter den neuesten 500 (`truncated` sichtbar); für den Piloten irrelevant, benannt.
+- Erste Pfad-Navigation in der App: Personenwechsel/Abmelden von `/heute`, zwei `popstate`-Hörer (Shell + OrdersView) früh testen.
+- Uhr der Sitzung veraltet über die Tagesgrenze → Antwort trägt eigenes `business_date`.
+- Q52 keine Drossel auf Lesewegen (Entprellen begrenzt); Q63 Service-Worker-Cache vor Vorführung leeren; E2E/Demo/Seed/DB-Tests teilen eine DB — nie parallel.
+- Fehlende E.164-Normalisierung bleibt eine eigene Lücke (umgangen, nicht gelöst) → als Rest/Frage führen.
+- Handy: Filter + Suche füllen fast den ersten Bildschirm (Befund AP-044).
+
+### Fragen an Sirat — Bau-Vorgabe gilt, bis er anders entscheidet
+
+| # | Frage | Vorgabe | Umstellbar durch |
+|---|---|---|---|
+| F1 | Was zählt zu „Heute“? | heute angelegt ∪ heute beendet; **nicht** offene vom Vortag, nicht spätere Tage | eine Bedingung in `readDayOrders` |
+| F2 | Verlauf mit Namen der Bearbeiter? | nein, nur Art (KI / Mitarbeiter / System) — Beschäftigtendaten, Q10/A5 | optionales Feld im Schema |
+| F3 | Was wird durchsucht? | Nummer, Name, Straße+Hausnummer+Ortsteil (lokal); Rufnummern-Ende ab 3 Ziffern (Server); nicht PLZ/Etage/Notiz | reine Funktionen |
+| F4 | Kopf „Geschäftstag seit 17:00“? | weglassen, Datum wie Übersicht (keine Datenquelle für die Uhrzeit) | Text |
+| F5 | Fuß in der Übersicht mit Zahl „alle X von heute“? | ohne X | Text |
+| F6 | Name/Adresse auch bei erledigten/stornierten in der Liste? | ja (Rückfrage braucht sie) | Spalte |
+| F7 | Hinweis „stornieren kann nur noch der Inhaber“ auch für den Inhaber? | ja, beide Rollen gleich, ohne Aktion (Storno aus Endzustand = AP-071) | Text je Rolle |
+| F8 | Lädt „Heute“ von selbst neu? | wie Übersicht: Öffnen, Knopf, Rückkehr in den Tab; kein Polling (AP-067) | gleiche Stelle wie AP-067 |
+| F9 | Vorbestellung für morgen? | zählt zum Tag der Annahme — so setzt es `createOrder` heute (`businessDateFor(now, …)`); eine Wunschzeit gibt es im Schema noch nicht (Q69-Nähe) | wenn eine Wunschzeit kommt: `business_date` aus ihr |
+| F10 | ADR 0038 (Suche mit Personendaten nur im POST-Body) als [STACK] einführen? | Bau folgt dem Entwurf; Datei erst nach Sirats Ja | — |
+
+### Annahmen
+
+Beide Rollen lesen „Heute“ gleich (AP-065) · Filter/Anzahlen rechnet die App über die Serverliste (Darstellung, Regel 5 unberührt; Stand und Beträge vom Server) · keine neue Abhängigkeit, kein externer Dienst, keine Migration (Vorbehalt `database-reviewer`) · Oberflächen-Zustandstypen ohne Zod · Q69 ändert nichts am Plan.
+
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 1 · Planen — Plan liegt vor (`planner` + `architect`, 2026-10-22); **keine Freigabe: Sirat hat am 2026-10-22 angesagt, ohne Zusage zu bauen** — Abkürzung, Risiko benannt; Fragen F1–F10 mit Vorgaben
+- [ ] 2 · Testen zuerst — **A:** 54 Tests (`phone-suffix.test.ts` 7, `schemas/day-orders.test.ts` 20, `core/day-orders.db.test.ts` 17, `api/orders-day.db.test.ts` 9, `logger-no-pii` +1) rot gegen fehlende Module und gegen Stubs (54/54), bestehende grün — 2026-10-22 ✔ · B · C · D1 · D2: …
+- [ ] 3 · Bauen — **A:** 54/54 grün, `pnpm check` grün (1.432 Unit, 1.027 DB), `pnpm demo` Abschnitt 22 grün; neu `core/day-orders.ts` (137), `phone-suffix-search.ts` (46), `order-list-rows.ts` (135, aus `order-reads.ts` ausgelagert: 504 → 395), `schemas/http/day-reads.ts` (42), `demo/demo-day.ts` (300); Abweichung: Typ-Änderung `web-staff/api/orders.ts` (`OverviewListView`), Suche trifft nur Listen-Einträge — 2026-10-22 ✔ · B · C · D1 · D2: …
+- [ ] 4 · Prüfen — **A:** sieben Prüfer ohne Vorwissen (`code-reviewer`, `tenant-isolation-guard`, `database-reviewer` mit EXPLAIN-Messung ~400 Bestellungen/Tag + 1 Jahr Verlauf, `security-reviewer`, `compliance-guard`, `type-design-analyzer`, `silent-failure-hunter`), Blocker: keine; 20 Befunde behoben (u. a. Suche trifft auch `incomplete` + `truncated`; `invalid_list_row`/`open_with_end_event` statt 500 bzw. stillem Überschreiben; Suchgrenze von der Route; tote Doppelregel entfernt; F-Verweise + Trace-Muster; Tenant-Bindung der Joins; doppelter Join weg); drei Nachchecks sauber, Nachmessung schneller (Liste −24 % Buffers, Suche 4,2 ms) — 2026-10-22 ✔ · B · C · D1 · D2: …
+- [ ] 5 · Verifizieren — **A:** `pnpm check` grün von Jarvis selbst (1.427 Unit, 1.039 DB), `pnpm demo` 22 grün, `pnpm audit --prod` ohne Befund, keine Geheimnisse, alte Tests nur ergänzt (+179/−0), keine Migration — 2026-10-22 ✔ · B · C · D1 · D2: …
+- [ ] 6 · Vorführen und Sichern — **A:** Vorführung (`pnpm demo` 22) von Sirat abgenommen 2026-10-22, Commit/PR angesagt ✔ · B · C · D1 · D2: … · am Ende `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-- Freigabe des Plans.
+- ~~Freigabe des Plans~~ — Sirat hat am 2026-10-22 angesagt, ohne Freigabe zu bauen. Offene Fachfragen werden einzeln gestellt.
+
+## Reste und Folgearbeit (aus den Prüfungen, nicht Teil dieser Scheibe)
+
+- **Q70 (neu):** Rufnummern nicht E.164-normalisiert — vor der Privacy-Scheibe entscheiden (`compliance-guard`, AP-072 A).
+- **Q43-Nachtrag:** Tagesgrenze in der Umstellungsstunde liefert falsche Tageszuordnung (`database-reviewer`, gemessen) — Validierung ablehnen lassen.
+- **Q52-Nachtrag:** Suche ohne Drossel; rollengebundene Suche, sobald Rollen ohne Rufnummern-Recht kommen (`security-reviewer`).
+- **Typ-Design (W1, `type-design-analyzer`):** `DayOrderListItem`/`DoneOrderListItem`/`OrderDetail` lassen Status × Endzeit × Grund statisch zu, nur die Laufzeit (Refinements) schließt sie aus → Umbau auf diskriminierte Union aus vier Varianten (offen · geliefert/übergeben · storniert · nicht abgeholt), betrifft auch bestehende Lesewege → eigene kleine Scheibe durch `architect`, nicht in AP-072.
+- **Kern-Doppelregel K3:** `CANCEL_REASONS`/`UNPAID_REASONS` + `reasonMismatch` im Kern wiederholen `refineEndState` im Schema → eine reine Funktion `endStateProblem()` aus `packages/schemas` für beide (mit W1 erledigt).
+- **DB-Hinweis:** Planer schätzt für die äußere Ebene `rows=1` statt ~400 (OR-Filter über `lateral`); heute folgenlos, bei Wachstum erneut messen.
 
 ## Ergebnis
 

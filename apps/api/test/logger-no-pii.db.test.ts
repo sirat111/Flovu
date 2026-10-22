@@ -501,4 +501,173 @@ describe('apps/api request logger (no PII)', () => {
       expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
     }
   });
+
+  // Die Suche nach dem Ende der Rufnummer (`POST /api/orders/search`) und ihr 400er loggen Methode,
+  // Routen-MUSTER und Status, aber nie den Suchbegriff, den Body, die Rufnummer oder den Namen einer
+  // getroffenen Bestellung (Regel 8, Q10). Neben dem Zeitstempel kann auch die Antwortdauer jede
+  // Ziffernfolge enthalten; beide werden vor der Suche entfernt.
+  it('loggt die Rufnummern-Suche und ihren 400er ohne Suchbegriff, Body oder Personendaten', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const SEARCH_PHONE = '+49 30 23125 074';
+    const SEARCH_NAME = 'Suchkunde Beispiel (erfunden)';
+    const orderId = randomUUID();
+    await runAsTenant(migrator, session.tenantId, async () => {
+      await migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, business_date, channel,
+            subtotal_cents, total_cents, created_at)
+         values ($1, $2, $3, 'pickup', 'received', '2026-10-06'::date, 'manual', 795, 795,
+                 '2026-10-06T09:00:00.000Z'::timestamptz)`,
+        [orderId, session.tenantId, orderId],
+      );
+      await migrator.query(
+        `insert into order_customer_details (order_id, tenant_id, contact_name, contact_phone)
+         values ($1, $2, $3, $4)`,
+        [orderId, session.tenantId, SEARCH_NAME, SEARCH_PHONE],
+      );
+    });
+
+    const lines: string[] = [];
+    const app = buildApp({ deps: fixedDeps(FIXED_NOW), log: collectingLog(lines) });
+    try {
+      const found = await app.inject({
+        method: 'POST',
+        url: '/api/orders/search',
+        headers: { cookie: session.cookie },
+        payload: { phone_suffix: '074' },
+      });
+      expect(found.statusCode).toBe(200);
+      expect(found.json()).toEqual({ order_ids: [orderId], truncated: false });
+      // 400er: strict-Body mit Fremdfeld, das den Namen traegt.
+      const rejected = await app.inject({
+        method: 'POST',
+        url: '/api/orders/search',
+        headers: { cookie: session.cookie },
+        payload: { phone_suffix: '074', contact_name: SEARCH_NAME },
+      });
+      expect(rejected.statusCode).toBe(400);
+    } finally {
+      await app.close();
+    }
+
+    const log = lines
+      .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
+      .join('\n');
+    expect(lines.length).toBeGreaterThan(0);
+    expect(log).toContain('/api/orders/search');
+    expect(log).toContain('200');
+    expect(log).toContain('400');
+    for (const forbidden of [
+      '074',
+      'phone_suffix',
+      'contact_name',
+      SEARCH_NAME,
+      SEARCH_PHONE,
+      orderId,
+      session.sessionToken,
+    ]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  // Ein Suffix in der Query wird nicht gelesen (400 wegen fehlendem Body-Feld) und landet trotzdem in
+  // keiner Logzeile: der Logger schreibt das Routen-Muster, nie die URL.
+  it('loggt eine Suche mit dem Suffix in der Query ohne den Suffix', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const lines: string[] = [];
+    const app = buildApp({ deps: fixedDeps(FIXED_NOW), log: collectingLog(lines) });
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders/search?phone_suffix=074',
+        headers: { cookie: session.cookie },
+        payload: {},
+      });
+      expect(res.statusCode).toBe(400);
+    } finally {
+      await app.close();
+    }
+    const log = lines
+      .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
+      .join('\n');
+    expect(log).toContain('/api/orders/search');
+    expect(log).toContain('400');
+    for (const forbidden of ['074', 'phone_suffix', session.sessionToken]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  // Die Tagesliste protokolliert einen inkonsistenten Beleg wie die Uebersicht: nur ID und Problemart.
+  it('loggt einen inkonsistenten Beleg der Tagesliste nur mit ID und Problemart', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const DAY_PHONE = '+49 30 23125 088';
+    const DAY_NAME = 'Tageskunde Beispiel (erfunden)';
+    const brokenId = randomUUID();
+    const invalidId = randomUUID();
+    await runAsTenant(migrator, session.tenantId, async () => {
+      // Endzustand ohne Endereignis.
+      await migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, business_date, channel,
+            subtotal_cents, total_cents, created_at)
+         values ($1, $2, 'T-1', 'pickup', 'cancelled', '2026-10-06'::date, 'manual', 795, 795,
+                 '2026-10-06T09:00:00.000Z'::timestamptz)`,
+        [brokenId, session.tenantId],
+      );
+      await migrator.query(
+        `insert into order_customer_details (order_id, tenant_id, contact_name, contact_phone)
+         values ($1, $2, $3, $4)`,
+        [brokenId, session.tenantId, DAY_NAME, DAY_PHONE],
+      );
+      // Leerer Name: verletzt die Listenform und wird als invalid_list_row mit Ursache protokolliert.
+      await migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, business_date, channel,
+            subtotal_cents, total_cents, created_at)
+         values ($1, $2, 'T-2', 'pickup', 'received', '2026-10-06'::date, 'manual', 795, 795,
+                 '2026-10-06T09:10:00.000Z'::timestamptz)`,
+        [invalidId, session.tenantId],
+      );
+      await migrator.query(
+        `insert into order_customer_details (order_id, tenant_id, contact_name, contact_phone)
+         values ($1, $2, '', $3)`,
+        [invalidId, session.tenantId, DAY_PHONE],
+      );
+    });
+
+    const lines: string[] = [];
+    const app = buildApp({ deps: fixedDeps(FIXED_NOW), log: collectingLog(lines) });
+    try {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/orders?view=day',
+        headers: { cookie: session.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+    const warning = lines.find(
+      (line) => line.includes('incomplete order skipped') && line.includes(brokenId),
+    );
+    expect(warning).toBeDefined();
+    expect(warning).toContain('end_state_without_event');
+    const invalidWarning = lines.find(
+      (line) => line.includes('incomplete order skipped') && line.includes(invalidId),
+    );
+    expect(invalidWarning).toContain('invalid_list_row');
+    expect(invalidWarning).toContain('"path":"contact_name"');
+    expect(invalidWarning).toContain('"code":"too_small"');
+    // Nur Pfad und Code: keine Zod-Meldung, kein Eingabewert.
+    expect(invalidWarning).not.toContain('"message"');
+    expect(invalidWarning).not.toContain('"input"');
+    // Zeitstempel und Antwortdauer koennen jede Ziffernfolge enthalten; sie werden vor der Suche entfernt.
+    const log = lines
+      .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
+      .join('\n');
+    // Der Feldpfad `contact_name` darf als Ursache im Log stehen, der Wert nie.
+    for (const forbidden of [DAY_NAME, DAY_PHONE, '23125', session.sessionToken]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
 });
