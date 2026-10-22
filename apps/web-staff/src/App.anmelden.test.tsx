@@ -147,6 +147,10 @@ describe('Tablet einrichten', () => {
     render(<App ordersApi={emptyOrdersApi} api={api} />);
 
     expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeDefined();
+    // Die Überschrift steht schon, während die Liste noch lädt; der Abruf läuft in einem Effekt,
+    // den React nach dem Start-Zustand erst im nächsten Takt ausführt. Deshalb auf die geladene
+    // Liste warten, bevor der Abruf geprüft wird.
+    await screen.findByRole('button', { name: /Aushilfe Alex \(erfunden\)/i });
     expect(calls.listPeople).toContain(deviceCode);
     // Fragment sofort entfernt; Geräte-Code nie in Pfad oder Query.
     expect(window.location.hash).toBe('');
