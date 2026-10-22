@@ -1,17 +1,25 @@
-import { useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { SessionInfo } from '@fluvo/schemas';
-import type { OrdersApi } from './api/orders';
+import type { DayOrdersApi, OrdersApi } from './api/orders';
 import { ComingSoon } from './ComingSoon';
 import { Brand, PlusIcon } from './icons';
 import { NavBar } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
 import { OrdersView } from './orders/OrdersView';
+import { TodayView } from './today/TodayView';
+import { pathForView, viewFromPath, type ShellView } from './view-url';
 
 // Angemeldete Hülle der Annahme (Prototyp annahme-uebersicht, `header.top`): Kopf mit Wortmarke,
-// Restaurant · Geschäftstag · Uhrzeit und rechts „Neue Bestellung“; im Hauptbereich die Übersicht;
-// unten die Navigationsleiste mit der angemeldeten Person (sie öffnet den Personenwechsel). Alle Werte aus der Sitzung des Servers. Die
-// Uhrzeit ist der Stand beim Laden der Sitzung, nicht die Uhr des Geräts. Meldet die Übersicht eine
-// abgelaufene Sitzung, gibt die Hülle das nach oben; die App zeigt dann die Anmeldung mit Hinweis.
+// Restaurant · Geschäftstag · Uhrzeit und rechts „Neue Bestellung“; im Hauptbereich die Übersicht (`/`)
+// oder die Seite „Heute“ (`/heute`); unten die Navigationsleiste mit der angemeldeten Person (sie öffnet
+// den Personenwechsel). Alle Werte aus der Sitzung des Servers. Die Uhrzeit ist der Stand beim Laden der
+// Sitzung, nicht die Uhr des Geräts. Meldet eine Ansicht eine abgelaufene Sitzung, gibt die Hülle das
+// nach oben; die App zeigt dann die Anmeldung mit Hinweis.
+//
+// Ansicht und Adresse ohne Router (ADR 0034): die Ansicht folgt dem Pfad, ein Wechsel schreibt ihn per
+// `pushState` (kein Neuladen), die Zurück-/Vor-Taste (`popstate`) führt zurück. Nur die aktive Ansicht
+// ist eingehängt, damit „Heute“ die Listen der Übersicht nicht abruft und umgekehrt. Nach jedem Wechsel
+// steht der Fokus auf der Hauptüberschrift der neuen Ansicht, damit Vorleser ihn ansagen.
 
 // Bestellung von Hand ist noch nicht gebaut; die Reihenfolge folgt dem Prototyp.
 const NEW_ORDER_TYPES = ['delivery', 'pickup', 'takeaway'] as const;
@@ -19,6 +27,7 @@ const NEW_ORDER_TYPES = ['delivery', 'pickup', 'takeaway'] as const;
 export interface ShellProps {
   readonly session: SessionInfo;
   readonly ordersApi: OrdersApi;
+  readonly dayOrdersApi: DayOrdersApi;
   readonly onSwitchPerson: () => void;
   readonly onSessionExpired: () => void;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
@@ -27,13 +36,62 @@ export interface ShellProps {
 export function Shell({
   session,
   ordersApi,
+  dayOrdersApi,
   onSwitchPerson,
   onSessionExpired,
   headingRef,
 }: ShellProps) {
-  // Blatt oder Rückfrage offen: Kopf und Leiste sind dann inert, damit Tastatur und Vorleser in der
-  // obersten Ebene bleiben.
+  const [view, setView] = useState<ShellView>(() => viewFromPath(window.location.pathname));
+  // Blatt oder Rückfrage der Übersicht offen: Kopf und Leiste sind dann inert, damit Tastatur und
+  // Vorleser in der obersten Ebene bleiben.
   const [covered, setCovered] = useState(false);
+  // Die Referenz der App, sonst eine eigene: beide Ansichten hängen sie an ihre Hauptüberschrift.
+  const ownHeadingRef = useRef<HTMLHeadingElement>(null);
+  const activeHeadingRef = headingRef ?? ownHeadingRef;
+
+  // Verlässt die Übersicht die Hülle, meldet sie das Schließen eines offenen Blatts nicht mehr (etwa
+  // bei der Vor-Taste mit offenem Blatt); deshalb setzt der Wechsel „verdeckt“ selbst zurück.
+  const enter = useCallback((next: ShellView) => {
+    setView(next);
+    if (next !== 'orders') setCovered(false);
+  }, []);
+
+  const show = useCallback(
+    (next: ShellView) => {
+      const path = pathForView(next);
+      if (window.location.pathname !== path || window.location.search !== '') {
+        window.history.pushState(null, '', path);
+      }
+      enter(next);
+    },
+    [enter],
+  );
+
+  useEffect(() => {
+    const onPopState = () => enter(viewFromPath(window.location.pathname));
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [enter]);
+
+  // Der Titel des Tabs nennt die Ansicht (WCAG 2.4.2); ohne Hülle gilt wieder der Name der App.
+  useEffect(() => {
+    document.title = view === 'today' ? 'Heute · fluvo' : 'Bestellungen · fluvo';
+  }, [view]);
+  useEffect(
+    () => () => {
+      document.title = 'fluvo';
+    },
+    [],
+  );
+
+  // Fokus nur nach einem Wechsel; beim ersten Anzeigen setzt ihn die App.
+  const shownViewRef = useRef(view);
+  useEffect(() => {
+    if (shownViewRef.current === view) return;
+    shownViewRef.current = view;
+    activeHeadingRef.current?.focus();
+  }, [view, activeHeadingRef]);
+
   return (
     <div className="app-shell has-nav">
       <header className="top" inert={covered}>
@@ -50,25 +108,39 @@ export function Shell({
           </div>
         </div>
       </header>
-      <main className="overview">
-        <h1 ref={headingRef} tabIndex={-1} className="visually-hidden">
-          Offene Bestellungen
-        </h1>
-        <OrdersView
-          api={ordersApi}
-          timezone={session.timezone}
-          businessDay={session.business_day}
-          onSessionExpired={onSessionExpired}
-          onCoverChange={setCovered}
-        />
-      </main>
+      {view === 'today' ? (
+        <main className="day">
+          <TodayView
+            api={dayOrdersApi}
+            timezone={session.timezone}
+            onSessionExpired={onSessionExpired}
+            headingRef={activeHeadingRef}
+          />
+        </main>
+      ) : (
+        <main className="overview">
+          <h1 ref={activeHeadingRef} tabIndex={-1} className="visually-hidden">
+            Offene Bestellungen
+          </h1>
+          <OrdersView
+            api={ordersApi}
+            timezone={session.timezone}
+            businessDay={session.business_day}
+            onSessionExpired={onSessionExpired}
+            onCoverChange={setCovered}
+            onShowToday={() => show('today')}
+          />
+        </main>
+      )}
       <NavBar
-        current="orders"
+        current={view}
         person={{
           name: session.user.display_name,
           sinceLabel: formatClock(session.signed_in_at, session.timezone),
         }}
         onSwitchPerson={onSwitchPerson}
+        onShowOrders={() => show('orders')}
+        onShowToday={() => show('today')}
         inert={covered}
       />
     </div>

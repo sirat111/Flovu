@@ -1,0 +1,409 @@
+import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+// Ende-zu-Ende der Seite „Heute" (Prototyp annahme-heute) im echten Browser gegen den echten Server
+// mit Seed-Daten (ADR 0035/0037): alle Bestellungen des Geschäftstags als Tabelle, Anzahlen als
+// Filter, Art-Filter, keine Tagessumme (ADR 0033). Geräte-Code und PIN werden aus der Seed-Ausgabe
+// gelesen, nie hart kodiert. Keine festen Wartezeiten — nur web-first-Assertions und expect-Polling.
+// Diese Datei verändert keine Bestellung; der Seed wird einmal vorher frisch angelegt.
+
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+
+interface SeedPerson {
+  readonly displayName: string;
+  readonly pin: string;
+}
+
+interface SeedData {
+  readonly deviceCode: string;
+  readonly person: SeedPerson;
+}
+
+// Setzt die Test-DB neu und liest den Geräte-Code und eine Annahme-Person aus der Ausgabe.
+function seedAndRead(): SeedData {
+  const out = execSync('pnpm seed', { cwd: repoRoot, encoding: 'utf8' });
+  const lines = out.split('\n').map((line) => line.trimEnd());
+
+  let person: SeedPerson | undefined;
+  for (const line of lines) {
+    const match = /^(.*\S)\s{2,}annahme\s+PIN\s+(\d{4,6})$/.exec(line.trim());
+    const displayName = match?.[1];
+    const pin = match?.[2];
+    if (displayName === undefined || pin === undefined) continue;
+    person = { displayName, pin };
+    break;
+  }
+  const codeLine = [...lines].reverse().find((line) => /^[A-Za-z0-9_-]{32,}$/.test(line.trim()));
+  if (codeLine === undefined) throw new Error('Geraete-Code nicht in der Seed-Ausgabe gefunden');
+  if (person === undefined) throw new Error('keine Annahme-Person in der Seed-Ausgabe');
+
+  return { deviceCode: codeLine.trim(), person };
+}
+
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+async function expectNoAxeViolations(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  expect(results.violations).toEqual([]);
+}
+
+async function enterPin(page: Page, pin: string): Promise<void> {
+  for (const digit of pin.split('')) {
+    await page.getByRole('button', { name: digit, exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+}
+
+// Richtet das Gerät ein, meldet die Annahme-Person an und wartet auf die geladene Übersicht.
+async function signIn(page: Page, data: SeedData): Promise<void> {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
+  await page.getByRole('textbox').fill(data.deviceCode);
+  await page.getByRole('button', { name: /einrichten/i }).click();
+  await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
+
+  await page
+    .getByRole('button', {
+      name: new RegExp(data.person.displayName.replace(/[()]/g, '\\$&'), 'i'),
+    })
+    .click();
+  await expect(page.getByRole('heading', { name: /PIN für/i })).toBeVisible();
+  await enterPin(page, data.person.pin);
+
+  await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+}
+
+function nav(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'Ansichten' });
+}
+
+// Öffnet „Heute" über die Leiste und wartet auf die geladene Tabelle.
+async function openToday(page: Page): Promise<void> {
+  await nav(page).getByRole('link', { name: 'Heute' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Bestellungen heute' })).toBeVisible();
+  await expect(page.getByRole('table')).toBeVisible();
+}
+
+// Die eine Tabellenzeile, die den gegebenen Text trägt.
+function rowWith(page: Page, text: string): Locator {
+  return page.getByRole('table').getByRole('row').filter({ hasText: text });
+}
+
+function statusFilter(page: Page, label: string): Locator {
+  return page
+    .getByRole('group', { name: 'Nach Stand filtern' })
+    .getByRole('button', { name: new RegExp(`^${label}, `) });
+}
+
+function noHScroll(page: Page): Promise<boolean> {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  );
+}
+
+// --target-min aus tokens.css: Standardknopf außerhalb von Zeilen.
+const TARGET_MIN = 52;
+
+// Jedes Tippziel eines Locators ist mindestens `min` Pixel hoch und breit.
+async function expectTallEnough(locator: Locator, label: string, min = TARGET_MIN): Promise<void> {
+  const count = await locator.count();
+  expect(count, `mindestens ein Tippziel „${label}"`).toBeGreaterThan(0);
+  for (let index = 0; index < count; index += 1) {
+    const box = await locator.nth(index).boundingBox();
+    expect(box?.height ?? 0, `Tippziel „${label}" hoch >= ${min} px`).toBeGreaterThanOrEqual(min);
+    expect(box?.width ?? 0, `Tippziel „${label}" breit >= ${min} px`).toBeGreaterThanOrEqual(min);
+  }
+}
+
+// Seed-Namen (alles erfunden), je Zustand.
+const OPEN_VOICE_DELIVERY = 'Familie Muster (erfunden)';
+const OPEN_VOICE_PICKUP = 'Telefon-Abholung (erfunden)';
+const OPEN_PICKUP = 'Abholung Beispiel (erfunden)';
+const OPEN_TAKEAWAY = 'Gast ohne Namen';
+const DELIVERED = 'Büro Testfirma (erfunden)';
+const HANDED_OVER = 'Abholung Probe (erfunden)';
+const CANCELLED = 'Abholung Storno (erfunden)';
+const UNPAID = 'Abholung Schwund (erfunden)';
+const INCOMPLETE = 'Lieferung Unvollständig (erfunden)';
+
+const ALL_ROWS = [
+  OPEN_VOICE_DELIVERY,
+  OPEN_VOICE_PICKUP,
+  OPEN_PICKUP,
+  OPEN_TAKEAWAY,
+  DELIVERED,
+  HANDED_OVER,
+  CANCELLED,
+  UNPAID,
+];
+
+let seed: SeedData;
+
+test.describe.configure({ mode: 'serial' });
+
+test.describe('Annahme · Heute', () => {
+  test.beforeAll(() => {
+    seed = seedAndRead();
+  });
+
+  test('Reiter „Heute" zeigt alle Bestellungen des Tages mit Stand als Wort', async ({ page }) => {
+    await signIn(page, seed);
+    await openToday(page);
+    await expect(page).toHaveURL(/\/heute$/);
+    await expect(nav(page).getByRole('link', { name: 'Heute' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    // Spalten wie im Prototyp.
+    await expect(page.getByRole('columnheader')).toHaveText([
+      'Nr.',
+      'Eingang',
+      'Art',
+      'Kunde',
+      'Stand',
+      'Summe',
+    ]);
+
+    // Jede Seed-Bestellung des Tages steht in der Tabelle, offene wie beendete.
+    for (const name of ALL_ROWS) {
+      await expect(rowWith(page, name), name).toHaveCount(1);
+    }
+    await expect(rowWith(page, OPEN_VOICE_DELIVERY)).toContainText('KI');
+    await expect(rowWith(page, OPEN_VOICE_DELIVERY)).toContainText('Lindenweg (erfunden) 7');
+    await expect(rowWith(page, OPEN_VOICE_DELIVERY)).toContainText('Offen');
+    await expect(rowWith(page, DELIVERED)).toContainText('Geliefert');
+    await expect(rowWith(page, DELIVERED)).toContainText('Am Testpark (erfunden) 12a');
+    await expect(rowWith(page, HANDED_OVER)).toContainText('Übergeben');
+    await expect(rowWith(page, CANCELLED)).toContainText('Storniert');
+    await expect(rowWith(page, CANCELLED)).toContainText('Kunde hat abgesagt');
+    await expect(rowWith(page, UNPAID)).toContainText('Nicht abgeholt');
+
+    // Die unvollständige Bestellung steht als Hinweis ohne Personendaten, nicht in der Tabelle.
+    await expect(page.getByText(/Bitte ansehen: Bestellung \d+/)).toBeVisible();
+    await expect(page.getByText(INCOMPLETE)).toHaveCount(0);
+
+    // Keine Rufnummer und keine Tagessumme auf der Seite.
+    await expect(page.getByRole('main')).not.toContainText('+49 30 23125');
+    await expect(page.getByRole('main')).not.toContainText(/Gesamt|Umsatz|Tagessumme/i);
+  });
+
+  test('Filter „Storniert" zeigt nur die stornierte Bestellung mit Grund', async ({ page }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    await statusFilter(page, 'Storniert').click();
+
+    await expect(statusFilter(page, 'Storniert')).toHaveAttribute('aria-pressed', 'true');
+    await expect(statusFilter(page, 'Alle')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(1);
+    await expect(rowWith(page, CANCELLED)).toContainText('Kunde hat abgesagt');
+    await expect(statusFilter(page, 'Storniert')).toHaveAccessibleName('Storniert, 1 Bestellung');
+  });
+
+  test('Filter „Nicht abgeholt oder zugestellt" und Art-Filter „Abholung" wirken zusammen', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    await statusFilter(page, 'Nicht abgeholt oder zugestellt').click();
+    await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(1);
+    await expect(rowWith(page, UNPAID)).toHaveCount(1);
+
+    await page
+      .getByRole('group', { name: 'Bestellart' })
+      .getByRole('button', { name: 'Lieferung' })
+      .click();
+    await expect(page.getByText('Keine Bestellung mit diesem Filter.')).toBeVisible();
+  });
+
+  test('Fuß der Übersicht führt zur Seite „Heute"', async ({ page }) => {
+    await signIn(page, seed);
+
+    const foot = page.getByRole('link', { name: /Erledigt heute: \d+ · alle von heute ansehen/ });
+    await expect(foot).toBeVisible();
+    await expect(foot).not.toContainText('Bald');
+    await foot.click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Bestellungen heute' })).toBeVisible();
+    await expect(page).toHaveURL(/\/heute$/);
+  });
+
+  test('Neuladen auf /heute bleibt auf „Heute", die Zurück-Taste führt zur Übersicht', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: 'Bestellungen heute' })).toBeVisible();
+    await expect(page.getByRole('table')).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test('eine am Vortag angenommene, heute beendete Bestellung steht mit „Vortag" in der Liste', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    await expect(
+      page.getByRole('table').getByRole('row').filter({ hasText: 'Vortag' }),
+    ).toHaveCount(1);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe ohne Verstoesse auf „Heute", auch mit Filter und leerem Filter (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await signIn(page, seed);
+      await openToday(page);
+      await expectNoAxeViolations(page); // alle
+
+      await statusFilter(page, 'Storniert').click();
+      await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(1);
+      await expectNoAxeViolations(page); // Filter aktiv
+
+      await page
+        .getByRole('group', { name: 'Bestellart' })
+        .getByRole('button', { name: 'Lieferung' })
+        .click();
+      await expect(page.getByText('Keine Bestellung mit diesem Filter.')).toBeVisible();
+      await expectNoAxeViolations(page); // leerer Filter
+    });
+  }
+
+  test('schmal (360 px): kein waagerechtes Scrollen, Tippziele >= 52 px', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await signIn(page, seed);
+    await openToday(page);
+
+    await expect
+      .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen auf „Heute"' })
+      .toBe(true);
+    await expectTallEnough(
+      page.getByRole('group', { name: 'Nach Stand filtern' }).getByRole('button'),
+      'Stand-Filter',
+    );
+    await expectTallEnough(
+      page.getByRole('group', { name: 'Bestellart' }).getByRole('button'),
+      'Art-Filter',
+    );
+    await expectTallEnough(page.getByRole('button', { name: /Neu laden/ }), 'Neu laden');
+    await expectTallEnough(nav(page).getByRole('link'), 'Ansichten in der Leiste');
+  });
+
+  test('sehr schmal (320 px): kein waagerechtes Scrollen, auch mit Filter', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page, seed);
+    await openToday(page);
+
+    await expect
+      .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen bei 320 px' })
+      .toBe(true);
+    await statusFilter(page, 'Erledigt').click();
+    await expect
+      .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen mit Filter' })
+      .toBe(true);
+  });
+
+  test('Tastatur: Tab erreicht die Filter, Leertaste schaltet, Fokus bleibt, Statuszeile sagt an', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    // Von der Hauptüberschrift (Fokus nach dem Wechsel) per Tab bis in die Stand-Filter.
+    await expect(page.getByRole('heading', { level: 1, name: 'Bestellungen heute' })).toBeFocused();
+    const filters = page.getByRole('group', { name: 'Nach Stand filtern' });
+    for (let step = 0; step < 10; step += 1) {
+      if (await filters.locator(':focus').count()) break;
+      await page.keyboard.press('Tab');
+    }
+    await expect(statusFilter(page, 'Alle')).toBeFocused();
+
+    // Weiter bis „Storniert" und mit der Leertaste wählen.
+    for (const label of ['Offen', 'Erledigt', 'Storniert']) {
+      await page.keyboard.press('Tab');
+      await expect(statusFilter(page, label)).toBeFocused();
+    }
+    await page.keyboard.press('Space');
+
+    await expect(statusFilter(page, 'Storniert')).toHaveAttribute('aria-pressed', 'true');
+    await expect(statusFilter(page, 'Storniert')).toBeFocused();
+    await expect(page.getByRole('table')).toHaveAccessibleName(
+      '1 Bestellung · Storniert, neueste zuerst',
+    );
+    await expect(page.locator('[role="status"]', { hasText: /^1 Bestellung$/ })).toHaveCount(1);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe ohne Verstoesse auf der Fehlerflaeche von „Heute" (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await signIn(page, seed);
+      // Die Tagesliste scheitert am Server; nur dieser Abruf, alles andere geht durch.
+      await page.route('**/api/orders?view=day', (route) =>
+        route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
+      );
+
+      await nav(page).getByRole('link', { name: 'Heute' }).click();
+
+      const errorHeading = page.getByRole('heading', { level: 2, name: /schiefgelaufen/ });
+      await expect(errorHeading).toBeVisible();
+      await expect(errorHeading).toBeFocused();
+      await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+  }
+
+  test('sehr schmal (320 px): auch ein vierstelliger Betrag steht vollständig in seiner Zelle', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page, seed);
+    // Die echte Tagesliste, nur der erste Betrag hochgesetzt: so breit wird keine Seed-Bestellung.
+    await page.route('**/api/orders?view=day', async (route) => {
+      const response = await route.fetch();
+      const body: unknown = await response.json();
+      if (
+        typeof body === 'object' &&
+        body !== null &&
+        'orders' in body &&
+        Array.isArray(body.orders)
+      ) {
+        const first: unknown = body.orders[0];
+        if (typeof first === 'object' && first !== null)
+          Object.assign(first, { total_cents: 123450 });
+      }
+      await route.fulfill({ response, json: body });
+    });
+    await openToday(page);
+
+    await expect(page.getByRole('table')).toContainText('1.234,50');
+    const cells = page.getByRole('table').locator('td.num');
+    const count = await cells.count();
+    expect(count).toBeGreaterThan(0);
+    for (let index = 0; index < count; index += 1) {
+      const fits = await cells
+        .nth(index)
+        .evaluate(
+          (cell) =>
+            cell.scrollWidth <= cell.clientWidth &&
+            cell.getBoundingClientRect().right <= document.documentElement.clientWidth,
+        );
+      expect(fits, `Betrag in Zeile ${index + 1} vollständig sichtbar`).toBe(true);
+    }
+    await expect
+      .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen mit großem Betrag' })
+      .toBe(true);
+  });
+});

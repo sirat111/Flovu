@@ -20,11 +20,15 @@ assertLocalTestDatabase({ PGHOST: process.env['PGHOST'], PGDATABASE: process.env
 const migrator = await connectOrFail(newMigratorClient());
 try {
   await resetDatabase(migrator);
-  const summary = await runSeed(migrator, {
-    now: () => new Date(),
-    newId: () => randomUUID(),
-    randomBytes: (size) => randomBytes(size),
-  });
+  const summary = await runSeed(
+    migrator,
+    {
+      now: () => new Date(),
+      newId: () => randomUUID(),
+      randomBytes: (size) => randomBytes(size),
+    },
+    { earlierDayOrder: true },
+  );
 
   const statuses = Object.entries(summary.orderCountByStatus)
     .map(([status, count]) => `${status} ${count}`)

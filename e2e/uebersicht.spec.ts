@@ -111,7 +111,7 @@ async function openRow(
 
 // Liest die Zahl „Erledigt heute: N" aus dem Fuß.
 async function readDoneCount(page: Page): Promise<number> {
-  const foot = page.getByRole('button', { name: /Erledigt heute:/ });
+  const foot = page.getByRole('link', { name: /Erledigt heute:/ });
   const text = (await foot.textContent()) ?? '';
   const match = /Erledigt heute:\s*(\d+)/.exec(text);
   if (match?.[1] === undefined) throw new Error(`„Erledigt heute" nicht aus "${text}" lesbar`);
@@ -346,16 +346,16 @@ test.describe('Annahme · Uebersicht', () => {
     await expect(page.getByText('Musterweg (erfunden)')).toHaveCount(0);
     await expect(page.getByText('+49 30 23125 107')).toHaveCount(0);
 
-    // Fuss „Erledigt heute: N · alle X von heute ansehen" als „Bald".
-    const foot = page.getByRole('button', {
-      name: /Erledigt heute: \d+ · alle \d+ von heute ansehen/,
+    // Fuss „Erledigt heute: N · alle von heute ansehen" als Verweis auf „Heute".
+    const foot = page.getByRole('link', {
+      name: /Erledigt heute: \d+ · alle von heute ansehen/,
     });
-    await expect(foot).toContainText('Bald');
+    await expect(foot).not.toContainText('Bald');
 
-    // Navigationsleiste: Bestellungen · Heute (Bald) · Person.
+    // Navigationsleiste: Bestellungen · Heute · Person.
     const nav = page.getByRole('navigation', { name: 'Ansichten' });
     await expect(nav.getByRole('link', { name: 'Bestellungen' })).toBeVisible();
-    await expect(nav.getByRole('button', { name: /Heute/ })).toContainText('Bald');
+    await expect(nav.getByRole('link', { name: 'Heute' })).not.toContainText('Bald');
 
     // Der Person-Knopf führt zum Personenwechsel; „Bestellungen" führt ohne Abmelden zurück, dort
     // meldet „<Name> abmelden" ab (wie im Prototyp).

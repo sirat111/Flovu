@@ -92,3 +92,8 @@ export function CalendarIcon() {
     <LineIcon d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4" />
   );
 }
+
+// Häkchen für den gewählten Filter: kennzeichnet die Wahl ohne Farbe.
+export function TickIcon() {
+  return <LineIcon d="M5 12.5l4.5 4.5L19 7" />;
+}

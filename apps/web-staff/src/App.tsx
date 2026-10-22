@@ -8,7 +8,7 @@ import {
   type ListPeopleResult,
   type LoginResult,
 } from './api/auth';
-import { createOrdersApi, type OrdersApi } from './api/orders';
+import { createOrdersApi, type DayOrdersApi, type OrdersApi } from './api/orders';
 import { Brand, NoteIcon, UserIcon } from './icons';
 import {
   clearDeviceCode,
@@ -18,7 +18,8 @@ import {
 } from './device-token';
 import { NavBar, type NavPerson } from './NavBar';
 import { formatClock } from './orders/format';
-import { readOrderIdFromUrl, urlWithoutOrder } from './orders/order-url';
+import { readOrderIdFromUrl } from './orders/order-url';
+import { pathForView, viewFromPath, type ShellView } from './view-url';
 
 // Anmelde-Oberflaeche der Annahme-PWA (ADR 0025/0036/0037, Prototyp annahme-anmelden). Ein Bildschirm
 // je Zustand: Laden, Verbindungs-/Startfehler, Einrichten, Code bestaetigen, Speicher nicht moeglich,
@@ -305,15 +306,27 @@ function PersonTile({
   );
 }
 
+// Die nächste Person beginnt in der Übersicht unter `/`, ohne Blatt und ohne Ansicht der vorigen.
+function startAtOverview(): void {
+  const elsewhere =
+    readOrderIdFromUrl() !== null || viewFromPath(window.location.pathname) !== 'orders';
+  if (elsewhere) window.history.replaceState(null, '', pathForView('orders'));
+}
+
 export interface AppProps {
   readonly api?: AuthApi;
   readonly ordersApi?: OrdersApi;
+  readonly dayOrdersApi?: DayOrdersApi;
 }
 
 const defaultApi = createAuthApi();
 const defaultOrdersApi = createOrdersApi();
 
-export function App({ api = defaultApi, ordersApi = defaultOrdersApi }: AppProps) {
+export function App({
+  api = defaultApi,
+  ordersApi = defaultOrdersApi,
+  dayOrdersApi = defaultOrdersApi,
+}: AppProps) {
   const [state, dispatch] = useReducer(reducer, { screen: 'loading' });
   const bootedRef = useRef(false);
 
@@ -443,6 +456,8 @@ export function App({ api = defaultApi, ordersApi = defaultOrdersApi }: AppProps
       if (retryingAfterTimeout) {
         const session = await api.getSession();
         if (session.status === 'ok' && session.session.user.user_id === selectedId) {
+          // Neue Anmeldung ohne „entering“: die Hülle liest ihre Ansicht beim Einhängen aus dem Pfad.
+          startAtOverview();
           dispatch({ type: 'to_shell', session: session.session });
           return;
         }
@@ -528,6 +543,14 @@ export function App({ api = defaultApi, ordersApi = defaultOrdersApi }: AppProps
   // mit Hinweis.
   const sessionExpired = useCallback(() => dispatch({ type: 'to_signin', expired: true }), []);
 
+  // Vom Personenwechsel zurück in eine Ansicht der Hülle, ohne Neuladen: die Adresse zuerst, denn die
+  // Hülle liest ihre Ansicht beim Einhängen aus dem Pfad.
+  const backToShell = (view: ShellView) => {
+    const path = pathForView(view);
+    if (window.location.pathname !== path) window.history.pushState(null, '', path);
+    dispatch({ type: 'back_to_shell' });
+  };
+
   // Rückkehr an das Tablet (Fenster-Fokus): Sitzung erneut prüfen. Abgelaufen → Anmeldeseite mit
   // Hinweis; noch gültig → Kopf aktualisieren.
   const inShell = state.screen === 'shell';
@@ -569,16 +592,16 @@ export function App({ api = defaultApi, ordersApi = defaultOrdersApi }: AppProps
     return () => document.removeEventListener('keydown', handler);
   }, [onSwitchList]);
 
-  // Sitzungsende (Abmelden, abgelaufen) oder neue Anmeldung: die geöffnete Bestellung verlässt die
-  // Adresse, damit die nächste Person nicht das Blatt der vorigen sieht. Der Personenwechsel allein
-  // beendet keine Sitzung; dort bleibt sie für den Weg zurück stehen.
+  // Sitzungsende (Abmelden, abgelaufen) oder neue Anmeldung: die nächste Person beginnt in der
+  // Übersicht unter `/` — ohne das Blatt und ohne die Ansicht der vorigen. Der Personenwechsel allein
+  // beendet keine Sitzung; dort bleibt die Adresse für den Weg zurück stehen.
   const sessionChanges =
     (state.screen === 'signin' && state.active === null) || state.screen === 'entering';
+  // Auch an `state.screen`: die Zurück-Taste auf der Anmeldeseite kann die Adresse danach wieder auf
+  // `/heute` oder ein Blatt stellen; beim Übergang zu „entering“ wird sie erneut zurückgesetzt.
   useEffect(() => {
-    if (sessionChanges && readOrderIdFromUrl() !== null) {
-      window.history.replaceState(null, '', urlWithoutOrder());
-    }
-  }, [sessionChanges]);
+    if (sessionChanges) startAtOverview();
+  }, [sessionChanges, state.screen]);
 
   // Fokus bei jedem Flächenwechsel auf die Hauptüberschrift/den Hinweis der neuen Fläche. Der Schlüssel
   // umfasst die Unterzustände (Fehler/abgelaufen), damit der Fokus auch dann umzieht.
@@ -833,6 +856,7 @@ export function App({ api = defaultApi, ordersApi = defaultOrdersApi }: AppProps
         session={state.session}
         onSwitchPerson={() => dispatch({ type: 'switch_person' })}
         ordersApi={ordersApi}
+        dayOrdersApi={dayOrdersApi}
         onSessionExpired={sessionExpired}
         headingRef={shellHeadingRef}
       />
@@ -1036,7 +1060,8 @@ export function App({ api = defaultApi, ordersApi = defaultOrdersApi }: AppProps
           current="person"
           person={personOf(active.session)}
           onSwitchPerson={() => undefined}
-          onShowOrders={() => dispatch({ type: 'back_to_shell' })}
+          onShowOrders={() => backToShell('orders')}
+          onShowToday={() => backToShell('today')}
         />
       ) : null}
     </div>
