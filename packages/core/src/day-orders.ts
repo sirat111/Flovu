@@ -21,7 +21,9 @@ import {
   toCents,
   toIso,
   type DayContext,
+  issuesOf,
   type ListRow,
+  type RowIssue,
 } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
 
@@ -33,29 +35,10 @@ import { TENANT } from './sql-helpers.js';
 
 export type DayOrdersPage = Readonly<DayOrdersResponse>;
 
-// Ursache einer ausgesonderten Zeile, nur fuers Log: Feldpfad und Zod-Code, nie Meldung oder Wert —
-// die Werte sind Personendaten. Die Antwort an den Client bleibt davon unberuehrt.
-export interface RowIssue {
-  readonly path: string;
-  readonly code: string;
-}
-
 export interface DayReadOptions {
   readonly limit: number;
   // Wird je Zeile aufgerufen, die als `invalid_list_row` ausgesondert wurde.
   readonly onInvalidRow?: (orderId: string, issues: readonly RowIssue[]) => void;
-}
-
-function issuesOf(error: {
-  readonly issues: ReadonlyArray<{
-    readonly path: ReadonlyArray<PropertyKey>;
-    readonly code: string;
-  }>;
-}): RowIssue[] {
-  return error.issues.map((issue) => ({
-    path: issue.path.map((segment) => String(segment)).join('.'),
-    code: issue.code,
-  }));
 }
 
 // Die Tagesmenge mit allen Listenspalten, Zustand sowie Endzeit und Grund-Code aus dem juengsten

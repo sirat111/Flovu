@@ -20,6 +20,7 @@ import {
 } from '../src/operator-key.js';
 import { COOKIE_NAME } from '../src/plugins/auth.js';
 import { demoDayList } from './demo-day.js';
+import { demoHistory } from './demo-history.js';
 import {
   assertLocalTestDatabase,
   connectOrFail,
@@ -818,7 +819,12 @@ async function demoOrderOverview(migrator: Parameters<typeof seedTenant>[0]): Pr
     );
     print('   Fremd ist wie unbekannt: 404, ohne jede Auskunft.');
   } finally {
-    await app.close().catch(() => {});
+    // Sichtbar, ohne das Pruefergebnis zu ueberdecken; nur der Fehlertyp, keine datentragende Meldung.
+    await app.close().catch((error: unknown) => {
+      print(
+        `   Hinweis: App ließ sich nicht sauber schließen (${error instanceof Error ? error.name : 'unbekannt'})`,
+      );
+    });
   }
 }
 
@@ -984,7 +990,12 @@ async function demoAcknowledge(migrator: Parameters<typeof seedTenant>[0]): Prom
     );
     check(stringField(late.json(), 'error') === 'not_open', 'Abgelehnt als „not_open"');
   } finally {
-    await app.close().catch(() => {});
+    // Sichtbar, ohne das Pruefergebnis zu ueberdecken; nur der Fehlertyp, keine datentragende Meldung.
+    await app.close().catch((error: unknown) => {
+      print(
+        `   Hinweis: App ließ sich nicht sauber schließen (${error instanceof Error ? error.name : 'unbekannt'})`,
+      );
+    });
   }
 }
 
@@ -1498,11 +1509,21 @@ async function main(): Promise<void> {
     await demoOrderOverview(migrator);
     await demoAcknowledge(migrator);
     await demoDayList(migrator, { print, heading, check, expectStatus });
+    await demoHistory(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {
-    await app.close().catch(() => {});
-    await migrator.end().catch(() => {});
+    // Sichtbar, ohne das Pruefergebnis zu ueberdecken; nur der Fehlertyp, keine datentragende Meldung.
+    await app.close().catch((error: unknown) => {
+      print(
+        `   Hinweis: App ließ sich nicht sauber schließen (${error instanceof Error ? error.name : 'unbekannt'})`,
+      );
+    });
+    await migrator.end().catch((error: unknown) => {
+      print(
+        `   Hinweis: Datenbankverbindung ließ sich nicht sauber schließen (${error instanceof Error ? error.name : 'unbekannt'})`,
+      );
+    });
   }
 }
 

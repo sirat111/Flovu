@@ -19,6 +19,30 @@ import { TENANT } from './sql-helpers.js';
 
 export type Numeric = string | number;
 
+// Ursache einer ausgesonderten Zeile, nur fuers Log: Feldpfad und Zod-Code, nie Meldung oder Wert —
+// die Werte sind Personendaten. Die Antwort an den Client bleibt davon unberuehrt.
+export interface RowIssue {
+  readonly path: string;
+  readonly code: string;
+}
+
+// Zod-Issues auf Pfad und Code reduziert (fuer Log und Fehlermeldung, nie fuer eine Antwort).
+export function issuesOf(error: {
+  readonly issues: ReadonlyArray<{
+    readonly path: ReadonlyArray<PropertyKey>;
+    readonly code: string;
+  }>;
+}): RowIssue[] {
+  return error.issues.map((issue) => ({
+    path: issue.path.map((segment) => String(segment)).join('.'),
+    code: issue.code,
+  }));
+}
+
+// Grenzschutz vor einer Abfrage per ID: eine fehlerhafte ID wird gar nicht erst gereicht (kein Orakel,
+// kein ::uuid-Cast-Fehler) — sie fuehrt zum selben `not_found` wie fremd/unbekannt.
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // Die vier Endereignis-Arten. Muss mit dem Praedikat des Teilindex `order_events_tenant_end_occurred_idx`
 // (Migration 0015) uebereinstimmen, sonst nutzt der Planer den Index fuer „heute beendet" nicht mehr.
 export const END_TYPES = sql`('order.delivered', 'order.handed_over', 'order.ended_unpaid', 'order.cancelled')`;
