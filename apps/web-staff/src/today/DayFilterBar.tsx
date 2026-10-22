@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { OrderType } from '@fluvo/schemas';
 import { TickIcon } from '../icons';
 import { ORDER_TYPE_LABEL } from '../orders/format';
@@ -50,12 +51,15 @@ export function DayFilterBar({
   type,
   onStatus,
   onType,
+  search,
 }: {
   readonly counts: Readonly<Record<StatusFilter, number>>;
   readonly status: StatusFilter;
   readonly type: TypeFilter;
   readonly onStatus: (status: StatusFilter) => void;
   readonly onType: (type: TypeFilter) => void;
+  // Das Suchfeld steht wie im Prototyp zwischen den Anzahlen und der Bestellart.
+  readonly search?: ReactNode;
 }) {
   return (
     <div className="day__tools">
@@ -80,31 +84,34 @@ export function DayFilterBar({
           );
         })}
       </div>
-      <div className="seg day__types" role="group" aria-label="Bestellart">
-        <button
-          type="button"
-          className="btn"
-          aria-pressed={type === 'all'}
-          // Zwei Knöpfe „Alle“ auf der Seite: dieser nennt, was er meint, und beginnt mit dem
-          // sichtbaren Wort.
-          aria-label="Alle Bestellarten"
-          onClick={() => onType('all')}
-        >
-          <Tick shown={type === 'all'} />
-          Alle
-        </button>
-        {TYPE_ORDER.map((key) => (
+      <div className="day__find">
+        {search}
+        <div className="seg day__types" role="group" aria-label="Bestellart">
           <button
-            key={key}
             type="button"
             className="btn"
-            aria-pressed={type === key}
-            onClick={() => onType(key)}
+            aria-pressed={type === 'all'}
+            // Zwei Knöpfe „Alle“ auf der Seite: dieser nennt, was er meint, und beginnt mit dem
+            // sichtbaren Wort.
+            aria-label="Alle Bestellarten"
+            onClick={() => onType('all')}
           >
-            <Tick shown={type === key} />
-            {ORDER_TYPE_LABEL[key]}
+            <Tick shown={type === 'all'} />
+            Alle
           </button>
-        ))}
+          {TYPE_ORDER.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className="btn"
+              aria-pressed={type === key}
+              onClick={() => onType(key)}
+            >
+              <Tick shown={type === key} />
+              {ORDER_TYPE_LABEL[key]}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

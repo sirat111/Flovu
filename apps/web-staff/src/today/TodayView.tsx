@@ -1,25 +1,35 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import type { DayOrderListItem, DayOrdersResponse } from '@fluvo/schemas';
-import type { DayOrdersApi } from '../api/orders';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { normalizeSearchText } from '@fluvo/schemas';
+import type { DayOrdersApi, DaySearchApi } from '../api/orders';
 import { NoteIcon } from '../icons';
-import { formatBusinessDay, formatClock } from '../orders/format';
-import { LoadFailure, LoadingState, type LoadFailureKind } from '../orders/OverviewNotes';
-import { countWords } from './count-words';
+import { formatBusinessDay } from '../orders/format';
+import { LoadFailure, LoadingState } from '../orders/OverviewNotes';
+import { DayBody } from './DayBody';
 import { DayFilterBar, activeFilterLabels } from './DayFilterBar';
-import { applyFilters, countByFilter, type DayFilters } from './day-filters';
+import { countText, outcomeText, staleText, viewOf } from './day-view';
+import type { DayFilters } from './day-filters';
 import { DayNotes } from './DayNotes';
-import { TodayTable } from './TodayTable';
-import { useDayOrders, type DayViewState } from './use-day-orders';
+import { DaySearchField } from './DaySearchField';
+import { SearchNotes } from './SearchNotes';
+import { useDayOrders } from './use-day-orders';
+import { useDaySearch } from './use-day-search';
 
 // Seite „Heute“ (Prototyp annahme-heute): alle Bestellungen des Geschäftstags, auch erledigte, mit
-// Anzahlen als Filter und der Bestellart. Bearbeitet wird in der Übersicht; hier wird nur gezeigt. Keine
-// Tagessumme für die Annahme (ADR 0033): Beträge stehen nur je Zeile. Der Kopf nennt den Geschäftstag
-// der Antwort, nicht den der Sitzung — eine Sitzung über die Tagesgrenze sieht so, wozu die Liste gehört.
-// Die Hauptüberschrift steht in jedem Zustand, damit die Hülle den Fokus nach einem Wechsel dorthin
-// setzen kann. Eine Live-Region sagt Filterwechsel und das Ergebnis von „Neu laden“ an.
+// Anzahlen als Filter, Suche und der Bestellart. Bearbeitet wird in der Übersicht; hier wird nur
+// gezeigt. Keine Tagessumme für die Annahme (ADR 0033): Beträge stehen nur je Zeile. Der Kopf nennt den
+// Geschäftstag der Antwort, nicht den der Sitzung — eine Sitzung über die Tagesgrenze sieht so, wozu die
+// Liste gehört. Die Hauptüberschrift steht in jedem Zustand, damit die Hülle den Fokus nach einem
+// Wechsel dorthin setzen kann.
+//
+// Die Live-Region sagt an: die Trefferzahl samt Hinweisen sofort nach einem Filterwechsel und erst
+// SEARCH_ANNOUNCE_MS nach dem letzten Tastendruck (wie im Prototyp, damit Vorleser nicht jede Taste
+// zählen); „Suche geleert“; das Ergebnis von „Neu laden“. Nie den Suchbegriff. Der Text wird beim
+// Ereignis festgehalten, damit ein Neuladen im Hintergrund nichts erneut ansagt.
 
 export interface TodayViewProps {
   readonly api: DayOrdersApi;
+  // Ohne sie sucht die Seite nur Nummer, Name und Straße (kein Ende der Rufnummer).
+  readonly searchApi?: DaySearchApi | undefined;
   readonly timezone: string;
   readonly onSessionExpired: () => void;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
@@ -28,48 +38,45 @@ export interface TodayViewProps {
 }
 
 const ALL: DayFilters = { status: 'all', type: 'all' };
+const SEARCH_ANNOUNCE_MS = 400;
 
-const RELOAD_FAILURE_TITLE: Readonly<Record<LoadFailureKind, string>> = {
-  network: 'Keine Verbindung',
-  timeout: 'Das hat zu lange gedauert',
-  error: 'Neu laden fehlgeschlagen',
-};
+type Spoken =
+  | { readonly kind: 'text'; readonly text: string; readonly seq: number }
+  | { readonly kind: 'reload'; readonly seq: number };
 
-type ReadyState = Extract<DayViewState, { kind: 'ready' }>;
+export function TodayView({
+  api,
+  searchApi,
+  timezone,
+  onSessionExpired,
+  headingRef,
+  now,
+}: TodayViewProps) {
+  // Liste und Suche können dieselbe abgelaufene Sitzung melden; nach oben geht sie nur einmal.
+  const expiredRef = useRef(false);
+  const onExpiredRef = useRef(onSessionExpired);
+  useEffect(() => {
+    onExpiredRef.current = onSessionExpired;
+  }, [onSessionExpired]);
+  const reportExpired = useCallback(() => {
+    if (expiredRef.current) return;
+    expiredRef.current = true;
+    onExpiredRef.current();
+  }, []);
 
-// „Stand von“ nennt die Uhrzeit des Geräts beim letzten erfolgreichen Laden: die Tagesliste trägt keinen
-// Zeitstempel des Servers. Der Kopf zeigt dagegen die Serverzeit beim Laden der Sitzung — die beiden
-// Uhrzeiten können bewusst voneinander abweichen.
-function staleText(state: ReadyState, failure: LoadFailureKind, timezone: string): string {
-  const at = formatClock(state.loadedAt.toISOString(), timezone);
-  return `${RELOAD_FAILURE_TITLE[failure]} — Stand von ${at}`;
-}
-
-// Ergebnis von „Neu laden“ als ein Satz; nur Anzahl und Nummern, keine Personendaten.
-function outcomeText(state: ReadyState, filters: DayFilters, timezone: string): string {
-  if (state.reloadFailure !== null) return staleText(state, state.reloadFailure, timezone);
-  const shown = applyFilters(state.list.orders, filters).length;
-  const parts = [`Liste aktualisiert, ${countWords(shown)}.`];
-  if (state.list.truncated) parts.push('Liste gekürzt.');
-  for (const item of state.list.incomplete) {
-    parts.push(`Bitte ansehen: Bestellung ${item.order_number}.`);
-  }
-  return parts.join(' ');
-}
-
-interface FilterAnnouncement {
-  readonly text: string;
-  readonly id: number;
-}
-
-export function TodayView({ api, timezone, onSessionExpired, headingRef, now }: TodayViewProps) {
-  const { state, reload } = useDayOrders(api, onSessionExpired, now);
+  const { state, reload } = useDayOrders(api, reportExpired, now);
+  const search = useDaySearch(
+    searchApi,
+    reportExpired,
+    state.kind === 'ready' ? state.generation : 0,
+  );
   const [filters, setFilters] = useState<DayFilters>(ALL);
-  const [filterAnnouncement, setFilterAnnouncement] = useState<FilterAnnouncement | null>(null);
-  // Was zuletzt angesagt wird: der Filterwechsel oder das Ergebnis des angestoßenen Neuladens.
-  const [announceSource, setAnnounceSource] = useState<'filter' | 'reload' | null>(null);
+  const [spoken, setSpoken] = useState<Spoken | null>(null);
+  // Eine Änderung am Suchbegriff wartet auf ihre Ansage (Zähler, damit jede Eingabe neu wartet).
+  const [searchToSpeak, setSearchToSpeak] = useState(0);
   const errorHeadingRef = useRef<HTMLHeadingElement>(null);
   const ownHeadingRef = useRef<HTMLHeadingElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const titleRef = headingRef ?? ownHeadingRef;
 
   // Fehlerfläche erscheint statt der Liste: Fokus auf ihre Überschrift, damit sie angesagt wird. Weicht
@@ -88,33 +95,67 @@ export function TodayView({ api, timezone, onSessionExpired, headingRef, now }: 
     }
   }, [failure, titleRef]);
 
-  const changeFilters = (list: DayOrdersResponse, next: DayFilters) => {
-    setFilters(next);
-    setAnnounceSource('filter');
-    setFilterAnnouncement((prev) => ({
-      text: countWords(applyFilters(list.orders, next).length),
-      id: (prev?.id ?? 0) + 1,
-    }));
-  };
+  const hasQuery = normalizeSearchText(search.query) !== '';
+  const view = state.kind === 'ready' ? viewOf(state, search, filters) : null;
+  const searchText =
+    state.kind === 'ready' && view !== null ? countText(view, state, search, hasQuery) : null;
 
+  const say = (text: string) =>
+    setSpoken((prev) => ({ kind: 'text', text, seq: (prev?.seq ?? 0) + 1 }));
+
+  // Ansage nach dem Tippen: erst nach Ruhe und erst, wenn keine Antwort des Servers mehr aussteht; eine
+  // gleiche Ansage wie zuletzt entfällt.
+  const searching = search.status.kind === 'searching';
+  useEffect(() => {
+    if (searchToSpeak === 0 || searching || searchText === null) return;
+    const timer = setTimeout(() => {
+      setSearchToSpeak(0);
+      setSpoken((prev) =>
+        prev?.kind === 'text' && prev.text === searchText
+          ? prev
+          : { kind: 'text', text: searchText, seq: (prev?.seq ?? 0) + 1 },
+      );
+    }, SEARCH_ANNOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchToSpeak, searching, searchText]);
+
+  const changeFilters = (next: DayFilters) => {
+    setFilters(next);
+    // Läuft die Rufnummernsuche noch, wäre die Zahl gleich überholt: wie beim Tippen warten.
+    if (searching) setSearchToSpeak((n) => n + 1);
+    else if (state.kind === 'ready') {
+      say(countText(viewOf(state, search, next), state, search, hasQuery));
+    }
+  };
+  const changeQuery = (next: string) => {
+    search.setQuery(next);
+    setSearchToSpeak((n) => n + 1);
+  };
+  const clearSearch = () => {
+    search.clear();
+    setSearchToSpeak(0);
+    searchInputRef.current?.focus();
+    say('Suche geleert');
+  };
   const reloadByHand = () => {
-    setAnnounceSource('reload');
+    setSpoken((prev) => ({ kind: 'reload', seq: (prev?.seq ?? 0) + 1 }));
     reload(true);
   };
 
   let announcement: ReactNode = null;
-  if (announceSource === 'filter' && filterAnnouncement !== null) {
-    announcement = <span key={`f${filterAnnouncement.id}`}>{filterAnnouncement.text}</span>;
+  if (spoken?.kind === 'text') {
+    announcement = <span key={`t${spoken.seq}`}>{spoken.text}</span>;
   } else if (
-    announceSource === 'reload' &&
+    spoken?.kind === 'reload' &&
     state.kind === 'ready' &&
+    view !== null &&
     // Während ein Neuladen läuft, gehört das alte Ergebnis nicht in die Region; sonst sagt sie es beim
     // erneuten Einhängen sofort noch einmal an.
     !state.reloading &&
     state.outcome?.announce === true
   ) {
     announcement = (
-      <span key={`r${state.outcome.id}`}>{outcomeText(state, filters, timezone)}</span>
+      <span key={`r${state.outcome.id}`}>{outcomeText(state, view.shown.length, timezone)}</span>
     );
   }
 
@@ -158,96 +199,62 @@ export function TodayView({ api, timezone, onSessionExpired, headingRef, now }: 
           />
         </div>
       ) : null}
-      {state.kind === 'ready' ? (
-        <DayContent
-          state={state}
-          timezone={timezone}
-          filters={filters}
-          onFilters={(next) => changeFilters(state.list, next)}
-        />
+      {state.kind === 'ready' && view !== null ? (
+        <>
+          {state.reloadFailure !== null ? (
+            <div className="notes">
+              <div className="note note--error">
+                <NoteIcon />
+                <div>
+                  <b>{staleText(state, state.reloadFailure, timezone)}</b>
+                  <span>Die Liste ließ sich nicht neu laden; angezeigt ist der letzte Stand.</span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {/* Mit Suche fasst „Liste gekürzt — Suche unvollständig“ die Kürzung zusammen. */}
+          <DayNotes
+            truncated={state.list.truncated && !hasQuery}
+            incomplete={state.list.incomplete}
+          />
+          <DayFilterBar
+            counts={view.counts}
+            status={filters.status}
+            type={filters.type}
+            onStatus={(status) => changeFilters({ ...filters, status })}
+            onType={(type) => changeFilters({ ...filters, type })}
+            search={
+              <DaySearchField
+                query={search.query}
+                inputRef={searchInputRef}
+                onChange={changeQuery}
+                onClear={clearSearch}
+              />
+            }
+          />
+          {hasQuery ? (
+            <SearchNotes
+              incompleteHits={view.hits.incomplete}
+              unknownServerHits={view.hits.unknownServerHits}
+              truncated={state.list.truncated || search.truncated}
+              status={search.status}
+              hasHits={view.shown.length > 0}
+            />
+          ) : null}
+          <DayBody
+            list={state.list}
+            shown={view.shown}
+            timezone={timezone}
+            captionParts={[...(hasQuery ? ['Suchergebnis'] : []), ...activeFilterLabels(filters)]}
+            query={hasQuery ? search.query.trim() : null}
+            searching={searching}
+            phoneUnsearched={search.status.kind === 'offline'}
+          />
+        </>
       ) : null}
       <p className="visually-hidden" role="status">
         {announcement}
       </p>
-    </>
-  );
-}
-
-function DayBody({
-  list,
-  shown,
-  timezone,
-  filters,
-}: {
-  readonly list: DayOrdersResponse;
-  readonly shown: readonly DayOrderListItem[];
-  readonly timezone: string;
-  readonly filters: DayFilters;
-}) {
-  if (list.orders.length === 0 && list.incomplete.length === 0) {
-    return (
-      <p className="day__none">
-        Noch keine Bestellung heute. Sobald die erste kommt, steht sie hier, auch nachdem sie
-        geliefert oder abgeholt ist.
-      </p>
-    );
-  }
-  // Es gibt Bestellungen, aber nur unvollständige: die stehen oben als „Bitte ansehen“.
-  if (list.orders.length === 0) {
-    return <p className="day__none">Keine vollständige Bestellung in der Liste.</p>;
-  }
-  if (shown.length === 0) return <p className="day__none">Keine Bestellung mit diesem Filter.</p>;
-  return (
-    <TodayTable
-      orders={shown}
-      timezone={timezone}
-      businessDate={list.business_date}
-      activeFilters={activeFilterLabels(filters)}
-    />
-  );
-}
-
-function DayContent({
-  state,
-  timezone,
-  filters,
-  onFilters,
-}: {
-  readonly state: ReadyState;
-  readonly timezone: string;
-  readonly filters: DayFilters;
-  readonly onFilters: (next: DayFilters) => void;
-}) {
-  const { list } = state;
-  // Die Anzahlen folgen der gewählten Bestellart, nicht dem gewählten Stand.
-  const counts = countByFilter(applyFilters(list.orders, { status: 'all', type: filters.type }));
-  return (
-    <>
-      {state.reloadFailure !== null ? (
-        <div className="notes">
-          <div className="note note--error">
-            <NoteIcon />
-            <div>
-              <b>{staleText(state, state.reloadFailure, timezone)}</b>
-              <span>Die Liste ließ sich nicht neu laden; angezeigt ist der letzte Stand.</span>
-            </div>
-          </div>
-        </div>
-      ) : null}
-      <DayNotes truncated={list.truncated} incomplete={list.incomplete} />
-      <DayFilterBar
-        counts={counts}
-        status={filters.status}
-        type={filters.type}
-        onStatus={(status) => onFilters({ ...filters, status })}
-        onType={(type) => onFilters({ ...filters, type })}
-      />
-      <DayBody
-        list={list}
-        shown={applyFilters(list.orders, filters)}
-        timezone={timezone}
-        filters={filters}
-      />
     </>
   );
 }

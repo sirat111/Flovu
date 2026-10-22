@@ -8,7 +8,12 @@ import {
   type ListPeopleResult,
   type LoginResult,
 } from './api/auth';
-import { createOrdersApi, type DayOrdersApi, type OrdersApi } from './api/orders';
+import {
+  createOrdersApi,
+  type DayOrdersApi,
+  type DaySearchApi,
+  type OrdersApi,
+} from './api/orders';
 import { Brand, NoteIcon, UserIcon } from './icons';
 import {
   clearDeviceCode,
@@ -317,6 +322,7 @@ export interface AppProps {
   readonly api?: AuthApi;
   readonly ordersApi?: OrdersApi;
   readonly dayOrdersApi?: DayOrdersApi;
+  readonly daySearchApi?: DaySearchApi;
 }
 
 const defaultApi = createAuthApi();
@@ -326,6 +332,7 @@ export function App({
   api = defaultApi,
   ordersApi = defaultOrdersApi,
   dayOrdersApi = defaultOrdersApi,
+  daySearchApi = defaultOrdersApi,
 }: AppProps) {
   const [state, dispatch] = useReducer(reducer, { screen: 'loading' });
   const bootedRef = useRef(false);
@@ -857,6 +864,7 @@ export function App({
         onSwitchPerson={() => dispatch({ type: 'switch_person' })}
         ordersApi={ordersApi}
         dayOrdersApi={dayOrdersApi}
+        daySearchApi={daySearchApi}
         onSessionExpired={sessionExpired}
         headingRef={shellHeadingRef}
       />

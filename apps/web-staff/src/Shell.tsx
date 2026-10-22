@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { SessionInfo } from '@fluvo/schemas';
-import type { DayOrdersApi, OrdersApi } from './api/orders';
+import type { DayOrdersApi, DaySearchApi, OrdersApi } from './api/orders';
 import { ComingSoon } from './ComingSoon';
 import { Brand, PlusIcon } from './icons';
 import { NavBar } from './NavBar';
@@ -28,6 +28,8 @@ export interface ShellProps {
   readonly session: SessionInfo;
   readonly ordersApi: OrdersApi;
   readonly dayOrdersApi: DayOrdersApi;
+  // Suche nach dem Ende der Rufnummer auf „Heute“; ohne sie sucht die Seite nur in der Liste.
+  readonly daySearchApi?: DaySearchApi;
   readonly onSwitchPerson: () => void;
   readonly onSessionExpired: () => void;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
@@ -37,6 +39,7 @@ export function Shell({
   session,
   ordersApi,
   dayOrdersApi,
+  daySearchApi,
   onSwitchPerson,
   onSessionExpired,
   headingRef,
@@ -112,6 +115,7 @@ export function Shell({
         <main className="day">
           <TodayView
             api={dayOrdersApi}
+            searchApi={daySearchApi}
             timezone={session.timezone}
             onSessionExpired={onSessionExpired}
             headingRef={activeHeadingRef}

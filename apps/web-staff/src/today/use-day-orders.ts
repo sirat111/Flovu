@@ -2,10 +2,11 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import type { DayOrdersResponse } from '@fluvo/schemas';
 import type { DayOrdersApi } from '../api/orders';
 import type { LoadFailureKind } from '../orders/OverviewNotes';
+import { toLoadFailure } from './load-failure';
 
 // Laden der Tagesliste wie die Übersicht: beim Öffnen, auf Knopfdruck und wenn die Seite wieder
 // sichtbar wird — nie, solange schon ein Abruf läuft, und ohne Dauer-Polling. Nur das Ergebnis des
-// jüngsten Abrufs zählt; eine abgelaufene Sitzung geht genau einmal nach oben.
+// jüngsten Abrufs zählt; eine abgelaufene Sitzung geht nach oben.
 //
 // Nur das erste Laden zeigt eine Fehlerfläche. Scheitert ein Neuladen, bleibt die geladene Liste stehen
 // und trägt den Fehler samt dem Zeitpunkt, an dem sie zuletzt geladen wurde (Uhr hereingereicht).
@@ -25,6 +26,8 @@ export type DayViewState =
       readonly kind: 'ready';
       readonly list: DayOrdersResponse;
       readonly loadedAt: Date;
+      // Zählt jedes erfolgreiche Laden: woran eine laufende Suche merkt, dass die Liste neu ist.
+      readonly generation: number;
       readonly reloading: boolean;
       // Ob das laufende Neuladen aus einer Handlung kommt (dann wird sein Ergebnis angesagt).
       readonly reloadAnnounced: boolean;
@@ -56,6 +59,7 @@ function reducer(state: DayViewState, action: Action): DayViewState {
         kind: 'ready',
         list: action.list,
         loadedAt: action.at,
+        generation: state.kind === 'ready' ? state.generation + 1 : 1,
         reloading: false,
         reloadAnnounced: false,
         reloadFailure: null,
@@ -84,7 +88,6 @@ export function useDayOrders(
   const inFlightRef = useRef(false);
   const requestRef = useRef(0);
   const mountedRef = useRef(true);
-  const expiredRef = useRef(false);
   // Immer der aktuelle Rückruf und die aktuelle Uhr, ohne dass sie das Laden neu anstoßen.
   const onExpiredRef = useRef(onSessionExpired);
   const nowRef = useRef(now);
@@ -113,16 +116,11 @@ export function useDayOrders(
       if (result.status === 'ok') {
         dispatch({ type: 'loaded', list: result.list, at: nowRef.current() });
       } else if (result.status === 'session_expired') {
-        // Die Seite bleibt im Laden-Zustand: der Aufrufer zeigt die Anmeldung und baut sie ab.
-        if (!expiredRef.current) {
-          expiredRef.current = true;
-          onExpiredRef.current();
-        }
-      } else if (result.status === 'network' || result.status === 'timeout') {
-        dispatch({ type: 'failed', failure: result.status });
+        // Die Seite bleibt im Laden-Zustand: der Aufrufer zeigt die Anmeldung und baut sie ab. Dass es
+        // nur einmal nach oben geht, sichert der Aufrufer (Liste und Suche melden über denselben Weg).
+        onExpiredRef.current();
       } else {
-        // `bad_request` kann die Annahme nicht beheben; für sie ist es ein Fehler wie jeder andere.
-        dispatch({ type: 'failed', failure: 'error' });
+        dispatch({ type: 'failed', failure: toLoadFailure(result.status) });
       }
     } catch {
       // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt die Seite nicht im Laden hängen.

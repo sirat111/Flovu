@@ -407,3 +407,277 @@ test.describe('Annahme · Heute', () => {
       .toBe(true);
   });
 });
+
+// Suche auf „Heute": Nummer, Name und Straße sucht die App selbst; das Ende der Rufnummer (ab 3 Ziffern)
+// fragt sie per POST am Server ab. Der Begriff ist Personendatum und darf in keiner Adresse stehen —
+// weder in einer Anfrage noch in der Adresszeile der Seite (Regel 8). Die Rufnummern stammen aus dem
+// Seed (`+49 30 23125 1xx`, erfunden).
+
+const SEARCH_LABEL = 'Suchen · Nummer, Name, Straße oder Ende der Rufnummer';
+
+function searchbox(page: Page): Locator {
+  return page.getByRole('searchbox', { name: SEARCH_LABEL });
+}
+
+interface SeenRequest {
+  readonly url: string;
+  readonly method: string;
+  readonly body: string | null;
+}
+
+// Zeichnet jede Anfrage der Seite auf (Adresse, Methode, Body).
+function recordRequests(page: Page): SeenRequest[] {
+  const seen: SeenRequest[] = [];
+  page.on('request', (request) => {
+    seen.push({ url: request.url(), method: request.method(), body: request.postData() });
+  });
+  return seen;
+}
+
+// Jede Schreibweise des Begriffs, wie er in einer Adresse auftauchen könnte.
+function spellings(term: string): string[] {
+  const digits = term.replace(/\D/g, '');
+  return [term, encodeURIComponent(term), term.replace(/ /g, '+'), digits];
+}
+
+// Weder Web-Speicher noch der Eintrag im Verlauf tragen den Begriff.
+async function expectTermNotStored(page: Page, spellingsOfTerm: readonly string[]): Promise<void> {
+  const stored = await page.evaluate(() => {
+    const dump = (storage: Storage) =>
+      Array.from({ length: storage.length }, (_, index) => {
+        const key = storage.key(index) ?? '';
+        return `${key}=${storage.getItem(key) ?? ''}`;
+      }).join('\n');
+    return [dump(localStorage), dump(sessionStorage), JSON.stringify(history.state)].join('\n');
+  });
+  for (const spelling of spellingsOfTerm) {
+    if (spelling === '') continue;
+    expect(stored.toLowerCase(), 'Speicher ohne Suchbegriff').not.toContain(spelling.toLowerCase());
+  }
+}
+
+test.describe('Annahme · Heute · Suche', () => {
+  test.beforeAll(() => {
+    seed = seedAndRead();
+  });
+
+  test('das Ende einer Rufnummer findet genau die Bestellung, der Begriff steht nur im POST-Body', async ({
+    page,
+  }) => {
+    const term = '23125 105';
+    const seen = recordRequests(page);
+    await signIn(page, seed);
+    await openToday(page);
+    const urlBefore = page.url();
+
+    await searchbox(page).fill(term);
+
+    await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(1);
+    await expect(rowWith(page, CANCELLED)).toHaveCount(1);
+    await expect(statusFilter(page, 'Alle')).toHaveAccessibleName('Alle, 1 Bestellung');
+
+    const searches = seen.filter(
+      (request) =>
+        request.method === 'POST' && new URL(request.url).pathname === '/api/orders/search',
+    );
+    expect(searches).toHaveLength(1);
+    expect(new URL(searches[0]?.url ?? 'http://x').search).toBe('');
+    expect(JSON.parse(searches[0]?.body ?? '{}')).toEqual({ phone_suffix: '23125105' });
+
+    for (const request of seen) {
+      for (const spelling of spellings(term)) {
+        expect(request.url, `Adresse ohne Suchbegriff (${request.method})`).not.toContain(spelling);
+      }
+    }
+    expect(page.url()).toBe(urlBefore);
+    await expect(page).toHaveURL(/\/heute$/);
+    await expectTermNotStored(page, spellings(term));
+  });
+
+  test('ein Treffer, der nur unter „Bitte ansehen" steht, wird mit seiner Nummer gemeldet', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    await searchbox(page).fill('23125 107');
+
+    await expect(page.getByText(/Treffer unter .Bitte ansehen.: Bestellung \d+/)).toBeVisible();
+    await expect(page.getByText(INCOMPLETE)).toHaveCount(0);
+  });
+
+  test('Name und Straße findet die App ohne Anfrage an den Server', async ({ page }) => {
+    const seen = recordRequests(page);
+    await signIn(page, seed);
+    await openToday(page);
+
+    await searchbox(page).fill('Lindenweg');
+    await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(1);
+    await expect(rowWith(page, OPEN_VOICE_DELIVERY)).toHaveCount(1);
+
+    await searchbox(page).fill('probe');
+    await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(1);
+    await expect(rowWith(page, HANDED_OVER)).toHaveCount(1);
+
+    expect(seen.filter((request) => request.url.includes('/api/orders/search'))).toHaveLength(0);
+    for (const term of ['Lindenweg', 'probe']) {
+      // Ohne Ziffern ist die Ziffern-Schreibweise leer und sagt nichts.
+      for (const spelling of spellings(term).filter((text) => text !== '')) {
+        for (const request of seen) {
+          expect(request.url, `Adresse ohne Suchbegriff (${request.method})`).not.toContain(
+            spelling,
+          );
+        }
+        expect(page.url()).not.toContain(spelling);
+      }
+    }
+    await expectTermNotStored(page, ['Lindenweg', 'probe']);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe ohne Verstoesse im Zustand „ohne Treffer" (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await signIn(page, seed);
+      await openToday(page);
+
+      await searchbox(page).fill('Zzqx');
+
+      await expect(page.getByText(/Keine Bestellung zu „Zzqx“/)).toBeVisible();
+      await expect(page.getByRole('table')).toHaveCount(0);
+      await expectNoAxeViolations(page);
+    });
+  }
+
+  test('Tastatur: Tab ins Suchfeld, tippen, Escape leert, „Suche leeren" führt zurück ins Feld', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    const total = await page.getByRole('table').getByRole('rowheader').count();
+    expect(total).toBeGreaterThan(1);
+    await expect(page.getByRole('heading', { level: 1, name: 'Bestellungen heute' })).toBeFocused();
+    for (let step = 0; step < 15; step += 1) {
+      if (await searchbox(page).evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press('Tab');
+    }
+    await expect(searchbox(page)).toBeFocused();
+
+    // Jede neue Ansage in einer Live-Region mitschreiben: Tippen darf höchstens eine auslösen.
+    await page.evaluate(() => {
+      const spoken: string[] = [];
+      Object.assign(window, { spokenForTest: spoken });
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) spoken.push((node.textContent ?? '').trim());
+        }
+      });
+      for (const region of document.querySelectorAll('[role="status"]')) {
+        observer.observe(region, { childList: true, subtree: true });
+      }
+    });
+    await page.keyboard.type('probe');
+    await expect(searchbox(page)).toHaveValue('probe');
+    await expect(searchbox(page)).toBeFocused();
+    await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(1);
+    await expect
+      .poll(() => page.evaluate(() => Reflect.get(window, 'spokenForTest')))
+      .toEqual(['1 Bestellung']);
+
+    await page.keyboard.press('Escape');
+    await expect(searchbox(page)).toHaveValue('');
+    await expect(searchbox(page)).toBeFocused();
+    await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(total);
+
+    await page.keyboard.type('storno');
+    await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(1);
+    const clear = page.getByRole('button', { name: 'Suche leeren' });
+    for (let step = 0; step < 5; step += 1) {
+      if (await clear.evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press('Tab');
+    }
+    await expect(clear).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(searchbox(page)).toHaveValue('');
+    await expect(searchbox(page)).toBeFocused();
+    await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(total);
+    await expect(page.locator('[role="status"]', { hasText: 'Suche geleert' })).toHaveCount(1);
+  });
+
+  test('schmal (360 px): Suchfeld und „Suche leeren“ sind volle Tippziele', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await signIn(page, seed);
+    await openToday(page);
+
+    await searchbox(page).fill('probe');
+
+    const field = await searchbox(page).boundingBox();
+    expect(field?.height ?? 0).toBeGreaterThanOrEqual(52);
+    await expectTallEnough(page.getByRole('button', { name: 'Suche leeren' }), 'Suche leeren');
+    await expect
+      .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen mit Suche' })
+      .toBe(true);
+  });
+
+  test('sehr schmal (320 px): ausgefülltes Suchfeld ohne seitliches Scrollen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page, seed);
+    await openToday(page);
+
+    await searchbox(page).fill('Abholung Nachtschicht');
+
+    await expect
+      .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen bei 320 px mit Suche' })
+      .toBe(true);
+
+    // Ein langer Begriff ohne Leerzeichen steht im Satz „Keine Bestellung zu „…““ und muss umbrechen.
+    const longTerm = 'Zzqxyzzqxyzzqxyzzqxyzzqxyzzqxyzzqxyzzqx';
+    await searchbox(page).fill(longTerm);
+    await expect(
+      page.getByText(`Keine Bestellung zu „${longTerm}“`, { exact: false }),
+    ).toBeVisible();
+    await expect
+      .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen mit langem Begriff' })
+      .toBe(true);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe ohne Verstoesse mit Hinweisen der Suche (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await signIn(page, seed);
+      await openToday(page);
+
+      // Treffer nur unter „Bitte ansehen“ (Seed: Rufnummer …107 der unvollständigen Bestellung).
+      await searchbox(page).fill('23125 107');
+      await expect(page.getByText(/Treffer unter .Bitte ansehen.: Bestellung \d+/)).toBeVisible();
+      await expectNoAxeViolations(page);
+
+      // Ohne Verbindung zur Suche: Hinweis „Rufnummer nicht durchsucht“.
+      await page.route('**/api/orders/search', (route) => route.abort('internetdisconnected'));
+      await searchbox(page).fill('23125 105');
+      await expect(page.getByText(/Rufnummer nicht durchsucht/)).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+  }
+
+  test('Kontrastdesign (forced-colors): Feld, Wahl der Bestellart und Leiste bleiben erkennbar', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await signIn(page, seed);
+    await openToday(page);
+
+    await searchbox(page).fill('probe');
+    const pickup = page
+      .getByRole('group', { name: 'Bestellart' })
+      .getByRole('button', { name: 'Abholung' });
+    await pickup.click();
+
+    await expect(searchbox(page)).toBeVisible();
+    await expect(page.getByRole('table').getByRole('rowheader')).toHaveCount(1);
+    expect(await pickup.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+    const current = nav(page).getByRole('link', { name: 'Heute' });
+    expect(await current.evaluate((el) => getComputedStyle(el).borderBottomStyle)).toBe('solid');
+  });
+});

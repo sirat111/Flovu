@@ -30,6 +30,12 @@ const FAILURE_TEXT: Record<LoadFailureKind, { readonly title: string; readonly d
   },
 };
 
+// Die Fehlerart als kurzer Titel ohne Schlusspunkt, für Hinweise an anderer Stelle (eine Quelle für den
+// Wortlaut).
+export function failureTitle(failure: LoadFailureKind): string {
+  return FAILURE_TEXT[failure].title.replace(/\.$/, '');
+}
+
 export function LoadingState() {
   return (
     <div className="overview__state">
