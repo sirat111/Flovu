@@ -492,6 +492,27 @@ html {
 .day__types {
   max-width: 100%;
 }
+/* Suche und Bestellart in einer Reihe (Prototyp .day__find); schmal bricht sie um. Das Suchfeld ist der
+   Baustein .search; „Suche leeren“ bekommt hier das volle Tippziel, das Feld Platz dafür. */
+.day__find {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+  justify-self: stretch;
+}
+.day__search {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.day__search .search__input {
+  padding-right: calc(var(--target-min) + var(--space-2));
+}
+.day__search .search__clear {
+  right: var(--space-1);
+  width: var(--target-min);
+  min-height: var(--target-min);
+}
 /* Eigenständige Knöpfe, nicht in einer Zeile: das volle Tippziel statt des Umschalter-Maßes. */
 .day__types .btn {
   min-height: var(--target-min);
@@ -588,6 +609,7 @@ html {
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-ink-2);
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 1100px) {
@@ -653,5 +675,9 @@ html {
   }
   .nav .btn[aria-current='page'] {
     border-bottom: 3px solid currentcolor;
+  }
+  /* Der Feldrand ist eine Farbe des Bausteins; im Kontrastdesign trägt ihn die Systemfarbe. */
+  .day__search .search__input {
+    border-color: currentcolor;
   }
 }

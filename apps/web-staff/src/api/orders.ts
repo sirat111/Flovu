@@ -3,10 +3,12 @@ import {
   AdvanceOrderResultSchema,
   CancelOrderResultSchema,
   DayOrdersResponseSchema,
+  PhoneSuffixSearchResponseSchema,
   type AcknowledgeOrderBody,
   type AdvanceOrderBody,
   type CancelOrderBody,
   type DayOrdersResponse,
+  type PhoneSuffixSearchResponse,
   DoneOrdersResponseSchema,
   OpenOrdersResponseSchema,
   OrderDetailSchema,
@@ -34,6 +36,11 @@ export type ListOrdersResult =
 // Tagesliste der Seite „Heute“ (ADR 0033): eine Form, deshalb ohne Ansicht im Ergebnis.
 export type ListDayOrdersResult =
   { readonly status: 'ok'; readonly list: DayOrdersResponse } | { readonly status: Failure };
+
+// Suche nach dem Ende der Rufnummer: nur IDs und ob die Tagesseite gekürzt war.
+export type PhoneSuffixSearchResult =
+  | { readonly status: 'ok'; readonly result: PhoneSuffixSearchResponse }
+  | { readonly status: Failure };
 
 export type GetOrderDetailResult =
   | { readonly status: 'ok'; readonly order: OrderDetail }
@@ -63,6 +70,11 @@ export interface DayOrdersApi {
   listDayOrders(): Promise<ListDayOrdersResult>;
 }
 
+// Der Begriff ist Personendatum (Regel 8): er steht nur im JSON-Body eines POST, nie in der Adresse.
+export interface DaySearchApi {
+  searchOrdersByPhoneSuffix(phoneSuffix: string): Promise<PhoneSuffixSearchResult>;
+}
+
 const API_BASE = '/api';
 
 // 404 ist nur beim Detail eine eigene Antwort; bei der Liste gibt es ihn nicht und er ist `error`.
@@ -75,7 +87,7 @@ function failureFor(status: number): Failure {
 export function createOrdersApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-): OrdersApi & DayOrdersApi {
+): OrdersApi & DayOrdersApi & DaySearchApi {
   // `handle` liest auch den Koerper innerhalb des Zeitlimits (siehe http.ts).
   function request<T>(path: string, init: RequestInit, handle: (res: Response) => T | Promise<T>) {
     return timedRequest(fetchImpl, `${API_BASE}${path}`, init, timeoutMs, handle);
@@ -86,13 +98,16 @@ export function createOrdersApi(
   }
 
   // Wie auth.ts: JSON-Body, same-origin; der Browser schickt dabei den Origin mit (Herkunftsprüfung,
-  // ADR 0037).
+  // ADR 0037). Keiner Umleitung folgen: ein 307/308 schickte den Body (bei der Suche ein Personendatum)
+  // an eine andere Adresse weiter; so wird daraus ein Fehler (`network`). Eine Umleitung durch einen Proxy
+  // oder ein Captive Portal erscheint damit bewusst als „Keine Verbindung“.
   function post<T>(path: string, body: unknown, handle: (res: Response) => T | Promise<T>) {
     return request(
       path,
       {
         method: 'POST',
         credentials: 'same-origin',
+        redirect: 'error',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       },
@@ -136,6 +151,19 @@ export function createOrdersApi(
         const list = await readParsed(res, DayOrdersResponseSchema);
         return list === undefined ? { status: 'error' } : { status: 'ok', list };
       });
+    },
+
+    searchOrdersByPhoneSuffix(phoneSuffix) {
+      return post(
+        '/orders/search',
+        { phone_suffix: phoneSuffix },
+        async (res): Promise<PhoneSuffixSearchResult> => {
+          // Nur 200 ist Erfolg, auch wenn ein anderer Status eine gültige Form trägt.
+          if (res.status !== 200) return { status: failureFor(res.status) };
+          const result = await readParsed(res, PhoneSuffixSearchResponseSchema);
+          return result === undefined ? { status: 'error' } : { status: 'ok', result };
+        },
+      );
     },
 
     getOrderDetail(id) {

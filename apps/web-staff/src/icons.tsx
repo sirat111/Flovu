@@ -97,3 +97,11 @@ export function CalendarIcon() {
 export function TickIcon() {
   return <LineIcon d="M5 12.5l4.5 4.5L19 7" />;
 }
+
+export function SearchIcon() {
+  return <LineIcon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" />;
+}
+
+export function CloseIcon() {
+  return <LineIcon d="M6 6l12 12M18 6L6 18" />;
+}
