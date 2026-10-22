@@ -107,6 +107,7 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Wer:** Sirat.
 
 ### Q10 · Löschfristen
+**Nachtrag 2026-10-22 (AP-072 D1, `compliance-guard`):** Der Verlauf einer Bestellung (`GET /api/orders/:id/history`) zeigt jeder angemeldeten Rolle „Mitarbeiter/Gerät hat um HH:MM quittiert, geändert, storniert“ — nur als Art, nie als ID oder Name (F2). In einem kleinen Restaurant ist das trotzdem praktisch personenbeziehbar (wer hatte Dienst?). **Anwaltsfrage (mit A5, § 26 BDSG, ggf. § 87 Abs. 1 Nr. 6 BetrVG):** Ist eine solche Verlaufsanzeige für alle Rollen zulässig oder als Verhaltens-/Leistungskontrolle zu werten und auf bestimmte Rollen (Inhaber) zu begrenzen? Beide Wege offen: die Route hat heute nur `requireSession`; eine Rollenbindung ist additiv möglich.
 **Warum wichtig:** Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an der Bestellung und `voice_calls`.
 **Ergänzung 2026-09-21 (K1, ADR 0007):** Sirat hat entschieden, dass je Restaurant ein Kundeneintrag (Rufnummer, Name, Adresse) gespeichert wird — vorbehaltlich Anwalt: (1) **Einwilligungsfrage** der KI bei der Erstbestellung („Soll ich mir Ihre Adresse merken?"), auch bei Handannahme; Nachweis als Protokolleintrag ohne Audio. (2) Löschfrist vorerst **12 Monate** nach der letzten Bestellung. (3) Bei der Wiedererkennung nennt die KI die **volle Adresse** zur Bestätigung — der Hausjurist (Recherche, keine Rechtsberatung) hält das für zu offen und empfiehlt Namensabgleich + Straße ohne Hausnummer. Vom Anwalt zu bestätigen: Rechtsgrundlage und Wortlaut der Frage, Frist, Zulässigkeit des Vorlesens, AVV-Formulierung (fluvo bleibt Auftragsverarbeiter), DSFA-/DSB-Pflicht des Restaurants, Identifizierung bei Auskunft/Löschung per Rufnummer. Der ausformulierte Fragenkatalog liegt im Business Brain (dort Q8.1–Q8.9, Q14–Q16).
 **Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage / Hinweis) und Löschfrist als Einstellung je Restaurant bauen, nicht fest verdrahten.
@@ -558,3 +559,14 @@ Q71 ist aus AP-072 Scheibe B (Reiter „Heute", 2026-10-22) entstanden — ein H
 **Beide Wege offen halten:** Der Kanal (`channel: 'voice'`) steht an jeder Bestellung; die Marke lässt sich auf jeder Oberfläche und auf dem Bon additiv ergänzen oder weglassen, ohne Datenmodell-Änderung.
 **Herkunft:** AP-072 Phase 4 (`compliance-guard`).
 **Wer:** Anwalt (Fragenkatalog), Sirat entscheidet; vor dem Pilot-Start nicht blockierend.
+
+
+---
+
+Q72 ist aus AP-072 Scheibe D1 (Such-Drossel, 2026-10-22) entstanden — ein Befund von `tenant-isolation-guard` und `security-reviewer`, keine Entscheidung.
+
+### Q72 · Keine Obergrenze für Geräte und Sitzungen je Restaurant
+**Warum wichtig:** `POST /api/devices` erlaubt dem Inhaber beliebig viele Geräte; je Gerät eine aktive Sitzung. Alle Drosseln (Anmeldung, Suche) teilen sich einen **globalen** Deckel über alle Mandanten (ADR 0036 D2: 6.000/min). Ein einzelnes Restaurant könnte mit ~200 registrierten Geräten den globalen Deckel füllen und damit anderen Restaurants eine Minute lang die Suche (bzw. die Anmeldung) sperren — kein Datenleck, aber Dienstverweigerung zwischen Mandanten. AP-072 D1 zieht als Sofortmaßnahme einen **Deckel je Mandant** (300/min) vor dem globalen Deckel ein und bindet den Such-Schlüssel ans Gerät statt an die Sitzung. **Zu klären:** Obergrenze für Geräte je Restaurant (z. B. 10 im Starter-Paket, Entitlement), Obergrenze für aktive Sitzungen je Gerät/Restaurant, und ob der globale Deckel je Mandant proportional verteilt werden soll.
+**Beide Wege offen halten:** Deckel je Mandant als eigene Drossel-Stufe bauen (ist mit D1 da); Geräte-Obergrenze später als Entitlement-Prüfung in `POST /api/devices` additiv.
+**Herkunft:** AP-072 Phase 4 (D1); betrifft ADR 0036, Q52, AP-021 (Entitlements).
+**Wer:** Sirat (Produkt: wie viele Tablets je Restaurant?), `architect` (ADR-0036-Nachtrag), vor dem zweiten Mandanten im Betrieb.
