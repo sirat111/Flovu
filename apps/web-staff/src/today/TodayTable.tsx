@@ -154,16 +154,16 @@ export function TodayTable({
   orders,
   timezone,
   businessDate,
-  activeFilters,
+  captionParts,
 }: {
   readonly orders: readonly DayOrderListItem[];
   readonly timezone: string;
   // Geschäftstag der Antwort, nicht der Sitzung: daran misst sich „Vortag“.
   readonly businessDate: string;
   // Die gewählten Filter als Wörter; die Überschrift nennt sie, damit die Wahl nicht nur am Knopf steht.
-  readonly activeFilters: readonly string[];
+  readonly captionParts: readonly string[];
 }) {
-  const caption = [countWords(orders.length), ...activeFilters].join(' · ');
+  const caption = [countWords(orders.length), ...captionParts].join(' · ');
   return (
     <table className="daylist">
       <caption>{`${caption}, neueste zuerst`}</caption>
