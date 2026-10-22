@@ -93,16 +93,19 @@ export {
   type OrderDetailResult,
 } from './order-reads.js';
 // Leseweg der Seite „Heute": alle Bestellungen des Geschaeftstags und die Suche nach dem Rufnummern-Ende
-export {
-  readDayOrders,
-  type DayOrdersPage,
-  type DayReadOptions,
-  type RowIssue,
-} from './day-orders.js';
+export { readDayOrders, type DayOrdersPage, type DayReadOptions } from './day-orders.js';
 export {
   searchOrderIdsByPhoneSuffix,
   type PhoneSuffixSearchResult,
 } from './phone-suffix-search.js';
+export type { RowIssue } from './order-list-rows.js';
+// Verlauf einer Bestellung (Akteur nur als Art)
+export {
+  readOrderHistory,
+  type DegradedHistoryEntry,
+  type OrderHistoryResult,
+  type SkippedHistoryEntry,
+} from './order-history.js';
 // Geraeteregistrierung und PIN-Anmeldung
 export { hashPin, verifyPin } from './pin-hash.js';
 export { registerDevice } from './register-device.js';

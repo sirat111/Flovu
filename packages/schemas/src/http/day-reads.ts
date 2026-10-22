@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { BusinessDateSchema } from '../business-date.js';
+import { OrderEndReasonCodeSchema } from '../order-end-reason.js';
 import { OrderStatusSchema } from '../order-status.js';
 import {
   IncompleteOrderListItemSchema,
-  OrderEndReasonCodeSchema,
   OrderListBaseShape,
   refineAddressBinding,
   refineEndState,

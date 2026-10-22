@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { BusinessDateSchema } from '../business-date.js';
 import { NonNegativeCentsSchema } from '../money.js';
-import { CancelReasonSchema, EndedUnpaidReasonSchema } from '../order-end-reason.js';
+import {
+  CancelReasonSchema,
+  EndedUnpaidReasonSchema,
+  OrderEndReasonCodeSchema,
+  type OrderEndReasonCode,
+} from '../order-end-reason.js';
 import {
   OPEN_STATES,
   OrderStatusSchema,
@@ -29,10 +34,6 @@ export type OrderListView = z.infer<typeof OrderListViewSchema>;
 // Endzustaende der „erledigt heute"-Liste — aus TERMINAL_STATES abgeleitet, nicht von Hand getippt.
 export const DoneOrderStatusSchema = z.enum(TERMINAL_STATES);
 export type DoneOrderStatus = z.infer<typeof DoneOrderStatusSchema>;
-
-// Grund-Code als Literal-Union (ended_unpaid- ODER Storno-Grund) — nie Freitext.
-export const OrderEndReasonCodeSchema = z.union([EndedUnpaidReasonSchema, CancelReasonSchema]);
-export type OrderEndReasonCode = z.infer<typeof OrderEndReasonCodeSchema>;
 
 const CANCEL_REASONS: ReadonlySet<string> = new Set(CancelReasonSchema.options);
 const UNPAID_REASONS: ReadonlySet<string> = new Set(EndedUnpaidReasonSchema.options);

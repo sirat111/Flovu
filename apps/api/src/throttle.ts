@@ -1,3 +1,5 @@
+import type { FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
+
 // Prozesslokale In-Memory-Drossel (ADR 0036 D2). Gilt fuer genau einen Serverprozess (der Pilot laeuft
 // als eine Instanz, ADR 0035) — kein Redis, keine neue Abhaengigkeit (Regel 1). Die Uhr wird je Aufruf
 // hereingereicht, damit der Zustand ohne echte Wartezeiten testbar bleibt.
@@ -17,9 +19,10 @@ export interface ThrottleConfig {
   readonly globalLimit: number;
 }
 
-// Warum ein Treffer gebremst wurde. Das Pro-Schluessel-Limit hat Vorrang in der Begruendung: ein
-// gleichzeitig erreichter globaler Deckel bleibt unbenannt, solange schon der Schluessel selbst bremst.
-export type ThrottleReason = 'key_limited' | 'global_limited';
+// Warum ein Treffer gebremst wurde. Die engste Stufe hat Vorrang in der Begruendung (Schluessel vor
+// Mandant vor global): ein gleichzeitig erreichter weiterer Deckel bleibt unbenannt, solange schon die
+// engere Stufe bremst.
+export type ThrottleReason = 'key_limited' | 'tenant_limited' | 'global_limited';
 
 export interface ThrottleDecision {
   // `false` → 429. Der Treffer wird nur gezaehlt, wenn er erlaubt ist.
@@ -90,5 +93,152 @@ export function createThrottle(config: ThrottleConfig): Throttle {
     size(): number {
       return keys.size;
     },
+  };
+}
+
+// Drossel der Rufnummern-Suche (ADR 0036 D2) in drei Stufen: je Geraet, je Tenant, global. Gezaehlt
+// wird nur, wenn alle drei Stufen den Treffer erlauben — eine gebremste Anfrage verbraucht kein Budget
+// einer anderen Stufe. Die Tenant-Stufe greift vor dem globalen Deckel, damit ein Restaurant mit vielen
+// Geraeten die anderen Restaurants nicht ausbremst.
+export interface SearchThrottleConfig extends ThrottleConfig {
+  // Erlaubte Treffer je Tenant innerhalb eines Fensters (ueber alle seine Geraete).
+  readonly tenantLimit?: number;
+}
+
+export const DEFAULT_SEARCH_TENANT_LIMIT = 300;
+
+export interface SearchThrottleKey {
+  readonly tenantId: string;
+  readonly deviceId: string;
+}
+
+export type SearchThrottleDecision = ThrottleDecision & {
+  // Je Stufe genau eine Warnung je Fenster (und Schluessel), damit eine Flut das Log nicht flutet.
+  readonly logTenantCap: boolean;
+  readonly logKeyLimited: boolean;
+  // Sekunden bis zum Ende des Fensters, das gebremst hat (`Retry-After`).
+  readonly retryAfterSeconds: number;
+  // Personenfreie Felder fuer die Warnzeile: nur der Tenant, nie Geraete-ID oder Schluessel.
+  readonly logFields: Readonly<Record<string, string>>;
+};
+
+export interface SearchThrottle {
+  hit(key: SearchThrottleKey, now: Date): SearchThrottleDecision;
+}
+
+interface StageWindow {
+  count: number;
+  resetAt: number;
+  warned: boolean;
+}
+
+// Fenster je Schluessel mit Verdraengung des am laengsten nicht getroffenen (wie oben).
+function createStage(windowMs: number, maxKeys: number) {
+  const windows = new Map<string, StageWindow>();
+  return {
+    get(key: string, t: number): StageWindow {
+      const existing = windows.get(key);
+      const window =
+        existing === undefined || t >= existing.resetAt
+          ? { count: 0, resetAt: t + windowMs, warned: false }
+          : existing;
+      windows.delete(key);
+      windows.set(key, window);
+      while (windows.size > maxKeys) {
+        const oldest = windows.keys().next().value;
+        if (oldest === undefined) break;
+        windows.delete(oldest);
+      }
+      return window;
+    },
+  };
+}
+
+export function createSearchThrottle(config: SearchThrottleConfig): SearchThrottle {
+  const tenantLimit = config.tenantLimit ?? DEFAULT_SEARCH_TENANT_LIMIT;
+  const devices = createStage(config.windowMs, config.maxKeys);
+  const tenants = createStage(config.windowMs, config.maxKeys);
+  const global = createStage(config.windowMs, 1);
+
+  return {
+    hit(key: SearchThrottleKey, now: Date): SearchThrottleDecision {
+      const t = now.getTime();
+      const device = devices.get(`${key.tenantId}:${key.deviceId}`, t);
+      const tenant = tenants.get(key.tenantId, t);
+      const all = global.get('global', t);
+      const logFields = { tenant_id: key.tenantId };
+      const blocked = (reason: ThrottleReason, window: StageWindow): SearchThrottleDecision => {
+        const firstInWindow = !window.warned;
+        window.warned = true;
+        return {
+          allowed: false,
+          reason,
+          logGlobalCap: reason === 'global_limited' && firstInWindow,
+          logTenantCap: reason === 'tenant_limited' && firstInWindow,
+          logKeyLimited: reason === 'key_limited' && firstInWindow,
+          retryAfterSeconds: Math.max(1, Math.ceil((window.resetAt - t) / 1000)),
+          logFields,
+        };
+      };
+      // Reihenfolge der Begruendung: Geraet vor Tenant vor global.
+      if (device.count >= config.limit) return blocked('key_limited', device);
+      if (tenant.count >= tenantLimit) return blocked('tenant_limited', tenant);
+      if (all.count >= config.globalLimit) return blocked('global_limited', all);
+      device.count += 1;
+      tenant.count += 1;
+      all.count += 1;
+      return {
+        allowed: true,
+        reason: null,
+        logGlobalCap: false,
+        logTenantCap: false,
+        logKeyLimited: false,
+        retryAfterSeconds: 0,
+        logFields,
+      };
+    },
+  };
+}
+
+// Gemeinsamer Drossel-Vorlauf fuer Routen (ADR 0036 D2): Schluessel aus dem Request, Entscheidung,
+// bei Ueberschreitung 429 mit festem Body ohne Echo. Warnzeilen tragen nur den Ereignisnamen
+// (`<event>.global_cap` usw.) und die personenfreien Felder der Drossel. Gibt `keyOf` keinen Schluessel
+// (z. B. fehlerhafter Body), wird nicht gedrosselt.
+export function throttlePreHandler<K>(
+  throttle: {
+    hit(
+      key: K,
+      now: Date,
+    ): ThrottleDecision & {
+      readonly logTenantCap?: boolean;
+      readonly logKeyLimited?: boolean;
+      readonly retryAfterSeconds?: number;
+      readonly logFields?: Readonly<Record<string, string>>;
+    };
+  },
+  keyOf: (request: FastifyRequest) => K | undefined,
+  now: () => Date,
+  event: string,
+): preHandlerAsyncHookHandler {
+  return async (request, reply) => {
+    const key = keyOf(request);
+    if (key === undefined) return;
+    const decision = throttle.hit(key, now());
+    if (decision.allowed) return;
+    const fields = decision.logFields ?? {};
+    if (decision.logGlobalCap) {
+      request.log.warn({ event: `${event}.global_cap`, ...fields }, 'throttle: global cap reached');
+    }
+    if (decision.logTenantCap === true) {
+      request.log.warn({ event: `${event}.tenant_cap`, ...fields }, 'throttle: tenant cap reached');
+    }
+    if (decision.logKeyLimited === true) {
+      request.log.warn({ event: `${event}.key_limited`, ...fields }, 'throttle: key limit reached');
+    }
+    if (decision.retryAfterSeconds !== undefined) {
+      reply.header('Retry-After', String(decision.retryAfterSeconds));
+    }
+    await reply.code(429).send({ error: 'too_many_requests' });
+    return reply;
   };
 }

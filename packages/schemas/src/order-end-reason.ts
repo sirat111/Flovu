@@ -22,6 +22,11 @@ export const CancelReasonSchema = z.enum([
 ]);
 export type CancelReason = z.infer<typeof CancelReasonSchema>;
 
+// Grund-Code der Lesewege als Literal-Union (ended_unpaid- ODER Storno-Grund) — nie Freitext. Die
+// Verweisform `tenant_end_reason:<uuid>` gehoert bewusst nicht dazu (siehe unten).
+export const OrderEndReasonCodeSchema = z.union([EndedUnpaidReasonSchema, CancelReasonSchema]);
+export type OrderEndReasonCode = z.infer<typeof OrderEndReasonCodeSchema>;
+
 // Verweisform auf einen eigenen Grund je Restaurant: `tenant_end_reason:<uuid>`. Vorsorge fuer die
 // Ereignis-Seite, damit dort spaeter ein solcher Code stehen kann, ohne die Union zu brechen. Die
 // Befehle nehmen die Form noch nicht an, weil sich der Verweis ohne Tabelle nicht pruefen laesst.

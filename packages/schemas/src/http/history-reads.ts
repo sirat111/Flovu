@@ -1,0 +1,84 @@
+import { z } from 'zod';
+import { HistoryActorKindSchema } from '../actor.js';
+import { CancelReasonSchema, EndedUnpaidReasonSchema } from '../order-end-reason.js';
+import { OrderEventTypeSchema } from '../order-event.js';
+import { ChannelSchema } from '../order-type.js';
+
+// Lese-Datenform des Verlaufs einer Bestellung (Seite „Heute", Detailblatt). Ein Eintrag nennt nur die
+// Art des Ereignisses, den Zeitpunkt und die ART des Akteurs — nie dessen ID (Beschaeftigtendaten, Q10),
+// nie den Payload, nie Freitext. Aus dem Payload kommen nur feste Codes: Grund-Code bei Storno und
+// „nicht bezahlt", Fassungsnummer bei der Aenderung, Kanal bei der Anlage.
+//
+// Ein Grund-Code in der Verweisform `tenant_end_reason:<uuid>` passt in keine Variante und wird darum
+// heute ausgelassen (gemeldet, nicht still) — bewusst wie in Listen und Detail, die ihn ebenso nicht
+// kennen, solange es die Tabelle eigener Gruende nicht gibt.
+
+// Positivliste aus den Ereignisarten des Logs abgeleitet. Jede `order.*`-Art steht entweder hier oder
+// in der Ausschlussliste darunter; ein Test erzwingt die Entscheidung fuer jede neue Art.
+export const OrderHistoryEventTypeSchema = OrderEventTypeSchema.extract([
+  'order.created',
+  'order.acknowledged',
+  'order.amended',
+  'order.delivered',
+  'order.handed_over',
+  'order.ended_unpaid',
+  'order.cancelled',
+]);
+export type OrderHistoryEventType = z.infer<typeof OrderHistoryEventTypeSchema>;
+
+// Nicht im Verlauf: die Nachdruck-Entscheidung ist eine Druckfrage, kein Schritt der Bestellung.
+export const HISTORY_EXCLUDED_EVENT_TYPES = OrderEventTypeSchema.extract([
+  'order.reprint_decision',
+]).options;
+
+const base = {
+  occurred_at: z.iso.datetime(),
+  actor_kind: HistoryActorKindSchema,
+} as const;
+
+const withoutReason = (type: 'order.acknowledged' | 'order.delivered' | 'order.handed_over') =>
+  z.object({ type: z.literal(type), ...base, reason_code: z.null() }).strict();
+
+export const OrderHistoryEntrySchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('order.created'),
+      ...base,
+      reason_code: z.null(),
+      // Fehlt, wenn das Ereignis keinen gueltigen Kanal traegt — statt geraten zu werden.
+      channel: ChannelSchema.optional(),
+    })
+    .strict(),
+  withoutReason('order.acknowledged'),
+  z
+    .object({
+      type: z.literal('order.amended'),
+      ...base,
+      reason_code: z.null(),
+      revision: z.number().int().positive(),
+    })
+    .strict(),
+  withoutReason('order.delivered'),
+  withoutReason('order.handed_over'),
+  z
+    .object({
+      type: z.literal('order.ended_unpaid'),
+      ...base,
+      reason_code: EndedUnpaidReasonSchema,
+    })
+    .strict(),
+  z
+    .object({ type: z.literal('order.cancelled'), ...base, reason_code: CancelReasonSchema })
+    .strict(),
+]);
+export type OrderHistoryEntry = z.infer<typeof OrderHistoryEntrySchema>;
+
+export const OrderHistoryResponseSchema = z
+  .object({
+    entries: z.array(OrderHistoryEntrySchema),
+    // Zahl der Eintraege, die die Verlaufsform verletzten und darum fehlen — die Oberflaeche kann so
+    // sagen, dass der Verlauf unvollstaendig ist, statt ihn als vollstaendig auszugeben.
+    omitted: z.number().int().nonnegative(),
+  })
+  .strict();
+export type OrderHistoryResponse = z.infer<typeof OrderHistoryResponseSchema>;

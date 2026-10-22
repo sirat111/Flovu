@@ -7,6 +7,7 @@ import {
   createOrder,
   readDayOrders,
   readOrderDetail,
+  readOrderHistory,
   readTodayOrders,
   searchOrderIdsByPhoneSuffix,
   type RowIssue,
@@ -23,6 +24,7 @@ import {
   DoneOrdersResponseSchema,
   OpenOrdersResponseSchema,
   OrderDetailSchema,
+  OrderHistoryResponseSchema,
   OrderListViewSchema,
   PhoneSuffixSearchBodySchema,
   PhoneSuffixSearchResponseSchema,
@@ -31,6 +33,7 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { createSeenOnce } from '../seen-once.js';
 import { actorOf, authOf } from '../plugins/auth.js';
+import { throttlePreHandler, type SearchThrottle } from '../throttle.js';
 
 // Tenant, Rolle und Akteur kommen nur aus der Sitzung; die Body-Schemas sind strict und kennen diese
 // Felder nicht, sodass ein Client sie nicht unterschieben kann. `channel='manual'` setzt der Server,
@@ -41,6 +44,8 @@ import { actorOf, authOf } from '../plugins/auth.js';
 export interface OrderRoutesOptions {
   readonly deps: ApiDeps;
   readonly listLimit: number;
+  // Drossel der Rufnummern-Suche (ADR 0036 D2), eigene Instanz neben der Anmelde-Drossel.
+  readonly searchThrottle: SearchThrottle;
 }
 
 // Wie viele Log-Anlaesse (unvollstaendige Bestellung, gekuerzte Liste) sich die Route merkt, um jeden
@@ -133,12 +138,61 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     return reply.code(200).send(checked.data);
   });
 
+  // Verlauf einer Bestellung. Fremd/unbekannt/ungueltige ID → dasselbe 404 wie beim Detail. Ein
+  // Eintrag, der die Verlaufsform verletzt, fehlt in der Antwort (`omitted` zaehlt ihn) und steht
+  // personenfrei im Log (Bestell-ID, Folgenummer, Art, Feldpfad und Code), je Eintrag einmal; ebenso
+  // ein Eintrag, der nur seinen Kanal verlor.
+  app.get<OrderParams>('/orders/:id/history', async (request, reply) => {
+    const auth = authOf(request);
+    const orderId = request.params.id;
+    const result = await withTenant(auth.tenantId, (tx) => readOrderHistory(tx, orderId));
+    if (!result.ok) return reply.code(404).send({ error: 'not_found' });
+    for (const entry of result.skipped) {
+      if (!firstTime(`${auth.tenantId}:history:${orderId}:${entry.seq}`)) continue;
+      request.log.warn(
+        { order_id: orderId, seq: entry.seq, type: entry.type, issues: entry.issues },
+        'order history: entry skipped',
+      );
+    }
+    for (const entry of result.degraded) {
+      if (!firstTime(`${auth.tenantId}:history:${orderId}:${entry.seq}:degraded`)) continue;
+      request.log.warn(
+        { order_id: orderId, seq: entry.seq, type: entry.type, field: entry.field },
+        'order history: entry degraded',
+      );
+    }
+    const checked = OrderHistoryResponseSchema.safeParse({
+      entries: result.history,
+      omitted: result.skipped.length,
+    });
+    if (!checked.success) {
+      throw new Error('GET /orders/:id/history: Antwort entspricht nicht dem Lese-Schema');
+    }
+    return reply.code(200).send(checked.data);
+  });
+
   // Suche nach dem Ende der Rufnummer (Seite „Heute"). Der Begriff ist ein Personendatum und steht
   // deshalb nur im JSON-Body, nie in Pfad oder Query; ein Query-Parameter wird nicht gelesen, ohne
   // Body-Feld ist es 400. Die Antwort traegt nur IDs und das Kuerzungs-Flag der Tagesseite. Geloggt
   // wird nur, was der Request-Logger ohnehin schreibt (Methode, Routen-Muster, Status) — weder
   // Begriff noch Trefferzahl.
-  app.post('/orders/search', async (request, reply) => {
+  //
+  // Gedrosselt je Geraet, je Tenant und global (ADR 0036 D2): die Suche ist der einzige Leseweg, der
+  // eine Rufnummer als Eingabe nimmt — ohne Bremse liesse sich die Tagesmenge Ziffer fuer Ziffer
+  // abfragen. Schluessel ist das Geraet, nicht die Sitzung: eine Neuanmeldung gibt kein frisches
+  // Budget. Gezaehlt wird vor der Body-Pruefung, damit auch ungueltige Versuche Budget kosten. Die
+  // Geraete-ID lebt nur im Speicher der Drossel und wird nie geloggt.
+  const throttleSearch = throttlePreHandler(
+    opts.searchThrottle,
+    (request) => {
+      const auth = authOf(request);
+      return { tenantId: auth.tenantId, deviceId: auth.deviceId };
+    },
+    opts.deps.now,
+    'throttle.search',
+  );
+
+  app.post('/orders/search', { preHandler: throttleSearch }, async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(PhoneSuffixSearchBodySchema, request.body, reply);
     if (body === undefined) return reply;
