@@ -267,7 +267,7 @@ describe('TodayView: Tabelle', () => {
     expect(rowOf(await table(), '2006').textContent ?? '').toMatch(/Vortag/);
   });
 
-  it('macht in dieser Fassung keine Zeile antippbar (Nummer ist reiner Text)', async () => {
+  it('macht ohne Blatt-API keine Zeile antippbar (Nummer ist reiner Text)', async () => {
     await renderToday(dayList(ALL));
     const tbl = await table();
     expect(within(tbl).queryAllByRole('button')).toHaveLength(0);

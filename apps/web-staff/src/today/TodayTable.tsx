@@ -13,9 +13,9 @@ import { countWords } from './count-words';
 
 // Tabelle der Seite „Heute“ (Prototyp annahme-heute): Nr. · Eingang · Art · Kunde · Stand · Summe in der
 // Reihenfolge des Servers (neueste zuerst). Der Stand steht als Wort mit Zeit oder Grund da, die Farbe
-// nur zusätzlich. Name und Adresse auch bei beendeten Bestellungen, weil eine Rückfrage sie braucht. In
-// dieser Fassung ist keine Zeile antippbar; die Nummer ist reiner Text. Alle Werte kommen vom Server,
-// hier wird nur formatiert (Regel 5).
+// nur zusätzlich. Name und Adresse auch bei beendeten Bestellungen, weil eine Rückfrage sie braucht. Mit
+// `onOpen` öffnet die Nummer (ein Knopf) oder ein Tipp in die Zeile das Detailblatt; ohne ist die Nummer
+// reiner Text. Alle Werte kommen vom Server, hier wird nur formatiert (Regel 5).
 
 // Nur die KI-Bestellung trägt eine Marke; `Record` über die Kanal-Union, damit ein neuer Kanal hier
 // entschieden werden muss.
@@ -118,17 +118,32 @@ function Row({
   order,
   timezone,
   businessDate,
+  openable,
 }: {
   readonly order: DayOrderListItem;
   readonly timezone: string;
   readonly businessDate: string;
+  readonly openable: boolean;
 }) {
   const state = stateOf(order, timezone);
   const mark = earlierDayMark(order.business_date, businessDate);
   return (
-    <tr>
+    <tr data-order-id={openable ? order.id : undefined}>
       <th scope="row">
-        <span className="day__no">{order.order_number}</span>
+        {openable ? (
+          // Der Weg für Tastatur und Vorleser; der Tipp irgendwo in die Zeile kommt über die Tabelle.
+          <button
+            type="button"
+            className="btn day__open"
+            aria-haspopup="dialog"
+            aria-label={`Bestellung ${order.order_number} öffnen`}
+            data-open-id={order.id}
+          >
+            <span className="day__no">{order.order_number}</span>
+          </button>
+        ) : (
+          <span className="day__no">{order.order_number}</span>
+        )}
         {mark !== null ? (
           <>
             <span className="visually-hidden">, </span>
@@ -150,11 +165,25 @@ function Row({
   );
 }
 
+function openFromEvent(
+  target: EventTarget,
+  orders: readonly DayOrderListItem[],
+  onOpen: (orderId: string, orderNumber: string) => void,
+): void {
+  if (!(target instanceof Element)) return;
+  const row = target.closest('tr[data-order-id]');
+  const id = row?.getAttribute('data-order-id') ?? null;
+  const order = id === null ? undefined : orders.find((o) => o.id === id);
+  if (order === undefined) return;
+  onOpen(order.id, order.order_number);
+}
+
 export function TodayTable({
   orders,
   timezone,
   businessDate,
   captionParts,
+  onOpen,
 }: {
   readonly orders: readonly DayOrderListItem[];
   readonly timezone: string;
@@ -162,6 +191,8 @@ export function TodayTable({
   readonly businessDate: string;
   // Die gewählten Filter als Wörter; die Überschrift nennt sie, damit die Wahl nicht nur am Knopf steht.
   readonly captionParts: readonly string[];
+  // Ist es gesetzt, öffnet die Nummer (Knopf) oder ein Tipp in die Zeile das Detailblatt.
+  readonly onOpen?: ((orderId: string, orderNumber: string) => void) | undefined;
 }) {
   const caption = [countWords(orders.length), ...captionParts].join(' · ');
   return (
@@ -183,9 +214,23 @@ export function TodayTable({
           </th>
         </tr>
       </thead>
-      <tbody>
+      {/* Ein Hörer für alle Zeilen: der Knopf der Nummer (auch per Tastatur) und jeder Tipp in die
+          Zeile kommen hier an — so öffnet ein Tipp genau ein Blatt. Die Zeile selbst ist nur die
+          größere Tippfläche für den Finger; für Tastatur und Vorleser steht der Knopf in ihr. */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- die Tastatur nutzt den Knopf in jeder Zeile, dessen Klick hier ankommt */}
+      <tbody
+        onClick={
+          onOpen === undefined ? undefined : (event) => openFromEvent(event.target, orders, onOpen)
+        }
+      >
         {orders.map((order) => (
-          <Row key={order.id} order={order} timezone={timezone} businessDate={businessDate} />
+          <Row
+            key={order.id}
+            order={order}
+            timezone={timezone}
+            businessDate={businessDate}
+            openable={onOpen !== undefined}
+          />
         ))}
       </tbody>
     </table>

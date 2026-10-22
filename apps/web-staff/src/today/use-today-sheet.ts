@@ -1,0 +1,106 @@
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from '../orders/order-url';
+import { viewFromPath } from '../view-url';
+
+// Welches Detailblatt auf „Heute“ offen ist, über die Adresse wie in der Übersicht: `/heute?order=<uuid>`
+// (nur die ID, Regel 8). Öffnen legt einen eigenen Eintrag im Verlauf an (Zustand `{ order: <id> }`),
+// damit die Zurück-Taste das Blatt schließt; ein Neuladen mit der ID öffnet es wieder. Schließen geht
+// zurück, wenn der aktuelle Eintrag dieser Eintrag ist — auch nach Neuladen oder nach „Bearbeiten“ und
+// Zurück —, sonst ersetzt es die Adresse; so entsteht nie ein doppeltes `/heute`. Nach dem Schließen
+// steht der Fokus auf dem Knopf der Zeile dieser Bestellung, fehlt der (Filter, Suche, Liste lädt), auf
+// der Hauptüberschrift. „Verdeckt“ geht nach oben, damit die Hülle Kopf und Leiste inert macht.
+
+export interface SheetTarget {
+  readonly id: string;
+  // Aus der Zeile bekannt; beim Öffnen über die Adresse erst mit dem Detail.
+  readonly orderNumber: string | null;
+}
+
+// Ob ein Eintrag im Verlauf das Blatt dieser Bestellung öffnete.
+function isSheetEntry(state: unknown, id: string): boolean {
+  return typeof state === 'object' && state !== null && 'order' in state && state.order === id;
+}
+
+// Der Knopf der Zeile dieser Bestellung; über `dataset` statt Selektor, damit keine ID maskiert werden
+// muss.
+function rowButtonOf(id: string): HTMLElement | null {
+  for (const button of document.querySelectorAll<HTMLElement>('button[data-open-id]')) {
+    if (button.dataset['openId'] === id) return button;
+  }
+  return null;
+}
+
+export function useTodaySheet(
+  enabled: boolean,
+  onCoverChange: ((covered: boolean) => void) | undefined,
+  // Ersatzziel für den Fokus nach dem Schließen.
+  fallbackFocusRef: RefObject<HTMLElement | null>,
+): {
+  readonly selected: SheetTarget | null;
+  readonly open: (id: string, orderNumber: string) => void;
+  readonly close: () => void;
+} {
+  const [selected, setSelected] = useState<SheetTarget | null>(() => {
+    if (!enabled) return null;
+    const id = readOrderIdFromUrl();
+    return id === null ? null : { id, orderNumber: null };
+  });
+  // Die Bestellung, auf deren Knopf der Fokus nach dem Schließen zurückgeht.
+  const returnIdRef = useRef<string | null>(selected?.id ?? null);
+
+  const open = (id: string, orderNumber: string) => {
+    // Schon offen (zweiter Tipp): kein zweiter Eintrag im Verlauf.
+    if (selected?.id === id) return;
+    returnIdRef.current = id;
+    window.history.pushState({ order: id }, '', urlWithOrder(id));
+    setSelected({ id, orderNumber });
+  };
+
+  const close = () => {
+    const id = selected?.id ?? null;
+    setSelected(null);
+    if (id !== null && isSheetEntry(window.history.state, id)) window.history.back();
+    else window.history.replaceState(null, '', urlWithoutOrder());
+  };
+
+  // Zurück-/Vor-Taste: die Adresse bestimmt, ob und welches Blatt offen ist — nur solange sie zu „Heute“
+  // gehört; führt sie in die Übersicht, baut die Hülle diese Seite ab.
+  useEffect(() => {
+    if (!enabled) return;
+    const onPopState = () => {
+      if (viewFromPath(window.location.pathname) !== 'today') return;
+      const id = readOrderIdFromUrl();
+      if (id === null) {
+        setSelected(null);
+        return;
+      }
+      returnIdRef.current = id;
+      setSelected((prev) => (prev?.id === id ? prev : { id, orderNumber: null }));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [enabled]);
+
+  const sheetOpen = selected !== null;
+  const wasOpenRef = useRef(sheetOpen);
+  useEffect(() => {
+    if (wasOpenRef.current && !sheetOpen) {
+      const id = returnIdRef.current;
+      const trigger = id === null ? null : rowButtonOf(id);
+      (trigger ?? fallbackFocusRef.current)?.focus();
+    }
+    wasOpenRef.current = sheetOpen;
+  }, [sheetOpen, fallbackFocusRef]);
+
+  const onCoverRef = useRef(onCoverChange);
+  useEffect(() => {
+    onCoverRef.current = onCoverChange;
+  }, [onCoverChange]);
+  useEffect(() => {
+    onCoverRef.current?.(sheetOpen);
+  }, [sheetOpen]);
+  // Verlässt die Seite die Hülle mit offenem Blatt, ist danach nichts mehr verdeckt.
+  useEffect(() => () => onCoverRef.current?.(false), []);
+
+  return { selected, open, close };
+}

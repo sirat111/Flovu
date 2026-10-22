@@ -394,6 +394,12 @@ body {
   z-index: 20;
   border: 0;
 }
+/* Kontrastdesign: der Schatten fällt weg, ein Rand in Textfarbe trennt das Blatt von der Seite. */
+@media (forced-colors: active) {
+  .sheet {
+    border-left: 2px solid CanvasText;
+  }
+}
 .sheet {
   position: fixed;
   top: 0;

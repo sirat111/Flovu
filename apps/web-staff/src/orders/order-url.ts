@@ -16,7 +16,12 @@ export function readOrderIdFromUrl(): string | null {
 }
 
 export function urlWithOrder(id: string): string {
-  return `${window.location.pathname}?${ORDER_PARAM}=${encodeURIComponent(id)}`;
+  return urlWithOrderAt(window.location.pathname, id);
+}
+
+// Dieselbe Adresse unter einem anderen Pfad (Wechsel von „Heute“ in die Übersicht).
+export function urlWithOrderAt(pathname: string, id: string): string {
+  return `${pathname}?${ORDER_PARAM}=${encodeURIComponent(id)}`;
 }
 
 export function urlWithoutOrder(): string {

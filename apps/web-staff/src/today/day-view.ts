@@ -71,6 +71,13 @@ export function countText(
         `Rufnummer konnte nicht durchsucht werden, ${lowerFirst(failureTitle(search.status.failure))}.`,
       );
     }
+    // Die Bremse ist ein Ereignis: angesagt nur in der Ansage zu der Eingabe, deren Anfrage gebremst
+    // wurde — zu jenem Zeitpunkt —, nicht bei jeder weiteren Eingabe in der Wartezeit.
+    if (search.status.kind === 'rate_limited' && search.limitHitNow) {
+      extras.push(
+        `Suche nach Rufnummer kurz gebremst, in ${search.status.retryAfterSeconds} Sekunden erneut.`,
+      );
+    }
     if (state.list.truncated || search.truncated) extras.push('Liste gekürzt.');
     if (view.hits.unknownServerHits > 0)
       extras.push('Treffer ist neuer als die Liste, bitte neu laden.');

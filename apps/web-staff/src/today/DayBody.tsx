@@ -13,6 +13,7 @@ export function DayBody({
   query,
   searching,
   phoneUnsearched,
+  onOpen,
 }: {
   readonly list: DayOrdersResponse;
   readonly shown: readonly DayOrderListItem[];
@@ -25,6 +26,7 @@ export function DayBody({
   readonly searching: boolean;
   // Die Rufnummer konnte nicht durchsucht werden; gefunden ist nur, was in der Liste steht.
   readonly phoneUnsearched: boolean;
+  readonly onOpen?: ((orderId: string, orderNumber: string) => void) | undefined;
 }) {
   if (list.orders.length === 0 && list.incomplete.length === 0) {
     return (
@@ -60,6 +62,7 @@ export function DayBody({
       timezone={timezone}
       businessDate={list.business_date}
       captionParts={captionParts}
+      onOpen={onOpen}
     />
   );
 }

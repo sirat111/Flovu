@@ -681,3 +681,402 @@ test.describe('Annahme · Heute · Suche', () => {
     expect(await current.evaluate((el) => getComputedStyle(el).borderBottomStyle)).toBe('solid');
   });
 });
+// Detailblatt der Seite „Heute“: Zeile antippen öffnet ein Lese-Blatt mit Stand, Verlauf, Positionen und
+// Kunde; offene Bestellungen werden in der Übersicht bearbeitet. Die Adresse trägt nur die Bestell-ID.
+
+// Der Zeilenknopf mit der Nummer („Bestellung <Nr> öffnen“).
+function rowButton(page: Page, name: string): Locator {
+  return rowWith(page, name).getByRole('button', {
+    name: /^Bestellung \S+ öffnen$/,
+  });
+}
+
+// Nummer der Bestellung aus dem Namen ihres Zeilenknopfs.
+async function orderNumberOf(page: Page, name: string): Promise<string> {
+  const label = (await rowButton(page, name).getAttribute('aria-label')) ?? '';
+  const match = /^Bestellung (\S+) öffnen$/.exec(label);
+  const number = match?.[1];
+  if (number === undefined) throw new Error(`keine Nummer für ${name}`);
+  return number;
+}
+
+// Öffnet das Blatt der Zeile mit einem Tipp auf den Namen und wartet auf den geladenen Verlauf.
+async function openSheetOf(page: Page, name: string): Promise<Locator> {
+  const number = await orderNumberOf(page, name);
+  await rowWith(page, name).getByText(name).click();
+  const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByRole('region', { name: 'Verlauf' }).getByRole('listitem').first(),
+  ).toBeVisible();
+  return dialog;
+}
+
+test.describe('Annahme · Heute · Detailblatt', () => {
+  test.beforeAll(() => {
+    seed = seedAndRead();
+  });
+
+  test('Zeile antippen zeigt die stornierte Bestellung mit Grund im Stand und im Verlauf', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    const dialog = await openSheetOf(page, CANCELLED);
+
+    await expect(dialog).toHaveAttribute('aria-modal', 'true');
+    await expect(dialog.getByRole('heading', { level: 2 })).toBeFocused();
+    await expect(dialog).toContainText('Storniert');
+    await expect(dialog).toContainText('Kunde hat abgesagt');
+    const history = dialog.getByRole('region', { name: 'Verlauf' });
+    await expect(history.getByRole('listitem').first()).toContainText('Angelegt');
+    await expect(history.getByRole('listitem').last()).toContainText(
+      'Storniert · Kunde hat abgesagt',
+    );
+    await expect(history).toContainText('Mitarbeiter');
+    await expect(dialog.getByRole('list', { name: 'Positionen' })).toBeVisible();
+    await expect(dialog).toContainText(
+      'Storniert. An dieser Bestellung ist nichts mehr zu ändern.',
+    );
+    await expect(dialog.getByRole('button', { name: 'In der Übersicht bearbeiten' })).toHaveCount(
+      0,
+    );
+
+    // Die Adresse trägt nur die Bestell-ID.
+    await expect(page).toHaveURL(/\/heute\?order=[0-9a-f-]{36}$/);
+    expect(decodeURIComponent(page.url())).not.toContain('Storno');
+    expect(decodeURIComponent(page.url())).not.toContain('23125');
+  });
+
+  test('offene Bestellung: „In der Übersicht bearbeiten“ öffnet dort das Blatt derselben Bestellung', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+    const number = await orderNumberOf(page, OPEN_PICKUP);
+
+    const dialog = await openSheetOf(page, OPEN_PICKUP);
+    await dialog.getByRole('button', { name: 'In der Übersicht bearbeiten' }).click();
+
+    await expect(page).toHaveURL(/\/\?order=[0-9a-f-]{36}$/);
+    const overviewSheet = page.getByRole('dialog', {
+      name: `Bestellung ${number}`,
+    });
+    await expect(overviewSheet).toBeVisible();
+    await expect(
+      overviewSheet.getByRole('heading', { name: `Bestellung ${number}` }),
+    ).toBeFocused();
+    await expect(overviewSheet.getByRole('region', { name: 'Verlauf' })).toHaveCount(0);
+    await expect(nav(page).getByRole('link', { name: 'Bestellungen' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  test('Escape schließt das Blatt, der Fokus steht wieder auf der Zeile', async ({ page }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    await openSheetOf(page, DELIVERED);
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(rowButton(page, DELIVERED)).toBeFocused();
+    await expect(page).toHaveURL(/\/heute$/);
+  });
+
+  test('die Zurück-Taste schließt das Blatt und bleibt auf „Heute“', async ({ page }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    await openSheetOf(page, HANDED_OVER);
+    await page.goBack();
+
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/heute$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Bestellungen heute' })).toBeVisible();
+    await expect(rowButton(page, HANDED_OVER)).toBeFocused();
+  });
+
+  test('Neuladen mit /heute?order=<uuid> öffnet das Blatt wieder', async ({ page }) => {
+    await signIn(page, seed);
+    await openToday(page);
+    const number = await orderNumberOf(page, CANCELLED);
+    await openSheetOf(page, CANCELLED);
+
+    await page.reload();
+
+    const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('region', { name: 'Verlauf' })).toContainText('Storniert');
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe ohne Verstoesse mit offenem Blatt (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await signIn(page, seed);
+      await openToday(page);
+
+      await openSheetOf(page, CANCELLED);
+      await expectNoAxeViolations(page); // erledigt, mit Hinweis
+
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await openSheetOf(page, OPEN_PICKUP);
+      await expectNoAxeViolations(page); // offen, mit Knopf
+    });
+  }
+
+  test('schmal (360 px): Blatt ohne waagerechtes Scrollen, Zeilenknöpfe und Knöpfe im Blatt >= 52 px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await signIn(page, seed);
+    await openToday(page);
+
+    await expectTallEnough(
+      page.getByRole('table').getByRole('button', { name: /^Bestellung \S+ öffnen$/ }),
+      'Zeilenknopf',
+    );
+
+    const dialog = await openSheetOf(page, OPEN_PICKUP);
+    await expect
+      .poll(() => noHScroll(page), {
+        message: 'kein waagerechtes Scrollen mit offenem Blatt',
+      })
+      .toBe(true);
+    await expectTallEnough(dialog.getByRole('button', { name: 'Schließen' }), 'Schließen');
+    await expectTallEnough(
+      dialog.getByRole('button', { name: 'In der Übersicht bearbeiten' }),
+      'In der Übersicht bearbeiten',
+    );
+  });
+
+  test('Tastatur: Tab erreicht die Zeile, Enter öffnet das Blatt, Tab bleibt im Blatt', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+    const number = await orderNumberOf(page, CANCELLED);
+    const target = rowButton(page, CANCELLED);
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Bestellungen heute' })).toBeFocused();
+    for (let step = 0; step < 40; step += 1) {
+      if (await target.evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press('Tab');
+    }
+    await expect(target).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: `Bestellung ${number}` })).toBeFocused();
+
+    // Hinter dem Blatt erreicht Tab nichts: der Fokus bleibt im Blatt.
+    for (let step = 0; step < 5; step += 1) {
+      await page.keyboard.press('Tab');
+      expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+  });
+  test('Schließen per Knopf und per Schleier gibt den Fokus an die Zeile zurück', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+
+    const dialog = await openSheetOf(page, DELIVERED);
+    await dialog.getByRole('button', { name: 'Schließen' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(rowButton(page, DELIVERED)).toBeFocused();
+
+    await openSheetOf(page, HANDED_OVER);
+    // Ein Tipp links neben das Blatt trifft den Schleier.
+    await page.mouse.click(10, 300);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(rowButton(page, HANDED_OVER)).toBeFocused();
+    await expect(page).toHaveURL(/\/heute$/);
+  });
+
+  test('Neuladen mit offenem Blatt: Fokus auf dessen Überschrift, Escape zurück auf die Zeile', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+    const number = await orderNumberOf(page, CANCELLED);
+    await openSheetOf(page, CANCELLED);
+
+    await page.reload();
+
+    const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
+    await expect(dialog.getByRole('heading', { name: `Bestellung ${number}` })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(rowButton(page, CANCELLED)).toBeFocused();
+    await expect(page).toHaveURL(/\/heute$/);
+  });
+
+  test('Neuladen mit offenem Blatt der Übersicht: Fokus auf dessen Überschrift', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openToday(page);
+    const number = await orderNumberOf(page, OPEN_PICKUP);
+    const dialog = await openSheetOf(page, OPEN_PICKUP);
+    await dialog.getByRole('button', { name: 'In der Übersicht bearbeiten' }).click();
+    await expect(page).toHaveURL(/\/\?order=[0-9a-f-]{36}$/);
+
+    await page.reload();
+
+    const overviewSheet = page.getByRole('dialog', {
+      name: `Bestellung ${number}`,
+    });
+    await expect(
+      overviewSheet.getByRole('heading', { name: `Bestellung ${number}` }),
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('Doppeltipp auf die Zeile öffnet das Blatt genau einmal', async ({ page }) => {
+    await signIn(page, seed);
+    await openToday(page);
+    const number = await orderNumberOf(page, CANCELLED);
+    const before = await page.evaluate(() => history.length);
+
+    await rowWith(page, CANCELLED).getByText(CANCELLED).dblclick();
+
+    const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('region', { name: 'Verlauf' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    expect(await page.evaluate(() => history.length)).toBe(before + 1);
+  });
+
+  test('Tastatur: Tab und Umschalt+Tab kreisen im Blatt mit zwei Knöpfen', async ({ page }) => {
+    await signIn(page, seed);
+    await openToday(page);
+    const dialog = await openSheetOf(page, OPEN_PICKUP);
+    const close = dialog.getByRole('button', { name: 'Schließen' });
+    const edit = dialog.getByRole('button', {
+      name: 'In der Übersicht bearbeiten',
+    });
+
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(edit).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(edit).toBeFocused();
+  });
+
+  test('Tastatur: nach „Erneut versuchen“ im Verlauf führt Tab weiter im Blatt', async ({
+    page,
+  }) => {
+    let failHistory = true;
+    await page.route(
+      (url) => /\/api\/orders\/[0-9a-f-]{36}\/history$/.test(url.pathname),
+      async (route) => {
+        if (failHistory) {
+          failHistory = false;
+          await route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: '{}',
+          });
+        } else {
+          await route.continue();
+        }
+      },
+    );
+    await signIn(page, seed);
+    await openToday(page);
+    const number = await orderNumberOf(page, OPEN_PICKUP);
+    await rowWith(page, OPEN_PICKUP).getByText(OPEN_PICKUP).click();
+    const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
+    const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+
+    await retry.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(dialog.getByRole('heading', { name: 'Verlauf' })).toBeFocused();
+    await expect(
+      dialog.getByRole('region', { name: 'Verlauf' }).getByRole('listitem').first(),
+    ).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'In der Übersicht bearbeiten' })).toBeFocused();
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe ohne Verstoesse in den Fehlerzuständen des Blatts (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.route(
+        (url) => /\/api\/orders\/[0-9a-f-]{36}\/history$/.test(url.pathname),
+        (route) =>
+          route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: '{}',
+          }),
+      );
+      await signIn(page, seed);
+      await openToday(page);
+
+      const number = await orderNumberOf(page, CANCELLED);
+      await rowWith(page, CANCELLED).getByText(CANCELLED).click();
+      const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
+      await expect(dialog.getByText(/Verlauf ließ sich nicht laden/)).toBeVisible();
+      await expectNoAxeViolations(page); // Verlauf gescheitert
+
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.route(
+        (url) => /\/api\/orders\/[0-9a-f-]{36}$/.test(url.pathname),
+        (route) =>
+          route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: '{}',
+          }),
+      );
+      const other = await orderNumberOf(page, DELIVERED);
+      await rowWith(page, DELIVERED).getByText(DELIVERED).click();
+      const failed = page.getByRole('dialog', { name: `Bestellung ${other}` });
+      await expect(failed.getByRole('heading', { level: 3, name: /schiefgelaufen/ })).toBeVisible();
+      await expectNoAxeViolations(page); // Detail gescheitert
+    });
+  }
+
+  test('sehr schmal (320 px): offenes Blatt ohne seitliches Scrollen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page, seed);
+    await openToday(page);
+
+    await openSheetOf(page, DELIVERED);
+
+    await expect
+      .poll(() => noHScroll(page), {
+        message: 'kein waagerechtes Scrollen mit Blatt bei 320 px',
+      })
+      .toBe(true);
+  });
+
+  test('Kontrastdesign (forced-colors): das Blatt hat einen Rand und bleibt bedienbar', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await signIn(page, seed);
+    await openToday(page);
+
+    const dialog = await openSheetOf(page, DELIVERED);
+
+    expect(await dialog.evaluate((el) => getComputedStyle(el).borderLeftStyle)).toBe('solid');
+    await dialog.getByRole('button', { name: 'Schließen' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});

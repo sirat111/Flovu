@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DaySearchApi } from '../api/orders';
 import type { LoadFailureKind } from '../orders/OverviewNotes';
 import { phoneSuffixOf } from './day-search';
@@ -18,7 +18,9 @@ export type DaySearchStatus =
   | { readonly kind: 'searching'; readonly sent: boolean }
   | { readonly kind: 'done' }
   // Rufnummer nicht durchsucht; die lokale Suche gilt weiter.
-  | { readonly kind: 'offline'; readonly failure: LoadFailureKind };
+  | { readonly kind: 'offline'; readonly failure: LoadFailureKind }
+  // Der Server bremst die Suche (429): bis zum Ablauf keine Anfrage, die lokale Suche gilt weiter.
+  | { readonly kind: 'rate_limited'; readonly retryAfterSeconds: number };
 
 type ServerAnswer =
   | {
@@ -47,6 +49,8 @@ export interface DaySearch {
   readonly status: DaySearchStatus;
   // Der Server hat nur eine gekürzte Tagesseite durchsucht.
   readonly truncated: boolean;
+  // Die Anfrage zum aktuellen Begriff wurde eben gebremst (nicht ein späterer Begriff in der Wartezeit).
+  readonly limitHitNow: boolean;
 }
 
 const DEFAULT_DELAY_MS = 300;
@@ -71,19 +75,70 @@ export function useDaySearch(
   useEffect(() => {
     onExpiredRef.current = onSessionExpired;
   }, [onSessionExpired]);
+  // Bremse des Servers (429): Wartezeit für den Hinweis. Die Sperre liest jede Anfrage aus der Ref, auch
+  // eine schon entprellte; nach Ablauf fragt `retryTick` genau einmal für den stehenden Begriff erneut —
+  // so stimmt „in N Sekunden erneut“, und kein Begriff bleibt still ungesucht.
+  const [limited, setLimited] = useState<number | null>(null);
+  const limitedRef = useRef(false);
+  const limitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
+  // Die Fassung, deren Anfrage gebremst wurde: nur zu ihr gehört die Ansage der Bremse.
+  const [limitedAtVersion, setLimitedAtVersion] = useState<number | null>(null);
+  // Nach dem Abbau startet keine Bremse mehr einen Timer.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (limitTimerRef.current !== null) clearTimeout(limitTimerRef.current);
+    };
+  }, []);
+  // Die Antwort zur aktuellen Fassung, für den Neuversuch nach der Bremse (ohne den Effekt bei jeder
+  // Antwort neu anzustoßen).
+  const answeredRef = useRef<Answered | null>(null);
+  const keepAnswer = useCallback((next: Answered) => {
+    answeredRef.current = next;
+    setAnswered(next);
+  }, []);
 
   const suffix = searchApi === undefined ? null : phoneSuffixOf(query);
 
+  // Nur in Rückrufen gerufen (nach der Antwort), nie während des Zeichnens.
+  const startLimit = useCallback((seconds: number) => {
+    if (!mountedRef.current) return;
+    limitedRef.current = true;
+    setLimited(seconds);
+    if (limitTimerRef.current !== null) clearTimeout(limitTimerRef.current);
+    limitTimerRef.current = setTimeout(() => {
+      limitedRef.current = false;
+      limitTimerRef.current = null;
+      setLimited(null);
+      setRetryTick((tick) => tick + 1);
+    }, seconds * 1000);
+  }, []);
+
   useEffect(() => {
-    if (suffix === null || searchApi === undefined) return;
+    if (suffix === null || searchApi === undefined || limitedRef.current) return;
+    // Liegt zu dieser Fassung und diesem Listenstand schon eine Antwort vor (etwa nach dem Ablauf einer
+    // Bremse, die eine überholte Anfrage traf), wird nicht noch einmal gefragt.
+    const known = answeredRef.current;
+    if (known !== null && known.version === version && known.refreshKey === refreshKey) return;
     // Jeder Lauf gilt nur für seine Fassung; der Abbau (neue Eingabe, neue Liste, Seite weg) verwirft ihn.
     let current = true;
     const timer = setTimeout(() => {
+      // Kam die Bremse erst nach dem Tippen, wartet auch diese Anfrage; den Neuversuch löst der Ablauf aus.
+      if (limitedRef.current) return;
       setSent({ version, refreshKey });
       void (async () => {
         let answer: ServerAnswer;
         try {
           const result = await searchApi.searchOrdersByPhoneSuffix(suffix);
+          // Die Bremse gilt für das Gerät, nicht für den Begriff: auch eine überholte Antwort setzt sie.
+          if (result.status === 'rate_limited') {
+            startLimit(result.retryAfterSeconds);
+            if (current) setLimitedAtVersion(version);
+            return;
+          }
           if (!current) return;
           if (result.status === 'ok') {
             answer = {
@@ -102,14 +157,14 @@ export function useDaySearch(
           if (!current) return;
           answer = { kind: 'offline', failure: 'error' };
         }
-        setAnswered({ version, refreshKey, answer });
+        keepAnswer({ version, refreshKey, answer });
       })();
     }, delayMs);
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [suffix, searchApi, delayMs, version, refreshKey]);
+  }, [suffix, searchApi, delayMs, version, refreshKey, retryTick, startLimit, keepAnswer]);
 
   const setQuery = (next: string) => {
     setQueryState(next);
@@ -124,6 +179,7 @@ export function useDaySearch(
   const answer = own?.answer ?? null;
   let status: DaySearchStatus;
   if (suffix === null || answer?.kind === 'expired') status = { kind: 'idle' };
+  else if (limited !== null) status = { kind: 'rate_limited', retryAfterSeconds: limited };
   else if (!fresh || answer === null) {
     status = {
       kind: 'searching',
@@ -140,5 +196,6 @@ export function useDaySearch(
     serverIdsFresh: fresh,
     status,
     truncated: answer?.kind === 'done' && answer.truncated,
+    limitHitNow: status.kind === 'rate_limited' && limitedAtVersion === version,
   };
 }

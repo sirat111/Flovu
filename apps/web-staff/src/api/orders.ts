@@ -12,9 +12,11 @@ import {
   DoneOrdersResponseSchema,
   OpenOrdersResponseSchema,
   OrderDetailSchema,
+  OrderHistoryResponseSchema,
   type DoneOrdersResponse,
   type OpenOrdersResponse,
   type OrderDetail,
+  type OrderHistoryResponse,
   type OverviewListView,
 } from '@fluvo/schemas';
 import { DEFAULT_TIMEOUT_MS, type Parser, readParsed, timedRequest } from './http';
@@ -38,9 +40,15 @@ export type ListDayOrdersResult =
   { readonly status: 'ok'; readonly list: DayOrdersResponse } | { readonly status: Failure };
 
 // Suche nach dem Ende der Rufnummer: nur IDs und ob die Tagesseite gekürzt war.
+// `rate_limited`: der Server bremst die Suche (429); `retryAfterSeconds` aus `Retry-After`.
 export type PhoneSuffixSearchResult =
   | { readonly status: 'ok'; readonly result: PhoneSuffixSearchResponse }
+  | { readonly status: 'rate_limited'; readonly retryAfterSeconds: number }
   | { readonly status: Failure };
+
+export type GetOrderHistoryResult =
+  | { readonly status: 'ok'; readonly history: OrderHistoryResponse }
+  | { readonly status: Failure | 'not_found' };
 
 export type GetOrderDetailResult =
   | { readonly status: 'ok'; readonly order: OrderDetail }
@@ -75,7 +83,27 @@ export interface DaySearchApi {
   searchOrdersByPhoneSuffix(phoneSuffix: string): Promise<PhoneSuffixSearchResult>;
 }
 
+// Verlauf einer Bestellung (Detailblatt auf „Heute“); in der Adresse steht nur die ID.
+export interface OrderHistoryApi {
+  getOrderHistory(id: string): Promise<GetOrderHistoryResult>;
+}
+
+// Was das Detailblatt der Seite „Heute“ braucht: Detail und Verlauf, keine Befehle.
+export type TodaySheetApi = Pick<OrdersApi, 'getOrderDetail'> & OrderHistoryApi;
+
 const API_BASE = '/api';
+
+// Ohne lesbares `Retry-After` (Sekunden) eine Minute: lieber zu lange warten als den Server erneut
+// treffen. Begrenzt auf 1 bis 300 Sekunden: 0 hieße sofort wieder anfragen, ein riesiger Wert ließe die
+// Suche für den Rest der Schicht stumm.
+const DEFAULT_RETRY_AFTER_SECONDS = 60;
+const MIN_RETRY_AFTER_SECONDS = 1;
+const MAX_RETRY_AFTER_SECONDS = 300;
+function retryAfterSecondsOf(res: Response): number {
+  const raw = res.headers.get('retry-after');
+  if (raw === null || !/^\d+$/.test(raw.trim())) return DEFAULT_RETRY_AFTER_SECONDS;
+  return Math.min(MAX_RETRY_AFTER_SECONDS, Math.max(MIN_RETRY_AFTER_SECONDS, Number(raw.trim())));
+}
 
 // 404 ist nur beim Detail eine eigene Antwort; bei der Liste gibt es ihn nicht und er ist `error`.
 function failureFor(status: number): Failure {
@@ -87,7 +115,7 @@ function failureFor(status: number): Failure {
 export function createOrdersApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-): OrdersApi & DayOrdersApi & DaySearchApi {
+): OrdersApi & DayOrdersApi & DaySearchApi & OrderHistoryApi {
   // `handle` liest auch den Koerper innerhalb des Zeitlimits (siehe http.ts).
   function request<T>(path: string, init: RequestInit, handle: (res: Response) => T | Promise<T>) {
     return timedRequest(fetchImpl, `${API_BASE}${path}`, init, timeoutMs, handle);
@@ -158,10 +186,25 @@ export function createOrdersApi(
         '/orders/search',
         { phone_suffix: phoneSuffix },
         async (res): Promise<PhoneSuffixSearchResult> => {
+          if (res.status === 429) {
+            return { status: 'rate_limited', retryAfterSeconds: retryAfterSecondsOf(res) };
+          }
           // Nur 200 ist Erfolg, auch wenn ein anderer Status eine gültige Form trägt.
           if (res.status !== 200) return { status: failureFor(res.status) };
           const result = await readParsed(res, PhoneSuffixSearchResponseSchema);
           return result === undefined ? { status: 'error' } : { status: 'ok', result };
+        },
+      );
+    },
+
+    getOrderHistory(id) {
+      return get(
+        `/orders/${encodeURIComponent(id)}/history`,
+        async (res): Promise<GetOrderHistoryResult> => {
+          if (res.status === 404) return { status: 'not_found' };
+          if (res.status !== 200) return { status: failureFor(res.status) };
+          const history = await readParsed(res, OrderHistoryResponseSchema);
+          return history === undefined ? { status: 'error' } : { status: 'ok', history };
         },
       );
     },

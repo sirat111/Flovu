@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { SessionInfo } from '@fluvo/schemas';
-import type { DayOrdersApi, DaySearchApi, OrdersApi } from './api/orders';
+import type {
+  DayOrdersApi,
+  DaySearchApi,
+  OrderHistoryApi,
+  OrdersApi,
+  TodaySheetApi,
+} from './api/orders';
 import { ComingSoon } from './ComingSoon';
 import { Brand, PlusIcon } from './icons';
 import { NavBar } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
+import { urlWithOrderAt } from './orders/order-url';
 import { OrdersView } from './orders/OrdersView';
 import { TodayView } from './today/TodayView';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
@@ -30,6 +37,8 @@ export interface ShellProps {
   readonly dayOrdersApi: DayOrdersApi;
   // Suche nach dem Ende der Rufnummer auf „Heute“; ohne sie sucht die Seite nur in der Liste.
   readonly daySearchApi?: DaySearchApi;
+  // Verlauf für das Detailblatt auf „Heute“; ohne ihn ist dort keine Zeile antippbar.
+  readonly orderHistoryApi?: OrderHistoryApi;
   readonly onSwitchPerson: () => void;
   readonly onSessionExpired: () => void;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
@@ -40,6 +49,7 @@ export function Shell({
   ordersApi,
   dayOrdersApi,
   daySearchApi,
+  orderHistoryApi,
   onSwitchPerson,
   onSessionExpired,
   headingRef,
@@ -70,6 +80,28 @@ export function Shell({
     [enter],
   );
 
+  // „In der Übersicht bearbeiten“ auf „Heute“: in die Übersicht mit der Bestellung in der Adresse; dort
+  // öffnet die Übersicht ihr Blatt (mit Befehlen) aus der Adresse.
+  const editInOverview = useCallback(
+    (orderId: string) => {
+      window.history.pushState(null, '', urlWithOrderAt(pathForView('orders'), orderId));
+      enter('orders');
+    },
+    [enter],
+  );
+
+  // Das Lese-Blatt auf „Heute“ braucht vom Übersichts-API nur das Detail.
+  const todaySheetApi = useMemo<TodaySheetApi | undefined>(
+    () =>
+      orderHistoryApi === undefined
+        ? undefined
+        : {
+            getOrderDetail: (id) => ordersApi.getOrderDetail(id),
+            getOrderHistory: (id) => orderHistoryApi.getOrderHistory(id),
+          },
+    [ordersApi, orderHistoryApi],
+  );
+
   useEffect(() => {
     const onPopState = () => enter(viewFromPath(window.location.pathname));
     window.addEventListener('popstate', onPopState);
@@ -92,6 +124,9 @@ export function Shell({
   useEffect(() => {
     if (shownViewRef.current === view) return;
     shownViewRef.current = view;
+    // Öffnet die neue Ansicht ein Blatt (Adresse mit Bestellung), hat dessen Überschrift den Fokus schon;
+    // die Hauptüberschrift darf ihn ihr nicht nehmen.
+    if (document.activeElement?.closest('[role="dialog"]')) return;
     activeHeadingRef.current?.focus();
   }, [view, activeHeadingRef]);
 
@@ -116,6 +151,9 @@ export function Shell({
           <TodayView
             api={dayOrdersApi}
             searchApi={daySearchApi}
+            sheetApi={todaySheetApi}
+            onCoverChange={setCovered}
+            onEditInOverview={editInOverview}
             timezone={session.timezone}
             onSessionExpired={onSessionExpired}
             headingRef={activeHeadingRef}
