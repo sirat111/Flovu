@@ -100,6 +100,8 @@ export interface OrdersViewProps {
   readonly onSessionExpired: () => void;
   // Liegt ein Blatt oder eine Rückfrage offen, macht die Hülle Kopf und Leiste inert.
   readonly onCoverChange?: (covered: boolean) => void;
+  // Ist es gesetzt, wechselt der Fuß ohne Neuladen zur Seite „Heute“.
+  readonly onShowToday?: () => void;
 }
 
 export function OrdersView({
@@ -108,6 +110,7 @@ export function OrdersView({
   businessDay,
   onSessionExpired,
   onCoverChange,
+  onShowToday,
 }: OrdersViewProps) {
   const [state, dispatch] = useReducer(reducer, { kind: 'loading' });
   // Anzahl der heute erledigten Bestellungen für den Fuß; `null`, solange sie unbekannt ist.
@@ -351,7 +354,7 @@ export function OrdersView({
               onAcknowledge={commands.acknowledgeRow}
               lock={lock}
             />
-            <DoneFoot done={doneCount} open={state.list.orders.length} />
+            <DoneFoot done={doneCount} onShowToday={onShowToday} />
           </>
         ) : null}
       </div>
