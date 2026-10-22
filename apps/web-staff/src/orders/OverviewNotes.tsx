@@ -1,0 +1,204 @@
+import { useId, type ReactNode, type RefObject } from 'react';
+import type { IncompleteOrderListItem, OpenOrdersResponse } from '@fluvo/schemas';
+import { ComingSoon } from '../ComingSoon';
+import { CalendarIcon, NoteIcon } from '../icons';
+import {
+  COMMAND_FAILURE_TEXT,
+  STALE_TEXT,
+  isUnclearFailure,
+  type AcknowledgeFailure,
+  type StaleNotice,
+} from './end-actions';
+
+// Hinweise, Fehlerfläche und Fuß der Übersicht. Sie zeigen nur Bestellnummern, keine Personendaten.
+
+export type LoadFailureKind = 'network' | 'timeout' | 'error';
+
+const FAILURE_TEXT: Record<LoadFailureKind, { readonly title: string; readonly detail: string }> = {
+  network: {
+    title: 'Keine Verbindung.',
+    detail:
+      'Die Bestellungen ließen sich nicht laden. Sobald wieder Internet da ist, erneut versuchen.',
+  },
+  timeout: {
+    title: 'Das hat zu lange gedauert.',
+    detail: 'Die Bestellungen ließen sich nicht laden. Bitte erneut versuchen.',
+  },
+  error: {
+    title: 'Etwas ist schiefgelaufen.',
+    detail: 'Die Bestellungen ließen sich nicht laden. Bitte erneut versuchen.',
+  },
+};
+
+export function LoadingState() {
+  return (
+    <div className="overview__state">
+      <p role="status">Bestellungen werden geladen…</p>
+    </div>
+  );
+}
+
+// Fehlerfläche statt der Liste. Die Überschrift nimmt den Fokus (`tabIndex=-1`), damit sie angesagt wird;
+// den Zeitpunkt bestimmt der Aufrufer.
+export function LoadFailure({
+  failure,
+  headingRef,
+  onRetry,
+}: {
+  readonly failure: LoadFailureKind;
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  readonly onRetry: () => void;
+}) {
+  const titleId = useId();
+  return (
+    <section className="overview__state" aria-labelledby={titleId}>
+      <h2 id={titleId} ref={headingRef} tabIndex={-1}>
+        {FAILURE_TEXT[failure].title}
+      </h2>
+      <p>{FAILURE_TEXT[failure].detail}</p>
+      <div className="empty__acts">
+        <button type="button" className="btn btn--primary" onClick={onRetry}>
+          Erneut versuchen
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// Fuß wie im Prototyp: ohne erledigte Bestellung kein Verweis. „alle X von heute“ zählt offene und
+// erledigte; bei gekürzten Listen ist das eine Näherung, bis die Seite „Heute“ selbst zählt.
+export function DoneFoot({ done, open }: { readonly done: number | null; readonly open: number }) {
+  if (done === null || done === 0) return null;
+  return (
+    <footer className="foot">
+      <ComingSoon
+        className="foot__all"
+        icon={<CalendarIcon />}
+        label={`Erledigt heute: ${done} · alle ${done + open} von heute ansehen`}
+      />
+    </footer>
+  );
+}
+
+// Hinweise über den Spalten, darunter die Live-Region für die Ansage nach einem Neuladen. Ein Fehler
+// beim Quittieren, der schon im Blatt angesagt wurde, steht danach still (ohne `alert`) hier.
+export function OverviewNotices({
+  stale,
+  ackFailure,
+  list,
+  announcement,
+  announceId,
+}: {
+  readonly stale: StaleNotice | null;
+  readonly ackFailure: AcknowledgeFailure | null;
+  readonly list: OpenOrdersResponse;
+  readonly announcement: string | null;
+  // Macht eine gleiche Ansage erneut hörbar.
+  readonly announceId: number;
+}) {
+  return (
+    <>
+      {stale !== null ? <StaleNote notice={stale} /> : null}
+      {ackFailure !== null ? (
+        <AcknowledgeFailureNote failure={ackFailure} alert={ackFailure.sheetId === null} />
+      ) : null}
+      <ListNotes truncated={list.truncated} incomplete={list.incomplete} />
+      <p className="visually-hidden" role="status">
+        {announcement !== null ? <span key={announceId}>{announcement}</span> : null}
+      </p>
+    </>
+  );
+}
+
+// Hinweis im offenen Blatt: ein Fehler beim Quittieren einer anderen Bestellung, der beim Fehler in
+// diesem Blatt angesagt wurde, bleibt dort stehen; sonst kein Hinweis.
+export function sheetAckNotice(failure: AcknowledgeFailure | null, sheetId: string): ReactNode {
+  if (failure === null || failure.sheetId !== sheetId || failure.orderId === sheetId) return null;
+  return <AcknowledgeFailureNote failure={failure} alert />;
+}
+
+// Der Server kannte die Bestellung anders (schon beendet, geändert oder weg): kein Fehler der Annahme,
+// deshalb ein Hinweis statt einer Fehlerfläche. Nur die Nummer, keine Personendaten.
+function StaleNote({ notice }: { readonly notice: StaleNotice }) {
+  const text = STALE_TEXT[notice.command];
+  return (
+    <div className="notes">
+      <div className="note note--warning" role="alert">
+        <NoteIcon />
+        <div>
+          <b>
+            Bestellung {notice.orderNumber} {text.title}
+          </b>
+          <span>{text.detail}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Quittieren ohne Ebene: der Fehler steht als Hinweis über den Spalten; die Bestellung bleibt in
+// „Quittieren", ein neuer Tipp ist der neue Versuch (außer bei `forbidden`). Ist offen, ob der Befehl
+// ankam, behauptet die Überschrift nicht, die Bestellung sei nicht quittiert.
+function AcknowledgeFailureNote({
+  failure,
+  alert,
+}: {
+  readonly failure: AcknowledgeFailure;
+  readonly alert: boolean;
+}) {
+  return (
+    <div className="notes">
+      <div className="note note--error" role={alert ? 'alert' : undefined}>
+        <NoteIcon />
+        <div>
+          <b>
+            {isUnclearFailure(failure.failure)
+              ? `Bestellung ${failure.orderNumber}: Quittieren unklar.`
+              : `Bestellung ${failure.orderNumber} ist nicht quittiert.`}
+          </b>
+          <span>{COMMAND_FAILURE_TEXT[failure.failure]}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ListNotes({
+  truncated,
+  incomplete,
+}: {
+  readonly truncated: boolean;
+  readonly incomplete: readonly IncompleteOrderListItem[];
+}) {
+  if (!truncated && incomplete.length === 0) return null;
+  return (
+    <div className="notes">
+      {truncated ? (
+        <div className="note note--warning">
+          <NoteIcon />
+          <div>
+            <b>Liste gekürzt.</b>
+            <span>Ältere offene Bestellungen sind ausgeblendet.</span>
+          </div>
+        </div>
+      ) : null}
+      {incomplete.map((item) => (
+        <IncompleteNote key={item.id} item={item} />
+      ))}
+    </div>
+  );
+}
+
+// Unvollständig gespeicherte Bestellung: nur Nummer, keine Personendaten (die hat der Server dafür
+// gar nicht mitgeschickt).
+function IncompleteNote({ item }: { readonly item: IncompleteOrderListItem }) {
+  return (
+    <div className="note note--warning">
+      <NoteIcon />
+      <div>
+        <b>Bitte ansehen: Bestellung {item.order_number}</b>
+        <span>Sie ist unvollständig gespeichert und steht deshalb nicht in der Liste.</span>
+      </div>
+    </div>
+  );
+}

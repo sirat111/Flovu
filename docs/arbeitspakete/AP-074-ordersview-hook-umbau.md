@@ -1,14 +1,14 @@
 # AP-074 · Übersicht entflechten: Befehlslogik aus `OrdersView.tsx` in einen Hook
 
-- **Status:** freigegeben
-- **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-10-21
+- **Status:** in Arbeit
+- **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-10-22
 - **Herkunft:** Vorschlag Jarvis (Lehre aus AP-068), Auftrag Sirat 2026-10-21
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-21; Bau nach Freigabe des Plans
-- **Phase:** Planen (freigegeben; Bau startet nach Merge von PR #14 von `main`)
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.85 — Notwendigkeit: `OrdersView.tsx` ist mit ~900 Zeilen (Komponente ~590) zu dicht; drei Prüf-Runden in AP-068 fanden Fehler genau in der Verflechtung von Befehlen, Ebenen, Neuladen und Fokus. AP-073 (Zeitwahl) und AP-067 (Live-Meldung) bauen in dieselbe Datei — vorher entflechten (Sirat 2026-10-21)
 - **Epic:** AP-060
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-10-21 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,11 +26,11 @@ Reiner Umbau (Refactoring): **kein neues Verhalten, keine neue Oberfläche, kein
 
 ## Abnahmekriterien
 
-- [ ] Kein bestehender Test wurde geändert, gelöscht oder übersprungen; `pnpm check` und `pnpm test:e2e` grün (gleiche Zahlen wie vorher: 1.316 Unit/Oberfläche, 30 E2E).
-- [ ] `OrdersView.tsx` enthält keine Befehlslogik mehr (kein `runCommand`, kein `busyRef`, kein `ackKeyRef`, keine Fehlertext-Auswahl); Zielgröße Komponente ≤ 300 Zeilen, Hook-Datei(en) je ≤ 300 Zeilen.
-- [ ] Der Hook ist eigenständig getestet (neue Tests nur zusätzlich: Busy-Sperre, eigene Ebene, überholendes Neuladen, Schlüssel-Regeln, Fokus-Ziel) — Verhalten, nicht Umsetzung.
-- [ ] Keine Änderung an Texten, ARIA-Attributen, Fokus-Reihenfolge, Live-Regionen (E2E und axe belegen es).
-- [ ] `/review` durch `code-reviewer` + `react-reviewer` ohne Blocker; Zeilenzahlen vorher/nachher im AP.
+- [x] Kein bestehender Test wurde geändert, gelöscht oder übersprungen (`git diff -- '*.test.*'` leer); `pnpm check` und `pnpm test:e2e` grün — 1.316 alte Tests unverändert + 89 neue Hook-Tests = 1.405 Unit/Oberfläche, 1.000 DB, 30/30 E2E (Jarvis selbst ausgeführt, 2026-10-21).
+- [x] `OrdersView.tsx` enthält keine Befehlslogik mehr (grep auf `runCommand|busyRef|ackKeyRef`: 0 Treffer); Komponente 298 Zeilen, Datei 402; Hooks 296 / 58 / 53 Zeilen — alle ≤ 300 (geprüft).
+- [x] Hooks eigenständig getestet: 11 Lock-Tests + 78 Befehls-Hook-Tests (Sperre, eigene Ebene, Neuladen je Ergebnis, Schlüssel-Regeln, Quittier-Fehler-Sichtbarkeit, Fokus-Ziele, Fokus und Stand der Liste); alle waren rot gegen leere Stubs; Verhalten über die Hook-Schnittstelle (geprüft).
+- [x] Keine Änderung an Texten, ARIA, Fokus-Reihenfolge, Live-Regionen — E2E 30/30 inkl. axe hell/dunkel; beide Prüfer haben das DOM gegen `main` verglichen (geprüft).
+- [x] `/review` durch `code-reviewer` + `react-reviewer` ohne Blocker (1 Sollte, 7 Kann — alle behoben, Nachcheck ohne neue Befunde); Zeilen vorher/nachher: `OrdersView.tsx` 915 → 402 (Komponente 298); neu `use-order-commands.ts` 296, `use-command-lock.ts` 58, `use-command-focus.ts` 53, `layer-requests.ts` 49, `OverviewNotes.tsx` 204; `end-actions.ts` 143, `needs-ack.ts` 29 (geprüft).
 
 ## Team
 
@@ -76,11 +76,11 @@ Reiner Umbau (Refactoring): **kein neues Verhalten, keine neue Oberfläche, kein
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-10-21 (Komponente ≤ 300 bei Datei ~400; zwei Hooks)
-- [ ] 2 · Testen zuerst — Hook-Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — alle Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — grüner Lauf gezeigt, Zeilenzahlen; `/handoff`, Skill `fluvo-offline-pwa` nachgezogen
+- [x] 2 · Testen zuerst — 87 Hook-Tests (`use-command-lock.test.ts` 11, `use-order-commands.test.tsx` 76) geschrieben, rot gegen fehlendes Modul **und** gegen leere Stubs (87/87); bestehende Übersichts-Tests unverändert grün (2026-10-21, `tdd-guide`)
+- [x] 3 · Bauen — Umbau in S1–S5, `pnpm check` grün (1.403 Unit/Oberfläche, 1.000 DB), kein bestehender Test geändert; Abweichungen: zwei Zusatzdateien `use-command-focus.ts` (51) und `layer-requests.ts` (49, wegen Import-Zyklus), `use-order-commands.ts` 294 statt ≤ 260, `OverviewNotes.tsx` 204 statt ~120 (2026-10-21)
+- [x] 4 · Prüfen — `code-reviewer` + `react-reviewer` ohne Vorwissen, Blocker: keine. Gemeinsamer Hauptbefund: Spiegeln der Eingaben in Refs per `useEffect` ließ ein Fenster nach nicht-diskreten Commits (→ `useLayoutEffect`); dazu Typen enger (`FailedStatus`, `Pick<OpenOrderListItem>`, `Layer | null`), Kommentare, zwei tote Exports, zwei Zusatztests. Nachcheck `react-reviewer`: alles korrekt, nichts Neues (2026-10-21)
+- [x] 5 · Verifizieren — `pnpm check` grün (von Jarvis selbst: 1.405 Unit/Oberfläche, 1.000 DB), `pnpm test:e2e` 30/30, `pnpm audit --prod` ohne Befund, keine Geheimnisse/Personendaten in neuen Dateien; kein DB-/Routen-/Log-Code berührt → `security-reviewer`, `tenant-isolation-guard`, `compliance-guard` nicht nötig (2026-10-21)
+- [ ] 6 · Vorführen und Sichern — **Vorführung von Sirat abgenommen 2026-10-22** (grüner Lauf, Zeilen 915 → 402); Commit/PR angesagt; offen: `/handoff`, Skill `fluvo-offline-pwa` nachziehen, `code-uebersicht.md`
 
 ## Braucht von Sirat
 
