@@ -32,6 +32,7 @@ import {
   toOpenItem,
   type ListRow,
   type Numeric,
+  UUID_PATTERN,
 } from './order-list-rows.js';
 
 // Lesewege der Bestelluebersicht (ADR 0016/0033, K3/K5). Reine Server-Entscheidung: Zustaende, Betraege
@@ -49,10 +50,6 @@ import {
 
 // Obergrenze je Liste; die Route reicht sie herein und nennt sie im Log, wenn gekuerzt wurde.
 export const ORDER_LIST_LIMIT = 500;
-
-// Grenzschutz vor der Abfrage: eine fehlerhafte ID wird gar nicht erst gereicht (kein Orakel, kein
-// ::uuid-Cast-Fehler) — sie fuehrt zum selben `not_found` wie fremd/unbekannt.
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface OrdersListPage<T> {
   readonly orders: readonly T[];

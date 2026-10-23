@@ -76,8 +76,12 @@ function fixedDeps(now: Date): ApiDeps {
 
 // Der Zeitstempel (`time`, Millisekunden) kann jede Ziffernfolge enthalten — etwa die Test-PIN —
 // und darf die Suche nach Verbotenem nicht zufaellig treffen. Geprueft wird deshalb ohne ihn.
+// Zeitstempel und Antwortdauer sind Zufallsziffern und koennten eine verbotene Ziffernfolge (PIN,
+// Rufnummer) zufaellig enthalten; beide Felder werden vor der Pruefung entfernt.
 function withoutTime(lines: readonly string[]): string {
-  return lines.map((line) => line.replace(/"time":\d+,?/, '')).join('\n');
+  return lines
+    .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.]+,?/, ''))
+    .join('\n');
 }
 
 describe('apps/api request logger (no PII)', () => {
@@ -667,6 +671,120 @@ describe('apps/api request logger (no PII)', () => {
       .join('\n');
     // Der Feldpfad `contact_name` darf als Ursache im Log stehen, der Wert nie.
     for (const forbidden of [DAY_NAME, DAY_PHONE, '23125', session.sessionToken]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  // Der Verlauf liest Ereignisse mit Akteur-ID und Payload; ins Log gelangt davon nichts, auch nicht
+  // Name, Rufnummer oder Storno-Notiz der Bestellung.
+  it('loggt den Abruf des Verlaufs ohne Namen, Rufnummer, Notiz und Akteur-ID', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const HISTORY_PHONE = '+49 30 23125 066';
+    const HISTORY_NAME = 'Verlaufskunde Beispiel (erfunden)';
+    const HISTORY_NOTE = 'Kunde war sauer (erfunden)';
+    const orderId = randomUUID();
+    await runAsTenant(migrator, session.tenantId, async () => {
+      await migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, business_date, channel,
+            subtotal_cents, total_cents, created_at)
+         values ($1, $2, 'V-1', 'pickup', 'cancelled', '2026-10-06'::date, 'voice', 795, 795,
+                 '2026-10-06T09:00:00.000Z'::timestamptz)`,
+        [orderId, session.tenantId],
+      );
+      await migrator.query(
+        `insert into order_customer_details
+           (order_id, tenant_id, contact_name, contact_phone, end_reason_note)
+         values ($1, $2, $3, $4, $5)`,
+        [orderId, session.tenantId, HISTORY_NAME, HISTORY_PHONE, HISTORY_NOTE],
+      );
+      await migrator.query(
+        `insert into order_events (tenant_id, seq, order_id, type, payload, actor, occurred_at)
+         values ($1, 1, $2, 'order.created', '{"channel":"voice"}'::jsonb, 'voice',
+                 '2026-10-06T09:00:00.000Z'::timestamptz),
+                ($1, 2, $2, 'order.cancelled',
+                 '{"from":"received","to":"cancelled","reason_code":"sonstiges"}'::jsonb, $3,
+                 '2026-10-06T09:05:00.000Z'::timestamptz)`,
+        [session.tenantId, orderId, session.actor],
+      );
+    });
+
+    const lines: string[] = [];
+    const app = buildApp({ deps: fixedDeps(FIXED_NOW), log: collectingLog(lines) });
+    try {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/orders/${orderId}/history`,
+        headers: { cookie: session.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      // Positivkontrolle: der Verlauf wurde wirklich gelesen.
+      expect(res.json()).toMatchObject({
+        entries: [{ type: 'order.created' }, { type: 'order.cancelled', reason_code: 'sonstiges' }],
+      });
+    } finally {
+      await app.close();
+    }
+    const log = lines
+      .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
+      .join('\n');
+    expect(log).toContain('/api/orders/:id/history');
+    expect(log).toContain('200');
+    for (const forbidden of [
+      HISTORY_NAME,
+      HISTORY_PHONE,
+      '23125',
+      HISTORY_NOTE,
+      session.userId,
+      session.actor,
+      session.sessionToken,
+      'reason_code',
+    ]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  // Eine gebremste Suche (429) protokolliert weder den Begriff noch das Sitzungs-Token oder dessen Hash.
+  it('loggt eine gebremste Suche ohne Suffix, Token und Token-Hash', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const SUFFIX = '60742';
+    const lines: string[] = [];
+    const app = buildApp({
+      deps: fixedDeps(FIXED_NOW),
+      // Je Sitzung nur eine Suche: die zweite ist gebremst. Der globale Deckel greift nicht.
+      searchThrottle: { limit: 1, windowMs: 60_000, maxKeys: 1_000, globalLimit: 1_000_000 },
+      log: collectingLog(lines),
+    });
+    try {
+      const first = await app.inject({
+        method: 'POST',
+        url: '/api/orders/search',
+        headers: { cookie: session.cookie },
+        payload: { phone_suffix: SUFFIX },
+      });
+      expect(first.statusCode).toBe(200);
+      const limited = await app.inject({
+        method: 'POST',
+        url: '/api/orders/search',
+        headers: { cookie: session.cookie },
+        payload: { phone_suffix: SUFFIX },
+      });
+      expect(limited.statusCode).toBe(429);
+    } finally {
+      await app.close();
+    }
+    const log = lines
+      .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
+      .join('\n');
+    expect(log).toContain('/api/orders/search');
+    expect(log).toContain('429');
+    for (const forbidden of [
+      SUFFIX,
+      'phone_suffix',
+      session.sessionToken,
+      sha256Hex(session.sessionToken),
+      session.userId,
+    ]) {
       expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
     }
   });

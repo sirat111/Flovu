@@ -1,103 +1,30 @@
 import { advanceOrder, cancelOrder, createOrder } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
-  freshToken,
-  seedDeliveryZone,
-  seedDeliveryZoneArea,
-  seedDevice,
-  seedMenuTree,
-  seedOpeningHours,
-  seedOrderableItem,
-  seedSession,
-  seedTenant,
-  seedUser,
-  sha256Hex,
-} from '@fluvo/db/testing';
-import {
   DayOrdersResponseSchema,
   PhoneSuffixSearchResponseSchema,
   type AdvanceOrderInput,
 } from '@fluvo/schemas';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
-import { COOKIE_NAME } from '../src/plugins/auth.js';
+import {
+  clockAt,
+  seedAnnahmeCookie,
+  seedDayRestaurant,
+  type DemoRestaurant,
+  type DemoUi,
+  type Migrator,
+} from './demo-fixtures.js';
 
 // Abschnitt „Heute" der Vorführung: Tagesliste in jedem Zustand und Suche nach dem Rufnummern-Ende.
 // Eigene Datei, damit `demo.ts` nicht weiter waechst; die Ausgabe-Helfer reicht `demo.ts` herein. Die
 // Ausgabe nennt nur Bestellnummern, Zustaende und Grund-Codes — nie Name, Strasse oder Rufnummer.
 
-type App = ReturnType<typeof buildApp>;
-type Injected = Awaited<ReturnType<App['inject']>>;
-type Migrator = Parameters<typeof seedTenant>[0];
-
-export interface DemoUi {
-  readonly print: (text: string) => void;
-  readonly heading: (step: number, title: string, explanation: string) => void;
-  readonly check: (ok: boolean, label: string) => void;
-  readonly expectStatus: (
-    label: string,
-    expected: number,
-    request: () => Promise<Injected>,
-  ) => Promise<Injected>;
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 // Weit genug zurueck, dass der Zeitpunkt sicher in einem frueheren Geschaeftstag liegt (auch am
 // 25-Stunden-Tag der Zeitumstellung).
 const EARLIER_DAY_MS = 26 * 60 * 60 * 1000;
 const ACTOR = `user:${randomUUID()}`;
 const SUFFIX = '222';
-
-type DemoRestaurant = Readonly<Record<'id' | 'itemId' | 'variantId', string>>;
-
-async function seedDayRestaurant(migrator: Migrator, name: string): Promise<DemoRestaurant> {
-  const tenant = await seedTenant(migrator, { name });
-  const tree = await seedMenuTree(migrator, tenant.id);
-  const item = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
-    name: 'Pizza Margherita (erfunden)',
-    variantName: 'normal',
-    priceCents: 850,
-  });
-  const zone = await seedDeliveryZone(migrator, tenant.id, {
-    name: 'Zone Heute (erfunden)',
-    deliveryFeeCents: 200,
-    minOrderCents: 0,
-  });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '10115' });
-  for (let weekday = 0; weekday <= 6; weekday += 1) {
-    await seedOpeningHours(migrator, tenant.id, { weekday, openTime: '00:00', closeTime: '23:59' });
-  }
-  return { id: tenant.id, itemId: item.itemId, variantId: item.variantId };
-}
-
-async function seedAnnahmeCookie(migrator: Migrator, tenantId: string, now: Date): Promise<string> {
-  const userId = await seedUser(migrator, tenantId, {
-    role: 'annahme',
-    pinHash: null,
-    displayName: 'Annahme Heute (erfunden)',
-  });
-  const deviceId = await seedDevice(migrator, tenantId, {
-    kind: 'annahme_tablet',
-    tokenHash: sha256Hex(freshToken()),
-  });
-  const sessionToken = freshToken();
-  await seedSession(migrator, tenantId, {
-    userId,
-    deviceId,
-    tokenHash: sha256Hex(sessionToken),
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + DAY_MS),
-  });
-  return `${COOKIE_NAME}=${sessionToken}`;
-}
-
-function clockAt(at: Date) {
-  return {
-    now: (): Date => at,
-    newId: (): string => randomUUID(),
-    randomBytes: (size: number): Buffer => randomBytes(size),
-  };
-}
 
 interface Placed {
   readonly orderId: string;

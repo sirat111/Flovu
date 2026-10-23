@@ -1,11 +1,11 @@
-import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { listPeopleForDevice, signIn, signOut, SESSION_LIFETIME_MS } from '@fluvo/core';
 import { hashAuthToken } from '@fluvo/db';
 import { AuthPeopleBodySchema, SignInBodySchema } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { COOKIE_NAME } from '../plugins/auth.js';
-import type { Throttle } from '../throttle.js';
+import { throttlePreHandler, type Throttle } from '../throttle.js';
 
 // Anmeldung (ADR 0025): falscher PIN, unbekannte Person und unbekanntes Geraet ergeben dasselbe
 // generische 401, damit nichts ueber Existenz verraten wird. PIN und Token erscheinen in keiner Antwort.
@@ -37,21 +37,17 @@ function deviceTokenOf(body: unknown): string | undefined {
 
 export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opts) => {
   // Drossel vor der Verarbeitung: der Schluessel ist der Hash des Geraete-Tokens (nie das Token selbst,
-  // nie eine IP). Bei Ueberschreitung 429 ohne Personenbezug und ohne Token.
-  const throttleByDevice: preHandlerAsyncHookHandler = async (request, reply) => {
-    const token = deviceTokenOf(request.body);
-    if (token === undefined) return;
-    const decision = opts.throttle.hit(hashAuthToken(token), opts.deps.now());
-    if (!decision.allowed) {
-      // Genau eine PII-freie Warnung je Fenster, wenn der GLOBALE Deckel bremst (nicht das
-      // Pro-Geraet-Limit): kein Token, kein Hash, keine IP, kein Name — nur das Ereignis.
-      if (decision.logGlobalCap) {
-        request.log.warn({ event: 'throttle.global_cap' }, 'global auth throttle cap reached');
-      }
-      await reply.code(429).send({ error: 'too_many_requests' });
-      return reply;
-    }
-  };
+  // nie eine IP). Bei Ueberschreitung 429 ohne Personenbezug und ohne Token; beim globalen Deckel genau
+  // eine Warnzeile `throttle.global_cap` je Fenster, ohne Token, Hash, IP oder Name.
+  const throttleByDevice = throttlePreHandler(
+    opts.throttle,
+    (request) => {
+      const token = deviceTokenOf(request.body);
+      return token === undefined ? undefined : hashAuthToken(token);
+    },
+    opts.deps.now,
+    'throttle',
+  );
 
   app.post('/auth/login', { preHandler: throttleByDevice }, async (request, reply) => {
     const body = await parseBody(SignInBodySchema, request.body, reply);

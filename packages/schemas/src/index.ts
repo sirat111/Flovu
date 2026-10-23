@@ -1,7 +1,13 @@
 // Zentrale Datenformen (Zod). Eine Definition je Datenform; Typen per z.infer.
 
 export { TenantSchema, type Tenant } from './tenant.js';
-export { ActorSchema, type Actor } from './actor.js';
+export {
+  ActorSchema,
+  type Actor,
+  HistoryActorKindSchema,
+  type HistoryActorKind,
+  actorKindOf,
+} from './actor.js';
 export {
   OrderEventTypeSchema,
   type OrderEventType,
@@ -120,6 +126,8 @@ export {
   type EndedUnpaidReasonCode,
   CancelReasonCodeSchema,
   type CancelReasonCode,
+  OrderEndReasonCodeSchema,
+  type OrderEndReasonCode,
   MAX_END_REASON_NOTE_LENGTH,
 } from './order-end-reason.js';
 export {
@@ -360,8 +368,6 @@ export {
   type OrderListView,
   DoneOrderStatusSchema,
   type DoneOrderStatus,
-  OrderEndReasonCodeSchema,
-  type OrderEndReasonCode,
   OrderListAddressSchema,
   type OrderListAddress,
   OpenOrderListItemSchema,
@@ -397,3 +403,14 @@ export {
   PhoneSuffixSearchResponseSchema,
   type PhoneSuffixSearchResponse,
 } from './http/day-reads.js';
+
+// HTTP-Grenze: Verlauf einer Bestellung (Akteur nur als Art, nur feste Codes aus dem Payload)
+export {
+  OrderHistoryEventTypeSchema,
+  type OrderHistoryEventType,
+  HISTORY_EXCLUDED_EVENT_TYPES,
+  OrderHistoryEntrySchema,
+  type OrderHistoryEntry,
+  OrderHistoryResponseSchema,
+  type OrderHistoryResponse,
+} from './http/history-reads.js';
