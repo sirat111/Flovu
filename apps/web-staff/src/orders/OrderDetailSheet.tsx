@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useId, useReducer, useRef } from 'react';
-import type { OrderDetail, OrderDetailAddress } from '@fluvo/schemas';
+import type { OrderDetail } from '@fluvo/schemas';
 import type { OrdersApi } from '../api/orders';
+import { keepFocusInside } from '../focus-trap';
 import {
   ADVANCE_ACTION,
   COMMAND_FAILURE_TEXT,
@@ -11,10 +12,9 @@ import {
   type EndKind,
   type OrderTarget,
 } from './end-actions';
-import { CHANNEL_LABEL, ORDER_TYPE_LABEL, formatCents, formatClock } from './format';
+import { DetailContent, SheetError, type FailureKind } from './detail-content';
+import { CHANNEL_LABEL, formatCents, formatClock } from './format';
 import { needsAcknowledgement } from './needs-ack';
-import { REASON_LABEL } from './reason-labels';
-import { STATUS_LABEL } from './status-labels';
 
 // Detail-Blatt einer Bestellung (Prototyp annahme-uebersicht, Baustein Sheet): modal, mit Überschrift
 // „Bestellung <Nr>", Escape und „Schließen". Lädt das Detail selbst; jeder Fehlerweg hat eine Fläche
@@ -25,8 +25,6 @@ import { STATUS_LABEL } from './status-labels';
 // macht. Quittieren ist ein Tipp ohne Rückfrage (ADR 0010); die Rückfrage und das
 // Grund-Blatt legt die Übersicht als eigene Ebene darüber. Liegt eine Ebene darüber, ist das Blatt
 // inert und Escape gehört der oberen Ebene.
-
-type FailureKind = 'network' | 'timeout' | 'error';
 
 type SheetState =
   | { readonly kind: 'loading' }
@@ -52,22 +50,6 @@ function reducer(_state: SheetState, action: SheetAction): SheetState {
       return { kind: 'ready', order: action.order };
   }
 }
-
-const FAILURE_TEXT: Record<FailureKind, { readonly title: string; readonly detail: string }> = {
-  network: {
-    title: 'Keine Verbindung.',
-    detail:
-      'Die Bestellung ließ sich nicht laden. Sobald wieder Internet da ist, erneut versuchen.',
-  },
-  timeout: {
-    title: 'Das hat zu lange gedauert.',
-    detail: 'Die Bestellung ließ sich nicht laden. Bitte erneut versuchen.',
-  },
-  error: {
-    title: 'Etwas ist schiefgelaufen.',
-    detail: 'Die Bestellung ließ sich nicht laden. Bitte erneut versuchen.',
-  },
-};
 
 // top: oberste Ebene; covered: Rückfrage liegt darüber; hidden: das Grund-Blatt ersetzt es.
 export type SheetLayer = 'top' | 'covered' | 'hidden';
@@ -238,6 +220,8 @@ export function OrderDetailSheet({
         aria-labelledby={titleId}
         hidden={layer === 'hidden'}
         inert={layer !== 'top'}
+        // Liegt eine Ebene darüber, schließt die ihren Fokus selbst ein.
+        onKeyDown={layer === 'top' ? keepFocusInside : undefined}
       >
         <div className="sheet__head">
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>
@@ -427,120 +411,5 @@ function SheetActions({
         </button>
       </div>
     </div>
-  );
-}
-
-// Fehlerfläche im Blatt: beim Erscheinen Fokus auf ihre Überschrift, damit sie angesagt wird und der
-// Fokus nicht mit dem verschwundenen Knopf auf die Seite fällt.
-function SheetError({
-  failure,
-  onRetry,
-}: {
-  readonly failure: FailureKind;
-  readonly onRetry: () => void;
-}) {
-  const titleId = useId();
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
-  const text = FAILURE_TEXT[failure];
-  return (
-    <section className="sheet__state" aria-labelledby={titleId}>
-      <h3 id={titleId} ref={headingRef} tabIndex={-1}>
-        {text.title}
-      </h3>
-      <p>{text.detail}</p>
-      <div className="empty__acts">
-        <button type="button" className="btn btn--primary" onClick={onRetry}>
-          Erneut versuchen
-        </button>
-      </div>
-    </section>
-  );
-}
-
-function formatDetailAddress(address: OrderDetailAddress): string {
-  const place =
-    address.city_district === null
-      ? address.postal_code
-      : `${address.postal_code} ${address.city_district}`;
-  return `${address.street} ${address.house_number}, ${place}`;
-}
-
-function DetailContent({
-  order,
-  timezone,
-}: {
-  readonly order: OrderDetail;
-  readonly timezone: string;
-}) {
-  const facts = [
-    ORDER_TYPE_LABEL[order.order_type],
-    CHANNEL_LABEL[order.channel],
-    `Eingang ${formatClock(order.received_at, timezone)}`,
-  ];
-  if (order.ended_at !== null) facts.push(`Ende ${formatClock(order.ended_at, timezone)}`);
-  if (order.reason_code !== null) facts.push(REASON_LABEL[order.reason_code]);
-  const customer = order.customer;
-  return (
-    <>
-      <p className="st">
-        {STATUS_LABEL[order.status]}
-        <small>{facts.join(' · ')}</small>
-      </p>
-      <ul className="lines" aria-label="Positionen">
-        {order.positions.map((position) => (
-          <li key={position.position_no}>
-            <span>{position.quantity}×</span>
-            <span>
-              {position.item_number !== null ? `${position.item_number} ` : null}
-              {position.item_name}
-              {position.variant_name !== null ? `, ${position.variant_name}` : null}
-              {position.options.length > 0 ? (
-                <small>
-                  {position.options
-                    .map((option) =>
-                      option.surcharge_cents > 0
-                        ? `${option.name} (+${formatCents(option.surcharge_cents)})`
-                        : option.name,
-                    )
-                    .join(', ')}
-                </small>
-              ) : null}
-              {position.note !== null ? (
-                <small className="itemnote">Notiz: {position.note}</small>
-              ) : null}
-            </span>
-            <span>{formatCents(position.line_total_cents)}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="sum">
-        <span>Zwischensumme</span>
-        <span>{formatCents(order.subtotal_cents)}</span>
-        {order.delivery !== null ? (
-          <>
-            <span>Liefergebühr {order.delivery.zone_name}</span>
-            <span>{formatCents(order.delivery.fee_cents)}</span>
-          </>
-        ) : null}
-        <span className="total">Summe</span>
-        <span className="total">{formatCents(order.total_cents)}</span>
-      </div>
-      {customer !== null ? (
-        <div className="who">
-          <p>{customer.contact_name ?? 'ohne Namen'}</p>
-          {customer.contact_phone !== null ? <p>{customer.contact_phone}</p> : null}
-          {customer.address !== null ? (
-            <p>
-              {formatDetailAddress(customer.address)}
-              {customer.address.floor !== null ? ` · ${customer.address.floor}` : null}
-            </p>
-          ) : null}
-          {customer.note !== null ? <p className="ordernote">{customer.note}</p> : null}
-        </div>
-      ) : null}
-    </>
   );
 }

@@ -631,3 +631,236 @@ describe('TodayView: Suche und Listenstand', () => {
     record.stop();
   });
 });
+
+describe('TodayView: Rufnummern-Suche gebremst (429)', () => {
+  const limited = (seconds: number): PhoneSuffixSearchResult => ({
+    status: 'rate_limited',
+    retryAfterSeconds: seconds,
+  });
+
+  it('zeigt einen eigenen Hinweis mit der Wartezeit; die lokalen Treffer bleiben', async () => {
+    vi.useFakeTimers();
+    render(view(dayApi(dayList()), makeSearchApi(() => limited(30)).api));
+    await advance();
+
+    typeQuery('610');
+    await advance(300);
+
+    expect(
+      screen.getByText(/Suche nach Rufnummer kurz gebremst — in 30 Sekunden erneut/),
+    ).toBeDefined();
+    expect(shownNumbers()).toEqual(['6106', '6105', '6104']);
+    expect(screen.queryByText(/Keine Verbindung|schiefgelaufen|zu lange/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+  });
+
+  it('nennt die Wartezeit, die der Server angibt (hier 60 Sekunden)', async () => {
+    vi.useFakeTimers();
+    render(view(dayApi(dayList()), makeSearchApi(() => limited(60)).api));
+    await advance();
+
+    typeQuery('610');
+    await advance(300);
+
+    expect(screen.getByText(/in 60 Sekunden erneut/)).toBeDefined();
+  });
+
+  it('sagt den Hinweis in der Live-Region an, ohne den Begriff', async () => {
+    vi.useFakeTimers();
+    render(view(dayApi(dayList()), makeSearchApi(() => limited(30)).api));
+    await advance();
+
+    typeQuery('610');
+    await advance(300);
+    await advance(400);
+
+    const spoken = liveRegion().textContent ?? '';
+    expect(spoken.startsWith('3 Bestellungen')).toBe(true);
+    expect(spoken).toContain('Suche nach Rufnummer kurz gebremst');
+    expect(spoken).toContain('30 Sekunden');
+    expect(spoken).not.toContain('610');
+  });
+
+  it('sagt ohne lokale Treffer, dass die Rufnummer nicht durchsucht wurde', async () => {
+    vi.useFakeTimers();
+    render(view(dayApi(dayList()), makeSearchApi(() => limited(30)).api));
+    await advance();
+
+    typeQuery('777');
+    await advance(300);
+
+    expect(screen.getByText(/Suche nach Rufnummer kurz gebremst/)).toBeDefined();
+    expect(
+      screen.getByText(
+        'Keine Bestellung zu „777“ in Nummer, Name, Straße — Rufnummer konnte nicht durchsucht werden.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('fragt innerhalb der Wartezeit nicht erneut, auch nicht bei neuer Eingabe', async () => {
+    vi.useFakeTimers();
+    const search = makeSearchApi(() => limited(30));
+    render(view(dayApi(dayList()), search.api));
+    await advance();
+
+    typeQuery('610');
+    await advance(300);
+    expect(search.calls).toEqual(['610']);
+
+    typeQuery('6106');
+    await advance(300);
+    typeQuery('61066');
+    await advance(10_000);
+
+    expect(search.calls).toEqual(['610']);
+    expect(screen.getByText(/Suche nach Rufnummer kurz gebremst/)).toBeDefined();
+    expect(shownNumbers()).toEqual([]);
+  });
+
+  it('fragt nach Ablauf der Wartezeit bei neuer Eingabe wieder und nimmt den Hinweis zurück', async () => {
+    vi.useFakeTimers();
+    let answer: PhoneSuffixSearchResult = limited(30);
+    const search = makeSearchApi(() => answer);
+    render(view(dayApi(dayList()), search.api));
+    await advance();
+
+    typeQuery('610');
+    await advance(300);
+    expect(screen.getByText(/Suche nach Rufnummer kurz gebremst/)).toBeDefined();
+
+    await advance(30_000);
+    answer = hits([O6106.id]);
+    typeQuery('6106');
+    await advance(300);
+
+    expect(search.calls).toEqual(['610', '6106']);
+    expect(screen.queryByText(/Suche nach Rufnummer kurz gebremst/)).toBeNull();
+    expect(shownNumbers()).toEqual(['6106']);
+  });
+
+  it('nimmt den Hinweis zurück, sobald die Suche geleert ist', async () => {
+    vi.useFakeTimers();
+    render(view(dayApi(dayList()), makeSearchApi(() => limited(30)).api));
+    await advance();
+    typeQuery('610');
+    await advance(300);
+    expect(screen.getByText(/Suche nach Rufnummer kurz gebremst/)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Suche leeren' }));
+    await advance();
+
+    expect(screen.queryByText(/Suche nach Rufnummer kurz gebremst/)).toBeNull();
+  });
+
+  it('meldet die Bremse nicht als abgelaufene Sitzung', async () => {
+    vi.useFakeTimers();
+    const onSessionExpired = vi.fn();
+    render(view(dayApi(dayList()), makeSearchApi(() => limited(30)).api, onSessionExpired));
+    await advance();
+
+    typeQuery('610');
+    await advance(300);
+
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+});
+
+describe('TodayView: Ablauf der Bremse', () => {
+  it('fragt nach Ablauf der Wartezeit ohne neue Eingabe genau einmal erneut und nimmt den Hinweis zurück', async () => {
+    vi.useFakeTimers();
+    let answer: PhoneSuffixSearchResult = { status: 'rate_limited', retryAfterSeconds: 30 };
+    const search = makeSearchApi(() => answer);
+    render(view(dayApi(dayList()), search.api));
+    await advance();
+
+    typeQuery('777');
+    await advance(300);
+    expect(screen.getByText(/Suche nach Rufnummer kurz gebremst/)).toBeDefined();
+
+    answer = hits([O6104.id]);
+    await advance(30_000);
+    await advance(300);
+
+    expect(search.calls).toEqual(['777', '777']);
+    expect(screen.queryByText(/Suche nach Rufnummer kurz gebremst/)).toBeNull();
+    expect(shownNumbers()).toEqual(['6104']);
+    await advance(60_000);
+    expect(search.calls).toEqual(['777', '777']);
+  });
+
+  it('bremst auch, wenn das 429 erst nach einer neuen Eingabe eintrifft', async () => {
+    vi.useFakeTimers();
+    const first = deferred<PhoneSuffixSearchResult>();
+    let call = 0;
+    const search = makeSearchApi(() => {
+      call += 1;
+      return call === 1 ? first.promise : hits([]);
+    });
+    render(view(dayApi(dayList()), search.api));
+    await advance();
+
+    typeQuery('777');
+    await advance(300);
+    typeQuery('7778');
+    await act(async () => {
+      first.resolve({ status: 'rate_limited', retryAfterSeconds: 30 });
+      await first.promise;
+    });
+    await advance(10_000);
+
+    expect(search.calls).toEqual(['777']);
+    expect(screen.getByText(/Suche nach Rufnummer kurz gebremst/)).toBeDefined();
+
+    await advance(20_000);
+    await advance(300);
+    expect(search.calls).toEqual(['777', '7778']);
+  });
+});
+
+describe('TodayView: Bremse und Abbau', () => {
+  it('startet nach dem Abbau keinen Timer, wenn ein 429 noch eintrifft', async () => {
+    vi.useFakeTimers();
+    const pending = deferred<PhoneSuffixSearchResult>();
+    const { unmount } = render(view(dayApi(dayList()), makeSearchApi(() => pending.promise).api));
+    await advance();
+    typeQuery('777');
+    await advance(300);
+
+    unmount();
+    await act(async () => {
+      pending.resolve({ status: 'rate_limited', retryAfterSeconds: 30 });
+      await pending.promise;
+    });
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('fragt nach Ablauf der Bremse nicht erneut, wenn der aktuelle Begriff schon beantwortet ist', async () => {
+    vi.useFakeTimers();
+    const first = deferred<PhoneSuffixSearchResult>();
+    let call = 0;
+    const search = makeSearchApi(() => {
+      call += 1;
+      return call === 1 ? first.promise : hits([O6104.id]);
+    });
+    render(view(dayApi(dayList()), search.api));
+    await advance();
+
+    typeQuery('777');
+    await advance(300);
+    // Die erste Anfrage hängt; die zweite fragt, bevor die Bremse bekannt ist, und wird beantwortet.
+    typeQuery('7778');
+    await advance(300);
+    expect(shownNumbers()).toEqual(['6104']);
+    await act(async () => {
+      first.resolve({ status: 'rate_limited', retryAfterSeconds: 30 });
+      await first.promise;
+    });
+
+    await advance(30_000);
+    await advance(1000);
+
+    expect(search.calls).toEqual(['777', '7778']);
+    expect(shownNumbers()).toEqual(['6104']);
+  });
+});

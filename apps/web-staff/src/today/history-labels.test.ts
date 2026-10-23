@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CancelReasonSchema,
+  EndedUnpaidReasonSchema,
+  HistoryActorKindSchema,
+  OrderHistoryEntrySchema,
+  OrderHistoryEventTypeSchema,
+  type OrderHistoryEntry,
+  type OrderHistoryEventType,
+} from '@fluvo/schemas';
+import { REASON_LABEL } from '../orders/reason-labels';
+import { ENDED_WITHOUT_HANDOVER_LABEL } from '../orders/status-labels';
+import { HISTORY_ACTOR_LABEL, historyEntryText, historyLine } from './history-labels';
+
+// Verlauf als Text (Seite „Heute“, Detailblatt): jede Art des Verlaufs hat einen deutschen Satz, nie
+// den Code; der Akteur erscheint nur als Art (KI, Mitarbeiter, Gerät, System), nie als Person (Q10);
+// die Uhrzeit in der Zeitzone des Restaurants, nicht des Geräts. Die Funktion ist rein und über die
+// Union erschöpfend: eine neue Art im Schema muss hier einen Text bekommen. Erfundene Testdaten.
+
+const AT = '2026-10-06T15:55:00.000Z'; // 17:55 Europe/Berlin, 16:55 Europe/London
+
+function entry(input: unknown): OrderHistoryEntry {
+  // Die Testdaten müssen die Form haben, die der Server schicken darf.
+  return OrderHistoryEntrySchema.parse(input);
+}
+
+// Ein Beispiel je Art. `Record` über die Art-Union: fehlt eine Art, meldet es der Typprüfer; der Test
+// unten prüft es zusätzlich gegen die Zod-Liste.
+const SAMPLE: Readonly<Record<OrderHistoryEventType, OrderHistoryEntry>> = {
+  'order.created': entry({
+    type: 'order.created',
+    occurred_at: AT,
+    actor_kind: 'voice',
+    reason_code: null,
+    channel: 'voice',
+  }),
+  'order.acknowledged': entry({
+    type: 'order.acknowledged',
+    occurred_at: AT,
+    actor_kind: 'staff',
+    reason_code: null,
+  }),
+  'order.amended': entry({
+    type: 'order.amended',
+    occurred_at: AT,
+    actor_kind: 'staff',
+    reason_code: null,
+    revision: 2,
+  }),
+  'order.delivered': entry({
+    type: 'order.delivered',
+    occurred_at: AT,
+    actor_kind: 'device',
+    reason_code: null,
+  }),
+  'order.handed_over': entry({
+    type: 'order.handed_over',
+    occurred_at: AT,
+    actor_kind: 'staff',
+    reason_code: null,
+  }),
+  'order.ended_unpaid': entry({
+    type: 'order.ended_unpaid',
+    occurred_at: AT,
+    actor_kind: 'staff',
+    reason_code: 'nicht_abgeholt',
+  }),
+  'order.cancelled': entry({
+    type: 'order.cancelled',
+    occurred_at: AT,
+    actor_kind: 'staff',
+    reason_code: 'kunde_abgesagt',
+  }),
+};
+
+// Erschöpfung zur Übersetzungszeit: jede Variante der Union ist hier genannt.
+function assertHandled(type: OrderHistoryEventType): string {
+  switch (type) {
+    case 'order.created':
+    case 'order.acknowledged':
+    case 'order.amended':
+    case 'order.delivered':
+    case 'order.handed_over':
+    case 'order.ended_unpaid':
+    case 'order.cancelled':
+      return type;
+    default:
+      return type satisfies never;
+  }
+}
+
+describe('historyEntryText: Erschöpfung', () => {
+  it('hat für jede Art des Verlaufs ein Beispiel und einen Text', () => {
+    for (const type of OrderHistoryEventTypeSchema.options) {
+      expect(assertHandled(type)).toBe(type);
+      const sample = SAMPLE[type];
+      expect(sample.type, type).toBe(type);
+      const text = historyEntryText(sample);
+      expect(text.trim(), type).not.toBe('');
+      expect(text, type).not.toContain('order.');
+      expect(text, type).not.toContain('_');
+    }
+  });
+
+  it('gibt jeder Art einen anderen Text', () => {
+    const texts = OrderHistoryEventTypeSchema.options.map((type) => historyEntryText(SAMPLE[type]));
+    expect(new Set(texts).size).toBe(texts.length);
+  });
+});
+
+describe('historyEntryText: Wortlaut', () => {
+  it('nennt eine Anlage über die KI „Angelegt über die KI“', () => {
+    expect(historyEntryText(SAMPLE['order.created'])).toBe('Angelegt über die KI');
+  });
+
+  it('nennt eine Anlage von Hand „Angelegt von Hand“', () => {
+    const manual = entry({
+      type: 'order.created',
+      occurred_at: AT,
+      actor_kind: 'staff',
+      reason_code: null,
+      channel: 'manual',
+    });
+    expect(historyEntryText(manual)).toBe('Angelegt von Hand');
+  });
+
+  it('nennt eine Anlage ohne bekannten Kanal nur „Angelegt“, statt einen zu raten', () => {
+    const unknown = entry({
+      type: 'order.created',
+      occurred_at: AT,
+      actor_kind: 'system',
+      reason_code: null,
+    });
+    expect(historyEntryText(unknown)).toBe('Angelegt');
+  });
+
+  it('nennt Quittieren, Liefern und Übergeben als Wort', () => {
+    expect(historyEntryText(SAMPLE['order.acknowledged'])).toBe('Quittiert');
+    expect(historyEntryText(SAMPLE['order.delivered'])).toBe('Geliefert');
+    expect(historyEntryText(SAMPLE['order.handed_over'])).toBe('Übergeben');
+  });
+
+  it('nennt bei einer Änderung die Fassung', () => {
+    expect(historyEntryText(SAMPLE['order.amended'])).toBe('Geändert (Fassung 2)');
+    const third = entry({
+      type: 'order.amended',
+      occurred_at: AT,
+      actor_kind: 'staff',
+      reason_code: null,
+      revision: 3,
+    });
+    expect(historyEntryText(third)).toBe('Geändert (Fassung 3)');
+  });
+
+  it('nennt ein Storno mit dem Grund als Text, nie mit dem Code', () => {
+    expect(historyEntryText(SAMPLE['order.cancelled'])).toBe('Storniert · Kunde hat abgesagt');
+  });
+
+  it('hat für jeden Storno-Grund den Text aus den Grundlisten', () => {
+    for (const reason of CancelReasonSchema.options) {
+      const cancelled = entry({
+        type: 'order.cancelled',
+        occurred_at: AT,
+        actor_kind: 'staff',
+        reason_code: reason,
+      });
+      expect(historyEntryText(cancelled), reason).toBe(`Storniert · ${REASON_LABEL[reason]}`);
+    }
+  });
+
+  it('nennt ein Ende ohne Übergabe mit dem Grund als Wort', () => {
+    expect(historyEntryText(SAMPLE['order.ended_unpaid'])).toBe('Nicht abgeholt');
+    for (const reason of EndedUnpaidReasonSchema.options) {
+      if (reason === 'sonstiges') continue;
+      const unpaid = entry({
+        type: 'order.ended_unpaid',
+        occurred_at: AT,
+        actor_kind: 'staff',
+        reason_code: reason,
+      });
+      expect(historyEntryText(unpaid), reason).toBe(REASON_LABEL[reason]);
+    }
+  });
+
+  it('nennt ein Ende ohne Übergabe mit Grund „Sonstiges“ wie die Zeile „Beendet ohne Übergabe“', () => {
+    const other = entry({
+      type: 'order.ended_unpaid',
+      occurred_at: AT,
+      actor_kind: 'staff',
+      reason_code: 'sonstiges',
+    });
+    expect(historyEntryText(other)).toBe(ENDED_WITHOUT_HANDOVER_LABEL);
+  });
+});
+
+describe('HISTORY_ACTOR_LABEL', () => {
+  it('nennt jede Akteur-Art als Wort, nie eine Person', () => {
+    expect(HISTORY_ACTOR_LABEL).toEqual({
+      voice: 'KI',
+      staff: 'Mitarbeiter',
+      device: 'Gerät',
+      system: 'System',
+    });
+  });
+
+  it('deckt jede Akteur-Art des Schemas ab', () => {
+    for (const kind of HistoryActorKindSchema.options) {
+      expect(HISTORY_ACTOR_LABEL[kind], kind).toBeTruthy();
+    }
+    expect(Object.keys(HISTORY_ACTOR_LABEL).sort()).toEqual(
+      [...HistoryActorKindSchema.options].sort(),
+    );
+  });
+});
+
+describe('historyLine', () => {
+  it('liefert Uhrzeit in der Zeitzone des Restaurants, Text und Akteur-Art', () => {
+    expect(historyLine(SAMPLE['order.cancelled'], 'Europe/Berlin')).toEqual({
+      time: '17:55',
+      text: 'Storniert · Kunde hat abgesagt',
+      actor: 'Mitarbeiter',
+    });
+  });
+
+  it('rechnet die Uhrzeit in der übergebenen Zeitzone, nicht in der des Geräts', () => {
+    expect(historyLine(SAMPLE['order.cancelled'], 'Europe/London').time).toBe('16:55');
+  });
+
+  it('nennt den Akteur jeder Art', () => {
+    expect(historyLine(SAMPLE['order.created'], 'Europe/Berlin').actor).toBe('KI');
+    expect(historyLine(SAMPLE['order.delivered'], 'Europe/Berlin').actor).toBe('Gerät');
+    const bySystem = entry({
+      type: 'order.created',
+      occurred_at: AT,
+      actor_kind: 'system',
+      reason_code: null,
+    });
+    expect(historyLine(bySystem, 'Europe/Berlin').actor).toBe('System');
+  });
+});

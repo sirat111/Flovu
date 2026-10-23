@@ -532,8 +532,8 @@ html {
   font-weight: var(--weight-bold);
   box-shadow: inset 0 0 0 2px var(--color-ink);
 }
-/* Liste als Tabelle: Linien nur hier, wie im Markenbuch erlaubt. Zeilen sind (noch) nicht antippbar,
-   deshalb ohne Hover und ohne Zeiger. */
+/* Liste als Tabelle: Linien nur hier, wie im Markenbuch erlaubt. Hover und Zeiger nur für Zeilen, die
+   das Detailblatt öffnen (siehe unten). */
 .daylist {
   width: 100%;
   border-collapse: collapse;
@@ -603,6 +603,52 @@ html {
 }
 .st--cancelled {
   color: var(--color-error);
+}
+/* Inhalt unter dem Kopf als eigene Spalte, damit ein offenes Blatt ihn als Ganzes inert machen kann. */
+.day__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-content: start;
+}
+/* Zeile öffnet das Detailblatt: die Nummer ist der Knopf (Tastatur, Vorleser), die Zeile die größere
+   Tippfläche (Prototyp .day__open). */
+.daylist tbody tr[data-order-id] {
+  cursor: pointer;
+}
+.daylist tbody tr[data-order-id]:hover {
+  background: var(--color-surface-2);
+}
+.day__open {
+  min-height: var(--target-min);
+  min-width: var(--target-min);
+  padding: 0 var(--space-3);
+  background: transparent;
+}
+/* Verlauf im Detailblatt (Prototyp .history): Uhrzeit · Text · Akteur-Art. */
+.sheet__history {
+  display: grid;
+  gap: var(--space-2);
+}
+.history {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+.history li {
+  display: grid;
+  grid-template-columns: 6ch minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+.history time {
+  color: var(--color-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.history__actor {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
 }
 .day__none {
   padding: var(--space-6) var(--space-5);
@@ -679,5 +725,15 @@ html {
   /* Der Feldrand ist eine Farbe des Bausteins; im Kontrastdesign trägt ihn die Systemfarbe. */
   .day__search .search__input {
     border-color: currentcolor;
+  }
+}
+
+/* Schmal: die Akteur-Art des Verlaufs unter den Text statt daneben. */
+@media (max-width: 640px) {
+  .history li {
+    grid-template-columns: 6ch minmax(0, 1fr);
+  }
+  .history__actor {
+    grid-column: 2;
   }
 }

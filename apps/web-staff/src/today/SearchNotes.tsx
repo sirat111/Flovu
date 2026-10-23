@@ -36,6 +36,7 @@ export function SearchNotes({
   readonly hasHits: boolean;
 }) {
   const offline = status.kind === 'offline' ? status.failure : null;
+  const waitSeconds = status.kind === 'rate_limited' ? status.retryAfterSeconds : null;
   // Erst wenn die Anfrage unterwegs ist (nach dem Entprellen), damit der Hinweis beim Tippen nicht
   // flackert.
   const stillSearching = status.kind === 'searching' && status.sent && hasHits;
@@ -44,6 +45,7 @@ export function SearchNotes({
     unknownServerHits === 0 &&
     !truncated &&
     offline === null &&
+    waitSeconds === null &&
     !stillSearching
   ) {
     return null;
@@ -54,6 +56,12 @@ export function SearchNotes({
       {offline !== null ? (
         <Note
           title={`Rufnummer nicht durchsucht — ${failureTitle(offline)}`}
+          detail="Nummer, Name und Straße sind durchsucht."
+        />
+      ) : null}
+      {waitSeconds !== null ? (
+        <Note
+          title={`Suche nach Rufnummer kurz gebremst — in ${waitSeconds} Sekunden erneut`}
           detail="Nummer, Name und Straße sind durchsucht."
         />
       ) : null}

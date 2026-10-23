@@ -37,7 +37,12 @@ describe('Regel „muss quittiert werden" an einer Stelle', () => {
   it('außer der Regel-Datei liest kein Quelltext das Merkmal acknowledged selbst', () => {
     const offenders = files
       .filter((path) => rel(path) !== RULE_FILE)
-      .filter((path) => /\.acknowledged\b/.test(readFileSync(path, 'utf8')))
+      // Zugriff auf das Merkmal (`.acknowledged`, `['acknowledged']`), nicht die Ereignisart
+      // 'order.acknowledged' in einem String.
+      .filter((path) => {
+        const text = readFileSync(path, 'utf8');
+        return /\.acknowledged\b(?!['"`])/.test(text) || /\[['"]acknowledged['"]\]/.test(text);
+      })
       .map(rel);
     expect(offenders).toEqual([]);
   });

@@ -12,6 +12,7 @@ import {
   createOrdersApi,
   type DayOrdersApi,
   type DaySearchApi,
+  type OrderHistoryApi,
   type OrdersApi,
 } from './api/orders';
 import { Brand, NoteIcon, UserIcon } from './icons';
@@ -323,6 +324,7 @@ export interface AppProps {
   readonly ordersApi?: OrdersApi;
   readonly dayOrdersApi?: DayOrdersApi;
   readonly daySearchApi?: DaySearchApi;
+  readonly orderHistoryApi?: OrderHistoryApi;
 }
 
 const defaultApi = createAuthApi();
@@ -333,6 +335,7 @@ export function App({
   ordersApi = defaultOrdersApi,
   dayOrdersApi = defaultOrdersApi,
   daySearchApi = defaultOrdersApi,
+  orderHistoryApi = defaultOrdersApi,
 }: AppProps) {
   const [state, dispatch] = useReducer(reducer, { screen: 'loading' });
   const bootedRef = useRef(false);
@@ -642,6 +645,9 @@ export function App({
         target = enteringRef.current;
         break;
       case 'shell':
+        // Öffnet die Hülle mit einem Blatt (Neuladen auf `?order=`), hat dessen Überschrift den Fokus
+        // schon; die Hauptüberschrift darf ihn ihr nicht nehmen.
+        if (document.activeElement?.closest('[role="dialog"]')) break;
         target = shellHeadingRef.current;
         break;
       case 'signin':
@@ -865,6 +871,7 @@ export function App({
         ordersApi={ordersApi}
         dayOrdersApi={dayOrdersApi}
         daySearchApi={daySearchApi}
+        orderHistoryApi={orderHistoryApi}
         onSessionExpired={sessionExpired}
         headingRef={shellHeadingRef}
       />
