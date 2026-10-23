@@ -1,6 +1,6 @@
 # Konzept fluvo — Artefakt-Landkarte
 
-Stand: 2026-10-20 · Gepflegt von **Jarvis** und `requirements-engineer` · Aufbau angelehnt an Sirats Advansure-Konzept, erweitert um das, was fluvo zusätzlich braucht (Zustandsmodell, Gesprächsdesign, Datenklassen, Ausfälle).
+Stand: 2026-10-23 · Gepflegt von **Jarvis** und `requirements-engineer` · Aufbau angelehnt an Sirats Advansure-Konzept, erweitert um das, was fluvo zusätzlich braucht (Zustandsmodell, Gesprächsdesign, Datenklassen, Ausfälle).
 
 **Zweck:** Hier steht, *was* gebaut wird — so genau, dass man danach bauen und testen kann. Konzipiert wird zuerst nur der **Piloten-Durchstich**: Anruf → Bestellung → Bon (plus Übergabe am Tresen; fluvo kassiert nicht, ADR [0033](../decisions/0033-fluvo-kassiert-vorerst-nicht.md)). Seit 2026-09-23 (ADR [0014](../decisions/0014-vorgehen-durchstich-spur.md)) entstehen die Artefakte **fallweise nebenbei zum Code** statt K1–K11 vollständig vorab: Architekturbild, K5-Ausschnitt und K3 stehen vor dem ersten Kern-Code, K2/K8/K9/K10/K11 bleiben dünn und wachsen mit dem Code. Der **Fahrer-Teil** kommt nach dem ersten Piloten als eigene App (ADR 0008, 2026-09-21); Küche, Website und Abrechnung folgen, wenn sie dran sind.
 
@@ -20,11 +20,11 @@ Die Nummern K0–K11 geben die Gliederung, **nicht** die Arbeitsreihenfolge: Sei
 | K3 | Zustandsmodell der Bestellung mit Übergangstabelle | [modelle/zustand-bestellung.md](modelle/zustand-bestellung.md) | **abgenommen (2026-10-06, Sirat)** — Vorbehalte Q3 (fiskalisch) und FA-01 9b („Rückruf nötig"); im Code: Übergangstabelle `order-transitions` | AP-005 | — (neu) |
 | K4 | Gesprächsdesign der KI: Fluss, Function Calls, Eskalation, Verbote, Testanrufe | `gespraech/` (entsteht mit K4) | leer | AP-006 | — (neu) |
 | K5 | Datenmodell (ER) + Datenwörterbuch mit DSGVO/GoBD-Klasse | [modelle/er-durchstich.md](modelle/er-durchstich.md), [vertraege/datenwoerterbuch.md](vertraege/datenwoerterbuch.md) | **abgenommen (2026-10-06, Sirat)** — Vorbehalte S1 (brutto + `tax_cents`), Q2, A1–A6 (Löschfristen), A4 (Gesundheitsdaten im Notizfeld). Für gebaute Tabellen sind Migrationen und `packages/schemas` maßgeblich; Kassen-Fakten liegen in `order_collections` (Migration 0007), nicht an `orders` | AP-007 | — (neu) |
-| K6 | Verträge: Kern-Befehle, Ereignis-Katalog, API, Webhooks | [vertraege/](vertraege/) | leer | AP-008 | 2.4 (verbindlicher) |
+| K6 | Verträge: Kern-Befehle, Ereignis-Katalog, API, Webhooks | [vertraege/](vertraege/) | dünn — wächst mit dem Code: maßgeblich sind die Zod-Schemas in `packages/schemas` (u. a. `http/`); was die Lesewege der Annahme herausgeben, steht knapp im [Datenwörterbuch](vertraege/datenwoerterbuch.md) (Stand 2026-10-23, AP-072) | AP-008 | 2.4 (verbindlicher) |
 | K7 | Technische Anwendungsfälle (TU-xx) mit Testszenarien | [anwendungsfaelle/](anwendungsfaelle/) | leer | AP-009 | 2.4 + 2.7.2 |
 | K8 | Nicht-funktionale Anforderungen mit Zahlen | [vertraege/nfa.md](vertraege/) | leer | AP-010 | — (neu) |
 | K9 | Kontext- und Datenfluss, Ausfall-Tabelle, Rollen und Rechte | [modelle/](modelle/), [vertraege/](vertraege/) | leer | AP-011 | 2.5 |
-| K10 | Oberflächen: Wireframes Annahme · Fahrer · Admin, Bon-Layout | [oberflaechen/](oberflaechen/) | Design-System „Fokus" gewählt (ADR 0032); Prototyp aller Oberflächen in Arbeit ([AP-038](../arbeitspakete/AP-038-prototyp-oberflaechen.md)); Tokens in `oberflaechen/design-system/tokens.css` | AP-037 | — (neu) |
+| K10 | Oberflächen: Wireframes Annahme · Fahrer · Admin, Bon-Layout | [oberflaechen/](oberflaechen/) | Design-System „Fokus" gewählt (ADR 0032); Prototyp aller Oberflächen in Arbeit ([AP-038](../arbeitspakete/AP-038-prototyp-oberflaechen.md)); Tokens in `oberflaechen/design-system/tokens.css`; wächst mit dem Code — gebaut in `apps/web-staff`: Anmelden, Übersicht, Heute (Stand 2026-10-23) | AP-037 | — (neu) |
 | K11 | Pilot-Erfolgskriterien und MVP-Schnitt | [pilot.md](.) | leer | AP-013 | 1.3 + 3.2 |
 
 Bereits vorhanden und **nicht** neu zu schreiben: Problem, Lösung, Zielgruppe, feste Entscheidungen, Tech-Stack → [../briefing.md](../briefing.md). Das Architekturbild fasst K0 als Durchstich-Entwurf aus Briefing §4/§5 zusammen. Offene Entscheidungen → [../open-questions.md](../open-questions.md).

@@ -2,7 +2,7 @@
 
 Diese Seite erklärt, wie du fluvo auf deinem Rechner zum Laufen bringst, die Tests startest und vor „fertig" alles prüfst. Sie ist für dich geschrieben, nicht für einen Profi-Entwickler. Jeder Fachbegriff bekommt beim ersten Mal einen kurzen Halbsatz Erklärung.
 
-Stand: 2026-10-14. Grundlage sind AP-014 (das Gerüst des Projekts) und die darauf folgenden Kern-Scheiben bis AP-027 (Inhaber-Zugang); die Prüfkette und das eine Vorführ-Skript `pnpm demo` wurden mit AP-029 vereinheitlicht.
+Stand: 2026-10-23. Grundlage sind AP-014 (das Gerüst des Projekts) und die darauf folgenden Kern-Scheiben bis AP-027 (Inhaber-Zugang); die Prüfkette und das eine Vorführ-Skript `pnpm demo` wurden mit AP-029 vereinheitlicht; Ende-zu-Ende-Tests, Testdaten und Vorführung der Annahme-App sind bis AP-072 (Seite „Heute“) nachgezogen.
 
 ---
 
@@ -104,13 +104,27 @@ pnpm format:check
 pnpm lint
 ```
 
-**Die ganze Kette auf einmal** — `pnpm check` führt nacheinander alles aus: Typprüfung, Lint, Modulgrenze, Format-Prüfung, Unit-Tests und DB-Tests (dafür muss die Datenbank laufen, siehe Abschnitt 4):
+**Prozess-Spuren** — `pnpm check:traces` sucht in Code und Tests (`apps`, `packages`, `tools/osm-streets`) nach Spuren der Arbeitsweise, die dort nicht hingehören: AP-Nummern, Prüfrunden, Phasen, Namen, Prüfer-Agenten — und seit AP-072 auch die Fragenummern eines Arbeitspakets (`F1`, `F12`). Erlaubt bleiben Verweise auf ADR, Qn, FA-/TU-Nummern (`FA-12` hat den Bindestrich) und Migrationen. Geprüft werden nur Dateien mit den Endungen `.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`, `.sql` (siehe `tools/process-traces/process-traces.mjs`).
+
+```bash
+pnpm check:traces
+```
+
+**Die ganze Kette auf einmal** — `pnpm check` führt nacheinander alles aus: Typprüfung, Lint, Prozess-Spuren, Modulgrenze, Format-Prüfung, Unit-Tests und DB-Tests (dafür muss die Datenbank laufen, siehe Abschnitt 4):
 
 ```bash
 pnpm check
 ```
 
 > Genau dieses `pnpm check` läuft auch in der **GitHub-CI** (`.github/workflows/ci.yml`) — bei jedem Push auf `main` und bei jedem Pull Request, gegen ein echtes PostgreSQL mit denselben Rollen wie lokal. So fällt dasselbe rot auf wie auf deinem Rechner.
+
+**Ende-zu-Ende-Tests** — Playwright (ein Werkzeug, das einen echten Browser fernsteuert) klickt die Annahme-App gegen den echten Server durch, mit axe-Prüfung der Barrierefreiheit in hell und dunkel. Stand 2026-10-23: **74 Fälle**, davon 29 für die Seite „Heute“ (`e2e/heute.spec.ts`). Läuft nicht in `pnpm check`, sondern getrennt; die Testdaten legt der Lauf selbst per `pnpm seed` an:
+
+```bash
+pnpm test:e2e
+```
+
+> E2E-Tests, `pnpm demo`, `pnpm seed` und `pnpm test:db` teilen sich **dieselbe** lokale Datenbank — nie gleichzeitig laufen lassen.
 
 Reihenfolge in der Praxis: erst `pnpm format` (schreibt die Form), dann `pnpm check` (prüft alles in einem Durchlauf, DB muss laufen). Wenn etwas rot ist, erst das reparieren — nichts wird passend gemacht, damit es grün wird (siehe `.claude/rules/testing.md` und der Arbeitsablauf in `CLAUDE.md`).
 
@@ -203,11 +217,13 @@ pnpm demo
 
 **Voraussetzung:** Docker läuft und die Datenbank ist gestartet (`pnpm db:up`), und die `.env` ist angelegt (Abschnitt 2) — das Skript liest die Datenbank-Zugangsdaten von dort.
 
-Das Skript (`apps/api/demo/demo.ts`) führt in 21 Abschnitten durch den ganzen Weg (Stand 2026-10-21; die Abschnitte 19–21 zeigen Artikelnummer und Positionsnotiz, die Lesewege der Übersicht und das Quittieren): Der Betreiber stellt die Inhaber-Einladung aus; der Inhaber löst den Link ein (Handy wird registriert, Code gesetzt) und ein zweites Einlösen wird abgelehnt; der Inhaber meldet sich an, legt einen Mitarbeiter mit PIN an, registriert ein Annahme-Tablet; ein falscher PIN sperrt die Person nach fünf Fehlversuchen; der Mitarbeiter meldet sich am Tablet an, eröffnet eine Schicht, legt eine Bestellung an und kassiert; Storno aus dem Endzustand darf nur der Inhaber; ein Zugriff auf das fremde Restaurant endet mit 404; der Inhaber widerruft das Tablet; am Ende das Abmelden. Es prüft jeden Schritt selbst (Abweichung → Abbruch mit Exit-Code 1), die Uhr wird hereingereicht (keine echte Wartezeit), und in der Ausgabe stehen nur gekürzte IDs, nie ein PIN, ein Link oder ein vollständiges Token — alle Daten sind erfunden.
+Das Skript (`apps/api/demo/demo.ts`) führt in 23 Abschnitten durch den ganzen Weg (Stand 2026-10-23; die Abschnitte 19–21 zeigen Artikelnummer und Positionsnotiz, die Lesewege der Übersicht und das Quittieren; Abschnitt 22 die Tagesliste der Seite „Heute“ in jedem Zustand und die Suche nach dem Rufnummern-Ende — ein fremdes Restaurant mit gleicher Endung erscheint nie; Abschnitt 23 den Verlauf einer stornierten Bestellung mit Akteur nur als Art und die Bremse der Suche nach 30 Anfragen je Gerät und Minute; beide stehen in eigenen Dateien `demo-day.ts`, `demo-history.ts` mit gemeinsamen Helfern in `demo-fixtures.ts`): Der Betreiber stellt die Inhaber-Einladung aus; der Inhaber löst den Link ein (Handy wird registriert, Code gesetzt) und ein zweites Einlösen wird abgelehnt; der Inhaber meldet sich an, legt einen Mitarbeiter mit PIN an, registriert ein Annahme-Tablet; ein falscher PIN sperrt die Person nach fünf Fehlversuchen; der Mitarbeiter meldet sich am Tablet an, eröffnet eine Schicht, legt eine Bestellung an und kassiert; Storno aus dem Endzustand darf nur der Inhaber; ein Zugriff auf das fremde Restaurant endet mit 404; der Inhaber widerruft das Tablet; am Ende das Abmelden. Es prüft jeden Schritt selbst (Abweichung → Abbruch mit Exit-Code 1), die Uhr wird hereingereicht (keine echte Wartezeit), und in der Ausgabe stehen nur gekürzte IDs, nie ein PIN, ein Link oder ein vollständiges Token — alle Daten sind erfunden.
 
 > **Wichtig:** `pnpm demo` **setzt die lokale Test-Datenbank zu Beginn zurück** (`resetDatabase`, wie die DB-Tests). Lass es deshalb **nicht parallel** zu `pnpm test:db` laufen — beide würden sich gegenseitig die Daten unter den Füßen wegziehen. Dank des Rücksetzens lässt sich die Vorführung beliebig oft hintereinander starten. Es greift derselbe Lösch-Schutz wie bei den Tests (nur lokale Datenbank, siehe Abschnitt 6).
 
-**Vorführung der Annahme-App im Browser (Stand 2026-10-21):** `pnpm seed` legt erfundene Testdaten an — **Hand-Bestellungen direkt quittiert** (wie die manuelle Route), **zwei KI-Bestellungen unquittiert** (Akteur `voice`), damit Jetzt-Leiste und Spalte „Quittieren" etwas zeigen. Quittieren verändert die Daten; für eine zweite Vorführung oder einen Ende-zu-Ende-Lauf mit Änderungen deshalb neu seeden. **Vor jeder Vorführung den Service-Worker-Cache des Browsers leeren** (oder hart neu laden), sonst liefert der Service Worker unter Umständen noch die alte App-Fassung aus (Q63 in `docs/open-questions.md`).
+**Vorführung der Annahme-App im Browser (Stand 2026-10-23):** `pnpm seed` legt erfundene Testdaten an — **Hand-Bestellungen direkt quittiert** (wie die manuelle Route), **zwei KI-Bestellungen unquittiert** (Akteur `voice`), damit Jetzt-Leiste und Spalte „Quittieren" etwas zeigen, dazu Bestellungen in jedem Endzustand (Storno mit Grund, „nicht abgeholt“) für die Seite „Heute“. Nur `pnpm seed` legt zusätzlich eine **am Vortag angenommene, heute übergebene** Bestellung an (Option `earlierDayOrder` in `apps/api/seed/run-seed.ts`, gesetzt in `seed.ts`); der Seed-Test (`apps/api/test/seed.db.test.ts`) prüft die Grundform ganz auf dem heutigen Geschäftstag. Die Ende-zu-Ende-Tests rufen `pnpm seed` und sehen die Vortags-Bestellung also mit. Quittieren verändert die Daten; für eine zweite Vorführung oder einen Ende-zu-Ende-Lauf mit Änderungen deshalb neu seeden. Die Seite „Heute“ liegt unter `/heute`.
+
+> **Vor jeder Vorführung den Service-Worker-Cache des Browsers leeren** (Entwicklerwerkzeuge → Anwendung → Speicher löschen, oder alle Tabs der App schließen und hart neu laden) und nach einem neuen Build den Server neu starten. Sonst liefert der Service Worker die alte App-Fassung aus — bei den Vorführungen der Seite „Heute“ war das zweimal nötig. Eine richtige Lösung steht noch aus (Q63 in `docs/open-questions.md`).
 
 ## 6. Die Datenbank-Tests im Detail
 

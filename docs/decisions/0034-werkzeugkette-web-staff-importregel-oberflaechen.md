@@ -59,3 +59,13 @@ Der ADR beschreibt den tatsächlichen Bau; wo er vom Plan abweicht, gilt der Bau
 - Wenn eine zweite Oberflächen-App andere Bedürfnisse zeigt (dann prüfen, ob Werkzeug-Pakete und Importregel generisch bleiben oder je App geschärft werden).
 - Wenn fluvo doch Offline-Weiterarbeit braucht (ADR 0013 neu bewerten — dann erst `runtimeCaching`/Outbox).
 - Wenn TypeScript 7 / eine neue dependency-cruiser-Reihe ansteht (gemeinsam mit ADR 0017 Punkt 4).
+
+## Nachtrag 2026-10-23 (AP-072) — Ansichten über den Pfad, ohne Router
+
+Mit der Seite „Heute“ hat die angemeldete Hülle zwei Ansichten. Bleibt bei der Werkzeugkette dieses ADR: **kein Router-Paket**, keine neue Abhängigkeit.
+
+- **Pfad trägt die Ansicht:** `/` = Übersicht, `/heute` = Heute (auch `/heute/`); jeder andere Pfad fällt auf die Übersicht zurück (`apps/web-staff/src/view-url.ts`). Ein Wechsel schreibt den Pfad per `history.pushState` (kein Neuladen), die Zurück-/Vor-Taste wechselt über `popstate` (`Shell.tsx`). Nur die aktive Ansicht ist eingehängt. Links der Leiste sind echte `<a href>`; nur ein gewöhnlicher Klick wird abgefangen, Strg/Cmd/Umschalt/Alt oder eine andere Maustaste bleiben ein normaler Link (`link-click.ts`). Neuladen auf `/heute` funktioniert, weil Server-Rückfall und Service Worker (`navigateFallback`) `index.html` liefern.
+- **Blatt-Adresse `?order=<uuid>` auf beiden Ansichten:** Das offene Detailblatt steht als Query in der Adresse (nur die UUID, nie Personendaten). Öffnen legt einen eigenen Verlaufseintrag an, die Zurück-Taste schließt; Neuladen mit der ID öffnet es wieder. „In der Übersicht bearbeiten“ springt per `pushState('/?order=<uuid>')` von „Heute“ in die Übersicht, die ihr Blatt wie bisher aus der Adresse öffnet.
+- **Titel und Fokus je Ansicht:** `document.title` nennt die Ansicht („Bestellungen · fluvo“, „Heute · fluvo“; ohne Hülle „fluvo“, WCAG 2.4.2). Nach jedem Wechsel steht der Fokus auf der Hauptüberschrift der neuen Ansicht — außer ein Dialog hält ihn gerade.
+
+**Wann neu bewerten:** sobald eine dritte Ansicht mit eigenen Unteradressen oder Rollen-abhängigen Pfaden kommt (Inhaber-Bereich) — dann prüfen, ob ein Router-Paket weniger bewegliche Teile hat als die eigene Lösung.

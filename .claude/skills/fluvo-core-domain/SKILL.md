@@ -129,6 +129,19 @@ Nicht jeder Schritt ist ein Zustand. Was neben dem Status gilt (quittiert, spät
 - **Kanalblind:** Der Befehl liest `channel` nie. Dass Hand-Bestellungen quittiert sind, entscheidet die **Eingangsschicht**: die manuelle Route übergibt `acknowledged: true` an `createOrder` (das Feld kommt nicht aus dem HTTP-Body und darf später auch nicht aus den Function-Call-Argumenten der KI kommen), `order.created` trägt das Merkmal.
 - **Rückwärts-Schutz** (`true → false`) heute nur im Kern, nicht in der DB → Q68.
 
+## Lesewege (AP-065, AP-072 — `order-reads.ts`, `order-list-rows.ts`, `day-orders.ts`, `order-history.ts`)
+
+Lesewege schreiben nie und kippen nie wegen **einer** kaputten Zeile. Muster:
+
+- **Zeile roh bauen, dann als Ganzes per `safeParse` gegen das Lese-Schema prüfen** (`toDayCandidate` → `DayOrderListItemSchema.safeParse`). Scheitert sie, kommt sie personenfrei nach `incomplete` (`problem: 'invalid_list_row'`, im Log nur Feldpfad und Zod-Code) — kein 500 für die ganze Liste. Die Route prüft die fertige Antwort noch einmal und wirft nur, wenn das trotzdem scheitert (echter Programmfehler).
+- **Widersprüche vor dem Bauen benennen** (`dayProblem`): offener Zustand mit Endereignis → `open_with_end_event` (nie still überschreiben), Endzustand ohne Endereignis → `end_state_without_event`, Lieferung ohne Adresse, Grund passt nicht zur Art. Der Ersatzeintrag trägt nur ID, Nummer, Geschäftstag, Problemart; hält selbst er seine Form nicht, ist das eine verletzte DB-Invariante → laut werfen (ohne Werte).
+- **„Jüngstes Endereignis zählt“** per `lateral … order by seq desc limit 1`, nie über `occurred_at` allein. Tagesmenge der Seite „Heute“ = `business_date = heute` ∪ jüngstes Endereignis im heutigen Geschäftstag; Vorauswahl über `orders_tenant_business_date_idx` und den Teilindex `order_events_tenant_end_occurred_idx`.
+- **Obergrenze N+1:** `limit + 1` lesen, `truncated` setzen, die ältesten abschneiden; `id` als letztes Sortierkriterium. Eine Suche durchsucht **genau die Seite**, die die Liste zeigt (Liste **und** `incomplete`), und übernimmt deren `truncated`.
+- **Verlauf mit Positivliste** (`OrderHistoryEventTypeSchema` in `history-reads.ts`): nur ausgewählte `order.*`-Arten, alles andere fällt schon in der Abfrage heraus; jede Art steht entweder in der Positivliste oder in `HISTORY_EXCLUDED_EVENT_TYPES` — ein Erschöpfungstest erzwingt die Entscheidung für jede neue Art. Aus dem Payload nur feste Codes (Grund, Fassungsnummer, Kanal), Akteur nur als Art (`actorKindOf`, `voice | staff | device | system`). Einträge, die die Form verletzen, fehlen und werden als `omitted` gezählt (+ personenfreie Logzeile), damit die Oberfläche „unvollständig“ sagen kann; ein bloß unbekannter Kanal lässt den Eintrag stehen und wird als `degraded` gemeldet.
+- **Ungültig = unbekannt = fremd** → dasselbe `not_found` (UUID-Prüfung vor der Abfrage, RLS macht fremd zu unbekannt). Die Existenz entscheidet `orders`, damit eine Bestellung ohne Ereignisse einen leeren Verlauf hat statt 404.
+- **Die Rufnummer verlässt den Kern auf keinem Listen- oder Suchweg** — nur im Detail; die Suche gibt IDs zurück (ADR 0038).
+- Offen: Status × Endzeit × Grund ist in den Listen-Schemas nur per Refinement gebunden, nicht als diskriminierte Union (Rest AP-072 „W1“); die Grund-Regel steht doppelt (`refineEndState` im Schema, `reasonMismatch` im Kern).
+
 ## createOrder
 
 Ein Befehl für alle Kanäle. Eingabe enthält `channel` nur als Information fürs Event — die Logik verzweigt nicht danach. Die Logik verzweigt nur an `order_type` und den Tenant-Einstellungen (Regel 3).

@@ -1,7 +1,7 @@
 # AP-060 · Annahme als echte App (apps/web-staff)
 
 - **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-10-21
+- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-10-23
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (Durchstich-Stufe 3, Bauschritt 2 „Manuelle Annahme")
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (je Scheibe erst nach Sirats Freigabe des Plans, Phase 1)
@@ -61,7 +61,24 @@ Reihenfolge nach Prüfung durch `planner`, `architect` und einen Vollständigkei
 | 9 | AP-069 (reserviert) | Leseweg Bestellung von Hand: Karte, Suche, Straßen, Orte, Vorschau | L | — | `pnpm demo`: Karte, Treffer, Liefergebiet und Summe vom Server |
 | 10 | AP-070 (reserviert) | Bestellung von Hand (Oberfläche) gegen `createOrder` | L | 2a, 2b, 4, 6, 9 | Lieferung von Hand aufnehmen, Summe live, anlegen |
 | 11 | AP-071 (reserviert) | Ändern und Stornieren, Nachdruck-Entscheidung, reine Adressänderung | M | 6, 7, 10 | ändern, stornieren mit Grund, Hinweis „Fahrer-Bon neu drucken?" |
-| 12 | [AP-072](AP-072-heute-seite.md) | Heute: alle Bestellungen des Tages (Seite nach AP-044) — ersetzt den Umschalter „Erledigt heute" aus 6 | M | 5, 6 | am Tablet die Heute-Seite mit allen Bestellungen des Tages |
+| 12 | [AP-072](AP-072-heute-seite.md) | Heute: alle Bestellungen des Tages (Seite nach AP-044) — ersetzt den Umschalter „Erledigt heute" aus 6 — **fertig (geprüft) 2026-10-23**, fünf Teil-Scheiben A–D2, PRs #16, #19, #20, #21, #22 gemergt | M | 5, 6 | am Rechner die Heute-Seite mit allen Bestellungen des Tages, Suche nach Rufnummern-Ende, Detailblatt mit Verlauf — von Sirat je Teil-Scheibe abgenommen |
+| 8b | [AP-074](AP-074-ordersview-hook-umbau.md) | Übersicht entflechten: Befehlslogik aus `OrdersView.tsx` in Hooks (reiner Umbau, eingeschoben 2026-10-21) — **fertig (geprüft) 2026-10-22**, PR #15 | S | 6, 8 | grüner Lauf ohne geänderten Test, `OrdersView.tsx` 915 → 402 Zeilen |
+| 8c | [AP-073](AP-073-zeitwahl-quittieren.md) | Zeitwahl beim Quittieren: zugesagte Zeit je Bestellung (eingeschoben 2026-10-21, holt L37/L49 teilweise ins Epic) — vorgeschlagen | M | 8, 8b | Quittieren mit Zeitwahl, Zeit in Jetzt-Leiste |
+
+### Stand der Lieferungen (2026-10-23)
+
+Fertig (geprüft) und gemergt sind 14 Lieferungen; 1–8 sind AP-040, AP-061, AP-062, AP-063, AP-064, AP-065, AP-066, AP-068 (je eigene AP-Datei). Seit dem letzten Stand dazugekommen:
+
+| Lieferung | AP / PR | Ein Satz |
+|---|---|---|
+| 9 | [AP-074](AP-074-ordersview-hook-umbau.md) · PR #15 · 2026-10-22 | Befehlslogik der Übersicht in `use-order-commands`/`use-command-lock`/`use-command-focus` verschoben, ohne einen Test zu ändern; Handler sind über Refs referenzstabil. |
+| 10 | [AP-072](AP-072-heute-seite.md) A · PR #16 · 2026-10-22 | Server-Lesewege Tagesliste (`GET /api/orders?view=day`) und Suche nach dem Rufnummern-Ende (`POST /api/orders/search`, Antwort nur IDs). |
+| 11 | AP-072 B · PR #19 · 2026-10-22 | Reiter „Heute“ in der App mit Pfad `/heute`, Tabelle, Anzahlen- und Art-Filter. |
+| 12 | AP-072 C · PR #20 · 2026-10-22 | Suche nach Nummer, Name, Straße in der App, Rufnummern-Ende entprellt am Server. |
+| 13 | AP-072 D1 · PR #21 · 2026-10-22 | Server-Leseweg Verlauf einer Bestellung (`GET /api/orders/:id/history`, Akteur nur als Art) und dreistufige Such-Drossel. |
+| 14 | AP-072 D2 · PR #22 · 2026-10-23 | Detailblatt auf „Heute“ mit Verlauf; offene Bestellungen gehen per „In der Übersicht bearbeiten“ in die Übersicht. |
+
+**Offen im Epic:** AP-073 Zeitwahl beim Quittieren (vorgeschlagen, Rang 2.9) · AP-067 Live-Meldung (reserviert; Zeitpunkt für den `/council` zu WebSocket vs. SSE) · AP-069/070 Bestellung von Hand · AP-071 Ändern und Stornieren · der Bon-Druck hängt weiter an AP-002 (R2). **Pilot-Vorführung fällig:** Nach Scheibe 6 sollte Jarvis einen Stand für den Piloten vorschlagen (Schritte, Punkt 3; ADR 0018: alle 2–3 Scheiben). Seitdem sind sieben weitere Lieferungen (AP-068, AP-074, AP-072 A–D2) ohne Pilot-Vorführung fertig geworden. Vorher klären: Q63 (Service-Worker-Update), Q64 (zweites Gerät im WLAN), Q53 (reales Gerät), Q69 (Bestellnummern), Vorleser-Durchgang und 200 % Zoom am Tablet.
 
 **Was gegenüber Sirats Vorschlag anders ist und warum:**
 

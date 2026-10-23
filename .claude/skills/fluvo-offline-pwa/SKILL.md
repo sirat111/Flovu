@@ -42,10 +42,29 @@ Der Server entscheidet, der Client fügt sich:
 
 Im Piloten laufen Befehle (Statuswechsel, Storno, Quittieren) heute **online direkt**, ohne Warteschlange (ADR 0013, Q55). Dafür gilt in `apps/web-staff` dieses Muster:
 
-- **Busy-Zustand je Bestell-ID:** Solange ein Befehl für eine Bestellung läuft, ist sie als beschäftigt markiert (`aria-busy`, „Bitte warten"), ihre anderen Befehlsknöpfe sind gesperrt. Ein zweiter Tipp wird sichtbar abgefangen, nie stumm verworfen. Der Idempotenz-Schlüssel gehört zur Bestellung und bleibt bei Wiederholung stabil; nach `bad_request` wird er erneuert.
+- **Busy-Zustand je Bestell-ID:** Solange ein Befehl für eine Bestellung läuft, ist sie als beschäftigt markiert (`aria-busy`, „Bitte warten"), ihre anderen Befehlsknöpfe sind gesperrt. Ein zweiter Tipp wird sichtbar abgefangen, nie stumm verworfen. Der Idempotenz-Schlüssel gehört zur Bestellung und bleibt bei unklarem Ausgang stabil; nach sicherer Ablehnung (`bad_request`, `forbidden`) wird er erneuert. **Achtung:** heute gilt das nur fürs Quittieren — die Rückfrage-Ebene behält ihren Schlüssel auch nach `bad_request` (Q73).
 - **Befehle wirken nur auf ihre eigene Ebene:** Das Ergebnis eines Befehls schließt oder ändert nur die Oberfläche, aus der er kam (Zeile, Jetzt-Leiste, Blatt, Rückfrage) — nie eine Ebene, die inzwischen geöffnet wurde.
 - **Nach jedem Befehl überholend neu laden:** Liste (und offenes Blatt) werden immer neu geladen — ein gerade laufender Abruf wird überholt, nicht abgewartet oder übersprungen. Bei unklarem Ausgang (Zeitlimit, Netz, Serverfehler) nie „Nichts wurde geändert" behaupten, sondern ehrlich „Unklar, ob die Änderung angekommen ist" und neu laden. `changed:false` ist Erfolg mit eigenem Text („war bereits …").
 - **Zeitlimit deckt den Antwort-Body ab:** Gemeinsamer Transport in `apps/web-staff/src/api/http.ts` (`timedRequest`): das Zeitlimit gilt bis der Body gelesen und geprüft ist, nicht nur bis zum Kopf — sonst hält ein hängender Body den Busy-Zustand und damit alle Knöpfe dauerhaft fest. Ergebnis ist immer typisiert (`timeout` | `network` | `error`), geworfen wird nichts.
+
+### Hook-Schnitt der Übersicht (AP-074)
+
+- `orders/use-command-lock.ts` — Sperre und Toast (`acquire/release/isBusy`, `showBusy`, `showToast`), ohne Ebenen prüfbar.
+- `orders/use-order-commands.ts` — die Befehls-Seite: Ebene (Rückfrage, Grund-Blatt), `stale`, Quittier-Fehler, Idempotenz-Schlüssel, `runCommand`/`finish`, Neuladen nach Befehl. Die Komponente `OrdersView` behält Laden, Blatt-Auswahl und Darstellung.
+- `orders/use-command-focus.ts` — Fokus-Ziele nach einem Befehl; hängt an `[listPhase, orders]`. Der Hook wird **nach** dem Effekt „Blatt zu“ aufgerufen — die Reihenfolge der Effekte trägt das Verhalten.
+- **Latest-Ref-Muster mit `useLayoutEffect`:** Handler lesen Eingaben und Zustand aus Refs, die in einem `useLayoutEffect` ohne Abhängigkeitsliste nachgezogen werden (`optionsRef.current = options`). Mit `useEffect` blieb nach einem Commit außerhalb eines Tipps ein Fenster, in dem ein Handler alte Werte las (Hauptbefund beider Prüfer). Gewinn: Handler sind über Renders **referenzstabil**; Effekte und Kinder dürfen sie als Abhängigkeit halten. Nach jedem `await` nur aus Refs lesen.
+
+## Muster der Seite „Heute“ (AP-072, `apps/web-staff/src/today/`)
+
+- **Ansichten über den Pfad, kein Router** (ADR 0034, Nachtrag): `view-url.ts` (`/` ↔ `/heute`, Unbekanntes → `/`), Wechsel per `pushState`, Zurück per `popstate` in `Shell.tsx`; Links sind echte `<a href>`, nur ein gewöhnlicher Klick wird abgefangen (`link-click.ts`). Nur die aktive Ansicht ist eingehängt. `document.title` je Ansicht.
+- **Blatt-Adresse `?order=<uuid>`** auf beiden Ansichten (nur die ID): Öffnen = eigener Verlaufseintrag mit `{ order: id }` im `history.state`, Schließen geht `back()`, wenn der aktuelle Eintrag dieser ist, sonst `replaceState` — so entsteht nie ein doppelter Eintrag (`use-today-sheet.ts`). „In der Übersicht bearbeiten“ = `pushState('/?order=<uuid>')`.
+- **Gemeinsames `focus-trap.ts`** (`keepFocusInside`) für beide Blätter — nicht je Dialog neu bauen. Noch offen: ein gemeinsamer Dialog-Rahmen für Schleier, Escape, Fokus, `inert` (Rest AP-072).
+- **Suche lokal + Server:** Nummer, Name, Adresszeile sucht die App über die geladene Liste (`day-search.ts`, `normalizeSearchText`). Nur ein Begriff aus Ziffern geht entprellt (300 ms) als POST-Body an den Server (ADR 0038) — die Antwort sind IDs, die App schneidet sie mit ihrer Liste. Jede Eingabe ist eine neue **Fassung** (Zähler, auch bei A → B → A); eine Antwort gilt nur für ihre Fassung und ihren Listenstand (`refreshKey`), nach „Neu laden“ fragt eine aktive Ziffernsuche erneut (`use-day-search.ts`).
+- **429 ist ein eigener Zustand:** `rate_limited` mit Wartezeit aus `Retry-After` (in der App auf 1…300 s begrenzt, ohne Wert 60 s); lokale Treffer bleiben, nach Ablauf wird **genau einmal** für den stehenden Begriff neu gefragt. Nie still „keine Bestellung“ zeigen, während die Rufnummer gar nicht durchsucht wurde (Blocker aus D2).
+- **Hinweise statt stiller Leere:** Rufnummer nicht durchsucht (offline/Fehler), Server-Treffer neuer als die Liste, gekürzte Tagesseite (`truncated`: „nichts gefunden“ nicht als sicher melden), Verlauf unvollständig (`omitted`), leerer Verlauf („bitte melden“). Ein gescheitertes Neuladen hält die zuletzt gezeigte Liste.
+- **Laden wie die Übersicht:** beim Öffnen, per Knopf und bei Rückkehr in den Tab (`visibilitychange`), kein Polling (Live-Meldung kommt mit AP-067). Die Lade-Logik ist noch doppelt (`use-day-orders.ts` ≈ `OrdersView`) → gemeinsamer Hook, sobald AP-067 das Laden anfasst.
+- **Ansagen** der Suche und des Neuladens folgen den Live-Region-Regeln im Skill `fluvo-accessibility` (entprellt, Zahl zuerst, Hinweise angehängt, nie der Begriff; `use-day-announcer.tsx`).
+- **Personendaten bleiben flüchtig:** Suchbegriff nur im Zustand der Ansicht — nie in Adresse, `history.state`, `localStorage`, Konsole oder Toast; die Liste wird nicht dauerhaft auf dem Gerät gespeichert. Ein E2E-Request-Mitschnitt belegt, dass keine URL den Begriff trägt.
 
 ## Offline angelegte Bestellungen
 
