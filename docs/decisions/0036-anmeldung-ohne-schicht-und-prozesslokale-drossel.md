@@ -43,3 +43,16 @@ AP-063 baut die Server-Lesewege für die Anmelde-Oberfläche. Dabei stoßen zwei
 - Wenn das Tresen-Kassieren zurückkommt (ADR 0033 „Wann neu bewerten") — dann öffnet die Anmeldung (oder ein eigener Schritt) wieder eine Schicht; D1 wird überprüft.
 - Beim Übergang zu **Mehr-Instanz-Betrieb** oder vor dem **ersten Internet-Deployment**: D2 wird durch einen geteilten/Proxy-seitigen Drossel ersetzt (ADR 0025 „Wann neu bewerten").
 - Wenn die Löschfrist für `staff_shifts`/Auth-Ereignisse mit Beschäftigtenbezug geklärt ist (Q10, Anwalt).
+
+## Nachtrag 2026-10-23 (AP-072 D1) — Drossel der Rufnummern-Suche
+
+D2 gilt seit AP-072 auch für `POST /api/orders/search` (Suche nach dem Rufnummern-Ende, [ADR 0038](0038-suche-mit-personendaten-nur-post-body.md) vorgeschlagen). Prinzip unverändert (prozesslokal, Uhr hereingereicht, Speicher begrenzt, kein Redis); hinzugekommen ist, was eine Suche mit Personendaten zusätzlich braucht:
+
+- **Drei Stufen statt zwei:** je **Gerät** 30/min → je **Mandant** 300/min → **global** 6.000/min (`DEFAULT_SEARCH_THROTTLE` in `apps/api/src/app.ts`, `createSearchThrottle` in `apps/api/src/throttle.ts`). Die Mandanten-Stufe greift vor dem globalen Deckel, damit ein Restaurant mit vielen Geräten die anderen nicht ausbremst (Q72). Gezählt wird nur, wenn alle drei Stufen erlauben; eine gebremste Anfrage verbraucht kein Budget einer anderen Stufe. Begründung im 429: Gerät vor Mandant vor global.
+- **Schlüssel `tenantId:deviceId`** aus der Sitzung (`request.auth`) — **nie das Token**, nie die Sitzungs-ID: eine Neuanmeldung gibt kein frisches Budget. Gezählt wird **vor** der Body-Prüfung, damit auch ungültige Versuche Budget kosten.
+- **`Retry-After`** in Sekunden bis zum Ende des Fensters, das gebremst hat; Body fest `{ "error": "too_many_requests" }` ohne Echo. Die App begrenzt den gelesenen Wert auf 1…300 s (ohne lesbaren Wert 60 s) und fragt nach Ablauf genau einmal neu.
+- **Gemeinsamer `throttlePreHandler(throttle, keyOf, now, event)`** für Routen: Schlüssel aus dem Request, Entscheidung, 429. Liefert `keyOf` keinen Schlüssel, wird nicht gedrosselt.
+- **Log-Ereignisse `throttle.search.key_limited`, `throttle.search.tenant_cap`, `throttle.search.global_cap`** — je Stufe und Fenster höchstens eine Warnzeile, Felder nur `tenant_id` (nie Geräte-ID, nie Schlüssel).
+- **Eigene Instanz:** Die Such-Drossel hat ihren eigenen globalen Deckel neben dem der Anmelde-Drossel (`/auth/login`, `/auth/people`); die Anmelde-Drossel hat weiterhin **keine** Mandanten-Stufe (Q72).
+
+Die Gründe aus „Wann neu bewerten“ gelten unverändert (Mehr-Instanz-Betrieb, Internet-Deployment). Offen bleibt die Obergrenze für Geräte und Sitzungen je Restaurant ([Q72](../open-questions.md)).

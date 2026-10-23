@@ -46,6 +46,16 @@ Was in Reviews am häufigsten auffällt, in absteigender Häufigkeit:
 - [ ] **Bilder:** dekorativ `alt=""`; inhaltlich beschreibend, ohne „Bild von".
 - [ ] **Farbe allein** trägt Bedeutung (rote Kante = Fehler ohne Text).
 
+## In der Annahme-App bewährt (AP-072, Seite „Heute“)
+
+- **„Gewählt“ und „aktuelle Ansicht“ nie nur über Farbe:** Häkchen + fett + Rahmen mit ≥ 3:1 gegen die Fläche (WCAG 1.4.1/1.4.11), dazu `aria-pressed` bzw. `aria-current`. Die Bausteine `.seg`/`.chips`/`.piece` und die Leiste unterscheiden „gewählt“ heute nur um ~1,1–1,25:1 — das war der Blocker in Scheibe B; auf „Heute“ lokal ausgeglichen, Folgeauftrag ans Design-System offen (`docs/konzept/oberflaechen/design-system/README.md`).
+- **Fokus nach Ansichtswechsel auf die `h1`** der neuen Ansicht (`tabIndex={-1}`), damit Vorleser sie ansagen — **außer ein Dialog hält den Fokus gerade** (`document.activeElement.closest('[role="dialog"]')`); sonst nimmt ein Neuladen dem offenen Blatt den Fokus. Nach dem Schließen eines Blatts zurück auf den Knopf der Zeile, fehlt der (Filter, Suche), auf die Hauptüberschrift. Dazu `document.title` je Ansicht (WCAG 2.4.2).
+- **Fokus-Einschluss nur über das gemeinsame `focus-trap.ts`;** Tab und Umschalt+Tab kreisen, auch von einer Überschrift mit `tabIndex=-1` aus. Hinter dem Blatt sind Kopf und Leiste `inert`.
+- **Live-Region der Suche:** Ansage erst nach Ruhe (400 ms nach dem letzten Tastendruck, nicht je Taste) und erst, wenn keine Server-Antwort mehr aussteht; gleiche Ansage wie zuletzt entfällt. **Zahl zuerst** („3 Bestellungen“), Hinweise angehängt (Rufnummer nicht durchsucht, kurz gebremst, Liste gekürzt, Treffer neuer als die Liste, „Bitte ansehen“). **Nie den Suchbegriff ansagen** (Personendatum). Text beim Ereignis festhalten, damit ein Neuladen im Hintergrund nichts erneut ansagt; die Bremse nur zu der Eingabe ansagen, deren Anfrage gebremst wurde.
+- **forced-colors (Windows-Kontrastdesign):** Dort fallen Farben und Schatten weg. Was an Fläche, Rahmenfarbe oder Schatten hängt, bekommt in `@media (forced-colors: active)` einen Umriss oder Rand in `currentcolor`/`CanvasText` — gewählte Knöpfe (`aria-pressed`), aktuelle Ansicht (`aria-current`), Feldrand der Suche (`apps/web-staff/src/styles.css`), der Rand des Seitenblatts sitzt im Baustein `.sheet` (`bausteine.css`).
+- **Tippziele 52 px** auch für Filter und die Knöpfe am Suchfeld (in Zeilen mind. 44 px); die E2E-Tests messen sie, dazu Überlauf bei 320 und 360 px.
+- Von Hand noch offen (vor der Pilot-Vorführung): Vorleser-Durchgang (NVDA/VoiceOver), 200 % Zoom, Graustufen am echten Tablet.
+
 Muster für das Signal „neue Bestellung" (zeigt nur das Prinzip):
 
 ```tsx

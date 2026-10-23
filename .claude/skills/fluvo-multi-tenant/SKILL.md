@@ -120,6 +120,13 @@ Regeln dieses Musters:
 - **Route-Body-Schemas tragen `tenant_id`/`role`/`actor`/`*_by`/`channel` NICHT.** Sie sind `.omit().strict()`-Projektionen der Kern-Schemas (`packages/schemas/src/http/route-bodies.ts`); die Route ergänzt `role`/`actor`/`tenant` aus `request.auth` und setzt `channel` serverseitig. Ein mitgeschicktes Fremdfeld → **400** (`.strict()`, strenger als ignorieren).
 - **Fremd-Tenant → 404** (fremd = unbekannt, keine Existenz-Auskunft), Sperre → 423, Auth-Fehler → 401 generisch. Zwei-Tenant-Test **und** Q40-Test (Body-`role: owner` wirkungslos) je Route sind Pflicht.
 
+### Gebautes Muster: Lesewege und Drossel (AP-072)
+
+- **Joins zusätzlich an `tenant_id` binden** — Gürtel zu den Hosenträgern der RLS: `join orders o on o.id = c.order_id and o.tenant_id = ${TENANT}`, `left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id`, ebenso im `lateral`-Unterselect auf `order_events`. Fällt RLS durch einen Fehler an einer Policy aus, bleibt die Abfrage trotzdem im Tenant; der Planer nutzt die Indizes, die mit `tenant_id` beginnen. `TENANT` ist `current_setting('app.tenant_id')::uuid` (`packages/core/src/sql-helpers.ts`), kein Parameter aus dem Request.
+- **Zwei-Tenant-Test mit Verwechslungsgefahr:** Tenant B bekommt **denselben Namen und dieselbe Rufnummern-Endung** wie A; die Suche von A darf B nie treffen (Kern und Route), die Gegenprobe als B trifft B.
+- **Deckel je Mandant vor dem globalen Deckel:** Eine prozesslokale Drossel mit nur Schlüssel- und globaler Stufe lässt ein Restaurant mit vielen Geräten alle anderen ausbremsen. Die Such-Drossel hat drei Stufen (Gerät → Mandant → global, ADR 0036 Nachtrag 2026-10-23); Schlüssel aus `request.auth` (`tenantId:deviceId`), nie das Token. Die Anmelde-Drossel hat die Mandanten-Stufe noch nicht (Q72).
+- **Log-Merker je Tenant:** „nur einmal loggen“-Schlüssel tragen die `tenant_id`, damit sich Restaurants nicht gegenseitig die Warnzeile wegnehmen.
+
 ## Tabellenentwurf
 
 - `tenant_id uuid not null references tenants(id)` auf jeder Tabelle.

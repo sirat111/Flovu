@@ -32,7 +32,7 @@ const emptyOrdersApi: OrdersApi = {
   },
 };
 
-// Fehlerwege und Feinschliff der Anmelde-Oberfläche (ADR 0037, Review, von Sirat freigegeben
+// Fehlerwege und Feinschliff der Anmelde-Oberfläche (ADR 0037,
 // 2026-10-20): jeder Fehler ist sichtbar mit „Erneut versuchen" — nie ein ewiger Spinner, nie ein
 // toter Knopf; „nicht eingerichtet" ≠ „keine Verbindung"; kein veraltetes Login-Ergebnis gewinnt;
 // Fokus zieht beim Flächenwechsel um. Erfundene, erkennbar unechte Testdaten.

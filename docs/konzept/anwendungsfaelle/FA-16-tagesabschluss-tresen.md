@@ -1,7 +1,7 @@
 # FA-16: Abschluss je Mitarbeiter und Tagesabschluss
 
 - **Status:** abgenommen (2026-10-06) — mit Vorbehalt **Q2** (fiskalische Behandlung, Steuerberaterin), der den Bau nicht blockiert.
-- **Stand:** 2026-10-21
+- **Stand:** 2026-10-23
 
 > **fluvo kassiert im Piloten nicht ([ADR 0033](../../decisions/0033-fluvo-kassiert-vorerst-nicht.md), [ENTSCHIEDEN Sirat 2026-10-18]):** Ohne Kassieren in fluvo **ruht der Abschluss je Mitarbeiter (Schritt a)** — kein zurückzugebendes Bargeld, keine Gutschein-Zeile, keine Abweichungs-Logik (`cash_settlements`), keine Mitarbeiter-/Inhaber-Bestätigung; die Schicht (FA-19) ruht ebenfalls. **Der Tagesabschluss (Schritt b) bleibt als Tor ohne Geld:** Bedingung ist nur noch **„keine an diesem `business_date` fällige Bestellung mehr in `received`"**; Bedingung (2) „alle Mitarbeiter-Abschlüsse bestätigt" entfällt mit dem ruhenden Schritt (a). Alles Übrige (Liste offener Bestellungen, `ended_unpaid` mit Pflichtgrund, „Tag nach Abschluss zu", „vergessener Abschluss sperrt nicht") bleibt; `handed_over` heißt „übergeben/abgeholt" (ohne Geld). Die Schritt-(a)-Inhalte unten bleiben als Entscheidung dokumentiert und sind im Code hinter AP-040 stillgelegt.
 
@@ -19,6 +19,8 @@
 > - Eine **unstimmige** Bestellung (Endzustand ohne auslesbares Endereignis) legt die Liste **nicht** lahm — sie erscheint als markierter Eintrag **„unvollständig"** (ohne Personendaten); im Detail antwortet der Server mit 500.
 
 > **Ergänzung 2026-10-21 (AP-066, Oberfläche der Übersicht):** Bei **Kürzung** der offenen Liste (mehr als 500 offene Bestellungen) behält der Server die **neuesten**; ausgegeben wird weiter **älteste zuerst** mit der **`id` als letztem Sortierkriterium**. Eine **unvollständige** Bestellung und eine **Kürzung** werden **je Restaurant einmal je Serverprozess** als **`warn`** geloggt (nur Bestell-ID und Problemart, keine Personendaten) — nicht mehr bei jedem Abruf; damit sind die benannten Abweichungen 1 und 2 aus AP-065 (Phase 5) geschlossen. Offene Bestellungen aus `received` beendet die Annahme in der App über eine **Rückfrage vor dem Statuswechsel** (kein „Rückgängig"); im Piloten löst sie alle Enden selbst aus, bis Fahrer- und Küchen-Oberflächen existieren (K3).
+
+> **Ergänzung 2026-10-23 (AP-072, Seite „Heute“ gebaut):** Die Annahme sieht in einem eigenen Reiter **alle Bestellungen des heutigen Geschäftstags** — heute angelegt **oder** heute beendet (jüngstes Endereignis im heutigen Geschäftstag), offene wie beendete, mit Stand, Endzeit und Grund-Code. Offene Bestellungen **vom Vortag** gehören nicht dazu; sie stehen markiert in der Übersicht (Bau-Vorgabe AP-072 F1, umstellbar). Die Seite zeigt nur **Anzahlen, keine Tagessumme** — Summen gehören in den Tagesabschluss des Inhabers (Sirat 2026-10-19, AP-044). Der Tagesabschluss selbst (Schritt b) hat noch keine Oberfläche.
 
 ## Einordnung (aus der Mitschrift)
 
