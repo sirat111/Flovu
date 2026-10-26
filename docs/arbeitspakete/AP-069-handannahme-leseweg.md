@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (Epic AP-060, je Scheibe nach Planfreigabe); Bau erst nach Freigabe des Plans
-- **Phase:** Testen zuerst (Teil C)
+- **Phase:** Teil C verifiziert (PR #25), als Nächstes Teil D — Planen/Testen zuerst
 - **Rang:** 2.88 — Notwendigkeit: ohne diese Lesewege kann die Annahme keine Bestellung von Hand aufnehmen (AP-070); von Sirat vor AP-073 gezogen (2026-10-26)
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-10-26 · **Fertig am:** —
@@ -85,11 +85,25 @@ Annahmen: Annahme und Inhaber lesen gleich; Vorschau prüft weder Namenspflicht 
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan von `planner`, Gegenprüfung `architect` ohne Blocker; **Sirat hat freigegeben am 2026-10-26** (Reihenfolge C → D → A → B, ADR 0040 mit Teil C)
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [ ] 2 · Testen zuerst — **Teil C:** 34 neue Tests, rot aus dem richtigen Grund (`quoteOrder`/`createOrderVerdict` fehlten, Zone ohne Name/Lieferzeit); 5 Absicherungstests bewusst grün; nach zwei Nachbesserungen je erneut rot vor dem Code. Teile D, A, B offen.
+- [ ] 3 · Bauen — **Teil C:** grün, `pnpm check` grün. Teile D, A, B offen.
+- [ ] 4 · Prüfen — **Teil C:** fünf Prüfer ohne Vorwissen (`code-reviewer`, `database-reviewer`, `architect`, `silent-failure-hunter`, `type-design-analyzer`), keine Blocker; zwei Nachbesserungsrunden (Typen schließen unmögliche Zustände schon beim Erzeugen aus, flache Form), danach drei bzw. ein frischer Prüfer ohne Blocker. Teile D, A, B offen.
+- [ ] 5 · Verifizieren — **Teil C (2026-10-26):** `pnpm check` grün (1877 Unit, 1118 DB, 11 übersprungen = stillgelegte Kassier-Routen); `security-reviewer` und `tenant-isolation-guard` ohne Blocker; Zwei-Tenant-Fälle für fremde Extras und gemischte Paare ergänzt (sofort grün, Absicherung des neuen Aufrufwegs); Abdeckungszahl misst nur Unit-Tests und ist für den Kern wenig aussagekräftig; `pnpm audit --prod` 10 Funde (1 hoch `zod`) — **nicht aus diesem AP, Abhängigkeiten unverändert; von Sirat als Abweichung akzeptiert, Folge-AP [AP-048](AP-048-abhaengigkeiten-sicherheitsupdates.md)**. Committet als `b190b05` + ADR 0040 `de0a9f3`, [PR #25](https://github.com/siratjan/Fluvo/pull/25). Teile D, A, B offen.
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+
+## Vorgemerkt
+
+**Für Teil D (Vorschau-Route):**
+- Eingabe-Schema `OrderQuoteDraftSchema` in `packages/schemas`, per `.pick()` aus der `createOrder`-Eingabe abgeleitet, mit denselben Grenzen (50 Positionen, 10 Extras, Menge 99, Längen PLZ/Ortsteil); `.strict()`, nur PLZ und Ortsteil.
+- Rate-Limit auf der Route (wird beim Tippen oft aufgerufen); Aufruf von `quoteOrder` in `withTenant` und in einer Nur-Lese-Transaktion.
+- Uhrzeit und Zeitzone nur vom Server (`tenants.timezone`, `deps.now()`), nie aus der Anfrage.
+- Eine vom Client gelieferte Rechnung geht nie ins Urteil; die Antwort-Form kommt aus einer Definition (Schema oder Typ-Import), nicht in der App nachgebaut.
+- Eigener Zwei-Tenant-Test der Route.
+
+**Später (eigene Pakete):**
+- Datenbank-Regel „Lieferung braucht Zone“ (`order_type <> 'delivery' OR delivery_zone_id IS NOT NULL`) als Migration.
+- `item_index` der abgelehnten Position für die Telefon-KI — mit der Voice-Scheibe klären.
+- `amendOrder`: fehlende Liefergebühr wird still zu 0 € (sollte als Invariante laut scheitern); bei zwei gleichzeitigen Fehlern meldet `amendOrder` zuerst die Position, `createOrder` zuerst die Lieferung — angleichen oder bewusst festhalten.
 
 ## Braucht von Sirat
 
