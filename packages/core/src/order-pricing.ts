@@ -49,7 +49,10 @@ function effectiveUnitPriceCents(line: OrderLineInput): Cents {
 // Vergleich per UTF-16-Code-Unit statt `localeCompare`: der Snapshot ist ein GoBD-Datensatz und muss
 // auf jedem Rechner identisch entstehen, eine Locale-Collation sortiert Gross/Klein und Umlaute aber
 // systemabhaengig.
-function compareOptions(a: OrderLineOption, b: OrderLineOption): number {
+// Auch die Karte zum Bestellen sortiert ihre Extras hiermit, damit Karte und Beleg dieselbe Reihenfolge
+// zeigen; darum nur die Felder, die die Ordnung bestimmen.
+type OptionOrder = Pick<OrderLineOption, 'sort_order' | 'name' | 'id'>;
+export function compareOptions(a: OptionOrder, b: OptionOrder): number {
   if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
   if (a.name !== b.name) return a.name < b.name ? -1 : 1;
   const aId = a.id ?? '';

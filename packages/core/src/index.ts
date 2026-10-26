@@ -57,7 +57,14 @@ export { isOpenAt, type OpeningWindow, type DatedClosure } from './opening-hours
 // Strassenvorschlaege aus der gemeinsamen Liste, begrenzt auf das eigene Liefergebiet (ADR 0029)
 export { findStreetSuggestions } from './street-suggestions.js';
 // Artikelsuche fuer die Annahme per Nummer oder Name
-export { findMenuItemSuggestions, type MenuItemSuggestion } from './menu-item-suggestions.js';
+export { findMenuItemSuggestions } from './menu-item-suggestions.js';
+// Karte zum Bestellen fuer die Annahme
+export {
+  readOrderingMenu,
+  searchOrderingMenu,
+  type MenuIssue,
+  type ReadOrderingMenuOptions,
+} from './ordering-menu.js';
 export { applyDeliveryFee, meetsMinimumOrder } from './order-pricing.js';
 
 // Der eine Eingang fuer Bestellungen
