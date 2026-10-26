@@ -7,6 +7,7 @@ import {
   type OrderQuote,
   type PricedGoods,
   type RejectedGoods,
+  type CreateOrderVerdict,
 } from '@fluvo/core';
 import type { Cents } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
@@ -59,6 +60,13 @@ const PICKUP_WITH_ZONE = {
   charge: COLLECT_CHARGE,
   delivery: KNOWN_ZONE,
 } as const;
+
+// Ersatz, falls die Liste leer waere (sie ist es nie); nur fuer den Zugriff ohne Index-Ausnahme.
+const PICKUP_INVALID_FALLBACK: OrderQuote = {
+  order_type: 'takeaway',
+  goods: REJECTED,
+  charge: null,
+};
 
 // Die zulaessigen Zustaende kompilieren.
 const VALID: readonly OrderQuote[] = [
@@ -131,5 +139,14 @@ describe('OrderQuote — shape', () => {
 
   it('lists the invalid states only for the type check', () => {
     expect(INVALID).toHaveLength(10);
+  });
+
+  it('hands over verdict lines without the resolved extras of the kernel', () => {
+    const verdict: CreateOrderVerdict = createOrderVerdict(VALID[0] ?? PICKUP_INVALID_FALLBACK);
+    if (!verdict.ok) throw new Error('test: expected an accepted verdict');
+    const line = verdict.order.lines[0];
+    // @ts-expect-error — die Zeilen des Urteils tragen keine Extras mit IDs; Grenzen rechnet allein die
+    // Rechnung.
+    expect(line?.options).toBeUndefined();
   });
 });

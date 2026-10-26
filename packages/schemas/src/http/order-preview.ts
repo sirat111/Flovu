@@ -1,0 +1,271 @@
+import { z } from 'zod';
+import {
+  CreateOrderDeliveryInputSchema,
+  CreateOrderErrorSchema,
+  CreateOrderItemSchema,
+  CreateOrderPickupInputSchema,
+  CreateOrderTakeawayInputSchema,
+  MAX_ORDER_POSITIONS,
+  orderPositionsSchema,
+} from '../create-order.js';
+import { DeliveryAddressSchema } from '../delivery-address.js';
+import { DeliveryZoneSchema } from '../delivery-zone.js';
+import { NonNegativeCentsSchema } from '../money.js';
+import { OrderItemSchema } from '../order.js';
+import { OrderTypeSchema } from '../order-type.js';
+
+// Vorschau einer Bestellung (`POST /api/orders/preview`, ADR 0040): die Rechnung, die `createOrder`
+// auch rechnet, ohne etwas anzulegen. Die Vorschau ist nur Hinweis — `createOrder` rechnet beim Anlegen
+// immer neu, eine Rechnung des Clients geht nie ins Urteil. Diese Datei ist die eine Definition der
+// Rechnung: Der Kern bezieht seine Typen (`OrderQuote` und Teile) per `z.infer` von hier.
+
+// --- Eingabe ---------------------------------------------------------------------------------------
+
+// Dieselben Positionen wie beim Anlegen, ohne Positionsnotiz: die Notiz ist Klasse a und fuer die
+// Rechnung ohne Belang.
+const QuoteItemsSchema = orderPositionsSchema(CreateOrderItemSchema.omit({ note: true }).strict());
+
+// Von der Adresse nur, was die Zone bestimmt; Strasse, Hausnummer und Etage sind Fremdfelder.
+const QuoteAddressSchema = DeliveryAddressSchema.pick({
+  postal_code: true,
+  city_district: true,
+}).strict();
+
+const QUOTE_FIELDS = { order_type: true } as const;
+
+// Aus der createOrder-Eingabe abgeleitet: Bestellart von dort, Positionen und Adresse enger. Alles,
+// was der Server setzt (Tenant, Rolle, Akteur, Kanal, Uhr, Zeitzone), und alle Personendaten fehlen.
+export const OrderQuoteDraftSchema = z.discriminatedUnion('order_type', [
+  CreateOrderPickupInputSchema.pick(QUOTE_FIELDS).extend({ items: QuoteItemsSchema }).strict(),
+  CreateOrderTakeawayInputSchema.pick(QUOTE_FIELDS).extend({ items: QuoteItemsSchema }).strict(),
+  CreateOrderDeliveryInputSchema.pick(QUOTE_FIELDS)
+    .extend({ items: QuoteItemsSchema, delivery_address: QuoteAddressSchema })
+    .strict(),
+]);
+export type OrderQuoteDraft = z.infer<typeof OrderQuoteDraftSchema>;
+
+// --- Rechnung --------------------------------------------------------------------------------------
+
+export const DeliveryTermsErrorSchema = CreateOrderErrorSchema.extract([
+  'outside_delivery_area',
+  'delivery_unavailable',
+  'closed',
+]);
+export type DeliveryTermsError = z.infer<typeof DeliveryTermsErrorSchema>;
+
+export const OrderLinesErrorSchema = CreateOrderErrorSchema.extract([
+  'not_found',
+  'item_unavailable',
+  'price_missing',
+]);
+export type OrderLinesError = z.infer<typeof OrderLinesErrorSchema>;
+
+// Nur die Codes, die das Urteil ueber eine Rechnung kennt — `name_required` prueft erst `createOrder`.
+export const OrderPreviewErrorSchema = CreateOrderErrorSchema.extract([
+  ...DeliveryTermsErrorSchema.options,
+  ...OrderLinesErrorSchema.options,
+  'below_minimum_order',
+  'invalid_input',
+]);
+export type OrderPreviewError = z.infer<typeof OrderPreviewErrorSchema>;
+
+// Werte der Zone: Zone, Gebuehr und Mindestbestellwert werden in die Bestellung eingefroren, Name und
+// Lieferzeit nur angezeigt. Gebuehr und Mindestbestellwert sind hier immer gesetzt (sonst
+// `delivery_unavailable`); eine nicht gepflegte Lieferzeit bleibt `null` („keine Angabe").
+export const DeliveryTermsSchema = z
+  .object({
+    zone_id: DeliveryZoneSchema.shape.id,
+    zone_name: DeliveryZoneSchema.shape.name,
+    delivery_fee_cents: DeliveryZoneSchema.shape.delivery_fee_cents.unwrap(),
+    min_order_cents: DeliveryZoneSchema.shape.min_order_cents.unwrap(),
+    delivery_time_minutes: DeliveryZoneSchema.shape.delivery_time_minutes,
+  })
+  .strict();
+export type DeliveryTerms = z.infer<typeof DeliveryTermsSchema>;
+
+const KnownZoneSchema = z.object({ ok: z.literal(true), terms: DeliveryTermsSchema }).strict();
+const RejectedZoneSchema = z
+  .object({ ok: z.literal(false), error: DeliveryTermsErrorSchema })
+  .strict();
+export const QuoteDeliverySchema = z.union([KnownZoneSchema, RejectedZoneSchema]);
+export type QuoteDelivery = z.infer<typeof QuoteDeliverySchema>;
+
+// Bepreiste Position in Beleg-Form, wie sie eingefroren wird. Gleiche Felder kommen aus der
+// gespeicherten Position (`OrderItemSchema`). Die Namen ohne `_snapshot` sind die des Kerns
+// (`FrozenOrderLine`): die Vorschau zeigt, was eingefroren wuerde, noch keinen gespeicherten Beleg.
+// Strenger als die Zeile: Artikelnummer, Variante und Steuer sind in der Rechnung immer bestimmt
+// (`null` heisst „keine"), nie nur optional.
+const ITEM = OrderItemSchema.shape;
+export const QuoteLineSchema = z
+  .object({
+    item_name: ITEM.item_name_snapshot,
+    item_number: z.string().nullable(),
+    variant_name: z.string().nullable(),
+    quantity: ITEM.quantity,
+    unit_price_cents: ITEM.unit_price_cents,
+    tax_rate: ITEM.tax_rate,
+    line_total_cents: ITEM.line_total_cents,
+    tax_cents: NonNegativeCentsSchema,
+    options_snapshot: ITEM.options_snapshot.readonly(),
+  })
+  .strict();
+export type QuoteLine = z.infer<typeof QuoteLineSchema>;
+
+export const PricedGoodsSchema = z
+  .object({
+    ok: z.literal(true),
+    lines: z.array(QuoteLineSchema).readonly(),
+    // Warenwert ohne Gebuehr.
+    subtotal_cents: NonNegativeCentsSchema,
+    tax_cents: NonNegativeCentsSchema,
+  })
+  .strict();
+export type PricedGoods = z.infer<typeof PricedGoodsSchema>;
+
+export const RejectedGoodsSchema = z
+  .object({
+    ok: z.literal(false),
+    error: OrderLinesErrorSchema,
+    // Stelle (0-basiert) der ersten abgelehnten Position.
+    item_index: z
+      .number()
+      .int()
+      .nonnegative()
+      .max(MAX_ORDER_POSITIONS - 1),
+  })
+  .strict();
+export type RejectedGoods = z.infer<typeof RejectedGoodsSchema>;
+
+const ChargeShape = {
+  // Warenwert plus Gebuehr der Zone (bei Abholen/Mitnehmen gleich dem Warenwert).
+  total_cents: NonNegativeCentsSchema,
+  // Obergrenzen fuer Einzelpreis und Gesamtsumme mit Gebuehr ueberschritten.
+  exceeds_limits: z.boolean(),
+} as const;
+// Die Art ist Pflicht: ohne sie waere eine Lieferungs-Summe auch einer Abholung zuweisbar. Ohne Zone
+// gibt es keinen Mindestbestellwert, also keinen Fehlbetrag.
+export const CollectChargeSchema = z
+  .object({ kind: z.literal('collect'), ...ChargeShape })
+  .strict();
+export type CollectCharge = z.infer<typeof CollectChargeSchema>;
+export const DeliveryChargeSchema = z
+  .object({
+    kind: z.literal('delivery'),
+    ...ChargeShape,
+    // Fehlbetrag zum Mindestbestellwert (Warenwert ohne Gebuehr, FA-01); 0 = erreicht. Nur Anzeige —
+    // das Urteil prueft den Mindestbestellwert selbst gegen die Zone.
+    minimum_order_shortfall_cents: NonNegativeCentsSchema,
+  })
+  .strict();
+export type DeliveryCharge = z.infer<typeof DeliveryChargeSchema>;
+
+const CollectTypeSchema = OrderTypeSchema.exclude(['delivery']);
+// Auch ein fertiger Wert mit Lieferteil ist keine Abholung.
+const NoDelivery = z.never().optional();
+
+// Die flache Rechnung: Summe (`charge`) nur, wenn sie vollstaendig ist — alle Positionen bepreist und
+// bei Lieferung die Zone bekannt. `charge !== null` grenzt beim Lesen auf die vollstaendigen Zustaende
+// ein; die Union laesst andere Zustaende auch beim Erzeugen nicht zu.
+export const OrderQuoteSchema = z.union([
+  z
+    .object({
+      order_type: CollectTypeSchema,
+      goods: RejectedGoodsSchema,
+      charge: z.null(),
+      delivery: NoDelivery,
+    })
+    .strict(),
+  z
+    .object({
+      order_type: CollectTypeSchema,
+      goods: PricedGoodsSchema,
+      charge: CollectChargeSchema,
+      delivery: NoDelivery,
+    })
+    .strict(),
+  z
+    .object({
+      order_type: z.literal('delivery'),
+      delivery: RejectedZoneSchema,
+      goods: z.union([PricedGoodsSchema, RejectedGoodsSchema]),
+      charge: z.null(),
+    })
+    .strict(),
+  z
+    .object({
+      order_type: z.literal('delivery'),
+      delivery: KnownZoneSchema,
+      goods: RejectedGoodsSchema,
+      charge: z.null(),
+    })
+    .strict(),
+  z
+    .object({
+      order_type: z.literal('delivery'),
+      delivery: KnownZoneSchema,
+      goods: PricedGoodsSchema,
+      charge: DeliveryChargeSchema,
+    })
+    .strict(),
+]);
+export type OrderQuote = z.infer<typeof OrderQuoteSchema>;
+
+// --- Antwort ---------------------------------------------------------------------------------------
+
+// Urteil ueber die Rechnung: ok oder der Code, mit dem `createOrder` jetzt ablehnen wuerde.
+export const OrderPreviewVerdictSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true) }).strict(),
+  z.object({ ok: z.literal(false), error: OrderPreviewErrorSchema }).strict(),
+]);
+export type OrderPreviewVerdict = z.infer<typeof OrderPreviewVerdictSchema>;
+
+function isDeliveryTermsError(code: OrderPreviewError): code is DeliveryTermsError {
+  return DeliveryTermsErrorSchema.safeParse(code).success;
+}
+function isOrderLinesError(code: OrderPreviewError): code is OrderLinesError {
+  return OrderLinesErrorSchema.safeParse(code).success;
+}
+
+// Das Urteil muss zur Rechnung passen, sonst widerspraeche die Antwort sich selbst (z. B. „angenommen"
+// ohne Summe). Geprueft werden nur notwendige Bedingungen — die Rechenregeln selbst stehen allein im
+// Kern (`createOrderVerdict`).
+export const OrderPreviewResponseSchema = z
+  .object({ quote: OrderQuoteSchema, verdict: OrderPreviewVerdictSchema })
+  .strict()
+  .superRefine(({ quote, verdict }, ctx) => {
+    const mismatch = (message: string) =>
+      ctx.addIssue({ code: 'custom', path: ['verdict'], message });
+    if (verdict.ok) {
+      if (quote.charge === null) mismatch('accepted without a charge');
+      else if (quote.charge.exceeds_limits) mismatch('accepted over the limits');
+      else if (quote.charge.kind === 'delivery' && quote.charge.minimum_order_shortfall_cents > 0) {
+        mismatch('accepted below the minimum order value');
+      }
+      return;
+    }
+    const { error } = verdict;
+    const deliveryRejected = quote.order_type === 'delivery' && !quote.delivery.ok;
+    if (
+      error === 'below_minimum_order' &&
+      !(quote.charge?.kind === 'delivery' && quote.charge.minimum_order_shortfall_cents > 0)
+    ) {
+      mismatch('minimum order value without a shortfall');
+    }
+    if (error === 'invalid_input' && quote.charge?.exceeds_limits !== true) {
+      mismatch('limits rejection within the limits');
+    }
+    if (isDeliveryTermsError(error)) {
+      const delivery = quote.order_type === 'delivery' ? quote.delivery : undefined;
+      if (delivery === undefined || delivery.ok || delivery.error !== error) {
+        mismatch('delivery rejection that the quote does not show');
+      }
+    }
+    // Ist die Lieferung abgelehnt, meldet der Kern immer zuerst den Liefer-Code.
+    if (
+      isOrderLinesError(error) &&
+      (deliveryRejected || quote.goods.ok || quote.goods.error !== error)
+    ) {
+      mismatch('position rejection that the quote does not show first');
+    }
+  });
+export type OrderPreviewResponse = z.infer<typeof OrderPreviewResponseSchema>;

@@ -23,6 +23,7 @@ import {
 import { COOKIE_NAME } from '../src/plugins/auth.js';
 import { demoDayList } from './demo-day.js';
 import { demoHistory } from './demo-history.js';
+import { demoOrdering } from './demo-ordering.js';
 import { demoMenu } from './demo-menu.js';
 import {
   assertLocalTestDatabase,
@@ -1510,6 +1511,7 @@ async function main(): Promise<void> {
     await demoAcknowledge(migrator);
     await demoDayList(migrator, { print, heading, check, expectStatus });
     await demoHistory(migrator, { print, heading, check, expectStatus });
+    await demoOrdering(migrator, { print, heading, check, expectStatus });
     await demoMenu(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);

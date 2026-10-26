@@ -10,7 +10,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody } from '../http-result.js';
 import { authOf } from '../plugins/auth.js';
-import { throttlePreHandler, type SearchThrottle } from '../throttle.js';
+import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Lesewege der Annahme zum Bestellen: die Karte und die Artikelsuche. Tenant kommt nur aus der Sitzung;
 // Annahme und Inhaber lesen gleich. Die Antwort wird vor dem Senden gegen ihr Schema geprueft.
@@ -19,7 +19,7 @@ export interface MenuRoutesOptions {
   readonly deps: ApiDeps;
   // Drossel der Artikelsuche, eigene Instanz: beim Tippen darf sie der Rufnummernsuche kein Budget
   // nehmen und umgekehrt (ADR 0036 D2).
-  readonly searchThrottle: SearchThrottle;
+  readonly searchThrottle: KeyedThrottle;
   // Wie viele Pflege-Hinweise sich die Route je Tenant merkt (einmal loggen).
   readonly notesPerTenant: number;
 }

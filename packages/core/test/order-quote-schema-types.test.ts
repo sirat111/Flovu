@@ -1,0 +1,51 @@
+import type {
+  CollectCharge,
+  DeliveryCharge,
+  DeliveryTerms,
+  DeliveryTermsError,
+  OrderLinesError,
+  OrderPreview,
+  OrderQuote,
+  PricedGoods,
+  QuoteDelivery,
+  RejectedGoods,
+} from '@fluvo/core';
+import type { OrderPreviewResponse, OrderQuote as OrderQuoteView } from '@fluvo/schemas';
+import { describe, expect, it } from 'vitest';
+
+// Eine Definition der Rechnung: Die Kern-Typen sind genau die Typen der Antwort-Schemas, nicht nur
+// zueinander zuweisbar. `Equal` ist wahr nur bei Gleichheit in beide Richtungen; sonst schlaegt die
+// Typpruefung (`pnpm typecheck`) an der Zuweisung von `true` fehl.
+
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+
+type Variant<K extends string> = Extract<OrderQuoteView, Record<K, unknown>>;
+
+const CHECKS = {
+  quote: true satisfies Equal<OrderQuote, OrderQuoteView>,
+  preview: true satisfies Equal<OrderPreview, OrderPreviewResponse>,
+  delivery: true satisfies Equal<QuoteDelivery, Variant<'delivery'>['delivery']>,
+  terms: true satisfies Equal<DeliveryTerms, Extract<QuoteDelivery, { ok: true }>['terms']>,
+  deliveryError: true satisfies Equal<
+    DeliveryTermsError,
+    Extract<QuoteDelivery, { ok: false }>['error']
+  >,
+  priced: true satisfies Equal<PricedGoods, Extract<OrderQuoteView['goods'], { ok: true }>>,
+  rejected: true satisfies Equal<RejectedGoods, Extract<OrderQuoteView['goods'], { ok: false }>>,
+  linesError: true satisfies Equal<OrderLinesError, RejectedGoods['error']>,
+  collectCharge: true satisfies Equal<
+    CollectCharge,
+    Extract<NonNullable<OrderQuoteView['charge']>, { kind: 'collect' }>
+  >,
+  deliveryCharge: true satisfies Equal<
+    DeliveryCharge,
+    Extract<NonNullable<OrderQuoteView['charge']>, { kind: 'delivery' }>
+  >,
+} as const;
+
+describe('OrderQuote — one definition with the response schema', () => {
+  it('keeps every kernel type equal to its schema type', () => {
+    expect(Object.values(CHECKS).every(Boolean)).toBe(true);
+  });
+});

@@ -5,6 +5,7 @@ import {
   amendOrder,
   cancelOrder,
   createOrder,
+  previewOrder,
   readDayOrders,
   readOrderDetail,
   readOrderHistory,
@@ -26,6 +27,8 @@ import {
   OrderDetailSchema,
   OrderHistoryResponseSchema,
   OrderListViewSchema,
+  OrderPreviewResponseSchema,
+  OrderQuoteDraftSchema,
   PhoneSuffixSearchBodySchema,
   PhoneSuffixSearchResponseSchema,
 } from '@fluvo/schemas';
@@ -33,7 +36,7 @@ import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { createSeenOnce } from '../seen-once.js';
 import { actorOf, authOf } from '../plugins/auth.js';
-import { throttlePreHandler, type SearchThrottle } from '../throttle.js';
+import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Tenant, Rolle und Akteur kommen nur aus der Sitzung; die Body-Schemas sind strict und kennen diese
 // Felder nicht, sodass ein Client sie nicht unterschieben kann. `channel='manual'` setzt der Server,
@@ -45,7 +48,10 @@ export interface OrderRoutesOptions {
   readonly deps: ApiDeps;
   readonly listLimit: number;
   // Drossel der Rufnummern-Suche (ADR 0036 D2), eigene Instanz neben der Anmelde-Drossel.
-  readonly searchThrottle: SearchThrottle;
+  readonly searchThrottle: KeyedThrottle;
+  // Drossel der Bestell-Vorschau, eigene Instanz: beim Tippen darf die Vorschau der Suche kein Budget
+  // nehmen und umgekehrt.
+  readonly previewThrottle: KeyedThrottle;
 }
 
 // Wie viele Log-Anlaesse (unvollstaendige Bestellung, gekuerzte Liste) sich die Route merkt, um jeden
@@ -203,6 +209,47 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const checked = PhoneSuffixSearchResponseSchema.safeParse(result);
     if (!checked.success) {
       throw new Error('POST /orders/search: Antwort entspricht nicht dem Lese-Schema');
+    }
+    return reply.code(200).send(checked.data);
+  });
+
+  // Vorschau einer Bestellung (ADR 0040): Rechnung und Urteil, ohne etwas anzulegen. Ablehnungen sind
+  // das Ergebnis (200), kein Fehler — die Annahme zeigt sie an, bevor sie anlegt. Der Body kennt nur
+  // Bestellart, Positionen und PLZ/Ortsteil; Uhr und Zeitzone kommen vom Server. Die Vorschau ist nur
+  // Hinweis: `POST /orders` rechnet beim Anlegen neu.
+  const throttlePreview = throttlePreHandler(
+    opts.previewThrottle,
+    (request) => {
+      const auth = authOf(request);
+      return { tenantId: auth.tenantId, deviceId: auth.deviceId };
+    },
+    opts.deps.now,
+    'throttle.preview',
+  );
+
+  app.post('/orders/preview', { preHandler: throttlePreview }, async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(OrderQuoteDraftSchema, request.body, reply);
+    if (body === undefined) return reply;
+    const now = opts.deps.now();
+    const preview = await withTenant(auth.tenantId, (tx) => previewOrder(tx, body, now));
+    const checked = OrderPreviewResponseSchema.safeParse(preview);
+    if (!checked.success) {
+      // Aufklaerbar ohne Werte: nur Tenant, Routen-Muster und je Problem Feldpfad und Zod-Code — der
+      // Wert selbst (z. B. ein Zonenname) bleibt draussen. Danach 500 ueber den Fehler-Handler.
+      request.log.error(
+        {
+          event: 'invalid_preview_response',
+          tenant_id: auth.tenantId,
+          route: request.routeOptions.url,
+          issues: checked.error.issues.map((issue) => ({
+            path: issue.path.map((segment) => String(segment)).join('.'),
+            code: issue.code,
+          })),
+        },
+        'order preview: response does not match the schema',
+      );
+      throw new Error('POST /orders/preview: Antwort entspricht nicht dem Antwort-Schema');
     }
     return reply.code(200).send(checked.data);
   });
