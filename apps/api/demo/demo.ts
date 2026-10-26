@@ -22,6 +22,7 @@ import {
 } from '../src/operator-key.js';
 import { COOKIE_NAME } from '../src/plugins/auth.js';
 import { demoDayList } from './demo-day.js';
+import { demoDelivery } from './demo-delivery.js';
 import { demoHistory } from './demo-history.js';
 import { demoOrdering } from './demo-ordering.js';
 import { demoMenu } from './demo-menu.js';
@@ -1513,6 +1514,7 @@ async function main(): Promise<void> {
     await demoHistory(migrator, { print, heading, check, expectStatus });
     await demoOrdering(migrator, { print, heading, check, expectStatus });
     await demoMenu(migrator, { print, heading, check, expectStatus });
+    await demoDelivery(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

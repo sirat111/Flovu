@@ -7,17 +7,13 @@ import {
   MenuOptionSchema,
   MenuOptionVariantPriceSchema,
 } from '../menu.js';
+import { StoredIdSchema } from './read-shared.js';
 
 // Lesewege der Annahme zum Bestellen: die Karte (`GET /menu`) und die Artikelsuche
 // (`POST /menu/search`). Ohne Allergene und Beschreibung (Q17) und ohne Steuersatz —
 // die Annahme braucht zum Erfassen nur, was sie auswaehlt. Felder kommen aus den Karten-Schemas.
 
 // --- Karte -----------------------------------------------------------------------------------------
-
-// IDs der Antwort nur auf das Format geprueft, wie Postgres sie als uuid speichert: auch ohne
-// RFC-Version und -Variante. Die strenge Pruefung der Schreib-Schemas wuerde sonst eine gespeicherte
-// Zeile ablehnen und die ganze Karte kippen.
-const StoredIdSchema = z.guid();
 
 // Ausgabe wie gespeichert: ohne die Trim-Umformung der Eingabe (`ItemNumberSchema`), damit die Antwort
 // genau den Wert zeigt, den die Karte fuehrt. `null` = Artikel ohne Nummer.

@@ -198,8 +198,8 @@ describe('MenuSearchBodySchema', () => {
     ['51 characters', { query: 'x'.repeat(51) }],
     ['a control character', { query: 'Mar\u0007g' }],
     ['a line break', { query: 'Mar\ng' }],
-    ['a format character', { query: 'Mar​g' }],
-    ['a bidi override', { query: '‮Marg' }],
+    ['a format character', { query: 'Mar\u200bg' }],
+    ['a bidi override', { query: '\u202eMarg' }],
     ['a foreign field', { query: 'Marg', tenant_id: id(1) }],
     ['a number instead of text', { query: 23 }],
   ])('rejects %s', (_name, body) => {

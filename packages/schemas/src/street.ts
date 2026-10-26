@@ -47,7 +47,7 @@ export function normalizeLocality(raw: string | null): string {
 // Steuer- (Cc) und Formatzeichen (Cf, darunter Bidi-Steuerung wie U+202E, Nullbreite, weiches
 // Trennzeichen) haben in Namen nichts zu suchen: sie verfaelschen Anzeige und Vergleich, ohne
 // sichtbar zu sein.
-const NO_CONTROL_OR_FORMAT_CHARS = /^[^\p{Cc}\p{Cf}]*$/u;
+export const NO_CONTROL_OR_FORMAT_CHARS = /^[^\p{Cc}\p{Cf}]*$/u;
 
 const optionalLocality = z
   .string()
@@ -74,3 +74,10 @@ export const StreetRowSchema = z
   })
   .strict();
 export type StreetRow = z.infer<typeof StreetRowSchema>;
+
+// Pflichthinweis der Strassenliste (ODbL, ADR 0029): jede Oberflaeche, die Vorschlaege aus der Liste
+// zeigt, nennt ihn mit Link. Eine Definition fuer alle Oberflaechen.
+export const OPENSTREETMAP_ATTRIBUTION = {
+  text: '© OpenStreetMap-Mitwirkende',
+  url: 'https://www.openstreetmap.org/copyright',
+} as const;

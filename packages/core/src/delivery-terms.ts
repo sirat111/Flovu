@@ -47,6 +47,15 @@ function localDateMinusOneDay(now: Date, timezone: string): string {
   return new Date(Date.parse(`${localDate}T00:00:00.000Z`) - MS_PER_DAY).toISOString().slice(0, 10);
 }
 
+// Eine Zone ohne Gebuehr oder Mindestbestellwert liefert nicht (`delivery_unavailable`). Dieselbe Regel
+// gilt fuer die Orte der Annahme: ein Ort einer solchen Zone wird nicht angeboten.
+export function isZoneComplete(zone: {
+  readonly delivery_fee_cents: string | number | null;
+  readonly min_order_cents: string | number | null;
+}): boolean {
+  return zone.delivery_fee_cents !== null && zone.min_order_cents !== null;
+}
+
 export async function resolveDeliveryTerms(
   tx: Tx,
   address: ZoneLookupAddress,
@@ -68,7 +77,7 @@ export async function resolveDeliveryTerms(
   const zone = zoneRes.rows[0];
   // Die Zone ist ueber ihren Satz referenziert (FK) — fehlt sie, ist das eine verletzte Invariante.
   if (zone === undefined) throw new Error('resolveDeliveryTerms: Zone zum Satz nicht lesbar');
-  if (zone.delivery_fee_cents === null || zone.min_order_cents === null) {
+  if (!isZoneComplete(zone)) {
     return { ok: false, error: 'delivery_unavailable' };
   }
 

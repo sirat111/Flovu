@@ -87,6 +87,7 @@ export {
   type DeliveryZone,
   DeliveryZoneAreaSchema,
   type DeliveryZoneArea,
+  normalizeDistrict,
 } from './delivery-zone.js';
 export {
   TIME_OF_DAY_PATTERN,
@@ -109,6 +110,8 @@ export {
   StreetRowSchema,
   type StreetRow,
   normalizeStreetName,
+  NO_CONTROL_OR_FORMAT_CHARS,
+  OPENSTREETMAP_ATTRIBUTION,
   normalizePostalCode,
   normalizeLocality,
 } from './street.js';
@@ -469,3 +472,23 @@ export {
   MenuSearchResponseSchema,
   type MenuSearchResponse,
 } from './http/menu-reads.js';
+
+// HTTP-Grenze: Orte des Liefergebiets und Strassenvorschlaege der Annahme
+export {
+  DeliveryPlaceSchema,
+  type DeliveryPlace,
+  DeliveryPlaceIssueSchema,
+  type DeliveryPlaceIssue,
+  DeliveryPlacesResponseSchema,
+  type DeliveryPlacesResponse,
+  MAX_STREET_PREFIX_LENGTH,
+  StreetSearchBodySchema,
+  type StreetSearchBody,
+  StreetSuggestionSchema,
+  type StreetSuggestion,
+  StreetSearchResponseSchema,
+  type StreetSearchResponse,
+} from './http/delivery-reads.js';
+
+// HTTP-Grenze: gemeinsame Bausteine der Lese-Schemas mit Einzelpruefung
+export { StoredIdSchema, type FieldIssue, fieldIssuesOf } from './http/read-shared.js';

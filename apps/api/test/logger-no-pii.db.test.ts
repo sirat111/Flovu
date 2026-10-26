@@ -944,4 +944,48 @@ describe('apps/api request logger (no PII)', () => {
       expect(body).not.toContain(NAME);
     }
   });
+
+  // Der Strassen-Praefix ist Teil einer Kundenadresse (ADR 0038). Er steht weder im Log noch in einer
+  // 400- oder 429-Antwort.
+  it('loggt die Strassensuche, ihren 400er und 429er ohne den Praefix', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const PREFIX = 'Geheimgasse (erfunden)';
+    const lines: string[] = [];
+    const app = buildApp({
+      deps: fixedDeps(FIXED_NOW),
+      log: collectingLog(lines),
+      streetSearchThrottle: { limit: 2, windowMs: 60_000, maxKeys: 100, globalLimit: 1_000 },
+    });
+    const bodies: string[] = [];
+    try {
+      const inject = (payload: Record<string, unknown>) =>
+        app.inject({
+          method: 'POST',
+          url: '/api/streets/search',
+          headers: { cookie: session.cookie },
+          payload,
+        });
+      expect((await inject({ prefix: PREFIX })).statusCode).toBe(200);
+      const rejected = await inject({ prefix: PREFIX, contact_name: NAME });
+      expect(rejected.statusCode).toBe(400);
+      const limited = await inject({ prefix: PREFIX });
+      expect(limited.statusCode).toBe(429);
+      bodies.push(rejected.body, limited.body);
+    } finally {
+      await app.close();
+    }
+
+    const log = withoutTime(lines);
+    expect(log).toContain('/api/streets/search');
+    expect(log).toContain('"statusCode":200');
+    expect(log).toContain('"statusCode":400');
+    expect(log).toContain('"statusCode":429');
+    for (const forbidden of [PREFIX, 'prefix', NAME, session.sessionToken, session.deviceId]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+    for (const body of bodies) {
+      expect(body).not.toContain(PREFIX);
+      expect(body).not.toContain(NAME);
+    }
+  });
 });

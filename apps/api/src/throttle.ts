@@ -96,11 +96,11 @@ export function createThrottle(config: ThrottleConfig): Throttle {
   };
 }
 
-// Drossel in drei Stufen (ADR 0036 D2): je Geraet, je Tenant, global; je eine Instanz fuer
-// Rufnummern-Suche und Bestell-Vorschau. Gezaehlt wird nur, wenn alle drei Stufen den Treffer
-// erlauben — eine gebremste Anfrage verbraucht kein Budget einer anderen Stufe. Die Tenant-Stufe
-// greift vor dem globalen Deckel, damit ein Restaurant mit vielen Geraeten die anderen Restaurants
-// nicht ausbremst.
+// Drossel in drei Stufen (ADR 0036 D2): je Geraet, je Tenant, global; je eine eigene Instanz fuer
+// Rufnummern-, Artikel- und Strassensuche und die Bestell-Vorschau. Gezaehlt wird nur, wenn alle drei
+// Stufen den Treffer erlauben — eine gebremste Anfrage verbraucht kein Budget einer anderen Stufe. Die
+// Tenant-Stufe greift vor dem globalen Deckel, damit ein Restaurant mit vielen Geraeten die anderen
+// Restaurants nicht ausbremst.
 export interface KeyedThrottleConfig extends ThrottleConfig {
   // Erlaubte Treffer je Tenant innerhalb eines Fensters (ueber alle seine Geraete).
   readonly tenantLimit?: number;
