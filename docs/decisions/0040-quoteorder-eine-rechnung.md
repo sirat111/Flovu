@@ -58,8 +58,9 @@ Die Seite „Bestellung von Hand“ muss **vor dem Anlegen** zeigen, ob die Adre
 - **Einzige Verhaltensänderung von `createOrder`:** Positionen werden auch bei einer Lieferablehnung ausgewertet. Ist dabei eine Karten-Invariante verletzt (unbekannter Steuersatz — durch den DB-CHECK praktisch ausgeschlossen), kommt ein Fehler statt der typisierten Lieferablehnung. Das wird hingenommen. Dadurch fallen bei einer Lieferablehnung **zusätzliche Kartenabfragen** an.
 - **`DeliveryTerms`** bekommt `zone_name` und `delivery_time_minutes`. Beide werden auch für `amendOrder` gelesen; dessen Verhalten bleibt unverändert.
 - **Stelle der ersten abgelehnten Position** (`item_index`) steht neu in der Rechnung, **nicht** im Fehler von `createOrder`. Die Telefon-KI bekommt sie damit vorerst nicht — mit der Voice-Scheibe klären.
-- **Aufrufer-Pflichten:** Jeder Aufrufer von `quoteOrder` prüft seine Eingabe vorher mit einem Zod-Schema, das aus der `createOrder`-Eingabe abgeleitet ist (kommt mit der Vorschau-Route), und ruft innerhalb von `withTenant` auf. Die Vorschau-Route führt `quoteOrder` in einer **Nur-Lese-Transaktion** aus.
-- **Drossel:** Die Vorschau-Route bleibt bis vor dem Internet-Betrieb ohne Drossel (ADR 0036, Q52).
+- **Aufrufer-Pflichten:** Jeder Aufrufer von `quoteOrder` prüft seine Eingabe vorher mit einem Zod-Schema, das aus der `createOrder`-Eingabe abgeleitet ist (`OrderQuoteDraftSchema`, gleiche Positionsgrenzen über `orderPositionsSchema`), und ruft innerhalb von `withTenant` auf. Die Vorschau-Route führt die Rechnung über `previewOrder` in einer **Nur-Lese-Transaktion** aus; Zeitzone und Uhr kommen vom Server.
+- **Eine Definition:** Alle Formen der Rechnung und des Urteils stehen als Zod-Schema in `packages/schemas`; der Kern übernimmt sie per `z.infer`. Das Antwort-Schema koppelt Urteil und Rechnung (kein „ok“ ohne Summe, Ablehnungscode nur mit passendem Teil der Rechnung).
+- **Drossel:** Die Vorschau-Route hat eine eigene Drossel je Gerät, Mandant und global (ADR 0036, Muster der Suche); die Werte werden im Pilot-Betrieb beobachtet.
 - **Später:** Voice und WhatsApp (ADR 0024) bauen auf dieselbe Rechnung auf, statt eigene Vorab-Berechnungen einzuführen.
 - **Schwerer wird:** Jede neue Regel zu Preis, Gebühr oder Liefergebiet muss in `quoteOrder`/`createOrderVerdict` (bzw. die gemeinsamen Bausteine) landen und wirkt dann in Anlegen, Vorschau und Änderung gleich — das ist gewollt.
 
@@ -72,4 +73,4 @@ Die Seite „Bestellung von Hand“ muss **vor dem Anlegen** zeigen, ob die Adre
 
 - Wenn ein Kanal (etwa WhatsApp, S-W5 `wa_quotes`) ein verbindliches, eingefrorenes Angebot braucht — dann eigener ADR zu Angebot und Token.
 - Wenn Q62 (Namenspflicht) entschieden ist: prüfen, ob die Vorschau sie anzeigen soll.
-- Vor dem ersten Internet-Deployment: Drossel für die Vorschau (ADR 0036).
+- Bei ersten Last-Messwerten: Drossel-Werte der Vorschau und gebündelte Abfragen der Positionen prüfen.
