@@ -46,7 +46,7 @@ AP-063 baut die Server-Lesewege für die Anmelde-Oberfläche. Dabei stoßen zwei
 
 ## Nachtrag 2026-10-23 (AP-072 D1) — Drossel der Rufnummern-Suche
 
-D2 gilt seit AP-072 auch für `POST /api/orders/search` (Suche nach dem Rufnummern-Ende, [ADR 0038](0038-suche-mit-personendaten-nur-post-body.md) vorgeschlagen). Prinzip unverändert (prozesslokal, Uhr hereingereicht, Speicher begrenzt, kein Redis); hinzugekommen ist, was eine Suche mit Personendaten zusätzlich braucht:
+D2 gilt seit AP-072 auch für `POST /api/orders/search` (Suche nach dem Rufnummern-Ende, [ADR 0038](0038-suche-mit-personendaten-nur-post-body.md) angenommen). Prinzip unverändert (prozesslokal, Uhr hereingereicht, Speicher begrenzt, kein Redis); hinzugekommen ist, was eine Suche mit Personendaten zusätzlich braucht:
 
 - **Drei Stufen statt zwei:** je **Gerät** 30/min → je **Mandant** 300/min → **global** 6.000/min (`DEFAULT_SEARCH_THROTTLE` in `apps/api/src/app.ts`, `createSearchThrottle` in `apps/api/src/throttle.ts`). Die Mandanten-Stufe greift vor dem globalen Deckel, damit ein Restaurant mit vielen Geräten die anderen nicht ausbremst (Q72). Gezählt wird nur, wenn alle drei Stufen erlauben; eine gebremste Anfrage verbraucht kein Budget einer anderen Stufe. Begründung im 429: Gerät vor Mandant vor global.
 - **Schlüssel `tenantId:deviceId`** aus der Sitzung (`request.auth`) — **nie das Token**, nie die Sitzungs-ID: eine Neuanmeldung gibt kein frisches Budget. Gezählt wird **vor** der Body-Prüfung, damit auch ungültige Versuche Budget kosten.

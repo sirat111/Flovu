@@ -215,7 +215,7 @@ Ziel ist ein dünner Durchstich für den Piloten: **Anruf → Bestellung → ged
 6. **Website** mit Online-Zahlung und Kundendomains.
 7. **Abrechnung der fluvo-Kunden** (Stripe Meters) und Speisekarten-Digitalisierung als Onboarding-Werkzeug.
 
-> **Inzwischen entschieden:** Die gültige Reihenfolge und ihr Stand stehen in [roadmap.md](roadmap.md) — Durchstich-Spur nach [ADR 0014](decisions/0014-vorgehen-durchstich-spur.md), Fahrer-Teil nach dem ersten Piloten ([ADR 0008](decisions/0008-fahrer-teil-spaeter-zwei-bons.md)), Bon-Druck am Android-Handgerät statt CloudPRNT in Klärung (AP-002, Q8).
+> **Inzwischen entschieden:** Die gültige Reihenfolge und ihr Stand stehen in [roadmap.md](roadmap.md) — Durchstich-Spur nach [ADR 0014](decisions/0014-vorgehen-durchstich-spur.md), Fahrer-Teil nach dem ersten Piloten ([ADR 0008](decisions/0008-fahrer-teil-spaeter-zwei-bons.md)), Bon-Druck bleibt Star CloudPRNT — Referenzgerät Star TSP143IV, Druck am Android-Handgerät verworfen ([ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md), 2026-10-26; Gerätetest und Q8 in AP-002).
 
 ---
 

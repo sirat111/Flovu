@@ -1,9 +1,9 @@
 # 0038 · Suchen mit Personendaten nur über den POST-Body, Antwort möglichst nur IDs (AP-072)
 
-- **Status:** vorgeschlagen (wartet auf Sirats Ja)
+- **Status:** angenommen (2026-10-26)
 - **Datum:** 2026-10-23
 - **Stufe:** [STACK] — konkretisiert [FEST] Regel 8 („keine Personendaten in Logs, Fehlermeldungen oder URLs") und Regel 6 (`withTenant`) für Lesewege, deren **Eingabe** ein Personendatum ist. Baut auf ADR [0025](0025-http-grenze-sitzung-geraet-pin.md) (HTTP-Grenze), [0035](0035-betriebsschale-auslieferung-https-csp-logger.md) (Logger ohne Personendaten) und [0036](0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) (Drossel) auf. **Keine [FEST]-Entscheidung wird neu verhandelt.** Entscheidung liegt bei Sirat.
-- **Entschieden von:** — (Entwurf `architect` im Plan von AP-072, 2026-10-22; Frage F10 an Sirat). Der Bau von AP-072 folgt dem Entwurf bereits, weil nur so Regel 8 eingehalten wird; Sirats Ja steht aus.
+- **Entschieden von:** Sirat, 2026-10-26 (Entwurf `architect` im Plan von AP-072, 2026-10-22; Frage F10). AP-072 folgte dem Entwurf bereits; AP-069 (Straßen- und Artikelsuche) baut darauf auf.
 
 ## Anlass
 
