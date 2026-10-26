@@ -115,8 +115,8 @@ async function resolveAmendedLines(
 ): Promise<ResolvedLines | Rejected> {
   if (items !== undefined) {
     const resolved = await resolveOrderLines(tx, items);
-    if ('ok' in resolved) return resolved;
-    const frozen = freezeOrderLines(resolved);
+    if (!resolved.ok) return { ok: false, error: resolved.error };
+    const frozen = freezeOrderLines(resolved.lines);
     const lines = frozen.lines.map((line, index) => ({
       position_no: index + 1,
       item_name_snapshot: line.item_name,
@@ -228,8 +228,9 @@ async function resolveDeliveryForAmend(
     );
     const tz = tenantRes.rows[0]?.timezone;
     if (tz === undefined) throw new Error('amendOrder: Tenant-Zeitzone nicht lesbar');
-    const terms = await resolveDeliveryTerms(tx, newAddress, tz, now);
-    if ('ok' in terms) return terms;
+    const resolved = await resolveDeliveryTerms(tx, newAddress, tz, now);
+    if (!resolved.ok) return resolved;
+    const terms = resolved.terms;
     zoneId = terms.zone_id;
     feeCents = terms.delivery_fee_cents;
     minOrderCents = terms.min_order_cents;

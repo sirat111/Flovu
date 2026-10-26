@@ -31,7 +31,10 @@ async function resolveLineOptions(
   itemId: string,
   variantId: string,
   optionIds: readonly string[],
-): Promise<readonly OrderLineOption[] | { readonly ok: false; readonly error: OrderLinesError }> {
+): Promise<
+  | { readonly ok: true; readonly options: readonly OrderLineOption[] }
+  | { readonly ok: false; readonly error: OrderLinesError }
+> {
   const res = await tx.execute<OptionLineRow>(sql`
     select o.id as id, o.name as name, o.sort_order as sort_order, p.surcharge_cents as surcharge_cents
       from menu_options o
@@ -54,17 +57,23 @@ async function resolveLineOptions(
       sort_order: Number(row.sort_order),
     });
   }
-  return options;
+  return { ok: true, options };
 }
+
+export type OrderLinesResult =
+  | { readonly ok: true; readonly lines: readonly OrderLineInput[] }
+  // `item_index`: Stelle (0-basiert) der ersten abgelehnten Position, damit die Annahme sie markieren
+  // kann.
+  | { readonly ok: false; readonly error: OrderLinesError; readonly item_index: number };
 
 export async function resolveOrderLines(
   tx: Tx,
   items: readonly CreateOrderItem[],
-): Promise<readonly OrderLineInput[] | { readonly ok: false; readonly error: OrderLinesError }> {
+): Promise<OrderLinesResult> {
   // Ueber `v.item_id` gebunden: eine Variante eines anderen Artikels ist wie unbekannt. Fremde IDs sind
   // per RLS unsichtbar, also ebenfalls `not_found`.
   const lines: OrderLineInput[] = [];
-  for (const position of items) {
+  for (const [index, position] of items.entries()) {
     const res = await tx.execute<MenuLineRow>(sql`
       select i.name as item_name, i.item_number, i.tax_rate, i.available, i.archived_at,
              v.name as variant_name, v.price_cents
@@ -73,8 +82,10 @@ export async function resolveOrderLines(
        where v.id = ${position.variant_id} and v.item_id = ${position.item_id}
     `);
     const row = res.rows[0];
-    if (row === undefined || row.archived_at !== null) return { ok: false, error: 'not_found' };
-    if (!row.available) return { ok: false, error: 'item_unavailable' };
+    if (row === undefined || row.archived_at !== null) {
+      return { ok: false, error: 'not_found', item_index: index };
+    }
+    if (!row.available) return { ok: false, error: 'item_unavailable', item_index: index };
     // Die Spalte traegt einen CHECK auf die Literal-Werte; ein anderer Wert waere eine DB-Invariante.
     const taxRate = TaxRateSchema.safeParse(row.tax_rate);
     if (!taxRate.success) throw new Error('resolveOrderLines: unbekannter Steuersatz an der Karte');
@@ -87,8 +98,8 @@ export async function resolveOrderLines(
         position.variant_id,
         position.option_ids,
       );
-      if ('ok' in resolved) return resolved;
-      options = resolved;
+      if (!resolved.ok) return { ok: false, error: resolved.error, item_index: index };
+      options = resolved.options;
     }
 
     lines.push({
@@ -102,5 +113,5 @@ export async function resolveOrderLines(
       ...(options !== undefined ? { options } : {}),
     });
   }
-  return lines;
+  return { ok: true, lines };
 }
