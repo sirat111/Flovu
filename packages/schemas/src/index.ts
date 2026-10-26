@@ -414,3 +414,27 @@ export {
   OrderHistoryResponseSchema,
   type OrderHistoryResponse,
 } from './http/history-reads.js';
+
+// HTTP-Grenze: Karte zum Bestellen und Artikelsuche der Annahme
+export {
+  OrderingMenuVariantSchema,
+  type OrderingMenuVariant,
+  OrderingMenuOptionSchema,
+  type OrderingMenuOption,
+  OrderingMenuItemSchema,
+  type OrderingMenuItem,
+  OrderingMenuCategorySchema,
+  type OrderingMenuCategory,
+  IncompleteMenuItemSchema,
+  type IncompleteMenuItem,
+  incompleteMenuItemKey,
+  OrderingMenuSchema,
+  type OrderingMenu,
+  MAX_MENU_QUERY_LENGTH,
+  MenuSearchBodySchema,
+  type MenuSearchBody,
+  MenuItemSuggestionSchema,
+  type MenuItemSuggestion,
+  MenuSearchResponseSchema,
+  type MenuSearchResponse,
+} from './http/menu-reads.js';

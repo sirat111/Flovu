@@ -6,10 +6,12 @@ import {
   findMenuItemSuggestions,
   findStreetSuggestions,
   type CreateMenuItemResult,
-  type MenuItemSuggestion,
 } from '@fluvo/core';
 import { importStreets } from '@fluvo/db/maintenance';
-import type { StreetRow } from '@fluvo/schemas';
+import type { MenuItemSuggestion, StreetRow } from '@fluvo/schemas';
+
+// Treffer der reinen Artikelsuche (ohne Verfuegbarkeit, die liefert erst die Karte).
+type ItemMatch = Omit<MenuItemSuggestion, 'available'>;
 import { sql, withTenant } from '@fluvo/db';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
@@ -21,6 +23,7 @@ import {
 import { COOKIE_NAME } from '../src/plugins/auth.js';
 import { demoDayList } from './demo-day.js';
 import { demoHistory } from './demo-history.js';
+import { demoMenu } from './demo-menu.js';
 import {
   assertLocalTestDatabase,
   connectOrFail,
@@ -325,14 +328,11 @@ async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0])
 const DEMO_OWNER_ACTOR = `user:${randomUUID()}`;
 const POSITION_NOTE = 'ohne Zwiebeln (erfunden)';
 
-function describeSuggestion(s: MenuItemSuggestion): string {
+function describeSuggestion(s: ItemMatch): string {
   return `${(s.item_number ?? '—').padEnd(4)} ${s.name}`;
 }
 
-async function suggestItems(
-  tenantId: string,
-  typed: string,
-): Promise<readonly MenuItemSuggestion[]> {
+async function suggestItems(tenantId: string, typed: string): Promise<readonly ItemMatch[]> {
   const hits = await withTenant(tenantId, (tx) => findMenuItemSuggestions(tx, typed));
   print(
     `   Getippt „${typed}" → ${hits.length === 0 ? 'keine Vorschläge' : `${hits.length} ${hits.length === 1 ? 'Vorschlag' : 'Vorschläge'}:`}`,
@@ -1510,6 +1510,7 @@ async function main(): Promise<void> {
     await demoAcknowledge(migrator);
     await demoDayList(migrator, { print, heading, check, expectStatus });
     await demoHistory(migrator, { print, heading, check, expectStatus });
+    await demoMenu(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

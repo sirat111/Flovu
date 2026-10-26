@@ -1,0 +1,223 @@
+import { z } from 'zod';
+import {
+  MAX_ITEM_NUMBER_LENGTH,
+  MenuCategorySchema,
+  MenuItemSchema,
+  MenuItemVariantSchema,
+  MenuOptionSchema,
+  MenuOptionVariantPriceSchema,
+} from '../menu.js';
+
+// Lesewege der Annahme zum Bestellen: die Karte (`GET /menu`) und die Artikelsuche
+// (`POST /menu/search`). Ohne Allergene und Beschreibung (Q17) und ohne Steuersatz —
+// die Annahme braucht zum Erfassen nur, was sie auswaehlt. Felder kommen aus den Karten-Schemas.
+
+// --- Karte -----------------------------------------------------------------------------------------
+
+// IDs der Antwort nur auf das Format geprueft, wie Postgres sie als uuid speichert: auch ohne
+// RFC-Version und -Variante. Die strenge Pruefung der Schreib-Schemas wuerde sonst eine gespeicherte
+// Zeile ablehnen und die ganze Karte kippen.
+const StoredIdSchema = z.guid();
+
+// Ausgabe wie gespeichert: ohne die Trim-Umformung der Eingabe (`ItemNumberSchema`), damit die Antwort
+// genau den Wert zeigt, den die Karte fuehrt. `null` = Artikel ohne Nummer.
+const ItemNumberOutputSchema = z.string().min(1).max(MAX_ITEM_NUMBER_LENGTH).nullable();
+
+export const OrderingMenuVariantSchema = MenuItemVariantSchema.pick({
+  name: true,
+  price_cents: true,
+})
+  .extend({ id: StoredIdSchema })
+  .strict();
+export type OrderingMenuVariant = z.infer<typeof OrderingMenuVariantSchema>;
+
+// Aufpreis eines Extras fuer eine Groesse. Fehlt eine Groesse, ist dieses Paar nicht bestellbar (wie
+// `price_missing` beim Anlegen) — nie still 0 EUR.
+const SurchargeSchema = MenuOptionVariantPriceSchema.pick({ surcharge_cents: true })
+  .extend({ variant_id: StoredIdSchema })
+  .strict();
+
+export const OrderingMenuOptionSchema = MenuOptionSchema.pick({ name: true })
+  .extend({ id: StoredIdSchema, surcharges: z.array(SurchargeSchema).readonly() })
+  .strict();
+export type OrderingMenuOption = z.infer<typeof OrderingMenuOptionSchema>;
+
+function duplicates(ids: readonly string[]): number[] {
+  const seen = new Set<string>();
+  const repeated: number[] = [];
+  ids.forEach((value, index) => {
+    if (seen.has(value)) repeated.push(index);
+    seen.add(value);
+  });
+  return repeated;
+}
+
+export const OrderingMenuItemSchema = MenuItemSchema.pick({ name: true, available: true })
+  .extend({
+    id: StoredIdSchema,
+    item_number: ItemNumberOutputSchema,
+    // Ein Artikel ohne Groesse steht nicht hier, sondern unter `incomplete`.
+    variants: z.array(OrderingMenuVariantSchema).min(1).readonly(),
+    options: z.array(OrderingMenuOptionSchema).readonly(),
+  })
+  .strict()
+  .superRefine((item, ctx) => {
+    for (const index of duplicates(item.variants.map((v) => v.id))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['variants', index, 'id'],
+        message: 'size listed twice',
+      });
+    }
+    for (const index of duplicates(item.options.map((o) => o.id))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['options', index, 'id'],
+        message: 'extra listed twice',
+      });
+    }
+    // Aufpreise nur fuer Groessen desselben Artikels, je Groesse hoechstens einer.
+    const sizes = new Set(item.variants.map((v) => v.id));
+    item.options.forEach((option, optionIndex) => {
+      const priced = new Set<string>();
+      option.surcharges.forEach((surcharge, surchargeIndex) => {
+        const path = ['options', optionIndex, 'surcharges', surchargeIndex, 'variant_id'];
+        if (!sizes.has(surcharge.variant_id)) {
+          ctx.addIssue({ code: 'custom', path, message: 'surcharge for a size of another item' });
+        } else if (priced.has(surcharge.variant_id)) {
+          ctx.addIssue({ code: 'custom', path, message: 'second surcharge for the same size' });
+        }
+        priced.add(surcharge.variant_id);
+      });
+    });
+  });
+export type OrderingMenuItem = z.infer<typeof OrderingMenuItemSchema>;
+
+export const OrderingMenuCategorySchema = MenuCategorySchema.pick({ name: true })
+  .extend({ id: StoredIdSchema, items: z.array(OrderingMenuItemSchema).min(1).readonly() })
+  .strict();
+export type OrderingMenuCategory = z.infer<typeof OrderingMenuCategorySchema>;
+
+// Fehlpflege kippt die Karte nicht: ein Artikel, der sich nicht anbieten laesst, faellt einzeln heraus
+// und steht nur mit ID und Grund hier, damit die Pflege ihn findet. Ein Extra ohne Aufpreis fuer eine
+// Groesse bleibt bei den anderen Groessen waehlbar und wird ebenfalls gemeldet.
+export const IncompleteMenuItemSchema = z.discriminatedUnion('problem', [
+  z.object({ item_id: StoredIdSchema, problem: z.literal('no_size') }).strict(),
+  z.object({ item_id: StoredIdSchema, problem: z.literal('invalid_item') }).strict(),
+  z
+    .object({
+      item_id: StoredIdSchema,
+      option_id: StoredIdSchema,
+      problem: z.literal('surcharge_missing'),
+    })
+    .strict(),
+  // Ein kaputt gepflegtes Extra faellt einzeln heraus; der Artikel bleibt ohne dieses Extra.
+  z
+    .object({
+      item_id: StoredIdSchema,
+      option_id: StoredIdSchema,
+      problem: z.literal('invalid_option'),
+    })
+    .strict(),
+  // Eine kaputt gepflegte Kategorie nimmt ihre Artikel von der Karte, nicht die Karte.
+  z
+    .object({
+      item_id: StoredIdSchema,
+      category_id: StoredIdSchema,
+      problem: z.literal('invalid_category'),
+    })
+    .strict(),
+]);
+export type IncompleteMenuItem = z.infer<typeof IncompleteMenuItemSchema>;
+
+// Eindeutiger Schluessel eines Eintrags — auch fuer das einmalige Log der Route.
+export function incompleteMenuItemKey(entry: IncompleteMenuItem): string {
+  return 'option_id' in entry
+    ? `${entry.item_id}:${entry.option_id}:${entry.problem}`
+    : `${entry.item_id}:${entry.problem}`;
+}
+
+export const OrderingMenuSchema = z
+  .object({
+    categories: z.array(OrderingMenuCategorySchema).readonly(),
+    incomplete: z.array(IncompleteMenuItemSchema).readonly(),
+  })
+  .strict()
+  .superRefine((menu, ctx) => {
+    for (const index of duplicates(menu.categories.map((c) => c.id))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['categories', index, 'id'],
+        message: 'category listed twice',
+      });
+    }
+    const listed = menu.categories.flatMap((c) => c.items.map((i) => i.id));
+    for (const index of duplicates(listed)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['categories'],
+        message: `item listed twice (${index})`,
+      });
+    }
+    const onMenu = new Set(listed);
+    menu.incomplete.forEach((entry, index) => {
+      // Ein herausgefallener Artikel steht nicht zugleich auf der Karte; ein fehlender Aufpreis nur zu
+      // einem Artikel darauf. Ein kaputtes Extra kann zu beiden gehoeren.
+      if (entry.problem === 'invalid_option') return;
+      const expectedOnMenu = entry.problem === 'surcharge_missing';
+      if (onMenu.has(entry.item_id) !== expectedOnMenu) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['incomplete', index, 'item_id'],
+          message: expectedOnMenu ? 'extra of an item not on the menu' : 'left out but listed',
+        });
+      }
+    });
+    for (const index of duplicates(menu.incomplete.map(incompleteMenuItemKey))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['incomplete', index],
+        message: 'incomplete entry listed twice',
+      });
+    }
+  });
+export type OrderingMenu = z.infer<typeof OrderingMenuSchema>;
+
+// --- Suche -----------------------------------------------------------------------------------------
+
+export const MAX_MENU_QUERY_LENGTH = 50;
+// Obergrenze der Rohlaenge vor jeder weiteren Pruefung: ein riesiger Body wird nicht erst Zeichen fuer
+// Zeichen untersucht.
+const MAX_RAW_MENU_QUERY_LENGTH = 200;
+// Steuer- und Formatzeichen (Zeilenumbruch, Nullbreite, Richtungswechsel) haben in einem Suchbegriff
+// nichts verloren; abgelehnt statt still entfernt.
+const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/u;
+
+// Der Begriff steht nur im Body, nie in Pfad oder Query (ADR 0038).
+export const MenuSearchBodySchema = z
+  .object({
+    query: z
+      .string()
+      .max(MAX_RAW_MENU_QUERY_LENGTH)
+      .refine((raw) => !CONTROL_OR_FORMAT.test(raw), { message: 'control or format character' })
+      .transform((raw) => raw.trim())
+      .pipe(z.string().min(1).max(MAX_MENU_QUERY_LENGTH)),
+  })
+  .strict();
+export type MenuSearchBody = z.infer<typeof MenuSearchBodySchema>;
+
+export const MenuItemSuggestionSchema = z
+  .object({
+    item_id: StoredIdSchema,
+    name: MenuItemSchema.shape.name,
+    item_number: ItemNumberOutputSchema,
+    // „aus" sieht die Annahme schon im Vorschlag.
+    available: MenuItemSchema.shape.available,
+  })
+  .strict();
+export type MenuItemSuggestion = z.infer<typeof MenuItemSuggestionSchema>;
+
+export const MenuSearchResponseSchema = z
+  .object({ suggestions: z.array(MenuItemSuggestionSchema).readonly() })
+  .strict();
+export type MenuSearchResponse = z.infer<typeof MenuSearchResponseSchema>;

@@ -1,5 +1,8 @@
 import { sql, type Tx } from '@fluvo/db';
-import { normalizeSearchText } from '@fluvo/schemas';
+import { normalizeSearchText, type MenuItemSuggestion } from '@fluvo/schemas';
+
+// Treffer ohne Verfuegbarkeit: die steht auf der Karte, `searchOrderingMenu` fuegt sie hinzu.
+type ItemMatch = Omit<MenuItemSuggestion, 'available'>;
 
 // Artikelvorschlaege fuer die Annahme: per Artikelnummer oder Name. Laeuft im
 // `withTenant`-Kontext des Aufrufers; RLS liefert nur die eigene Karte.
@@ -9,12 +12,6 @@ import { normalizeSearchText } from '@fluvo/schemas';
 //
 // Die Liste SCHLAEGT NUR VOR — das System waehlt nie selbst einen Artikel aus.
 
-export type MenuItemSuggestion = {
-  readonly item_id: string;
-  readonly name: string;
-  readonly item_number: string | null;
-};
-
 // Klein, weil die Liste unter einem Eingabefeld steht; die Obergrenze schuetzt vor einem
 // versehentlich riesigen Limit.
 const DEFAULT_LIMIT = 10;
@@ -22,7 +19,7 @@ const MAX_LIMIT = 50;
 
 type ItemRow = { id: string; name: string; item_number: string | null };
 
-type Candidate = MenuItemSuggestion & { readonly sortKey: string };
+type Candidate = ItemMatch & { readonly sortKey: string };
 
 // Wortanfang (E2): „sala" trifft „Pizza Salami", „ala" nicht. Als Wortgrenze zaehlt jedes Zeichen,
 // das weder Buchstabe noch Ziffer ist (Leerzeichen, Bindestrich, Klammer).
@@ -48,7 +45,7 @@ export async function findMenuItemSuggestions(
   tx: Tx,
   query: string,
   limit: number = DEFAULT_LIMIT,
-): Promise<readonly MenuItemSuggestion[]> {
+): Promise<readonly ItemMatch[]> {
   const normalizedQuery = normalizeSearchText(query);
   if (normalizedQuery.length === 0) return [];
   const boundedLimit = Number.isFinite(limit)

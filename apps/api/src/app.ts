@@ -10,6 +10,7 @@ import { nullMailProvider } from './mail/null-mail-provider.js';
 import { authRoutes } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
 import { invitationRoutes } from './routes/invitations.js';
+import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
 import { sessionRoutes } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
@@ -44,6 +45,11 @@ export interface BuildAppOptions {
   readonly throttle?: ThrottleConfig;
   // Drossel der Rufnummern-Suche (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
   readonly searchThrottle?: SearchThrottleConfig;
+  // Drossel der Artikelsuche, eigene Instanz neben der Rufnummernsuche. Ohne Angabe gilt der Standard
+  // unten.
+  readonly menuSearchThrottle?: SearchThrottleConfig;
+  // Wie viele Pflege-Hinweise der Karte je Tenant einmal ins Log kommen. Ohne Angabe 200.
+  readonly menuNotesPerTenant?: number;
   // Obergrenze der Bestelllisten. Ohne Angabe gilt die des Kerns.
   readonly orderListLimit?: number;
 }
@@ -73,6 +79,21 @@ const DEFAULT_SEARCH_THROTTLE: SearchThrottleConfig = {
   globalLimit: 6_000,
 };
 
+// Standard-Drossel der Artikelsuche: Die Annahme sucht beim Tippen (die App entprellt), also doppelt so
+// viel wie die Rufnummernsuche — 60 je Minute und Geraet, 600 je Tenant. Die Karte ist kein
+// Personendatum; die Bremse schuetzt die Datenbank vor einem Geraet, das in einer Schleife fragt.
+// Schluessel- und globaler Deckel wie oben (Speicher eines Prozesses, ADR 0035).
+const DEFAULT_MENU_SEARCH_THROTTLE: SearchThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
+// Pflege-Hinweise der Karte je Tenant: genug fuer jede gepflegte Karte, gedeckelt gegen eine Flut.
+const DEFAULT_MENU_NOTES_PER_TENANT = 200;
+
 // Unter /api antwortet nie die App: ein Tippfehler im API-Pfad soll ein 404 sein, kein HTML.
 function isApiPath(url: string): boolean {
   const path = url.split('?', 1)[0] ?? '';
@@ -100,6 +121,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Eine Drossel-Instanz je App: ihr Zustand lebt im Prozess und wird von allen Requests geteilt.
   const throttle = createThrottle(options.throttle ?? DEFAULT_THROTTLE);
   const searchThrottle = createSearchThrottle(options.searchThrottle ?? DEFAULT_SEARCH_THROTTLE);
+  const menuSearchThrottle = createSearchThrottle(
+    options.menuSearchThrottle ?? DEFAULT_MENU_SEARCH_THROTTLE,
+  );
   const app = fastify(serverOptions(options));
 
   // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
@@ -146,6 +170,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
       // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder
       // registrieren.
+      api.register(menuRoutes, {
+        deps,
+        searchThrottle: menuSearchThrottle,
+        notesPerTenant: options.menuNotesPerTenant ?? DEFAULT_MENU_NOTES_PER_TENANT,
+      });
       api.register(businessDayRoutes, { deps });
       api.register(staffAdminRoutes, { deps });
     },
