@@ -7,16 +7,9 @@ import {
 } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
 import { requireContactName } from './contact-name-rule.js';
-import { resolveDeliveryTerms, type DeliveryTerms } from './delivery-terms.js';
 import type { Clock, IdSource } from './deps.js';
 import { positionNotesFromItems, writePositionNotes } from './order-item-notes.js';
-import { resolveOrderLines } from './order-lines.js';
-import {
-  applyDeliveryFee,
-  exceedsOrderLimits,
-  freezeOrderLines,
-  meetsMinimumOrder,
-} from './order-pricing.js';
+import { createOrderVerdict, quoteOrder } from './order-quote.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
 // Der eine Eingang fuer Bestellungen: Telefon-KI, Annahme von Hand und Website rufen denselben Befehl.
@@ -93,28 +86,19 @@ export async function createOrder(
     return { ok: false, error: 'name_required' };
   }
 
+  // Erst nach Schema, Replay und Namenspflicht rechnen: ein spaeter Replay liefert die bestehende
+  // Bestellung, auch wenn die Karte sich inzwischen geaendert hat.
   const now = deps.now();
-  // Lieferpruefung vor den Positionen, damit die Reihenfolge der Ablehnungen stabil bleibt.
+  const verdict = createOrderVerdict(await quoteOrder(tx, data, tenant.timezone, now));
+  if (!verdict.ok) return verdict;
+  // Die Bestellart steht in Eingabe und Urteil; weichen sie ab, koennte eine Lieferung ohne Zone
+  // geschrieben werden.
+  if (verdict.order_type !== data.order_type) {
+    throw new Error('createOrder: Bestellart des Urteils weicht von der Eingabe ab');
+  }
+  const frozen = verdict.order;
+  const terms = verdict.order_type === 'delivery' ? verdict.terms : undefined;
   const address = data.order_type === 'delivery' ? data.delivery_address : undefined;
-  let terms: DeliveryTerms | undefined;
-  if (address !== undefined) {
-    const resolved = await resolveDeliveryTerms(tx, address, tenant.timezone, now);
-    if ('ok' in resolved) return resolved;
-    terms = resolved;
-  }
-
-  const resolvedLines = await resolveOrderLines(tx, data.items);
-  if ('ok' in resolvedLines) return resolvedLines;
-
-  let frozen = freezeOrderLines(resolvedLines);
-  if (terms !== undefined) {
-    // Mindestbestellwert gegen den Warenwert ohne Gebuehr; erst danach die Gebuehr drauf (FA-01).
-    if (!meetsMinimumOrder(frozen, terms.min_order_cents)) {
-      return { ok: false, error: 'below_minimum_order' };
-    }
-    frozen = applyDeliveryFee(frozen, terms.delivery_fee_cents);
-  }
-  if (exceedsOrderLimits(frozen)) return { ok: false, error: 'invalid_input' };
 
   const businessDate = businessDateFor(now, tenant.timezone, tenant.business_day_cutoff);
   const orderId = deps.newId();

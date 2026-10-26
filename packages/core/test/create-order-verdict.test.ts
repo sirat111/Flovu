@@ -1,0 +1,193 @@
+import { createOrderVerdict, type FrozenOrderLine, type OrderQuote } from '@fluvo/core';
+import { describe, expect, it } from 'vitest';
+
+// Das Urteil ueber eine Rechnung waehlt die erste Ablehnung in fester Reihenfolge:
+// Lieferablehnung → Positionsablehnung → Mindestbestellwert → Obergrenzen. Rein, ohne DB: die
+// Rechnungen sind fertige Daten, hier wird nichts nachgerechnet.
+
+const TERMS = {
+  zone_id: '00000000-0000-4000-8000-0000000000a1',
+  zone_name: 'Testviertel-Mitte (erfunden)',
+  delivery_fee_cents: 250,
+  min_order_cents: 1500,
+  delivery_time_minutes: 35,
+} as const;
+
+// 1500 Cent, 19 % enthalten (239 Cent).
+const LINE_1500: FrozenOrderLine = {
+  item_name: 'Pizza Testfall (erfunden)',
+  item_number: null,
+  variant_name: 'gross',
+  quantity: 1,
+  unit_price_cents: 1500,
+  tax_rate: 'standard',
+  line_total_cents: 1500,
+  tax_cents: 239,
+  options_snapshot: [],
+};
+
+// 1300 Cent, 19 % enthalten (208 Cent).
+const LINE_1300: FrozenOrderLine = {
+  ...LINE_1500,
+  unit_price_cents: 1300,
+  line_total_cents: 1300,
+  tax_cents: 208,
+};
+
+const DELIVERY_OK: OrderQuote = {
+  order_type: 'delivery',
+  delivery: { ok: true, terms: TERMS },
+  goods: { ok: true, lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239 },
+  charge: {
+    kind: 'delivery',
+    total_cents: 1750,
+    exceeds_limits: false,
+    minimum_order_shortfall_cents: 0,
+  },
+};
+
+const PICKUP_OK: OrderQuote = {
+  order_type: 'pickup',
+  goods: { ok: true, lines: [LINE_1300], subtotal_cents: 1300, tax_cents: 208 },
+  charge: { kind: 'collect', total_cents: 1300, exceeds_limits: false },
+};
+
+const PRICED_1300 = { ok: true, lines: [LINE_1300], subtotal_cents: 1300, tax_cents: 208 } as const;
+
+describe('createOrderVerdict — first rejection in a fixed order', () => {
+  it('accepts a delivery and hands over the frozen order and the zone terms', () => {
+    expect(createOrderVerdict(DELIVERY_OK)).toEqual({
+      ok: true,
+      order_type: 'delivery',
+      terms: TERMS,
+      order: { lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239, total_cents: 1750 },
+    });
+  });
+
+  it('accepts a pickup without zone terms', () => {
+    expect(createOrderVerdict(PICKUP_OK)).toEqual({
+      ok: true,
+      order_type: 'pickup',
+      order: { lines: [LINE_1300], subtotal_cents: 1300, tax_cents: 208, total_cents: 1300 },
+    });
+  });
+
+  it('reports outside_delivery_area before an unavailable position', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'delivery',
+      delivery: { ok: false, error: 'outside_delivery_area' },
+      goods: { ok: false, error: 'item_unavailable', item_index: 0 },
+      charge: null,
+    });
+    expect(verdict).toEqual({ ok: false, error: 'outside_delivery_area' });
+  });
+
+  it('reports closed before an unknown position', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'delivery',
+      delivery: { ok: false, error: 'closed' },
+      goods: { ok: false, error: 'not_found', item_index: 2 },
+      charge: null,
+    });
+    expect(verdict).toEqual({ ok: false, error: 'closed' });
+  });
+
+  it('reports a delivery rejection even when the goods are priced', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'delivery',
+      delivery: { ok: false, error: 'delivery_unavailable' },
+      goods: PRICED_1300,
+      charge: null,
+    });
+    expect(verdict).toEqual({ ok: false, error: 'delivery_unavailable' });
+  });
+
+  it('reports an unavailable position before the minimum order value of a known zone', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'delivery',
+      delivery: { ok: true, terms: { ...TERMS, min_order_cents: 50_000 } },
+      goods: { ok: false, error: 'item_unavailable', item_index: 1 },
+      charge: null,
+    });
+    expect(verdict).toEqual({ ok: false, error: 'item_unavailable' });
+  });
+
+  it('reports a rejected position of a pickup', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'pickup',
+      goods: { ok: false, error: 'price_missing', item_index: 0 },
+      charge: null,
+    });
+    expect(verdict).toEqual({ ok: false, error: 'price_missing' });
+  });
+
+  it('reports below_minimum_order when the goods value without the fee misses the minimum', () => {
+    // 1300 + 250 Gebuehr laege ueber 1500 — die Gebuehr zaehlt nicht mit.
+    const verdict = createOrderVerdict({
+      order_type: 'delivery',
+      delivery: { ok: true, terms: TERMS },
+      goods: PRICED_1300,
+      charge: {
+        kind: 'delivery',
+        total_cents: 1550,
+        exceeds_limits: false,
+        minimum_order_shortfall_cents: 200,
+      },
+    });
+    expect(verdict).toEqual({ ok: false, error: 'below_minimum_order' });
+  });
+
+  it('judges the minimum from the zone terms, not from the reported shortfall', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'delivery',
+      delivery: { ok: true, terms: TERMS },
+      goods: PRICED_1300,
+      charge: {
+        kind: 'delivery',
+        total_cents: 1550,
+        exceeds_limits: false,
+        minimum_order_shortfall_cents: 0,
+      },
+    });
+    expect(verdict).toEqual({ ok: false, error: 'below_minimum_order' });
+  });
+
+  it('reports below_minimum_order before exceeded limits', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'delivery',
+      delivery: { ok: true, terms: { ...TERMS, min_order_cents: 5000 } },
+      goods: PRICED_1300,
+      charge: {
+        kind: 'delivery',
+        total_cents: 1550,
+        exceeds_limits: true,
+        minimum_order_shortfall_cents: 3700,
+      },
+    });
+    expect(verdict).toEqual({ ok: false, error: 'below_minimum_order' });
+  });
+
+  it('rejects a delivery whose quote exceeds the limits with invalid_input', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'delivery',
+      delivery: { ok: true, terms: TERMS },
+      goods: { ok: true, lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239 },
+      charge: {
+        kind: 'delivery',
+        total_cents: 1750,
+        exceeds_limits: true,
+        minimum_order_shortfall_cents: 0,
+      },
+    });
+    expect(verdict).toEqual({ ok: false, error: 'invalid_input' });
+  });
+
+  it('rejects a takeaway whose quote exceeds the limits with invalid_input', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'takeaway',
+      goods: PRICED_1300,
+      charge: { kind: 'collect', total_cents: 1300, exceeds_limits: true },
+    });
+    expect(verdict).toEqual({ ok: false, error: 'invalid_input' });
+  });
+});
