@@ -61,8 +61,16 @@ export interface QuoteFixture {
   readonly nearLimit: OrderableItem;
 }
 
-export async function seedQuoteFixture(migrator: DbClient, label: string): Promise<QuoteFixture> {
-  const tenant = await seedTenant(migrator, { name: `Test-Pizzeria ${label} (erfunden)` });
+// `timezone`: Zeitzone des Tenants; ohne Angabe Europe/Berlin (Standard von `seedTenant`).
+export async function seedQuoteFixture(
+  migrator: DbClient,
+  label: string,
+  timezone?: string,
+): Promise<QuoteFixture> {
+  const tenant = await seedTenant(migrator, {
+    name: `Test-Pizzeria ${label} (erfunden)`,
+    ...(timezone === undefined ? {} : { timezone }),
+  });
   const tenantId = tenant.id;
   const tree = await seedMenuTree(migrator, tenantId);
 

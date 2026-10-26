@@ -96,23 +96,24 @@ export function createThrottle(config: ThrottleConfig): Throttle {
   };
 }
 
-// Drossel der Rufnummern-Suche (ADR 0036 D2) in drei Stufen: je Geraet, je Tenant, global. Gezaehlt
-// wird nur, wenn alle drei Stufen den Treffer erlauben — eine gebremste Anfrage verbraucht kein Budget
-// einer anderen Stufe. Die Tenant-Stufe greift vor dem globalen Deckel, damit ein Restaurant mit vielen
-// Geraeten die anderen Restaurants nicht ausbremst.
-export interface SearchThrottleConfig extends ThrottleConfig {
+// Drossel in drei Stufen (ADR 0036 D2): je Geraet, je Tenant, global; je eine Instanz fuer
+// Rufnummern-Suche und Bestell-Vorschau. Gezaehlt wird nur, wenn alle drei Stufen den Treffer
+// erlauben — eine gebremste Anfrage verbraucht kein Budget einer anderen Stufe. Die Tenant-Stufe
+// greift vor dem globalen Deckel, damit ein Restaurant mit vielen Geraeten die anderen Restaurants
+// nicht ausbremst.
+export interface KeyedThrottleConfig extends ThrottleConfig {
   // Erlaubte Treffer je Tenant innerhalb eines Fensters (ueber alle seine Geraete).
   readonly tenantLimit?: number;
 }
 
-export const DEFAULT_SEARCH_TENANT_LIMIT = 300;
+export const DEFAULT_KEYED_TENANT_LIMIT = 300;
 
-export interface SearchThrottleKey {
+export interface KeyedThrottleKey {
   readonly tenantId: string;
   readonly deviceId: string;
 }
 
-export type SearchThrottleDecision = ThrottleDecision & {
+export type KeyedThrottleDecision = ThrottleDecision & {
   // Je Stufe genau eine Warnung je Fenster (und Schluessel), damit eine Flut das Log nicht flutet.
   readonly logTenantCap: boolean;
   readonly logKeyLimited: boolean;
@@ -122,8 +123,8 @@ export type SearchThrottleDecision = ThrottleDecision & {
   readonly logFields: Readonly<Record<string, string>>;
 };
 
-export interface SearchThrottle {
-  hit(key: SearchThrottleKey, now: Date): SearchThrottleDecision;
+export interface KeyedThrottle {
+  hit(key: KeyedThrottleKey, now: Date): KeyedThrottleDecision;
 }
 
 interface StageWindow {
@@ -154,20 +155,20 @@ function createStage(windowMs: number, maxKeys: number) {
   };
 }
 
-export function createSearchThrottle(config: SearchThrottleConfig): SearchThrottle {
-  const tenantLimit = config.tenantLimit ?? DEFAULT_SEARCH_TENANT_LIMIT;
+export function createKeyedThrottle(config: KeyedThrottleConfig): KeyedThrottle {
+  const tenantLimit = config.tenantLimit ?? DEFAULT_KEYED_TENANT_LIMIT;
   const devices = createStage(config.windowMs, config.maxKeys);
   const tenants = createStage(config.windowMs, config.maxKeys);
   const global = createStage(config.windowMs, 1);
 
   return {
-    hit(key: SearchThrottleKey, now: Date): SearchThrottleDecision {
+    hit(key: KeyedThrottleKey, now: Date): KeyedThrottleDecision {
       const t = now.getTime();
       const device = devices.get(`${key.tenantId}:${key.deviceId}`, t);
       const tenant = tenants.get(key.tenantId, t);
       const all = global.get('global', t);
       const logFields = { tenant_id: key.tenantId };
-      const blocked = (reason: ThrottleReason, window: StageWindow): SearchThrottleDecision => {
+      const blocked = (reason: ThrottleReason, window: StageWindow): KeyedThrottleDecision => {
         const firstInWindow = !window.warned;
         window.warned = true;
         return {

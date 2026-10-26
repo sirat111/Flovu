@@ -1,0 +1,591 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import {
+  CreateOrderErrorSchema,
+  CreateOrderResultSchema,
+  OrderPreviewResponseSchema,
+  type OrderPreviewResponse,
+} from '@fluvo/schemas';
+import { buildApp } from '../src/app.js';
+import {
+  closeQuietly,
+  connectMigrator,
+  runAsTenant,
+  seedDeliveryZone,
+  seedDeliveryZoneArea,
+  type DbClient,
+} from '@fluvo/db/testing';
+import { seedSignedInSession } from './helpers/auth-fixture.js';
+import {
+  clockAt,
+  PREVIEW_DISTRICT,
+  PREVIEW_POSTAL,
+  PREVIEW_ZONE_NAME,
+  seedPreviewFixture,
+  TUESDAY_BEFORE_OPEN_BERLIN,
+  TUESDAY_NOON_BERLIN,
+  writeState,
+  type PreviewFixture,
+} from './helpers/preview-fixture.js';
+
+// `POST /api/orders/preview` zeigt der Annahme die Rechnung einer Bestellung, bevor sie angelegt wird
+// (ADR 0040): dieselbe Rechnung wie `POST /api/orders`, Ablehnungen als Ergebnis mit 200, nichts
+// geschrieben. Tenant, Uhr und Zeitzone kommen nur vom Server; der Body kennt weder Strasse noch Name,
+// Rufnummer oder Notizen.
+
+type Item = { item_id: string; variant_id: string; quantity: number; option_ids?: string[] };
+
+type Case = {
+  readonly name: string;
+  readonly build: (f: PreviewFixture) => {
+    readonly order_type: 'delivery' | 'pickup' | 'takeaway';
+    readonly postal_code?: string;
+    readonly city_district?: string;
+    readonly items: readonly Item[];
+    readonly now?: Date;
+    readonly expected: string;
+  };
+};
+
+function one(item: { itemId: string; variantId: string }, quantity = 1): Item {
+  return { item_id: item.itemId, variant_id: item.variantId, quantity };
+}
+
+const CASES: readonly Case[] = [
+  {
+    name: 'delivery within a zone, with an extra',
+    build: (f) => ({
+      order_type: 'delivery',
+      postal_code: PREVIEW_POSTAL.centre,
+      items: [{ ...one(f.pizza, 2), option_ids: [f.basil] }, one(f.drink, 3)],
+      expected: 'ok',
+    }),
+  },
+  {
+    name: 'delivery to a postal code whose district has its own zone',
+    build: (f) => ({
+      order_type: 'delivery',
+      postal_code: PREVIEW_POSTAL.split,
+      city_district: PREVIEW_DISTRICT,
+      items: [one(f.pizza, 2)],
+      expected: 'ok',
+    }),
+  },
+  {
+    name: 'delivery to the same postal code without a district',
+    build: (f) => ({
+      order_type: 'delivery',
+      postal_code: PREVIEW_POSTAL.split,
+      items: [one(f.pizza, 2)],
+      expected: 'ok',
+    }),
+  },
+  {
+    name: 'pickup',
+    build: (f) => ({ order_type: 'pickup', items: [one(f.small)], expected: 'ok' }),
+  },
+  {
+    name: 'takeaway',
+    build: (f) => ({ order_type: 'takeaway', items: [one(f.drink, 2)], expected: 'ok' }),
+  },
+  {
+    name: 'delivery outside every zone',
+    build: (f) => ({
+      order_type: 'delivery',
+      postal_code: PREVIEW_POSTAL.outside,
+      items: [one(f.pizza, 2)],
+      expected: 'outside_delivery_area',
+    }),
+  },
+  {
+    name: 'delivery to a zone without a fee',
+    build: (f) => ({
+      order_type: 'delivery',
+      postal_code: PREVIEW_POSTAL.noFee,
+      items: [one(f.pizza, 2)],
+      expected: 'delivery_unavailable',
+    }),
+  },
+  {
+    name: 'delivery while closed',
+    build: (f) => ({
+      order_type: 'delivery',
+      postal_code: PREVIEW_POSTAL.centre,
+      items: [one(f.pizza, 2)],
+      now: TUESDAY_BEFORE_OPEN_BERLIN,
+      expected: 'closed',
+    }),
+  },
+  {
+    name: 'unknown item',
+    build: (f) => ({
+      order_type: 'pickup',
+      items: [{ item_id: f.pizza.itemId, variant_id: f.drink.variantId, quantity: 1 }],
+      expected: 'not_found',
+    }),
+  },
+  {
+    name: 'sold-out item',
+    build: (f) => ({
+      order_type: 'takeaway',
+      items: [one(f.soldOut)],
+      expected: 'item_unavailable',
+    }),
+  },
+  {
+    name: 'extra without a surcharge',
+    build: (f) => ({
+      order_type: 'pickup',
+      items: [{ ...one(f.priceless), option_ids: [f.pricelessOption] }],
+      expected: 'price_missing',
+    }),
+  },
+  {
+    name: 'delivery below the minimum order value',
+    build: (f) => ({
+      order_type: 'delivery',
+      postal_code: PREVIEW_POSTAL.centre,
+      items: [one(f.small)],
+      expected: 'below_minimum_order',
+    }),
+  },
+  {
+    name: 'unit price above the limit',
+    build: (f) => ({ order_type: 'pickup', items: [one(f.overUnit)], expected: 'invalid_input' }),
+  },
+  {
+    name: 'order total above the limit only after the delivery fee',
+    build: (f) => ({
+      order_type: 'delivery',
+      postal_code: PREVIEW_POSTAL.centre,
+      items: [one(f.nearLimit, 10)],
+      expected: 'invalid_input',
+    }),
+  },
+];
+
+function previewBody(c: ReturnType<Case['build']>): Record<string, unknown> {
+  return {
+    order_type: c.order_type,
+    items: c.items,
+    ...(c.postal_code === undefined
+      ? {}
+      : {
+          delivery_address: {
+            postal_code: c.postal_code,
+            ...(c.city_district === undefined ? {} : { city_district: c.city_district }),
+          },
+        }),
+  };
+}
+
+function createBody(c: ReturnType<Case['build']>): Record<string, unknown> {
+  return {
+    order_type: c.order_type,
+    items: c.items,
+    idempotency_key: `preview-${randomUUID()}`,
+    contact_name: 'Testkunde (erfunden)',
+    contact_phone: '+49 30 23125 001',
+    ...(c.postal_code === undefined
+      ? {}
+      : {
+          delivery_address: {
+            street: 'Teststraße (erfunden)',
+            house_number: '7a',
+            postal_code: c.postal_code,
+            ...(c.city_district === undefined ? {} : { city_district: c.city_district }),
+          },
+        }),
+  };
+}
+
+// Fehlercode einer abgelehnten Anlage: 409 traegt das typisierte Ergebnis, 400 und 404 nur den Code.
+function rejectionCode(body: unknown): string {
+  const error =
+    typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined;
+  return CreateOrderErrorSchema.parse(error);
+}
+
+function collectingLog(lines: string[]) {
+  return {
+    level: 'info',
+    stream: {
+      write(line: string): void {
+        lines.push(line);
+      },
+    },
+  };
+}
+
+type StoredOrder = {
+  subtotal_cents: number;
+  total_cents: number;
+  delivery_fee_cents: number | null;
+  delivery_zone_id: string | null;
+};
+
+describe('POST /api/orders/preview', () => {
+  let migrator: DbClient;
+  let f: PreviewFixture;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+    f = await seedPreviewFixture(migrator, 'Vorschau');
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  async function stored(tenantId: string, orderId: string): Promise<StoredOrder | undefined> {
+    return runAsTenant(migrator, tenantId, async () => {
+      const res = await migrator.query<StoredOrder>(
+        `select subtotal_cents::int as subtotal_cents, total_cents::int as total_cents,
+                delivery_fee_cents::int as delivery_fee_cents, delivery_zone_id
+           from orders where id = $1`,
+        [orderId],
+      );
+      return res.rows[0];
+    });
+  }
+
+  function preview(
+    app: ReturnType<typeof buildApp>,
+    cookie: string,
+    payload: Record<string, unknown>,
+  ) {
+    return app.inject({ method: 'POST', url: '/api/orders/preview', headers: { cookie }, payload });
+  }
+
+  it.each(CASES)(
+    '$name: same outcome as creating the order, nothing written',
+    async ({ build }) => {
+      const c = build(f);
+      const app = buildApp({ deps: clockAt(c.now ?? TUESDAY_NOON_BERLIN) });
+      try {
+        const before = await writeState(migrator, f.tenantId);
+        const res = await preview(app, f.session.cookie, previewBody(c));
+        expect(res.statusCode).toBe(200);
+        expect(await writeState(migrator, f.tenantId)).toEqual(before);
+        const body: OrderPreviewResponse = OrderPreviewResponseSchema.parse(res.json());
+
+        const created = await app.inject({
+          method: 'POST',
+          url: '/api/orders',
+          headers: { cookie: f.session.cookie },
+          payload: createBody(c),
+        });
+        if (c.expected !== 'ok') {
+          expect(body.verdict).toEqual({ ok: false, error: c.expected });
+          expect(rejectionCode(created.json())).toBe(c.expected);
+          return;
+        }
+        expect(body.verdict).toEqual({ ok: true });
+        expect(created.statusCode).toBe(201);
+        const createdResult = CreateOrderResultSchema.parse(created.json());
+        if (!createdResult.ok) throw new Error('test: order expected to be created');
+        const order = await stored(f.tenantId, createdResult.order_id);
+        const { quote } = body;
+        if (quote.charge === null) throw new Error('test: accepted preview without a charge');
+        const terms = quote.order_type === 'delivery' ? quote.delivery.terms : null;
+        expect(order).toEqual({
+          subtotal_cents: quote.goods.subtotal_cents,
+          total_cents: quote.charge.total_cents,
+          delivery_fee_cents: terms?.delivery_fee_cents ?? null,
+          delivery_zone_id: terms?.zone_id ?? null,
+        });
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
+  it('returns zone, name, fee, minimum, delivery time and the shortfall of a delivery', async () => {
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const res = await preview(app, f.session.cookie, {
+        order_type: 'delivery',
+        items: [{ item_id: f.small.itemId, variant_id: f.small.variantId, quantity: 1 }],
+        delivery_address: { postal_code: PREVIEW_POSTAL.centre },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({
+        quote: {
+          order_type: 'delivery',
+          delivery: {
+            ok: true,
+            terms: {
+              zone_id: f.zoneCentre,
+              zone_name: PREVIEW_ZONE_NAME,
+              delivery_fee_cents: 250,
+              min_order_cents: 1500,
+              delivery_time_minutes: 35,
+            },
+          },
+          goods: { ok: true, subtotal_cents: 795 },
+          charge: { kind: 'delivery', total_cents: 1045, minimum_order_shortfall_cents: 705 },
+        },
+        verdict: { ok: false, error: 'below_minimum_order' },
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('keeps an item of another tenant unknown and its zone outside', async () => {
+    const other = await seedPreviewFixture(migrator, 'Vorschau Fremd');
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const foreignItem = await preview(app, f.session.cookie, {
+        order_type: 'pickup',
+        items: [{ item_id: other.pizza.itemId, variant_id: other.pizza.variantId, quantity: 1 }],
+      });
+      expect(foreignItem.statusCode).toBe(200);
+      expect(foreignItem.json()).toEqual({
+        quote: {
+          order_type: 'pickup',
+          goods: { ok: false, error: 'not_found', item_index: 0 },
+          charge: null,
+        },
+        verdict: { ok: false, error: 'not_found' },
+      });
+      expect(foreignItem.body).not.toContain(other.tenantId);
+
+      // Nur B pflegt diese PLZ: fuer A liegt sie ausserhalb, auch mit A's eigenem Artikel.
+      await runAsTenant(migrator, other.tenantId, async () => {
+        await migrator.query(
+          `insert into delivery_zone_areas (id, tenant_id, zone_id, postal_code)
+           values ($1, $2, $3, '99977')`,
+          [randomUUID(), other.tenantId, other.zoneCentre],
+        );
+      });
+      const foreignZone = await preview(app, f.session.cookie, {
+        order_type: 'delivery',
+        items: [{ item_id: f.pizza.itemId, variant_id: f.pizza.variantId, quantity: 2 }],
+        delivery_address: { postal_code: '99977' },
+      });
+      expect(foreignZone.json()).toMatchObject({
+        quote: { delivery: { ok: false, error: 'outside_delivery_area' }, charge: null },
+        verdict: { ok: false, error: 'outside_delivery_area' },
+      });
+      expect(foreignZone.body).not.toContain(other.zoneCentre);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answers 401 without a session', async () => {
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders/preview',
+        payload: { order_type: 'pickup', items: [] },
+      });
+      expect(res.statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    ['tenant_id', { tenant_id: '00000000-0000-4000-8000-000000000001' }, undefined],
+    ['role', { role: 'owner' }, undefined],
+    ['timezone', { timezone: 'America/New_York' }, undefined],
+    ['street', {}, { street: 'Teststraße (erfunden)' }],
+    ['contact_name', { contact_name: 'Testkunde (erfunden)' }, undefined],
+  ])('answers 400 for the foreign field %s and writes nothing', async (_name, extra, address) => {
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const before = await writeState(migrator, f.tenantId);
+      const res = await preview(app, f.session.cookie, {
+        order_type: 'delivery',
+        items: [{ item_id: f.pizza.itemId, variant_id: f.pizza.variantId, quantity: 2 }],
+        delivery_address: { postal_code: PREVIEW_POSTAL.centre, ...address },
+        ...extra,
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ error: 'invalid_input' });
+      expect(await writeState(migrator, f.tenantId)).toEqual(before);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answers 400 for a position note', async () => {
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const res = await preview(app, f.session.cookie, {
+        order_type: 'pickup',
+        items: [
+          { item_id: f.pizza.itemId, variant_id: f.pizza.variantId, quantity: 1, note: 'scharf' },
+        ],
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.body).not.toContain('scharf');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('works the same for the owner', async () => {
+    const owner = await seedSignedInSession(migrator, {
+      role: 'owner',
+      tenant: f.session.tenant,
+      now: TUESDAY_BEFORE_OPEN_BERLIN,
+    });
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const res = await preview(app, owner.cookie, {
+        order_type: 'takeaway',
+        items: [{ item_id: f.drink.itemId, variant_id: f.drink.variantId, quantity: 1 }],
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ verdict: { ok: true } });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('picks the zone of the district over the zone of the whole postal code', async () => {
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const items = [{ item_id: f.pizza.itemId, variant_id: f.pizza.variantId, quantity: 2 }];
+      const withDistrict = await preview(app, f.session.cookie, {
+        order_type: 'delivery',
+        items,
+        delivery_address: { postal_code: PREVIEW_POSTAL.split, city_district: PREVIEW_DISTRICT },
+      });
+      const withoutDistrict = await preview(app, f.session.cookie, {
+        order_type: 'delivery',
+        items,
+        delivery_address: { postal_code: PREVIEW_POSTAL.split },
+      });
+      expect(withDistrict.json()).toMatchObject({
+        quote: { delivery: { ok: true, terms: { zone_id: f.zoneSplitDistrict } } },
+      });
+      expect(withoutDistrict.json()).toMatchObject({
+        quote: { delivery: { ok: true, terms: { zone_id: f.zoneSplitPostal } } },
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('treats an extra of another tenant on an own item as unknown', async () => {
+    const other = await seedPreviewFixture(migrator, 'Vorschau Fremdes Extra');
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const res = await preview(app, f.session.cookie, {
+        order_type: 'pickup',
+        items: [
+          {
+            item_id: f.pizza.itemId,
+            variant_id: f.pizza.variantId,
+            quantity: 1,
+            option_ids: [other.basil],
+          },
+        ],
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({
+        quote: {
+          order_type: 'pickup',
+          goods: { ok: false, error: 'not_found', item_index: 0 },
+          charge: null,
+        },
+        verdict: { ok: false, error: 'not_found' },
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('rejects a foreign Origin like the other state-changing POST routes', async () => {
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders/preview',
+        headers: {
+          cookie: f.session.cookie,
+          host: 'tablet.erfunden',
+          origin: 'https://angreifer.erfunden',
+        },
+        payload: {
+          order_type: 'takeaway',
+          items: [{ item_id: f.drink.itemId, variant_id: f.drink.variantId, quantity: 1 }],
+        },
+      });
+      expect(res.statusCode).toBe(403);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answers 500 and logs only paths and codes when the answer breaks its schema', async () => {
+    // Fehlpflege, die die Datenbank zulaesst: eine Zone ohne Namen.
+    const broken = await seedPreviewFixture(migrator, 'Vorschau Kaputt');
+    const unnamed = await seedDeliveryZone(migrator, broken.tenantId, { name: '' });
+    await seedDeliveryZoneArea(migrator, broken.tenantId, unnamed, { postalCode: '99905' });
+    const lines: string[] = [];
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN), log: collectingLog(lines) });
+    try {
+      const res = await preview(app, broken.session.cookie, {
+        order_type: 'delivery',
+        items: [{ item_id: broken.pizza.itemId, variant_id: broken.pizza.variantId, quantity: 2 }],
+        delivery_address: { postal_code: '99905' },
+      });
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({ error: 'internal_error' });
+    } finally {
+      await app.close();
+    }
+    const entries = lines.map((line): unknown => JSON.parse(line));
+    const invalid = entries.find(
+      (entry) =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        'event' in entry &&
+        entry.event === 'invalid_preview_response',
+    );
+    expect(invalid).toMatchObject({
+      tenant_id: broken.tenantId,
+      route: '/api/orders/preview',
+      issues: expect.arrayContaining([{ path: expect.any(String), code: expect.any(String) }]),
+    });
+    const issues =
+      typeof invalid === 'object' && invalid !== null && 'issues' in invalid
+        ? invalid.issues
+        : undefined;
+    expect(Array.isArray(issues)).toBe(true);
+    for (const issue of Array.isArray(issues) ? issues : []) {
+      expect(Object.keys(issue).sort()).toEqual(['code', 'path']);
+    }
+    const log = lines.join('\n');
+    for (const forbidden of ['99905', broken.session.sessionToken, broken.session.deviceId]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  it('answers 500 when the timezone of the tenant is not usable', async () => {
+    const odd = await seedPreviewFixture(
+      migrator,
+      'Vorschau Zeitzone',
+      TUESDAY_BEFORE_OPEN_BERLIN,
+      'Erfunden/Nirgendwo',
+    );
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const res = await preview(app, odd.session.cookie, {
+        order_type: 'delivery',
+        items: [{ item_id: odd.pizza.itemId, variant_id: odd.pizza.variantId, quantity: 2 }],
+        delivery_address: { postal_code: PREVIEW_POSTAL.centre },
+      });
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({ error: 'internal_error' });
+    } finally {
+      await app.close();
+    }
+  });
+});

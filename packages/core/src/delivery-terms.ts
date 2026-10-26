@@ -1,5 +1,5 @@
 import { sql, type Tx } from '@fluvo/db';
-import { type DeliveryZone } from '@fluvo/schemas';
+import type { DeliveryTerms, DeliveryTermsError } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
 import { isOpenAt, type DatedClosure, type OpeningWindow } from './opening-hours-rule.js';
 import { resolveDeliveryZone, type ZoneArea, type ZoneLookupAddress } from './zone-assignment.js';
@@ -8,21 +8,10 @@ import { resolveDeliveryZone, type ZoneArea, type ZoneLookupAddress } from './zo
 // `createOrder`, `amendOrder` und die Rechnung `quoteOrder`. Die Adresse geht nur in die reine
 // Zuordnung, nie in eine Fehlermeldung.
 
-// Werte der Zone: Zone, Gebuehr und Mindestbestellwert werden in die Bestellung eingefroren; Name und
-// Lieferzeit dienen nur der Anzeige. Gebuehr und Mindestbestellwert sind hier immer gesetzt (sonst
-// `delivery_unavailable`); eine nicht gepflegte Lieferzeit bleibt `null` („keine Angabe") und ist kein
-// Grund zur Ablehnung.
-export type DeliveryTerms = {
-  readonly zone_id: DeliveryZone['id'];
-  readonly zone_name: DeliveryZone['name'];
-  readonly delivery_fee_cents: NonNullable<DeliveryZone['delivery_fee_cents']>;
-  readonly min_order_cents: NonNullable<DeliveryZone['min_order_cents']>;
-  readonly delivery_time_minutes: DeliveryZone['delivery_time_minutes'];
-};
-
-// Teilmenge von CreateOrderError und AmendOrderError, damit beide Aufrufer sie unveraendert
-// zurueckgeben koennen.
-export type DeliveryTermsError = 'outside_delivery_area' | 'delivery_unavailable' | 'closed';
+// Werte der Zone und die Liefer-Ablehnungen kommen aus dem Schema der Rechnung (eine Definition).
+// Die Ablehnungen sind eine Teilmenge von CreateOrderError und AmendOrderError, damit beide Aufrufer
+// sie unveraendert zurueckgeben koennen.
+export type { DeliveryTerms, DeliveryTermsError };
 
 export type DeliveryTermsResult =
   | { readonly ok: true; readonly terms: DeliveryTerms }
