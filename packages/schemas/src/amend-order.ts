@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
-import { CreateOrderItemSchema, MAX_ORDER_POSITIONS } from './create-order.js';
+import { CreateOrderItemSchema, orderPositionsSchema } from './create-order.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { OrderStatusSchema } from './order-status.js';
@@ -24,7 +24,7 @@ const AmendOrderBaseShape = {
   actor: ActorSchema,
   idempotency_key: IdempotencyKeySchema,
   // Optional: ein reiner Bestellartwechsel kopiert die bestehenden Positionen (ADR 0022).
-  items: z.array(CreateOrderItemSchema).min(1).max(MAX_ORDER_POSITIONS).readonly().optional(),
+  items: orderPositionsSchema(CreateOrderItemSchema).optional(),
 } as const;
 
 // Paketintern exportiert (nicht ueber index.ts), damit `http/` die engere Route-Form daraus ableitet

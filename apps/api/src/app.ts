@@ -14,9 +14,9 @@ import { orderRoutes } from './routes/orders.js';
 import { sessionRoutes } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
-  createSearchThrottle,
+  createKeyedThrottle,
   createThrottle,
-  type SearchThrottleConfig,
+  type KeyedThrottleConfig,
   type ThrottleConfig,
 } from './throttle.js';
 
@@ -43,7 +43,9 @@ export interface BuildAppOptions {
   // Drossel fuer die oeffentlichen Anmelde-Lesewege (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
   readonly throttle?: ThrottleConfig;
   // Drossel der Rufnummern-Suche (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
-  readonly searchThrottle?: SearchThrottleConfig;
+  readonly searchThrottle?: KeyedThrottleConfig;
+  // Drossel der Bestell-Vorschau, eigene Instanz neben der Suche. Ohne Angabe gilt der Standard unten.
+  readonly previewThrottle?: KeyedThrottleConfig;
   // Obergrenze der Bestelllisten. Ohne Angabe gilt die des Kerns.
   readonly orderListLimit?: number;
 }
@@ -65,9 +67,21 @@ const DEFAULT_THROTTLE: ThrottleConfig = {
 // fuer Ziffer. 300 je Tenant lassen zehn Geraete eines Restaurants voll suchen, ohne dass eines alle
 // anderen Restaurants ausbremst. Schluessel- und globaler Deckel wie bei der Anmelde-Drossel: sie
 // begrenzen den Speicher eines Prozesses (ADR 0035, eine Instanz), nicht den einzelnen Nutzer.
-const DEFAULT_SEARCH_THROTTLE: SearchThrottleConfig = {
+const DEFAULT_SEARCH_THROTTLE: KeyedThrottleConfig = {
   limit: 30,
   tenantLimit: 300,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
+// Standard-Drossel der Bestell-Vorschau: Die Annahme fragt beim Tippen nach (die App entprellt), also
+// doppelt so viel wie die Suche — 60 je Minute und Geraet, 600 je Tenant. Die Vorschau gibt keine
+// Personendaten heraus; die Bremse schuetzt die Datenbank vor einem Geraet, das in einer Schleife
+// fragt. Schluessel- und globaler Deckel wie oben (Speicher eines Prozesses, ADR 0035).
+const DEFAULT_PREVIEW_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
   windowMs: 60_000,
   maxKeys: 10_000,
   globalLimit: 6_000,
@@ -99,7 +113,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const staticDir = options.staticDir;
   // Eine Drossel-Instanz je App: ihr Zustand lebt im Prozess und wird von allen Requests geteilt.
   const throttle = createThrottle(options.throttle ?? DEFAULT_THROTTLE);
-  const searchThrottle = createSearchThrottle(options.searchThrottle ?? DEFAULT_SEARCH_THROTTLE);
+  const searchThrottle = createKeyedThrottle(options.searchThrottle ?? DEFAULT_SEARCH_THROTTLE);
+  const previewThrottle = createKeyedThrottle(options.previewThrottle ?? DEFAULT_PREVIEW_THROTTLE);
   const app = fastify(serverOptions(options));
 
   // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
@@ -142,6 +157,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         deps,
         listLimit: options.orderListLimit ?? ORDER_LIST_LIMIT,
         searchThrottle,
+        previewThrottle,
       });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
       // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder

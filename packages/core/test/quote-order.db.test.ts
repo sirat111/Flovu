@@ -275,4 +275,30 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
     });
     expect(q).toMatchObject({ goods: { ok: true }, charge: { exceeds_limits: true } });
   });
+
+  it('returns lines in receipt form, without the resolved extras of the kernel', async () => {
+    const q = await quote({
+      order_type: 'pickup',
+      items: [
+        {
+          item_id: f.pizza.itemId,
+          variant_id: f.pizza.variantId,
+          quantity: 1,
+          option_ids: [f.pizzaOptions.basil],
+        },
+      ],
+    });
+    if (!q.goods.ok) throw new Error('test: expected priced goods');
+    expect(Object.keys(q.goods.lines[0] ?? {}).sort()).toEqual([
+      'item_name',
+      'item_number',
+      'line_total_cents',
+      'options_snapshot',
+      'quantity',
+      'tax_cents',
+      'tax_rate',
+      'unit_price_cents',
+      'variant_name',
+    ]);
+  });
 });

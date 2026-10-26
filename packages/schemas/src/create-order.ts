@@ -26,6 +26,12 @@ export const MAX_NOTE_LENGTH = 500;
 // `order_item_notes`, nie im Ereignis.
 export const MAX_POSITION_NOTE_LENGTH = 140;
 
+// Die eine Stelle fuer die Grenzen der Positionsliste (mindestens eine, hoechstens 50), gemeinsam fuer
+// Anlegen, Aendern und Vorschau.
+export function orderPositionsSchema<T extends z.ZodType>(item: T) {
+  return z.array(item).min(1).max(MAX_ORDER_POSITIONS).readonly();
+}
+
 const CreateOrderItemSchema = z
   .object({
     item_id: z.uuid(),
@@ -56,7 +62,7 @@ const CreateOrderBaseShape = {
   idempotency_key: IdempotencyKeySchema,
   // `.readonly()`: der Befehl aendert die Eingabe nie; so sind auch `as const`-Eingaben der Aufrufer
   // zuweisbar.
-  items: z.array(CreateOrderItemSchema).min(1).max(MAX_ORDER_POSITIONS).readonly(),
+  items: orderPositionsSchema(CreateOrderItemSchema),
   // Klasse-a-Felder (ADR 0016) — landen nur in order_customer_details, nie im Ereignis.
   contact_name: z.string().min(1).max(MAX_CONTACT_NAME_LENGTH).optional(),
   contact_phone: z.string().min(1).max(MAX_CONTACT_PHONE_LENGTH).optional(),

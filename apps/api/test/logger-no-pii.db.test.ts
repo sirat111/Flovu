@@ -788,4 +788,115 @@ describe('apps/api request logger (no PII)', () => {
       expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
     }
   });
+
+  // Die Vorschau traegt PLZ und Ortsteil im Body. Beide stehen weder im Log noch in einer 400-Antwort;
+  // ebenso nie eine mitgeschickte Strasse.
+  it('loggt die Vorschau und ihren 400er ohne PLZ, Ortsteil oder Strasse', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const PREVIEW_POSTAL = '98765';
+    const PREVIEW_DISTRICT = 'Geheimviertel Vorschau (erfunden)';
+    const PREVIEW_STREET = 'Geheimstraße Vorschau (erfunden)';
+    const items = [{ item_id: randomUUID(), variant_id: randomUUID(), quantity: 1 }];
+
+    const lines: string[] = [];
+    const app = buildApp({ deps: fixedDeps(FIXED_NOW), log: collectingLog(lines) });
+    let rejectedBody = '';
+    try {
+      const quoted = await app.inject({
+        method: 'POST',
+        url: '/api/orders/preview',
+        headers: { cookie: session.cookie },
+        payload: {
+          order_type: 'delivery',
+          items,
+          delivery_address: { postal_code: PREVIEW_POSTAL, city_district: PREVIEW_DISTRICT },
+        },
+      });
+      expect(quoted.statusCode).toBe(200);
+      const rejected = await app.inject({
+        method: 'POST',
+        url: '/api/orders/preview',
+        headers: { cookie: session.cookie },
+        payload: {
+          order_type: 'delivery',
+          items,
+          delivery_address: {
+            postal_code: PREVIEW_POSTAL,
+            city_district: PREVIEW_DISTRICT,
+            street: PREVIEW_STREET,
+          },
+        },
+      });
+      expect(rejected.statusCode).toBe(400);
+      rejectedBody = rejected.body;
+    } finally {
+      await app.close();
+    }
+
+    const log = withoutTime(lines);
+    expect(log).toContain('/api/orders/preview');
+    expect(log).toContain('"statusCode":200');
+    expect(log).toContain('"statusCode":400');
+    for (const forbidden of [
+      PREVIEW_POSTAL,
+      PREVIEW_DISTRICT,
+      PREVIEW_STREET,
+      'delivery_address',
+    ]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+    for (const forbidden of [PREVIEW_POSTAL, PREVIEW_DISTRICT, PREVIEW_STREET]) {
+      expect(rejectedBody, `400-Antwort enthaelt Verbotenes: ${forbidden}`).not.toContain(
+        forbidden,
+      );
+    }
+  });
+
+  // Die gebremste Vorschau loggt ihre Warnzeile nur mit Tenant und Ereignis — nie PLZ, Ortsteil,
+  // Geraet oder Sitzung.
+  it('loggt eine gebremste Vorschau ohne PLZ, Ortsteil, Geraet oder Token', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const PREVIEW_POSTAL = '98764';
+    const PREVIEW_DISTRICT = 'Geheimviertel Drossel (erfunden)';
+    const payload = {
+      order_type: 'delivery',
+      items: [{ item_id: randomUUID(), variant_id: randomUUID(), quantity: 1 }],
+      delivery_address: { postal_code: PREVIEW_POSTAL, city_district: PREVIEW_DISTRICT },
+    };
+    const lines: string[] = [];
+    const app = buildApp({
+      deps: fixedDeps(FIXED_NOW),
+      log: collectingLog(lines),
+      previewThrottle: { limit: 1, windowMs: 60_000, maxKeys: 100, globalLimit: 1_000 },
+    });
+    try {
+      const inject = () =>
+        app.inject({
+          method: 'POST',
+          url: '/api/orders/preview',
+          headers: { cookie: session.cookie },
+          payload,
+        });
+      expect((await inject()).statusCode).toBe(200);
+      const limited = await inject();
+      expect(limited.statusCode).toBe(429);
+      expect(limited.body).not.toContain(PREVIEW_POSTAL);
+    } finally {
+      await app.close();
+    }
+
+    const log = withoutTime(lines);
+    expect(log).toContain('"statusCode":429');
+    expect(log).toContain('throttle.preview.key_limited');
+    for (const forbidden of [
+      PREVIEW_POSTAL,
+      PREVIEW_DISTRICT,
+      'delivery_address',
+      session.deviceId,
+      session.sessionToken,
+      sha256Hex(session.sessionToken),
+    ]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
 });

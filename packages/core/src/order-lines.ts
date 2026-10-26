@@ -1,11 +1,17 @@
 import { sql, type Tx } from '@fluvo/db';
-import { TaxRateSchema, type CreateOrderItem } from '@fluvo/schemas';
+import {
+  TaxRateSchema,
+  type CreateOrderItem,
+  type OrderLinesError,
+  type RejectedGoods,
+} from '@fluvo/schemas';
 import { type OrderLineInput, type OrderLineOption } from './order-pricing.js';
 
 // Loest Positionen und Extras gegen die Karte auf, gemeinsam fuer `createOrder` und `amendOrder`.
 // Ein fehlender Aufpreissatz fuer die gewaehlte Groesse ist `price_missing`, nie ein stilles 0 EUR.
 
-export type OrderLinesError = 'not_found' | 'item_unavailable' | 'price_missing';
+// Die Ablehnungen kommen aus dem Schema der Rechnung (eine Definition).
+export type { OrderLinesError };
 
 // Type-Aliase statt interface, damit der Constraint Record<string, unknown> von execute<…> passt.
 type MenuLineRow = {
@@ -62,9 +68,8 @@ async function resolveLineOptions(
 
 export type OrderLinesResult =
   | { readonly ok: true; readonly lines: readonly OrderLineInput[] }
-  // `item_index`: Stelle (0-basiert) der ersten abgelehnten Position, damit die Annahme sie markieren
-  // kann.
-  | { readonly ok: false; readonly error: OrderLinesError; readonly item_index: number };
+  // Mit Stelle (0-basiert) der ersten abgelehnten Position, damit die Annahme sie markieren kann.
+  | RejectedGoods;
 
 export async function resolveOrderLines(
   tx: Tx,

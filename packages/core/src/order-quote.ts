@@ -1,5 +1,15 @@
 import type { Tx } from '@fluvo/db';
-import type { Cents, CreateOrderInput } from '@fluvo/schemas';
+import type {
+  CollectCharge,
+  DeliveryCharge,
+  OrderPreviewError,
+  OrderQuote,
+  OrderQuoteDraft,
+  PricedGoods,
+  QuoteDelivery,
+  QuoteLine,
+  RejectedGoods,
+} from '@fluvo/schemas';
 import {
   resolveDeliveryTerms,
   type DeliveryTerms,
@@ -13,8 +23,8 @@ import {
   freezeOrderLines,
   meetsMinimumOrder,
   type FrozenOrder,
+  type FrozenOrderLine,
 } from './order-pricing.js';
-import type { ZoneLookupAddress } from './zone-assignment.js';
 
 // Die eine Rechnung einer Bestellung: `createOrder` urteilt darueber und schreibt, die Vorschau der
 // Annahme zeigt sie nur an. Beide nutzen denselben Weg, damit Vorschau und angelegte Bestellung nie
@@ -27,91 +37,47 @@ import type { ZoneLookupAddress } from './zone-assignment.js';
 // Lieferung — die Zone bekannt. Die Union laesst nur diese Zustaende zu, auch beim Erzeugen;
 // `charge !== null` grenzt beim Lesen auf die vollstaendigen Zustaende ein.
 
-// Teilmenge der Eingabe von `createOrder`: dieselben Positionen, von der Adresse nur, was die Zone
-// bestimmt. So nimmt die Rechnung auch die volle Eingabe von `createOrder` an.
-type DeliveryDraft = Pick<
-  Extract<CreateOrderInput, { order_type: 'delivery' }>,
-  'order_type' | 'items'
-> & {
-  readonly delivery_address: ZoneLookupAddress;
-};
-type CollectDraft = Pick<
-  Extract<CreateOrderInput, { order_type: 'pickup' | 'takeaway' }>,
-  'order_type' | 'items'
->;
-export type OrderQuoteDraft = DeliveryDraft | CollectDraft;
+// Eingabe der Rechnung: aus dem Schema der Vorschau (Teilmenge der createOrder-Eingabe — dieselben
+// Positionen, von der Adresse nur, was die Zone bestimmt). Die volle Eingabe von `createOrder` ist
+// ihr zuweisbar.
+export type { OrderQuoteDraft };
 
-// Stelle (0-basiert) und Grund der ersten abgelehnten Position.
-export type RejectedGoods = Extract<OrderLinesResult, { ok: false }>;
-
-// Bepreiste Positionen, eingefroren wie in der Bestellung; Warenwert ohne Gebuehr.
-export type PricedGoods = { readonly ok: true } & Pick<
-  FrozenOrder,
-  'lines' | 'subtotal_cents' | 'tax_cents'
->;
-
-// Gemeinsamer Teil beider Summen; nicht exportiert, damit kein Aufrufer eine Summe ohne Art baut.
-type Charge = {
-  // Warenwert plus Gebuehr der Zone (bei Abholen/Mitnehmen gleich dem Warenwert).
-  readonly total_cents: Cents;
-  // Obergrenzen fuer Einzelpreis und Gesamtsumme mit Gebuehr; die Vorschau zeigt es vor dem Anlegen.
-  readonly exceeds_limits: boolean;
+// Die Form der Rechnung kommt aus dem Antwort-Schema der Vorschau (eine Definition, `z.infer`). Der
+// Kern rechnet intern mit den aufgeloesten Extras (`FrozenOrder`); in die Rechnung gehen die Positionen
+// in Beleg-Form.
+export type {
+  CollectCharge,
+  DeliveryCharge,
+  OrderQuote,
+  PricedGoods,
+  QuoteDelivery,
+  RejectedGoods,
 };
 
-// Die Art ist Pflicht: Ohne sie waere eine Lieferungs-Summe ueber einen Obertyp auch einer Abholung
-// zuweisbar. Ohne Zone gibt es keinen Mindestbestellwert, also auch keinen Fehlbetrag.
-export type CollectCharge = Charge & { readonly kind: 'collect' };
+type Charge = Omit<CollectCharge, 'kind'>;
+type CollectType = Exclude<OrderQuote['order_type'], 'delivery'>;
+type KnownZone = Extract<QuoteDelivery, { ok: true }>;
+type RejectedZone = Extract<QuoteDelivery, { ok: false }>;
 
-export type DeliveryCharge = Charge & {
-  readonly kind: 'delivery';
-  // Fehlbetrag zum Mindestbestellwert (Warenwert ohne Gebuehr, FA-01); 0 = erreicht. Nur Anzeige —
-  // das Urteil prueft den Mindestbestellwert selbst gegen die Zone.
-  readonly minimum_order_shortfall_cents: Cents;
-};
-
-type KnownZone = { readonly ok: true; readonly terms: DeliveryTerms };
-type RejectedZone = { readonly ok: false; readonly error: DeliveryTermsError };
-export type QuoteDelivery = KnownZone | RejectedZone;
-
-type CollectType = 'pickup' | 'takeaway';
-
-export type OrderQuote =
-  // `delivery?: never`: auch ein fertiger Wert mit Lieferteil ist keine Abholung.
-  | {
-      readonly order_type: CollectType;
-      readonly goods: RejectedGoods;
-      readonly charge: null;
-      readonly delivery?: never;
-    }
-  | {
-      readonly order_type: CollectType;
-      readonly goods: PricedGoods;
-      readonly charge: CollectCharge;
-      readonly delivery?: never;
-    }
-  | {
-      readonly order_type: 'delivery';
-      readonly delivery: RejectedZone;
-      readonly goods: PricedGoods | RejectedGoods;
-      readonly charge: null;
-    }
-  | {
-      readonly order_type: 'delivery';
-      readonly delivery: KnownZone;
-      readonly goods: RejectedGoods;
-      readonly charge: null;
-    }
-  | {
-      readonly order_type: 'delivery';
-      readonly delivery: KnownZone;
-      readonly goods: PricedGoods;
-      readonly charge: DeliveryCharge;
-    };
+// Beleg-Form der Position: ohne die aufgeloesten Extras mit ihren IDs.
+function receiptLine(line: FrozenOrderLine): QuoteLine {
+  return {
+    item_name: line.item_name,
+    item_number: line.item_number,
+    variant_name: line.variant_name,
+    quantity: line.quantity,
+    unit_price_cents: line.unit_price_cents,
+    tax_rate: line.tax_rate,
+    line_total_cents: line.line_total_cents,
+    tax_cents: line.tax_cents,
+    options_snapshot: line.options_snapshot,
+  };
+}
 
 function priced(order: FrozenOrder): PricedGoods {
   return {
     ok: true,
-    lines: order.lines,
+    lines: order.lines.map(receiptLine),
     subtotal_cents: order.subtotal_cents,
     tax_cents: order.tax_cents,
   };
@@ -168,18 +134,22 @@ export async function quoteOrder(
   };
 }
 
-export type CreateOrderVerdictError =
-  DeliveryTermsError | OrderLinesError | 'below_minimum_order' | 'invalid_input';
+// Die Codes des Urteils kommen aus dem Schema der Vorschau (eine Definition).
+export type CreateOrderVerdictError = OrderPreviewError;
+
+// Eingefroren mit Gebuehr, so wie die Bestellung geschrieben wird — die Positionen in Beleg-Form, ohne
+// die aufgeloesten Extras: Grenzen rechnet allein die Rechnung (`exceeds_limits`), nie das Urteil
+// auf diesen Zeilen.
+export type VerdictOrder = Omit<FrozenOrder, 'lines'> & { readonly lines: readonly QuoteLine[] };
 
 export type CreateOrderVerdict =
-  // `order` ist eingefroren und traegt die Gebuehr, so wie die Bestellung geschrieben wird.
   | {
       readonly ok: true;
       readonly order_type: 'delivery';
-      readonly order: FrozenOrder;
+      readonly order: VerdictOrder;
       readonly terms: DeliveryTerms;
     }
-  | { readonly ok: true; readonly order_type: CollectType; readonly order: FrozenOrder }
+  | { readonly ok: true; readonly order_type: CollectType; readonly order: VerdictOrder }
   | { readonly ok: false; readonly error: CreateOrderVerdictError };
 
 // Ohne Summe ist immer die Lieferung oder eine Position abgelehnt; zuerst zaehlt die Lieferung.
@@ -200,7 +170,7 @@ function rejectionOf(
 export function createOrderVerdict(quote: OrderQuote): CreateOrderVerdict {
   if (quote.charge === null) return { ok: false, error: rejectionOf(quote) };
 
-  const order: FrozenOrder = {
+  const order: VerdictOrder = {
     lines: quote.goods.lines,
     subtotal_cents: quote.goods.subtotal_cents,
     total_cents: quote.charge.total_cents,

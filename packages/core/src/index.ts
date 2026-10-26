@@ -75,7 +75,10 @@ export {
   type DeliveryCharge,
   type CreateOrderVerdict,
   type CreateOrderVerdictError,
+  type VerdictOrder,
 } from './order-quote.js';
+// Vorschau fuer die Annahme: Rechnung und Urteil, nur lesend
+export { previewOrder, type OrderPreview } from './preview-order.js';
 export {
   type DeliveryTerms,
   type DeliveryTermsError,
