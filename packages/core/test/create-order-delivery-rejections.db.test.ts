@@ -21,7 +21,7 @@ import {
 // Typisierte Liefer-Ablehnungen (FA-17-T2/T3/T9/T11/T11b, FA-18): keine/mehrdeutige Zone →
 // `outside_delivery_area`; Zone ohne Gebuehr/Mindestbestellwert → `delivery_unavailable`; geschlossen
 // → `closed`; Warenwert unter Mindestbestellwert → `below_minimum_order` (Gebuehr zaehlt NICHT mit,
-// exakt gleich → ok); fehlender Name bei Lieferung → `name_required`. Geprueft wird jeweils nur das
+// exakt gleich → ok). Ein fehlender Name ist keine Ablehnung (Q62). Geprueft wird jeweils nur das
 // ERGEBNIS; jede Lage loest genau eine Bedingung aus (Reihenfolge nicht festgeschrieben). Es wird
 // nichts geschrieben.
 
@@ -121,7 +121,6 @@ describe('createOrder — delivery rejections (typed results, nothing written)',
     readonly itemId: string;
     readonly variantId: string;
     readonly quantity?: number;
-    readonly withName?: boolean;
     readonly clock?: typeof deps;
   }): Promise<CreateOrderResult> {
     return withTenant<CreateOrderResult>(tenant.id, (tx) =>
@@ -139,7 +138,7 @@ describe('createOrder — delivery rejections (typed results, nothing written)',
               quantity: overrides.quantity ?? 1,
             },
           ],
-          ...(overrides.withName === false ? {} : { contact_name: 'Testkunde' }),
+          contact_name: 'Testkunde',
           delivery_address: address(overrides.postalCode, overrides.cityDistrict),
         },
         overrides.clock ?? deps,
@@ -215,15 +214,5 @@ describe('createOrder — delivery rejections (typed results, nothing written)',
       variantId: variant1500,
     });
     expect(result.ok).toBe(true);
-  });
-
-  it('a delivery without a contact name → name_required', async () => {
-    const result = await orderDelivery({
-      postalCode: '99901',
-      itemId: item1500,
-      variantId: variant1500,
-      withName: false,
-    });
-    expect(result).toEqual({ ok: false, error: 'name_required' });
   });
 });

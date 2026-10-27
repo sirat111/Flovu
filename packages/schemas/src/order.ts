@@ -67,7 +67,7 @@ export type OrderItem = z.infer<typeof OrderItemSchema>;
 
 // Personendaten einer Bestellung (Klasse a, ADR 0016) — 1:0..1 zu `orders`. Die Zeile existiert NUR,
 // wenn irgendein Feld gesetzt ist (Mitnehmen ohne Angaben → keine Zeile, nichts zu loeschen). Alle
-// Felder nullable: die Namenspflicht ist eine Kern-Validierung je Bestellart/Einstellung, kein NOT NULL.
+// Felder nullable: ein Name wird je Bestellart/Einstellung nur erwartet, nie erzwungen (Q62).
 // Nie in Ereignissen, Logs, Fehlermeldungen oder URLs.
 // Die `delivery_*`-Spalten fehlen hier bewusst: diese Form bleibt adressfrei. Der Lesepfad der
 // Uebersicht hat sein eigenes Detail-Schema mit Adresse (`OrderDetailSchema` in http/order-reads.ts);

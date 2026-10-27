@@ -20,7 +20,7 @@ import {
 // Eine Rechnung, ein Urteil: Fuer jeden Entwurf liefert das Urteil ueber die Rechnung denselben
 // Fehlercode wie `createOrder` mit derselben Uhr — und bei Erfolg dieselben Betraege, dieselbe Zone,
 // dieselbe Steuer, dieselben Zeilensummen und dieselbe Reihenfolge der Extras wie die angelegte
-// Bestellung. Alle Entwuerfe tragen einen Namen, damit die Namenspflicht nie greift.
+// Bestellung.
 
 const TZ = 'Europe/Berlin';
 const USER = 'user:0a11ce00-0000-4000-8000-000000000001';

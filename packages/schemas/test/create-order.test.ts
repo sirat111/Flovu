@@ -140,14 +140,17 @@ describe('CreateOrderErrorSchema — delivery rejections', () => {
   });
 
   it('still carries the earlier createOrder errors', () => {
-    for (const error of [
-      'invalid_input',
-      'not_found',
-      'item_unavailable',
-      'name_required',
-    ] as const) {
+    for (const error of ['invalid_input', 'not_found', 'item_unavailable'] as const) {
       expect(CreateOrderErrorSchema.safeParse(error).success).toBe(true);
     }
+  });
+
+  // Q62: Ein fehlender Name ist ein Hinweis der Oberflaeche, keine Ablehnung des Kerns.
+  it('has no rejection for a missing contact name', () => {
+    expect(CreateOrderErrorSchema.safeParse('name_required').success).toBe(false);
+    expect(CreateOrderResultSchema.safeParse({ ok: false, error: 'name_required' }).success).toBe(
+      false,
+    );
   });
 });
 

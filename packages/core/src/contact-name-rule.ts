@@ -1,9 +1,10 @@
 import type { OrderType } from '@fluvo/schemas';
 
-// Lieferung und Abholung verlangen immer einen Namen. Beim Mitnehmen am Tresen wird ueber die
-// Bestellnummer aufgerufen, der Name ist dort nur Pflicht, wenn das Restaurant es eingestellt hat
-// (FA-05, ADR 0019). Verzweigt nie am Kanal.
-export function requireContactName(orderType: OrderType, requireNameTakeaway: boolean): boolean {
+// Bei Lieferung und Abholung wird immer ein Name erwartet. Beim Mitnehmen am Tresen wird ueber die
+// Bestellnummer aufgerufen, ein Name wird dort nur erwartet, wenn das Restaurant es eingestellt hat
+// (FA-05, ADR 0019). Nur Hinweis fuer die Oberflaeche, keine Sperre beim Anlegen (Q62). Verzweigt nie
+// am Kanal.
+export function expectsContactName(orderType: OrderType, requireNameTakeaway: boolean): boolean {
   switch (orderType) {
     case 'delivery':
     case 'pickup':

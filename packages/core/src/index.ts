@@ -34,7 +34,7 @@ export type { Clock, IdSource, RandomBytes } from './deps.js';
 
 // Bestellung: reine Logik
 export { businessDateFor, businessDayBoundsUtc, shiftBusinessDate } from './business-date.js';
-export { requireContactName } from './contact-name-rule.js';
+export { expectsContactName } from './contact-name-rule.js';
 export {
   freezeOrderLines,
   exceedsOrderLimits,
