@@ -1,6 +1,8 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
+  fieldIssuesOf,
   OrderingMenuCategorySchema,
+  type FieldIssue,
   OrderingMenuItemSchema,
   OrderingMenuOptionSchema,
   type IncompleteMenuItem,
@@ -35,23 +37,11 @@ const MAX_SUGGESTIONS = 50;
 // Vier Abfragen fuer die ganze Karte, keine je Artikel.
 
 // Feldpfad und Zod-Code einer Fehlpflege — nie der Wert.
-export type MenuIssue = { readonly path: string; readonly code: string };
+export type MenuIssue = FieldIssue;
 
 export interface ReadOrderingMenuOptions {
   // Fuers Log des Aufrufers: je ausgelassenem Eintrag die Feldpfade und Codes.
   readonly onInvalid?: (entry: IncompleteMenuItem, issues: readonly MenuIssue[]) => void;
-}
-
-function issuesOf(error: {
-  readonly issues: ReadonlyArray<{
-    readonly path: ReadonlyArray<PropertyKey>;
-    readonly code: string;
-  }>;
-}): MenuIssue[] {
-  return error.issues.map((issue) => ({
-    path: issue.path.map((segment) => String(segment)).join('.'),
-    code: issue.code,
-  }));
 }
 
 type ItemRow = {
@@ -128,7 +118,7 @@ export async function readOrderingMenu(
         id: row.category_id,
         name: row.category_name,
       });
-      categoryIssues.set(row.category_id, checked.success ? [] : issuesOf(checked.error));
+      categoryIssues.set(row.category_id, checked.success ? [] : fieldIssuesOf(checked.error));
     }
     const brokenCategory = categoryIssues.get(row.category_id) ?? [];
     if (brokenCategory.length > 0) {
@@ -165,7 +155,7 @@ export async function readOrderingMenu(
       if (!option.success) {
         leaveOut(
           { item_id: row.id, option_id: o.id, problem: 'invalid_option' },
-          issuesOf(option.error),
+          fieldIssuesOf(option.error),
         );
         continue;
       }
@@ -182,7 +172,7 @@ export async function readOrderingMenu(
       options: extras,
     });
     if (!item.success) {
-      leaveOut({ item_id: row.id, problem: 'invalid_item' }, issuesOf(item.error));
+      leaveOut({ item_id: row.id, problem: 'invalid_item' }, fieldIssuesOf(item.error));
       continue;
     }
     for (const option of item.data.options) {

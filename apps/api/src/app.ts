@@ -10,6 +10,7 @@ import { nullMailProvider } from './mail/null-mail-provider.js';
 import { authRoutes } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
 import { invitationRoutes } from './routes/invitations.js';
+import { deliveryRoutes } from './routes/delivery.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
 import { sessionRoutes } from './routes/session.js';
@@ -50,8 +51,10 @@ export interface BuildAppOptions {
   // Drossel der Artikelsuche, eigene Instanz neben Rufnummernsuche und Vorschau. Ohne Angabe gilt der
   // Standard unten.
   readonly menuSearchThrottle?: KeyedThrottleConfig;
-  // Wie viele Pflege-Hinweise der Karte je Tenant einmal ins Log kommen. Ohne Angabe 200.
-  readonly menuNotesPerTenant?: number;
+  // Drossel der Strassensuche, eigene Instanz. Ohne Angabe gilt der Standard unten.
+  readonly streetSearchThrottle?: KeyedThrottleConfig;
+  // Pflege-Hinweise je Tenant und Leseweg (Karte, Orte), je einmal geloggt. Ohne Angabe 200.
+  readonly maintenanceNotesPerTenant?: number;
   // Obergrenze der Bestelllisten. Ohne Angabe gilt die des Kerns.
   readonly orderListLimit?: number;
 }
@@ -105,8 +108,19 @@ const DEFAULT_MENU_SEARCH_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 6_000,
 };
 
+// Standard-Drossel der Strassensuche: wie die Artikelsuche — die Annahme sucht beim Tippen (die App
+// entprellt), 60 je Minute und Geraet, 600 je Tenant. Der Praefix ist Teil einer Kundenadresse; die
+// Bremse schuetzt vor dem Abfragen der Strassenliste in einer Schleife.
+const DEFAULT_STREET_SEARCH_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
 // Pflege-Hinweise der Karte je Tenant: genug fuer jede gepflegte Karte, gedeckelt gegen eine Flut.
-const DEFAULT_MENU_NOTES_PER_TENANT = 200;
+const DEFAULT_MAINTENANCE_NOTES_PER_TENANT = 200;
 
 // Unter /api antwortet nie die App: ein Tippfehler im API-Pfad soll ein 404 sein, kein HTML.
 function isApiPath(url: string): boolean {
@@ -136,6 +150,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const throttle = createThrottle(options.throttle ?? DEFAULT_THROTTLE);
   const searchThrottle = createKeyedThrottle(options.searchThrottle ?? DEFAULT_SEARCH_THROTTLE);
   const previewThrottle = createKeyedThrottle(options.previewThrottle ?? DEFAULT_PREVIEW_THROTTLE);
+  const streetSearchThrottle = createKeyedThrottle(
+    options.streetSearchThrottle ?? DEFAULT_STREET_SEARCH_THROTTLE,
+  );
   const menuSearchThrottle = createKeyedThrottle(
     options.menuSearchThrottle ?? DEFAULT_MENU_SEARCH_THROTTLE,
   );
@@ -186,10 +203,15 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
       // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder
       // registrieren.
+      api.register(deliveryRoutes, {
+        deps,
+        searchThrottle: streetSearchThrottle,
+        notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
+      });
       api.register(menuRoutes, {
         deps,
         searchThrottle: menuSearchThrottle,
-        notesPerTenant: options.menuNotesPerTenant ?? DEFAULT_MENU_NOTES_PER_TENANT,
+        notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
       });
       api.register(businessDayRoutes, { deps });
       api.register(staffAdminRoutes, { deps });

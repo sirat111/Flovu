@@ -416,7 +416,7 @@ describe('menu routes', () => {
     const other = await seedMenuFixture(migrator, 'Karte Wenige Hinweise');
     const lines: string[] = [];
     // Zwei Hinweise je Tenant: `crowded` hat vier (die „230" der Vorlage und drei weitere).
-    const app = buildApp({ log: collectingLog(lines), menuNotesPerTenant: 2 });
+    const app = buildApp({ log: collectingLog(lines), maintenanceNotesPerTenant: 2 });
     try {
       for (const cookie of [crowded.session.cookie, crowded.session.cookie, other.session.cookie]) {
         const res = await app.inject({ method: 'GET', url: '/api/menu', headers: { cookie } });

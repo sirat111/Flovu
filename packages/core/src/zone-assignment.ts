@@ -9,7 +9,12 @@
 //
 // `city_district` darf zusaetzlich `null` sein, weil die Adresse auch als DB-Zeile hereinkommen kann.
 
-import type { DeliveryAddress, DeliveryZoneArea } from '@fluvo/schemas';
+import {
+  normalizeDistrict,
+  normalizePostalCode,
+  type DeliveryAddress,
+  type DeliveryZoneArea,
+} from '@fluvo/schemas';
 
 export type ZoneLookupAddress = Pick<DeliveryAddress, 'postal_code'> & {
   readonly city_district?: DeliveryAddress['city_district'] | null;
@@ -23,19 +28,8 @@ export type ZoneResolution =
   | { readonly kind: 'none' }
   | { readonly kind: 'ambiguous' };
 
-// NFC zuerst: Umlaute koennen vorkomponiert (ü = U+00FC) oder als Grundbuchstabe + kombinierendes
-// Trema (u + U+0308) ankommen — visuell gleich, als Bytes verschieden. Ohne Normalform treffen
-// „Süd" und „Süd" nicht aufeinander. Dieselbe Invariante traegt der normalisierte Unique-Index auf
-// `delivery_zone_areas`, soweit SQL sie ausdruecken kann.
-function normalizePostalCode(postalCode: string): string {
-  return postalCode.normalize('NFC').replace(/\s+/g, '');
-}
-
-function normalizeDistrict(district: string | null | undefined): string | null {
-  if (district === undefined || district === null) return null;
-  const trimmed = district.normalize('NFC').trim().toLocaleLowerCase('de-DE');
-  return trimmed.length === 0 ? null : trimmed;
-}
+// PLZ und Ortsteil werden verglichen wie ueberall (`normalizePostalCode`, `normalizeDistrict` aus
+// `@fluvo/schemas`, eine Definition).
 
 export function resolveDeliveryZone(
   address: ZoneLookupAddress,

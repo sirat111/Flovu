@@ -38,3 +38,14 @@ export const DeliveryZoneAreaSchema = z
   })
   .strict();
 export type DeliveryZoneArea = z.infer<typeof DeliveryZoneAreaSchema>;
+
+// Die eine Vergleichsform eines Ortsteils (Zuordnung Adresse → Zone, Orte der Annahme, Namensvergleich):
+// NFC zuerst — Umlaute koennen vorkomponiert (ü = U+00FC) oder als Grundbuchstabe + kombinierendes
+// Trema (u + U+0308) ankommen —, dann Raender weg und deutsche Kleinschreibung. Leer heisst „kein
+// Ortsteil" (= ganze PLZ). Dieselbe Invariante traegt der normalisierte Unique-Index auf
+// `delivery_zone_areas`, soweit SQL sie ausdruecken kann. Die PLZ vergleicht `normalizePostalCode`.
+export function normalizeDistrict(district: string | null | undefined): string | null {
+  if (district === undefined || district === null) return null;
+  const trimmed = district.normalize('NFC').trim().toLocaleLowerCase('de-DE');
+  return trimmed.length === 0 ? null : trimmed;
+}

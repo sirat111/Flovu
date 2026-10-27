@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { readOrderingMenu, searchOrderingMenu, type MenuIssue } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
@@ -9,6 +9,7 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody } from '../http-result.js';
+import { createTenantNotes, logInvalidResponse } from '../maintenance-notes.js';
 import { authOf } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
@@ -22,65 +23,6 @@ export interface MenuRoutesOptions {
   readonly searchThrottle: KeyedThrottle;
   // Wie viele Pflege-Hinweise sich die Route je Tenant merkt (einmal loggen).
   readonly notesPerTenant: number;
-}
-
-// Wie viele Tenants sich die Entprellung merkt; der am laengsten nicht abgerufene faellt heraus.
-const NOTED_TENANTS = 1000;
-
-type NoteDecision = 'log' | 'seen' | 'suppress_first' | 'suppressed';
-
-// Merkt sich je Tenant, welche Pflege-Hinweise schon im Log stehen. Die Menge ist je Tenant gekappt:
-// ein Restaurant mit sehr vielen Fehlern verdraengt nie die Hinweise der anderen. Ist sie voll, wird
-// einmal je Tenant gemeldet, dass weitere Hinweise unterdrueckt sind.
-function createTenantNotes(perTenant: number): (tenantId: string, key: string) => NoteDecision {
-  const tenants = new Map<string, { keys: Set<string>; overflowNoted: boolean }>();
-  return (tenantId, key) => {
-    let notes = tenants.get(tenantId);
-    if (notes === undefined) {
-      notes = { keys: new Set(), overflowNoted: false };
-      if (tenants.size >= NOTED_TENANTS) {
-        const oldest = tenants.keys().next();
-        if (oldest.done !== true) tenants.delete(oldest.value);
-      }
-    }
-    // Zuletzt abgerufener Tenant ans Ende, damit der am laengsten ruhende zuerst herausfaellt.
-    tenants.delete(tenantId);
-    tenants.set(tenantId, notes);
-    if (notes.keys.has(key)) return 'seen';
-    if (notes.keys.size < perTenant) {
-      notes.keys.add(key);
-      return 'log';
-    }
-    if (notes.overflowNoted) return 'suppressed';
-    notes.overflowNoted = true;
-    return 'suppress_first';
-  };
-}
-
-interface SafeParseIssue {
-  readonly path: ReadonlyArray<PropertyKey>;
-  readonly code: string;
-}
-
-// Aufklaerbar ohne Werte: nur Tenant, Routen-Muster und je Problem Feldpfad und Zod-Code — nie der Wert
-// selbst (z. B. ein Artikelname).
-function logInvalidResponse(
-  request: FastifyRequest,
-  tenantId: string,
-  issues: readonly SafeParseIssue[],
-): void {
-  request.log.error(
-    {
-      event: 'invalid_menu_response',
-      tenant_id: tenantId,
-      route: request.routeOptions.url,
-      issues: issues.map((issue) => ({
-        path: issue.path.map((segment) => String(segment)).join('.'),
-        code: issue.code,
-      })),
-    },
-    'menu: response does not match the schema',
-  );
 }
 
 export const menuRoutes: FastifyPluginAsync<MenuRoutesOptions> = async (app, opts) => {
@@ -125,7 +67,7 @@ export const menuRoutes: FastifyPluginAsync<MenuRoutesOptions> = async (app, opt
     }
     const checked = OrderingMenuSchema.safeParse(menu);
     if (!checked.success) {
-      logInvalidResponse(request, auth.tenantId, checked.error.issues);
+      logInvalidResponse(request, 'invalid_menu_response', auth.tenantId, checked.error);
       throw new Error('GET /menu: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -152,7 +94,7 @@ export const menuRoutes: FastifyPluginAsync<MenuRoutesOptions> = async (app, opt
     const suggestions = await withTenant(auth.tenantId, (tx) => searchOrderingMenu(tx, body.query));
     const checked = MenuSearchResponseSchema.safeParse({ suggestions });
     if (!checked.success) {
-      logInvalidResponse(request, auth.tenantId, checked.error.issues);
+      logInvalidResponse(request, 'invalid_menu_response', auth.tenantId, checked.error);
       throw new Error('POST /menu/search: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
