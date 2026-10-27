@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 // dieselben Positionen und Grenzen, von der Adresse nur PLZ und Ortsteil. Strasse, Hausnummer, Name,
 // Rufnummer, Notizen und alles, was der Server setzt, sind Fremdfelder. Die Antwort traegt die flache
 // Rechnung und das Urteil (ok oder ein Fehlercode); unmoegliche Kombinationen sind ausgeschlossen.
+// Daneben steht, ob fuer die Bestellart ein Name erwartet wird — nur ein Hinweis, kein Urteil (Q62).
 import {
   MAX_ORDER_POSITIONS,
   MAX_POSITION_QUANTITY,
@@ -153,7 +154,8 @@ const OK = { ok: true };
 const fail = (error: string) => ({ ok: false, error });
 
 function accepts(quote: unknown, verdict: unknown): boolean {
-  return OrderPreviewResponseSchema.safeParse({ quote, verdict }).success;
+  return OrderPreviewResponseSchema.safeParse({ quote, verdict, contact_name_expected: true })
+    .success;
 }
 
 describe('OrderPreviewResponseSchema — flat quote', () => {
@@ -401,9 +403,45 @@ describe('OrderPreviewResponseSchema — verdict matches the quote', () => {
     expect(accepts(quote, verdict)).toBe(false);
   });
 
-  it('accepts only the verdict codes of the quote, not those of the order input', () => {
+  it('rejects codes that are no verdict codes', () => {
     for (const error of ['name_required', 'unknown']) {
       expect(accepts(pickupRejected, fail(error))).toBe(false);
     }
+  });
+});
+
+describe('OrderPreviewResponseSchema — contact name hint', () => {
+  const quote = { order_type: 'takeaway', goods: PRICED, charge: COLLECT };
+
+  it('carries whether a contact name is expected, next to the verdict', () => {
+    for (const expected of [true, false]) {
+      expect(
+        OrderPreviewResponseSchema.safeParse({
+          quote,
+          verdict: OK,
+          contact_name_expected: expected,
+        }).success,
+      ).toBe(true);
+    }
+  });
+
+  it('requires the hint as a boolean', () => {
+    expect(OrderPreviewResponseSchema.safeParse({ quote, verdict: OK }).success).toBe(false);
+    for (const value of [null, 'yes', 1]) {
+      expect(
+        OrderPreviewResponseSchema.safeParse({ quote, verdict: OK, contact_name_expected: value })
+          .success,
+      ).toBe(false);
+    }
+  });
+
+  it('keeps a missing name out of the verdict, also when a name is expected', () => {
+    expect(
+      OrderPreviewResponseSchema.safeParse({
+        quote,
+        verdict: fail('name_required'),
+        contact_name_expected: true,
+      }).success,
+    ).toBe(false);
   });
 });

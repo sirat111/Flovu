@@ -86,8 +86,8 @@ export async function countOrders(client: Client, tenantId: string): Promise<num
   });
 }
 
-// Stellt `tenants.require_name_takeaway` ein (Standard false). Fuer FA-05-T16: Pflichtname bei
-// Mitnehmen nur, wenn diese Einstellung aktiv ist.
+// Stellt `tenants.require_name_takeaway` ein (Standard false). Steuert nur den Hinweis der Vorschau, ob
+// bei Mitnehmen ein Name erwartet wird; das Anlegen sperrt sie nie (Q62).
 export async function setRequireNameTakeaway(
   migrator: Client,
   tenantId: string,

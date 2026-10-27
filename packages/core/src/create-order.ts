@@ -6,7 +6,6 @@ import {
   type OrderStatus,
 } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
-import { requireContactName } from './contact-name-rule.js';
 import type { Clock, IdSource } from './deps.js';
 import { positionNotesFromItems, writePositionNotes } from './order-item-notes.js';
 import { createOrderVerdict, quoteOrder } from './order-quote.js';
@@ -25,7 +24,6 @@ const IDEMPOTENCY_UNIQUE_CONSTRAINT = 'orders_tenant_idempotency_uq';
 type ExistingOrderRow = { id: string; order_number: string; status: OrderStatus };
 type TenantSettingsRow = {
   timezone: string;
-  require_name_takeaway: boolean;
   business_day_cutoff: string;
 };
 type CounterRow = { next_order_number: string | number };
@@ -73,21 +71,16 @@ export async function createOrder(
   if (existing !== undefined) return existing;
 
   const tenantRes = await tx.execute<TenantSettingsRow>(
-    sql`select timezone, require_name_takeaway, business_day_cutoff from tenants where id = ${TENANT}`,
+    sql`select timezone, business_day_cutoff from tenants where id = ${TENANT}`,
   );
   const tenant = tenantRes.rows[0];
   if (tenant === undefined) {
     throw new Error('createOrder: Tenant-Einstellungen nicht lesbar (kein Tenant-Kontext?)');
   }
-  if (
-    requireContactName(data.order_type, tenant.require_name_takeaway) &&
-    data.contact_name === undefined
-  ) {
-    return { ok: false, error: 'name_required' };
-  }
 
-  // Erst nach Schema, Replay und Namenspflicht rechnen: ein spaeter Replay liefert die bestehende
-  // Bestellung, auch wenn die Karte sich inzwischen geaendert hat.
+  // Erst nach Schema und Replay rechnen: ein spaeter Replay liefert die bestehende Bestellung, auch
+  // wenn die Karte sich inzwischen geaendert hat. Ein fehlender Name wird nicht geprueft, er sperrt nie
+  // (Q62); ob einer erwartet wird, meldet nur die Vorschau.
   const now = deps.now();
   const verdict = createOrderVerdict(await quoteOrder(tx, data, tenant.timezone, now));
   if (!verdict.ok) return verdict;

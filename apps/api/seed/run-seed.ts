@@ -13,6 +13,7 @@ import {
   seedOption,
   seedOptionVariantPrice,
   seedTenant,
+  setRequireNameTakeaway,
   seedUser,
   seedVariant,
   sha256Hex,
@@ -45,6 +46,13 @@ export interface SeedSummary {
     readonly pin: string;
   }[];
   readonly menuItemCount: number;
+  // Lieferzonen mit Gebuehr, Mindestwert und ihren Gebieten (PLZ, ggf. Ortsteil) fuer die Ausgabe.
+  readonly deliveryZones: readonly {
+    readonly name: string;
+    readonly deliveryFeeCents: number;
+    readonly minOrderCents: number;
+    readonly areas: readonly string[];
+  }[];
   readonly orderCountByStatus: Readonly<Record<string, number>>;
   readonly streetCount: number;
 }
@@ -64,11 +72,60 @@ const STAFF: readonly {
   { displayName: 'Aushilfe Kim (erfunden)', role: 'annahme', pin: '1470' },
 ];
 
+// Weitere Gebiete im erkennbar unechten PLZ-Bereich 999xx. „Neudorf" liegt in zwei PLZ und zwei Zonen,
+// damit die Ortsliste den Namen mit PLZ unterscheidet; „Altdorf" ist ein eindeutiger Ortsteil.
+const TOWN = 'Teststadt (erfunden)';
+const ALTDORF = 'Altdorf (erfunden)';
+const NEUDORF = 'Neudorf (erfunden)';
+
+interface DemoZone {
+  readonly name: string;
+  readonly deliveryFeeCents: number;
+  readonly minOrderCents: number;
+  readonly deliveryTimeMinutes: number;
+  readonly areas: readonly { readonly postalCode: string; readonly district: string | null }[];
+}
+
+// Verschiedene Gebuehren und Mindestwerte je Zone; jeder Mindestwert liegt ueber dem guenstigsten
+// Artikel, damit „unter Mindestwert" in jeder Zone vorfuehrbar ist.
+const ZONES: readonly DemoZone[] = [
+  {
+    name: 'Zone Mitte (erfunden)',
+    deliveryFeeCents: 250,
+    minOrderCents: 1500,
+    deliveryTimeMinutes: 30,
+    areas: [{ postalCode: POSTAL_CODE, district: null }],
+  },
+  {
+    name: 'Zone Nord (erfunden)',
+    deliveryFeeCents: 350,
+    minOrderCents: 2000,
+    deliveryTimeMinutes: 40,
+    areas: [
+      { postalCode: '99911', district: ALTDORF },
+      { postalCode: '99912', district: NEUDORF },
+    ],
+  },
+  {
+    name: 'Zone Süd (erfunden)',
+    deliveryFeeCents: 450,
+    minOrderCents: 2500,
+    deliveryTimeMinutes: 45,
+    areas: [{ postalCode: '99913', district: NEUDORF }],
+  },
+];
+
+// Mehrere Strassen mit „Lin" fuer die Auswahlliste; die in den Ortsteilen gehoeren eindeutig zu ihrem
+// Ort, so wird der Ort beim Waehlen uebernommen.
 const STREETS_CSV = [
   'street,city,district,postal_code',
   `Lindenweg (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
   `Am Testpark (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
   `Beispielallee (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
+  `Linienweg (erfunden),${TOWN},${ALTDORF},99911`,
+  `Am Dorfplatz (erfunden),${TOWN},${ALTDORF},99911`,
+  `Lindenallee (erfunden),${TOWN},${NEUDORF},99912`,
+  `Am Teich (erfunden),${TOWN},${NEUDORF},99913`,
 ].join('\n');
 
 interface Variant {
@@ -98,6 +155,8 @@ async function seedSizedItem(
     readonly name: string;
     readonly itemNumber: string;
     readonly taxRate: 'standard' | 'reduced';
+    // `false` = „aus": steht auf der Karte, ist aber nicht bestellbar.
+    readonly available?: boolean;
     readonly sizes: readonly { readonly name: string; readonly priceCents: number }[];
     readonly extras?: readonly {
       readonly name: string;
@@ -109,6 +168,7 @@ async function seedSizedItem(
     name: item.name,
     itemNumber: item.itemNumber,
     taxRate: item.taxRate,
+    available: item.available ?? true,
   });
   const variants: Variant[] = [];
   for (const [sortOrder, size] of item.sizes.entries()) {
@@ -144,7 +204,16 @@ async function seedDemoMenu(migrator: DbClient, tenantId: string): Promise<Seede
     { name: 'extra Käse', surchargeCents: [100, 150] },
     { name: 'Zwiebeln', surchargeCents: [50, 80] },
   ];
-  const margherita = await seedSizedItem(migrator, tenantId, pizza, {
+  // Gezaehlt wird beim Anlegen, damit die Zusammenfassung nie von der Karte abweicht.
+  let itemCount = 0;
+  const addItem = (
+    categoryId: string,
+    item: Parameters<typeof seedSizedItem>[3],
+  ): Promise<MenuEntry> => {
+    itemCount += 1;
+    return seedSizedItem(migrator, tenantId, categoryId, item);
+  };
+  const margherita = await addItem(pizza, {
     name: 'Pizza Margherita (erfunden)',
     itemNumber: '1',
     taxRate: 'reduced',
@@ -154,7 +223,7 @@ async function seedDemoMenu(migrator: DbClient, tenantId: string): Promise<Seede
     ],
     extras,
   });
-  const salami = await seedSizedItem(migrator, tenantId, pizza, {
+  const salami = await addItem(pizza, {
     name: 'Pizza Salami (erfunden)',
     itemNumber: '2',
     taxRate: 'reduced',
@@ -164,19 +233,41 @@ async function seedDemoMenu(migrator: DbClient, tenantId: string): Promise<Seede
     ],
     extras,
   });
-  const spaghetti = await seedSizedItem(migrator, tenantId, pasta, {
+  await addItem(pizza, {
+    name: 'Pizza Funghi (erfunden)',
+    itemNumber: '23',
+    taxRate: 'reduced',
+    sizes: [
+      { name: 'klein', priceCents: 850 },
+      { name: 'groß', priceCents: 1150 },
+    ],
+    extras,
+  });
+  // „aus": steht auf der Karte und in der Suche, die Annahme kann ihn nicht waehlen.
+  await addItem(pizza, {
+    name: 'Pizza Tagesangebot (erfunden)',
+    itemNumber: '24',
+    taxRate: 'reduced',
+    available: false,
+    sizes: [
+      { name: 'klein', priceCents: 900 },
+      { name: 'groß', priceCents: 1200 },
+    ],
+    extras,
+  });
+  const spaghetti = await addItem(pasta, {
     name: 'Spaghetti Bolognese (erfunden)',
     itemNumber: '20',
     taxRate: 'reduced',
     sizes: [{ name: 'normal', priceCents: 950 }],
   });
-  const cola = await seedSizedItem(migrator, tenantId, drinks, {
+  const cola = await addItem(drinks, {
     name: 'Cola 0,33 l (erfunden)',
     itemNumber: '40',
     taxRate: 'standard',
     sizes: [{ name: '0,33 l', priceCents: 250 }],
   });
-  return { margherita, salami, spaghetti, cola, itemCount: 4 };
+  return { margherita, salami, spaghetti, cola, itemCount };
 }
 
 function variantOf(entry: MenuEntry, index: number): string {
@@ -477,10 +568,23 @@ export async function runSeed(
     timezone: TIMEZONE,
   });
 
+  // Beim Mitnehmen wird ein Name erwartet, damit der Hinweis „Name erwartet" auch dort vorfuehrbar ist
+  // (Q62: nur Hinweis, das Anlegen sperrt nie).
+  await setRequireNameTakeaway(migrator, tenant.id, true);
+
   const menu = await seedDemoMenu(migrator, tenant.id);
 
-  const zone = await seedDeliveryZone(migrator, tenant.id, { name: 'Zone Mitte (erfunden)' });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: POSTAL_CODE });
+  for (const zone of ZONES) {
+    const zoneId = await seedDeliveryZone(migrator, tenant.id, {
+      name: zone.name,
+      deliveryFeeCents: zone.deliveryFeeCents,
+      minOrderCents: zone.minOrderCents,
+      deliveryTimeMinutes: zone.deliveryTimeMinutes,
+    });
+    for (const area of zone.areas) {
+      await seedDeliveryZoneArea(migrator, tenant.id, zoneId, area);
+    }
+  }
   const streets = await importStreets(migrator, STREETS_CSV);
 
   // Jeden Tag ganztags geoeffnet, damit eine Vorfuehrung zu jeder Uhrzeit Lieferungen annimmt.
@@ -521,6 +625,14 @@ export async function runSeed(
     deviceToken,
     staff,
     menuItemCount: menu.itemCount,
+    deliveryZones: ZONES.map((zone) => ({
+      name: zone.name,
+      deliveryFeeCents: zone.deliveryFeeCents,
+      minOrderCents: zone.minOrderCents,
+      areas: zone.areas.map((area) =>
+        area.district === null ? area.postalCode : `${area.postalCode} ${area.district}`,
+      ),
+    })),
     orderCountByStatus: await countByStatus(tenant.id),
     streetCount: streets.inserted + streets.skipped,
   };

@@ -84,7 +84,6 @@ describe('createOrder — position note is stored in order_item_notes, not in th
         tx,
         {
           order_type: 'pickup',
-          // Bei Abholung ist der Name immer Pflicht (contact-name-rule), sonst `name_required`.
           contact_name: 'Testkunde (erfunden)',
           channel: 'manual',
           actor: USER,
@@ -124,7 +123,6 @@ describe('createOrder — position note is stored in order_item_notes, not in th
         tx,
         {
           order_type: 'pickup',
-          // Bei Abholung ist der Name immer Pflicht (contact-name-rule), sonst `name_required`.
           contact_name: 'Testkunde (erfunden)',
           channel: 'manual',
           actor: USER,

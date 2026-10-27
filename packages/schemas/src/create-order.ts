@@ -109,7 +109,6 @@ export const CreateOrderErrorSchema = z.enum([
   'invalid_input',
   'not_found',
   'item_unavailable',
-  'name_required',
   'outside_delivery_area',
   'below_minimum_order',
   'closed',

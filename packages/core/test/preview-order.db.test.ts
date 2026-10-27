@@ -1,6 +1,11 @@
 import { previewOrder, quoteOrder } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
-import { closeQuietly, connectMigrator, type DbClient } from '@fluvo/db/testing';
+import {
+  closeQuietly,
+  connectMigrator,
+  setRequireNameTakeaway,
+  type DbClient,
+} from '@fluvo/db/testing';
 import { OrderPreviewResponseSchema, type OrderPreviewResponse } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TUESDAY_NOON_BERLIN } from './helpers/clock.js';
@@ -13,7 +18,9 @@ import {
 
 // Vorschau einer Bestellung fuer die Annahme: dieselbe Rechnung wie `createOrder`, das Urteil nur als
 // ok oder Fehlercode. Die Zeitzone kommt aus dem Tenant, die Uhr wird hereingereicht; die Vorschau
-// laeuft in einer Nur-Lese-Transaktion, in der PostgreSQL jeden Schreibversuch ablehnt.
+// laeuft in einer Nur-Lese-Transaktion, in der PostgreSQL jeden Schreibversuch ablehnt. Daneben meldet
+// sie, ob fuer die Bestellart ein Name erwartet wird — Hinweis fuer die Oberflaeche, keine Sperre (Q62);
+// die Regel und die Einstellung des Tenants liest nur der Server.
 
 describe('previewOrder — quote and verdict for the preview', () => {
   let migrator: DbClient;
@@ -47,7 +54,7 @@ describe('previewOrder — quote and verdict for the preview', () => {
     const quote = await withTenant(berlin.tenantId, (tx) =>
       quoteOrder(tx, draft, 'Europe/Berlin', TUESDAY_NOON_BERLIN),
     );
-    expect(preview).toEqual({ quote, verdict: { ok: true } });
+    expect(preview).toEqual({ quote, verdict: { ok: true }, contact_name_expected: true });
   });
 
   it('judges a rejection as its code only', async () => {
@@ -82,5 +89,51 @@ describe('previewOrder — quote and verdict for the preview', () => {
     // Typpruefung: die Kern-Form ist der Antwort-Form zuweisbar.
     const typed: OrderPreviewResponse = preview;
     expect(OrderPreviewResponseSchema.safeParse(typed).success).toBe(true);
+  });
+
+  describe('contact name hint', () => {
+    function collectDraft(f: QuoteFixture, orderType: 'pickup' | 'takeaway') {
+      return {
+        order_type: orderType,
+        items: [{ item_id: f.drink.itemId, variant_id: f.drink.variantId, quantity: 1 }],
+      } as const;
+    }
+
+    it('expects a name for delivery and pickup, not for takeaway with the default setting', async () => {
+      const f = await seedQuoteFixture(migrator, 'Vorschau Name Standard');
+      const hint = (draft: Parameters<typeof previewOrder>[1]) =>
+        withTenant(f.tenantId, (tx) => previewOrder(tx, draft, TUESDAY_NOON_BERLIN)).then(
+          (p) => p.contact_name_expected,
+        );
+      expect(await hint(draftFor(f))).toBe(true);
+      expect(await hint(collectDraft(f, 'pickup'))).toBe(true);
+      expect(await hint(collectDraft(f, 'takeaway'))).toBe(false);
+    });
+
+    it('expects a name for takeaway when the tenant requires it', async () => {
+      const f = await seedQuoteFixture(migrator, 'Vorschau Name Pflicht');
+      await setRequireNameTakeaway(migrator, f.tenantId, true);
+      const preview = await withTenant(f.tenantId, (tx) =>
+        previewOrder(tx, collectDraft(f, 'takeaway'), TUESDAY_NOON_BERLIN),
+      );
+      expect(preview.contact_name_expected).toBe(true);
+      // Nur ein Hinweis: das Urteil bleibt ok.
+      expect(preview.verdict).toEqual({ ok: true });
+    });
+
+    it('reads the setting of its own tenant only', async () => {
+      const strict = await seedQuoteFixture(migrator, 'Vorschau Name A');
+      const relaxed = await seedQuoteFixture(migrator, 'Vorschau Name B');
+      await setRequireNameTakeaway(migrator, strict.tenantId, true);
+      await setRequireNameTakeaway(migrator, relaxed.tenantId, false);
+      const strictPreview = await withTenant(strict.tenantId, (tx) =>
+        previewOrder(tx, collectDraft(strict, 'takeaway'), TUESDAY_NOON_BERLIN),
+      );
+      const relaxedPreview = await withTenant(relaxed.tenantId, (tx) =>
+        previewOrder(tx, collectDraft(relaxed, 'takeaway'), TUESDAY_NOON_BERLIN),
+      );
+      expect(strictPreview.contact_name_expected).toBe(true);
+      expect(relaxedPreview.contact_name_expected).toBe(false);
+    });
   });
 });

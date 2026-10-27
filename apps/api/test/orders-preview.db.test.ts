@@ -13,6 +13,7 @@ import {
   runAsTenant,
   seedDeliveryZone,
   seedDeliveryZoneArea,
+  setRequireNameTakeaway,
   type DbClient,
 } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
@@ -31,7 +32,8 @@ import {
 // `POST /api/orders/preview` zeigt der Annahme die Rechnung einer Bestellung, bevor sie angelegt wird
 // (ADR 0040): dieselbe Rechnung wie `POST /api/orders`, Ablehnungen als Ergebnis mit 200, nichts
 // geschrieben. Tenant, Uhr und Zeitzone kommen nur vom Server; der Body kennt weder Strasse noch Name,
-// Rufnummer oder Notizen.
+// Rufnummer oder Notizen. Ob ein Name erwartet wird, sagt die Antwort als Hinweis
+// (`contact_name_expected`); angelegt wird auch ohne Namen (Q62).
 
 type Item = { item_id: string; variant_id: string; quantity: number; option_ids?: string[] };
 
@@ -348,6 +350,7 @@ describe('POST /api/orders/preview', () => {
           charge: null,
         },
         verdict: { ok: false, error: 'not_found' },
+        contact_name_expected: true,
       });
       expect(foreignItem.body).not.toContain(other.tenantId);
 
@@ -369,6 +372,66 @@ describe('POST /api/orders/preview', () => {
         verdict: { ok: false, error: 'outside_delivery_area' },
       });
       expect(foreignZone.body).not.toContain(other.zoneCentre);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('hints whether a name is expected from the setting of the own tenant only', async () => {
+    const strict = await seedPreviewFixture(migrator, 'Vorschau Name Pflicht');
+    const relaxed = await seedPreviewFixture(migrator, 'Vorschau Name frei');
+    await setRequireNameTakeaway(migrator, strict.tenantId, true);
+    await setRequireNameTakeaway(migrator, relaxed.tenantId, false);
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const hint = async (fixture: PreviewFixture, orderType: 'pickup' | 'takeaway') => {
+        const res = await preview(app, fixture.session.cookie, {
+          order_type: orderType,
+          items: [one(fixture.drink)],
+        });
+        expect(res.statusCode).toBe(200);
+        return OrderPreviewResponseSchema.parse(res.json()).contact_name_expected;
+      };
+      expect(await hint(strict, 'takeaway')).toBe(true);
+      expect(await hint(relaxed, 'takeaway')).toBe(false);
+      expect(await hint(relaxed, 'pickup')).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('creates the order without a name although the preview expects one', async () => {
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const cases = [
+        { order_type: 'pickup', items: [one(f.pizza)] },
+        {
+          order_type: 'delivery',
+          items: [one(f.pizza, 2)],
+          delivery_address: {
+            street: 'Teststraße (erfunden)',
+            house_number: '7a',
+            postal_code: PREVIEW_POSTAL.centre,
+          },
+        },
+      ] as const;
+      for (const c of cases) {
+        const previewBodyOf =
+          c.order_type === 'delivery'
+            ? { ...c, delivery_address: { postal_code: c.delivery_address.postal_code } }
+            : c;
+        const hinted = await preview(app, f.session.cookie, previewBodyOf);
+        expect(hinted.json()).toMatchObject({ verdict: { ok: true }, contact_name_expected: true });
+
+        const created = await app.inject({
+          method: 'POST',
+          url: '/api/orders',
+          headers: { cookie: f.session.cookie },
+          payload: { ...c, idempotency_key: `preview-noname-${randomUUID()}` },
+        });
+        expect(created.statusCode).toBe(201);
+        expect(CreateOrderResultSchema.parse(created.json())).toMatchObject({ ok: true });
+      }
     } finally {
       await app.close();
     }
@@ -495,6 +558,7 @@ describe('POST /api/orders/preview', () => {
           charge: null,
         },
         verdict: { ok: false, error: 'not_found' },
+        contact_name_expected: true,
       });
     } finally {
       await app.close();

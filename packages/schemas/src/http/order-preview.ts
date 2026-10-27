@@ -60,7 +60,7 @@ export const OrderLinesErrorSchema = CreateOrderErrorSchema.extract([
 ]);
 export type OrderLinesError = z.infer<typeof OrderLinesErrorSchema>;
 
-// Nur die Codes, die das Urteil ueber eine Rechnung kennt — `name_required` prueft erst `createOrder`.
+// Nur die Codes, die das Urteil ueber eine Rechnung kennt.
 export const OrderPreviewErrorSchema = CreateOrderErrorSchema.extract([
   ...DeliveryTermsErrorSchema.options,
   ...OrderLinesErrorSchema.options,
@@ -229,8 +229,14 @@ function isOrderLinesError(code: OrderPreviewError): code is OrderLinesError {
 // Das Urteil muss zur Rechnung passen, sonst widerspraeche die Antwort sich selbst (z. B. „angenommen"
 // ohne Summe). Geprueft werden nur notwendige Bedingungen — die Rechenregeln selbst stehen allein im
 // Kern (`createOrderVerdict`).
+// `contact_name_expected`: ob fuer diese Bestellart bei diesem Tenant ein Name erwartet wird. Nur
+// Hinweis fuer die Oberflaeche, nie Teil des Urteils — ein fehlender Name sperrt nicht (Q62).
 export const OrderPreviewResponseSchema = z
-  .object({ quote: OrderQuoteSchema, verdict: OrderPreviewVerdictSchema })
+  .object({
+    quote: OrderQuoteSchema,
+    verdict: OrderPreviewVerdictSchema,
+    contact_name_expected: z.boolean(),
+  })
   .strict()
   .superRefine(({ quote, verdict }, ctx) => {
     const mismatch = (message: string) =>
