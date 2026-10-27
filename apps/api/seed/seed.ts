@@ -35,8 +35,17 @@ try {
     .join(', ');
   print('Testdaten angelegt (alles erfunden):');
   print(`  Restaurant      Pizzeria Vorführung (erfunden), Geschäftstag ${summary.businessDate}`);
-  print(`  Karte           ${summary.menuItemCount} Artikel mit Nummern, Größen und Extras`);
-  print(`  Liefergebiet    PLZ 10115 mit ${summary.streetCount} Straßen, täglich geöffnet`);
+  print(
+    `  Karte           ${summary.menuItemCount} Artikel mit Nummern, Größen und Extras (einer „aus“)`,
+  );
+  print(`  Liefergebiet    ${summary.streetCount} Straßen, täglich geöffnet`);
+  const euro = (cents: number): string => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
+  for (const zone of summary.deliveryZones) {
+    print(
+      `    ${zone.name.padEnd(24)} Gebühr ${euro(zone.deliveryFeeCents)}, Mindestwert ${euro(zone.minOrderCents)}: ${zone.areas.join('; ')}`,
+    );
+  }
+  print('  Mitnehmen       Name erwartet (nur Hinweis, sperrt nicht)');
   print(`  Bestellungen    ${statuses}`);
   print('  Personen (PIN):');
   for (const person of summary.staff) {
