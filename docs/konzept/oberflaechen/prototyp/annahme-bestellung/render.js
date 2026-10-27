@@ -810,7 +810,7 @@
       <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="empty-list">
         <div class="sheet__head"><h2 id="sheet-title">${title}</h2></div>
         <ul class="empty-list" id="empty-list">${items.map((t) => `<li>${I('alert')}<span>${esc(t)}</span></li>`).join('')}</ul>
-        ${needsBackend ? `<p class="form__hint">${gapTag('createOrder lehnt eine Lieferung ohne Name oder Adresse heute ab (name_required, delivery_address Pflicht); für „trotzdem“ muss das Backend das zulassen.')}</p>` : ''}
+        ${needsBackend ? `<p class="form__hint">${gapTag('Ohne Name legt createOrder an (Hinweis, keine Sperre — Q62, 2026-10-27); ohne Adresse lehnt createOrder eine Lieferung weiter ab (delivery_address Pflicht).')}</p>` : ''}
         <div class="sheet__actions">
           <button type="button" class="btn btn--primary btn--big" data-act="create-anyway" data-focus-key="create-anyway">${I('printer')}Trotzdem anlegen</button>
           <div class="secondary"><button type="button" class="btn" data-act="fill" data-focus-key="fill">${empty.length ? 'Zurück zum Ausfüllen' : 'Nicht anlegen'}</button></div>
