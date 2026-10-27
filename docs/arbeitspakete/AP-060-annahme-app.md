@@ -1,7 +1,7 @@
 # AP-060 · Annahme als echte App (apps/web-staff)
 
 - **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-10-23
+- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-10-27
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (Durchstich-Stufe 3, Bauschritt 2 „Manuelle Annahme")
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (je Scheibe erst nach Sirats Freigabe des Plans, Phase 1)
@@ -28,7 +28,7 @@ Danach gibt es `apps/web-staff` als React-+-Vite-PWA, die vom echten Fastify-Ser
   - Offline-Teil nach ADR 0013 (laufende Bestellungen offline abrufbar, Aktionssperre mit Grund, Offline-Anmeldung) — eigene Scheibe danach
   - Inhaber-Oberfläche „Mitarbeiter und Geräte"; für die Vorführung wird das Tablet über die Testdaten eingerichtet
   - Zugesagte Uhrzeit je Bestellung (`confirmed_minutes`) und ihr Umstellen
-  - Zusatzregeln der Handannahme: Name weich mit „Trotzdem anlegen" (Q62), Gesamtpreis von Hand, „ohne X, dafür Y", Großbestellung, Annahmestopp, „trotzdem liefern", „unter Mindestwert trotzdem", Ortsvorwahl, Testbestellung, gemerkte Kunden, restauranteigene Storno-Gründe
+  - Zusatzregeln der Handannahme: Name weich mit „Trotzdem anlegen" (Q62; *Name seit 2026-10-27 als Hinweis entschieden und in AP-070*), Gesamtpreis von Hand, „ohne X, dafür Y", Großbestellung, Annahmestopp, „trotzdem liefern", „unter Mindestwert trotzdem", Ortsvorwahl, Testbestellung, gemerkte Kunden, restauranteigene Storno-Gründe
   - Kontakt (Name, Telefon) ändern — bewusst unveränderlich (ADR 0006)
   - Härtung vor dem ersten Betrieb im Internet: Rate-Limit öffentlicher Routen, TLS zur Datenbank (Q32), Fehler-Sichtbarkeit (Q52), Geräte-Erreichbarkeit
   - Küche, Fahrer, Inhaber-Ansichten
@@ -58,16 +58,16 @@ Reihenfolge nach Prüfung durch `planner`, `architect` und einen Vollständigkei
 | 6 | [AP-066](AP-066-uebersicht-oberflaeche.md) | Übersicht (Oberfläche): Spalten, Detail, Kopf — inkl. Statuswechsel, Storno/„Nie abgeholt" (aus 11 vorgezogen), Personenwechsel | L | 2a, 2b, 4, 5 | am Tablet Bestellungen in Spalten, Statuswechsel mit Rückfrage, Blatt mit Storno/„Nie abgeholt", Detail mit Positionen und Adresse |
 | 7 | AP-067 (reserviert) | Live-Meldung neuer und geänderter Bestellungen, Jetzt-Leiste | L | 5, 6 | KI-Bestellung erscheint ohne Neuladen oben, mit Ton; zweites Tablet zieht mit |
 | 8 | [AP-068](AP-068-quittieren.md) | Quittieren (Merkmal, nicht Zustand) — vorgezogen vor 7 (Sirat 2026-10-21) — **fertig (geprüft) 2026-10-21**, Server PR #13 auf `main`, App-Teil als PR eingereicht; Vorführung ohne zweites Tablet (kommt mit 7) | M | 5, 6 | Quittieren nimmt die Bestellung aus der Spalte, auf beiden Tablets |
-| 9 | AP-069 (reserviert) | Leseweg Bestellung von Hand: Karte, Suche, Straßen, Orte, Vorschau | L | — | `pnpm demo`: Karte, Treffer, Liefergebiet und Summe vom Server |
+| 9 | [AP-069](AP-069-handannahme-leseweg.md) | Leseweg Bestellung von Hand: Karte, Suche, Straßen, Orte, Vorschau — **fertig (geprüft) 2026-10-27**, vier Teil-Scheiben C, D, A, B, PRs #25, #26, #27, #28 gemergt | L | — | `pnpm demo` Abschnitte 24–26: Karte, Treffer, Orte, Straßenvorschläge, Liefergebiet und Summe vom Server — von Sirat je Teil-Scheibe bestätigt |
 | 10 | AP-070 (reserviert) | Bestellung von Hand (Oberfläche) gegen `createOrder` | L | 2a, 2b, 4, 6, 9 | Lieferung von Hand aufnehmen, Summe live, anlegen |
 | 11 | AP-071 (reserviert) | Ändern und Stornieren, Nachdruck-Entscheidung, reine Adressänderung | M | 6, 7, 10 | ändern, stornieren mit Grund, Hinweis „Fahrer-Bon neu drucken?" |
 | 12 | [AP-072](AP-072-heute-seite.md) | Heute: alle Bestellungen des Tages (Seite nach AP-044) — ersetzt den Umschalter „Erledigt heute" aus 6 — **fertig (geprüft) 2026-10-23**, fünf Teil-Scheiben A–D2, PRs #16, #19, #20, #21, #22 gemergt | M | 5, 6 | am Rechner die Heute-Seite mit allen Bestellungen des Tages, Suche nach Rufnummern-Ende, Detailblatt mit Verlauf — von Sirat je Teil-Scheibe abgenommen |
 | 8b | [AP-074](AP-074-ordersview-hook-umbau.md) | Übersicht entflechten: Befehlslogik aus `OrdersView.tsx` in Hooks (reiner Umbau, eingeschoben 2026-10-21) — **fertig (geprüft) 2026-10-22**, PR #15 | S | 6, 8 | grüner Lauf ohne geänderten Test, `OrdersView.tsx` 915 → 402 Zeilen |
 | 8c | [AP-073](AP-073-zeitwahl-quittieren.md) | Zeitwahl beim Quittieren: zugesagte Zeit je Bestellung (eingeschoben 2026-10-21, holt L37/L49 teilweise ins Epic) — vorgeschlagen | M | 8, 8b | Quittieren mit Zeitwahl, Zeit in Jetzt-Leiste |
 
-### Stand der Lieferungen (2026-10-23)
+### Stand der Lieferungen (2026-10-27)
 
-Fertig (geprüft) und gemergt sind 14 Lieferungen; 1–8 sind AP-040, AP-061, AP-062, AP-063, AP-064, AP-065, AP-066, AP-068 (je eigene AP-Datei). Seit dem letzten Stand dazugekommen:
+Fertig (geprüft) und gemergt sind 18 Lieferungen; 1–8 sind AP-040, AP-061, AP-062, AP-063, AP-064, AP-065, AP-066, AP-068 (je eigene AP-Datei). Seit dem letzten Stand dazugekommen:
 
 | Lieferung | AP / PR | Ein Satz |
 |---|---|---|
@@ -77,8 +77,12 @@ Fertig (geprüft) und gemergt sind 14 Lieferungen; 1–8 sind AP-040, AP-061, AP
 | 12 | AP-072 C · PR #20 · 2026-10-22 | Suche nach Nummer, Name, Straße in der App, Rufnummern-Ende entprellt am Server. |
 | 13 | AP-072 D1 · PR #21 · 2026-10-22 | Server-Leseweg Verlauf einer Bestellung (`GET /api/orders/:id/history`, Akteur nur als Art) und dreistufige Such-Drossel. |
 | 14 | AP-072 D2 · PR #22 · 2026-10-23 | Detailblatt auf „Heute“ mit Verlauf; offene Bestellungen gehen per „In der Übersicht bearbeiten“ in die Übersicht. |
+| 15 | [AP-069](AP-069-handannahme-leseweg.md) C · PR #25 · 2026-10-26 | Eine Rechnung `quoteOrder` + Urteil `createOrderVerdict` für Anlegen und Vorschau ([ADR 0040](../decisions/0040-quoteorder-eine-rechnung.md)). |
+| 16 | AP-069 D · PR #26 · 2026-10-26 | Vorschau `POST /api/orders/preview`: Zone, Gebühr, Mindestwert, Lieferzeit und Summe vom Server, Ablehnungen als Ergebnis, gedrosselt. |
+| 17 | AP-069 A · PR #27 · 2026-10-26 | Speisekarte zum Bestellen `GET /api/menu` und Artikelsuche `POST /api/menu/search`; Fehlpflege fällt einzeln als Pflege-Hinweis heraus. |
+| 18 | AP-069 B · PR #28 · vorgeführt 2026-10-26 | Orte des Liefergebiets `GET /api/delivery-places` (Name abgeleitet) und Straßenvorschläge `POST /api/streets/search` (Präfix nur im Body, ADR 0038). |
 
-**Offen im Epic:** AP-073 Zeitwahl beim Quittieren (vorgeschlagen, Rang 2.9) · AP-067 Live-Meldung (reserviert; Zeitpunkt für den `/council` zu WebSocket vs. SSE) · AP-069/070 Bestellung von Hand · AP-071 Ändern und Stornieren · der Bon-Druck hängt weiter an AP-002 (R2). **Pilot-Vorführung durchgeführt** (Angabe Sirat 2026-10-26; Stand: Anmeldung, Übersicht, Quittieren, Heute). Rückmeldungen des Piloten werden als Fragen oder APs aufgenommen, sobald Sirat sie mitteilt. Nächste Vorführung beim Piloten nach der Bestellung von Hand (AP-069/070). Vorher klären: Q63 (Service-Worker-Update), Q64 (zweites Gerät im WLAN), Q53 (reales Gerät), Q69 (Bestellnummern), Vorleser-Durchgang und 200 % Zoom am Tablet.
+**Offen im Epic:** AP-070 Bestellung von Hand (Oberfläche, baut auf AP-069) · AP-073 Zeitwahl beim Quittieren (vorgeschlagen, Rang 2.9) · AP-067 Live-Meldung (reserviert; Zeitpunkt für den `/council` zu WebSocket vs. SSE) · AP-071 Ändern und Stornieren · der Bon-Druck hängt weiter an AP-002 (R2). **Pilot-Vorführung durchgeführt** (Angabe Sirat 2026-10-26; Stand: Anmeldung, Übersicht, Quittieren, Heute). Rückmeldungen des Piloten werden als Fragen oder APs aufgenommen, sobald Sirat sie mitteilt. Nächste Vorführung beim Piloten nach der Bestellung von Hand (AP-070; die Lesewege aus AP-069 stehen seit 2026-10-27). Vorher klären: Q63 (Service-Worker-Update), Q64 (zweites Gerät im WLAN), Q53 (reales Gerät), Q69 (Bestellnummern), Vorleser-Durchgang und 200 % Zoom am Tablet.
 
 **Was gegenüber Sirats Vorschlag anders ist und warum:**
 
@@ -137,12 +141,12 @@ Gebildet aus den Prototyp-Seiten, AP-039, AP-041, AP-042 und dem Code; jede Zeil
 | L40 | Live und Quittieren | KI-Bestellung quittieren (löst Bon aus); 'unquittiert gedruckt' nachträglich quittieren. | orders.acknowledged existiert (Default false, im Lese-Schema), aber kein Kern-Befehl/keine Route setzt es, kein Ereignis order.acknowledged, und kein UPDATE-Grant auf acknowledged. | vorhanden (AP-068) — Bon und nachträgliches Quittieren nach „unquittiert gedruckt" kommen mit dem Druck | 8 · AP-068 |
 | L41 | Live und Quittieren | Restzeit bis Zwangsdruck (Balken) und Zwangsdruck nach 2 Minuten mit Hinweis 'unquittiert gedruckt'. | Keine serverseitige Druckfrist/Deadline; Prototyp besitzt die Uhr und die 120-s-Frist im Client; Druck nur als Toast. | fehlt | nicht im Epic: Druck (nach AP-002) |
 | L42 | Bestellung von Hand | Bestellung von Hand anlegen (Lieferung/Abholung/Mitnehmen), ein Eingang; liefert Nummer oder typisierten Fehlercode. | POST /orders ruft createOrder (channel='manual' serverseitig); Status received, Preise/Texte eingefroren; typisierte Ablehnungen (item_unavailable, outside_delivery_area, … | vorhanden | vorhanden, genutzt in 10 · AP-070 |
-| L43 | Bestellung von Hand | Speisekarte zum Bestellen: Kategorien → Artikel → Varianten/Preise → Extras/Aufpreise. | Nur listMenuForOrdering (id/name/available), ohne Preise/Varianten/Kategorien/Extras; die reicheren Daten (menu_* Tabellen) haben keinen Lesepfad zur Oberfläche. | teilweise | 9 · AP-069 |
-| L44 | Bestellung von Hand | Artikel per Nummer oder Name suchen (Autocomplete). | Kern findMenuItemSuggestions existiert, aber keine HTTP-Route; nur über Kern-Befehl in der Demo nutzbar. | teilweise | 9 · AP-069 |
-| L45 | Bestellung von Hand | Straßenvorschläge (ab 2 Zeichen, nur PLZ der eigenen Zonen) + ODbL-Hinweis. | Kern findStreetSuggestions existiert, aber keine HTTP-Route. | teilweise | 9 · AP-069 |
-| L46 | Bestellung von Hand | Liefergebiet live (Zone, Gebühr, Mindestwert, Lieferzeit) VOR dem Absenden anzeigen. | Keine Vorab-Route; createOrder prüft Zone/Gebühr/Mindestwert/Öffnung erst beim Anlegen (resolveDeliveryTerms intern). | fehlt | 9 · AP-069 |
-| L47 | Bestellung von Hand | Vorschau-Rechnung für den Bestellzettel (Warenwert, Liefergebühr, Gesamtsumme) VOR dem Absenden — der Prototyp rechnet das heute im Client. | createOrder rechnet Preise/Summen/Gebühr erst beim Anlegen und friert sie ein; keine Vorschau-Route. Regel 5: Beträge nur vom Server. | fehlt | 9 · AP-069 |
-| L48 | Bestellung von Hand | Name/Adresse weich: fehlende Felder nennen, 'Trotzdem anlegen' möglich. | createOrder verlangt heute name_required (Lieferung/Abholung) und delivery_address bei Lieferung; 'trotzdem ohne' nicht möglich. | fehlt | nicht im Epic: spätere Zusatzregel |
+| L43 | Bestellung von Hand | Speisekarte zum Bestellen: Kategorien → Artikel → Varianten/Preise → Extras/Aufpreise. | Nur listMenuForOrdering (id/name/available), ohne Preise/Varianten/Kategorien/Extras; die reicheren Daten (menu_* Tabellen) haben keinen Lesepfad zur Oberfläche. | vorhanden (AP-069: `GET /api/menu`, ohne Allergene) | 9 · AP-069 |
+| L44 | Bestellung von Hand | Artikel per Nummer oder Name suchen (Autocomplete). | Kern findMenuItemSuggestions existiert, aber keine HTTP-Route; nur über Kern-Befehl in der Demo nutzbar. | vorhanden (AP-069: `POST /api/menu/search`) | 9 · AP-069 |
+| L45 | Bestellung von Hand | Straßenvorschläge (ab 2 Zeichen, nur PLZ der eigenen Zonen) + ODbL-Hinweis. | Kern findStreetSuggestions existiert, aber keine HTTP-Route. | vorhanden (AP-069: `POST /api/streets/search`; ODbL-Hinweis als Konstante, Anzeige mit AP-070) | 9 · AP-069 |
+| L46 | Bestellung von Hand | Liefergebiet live (Zone, Gebühr, Mindestwert, Lieferzeit) VOR dem Absenden anzeigen. | Keine Vorab-Route; createOrder prüft Zone/Gebühr/Mindestwert/Öffnung erst beim Anlegen (resolveDeliveryTerms intern). | vorhanden (AP-069: `POST /api/orders/preview`) | 9 · AP-069 |
+| L47 | Bestellung von Hand | Vorschau-Rechnung für den Bestellzettel (Warenwert, Liefergebühr, Gesamtsumme) VOR dem Absenden — der Prototyp rechnet das heute im Client. | createOrder rechnet Preise/Summen/Gebühr erst beim Anlegen und friert sie ein; keine Vorschau-Route. Regel 5: Beträge nur vom Server. | vorhanden (AP-069: `POST /api/orders/preview`, eine Rechnung mit `createOrder`, ADR 0040) | 9 · AP-069 |
+| L48 | Bestellung von Hand | Name/Adresse weich: fehlende Felder nennen, 'Trotzdem anlegen' möglich. | createOrder verlangt heute name_required (Lieferung/Abholung) und delivery_address bei Lieferung; 'trotzdem ohne' nicht möglich. **Nachtrag 2026-10-27 (AP-070 F1, Sirat):** Name ist Hinweis, keine Sperre — `name_required` entfällt, die Vorschau liefert `contact_name_expected`; Anzeige des Hinweises mit AP-070. Lieferadresse bei Lieferung bleibt Pflicht. | teilweise (Name im Kern umgesetzt; Adresse bleibt Pflicht) | Name: AP-070; Adresse: nicht im Epic |
 | L49 | Bestellung von Hand | Zugesagte Zeit bei der Anlage wählen (Raster je Restaurant, Zonenwert vorausgewählt); KI gibt ihre genannte Zeit mit. | Kein confirmed_minutes-Feld und keine Raster-Einstellung; KI-Weg gibt keine Zeit mit. | fehlt | nicht im Epic: zugesagte Zeit |
 | L50 | Bestellung von Hand | Gemerkte Kunden über Rufnummer finden (Antippen füllt Name/Adresse) und 'Adresse/Kunde merken?' mit Einwilligung. | Kein Kundeneintrag, keine Suche nach Rufnummer, kein Einwilligungs-Nachweis (Weg B, FA-02/ADR 0007). | fehlt | nicht im Epic: spätere Zusatzregel |
 | L51 | Bestellung von Hand | Gesamtpreis von Hand (Endbetrag + Grund aus Liste, Freitext bei Sonstiges) auf Bestellebene. | Keine Preis-Ausnahme auf Bestellebene mit Grund/Rolle/Event-Log; Beträge kommen sonst nur vom Server. | fehlt | nicht im Epic: spätere Zusatzregel |
@@ -172,7 +176,7 @@ Gebildet aus den Prototyp-Seiten, AP-039, AP-041, AP-042 und dem Code; jede Zeil
 | N2-02 | Übersicht | Angemeldete Person im Kopf, im Leerzustand und in der unteren Navigationsleiste: Anzeigename, Rolle und 'angemeldet seit' (Uhrzeit). | Keine Session-Leseroute (kein GET /me; gar keine GET-Route). Der Prototyp nimmt die Person aus sessionStorage bzw. Beispieldaten. | fehlt | 3 · AP-063 |
 | N2-03 | Live und Quittieren | Der Server entscheidet, welche Bestellung quittiert werden muss ('Quittieren'-Spalte / Jetzt-Leiste): unquittierte KI-Bestellung = needs-ack, Hand-Bestellung gilt als direkt quittiert (ADR … | Die needs-ack-Logik lebt nur im Client (needsAck = channel==='voice' && !acknowledged). createOrder setzt acknowledged kanalunabhängig immer auf false und verzweigt bewusst nie nach … | vorhanden (AP-068) | 8 · AP-068 |
 | N3-01 | Bestellung von Hand | Von Hand angelegte Bestellung gilt als direkt quittiert: der Bon druckt sofort beim Anlegen ('Anlegen · Bon drucken'), ohne Quittier-Schritt, und sie erscheint nicht als unquittiert in der … | createOrder setzt acknowledged für alle Kanäle fest auf false (create-order.ts:143); kein Eingabe-Schalter für 'direkt quittiert' und kein Druck-Auslöser beim Anlegen. Der Kern darf nicht … | teilweise — Merkmal vorhanden (AP-068: manuelle Route legt quittiert an), Bon-Hälfte offen (Druck nach AP-002) | 10 · AP-070 |
-| N3-02 | Bestellung von Hand | Adressfeld als Auswahlliste der festen 'Orte' des Liefergebiets (je ein delivery_zone_area: PLZ + Ortsteil) mit Anzeigename, plus 'Anderer Ort' (Freitext) für die Ausnahme; die Seite … | Kein Leseweg/keine Route, die die delivery_zone_areas eines Tenants als wählbare Orte liefert; delivery_zone_areas hat kein Namensfeld (nur postal_code + district, district nullable) — ein … | fehlt | 9 · AP-069 |
+| N3-02 | Bestellung von Hand | Adressfeld als Auswahlliste der festen 'Orte' des Liefergebiets (je ein delivery_zone_area: PLZ + Ortsteil) mit Anzeigename, plus 'Anderer Ort' (Freitext) für die Ausnahme; die Seite … | Kein Leseweg/keine Route, die die delivery_zone_areas eines Tenants als wählbare Orte liefert; delivery_zone_areas hat kein Namensfeld (nur postal_code + district, district nullable) — ein … | vorhanden (AP-069: `GET /api/delivery-places`, Anzeigename abgeleitet, keine Migration); „Anderer Ort“ (Freitext) ist nicht Teil von AP-069 | 9 · AP-069 |
 | N4-01 | Querschnitt | Eine neue KI-Bestellung (Kanal voice) erscheint ohne Neuladen oben in der Jetzt-Leiste (Kernziel des Epics). | Kein Server→Client-Push: kein WebSocket/SSE/event-stream im Code, kein @fastify/websocket im Lockfile; und noch kein GET-Leseweg zum Pollen (orders.ts hat nur POST-Routen). Das … | fehlt | 7 · AP-067 |
 | N4-02 | Stornieren | In der 'Erledigt'-Liste je stornierte Bestellung den Grund anzeigen ('Storniert (Grund)'). | Der Storno-Grund (reason_code) liegt nur im Event-Log; der Freitext in order_customer_details.end_reason_note. Der Bestellkopf (orders) trägt kein Grund-Feld, und es gibt keinen Leseweg, … | erledigt (AP-065/066) | 5 · AP-065 |
 
@@ -234,7 +238,7 @@ Später, je Scheibe (mit Empfehlung, keine Antwort jetzt nötig):
 - Scheibe 6: Jetzt-Leiste mit Bestellalter statt zugesagter Uhrzeit? Empfehlung: ja, zugesagte Zeit als eigene Scheibe.
 - Scheibe 7: WebSocket (Briefing, neue Abhängigkeit) oder Server-Sent Events (Abweichung vom Briefing)? Empfehlung: WebSocket.
 - Scheibe 9: Orte des Liefergebiets aus Zonenname und PLZ ableiten statt neues Namensfeld? Empfehlung: ableiten.
-- Scheibe 10: Name bleibt Pflicht (wie heute) und Öffnungszeit sperrt auch Abholung und Mitnehmen? Empfehlung: ja und ja.
+- Scheibe 10: Name bleibt Pflicht (wie heute) und Öffnungszeit sperrt auch Abholung und Mitnehmen? Empfehlung: ja und ja. *(Name entschieden 2026-10-27, AP-070 F1: „Pflicht“ heißt Hinweis, keine Sperre.)*
 
 ## Ergebnis
 

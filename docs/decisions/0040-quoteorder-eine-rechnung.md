@@ -27,6 +27,14 @@ Die Seite „Bestellung von Hand“ muss **vor dem Anlegen** zeigen, ob die Adre
 7. **Geschlossen und Lieferzeit.** „Geschlossen“ bleibt eine Ablehnung ohne Zonenangaben (Sirat 2026-10-26). Eine Lieferzeit darf `null` sein; das ist keine Ablehnung.
 8. **Die Vorschau ist nur ein Hinweis.** `createOrder` rechnet beim Anlegen immer neu. Dieser ADR führt kein eingefrorenes Angebot und kein Quote-Token ein; eine Vorschau löst nie etwas aus, das Geld kostet.
 
+### Nachtrag 2026-10-27 (AP-070 F1, Namens-Teil von Q62 entschieden)
+
+Sirat hat am 2026-10-27 entschieden: „Name Pflicht“ heißt bei der Bestellannahme nur **Hinweis, keine Sperre**. Für Punkte 5 und 6 folgt daraus:
+
+- **Zu Punkt 5:** `createOrder` prüft keine Namenspflicht mehr; der Fehlercode `name_required` existiert nicht mehr. Die Reihenfolge lautet jetzt: Schemaprüfung → Idempotenz-Replay → `quoteOrder` → Urteil (Lieferablehnung → Positionsablehnung → Mindestwert → Obergrenzen nach Gebühr) → schreiben. Die Lieferadresse bei Lieferung bleibt Pflicht (Schemaprüfung).
+- **Zu Punkt 6:** Die Vorschau prüft weiterhin keine Namenspflicht (es gibt keine mehr), **meldet aber den Hinweis**: Die Antwort von `POST /api/orders/preview` trägt neben `quote` und `verdict` das Pflichtfeld `contact_name_expected: boolean`. Berechnet wird es nur auf dem Server mit `expectsContactName(order_type, tenants.require_name_takeaway)` (früher `requireContactName`): bei Lieferung und Abholung immer, bei Mitnehmen je Tenant-Einstellung. Das Feld steht bewusst **nicht in `quote`** (die eine Rechnung dieses ADR bleibt frei von Hinweisen ohne Betragsbezug) und **nicht in `verdict`** (das Urteil heißt „würde `createOrder` ablehnen“, und ein fehlender Name führt zu keiner Ablehnung). Das Tablet zeigt den Hinweis beim Anlegen anhand dieses Felds; `createOrder` meldet ihn nicht.
+- Damit ist der Punkt „Wenn Q62 (Namenspflicht) entschieden ist“ unter „Wann neu bewerten“ erledigt.
+
 ## Bezug zu ADR 0024 (WhatsApp)
 
 - Der dort vorgeschlagene Kandidat **„schreibfreier Angebotsweg `quoteOrder`“** (ADR 0024 §6, Wiederverwendung von `resolveOrderLines`/`freezeOrderLines`/Lieferbedingungen, kein zweiter Preiscode) ist **mit diesem ADR umgesetzt**. Seine dortige vorläufige Nummer ist keine eingetragene Q-Nummer (siehe Nummern-Hinweis in `open-questions.md`).
@@ -72,5 +80,5 @@ Die Seite „Bestellung von Hand“ muss **vor dem Anlegen** zeigen, ob die Adre
 ## Wann neu bewerten
 
 - Wenn ein Kanal (etwa WhatsApp, S-W5 `wa_quotes`) ein verbindliches, eingefrorenes Angebot braucht — dann eigener ADR zu Angebot und Token.
-- Wenn Q62 (Namenspflicht) entschieden ist: prüfen, ob die Vorschau sie anzeigen soll.
+- Wenn Q62 (Namenspflicht) entschieden ist: prüfen, ob die Vorschau sie anzeigen soll. — **Erledigt 2026-10-27:** Namens-Teil entschieden (Hinweis, keine Sperre); die Vorschau meldet `contact_name_expected`, siehe Nachtrag unter „Entscheidung“.
 - Bei ersten Last-Messwerten: Drossel-Werte der Vorschau und gebündelte Abfragen der Positionen prüfen.
