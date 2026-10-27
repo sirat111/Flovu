@@ -1,0 +1,684 @@
+<title>fluvo Systemarchitektur</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
+<style>
+/* Layout: technisches Dossier — Lesespalte, Figuren in voller Breite; Schichtfarben: Apps lavendel, Module sand, Kern blau, Datenbank grün */
+:root{
+  --bg:#f6f7fb; --fg:#17202a; --muted:#5f6b7a; --line:#d5dbe6; --panel:#ffffff;
+  --accent:#2f5bd6; --accent-ink:#1f3f9c; --accent-soft:#e2e9fb;
+  --c-app:#efe8fb; --c-app-line:#7a4fc9; --c-mod:#fff1d9; --c-mod-line:#c47d12; --c-db:#e4f4ea; --c-db-line:#2f8a53;
+  --warn:#b4650c; --warn-soft:#fbeedb; --crit:#c0392b; --ok:#2f7d3a;
+  --display:"Fraunces",Georgia,serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#10151d; --fg:#e8edf5; --muted:#9aa7b8; --line:#2a3443; --panel:#182030;
+  --accent:#7da3ff; --accent-ink:#b7caff; --accent-soft:#1c2a4a;
+  --c-app:#2a1f3f; --c-app-line:#b08cf0; --c-mod:#3a2a10; --c-mod-line:#e0a33a; --c-db:#10301c; --c-db-line:#5fc482;
+  --warn:#e6a04a; --warn-soft:#3b2a12; --crit:#f07c70; --ok:#6fc47a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10151d; --fg:#e8edf5; --muted:#9aa7b8; --line:#2a3443; --panel:#182030;
+  --accent:#7da3ff; --accent-ink:#b7caff; --accent-soft:#1c2a4a;
+  --c-app:#2a1f3f; --c-app-line:#b08cf0; --c-mod:#3a2a10; --c-mod-line:#e0a33a; --c-db:#10301c; --c-db-line:#5fc482;
+  --warn:#e6a04a; --warn-soft:#3b2a12; --crit:#f07c70; --ok:#6fc47a; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.55;padding-inline:16px;padding-block:0 64px}
+.wrap{max-width:1060px;margin:0 auto}
+header.hero{padding-block:48px 24px;border-bottom:1px solid var(--line)}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(30px,5vw,44px);line-height:1.1;margin:8px 0 12px;text-wrap:balance}
+h2{font-family:var(--display);font-weight:600;font-size:26px;margin:0 0 6px;text-wrap:balance}
+h3{font-size:17px;font-weight:600;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+section{padding-block:40px;border-bottom:1px solid var(--line)}
+.chapter{display:grid;grid-template-columns:72px 1fr;gap:16px}
+.num{font-family:var(--mono);font-size:13px;color:var(--accent-ink);padding-top:10px}
+.lead{color:var(--muted);font-size:17px}
+figure{margin:24px 0;min-width:0}
+figure svg{max-width:100%;height:auto;display:block;color:var(--fg);font-family:var(--body);min-width:640px}
+figure .frame{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:12px}
+figcaption{font-size:14px;color:var(--muted);margin-top:8px;max-width:80ch}
+.why{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:16px 0}
+.why > div{border-left:3px solid var(--accent);padding:4px 0 4px 14px;min-width:0}
+.why b{display:block;font-weight:600;margin-bottom:2px}
+.why span{color:var(--muted);font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+.tablewrap{overflow-x:auto}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line);min-width:0}
+th{font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:500}
+td:first-child{font-weight:600;white-space:nowrap}
+code,.mono{font-family:var(--mono);font-size:.92em}
+code{background:var(--accent-soft);color:var(--accent-ink);padding:1px 5px;border-radius:3px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin:16px 0}
+.rules > div{border:1px solid var(--line);border-radius:6px;padding:12px 14px;background:var(--panel);display:grid;grid-template-columns:44px 1fr;gap:8px;min-width:0}
+.rules i{font-style:normal;font-family:var(--mono);color:var(--accent-ink);font-size:12px;padding-top:3px}
+.rules b{font-weight:600}
+.rules small{display:block;color:var(--muted);font-size:14px;margin-top:2px}
+.status{display:grid;gap:10px;margin:16px 0}
+.row{display:grid;grid-template-columns:minmax(140px,260px) 1fr minmax(120px,220px);gap:12px;align-items:center}
+.row .lbl{font-size:15px}
+.bar{height:14px;border-radius:3px;background:var(--line);position:relative;overflow:hidden}
+.bar b{position:absolute;inset:0 auto 0 0;background:var(--accent)}
+.bar.planned b{background:var(--warn)}
+.row small{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.kpis div{border:1px solid var(--line);border-radius:6px;padding:12px;background:var(--panel)}
+.kpis b{display:block;font-family:var(--display);font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpis span{font-size:13px;color:var(--muted)}
+.note{border-left:3px solid var(--warn);background:var(--warn-soft);padding:10px 14px;border-radius:0 6px 6px 0;font-size:15px;margin:16px 0;max-width:80ch}
+.legend{font-size:13px;color:var(--muted);display:flex;gap:18px;flex-wrap:wrap;margin-top:8px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px;border:1px solid var(--line)}
+footer{padding-top:24px;font-size:13px;color:var(--muted)}
+@media (max-width:640px){.chapter{grid-template-columns:1fr}.num{padding-top:0}.row{grid-template-columns:1fr}}
+</style>
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">Technischer Projektbericht · Stand 27.10.2026</div>
+  <h1>fluvo — Aufbau und Umsetzung des Systems</h1>
+  <p class="lead">KI-gestützte Bestell- und Betriebsplattform für kleine Liefer-Restaurants. Dieser Bericht zeigt zuerst das Vorgehen (iterativ in Arbeitspaketen), dann die Architektur, die Technologie-Entscheidungen mit ihrer Begründung, die Sicherheitsmechanik und den heutigen Umsetzungsstand.</p>
+  <div class="kpis">
+    <div><b>58</b><span>Arbeitspakete angelegt, 38 davon fertig und geprüft</span></div>
+    <div><b>3 226</b><span>automatische Tests grün (2 014 Unit, 1 212 gegen echtes PostgreSQL)</span></div>
+    <div><b>41</b><span>dokumentierte Architektur-Entscheidungen (ADR)</span></div>
+    <div><b>28</b><span>Pull Requests, jeder über CI geprüft</span></div>
+    <div><b>1</b><span>Codebasis, Datenbank, Deployment (modularer Monolith)</span></div>
+  </div>
+  <div class="legend">Farben in den Skizzen:
+    <span><i style="background:var(--c-app);border-color:var(--c-app-line)"></i>Oberflächen / Apps</span>
+    <span><i style="background:var(--c-mod);border-color:var(--c-mod-line)"></i>Module &amp; externe Anbieter</span>
+    <span><i style="background:var(--accent-soft);border-color:var(--accent)"></i>Kern / fluvo-Logik</span>
+    <span><i style="background:var(--c-db);border-color:var(--c-db-line)"></i>Datenbank</span>
+  </div>
+</header>
+
+<!-- 9 Vorgehen -->
+<section><div class="chapter"><div class="num">01</div><div>
+  <h2>Vorgehen: iterativ in Arbeitspaketen, mit KI-Agenten und Sicherheitsnetz</h2>
+  <p>Das Projekt wird von einem Gründer mit KI-Agenten gebaut. Die Arbeitseinheit ist das <strong>Arbeitspaket (AP)</strong>: eine abgegrenzte Aufgabe mit klarem Ergebnis, die in ein bis wenigen Sitzungen fertig wird. Ein AP wird zuerst als Dokument angelegt und freigegeben, dann umgesetzt, dann vorgeführt und abgenommen. Erst danach beginnt das nächste. Bisher sind so 58 Arbeitspakete entstanden, 38 davon abgeschlossen und geprüft.</p>
+  <h3>Lebenslauf eines Arbeitspakets</h3>
+  <figure>
+  <div class="frame">
+  <svg viewBox="0 0 1000 330" role="img" aria-label="Lebenslauf eines Arbeitspakets: Anlass aus Roadmap, offener Frage oder Pilot-Feedback; AP-Datei mit Story-Satz, Rang, Abnahmekriterien und Team; Freigabe durch den Gründer; Umsetzung im Arbeitszyklus; Vorführung; Übergabe mit Doku und Retrospektive; daraus neue Fragen und Folgepakete.">
+    <defs><marker id="ap1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+    <marker id="ap1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+    <g font-size="12" fill="currentColor">
+      <!-- Anlass -->
+      <rect x="20" y="40" width="160" height="110" rx="6" fill="var(--panel)" stroke="currentColor"/>
+      <text x="100" y="64" text-anchor="middle" font-weight="600">Anlass</text>
+      <g font-size="11" fill="var(--muted)">
+        <text x="36" y="88">Roadmap-Stufe</text>
+        <text x="36" y="106">offene Frage (Qn)</text>
+        <text x="36" y="124">Pilot-Feedback</text>
+        <text x="36" y="142">Befund aus Review</text>
+      </g>
+      <line x1="180" y1="95" x2="220" y2="95" stroke="currentColor" marker-end="url(#ap1)"/>
+      <!-- AP-Datei -->
+      <rect x="220" y="20" width="230" height="150" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="335" y="44" text-anchor="middle" font-weight="600">1 · AP anlegen (Dokument)</text>
+      <g font-size="11">
+        <text x="236" y="68">Story-Satz: Als … will ich …, damit …</text>
+        <text x="236" y="86">Rang: Nutzen · Risiko · Notwendigkeit</text>
+        <text x="236" y="104">Abnahmekriterien, prüfbar formuliert</text>
+        <text x="236" y="122">Team: welche Agenten, welche Skills</text>
+        <text x="236" y="140">Berührt: [FEST] · [STACK] · [OFFEN]</text>
+        <text x="236" y="158" fill="var(--muted)">Entsteht Code? nur mit Ansage, datiert</text>
+      </g>
+      <line x1="450" y1="95" x2="490" y2="95" stroke="currentColor" marker-end="url(#ap1)"/>
+      <!-- Freigabe -->
+      <rect x="490" y="60" width="130" height="70" rx="35" fill="var(--panel)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="555" y="90" text-anchor="middle" font-weight="600">2 · Freigabe</text>
+      <text x="555" y="108" text-anchor="middle" font-size="11" fill="var(--muted)">durch den Gründer</text>
+      <line x1="620" y1="95" x2="660" y2="95" stroke="currentColor" marker-end="url(#ap1)"/>
+      <!-- Umsetzung -->
+      <rect x="660" y="40" width="150" height="110" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="735" y="64" text-anchor="middle" font-weight="600">3 · Umsetzen</text>
+      <g font-size="11" fill="var(--muted)">
+        <text x="735" y="86" text-anchor="middle">Arbeitszyklus,</text>
+        <text x="735" y="104" text-anchor="middle">sechs Phasen</text>
+        <text x="735" y="122" text-anchor="middle">(Skizze unten)</text>
+        <text x="735" y="140" text-anchor="middle">Phase steht im AP</text>
+      </g>
+      <line x1="810" y1="95" x2="850" y2="95" stroke="currentColor" marker-end="url(#ap1)"/>
+      <!-- Vorführung -->
+      <rect x="850" y="60" width="130" height="70" rx="35" fill="var(--panel)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="915" y="90" text-anchor="middle" font-weight="600">4 · Vorführung</text>
+      <text x="915" y="108" text-anchor="middle" font-size="11" fill="var(--muted)">Gründer probiert es</text>
+      <!-- Sichern -->
+      <path d="M915 130 L915 200 L810 200" fill="none" stroke="currentColor" marker-end="url(#ap1)"/>
+      <rect x="560" y="175" width="250" height="90" rx="6" fill="var(--c-db)" stroke="var(--c-db-line)"/>
+      <text x="685" y="199" text-anchor="middle" font-weight="600">5 · Sichern und übergeben</text>
+      <g font-size="11" fill="var(--muted)">
+        <text x="576" y="221">Kriterien einzeln abhaken: geprüft / offen</text>
+        <text x="576" y="239">Roadmap, Fragen, ADR, Code-Übersicht</text>
+        <text x="576" y="257">Übergabe-Notiz mit Mini-Retrospektive</text>
+      </g>
+      <!-- Feedback loop -->
+      <path d="M560 220 L100 220 L100 150" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ap1a)"/>
+      <text x="330" y="210" text-anchor="middle" font-size="11" fill="var(--accent-ink)">neue Fragen, Folgepakete, Pilot-Feedback → nächster Anlass</text>
+      <!-- bottom note -->
+      <text x="20" y="300" font-size="11" fill="var(--muted)">Status im AP: vorgeschlagen → freigegeben → in Arbeit → fertig (geprüft) · oder blockiert / verworfen. Ein Cockpit liest die AP-Dateien und zeigt den Stand als Board.</text>
+      <text x="20" y="318" font-size="11" fill="var(--muted)">Größer als wenige Arbeitstage? Dann ist es ein Epic und wird in Scheiben-APs zerlegt, die je für sich vorgeführt werden.</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Das Dokument kommt vor dem Code: Ziel, Kriterien und Team stehen fest, bevor gebaut wird. Jede Runde endet mit einer Vorführung und einer Übergabe, aus der die nächste Runde entsteht.</figcaption>
+  </figure>
+  <div class="why">
+    <div><b>Kanban mit zwei Plätzen</b><span>Höchstens zwei APs gleichzeitig „in Arbeit“: ein Bau-Platz (Code) und ein Klär-Platz (Konzept, Risikotest, Entscheidung). Ein drittes startet erst, wenn eines fertig oder pausiert ist. Begonnenes wird zuerst beendet (ADR 0018).</span></div>
+    <div><b>Backlog nach Rang</b><span>Die Übersicht aller APs ist nach Rang sortiert: Nutzen, Risiko, Notwendigkeit. Risikotests, die die Architektur kippen könnten (Rufumleitung, Drucker), stehen oben. „Was steht an?“ heißt: von oben nehmen.</span></div>
+    <div><b>Epics in Scheiben</b><span>Die Annahme-App ist ein Epic mit Scheiben wie „Anmelden“, „Übersicht“, „Quittieren“, „Heute-Seite“, „Lesewege Handannahme“. Jede Scheibe ist für sich vorführbar und gemergt, bevor die nächste beginnt; die letzte lief in vier Teil-Scheiben mit je einem eigenen Pull Request.</span></div>
+    <div><b>Pilot-Feedback als Takt</b><span>Nach zwei bis drei fertigen Code-Scheiben wird dem Pilot-Restaurant ein Stand gezeigt. Das Feedback wird zu Fragen oder neuen APs, nicht zu stillen Änderungen.</span></div>
+  </div>
+  <h3>Innerhalb eines Code-Pakets: der Arbeitszyklus</h3>
+  <p>Die Erfahrung: KI schreibt schnell plausiblen Code, und die Fehler sind leise (ein vergessenes <code>await</code>, eine Migration ohne RLS). Deshalb liegt im Repo ein eigenes Agenten-System mit festen Rollen, und jedes Code-Paket läuft durch sechs Phasen, bei denen Bauen und Prüfen getrennt sind.</p>
+  <figure>
+  <div class="frame">
+  <svg viewBox="0 0 1000 250" role="img" aria-label="Sechs Phasen des Arbeitszyklus: Planen, Testen zuerst, Bauen, Prüfen, Verifizieren, Vorführen. Jede Phase hat ein Tor; Befunde in Prüfen oder Verifizieren führen zurück zu Testen oder Bauen.">
+    <defs><marker id="ar9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+    <marker id="ar9w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--warn)"/></marker></defs>
+    <g font-size="12" fill="currentColor">
+      <text x="20" y="28" fill="var(--muted)" font-size="11">Der Agent, der gebaut hat, prüft nie selbst. Der Reviewer bekommt nur Diff und Regeln, nicht die Entstehungsgeschichte.</text>
+      <g>
+        <rect x="20" y="60" width="150" height="74" rx="6" fill="var(--panel)" stroke="currentColor"/>
+        <text x="95" y="84" text-anchor="middle" font-weight="600">1 Planen</text><text x="95" y="104" text-anchor="middle" fill="var(--muted)" font-size="11">planner, architect</text><text x="95" y="122" text-anchor="middle" font-size="11">Tor: Freigabe</text>
+        <rect x="180" y="60" width="150" height="74" rx="6" fill="var(--panel)" stroke="currentColor"/>
+        <text x="255" y="84" text-anchor="middle" font-weight="600">2 Testen zuerst</text><text x="255" y="104" text-anchor="middle" fill="var(--muted)" font-size="11">tdd-guide</text><text x="255" y="122" text-anchor="middle" font-size="11">Tor: Tests rot</text>
+        <rect x="340" y="60" width="150" height="74" rx="6" fill="var(--panel)" stroke="currentColor"/>
+        <text x="415" y="84" text-anchor="middle" font-weight="600">3 Bauen</text><text x="415" y="104" text-anchor="middle" fill="var(--muted)" font-size="11">nur so viel, bis grün</text><text x="415" y="122" text-anchor="middle" font-size="11">Tor: Tests grün</text>
+        <rect x="500" y="60" width="150" height="74" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+        <text x="575" y="84" text-anchor="middle" font-weight="600">4 Prüfen</text><text x="575" y="104" text-anchor="middle" fill="var(--muted)" font-size="11">Reviewer ohne Vorwissen</text><text x="575" y="122" text-anchor="middle" font-size="11">Tor: keine Blocker</text>
+        <rect x="660" y="60" width="150" height="74" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+        <text x="735" y="84" text-anchor="middle" font-weight="600">5 Verifizieren</text><text x="735" y="104" text-anchor="middle" fill="var(--muted)" font-size="11">pnpm check, Security</text><text x="735" y="122" text-anchor="middle" font-size="11">Tor: alles grün</text>
+        <rect x="820" y="60" width="160" height="74" rx="6" fill="var(--panel)" stroke="currentColor"/>
+        <text x="900" y="84" text-anchor="middle" font-weight="600">6 Vorführen</text><text x="900" y="104" text-anchor="middle" fill="var(--muted)" font-size="11">Gründer probiert es aus</text><text x="900" y="122" text-anchor="middle" font-size="11">Tor: bestätigt</text>
+      </g>
+      <line x1="170" y1="97" x2="180" y2="97" stroke="currentColor" marker-end="url(#ar9)"/>
+      <line x1="330" y1="97" x2="340" y2="97" stroke="currentColor" marker-end="url(#ar9)"/>
+      <line x1="490" y1="97" x2="500" y2="97" stroke="currentColor" marker-end="url(#ar9)"/>
+      <line x1="650" y1="97" x2="660" y2="97" stroke="currentColor" marker-end="url(#ar9)"/>
+      <line x1="810" y1="97" x2="820" y2="97" stroke="currentColor" marker-end="url(#ar9)"/>
+      <path d="M575 134 L575 168 L415 168 L415 134" fill="none" stroke="var(--warn)" stroke-width="1.5" marker-end="url(#ar9w)"/>
+      <text x="495" y="184" text-anchor="middle" font-size="11" fill="var(--warn)">Befund → zurück nach 3 (Fehler) oder 2 (fehlender Test)</text>
+      <path d="M735 134 L735 206 L255 206 L255 134" fill="none" stroke="var(--warn)" stroke-width="1.5" marker-end="url(#ar9w)"/>
+      <text x="500" y="232" text-anchor="middle" font-size="11" fill="var(--muted)">Vorwärts springen ist verboten; ein roter Test wird nie passend gemacht. Commit frühestens nach Phase 5.</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Hervorgehoben sind die beiden Prüfphasen. Sie sind der Grund, warum der Zyklus langsamer als „Prompt rein, Code raus“ ist und warum das Ergebnis trotzdem hält.</figcaption>
+  </figure>
+  <h3>Die eine Prüfkette: <span class="mono">pnpm check</span></h3>
+  <figure>
+  <div class="frame">
+  <svg viewBox="0 0 1000 96" role="img" aria-label="Prüfkette pnpm check in Reihenfolge: typecheck, lint, check:traces, depcruise, format:check, test, test:db. Läuft lokal vor jedem Commit und in der GitHub-CI bei jedem Pull Request.">
+    <defs><marker id="ar10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g font-size="11" fill="currentColor" font-family="IBM Plex Mono, monospace">
+      <rect x="10" y="20" width="120" height="36" rx="5" fill="var(--panel)" stroke="currentColor"/><text x="70" y="42" text-anchor="middle">typecheck</text>
+      <rect x="150" y="20" width="120" height="36" rx="5" fill="var(--panel)" stroke="currentColor"/><text x="210" y="42" text-anchor="middle">lint</text>
+      <rect x="290" y="20" width="120" height="36" rx="5" fill="var(--panel)" stroke="currentColor"/><text x="350" y="42" text-anchor="middle">check:traces</text>
+      <rect x="430" y="20" width="120" height="36" rx="5" fill="var(--panel)" stroke="currentColor"/><text x="490" y="42" text-anchor="middle">depcruise</text>
+      <rect x="570" y="20" width="120" height="36" rx="5" fill="var(--panel)" stroke="currentColor"/><text x="630" y="42" text-anchor="middle">format:check</text>
+      <rect x="710" y="20" width="120" height="36" rx="5" fill="var(--panel)" stroke="currentColor"/><text x="770" y="42" text-anchor="middle">test</text>
+      <rect x="850" y="20" width="140" height="36" rx="5" fill="var(--c-db)" stroke="var(--c-db-line)" stroke-width="1.5"/><text x="920" y="42" text-anchor="middle">test:db</text>
+      <line x1="130" y1="38" x2="150" y2="38" stroke="currentColor" marker-end="url(#ar10)"/>
+      <line x1="270" y1="38" x2="290" y2="38" stroke="currentColor" marker-end="url(#ar10)"/>
+      <line x1="410" y1="38" x2="430" y2="38" stroke="currentColor" marker-end="url(#ar10)"/>
+      <line x1="550" y1="38" x2="570" y2="38" stroke="currentColor" marker-end="url(#ar10)"/>
+      <line x1="690" y1="38" x2="710" y2="38" stroke="currentColor" marker-end="url(#ar10)"/>
+      <line x1="830" y1="38" x2="850" y2="38" stroke="currentColor" marker-end="url(#ar10)"/>
+    </g>
+    <g font-size="11" fill="var(--muted)" font-family="IBM Plex Sans, sans-serif">
+      <text x="70" y="78" text-anchor="middle">tsc strict</text>
+      <text x="210" y="78" text-anchor="middle">nur Fehlerregeln</text>
+      <text x="350" y="78" text-anchor="middle">keine Prozess-Prosa</text>
+      <text x="490" y="78" text-anchor="middle">Modulgrenzen</text>
+      <text x="630" y="78" text-anchor="middle">Prettier</text>
+      <text x="770" y="78" text-anchor="middle">Vitest, Unit</text>
+      <text x="920" y="78" text-anchor="middle">echte DB, Rolle fluvo_app</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Lint enthält bewusst keine Stilregeln, nur solche, die Fehler finden (<code>no-floating-promises</code>, <code>no-explicit-any</code>). Formatierung macht allein Prettier. In der CI sind alle Actions per Commit-SHA gepinnt (ADR 0028).</figcaption>
+  </figure>
+  <div class="why">
+    <div><b>Agenten mit Rollen statt einem Chat</b><span>Planer, TDD-Guide, Code-Reviewer und Wächter für Mandantentrennung, Compliance und Sicherheit. Eine fertige Bibliothek mit 68 Agenten wurde verworfen, weil 90 % irrelevant waren und keine generische Regel die fluvo-Festlegungen kannte (ADR 0001).</span></div>
+    <div><b>Hooks greifen beim Schreiben ein</b><span>Blockieren Migrationen ohne <code>tenant_id</code>/RLS, Schreibzugriffe auf <code>order_events</code>, Modulgrenz-Verstöße, <code>.env</code>-Dateien und Personendaten in Logs, noch bevor ein Test läuft.</span></div>
+    <div><b>Entscheidungen als ADR</b><span>41 Architecture Decision Records mit Alternativen-Tabelle und „Wann neu bewerten“. Verbindlichkeitsstufen [FEST] / [STACK] / [OFFEN]; Offenes wird nicht geraten, sondern so gebaut, dass beide Antworten möglich bleiben.</span></div>
+    <div><b>Durchstich statt Big Design Up Front</b><span>Architekturbild, Datenmodell und Zustandsmodell zuerst, dann Code in kleinen Scheiben (Kanban, höchstens 2 in Arbeit). 51 Gesprächsrunden für die Anwendungsfälle zeigten: Telefonie, Druck und Latenz klärt nur der echte Anruf (ADR 0014, 0018).</span></div>
+  </div>
+</div></div></section>
+
+<!-- 1 Kontext -->
+<section><div class="chapter"><div class="num">02</div><div>
+  <h2>Was das System tut</h2>
+  <p>Ein Anruf, eine Bestellung über die Website oder eine Eingabe am Tablet münden im selben Kern. Dort wird jede Bestellung als Beleg geführt und durch Küche, Fahrer und Abrechnung bewegt. Externe Anbieter (Telefon-KI, Drucker, Kassen-Signatur) hängen an Adaptern außen dran.</p>
+  <figure>
+  <div class="frame">
+  <svg viewBox="0 0 1000 390" role="img" aria-label="Systemkontext: drei Eingänge laufen in den fluvo-Server, der eine PostgreSQL-Datenbank nutzt und über Adapter mit Voice-Plattform, Drucker und Cloud-TSE spricht.">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g font-size="12" fill="currentColor">
+      <!-- Eingänge -->
+      <rect x="20" y="50" width="170" height="54" rx="6" fill="var(--panel)" stroke="currentColor"/>
+      <text x="105" y="72" text-anchor="middle" font-weight="600">Anrufer</text>
+      <text x="105" y="90" text-anchor="middle" fill="var(--muted)" font-size="11">Telefon, Rufumleitung</text>
+      <rect x="20" y="160" width="170" height="54" rx="6" fill="var(--panel)" stroke="currentColor"/>
+      <text x="105" y="182" text-anchor="middle" font-weight="600">Mitarbeiter am Tablet</text>
+      <text x="105" y="200" text-anchor="middle" fill="var(--muted)" font-size="11">tippt, scannt, quittiert</text>
+      <rect x="20" y="270" width="170" height="54" rx="6" fill="var(--panel)" stroke="currentColor" stroke-dasharray="5 4"/>
+      <text x="105" y="292" text-anchor="middle" font-weight="600">Website-Kunde</text>
+      <text x="105" y="310" text-anchor="middle" fill="var(--muted)" font-size="11">geplant</text>
+      <!-- Oberflächen -->
+      <rect x="240" y="160" width="200" height="54" rx="6" fill="var(--c-app)" stroke="var(--c-app-line)"/>
+      <text x="340" y="182" text-anchor="middle" font-weight="600">Annahme-App (PWA)</text>
+      <text x="340" y="200" text-anchor="middle" fill="var(--muted)" font-size="11">React im Browser, vom Server geliefert</text>
+      <rect x="240" y="270" width="200" height="54" rx="6" fill="var(--c-app)" stroke="var(--c-app-line)" stroke-dasharray="5 4"/>
+      <text x="340" y="292" text-anchor="middle" font-weight="600">Restaurant-Website</text>
+      <text x="340" y="310" text-anchor="middle" fill="var(--muted)" font-size="11">Astro-Template, geplant</text>
+      <line x1="190" y1="187" x2="240" y2="187" stroke="currentColor" marker-end="url(#ar)"/>
+      <text x="215" y="176" text-anchor="middle" fill="var(--muted)" font-size="11">bedient</text>
+      <line x1="190" y1="297" x2="240" y2="297" stroke="currentColor" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+      <!-- Voice provider -->
+      <rect x="240" y="50" width="200" height="54" rx="6" fill="var(--c-mod)" stroke="var(--c-mod-line)"/>
+      <text x="340" y="72" text-anchor="middle" font-weight="600">Voice-Plattform (Retell)</text>
+      <text x="340" y="90" text-anchor="middle" fill="var(--muted)" font-size="11">STT · LLM · TTS · kein Audio bei uns</text>
+      <line x1="190" y1="77" x2="240" y2="77" stroke="currentColor" marker-end="url(#ar)"/>
+      <!-- Server -->
+      <rect x="500" y="30" width="260" height="330" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="630" y="56" text-anchor="middle" font-weight="600" font-size="14">fluvo-Server (apps/api)</text>
+      <text x="630" y="74" text-anchor="middle" fill="var(--muted)" font-size="11">Node.js + Fastify, dauerhaft laufend</text>
+      <rect x="520" y="96" width="220" height="40" rx="5" fill="var(--panel)" stroke="currentColor"/>
+      <text x="630" y="121" text-anchor="middle">Mandanten-Middleware</text>
+      <rect x="520" y="152" width="220" height="60" rx="5" fill="var(--panel)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="630" y="174" text-anchor="middle" font-weight="600">Kern (packages/core)</text>
+      <text x="630" y="194" text-anchor="middle" fill="var(--muted)" font-size="11">createOrder · Zustandsmaschine · Preise</text>
+      <rect x="520" y="228" width="220" height="40" rx="5" fill="var(--c-mod)" stroke="var(--c-mod-line)"/>
+      <text x="630" y="253" text-anchor="middle">Module (Druck, Voice, Fiskal …)</text>
+      <rect x="520" y="284" width="220" height="40" rx="5" fill="var(--c-mod)" stroke="var(--c-mod-line)"/>
+      <text x="630" y="309" text-anchor="middle">Adapter je Anbieter</text>
+      <!-- arrows into server -->
+      <line x1="440" y1="77" x2="500" y2="77" stroke="currentColor" marker-end="url(#ar)"/>
+      <text x="470" y="66" text-anchor="middle" fill="var(--muted)" font-size="11">Function Calls</text>
+      <line x1="440" y1="187" x2="500" y2="187" stroke="currentColor" marker-end="url(#ar)"/>
+      <text x="470" y="176" text-anchor="middle" fill="var(--muted)" font-size="11">/api, HTTPS</text>
+      <line x1="440" y1="297" x2="500" y2="297" stroke="currentColor" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+      <text x="470" y="286" text-anchor="middle" fill="var(--muted)" font-size="11">/api</text>
+      <!-- DB -->
+      <path d="M810 120 a70 14 0 1 0 140 0 a70 14 0 1 0 -140 0 v90 a70 14 0 0 0 140 0 v-90" fill="var(--c-db)" stroke="var(--c-db-line)"/>
+      <text x="880" y="160" text-anchor="middle" font-weight="600">PostgreSQL 17</text>
+      <text x="880" y="178" text-anchor="middle" fill="var(--muted)" font-size="11">PostGIS · RLS · pg-boss</text>
+      <text x="880" y="196" text-anchor="middle" fill="var(--muted)" font-size="11">order_events append-only</text>
+      <line x1="760" y1="170" x2="810" y2="170" stroke="currentColor" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <text x="785" y="158" text-anchor="middle" fill="var(--muted)" font-size="11">SET LOCAL</text>
+      <!-- Printer / TSE -->
+      <rect x="810" y="270" width="170" height="40" rx="6" fill="var(--c-mod)" stroke="var(--c-mod-line)"/>
+      <text x="895" y="295" text-anchor="middle">Bon-Drucker (CloudPRNT)</text>
+      <line x1="810" y1="290" x2="760" y2="300" stroke="currentColor" marker-end="url(#ar)"/>
+      <text x="785" y="280" text-anchor="middle" fill="var(--muted)" font-size="11">pollt</text>
+      <rect x="810" y="330" width="170" height="40" rx="6" fill="var(--c-mod)" stroke="var(--c-mod-line)" stroke-dasharray="5 4"/>
+      <text x="895" y="355" text-anchor="middle">Cloud-TSE (fiskaly), geplant</text>
+      <line x1="760" y1="316" x2="810" y2="345" stroke="currentColor" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Menschen bedienen eine Oberfläche; nur die Oberflächen und die Voice-Plattform sprechen mit dem Server, alle über denselben Eingang <code>/api</code>. Die Annahme-App liefert der Server selbst aus (same-origin), deshalb reicht ein Sitzungs-Cookie ohne CORS. Gestrichelt = entschieden, aber noch nicht gebaut. Der Drucker holt sich Aufträge selbst beim Server ab, deshalb braucht es keine Software im Restaurant.</figcaption>
+  </figure>
+</div></div></section>
+
+<!-- 2 Monolith -->
+<section><div class="chapter"><div class="num">03</div><div>
+  <h2>Grundentscheidung: modularer Monolith</h2>
+  <p>Eine Codebasis, eine Datenbank, ein Prozess. Die Modularität steckt nicht in getrennten Diensten, sondern in einer erzwungenen Import-Richtung innerhalb des Monorepos. Was ein Modul importieren darf, prüft <code>dependency-cruiser</code> bei jedem Lauf von <code>pnpm check</code>.</p>
+  <figure>
+  <div class="frame">
+  <svg viewBox="0 0 1000 350" role="img" aria-label="Schichten des Monorepos: apps oben, Module darunter, Kern, Datenbankzugang und Schemas unten. Erlaubte Importe zeigen nach unten, Module dürfen sich nie gegenseitig importieren.">
+    <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+    <marker id="arc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--crit)"/></marker></defs>
+    <g font-size="12" fill="currentColor">
+      <!-- apps -->
+      <rect x="40" y="20" width="200" height="50" rx="6" fill="var(--c-app)" stroke="var(--c-app-line)"/>
+      <text x="140" y="41" text-anchor="middle" font-weight="600">apps/api</text>
+      <text x="140" y="59" text-anchor="middle" fill="var(--muted)" font-size="11">Fastify, Routen, Auth</text>
+      <rect x="270" y="20" width="200" height="50" rx="6" fill="var(--c-app)" stroke="var(--c-app-line)"/>
+      <text x="370" y="41" text-anchor="middle" font-weight="600">apps/web-staff</text>
+      <text x="370" y="59" text-anchor="middle" fill="var(--muted)" font-size="11">React + Vite PWA</text>
+      <rect x="500" y="20" width="200" height="50" rx="6" fill="var(--c-app)" stroke="var(--c-app-line)" stroke-dasharray="5 4"/>
+      <text x="600" y="41" text-anchor="middle" font-weight="600">apps/site</text>
+      <text x="600" y="59" text-anchor="middle" fill="var(--muted)" font-size="11">Astro-Website, geplant</text>
+      <!-- modules -->
+      <rect x="40" y="110" width="660" height="56" rx="6" fill="var(--c-mod)" stroke="var(--c-mod-line)"/>
+      <text x="60" y="132" font-weight="600">packages/modules/*</text>
+      <text x="60" y="152" fill="var(--muted)" font-size="11">voice · printing · fiscal · kitchen · driver · billing · privacy</text>
+      <rect x="500" y="121" width="80" height="34" rx="4" fill="var(--panel)" stroke="var(--c-mod-line)"/><text x="540" y="143" text-anchor="middle">voice</text>
+      <rect x="610" y="121" width="80" height="34" rx="4" fill="var(--panel)" stroke="var(--c-mod-line)"/><text x="650" y="143" text-anchor="middle">printing</text>
+      <line x1="580" y1="138" x2="610" y2="138" stroke="var(--crit)" stroke-width="2" marker-end="url(#arc)"/>
+      <line x1="589" y1="130" x2="601" y2="146" stroke="var(--crit)" stroke-width="2"/>
+      <text x="595" y="184" text-anchor="middle" fill="var(--crit)" font-size="11" font-weight="600">nie Modul → Modul</text>
+      <!-- core -->
+      <rect x="40" y="206" width="660" height="44" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="60" y="233" font-weight="600">packages/core</text>
+      <text x="180" y="233" fill="var(--muted)" font-size="11">Bestellung, Zustandsmaschine, Preise, Events — Geschäftslogik liegt nur hier</text>
+      <!-- db -->
+      <rect x="40" y="280" width="320" height="44" rx="6" fill="var(--c-db)" stroke="var(--c-db-line)"/>
+      <text x="60" y="307" font-weight="600">packages/db</text>
+      <text x="165" y="307" fill="var(--muted)" font-size="11">Drizzle, Migrationen, withTenant</text>
+      <rect x="380" y="280" width="320" height="44" rx="6" fill="var(--panel)" stroke="currentColor"/>
+      <text x="400" y="307" font-weight="600">packages/schemas</text>
+      <text x="530" y="307" fill="var(--muted)" font-size="11">Zod, eine Definition je Form</text>
+      <!-- allowed arrows -->
+      <line x1="140" y1="70" x2="140" y2="110" stroke="currentColor" marker-end="url(#ar2)"/>
+      <line x1="370" y1="70" x2="370" y2="110" stroke="currentColor" marker-end="url(#ar2)"/>
+      <line x1="300" y1="166" x2="300" y2="206" stroke="currentColor" marker-end="url(#ar2)"/>
+      <line x1="200" y1="250" x2="200" y2="280" stroke="currentColor" marker-end="url(#ar2)"/>
+      <line x1="540" y1="250" x2="540" y2="280" stroke="currentColor" marker-end="url(#ar2)"/>
+      <line x1="360" y1="302" x2="380" y2="302" stroke="currentColor" marker-end="url(#ar2)"/>
+      <!-- legend right -->
+      <text x="740" y="40" font-weight="600">Regel 2, maschinell geprüft</text>
+      <text x="740" y="62" fill="var(--muted)" font-size="11">modules → nur core, schemas, db</text>
+      <text x="740" y="80" fill="var(--muted)" font-size="11">core → nur schemas, db (ADR 0020)</text>
+      <text x="740" y="98" fill="var(--muted)" font-size="11">db → nur schemas, nie aufwärts</text>
+      <text x="740" y="116" fill="var(--muted)" font-size="11">keine Zyklen</text>
+      <text x="740" y="152" font-weight="600">Module reden miteinander</text>
+      <text x="740" y="172" fill="var(--muted)" font-size="11">nur über Events des Kerns,</text>
+      <text x="740" y="190" fill="var(--muted)" font-size="11">z. B. order.created → Druck</text>
+      <text x="740" y="228" font-weight="600">Warum kein Microservice?</text>
+      <text x="740" y="248" fill="var(--muted)" font-size="11">Ein Gründer, ein Pilot. Netz,</text>
+      <text x="740" y="266" fill="var(--muted)" font-size="11">verteilte Transaktionen und</text>
+      <text x="740" y="284" fill="var(--muted)" font-size="11">mehrere Deployments wären</text>
+      <text x="740" y="302" fill="var(--muted)" font-size="11">Kosten ohne Nutzen. Der</text>
+      <text x="740" y="320" fill="var(--muted)" font-size="11">Schnitt für später ist da.</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Pfeile = erlaubte Import-Richtung. Der rote, durchgestrichene Pfeil ist der Verstoß, den die Prüfkette abbricht: ein Modul, das ein anderes Modul importiert.</figcaption>
+  </figure>
+</div></div></section>
+
+<!-- 3 Ein Eingang -->
+<section><div class="chapter"><div class="num">04</div><div>
+  <h2>Ein Eingang, eine Rechnung, ein Ereignisprotokoll</h2>
+  <p>Der Kern kennt keine Kanäle. Alle Eingänge rufen <code>createOrder</code>; die Vorschau am Tablet und das Anlegen benutzen dieselbe Funktion <code>quoteOrder</code>, ein Gleichheitstest beweist, dass beide auf den Cent identisch rechnen (ADR 0040). Jede Veränderung landet als Ereignis in <code>order_events</code>, das nie geändert oder gelöscht wird und damit der GoBD-Prüfpfad ist.</p>
+  <figure>
+  <div class="frame">
+  <svg viewBox="0 0 1000 320" role="img" aria-label="Drei Kanäle rufen denselben Kern-Befehl createOrder. Er prüft Speisekarte, Liefergebiet und Öffnungszeit, rechnet Preise, schreibt Ereignisse, und Module reagieren auf das Ereignis order.created.">
+    <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g font-size="12" fill="currentColor">
+      <rect x="20" y="30" width="150" height="40" rx="6" fill="var(--c-mod)" stroke="var(--c-mod-line)"/><text x="95" y="55" text-anchor="middle">Telefon-KI</text>
+      <rect x="20" y="110" width="150" height="40" rx="6" fill="var(--c-app)" stroke="var(--c-app-line)"/><text x="95" y="135" text-anchor="middle">Tablet (von Hand)</text>
+      <rect x="20" y="190" width="150" height="40" rx="6" fill="var(--c-app)" stroke="var(--c-app-line)" stroke-dasharray="5 4"/><text x="95" y="215" text-anchor="middle">Website</text>
+      <path d="M170 50 L240 50 L240 130" fill="none" stroke="currentColor"/>
+      <path d="M170 210 L240 210 L240 130" fill="none" stroke="currentColor"/>
+      <line x1="170" y1="130" x2="300" y2="130" stroke="currentColor" marker-end="url(#ar3)"/>
+      <!-- core box -->
+      <rect x="300" y="30" width="340" height="200" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="470" y="54" text-anchor="middle" font-weight="600" font-size="14">createOrder(tx, input, clock)</text>
+      <g font-size="11" fill="currentColor">
+        <text x="320" y="82">1  Zod-Prüfung der Eingabe</text>
+        <text x="320" y="102">2  Artikel gegen die eine Speisekarte</text>
+        <text x="320" y="122">3  Liefergebiet (PostGIS) · Öffnungszeit · Mindestwert</text>
+        <text x="320" y="142">4  quoteOrder: Summen in ganzen Cent</text>
+        <text x="320" y="162">5  Preis und Artikeltext einfrieren (Beleg)</text>
+        <text x="320" y="182">6  Ereignis anfügen</text>
+        <text x="320" y="212" fill="var(--muted)">Ergebnis: Verdict angenommen / abgelehnt mit Grund, kein Werfen</text>
+      </g>
+      <!-- events -->
+      <rect x="690" y="90" width="150" height="80" rx="6" fill="var(--c-db)" stroke="var(--c-db-line)"/>
+      <text x="765" y="114" text-anchor="middle" font-weight="600">order_events</text>
+      <text x="765" y="134" text-anchor="middle" fill="var(--muted)" font-size="11">append-only</text>
+      <text x="765" y="152" text-anchor="middle" fill="var(--muted)" font-size="11">kein UPDATE / DELETE</text>
+      <line x1="640" y1="130" x2="690" y2="130" stroke="currentColor" marker-end="url(#ar3)"/>
+      <text x="665" y="119" text-anchor="middle" font-size="11" fill="var(--muted)">schreibt</text>
+      <!-- consumers -->
+      <rect x="880" y="40" width="110" height="36" rx="6" fill="var(--c-mod)" stroke="var(--c-mod-line)"/><text x="935" y="63" text-anchor="middle">Bon-Druck</text>
+      <rect x="880" y="112" width="110" height="36" rx="6" fill="var(--c-mod)" stroke="var(--c-mod-line)"/><text x="935" y="135" text-anchor="middle">Küche</text>
+      <rect x="880" y="184" width="110" height="36" rx="6" fill="var(--c-app)" stroke="var(--c-app-line)"/><text x="935" y="207" text-anchor="middle">Annahme-Liste</text>
+      <line x1="840" y1="130" x2="860" y2="130" stroke="currentColor"/>
+      <path d="M860 130 L860 58 L880 58" fill="none" stroke="currentColor" marker-end="url(#ar3)"/>
+      <line x1="860" y1="130" x2="880" y2="130" stroke="currentColor" marker-end="url(#ar3)"/>
+      <path d="M860 130 L860 202 L880 202" fill="none" stroke="currentColor" marker-end="url(#ar3)"/>
+      <text x="860" y="245" text-anchor="middle" font-size="11" fill="var(--muted)">Ereignis order.created</text>
+      <!-- preview -->
+      <rect x="300" y="256" width="340" height="36" rx="6" fill="none" stroke="var(--accent)" stroke-dasharray="5 4"/>
+      <text x="470" y="279" text-anchor="middle" font-size="11">Vorschau am Tablet: dieselbe quoteOrder, nur lesend</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Der Kern bekommt Transaktion und Uhr hereingereicht. Dadurch sind die Rechenteile reine Funktionen und ohne Datenbank testbar.</figcaption>
+  </figure>
+</div></div></section>
+
+<!-- 4 Zustandsmaschine -->
+<section><div class="chapter"><div class="num">05</div><div>
+  <h2>Die Bestellung als Zustandsmaschine</h2>
+  <p>Nur Vorwärts-Übergänge, der Server entscheidet jeden einzelnen. Storno ist ein eigener, protokollierter Pfad und kein Rückwärtsschritt. Umgesetzt als einfache Übergangstabelle im Code, ohne Bibliothek: Eine Tabelle ist lesbar, testbar und versteckt nichts.</p>
+  <figure>
+  <div class="frame">
+  <svg viewBox="0 0 1000 250" role="img" aria-label="Zustände der Bestellung von Eingegangen über In Küche, Fertig, Unterwegs, Geliefert bis Abgerechnet; Storno als eigener Pfad nach unten. Im Piloten aktiv sind Eingegangen, Geliefert/Übergeben, Beendet und Storniert.">
+    <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+    <marker id="ar4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker>
+    <marker id="ar4c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--crit)"/></marker></defs>
+    <g font-size="12" fill="currentColor">
+      <rect x="20" y="70" width="130" height="44" rx="22" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/><text x="85" y="97" text-anchor="middle" font-weight="600">Eingegangen</text>
+      <rect x="180" y="70" width="130" height="44" rx="22" fill="var(--panel)" stroke="currentColor" stroke-dasharray="5 4"/><text x="245" y="97" text-anchor="middle">In Küche</text>
+      <rect x="340" y="70" width="130" height="44" rx="22" fill="var(--panel)" stroke="currentColor" stroke-dasharray="5 4"/><text x="405" y="97" text-anchor="middle">Fertig</text>
+      <rect x="500" y="70" width="130" height="44" rx="22" fill="var(--panel)" stroke="currentColor" stroke-dasharray="5 4"/><text x="565" y="97" text-anchor="middle">Unterwegs</text>
+      <rect x="660" y="70" width="170" height="44" rx="22" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/><text x="745" y="97" text-anchor="middle" font-weight="600">Geliefert / Übergeben</text>
+      <rect x="860" y="70" width="130" height="44" rx="22" fill="var(--panel)" stroke="currentColor" stroke-dasharray="5 4"/><text x="925" y="97" text-anchor="middle">Abgerechnet</text>
+      <line x1="150" y1="92" x2="180" y2="92" stroke="currentColor" marker-end="url(#ar4)"/>
+      <line x1="310" y1="92" x2="340" y2="92" stroke="currentColor" marker-end="url(#ar4)"/>
+      <line x1="470" y1="92" x2="500" y2="92" stroke="currentColor" marker-end="url(#ar4)"/>
+      <line x1="630" y1="92" x2="660" y2="92" stroke="currentColor" marker-end="url(#ar4)"/>
+      <line x1="830" y1="92" x2="860" y2="92" stroke="currentColor" marker-end="url(#ar4)"/>
+      <!-- pilot shortcut -->
+      <path d="M85 70 C85 30 745 30 745 70" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ar4a)"/>
+      <text x="415" y="22" text-anchor="middle" font-size="11" fill="var(--accent-ink)">Pilot: direkter Übergang (Zwischenschritte kommen mit dem Küchendisplay)</text>
+      <!-- storno -->
+      <rect x="20" y="180" width="130" height="44" rx="22" fill="var(--panel)" stroke="var(--crit)" stroke-width="1.5"/><text x="85" y="207" text-anchor="middle" fill="var(--crit)" font-weight="600">Storniert</text>
+      <rect x="250" y="180" width="180" height="44" rx="22" fill="var(--panel)" stroke="currentColor"/><text x="340" y="207" text-anchor="middle">Beendet ohne Übergabe</text>
+      <line x1="85" y1="114" x2="85" y2="180" stroke="var(--crit)" stroke-width="1.5" marker-end="url(#ar4c)"/>
+      <text x="100" y="152" font-size="11" fill="var(--crit)">mit Grund, eigenes Ereignis</text>
+      <path d="M745 114 L745 150 L340 150 L340 180" fill="none" stroke="currentColor" marker-end="url(#ar4)"/>
+      <text x="545" y="143" text-anchor="middle" font-size="11" fill="var(--muted)">nie abgeholt</text>
+      <!-- legend -->
+      <line x1="520" y1="205" x2="560" y2="205" stroke="currentColor"/><text x="570" y="209" fill="var(--muted)" font-size="11">erlaubter Übergang, nur vorwärts</text>
+      <line x1="800" y1="205" x2="840" y2="205" stroke="currentColor" stroke-dasharray="5 4"/><text x="850" y="209" fill="var(--muted)" font-size="11">Zustand geplant</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Gleichzeitige Doppel-Tipps werden am Server über Idempotenz-Schlüssel abgefangen; ein Test beweist, dass nie eine zweite Bestellung entsteht.</figcaption>
+  </figure>
+</div></div></section>
+
+<!-- 5 Mandantentrennung -->
+<section><div class="chapter"><div class="num">06</div><div>
+  <h2>Mandantentrennung mit doppeltem Boden</h2>
+  <p>Jede Tabelle trägt <code>tenant_id</code>. Die Middleware bestimmt den Mandanten aus der Sitzung, und PostgreSQL erzwingt ihn ein zweites Mal per Row-Level-Security. Ein Programmierfehler in einer Abfrage kann deshalb keine fremden Daten liefern: Die Datenbank filtert sie weg, bevor der Code sie je sieht.</p>
+  <figure>
+  <div class="frame">
+  <svg viewBox="0 0 1000 270" role="img" aria-label="Weg einer Anfrage: Sitzung ergibt Tenant A, Middleware öffnet Transaktion mit SET LOCAL, RLS-Policy auf jeder Tabelle filtert Zeilen von Tenant B weg; sogar eine vergessene WHERE-Klausel liefert nur Zeilen von A.">
+    <defs><marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g font-size="12" fill="currentColor">
+      <rect x="20" y="40" width="160" height="60" rx="6" fill="var(--c-app)" stroke="var(--c-app-line)"/>
+      <text x="100" y="64" text-anchor="middle" font-weight="600">Anfrage vom Tablet</text>
+      <text x="100" y="84" text-anchor="middle" fill="var(--muted)" font-size="11">Cookie → Sitzung → Tenant A</text>
+      <line x1="180" y1="70" x2="240" y2="70" stroke="currentColor" marker-end="url(#ar5)"/>
+      <rect x="240" y="30" width="210" height="80" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="345" y="54" text-anchor="middle" font-weight="600">Boden 1 · Middleware</text>
+      <text x="345" y="74" text-anchor="middle" fill="var(--muted)" font-size="11">withTenant(A, tx => …)</text>
+      <text x="345" y="95" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11">SET LOCAL app.tenant_id = A</text>
+      <line x1="450" y1="70" x2="510" y2="70" stroke="currentColor" marker-end="url(#ar5)"/>
+      <text x="480" y="59" text-anchor="middle" font-size="11" fill="var(--muted)">Abfrage</text>
+      <rect x="510" y="30" width="230" height="80" rx="6" fill="var(--c-db)" stroke="var(--c-db-line)" stroke-width="1.5"/>
+      <text x="625" y="54" text-anchor="middle" font-weight="600">Boden 2 · PostgreSQL RLS</text>
+      <text x="625" y="74" text-anchor="middle" fill="var(--muted)" font-size="11">Policy auf jeder Tabelle:</text>
+      <text x="625" y="95" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11">tenant_id = current_setting(…)</text>
+      <line x1="740" y1="70" x2="800" y2="70" stroke="currentColor" marker-end="url(#ar5)"/>
+      <!-- table -->
+      <rect x="800" y="20" width="180" height="120" rx="6" fill="var(--panel)" stroke="currentColor"/>
+      <text x="890" y="40" text-anchor="middle" font-weight="600">orders</text>
+      <line x1="800" y1="48" x2="980" y2="48" stroke="currentColor"/>
+      <g font-family="IBM Plex Mono, monospace" font-size="11">
+        <text x="815" y="68">A · #1042 · 23,50 €</text>
+        <text x="815" y="88">A · #1043 · 11,00 €</text>
+        <text x="815" y="110" fill="var(--muted)" text-decoration="line-through">B · #0007 · 18,90 €</text>
+        <text x="815" y="130" fill="var(--muted)" text-decoration="line-through">B · #0008 · 32,40 €</text>
+      </g>
+      <!-- left: proof -->
+      <text x="100" y="170" text-anchor="middle" font-weight="600">Belegt durch</text>
+      <text x="100" y="190" text-anchor="middle" fill="var(--muted)" font-size="11">Zwei-Tenant-Test je</text>
+      <text x="100" y="208" text-anchor="middle" fill="var(--muted)" font-size="11">Tabelle, Route, Befehl</text>
+      <!-- bottom: failure case -->
+      <rect x="240" y="150" width="740" height="90" rx="6" fill="none" stroke="var(--warn)" stroke-dasharray="5 4"/>
+      <text x="610" y="176" text-anchor="middle" font-weight="600" fill="var(--warn)">Fehlerfall: ein Entwickler vergisst das WHERE tenant_id</text>
+      <text x="610" y="198" text-anchor="middle" fill="var(--muted)" font-size="11">Boden 1 hält nicht, Boden 2 filtert trotzdem: das Ergebnis enthält nur Zeilen von A.</text>
+      <text x="610" y="220" text-anchor="middle" fill="var(--muted)" font-size="11">Voraussetzung: Laufzeitrolle fluvo_app ohne Eigentümerrechte, sonst greift RLS nicht. Die Tests laufen genau so.</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Durchgestrichen: Zeilen des anderen Restaurants, die die Datenbank gar nicht erst zurückgibt. Ein Katalog-Test prüft jede Tabelle auf aktive RLS; ein Hook blockiert Migrationen ohne <code>tenant_id</code>.</figcaption>
+  </figure>
+</div></div></section>
+
+<!-- 6 Gehirn vs Hände -->
+<section><div class="chapter"><div class="num">07</div><div>
+  <h2>Gehirn und Hände: wo die KI aufhört</h2>
+  <p>Das Sprachmodell versteht und formuliert. Alles, was Geld oder Status berührt, ist deterministischer Code und liegt hinter der API. Die KI holt sich Preise, Verfügbarkeit und Liefergebiet per Function Call, statt sie zu raten, und darf nichts zusagen, was Geld kostet.</p>
+  <figure>
+  <div class="frame">
+  <svg viewBox="0 0 1000 270" role="img" aria-label="Links das LLM mit Sprachverstehen und Gesprächsführung, rechts der deterministische Server mit Preisen, Summen, Liefergebiet, Status und Abrechnung. Function Calls kreuzen die Grenze, Beträge kommen nur vom Server zurück.">
+    <defs><marker id="ar6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+    <marker id="ar6a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+    <g font-size="12" fill="currentColor">
+      <rect x="20" y="20" width="420" height="230" rx="8" fill="var(--c-mod)" stroke="var(--c-mod-line)"/>
+      <text x="230" y="46" text-anchor="middle" font-weight="600" font-size="14">Gehirn · LLM (bei Retell)</text>
+      <text x="40" y="78">Sprache verstehen: „zwei große Margherita, ohne Oliven“</text>
+      <text x="40" y="100">Gespräch führen, nachfragen, zusammenfassen</text>
+      <text x="40" y="122">Urteil: eskalieren, wenn unklar oder verärgert</text>
+      <text x="40" y="144">Pflicht-Ansage als KI (fest konfiguriert, nicht im Prompt)</text>
+      <text x="40" y="184" fill="var(--crit)">darf nicht: Preise aus dem Kopf, Rabatt, Storno,</text>
+      <text x="40" y="202" fill="var(--crit)">Summe rechnen, Bestellung ohne Bestätigung</text>
+      <text x="40" y="234" fill="var(--muted)" font-size="11">Ausgabe gilt als nicht vertrauenswürdig und wird mit Zod geprüft</text>
+      <rect x="560" y="20" width="420" height="230" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="770" y="46" text-anchor="middle" font-weight="600" font-size="14">Hände · deterministischer Code (fluvo)</text>
+      <g font-family="IBM Plex Mono, monospace" font-size="11">
+        <text x="580" y="78">check_menu_item</text>
+        <text x="580" y="100">validate_address</text>
+        <text x="580" y="122">get_customer_by_phone</text>
+        <text x="580" y="144">create_order</text>
+        <text x="580" y="166">escalate_to_human</text>
+      </g>
+      <g font-size="11" fill="var(--muted)">
+        <text x="740" y="78">→ Preis, Größe, verfügbar?</text>
+        <text x="740" y="100">→ im Liefergebiet? Gebühr?</text>
+        <text x="740" y="122">→ Stammkunde</text>
+        <text x="740" y="144">→ createOrder, Summe in Cent</text>
+        <text x="740" y="166">→ Weiterleitung an Mensch</text>
+      </g>
+      <text x="580" y="204" fill="var(--muted)">Status, Abrechnung, Minuten-Metering</text>
+      <text x="580" y="234" fill="var(--muted)" font-size="11">Geld als Ganzzahl in Cent, Uhr hereingereicht, reine Funktionen</text>
+      <line x1="440" y1="100" x2="560" y2="100" stroke="currentColor" marker-end="url(#ar6)"/>
+      <text x="500" y="89" text-anchor="middle" font-size="11" fill="var(--muted)">Function Call (JSON)</text>
+      <line x1="560" y1="150" x2="440" y2="150" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ar6a)"/>
+      <text x="500" y="170" text-anchor="middle" font-size="11" fill="var(--accent-ink)">Fakten und Beträge</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Begründung: Sprachmodelle sind weder reproduzierbar noch auditierbar. Alles, was ein Prüfer oder ein Kunde nachrechnen können muss, läuft als getesteter Code.</figcaption>
+  </figure>
+</div></div></section>
+
+<!-- 7 Stack -->
+<section><div class="chapter"><div class="num">08</div><div>
+  <h2>Technologie-Stack und warum</h2>
+  <p>Leitfrage bei jeder Wahl: Kann das eine Werkzeug, das wir ohnehin haben, die Aufgabe schon lösen? Deshalb trägt PostgreSQL gleich drei Rollen, und deshalb gibt es genau eine Sprache.</p>
+  <div class="tablewrap"><table>
+    <tr><th>Schicht</th><th>Wahl</th><th>Begründung</th><th>Verworfen</th></tr>
+    <tr><td>Sprache</td><td>TypeScript überall, pnpm-Monorepo</td><td>Backend, PWA und Website teilen Typen und Validierungsschemas. Ein Typsystem von der Datenbank bis ins Formular. <code>strict</code>, kein <code>any</code>, kein Cast ohne Begründung.</td><td>Python/FastAPI: nur für einen späteren eigenen Voice-Stack sinnvoll, der ohnehin ein separater Dienst wäre</td></tr>
+    <tr><td>Validierung</td><td>Zod</td><td>Eine Definition je Datenform in <code>packages/schemas</code>, Typ per <code>z.infer</code>. Geprüft an jeder Grenze: HTTP, Webhook, KI-Argumente, Umgebungsvariablen beim Start.</td><td>Handgeschriebene Doppel-Typen: driften auseinander</td></tr>
+    <tr><td>Backend</td><td>Node.js + Fastify, dauerhaft laufend</td><td>WebSockets, Voice-Webhooks und Drucker-Polling brauchen einen langlebigen Prozess mit offenen Verbindungen.</td><td>Serverless: Kaltstarts, keine Dauerverbindung</td></tr>
+    <tr><td>Datenbank</td><td>PostgreSQL 17 + PostGIS, Drizzle ORM</td><td>Row-Level-Security für Mandanten, räumliche Abfragen fürs Liefergebiet, Jobs über pg-boss. Eine Datenbank statt drei Systeme. Drizzle bleibt nah an SQL, kein Magic.</td><td>Redis, Kafka: zweites und drittes System ohne Not. Supabase: Logik verstreut, US-Anbieter</td></tr>
+    <tr><td>Zustände</td><td>Übergangstabelle im Code</td><td>Lesbar, testbar, der Server entscheidet jeden Übergang.</td><td>State-Machine-Bibliothek: versteckt mehr, als sie löst</td></tr>
+    <tr><td>Audit</td><td><code>order_events</code> append-only, Outbox</td><td>GoBD verlangt Unveränderlichkeit. Rechte der Laufzeitrolle verbieten UPDATE/DELETE; ein Test beweist es.</td><td>Änderbare Statusspalte als einzige Wahrheit</td></tr>
+    <tr><td>Oberflächen</td><td>React + Vite als PWA</td><td>Offline-fähig über Service Worker und IndexedDB, kein App-Store: Fahrer nutzen ihr Privathandy (BYOD). Barrierefrei WCAG 2.2 AA, geprüft mit axe.</td><td>Native Apps: zwei Codebasen, Store-Freigaben</td></tr>
+    <tr><td>Website</td><td>Astro, server-gerendert; Caddy mit On-Demand-TLS</td><td>Ein Template, gefüllt aus Tenant-Konfiguration und Speisekarte; Kundendomains bekommen automatisch Zertifikate.</td><td>Next.js: zu viel Laufzeit für statische Inhalte</td></tr>
+    <tr><td>Voice</td><td>Retell hinter <code>VoiceProvider</code>-Adapter</td><td>Kaufen statt bauen im MVP. Der Adapter macht den Anbieter austauschbar, Aufzeichnung ist abgeschaltet.</td><td>Eigener STT/LLM/TTS-Stack: erst bei Volumen</td></tr>
+    <tr><td>Druck</td><td>Star CloudPRNT</td><td>Der Drucker pollt den Server. Keine Software im Laden, kein Port nach innen.</td><td>Druck über Android-Handgerät (ADR 0039)</td></tr>
+    <tr><td>Kasse</td><td>fiskaly Cloud-TSE hinter <code>FiscalProvider</code></td><td>KassenSichV verlangt eine TSE; DSFinV-K-Export ist Teil des Datenmodells, nicht ein Nachbau.</td><td>Hardware-TSE: Logistik je Restaurant</td></tr>
+    <tr><td>Zahlung</td><td>Mollie oder Stripe Checkout (gehostet)</td><td>Keine Kartendaten im eigenen System (PCI SAQ A).</td><td>Eigene Zahlseite</td></tr>
+    <tr><td>Hosting</td><td>Hetzner (Deutschland), Docker</td><td>EU-Datenhaltung, fluvo ist Auftragsverarbeiter der Restaurants.</td><td>US-Hyperscaler</td></tr>
+  </table></div>
+</div></div></section>
+
+<!-- 8 Compliance -->
+<section><div class="chapter"><div class="num">09</div><div>
+  <h2>Compliance als Bauvorgabe, nicht als Nachrüstung</h2>
+  <p>In Deutschland sind TSE, GoBD und DSGVO Marktzugang. Nachträglich einbauen hieße, das Datenmodell neu zu bauen. Darum stehen die Regeln seit dem ersten Commit und werden von Hooks und Tests durchgesetzt.</p>
+  <figure>
+  <div class="frame">
+  <svg viewBox="0 0 1000 250" role="img" aria-label="Drei Datenklassen: DSGVO-löschbare Personendaten, GoBD-pflichtige Belegdaten für zehn Jahre und betriebliche Stammdaten. Die Löschung entfernt die Personenzeile hart, der Beleg bleibt.">
+    <defs><marker id="ar8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g font-size="12" fill="currentColor">
+      <rect x="20" y="30" width="290" height="160" rx="8" fill="var(--panel)" stroke="var(--crit)" stroke-width="1.5"/>
+      <text x="165" y="56" text-anchor="middle" font-weight="600">(a) DSGVO-löschbar</text>
+      <g font-size="11" fill="var(--muted)">
+        <text x="40" y="84">order_customer_details</text>
+        <text x="40" y="104">Name, Rufnummer, Adresse, Notiz</text>
+        <text x="40" y="124">Kundenstamm</text>
+      </g>
+      <text x="40" y="168" font-size="11" fill="var(--crit)">Löschung: ganze Zeile hart weg</text>
+      <rect x="355" y="30" width="290" height="160" rx="8" fill="var(--c-db)" stroke="var(--c-db-line)" stroke-width="1.5"/>
+      <text x="500" y="56" text-anchor="middle" font-weight="600">(b) GoBD-pflichtig, 10 Jahre</text>
+      <g font-size="11" fill="var(--muted)">
+        <text x="375" y="84">orders, order_items (eingefroren)</text>
+        <text x="375" y="104">order_events, Kassendaten</text>
+        <text x="375" y="124">kein Personenbezug</text>
+      </g>
+      <text x="375" y="168" font-size="11">bleibt als Beleg erhalten</text>
+      <rect x="690" y="30" width="290" height="160" rx="8" fill="var(--panel)" stroke="currentColor"/>
+      <text x="835" y="56" text-anchor="middle" font-weight="600">(c) Betriebliche Stammdaten</text>
+      <g font-size="11" fill="var(--muted)">
+        <text x="710" y="84">Speisekarte, Zonen, Öffnungszeiten</text>
+        <text x="710" y="104">Geräte, Tenant-Einstellungen</text>
+      </g>
+      <text x="710" y="168" font-size="11">weder Kundenlöschung noch 10-Jahres-Frist</text>
+      <line x1="310" y1="110" x2="355" y2="110" stroke="currentColor" marker-end="url(#ar8)" marker-start="url(#ar8)"/>
+      <text x="332" y="99" text-anchor="middle" font-size="10" fill="var(--muted)">order_id</text>
+      <text x="500" y="228" text-anchor="middle" fill="var(--muted)" font-size="11">Jedes Feld trägt seine Klasse im Datenwörterbuch (ADR 0016). Löschjobs sind tabellen-scharf, nie „alles von Klasse a“.</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Die Trennung in zwei Tabellen ist der Mechanismus, der Löschpflicht und Aufbewahrungspflicht gleichzeitig erfüllbar macht.</figcaption>
+  </figure>
+  <div class="rules">
+    <div><i>R8</i><div><b>Keine Personendaten in Logs, Fehlern, URLs</b><small>Logger lässt nur Methode, Routen-Muster, Status und IDs durch; selbst die IP wird nicht geloggt (EuGH Breyer). Tests belegen das je Route.</small></div></div>
+    <div><i>§201</i><div><b>Kein Audio, kein Volltranskript</b><small>Aufzeichnung beim Voice-Anbieter abgeschaltet; gespeichert wird nur strukturierter Text.</small></div></div>
+    <div><i>AI Act</i><div><b>KI-Offenlegung technisch erzwungen</b><small>Erster Satz des Gesprächs ist fest konfiguriert, nicht Teil des freien Prompts.</small></div></div>
+    <div><i>ADR 38</i><div><b>Suchbegriffe mit Personenbezug nur im POST-Body</b><small>Nie in der URL, damit sie in keinem Access-Log und keinem Browserverlauf landen.</small></div></div>
+    <div><i>WCAG</i><div><b>Barrierefreiheit 2.2 AA</b><small>axe-Prüfung in hellem und dunklem Thema, Tastaturbedienung, 320 px ohne seitliches Scrollen.</small></div></div>
+    <div><i>Sec</i><div><b>Tablet + PIN, CSRF, CSP, HTTPS</b><small>PIN-Login nur mit registriertem Gerät, Rate-Limit und Sperre; strenge Content-Security-Policy; Cookie same-origin.</small></div></div>
+  </div>
+</div></div></section>
+
+<!-- 10 Stand -->
+<section><div class="chapter"><div class="num">10</div><div>
+  <h2>Umsetzungsstand</h2>
+  <p>Gezählt am 27.10.2026: 546 TypeScript-Dateien, davon 290 Testdateien; 18 Migrationen; 153 Commits. Der Pilot startet bewusst ohne Kassieren und ohne Fahrer-App, beides kommt nach dem ersten Durchstich.</p>
+  <div class="status">
+    <div class="row"><span class="lbl">Monorepo, Werkzeuge, CI</span><div class="bar"><b style="width:100%"></b></div><small>fertig</small></div>
+    <div class="row"><span class="lbl">Kern: Speisekarte, Preise, createOrder, Zustände, Event-Log, RLS</span><div class="bar"><b style="width:85%"></b></div><small>Zwischenzustände für Küche fehlen</small></div>
+    <div class="row"><span class="lbl">Server: Anmeldung, HTTPS, CSP, Logger, Drosseln</span><div class="bar"><b style="width:90%"></b></div><small>Härtung vors Internet offen</small></div>
+    <div class="row"><span class="lbl">Annahme-App: Übersicht, Quittieren, Heute, Suche</span><div class="bar"><b style="width:70%"></b></div><small>„Bestellen von Hand“ ist das nächste Paket</small></div>
+    <div class="row"><span class="lbl">Bon-Druck (CloudPRNT)</span><div class="bar planned"><b style="width:15%"></b></div><small>Weg entschieden, Gerät bestellt</small></div>
+    <div class="row"><span class="lbl">Telefon-KI (Retell-Adapter)</span><div class="bar planned"><b style="width:10%"></b></div><small>wartet auf Risikotest Rufumleitung</small></div>
+    <div class="row"><span class="lbl">TSE, Löschfristen, Website, Fahrer-App, Küchendisplay</span><div class="bar planned"><b style="width:4%"></b></div><small>Datenmodell vorbereitet, Code offen</small></div>
+  </div>
+  <div class="note">Die Balken sind eine Einschätzung des Fortschritts je Baustein, keine gemessene Größe. Gemessen sind die Testzahlen und die Dateizahlen oben.</div>
+  <h3>Was die Tests heute beweisen</h3>
+  <div class="why">
+    <div><b>Mandantentrennung</b><span>Zwei-Restaurant-Test je Tabelle, Route und Befehl; Katalog-Test auf aktive RLS je Tabelle; Rechte-Matrix der Laufzeitrolle.</span></div>
+    <div><b>Unveränderlichkeit</b><span>Ändern oder Löschen im Ereignis-Log scheitert an den Datenbankrechten.</span></div>
+    <div><b>Vorschau = Anlegen</b><span>Gleichheitstest über Summen, Steuern, Zeilen und Extras; die Vorschau schreibt nachweislich nichts.</span></div>
+    <div><b>Keine Personendaten nach außen</b><span>Server-Protokoll ohne Suchbegriff und Rufnummer; Mitschnitt aller Browser-Anfragen zeigt den Suchbegriff in keiner URL.</span></div>
+    <div><b>Idempotenz und Wettläufe</b><span>Gleichzeitige Wiederholungen erzeugen nie eine zweite Bestellung oder ein zweites Quittieren.</span></div>
+    <div><b>Oberfläche im echten Browser</b><span>Playwright-Tests über Anmeldung, Übersicht und Heute; axe ohne Verstoß in beiden Themen; 320 px ohne seitliches Scrollen.</span></div>
+  </div>
+</div></div></section>
+
+<footer>Quellen im Repo: <span class="mono">docs/briefing.md</span> §4–§6 (Stack, Architektur, Compliance), <span class="mono">docs/decisions/</span> ADR 0001, 0014, 0016, 0017, 0018, 0020, 0028, 0035, 0038, 0039, 0040, <span class="mono">docs/code-uebersicht.md</span>, <span class="mono">docs/roadmap.md</span>. Geschäftszahlen und der Name des Pilot-Restaurants sind bewusst nicht enthalten.</footer>
+</div>
