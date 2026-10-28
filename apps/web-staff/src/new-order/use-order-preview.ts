@@ -36,9 +36,56 @@ interface Answered {
   readonly answer: Answer;
 }
 
-// Je Änderung des Zettel-Inhalts ein neues Objekt; gleicher Inhalt → dasselbe Objekt.
+// Je Änderung des Zettel-Inhalts ein neues Objekt; gleicher Inhalt → dasselbe Objekt. `key`: der Inhalt
+// als Text, für den Zwischenspeicher.
 interface Version {
   readonly body: OrderQuoteDraft | null;
+  readonly key: string;
+}
+
+// Letzte angenommene Vorschau je Eingabe (höchstens so viele wie offene Eingaben): schaltet man zurück
+// und der Zettel ist unverändert, steht die Summe sofort da, ohne neue Anfrage. Nur die letzte Antwort je
+// Eingabe — ändert man den Zettel hin und zurück, fragt die Seite wie bisher neu. Höchstens
+// `PREVIEW_MEMO_MAX_AGE_MS` alt nach der hereingereichten Uhr: danach können Karte oder Liefergebühr
+// anders sein, und die Seite fragt neu. Lädt die Karte neu, leert die Seite den Speicher (`clear`).
+export interface PreviewMemo {
+  readonly entries: Map<
+    string,
+    { readonly key: string; readonly preview: OrderPreviewResponse; readonly at: number }
+  >;
+  readonly now: () => number;
+}
+
+const PREVIEW_MEMO_SIZE = 3;
+export const PREVIEW_MEMO_MAX_AGE_MS = 60_000;
+
+export function createPreviewMemo(now: () => number): PreviewMemo {
+  return { entries: new Map(), now };
+}
+
+function remember(memo: PreviewMemo, draftId: string, key: string, preview: OrderPreviewResponse) {
+  const { entries } = memo;
+  entries.delete(draftId);
+  entries.set(draftId, { key, preview, at: memo.now() });
+  for (const oldest of entries.keys()) {
+    if (entries.size <= PREVIEW_MEMO_SIZE) break;
+    entries.delete(oldest);
+  }
+}
+
+function recalled(
+  memo: PreviewMemo | undefined,
+  draftId: string,
+  version: Version,
+): Answered | null {
+  if (memo === undefined || version.body === null) return null;
+  const hit = memo.entries.get(draftId);
+  if (hit === undefined || hit.key !== version.key) return null;
+  if (memo.now() - hit.at > PREVIEW_MEMO_MAX_AGE_MS) {
+    memo.entries.delete(draftId);
+    return null;
+  }
+  return { version, answer: { kind: 'ready', preview: hit.preview } };
 }
 
 export interface OrderPreview {
@@ -54,14 +101,22 @@ export function useOrderPreview(
   draft: OrderDraft,
   onSessionExpired: () => void,
   delayMs: number = DEFAULT_PREVIEW_DELAY_MS,
+  memo?: PreviewMemo,
 ): OrderPreview {
   const version = useQuoteVersion(draft);
-  const [answered, setAnswered] = useState<Answered | null>(null);
+  const [answered, setAnswered] = useState<Answered | null>(() =>
+    recalled(memo, draft.id, version),
+  );
   // Die Antwort zum aktuellen Entwurf, damit ein neuer Lauf (nach der Bremse) nicht doppelt fragt.
-  const answeredRef = useRef<Answered | null>(null);
+  const answeredRef = useRef<Answered | null>(answered);
+  const draftIdRef = useRef(draft.id);
+  const memoRef = useRef(memo);
   const keepAnswer = useCallback((next: Answered | null) => {
     answeredRef.current = next;
     setAnswered(next);
+    if (next?.answer.kind === 'ready' && memoRef.current !== undefined) {
+      remember(memoRef.current, draftIdRef.current, next.version.key, next.answer.preview);
+    }
   }, []);
 
   const onExpiredRef = useRef(onSessionExpired);
@@ -116,7 +171,8 @@ export function useOrderPreview(
         let answer: Answer;
         try {
           const result = await api.previewOrder(body);
-          // Die Bremse gilt für das Gerät, nicht für den Entwurf: auch eine überholte Antwort setzt sie.
+          // Die Sperrfrist fürs Gerät hält das API-Objekt (über alle Eingaben, auch nach dem Umschalten);
+          // hier nur Hinweis und Neuversuch dieser Eingabe — auch eine überholte Antwort setzt sie.
           if (result.status === 'rate_limited') {
             startLimit(result.retryAfterSeconds);
             return;
@@ -167,7 +223,7 @@ function useQuoteVersion(draft: OrderDraft): Version {
   const key = body === null ? '' : JSON.stringify(body);
   // `body` gehört zu `key`: gleicher Schlüssel, gleicher Inhalt.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => ({ body }), [key]);
+  return useMemo(() => ({ body, key }), [key]);
 }
 
 function stateOf(

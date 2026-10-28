@@ -2,11 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { OrderType } from '@fluvo/schemas';
 import {
   activeDraft,
+  canOpenDraft,
   closeDraft,
   emptyDrafts,
   hasContent,
+  isEmptyDraft,
   observeBusinessDay,
   openDraft,
+  selectDraft,
   setOrderType,
   updateDraft,
   type DraftsState,
@@ -25,26 +28,38 @@ import { setSubmissionSignal, type SubmissionSignal } from './submission-signal'
 // Ergebnis. `beginSend` meldet ebenso synchron, ob das Senden beginnen darf; erst dann geht die Anfrage
 // hinaus. Die ID eines Entwurfs entsteht nur hier, immer vor dem Zustandswechsel.
 //
-// Der Speicher hat immer einen offenen Entwurf (`active`). Genau hier sitzt die eine Warnung beim
-// Verlassen der Seite: solange eine Eingabe Inhalt hat, gesendet wird oder gesperrt ist.
+// Der Speicher hat immer einen offenen Entwurf (`active`), daneben bis zu `MAX_DRAFTS` - 1 weitere.
+// Genau hier sitzt die eine Warnung beim Verlassen der Seite: solange irgendeine Eingabe Inhalt hat,
+// gesendet wird oder gesperrt ist — auch eine, die gerade nicht angezeigt wird.
 
-// Ausgang eines Kopfknopfs: Bestellart gewechselt, angelegte Eingabe durch eine neue ersetzt, oder nichts
-// geändert, weil die offene Eingabe abgeschickt und gesperrt ist.
-type StartResult = 'changed' | 'replaced' | 'locked';
+// Ausgang eines Kopfknopfs: eine leere Eingabe weiterverwendet, eine neue geöffnet, oder nichts
+// geändert, weil schon `MAX_DRAFTS` Eingaben offen sind.
+export type StartResult = 'reused' | 'opened' | 'full';
+
+// Ausgang von „+ Neue Bestellung“: neu geöffnet, eine leere weiterverwendet oder kein Platz.
+export type OpenResult = 'opened' | 'reused' | 'full';
 
 export interface DraftsStore {
   readonly state: DraftsState;
   // Der offene Entwurf, den „Neue Bestellung“ zeigt.
   readonly active: OrderDraft;
+  // Kopfknopf der Übersicht: immer eine neue Eingabe, außer es gibt eine leere — die wird genutzt.
   readonly startNewOrder: (orderType: OrderType) => StartResult;
+  // „+ Neue Bestellung“ im Kopf von „Neue Bestellung“; ohne Bestellart Lieferung, wie im Prototyp.
+  readonly openNew: (orderType?: OrderType) => OpenResult;
+  // Umschalten zwischen den offenen Eingaben.
+  readonly select: (id: string) => void;
   // Eingabe auf der Seite: gilt nur, wenn der Entwurf noch `expected` ist; `true`, wenn sie gegriffen hat.
   readonly replace: (expected: OrderDraft, next: OrderDraft) => boolean;
   // Ergebnis einer Anfrage: auf den aktuellen Stand dieses Entwurfs angewandt.
   readonly update: (id: string, change: (draft: OrderDraft) => OrderDraft) => void;
   // Senden beginnen: `true` nur, wenn der Entwurf noch `expected` war und jetzt `sending` ist.
   readonly beginSend: (id: string, expected: OrderDraft, sending: OrderDraft) => boolean;
-  // Bestätigt oder verworfen: der Entwurf verschwindet; war er offen, steht ein frischer leerer bereit.
-  readonly close: (id: string, nextOrderType?: OrderType) => void;
+  // Bestätigt oder verworfen: der Entwurf verschwindet; war er offen, rückt eine andere Eingabe nach,
+  // sonst steht ein frischer leerer bereit.
+  readonly close: (id: string) => void;
+  // „Neue Bestellung“ nach der Bestätigung: an die Stelle der erledigten tritt eine frische Eingabe.
+  readonly replaceWithNew: (id: string, orderType: OrderType) => void;
   readonly observeBusinessDay: (day: string) => void;
   // Gerät neu eingerichtet: alles verwerfen, ein frischer leerer Entwurf steht bereit.
   readonly clear: () => void;
@@ -93,23 +108,36 @@ export function useDraftsStore(createDraftId: () => string): DraftsStore {
     setSubmissionSignal(signalOf(stateRef.current));
   }, []);
 
-  const startNewOrder = useCallback(
-    (orderType: OrderType): StartResult => {
-      const current = activeDraft(stateRef.current);
-      // Der Speicher hat immer einen offenen Entwurf (siehe unten); fehlt er, ist das ein Programmfehler.
-      if (current === null) throw new Error('drafts store without an open draft');
-      const { kind } = current.submission;
-      if (kind === 'created') {
-        const id = createDraftId();
-        commit((now) => withOpenDraft(closeDraft(now, current.id), id, orderType));
-        return 'replaced';
+  // Eine leere Eingabe (bevorzugt die offene) wird weiterverwendet, statt Platz zu belegen; sonst eine
+  // neue, solange Platz ist.
+  const openNew = useCallback(
+    (orderType: OrderType = DEFAULT_ORDER_TYPE): OpenResult => {
+      const now = stateRef.current;
+      const current = activeDraft(now);
+      const empty =
+        current !== null && isEmptyDraft(current)
+          ? current
+          : now.drafts.find((draft) => isEmptyDraft(draft));
+      if (empty !== undefined) {
+        commit((state) =>
+          updateDraft(selectDraft(state, empty.id), empty.id, (draft) =>
+            setOrderType(draft, orderType),
+          ),
+        );
+        return 'reused';
       }
-      if (kind !== 'editing') return 'locked';
-      commit((now) => updateDraft(now, current.id, (draft) => setOrderType(draft, orderType)));
-      return 'changed';
+      if (!canOpenDraft(now)) return 'full';
+      const id = createDraftId();
+      commit((state) => openDraft(state, id, orderType));
+      return 'opened';
     },
     [commit, createDraftId],
   );
+  const startNewOrder = useCallback(
+    (orderType: OrderType): StartResult => openNew(orderType),
+    [openNew],
+  );
+  const select = useCallback((id: string) => void commit((now) => selectDraft(now, id)), [commit]);
   const replace = useCallback(
     (expected: OrderDraft, next: OrderDraft): boolean =>
       commit((now) =>
@@ -130,9 +158,19 @@ export function useDraftsStore(createDraftId: () => string): DraftsStore {
     [commit],
   );
   const close = useCallback(
-    (id: string, nextOrderType: OrderType = DEFAULT_ORDER_TYPE) => {
+    (id: string) => {
       const nextId = createDraftId();
-      commit((now) => withOpenDraft(closeDraft(now, id), nextId, nextOrderType));
+      commit((now) => withOpenDraft(closeDraft(now, id), nextId, DEFAULT_ORDER_TYPE));
+    },
+    [commit, createDraftId],
+  );
+  const replaceWithNew = useCallback(
+    (id: string, orderType: OrderType) => {
+      const nextId = createDraftId();
+      commit((now) => {
+        if (!now.drafts.some((draft) => draft.id === id)) return now;
+        return openDraft(closeDraft(now, id), nextId, orderType);
+      });
     },
     [commit, createDraftId],
   );
@@ -173,10 +211,13 @@ export function useDraftsStore(createDraftId: () => string): DraftsStore {
       state,
       active,
       startNewOrder,
+      openNew,
+      select,
       replace,
       update,
       beginSend,
       close,
+      replaceWithNew,
       observeBusinessDay: observe,
       clear,
       clearedWhilePending,
@@ -184,10 +225,13 @@ export function useDraftsStore(createDraftId: () => string): DraftsStore {
   }, [
     state,
     startNewOrder,
+    openNew,
+    select,
     replace,
     update,
     beginSend,
     close,
+    replaceWithNew,
     observe,
     clear,
     clearedWhilePending,

@@ -36,10 +36,13 @@ import {
   type CustomerFieldErrors,
 } from './CustomerFields';
 import { OrderConfirmation } from './OrderConfirmation';
+import { articleCount, draftLabel } from './draft-label';
 import {
   addItem,
   changeQuantity,
+  hasContent,
   isLocked,
+  isUnclearLock,
   setCustomerField,
   setOrderType,
   setStep,
@@ -60,7 +63,12 @@ import {
   type SumSaid,
   type TicketLine,
 } from './OrderTicket';
-import { useOrderPreview, type OrderPreviewState } from './use-order-preview';
+import {
+  createPreviewMemo,
+  useOrderPreview,
+  type OrderPreviewState,
+  type PreviewMemo,
+} from './use-order-preview';
 
 // Seite „Neue Bestellung“, Schritt „Artikel“ (Prototyp annahme-bestellung): links Bestellart und Karte,
 // rechts der Bestellzettel. Der Entwurf gehört dem Aufrufer (`draft`/`onDraftChange`), damit er einen
@@ -180,10 +188,25 @@ const LOCK_TEXT: Readonly<Record<LockReason, { readonly title: string; readonly 
       detail:
         'Die Anmeldung war abgelaufen; die Bestellung ist nicht beim Server angekommen. „Erneut versuchen“ schickt sie mit denselben Angaben.',
     },
+    rejected: {
+      title: 'Nicht angelegt',
+      detail:
+        'Der Server hat die Bestellung abgelehnt; sie ist nicht angelegt. Eine Bestellung vom Vortag wird nicht mehr gesendet — bei Bedarf neu aufnehmen.',
+    },
   };
 
-// Rückfrage vor dem Verwerfen. Nach 401 beim ersten Senden ist sicher nichts angelegt; sonst ist offen,
-// ob die Bestellung entstand.
+// Rückfrage vor dem Verwerfen einer änderbaren Eingabe (Prototyp `confirmSheet`): nichts ist abgeschickt,
+// nur der Zettel geht verloren.
+function editingDiscardText(count: number): string {
+  const lost =
+    count === 0
+      ? 'Die Angaben gehen verloren.'
+      : `${count} Artikel auf dem Zettel ${count === 1 ? 'geht' : 'gehen'} verloren.`;
+  return `${lost} Es wird nichts angelegt und nichts gedruckt.`;
+}
+
+// Rückfrage vor dem Verwerfen einer gesperrten Eingabe. Nach 401 beim ersten Senden ist sicher nichts
+// angelegt; sonst ist offen, ob die Bestellung entstand.
 const DISCARD_TEXT: Readonly<Record<LockReason, string>> = {
   unclear:
     'Erst in der Übersicht nachsehen, ob die Bestellung schon da ist. Sonst auf Papier aufnehmen.',
@@ -191,6 +214,7 @@ const DISCARD_TEXT: Readonly<Record<LockReason, string>> = {
     'Erst in der Übersicht nachsehen, ob die Bestellung schon da ist. Sonst auf Papier aufnehmen.',
   session_expired:
     'Sicher nicht angelegt. Die Angaben gehen verloren; bei Bedarf auf Papier aufnehmen.',
+  rejected: 'Sicher nicht angelegt. Die Angaben gehen verloren; bei Bedarf auf Papier aufnehmen.',
 };
 
 // Gesperrt und vom Vortag: nicht mehr senden — eine Bestellung von gestern gehört nicht in den neuen Tag.
@@ -198,6 +222,10 @@ const DISCARD_TEXT: Readonly<Record<LockReason, string>> = {
 // keine Ansicht der Annahme — der Text sagt deshalb, was dann zu tun ist.
 const CARRIED_DETAIL =
   'Nicht mehr senden. Offene Bestellungen vom Vortag stehen in der Übersicht mit „Vortag“ — steht sie dort, ist sie angelegt. Steht sie nicht da, kann sie schon erledigt oder nie angelegt sein: erst beim Inhaber nachfragen, nur wenn sie fehlt, neu aufnehmen.';
+
+// Vom Vortag und sicher nicht angelegt (abgelehnt oder nach abgelaufener Anmeldung): nicht mehr senden.
+const CARRIED_NOT_CREATED_DETAIL =
+  'Sie ist nicht angelegt. Eine Bestellung vom Vortag wird nicht mehr gesendet — bei Bedarf neu aufnehmen.';
 
 // Das Senden durfte nicht beginnen, weil sich der Entwurf inzwischen geändert hat.
 const STALE_TEXT = 'Die Eingabe hat sich gerade geändert. Bitte noch einmal „Bestellung anlegen“.';
@@ -274,8 +302,8 @@ function useMenu(api: NewOrderApi, onSessionExpired: () => void) {
 }
 
 // Wohin der Fokus nach dem nächsten Zeichnen geht: Mengenwahl einer Zeile, die Überschrift des Zettels,
-// ein Kundenfeld, „Bestellung anlegen“, „Erneut versuchen“, die Überschrift des Schritts „Kunde“ oder ein
-// Schritt-Reiter.
+// ein Kundenfeld, „Bestellung anlegen“, „Erneut versuchen“, „Eingabe verwerfen“, die Überschrift des
+// Schritts „Kunde“ oder ein Schritt-Reiter.
 type FocusTarget =
   | { readonly line: string }
   | { readonly field: CustomerField }
@@ -283,6 +311,7 @@ type FocusTarget =
   | 'ticket'
   | 'create'
   | 'retry'
+  | 'discard'
   | 'step';
 
 const STEPS: readonly DraftStep[] = ['items', 'customer'];
@@ -313,6 +342,43 @@ function useNarrow(): boolean {
 const BACK_TO_ITEMS_TEXT =
   'Lieferung: zurück zu Schritt 1 „Artikel“. Kunde und Adresse folgen mit der Ortswahl.';
 
+// Seite „Neue Bestellung“: Hauptüberschrift, Karte (einmal geladen) und die gemerkten Vorschauen; darunter
+// die angezeigte Eingabe, je Eingabe neu eingehängt (`key`). So trägt nichts — Ansagen, Blatt, Fokusziel,
+// Summe der Bestätigung — von einer Eingabe in die nächste. Die Hauptüberschrift bekommt den Fokus nur
+// beim Wechsel der Ansicht (setzt die Hülle), nicht beim Wechsel der Eingabe.
+export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderPageProps) {
+  const ownHeadingRef = useRef<HTMLHeadingElement>(null);
+  const loaded = useMenu(props.api, props.onSessionExpired);
+  // Ein Zwischenspeicher, kein Zustand zum Zeichnen: er wird nur gelesen, wenn eine Eingabe einhängt. Die
+  // Uhr gilt ab dem ersten Zeichnen (sie wechselt nicht).
+  const [previewMemo] = useState<PreviewMemo>(() => createPreviewMemo(now));
+  // Lädt die Karte neu, können Preise anders sein: gemerkte Vorschauen gelten dann nicht mehr.
+  const { retry: reloadMenu } = loaded;
+  const menu = useMemo(
+    () => ({
+      state: loaded.state,
+      retry: () => {
+        previewMemo.entries.clear();
+        reloadMenu();
+      },
+    }),
+    [loaded.state, reloadMenu, previewMemo],
+  );
+  return (
+    <>
+      <h1 ref={headingRef ?? ownHeadingRef} tabIndex={-1} className="visually-hidden">
+        Neue Bestellung
+      </h1>
+      <DraftPage key={props.draft.id} {...props} menu={menu} previewMemo={previewMemo} />
+    </>
+  );
+}
+
+interface DraftPageProps extends Omit<NewOrderPageProps, 'headingRef' | 'now'> {
+  readonly menu: { readonly state: MenuState; readonly retry: () => void };
+  readonly previewMemo: PreviewMemo;
+}
+
 export interface NewOrderPageProps {
   readonly api: NewOrderApi;
   readonly draft: OrderDraft;
@@ -327,7 +393,7 @@ export interface NewOrderPageProps {
   readonly onNewOrder: () => void;
   // Zur Übersicht; eine angelegte Eingabe ist damit erledigt, eine gesperrte bleibt stehen.
   readonly onShowOverview: () => void;
-  // Gesperrte Eingabe nach Rückfrage verwerfen.
+  // Eingabe verwerfen (eine leere sofort, sonst nach Rückfrage).
   readonly onDiscard: () => void;
   // Ein Blatt ist offen: die Hülle macht Kopf und Leiste inert.
   readonly onCoverChange?: ((covered: boolean) => void) | undefined;
@@ -336,10 +402,12 @@ export interface NewOrderPageProps {
   readonly onNoticeFocused?: () => void;
   // Tipp-Pause vor der Vorschau; hereingereicht, damit Tests ohne echte Wartezeit prüfen.
   readonly previewDelayMs?: number;
+  // Uhr für das Alter gemerkter Vorschauen (Millisekunden); hereingereicht, damit Tests sie stellen.
+  readonly now?: () => number;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
 }
 
-export function NewOrderPage({
+function DraftPage({
   api,
   draft,
   onDraftChange,
@@ -353,19 +421,21 @@ export function NewOrderPage({
   focusNotice = false,
   onNoticeFocused,
   previewDelayMs,
-  headingRef,
-}: NewOrderPageProps) {
+  menu,
+  previewMemo,
+}: DraftPageProps) {
   const menuHeadingId = useId();
   const createWhyId = useId();
-  const ownHeadingRef = useRef<HTMLHeadingElement>(null);
-  const pageHeadingRef = headingRef ?? ownHeadingRef;
-  const menu = useMenu(api, onSessionExpired);
-  const preview = useOrderPreview(api, draft, onSessionExpired, previewDelayMs);
+  const preview = useOrderPreview(api, draft, onSessionExpired, previewDelayMs, previewMemo);
+  // Angelegt, während diese Eingabe zu sehen war (oder über „… öffnen“ hierher): dann bekommt die
+  // Bestätigung den Fokus. Beim bloßen Umschalten auf eine angelegte Eingabe bleibt er am Umschalter.
+  const [createdHere] = useState(draft.submission.kind !== 'created');
   const menuHeadingRef = useRef<HTMLHeadingElement>(null);
   const ticketHeadingRef = useRef<HTMLHeadingElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const createRef = useRef<HTMLButtonElement>(null);
   const retryRef = useRef<HTMLButtonElement>(null);
+  const discardRef = useRef<HTMLButtonElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const tabRefs = useRef<Partial<Record<DraftStep, HTMLButtonElement | null>>>({});
@@ -390,15 +460,6 @@ export function NewOrderPage({
   // Zuletzt angesagter Stand der Summe; nachgeführt während des Zeichnens (abgeleiteter Zustand), damit
   // eine Ansage nur bei einem neuen Stand erscheint.
   const [sumSaid, setSumSaid] = useState<SumSaid>(NOTHING_SAID);
-  // Eine neue Eingabe beginnt ohne Ansagen, Hinweise und Blatt der vorigen (abgeleiteter Zustand).
-  const [shownDraftId, setShownDraftId] = useState(draft.id);
-  if (shownDraftId !== draft.id) {
-    setShownDraftId(draft.id);
-    setSaid(null);
-    setNotice(null);
-    setSumSaid(NOTHING_SAID);
-    setSheet(null);
-  }
   const nextSumSaid = nextSumAnnouncement(sumSaid, preview.state);
   if (nextSumSaid !== sumSaid) setSumSaid(nextSumSaid);
 
@@ -417,6 +478,10 @@ export function NewOrderPage({
     }
     if (target === 'retry') {
       retryRef.current?.focus();
+      return;
+    }
+    if (target === 'discard') {
+      discardRef.current?.focus();
       return;
     }
     if (target === 'step') {
@@ -458,15 +523,6 @@ export function NewOrderPage({
           );
     group?.focus();
   }, [preview.state, draft.lines]);
-
-  // Neue Eingabe (nach „Neue Bestellung“): Fokus auf die Hauptüberschrift, wie nach einem Wechsel der
-  // Ansicht.
-  const shownDraftRef = useRef(draft.id);
-  useEffect(() => {
-    if (shownDraftRef.current === draft.id) return;
-    shownDraftRef.current = draft.id;
-    pageHeadingRef.current?.focus();
-  }, [draft.id, pageHeadingRef]);
 
   const onNoticeFocusedRef = useRef(onNoticeFocused);
   useEffect(() => {
@@ -683,6 +739,12 @@ export function NewOrderPage({
     send('Bestellung wird erneut angelegt …');
   };
 
+  // „Eingabe verwerfen“ wie „Abbrechen“ im Prototyp: eine leere Eingabe ohne Rückfrage, sonst mit.
+  const askDiscard = () => {
+    if (hasContent(draft)) setSheet('discard');
+    else onDiscard();
+  };
+
   const retryMenu = () => {
     menu.retry();
     // Der Knopf verschwindet beim Laden; die Überschrift der Karte bleibt.
@@ -692,12 +754,11 @@ export function NewOrderPage({
   if (submission.kind === 'created') {
     return (
       <div ref={rootRef} className="new-order__page">
-        <h1 ref={pageHeadingRef} tabIndex={-1} className="visually-hidden">
-          Neue Bestellung
-        </h1>
         <OrderConfirmation
+          key={submission.order.orderId}
           api={api}
           order={submission.order}
+          focusHeading={createdHere || focusNotice}
           previewTotalCents={submission.submittedTotal}
           onSessionExpired={onSessionExpired}
           onNewOrder={onNewOrder}
@@ -716,10 +777,16 @@ export function NewOrderPage({
           <b>
             {draft.carriedFrom === null
               ? LOCK_TEXT[submission.reason].title
-              : `Bestellung vom ${formatBusinessDay(draft.carriedFrom)} ungeklärt`}
+              : `Bestellung vom ${formatBusinessDay(draft.carriedFrom)} ${
+                  isUnclearLock(submission.reason) ? 'ungeklärt' : 'nicht angelegt'
+                }`}
           </b>
           <span>
-            {draft.carriedFrom === null ? LOCK_TEXT[submission.reason].detail : CARRIED_DETAIL}
+            {draft.carriedFrom === null
+              ? LOCK_TEXT[submission.reason].detail
+              : isUnclearLock(submission.reason)
+                ? CARRIED_DETAIL
+                : CARRIED_NOT_CREATED_DETAIL}
           </span>
         </div>
         <div className="note__acts">
@@ -813,14 +880,16 @@ export function NewOrderPage({
           {sending ? <p className="sum__hint">Wird angelegt …</p> : null}
         </>
       )}
+      {submission.kind === 'editing' ? (
+        <button ref={discardRef} type="button" className="btn btn--big" onClick={askDiscard}>
+          Eingabe verwerfen
+        </button>
+      ) : null}
     </>
   );
 
   return (
     <div ref={rootRef} className="new-order__page">
-      <h1 ref={pageHeadingRef} tabIndex={-1} className="visually-hidden">
-        Neue Bestellung
-      </h1>
       <div className="order" inert={sheetOpen}>
         <div className="entry">
           <div className="entry__top">
@@ -962,20 +1031,26 @@ export function NewOrderPage({
         </ConfirmSheet>
       ) : sheet === 'discard' ? (
         <ConfirmSheet
-          title="Eingabe verwerfen?"
-          confirmLabel="Eingabe verwerfen"
-          backLabel="Zurück"
+          title={`${draftLabel(draft)} verwerfen?`}
+          // Änderbar wie im Prototyp: weiter aufnehmen ist die Haupthandlung, verwerfen die kleine.
+          confirmLabel={submission.kind === 'editing' ? 'Verwerfen' : 'Eingabe verwerfen'}
+          backLabel={submission.kind === 'editing' ? 'Weiter aufnehmen' : 'Zurück'}
+          primary={submission.kind === 'editing' ? 'back' : 'confirm'}
           onConfirm={() => {
             setSheet(null);
             onDiscard();
           }}
           onBack={() => {
             setSheet(null);
-            pendingFocusRef.current = 'retry';
+            pendingFocusRef.current = submission.kind === 'editing' ? 'discard' : 'retry';
           }}
         >
           <p className="sheet__hint">
-            {submission.kind === 'locked' ? DISCARD_TEXT[submission.reason] : DISCARD_TEXT.unclear}
+            {submission.kind === 'locked'
+              ? DISCARD_TEXT[submission.reason]
+              : submission.kind === 'editing'
+                ? editingDiscardText(articleCount(draft))
+                : DISCARD_TEXT.unclear}
           </p>
         </ConfirmSheet>
       ) : null}

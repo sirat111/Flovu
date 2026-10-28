@@ -172,6 +172,11 @@ function headButton(label: string): HTMLElement {
   return within(group).getByRole('button', { name: new RegExp(label) });
 }
 
+// „Offene Eingabe“ im Kopf der Übersicht führt zur offenen Eingabe zurück; ein Kopfknopf öffnete eine neue.
+function resumeButton(): HTMLElement {
+  return within(screen.getByRole('banner')).getByRole('button', { name: 'Offene Eingabe' });
+}
+
 async function signInAsAlex(): Promise<void> {
   fireEvent.click(
     await within(screen.getByRole('main')).findByRole('button', { name: /Aushilfe Alex/ }),
@@ -266,11 +271,9 @@ describe('App: gesperrter Entwurf über eine abgelaufene Sitzung', () => {
 
     // Ohne Tipp auf einen Kopfknopf: die Hülle zeigt die offene Anlage sofort an.
     const notes = screen.getByRole('region', { name: 'Hinweise zur Annahme' });
-    expect(
-      within(notes).getByRole('button', { name: /1 Bestellung ungeklärt — öffnen/ }),
-    ).toBeDefined();
+    const open = within(notes).getByRole('button', { name: /1 Bestellung ungeklärt — öffnen/ });
 
-    fireEvent.click(headButton('Abholung'));
+    fireEvent.click(open);
     const retry = await screen.findByRole('button', { name: 'Erneut versuchen' });
     expect(isReadOnly(nameBox())).toBe(true);
     expect(valueOf(nameBox())).toBe(NAME);
@@ -393,7 +396,7 @@ describe('App: Kundenangaben über Personenwechsel und Neu-Einrichten', () => {
     fireEvent.click(within(nav).getByRole('button', { name: /Person wechseln/i }));
     await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i });
     await signIn(/Inhaber Test/, ['2', '4', '6', '8']);
-    fireEvent.click(headButton('Abholung'));
+    fireEvent.click(resumeButton());
 
     expect(valueOf(await findNameBox())).toBe(NAME);
     expect(valueOf(screen.getByRole('textbox', { name: /^Rufnummer/ }))).toBe(PHONE);
@@ -477,9 +480,8 @@ describe('App: Wechsel des Geschäftstags', () => {
 
     auth.setBusinessDay('2026-10-07');
     fireEvent(window, new Event('focus'));
-    // Die neue Sitzung ist angekommen, wenn der Kopf den neuen Tag nennt.
-    await waitFor(() => expect(screen.getByRole('banner').textContent ?? '').toMatch(/7\./));
-
+    // Die neue Sitzung ist angekommen, wenn der Hinweis den Vortag nennt (auf /neu zeigt der Kopf die
+    // offenen Eingaben, nicht den Geschäftstag).
     // Vom Vortag: nur „Übersicht öffnen“ und „Eingabe verwerfen“, kein „Erneut versuchen“. Die Seite
     // zeigt die Eingabe selbst; der Knopf der Hülle entfällt auf /neu.
     const alert = within(screen.getByRole('complementary', { name: 'Bestellzettel' })).getByRole(
@@ -575,9 +577,9 @@ describe('App: Absturz einer Ansicht', () => {
     fireEvent(window, new Event('unhandledrejection'));
 
     expect(await screen.findByText(/Eine Eingabe war offen/)).toBeDefined();
+    // Die Ansichten hängen neu ein, wieder auf /neu mit der offenen Eingabe.
     fireEvent.click(screen.getByRole('button', { name: 'Zurück zur Annahme' }));
-    await screen.findByRole('group', { name: 'Neue Bestellung' });
-    fireEvent.click(headButton('Abholung'));
+    await screen.findByRole('group', { name: 'Offene Eingaben' });
     expect(valueOf(await findNameBox())).toBe(NAME);
     errors.mockRestore();
   });

@@ -12,7 +12,6 @@ import {
   applySendOutcome,
   changeQuantity,
   createDraft,
-  createdOrderOf,
   isLocked,
   observeBusinessDay,
   quoteDraftOf,
@@ -50,6 +49,11 @@ const NOTE = 'Klingel defekt (erfunden)';
 const NAME_MAX = MAX_CONTACT_NAME_LENGTH;
 const PHONE_MAX = MAX_CONTACT_PHONE_LENGTH;
 const NOTE_MAX = MAX_NOTE_LENGTH;
+
+// Bestell-ID und Nummer einer angelegten Eingabe, sonst `null`.
+function createdOrderOf(draft: OrderDraft): { orderId: string; orderNumber: string } | null {
+  return draft.submission.kind === 'created' ? draft.submission.order : null;
+}
 
 function ok(edit: DraftEdit): OrderDraft {
   if (!edit.ok) throw new Error(`test setup: edit failed (${edit.reason})`);

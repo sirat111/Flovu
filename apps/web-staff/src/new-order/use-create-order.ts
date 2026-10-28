@@ -8,8 +8,9 @@ import { applySendOutcome, submitDraft, type OrderDraft, type SubmitFailure } fr
 // landet über `onDraftUpdate` im Entwurf — angewandt nur, wenn er noch genau in diesem Sendestand ist
 // (`applySendOutcome`). Eine zweite Anfrage für denselben Entwurf geht nie hinaus, auch nicht nach dem
 // Wiedereinhängen. Rückmeldungen an die Seite (Fokus, abgelaufene Sitzung) nur, solange sie eingehängt
-// ist. Handler und Entwurf aus Refs, nachgezogen per `useLayoutEffect` (Latest-Ref-Muster): `send` ist
-// über Renders stabil und liest nach jedem `await` nur aus Refs.
+// ist (sie hängt je Eingabe neu ein: zeigt sie eine andere, ist diese ausgehängt). Handler und Entwurf
+// aus Refs, nachgezogen per `useLayoutEffect` (Latest-Ref-Muster): `send` ist über Renders stabil und
+// liest nach jedem `await` nur aus Refs.
 
 interface CreateOrderHandlers {
   // Senden beginnen: `true` nur, wenn der Entwurf noch `expected` war; erst dann geht die Anfrage hinaus.
@@ -63,8 +64,11 @@ export function useCreateOrder(
       handlersRef.current.onDraftUpdate(sending.id, (current) =>
         applySendOutcome(current, body, outcome),
       );
-      if (!mountedRef.current) return;
+      // Abgelaufen meldet auch eine ausgehängte Seite (andere Eingabe, andere Ansicht); ob das noch
+      // jemanden angeht, entscheidet der Aufrufer (die Hülle, solange sie steht). Den Fokus nur, solange
+      // die Seite eingehängt ist.
       if (outcome.status === 'session_expired') handlersRef.current.onSessionExpired();
+      if (!mountedRef.current) return;
       handlersRef.current.onOutcome(outcome, after);
     })();
     return null;

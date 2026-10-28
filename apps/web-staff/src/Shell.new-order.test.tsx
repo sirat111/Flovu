@@ -23,9 +23,9 @@ function ShellWithDrafts(props: Omit<ShellProps, 'drafts'>) {
 // Abholung und Mitnehmen öffnen sie unter `/neu` ohne Neuladen, mit der gewählten Bestellart; die
 // Adresse trägt weder Bestellart noch Entwurf. Nach dem Wechsel steht der Fokus auf der Hauptüberschrift
 // „Neue Bestellung“; der Titel des Tabs nennt die Seite; die Zurück-Taste führt zur Übersicht. Auf der
-// Seite lädt die Hülle die Listen der Übersicht nicht. Direkt geöffnet ist Lieferung vorgewählt. Ist
-// schon ein Entwurf offen, wechselt ein Kopfknopf nur dessen Bestellart — es geht nichts verloren, ein
-// zweiter Entwurf entsteht nicht. Erfundene Testdaten.
+// Seite lädt die Hülle die Listen der Übersicht nicht. Direkt geöffnet ist Lieferung vorgewählt. Ein
+// Kopfknopf öffnet neben einer Eingabe mit Inhalt eine weitere (Shell.new-order-drafts.test.tsx); zur
+// offenen Eingabe führt „Offene Eingabe“ zurück, ohne Zeilen zu verlieren. Erfundene Testdaten.
 
 const SESSION: SessionInfo = {
   user: {
@@ -269,22 +269,7 @@ describe('Shell: Kopfknöpfe öffnen „Neue Bestellung“', () => {
     expect(pressedType()).toBe('Lieferung');
   });
 
-  it('wechselt über einen Kopfknopf bei offenem Entwurf nur dessen Bestellart; die Zeilen bleiben', async () => {
-    renderShell();
-    await overviewReady();
-    fireEvent.click(headButton('Abholung'));
-    await newOrderReady();
-    fireEvent.click(screen.getByRole('button', { name: /^23 Pizza Funghi \(erfunden\), groß / }));
-    expect(positionTexts()).toHaveLength(1);
-
-    fireEvent.click(headButton('Mitnehmen'));
-
-    expect(pressedType()).toBe('Mitnehmen');
-    expect(positionTexts()).toHaveLength(1);
-    expect(positionTexts()[0]).toMatch(/Pizza Funghi \(erfunden\), groß/);
-  });
-
-  it('kehrt über einen Kopfknopf aus der Übersicht zum offenen Entwurf zurück, ohne Zeilen zu verlieren', async () => {
+  it('kehrt über „Offene Eingabe“ aus der Übersicht zum offenen Entwurf zurück, ohne Zeilen zu verlieren', async () => {
     renderShell();
     await overviewReady();
     fireEvent.click(headButton('Abholung'));
@@ -296,25 +281,27 @@ describe('Shell: Kopfknöpfe öffnen „Neue Bestellung“', () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     await overviewReady();
-    fireEvent.click(headButton('Mitnehmen'));
+    fireEvent.click(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Offene Eingabe' }),
+    );
     await newOrderReady();
 
     expect(window.location.pathname).toBe('/neu');
-    expect(pressedType()).toBe('Mitnehmen');
+    expect(pressedType()).toBe('Abholung');
     expect(positionTexts()).toHaveLength(1);
     expect(positionTexts()[0]).toMatch(/Pizza Funghi \(erfunden\), groß/);
   });
 
-  it('behält Kopf und Navigationsleiste auf der Seite', async () => {
+  it('zeigt auf der Seite die Kopfleiste mit den offenen Eingaben und behält die Navigationsleiste', async () => {
     renderShell();
     await overviewReady();
 
     fireEvent.click(headButton('Abholung'));
     await newOrderReady();
 
-    expect(screen.getByRole('banner').textContent ?? '').toContain(
-      'Pizzeria Vorführung (erfunden)',
-    );
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getByRole('group', { name: 'Offene Eingaben' })).toBeDefined();
+    expect(banner.textContent ?? '').not.toContain('Pizzeria Vorführung (erfunden)');
     expect(screen.getByRole('navigation', { name: 'Ansichten' })).toBeDefined();
   });
 });

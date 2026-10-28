@@ -59,7 +59,14 @@ export interface DraftRejection {
 //    sichere Ablehnung: die erste Anfrage kann angelegt haben oder noch laufen.
 //  - `session_expired`: 401 ohne vorherigen unklaren Ausgang — sicher nicht angelegt; derselbe Body geht
 //    nach der neuen Anmeldung noch einmal hinaus.
-export type LockReason = 'unclear' | 'replay_rejected' | 'session_expired';
+//  - `rejected`: sicher abgelehnt, aber über den Tageswechsel mitgenommen — eine Bestellung vom Vortag
+//    wird nicht mehr geändert oder gesendet, nur noch verworfen.
+export type LockReason = 'unclear' | 'replay_rejected' | 'session_expired' | 'rejected';
+
+// Offen, ob die Bestellung entstand (im Gegensatz zu „sicher nicht angelegt“).
+export function isUnclearLock(reason: LockReason): boolean {
+  return reason === 'unclear' || reason === 'replay_rejected';
+}
 
 // Stand des Anlegens; lebt im Entwurf, damit er das Aushängen der Seite und eine neue Anmeldung
 // übersteht. `attempt` zählt die Schlüssel des Entwurfs: nur eine sichere Ablehnung gibt einen neuen.
@@ -67,7 +74,8 @@ export type LockReason = 'unclear' | 'replay_rejected' | 'session_expired';
 // deshalb geht genau dieser Body noch einmal hinaus und nichts am Entwurf ist änderbar. `previous`: der
 // Sperrgrund vor dieser Wiederholung (`null` beim ersten Senden). `submittedTotal`: Summe der Vorschau
 // beim Absenden, für den Abgleich in der Bestätigung. Nach dem Anlegen bleiben nur ID, Nummer und diese
-// Summe — Kundenangaben und Body werden verworfen.
+// Summe und die letzten drei Ziffern der Rufnummer (für Kopf und Ansage) — Kundenangaben und Body werden
+// verworfen.
 export type DraftSubmission =
   | {
       readonly kind: 'editing';
@@ -92,6 +100,8 @@ export type DraftSubmission =
       readonly kind: 'created';
       readonly order: CreatedOrder;
       readonly submittedTotal: Cents | null;
+      // Letzte drei Ziffern der gesendeten Rufnummer, nie mehr; `null` ohne Rufnummer.
+      readonly phoneTail: string | null;
     };
 
 // Schritt der Eingabe wie im Prototyp: „Artikel“ (Karte und Zettel) oder „Kunde“ (Name, Zahlung, Notiz,
@@ -230,9 +240,20 @@ export function removeLine(draft: OrderDraft, lineId: string): DraftEdit {
 }
 
 // Gleiche Bestellart oder gesperrter Entwurf: derselbe Entwurf, also keine neue Fassung und keine neue
-// Vorschau.
+// Vorschau. Mitnehmen ist der Gast am Tresen, kein Anruf: eine getippte Rufnummer fällt weg, damit sie
+// weder im Kopf steht noch beim Zurückwechseln unbemerkt wieder mitgeht.
 export function setOrderType(draft: OrderDraft, orderType: OrderType): OrderDraft {
-  return draft.orderType === orderType || isLocked(draft) ? draft : { ...draft, orderType };
+  if (draft.orderType === orderType || isLocked(draft)) return draft;
+  if (orderType !== 'takeaway' || draft.customer.phone === '') return { ...draft, orderType };
+  return { ...draft, orderType, customer: { ...draft.customer, phone: '' } };
+}
+
+const PHONE_TAIL_DIGITS = 3;
+
+// Die letzten drei Ziffern einer Rufnummer (nur Ziffern zählen); `null`, wenn es weniger sind.
+export function phoneTailOf(phone: string): string | null {
+  const digits = phone.replace(/\D/g, '');
+  return digits.length >= PHONE_TAIL_DIGITS ? digits.slice(-PHONE_TAIL_DIGITS) : null;
 }
 
 // Schrittwechsel ändert nichts, was gerechnet oder geschickt wird; er ist auch im gesperrten Entwurf
@@ -281,8 +302,9 @@ function withoutField(
 
 // --- Anlegen -----------------------------------------------------------------------------------------
 
-// `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich.
-export type SubmitFailure = 'no_items' | 'delivery' | 'sending' | 'created';
+// `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich. `carried`: vom Vortag
+// mitgenommen; eine Bestellung von gestern gehört nicht in den neuen Tag.
+export type SubmitFailure = 'no_items' | 'delivery' | 'sending' | 'created' | 'carried';
 
 export type DraftSubmit =
   | { readonly ok: true; readonly draft: OrderDraft; readonly body: CreateOrderBody }
@@ -319,6 +341,7 @@ function bodyOf(draft: OrderDraft, attempt: number): CreateOrderBody | SubmitFai
 // weg, Rand-Leerraum wird abgeschnitten; Kanal, Akteur und Quittierung setzt der Server.
 export function submitDraft(draft: OrderDraft, submittedTotal: Cents | null): DraftSubmit {
   const { submission } = draft;
+  if (draft.carriedFrom !== null) return { ok: false, reason: 'carried' };
   switch (submission.kind) {
     case 'created':
       return { ok: false, reason: 'created' };
@@ -365,7 +388,7 @@ function locked(
 }
 
 // Angelegt wird nur aus dem Sendestand. Kundenangaben und Body werden verworfen: die Bestätigung braucht
-// nur ID, Nummer und Summe.
+// nur ID, Nummer und Summe, der Kopf die letzten Ziffern der gesendeten Rufnummer.
 function completeSubmission(
   draft: OrderDraft,
   sending: Extract<DraftSubmission, { readonly kind: 'sending' }>,
@@ -374,7 +397,12 @@ function completeSubmission(
   return {
     ...draft,
     customer: EMPTY_CUSTOMER,
-    submission: { kind: 'created', order, submittedTotal: sending.submittedTotal },
+    submission: {
+      kind: 'created',
+      order,
+      submittedTotal: sending.submittedTotal,
+      phoneTail: phoneTailOf(sending.body.contact_phone ?? ''),
+    },
   };
 }
 
@@ -405,6 +433,8 @@ export function applySendOutcome(
       );
     case 'rejected':
       if (uncertain) return locked(draft, submission, 'replay_rejected');
+      // Vom Vortag mitgenommen: sicher nicht angelegt, aber nicht wieder änderbar.
+      if (draft.carriedFrom !== null) return locked(draft, submission, 'rejected');
       return {
         ...draft,
         step: stepFor(outcome.error, outcome.paths, draft.step),
@@ -434,10 +464,6 @@ function stepFor(
   return current;
 }
 
-export function createdOrderOf(draft: OrderDraft): CreatedOrder | null {
-  return draft.submission.kind === 'created' ? draft.submission.order : null;
-}
-
 // Body für `POST /api/orders/preview`. `null`, wenn es nichts zu rechnen gibt: ohne Position, und bei
 // Lieferung, solange kein Ort gewählt werden kann (Beträge erst mit dem Ort).
 export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
@@ -454,10 +480,12 @@ export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
 
 // --- Mehrere Entwürfe ------------------------------------------------------------------------------
 
-// Mehrere Entwürfe statt eines einzigen, obwohl heute nur einer sichtbar ist: am Tresen laufen Anrufe
-// parallel (zweiter Anruf, Gast am Tresen), und jede Eingabe braucht ihre eigene, stabile ID — sie wird
-// beim Anlegen der Idempotenz-Schlüssel, damit dieselbe Eingabe genau eine Bestellung ergibt, auch nach
-// einer Wiederholung.
+// Mehrere Entwürfe nebeneinander (Prototyp annahme-bestellung): am Tresen laufen Anrufe parallel (zweiter
+// Anruf, Gast am Tresen), und jede Eingabe braucht ihre eigene, stabile ID — sie wird beim Anlegen der
+// Idempotenz-Schlüssel, damit dieselbe Eingabe genau eine Bestellung ergibt, auch nach einer Wiederholung.
+// Höchstens `MAX_DRAFTS`: der Umschalter im Kopf trägt nicht mehr, und mehr Anrufe parallel führt niemand.
+// Angelegte und gesperrte Eingaben zählen mit, solange sie im Kopf stehen.
+export const MAX_DRAFTS = 3;
 
 // `businessDay`: der zuletzt vom Server gemeldete Geschäftstag (`null`, solange keiner bekannt ist).
 // `dayDiscards`: wie viele Eingaben mit Inhalt beim Tageswechsel verworfen wurden — die Hülle sagt es an.
@@ -478,21 +506,38 @@ export function hasContent(draft: OrderDraft): boolean {
   return draft.lines.length > 0 || name !== '' || phone !== '' || note !== '';
 }
 
+// Leer: nichts aufgenommen, nichts getippt, nicht abgeschickt — kann ohne Verlust weiterverwendet oder
+// ohne Rückfrage verworfen werden.
+export function isEmptyDraft(draft: OrderDraft): boolean {
+  return draft.submission.kind === 'editing' && !hasContent(draft);
+}
+
+export function canOpenDraft(state: DraftsState): boolean {
+  return state.drafts.length < MAX_DRAFTS;
+}
+
+// An der Grenze bleibt der Zustand derselbe; ob Platz ist, sagt vorher `canOpenDraft`.
 export function openDraft(state: DraftsState, id: string, orderType: OrderType): DraftsState {
+  if (!canOpenDraft(state)) return state;
   return { ...state, drafts: [...state.drafts, createDraft(id, orderType)], activeId: id };
+}
+
+// Umschalten ändert nur, welche Eingabe zu sehen ist.
+export function selectDraft(state: DraftsState, id: string): DraftsState {
+  if (state.activeId === id || !state.drafts.some((draft) => draft.id === id)) return state;
+  return { ...state, activeId: id };
 }
 
 export function activeDraft(state: DraftsState): OrderDraft | null {
   return state.drafts.find((draft) => draft.id === state.activeId) ?? null;
 }
 
-// Bestätigt oder verworfen: der Entwurf verschwindet; war er offen, ist keiner mehr offen.
+// Bestätigt oder verworfen: der Entwurf verschwindet. War er offen, rückt die zuletzt geöffnete übrige
+// Eingabe nach (wie im Prototyp); ist keine mehr da, ist keine offen.
 export function closeDraft(state: DraftsState, id: string): DraftsState {
-  return {
-    ...state,
-    drafts: state.drafts.filter((draft) => draft.id !== id),
-    activeId: state.activeId === id ? null : state.activeId,
-  };
+  const drafts = state.drafts.filter((draft) => draft.id !== id);
+  const activeId = state.activeId === id ? (drafts[drafts.length - 1]?.id ?? null) : state.activeId;
+  return { ...state, drafts, activeId };
 }
 
 // Eine Eingabe mit Kundenangaben bleibt höchstens bis zum Ende des Geschäftstags auf dem Tablet. Den Tag

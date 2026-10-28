@@ -117,6 +117,11 @@ function headButton(label: string): HTMLElement {
   return within(group).getByRole('button', { name: new RegExp(label) });
 }
 
+// „Offene Eingabe“ im Kopf der Übersicht führt zur offenen Eingabe zurück; ein Kopfknopf öffnete eine neue.
+function resumeButton(): HTMLElement {
+  return within(screen.getByRole('banner')).getByRole('button', { name: 'Offene Eingabe' });
+}
+
 function positionTexts(): string[] {
   const ticket = screen.getByRole('complementary', { name: 'Bestellzettel' });
   const list = within(ticket).queryByRole('list', { name: 'Positionen' });
@@ -169,7 +174,7 @@ describe('App: offene Eingabe über den Wechsel der Person', () => {
     await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i });
     await signInAs(/Inhaber Test/, ['2', '4', '6', '8']);
 
-    fireEvent.click(headButton('Abholung'));
+    fireEvent.click(resumeButton());
     await screen.findByRole('complementary', { name: 'Bestellzettel' });
     expect(positionTexts()).toHaveLength(1);
     expect(positionTexts()[0]).toMatch(/23 Pizza Funghi \(erfunden\), groß/);
@@ -195,7 +200,7 @@ describe('App: offene Eingabe über den Wechsel der Person', () => {
     expect(await screen.findByText(/Bitte neu anmelden/i, {}, { timeout: 3_000 })).toBeDefined();
     await signInAs(/Aushilfe Alex/, ['1', '2', '3', '4']);
 
-    fireEvent.click(headButton('Abholung'));
+    fireEvent.click(resumeButton());
     await screen.findByRole('complementary', { name: 'Bestellzettel' });
     expect(positionTexts()).toHaveLength(1);
     expect(positionTexts()[0]).toMatch(/23 Pizza Funghi \(erfunden\), groß/);
