@@ -19,7 +19,8 @@ if (!JITLESS_CONFIGURED) throw new Error('zod jitless not configured');
 
 createRoot(rootEl).render(
   <StrictMode>
-    <ErrorBoundary>
+    {/* Äußerste Grenze nur für Renderfehler; unbehandelte Ablehnungen fängt die Grenze in der App. */}
+    <ErrorBoundary catchRejections={false}>
       <App />
     </ErrorBoundary>
   </StrictMode>,

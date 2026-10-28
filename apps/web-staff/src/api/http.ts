@@ -11,6 +11,18 @@ export type TransportFailure =
 // hereingereicht, damit Tests ohne echte Wartezeit pruefen koennen (ADR 0037, L08/L04).
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
+// Wartezeit einer Bremse (429) aus `Retry-After` in Sekunden. Ohne lesbaren Wert eine Minute: lieber zu
+// lange warten als den Server erneut treffen. Begrenzt auf 1 bis 300 Sekunden: 0 hieße sofort wieder
+// anfragen, ein riesiger Wert ließe die Funktion für den Rest der Schicht stumm.
+const DEFAULT_RETRY_AFTER_SECONDS = 60;
+const MIN_RETRY_AFTER_SECONDS = 1;
+const MAX_RETRY_AFTER_SECONDS = 300;
+export function retryAfterSecondsOf(res: Response): number {
+  const raw = res.headers.get('retry-after');
+  if (raw === null || !/^\d+$/.test(raw.trim())) return DEFAULT_RETRY_AFTER_SECONDS;
+  return Math.min(MAX_RETRY_AFTER_SECONDS, Math.max(MIN_RETRY_AFTER_SECONDS, Number(raw.trim())));
+}
+
 // Leichtgewichtige Sicht auf `schema.parse` — so braucht diese Schicht keinen eigenen zod-Import.
 export interface Parser<T> {
   parse(input: unknown): T;

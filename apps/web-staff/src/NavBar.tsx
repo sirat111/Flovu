@@ -13,7 +13,8 @@ export interface NavPerson {
 }
 
 export interface NavBarProps {
-  readonly current: 'orders' | 'today' | 'person';
+  // `null`: die aktuelle Seite hat keinen eigenen Eintrag in der Leiste (etwa „Neue Bestellung“).
+  readonly current: 'orders' | 'today' | 'person' | null;
   readonly person: NavPerson;
   readonly onSwitchPerson: () => void;
   // Ist ein Rückruf gesetzt, wechselt der Link ohne Neuladen (die Sitzung bleibt im Speicher, die Hülle

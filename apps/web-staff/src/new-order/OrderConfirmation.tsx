@@ -1,0 +1,164 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { Cents } from '@fluvo/schemas';
+import type { NewOrderApi } from '../api/new-order';
+import { NoteIcon, PlusIcon } from '../icons';
+import { formatCents } from '../orders/format';
+import type { CreatedOrder } from './order-draft';
+
+// Bestätigung nach dem Anlegen (Prototyp annahme-bestellung, Baustein `.done`). Die Antwort auf das
+// Anlegen trägt keine Summe; deshalb liest die Bestätigung die Bestellung (`GET /api/orders/:id`) und
+// nennt deren Summe — nie die der Vorschau (Regel 5). Weicht sie von der Vorschau beim Absenden ab, steht
+// das sichtbar da, damit niemand dem Anrufer den alten Betrag bestätigt. Solange gelesen wird oder wenn
+// das Lesen scheitert, steht kein Betrag da; bei einem Fehler gibt es „Erneut laden“. Findet der Server
+// die eben angelegte Bestellung nicht, ist das ein Widerspruch und steht deutlich da. Eine Status-Region
+// steht ab dem ersten Zeichnen im Baum und sagt jeden Wechsel an — nie mit Betrag. Ohne Drucker sagt
+// sie das. „Neue Bestellung“ und „Zur Übersicht“ schließen die Eingabe. Fokus beim Erscheinen auf der
+// Überschrift.
+
+const PRINT_NOT_SET_UP_TEXT =
+  'Bon-Druck ist noch nicht eingerichtet — Bestellung steht in der Übersicht.';
+
+type TotalState =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'ready'; readonly totalCents: Cents }
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'missing' };
+
+function announcementOf(total: TotalState, deviates: boolean): string {
+  switch (total.kind) {
+    case 'loading':
+      return '';
+    case 'ready':
+      return deviates ? 'Summe weicht von der Vorschau ab.' : 'Summe steht da.';
+    case 'failed':
+      return 'Summe gerade nicht abrufbar.';
+    case 'missing':
+      return 'Bestellung beim Lesen nicht zu finden.';
+  }
+}
+
+export function OrderConfirmation({
+  api,
+  order,
+  previewTotalCents,
+  onSessionExpired,
+  onNewOrder,
+  onShowOverview,
+}: {
+  readonly api: NewOrderApi;
+  readonly order: CreatedOrder;
+  // Summe der Vorschau beim Absenden; `null`, wenn keine angenommene dastand.
+  readonly previewTotalCents: Cents | null;
+  readonly onSessionExpired: () => void;
+  readonly onNewOrder: () => void;
+  readonly onShowOverview: () => void;
+}) {
+  const titleId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [total, setTotal] = useState<TotalState>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const onExpiredRef = useRef(onSessionExpired);
+  useEffect(() => {
+    onExpiredRef.current = onSessionExpired;
+  }, [onSessionExpired]);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [order.orderId]);
+
+  useEffect(() => {
+    let current = true;
+    void (async () => {
+      let next: TotalState;
+      try {
+        const result = await api.getOrderDetail(order.orderId);
+        if (result.status === 'ok') next = { kind: 'ready', totalCents: result.order.total_cents };
+        else if (result.status === 'not_found') next = { kind: 'missing' };
+        else {
+          if (result.status === 'session_expired' && current) onExpiredRef.current();
+          next = { kind: 'failed' };
+        }
+      } catch {
+        // Die API wirft vertragsgemäß nicht; tut sie es doch, steht kein Betrag da.
+        next = { kind: 'failed' };
+      }
+      if (current) setTotal(next);
+    })();
+    return () => {
+      current = false;
+    };
+  }, [api, order.orderId, attempt]);
+
+  const reload = useCallback(() => {
+    setTotal({ kind: 'loading' });
+    setAttempt((n) => n + 1);
+    // Der Knopf verschwindet beim Laden; die Überschrift bleibt.
+    headingRef.current?.focus();
+  }, []);
+
+  const deviates =
+    total.kind === 'ready' && previewTotalCents !== null && total.totalCents !== previewTotalCents;
+
+  return (
+    <section className="done" aria-labelledby={titleId}>
+      <h2 id={titleId} ref={headingRef} tabIndex={-1}>
+        Bestellung {order.orderNumber} angelegt
+      </h2>
+      <p>{PRINT_NOT_SET_UP_TEXT}</p>
+      {total.kind === 'ready' ? (
+        <p>
+          Summe <b>{formatCents(total.totalCents)}</b>
+        </p>
+      ) : total.kind === 'loading' ? (
+        <p>Summe wird geladen …</p>
+      ) : total.kind === 'failed' ? (
+        <div className="note note--warning">
+          <NoteIcon />
+          <div>
+            <b>Summe gerade nicht abrufbar</b>
+            <span>Die Bestellung ist angelegt; die Summe steht auch in der Übersicht.</span>
+          </div>
+          <div className="note__acts">
+            <button type="button" className="btn" onClick={reload}>
+              Erneut laden
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="note note--error">
+          <NoteIcon />
+          <div>
+            <b>Bestellung {order.orderNumber} ist beim Lesen nicht zu finden</b>
+            <span>
+              Der Server hat sie eben angelegt, findet sie jetzt aber nicht. In der Übersicht
+              prüfen, ob sie dasteht; sonst auf Papier aufnehmen.
+            </span>
+          </div>
+        </div>
+      )}
+      {deviates && previewTotalCents !== null ? (
+        <div className="note note--warning">
+          <NoteIcon />
+          <div>
+            <b>Summe weicht von der Vorschau ab</b>
+            <span>
+              Vorschau war {formatCents(previewTotalCents)}. Maßgeblich ist die Summe oben.
+            </span>
+          </div>
+        </div>
+      ) : null}
+      <p role="status" className="visually-hidden">
+        {announcementOf(total, deviates)}
+      </p>
+      <div className="done__acts">
+        <button type="button" className="btn btn--primary btn--big" onClick={onNewOrder}>
+          <PlusIcon />
+          Neue Bestellung
+        </button>
+        <button type="button" className="btn btn--big" onClick={onShowOverview}>
+          Zur Übersicht
+        </button>
+      </div>
+    </section>
+  );
+}

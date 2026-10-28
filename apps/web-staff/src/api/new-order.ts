@@ -1,0 +1,217 @@
+import {
+  CreateOrderReceiptSchema,
+  CreateOrderResultSchema,
+  ErrorCodeResponseSchema,
+  InvalidInputResponseSchema,
+  OrderDetailSchema,
+  OrderingMenuSchema,
+  OrderPreviewResponseSchema,
+  type CreateOrderBody,
+  type CreateOrderError,
+  type OrderingMenu,
+  type OrderPreviewResponse,
+  type OrderQuoteDraft,
+} from '@fluvo/schemas';
+import {
+  DEFAULT_TIMEOUT_MS,
+  readParsed,
+  retryAfterSecondsOf,
+  timedRequest,
+  type TransportFailure,
+} from './http';
+import type { GetOrderDetailResult } from './orders';
+
+// Lesewege der Seite „Neue Bestellung“ (gleiches Muster wie orders.ts): die Karte zum Bestellen und die
+// Vorschau einer Bestellung. Same-origin `fetch` mit Zeitlimit, jede 200-Antwort an der Grenze mit den
+// Schemas geprüft, je Status ein typisiertes Ergebnis — nichts wird geworfen. Die Vorschau ist die
+// Rechnung des Servers; die Oberfläche rechnet nie selbst (Regel 5). Ein Entwurf steht nur im Body,
+// nie in der Adresse.
+//
+// Bremst der Server die Vorschau (429), merkt sich das API-Objekt das Ende der Frist: bis dahin geht
+// keine Vorschau hinaus, auch nicht nach einem Wechsel der Seite (das Objekt lebt in der App). Die Uhr
+// wird hereingereicht.
+
+type Failure = 'bad_request' | 'session_expired' | 'network' | 'timeout' | 'error';
+
+export type GetMenuResult =
+  { readonly status: 'ok'; readonly menu: OrderingMenu } | { readonly status: Failure };
+
+// `rate_limited`: der Server bremst die Vorschau (429); `retryAfterSeconds` aus `Retry-After`.
+export type PreviewOrderResult =
+  | { readonly status: 'ok'; readonly preview: OrderPreviewResponse }
+  | { readonly status: 'rate_limited'; readonly retryAfterSeconds: number }
+  | { readonly status: Failure };
+
+// Ausgang des Anlegens. Maßgeblich ist, ob er SICHER ist:
+//  - `created`: 201 mit gültiger Erfolgs-Form.
+//  - `rejected`: der Server hat sicher nicht angelegt — 409 mit bekanntem Code, 404 `not_found`, 400
+//    `invalid_input` mit den Feldpfaden (`paths`, nie Werte).
+//  - `session_expired`: 401; die Sitzung prüft der Server vor dem Befehl.
+//  - `unclear`: alles andere (Netz, Zeitlimit, 5xx, eine Antwort, die wir nicht verstehen). Ob die
+//    Bestellung entstand, ist offen; wiederholt wird nur mit demselben Schlüssel und demselben Body.
+//    Lieber einmal zu oft gesperrt als eine zweite Bestellung.
+// Code einer sicheren Ablehnung: die des Kerns, dazu `forbidden_origin` (Herkunftsprüfung vor jeder
+// Verarbeitung) und `unknown` (404 ohne Antwort des Servers, etwa ein Proxy).
+export type CreateRejectionCode = CreateOrderError | 'forbidden_origin' | 'unknown';
+
+export type CreateOrderOutcome =
+  | { readonly status: 'created'; readonly orderId: string; readonly orderNumber: string }
+  | {
+      readonly status: 'rejected';
+      readonly error: CreateRejectionCode;
+      readonly paths: readonly string[];
+    }
+  | { readonly status: 'session_expired' }
+  | { readonly status: 'unclear' };
+
+export interface NewOrderApi {
+  getMenu(): Promise<GetMenuResult>;
+  previewOrder(draft: OrderQuoteDraft): Promise<PreviewOrderResult>;
+  createOrder(body: CreateOrderBody): Promise<CreateOrderOutcome>;
+  // Die Antwort auf das Anlegen trägt keine Summe; die Bestätigung liest sie hier.
+  getOrderDetail(id: string): Promise<GetOrderDetailResult>;
+}
+
+const API_BASE = '/api';
+
+function failureFor(status: number): Failure {
+  if (status === 400) return 'bad_request';
+  if (status === 401) return 'session_expired';
+  return 'error';
+}
+
+export function createNewOrderApi(
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  now: () => number = Date.now,
+): NewOrderApi {
+  // Ende der Sperrfrist (Millisekunden der Uhr) oder `null`.
+  let blockedUntil: number | null = null;
+
+  return {
+    getMenu() {
+      return timedRequest(
+        fetchImpl,
+        `${API_BASE}/menu`,
+        { method: 'GET', credentials: 'same-origin' },
+        timeoutMs,
+        async (res): Promise<GetMenuResult> => {
+          if (res.status !== 200) return { status: failureFor(res.status) };
+          const menu = await readParsed(res, OrderingMenuSchema);
+          return menu === undefined ? { status: 'error' } : { status: 'ok', menu };
+        },
+      );
+    },
+
+    // Keiner Umleitung folgen (wie orders.ts): ein 307/308 schickte den Body an eine andere Adresse.
+    async previewOrder(draft) {
+      if (blockedUntil !== null) {
+        const left = blockedUntil - now();
+        if (left > 0) return { status: 'rate_limited', retryAfterSeconds: Math.ceil(left / 1000) };
+        blockedUntil = null;
+      }
+      const result = await timedRequest(
+        fetchImpl,
+        `${API_BASE}/orders/preview`,
+        {
+          method: 'POST',
+          credentials: 'same-origin',
+          redirect: 'error',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(draft),
+        },
+        timeoutMs,
+        async (res): Promise<PreviewOrderResult> => {
+          if (res.status === 429) {
+            return { status: 'rate_limited', retryAfterSeconds: retryAfterSecondsOf(res) };
+          }
+          // Nur 200 ist Erfolg, auch wenn ein anderer Status eine gültige Form trägt.
+          if (res.status !== 200) return { status: failureFor(res.status) };
+          const preview = await readParsed(res, OrderPreviewResponseSchema);
+          return preview === undefined ? { status: 'error' } : { status: 'ok', preview };
+        },
+      );
+      if (result.status === 'rate_limited') {
+        blockedUntil = now() + result.retryAfterSeconds * 1000;
+      }
+      return result;
+    },
+
+    // Keiner Umleitung folgen: ein 307/308 schickte Body und Personendaten an eine andere Adresse.
+    async createOrder(body) {
+      const result = await timedRequest(
+        fetchImpl,
+        `${API_BASE}/orders`,
+        {
+          method: 'POST',
+          credentials: 'same-origin',
+          redirect: 'error',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+        timeoutMs,
+        (res) => createOutcomeOf(res),
+      );
+      // Transportfehler (Netz, Zeitlimit, Lesefehler): die Anfrage kann angekommen sein.
+      return isTransportFailure(result) ? UNCLEAR : result;
+    },
+
+    getOrderDetail(id) {
+      return timedRequest(
+        fetchImpl,
+        `${API_BASE}/orders/${encodeURIComponent(id)}`,
+        { method: 'GET', credentials: 'same-origin' },
+        timeoutMs,
+        async (res): Promise<GetOrderDetailResult> => {
+          if (res.status === 404) return { status: 'not_found' };
+          if (res.status !== 200) return { status: failureFor(res.status) };
+          const order = await readParsed(res, OrderDetailSchema);
+          return order === undefined ? { status: 'error' } : { status: 'ok', order };
+        },
+      );
+    },
+  };
+}
+
+const UNCLEAR: CreateOrderOutcome = { status: 'unclear' };
+
+function isTransportFailure(
+  result: CreateOrderOutcome | TransportFailure,
+): result is TransportFailure {
+  return result.status === 'network' || result.status === 'timeout' || result.status === 'error';
+}
+
+async function createOutcomeOf(res: Response): Promise<CreateOrderOutcome> {
+  if (res.status === 401) return { status: 'session_expired' };
+  // Nur ID und Nummer zählen: ein neuer Status darf eine angelegte Bestellung nie „unklar“ machen.
+  if (res.status === 201) {
+    const receipt = await readParsed(res, CreateOrderReceiptSchema);
+    if (receipt === undefined) return UNCLEAR;
+    return { status: 'created', orderId: receipt.order_id, orderNumber: receipt.order_number };
+  }
+  if (res.status === 409) {
+    const result = await readParsed(res, CreateOrderResultSchema);
+    if (result === undefined || result.ok) return UNCLEAR;
+    return { status: 'rejected', error: result.error, paths: [] };
+  }
+  // 404 trägt bewusst keine Einzelheiten (fremd wie unbekannt). Ohne den Code des Servers ist es eine
+  // allgemeine Ablehnung, kein „Artikel unbekannt“.
+  if (res.status === 404) {
+    const body = await readParsed(res, ErrorCodeResponseSchema);
+    const error = body?.error === 'not_found' ? 'not_found' : 'unknown';
+    return { status: 'rejected', error, paths: [] };
+  }
+  // Herkunftsprüfung: vor jeder Verarbeitung abgelehnt. Jedes andere 403 bleibt unklar.
+  if (res.status === 403) {
+    const body = await readParsed(res, ErrorCodeResponseSchema);
+    return body?.error === 'forbidden_origin'
+      ? { status: 'rejected', error: 'forbidden_origin', paths: [] }
+      : UNCLEAR;
+  }
+  if (res.status === 400) {
+    const result = await readParsed(res, InvalidInputResponseSchema);
+    const paths = result?.issues?.map((issue) => issue.path) ?? [];
+    return { status: 'rejected', error: 'invalid_input', paths };
+  }
+  return UNCLEAR;
+}

@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { PersonForDevice, SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
+import { createNewOrderApi, type NewOrderApi } from './api/new-order';
+import { newDraftId } from './new-order/order-draft';
+import {
+  hasPendingSubmission,
+  useDraftsStore,
+  type DraftsStore,
+} from './new-order/use-drafts-store';
+import { ErrorBoundary } from './ErrorBoundary';
 import {
   createAuthApi,
   type AuthApi,
@@ -325,19 +333,70 @@ export interface AppProps {
   readonly dayOrdersApi?: DayOrdersApi;
   readonly daySearchApi?: DaySearchApi;
   readonly orderHistoryApi?: OrderHistoryApi;
+  readonly newOrderApi?: NewOrderApi;
+  // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
+  // Hereingereicht, damit Tests den Takt selbst schlagen.
+  readonly sessionTicker?: SessionTicker;
 }
+
+export type SessionTicker = (onTick: () => void) => () => void;
+
+// Ein Kiosk-Tablet verliert nie den Fokus: alle 5 Minuten die Sitzung leicht nachfragen, damit Ablauf und
+// Wechsel des Geschäftstags auch ohne Fokuswechsel ankommen.
+const SESSION_CHECK_MS = 5 * 60 * 1000;
+const defaultSessionTicker: SessionTicker = (onTick) => {
+  const timer = setInterval(onTick, SESSION_CHECK_MS);
+  return () => clearInterval(timer);
+};
 
 const defaultApi = createAuthApi();
 const defaultOrdersApi = createOrdersApi();
+const defaultNewOrderApi = createNewOrderApi();
 
-export function App({
+// Offene Eingaben gehören dem Tablet, nicht der Sitzung: sie überstehen Personenwechsel und neue
+// Anmeldung, weil die Hülle dabei aushängt, die App aber bleibt (nur im Arbeitsspeicher). Der Speicher
+// liegt über der Fehlergrenze der Bildschirme: stürzt eine Ansicht ab, bleiben Entwürfe und die Warnung
+// beim Verlassen der Seite erhalten.
+export function App(props: AppProps) {
+  const drafts = useDraftsStore(newDraftId);
+  return (
+    <ErrorBoundary canReturn>
+      <AppScreens {...props} drafts={drafts} />
+    </ErrorBoundary>
+  );
+}
+
+function AppScreens({
   api = defaultApi,
   ordersApi = defaultOrdersApi,
   dayOrdersApi = defaultOrdersApi,
   daySearchApi = defaultOrdersApi,
   orderHistoryApi = defaultOrdersApi,
-}: AppProps) {
+  newOrderApi = defaultNewOrderApi,
+  sessionTicker = defaultSessionTicker,
+  drafts,
+}: AppProps & { readonly drafts: DraftsStore }) {
   const [state, dispatch] = useReducer(reducer, { screen: 'loading' });
+  // Muss das Tablet neu eingerichtet werden, gehören die Eingaben zu keinem Gerät mehr: verwerfen. Ein
+  // Personenwechsel oder eine neue Anmeldung lässt sie stehen.
+  const { clear: clearDrafts } = drafts;
+  const deviceReset =
+    state.screen === 'setup' ||
+    state.screen === 'device_unknown' ||
+    state.screen === 'confirm_code';
+  // Schon im ersten Zeichnen des Bildschirms (vor dem Leeren im Effekt) und danach.
+  const resetWhilePending =
+    deviceReset && (hasPendingSubmission(drafts.state) || drafts.clearedWhilePending);
+  useEffect(() => {
+    if (deviceReset) clearDrafts();
+  }, [deviceReset, clearDrafts]);
+  // Eingaben mit Kundenangaben bleiben höchstens bis zum Ende des Geschäftstags. Den Tag meldet der
+  // Server mit jeder Sitzung (Start, Anmeldung, Rückkehr ans Tablet); eine eigene Uhr gibt es dafür nicht.
+  const { observeBusinessDay } = drafts;
+  const businessDay = state.screen === 'shell' ? state.session.business_day : null;
+  useEffect(() => {
+    if (businessDay !== null) observeBusinessDay(businessDay);
+  }, [businessDay, observeBusinessDay]);
   const bootedRef = useRef(false);
 
   // Fokus-Ziele je Fläche (fluvo-accessibility: Fokus bei jedem Flächenwechsel führen).
@@ -561,8 +620,8 @@ export function App({
     dispatch({ type: 'back_to_shell' });
   };
 
-  // Rückkehr an das Tablet (Fenster-Fokus): Sitzung erneut prüfen. Abgelaufen → Anmeldeseite mit
-  // Hinweis; noch gültig → Kopf aktualisieren.
+  // Rückkehr an das Tablet (Fenster-Fokus, wieder sichtbar) und Takt: Sitzung erneut prüfen. Abgelaufen →
+  // Anmeldeseite mit Hinweis; noch gültig → Kopf und Geschäftstag aktualisieren.
   const inShell = state.screen === 'shell';
   useEffect(() => {
     if (!inShell) return;
@@ -582,12 +641,19 @@ export function App({
         else if (session.status === 'ok') dispatch({ type: 'to_shell', session: session.session });
       })();
     };
+    const onVisible = () => {
+      if (document.visibilityState !== 'hidden') handler();
+    };
     window.addEventListener('focus', handler);
+    document.addEventListener('visibilitychange', onVisible);
+    const stopTicker = sessionTicker(handler);
     return () => {
       cancelled = true;
       window.removeEventListener('focus', handler);
+      document.removeEventListener('visibilitychange', onVisible);
+      stopTicker();
     };
-  }, [inShell, api]);
+  }, [inShell, api, sessionTicker]);
 
   // Personenwechsel ohne offenes Ziffernfeld: Escape führt zurück zur Übersicht (wie „Bestellungen“).
   // Bei offenem Ziffernfeld nimmt Escape erst die Person zurück (Handler oben).
@@ -798,6 +864,7 @@ export function App({
           <Brand />
         </header>
         <SetupScreen
+          pendingHint={resetWhilePending}
           emptySubmit={state.emptySubmit}
           headingRef={setupHeadingRef}
           onSubmit={(code) => {
@@ -820,6 +887,7 @@ export function App({
           <h1 ref={deviceUnknownRef} tabIndex={-1}>
             Dieses Tablet ist nicht als Annahme-Gerät eingerichtet.
           </h1>
+          <ResetPendingNote shown={resetWhilePending} afterSetup={false} />
           <p>
             Ohne eingerichtetes Gerät geht Anmelden nicht, auch nicht mit dem richtigen PIN. Der
             Inhaber richtet das Tablet ein. Wurde es gesperrt, etwa nach einem Verlust, wird es dort
@@ -872,6 +940,8 @@ export function App({
         dayOrdersApi={dayOrdersApi}
         daySearchApi={daySearchApi}
         orderHistoryApi={orderHistoryApi}
+        newOrderApi={newOrderApi}
+        drafts={drafts}
         onSessionExpired={sessionExpired}
         headingRef={shellHeadingRef}
       />
@@ -1144,12 +1214,38 @@ function SwitchNotes({
   );
 }
 
+// Beim Neu-Einrichten war eine Anlage unterwegs oder ungeklärt; ihre Eingabe ist mit dem Gerät verworfen.
+// Ohne Personendaten: nur, was zu tun ist — passend zum Bildschirm. Die Live-Region steht von Anfang an
+// im Baum, damit der Hinweis angesagt wird.
+function ResetPendingNote({
+  shown,
+  afterSetup,
+}: {
+  readonly shown: boolean;
+  // Einrichten-Bildschirm: der Weg führt über Einrichten und Anmelden.
+  readonly afterSetup: boolean;
+}) {
+  return (
+    <div role="status">
+      {shown ? (
+        <p className="note note--warning">
+          {afterSetup
+            ? 'Eine Bestellung war noch nicht geklärt. Nach dem Einrichten und Anmelden zuerst in der Übersicht prüfen, ob sie schon da ist — nur wenn nicht, neu aufnehmen.'
+            : 'Eine Bestellung war noch nicht geklärt. Sobald das Tablet wieder eingerichtet ist, zuerst in der Übersicht prüfen, ob sie schon da ist — nur wenn nicht, neu aufnehmen.'}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function SetupScreen({
+  pendingHint,
   emptySubmit,
   headingRef,
   onSubmit,
   onEmpty,
 }: {
+  readonly pendingHint: boolean;
   readonly emptySubmit: boolean;
   readonly headingRef: React.RefObject<HTMLHeadingElement | null>;
   readonly onSubmit: (code: string) => void;
@@ -1162,6 +1258,7 @@ function SetupScreen({
       <h1 ref={headingRef} tabIndex={-1}>
         Tablet einrichten
       </h1>
+      <ResetPendingNote shown={pendingHint} afterSetup />
       <p>
         Dieses Tablet ist noch nicht als Annahme-Gerät hinterlegt. Den Geräte-Code aus der
         Einrichtung hier einfügen; danach erscheinen die Personen zum Anmelden.

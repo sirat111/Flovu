@@ -79,6 +79,9 @@ export {
   MAX_ORDER_POSITIONS,
   MAX_POSITION_QUANTITY,
   MAX_POSITION_NOTE_LENGTH,
+  MAX_CONTACT_NAME_LENGTH,
+  MAX_CONTACT_PHONE_LENGTH,
+  MAX_NOTE_LENGTH,
 } from './create-order.js';
 
 // Lieferung: Zonen, Oeffnungszeiten, Lieferadresse
@@ -350,6 +353,19 @@ export {
   PhoneSuffixSearchBodySchema,
   type PhoneSuffixSearchBody,
 } from './http/route-bodies.js';
+
+// HTTP-Grenze: Antwort 400 (Feldpfade und Codes, nie Werte)
+export {
+  ValidationIssueSchema,
+  type ValidationIssue,
+  InvalidInputResponseSchema,
+  type InvalidInputResponse,
+  ErrorCodeResponseSchema,
+  type ErrorCodeResponse,
+} from './http/invalid-input.js';
+
+// HTTP-Grenze: Lesesicht der Oberfläche auf die Antwort 201 beim Anlegen
+export { CreateOrderReceiptSchema, type CreateOrderReceipt } from './http/create-order-receipt.js';
 
 // HTTP-Grenze: Lesewege der Anmelde-Oberflaeche (Personen je Geraet, „wer ist angemeldet")
 export {

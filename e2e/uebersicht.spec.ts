@@ -148,26 +148,21 @@ test.describe('Annahme · Uebersicht', () => {
     seed = seedAndRead();
   });
 
-  // (1) Kopf und Spalten nach dem Anmelden; „Bald"-Knoepfe sagen an und aendern nichts.
+  // (1) Kopf und Spalten nach dem Anmelden; die Neue-Bestellung-Knoepfe sind echte Knoepfe (die Seite
+  // selbst prueft neue-bestellung.spec.ts).
   test('Kopf mit Neue-Bestellung-Gruppe und drei Spalten mit den Seed-Bestellungen', async ({
     page,
   }) => {
     await signIn(page, seed);
 
-    // Kopf: Restaurant und die Gruppe „Neue Bestellung" mit drei „Bald"-Knoepfen.
+    // Kopf: Restaurant und die Gruppe „Neue Bestellung" mit drei Knoepfen ohne „Bald".
     const banner = page.getByRole('banner');
     await expect(banner).toContainText('Pizzeria Vorführung (erfunden)');
     const newGroup = banner.getByRole('group', { name: 'Neue Bestellung' });
-    const soonButtons = newGroup.getByRole('button');
-    await expect(soonButtons).toHaveCount(3);
+    await expect(newGroup.getByRole('button')).toHaveCount(3);
     for (const name of [/Lieferung/, /Abholung/, /Mitnehmen/]) {
-      await expect(newGroup.getByRole('button', { name }).first()).toContainText('Bald');
+      await expect(newGroup.getByRole('button', { name }).first()).not.toContainText('Bald');
     }
-
-    // Druecken sagt „kommt bald" an und aendert die Uebersicht nicht.
-    await newGroup.getByRole('button', { name: /Lieferung/ }).click();
-    await expect(page.getByText('Diese Funktion kommt bald.')).toBeAttached();
-    await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
 
     // Drei Spalten: zuerst „Quittieren", dann nach Bestellart.
     await expect(page.getByRole('heading', { name: 'Quittieren', exact: true })).toBeVisible();

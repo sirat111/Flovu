@@ -19,7 +19,13 @@ import {
   type OrderHistoryResponse,
   type OverviewListView,
 } from '@fluvo/schemas';
-import { DEFAULT_TIMEOUT_MS, type Parser, readParsed, timedRequest } from './http';
+import {
+  DEFAULT_TIMEOUT_MS,
+  type Parser,
+  readParsed,
+  retryAfterSecondsOf,
+  timedRequest,
+} from './http';
 
 // API der Übersicht (ADR 0037, gleiches Muster wie auth.ts): same-origin `fetch` mit Zeitlimit,
 // jede 200-Antwort an der Grenze mit den Schemas aus @fluvo/schemas geprüft, je Status ein typisiertes
@@ -92,18 +98,6 @@ export interface OrderHistoryApi {
 export type TodaySheetApi = Pick<OrdersApi, 'getOrderDetail'> & OrderHistoryApi;
 
 const API_BASE = '/api';
-
-// Ohne lesbares `Retry-After` (Sekunden) eine Minute: lieber zu lange warten als den Server erneut
-// treffen. Begrenzt auf 1 bis 300 Sekunden: 0 hieße sofort wieder anfragen, ein riesiger Wert ließe die
-// Suche für den Rest der Schicht stumm.
-const DEFAULT_RETRY_AFTER_SECONDS = 60;
-const MIN_RETRY_AFTER_SECONDS = 1;
-const MAX_RETRY_AFTER_SECONDS = 300;
-function retryAfterSecondsOf(res: Response): number {
-  const raw = res.headers.get('retry-after');
-  if (raw === null || !/^\d+$/.test(raw.trim())) return DEFAULT_RETRY_AFTER_SECONDS;
-  return Math.min(MAX_RETRY_AFTER_SECONDS, Math.max(MIN_RETRY_AFTER_SECONDS, Number(raw.trim())));
-}
 
 // 404 ist nur beim Detail eine eigene Antwort; bei der Liste gibt es ihn nicht und er ist `error`.
 function failureFor(status: number): Failure {

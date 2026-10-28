@@ -16,7 +16,16 @@ import type {
   OrdersApi,
   OrderCommandResult,
 } from './api/orders';
-import { Shell } from './Shell';
+import type { NewOrderApi } from './api/new-order';
+import { Shell, type ShellProps } from './Shell';
+import { newDraftId } from './new-order/order-draft';
+import { useDraftsStore } from './new-order/use-drafts-store';
+
+// Testhilfe: die Hülle mit eigenem Entwurfsspeicher, wie ihn in der App die App hält.
+function ShellWithDrafts(props: Omit<ShellProps, 'drafts'>) {
+  const drafts = useDraftsStore(newDraftId);
+  return <Shell {...props} drafts={drafts} />;
+}
 
 // Zwei Ansichten in der angemeldeten Hülle (ADR 0034: kein Router): die Übersicht unter `/` und die
 // Seite „Heute" unter `/heute`. Die Ansicht folgt der Adresse; der Wechsel über die Leiste oder den Fuß
@@ -131,13 +140,31 @@ interface RenderOpts {
   readonly headingRef?: ReturnType<typeof createRef<HTMLHeadingElement>>;
 }
 
+// Diese Datei öffnet die Seite „Neue Bestellung“ nicht; ihre Lesewege bleiben ohne Netz.
+const offlineNewOrderApi: NewOrderApi = {
+  async getMenu() {
+    return { status: 'network' };
+  },
+  async previewOrder() {
+    return { status: 'network' };
+  },
+  // Diese Tests legen nichts an.
+  async createOrder() {
+    return { status: 'unclear' };
+  },
+  async getOrderDetail() {
+    return { status: 'not_found' };
+  },
+};
+
 function renderShell(opts: RenderOpts = {}) {
   const apis = makeApis(opts.answers);
   render(
-    <Shell
+    <ShellWithDrafts
       session={SESSION}
       ordersApi={apis.ordersApi}
       dayOrdersApi={apis.dayOrdersApi}
+      newOrderApi={offlineNewOrderApi}
       onSwitchPerson={() => undefined}
       onSessionExpired={opts.onSessionExpired ?? (() => undefined)}
       {...(opts.headingRef !== undefined ? { headingRef: opts.headingRef } : {})}

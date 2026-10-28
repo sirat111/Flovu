@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
 
 // Welche Ansicht der angemeldeten Hülle die Adresse meint (ADR 0034: kein Router, nur der Pfad). `/` ist
-// die Übersicht, `/heute` die Seite „Heute"; alles andere fällt auf die Übersicht zurück, damit eine
-// alte oder vertippte Adresse nie in eine leere Seite führt. Der Pfad trägt nie Personendaten.
+// die Übersicht, `/heute` die Seite „Heute", `/neu` die Seite „Neue Bestellung"; alles andere fällt auf
+// die Übersicht zurück, damit eine alte oder vertippte Adresse nie in eine leere Seite führt. Der Pfad
+// trägt nie Personendaten, auch nicht Bestellart oder Entwurf.
 
-const VIEWS: readonly ShellView[] = ['orders', 'today'];
+const VIEWS: readonly ShellView[] = ['orders', 'today', 'new'];
 
 describe('view-url: Pfad → Ansicht', () => {
   it('liest „/" als Übersicht', () => {
@@ -20,6 +21,11 @@ describe('view-url: Pfad → Ansicht', () => {
     expect(viewFromPath('/heute/')).toBe('today');
   });
 
+  it('liest „/neu" und „/neu/" als Seite „Neue Bestellung"', () => {
+    expect(viewFromPath('/neu')).toBe('new');
+    expect(viewFromPath('/neu/')).toBe('new');
+  });
+
   it('fällt bei unbekannten Pfaden auf die Übersicht zurück', () => {
     for (const path of [
       '',
@@ -28,6 +34,8 @@ describe('view-url: Pfad → Ansicht', () => {
       '/heutes',
       '/bestellungen',
       '/index.html',
+      '/neu/abholung',
+      '/neue',
     ]) {
       expect(viewFromPath(path), path).toBe('orders');
     }
@@ -35,9 +43,10 @@ describe('view-url: Pfad → Ansicht', () => {
 });
 
 describe('view-url: Ansicht → Pfad', () => {
-  it('schreibt die Übersicht als „/" und „Heute" als „/heute"', () => {
+  it('schreibt die Übersicht als „/", „Heute" als „/heute" und „Neue Bestellung" als „/neu"', () => {
     expect(pathForView('orders')).toBe('/');
     expect(pathForView('today')).toBe('/heute');
+    expect(pathForView('new')).toBe('/neu');
   });
 
   it('findet aus dem Pfad jeder Ansicht dieselbe Ansicht wieder', () => {
