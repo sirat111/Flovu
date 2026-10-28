@@ -101,6 +101,9 @@ function makeApis(): {
       menuCount += 1;
       return { status: 'ok', menu: MENU };
     },
+    async searchMenu() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder() {
       // Nie beantwortet: dieser Test prüft die Hülle, nicht die Vorschau.
       return new Promise(() => undefined);

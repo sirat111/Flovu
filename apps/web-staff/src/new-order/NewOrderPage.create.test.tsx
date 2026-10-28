@@ -228,6 +228,9 @@ function fakeApi(
     async getMenu() {
       return { status: 'ok', menu: MENU };
     },
+    async searchMenu() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder(draft) {
       previewCalls.push(draft);
       return opts.preview === undefined

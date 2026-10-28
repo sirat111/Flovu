@@ -370,7 +370,7 @@ test.describe('Annahme · mehrere offene Eingaben · Fokus und Darstellung', () 
     seed = seedAndRead();
   });
 
-  test('Fokus nach „+ Neue Bestellung“ und nach dem Verwerfen auf dem gedrückten Umschalter', async ({
+  test('Fokus nach „+ Neue Bestellung“ im Suchfeld, nach dem Verwerfen auf dem gedrückten Umschalter', async ({
     page,
   }) => {
     await signIn(page, seed);
@@ -379,7 +379,9 @@ test.describe('Annahme · mehrere offene Eingaben · Fokus und Darstellung', () 
 
     await newDraftButton(page).click();
     await expect(pressedDraft(page)).toHaveText(/Lieferung · leer/);
-    await expect(pressedDraft(page)).toBeFocused();
+    await expect(
+      page.getByRole('searchbox', { name: /^Artikel · Nummer oder Name/ }),
+    ).toBeFocused();
 
     await page.getByRole('button', { name: /^23 Pizza Funghi \(erfunden\), groß / }).click();
     await page.getByRole('button', { name: 'Eingabe verwerfen' }).click();

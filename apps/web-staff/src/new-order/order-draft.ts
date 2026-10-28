@@ -3,6 +3,8 @@ import {
   MAX_CONTACT_PHONE_LENGTH,
   MAX_NOTE_LENGTH,
   MAX_ORDER_POSITIONS,
+  MAX_POSITION_NOTE_LENGTH,
+  MAX_POSITION_OPTIONS,
   MAX_POSITION_QUANTITY,
   type Cents,
   type CreateOrderBody,
@@ -12,7 +14,7 @@ import {
 import type { CreateOrderOutcome, CreateRejectionCode } from '../api/new-order';
 
 // Entwurf einer Bestellung von Hand, bevor sie angelegt wird: Bestellart und Positionen (Artikel, Größe,
-// Menge). Bewusst ohne Preise und Summen — die rechnet nur der Server (Regel 5). Jede Eingabe ist ein
+// Menge, Extras, Positionsnotiz). Bewusst ohne Preise und Summen — die rechnet nur der Server (Regel 5). Jede Eingabe ist ein
 // eigener Entwurf mit eigener ID, damit mehrere Eingaben nebeneinander offen sein können. Alle
 // Funktionen sind rein: jede Änderung gibt einen neuen Entwurf zurück. Die Vorschau gilt nach dem Inhalt
 // des Zettels (Bestellart und Positionen, `quoteDraftOf`), nicht nach dem Objekt: Kundenangaben und der
@@ -25,6 +27,10 @@ export interface DraftLine {
   readonly itemId: string;
   readonly variantId: string;
   readonly quantity: number;
+  // Gewählte Extras (nur die Auswahl, nie ein Aufpreis — den rechnet der Server je Größe).
+  readonly optionIds: readonly string[];
+  // Positionsnotiz so, wie sie getippt ist; abgeschnitten wird erst im Body.
+  readonly note: string;
 }
 
 // Kundenangaben so, wie sie getippt sind; abgeschnitten und weggelassen wird erst im Body.
@@ -122,7 +128,7 @@ export interface OrderDraft {
 }
 
 export type DraftEditFailure =
-  'position_limit' | 'quantity_limit' | 'unknown_line' | 'field_limit' | 'locked';
+  'position_limit' | 'quantity_limit' | 'option_limit' | 'unknown_line' | 'field_limit' | 'locked';
 
 export type DraftEdit =
   | { readonly ok: true; readonly draft: OrderDraft }
@@ -196,13 +202,27 @@ function withoutLine(
   return paths.length === 0 ? null : { ...rejection, paths };
 }
 
-// Gleicher Artikel in gleicher Größe erhöht die Menge statt einer neuen Zeile (wie im Prototyp).
+function isPlain(line: DraftLine): boolean {
+  return line.optionIds.length === 0 && line.note.trim() === '';
+}
+
+// Gleicher Artikel in gleicher Größe ohne Extras und Notiz erhöht die Menge statt einer neuen Zeile (wie
+// im Prototyp); eine Zeile mit Extras oder Notiz bleibt, wie sie ist.
 export function addItem(draft: OrderDraft, itemId: string, variantId: string): DraftEdit {
   if (isLocked(draft)) return LOCKED;
-  const same = draft.lines.find((line) => line.itemId === itemId && line.variantId === variantId);
+  const same = draft.lines.find(
+    (line) => line.itemId === itemId && line.variantId === variantId && isPlain(line),
+  );
   if (same !== undefined) return changeQuantity(draft, same.lineId, 1);
   if (draft.lines.length >= MAX_ORDER_POSITIONS) return { ok: false, reason: 'position_limit' };
-  const line: DraftLine = { lineId: `p${draft.nextLineNo}`, itemId, variantId, quantity: 1 };
+  const line: DraftLine = {
+    lineId: `p${draft.nextLineNo}`,
+    itemId,
+    variantId,
+    quantity: 1,
+    optionIds: [],
+    note: '',
+  };
   return {
     ok: true,
     draft: { ...draft, lines: [...draft.lines, line], nextLineNo: draft.nextLineNo + 1 },
@@ -237,6 +257,105 @@ export function removeLine(draft: OrderDraft, lineId: string): DraftEdit {
     index,
     true,
   );
+}
+
+// Eine Zeile ersetzen (Extras, Notiz); eine Ablehnung dieser Position ist damit erledigt.
+function editLine(
+  draft: OrderDraft,
+  lineId: string,
+  change: (line: DraftLine) => DraftLine | DraftEditFailure,
+): DraftEdit {
+  if (isLocked(draft)) return LOCKED;
+  const index = draft.lines.findIndex((line) => line.lineId === lineId);
+  const line = draft.lines[index];
+  if (line === undefined) return { ok: false, reason: 'unknown_line' };
+  const next = change(line);
+  if (typeof next === 'string') return { ok: false, reason: next };
+  if (next === line) return { ok: true, draft };
+  return withLines(
+    draft,
+    draft.lines.map((candidate) => (candidate === line ? next : candidate)),
+    index,
+    false,
+  );
+}
+
+// Ein Extra aufnehmen; ein schon gewähltes bleibt einmal (das Schema lehnt Doppelte ab). `cardOrder`:
+// die IDs der Extras in der Reihenfolge der Karte — danach geordnet, damit Zettel und Bon gleich lesen.
+export function addOption(
+  draft: OrderDraft,
+  lineId: string,
+  optionId: string,
+  cardOrder: readonly string[],
+): DraftEdit {
+  return editLine(draft, lineId, (line) => {
+    if (line.optionIds.includes(optionId)) return line;
+    if (line.optionIds.length >= MAX_POSITION_OPTIONS) return 'option_limit';
+    const rank = (id: string) => {
+      const at = cardOrder.indexOf(id);
+      return at < 0 ? cardOrder.length : at;
+    };
+    const optionIds = [...line.optionIds, optionId].sort((a, b) => rank(a) - rank(b));
+    return { ...line, optionIds };
+  });
+}
+
+export function removeOption(draft: OrderDraft, lineId: string, optionId: string): DraftEdit {
+  return editLine(draft, lineId, (line) =>
+    line.optionIds.includes(optionId)
+      ? { ...line, optionIds: line.optionIds.filter((id) => id !== optionId) }
+      : line,
+  );
+}
+
+// Grenze am rohen Wert: das Feld trägt dieselbe Grenze als `maxLength`.
+export function setLineNote(draft: OrderDraft, lineId: string, note: string): DraftEdit {
+  return editLine(draft, lineId, (line) => {
+    if (note.length > MAX_POSITION_NOTE_LENGTH) return 'field_limit';
+    return line.note === note ? line : { ...line, note };
+  });
+}
+
+function sameLine(a: DraftLine, b: DraftLine): boolean {
+  return (
+    a.itemId === b.itemId &&
+    a.variantId === b.variantId &&
+    a.note.trim() === b.note.trim() &&
+    a.optionIds.length === b.optionIds.length &&
+    a.optionIds.every((id) => b.optionIds.includes(id))
+  );
+}
+
+// Ist die Position einer anderen gleich (gleiche Extras, gleiche Notiz ohne Rand-Leerraum), werden beide
+// zu einer zusammengefasst (`twin` im Prototyp): die vordere bleibt und trägt beide Mengen. Über die
+// Höchstmenge wird nicht zusammengefasst — es ginge Menge verloren. Ohne Wirkung derselbe Entwurf.
+export function mergeTwins(draft: OrderDraft, lineId: string): OrderDraft {
+  if (isLocked(draft)) return draft;
+  const index = draft.lines.findIndex((line) => line.lineId === lineId);
+  const line = draft.lines[index];
+  if (line === undefined) return draft;
+  const twinIndex = draft.lines.findIndex(
+    (candidate, at) => at !== index && sameLine(candidate, line),
+  );
+  const twin = draft.lines[twinIndex];
+  if (twin === undefined) return draft;
+  const quantity = line.quantity + twin.quantity;
+  if (quantity > MAX_POSITION_QUANTITY) return draft;
+  const keptIndex = Math.min(index, twinIndex);
+  const goneIndex = Math.max(index, twinIndex);
+  const lines = draft.lines
+    .map((candidate, at) => (at === keptIndex ? { ...candidate, quantity } : candidate))
+    .filter((_, at) => at !== goneIndex);
+  const { submission } = draft;
+  // Gesperrt ist hier ausgeschlossen (oben); der Typ verlangt die Prüfung trotzdem.
+  if (submission.kind !== 'editing') return draft;
+  // Beide Positionen sind geändert: eine Ablehnung, die eine von ihnen betraf, ist erledigt.
+  const rejection = withoutLine(
+    withoutLine(submission.rejection, keptIndex, false),
+    goneIndex,
+    true,
+  );
+  return { ...draft, lines, submission: { ...submission, rejection } };
 }
 
 // Gleiche Bestellart oder gesperrter Entwurf: derselbe Entwurf, also keine neue Fassung und keine neue
@@ -325,11 +444,10 @@ function bodyOf(draft: OrderDraft, attempt: number): CreateOrderBody | SubmitFai
   return {
     order_type: draft.orderType,
     idempotency_key: idempotencyKeyOf(draft, attempt),
-    items: draft.lines.map((line) => ({
-      item_id: line.itemId,
-      variant_id: line.variantId,
-      quantity: line.quantity,
-    })),
+    items: draft.lines.map((line) => {
+      const lineNote = line.note.trim();
+      return { ...quoteItemOf(line), ...(lineNote === '' ? {} : { note: lineNote }) };
+    }),
     ...(name === '' ? {} : { contact_name: name }),
     ...(phone === '' ? {} : { contact_phone: phone }),
     ...(note === '' ? {} : { note }),
@@ -466,13 +584,20 @@ function stepFor(
 
 // Body für `POST /api/orders/preview`. `null`, wenn es nichts zu rechnen gibt: ohne Position, und bei
 // Lieferung, solange kein Ort gewählt werden kann (Beträge erst mit dem Ort).
-export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
-  if (draft.lines.length === 0) return null;
-  const items = draft.lines.map((line) => ({
+// Position ohne Notiz, so wie die Vorschau rechnet; keine Extras → kein Feld.
+function quoteItemOf(line: DraftLine) {
+  return {
     item_id: line.itemId,
     variant_id: line.variantId,
     quantity: line.quantity,
-  }));
+    ...(line.optionIds.length === 0 ? {} : { option_ids: line.optionIds }),
+  };
+}
+
+// Die Positionsnotiz geht nie in die Vorschau: sie ändert keinen Betrag, und das Schema kennt sie nicht.
+export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
+  if (draft.lines.length === 0) return null;
+  const items = draft.lines.map(quoteItemOf);
   if (draft.orderType === 'pickup') return { order_type: 'pickup', items };
   if (draft.orderType === 'takeaway') return { order_type: 'takeaway', items };
   return null;

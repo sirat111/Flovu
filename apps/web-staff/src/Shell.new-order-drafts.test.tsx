@@ -179,6 +179,9 @@ function makeApis(create: CreateAnswer): {
     async getOrderDetail(): Promise<GetOrderDetailResult> {
       return { status: 'ok', order: DETAIL };
     },
+    async searchMenu() {
+      return { status: 'ok', suggestions: [] };
+    },
   };
   return { ordersApi, dayOrdersApi, newOrderApi, createCalls, previewCalls: () => previews };
 }
@@ -485,13 +488,18 @@ describe('Shell: „+ Neue Bestellung“', () => {
     expect(valueOf(phoneBox())).toBe('');
   });
 
-  it('setzt den Fokus auf den gedrückten Umschalter und sagt die neue Eingabe nur für Vorleser an', async () => {
+  it('setzt den Fokus ins Suchfeld der neuen Eingabe und sagt sie nur für Vorleser an', async () => {
     renderShell();
     await startPickupFromOverview();
 
     fireEvent.click(newDraftButton());
 
-    await waitFor(() => expect(document.activeElement).toBe(draftButton(/^Lieferung · leer/)));
+    await waitFor(() => expect(pressedDraft()).toBe('Lieferung · leer'));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('searchbox', { name: /^Artikel · Nummer oder Name/ }),
+      ),
+    );
     await waitFor(() => expect(srSaid()).toContain('Neue Bestellung, Lieferung'));
     expect(notesRegion().textContent ?? '').not.toContain('Neue Bestellung, Lieferung');
   });
@@ -1521,5 +1529,61 @@ describe('Shell: „+ Neue Bestellung“ nutzt eine leere Eingabe', () => {
 
     expect(newDraftButton().getAttribute('aria-disabled')).not.toBe('true');
     expect(screen.queryByText(LIMIT_TEXT)).toBeNull();
+  });
+});
+
+// --- Positionsblatt und Verlauf ---------------------------------------------------------------------
+
+describe('Shell: Positionsblatt und Meldungen der Hülle', () => {
+  const DISCARDED = 'Eingabe verworfen. Jetzt: Abholung · 1 Artikel · …501.';
+
+  // Zwei Eingaben, die zweite verworfen: die Hülle meldet es sichtbar.
+  async function withShellNote(): Promise<void> {
+    renderShell();
+    await startPickupFromOverview();
+    fireEvent.click(newDraftButton());
+    await addFunghi();
+    fireEvent.click(screen.getByRole('button', { name: 'Eingabe verwerfen' }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Verwerfen' }),
+    );
+    await waitFor(() => expect(notesRegion().textContent ?? '').toContain(DISCARDED));
+  }
+
+  async function openPositionSheet(): Promise<HTMLElement> {
+    fireEvent.click(within(ticket()).getByRole('button', { name: /: Extras und Notiz$/ }));
+    return screen.findByRole('dialog');
+  }
+
+  // Ein asynchroner Rücksprung im Verlauf (popstate) hätte jetzt Zeit gehabt.
+  async function settle(): Promise<void> {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+  }
+
+  it('lässt die Meldung stehen, wenn das Blatt mit „Fertig“ schließt', async () => {
+    await withShellNote();
+    const sheet = await openPositionSheet();
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Fertig' }));
+    await settle();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(notesRegion().textContent ?? '').toContain(DISCARDED);
+  });
+
+  it('lässt die Meldung stehen, wenn die Zurück-Geste das Blatt schließt', async () => {
+    await withShellNote();
+    await openPositionSheet();
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+    await settle();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.location.pathname).toBe('/neu');
+    expect(notesRegion().textContent ?? '').toContain(DISCARDED);
   });
 });

@@ -711,7 +711,8 @@ html {
     border-bottom: 3px solid currentcolor;
   }
   /* Der Feldrand ist eine Farbe des Bausteins; im Kontrastdesign trägt ihn die Systemfarbe. */
-  .day__search .search__input {
+  .day__search .search__input,
+  .new-order .search__input {
     border-color: currentcolor;
   }
 }
@@ -768,6 +769,22 @@ html {
 }
 .menu__hint {
   font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+/* Suchfeld der Annahme: „Suche leeren“ mit vollem Tippziel wie auf „Heute“ (.day__search), das Feld
+   macht ihm Platz. */
+.new-order .search__input {
+  padding-right: calc(var(--target-min) + var(--space-2));
+}
+.new-order .search__clear {
+  right: var(--space-1);
+  width: var(--target-min);
+  min-height: var(--target-min);
+}
+/* Kopfzeile der Suchtreffer: Zahl und Begriff, oder der Stand der Suche (Prototyp `.results__head`). */
+.new-order .results__head {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
   color: var(--color-ink-2);
 }
 .sum__retry {

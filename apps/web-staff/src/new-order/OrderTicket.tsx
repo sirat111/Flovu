@@ -12,12 +12,14 @@ import type { OrderPreviewState } from './use-order-preview';
 // stehen nur aus der Vorschau des Servers da, nur solange sie zum aktuellen Zettel gehört und nur, wenn
 // das Urteil sie annimmt; sonst steht dort kein Euro-Betrag, sondern der Stand („wird berechnet“,
 // gebremst, nicht verfügbar mit „Summe erneut berechnen“, Grund der Ablehnung, Summe nach Ortswahl). Die
-// Seite rechnet nie selbst (Regel 5). Eine Grenze (Menge, Positionen) steht sichtbar am Zettel.
+// Seite rechnet nie selbst (Regel 5). Eine Grenze (Menge, Positionen) steht sichtbar am Zettel. In einer
+// änderbaren Eingabe ist jede Position ein Knopf „…: Extras und Notiz“ (Prototyp `cartLine`); er nennt
+// gewählte Extras und die Notiz.
 
 const GOODS_ERROR_TEXT: Readonly<Record<OrderLinesError, string>> = {
   item_unavailable: UNAVAILABLE_TEXT,
   not_found: 'nicht mehr auf der Karte',
-  price_missing: 'ohne Preis auf der Karte',
+  price_missing: 'ohne Preis auf der Karte, oder ein Extra dieser Position',
 };
 
 // Grund, aus dem das Urteil keine Summe zulässt — vollständig je Code (der Typprüfer meldet neue).
@@ -28,7 +30,7 @@ function rejectionText(error: OrderPreviewError): string {
     case 'not_found':
       return 'Keine Summe: eine Position steht nicht mehr auf der Karte.';
     case 'price_missing':
-      return 'Keine Summe: eine Position hat keinen Preis auf der Karte.';
+      return 'Keine Summe: eine Position oder ein Extra dieser Position hat keinen Preis auf der Karte.';
     case 'invalid_input':
       return 'Keine Summe: über der Obergrenze für eine Bestellung.';
     case 'below_minimum_order':
@@ -51,7 +53,14 @@ export interface TicketLine {
   // „23 Pizza Funghi, groß“ aus der Karte oder der Rechnung; sonst ein Platzhalter für den Stand.
   readonly label: string;
   readonly quantity: number;
+  // Gewählte Extras als „+ Name“, in der Reihenfolge der Karte.
+  readonly extras: readonly string[];
+  // Positionsnotiz ohne Rand-Leerraum; '' = keine.
+  readonly note: string;
 }
+
+// Hinweis unter den Positionen, solange man sie antippen kann (Schritt „Artikel“).
+export const EDIT_HINT = 'Position antippen für Extras und Notiz.';
 
 // Die Zeilen einer angenommenen Rechnung, aber nur, wenn sie genau zum Zettel passen (Anzahl und Menge
 // je Position); sonst stünden Betrag oder Name an der falschen Position. `null`: keine passenden Zeilen
@@ -85,6 +94,8 @@ export function OrderTicket({
   phone,
   emptyText,
   actions,
+  onEditLine,
+  editHint = false,
 }: {
   readonly draft: OrderDraft;
   readonly lines: readonly TicketLine[];
@@ -103,6 +114,9 @@ export function OrderTicket({
   // Text bei leerem Zettel je Schritt.
   readonly emptyText?: string;
   readonly actions?: ReactNode;
+  // Position antippen öffnet das Positionsblatt; fehlt er (gesperrte Eingabe), ist sie kein Knopf.
+  readonly onEditLine?: ((lineId: string) => void) | undefined;
+  readonly editHint?: boolean;
 }) {
   const titleId = useId();
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -121,7 +135,7 @@ export function OrderTicket({
       {phone}
       {lines.length === 0 ? (
         <p className="ticket__empty">
-          {emptyText ?? 'Noch leer. Kategorie wählen und die Größe antippen.'}
+          {emptyText ?? 'Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.'}
         </p>
       ) : (
         <ul className="cart" aria-label="Positionen">
@@ -153,10 +167,21 @@ export function OrderTicket({
                     <span className="visually-hidden">Eins mehr</span>
                   </button>
                 </div>
-                <div className="cart__what">
-                  <span className="cart__name">{line.label}</span>
-                  {rejected === null ? null : <small className="cart__off">{rejected}</small>}
-                </div>
+                {onEditLine === undefined ? (
+                  <div className="cart__what">
+                    <LineWhat line={line} rejected={rejected} />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="cart__what"
+                    data-edit-line-id={line.lineId}
+                    onClick={() => onEditLine(line.lineId)}
+                  >
+                    <LineWhat line={line} rejected={rejected} />
+                    <span className="visually-hidden">: Extras und Notiz</span>
+                  </button>
+                )}
                 <span className="cart__sum">
                   {serverLine === undefined ? null : formatCents(serverLine.line_total_cents)}
                 </span>
@@ -165,12 +190,32 @@ export function OrderTicket({
           })}
         </ul>
       )}
+      {editHint && lines.length > 0 && onEditLine !== undefined ? (
+        <p className="cart__hint">{EDIT_HINT}</p>
+      ) : null}
       {notice === null ? null : <p className="blocked">{notice}</p>}
       <div className="ticket__foot">
         <TicketSum preview={preview} onRetry={onRetryPreview} />
         {actions}
       </div>
     </aside>
+  );
+}
+
+function LineWhat({
+  line,
+  rejected,
+}: {
+  readonly line: TicketLine;
+  readonly rejected: string | null;
+}) {
+  return (
+    <>
+      <span className="cart__name">{line.label}</span>
+      {rejected === null ? null : <small className="cart__off">{rejected}</small>}
+      {line.extras.length === 0 ? null : <small>{line.extras.join(', ')}</small>}
+      {line.note === '' ? null : <small className="itemnote">Notiz: {line.note}</small>}
+    </>
   );
 }
 

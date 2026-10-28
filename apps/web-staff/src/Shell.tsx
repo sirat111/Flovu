@@ -414,6 +414,10 @@ export function Shell({
     },
     [leaveShownConfirmation, select],
   );
+  // Nach „+ Neue Bestellung“ geht der Fokus ins Suchfeld der neuen Eingabe (Prototyp `newdraft`): als
+  // Nächstes wird ein Artikel getippt. Beim bloßen Umschalten bleibt er auf dem Umschalter.
+  const searchFocusRef = useRef(false);
+  const searchFieldRef = useRef<HTMLInputElement>(null);
   const openNewDraft = useCallback(() => {
     leaveShownConfirmation();
     const freed = makeRoom();
@@ -421,6 +425,7 @@ export function Shell({
       speak(DRAFTS_LIMIT_TEXT);
       return;
     }
+    searchFocusRef.current = true;
     speak(NEW_DRAFT_TEXT);
     noteBesideNew(freed);
   }, [leaveShownConfirmation, makeRoom, openNew, speak, noteBesideNew]);
@@ -468,7 +473,13 @@ export function Shell({
   );
 
   useEffect(() => {
-    const onPopState = () => enter(viewFromPath(window.location.pathname));
+    // Bleibt die Ansicht gleich (etwa der Verlaufseintrag eines Blatts auf „Neue Bestellung“), gibt es
+    // nichts zu betreten: Meldungen und „verdeckt“ bleiben, das Blatt regelt seinen Eintrag selbst.
+    const onPopState = () => {
+      const next = viewFromPath(window.location.pathname);
+      if (next === viewRef.current) return;
+      enter(next);
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [enter]);
@@ -539,6 +550,17 @@ export function Shell({
     shownDraftRef.current = { view, id: draft.id };
     const switched = view === 'new' && before.view === 'new' && before.id !== draft.id;
     if (switched && !focusNoticeRef.current) switchFocusRef.current = draft.id;
+    // Der Wunsch gilt nur für das Zeichnen gleich nach „+ Neue Bestellung“; danach ist er erledigt.
+    const wantsSearch = searchFocusRef.current;
+    searchFocusRef.current = false;
+    if (wantsSearch && view === 'new' && !covered) {
+      const box = searchFieldRef.current;
+      if (box !== null) {
+        switchFocusRef.current = null;
+        box.focus();
+        return;
+      }
+    }
     const id = switchFocusRef.current;
     if (id === null || covered) return;
     switchFocusRef.current = null;
@@ -640,6 +662,7 @@ export function Shell({
             focusNotice={focusNotice}
             onNoticeFocused={noticeFocused}
             headingRef={activeHeadingRef}
+            searchFieldRef={searchFieldRef}
           />
         </main>
       ) : view === 'today' ? (

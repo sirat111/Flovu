@@ -137,6 +137,9 @@ function newOrderApi(
     async getMenu() {
       return { status: 'ok', menu: MENU };
     },
+    async searchMenu() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder() {
       return { status: 'ok', preview: PREVIEW };
     },

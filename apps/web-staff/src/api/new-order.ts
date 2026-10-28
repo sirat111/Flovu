@@ -3,11 +3,14 @@ import {
   CreateOrderResultSchema,
   ErrorCodeResponseSchema,
   InvalidInputResponseSchema,
+  MenuSearchBodySchema,
+  MenuSearchResponseSchema,
   OrderDetailSchema,
   OrderingMenuSchema,
   OrderPreviewResponseSchema,
   type CreateOrderBody,
   type CreateOrderError,
+  type MenuItemSuggestion,
   type OrderingMenu,
   type OrderPreviewResponse,
   type OrderQuoteDraft,
@@ -21,15 +24,16 @@ import {
 } from './http';
 import type { GetOrderDetailResult } from './orders';
 
-// Lesewege der Seite „Neue Bestellung“ (gleiches Muster wie orders.ts): die Karte zum Bestellen und die
-// Vorschau einer Bestellung. Same-origin `fetch` mit Zeitlimit, jede 200-Antwort an der Grenze mit den
+// Lesewege der Seite „Neue Bestellung“ (gleiches Muster wie orders.ts): die Karte zum Bestellen, die
+// Artikelsuche und die Vorschau einer Bestellung. Same-origin `fetch` mit Zeitlimit, jede 200-Antwort an der Grenze mit den
 // Schemas geprüft, je Status ein typisiertes Ergebnis — nichts wird geworfen. Die Vorschau ist die
 // Rechnung des Servers; die Oberfläche rechnet nie selbst (Regel 5). Ein Entwurf steht nur im Body,
 // nie in der Adresse.
 //
 // Bremst der Server die Vorschau (429), merkt sich das API-Objekt das Ende der Frist: bis dahin geht
 // keine Vorschau hinaus, auch nicht nach einem Wechsel der Seite (das Objekt lebt in der App). Die Uhr
-// wird hereingereicht.
+// wird hereingereicht. Die Suche hat ihre eigene Frist: der Server führt für sie ein eigenes Budget.
+// Der Suchbegriff steht nur im Body (ADR 0038) und wird vor dem Senden mit dem Schema der Route geprüft.
 
 type Failure = 'bad_request' | 'session_expired' | 'network' | 'timeout' | 'error';
 
@@ -39,6 +43,11 @@ export type GetMenuResult =
 // `rate_limited`: der Server bremst die Vorschau (429); `retryAfterSeconds` aus `Retry-After`.
 export type PreviewOrderResult =
   | { readonly status: 'ok'; readonly preview: OrderPreviewResponse }
+  | { readonly status: 'rate_limited'; readonly retryAfterSeconds: number }
+  | { readonly status: Failure };
+
+export type SearchMenuResult =
+  | { readonly status: 'ok'; readonly suggestions: readonly MenuItemSuggestion[] }
   | { readonly status: 'rate_limited'; readonly retryAfterSeconds: number }
   | { readonly status: Failure };
 
@@ -67,6 +76,7 @@ export type CreateOrderOutcome =
 export interface NewOrderApi {
   getMenu(): Promise<GetMenuResult>;
   previewOrder(draft: OrderQuoteDraft): Promise<PreviewOrderResult>;
+  searchMenu(query: string): Promise<SearchMenuResult>;
   createOrder(body: CreateOrderBody): Promise<CreateOrderOutcome>;
   // Die Antwort auf das Anlegen trägt keine Summe; die Bestätigung liest sie hier.
   getOrderDetail(id: string): Promise<GetOrderDetailResult>;
@@ -85,8 +95,9 @@ export function createNewOrderApi(
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   now: () => number = Date.now,
 ): NewOrderApi {
-  // Ende der Sperrfrist (Millisekunden der Uhr) oder `null`.
+  // Ende der Sperrfrist (Millisekunden der Uhr) oder `null`, je für Vorschau und Suche.
   let blockedUntil: number | null = null;
+  let searchBlockedUntil: number | null = null;
 
   return {
     getMenu() {
@@ -133,6 +144,43 @@ export function createNewOrderApi(
       );
       if (result.status === 'rate_limited') {
         blockedUntil = now() + result.retryAfterSeconds * 1000;
+      }
+      return result;
+    },
+
+    // Keiner Umleitung folgen: ein 307/308 schickte den Begriff an eine andere Adresse.
+    async searchMenu(query) {
+      const body = MenuSearchBodySchema.safeParse({ query });
+      if (!body.success) return { status: 'bad_request' };
+      if (searchBlockedUntil !== null) {
+        const left = searchBlockedUntil - now();
+        if (left > 0) return { status: 'rate_limited', retryAfterSeconds: Math.ceil(left / 1000) };
+        searchBlockedUntil = null;
+      }
+      const result = await timedRequest(
+        fetchImpl,
+        `${API_BASE}/menu/search`,
+        {
+          method: 'POST',
+          credentials: 'same-origin',
+          redirect: 'error',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body.data),
+        },
+        timeoutMs,
+        async (res): Promise<SearchMenuResult> => {
+          if (res.status === 429) {
+            return { status: 'rate_limited', retryAfterSeconds: retryAfterSecondsOf(res) };
+          }
+          if (res.status !== 200) return { status: failureFor(res.status) };
+          const answer = await readParsed(res, MenuSearchResponseSchema);
+          return answer === undefined
+            ? { status: 'error' }
+            : { status: 'ok', suggestions: answer.suggestions };
+        },
+      );
+      if (result.status === 'rate_limited') {
+        searchBlockedUntil = now() + result.retryAfterSeconds * 1000;
       }
       return result;
     },

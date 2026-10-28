@@ -82,10 +82,10 @@ export function NoteIcon() {
   );
 }
 
-function LineIcon({ d }: { readonly d: string }) {
+function LineIcon({ d, className = 'icon' }: { readonly d: string; readonly className?: string }) {
   return (
     <svg
-      className="icon"
+      className={className}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -126,6 +126,11 @@ export function SearchIcon() {
 
 export function CloseIcon() {
   return <LineIcon d="M6 6l12 12M18 6L6 18" />;
+}
+
+// Pfeil einer Auswahlliste (Prototyp `chevron`, Baustein `.field__chevron` dreht ihn nach unten).
+export function ChevronIcon() {
+  return <LineIcon d="M9 6l6 6-6 6" className="icon field__chevron" />;
 }
 
 export function MinusIcon() {

@@ -81,6 +81,9 @@ const newOrderApi: NewOrderApi = {
   async getMenu() {
     return { status: 'ok', menu: MENU };
   },
+  async searchMenu() {
+    return { status: 'ok', suggestions: [] };
+  },
   async previewOrder() {
     return new Promise(() => undefined);
   },
