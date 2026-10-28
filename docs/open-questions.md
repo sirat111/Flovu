@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-10-27 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-10-28 · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -341,6 +341,7 @@ Q52 ist in AP-026 (Scheibe 9, Phasen 4/5, 2026-10-13) als **Folgeaufgabe** entst
 - **Lese-Routen ohne Drossel + Fehler-Log je unvollständiger Bestellung (Nachtrag AP-065):** Die neuen Lesewege der Bestellübersicht (`GET /api/orders?view=open|done`, `GET /api/orders/:id`) haben **keine** Drossel (akzeptierte Abweichung AP-065; dieselbe Auslösebedingung wie oben — HTTP-Grenze vor dem öffentlichen Betrieb härten). Außerdem wird je **unvollständiger** Bestellung bei **jedem** Abruf ein Fehler geloggt; das wird **laut**, sobald die Übersicht regelmäßig neu lädt — in **AP-066** zu reduzieren (Log nur einmal bzw. niedriger beim Neuladen).
 - **Suche nach dem Rufnummern-Ende (Nachtrag AP-072, `security-reviewer`, 2026-10-22):** `POST /api/orders/search` hatte in Scheibe A keine Drossel (ein Aufruf kostet etwa zwei Tageslisten). **Umgesetzt in AP-072 D1 (2026-10-22, gemergt 2026-10-23):** Drossel je Gerät 30/min, je Mandant 300/min, global 6.000/min, `Retry-After` ([ADR 0036](decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md), Nachtrag 2026-10-23). **Weiter offen:** wie oben nur prozesslokal; die übrigen Lesewege (`GET /api/orders?view=…`, `GET /api/orders/:id`, `GET /api/orders/:id/history`) bleiben ohne Drossel; sobald Rollen **ohne** Rufnummern-Recht entstehen (Küche, Fahrer), muss die Suche rollengebunden werden — heute sehen beide Rollen die Rufnummer ohnehin im Detail.
 - **Lesewege der Handannahme (Nachtrag AP-069, 2026-10-27):** Vorschau (`POST /api/orders/preview`), Artikelsuche (`POST /api/menu/search`) und Straßensuche (`POST /api/streets/search`) haben **je eine eigene Drossel** je Gerät, Mandant und global (Muster ADR 0036; nicht die Instanz der Rufnummernsuche). Standardwerte in `apps/api/src/app.ts` je 60/min je Gerät, 600/min je Mandant, 6.000/min global; sie sind eine Annahme und im Pilot-Betrieb zu beobachten. `GET /api/menu` und `GET /api/delivery-places` sind wie die übrigen Lese-Routen ohne Drossel. **Weiter offen:** wie oben nur prozesslokal.
+- **Fehler der Tablet-App (Nachtrag 2026-10-28):** Für `apps/web-staff` im Browser eigene Frage [Q76](#q76--die-tablet-app-meldet-fehler-an-keine-fehlerüberwachung); am besten zusammen mit dieser entscheiden.
 **Herkunft:** AP-026 (Phase 4 Runde 1 `security-reviewer`, Phase 5 akzeptierte Abweichungen a/b); Nachtrag AP-030 (`silent-failure-hunter`); Nachtrag AP-063 (Drossel umgesetzt, ADR 0036 D2); Nachtrag AP-065 (Lese-Routen ohne Drossel, Fehler-Log je unvollständiger Bestellung); Nachtrag AP-072 (Such-Drossel).
 **Wer:** Sirat (Sentry ja/nein, neuer Unterauftragsverarbeiter) / Entwicklung / `security-reviewer`, **vor dem ersten nicht-lokalen Betrieb**.
 
@@ -604,3 +605,23 @@ Q74 ist aus AP-069 (Lesewege der Bestellung von Hand, 2026-10-26/27) entstanden 
 **Beide Wege offen halten:** Die Lesewege sortieren weiter einzeln aus (ADR 0041); neue Regeln kommen als **neue** Migration, eingecheckte Migrationen bleiben unverändert (git.md); die Zod-Schemas werden mit den DB-Regeln angeglichen, nicht getrennt davon.
 **Herkunft:** AP-069 „Vorgemerkt → Später“ (Prüfregeln, DB-Regeln als Migration); hängt an Q47 (Pflegebefehl).
 **Wer:** `architect` + `database-reviewer` als Vorlage, Sirat entscheidet; als eigene kleine Scheibe vor dem Pflegebefehl (Q47) oder mit ihm.
+
+---
+
+Q75 ist aus AP-070 Teil A (Seite „Neue Bestellung“, 2026-10-28) entstanden — eine Datenschutz-Frage, keine Entscheidung.
+
+### Q75 · Sollen offene Bestellungen ein Neuladen oder eine neue App-Fassung überstehen?
+**Warum wichtig:** Die offenen Eingaben („Entwürfe“) der Seite „Neue Bestellung“ liegen heute **nur im Arbeitsspeicher** auf App-Ebene (`apps/web-staff/src/new-order/use-drafts-store.ts`) — nach Sirats Entscheidung vom 2026-10-27: Sie überstehen Seitenwechsel, „Person wechseln“ und eine neue Anmeldung, aber **nicht** ein Neuladen der Seite, einen Absturz des Browsers oder die Übernahme einer neuen App-Fassung (Q63). Ein angefangener Zettel geht dann verloren. Damit Entwürfe das überstehen, müssten sie **auf dem Gerät gespeichert** werden (IndexedDB o. Ä.). Ab Teil B stehen darin **Name, Rufnummer und Adresse** — dann lägen Personendaten dauerhaft auf einem geteilten Tablet, das jede angemeldete Person sieht. **Zu klären:** Ja oder nein; falls ja: welche Felder, wie lange (Ablauf), Löschen bei Personenwechsel/Abmelden/Neu-Einrichten, Verschlüsselung, Eintrag im Verarbeitungsverzeichnis.
+**Beide Wege offen halten:** Der Entwurfs-Speicher hat genau einen Besitzer (die App) und eine schmale Schnittstelle; eine dauerhafte Ablage ließe sich dort additiv einhängen, ohne die Seite umzubauen. Bis zur Entscheidung nichts davon in `localStorage`, IndexedDB oder `history.state`.
+**Herkunft:** AP-070 Teil A (Entscheidungen 2026-10-27/28; Hinweis für Teil B: `compliance-guard` prüft die Sichtbarkeit nach dem Personenwechsel); hängt an Q63.
+**Wer:** Sirat, mit `compliance-guard` — vor Teil B (sobald Personendaten im Entwurf stehen) oder spätestens vor der Pilot-Vorführung der Bestellung von Hand.
+
+---
+
+Q76 ist aus AP-070 Teil A (Phase 4, 2026-10-27/28) entstanden — eine Lücke für den Betrieb, keine Entscheidung.
+
+### Q76 · Die Tablet-App meldet Fehler an keine Fehlerüberwachung
+**Warum wichtig:** `apps/web-staff` schickt Fehler an keine Fehlerüberwachung. Prüft die App eine Server-Antwort mit Zod und sie passt nicht (Schema-Bruch zwischen Server und App, z. B. nach einem Update nur auf einer Seite — vgl. Q63), sieht das Personal einen allgemeinen Fehler, aber **niemand bei fluvo erfährt davon**. Q52 behandelt Sentry bisher nur für den **Server** (500er-Pfad der HTTP-Grenze); für den **Browser** gibt es weder Frage noch ADR. **Sentry (EU-Region)** wäre auch hier ein **neuer Unterauftragsverarbeiter** (security.md) → Rückfrage an Sirat. **Zu klären:** Fehler der App überhaupt melden — über Sentry im Browser, oder personenfrei an einen eigenen Endpunkt des fluvo-Servers (kein neuer Dienst)? Was darf mit: nur Fehlerart, Route, App-Fassung und IDs — nie Payloads, Namen, Rufnummern, Adressen, Suchbegriffe, Geräte-Token (Regel 8, ADR 0037).
+**Beide Wege offen halten:** Schema-Brüche in der App weiter als typisiertes Ergebnis führen (`timedRequest`/`readParsed` in `apps/web-staff/src/api/http.ts`), sodass ein Melde-Adapter an **einer** Stelle eingehängt werden kann; kein externer Dienst ohne Sirats Ja.
+**Herkunft:** AP-070 Teil A Phase 4; ergänzt [Q52](#q52--fehler-sichtbarkeit-und-härtung-der-http-grenze-vor-internet-deployment) (Sentry für den Server; das Briefing nennt Sentry in der EU-Region als Monitoring); [ADR 0037](decisions/0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md) (Geräte-Token nie in Fehlerberichte).
+**Wer:** Sirat (Sentry ja/nein, neuer Unterauftragsverarbeiter), gemeinsam mit Q52 — vor dem ersten nicht-lokalen Betrieb.
