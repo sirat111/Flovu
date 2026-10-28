@@ -228,6 +228,9 @@ function fakeApi(
     async getMenu() {
       return { status: 'ok', menu: MENU };
     },
+    async searchMenu() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder(draft) {
       previewCalls.push(draft);
       return opts.preview === undefined
@@ -1064,10 +1067,10 @@ describe('NewOrderPage anlegen: Bestätigung', () => {
     expect(handlers.onSessionExpired).toHaveBeenCalledTimes(1);
   });
 
-  it('bietet „Neue Bestellung“ und „Zur Übersicht“ an und gibt den Wunsch nach oben', async () => {
+  it('bietet „Nächste Bestellung“ und „Zur Übersicht“ an und gibt den Wunsch nach oben', async () => {
     const handlers = await created(fakeApi());
 
-    fireEvent.click(within(confirmation()).getByRole('button', { name: /Neue Bestellung/ }));
+    fireEvent.click(within(confirmation()).getByRole('button', { name: /Nächste Bestellung/ }));
     expect(handlers.onNewOrder).toHaveBeenCalledTimes(1);
     fireEvent.click(within(confirmation()).getByRole('button', { name: 'Zur Übersicht' }));
     expect(handlers.onShowOverview).toHaveBeenCalledTimes(1);
@@ -1182,7 +1185,7 @@ describe('NewOrderPage anlegen: Sendestand übersteht das Aushängen', () => {
     expect(text).toMatch(/Vorschau/);
   });
 
-  it('meldet eine spät eintreffende 401 nach dem Aushängen nicht mehr nach oben', async () => {
+  it('meldet eine spät eintreffende 401 auch nach dem Aushängen nach oben; ob sie noch gilt, entscheidet die Hülle', async () => {
     const pending = deferred<CreateOrderOutcome>();
     const handlers = await readyWithFunghi(fakeApi({ create: () => pending.promise }));
     await fillCustomer();
@@ -1192,7 +1195,7 @@ describe('NewOrderPage anlegen: Sendestand übersteht das Aushängen', () => {
     pending.resolve({ status: 'session_expired' });
     await advance();
 
-    expect(handlers.onSessionExpired).not.toHaveBeenCalled();
+    expect(handlers.onSessionExpired).toHaveBeenCalledTimes(1);
   });
 });
 

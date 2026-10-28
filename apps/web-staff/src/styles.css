@@ -711,7 +711,8 @@ html {
     border-bottom: 3px solid currentcolor;
   }
   /* Der Feldrand ist eine Farbe des Bausteins; im Kontrastdesign trägt ihn die Systemfarbe. */
-  .day__search .search__input {
+  .day__search .search__input,
+  .new-order .search__input {
     border-color: currentcolor;
   }
 }
@@ -768,6 +769,22 @@ html {
 }
 .menu__hint {
   font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+/* Suchfeld der Annahme: „Suche leeren“ mit vollem Tippziel wie auf „Heute“ (.day__search), das Feld
+   macht ihm Platz. */
+.new-order .search__input {
+  padding-right: calc(var(--target-min) + var(--space-2));
+}
+.new-order .search__clear {
+  right: var(--space-1);
+  width: var(--target-min);
+  min-height: var(--target-min);
+}
+/* Kopfzeile der Suchtreffer: Zahl und Begriff, oder der Stand der Suche (Prototyp `.results__head`). */
+.new-order .results__head {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
   color: var(--color-ink-2);
 }
 .sum__retry {
@@ -946,5 +963,131 @@ html {
   .new-order .seg--steps .btn[aria-selected='true']:not(:focus-visible) {
     outline: 2px solid currentcolor;
     outline-offset: -2px;
+  }
+}
+
+/* Kopfleiste auf „Neue Bestellung“ (Prototyp annahme-bestellung, Kopf): zurück zur Übersicht · Marke ·
+   offene Eingaben als Umschalter · „Neue Bestellung“; bei drei Eingaben darunter der Grund, warum keine
+   weitere geht. */
+.top--drafts {
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+}
+.top__back {
+  padding: 0 var(--space-4) 0 var(--space-3);
+}
+.drafts {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.drafts__why {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+/* Umschalter in voller Tipphöhe wie die Bestellart, nicht im Umschalter-Maß (44 px). */
+.seg--drafts .btn {
+  min-height: var(--target-min);
+}
+/* Gewählte Eingabe nicht nur über die Fläche (WCAG 1.4.1/1.4.11), wie die Bestellart. */
+.seg--drafts .btn[aria-pressed='true'] {
+  font-weight: var(--weight-bold);
+  box-shadow: inset 0 0 0 2px var(--color-ink);
+}
+/* Abgeschickt ohne sicheres Ergebnis: Signalfarbe wie der Hinweis „… öffnen“ (die Fläche des Umschalters
+   würde sie sonst überdecken, auch beim Darüberfahren), dazu das Hinweis-Symbol. */
+.seg--drafts .btn.btn--attention {
+  background: var(--color-attention-strong);
+  color: var(--color-on-attention);
+}
+.drafts__type {
+  display: inline-flex;
+}
+/* „2/3“: nur schmal nötig, wo die Umschalter seitlich weiterlaufen. */
+.drafts__count {
+  display: none;
+  flex: none;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+
+/* Schmal (Prototyp): eine Zeile — zurück · offene Eingaben (wischbar) · neu; die Marke entfällt,
+   „Übersicht“ und „Neue Bestellung“ bleiben als Name für Vorleser. */
+@media (max-width: 760px) {
+  .top--drafts {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+  .top--drafts .brand {
+    display: none;
+  }
+  .drafts {
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+  .seg--drafts {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+  }
+  .seg--drafts .btn {
+    flex: none;
+    white-space: nowrap;
+  }
+  .top__back,
+  .drafts__new {
+    flex: none;
+    min-width: var(--target-compact);
+    padding: 0 var(--space-3);
+  }
+  .drafts__count {
+    display: inline;
+  }
+  .top__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* Tablet quer (Prototyp, Sirat 2026-10-18): Haupthandlung und „Eingabe verwerfen“ nebeneinander in
+   Standardhöhe, damit der Zettel die Höhe für Positionen behält. */
+@media (min-width: 761px) and (orientation: landscape) {
+  .ticket__foot {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .ticket__foot > :not(.btn) {
+    grid-column: 1 / -1;
+  }
+  .ticket__foot .btn--big {
+    min-height: var(--target-min);
+    padding: 0 var(--space-4);
+    font-size: var(--text-md);
+  }
+}
+
+@media (forced-colors: active) {
+  .seg--drafts .btn[aria-pressed='true']:not(:focus-visible) {
+    outline: 2px solid currentcolor;
+    outline-offset: -2px;
+  }
+  .drafts__new[aria-disabled='true'] {
+    color: GrayText;
+  }
+}
+
+/* Ab 640 px tragen die Umschalter nur noch Häkchen und Hinweis-Symbol, nicht die Bestellart (Prototyp). */
+@media (max-width: 640px) {
+  .drafts__type {
+    display: none;
   }
 }

@@ -16,7 +16,7 @@ import { ChannelSchema } from './order-type.js';
 
 export const MAX_ORDER_POSITIONS = 50;
 export const MAX_POSITION_QUANTITY = 99;
-const MAX_POSITION_OPTIONS = 10;
+export const MAX_POSITION_OPTIONS = 10;
 
 // Begrenzen die Klasse-a-Spalten gegen Aufblaehung durch die KI oder einen fehlerhaften Aufrufer.
 export const MAX_CONTACT_NAME_LENGTH = 100;

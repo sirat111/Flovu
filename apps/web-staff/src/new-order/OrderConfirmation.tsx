@@ -12,8 +12,9 @@ import type { CreatedOrder } from './order-draft';
 // das Lesen scheitert, steht kein Betrag da; bei einem Fehler gibt es „Erneut laden“. Findet der Server
 // die eben angelegte Bestellung nicht, ist das ein Widerspruch und steht deutlich da. Eine Status-Region
 // steht ab dem ersten Zeichnen im Baum und sagt jeden Wechsel an — nie mit Betrag. Ohne Drucker sagt
-// sie das. „Neue Bestellung“ und „Zur Übersicht“ schließen die Eingabe. Fokus beim Erscheinen auf der
-// Überschrift.
+// sie das. „Nächste Bestellung“ und „Zur Übersicht“ schließen die Eingabe. Fokus beim Erscheinen auf der
+// Überschrift, wenn die Bestellung eben hier angelegt wurde (`focusHeading`); beim Umschalten auf eine
+// angelegte Eingabe bleibt er am Umschalter.
 
 const PRINT_NOT_SET_UP_TEXT =
   'Bon-Druck ist noch nicht eingerichtet — Bestellung steht in der Übersicht.';
@@ -41,12 +42,14 @@ export function OrderConfirmation({
   api,
   order,
   previewTotalCents,
+  focusHeading,
   onSessionExpired,
   onNewOrder,
   onShowOverview,
 }: {
   readonly api: NewOrderApi;
   readonly order: CreatedOrder;
+  readonly focusHeading: boolean;
   // Summe der Vorschau beim Absenden; `null`, wenn keine angenommene dastand.
   readonly previewTotalCents: Cents | null;
   readonly onSessionExpired: () => void;
@@ -62,9 +65,10 @@ export function OrderConfirmation({
     onExpiredRef.current = onSessionExpired;
   }, [onSessionExpired]);
 
+  const [focusOnMount] = useState(focusHeading);
   useEffect(() => {
-    headingRef.current?.focus();
-  }, [order.orderId]);
+    if (focusOnMount) headingRef.current?.focus();
+  }, [focusOnMount]);
 
   useEffect(() => {
     let current = true;
@@ -153,7 +157,7 @@ export function OrderConfirmation({
       <div className="done__acts">
         <button type="button" className="btn btn--primary btn--big" onClick={onNewOrder}>
           <PlusIcon />
-          Neue Bestellung
+          Nächste Bestellung
         </button>
         <button type="button" className="btn btn--big" onClick={onShowOverview}>
           Zur Übersicht

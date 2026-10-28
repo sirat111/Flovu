@@ -20,7 +20,7 @@ import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore, type DraftsStore } from './new-order/use-drafts-store';
 
-// Nach dem Anlegen in der Hülle: Die Bestätigung bietet „Neue Bestellung“ und „Zur Übersicht“. Beide
+// Nach dem Anlegen in der Hülle: Die Bestätigung bietet „Nächste Bestellung“ und „Zur Übersicht“. Beide
 // schließen den angelegten Entwurf — danach steht ein leerer Zettel ohne Kundenangaben bereit, auch wenn
 // man über den Kopfknopf zurückkommt. „Zur Übersicht“ führt nach `/`. Die angelegte Bestellung erscheint
 // nicht noch einmal als offene Eingabe. Erfundene Testdaten.
@@ -157,6 +157,9 @@ function makeApis(
     async getMenu() {
       return { status: 'ok', menu: MENU };
     },
+    async searchMenu() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder() {
       return { status: 'ok', preview: PREVIEW };
     },
@@ -270,11 +273,11 @@ describe('Shell: nach dem Anlegen', () => {
     expect(apis.createCalls).toHaveLength(1);
   });
 
-  it('öffnet über „Neue Bestellung“ einen leeren Zettel auf derselben Seite', async () => {
+  it('öffnet über „Nächste Bestellung“ einen leeren Zettel auf derselben Seite', async () => {
     renderShell();
     const done = await createPickup();
 
-    fireEvent.click(within(done).getByRole('button', { name: /Neue Bestellung/ }));
+    fireEvent.click(within(done).getByRole('button', { name: /Nächste Bestellung/ }));
 
     await screen.findByRole('complementary', { name: 'Bestellzettel' });
     expect(window.location.pathname).toBe('/neu');
@@ -286,7 +289,7 @@ describe('Shell: nach dem Anlegen', () => {
   it('gibt dem neuen Entwurf einen anderen Schlüssel als dem angelegten', async () => {
     const apis = renderShell();
     const done = await createPickup();
-    fireEvent.click(within(done).getByRole('button', { name: /Neue Bestellung/ }));
+    fireEvent.click(within(done).getByRole('button', { name: /Nächste Bestellung/ }));
     await screen.findByRole('complementary', { name: 'Bestellzettel' });
 
     fireEvent.click(
@@ -335,25 +338,12 @@ function pressedType(): string | undefined {
 }
 
 describe('Shell: Kopfknöpfe bei abgeschickter oder angelegter Eingabe', () => {
-  it('sagt bei gesperrter Eingabe sichtbar, warum ein Kopfknopf nichts Neues öffnet', async () => {
-    renderShell(() => ({ status: 'unclear' }));
-    await submitOrder('Abholung');
-    await screen.findByRole('button', { name: 'Erneut versuchen' });
-
-    fireEvent.click(headButton('Mitnehmen'));
-
-    // Der Hinweis steht in der dauerhaften Hinweis-Region der Hülle, außerhalb des Ansichtswechsels.
-    await waitFor(() =>
-      expect(notesRegion().textContent ?? '').toMatch(/abgeschickt.*erst klären|erst klären/i),
-    );
-    expect(pressedType()).toBe('Abholung');
-    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined();
-  });
-
-  it('schließt bei angelegter Eingabe die Bestätigung und öffnet eine neue in der gewählten Bestellart', async () => {
+  it('schließt die Bestätigung über „Übersicht“; der Kopfknopf nutzt dann die leere Eingabe mit seiner Bestellart', async () => {
     renderShell();
     await createPickup();
 
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Übersicht' }));
+    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
     fireEvent.click(headButton('Mitnehmen'));
 
     await screen.findByRole('complementary', { name: 'Bestellzettel' });
@@ -363,13 +353,13 @@ describe('Shell: Kopfknöpfe bei abgeschickter oder angelegter Eingabe', () => {
   });
 });
 
-describe('Shell: „Neue Bestellung“ übernimmt die Bestellart', () => {
+describe('Shell: „Nächste Bestellung“ übernimmt die Bestellart', () => {
   it('öffnet nach einer angelegten Mitnahme wieder Mitnehmen', async () => {
     renderShell();
     await submitOrder('Mitnehmen');
     const done = await screen.findByRole('region', { name: 'Bestellung 0077 angelegt' });
 
-    fireEvent.click(within(done).getByRole('button', { name: /Neue Bestellung/ }));
+    fireEvent.click(within(done).getByRole('button', { name: /Nächste Bestellung/ }));
 
     await screen.findByRole('complementary', { name: 'Bestellzettel' });
     expect(pressedType()).toBe('Mitnehmen');
@@ -378,7 +368,7 @@ describe('Shell: „Neue Bestellung“ übernimmt die Bestellart', () => {
   it('nimmt keine Ansage der vorigen Eingabe in die neue mit', async () => {
     renderShell();
     const done = await createPickup();
-    fireEvent.click(within(done).getByRole('button', { name: /Neue Bestellung/ }));
+    fireEvent.click(within(done).getByRole('button', { name: /Nächste Bestellung/ }));
     await screen.findByRole('complementary', { name: 'Bestellzettel' });
 
     const said = screen.getAllByRole('status').map((el) => el.textContent ?? '');
@@ -387,7 +377,7 @@ describe('Shell: „Neue Bestellung“ übernimmt die Bestellart', () => {
 });
 
 describe('Shell: Eingabe verwerfen', () => {
-  it('schließt nach Rückfrage die gesperrte Eingabe; ein leerer Zettel steht bereit', async () => {
+  it('schließt nach Rückfrage die gesperrte Eingabe; war es die letzte, geht es zur Übersicht', async () => {
     renderShell(() => ({ status: 'unclear' }));
     await submitOrder('Abholung');
     fireEvent.click(await screen.findByRole('button', { name: 'Eingabe verwerfen' }));
@@ -395,9 +385,12 @@ describe('Shell: Eingabe verwerfen', () => {
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Eingabe verwerfen' }),
     );
 
+    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    expect(window.location.pathname).toBe('/');
+    // Zurück auf /neu steht eine leere Eingabe bereit.
+    fireEvent.click(headButton('Abholung'));
     await waitFor(() => expect(positionTexts()).toEqual([]));
     expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
-    // Die frische Eingabe ist leer; ihren Namen gibt es erst im Schritt „Kunde“.
     expect(valueOf(screen.getByRole('textbox', { name: /^Rufnummer/ }))).toBe('');
   });
 
@@ -408,7 +401,8 @@ describe('Shell: Eingabe verwerfen', () => {
     await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
     expect(window.location.pathname).toBe('/');
 
-    fireEvent.click(headButton('Abholung'));
+    // Ein Kopfknopf öffnete eine neue Eingabe; der Hinweis „… öffnen“ führt zur gesperrten zurück.
+    fireEvent.click(openButton(/^1 Bestellung ungeklärt — öffnen$/));
     expect(await screen.findByRole('button', { name: 'Erneut versuchen' })).toBeDefined();
     expect(positionTexts()).toHaveLength(1);
   });
@@ -435,6 +429,24 @@ describe('Shell: Warnung beim Verlassen', () => {
     expect(event.defaultPrevented).toBe(false);
   });
 });
+
+const FULL_TEXT = '3 Eingaben offen — erst eine abschließen oder auf Papier aufnehmen.';
+
+// Drei offene Eingaben mit Inhalt, die aktive ungeklärt, dann zurück in die Übersicht: ein Kopfknopf hat
+// keinen Platz (eine leere Eingabe würde er weiterverwenden).
+async function threeOpenWithLockedActive(): Promise<void> {
+  await submitOrder('Abholung');
+  await screen.findByRole('button', { name: 'Erneut versuchen' });
+  const banner = () => screen.getByRole('banner');
+  const funghi = /^23 Pizza Funghi \(erfunden\), groß /;
+  fireEvent.click(within(banner()).getByRole('button', { name: 'Neue Bestellung' }));
+  fireEvent.click(await screen.findByRole('button', { name: funghi }));
+  fireEvent.click(within(banner()).getByRole('button', { name: 'Neue Bestellung' }));
+  fireEvent.click(await screen.findByRole('button', { name: funghi }));
+  fireEvent.click(within(banner()).getByRole('button', { name: /^Abholung · ungeklärt/ }));
+  fireEvent.click(within(banner()).getByRole('button', { name: 'Übersicht' }));
+  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+}
 
 // Dauerhafte Hinweis-Region der Hülle (außerhalb des Ansichtswechsels).
 function notesLandmark(): HTMLElement {
@@ -496,15 +508,16 @@ describe('Shell: offene Anlage überall sichtbar', () => {
     expect(openButton(/1 Bestellung nicht angelegt — öffnen/)).toBeDefined();
   });
 
-  it('sagt den Kopfknopf-Hinweis bei jedem Tipp neu an', async () => {
+  it('sagt den Kopfknopf-Hinweis an der Grenze bei jedem Tipp neu an', async () => {
     renderShell(() => ({ status: 'unclear' }));
-    await submitOrder('Abholung');
-    await screen.findByRole('button', { name: 'Erneut versuchen' });
+    await threeOpenWithLockedActive();
 
     fireEvent.click(headButton('Mitnehmen'));
-    const first = await within(notesRegion()).findByText(/erst klären/);
+    const first = await within(notesRegion()).findByText(FULL_TEXT);
+    // Bei vollem Tablet bleibt die Übersicht stehen; der zweite Tipp kommt von dort.
+    expect(window.location.pathname).toBe('/');
     fireEvent.click(headButton('Mitnehmen'));
-    const second = await within(notesRegion()).findByText(/erst klären/);
+    const second = await within(notesRegion()).findByText(FULL_TEXT);
 
     expect(second).not.toBe(first);
   });
@@ -597,24 +610,12 @@ describe('Shell: Hinweise in zwei Bereichen', () => {
   });
 });
 
-describe('Shell: Kopfknopf-Hinweis nach Zustand', () => {
-  it('nennt beim Senden nur das Senden, keine Knöpfe, die es nicht gibt', async () => {
-    renderShell(() => new Promise<CreateOrderOutcome>(() => undefined));
-    await submitOrder('Abholung');
-    await screen.findByText(/Wird angelegt/);
-
-    fireEvent.click(headButton('Mitnehmen'));
-
-    await waitFor(() => expect(notesRegion().textContent ?? '').toMatch(/wird gerade angelegt/));
-    expect(notesRegion().textContent ?? '').not.toMatch(/Erneut versuchen|verwerfen/);
-  });
-
-  it('löscht den Hinweis, sobald nichts mehr offen ist', async () => {
+describe('Shell: Kopfknopf-Hinweis an der Grenze', () => {
+  it('löscht den Hinweis, sobald wieder Platz für eine Eingabe ist', async () => {
     const holder = renderShellWithStore(() => ({ status: 'unclear' }));
-    await submitOrder('Abholung');
-    await screen.findByRole('button', { name: 'Erneut versuchen' });
+    await threeOpenWithLockedActive();
     fireEvent.click(headButton('Mitnehmen'));
-    await within(notesRegion()).findByText(/erst klären/);
+    await within(notesRegion()).findByText(FULL_TEXT);
 
     act(() => {
       const store = holder.current;

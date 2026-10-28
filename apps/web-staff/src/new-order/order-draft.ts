@@ -3,6 +3,8 @@ import {
   MAX_CONTACT_PHONE_LENGTH,
   MAX_NOTE_LENGTH,
   MAX_ORDER_POSITIONS,
+  MAX_POSITION_NOTE_LENGTH,
+  MAX_POSITION_OPTIONS,
   MAX_POSITION_QUANTITY,
   type Cents,
   type CreateOrderBody,
@@ -12,7 +14,7 @@ import {
 import type { CreateOrderOutcome, CreateRejectionCode } from '../api/new-order';
 
 // Entwurf einer Bestellung von Hand, bevor sie angelegt wird: Bestellart und Positionen (Artikel, Größe,
-// Menge). Bewusst ohne Preise und Summen — die rechnet nur der Server (Regel 5). Jede Eingabe ist ein
+// Menge, Extras, Positionsnotiz). Bewusst ohne Preise und Summen — die rechnet nur der Server (Regel 5). Jede Eingabe ist ein
 // eigener Entwurf mit eigener ID, damit mehrere Eingaben nebeneinander offen sein können. Alle
 // Funktionen sind rein: jede Änderung gibt einen neuen Entwurf zurück. Die Vorschau gilt nach dem Inhalt
 // des Zettels (Bestellart und Positionen, `quoteDraftOf`), nicht nach dem Objekt: Kundenangaben und der
@@ -25,6 +27,10 @@ export interface DraftLine {
   readonly itemId: string;
   readonly variantId: string;
   readonly quantity: number;
+  // Gewählte Extras (nur die Auswahl, nie ein Aufpreis — den rechnet der Server je Größe).
+  readonly optionIds: readonly string[];
+  // Positionsnotiz so, wie sie getippt ist; abgeschnitten wird erst im Body.
+  readonly note: string;
 }
 
 // Kundenangaben so, wie sie getippt sind; abgeschnitten und weggelassen wird erst im Body.
@@ -59,7 +65,14 @@ export interface DraftRejection {
 //    sichere Ablehnung: die erste Anfrage kann angelegt haben oder noch laufen.
 //  - `session_expired`: 401 ohne vorherigen unklaren Ausgang — sicher nicht angelegt; derselbe Body geht
 //    nach der neuen Anmeldung noch einmal hinaus.
-export type LockReason = 'unclear' | 'replay_rejected' | 'session_expired';
+//  - `rejected`: sicher abgelehnt, aber über den Tageswechsel mitgenommen — eine Bestellung vom Vortag
+//    wird nicht mehr geändert oder gesendet, nur noch verworfen.
+export type LockReason = 'unclear' | 'replay_rejected' | 'session_expired' | 'rejected';
+
+// Offen, ob die Bestellung entstand (im Gegensatz zu „sicher nicht angelegt“).
+export function isUnclearLock(reason: LockReason): boolean {
+  return reason === 'unclear' || reason === 'replay_rejected';
+}
 
 // Stand des Anlegens; lebt im Entwurf, damit er das Aushängen der Seite und eine neue Anmeldung
 // übersteht. `attempt` zählt die Schlüssel des Entwurfs: nur eine sichere Ablehnung gibt einen neuen.
@@ -67,7 +80,8 @@ export type LockReason = 'unclear' | 'replay_rejected' | 'session_expired';
 // deshalb geht genau dieser Body noch einmal hinaus und nichts am Entwurf ist änderbar. `previous`: der
 // Sperrgrund vor dieser Wiederholung (`null` beim ersten Senden). `submittedTotal`: Summe der Vorschau
 // beim Absenden, für den Abgleich in der Bestätigung. Nach dem Anlegen bleiben nur ID, Nummer und diese
-// Summe — Kundenangaben und Body werden verworfen.
+// Summe und die letzten drei Ziffern der Rufnummer (für Kopf und Ansage) — Kundenangaben und Body werden
+// verworfen.
 export type DraftSubmission =
   | {
       readonly kind: 'editing';
@@ -92,6 +106,8 @@ export type DraftSubmission =
       readonly kind: 'created';
       readonly order: CreatedOrder;
       readonly submittedTotal: Cents | null;
+      // Letzte drei Ziffern der gesendeten Rufnummer, nie mehr; `null` ohne Rufnummer.
+      readonly phoneTail: string | null;
     };
 
 // Schritt der Eingabe wie im Prototyp: „Artikel“ (Karte und Zettel) oder „Kunde“ (Name, Zahlung, Notiz,
@@ -112,7 +128,7 @@ export interface OrderDraft {
 }
 
 export type DraftEditFailure =
-  'position_limit' | 'quantity_limit' | 'unknown_line' | 'field_limit' | 'locked';
+  'position_limit' | 'quantity_limit' | 'option_limit' | 'unknown_line' | 'field_limit' | 'locked';
 
 export type DraftEdit =
   | { readonly ok: true; readonly draft: OrderDraft }
@@ -186,13 +202,27 @@ function withoutLine(
   return paths.length === 0 ? null : { ...rejection, paths };
 }
 
-// Gleicher Artikel in gleicher Größe erhöht die Menge statt einer neuen Zeile (wie im Prototyp).
+function isPlain(line: DraftLine): boolean {
+  return line.optionIds.length === 0 && line.note.trim() === '';
+}
+
+// Gleicher Artikel in gleicher Größe ohne Extras und Notiz erhöht die Menge statt einer neuen Zeile (wie
+// im Prototyp); eine Zeile mit Extras oder Notiz bleibt, wie sie ist.
 export function addItem(draft: OrderDraft, itemId: string, variantId: string): DraftEdit {
   if (isLocked(draft)) return LOCKED;
-  const same = draft.lines.find((line) => line.itemId === itemId && line.variantId === variantId);
+  const same = draft.lines.find(
+    (line) => line.itemId === itemId && line.variantId === variantId && isPlain(line),
+  );
   if (same !== undefined) return changeQuantity(draft, same.lineId, 1);
   if (draft.lines.length >= MAX_ORDER_POSITIONS) return { ok: false, reason: 'position_limit' };
-  const line: DraftLine = { lineId: `p${draft.nextLineNo}`, itemId, variantId, quantity: 1 };
+  const line: DraftLine = {
+    lineId: `p${draft.nextLineNo}`,
+    itemId,
+    variantId,
+    quantity: 1,
+    optionIds: [],
+    note: '',
+  };
   return {
     ok: true,
     draft: { ...draft, lines: [...draft.lines, line], nextLineNo: draft.nextLineNo + 1 },
@@ -229,10 +259,120 @@ export function removeLine(draft: OrderDraft, lineId: string): DraftEdit {
   );
 }
 
+// Eine Zeile ersetzen (Extras, Notiz); eine Ablehnung dieser Position ist damit erledigt.
+function editLine(
+  draft: OrderDraft,
+  lineId: string,
+  change: (line: DraftLine) => DraftLine | DraftEditFailure,
+): DraftEdit {
+  if (isLocked(draft)) return LOCKED;
+  const index = draft.lines.findIndex((line) => line.lineId === lineId);
+  const line = draft.lines[index];
+  if (line === undefined) return { ok: false, reason: 'unknown_line' };
+  const next = change(line);
+  if (typeof next === 'string') return { ok: false, reason: next };
+  if (next === line) return { ok: true, draft };
+  return withLines(
+    draft,
+    draft.lines.map((candidate) => (candidate === line ? next : candidate)),
+    index,
+    false,
+  );
+}
+
+// Ein Extra aufnehmen; ein schon gewähltes bleibt einmal (das Schema lehnt Doppelte ab). `cardOrder`:
+// die IDs der Extras in der Reihenfolge der Karte — danach geordnet, damit Zettel und Bon gleich lesen.
+export function addOption(
+  draft: OrderDraft,
+  lineId: string,
+  optionId: string,
+  cardOrder: readonly string[],
+): DraftEdit {
+  return editLine(draft, lineId, (line) => {
+    if (line.optionIds.includes(optionId)) return line;
+    if (line.optionIds.length >= MAX_POSITION_OPTIONS) return 'option_limit';
+    const rank = (id: string) => {
+      const at = cardOrder.indexOf(id);
+      return at < 0 ? cardOrder.length : at;
+    };
+    const optionIds = [...line.optionIds, optionId].sort((a, b) => rank(a) - rank(b));
+    return { ...line, optionIds };
+  });
+}
+
+export function removeOption(draft: OrderDraft, lineId: string, optionId: string): DraftEdit {
+  return editLine(draft, lineId, (line) =>
+    line.optionIds.includes(optionId)
+      ? { ...line, optionIds: line.optionIds.filter((id) => id !== optionId) }
+      : line,
+  );
+}
+
+// Grenze am rohen Wert: das Feld trägt dieselbe Grenze als `maxLength`.
+export function setLineNote(draft: OrderDraft, lineId: string, note: string): DraftEdit {
+  return editLine(draft, lineId, (line) => {
+    if (note.length > MAX_POSITION_NOTE_LENGTH) return 'field_limit';
+    return line.note === note ? line : { ...line, note };
+  });
+}
+
+function sameLine(a: DraftLine, b: DraftLine): boolean {
+  return (
+    a.itemId === b.itemId &&
+    a.variantId === b.variantId &&
+    a.note.trim() === b.note.trim() &&
+    a.optionIds.length === b.optionIds.length &&
+    a.optionIds.every((id) => b.optionIds.includes(id))
+  );
+}
+
+// Ist die Position einer anderen gleich (gleiche Extras, gleiche Notiz ohne Rand-Leerraum), werden beide
+// zu einer zusammengefasst (`twin` im Prototyp): die vordere bleibt und trägt beide Mengen. Über die
+// Höchstmenge wird nicht zusammengefasst — es ginge Menge verloren. Ohne Wirkung derselbe Entwurf.
+export function mergeTwins(draft: OrderDraft, lineId: string): OrderDraft {
+  if (isLocked(draft)) return draft;
+  const index = draft.lines.findIndex((line) => line.lineId === lineId);
+  const line = draft.lines[index];
+  if (line === undefined) return draft;
+  const twinIndex = draft.lines.findIndex(
+    (candidate, at) => at !== index && sameLine(candidate, line),
+  );
+  const twin = draft.lines[twinIndex];
+  if (twin === undefined) return draft;
+  const quantity = line.quantity + twin.quantity;
+  if (quantity > MAX_POSITION_QUANTITY) return draft;
+  const keptIndex = Math.min(index, twinIndex);
+  const goneIndex = Math.max(index, twinIndex);
+  const lines = draft.lines
+    .map((candidate, at) => (at === keptIndex ? { ...candidate, quantity } : candidate))
+    .filter((_, at) => at !== goneIndex);
+  const { submission } = draft;
+  // Gesperrt ist hier ausgeschlossen (oben); der Typ verlangt die Prüfung trotzdem.
+  if (submission.kind !== 'editing') return draft;
+  // Beide Positionen sind geändert: eine Ablehnung, die eine von ihnen betraf, ist erledigt.
+  const rejection = withoutLine(
+    withoutLine(submission.rejection, keptIndex, false),
+    goneIndex,
+    true,
+  );
+  return { ...draft, lines, submission: { ...submission, rejection } };
+}
+
 // Gleiche Bestellart oder gesperrter Entwurf: derselbe Entwurf, also keine neue Fassung und keine neue
-// Vorschau.
+// Vorschau. Mitnehmen ist der Gast am Tresen, kein Anruf: eine getippte Rufnummer fällt weg, damit sie
+// weder im Kopf steht noch beim Zurückwechseln unbemerkt wieder mitgeht.
 export function setOrderType(draft: OrderDraft, orderType: OrderType): OrderDraft {
-  return draft.orderType === orderType || isLocked(draft) ? draft : { ...draft, orderType };
+  if (draft.orderType === orderType || isLocked(draft)) return draft;
+  if (orderType !== 'takeaway' || draft.customer.phone === '') return { ...draft, orderType };
+  return { ...draft, orderType, customer: { ...draft.customer, phone: '' } };
+}
+
+const PHONE_TAIL_DIGITS = 3;
+
+// Die letzten drei Ziffern einer Rufnummer (nur Ziffern zählen); `null`, wenn es weniger sind.
+export function phoneTailOf(phone: string): string | null {
+  const digits = phone.replace(/\D/g, '');
+  return digits.length >= PHONE_TAIL_DIGITS ? digits.slice(-PHONE_TAIL_DIGITS) : null;
 }
 
 // Schrittwechsel ändert nichts, was gerechnet oder geschickt wird; er ist auch im gesperrten Entwurf
@@ -281,8 +421,9 @@ function withoutField(
 
 // --- Anlegen -----------------------------------------------------------------------------------------
 
-// `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich.
-export type SubmitFailure = 'no_items' | 'delivery' | 'sending' | 'created';
+// `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich. `carried`: vom Vortag
+// mitgenommen; eine Bestellung von gestern gehört nicht in den neuen Tag.
+export type SubmitFailure = 'no_items' | 'delivery' | 'sending' | 'created' | 'carried';
 
 export type DraftSubmit =
   | { readonly ok: true; readonly draft: OrderDraft; readonly body: CreateOrderBody }
@@ -303,11 +444,10 @@ function bodyOf(draft: OrderDraft, attempt: number): CreateOrderBody | SubmitFai
   return {
     order_type: draft.orderType,
     idempotency_key: idempotencyKeyOf(draft, attempt),
-    items: draft.lines.map((line) => ({
-      item_id: line.itemId,
-      variant_id: line.variantId,
-      quantity: line.quantity,
-    })),
+    items: draft.lines.map((line) => {
+      const lineNote = line.note.trim();
+      return { ...quoteItemOf(line), ...(lineNote === '' ? {} : { note: lineNote }) };
+    }),
     ...(name === '' ? {} : { contact_name: name }),
     ...(phone === '' ? {} : { contact_phone: phone }),
     ...(note === '' ? {} : { note }),
@@ -319,6 +459,7 @@ function bodyOf(draft: OrderDraft, attempt: number): CreateOrderBody | SubmitFai
 // weg, Rand-Leerraum wird abgeschnitten; Kanal, Akteur und Quittierung setzt der Server.
 export function submitDraft(draft: OrderDraft, submittedTotal: Cents | null): DraftSubmit {
   const { submission } = draft;
+  if (draft.carriedFrom !== null) return { ok: false, reason: 'carried' };
   switch (submission.kind) {
     case 'created':
       return { ok: false, reason: 'created' };
@@ -365,7 +506,7 @@ function locked(
 }
 
 // Angelegt wird nur aus dem Sendestand. Kundenangaben und Body werden verworfen: die Bestätigung braucht
-// nur ID, Nummer und Summe.
+// nur ID, Nummer und Summe, der Kopf die letzten Ziffern der gesendeten Rufnummer.
 function completeSubmission(
   draft: OrderDraft,
   sending: Extract<DraftSubmission, { readonly kind: 'sending' }>,
@@ -374,7 +515,12 @@ function completeSubmission(
   return {
     ...draft,
     customer: EMPTY_CUSTOMER,
-    submission: { kind: 'created', order, submittedTotal: sending.submittedTotal },
+    submission: {
+      kind: 'created',
+      order,
+      submittedTotal: sending.submittedTotal,
+      phoneTail: phoneTailOf(sending.body.contact_phone ?? ''),
+    },
   };
 }
 
@@ -405,6 +551,8 @@ export function applySendOutcome(
       );
     case 'rejected':
       if (uncertain) return locked(draft, submission, 'replay_rejected');
+      // Vom Vortag mitgenommen: sicher nicht angelegt, aber nicht wieder änderbar.
+      if (draft.carriedFrom !== null) return locked(draft, submission, 'rejected');
       return {
         ...draft,
         step: stepFor(outcome.error, outcome.paths, draft.step),
@@ -434,19 +582,22 @@ function stepFor(
   return current;
 }
 
-export function createdOrderOf(draft: OrderDraft): CreatedOrder | null {
-  return draft.submission.kind === 'created' ? draft.submission.order : null;
-}
-
 // Body für `POST /api/orders/preview`. `null`, wenn es nichts zu rechnen gibt: ohne Position, und bei
 // Lieferung, solange kein Ort gewählt werden kann (Beträge erst mit dem Ort).
-export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
-  if (draft.lines.length === 0) return null;
-  const items = draft.lines.map((line) => ({
+// Position ohne Notiz, so wie die Vorschau rechnet; keine Extras → kein Feld.
+function quoteItemOf(line: DraftLine) {
+  return {
     item_id: line.itemId,
     variant_id: line.variantId,
     quantity: line.quantity,
-  }));
+    ...(line.optionIds.length === 0 ? {} : { option_ids: line.optionIds }),
+  };
+}
+
+// Die Positionsnotiz geht nie in die Vorschau: sie ändert keinen Betrag, und das Schema kennt sie nicht.
+export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
+  if (draft.lines.length === 0) return null;
+  const items = draft.lines.map(quoteItemOf);
   if (draft.orderType === 'pickup') return { order_type: 'pickup', items };
   if (draft.orderType === 'takeaway') return { order_type: 'takeaway', items };
   return null;
@@ -454,10 +605,12 @@ export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
 
 // --- Mehrere Entwürfe ------------------------------------------------------------------------------
 
-// Mehrere Entwürfe statt eines einzigen, obwohl heute nur einer sichtbar ist: am Tresen laufen Anrufe
-// parallel (zweiter Anruf, Gast am Tresen), und jede Eingabe braucht ihre eigene, stabile ID — sie wird
-// beim Anlegen der Idempotenz-Schlüssel, damit dieselbe Eingabe genau eine Bestellung ergibt, auch nach
-// einer Wiederholung.
+// Mehrere Entwürfe nebeneinander (Prototyp annahme-bestellung): am Tresen laufen Anrufe parallel (zweiter
+// Anruf, Gast am Tresen), und jede Eingabe braucht ihre eigene, stabile ID — sie wird beim Anlegen der
+// Idempotenz-Schlüssel, damit dieselbe Eingabe genau eine Bestellung ergibt, auch nach einer Wiederholung.
+// Höchstens `MAX_DRAFTS`: der Umschalter im Kopf trägt nicht mehr, und mehr Anrufe parallel führt niemand.
+// Angelegte und gesperrte Eingaben zählen mit, solange sie im Kopf stehen.
+export const MAX_DRAFTS = 3;
 
 // `businessDay`: der zuletzt vom Server gemeldete Geschäftstag (`null`, solange keiner bekannt ist).
 // `dayDiscards`: wie viele Eingaben mit Inhalt beim Tageswechsel verworfen wurden — die Hülle sagt es an.
@@ -478,21 +631,38 @@ export function hasContent(draft: OrderDraft): boolean {
   return draft.lines.length > 0 || name !== '' || phone !== '' || note !== '';
 }
 
+// Leer: nichts aufgenommen, nichts getippt, nicht abgeschickt — kann ohne Verlust weiterverwendet oder
+// ohne Rückfrage verworfen werden.
+export function isEmptyDraft(draft: OrderDraft): boolean {
+  return draft.submission.kind === 'editing' && !hasContent(draft);
+}
+
+export function canOpenDraft(state: DraftsState): boolean {
+  return state.drafts.length < MAX_DRAFTS;
+}
+
+// An der Grenze bleibt der Zustand derselbe; ob Platz ist, sagt vorher `canOpenDraft`.
 export function openDraft(state: DraftsState, id: string, orderType: OrderType): DraftsState {
+  if (!canOpenDraft(state)) return state;
   return { ...state, drafts: [...state.drafts, createDraft(id, orderType)], activeId: id };
+}
+
+// Umschalten ändert nur, welche Eingabe zu sehen ist.
+export function selectDraft(state: DraftsState, id: string): DraftsState {
+  if (state.activeId === id || !state.drafts.some((draft) => draft.id === id)) return state;
+  return { ...state, activeId: id };
 }
 
 export function activeDraft(state: DraftsState): OrderDraft | null {
   return state.drafts.find((draft) => draft.id === state.activeId) ?? null;
 }
 
-// Bestätigt oder verworfen: der Entwurf verschwindet; war er offen, ist keiner mehr offen.
+// Bestätigt oder verworfen: der Entwurf verschwindet. War er offen, rückt die zuletzt geöffnete übrige
+// Eingabe nach (wie im Prototyp); ist keine mehr da, ist keine offen.
 export function closeDraft(state: DraftsState, id: string): DraftsState {
-  return {
-    ...state,
-    drafts: state.drafts.filter((draft) => draft.id !== id),
-    activeId: state.activeId === id ? null : state.activeId,
-  };
+  const drafts = state.drafts.filter((draft) => draft.id !== id);
+  const activeId = state.activeId === id ? (drafts[drafts.length - 1]?.id ?? null) : state.activeId;
+  return { ...state, drafts, activeId };
 }
 
 // Eine Eingabe mit Kundenangaben bleibt höchstens bis zum Ende des Geschäftstags auf dem Tablet. Den Tag

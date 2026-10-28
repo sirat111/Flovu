@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import type { ReactNode } from 'react';
 import type {
   IncompleteMenuItem,
   OrderingMenu,
@@ -16,7 +16,9 @@ import { formatCents } from '../orders/format';
 // bleiben erreichbar (nie stumm deaktiviert). Der Kartenpreis ist ein Wert der Karte vom Server, keine
 // Summe. Artikel, die wegen unvollständiger Pflege fehlen, nennt ein Hinweis mit ihrer Anzahl. Laden und
 // Fehler sagt die Seite über ihre bleibende Live-Region an (`menuAnnouncement`), nicht dieser Teil:
-// ein Knoten, der schon mit Text entsteht, wird nicht verlässlich angesagt.
+// ein Knoten, der schon mit Text entsteht, wird nicht verlässlich angesagt. Welche Kategorie gewählt ist,
+// hält die Seite (die Suche führt von einem Treffer „momentan aus“ zu dessen Kategorie). Ein angetippter
+// Artikel „momentan aus“ nennt unter seiner Zeile, was zu tun ist (Prototyp `blockedHint`).
 
 export type MenuState =
   | { readonly kind: 'loading' }
@@ -26,6 +28,11 @@ export type MenuState =
   | { readonly kind: 'expired' };
 
 export const UNAVAILABLE_TEXT = 'momentan aus';
+
+// Sichtbarer Grund unter einem angetippten Artikel „momentan aus“ (Prototyp `blockedHint`).
+export function unavailableHint(item: Pick<OrderingMenuItem, 'name'>): string {
+  return `${item.name} ist ${UNAVAILABLE_TEXT}. Eine Alternative anbieten.`;
+}
 
 // Nur ganz fehlende Artikel zählen; ein fehlendes Extra lässt den Artikel auf der Karte.
 const MISSING_ITEM_PROBLEMS: ReadonlySet<IncompleteMenuItem['problem']> = new Set([
@@ -56,10 +63,16 @@ export function itemLabel(item: Pick<OrderingMenuItem, 'item_number' | 'name'>):
 
 export function MenuPanel({
   state,
+  chosenCategoryId,
+  blockedItemId,
+  onChooseCategory,
   onAdd,
   onRetry,
 }: {
   readonly state: MenuState;
+  readonly chosenCategoryId: string | null;
+  readonly blockedItemId: string | null;
+  readonly onChooseCategory: (id: string) => void;
   readonly onAdd: (item: OrderingMenuItem, variant: OrderingMenuVariant) => void;
   readonly onRetry: () => void;
 }) {
@@ -88,19 +101,30 @@ export function MenuPanel({
           Pflege der Karte.
         </p>
       )}
-      <MenuCategories menu={state.menu} onAdd={onAdd} />
+      <MenuCategories
+        menu={state.menu}
+        chosenId={chosenCategoryId}
+        blockedItemId={blockedItemId}
+        onChoose={onChooseCategory}
+        onAdd={onAdd}
+      />
     </>
   );
 }
 
 function MenuCategories({
   menu,
+  chosenId,
+  blockedItemId,
+  onChoose,
   onAdd,
 }: {
   readonly menu: OrderingMenu;
+  readonly chosenId: string | null;
+  readonly blockedItemId: string | null;
+  readonly onChoose: (id: string) => void;
   readonly onAdd: (item: OrderingMenuItem, variant: OrderingMenuVariant) => void;
 }) {
-  const [chosenId, setChosenId] = useState<string | null>(null);
   const category =
     menu.categories.find((candidate) => candidate.id === chosenId) ?? menu.categories[0];
   if (category === undefined) {
@@ -117,7 +141,8 @@ function MenuCategories({
               type="button"
               className="btn"
               aria-pressed={chosen}
-              onClick={() => setChosenId(candidate.id)}
+              data-category-id={candidate.id}
+              onClick={() => onChoose(candidate.id)}
             >
               {chosen ? <TickIcon /> : null}
               {candidate.name}
@@ -127,19 +152,32 @@ function MenuCategories({
       </div>
       <ul className="items" aria-label={category.name}>
         {category.items.map((item) => (
-          <ItemRow key={item.id} item={item} onAdd={onAdd} />
+          <ItemRow
+            key={item.id}
+            item={item}
+            onAdd={onAdd}
+            blocked={
+              item.id === blockedItemId ? (
+                <p className="blocked item__blocked">{unavailableHint(item)}</p>
+              ) : null
+            }
+          />
         ))}
       </ul>
     </div>
   );
 }
 
-function ItemRow({
+// Eine Zeile der Karte oder der Suchtreffer. `blocked`: der Hinweis unter einem angetippten Artikel
+// „momentan aus“ (in der Suche mit dem Weg zur Kategorie).
+export function ItemRow({
   item,
   onAdd,
+  blocked = null,
 }: {
   readonly item: OrderingMenuItem;
   readonly onAdd: (item: OrderingMenuItem, variant: OrderingMenuVariant) => void;
+  readonly blocked?: ReactNode;
 }) {
   return (
     <li className={item.available ? 'item' : 'item item--off'}>
@@ -169,6 +207,7 @@ function ItemRow({
           </button>
         ))}
       </span>
+      {blocked}
     </li>
   );
 }

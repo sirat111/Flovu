@@ -1,5 +1,7 @@
 // Gemeinsame Symbole und Wortmarke der Annahme (Anmeldung, Hülle, Übersicht). Alle dekorativ: der
 // Name steht immer daneben im Text.
+import type { ReactNode } from 'react';
+import type { OrderType } from '@fluvo/schemas';
 
 function BrandMark() {
   return (
@@ -80,10 +82,10 @@ export function NoteIcon() {
   );
 }
 
-function LineIcon({ d }: { readonly d: string }) {
+function LineIcon({ d, className = 'icon' }: { readonly d: string; readonly className?: string }) {
   return (
     <svg
-      className="icon"
+      className={className}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -126,10 +128,65 @@ export function CloseIcon() {
   return <LineIcon d="M6 6l12 12M18 6L6 18" />;
 }
 
+// Pfeil einer Auswahlliste (Prototyp `chevron`, Baustein `.field__chevron` dreht ihn nach unten).
+export function ChevronIcon() {
+  return <LineIcon d="M9 6l6 6-6 6" className="icon field__chevron" />;
+}
+
 export function MinusIcon() {
   return <LineIcon d="M5 12h14" />;
 }
 
 export function TrashIcon() {
   return <LineIcon d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />;
+}
+
+// Zurück wie im Prototyp (`chevron`, dort um 180° gedreht); hier gleich nach links gezeichnet.
+export function BackIcon() {
+  return <LineIcon d="M15 6l-6 6 6 6" />;
+}
+
+function ShapeIcon({ children }: { readonly children: ReactNode }) {
+  return (
+    <svg
+      className="icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+// Bestellarten wie im Prototyp (shared/app.js: delivery, pickup, takeaway).
+export function OrderTypeIcon({ type }: { readonly type: OrderType }) {
+  switch (type) {
+    case 'delivery':
+      return (
+        <ShapeIcon>
+          <circle cx="6" cy="17" r="3" />
+          <circle cx="18" cy="17" r="3" />
+          <path d="M9 17h6l-2-7H9M15 6h3l3 8M6 14l3-4" />
+        </ShapeIcon>
+      );
+    case 'pickup':
+      return (
+        <ShapeIcon>
+          <path d="M6 8h12l-1 13H7L6 8Z" />
+          <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+        </ShapeIcon>
+      );
+    case 'takeaway':
+      return (
+        <ShapeIcon>
+          <path d="M3 9l2-5h14l2 5M4 9v11h16V9M3 9h18M9 20v-6h6v6" />
+        </ShapeIcon>
+      );
+  }
 }

@@ -148,6 +148,9 @@ const offlineNewOrderApi: NewOrderApi = {
   async getMenu() {
     return { status: 'network' };
   },
+  async searchMenu() {
+    return { status: 'ok', suggestions: [] };
+  },
   async previewOrder() {
     return { status: 'network' };
   },

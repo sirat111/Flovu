@@ -197,6 +197,9 @@ function fakeApi(
       menuCount += 1;
       return opts.menu === undefined ? { status: 'ok', menu: MENU } : opts.menu();
     },
+    async searchMenu() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder(draft) {
       previewCalls.push(draft);
       return opts.preview === undefined
@@ -1344,7 +1347,7 @@ describe('NewOrderPage: Namen der Positionen ohne Kartenzeile', () => {
   function draftWith(variantId: string, itemId: string): OrderDraft {
     return {
       ...createDraft(DRAFT_ID, 'pickup'),
-      lines: [{ lineId: 'p1', itemId, variantId, quantity: 1 }],
+      lines: [{ lineId: 'p1', itemId, variantId, quantity: 1, optionIds: [], note: '' }],
       nextLineNo: 2,
     };
   }

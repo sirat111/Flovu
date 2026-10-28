@@ -16,19 +16,29 @@ import type {
   OrdersApi,
   TodaySheetApi,
 } from './api/orders';
-import { Brand, PlusIcon } from './icons';
+import { Brand, NoteIcon, PlusIcon } from './icons';
 import { NavBar } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
 import { urlWithOrderAt } from './orders/order-url';
 import { OrdersView } from './orders/OrdersView';
 import { NewOrderPage } from './new-order/NewOrderPage';
-import { createdOrderOf, type OrderDraft } from './new-order/order-draft';
+import { DRAFTS_LIMIT_TEXT, DraftsBar, draftButtonIn } from './new-order/DraftsBar';
+import { draftLabel, draftName } from './new-order/draft-label';
+import {
+  MAX_DRAFTS,
+  canOpenDraft,
+  hasContent,
+  isUnclearLock,
+  type DraftsState,
+  type OrderDraft,
+} from './new-order/order-draft';
 import type { DraftsStore } from './new-order/use-drafts-store';
 import { TodayView } from './today/TodayView';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
 
 // Angemeldete Hülle der Annahme (Prototyp annahme-uebersicht, `header.top`): Kopf mit Wortmarke,
-// Restaurant · Geschäftstag · Uhrzeit und rechts „Neue Bestellung“; im Hauptbereich die Übersicht (`/`),
+// Restaurant · Geschäftstag · Uhrzeit und rechts „Neue Bestellung“ (auf `/neu` ersetzt ihn die Kopfleiste
+// mit den offenen Eingaben, Prototyp annahme-bestellung); im Hauptbereich die Übersicht (`/`),
 // die Seite „Heute“ (`/heute`) oder die Seite „Neue Bestellung“ (`/neu`); unten die Navigationsleiste
 // mit der angemeldeten Person (sie öffnet den Personenwechsel). Die offenen Eingaben gehören der App
 // (`drafts`), nicht der Hülle. Alle Werte aus der Sitzung des Servers. Die Uhrzeit ist der Stand beim Laden der
@@ -38,58 +48,151 @@ import { pathForView, viewFromPath, type ShellView } from './view-url';
 // Ansicht und Adresse ohne Router (ADR 0034): die Ansicht folgt dem Pfad, ein Wechsel schreibt ihn per
 // `pushState` (kein Neuladen), die Zurück-/Vor-Taste (`popstate`) führt zurück. Nur die aktive Ansicht
 // ist eingehängt, damit „Heute“ die Listen der Übersicht nicht abruft und umgekehrt. Nach jedem Wechsel
-// steht der Fokus auf der Hauptüberschrift der neuen Ansicht, damit Vorleser ihn ansagen.
+// der Ansicht steht der Fokus auf ihrer Hauptüberschrift, damit Vorleser ihn ansagen; nach einem Wechsel
+// der Eingabe auf `/neu` steht er auf dem gedrückten Umschalter.
+//
+// Meldungen: sichtbar nur, was ein Mensch wissen muss, ohne hinzusehen — Ausgänge in einer Eingabe, die
+// gerade nicht zu sehen ist, verworfene Eingaben (Tageswechsel, Verwerfen), ungeklärte Eingaben neben einer
+// neuen und ein volles Tablet. Jede verschwindet, sobald sie nicht mehr stimmt. Was nur den Handgriff
+// bestätigt („+ Neue Bestellung“, Tipp auf die Grenze), hört nur der Vorleser. Mehrere Meldungen aus
+// demselben Zeichnen werden eine.
 
-const DAY_DISCARD_TEXT = 'Eingabe vom Vortag verworfen.';
+const FULL_TEXT = `${MAX_DRAFTS} Eingaben offen — erst eine abschließen oder auf Papier aufnehmen.`;
+const NEW_DRAFT_TEXT = 'Neue Bestellung, Lieferung. Bestellart oben umstellbar.';
 
-// Warum ein Kopfknopf nichts Neues öffnet — nach Zustand der offenen Eingabe und nur mit Knöpfen, die es
-// dort wirklich gibt. `null`: der Kopfknopf wirkt.
-function headBlockedText(draft: OrderDraft): string | null {
-  const { submission } = draft;
-  if (submission.kind === 'sending') {
-    return 'Die offene Eingabe wird gerade angelegt. Danach geht eine neue Bestellung.';
-  }
-  if (submission.kind !== 'locked') return null;
-  if (draft.carriedFrom !== null) {
-    return 'Die offene Eingabe vom Vortag ist ungeklärt — erst klären: „Übersicht öffnen“ oder „Eingabe verwerfen“. Danach geht eine neue Bestellung.';
-  }
-  return 'Die offene Eingabe ist abgeschickt und gesperrt — erst klären: „Erneut versuchen“, „Übersicht öffnen“ oder „Eingabe verwerfen“. Danach geht eine neue Bestellung.';
+function dayDiscardText(n: number): string {
+  return `${n} ${n === 1 ? 'Eingabe' : 'Eingaben'} vom Vortag verworfen.`;
 }
 
 function count(n: number, what: string): string {
   return `${n} ${n === 1 ? 'Bestellung' : 'Bestellungen'} ${what} — öffnen`;
 }
 
-// Beschriftung des Knopfs auf eine offene Anlage; `null`, wenn keine offen ist. Reihenfolge nach
-// Dringlichkeit: läuft gerade, ungeklärt, sicher nicht angelegt, angelegt und noch nicht gesehen.
-function pendingOf(drafts: readonly OrderDraft[]): string | null {
-  if (drafts.some((draft) => draft.submission.kind === 'sending')) {
-    return 'Bestellung wird angelegt — öffnen';
+function isUnclear(draft: OrderDraft): boolean {
+  return draft.submission.kind === 'locked' && isUnclearLock(draft.submission.reason);
+}
+
+// Knopf auf eine offene Anlage: Beschriftung und die Eingabe, zu der er führt (die erste betroffene);
+// `null`, wenn keine offen ist. Reihenfolge nach Dringlichkeit: läuft gerade, ungeklärt, sicher nicht
+// angelegt, angelegt und noch nicht gesehen.
+interface Pending {
+  readonly text: string;
+  readonly draftId: string;
+}
+
+function pendingOf(drafts: readonly OrderDraft[]): Pending | null {
+  const sending = drafts.find((draft) => draft.submission.kind === 'sending');
+  if (sending !== undefined) {
+    return { text: 'Bestellung wird angelegt — öffnen', draftId: sending.id };
   }
-  const unclear = drafts.filter(
-    (draft) => draft.submission.kind === 'locked' && draft.submission.reason !== 'session_expired',
-  ).length;
-  if (unclear > 0) return count(unclear, 'ungeklärt');
+  const unclear = drafts.filter(isUnclear);
+  if (unclear[0] !== undefined) {
+    return { text: count(unclear.length, 'ungeklärt'), draftId: unclear[0].id };
+  }
   const notCreated = drafts.filter(
     (draft) =>
-      (draft.submission.kind === 'locked' && draft.submission.reason === 'session_expired') ||
+      (draft.submission.kind === 'locked' && !isUnclear(draft)) ||
       (draft.submission.kind === 'editing' && draft.submission.rejection !== null),
-  ).length;
-  if (notCreated > 0) return count(notCreated, 'nicht angelegt');
+  );
+  if (notCreated[0] !== undefined) {
+    return { text: count(notCreated.length, 'nicht angelegt'), draftId: notCreated[0].id };
+  }
   for (const draft of drafts) {
     if (draft.submission.kind === 'created') {
-      return `Bestellung ${draft.submission.order.orderNumber} angelegt — öffnen`;
+      return {
+        text: `Bestellung ${draft.submission.order.orderNumber} angelegt — öffnen`,
+        draftId: draft.id,
+      };
     }
   }
   return null;
 }
 
-// Eine Meldung der Hülle. `head`: Hinweis zu einem Kopfknopf (verschwindet, sobald nichts mehr offen
-// ist); `info`: kurze Meldung (verschwindet beim nächsten Wechsel der Ansicht).
+function unclearNote(draft: OrderDraft): string {
+  return `Bestellung ${draftName(draft)} ungeklärt — erst in der Übersicht prüfen, ob sie schon da ist.`;
+}
+
+// Satz zum Ausgang einer Anlage in einer nicht angezeigten Eingabe; `null`, wenn es nichts zu sagen gibt.
+// Nur Bestellart, Stand und die letzten Ziffern der Rufnummer (wie im Kopf), nie mehr.
+function outcomeText(draft: OrderDraft): string | null {
+  const { submission } = draft;
+  switch (submission.kind) {
+    case 'created':
+      return `Bestellung ${submission.order.orderNumber} angelegt (${draftName(draft)}).`;
+    case 'locked':
+      return isUnclear(draft)
+        ? unclearNote(draft)
+        : `Bestellung ${draftName(draft)} nicht angelegt.`;
+    case 'editing':
+      return submission.rejection === null
+        ? null
+        : `Bestellung ${draftName(draft)} nicht angelegt.`;
+    case 'sending':
+      return null;
+  }
+}
+
+// Nur offene, änderbare Eingaben mit Inhalt (Prototyp annahme-uebersicht, `openDrafts`): zu gesperrten,
+// sendenden und angelegten führt der Hinweis „… öffnen“, nie zwei Knöpfe zu derselben Eingabe.
+function isResumable(draft: OrderDraft): boolean {
+  return draft.submission.kind === 'editing' && hasContent(draft);
+}
+
+function resumeLabel(n: number): string {
+  return n === 1 ? 'Offene Eingabe' : `${n} offene Eingaben`;
+}
+
+// Kein Platz für eine weitere Eingabe: eine leere würde weiterverwendet, eine angelegte für die neue
+// geschlossen — dann ist das Tablet nicht voll, und der Grenztext stimmt nicht.
+function isFull(state: DraftsState): boolean {
+  return (
+    !canOpenDraft(state) &&
+    !state.drafts.some(
+      (draft) =>
+        draft.submission.kind === 'created' ||
+        (draft.submission.kind === 'editing' && !hasContent(draft)),
+    )
+  );
+}
+
+// Eine sichtbare Meldung der Hülle und wie lange sie stimmt:
+//  - `info`: bis zum nächsten Wechsel der Ansicht (Verwerfen, Tageswechsel);
+//  - `full`: solange das Tablet voll ist;
+//  - `watch`: solange jede genannte Eingabe noch im genannten Stand ist (Ausgänge im Hintergrund,
+//    ungeklärte Eingabe neben einer neuen).
+interface Watched {
+  readonly id: string;
+  readonly kind: OrderDraft['submission']['kind'];
+}
+
+type MessageScope =
+  | { readonly kind: 'info' }
+  | { readonly kind: 'full' }
+  | { readonly kind: 'watch'; readonly drafts: readonly Watched[] };
+
 interface ShellMessage {
   readonly text: string;
-  readonly kind: 'head' | 'info';
+  readonly scope: MessageScope;
   readonly key: number;
+}
+
+function watching(draft: OrderDraft): Watched {
+  return { id: draft.id, kind: draft.submission.kind };
+}
+
+function stillTrue(scope: MessageScope, state: DraftsState): boolean {
+  switch (scope.kind) {
+    case 'info':
+      return true;
+    case 'full':
+      return isFull(state);
+    case 'watch':
+      return scope.drafts.every((watched) =>
+        state.drafts.some(
+          (draft) => draft.id === watched.id && draft.submission.kind === watched.kind,
+        ),
+      );
+  }
 }
 
 // Reihenfolge wie im Prototyp.
@@ -125,19 +228,38 @@ export function Shell({
   onSessionExpired,
   headingRef,
 }: ShellProps) {
-  // Sichtbar ist der aktive Entwurf; ein Kopfknopf wechselt nur dessen Bestellart.
+  // Sichtbar ist der aktive Entwurf; daneben stehen die anderen offenen Eingaben im Kopf.
   const {
     active: draft,
     startNewOrder: startDraft,
+    openNew,
+    select,
     replace: replaceDraft,
     update: updateDraft,
     beginSend,
     close: closeDraft,
+    replaceWithNew,
   } = drafts;
   const draftRef = useRef(draft);
   useLayoutEffect(() => {
     draftRef.current = draft;
   });
+  // Eine Anlage kann nach dem Umschalten oder Wechsel der Ansicht noch mit 401 enden; das meldet die Hülle
+  // weiter, solange sie steht — nach einem Personenwechsel (Hülle ausgehängt) nicht mehr.
+  const shellMountedRef = useRef(true);
+  useEffect(() => {
+    shellMountedRef.current = true;
+    return () => {
+      shellMountedRef.current = false;
+    };
+  }, []);
+  const onSessionExpiredRef = useRef(onSessionExpired);
+  useLayoutEffect(() => {
+    onSessionExpiredRef.current = onSessionExpired;
+  });
+  const sessionExpiredWhileShown = useCallback(() => {
+    if (shellMountedRef.current) onSessionExpiredRef.current();
+  }, []);
   const [view, setView] = useState<ShellView>(() => viewFromPath(window.location.pathname));
   // Meldungen der Hülle. Jede ist ein neuer Textknoten (fortlaufender Schlüssel), damit auch eine
   // Wiederholung angesagt wird.
@@ -147,28 +269,49 @@ export function Shell({
   }>({ seq: 0, message: null });
   const message = notes.message;
   const announce = useCallback(
-    (text: string, kind: ShellMessage['kind'] = 'info') =>
-      setNotes((now) => ({ seq: now.seq + 1, message: { text, kind, key: now.seq + 1 } })),
+    (text: string, scope: MessageScope = { kind: 'info' }) =>
+      setNotes((now) => ({ seq: now.seq + 1, message: { text, scope, key: now.seq + 1 } })),
     [],
   );
   const silence = useCallback(() => setNotes((now) => ({ ...now, message: null })), []);
+  // Nur für Vorleser: bestätigt einen Handgriff, den man ohnehin sieht.
+  const [spoken, setSpoken] = useState<{ readonly text: string; readonly key: number } | null>(
+    null,
+  );
+  const speak = useCallback(
+    (text: string) => setSpoken((last) => ({ text, key: (last?.key ?? 0) + 1 })),
+    [],
+  );
   const pending = pendingOf(drafts.state.drafts);
   // Abgeleitete Meldungen (während des Zeichnens, nur bei neuem Stand): beim Tageswechsel verworfene
-  // Eingaben; eine angelegte Bestellung, während eine andere Ansicht offen ist; ein Kopfknopf-Hinweis,
-  // sobald nichts mehr offen ist, fällt weg.
+  // Eingaben und der Ausgang einer Anlage in einer Eingabe, die gerade nicht zu sehen ist (andere Ansicht
+  // oder andere Eingabe) — die angezeigte meldet ihre Seite selbst. Alles aus einem Zeichnen wird eine
+  // Meldung.
   const dayDiscards = drafts.state.dayDiscards;
-  const createdOrder =
-    drafts.state.drafts.map(createdOrderOf).find((order) => order !== null) ?? null;
-  const createdKey = createdOrder?.orderId ?? null;
-  const [seen, setSeen] = useState({ dayDiscards, createdKey });
-  if (seen.dayDiscards !== dayDiscards || seen.createdKey !== createdKey) {
-    setSeen({ dayDiscards, createdKey });
-    if (dayDiscards > seen.dayDiscards) announce(DAY_DISCARD_TEXT);
-    if (createdOrder !== null && createdKey !== seen.createdKey && view !== 'new') {
-      announce(`Bestellung ${createdOrder.orderNumber} angelegt.`);
+  const [seen, setSeen] = useState({ dayDiscards, drafts: drafts.state.drafts });
+  if (seen.dayDiscards !== dayDiscards || seen.drafts !== drafts.state.drafts) {
+    setSeen({ dayDiscards, drafts: drafts.state.drafts });
+    const texts: string[] = [];
+    const watched: Watched[] = [];
+    if (dayDiscards > seen.dayDiscards) texts.push(dayDiscardText(dayDiscards - seen.dayDiscards));
+    for (const candidate of drafts.state.drafts) {
+      const before = seen.drafts.find((old) => old.id === candidate.id);
+      if (before?.submission.kind !== 'sending' || candidate.submission.kind === 'sending')
+        continue;
+      if (view === 'new' && candidate.id === drafts.state.activeId) continue;
+      const text = outcomeText(candidate);
+      if (text === null) continue;
+      texts.push(text);
+      watched.push(watching(candidate));
+    }
+    if (texts.length > 0) {
+      announce(
+        texts.join(' '),
+        watched.length > 0 ? { kind: 'watch', drafts: watched } : { kind: 'info' },
+      );
     }
   }
-  if (message?.kind === 'head' && headBlockedText(draft) === null) silence();
+  if (message !== null && !stillTrue(message.scope, drafts.state)) silence();
   // Blatt oder Rückfrage der Übersicht offen: Kopf und Leiste sind dann inert, damit Tastatur und
   // Vorleser in der obersten Ebene bleiben.
   const [covered, setCovered] = useState(false);
@@ -190,7 +333,7 @@ export function Shell({
       const current = draftRef.current;
       const leavingConfirmation = viewRef.current === 'new' && next !== 'new';
       if (leavingConfirmation && current.submission.kind === 'created') closeDraft(current.id);
-      setNotes((now) => (now.message?.kind === 'info' ? { ...now, message: null } : now));
+      setNotes((now) => (now.message?.scope.kind === 'info' ? { ...now, message: null } : now));
       setView(next);
       if (next !== 'orders') setCovered(false);
     },
@@ -208,17 +351,104 @@ export function Shell({
     [enter],
   );
 
-  // Kopfknopf Lieferung/Abholung/Mitnehmen: offener Entwurf bekommt diese Bestellart (seine Zeilen
-  // bleiben), sonst entsteht einer mit ihr.
+  // Platz für eine neue Eingabe: ist das Tablet voll, gibt eine im Hintergrund angelegte (noch nicht
+  // gesehene) Eingabe ihren Platz frei; die Meldung sagt es. `null`, wenn nichts geschlossen wurde.
+  const makeRoom = useCallback((): string | null => {
+    const { state } = drafts;
+    if (canOpenDraft(state)) return null;
+    if (
+      state.drafts.some(
+        (candidate) => candidate.submission.kind === 'editing' && !hasContent(candidate),
+      )
+    ) {
+      return null;
+    }
+    const created = state.drafts.find((candidate) => candidate.submission.kind === 'created');
+    if (created?.submission.kind !== 'created') return null;
+    closeDraft(created.id);
+    return `Bestellung ${created.submission.order.orderNumber} angelegt — Bestätigung geschlossen.`;
+  }, [drafts, closeDraft]);
+
+  // Neben einer neuen Eingabe: steht noch eine ungeklärte, sagt die Hülle sichtbar, was zu tun ist.
+  const noteBesideNew = useCallback(
+    (freed: string | null) => {
+      const unclear = drafts.state.drafts.find(isUnclear);
+      const texts = [freed, unclear === undefined ? null : unclearNote(unclear)].filter(
+        (text): text is string => text !== null,
+      );
+      if (texts.length === 0) silence();
+      else if (unclear === undefined) announce(texts.join(' '));
+      else announce(texts.join(' '), { kind: 'watch', drafts: [watching(unclear)] });
+    },
+    [drafts.state.drafts, announce, silence],
+  );
+
+  // Kopfknopf Lieferung/Abholung/Mitnehmen: immer eine neue Eingabe mit dieser Bestellart, solange Platz
+  // ist — auch neben einer gesperrten oder sendenden; eine leere wird weiterverwendet. Ist das Tablet voll,
+  // bleibt die Übersicht stehen und sagt es deutlich.
   const startNewOrder = useCallback(
     (orderType: OrderType) => {
-      const blocked = startDraft(orderType) === 'locked' ? headBlockedText(draftRef.current) : null;
+      const freed = makeRoom();
+      if (startDraft(orderType) === 'full') {
+        announce(FULL_TEXT, { kind: 'full' });
+        return;
+      }
       show('new');
-      if (blocked === null) silence();
-      else announce(blocked, 'head');
+      noteBesideNew(freed);
     },
-    [show, startDraft, announce, silence],
+    [makeRoom, startDraft, announce, show, noteBesideNew],
   );
+
+  // Kopfleiste auf `/neu`. Eine gesehene Bestätigung ist mit dem Wegschalten erledigt (wie beim Wechsel
+  // der Ansicht).
+  const headerRef = useRef<HTMLElement>(null);
+  const leaveShownConfirmation = useCallback(() => {
+    const current = draftRef.current;
+    if (current.submission.kind === 'created') closeDraft(current.id);
+  }, [closeDraft]);
+  const switchTo = useCallback(
+    (id: string) => {
+      if (id === draftRef.current.id) return;
+      leaveShownConfirmation();
+      select(id);
+    },
+    [leaveShownConfirmation, select],
+  );
+  // Nach „+ Neue Bestellung“ geht der Fokus ins Suchfeld der neuen Eingabe (Prototyp `newdraft`): als
+  // Nächstes wird ein Artikel getippt. Beim bloßen Umschalten bleibt er auf dem Umschalter.
+  const searchFocusRef = useRef(false);
+  const searchFieldRef = useRef<HTMLInputElement>(null);
+  const openNewDraft = useCallback(() => {
+    leaveShownConfirmation();
+    const freed = makeRoom();
+    if (openNew() === 'full') {
+      speak(DRAFTS_LIMIT_TEXT);
+      return;
+    }
+    searchFocusRef.current = true;
+    speak(NEW_DRAFT_TEXT);
+    noteBesideNew(freed);
+  }, [leaveShownConfirmation, makeRoom, openNew, speak, noteBesideNew]);
+  const full = isFull(drafts.state);
+  const filled = drafts.state.drafts.filter(isResumable);
+  const lastFilledId = filled[filled.length - 1]?.id ?? null;
+  const resume = () => {
+    if (!isResumable(draftRef.current) && lastFilledId !== null) select(lastFilledId);
+    show('new');
+  };
+
+  // Verwerfen: eine andere offene Eingabe rückt nach; war es die letzte, geht es zur Übersicht (Prototyp).
+  const discard = () => {
+    const rest = drafts.state.drafts.filter((candidate) => candidate.id !== draft.id);
+    const next = rest[rest.length - 1];
+    closeDraft(draft.id);
+    if (next === undefined) {
+      show('orders');
+      announce('Eingabe verworfen.');
+      return;
+    }
+    announce(`Eingabe verworfen. Jetzt: ${draftLabel(next)}.`);
+  };
 
   // „In der Übersicht bearbeiten“ auf „Heute“: in die Übersicht mit der Bestellung in der Adresse; dort
   // öffnet die Übersicht ihr Blatt (mit Befehlen) aus der Adresse.
@@ -243,7 +473,13 @@ export function Shell({
   );
 
   useEffect(() => {
-    const onPopState = () => enter(viewFromPath(window.location.pathname));
+    // Bleibt die Ansicht gleich (etwa der Verlaufseintrag eines Blatts auf „Neue Bestellung“), gibt es
+    // nichts zu betreten: Meldungen und „verdeckt“ bleiben, das Blatt regelt seinen Eintrag selbst.
+    const onPopState = () => {
+      const next = viewFromPath(window.location.pathname);
+      if (next === viewRef.current) return;
+      enter(next);
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [enter]);
@@ -269,11 +505,13 @@ export function Shell({
   // setzt ihn), nicht auf die Hauptüberschrift.
   const [focusNotice, setFocusNotice] = useState(false);
   const focusNoticeRef = useRef(false);
+  const pendingDraftId = pending?.draftId ?? null;
   const openPending = useCallback(() => {
+    if (pendingDraftId !== null) select(pendingDraftId);
     focusNoticeRef.current = true;
     setFocusNotice(true);
     show('new');
-  }, [show]);
+  }, [pendingDraftId, select, show]);
   const noticeFocused = useCallback(() => {
     focusNoticeRef.current = false;
     setFocusNotice(false);
@@ -301,25 +539,78 @@ export function Shell({
     activeHeadingRef.current?.focus();
   }, [view, activeHeadingRef, focusNotice]);
 
+  // Andere Eingabe auf `/neu` (umgeschaltet, neu, verworfen, nachgerückt): Fokus auf den gedrückten
+  // Umschalter — die Seite der Eingabe hängt neu ein und setzt selbst keinen. Läuft nach den Effekten der
+  // Seite; war gerade ein Blatt offen (Rückfrage beim Verwerfen), erst wenn die Kopfleiste nicht mehr
+  // inert ist, sonst griffe der Fokus nicht.
+  const shownDraftRef = useRef({ view, id: draft.id });
+  const switchFocusRef = useRef<string | null>(null);
+  useEffect(() => {
+    const before = shownDraftRef.current;
+    shownDraftRef.current = { view, id: draft.id };
+    const switched = view === 'new' && before.view === 'new' && before.id !== draft.id;
+    if (switched && !focusNoticeRef.current) switchFocusRef.current = draft.id;
+    // Der Wunsch gilt nur für das Zeichnen gleich nach „+ Neue Bestellung“; danach ist er erledigt.
+    const wantsSearch = searchFocusRef.current;
+    searchFocusRef.current = false;
+    if (wantsSearch && view === 'new' && !covered) {
+      const box = searchFieldRef.current;
+      if (box !== null) {
+        switchFocusRef.current = null;
+        box.focus();
+        return;
+      }
+    }
+    const id = switchFocusRef.current;
+    if (id === null || covered) return;
+    switchFocusRef.current = null;
+    // Sichtbar macht ihn die Kopfleiste selbst; der Fokus scrollt nicht noch einmal anders.
+    if (id === draft.id) draftButtonIn(headerRef.current, id)?.focus({ preventScroll: true });
+  });
+
   return (
     <div className="app-shell has-nav">
-      <header className="top" inert={covered}>
-        <Brand />
-        <p className="top__meta">
-          <b>{session.restaurant.name}</b> · {formatBusinessDay(session.business_day)} ·{' '}
-          {formatClock(session.server_time, session.timezone)}
-        </p>
-        <div className="top__right">
-          <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
-            {NEW_ORDER_TYPES.map((type) => (
-              <button key={type} type="button" className="btn" onClick={() => startNewOrder(type)}>
-                <PlusIcon />
-                <span>{ORDER_TYPE_LABEL[type]}</span>
+      {view === 'new' ? (
+        <header ref={headerRef} className="top top--drafts" inert={covered}>
+          <DraftsBar
+            drafts={drafts.state.drafts}
+            activeId={draft.id}
+            full={full}
+            onShowOverview={() => show('orders')}
+            onSelect={switchTo}
+            onNew={openNewDraft}
+          />
+        </header>
+      ) : (
+        <header className="top" inert={covered}>
+          <Brand />
+          <p className="top__meta">
+            <b>{session.restaurant.name}</b> · {formatBusinessDay(session.business_day)} ·{' '}
+            {formatClock(session.server_time, session.timezone)}
+          </p>
+          <div className="top__right">
+            {filled.length > 0 ? (
+              <button type="button" className="btn btn--attention" onClick={resume}>
+                <NoteIcon />
+                {resumeLabel(filled.length)}
               </button>
-            ))}
+            ) : null}
+            <div className="seg seg--new" role="group" aria-label="Neue Bestellung">
+              {NEW_ORDER_TYPES.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  className="btn"
+                  onClick={() => startNewOrder(type)}
+                >
+                  <PlusIcon />
+                  <span>{ORDER_TYPE_LABEL[type]}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
       {/* Dauerhaft, außerhalb des Ansichtswechsels, in einer benannten Landmarke: der Knopf zu einer
           offenen Anlage (inert, solange ein Blatt offen ist) und daneben die gesprochenen Meldungen in
           einer Status-Region, die nie inert wird. */}
@@ -337,7 +628,7 @@ export function Shell({
                 openButtonHadFocusRef.current = false;
               }}
             >
-              {pending}
+              {pending?.text}
             </button>
           ) : null}
         </div>
@@ -349,6 +640,9 @@ export function Shell({
           )}
         </div>
       </section>
+      <p role="status" className="visually-hidden shell__sr">
+        {spoken === null ? null : <span key={spoken.key}>{spoken.text}</span>}
+      </p>
       {view === 'new' ? (
         <main className="new-order">
           <NewOrderPage
@@ -356,20 +650,19 @@ export function Shell({
             draft={draft}
             onDraftChange={replaceDraft}
             onBeginSend={beginSend}
-            onSessionExpired={onSessionExpired}
+            onSessionExpired={sessionExpiredWhileShown}
             onDraftUpdate={updateDraft}
-            // Die nächste Eingabe übernimmt die Bestellart der eben angelegten.
-            onNewOrder={() => closeDraft(draft.id, draft.orderType)}
+            // An die Stelle der eben angelegten tritt eine frische Eingabe mit ihrer Bestellart; die
+            // anderen offenen Eingaben bleiben.
+            onNewOrder={() => replaceWithNew(draft.id, draft.orderType)}
             // Eine angelegte Eingabe schließt der Wechsel der Ansicht (`enter`).
             onShowOverview={() => show('orders')}
-            onDiscard={() => {
-              closeDraft(draft.id);
-              announce('Eingabe verworfen.');
-            }}
+            onDiscard={discard}
             onCoverChange={setCovered}
             focusNotice={focusNotice}
             onNoticeFocused={noticeFocused}
             headingRef={activeHeadingRef}
+            searchFieldRef={searchFieldRef}
           />
         </main>
       ) : view === 'today' ? (
