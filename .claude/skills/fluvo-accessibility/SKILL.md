@@ -56,6 +56,15 @@ Was in Reviews am häufigsten auffällt, in absteigender Häufigkeit:
 - **Tippziele 52 px** auch für Filter und die Knöpfe am Suchfeld (in Zeilen mind. 44 px); die E2E-Tests messen sie, dazu Überlauf bei 320 und 360 px.
 - Von Hand noch offen (vor der Pilot-Vorführung): Vorleser-Durchgang (NVDA/VoiceOver), 200 % Zoom, Graustufen am echten Tablet.
 
+### Dazu aus „Neue Bestellung“ (AP-070 Teil A, `apps/web-staff/src/new-order/`)
+
+- **Gewähltes in Umschaltern und Chips** (Bestellart, Kategorie): Häkchen, fette Schrift und Rahmen in Textfarbe — nie nur über die Fläche. Das waren die beiden a11y-Blocker der Prüfung.
+- **forced-colors:** die Markierung der Wahl nur bei `:not(:focus-visible)` zeichnen, sonst überdeckt sie den Fokus-Umriss.
+- **Live-Regionen** stehen ab dem ersten Rendern im DOM (sonst sagt der Vorleser die erste Meldung nicht an) und sprechen nur bei einem **Zustandswechsel** der Summe, nicht bei jeder neuen Antwort — **nie einen Betrag** (`NewOrderPage.tsx`).
+- **Fokus auf ein bleibendes Ziel:** nach „Erneut versuchen“ bzw. „Summe erneut berechnen“ und nach „Entfernen“ einer Position verschwindet der Knopf; der Fokus geht auf ein Ziel, das bleibt (nach „Summe erneut berechnen“ die Überschrift des Zettels), nicht ins Leere.
+- **`aria-disabled` statt `disabled`**, damit der Knopf fokussierbar und sein Grund hörbar bleibt; der Klick-Handler muss dann selbst sperren. In Playwright prüft man das mit `toHaveAttribute('aria-disabled', 'true')` und `not.toHaveAttribute('disabled')` — `toBeEnabled` wertet `aria-disabled` mit aus und passt dafür nicht.
+- **`ß` ist in JavaScript-Regex kein Wortzeichen:** `\b` greift vor/nach `ß` nicht (`/\bStraße\b/` findet „Straße“ nicht). In Tests nach Texten mit Umlauten/ß ohne `\b` suchen.
+
 Muster für das Signal „neue Bestellung" (zeigt nur das Prinzip):
 
 ```tsx

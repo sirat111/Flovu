@@ -1,0 +1,198 @@
+import { useId, type RefObject } from 'react';
+import type { OrderType } from '@fluvo/schemas';
+import { InfoIcon } from '../icons';
+import { CUSTOMER_FIELD_LIMIT, type CustomerField, type DraftCustomer } from './order-draft';
+
+// Kundenangaben wie im Prototyp annahme-bestellung (Bausteine `.form`, `.field`): Die Rufnummer steht oben
+// im Bestellzettel (bis 760 px über der Karte) — sie kann zuerst, zwischendurch oder zuletzt fallen und
+// ist in jedem Schritt da; bei Mitnehmen gibt es sie nicht (Gast am Tresen). Name,
+// Zahlung und Notiz stehen im Schritt „Kunde“ (`pickupForm`). Die Abholzeit („Abholzeit“ bzw. „Fertig
+// in“) folgt mit dem Zeitraster in einem eigenen Paket und fehlt hier bewusst. Der Name ist ein Hinweis,
+// keine Sperre — fehlt er, fragt „Bestellung anlegen“ nach; deshalb kein `required`. Die Grenzen kommen
+// aus dem Schema. Nach dem Absenden sind die Felder nur lesbar (nicht deaktiviert). Kein Feld schlägt
+// etwas vor, prüft die Rechtschreibung oder merkt sich etwas im Browser. Beanstandet der Server ein Feld,
+// steht die Meldung am Feld (`aria-invalid`, `.field__error`).
+
+export const CUSTOMER_FIELD_LABEL: Readonly<Record<CustomerField, string>> = {
+  name: 'Name',
+  phone: 'Rufnummer',
+  note: 'Notiz',
+};
+
+export type CustomerFieldErrors = Readonly<Partial<Record<CustomerField, string>>>;
+
+// Meldung am Feld, wenn der Server es beanstandet: was geht, nicht nur dass etwas nicht geht. Der Name des
+// Feldes steht schon in seiner Beschriftung.
+export function fieldErrorText(field: CustomerField): string {
+  return `So nicht möglich. Erlaubt sind höchstens ${CUSTOMER_FIELD_LIMIT[field]} Zeichen.`;
+}
+
+function describedBy(...ids: readonly (string | null)[]): string | undefined {
+  const present = ids.filter((id): id is string => id !== null);
+  return present.length === 0 ? undefined : present.join(' ');
+}
+
+function FieldError({
+  id,
+  message,
+}: {
+  readonly id: string;
+  readonly message: string | undefined;
+}) {
+  return message === undefined ? null : (
+    <p className="field__error" id={id}>
+      {message}
+    </p>
+  );
+}
+
+// Rufnummer oben im Bestellzettel.
+export function PhoneField({
+  value,
+  locked,
+  error,
+  inputRef,
+  onChange,
+}: {
+  readonly value: string;
+  readonly locked: boolean;
+  readonly error: string | undefined;
+  readonly inputRef: RefObject<HTMLInputElement | null>;
+  readonly onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const hintId = useId();
+  const errorId = useId();
+  return (
+    <div className="field ticket__phone">
+      <label className="field__label" htmlFor={id}>
+        Rufnummer <span className="field__opt">(freiwillig)</span>
+      </label>
+      <input
+        ref={inputRef}
+        id={id}
+        className="field__input"
+        type="tel"
+        inputMode="tel"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={CUSTOMER_FIELD_LIMIT.phone}
+        readOnly={locked}
+        aria-invalid={error === undefined ? undefined : true}
+        aria-describedby={describedBy(hintId, error === undefined ? null : errorId)}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <p className="field__hint" id={hintId}>
+        ohne Vorwahl, z. B. 23125 017
+      </p>
+      <FieldError id={errorId} message={error} />
+    </div>
+  );
+}
+
+const PAYMENT_TEXT: Readonly<Record<Exclude<OrderType, 'delivery'>, string>> = {
+  pickup: 'Bezahlt wird bei der Abholung an der Kasse des Restaurants. fluvo kassiert nicht.',
+  takeaway: 'Bezahlt wird an der Kasse des Restaurants. fluvo kassiert nicht.',
+};
+
+// Schritt „Kunde“ bei Abholung und Mitnehmen: Name, Zahlung (nur angezeigt), Notiz für die Küche.
+export function CustomerStep({
+  orderType,
+  customer,
+  nameOptional,
+  locked,
+  errors,
+  headingRef,
+  nameRef,
+  noteRef,
+  onChange,
+}: {
+  readonly orderType: Exclude<OrderType, 'delivery'>;
+  readonly customer: DraftCustomer;
+  // Der Server erwartet keinen Namen (Mitnehmen beim Restaurant ohne Namenspflicht).
+  readonly nameOptional: boolean;
+  readonly locked: boolean;
+  readonly errors: CustomerFieldErrors;
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  readonly nameRef: RefObject<HTMLInputElement | null>;
+  readonly noteRef: RefObject<HTMLTextAreaElement | null>;
+  readonly onChange: (field: CustomerField, value: string) => void;
+}) {
+  const ids = {
+    title: useId(),
+    payment: useId(),
+    name: useId(),
+    nameHint: useId(),
+    nameError: useId(),
+    note: useId(),
+    noteError: useId(),
+  };
+  return (
+    <div className="form">
+      <section className="form__group" aria-labelledby={ids.title}>
+        <h2 className="form__title" id={ids.title} ref={headingRef} tabIndex={-1}>
+          Kunde
+        </h2>
+        <div className="field">
+          <label className="field__label" htmlFor={ids.name}>
+            Name{nameOptional ? <span className="field__opt"> (freiwillig)</span> : null}
+          </label>
+          <input
+            ref={nameRef}
+            id={ids.name}
+            className="field__input"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={CUSTOMER_FIELD_LIMIT.name}
+            readOnly={locked}
+            aria-invalid={errors.name === undefined ? undefined : true}
+            aria-describedby={describedBy(
+              orderType === 'takeaway' ? ids.nameHint : null,
+              errors.name === undefined ? null : ids.nameError,
+            )}
+            value={customer.name}
+            onChange={(event) => onChange('name', event.target.value)}
+          />
+          {orderType === 'takeaway' ? (
+            <p className="form__hint" id={ids.nameHint}>
+              Aufgerufen wird über die Bestellnummer; ein Name steht zusätzlich auf dem Bon.
+            </p>
+          ) : null}
+          <FieldError id={ids.nameError} message={errors.name} />
+        </div>
+      </section>
+      <section className="form__group" aria-labelledby={ids.payment}>
+        <h2 className="form__title" id={ids.payment}>
+          Zahlung
+        </h2>
+        <p className="zone">
+          <InfoIcon />
+          <span>{PAYMENT_TEXT[orderType]}</span>
+        </p>
+      </section>
+      <section className="form__group">
+        <label className="form__title" htmlFor={ids.note}>
+          Notiz für die Küche <span className="field__opt">(freiwillig)</span>
+        </label>
+        <textarea
+          ref={noteRef}
+          id={ids.note}
+          className="field__input field__input--area"
+          rows={2}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={orderType === 'pickup' ? 'z. B. holt der Nachbar ab' : 'z. B. Besteck dazu'}
+          maxLength={CUSTOMER_FIELD_LIMIT.note}
+          readOnly={locked}
+          aria-invalid={errors.note === undefined ? undefined : true}
+          aria-describedby={describedBy(errors.note === undefined ? null : ids.noteError)}
+          value={customer.note}
+          onChange={(event) => onChange('note', event.target.value)}
+        />
+        <FieldError id={ids.noteError} message={errors.note} />
+      </section>
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 # AP-060 · Annahme als echte App (apps/web-staff)
 
 - **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-10-27
+- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-10-28
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (Durchstich-Stufe 3, Bauschritt 2 „Manuelle Annahme")
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (je Scheibe erst nach Sirats Freigabe des Plans, Phase 1)
@@ -24,7 +24,7 @@ Danach gibt es `apps/web-staff` als React-+-Vite-PWA, die vom echten Fastify-Ser
 - **Roadmap:** Stufe 3 heißt dort „Annahme minimal + Bon-Druck, hängt an R2". Dieses Epic öffnet Stufe 3 **ohne Bon-Druck**; der Druck bleibt bei AP-002 (R2) und folgt als eigene Scheibe.
 - **Business Brain:** für den Schnitt nicht gebraucht; nichts daraus in Code oder Doku.
 - **Nicht Teil dieses Epics:**
-  - Bon-Druck, geänderter Bon, Zwangsdruck nach 2 Minuten (nach AP-002; Zielgerät ist das Android-Handgerät mit eingebautem Drucker, nicht Star/CloudPRNT)
+  - Bon-Druck, geänderter Bon, Zwangsdruck nach 2 Minuten (nach AP-002; Druckweg Star TSP143IV über CloudPRNT, ADR 0039 — das Android-Handgerät ist verworfen)
   - Offline-Teil nach ADR 0013 (laufende Bestellungen offline abrufbar, Aktionssperre mit Grund, Offline-Anmeldung) — eigene Scheibe danach
   - Inhaber-Oberfläche „Mitarbeiter und Geräte"; für die Vorführung wird das Tablet über die Testdaten eingerichtet
   - Zugesagte Uhrzeit je Bestellung (`confirmed_minutes`) und ihr Umstellen
@@ -59,7 +59,7 @@ Reihenfolge nach Prüfung durch `planner`, `architect` und einen Vollständigkei
 | 7 | AP-067 (reserviert) | Live-Meldung neuer und geänderter Bestellungen, Jetzt-Leiste | L | 5, 6 | KI-Bestellung erscheint ohne Neuladen oben, mit Ton; zweites Tablet zieht mit |
 | 8 | [AP-068](AP-068-quittieren.md) | Quittieren (Merkmal, nicht Zustand) — vorgezogen vor 7 (Sirat 2026-10-21) — **fertig (geprüft) 2026-10-21**, Server PR #13 auf `main`, App-Teil als PR eingereicht; Vorführung ohne zweites Tablet (kommt mit 7) | M | 5, 6 | Quittieren nimmt die Bestellung aus der Spalte, auf beiden Tablets |
 | 9 | [AP-069](AP-069-handannahme-leseweg.md) | Leseweg Bestellung von Hand: Karte, Suche, Straßen, Orte, Vorschau — **fertig (geprüft) 2026-10-27**, vier Teil-Scheiben C, D, A, B, PRs #25, #26, #27, #28 gemergt | L | — | `pnpm demo` Abschnitte 24–26: Karte, Treffer, Orte, Straßenvorschläge, Liefergebiet und Summe vom Server — von Sirat je Teil-Scheibe bestätigt |
-| 10 | AP-070 (reserviert) | Bestellung von Hand (Oberfläche) gegen `createOrder` | L | 2a, 2b, 4, 6, 9 | Lieferung von Hand aufnehmen, Summe live, anlegen |
+| 10 | [AP-070](AP-070-handannahme-oberflaeche.md) | Bestellung von Hand (Oberfläche) gegen `createOrder` — **in Arbeit**; Teil A (Seite „Neue Bestellung“ ohne Anlegen) von Sirat am 2026-10-28 angenommen, Anlegen ab Teil B | L | 2a, 2b, 4, 6, 9 | Lieferung von Hand aufnehmen, Summe live, anlegen |
 | 11 | AP-071 (reserviert) | Ändern und Stornieren, Nachdruck-Entscheidung, reine Adressänderung | M | 6, 7, 10 | ändern, stornieren mit Grund, Hinweis „Fahrer-Bon neu drucken?" |
 | 12 | [AP-072](AP-072-heute-seite.md) | Heute: alle Bestellungen des Tages (Seite nach AP-044) — ersetzt den Umschalter „Erledigt heute" aus 6 — **fertig (geprüft) 2026-10-23**, fünf Teil-Scheiben A–D2, PRs #16, #19, #20, #21, #22 gemergt | M | 5, 6 | am Rechner die Heute-Seite mit allen Bestellungen des Tages, Suche nach Rufnummern-Ende, Detailblatt mit Verlauf — von Sirat je Teil-Scheibe abgenommen |
 | 8b | [AP-074](AP-074-ordersview-hook-umbau.md) | Übersicht entflechten: Befehlslogik aus `OrdersView.tsx` in Hooks (reiner Umbau, eingeschoben 2026-10-21) — **fertig (geprüft) 2026-10-22**, PR #15 | S | 6, 8 | grüner Lauf ohne geänderten Test, `OrdersView.tsx` 915 → 402 Zeilen |
@@ -82,7 +82,7 @@ Fertig (geprüft) und gemergt sind 18 Lieferungen; 1–8 sind AP-040, AP-061, AP
 | 17 | AP-069 A · PR #27 · 2026-10-26 | Speisekarte zum Bestellen `GET /api/menu` und Artikelsuche `POST /api/menu/search`; Fehlpflege fällt einzeln als Pflege-Hinweis heraus. |
 | 18 | AP-069 B · PR #28 · vorgeführt 2026-10-26 | Orte des Liefergebiets `GET /api/delivery-places` (Name abgeleitet) und Straßenvorschläge `POST /api/streets/search` (Präfix nur im Body, ADR 0038). |
 
-**Offen im Epic:** AP-070 Bestellung von Hand (Oberfläche, baut auf AP-069) · AP-073 Zeitwahl beim Quittieren (vorgeschlagen, Rang 2.9) · AP-067 Live-Meldung (reserviert; Zeitpunkt für den `/council` zu WebSocket vs. SSE) · AP-071 Ändern und Stornieren · der Bon-Druck hängt weiter an AP-002 (R2). **Pilot-Vorführung durchgeführt** (Angabe Sirat 2026-10-26; Stand: Anmeldung, Übersicht, Quittieren, Heute). Rückmeldungen des Piloten werden als Fragen oder APs aufgenommen, sobald Sirat sie mitteilt. Nächste Vorführung beim Piloten nach der Bestellung von Hand (AP-070; die Lesewege aus AP-069 stehen seit 2026-10-27). Vorher klären: Q63 (Service-Worker-Update), Q64 (zweites Gerät im WLAN), Q53 (reales Gerät), Q69 (Bestellnummern), Vorleser-Durchgang und 200 % Zoom am Tablet.
+**Offen im Epic:** AP-070 Bestellung von Hand (Oberfläche, baut auf AP-069; **Stand 2026-10-28:** Teil A steht — Seite `/neu` mit Karte, Bestellzettel und Live-Vorschau der Summe nur vom Server, Entwürfe nur im Arbeitsspeicher; das Anlegen kommt mit Teil B, offene Fragen Q75/Q76) · AP-073 Zeitwahl beim Quittieren (vorgeschlagen, Rang 2.9) · AP-067 Live-Meldung (reserviert; Zeitpunkt für den `/council` zu WebSocket vs. SSE) · AP-071 Ändern und Stornieren · der Bon-Druck hängt weiter an AP-002 (R2). **Pilot-Vorführung durchgeführt** (Angabe Sirat 2026-10-26; Stand: Anmeldung, Übersicht, Quittieren, Heute). Rückmeldungen des Piloten werden als Fragen oder APs aufgenommen, sobald Sirat sie mitteilt. Nächste Vorführung beim Piloten nach der Bestellung von Hand (AP-070; die Lesewege aus AP-069 stehen seit 2026-10-27). Vorher klären: Q63 (Service-Worker-Update), Q64 (zweites Gerät im WLAN), Q53 (reales Gerät), Q69 (Bestellnummern), Vorleser-Durchgang und 200 % Zoom am Tablet.
 
 **Was gegenüber Sirats Vorschlag anders ist und warum:**
 
@@ -115,7 +115,7 @@ Gebildet aus den Prototyp-Seiten, AP-039, AP-041, AP-042 und dem Code; jede Zeil
 | L14 | Querschnitt | Schrift Nunito ohne externen Abruf (DSGVO), self-hosted. | Keine Font-Dateien im Repo/Build; Design-System fordert selbst gehostetes Nunito. | fehlt | 2a · AP-061 |
 | L15 | Querschnitt | tokens.css und bausteine.css aus docs/konzept/oberflaechen/design-system direkt einbinden, nicht abschreiben (eine Quelle der Wahrheit). | Einbindeweg nicht entschieden; Vite beschränkt fs-Serving auf die Projektwurzel (server.fs.allow); docs/** ist aus Lint/Format ausgenommen. | fehlt | 2a · AP-061 |
 | L16 | Querschnitt | apps/web-staff darf @fluvo/schemas (Zod/Typen), aber nicht @fluvo/core/@fluvo/db importieren (core zieht pg). | Keine depcruise-Regel schränkt Importe von apps/* ein; Regel ist nur fachlich/technisch (core→db→pg) begründet, nicht codiert. | fehlt | 2a · AP-061 |
-| L17 | Querschnitt | Bon-Druck vom Annahme-Gerät (Quittieren→Bon, Handannahme sofort, geänderter Bon). | Kein Druckweg gebaut; modules/printing nicht vorhanden; Prototyp zeigt Druck nur als Toast. Pilot-Gerät (Android-Tablet) ohne eingebauten Drucker — Druckweg offen. | fehlt | nicht im Epic: Druck (nach AP-002) |
+| L17 | Querschnitt | Bon-Druck vom Annahme-Gerät (Quittieren→Bon, Handannahme sofort, geänderter Bon). | Kein Druckweg gebaut; modules/printing nicht vorhanden; Prototyp zeigt Druck nur als Toast. Druckweg entschieden: Star TSP143IV über CloudPRNT (ADR 0039), noch nicht gebaut. | fehlt | nicht im Epic: Druck (nach AP-002) |
 | L18 | Querschnitt | Verhalten bei Internetausfall: laufende Bestellungen abrufbar, neue Annahme auf Papier. | ADR 0013 stellt die Offline-Warteschlange zurück (Papier-Betrieb); Service Worker/IndexedDB/Outbox nicht gebaut; Skill fluvo-offline-pwa ist für den Piloten teils überholt (Q55). | fehlt | nicht im Epic: Offline (ADR 0013) |
 | L19 | Querschnitt | Sicherer Betrieb vor dem ersten nicht-lokalen Einsatz (DB-TLS, Fehler-Sichtbarkeit). | TLS zur DB und Sentry offen; neue Unterauftragsverarbeiter/Abhängigkeiten. | fehlt | nicht im Epic: Härtung vor Betrieb |
 | L20 | Anmelden und Gerät | Person + PIN anmelden, Erfolg liefert Rolle und offene Schicht + Session-Cookie. | POST /auth/login mit {device_token,user_id,pin}; signIn prüft Gerät→Tenant, PIN gegen Hash, eröffnet Schicht, setzt HttpOnly-Cookie; eine aktive Sitzung je Gerät. | vorhanden | 4 · AP-064 |

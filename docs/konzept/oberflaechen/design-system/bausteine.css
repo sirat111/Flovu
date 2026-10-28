@@ -110,6 +110,12 @@ body {
   white-space: nowrap;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
+/* Kontrastdesign: Flächen verschwinden, der Rand hält den Knopf als Knopf erkennbar. */
+@media (forced-colors: active) {
+  .btn {
+    border: 1px solid ButtonText;
+  }
+}
 .btn:hover {
   background: var(--color-surface-3);
 }
@@ -240,6 +246,12 @@ body {
   gap: var(--space-4);
   padding: var(--space-3) var(--space-5);
   border-radius: var(--radius-md);
+}
+/* Kontrastdesign: ohne Fläche grenzt der Rand den Hinweis vom übrigen Text ab. */
+@media (forced-colors: active) {
+  .note {
+    border: 1px solid CanvasText;
+  }
 }
 .note .icon {
   width: 26px;

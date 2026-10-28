@@ -1,4 +1,5 @@
 import type { FastifyReply } from 'fastify';
+import type { InvalidInputResponse, ValidationIssue } from '@fluvo/schemas';
 
 // Uebersetzung Kern ↔ HTTP (ADR 0025). Validierungsfehler nennen nur Feldpfade und Codes, nie
 // Eingabewerte oder Zod-Meldungen — nichts aus dem Request gelangt in die Antwort. `not_found` bleibt
@@ -19,11 +20,6 @@ export interface BodySchema<T> {
       };
 }
 
-export interface ValidationIssue {
-  readonly path: string;
-  readonly code: string;
-}
-
 export async function parseBody<T>(
   schema: BodySchema<T>,
   input: unknown,
@@ -35,7 +31,8 @@ export async function parseBody<T>(
     path: issue.path.map((segment) => String(segment)).join('.'),
     code: issue.code ?? 'invalid',
   }));
-  await reply.code(400).send({ error: 'invalid_input', issues });
+  const response: InvalidInputResponse = { error: 'invalid_input', issues };
+  await reply.code(400).send(response);
   return undefined;
 }
 

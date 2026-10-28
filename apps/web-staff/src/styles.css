@@ -67,19 +67,6 @@
   }
 }
 
-/* Ziel, das noch nicht gebaut ist: „Bald" als kleiner Text neben der Beschriftung, nicht nur als
-   Farbe. Gedämpft wie Nebentext, damit der Knopf nicht wie eine fertige Haupt-Aktion wirkt. */
-.soon__mark {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--color-ink-2);
-}
-/* Auf dem orangen Aufmerksamkeits-Knopf (Jetzt-Leiste) muss die Marke die Knopf-Schriftfarbe
-   erben, sonst fällt der Kontrast unter 4,5:1 (WCAG 1.4.3). */
-.btn--attention .soon__mark {
-  color: var(--color-on-attention);
-}
-
 /* Fuß unter den Spalten (Prototyp .foot / .foot__all): Verweis auf „Heute". */
 .foot {
   color: var(--color-ink-2);
@@ -715,7 +702,8 @@ html {
 /* Windows-Kontrastdesign ersetzt Farben und entfernt Schatten: dort tragen Umriss und Rand die Wahl
    bzw. die aktuelle Ansicht, in der Systemfarbe des Textes. */
 @media (forced-colors: active) {
-  .day__types .btn[aria-pressed='true'] {
+  /* Nur ohne Tastatur-Fokus: sonst ersetzte der Umriss der Wahl den Fokus-Ring. */
+  .day__types .btn[aria-pressed='true']:not(:focus-visible) {
     outline: 2px solid currentcolor;
     outline-offset: -2px;
   }
@@ -735,5 +723,228 @@ html {
   }
   .history__actor {
     grid-column: 2;
+  }
+}
+
+/* Seite „Neue Bestellung“ (Prototyp annahme-bestellung/screen.css, nur Seitenlayout): links Bestellart
+   und Karte, rechts der Bestellzettel. Bausteine .seg, .chips, .items, .ticket, .cart, .qty, .sum aus
+   bausteine.css. Kopf und Leiste der Hülle bleiben. */
+.new-order .order {
+  display: grid;
+  /* Zettel breit genug, dass „23 Pizza Funghi, groß“ neben der Mengenwahl in eine Zeile passt */
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 0.6fr);
+  gap: var(--space-4);
+  align-items: start;
+  padding: 0 var(--space-6) var(--space-6);
+}
+.new-order .entry {
+  min-width: 0;
+  display: grid;
+  /* Eine Spalte, die nie breiter wird als der Platz: Inhalte brechen um statt die Seite zu verbreitern. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+}
+.new-order .entry__top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.new-order .results {
+  display: grid;
+  gap: var(--space-4);
+}
+.menu__state {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  color: var(--color-ink-2);
+}
+.new-order .ticket .note {
+  margin: 0;
+}
+.menu__hint {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.sum__retry {
+  margin-top: var(--space-2);
+}
+/* Schritte „1 Artikel / 2 Kunde“ (Prototyp .seg--steps): volles Tippziel; der gewählte Schritt nicht nur
+   über die Fläche erkennbar, wie die gewählte Bestellart. */
+.new-order .seg--steps .btn {
+  min-height: var(--target-min);
+}
+.new-order .seg--steps .btn[aria-selected='true'] {
+  font-weight: var(--weight-bold);
+  box-shadow: inset 0 0 0 2px var(--color-ink);
+}
+.new-order .panel {
+  display: grid;
+  gap: var(--space-4);
+}
+/* Bis 760 px steht die Rufnummer unter Bestellart und Schritten, über der Karte (Prototyp `placePhone`). */
+.new-order .entry__phone .ticket__phone {
+  margin: 0;
+}
+/* Nur lesbar (abgeschickt): gestrichelter Rand, nicht nur eine andere Fläche — bleibt auch im
+   Kontrastdesign erkennbar. */
+.new-order .field__input[readonly] {
+  background: var(--color-surface-2);
+  border-style: dashed;
+}
+/* Hinweis-Region zum Anlegen: steht leer im Baum (sonst sagen manche Vorleser sie nicht an); der
+   negative Rand gleicht den Abstand des Rasters aus, solange sie leer ist. */
+.new-order .ticket__alert:empty {
+  margin-top: calc(-1 * var(--space-3));
+}
+/* Hinweise der Hülle unter dem Kopf, auf jeder Ansicht: Knopf zu einer offenen Anlage und gesprochene
+   Meldungen. Leer nehmen sie keinen Platz ein, bleiben aber im Baum. */
+.shell__notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-6);
+}
+.shell__notes:has(.btn, .note) {
+  padding-bottom: var(--space-4);
+}
+.shell__said {
+  flex: 1 1 20rem;
+}
+.shell__notes .note {
+  margin: 0;
+  flex: 1 1 20rem;
+}
+.shell__notes .btn {
+  white-space: normal;
+}
+/* Hinweis mit Knöpfen im Zettel: am Zettel ausgerichtet, nicht am Bildschirm — der Text steht über den
+   Knöpfen, jeder Knopf in voller Breite. */
+.new-order .ticket .note:has(.note__acts) {
+  flex-wrap: wrap;
+}
+.new-order .ticket .note__acts {
+  flex: 1 1 100%;
+  margin-left: 0;
+  flex-direction: column;
+}
+.new-order .ticket .note__acts .btn {
+  width: 100%;
+  white-space: normal;
+}
+/* Bestätigung nach dem Anlegen (Baustein .done) mit Abstand wie die Seite. */
+.new-order .done {
+  margin: 0 var(--space-6) var(--space-6);
+}
+.new-order .done .note {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .new-order .done {
+    margin-inline: var(--space-3);
+  }
+  .shell__notes {
+    padding-inline: var(--space-3);
+  }
+}
+@media (forced-colors: active) {
+  .new-order .field__input[readonly] {
+    border-style: dashed;
+  }
+  /* Nicht verfügbar (gesperrt, beschäftigt): in der Systemfarbe für Gesperrtes. */
+  .new-order .btn[aria-disabled='true'] {
+    color: GrayText;
+  }
+}
+/* Bestellart: volles Tippziel statt des Umschalter-Maßes (44 px). */
+.new-order .seg--type .btn {
+  min-height: var(--target-min);
+}
+/* Gewählte Bestellart und Kategorie nicht nur über die Fläche (WCAG 1.4.1/1.4.11), wie auf „Heute“:
+   Häkchen im Knopf, fette Schrift und ein Rand in Textfarbe. Der Fokus-Ring bleibt daneben sichtbar. */
+.new-order .seg--type .btn[aria-pressed='true'] {
+  font-weight: var(--weight-bold);
+  box-shadow: inset 0 0 0 2px var(--color-ink);
+}
+.new-order .menu__chips .btn[aria-pressed='true'] {
+  font-weight: var(--weight-bold);
+}
+.new-order .menu__chips .btn[aria-pressed='true']:not(:focus-visible) {
+  outline: 3px solid var(--color-ink);
+  outline-offset: -3px;
+}
+
+/* Tablet hoch: Zettel schmaler, Bestellart über die ganze Breite */
+@media (max-width: 1100px) {
+  .new-order .order {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+    padding: 0 var(--space-5) var(--space-5);
+  }
+  .new-order .seg--type {
+    flex: 1 1 100%;
+  }
+  .new-order .seg--type .btn {
+    flex: 1 1 0;
+  }
+}
+
+/* Handy: eine Spalte, der Zettel unter der Karte */
+@media (max-width: 760px) {
+  .new-order .order {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: 0 var(--space-3) var(--space-5);
+  }
+}
+
+/* Schmal (320/360 px, Prototyp): knappere Ränder, Bestellart darf umbrechen, lange Kategorienamen
+   brechen um statt die Zeile zu sprengen. */
+@media (max-width: 640px) {
+  .new-order .entry {
+    padding: var(--space-3);
+  }
+  .new-order .ticket {
+    padding: var(--space-4);
+  }
+  .new-order .seg--type {
+    width: 100%;
+    flex-wrap: wrap;
+    border-radius: var(--radius-lg);
+  }
+  .new-order .seg--type .btn {
+    flex: 1 1 40%;
+    min-width: 0;
+    white-space: normal;
+    padding: 0 var(--space-2);
+  }
+  .new-order .menu__chips .btn {
+    white-space: normal;
+    text-align: left;
+    max-width: 100%;
+  }
+  /* Lange Größennamen („Familienblech …“) brechen im Knopf um. */
+  .new-order .item__acts {
+    min-width: 0;
+  }
+  .new-order .item__acts .btn {
+    white-space: normal;
+    text-align: left;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Windows-Kontrastdesign entfernt Schatten: dort trägt ein Umriss in der Systemfarbe die Wahl — aber nur
+   ohne Tastatur-Fokus, sonst ersetzte er den Fokus-Ring. */
+@media (forced-colors: active) {
+  .new-order .seg--type .btn[aria-pressed='true']:not(:focus-visible),
+  .new-order .seg--steps .btn[aria-selected='true']:not(:focus-visible) {
+    outline: 2px solid currentcolor;
+    outline-offset: -2px;
   }
 }

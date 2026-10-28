@@ -14,11 +14,20 @@ import type {
   OrdersApi,
   OrderCommandResult,
 } from './api/orders';
-import { Shell } from './Shell';
+import type { NewOrderApi } from './api/new-order';
+import { Shell, type ShellProps } from './Shell';
+import { newDraftId } from './new-order/order-draft';
+import { useDraftsStore } from './new-order/use-drafts-store';
+
+// Testhilfe: die Hülle mit eigenem Entwurfsspeicher, wie ihn in der App die App hält.
+function ShellWithDrafts(props: Omit<ShellProps, 'drafts'>) {
+  const drafts = useDraftsStore(newDraftId);
+  return <Shell {...props} drafts={drafts} />;
+}
 
 // Angemeldete Hülle der Annahme (Prototyp annahme-uebersicht): Kopf wie `header.top` mit Wortmarke,
-// Restaurant · Geschäftstag · Uhrzeit und rechts „Neue Bestellung“ (noch nicht gebaut, deshalb
-// „kommt bald“); im Hauptbereich die Übersicht; darunter der Fuß „Erledigt heute: N · alle von
+// Restaurant · Geschäftstag · Uhrzeit und rechts „Neue Bestellung“ mit Lieferung, Abholung und
+// Mitnehmen (die Seite selbst prüft Shell.new-order.test.tsx); im Hauptbereich die Übersicht; darunter der Fuß „Erledigt heute: N · alle von
 // heute ansehen“ (Verweis auf die Seite „Heute“); unten die Navigationsleiste mit der angemeldeten
 // Person, über die abgemeldet wird. Alle Werte kommen aus der Sitzung bzw. vom Server; Zeiten in der
 // Zeitzone des Restaurants. Meldet die Übersicht eine abgelaufene Sitzung, gibt die Hülle das über
@@ -134,13 +143,31 @@ const dayOrdersApi: DayOrdersApi = {
   },
 };
 
+// Diese Datei öffnet die Seite „Neue Bestellung“ nicht; ihre Lesewege bleiben ohne Netz.
+const offlineNewOrderApi: NewOrderApi = {
+  async getMenu() {
+    return { status: 'network' };
+  },
+  async previewOrder() {
+    return { status: 'network' };
+  },
+  // Diese Tests legen nichts an.
+  async createOrder() {
+    return { status: 'unclear' };
+  },
+  async getOrderDetail() {
+    return { status: 'not_found' };
+  },
+};
+
 function renderShell(opts: RenderOpts = {}) {
   const { api, views } = makeApi(opts.answers ?? {});
   render(
-    <Shell
+    <ShellWithDrafts
       session={opts.session ?? session()}
       ordersApi={api}
       dayOrdersApi={dayOrdersApi}
+      newOrderApi={offlineNewOrderApi}
       onSwitchPerson={opts.onSwitchPerson ?? (() => undefined)}
       onSessionExpired={opts.onSessionExpired ?? (() => undefined)}
     />,
@@ -223,16 +250,13 @@ describe('Shell: Kopf', () => {
   });
 
   for (const label of NEW_ORDER_TYPES) {
-    it(`kennzeichnet „${label.source}" als „Bald" und sagt beim Drücken „kommt bald" an`, () => {
+    it(`bietet „${label.source}" als echten Knopf ohne „Bald" an`, () => {
       renderShell();
       const group = screen.getByRole('group', { name: 'Neue Bestellung' });
       const button = within(group).getByRole('button', { name: label });
-      expect(button.textContent ?? '').toContain('Bald');
 
-      fireEvent.click(button);
-
-      const statuses = screen.getAllByRole('status').map((el) => el.textContent ?? '');
-      expect(statuses.some((text) => text.includes('Diese Funktion kommt bald.'))).toBe(true);
+      expect(button.textContent ?? '').not.toContain('Bald');
+      expect(button.getAttribute('aria-describedby')).toBeNull();
     });
   }
 

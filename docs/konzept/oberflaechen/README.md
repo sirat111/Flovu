@@ -5,7 +5,7 @@
 | Screen | Stand |
 |---|---|
 | Annahme · Default View (Bestellübersicht) | im [Prototyp](prototyp/index.html) fertig (`prototyp/annahme-uebersicht/`), auch als Karte „AnnahmeUebersicht“ im Artifact |
-| Annahme · Bestellung von Hand | als Nächstes ([AP-039](../../arbeitspakete/AP-039-prototyp-bestellung-von-hand.md)) |
+| Annahme · Bestellung von Hand | im [Prototyp](prototyp/index.html) fertig (`prototyp/annahme-bestellung/`, [AP-039](../../arbeitspakete/AP-039-prototyp-bestellung-von-hand.md)); als Oberfläche im Bau ([AP-070](../../arbeitspakete/AP-070-handannahme-oberflaeche.md)) — Abweichung siehe Nachtrag 2026-10-28 |
 | alle weiteren Seiten | Liste und Stand in [AP-038](../../arbeitspakete/AP-038-prototyp-oberflaechen.md) |
 
 Das frühere Design liegt archiviert unter [docs/archiv/design-2026-10/](../../archiv/design-2026-10/) (ADR 0031) und ist nicht maßgeblich.
@@ -19,3 +19,7 @@ Die Übersicht der Annahme ist als Oberfläche gebaut (`apps/web-staff`, nach de
 - Der **Personenwechsel über die Leiste** (im Prototyp `state=wechsel`) ist umgesetzt.
 - **Hell/Dunkel** liegt **nicht im Kopf**, sondern in den Einstellungen (Sirat 2026-10-18, ADR 0032-Nachtrag); der für den Vergleich gebaute Kopf-Umschalter wurde entfernt.
 - **Quittieren** (Spalte und vollständige Jetzt-Leiste) folgt mit **AP-068**, die eigene **Heute-Seite** mit **AP-072** (nach AP-044); der Umschalter „Erledigt heute" aus dem ersten Plan ist zurückgebaut.
+
+## Nachtrag 2026-10-28 (AP-070 Teil A — Seite „Neue Bestellung“)
+
+Der Prototyp `prototyp/annahme-bestellung/` **rechnet Beträge im Browser** (`render.js`: `totals()`, die untere Leiste, der Warenwert schon vor der Ortswahl). Das ist nur Anschauung und **nicht** die Vorlage fürs Verhalten: Im Produkt kommen Zeilensummen, Warenwert, Gebühr, Fehlbetrag und Summe **nur vom Server** (Regel 5; Vorschau `POST /api/orders/preview`, [ADR 0040](../../decisions/0040-quoteorder-eine-rechnung.md)). Ohne aktuelle Server-Antwort zeigt die App keinen Euro-Betrag als Summe; ohne Netz kommt der Hinweis „auf Papier aufnehmen“ ([ADR 0013](../../decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md), AP-070 Teil E). Der Prototyp bleibt unverändert.

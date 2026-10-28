@@ -1,0 +1,310 @@
+import { useId, type ReactNode, type RefObject } from 'react';
+import type { OrderLinesError, OrderPreviewError, QuoteLine } from '@fluvo/schemas';
+import { MinusIcon, NoteIcon, PlusIcon, TrashIcon } from '../icons';
+import { failureTitle } from '../orders/OverviewNotes';
+import { ORDER_TYPE_LABEL, formatCents } from '../orders/format';
+import { UNAVAILABLE_TEXT } from './MenuPanel';
+import type { OrderDraft } from './order-draft';
+import type { OrderPreviewState } from './use-order-preview';
+
+// Bestellzettel (Prototyp annahme-bestellung, Bausteine `.ticket`, `.cart`, `.qty`, `.sum`): die
+// Positionen mit Mengenwahl — bei Menge 1 wird „Eins weniger“ zu „Entfernen“. Zeilensummen und Summe
+// stehen nur aus der Vorschau des Servers da, nur solange sie zum aktuellen Zettel gehört und nur, wenn
+// das Urteil sie annimmt; sonst steht dort kein Euro-Betrag, sondern der Stand („wird berechnet“,
+// gebremst, nicht verfügbar mit „Summe erneut berechnen“, Grund der Ablehnung, Summe nach Ortswahl). Die
+// Seite rechnet nie selbst (Regel 5). Eine Grenze (Menge, Positionen) steht sichtbar am Zettel.
+
+const GOODS_ERROR_TEXT: Readonly<Record<OrderLinesError, string>> = {
+  item_unavailable: UNAVAILABLE_TEXT,
+  not_found: 'nicht mehr auf der Karte',
+  price_missing: 'ohne Preis auf der Karte',
+};
+
+// Grund, aus dem das Urteil keine Summe zulässt — vollständig je Code (der Typprüfer meldet neue).
+function rejectionText(error: OrderPreviewError): string {
+  switch (error) {
+    case 'item_unavailable':
+      return 'Keine Summe: eine Position ist momentan aus.';
+    case 'not_found':
+      return 'Keine Summe: eine Position steht nicht mehr auf der Karte.';
+    case 'price_missing':
+      return 'Keine Summe: eine Position hat keinen Preis auf der Karte.';
+    case 'invalid_input':
+      return 'Keine Summe: über der Obergrenze für eine Bestellung.';
+    case 'below_minimum_order':
+      return 'Keine Summe: unter dem Mindestbestellwert.';
+    case 'outside_delivery_area':
+      return 'Keine Summe: außerhalb des Liefergebiets.';
+    case 'delivery_unavailable':
+      return 'Keine Summe: Lieferung dorthin ist nicht eingerichtet.';
+    case 'closed':
+      return 'Keine Summe: das Restaurant hat gerade geschlossen.';
+    default: {
+      const unknown: never = error;
+      return unknown;
+    }
+  }
+}
+
+export interface TicketLine {
+  readonly lineId: string;
+  // „23 Pizza Funghi, groß“ aus der Karte oder der Rechnung; sonst ein Platzhalter für den Stand.
+  readonly label: string;
+  readonly quantity: number;
+}
+
+// Die Zeilen einer angenommenen Rechnung, aber nur, wenn sie genau zum Zettel passen (Anzahl und Menge
+// je Position); sonst stünden Betrag oder Name an der falschen Position. `null`: keine passenden Zeilen
+// (die Summe gilt trotzdem). Eine Stelle für Zeilenbeträge und Positionsnamen.
+export function matchingServerLines(
+  preview: OrderPreviewState,
+  draft: OrderDraft,
+): readonly QuoteLine[] | null {
+  if (preview.kind !== 'ready' || !preview.preview.verdict.ok) return null;
+  const { goods } = preview.preview.quote;
+  if (!goods.ok || goods.lines.length !== draft.lines.length) return null;
+  return goods.lines.every((line, index) => line.quantity === draft.lines[index]?.quantity)
+    ? goods.lines
+    : null;
+}
+
+function articles(count: number): string {
+  return count === 1 ? '1 Artikel' : `${count} Artikel`;
+}
+
+export function OrderTicket({
+  draft,
+  lines,
+  preview,
+  pricedLines,
+  notice,
+  headingRef,
+  onIncrease,
+  onDecrease,
+  onRetryPreview,
+  phone,
+  emptyText,
+  actions,
+}: {
+  readonly draft: OrderDraft;
+  readonly lines: readonly TicketLine[];
+  readonly preview: OrderPreviewState;
+  // Aus `matchingServerLines`: Zeilenbeträge nur, wenn die Rechnung zum Zettel passt.
+  readonly pricedLines: readonly QuoteLine[] | null;
+  // Sichtbarer Hinweis am Zettel (Grenze erreicht); `null` = keiner.
+  readonly notice: string | null;
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  readonly onIncrease: (lineId: string) => void;
+  readonly onDecrease: (lineId: string) => void;
+  readonly onRetryPreview: () => void;
+  // Rufnummer oben im Zettel (in jedem Schritt) und darunter je Schritt „Weiter“ bzw. Anlegen; die Seite
+  // füllt sie.
+  readonly phone?: ReactNode;
+  // Text bei leerem Zettel je Schritt.
+  readonly emptyText?: string;
+  readonly actions?: ReactNode;
+}) {
+  const titleId = useId();
+  const count = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const goods = preview.kind === 'ready' ? preview.preview.quote.goods : null;
+
+  return (
+    <aside className="ticket" aria-labelledby={titleId}>
+      <div className="ticket__head">
+        <h2 id={titleId} ref={headingRef} tabIndex={-1}>
+          Bestellzettel
+        </h2>
+        <span className="ticket__meta">
+          {ORDER_TYPE_LABEL[draft.orderType]} · {articles(count)}
+        </span>
+      </div>
+      {phone}
+      {lines.length === 0 ? (
+        <p className="ticket__empty">
+          {emptyText ?? 'Noch leer. Kategorie wählen und die Größe antippen.'}
+        </p>
+      ) : (
+        <ul className="cart" aria-label="Positionen">
+          {lines.map((line, index) => {
+            const serverLine = pricedLines?.[index];
+            const rejected =
+              goods?.ok === false && goods.item_index === index
+                ? GOODS_ERROR_TEXT[goods.error]
+                : null;
+            return (
+              <li key={line.lineId} className="cart__line">
+                {/* Fokus-Ziel nach dem Entfernen einer Nachbarzeile: die Gruppe nennt Position und Menge. */}
+                <div
+                  className="qty"
+                  role="group"
+                  aria-label={`Menge ${line.label}`}
+                  tabIndex={-1}
+                  data-line-id={line.lineId}
+                >
+                  <button type="button" className="btn" onClick={() => onDecrease(line.lineId)}>
+                    {line.quantity === 1 ? <TrashIcon /> : <MinusIcon />}
+                    <span className="visually-hidden">
+                      {line.quantity === 1 ? 'Entfernen' : 'Eins weniger'}
+                    </span>
+                  </button>
+                  <span className="qty__n">{line.quantity}</span>
+                  <button type="button" className="btn" onClick={() => onIncrease(line.lineId)}>
+                    <PlusIcon />
+                    <span className="visually-hidden">Eins mehr</span>
+                  </button>
+                </div>
+                <div className="cart__what">
+                  <span className="cart__name">{line.label}</span>
+                  {rejected === null ? null : <small className="cart__off">{rejected}</small>}
+                </div>
+                <span className="cart__sum">
+                  {serverLine === undefined ? null : formatCents(serverLine.line_total_cents)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {notice === null ? null : <p className="blocked">{notice}</p>}
+      <div className="ticket__foot">
+        <TicketSum preview={preview} onRetry={onRetryPreview} />
+        {actions}
+      </div>
+    </aside>
+  );
+}
+
+function SumNote({
+  title,
+  detail,
+  onRetry,
+}: {
+  readonly title: string;
+  readonly detail: string;
+  readonly onRetry?: () => void;
+}) {
+  return (
+    <div className="note note--warning">
+      <NoteIcon />
+      <div>
+        <b>{title}</b>
+        <span>{detail}</span>
+        {onRetry === undefined ? null : (
+          <button type="button" className="btn sum__retry" onClick={onRetry}>
+            Summe erneut berechnen
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Zuletzt angesagter Stand der Summe; `problem`: es stand gerade keine Summe da (Fehler, Bremse,
+// Ablehnung).
+export interface SumSaid {
+  readonly text: string;
+  readonly problem: boolean;
+}
+
+export const NOTHING_SAID: SumSaid = { text: '', problem: false };
+
+const RATE_LIMITED_TEXT = 'Summe kurz gebremst — gleich erneut';
+
+// Nächste Ansage zum Stand der Summe, nie mit Betrag. Dasselbe Objekt heißt: nichts Neues ansagen.
+// Während neu gerechnet wird (`pending`) bleibt die letzte Ansage stehen, damit derselbe Fehler nach
+// einem Neuversuch nicht noch einmal angesagt wird. Steht die Summe nach einem Problem wieder da, kommt
+// ein knappes „Summe steht wieder da.“
+export function nextSumAnnouncement(last: SumSaid, preview: OrderPreviewState): SumSaid {
+  let next: SumSaid;
+  switch (preview.kind) {
+    case 'pending':
+    case 'expired':
+      return last;
+    case 'empty':
+    case 'needs_place':
+      next = NOTHING_SAID;
+      break;
+    case 'failed':
+      next = {
+        text: `Summe gerade nicht verfügbar — ${failureTitle(preview.failure)}.`,
+        problem: true,
+      };
+      break;
+    case 'rate_limited':
+      next = { text: `${RATE_LIMITED_TEXT}.`, problem: true };
+      break;
+    case 'ready': {
+      const { verdict } = preview.preview;
+      if (!verdict.ok) next = { text: rejectionText(verdict.error), problem: true };
+      else if (last.problem) next = { text: 'Summe steht wieder da.', problem: false };
+      else return last;
+      break;
+    }
+  }
+  return next.text === last.text && next.problem === last.problem ? last : next;
+}
+
+function TicketSum({
+  preview,
+  onRetry,
+}: {
+  readonly preview: OrderPreviewState;
+  readonly onRetry: () => void;
+}) {
+  switch (preview.kind) {
+    case 'empty':
+    case 'expired':
+      return null;
+    case 'needs_place':
+      return (
+        <div className="sum">
+          <span className="sum__hint">
+            Summe nach Ortswahl: Liefergebühr und Mindestbestellwert hängen vom Ort ab.
+          </span>
+        </div>
+      );
+    case 'pending':
+      return (
+        <div className="sum">
+          <span className="sum__hint">Summe wird berechnet …</span>
+        </div>
+      );
+    case 'rate_limited':
+      return (
+        <SumNote
+          title={RATE_LIMITED_TEXT}
+          detail="Der Zettel bleibt stehen; die Summe kommt danach vom Server."
+        />
+      );
+    case 'failed':
+      return (
+        <SumNote
+          title={`Summe gerade nicht verfügbar — ${failureTitle(preview.failure)}`}
+          detail="Keinen Betrag nennen, bis die Summe wieder dasteht."
+          onRetry={onRetry}
+        />
+      );
+    case 'ready': {
+      const { quote, verdict } = preview.preview;
+      // `verdict.ok` ohne Summe schließt das Antwort-Schema aus (`OrderPreviewResponseSchema`); der
+      // Zweig ist nur Absicherung, damit nie ein Betrag ohne Rechnung dasteht.
+      if (!verdict.ok || quote.charge === null) {
+        return (
+          <div className="sum">
+            <p className="blocked sum__hint">
+              {verdict.ok
+                ? 'Keine Summe: eine Position lässt sich so nicht bestellen.'
+                : rejectionText(verdict.error)}
+            </p>
+          </div>
+        );
+      }
+      return (
+        <div className="sum">
+          <span className="total">Summe</span>
+          <span className="total">{formatCents(quote.charge.total_cents)}</span>
+        </div>
+      );
+    }
+  }
+}

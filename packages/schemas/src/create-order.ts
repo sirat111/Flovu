@@ -63,10 +63,12 @@ const CreateOrderBaseShape = {
   // `.readonly()`: der Befehl aendert die Eingabe nie; so sind auch `as const`-Eingaben der Aufrufer
   // zuweisbar.
   items: orderPositionsSchema(CreateOrderItemSchema),
-  // Klasse-a-Felder (ADR 0016) — landen nur in order_customer_details, nie im Ereignis.
-  contact_name: z.string().min(1).max(MAX_CONTACT_NAME_LENGTH).optional(),
-  contact_phone: z.string().min(1).max(MAX_CONTACT_PHONE_LENGTH).optional(),
-  note: z.string().min(1).max(MAX_NOTE_LENGTH).optional(),
+  // Klasse-a-Felder (ADR 0016) — landen nur in order_customer_details, nie im Ereignis. Rand-Leerraum
+  // wird abgeschnitten, nur Leerraum ist keine Angabe (wie bei der Positionsnotiz). Die Rufnummer bleibt
+  // sonst wie eingegeben (keine Normalisierung, Q70).
+  contact_name: z.string().trim().min(1).max(MAX_CONTACT_NAME_LENGTH).optional(),
+  contact_phone: z.string().trim().min(1).max(MAX_CONTACT_PHONE_LENGTH).optional(),
+  note: z.string().trim().min(1).max(MAX_NOTE_LENGTH).optional(),
   // Tatsache der Eingangsschicht (die manuelle Annahme hat die Bestellung gesehen), nie aus `channel`
   // abgeleitet. Fehlt sie, ist die Bestellung nicht quittiert. Optional statt `.default(false)`, damit
   // das Feld im Eingabetyp nicht Pflicht wird.

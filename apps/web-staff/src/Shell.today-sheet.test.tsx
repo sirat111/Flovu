@@ -16,7 +16,16 @@ import type {
   OrderHistoryApi,
   OrdersApi,
 } from './api/orders';
-import { Shell } from './Shell';
+import type { NewOrderApi } from './api/new-order';
+import { Shell, type ShellProps } from './Shell';
+import { newDraftId } from './new-order/order-draft';
+import { useDraftsStore } from './new-order/use-drafts-store';
+
+// Testhilfe: die Hülle mit eigenem Entwurfsspeicher, wie ihn in der App die App hält.
+function ShellWithDrafts(props: Omit<ShellProps, 'drafts'>) {
+  const drafts = useDraftsStore(newDraftId);
+  return <Shell {...props} drafts={drafts} />;
+}
 
 // Detailblatt der Seite „Heute“ in der Hülle: solange es offen ist, sind Kopf und Leiste inert (wie beim
 // Blatt der Übersicht). „In der Übersicht bearbeiten“ wechselt per `pushState` nach `/?order=<uuid>`;
@@ -157,14 +166,32 @@ function makeApis() {
   return { ordersApi, dayOrdersApi, orderHistoryApi, detailIds };
 }
 
+// Diese Datei öffnet die Seite „Neue Bestellung“ nicht; ihre Lesewege bleiben ohne Netz.
+const offlineNewOrderApi: NewOrderApi = {
+  async getMenu() {
+    return { status: 'network' };
+  },
+  async previewOrder() {
+    return { status: 'network' };
+  },
+  // Diese Tests legen nichts an.
+  async createOrder() {
+    return { status: 'unclear' };
+  },
+  async getOrderDetail() {
+    return { status: 'not_found' };
+  },
+};
+
 function renderShell() {
   const apis = makeApis();
   render(
-    <Shell
+    <ShellWithDrafts
       session={SESSION}
       ordersApi={apis.ordersApi}
       dayOrdersApi={apis.dayOrdersApi}
       orderHistoryApi={apis.orderHistoryApi}
+      newOrderApi={offlineNewOrderApi}
       onSwitchPerson={() => undefined}
       onSessionExpired={() => undefined}
     />,

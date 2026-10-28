@@ -1,6 +1,6 @@
 ---
 name: fluvo-offline-pwa
-description: Offline-First für die fluvo-Staff-PWA (Annahme, Küche, Fahrer) — Service Worker, IndexedDB, Aktions-Warteschlange mit Idempotenz-Schlüsseln, Konfliktregel, WebSocket-Abgleich. Laden bei jeder Arbeit in apps/web-staff.
+description: Offline-First für die fluvo-Staff-PWA (Annahme, Küche, Fahrer) — Service Worker, IndexedDB, Aktions-Warteschlange mit Idempotenz-Schlüsseln, Konfliktregel, WebSocket-Abgleich. Laden bei jeder Arbeit in apps/web-staff. Im Piloten gilt ADR 0013 (Internetausfall → Papier); Beträge nur vom Server.
 ---
 
 # Offline-First
@@ -66,9 +66,18 @@ Im Piloten laufen Befehle (Statuswechsel, Storno, Quittieren) heute **online dir
 - **Ansagen** der Suche und des Neuladens folgen den Live-Region-Regeln im Skill `fluvo-accessibility` (entprellt, Zahl zuerst, Hinweise angehängt, nie der Begriff; `use-day-announcer.tsx`).
 - **Personendaten bleiben flüchtig:** Suchbegriff nur im Zustand der Ansicht — nie in Adresse, `history.state`, `localStorage`, Konsole oder Toast; die Liste wird nicht dauerhaft auf dem Gerät gespeichert. Ein E2E-Request-Mitschnitt belegt, dass keine URL den Begriff trägt.
 
-## Offline angelegte Bestellungen
+## Bestellung von Hand: Beträge nur vom Server, ohne Netz Papier
 
-Die Annahme legt Bestellungen offline an. Der Client vergibt eine vorläufige ID und rechnet eine **vorläufige** Summe aus der gecachten Karte, klar als vorläufig markiert. Verbindlich sind ID, Bestellnummer und Summe des Servers. Weicht der Server ab (Karte geändert), wird das angezeigt. TSE-Signatur offline: [OFFEN], siehe `docs/open-questions.md`.
+Die Annahme legt **keine** Bestellung offline an und rechnet **keinen** Betrag selbst (Regel 5; [ADR 0013](../../../docs/decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md): beim Internetausfall arbeitet der Pilot auf Papier, die Warteschlange ist nur Sicherheitsnetz). Zeilensummen, Warenwert, Gebühr, Fehlbetrag und Summe kommen ausschließlich aus `POST /api/orders/preview` bzw. nach dem Anlegen aus `GET /api/orders/:id`. Ohne Netz: kein Betrag, keine Anlage-Anfrage, sondern der Hinweis „auf Papier aufnehmen“ (AP-070 Teil E). Ohne aktuelle Vorschau steht kein Euro-Betrag als Summe da.
+
+Muster der Seite „Neue Bestellung“ (`/neu`, AP-070 Teil A, `apps/web-staff/src/new-order/`):
+
+- **Vorschau gilt nach dem Inhalt des Zettels:** Die Fassung ist der Inhalt dessen, was gerechnet wird (Bestellart und Positionen, `quoteDraftOf`), nicht das Entwurfs-Objekt — Kundenangaben und der Stand des Anlegens fragen keine neue Vorschau. Jede Änderung am Zettel ist eine neue Fassung, auch bei A → B → A; späte Antworten zu einem älteren Stand werden verworfen (`use-order-preview.ts`).
+- **429-Sperrfrist im API-Objekt:** Die Wartezeit aus `Retry-After` liegt im API-Objekt (`api/new-order.ts`, `blockedUntil`), nicht im Zustand der Seite — sonst würde ein Seitenwechsel sie zurücksetzen und sofort wieder anfragen.
+- **Nach einem Fehler „Summe erneut berechnen“:** Scheitert die Vorschau (Netz, Zeitlimit, Server), bleibt der Zettel stehen, es erscheint kein Betrag, und ein Knopf fragt für den stehenden Entwurf erneut.
+- **Entwürfe nur im Arbeitsspeicher:** auf App-Ebene gehalten (`use-drafts-store.ts`; überstehen Seitenwechsel, Personenwechsel und neue Anmeldung, beim Neu-Einrichten des Geräts geleert), aber nie in `localStorage` oder IndexedDB. Ob sie ein Neuladen überstehen sollen, ist offen (Q75) — ab Teil B stehen Personendaten darin.
+
+TSE-Signatur bei Ausfall: [OFFEN], siehe Q2 in `docs/open-questions.md`.
 
 ## Bon-Druck ohne Internet
 

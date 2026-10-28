@@ -1,0 +1,558 @@
+import {
+  MAX_CONTACT_NAME_LENGTH,
+  MAX_CONTACT_PHONE_LENGTH,
+  MAX_NOTE_LENGTH,
+  MAX_ORDER_POSITIONS,
+  MAX_POSITION_QUANTITY,
+  type Cents,
+  type CreateOrderBody,
+  type OrderQuoteDraft,
+  type OrderType,
+} from '@fluvo/schemas';
+import type { CreateOrderOutcome, CreateRejectionCode } from '../api/new-order';
+
+// Entwurf einer Bestellung von Hand, bevor sie angelegt wird: Bestellart und Positionen (Artikel, Größe,
+// Menge). Bewusst ohne Preise und Summen — die rechnet nur der Server (Regel 5). Jede Eingabe ist ein
+// eigener Entwurf mit eigener ID, damit mehrere Eingaben nebeneinander offen sein können. Alle
+// Funktionen sind rein: jede Änderung gibt einen neuen Entwurf zurück. Die Vorschau gilt nach dem Inhalt
+// des Zettels (Bestellart und Positionen, `quoteDraftOf`), nicht nach dem Objekt: Kundenangaben und der
+// Stand des Anlegens ändern keinen Betrag. Erwartbares (Grenze erreicht, Zeile unbekannt) ist ein
+// typisiertes Ergebnis, nichts wird geworfen.
+
+export interface DraftLine {
+  // Nur innerhalb des Entwurfs eindeutig; geht nie an den Server.
+  readonly lineId: string;
+  readonly itemId: string;
+  readonly variantId: string;
+  readonly quantity: number;
+}
+
+// Kundenangaben so, wie sie getippt sind; abgeschnitten und weggelassen wird erst im Body.
+export interface DraftCustomer {
+  readonly name: string;
+  readonly phone: string;
+  readonly note: string;
+}
+
+export type CustomerField = keyof DraftCustomer;
+
+export const CUSTOMER_FIELD_LIMIT: Readonly<Record<CustomerField, number>> = {
+  name: MAX_CONTACT_NAME_LENGTH,
+  phone: MAX_CONTACT_PHONE_LENGTH,
+  note: MAX_NOTE_LENGTH,
+};
+
+export interface CreatedOrder {
+  readonly orderId: string;
+  readonly orderNumber: string;
+}
+
+// Letzte sichere Ablehnung: nur Code und Feldpfade, nie Werte.
+export interface DraftRejection {
+  readonly error: CreateRejectionCode;
+  readonly paths: readonly string[];
+}
+
+// Warum ein abgeschickter Entwurf gesperrt bleibt:
+//  - `unclear`: keine sichere Antwort — ob die Bestellung entstand, ist offen.
+//  - `replay_rejected`: nach einem unklaren Ausgang lehnt der Server die Wiederholung ab. Das ist keine
+//    sichere Ablehnung: die erste Anfrage kann angelegt haben oder noch laufen.
+//  - `session_expired`: 401 ohne vorherigen unklaren Ausgang — sicher nicht angelegt; derselbe Body geht
+//    nach der neuen Anmeldung noch einmal hinaus.
+export type LockReason = 'unclear' | 'replay_rejected' | 'session_expired';
+
+// Stand des Anlegens; lebt im Entwurf, damit er das Aushängen der Seite und eine neue Anmeldung
+// übersteht. `attempt` zählt die Schlüssel des Entwurfs: nur eine sichere Ablehnung gibt einen neuen.
+// `sending` und `locked` tragen den abgeschickten Body: der Server prüft beim Replay den Body nicht,
+// deshalb geht genau dieser Body noch einmal hinaus und nichts am Entwurf ist änderbar. `previous`: der
+// Sperrgrund vor dieser Wiederholung (`null` beim ersten Senden). `submittedTotal`: Summe der Vorschau
+// beim Absenden, für den Abgleich in der Bestätigung. Nach dem Anlegen bleiben nur ID, Nummer und diese
+// Summe — Kundenangaben und Body werden verworfen.
+export type DraftSubmission =
+  | {
+      readonly kind: 'editing';
+      readonly attempt: number;
+      readonly rejection: DraftRejection | null;
+    }
+  | {
+      readonly kind: 'sending';
+      readonly attempt: number;
+      readonly body: CreateOrderBody;
+      readonly submittedTotal: Cents | null;
+      readonly previous: LockReason | null;
+    }
+  | {
+      readonly kind: 'locked';
+      readonly attempt: number;
+      readonly body: CreateOrderBody;
+      readonly submittedTotal: Cents | null;
+      readonly reason: LockReason;
+    }
+  | {
+      readonly kind: 'created';
+      readonly order: CreatedOrder;
+      readonly submittedTotal: Cents | null;
+    };
+
+// Schritt der Eingabe wie im Prototyp: „Artikel“ (Karte und Zettel) oder „Kunde“ (Name, Zahlung, Notiz,
+// Anlegen). Die Rufnummer steht im Zettel und gehört zu keinem Schritt.
+export type DraftStep = 'items' | 'customer';
+
+export interface OrderDraft {
+  readonly id: string;
+  readonly orderType: OrderType;
+  readonly step: DraftStep;
+  readonly lines: readonly DraftLine[];
+  readonly nextLineNo: number;
+  readonly customer: DraftCustomer;
+  readonly submission: DraftSubmission;
+  // Geschäftstag, von dem ein gesperrter oder sendender Entwurf über einen Tageswechsel mitgenommen wurde;
+  // `null` für einen Entwurf von heute.
+  readonly carriedFrom: string | null;
+}
+
+export type DraftEditFailure =
+  'position_limit' | 'quantity_limit' | 'unknown_line' | 'field_limit' | 'locked';
+
+export type DraftEdit =
+  | { readonly ok: true; readonly draft: OrderDraft }
+  | { readonly ok: false; readonly reason: DraftEditFailure };
+
+const EMPTY_CUSTOMER: DraftCustomer = { name: '', phone: '', note: '' };
+
+export function createDraft(id: string, orderType: OrderType): OrderDraft {
+  return {
+    id,
+    orderType,
+    step: 'items',
+    lines: [],
+    nextLineNo: 1,
+    customer: EMPTY_CUSTOMER,
+    submission: { kind: 'editing', attempt: 1, rejection: null },
+    carriedFrom: null,
+  };
+}
+
+// Abgeschickt (läuft, Ausgang offen) oder angelegt: dann ist nichts am Entwurf änderbar.
+export function isLocked(draft: OrderDraft): boolean {
+  return draft.submission.kind !== 'editing';
+}
+
+const LOCKED: DraftEdit = { ok: false, reason: 'locked' };
+
+// Geänderte Zeilen; eine Ablehnung, die diese Position betraf, ist damit erledigt (`index`: ihre Stelle,
+// `removed`: die Zeile ist weg und die folgenden rücken auf).
+function withLines(
+  draft: OrderDraft,
+  lines: readonly DraftLine[],
+  index: number,
+  removed: boolean,
+): DraftEdit {
+  const { submission } = draft;
+  if (submission.kind !== 'editing') return { ok: true, draft: { ...draft, lines } };
+  const rejection = withoutLine(submission.rejection, index, removed);
+  return { ok: true, draft: { ...draft, lines, submission: { ...submission, rejection } } };
+}
+
+const LINE_PATH = /^items\.(\d+)(\..*)?$/;
+
+// Wie `withoutField` für Positionen: der Pfad der geänderten Position fällt weg, bei einer entfernten
+// rücken die Pfade dahinter auf. Eine Ablehnung einer Position ohne Stelle (Artikel aus, unbekannt, ohne
+// Preis) ist mit jeder Änderung einer Position erledigt — welche gemeint war, sagt erst die Vorschau.
+function withoutLine(
+  rejection: DraftRejection | null,
+  index: number,
+  removed: boolean,
+): DraftRejection | null {
+  if (rejection === null) return null;
+  const { error } = rejection;
+  if (error === 'item_unavailable' || error === 'not_found' || error === 'price_missing') {
+    return null;
+  }
+  const paths: string[] = [];
+  for (const path of rejection.paths) {
+    const match = LINE_PATH.exec(path);
+    if (match === null) {
+      paths.push(path);
+      continue;
+    }
+    const at = Number(match[1]);
+    if (at === index) continue;
+    paths.push(removed && at > index ? `items.${at - 1}${match[2] ?? ''}` : path);
+  }
+  if (paths.length === rejection.paths.length && paths.every((p, i) => p === rejection.paths[i])) {
+    return rejection;
+  }
+  return paths.length === 0 ? null : { ...rejection, paths };
+}
+
+// Gleicher Artikel in gleicher Größe erhöht die Menge statt einer neuen Zeile (wie im Prototyp).
+export function addItem(draft: OrderDraft, itemId: string, variantId: string): DraftEdit {
+  if (isLocked(draft)) return LOCKED;
+  const same = draft.lines.find((line) => line.itemId === itemId && line.variantId === variantId);
+  if (same !== undefined) return changeQuantity(draft, same.lineId, 1);
+  if (draft.lines.length >= MAX_ORDER_POSITIONS) return { ok: false, reason: 'position_limit' };
+  const line: DraftLine = { lineId: `p${draft.nextLineNo}`, itemId, variantId, quantity: 1 };
+  return {
+    ok: true,
+    draft: { ...draft, lines: [...draft.lines, line], nextLineNo: draft.nextLineNo + 1 },
+  };
+}
+
+// Unter 1 fällt die Zeile weg (der Minus-Knopf heißt dann „Entfernen“).
+export function changeQuantity(draft: OrderDraft, lineId: string, delta: 1 | -1): DraftEdit {
+  if (isLocked(draft)) return LOCKED;
+  const line = draft.lines.find((candidate) => candidate.lineId === lineId);
+  if (line === undefined) return { ok: false, reason: 'unknown_line' };
+  const quantity = line.quantity + delta;
+  if (quantity > MAX_POSITION_QUANTITY) return { ok: false, reason: 'quantity_limit' };
+  if (quantity < 1) return removeLine(draft, lineId);
+  return withLines(
+    draft,
+    draft.lines.map((candidate) =>
+      candidate.lineId === lineId ? { ...candidate, quantity } : candidate,
+    ),
+    draft.lines.indexOf(line),
+    false,
+  );
+}
+
+export function removeLine(draft: OrderDraft, lineId: string): DraftEdit {
+  if (isLocked(draft)) return LOCKED;
+  const index = draft.lines.findIndex((line) => line.lineId === lineId);
+  if (index < 0) return { ok: false, reason: 'unknown_line' };
+  return withLines(
+    draft,
+    draft.lines.filter((line) => line.lineId !== lineId),
+    index,
+    true,
+  );
+}
+
+// Gleiche Bestellart oder gesperrter Entwurf: derselbe Entwurf, also keine neue Fassung und keine neue
+// Vorschau.
+export function setOrderType(draft: OrderDraft, orderType: OrderType): OrderDraft {
+  return draft.orderType === orderType || isLocked(draft) ? draft : { ...draft, orderType };
+}
+
+// Schrittwechsel ändert nichts, was gerechnet oder geschickt wird; er ist auch im gesperrten Entwurf
+// erlaubt (die Seite zeigt dann ohnehin den Schritt mit dem Hinweis).
+export function setStep(draft: OrderDraft, step: DraftStep): OrderDraft {
+  return draft.step === step ? draft : { ...draft, step };
+}
+
+// Grenze am rohen Wert: das Eingabefeld trägt dieselbe Grenze als `maxLength`.
+export function setCustomerField(
+  draft: OrderDraft,
+  field: CustomerField,
+  value: string,
+): DraftEdit {
+  const { submission } = draft;
+  if (submission.kind !== 'editing') return LOCKED;
+  if (value.length > CUSTOMER_FIELD_LIMIT[field]) return { ok: false, reason: 'field_limit' };
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      customer: { ...draft.customer, [field]: value },
+      submission: { ...submission, rejection: withoutField(submission.rejection, field) },
+    },
+  };
+}
+
+const PATH_OF_FIELD: Readonly<Record<CustomerField, string>> = {
+  name: 'contact_name',
+  phone: 'contact_phone',
+  note: 'note',
+};
+
+// Ein geändertes Feld ist nicht mehr beanstandet. Bleibt von einer Feld-Ablehnung kein Pfad übrig, ist
+// sie erledigt; eine Ablehnung ohne Feldbezug bleibt stehen.
+function withoutField(
+  rejection: DraftRejection | null,
+  field: CustomerField,
+): DraftRejection | null {
+  if (rejection === null) return null;
+  const path = PATH_OF_FIELD[field];
+  if (!rejection.paths.includes(path)) return rejection;
+  const paths = rejection.paths.filter((candidate) => candidate !== path);
+  return paths.length === 0 ? null : { ...rejection, paths };
+}
+
+// --- Anlegen -----------------------------------------------------------------------------------------
+
+// `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich.
+export type SubmitFailure = 'no_items' | 'delivery' | 'sending' | 'created';
+
+export type DraftSubmit =
+  | { readonly ok: true; readonly draft: OrderDraft; readonly body: CreateOrderBody }
+  | { readonly ok: false; readonly reason: SubmitFailure };
+
+// Ein Schlüssel je Entwurf und Versuch: aus der Entwurfs-ID abgeleitet, ohne Kundenangaben.
+function idempotencyKeyOf(draft: OrderDraft, attempt: number): string {
+  return `${draft.id}.${attempt}`;
+}
+
+function bodyOf(draft: OrderDraft, attempt: number): CreateOrderBody | SubmitFailure {
+  if (draft.lines.length === 0) return 'no_items';
+  if (draft.orderType === 'delivery') return 'delivery';
+  const name = draft.customer.name.trim();
+  // Mitnehmen: Gast am Tresen, kein Anruf — eine bei Abholung getippte Rufnummer geht nicht mit.
+  const phone = draft.orderType === 'takeaway' ? '' : draft.customer.phone.trim();
+  const note = draft.customer.note.trim();
+  return {
+    order_type: draft.orderType,
+    idempotency_key: idempotencyKeyOf(draft, attempt),
+    items: draft.lines.map((line) => ({
+      item_id: line.itemId,
+      variant_id: line.variantId,
+      quantity: line.quantity,
+    })),
+    ...(name === '' ? {} : { contact_name: name }),
+    ...(phone === '' ? {} : { contact_phone: phone }),
+    ...(note === '' ? {} : { note }),
+  };
+}
+
+// Body für `POST /api/orders`; der Entwurf geht in `sending`. Im gesperrten Entwurf derselbe Body
+// (dasselbe Objekt) und dieselbe Summe der Vorschau: „Erneut versuchen“ schickt genau ihn. Leeres fällt
+// weg, Rand-Leerraum wird abgeschnitten; Kanal, Akteur und Quittierung setzt der Server.
+export function submitDraft(draft: OrderDraft, submittedTotal: Cents | null): DraftSubmit {
+  const { submission } = draft;
+  switch (submission.kind) {
+    case 'created':
+      return { ok: false, reason: 'created' };
+    case 'sending':
+      return { ok: false, reason: 'sending' };
+    case 'locked': {
+      const { attempt, body, reason } = submission;
+      const sending: DraftSubmission = {
+        kind: 'sending',
+        attempt,
+        body,
+        submittedTotal: submission.submittedTotal,
+        previous: reason,
+      };
+      return { ok: true, draft: { ...draft, submission: sending }, body };
+    }
+    case 'editing': {
+      const body = bodyOf(draft, submission.attempt);
+      if (typeof body === 'string') return { ok: false, reason: body };
+      const sending: DraftSubmission = {
+        kind: 'sending',
+        attempt: submission.attempt,
+        body,
+        submittedTotal,
+        previous: null,
+      };
+      return { ok: true, draft: { ...draft, submission: sending }, body };
+    }
+  }
+}
+
+// Nach einem unklaren Ausgang (auch über eine abgelaufene Sitzung hinweg) ist keine Antwort mehr sicher.
+function isUncertain(previous: LockReason | null): boolean {
+  return previous === 'unclear' || previous === 'replay_rejected';
+}
+
+function locked(
+  draft: OrderDraft,
+  sending: Extract<DraftSubmission, { readonly kind: 'sending' }>,
+  reason: LockReason,
+): OrderDraft {
+  const { attempt, body, submittedTotal } = sending;
+  return { ...draft, submission: { kind: 'locked', attempt, body, submittedTotal, reason } };
+}
+
+// Angelegt wird nur aus dem Sendestand. Kundenangaben und Body werden verworfen: die Bestätigung braucht
+// nur ID, Nummer und Summe.
+function completeSubmission(
+  draft: OrderDraft,
+  sending: Extract<DraftSubmission, { readonly kind: 'sending' }>,
+  order: CreatedOrder,
+): OrderDraft {
+  return {
+    ...draft,
+    customer: EMPTY_CUSTOMER,
+    submission: { kind: 'created', order, submittedTotal: sending.submittedTotal },
+  };
+}
+
+// Ausgang einer Anfrage, nur wenn der Entwurf noch genau in ihrem Sendestand ist (derselbe Body); sonst
+// bleibt er unverändert — eine späte Antwort überschreibt nie einen neueren Stand, ein angelegter
+// Entwurf wird nie überschrieben. Sicher ist eine Ablehnung nur beim ersten Senden.
+export function applySendOutcome(
+  draft: OrderDraft,
+  body: CreateOrderBody,
+  outcome: CreateOrderOutcome,
+): OrderDraft {
+  const { submission } = draft;
+  if (submission.kind !== 'sending' || submission.body !== body) return draft;
+  const uncertain = isUncertain(submission.previous);
+  switch (outcome.status) {
+    case 'created':
+      return completeSubmission(draft, submission, {
+        orderId: outcome.orderId,
+        orderNumber: outcome.orderNumber,
+      });
+    case 'unclear':
+      return locked(draft, submission, 'unclear');
+    case 'session_expired':
+      return locked(
+        draft,
+        submission,
+        uncertain ? (submission.previous ?? 'unclear') : 'session_expired',
+      );
+    case 'rejected':
+      if (uncertain) return locked(draft, submission, 'replay_rejected');
+      return {
+        ...draft,
+        step: stepFor(outcome.error, outcome.paths, draft.step),
+        submission: {
+          kind: 'editing',
+          attempt: submission.attempt + 1,
+          rejection: { error: outcome.error, paths: outcome.paths },
+        },
+      };
+  }
+}
+
+// Wohin eine sichere Ablehnung führt: zum Feld (Schritt „Kunde“; die Rufnummer steht in beiden) oder zur
+// Position (Schritt „Artikel“); sonst bleibt der Schritt.
+function stepFor(
+  error: CreateRejectionCode,
+  paths: readonly string[],
+  current: DraftStep,
+): DraftStep {
+  if (error === 'item_unavailable' || error === 'not_found' || error === 'price_missing') {
+    return 'items';
+  }
+  const path = paths[0];
+  if (path === undefined) return current;
+  if (path.startsWith('items.')) return 'items';
+  if (path === 'contact_name' || path === 'note') return 'customer';
+  return current;
+}
+
+export function createdOrderOf(draft: OrderDraft): CreatedOrder | null {
+  return draft.submission.kind === 'created' ? draft.submission.order : null;
+}
+
+// Body für `POST /api/orders/preview`. `null`, wenn es nichts zu rechnen gibt: ohne Position, und bei
+// Lieferung, solange kein Ort gewählt werden kann (Beträge erst mit dem Ort).
+export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
+  if (draft.lines.length === 0) return null;
+  const items = draft.lines.map((line) => ({
+    item_id: line.itemId,
+    variant_id: line.variantId,
+    quantity: line.quantity,
+  }));
+  if (draft.orderType === 'pickup') return { order_type: 'pickup', items };
+  if (draft.orderType === 'takeaway') return { order_type: 'takeaway', items };
+  return null;
+}
+
+// --- Mehrere Entwürfe ------------------------------------------------------------------------------
+
+// Mehrere Entwürfe statt eines einzigen, obwohl heute nur einer sichtbar ist: am Tresen laufen Anrufe
+// parallel (zweiter Anruf, Gast am Tresen), und jede Eingabe braucht ihre eigene, stabile ID — sie wird
+// beim Anlegen der Idempotenz-Schlüssel, damit dieselbe Eingabe genau eine Bestellung ergibt, auch nach
+// einer Wiederholung.
+
+// `businessDay`: der zuletzt vom Server gemeldete Geschäftstag (`null`, solange keiner bekannt ist).
+// `dayDiscards`: wie viele Eingaben mit Inhalt beim Tageswechsel verworfen wurden — die Hülle sagt es an.
+export interface DraftsState {
+  readonly drafts: readonly OrderDraft[];
+  readonly activeId: string | null;
+  readonly businessDay: string | null;
+  readonly dayDiscards: number;
+}
+
+export function emptyDrafts(): DraftsState {
+  return { drafts: [], activeId: null, businessDay: null, dayDiscards: 0 };
+}
+
+// Hat der Entwurf etwas, das beim Verwerfen verloren ginge (Position oder Kundenangabe)?
+export function hasContent(draft: OrderDraft): boolean {
+  const { name, phone, note } = draft.customer;
+  return draft.lines.length > 0 || name !== '' || phone !== '' || note !== '';
+}
+
+export function openDraft(state: DraftsState, id: string, orderType: OrderType): DraftsState {
+  return { ...state, drafts: [...state.drafts, createDraft(id, orderType)], activeId: id };
+}
+
+export function activeDraft(state: DraftsState): OrderDraft | null {
+  return state.drafts.find((draft) => draft.id === state.activeId) ?? null;
+}
+
+// Bestätigt oder verworfen: der Entwurf verschwindet; war er offen, ist keiner mehr offen.
+export function closeDraft(state: DraftsState, id: string): DraftsState {
+  return {
+    ...state,
+    drafts: state.drafts.filter((draft) => draft.id !== id),
+    activeId: state.activeId === id ? null : state.activeId,
+  };
+}
+
+// Eine Eingabe mit Kundenangaben bleibt höchstens bis zum Ende des Geschäftstags auf dem Tablet. Den Tag
+// meldet der Server (Sitzung); der Client hat keine eigene Uhr dafür. Beim Wechsel fallen änderbare
+// Entwürfe weg. Gesperrte und sendende bleiben — sie verschwinden nur über „Eingabe verwerfen“, weil offen
+// ist, ob die Bestellung entstand — und tragen danach den Tag, von dem sie stammen. Ein angelegter
+// Entwurf bleibt, bis seine Bestätigung erledigt ist (er hat keine Kundenangaben mehr).
+export function observeBusinessDay(state: DraftsState, day: string): DraftsState {
+  const previous = state.businessDay;
+  if (previous === day) return state;
+  if (previous === null) return { ...state, businessDay: day };
+  const kept: OrderDraft[] = [];
+  let discarded = 0;
+  for (const draft of state.drafts) {
+    const { kind } = draft.submission;
+    if (kind === 'editing') {
+      if (hasContent(draft)) discarded += 1;
+      continue;
+    }
+    const carry = (kind === 'sending' || kind === 'locked') && draft.carriedFrom === null;
+    kept.push(carry ? { ...draft, carriedFrom: previous } : draft);
+  }
+  return {
+    drafts: kept,
+    activeId: kept.some((draft) => draft.id === state.activeId) ? state.activeId : null,
+    businessDay: day,
+    dayDiscards: state.dayDiscards + discarded,
+  };
+}
+
+export function updateDraft(
+  state: DraftsState,
+  id: string,
+  update: (draft: OrderDraft) => OrderDraft,
+): DraftsState {
+  const current = state.drafts.find((draft) => draft.id === id);
+  if (current === undefined) return state;
+  const next = update(current);
+  if (next === current) return state;
+  return {
+    ...state,
+    drafts: state.drafts.map((draft) => (draft.id === id ? next : draft)),
+  };
+}
+
+// --- ID eines Entwurfs -----------------------------------------------------------------------------
+
+// `randomUUID` gibt es nur im sicheren Kontext (HTTPS, localhost); `getRandomValues` überall. Ohne
+// `randomUUID` entsteht eine UUID v4 aus 16 Zufallsbytes, damit das Öffnen einer Eingabe nie scheitert.
+export interface RandomSource {
+  getRandomValues(array: Uint8Array<ArrayBuffer>): Uint8Array;
+  readonly randomUUID?: (() => string) | undefined;
+}
+
+export function newDraftId(source: RandomSource = crypto): string {
+  if (typeof source.randomUUID === 'function') return source.randomUUID();
+  const bytes = source.getRandomValues(new Uint8Array(16));
+  // Version 4 und Variante 10xx nach RFC 9562.
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}

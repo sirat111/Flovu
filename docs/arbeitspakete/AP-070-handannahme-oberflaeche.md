@@ -1,11 +1,11 @@
 # AP-070 · Bestellung von Hand (Oberfläche) gegen createOrder
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-10-27 · **Zuletzt geändert:** 2026-10-27
+- **Angelegt:** 2026-10-27 · **Zuletzt geändert:** 2026-10-28
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (Epic AP-060, je Scheibe nach Planfreigabe); Bau erst nach Freigabe des Plans
-- **Phase:** Vorführen (Teil 0)
+- **Phase:** Testen zuerst (Teil B) · Sichern (Teil A)
 - **Rang:** 2.89 — Notwendigkeit: erste Seite, auf der die Annahme selbst eine Bestellung aufnimmt; baut auf AP-069
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-10-27 · **Fertig am:** —
@@ -52,7 +52,7 @@ Erstellt von `planner`, gegengeprüft von `architect` (kein [FEST]/[STACK]-Verst
 
 | Teil | Inhalt | Vorführung |
 |---|---|---|
-| 0 | Testdaten ergänzen (mehrere Zonen, Ort mit Ortsteil, Mindestwert, Extras, Artikel „aus“) — erkennbar erfunden | `pnpm seed` liefert alle Fälle für die Vorführungen |
+| 0 | Testdaten ergänzen (mehrere Zonen, Ort mit Ortsteil, Mindestwert, Extras, Artikel „aus“) — erkennbar erfunden | `pnpm seed` liefert alle Fälle · Teil A: `pnpm check` grün 2026-10-27 (2153 Unit/Web, 1228 DB), `pnpm test:e2e` 85/85 grün; kein Browser-Speicher, keine Konsolen-Ausgabe im neuen Code; offen von Hand: Vorleser-Durchgang (NVDA), Tablet in der Sonne für die Vorführungen |
 | A | Seite `/neu` (Kopfknöpfe Lieferung/Abholung/Mitnehmen öffnen sie), Karte, Bestellzettel, Live-Vorschau für Abholung/Mitnehmen (Tipp-Pause, Fassungszähler, 429) | Artikel auf den Zettel, Summe erscheint vom Server; „aus“ nicht wählbar mit Grund |
 | B | Abholung/Mitnehmen anlegen: Kunde (Name, Rufnummer, Notiz), Idempotenz-Schlüssel je Entwurf, Sperre nach unklarem Ausgang, „Erneut versuchen“ mit gleichem Body, neuer Schlüssel nach sicherer Ablehnung, 401 während des Wiederholens, Bestätigung mit Summe aus `GET /api/orders/:id` (Abweichung zur Vorschau sichtbar) | Abholung anlegen; ohne Name markiert der Server das Feld; Netzabbruch → genau eine Bestellung |
 | C | Artikelsuche (Nummer/Name, `available`), Extras je Größe, Positionsnotiz | „23“ tippen, Extra wählen, Summe vom Server |
@@ -66,11 +66,27 @@ Wichtige Befunde: Replay in `createOrder` prüft den Body nicht — nach unklare
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am 2026-10-27 (inkl. Kern-Änderung Name und Teil R)
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: Kern-Änderung Name (Q62) 2026-10-27 — 17 Unit- und 12 DB-Fälle rot aus dem richtigen Grund (`name_required` noch Ablehnung, `contact_name_expected` fehlt in der Vorschau); Teil 0 (Testdaten) 2026-10-27 — 9 neue Fälle in `seed.db.test.ts` rot aus dem richtigen Grund; Teile A–E folgen
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen — Kern-Änderung Name: grün 2026-10-27 · Teil 0: grün 2026-10-27
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine — Kern-Änderung Name: `code-reviewer`, `tenant-isolation-guard`, `type-design-analyzer` 2026-10-27, keine Blocker; Nachbesserungen umgesetzt (Umbenennung `expectsContactName`, Kommentare, Fehlermeldung, Testwert ausdrücklich) · Teil 0: `code-reviewer` 2026-10-27, keine Blocker; Hinweise behoben (Cookie-Konstante, `afterAll`, Artikelzahl); Seed hängt an der Namens-Änderung → gemeinsamer Zweig/PR
+- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: Kern-Änderung Name (Q62) 2026-10-27 — 17 Unit- und 12 DB-Fälle rot aus dem richtigen Grund (`name_required` noch Ablehnung, `contact_name_expected` fehlt in der Vorschau); Teil 0 (Testdaten) 2026-10-27 — 9 neue Fälle in `seed.db.test.ts` rot aus dem richtigen Grund; Teil A 2026-10-27 — Vorschau, Zettel, Karte, Hülle, e2e rot (Module fehlten); nach den Prüfrunden je neuer Fall erst rot; Teile B–E folgen
+- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen — Kern-Änderung Name: grün 2026-10-27 · Teil 0: grün 2026-10-27 · Teil A: grün 2026-10-27
+- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine — Kern-Änderung Name: `code-reviewer`, `tenant-isolation-guard`, `type-design-analyzer` 2026-10-27, keine Blocker; Nachbesserungen umgesetzt (Umbenennung `expectsContactName`, Kommentare, Fehlermeldung, Testwert ausdrücklich) · Teil 0: `code-reviewer` 2026-10-27, keine Blocker; Hinweise behoben (Cookie-Konstante, `afterAll`, Artikelzahl); Seed hängt an der Namens-Änderung → gemeinsamer Zweig/PR · Teil A: `code-reviewer`, `react-reviewer`, `a11y-architect`, `silent-failure-hunter`, dann Nachprüfung `a11y-architect` + `react-reviewer`, Schlussprüfung `code-reviewer` (2026-10-27); 2 a11y-Blocker (gewählte Bestellart/Kategorie nur über Fläche) behoben, alle Muss-Punkte behoben; keine Blocker offen
 - [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung — Kern-Änderung Name: `pnpm check` grün 2026-10-27 (2018 Unit, 1218 DB, 11 übersprungen wie bisher); keine Geheimnisse im Diff; `pnpm audit --prod` meldet die bekannten 10 Funde (1 hoch) aus AP-048, durch diese Änderung unverändert · Teil 0: `pnpm check` grün 2026-10-27 (2018 Unit, 1228 DB), `pnpm test:e2e` 74/74 grün, `pnpm seed` liefert alle Fälle
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen — Kern-Änderung Name: Vorführung (Testlauf gegen echte DB) von Sirat bestätigt 2026-10-27
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen — Kern-Änderung Name: Vorführung (Testlauf gegen echte DB) von Sirat bestätigt 2026-10-27 · Teil 0: bestätigt 2026-10-27, gemergt (PR #29, Doku PR #30) · Teil A: Vorführung im Browser 2026-10-28, von Sirat angenommen („weiter mit den Arbeitspaketen“)
+
+**Entscheidungen während Teil A (2026-10-27/28):**
+- Sirat: Offene Bestellungen bleiben auf dem Tablet erhalten, auch bei „Person wechseln“ und neuer Anmeldung — nur im Arbeitsspeicher, nie im Browser-Speicher. Beim Neu-Einrichten des Geräts wird geleert (Jarvis, folgt aus „Personenwechsel“, nicht „Gerätewechsel“).
+- Jarvis nach Prototyp: Artikel „aus“ heißt „momentan aus“; `/neu` direkt geöffnet → Lieferung vorgewählt; Kopfknopf bei offenem Entwurf wechselt nur die Bestellart (zweiter Entwurf erst in Teil R); Shell-Kopf bleibt bis Teil R; schmale Zettel-Leiste (`.mbar`) in Teil E; jede Ablehnung im Urteil zeigt keine Summe.
+- Doku nachgezogen 2026-10-28: Skill `fluvo-offline-pwa` an Regel 5/ADR 0013 angeglichen (keine vorläufige Summe), Skill `fluvo-accessibility` um Lehren aus Teil A ergänzt, AP-060 auf ADR 0039 (Druckweg) gezogen, neue Fragen Q75 (Entwürfe über Neuladen) und Q76 (Fehlerüberwachung der Tablet-App).
+- Teil B (Jarvis, 2026-10-28): Jede unverstandene Antwort beim Anlegen gilt als unklar und sperrt den Entwurf (sichere Seite); ein dauerhafter 403/fremder 4xx bleibt gesperrt bis „Eingabe verwerfen“ (Teil E). Ist die Vorschau unbekannt, gilt der Name als erwartet. Abgelehnte Position: Vorschau neu fragen statt Kern-Änderung. Schema prüft Name/Rufnummer/Notiz mit `.trim().min(1)`; Grenzen und 400-Antwort als Schema in `packages/schemas`.
+- Sirat 2026-10-28: Eine offene Bestellung mit Kundenangaben bleibt höchstens bis zum Ende des Geschäftstags auf dem Tablet; gesperrte (unklare) Entwürfe nur durch bewusstes „Eingabe verwerfen“. Reihenfolge geändert: **Teil R vor Teil C** (eine festhängende Bestellung darf die Annahme des nächsten Anrufers nicht blockieren).
+- Teil B nach Prüfung (6 Prüfer, keine Blocker): Ausweg aus „unklar“ („Übersicht öffnen“ / „Eingabe verwerfen“ mit Rückfrage) aus Teil E vorgezogen; nach einem unklaren Ausgang gilt keine Ablehnung beim erneuten Senden mehr als sicher; nach `created` werden Kundenangaben im Entwurf verworfen; Anfangsfokus im Blatt auf der Überschrift.
+- Sirat 2026-10-28: Teil A wird zusammen mit Teil B in einem Commit/PR eingecheckt.
+- Teil B Nachprüfung (2026-10-28): 2 Blocker (silent-failure-hunter) — gesperrte Eingabe außerhalb `/neu` unsichtbar; App-Absturz löscht Entwürfe → dauerhafter Hinweis in der Hülle, Fehlergrenze unterhalb des Entwurfsspeichers. Bekanntes Restrisiko: Beendet das Betriebssystem die App im Hintergrund, ist ein gesperrter Entwurf weg; Schutz ist dann nur „erst in der Übersicht prüfen“. Geschäftstag-Wechsel wird erst bei der nächsten Sitzungsabfrage (Start, Anmeldung, Fokus) bemerkt.
+- Jarvis 2026-10-28: Wird eine wegen abgelaufener Sitzung gesperrte Eingabe nach einem Personenwechsel von einer anderen Person erneut gesendet, ist diese Person der Akteur im Event-Log (sie hat den Anlage-Befehl ausgelöst). `.trim()` an den Kontaktfeldern gilt für alle Kanäle — künftige Adapter (Voice) lassen leere Angaben weg statt Leerraum zu senden.
+- Befund bei der Vorführung Teil B (2026-10-28): Der Browser lief nach einem Tag noch mit der alten App-Fassung aus dem Service-Worker-Speicher, obwohl der Server die neue auslieferte — genau Q63. Vor dem Piloten muss geklärt und gebaut sein, wie eine neue Fassung auf das dauerhaft laufende Tablet kommt.
+- Teil B nach Schlussrunde: `pnpm check` grün (2381 Unit/Web, 1232 DB), `pnpm test:e2e` 99/99 grün; Vorführung im Browser: Abholung ohne Namen → Blatt „Name leer“ → „Trotzdem anlegen“ → „Bestellung 11 angelegt“, Summe 11,50 € vom Server, genau einmal in der Übersicht. Offen: erledigte Bestellungen vom Vortag sind in der Annahme nicht auffindbar (Lesepfad fehlt).
+- Sirat bei der Vorführung Teil B (2026-10-28): Kundenangaben gehören wie im Prototyp in einen eigenen **Schritt 2 „Kunde“** (Name, Zahlungshinweis, Notiz, Anlegen); im Zettel steht nur die Rufnummer, Schritt 1 endet mit „Weiter: Kunde“. Gebaut war es im Zettel — Abweichung vom Prototyp, wird vor dem Commit korrigiert. Abholzeit/„Fertig in“ bleibt bei AP-073.
+- Prototyp-Abgleich (2026-10-28, ab jetzt fester Teil jeder Prüfrunde für Oberflächen): Abweichungen behoben (Rufnummer bei Mitnehmen weg, Rufnummer schmal über der Karte, Formathinweis, Texte bei Lieferung, Blatt bei leerer Rufnummer für Abholung). Bewusst anders als Prototyp: „(freiwillig)“ statt „· freiwillig“ (Vorleser), „Bestellung anlegen“ ohne Drucker (F4), Häkchen an der Wahl (a11y), Ablehnung im Zettel, Beträge nur vom Server.
+- Hinweis für Teil B: Sobald Name/Rufnummer/Adresse im Entwurf stehen, sieht die nächste Person sie nach dem Personenwechsel → `compliance-guard` prüft Teil B.
 
 ## Braucht von Sirat
 

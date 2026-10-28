@@ -680,6 +680,23 @@ test.describe('Annahme · Heute · Suche', () => {
     const current = nav(page).getByRole('link', { name: 'Heute' });
     expect(await current.evaluate((el) => getComputedStyle(el).borderBottomStyle)).toBe('solid');
   });
+
+  test('Kontrastdesign (forced-colors): der Fokus-Ring auf der gewählten Bestellart bleibt sichtbar', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await signIn(page, seed);
+    await openToday(page);
+    const chosen = page.getByRole('group', { name: 'Bestellart' }).locator('[aria-pressed="true"]');
+
+    // Per Tastatur dorthin: der Fokus-Ring (3 px nach außen) darf nicht vom Umriss der Wahl ersetzt werden.
+    for (let step = 0; step < 20; step += 1) {
+      if (await chosen.evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press('Tab');
+    }
+    await expect(chosen).toBeFocused();
+    expect(await chosen.evaluate((el) => getComputedStyle(el).outlineOffset)).toBe('3px');
+  });
 });
 // Detailblatt der Seite „Heute“: Zeile antippen öffnet ein Lese-Blatt mit Stand, Verlauf, Positionen und
 // Kunde; offene Bestellungen werden in der Übersicht bearbeitet. Die Adresse trägt nur die Bestell-ID.
