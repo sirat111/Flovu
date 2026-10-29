@@ -610,7 +610,27 @@ function idempotencyKeyOf(draft: OrderDraft, attempt: number): string {
   return `${draft.id}.${attempt}`;
 }
 
-function bodyOf(draft: OrderDraft, attempt: number): CreateOrderBody | SubmitFailure {
+// Ausnahme vom Mindestbestellwert (FA-05 Ausnahme 4b): erst nach der Bestätigung „Trotzdem anlegen“,
+// nur bei Lieferung. Wer sie geben darf, prüft der Server am Akteur der Sitzung.
+export interface SubmitOptions {
+  readonly waiveMinimumOrder?: true;
+}
+
+// Die Ausnahme anbieten nur, solange ein neuer Body entstehen kann: änderbar, Lieferung, von heute. Ein
+// abgeschickter Entwurf schickt seinen Body unverändert (ADR 0043).
+export function canWaiveMinimum(draft: OrderDraft): boolean {
+  return (
+    draft.submission.kind === 'editing' &&
+    draft.orderType === 'delivery' &&
+    draft.carriedFrom === null
+  );
+}
+
+function bodyOf(
+  draft: OrderDraft,
+  attempt: number,
+  options: SubmitOptions,
+): CreateOrderBody | SubmitFailure {
   if (draft.lines.length === 0) return 'no_items';
   const name = draft.customer.name.trim();
   // Mitnehmen: Gast am Tresen, kein Anruf — eine bei Abholung getippte Rufnummer geht nicht mit.
@@ -635,7 +655,12 @@ function bodyOf(draft: OrderDraft, attempt: number): CreateOrderBody | SubmitFai
       // Eine Adresse, die bei Abholung stehen blieb, geht nur bei Lieferung mit.
       const address = deliveryAddressOf(draft.address);
       if (address === null) return 'address';
-      return { ...common, order_type: 'delivery', delivery_address: address };
+      return {
+        ...common,
+        order_type: 'delivery',
+        delivery_address: address,
+        ...(options.waiveMinimumOrder === true ? { waive_minimum_order: true } : {}),
+      };
     }
   }
 }
@@ -670,8 +695,13 @@ function deliveryAddressOf(address: DraftAddress): DeliveryAddress | null {
 
 // Body für `POST /api/orders`; der Entwurf geht in `sending`. Im gesperrten Entwurf derselbe Body
 // (dasselbe Objekt) und dieselbe Summe der Vorschau: „Erneut versuchen“ schickt genau ihn. Leeres fällt
-// weg, Rand-Leerraum wird abgeschnitten; Kanal, Akteur und Quittierung setzt der Server.
-export function submitDraft(draft: OrderDraft, submittedTotal: Cents | null): DraftSubmit {
+// weg, Rand-Leerraum wird abgeschnitten; Kanal, Akteur und Quittierung setzt der Server. `options`
+// gilt nur für einen neuen Body, nie für die Wiederholung eines abgeschickten.
+export function submitDraft(
+  draft: OrderDraft,
+  submittedTotal: Cents | null,
+  options: SubmitOptions = {},
+): DraftSubmit {
   const { submission } = draft;
   if (draft.carriedFrom !== null) return { ok: false, reason: 'carried' };
   switch (submission.kind) {
@@ -692,7 +722,7 @@ export function submitDraft(draft: OrderDraft, submittedTotal: Cents | null): Dr
       return { ok: true, draft: { ...draft, submission: sending }, body };
     }
     case 'editing': {
-      const body = bodyOf(draft, submission.attempt);
+      const body = bodyOf(draft, submission.attempt, options);
       if (typeof body === 'string') return { ok: false, reason: body };
       const sending: DraftSubmission = {
         kind: 'sending',

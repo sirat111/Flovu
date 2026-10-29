@@ -192,7 +192,6 @@ export function DeliveryAddressSection({
   floorRef,
   placeRef,
   placeReadOnlyRef,
-  moreItemsRef,
   onFieldChange,
   onPlaceChange,
   onRetryPlaces,
@@ -210,7 +209,6 @@ export function DeliveryAddressSection({
   readonly placeRef: RefObject<HTMLSelectElement | null>;
   // Im gesperrten Entwurf steht statt der Auswahl ein nur lesbares Feld.
   readonly placeReadOnlyRef: RefObject<HTMLInputElement | null>;
-  readonly moreItemsRef: RefObject<HTMLButtonElement | null>;
   readonly onFieldChange: (field: AddressField, value: string) => void;
   readonly onPlaceChange: (place: DeliveryPlace | null) => void;
   readonly onRetryPlaces: () => void;
@@ -359,7 +357,6 @@ export function DeliveryAddressSection({
           hasPlace={chosen !== null}
           preview={preview}
           locked={locked}
-          moreItemsRef={moreItemsRef}
           onMoreItems={onMoreItems}
         />
       </div>
@@ -419,13 +416,11 @@ function ZoneBox({
   hasPlace,
   preview,
   locked,
-  moreItemsRef,
   onMoreItems,
 }: {
   readonly hasPlace: boolean;
   readonly preview: OrderPreviewState;
   readonly locked: boolean;
-  readonly moreItemsRef: RefObject<HTMLButtonElement | null>;
   readonly onMoreItems: () => void;
 }) {
   if (!hasPlace) {
@@ -496,7 +491,7 @@ function ZoneBox({
           </span>
           {locked ? null : (
             <div className="zone__acts">
-              <button ref={moreItemsRef} type="button" className="btn" onClick={onMoreItems}>
+              <button type="button" className="btn" onClick={onMoreItems}>
                 Artikel ergänzen
               </button>
             </div>

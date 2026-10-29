@@ -7,13 +7,14 @@ import { expect, test, type Locator, type Page, type Response } from '@playwrigh
 // Lieferung über den Kopfknopf öffnen, Artikel 23 „Pizza Funghi (erfunden)“ groß auf den Zettel.
 // Ohne Ort steht keine Summe da und keine Vorschau geht hinaus. Im Schritt „Kunde und Adresse“ den
 // Ort „Altdorf (erfunden)“ (Zone Nord, mit Ortsteil) wählen: der Warenwert liegt unter dem
-// Mindestwert, der Fehlbetrag des Servers steht da, eine Summe nicht, Anlegen ist nicht verfügbar.
-// Über „Artikel ergänzen“ ein zweites Mal Artikel 23 — jetzt über dem Mindestwert, die Summe ist
-// genau die der Vorschau. Anlegen: der Body trägt PLZ und Ortsteil des Ortes, die Bestätigung die
-// Summe aus `GET /api/orders/:id`, die Bestellung steht genau einmal unter „Lieferungen“. Bei
-// verlorener Antwort führt „Erneut versuchen“ zu genau einer Bestellung. Dazu axe hell/dunkel im
-// Schritt „Kunde und Adresse“. Geraete-Code und PIN kommen aus der Seed-Ausgabe. Keine festen
-// Wartezeiten. Namen, Rufnummern und Adressen erfunden.
+// Mindestwert, der Fehlbetrag des Servers steht da, eine Summe nicht; Anlegen geht nur als Ausnahme
+// nach Rückfrage im Blatt. Über „Artikel ergänzen“ ein zweites Mal Artikel 23 — jetzt über dem
+// Mindestwert, die Summe ist genau die der Vorschau. Anlegen: der Body trägt PLZ und Ortsteil des
+// Ortes, die Bestätigung die Summe aus `GET /api/orders/:id`, die Bestellung steht genau einmal unter
+// „Lieferungen“. Unter dem Mindestwert „Trotzdem anlegen“ ergibt genau eine Bestellung ohne Vermerk
+// (FA-05 Ausnahme 4b). Bei verlorener Antwort führt „Erneut versuchen“ zu genau einer Bestellung. Dazu
+// axe hell/dunkel im Schritt „Kunde und Adresse“ und mit offenem Blatt. Geraete-Code und PIN kommen
+// aus der Seed-Ausgabe. Keine festen Wartezeiten. Namen, Rufnummern und Adressen erfunden.
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
@@ -98,6 +99,8 @@ function ticket(page: Page): Locator {
 }
 
 const FUNGHI = 'Pizza Funghi (erfunden)';
+const MINIMUM_SHEET_TITLE = 'Unter dem Mindestbestellwert — trotzdem anlegen?';
+const BOTH_SHEET_TITLE = 'Unter dem Mindestbestellwert, nicht alles ausgefüllt — trotzdem anlegen?';
 const ALTDORF = 'Altdorf (erfunden)';
 
 // Nur in der Karte (Kategorien oder Treffer): nach dem Aufnehmen steht die Pizza auch im Zettel.
@@ -286,8 +289,14 @@ test.describe('Annahme · Lieferung von Hand', () => {
       ),
     );
     await expect(ticket(page)).not.toContainText(ANY_TOTAL);
-    await expect(createButton(page)).toHaveAttribute('aria-disabled', 'true');
+    // Nicht gesperrt: Anlegen nur als Ausnahme, mit dem Mindestwert des Servers als Hinweis.
+    await expect(createButton(page)).not.toHaveAttribute('aria-disabled');
     await expect(createButton(page)).not.toHaveAttribute('disabled');
+    await expect(ticket(page)).toContainText(
+      new RegExp(
+        `Unter dem Mindestbestellwert von ${euroPattern(minimum)} — Anlegen nur als Ausnahme\\.`,
+      ),
+    );
 
     // Über den Mindestwert: die Summe ist genau die der Vorschau.
     const aboveResponse = await topUpWithFunghi(page);
@@ -393,6 +402,122 @@ test.describe('Annahme · Lieferung von Hand', () => {
     ).toHaveCount(1);
   });
 
+  test('unter dem Mindestwert „Trotzdem anlegen“: genau eine Bestellung unter „Lieferungen“, ohne Vermerk', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    const preview = await deliveryAtAltdorf(page, {
+      name: 'Lieferprobe Drei (erfunden)',
+      phone: '+49 30 23125 804',
+    });
+    expect(stringAt(await preview.json(), ['verdict', 'error'])).toBe('below_minimum_order');
+
+    await createButton(page).click();
+    const sheet = page.getByRole('dialog', { name: MINIMUM_SHEET_TITLE });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole('heading', { name: MINIMUM_SHEET_TITLE })).toBeFocused();
+
+    const created = page.waitForResponse((res) =>
+      isCreateRequest(new URL(res.url()), res.request().method()),
+    );
+    await sheet.getByRole('button', { name: 'Trotzdem anlegen' }).click();
+    const createResponse = await created;
+    expect(createResponse.status()).toBe(201);
+    expect(createResponse.request().postDataJSON()).toMatchObject({
+      order_type: 'delivery',
+      waive_minimum_order: true,
+    });
+
+    const orderNumber = await orderNumberOnConfirmation(page);
+    const done = page.getByRole('region', { name: `Bestellung ${orderNumber} angelegt` });
+    await expect(done).not.toContainText(/Mindestbestellwert|Ausnahme/);
+
+    await toOverview(page);
+    const card = deliveryLane(page).getByRole('button', {
+      name: `Bestellung ${orderNumber} öffnen`,
+    });
+    await expect(card).toHaveCount(1);
+    await expect(deliveryLane(page)).not.toContainText(/Mindestbestellwert|Ausnahme/);
+  });
+
+  test('Doppelklick auf „Bestellung anlegen“ unter dem Mindestwert: das Blatt ist offen, keine Anfrage gesendet', async ({
+    page,
+  }) => {
+    const creates: string[] = [];
+    page.on('request', (request) => {
+      if (isCreateRequest(new URL(request.url()), request.method())) creates.push(request.url());
+    });
+    await page.setViewportSize({ width: 360, height: 740 });
+    await signIn(page, seed);
+    await deliveryAtAltdorf(page, {
+      name: 'Lieferprobe Doppelklick (erfunden)',
+      phone: '+49 30 23125 808',
+    });
+
+    await createButton(page).dblclick();
+
+    const sheet = page.getByRole('dialog', { name: MINIMUM_SHEET_TITLE });
+    await expect(sheet).toBeVisible();
+    expect(creates).toEqual([]);
+  });
+
+  test('Tastatur, Mindestwert und Name leer: ein Blatt; Enter auf der Überschrift sendet nichts, Enter auf „Trotzdem anlegen“ genau einmal mit Ausnahme', async ({
+    page,
+  }) => {
+    const creates: unknown[] = [];
+    page.on('request', (request) => {
+      if (isCreateRequest(new URL(request.url()), request.method())) {
+        creates.push(request.postDataJSON());
+      }
+    });
+    await signIn(page, seed);
+    await deliveryAtAltdorf(page, { name: '', phone: '+49 30 23125 806' });
+
+    await createButton(page).click();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    const sheet = page.getByRole('dialog', { name: BOTH_SHEET_TITLE });
+    await expect(sheet.getByRole('heading', { name: BOTH_SHEET_TITLE })).toBeFocused();
+    await expect(sheet.getByRole('listitem')).toHaveCount(2);
+    // Enter auf der Überschrift löst nichts aus.
+    await page.keyboard.press('Enter');
+    await expect(sheet).toBeVisible();
+    expect(creates).toEqual([]);
+
+    await page.keyboard.press('Tab');
+    await expect(sheet.getByRole('button', { name: 'Trotzdem anlegen' })).toBeFocused();
+    const created = page.waitForResponse((res) =>
+      isCreateRequest(new URL(res.url()), res.request().method()),
+    );
+    await page.keyboard.press('Enter');
+    // Ein zweites Enter direkt danach trifft „Bestellung anlegen“ (Fokus nach dem Schließen), das
+    // gerade sendet: keine zweite Anfrage, kein neues Blatt.
+    await page.keyboard.press('Enter');
+    expect((await created).status()).toBe(201);
+    await orderNumberOnConfirmation(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    expect(creates).toHaveLength(1);
+    expect(creates[0]).toMatchObject({ waive_minimum_order: true });
+    expect(creates[0]).not.toHaveProperty('contact_name');
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    for (const [variant, name, title] of [
+      ['nur Mindestwert', 'Lieferprobe Blatt (erfunden)', MINIMUM_SHEET_TITLE],
+      ['Mindestwert und Name leer', '', BOTH_SHEET_TITLE],
+    ] as const) {
+      test(`axe ohne Verstöße mit offenem Blatt, ${variant} (${colorScheme})`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await signIn(page, seed);
+        await deliveryAtAltdorf(page, { name, phone: '+49 30 23125 805' });
+        await createButton(page).click();
+        await expect(page.getByRole('dialog', { name: title })).toBeVisible();
+
+        await expectNoAxeViolations(page);
+      });
+    }
+  }
+
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`axe ohne Verstöße im Schritt „Kunde und Adresse“ unter dem Mindestwert (${colorScheme})`, async ({
       page,
@@ -470,6 +595,34 @@ test.describe('Annahme · Lieferung von Hand · Darstellung', () => {
         'Artikel ergänzen',
       );
     });
+  }
+
+  for (const width of [360, 320] as const) {
+    for (const [name, title, back] of [
+      ['Lieferprobe Blatt schmal (erfunden)', MINIMUM_SHEET_TITLE, 'Artikel ergänzen'],
+      ['', BOTH_SHEET_TITLE, 'Zurück zum Ausfüllen'],
+    ] as const) {
+      test(`${width} px: Blatt ohne waagerechtes Scrollen, „Trotzdem anlegen“ und „${back}“ groß genug`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 740 });
+        await signIn(page, seed);
+        await deliveryAtAltdorf(page, { name, phone: '+49 30 23125 807' });
+        await createButton(page).click();
+        const sheet = page.getByRole('dialog', { name: title });
+        await expect(sheet).toBeVisible();
+
+        // Überschrift und Knöpfe brechen um, statt die Seite zu verbreitern.
+        await expect
+          .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen' })
+          .toBe(true);
+        await expectTallEnough(
+          sheet.getByRole('button', { name: 'Trotzdem anlegen' }),
+          'Trotzdem anlegen',
+        );
+        await expectTallEnough(sheet.getByRole('button', { name: back }), back);
+      });
+    }
   }
 
   test('Orte nicht geladen: „Orte neu laden“ ist groß genug und lädt die Orte', async ({

@@ -1,7 +1,13 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import type { Cents } from '@fluvo/schemas';
 import type { CreateOrderOutcome, NewOrderApi } from '../api/new-order';
-import { applySendOutcome, submitDraft, type OrderDraft, type SubmitFailure } from './order-draft';
+import {
+  applySendOutcome,
+  submitDraft,
+  type OrderDraft,
+  type SubmitFailure,
+  type SubmitOptions,
+} from './order-draft';
 
 // Anlegen eines Entwurfs über `POST /api/orders`. Der Sendestand lebt im Entwurf (`sending`), nicht
 // in dieser Seite: hängt sie aus (anderer Blick, neue Anmeldung), läuft die Anfrage weiter, und ihr
@@ -23,7 +29,7 @@ export function useCreateOrder(
   api: NewOrderApi,
   draft: OrderDraft,
   handlers: CreateOrderHandlers,
-): (submittedTotal: Cents | null) => SubmitFailure | 'stale' | null {
+): (submittedTotal: Cents | null, options?: SubmitOptions) => SubmitFailure | 'stale' | null {
   const draftRef = useRef(draft);
   const handlersRef = useRef(handlers);
   const apiRef = useRef(api);
@@ -32,31 +38,34 @@ export function useCreateOrder(
     handlersRef.current = handlers;
     apiRef.current = api;
   });
-  return useCallback((submittedTotal: Cents | null): SubmitFailure | 'stale' | null => {
-    const expected = draftRef.current;
-    const submitted = submitDraft(expected, submittedTotal);
-    if (!submitted.ok) return submitted.reason;
-    const { draft: sending, body } = submitted;
-    // Der Speicher entscheidet synchron: nur wenn dort noch genau dieser Stand liegt, wird gesendet.
-    // `stale`: der Entwurf beim Aufrufer ist nicht mehr dieser Stand; nichts ging hinaus.
-    if (!handlersRef.current.onBeginSend(expected.id, expected, sending)) return 'stale';
-    // Sofort nachziehen: ein zweiter Tipp vor dem nächsten Zeichnen sieht schon `sending`.
-    draftRef.current = sending;
-    void (async () => {
-      let outcome: CreateOrderOutcome;
-      try {
-        outcome = await apiRef.current.createOrder(body);
-      } catch {
-        // Die API wirft vertragsgemäß nicht; tut sie es doch, ist der Ausgang offen.
-        outcome = { status: 'unclear' };
-      }
-      handlersRef.current.onDraftUpdate(sending.id, (current) =>
-        applySendOutcome(current, body, outcome),
-      );
-      // Abgelaufen meldet auch eine ausgehängte Seite (andere Eingabe, andere Ansicht); ob das noch
-      // jemanden angeht, entscheidet der Aufrufer (die Hülle, solange sie steht).
-      if (outcome.status === 'session_expired') handlersRef.current.onSessionExpired();
-    })();
-    return null;
-  }, []);
+  return useCallback(
+    (submittedTotal: Cents | null, options: SubmitOptions = {}): SubmitFailure | 'stale' | null => {
+      const expected = draftRef.current;
+      const submitted = submitDraft(expected, submittedTotal, options);
+      if (!submitted.ok) return submitted.reason;
+      const { draft: sending, body } = submitted;
+      // Der Speicher entscheidet synchron: nur wenn dort noch genau dieser Stand liegt, wird gesendet.
+      // `stale`: der Entwurf beim Aufrufer ist nicht mehr dieser Stand; nichts ging hinaus.
+      if (!handlersRef.current.onBeginSend(expected.id, expected, sending)) return 'stale';
+      // Sofort nachziehen: ein zweiter Tipp vor dem nächsten Zeichnen sieht schon `sending`.
+      draftRef.current = sending;
+      void (async () => {
+        let outcome: CreateOrderOutcome;
+        try {
+          outcome = await apiRef.current.createOrder(body);
+        } catch {
+          // Die API wirft vertragsgemäß nicht; tut sie es doch, ist der Ausgang offen.
+          outcome = { status: 'unclear' };
+        }
+        handlersRef.current.onDraftUpdate(sending.id, (current) =>
+          applySendOutcome(current, body, outcome),
+        );
+        // Abgelaufen meldet auch eine ausgehängte Seite (andere Eingabe, andere Ansicht); ob das noch
+        // jemanden angeht, entscheidet der Aufrufer (die Hülle, solange sie steht).
+        if (outcome.status === 'session_expired') handlersRef.current.onSessionExpired();
+      })();
+      return null;
+    },
+    [],
+  );
 }

@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react';
 import {
+  type Cents,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_QUANTITY,
@@ -65,11 +66,12 @@ import {
   type PlacesState,
 } from './DeliveryFields';
 import { OrderConfirmation } from './OrderConfirmation';
-import { PLACE_REJECTION_TEXT, placeSentence } from './delivery-format';
+import { PLACE_REJECTION_TEXT, placeSentence, shortfallText } from './delivery-format';
 import { articleCount, draftLabel } from './draft-label';
 import {
   addItem,
   addOption,
+  canWaiveMinimum,
   changeQuantity,
   hasContent,
   isLocked,
@@ -164,8 +166,9 @@ function blockOf(text: string): BlockReason {
   return { shown: text, said: text };
 }
 
-// Was die Vorschau einer Lieferung ablehnt, legt auch `createOrder` nicht an; Grund wie im
-// Prototyp, der Mindestwert aus der Antwort des Servers (nur sichtbar).
+// Was die Vorschau einer Lieferung am Ort ablehnt, legt auch `createOrder` nicht an; Grund wie im
+// Prototyp. Unter dem Mindestbestellwert sperrt nichts: angelegt wird dann nur als Ausnahme (FA-05
+// Ausnahme 4b), nach Rückfrage im Blatt.
 function deliveryBlockOf(preview: OrderPreviewResponse): BlockReason | null {
   const { quote, verdict } = preview;
   if (verdict.ok || quote.order_type !== 'delivery') return null;
@@ -174,16 +177,59 @@ function deliveryBlockOf(preview: OrderPreviewResponse): BlockReason | null {
       return blockOf(placeSentence('outside_delivery_area'));
     case 'delivery_unavailable':
       return blockOf(placeSentence('delivery_unavailable'));
-    case 'below_minimum_order':
-      return quote.delivery.ok
-        ? {
-            shown: `Unter dem Mindestbestellwert von ${formatCents(quote.delivery.terms.min_order_cents)}.`,
-            said: 'Unter dem Mindestbestellwert. Artikel ergänzen.',
-          }
-        : null;
     default:
       return null;
   }
+}
+
+// Fehlbetrag und Mindestwert einer Lieferung unter dem Mindestbestellwert, nur aus der Vorschau des
+// Servers; `null` ohne eine solche Vorschau.
+interface MinimumShortfall {
+  readonly shortfallCents: Cents;
+  readonly minimumCents: Cents;
+}
+
+function minimumShortfallOf(preview: OrderPreviewState): MinimumShortfall | null {
+  if (preview.kind !== 'ready') return null;
+  const { quote, verdict } = preview.preview;
+  if (verdict.ok || verdict.error !== 'below_minimum_order') return null;
+  if (quote.order_type !== 'delivery' || !quote.delivery.ok || quote.charge === null) return null;
+  return {
+    shortfallCents: quote.charge.minimum_order_shortfall_cents,
+    minimumCents: quote.delivery.terms.min_order_cents,
+  };
+}
+
+// Rückfrage vor dem Anlegen: ein Blatt für alle offenen Punkte (unter dem Mindestbestellwert, leere
+// Felder), damit ein Doppeltipp auf „Trotzdem anlegen“ nie zwei Rückfragen ungesehen bestätigt. Die
+// Überschrift richtet sich nach dem Inhalt. Der Betrag steht nie in einer Live-Ansage; im Text des
+// Blatts und im Hinweis am Knopf ist er zulässig (nur sichtbar bzw. Beschreibung).
+const MINIMUM_SHEET_TITLE = 'Unter dem Mindestbestellwert — trotzdem anlegen?';
+const MISSING_SHEET_TITLE = 'Nicht alles ausgefüllt';
+const BOTH_SHEET_TITLE = 'Unter dem Mindestbestellwert, nicht alles ausgefüllt — trotzdem anlegen?';
+const MINIMUM_SHEET_TEXT = 'Angelegt wird dann als Ausnahme; das wird protokolliert.';
+
+// Leeres Feld im Blatt; die Reihenfolge ist die, in der „Zurück zum Ausfüllen“ den Fokus setzt.
+interface MissingField {
+  readonly field: 'name' | 'phone';
+  readonly text: string;
+}
+
+const NAME_MISSING: MissingField = { field: 'name', text: 'Name leer.' };
+const PHONE_MISSING: MissingField = { field: 'phone', text: 'Rufnummer leer.' };
+
+// Inhalt der Rückfrage, festgehalten beim Öffnen: ändert sich der Stand (etwa eine Vorschau trifft
+// erst danach ein), bleibt das Blatt, wie es gesehen wurde, und „Trotzdem anlegen“ wirkt nur so.
+interface CreateSheet {
+  readonly kind: 'create';
+  readonly belowMinimum: boolean;
+  readonly shortfall: MinimumShortfall | null;
+  readonly missing: readonly MissingField[];
+}
+
+function createSheetTitle(belowMinimum: boolean, missingCount: number): string {
+  if (!belowMinimum) return MISSING_SHEET_TITLE;
+  return missingCount === 0 ? MINIMUM_SHEET_TITLE : BOTH_SHEET_TITLE;
 }
 
 // Feldpfade des Servers, die ein Kundenfeld meinen. `Map` statt Objekt: ein Pfad wie `constructor` darf
@@ -255,7 +301,7 @@ function rejectionReason(rejection: DraftRejection): string {
     case 'closed':
       return 'das Restaurant hat gerade geschlossen. Auf Papier aufnehmen oder später erneut anlegen.';
     case 'below_minimum_order':
-      return 'unter dem Mindestbestellwert. Artikel ergänzen, dann erneut anlegen.';
+      return 'unter dem Mindestbestellwert. Artikel ergänzen oder als Ausnahme anlegen.';
     case 'outside_delivery_area':
       return `${PLACE_REJECTION_TEXT.outside_delivery_area.inSentence}. Als Abholung aufnehmen.`;
     case 'delivery_unavailable':
@@ -531,7 +577,6 @@ type FocusTarget =
   | { readonly address: AddressErrorField }
   | { readonly tab: DraftStep }
   | 'search'
-  | 'moreItems'
   | 'ticket'
   | 'create'
   | 'retry'
@@ -705,7 +750,6 @@ function DraftPage({
   const floorRef = useRef<HTMLInputElement>(null);
   const placeRef = useRef<HTMLSelectElement>(null);
   const placeReadOnlyRef = useRef<HTMLInputElement>(null);
-  const moreItemsRef = useRef<HTMLButtonElement>(null);
   // Nach dem ersten Versuch, ohne vollständige Adresse anzulegen, stehen die Meldungen an den
   // Feldern.
   const [addressTried, setAddressTried] = useState(false);
@@ -713,7 +757,8 @@ function DraftPage({
   // Nach der Ablehnung einer Position: die neue Vorschau nennt sie, dann geht der Fokus dorthin.
   const awaitLineFocusRef = useRef(false);
   // Offenes Blatt: Rückfrage bei fehlendem Namen, vor dem Verwerfen, oder eine Position (Extras, Notiz).
-  const [sheet, setSheet] = useState<'missing' | 'discard' | { readonly line: string } | null>(
+  // `create`: die eine Rückfrage vor dem Anlegen (Mindestbestellwert und leere Felder).
+  const [sheet, setSheet] = useState<CreateSheet | 'discard' | { readonly line: string } | null>(
     null,
   );
   // Suche: der Begriff lebt nur hier (nicht gemerkt, nie im Browser-Speicher).
@@ -836,10 +881,6 @@ function DraftPage({
     }
     if (target === 'search') {
       searchInputRef.current?.focus();
-      return;
-    }
-    if (target === 'moreItems') {
-      moreItemsRef.current?.focus();
       return;
     }
     if ('address' in target) {
@@ -1118,7 +1159,8 @@ function DraftPage({
     setSheet({ line: lineId });
   };
 
-  const sheetLineId = typeof sheet === 'object' && sheet !== null ? sheet.line : null;
+  const sheetLineId =
+    typeof sheet === 'object' && sheet !== null && 'line' in sheet ? sheet.line : null;
   const sheetLine =
     sheetLineId === null ? undefined : draft.lines.find((line) => line.lineId === sheetLineId);
   const sheetEntry = sheetLine === undefined ? undefined : entries.get(sheetLine.variantId);
@@ -1284,17 +1326,31 @@ function DraftPage({
           ? deliveryBlockOf(preview.state.preview)
           : null;
   const blockReason = block?.shown ?? null;
+  // Unter dem Mindestbestellwert, laut Vorschau oder letzter sicherer Ablehnung: Anlegen nur als
+  // Ausnahme. Der Hinweis am Knopf nennt den Mindestwert nur aus der Vorschau.
+  const shortfall = delivery ? minimumShortfallOf(preview.state) : null;
+  const belowMinimum =
+    canWaiveMinimum(draft) &&
+    (shortfall !== null ||
+      (submission.kind === 'editing' && submission.rejection?.error === 'below_minimum_order'));
+  // Ohne Vorschau, die den Mindestwert nennt (etwa nach einer 409 bei Vorschau „erreicht“), ohne Betrag.
+  const minimumHint = !belowMinimum
+    ? null
+    : shortfall === null
+      ? 'Unter dem Mindestbestellwert — Anlegen nur als Ausnahme.'
+      : `Unter dem Mindestbestellwert von ${formatCents(shortfall.minimumCents)} — Anlegen nur als Ausnahme.`;
+  const createHint = blockReason ?? minimumHint;
   // Ob der Server einen Namen erwartet, sagt die Vorschau; ohne sie gilt er als erwartet (nur ein Hinweis).
   const nameExpected =
     preview.state.kind === 'ready' ? preview.state.preview.contact_name_expected : true;
   // Wie im Prototyp (`empties`): bei Abholung und Lieferung fehlen Name und Rufnummer, bei
   // Mitnehmen nur ein erwarteter Name (keine Rufnummer am Tresen). Nur ein Hinweis — „Trotzdem
   // anlegen“ bleibt möglich.
-  const missing = [
+  const missing: readonly MissingField[] = [
+    ...(nameExpected && draft.customer.name.trim() === '' ? [NAME_MISSING] : []),
     ...(draft.orderType !== 'takeaway' && draft.customer.phone.trim() === ''
-      ? ['Rufnummer leer.']
+      ? [PHONE_MISSING]
       : []),
-    ...(nameExpected && draft.customer.name.trim() === '' ? ['Name leer.'] : []),
   ];
 
   // Scheitert das Laden der Orte, während Schritt 2 einer Lieferung offen ist: einmal ansagen.
@@ -1379,13 +1435,20 @@ function DraftPage({
     placeRef.current?.focus();
   };
 
-  // Summe der Vorschau beim Absenden, für den Abgleich in der Bestätigung (nur eine angenommene).
-  const send = (text: string) => {
+  // Summe der Vorschau beim Absenden, für den Abgleich in der Bestätigung: eine angenommene, mit der
+  // Ausnahme auch die unter dem Mindestbestellwert (sie ist vollständig gerechnet). Bewusst die aktuelle
+  // Vorschau, nicht der beim Öffnen des Blatts festgehaltene Stand: der Body entsteht aus dem aktuellen
+  // Entwurf, und die Bestätigung vergleicht mit der Summe genau dieses Bodys.
+  const send = (text: string, waive: boolean) => {
+    const ready = preview.state.kind === 'ready' ? preview.state.preview : null;
     const charge =
-      preview.state.kind === 'ready' && preview.state.preview.verdict.ok
-        ? preview.state.preview.quote.charge
+      ready !== null && (ready.verdict.ok || (waive && shortfall !== null))
+        ? ready.quote.charge
         : null;
-    const refused = sendDraft(charge === null ? null : charge.total_cents);
+    const refused = sendDraft(
+      charge === null ? null : charge.total_cents,
+      waive ? { waiveMinimumOrder: true } : {},
+    );
     switch (refused) {
       case null:
         say(text);
@@ -1420,23 +1483,21 @@ function DraftPage({
         pendingFocusRef.current = { address: firstMissing };
       } else if (delivery && previewRejectsPlace(preview.state)) {
         pendingFocusRef.current = { address: 'place' };
-      } else if (delivery) {
-        // Unter dem Mindestwert: dorthin, wo es weitergeht.
-        pendingFocusRef.current = 'moreItems';
       }
       return;
     }
-    if (missing.length > 0) {
-      setSheet('missing');
+    if (belowMinimum || missing.length > 0) {
+      setSheet({ kind: 'create', belowMinimum, shortfall, missing });
       return;
     }
-    send('Bestellung wird angelegt …');
+    send('Bestellung wird angelegt …', false);
   };
 
   // Der Anlegen-Knopf bleibt während des Sendens stehen (beschäftigt): ein bleibendes Fokusziel.
   const retry = () => {
     pendingFocusRef.current = 'create';
-    send('Bestellung wird erneut angelegt …');
+    // Der abgeschickte Body geht unverändert noch einmal hinaus, mit oder ohne Ausnahme.
+    send('Bestellung wird erneut angelegt …', false);
   };
 
   // „Eingabe verwerfen“ wie „Abbrechen“ im Prototyp: eine leere Eingabe ohne Rückfrage, sonst mit.
@@ -1569,18 +1630,22 @@ function DraftPage({
         </>
       ) : submission.kind === 'locked' ? null : (
         <>
-          {blockReason === null ? null : (
+          {blockReason !== null ? (
             <p className="blocked" id={createWhyId}>
               {blockReason}
             </p>
-          )}
+          ) : minimumHint !== null ? (
+            <p className="warn-note" id={createWhyId}>
+              {minimumHint}
+            </p>
+          ) : null}
           <button
             ref={createRef}
             type="button"
             className="btn btn--primary btn--big ticket__create"
             aria-disabled={unavailable || undefined}
             aria-busy={sending || undefined}
-            aria-describedby={blockReason === null ? undefined : createWhyId}
+            aria-describedby={createHint === null ? undefined : createWhyId}
             onClick={onCreate}
           >
             Bestellung anlegen
@@ -1723,7 +1788,6 @@ function DraftPage({
                           floorRef={floorRef}
                           placeRef={placeRef}
                           placeReadOnlyRef={placeReadOnlyRef}
-                          moreItemsRef={moreItemsRef}
                           onFieldChange={changeAddress}
                           onPlaceChange={choosePlace}
                           onRetryPlaces={retryPlaces}
@@ -1767,30 +1831,28 @@ function DraftPage({
           actions={actions}
         />
       </div>
-      {sheet === 'missing' ? (
-        <ConfirmSheet
-          title="Nicht alles ausgefüllt"
-          confirmLabel="Trotzdem anlegen"
-          backLabel="Zurück zum Ausfüllen"
+      {/* Eigener `key` je Blatt: Rückfrage und Verwerfen stehen an derselben Stelle; ein neues Blatt
+          wird neu eingehängt, der Fokus geht auf seine Überschrift. */}
+      {typeof sheet === 'object' && sheet !== null && 'kind' in sheet ? (
+        <CreateSheetView
+          key="create"
+          sheet={sheet}
           onConfirm={() => {
             setSheet(null);
             pendingFocusRef.current = 'create';
-            send('Bestellung wird angelegt …');
+            send('Bestellung wird angelegt …', sheet.belowMinimum);
           }}
           onBack={() => {
             setSheet(null);
-            pendingFocusRef.current = { field: 'name' };
+            const first = sheet.missing[0];
+            if (first === undefined) moreItems();
+            else pendingFocusRef.current = { field: first.field };
           }}
-        >
-          <ul className="empty-list">
-            {missing.map((text) => (
-              <li key={text}>
-                <NoteIcon />
-                <span>{text}</span>
-              </li>
-            ))}
-          </ul>
-        </ConfirmSheet>
+          onDismiss={() => {
+            setSheet(null);
+            pendingFocusRef.current = 'create';
+          }}
+        />
       ) : sheetLine !== undefined && sheetEntry !== undefined ? (
         <PositionSheet
           item={sheetEntry.item}
@@ -1805,6 +1867,7 @@ function DraftPage({
         />
       ) : sheet === 'discard' ? (
         <ConfirmSheet
+          key="discard"
           title={`${draftLabel(draft)} verwerfen?`}
           // Änderbar wie im Prototyp: weiter aufnehmen ist die Haupthandlung, verwerfen die kleine.
           confirmLabel={submission.kind === 'editing' ? 'Verwerfen' : 'Eingabe verwerfen'}
@@ -1882,4 +1945,54 @@ function nextStatus(
     return { next, announce: false };
   }
   return { next: { text, adoptVersion: null }, announce: !(sameVersion && answered) };
+}
+
+// Die eine Rückfrage vor dem Anlegen; liest nur den beim Öffnen festgehaltenen Inhalt.
+function CreateSheetView({
+  sheet,
+  onConfirm,
+  onBack,
+  onDismiss,
+}: {
+  readonly sheet: CreateSheet;
+  readonly onConfirm: () => void;
+  readonly onBack: () => void;
+  readonly onDismiss: () => void;
+}) {
+  const { belowMinimum, shortfall, missing } = sheet;
+  return (
+    <ConfirmSheet
+      title={createSheetTitle(belowMinimum, missing.length)}
+      confirmLabel="Trotzdem anlegen"
+      backLabel={missing.length > 0 ? 'Zurück zum Ausfüllen' : 'Artikel ergänzen'}
+      onConfirm={onConfirm}
+      onBack={onBack}
+      // Mit dem Mindestwert hat der Nebenknopf eine eigene Wirkung; Escape und Schleier schließen
+      // dann nur. Fehlen nur Angaben, wirken sie wie „Zurück zum Ausfüllen“ (wie bisher).
+      {...(belowMinimum ? { onDismiss } : {})}
+    >
+      {/* `role="list"`: Safari mit VoiceOver lässt eine Liste mit `list-style: none` sonst als Liste
+          fallen; das Tablet der Annahme kann ein iPad sein. */}
+      {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- siehe Kommentar oben (Safari/VoiceOver) */}
+      <ul className="empty-list" role="list">
+        {belowMinimum ? (
+          <li>
+            <NoteIcon />
+            <span>
+              {shortfall === null
+                ? 'Unter dem Mindestbestellwert.'
+                : `Unter dem Mindestbestellwert: ${shortfallText(shortfall.shortfallCents, shortfall.minimumCents)}.`}
+            </span>
+          </li>
+        ) : null}
+        {missing.map(({ field, text }) => (
+          <li key={field}>
+            <NoteIcon />
+            <span>{text}</span>
+          </li>
+        ))}
+      </ul>
+      {belowMinimum ? <p className="sheet__hint">{MINIMUM_SHEET_TEXT}</p> : null}
+    </ConfirmSheet>
+  );
 }
