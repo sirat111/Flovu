@@ -148,6 +148,8 @@ export type CreateOrderVerdict =
       readonly order_type: 'delivery';
       readonly order: VerdictOrder;
       readonly terms: DeliveryTerms;
+      // Nur `true`, wenn die Ausnahme den unterschrittenen Mindestbestellwert tatsaechlich aufhebt.
+      readonly minimum_order_waived: boolean;
     }
   | { readonly ok: true; readonly order_type: CollectType; readonly order: VerdictOrder }
   | { readonly ok: false; readonly error: CreateOrderVerdictError };
@@ -164,10 +166,20 @@ function rejectionOf(
   throw new Error('createOrderVerdict: Rechnung ohne Summe und ohne Ablehnung');
 }
 
+// Ausnahme vom Mindestbestellwert (FA-05 Ausnahme 4b). Wer sie geben darf, prueft das Eingabe-Schema
+// von `createOrder`; die Vorschau ruft ohne Optionen auf und meldet weiter den Fehlbetrag.
+export interface CreateOrderVerdictOptions {
+  readonly waiveMinimumOrder?: true;
+}
+
 // Erste Ablehnung in fester Reihenfolge: Lieferung → Position → Mindestbestellwert → Obergrenzen. Den
 // Mindestbestellwert prueft das Urteil selbst gegen die Zone (der Fehlbetrag der Rechnung ist nur
-// Anzeige); die Obergrenzen nimmt es aus der Rechnung, damit es genau eine Pruefung gibt.
-export function createOrderVerdict(quote: OrderQuote): CreateOrderVerdict {
+// Anzeige); die Obergrenzen nimmt es aus der Rechnung, damit es genau eine Pruefung gibt. Die Ausnahme
+// hebt nur den Mindestbestellwert auf, nie eine andere Ablehnung.
+export function createOrderVerdict(
+  quote: OrderQuote,
+  options: CreateOrderVerdictOptions = {},
+): CreateOrderVerdict {
   if (quote.charge === null) return { ok: false, error: rejectionOf(quote) };
 
   const order: VerdictOrder = {
@@ -178,11 +190,12 @@ export function createOrderVerdict(quote: OrderQuote): CreateOrderVerdict {
   };
   if (quote.order_type === 'delivery') {
     const { terms } = quote.delivery;
-    if (!meetsMinimumOrder(order, terms.min_order_cents)) {
+    const belowMinimum = !meetsMinimumOrder(order, terms.min_order_cents);
+    if (belowMinimum && options.waiveMinimumOrder !== true) {
       return { ok: false, error: 'below_minimum_order' };
     }
     if (quote.charge.exceeds_limits) return { ok: false, error: 'invalid_input' };
-    return { ok: true, order_type: 'delivery', order, terms };
+    return { ok: true, order_type: 'delivery', order, terms, minimum_order_waived: belowMinimum };
   }
   if (quote.charge.exceeds_limits) return { ok: false, error: 'invalid_input' };
   return { ok: true, order_type: quote.order_type, order };

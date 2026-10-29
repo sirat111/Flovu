@@ -13,6 +13,8 @@ export {
   type OrderEventType,
   OrderEventInputSchema,
   type OrderEventInput,
+  MinimumOrderWaiverSchema,
+  type MinimumOrderWaiver,
 } from './order-event.js';
 export {
   EventDispatchStatusSchema,

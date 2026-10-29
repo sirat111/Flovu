@@ -471,6 +471,8 @@ function ok(edit: DraftEdit): OrderDraft {
 // --- Zugriff über Rollen -------------------------------------------------------------------------
 
 const EURO_AMOUNT = /\d+,\d{2}\s*€/;
+const MINIMUM_SHEET_TITLE = 'Unter dem Mindestbestellwert — trotzdem anlegen?';
+const BOTH_SHEET_TITLE = 'Unter dem Mindestbestellwert, nicht alles ausgefüllt — trotzdem anlegen?';
 
 function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -904,19 +906,20 @@ describe('NewOrderPage Lieferung: Beträge erst mit Ort', () => {
     expect(screen.queryByRole('button', { name: /Trotzdem/ })).toBeNull();
   });
 
-  it('markiert „Bestellung anlegen“ unter dem Mindestwert als nicht verfügbar, mit dem Mindestwert des Servers als Grund', async () => {
+  it('sperrt „Bestellung anlegen“ unter dem Mindestwert nicht, nennt den Mindestwert des Servers und fragt erst nach', async () => {
     const fake = fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) });
     await deliveryAt(fake, 'Altdorf (erfunden)');
     await fillAddress();
     await fillContact();
 
     const button = createButton();
-    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
     expect(descriptionOf(button)).toContain(
-      `Unter dem Mindestbestellwert von ${formatCents(BELOW_MIN.minOrderCents)}.`,
+      `Unter dem Mindestbestellwert von ${formatCents(BELOW_MIN.minOrderCents)} — Anlegen nur als Ausnahme.`,
     );
     fireEvent.click(button);
     await advance();
+    expect(screen.getByRole('dialog', { name: MINIMUM_SHEET_TITLE })).toBeDefined();
     expect(fake.createCalls).toHaveLength(0);
   });
 
@@ -1650,17 +1653,19 @@ describe('NewOrderPage Lieferung: Ablehnungen', () => {
     expect(document.activeElement).toBe(placeField());
   });
 
-  it('führt den gesperrten Knopf unter dem Mindestwert zu „Artikel ergänzen“', async () => {
+  it('führt der Knopf unter dem Mindestwert in das Blatt, das „Artikel ergänzen“ anbietet', async () => {
     await deliveryAt(
       fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) }),
       'Altdorf (erfunden)',
     );
     await fillAddress();
+    await fillContact();
 
     fireEvent.click(createButton());
     await advance();
 
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Artikel ergänzen' }));
+    const sheet = screen.getByRole('dialog', { name: MINIMUM_SHEET_TITLE });
+    expect(within(sheet).getByRole('button', { name: 'Artikel ergänzen' })).toBeDefined();
   });
 
   it('nennt bei einer Beanstandung der Hausnummer neutral, was zu tun ist', async () => {
@@ -1778,20 +1783,20 @@ function deliveryClosed(draft: OrderQuoteDraft): PreviewOrderResult {
 }
 
 describe('NewOrderPage Lieferung: Ansagen ohne Betrag, über die Zeit', () => {
-  it('sagt beim Tipp auf den gesperrten Knopf unter dem Mindestwert keinen Betrag an; sichtbar bleibt er', async () => {
+  it('sagt beim Tipp auf „Bestellung anlegen“ unter dem Mindestwert keinen Betrag an; sichtbar bleibt er', async () => {
     await deliveryAt(
       fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) }),
       'Altdorf (erfunden)',
     );
     await fillAddress();
     await fillContact();
+    expect(descriptionOf(createButton())).toContain(formatCents(BELOW_MIN.minOrderCents));
 
     fireEvent.click(createButton());
     await advance();
 
     for (const text of liveTexts()) expect(text).not.toMatch(EURO_AMOUNT);
-    expect(liveTexts()).toContain('Unter dem Mindestbestellwert. Artikel ergänzen.');
-    expect(descriptionOf(createButton())).toContain(formatCents(BELOW_MIN.minOrderCents));
+    expect(document.activeElement?.textContent).toBe(MINIMUM_SHEET_TITLE);
   });
 
   it('sagt den Stand wieder an nach A → „Bitte wählen“ → A', async () => {
@@ -2779,5 +2784,404 @@ describe('NewOrderPage Lieferung: Fehler als erste Antwort nach dem Einhängen',
     await advance();
 
     expect(liveTexts().join(' ')).toContain('Summe gerade nicht verfügbar');
+  });
+});
+
+// --- Ausnahme vom Mindestbestellwert (FA-05 Ausnahme 4b) -----------------------------------------
+
+describe('NewOrderPage Lieferung: unter dem Mindestbestellwert trotzdem anlegen', () => {
+  function minimumSheet(): HTMLElement {
+    return screen.getByRole('dialog', { name: MINIMUM_SHEET_TITLE });
+  }
+
+  function noMinimumSheet(): boolean {
+    return screen.queryByRole('dialog', { name: MINIMUM_SHEET_TITLE }) === null;
+  }
+
+  async function belowMinimumReady(
+    opts: Parameters<typeof fakeApi>[0] = {},
+    contact: 'all' | 'phone' = 'all',
+  ): Promise<FakeApi> {
+    const fake = fakeApi({ preview: (draft) => deliveryBelowMinimum(draft), ...opts });
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillAddress();
+    if (contact === 'all') await fillContact();
+    else {
+      typeInto(phoneField(), PHONE);
+      await advance();
+    }
+    return fake;
+  }
+
+  it('öffnet beim Tipp ein Blatt mit dem Fehlbetrag des Servers, Fokus auf der Überschrift', async () => {
+    const fake = await belowMinimumReady();
+
+    await clickCreate();
+
+    const sheet = minimumSheet();
+    expect(document.activeElement).toBe(within(sheet).getByRole('heading', { level: 2 }));
+    expect(sheet.textContent ?? '').toContain(
+      `noch ${formatCents(SHORTFALL_CENTS)} bis zum Mindestbestellwert ${formatCents(BELOW_MIN.minOrderCents)}`,
+    );
+    expect(within(sheet).getByRole('button', { name: 'Trotzdem anlegen' })).toBeDefined();
+    expect(within(sheet).getByRole('button', { name: 'Artikel ergänzen' })).toBeDefined();
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
+  it('„Trotzdem anlegen“ schickt genau einen Body mit waive_minimum_order', async () => {
+    const fake = await belowMinimumReady();
+
+    await clickCreate();
+    fireEvent.click(within(minimumSheet()).getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+
+    expect(noMinimumSheet()).toBe(true);
+    expect(fake.createCalls).toHaveLength(1);
+    expect(fake.createCalls[0]).toMatchObject({
+      order_type: 'delivery',
+      waive_minimum_order: true,
+    });
+    expect(CreateOrderBodySchema.safeParse(fake.createCalls[0]).success).toBe(true);
+  });
+
+  it('„Artikel ergänzen“ im Blatt führt zu den Artikeln, Fokus ins Suchfeld, nichts gesendet', async () => {
+    const fake = await belowMinimumReady();
+
+    await clickCreate();
+    fireEvent.click(within(minimumSheet()).getByRole('button', { name: 'Artikel ergänzen' }));
+    await advance();
+
+    expect(noMinimumSheet()).toBe(true);
+    expect(stepTabs()[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
+  it('Escape schließt das Blatt ohne Wirkung, Fokus zurück auf „Bestellung anlegen“', async () => {
+    const fake = await belowMinimumReady();
+
+    await clickCreate();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await advance();
+
+    expect(noMinimumSheet()).toBe(true);
+    expect(document.activeElement).toBe(createButton());
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
+  it('ohne Ausnahme geht nie das Feld hinaus (Mindestwert erreicht: kein Blatt)', async () => {
+    const fake = fakeApi();
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillAddress();
+    await fillContact();
+
+    await clickCreate();
+
+    expect(noMinimumSheet()).toBe(true);
+    expect(fake.createCalls).toHaveLength(1);
+    expect(fake.createCalls[0]).not.toHaveProperty('waive_minimum_order');
+  });
+
+  it('nennt in keiner Live-Region einen Betrag, weder mit offenem Blatt noch nach dem Anlegen', async () => {
+    const said = recordAnnouncements();
+    await belowMinimumReady();
+
+    await clickCreate();
+    for (const text of liveTexts()) expect(text).not.toMatch(EURO_AMOUNT);
+    fireEvent.click(within(minimumSheet()).getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+    await advance();
+
+    for (const text of said.read()) expect(text).not.toMatch(EURO_AMOUNT);
+  });
+
+  it('nach einer 409 „unter dem Mindestbestellwert“ mit Vorschau „erreicht“ steht am Knopf ein Hinweis ohne Betrag', async () => {
+    const fake = fakeApi({
+      create: () => ({ status: 'rejected', error: 'below_minimum_order', paths: [] }),
+    });
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillAddress();
+    await fillContact();
+
+    await clickCreate();
+    await advance(DELAY_MS);
+
+    const button = createButton();
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+    expect(descriptionOf(button)).toBe('Unter dem Mindestbestellwert — Anlegen nur als Ausnahme.');
+  });
+
+  it('fehlen Mindestwert und Name: genau EIN Blatt mit beiden Punkten; „Trotzdem anlegen“ sendet einmal mit Ausnahme', async () => {
+    const fake = await belowMinimumReady({}, 'phone');
+
+    await clickCreate();
+
+    const dialogs = screen.getAllByRole('dialog');
+    expect(dialogs).toHaveLength(1);
+    const sheet = screen.getByRole('dialog', { name: BOTH_SHEET_TITLE });
+    expect(document.activeElement).toBe(within(sheet).getByRole('heading', { level: 2 }));
+    const items = within(sheet)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent ?? '');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toContain(
+      `Unter dem Mindestbestellwert: noch ${formatCents(SHORTFALL_CENTS)} bis zum Mindestbestellwert ${formatCents(BELOW_MIN.minOrderCents)}`,
+    );
+    expect(items[1]).toBe('Name leer.');
+    expect(within(sheet).queryByRole('button', { name: 'Artikel ergänzen' })).toBeNull();
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fake.createCalls).toHaveLength(1);
+    expect(fake.createCalls[0]).toMatchObject({ waive_minimum_order: true });
+    expect(fake.createCalls[0]).not.toHaveProperty('contact_name');
+  });
+
+  it('ein Doppeltipp auf „Trotzdem anlegen“ trifft danach „Bestellung anlegen“: genau eine Anfrage, kein neues Blatt', async () => {
+    const fake = await belowMinimumReady({}, 'phone');
+
+    await clickCreate();
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: BOTH_SHEET_TITLE })).getByRole('button', {
+        name: 'Trotzdem anlegen',
+      }),
+    );
+    // Der zweite Tipp landet auf dem Knopf, der unter dem Blatt lag.
+    fireEvent.click(createButton());
+    await advance();
+
+    expect(fake.createCalls).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('hält den Inhalt des Blatts beim Öffnen fest: trifft „unter dem Mindestbestellwert“ erst danach ein, bleibt es beim Namen, gesendet wird ohne Ausnahme', async () => {
+    let release: (() => void) | null = null;
+    const fake = fakeApi({
+      preview: (draft) =>
+        new Promise<PreviewOrderResult>((resolve) => {
+          release = () => resolve(deliveryBelowMinimum(draft));
+        }),
+    });
+    await deliveryWithFunghi(fake);
+    await fillAddress();
+    typeInto(phoneField(), PHONE);
+    choosePlace('Altdorf (erfunden)');
+    await advance(DELAY_MS);
+    expect(release).not.toBeNull();
+
+    await clickCreate();
+    const sheet = screen.getByRole('dialog', { name: 'Nicht alles ausgefüllt' });
+    const before = within(sheet)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent ?? '');
+    expect(before).toEqual(['Name leer.']);
+
+    await act(async () => {
+      release?.();
+      await Promise.resolve();
+    });
+    await advance();
+
+    const still = screen.getByRole('dialog', { name: 'Nicht alles ausgefüllt' });
+    expect(
+      within(still)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent ?? ''),
+    ).toEqual(['Name leer.']);
+    fireEvent.click(within(still).getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+
+    expect(fake.createCalls).toHaveLength(1);
+    expect(fake.createCalls[0]).not.toHaveProperty('waive_minimum_order');
+  });
+
+  // Die erste Vorschau meldet „unter Mindestwert“, jede weitere „erreicht“. Während das Blatt offen
+  // ist, ändert ein Tipp im Zettel die Menge und löst eine neue Vorschau aus.
+  async function sheetThenReached(): Promise<FakeApi> {
+    const fake = await belowMinimumReady({
+      preview: (draft, call) =>
+        call === 1 ? deliveryBelowMinimum(draft) : deliveryAccepted(draft),
+    });
+    await clickCreate();
+    expect(minimumSheet()).toBeDefined();
+    fireEvent.click(within(ticket()).getByRole('button', { name: 'Eins mehr' }));
+    await advance(DELAY_MS);
+    expect(fake.previewCalls.length).toBeGreaterThan(1);
+    return fake;
+  }
+
+  it('hält „unter Mindestwert“ mit dem Fehlbetrag fest, auch wenn die Vorschau danach „erreicht“ meldet; „Trotzdem anlegen“ sendet mit Ausnahme', async () => {
+    const fake = await sheetThenReached();
+
+    const sheet = minimumSheet();
+    expect(sheet.textContent ?? '').toContain(
+      `noch ${formatCents(SHORTFALL_CENTS)} bis zum Mindestbestellwert ${formatCents(BELOW_MIN.minOrderCents)}`,
+    );
+    expect(within(sheet).getByRole('button', { name: 'Artikel ergänzen' })).toBeDefined();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+
+    expect(fake.createCalls).toHaveLength(1);
+    expect(fake.createCalls[0]).toMatchObject({ waive_minimum_order: true });
+  });
+
+  it('Escape im festgehaltenen Mindestwert-Blatt führt auf „Bestellung anlegen“, auch nach Vorschau „erreicht“', async () => {
+    const fake = await sheetThenReached();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await advance();
+
+    expect(noMinimumSheet()).toBe(true);
+    expect(document.activeElement).toBe(createButton());
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
+  it('die Liste im Blatt ist ausdrücklich eine Liste und nennt den Namen vor der Rufnummer', async () => {
+    const fake = fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) });
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillAddress();
+
+    await clickCreate();
+
+    const sheet = screen.getByRole('dialog', { name: BOTH_SHEET_TITLE });
+    const list = sheet.querySelector('ul');
+    expect(list?.getAttribute('role')).toBe('list');
+    const items = within(sheet)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent ?? '');
+    expect(items.slice(1)).toEqual(['Name leer.', 'Rufnummer leer.']);
+  });
+
+  it('fehlen Mindestwert und Name: „Zurück zum Ausfüllen“ führt ins Namensfeld, legt nichts an; der Hinweis am Knopf bleibt', async () => {
+    const fake = await belowMinimumReady({}, 'phone');
+
+    await clickCreate();
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Ausfüllen' }));
+    await advance();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(nameField());
+    expect(descriptionOf(createButton())).toContain('Anlegen nur als Ausnahme.');
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
+  it('fehlen Mindestwert und Name: Escape schließt ohne Wirkung, Fokus zurück auf „Bestellung anlegen“', async () => {
+    const fake = await belowMinimumReady({}, 'phone');
+
+    await clickCreate();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await advance();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(createButton());
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
+  it('fehlen Mindestwert und Name: keine Live-Region nennt einen Betrag', async () => {
+    const said = recordAnnouncements();
+    await belowMinimumReady({}, 'phone');
+
+    await clickCreate();
+    for (const text of liveTexts()) expect(text).not.toMatch(EURO_AMOUNT);
+    fireEvent.click(screen.getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+    await advance();
+
+    for (const text of said.read()) expect(text).not.toMatch(EURO_AMOUNT);
+  });
+
+  it('die Meldung nach einer 409 „unter dem Mindestbestellwert“ nennt die Ausnahme', async () => {
+    const fake = fakeApi({
+      create: () => ({ status: 'rejected', error: 'below_minimum_order', paths: [] }),
+    });
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillAddress();
+    await fillContact();
+
+    await clickCreate();
+    await advance(DELAY_MS);
+
+    expect(within(ticket()).getByRole('status').textContent ?? '').toContain(
+      'Nicht angelegt: unter dem Mindestbestellwert. Artikel ergänzen oder als Ausnahme anlegen.',
+    );
+  });
+
+  it('verlorene Antwort nach „Trotzdem anlegen“: „Erneut versuchen“ schickt den identischen Body mit dem Feld', async () => {
+    const fake = await belowMinimumReady({
+      create: (_body, call) => (call === 1 ? { status: 'unclear' } : CREATED),
+    });
+
+    await clickCreate();
+    fireEvent.click(within(minimumSheet()).getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    await advance();
+
+    expect(noMinimumSheet()).toBe(true);
+    expect(fake.createCalls).toHaveLength(2);
+    expect(fake.createCalls[1]).toEqual(fake.createCalls[0]);
+    expect(fake.createCalls[1]).toMatchObject({ waive_minimum_order: true });
+  });
+
+  it('die Bestätigung nach dem Anlegen zeigt keinen Vermerk zur Ausnahme', async () => {
+    await belowMinimumReady();
+
+    await clickCreate();
+    fireEvent.click(within(minimumSheet()).getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+    await advance();
+
+    const done = screen.getByRole('region', { name: /^Bestellung 0042 angelegt$/ });
+    expect(done.textContent ?? '').not.toMatch(/Mindestbestellwert|Ausnahme/);
+  });
+
+  it('nach einer 409 „unter dem Mindestbestellwert“ bietet der nächste Tipp dasselbe Blatt an, ohne Betrag, den die Vorschau nicht nennt', async () => {
+    const fake = fakeApi({
+      create: (_body, call) =>
+        call === 1 ? { status: 'rejected', error: 'below_minimum_order', paths: [] } : CREATED,
+    });
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillAddress();
+    await fillContact();
+
+    await clickCreate();
+    await advance(DELAY_MS);
+    expect(within(ticket()).getByRole('status').textContent ?? '').toContain(
+      'unter dem Mindestbestellwert',
+    );
+
+    await clickCreate();
+    const sheet = minimumSheet();
+    // Die Vorschau nennt den Mindestwert erreicht: kein Fehlbetrag, den sie nicht kennt.
+    expect(sheet.textContent ?? '').not.toMatch(EURO_AMOUNT);
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+
+    expect(fake.createCalls).toHaveLength(2);
+    expect(fake.createCalls[0]).not.toHaveProperty('waive_minimum_order');
+    expect(fake.createCalls[1]).toMatchObject({ waive_minimum_order: true });
+    expect(fake.createCalls[1]?.idempotency_key).not.toBe(fake.createCalls[0]?.idempotency_key);
+  });
+
+  it('außerhalb des Liefergebiets bleibt „Bestellung anlegen“ gesperrt, ohne Blatt', async () => {
+    const fake = fakeApi({ preview: (draft) => deliveryOutside(draft) });
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillAddress();
+    await fillContact();
+
+    await clickCreate();
+
+    expect(createButton().getAttribute('aria-disabled')).toBe('true');
+    expect(noMinimumSheet()).toBe(true);
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
+  it('die Zonenbox bietet nur „Artikel ergänzen“, kein „Trotzdem anlegen“', async () => {
+    await belowMinimumReady();
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByRole('button', { name: 'Artikel ergänzen' })).toBeDefined();
+    expect(within(panel).queryByRole('button', { name: /Trotzdem/ })).toBeNull();
   });
 });
