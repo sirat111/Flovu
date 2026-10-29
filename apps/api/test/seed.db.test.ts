@@ -478,6 +478,11 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
     ).toBe(true);
   });
 
+  it('schlaegt zu „Lin" so viele Strassen vor, dass die Vorschlagsliste scrollt', async () => {
+    const suggestions = (await searchStreets('Lin')).filter((s) => s.street.startsWith('Lin'));
+    expect(suggestions.length, 'mindestens sechs Vorschlaege').toBeGreaterThanOrEqual(6);
+  });
+
   it('schlaegt zu „Lin" auch eine Strasse im Liefergebiet ohne eindeutigen Ort vor', async () => {
     const offeredPostals = new Set((await places()).places.map((p) => p.postal_code));
     const suggestions = (await searchStreets('Lin')).filter((s) => s.street.startsWith('Lin'));

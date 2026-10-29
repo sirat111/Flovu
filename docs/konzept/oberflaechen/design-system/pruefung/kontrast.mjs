@@ -74,10 +74,52 @@ const PAIRS = [
   ['color-info', 'color-attention-bg', 4.5, 'Info-Marke („Vortag“, „Vorbestellung“) in gelber Zeile'],
 ];
 
-let failed = 0;
+// Markierung der aktiven Zeile in Vorschlagslisten (`.sug__opt[aria-selected='true']`): die Fläche allein
+// reicht nicht, die Markierung (Umriss, Rahmen, Balken) muss sich mit 3:1 von der Listenfläche UND von
+// der Zeilenfläche abheben (WCAG 1.4.11). Gelesen aus bausteine.css, damit eine Änderung dort geprüft
+// wird und nicht nur ein Eintrag hier.
+// Kommentare fallen vorab weg, auch in Deklarationen: auskommentierte Werte gelten nicht.
+const bausteine = readFileSync(
+  fileURLToPath(new URL('../bausteine.css', import.meta.url)),
+  'utf8',
+).replace(/\/\*[\s\S]*?\*\//g, '');
+const rules = [...bausteine.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+  selectors: m[1].split(',').map((s) => s.trim()),
+  body: m[2],
+}));
+const decl = (body, props) =>
+  [...body.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)]
+    .filter((m) => props.test(m[1]))
+    .flatMap((m) => [...m[2].matchAll(/var\(\s*--(color-[\w-]+)\s*\)/g)].map((v) => v[1]));
+const lastToken = (selector, props) =>
+  rules
+    .filter((r) => r.selectors.includes(selector))
+    .flatMap((r) => decl(r.body, props))
+    .at(-1);
+const ACTIVE = ".sug__opt[aria-selected='true']";
+const listBg = lastToken('.sug', /^background(-color)?$/);
+const rowBg = lastToken(ACTIVE, /^background(-color)?$/);
+const marks = [
+  ...new Set(
+    rules
+      .filter((r) => r.selectors.includes(ACTIVE))
+      .flatMap((r) => decl(r.body, /^(outline(-color)?|border(-[\w-]+)?|box-shadow)$/)),
+  ),
+];
+const MARK_PAIRS = [];
+if (listBg === undefined || rowBg === undefined || marks.length === 0) {
+  out(`\nNEIN: ${ACTIVE} — Listenfläche, Zeilenfläche oder Markierung in bausteine.css nicht gefunden`);
+} else {
+  for (const mark of marks) {
+    MARK_PAIRS.push([mark, listBg, 3, 'Markierung aktive Vorschlagszeile gegen Listenfläche']);
+    MARK_PAIRS.push([mark, rowBg, 3, 'Markierung aktive Vorschlagszeile gegen Zeilenfläche']);
+  }
+}
+
+let failed = listBg === undefined || rowBg === undefined || marks.length === 0 ? 1 : 0;
 for (const [name, t] of [['hell', light], ['dunkel', dark]]) {
   out(`\n${name}`);
-  for (const [fg, bg, min, why] of PAIRS) {
+  for (const [fg, bg, min, why] of [...PAIRS, ...MARK_PAIRS]) {
     const r = ratio(t[fg], t[bg]);
     const ok = r >= min;
     if (!ok) failed++;

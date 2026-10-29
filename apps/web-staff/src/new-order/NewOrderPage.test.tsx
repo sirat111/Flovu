@@ -203,6 +203,9 @@ function fakeApi(
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
     },
+    async searchStreets() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder(draft) {
       previewCalls.push(draft);
       return opts.preview === undefined

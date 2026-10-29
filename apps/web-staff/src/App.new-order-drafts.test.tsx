@@ -87,6 +87,9 @@ const newOrderApi: NewOrderApi = {
   async searchMenu() {
     return { status: 'ok', suggestions: [] };
   },
+  async searchStreets() {
+    return { status: 'ok', suggestions: [] };
+  },
   async previewOrder() {
     return new Promise(() => undefined);
   },

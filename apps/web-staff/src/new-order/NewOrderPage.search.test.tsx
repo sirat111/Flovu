@@ -159,6 +159,9 @@ function fakeApi(
       searches.push(query);
       return search(query, searches.length);
     },
+    async searchStreets() {
+      return { status: 'ok', suggestions: [] };
+    },
   };
   return { api, searches, previews };
 }

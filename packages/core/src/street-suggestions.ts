@@ -1,5 +1,5 @@
 import { sql, type Tx } from '@fluvo/db';
-import { normalizeStreetName, type StreetRow } from '@fluvo/schemas';
+import { MIN_STREET_PREFIX_LENGTH, normalizeStreetName, type StreetRow } from '@fluvo/schemas';
 
 // Strassenvorschlaege fuer das Adressfeld: Strassen aus der gemeinsamen Liste (ADR 0029),
 // deren PLZ in einer Lieferzone des aufrufenden Restaurants liegt und deren Name mit dem Getippten
@@ -12,8 +12,6 @@ import { normalizeStreetName, type StreetRow } from '@fluvo/schemas';
 // einer Zone: OSM kennt den Ortsteil nicht ueberall, ein Ortsteil-Filter wuerde gueltige Strassen
 // verschlucken.
 
-// Unter zwei Zeichen waere die Treffermenge zu gross, um im Stress zu helfen.
-const MIN_PREFIX_LENGTH = 2;
 // Klein, weil die Liste unter einem Eingabefeld steht; die Obergrenze schuetzt vor einem
 // versehentlich riesigen Limit.
 const DEFAULT_LIMIT = 10;
@@ -30,7 +28,7 @@ export async function findStreetSuggestions(
   limit: number = DEFAULT_LIMIT,
 ): Promise<readonly StreetRow[]> {
   const normalizedPrefix = normalizeStreetName(prefix);
-  if (normalizedPrefix.length < MIN_PREFIX_LENGTH) return [];
+  if (normalizedPrefix.length < MIN_STREET_PREFIX_LENGTH) return [];
   const boundedLimit = Number.isFinite(limit)
     ? Math.min(Math.max(Math.trunc(limit), 1), MAX_LIMIT)
     : DEFAULT_LIMIT;

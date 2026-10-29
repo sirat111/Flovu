@@ -1210,8 +1210,11 @@ body {
 .sug__opt[aria-selected='true'] {
   background: var(--color-surface-3);
 }
+/* Markierung der aktiven Zeile in --color-info (dunkles Sky): hebt sich in beiden Themen mit mind. 3:1
+   von Listen- und Zeilenfläche ab (WCAG 1.4.11). Das helle --color-accent erreicht auf Weiß nur etwa
+   2:1 und --color-focus auf der Zeilenfläche nur knapp unter 3:1. */
 .sug__opt[aria-selected='true'] {
-  outline: 3px solid var(--color-accent);
+  outline: 3px solid var(--color-info);
   outline-offset: -3px;
 }
 

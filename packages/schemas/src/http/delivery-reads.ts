@@ -127,6 +127,9 @@ export type DeliveryPlacesResponse = z.infer<typeof DeliveryPlacesResponseSchema
 
 // --- Strassen --------------------------------------------------------------------------------------
 
+// Ab dieser Laenge (ohne Rand-Leerraum) fragt die Oberflaeche und sucht der Kern; darunter waere die
+// Treffermenge zu gross, um im Stress zu helfen. Kuerzer ist kein Fehler, die Antwort ist leer.
+export const MIN_STREET_PREFIX_LENGTH = 2;
 export const MAX_STREET_PREFIX_LENGTH = 100;
 // Obergrenze der Rohlaenge vor jeder weiteren Pruefung.
 const MAX_RAW_STREET_PREFIX_LENGTH = 200;

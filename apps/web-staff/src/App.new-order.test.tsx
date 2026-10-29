@@ -85,6 +85,9 @@ function newOrderApi(preview: () => PreviewOrderResult | Promise<PreviewOrderRes
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
     },
+    async searchStreets() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder() {
       return preview();
     },

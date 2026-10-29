@@ -89,6 +89,9 @@ function fakeApi(menu: (call: number) => GetMenuResult = () => ({ status: 'ok', 
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
     },
+    async searchStreets() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder() {
       previews += 1;
       return { status: 'ok', preview: PREVIEW };

@@ -23,6 +23,7 @@ import {
   type OrderType,
   type QuoteLine,
   type DeliveryPlace,
+  type StreetSuggestion,
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
 import { NoteIcon, TickIcon } from '../icons';
@@ -90,6 +91,7 @@ import {
   addressFieldOfPath,
   missingAddressFields,
   openRejectionKey,
+  pickStreetSuggestion,
   type AddressErrorField,
   type AddressField,
   type CustomerField,
@@ -100,6 +102,7 @@ import {
   type DraftRejection,
   type LockReason,
   type OrderDraft,
+  type StreetPlaceOutcome,
 } from './order-draft';
 import { useCreateOrder } from './use-create-order';
 import {
@@ -1382,27 +1385,47 @@ function DraftPage({
     apply(setAddressField(draft, field, value));
   };
 
+  // Ein Ort ist gesetzt (gewählt oder aus einem Straßenvorschlag): das Ergebnis wird wieder angesagt,
+  // auch wenn es dasselbe ist wie vorher. Eine Ansage zum alten Ort verschwindet sofort; „wird geprüft“
+  // kommt mit der Anfrage. Ohne Position gibt es keine Vorschau, also nichts anzukündigen; den Wert
+  // nennt der Vorleser selbst (Pfeiltasten in der Auswahl lösen so keinen Schwall von Ansagen aus).
+  const placeChanged = () => {
+    setStatusSaid(NOTHING_SAID_STATUS);
+    setSaid(null);
+    placeCheckRef.current = draft.lines.length > 0;
+  };
+
   const choosePlace = (place: DeliveryPlace | null) => {
     if (locked) {
       say(LIMIT_TEXT.locked);
       return;
     }
     if (apply(setPlace(draft, place)) === null) return;
-    // Nach jeder Wahl wird das Ergebnis wieder angesagt, auch wenn es dasselbe ist wie vorher.
-    setStatusSaid(NOTHING_SAID_STATUS);
-    if (place === null) {
-      placeCheckRef.current = false;
-      say('Kein Ort gewählt.');
-    } else if (draft.lines.length === 0) {
-      // Ohne Position gibt es keine Vorschau, also nichts anzukündigen; den gewählten Wert nennt
-      // der Vorleser selbst (Pfeiltasten in der Auswahl lösen so keinen Schwall von Ansagen aus).
-      placeCheckRef.current = false;
-      setSaid(null);
-    } else {
-      // Eine Ansage zum alten Ort verschwindet sofort; „wird geprüft“ kommt mit der Anfrage.
-      setSaid(null);
-      placeCheckRef.current = true;
+    if (place !== null) {
+      placeChanged();
+      return;
     }
+    setStatusSaid(NOTHING_SAID_STATUS);
+    placeCheckRef.current = false;
+    say('Kein Ort gewählt.');
+  };
+
+  // Straßenvorschlag übernehmen: Straße und, wenn eindeutig, der Ort aus der Ortsliste. Ändert sich
+  // der Ort, gilt dasselbe wie bei der Ortswahl; den Ausgang sagt das Straßenfeld selbst an.
+  const pickStreet = (suggestion: StreetSuggestion): StreetPlaceOutcome | null => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return null;
+    }
+    const listed = places.state.kind === 'ready' ? places.state.places : null;
+    const pick = pickStreetSuggestion(draft, suggestion, listed);
+    if (!pick.ok) {
+      apply(pick);
+      return null;
+    }
+    if (apply({ ok: true, draft: pick.draft }) === null) return null;
+    if (pick.place === 'set' || pick.place === 'changed') placeChanged();
+    return pick.place;
   };
 
   // Ausweg unter dem Ort (nicht im Liefergebiet): dieselbe Eingabe als Abholung, Fokus auf den
@@ -1778,6 +1801,9 @@ function DraftPage({
                       orderType: 'delivery',
                       address: (
                         <DeliveryAddressSection
+                          api={api}
+                          onSessionExpired={onSessionExpired}
+                          onStreetPick={pickStreet}
                           address={draft.address}
                           places={places.state}
                           preview={preview.state}

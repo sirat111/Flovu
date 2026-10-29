@@ -56,6 +56,9 @@ describe('useOrderPreview: Antwort verwerfen nach einer Ablehnung', () => {
       async searchMenu() {
         return { status: 'ok', suggestions: [] };
       },
+      async searchStreets() {
+        return { status: 'ok', suggestions: [] };
+      },
       previewOrder(draft) {
         calls.push(draft);
         if (calls.length === 1) {
@@ -121,6 +124,9 @@ describe('useOrderPreview: Antworten einer verworfenen Generation', () => {
         return { status: 'ok', places: [], incompleteCount: 0 };
       },
       async searchMenu() {
+        return { status: 'ok', suggestions: [] };
+      },
+      async searchStreets() {
         return { status: 'ok', suggestions: [] };
       },
       previewOrder() {

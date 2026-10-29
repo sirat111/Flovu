@@ -207,6 +207,9 @@ function fakeApi(
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
     },
+    async searchStreets() {
+      return { status: 'ok', suggestions: [] };
+    },
   };
   return { api, previews, menuCalls: () => menuCalls };
 }

@@ -9,6 +9,8 @@ import {
   OrderDetailSchema,
   OrderingMenuSchema,
   OrderPreviewResponseSchema,
+  StreetSearchBodySchema,
+  StreetSearchResponseSchema,
   type CreateOrderBody,
   type CreateOrderError,
   type DeliveryPlace,
@@ -16,6 +18,7 @@ import {
   type OrderingMenu,
   type OrderPreviewResponse,
   type OrderQuoteDraft,
+  type StreetSuggestion,
 } from '@fluvo/schemas';
 import {
   DEFAULT_TIMEOUT_MS,
@@ -64,6 +67,14 @@ export type SearchMenuResult =
   | { readonly status: 'rate_limited'; readonly retryAfterSeconds: number }
   | { readonly status: Failure };
 
+// Straßenvorschläge der Lieferadresse. `aborted`: der Aufrufer hat die Anfrage selbst abgebrochen (ein
+// neuerer Anfang) — weder Netz- noch Zeitfehler, und nie ein Erfolg.
+export type SearchStreetsResult =
+  | { readonly status: 'ok'; readonly suggestions: readonly StreetSuggestion[] }
+  | { readonly status: 'rate_limited'; readonly retryAfterSeconds: number }
+  | { readonly status: 'aborted' }
+  | { readonly status: Failure };
+
 // Ausgang des Anlegens. Maßgeblich ist, ob er SICHER ist:
 //  - `created`: 201 mit gültiger Erfolgs-Form.
 //  - `rejected`: der Server hat sicher nicht angelegt — 409 mit bekanntem Code, 404 `not_found`, 400
@@ -91,6 +102,7 @@ export interface NewOrderApi {
   getDeliveryPlaces(): Promise<GetDeliveryPlacesResult>;
   previewOrder(draft: OrderQuoteDraft): Promise<PreviewOrderResult>;
   searchMenu(query: string): Promise<SearchMenuResult>;
+  searchStreets(prefix: string, signal?: AbortSignal): Promise<SearchStreetsResult>;
   createOrder(body: CreateOrderBody): Promise<CreateOrderOutcome>;
   // Die Antwort auf das Anlegen trägt keine Summe; die Bestätigung liest sie hier.
   getOrderDetail(id: string): Promise<GetOrderDetailResult>;
@@ -109,9 +121,14 @@ export function createNewOrderApi(
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   now: () => number = Date.now,
 ): NewOrderApi {
-  // Ende der Sperrfrist (Millisekunden der Uhr) oder `null`, je für Vorschau und Suche.
+  // Ende der Sperrfrist (Millisekunden der Uhr) oder `null`, je für Vorschau, Artikel- und Straßensuche
+  // (der Server führt je ein eigenes Budget).
   let blockedUntil: number | null = null;
   let searchBlockedUntil: number | null = null;
+  let streetsBlockedUntil: number | null = null;
+  // Zuletzt vom Server genannte Frist der Straßensuche: obere Grenze der Restzeit, falls die Geräteuhr
+  // zurückspringt.
+  let streetsRetryAfterSeconds = 0;
 
   return {
     getMenu() {
@@ -215,6 +232,59 @@ export function createNewOrderApi(
       return result;
     },
 
+    // Der Anfang einer Straße ist Teil einer Kundenadresse: nur im Body (ADR 0038), keiner Umleitung
+    // folgen.
+    async searchStreets(prefix, signal) {
+      const body = StreetSearchBodySchema.safeParse({ prefix });
+      if (!body.success) return { status: 'bad_request' };
+      if (cancelled(signal)) return { status: 'aborted' };
+      if (streetsBlockedUntil !== null) {
+        const left = streetsBlockedUntil - now();
+        if (left > 0) {
+          // Nach einem Rücksprung der Geräteuhr läge das Ende weiter weg als die Frist des Servers:
+          // dann gilt die Frist von jetzt an, damit die Suche nicht stundenlang ruht.
+          if (left > streetsRetryAfterSeconds * 1000) {
+            streetsBlockedUntil = now() + streetsRetryAfterSeconds * 1000;
+          }
+          return {
+            status: 'rate_limited',
+            retryAfterSeconds: Math.min(streetsRetryAfterSeconds, Math.ceil(left / 1000)),
+          };
+        }
+        streetsBlockedUntil = null;
+      }
+      const result = await timedRequest(
+        fetchImpl,
+        `${API_BASE}/streets/search`,
+        {
+          method: 'POST',
+          credentials: 'same-origin',
+          redirect: 'error',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body.data),
+        },
+        timeoutMs,
+        async (res): Promise<SearchStreetsResult> => {
+          if (res.status === 429) {
+            return { status: 'rate_limited', retryAfterSeconds: retryAfterSecondsOf(res) };
+          }
+          if (res.status !== 200) return { status: failureFor(res.status) };
+          const answer = await readParsed(res, StreetSearchResponseSchema);
+          return answer === undefined
+            ? { status: 'error' }
+            : { status: 'ok', suggestions: answer.suggestions };
+        },
+        signal,
+      );
+      if (result.status === 'rate_limited') {
+        streetsBlockedUntil = now() + result.retryAfterSeconds * 1000;
+        streetsRetryAfterSeconds = result.retryAfterSeconds;
+      }
+      // Nach dem Abbruch zählt keine Antwort mehr, auch eine schon gelesene nicht.
+      if (cancelled(signal)) return { status: 'aborted' };
+      return result;
+    },
+
     // Keiner Umleitung folgen: ein 307/308 schickte Body und Personendaten an eine andere Adresse.
     async createOrder(body) {
       const result = await timedRequest(
@@ -249,6 +319,11 @@ export function createNewOrderApi(
       );
     },
   };
+}
+
+// Eine Funktion statt `signal?.aborted` direkt: der Abbruch kann während eines `await` kommen.
+function cancelled(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
 }
 
 const UNCLEAR: CreateOrderOutcome = { status: 'unclear' };
