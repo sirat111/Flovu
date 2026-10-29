@@ -58,7 +58,8 @@ export interface SeedSummary {
 }
 
 const TIMEZONE = 'Europe/Berlin';
-const POSTAL_CODE = '10115';
+// Erfundene PLZ im erkennbar unechten Bereich 999xx, wie die übrigen Gebiete.
+const POSTAL_CODE = '99910';
 const DEVICE_TOKEN_BYTES = 32;
 
 // Feste Vorfuehr-PINs, damit man sie am Geraet eintippen kann; nur fuer die lokale Test-DB.
@@ -121,16 +122,16 @@ const ZONES: readonly DemoZone[] = [
 // sechs „Lin"-Strassen, damit die Vorschlagsliste scrollt (Scrollen, Tastatur und axe im Ende-zu-Ende-Test).
 const STREETS_CSV = [
   'street,city,district,postal_code',
-  `Lindenweg (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
-  `Am Testpark (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
-  `Beispielallee (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
+  `Lindenweg (erfunden),${TOWN},,${POSTAL_CODE}`,
+  `Am Testpark (erfunden),${TOWN},,${POSTAL_CODE}`,
+  `Beispielallee (erfunden),${TOWN},,${POSTAL_CODE}`,
   `Linienweg (erfunden),${TOWN},${ALTDORF},99911`,
   `Am Dorfplatz (erfunden),${TOWN},${ALTDORF},99911`,
   `Lindenallee (erfunden),${TOWN},${NEUDORF},99912`,
   `Lindenhof (erfunden),${TOWN},,99912`,
   `Lindenring (erfunden),${TOWN},${ALTDORF},99911`,
   `Lindenstieg (erfunden),${TOWN},${NEUDORF},99913`,
-  `Linsenweg (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
+  `Linsenweg (erfunden),${TOWN},,${POSTAL_CODE}`,
   `Am Teich (erfunden),${TOWN},${NEUDORF},99913`,
 ].join('\n');
 
@@ -593,9 +594,12 @@ export async function runSeed(
   }
   const streets = await importStreets(migrator, STREETS_CSV);
 
-  // Jeden Tag ganztags geoeffnet, damit eine Vorfuehrung zu jeder Uhrzeit Lieferungen annimmt.
+  // Jeden Tag rund um die Uhr geoeffnet, damit eine Vorfuehrung zu jeder Uhrzeit Lieferungen annimmt.
+  // Ein Fenster 00:00–23:59 schloesse die letzte Minute vor Mitternacht aus (geschlossen); das zweite Fenster endet
+  // deshalb um 00:00, was die Oeffnungsregel des Kerns als „ueber Mitternacht“ liest.
   for (let weekday = 0; weekday <= 6; weekday += 1) {
-    await seedOpeningHours(migrator, tenant.id, { weekday, openTime: '00:00', closeTime: '23:59' });
+    await seedOpeningHours(migrator, tenant.id, { weekday, openTime: '00:00', closeTime: '12:00' });
+    await seedOpeningHours(migrator, tenant.id, { weekday, openTime: '12:00', closeTime: '00:00' });
   }
 
   const staff: SeedSummary['staff'][number][] = [];

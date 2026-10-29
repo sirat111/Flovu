@@ -1,9 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
+import { e2ePortFrom } from './tools/e2e/e2e-port.js';
 
-// AP-062 S8 / ADR 0035 D8: Playwright gegen den echten Server ohne TLS auf 127.0.0.1 (Chromium
+// ADR 0035 D8: Playwright gegen den echten Server ohne TLS auf 127.0.0.1 (Chromium
 // behandelt Loopback als sicheren Kontext -> Secure-Cookie + Service Worker). Nur Chromium.
 // `webServer` setzt die Testdaten neu und startet die Betriebsschale ueber `pnpm serve:e2e`.
-const PORT = 4178;
+// Port wählbar über FLUVO_E2E_PORT, damit der Lauf neben einem Vorführ-Server auf 4178 starten kann.
+const PORT = e2ePortFrom(process.env);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({

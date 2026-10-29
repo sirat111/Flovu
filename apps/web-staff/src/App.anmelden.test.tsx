@@ -426,6 +426,49 @@ describe('Angemeldete Hülle', () => {
     expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeDefined();
     expect(screen.getByText(/Bitte neu anmelden/i)).toBeDefined();
   });
+
+  // React zeichnet die Hülle und hängt seine gewöhnlichen Effekte erst in einer späteren Aufgabe an
+  // (nach dem Zeichnen). Eine Rückkehr an das Tablet genau dazwischen darf nicht verloren gehen. Der
+  // MutationObserver meldet sich unmittelbar nach dem Einfügen der Hülle in das DOM — vor dieser
+  // späteren Aufgabe —, damit ist der Zeitpunkt fest und nicht vom Zufall der Last abhängig.
+  it('prüft die Sitzung auch, wenn das Tablet gleich beim Erscheinen der Hülle zurückkehrt', async () => {
+    storeDeviceCode('geraet-erfunden');
+    let sessionCalls = 0;
+    const api: AuthApi = {
+      async getSession() {
+        sessionCalls += 1;
+        return sessionCalls === 1
+          ? { status: 'ok', session: SESSION }
+          : { status: 'unauthenticated' };
+      },
+      async listPeople() {
+        return { status: 'ok', people: PEOPLE };
+      },
+      async login() {
+        return { status: 'ok' };
+      },
+      async logout() {
+        return { status: 'ok' };
+      },
+    };
+    let returned = false;
+    const observer = new MutationObserver(() => {
+      if (returned || screen.queryByRole('button', { name: /Abmelden/i }) === null) return;
+      returned = true;
+      // Ohne `fireEvent`: dessen act()-Hülle könnte ausstehende Effekte vorziehen.
+      window.dispatchEvent(new Event('focus'));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      render(<App ordersApi={emptyOrdersApi} api={api} />);
+
+      expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeDefined();
+      expect(returned).toBe(true);
+      expect(screen.getByText(/Bitte neu anmelden/i)).toBeDefined();
+    } finally {
+      observer.disconnect();
+    }
+  });
 });
 
 // Prototyp annahme-anmelden, Zustand „wechsel": Die Person in der Leiste führt auf die Anmeldeseite bei

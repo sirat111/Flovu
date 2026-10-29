@@ -89,7 +89,7 @@ Einmalig den Test-Browser holen: `pnpm exec playwright install chromium`.
 pnpm test:e2e
 ```
 
-Der Test setzt die Testdaten neu, startet den Server **ohne TLS auf `127.0.0.1:4178`** und prüft im echten Browser: App lädt, Sicherheitsregeln (CSP) ohne Verstoß, keine Konsolenfehler, Service Worker registriert, Barrierefreiheit nach axe. Er läuft **neben** `pnpm check` und ist vor „fertig“ Pflicht (ADR 0035). Achtung: Auch er setzt die Entwicklungs-Datenbank zurück.
+Der Test setzt die Testdaten neu, startet den Server **ohne TLS auf `127.0.0.1:4178`** (anderer Port mit `FLUVO_E2E_PORT`, siehe `docs/entwicklung.md`) und prüft im echten Browser: App lädt, Sicherheitsregeln (CSP) ohne Verstoß, keine Konsolenfehler, Service Worker registriert, Barrierefreiheit nach axe. Er läuft **neben** `pnpm check` und ist vor „fertig“ Pflicht (ADR 0035). Achtung: Auch er setzt die Entwicklungs-Datenbank zurück.
 
 ## 7. Wenn etwas klemmt
 

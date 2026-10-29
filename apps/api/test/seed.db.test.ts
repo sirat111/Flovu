@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { listDeliveryPlaces, readOrderingMenu } from '@fluvo/core';
+import { isOpenAt, listDeliveryPlaces, readOrderingMenu, type OpeningWindow } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
 import { closeQuietly, connectMigrator, type DbClient } from '@fluvo/db/testing';
 import {
@@ -44,8 +44,6 @@ import { runSeed, type SeedDeps } from '../seed/run-seed.js';
 // Dienstag, 2026-10-13, 12:00 Europe/Berlin (CEST = UTC+2) -> 10:00 UTC. getUTCDay(Ortszeit) = 2 (Di).
 const CLOCK = new Date('2026-10-13T10:00:00.000Z');
 const EXPECTED_BUSINESS_DATE = '2026-10-13';
-const EXPECTED_WEEKDAY = 2; // 0 = Sonntag … 6 = Samstag (opening-hours-rule.ts)
-const LOCAL_NOON = '12:00:00';
 
 const deps: SeedDeps = {
   now: () => CLOCK,
@@ -116,14 +114,23 @@ describe('runSeed (Testdaten-Kommando)', () => {
     ).toBeGreaterThan(0);
     expect(summary.streetCount).toBeGreaterThan(0);
 
-    // Oeffnungszeiten, die Dienstag 12:00 Ortszeit einschliessen.
-    const openNow = await countOf(
-      summary.tenantId,
-      sql`select count(*)::text as n from opening_hours
-           where weekday = ${EXPECTED_WEEKDAY}
-             and open_time <= ${LOCAL_NOON}::time and close_time >= ${LOCAL_NOON}::time`,
-    );
-    expect(openNow, 'ein Oeffnungsfenster am Dienstag, das 12:00 einschliesst').toBeGreaterThan(0);
+    // Zur Uhrzeit des Testlaufs (Dienstag 12:00 Ortszeit) geoeffnet, geprueft mit der Regel des Kerns:
+    // ein Fenster, das um Mitternacht endet, kann eine reine Zeitspalten-Abfrage nicht richtig lesen.
+    const windows = await withTenant(summary.tenantId, async (tx) => {
+      const r = await tx.execute<{ weekday: number; open_time: string; close_time: string }>(
+        sql`select weekday, open_time::text as open_time, close_time::text as close_time
+              from opening_hours`,
+      );
+      return r.rows.map((row) => ({
+        weekday: Number(row.weekday),
+        open_time: row.open_time,
+        close_time: row.close_time,
+      }));
+    });
+    expect(
+      isOpenAt(CLOCK, 'Europe/Berlin', windows, []),
+      'zur Uhrzeit des Testlaufs geoeffnet',
+    ).toBe(true);
 
     // Personen: genau ein Inhaber und mindestens eine Annahme-Person, jede mit PIN.
     const owners = summary.staff.filter((s) => s.role === 'owner');
@@ -562,5 +569,121 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
     const second = await shapeOf((await runSeed(migrator, deps)).tenantId);
     expect(first.districtPlaces.length, 'Orte mit Ortsteil').toBeGreaterThan(0);
     expect(second).toEqual(first);
+  });
+});
+
+// Vorfuehrung und Ende-zu-Ende-Lauf duerfen nicht von der Uhrzeit abhaengen: das Testrestaurant ist an
+// jedem Tag rund um die Uhr offen, auch kurz vor und kurz nach Mitternacht. Geprueft wird mit der
+// Oeffnungsregel des Kerns und hereingereichter Uhr, nicht mit eigener Zeitlogik.
+// Liefer-PLZ sind erkennbar unecht (Bereich 999xx), keine echte PLZ eines Ortes.
+
+const UNREAL_POSTAL_CODE = /^999\d{2}$/;
+const MINUTE_MS = 60 * 1000;
+
+// Mo 2026-11-02 bis So 2026-11-08 in Europe/Berlin (MEZ = UTC+1): Ortszeit = UTC + 1 h.
+const WINTER_WEEK_START_UTC = Date.parse('2026-11-01T23:00:00.000Z');
+// Woche um das Ende der Sommerzeit (So 2026-10-25, 03:00 MESZ -> 02:00 MEZ).
+const DST_WEEK_START_UTC = Date.parse('2026-10-20T00:00:00.000Z');
+
+function localWeekday(at: Date): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', weekday: 'short' }).format(
+    at,
+  );
+}
+
+function localTime(at: Date): string {
+  return new Intl.DateTimeFormat('de-DE', {
+    timeZone: 'Europe/Berlin',
+    hourCycle: 'h23',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).format(at);
+}
+
+describe('runSeed (Oeffnungszeiten und Liefer-PLZ)', () => {
+  let migrator: DbClient;
+  let tenantId: string;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+    tenantId = (await runSeed(migrator, deps)).tenantId;
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  async function openingWindows(): Promise<readonly OpeningWindow[]> {
+    return withTenant(tenantId, async (tx) => {
+      const r = await tx.execute<{ weekday: number; open_time: string; close_time: string }>(
+        sql`select weekday, open_time::text as open_time, close_time::text as close_time
+              from opening_hours`,
+      );
+      return r.rows.map((row) => ({
+        weekday: Number(row.weekday),
+        open_time: row.open_time,
+        close_time: row.close_time,
+      }));
+    });
+  }
+
+  it('ist an jedem Wochentag um 23:59:30 und um 00:00:30 Ortszeit offen', async () => {
+    const windows = await openingWindows();
+    const closed: string[] = [];
+    const weekdays = new Set<string>();
+    for (let day = 0; day < 7; day += 1) {
+      const localMidnight = WINTER_WEEK_START_UTC + day * 24 * 60 * MINUTE_MS;
+      for (const at of [new Date(localMidnight - 30 * 1000), new Date(localMidnight + 30 * 1000)]) {
+        weekdays.add(localWeekday(at));
+        if (!isOpenAt(at, 'Europe/Berlin', windows, [])) {
+          closed.push(`${localWeekday(at)} ${localTime(at)}`);
+        }
+      }
+    }
+    expect(weekdays.size, 'alle sieben Wochentage geprueft').toBe(7);
+    expect(closed, 'Zeitpunkte, zu denen das Testrestaurant geschlossen ist').toEqual([]);
+  });
+
+  it('ist eine ganze Woche lang zu jeder Minute offen, auch beim Ende der Sommerzeit', async () => {
+    const windows = await openingWindows();
+    const closed: string[] = [];
+    for (let minute = 0; minute < 8 * 24 * 60; minute += 1) {
+      const at = new Date(DST_WEEK_START_UTC + minute * MINUTE_MS);
+      if (!isOpenAt(at, 'Europe/Berlin', windows, [])) {
+        closed.push(`${localWeekday(at)} ${localTime(at)}`);
+      }
+    }
+    expect(closed.slice(0, 10), 'erste geschlossene Zeitpunkte').toEqual([]);
+  });
+
+  it('liefert nur in erkennbar unechte PLZ (999xx)', async () => {
+    const areaPostals = await withTenant(tenantId, async (tx) => {
+      const r = await tx.execute<{ postal_code: string }>(
+        sql`select distinct postal_code from delivery_zone_areas order by postal_code`,
+      );
+      return r.rows.map((row) => row.postal_code);
+    });
+    expect(areaPostals.length).toBeGreaterThan(0);
+    expect(areaPostals.filter((p) => !UNREAL_POSTAL_CODE.test(p))).toEqual([]);
+
+    const listed = await withTenant(tenantId, (tx) => listDeliveryPlaces(tx));
+    expect(
+      listed.places.map((p) => p.postal_code).filter((p) => !UNREAL_POSTAL_CODE.test(p)),
+    ).toEqual([]);
+  });
+
+  it('legt Lieferbestellungen nur mit Adressen in unechten PLZ (999xx) an', async () => {
+    const orderPostals = await withTenant(tenantId, async (tx) => {
+      const r = await tx.execute<{ postal_code: string }>(
+        sql`select distinct d.delivery_postal_code as postal_code
+              from orders o
+              join order_customer_details d on d.order_id = o.id
+             where o.order_type = 'delivery' and d.delivery_postal_code is not null`,
+      );
+      return r.rows.map((row) => row.postal_code);
+    });
+    expect(orderPostals.length, 'mindestens eine Lieferung mit PLZ').toBeGreaterThan(0);
+    expect(orderPostals.filter((p) => !UNREAL_POSTAL_CODE.test(p))).toEqual([]);
   });
 });
