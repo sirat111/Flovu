@@ -1,5 +1,6 @@
-import { useId, type RefObject } from 'react';
-import type { DeliveryPlace } from '@fluvo/schemas';
+import { useId, useState, type RefObject } from 'react';
+import { type DeliveryPlace, type StreetSuggestion } from '@fluvo/schemas';
+import type { NewOrderApi } from '../api/new-order';
 import { ChevronIcon, InfoIcon, NoteIcon, TickIcon } from '../icons';
 import type { LoadFailureKind } from '../orders/OverviewNotes';
 import { formatCents } from '../orders/format';
@@ -16,11 +17,15 @@ import {
   type AddressErrorField,
   type AddressField,
   type DraftAddress,
+  type StreetPlaceOutcome,
 } from './order-draft';
+import { describedBy } from './described-by';
+import { StreetField, placeOf } from './StreetField';
 import type { OrderPreviewState } from './use-order-preview';
 
 // Schritt „Kunde und Adresse“ bei Lieferung, Abschnitt „Adresse“ (Prototyp annahme-bestellung,
-// `addressFields`, `zoneBox`): Straße und Hausnummer als einfache Textfelder, der Ort als Auswahl
+// `addressFields`, `zoneBox`): Straße mit Vorschlägen (Combobox, siehe `StreetField`), Hausnummer als
+// einfaches Textfeld, der Ort als Auswahl
 // aus den Orten des Liefergebiets (`GET /api/delivery-places`), Stockwerk freiwillig. Einen
 // „anderen Ort“ gibt es nicht; unter dem Ort steht immer der Ausweg zur Abholung. Darunter das
 // Liefergebiet so, wie die Vorschau des Servers es nennt: Zone, Liefergebühr, Mindestbestellwert
@@ -28,7 +33,7 @@ import type { OrderPreviewState } from './use-order-preview';
 // gerechnet wird, steht „wird geprüft“ da. Die Zonenbox ist keine Live-Region (sie nennt Beträge);
 // den Stand sagt die Seite ohne Betrag an (`deliveryStatusText`). Nach dem Absenden sind alle
 // Felder nur lesbar, auch der Ort, und es gibt keine Auswege, die den Entwurf ändern würden. Kein
-// Feld schlägt etwas vor oder merkt sich etwas.
+// Feld merkt sich etwas; nur die Straße schlägt vor, und auch dort bleibt freies Tippen möglich.
 
 export type PlacesState =
   | { readonly kind: 'loading' }
@@ -118,11 +123,6 @@ function placesNoteText(state: PlacesState): string | null {
   return count === 0 ? null : notSelectable;
 }
 
-function describedBy(...ids: readonly (string | null)[]): string | undefined {
-  const present = ids.filter((id): id is string => id !== null);
-  return present.length === 0 ? undefined : present.join(' ');
-}
-
 function Optional() {
   return (
     <>
@@ -181,7 +181,42 @@ function TextField({
   );
 }
 
+export const CHOOSE_PLACE_HINT = 'Die Straße gehört zu keinem eindeutigen Ort — bitte Ort wählen.';
+export const UNLISTED_PLACE_HINT = 'Der Ort dieser Straße ist nicht wählbar — Ort prüfen.';
+
+// Hinweis am Ort nach der Übernahme einer Straße: Ort fehlt (bitte wählen), der Ort der Straße steht
+// nicht in der Ortsliste (prüfen) oder ein gewählter Ort wurde überschrieben.
+type PlaceNote =
+  | { readonly kind: 'choose' }
+  | { readonly kind: 'unlisted' }
+  | { readonly kind: 'changed'; readonly name: string };
+
+function placeNoteOf(
+  outcome: StreetPlaceOutcome,
+  place: DeliveryPlace | undefined,
+): PlaceNote | null {
+  switch (outcome) {
+    case 'missing':
+      return { kind: 'choose' };
+    case 'unlisted':
+      return { kind: 'unlisted' };
+    case 'changed':
+      return place === undefined ? null : { kind: 'changed', name: place.display_name };
+    case 'set':
+    case 'kept':
+    case 'places_unavailable':
+      return null;
+    default: {
+      const unknown: never = outcome;
+      return unknown;
+    }
+  }
+}
+
 export function DeliveryAddressSection({
+  api,
+  onSessionExpired,
+  onStreetPick,
   address,
   places,
   preview,
@@ -198,6 +233,10 @@ export function DeliveryAddressSection({
   onToPickup,
   onMoreItems,
 }: {
+  readonly api: NewOrderApi;
+  readonly onSessionExpired: () => void;
+  // Übernimmt einen Vorschlag in den Entwurf; `null`: nichts übernommen (gesperrt, Grenze).
+  readonly onStreetPick: (suggestion: StreetSuggestion) => StreetPlaceOutcome | null;
   readonly address: DraftAddress;
   readonly places: PlacesState;
   readonly preview: OrderPreviewState;
@@ -221,8 +260,14 @@ export function DeliveryAddressSection({
     placeHint: useId(),
     placeError: useId(),
     placeState: useId(),
+    placeNote: useId(),
     zone: useId(),
   };
+  // Nach der Übernahme einer Straße steht ein Hinweis am Ort, bis die Straße frei geändert oder ein Ort
+  // gewählt ist; „bitte Ort wählen“ erledigt auch ein anders gesetzter Ort.
+  const [placeNote, setPlaceNote] = useState<PlaceNote | null>(null);
+  if (placeNote?.kind === 'choose' && address.place !== null) setPlaceNote(null);
+  const placeNoteShown = locked ? null : placeNote;
   const listed = places.kind === 'ready' ? places.places : [];
   // Ein gewählter Ort bleibt sichtbar, auch wenn die Liste (noch) nicht geladen ist.
   const chosen = address.place;
@@ -231,6 +276,7 @@ export function DeliveryAddressSection({
       ? [chosen, ...listed]
       : listed;
   const choose = (placeId: string) => {
+    setPlaceNote(null);
     if (placeId === '') {
       onPlaceChange(null);
       return;
@@ -248,7 +294,13 @@ export function DeliveryAddressSection({
     errors.place === undefined ? null : ids.placeError,
     rejected && errors.place === undefined ? ids.zone : null,
     !locked && noteShown ? ids.placeState : null,
+    placeNoteShown === null ? null : ids.placeNote,
   );
+  const pickStreet = (suggestion: StreetSuggestion): StreetPlaceOutcome | null => {
+    const outcome = onStreetPick(suggestion);
+    if (outcome !== null) setPlaceNote(placeNoteOf(outcome, placeOf(suggestion, listed)));
+    return outcome;
+  };
 
   return (
     <section className="form__group" aria-labelledby={ids.title}>
@@ -256,15 +308,32 @@ export function DeliveryAddressSection({
         Adresse
       </h2>
       <div className="form__row form__row--street">
-        <TextField
-          field="street"
-          value={address.street}
-          required
-          locked={locked}
-          error={errors.street}
-          inputRef={streetRef}
-          onChange={onFieldChange}
-        />
+        {locked ? (
+          <TextField
+            field="street"
+            value={address.street}
+            required
+            locked
+            error={errors.street}
+            inputRef={streetRef}
+            onChange={onFieldChange}
+          />
+        ) : (
+          <StreetField
+            api={api}
+            onSessionExpired={onSessionExpired}
+            label={ADDRESS_FIELD_LABEL.street}
+            value={address.street}
+            places={listed}
+            error={errors.street}
+            inputRef={streetRef}
+            onChange={(value) => {
+              setPlaceNote(null);
+              onFieldChange('street', value);
+            }}
+            onPick={pickStreet}
+          />
+        )}
         <TextField
           field="houseNumber"
           value={address.houseNumber}
@@ -320,6 +389,15 @@ export function DeliveryAddressSection({
           {errors.place === undefined ? null : (
             <p className="field__error" id={ids.placeError}>
               {errors.place}
+            </p>
+          )}
+          {placeNoteShown === null ? null : placeNoteShown.kind === 'changed' ? (
+            <p className="field__hint" id={ids.placeNote}>
+              {`Ort geändert auf ${placeNoteShown.name}.`}
+            </p>
+          ) : (
+            <p className="warn-note" id={ids.placeNote}>
+              {placeNoteShown.kind === 'choose' ? CHOOSE_PLACE_HINT : UNLISTED_PLACE_HINT}
             </p>
           )}
           {locked ? null : (

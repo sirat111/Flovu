@@ -6,6 +6,7 @@ import {
   DeliveryPlaceSchema,
   DeliveryPlacesResponseSchema,
   MAX_PLACE_DISPLAY_NAME_LENGTH,
+  MIN_STREET_PREFIX_LENGTH,
   OPENSTREETMAP_ATTRIBUTION,
   StreetSearchBodySchema,
   StreetSearchResponseSchema,
@@ -97,6 +98,12 @@ describe('DeliveryPlacesResponseSchema', () => {
     ],
   ])('rejects %s', (_name, response) => {
     expect(DeliveryPlacesResponseSchema.safeParse(response).success).toBe(false);
+  });
+});
+
+describe('MIN_STREET_PREFIX_LENGTH', () => {
+  it('is two characters, shared by the search and the address field', () => {
+    expect(MIN_STREET_PREFIX_LENGTH).toBe(2);
   });
 });
 

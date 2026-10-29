@@ -29,15 +29,22 @@ export interface Parser<T> {
 }
 
 // `handle` liest die Antwort (auch den Koerper) innerhalb des Zeitlimits und macht daraus ein Ergebnis.
+// `cancel`: ein Abbruch durch den Aufrufer bricht die Anfrage wie das Zeitlimit ab; was er bedeutet,
+// entscheidet der Aufrufer am eigenen Signal (hier sieht er nur `timeout`).
 export async function timedRequest<T>(
   fetchImpl: typeof fetch,
   url: string,
   init: RequestInit,
   timeoutMs: number,
   handle: (res: Response) => T | Promise<T>,
+  cancel?: AbortSignal,
 ): Promise<T | TransportFailure> {
+  // Schon abgebrochen: keine Anfrage hinausschicken (ein spaeter angehaengter Hoerer feuerte nie).
+  if (cancel?.aborted === true) return { status: 'timeout' };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onCancel = () => controller.abort();
+  cancel?.addEventListener('abort', onCancel, { once: true });
   try {
     let res: Response;
     try {
@@ -57,6 +64,7 @@ export async function timedRequest<T>(
     return controller.signal.aborted ? { status: 'timeout' } : result;
   } finally {
     clearTimeout(timer);
+    cancel?.removeEventListener('abort', onCancel);
   }
 }
 

@@ -65,6 +65,9 @@ function fakeApi(
       queries.push(query);
       return answer(query, queries.length);
     },
+    async searchStreets() {
+      return { status: 'ok', suggestions: [] };
+    },
   };
   return { api, queries };
 }

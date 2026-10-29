@@ -1109,10 +1109,63 @@ html {
   margin-top: var(--space-2);
 }
 
+/* Straßenvorschläge (Baustein .sug): der Kasten selbst scrollt nicht; nur die Liste scrollt, der
+   Pflichthinweis auf OpenStreetMap steht als feste Fußzeile darunter, mit Abstand zur letzten Zeile,
+   und bleibt so immer sichtbar. Der Link mit Tippziel wie ein Knopf in einer Zeile. */
+.street__sug {
+  display: flex;
+  flex-direction: column;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+/* Das Straßenfeld teilt sich die Zeile mit der Hausnummer und ist am Tablet hochkant schmal. Der
+   Kasten hängt deshalb an der ganzen Zeile, nicht am Feld: so reicht er über Straße und Hausnummer. */
+.form__row--street {
+  position: relative;
+}
+.form__row--street > .field:has(.street__sug),
+.form__row--street .field__box:has(> .street__sug) {
+  position: static;
+}
+/* Am Ende der Liste wischt der Finger nicht die Seite dahinter weiter. */
+.street__list {
+  max-height: calc(4 * var(--target-min));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+}
+/* Langes Drücken auf eine Zeile öffnet kein Kontextmenü und markiert keinen Text: der Tipp bleibt Wahl. */
+.street__sug .sug__opt {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.street__osm {
+  flex: none;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-4) var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.street__osm a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target-compact);
+  min-width: var(--target-compact);
+  color: inherit;
+  text-decoration: underline;
+}
+
 /* Kontrastdesign (Neue Bestellung, Lieferung): die Zonenbox und die Feldränder hängen sonst nur an
    Fläche und Farbe und verschwinden. */
 @media (forced-colors: active) {
   .new-order .zone {
+    border: 1px solid CanvasText;
+  }
+  /* Schwebende Vorschläge: ohne Schatten sonst nicht vom Formular zu trennen. */
+  .new-order .street__sug {
     border: 1px solid CanvasText;
   }
   .new-order .field__input {

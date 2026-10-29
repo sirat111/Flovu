@@ -15,6 +15,7 @@ import {
   type DeliveryPlace,
   type OrderQuoteDraft,
   type OrderType,
+  type StreetSuggestion,
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode } from '../api/new-order';
 
@@ -592,6 +593,48 @@ export function setPlace(draft: OrderDraft, place: DeliveryPlace | null): DraftE
       submission: { ...submission, rejection },
     },
   };
+}
+
+// Was die Übernahme eines Straßenvorschlags mit dem Ort gemacht hat: gesetzt (vorher keiner), geändert
+// (vorher ein anderer), behalten (derselbe, ein schon gewählter bei mehrdeutiger Straße oder ohne
+// geladene Ortsliste), fehlend (kein Ort gewählt und die Straße gehört zu keinem eindeutigen Ort — die
+// Annahme wählt ihn selbst), nicht angeboten (der eindeutige Ort steht nicht in der Ortsliste; der Ort
+// bleibt unverändert und ist zu prüfen) oder Ortsliste nicht geladen (kein Ort gewählt; über
+// Eindeutigkeit lässt sich nichts sagen).
+export type StreetPlaceOutcome =
+  'set' | 'changed' | 'kept' | 'missing' | 'unlisted' | 'places_unavailable';
+
+export type StreetPick =
+  | { readonly ok: true; readonly draft: OrderDraft; readonly place: StreetPlaceOutcome }
+  | { readonly ok: false; readonly reason: DraftEditFailure };
+
+// Übernimmt aus dem Vorschlag nur den Straßennamen und, wenn die Straße eindeutig zu einem Ort gehört,
+// den Ort aus der geladenen Ortsliste. PLZ und Ortsteil des Vorschlags werden nie übernommen; sie kommen
+// mit dem Ort (ADR 0029: die Liste schlägt nur vor). `places`: die geladene Ortsliste, `null` solange
+// sie nicht geladen ist.
+export function pickStreetSuggestion(
+  draft: OrderDraft,
+  suggestion: StreetSuggestion,
+  places: readonly DeliveryPlace[] | null,
+): StreetPick {
+  const withStreet = setAddressField(draft, 'street', suggestion.street);
+  if (!withStreet.ok) return withStreet;
+  const current = draft.address.place;
+  const keepPlace = (absent: StreetPlaceOutcome): StreetPick => ({
+    ok: true,
+    draft: withStreet.draft,
+    place: current === null ? absent : 'kept',
+  });
+  if (suggestion.place_id === null) return keepPlace('missing');
+  if (places === null) return keepPlace('places_unavailable');
+  const listed = places.find((candidate) => candidate.place_id === suggestion.place_id);
+  if (listed === undefined) return { ok: true, draft: withStreet.draft, place: 'unlisted' };
+  if (current !== null && current.place_id === listed.place_id) {
+    return { ok: true, draft: withStreet.draft, place: 'kept' };
+  }
+  const withPlace = setPlace(withStreet.draft, listed);
+  if (!withPlace.ok) return withPlace;
+  return { ok: true, draft: withPlace.draft, place: current === null ? 'set' : 'changed' };
 }
 
 // --- Anlegen -----------------------------------------------------------------------------------------

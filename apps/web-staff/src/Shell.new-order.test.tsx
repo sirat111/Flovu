@@ -107,6 +107,9 @@ function makeApis(): {
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
     },
+    async searchStreets() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder() {
       // Nie beantwortet: dieser Test prüft die Hülle, nicht die Vorschau.
       return new Promise(() => undefined);

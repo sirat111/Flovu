@@ -163,6 +163,9 @@ function makeApis(
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
     },
+    async searchStreets() {
+      return { status: 'ok', suggestions: [] };
+    },
     async previewOrder() {
       return { status: 'ok', preview: PREVIEW };
     },

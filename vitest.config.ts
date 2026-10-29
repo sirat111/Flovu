@@ -13,12 +13,14 @@ export default defineConfig({
         test: {
           name: 'unit',
           // tools/osm-streets: die reine OSM-Umwandlung des Werkzeugs. tools/process-traces und die
-          // Wächter-Hooks sind Node-Skripte ohne Build, ihre Tests deshalb .mjs.
+          // Wächter-Hooks sind Node-Skripte ohne Build, ihre Tests deshalb .mjs — ebenso die
+          // Kontrastprüfung des Design-Systems.
           include: [
             '{apps,packages}/**/*.test.ts',
             'tools/osm-streets/**/*.test.ts',
             'tools/process-traces/**/*.test.mjs',
             '.claude/hooks/test/**/*.test.mjs',
+            'docs/konzept/oberflaechen/design-system/pruefung/**/*.test.mjs',
           ],
           // e2e/** sind Playwright-Specs (*.spec.ts) und gehören nicht in den Vitest-Lauf.
           exclude: [

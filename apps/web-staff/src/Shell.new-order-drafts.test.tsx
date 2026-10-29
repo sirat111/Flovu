@@ -185,6 +185,9 @@ function makeApis(create: CreateAnswer): {
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
     },
+    async searchStreets() {
+      return { status: 'ok', suggestions: [] };
+    },
   };
   return { ordersApi, dayOrdersApi, newOrderApi, createCalls, previewCalls: () => previews };
 }

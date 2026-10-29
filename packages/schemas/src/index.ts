@@ -508,6 +508,7 @@ export {
   DeliveryPlacesResponseSchema,
   type DeliveryPlacesResponse,
   MAX_STREET_PREFIX_LENGTH,
+  MIN_STREET_PREFIX_LENGTH,
   StreetSearchBodySchema,
   type StreetSearchBody,
   StreetSuggestionSchema,

@@ -179,7 +179,7 @@ async function fillAddressAndContact(
   await page.getByRole('textbox', { name: /^Rufnummer/ }).fill(contact.phone);
   await toAddressStep(page);
   await page.getByRole('textbox', { name: /^Name/ }).fill(contact.name);
-  await page.getByLabel(/^Straße/).fill('Linienweg (erfunden)');
+  await streetBox(page).fill('Linienweg (erfunden)');
   await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
 }
 
@@ -389,7 +389,8 @@ test.describe('Annahme · Lieferung von Hand', () => {
 
     const retry = page.getByRole('button', { name: 'Erneut versuchen' });
     await expect(retry).toBeVisible();
-    await expect(page.getByLabel(/^Straße/)).not.toBeEditable();
+    // Eine gesperrte Eingabe zeigt die Straße als schreibgeschütztes Textfeld, ohne Vorschläge.
+    await expect(page.getByRole('textbox', { name: 'Straße', exact: true })).not.toBeEditable();
     await retry.click();
 
     const orderNumber = await orderNumberOnConfirmation(page);
@@ -653,5 +654,324 @@ test.describe('Annahme · Lieferung von Hand · Darstellung', () => {
     await reload.click();
     await expect(placeField(page)).toBeFocused();
     await expect(placeField(page).getByRole('option', { name: ALTDORF })).toHaveCount(1);
+  });
+});
+
+// --- Straßenvorschläge ---------------------------------------------------------------------------
+
+function streetBox(page: Page): Locator {
+  return page.getByRole('combobox', { name: 'Straße', exact: true });
+}
+
+function streetSuggestions(page: Page): Locator {
+  return page.getByRole('listbox', { name: 'Straßenvorschläge' });
+}
+
+function chosenPlace(page: Page): Locator {
+  return placeField(page).locator('option:checked');
+}
+
+// Vorbedingung der Scroll-, Tastatur- und axe-Prüfungen: die offene Liste läuft wirklich über (der Seed
+// hat genug „Lin“-Straßen).
+async function expectListOverflows(page: Page): Promise<void> {
+  await expect(streetSuggestions(page).getByRole('option').first()).toBeVisible();
+  const overflows = await streetSuggestions(page).evaluate(
+    (list) => list.scrollHeight > list.clientHeight,
+  );
+  expect(overflows, 'Vorschlagsliste läuft über').toBe(true);
+}
+
+// Lieferung mit Funghi groß im Schritt „Kunde und Adresse“, noch ohne Ort und Straße.
+async function deliveryAtAddressStep(page: Page): Promise<void> {
+  await openDelivery(page);
+  await funghiLarge(page).click();
+  await toAddressStep(page);
+  await expect(chosenPlace(page)).toHaveText('Bitte wählen');
+}
+
+test.describe('Annahme · Lieferung von Hand · Straßenvorschläge', () => {
+  test.beforeAll(() => {
+    seed = seedAndRead();
+  });
+
+  test('Tablet hochkant: der Kasten reicht über Straße und Hausnummer, nichts läuft seitlich über', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).fill('Lin');
+    await expect(streetSuggestions(page).getByRole('option').first()).toBeVisible();
+
+    const layout = await streetSuggestions(page).evaluate((list) => {
+      const box = list.parentElement;
+      const row = list.closest('.form__row--street');
+      if (box === null || row === null) return null;
+      const boxRect = box.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      return {
+        coversRow: boxRect.left <= rowRect.left + 0.5 && boxRect.right >= rowRect.right - 0.5,
+        listOverflowsSideways: list.scrollWidth > list.clientWidth + 1,
+      };
+    });
+    expect(layout).not.toBeNull();
+    expect(layout?.coversRow).toBe(true);
+    expect(layout?.listOverflowsSideways).toBe(false);
+  });
+
+  test('„Lin“ tippen: Vorschläge mit OpenStreetMap-Hinweis; Straße mit eindeutigem Ort wählen setzt den Ort; der Anfang steht nur im Body', async ({
+    page,
+  }) => {
+    const searches: { readonly url: string; readonly body: unknown }[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/streets/search') {
+        searches.push({ url: request.url(), body: request.postDataJSON() });
+      }
+    });
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).fill('Lin');
+
+    await expect(streetBox(page)).toHaveAttribute('aria-expanded', 'true');
+    const list = streetSuggestions(page);
+    await expect(list.getByRole('option', { name: /Linienweg \(erfunden\)/ })).toBeVisible();
+    await expect(list.getByRole('option', { name: /Lindenhof \(erfunden\)/ })).toBeVisible();
+    const attribution = page.getByRole('link', { name: '© OpenStreetMap-Mitwirkende' });
+    await expect(attribution).toBeVisible();
+    await expect(attribution).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+    await expect(attribution).toHaveAttribute('target', '_blank');
+    await expect(attribution).toHaveAttribute('rel', 'noopener noreferrer');
+    await expectNoAxeViolations(page);
+
+    await list.getByRole('option', { name: /Linienweg \(erfunden\)/ }).click();
+
+    await expect(streetBox(page)).toHaveValue('Linienweg (erfunden)');
+    await expect(streetBox(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(chosenPlace(page)).toHaveText(ALTDORF);
+
+    expect(searches.length).toBeGreaterThan(0);
+    for (const search of searches) {
+      expect(new URL(search.url).search).toBe('');
+      expect(search.url).not.toContain('Lin');
+    }
+    expect(searches.some((search) => JSON.stringify(search.body) === '{"prefix":"Lin"}')).toBe(
+      true,
+    );
+  });
+
+  test('„Lindenhof (erfunden)“ ohne eindeutigen Ort: der Ort bleibt leer, „bitte Ort wählen“ steht da', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).fill('Lindenh');
+    const option = streetSuggestions(page).getByRole('option', { name: /Lindenhof \(erfunden\)/ });
+    await expect(option).toBeVisible();
+    await option.click();
+
+    await expect(streetBox(page)).toHaveValue('Lindenhof (erfunden)');
+    await expect(chosenPlace(page)).toHaveText('Bitte wählen');
+    // Der Hinweis steht am Ort (als Beschreibung des Feldes), nicht nur in der Ansage.
+    await expect(placeField(page)).toHaveAccessibleDescription(/bitte Ort wählen/i);
+
+    await placeField(page).selectOption({ label: 'Neudorf (erfunden) (99912)' });
+    await expect(placeField(page)).not.toHaveAccessibleDescription(/bitte Ort wählen/i);
+  });
+
+  test('freie Straße ohne Vorschlag bleibt möglich; Escape schließt die Liste und leert das Feld nicht', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).fill('Zzfreiweg (erfunden)');
+    await expect(page.getByText(/Keine Straße gefunden/i)).toBeVisible();
+    await expect(page.getByRole('link', { name: '© OpenStreetMap-Mitwirkende' })).toHaveCount(0);
+
+    await streetBox(page).press('Escape');
+    await expect(streetBox(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(streetBox(page)).toHaveValue('Zzfreiweg (erfunden)');
+
+    await streetBox(page).fill('Lin');
+    await expect(streetSuggestions(page).getByRole('option').first()).toBeVisible();
+    await streetBox(page).press('Escape');
+    await expect(streetBox(page)).toHaveValue('Lin');
+    await expect(chosenPlace(page)).toHaveText('Bitte wählen');
+  });
+
+  test('OpenStreetMap-Hinweis bleibt als Fußzeile des Kastens sichtbar; nur die Liste scrollt', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).fill('Lin');
+    await expectListOverflows(page);
+    const attribution = page.getByRole('link', { name: '© OpenStreetMap-Mitwirkende' });
+    await expect(attribution).toBeInViewport({ ratio: 1 });
+
+    // Der Hinweis wird von keinem scrollenden Vorfahren abgeschnitten, und der Kasten um Liste und
+    // Hinweis scrollt selbst nicht — scrollen darf nur die Liste.
+    const layout = await attribution.evaluate((link) => {
+      const listbox = document.querySelector('[role="listbox"]');
+      let box: Element | null = listbox;
+      while (box !== null && !box.contains(link)) box = box.parentElement;
+      const linkRect = link.getBoundingClientRect();
+      const clipped: string[] = [];
+      for (
+        let el = link.parentElement;
+        el !== null && el !== document.body;
+        el = el.parentElement
+      ) {
+        const { overflowY } = getComputedStyle(el);
+        if (overflowY === 'visible') continue;
+        const rect = el.getBoundingClientRect();
+        if (linkRect.top < rect.top - 0.5 || linkRect.bottom > rect.bottom + 0.5) {
+          clipped.push(el.className);
+        }
+      }
+      return {
+        clipped,
+        listInBox: box !== null && listbox !== null && box !== listbox,
+        // Ein Element mit overflow: visible ist kein Scrollbereich; seine scrollHeight sagt dann
+        // nichts darüber, ob der Kasten scrollt.
+        boxScrolls:
+          box === null
+            ? true
+            : ['auto', 'scroll'].includes(getComputedStyle(box).overflowY) &&
+              box.scrollHeight > box.clientHeight + 1,
+      };
+    });
+    console.log(
+      await attribution.evaluate((link) => {
+        const b = link.closest('.street__sug');
+        if (!b) return 'nobox';
+        const cs = getComputedStyle(b);
+        const kids = Array.from(b.children).map((c) => {
+          const r = c.getBoundingClientRect();
+          return `${c.tagName}.${c.className}:${Math.round(r.top)}-${Math.round(r.bottom)}`;
+        });
+        const r = b.getBoundingClientRect();
+        return JSON.stringify({
+          sh: b.scrollHeight,
+          ch: b.clientHeight,
+          ov: cs.overflowY,
+          mh: cs.maxHeight,
+          pad: cs.padding,
+          top: Math.round(r.top),
+          bottom: Math.round(r.bottom),
+          kids,
+        });
+      }),
+    );
+    expect(layout.clipped).toEqual([]);
+    expect(layout.listInBox).toBe(true);
+    expect(layout.boxScrolls).toBe(false);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe ohne Verstöße mit offener Vorschlagsliste und aktiver Zeile (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await signIn(page, seed);
+      await deliveryAtAddressStep(page);
+
+      await streetBox(page).fill('Lin');
+      await expectListOverflows(page);
+      await streetBox(page).press('ArrowDown');
+      await expect(streetBox(page)).toHaveAttribute('aria-activedescendant', /.+/);
+
+      await expectNoAxeViolations(page);
+    });
+  }
+
+  test('Vorschlagszeilen sind mindestens 52 px hoch, der OpenStreetMap-Link mindestens 44 px', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).fill('Lin');
+    const options = streetSuggestions(page).getByRole('option');
+    await expect(options.first()).toBeVisible();
+    const count = await options.count();
+    expect(count).toBeGreaterThan(1);
+    for (let index = 0; index < count; index += 1) {
+      const box = await options.nth(index).boundingBox();
+      expect(box?.height ?? 0, `Vorschlagszeile ${index + 1} hoch`).toBeGreaterThanOrEqual(
+        TARGET_MIN,
+      );
+    }
+
+    const link = await page
+      .getByRole('link', { name: '© OpenStreetMap-Mitwirkende' })
+      .boundingBox();
+    expect(link?.height ?? 0, 'OpenStreetMap-Link hoch').toBeGreaterThanOrEqual(44);
+    expect(link?.width ?? 0, 'OpenStreetMap-Link breit').toBeGreaterThanOrEqual(44);
+  });
+
+  test('Tastatur: Pfeil nach unten bis zur letzten Zeile hält sie in der Liste sichtbar, Enter übernimmt sie', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).fill('Lin');
+    const options = streetSuggestions(page).getByRole('option');
+    await expectListOverflows(page);
+    const count = await options.count();
+    expect(count).toBeGreaterThan(1);
+
+    for (let index = 0; index < count; index += 1) await streetBox(page).press('ArrowDown');
+    const last = options.nth(count - 1);
+    await expect(last).toHaveAttribute('aria-selected', 'true');
+    await expect(streetBox(page)).toHaveAttribute(
+      'aria-activedescendant',
+      (await last.getAttribute('id')) ?? '',
+    );
+
+    // Die letzte Zeile liegt ganz im sichtbaren Bereich der scrollenden Liste.
+    const inside = await last.evaluate((option) => {
+      const listbox = option.closest('[role="listbox"]');
+      if (listbox === null) return false;
+      const outer = listbox.getBoundingClientRect();
+      const inner = option.getBoundingClientRect();
+      return inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+    });
+    expect(inside).toBe(true);
+
+    // Der Straßenname steht vor dem unsichtbaren Trenner „, “ (ohne eindeutigen Ort fehlt er).
+    const street = ((await last.textContent()) ?? '').split(',')[0]?.trim() ?? '';
+    expect(street).not.toBe('');
+    await streetBox(page).press('Enter');
+
+    await expect(streetBox(page)).toHaveValue(street);
+    await expect(streetBox(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(streetBox(page)).toBeFocused();
+  });
+
+  // Die Liste ist kein eigener Tab-Halt (`tabindex="-1"`): ihre Zeilen erreicht man über die Combobox.
+  // axe nimmt das Aufklappfeld einer Combobox von `scrollable-region-focusable` aus, deshalb läuft die
+  // Prüfung ohne Ausnahme.
+  test('Tab aus dem Straßenfeld bei überlaufender Liste: Fokus auf die Hausnummer, Liste zu, axe ohne Verstöße', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).fill('Lin');
+    await expectListOverflows(page);
+    await expectNoAxeViolations(page);
+
+    await streetBox(page).press('Tab');
+
+    await expect(page.getByRole('textbox', { name: /^Hausnummer/ })).toBeFocused();
+    await expect(streetBox(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(streetSuggestions(page)).toHaveCount(0);
+    await expectNoAxeViolations(page);
   });
 });
