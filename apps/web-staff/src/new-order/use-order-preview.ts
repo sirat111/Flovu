@@ -3,17 +3,23 @@ import type { OrderPreviewResponse, OrderQuoteDraft } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import type { LoadFailureKind } from '../orders/OverviewNotes';
 import { toLoadFailure } from '../today/load-failure';
-import { quoteDraftOf, type OrderDraft } from './order-draft';
+import { previewRoundOf, quoteDraftOf, type OrderDraft } from './order-draft';
 
-// Vorschau des Servers zum aktuellen Bestellzettel (ADR 0040). Nach `delayMs` Ruhe geht der Zettel als
-// `POST /api/orders/preview` hinaus. Die Fassung ist der Inhalt dessen, was gerechnet wird (Bestellart und
-// Positionen), nicht das Entwurfs-Objekt: Kundenangaben und die Sperre beim Anlegen ändern keinen Betrag
-// und fragen deshalb nicht neu. Jede Änderung am Zettel zählt als neue Fassung, auch A → B → A; eine
-// späte Antwort auf einen älteren Lauf wird verworfen. Bremst der Server (429), geht bis zum Ablauf
-// keine Anfrage hinaus; danach fragt die Seite genau einmal für den stehenden Zettel neu, ohne zweite
-// Tipp-Pause. Eine gültige Antwort zum aktuellen Zettel bleibt stehen, auch wenn danach eine überholte
-// Anfrage gebremst wird. Nach einem Fehler fragt `retry` sofort neu. Beträge zeigt die Seite nur aus
-// `ready` — ohne aktuelle Antwort steht kein Euro-Betrag als Summe da (Regel 5).
+// Vorschau des Servers zum aktuellen Bestellzettel (ADR 0040). Nach `delayMs` Ruhe geht der Zettel
+// als `POST /api/orders/preview` hinaus. Die Fassung ist der Inhalt dessen, was gerechnet wird
+// (Bestellart, Positionen und bei Lieferung PLZ und Ortsteil des Ortes), nicht das Entwurfs-Objekt:
+// Kundenangaben, Straße, Hausnummer, Stockwerk und die Sperre beim Anlegen ändern keinen Betrag und
+// fragen deshalb nicht neu. Zur Fassung gehört auch die Runde (`previewRoundOf`, steigt mit jeder
+// sicheren Ablehnung): danach steht schon im ersten Bild keine alte Antwort mehr da, der
+// Zwischenspeicher trifft nicht, und die Vorschau fragt neu — gleich in welcher Reihenfolge Senden,
+// Umschalten und Antwort kommen. `onRequest` meldet, wenn eine Anfrage wirklich
+// hinausgeht (nach der Tipp-Pause), mit ihrem Body. Jede Änderung am Zettel zählt als neue Fassung,
+// auch A → B → A; eine späte Antwort auf einen älteren Lauf wird verworfen. Bremst der Server
+// (429), geht bis zum Ablauf keine Anfrage hinaus; danach fragt die Seite genau einmal für den
+// stehenden Zettel neu, ohne zweite Tipp-Pause. Eine gültige Antwort zum aktuellen Zettel bleibt
+// stehen, auch wenn danach eine überholte Anfrage gebremst wird. Nach einem Fehler fragt `retry`
+// sofort neu. Beträge zeigt die Seite nur aus `ready` — ohne aktuelle Antwort steht kein
+// Euro-Betrag als Summe da (Regel 5).
 
 export type OrderPreviewState =
   // Nichts auf dem Zettel: nichts zu rechnen.
@@ -24,11 +30,16 @@ export type OrderPreviewState =
   | { readonly kind: 'pending' }
   | { readonly kind: 'ready'; readonly preview: OrderPreviewResponse }
   | { readonly kind: 'failed'; readonly failure: LoadFailureKind }
+  // Der Server weist den Zettel zurück (400): ein Neuversuch ändert daran nichts.
+  | { readonly kind: 'invalid' }
   | { readonly kind: 'rate_limited' }
   // Sitzung abgelaufen: die Anmeldung übernimmt.
   | { readonly kind: 'expired' };
 
-type Answer = Extract<OrderPreviewState, { readonly kind: 'ready' | 'failed' | 'expired' }>;
+type Answer = Extract<
+  OrderPreviewState,
+  { readonly kind: 'ready' | 'failed' | 'invalid' | 'expired' }
+>;
 
 interface Answered {
   // Fassung, zu der gefragt wurde.
@@ -90,7 +101,11 @@ function recalled(
 
 export interface OrderPreview {
   readonly state: OrderPreviewState;
-  // Denselben Zettel sofort neu rechnen lassen (nach einem Fehler oder einer Ablehnung beim Anlegen).
+  // Schlüssel der Fassung, zu der `state` gehört (für die Seite: gehört eine Antwort zur Fassung
+  // beim Einhängen?).
+  readonly versionKey: string;
+  // Die stehende Antwort verwerfen und denselben Zettel sofort neu rechnen lassen (nach einem
+  // Fehler); während der Bremse erst nach ihrem Ablauf.
   readonly retry: () => void;
 }
 
@@ -102,8 +117,13 @@ export function useOrderPreview(
   onSessionExpired: () => void,
   delayMs: number = DEFAULT_PREVIEW_DELAY_MS,
   memo?: PreviewMemo,
+  onRequest?: (body: OrderQuoteDraft) => void,
 ): OrderPreview {
   const version = useQuoteVersion(draft);
+  const onRequestRef = useRef(onRequest);
+  useEffect(() => {
+    onRequestRef.current = onRequest;
+  }, [onRequest]);
   const [answered, setAnswered] = useState<Answered | null>(() =>
     recalled(memo, draft.id, version),
   );
@@ -118,6 +138,11 @@ export function useOrderPreview(
       remember(memoRef.current, draftIdRef.current, next.version.key, next.answer.preview);
     }
   }, []);
+
+  // Generation der Antworten: `retry` verwirft alles davor, auch Antworten, die noch unterwegs sind
+  // — sonst füllte eine während der Bremse noch laufende Anfrage Anzeige und Zwischenspeicher
+  // wieder.
+  const generationRef = useRef(0);
 
   const onExpiredRef = useRef(onSessionExpired);
   useEffect(() => {
@@ -167,6 +192,8 @@ export function useOrderPreview(
     let current = true;
     const send = () => {
       if (limitedRef.current) return;
+      const generation = generationRef.current;
+      onRequestRef.current?.(body);
       void (async () => {
         let answer: Answer;
         try {
@@ -177,9 +204,11 @@ export function useOrderPreview(
             startLimit(result.retryAfterSeconds);
             return;
           }
-          if (!current) return;
+          if (!current || generation !== generationRef.current) return;
           if (result.status === 'ok') {
             answer = { kind: 'ready', preview: result.preview };
+          } else if (result.status === 'bad_request') {
+            answer = { kind: 'invalid' };
           } else if (result.status === 'session_expired') {
             onExpiredRef.current();
             answer = { kind: 'expired' };
@@ -188,7 +217,7 @@ export function useOrderPreview(
           }
         } catch {
           // Die API wirft vertragsgemäß nicht; tut sie es doch, gibt es keine Summe.
-          if (!current) return;
+          if (!current || generation !== generationRef.current) return;
           answer = { kind: 'failed', failure: 'error' };
         }
         keepAnswer({ version, answer });
@@ -207,20 +236,25 @@ export function useOrderPreview(
     };
   }, [api, version, delayMs, runTick, startLimit, keepAnswer]);
 
+  // Die stehende Antwort und der gemerkte Eintrag gelten nicht mehr — auch während der Bremse, dann
+  // steht der Hinweis auf die Bremse da und gefragt wird nach ihrem Ablauf.
   const retry = useCallback(() => {
-    if (limitedRef.current) return;
+    generationRef.current += 1;
     keepAnswer(null);
+    memoRef.current?.entries.delete(draftIdRef.current);
+    if (limitedRef.current) return;
     sendNowRef.current = true;
     setRunTick((tick) => tick + 1);
   }, [keepAnswer]);
 
-  return { state: stateOf(draft, version, answered, limited), retry };
+  return { state: stateOf(draft, version, answered, limited), versionKey: version.key, retry };
 }
 
-// Fassung des Zettels: bleibt dasselbe Objekt, solange Bestellart und Positionen gleich bleiben.
+// Fassung des Zettels: bleibt dasselbe Objekt, solange Bestellart, Positionen, (bei Lieferung)
+// PLZ und Ortsteil und die Runde (Sendeversuch, `previewRoundOf`) gleich bleiben.
 function useQuoteVersion(draft: OrderDraft): Version {
   const body = quoteDraftOf(draft);
-  const key = body === null ? '' : JSON.stringify(body);
+  const key = body === null ? '' : `${JSON.stringify(body)}|${previewRoundOf(draft)}`;
   // `body` gehört zu `key`: gleicher Schlüssel, gleicher Inhalt.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => ({ body, key }), [key]);

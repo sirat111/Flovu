@@ -179,6 +179,9 @@ function makeApis(create: CreateAnswer): {
     async getOrderDetail(): Promise<GetOrderDetailResult> {
       return { status: 'ok', order: DETAIL };
     },
+    async getDeliveryPlaces() {
+      return { status: 'ok', places: [], incompleteCount: 0 };
+    },
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
     },

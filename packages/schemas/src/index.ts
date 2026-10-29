@@ -108,7 +108,13 @@ export {
   ClosureSchema,
   type Closure,
 } from './opening-hours.js';
-export { DeliveryAddressSchema, type DeliveryAddress } from './delivery-address.js';
+export {
+  DeliveryAddressSchema,
+  type DeliveryAddress,
+  MAX_FLOOR_LENGTH,
+  MAX_HOUSE_NUMBER_LENGTH,
+  MAX_STREET_LENGTH,
+} from './delivery-address.js';
 // Gemeinsame Strassenliste (ADR 0029): Zeilenform und die eine Normalisierung fuer Import und Suche
 export {
   StreetRowSchema,

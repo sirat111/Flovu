@@ -201,6 +201,9 @@ function fakeApi(
     async getOrderDetail() {
       return { status: 'not_found' };
     },
+    async getDeliveryPlaces() {
+      return { status: 'ok', places: [], incompleteCount: 0 };
+    },
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
     },

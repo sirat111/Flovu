@@ -1,0 +1,530 @@
+import { useId, type RefObject } from 'react';
+import type { DeliveryPlace } from '@fluvo/schemas';
+import { ChevronIcon, InfoIcon, NoteIcon, TickIcon } from '../icons';
+import type { LoadFailureKind } from '../orders/OverviewNotes';
+import { formatCents } from '../orders/format';
+import {
+  INVALID_PREVIEW_TEXT,
+  PLACE_REJECTION_TEXT,
+  placeSentence,
+  previewFailedText,
+  shortfallText,
+} from './delivery-format';
+import { rejectionText } from './OrderTicket';
+import {
+  ADDRESS_FIELD_LIMIT,
+  type AddressErrorField,
+  type AddressField,
+  type DraftAddress,
+} from './order-draft';
+import type { OrderPreviewState } from './use-order-preview';
+
+// Schritt „Kunde und Adresse“ bei Lieferung, Abschnitt „Adresse“ (Prototyp annahme-bestellung,
+// `addressFields`, `zoneBox`): Straße und Hausnummer als einfache Textfelder, der Ort als Auswahl
+// aus den Orten des Liefergebiets (`GET /api/delivery-places`), Stockwerk freiwillig. Einen
+// „anderen Ort“ gibt es nicht; unter dem Ort steht immer der Ausweg zur Abholung. Darunter das
+// Liefergebiet so, wie die Vorschau des Servers es nennt: Zone, Liefergebühr, Mindestbestellwert
+// erreicht oder Fehlbetrag — nie selbst gerechnet (Regel 5), nur zur aktuellen Antwort; während neu
+// gerechnet wird, steht „wird geprüft“ da. Die Zonenbox ist keine Live-Region (sie nennt Beträge);
+// den Stand sagt die Seite ohne Betrag an (`deliveryStatusText`). Nach dem Absenden sind alle
+// Felder nur lesbar, auch der Ort, und es gibt keine Auswege, die den Entwurf ändern würden. Kein
+// Feld schlägt etwas vor oder merkt sich etwas.
+
+export type PlacesState =
+  | { readonly kind: 'loading' }
+  | {
+      readonly kind: 'ready';
+      readonly places: readonly DeliveryPlace[];
+      // Wie viele Orte der Server nicht anbieten kann (Fehlpflege) — nur die Zahl, keine Namen.
+      readonly incompleteCount: number;
+    }
+  | { readonly kind: 'failed'; readonly failure: LoadFailureKind }
+  | { readonly kind: 'expired' };
+
+export type AddressFieldErrors = Readonly<Partial<Record<AddressErrorField, string>>>;
+
+export const ADDRESS_FIELD_LABEL: Readonly<Record<AddressErrorField, string>> = {
+  street: 'Straße',
+  houseNumber: 'Hausnummer',
+  floor: 'Stockwerk',
+  place: 'Ort',
+};
+
+export const OUTSIDE_AREA_HINT = 'Nicht im Liefergebiet? Als Abholung aufnehmen';
+
+export const PLACES_FAILED_TEXT = 'Orte nicht geladen.';
+
+// Lehnt die aktuelle Vorschau den Ort ab (außerhalb, nicht eingerichtet)? „Geschlossen“ liegt nicht
+// am Ort.
+export function previewRejectsPlace(preview: OrderPreviewState): boolean {
+  if (preview.kind !== 'ready') return false;
+  const { quote } = preview.preview;
+  return (
+    quote.order_type === 'delivery' &&
+    !quote.delivery.ok &&
+    (quote.delivery.error === 'outside_delivery_area' ||
+      quote.delivery.error === 'delivery_unavailable')
+  );
+}
+
+// Der eine Satz zum Stand einer Lieferung, aus Zone und Urteil der aktuellen Vorschau, nie mit
+// Betrag: erreicht, nicht erreicht, außerhalb, nicht eingerichtet, Obergrenze, geschlossen,
+// Position abgelehnt, gescheitert, gebremst, zurückgewiesen. `null`, solange keine Antwort zur
+// aktuellen Fassung da ist oder der Zettel leer ist. Er ersetzt bei Lieferung die Ansage der Summe.
+export function deliveryStatusText(preview: OrderPreviewState): string | null {
+  switch (preview.kind) {
+    case 'empty':
+    case 'needs_place':
+    case 'pending':
+    case 'expired':
+      return null;
+    case 'failed':
+      return `${previewFailedText(preview.failure)}.`;
+    case 'rate_limited':
+      return 'Summe kurz gebremst — gleich erneut.';
+    case 'invalid':
+      return 'Keine Summe für diese Angaben.';
+    case 'ready':
+      break;
+  }
+  const { quote, verdict } = preview.preview;
+  if (quote.order_type !== 'delivery') return null;
+  if (!quote.delivery.ok) {
+    const { error } = quote.delivery;
+    if (error === 'outside_delivery_area' || error === 'delivery_unavailable') {
+      return placeSentence(error);
+    }
+    return rejectionText(error);
+  }
+  const zone = quote.delivery.terms.zone_name;
+  if (verdict.ok) return `${zone}, Mindestbestellwert erreicht.`;
+  if (verdict.error === 'below_minimum_order') return `${zone}, Mindestbestellwert nicht erreicht.`;
+  return rejectionText(verdict.error);
+}
+
+// Text unter dem Ort, wenn die Liste ihn braucht; `null`: nichts zu sagen.
+function placesNoteText(state: PlacesState): string | null {
+  if (state.kind !== 'ready') return null;
+  const count = state.incompleteCount;
+  const notSelectable =
+    count === 1
+      ? '1 Ort des Liefergebiets ist nicht wählbar — beim Inhaber melden.'
+      : `${count} Orte des Liefergebiets sind nicht wählbar — beim Inhaber melden.`;
+  if (state.places.length === 0) {
+    return count === 0
+      ? 'Kein Liefergebiet eingerichtet — beim Inhaber melden. Bis dahin als Abholung aufnehmen.'
+      : `${notSelectable} Bis dahin als Abholung aufnehmen.`;
+  }
+  return count === 0 ? null : notSelectable;
+}
+
+function describedBy(...ids: readonly (string | null)[]): string | undefined {
+  const present = ids.filter((id): id is string => id !== null);
+  return present.length === 0 ? undefined : present.join(' ');
+}
+
+function Optional() {
+  return (
+    <>
+      {' '}
+      <span className="field__opt">(freiwillig)</span>
+    </>
+  );
+}
+
+function TextField({
+  field,
+  value,
+  required,
+  locked,
+  error,
+  inputRef,
+  onChange,
+}: {
+  readonly field: AddressField;
+  readonly value: string;
+  readonly required: boolean;
+  readonly locked: boolean;
+  readonly error: string | undefined;
+  readonly inputRef: RefObject<HTMLInputElement | null>;
+  readonly onChange: (field: AddressField, value: string) => void;
+}) {
+  const id = useId();
+  const errorId = useId();
+  return (
+    <div className="field">
+      <label className="field__label" htmlFor={id}>
+        {ADDRESS_FIELD_LABEL[field]}
+        {required ? null : <Optional />}
+      </label>
+      <input
+        ref={inputRef}
+        id={id}
+        className="field__input"
+        type="text"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={ADDRESS_FIELD_LIMIT[field]}
+        readOnly={locked}
+        aria-required={required || undefined}
+        aria-invalid={error === undefined ? undefined : true}
+        aria-describedby={describedBy(error === undefined ? null : errorId)}
+        value={value}
+        onChange={(event) => onChange(field, event.target.value)}
+      />
+      {error === undefined ? null : (
+        <p className="field__error" id={errorId}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function DeliveryAddressSection({
+  address,
+  places,
+  preview,
+  locked,
+  errors,
+  streetRef,
+  houseNumberRef,
+  floorRef,
+  placeRef,
+  placeReadOnlyRef,
+  moreItemsRef,
+  onFieldChange,
+  onPlaceChange,
+  onRetryPlaces,
+  onToPickup,
+  onMoreItems,
+}: {
+  readonly address: DraftAddress;
+  readonly places: PlacesState;
+  readonly preview: OrderPreviewState;
+  readonly locked: boolean;
+  readonly errors: AddressFieldErrors;
+  readonly streetRef: RefObject<HTMLInputElement | null>;
+  readonly houseNumberRef: RefObject<HTMLInputElement | null>;
+  readonly floorRef: RefObject<HTMLInputElement | null>;
+  readonly placeRef: RefObject<HTMLSelectElement | null>;
+  // Im gesperrten Entwurf steht statt der Auswahl ein nur lesbares Feld.
+  readonly placeReadOnlyRef: RefObject<HTMLInputElement | null>;
+  readonly moreItemsRef: RefObject<HTMLButtonElement | null>;
+  readonly onFieldChange: (field: AddressField, value: string) => void;
+  readonly onPlaceChange: (place: DeliveryPlace | null) => void;
+  readonly onRetryPlaces: () => void;
+  readonly onToPickup: () => void;
+  readonly onMoreItems: () => void;
+}) {
+  const ids = {
+    title: useId(),
+    place: useId(),
+    placeHint: useId(),
+    placeError: useId(),
+    placeState: useId(),
+    zone: useId(),
+  };
+  const listed = places.kind === 'ready' ? places.places : [];
+  // Ein gewählter Ort bleibt sichtbar, auch wenn die Liste (noch) nicht geladen ist.
+  const chosen = address.place;
+  const options =
+    chosen !== null && !listed.some((place) => place.place_id === chosen.place_id)
+      ? [chosen, ...listed]
+      : listed;
+  const choose = (placeId: string) => {
+    if (placeId === '') {
+      onPlaceChange(null);
+      return;
+    }
+    const place = options.find((candidate) => candidate.place_id === placeId);
+    if (place !== undefined) onPlaceChange(place);
+  };
+  // Lehnt die Vorschau den Ort ab, ist er markiert und verweist auf die Zonenbox, die den Grund
+  // nennt — außer eine Meldung am Feld sagt es schon (kein Satz doppelt). Eine 400 markiert den Ort
+  // nicht: sie kann an einer Position liegen. Der Abhol-Hinweis hängt nur am Knopf.
+  const rejected = previewRejectsPlace(preview);
+  const placeInvalid = errors.place !== undefined || rejected;
+  const noteShown = places.kind !== 'ready' || placesNoteText(places) !== null;
+  const placeDescribedBy = describedBy(
+    errors.place === undefined ? null : ids.placeError,
+    rejected && errors.place === undefined ? ids.zone : null,
+    !locked && noteShown ? ids.placeState : null,
+  );
+
+  return (
+    <section className="form__group" aria-labelledby={ids.title}>
+      <h2 className="form__title" id={ids.title}>
+        Adresse
+      </h2>
+      <div className="form__row form__row--street">
+        <TextField
+          field="street"
+          value={address.street}
+          required
+          locked={locked}
+          error={errors.street}
+          inputRef={streetRef}
+          onChange={onFieldChange}
+        />
+        <TextField
+          field="houseNumber"
+          value={address.houseNumber}
+          required
+          locked={locked}
+          error={errors.houseNumber}
+          inputRef={houseNumberRef}
+          onChange={onFieldChange}
+        />
+      </div>
+      <div className="form__row">
+        <div className="field">
+          <label className="field__label" htmlFor={ids.place}>
+            Ort
+          </label>
+          {locked ? (
+            // Abgeschickt: nur lesbar wie die anderen Felder (fokussierbar, nicht deaktiviert).
+            <input
+              ref={placeReadOnlyRef}
+              id={ids.place}
+              className="field__input"
+              type="text"
+              readOnly
+              aria-required
+              aria-invalid={placeInvalid || undefined}
+              aria-describedby={placeDescribedBy}
+              value={chosen?.display_name ?? ''}
+            />
+          ) : (
+            <div className="field__box">
+              <select
+                ref={placeRef}
+                id={ids.place}
+                className="field__input field__select"
+                aria-required
+                aria-invalid={placeInvalid || undefined}
+                aria-describedby={placeDescribedBy}
+                value={chosen?.place_id ?? ''}
+                onChange={(event) => choose(event.target.value)}
+              >
+                <option value="">Bitte wählen</option>
+                {options.map((place) => (
+                  <option key={place.place_id} value={place.place_id}>
+                    {place.display_name}
+                  </option>
+                ))}
+              </select>
+              <span className="field__chevron" aria-hidden="true">
+                <ChevronIcon />
+              </span>
+            </div>
+          )}
+          {errors.place === undefined ? null : (
+            <p className="field__error" id={ids.placeError}>
+              {errors.place}
+            </p>
+          )}
+          {locked ? null : (
+            <PlacesNote state={places} id={ids.placeState} onRetry={onRetryPlaces} />
+          )}
+        </div>
+        <TextField
+          field="floor"
+          value={address.floor}
+          required={false}
+          locked={locked}
+          error={errors.floor}
+          inputRef={floorRef}
+          onChange={onFieldChange}
+        />
+      </div>
+      {/* Unter der Zeile, in der Tab-Reihenfolge hinter dem Stockwerk: kein Fehltipp direkt neben dem Ort. */}
+      {locked ? null : (
+        <div className="address__other">
+          <p className="form__hint" id={ids.placeHint}>
+            {OUTSIDE_AREA_HINT}
+          </p>
+          <button
+            type="button"
+            className="btn address__pickup"
+            aria-describedby={ids.placeHint}
+            onClick={onToPickup}
+          >
+            Zu Abholung wechseln
+          </button>
+        </div>
+      )}
+      <div id={ids.zone}>
+        <ZoneBox
+          hasPlace={chosen !== null}
+          preview={preview}
+          locked={locked}
+          moreItemsRef={moreItemsRef}
+          onMoreItems={onMoreItems}
+        />
+      </div>
+    </section>
+  );
+}
+
+function PlacesNote({
+  state,
+  id,
+  onRetry,
+}: {
+  readonly state: PlacesState;
+  readonly id: string;
+  readonly onRetry: () => void;
+}) {
+  if (state.kind === 'ready') {
+    const text = placesNoteText(state);
+    return text === null ? null : (
+      <p className="field__hint" id={id}>
+        {text}
+      </p>
+    );
+  }
+  if (state.kind === 'loading') {
+    return (
+      <p className="field__hint" id={id}>
+        Orte werden geladen …
+      </p>
+    );
+  }
+  return (
+    <div className="note note--warning">
+      <NoteIcon />
+      {/* Nur der Text beschreibt den Ort, nicht der Knopf daneben. */}
+      <div id={id}>
+        <b>{PLACES_FAILED_TEXT}</b>
+        <span>
+          {state.kind === 'failed'
+            ? 'Ohne Ort gibt es keine Summe. Erneut laden oder auf Papier aufnehmen.'
+            : 'Nach der Anmeldung werden die Orte neu geladen.'}
+        </span>
+      </div>
+      {state.kind === 'failed' ? (
+        <div className="note__acts">
+          <button type="button" className="btn" onClick={onRetry}>
+            Orte neu laden
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// Liefergebiet nach der Vorschau des Servers; ohne aktuelle Antwort keine Zone und kein Betrag.
+function ZoneBox({
+  hasPlace,
+  preview,
+  locked,
+  moreItemsRef,
+  onMoreItems,
+}: {
+  readonly hasPlace: boolean;
+  readonly preview: OrderPreviewState;
+  readonly locked: boolean;
+  readonly moreItemsRef: RefObject<HTMLButtonElement | null>;
+  readonly onMoreItems: () => void;
+}) {
+  if (!hasPlace) {
+    return (
+      <p className="zone">
+        <InfoIcon />
+        <span>Liefergebiet steht fest, sobald der Ort gewählt ist.</span>
+      </p>
+    );
+  }
+  // Ohne Antwort kein Betrag: derselbe Satz wie im Zettel, damit die Box nicht verschwindet.
+  const plain = (text: string) => (
+    <p className="zone">
+      <InfoIcon />
+      <span>{text}</span>
+    </p>
+  );
+  switch (preview.kind) {
+    case 'empty':
+      return plain('Liefergebiet steht fest, sobald ein Artikel auf dem Zettel ist.');
+    case 'needs_place':
+    case 'pending':
+      return plain('Liefergebiet wird geprüft …');
+    case 'rate_limited':
+      return plain('Liefergebiet kurz gebremst — gleich erneut.');
+    case 'failed':
+      return plain(`${previewFailedText(preview.failure)}.`);
+    case 'invalid':
+      return plain(INVALID_PREVIEW_TEXT.delivery);
+    case 'expired':
+      return plain('Liefergebiet nach der Anmeldung erneut prüfen.');
+    case 'ready':
+      break;
+  }
+  const { quote } = preview.preview;
+  if (quote.order_type !== 'delivery') return null;
+  if (!quote.delivery.ok) {
+    const { error } = quote.delivery;
+    const title =
+      error === 'outside_delivery_area' || error === 'delivery_unavailable'
+        ? PLACE_REJECTION_TEXT[error].title
+        : 'Das Restaurant hat gerade geschlossen';
+    return (
+      <div className="zone zone--out">
+        <NoteIcon />
+        <div>
+          <b>{title}</b>
+          <span>Keine Liefergebühr und keine Summe.</span>
+        </div>
+      </div>
+    );
+  }
+  const { terms } = quote.delivery;
+  const { charge } = quote;
+  if (charge !== null && charge.minimum_order_shortfall_cents > 0) {
+    return (
+      <div className="zone zone--short">
+        <NoteIcon />
+        <div>
+          <b>
+            {`${terms.zone_name} · ${shortfallText(
+              charge.minimum_order_shortfall_cents,
+              terms.min_order_cents,
+            )}`}
+          </b>
+          <span>
+            {`Liefergebühr ${formatCents(terms.delivery_fee_cents)}, gezählt wird der Warenwert ohne Gebühr.`}
+          </span>
+          {locked ? null : (
+            <div className="zone__acts">
+              <button ref={moreItemsRef} type="button" className="btn" onClick={onMoreItems}>
+                Artikel ergänzen
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (charge === null) {
+    return (
+      <p className="zone">
+        <InfoIcon />
+        <span>
+          <b>{terms.zone_name}</b>
+          {` · Liefergebühr ${formatCents(terms.delivery_fee_cents)}`}
+        </span>
+      </p>
+    );
+  }
+  return (
+    <p className="zone zone--ok">
+      <TickIcon />
+      <span>
+        <b>{terms.zone_name}</b>
+        {` · Liefergebühr ${formatCents(terms.delivery_fee_cents)} · Mindestbestellwert ${formatCents(
+          terms.min_order_cents,
+        )} erreicht`}
+      </span>
+    </p>
+  );
+}

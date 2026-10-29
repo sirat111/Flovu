@@ -37,8 +37,9 @@ import {
 // Replay den Body nicht. Nach einer sicheren Ablehnung ist der Entwurf wieder änderbar; die Ablehnung
 // steht sichtbar da und führt zum Feld oder zur Position. Nach dem Anlegen zeigt die Bestätigung
 // Bestellnummer und Summe aus `GET /api/orders/:id` (nicht aus der Vorschau) und eine Abweichung zur
-// letzten Vorschau. Lieferung legt diese Fassung nicht an. Keine Personendaten in Adresse, Konsole oder
-// Browser-Speicher. Die Uhr ist gefälscht (Fake-Timer). Erfundene Testdaten.
+// letzten Vorschau. Lieferung mit Ort und Adresse prüft NewOrderPage.delivery.test.tsx. Keine
+// Personendaten in Adresse, Konsole oder Browser-Speicher. Die Uhr ist gefälscht (Fake-Timer).
+// Erfundene Testdaten.
 
 const DELAY_MS = 400;
 const DRAFT_ID = '0e5e0e5e-0e5e-4e5e-8e5e-000000000001';
@@ -227,6 +228,10 @@ function fakeApi(
   const api: NewOrderApi = {
     async getMenu() {
       return { status: 'ok', menu: MENU };
+    },
+    // Diese Tests wählen keinen Ort; Lieferung anlegen steht in NewOrderPage.delivery.test.tsx.
+    async getDeliveryPlaces() {
+      return { status: 'ok', places: [], incompleteCount: 0 };
     },
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
@@ -600,22 +605,26 @@ describe('NewOrderPage anlegen: „Bestellung anlegen“', () => {
     expect(fake.createCalls).toHaveLength(0);
   });
 
-  it('legt eine Lieferung in dieser Fassung nicht an: „Weiter: Kunde und Adresse“ als nicht verfügbar markiert, mit Grund', async () => {
+  it('führt bei Lieferung mit „Weiter: Kunde und Adresse“ zum Anlegen; ohne Adresse legt sie nicht an', async () => {
     const fake = fakeApi();
     renderView(fake, { orderType: 'delivery' });
     await advance();
     fireEvent.click(funghiButton());
     await advance(DELAY_MS);
 
-    const button = screen.getByRole('button', { name: /^Weiter: Kunde und Adresse$/ });
-    // Nie stumm deaktiviert: erreichbar, aber als nicht verfügbar markiert und mit sichtbarem Grund.
-    expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(button.hasAttribute('disabled')).toBe(false);
-    expect(descriptionOf(button)).toMatch(/Lieferung/);
-
-    fireEvent.click(button);
+    const next = screen.getByRole('button', { name: /^Weiter: Kunde und Adresse$/ });
+    expect(next.getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.click(next);
     await advance();
-    expect(screen.queryByRole('button', { name: 'Bestellung anlegen' })).toBeNull();
+
+    // Nie stumm deaktiviert: erreichbar, aber als nicht verfügbar markiert und mit sichtbarem
+    // Grund.
+    const create = screen.getByRole('button', { name: 'Bestellung anlegen' });
+    expect(create.getAttribute('aria-disabled')).toBe('true');
+    expect(create.hasAttribute('disabled')).toBe(false);
+    expect(descriptionOf(create)).toMatch(/Adresse/);
+    fireEvent.click(create);
+    await advance();
     expect(fake.createCalls).toHaveLength(0);
   });
 
@@ -978,8 +987,8 @@ describe('NewOrderPage anlegen: sichere Ablehnung', () => {
 
     await advance(DELAY_MS);
 
-    // Zwei Vorschauen vor dem Anlegen (Funghi, Cola); jede weitere fragt nach der Ablehnung neu.
-    expect(fake.previewCalls.length).toBeGreaterThan(2);
+    // Zwei Vorschauen vor dem Anlegen (Funghi, Cola), genau eine nach der Ablehnung.
+    expect(fake.previewCalls).toHaveLength(3);
     expect(rejectionNotice().textContent ?? '').toMatch(/Nicht angelegt/);
     expect(document.activeElement).toBe(within(ticket()).getByRole('group', { name: COLA_LINE }));
   });
@@ -1696,15 +1705,17 @@ describe('NewOrderPage: Schritte', () => {
     expect(panel.textContent ?? '').toContain('Aufgerufen wird über die Bestellnummer');
   });
 
-  it('sperrt bei Lieferung den Reiter „Kunde“ mit Grund', async () => {
+  it('öffnet bei Lieferung über den Reiter „Kunde und Adresse“ Name und Adresse', async () => {
     renderView(fakeApi(), { orderType: 'delivery' });
     await advance();
 
     const second = stepTabs()[1];
-    expect(second?.getAttribute('aria-disabled')).toBe('true');
+    expect(second?.getAttribute('aria-disabled')).not.toBe('true');
     if (second !== undefined) fireEvent.click(second);
     await advance();
-    expect(screen.queryByRole('textbox', { name: /^Name/ })).toBeNull();
+    expect(stepTabs()[1]?.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('textbox', { name: /^Name/ })).toBeDefined();
+    expect(screen.getByRole('combobox', { name: 'Ort' })).toBeDefined();
   });
 
   it('öffnet einen gesperrten Entwurf direkt im Schritt mit Hinweis und „Erneut versuchen“', async () => {
@@ -1797,14 +1808,16 @@ describe('NewOrderPage: Rufnummer wie im Prototyp', () => {
 });
 
 describe('NewOrderPage: Texte wie im Prototyp', () => {
-  it('nennt bei Lieferung Reiter 2 „Kunde und Adresse“ und sperrt „Weiter: Kunde und Adresse“ mit Grund', async () => {
+  it('nennt bei Lieferung Reiter 2 „Kunde und Adresse“ und bietet „Weiter: Kunde und Adresse“ an', async () => {
     renderView(fakeApi(), { orderType: 'delivery' });
     await advance();
 
     expect(stepTabs()[1]?.textContent?.replace(/\s+/g, ' ').trim()).toBe('2 Kunde und Adresse');
     const next = screen.getByRole('button', { name: /^Weiter: Kunde und Adresse$/ });
-    expect(next.getAttribute('aria-disabled')).toBe('true');
-    expect(descriptionOf(next)).toMatch(/Lieferung/);
+    expect(next.getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.click(next);
+    await advance();
+    expect(stepTabs()[1]?.getAttribute('aria-selected')).toBe('true');
   });
 
   it('sagt bei leerem Zettel im Schritt „Kunde“, wo Artikel aufgenommen werden', async () => {
@@ -1879,6 +1892,27 @@ describe('NewOrderPage: Blatt bei Abholung auch wegen der Rufnummer', () => {
 
 describe('NewOrderPage: Reiter barrierefrei', () => {
   it('setzt mit Pfeiltasten den Fokus auch auf einen gesperrten Reiter, ohne den Schritt zu wechseln; er nennt den Grund', async () => {
+    const withLine = addItem(createDraft(DRAFT_ID, 'pickup'), FUNGHI_ID, FUNGHI_LARGE);
+    if (!withLine.ok) throw new Error('test setup');
+    const sent = submitDraft(withLine.draft, null);
+    if (!sent.ok) throw new Error('test setup');
+    renderView(fakeApi(), {
+      initialDraft: applySendOutcome(sent.draft, sent.body, { status: 'unclear' }),
+    });
+    await advance();
+    const [items, customer] = stepTabs();
+    if (items === undefined || customer === undefined) throw new Error('test setup');
+    customer.focus();
+
+    fireEvent.keyDown(customer, { key: 'ArrowLeft' });
+    await advance();
+
+    expect(document.activeElement).toBe(items);
+    expect(stepTabs()[1]?.getAttribute('aria-selected')).toBe('true');
+    expect(descriptionOf(items)).toMatch(/gesperrt/);
+  });
+
+  it('wechselt bei Lieferung mit Pfeiltasten in den Schritt „Kunde und Adresse“', async () => {
     renderView(fakeApi(), { orderType: 'delivery' });
     await advance();
     const [items, customer] = stepTabs();
@@ -1888,9 +1922,8 @@ describe('NewOrderPage: Reiter barrierefrei', () => {
     fireEvent.keyDown(items, { key: 'ArrowRight' });
     await advance();
 
-    expect(document.activeElement).toBe(customer);
-    expect(stepTabs()[0]?.getAttribute('aria-selected')).toBe('true');
-    expect(descriptionOf(customer)).toMatch(/Lieferung/);
+    expect(document.activeElement).toBe(stepTabs()[1]);
+    expect(stepTabs()[1]?.getAttribute('aria-selected')).toBe('true');
   });
 
   it('nennt am gesperrten Reiter „Artikel“ eines abgeschickten Entwurfs den Grund', async () => {
@@ -1908,10 +1941,11 @@ describe('NewOrderPage: Reiter barrierefrei', () => {
     if (items !== undefined) expect(descriptionOf(items)).toMatch(/gesperrt/);
   });
 
-  it('geht beim Wechsel auf Lieferung im Schritt „Kunde“ zurück zu „Artikel“, mit Ansage; kein leeres Panel', async () => {
+  it('bleibt beim Wechsel auf Lieferung im zweiten Schritt, der dann auch die Adresse zeigt; der Name bleibt', async () => {
     renderView(fakeApi());
     await advance();
     fireEvent.click(screen.getByRole('button', { name: /^Weiter: Kunde$/ }));
+    typeInto(nameField(), NAME);
 
     fireEvent.click(
       within(screen.getByRole('group', { name: 'Bestellart' })).getByRole('button', {
@@ -1920,12 +1954,11 @@ describe('NewOrderPage: Reiter barrierefrei', () => {
     );
     await advance();
 
-    expect(stepTabs()[0]?.getAttribute('aria-selected')).toBe('true');
-    expect(
-      within(screen.getByRole('tabpanel')).getByRole('group', { name: 'Kategorie' }),
-    ).toBeDefined();
-    const said = screen.getAllByRole('status').map((el) => el.textContent ?? '');
-    expect(said.some((text) => /Schritt 1/.test(text) && /Lieferung/.test(text))).toBe(true);
+    expect(stepTabs()[1]?.getAttribute('aria-selected')).toBe('true');
+    expect(stepTabs()[1]?.textContent?.replace(/\s+/g, ' ').trim()).toBe('2 Kunde und Adresse');
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByRole('combobox', { name: 'Ort' })).toBeDefined();
+    expect(valueOf(within(panel).getByRole('textbox', { name: /^Name/ }))).toBe(NAME);
   });
 
   it('gibt dem Panel in beiden Schritten einen gültigen Namen; der Eingabebereich heißt nicht „Karte“', async () => {

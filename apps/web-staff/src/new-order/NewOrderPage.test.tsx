@@ -197,6 +197,9 @@ function fakeApi(
       menuCount += 1;
       return opts.menu === undefined ? { status: 'ok', menu: MENU } : opts.menu();
     },
+    async getDeliveryPlaces() {
+      return { status: 'ok', places: [], incompleteCount: 0 };
+    },
     async searchMenu() {
       return { status: 'ok', suggestions: [] };
     },

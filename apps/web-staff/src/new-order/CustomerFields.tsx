@@ -1,17 +1,19 @@
-import { useId, type RefObject } from 'react';
+import { useId, type ReactNode, type RefObject } from 'react';
 import type { OrderType } from '@fluvo/schemas';
 import { InfoIcon } from '../icons';
 import { CUSTOMER_FIELD_LIMIT, type CustomerField, type DraftCustomer } from './order-draft';
 
-// Kundenangaben wie im Prototyp annahme-bestellung (Bausteine `.form`, `.field`): Die Rufnummer steht oben
-// im Bestellzettel (bis 760 px über der Karte) — sie kann zuerst, zwischendurch oder zuletzt fallen und
-// ist in jedem Schritt da; bei Mitnehmen gibt es sie nicht (Gast am Tresen). Name,
-// Zahlung und Notiz stehen im Schritt „Kunde“ (`pickupForm`). Die Abholzeit („Abholzeit“ bzw. „Fertig
-// in“) folgt mit dem Zeitraster in einem eigenen Paket und fehlt hier bewusst. Der Name ist ein Hinweis,
-// keine Sperre — fehlt er, fragt „Bestellung anlegen“ nach; deshalb kein `required`. Die Grenzen kommen
-// aus dem Schema. Nach dem Absenden sind die Felder nur lesbar (nicht deaktiviert). Kein Feld schlägt
-// etwas vor, prüft die Rechtschreibung oder merkt sich etwas im Browser. Beanstandet der Server ein Feld,
-// steht die Meldung am Feld (`aria-invalid`, `.field__error`).
+// Kundenangaben wie im Prototyp annahme-bestellung (Bausteine `.form`, `.field`): Die Rufnummer
+// steht oben im Bestellzettel (bis 760 px über der Karte) — sie kann zuerst, zwischendurch oder
+// zuletzt fallen und ist in jedem Schritt da; bei Mitnehmen gibt es sie nicht (Gast am Tresen).
+// Name, Zahlung und Notiz stehen im Schritt „Kunde“ (`pickupForm`); bei Lieferung Name, Adresse und
+// Notiz für Küche und Fahrer, ohne Zahlung (`customerForm`). Die Abholzeit („Abholzeit“ bzw.
+// „Fertig in“) folgt mit dem Zeitraster in einem eigenen Paket und fehlt hier bewusst. Der Name ist
+// ein Hinweis, keine Sperre — fehlt er, fragt „Bestellung anlegen“ nach; deshalb kein `required`.
+// Die Grenzen kommen aus dem Schema. Nach dem Absenden sind die Felder nur lesbar (nicht
+// deaktiviert). Kein Feld schlägt etwas vor, prüft die Rechtschreibung oder merkt sich etwas im
+// Browser. Beanstandet der Server ein Feld, steht die Meldung am Feld (`aria-invalid`,
+// `.field__error`).
 
 export const CUSTOMER_FIELD_LABEL: Readonly<Record<CustomerField, string>> = {
   name: 'Name',
@@ -96,19 +98,25 @@ const PAYMENT_TEXT: Readonly<Record<Exclude<OrderType, 'delivery'>, string>> = {
   takeaway: 'Bezahlt wird an der Kasse des Restaurants. fluvo kassiert nicht.',
 };
 
-// Schritt „Kunde“ bei Abholung und Mitnehmen: Name, Zahlung (nur angezeigt), Notiz für die Küche.
-export function CustomerStep({
-  orderType,
-  customer,
-  nameOptional,
-  locked,
-  errors,
-  headingRef,
-  nameRef,
-  noteRef,
-  onChange,
-}: {
-  readonly orderType: Exclude<OrderType, 'delivery'>;
+const NOTE_LABEL: Readonly<Record<OrderType, string>> = {
+  pickup: 'Notiz für die Küche',
+  takeaway: 'Notiz für die Küche',
+  delivery: 'Notiz für Küche und Fahrer',
+};
+
+const NOTE_PLACEHOLDER: Readonly<Record<OrderType, string>> = {
+  pickup: 'z. B. holt der Nachbar ab',
+  takeaway: 'z. B. Besteck dazu',
+  delivery: 'z. B. beim Nachbarn klingeln',
+};
+
+// Schritt „Kunde“: Name, bei Abholung und Mitnehmen die Zahlung (nur angezeigt), bei Lieferung die
+// Adresse (`address`), dann die Notiz.
+// Bei Lieferung ist der Abschnitt „Adresse“ Pflicht, sonst gibt es ihn nicht.
+type CustomerStepProps = (
+  | { readonly orderType: 'delivery'; readonly address: ReactNode }
+  | { readonly orderType: Exclude<OrderType, 'delivery'>; readonly address?: never }
+) & {
   readonly customer: DraftCustomer;
   // Der Server erwartet keinen Namen (Mitnehmen beim Restaurant ohne Namenspflicht).
   readonly nameOptional: boolean;
@@ -118,7 +126,20 @@ export function CustomerStep({
   readonly nameRef: RefObject<HTMLInputElement | null>;
   readonly noteRef: RefObject<HTMLTextAreaElement | null>;
   readonly onChange: (field: CustomerField, value: string) => void;
-}) {
+};
+
+export function CustomerStep(props: CustomerStepProps) {
+  const {
+    orderType,
+    customer,
+    nameOptional,
+    locked,
+    errors,
+    headingRef,
+    nameRef,
+    noteRef,
+    onChange,
+  } = props;
   const ids = {
     title: useId(),
     payment: useId(),
@@ -163,18 +184,22 @@ export function CustomerStep({
           <FieldError id={ids.nameError} message={errors.name} />
         </div>
       </section>
-      <section className="form__group" aria-labelledby={ids.payment}>
-        <h2 className="form__title" id={ids.payment}>
-          Zahlung
-        </h2>
-        <p className="zone">
-          <InfoIcon />
-          <span>{PAYMENT_TEXT[orderType]}</span>
-        </p>
-      </section>
+      {props.orderType === 'delivery' ? (
+        props.address
+      ) : (
+        <section className="form__group" aria-labelledby={ids.payment}>
+          <h2 className="form__title" id={ids.payment}>
+            Zahlung
+          </h2>
+          <p className="zone">
+            <InfoIcon />
+            <span>{PAYMENT_TEXT[props.orderType]}</span>
+          </p>
+        </section>
+      )}
       <section className="form__group">
         <label className="form__title" htmlFor={ids.note}>
-          Notiz für die Küche <span className="field__opt">(freiwillig)</span>
+          {NOTE_LABEL[orderType]} <span className="field__opt">(freiwillig)</span>
         </label>
         <textarea
           ref={noteRef}
@@ -183,7 +208,7 @@ export function CustomerStep({
           rows={2}
           autoComplete="off"
           spellCheck={false}
-          placeholder={orderType === 'pickup' ? 'z. B. holt der Nachbar ab' : 'z. B. Besteck dazu'}
+          placeholder={NOTE_PLACEHOLDER[orderType]}
           maxLength={CUSTOMER_FIELD_LIMIT.note}
           readOnly={locked}
           aria-invalid={errors.note === undefined ? undefined : true}

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -17,12 +18,14 @@ import {
   type OrderingMenuItem,
   type OrderingMenuOption,
   type OrderingMenuVariant,
+  type OrderPreviewResponse,
   type OrderType,
   type QuoteLine,
+  type DeliveryPlace,
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
 import { NoteIcon, TickIcon } from '../icons';
-import { ORDER_TYPE_LABEL, formatBusinessDay } from '../orders/format';
+import { ORDER_TYPE_LABEL, formatBusinessDay, formatCents } from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
 import {
   ItemRow,
@@ -52,7 +55,17 @@ import {
   fieldErrorText,
   type CustomerFieldErrors,
 } from './CustomerFields';
+import {
+  ADDRESS_FIELD_LABEL,
+  DeliveryAddressSection,
+  PLACES_FAILED_TEXT,
+  previewRejectsPlace,
+  deliveryStatusText,
+  type AddressFieldErrors,
+  type PlacesState,
+} from './DeliveryFields';
 import { OrderConfirmation } from './OrderConfirmation';
+import { PLACE_REJECTION_TEXT, placeSentence } from './delivery-format';
 import { articleCount, draftLabel } from './draft-label';
 import {
   addItem,
@@ -60,15 +73,25 @@ import {
   changeQuantity,
   hasContent,
   isLocked,
+  isLineError,
+  isPlaceError,
   isUnclearLock,
   mergeTwins,
   removeLine,
   removeOption,
+  setAddressField,
   setCustomerField,
   setLineNote,
   setOrderType,
+  setPlace,
   setStep,
+  addressFieldOfPath,
+  missingAddressFields,
+  openRejectionKey,
+  type AddressErrorField,
+  type AddressField,
   type CustomerField,
+  type RequiredAddressField,
   type DraftStep,
   type DraftEdit,
   type DraftEditFailure,
@@ -118,12 +141,50 @@ const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
   locked: 'Die Bestellung ist abgeschickt; der Zettel ist bis zum Ergebnis gesperrt.',
 };
 
-// Anlegen (Abholung und Mitnehmen). Lieferung legt erst die Scheibe mit der Ortswahl an; bis dahin ist
-// der Knopf da, aber als nicht verfügbar markiert und nennt den Grund — wie der Prototyp jedes noch nicht
-// mögliche Anlegen zeigt.
+// Anlegen: geht es noch nicht, ist der Knopf da, aber als nicht verfügbar markiert und nennt den
+// Grund — wie der Prototyp jedes noch nicht mögliche Anlegen zeigt. Ohne Ort, Straße oder
+// Hausnummer kann eine Lieferung nicht angelegt werden (das Schema verlangt sie); der Tipp führt
+// zum ersten fehlenden Feld.
 const NO_ITEMS_TEXT = 'Noch kein Artikel auf dem Zettel.';
-const DELIVERY_TEXT =
-  'Lieferung lässt sich hier noch nicht anlegen (Ort und Adresse folgen). Bis dahin auf Papier aufnehmen.';
+// Der Grund am Knopf nennt nur, was wirklich fehlt.
+function addressMissingText(fields: readonly RequiredAddressField[]): string {
+  return `Für die Lieferung fehlt noch in der Adresse: ${fields
+    .map((field) => ADDRESS_FIELD_LABEL[field])
+    .join(', ')}.`;
+}
+
+// Warum „Bestellung anlegen“ nicht geht: `shown` steht sichtbar am Knopf, `said` ist die Ansage
+// beim Tipp — eine Ansage nennt nie einen Betrag.
+interface BlockReason {
+  readonly shown: string;
+  readonly said: string;
+}
+
+function blockOf(text: string): BlockReason {
+  return { shown: text, said: text };
+}
+
+// Was die Vorschau einer Lieferung ablehnt, legt auch `createOrder` nicht an; Grund wie im
+// Prototyp, der Mindestwert aus der Antwort des Servers (nur sichtbar).
+function deliveryBlockOf(preview: OrderPreviewResponse): BlockReason | null {
+  const { quote, verdict } = preview;
+  if (verdict.ok || quote.order_type !== 'delivery') return null;
+  switch (verdict.error) {
+    case 'outside_delivery_area':
+      return blockOf(placeSentence('outside_delivery_area'));
+    case 'delivery_unavailable':
+      return blockOf(placeSentence('delivery_unavailable'));
+    case 'below_minimum_order':
+      return quote.delivery.ok
+        ? {
+            shown: `Unter dem Mindestbestellwert von ${formatCents(quote.delivery.terms.min_order_cents)}.`,
+            said: 'Unter dem Mindestbestellwert. Artikel ergänzen.',
+          }
+        : null;
+    default:
+      return null;
+  }
+}
 
 // Feldpfade des Servers, die ein Kundenfeld meinen. `Map` statt Objekt: ein Pfad wie `constructor` darf
 // nie auf etwas Geerbtes treffen.
@@ -132,6 +193,30 @@ const FIELD_OF_PATH: ReadonlyMap<string, CustomerField> = new Map<string, Custom
   ['contact_phone', 'phone'],
   ['note', 'note'],
 ]);
+
+// Meldung an den Adressfeldern: nach einem Versuch anzulegen an jedem leeren Pflichtfeld; nach
+// einer Ablehnung am Ort, wenn sie am Ort hing, sonst je beanstandetem Pfad — neutral, nie mit
+// einem Wert.
+function addressErrorsOf(
+  rejection: DraftRejection | null,
+  empty: readonly RequiredAddressField[],
+): AddressFieldErrors {
+  const errors: Partial<Record<AddressErrorField, string>> = {};
+  for (const field of empty) errors[field] = `${ADDRESS_FIELD_LABEL[field]} fehlt.`;
+  if (rejection === null) return errors;
+  if (rejection.error === 'outside_delivery_area' || rejection.error === 'delivery_unavailable') {
+    errors.place = placeSentence(rejection.error);
+  }
+  for (const path of rejection.paths) {
+    const field = addressFieldOfPath(path);
+    if (field === undefined) continue;
+    errors[field] =
+      field === 'place'
+        ? 'So nicht möglich. Einen Ort aus der Liste wählen.'
+        : 'So nicht möglich. Bitte prüfen.';
+  }
+  return errors;
+}
 
 // Position (1-basiert) aus einem Pfad wie `items.2.quantity`.
 function positionOfPath(path: string): number | null {
@@ -156,6 +241,11 @@ function rejectionReason(rejection: DraftRejection): string {
         const label = CUSTOMER_FIELD_LABEL[field];
         return `${label} ist so nicht möglich. ${label} prüfen, dann erneut anlegen.`;
       }
+      const addressField = path === undefined ? undefined : addressFieldOfPath(path);
+      if (addressField !== undefined) {
+        const label = ADDRESS_FIELD_LABEL[addressField];
+        return `${label} ist so nicht möglich. ${label} prüfen, dann erneut anlegen.`;
+      }
       const position = path === undefined ? null : positionOfPath(path);
       if (position !== null) {
         return `Position ${position + 1} ist so nicht möglich. Menge prüfen, dann erneut anlegen.`;
@@ -167,9 +257,9 @@ function rejectionReason(rejection: DraftRejection): string {
     case 'below_minimum_order':
       return 'unter dem Mindestbestellwert. Artikel ergänzen, dann erneut anlegen.';
     case 'outside_delivery_area':
-      return 'außerhalb des Liefergebiets. Als Abholung aufnehmen.';
+      return `${PLACE_REJECTION_TEXT.outside_delivery_area.inSentence}. Als Abholung aufnehmen.`;
     case 'delivery_unavailable':
-      return 'Lieferung dorthin ist nicht eingerichtet. Als Abholung aufnehmen.';
+      return `${PLACE_REJECTION_TEXT.delivery_unavailable.inSentence}. Als Abholung aufnehmen.`;
     case 'forbidden_origin':
       return 'die Anfrage kam nicht von dieser Seite. Seite neu laden, dann erneut anlegen.';
     case 'unknown':
@@ -179,10 +269,6 @@ function rejectionReason(rejection: DraftRejection): string {
       return unknown;
     }
   }
-}
-
-function isLineError(error: CreateRejectionCode): boolean {
-  return error === 'item_unavailable' || error === 'not_found' || error === 'price_missing';
 }
 
 // Meldung am Feld für jeden beanstandeten Kundenpfad.
@@ -395,15 +481,57 @@ function useMenu(api: NewOrderApi, onSessionExpired: () => void) {
   return { state, retry };
 }
 
-// Wohin der Fokus nach dem nächsten Zeichnen geht: Mengenwahl einer Zeile, die Überschrift des Zettels,
-// ein Kundenfeld, „Bestellung anlegen“, „Erneut versuchen“, „Eingabe verwerfen“, die Überschrift des
-// Schritts „Kunde“ oder ein Schritt-Reiter.
+// Orte des Liefergebiets, einmal je Seite geladen (wie die Karte); ohne Orte keine Ortswahl.
+function usePlaces(api: NewOrderApi, onSessionExpired: () => void) {
+  const [state, setState] = useState<PlacesState>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const onExpiredRef = useRef(onSessionExpired);
+  useEffect(() => {
+    onExpiredRef.current = onSessionExpired;
+  }, [onSessionExpired]);
+
+  useEffect(() => {
+    let current = true;
+    void (async () => {
+      let next: PlacesState;
+      try {
+        const result = await api.getDeliveryPlaces();
+        if (result.status === 'ok') {
+          next = { kind: 'ready', places: result.places, incompleteCount: result.incompleteCount };
+        } else if (result.status === 'session_expired') next = { kind: 'expired' };
+        else next = { kind: 'failed', failure: toLoadFailure(result.status) };
+      } catch {
+        // Die API wirft vertragsgemäß nicht; tut sie es doch, gelten die Orte als nicht geladen.
+        next = { kind: 'failed', failure: 'error' };
+      }
+      if (!current) return;
+      if (next.kind === 'expired') onExpiredRef.current();
+      setState(next);
+    })();
+    return () => {
+      current = false;
+    };
+  }, [api, attempt]);
+
+  const retry = useCallback(() => {
+    setState({ kind: 'loading' });
+    setAttempt((n) => n + 1);
+  }, []);
+  return useMemo(() => ({ state, retry }), [state, retry]);
+}
+
+// Wohin der Fokus nach dem nächsten Zeichnen geht: Mengenwahl einer Zeile, die Überschrift des
+// Zettels, ein Kundenfeld, ein Feld der Lieferadresse, das Suchfeld, „Bestellung anlegen“, „Erneut
+// versuchen“, „Eingabe verwerfen“, die Überschrift des Schritts „Kunde“ oder ein Schritt-Reiter.
 type FocusTarget =
   | { readonly line: string }
   | { readonly edit: string }
   | { readonly category: string }
   | { readonly field: CustomerField }
+  | { readonly address: AddressErrorField }
   | { readonly tab: DraftStep }
+  | 'search'
+  | 'moreItems'
   | 'ticket'
   | 'create'
   | 'retry'
@@ -437,10 +565,6 @@ function useNarrow(): boolean {
   return narrow;
 }
 
-// Ansage, wenn der Wechsel auf Lieferung den Schritt „Kunde“ verlässt.
-const BACK_TO_ITEMS_TEXT =
-  'Lieferung: zurück zu Schritt 1 „Artikel“. Kunde und Adresse folgen mit der Ortswahl.';
-
 // Seite „Neue Bestellung“: Hauptüberschrift, Karte (einmal geladen) und die gemerkten Vorschauen; darunter
 // die angezeigte Eingabe, je Eingabe neu eingehängt (`key`). So trägt nichts — Ansagen, Blatt, Fokusziel,
 // Summe der Bestätigung — von einer Eingabe in die nächste. Die Hauptüberschrift bekommt den Fokus nur
@@ -448,6 +572,7 @@ const BACK_TO_ITEMS_TEXT =
 export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderPageProps) {
   const ownHeadingRef = useRef<HTMLHeadingElement>(null);
   const loaded = useMenu(props.api, props.onSessionExpired);
+  const places = usePlaces(props.api, props.onSessionExpired);
   // Ein Zwischenspeicher, kein Zustand zum Zeichnen: er wird nur gelesen, wenn eine Eingabe einhängt. Die
   // Uhr gilt ab dem ersten Zeichnen (sie wechselt nicht).
   const [previewMemo] = useState<PreviewMemo>(() => createPreviewMemo(now));
@@ -468,13 +593,20 @@ export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderP
       <h1 ref={headingRef ?? ownHeadingRef} tabIndex={-1} className="visually-hidden">
         Neue Bestellung
       </h1>
-      <DraftPage key={props.draft.id} {...props} menu={menu} previewMemo={previewMemo} />
+      <DraftPage
+        key={props.draft.id}
+        {...props}
+        menu={menu}
+        places={places}
+        previewMemo={previewMemo}
+      />
     </>
   );
 }
 
 interface DraftPageProps extends Omit<NewOrderPageProps, 'headingRef' | 'now'> {
   readonly menu: { readonly state: MenuState; readonly retry: () => void };
+  readonly places: { readonly state: PlacesState; readonly retry: () => void };
   readonly previewMemo: PreviewMemo;
 }
 
@@ -527,11 +659,29 @@ function DraftPage({
   searchDelayMs,
   searchFieldRef,
   menu,
+  places,
   previewMemo,
 }: DraftPageProps) {
   const menuHeadingId = useId();
   const createWhyId = useId();
-  const preview = useOrderPreview(api, draft, onSessionExpired, previewDelayMs, previewMemo);
+  // Jede Ansage ist ein neuer Textknoten, damit auch eine Wiederholung angesagt wird.
+  const [said, setSaid] = useState<{ readonly text: string; readonly key: number } | null>(null);
+  // Nach einer Ortswahl: „wird geprüft“ erst ansagen, wenn die Anfrage nach der Tipp-Pause
+  // hinausgeht — Pfeiltasten auf der Auswahl lösen bei jedem Schritt eine Wahl aus.
+  const placeCheckRef = useRef(false);
+  const preview = useOrderPreview(
+    api,
+    draft,
+    onSessionExpired,
+    previewDelayMs,
+    previewMemo,
+    (body) => {
+      if (body.order_type !== 'delivery') placeCheckRef.current = false;
+      if (!placeCheckRef.current) return;
+      placeCheckRef.current = false;
+      setSaid((last) => ({ text: 'Liefergebiet wird geprüft …', key: (last?.key ?? 0) + 1 }));
+    },
+  );
   // Angelegt, während diese Eingabe zu sehen war (oder über „… öffnen“ hierher): dann bekommt die
   // Bestätigung den Fokus. Beim bloßen Umschalten auf eine angelegte Eingabe bleibt er am Umschalter.
   const [createdHere] = useState(draft.submission.kind !== 'created');
@@ -546,11 +696,19 @@ function DraftPage({
   const tabRefs = useRef<Partial<Record<DraftStep, HTMLButtonElement | null>>>({});
   const tabIds = { items: useId(), customer: useId() };
   const panelId = useId();
-  const nextWhyId = useId();
   const tabWhyId = useId();
   const narrow = useNarrow();
   const phoneRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const streetRef = useRef<HTMLInputElement>(null);
+  const houseNumberRef = useRef<HTMLInputElement>(null);
+  const floorRef = useRef<HTMLInputElement>(null);
+  const placeRef = useRef<HTMLSelectElement>(null);
+  const placeReadOnlyRef = useRef<HTMLInputElement>(null);
+  const moreItemsRef = useRef<HTMLButtonElement>(null);
+  // Nach dem ersten Versuch, ohne vollständige Adresse anzulegen, stehen die Meldungen an den
+  // Feldern.
+  const [addressTried, setAddressTried] = useState(false);
   const pendingFocusRef = useRef<FocusTarget | null>(null);
   // Nach der Ablehnung einer Position: die neue Vorschau nennt sie, dann geht der Fokus dorthin.
   const awaitLineFocusRef = useRef(false);
@@ -568,16 +726,88 @@ function DraftPage({
   // Zuletzt angetippter Artikel „momentan aus“: unter seiner Zeile steht der Grund.
   const [blockedItemId, setBlockedItemId] = useState<string | null>(null);
   const sheetOpen = sheet !== null;
-  // Jede Ansage ist ein neuer Textknoten, damit auch eine Wiederholung angesagt wird.
-  const [said, setSaid] = useState<{ readonly text: string; readonly key: number } | null>(null);
   const say = (text: string) => setSaid((last) => ({ text, key: (last?.key ?? 0) + 1 }));
   // Grenze sichtbar am Zettel, bis zur nächsten gelungenen Änderung.
   const [notice, setNotice] = useState<string | null>(null);
-  // Zuletzt angesagter Stand der Summe; nachgeführt während des Zeichnens (abgeleiteter Zustand), damit
-  // eine Ansage nur bei einem neuen Stand erscheint.
-  const [sumSaid, setSumSaid] = useState<SumSaid>(NOTHING_SAID);
-  const nextSumSaid = nextSumAnnouncement(sumSaid, preview.state);
+  // Zuletzt angesagter Stand der Summe; nachgeführt während des Zeichnens (abgeleiteter Zustand),
+  // damit eine Ansage nur bei einem neuen Stand erscheint. Beim Einhängen (anderer Entwurf,
+  // gemerkte Vorschau) wird nichts angesagt: der Stand beim ersten Zeichnen gilt als schon gesagt.
+  // Bei Lieferung schweigt sie; dort sagt der eine Satz zum Stand an (unten). Während Lieferung
+  // hält sie `NOTHING_SAID`: nach einem Wechsel zu Abholung oder Mitnehmen kommt kein veralteter
+  // Satz der Lieferung und kein „Summe steht wieder da“.
+  const sumForDelivery = draft.orderType === 'delivery';
+  const [sumSaidAtMount] = useState(() =>
+    sumForDelivery ? NOTHING_SAID : nextSumAnnouncement(NOTHING_SAID, preview.state),
+  );
+  const [sumSaid, setSumSaid] = useState<SumSaid>(sumSaidAtMount);
+  const nextSumSaid = sumForDelivery ? NOTHING_SAID : nextSumAnnouncement(sumSaid, preview.state);
   if (nextSumSaid !== sumSaid) setSumSaid(nextSumSaid);
+
+  // Der eine Satz zum Stand einer Lieferung mit Ort (`deliveryStatusText`), nachgeführt während des
+  // Zeichnens: ändert er sich, während die Seite eingehängt ist, wird er einmal angesagt. Beim
+  // Einhängen gilt der aktuelle Satz als gesagt; ist noch keine Antwort da, wird die erste zur
+  // selben Fassung still übernommen. Ohne Lieferung oder Ort (und nach einer Ortswahl) ist er
+  // vergessen.
+  const statusForgotten = draft.orderType !== 'delivery' || draft.address.place === null;
+  const statusText = statusForgotten ? null : deliveryStatusText(preview.state);
+  const [statusSaid, setStatusSaid] = useState<StatusSaid>(() => ({
+    text: statusText,
+    adoptVersion: statusText === null && !statusForgotten ? preview.versionKey : null,
+  }));
+  const statusStep = nextStatus(
+    statusSaid,
+    statusText,
+    statusForgotten,
+    preview.versionKey,
+    preview.state.kind === 'ready',
+  );
+  if (statusStep.next !== statusSaid) {
+    setStatusSaid(statusStep.next);
+    const said = statusStep.next.text;
+    if (statusStep.announce && said !== null) {
+      setSaid((last) => ({ text: said, key: (last?.key ?? 0) + 1 }));
+    }
+  }
+
+  // Fokus nach dem Ausgang des Anlegens: eine sichere Ablehnung führt zum Feld oder zur Position,
+  // ein unklarer Ausgang zu „Erneut versuchen“. Abgeleitet aus dem Entwurf, gleich welche Seite
+  // gesendet hat; nur wenn sich der Stand ändert, während diese Seite eingehängt ist — was beim
+  // Einhängen schon da war, gilt als gesehen (nach einem Wechsel der Ansicht behält die Hülle den
+  // Fokus auf der Überschrift). Vor dem Effekt, der den Fokus setzt, damit er das Ziel im selben
+  // Durchgang anwendet.
+  const outcomeKey = outcomeKeyOf(draft);
+  const seenOutcomeRef = useRef(outcomeKey);
+  useEffect(() => {
+    if (outcomeKey === seenOutcomeRef.current) return;
+    seenOutcomeRef.current = outcomeKey;
+    const { submission } = draft;
+    if (submission.kind === 'locked') {
+      pendingFocusRef.current = 'retry';
+      return;
+    }
+    if (submission.kind !== 'editing' || submission.rejection === null) return;
+    const { error, paths } = submission.rejection;
+    const path = paths[0];
+    const field = path === undefined ? undefined : FIELD_OF_PATH.get(path);
+    const addressField = path === undefined ? undefined : addressFieldOfPath(path);
+    const position = path === undefined ? null : positionOfPath(path);
+    const line = position === null ? undefined : draft.lines[position];
+    if (field !== undefined) pendingFocusRef.current = { field };
+    else if (addressField !== undefined) pendingFocusRef.current = { address: addressField };
+    else if (line !== undefined) pendingFocusRef.current = { line: line.lineId };
+    else if (isLineError(error)) {
+      // Die Antwort nennt die Position nicht; die neue Vorschau tut es.
+      pendingFocusRef.current = 'ticket';
+      awaitLineFocusRef.current = true;
+    } else if (isPlaceError(error)) {
+      pendingFocusRef.current = { address: 'place' };
+    } else if (error === 'below_minimum_order') {
+      // Wie „Artikel ergänzen“: in den Schritt „Artikel“ (setzt der Entwurf), Fokus ins Suchfeld.
+      pendingFocusRef.current = 'search';
+    } else pendingFocusRef.current = 'create';
+    // Nur bei einem neuen Stand; der Entwurf dazu ist der dieser Kennung.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outcomeKey]);
 
   // Fokus nach dem Entfernen erst, wenn die neue Zeilenliste gezeichnet ist.
   useEffect(() => {
@@ -602,6 +832,22 @@ function DraftPage({
     }
     if (target === 'step') {
       stepHeadingRef.current?.focus();
+      return;
+    }
+    if (target === 'search') {
+      searchInputRef.current?.focus();
+      return;
+    }
+    if (target === 'moreItems') {
+      moreItemsRef.current?.focus();
+      return;
+    }
+    if ('address' in target) {
+      const field = target.address;
+      if (field === 'place') (placeRef.current ?? placeReadOnlyRef.current)?.focus();
+      else if (field === 'street') streetRef.current?.focus();
+      else if (field === 'houseNumber') houseNumberRef.current?.focus();
+      else floorRef.current?.focus();
       return;
     }
     if ('edit' in target) {
@@ -679,32 +925,10 @@ function DraftPage({
   }, [sheetOpen]);
   useEffect(() => () => onCoverRef.current?.(false), []);
 
-  // Fokus nach dem Ausgang einer Anfrage (nur, solange die Seite eingehängt ist).
-  const onOutcome = (outcome: CreateOrderOutcome, after: OrderDraft) => {
-    if (outcome.status === 'created') return;
-    if (outcome.status !== 'rejected' || after.submission.kind !== 'editing') {
-      // Gesperrt (unklar, Wiederholung abgelehnt, abgelaufen): „Erneut versuchen“ steht da.
-      pendingFocusRef.current = 'retry';
-      return;
-    }
-    const path = outcome.paths[0];
-    const field = path === undefined ? undefined : FIELD_OF_PATH.get(path);
-    const position = path === undefined ? null : positionOfPath(path);
-    const line = position === null ? undefined : after.lines[position];
-    if (field !== undefined) pendingFocusRef.current = { field };
-    else if (line !== undefined) pendingFocusRef.current = { line: line.lineId };
-    else if (isLineError(outcome.error)) {
-      // Die Antwort nennt die Position nicht; die Vorschau tut es.
-      pendingFocusRef.current = 'ticket';
-      awaitLineFocusRef.current = true;
-      preview.retry();
-    } else pendingFocusRef.current = 'create';
-  };
   const sendDraft = useCreateOrder(api, draft, {
     onBeginSend,
     onDraftUpdate,
     onSessionExpired,
-    onOutcome,
   });
 
   const entries = useMemo(
@@ -1015,21 +1239,16 @@ function DraftPage({
   const sending = submission.kind === 'sending';
   // Ein abgeschickter Entwurf steht immer im Schritt „Kunde“: dort stehen Hinweis und „Erneut versuchen“.
   const step: DraftStep = submission.kind === 'editing' ? draft.step : 'customer';
-  // Lieferung hat ihren Schritt 2 (Adresse) erst mit der Ortswahl.
+  // Bei Lieferung umfasst Schritt 2 auch Adresse und Ort.
   const delivery = draft.orderType === 'delivery';
 
-  // Ein Reiter ist gesperrt, solange der Entwurf abgeschickt ist, und „Kunde“ bei Lieferung.
-  const tabBlocked = (candidate: DraftStep): boolean =>
-    candidate !== step && (locked || (candidate === 'customer' && delivery));
+  // Ein Reiter ist gesperrt, solange der Entwurf abgeschickt ist.
+  const tabBlocked = (candidate: DraftStep): boolean => candidate !== step && locked;
 
   const goToStep = (next: DraftStep, focus: FocusTarget) => {
     if (next === step) return;
     if (locked) {
       say(LIMIT_TEXT.locked);
-      return;
-    }
-    if (next === 'customer' && delivery) {
-      say(DELIVERY_TEXT);
       return;
     }
     if (onDraftChange(draft, setStep(draft, next))) pendingFocusRef.current = focus;
@@ -1055,23 +1274,41 @@ function DraftPage({
     }
     goToStep(next, { tab: next });
   };
-  const blockReason =
+  const addressMissing = delivery ? missingAddressFields(draft.address) : [];
+  const block: BlockReason | null =
     draft.lines.length === 0
-      ? NO_ITEMS_TEXT
-      : draft.orderType === 'delivery'
-        ? DELIVERY_TEXT
-        : null;
+      ? blockOf(NO_ITEMS_TEXT)
+      : addressMissing.length > 0
+        ? blockOf(addressMissingText(addressMissing))
+        : preview.state.kind === 'ready'
+          ? deliveryBlockOf(preview.state.preview)
+          : null;
+  const blockReason = block?.shown ?? null;
   // Ob der Server einen Namen erwartet, sagt die Vorschau; ohne sie gilt er als erwartet (nur ein Hinweis).
   const nameExpected =
     preview.state.kind === 'ready' ? preview.state.preview.contact_name_expected : true;
-  // Wie im Prototyp (`empties`): bei Abholung fehlen Name und Rufnummer, bei Mitnehmen nur ein erwarteter
-  // Name (keine Rufnummer am Tresen). Nur ein Hinweis — „Trotzdem anlegen“ bleibt möglich.
+  // Wie im Prototyp (`empties`): bei Abholung und Lieferung fehlen Name und Rufnummer, bei
+  // Mitnehmen nur ein erwarteter Name (keine Rufnummer am Tresen). Nur ein Hinweis — „Trotzdem
+  // anlegen“ bleibt möglich.
   const missing = [
-    ...(draft.orderType === 'pickup' && draft.customer.phone.trim() === ''
+    ...(draft.orderType !== 'takeaway' && draft.customer.phone.trim() === ''
       ? ['Rufnummer leer.']
       : []),
     ...(nameExpected && draft.customer.name.trim() === '' ? ['Name leer.'] : []),
   ];
+
+  // Scheitert das Laden der Orte, während Schritt 2 einer Lieferung offen ist: einmal ansagen.
+  const placesKind = places.state.kind;
+  const placesKindRef = useRef(placesKind);
+  useEffect(() => {
+    const before = placesKindRef.current;
+    placesKindRef.current = placesKind;
+    if (placesKind !== 'failed' || before === 'failed' || step !== 'customer' || !delivery) return;
+    setSaid((last) => ({
+      text: `${PLACES_FAILED_TEXT} Erneut laden oder auf Papier aufnehmen.`,
+      key: (last?.key ?? 0) + 1,
+    }));
+  }, [placesKind, step, delivery]);
 
   const changeCustomer = (field: CustomerField, value: string) => {
     if (locked) {
@@ -1081,6 +1318,67 @@ function DraftPage({
     apply(setCustomerField(draft, field, value));
   };
 
+  const changeAddress = (field: AddressField, value: string) => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    apply(setAddressField(draft, field, value));
+  };
+
+  const choosePlace = (place: DeliveryPlace | null) => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    if (apply(setPlace(draft, place)) === null) return;
+    // Nach jeder Wahl wird das Ergebnis wieder angesagt, auch wenn es dasselbe ist wie vorher.
+    setStatusSaid(NOTHING_SAID_STATUS);
+    if (place === null) {
+      placeCheckRef.current = false;
+      say('Kein Ort gewählt.');
+    } else if (draft.lines.length === 0) {
+      // Ohne Position gibt es keine Vorschau, also nichts anzukündigen; den gewählten Wert nennt
+      // der Vorleser selbst (Pfeiltasten in der Auswahl lösen so keinen Schwall von Ansagen aus).
+      placeCheckRef.current = false;
+      setSaid(null);
+    } else {
+      // Eine Ansage zum alten Ort verschwindet sofort; „wird geprüft“ kommt mit der Anfrage.
+      setSaid(null);
+      placeCheckRef.current = true;
+    }
+  };
+
+  // Ausweg unter dem Ort (nicht im Liefergebiet): dieselbe Eingabe als Abholung, Fokus auf den
+  // Schritt. Die Adresse bleibt im Entwurf (ein Fehltipp kostet nichts); bei Abholung geht sie nie
+  // hinaus.
+  const toPickup = () => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    if (!onDraftChange(draft, setOrderType(draft, 'pickup'))) return;
+    placeCheckRef.current = false;
+    setAddressTried(false);
+    say(`Bestellart ${ORDER_TYPE_LABEL.pickup}`);
+    pendingFocusRef.current = 'step';
+  };
+
+  // „Artikel ergänzen“ (unter dem Mindestwert): zurück zu den Artikeln, Fokus ins Suchfeld.
+  const moreItems = () => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    if (onDraftChange(draft, setStep(draft, 'items'))) pendingFocusRef.current = 'search';
+  };
+
+  const retryPlaces = () => {
+    places.retry();
+    // Der Knopf verschwindet beim Laden; die Ortsauswahl bleibt.
+    placeRef.current?.focus();
+  };
+
   // Summe der Vorschau beim Absenden, für den Abgleich in der Bestätigung (nur eine angenommene).
   const send = (text: string) => {
     const charge =
@@ -1088,17 +1386,44 @@ function DraftPage({
         ? preview.state.preview.quote.charge
         : null;
     const refused = sendDraft(charge === null ? null : charge.total_cents);
-    if (refused === null) say(text);
-    else if (refused === 'stale') {
-      setNotice(STALE_TEXT);
-      say(STALE_TEXT);
+    switch (refused) {
+      case null:
+        say(text);
+        return;
+      case 'stale':
+        setNotice(STALE_TEXT);
+        say(STALE_TEXT);
+        return;
+      // Schon vorher abgefangen und sichtbar: der Knopf ist gesperrt und nennt den Grund (leerer
+      // Zettel, Adresse), läuft gerade, ist angelegt oder vom Vortag.
+      case 'no_items':
+      case 'address':
+      case 'sending':
+      case 'created':
+      case 'carried':
+        return;
+      default: {
+        const unknown: never = refused;
+        return unknown;
+      }
     }
   };
 
   const onCreate = () => {
     if (locked) return;
-    if (blockReason !== null) {
-      say(blockReason);
+    if (block !== null) {
+      say(block.said);
+      const firstMissing = addressMissing[0];
+      if (draft.lines.length === 0) return;
+      if (firstMissing !== undefined) {
+        setAddressTried(true);
+        pendingFocusRef.current = { address: firstMissing };
+      } else if (delivery && previewRejectsPlace(preview.state)) {
+        pendingFocusRef.current = { address: 'place' };
+      } else if (delivery) {
+        // Unter dem Mindestwert: dorthin, wo es weitergeht.
+        pendingFocusRef.current = 'moreItems';
+      }
       return;
     }
     if (missing.length > 0) {
@@ -1232,16 +1557,9 @@ function DraftPage({
       </div>
       {step === 'items' ? (
         <>
-          {delivery ? (
-            <p className="blocked" id={nextWhyId}>
-              {DELIVERY_TEXT}
-            </p>
-          ) : null}
           <button
             type="button"
             className="btn btn--primary btn--big ticket__next"
-            aria-disabled={delivery || undefined}
-            aria-describedby={delivery ? nextWhyId : undefined}
             onClick={() => goToStep('customer', 'step')}
           >
             <span>
@@ -1298,12 +1616,12 @@ function DraftPage({
                         say(LIMIT_TEXT.locked);
                         return;
                       }
-                      // Lieferung hat noch keinen Schritt 2: aus „Kunde“ zurück zu „Artikel“, mit Ansage.
-                      const backToItems = type === 'delivery' && step === 'customer';
-                      const next = setOrderType(draft, type);
-                      if (!onDraftChange(draft, backToItems ? setStep(next, 'items') : next))
-                        return;
-                      if (backToItems) say(BACK_TO_ITEMS_TEXT);
+                      // Der Schritt bleibt (Prototyp); bei Lieferung zeigt Schritt 2 auch die
+                      // Adresse.
+                      if (!onDraftChange(draft, setOrderType(draft, type))) return;
+                      placeCheckRef.current = false;
+                      // Weg von Lieferung: die Meldungen „… fehlt.“ gelten nicht mehr.
+                      if (delivery) setAddressTried(false);
                     }}
                   >
                     {chosen ? <TickIcon /> : null}
@@ -1341,12 +1659,12 @@ function DraftPage({
               })}
             </div>
             <span id={tabWhyId} className="visually-hidden">
-              {locked ? LIMIT_TEXT.locked : DELIVERY_TEXT}
+              {LIMIT_TEXT.locked}
             </span>
           </div>
           {narrow && phoneField !== null ? <div className="entry__phone">{phoneField}</div> : null}
           <div id={panelId} role="tabpanel" aria-labelledby={tabIds[step]} className="panel">
-            {step === 'items' || draft.orderType === 'delivery' ? (
+            {step === 'items' ? (
               <section aria-labelledby={menuHeadingId} className="panel">
                 <h2
                   id={menuHeadingId}
@@ -1390,7 +1708,31 @@ function DraftPage({
               </section>
             ) : (
               <CustomerStep
-                orderType={draft.orderType}
+                {...(draft.orderType === 'delivery'
+                  ? {
+                      orderType: 'delivery',
+                      address: (
+                        <DeliveryAddressSection
+                          address={draft.address}
+                          places={places.state}
+                          preview={preview.state}
+                          locked={locked}
+                          errors={addressErrorsOf(rejection, addressTried ? addressMissing : [])}
+                          streetRef={streetRef}
+                          houseNumberRef={houseNumberRef}
+                          floorRef={floorRef}
+                          placeRef={placeRef}
+                          placeReadOnlyRef={placeReadOnlyRef}
+                          moreItemsRef={moreItemsRef}
+                          onFieldChange={changeAddress}
+                          onPlaceChange={choosePlace}
+                          onRetryPlaces={retryPlaces}
+                          onToPickup={toPickup}
+                          onMoreItems={moreItems}
+                        />
+                      ),
+                    }
+                  : { orderType: draft.orderType })}
                 customer={draft.customer}
                 nameOptional={!nameExpected}
                 locked={locked}
@@ -1493,8 +1835,51 @@ function DraftPage({
         {menuAnnouncement(menu.state)}
       </span>
       <span role="status" className="visually-hidden">
-        {nextSumSaid.text}
+        {delivery || nextSumSaid === sumSaidAtMount ? null : nextSumSaid.text}
       </span>
     </div>
   );
+}
+
+// Kennung des Ausgangs beim Anlegen: offene sichere Ablehnung (je Versuch) oder Sperre (je Versuch,
+// Sendung und Grund — ein erneuter unklarer Ausgang ist ein neuer Stand, auch ohne gezeichnetes
+// `sending` dazwischen); `null` sonst.
+function outcomeKeyOf(draft: OrderDraft): string | null {
+  const { submission } = draft;
+  if (submission.kind === 'locked') {
+    return `locked:${submission.attempt}:${submission.sends}:${submission.reason}`;
+  }
+  return openRejectionKey(draft);
+}
+
+// Zuletzt gesagter Satz zum Stand einer Lieferung. `adoptVersion`: beim Einhängen noch ohne Antwort
+// — die erste Antwort zu dieser Fassung wird still übernommen.
+interface StatusSaid {
+  readonly text: string | null;
+  readonly adoptVersion: string | null;
+}
+
+const NOTHING_SAID_STATUS: StatusSaid = { text: null, adoptVersion: null };
+
+function nextStatus(
+  last: StatusSaid,
+  text: string | null,
+  forgotten: boolean,
+  versionKey: string,
+  // Still übernommen wird nur eine Summe (`ready`); ein Fehler als erste Antwort wird angesagt.
+  answered: boolean,
+): { readonly next: StatusSaid; readonly announce: boolean } {
+  if (forgotten) {
+    return {
+      next: last.text === null && last.adoptVersion === null ? last : NOTHING_SAID_STATUS,
+      announce: false,
+    };
+  }
+  // Ändert sich die Fassung vor der ersten Antwort (Zettel geändert), wird sie angesagt.
+  const sameVersion = last.adoptVersion !== null && last.adoptVersion === versionKey;
+  if (text === null || text === last.text) {
+    const next = sameVersion || last.adoptVersion === null ? last : { ...last, adoptVersion: null };
+    return { next, announce: false };
+  }
+  return { next: { text, adoptVersion: null }, announce: !(sameVersion && answered) };
 }

@@ -1,6 +1,7 @@
 import {
   CreateOrderReceiptSchema,
   CreateOrderResultSchema,
+  DeliveryPlacesResponseSchema,
   ErrorCodeResponseSchema,
   InvalidInputResponseSchema,
   MenuSearchBodySchema,
@@ -10,6 +11,7 @@ import {
   OrderPreviewResponseSchema,
   type CreateOrderBody,
   type CreateOrderError,
+  type DeliveryPlace,
   type MenuItemSuggestion,
   type OrderingMenu,
   type OrderPreviewResponse,
@@ -24,11 +26,12 @@ import {
 } from './http';
 import type { GetOrderDetailResult } from './orders';
 
-// Lesewege der Seite „Neue Bestellung“ (gleiches Muster wie orders.ts): die Karte zum Bestellen, die
-// Artikelsuche und die Vorschau einer Bestellung. Same-origin `fetch` mit Zeitlimit, jede 200-Antwort an der Grenze mit den
-// Schemas geprüft, je Status ein typisiertes Ergebnis — nichts wird geworfen. Die Vorschau ist die
-// Rechnung des Servers; die Oberfläche rechnet nie selbst (Regel 5). Ein Entwurf steht nur im Body,
-// nie in der Adresse.
+// Lesewege der Seite „Neue Bestellung“ (gleiches Muster wie orders.ts): die Karte zum Bestellen,
+// die Orte des Liefergebiets, die Artikelsuche und die Vorschau einer Bestellung. Same-origin
+// `fetch` mit Zeitlimit, jede 200-Antwort an der Grenze mit den Schemas geprüft, je Status ein
+// typisiertes Ergebnis — nichts wird geworfen. Die Vorschau ist die Rechnung des Servers; die
+// Oberfläche rechnet nie selbst (Regel 5). Ein Entwurf steht nur im Body, nie in der Adresse. Keine
+// Anfrage folgt einer Umleitung, auch kein GET (einheitlich, nichts landet still woanders).
 //
 // Bremst der Server die Vorschau (429), merkt sich das API-Objekt das Ende der Frist: bis dahin geht
 // keine Vorschau hinaus, auch nicht nach einem Wechsel der Seite (das Objekt lebt in der App). Die Uhr
@@ -39,6 +42,16 @@ type Failure = 'bad_request' | 'session_expired' | 'network' | 'timeout' | 'erro
 
 export type GetMenuResult =
   { readonly status: 'ok'; readonly menu: OrderingMenu } | { readonly status: Failure };
+
+// Die anbietbaren Orte und, wie viele der Server nicht anbieten kann (`incomplete`): die Oberfläche
+// nennt nur ihre Zahl, damit ein falsch gepflegter Ort nicht unbemerkt fehlt.
+export type GetDeliveryPlacesResult =
+  | {
+      readonly status: 'ok';
+      readonly places: readonly DeliveryPlace[];
+      readonly incompleteCount: number;
+    }
+  | { readonly status: Failure };
 
 // `rate_limited`: der Server bremst die Vorschau (429); `retryAfterSeconds` aus `Retry-After`.
 export type PreviewOrderResult =
@@ -75,6 +88,7 @@ export type CreateOrderOutcome =
 
 export interface NewOrderApi {
   getMenu(): Promise<GetMenuResult>;
+  getDeliveryPlaces(): Promise<GetDeliveryPlacesResult>;
   previewOrder(draft: OrderQuoteDraft): Promise<PreviewOrderResult>;
   searchMenu(query: string): Promise<SearchMenuResult>;
   createOrder(body: CreateOrderBody): Promise<CreateOrderOutcome>;
@@ -104,12 +118,28 @@ export function createNewOrderApi(
       return timedRequest(
         fetchImpl,
         `${API_BASE}/menu`,
-        { method: 'GET', credentials: 'same-origin' },
+        { method: 'GET', credentials: 'same-origin', redirect: 'error' },
         timeoutMs,
         async (res): Promise<GetMenuResult> => {
           if (res.status !== 200) return { status: failureFor(res.status) };
           const menu = await readParsed(res, OrderingMenuSchema);
           return menu === undefined ? { status: 'error' } : { status: 'ok', menu };
+        },
+      );
+    },
+
+    getDeliveryPlaces() {
+      return timedRequest(
+        fetchImpl,
+        `${API_BASE}/delivery-places`,
+        { method: 'GET', credentials: 'same-origin', redirect: 'error' },
+        timeoutMs,
+        async (res): Promise<GetDeliveryPlacesResult> => {
+          if (res.status !== 200) return { status: failureFor(res.status) };
+          const answer = await readParsed(res, DeliveryPlacesResponseSchema);
+          return answer === undefined
+            ? { status: 'error' }
+            : { status: 'ok', places: answer.places, incompleteCount: answer.incomplete.length };
         },
       );
     },
@@ -208,7 +238,7 @@ export function createNewOrderApi(
       return timedRequest(
         fetchImpl,
         `${API_BASE}/orders/${encodeURIComponent(id)}`,
-        { method: 'GET', credentials: 'same-origin' },
+        { method: 'GET', credentials: 'same-origin', redirect: 'error' },
         timeoutMs,
         async (res): Promise<GetOrderDetailResult> => {
           if (res.status === 404) return { status: 'not_found' };
