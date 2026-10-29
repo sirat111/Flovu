@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ActorSchema } from './actor.js';
+import { actorKindOf, ActorSchema } from './actor.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { OrderStatusSchema } from './order-status.js';
@@ -89,14 +89,35 @@ export const CreateOrderDeliveryInputSchema = z
     ...CreateOrderBaseShape,
     order_type: z.literal('delivery'),
     delivery_address: DeliveryAddressSchema,
+    // FA-05 Ausnahme 4b: Eine Person der Annahme legt die Lieferung trotz unterschrittenem
+    // Mindestbestellwert an. Nur `true` oder fehlend; wer es darf, prueft die Union unten.
+    waive_minimum_order: z.literal(true).optional(),
   })
   .strict();
 
-export const CreateOrderInputSchema = z.discriminatedUnion('order_type', [
-  CreateOrderPickupInputSchema,
-  CreateOrderTakeawayInputSchema,
-  CreateOrderDeliveryInputSchema,
-]);
+// Die Akteur-Regel steht an der Union, nicht am Liefer-Objekt: Zod 4 erlaubt `.omit()` nicht auf
+// verfeinerten Objekten, und der Route-Body leitet per `.omit()` aus dem Objekt ab. Geprueft wird der
+// Akteur, nie der Kanal (Regel 3): nur eine Person darf, nie die KI, das System oder ein Geraet
+// (FA-01 9a, FA-03).
+export const CreateOrderInputSchema = z
+  .discriminatedUnion('order_type', [
+    CreateOrderPickupInputSchema,
+    CreateOrderTakeawayInputSchema,
+    CreateOrderDeliveryInputSchema,
+  ])
+  .superRefine((input, ctx) => {
+    if (input.order_type !== 'delivery' || input.waive_minimum_order !== true) return;
+    // Zod 4 ruft die Verfeinerung auch auf, wenn `actor` schon am Muster gescheitert ist; dann gibt
+    // es dort bereits einen Fehler, und `actorKindOf` darf nur gepruefte Akteure sehen.
+    const actor = ActorSchema.safeParse(input.actor);
+    if (!actor.success) return;
+    if (actorKindOf(actor.data) === 'staff') return;
+    ctx.addIssue({
+      code: 'custom',
+      path: ['waive_minimum_order'],
+      message: 'only a staff member may waive the minimum order value',
+    });
+  });
 export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 
 // Erwartbare Faelle als typisiertes Ergebnis, nie geworfen. Nicht selbsterklaerend sind:

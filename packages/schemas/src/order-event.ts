@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
+import { NonNegativeCentsSchema } from './money.js';
 
 // Ereignisarten im unveraenderlichen Event-Log; die Union ist der Grenzschutz gegen unbekannte Arten.
 // Nur die `order.*`-Arten tragen einen Bestellbezug, alle anderen haben `order_id`/`seq` null.
@@ -50,3 +51,22 @@ export const OrderEventInputSchema = z
   .strict();
 
 export type OrderEventInput = z.infer<typeof OrderEventInputSchema>;
+
+// Ausnahme vom Mindestbestellwert in der Payload von `order.created` (FA-05 Ausnahme 4b). Person,
+// Uhrzeit und Bestellung stehen in Akteur, `occurred_at` und `order_id` der Ereigniszeile; die Payload
+// traegt nur, ob die Ausnahme angewendet wurde, und dann den Mindestbestellwert der Zone. Aeltere
+// Ereignisse ohne das Feld gelten als „nicht angewendet". Andere Payload-Felder werden ignoriert.
+// `createOrder` prueft die Form beim Schreiben. Kuenftige Leser (Export, Audit) nutzen `safeParse` und
+// melden eine Abweichung, statt den Lauf abzubrechen: das Protokoll ist unveraenderlich.
+export const MinimumOrderWaiverSchema = z.union([
+  z.object({
+    minimum_order_waived: z.literal(true),
+    // Unter 0 Cent laesst sich nichts unterschreiten: angewendet heisst Mindestwert > 0.
+    min_order_cents: NonNegativeCentsSchema.positive(),
+  }),
+  z.object({
+    minimum_order_waived: z.literal(false).default(false),
+    min_order_cents: z.never().optional(),
+  }),
+]);
+export type MinimumOrderWaiver = z.infer<typeof MinimumOrderWaiverSchema>;

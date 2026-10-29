@@ -60,6 +60,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
       ok: true,
       order_type: 'delivery',
       terms: TERMS,
+      minimum_order_waived: false,
       order: { lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239, total_cents: 1750 },
     });
   });

@@ -3,6 +3,8 @@ import {
   CreateOrderInputSchema,
   type CreateOrderInput,
   type CreateOrderResult,
+  MinimumOrderWaiverSchema,
+  type MinimumOrderWaiver,
   type OrderStatus,
 } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
@@ -82,7 +84,12 @@ export async function createOrder(
   // wenn die Karte sich inzwischen geaendert hat. Ein fehlender Name wird nicht geprueft, er sperrt nie
   // (Q62); ob einer erwartet wird, meldet nur die Vorschau.
   const now = deps.now();
-  const verdict = createOrderVerdict(await quoteOrder(tx, data, tenant.timezone, now));
+  // Ob der Akteur die Ausnahme geben darf, hat das Schema schon geprueft (nur eine Person).
+  const waive = data.order_type === 'delivery' && data.waive_minimum_order === true;
+  const verdict = createOrderVerdict(
+    await quoteOrder(tx, data, tenant.timezone, now),
+    waive ? { waiveMinimumOrder: true } : {},
+  );
   if (!verdict.ok) return verdict;
   // Die Bestellart steht in Eingabe und Urteil; weichen sie ab, koennte eine Lieferung ohne Zone
   // geschrieben werden.
@@ -92,6 +99,14 @@ export async function createOrder(
   const frozen = verdict.order;
   const terms = verdict.order_type === 'delivery' ? verdict.terms : undefined;
   const address = data.order_type === 'delivery' ? data.delivery_address : undefined;
+  // FA-05 Ausnahme 4b: nur im Ereignis protokolliert, nie in `orders`. Person, Uhrzeit und Bestellung
+  // stehen in Akteur, `occurred_at` und `order_id` der Ereigniszeile.
+  // Die Form wird beim Schreiben erzwungen; eine Abweichung ist ein Programmfehler und wirft.
+  const waiver: MinimumOrderWaiver = MinimumOrderWaiverSchema.parse(
+    verdict.order_type === 'delivery' && verdict.minimum_order_waived
+      ? { minimum_order_waived: true, min_order_cents: verdict.terms.min_order_cents }
+      : { minimum_order_waived: false },
+  );
 
   const businessDate = businessDateFor(now, tenant.timezone, tenant.business_day_cutoff);
   const orderId = deps.newId();
@@ -180,6 +195,7 @@ export async function createOrder(
           subtotal_cents: frozen.subtotal_cents,
           total_cents: frozen.total_cents,
           acknowledged: data.acknowledged ?? false,
+          ...waiver,
         },
       });
       // Heute unerreichbar (ohne idempotency_key am Ereignis gibt es kein `already_recorded`); schuetzt
