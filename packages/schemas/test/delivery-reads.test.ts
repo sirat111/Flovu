@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 // Kundenadresse und steht nur im POST-Body (ADR 0038). IDs nur im Format geprüft, wie Postgres sie
 // speichert. Jede Form ist `.strict()`.
 import {
+  DeliveryPlaceSchema,
   DeliveryPlacesResponseSchema,
+  MAX_PLACE_DISPLAY_NAME_LENGTH,
   OPENSTREETMAP_ATTRIBUTION,
   StreetSearchBodySchema,
   StreetSearchResponseSchema,
@@ -20,6 +22,31 @@ const PLACE = {
   district: 'Mitte (erfunden)',
   display_name: 'Mitte (erfunden)',
 };
+
+describe('DeliveryPlaceSchema display_name', () => {
+  // Der längste ableitbare Name: ein Ortsname der Straßenliste (200) mit PLZ-Zusatz „ (…)" (20).
+  it('pins the maximum to town plus postal code suffix', () => {
+    expect(MAX_PLACE_DISPLAY_NAME_LENGTH).toBe(200 + ' ('.length + 20 + ')'.length);
+  });
+
+  it.each([
+    ['a name with its postal code', 'Neudorf (99912)'],
+    ['a name of maximum length', 'x'.repeat(MAX_PLACE_DISPLAY_NAME_LENGTH)],
+  ])('accepts %s', (_name, display_name) => {
+    expect(DeliveryPlaceSchema.safeParse({ ...PLACE, display_name }).success).toBe(true);
+  });
+
+  it.each([
+    ['a control character', 'Neu\u0007dorf'],
+    ['a bidi override', 'Neu\u202Edorf'],
+    ['a zero-width space', 'Neu\u200Bdorf'],
+    ['a soft hyphen', 'Neu\u00ADdorf'],
+    ['a name beyond the maximum length', 'x'.repeat(MAX_PLACE_DISPLAY_NAME_LENGTH + 1)],
+    ['an empty name', ''],
+  ])('rejects %s', (_name, display_name) => {
+    expect(DeliveryPlaceSchema.safeParse({ ...PLACE, display_name }).success).toBe(false);
+  });
+});
 
 describe('DeliveryPlacesResponseSchema', () => {
   it('accepts places and ambiguous areas left out with a reason', () => {
@@ -54,6 +81,10 @@ describe('DeliveryPlacesResponseSchema', () => {
       { places: [{ ...PLACE, district: 'Mit\u0007te' }], incomplete: [] },
     ],
     [
+      'a format character in the postal code',
+      { places: [{ ...PLACE, postal_code: '99901\u200B' }], incomplete: [] },
+    ],
+    [
       'a postal code with other spaces than plain blanks',
       { places: [{ ...PLACE, postal_code: '999\u00a001' }], incomplete: [] },
     ],
@@ -79,6 +110,8 @@ describe('StreetSearchBodySchema', () => {
   it.each([
     ['a control character', { prefix: 'Lin\u0007den' }],
     ['a format character', { prefix: 'Lin\u200bden' }],
+    ['an invisible hangul filler', { prefix: 'Lin\u3164den' }],
+    ['a line separator', { prefix: 'Linden\u2028' }],
     ['more than 100 characters', { prefix: 'x'.repeat(101) }],
     ['a raw length beyond 200', { prefix: `${' '.repeat(200)}x` }],
     ['a foreign field', { prefix: 'Linden', postal_code: '99901' }],

@@ -1,6 +1,11 @@
 import { z } from 'zod';
-import { DeliveryZoneAreaSchema, normalizeDistrict } from '../delivery-zone.js';
-import { NO_CONTROL_OR_FORMAT_CHARS, StreetRowSchema } from '../street.js';
+import {
+  DeliveryZoneAreaSchema,
+  MAX_DISTRICT_LENGTH,
+  MAX_POSTAL_CODE_LENGTH,
+  normalizeDistrict,
+} from '../delivery-zone.js';
+import { MAX_LOCALITY_LENGTH, NO_CONTROL_OR_FORMAT_CHARS, StreetRowSchema } from '../street.js';
 import { StoredIdSchema } from './read-shared.js';
 
 // Lesewege der Annahme fuer die Lieferadresse: die Orte des eigenen Liefergebiets
@@ -14,6 +19,14 @@ import { StoredIdSchema } from './read-shared.js';
 // verschieden verglichen und wird deshalb nicht angeboten.
 const OTHER_WHITESPACE = /[^\S ]/u;
 
+// Der laengste ableitbare Name: Ort der Strassenliste oder Ortsteil mit PLZ-Zusatz „<Name> (<PLZ>)".
+// „PLZ <plz>" bleibt darunter.
+export const MAX_PLACE_DISPLAY_NAME_LENGTH =
+  Math.max(MAX_LOCALITY_LENGTH, MAX_DISTRICT_LENGTH) +
+  ' ('.length +
+  MAX_POSTAL_CODE_LENGTH +
+  ')'.length;
+
 // Fuer die Zone zaehlen nur `postal_code` und `district` des Ortes; die Oberflaeche schickt nie den
 // Ortsteil eines Strassenvorschlags.
 export const DeliveryPlaceSchema = z
@@ -21,18 +34,24 @@ export const DeliveryPlaceSchema = z
     // ID des Gebiets (`delivery_zone_areas`).
     place_id: StoredIdSchema,
     zone_id: StoredIdSchema,
-    postal_code: DeliveryZoneAreaSchema.shape.postal_code.refine(
-      (postal) => !OTHER_WHITESPACE.test(postal),
-      { message: 'postal code with other whitespace than plain blanks' },
-    ),
+    postal_code: DeliveryZoneAreaSchema.shape.postal_code
+      .regex(NO_CONTROL_OR_FORMAT_CHARS)
+      .refine((postal) => !OTHER_WHITESPACE.test(postal), {
+        message: 'postal code with other whitespace than plain blanks',
+      }),
     // `null` = Gebiet der ganzen PLZ (auch ein leerer Ortsteil, wie bei der Zuordnung).
     district: DeliveryZoneAreaSchema.shape.district
       .unwrap()
       .regex(NO_CONTROL_OR_FORMAT_CHARS)
       .nullable(),
     // Abgeleitet: Ortsteil, sonst der eine Ort der Strassenliste zur PLZ, sonst „PLZ <plz>"; kommt ein
-    // Name mehrfach vor, mit „(PLZ)".
-    display_name: z.string().min(1),
+    // Name mehrfach vor, mit „(PLZ)". Unsichtbare Zeichen werden wie beim Ortsteil abgelehnt, nicht still
+    // entfernt.
+    display_name: z
+      .string()
+      .min(1)
+      .max(MAX_PLACE_DISPLAY_NAME_LENGTH)
+      .regex(NO_CONTROL_OR_FORMAT_CHARS),
   })
   .strict();
 export type DeliveryPlace = z.infer<typeof DeliveryPlaceSchema>;
@@ -43,7 +62,7 @@ export type DeliveryPlace = z.infer<typeof DeliveryPlaceSchema>;
 //    waehlbar;
 //  - `duplicate_area`: derselbe Ortsteil derselben PLZ zweimal in derselben Zone — einer wird
 //    angeboten, die weiteren hier gemeldet;
-//  - `invalid_area`: ein Gebiet, das seine Form verletzt;
+//  - `invalid_area`: ein Gebiet, das seine Form verletzt — auch mit seinem abgeleiteten Namen;
 //  - `name_collision`: der Name faellt auch mit PLZ-Zusatz mit einem anderen zusammen (z. B. ein Ortsteil,
 //    der selbst „X (12345)" heisst) — der erste wird angeboten, die weiteren hier gemeldet;
 //  - `zone_incomplete`: die Zone hat keine Gebuehr oder keinen Mindestbestellwert und liefert nicht.
@@ -111,8 +130,6 @@ export type DeliveryPlacesResponse = z.infer<typeof DeliveryPlacesResponseSchema
 export const MAX_STREET_PREFIX_LENGTH = 100;
 // Obergrenze der Rohlaenge vor jeder weiteren Pruefung.
 const MAX_RAW_STREET_PREFIX_LENGTH = 200;
-// Steuer- und Formatzeichen haben in einem Praefix nichts verloren; abgelehnt statt still entfernt.
-const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/u;
 
 // Der Praefix ist Teil einer Kundenadresse: nur im Body, nie in Pfad oder Query (ADR 0038). Kuerzer als
 // zwei Zeichen ist kein Fehler — die Antwort ist dann leer.
@@ -121,7 +138,9 @@ export const StreetSearchBodySchema = z
     prefix: z
       .string()
       .max(MAX_RAW_STREET_PREFIX_LENGTH)
-      .refine((raw) => !CONTROL_OR_FORMAT.test(raw), { message: 'control or format character' })
+      // Dieselbe Sperre wie fuer Strasse, Ort und Ortsteil: ein unsichtbares Zeichen wird abgelehnt
+      // statt still nichts zu finden.
+      .regex(NO_CONTROL_OR_FORMAT_CHARS)
       .transform((raw) => raw.trim())
       .pipe(z.string().max(MAX_STREET_PREFIX_LENGTH)),
   })
@@ -130,6 +149,9 @@ export type StreetSearchBody = z.infer<typeof StreetSearchBodySchema>;
 
 // Strasse aus der gemeinsamen Liste mit dem Ort des eigenen Liefergebiets, zu dem sie eindeutig
 // gehoert — sonst `null` (die Annahme waehlt den Ort dann selbst).
+// Vertrag mit der Ortsliste: die Suche leitet keine Namen ab. Eine `place_id` kann deshalb in
+// `GET /delivery-places` fehlen (dort unter `incomplete`, etwa `name_collision` oder ein Name, der seine
+// Form verletzt). Die Oberflaeche behandelt sie dann wie `null`.
 export const StreetSuggestionSchema = StreetRowSchema.extend({
   place_id: StoredIdSchema.nullable(),
 }).strict();

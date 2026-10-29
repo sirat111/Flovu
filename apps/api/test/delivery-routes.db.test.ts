@@ -148,6 +148,7 @@ describe('delivery place routes', () => {
   it.each([
     ['a foreign field', { prefix: 'linden', postal_code: '98789' }],
     ['a control character', { prefix: 'lin\u0007den' }],
+    ['an invisible hangul filler', { prefix: 'lin\u3164den' }],
     ['a missing prefix', {}],
   ])('answers 400 for %s without echoing the prefix', async (_name, payload) => {
     const app = buildApp();
@@ -313,6 +314,88 @@ describe('delivery place routes', () => {
       warnings(lines, 'delivery places: further maintenance notes suppressed', f.tenantId),
     ).toHaveLength(1);
     expect(lines.join('\n')).not.toContain('Kaputt');
+  });
+
+  // Fehlpflege in der gemeinsamen Liste, die der Import nie zulassen würde.
+  async function insertRawStreet(street: string, city: string, postalCode: string): Promise<void> {
+    await migrator.query(
+      `insert into streets (street, city, district, postal_code, street_norm, city_norm,
+                            district_norm, postal_code_norm)
+       values ($1, $2, null, $3, $4, $5, '', $3)
+       on conflict do nothing`,
+      [street, city, postalCode, street.toLowerCase(), city.toLowerCase()],
+    );
+  }
+
+  it('answers 200 with the postal code as name when a town of the street list breaks its form', async () => {
+    const f = await seedDeliveryFixture(migrator, 'Orte Ortsname', [
+      { postalCode: '98780' },
+      { postalCode: '98781', district: DELIVERY_WEST },
+    ]);
+    // Ein Bidi-Steuerzeichen im Ort, der sonst zum Namen des Gebiets der ganzen PLZ würde.
+    await insertRawStreet('Eschenweg (erfunden)', 'Bruch\u202Eort (erfunden)', '98780');
+    const lines: string[] = [];
+    const app = buildApp({ log: collect(lines) });
+    try {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/delivery-places',
+        headers: { cookie: f.session.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = DeliveryPlacesResponseSchema.parse(res.json());
+      expect(body.places.map((p) => [p.postal_code, p.display_name]).sort()).toEqual([
+        ['98780', 'PLZ 98780'],
+        ['98781', DELIVERY_WEST],
+      ]);
+      expect(body.incomplete).toEqual([]);
+      expect(res.body).not.toContain('Bruch');
+    } finally {
+      await app.close();
+    }
+    expect(warnings(lines, 'delivery places: town name not used', f.tenantId)).toEqual([
+      expect.objectContaining({
+        place_id: expect.any(String),
+        problem: 'invalid_town',
+        issues: [{ path: 'city', code: 'invalid_format' }],
+      }),
+    ]);
+    expect(lines.join('\n')).not.toContain('Bruch');
+  });
+
+  it('logs a new reason for the same place again', async () => {
+    const f = await seedDeliveryFixture(migrator, 'Orte Neuer Grund', [{ postalCode: '98790' }]);
+    await insertRawStreet('Eschenweg (erfunden)', 'Bruch\u202Eort (erfunden)', '98790');
+    const lines: string[] = [];
+    const app = buildApp({ log: collect(lines) });
+    const read = async () => {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/delivery-places',
+        headers: { cookie: f.session.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+    };
+    try {
+      await read();
+      const longTown = `Langort (erfunden) ${'x'.repeat(201 - 'Langort (erfunden) '.length)}`;
+      await insertRawStreet('Eschenweg (erfunden)', longTown, '98790');
+      await read();
+      await read();
+    } finally {
+      await app.close();
+    }
+    expect(warnings(lines, 'delivery places: town name not used', f.tenantId)).toEqual([
+      expect.objectContaining({
+        issues: [{ path: 'city', code: 'invalid_format' }],
+      }),
+      expect.objectContaining({
+        issues: [
+          { path: 'city', code: 'invalid_format' },
+          { path: 'city', code: 'too_big' },
+        ],
+      }),
+    ]);
   });
 
   it('leaves an invalid street suggestion out and warns once with field paths only', async () => {

@@ -502,6 +502,7 @@ export {
 export {
   DeliveryPlaceSchema,
   type DeliveryPlace,
+  MAX_PLACE_DISPLAY_NAME_LENGTH,
   DeliveryPlaceIssueSchema,
   type DeliveryPlaceIssue,
   DeliveryPlacesResponseSchema,
