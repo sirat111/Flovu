@@ -148,6 +148,9 @@ const offlineNewOrderApi: NewOrderApi = {
   async getMenu() {
     return { status: 'network' };
   },
+  async getDeliveryPlaces() {
+    return { status: 'ok', places: [], incompleteCount: 0 };
+  },
   async searchMenu() {
     return { status: 'ok', suggestions: [] };
   },

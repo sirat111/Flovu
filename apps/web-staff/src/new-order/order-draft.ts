@@ -1,13 +1,18 @@
 import {
   MAX_CONTACT_NAME_LENGTH,
   MAX_CONTACT_PHONE_LENGTH,
+  MAX_FLOOR_LENGTH,
+  MAX_HOUSE_NUMBER_LENGTH,
   MAX_NOTE_LENGTH,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_OPTIONS,
   MAX_POSITION_QUANTITY,
+  MAX_STREET_LENGTH,
   type Cents,
   type CreateOrderBody,
+  type DeliveryAddress,
+  type DeliveryPlace,
   type OrderQuoteDraft,
   type OrderType,
 } from '@fluvo/schemas';
@@ -48,6 +53,27 @@ export const CUSTOMER_FIELD_LIMIT: Readonly<Record<CustomerField, number>> = {
   note: MAX_NOTE_LENGTH,
 };
 
+// Lieferadresse so, wie sie getippt ist, mit dem gewählten Ort aus der Liste des Liefergebiets
+// (`null`: keiner gewählt). Für Zone und Beträge zählen nur PLZ und Ortsteil des Ortes; Straße,
+// Hausnummer und Stockwerk ändern keinen Betrag. Abgeschnitten und weggelassen wird erst im Body.
+export interface DraftAddress {
+  readonly street: string;
+  readonly houseNumber: string;
+  readonly floor: string;
+  readonly place: DeliveryPlace | null;
+}
+
+export type AddressField = 'street' | 'houseNumber' | 'floor';
+
+// Ein Feld der Lieferadresse, an dem eine Meldung stehen kann (dazu der Ort).
+export type AddressErrorField = AddressField | 'place';
+
+export const ADDRESS_FIELD_LIMIT: Readonly<Record<AddressField, number>> = {
+  street: MAX_STREET_LENGTH,
+  houseNumber: MAX_HOUSE_NUMBER_LENGTH,
+  floor: MAX_FLOOR_LENGTH,
+};
+
 export interface CreatedOrder {
   readonly orderId: string;
   readonly orderNumber: string;
@@ -75,13 +101,14 @@ export function isUnclearLock(reason: LockReason): boolean {
 }
 
 // Stand des Anlegens; lebt im Entwurf, damit er das Aushängen der Seite und eine neue Anmeldung
-// übersteht. `attempt` zählt die Schlüssel des Entwurfs: nur eine sichere Ablehnung gibt einen neuen.
-// `sending` und `locked` tragen den abgeschickten Body: der Server prüft beim Replay den Body nicht,
-// deshalb geht genau dieser Body noch einmal hinaus und nichts am Entwurf ist änderbar. `previous`: der
-// Sperrgrund vor dieser Wiederholung (`null` beim ersten Senden). `submittedTotal`: Summe der Vorschau
-// beim Absenden, für den Abgleich in der Bestätigung. Nach dem Anlegen bleiben nur ID, Nummer und diese
-// Summe und die letzten drei Ziffern der Rufnummer (für Kopf und Ansage) — Kundenangaben und Body werden
-// verworfen.
+// übersteht. `attempt` zählt die Schlüssel des Entwurfs: nur eine sichere Ablehnung gibt einen
+// neuen. `sending` und `locked` tragen den abgeschickten Body: der Server prüft beim Replay den
+// Body nicht, deshalb geht genau dieser Body noch einmal hinaus und nichts am Entwurf ist änderbar.
+// `previous`: der Sperrgrund vor dieser Wiederholung (`null` beim ersten Senden). `submittedTotal`:
+// Summe der Vorschau beim Absenden, für den Abgleich in der Bestätigung. `sends`: wie oft dieser
+// Body hinausging (je Versuch), damit ein erneuter unklarer Ausgang als neuer Stand erkennbar ist.
+// Nach dem Anlegen bleiben nur ID, Nummer und diese Summe und die letzten drei Ziffern der
+// Rufnummer (für Kopf und Ansage) — Kundenangaben und Body werden verworfen.
 export type DraftSubmission =
   | {
       readonly kind: 'editing';
@@ -91,6 +118,7 @@ export type DraftSubmission =
   | {
       readonly kind: 'sending';
       readonly attempt: number;
+      readonly sends: number;
       readonly body: CreateOrderBody;
       readonly submittedTotal: Cents | null;
       readonly previous: LockReason | null;
@@ -98,6 +126,7 @@ export type DraftSubmission =
   | {
       readonly kind: 'locked';
       readonly attempt: number;
+      readonly sends: number;
       readonly body: CreateOrderBody;
       readonly submittedTotal: Cents | null;
       readonly reason: LockReason;
@@ -121,6 +150,7 @@ export interface OrderDraft {
   readonly lines: readonly DraftLine[];
   readonly nextLineNo: number;
   readonly customer: DraftCustomer;
+  readonly address: DraftAddress;
   readonly submission: DraftSubmission;
   // Geschäftstag, von dem ein gesperrter oder sendender Entwurf über einen Tageswechsel mitgenommen wurde;
   // `null` für einen Entwurf von heute.
@@ -135,6 +165,7 @@ export type DraftEdit =
   | { readonly ok: false; readonly reason: DraftEditFailure };
 
 const EMPTY_CUSTOMER: DraftCustomer = { name: '', phone: '', note: '' };
+const EMPTY_ADDRESS: DraftAddress = { street: '', houseNumber: '', floor: '', place: null };
 
 export function createDraft(id: string, orderType: OrderType): OrderDraft {
   return {
@@ -144,6 +175,7 @@ export function createDraft(id: string, orderType: OrderType): OrderDraft {
     lines: [],
     nextLineNo: 1,
     customer: EMPTY_CUSTOMER,
+    address: EMPTY_ADDRESS,
     submission: { kind: 'editing', attempt: 1, rejection: null },
     carriedFrom: null,
   };
@@ -175,6 +207,7 @@ const LINE_PATH = /^items\.(\d+)(\..*)?$/;
 // Wie `withoutField` für Positionen: der Pfad der geänderten Position fällt weg, bei einer entfernten
 // rücken die Pfade dahinter auf. Eine Ablehnung einer Position ohne Stelle (Artikel aus, unbekannt, ohne
 // Preis) ist mit jeder Änderung einer Position erledigt — welche gemeint war, sagt erst die Vorschau.
+// Ebenso „unter dem Mindestbestellwert“: ob er jetzt erreicht ist, sagt die Vorschau.
 function withoutLine(
   rejection: DraftRejection | null,
   index: number,
@@ -182,7 +215,7 @@ function withoutLine(
 ): DraftRejection | null {
   if (rejection === null) return null;
   const { error } = rejection;
-  if (error === 'item_unavailable' || error === 'not_found' || error === 'price_missing') {
+  if (isLineError(error) || error === 'below_minimum_order') {
     return null;
   }
   const paths: string[] = [];
@@ -223,10 +256,12 @@ export function addItem(draft: OrderDraft, itemId: string, variantId: string): D
     optionIds: [],
     note: '',
   };
-  return {
-    ok: true,
-    draft: { ...draft, lines: [...draft.lines, line], nextLineNo: draft.nextLineNo + 1 },
-  };
+  const next = { ...draft, lines: [...draft.lines, line], nextLineNo: draft.nextLineNo + 1 };
+  const { submission } = next;
+  if (submission.kind !== 'editing' || submission.rejection?.error !== 'below_minimum_order') {
+    return { ok: true, draft: next };
+  }
+  return { ok: true, draft: { ...next, submission: { ...submission, rejection: null } } };
 }
 
 // Unter 1 fällt die Zeile weg (der Minus-Knopf heißt dann „Entfernen“).
@@ -358,13 +393,64 @@ export function mergeTwins(draft: OrderDraft, lineId: string): OrderDraft {
   return { ...draft, lines, submission: { ...submission, rejection } };
 }
 
-// Gleiche Bestellart oder gesperrter Entwurf: derselbe Entwurf, also keine neue Fassung und keine neue
-// Vorschau. Mitnehmen ist der Gast am Tresen, kein Anruf: eine getippte Rufnummer fällt weg, damit sie
-// weder im Kopf steht noch beim Zurückwechseln unbemerkt wieder mitgeht.
+// Gleiche Bestellart oder gesperrter Entwurf: derselbe Entwurf, also keine neue Fassung und keine
+// neue Vorschau. Mitnehmen ist der Gast am Tresen, kein Anruf: eine getippte Rufnummer fällt weg,
+// damit sie weder im Kopf steht noch beim Zurückwechseln unbemerkt wieder mitgeht. Weg von
+// Lieferung: eine Ablehnung, die an Ort, Adresse oder Mindestbestellwert hing, gilt nicht mehr. Zu
+// Mitnehmen: es gibt keine Rufnummer, also auch keine Ablehnung an ihr.
 export function setOrderType(draft: OrderDraft, orderType: OrderType): OrderDraft {
   if (draft.orderType === orderType || isLocked(draft)) return draft;
-  if (orderType !== 'takeaway' || draft.customer.phone === '') return { ...draft, orderType };
-  return { ...draft, orderType, customer: { ...draft.customer, phone: '' } };
+  const left = draft.orderType === 'delivery' ? withoutDeliveryRejection(draft) : draft;
+  if (orderType !== 'takeaway') return { ...left, orderType };
+  const { submission } = left;
+  const cleared =
+    submission.kind === 'editing'
+      ? {
+          ...left,
+          submission: { ...submission, rejection: withoutField(submission.rejection, 'phone') },
+        }
+      : left;
+  if (cleared.customer.phone === '') return { ...cleared, orderType };
+  return { ...cleared, orderType, customer: { ...cleared.customer, phone: '' } };
+}
+
+// Kennung einer offenen sicheren Ablehnung (jede bekommt einen neuen Versuch), `null` ohne.
+export function openRejectionKey(draft: OrderDraft): string | null {
+  const { submission } = draft;
+  return submission.kind === 'editing' && submission.rejection !== null
+    ? `rejected:${submission.attempt}`
+    : null;
+}
+
+// Runde der Vorschau: Teil ihrer Fassung. `attempt` steigt nur mit einer sicheren Ablehnung (nicht
+// beim Senden), also trifft danach nie eine Antwort oder ein gemerkter Eintrag von davor — auch
+// nicht nach erneutem Senden und Umschalten. Senden selbst und das Korrigieren eines Feldes lassen
+// die Runde gleich und fragen nicht neu. Die Ablehnung vom Vortag und die abgelehnte Wiederholung
+// nach unklarem Ausgang erhöhen `attempt` nicht, deshalb eigens markiert.
+export function previewRoundOf(draft: OrderDraft): string {
+  const { submission } = draft;
+  if (submission.kind === 'created') return 'created';
+  // Ohne Anstieg von `attempt` abgelehnt: vom Vortag oder die Wiederholung nach unklarem Ausgang.
+  if (submission.kind === 'locked' && submission.reason === 'rejected') {
+    return `${submission.attempt}|rejected`;
+  }
+  if (submission.kind === 'locked' && submission.reason === 'replay_rejected') {
+    return `${submission.attempt}|replay`;
+  }
+  return String(submission.attempt);
+}
+
+function withoutDeliveryRejection(draft: OrderDraft): OrderDraft {
+  const { submission } = draft;
+  if (submission.kind !== 'editing' || submission.rejection === null) return draft;
+  const { rejection } = submission;
+  if (clearsOnPlaceChange(rejection.error)) {
+    return { ...draft, submission: { ...submission, rejection: null } };
+  }
+  const paths = rejection.paths.filter((path) => addressFieldOfPath(path) === undefined);
+  if (paths.length === rejection.paths.length) return draft;
+  const next = paths.length === 0 ? null : { ...rejection, paths };
+  return { ...draft, submission: { ...submission, rejection: next } };
 }
 
 const PHONE_TAIL_DIGITS = 3;
@@ -412,18 +498,108 @@ function withoutField(
   rejection: DraftRejection | null,
   field: CustomerField,
 ): DraftRejection | null {
-  if (rejection === null) return null;
-  const path = PATH_OF_FIELD[field];
-  if (!rejection.paths.includes(path)) return rejection;
+  return withoutPath(rejection, PATH_OF_FIELD[field]);
+}
+
+// Feldpfade des Servers je Feld der Lieferadresse; PLZ und Ortsteil bestimmt der Ort. Die eine
+// Tabelle für beide Richtungen.
+export const ADDRESS_FIELD_PATHS: Readonly<Record<AddressErrorField, readonly string[]>> = {
+  street: ['delivery_address.street'],
+  houseNumber: ['delivery_address.house_number'],
+  floor: ['delivery_address.floor'],
+  place: ['delivery_address.postal_code', 'delivery_address.city_district'],
+};
+
+const ADDRESS_ERROR_FIELDS: readonly AddressErrorField[] = [
+  'street',
+  'houseNumber',
+  'floor',
+  'place',
+];
+
+// `Map` statt Objekt: ein Pfad wie `constructor` darf nie auf etwas Geerbtes treffen.
+const FIELD_OF_ADDRESS_PATH: ReadonlyMap<string, AddressErrorField> = new Map(
+  ADDRESS_ERROR_FIELDS.flatMap((field) =>
+    ADDRESS_FIELD_PATHS[field].map((path): [string, AddressErrorField] => [path, field]),
+  ),
+);
+
+export function addressFieldOfPath(path: string): AddressErrorField | undefined {
+  return FIELD_OF_ADDRESS_PATH.get(path);
+}
+
+function withoutPaths(
+  rejection: DraftRejection | null,
+  paths: readonly string[],
+): DraftRejection | null {
+  let next = rejection;
+  for (const path of paths) next = withoutPath(next, path);
+  return next;
+}
+
+function withoutPath(rejection: DraftRejection | null, path: string): DraftRejection | null {
+  if (rejection === null || !rejection.paths.includes(path)) return rejection;
   const paths = rejection.paths.filter((candidate) => candidate !== path);
   return paths.length === 0 ? null : { ...rejection, paths };
+}
+
+// Grenze am rohen Wert: das Feld trägt dieselbe Grenze als `maxLength`.
+export function setAddressField(draft: OrderDraft, field: AddressField, value: string): DraftEdit {
+  const { submission } = draft;
+  if (submission.kind !== 'editing') return LOCKED;
+  if (value.length > ADDRESS_FIELD_LIMIT[field]) return { ok: false, reason: 'field_limit' };
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      address: { ...draft.address, [field]: value },
+      submission: {
+        ...submission,
+        rejection: withoutPaths(submission.rejection, ADDRESS_FIELD_PATHS[field]),
+      },
+    },
+  };
+}
+
+// Abgelehnt wegen des Ortes (außerhalb, nicht eingerichtet).
+export function isPlaceError(error: CreateRejectionCode): boolean {
+  return error === 'outside_delivery_area' || error === 'delivery_unavailable';
+}
+
+// Erledigt ein anderer Ort (oder der Wechsel weg von Lieferung) die Ablehnung? Am Ort, und ebenso
+// „unter dem Mindestbestellwert“ — der andere Ort kann eine andere Zone sein.
+function clearsOnPlaceChange(error: CreateRejectionCode): boolean {
+  return isPlaceError(error) || error === 'below_minimum_order';
+}
+
+// Eine Position ist abgelehnt (momentan aus, nicht mehr auf der Karte, ohne Preis); welche, sagt
+// die Vorschau, wenn die Antwort keinen Pfad nennt.
+export function isLineError(error: CreateRejectionCode): boolean {
+  return error === 'item_unavailable' || error === 'not_found' || error === 'price_missing';
+}
+
+export function setPlace(draft: OrderDraft, place: DeliveryPlace | null): DraftEdit {
+  const { submission } = draft;
+  if (submission.kind !== 'editing') return LOCKED;
+  let { rejection } = submission;
+  if (rejection !== null && clearsOnPlaceChange(rejection.error)) rejection = null;
+  rejection = withoutPaths(rejection, ADDRESS_FIELD_PATHS.place);
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      address: { ...draft.address, place },
+      submission: { ...submission, rejection },
+    },
+  };
 }
 
 // --- Anlegen -----------------------------------------------------------------------------------------
 
 // `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich. `carried`: vom Vortag
 // mitgenommen; eine Bestellung von gestern gehört nicht in den neuen Tag.
-export type SubmitFailure = 'no_items' | 'delivery' | 'sending' | 'created' | 'carried';
+// `address`: bei Lieferung fehlt Ort, Straße oder Hausnummer — das Schema verlangt sie.
+export type SubmitFailure = 'no_items' | 'address' | 'sending' | 'created' | 'carried';
 
 export type DraftSubmit =
   | { readonly ok: true; readonly draft: OrderDraft; readonly body: CreateOrderBody }
@@ -436,13 +612,11 @@ function idempotencyKeyOf(draft: OrderDraft, attempt: number): string {
 
 function bodyOf(draft: OrderDraft, attempt: number): CreateOrderBody | SubmitFailure {
   if (draft.lines.length === 0) return 'no_items';
-  if (draft.orderType === 'delivery') return 'delivery';
   const name = draft.customer.name.trim();
   // Mitnehmen: Gast am Tresen, kein Anruf — eine bei Abholung getippte Rufnummer geht nicht mit.
   const phone = draft.orderType === 'takeaway' ? '' : draft.customer.phone.trim();
   const note = draft.customer.note.trim();
-  return {
-    order_type: draft.orderType,
+  const common = {
     idempotency_key: idempotencyKeyOf(draft, attempt),
     items: draft.lines.map((line) => {
       const lineNote = line.note.trim();
@@ -451,6 +625,46 @@ function bodyOf(draft: OrderDraft, attempt: number): CreateOrderBody | SubmitFai
     ...(name === '' ? {} : { contact_name: name }),
     ...(phone === '' ? {} : { contact_phone: phone }),
     ...(note === '' ? {} : { note }),
+  };
+  switch (draft.orderType) {
+    case 'pickup':
+      return { ...common, order_type: 'pickup' };
+    case 'takeaway':
+      return { ...common, order_type: 'takeaway' };
+    case 'delivery': {
+      // Eine Adresse, die bei Abholung stehen blieb, geht nur bei Lieferung mit.
+      const address = deliveryAddressOf(draft.address);
+      if (address === null) return 'address';
+      return { ...common, order_type: 'delivery', delivery_address: address };
+    }
+  }
+}
+
+export type RequiredAddressField = Exclude<AddressErrorField, 'floor'>;
+
+// Leere Pflichtfelder der Lieferadresse in der Reihenfolge des Formulars; leer heißt vollständig.
+export function missingAddressFields(address: DraftAddress): readonly RequiredAddressField[] {
+  return [
+    ...(address.street.trim() === '' ? (['street'] as const) : []),
+    ...(address.houseNumber.trim() === '' ? (['houseNumber'] as const) : []),
+    ...(address.place === null ? (['place'] as const) : []),
+  ];
+}
+
+// Adresse für den Body: PLZ und Ortsteil vom Ort (nie sein Anzeigename), der Rest getrimmt; ein
+// leeres Stockwerk fällt weg. `null`, solange ein Pflichtfeld fehlt.
+function deliveryAddressOf(address: DraftAddress): DeliveryAddress | null {
+  const { place } = address;
+  if (place === null || missingAddressFields(address).length > 0) return null;
+  const street = address.street.trim();
+  const houseNumber = address.houseNumber.trim();
+  const floor = address.floor.trim();
+  return {
+    street,
+    house_number: houseNumber,
+    postal_code: place.postal_code,
+    ...(place.district === null ? {} : { city_district: place.district }),
+    ...(floor === '' ? {} : { floor }),
   };
 }
 
@@ -470,6 +684,7 @@ export function submitDraft(draft: OrderDraft, submittedTotal: Cents | null): Dr
       const sending: DraftSubmission = {
         kind: 'sending',
         attempt,
+        sends: submission.sends + 1,
         body,
         submittedTotal: submission.submittedTotal,
         previous: reason,
@@ -482,11 +697,16 @@ export function submitDraft(draft: OrderDraft, submittedTotal: Cents | null): Dr
       const sending: DraftSubmission = {
         kind: 'sending',
         attempt: submission.attempt,
+        sends: 1,
         body,
         submittedTotal,
         previous: null,
       };
-      return { ok: true, draft: { ...draft, submission: sending }, body };
+      // Abholung und Mitnehmen: eine vom Wechsel stehengebliebene Adresse hat nach dem Absenden keinen
+      // Zweck mehr und bleibt nicht auf dem Tablet (Absenden ist bewusst; den Schutz vor Fehltipps hat
+      // nur der Umschalter der Bestellart).
+      const address = draft.orderType === 'delivery' ? draft.address : EMPTY_ADDRESS;
+      return { ok: true, draft: { ...draft, address, submission: sending }, body };
     }
   }
 }
@@ -501,8 +721,11 @@ function locked(
   sending: Extract<DraftSubmission, { readonly kind: 'sending' }>,
   reason: LockReason,
 ): OrderDraft {
-  const { attempt, body, submittedTotal } = sending;
-  return { ...draft, submission: { kind: 'locked', attempt, body, submittedTotal, reason } };
+  const { attempt, sends, body, submittedTotal } = sending;
+  return {
+    ...draft,
+    submission: { kind: 'locked', attempt, sends, body, submittedTotal, reason },
+  };
 }
 
 // Angelegt wird nur aus dem Sendestand. Kundenangaben und Body werden verworfen: die Bestätigung braucht
@@ -515,6 +738,7 @@ function completeSubmission(
   return {
     ...draft,
     customer: EMPTY_CUSTOMER,
+    address: EMPTY_ADDRESS,
     submission: {
       kind: 'created',
       order,
@@ -565,25 +789,25 @@ export function applySendOutcome(
   }
 }
 
-// Wohin eine sichere Ablehnung führt: zum Feld (Schritt „Kunde“; die Rufnummer steht in beiden) oder zur
-// Position (Schritt „Artikel“); sonst bleibt der Schritt.
+// Wohin eine sichere Ablehnung führt: zum Feld (Schritt „Kunde“, bei Lieferung auch Adresse und
+// Ort; die Rufnummer steht in beiden), zur Position oder unter dem Mindestbestellwert zu den
+// Artikeln (Schritt „Artikel“); sonst bleibt der Schritt.
 function stepFor(
   error: CreateRejectionCode,
   paths: readonly string[],
   current: DraftStep,
 ): DraftStep {
-  if (error === 'item_unavailable' || error === 'not_found' || error === 'price_missing') {
-    return 'items';
-  }
+  if (isLineError(error) || error === 'below_minimum_order') return 'items';
+  if (isPlaceError(error)) return 'customer';
   const path = paths[0];
   if (path === undefined) return current;
   if (path.startsWith('items.')) return 'items';
-  if (path === 'contact_name' || path === 'note') return 'customer';
+  if (path === 'contact_name' || path === 'note' || path.startsWith('delivery_address.')) {
+    return 'customer';
+  }
   return current;
 }
 
-// Body für `POST /api/orders/preview`. `null`, wenn es nichts zu rechnen gibt: ohne Position, und bei
-// Lieferung, solange kein Ort gewählt werden kann (Beträge erst mit dem Ort).
 // Position ohne Notiz, so wie die Vorschau rechnet; keine Extras → kein Feld.
 function quoteItemOf(line: DraftLine) {
   return {
@@ -594,13 +818,26 @@ function quoteItemOf(line: DraftLine) {
   };
 }
 
-// Die Positionsnotiz geht nie in die Vorschau: sie ändert keinen Betrag, und das Schema kennt sie nicht.
+// Body für `POST /api/orders/preview`. `null`, wenn es nichts zu rechnen gibt: ohne Position, und
+// bei Lieferung ohne Ort (Beträge erst mit dem Ort). Von der Adresse nur PLZ und Ortsteil des
+// Ortes. Die Positionsnotiz geht nie in die Vorschau: sie ändert keinen Betrag, und das Schema
+// kennt sie nicht.
 export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
-  if (draft.lines.length === 0) return null;
+  // Angelegt: die Bestätigung nennt die Summe des Servers; es gibt nichts mehr zu rechnen.
+  if (draft.lines.length === 0 || draft.submission.kind === 'created') return null;
   const items = draft.lines.map(quoteItemOf);
   if (draft.orderType === 'pickup') return { order_type: 'pickup', items };
   if (draft.orderType === 'takeaway') return { order_type: 'takeaway', items };
-  return null;
+  const { place } = draft.address;
+  if (place === null) return null;
+  return {
+    order_type: 'delivery',
+    items,
+    delivery_address: {
+      postal_code: place.postal_code,
+      ...(place.district === null ? {} : { city_district: place.district }),
+    },
+  };
 }
 
 // --- Mehrere Entwürfe ------------------------------------------------------------------------------
@@ -628,7 +865,12 @@ export function emptyDrafts(): DraftsState {
 // Hat der Entwurf etwas, das beim Verwerfen verloren ginge (Position oder Kundenangabe)?
 export function hasContent(draft: OrderDraft): boolean {
   const { name, phone, note } = draft.customer;
-  return draft.lines.length > 0 || name !== '' || phone !== '' || note !== '';
+  const { street, houseNumber, floor, place } = draft.address;
+  return (
+    draft.lines.length > 0 ||
+    [name, phone, note, street, houseNumber, floor].some((value) => value !== '') ||
+    place !== null
+  );
 }
 
 // Leer: nichts aufgenommen, nichts getippt, nicht abgeschickt — kann ohne Verlust weiterverwendet oder

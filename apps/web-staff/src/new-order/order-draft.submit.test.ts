@@ -31,7 +31,8 @@ import {
 // und liefert beim Wiederholen genau denselben Body mit demselben Schlüssel — der Server prüft beim
 // Replay den Body nicht, ein geänderter Body bekäme still die alte Bestellung. Nach einer sicheren
 // Ablehnung ist der Entwurf wieder änderbar und bekommt einen neuen Schlüssel. Kanal, Akteur und
-// Quittierung setzt der Server; der Body kennt sie nicht. Lieferung legt diese Scheibe nicht an.
+// Quittierung setzt der Server; der Body kennt sie nicht. Lieferung mit Ort und Adresse prüft
+// order-draft.delivery.test.ts.
 // Erwartbares ist ein typisiertes Ergebnis, nichts wird geworfen. Erfundene Testdaten.
 
 const DRAFT_A = '0a1a0a1a-0a1a-4a1a-8a1a-00000000000a';
@@ -190,10 +191,10 @@ describe('order-draft: Body zum Anlegen', () => {
     });
   });
 
-  it('legt eine Lieferung in dieser Fassung nicht an (Ort und Adresse fehlen noch)', () => {
+  it('legt eine Lieferung ohne Ort und Adresse nicht an', () => {
     const draft = setOrderType(pickupWithTwoLines(), 'delivery');
 
-    expect(submitDraft(draft, null)).toEqual({ ok: false, reason: 'delivery' });
+    expect(submitDraft(draft, null)).toEqual({ ok: false, reason: 'address' });
   });
 });
 

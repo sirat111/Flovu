@@ -792,12 +792,22 @@ html {
 }
 /* Schritte „1 Artikel / 2 Kunde“ (Prototyp .seg--steps): volles Tippziel; der gewählte Schritt nicht nur
    über die Fläche erkennbar, wie die gewählte Bestellart. */
-.new-order .seg--steps .btn {
-  min-height: var(--target-min);
-}
 .new-order .seg--steps .btn[aria-selected='true'] {
   font-weight: var(--weight-bold);
   box-shadow: inset 0 0 0 2px var(--color-ink);
+}
+/* Sehr schmal (320 px): „2 Kunde und Adresse“ bricht im Reiter um, statt die Seite seitlich zu
+   schieben; die Reiter teilen sich die Breite. */
+.new-order .seg--steps {
+  min-width: 0;
+  max-width: 100%;
+}
+.new-order .seg--steps .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--target-min);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .new-order .panel {
   display: grid;
@@ -1089,5 +1099,23 @@ html {
 @media (max-width: 640px) {
   .drafts__type {
     display: none;
+  }
+}
+
+/* „Zu Abholung wechseln“ unter dem Ort (Neue Bestellung, Lieferung): bricht bei schmaler Breite um,
+   statt seitlich zu schieben; Abstand zum Hinweis darüber. */
+.address__pickup {
+  white-space: normal;
+  margin-top: var(--space-2);
+}
+
+/* Kontrastdesign (Neue Bestellung, Lieferung): die Zonenbox und die Feldränder hängen sonst nur an
+   Fläche und Farbe und verschwinden. */
+@media (forced-colors: active) {
+  .new-order .zone {
+    border: 1px solid CanvasText;
+  }
+  .new-order .field__input {
+    border-color: currentcolor;
   }
 }
