@@ -10,7 +10,7 @@ import { normalizeSearchText } from './search-normalize.js';
 // NFC und die deutsche Kleinschreibung an genau einer Stelle definiert sind.
 
 const MAX_STREET_NAME_LENGTH = 200;
-const MAX_LOCALITY_LENGTH = 200;
+export const MAX_LOCALITY_LENGTH = 200;
 // Wie bei den Lieferzonen kein festes PLZ-Format, weil die Laengen im DACH-Raum je Land verschieden
 // sind (ADR 0019) — nur Ziffern und Leerzeichen.
 const MAX_STREET_POSTAL_CODE_LENGTH = 20;
@@ -46,8 +46,11 @@ export function normalizeLocality(raw: string | null): string {
 
 // Steuer- (Cc) und Formatzeichen (Cf, darunter Bidi-Steuerung wie U+202E, Nullbreite, weiches
 // Trennzeichen) haben in Namen nichts zu suchen: sie verfaelschen Anzeige und Vergleich, ohne
-// sichtbar zu sein.
-export const NO_CONTROL_OR_FORMAT_CHARS = /^[^\p{Cc}\p{Cf}]*$/u;
+// sichtbar zu sein. Ebenso private Zeichen (Co), Zeilen- und Absatztrenner (Zl, Zp) und die
+// unsichtbaren Default-Ignorable-Zeichen ausserhalb von Cf: Grapheme Joiner (U+034F), Hangul-Fueller
+// (U+115F, U+1160, U+3164, U+FFA0) und Variantenselektoren (U+FE00–U+FE0F, U+E0100–U+E01EF).
+export const NO_CONTROL_OR_FORMAT_CHARS =
+  /^[^\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}\u034F\u115F\u1160\u3164\uFFA0\uFE00-\uFE0F\u{E0100}-\u{E01EF}]*$/u;
 
 const optionalLocality = z
   .string()

@@ -23,9 +23,9 @@ describe('StreetRowSchema rejects control, format and bidi characters (S3)', () 
     ['NUL', '\u0000'],
     ['TAB', '\t'],
     ['newline', '\n'],
-    ['zero width space', '​'],
-    ['right-to-left override', '‮'],
-    ['soft hyphen', '­'],
+    ['zero width space', '\u200B'],
+    ['right-to-left override', '\u202E'],
+    ['soft hyphen', '\u00AD'],
   ];
   for (const [label, ch] of bad) {
     it(`rejects ${label} in street, city and district`, () => {
@@ -93,4 +93,30 @@ describe('normalisations are idempotent (S4)', () => {
       expect(normalizePostalCode(normalizePostalCode(p))).toBe(normalizePostalCode(p));
     }
   });
+});
+
+describe('StreetRowSchema rejects further invisible characters', () => {
+  const bad: Array<[string, string]> = [
+    ['a private use character (Co)', '\uE000'],
+    ['a line separator (Zl)', '\u2028'],
+    ['a paragraph separator (Zp)', '\u2029'],
+    ['a combining grapheme joiner', '\u034F'],
+    ['a hangul choseong filler', '\u115F'],
+    ['a hangul jungseong filler', '\u1160'],
+    ['a hangul filler', '\u3164'],
+    ['a halfwidth hangul filler', '\uFFA0'],
+    ['the first variation selector', '\uFE00'],
+    ['the last variation selector', '\uFE0F'],
+    ['the first supplementary variation selector', '\u{E0100}'],
+    ['the last supplementary variation selector', '\u{E01EF}'],
+  ];
+  for (const [label, ch] of bad) {
+    it(`rejects ${label} in street, city and district`, () => {
+      expect(StreetRowSchema.safeParse({ ...valid, street: `Haupt${ch}straße` }).success).toBe(
+        false,
+      );
+      expect(StreetRowSchema.safeParse({ ...valid, city: `Test${ch}ort` }).success).toBe(false);
+      expect(StreetRowSchema.safeParse({ ...valid, district: `Vier${ch}tel` }).success).toBe(false);
+    });
+  }
 });

@@ -64,6 +64,7 @@ export {
   placeForStreet,
   type PlaceArea,
   type PlaceIssue,
+  type PlaceNote,
   type ListDeliveryPlacesOptions,
   type SuggestDeliveryStreetsOptions,
 } from './delivery-places.js';

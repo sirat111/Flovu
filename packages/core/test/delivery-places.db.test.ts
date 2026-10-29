@@ -358,6 +358,91 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
     expect(found).toEqual([[{ path: 'street', code: 'invalid_format' }]]);
   });
 
+  // Fehlpflege in der gemeinsamen Liste, die der Import nie zulassen würde.
+  async function insertRawStreet(street: string, city: string, postalCode: string): Promise<void> {
+    await migrator.query(
+      `insert into streets (street, city, district, postal_code, street_norm, city_norm,
+                            district_norm, postal_code_norm)
+       values ($1, $2, null, $3, $4, $5, '', $3)
+       on conflict do nothing`,
+      [street, city, postalCode, street.toLowerCase(), city.toLowerCase()],
+    );
+  }
+
+  async function placesWithNotes(tenantId: string) {
+    const found: unknown[] = [];
+    const result = await withTenant(tenantId, (tx) =>
+      listDeliveryPlaces(tx, {
+        onInvalid: (entry, issues) => found.push({ entry, issues }),
+      }),
+    );
+    expect(DeliveryPlacesResponseSchema.safeParse(result).success).toBe(true);
+    return { result, found };
+  }
+
+  it('names a place by its postal code when a town of the street list breaks its form, and reports it', async () => {
+    // Ein Bidi-Steuerzeichen im einzigen Ort der PLZ.
+    await insertRawStreet('Eschenweg (erfunden)', 'Bruch\u202Eort (erfunden)', '98766');
+    // Ein kaputter Ort neben einem gültigen: der gültige darf nicht als „der eine Ort" gelten.
+    await insertRawStreet('Eschenweg (erfunden)', 'Bruch\u202Eort (erfunden)', '98763');
+    await insertRawStreet('Ulmenweg (erfunden)', 'Heilort (erfunden)', '98763');
+    const t = (await seedTenant(migrator, { name: 'Test-Pizzeria Ortsname (erfunden)' })).id;
+    const zone = await seedDeliveryZone(migrator, t, {
+      name: 'Zone Ortsname (erfunden)',
+    });
+    await seedDeliveryZoneArea(migrator, t, zone, { postalCode: '98766' });
+    await seedDeliveryZoneArea(migrator, t, zone, { postalCode: '98763' });
+    await seedDeliveryZoneArea(migrator, t, zone, {
+      postalCode: '98771',
+      district: NORTH,
+    });
+    const ids = await placeIds(t);
+
+    const { result, found } = await placesWithNotes(t);
+    expect(result.places.map((p) => [p.place_id, p.display_name]).sort()).toEqual(
+      [
+        [ids['98766|'], 'PLZ 98766'],
+        [ids['98763|'], 'PLZ 98763'],
+        [ids[`98771|${NORTH}`], NORTH],
+      ].sort(),
+    );
+    expect(result.incomplete).toEqual([]);
+    expect(found).toEqual(
+      expect.arrayContaining(
+        ['98766|', '98763|'].map((key) => ({
+          entry: { place_id: ids[key], problem: 'invalid_town' },
+          issues: [{ path: 'city', code: 'invalid_format' }],
+        })),
+      ),
+    );
+    expect(found).toHaveLength(2);
+    expect(JSON.stringify(found)).not.toContain('Bruch');
+  });
+
+  it('names a place by its postal code when a town of the street list is too long', async () => {
+    const longTown = `Langort (erfunden) ${'x'.repeat(201 - 'Langort (erfunden) '.length)}`;
+    expect(longTown).toHaveLength(201);
+    await insertRawStreet('Eschenweg (erfunden)', longTown, '98762');
+    const t = (await seedTenant(migrator, { name: 'Test-Pizzeria Langort (erfunden)' })).id;
+    const zone = await seedDeliveryZone(migrator, t, {
+      name: 'Zone Langort (erfunden)',
+    });
+    await seedDeliveryZoneArea(migrator, t, zone, { postalCode: '98762' });
+    const ids = await placeIds(t);
+
+    const { result, found } = await placesWithNotes(t);
+    expect(result.places.map((p) => [p.place_id, p.display_name])).toEqual([
+      [ids['98762|'], 'PLZ 98762'],
+    ]);
+    expect(result.incomplete).toEqual([]);
+    expect(found).toEqual([
+      {
+        entry: { place_id: ids['98762|'], problem: 'invalid_town' },
+        issues: [{ path: 'city', code: 'too_big' }],
+      },
+    ]);
+  });
+
   it('leaves out a name that still collides after adding the postal code, without failing', async () => {
     const t = (await seedTenant(migrator, { name: 'Test-Pizzeria Namen (erfunden)' })).id;
     const zone = await seedDeliveryZone(migrator, t, { name: 'Zone Namen (erfunden)' });
@@ -380,5 +465,40 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
     expect(result.incomplete).toEqual([
       { place_id: expect.any(String), problem: 'name_collision' },
     ]);
+  });
+
+  it('may suggest a street with a place that the place list leaves out', async () => {
+    // Vertrag: die Straßensuche leitet keine Namen ab. Ein Ort, den die Liste wegen seines Namens
+    // auslässt, kann trotzdem an einem Vorschlag stehen; die Oberfläche behandelt ihn wie `null`.
+    const t = (await seedTenant(migrator, { name: 'Test-Pizzeria Vertrag (erfunden)' })).id;
+    const zone = await seedDeliveryZone(migrator, t, { name: 'Zone Vertrag (erfunden)' });
+    const colliding = 'Kreuz (erfunden) (98767)';
+    for (const [postalCode, district] of [
+      ['98767', 'Kreuz (erfunden)'],
+      ['98768', 'Kreuz (erfunden)'],
+      ['98769', colliding],
+    ] as const) {
+      await seedDeliveryZoneArea(migrator, t, zone, { postalCode, district });
+    }
+    await importStreets(
+      migrator,
+      buildStreetCsv([
+        {
+          street: 'Kreuzgasse (erfunden)',
+          city: 'Testort (erfunden)',
+          district: colliding,
+          postalCode: '98769',
+        },
+      ]),
+    );
+    const ids = await placeIds(t);
+    const left = ids[`98769|${colliding}`];
+
+    const listed = await withTenant(t, (tx) => listDeliveryPlaces(tx));
+    expect(listed.incomplete).toEqual([{ place_id: left, problem: 'name_collision' }]);
+    expect(listed.places.some((p) => p.place_id === left)).toBe(false);
+
+    const suggestions = await withTenant(t, (tx) => suggestDeliveryStreets(tx, 'kreuzgasse'));
+    expect(suggestions.map((s) => [s.postal_code, s.place_id])).toEqual([['98769', left]]);
   });
 });

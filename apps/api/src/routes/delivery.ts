@@ -1,5 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { listDeliveryPlaces, suggestDeliveryStreets, type PlaceIssue } from '@fluvo/core';
+import {
+  listDeliveryPlaces,
+  suggestDeliveryStreets,
+  type PlaceIssue,
+  type PlaceNote,
+} from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
   DeliveryPlacesResponseSchema,
@@ -29,25 +34,30 @@ export const deliveryRoutes: FastifyPluginAsync<DeliveryRoutesOptions> = async (
   const noteFor = createTenantNotes(opts.notesPerTenant);
 
   // Ein mehrdeutiges oder kaputt gepflegtes Gebiet faellt einzeln heraus (`incomplete`, nur ID und
-  // Grund) und steht einmal je Tenant als Warnung im Log — mit Feldpfaden, nie mit Werten.
+  // Grund); ein Gebiet, dessen Ort aus der Strassenliste nicht taugt, bleibt unter „PLZ <plz>" waehlbar.
+  // Beides steht einmal je Tenant und Grund als Warnung im Log — mit Feldpfaden, nie mit Werten. Die
+  // Feldpfade gehoeren zum Grund: ein neuer Fehler am selben Gebiet wird wieder gemeldet.
   app.get('/delivery-places', async (request, reply) => {
     const auth = authOf(request);
-    const issuesByPlace = new Map<string, readonly PlaceIssue[]>();
+    const notes: { readonly entry: PlaceNote; readonly issues: readonly PlaceIssue[] }[] = [];
     const result = await withTenant(auth.tenantId, (tx) =>
-      listDeliveryPlaces(tx, {
-        onInvalid: (entry, issues) => issuesByPlace.set(entry.place_id, issues),
-      }),
+      listDeliveryPlaces(tx, { onInvalid: (entry, issues) => notes.push({ entry, issues }) }),
     );
-    for (const entry of result.incomplete) {
-      const decision = noteFor(auth.tenantId, `${entry.place_id}:${entry.problem}`);
+    const warnOnce = (
+      entry: { readonly place_id: string; readonly problem: string },
+      issues: readonly PlaceIssue[] | undefined,
+      message: string,
+    ): void => {
+      const paths = (issues ?? []).map((i) => `${i.path}:${i.code}`).join(',');
+      const key = `${entry.place_id}:${entry.problem}:${paths}`;
+      const decision = noteFor(auth.tenantId, key);
       if (decision === 'suppress_first') {
         request.log.warn(
           { tenant_id: auth.tenantId, limit: opts.notesPerTenant },
           'delivery places: further maintenance notes suppressed',
         );
       }
-      if (decision !== 'log') continue;
-      const issues = issuesByPlace.get(entry.place_id);
+      if (decision !== 'log') return;
       request.log.warn(
         {
           tenant_id: auth.tenantId,
@@ -55,8 +65,19 @@ export const deliveryRoutes: FastifyPluginAsync<DeliveryRoutesOptions> = async (
           problem: entry.problem,
           ...(issues === undefined ? {} : { issues }),
         },
-        'delivery places: area skipped',
+        message,
       );
+    };
+    for (const entry of result.incomplete) {
+      const issues = notes.find(
+        (n) => n.entry.place_id === entry.place_id && n.entry.problem === entry.problem,
+      )?.issues;
+      warnOnce(entry, issues, 'delivery places: area skipped');
+    }
+    for (const { entry, issues } of notes) {
+      if (entry.problem === 'invalid_town') {
+        warnOnce(entry, issues, 'delivery places: town name not used');
+      }
     }
     const checked = DeliveryPlacesResponseSchema.safeParse(result);
     if (!checked.success) {

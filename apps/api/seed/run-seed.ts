@@ -116,7 +116,8 @@ const ZONES: readonly DemoZone[] = [
 ];
 
 // Mehrere Strassen mit „Lin" fuer die Auswahlliste; die in den Ortsteilen gehoeren eindeutig zu ihrem
-// Ort, so wird der Ort beim Waehlen uebernommen.
+// Ort, so wird der Ort beim Waehlen uebernommen. Der „Lindenhof" liegt in 99912 ohne Ortsteil: dort gibt
+// es nur ein Ortsteil-Gebiet, also keinen eindeutigen Ort — die Annahme waehlt ihn selbst.
 const STREETS_CSV = [
   'street,city,district,postal_code',
   `Lindenweg (erfunden),Berlin-Mitte (erfunden),,${POSTAL_CODE}`,
@@ -125,6 +126,7 @@ const STREETS_CSV = [
   `Linienweg (erfunden),${TOWN},${ALTDORF},99911`,
   `Am Dorfplatz (erfunden),${TOWN},${ALTDORF},99911`,
   `Lindenallee (erfunden),${TOWN},${NEUDORF},99912`,
+  `Lindenhof (erfunden),${TOWN},,99912`,
   `Am Teich (erfunden),${TOWN},${NEUDORF},99913`,
 ].join('\n');
 

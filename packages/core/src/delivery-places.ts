@@ -4,6 +4,7 @@ import {
   fieldIssuesOf,
   normalizeDistrict,
   normalizePostalCode,
+  StreetRowSchema,
   StreetSuggestionSchema,
   type DeliveryPlace,
   type DeliveryPlaceIssue,
@@ -86,8 +87,9 @@ export function placeDisplayNames(
 // Der Ort einer Strasse — abgeleitet aus `resolveDeliveryZone`, nicht nachgebaut: erst die Zone, die
 // das Anlegen fuer diese Adresse waehlen wuerde, dann das Gebiet dieser Zone, das sie getroffen hat.
 // Keine Zone (keine oder mehrdeutige) heisst: kein Ort. Steht dasselbe Gebiet mehrfach in der Zone,
-// gilt das erste angebotene — dasselbe, das die Ortsliste anbietet. `isOffered` fehlt nur, wo jedes
-// Gebiet als angeboten gilt.
+// gilt das erste angebotene — dasselbe, das auch die Ortsliste waehlt. Die Ortsliste kann dieses Gebiet
+// danach noch wegen seines Namens auslassen (`name_collision`, `invalid_area`); der Vertrag dazu steht
+// bei `StreetSuggestionSchema`. `isOffered` fehlt nur, wo jedes Gebiet als angeboten gilt.
 export function placeForStreet(
   street: { readonly postal_code: string; readonly district: string | null },
   areas: readonly PlaceArea[],
@@ -131,9 +133,20 @@ type AreaStatus =
 // angeboten wird, nicht seinen Namen.
 const PlaceFormSchema = DeliveryPlaceSchema.omit({ display_name: true });
 
+// Ein Ort der Strassenliste in derselben Form wie beim Import.
+const TownSchema = StreetRowSchema.pick({ city: true });
+
+// Wozu der Aufrufer Feldpfade bekommt: ein ausgelassenes Gebiet (`invalid_area`) oder ein Gebiet der
+// ganzen PLZ, dessen Ort aus der Strassenliste seine Form verletzt — es bleibt waehlbar und heisst
+// „PLZ <plz>" (`invalid_town`).
+export type PlaceNote = {
+  readonly place_id: string;
+  readonly problem: Extract<DeliveryPlaceIssue['problem'], 'invalid_area'> | 'invalid_town';
+};
+
 export interface ListDeliveryPlacesOptions {
-  // Fuers Log des Aufrufers: je ungueltigem Gebiet die Feldpfade und Codes.
-  readonly onInvalid?: (entry: DeliveryPlaceIssue, issues: readonly PlaceIssue[]) => void;
+  // Fuers Log des Aufrufers: je Fehlpflege die Feldpfade und Codes, nie die Werte.
+  readonly onInvalid?: (entry: PlaceNote, issues: readonly PlaceIssue[]) => void;
 }
 
 // Alle Gebiete mit ihrem Stand. Die Reihenfolge ist fest (PLZ, Ortsteil, ID), damit „das erste von
@@ -183,14 +196,39 @@ async function readAreaStatuses(
       return leaveOut({ place_id: area.place_id, problem: 'duplicate_area' });
     const form = PlaceFormSchema.safeParse(area);
     if (!form.success) {
-      const issue: DeliveryPlaceIssue = { place_id: area.place_id, problem: 'invalid_area' };
-      settings.onInvalid?.(issue, fieldIssuesOf(form.error));
-      return leaveOut(issue);
+      const note = { place_id: area.place_id, problem: 'invalid_area' } as const;
+      settings.onInvalid?.(note, fieldIssuesOf(form.error));
+      return leaveOut(note);
     }
     offeredKeys.add(key);
     return { area, offered: true };
   });
   return { areas, statuses };
+}
+
+// Orte je PLZ: die gueltigen in fester Reihenfolge, dazu Feldpfade und Codes der ungueltigen (je Art
+// einmal, ohne Werte).
+function townsByPostalCode(
+  rows: readonly TownRow[],
+): ReadonlyMap<string, { readonly valid: string[]; readonly issues: PlaceIssue[] }> {
+  const towns = new Map<string, { valid: string[]; issues: PlaceIssue[] }>();
+  // Stabile Reihenfolge, unabhaengig von der Abfrage.
+  const sorted = [...rows].sort((a, b) => (a.city < b.city ? -1 : a.city > b.city ? 1 : 0));
+  for (const row of sorted) {
+    const entry = towns.get(row.postal_code_norm) ?? { valid: [], issues: [] };
+    const checked = TownSchema.safeParse({ city: row.city });
+    if (checked.success) {
+      entry.valid.push(row.city);
+    } else {
+      for (const issue of fieldIssuesOf(checked.error)) {
+        if (!entry.issues.some((i) => i.path === issue.path && i.code === issue.code)) {
+          entry.issues.push(issue);
+        }
+      }
+    }
+    towns.set(row.postal_code_norm, entry);
+  }
+  return towns;
 }
 
 export async function listDeliveryPlaces(
@@ -207,34 +245,45 @@ export async function listDeliveryPlaces(
      where s.city is not null
        and s.postal_code_norm in (select replace(a.postal_code, ' ', '') from delivery_zone_areas a)
   `);
-  const towns = new Map<string, string[]>();
-  for (const row of townsRes.rows) {
-    const list = towns.get(row.postal_code_norm) ?? [];
-    list.push(row.city);
-    towns.set(row.postal_code_norm, list);
-  }
-  // Stabile Reihenfolge fuer den Ort einer PLZ, unabhaengig von der Abfrage.
-  for (const list of towns.values()) list.sort();
+  const towns = townsByPostalCode(townsRes.rows);
 
   const offered = statuses.filter((s) => s.offered).map((s) => s.area);
-  const names = placeDisplayNames(
-    offered,
-    (postal) => towns.get(normalizePostalCode(postal)) ?? [],
-  );
+  // Die Strassenliste ist gemeinsam (ADR 0029): ein kaputter Ort darf dem Restaurant keine PLZ nehmen,
+  // die es selbst nicht reparieren kann. Hat eine PLZ einen ungueltigen Ort, heisst ihr Gebiet
+  // „PLZ <plz>" — der ungueltige wird nicht still weggelassen, sonst gaelte ein uebriger gueltiger
+  // faelschlich als „der eine Ort".
+  const names = placeDisplayNames(offered, (postal) => {
+    const entry = towns.get(normalizePostalCode(postal));
+    return entry === undefined || entry.issues.length > 0 ? [] : entry.valid;
+  });
+  for (const area of offered) {
+    const issues = towns.get(normalizePostalCode(area.postal_code))?.issues ?? [];
+    if (area.district === null && issues.length > 0) {
+      settings.onInvalid?.({ place_id: area.place_id, problem: 'invalid_town' }, issues);
+    }
+  }
   const places: DeliveryPlace[] = [];
   const incomplete = statuses.flatMap((s) => (s.offered ? [] : [s.issue]));
   // Faellt ein Name auch mit PLZ-Zusatz noch zusammen (ein Ortsteil heisst selbst „X (12345)"), wird
-  // der erste angeboten und jeder weitere einzeln gemeldet — die Liste kippt nicht.
+  // der erste angeboten und jeder weitere einzeln gemeldet — die Liste kippt nicht. Die Pruefung des
+  // fertigen Namens ist das zweite Netz hinter der Pruefung der Orte.
   const taken = new Set<string>();
   for (const area of offered) {
     const display_name = names.get(area.place_id) ?? `PLZ ${area.postal_code}`;
+    const place = DeliveryPlaceSchema.safeParse({ ...area, display_name });
+    if (!place.success) {
+      const note = { place_id: area.place_id, problem: 'invalid_area' } as const;
+      settings.onInvalid?.(note, fieldIssuesOf(place.error));
+      incomplete.push(note);
+      continue;
+    }
     const key = normalizeDistrict(display_name) ?? '';
     if (taken.has(key)) {
       incomplete.push({ place_id: area.place_id, problem: 'name_collision' });
       continue;
     }
     taken.add(key);
-    places.push({ ...area, display_name });
+    places.push(place.data);
   }
   return { places, incomplete };
 }
