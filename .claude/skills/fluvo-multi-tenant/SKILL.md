@@ -27,7 +27,7 @@ export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>
 
 Die `tenantId` wird mit `z.uuid()` geprüft, bevor sie gesetzt wird — eine ungültige ID scheitert an der Grenze, statt als Text in die Policy zu gelangen. Der Pool und das drizzle-Handle (`pool.ts`) sind modulintern und werden aus `@fluvo/db` **nicht** exportiert; nach außen gibt es nur `withTenant` und den Event-Writer `appendOrderEvent`.
 
-Kein Code außerhalb von `packages/db` greift direkt auf `db` zu. Alles läuft über `withTenant`. Tenant-übergreifende Wartung (Löschfristen-Job, Abrechnung) bekommt eine eigene, klar benannte Funktion, die Tenant für Tenant durchläuft — keine Rolle mit `BYPASSRLS` in der Anwendung.
+Kein Code außerhalb von `packages/db` greift direkt auf `db` zu. Alles läuft über `withTenant`. **Ausnahmen ohne Tenant-Kontext** sind nur klar benannte Funktionen in `packages/db`, die keine Mandantendaten lesen oder schreiben: die Auth-Resolver im Lookup-Modus (`auth-resolvers.ts`, siehe unten — leiten den Tenant erst ab) und `pingDatabase` (`ping.ts`, `select 1` ohne Tabelle für `GET /api/health`, ADR 0045). Eine neue Ausnahme braucht dieselbe Begründung im Kommentar und eine Prüfung durch `tenant-isolation-guard`. Tenant-übergreifende Wartung (Löschfristen-Job, Abrechnung) bekommt eine eigene, klar benannte Funktion, die Tenant für Tenant durchläuft — keine Rolle mit `BYPASSRLS` in der Anwendung.
 
 ## Policy je Tabelle
 

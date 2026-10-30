@@ -105,3 +105,11 @@ Für dauerhaft laufende Tablets wird festgelegt: der SW ruft **stündlich `updat
 - Wenn Live-Updates per WebSocket (Briefing §4) kommen: `connect-src` muss dann `wss:` same-origin zulassen.
 - Wenn die SW-Aktualisierung (AP-066) gebaut wird: `registerType: 'autoUpdate'` (ADR 0034) gegen „Neuladen nur im sicheren Moment" prüfen.
 - Wenn eine zweite Oberflächen-App ebenfalls same-origin ausgeliefert werden soll (Static-Setup generisch halten).
+
+## Nachtrag 2026-10-30 (AP-070 Teil E-b1, [ADR 0045](0045-verbindungs-und-stoerungserkennung-tablet-app.md))
+
+- **Erledigt (gebaut, noch nicht eingecheckt):** `/api/health` berührt die Datenbank (`pingDatabase`, `select 1` ohne Tenant), mit Single-Flight, 1-s-Merker und einer Bremse je IP (120/min, ohne globalen Deckel; gebremst → gemerktes Ergebnis ≤ 15 s, sonst 503).
+- **Neu auf der Liste „vor dem ersten Internet-Deployment“:**
+  - `trustProxy` **eng auf die Adresse des Reverse-Proxys** setzen — sonst ist `request.ip` die Proxy-Adresse (alle Tablets teilen eine Bremse) oder über `X-Forwarded-For` fälschbar.
+  - Bremsschlüssel bei **IPv6 auf das /64-Netz** kürzen, sonst umgeht ein Gerät die Bremse mit wechselnden Adressen.
+  - [AP-076](../arbeitspakete/AP-076-db-verbindung-verwerfen.md): kaputte Datenbank-Verbindungen in Transaktionen verwerfen; Fehler ruhender Pool-Verbindungen ins API-Log statt nur auf stderr.

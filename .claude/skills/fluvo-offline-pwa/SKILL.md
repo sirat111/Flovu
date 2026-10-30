@@ -68,7 +68,18 @@ Im Piloten laufen Befehle (Statuswechsel, Storno, Quittieren) heute **online dir
 
 ## Bestellung von Hand: Beträge nur vom Server, ohne Netz Papier
 
-Die Annahme legt **keine** Bestellung offline an und rechnet **keinen** Betrag selbst (Regel 5; [ADR 0013](../../../docs/decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md): beim Internetausfall arbeitet der Pilot auf Papier, die Warteschlange ist nur Sicherheitsnetz). Zeilensummen, Warenwert, Gebühr, Fehlbetrag und Summe kommen ausschließlich aus `POST /api/orders/preview` bzw. nach dem Anlegen aus `GET /api/orders/:id`. Ohne Netz: kein Betrag, keine Anlage-Anfrage, sondern der Hinweis „auf Papier aufnehmen“ (AP-070 Teil E). Ohne aktuelle Vorschau steht kein Euro-Betrag als Summe da.
+Die Annahme legt **keine** Bestellung offline an und rechnet **keinen** Betrag selbst (Regel 5; [ADR 0013](../../../docs/decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md): beim Internetausfall arbeitet der Pilot auf Papier, die Warteschlange ist nur Sicherheitsnetz). Zeilensummen, Warenwert, Gebühr, Fehlbetrag und Summe kommen ausschließlich aus `POST /api/orders/preview` bzw. nach dem Anlegen aus `GET /api/orders/:id`. Ohne Netz oder bei gestörtem Server: kein Betrag (auch nicht die letzte Summe), keine Vorschau, keine Anlage-Anfrage, sondern der Hinweis „auf Papier aufnehmen“ (siehe „Verbindungszustand“ unten). Ohne aktuelle Vorschau steht kein Euro-Betrag als Summe da.
+
+### Verbindungszustand (AP-070 E-b1, [ADR 0045](../../../docs/decisions/0045-verbindungs-und-stoerungserkennung-tablet-app.md))
+
+- **Vier Zustände** als reiner Reducer in `apps/web-staff/src/connectivity/connectivity.ts`: `online` · `checking` (eine Anfrage scheiterte, Prüfung fällig/läuft) · `offline` · `degraded` (fluvo antwortet gestört). `isOffline()` ist für `offline` **und** `degraded` wahr — für die Annahme ist „gestört“ wie offline (Sirat 2026-10-29), nur mit eigenem Text.
+- **Transport-Signal** (`transport-signal.ts`): Jede Anfrage aus `api/http.ts` meldet `answered` (< 500), `server_error` (5xx) oder `unreachable` (Netzfehler, eigenes Zeitlimit). Ein Abbruch durch den Aufrufer wird nicht gemeldet. Die Meldung trägt nichts aus der Anfrage.
+- **Zurück nach `online` nur über eine gelungene Prüfung** `GET /api/health` mit `200` **und** `{ ok: true }` (`api/health.ts`). Eine beliebige HTTP-Antwort, ein 429 oder eine Anmeldeseite im WLAN zählt nicht. `navigator.onLine === false` darf sofort `offline` setzen, `true` löst nur eine Prüfung aus.
+- **Geprüft wird nur, solange offline/gestört** (Takt `CONNECTIVITY_RETRY_MS` = 10 s, `online`, Fokus, Rückkehr in den Tab, eine HTTP-Antwort), nie regelmäßig im Online-Betrieb. Während `checking` bleibt eine schon fertige Summe stehen (bewusst).
+- **Nach der Rückkehr nichts automatisch senden.** Offene Eingaben bekommen den Hinweis „Verbindung wieder da — …“ bzw. „Während der Störung offen — …“ (am Knopf per `aria-describedby`), ohne Sperre; eine danach angelegte Bestellung bestätigt mit „Während der Störung angelegt — Papierzettel nicht zusätzlich weitergeben.“ (welche Eingaben während der Störung offen waren, merkt `new-order/outage-marks.ts`).
+- **Anlegen ist zweifach gesperrt:** in der Oberfläche mit sichtbarem Grund und in `useCreateOrder` selbst, dort schon bei jedem Zustand außer `online` (auch während `checking`) — kein Weg sendet ohne gesicherte Verbindung.
+- **Ansage zentral in der Hülle** (`ConnectionNotes.tsx`), nicht je Seite. Die Übersicht zeigt offline eine Papier-Meldung, „+ Neue Bestellung“ bleibt nutzbar (Abweichung vom Prototyp, ADR 0044).
+- **Noch nicht angeschlossen:** Anmeldeseite und „Tablet einrichten“ (zeigen bei Störung nur „Etwas ist schiefgelaufen“) → AP-070 Teil E.
 
 Muster der Seite „Neue Bestellung“ (`/neu`, AP-070 Teil A, `apps/web-staff/src/new-order/`):
 

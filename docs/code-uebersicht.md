@@ -1,13 +1,13 @@
 # Code-Übersicht — was im fluvo-Code steckt
 
-- **Stand:** 2026-10-28 (Seite „Neue Bestellung“ mit Anlegen, mehreren Eingaben, Suche und Extras) · gepflegt vom Agenten `code-erklaerer`
-- **Für wen:** Sirat — was es gibt, wofür es da ist, wie die Teile zusammenhängen. Wann was entstand, steht in den AP-Dateien und in Git, nicht hier.
+- **Stand:** 2026-10-30 (Lieferung mit Ort, Straßenvorschlägen und Mindestwert-Ausnahme; „Kein Netz → auf Papier“; stabile Test-Infrastruktur) · gepflegt vom Agenten `code-erklaerer`
+- **Für wen:** Sirat — was es gibt, wofür es da ist, wie die Teile zusammenhängen. Wann was entstand, steht in den AP-Dateien und in Git, nicht hier. Der Teil „Kein Netz“ liegt auf dem Arbeitszweig und ist noch nicht eingecheckt.
 
 ---
 
 ## 1. In einem Absatz
 
-fluvo kann heute eine **Speisekarte führen** (Kategorien, Artikel mit Nummer, Größen mit Preis, Extras mit Aufpreis je Größe), **Preise rechnen** (nur fester Code in ganzen Cent, nie die KI — Regel 5) und über den einen Kern-Befehl `createOrder` **Bestellungen annehmen**, egal ob von der Telefon-KI oder von Hand (Regel 3), mit Prüfung von Liefergebiet, Mindestwert und Öffnungszeit. Eine offene Bestellung lässt sich ändern und nur vorwärts beenden (geliefert, übergeben, ohne Übergabe beendet, storniert). Ein **Server mit Anmeldung** (registriertes Tablet + PIN) liefert die **Annahme-App** aus. Sie hat drei Seiten: die **Übersicht** (offene Bestellungen in drei Spalten, Quittieren, Beenden, Stornieren), **„Heute“** (alle Bestellungen des Geschäftstags mit Filtern, Suche und Verlauf) und **„Neue Bestellung“**: Dort nimmt das Personal bis zu **drei Bestellungen nebeneinander** auf, sucht Artikel nach Nummer oder Name, wählt **Extras und eine Notiz** je Position, trägt Rufnummer, Name und Küchennotiz ein und **legt Abholung und Mitnehmen an**; jede Summe rechnet nur der Server. **fluvo kassiert vorerst nicht** ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)). **Noch nicht da:** Lieferung anlegen (Ort und Adresse fehlen), Stücke einzeln bearbeiten und Größe ändern, Betrieb ohne Netz, Bon-Druck, Telefon-Anschluss, Zwischenschritte Küche/unterwegs, eine Oberfläche für Personen und Geräte, ein echter Mail-Dienst und der Löschweg für Personendaten.
+fluvo kann heute eine **Speisekarte führen** (Kategorien, Artikel mit Nummer, Größen mit Preis, Extras mit Aufpreis je Größe), **Preise rechnen** (nur fester Code in ganzen Cent, nie die KI — Regel 5) und über den einen Kern-Befehl `createOrder` **Bestellungen annehmen**, egal ob von der Telefon-KI oder von Hand (Regel 3), mit Prüfung von Liefergebiet, Mindestwert und Öffnungszeit. Eine offene Bestellung lässt sich ändern und nur vorwärts beenden. Ein **Server mit Anmeldung** (registriertes Tablet + PIN) liefert die **Annahme-App** aus. Sie hat drei Seiten: die **Übersicht** (offene Bestellungen, Quittieren, Beenden, Stornieren), **„Heute“** (alle Bestellungen des Geschäftstags mit Filtern, Suche und Verlauf) und **„Neue Bestellung“**: bis zu **drei Bestellungen nebeneinander**, Artikelsuche, Extras und Notizen, und Anlegen für **Abholung, Mitnehmen und Lieferung** — bei Lieferung mit **Ortsauswahl, Straßenvorschlägen** und auf Wunsch **unter dem Mindestwert als Ausnahme**. Fällt das Netz aus oder ist der Server gestört, sagt die App **„auf Papier aufnehmen“** und legt nichts an. Jede Summe rechnet nur der Server. **fluvo kassiert vorerst nicht** ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)). **Noch nicht da:** Stücke einzeln bearbeiten, Gesamtpreis von Hand ändern, der Rest der Robustheit (Fehlerwege, Tablet-Bedienung, Gerätetest), Bon-Druck, Telefon-Anschluss, Zwischenschritte Küche/unterwegs, eine Oberfläche für Personen und Geräte, ein echter Mail-Dienst und der Löschweg für Personendaten.
 
 ---
 
@@ -16,11 +16,11 @@ fluvo kann heute eine **Speisekarte führen** (Kategorien, Artikel mit Nummer, G
 ```mermaid
 flowchart TD
     CLIENT["Telefon-KI / Website (später)"]
-    WEBSTAFF["apps/web-staff — die Annahme-App (Anmelden, Übersicht, Heute, Neue Bestellung)"]
-    API["apps/api — der Server mit Türsteher (Routen, Sitzung, Drosseln, liefert die App aus)"]
-    CORE["packages/core — der Kern (Preise, Karte, eine Rechnung, createOrder, Vorschau, Lesewege, Verlauf, Verwaltung)"]
+    WEBSTAFF["apps/web-staff — die Annahme-App (Anmelden, Übersicht, Heute, Neue Bestellung, Verbindungszustand)"]
+    API["apps/api — der Server mit Türsteher (Routen, Sitzung, Drosseln, Erreichbarkeitsprüfung, liefert die App aus)"]
+    CORE["packages/core — der Kern (Preise, Karte, eine Rechnung, createOrder, Vorschau, Orte, Lesewege, Verwaltung)"]
     SCHEMAS["packages/schemas — Datenformen"]
-    DB["packages/db — Datenbank-Zugang (withTenant, Event-Writer)"]
+    DB["packages/db — Datenbank-Zugang (withTenant, Event-Writer, Ping)"]
     MODULES["packages/modules — Fachmodule (noch keines)"]
     PG["PostgreSQL in Docker"]
 
@@ -28,7 +28,7 @@ flowchart TD
     WEBSTAFF -->|"same-origin · ruft /api"| API
     WEBSTAFF -->|"darf nur die Datenformen"| SCHEMAS
     API -->|"ruft Kern-Befehle"| CORE
-    API -->|"withTenant"| DB
+    API -->|"withTenant · Ping"| DB
     CORE -->|"darf benutzen (ADR 0020)"| DB
     CORE --> SCHEMAS
     DB --> SCHEMAS
@@ -40,7 +40,7 @@ flowchart TD
 
 Gestrichelte Pfeile sind **geplant**. Der Kern darf die Datenbank benutzen, nie umgekehrt.
 
-**Als Restaurant gedacht:** `apps/api` ist der **Tresen mit Türsteher** — prüft den Ausweis (Sitzung), bremst Leute, die zu oft fragen, und reicht die App ans Tablet. `packages/core` ist die **Küchenleitung** — führt die Karte, rechnet, nimmt Bestellungen an und weiß, was heute passiert ist. `packages/schemas` ist das **Formular-Set**, damit jeder dasselbe meint. `packages/db` ist das **Lager mit genau einer Tür** („für welches Restaurant kommst du?“). `packages/modules` werden später die **Stationen** (Telefon, Drucker, Küche). `apps/web-staff` ist der **Arbeitsplatz am Tresen**: an der Übersicht arbeitet man ab, in „Heute“ blättert man nach, auf „Neue Bestellung“ schreibt man bis zu drei Bestellzettel gleichzeitig — die Summe lässt man sich jedes Mal vom Tresen nennen, statt im Kopf zu rechnen.
+**Als Restaurant gedacht:** `apps/api` ist der **Tresen mit Türsteher** — prüft den Ausweis (Sitzung), bremst Leute, die zu oft fragen, und reicht die App ans Tablet. Neu hat er eine **Klingel am Lager**: das Tablet fragt „seid ihr da?“, und der Tresen schaut kurz ins Lager, ob es antwortet. `packages/core` ist die **Küchenleitung** — führt die Karte, rechnet, nimmt Bestellungen an und weiß, wohin geliefert wird. `packages/schemas` ist das **Formular-Set**, damit jeder dasselbe meint. `packages/db` ist das **Lager mit genau einer Tür** („für welches Restaurant kommst du?“). `packages/modules` werden später die **Stationen** (Telefon, Drucker, Küche). `apps/web-staff` ist der **Arbeitsplatz am Tresen**: an der Übersicht arbeitet man ab, in „Heute“ blättert man nach, auf „Neue Bestellung“ schreibt man bis zu drei Bestellzettel gleichzeitig. Geht das Licht aus (Netz weg), hängt dort sofort das Schild „Ab jetzt auf Papier“.
 
 ---
 
@@ -53,13 +53,15 @@ Gestrichelte Pfeile sind **geplant**. Der Kern darf die Datenbank benutzen, nie 
   - `src/app.ts`, `server.ts` — bauen und starten den Server (`pnpm serve`, mit HTTPS fürs Tablet), registrieren alle Routen unter `/api` und liefern die App **same-origin** aus.
   - `src/plugins/security-headers.ts`, `plugins/auth.ts` — strenge **CSP**, enge **CORS**-Liste, **Herkunftsprüfung**; **der Türsteher** liest das Sitzungs-Cookie (höchstens 24 Stunden, ans Gerät gebunden).
   - `src/logger.ts` — protokolliert nur Methode, Routen-Muster, Status und Fehlertyp, nie Inhalte (Regel 8).
-  - `src/http-result.ts` — prüft Anfragen mit Zod und übersetzt Kern-Ergebnisse in Status-Codes; ein Formfehler kommt als 400 mit Feldnamen und Fehlerart, nie mit dem Wert. Die Form dieser Antwort steht einmal in `packages/schemas`, damit die App sie genauso liest.
-  - `src/throttle.ts` — **die Drosseln**: je eine eigene für Anmelden, Rufnummern-Suche, Artikelsuche, Straßensuche und Vorschau, damit eifriges Tippen an einer Stelle die andere nicht blockiert. Wer gebremst wird, bekommt 429 mit Wartezeit. Gilt je Serverprozess, kein Redis (Regel 1).
+  - `src/http-result.ts` — prüft Anfragen mit Zod und übersetzt Kern-Ergebnisse in Status-Codes; ein Formfehler kommt als 400 mit Feldnamen und Fehlerart, nie mit dem Wert.
+  - `src/throttle.ts` — **die Drosseln**: je eine eigene für Anmelden, Rufnummern-Suche, Artikelsuche, Straßensuche, Vorschau und Erreichbarkeitsprüfung, damit eifriges Tippen an einer Stelle die andere nicht blockiert. Wer gebremst wird, bekommt 429 mit Wartezeit (Ausnahme: die Erreichbarkeitsprüfung, siehe unten). Gilt je Serverprozess, kein Redis (Regel 1).
+  - `src/routes/health.ts` — **die Erreichbarkeitsprüfung** `GET /api/health`, offen ohne Anmeldung. Sie fragt die Datenbank mit einer Mini-Abfrage („bist du da?“); kommt binnen kurzer Frist keine Antwort, sagt sie „gestört“ (503), und das Tablet stellt auf Papier um. Drei Schutzmaßnahmen, damit die Klingel das Lager nicht selbst lahmlegt: **Bündelung** (je Server läuft höchstens eine Prüfung, alle Fragenden bekommen dasselbe Ergebnis, das eine Sekunde gilt), **Sperre bei Hängern** (hängt eine Prüfung, startet bis zu 30 Sekunden keine neue — so stapeln sich keine) und eine **großzügige Bremse** (120 je Minute und Netzadresse). Wer gebremst wird, bekommt kein 429, sondern das zuletzt gemerkte Ergebnis — sonst sähe ein Tablet hinter derselben Adresse einen echten Ausfall nicht. Ist dieses Ergebnis älter als 15 Sekunden, gilt „gestört“: lieber Papier als ein veraltetes „alles gut“.
   - `src/maintenance-notes.ts`, `seen-once.ts`, `operator-key.ts`, `mail/` — ein kaputter Karteneintrag steht nur einmal im Protokoll; Betreiber-Schlüssel für die erste Einladung; Mail-Steckdose, die noch nichts verschickt (Regel 10).
   - `src/routes/*.ts` — **die Routen**. Restaurant, Rolle und Person kommen nur aus der Sitzung; wer sie mitschickt, bekommt 400.
 
   | Was die Person tun will | Route | Wer darf |
   |---|---|---|
+  | Ist fluvo erreichbar? | `GET /api/health` | offen, gebremst |
   | Einladung ausstellen / einlösen | `POST /api/invitations` · `/redeem` | Betreiber-Schlüssel · offen mit Token |
   | Namensliste, Anmelden, Abmelden, „wer bin ich?“ | `POST /api/auth/people` · `/login` · `/logout`, `GET /api/session` | am registrierten Gerät, gedrosselt |
   | Übersicht, Tagesliste | `GET /api/orders?view=open\|done\|day` | angemeldet |
@@ -71,61 +73,77 @@ Gestrichelte Pfeile sind **geplant**. Der Kern darf die Datenbank benutzen, nie 
   | Anlegen, weiterschalten, stornieren, ändern, quittieren | `POST /api/orders` · `/:id/advance` · `/cancel` · `/amend` · `/acknowledge` | angemeldet (Storno aus einem Ende nur Inhaber) |
   | Geschäftstag schließen (geldfrei), Personen/PIN/Geräte | `POST /api/business-days/close` · `/users…` · `/devices…` | nur Inhaber |
 
-  Jeder **Suchbegriff** steht nur im Körper der Anfrage, nie in der Adresse — sonst stünde ein Stück Rufnummer oder Adresse in jedem Server-Protokoll. Die Rufnummern-Suche antwortet nur mit Bestell-IDs. Die **Vorschau** legt nichts an, bekommt keinen Namen und keine Straße und sagt zusätzlich, ob ein **Name erwartet** wird. Hand-Bestellungen über `POST /api/orders` gelten gleich als quittiert. Die Kassier-Wege sind bewusst nicht eingehängt (ADR 0033); ihre Dateien liegen als „STILLGELEGT“ bereit.
-  - `demo/` — die Vorführung `pnpm demo` (Abschnitt 4); `seed/` — Testdaten `pnpm seed` mit erfundenem Restaurant und Bestellungen in allen Zuständen; destruktiv, nur lokal.
-- *Regeln:* Regel 3 (eine Tür für alle Kanäle), Regel 6 (Restaurant nur aus der Sitzung), Regel 8 (keine Personendaten in Adressen und Protokoll).
+  Jeder **Suchbegriff** steht nur im Körper der Anfrage, nie in der Adresse — sonst stünde ein Stück Rufnummer oder Adresse in jedem Server-Protokoll. Die **Vorschau** legt nichts an und sagt zusätzlich, ob ein **Name erwartet** wird. Hand-Bestellungen über `POST /api/orders` gelten gleich als quittiert. Die Kassier-Wege sind bewusst nicht eingehängt (ADR 0033).
+  - `demo/` — die Vorführung `pnpm demo` (Abschnitt 4); `seed/` — Testdaten `pnpm seed` mit erfundenem Restaurant in der erfundenen „Teststadt (erfunden)“ (PLZ 99910), **rund um die Uhr geöffnet** (zwei Fenster 00–12 und 12–24 Uhr, damit auch die Minute vor Mitternacht offen ist) und Bestellungen in allen Zuständen; destruktiv, nur lokal.
+- *Regeln:* Regel 3 (eine Tür für alle Kanäle), Regel 6 (Restaurant nur aus der Sitzung; die Erreichbarkeitsprüfung berührt keine Restaurant-Daten), Regel 8 (keine Personendaten in Adressen und Protokoll; von einem Prüf-Fehler wird nur der Fehlername notiert, die Netzadresse nie).
 
 ### `apps/web-staff` — die Annahme-App
 
 - *Wofür:* Die App im Browser des Tablets. Sie zeigt an und schickt Befehle; was erlaubt ist, was etwas kostet und welcher Stand gilt, entscheidet der Server.
 - *Was drin ist — Rahmen:*
-  - `src/App.tsx` — der **Weg vor der Arbeit** (Tablet einrichten, „Wer arbeitet jetzt?“, PIN, Personenwechsel). Sie hält auch die **offenen Eingaben** von „Neue Bestellung“ — an der App, nicht an der Person, deshalb überstehen sie einen Personenwechsel; beim Neu-Einrichten des Tablets wirft sie sie weg.
-  - `src/Shell.tsx` — die **angemeldete Hülle**: Kopf mit Restaurant, Geschäftstag und den Knöpfen **„+ Lieferung“, „+ Abholung“, „+ Mitnehmen“** (je eine neue Eingabe), dazu „Offene Eingabe“, wenn eine wartet. Darunter ein **Hinweis-Bereich** für das, was man sonst übersähe: eine Bestellung in einer gerade nicht sichtbaren Eingabe wurde angelegt, abgelehnt oder ist **ungeklärt** (mit „… öffnen“), Eingaben wurden beim Tageswechsel verworfen, das Tablet ist voll. Welche Seite gilt, liest die Hülle aus der Adresse (`view-url.ts`: `/heute`, `/neu`, sonst Übersicht).
-  - `src/ErrorBoundary.tsx` + `new-order/submission-signal.ts` — **zwei Netze gegen die weiße Seite.** Das innere liegt *unter* dem Speicher der Eingaben: stürzt eine Seite ab, bleiben die Eingaben, und „Zurück zur Annahme“ baut die Seiten neu auf. Das äußere fängt den Rest mit „Neu laden“. War gerade eine Bestellung unterwegs oder eine Eingabe offen, sagt der Hinweis es — sonst würde sie doppelt aufgenommen oder still verloren.
-  - `src/api/*.ts` — die **Drähte zum Server**: 10 Sekunden Zeitlimit, jede Antwort mit Zod geprüft, jeder Stolperer ein klares Ergebnis statt eines Absturzes.
-  - Dazu: untere Leiste (`NavBar.tsx`), Fokus-Einschluss für Blätter, Symbole, Geräte-Code im Tablet-Speicher, Hausschrift **Nunito** aus eigenen Dateien, Design-System „Fokus“ und die **PWA** (der Service Worker speichert nur die App-Hülle, nie Bestelldaten).
-- *Was drin ist — Übersicht (`src/orders/`):* `OrdersView.tsx` zeigt die offenen Bestellungen in drei Spalten mit **Jetzt-Leiste** (erste unquittierte Bestellung, ohne Name und Preis). Quittieren, Beenden und Stornieren laufen über drei kleine Bausteine (`use-order-commands.ts`, `use-command-lock.ts`, `use-command-focus.ts`): **Idempotenz-Schlüssel**, **Befehlssperre** gegen Doppel-Tipps, Fokus danach. `needs-ack.ts` ist **die eine Regel** „muss quittiert werden“. Vor dem Beenden kommt eine Rückfrage, beim Stornieren ein Pflichtgrund (Regel 4: kein „Rückgängig“).
-- *Was drin ist — Heute (`src/today/`):* alle Bestellungen des Geschäftstags, neueste zuerst, mit Filtern (Offen · Erledigt · Storniert · Nicht abgeholt) und **ohne Tagessumme** (ADR 0033). Nummer, Name und Straße sucht das **Tablet selbst** in der geladenen Liste; das **Ende einer Rufnummer** fragt es beim Server, denn die Rufnummer steht nie in der Liste. Ein Blatt zeigt den **Verlauf** (wer nur als Art: KI, Mitarbeiter, Gerät, System).
+  - `src/App.tsx` — der **Weg vor der Arbeit** (Tablet einrichten, „Wer arbeitet jetzt?“, PIN, Personenwechsel). Sie hält die **offenen Eingaben** von „Neue Bestellung“ (überstehen einen Personenwechsel, verschwinden beim Neu-Einrichten) und den **Verbindungszustand** (unten).
+  - `src/Shell.tsx` — die **angemeldete Hülle**: Kopf mit Restaurant, Geschäftstag und den Knöpfen „+ Lieferung“, „+ Abholung“, „+ Mitnehmen“, dazu „Offene Eingabe“. Darunter ein **Hinweis-Bereich**: eine Bestellung in einer gerade nicht sichtbaren Eingabe wurde angelegt, abgelehnt oder ist **ungeklärt**; Eingaben wurden beim Tageswechsel verworfen; das Tablet ist voll; und die **Verbindungs-Hinweise**. Wechselt die Verbindung, sagt die Hülle das an einer Stelle für Vorleser an.
+  - `src/ErrorBoundary.tsx` + `new-order/submission-signal.ts` — **zwei Netze gegen die weiße Seite**: stürzt eine Seite ab, bleiben die Eingaben; war gerade eine Bestellung unterwegs, sagt der Hinweis es.
+  - `src/api/*.ts` — die **Drähte zum Server**: 10 Sekunden Zeitlimit, jede Antwort mit Zod geprüft, jeder Stolperer ein klares Ergebnis statt eines Absturzes. Jeder Draht meldet zusätzlich, **wie** die Anfrage ausging (beantwortet, Server gestört, nicht erreichbar) — nie, was drinstand.
+  - Dazu: untere Leiste, Fokus-Einschluss für Blätter, Symbole, Geräte-Code im Tablet-Speicher, Hausschrift **Nunito**, Design-System „Fokus“ und die **PWA** (der Service Worker speichert nur die App-Hülle, nie Bestelldaten).
+- *Was drin ist — Verbindung (`src/connectivity/`, `api/health.ts`):* „Kein Netz → auf Papier“ ([ADR 0013](decisions/0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md): keine Warteschlange, kein späteres Nachsenden).
+  - `connectivity.ts` — **die Ampel** mit vier Ständen: *online*, *checking* (eine Anfrage ist gescheitert, gleich wird nachgesehen), *offline* (kein Netz zu fluvo) und *degraded* (fluvo antwortet, ist aber gestört). Offline und gestört gelten für die Annahme gleich: auf Papier. Der Browser darf „offline“ sofort melden; **zurück auf online geht es nur nach einer gelungenen Prüfung** — denn ein Hotel-WLAN mit Anmeldeseite sieht für den Browser „online“ aus, ohne dass fluvo erreichbar ist.
+  - `transport-signal.ts` — der **Meldeweg** von jedem Draht zur Ampel. Scheitert eine Anfrage, schaltet die Ampel auf „wird geprüft“.
+  - `api/health.ts` — **die Prüfung**: fragt `GET /api/health` mit 4 Sekunden Zeitlimit. Nur die genaue Antwort „ok“ zählt; eine fremde Seite, eine Umleitung oder ein 429 von irgendwem dazwischen heißt „nicht erreichbar“.
+  - `use-connectivity.ts` — hängt die Ampel an die Wirklichkeit: hört auf den Browser, auf Fokus und Rückkehr in den Tab und **prüft im Ausfall alle 10 Sekunden** — online nie regelmäßig.
+  - `ConnectionNotes.tsx` — **die Hinweise in der Übersicht**: „Keine Verbindung.“ bzw. „Server gestört.“ mit der Anleitung „neue Bestellungen auf Papier aufnehmen; was abgeholt oder geliefert wird, notieren und später nachtragen“. Danach „Verbindung wieder da.“, bis jemand „Alles nachgetragen“ tippt. „+ Neue Bestellung“ bleibt nutzbar (bewusste Abweichung vom Prototyp, ADR 0044).
+- *Was drin ist — Übersicht (`src/orders/`):* drei Spalten mit **Jetzt-Leiste**. Quittieren, Beenden und Stornieren mit **Idempotenz-Schlüssel**, **Befehlssperre** gegen Doppel-Tipps und Fokus danach; vor dem Beenden eine Rückfrage, beim Stornieren ein Pflichtgrund (Regel 4).
+- *Was drin ist — Heute (`src/today/`):* alle Bestellungen des Geschäftstags mit Filtern, **ohne Tagessumme** (ADR 0033). Nummer, Name und Straße sucht das Tablet selbst; das **Ende einer Rufnummer** fragt es beim Server. Ein Blatt zeigt den **Verlauf**.
 - *Was drin ist — Neue Bestellung (`src/new-order/`):*
-  - `NewOrderPage.tsx` — die Seite einer Eingabe in **zwei Schritten**: **„Artikel“** (Karte links, Bestellzettel rechts) und **„Kunde“** (`CustomerFields.tsx`: Name, Zahlungshinweis „fluvo kassiert nicht“, Notiz für die Küche). Anlegen geht heute für **Abholung und Mitnehmen**; bei **Lieferung** ist der Knopf sichtbar, aber gesperrt mit dem Grund „Ort und Adresse folgen — bis dahin auf Papier aufnehmen“.
-  - `DraftsBar.tsx` + `draft-label.ts` — **die Kopfleiste für bis zu drei Eingaben.** Sie ersetzt auf `/neu` den Kopf: „Übersicht“, je Eingabe ein Umschalter, „+ Neue Bestellung“. Beschriftet ist jede Eingabe mit „Bestellart · Stand“ und den **letzten drei Ziffern** der Rufnummer — so findet man bei zwei Anrufen den richtigen; nie ein Name. Eine ungeklärte Eingabe steht in Signalfarbe da. Beim Umschalten wird die Seite neu aufgebaut, damit keine Summe in die falsche Eingabe rutscht.
-  - `MenuPanel.tsx` — **die Karte**: Kategorien, Artikel mit Nummer, je Größe ein Knopf mit Preis. Ein Artikel **„momentan aus“** bleibt sichtbar, damit man es dem Gast sagen kann, kommt aber nicht auf den Zettel.
-  - `ItemSearch.tsx` + `use-menu-search.ts` — **die Artikelsuche** („Nummer oder Name“). Nach einer kurzen **Tipp-Pause** fragt sie den Server, mit eigener Bremse; späte Antworten auf einen älteren Begriff werden verworfen. Enter springt zur ersten wählbaren Größe. Nach „+ Neue Bestellung“ steht der Cursor gleich hier. Der Begriff landet nie in Adresse oder Browser-Speicher.
-  - `OrderTicket.tsx` — **der Bestellzettel**: Rufnummer oben (fehlt bei Mitnehmen), Positionen mit Plus/Minus, Extras und Notiz. Die **Summe steht nur da, wenn der Server sie gerade für genau diesen Zettel geliefert hat**; sonst der Stand („wird berechnet“, „gerade nicht verfügbar“ mit „Summe erneut berechnen“) oder der Ablehnungsgrund. Lieber kein Betrag als ein falscher, den jemand dem Gast nennt. Gerechnet wird über `use-order-preview.ts` (Vorschau nach 0,4 Sekunden Tipp-Pause).
-  - `PositionSheet.tsx` — **das Positionsblatt**, per Tipp auf eine Position: die **Extras der gewählten Größe** mit Aufpreis (nur angezeigt) und eine **Positionsnotiz** („ohne Zwiebeln“). Ein Extra, das es nicht mehr gibt, steht markiert zum Abwählen da.
-  - `ConfirmSheet.tsx` — Rückfragen: **„Trotzdem anlegen“**, wenn Name oder (bei Abholung) Rufnummer fehlen — ein Hinweis, keine Sperre —, und „Eingabe verwerfen?“.
-  - `use-create-order.ts` — **das Anlegen** über `POST /api/orders` mit **Idempotenz-Schlüssel** je Eingabe. Kommt keine sichere Antwort (Netz weg, Zeit abgelaufen), wird die Eingabe **gesperrt** („ungeklärt“): „Erneut versuchen“ schickt **genau denselben Inhalt** noch einmal, sodass der Server eine schon angelegte Bestellung wiedererkennt statt eine zweite anzulegen ([ADR 0043](decisions/0043-genau-einmal-anlegen-tablet-app.md)). Ausweg: in der Übersicht nachsehen oder bewusst verwerfen. Eine **sichere** Ablehnung führt zum betroffenen Feld oder zur Position.
-  - `OrderConfirmation.tsx` — **die Bestätigung**: nennt die Summe der angelegten Bestellung vom Server, nicht die der Vorschau, und sagt, wenn beide abweichen. Danach löscht das Tablet Name, Rufnummer und Notiz; nur Nummer, Summe und drei Ziffern bleiben.
-  - `order-draft.ts`, `use-drafts-store.ts` — **der Entwurf** (Bestellart, Positionen, Kundenangaben, Stand des Anlegens, **ohne Preise**) und der Speicher der Eingaben, nur im **Arbeitsspeicher** — nie im Browser-Speicher, denn dort lägen bald Namen und Adressen ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)). **Geschäftstag-Regel:** eine Eingabe lebt höchstens bis zum Ende des Geschäftstags, den der Server meldet; eine ungeklärte wird mitgenommen, lässt sich dann aber nur noch klären oder verwerfen. Solange etwas offen ist, warnt der Browser beim Schließen der Seite.
-  - **Ansagen für Vorleser** melden Handgriffe („23 Pizza Funghi, groß aufgenommen“), Treffer, Summen-Stand und Ausgang — nie einen Betrag, nie einen Suchbegriff.
+  - `NewOrderPage.tsx` — eine Eingabe in **zwei Schritten**: „Artikel“ (Karte links, Zettel rechts) und „Kunde“ (Name, Notiz für die Küche; bei Lieferung zusätzlich die Adresse). Anlegen geht für alle drei Bestellarten.
+  - `DraftsBar.tsx` — **die Kopfleiste für bis zu drei Eingaben**, beschriftet mit „Bestellart · Stand“ und den **letzten drei Ziffern** der Rufnummer, nie mit einem Namen.
+  - `MenuPanel.tsx`, `ItemSearch.tsx` + `use-menu-search.ts` — **Karte und Artikelsuche** („Nummer oder Name“, fragt nach kurzer Tipp-Pause den Server; späte Antworten auf einen älteren Begriff werden verworfen). Ein Artikel „momentan aus“ bleibt sichtbar, kommt aber nicht auf den Zettel.
+  - `OrderTicket.tsx` + `use-order-preview.ts` — **der Bestellzettel**. Die **Summe steht nur da, wenn der Server sie gerade für genau diesen Zettel geliefert hat** — lieber kein Betrag als ein falscher, den jemand dem Gast nennt.
+  - `PositionSheet.tsx` — **das Positionsblatt**: Extras der gewählten Größe und eine Positionsnotiz.
+  - `DeliveryFields.tsx` + `delivery-format.ts` — **die Lieferadresse**: Straße, Hausnummer, **Ort als Auswahl** aus den Orten des Liefergebiets (einen „anderen Ort“ gibt es nicht), Stockwerk freiwillig. Unter dem Ort steht immer der Ausweg „Nicht im Liefergebiet? Als Abholung aufnehmen“. Darunter die **Zonenbox**: Zone, Liefergebühr, Mindestwert und Fehlbetrag („noch 3,50 € bis zum Mindestbestellwert“) — alles aus der Vorschau des Servers. **Ohne Ort gibt es keine Summe**, denn erst der Ort bestimmt die Liefergebühr. Fehlen Straße, Hausnummer oder Ort, lässt sich nicht anlegen.
+  - `StreetField.tsx` + `use-street-search.ts` — **die Straßenvorschläge**: ab zwei Buchstaben und nach kurzer Tipp-Pause fragt das Feld den Server und zeigt eine Liste (eine **Combobox** — Textfeld mit aufklappender Vorschlagsliste). Wählt man eine Straße, die eindeutig zu einem Ort gehört, wird der Ort gleich mit eingetragen (`pickStreetSuggestion` in `order-draft.ts`); sonst sagt das Feld „bitte Ort wählen“, „Der Ort dieser Straße ist nicht wählbar — Ort prüfen.“ oder „Ort geändert auf …“. Unten steht immer „© OpenStreetMap-Mitwirkende“ — Pflicht, weil die Straßenliste aus OpenStreetMap stammt (ADR 0029). Bremst der Server, wartet das Feld; der getippte Anfang landet nie in Adresse oder Browser-Speicher.
+  - `use-box-tap.ts` — **Tipp-Schutz für die Vorschlagsliste**: Auf dem iPad kann zwischen Fingeraufsetzen und „Klick“ eine neue Liste erscheinen. Deshalb hält die Liste still, solange der Finger drauf ist, und übernommen wird nur die Zeile, auf der der Finger aufgesetzt hat — sonst bekäme der Gast womöglich die Nachbarstraße.
+  - `described-by.ts` — kleine Hilfe, die einem Feld genau die gerade sichtbaren Hinweise für Vorleser zuordnet.
+  - `ConfirmSheet.tsx` — **ein Blatt für alle Rückfragen vor dem Anlegen**: „Unter dem Mindestbestellwert — trotzdem anlegen?“, fehlender Name oder fehlende Rufnummer, oder beides zugleich in einem Blatt (statt zwei nacheinander, wegen Doppeltipp-Gefahr). Ein Tipp-Schutz zählt nur einen echten Einzeltipp im Blatt. Außerdem „Eingabe verwerfen?“.
+  - `use-create-order.ts` — **das Anlegen** mit **Idempotenz-Schlüssel** je Eingabe. Kommt keine sichere Antwort, wird die Eingabe **gesperrt** („ungeklärt“); „Erneut versuchen“ schickt genau denselben Inhalt, sodass der Server eine schon angelegte Bestellung wiedererkennt ([ADR 0043](decisions/0043-genau-einmal-anlegen-tablet-app.md)). **Ohne Verbindung schickt es gar nicht erst los.**
+  - **Ohne Verbindung auf dieser Seite:** Anlegen ist gesperrt mit dem Grund „Offline: diese Bestellung auf Papier aufnehmen.“ bzw. „Server gestört: …“; keine Summe, keine Vorschau, keine Suche; Karte und Ortsliste sagen „ohne Verbindung nicht verfügbar — auf Papier aufnehmen“. Die Eingabe bleibt zum Abschreiben stehen. Kommt die Verbindung zurück, wird **nichts automatisch gesendet** — das Personal hat inzwischen ja womöglich einen Papierzettel geschrieben.
+  - `outage-marks.ts` — **die Merkzettel aus der Störung**: merkt sich jede Eingabe, die während des Ausfalls offen war. Danach steht an ihr „Während der Störung offen — schon auf Papier aufgenommen? Dann verwerfen, nicht zusätzlich anlegen.“ (ein Hinweis, keine Sperre). Wird eine noch während der Störung abgeschickte Eingabe doch angelegt, sagt die Bestätigung „Während der Störung angelegt — Papierzettel nicht zusätzlich weitergeben.“ Sonst gäbe es dieselbe Pizza zweimal: einmal auf Papier, einmal im System.
+  - `OrderConfirmation.tsx` — **die Bestätigung** mit der Summe der angelegten Bestellung vom Server. Danach löscht das Tablet Name, Rufnummer, Adresse und Notiz.
+  - `order-draft.ts`, `use-drafts-store.ts` — **der Entwurf** (Bestellart, Positionen, Kundenangaben, Adresse, Stand des Anlegens, **ohne Preise**), nur im **Arbeitsspeicher** ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)); er lebt höchstens bis zum Ende des Geschäftstags.
+  - **Ansagen für Vorleser** melden Handgriffe, Treffer, Summen-Stand, Verbindung und Ausgang — nie einen Betrag in der Zonenbox-Ansage, nie einen Suchbegriff.
 - *Starten:* `pnpm --filter @fluvo/web-staff dev`; `pnpm serve` liefert die gebaute App über den echten Server aus.
-- *Regeln:* Regel 2 sinngemäß (nur `@fluvo/schemas`, nie der Kern — maschinell gesichert); Regel 4 (nur vorwärts); Regel 5 (der Zettel rechnet nie, Summe nur aus Vorschau und angelegter Bestellung); Regel 8 (Suchbegriffe, Zettel und Kundendaten nie in Adresse, Browser-Speicher oder Protokoll; in der Kopfleiste nur drei Ziffern); Regel 9 (Karte nur vom Server; Farben und Bausteine nur aus dem Design-System).
+- *Regeln:* Regel 2 sinngemäß (nur `@fluvo/schemas`, nie der Kern — maschinell gesichert); Regel 4 (nur vorwärts); Regel 5 (der Zettel rechnet nie; offline gibt es gar keine Summe statt einer „vorläufigen“); Regel 8 (Suchbegriffe, Straßenanfänge und Kundendaten nie in Adresse, Browser-Speicher oder Protokoll); Regel 9 (Karte und Orte nur vom Server).
 
 ### `packages/core` — der Kern
 
-- *Wofür:* Alle fachlichen Entscheidungen — Preise, erlaubte Zustände, was zu „heute“ gehört. Fehlte er, müsste jede Tür eigene Regeln haben.
+- *Wofür:* Alle fachlichen Entscheidungen — Preise, erlaubte Zustände, wohin geliefert wird, was zu „heute“ gehört. Fehlte er, müsste jede Tür eigene Regeln haben.
 - *Was drin ist:*
-  - **Preise & Karte:** `price.ts`, `variants.ts`, `order-pricing.ts` (Positionen einfrieren, Aufpreise, Liefergebühr, Mindestwert, Obergrenzen), `menu-item-commands.ts`; `ordering-menu.ts` liefert die Karte zum Bestellen (Kategorien → Artikel → Größen → Extras mit Aufpreis je Größe; ein kaputter Eintrag fällt einzeln heraus) und die Artikelsuche (höchstens zehn Vorschläge).
-  - **Die eine Rechnung:** `order-quote.ts` — `quoteOrder` rechnet eine Bestellung durch und **schreibt nie**; `createOrderVerdict` fällt daraus das Urteil in fester Reihenfolge (Liefergebiet → Positionen → Mindestwert → Obergrenzen). **`createOrder` und die Vorschau (`preview-order.ts`, in einer Nur-lesen-Transaktion) benutzen genau diese zwei Teile** ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)) — sonst könnte die Vorschau „12,50 €“ sagen und der Beleg „13,00 €“.
-  - **Name erwartet?** `contact-name-rule.ts` — bei Lieferung und Abholung immer, beim Mitnehmen je Einstellung. **Nur ein Hinweis, keine Sperre** (Q62).
-  - **Bestellung annehmen:** `create-order.ts` (der eine Eingang; gleiche Wiederholung mit gleichem Idempotenz-Schlüssel gibt dieselbe Bestellung zurück), `order-lines.ts` (friert Name, Preis, Steuersatz, Nummer ein), `delivery-terms.ts`, `zone-assignment.ts`, `opening-hours-rule.ts`, `business-date.ts` (Geschäftstag, auch über die Zeitumstellung), `order-item-notes.ts`.
-  - **Lesewege:** `order-reads.ts` (Übersicht, Detail), `day-orders.ts` (heute angelegt oder beendet), `phone-suffix-search.ts` (nur Ziffern, nur IDs), `order-history.ts` (Verlauf, nur Ereignisarten aus einer Positivliste). Eine kaputte Zeile kippt nie die Liste, sondern wird „Bitte ansehen“.
-  - **Orte und Straßen:** `delivery-places.ts`, `street-suggestions.ts` — Auswahlhilfen für die Lieferadresse; die Zone entscheidet beim Anlegen weiter `zone-assignment.ts`.
-  - **Zustand & Ändern:** `order-transitions.ts` (die Zustandsmaschine an einer Stelle), Weiterschalten, Stornieren, Ändern, Quittieren (Häkchen, kein Status).
+  - **Preise & Karte:** `price.ts`, `variants.ts`, `order-pricing.ts` (Positionen einfrieren, Aufpreise, Liefergebühr, Mindestwert, Obergrenzen), `menu-item-commands.ts`, `ordering-menu.ts` (Karte zum Bestellen und Artikelsuche).
+  - **Die eine Rechnung:** `order-quote.ts` — `quoteOrder` rechnet eine Bestellung durch und **schreibt nie**; `createOrderVerdict` fällt das Urteil (Liefergebiet → Positionen → Mindestwert → Obergrenzen). **`createOrder` und die Vorschau benutzen genau diese zwei Teile** ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)) — sonst könnte die Vorschau „12,50 €“ sagen und der Beleg „13,00 €“.
+  - **Mindestwert-Ausnahme:** Bei einer Lieferung unter dem Mindestbestellwert darf die Annahme trotzdem anlegen — ohne Begründung (FA-05 Ausnahme 4b). Das Tablet schickt dafür ausdrücklich `waive_minimum_order` („Mindestwert erlassen“) mit. **Nur eine angemeldete Person darf das**, nie die KI, ein Gerät oder das System — das prüft schon die Datenform. Die Ausnahme steht **im Protokoll** (wer, wann, welche Bestellung, welcher Mindestwert), nicht als Vermerk in der Übersicht. Außerhalb des Liefergebiets bleibt es gesperrt.
+  - **Name erwartet?** `contact-name-rule.ts` — nur ein Hinweis, keine Sperre (Q62).
+  - **Bestellung annehmen:** `create-order.ts` (der eine Eingang; gleiche Wiederholung mit gleichem Idempotenz-Schlüssel gibt dieselbe Bestellung zurück), `order-lines.ts`, `delivery-terms.ts`, `zone-assignment.ts` (welche Zone gilt, über PLZ und Ortsteil), `opening-hours-rule.ts`, `business-date.ts`, `order-item-notes.ts`.
+  - **Orte und Straßen:** `delivery-places.ts` macht aus den Liefergebieten eine **Ortsliste** mit verständlichen Namen (Ortsteil; sonst der eine Ortsname, den die Straßenliste für diese PLZ kennt; sonst „PLZ 99910“; doppelte Namen bekommen die PLZ dazu). Angeboten wird nur, wohin auch geliefert wird. **Ortsnamen-Schutz:** Die Straßenliste ist für alle Restaurants gemeinsam. Steht dort ein kaputter Ortsname (unsichtbare Steuerzeichen, zu lang), wird er nicht angezeigt, sondern durch „PLZ …“ ersetzt und still gemeldet — so kann ein Fehler in fremden Daten die Ortsauswahl nicht verderben. `street-suggestions.ts` liefert die Vorschläge. Beides ist nur Auswahlhilfe; die Zone entscheidet beim Anlegen weiter `zone-assignment.ts`.
+  - **Lesewege:** Übersicht, Detail, Tagesliste, Rufnummern-Suche (nur IDs), Verlauf (nur Ereignisarten aus einer Positivliste). Eine kaputte Zeile kippt nie die Liste, sondern wird „Bitte ansehen“.
+  - **Zustand & Ändern:** `order-transitions.ts` (die Zustandsmaschine an einer Stelle), Weiterschalten, Stornieren, Ändern, Quittieren.
   - **Ruht** (ADR 0033): Schicht- und Kassensturz-Befehle; in Betrieb nur der geldfreie Tagesabschluss. **Anmeldung & Verwaltung:** PIN (Sperre nach 5 Fehlversuchen), Geräte, Einladungen, Personen.
   - `deps.ts` — Uhr, IDs und Zufall werden hereingereicht, damit alles testbar ist.
-- *Regeln:* Regel 3 (kennt keine Kanäle), Regel 4 (Zustandsmaschine nur hier), Regel 5 (alles Rechnen hier), Regel 7 (Log nur lesen oder anfügen).
+- *Regeln:* Regel 3 (kennt keine Kanäle — die Ausnahme hängt an der Person, nicht am Kanal), Regel 4, Regel 5 (alles Rechnen hier), Regel 7 (Log nur lesen oder anfügen).
 
 ### `packages/schemas` — die Datenformen
 
 - *Wofür:* Die eine Beschreibung jeder Datenform (Zod); Server und App prüfen gegen dieselbe Vorlage. Fehlte sie, würde jeder Teil „Bestellung“ ein bisschen anders verstehen.
-- *Was drin ist:* Grundformen (`money.ts` mit `Cents`, `order-event.ts`, `idempotency-key.ts`, `search-normalize.ts`), Karte und Bestellung (`create-order.ts` mit den Grenzen: 50 Positionen, 99 Stück, 10 Extras je Position, Längen für Name, Rufnummer und Notizen; Name und Rufnummer werden von Rand-Leerzeichen befreit). Unter `src/http/` die Formen der Routen: Anfragen ohne Felder, die der Server selbst setzt (`route-bodies.ts`), Übersicht, Tagesliste, Verlauf, Vorschau, Karte und Suche, Orte und Straßen. Für das Anlegen: `create-order-receipt.ts` — wie die App die Antwort „angelegt“ liest: **nur Bestell-ID und Nummer zählen**, damit ein später ergänztes Feld eine angelegte Bestellung nie als „ungeklärt“ erscheinen lässt (sie würde sonst wiederholt); `invalid-input.ts` — die eine Form der 400-Antwort (Feldpfad und Fehlerart, nie der Wert), für Server und App. `street.ts` enthält den Pflichthinweis „© OpenStreetMap-Mitwirkende“ (ADR 0029).
+- *Was drin ist:* Grundformen (`money.ts` mit `Cents`, `order-event.ts`, `idempotency-key.ts`, `search-normalize.ts`), Karte und Bestellung (`create-order.ts` mit den Grenzen und der Regel „nur eine Person darf den Mindestwert erlassen“; `order-event.ts` mit der Form des Ausnahme-Eintrags im Protokoll). Unter `src/http/` die Formen der Routen, u. a. `create-order-receipt.ts` (die App liest beim Anlegen nur Bestell-ID und Nummer), `invalid-input.ts` (die eine Form der 400-Antwort), `delivery-reads.ts` (Ortsliste und Straßenvorschläge, mit Längengrenzen und ohne Steuerzeichen) und `health.ts` (die Antwort der Erreichbarkeitsprüfung: genau „ok: ja“ oder „ok: nein“, sonst nichts). `street.ts` enthält den Pflichthinweis „© OpenStreetMap-Mitwirkende“ und die gemeinsamen Grenzen für den Straßenanfang (mindestens 2, höchstens eine feste Zahl Zeichen) — einmal festgelegt, von Tablet und Server gleich benutzt.
 - *Regeln:* „Eine Definition je Datenform“ und Regel 8 — die Formen haben schlicht kein Feld für eine Rufnummer in Liste oder Suchantwort.
 
 ### `packages/db` — der Datenbank-Zugang
 
 - *Wofür:* Die einzige Tür zur Datenbank. Fehlte sie, könnte Code an der Mandantentrennung vorbei lesen.
-- *Was drin ist:* `with-tenant.ts` (**die eine Tür**: Transaktion öffnen, Restaurant per `SET LOCAL` festlegen, dann arbeiten), `pool.ts`, `append-order-event.ts` (Schreiber fürs Ereignis-Log mit lückenloser Nummer je Bestellung), `auth-resolvers.ts` („Token → Restaurant“), `schema/` und `migrations/0000…0016` (jede Tabelle mit Zeilen-Sicherheit und spaltengenauen Rechten, nirgends Löschen für die Laufzeitrolle; Personendaten getrennt in `order_customer_details` und `order_item_notes`, später löschbar; `streets` ohne Restaurant-Bezug). Die Seite „Neue Bestellung“ brauchte keine neue Migration.
+- *Was drin ist:*
+  - `with-tenant.ts` — **die eine Tür**: Transaktion öffnen, Restaurant per `SET LOCAL` festlegen, dann arbeiten.
+  - `pool.ts` — der **Pool** (ein Vorrat offener Leitungen zur Datenbank, wie fest geschaltete Telefonleitungen zum Lager). Er hat jetzt **Zeitgrenzen**: Wer 5 Sekunden keine freie Leitung bekommt, gibt auf, statt ewig zu warten; eine Abfrage, die nie antwortet, bricht nach der Server-Grenze plus 5 Sekunden ab; ruhende Leitungen werden alle 10 Sekunden angeklopft, damit tote früh auffallen. **Fällt eine ruhende Leitung weg**, notiert der Pool nur Fehlername und Fehlercode — vorher hätte so etwas den ganzen Server beendet.
+  - `ping.ts` — `pingDatabase`, die Mini-Abfrage für die Erreichbarkeitsprüfung. Sie läuft bewusst **ohne** `withTenant`, weil sie keine Tabelle liest und keine Restaurant-Daten berührt; neben der Anmeldung („Token → Restaurant“) ist sie die einzige benannte Ausnahme von der einen Tür.
+  - `append-order-event.ts` (Schreiber fürs Ereignis-Log mit lückenloser Nummer je Bestellung), `auth-resolvers.ts`, `schema/` und `migrations/0000…0016` (jede Tabelle mit Zeilen-Sicherheit und spaltengenauen Rechten, nirgends Löschen für die Laufzeitrolle; Personendaten getrennt in eigenen, später löschbaren Tabellen; `streets` ohne Restaurant-Bezug).
 - *Regeln:* Regel 6 (Mandantentrennung doppelt) und Regel 7 (Log unveränderlich, über Rechte erzwungen).
 
 ### `packages/modules` — die Fachmodule
@@ -138,13 +156,15 @@ Gestrichelte Pfeile sind **geplant**. Der Kern darf die Datenbank benutzen, nie 
 ## 4. Die Werkzeuge drumherum
 
 - **Datenbank in Docker** (`docker-compose.yml`, `docker/postgres`): echtes PostgreSQL, gestartet mit `pnpm db:up`. Tests laufen mit der Laufzeitrolle `fluvo_app`, damit die Zeilen-Sicherheit wirklich greift.
-- **Tests:** Vitest (`pnpm test`, `pnpm test:db`), Playwright im echten Browser (`pnpm test:e2e`; Dateien in `e2e/`, u. a. `neue-bestellung.spec.ts`, `mehrere-eingaben.spec.ts`, `suche-extras.spec.ts`), axe für Barrierefreiheit.
+- **Tests:** Vitest (`pnpm test`, `pnpm test:db`), Playwright im echten Browser (`pnpm test:e2e`; Dateien in `e2e/`, u. a. `lieferung.spec.ts` und `offline.spec.ts`, das den Netzausfall im Browser nachstellt), axe für Barrierefreiheit. DB-Tests und Browser-Tests nie gleichzeitig laufen lassen — sie teilen sich eine Datenbank.
+- **Eigener Port für Browser-Tests** (`tools/e2e/e2e-port.ts`): Über die Einstellung `FLUVO_E2E_PORT` laufen die Browser-Tests auf einem anderen Port (einer „Hausnummer“ am Rechner) als der Vorführ-Server — beide können gleichzeitig laufen, ohne sich in die Quere zu kommen. Ohne Angabe gilt 4178.
+- **Testdaten ohne Uhrzeit-Falle:** Das Test-Restaurant ist rund um die Uhr geöffnet und liegt in einer erfundenen PLZ; früher scheiterten Läufe in der Minute vor Mitternacht. Das Vorführ-Skript nutzt noch eine echte Berliner PLZ (Folgepunkt).
 - **Modulgrenzen-Prüfung** (`pnpm depcruise`): schlägt an, wenn ein Baustein etwas importiert, das er nicht darf (z. B. die App den Kern).
 - **Prozess-Spuren-Prüfung** (`pnpm check:traces`): hält AP-Nummern und Prüfer-Namen aus dem Code fern.
 - **Formatierung:** Prettier richtet allen Text einheitlich aus (`pnpm format:check`).
 - **`pnpm check`:** alle Prüfungen nacheinander (Typen, Lint, Spuren, Modulgrenzen, Formatierung, Tests, DB-Tests); dieselbe Kette läuft bei GitHub für jeden Pull Request.
 - **Vorführung `pnpm demo`** (`apps/api/demo/`): spielt Anmeldung, Bestellen, Beenden, Suchen, Tagesliste, Verlauf, Karte, Orte und Vorschau mit erfundenen Daten über die echten Routen durch. Setzt die lokale Datenbank zurück; braucht Docker und die Datei mit den Zugangsdaten (`.env`).
-- **Am Gerät:** `pnpm seed`, dann `pnpm serve` — die App per HTTPS am Tablet öffnen. Vorher den Browser-Zwischenspeicher leeren, sonst liefert der Service Worker womöglich die alte App (Q63).
+- **Am Gerät:** `pnpm seed`, dann `pnpm serve` — die App per HTTPS am Tablet öffnen. Vorher den Browser-Zwischenspeicher leeren, sonst liefert der Service Worker womöglich die alte App (Q63). Einen Ausfall probiert man, indem man das WLAN abschaltet oder die Datenbank stoppt.
 
 ---
 
@@ -154,13 +174,15 @@ Was die Tests beweisen, nach Thema:
 
 - **Mandantentrennung:** Zwei-Restaurant-Test je Tabelle, Route und Befehl; jede Tabelle hat Zeilen-Sicherheit. **Unveränderlichkeit:** Ändern oder Löschen im Ereignis-Log scheitert an den Rechten.
 - **Anmeldung und Drosseln:** PIN-Sperre, Einladung nur einmal; zu viele Versuche enden mit 429.
-- **Keine Personendaten nach außen:** Protokoll, Listen und Verlauf ohne Rufnummer, Suchbegriff oder Personen-ID; ein Mitschnitt aller Anfragen der App belegt, dass Suchbegriffe und Zettel in keiner Adresse und keinem Browser-Speicher stehen; die Kopfleiste zeigt höchstens drei Ziffern, nie einen Namen.
-- **Summe nur vom Server:** Vorschau und angelegte Bestellung rechnen gleich; ohne aktuelle Antwort steht nie ein Betrag da; späte Antworten zu einem älteren Zettel oder Suchbegriff werden verworfen.
-- **Genau einmal anlegen:** derselbe Entwurf ergibt höchstens eine Bestellung, auch bei Wiederholung; nach unklarem Ausgang geht genau derselbe Inhalt erneut hinaus; eine späte Antwort überschreibt nie einen neueren Stand.
-- **Mehrere Eingaben:** höchstens drei, jede mit eigenem Zettel, Kundendaten und Vorschau; eine ungeklärte blockiert nicht den nächsten Anruf; Eingaben überstehen Personenwechsel und Seitenabsturz, verschwinden beim Neu-Einrichten und beim Tageswechsel (Ausnahme oben).
-- **Suche, Extras, Name:** nur Extras der gewählten Größe; „momentan aus“ kommt nie auf den Zettel; ein fehlender Name sperrt nie.
+- **Keine Personendaten nach außen:** Protokoll, Listen und Verlauf ohne Rufnummer, Suchbegriff oder Personen-ID; ein Mitschnitt aller Anfragen der App belegt, dass Suchbegriffe, Straßenanfänge und Zettel in keiner Adresse und keinem Browser-Speicher stehen.
+- **Summe nur vom Server:** Vorschau und angelegte Bestellung rechnen gleich; ohne aktuelle Antwort steht nie ein Betrag da; bei Lieferung ohne Ort keine Summe; nach einer Ablehnung bleibt keine alte Summe stehen.
+- **Genau einmal anlegen:** derselbe Entwurf ergibt höchstens eine Bestellung, auch bei Wiederholung; nach unklarem Ausgang geht genau derselbe Inhalt erneut hinaus.
+- **Lieferung:** nur Orte, wohin auch geliefert wird; ein kaputter Ortsname aus der gemeinsamen Straßenliste wird ersetzt statt angezeigt; ein Straßenvorschlag trägt den Ort nur ein, wenn er eindeutig und wählbar ist; ein Tipp übernimmt nur die Zeile unter dem Finger.
+- **Mindestwert-Ausnahme:** nur eine Person darf sie setzen, nie KI, Gerät oder System; sie steht mit Mindestwert im Protokoll; außerhalb des Liefergebiets hilft sie nicht.
+- **Kein Netz:** Die Ampel geht nur nach einer gelungenen Prüfung zurück auf online, nie wegen einer beliebigen Antwort (Anmeldeseite eines WLANs); offline oder gestört gibt es keine Summe, keine Suche und keine Anlage-Anfrage; nach der Rückkehr wird nichts von selbst gesendet; Eingaben aus der Störung tragen ihren Hinweis. Am Server: viele gleichzeitige Prüfungen ergeben eine einzige Datenbank-Abfrage, eine hängende Prüfung blockiert höchstens 30 Sekunden, eine gebremste Anfrage bekommt nie ein veraltetes „ok“; der Wegfall einer ruhenden Leitung beendet den Server nicht.
+- **Mehrere Eingaben:** höchstens drei, jede mit eigenem Zettel, Kundendaten und Vorschau; Eingaben überstehen Personenwechsel und Seitenabsturz, verschwinden beim Neu-Einrichten und beim Tageswechsel.
 - **Quittieren, Zustand, Heute:** nur Vorwärts-Übergänge; Quittieren wirkt einmal; „Heute“ stimmt auch an Tagesgrenze und Zeitumstellung.
-- **Im echten Browser:** alle drei Seiten samt Anlegen, mehreren Eingaben, Suche und Extras; Tastatur, axe ohne Verstoß, schmale Bildschirme.
+- **Im echten Browser:** alle drei Seiten samt Anlegen, Lieferung mit Straßenvorschlägen, mehreren Eingaben, Suche, Extras und Netzausfall; Tastatur, axe ohne Verstoß, schmale Bildschirme.
 - **Regeln im Code:** Modulgrenzen, kein Test-Code im Produktionscode, keine Prozess-Spuren.
 
 Bewusst offen (von Sirat akzeptiert): Drosseln nur je Serverprozess (Q52), kein echter Mail-Dienst, keine TSE-Signatur (Q2), Löschfristen (Q10).
@@ -169,7 +191,7 @@ Bewusst offen (von Sirat akzeptiert): Drosseln nur je Serverprozess (Q52), kein 
 
 ## 6. Was fehlt
 
-Reihenfolge und Stand stehen in der [Roadmap](roadmap.md) und der [AP-Übersicht](arbeitspakete/README.md). Auf „Neue Bestellung“ (AP-070) fehlen noch: **Stücke einzeln bearbeiten und Größe ändern** im Positionsblatt (C2), **Lieferung mit Ort und Adresse** samt Straßenvorschlägen — erst damit lässt sich eine Lieferung anlegen (D) — und der **Betrieb ohne Netz** (E); die Abholzeit folgt mit dem Zeitraster (AP-073). Danach Vorleser-Ansage neuer Bestellungen, Bon-Druck (Weg in ADR 0039 entschieden), Stammdaten-Oberfläche, Telefon-Anschluss, Zwischenschritte der Zustandsmaschine, Löschweg für Personendaten und die Härtung vor dem Internet. Bekannte Reste: einheitliche Rufnummern-Schreibweise (Q70), Obergrenze für Geräte je Restaurant (Q72), Datenbank-Prüfregeln gegen Fehlpflege (ein Artikel mit negativem Preis würde heute noch angenommen), ein gemeinsamer Blatt-Rahmen für Übersicht und Heute.
+Reihenfolge und Stand stehen in der [Roadmap](roadmap.md) und der [AP-Übersicht](arbeitspakete/README.md). Auf „Neue Bestellung“ (AP-070) fehlt noch der Rest der **Robustheit** (Teil E): Fehlerwege und Ansagen, Tipp-Schutz und Zurück-Geste am iPad, feste Tablet-Höhe, Zoom und Kontrastmodus, ein Durchgang am echten Gerät — und die **Störungsanzeige schon auf der Anmeldeseite** (dort steht bei gestörtem Server heute nur „Etwas ist schiefgelaufen“). **Nur geplant, noch kein Code:** **AP-076** — eine Datenbank-Leitung, die in einer Bestellung am Zeitlimit scheitert, soll weggeworfen werden; heute geht sie unverändert in den Pool zurück, und nach einem Netzwackler könnten nach und nach alle Leitungen unbrauchbar werden (vor dem ersten Internet-Betrieb nötig). Dabei soll auch die Pool-Meldung ins Server-Protokoll statt in die rohe Fehlerausgabe. **AP-077** — die Annahme soll den **Gesamtpreis von Hand** ändern können (billiger oder teurer, ohne Grund, im Protokoll mit beiden Beträgen; der Mindestwert gilt gegen die berechnete Summe; die KI darf das nie). Danach Stücke einzeln bearbeiten (eigenes AP), Abholzeit (AP-073), Bon-Druck (ADR 0039), Stammdaten-Oberfläche, Telefon-Anschluss, Zwischenschritte der Zustandsmaschine, Löschweg für Personendaten und die Härtung vor dem Internet. Bekannte Reste: einheitliche Rufnummern-Schreibweise (Q70), Obergrenze für Geräte je Restaurant (Q72), Datenbank-Prüfregeln gegen Fehlpflege.
 
 ---
 
@@ -180,15 +202,19 @@ Reihenfolge und Stand stehen in der [Roadmap](roadmap.md) und der [AP-Übersicht
 - **axe / Barrierefreiheit** — automatische Prüfung, ob die Oberfläche für Vorleser und Tastatur bedienbar ist.
 - **Befehlssperre** — solange ein Befehl läuft, sind andere Knöpfe gesperrt; verhindert Doppel-Tipps.
 - **„Bitte ansehen“** — ein lückenhaft gespeicherter Beleg erscheint nur mit Nummer als Hinweis, statt die Liste zu kippen.
+- **Bündelung (Single-Flight)** — viele gleichzeitige Fragen lösen nur eine Prüfung aus; alle bekommen dasselbe Ergebnis.
 - **Cents** — Geld immer als Ganzzahl in Cent.
+- **Combobox** — Textfeld mit aufklappender Vorschlagsliste, per Finger und Tastatur bedienbar.
 - **CSP / CORS / Herkunftsprüfung** — Regeln an den Browser, nur eigene Inhalte zu laden und fremden Seiten keinen Zugriff zu geben.
 - **Cookie (HttpOnly)** — Wert, den der Browser automatisch mitschickt; dort liegt die Sitzung, fremder Code kann es nicht lesen.
 - **createOrder** — der eine Kern-Befehl für jede Bestellung, egal über welchen Kanal.
+- **degraded (gestört)** — fluvo antwortet, aber die Datenbank nicht; für die Annahme wie offline.
 - **Design-System „Fokus“** — die eine Mappe mit Farben und Bausteinen für alle Oberflächen (ADR 0032).
 - **Drossel (Rate-Limit)** — Zählung, die zu viele Anfragen bremst (429 mit Wartezeit).
 - **Eingabe** — eine Bestellung, die gerade auf dem Tablet aufgenommen wird; bis zu drei nebeneinander.
-- **Entwurf** — der Inhalt einer Eingabe (Art, Positionen, Kundenangaben, Stand des Anlegens), ohne Preise.
+- **Entwurf** — der Inhalt einer Eingabe (Art, Positionen, Kundenangaben, Adresse, Stand des Anlegens), ohne Preise.
 - **Ereignis-Log (order_events)** — das Bestellbuch: jedes Ereignis eine neue, nie veränderte Zeile; GoBD-Nachweis und Quelle des Verlaufs.
+- **Erreichbarkeitsprüfung (Health)** — kurze Frage des Tablets an den Server „bist du samt Datenbank da?“.
 - **Extra** — Zusatz zu einem Gericht; der Preis hängt an Extra × Größe.
 - **Fehlergrenze (ErrorBoundary)** — Sicherheitsnetz, das bei einem Programmfehler statt einer weißen Seite einen Hinweis zeigt.
 - **Fokus-Einschluss** — in einem offenen Blatt kreist die Tab-Taste nur dort.
@@ -196,28 +222,38 @@ Reihenfolge und Stand stehen in der [Roadmap](roadmap.md) und der [AP-Übersicht
 - **Geschäftstag** — bis zur Tagesgrenze (Standard 04:00) zählt alles zum Vortag; offene Eingaben leben höchstens bis zu seinem Ende.
 - **GoBD** — gesetzliche Vorgaben für lückenlose, unveränderbare Aufzeichnungen.
 - **Idempotenz-Schlüssel** — Kennung, mit der eine doppelt geschickte Aktion erkannt und nur einmal ausgeführt wird.
+- **Keepalive** — regelmäßiges Anklopfen auf einer ruhenden Leitung, damit eine tote früh auffällt.
 - **Mandantentrennung doppelt** — `withTenant` **und** Zeilen-Sicherheit; ein Fehler allein zeigt nie fremde Daten.
 - **Migration** — nummerierter Bauschritt an der Datenbank; einmal eingecheckt nie mehr geändert.
+- **Mindestwert-Ausnahme** — eine Lieferung unter dem Mindestbestellwert, die eine Person bewusst trotzdem anlegt; steht im Protokoll.
 - **Name erwartet** — Hinweis der Vorschau, ob ein Kundenname dazugehört; sperrt nie.
 - **Obergrenzen** — gegen Tippfehler: 99 Stück je Position, 50 Positionen, 10 Extras, 1.000 € Einzelpreis, 10.000 € Summe.
+- **OpenStreetMap** — freie Weltkarte, aus der die Straßenliste stammt; der Hinweis „© OpenStreetMap-Mitwirkende“ ist Pflicht.
 - **Personendaten** — Name, Telefon, Adresse, Notizen; in eigenen Tabellen, nie im Log, nie in Adressen.
-- **Positivliste** — nur ausdrücklich Erlaubtes kommt durch (beim Verlauf: bestimmte Ereignisarten).
+- **Pool** — Vorrat offener Leitungen zur Datenbank, die sich alle Anfragen teilen.
+- **Port** — die „Hausnummer“ eines Programms am Rechner; zwei Server brauchen zwei verschiedene.
+- **Positivliste** — nur ausdrücklich Erlaubtes kommt durch.
 - **PWA / Service Worker** — Web-App, die sich wie installiert öffnet; der Service Worker speichert nur die App-Hülle.
 - **quoteOrder** — die eine Rechnung einer Bestellung, die nur liest; `createOrder` und Vorschau nutzen sie beide.
 - **Quittieren** — „gesehen, ich kümmere mich“: Häkchen an einer offenen Bestellung, kein neuer Status.
+- **Reducer** — kleine Regel-Tabelle „aktueller Stand + Ereignis → neuer Stand“, ohne Nebenwirkung, deshalb gut testbar.
 - **Route** — Adresse am Server, die eine Aktion auslöst.
 - **Row-Level-Security (Zeilen-Sicherheit)** — Sperre in der Datenbank, die jede Zeile nur ihrem Restaurant zeigt.
 - **same-origin** — App und Server von derselben Web-Adresse; das Sitzungs-Cookie geht mit.
 - **Sitzung** — Nachweis, dass eine Person an einem Gerät angemeldet ist; höchstens 24 Stunden.
 - **Tenant** — ein Restaurant, das fluvo nutzt.
 - **Tipp-Pause** — kurze Wartezeit nach dem letzten Tipp, bevor die App den Server fragt.
+- **Tipp-Schutz** — sorgt dafür, dass ein Fingertipp genau das trifft, worauf er aufgesetzt hat, und nur einmal zählt.
 - **Transaktion** — Arbeitsvorgang in der Datenbank, der ganz oder gar nicht passiert.
+- **Transport-Signal** — Meldeweg, über den jede Anfrage der App der Ampel sagt, ob sie durchkam.
 - **TSE** — gesetzliche Signatur jeder Kassenbuchung; nicht gebaut (Q2).
 - **Umschalter** — Knopf, der gedrückt bleibt (Bestellart, Kategorie, Eingabe in der Kopfleiste).
 - **ungeklärt** — eine abgeschickte Bestellung ohne sichere Antwort; gesperrt, bis sie erneut gesendet oder bewusst verworfen wird.
+- **Verbindungszustand (Ampel)** — online, wird geprüft, offline oder gestört; bei offline und gestört wird auf Papier gearbeitet.
 - **Vorschau** — zeigt vor dem Anlegen Summe, Gebühr, Mindestwert und ob angenommen würde; legt nichts an.
 - **`withTenant`** — die eine Tür zur Datenbank; legt vor jeder Abfrage das Restaurant fest.
+- **Zeitlimit** — Frist, nach der eine Anfrage aufgibt, statt endlos zu warten.
 - **Zod** — Werkzeug, das Daten gegen eine feste Vorlage prüft.
-- **Zone** — Liefergebiet über PLZ und Ortsteil, mit Gebühr und Mindestwert.
+- **Zone / Zonenbox** — Liefergebiet über PLZ und Ortsteil, mit Gebühr und Mindestwert; die Zonenbox zeigt diese Werte vom Server an.
 - **Zustandsmaschine** — die Landkarte der erlaubten Statuswege, nur vorwärts, an einer Stelle im Kern.
 - **Zwei-Restaurant-Test** — Test mit zwei erfundenen Restaurants, der beweist, dass keines die Daten des anderen sieht.
