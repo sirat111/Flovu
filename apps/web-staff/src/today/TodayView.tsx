@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { normalizeSearchText } from '@fluvo/schemas';
 import type { DayOrdersApi, DaySearchApi, TodaySheetApi } from '../api/orders';
-import { NoteIcon } from '../icons';
+import type { ConnectionStatus } from '../connectivity/connectivity';
+import { OfflineIcon } from '../icons';
 import { formatBusinessDay } from '../orders/format';
-import { LoadFailure, LoadingState } from '../orders/OverviewNotes';
+import { LoadFailure, LoadingState, StaleListNote } from '../orders/OverviewNotes';
 import { urlWithOrderAt } from '../orders/order-url';
 import { pathForView } from '../view-url';
 import { DayBody } from './DayBody';
@@ -27,6 +28,13 @@ import { useTodaySheet } from './use-today-sheet';
 // Wechsel dorthin setzen kann. Was die Live-Region ansagt, regelt `useDayAnnouncer`; ein Zeilentipp
 // öffnet das Detailblatt (`useTodaySheet`), und solange es offen ist, ist der Rest der Seite inert.
 
+const OUTAGE_TITLE: Readonly<Record<'offline' | 'degraded', string>> = {
+  offline: 'Keine Verbindung.',
+  degraded: 'Server gestört.',
+};
+const OUTAGE_TEXT =
+  'Angezeigt ist der letzte geladene Stand. Neue Bestellungen auf Papier aufnehmen.';
+
 export interface TodayViewProps {
   readonly api: DayOrdersApi;
   // Ohne sie sucht die Seite nur Nummer, Name und Straße (kein Ende der Rufnummer).
@@ -42,6 +50,8 @@ export interface TodayViewProps {
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
   // Uhr für „Stand von“ (hereingereicht, damit testbar).
   readonly now?: () => Date;
+  // Verbindung laut Hülle: offline oder gestört steht der Hinweis auf Papier (ADR 0013, ADR 0045).
+  readonly connection?: ConnectionStatus | undefined;
 }
 
 const ALL: DayFilters = { status: 'all', type: 'all' };
@@ -60,6 +70,7 @@ export function TodayView({
   onSessionExpired,
   headingRef,
   now,
+  connection = 'online',
 }: TodayViewProps) {
   // Liste und Suche können dieselbe abgelaufene Sitzung melden; nach oben geht sie nur einmal.
   const expiredRef = useRef(false);
@@ -158,6 +169,18 @@ export function TodayView({
             </button>
           ) : null}
         </div>
+        {connection === 'offline' || connection === 'degraded' ? (
+          // Nicht angesagt: den Wechsel sagt die Hülle an.
+          <div className="notes">
+            <div className="note note--error">
+              <OfflineIcon />
+              <div>
+                <b>{OUTAGE_TITLE[connection]}</b>
+                <span>{OUTAGE_TEXT}</span>
+              </div>
+            </div>
+          </div>
+        ) : null}
         {state.kind === 'loading' ? <LoadingState /> : null}
         {state.kind === 'failed' ? (
           <div
@@ -177,18 +200,9 @@ export function TodayView({
         ) : null}
         {state.kind === 'ready' && view !== null ? (
           <>
-            {state.reloadFailure !== null ? (
-              <div className="notes">
-                <div className="note note--error">
-                  <NoteIcon />
-                  <div>
-                    <b>{staleText(state, state.reloadFailure, timezone)}</b>
-                    <span>
-                      Die Liste ließ sich nicht neu laden; angezeigt ist der letzte Stand.
-                    </span>
-                  </div>
-                </div>
-              </div>
+            {/* Im Ausfall nennt allein der Hinweis oben den letzten Stand (keine zweite rote Box). */}
+            {state.reloadFailure !== null && connection === 'online' ? (
+              <StaleListNote title={staleText(state, state.reloadFailure, timezone)} />
             ) : null}
             {/* Mit Suche fasst „Liste gekürzt — Suche unvollständig“ die Kürzung zusammen. */}
             <DayNotes

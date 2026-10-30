@@ -2,6 +2,7 @@ import { useId, type ReactNode, type RefObject } from 'react';
 import type { IncompleteOrderListItem, OpenOrdersResponse } from '@fluvo/schemas';
 import { CalendarIcon, NoteIcon } from '../icons';
 import { withoutReload } from '../link-click';
+import { formatClock } from './format';
 import {
   COMMAND_FAILURE_TEXT,
   STALE_TEXT,
@@ -34,6 +35,33 @@ const FAILURE_TEXT: Record<LoadFailureKind, { readonly title: string; readonly d
 // Wortlaut).
 export function failureTitle(failure: LoadFailureKind): string {
   return FAILURE_TEXT[failure].title.replace(/\.$/, '');
+}
+
+// Neu laden einer schon geladenen Liste ist gescheitert: die Liste bleibt stehen (ADR 0013), der Hinweis
+// nennt die Fehlerart und die Uhrzeit des letzten gelungenen Ladens (Uhr des Geräts — die Listen tragen
+// keinen Zeitstempel des Servers). Ein Baustein für Übersicht und „Heute“.
+const RELOAD_FAILURE_TITLE: Readonly<Record<LoadFailureKind, string>> = {
+  network: 'Keine Verbindung',
+  timeout: 'Das hat zu lange gedauert',
+  error: 'Neu laden fehlgeschlagen',
+};
+
+export function staleListTitle(failure: LoadFailureKind, loadedAt: Date, timezone: string): string {
+  return `${RELOAD_FAILURE_TITLE[failure]} — Stand von ${formatClock(loadedAt.toISOString(), timezone)}`;
+}
+
+export function StaleListNote({ title }: { readonly title: string }) {
+  return (
+    <div className="notes">
+      <div className="note note--error">
+        <NoteIcon />
+        <div>
+          <b>{title}</b>
+          <span>Die Liste ließ sich nicht neu laden; angezeigt ist der letzte Stand.</span>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function LoadingState() {

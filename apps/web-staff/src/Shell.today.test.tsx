@@ -491,3 +491,47 @@ describe('Shell: Fokus und Titel nach einem Wechsel', () => {
     expect(screen.queryByRole('heading', { level: 1, name: 'Bestellungen heute' })).toBeNull();
   });
 });
+
+describe('Shell: Verbindung auf der Seite „Heute“', () => {
+  const OUTAGE_TEXT =
+    'Angezeigt ist der letzte geladene Stand. Neue Bestellungen auf Papier aufnehmen.';
+
+  // Dieselben APIs über alle Neuzeichnungen: nur der Verbindungszustand wechselt.
+  const apis = makeApis();
+  function shellAt(connection: 'online' | 'offline' | 'degraded') {
+    return (
+      <ShellWithDrafts
+        session={SESSION}
+        ordersApi={apis.ordersApi}
+        dayOrdersApi={apis.dayOrdersApi}
+        newOrderApi={offlineNewOrderApi}
+        connection={connection}
+        outageSayDelayMs={0}
+        onSwitchPerson={() => undefined}
+        onSessionExpired={() => undefined}
+      />
+    );
+  }
+
+  function todayPage(): HTMLElement {
+    const main = document.querySelector('main.day');
+    if (!(main instanceof HTMLElement)) throw new Error('Seite „Heute“ nicht zu sehen');
+    return main;
+  }
+
+  it('reicht ihren Verbindungszustand an die Seite „Heute“ weiter', async () => {
+    window.history.replaceState(null, '', '/heute');
+    const { rerender } = render(shellAt('offline'));
+    await todayReady();
+
+    expect(within(todayPage()).getByText('Keine Verbindung.')).toBeDefined();
+    expect(within(todayPage()).getByText(OUTAGE_TEXT)).toBeDefined();
+
+    rerender(shellAt('degraded'));
+    expect(within(todayPage()).getByText('Server gestört.')).toBeDefined();
+
+    rerender(shellAt('online'));
+    expect(within(todayPage()).queryByText(OUTAGE_TEXT)).toBeNull();
+    expect(within(todayPage()).getByRole('table').textContent ?? '').toContain('7001');
+  });
+});

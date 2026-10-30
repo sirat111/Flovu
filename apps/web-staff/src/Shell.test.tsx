@@ -455,3 +455,57 @@ describe('Shell: Übersicht', () => {
     await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
   });
 });
+
+describe('Shell: Verbindung in der Übersicht', () => {
+  // Erst die Liste, danach scheitert jedes Neuladen ohne Netz.
+  function failingAfterFirst(): { readonly api: OrdersApi; readonly openCalls: () => number } {
+    const base = makeApi({ open: openList([openOrder('2101')]) }).api;
+    let openCalls = 0;
+    const api: OrdersApi = {
+      ...base,
+      async listOrders(view: OrderListView) {
+        if (view === 'done') return doneList([]);
+        openCalls += 1;
+        return openCalls === 1 ? openList([openOrder('2101')]) : { status: 'network' };
+      },
+    };
+    return { api, openCalls: () => openCalls };
+  }
+
+  function staleTitles(): string[] {
+    return [...document.querySelectorAll('main .note b')]
+      .map((el) => el.textContent ?? '')
+      .filter((text) => / — Stand von /.test(text));
+  }
+
+  it('reicht ihren Verbindungszustand an die Übersicht weiter', async () => {
+    const { api, openCalls } = failingAfterFirst();
+    const shellWith = (connection: 'checking' | 'online') => (
+      <ShellWithDrafts
+        session={session()}
+        ordersApi={api}
+        dayOrdersApi={dayOrdersApi}
+        newOrderApi={offlineNewOrderApi}
+        connection={connection}
+        outageSayDelayMs={0}
+        onSwitchPerson={() => undefined}
+        onSessionExpired={() => undefined}
+      />
+    );
+    const { rerender } = render(shellWith('checking'));
+    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }));
+    await waitFor(() => expect(openCalls()).toBe(2));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    // Während der Prüfung schweigt die Übersicht zum gescheiterten Neuladen.
+    expect(staleTitles()).toEqual([]);
+
+    rerender(shellWith('online'));
+
+    expect(staleTitles()).toHaveLength(1);
+    expect(staleTitles()[0]).toMatch(/^Keine Verbindung — Stand von \d{2}:\d{2}$/);
+  });
+});

@@ -1,5 +1,4 @@
-import { failureTitle, type LoadFailureKind } from '../orders/OverviewNotes';
-import { formatClock } from '../orders/format';
+import { failureTitle, staleListTitle, type LoadFailureKind } from '../orders/OverviewNotes';
 import { countWords } from './count-words';
 import { applyFilters, countByFilter, type DayFilters } from './day-filters';
 import { searchDay, type DaySearchHits } from './day-search';
@@ -9,20 +8,13 @@ import type { DaySearch } from './use-day-search';
 // Was die Seite „Heute“ aus Liste, Suche und Filtern zeigt und ansagt — rein, ohne Zustand. Ansagen
 // enthalten nur Zahlen und Bestellnummern, nie den Suchbegriff.
 
-const RELOAD_FAILURE_TITLE: Readonly<Record<LoadFailureKind, string>> = {
-  network: 'Keine Verbindung',
-  timeout: 'Das hat zu lange gedauert',
-  error: 'Neu laden fehlgeschlagen',
-};
-
 export type ReadyState = Extract<DayViewState, { kind: 'ready' }>;
 
 // „Stand von“ nennt die Uhrzeit des Geräts beim letzten erfolgreichen Laden: die Tagesliste trägt keinen
 // Zeitstempel des Servers. Der Kopf zeigt dagegen die Serverzeit beim Laden der Sitzung — die beiden
 // Uhrzeiten können bewusst voneinander abweichen.
 export function staleText(state: ReadyState, failure: LoadFailureKind, timezone: string): string {
-  const at = formatClock(state.loadedAt.toISOString(), timezone);
-  return `${RELOAD_FAILURE_TITLE[failure]} — Stand von ${at}`;
+  return staleListTitle(failure, state.loadedAt, timezone);
 }
 
 // Ergebnis von „Neu laden“ als ein Satz; nur Anzahl und Nummern, keine Personendaten.

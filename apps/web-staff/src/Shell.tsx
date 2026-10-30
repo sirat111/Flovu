@@ -754,6 +754,7 @@ export function Shell({
             timezone={session.timezone}
             onSessionExpired={onSessionExpired}
             headingRef={activeHeadingRef}
+            connection={connection}
           />
         </main>
       ) : (
@@ -780,6 +781,7 @@ export function Shell({
             onSessionExpired={onSessionExpired}
             onCoverChange={setCovered}
             onShowToday={() => show('today')}
+            connection={connection}
           />
         </main>
       )}

@@ -13,10 +13,13 @@ import {
   LoadingState,
   OverviewNotices,
   sheetAckNotice,
+  staleListTitle,
+  StaleListNote,
   type LoadFailureKind,
 } from './OverviewNotes';
 import { Toast } from './Toast';
 import type { ListPhase } from './use-command-focus';
+import type { ConnectionStatus } from '../connectivity/connectivity';
 import { useOrderCommands } from './use-order-commands';
 import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from './order-url';
 
@@ -42,11 +45,23 @@ type ViewState =
       // Ansage der Hinweise nach einem Neuladen; `announceId` macht eine gleiche Ansage erneut hörbar.
       readonly announcement: string | null;
       readonly announceId: number;
+      // Uhrzeit des Geräts beim letzten gelungenen Laden, für „Stand von“.
+      readonly loadedAt: Date;
+      // Letztes gescheitertes Neuladen seit dem letzten gelungenen; die Liste bleibt dabei stehen
+      // (ADR 0013: im Ausfall wird mit dem letzten Stand auf Papier weitergearbeitet). `failureSeq`
+      // zählt, damit jeder Fehlschlag wieder hörbar wird.
+      readonly reloadFailure: LoadFailureKind | null;
+      readonly failureSeq: number;
     };
 
 type ViewAction =
   | { readonly type: 'reload' }
-  | { readonly type: 'loaded'; readonly list: OpenOrdersResponse; readonly announce: boolean }
+  | {
+      readonly type: 'loaded';
+      readonly list: OpenOrdersResponse;
+      readonly announce: boolean;
+      readonly at: Date;
+    }
   | { readonly type: 'failed'; readonly failure: LoadFailureKind };
 
 function reducer(state: ViewState, action: ViewAction): ViewState {
@@ -61,9 +76,20 @@ function reducer(state: ViewState, action: ViewAction): ViewState {
         reloading: false,
         announcement: action.announce ? notesAnnouncement(action.list) : null,
         announceId: state.kind === 'ready' ? state.announceId + 1 : 0,
+        loadedAt: action.at,
+        reloadFailure: null,
+        failureSeq: state.kind === 'ready' ? state.failureSeq : 0,
       };
     case 'failed':
-      return { kind: 'failed', failure: action.failure };
+      // Eine geladene Liste bleibt stehen; die Fehlerfläche nur, solange noch nichts geladen ist.
+      return state.kind === 'ready'
+        ? {
+            ...state,
+            reloading: false,
+            reloadFailure: action.failure,
+            failureSeq: state.failureSeq + 1,
+          }
+        : { kind: 'failed', failure: action.failure };
   }
 }
 
@@ -78,6 +104,8 @@ function notesAnnouncement(list: OpenOrdersResponse): string | null {
 }
 
 const NO_ORDERS: OpenOrdersResponse['orders'] = [];
+
+const systemClock = (): Date => new Date();
 
 function listPhaseOf(state: ViewState): ListPhase {
   if (state.kind !== 'ready') return state.kind;
@@ -102,6 +130,11 @@ export interface OrdersViewProps {
   readonly onCoverChange?: (covered: boolean) => void;
   // Ist es gesetzt, wechselt der Fuß ohne Neuladen zur Seite „Heute“.
   readonly onShowToday?: () => void;
+  // Verbindung laut Hülle: nur online steht der Hinweis zu einem gescheiterten Neuladen (sonst nennt
+  // der Hinweis der Hülle den letzten Stand).
+  readonly connection?: ConnectionStatus;
+  // Uhr für „Stand von“ (hereingereicht, damit testbar).
+  readonly now?: () => Date;
 }
 
 export function OrdersView({
@@ -111,8 +144,14 @@ export function OrdersView({
   onSessionExpired,
   onCoverChange,
   onShowToday,
+  connection = 'online',
+  now = systemClock,
 }: OrdersViewProps) {
   const [state, dispatch] = useReducer(reducer, { kind: 'loading' });
+  const nowRef = useRef(now);
+  useEffect(() => {
+    nowRef.current = now;
+  }, [now]);
   // Anzahl der heute erledigten Bestellungen für den Fuß; `null`, solange sie unbekannt ist.
   // Wie die Liste über einen Reducer gesetzt: das Setzen geschieht erst nach dem Abruf.
   const [doneCount, setDoneCount] = useReducer(latestCount, null);
@@ -185,8 +224,9 @@ export function OrdersView({
         const result = await api.listOrders('open');
         if (!current()) return;
         if (result.status === 'ok') {
-          if (result.view === 'open') dispatch({ type: 'loaded', list: result.list, announce });
-          else dispatch({ type: 'failed', failure: 'error' });
+          if (result.view === 'open') {
+            dispatch({ type: 'loaded', list: result.list, announce, at: nowRef.current() });
+          } else dispatch({ type: 'failed', failure: 'error' });
         } else if (result.status === 'session_expired') {
           reportExpired();
         } else if (result.status === 'network' || result.status === 'timeout') {
@@ -308,6 +348,10 @@ export function OrdersView({
   useEffect(() => {
     if (failure !== null) errorHeadingRef.current?.focus();
   }, [failure]);
+  const staleTitle =
+    state.kind === 'ready' && state.reloadFailure !== null && connection === 'online'
+      ? staleListTitle(state.reloadFailure, state.loadedAt, timezone)
+      : null;
 
   return (
     <>
@@ -331,6 +375,10 @@ export function OrdersView({
         ) : null}
         {state.kind === 'ready' ? (
           <>
+            {staleTitle === null ? null : <StaleListNote title={staleTitle} />}
+            <p className="visually-hidden" role="status">
+              {staleTitle === null ? null : <span key={state.failureSeq}>{staleTitle}</span>}
+            </p>
             <NowBar
               orders={state.list.orders}
               timezone={timezone}
