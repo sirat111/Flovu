@@ -352,5 +352,117 @@ test.describe('Annahme · Neue Bestellung ohne Netz', () => {
       await page.unroute('**/api/orders/preview');
       await page.unroute('**/api/health');
     });
+
+    test(`Anmeldeseite bei gestörtem Server: Hinweis auf Papier, axe ohne Verstöße, Personen nach der Rückkehr ohne Tipp (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      const unavailable = { status: 503, contentType: 'application/json', body: '{"ok":false}' };
+      await page.route('**/api/auth/people', (route) =>
+        route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"x"}' }),
+      );
+      await page.route('**/api/health', (route) => route.fulfill(unavailable));
+
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
+      await page.getByRole('textbox').fill(seed.deviceCode);
+      await page.getByRole('button', { name: /einrichten/i }).click();
+
+      await expect(page.getByRole('group', { name: 'Server gestört.' })).toBeVisible();
+      await expect(
+        page.getByText(/Neue Bestellungen solange auf Papier aufnehmen\./),
+      ).toBeVisible();
+      await expect(page.getByText(/Etwas ist schiefgelaufen/)).toHaveCount(0);
+      await expectNoAxeViolations(page);
+
+      await page.unroute('**/api/auth/people');
+      await page.unroute('**/api/health');
+      // Die App prüft beim `online`-Ereignis (sonst im Takt) — kein Tipp auf der Seite.
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+      await expect(
+        page.getByRole('button', {
+          name: new RegExp(seed.person.displayName.replace(/[()]/g, '\\$&'), 'i'),
+        }),
+      ).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Server gestört.' })).toHaveCount(0);
+    });
+
+    test(`Ziffernfeld ohne Verbindung: „Anmelden“ gesperrt mit Grund, axe ohne Verstöße (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await openPinPad(page, seed);
+
+      await lostConnection(page);
+
+      const button = page.getByRole('button', { name: 'Anmelden', exact: true });
+      await expect(button).toHaveAttribute('aria-disabled', 'true');
+      await expect(
+        page.getByText('Keine Verbindung. Anmelden geht erst wieder mit Internet.'),
+      ).toBeVisible();
+      await expectNoAxeViolations(page);
+      await connectionBack(page);
+    });
+
+    test(`Start bei gestörtem Server: Hinweis statt „Etwas ist schiefgelaufen“, axe ohne Verstöße (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      const unavailable = { status: 503, contentType: 'application/json', body: '{"ok":false}' };
+      await page.route('**/api/session', (route) =>
+        route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"x"}' }),
+      );
+      await page.route('**/api/health', (route) => route.fulfill(unavailable));
+
+      await page.goto('/');
+
+      await expect(page.getByRole('heading', { name: 'Server gestört.' })).toBeVisible();
+      await expect(page.getByText(/Etwas ist schiefgelaufen/)).toHaveCount(0);
+      await expectNoAxeViolations(page);
+      await page.unroute('**/api/session');
+      await page.unroute('**/api/health');
+    });
   }
+
+  test('Kontrastdesign: ein gesperrtes „Anmelden“ erscheint in der Systemfarbe für Gesperrtes', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await openPinPad(page, seed, '');
+    // Ohne PIN ist „Anmelden“ nicht verfügbar.
+    const button = page.getByRole('button', { name: 'Anmelden', exact: true });
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+
+    const [color, grayText] = await button.evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'GrayText';
+      document.body.append(probe);
+      const gray = getComputedStyle(probe).color;
+      probe.remove();
+      return [getComputedStyle(el).color, gray];
+    });
+    expect(color).toBe(grayText);
+  });
 });
+
+// Einrichten, Person wählen und Ziffern eingeben, ohne „Anmelden“ zu tippen.
+async function openPinPad(
+  page: Page,
+  data: SeedData,
+  pin: string = data.person.pin,
+): Promise<void> {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
+  await page.getByRole('textbox').fill(data.deviceCode);
+  await page.getByRole('button', { name: /einrichten/i }).click();
+  await page
+    .getByRole('button', {
+      name: new RegExp(data.person.displayName.replace(/[()]/g, '\\$&'), 'i'),
+    })
+    .click();
+  await expect(page.getByRole('heading', { name: /PIN für/i })).toBeVisible();
+  for (const digit of pin.split('')) {
+    await page.getByRole('button', { name: digit, exact: true }).click();
+  }
+}

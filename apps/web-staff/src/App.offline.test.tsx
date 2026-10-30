@@ -909,6 +909,19 @@ describe('App: „Alles nachgetragen“', () => {
 
 // --- Neu-Einhängen der Hülle im Ausfall ------------------------------------------------------------
 
+// Personenwechsel öffnen und ohne Anmeldung über „Bestellungen“ zurück: die Hülle hängt neu ein.
+async function switchPersonAndBack(): Promise<void> {
+  const nav = screen.getByRole('navigation', { name: 'Ansichten' });
+  fireEvent.click(within(nav).getByRole('button', { name: /Person wechseln/i }));
+  await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i });
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: 'Ansichten' })).getByRole('link', {
+      name: 'Bestellungen',
+    }),
+  );
+  await screen.findByRole('group', { name: 'Neue Bestellung' });
+}
+
 async function switchPersonAndSignIn(): Promise<void> {
   const nav = screen.getByRole('navigation', { name: 'Ansichten' });
   fireEvent.click(within(nav).getByRole('button', { name: /Person wechseln/i }));
@@ -962,25 +975,25 @@ describe('App: Hülle erscheint schon im Ausfall', () => {
     expect(liveTexts().filter((text) => text.includes(OFFLINE_SAID))).toHaveLength(1);
   });
 
-  it('sagt nach einem Personenwechsel im Ausfall die Kurzansage erneut', async () => {
+  it('sagt die Kurzansage erneut, wenn die Hülle nach dem Personenwechsel im Ausfall wieder erscheint', async () => {
     renderApp();
     await screen.findByRole('group', { name: 'Neue Bestellung' });
     fireWindow('offline');
     await waitFor(() => expect(shellSaid()).toBe(OFFLINE_SAID));
 
-    await switchPersonAndSignIn();
+    await switchPersonAndBack();
 
     await waitFor(() => expect(shellSaid()).toBe(OFFLINE_SAID));
   });
 
-  it('nennt nach einem Personenwechsel bei gestörtem Server die Störung', async () => {
+  it('nennt die Störung, wenn die Hülle nach dem Personenwechsel bei gestörtem Server wieder erscheint', async () => {
     const { health, transport } = renderApp();
     await screen.findByRole('group', { name: 'Neue Bestellung' });
     health.set('server_error');
     await reportServerError(transport);
     await waitFor(() => expect(within(banner()).getByText(/^Störung$/)).toBeDefined());
 
-    await switchPersonAndSignIn();
+    await switchPersonAndBack();
 
     await waitFor(() => expect(shellSaid()).toBe(DEGRADED_SAID));
   });

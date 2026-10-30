@@ -18,6 +18,11 @@ import type {
 } from './api/orders';
 import { ConnectionNotes } from './connectivity/ConnectionNotes';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
+import { BACK_SAID } from './connectivity/outage-notice';
+import {
+  MOUNT_OUTAGE_SAY_DELAY_MS,
+  useOutageAnnouncement,
+} from './connectivity/use-outage-announcement';
 import { Brand, NoteIcon, OfflineIcon, PlusIcon } from './icons';
 import { NavBar } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
@@ -67,26 +72,19 @@ const FULL_TEXT = `${MAX_DRAFTS} Eingaben offen — erst eine abschließen oder 
 // nie zusätzlich auf einer Seite. Nach der Rückkehr in der Übersicht der Satz zum Nachtragen, mit einem
 // sichtbaren Hinweis an einer Eingabe aus der Störung um die offene Eingabe ergänzt (ein Satz); auf den
 // anderen Seiten mit einem solchen Hinweis die Kurzform zum Papier. Erscheint die Hülle schon im Ausfall
-// (Start ohne Netz, Personenwechsel, neue Anmeldung), sagt sie die Kurzansage einmal leicht verzögert: eine
+// (Start ohne Netz, Rückkehr vom Personenwechsel), sagt sie die Kurzansage einmal leicht verzögert: eine
 // Meldung, die schon beim Laden dasteht, liest ein Vorleser sonst nicht vor.
-const OFFLINE_SAID = 'Keine Verbindung — auf Papier aufnehmen.';
-const DEGRADED_SAID = 'Server gestört — auf Papier aufnehmen.';
-const BACK_SAID = 'Verbindung wieder da.';
 const BACK_OVERVIEW_SAID = 'Verbindung wieder da — Abgeholtes und Geliefertes nachtragen.';
 const BACK_MARKED_SAID = 'Verbindung wieder da — erst prüfen, ob schon auf Papier.';
 const BACK_OVERVIEW_MARKED_SAID =
   'Verbindung wieder da — Abgeholtes und Geliefertes nachtragen, offene Eingabe prüfen.';
 const RECOVERED_SAID = 'Nachtragen beendet.';
-export const MOUNT_OUTAGE_SAY_DELAY_MS = 600;
 
 function backSaid(marked: boolean, view: ShellView): string {
   if (view === 'orders') return marked ? BACK_OVERVIEW_MARKED_SAID : BACK_OVERVIEW_SAID;
   return marked ? BACK_MARKED_SAID : BACK_SAID;
 }
 
-function outageSaid(connection: 'offline' | 'degraded'): string {
-  return connection === 'degraded' ? DEGRADED_SAID : OFFLINE_SAID;
-}
 const NEW_DRAFT_TEXT = 'Neue Bestellung, Lieferung. Bestellart oben umstellbar.';
 
 function dayDiscardText(n: number): string {
@@ -338,30 +336,13 @@ export function Shell({
     (text: string) => setSpoken((last) => ({ text, key: (last?.key ?? 0) + 1 })),
     [],
   );
-  // Wechsel der Verbindung (abgeleitet beim Zeichnen): ansagen. Ein schon beim Einhängen geltender
-  // Ausfall wird einmal verzögert angesagt (Effekt unten), es sei denn, ein Wechsel kommt ihm zuvor.
-  const [seenConnection, setSeenConnection] = useState(connection);
-  if (seenConnection !== connection) {
-    setSeenConnection(connection);
-    if (connection === 'offline' || connection === 'degraded') {
-      speak(outageSaid(connection));
-    } else if (connection === 'online' && isOffline(seenConnection)) {
-      speak(backSaid(hasVisibleOutageHint(outageMarks, drafts.state.drafts), view));
-    }
-  }
-  const mountConnectionRef = useRef(connection);
-  const mountSayDelayRef = useRef(outageSayDelayMs);
-  const mountSayTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => {
-    const atMount = mountConnectionRef.current;
-    if (atMount !== 'offline' && atMount !== 'degraded') return;
-    const timer = setTimeout(() => speak(outageSaid(atMount)), mountSayDelayRef.current);
-    mountSayTimerRef.current = timer;
-    return () => clearTimeout(timer);
-  }, [speak]);
-  useEffect(() => {
-    if (connection !== mountConnectionRef.current) clearTimeout(mountSayTimerRef.current);
-  }, [connection]);
+  // Wechsel der Verbindung: einmal ansagen; ein schon beim Einhängen geltender Ausfall verzögert.
+  useOutageAnnouncement({
+    connection,
+    speak,
+    backSaid: () => backSaid(hasVisibleOutageHint(outageMarks, drafts.state.drafts), view),
+    mountDelayMs: outageSayDelayMs,
+  });
   const pending = pendingOf(drafts.state.drafts);
   // Abgeleitete Meldungen (während des Zeichnens, nur bei neuem Stand): beim Tageswechsel verworfene
   // Eingaben und der Ausgang einer Anlage in einer Eingabe, die gerade nicht zu sehen ist (andere Ansicht
