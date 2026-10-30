@@ -2,7 +2,13 @@
 // gilt fuer die ganze Antwort samt Koerper, nicht nur bis zum Kopf — ein Server, der den Kopf schickt
 // und dann mit dem Koerper haengt, darf die Oberflaeche nicht dauerhaft blockieren. Unser eigener
 // Abbruch ist `timeout`, eine fetch-Ablehnung ohne ihn `network`, ein unerwarteter Wurf beim Lesen
-// der Antwort `error`; geworfen wird nichts.
+// der Antwort `error`; geworfen wird nichts. Wie eine Anfrage ausging, meldet sie dem Verbindungszustand
+// (`transport`): eine HTTP-Antwort unter 500 als `answered`, 5xx als `server_error`, Ablehnung oder
+// Zeitlimit als `unreachable`; ein Abbruch durch den Aufrufer nicht. Kam der Kopf, haengt aber der
+// Koerper bis zum Zeitlimit, traegt die Verbindung nicht: nach `answered` bzw. `server_error` folgt dann
+// zusaetzlich `unreachable`.
+
+import type { TransportSignal } from '../connectivity/transport-signal';
 
 export type TransportFailure =
   { readonly status: 'timeout' } | { readonly status: 'network' } | { readonly status: 'error' };
@@ -38,30 +44,44 @@ export async function timedRequest<T>(
   timeoutMs: number,
   handle: (res: Response) => T | Promise<T>,
   cancel?: AbortSignal,
+  transport?: TransportSignal,
 ): Promise<T | TransportFailure> {
   // Schon abgebrochen: keine Anfrage hinausschicken (ein spaeter angehaengter Hoerer feuerte nie).
   if (cancel?.aborted === true) return { status: 'timeout' };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const onCancel = () => controller.abort();
+  // Abbruch durch den Aufrufer, eigens gemerkt: er wird dem Verbindungszustand nicht gemeldet.
+  let cancelledByCaller = false;
+  const onCancel = () => {
+    cancelledByCaller = true;
+    controller.abort();
+  };
   cancel?.addEventListener('abort', onCancel, { once: true });
   try {
     let res: Response;
     try {
       res = await fetchImpl(url, { ...init, signal: controller.signal });
     } catch {
+      // Ein Abbruch durch den Aufrufer (etwa ein neuerer Anfang der Straßensuche) sagt nichts über das Netz.
+      if (!cancelledByCaller) transport?.report('unreachable');
       return controller.signal.aborted ? { status: 'timeout' } : { status: 'network' };
     }
+    transport?.report(res.status >= 500 && res.status <= 599 ? 'server_error' : 'answered');
+    // Unser Zeitlimit brach das Lesen des Koerpers ab: die Verbindung traegt nicht.
+    const bodyTimedOut = (): TransportFailure => {
+      if (!cancelledByCaller) transport?.report('unreachable');
+      return { status: 'timeout' };
+    };
     let result: T;
     try {
       result = await handle(res);
     } catch {
       // Wirft der Leser ohne unseren Abbruch, ist das ein Fehler auf unserer Seite, keine Verbindung.
-      return controller.signal.aborted ? { status: 'timeout' } : { status: 'error' };
+      return controller.signal.aborted ? bodyTimedOut() : { status: 'error' };
     }
     // Bricht unser Abbruch das Lesen ab, sieht `handle` nur einen kaputten Koerper; massgeblich ist
     // dann das Zeitlimit, nicht `error` — und ein zu spaet gekommener Koerper ist nie ein Erfolg.
-    return controller.signal.aborted ? { status: 'timeout' } : result;
+    return controller.signal.aborted ? bodyTimedOut() : result;
   } finally {
     clearTimeout(timer);
     cancel?.removeEventListener('abort', onCancel);

@@ -169,7 +169,12 @@ export function ItemSearchResults({
           <p>
             <b>{failureTitle(state.failure)}.</b> Die Suche ging nicht.
           </p>
-          <button type="button" className="btn btn--primary" onClick={onRetry}>
+          <button
+            type="button"
+            className="btn btn--primary"
+            data-refocus="search"
+            onClick={onRetry}
+          >
             Erneut suchen
           </button>
         </div>

@@ -4,6 +4,7 @@ import {
   type PersonForDevice,
   type SessionInfo,
 } from '@fluvo/schemas';
+import type { TransportSignal } from '../connectivity/transport-signal';
 import { DEFAULT_TIMEOUT_MS, readParsed, timedRequest } from './http';
 
 // Strenge CSP (ADR 0035, ohne 'unsafe-eval'): Zod v4 wuerde sonst beim Schema-Aufbau `new Function`
@@ -62,10 +63,19 @@ const API_BASE = '/api';
 export function createAuthApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  transport?: TransportSignal,
 ): AuthApi {
   // `handle` liest auch den Koerper innerhalb des Zeitlimits (siehe http.ts).
   function request<T>(path: string, init: RequestInit, handle: (res: Response) => T | Promise<T>) {
-    return timedRequest(fetchImpl, `${API_BASE}${path}`, init, timeoutMs, handle);
+    return timedRequest(
+      fetchImpl,
+      `${API_BASE}${path}`,
+      init,
+      timeoutMs,
+      handle,
+      undefined,
+      transport,
+    );
   }
 
   function post<T>(path: string, body: unknown, handle: (res: Response) => T | Promise<T>) {

@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,11 +27,13 @@ import {
   type StreetSuggestion,
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
-import { NoteIcon, TickIcon } from '../icons';
+import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { NoteIcon, OfflineIcon, TickIcon } from '../icons';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatCents } from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
 import {
   ItemRow,
+  MENU_OFFLINE_TEXT,
   MenuPanel,
   UNAVAILABLE_TEXT,
   itemLabel,
@@ -61,12 +64,14 @@ import {
   ADDRESS_FIELD_LABEL,
   DeliveryAddressSection,
   PLACES_FAILED_TEXT,
+  PLACES_OFFLINE_TEXT,
   previewRejectsPlace,
   deliveryStatusText,
   type AddressFieldErrors,
   type PlacesState,
 } from './DeliveryFields';
 import { OrderConfirmation } from './OrderConfirmation';
+import { describedBy } from './described-by';
 import { PLACE_REJECTION_TEXT, placeSentence, shortfallText } from './delivery-format';
 import { articleCount, draftLabel } from './draft-label';
 import {
@@ -390,6 +395,42 @@ const CARRIED_DETAIL =
 const CARRIED_NOT_CREATED_DETAIL =
   'Sie ist nicht angelegt. Eine Bestellung vom Vortag wird nicht mehr gesendet — bei Bedarf neu aufnehmen.';
 
+// Ohne gesicherte Verbindung kein Anlegen (ADR 0013: auf Papier, keine Warteschlange); der Grund steht
+// am Knopf und geht jedem anderen vor. Bei gestörtem Server (5xx) ebenso, mit eigenem Grund. Während der
+// Prüfung nur kurz warten.
+const OFFLINE_REASON = 'Offline: diese Bestellung auf Papier aufnehmen.';
+const DEGRADED_REASON = 'Server gestört: diese Bestellung auf Papier aufnehmen.';
+const CHECKING_REASON = 'Verbindung wird geprüft — einen Moment.';
+
+function connectionReasonOf(connection: ConnectionStatus): string | null {
+  switch (connection) {
+    case 'offline':
+      return OFFLINE_REASON;
+    case 'degraded':
+      return DEGRADED_REASON;
+    case 'checking':
+      return CHECKING_REASON;
+    case 'online':
+      return null;
+  }
+}
+
+// Hinweis offline oder gestört (Prototyp annahme-bestellung): dauerhaft; den Wechsel sagt die Hülle an.
+const OFFLINE_TITLE = 'Keine Verbindung.';
+const DEGRADED_TITLE = 'Server gestört.';
+const OFFLINE_DETAIL =
+  'Diese Bestellung auf Papier aufnehmen; die Eingabe bleibt zum Abschreiben stehen.';
+
+// Nach der Rückkehr, für Eingaben, die während der Störung offen waren: eine gesperrte wird nie von selbst
+// gesendet (ADR 0043); eine änderbare mit Inhalt kann schon auf Papier stehen.
+const BACK_ONLINE_LOCKED_TEXT =
+  'Verbindung wieder da — erst in der Übersicht prüfen, dann erneut versuchen oder verwerfen.';
+const OPEN_DURING_OUTAGE_TEXT =
+  'Während der Störung offen — schon auf Papier aufgenommen? Dann verwerfen, nicht zusätzlich anlegen.';
+
+const SEARCH_OFFLINE_TEXT =
+  'Artikelsuche ohne Verbindung nicht verfügbar. Suche leeren und über die Kategorien wählen.';
+
 // Das Senden durfte nicht beginnen, weil sich der Entwurf inzwischen geändert hat.
 const STALE_TEXT = 'Die Eingabe hat sich gerade geändert. Bitte noch einmal „Bestellung anlegen“.';
 
@@ -624,18 +665,41 @@ export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderP
   // Ein Zwischenspeicher, kein Zustand zum Zeichnen: er wird nur gelesen, wenn eine Eingabe einhängt. Die
   // Uhr gilt ab dem ersten Zeichnen (sie wechselt nicht).
   const [previewMemo] = useState<PreviewMemo>(() => createPreviewMemo(now));
-  // Lädt die Karte neu, können Preise anders sein: gemerkte Vorschauen gelten dann nicht mehr.
+  // Lädt die Karte neu, können Preise anders sein: gemerkte Vorschauen gelten dann nicht mehr. Lädt sie
+  // nach der Rückkehr von selbst neu, bleibt das Laden still (`quietLoading`): den Wechsel sagt die Hülle
+  // an; wer selbst neu lädt, hört „Karte wird geladen“.
   const { retry: reloadMenu } = loaded;
-  const menu = useMemo(
-    () => ({
+  const [quietLoading, setQuietLoading] = useState(false);
+  const menu = useMemo(() => {
+    const reload = (quiet: boolean) => {
+      setQuietLoading(quiet);
+      previewMemo.entries.clear();
+      reloadMenu();
+    };
+    return {
       state: loaded.state,
-      retry: () => {
-        previewMemo.entries.clear();
-        reloadMenu();
-      },
-    }),
-    [loaded.state, reloadMenu, previewMemo],
-  );
+      quietLoading,
+      retry: () => reload(false),
+      retryQuietly: () => reload(true),
+    };
+  }, [loaded.state, quietLoading, reloadMenu, previewMemo]);
+  // Nach der Rückkehr laden Karte und Ortsliste einmal von selbst neu, wenn sie gescheitert sind (offline
+  // steht dort kein Knopf zum Neuladen).
+  const offline = isOffline(props.connection ?? 'online');
+  const wasOfflineRef = useRef(offline);
+  const menuRef = useRef(menu);
+  const placesRef = useRef(places);
+  useLayoutEffect(() => {
+    menuRef.current = menu;
+    placesRef.current = places;
+  });
+  useEffect(() => {
+    const wasOffline = wasOfflineRef.current;
+    wasOfflineRef.current = offline;
+    if (!wasOffline || offline) return;
+    if (menuRef.current.state.kind === 'failed') menuRef.current.retryQuietly();
+    if (placesRef.current.state.kind === 'failed') placesRef.current.retry();
+  }, [offline]);
   return (
     <>
       <h1 ref={headingRef ?? ownHeadingRef} tabIndex={-1} className="visually-hidden">
@@ -653,7 +717,12 @@ export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderP
 }
 
 interface DraftPageProps extends Omit<NewOrderPageProps, 'headingRef' | 'now'> {
-  readonly menu: { readonly state: MenuState; readonly retry: () => void };
+  readonly menu: {
+    readonly state: MenuState;
+    // Lädt die Karte gerade still neu (nach der Rückkehr): dann kein „Karte wird geladen“.
+    readonly quietLoading: boolean;
+    readonly retry: () => void;
+  };
   readonly places: { readonly state: PlacesState; readonly retry: () => void };
   readonly previewMemo: PreviewMemo;
 }
@@ -688,6 +757,10 @@ export interface NewOrderPageProps {
   // Uhr für das Alter gemerkter Vorschauen (Millisekunden); hereingereicht, damit Tests sie stellen.
   readonly now?: () => number;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
+  // Verbindungszustand der App; ohne Angabe online.
+  readonly connection?: ConnectionStatus;
+  // Die Eingabe war während einer Störung offen (die App merkt es sich je Eingabe).
+  readonly openDuringOutage?: boolean;
 }
 
 function DraftPage({
@@ -709,9 +782,14 @@ function DraftPage({
   menu,
   places,
   previewMemo,
+  connection = 'online',
+  openDuringOutage = false,
 }: DraftPageProps) {
+  const offline = isOffline(connection);
+  const connectionReason = connectionReasonOf(connection);
   const menuHeadingId = useId();
   const createWhyId = useId();
+  const outageId = useId();
   // Jede Ansage ist ein neuer Textknoten, damit auch eine Wiederholung angesagt wird.
   const [said, setSaid] = useState<{ readonly text: string; readonly key: number } | null>(null);
   // Nach einer Ortswahl: „wird geprüft“ erst ansagen, wenn die Anfrage nach der Tipp-Pause
@@ -729,6 +807,7 @@ function DraftPage({
       placeCheckRef.current = false;
       setSaid((last) => ({ text: 'Liefergebiet wird geprüft …', key: (last?.key ?? 0) + 1 }));
     },
+    offline,
   );
   // Angelegt, während diese Eingabe zu sehen war (oder über „… öffnen“ hierher): dann bekommt die
   // Bestätigung den Fokus. Beim bloßen Umschalten auf eine angelegte Eingabe bleibt er am Umschalter.
@@ -766,9 +845,65 @@ function DraftPage({
   );
   // Suche: der Begriff lebt nur hier (nicht gemerkt, nie im Browser-Speicher).
   const [query, setQuery] = useState('');
-  const search = useMenuSearch(api, query, onSessionExpired, searchDelayMs);
+  // Offline fragt die Suche nicht; der Begriff bleibt im Feld.
+  const search = useMenuSearch(api, offline ? '' : query, onSessionExpired, searchDelayMs);
   const ownSearchInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = searchFieldRef ?? ownSearchInputRef;
+  // Zuletzt fokussiertes Element der Seite: verschwindet es beim Wechsel der Verbindung (ein Knopf zum
+  // Neuladen, der offline nicht hilft), geht der Fokus auf einen bleibenden Nachbarn statt ins Leere.
+  // Geht der Fokus woandershin oder ins Leere, während das Element noch steht (Tipp daneben), ist es kein
+  // Ziel mehr; ebenso nach einer Behandlung — so holt kein veraltetes Ziel den Fokus zurück.
+  const lastFocusRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      lastFocusRef.current =
+        target instanceof HTMLElement && rootRef.current?.contains(target) === true ? target : null;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget !== null) return;
+      const target = event.target;
+      // Erst nach dem Ereignis entscheiden: verschwand das Element, bleibt es das Ziel für den Nachbarn.
+      queueMicrotask(() => {
+        if (
+          target instanceof HTMLElement &&
+          target.isConnected &&
+          lastFocusRef.current === target
+        ) {
+          lastFocusRef.current = null;
+        }
+      });
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const last = lastFocusRef.current;
+    if (last === null || last.isConnected) return;
+    lastFocusRef.current = null;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    switch (last.dataset['refocus']) {
+      case 'ticket':
+        ticketHeadingRef.current?.focus();
+        return;
+      case 'search':
+        searchInputRef.current?.focus();
+        return;
+      case 'place':
+        (placeRef.current ?? placeReadOnlyRef.current)?.focus();
+        return;
+      case 'menu':
+        menuHeadingRef.current?.focus();
+        return;
+      default:
+        return;
+    }
+  }, [offline, searchInputRef]);
   const resultsRef = useRef<HTMLDivElement>(null);
   const [chosenCategoryId, setChosenCategoryId] = useState<string | null>(null);
   // Zuletzt angetippter Artikel „momentan aus“: unter seiner Zeile steht der Grund.
@@ -973,6 +1108,7 @@ function DraftPage({
     onBeginSend,
     onDraftUpdate,
     onSessionExpired,
+    connection,
   });
 
   const entries = useMemo(
@@ -989,16 +1125,48 @@ function DraftPage({
   // unzulässig. Ein leeres Feld vergisst die letzte Ansage.
   const searchState = search.state;
   const searchTerm = query.trim();
+  // Den Wechsel der Verbindung sagt die Hülle an, nicht die Suche: beim Wechsel nach offline wird der
+  // stehende Begriff nur gemerkt (erst Tippen während der Störung sagt einmal, warum es nichts gibt), und
+  // die Antwort der nach der Rückkehr wiederholten Suche zum selben Begriff wird nicht angesagt.
   const searchSaidRef = useRef<{ readonly term: string; readonly kind: string } | null>(null);
+  const searchOfflineRef = useRef(offline);
   useEffect(() => {
-    if (searchState.kind === 'idle') {
+    const switched = searchOfflineRef.current !== offline;
+    searchOfflineRef.current = offline;
+    if (searchTerm === '') {
       searchSaidRef.current = null;
       return;
     }
-    if (searchState.kind === 'pending' || searchState.kind === 'expired') return;
+    if (offline) {
+      const last = searchSaidRef.current;
+      if (switched) {
+        searchSaidRef.current = { term: searchTerm, kind: 'offline_unsaid' };
+        return;
+      }
+      if (last?.kind === 'offline') return;
+      if (last?.kind === 'offline_unsaid' && last.term === searchTerm) return;
+      // Offline einmal sagen, warum es keine Treffer gibt — nie still „kein Treffer“.
+      searchSaidRef.current = { term: searchTerm, kind: 'offline' };
+      setSaid((previous) => ({ text: SEARCH_OFFLINE_TEXT, key: (previous?.key ?? 0) + 1 }));
+      return;
+    }
+    if (switched) {
+      searchSaidRef.current = { term: searchTerm, kind: 'resumed' };
+      return;
+    }
+    if (
+      searchState.kind === 'idle' ||
+      searchState.kind === 'pending' ||
+      searchState.kind === 'expired'
+    ) {
+      return;
+    }
     const last = searchSaidRef.current;
     if (last !== null && last.term === searchTerm && last.kind === searchState.kind) return;
     searchSaidRef.current = { term: searchTerm, kind: searchState.kind };
+    // Die wiederholte Suche nach der Rückkehr: Treffer wie vorher, nicht noch einmal ansagen.
+    if (last?.kind === 'resumed' && last.term === searchTerm && searchState.kind === 'ready')
+      return;
     const text =
       searchState.kind === 'ready'
         ? hitsAnnouncement(searchState.suggestions.length)
@@ -1008,7 +1176,7 @@ function DraftPage({
             ? SEARCH_INVALID_TEXT
             : searchFailedText(searchState);
     setSaid((previous) => ({ text, key: (previous?.key ?? 0) + 1 }));
-  }, [searchState, searchTerm]);
+  }, [searchState, searchTerm, offline]);
 
   // Letzte Antwort zu ihrem eigenen Begriff: bleibt stehen, solange eine neue Suche läuft (abgeleiteter
   // Zustand, nachgeführt beim Zeichnen).
@@ -1321,13 +1489,15 @@ function DraftPage({
   };
   const addressMissing = delivery ? missingAddressFields(draft.address) : [];
   const block: BlockReason | null =
-    draft.lines.length === 0
-      ? blockOf(NO_ITEMS_TEXT)
-      : addressMissing.length > 0
-        ? blockOf(addressMissingText(addressMissing))
-        : preview.state.kind === 'ready'
-          ? deliveryBlockOf(preview.state.preview)
-          : null;
+    connectionReason !== null
+      ? blockOf(connectionReason)
+      : draft.lines.length === 0
+        ? blockOf(NO_ITEMS_TEXT)
+        : addressMissing.length > 0
+          ? blockOf(addressMissingText(addressMissing))
+          : preview.state.kind === 'ready'
+            ? deliveryBlockOf(preview.state.preview)
+            : null;
   const blockReason = block?.shown ?? null;
   // Unter dem Mindestbestellwert, laut Vorschau oder letzter sicherer Ablehnung: Anlegen nur als
   // Ausnahme. Der Hinweis am Knopf nennt den Mindestwert nur aus der Vorschau.
@@ -1364,9 +1534,14 @@ function DraftPage({
     placesKindRef.current = placesKind;
     if (placesKind !== 'failed' || before === 'failed' || step !== 'customer' || !delivery) return;
     setSaid((last) => ({
-      text: `${PLACES_FAILED_TEXT} Erneut laden oder auf Papier aufnehmen.`,
+      // Offline hilft „Erneut laden“ nicht; nach der Rückkehr lädt die Seite selbst neu.
+      text: offline
+        ? PLACES_OFFLINE_TEXT
+        : `${PLACES_FAILED_TEXT} Erneut laden oder auf Papier aufnehmen.`,
       key: (last?.key ?? 0) + 1,
     }));
+    // Nur beim Scheitern ansagen; einen späteren Wechsel der Verbindung sagt die Hülle an.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placesKind, step, delivery]);
 
   const changeCustomer = (field: CustomerField, value: string) => {
@@ -1480,6 +1655,10 @@ function DraftPage({
         setNotice(STALE_TEXT);
         say(STALE_TEXT);
         return;
+      // Inzwischen ohne Verbindung: nichts ging hinaus, der Knopf nennt den Grund.
+      case 'offline':
+        say(connectionReason ?? OFFLINE_REASON);
+        return;
       // Schon vorher abgefangen und sichtbar: der Knopf ist gesperrt und nennt den Grund (leerer
       // Zettel, Adresse), läuft gerade, ist angelegt oder vom Vortag.
       case 'no_items':
@@ -1497,6 +1676,10 @@ function DraftPage({
 
   const onCreate = () => {
     if (locked) return;
+    if (connectionReason !== null) {
+      say(connectionReason);
+      return;
+    }
     if (block !== null) {
       say(block.said);
       const firstMissing = addressMissing[0];
@@ -1518,6 +1701,11 @@ function DraftPage({
 
   // Der Anlegen-Knopf bleibt während des Sendens stehen (beschäftigt): ein bleibendes Fokusziel.
   const retry = () => {
+    // Ohne gesicherte Verbindung nichts senden; nach der Rückkehr nur auf ausdrücklichen Tipp (ADR 0043).
+    if (connectionReason !== null) {
+      say(connectionReason);
+      return;
+    }
     pendingFocusRef.current = 'create';
     // Der abgeschickte Body geht unverändert noch einmal hinaus, mit oder ohne Ausnahme.
     send('Bestellung wird erneut angelegt …', false);
@@ -1535,16 +1723,34 @@ function DraftPage({
     menuHeadingRef.current?.focus();
   };
 
+  // Ansage zum Stand der Karte nur bei ihrem eigenen Wechsel (Laden, Scheitern — offline mit dem Satz
+  // zum Papier), nie beim Wechsel der Verbindung: den sagt die Hülle an, und nach der Rückkehr lädt die
+  // Karte selbst still neu — ohne die alte Fehleransage und ohne „Karte wird geladen“.
+  const menuSaidText = () =>
+    menu.state.kind === 'loading' && menu.quietLoading ? '' : menuAnnouncement(menu.state, offline);
+  const [menuSaid, setMenuSaid] = useState(() => ({ state: menu.state, text: menuSaidText() }));
+  if (menuSaid.state !== menu.state) {
+    setMenuSaid({ state: menu.state, text: menuSaidText() });
+  }
+
   // Stand der Karte über den Treffern, solange sie nicht bereit ist: die Treffer brauchen ihre Größen.
+  // Offline hilft „Karte neu laden“ nicht; nach der Rückkehr lädt die Seite selbst neu.
   const hitsMenuNote = () =>
     menu.state.kind === 'loading' ? (
       <p className="results__head">Karte wird geladen…</p>
+    ) : menu.state.kind === 'failed' && offline ? (
+      <p className="results__head">{MENU_OFFLINE_TEXT}</p>
     ) : menu.state.kind === 'failed' ? (
       <div className="menu__state">
         <p>
           <b>Karte nicht geladen.</b> Ohne Karte lassen sich Treffer nicht aufnehmen.
         </p>
-        <button type="button" className="btn btn--primary" onClick={retryMenu}>
+        <button
+          type="button"
+          className="btn btn--primary"
+          data-refocus="search"
+          onClick={retryMenu}
+        >
           Karte neu laden
         </button>
       </div>
@@ -1559,6 +1765,7 @@ function DraftPage({
           order={submission.order}
           focusHeading={createdHere || focusNotice}
           previewTotalCents={submission.submittedTotal}
+          createdDuringOutage={openDuringOutage}
           onSessionExpired={onSessionExpired}
           onNewOrder={onNewOrder}
           onShowOverview={onShowOverview}
@@ -1567,6 +1774,15 @@ function DraftPage({
     );
   }
 
+  // Hinweis nach der Rückkehr für eine Eingabe, die während der Störung offen war; er hängt am Knopf.
+  const outageText =
+    !openDuringOutage || offline
+      ? null
+      : submission.kind === 'locked'
+        ? BACK_ONLINE_LOCKED_TEXT
+        : submission.kind === 'editing' && hasContent(draft)
+          ? OPEN_DURING_OUTAGE_TEXT
+          : null;
   const rejection = submission.kind === 'editing' ? submission.rejection : null;
   const alert =
     submission.kind === 'locked' ? (
@@ -1590,7 +1806,17 @@ function DraftPage({
         </div>
         <div className="note__acts">
           {draft.carriedFrom === null ? (
-            <button ref={retryRef} type="button" className="btn btn--primary" onClick={retry}>
+            <button
+              ref={retryRef}
+              type="button"
+              className="btn btn--primary"
+              aria-disabled={connectionReason !== null || undefined}
+              aria-describedby={describedBy(
+                connectionReason === null ? null : createWhyId,
+                outageText === null ? null : outageId,
+              )}
+              onClick={retry}
+            >
               Erneut versuchen
             </button>
           ) : null}
@@ -1651,7 +1877,14 @@ function DraftPage({
             </span>
           </button>
         </>
-      ) : submission.kind === 'locked' ? null : (
+      ) : submission.kind === 'locked' ? (
+        // Grund, warum „Erneut versuchen“ gerade nicht geht — außerhalb der Alarm-Region.
+        connectionReason === null || draft.carriedFrom !== null ? null : (
+          <p className="blocked" id={createWhyId}>
+            {connectionReason}
+          </p>
+        )
+      ) : (
         <>
           {blockReason !== null ? (
             <p className="blocked" id={createWhyId}>
@@ -1668,7 +1901,10 @@ function DraftPage({
             className="btn btn--primary btn--big ticket__create"
             aria-disabled={unavailable || undefined}
             aria-busy={sending || undefined}
-            aria-describedby={createHint === null ? undefined : createWhyId}
+            aria-describedby={describedBy(
+              createHint === null ? null : createWhyId,
+              outageText === null ? null : outageId,
+            )}
             onClick={onCreate}
           >
             Bestellung anlegen
@@ -1684,8 +1920,32 @@ function DraftPage({
     </>
   );
 
+  const pageNotes =
+    !offline && outageText === null ? null : (
+      <div className="notes" inert={sheetOpen}>
+        {offline ? (
+          <div className="note note--error">
+            <OfflineIcon />
+            <div>
+              <b>{connection === 'degraded' ? DEGRADED_TITLE : OFFLINE_TITLE}</b>
+              <span>{OFFLINE_DETAIL}</span>
+            </div>
+          </div>
+        ) : null}
+        {outageText === null ? null : (
+          <div className="note note--warning">
+            <NoteIcon />
+            <div>
+              <span id={outageId}>{outageText}</span>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+
   return (
     <div ref={rootRef} className="new-order__page">
+      {pageNotes}
       <div className="order" inert={sheetOpen}>
         <div className="entry">
           <div className="entry__top">
@@ -1774,9 +2034,12 @@ function DraftPage({
                     nicht, die Bildschirmtastatur bleibt offen. Tastatur und Vorleser bleiben unberührt. */}
                 {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- nur das Halten des Fokus beim Antippen, keine eigene Bedienung */}
                 <div ref={resultsRef} className="results" onMouseDown={keepTyping}>
-                  {query.trim() === '' ? (
+                  {query.trim() !== '' && offline ? (
+                    <p className="results__head">{SEARCH_OFFLINE_TEXT}</p>
+                  ) : query.trim() === '' ? (
                     <MenuPanel
                       state={menu.state}
+                      offline={offline}
                       chosenCategoryId={chosenCategoryId}
                       blockedItemId={blockedItemId}
                       onChooseCategory={chooseCategory}
@@ -1819,6 +2082,7 @@ function DraftPage({
                           onRetryPlaces={retryPlaces}
                           onToPickup={toPickup}
                           onMoreItems={moreItems}
+                          offline={offline}
                         />
                       ),
                     }
@@ -1921,7 +2185,7 @@ function DraftPage({
         {said === null ? null : <span key={said.key}>{said.text}</span>}
       </span>
       <span role="status" className="visually-hidden">
-        {menuAnnouncement(menu.state)}
+        {menuSaid.text}
       </span>
       <span role="status" className="visually-hidden">
         {delivery || nextSumSaid === sumSaidAtMount ? null : nextSumSaid.text}

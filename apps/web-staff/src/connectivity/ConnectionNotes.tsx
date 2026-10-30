@@ -1,0 +1,110 @@
+import { useLayoutEffect, useRef } from 'react';
+import { OfflineIcon, TickIcon } from '../icons';
+import type { ConnectionStatus } from './connectivity';
+
+// Hinweise der Übersicht zur Verbindung (Prototyp annahme-uebersicht, `alerts` offline und reconnected;
+// FA-14, ADR 0013). Offline oder gestört: die Pflicht-Meldung mit der Anleitung für Papier, über allem
+// anderen. Nach der Rückkehr: „Verbindung wieder da.“, bis jemand „Alles nachgetragen“ tippt; verschwindet
+// der Knopf mit dem Fokus (erneuter Ausfall), bekommt die Hülle Bescheid, um den Fokus auf einen
+// bleibenden Nachbarn zu setzen. Angesagt wird der Wechsel von der Hülle in ihrer immer eingehängten
+// Region, nicht hier (kein Doppeln). „+ Neue Bestellung“ und der Kopf bleiben nutzbar; die Seite „Neue
+// Bestellung“ sperrt selbst das Anlegen.
+//
+// Aus dem Prototyp übernommen sind nur die Sätze, die heute stimmen: die Zeit des Ausfalls wird nicht
+// erfasst (die Liste zeigt den letzten geladenen Stand), die KI nimmt noch keine Anrufe an, Bons druckt
+// fluvo noch nicht (abgehakt wird auf Papier statt auf dem Bon), und beim Nachtragen fragt fluvo noch nicht
+// nach der Uhrzeit.
+
+const OFFLINE_TITLE: Record<'offline' | 'degraded', string> = {
+  offline: 'Keine Verbindung.',
+  degraded: 'Server gestört.',
+};
+
+const OFFLINE_TEXT = 'Angezeigt ist der letzte geladene Stand. Jetzt auf Papier weiterarbeiten:';
+
+const OFFLINE_STEPS: readonly string[] = [
+  'Neue Bestellungen auf Papier aufnehmen. Sie werden später nicht nachgetragen.',
+  'Was jetzt abgeholt oder geliefert wird, auf Papier notieren und nach der Rückkehr hier nachtragen.',
+];
+
+const RECONNECTED_TITLE = 'Verbindung wieder da.';
+const RECONNECTED_TEXT =
+  'Was während des Ausfalls abgeholt oder geliefert wurde, jetzt nachtragen. Papier-Bestellungen bleiben auf Papier.';
+
+export function ConnectionNotes({
+  connection,
+  reconnected,
+  inert,
+  onRecovered,
+  onFocusLost,
+}: {
+  readonly connection: ConnectionStatus;
+  // Die App war offline oder gestört und ist wieder online; noch nicht „Alles nachgetragen“.
+  readonly reconnected: boolean;
+  // Ein Blatt der Übersicht ist offen.
+  readonly inert: boolean;
+  readonly onRecovered: () => void;
+  // Der Knopf „Alles nachgetragen“ verschwand, während er den Fokus hatte.
+  readonly onFocusLost: () => void;
+}) {
+  const showsButton = reconnected && connection !== 'offline' && connection !== 'degraded';
+  const buttonHadFocusRef = useRef(false);
+  const onFocusLostRef = useRef(onFocusLost);
+  useLayoutEffect(() => {
+    onFocusLostRef.current = onFocusLost;
+  });
+  useLayoutEffect(() => {
+    if (showsButton || !buttonHadFocusRef.current) return;
+    buttonHadFocusRef.current = false;
+    onFocusLostRef.current();
+  }, [showsButton]);
+  if (connection === 'offline' || connection === 'degraded') {
+    return (
+      <div className="notes" inert={inert}>
+        <div className="note note--error">
+          <OfflineIcon />
+          <div>
+            <b>{OFFLINE_TITLE[connection]}</b>
+            <span>{OFFLINE_TEXT}</span>
+            <ol className="offline__steps">
+              {OFFLINE_STEPS.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (!reconnected) return null;
+  return (
+    <div className="notes" inert={inert}>
+      <div className="note note--info">
+        <TickIcon />
+        <div>
+          <b>{RECONNECTED_TITLE}</b>
+          <span>{RECONNECTED_TEXT}</span>
+        </div>
+        <div className="note__acts">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              // Der Knopf verschwindet gewollt; den Fokus setzt die Hülle selbst.
+              buttonHadFocusRef.current = false;
+              onRecovered();
+            }}
+            onFocus={() => {
+              buttonHadFocusRef.current = true;
+            }}
+            onBlur={() => {
+              buttonHadFocusRef.current = false;
+            }}
+          >
+            Alles nachgetragen
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

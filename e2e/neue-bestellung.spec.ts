@@ -552,6 +552,8 @@ test.describe('Annahme · Neue Bestellung anlegen', () => {
     const retry = page.getByRole('button', { name: 'Erneut versuchen' });
     await expect(retry).toBeVisible();
     await expect(page.getByRole('textbox', { name: /^Name/ })).not.toBeEditable();
+    // Der Abbruch löst eine Prüfung der Verbindung aus; erst danach ist „Erneut versuchen“ frei.
+    await expect(retry).not.toHaveAttribute('aria-disabled', 'true');
     await retry.click();
 
     const orderNumber = await orderNumberOnConfirmation(page);
@@ -631,6 +633,11 @@ async function walkCreateStates(
     .getByRole('button', { name: /Trotzdem anlegen/ })
     .click();
   await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  // Der Abbruch löst eine Prüfung der Verbindung aus; erst danach ist „Erneut versuchen“ frei.
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).not.toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   await check('unklarer Ausgang');
 
   await page.getByRole('button', { name: 'Erneut versuchen' }).click();

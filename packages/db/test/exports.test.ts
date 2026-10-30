@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest';
-// Zugangs-Test: `@fluvo/db` gibt `withTenant` als einzigen Weg zur Datenbank heraus
+// Zugangs-Test: `@fluvo/db` gibt `withTenant` als einzigen Weg zu Tabellen heraus
 // (Skill fluvo-multi-tenant) und reicht **keinen rohen Pool / kein db-Handle** nach aussen.
+// Benannte Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant) und `pingDatabase`
+// (Erreichbarkeitsprüfung ohne Tabelle). Jeder weitere Export muss hier bewusst eingetragen werden.
 // Unit-Test (kein Netz): er prueft nur die oeffentliche Oberflaeche des Pakets.
 import { withTenant } from '@fluvo/db';
 import * as dbModule from '@fluvo/db';
+
+const ALLOWED_EXPORTS = [
+  'appendOrderEvent',
+  'assertDatabaseEnv',
+  'findSessionByToken',
+  'hashAuthToken',
+  'pgError',
+  'pingDatabase',
+  'resolveDeviceByToken',
+  'resolveInvitationByToken',
+  'resolveSession',
+  'sql',
+  'withTenant',
+];
 
 describe('@fluvo/db public surface', () => {
   it('exports withTenant as the single entry to the database', () => {
@@ -15,5 +31,9 @@ describe('@fluvo/db public surface', () => {
     expect(surface['pool']).toBeUndefined();
     expect(surface['db']).toBeUndefined();
     expect(surface['Pool']).toBeUndefined();
+  });
+
+  it('exports exactly the allowed names', () => {
+    expect(Object.keys(dbModule).sort()).toEqual(ALLOWED_EXPORTS);
   });
 });

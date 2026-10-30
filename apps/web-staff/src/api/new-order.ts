@@ -27,6 +27,7 @@ import {
   timedRequest,
   type TransportFailure,
 } from './http';
+import type { TransportSignal } from '../connectivity/transport-signal';
 import type { GetOrderDetailResult } from './orders';
 
 // Lesewege der Seite „Neue Bestellung“ (gleiches Muster wie orders.ts): die Karte zum Bestellen,
@@ -120,6 +121,7 @@ export function createNewOrderApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   now: () => number = Date.now,
+  transport?: TransportSignal,
 ): NewOrderApi {
   // Ende der Sperrfrist (Millisekunden der Uhr) oder `null`, je für Vorschau, Artikel- und Straßensuche
   // (der Server führt je ein eigenes Budget).
@@ -142,6 +144,8 @@ export function createNewOrderApi(
           const menu = await readParsed(res, OrderingMenuSchema);
           return menu === undefined ? { status: 'error' } : { status: 'ok', menu };
         },
+        undefined,
+        transport,
       );
     },
 
@@ -158,6 +162,8 @@ export function createNewOrderApi(
             ? { status: 'error' }
             : { status: 'ok', places: answer.places, incompleteCount: answer.incomplete.length };
         },
+        undefined,
+        transport,
       );
     },
 
@@ -188,6 +194,8 @@ export function createNewOrderApi(
           const preview = await readParsed(res, OrderPreviewResponseSchema);
           return preview === undefined ? { status: 'error' } : { status: 'ok', preview };
         },
+        undefined,
+        transport,
       );
       if (result.status === 'rate_limited') {
         blockedUntil = now() + result.retryAfterSeconds * 1000;
@@ -225,6 +233,8 @@ export function createNewOrderApi(
             ? { status: 'error' }
             : { status: 'ok', suggestions: answer.suggestions };
         },
+        undefined,
+        transport,
       );
       if (result.status === 'rate_limited') {
         searchBlockedUntil = now() + result.retryAfterSeconds * 1000;
@@ -275,6 +285,7 @@ export function createNewOrderApi(
             : { status: 'ok', suggestions: answer.suggestions };
         },
         signal,
+        transport,
       );
       if (result.status === 'rate_limited') {
         streetsBlockedUntil = now() + result.retryAfterSeconds * 1000;
@@ -299,6 +310,8 @@ export function createNewOrderApi(
         },
         timeoutMs,
         (res) => createOutcomeOf(res),
+        undefined,
+        transport,
       );
       // Transportfehler (Netz, Zeitlimit, Lesefehler): die Anfrage kann angekommen sein.
       return isTransportFailure(result) ? UNCLEAR : result;
@@ -316,6 +329,8 @@ export function createNewOrderApi(
           const order = await readParsed(res, OrderDetailSchema);
           return order === undefined ? { status: 'error' } : { status: 'ok', order };
         },
+        undefined,
+        transport,
       );
     },
   };

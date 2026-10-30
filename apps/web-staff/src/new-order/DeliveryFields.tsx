@@ -59,6 +59,9 @@ export const OUTSIDE_AREA_HINT = 'Nicht im Liefergebiet? Als Abholung aufnehmen'
 
 export const PLACES_FAILED_TEXT = 'Orte nicht geladen.';
 
+export const PLACES_OFFLINE_TEXT =
+  'Ortsliste ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
+
 // Lehnt die aktuelle Vorschau den Ort ab (außerhalb, nicht eingerichtet)? „Geschlossen“ liegt nicht
 // am Ort.
 export function previewRejectsPlace(preview: OrderPreviewState): boolean {
@@ -82,6 +85,7 @@ export function deliveryStatusText(preview: OrderPreviewState): string | null {
     case 'needs_place':
     case 'pending':
     case 'expired':
+    case 'offline':
       return null;
     case 'failed':
       return `${previewFailedText(preview.failure)}.`;
@@ -232,6 +236,7 @@ export function DeliveryAddressSection({
   onRetryPlaces,
   onToPickup,
   onMoreItems,
+  offline = false,
 }: {
   readonly api: NewOrderApi;
   readonly onSessionExpired: () => void;
@@ -253,6 +258,8 @@ export function DeliveryAddressSection({
   readonly onRetryPlaces: () => void;
   readonly onToPickup: () => void;
   readonly onMoreItems: () => void;
+  // Keine Verbindung: keine Straßenvorschläge, die Ortsliste sagt, warum sie fehlt.
+  readonly offline?: boolean;
 }) {
   const ids = {
     title: useId(),
@@ -332,6 +339,7 @@ export function DeliveryAddressSection({
               onFieldChange('street', value);
             }}
             onPick={pickStreet}
+            offline={offline}
           />
         )}
         <TextField
@@ -401,7 +409,12 @@ export function DeliveryAddressSection({
             </p>
           )}
           {locked ? null : (
-            <PlacesNote state={places} id={ids.placeState} onRetry={onRetryPlaces} />
+            <PlacesNote
+              state={places}
+              id={ids.placeState}
+              offline={offline}
+              onRetry={onRetryPlaces}
+            />
           )}
         </div>
         <TextField
@@ -445,10 +458,12 @@ export function DeliveryAddressSection({
 function PlacesNote({
   state,
   id,
+  offline,
   onRetry,
 }: {
   readonly state: PlacesState;
   readonly id: string;
+  readonly offline: boolean;
   readonly onRetry: () => void;
 }) {
   if (state.kind === 'ready') {
@@ -473,14 +488,16 @@ function PlacesNote({
       <div id={id}>
         <b>{PLACES_FAILED_TEXT}</b>
         <span>
-          {state.kind === 'failed'
-            ? 'Ohne Ort gibt es keine Summe. Erneut laden oder auf Papier aufnehmen.'
-            : 'Nach der Anmeldung werden die Orte neu geladen.'}
+          {offline
+            ? PLACES_OFFLINE_TEXT
+            : state.kind === 'failed'
+              ? 'Ohne Ort gibt es keine Summe. Erneut laden oder auf Papier aufnehmen.'
+              : 'Nach der Anmeldung werden die Orte neu geladen.'}
         </span>
       </div>
-      {state.kind === 'failed' ? (
+      {state.kind === 'failed' && !offline ? (
         <div className="note__acts">
-          <button type="button" className="btn" onClick={onRetry}>
+          <button type="button" className="btn" data-refocus="place" onClick={onRetry}>
             Orte neu laden
           </button>
         </div>
@@ -530,6 +547,8 @@ function ZoneBox({
       return plain(INVALID_PREVIEW_TEXT.delivery);
     case 'expired':
       return plain('Liefergebiet nach der Anmeldung erneut prüfen.');
+    case 'offline':
+      return plain('Liefergebiet ohne Verbindung nicht verfügbar.');
     case 'ready':
       break;
   }

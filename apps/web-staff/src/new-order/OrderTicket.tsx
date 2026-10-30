@@ -243,7 +243,7 @@ function SumNote({
         <b>{title}</b>
         <span>{detail}</span>
         {onRetry === undefined ? null : (
-          <button type="button" className="btn sum__retry" onClick={onRetry}>
+          <button type="button" className="btn sum__retry" data-refocus="ticket" onClick={onRetry}>
             Summe erneut berechnen
           </button>
         )}
@@ -263,6 +263,9 @@ export const NOTHING_SAID: SumSaid = { text: '', problem: false };
 
 const RATE_LIMITED_TEXT = 'Summe kurz gebremst — gleich erneut';
 
+// Ohne Verbindung rechnet niemand: kein Betrag, auch nicht der zuletzt berechnete.
+const PREVIEW_OFFLINE_TEXT = 'Summe ohne Verbindung nicht verfügbar. Keinen Betrag nennen.';
+
 // Nächste Ansage zum Stand der Summe, nie mit Betrag. Dasselbe Objekt heißt: nichts Neues ansagen.
 // Während neu gerechnet wird (`pending`) bleibt die letzte Ansage stehen, damit derselbe Fehler nach
 // einem Neuversuch nicht noch einmal angesagt wird. Steht die Summe nach einem Problem wieder da, kommt
@@ -273,6 +276,8 @@ export function nextSumAnnouncement(last: SumSaid, preview: OrderPreviewState): 
   switch (preview.kind) {
     case 'pending':
     case 'expired':
+    // Ohne Verbindung bleibt die Summe still: den Wechsel sagt die Hülle an, die Seite zeigt den Hinweis.
+    case 'offline':
       return last;
     case 'empty':
     case 'needs_place':
@@ -326,6 +331,12 @@ function TicketSum({
       return (
         <div className="sum">
           <span className="sum__hint">Summe wird berechnet …</span>
+        </div>
+      );
+    case 'offline':
+      return (
+        <div className="sum">
+          <span className="sum__hint">{PREVIEW_OFFLINE_TEXT}</span>
         </div>
       );
     case 'rate_limited':

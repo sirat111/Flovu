@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 // in den Fastify-Rumpf AB DER ERSTEN ROUTE. Getestet ueber fastify.inject (ohne Netz, ohne DB) am
 // bestehenden /health-Endpunkt — die Header muessen auf JEDER Antwort stehen.
 import { buildApp } from '../src/app.js';
+import { defaultDeps } from '../src/deps.js';
+
+// Ohne DB: die Mini-Abfrage der Erreichbarkeitspruefung `/api/health` wird am Adapter ersetzt.
+const reachableDatabase = { ...defaultDeps(), checkDatabase: async () => undefined };
 import { corsOriginsFromEnv } from '../src/plugins/security-headers.js';
 
 const ALLOWED = 'https://pwa-erfunden.example';
@@ -12,7 +16,7 @@ describe('apps/api security headers and CORS', () => {
   // Der POSITIVE CORS-Pfad — eine erlaubte Herkunft (Allowlist ueber `buildApp`)
   // wird exakt gespiegelt, darf Cookies senden und traegt `Vary: Origin`; ihr Preflight endet mit 204.
   it('mirrors an allowed origin with credentials and Vary: Origin', async () => {
-    const app = buildApp({ corsOrigins: new Set([ALLOWED]) });
+    const app = buildApp({ deps: reachableDatabase, corsOrigins: new Set([ALLOWED]) });
     try {
       const res = await app.inject({
         method: 'GET',
@@ -81,7 +85,7 @@ describe('apps/api security headers and CORS', () => {
   // und bewiesen nichts (testing.md). So schlaegt der Test fehl, falls mit den Headern versehentlich
   // ein CORS-Freibrief erteilt wird.
   it('sets strict security headers and never a wildcard CORS allowance (even for a foreign origin)', async () => {
-    const app = buildApp();
+    const app = buildApp({ deps: reachableDatabase });
     try {
       const res = await app.inject({
         method: 'GET',
@@ -114,7 +118,7 @@ const EXPECTED_CSP =
 
 describe('apps/api Content-Security-Policy', () => {
   it('traegt die exakte CSP auf einer Routen-Antwort (GET /api/health)', async () => {
-    const app = buildApp();
+    const app = buildApp({ deps: reachableDatabase });
     try {
       const res = await app.inject({ method: 'GET', url: '/api/health' });
       expect(res.statusCode).toBe(200);

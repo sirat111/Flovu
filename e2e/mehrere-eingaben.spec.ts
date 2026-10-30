@@ -205,6 +205,11 @@ async function threeDraftsOneLocked(page: Page, phone: string): Promise<void> {
   await dropNextCreateResponse(page);
   await clickCreate(page);
   await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  // Der Abbruch löst eine Prüfung der Verbindung aus; weiter erst, wenn die App wieder online ist.
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).not.toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
 
   await newDraftButton(page).click();
   await page.getByRole('button', { name: /^23 Pizza Funghi \(erfunden\), groß / }).click();
@@ -285,6 +290,11 @@ test.describe('Annahme · mehrere offene Eingaben', () => {
     await clickCreate(page);
     await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
     await expect(draftButton(page, /^Abholung · ungeklärt · …712$/)).toBeVisible();
+    // Der Abbruch löst eine Prüfung der Verbindung aus; weiter erst, wenn die App wieder online ist.
+    await expect(page.getByRole('button', { name: 'Erneut versuchen' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
 
     // A hängt fest; der nächste Gast wird trotzdem aufgenommen.
     await newDraftButton(page).click();

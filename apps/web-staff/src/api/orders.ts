@@ -26,6 +26,7 @@ import {
   retryAfterSecondsOf,
   timedRequest,
 } from './http';
+import type { TransportSignal } from '../connectivity/transport-signal';
 
 // API der Übersicht (ADR 0037, gleiches Muster wie auth.ts): same-origin `fetch` mit Zeitlimit,
 // jede 200-Antwort an der Grenze mit den Schemas aus @fluvo/schemas geprüft, je Status ein typisiertes
@@ -109,10 +110,19 @@ function failureFor(status: number): Failure {
 export function createOrdersApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  transport?: TransportSignal,
 ): OrdersApi & DayOrdersApi & DaySearchApi & OrderHistoryApi {
   // `handle` liest auch den Koerper innerhalb des Zeitlimits (siehe http.ts).
   function request<T>(path: string, init: RequestInit, handle: (res: Response) => T | Promise<T>) {
-    return timedRequest(fetchImpl, `${API_BASE}${path}`, init, timeoutMs, handle);
+    return timedRequest(
+      fetchImpl,
+      `${API_BASE}${path}`,
+      init,
+      timeoutMs,
+      handle,
+      undefined,
+      transport,
+    );
   }
 
   function get<T>(path: string, handle: (res: Response) => T | Promise<T>) {

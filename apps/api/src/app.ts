@@ -11,6 +11,7 @@ import { authRoutes } from './routes/auth.js';
 import { businessDayRoutes } from './routes/business-days.js';
 import { invitationRoutes } from './routes/invitations.js';
 import { deliveryRoutes } from './routes/delivery.js';
+import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
 import { sessionRoutes } from './routes/session.js';
@@ -53,6 +54,9 @@ export interface BuildAppOptions {
   readonly menuSearchThrottle?: KeyedThrottleConfig;
   // Drossel der Strassensuche, eigene Instanz. Ohne Angabe gilt der Standard unten.
   readonly streetSearchThrottle?: KeyedThrottleConfig;
+  // Drossel der oeffentlichen Erreichbarkeitspruefung je IP, eigene Instanz, ohne globalen Deckel. Ohne
+  // Angabe gilt der Standard unten.
+  readonly healthThrottle?: HealthThrottleConfig;
   // Pflege-Hinweise je Tenant und Leseweg (Karte, Orte), je einmal geloggt. Ohne Angabe 200.
   readonly maintenanceNotesPerTenant?: number;
   // Obergrenze der Bestelllisten. Ohne Angabe gilt die des Kerns.
@@ -119,6 +123,21 @@ const DEFAULT_STREET_SEARCH_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 6_000,
 };
 
+// Drossel der Erreichbarkeitspruefung ohne globalen Deckel: ein Deckel ueber alle IPs liesse eine Flut
+// fremder Abrufer die Tablets aller Restaurants aussperren. Den Speicher begrenzt die
+// Schluessel-Obergrenze, die Last auf der Datenbank die Buendelung der Route (eine Pruefung je Prozess).
+export type HealthThrottleConfig = Omit<ThrottleConfig, 'globalLimit'>;
+
+// Standard-Drossel der Erreichbarkeitspruefung: grosszuegig, je IP 120 je Minute. Ein Tablet prueft
+// offline alle 10 s und bei jedem Anlass (Fokus, Rueckkehr in den Tab), mehrere Tablets eines Restaurants
+// teilen sich oft eine IP. Die Schluessel-Obergrenze begrenzt den Speicher eines Prozesses (ADR 0035).
+// Eine gebremste Anfrage bekommt das zuletzt gemerkte Pruefergebnis statt 429 (routes/health.ts).
+const DEFAULT_HEALTH_THROTTLE: HealthThrottleConfig = {
+  limit: 120,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
 // Pflege-Hinweise der Karte je Tenant: genug fuer jede gepflegte Karte, gedeckelt gegen eine Flut.
 const DEFAULT_MAINTENANCE_NOTES_PER_TENANT = 200;
 
@@ -156,6 +175,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const menuSearchThrottle = createKeyedThrottle(
     options.menuSearchThrottle ?? DEFAULT_MENU_SEARCH_THROTTLE,
   );
+  const healthThrottle = createThrottle({
+    ...(options.healthThrottle ?? DEFAULT_HEALTH_THROTTLE),
+    globalLimit: Number.POSITIVE_INFINITY,
+  });
   const app = fastify(serverOptions(options));
 
   // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
@@ -190,7 +213,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   app.register(
     async (api) => {
-      api.get('/health', async () => ({ ok: true }));
+      api.register(healthRoutes, { deps, throttle: healthThrottle });
       api.register(authRoutes, { deps, throttle });
       api.register(sessionRoutes, { deps });
       api.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider });

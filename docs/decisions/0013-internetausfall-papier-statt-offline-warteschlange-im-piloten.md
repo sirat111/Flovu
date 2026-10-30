@@ -46,3 +46,7 @@ Sirat hat den ADR ausdrücklich angefordert, weil die zweite Entscheidung eine A
 ## Wann neu bewerten
 
 Nach dem Piloten (Warteschlange als produktiver Arbeitsweg erneut erwägen) · wenn Ausfälle beim Pilot-Restaurant häufig sind (dann lohnt der Ausbau des Offline-Arbeitswegs, damit nicht regelmäßig auf Papier gewechselt wird) · wenn die Steuerberaterin den Nachtrag der Papier-Bestellungen/-Barumsätze oder eine bestimmte TSE-Ausfallbehandlung verlangt (dann Variante A statt „kein Nachtrag").
+
+## Nachtrag 2026-10-30
+
+Woran die Tablet-App den Ausfall erkennt und wann sie auf Papier umstellt (auch bei gestörtem Server), steht in [ADR 0045](0045-verbindungs-und-stoerungserkennung-tablet-app.md). Die automatische KI-Pause aus Punkt 1 ist damit nicht gebaut.
