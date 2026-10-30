@@ -316,7 +316,12 @@ describe('TodayView: Fokus beim Neuladen ohne Zutun', () => {
     document.body.append(outside);
     try {
       renderToday(makeApi({ status: 'network' }, dayList([order('5501')])).api);
-      await screen.findByRole('heading', { level: 2, name: /Keine Verbindung/ });
+      const errorHeading = await screen.findByRole('heading', {
+        level: 2,
+        name: /Keine Verbindung/,
+      });
+      // The focus effect may run after the DOM query resolves (under load); wait for it, then leave.
+      await waitFor(() => expect(document.activeElement).toBe(errorHeading));
       outside.focus();
       expect(document.activeElement).toBe(outside);
 

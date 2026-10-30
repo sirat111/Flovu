@@ -204,6 +204,13 @@
   color: var(--color-ink-2);
 }
 
+/* Gesperrtes „Anmelden“ (zu kurzer PIN, keine Verbindung, Server gestört) im Kontrastdesign in der
+   Systemfarbe für Gesperrtes, wie „Bestellung anlegen“. */
+@media (forced-colors: active) {
+  .signin .btn[aria-disabled='true'] {
+    color: GrayText;
+  }
+}
 /* Anmelden: links Personen, rechts PIN (wie prototyp screen.css). Schmal: erst Person, dann PIN. */
 .signin {
   display: grid;
