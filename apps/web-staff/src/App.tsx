@@ -2,6 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import type { PersonForDevice, SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
+import { createHealthApi, type HealthApi } from './api/health';
+import { DEFAULT_TIMEOUT_MS } from './api/http';
+import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
+import { createTransportSignal, type TransportSignal } from './connectivity/transport-signal';
+import { useConnectivity, type ConnectivityTicker } from './connectivity/use-connectivity';
+import { NO_OUTAGE_MARKS, nextOutageMarks, type OutageMarks } from './new-order/outage-marks';
 import { newDraftId } from './new-order/order-draft';
 import {
   hasPendingSubmission,
@@ -337,6 +343,14 @@ export interface AppProps {
   // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
   // Hereingereicht, damit Tests den Takt selbst schlagen.
   readonly sessionTicker?: SessionTicker;
+  // Meldungen der Anfragen an den Verbindungszustand; die Standard-APIs melden an das Standard-Signal.
+  readonly transport?: TransportSignal;
+  // Prüfung der Erreichbarkeit, wenn eine Anfrage scheitert oder solange offline.
+  readonly healthApi?: HealthApi;
+  // Takt der Prüfungen, solange offline; hereingereicht, damit Tests ihn schlagen.
+  readonly connectivityTicker?: ConnectivityTicker;
+  // Verzögerung der Kurzansage, wenn die Hülle schon im Ausfall erscheint; ohne Angabe die der Hülle.
+  readonly outageSayDelayMs?: number;
 }
 
 export type SessionTicker = (onTick: () => void) => () => void;
@@ -349,19 +363,47 @@ const defaultSessionTicker: SessionTicker = (onTick) => {
   return () => clearInterval(timer);
 };
 
-const defaultApi = createAuthApi();
-const defaultOrdersApi = createOrdersApi();
-const defaultNewOrderApi = createNewOrderApi();
+const defaultTransport = createTransportSignal();
+const defaultApi = createAuthApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultOrdersApi = createOrdersApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultNewOrderApi = createNewOrderApi(fetch, DEFAULT_TIMEOUT_MS, Date.now, defaultTransport);
+const defaultHealthApi = createHealthApi();
 
 // Offene Eingaben gehören dem Tablet, nicht der Sitzung: sie überstehen Personenwechsel und neue
 // Anmeldung, weil die Hülle dabei aushängt, die App aber bleibt (nur im Arbeitsspeicher). Der Speicher
 // liegt über der Fehlergrenze der Bildschirme: stürzt eine Ansicht ab, bleiben Entwürfe und die Warnung
-// beim Verlassen der Seite erhalten.
+// beim Verlassen der Seite erhalten. Ebenso der Verbindungszustand (ADR 0013), die Marken der Eingaben,
+// die während einer Störung offen waren, und „Verbindung wieder da“ bis „Alles nachgetragen“: sie
+// überstehen den Wechsel der Ansicht, Personenwechsel und neue Anmeldung.
 export function App(props: AppProps) {
   const drafts = useDraftsStore(newDraftId);
+  const connection = useConnectivity({
+    health: props.healthApi ?? defaultHealthApi,
+    transport: props.transport ?? defaultTransport,
+    ticker: props.connectivityTicker,
+  });
+  const [outageMarks, setOutageMarks] = useState(NO_OUTAGE_MARKS);
+  const nextMarks = nextOutageMarks(outageMarks, drafts.state.drafts, connection);
+  if (nextMarks !== outageMarks) setOutageMarks(nextMarks);
+  // Wieder online nach einer Störung (abgeleitet beim Zeichnen); ein neuer Ausfall nimmt es zurück.
+  const [seenConnection, setSeenConnection] = useState(connection);
+  const [reconnected, setReconnected] = useState(false);
+  if (seenConnection !== connection) {
+    setSeenConnection(connection);
+    if (isOffline(connection)) setReconnected(false);
+    else if (connection === 'online' && isOffline(seenConnection)) setReconnected(true);
+  }
+  const recovered = useCallback(() => setReconnected(false), []);
   return (
     <ErrorBoundary canReturn>
-      <AppScreens {...props} drafts={drafts} />
+      <AppScreens
+        {...props}
+        drafts={drafts}
+        connection={connection}
+        outageMarks={nextMarks}
+        reconnected={reconnected}
+        onRecovered={recovered}
+      />
     </ErrorBoundary>
   );
 }
@@ -375,7 +417,18 @@ function AppScreens({
   newOrderApi = defaultNewOrderApi,
   sessionTicker = defaultSessionTicker,
   drafts,
-}: AppProps & { readonly drafts: DraftsStore }) {
+  connection,
+  outageMarks,
+  reconnected,
+  onRecovered,
+  outageSayDelayMs,
+}: AppProps & {
+  readonly drafts: DraftsStore;
+  readonly connection: ConnectionStatus;
+  readonly outageMarks: OutageMarks;
+  readonly reconnected: boolean;
+  readonly onRecovered: () => void;
+}) {
   const [state, dispatch] = useReducer(reducer, { screen: 'loading' });
   // Muss das Tablet neu eingerichtet werden, gehören die Eingaben zu keinem Gerät mehr: verwerfen. Ein
   // Personenwechsel oder eine neue Anmeldung lässt sie stehen.
@@ -944,6 +997,11 @@ function AppScreens({
         orderHistoryApi={orderHistoryApi}
         newOrderApi={newOrderApi}
         drafts={drafts}
+        connection={connection}
+        outageMarks={outageMarks}
+        reconnected={reconnected}
+        onRecovered={onRecovered}
+        {...(outageSayDelayMs === undefined ? {} : { outageSayDelayMs })}
         onSessionExpired={sessionExpired}
         headingRef={shellHeadingRef}
       />

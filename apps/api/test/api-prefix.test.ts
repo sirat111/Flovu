@@ -7,10 +7,14 @@ import { describe, expect, it } from 'vitest';
 //
 // Ueber fastify.inject, ohne Netz, ohne DB. Rot heute, weil die Routen noch OHNE `/api` registriert sind.
 import { buildApp } from '../src/app.js';
+import { defaultDeps } from '../src/deps.js';
+
+// Ohne DB: die Mini-Abfrage der Erreichbarkeitspruefung `/api/health` wird am Adapter ersetzt.
+const reachableDatabase = { ...defaultDeps(), checkDatabase: async () => undefined };
 
 describe('apps/api route prefix /api', () => {
   it('GET /api/health -> 200 { ok: true }', async () => {
-    const app = buildApp();
+    const app = buildApp({ deps: reachableDatabase });
     try {
       const res = await app.inject({ method: 'GET', url: '/api/health' });
       expect(res.statusCode).toBe(200);

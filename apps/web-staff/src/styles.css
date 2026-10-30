@@ -43,6 +43,18 @@
   font-weight: var(--weight-semibold);
   overflow-wrap: anywhere;
 }
+/* „Offline“ im Kopf (ADR 0013): Symbol und Wort, nie nur Farbe. */
+.top__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
 .top__right {
   margin-left: auto;
   display: flex;
@@ -116,6 +128,15 @@
 }
 .overview .notes {
   padding: 0;
+}
+/* Offline-Anleitung im Hinweis (Prototyp annahme-uebersicht): nummerierte Schritte. */
+.offline__steps {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  list-style: decimal;
+  font-size: var(--text-sm);
 }
 .overview__content {
   display: grid;
@@ -710,6 +731,10 @@ html {
   .nav .btn[aria-current='page'] {
     border-bottom: 3px solid currentcolor;
   }
+  /* „Offline“/„Störung“ im Kopf: ohne Hintergrundfarbe hält der Rand die Marke als eigenes Feld. */
+  .top__status {
+    border: 1px solid currentcolor;
+  }
   /* Der Feldrand ist eine Farbe des Bausteins; im Kontrastdesign trägt ihn die Systemfarbe. */
   .day__search .search__input,
   .new-order .search__input {
@@ -724,6 +749,22 @@ html {
   }
   .history__actor {
     grid-column: 2;
+  }
+}
+
+/* Hinweise über der Eingabe (keine Verbindung, nach einer Störung) bündig mit der Eingabe: seitliche
+   Ränder wie .new-order .order je Breite (unten). */
+.new-order .notes {
+  padding: 0 var(--space-6) var(--space-4);
+}
+@media (max-width: 1100px) {
+  .new-order .notes {
+    padding: 0 var(--space-5) var(--space-4);
+  }
+}
+@media (max-width: 760px) {
+  .new-order .notes {
+    padding: 0 var(--space-3) var(--space-3);
   }
 }
 

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { defaultDeps } from '../src/deps.js';
+
+// Ohne DB: die Mini-Abfrage der Erreichbarkeitspruefung `/api/health` wird am Adapter ersetzt.
+const reachableDatabase = { ...defaultDeps(), checkDatabase: async () => undefined };
 
 // Herkunftsprüfung für zustandsändernde POSTs (ADR 0037 D4), Tiefenstaffelung über SameSite=Strict.
 // 403 NUR bei positivem Fremdherkunfts-Signal: `Origin` ≠ eigene Herkunft (Host-Abgleich oder
@@ -91,7 +95,7 @@ describe('apps/api origin check on state-changing POSTs', () => {
   });
 
   it('does not apply to GET (a foreign Origin on a GET is unaffected)', async () => {
-    const app = buildApp();
+    const app = buildApp({ deps: reachableDatabase });
     try {
       const res = await app.inject({
         method: 'GET',

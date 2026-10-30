@@ -105,6 +105,13 @@ export function ListIcon() {
   return <LineIcon d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />;
 }
 
+// Durchgestrichenes Funksignal: keine Verbindung.
+export function OfflineIcon() {
+  return (
+    <LineIcon d="M2 8.5a15 15 0 0 1 5-3M22 8.5A15 15 0 0 0 12 5M5 12a10 10 0 0 1 4-2.5M19 12a10 10 0 0 0-3-2M8.5 15.5a5 5 0 0 1 7 0M12 19h.01M3 3l18 18" />
+  );
+}
+
 export function PlusIcon() {
   return <LineIcon d="M12 5v14M5 12h14" />;
 }

@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import type { Cents } from '@fluvo/schemas';
 import type { CreateOrderOutcome, NewOrderApi } from '../api/new-order';
+import type { ConnectionStatus } from '../connectivity/connectivity';
 import {
   applySendOutcome,
   submitDraft,
@@ -23,13 +24,18 @@ interface CreateOrderHandlers {
   readonly onBeginSend: (id: string, expected: OrderDraft, sending: OrderDraft) => boolean;
   readonly onDraftUpdate: (id: string, change: (draft: OrderDraft) => OrderDraft) => void;
   readonly onSessionExpired: () => void;
+  // Nur online geht eine Anlage hinaus; sonst bleibt der Entwurf änderbar (ADR 0013: auf Papier).
+  readonly connection: ConnectionStatus;
 }
 
 export function useCreateOrder(
   api: NewOrderApi,
   draft: OrderDraft,
   handlers: CreateOrderHandlers,
-): (submittedTotal: Cents | null, options?: SubmitOptions) => SubmitFailure | 'stale' | null {
+): (
+  submittedTotal: Cents | null,
+  options?: SubmitOptions,
+) => SubmitFailure | 'stale' | 'offline' | null {
   const draftRef = useRef(draft);
   const handlersRef = useRef(handlers);
   const apiRef = useRef(api);
@@ -39,7 +45,13 @@ export function useCreateOrder(
     apiRef.current = api;
   });
   return useCallback(
-    (submittedTotal: Cents | null, options: SubmitOptions = {}): SubmitFailure | 'stale' | null => {
+    (
+      submittedTotal: Cents | null,
+      options: SubmitOptions = {},
+    ): SubmitFailure | 'stale' | 'offline' | null => {
+      // Ohne gesicherte Verbindung (offline oder in der Prüfung) geht nichts hinaus und nichts wird
+      // gesperrt — gleich, wer sendet.
+      if (handlersRef.current.connection !== 'online') return 'offline';
       const expected = draftRef.current;
       const submitted = submitDraft(expected, submittedTotal, options);
       if (!submitted.ok) return submitted.reason;

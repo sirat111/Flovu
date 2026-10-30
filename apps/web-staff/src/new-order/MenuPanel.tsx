@@ -49,9 +49,13 @@ function missingItemCount(menu: OrderingMenu): number {
   ).size;
 }
 
-export function menuAnnouncement(state: MenuState): string {
+// Offline nicht geladen: neu laden hilft nicht, nach der Rückkehr lädt die Seite selbst neu.
+export const MENU_OFFLINE_TEXT = 'Karte ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
+
+export function menuAnnouncement(state: MenuState, offline = false): string {
   if (state.kind === 'loading') return 'Karte wird geladen…';
   if (state.kind === 'failed') {
+    if (offline) return MENU_OFFLINE_TEXT;
     return `${failureTitle(state.failure)}. Die Karte ließ sich nicht laden.`;
   }
   return '';
@@ -63,6 +67,7 @@ export function itemLabel(item: Pick<OrderingMenuItem, 'item_number' | 'name'>):
 
 export function MenuPanel({
   state,
+  offline = false,
   chosenCategoryId,
   blockedItemId,
   onChooseCategory,
@@ -70,6 +75,8 @@ export function MenuPanel({
   onRetry,
 }: {
   readonly state: MenuState;
+  // Keine Verbindung: statt „Erneut versuchen“ der Satz zum Papier.
+  readonly offline?: boolean;
   readonly chosenCategoryId: string | null;
   readonly blockedItemId: string | null;
   readonly onChooseCategory: (id: string) => void;
@@ -80,13 +87,16 @@ export function MenuPanel({
     return <p className="menu__state">Karte wird geladen…</p>;
   }
   if (state.kind === 'expired') return null;
+  if (state.kind === 'failed' && offline) {
+    return <p className="menu__state">{MENU_OFFLINE_TEXT}</p>;
+  }
   if (state.kind === 'failed') {
     return (
       <div className="menu__state">
         <p>
           <b>{failureTitle(state.failure)}.</b> Die Karte ließ sich nicht laden.
         </p>
-        <button type="button" className="btn btn--primary" onClick={onRetry}>
+        <button type="button" className="btn btn--primary" data-refocus="menu" onClick={onRetry}>
           Erneut versuchen
         </button>
       </div>

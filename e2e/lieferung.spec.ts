@@ -391,6 +391,8 @@ test.describe('Annahme · Lieferung von Hand', () => {
     await expect(retry).toBeVisible();
     // Eine gesperrte Eingabe zeigt die Straße als schreibgeschütztes Textfeld, ohne Vorschläge.
     await expect(page.getByRole('textbox', { name: 'Straße', exact: true })).not.toBeEditable();
+    // Der Abbruch löst eine Prüfung der Verbindung aus; erst danach ist „Erneut versuchen“ frei.
+    await expect(retry).not.toHaveAttribute('aria-disabled', 'true');
     await retry.click();
 
     const orderNumber = await orderNumberOnConfirmation(page);

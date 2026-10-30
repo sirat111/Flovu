@@ -373,6 +373,14 @@ export {
   type ErrorCodeResponse,
 } from './http/invalid-input.js';
 
+// HTTP-Grenze: Antwort der Erreichbarkeitsprüfung `GET /api/health`
+export {
+  HealthOkSchema,
+  HealthUnavailableSchema,
+  HealthResponseSchema,
+  type HealthResponse,
+} from './http/health.js';
+
 // HTTP-Grenze: Lesesicht der Oberfläche auf die Antwort 201 beim Anlegen
 export { CreateOrderReceiptSchema, type CreateOrderReceipt } from './http/create-order-receipt.js';
 

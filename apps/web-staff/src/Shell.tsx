@@ -16,7 +16,9 @@ import type {
   OrdersApi,
   TodaySheetApi,
 } from './api/orders';
-import { Brand, NoteIcon, PlusIcon } from './icons';
+import { ConnectionNotes } from './connectivity/ConnectionNotes';
+import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
+import { Brand, NoteIcon, OfflineIcon, PlusIcon } from './icons';
 import { NavBar } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
 import { urlWithOrderAt } from './orders/order-url';
@@ -32,6 +34,8 @@ import {
   type DraftsState,
   type OrderDraft,
 } from './new-order/order-draft';
+import { CREATED_DURING_OUTAGE_TEXT } from './new-order/OrderConfirmation';
+import { hasVisibleOutageHint, NO_OUTAGE_MARKS, type OutageMarks } from './new-order/outage-marks';
 import type { DraftsStore } from './new-order/use-drafts-store';
 import { TodayView } from './today/TodayView';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
@@ -58,6 +62,31 @@ import { pathForView, viewFromPath, type ShellView } from './view-url';
 // demselben Zeichnen werden eine.
 
 const FULL_TEXT = `${MAX_DRAFTS} Eingaben offen — erst eine abschließen oder auf Papier aufnehmen.`;
+
+// Wechsel der Verbindung, einmal angesagt in der immer eingehängten Region der Hülle — in jeder Ansicht,
+// nie zusätzlich auf einer Seite. Nach der Rückkehr in der Übersicht der Satz zum Nachtragen, mit einem
+// sichtbaren Hinweis an einer Eingabe aus der Störung um die offene Eingabe ergänzt (ein Satz); auf den
+// anderen Seiten mit einem solchen Hinweis die Kurzform zum Papier. Erscheint die Hülle schon im Ausfall
+// (Start ohne Netz, Personenwechsel, neue Anmeldung), sagt sie die Kurzansage einmal leicht verzögert: eine
+// Meldung, die schon beim Laden dasteht, liest ein Vorleser sonst nicht vor.
+const OFFLINE_SAID = 'Keine Verbindung — auf Papier aufnehmen.';
+const DEGRADED_SAID = 'Server gestört — auf Papier aufnehmen.';
+const BACK_SAID = 'Verbindung wieder da.';
+const BACK_OVERVIEW_SAID = 'Verbindung wieder da — Abgeholtes und Geliefertes nachtragen.';
+const BACK_MARKED_SAID = 'Verbindung wieder da — erst prüfen, ob schon auf Papier.';
+const BACK_OVERVIEW_MARKED_SAID =
+  'Verbindung wieder da — Abgeholtes und Geliefertes nachtragen, offene Eingabe prüfen.';
+const RECOVERED_SAID = 'Nachtragen beendet.';
+export const MOUNT_OUTAGE_SAY_DELAY_MS = 600;
+
+function backSaid(marked: boolean, view: ShellView): string {
+  if (view === 'orders') return marked ? BACK_OVERVIEW_MARKED_SAID : BACK_OVERVIEW_SAID;
+  return marked ? BACK_MARKED_SAID : BACK_SAID;
+}
+
+function outageSaid(connection: 'offline' | 'degraded'): string {
+  return connection === 'degraded' ? DEGRADED_SAID : OFFLINE_SAID;
+}
 const NEW_DRAFT_TEXT = 'Neue Bestellung, Lieferung. Bestellart oben umstellbar.';
 
 function dayDiscardText(n: number): string {
@@ -114,11 +143,14 @@ function unclearNote(draft: OrderDraft): string {
 
 // Satz zum Ausgang einer Anlage in einer nicht angezeigten Eingabe; `null`, wenn es nichts zu sagen gibt.
 // Nur Bestellart, Stand und die letzten Ziffern der Rufnummer (wie im Kopf), nie mehr.
-function outcomeText(draft: OrderDraft): string | null {
+// Während einer Störung abgeschickt und angelegt: dazu der Satz der Bestätigung zum Papierzettel.
+function outcomeText(draft: OrderDraft, sentDuringOutage: boolean): string | null {
   const { submission } = draft;
   switch (submission.kind) {
-    case 'created':
-      return `Bestellung ${submission.order.orderNumber} angelegt (${draftName(draft)}).`;
+    case 'created': {
+      const created = `Bestellung ${submission.order.orderNumber} angelegt (${draftName(draft)}).`;
+      return sentDuringOutage ? `${created} ${CREATED_DURING_OUTAGE_TEXT}` : created;
+    }
     case 'locked':
       return isUnclear(draft)
         ? unclearNote(draft)
@@ -211,6 +243,18 @@ export interface ShellProps {
   // Offene Eingaben des Tablets; die App hält sie, damit sie Personenwechsel und neue Anmeldung
   // überstehen.
   readonly drafts: DraftsStore;
+  // Verbindungszustand der App; offline steht „Offline“ im Kopf, bei gestörtem Server „Störung“. Ohne
+  // Angabe online.
+  readonly connection?: ConnectionStatus;
+  // Eingaben, die während einer Störung offen waren.
+  readonly outageMarks?: OutageMarks;
+  // Nach einer Störung wieder online, noch nicht „Alles nachgetragen“; die App hält es, damit es
+  // Personenwechsel und neue Anmeldung übersteht.
+  readonly reconnected?: boolean;
+  readonly onRecovered?: () => void;
+  // Verzögerung der Kurzansage, wenn die Hülle schon im Ausfall erscheint; hereingereicht, damit Tests
+  // ohne echte Wartezeit auskommen. Ohne Angabe `MOUNT_OUTAGE_SAY_DELAY_MS`.
+  readonly outageSayDelayMs?: number;
   readonly onSwitchPerson: () => void;
   readonly onSessionExpired: () => void;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
@@ -224,10 +268,22 @@ export function Shell({
   orderHistoryApi,
   newOrderApi,
   drafts,
+  connection = 'online',
+  outageMarks = NO_OUTAGE_MARKS,
+  reconnected = false,
+  onRecovered,
+  outageSayDelayMs = MOUNT_OUTAGE_SAY_DELAY_MS,
   onSwitchPerson,
   onSessionExpired,
   headingRef,
 }: ShellProps) {
+  // Kleiner Status im Kopf, in jeder Ansicht; den Grund nennen die Seiten selbst.
+  const offlineStatus = isOffline(connection) ? (
+    <span className="top__status">
+      <OfflineIcon />
+      {connection === 'degraded' ? 'Störung' : 'Offline'}
+    </span>
+  ) : null;
   // Sichtbar ist der aktive Entwurf; daneben stehen die anderen offenen Eingaben im Kopf.
   const {
     active: draft,
@@ -282,6 +338,30 @@ export function Shell({
     (text: string) => setSpoken((last) => ({ text, key: (last?.key ?? 0) + 1 })),
     [],
   );
+  // Wechsel der Verbindung (abgeleitet beim Zeichnen): ansagen. Ein schon beim Einhängen geltender
+  // Ausfall wird einmal verzögert angesagt (Effekt unten), es sei denn, ein Wechsel kommt ihm zuvor.
+  const [seenConnection, setSeenConnection] = useState(connection);
+  if (seenConnection !== connection) {
+    setSeenConnection(connection);
+    if (connection === 'offline' || connection === 'degraded') {
+      speak(outageSaid(connection));
+    } else if (connection === 'online' && isOffline(seenConnection)) {
+      speak(backSaid(hasVisibleOutageHint(outageMarks, drafts.state.drafts), view));
+    }
+  }
+  const mountConnectionRef = useRef(connection);
+  const mountSayDelayRef = useRef(outageSayDelayMs);
+  const mountSayTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    const atMount = mountConnectionRef.current;
+    if (atMount !== 'offline' && atMount !== 'degraded') return;
+    const timer = setTimeout(() => speak(outageSaid(atMount)), mountSayDelayRef.current);
+    mountSayTimerRef.current = timer;
+    return () => clearTimeout(timer);
+  }, [speak]);
+  useEffect(() => {
+    if (connection !== mountConnectionRef.current) clearTimeout(mountSayTimerRef.current);
+  }, [connection]);
   const pending = pendingOf(drafts.state.drafts);
   // Abgeleitete Meldungen (während des Zeichnens, nur bei neuem Stand): beim Tageswechsel verworfene
   // Eingaben und der Ausgang einer Anlage in einer Eingabe, die gerade nicht zu sehen ist (andere Ansicht
@@ -299,7 +379,7 @@ export function Shell({
       if (before?.submission.kind !== 'sending' || candidate.submission.kind === 'sending')
         continue;
       if (view === 'new' && candidate.id === drafts.state.activeId) continue;
-      const text = outcomeText(candidate);
+      const text = outcomeText(candidate, outageMarks.has(candidate.id));
       if (text === null) continue;
       texts.push(text);
       watched.push(watching(candidate));
@@ -318,6 +398,19 @@ export function Shell({
   // Die Referenz der App, sonst eine eigene: beide Ansichten hängen sie an ihre Hauptüberschrift.
   const ownHeadingRef = useRef<HTMLHeadingElement>(null);
   const activeHeadingRef = headingRef ?? ownHeadingRef;
+  // Sichtbares Fokusziel der Übersicht, wenn „Alles nachgetragen“ verschwindet (Prototyp): die erste
+  // Aktion an einer Bestellung, sonst der Fußlink, sonst die erste Spaltenüberschrift; zuletzt die
+  // Hauptüberschrift.
+  const overviewRef = useRef<HTMLElement>(null);
+  const focusOverviewTarget = useCallback(() => {
+    const main = overviewRef.current;
+    const target =
+      main?.querySelector<HTMLElement>('.now button, .row__open') ??
+      main?.querySelector<HTMLElement>('.foot a') ??
+      main?.querySelector<HTMLElement>('.lane h2') ??
+      activeHeadingRef.current;
+    target?.focus();
+  }, [activeHeadingRef]);
 
   // Verlässt die Übersicht die Hülle, meldet sie das Schließen eines offenen Blatts nicht mehr (etwa
   // bei der Vor-Taste mit offenem Blatt); deshalb setzt der Wechsel „verdeckt“ selbst zurück.
@@ -580,6 +673,7 @@ export function Shell({
             onSelect={switchTo}
             onNew={openNewDraft}
           />
+          {offlineStatus}
         </header>
       ) : (
         <header className="top" inert={covered}>
@@ -589,6 +683,7 @@ export function Shell({
             {formatClock(session.server_time, session.timezone)}
           </p>
           <div className="top__right">
+            {offlineStatus}
             {filled.length > 0 ? (
               <button type="button" className="btn btn--attention" onClick={resume}>
                 <NoteIcon />
@@ -661,6 +756,8 @@ export function Shell({
             onCoverChange={setCovered}
             focusNotice={focusNotice}
             onNoticeFocused={noticeFocused}
+            connection={connection}
+            openDuringOutage={outageMarks.has(draft.id)}
             headingRef={activeHeadingRef}
             searchFieldRef={searchFieldRef}
           />
@@ -679,10 +776,22 @@ export function Shell({
           />
         </main>
       ) : (
-        <main className="overview">
+        <main ref={overviewRef} className="overview">
           <h1 ref={activeHeadingRef} tabIndex={-1} className="visually-hidden">
             Offene Bestellungen
           </h1>
+          <ConnectionNotes
+            connection={connection}
+            reconnected={reconnected}
+            inert={covered}
+            onRecovered={() => {
+              onRecovered?.();
+              speak(RECOVERED_SAID);
+              // Der Knopf verschwindet: Fokus auf ein sichtbares Ziel, das bleibt.
+              focusOverviewTarget();
+            }}
+            onFocusLost={focusOverviewTarget}
+          />
           <OrdersView
             api={ordersApi}
             timezone={session.timezone}

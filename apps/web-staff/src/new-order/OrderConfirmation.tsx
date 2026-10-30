@@ -12,12 +12,18 @@ import type { CreatedOrder } from './order-draft';
 // das Lesen scheitert, steht kein Betrag da; bei einem Fehler gibt es „Erneut laden“. Findet der Server
 // die eben angelegte Bestellung nicht, ist das ein Widerspruch und steht deutlich da. Eine Status-Region
 // steht ab dem ersten Zeichnen im Baum und sagt jeden Wechsel an — nie mit Betrag. Ohne Drucker sagt
-// sie das. „Nächste Bestellung“ und „Zur Übersicht“ schließen die Eingabe. Fokus beim Erscheinen auf der
+// sie das. Wurde die Eingabe während einer Störung abgeschickt (ADR 0013), steht da, dass ein schon
+// geschriebener Papierzettel nicht zusätzlich weitergegeben wird; der Satz hängt per aria-describedby an
+// der Überschrift, die den Fokus bekommt. „Nächste Bestellung“ und „Zur
+// Übersicht“ schließen die Eingabe. Fokus beim Erscheinen auf der
 // Überschrift, wenn die Bestellung eben hier angelegt wurde (`focusHeading`); beim Umschalten auf eine
 // angelegte Eingabe bleibt er am Umschalter.
 
 const PRINT_NOT_SET_UP_TEXT =
   'Bon-Druck ist noch nicht eingerichtet — Bestellung steht in der Übersicht.';
+
+export const CREATED_DURING_OUTAGE_TEXT =
+  'Während der Störung angelegt — Papierzettel nicht zusätzlich weitergeben.';
 
 type TotalState =
   | { readonly kind: 'loading' }
@@ -43,6 +49,7 @@ export function OrderConfirmation({
   order,
   previewTotalCents,
   focusHeading,
+  createdDuringOutage = false,
   onSessionExpired,
   onNewOrder,
   onShowOverview,
@@ -52,11 +59,14 @@ export function OrderConfirmation({
   readonly focusHeading: boolean;
   // Summe der Vorschau beim Absenden; `null`, wenn keine angenommene dastand.
   readonly previewTotalCents: Cents | null;
+  // Während einer Störung abgeschickt (die App merkt es sich je Eingabe).
+  readonly createdDuringOutage?: boolean;
   readonly onSessionExpired: () => void;
   readonly onNewOrder: () => void;
   readonly onShowOverview: () => void;
 }) {
   const titleId = useId();
+  const outageId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [total, setTotal] = useState<TotalState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -105,10 +115,23 @@ export function OrderConfirmation({
 
   return (
     <section className="done" aria-labelledby={titleId}>
-      <h2 id={titleId} ref={headingRef} tabIndex={-1}>
+      <h2
+        id={titleId}
+        ref={headingRef}
+        tabIndex={-1}
+        aria-describedby={createdDuringOutage ? outageId : undefined}
+      >
         Bestellung {order.orderNumber} angelegt
       </h2>
       <p>{PRINT_NOT_SET_UP_TEXT}</p>
+      {createdDuringOutage ? (
+        <div className="note note--warning">
+          <NoteIcon />
+          <div>
+            <span id={outageId}>{CREATED_DURING_OUTAGE_TEXT}</span>
+          </div>
+        </div>
+      ) : null}
       {total.kind === 'ready' ? (
         <p>
           Summe <b>{formatCents(total.totalCents)}</b>

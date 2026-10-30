@@ -19,7 +19,9 @@ import { previewRoundOf, quoteDraftOf, type OrderDraft } from './order-draft';
 // stehenden Zettel neu, ohne zweite Tipp-Pause. Eine gültige Antwort zum aktuellen Zettel bleibt
 // stehen, auch wenn danach eine überholte Anfrage gebremst wird. Nach einem Fehler fragt `retry`
 // sofort neu. Beträge zeigt die Seite nur aus `ready` — ohne aktuelle Antwort steht kein
-// Euro-Betrag als Summe da (Regel 5).
+// Euro-Betrag als Summe da (Regel 5). Offline (`offline`) geht keine Anfrage hinaus und es steht kein
+// Betrag da, auch nicht der zuletzt berechnete (ADR 0013); nach der Rückkehr fragt die Seite genau einmal
+// für den stehenden Zettel, wenn dazu noch keine gültige Antwort da ist.
 
 export type OrderPreviewState =
   // Nichts auf dem Zettel: nichts zu rechnen.
@@ -34,7 +36,9 @@ export type OrderPreviewState =
   | { readonly kind: 'invalid' }
   | { readonly kind: 'rate_limited' }
   // Sitzung abgelaufen: die Anmeldung übernimmt.
-  | { readonly kind: 'expired' };
+  | { readonly kind: 'expired' }
+  // Keine Verbindung: keine Anfrage, kein Betrag.
+  | { readonly kind: 'offline' };
 
 type Answer = Extract<
   OrderPreviewState,
@@ -111,6 +115,8 @@ export interface OrderPreview {
 
 const DEFAULT_PREVIEW_DELAY_MS = 400;
 
+const OFFLINE: OrderPreviewState = { kind: 'offline' };
+
 export function useOrderPreview(
   api: NewOrderApi,
   draft: OrderDraft,
@@ -118,6 +124,7 @@ export function useOrderPreview(
   delayMs: number = DEFAULT_PREVIEW_DELAY_MS,
   memo?: PreviewMemo,
   onRequest?: (body: OrderQuoteDraft) => void,
+  offline = false,
 ): OrderPreview {
   const version = useQuoteVersion(draft);
   const onRequestRef = useRef(onRequest);
@@ -180,14 +187,23 @@ export function useOrderPreview(
     }, seconds * 1000);
   }, []);
 
+  // Offline gewesen: eine gescheiterte Antwort zum stehenden Zettel gilt nach der Rückkehr nicht mehr.
+  const resumeRef = useRef(false);
   useEffect(() => {
+    if (offline) {
+      resumeRef.current = true;
+      return;
+    }
+    const resuming = resumeRef.current;
+    resumeRef.current = false;
     // „Sofort“ gilt nur für genau diesen Lauf; danach wieder mit Tipp-Pause, auch wenn dieser Lauf
     // nichts fragt (leerer Zettel, Lieferung).
     const now = sendNowRef.current;
     sendNowRef.current = false;
     const { body } = version;
     if (body === null || limitedRef.current) return;
-    if (answeredRef.current?.version === version) return;
+    const known = answeredRef.current;
+    if (known?.version === version && !(resuming && known.answer.kind === 'failed')) return;
     // Jeder Lauf gilt nur für seinen Entwurf; der Abbau (Änderung, Seite weg) verwirft ihn.
     let current = true;
     const send = () => {
@@ -234,7 +250,7 @@ export function useOrderPreview(
       current = false;
       clearTimeout(timer);
     };
-  }, [api, version, delayMs, runTick, startLimit, keepAnswer]);
+  }, [api, version, delayMs, runTick, startLimit, keepAnswer, offline]);
 
   // Die stehende Antwort und der gemerkte Eintrag gelten nicht mehr — auch während der Bremse, dann
   // steht der Hinweis auf die Bremse da und gefragt wird nach ihrem Ablauf.
@@ -247,7 +263,11 @@ export function useOrderPreview(
     setRunTick((tick) => tick + 1);
   }, [keepAnswer]);
 
-  return { state: stateOf(draft, version, answered, limited), versionKey: version.key, retry };
+  return {
+    state: offline ? OFFLINE : stateOf(draft, version, answered, limited),
+    versionKey: version.key,
+    retry,
+  };
 }
 
 // Fassung des Zettels: bleibt dasselbe Objekt, solange Bestellart, Positionen, (bei Lieferung)

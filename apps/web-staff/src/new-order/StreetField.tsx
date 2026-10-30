@@ -28,6 +28,9 @@ export const STREET_SUGGESTIONS_LABEL = 'Straßenvorschläge';
 
 const OPENS_IN_BROWSER = 'öffnet im Browser';
 
+const STREETS_OFFLINE_TEXT =
+  'Straßenvorschläge ohne Verbindung nicht verfügbar — frei weitertippen.';
+
 // Gleiche Referenz für „keine Vorschläge“, damit der gemerkte Stand nicht bei jedem Rendern wechselt.
 const NO_SUGGESTIONS: readonly StreetSuggestion[] = [];
 
@@ -177,6 +180,7 @@ export function StreetField({
   inputRef,
   onChange,
   onPick,
+  offline = false,
 }: {
   readonly api: NewOrderApi;
   readonly onSessionExpired: () => void;
@@ -187,6 +191,8 @@ export function StreetField({
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly onChange: (value: string) => void;
   readonly onPick: (suggestion: StreetSuggestion) => StreetPlaceOutcome | null;
+  // Keine Verbindung: nicht fragen, frei tippen; der Satz am Feld sagt warum.
+  readonly offline?: boolean;
 }) {
   const id = useId();
   const errorId = useId();
@@ -204,7 +210,13 @@ export function StreetField({
   const [said, setSaid] = useState<Said | null>(null);
   // Wächst bei Pfeil nach unten auf die geschlossene Liste: ein echter Neuversuch für den stehenden Wert.
   const [attempt, setAttempt] = useState(0);
-  const search = useStreetSearch(api, query, onSessionExpired, STREET_SEARCH_DELAY_MS, attempt);
+  const search = useStreetSearch(
+    api,
+    offline ? '' : query,
+    onSessionExpired,
+    STREET_SEARCH_DELAY_MS,
+    attempt,
+  );
 
   // Während der Tipp-Pause und der Anfrage bleiben die letzten Vorschläge stehen, ebenso vom Ansetzen
   // eines Tipps im Kasten bis zu seinem Klick. Ersetzt eine neue Antwort die Liste, ist keine Zeile mehr aktiv — Enter
@@ -229,12 +241,29 @@ export function StreetField({
 
   const announce = (text: string) => setSaid((previous) => ({ text, id: (previous?.id ?? 0) + 1 }));
 
+  // Den Wechsel der Verbindung sagt die Hülle an. Kommt nach der Rückkehr für denselben Anfang dieselbe
+  // Liste (oder derselbe leere Ausgang) wieder, ist das nichts Neues: bis zur ersten Antwort danach bleibt
+  // das Feld still (`resumedFor` hält den Anfang). Ein neu getippter Anfang wird wie gewohnt angesagt.
+  const [seenOffline, setSeenOffline] = useState(offline);
+  const [storedResumedFor, setResumedFor] = useState<string | null>(null);
+  // Schon in diesem Zeichnen gültig: die gemerkte Antwort kann im selben Zeichnen wieder dastehen.
+  let resumedFor = storedResumedFor;
+  if (seenOffline !== offline) {
+    setSeenOffline(offline);
+    resumedFor = !offline && searching ? query : null;
+    setResumedFor(resumedFor);
+  }
+  const resumed = resumedFor !== null && resumedFor === query;
+  if (resumedFor !== null && (!resumed || (search.kind !== 'idle' && search.kind !== 'loading'))) {
+    setResumedFor(null);
+  }
+
   // Die Anzahl wird angesagt, sobald die Liste aufgeht oder sich die Zahl ändert — nicht bei jeder
   // Antwort mit gleicher Zahl.
   const [countSaid, setCountSaid] = useState(0);
   if (shown.length !== countSaid) {
     setCountSaid(shown.length);
-    if (shown.length > 0) announce(countAnnouncement(shown.length));
+    if (shown.length > 0 && !resumed) announce(countAnnouncement(shown.length));
   }
 
   // Leer, gebremst oder Fehler wird einmal je Wechsel des Ausgangs angesagt, nie beim Nachladen.
@@ -242,7 +271,7 @@ export function StreetField({
   const [outcomeSaid, setOutcomeSaid] = useState<QuietOutcome | null>(null);
   if (outcome !== undefined && outcome !== outcomeSaid) {
     setOutcomeSaid(outcome);
-    if (outcome !== null) announce(QUIET_ANNOUNCEMENT[outcome]);
+    if (outcome !== null && !resumed) announce(QUIET_ANNOUNCEMENT[outcome]);
   }
 
   // Der sichtbare Satz springt beim Nachladen nicht; er geht erst mit Vorschlägen oder mit dem Ende
@@ -250,7 +279,7 @@ export function StreetField({
   const liveNote = search.kind === 'loading' ? undefined : streetSearchNote(search);
   const [keptNote, setKeptNote] = useState<string | null>(null);
   if (liveNote !== undefined && liveNote !== keptNote) setKeptNote(liveNote);
-  const note = liveNote === undefined ? keptNote : liveNote;
+  const note = offline ? STREETS_OFFLINE_TEXT : liveNote === undefined ? keptNote : liveNote;
 
   const close = () => {
     setQuery('');
