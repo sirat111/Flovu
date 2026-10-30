@@ -1,6 +1,6 @@
 # 0045 · Verbindungs- und Störungserkennung der Tablet-App: wann die Annahme auf Papier umstellt (AP-070 Teil E-b1)
 
-- **Status:** angenommen für die fachlichen Punkte 1–4 (Sirat, 2026-10-29); die technischen Punkte 5–8 sind **vorgeschlagen** (Jarvis, 2026-10-29) — Sirats Bestätigung steht aus
+- **Status:** angenommen — fachliche Punkte 1–4 (Sirat, 2026-10-29); technische Punkte 5–8 vorgeschlagen von Jarvis (2026-10-29), bestätigt von Sirat (2026-10-30)
 - **Datum:** 2026-10-30
 - **Stufe:** [STACK] — konkretisiert ADR [0013](0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md) (Internetausfall → Papier) um die Frage, **woran** die App den Ausfall erkennt; berührt [FEST] Regel 5 (Beträge nur vom Server), Regel 6 (Mandantentrennung) und Regel 8 (keine Personendaten in Logs). **Keine [FEST]-Entscheidung wird neu verhandelt.**
 - **Entschieden von:** Sirat (Punkte 1–4, Planfreigabe Teil E und Vorführung E-b1, 2026-10-29); Punkte 5–8 Jarvis nach fünf Prüfrunden. Einzelheiten in [AP-070](../arbeitspakete/AP-070-handannahme-oberflaeche.md), Abschnitt „Plan Teil E Robustheit“.
@@ -18,7 +18,7 @@ ADR 0013 legt fest, dass der Pilot beim Internetausfall auf Papier arbeitet und 
 3. **Nach der Rückkehr kein automatisches Senden.** Offene Eingaben bleiben stehen, mit dem Hinweis „schon auf Papier? verwerfen“ — **ohne Sperre**; wer sie trotzdem anlegt, sieht in der Bestätigung, dass der Papierzettel nicht zusätzlich weitergegeben werden soll.
 4. **Übersicht zeigt offline eine Papier-Meldung; „+ Neue Bestellung“ bleibt nutzbar.** Bewusste Abweichung vom Prototyp (nach ADR [0044](0044-prototyp-abgleich-in-jeder-oberflaechen-pruefung.md) benannt).
 
-**Technisch (Jarvis, 2026-10-29, vorgeschlagen):**
+**Technisch (Jarvis, 2026-10-29; bestätigt von Sirat 2026-10-30):**
 
 5. **Vier Zustände in der App:** `online` · `checking` · `offline` · `degraded` (gestört), als reiner Reducer (`apps/web-staff/src/connectivity/`). `navigator.onLine` darf nur „sofort offline“ auslösen. Jede Anfrage meldet ihren Ausgang über ein Transport-Signal; ein Netzfehler, ein Zeitlimit oder ein 5xx löst **eine** Prüfung `GET /api/health` aus. **Nur `200` mit `{ ok: true }` zählt als erreichbar** — ein 429 oder eine fremde Antwort (Anmeldeseite) gilt als nicht erreichbar. Zurück nach `online` geht es nur über eine gelungene Prüfung. Geprüft wird nur, solange offline oder gestört (Takt 10 s, `online`-Ereignis, Fokus, Rückkehr in den Tab), **nie regelmäßig im Online-Betrieb**.
 6. **`GET /api/health` berührt die Datenbank.** Die Route fragt `select 1` über `pingDatabase` (`packages/db/src/ping.ts`) **ohne Tenant-Kontext** — sie liest keine Tabelle und keine Mandantendaten (Ausnahme von „alles über `withTenant`“, siehe Skill `fluvo-multi-tenant`). Zeitlimit 1,5 s; antwortet die DB nicht, `503 { ok: false }` mit `Retry-After`. Nach außen gehen keine Details, geloggt wird nur der Fehlername.
