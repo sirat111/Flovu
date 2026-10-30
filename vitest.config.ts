@@ -18,6 +18,8 @@ export default defineConfig({
           include: [
             '{apps,packages}/**/*.test.ts',
             'tools/osm-streets/**/*.test.ts',
+            // Hilfen der Ende-zu-Ende-Konfiguration (Port-Auflösung), rein und ohne Netz.
+            'tools/e2e/**/*.test.ts',
             'tools/process-traces/**/*.test.mjs',
             '.claude/hooks/test/**/*.test.mjs',
             'docs/konzept/oberflaechen/design-system/pruefung/**/*.test.mjs',

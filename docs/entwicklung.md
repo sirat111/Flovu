@@ -124,6 +124,8 @@ pnpm check
 pnpm test:e2e
 ```
 
+> Der Lauf startet seinen eigenen Server auf Port 4178. Läuft dort schon ein Vorführ-Server (z. B. `serve-lokal`), den Ende-zu-Ende-Lauf auf einen freien Port legen: `FLUVO_E2E_PORT=4179 pnpm test:e2e` (Git Bash) bzw. `$env:FLUVO_E2E_PORT='4179'; pnpm test:e2e` (PowerShell). Erlaubt sind 1–65535, sonst bricht der Lauf mit einer Meldung ab. Die Datenbank bleibt geteilt: der Lauf setzt per `pnpm seed` die Testdaten neu, die der Vorführ-Server dann ebenfalls sieht. Danach das Vorführ-Tablet neu einrichten (neuer Geräte-Code, neu anmelden) — alte Sitzungen und der alte Code gelten nicht mehr.
+
 > E2E-Tests, `pnpm demo`, `pnpm seed` und `pnpm test:db` teilen sich **dieselbe** lokale Datenbank — nie gleichzeitig laufen lassen.
 
 Reihenfolge in der Praxis: erst `pnpm format` (schreibt die Form), dann `pnpm check` (prüft alles in einem Durchlauf, DB muss laufen). Wenn etwas rot ist, erst das reparieren — nichts wird passend gemacht, damit es grün wird (siehe `.claude/rules/testing.md` und der Arbeitsablauf in `CLAUDE.md`).

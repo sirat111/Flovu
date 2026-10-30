@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { PersonForDevice, SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
@@ -622,8 +622,10 @@ function AppScreens({
 
   // Rückkehr an das Tablet (Fenster-Fokus, wieder sichtbar) und Takt: Sitzung erneut prüfen. Abgelaufen →
   // Anmeldeseite mit Hinweis; noch gültig → Kopf und Geschäftstag aktualisieren.
+  // Layout-Effekt: ein gewöhnlicher Effekt hängt die Zuhörer erst nach dem Zeichnen an; eine Rückkehr
+  // in diesem Spalt ginge verloren und die Hülle bliebe trotz abgelaufener Sitzung stehen.
   const inShell = state.screen === 'shell';
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!inShell) return;
     let cancelled = false;
     const handler = () => {
