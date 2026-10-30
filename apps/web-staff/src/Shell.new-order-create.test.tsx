@@ -660,7 +660,7 @@ describe('Shell: Erfolg außerhalb von /neu', () => {
 });
 
 describe('Shell: Fokus nach „öffnen“', () => {
-  it('setzt den Fokus auf den ersten Knopf des Hinweises im Zettel, nicht auf die Hauptüberschrift', async () => {
+  it('setzt den Fokus auf den Titel des Sperrhinweises im Zettel, nicht auf die Hauptüberschrift', async () => {
     renderShell(() => ({ status: 'unclear' }));
     await submitOrder('Abholung');
     fireEvent.click(await screen.findByRole('button', { name: 'Übersicht öffnen' }));
@@ -668,8 +668,10 @@ describe('Shell: Fokus nach „öffnen“', () => {
 
     fireEvent.click(openButton(/ungeklärt — öffnen/));
 
-    const retry = await screen.findByRole('button', { name: 'Erneut versuchen' });
-    await waitFor(() => expect(document.activeElement).toBe(retry));
+    // Der Titel nennt den Grund, den „Erneut versuchen“ allein nicht sagt.
+    await screen.findByRole('button', { name: 'Erneut versuchen' });
+    const title = screen.getByText('Unklar, ob die Bestellung angelegt ist');
+    await waitFor(() => expect(document.activeElement).toBe(title));
   });
 
   it('setzt den Fokus auf die Hauptüberschrift, wenn der fokussierte Knopf der Hülle verschwindet', async () => {

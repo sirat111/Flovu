@@ -174,9 +174,11 @@ describe('NewOrderPage: mitgenommene Eingabe nach abgelaufener Sitzung', () => {
 
     render(<NewOrderPage {...props(fakeApi().api, carried, () => 0)} />);
 
-    const alert = within(screen.getByRole('complementary', { name: 'Bestellzettel' })).getByRole(
-      'alert',
-    );
+    // Die Sperre bestand schon beim Einhängen: sichtbar, aber nicht in der Alarm-Region.
+    const ticket = within(screen.getByRole('complementary', { name: 'Bestellzettel' }));
+    expect(ticket.getByRole('alert').textContent ?? '').toBe('');
+    const alert = ticket.getByText(/vom .* nicht angelegt/).closest('.note');
+    if (!(alert instanceof HTMLElement)) throw new Error('no visible lock note');
     expect(alert.textContent ?? '').toMatch(/vom .* nicht angelegt/);
     expect(alert.textContent ?? '').not.toContain('ungeklärt');
     expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();

@@ -25,6 +25,7 @@ import {
   applySendOutcome,
   createDraft,
   setCustomerField,
+  setPlace,
   setStep,
   submitDraft,
   type DraftEdit,
@@ -282,11 +283,15 @@ function DraftHolder({
   initialDraft,
   connection,
   openDuringOutage,
+  focusNotice = false,
+  onNoticeFocused = () => undefined,
 }: {
   readonly api: NewOrderApi;
   readonly initialDraft: OrderDraft;
   readonly connection: ConnectionStatus;
   readonly openDuringOutage: boolean;
+  readonly focusNotice?: boolean;
+  readonly onNoticeFocused?: () => void;
 }) {
   const [draft, setDraft] = useState(initialDraft);
   const draftRef = useRef(initialDraft);
@@ -303,6 +308,8 @@ function DraftHolder({
       draft={draft}
       connection={connection}
       openDuringOutage={openDuringOutage}
+      focusNotice={focusNotice}
+      onNoticeFocused={onNoticeFocused}
       onDraftChange={(expected, next) => {
         if (draftRef.current !== expected) return false;
         commit(next);
@@ -1212,5 +1219,408 @@ describe('NewOrderPage: Netzabbruch während des Anlegens', () => {
     expect(describedText(screen.getByRole('button', { name: 'Erneut versuchen' }))).toContain(
       OFFLINE_REASON,
     );
+  });
+});
+
+// --- Summe während der Prüfung der Verbindung -------------------------------------------------------
+
+// Scheitert die Vorschau ohne Netz, prüft die Hülle zuerst (`checking`) und sagt danach den Ausfall an
+// (ADR 0045). Die Seite sagt bis dahin nichts zur gescheiterten Summe: der Satz wäre vor der Ansage der
+// Hülle irreführend. Erst wenn die Verbindung als da gilt, stimmt er und wird gesagt.
+const SUM_FAILED = /Summe gerade nicht verfügbar/;
+
+function sumFailures(said: readonly string[]): string[] {
+  return said.filter((text) => SUM_FAILED.test(text));
+}
+
+describe('NewOrderPage: Summe während der Prüfung der Verbindung', () => {
+  it('sagt eine gescheiterte Summe online an (unverändert)', async () => {
+    const fake = fakeApi();
+    fake.failing.preview = true;
+    await renderPage(fake, readyPickup(), 'online');
+
+    const stop = recordAnnouncements();
+    await advance(DELAY_MS);
+    const said = stop();
+
+    expect(fake.previewCalls).toHaveLength(1);
+    expect(sumFailures(said)).toHaveLength(1);
+  });
+
+  it('sagt während der Prüfung nichts zur gescheiterten Summe', async () => {
+    const fake = fakeApi();
+    fake.failing.preview = true;
+    const view = await renderPage(fake, readyPickup(), 'online');
+
+    const stop = recordAnnouncements();
+    await view.setConnection('checking');
+    await advance(DELAY_MS);
+    const said = stop();
+
+    expect(fake.previewCalls).toHaveLength(1);
+    expect(sumFailures(said)).toEqual([]);
+    expect(liveTexts().some((text) => SUM_FAILED.test(text))).toBe(false);
+  });
+
+  for (const outcome of ['offline', 'degraded'] as const) {
+    it(`bleibt still zur Summe, wenn die Prüfung mit ${outcome} endet`, async () => {
+      const fake = fakeApi();
+      fake.failing.preview = true;
+      const view = await renderPage(fake, readyPickup(), 'online');
+
+      const stop = recordAnnouncements();
+      await view.setConnection('checking');
+      await advance(DELAY_MS);
+      await view.setConnection(outcome);
+      await advance(DELAY_MS);
+      const said = stop();
+
+      expect(sumFailures(said)).toEqual([]);
+      expect(liveTexts().some((text) => SUM_FAILED.test(text))).toBe(false);
+    });
+  }
+
+  it('sagt die gescheiterte Summe genau einmal an, wenn die Prüfung mit online endet', async () => {
+    const fake = fakeApi();
+    fake.failing.preview = true;
+    const view = await renderPage(fake, readyPickup(), 'online');
+
+    const stopChecking = recordAnnouncements();
+    await view.setConnection('checking');
+    await advance(DELAY_MS);
+    const saidChecking = stopChecking();
+
+    const stopOnline = recordAnnouncements();
+    await view.setConnection('online');
+    await advance(DELAY_MS * 3);
+    const saidOnline = stopOnline();
+
+    expect(sumFailures(saidChecking)).toEqual([]);
+    expect(sumFailures(saidOnline)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Summe erneut berechnen' })).toBeDefined();
+  });
+});
+
+// --- Sperrhinweis beim Einhängen ---------------------------------------------------------------------
+
+// Ein schon gesperrter Entwurf (Wechsel zurück auf ihn, Seite neu geöffnet) zeigt den Hinweis zur Sperre
+// sichtbar, aber nicht in einer Ansage-Region: er würde sonst beim Einhängen sofort vorgelesen. Die
+// Alarm-Region bleibt leer stehen, damit ein späterer neuer Stand angesagt wird (ADR 0043).
+const UNCLEAR_TITLE = 'Unklar, ob die Bestellung angelegt ist';
+const SESSION_EXPIRED_TITLE = 'Nicht angelegt, bitte erneut senden';
+const REPLAY_REJECTED_DETAIL = /Der Server lehnt die Wiederholung ab/;
+const LIVE_SELECTOR = '[aria-live], [role="status"], [role="alert"]';
+
+function lockedDraft(outcome: CreateOrderOutcome, carriedFrom: string | null = null): OrderDraft {
+  const sent = submitDraft(readyPickup(), null);
+  if (!sent.ok) throw new Error(`test setup: ${sent.reason}`);
+  const locked = applySendOutcome(sent.draft, sent.body, outcome);
+  return carriedFrom === null ? locked : { ...locked, carriedFrom };
+}
+
+function inLiveRegion(el: Element): boolean {
+  return el.closest(LIVE_SELECTOR) !== null;
+}
+
+// Titel des Sperrhinweises, nur sichtbar außerhalb jeder Ansage-Region.
+function visibleLockTitle(title: string | RegExp): HTMLElement {
+  return screen.getByText(title, {
+    ignore: '[aria-live] *, [role="status"] *, [role="alert"] *, script, style',
+  });
+}
+
+function ticketAlert(): HTMLElement {
+  return within(ticket()).getByRole('alert');
+}
+
+describe('NewOrderPage: Sperrhinweis beim Einhängen', () => {
+  for (const [outcome, title] of [
+    [{ status: 'unclear' }, UNCLEAR_TITLE],
+    [{ status: 'session_expired' }, SESSION_EXPIRED_TITLE],
+  ] as const) {
+    it(`zeigt den Hinweis eines schon gesperrten Entwurfs sichtbar, aber nicht in einer Ansage-Region (${outcome.status})`, async () => {
+      await renderPage(fakeApi(), lockedDraft(outcome), 'online');
+
+      const titleEl = visibleLockTitle(title);
+      expect(inLiveRegion(titleEl)).toBe(false);
+      expect(liveTexts().some((text) => text.includes(title))).toBe(false);
+      for (const name of ['Erneut versuchen', 'Übersicht öffnen', 'Eingabe verwerfen']) {
+        expect(inLiveRegion(screen.getByRole('button', { name }))).toBe(false);
+      }
+    });
+  }
+
+  it('zeigt auch den Hinweis eines gesperrten Entwurfs vom Vortag nicht in einer Ansage-Region', async () => {
+    await renderPage(fakeApi(), lockedDraft({ status: 'unclear' }, '2026-10-06'), 'online');
+
+    const titleEl = visibleLockTitle(/^Bestellung vom .+ ungeklärt$/);
+    expect(inLiveRegion(titleEl)).toBe(false);
+    expect(liveTexts().some((text) => /ungeklärt/.test(text))).toBe(false);
+    expect(inLiveRegion(screen.getByRole('button', { name: 'Übersicht öffnen' }))).toBe(false);
+  });
+
+  it('lässt die Alarm-Region beim Einhängen leer stehen', async () => {
+    await renderPage(fakeApi(), lockedDraft({ status: 'unclear' }), 'online');
+
+    expect(ticketAlert().textContent ?? '').toBe('');
+  });
+
+  it('lässt den Hinweis beim Einhängen bedienbar: „Erneut versuchen“ schickt genau einmal', async () => {
+    const fake = fakeApi();
+    await renderPage(fake, lockedDraft({ status: 'unclear' }), 'online');
+
+    const retry = screen.getByRole('button', { name: 'Erneut versuchen' });
+    expect(retry.getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.click(retry);
+    await advance();
+
+    expect(fake.createCalls).toHaveLength(1);
+  });
+
+  it('lässt den Hinweis beim Einhängen bedienbar: „Eingabe verwerfen“ fragt nach', async () => {
+    await renderPage(fakeApi(), lockedDraft({ status: 'unclear' }), 'online');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eingabe verwerfen' }));
+    await advance();
+
+    expect(screen.getByRole('dialog')).toBeDefined();
+  });
+
+  it('sagt einen neuen Stand nach dem Einhängen an: Wiederholung abgelehnt', async () => {
+    const fake = fakeApi({ create: () => ({ status: 'rejected', error: 'closed', paths: [] }) });
+    await renderPage(fake, lockedDraft({ status: 'unclear' }), 'online');
+
+    const stop = recordAnnouncements();
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    await advance();
+    const said = stop();
+
+    expect(fake.createCalls).toHaveLength(1);
+    expect(ticketAlert().textContent ?? '').toMatch(REPLAY_REJECTED_DETAIL);
+    expect(said.some((text) => REPLAY_REJECTED_DETAIL.test(text))).toBe(true);
+  });
+
+  it('sagt eine Sperre an, die bei eingehängter Seite entsteht', async () => {
+    const fake = fakeApi();
+    await renderPage(fake, readyPickup(), 'online');
+    await advance(DELAY_MS);
+    expect(ticketAlert().textContent ?? '').toBe('');
+
+    const stop = recordAnnouncements();
+    fireEvent.click(createButton());
+    await advance();
+    const said = stop();
+
+    expect(fake.createCalls).toHaveLength(1);
+    expect(ticketAlert().textContent ?? '').toContain(UNCLEAR_TITLE);
+    expect(said.some((text) => text.includes(UNCLEAR_TITLE))).toBe(true);
+  });
+});
+
+describe('NewOrderPage: gesperrter Entwurf beim Wechsel der Verbindung', () => {
+  for (const mounted of ['beim Einhängen gesperrt', 'bei eingehängter Seite gesperrt'] as const) {
+    it(`sagt den Grund an „Erneut versuchen“ beim Wechsel nicht selbst an (${mounted})`, async () => {
+      const fake = fakeApi();
+      const view =
+        mounted === 'beim Einhängen gesperrt'
+          ? await renderPage(fake, lockedDraft({ status: 'unclear' }), 'online')
+          : await renderPage(fake, readyPickup(), 'online');
+      if (mounted === 'bei eingehängter Seite gesperrt') {
+        await advance(DELAY_MS);
+        fireEvent.click(createButton());
+        await advance();
+      }
+
+      const stop = recordAnnouncements();
+      await view.setConnection('checking');
+      expect(describedText(screen.getByRole('button', { name: 'Erneut versuchen' }))).toContain(
+        CHECKING_REASON,
+      );
+      await view.setConnection('offline');
+      expect(describedText(screen.getByRole('button', { name: 'Erneut versuchen' }))).toContain(
+        OFFLINE_REASON,
+      );
+      await view.setConnection('degraded');
+      await view.setConnection('online');
+      await advance(DELAY_MS * 3);
+      const said = stop();
+
+      expect(
+        said.filter(
+          (text) =>
+            text.includes(CHECKING_REASON) ||
+            text.includes(OFFLINE_REASON) ||
+            text.includes(DEGRADED_REASON) ||
+            text.includes(UNCLEAR_TITLE),
+        ),
+      ).toEqual([]);
+    });
+  }
+
+  it('nennt den Grund beim Tipp auf das gesperrte „Erneut versuchen“ (unverändert)', async () => {
+    const fake = fakeApi();
+    const view = await renderPage(fake, lockedDraft({ status: 'unclear' }), 'online');
+    await view.setConnection('offline');
+
+    const stop = recordAnnouncements();
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    await advance();
+    const said = stop();
+
+    expect(fake.createCalls).toEqual([]);
+    expect(said.filter((text) => text.includes(OFFLINE_REASON))).toHaveLength(1);
+  });
+});
+// --- Lieferung: Satz zum Stand während der Prüfung der Verbindung ------------------------------------
+
+// Wie bei der Summe (ADR 0045): Bei Lieferung mit Ort sagt die Seite statt der Summe den einen Satz
+// zum Stand an. Scheitert die Vorschau, während die Verbindung geprüft wird, bleibt auch er still; erst
+// wenn die Prüfung mit online endet, stimmt er und wird gesagt.
+function deliveryWithPlace(): OrderDraft {
+  const place = PLACES[0];
+  if (place === undefined) throw new Error('test setup: kein Ort');
+  return ok(setPlace(deliveryDraft(), place));
+}
+
+describe('NewOrderPage: Lieferung, Satz zum Stand während der Prüfung der Verbindung', () => {
+  it('sagt eine gescheiterte Vorschau bei Lieferung mit Ort online an (unverändert)', async () => {
+    const fake = fakeApi();
+    fake.failing.preview = true;
+    await renderPage(fake, deliveryWithPlace(), 'online');
+
+    const stop = recordAnnouncements();
+    await advance(DELAY_MS);
+    const said = stop();
+
+    expect(fake.previewCalls).toHaveLength(1);
+    expect(sumFailures(said)).toHaveLength(1);
+  });
+
+  it('sagt während der Prüfung nichts zur gescheiterten Vorschau', async () => {
+    const fake = fakeApi();
+    fake.failing.preview = true;
+    const view = await renderPage(fake, deliveryWithPlace(), 'online');
+
+    const stop = recordAnnouncements();
+    await view.setConnection('checking');
+    await advance(DELAY_MS);
+    const said = stop();
+
+    expect(fake.previewCalls).toHaveLength(1);
+    expect(sumFailures(said)).toEqual([]);
+    expect(liveTexts().some((text) => SUM_FAILED.test(text))).toBe(false);
+  });
+
+  for (const outcome of ['offline', 'degraded'] as const) {
+    it(`bleibt still zur Vorschau, wenn die Prüfung mit ${outcome} endet`, async () => {
+      const fake = fakeApi();
+      fake.failing.preview = true;
+      const view = await renderPage(fake, deliveryWithPlace(), 'online');
+
+      const stop = recordAnnouncements();
+      await view.setConnection('checking');
+      await advance(DELAY_MS);
+      await view.setConnection(outcome);
+      await advance(DELAY_MS);
+      const said = stop();
+
+      expect(sumFailures(said)).toEqual([]);
+      expect(liveTexts().some((text) => SUM_FAILED.test(text))).toBe(false);
+    });
+  }
+
+  it('sagt die gescheiterte Vorschau genau einmal an, wenn die Prüfung mit online endet', async () => {
+    const fake = fakeApi();
+    fake.failing.preview = true;
+    const view = await renderPage(fake, deliveryWithPlace(), 'online');
+
+    const stopChecking = recordAnnouncements();
+    await view.setConnection('checking');
+    await advance(DELAY_MS);
+    const saidChecking = stopChecking();
+
+    const stopOnline = recordAnnouncements();
+    await view.setConnection('online');
+    await advance(DELAY_MS * 3);
+    const saidOnline = stopOnline();
+
+    expect(sumFailures(saidChecking)).toEqual([]);
+    expect(sumFailures(saidOnline)).toHaveLength(1);
+  });
+});
+
+// --- Fokus beim Öffnen über die Hülle ----------------------------------------------------------------
+
+// Über „… öffnen“ der Hülle geöffnet (`focusNotice`): Der Hinweis zur Sperre steht beim Einhängen nicht in
+// einer Ansage-Region. Damit ein Vorleser den Grund hört, landet der Fokus auf einem Element, dessen Text
+// den Titel der Sperre enthält — nicht bloß auf einem Knopf, dessen Name den Grund nicht nennt.
+function renderOpened(
+  fake: FakeApi,
+  draft: OrderDraft,
+  onNoticeFocused: () => void = () => undefined,
+): Promise<void> {
+  render(
+    <DraftHolder
+      api={fake.api}
+      initialDraft={draft}
+      connection="online"
+      openDuringOutage={false}
+      focusNotice
+      onNoticeFocused={onNoticeFocused}
+    />,
+  );
+  return advance();
+}
+
+// Was ein Vorleser am fokussierten Element hört: Name (Text, aria-label, aria-labelledby) und
+// Beschreibung.
+function focusedSpokenText(): string {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLElement) || el === document.body) return '';
+  const labelledBy = (el.getAttribute('aria-labelledby') ?? '')
+    .split(/\s+/)
+    .filter((id) => id !== '')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ');
+  return [
+    el.textContent ?? '',
+    el.getAttribute('aria-label') ?? '',
+    labelledBy,
+    describedText(el),
+  ].join(' ');
+}
+
+describe('NewOrderPage: Fokus beim Öffnen eines gesperrten Entwurfs über die Hülle', () => {
+  for (const [outcome, title] of [
+    [{ status: 'unclear' }, UNCLEAR_TITLE],
+    [{ status: 'session_expired' }, SESSION_EXPIRED_TITLE],
+  ] as const) {
+    it(`setzt den Fokus auf ein Element, das den Titel der Sperre nennt (${outcome.status})`, async () => {
+      const focused = vi.fn();
+      await renderOpened(fakeApi(), lockedDraft(outcome), focused);
+
+      expect(ticket().contains(document.activeElement)).toBe(true);
+      expect(focusedSpokenText()).toContain(title);
+      expect(focused).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it('setzt den Fokus auch bei einem Entwurf vom Vortag auf ein Element, das den Titel nennt', async () => {
+    await renderOpened(fakeApi(), lockedDraft({ status: 'unclear' }, '2026-10-06'));
+
+    expect(ticket().contains(document.activeElement)).toBe(true);
+    expect(focusedSpokenText()).toMatch(/Bestellung vom .+ ungeklärt/);
+  });
+
+  it('setzt den Fokus bei einer Sperre, die bei eingehängter Seite entsteht, auf „Erneut versuchen“ (unverändert)', async () => {
+    const fake = fakeApi();
+    await renderPage(fake, readyPickup(), 'online');
+    await advance(DELAY_MS);
+
+    fireEvent.click(createButton());
+    await advance();
+
+    expect(fake.createCalls).toHaveLength(1);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Erneut versuchen' }));
   });
 });

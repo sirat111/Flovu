@@ -1528,9 +1528,7 @@ describe('NewOrderPage anlegen: gesperrte Eingabe vom Vortag', () => {
       renderView(fake, { initialDraft: lockedFromYesterday(outcome) });
       await advance();
 
-      expect(screen.getByRole('alert').textContent ?? '').toContain(
-        `vom ${formatBusinessDay('2026-10-06')}`,
-      );
+      expect(knownLockNote().textContent ?? '').toContain(`vom ${formatBusinessDay('2026-10-06')}`);
       expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Übersicht öffnen' })).toBeDefined();
       expect(screen.getByRole('button', { name: 'Eingabe verwerfen' })).toBeDefined();
@@ -1579,7 +1577,7 @@ describe('NewOrderPage anlegen: Vortag mit eigenem Titel und echtem Weg', () => 
     renderView(fakeApi(), { initialDraft: lockedFrom({ status: 'session_expired' }) });
     await advance();
 
-    const text = screen.getByRole('alert').textContent ?? '';
+    const text = knownLockNote().textContent ?? '';
     expect(text).not.toMatch(/erneut senden/i);
     expect(text).toMatch(/Vortag|vom/);
   });
@@ -1588,7 +1586,7 @@ describe('NewOrderPage anlegen: Vortag mit eigenem Titel und echtem Weg', () => 
     renderView(fakeApi(), { initialDraft: lockedFrom({ status: 'unclear' }) });
     await advance();
 
-    expect(screen.getByRole('alert').textContent ?? '').toMatch(/mit „Vortag“/);
+    expect(knownLockNote().textContent ?? '').toMatch(/mit „Vortag“/);
   });
 });
 
@@ -2003,3 +2001,12 @@ describe('NewOrderPage: Reiter barrierefrei', () => {
     expect(descriptionOf(phoneField())).toMatch(/höchstens 50 Zeichen/);
   });
 });
+
+// Hinweis einer Sperre, die beim Einhängen schon bestand: sichtbar, aber außerhalb der Alarm-Region
+// (ein Vorleser liest ihn beim Öffnen nicht vor); die Region selbst bleibt leer.
+function knownLockNote(): HTMLElement {
+  expect(screen.getByRole('alert').textContent ?? '').toBe('');
+  const note = document.querySelector('.ticket__alert:not([role]) .note');
+  if (!(note instanceof HTMLElement)) throw new Error('no visible lock note');
+  return note;
+}

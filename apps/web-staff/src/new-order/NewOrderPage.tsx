@@ -923,7 +923,13 @@ function DraftPage({
     sumForDelivery ? NOTHING_SAID : nextSumAnnouncement(NOTHING_SAID, preview.state),
   );
   const [sumSaid, setSumSaid] = useState<SumSaid>(sumSaidAtMount);
-  const nextSumSaid = sumForDelivery ? NOTHING_SAID : nextSumAnnouncement(sumSaid, preview.state);
+  // Während die Verbindung geprüft wird, schweigt die Summe: ein Fehlschlag kann noch zur Störung
+  // gehören, die die Hülle ansagt (ADR 0045). Endet die Prüfung mit online, gilt er und wird gesagt.
+  const nextSumSaid = sumForDelivery
+    ? NOTHING_SAID
+    : connection === 'checking'
+      ? sumSaid
+      : nextSumAnnouncement(sumSaid, preview.state);
   if (nextSumSaid !== sumSaid) setSumSaid(nextSumSaid);
 
   // Der eine Satz zum Stand einer Lieferung mit Ort (`deliveryStatusText`), nachgeführt während des
@@ -944,7 +950,8 @@ function DraftPage({
     preview.versionKey,
     preview.state.kind === 'ready',
   );
-  if (statusStep.next !== statusSaid) {
+  // Während der Prüfung der Verbindung hält der Satz wie die Summe still (ADR 0045, siehe oben).
+  if (statusStep.next !== statusSaid && connection !== 'checking') {
     setStatusSaid(statusStep.next);
     const said = statusStep.next.text;
     if (statusStep.announce && said !== null) {
@@ -960,6 +967,10 @@ function DraftPage({
   // Durchgang anwendet.
   const outcomeKey = outcomeKeyOf(draft);
   const seenOutcomeRef = useRef(outcomeKey);
+  // Eine Sperre, die beim Einhängen schon bestand, ist bekannt: ihr Hinweis steht sichtbar, aber nicht in
+  // der Alarm-Region (sonst läse ein Vorleser ihn beim Öffnen des Entwurfs sofort vor). Die Region
+  // bleibt eingehängt, damit ein neuer Stand angesagt wird.
+  const [lockKeyAtMount] = useState(() => (draft.submission.kind === 'locked' ? outcomeKey : null));
   useEffect(() => {
     if (outcomeKey === seenOutcomeRef.current) return;
     seenOutcomeRef.current = outcomeKey;
@@ -1087,6 +1098,8 @@ function DraftPage({
     if (!focusNotice) return;
     const root = rootRef.current;
     const target =
+      // Bei einer Sperre zuerst ihr Titel: er nennt den Grund, den „Erneut versuchen“ allein nicht sagt.
+      root?.querySelector<HTMLElement>('.ticket__alert [tabindex="-1"]') ??
       root?.querySelector<HTMLElement>('.ticket__alert button') ??
       root?.querySelector<HTMLElement>('.ticket__notice [tabindex="-1"]') ??
       createRef.current;
@@ -1789,7 +1802,7 @@ function DraftPage({
       <div className="note note--error">
         <NoteIcon />
         <div>
-          <b>
+          <b tabIndex={-1}>
             {draft.carriedFrom === null
               ? LOCK_TEXT[submission.reason].title
               : `Bestellung vom ${formatBusinessDay(draft.carriedFrom)} ${
@@ -1857,11 +1870,13 @@ function DraftPage({
     );
 
   const unavailable = blockReason !== null || sending;
+  const lockKnownAtMount = lockKeyAtMount !== null && outcomeKey === lockKeyAtMount;
   const actions = (
     <>
       <div role="alert" className="ticket__alert">
-        {alert}
+        {lockKnownAtMount ? null : alert}
       </div>
+      {lockKnownAtMount ? <div className="ticket__alert">{alert}</div> : null}
       <div role="status" className="ticket__notice">
         {rejectionNote}
       </div>

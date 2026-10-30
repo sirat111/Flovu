@@ -768,9 +768,10 @@ describe('Shell: Hinweis-Region führt zur betroffenen Eingabe', () => {
 
     fireEvent.click(openButton(/^1 Bestellung ungeklärt — öffnen$/));
 
-    const retry = await screen.findByRole('button', { name: 'Erneut versuchen' });
+    await screen.findByRole('button', { name: 'Erneut versuchen' });
     expect(pressedDraft()).toBe('Abholung · ungeklärt · …501');
-    await waitFor(() => expect(document.activeElement).toBe(retry));
+    const title = screen.getByText('Unklar, ob die Bestellung angelegt ist');
+    await waitFor(() => expect(document.activeElement).toBe(title));
   });
 
   it('zählt mehrere ungeklärte Eingaben und führt zur ersten', async () => {
