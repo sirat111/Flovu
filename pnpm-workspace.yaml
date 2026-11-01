@@ -10,6 +10,10 @@ overrides:
   esbuild: '>=0.25.0'
   # source-map-js-Lücke (dev-only, GHSA-68fv-2mgg-jv7q) über vite/postcss.
   source-map-js: '>=1.2.2'
+  # glob-Lücke GHSA-3g3m-2fjr-6pw4 und minimatch-Lücke GHSA-g3hv-75wg-m249 (beide
+  # mittel) über @fastify/static > glob@13 (Produktivpfad). glob 14 zieht minimatch >= 11.
+  # Auf eine Hauptversion begrenzt. Entfernen, sobald @fastify/static glob ^14 verlangt.
+  '@fastify/static>glob': '^14.0.2'
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:

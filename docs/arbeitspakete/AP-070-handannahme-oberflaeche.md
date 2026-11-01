@@ -1,7 +1,7 @@
 # AP-070 · Bestellung von Hand (Oberfläche) gegen createOrder
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-10-27 · **Zuletzt geändert:** 2026-10-30
+- **Status:** freigegeben (pausiert 2026-11-01 für AP-048, WIP-Limit ADR 0018; danach zurück auf `in Arbeit`)
+- **Angelegt:** 2026-10-27 · **Zuletzt geändert:** 2026-11-01
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (Epic AP-060, je Scheibe nach Planfreigabe); Bau erst nach Freigabe des Plans
