@@ -323,9 +323,10 @@ test.describe('Annahme · Neue Bestellung', () => {
     expect(await type.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
 
     // Per Tastatur auf die gewählte Bestellart: dann trägt sie den Fokus-Ring (Abstand 3 px nach außen).
+    // Startfokus liegt im Suchfeld, der Umschalter davor: rückwärts mit Shift+Tab.
     for (let step = 0; step < 10; step += 1) {
       if (await type.evaluate((el) => el === document.activeElement)) break;
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('Shift+Tab');
     }
     await expect(type).toBeFocused();
     expect(await type.evaluate((el) => getComputedStyle(el).outlineOffset)).toBe('3px');

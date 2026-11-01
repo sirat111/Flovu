@@ -7,6 +7,7 @@ import {
   useState,
   type RefObject,
 } from 'react';
+import { flushSync } from 'react-dom';
 import type { OrderType, SessionInfo } from '@fluvo/schemas';
 import type { NewOrderApi } from './api/new-order';
 import type {
@@ -58,8 +59,9 @@ import { pathForView, viewFromPath, type ShellView } from './view-url';
 // Ansicht und Adresse ohne Router (ADR 0034): die Ansicht folgt dem Pfad, ein Wechsel schreibt ihn per
 // `pushState` (kein Neuladen), die Zurück-/Vor-Taste (`popstate`) führt zurück. Nur die aktive Ansicht
 // ist eingehängt, damit „Heute“ die Listen der Übersicht nicht abruft und umgekehrt. Nach jedem Wechsel
-// der Ansicht steht der Fokus auf ihrer Hauptüberschrift, damit Vorleser ihn ansagen; nach einem Wechsel
-// der Eingabe auf `/neu` steht er auf dem gedrückten Umschalter.
+// der Ansicht steht der Fokus auf ihrer Hauptüberschrift, damit Vorleser ihn ansagen — außer nach einer
+// neuen Eingabe über einen Kopfknopf (online): dann im Suchfeld; nach einem Wechsel der Eingabe auf `/neu`
+// steht er auf dem gedrückten Umschalter.
 //
 // Meldungen: sichtbar nur, was ein Mensch wissen muss, ohne hinzusehen — Ausgänge in einer Eingabe, die
 // gerade nicht zu sehen ist, verworfene Eingaben (Tageswechsel, Verwerfen), ungeklärte Eingaben neben einer
@@ -86,7 +88,12 @@ function backSaid(marked: boolean, view: ShellView): string {
   return marked ? BACK_MARKED_SAID : BACK_SAID;
 }
 
-const NEW_DRAFT_TEXT = 'Neue Bestellung, Lieferung. Bestellart oben umstellbar.';
+// Bestellart einer Eingabe aus „+ Neue Bestellung“ (Prototyp `newdraft`).
+const NEW_DRAFT_TYPE: OrderType = 'delivery';
+
+function newDraftText(orderType: OrderType): string {
+  return `Neue Bestellung, ${ORDER_TYPE_LABEL[orderType]}. Bestellart oben umstellbar.`;
+}
 
 function dayDiscardText(n: number): string {
   return `${n} ${n === 1 ? 'Eingabe' : 'Eingaben'} vom Vortag verworfen.`;
@@ -461,20 +468,50 @@ export function Shell({
     [drafts.state.drafts, announce, silence],
   );
 
+  // Nach „+ Neue Bestellung“ (wie Prototyp `newdraft`) und nach einem Kopfknopf geht der Fokus ins
+  // Suchfeld der neuen Eingabe: als Nächstes wird ein Artikel getippt. Beim bloßen Umschalten bleibt er auf
+  // dem Umschalter. Der Wunsch gilt nur für das Zeichnen gleich danach; wer ihn prüft, erledigt ihn.
+  const searchFocusRef = useRef(false);
+  const searchFieldRef = useRef<HTMLInputElement>(null);
+  const takeSearchFocus = useCallback((): boolean => {
+    const wanted = searchFocusRef.current;
+    searchFocusRef.current = false;
+    const box = searchFieldRef.current;
+    if (!wanted || view !== 'new' || covered || box === null) return false;
+    box.focus();
+    return true;
+  }, [view, covered]);
+
   // Kopfknopf Lieferung/Abholung/Mitnehmen: immer eine neue Eingabe mit dieser Bestellart, solange Platz
   // ist — auch neben einer gesperrten oder sendenden; eine leere wird weiterverwendet. Ist das Tablet voll,
   // bleibt die Übersicht stehen und sagt es deutlich.
+  // Der Fokus geht ins Suchfeld, damit am Tablet die Tastatur aufgeht — Abweichung vom Prototyp, der hier
+  // die Seitenüberschrift fokussiert; der Vorleser hört deshalb die Bestellart aus der Status-Region statt
+  // aus der Überschrift. Ohne Verbindung wird auf Papier aufgenommen: Fokus auf der Seitenüberschrift.
+  // Synchron im Tipp: Chrome auf Android öffnet die Bildschirmtastatur nur, wenn `focus()` noch in der
+  // Nutzeraktion läuft. Die Seite hängt mit dem Wechsel neu ein; deshalb wird sie hier gleich gezeichnet,
+  // statt erst im Effekt danach zu fokussieren. Der Suchwunsch bleibt gesetzt, damit die Hauptüberschrift
+  // ihm den Fokus nicht nimmt.
   const startNewOrder = useCallback(
     (orderType: OrderType) => {
-      const freed = makeRoom();
-      if (startDraft(orderType) === 'full') {
-        announce(FULL_TEXT, { kind: 'full' });
-        return;
-      }
-      show('new');
-      noteBesideNew(freed);
+      const wantsSearch = !isOffline(connection);
+      const opened = flushSync((): boolean => {
+        const freed = makeRoom();
+        if (startDraft(orderType) === 'full') {
+          announce(FULL_TEXT, { kind: 'full' });
+          return false;
+        }
+        if (wantsSearch) {
+          searchFocusRef.current = true;
+          speak(newDraftText(orderType));
+        }
+        show('new');
+        noteBesideNew(freed);
+        return true;
+      });
+      if (opened && wantsSearch) searchFieldRef.current?.focus();
     },
-    [makeRoom, startDraft, announce, show, noteBesideNew],
+    [makeRoom, startDraft, announce, connection, speak, show, noteBesideNew],
   );
 
   // Kopfleiste auf `/neu`. Eine gesehene Bestätigung ist mit dem Wegschalten erledigt (wie beim Wechsel
@@ -492,19 +529,15 @@ export function Shell({
     },
     [leaveShownConfirmation, select],
   );
-  // Nach „+ Neue Bestellung“ geht der Fokus ins Suchfeld der neuen Eingabe (Prototyp `newdraft`): als
-  // Nächstes wird ein Artikel getippt. Beim bloßen Umschalten bleibt er auf dem Umschalter.
-  const searchFocusRef = useRef(false);
-  const searchFieldRef = useRef<HTMLInputElement>(null);
   const openNewDraft = useCallback(() => {
     leaveShownConfirmation();
     const freed = makeRoom();
-    if (openNew() === 'full') {
+    if (openNew(NEW_DRAFT_TYPE) === 'full') {
       speak(DRAFTS_LIMIT_TEXT);
       return;
     }
     searchFocusRef.current = true;
-    speak(NEW_DRAFT_TEXT);
+    speak(newDraftText(NEW_DRAFT_TYPE));
     noteBesideNew(freed);
   }, [leaveShownConfirmation, makeRoom, openNew, speak, noteBesideNew]);
   const full = isFull(drafts.state);
@@ -614,8 +647,10 @@ export function Shell({
     // Öffnet die neue Ansicht ein Blatt (Adresse mit Bestellung), hat dessen Überschrift den Fokus schon;
     // die Hauptüberschrift darf ihn ihr nicht nehmen.
     if (document.activeElement?.closest('[role="dialog"]')) return;
+    // Nach einem Kopfknopf ins Suchfeld statt auf die Hauptüberschrift.
+    if (takeSearchFocus()) return;
     activeHeadingRef.current?.focus();
-  }, [view, activeHeadingRef, focusNotice]);
+  }, [view, activeHeadingRef, focusNotice, takeSearchFocus]);
 
   // Andere Eingabe auf `/neu` (umgeschaltet, neu, verworfen, nachgerückt): Fokus auf den gedrückten
   // Umschalter — die Seite der Eingabe hängt neu ein und setzt selbst keinen. Läuft nach den Effekten der
@@ -628,16 +663,10 @@ export function Shell({
     shownDraftRef.current = { view, id: draft.id };
     const switched = view === 'new' && before.view === 'new' && before.id !== draft.id;
     if (switched && !focusNoticeRef.current) switchFocusRef.current = draft.id;
-    // Der Wunsch gilt nur für das Zeichnen gleich nach „+ Neue Bestellung“; danach ist er erledigt.
-    const wantsSearch = searchFocusRef.current;
-    searchFocusRef.current = false;
-    if (wantsSearch && view === 'new' && !covered) {
-      const box = searchFieldRef.current;
-      if (box !== null) {
-        switchFocusRef.current = null;
-        box.focus();
-        return;
-      }
+    // Nach „+ Neue Bestellung“ ins Suchfeld statt auf den Umschalter.
+    if (takeSearchFocus()) {
+      switchFocusRef.current = null;
+      return;
     }
     const id = switchFocusRef.current;
     if (id === null || covered) return;

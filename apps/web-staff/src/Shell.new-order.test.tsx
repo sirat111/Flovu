@@ -21,9 +21,9 @@ function ShellWithDrafts(props: Omit<ShellProps, 'drafts'>) {
 
 // Seite „Neue Bestellung“ in der angemeldeten Hülle (ADR 0034: kein Router). Die Kopfknöpfe Lieferung,
 // Abholung und Mitnehmen öffnen sie unter `/neu` ohne Neuladen, mit der gewählten Bestellart; die
-// Adresse trägt weder Bestellart noch Entwurf. Nach dem Wechsel steht der Fokus auf der Hauptüberschrift
-// „Neue Bestellung“; der Titel des Tabs nennt die Seite; die Zurück-Taste führt zur Übersicht. Auf der
-// Seite lädt die Hülle die Listen der Übersicht nicht. Direkt geöffnet ist Lieferung vorgewählt. Ein
+// Adresse trägt weder Bestellart noch Entwurf. Wohin der Fokus nach dem Wechsel geht, prüft
+// Shell.search-focus.test.tsx; der Titel des Tabs nennt die Seite; die Zurück-Taste führt zur Übersicht.
+// Auf der Seite lädt die Hülle die Listen der Übersicht nicht. Direkt geöffnet ist Lieferung vorgewählt. Ein
 // Kopfknopf öffnet neben einer Eingabe mit Inhalt eine weitere (Shell.new-order-drafts.test.tsx); zur
 // offenen Eingabe führt „Offene Eingabe“ zurück, ohne Zeilen zu verlieren. Erfundene Testdaten.
 
@@ -204,16 +204,6 @@ describe('Shell: Kopfknöpfe öffnen „Neue Bestellung“', () => {
       expect(pressedType()).toBe(TYPE_LABEL[type]);
     });
   }
-
-  it('setzt nach dem Wechsel den Fokus auf die Hauptüberschrift „Neue Bestellung“', async () => {
-    renderShell();
-    await overviewReady();
-
-    fireEvent.click(headButton('Abholung'));
-    const heading = await newOrderReady();
-
-    await waitFor(() => expect(document.activeElement).toBe(heading));
-  });
 
   it('zeigt auf der Seite genau eine Hauptüberschrift und nicht die Spalten der Übersicht', async () => {
     renderShell();
