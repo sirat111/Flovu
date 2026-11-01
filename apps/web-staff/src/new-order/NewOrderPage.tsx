@@ -110,6 +110,7 @@ import {
   type StreetPlaceOutcome,
 } from './order-draft';
 import { useCreateOrder } from './use-create-order';
+import { useSheetHistory } from './use-sheet-history';
 import {
   NOTHING_SAID,
   OrderTicket,
@@ -493,19 +494,6 @@ function extrasOf(
   return [menu.kind === 'ready' ? 'Extras gewählt' : 'Extras gewählt, Karte nicht geladen'];
 }
 
-// Verlaufseintrag eines offenen Positionsblatts (gleiche Adresse, nur ein Merker im Zustand).
-const SHEET_ENTRY = 'fluvoSheet';
-
-function isSheetEntry(state: unknown): boolean {
-  return typeof state === 'object' && state !== null && SHEET_ENTRY in state;
-}
-
-// Nur den eigenen Eintrag, und nur solange er der aktuelle ist: eine inzwischen gewechselte Adresse
-// bleibt unberührt.
-function neutralizeSheetEntry(): void {
-  if (isSheetEntry(window.history.state)) window.history.replaceState(null, '');
-}
-
 // Stand eines Treffers ohne Größen aus der Karte.
 function hitStateText(menu: MenuState): string {
   if (menu.kind === 'ready') return 'nicht auf der geladenen Karte';
@@ -628,6 +616,13 @@ type FocusTarget =
   | 'step';
 
 const STEPS: readonly DraftStep[] = ['items', 'customer'];
+
+// Fokus, wenn die Rückfrage vor dem Anlegen ohne Wirkung schließt (Escape, Schleier, Zurück-Geste): mit
+// unterschrittenem Mindestwert auf „Bestellung anlegen“, sonst ins erste fehlende Feld.
+function createSheetDismissFocus(sheet: CreateSheet): FocusTarget {
+  const first = sheet.missing[0];
+  return sheet.belowMinimum || first === undefined ? 'create' : { field: first.field };
+}
 
 // Leerer Zettel im Schritt „Artikel“ (Prototyp).
 const EMPTY_ITEMS_TEXT = 'Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.';
@@ -1409,40 +1404,25 @@ function DraftPage({
     }
   };
 
-  // Zurück-Geste des Geräts (Prototyp): schließt zuerst das offene Positionsblatt. Beim Öffnen ein
-  // Eintrag im Verlauf ohne neue Adresse. Schließt das Blatt anders (oder hängt die Seite aus), wird der
-  // Eintrag nur neutralisiert, nicht zurückgesprungen: ein asynchroner Rücksprung könnte sonst eine
-  // inzwischen gewechselte Ansicht zurückholen. Eine Zurück-Geste auf einem verwaisten Eintrag tut nichts.
-  const lineSheetOpen = sheetLineId !== null;
-  const sheetHistoryRef = useRef(false);
-  const closeLineRef = useRef(closeLine);
-  useEffect(() => {
-    closeLineRef.current = closeLine;
-  });
-  useEffect(() => {
-    if (lineSheetOpen && !sheetHistoryRef.current) {
-      window.history.pushState({ [SHEET_ENTRY]: true }, '');
-      sheetHistoryRef.current = true;
-    } else if (!lineSheetOpen && sheetHistoryRef.current) {
-      sheetHistoryRef.current = false;
-      neutralizeSheetEntry();
+  // Zurück-Geste des Geräts (Prototyp): schließt zuerst das offene Blatt, ohne Wirkung — die Rückfrage
+  // vor dem Anlegen legt nie an (ADR 0043), die vor dem Verwerfen verwirft nie. Der Fokus geht wie bei
+  // Escape bzw. „Weiter aufnehmen“: ins erste fehlende Feld, sonst auf den Knopf, der das Blatt öffnete.
+  const closeSheetByBack = () => {
+    if (sheetLineId !== null) {
+      closeLine();
+      return;
     }
-  }, [lineSheetOpen]);
-  useEffect(() => {
-    const onPopState = () => {
-      if (!sheetHistoryRef.current) return;
-      sheetHistoryRef.current = false;
-      closeLineRef.current();
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => {
-      window.removeEventListener('popstate', onPopState);
-      if (sheetHistoryRef.current) {
-        sheetHistoryRef.current = false;
-        neutralizeSheetEntry();
-      }
-    };
-  }, []);
+    setSheet(null);
+    if (sheet === 'discard') {
+      pendingFocusRef.current = draft.submission.kind === 'editing' ? 'discard' : 'retry';
+      return;
+    }
+    pendingFocusRef.current =
+      typeof sheet === 'object' && sheet !== null && 'kind' in sheet
+        ? createSheetDismissFocus(sheet)
+        : 'create';
+  };
+  useSheetHistory(sheet !== null, closeSheetByBack);
 
   const change = (lineId: string, delta: 1 | -1) => {
     const index = draft.lines.findIndex((line) => line.lineId === lineId);
@@ -2155,7 +2135,7 @@ function DraftPage({
           }}
           onDismiss={() => {
             setSheet(null);
-            pendingFocusRef.current = 'create';
+            pendingFocusRef.current = createSheetDismissFocus(sheet);
           }}
         />
       ) : sheetLine !== undefined && sheetEntry !== undefined ? (

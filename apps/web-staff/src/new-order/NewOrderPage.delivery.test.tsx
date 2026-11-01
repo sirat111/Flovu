@@ -3082,6 +3082,21 @@ describe('NewOrderPage Lieferung: unter dem Mindestbestellwert trotzdem anlegen'
     expect(fake.createCalls).toHaveLength(0);
   });
 
+  it('fehlen Mindestwert und Name: Zurück schließt wie Escape, Fokus zurück auf „Bestellung anlegen“', async () => {
+    const fake = await belowMinimumReady({}, 'phone');
+
+    await clickCreate();
+    // Zurück-Geste: der Verlauf verlässt den Eintrag des Blatts (der Eintrag darunter hat keinen Zustand).
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    });
+    await advance();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(createButton());
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
   it('fehlen Mindestwert und Name: keine Live-Region nennt einen Betrag', async () => {
     const said = recordAnnouncements();
     await belowMinimumReady({}, 'phone');
