@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (Epic AP-060, je Scheibe nach Planfreigabe); Bau erst nach Freigabe des Plans
-- **Phase:** D2 in `main` (PR #39) · E-a in `main` (PR #40) · E-b1 in `main` (PR #41, Gerätetest bestätigt) · E-b2 Paket 1 (S1–S4) in `main` (PR #42) · E-b2 Paket 2 (S5) in `main` (PR #43) · **E-b2 Paket 3 (S6–S9) 6 Vorgeführt** (Sirat am Tablet 2026-11-01: „passt“), nicht committet (Zweig `feat/ap-070-e-b2-uebersicht-heute`) (Zweig `feat/ap-070-e-b2-uebersicht-heute`, Start 2026-10-31)
+- **Phase:** D2 in `main` (PR #39) · E-a in `main` (PR #40) · E-b1 in `main` (PR #41, Gerätetest bestätigt) · E-b2 Paket 1 (S1–S4) in `main` (PR #42) · E-b2 Paket 2 (S5) in `main` (PR #43) · E-b2 Paket 3 (S6–S9) in `main` (PR #45, Vorführung Sirat am Tablet 2026-11-01: „passt“; PR #44 ersetzt, war in den Zweig von #43 statt nach `main` gemergt) · **E-b2 fertig** · als Nächstes E-e0 iPad-Vorprüfung, dann E-c
 - **Rang:** 2.89 — Notwendigkeit: erste Seite, auf der die Annahme selbst eine Bestellung aufnimmt; baut auf AP-069
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-10-27 · **Fertig am:** —

@@ -1,7 +1,7 @@
 # Code-Übersicht — was im fluvo-Code steckt
 
 - **Stand:** 2026-11-01 (Lieferung mit Ort, Straßenvorschlägen und Mindestwert-Ausnahme; „Kein Netz → auf Papier“ jetzt auch auf Übersicht und „Heute“; stabile Test-Infrastruktur) · gepflegt vom Agenten `code-erklaerer`
-- **Für wen:** Sirat — was es gibt, wofür es da ist, wie die Teile zusammenhängen. Wann was entstand, steht in den AP-Dateien und in Git, nicht hier. Der jüngste Teil „Kein Netz auf Übersicht und Heute“ liegt auf dem Arbeitszweig und ist noch nicht eingecheckt.
+- **Für wen:** Sirat — was es gibt, wofür es da ist, wie die Teile zusammenhängen. Wann was entstand, steht in den AP-Dateien und in Git, nicht hier.
 
 ---
 

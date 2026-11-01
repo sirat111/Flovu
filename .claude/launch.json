@@ -31,6 +31,39 @@
         "--strictPort"
       ],
       "port": 5173
+    },
+    {
+      "name": "serve-geraet",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=.env",
+        "--import",
+        "./apps/api/demo/enable-ts.mjs",
+        "apps/api/src/server.ts"
+      ],
+      "env": {
+        "FLUVO_HOST": "192.168.178.54",
+        "FLUVO_PORT": "8443",
+        "FLUVO_TLS_CERT_FILE": "C:\\Users\\sirat\\.fluvo-certs\\fluvo.pem",
+        "FLUVO_TLS_KEY_FILE": "C:\\Users\\sirat\\.fluvo-certs\\fluvo-key.pem"
+      },
+      "port": 8443,
+      "url": "https://192.168.178.54:8443"
+    },
+    {
+      "name": "serve-lokal",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "serve:e2e"
+      ],
+      "env": {
+        "FLUVO_HOST": "127.0.0.1",
+        "FLUVO_PORT": "4178",
+        "FLUVO_TLS_CERT_FILE": "",
+        "FLUVO_TLS_KEY_FILE": "",
+        "FLUVO_LOG_LEVEL": "warn"
+      },
+      "port": 4178
     }
   ]
 }
