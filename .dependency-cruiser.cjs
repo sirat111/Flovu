@@ -122,9 +122,9 @@ module.exports = {
     {
       name: 'no-testing-helpers-in-src',
       comment:
-        'Produktionscode (src/) importiert nie Test-Helfer — weder `@fluvo/db/testing` noch sonst etwas unter einem test/-Ordner. Sonst rutschen Test-Seeds und Test-Verbindungen in den Betrieb.',
+        'Produktionscode (src/) importiert nie Test-Helfer — weder `@fluvo/db/testing` noch sonst etwas unter einem test/-Ordner. Sonst rutschen Test-Seeds und Test-Verbindungen in den Betrieb. Testdateien neben dem Code (*.test.ts/tsx) sind kein Produktionscode und dürfen gemeinsame Helfer aus test/ nutzen.',
       severity: 'error',
-      from: { path: '^(?:apps|packages)/.+/src/' },
+      from: { path: '^(?:apps|packages)/.+/src/', pathNot: '\\.test\\.tsx?$' },
       to: { path: '^(?:apps|packages)/.+/test/' },
     },
   ],

@@ -334,3 +334,28 @@ describe('TodayView: Fokus beim Neuladen ohne Zutun', () => {
     }
   });
 });
+
+describe('TodayView: abgelaufene Sitzung beim Neuladen', () => {
+  it('meldet sie nach oben und beendet das Laden („Neu laden“ statt „Lädt …“)', async () => {
+    const expired = vi.fn();
+    renderToday(makeApi(dayList([order('5401')]), { status: 'session_expired' }).api, expired);
+    await screen.findByRole('table');
+
+    fireEvent.click(reloadButton());
+
+    await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(reloadButton().textContent).toBe('Neu laden'));
+    expect(reloadButton().getAttribute('aria-disabled')).not.toBe('true');
+  });
+});
+
+describe('TodayView: abgelaufene Sitzung beim ersten Laden', () => {
+  it('meldet sie nach oben und lässt keinen Ladehinweis stehen', async () => {
+    const expired = vi.fn();
+    renderToday(makeApi({ status: 'session_expired' }).api, expired);
+
+    await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText('Bestellungen werden geladen…')).toBeNull());
+    expect(screen.getByRole('heading', { level: 1, name: 'Bestellungen heute' })).toBeDefined();
+  });
+});

@@ -1,13 +1,15 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { OfflineIcon, TickIcon } from '../icons';
 import type { ConnectionStatus } from './connectivity';
+import { PAPER_STEP, SHOWN_STATE, outageTitle } from './outage-notice';
 
 // Hinweise der Übersicht zur Verbindung (Prototyp annahme-uebersicht, `alerts` offline und reconnected;
 // FA-14, ADR 0013). Offline oder gestört: die Pflicht-Meldung mit der Anleitung für Papier, über allem
 // anderen. Nach der Rückkehr: „Verbindung wieder da.“, bis jemand „Alles nachgetragen“ tippt; verschwindet
 // der Knopf mit dem Fokus (erneuter Ausfall), bekommt die Hülle Bescheid, um den Fokus auf einen
 // bleibenden Nachbarn zu setzen. Angesagt wird der Wechsel von der Hülle in ihrer immer eingehängten
-// Region, nicht hier (kein Doppeln). „+ Neue Bestellung“ und der Kopf bleiben nutzbar; die Seite „Neue
+// Region, nicht hier (kein Doppeln); die Meldung ist ein benannter Bereich wie der Papier-Hinweis auf
+// „Heute“, Titel als Name, Text und Schritte als Beschreibung. „+ Neue Bestellung“ und der Kopf bleiben nutzbar; die Seite „Neue
 // Bestellung“ sperrt selbst das Anlegen.
 //
 // Aus dem Prototyp übernommen sind nur die Sätze, die heute stimmen: die Zeit des Ausfalls wird nicht
@@ -15,15 +17,10 @@ import type { ConnectionStatus } from './connectivity';
 // fluvo noch nicht (abgehakt wird auf Papier statt auf dem Bon), und beim Nachtragen fragt fluvo noch nicht
 // nach der Uhrzeit.
 
-const OFFLINE_TITLE: Record<'offline' | 'degraded', string> = {
-  offline: 'Keine Verbindung.',
-  degraded: 'Server gestört.',
-};
-
-const OFFLINE_TEXT = 'Angezeigt ist der letzte geladene Stand. Jetzt auf Papier weiterarbeiten:';
+const OFFLINE_TEXT = `${SHOWN_STATE} Jetzt auf Papier weiterarbeiten:`;
 
 const OFFLINE_STEPS: readonly string[] = [
-  'Neue Bestellungen auf Papier aufnehmen. Sie werden später nicht nachgetragen.',
+  PAPER_STEP,
   'Was jetzt abgeholt oder geliefert wird, auf Papier notieren und nach der Rückkehr hier nachtragen.',
 ];
 
@@ -47,6 +44,9 @@ export function ConnectionNotes({
   // Der Knopf „Alles nachgetragen“ verschwand, während er den Fokus hatte.
   readonly onFocusLost: () => void;
 }) {
+  const titleId = useId();
+  const textId = useId();
+  const stepsId = useId();
   const showsButton = reconnected && connection !== 'offline' && connection !== 'degraded';
   const buttonHadFocusRef = useRef(false);
   const onFocusLostRef = useRef(onFocusLost);
@@ -61,12 +61,17 @@ export function ConnectionNotes({
   if (connection === 'offline' || connection === 'degraded') {
     return (
       <div className="notes" inert={inert}>
-        <div className="note note--error">
+        <div
+          className="note note--error"
+          role="group"
+          aria-labelledby={titleId}
+          aria-describedby={`${textId} ${stepsId}`}
+        >
           <OfflineIcon />
           <div>
-            <b>{OFFLINE_TITLE[connection]}</b>
-            <span>{OFFLINE_TEXT}</span>
-            <ol className="offline__steps">
+            <b id={titleId}>{outageTitle(connection)}</b>
+            <span id={textId}>{OFFLINE_TEXT}</span>
+            <ol id={stepsId} className="offline__steps">
               {OFFLINE_STEPS.map((step) => (
                 <li key={step}>{step}</li>
               ))}

@@ -1,7 +1,7 @@
 import { useCallback, useId, useState, type Ref } from 'react';
 import { OfflineIcon } from '../icons';
 import { isOffline, type ConnectionStatus } from './connectivity';
-import { BACK_SAID, outageNoticeOf } from './outage-notice';
+import { BACK_SAID, outageNoticeOf, type OutageNotice } from './outage-notice';
 import { MOUNT_OUTAGE_SAY_DELAY_MS, useOutageAnnouncement } from './use-outage-announcement';
 
 // Hinweis zur Verbindung auf den Bildschirmen vor der Hülle (Prototyp annahme-anmelden, Zustand offline):
@@ -18,13 +18,16 @@ export const OUTAGE_NOTE_ATTRIBUTE = 'data-outage-note';
 export function OutageNote({
   connection,
   noteRef,
+  noticeOf = outageNoticeOf,
 }: {
   readonly connection: ConnectionStatus;
   readonly noteRef?: Ref<HTMLDivElement>;
+  // Welcher Hinweis zu welchem Zustand gehört; ohne Angabe der vor der Anmeldung.
+  readonly noticeOf?: (connection: ConnectionStatus) => OutageNotice | null;
 }) {
   const titleId = useId();
   const detailId = useId();
-  const notice = outageNoticeOf(connection);
+  const notice = noticeOf(connection);
   if (notice === null) return null;
   return (
     <div

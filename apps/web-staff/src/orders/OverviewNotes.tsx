@@ -1,5 +1,6 @@
 import { useId, type ReactNode, type RefObject } from 'react';
 import type { IncompleteOrderListItem, OpenOrdersResponse } from '@fluvo/schemas';
+import { RELOAD_FAILED_DETAIL } from '../connectivity/outage-notice';
 import { CalendarIcon, NoteIcon } from '../icons';
 import { withoutReload } from '../link-click';
 import {
@@ -92,31 +93,68 @@ export function DoneFoot({
   );
 }
 
+// Ein Neuladen ist gescheitert, die zuletzt geladene Liste steht noch: ruhiger Hinweis über den Spalten,
+// benannter Bereich ohne Live-Region. Angesagt wird einmal kurz: nach „Neu laden“ `RELOAD_FAILED_SAID`,
+// nach einem Befehl der Titel.
+export const STALE_LIST_TITLE = 'Liste nicht aktuell.';
+export const RELOAD_FAILED_SAID = 'Neu laden hat nicht geklappt.';
+
+function StaleListNote() {
+  const titleId = useId();
+  const detailId = useId();
+  return (
+    <div className="notes">
+      <div
+        className="note note--warning"
+        role="group"
+        aria-labelledby={titleId}
+        aria-describedby={detailId}
+      >
+        <NoteIcon />
+        <div>
+          <b id={titleId}>{STALE_LIST_TITLE}</b>
+          <span id={detailId}>{RELOAD_FAILED_DETAIL}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Hinweise über den Spalten, darunter die Live-Region für die Ansage nach einem Neuladen. Ein Fehler
 // beim Quittieren, der schon im Blatt angesagt wurde, steht danach still (ohne `alert`) hier.
 export function OverviewNotices({
   stale,
   ackFailure,
   list,
+  listOutdated,
   announcement,
   announceId,
+  failedSaid,
 }: {
   readonly stale: StaleNotice | null;
   readonly ackFailure: AcknowledgeFailure | null;
   readonly list: OpenOrdersResponse;
+  // Das letzte Neuladen ist gescheitert, und der Hinweis dazu soll stehen.
+  readonly listOutdated: boolean;
   readonly announcement: string | null;
   // Macht eine gleiche Ansage erneut hörbar.
   readonly announceId: number;
+  // Kurzansage zu einem gescheiterten Neuladen per Hand; `id` je Tipp.
+  readonly failedSaid: { readonly text: string; readonly id: number } | null;
 }) {
+  let said: ReactNode = null;
+  if (announcement !== null) said = <span key={announceId}>{announcement}</span>;
+  else if (failedSaid !== null) said = <span key={`f${failedSaid.id}`}>{failedSaid.text}</span>;
   return (
     <>
+      {listOutdated ? <StaleListNote /> : null}
       {stale !== null ? <StaleNote notice={stale} /> : null}
       {ackFailure !== null ? (
         <AcknowledgeFailureNote failure={ackFailure} alert={ackFailure.sheetId === null} />
       ) : null}
       <ListNotes truncated={list.truncated} incomplete={list.incomplete} />
       <p className="visually-hidden" role="status">
-        {announcement !== null ? <span key={announceId}>{announcement}</span> : null}
+        {said}
       </p>
     </>
   );

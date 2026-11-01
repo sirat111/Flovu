@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from 'react';
 import type { OpenOrdersResponse } from '@fluvo/schemas';
 import type { OrdersApi } from '../api/orders';
+import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import {
+  firstLoadFailureView,
+  pageSpeaks,
+  stampOf,
+  useOutageChanges,
+  useReloadOnReturn,
+  type ReloadStamp,
+} from '../connectivity/page-reload';
 import { CancelSheet } from './CancelSheet';
 import { ConfirmAdvanceDialog } from './ConfirmAdvanceDialog';
 import { ackFailureOverList } from './needs-ack';
@@ -12,6 +21,8 @@ import {
   LoadFailure,
   LoadingState,
   OverviewNotices,
+  RELOAD_FAILED_SAID,
+  STALE_LIST_TITLE,
   sheetAckNotice,
   type LoadFailureKind,
 } from './OverviewNotes';
@@ -28,13 +39,28 @@ import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from './order-url';
 //
 // Die Befehle (Beenden, Stornieren, Quittieren) führt `useOrderCommands`. Ihre Ebenen (Rückfrage,
 // Grund-Blatt) liegen über Liste und Blatt; alles darunter ist inert, die Hülle erfährt es über
-// `onCoverChange`. Zeitzone und heutiger Geschäftstag kommen aus der Sitzung, nicht aus der Uhr des
-// Geräts. Eine Zeile öffnet das Detail-Blatt; die Adresse trägt dann nur die Bestell-ID
+// `onCoverChange`. Scheitert ein Neuladen, bleibt die geladene Liste stehen (ADR 0013: bei Ausfall zum
+// Nachsehen); sonst steht darüber „Liste nicht aktuell.“, offline/gestört nur die Papier-Meldung der
+// Hülle. Wann ein Scheitern angesagt und wann bei der Rückkehr neu geladen wird, regelt
+// `connectivity/page-reload`. Zeitzone und heutiger Geschäftstag kommen aus der Sitzung, nicht aus der
+// Uhr des Geräts. Eine Zeile öffnet das Detail-Blatt; die Adresse trägt dann nur die Bestell-ID
 // (`?order=<uuid>`), damit die Zurück-Taste das Blatt schließt.
 
+// Ein Abruf der offenen Liste: Stempel der Verbindungswechsel beim Auslösen und wie sein Scheitern
+// angesagt wird — `hand` (Tipp auf „Neu laden“), `command` (nach einem gelungenen Befehl), `null` still.
+type Say = 'hand' | 'command';
+
+interface Fetch {
+  readonly stamp: ReloadStamp;
+  readonly say: Say | null;
+}
+
 type ViewState =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'failed'; readonly failure: LoadFailureKind }
+  | { readonly kind: 'loading'; readonly fetch: Fetch }
+  // Die Sitzung ist abgelaufen, bevor eine Liste stand: nichts mehr zu zeigen, die Hülle wechselt zur
+  // Anmeldung.
+  | { readonly kind: 'expired'; readonly fetch: Fetch }
+  | { readonly kind: 'failed'; readonly failure: LoadFailureKind; readonly fetch: Fetch }
   | {
       readonly kind: 'ready';
       readonly list: OpenOrdersResponse;
@@ -42,18 +68,31 @@ type ViewState =
       // Ansage der Hinweise nach einem Neuladen; `announceId` macht eine gleiche Ansage erneut hörbar.
       readonly announcement: string | null;
       readonly announceId: number;
+      // Das letzte Neuladen ist gescheitert; die Liste ist der Stand davor.
+      readonly outdated: boolean;
+      readonly fetch: Fetch;
+      // Gescheitertes Neuladen mit Ansage, gesprochen, sobald feststeht, dass die Hülle schweigt.
+      readonly failedSay: {
+        readonly say: Say;
+        readonly stamp: ReloadStamp;
+        readonly id: number;
+      } | null;
     };
 
 type ViewAction =
-  | { readonly type: 'reload' }
+  | { readonly type: 'reload'; readonly fetch: Fetch }
   | { readonly type: 'loaded'; readonly list: OpenOrdersResponse; readonly announce: boolean }
-  | { readonly type: 'failed'; readonly failure: LoadFailureKind };
+  | { readonly type: 'failed'; readonly failure: LoadFailureKind }
+  // Die Sitzung ist abgelaufen: das Laden endet, die Hülle zeigt die Anmeldung.
+  | { readonly type: 'expired' };
 
 function reducer(state: ViewState, action: ViewAction): ViewState {
   switch (action.type) {
     case 'reload':
       // Eine geladene Liste bleibt beim Neuladen stehen; ein Fehler weicht dem Laden-Zustand.
-      return state.kind === 'ready' ? { ...state, reloading: true } : { kind: 'loading' };
+      return state.kind === 'ready'
+        ? { ...state, reloading: true, fetch: action.fetch, failedSay: null }
+        : { kind: 'loading', fetch: action.fetch };
     case 'loaded':
       return {
         kind: 'ready',
@@ -61,9 +100,28 @@ function reducer(state: ViewState, action: ViewAction): ViewState {
         reloading: false,
         announcement: action.announce ? notesAnnouncement(action.list) : null,
         announceId: state.kind === 'ready' ? state.announceId + 1 : 0,
+        outdated: false,
+        fetch: state.fetch,
+        failedSay: null,
       };
-    case 'failed':
-      return { kind: 'failed', failure: action.failure };
+    case 'failed': {
+      if (state.kind !== 'ready')
+        return { kind: 'failed', failure: action.failure, fetch: state.fetch };
+      const id = state.announceId + 1;
+      const { say, stamp } = state.fetch;
+      return {
+        ...state,
+        reloading: false,
+        outdated: true,
+        announcement: null,
+        announceId: id,
+        failedSay: say === null ? null : { say, stamp, id },
+      };
+    }
+    case 'expired':
+      return state.kind === 'ready'
+        ? { ...state, reloading: false }
+        : { kind: 'expired', fetch: state.fetch };
   }
 }
 
@@ -80,6 +138,7 @@ function notesAnnouncement(list: OpenOrdersResponse): string | null {
 const NO_ORDERS: OpenOrdersResponse['orders'] = [];
 
 function listPhaseOf(state: ViewState): ListPhase {
+  if (state.kind === 'expired') return 'failed';
   if (state.kind !== 'ready') return state.kind;
   return state.reloading ? 'reloading' : 'ready';
 }
@@ -102,6 +161,10 @@ export interface OrdersViewProps {
   readonly onCoverChange?: (covered: boolean) => void;
   // Ist es gesetzt, wechselt der Fuß ohne Neuladen zur Seite „Heute“.
   readonly onShowToday?: () => void;
+  // Verbindungszustand der App; ohne Angabe online.
+  readonly connection?: ConnectionStatus;
+  // Hauptüberschrift der Übersicht (in der Hülle): Ziel des Fokus, wenn die Fehlerfläche mit ihm weicht.
+  readonly headingRef?: RefObject<HTMLHeadingElement | null>;
 }
 
 export function OrdersView({
@@ -111,8 +174,14 @@ export function OrdersView({
   onSessionExpired,
   onCoverChange,
   onShowToday,
+  connection = 'online',
+  headingRef,
 }: OrdersViewProps) {
-  const [state, dispatch] = useReducer(reducer, { kind: 'loading' });
+  const changes = useOutageChanges(connection);
+  const [state, dispatch] = useReducer(reducer, stampOf(changes), (stamp): ViewState => ({
+    kind: 'loading',
+    fetch: { stamp, say: null },
+  }));
   // Anzahl der heute erledigten Bestellungen für den Fuß; `null`, solange sie unbekannt ist.
   // Wie die Liste über einen Reducer gesetzt: das Setzen geschieht erst nach dem Abruf.
   const [doneCount, setDoneCount] = useReducer(latestCount, null);
@@ -181,22 +250,24 @@ export function OrdersView({
       const request = requestRef.current;
       inFlightRef.current = true;
       const current = () => mountedRef.current && request === requestRef.current;
+      const fail = (failure: LoadFailureKind) => dispatch({ type: 'failed', failure });
       try {
         const result = await api.listOrders('open');
         if (!current()) return;
         if (result.status === 'ok') {
           if (result.view === 'open') dispatch({ type: 'loaded', list: result.list, announce });
-          else dispatch({ type: 'failed', failure: 'error' });
+          else fail('error');
         } else if (result.status === 'session_expired') {
+          dispatch({ type: 'expired' });
           reportExpired();
         } else if (result.status === 'network' || result.status === 'timeout') {
-          dispatch({ type: 'failed', failure: result.status });
+          fail(result.status);
         } else {
-          dispatch({ type: 'failed', failure: 'error' });
+          fail('error');
         }
       } catch {
         // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt die Seite nicht im Laden hängen.
-        if (current()) dispatch({ type: 'failed', failure: 'error' });
+        if (current()) fail('error');
       } finally {
         if (request === requestRef.current) inFlightRef.current = false;
       }
@@ -207,19 +278,26 @@ export function OrdersView({
   // `announce`: die Hinweise der neuen Liste ansagen. Nach einem Befehl spricht schon der Toast oder der
   // Hinweis; eine zweite Ansage darüber würde Vorleser übertönen. `overtake`: ein laufender Abruf kann
   // vor dem Befehl gestartet sein und den alten Stand bringen; deshalb ein neuer, der ihn verwirft.
+  // `say`: wie ein Scheitern angesagt wird; der Stempel gilt ab dem Auslösen.
+  const { count: changeCount, backCount } = changes;
   const startReload = useCallback(
-    (announce: boolean, overtake = false) => {
-      if (inFlightRef.current && !overtake) return;
-      dispatch({ type: 'reload' });
+    (announce: boolean, overtake = false, say: Say | null = null) => {
+      // Nach dem Sitzungsende wird nicht mehr geladen.
+      if (expiredRef.current || (inFlightRef.current && !overtake)) return;
+      dispatch({ type: 'reload', fetch: { stamp: { count: changeCount, backCount }, say } });
       void fetchOpen(announce);
       void fetchDoneCount();
     },
-    [fetchOpen, fetchDoneCount],
+    [fetchOpen, fetchDoneCount, changeCount, backCount],
   );
 
-  // Neu laden aus einer Handlung (Knopf, „Erneut versuchen", Seite wieder sichtbar).
-  const reload = useCallback(() => startReload(true), [startReload]);
-  const reloadAfterCommand = useCallback(() => startReload(false, true), [startReload]);
+  // Neu laden aus einer Handlung (Knopf, „Erneut versuchen"). Ohne Tipp (Rückkehr in den Tab, Rückkehr
+  // der Verbindung) still: keine Ansage der Hinweise, kein angesagtes Scheitern.
+  const reload = useCallback(() => startReload(true, false, 'hand'), [startReload]);
+  const reloadOnReturn = useCallback(() => startReload(false), [startReload]);
+  const reloadAfterCommand = useCallback(() => startReload(false, true, 'command'), [startReload]);
+  const reloadAfterOutage = useCallback(() => startReload(false, true), [startReload]);
+  const returnPending = useReloadOnReturn(state.fetch.stamp, changes, reloadAfterOutage);
 
   // Erstes Laden: der Anfangszustand ist schon „lädt".
   useEffect(() => {
@@ -229,11 +307,11 @@ export function OrdersView({
 
   useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') reload();
+      if (document.visibilityState === 'visible') reloadOnReturn();
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [reload]);
+  }, [reloadOnReturn]);
 
   // Zurück-/Vor-Taste: die Adresse bestimmt, ob und welches Blatt offen ist.
   useEffect(() => {
@@ -303,11 +381,28 @@ export function OrdersView({
   const sheetLayer: SheetLayer =
     layer === null ? 'top' : layer.kind === 'end' ? 'hidden' : 'covered';
 
-  // Fehlerfläche erscheint statt der Liste: Fokus auf ihre Überschrift, damit sie angesagt wird.
-  const failure = state.kind === 'failed' ? state.failure : null;
+  // Fehlerfläche erscheint statt der Liste (nur online; offline/gestört steht die Papier-Meldung der
+  // Hülle, während der Prüfung der Ladehinweis): Fokus auf ihre Überschrift, damit sie angesagt wird.
+  const failureView =
+    state.kind === 'failed' ? firstLoadFailureView(connection, returnPending) : null;
+  const failure = state.kind === 'failed' && failureView === 'failure' ? state.failure : null;
+  const failedSay = state.kind === 'ready' ? state.failedSay : null;
+  const failedSaid =
+    failedSay !== null && pageSpeaks(failedSay.stamp, changes)
+      ? { text: failedSay.say === 'hand' ? RELOAD_FAILED_SAID : STALE_LIST_TITLE, id: failedSay.id }
+      : null;
+  // Weicht die Fehlerfläche mit dem Fokus („Erneut versuchen“), geht er an die Hauptüberschrift. Nur wenn
+  // er zuletzt in der Fläche lag: ein Neuladen ohne Zutun zieht ihn nicht von anderswo weg. Verschwindet
+  // das fokussierte Element, kommt ein `blur` ohne neues Ziel; das zählt nicht als Verlassen.
+  const focusInFailureRef = useRef(false);
   useEffect(() => {
-    if (failure !== null) errorHeadingRef.current?.focus();
-  }, [failure]);
+    if (failure !== null) {
+      errorHeadingRef.current?.focus();
+    } else if (focusInFailureRef.current) {
+      focusInFailureRef.current = false;
+      headingRef?.current?.focus();
+    }
+  }, [failure, headingRef]);
 
   return (
     <>
@@ -318,16 +413,27 @@ export function OrdersView({
               ref={reloadButtonRef}
               type="button"
               className="btn overview__reload"
+              // Nie stumm deaktiviert: während des Ladens sagt die Beschriftung, was passiert.
               aria-busy={state.reloading}
-              onClick={reload}
+              aria-disabled={state.reloading}
+              onClick={state.reloading ? undefined : reload}
             >
-              Neu laden
+              {state.reloading ? 'Lädt …' : 'Neu laden'}
             </button>
           ) : null}
         </div>
-        {state.kind === 'loading' ? <LoadingState /> : null}
-        {state.kind === 'failed' ? (
-          <LoadFailure failure={state.failure} headingRef={errorHeadingRef} onRetry={reload} />
+        {state.kind === 'loading' || failureView === 'loading' ? <LoadingState /> : null}
+        {failure !== null ? (
+          <div
+            onFocus={() => {
+              focusInFailureRef.current = true;
+            }}
+            onBlur={(event) => {
+              if (event.relatedTarget !== null) focusInFailureRef.current = false;
+            }}
+          >
+            <LoadFailure failure={failure} headingRef={errorHeadingRef} onRetry={reload} />
+          </div>
         ) : null}
         {state.kind === 'ready' ? (
           <>
@@ -342,8 +448,10 @@ export function OrdersView({
               stale={stale}
               ackFailure={ackFailureOverList(ackFailure, sheetOpen, state.list.orders)}
               list={state.list}
+              listOutdated={state.outdated && !isOffline(connection)}
               announcement={state.announcement}
               announceId={state.announceId}
+              failedSaid={failedSaid}
             />
             <OrderColumns
               orders={state.list.orders}
