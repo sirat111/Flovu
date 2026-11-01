@@ -19,6 +19,7 @@ import { useEffect } from 'react';
 import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore, type DraftsStore } from './new-order/use-drafts-store';
+import { historySettled } from '../test/history-settle';
 
 // Mehrere offene Eingaben auf „Neue Bestellung“ (Prototyp annahme-bestellung, Kopf): Auf `/neu` ersetzt
 // eine eigene Kopfleiste den Kopf der Hülle — „Übersicht“ (zurück), die Marke, die offenen Eingaben als
@@ -563,6 +564,9 @@ describe('Shell: „+ Neue Bestellung“', () => {
     );
 
     await waitFor(() => expect(draftButtons()).toHaveLength(2));
+    // Die verworfene Seite geht beim Aushängen einen Schritt im Verlauf zurück; der kommt noch in diesem
+    // Test an.
+    await historySettled();
     expect(newDraftButton().getAttribute('aria-disabled')).not.toBe('true');
   });
 });
@@ -812,6 +816,9 @@ describe('Shell: Eingaben schließen', () => {
     expect(pressedDraft()).toBe('Lieferung · 1 Artikel');
     expect(positionTexts()).toHaveLength(1);
     await waitFor(() => expect(notesRegion().textContent ?? '').toContain('Eingabe verworfen.'));
+    // Die verworfene Seite geht beim Aushängen einen Schritt im Verlauf zurück; der kommt noch in diesem
+    // Test an.
+    await historySettled();
   });
 
   it('schließt nach „Zur Übersicht“ die angelegte Eingabe; die andere offene bleibt und ist aktiv', async () => {
@@ -970,6 +977,9 @@ describe('Shell: jede offene Eingabe lässt sich verwerfen', () => {
       ),
     );
     await waitFor(() => expect(document.activeElement).toBe(draftButton(/^Abholung · 1 Artikel/)));
+    // Die verworfene Seite geht beim Aushängen einen Schritt im Verlauf zurück; der kommt noch in diesem
+    // Test an.
+    await historySettled();
   });
 
   it('lässt die Eingabe stehen, wenn „Weiter aufnehmen“ gewählt wird', async () => {
@@ -984,6 +994,8 @@ describe('Shell: jede offene Eingabe lässt sich verwerfen', () => {
     );
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Das Blatt geht beim Schließen einen Schritt im Verlauf zurück; der kommt noch in diesem Test an.
+    await historySettled();
     expect(draftLabels()).toEqual(['Abholung · 1 Artikel · …501']);
     expect(positionTexts()).toHaveLength(1);
   });
@@ -1233,6 +1245,9 @@ describe('Shell: ungeklärte Eingaben fallen auf', () => {
       }),
     );
     await waitFor(() => expect(notesRegion().textContent ?? '').not.toContain(UNCLEAR_NOTE));
+    // Die verworfene Seite geht beim Aushängen einen Schritt im Verlauf zurück; der kommt noch in diesem
+    // Test an.
+    await historySettled();
   });
 });
 
@@ -1555,6 +1570,9 @@ describe('Shell: Positionsblatt und Meldungen der Hülle', () => {
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Verwerfen' }),
     );
     await waitFor(() => expect(notesRegion().textContent ?? '').toContain(DISCARDED));
+    // Die verworfene Seite geht beim Aushängen einen Schritt im Verlauf zurück; der kommt noch in diesem
+    // Test an.
+    await historySettled();
   }
 
   async function openPositionSheet(): Promise<HTMLElement> {
@@ -1575,6 +1593,8 @@ describe('Shell: Positionsblatt und Meldungen der Hülle', () => {
 
     fireEvent.click(within(sheet).getByRole('button', { name: 'Fertig' }));
     await settle();
+    // Das Schließen geht einen Schritt im Verlauf zurück; der kommt noch in diesem Test an.
+    await historySettled();
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(notesRegion().textContent ?? '').toContain(DISCARDED);

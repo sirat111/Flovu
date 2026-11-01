@@ -16,6 +16,7 @@ import type {
 } from './api/orders';
 import type { NewOrderApi } from './api/new-order';
 import { Shell, type ShellProps } from './Shell';
+import { historySettled } from '../test/history-settle';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
 
@@ -390,6 +391,8 @@ describe('Shell: Detail-Blatt', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Das Schließen geht einen Schritt im Verlauf zurück; der kommt noch in diesem Test an.
+    await historySettled();
     expect(screen.getByRole('banner').closest('[inert]')).toBeNull();
     expect(screen.getByRole('navigation', { name: 'Ansichten' }).closest('[inert]')).toBeNull();
     window.history.replaceState(null, '', '/');

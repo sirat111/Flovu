@@ -1022,18 +1022,43 @@ describe('NewOrderPage: Blatt einer verschwundenen Position', () => {
 // --- Verlaufseintrag des Blatts ---------------------------------------------------------------------
 
 describe('NewOrderPage: Verlaufseintrag des Blatts', () => {
-  it('nimmt beim Schließen mit „Fertig“ keinen Rücksprung im Verlauf vor, sondern neutralisiert den Eintrag', async () => {
+  it('geht beim Schließen mit „Fertig“ genau einen Schritt zurück und hinterlässt keinen verwaisten Eintrag', async () => {
     const back = vi.spyOn(window.history, 'back');
     renderView(fakeApi(), draftWith(FUNGHI_ID, FUNGHI_LARGE));
     await advance();
     await openSheet(FUNGHI_LARGE_LABEL);
+    const lengthWithSheet = window.history.length;
     expect(window.history.state).not.toBeNull();
 
     await closeWithDone();
+    // jsdom reiht den Verlaufsschritt in die gefälschte Uhr ein.
+    await advance(1);
 
-    expect(back).not.toHaveBeenCalled();
+    expect(back).toHaveBeenCalledTimes(1);
     expect(window.history.state).toBeNull();
     expect(window.location.pathname).toBe('/neu');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Der Eintrag des Blatts liegt nur noch als Vorwärts-Schritt; ein neues Öffnen ersetzt ihn.
+    await openSheet(FUNGHI_LARGE_LABEL);
+    expect(window.history.length).toBe(lengthWithSheet);
+  });
+
+  it('legt keinen Blatt-Eintrag unter einer fremden Adresse an, wenn der Rücksprung erst dort ankommt', async () => {
+    renderView(fakeApi(), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance();
+    // Der Eintrag, auf dem der Rücksprung landen wird, trägt inzwischen eine andere Ansicht.
+    window.history.replaceState(null, '', '/heute');
+    await openSheet(FUNGHI_LARGE_LABEL);
+    // Schließen per Knopf stößt den Rücksprung an; das Blatt öffnet wieder, bevor er ankommt.
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Fertig' }));
+    fireEvent.click(positionButton(FUNGHI_LARGE_LABEL));
+    expect(screen.getByRole('dialog')).toBeDefined();
+
+    // jsdom reiht den Verlaufsschritt in die gefälschte Uhr ein.
+    await advance(1);
+
+    expect(window.history.state).toBeNull();
+    expect(window.location.pathname).toBe('/heute');
   });
 
   it('räumt den Eintrag auf, wenn die Seite mit offenem Blatt aushängt', async () => {
@@ -1043,9 +1068,12 @@ describe('NewOrderPage: Verlaufseintrag des Blatts', () => {
     await openSheet(FUNGHI_LARGE_LABEL);
 
     view.unmount();
+    // jsdom reiht den Verlaufsschritt in die gefälschte Uhr ein.
+    await advance(1);
 
-    expect(back).not.toHaveBeenCalled();
+    expect(back).toHaveBeenCalledTimes(1);
     expect(window.history.state).toBeNull();
+    expect(window.location.pathname).toBe('/neu');
   });
 
   it('tut bei der Zurück-Geste auf einem verwaisten Eintrag nichts Sichtbares', async () => {
@@ -1053,6 +1081,10 @@ describe('NewOrderPage: Verlaufseintrag des Blatts', () => {
     await advance();
     await openSheet(FUNGHI_LARGE_LABEL);
     await closeWithDone();
+    // jsdom reiht den Verlaufsschritt in die gefälschte Uhr ein; danach steht nur noch der Eintrag der
+    // Seite da.
+    await advance(1);
+    expect(window.history.state).toBeNull();
     const focused = document.activeElement;
     const before = said();
     const ticketBefore = ticket().textContent;

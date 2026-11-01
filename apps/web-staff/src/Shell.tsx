@@ -42,6 +42,7 @@ import {
 import { CREATED_DURING_OUTAGE_TEXT } from './new-order/OrderConfirmation';
 import { hasVisibleOutageHint, NO_OUTAGE_MARKS, type OutageMarks } from './new-order/outage-marks';
 import type { DraftsStore } from './new-order/use-drafts-store';
+import { isNewOrderSheetEntry } from './new-order/use-sheet-history';
 import { TodayView } from './today/TodayView';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
 
@@ -418,7 +419,10 @@ export function Shell({
     (next: ShellView) => {
       const path = pathForView(next);
       if (window.location.pathname !== path || window.location.search !== '') {
-        window.history.pushState(null, '', path);
+        // Steht oben noch der Eintrag eines Blatts (es schließt gerade mit diesem Wechsel), ersetzt die
+        // neue Adresse ihn; sonst bliebe ein toter Eintrag, und ein späteres Zurück liefe ins Leere.
+        if (isNewOrderSheetEntry(window.history.state)) window.history.replaceState(null, '', path);
+        else window.history.pushState(null, '', path);
       }
       enter(next);
     },
