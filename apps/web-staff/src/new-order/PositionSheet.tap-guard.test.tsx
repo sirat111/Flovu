@@ -1,0 +1,323 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { OrderingMenuSchema, type OrderingMenu } from '@fluvo/schemas';
+import { PositionSheet } from './PositionSheet';
+import type { DraftLine } from './order-draft';
+
+// Tipp-Schutz des Positionsblatts, wie bei der Rückfrage: Ein Klick auf „Fertig“, „Position entfernen“,
+// „… entfernen“ eines Extras oder den Schleier zählt nur, wenn seit dem Einhängen ein `pointerdown` im
+// Blatt kam (gleich welcher Zeiger), und nie als zweiter Klick einer Klickfolge (`detail` > 1). So löst
+// der zweite Tipp eines Doppeltipps auf die Position, die das Blatt öffnet, nichts im Blatt aus. Ein
+// Klick über die Tastatur (`detail` 0) oder einer Bedienhilfe (`pointerId` < 0) bleibt frei; die
+// `pointerId` eines Fingers wird nicht abgeglichen. Erfundene Testdaten.
+
+const FUNGHI_ID = '0f6f0f6f-0f6f-4f6f-8f6f-000000000023';
+const FUNGHI_LARGE = '0a7a0a7a-0a7a-4a7a-8a7a-000000002302';
+const CHEESE = '0b8b0b8b-0b8b-4b8b-8b8b-000000000001';
+const CHEESE_NAME = 'Extra Käse (erfunden)';
+
+const MENU: OrderingMenu = OrderingMenuSchema.parse({
+  categories: [
+    {
+      id: '0f6f0f6f-0f6f-4f6f-8f6f-000000000001',
+      name: 'Pizza',
+      items: [
+        {
+          id: FUNGHI_ID,
+          name: 'Pizza Funghi (erfunden)',
+          item_number: '23',
+          available: true,
+          variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
+          options: [
+            {
+              id: CHEESE,
+              name: CHEESE_NAME,
+              surcharges: [{ variant_id: FUNGHI_LARGE, surcharge_cents: 150 }],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  incomplete: [],
+});
+
+// Position mit gewähltem Extra: das Blatt zeigt dazu „Extra Käse (erfunden) entfernen“.
+const LINE: DraftLine = {
+  lineId: 'line-1',
+  itemId: FUNGHI_ID,
+  variantId: FUNGHI_LARGE,
+  quantity: 1,
+  optionIds: [CHEESE],
+  note: '',
+};
+
+function Opener({
+  onDone,
+  onRemove,
+  onRemoveOption,
+}: {
+  readonly onDone: () => void;
+  readonly onRemove: () => void;
+  readonly onRemoveOption: (optionId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const item = MENU.categories[0]?.items[0];
+  const variant = item?.variants[0];
+  if (item === undefined || variant === undefined) throw new Error('test setup: Karte');
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Position öffnen
+      </button>
+      {open ? (
+        <PositionSheet
+          item={item}
+          variant={variant}
+          categoryName="Pizza"
+          line={LINE}
+          onAddOption={() => undefined}
+          onRemoveOption={(optionId) => onRemoveOption(optionId)}
+          onNoteChange={() => undefined}
+          onDone={() => {
+            onDone();
+            setOpen(false);
+          }}
+          onRemove={onRemove}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function setup() {
+  const onDone = vi.fn();
+  const onRemove = vi.fn();
+  const onRemoveOption = vi.fn();
+  render(<Opener onDone={onDone} onRemove={onRemove} onRemoveOption={onRemoveOption} />);
+  return { onDone, onRemove, onRemoveOption };
+}
+
+function doneButton(): HTMLElement {
+  return screen.getByRole('button', { name: 'Fertig' });
+}
+
+function removeButton(): HTMLElement {
+  return screen.getByRole('button', { name: 'Position entfernen' });
+}
+
+function removeExtraButton(): HTMLElement {
+  return screen.getByRole('button', { name: `${CHEESE_NAME} entfernen` });
+}
+
+function scrim(): HTMLElement {
+  const el = document.querySelector('.scrim');
+  if (!(el instanceof HTMLElement)) throw new Error('kein Schleier');
+  return el;
+}
+
+// Der Tipp, der das Blatt öffnet: `pointerdown` vor dem Einhängen, `click` mit `detail` 1.
+function openByTap(): void {
+  const opener = screen.getByRole('button', { name: 'Position öffnen' });
+  fireEvent.pointerDown(opener, { pointerId: 1, pointerType: 'touch', isPrimary: true });
+  fireEvent.click(opener, { detail: 1 });
+}
+
+function touchDown(el: Element, pointerId = 1, isPrimary = true): void {
+  fireEvent.pointerDown(el, { pointerId, pointerType: 'touch', isPrimary });
+}
+
+// Klick, wie ihn Chrome liefert: als PointerEvent mit der `pointerId` des auslösenden Zeigers.
+function pointerClick(el: Element, init: { readonly detail: number; readonly pointerId: number }) {
+  fireEvent(
+    el,
+    new PointerEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      button: 0,
+      pointerType: init.pointerId < 0 ? '' : 'touch',
+      isPrimary: init.pointerId >= 0,
+      ...init,
+    }),
+  );
+}
+
+describe('PositionSheet — Tipp-Schutz', () => {
+  it('der zweite Klick einer Klickfolge auf „Position entfernen“ entfernt nichts', () => {
+    const { onRemove } = setup();
+    openByTap();
+
+    touchDown(removeButton());
+    fireEvent.click(removeButton(), { detail: 2 });
+
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it('ein Klick ohne pointerdown im Blatt nach dem Öffnen entfernt nichts und schließt nicht', () => {
+    const { onDone, onRemove } = setup();
+    openByTap();
+
+    fireEvent.click(removeButton(), { detail: 1 });
+    fireEvent.click(doneButton(), { detail: 1 });
+
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('ein Klick auf den Schleier ohne pointerdown im Blatt schließt nicht', () => {
+    const { onDone } = setup();
+    openByTap();
+
+    fireEvent.click(scrim(), { detail: 1 });
+
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('der zweite Klick einer Klickfolge auf „… entfernen“ eines Extras entfernt es nicht', () => {
+    const { onRemoveOption } = setup();
+    openByTap();
+
+    touchDown(removeExtraButton());
+    fireEvent.click(removeExtraButton(), { detail: 2 });
+
+    expect(onRemoveOption).not.toHaveBeenCalled();
+  });
+
+  it('ein Klick ohne pointerdown im Blatt auf „… entfernen“ eines Extras entfernt es nicht', () => {
+    const { onRemoveOption } = setup();
+    openByTap();
+
+    fireEvent.click(removeExtraButton(), { detail: 1 });
+
+    expect(onRemoveOption).not.toHaveBeenCalled();
+  });
+
+  it('ein normaler Tipp (pointerdown und click nach dem Öffnen) wirkt auf Extra, „Position entfernen“ und „Fertig“', () => {
+    const { onDone, onRemove, onRemoveOption } = setup();
+    openByTap();
+
+    touchDown(removeExtraButton());
+    fireEvent.click(removeExtraButton(), { detail: 1 });
+    touchDown(removeButton());
+    fireEvent.click(removeButton(), { detail: 1 });
+    touchDown(doneButton());
+    fireEvent.click(doneButton(), { detail: 1 });
+
+    expect(onRemoveOption).toHaveBeenCalledWith(CHEESE);
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('ein Tipp auf den Schleier nach pointerdown schließt', () => {
+    const { onDone } = setup();
+    openByTap();
+
+    touchDown(scrim());
+    fireEvent.click(scrim(), { detail: 1 });
+
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('ein Klick über die Tastatur (detail 0) wirkt ohne pointerdown', () => {
+    const { onDone, onRemove } = setup();
+    openByTap();
+
+    fireEvent.click(removeButton(), { detail: 0 });
+    fireEvent.click(doneButton(), { detail: 0 });
+
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  for (const [label, target, expected] of [
+    ['„Fertig“', doneButton, 'done'],
+    ['„Position entfernen“', removeButton, 'remove'],
+    ['„… entfernen“ eines Extras', removeExtraButton, 'removeOption'],
+    ['den Schleier', scrim, 'done'],
+  ] as const) {
+    it(`ein Klick einer Bedienhilfe (detail 1, pointerId -1) auf ${label} wirkt ohne pointerdown`, () => {
+      const handlers = setup();
+      openByTap();
+
+      pointerClick(target(), { detail: 1, pointerId: -1 });
+
+      expect(handlers.onDone).toHaveBeenCalledTimes(expected === 'done' ? 1 : 0);
+      expect(handlers.onRemove).toHaveBeenCalledTimes(expected === 'remove' ? 1 : 0);
+      expect(handlers.onRemoveOption).toHaveBeenCalledTimes(expected === 'removeOption' ? 1 : 0);
+    });
+  }
+
+  it('der zweite Klick einer Klickfolge zählt nie, auch mit pointerId -1', () => {
+    const { onRemove } = setup();
+    openByTap();
+
+    pointerClick(removeButton(), { detail: 2, pointerId: -1 });
+
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it('der zweite Klick einer Klickfolge auf „Fertig“ oder den Schleier schließt nicht, auch nach pointerdown', () => {
+    const { onDone } = setup();
+    openByTap();
+
+    touchDown(doneButton());
+    fireEvent.click(doneButton(), { detail: 2 });
+    touchDown(scrim());
+    fireEvent.click(scrim(), { detail: 2 });
+
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('ein Klick über die Tastatur (detail 0) auf „… entfernen“ eines Extras wirkt ohne pointerdown', () => {
+    const { onRemoveOption } = setup();
+    openByTap();
+
+    fireEvent.click(removeExtraButton(), { detail: 0 });
+
+    expect(onRemoveOption).toHaveBeenCalledWith(CHEESE);
+  });
+
+  it('ein Klick mit pointerId 0 und detail 1 ohne pointerdown zählt nicht (bewusst: Zeiger ohne Antippen im Blatt)', () => {
+    const { onRemove } = setup();
+    openByTap();
+
+    pointerClick(removeButton(), { detail: 1, pointerId: 0 });
+
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it('ein Tipp mit nicht primärem Zeiger wirkt (der Handballen lag zuerst auf)', () => {
+    const { onRemove } = setup();
+    openByTap();
+
+    touchDown(removeButton(), 2, false);
+    pointerClick(removeButton(), { detail: 1, pointerId: 2 });
+
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('ein Klick mit anderer pointerId als das pointerdown wirkt (kein Aussperren)', () => {
+    const { onRemove } = setup();
+    openByTap();
+
+    touchDown(removeButton(), 2);
+    pointerClick(removeButton(), { detail: 1, pointerId: 1 });
+
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('nach Schließen und erneutem Öffnen zählt ein Klick ohne pointerdown nicht', () => {
+    const { onDone, onRemove } = setup();
+    openByTap();
+    touchDown(doneButton());
+    fireEvent.click(doneButton(), { detail: 1 });
+    expect(onDone).toHaveBeenCalledTimes(1);
+
+    openByTap();
+    fireEvent.click(removeButton(), { detail: 1 });
+
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+});

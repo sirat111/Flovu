@@ -405,6 +405,8 @@ body {
   background: var(--color-scrim);
   z-index: 20;
   border: 0;
+  /* Tablet: kein Doppeltipp-Zoom, der den zweiten Tipp verschluckt oder verschiebt. */
+  touch-action: manipulation;
 }
 /* Kontrastdesign: der Schatten fällt weg, ein Rand in Textfarbe trennt das Blatt von der Seite. */
 @media (forced-colors: active) {
@@ -426,6 +428,7 @@ body {
   flex-direction: column;
   gap: var(--space-4);
   overflow-y: auto;
+  touch-action: manipulation;
 }
 .sheet__head {
   display: flex;
@@ -1191,6 +1194,7 @@ body {
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-float); /* taste-skill-ignore: schwebt über dem Formular */
+  touch-action: manipulation;
 }
 .sug__opt {
   display: flex;
@@ -1201,6 +1205,8 @@ body {
   padding: 0 var(--space-3);
   border-radius: var(--radius-sm);
   cursor: pointer;
+  /* `touch-action` erbt nicht: die Zeile trägt es selbst. */
+  touch-action: manipulation;
 }
 .sug__opt span {
   font-size: var(--text-sm);

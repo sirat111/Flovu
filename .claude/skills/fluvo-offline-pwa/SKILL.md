@@ -110,6 +110,17 @@ CloudPRNT braucht den Server. Rückfall: Druck aus der PWA direkt an den Drucker
 
 Wenig technikaffines, wechselndes Personal: Tippziele nach Design-System „Fokus“: **52 px** Standard, **mind. 44 px** in Bestellzeilen, **64 px** für die eine Haupthandlung (Skill `fluvo-design-system`); je Ansicht steht genau eine Sache groß (Jetzt-Leiste), je Zeile höchstens ein Aktionsknopf; keine versteckten Gesten. Verbindungsstatus dauerhaft sichtbar („Offline — 3 Aktionen warten"). Küchendisplay im Kiosk-Modus: Bildschirm wach halten (Wake Lock), kein Scrollen für die wichtigsten Bestellungen. Fahrer-PWA läuft auf Privathandys — alte Geräte und schwaches Netz einplanen.
 
+### Tipp-Schutz am Tablet (`apps/web-staff/src/new-order/`)
+
+Ein Blatt oder eine Liste erscheint, während der Finger noch liegt; der zweite Tipp eines Doppeltipps träfe sonst einen Knopf, den niemand gesehen hat. Muster für neuen Code:
+
+- **Modale Blätter nutzen `useSheetTapGuard`** (`use-sheet-tap-guard.ts`): `onPointerDown` an Schleier **und** Blatt, jeder Klick-Handler (auch Schleier und kleine Knöpfe wie „× entfernen“) fragt zuerst `counts(event)`. Regel der Reihe nach: (1) zweiter Klick einer Folge (`detail > 1`) zählt nie, vor allen Ausnahmen; (2) Tastatur (`detail 0`) zählt; (3) `pointerId < 0` zählt — Klick einer Bedienhilfe ohne Antippen; (4) `detail 1` zählt nur, wenn seit dem Einhängen ein `pointerdown` im Blatt kam. Keine Zeitsperre. Regeln 1–3 als `countsWithoutTap` wiederverwenden, nicht nachbauen.
+- **Bewusst kein `isPrimary`-Filter und kein Zeiger-ID-Abgleich** zwischen `pointerdown` und `click`: liegt der Handballen zuerst auf (tippender Finger nicht primär) oder liefert ein Browser beim Klick eine andere ID, wären alle Knöpfe still tot. Dieses Aussperren wiegt schwerer als der Grenzfall „zweiter Finger berührt das Blatt“.
+- **Vorschlagslisten über `useBoxTap`** (`use-box-tap.ts`): beim `pointerdown` Marke je Zeile plus Zeiger-ID; ein Klick übernimmt nur die markierte Zeile. Ohne Marke zählt ein Klick nur nach `countsWithoutTap` — sonst übernimmt ein Tipp neben den Kasten eine Zeile, die bis zum Klick unter den Finger gewachsen ist (falsche Adresse). Die Zeiger-ID dient nur dazu, dass fremdes Loslassen/Abbrechen den Tipp nicht beendet; ein Rückfall darf nie sperren.
+- **`touch-action: manipulation`** an Knöpfen, Listen und Zeilen, Schleier und Blatt (in `docs/konzept/oberflaechen/design-system/bausteine.css`; erbt nicht, jede Zeile trägt es selbst): kein Doppeltipp-Zoom. Zwei-Finger-Zoom bleibt — nie `user-scalable=no`.
+- **Tests:** jsdom setzt `isPrimary` standardmäßig `false` und `pointerId` 0 — Zeiger-Ereignisse ausdrücklich mit Werten senden, Produktivcode nicht um jsdom biegen. Doppeltipp als `click` mit `detail 2`; Bedienhilfe als `click` mit `detail 1`, `pointerId -1` ohne vorheriges `pointerdown`; `pointerId 0` ohne Berührung muss verworfen werden.
+- **Am Gerät belegen**, was jsdom und Playwright nicht zeigen: TalkBack, Schaltersteuerung, Voice Access (Android/Chrome ist das Zielgerät). Ein Verwerfen ist still — schnelles Nachtippen auf einen nachrückenden Knopf verpufft (akzeptiert), ein Aussperren fiele ohne Telemetrie niemandem auf (Q76).
+
 ## Tests
 
 Abläufe „Netz weg → handeln → Netz da" mit Playwright (`context.setOffline(true)`). Prüfen: alles genau einmal auf dem Server, abgelehnte Aktionen sichtbar.
