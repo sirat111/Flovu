@@ -45,6 +45,17 @@ ADR 0013 legt fest, dass der Pilot beim Internetausfall auf Papier arbeitet und 
 - Die automatische KI-Pause aus ADR 0013 Punkt 1 (Server erkennt, dass das Tablet nicht erreichbar ist) ist hiervon **nicht** gelöst; sie braucht einen Herzschlag vom Tablet zum Server und kommt mit der Voice-Scheibe.
 - Skills nachgezogen: `fluvo-offline-pwa` (Verbindungszustand), `fluvo-multi-tenant` (Ausnahmen ohne Tenant-Kontext).
 
+## Nachtrag 2026-10-31 (AP-070 Teil E-b2, Übersicht und „Heute")
+
+Teil E-b2 wendet die Störungserkennung auf die Seiten mit Listen an (Übersicht, „Heute"):
+
+- **Liste bleibt stehen und wird gekennzeichnet.** Scheitert ein Neuladen, zeigt die Seite weiter die zuletzt geladene Liste statt einer leeren Fläche. Online ein ruhiger Hinweis („Liste nicht aktuell." / „Neu laden hat nicht geklappt."), offline/gestört **genau ein** Papier-Hinweis als benannter Bereich mit dem letzten geladenen Stand (nicht zusätzlich eine zweite Fehlerfläche „Keine Verbindung.").
+- **Bei Rückkehr offline/gestört → online** lädt die Seite **einmal still neu** (die Liste kann veraltet sein), ohne eigene Ansage.
+- **Pro Tipp genau eine Ansage.** Jeder Abruf trägt beim Auslösen einen Stempel der Verbindungswechsel; wechselt die Verbindung während des Abrufs, spricht nur die Hülle, und die Seite sagt das Scheitern nicht zusätzlich an. Scheitert ein Neuladen per Hand ohne Verbindungswechsel (z. B. 4xx), sagt die Seite einmal je Tipp kurz an; nur ein automatisches Neuladen bleibt still.
+- **Gemeinsame Regeln** für Ansage und Still-Neuladen liegen in `apps/web-staff/src/connectivity/page-reload.ts` (ein Stempel je Abruf statt mehrerer Zähler/Merker je Seite), von Übersicht und „Heute" geteilt.
+
+Entschieden von Sirat am 2026-10-31 (fünf Punkte: Hinweis offline ausgeblendet, solange die Papier-Meldung steht; einmalige Ansage bei gescheitertem Neuladen per Hand; nur eine Ansage auf „Heute" bei „Neu laden" ohne Netz; „Liste bleibt" auch nach Befehlen wie Quittieren/Beenden/Stornieren; „Heute" im Ausfall ohne zweite Fehlerfläche) und Jarvis-Auslegungen im Sinne von „eine Ansage"; Einzelheiten in [AP-070](../arbeitspakete/AP-070-handannahme-oberflaeche.md), Abschnitt „E-b2 Paket 3".
+
 ## Wann neu bewerten
 
 - Vor dem ersten Internet-Deployment oder mit mehreren Server-Instanzen (Merker und Bremse sind prozesslokal; Reverse-Proxy bestimmt die echte Client-IP).

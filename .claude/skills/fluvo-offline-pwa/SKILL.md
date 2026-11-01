@@ -79,7 +79,19 @@ Die Annahme legt **keine** Bestellung offline an und rechnet **keinen** Betrag s
 - **Nach der Rückkehr nichts automatisch senden.** Offene Eingaben bekommen den Hinweis „Verbindung wieder da — …“ bzw. „Während der Störung offen — …“ (am Knopf per `aria-describedby`), ohne Sperre; eine danach angelegte Bestellung bestätigt mit „Während der Störung angelegt — Papierzettel nicht zusätzlich weitergeben.“ (welche Eingaben während der Störung offen waren, merkt `new-order/outage-marks.ts`).
 - **Anlegen ist zweifach gesperrt:** in der Oberfläche mit sichtbarem Grund und in `useCreateOrder` selbst, dort schon bei jedem Zustand außer `online` (auch während `checking`) — kein Weg sendet ohne gesicherte Verbindung.
 - **Ansage zentral in der Hülle** (`ConnectionNotes.tsx`), nicht je Seite. Die Übersicht zeigt offline eine Papier-Meldung, „+ Neue Bestellung“ bleibt nutzbar (Abweichung vom Prototyp, ADR 0044).
-- **Noch nicht angeschlossen:** Anmeldeseite und „Tablet einrichten“ (zeigen bei Störung nur „Etwas ist schiefgelaufen“) → AP-070 Teil E.
+- **Anmeldeseite, Start und Einrichten** nutzen seit E-b2 denselben Verbindungszustand: Störungs-/Papier-Hinweis statt „Etwas ist schiefgelaufen“, „Anmelden“ bei offline/gestört gesperrt mit Grund, selbsttätiges Neuladen nur beim Übergang offline/gestört → online.
+
+### Listen-Seiten bei Störung (AP-070 E-b2, `connectivity/page-reload.ts`)
+
+Übersicht und „Heute“ teilen einen Baustein, statt die Mechanik je Seite doppelt zu bauen:
+
+- **`stampOf` / `ReloadStamp`:** Jeder Abruf trägt beim Auslösen einen Stempel der Verbindungswechsel.
+- **`pageSpeaks`:** Pro Tipp genau eine Ansage — wechselt die Verbindung während des Abrufs, spricht nur die Hülle; die Seite sagt das Scheitern nur an, wenn die Verbindung feststeht und die Hülle seit dem Auslösen nichts gesagt hat.
+- **`useReloadOnReturn`:** Bei Rückkehr offline/gestört → online lädt die Seite einmal still neu (vor dem Zeichnen, kein Aufblitzen).
+- **`firstLoadFailureView`:** Scheitert das erste Laden ohne Liste, steht `loading` (während Prüfung/Rückkehr), `paper` (offline/gestört) oder `failure` (online) — nie eine leere Fläche.
+- **Liste bleibt stehen** und wird gekennzeichnet: online ein ruhiger Hinweis, offline/gestört genau **ein** Papier-Hinweis als benannter Bereich mit dem letzten geladenen Stand. „Neu laden“ ist während des Ladens gesperrt mit „Lädt …“.
+
+Testhelfer: `apps/web-staff/test/live-regions.ts` (Ansagen prüfen), `apps/web-staff/test/health-doubles.ts` (`/api/health`-Antworten doubeln).
 
 Muster der Seite „Neue Bestellung“ (`/neu`, AP-070 Teil A, `apps/web-staff/src/new-order/`):
 
