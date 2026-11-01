@@ -360,6 +360,7 @@ Q53 ist in AP-028 (Design-Framework, 2026-10-13) entstanden — ein offener Punk
 **Herkunft:** AP-028 „Braucht von Sirat" (Design-Framework archiviert 2026-10-16, ADR 0031 — die Gerätefakten gelten weiter, die Token-Bezüge nicht).
 **Wer:** Sirat — **Foto vom Typenschild angefragt 2026-10-13** (Modell, Bildschirmdiagonale, Auflösung); gemeinsam mit AP-002 (Gerät/Druck) und dem Design-System „Fokus“ (Maße).
 **Teilantwort Sirat 2026-10-16 (AP-036):** Annahme-Gerät ist ein **Android-Tablet statt des Handgeräts**, Klasse 11 Zoll, 1920 × 1200 px (Beispiel Samsung Galaxy Tab A9+; ≈ 1280 × 800 CSS-Pixel quer). Das genaue Modell beim Piloten ist noch offen. **Folgen:** Annahme wird quer mit mehreren Bereichen nebeneinander entworfen; der Druckweg aus AP-002 (Handgerät mit eingebautem 58-mm-Drucker) ist neu zu klären, weil das Tablet keinen Drucker hat.
+**Ergänzung 2026-11-01 (AP-070 E-e0/E-c2):** Test- und Pilotgerät ist ein **Android-Tablet mit Chrome und TalkBack** (bestätigt von Sirat). iPad/Safari ist nicht Ziel des Piloten — Code-Kommentare in `apps/web-staff/src/new-order/use-box-tap.ts` und `NewOrderPage.tsx`, die noch iPad bzw. mobiles Safari nennen, bei der nächsten Berührung bereinigen. Offen bleibt das genaue Modell beim Piloten.
 
 ---
 

@@ -121,6 +121,19 @@ Ein Blatt oder eine Liste erscheint, während der Finger noch liegt; der zweite 
 - **Tests:** jsdom setzt `isPrimary` standardmäßig `false` und `pointerId` 0 — Zeiger-Ereignisse ausdrücklich mit Werten senden, Produktivcode nicht um jsdom biegen. Doppeltipp als `click` mit `detail 2`; Bedienhilfe als `click` mit `detail 1`, `pointerId -1` ohne vorheriges `pointerdown`; `pointerId 0` ohne Berührung muss verworfen werden.
 - **Am Gerät belegen**, was jsdom und Playwright nicht zeigen: TalkBack, Schaltersteuerung, Voice Access (Android/Chrome ist das Zielgerät). Ein Verwerfen ist still — schnelles Nachtippen auf einen nachrückenden Knopf verpufft (akzeptiert), ein Aussperren fiele ohne Telemetrie niemandem auf (Q76).
 
+### Verlauf und Zurück-Taste bei Blättern (`apps/web-staff/src/new-order/use-sheet-history.ts`)
+
+Am Android-Tablet ist die Zurück-Taste bzw. -Geste der natürliche Weg, ein Blatt loszuwerden. Sie schließt zuerst das Blatt, erst das nächste Zurück verlässt `/neu`; die Eingabe bleibt im Arbeitsspeicher als „Offene Eingabe“ (ADR 0042). Muster für neuen Code:
+
+- **Modale Blätter auf `/neu` nutzen `useSheetHistory(open, onPopClose)`:** beim Öffnen genau ein Verlaufseintrag ohne neue Adresse, Zustand `{ fluvoSheet: <zufällige Kennung je Öffnung> }`. **Nie** Daten der Eingabe im `history.state` (Regel 8). Zufällig statt gezählt, damit ein Eintrag von vor einem Neuladen nie als eigener gilt.
+- **Zurück = Schließen ohne Wirkung:** Ein `popstate`, dessen `event.state` nicht die eigene Kennung trägt, ruft `onPopClose` — nie anlegen, nie verwerfen (ADR 0043). Geprüft wird `event.state`, nicht `history.state`.
+- **Kein Zurück ins Leere:** Schließen per Knopf, Escape oder Schleier und Aushängen mit offenem Blatt (eine andere Eingabe rückt nach) springen per `history.back()` zurück, solange der eigene Eintrag oben steht; das ausgelöste `popstate` wird übergangen. Solange ein Rücksprung unterwegs ist, wird **nicht** gepusht (ein `pushState` bräche ihn je nach Browser ab) — der Merker gilt modulweit, weil auch die nachrückende Seite ihn kennen muss; ihr Eintrag entsteht erst im `popstate` und nur, wenn die Adresse dann noch `/neu` ist. Ein fremder Blatt-Eintrag oben beim Einhängen (Neuladen) wird neutralisiert.
+- **`Shell.show()` ersetzt einen Blatt-Eintrag per `replaceState`** (`isNewOrderSheetEntry`), statt eine neue Adresse darauf zu pushen — sonst bliebe ein toter Eintrag.
+- **Zurück fokussiert wie Escape** (gemeinsame Funktion `createSheetDismissFocus`), nicht eigenes Fokusziel.
+- **Bekannte Grenzen** (Hook-Kopfkommentar): Ein Ansichtswechsel wenige Millisekunden nach einem Knopf-Schließen kann `/neu` zurückholen. Chrome könnte Verlaufseinträge ohne Nutzeraktivierung beim Zurück überspringen — am Android-Tablet mit Chrome und TalkBack am 2026-11-01 unauffällig.
+- **Tests:** jsdom führt `back()` in eingereihten Aufgaben aus; mit gefälschter Uhr landen sie in deren Warteschlange — ein Uhrschritt von mindestens 1 ms (`vi.advanceTimersByTimeAsync(1)`, in den Tests `advance(1)`) liefert sie, 0 ms nicht. Mit echter Uhr `historySettled()` aus `apps/web-staff/test/history-settle.ts` abwarten. `test/setup.ts` **meldet** einen offenen Verlaufsschritt nach jedem Test, der `back`/`forward`/`go` aufgerufen hat, als Fehler — nie still heilen, sondern im Test abwarten. Einen Schritt in der Warteschlange einer gefälschten Uhr sieht diese Prüfung nicht.
+- **Vorbild mit anderer Mechanik:** `apps/web-staff/src/today/use-today-sheet.ts` — dort ist die Adresse (`?order=<uuid>`) die Wahrheit; nicht zusammenlegen.
+
 ## Tests
 
 Abläufe „Netz weg → handeln → Netz da" mit Playwright (`context.setOffline(true)`). Prüfen: alles genau einmal auf dem Server, abgelehnte Aktionen sichtbar.
