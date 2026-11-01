@@ -1,14 +1,14 @@
 # AP-048 · Abhängigkeiten: Sicherheits-Updates für zod, fast-uri, fastify
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-10-26 · **Zuletzt geändert:** 2026-11-01
 - **Herkunft:** Vorschlag Jarvis (Befund `pnpm audit --prod` in Phase 5 von AP-069 Teil C; Auftrag Sirat, als eigenes AP zu führen)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-01 („Mach mir erstmal den AP 048“), Plan freigegeben 2026-11-01
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.87 — Risiko: eine hohe Schwachstelle in `zod` (Speicher bei übergroßen Listen) betrifft jede Eingabeprüfung; vor der Vorschau-Route (AP-069 Teil D) und vor jedem Betrieb im Internet schließen
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-01 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-01 · **Fertig am:** 2026-11-01
 - **Zweig:** `chore/ap-048-security-updates`
 
 ## Ziel
@@ -52,7 +52,7 @@
 
 ## Ergebnis
 
-**Stand 2026-11-01, Zweig `chore/ap-048-security-updates`** (Phasen 3–5 durchlaufen; Vorführung = Audit-Lauf, Commit auf Ansage).
+**Stand 2026-11-01:** in `main` über [PR #47](https://github.com/siratjan/Fluvo/pull/47) (CI grün, gemergt von Sirat 2026-11-01). Vorführung = Audit-Lauf ohne Funde; Sirat hat Commit und PR angesagt.
 
 Befund vor dem Update (`pnpm audit --prod`, 2026-11-01): 12 Funde — 1 hoch (`zod`), 6 mittel (`fast-uri` 3×, `minimatch`, `glob` — die beiden letzten neu gegenüber dem 26.10., über `@fastify/static`), 5 niedrig (`fast-uri` 4×, `fastify`).
 

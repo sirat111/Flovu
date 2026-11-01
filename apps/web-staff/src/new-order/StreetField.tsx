@@ -439,7 +439,7 @@ export function StreetField({
             ref={boxRef}
             className="sug sug--stack street__sug"
             onMouseDown={(event) => event.preventDefault()}
-            onPointerDown={(event) => tap.press(rowKeyAt(event.target))}
+            onPointerDown={(event) => tap.press(rowKeyAt(event.target), event.pointerId)}
             onKeyDown={onBoxKeyDown}
           >
             <ul
@@ -463,8 +463,8 @@ export function StreetField({
                   role="option"
                   className="sug__opt"
                   aria-selected={index === activeIndex}
-                  onClick={() => {
-                    if (tap.takesClick(item.key)) pick(item.suggestion);
+                  onClick={(event) => {
+                    if (tap.takesClick(item.key, event)) pick(item.suggestion);
                   }}
                 >
                   {item.suggestion.street}

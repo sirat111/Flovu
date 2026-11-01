@@ -2160,6 +2160,8 @@ function DraftPage({
         />
       ) : sheetLine !== undefined && sheetEntry !== undefined ? (
         <PositionSheet
+          // Je Position ein eigenes Blatt: die Berührung des Tipp-Schutzes gilt nicht für die nächste.
+          key={sheetLine.lineId}
           item={sheetEntry.item}
           variant={sheetEntry.variant}
           categoryName={menuItems.get(sheetEntry.item.id)?.categoryName ?? ''}

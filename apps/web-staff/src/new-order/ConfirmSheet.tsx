@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react';
 import { keepFocusInside } from '../focus-trap';
+import { useSheetTapGuard } from './use-sheet-tap-guard';
 
 // Rückfrage als modales Blatt (Prototyp annahme-bestellung, `emptySheet`/`confirmSheet`): „Trotzdem
 // anlegen“ bei fehlenden Angaben, „… verwerfen?“ vor dem Verwerfen. `primary` sagt, welcher Knopf die
@@ -10,10 +11,7 @@ import { keepFocusInside } from '../focus-trap';
 // Schleier ist nur Fläche zum Antippen. Hat der zweite Knopf eine eigene Wirkung (beim Mindestbestellwert
 // „Artikel ergänzen“), schließen Escape und Schleier über `onDismiss` nur das Blatt.
 //
-// Tipp-Schutz: Ein Klick auf Knopf oder Schleier zählt nur, wenn ein `pointerdown` im Blatt nach dem
-// Einhängen kam, und nie als zweiter Klick einer Klickfolge (`detail` > 1). So löst der zweite Tipp eines
-// Doppeltipps auf den Knopf, der das Blatt geöffnet hat, nichts im Blatt aus. Ein Klick über die
-// Tastatur (`detail` 0) bleibt unberührt; dort schützt der Fokus auf der Überschrift. Keine Zeitsperre.
+// Tipp-Schutz für Knöpfe und Schleier: `useSheetTapGuard`.
 
 export function ConfirmSheet({
   title,
@@ -50,14 +48,7 @@ export function ConfirmSheet({
     headingRef.current?.focus();
   }, []);
 
-  // Ein Zeiger hat das Blatt berührt, seit es eingehängt ist.
-  const touchedRef = useRef(false);
-  const touch = () => {
-    touchedRef.current = true;
-  };
-  // Nur in Ereignis-Handlern aufrufen: liest die Berührung erst beim Klick.
-  const counts = (event: MouseEvent): boolean =>
-    event.detail === 0 || (touchedRef.current && event.detail === 1);
+  const { onPointerDown: touch, counts } = useSheetTapGuard();
   const onPrimary = (event: MouseEvent) => {
     if (!counts(event)) return;
     if (primary === 'confirm') onConfirm();

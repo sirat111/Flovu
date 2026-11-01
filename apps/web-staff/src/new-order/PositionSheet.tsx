@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
 } from 'react';
 import {
   MAX_POSITION_NOTE_LENGTH,
@@ -17,6 +18,7 @@ import { ChevronIcon, CloseIcon, TrashIcon } from '../icons';
 import { formatCents } from '../orders/format';
 import { itemLabel } from './MenuPanel';
 import type { DraftLine } from './order-draft';
+import { useSheetTapGuard } from './use-sheet-tap-guard';
 
 // Positionsblatt (Baustein `PositionSheet`, Prototyp annahme-bestellung `lineSheet`): Extras der
 // gewählten Größe und die Positionsnotiz — genau die Felder von `CreateOrderItem`. Angeboten wird nur ein
@@ -27,7 +29,9 @@ import type { DraftLine } from './order-draft';
 // schließen. Fokus: beim Öffnen auf der Überschrift; ist nach einer Wahl nichts mehr wählbar, auf dem
 // Entfernen-Knopf des eben gewählten Extras; nach dem Entfernen auf dem nächsten Entfernen-Knopf, sonst
 // dem vorigen, sonst der Auswahl. Tab kreist im Blatt, die Seite dahinter ist inert. Stücke einzeln und
-// „Größe ändern“ folgen in einer eigenen Scheibe; „ohne …“ geht über die Notiz.
+// „Größe ändern“ folgen in einer eigenen Scheibe; „ohne …“ geht über die Notiz. „Fertig“, „Position
+// entfernen“, das Entfernen eines Extras und der Schleier haben den Tipp-Schutz der Blätter
+// (`useSheetTapGuard`).
 
 export const ALL_EXTRAS_TEXT = 'Alle Extras gewählt.';
 export const EXTRAS_LIMIT_TEXT = `Höchstens ${MAX_POSITION_OPTIONS} Extras je Position.`;
@@ -102,6 +106,13 @@ export function PositionSheet({
   useEffect(() => {
     onDoneRef.current = onDone;
   }, [onDone]);
+  const tapGuard = useSheetTapGuard();
+  const onDoneClick = (event: MouseEvent) => {
+    if (tapGuard.counts(event)) onDoneRef.current();
+  };
+  const onRemoveClick = (event: MouseEvent) => {
+    if (tapGuard.counts(event)) onRemove();
+  };
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -175,8 +186,13 @@ export function PositionSheet({
 
   return (
     <>
-      <div className="scrim" aria-hidden="true" onClick={() => onDoneRef.current()} />
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- nur der Fokus-Einschluss des modalen Dialogs (Tab), keine eigene Bedienung */}
+      <div
+        className="scrim"
+        aria-hidden="true"
+        onPointerDown={tapGuard.onPointerDown}
+        onClick={onDoneClick}
+      />
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- nur der Fokus-Einschluss des modalen Dialogs (Tab) und das Merken einer Berührung für den Tipp-Schutz, keine eigene Bedienung */}
       <div
         ref={rootRef}
         className="sheet sheet--line"
@@ -184,6 +200,7 @@ export function PositionSheet({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={keepFocusInside}
+        onPointerDown={tapGuard.onPointerDown}
       >
         <div className="sheet__head">
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>
@@ -215,7 +232,9 @@ export function PositionSheet({
                         type="button"
                         className="btn"
                         data-remove-option={entry.id}
-                        onClick={() => remove(entry)}
+                        onClick={(event) => {
+                          if (tapGuard.counts(event)) remove(entry);
+                        }}
                       >
                         <CloseIcon />
                         <span className="visually-hidden">{name} entfernen</span>
@@ -298,15 +317,11 @@ export function PositionSheet({
           </p>
         </section>
         <div className="sheet__actions">
-          <button
-            type="button"
-            className="btn btn--primary btn--big"
-            onClick={() => onDoneRef.current()}
-          >
+          <button type="button" className="btn btn--primary btn--big" onClick={onDoneClick}>
             Fertig
           </button>
           <div className="secondary">
-            <button type="button" className="btn" onClick={onRemove}>
+            <button type="button" className="btn" onClick={onRemoveClick}>
               <TrashIcon />
               Position entfernen
             </button>
