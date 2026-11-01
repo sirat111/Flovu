@@ -134,6 +134,10 @@ Am Android-Tablet ist die Zurück-Taste bzw. -Geste der natürliche Weg, ein Bla
 - **Tests:** jsdom führt `back()` in eingereihten Aufgaben aus; mit gefälschter Uhr landen sie in deren Warteschlange — ein Uhrschritt von mindestens 1 ms (`vi.advanceTimersByTimeAsync(1)`, in den Tests `advance(1)`) liefert sie, 0 ms nicht. Mit echter Uhr `historySettled()` aus `apps/web-staff/test/history-settle.ts` abwarten. `test/setup.ts` **meldet** einen offenen Verlaufsschritt nach jedem Test, der `back`/`forward`/`go` aufgerufen hat, als Fehler — nie still heilen, sondern im Test abwarten. Einen Schritt in der Warteschlange einer gefälschten Uhr sieht diese Prüfung nicht.
 - **Vorbild mit anderer Mechanik:** `apps/web-staff/src/today/use-today-sheet.ts` — dort ist die Adresse (`?order=<uuid>`) die Wahrheit; nicht zusammenlegen.
 
+### Bildschirmtastatur
+
+Chrome auf Android öffnet die Bildschirmtastatur nur, wenn `focus()` noch synchron in der Nutzeraktion läuft: im Klick-Handler erst die neue Seite per `flushSync` rendern, dann gleich `focus()` aufs Feld (Vorbild `startNewOrder` in `apps/web-staff/src/Shell.tsx`). Fokus in einem Effekt reicht nur, wenn die Seite schon steht; nach einem Ansichtswechsel bleibt die Tastatur dann zu. Kein verstecktes Ersatzfeld, um die Tastatur vorab zu öffnen.
+
 ## Tests
 
 Abläufe „Netz weg → handeln → Netz da" mit Playwright (`context.setOffline(true)`). Prüfen: alles genau einmal auf dem Server, abgelehnte Aktionen sichtbar.
