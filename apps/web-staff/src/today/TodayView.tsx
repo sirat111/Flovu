@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { normalizeSearchText } from '@fluvo/schemas';
 import type { DayOrdersApi, DaySearchApi, TodaySheetApi } from '../api/orders';
-import { NoteIcon } from '../icons';
-import { formatBusinessDay } from '../orders/format';
+import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { pageOutageNoticeOf } from '../connectivity/outage-notice';
+import { OutageNote } from '../connectivity/OutageNote';
+import {
+  firstLoadFailureView,
+  pageSpeaks,
+  stampOf,
+  useOutageChanges,
+  useReloadOnReturn,
+} from '../connectivity/page-reload';
+import { formatBusinessDay, formatClock } from '../orders/format';
 import { LoadFailure, LoadingState } from '../orders/OverviewNotes';
 import { urlWithOrderAt } from '../orders/order-url';
 import { pathForView } from '../view-url';
@@ -10,7 +19,7 @@ import { DayBody } from './DayBody';
 import { DayFilterBar, activeFilterLabels } from './DayFilterBar';
 import { countText, staleText, viewOf } from './day-view';
 import type { DayFilters } from './day-filters';
-import { DayNotes } from './DayNotes';
+import { DayNotes, ReloadFailedNote } from './DayNotes';
 import { DaySearchField } from './DaySearchField';
 import { SearchNotes } from './SearchNotes';
 import { TodaySheet } from './TodaySheet';
@@ -26,6 +35,11 @@ import { useTodaySheet } from './use-today-sheet';
 // Liste gehört. Die Hauptüberschrift steht in jedem Zustand, damit die Hülle den Fokus nach einem
 // Wechsel dorthin setzen kann. Was die Live-Region ansagt, regelt `useDayAnnouncer`; ein Zeilentipp
 // öffnet das Detailblatt (`useTodaySheet`), und solange es offen ist, ist der Rest der Seite inert.
+//
+// Offline oder gestört steht der Papier-Hinweis über der Liste (ADR 0013, ADR 0045), ohne Live-Region:
+// den Wechsel sagt die Hülle an. Scheitert das erste Laden dabei, steht nur dieser Hinweis, keine zweite
+// Fehlerfläche; zurück online lädt die Seite dann selbst. Ein Neuladen per Hand sagt sein Scheitern nur
+// an, wenn die Hülle nicht schon einen Verbindungswechsel ansagt.
 
 export interface TodayViewProps {
   readonly api: DayOrdersApi;
@@ -42,6 +56,8 @@ export interface TodayViewProps {
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
   // Uhr für „Stand von“ (hereingereicht, damit testbar).
   readonly now?: () => Date;
+  // Verbindungszustand der App; ohne Angabe online.
+  readonly connection?: ConnectionStatus;
 }
 
 const ALL: DayFilters = { status: 'all', type: 'all' };
@@ -60,6 +76,7 @@ export function TodayView({
   onSessionExpired,
   headingRef,
   now,
+  connection = 'online',
 }: TodayViewProps) {
   // Liste und Suche können dieselbe abgelaufene Sitzung melden; nach oben geht sie nur einmal.
   const expiredRef = useRef(false);
@@ -73,7 +90,11 @@ export function TodayView({
     onExpiredRef.current();
   }, []);
 
-  const { state, reload } = useDayOrders(api, reportExpired, now);
+  const changes = useOutageChanges(connection);
+  const { state, reload } = useDayOrders(api, reportExpired, now, stampOf(changes));
+  // Zurück online nach einem Ausfall: einmal still neu laden (`connectivity/page-reload`).
+  const reloadAfterOutage = useCallback(() => reload(false, true), [reload]);
+  const returnPending = useReloadOnReturn(state.stamp, changes, reloadAfterOutage);
   const search = useDaySearch(
     searchApi,
     reportExpired,
@@ -89,7 +110,15 @@ export function TodayView({
 
   // Fehlerfläche erscheint statt der Liste: Fokus auf ihre Überschrift, damit sie angesagt wird. Weicht
   // sie („Erneut versuchen“), verschwindet der fokussierte Knopf; der Fokus geht an die Hauptüberschrift.
-  const failure = state.kind === 'failed' ? state.failure : null;
+  // Die Fehlerfläche nur online: offline oder gestört sagt der Papier-Hinweis, was los ist; während der
+  // Prüfung und bei der Rückkehr steht weiter der Ladehinweis — nie eine leere Fläche.
+  const failureView =
+    state.kind === 'failed' ? firstLoadFailureView(connection, returnPending) : null;
+  const failure = state.kind === 'failed' && failureView === 'failure' ? state.failure : null;
+  const showsLoading = state.kind === 'loading' || failureView === 'loading';
+  // Steht eine Liste, nennt der Papier-Hinweis ihren Stand (ein Kasten statt zwei).
+  const shownAt =
+    state.kind === 'ready' ? formatClock(state.loadedAt.toISOString(), timezone) : null;
   // Nur wenn der Fokus zuletzt in der Fehlerfläche lag: ein Neuladen ohne Zutun (Rückkehr in den Tab)
   // darf den Fokus nicht von anderswo wegziehen. Verschwindet das fokussierte Element, kommt ein `blur`
   // ohne neues Ziel; das zählt nicht als Verlassen der Fläche.
@@ -105,7 +134,9 @@ export function TodayView({
 
   const hasQuery = normalizeSearchText(search.query) !== '';
   const view = state.kind === 'ready' ? viewOf(state, search, filters) : null;
-  const announcer = useDayAnnouncer({ state, view, search, hasQuery, timezone });
+  const outcome = state.kind === 'ready' ? state.outcome : null;
+  const failureSpeaks = outcome?.kind !== 'failed' || pageSpeaks(outcome.stamp, changes);
+  const announcer = useDayAnnouncer({ state, view, search, hasQuery, timezone, failureSpeaks });
   const searching = search.status.kind === 'searching';
 
   const changeFilters = (next: DayFilters) => {
@@ -158,8 +189,16 @@ export function TodayView({
             </button>
           ) : null}
         </div>
-        {state.kind === 'loading' ? <LoadingState /> : null}
-        {state.kind === 'failed' ? (
+        {isOffline(connection) ? (
+          <div className="notes">
+            <OutageNote
+              connection={connection}
+              noticeOf={(status) => pageOutageNoticeOf(status, shownAt)}
+            />
+          </div>
+        ) : null}
+        {showsLoading ? <LoadingState /> : null}
+        {state.kind === 'failed' && failure !== null ? (
           <div
             onFocus={() => {
               focusInFailureRef.current = true;
@@ -169,7 +208,7 @@ export function TodayView({
             }}
           >
             <LoadFailure
-              failure={state.failure}
+              failure={failure}
               headingRef={errorHeadingRef}
               onRetry={() => reload(false)}
             />
@@ -177,18 +216,8 @@ export function TodayView({
         ) : null}
         {state.kind === 'ready' && view !== null ? (
           <>
-            {state.reloadFailure !== null ? (
-              <div className="notes">
-                <div className="note note--error">
-                  <NoteIcon />
-                  <div>
-                    <b>{staleText(state, state.reloadFailure, timezone)}</b>
-                    <span>
-                      Die Liste ließ sich nicht neu laden; angezeigt ist der letzte Stand.
-                    </span>
-                  </div>
-                </div>
-              </div>
+            {state.reloadFailure !== null && !isOffline(connection) ? (
+              <ReloadFailedNote title={staleText(state, state.reloadFailure, timezone)} />
             ) : null}
             {/* Mit Suche fasst „Liste gekürzt — Suche unvollständig“ die Kürzung zusammen. */}
             <DayNotes

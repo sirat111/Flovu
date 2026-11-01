@@ -35,12 +35,15 @@ export function useDayAnnouncer({
   search,
   hasQuery,
   timezone,
+  failureSpeaks = true,
 }: {
   readonly state: DayViewState;
   readonly view: DayView | null;
   readonly search: DaySearch;
   readonly hasQuery: boolean;
   readonly timezone: string;
+  // Ein gescheitertes Neuladen sagt die Seite nur an, wenn die Hülle dazu schweigt.
+  readonly failureSpeaks?: boolean;
 }): DayAnnouncer {
   const [spoken, setSpoken] = useState<Spoken | null>(null);
   // Zähler, damit jede Eingabe neu wartet.
@@ -76,7 +79,8 @@ export function useDayAnnouncer({
     // Während ein Neuladen läuft, gehört das alte Ergebnis nicht in die Region; sonst sagt sie es beim
     // erneuten Einhängen sofort noch einmal an.
     !ready.reloading &&
-    ready.outcome?.announce === true
+    ready.outcome?.announce === true &&
+    (ready.outcome.kind !== 'failed' || failureSpeaks)
   ) {
     announcement = (
       <span key={`r${ready.outcome.id}`}>{outcomeText(ready, view.shown.length, timezone)}</span>

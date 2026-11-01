@@ -1,0 +1,409 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { OpenOrderListItem, OrderListView } from '@fluvo/schemas';
+import type {
+  GetOrderDetailResult,
+  ListOrdersResult,
+  OrderCommandResult,
+  OrdersApi,
+} from '../api/orders';
+import { LIVE_REGION, recordLiveTexts } from '../../test/live-regions';
+import type { ConnectionStatus } from '../connectivity/connectivity';
+import { OrdersView } from './OrdersView';
+
+// Übersicht: eine geladene Liste bleibt stehen, wenn ein späteres Neuladen scheitert (Netz, Zeitlimit,
+// gestörter Server; ADR 0013: bei Ausfall auf Papier, dazu der letzte Stand zum Nachsehen). Statt der
+// Fehlerfläche steht über den Spalten ein ruhiger Hinweis, dass die Liste nicht aktuell ist — ein
+// benannter Bereich, keine Live-Region: den Ausfall sagt die Hülle an, die Seite nicht noch einmal. Der
+// Fokus bleibt, wo er war; ein erfolgreiches Neuladen nimmt den Hinweis wieder weg. Nur das erste Laden
+// ohne Liste zeigt weiterhin die Fehlerfläche mit „Erneut versuchen“. Erfundene Testdaten.
+
+const BUSINESS_DAY = '2026-10-06';
+const TIMEZONE = 'Europe/Berlin';
+
+// Vorgeschlagener Wortlaut; die Beschreibung nimmt den Satz der Papier-Meldung („Angezeigt ist der
+// letzte geladene Stand.“) auf.
+const STALE_TITLE = 'Liste nicht aktuell.';
+const STALE_DETAIL = /Angezeigt ist der letzte geladene Stand\./;
+
+let idCounter = 0;
+function nextId(): string {
+  idCounter += 1;
+  return `0c0c0c0c-0c0c-4c0c-8c0c-${String(idCounter).padStart(12, '0')}`;
+}
+
+function pickup(orderNumber: string): OpenOrderListItem {
+  return {
+    id: nextId(),
+    order_number: orderNumber,
+    order_type: 'pickup',
+    channel: 'manual',
+    acknowledged: true,
+    is_preorder: false,
+    business_date: BUSINESS_DAY,
+    received_at: '2026-10-06T16:10:00.000Z',
+    contact_name: 'Max Muster (erfunden)',
+    total_cents: 1250,
+    delivery_address: null,
+  };
+}
+
+function openList(orders: readonly OpenOrderListItem[]): ListOrdersResult {
+  return {
+    status: 'ok',
+    view: 'open',
+    list: { orders: [...orders], incomplete: [], truncated: false },
+  };
+}
+
+// Antworten der offenen Liste der Reihe nach; die letzte gilt für alle weiteren Abrufe. Die erledigte
+// Liste antwortet leer und zählt nicht in `views`.
+function makeApi(...answers: (ListOrdersResult | Promise<ListOrdersResult>)[]): {
+  readonly api: OrdersApi;
+  readonly views: OrderListView[];
+} {
+  const views: OrderListView[] = [];
+  const api: OrdersApi = {
+    async listOrders(view: OrderListView) {
+      if (view === 'done') {
+        return {
+          status: 'ok',
+          view: 'done',
+          list: { orders: [], incomplete: [], truncated: false },
+        };
+      }
+      views.push(view);
+      const answer = answers.length > 1 ? answers.shift() : answers[0];
+      if (answer === undefined) throw new Error('test setup: no answer');
+      return answer;
+    },
+    async advanceOrder(): Promise<OrderCommandResult> {
+      return { status: 'error' };
+    },
+    async cancelOrder(): Promise<OrderCommandResult> {
+      return { status: 'error' };
+    },
+    async acknowledgeOrder(): Promise<OrderCommandResult> {
+      return { status: 'error' };
+    },
+    async getOrderDetail(): Promise<GetOrderDetailResult> {
+      return { status: 'not_found' };
+    },
+  };
+  return { api, views };
+}
+
+function renderView(
+  api: OrdersApi,
+  connection: ConnectionStatus = 'online',
+  onSessionExpired: () => void = () => undefined,
+) {
+  return render(
+    <OrdersView
+      api={api}
+      timezone={TIMEZONE}
+      businessDay={BUSINESS_DAY}
+      onSessionExpired={onSessionExpired}
+      connection={connection}
+    />,
+  );
+}
+
+const COUNTER = /^Abholung und Mitnehmen/;
+
+function counterLane(): HTMLElement {
+  return screen.getByRole('region', { name: COUNTER });
+}
+
+function reloadButton(): HTMLElement {
+  return screen.getByRole('button', { name: 'Neu laden' });
+}
+
+function staleNote(): HTMLElement | null {
+  return screen.queryByRole('group', { name: STALE_TITLE });
+}
+
+let visibility: DocumentVisibilityState = 'visible';
+function setVisibility(state: DocumentVisibilityState): void {
+  visibility = state;
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => visibility,
+  });
+}
+
+afterEach(() => {
+  setVisibility('visible');
+});
+
+describe('OrdersView: gescheitertes Neuladen behält die Liste', () => {
+  const failures: readonly ListOrdersResult[] = [
+    { status: 'network' },
+    { status: 'timeout' },
+    { status: 'error' },
+  ];
+
+  for (const failure of failures) {
+    it(`lässt bei ${failure.status} nach „Neu laden“ die geladene Liste stehen und zeigt den Hinweis`, async () => {
+      const { api, views } = makeApi(openList([pickup('8101')]), failure);
+      renderView(api);
+      await waitFor(() => expect(counterLane().textContent ?? '').toContain('8101'));
+
+      fireEvent.click(reloadButton());
+
+      await waitFor(() => expect(views).toHaveLength(2));
+      // Die Antwort ist verarbeitet, sobald „Neu laden“ nicht mehr beschäftigt ist oder die Liste fehlt.
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('region', { name: COUNTER }) === null ||
+            screen.queryByRole('button', { name: 'Neu laden' }) !== null,
+        ).toBe(true),
+      );
+      expect(screen.queryByRole('region', { name: COUNTER })?.textContent ?? '').toContain('8101');
+      expect(staleNote()).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+      expect(reloadButton()).toBeDefined();
+    });
+  }
+
+  it('beschreibt den Hinweis mit dem letzten geladenen Stand und hält ihn ruhig', async () => {
+    const { api } = makeApi(openList([pickup('8102')]), { status: 'network' });
+    renderView(api);
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8102'));
+
+    fireEvent.click(reloadButton());
+
+    await waitFor(() => expect(staleNote()).not.toBeNull());
+    const note = staleNote() ?? document.body;
+    const describedBy = note.getAttribute('aria-describedby') ?? '';
+    expect(describedBy).not.toBe('');
+    const description = describedBy
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+    expect(description).toMatch(STALE_DETAIL);
+    // Nicht alarmierend: kein Fehler-Hinweis, kein Alarm.
+    expect(note.classList.contains('note')).toBe(true);
+    expect(note.classList.contains('note--error')).toBe(false);
+    expect(note.getAttribute('role')).toBe('group');
+  });
+
+  it('sagt den Hinweis in keiner Live-Region an', async () => {
+    const { api } = makeApi(openList([pickup('8103')]), { status: 'network' });
+    renderView(api);
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8103'));
+    const stop = recordLiveTexts();
+
+    fireEvent.click(reloadButton());
+    await waitFor(() => expect(staleNote()).not.toBeNull());
+
+    const said = stop();
+    expect(said.filter((text) => /nicht aktuell|letzte geladene Stand/.test(text))).toEqual([]);
+    expect(staleNote()?.closest(LIVE_REGION) ?? null).toBeNull();
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+  });
+
+  it('lässt den Fokus auf „Neu laden“', async () => {
+    const { api } = makeApi(openList([pickup('8104')]), { status: 'network' });
+    renderView(api);
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8104'));
+    reloadButton().focus();
+
+    fireEvent.click(reloadButton());
+    await waitFor(() => expect(staleNote()).not.toBeNull());
+
+    expect(document.activeElement).toBe(reloadButton());
+  });
+
+  it('lässt beim Neuladen nach Rückkehr in den Tab Liste und Fokus stehen', async () => {
+    const { api, views } = makeApi(openList([pickup('8105')]), { status: 'timeout' });
+    renderView(api);
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8105'));
+    const row = within(counterLane()).getByRole('button', { name: /^Bestellung 8105 öffnen/ });
+    row.focus();
+
+    setVisibility('visible');
+    fireEvent(document, new Event('visibilitychange'));
+
+    await waitFor(() => expect(views).toHaveLength(2));
+    await waitFor(() => expect(staleNote()).not.toBeNull());
+    expect(counterLane().textContent ?? '').toContain('8105');
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('nimmt den Hinweis nach einem erfolgreichen Neuladen wieder weg und zeigt die neue Liste', async () => {
+    const { api } = makeApi(
+      openList([pickup('8106')]),
+      { status: 'network' },
+      openList([pickup('8107')]),
+    );
+    renderView(api);
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8106'));
+    fireEvent.click(reloadButton());
+    await waitFor(() => expect(staleNote()).not.toBeNull());
+
+    fireEvent.click(reloadButton());
+
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8107'));
+    expect(staleNote()).toBeNull();
+  });
+
+  it('behält bei wiederholtem Scheitern den letzten erfolgreichen Stand und genau einen Hinweis', async () => {
+    const { api, views } = makeApi(
+      openList([pickup('8108')]),
+      { status: 'network' },
+      { status: 'error' },
+    );
+    renderView(api);
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8108'));
+    fireEvent.click(reloadButton());
+    await waitFor(() => expect(staleNote()).not.toBeNull());
+
+    fireEvent.click(reloadButton());
+
+    await waitFor(() => expect(views).toHaveLength(3));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(counterLane().textContent ?? '').toContain('8108');
+    expect(screen.queryAllByRole('group', { name: STALE_TITLE })).toHaveLength(1);
+  });
+
+  it('zeigt den Hinweis nicht nach einem erfolgreichen ersten Laden', async () => {
+    const { api } = makeApi(openList([pickup('8109')]));
+    renderView(api);
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8109'));
+
+    expect(staleNote()).toBeNull();
+  });
+});
+
+describe('OrdersView: erstes Laden scheitert wie bisher', () => {
+  it('zeigt ohne geladene Liste die Fehlerfläche mit „Erneut versuchen“ und keinen Hinweis', async () => {
+    const { api } = makeApi({ status: 'network' });
+    renderView(api);
+
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Keine Verbindung.' });
+    expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(staleNote()).toBeNull();
+  });
+
+  it('zeigt nach „Erneut versuchen“ ohne Erfolg weiter die Fehlerfläche, nicht den Hinweis', async () => {
+    const { api, views } = makeApi({ status: 'network' }, { status: 'timeout' });
+    renderView(api);
+    fireEvent.click(await screen.findByRole('button', { name: 'Erneut versuchen' }));
+
+    await waitFor(() => expect(views).toHaveLength(2));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Das hat zu lange gedauert.' }),
+    ).toBeDefined();
+    expect(staleNote()).toBeNull();
+  });
+});
+
+describe('OrdersView: Hinweis „Liste nicht aktuell.“ je Verbindungszustand', () => {
+  it('zeigt den Hinweis auch, während die Verbindung geprüft wird', async () => {
+    const { api } = makeApi(openList([pickup('8201')]), { status: 'network' });
+    renderView(api, 'checking');
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8201'));
+
+    fireEvent.click(reloadButton());
+
+    await waitFor(() => expect(staleNote()).not.toBeNull());
+    expect(counterLane().textContent ?? '').toContain('8201');
+  });
+
+  for (const connection of ['offline', 'degraded'] as const) {
+    it(`zeigt den Hinweis ${connection} nicht (dort steht die Papier-Meldung der Hülle)`, async () => {
+      const { api, views } = makeApi(openList([pickup('8202')]), { status: 'network' });
+      renderView(api, connection);
+      await waitFor(() => expect(counterLane().textContent ?? '').toContain('8202'));
+
+      fireEvent.click(reloadButton());
+
+      await waitFor(() => expect(views).toHaveLength(2));
+      await waitFor(() => expect(reloadButton().getAttribute('aria-busy')).toBe('false'));
+      expect(staleNote()).toBeNull();
+      expect(counterLane().textContent ?? '').toContain('8202');
+    });
+  }
+});
+
+describe('OrdersView: Neuladen bei Rückkehr in den Tab ist still', () => {
+  it('sagt die Hinweise der neuen Liste nicht an, wenn das Neuladen gelingt', async () => {
+    const truncated: ListOrdersResult = {
+      status: 'ok',
+      view: 'open',
+      list: { orders: [pickup('8301')], incomplete: [], truncated: true },
+    };
+    const { api, views } = makeApi(openList([pickup('8301')]), truncated);
+    renderView(api);
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8301'));
+    const record = recordLiveTexts();
+
+    setVisibility('visible');
+    fireEvent(document, new Event('visibilitychange'));
+
+    await waitFor(() => expect(views).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByText('Liste gekürzt.')).not.toBeNull());
+    expect(record().filter((text) => /gekürzt/.test(text))).toEqual([]);
+  });
+});
+
+describe('OrdersView: abgelaufene Sitzung beim Neuladen', () => {
+  it('meldet sie nach oben und beendet das Laden (kein dauerhaftes aria-busy)', async () => {
+    const expired = vi.fn();
+    const { api, views } = makeApi(openList([pickup('8401')]), { status: 'session_expired' });
+    renderView(api, 'online', expired);
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8401'));
+
+    fireEvent.click(reloadButton());
+
+    await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    expect(views).toHaveLength(2);
+    await waitFor(() => expect(reloadButton().getAttribute('aria-busy')).toBe('false'));
+  });
+});
+
+describe('OrdersView: „Neu laden“ während des Ladens', () => {
+  it('heißt „Lädt …“, ist aria-disabled und fokussierbar, und ein zweiter Tipp lädt nicht noch einmal', async () => {
+    let finish: (value: ListOrdersResult) => void = () => undefined;
+    const pending = new Promise<ListOrdersResult>((resolve) => {
+      finish = resolve;
+    });
+    const { api, views } = makeApi(openList([pickup('8501')]), pending, openList([pickup('8502')]));
+    renderView(api);
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8501'));
+    reloadButton().focus();
+
+    fireEvent.click(reloadButton());
+
+    const busy = await screen.findByRole('button', { name: 'Lädt …' });
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect(busy.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(busy);
+    fireEvent.click(busy);
+    expect(views).toHaveLength(2);
+
+    await act(async () => {
+      finish(openList([pickup('8502')]));
+      await pending;
+    });
+    await waitFor(() => expect(counterLane().textContent ?? '').toContain('8502'));
+    expect(reloadButton().getAttribute('aria-disabled')).not.toBe('true');
+    expect(views).toHaveLength(2);
+  });
+});
+
+describe('OrdersView: abgelaufene Sitzung beim ersten Laden', () => {
+  it('meldet sie nach oben und lässt keinen Ladehinweis stehen', async () => {
+    const expired = vi.fn();
+    const { api } = makeApi({ status: 'session_expired' });
+    renderView(api, 'online', expired);
+
+    await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText('Bestellungen werden geladen…')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+  });
+});
