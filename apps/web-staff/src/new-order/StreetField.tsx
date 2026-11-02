@@ -16,6 +16,7 @@ import {
 import type { NewOrderApi } from '../api/new-order';
 import { ExternalIcon } from '../icons';
 import { describedBy } from './described-by';
+import { nearestScrollTop } from './reveal-line';
 import { ADDRESS_FIELD_LIMIT, type StreetPlaceOutcome } from './order-draft';
 import { useBoxTap } from './use-box-tap';
 import {
@@ -300,22 +301,32 @@ export function StreetField({
     return () => document.removeEventListener('click', onClick, true);
   }, [searching]);
 
-  // Beim Öffnen den ganzen Kasten samt Fußzeile in Sicht holen (Bildschirmtastatur, kleine Höhe).
-  // Ältere Browser und die Testumgebung kennen `scrollIntoView` nicht immer.
+  // Beim Öffnen den ganzen Kasten samt Fußzeile in Sicht holen (Bildschirmtastatur, kleine Höhe), danach
+  // das Feld: in einem niedrigen Scrollbereich (feste Höhe) schöbe der Kasten allein das Feld, in das
+  // gerade getippt wird, aus dem Bild. Ältere Browser und die Testumgebung kennen `scrollIntoView` nicht
+  // immer.
   useEffect(() => {
     const box = boxRef.current;
     if (!open || box === null || typeof box.scrollIntoView !== 'function') return;
     box.scrollIntoView({ block: 'nearest' });
-  }, [open]);
+    inputRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [open, inputRef]);
 
-  // Die aktive Zeile bleibt in der scrollenden Liste sichtbar.
+  // Die aktive Zeile bleibt in der scrollenden Liste sichtbar. Nur die Liste rollt: `scrollIntoView`
+  // schöbe auch den Kunden-Schritt und die Seite, und das Feld, in dem getippt wird, rutschte aus dem
+  // Bild.
   useEffect(() => {
-    if (activeIndex === null) return;
-    const option = listRef.current?.children.item(activeIndex);
-    if (option === null || option === undefined || typeof option.scrollIntoView !== 'function') {
-      return;
-    }
-    option.scrollIntoView({ block: 'nearest' });
+    const list = listRef.current;
+    if (activeIndex === null || list === null) return;
+    const option = list.children.item(activeIndex);
+    if (option === null) return;
+    const clipTop = list.getBoundingClientRect().top + list.clientTop;
+    const rect = option.getBoundingClientRect();
+    list.scrollTop = nearestScrollTop(
+      list.scrollTop,
+      { top: clipTop, bottom: clipTop + list.clientHeight },
+      { top: rect.top, bottom: rect.bottom },
+    );
   }, [activeIndex]);
 
   const pick = (suggestion: StreetSuggestion) => {

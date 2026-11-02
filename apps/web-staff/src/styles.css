@@ -1220,3 +1220,304 @@ html {
     border-color: currentcolor;
   }
 }
+
+/* Neue Bestellung im Querformat mit fester Höhe wie eine App (Prototyp annahme-bestellung/screen.css):
+   Kopf, Suchfeld, Kategorien und die Leiste unten stehen; nur die Artikelliste, die Positionen im
+   Zettel und der Kunden-Schritt scrollen in sich, Rufnummer, „Weiter“ und „Eingabe verwerfen“ bleiben
+   im Bild. Nur wo das ohne Ausblenden Platz hat: bis 1100 px Breite (dort gilt `max-width: 1100px`)
+   brechen die Größen-Knöpfe der Artikelzeilen um (Zeilen 150–200 px hoch), bis 520 px Höhe (offene
+   Bildschirmtastatur, starker Zoom) reicht die Höhe nicht für Kopf, Bestellart, Schritte, Suchfeld,
+   Kategorien und zwei Zeilen. Dort scrollt die Seite wie bisher als Ganzes; die feste Höhe bei offener
+   Tastatur gehört zu einem eigenen Modus „Tastatur offen“, der wie im Prototyp (`kb-open`) ausblendet.
+
+   Die Scrollbereiche haben `height: 0` und wachsen per `flex-grow` in den freien Platz: so zählt für
+   die Höhe der Seite nur ihre Untergrenze, nicht ihr ganzer Inhalt. Die Hülle ist mindestens so hoch
+   wie ihr Inhalt (`min-height: min-content`); brauchen die feststehenden Teile samt Untergrenzen mehr
+   als den Bildschirm, scrollt die Seite als Ganzes, statt dass etwas unerreichbar abgeschnitten wird.
+
+   Untergrenzen: eine Liste, die nur noch eine Zeile zeigt, sieht aus wie zu Ende. Artikelzeile: das
+   Tippziel der Größen-Knöpfe (--target-min) und der Innenabstand der Zeile (--space-2 oben und unten),
+   68 px; zwei Zeilen, die Lücke dazwischen (höchstens --space-2) und der Innenabstand des
+   Scrollbereichs. Position: die Mengenwahl (--target-compact) und der Innenabstand der Zeile
+   (--space-2 oben und unten), 60 px, solange der Name in eine Zeile passt; im schmalen Querformat
+   (unten, Pilotgerät) bricht „23 Pizza Funghi (erfunden), groß“ um, dann zwei Textzeilen und der
+   Innenabstand von Tippziel und Zeile, 83 px. Dazu der Innenabstand des Scrollbereichs. Bis 760 px Höhe nur eine Position, sonst passt der
+   Kunden-Schritt bei Lieferung mit Mindestwert-Hinweis (≈ 1280 × 700, Chrome am Tablet) nicht mehr
+   ohne Scrollen. Reicht die Höhe für die Untergrenzen nicht, scrollt die Seite als Ganzes.
+
+   Die Maße stehen an jeder Stelle als calc() aus Tokens ausgeschrieben, statt sie als eigene
+   Variablen zu definieren: das App-CSS definiert keine Variablen, sonst entstünde eine zweite Kopie
+   eines Tokens neben tokens.css. Wo ein Maß je Media-Block anders ausfällt (Positionshöhe im schmalen
+   Querformat, Abstand der Meldung im niedrigen Querformat), wird die abhängige Regel dort wiederholt. */
+@media (width > 1100px) and (height > 520px) {
+  /* Der Rand des Browsers am body ließe die Seite um ihn überlaufen. */
+  html:has(.app-shell--fixed-height) body {
+    margin: 0;
+  }
+  .app-shell--fixed-height {
+    height: 100vh;
+    height: 100dvh;
+    min-height: min-content;
+  }
+  .app-shell--fixed-height > * {
+    flex: none;
+  }
+  .app-shell--fixed-height > .new-order {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Zustände ohne Zettel (Bestätigung, Karte lädt) füllen die Höhe ebenso. */
+  .app-shell--fixed-height .new-order__page {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .app-shell--fixed-height .new-order__page > * {
+    flex: none;
+  }
+
+  /* Meldungen der Hülle (Ausgang einer anderen Eingabe, verworfene Eingaben) schweben über dem unteren
+     Rand der Eingabespalte, statt die Seite nach unten zu schieben: im Fluss verschob eine erscheinende
+     Meldung alles um ≈ 65 px, und ein gerade ankommender Tipp traf die Zeile darüber. Unten statt oben:
+     eine Meldung bleibt stehen, bis ihre Eingabe geöffnet oder geschlossen ist; oben verdeckte sie so
+     lange Bestellart und Schritte. Unten liegt sie über dem Ende der Artikelliste bzw. des
+     Kunden-Schritts; deren zusätzlicher Innenabstand (unten) lässt jede Zeile über sie hinaus rollen.
+     Ein Tipp, der gerade auf eine untere Zeile zielt, trifft die Meldung und löst nichts aus. Breite wie
+     die Eingabe (Spalten wie `.new-order .order`), über der Leiste „Ansichten“ (Platz wie `.has-nav`),
+     unter Blättern und Rückfragen (z-index 20 und mehr). Die Status-Region bleibt im Baum; nur ihr Platz
+     im Fluss fällt weg. Abweichung vom Prototyp: dort stehen Hinweise über der Eingabe im Fluss. */
+  .app-shell--fixed-height > .shell__notes {
+    position: relative;
+    z-index: 10;
+    height: 0;
+    padding-block: 0;
+  }
+  .app-shell--fixed-height > .shell__notes .shell__said:has(.note) {
+    position: fixed;
+    bottom: calc(
+      var(--target-min) + var(--space-2) + 2 * var(--space-3) + env(safe-area-inset-bottom, 0px) +
+        2 * var(--space-4)
+    );
+    left: calc(var(--space-6) + var(--space-4));
+    right: calc(
+      var(--space-6) + var(--space-4) + var(--space-4) +
+        max(360px, (100% - 2 * var(--space-6) - var(--space-4)) * 0.375)
+    );
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-float);
+  }
+  /* Platz unter der letzten Zeile für eine Meldung mit zwei Textzeilen samt Innenabstand. `:has()` vor
+     der Klasse: direkt hinter dem Klassennamen sähe `--fixed-height:` aus wie eine Variablen-Definition. */
+  :has(.shell__said .note).app-shell--fixed-height .new-order .results .items,
+  :has(.shell__said .note).app-shell--fixed-height .new-order .entry > .panel--customer {
+    padding-bottom: calc(
+      2 * var(--space-2) + 2 * var(--space-3) + 2 * var(--text-md) * var(--leading-normal)
+    );
+    scroll-padding-bottom: calc(
+      2 * var(--space-2) + 2 * var(--space-3) + 2 * var(--text-md) * var(--leading-normal)
+    );
+  }
+
+  /* Eingabe und Zettel als Raster der Seite (`.order` selbst ohne Kasten): so stehen Hinweise der Seite
+     (keine Verbindung, nach einer Störung) unter der Eingabespalte statt über beiden Spalten. Sie
+     bleiben dauerhaft sichtbar (ADR 0013: auf Papier aufnehmen) und nehmen ihren Platz unten von der
+     Artikelliste bzw. dem Kunden-Schritt: die erste Artikelzeile, der Zettel und „Weiter“ bleiben
+     stehen, wenn die Verbindung abreißt. Abweichung vom Prototyp: dort stehen sie über der Eingabe.
+     Unten nur --space-4 Rand wie im Prototyp, wenn unter der Eingabe noch eine Leiste steht
+     (`.has-ki .order`): hier ist das die Leiste „Ansichten“ der Hülle. */
+  .app-shell--fixed-height .new-order__page:has(> .order) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 0.6fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+    padding: 0 var(--space-6) var(--space-4);
+  }
+  .app-shell--fixed-height .new-order__page > .order {
+    display: contents;
+  }
+  .app-shell--fixed-height .new-order .entry {
+    grid-area: 1 / 1;
+    min-height: 0;
+  }
+  .app-shell--fixed-height .new-order .ticket {
+    grid-area: 1 / 2 / 3 / 3;
+    min-height: 0;
+  }
+  .app-shell--fixed-height .new-order__page > .notes {
+    grid-area: 2 / 1;
+    padding: var(--space-4) 0 0;
+  }
+
+  /* Reiter und Abschnitt der Eingabe ohne eigenen Innenabstand und ohne Rundung wie im Prototyp
+     (`.panel` dort nur Raster mit Abstand): die Regel `.panel` mit Fläche und Innenabstand stammt von der
+     Anmeldeseite. Verschachtelt kostete ihr Innenabstand hier 96 px Höhe und 96 px Breite; in der
+     schmaleren Spalte bräche die Artikelzeile unter 540 px Breite (Baustein `.items`, Container-Abfrage)
+     in zwei Zeilen um. Die Karte ohne Fläche: die Artikelzeilen haben selbst die helle Fläche und hoben
+     sich auf ihr nicht ab. Der Kunden-Schritt behält die Fläche, damit „Zu Abholung wechseln“ und das
+     Ergebnis der Liefergebiet-Prüfung (`.zone`) sich weiter abheben. */
+  .app-shell--fixed-height .new-order .entry .panel {
+    padding: 0;
+    border-radius: 0;
+  }
+  .app-shell--fixed-height .new-order .entry .panel:not(.panel--customer) {
+    background: none;
+  }
+  .app-shell--fixed-height .new-order .entry,
+  .app-shell--fixed-height .new-order .entry > [role='tabpanel'],
+  .app-shell--fixed-height .new-order .entry > [role='tabpanel'] > .panel,
+  .app-shell--fixed-height .new-order .results {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .app-shell--fixed-height .new-order .entry > *,
+  .app-shell--fixed-height .new-order .panel > *,
+  .app-shell--fixed-height .new-order .results > :not(.items, .results) {
+    flex: none;
+  }
+  .app-shell--fixed-height .new-order .entry > [role='tabpanel'],
+  .app-shell--fixed-height .new-order .entry > [role='tabpanel'] > .panel,
+  .app-shell--fixed-height .new-order .results {
+    flex: 1 1 auto;
+  }
+  /* Am Ende eines Bereichs rollt der Finger nicht die Seite weiter und löst im Chrome-Tab kein
+     Neuladen durch Herunterziehen aus. */
+  .app-shell--fixed-height .new-order .results .items,
+  .app-shell--fixed-height .new-order .ticket__rest,
+  .app-shell--fixed-height .new-order .panel--customer {
+    flex: 1 1 auto;
+    height: 0;
+    position: relative;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: var(--space-2);
+  }
+  /* Innenabstand mit gleich großem negativem Rand: der Fokus-Umriss (3 px Linie, 3 px Abstand) am Rand
+     des Scrollbereichs wird nicht abgeschnitten, und per Tastatur fokussierte Elemente rollen mit
+     Abstand zum Rand ins Bild. `position: relative` (oben) macht den Bereich zum Bezugsrahmen der
+     absolut platzierten Vorlesetexte (.visually-hidden) darin; sonst ragen sie unter dem
+     abgeschnittenen Inhalt aus der Seite und lassen sie doch als Ganzes scrollen. Der Kunden-Schritt
+     wie im Prototyp (`#panel-customer`). `.entry >` beim Kunden-Schritt: er ist selbst der Reiter und
+     trägt `.panel`; die Regel `.entry .panel` oben nimmt den Innenabstand und ist gleich spezifisch,
+     diese Regel steht später und gewinnt. */
+  .app-shell--fixed-height .new-order .results .items,
+  .app-shell--fixed-height .new-order .ticket__rest,
+  .app-shell--fixed-height .new-order .entry > .panel--customer {
+    padding: var(--space-2);
+    margin: calc(-1 * var(--space-2));
+  }
+  /* Zeilen in Inhaltshöhe: mit fester Höhe des Bereichs (`height: 0`) setzt Chromium automatische Zeilen
+     sonst auf ihre Mindesthöhe, und umbrechende Größen-Knöpfe (schmale Spalte) überlappen die nächste
+     Zeile. */
+  .app-shell--fixed-height .new-order .results .items {
+    align-content: start;
+    grid-auto-rows: max-content;
+  }
+  .app-shell--fixed-height .new-order .ticket > * {
+    flex: none;
+  }
+  .app-shell--fixed-height .new-order .ticket__rest {
+    flex: 1 1 auto;
+  }
+  /* Straßenvorschläge im scrollenden Kunden-Schritt: die Liste niedriger, damit Feld, erster Vorschlag
+     und der OpenStreetMap-Hinweis zusammen Platz haben. Zweieinhalb Zeilen mit Straße und Ort
+     (`.sug--stack`: zwei Textzeilen und --space-2 oben und unten, 64 px) über dem Innenabstand der
+     Liste: die dritte Zeile ist angeschnitten zu sehen und zeigt, dass es weitergeht. */
+  .app-shell--fixed-height .new-order .street__list {
+    max-height: calc(
+      var(--space-1) + 2.5 *
+        (2 * var(--space-2) + (var(--text-md) + var(--text-sm)) * var(--leading-normal))
+    );
+  }
+  /* Leere Hinweis-Regionen im Fuß nehmen keinen Platz: sie bleiben im Baum (Vorleser sagen sie sonst
+     nicht an), stehen aber außerhalb des Rasters. Der negative Rand von .ticket__alert:empty hebt im
+     Raster nur den Abstand auf, nicht die gestreckte Zeile. */
+  .app-shell--fixed-height .new-order .ticket__alert:empty,
+  .app-shell--fixed-height .new-order .ticket__notice:empty {
+    position: absolute;
+    margin: 0;
+  }
+
+  /* Untergrenzen (siehe oben). */
+  .app-shell--fixed-height .new-order .results .items {
+    min-height: calc(
+      2 * (var(--target-min) + 2 * var(--space-2)) + var(--space-2) + 2 * var(--space-2)
+    );
+  }
+  .app-shell--fixed-height .new-order .entry > .panel--customer {
+    min-height: calc(2 * var(--row-min) + 3 * var(--space-2));
+  }
+  .app-shell--fixed-height .new-order .ticket__rest {
+    min-height: calc((var(--target-compact) + 2 * var(--space-2)) + 2 * var(--space-2));
+  }
+}
+/* Schmales Querformat (bis 1279 px, Pilotgerät 1138 px): Positionen mit Namen in zwei Zeilen (siehe
+   Untergrenzen oben). Die Größen-Knöpfe der Artikelzeile mit --space-3 statt --space-4 Seitenrand und
+   --space-2 Spaltenabstand, damit ein Artikelname wie „Pizza Tagesangebot (erfunden)“ neben zwei
+   Größen in einer Zeile bleibt. Bricht er um, wird die Zeile um eine Textzeile höher, und die
+   Untergrenze der Karte zeigt keine zwei ganzen Zeilen mehr. Das Tippziel bleibt so hoch wie zuvor. */
+@media (1100px < width < 1280px) and (height > 520px) {
+  .app-shell--fixed-height .new-order .ticket__rest {
+    min-height: calc(
+      (4 * var(--space-2) + 2 * var(--text-md) * var(--leading-normal)) + 2 * var(--space-2)
+    );
+  }
+  .app-shell--fixed-height .new-order .item {
+    column-gap: var(--space-2);
+  }
+  .app-shell--fixed-height .new-order .item__acts .btn {
+    padding-inline: var(--space-3);
+  }
+}
+/* Niedriges Querformat (bis 760 px Höhe, Pilotgerät 1138 × 712): die knapperen Abstände des
+   Prototyps für wenig Höhe (`kb-open`: Eingabe, Abschnitte und Zettel mit --space-3 statt --space-4,
+   Innenabstand des Zettels --space-4, unten --space-3 Rand), damit Artikel- und Kunden-Schritt samt
+   Zettel-Fuß ohne Scrollen der Seite Platz haben. Ausgeblendet wird hier nichts. */
+@media (width > 1100px) and (520px < height <= 760px) {
+  .app-shell--fixed-height > .shell__notes .shell__said:has(.note) {
+    bottom: calc(
+      var(--target-min) + var(--space-2) + 2 * var(--space-3) + env(safe-area-inset-bottom, 0px) +
+        2 * var(--space-3)
+    );
+    left: calc(var(--space-6) + var(--space-3));
+    right: calc(
+      var(--space-6) + var(--space-4) + var(--space-3) +
+        max(360px, (100% - 2 * var(--space-6) - var(--space-4)) * 0.375)
+    );
+  }
+  .app-shell--fixed-height .new-order__page:has(> .order) {
+    padding-bottom: var(--space-3);
+  }
+  .app-shell--fixed-height .new-order__page > .notes {
+    padding-top: var(--space-3);
+  }
+  .app-shell--fixed-height .new-order .entry {
+    padding: var(--space-3);
+  }
+  .app-shell--fixed-height .new-order .entry,
+  .app-shell--fixed-height .new-order .entry .panel,
+  .app-shell--fixed-height .new-order .results {
+    gap: var(--space-3);
+  }
+  .app-shell--fixed-height .new-order .ticket {
+    padding: var(--space-4);
+    gap: var(--space-3);
+  }
+}
+@media (width > 1100px) and (height > 760px) {
+  .app-shell--fixed-height .new-order .ticket__rest {
+    min-height: calc(2 * (var(--target-compact) + 2 * var(--space-2)) + 2 * var(--space-2));
+  }
+}
+@media (1100px < width < 1280px) and (height > 760px) {
+  .app-shell--fixed-height .new-order .ticket__rest {
+    min-height: calc(
+      2 * (4 * var(--space-2) + 2 * var(--text-md) * var(--leading-normal)) + 2 * var(--space-2)
+    );
+  }
+}

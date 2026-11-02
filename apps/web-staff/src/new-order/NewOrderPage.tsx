@@ -74,6 +74,7 @@ import { OrderConfirmation } from './OrderConfirmation';
 import { describedBy } from './described-by';
 import { PLACE_REJECTION_TEXT, placeSentence, shortfallText } from './delivery-format';
 import { articleCount, draftLabel } from './draft-label';
+import { changedLineId, revealInOwnArea } from './reveal-line';
 import {
   addItem,
   addOption,
@@ -810,6 +811,10 @@ function DraftPage({
   const menuHeadingRef = useRef<HTMLHeadingElement>(null);
   const ticketHeadingRef = useRef<HTMLHeadingElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  // Zuletzt hinzugefügte oder erhöhte Position: nach dem Zeichnen im Zettel sichtbar machen.
+  const revealLineRef = useRef<string | null>(null);
+  // Ein Artikel „momentan aus“ wurde angetippt: seinen Hinweis nach dem Zeichnen in der Liste zeigen.
+  const revealBlockedRef = useRef(false);
   const createRef = useRef<HTMLButtonElement>(null);
   const retryRef = useRef<HTMLButtonElement>(null);
   const discardRef = useRef<HTMLButtonElement>(null);
@@ -899,6 +904,31 @@ function DraftPage({
         return;
     }
   }, [offline, searchInputRef]);
+  // Nach jedem Zeichnen: steht die zuletzt hinzugefügte Position schon im Zettel, rollt nur der
+  // Positionsbereich zu ihr (bei voller Liste stünde sie sonst unsichtbar unten). Ohne eigenen
+  // Scrollbereich (hochkant, schmal) bewegt sich nichts. Ebenso der Hinweis unter einem angetippten
+  // Artikel „momentan aus“: an der letzten sichtbaren Zeile entstünde er sonst unter dem Rand der Liste.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (root === null) return;
+    const lineId = revealLineRef.current;
+    // Je Hinzufügen nur ein Versuch: fehlt die Zeile, soll ein späteres Zeichnen nicht ungefragt rollen.
+    revealLineRef.current = null;
+    if (lineId !== null) {
+      const ticket = root.querySelector('.ticket');
+      const row = ticket
+        ?.querySelector(`[data-line-id="${CSS.escape(lineId)}"]`)
+        ?.closest('.cart__line');
+      if (ticket !== null && row !== null && row !== undefined) revealInOwnArea(row, ticket);
+    }
+    if (!revealBlockedRef.current) return;
+    revealBlockedRef.current = false;
+    const blockedRow = root.querySelector('.items .item__blocked')?.closest('.item');
+    const list = blockedRow?.closest('.items');
+    if (blockedRow !== null && blockedRow !== undefined && list !== null && list !== undefined) {
+      revealInOwnArea(blockedRow, list);
+    }
+  });
   const resultsRef = useRef<HTMLDivElement>(null);
   const [chosenCategoryId, setChosenCategoryId] = useState<string | null>(null);
   // Zuletzt angetippter Artikel „momentan aus“: unter seiner Zeile steht der Grund.
@@ -1231,12 +1261,14 @@ function DraftPage({
 
   const add = (item: OrderingMenuItem, variant: OrderingMenuVariant, fromSearch = false) => {
     if (!item.available) {
+      revealBlockedRef.current = true;
       setBlockedItemId(item.id);
       say(`${itemLabel(item)} ist ${UNAVAILABLE_TEXT}. Eine Alternative anbieten.`);
       return;
     }
     const next = apply(addItem(draft, item.id, variant.id));
     if (next === null) return;
+    revealLineRef.current = changedLineId(draft.lines, next.lines);
     setBlockedItemId(null);
     // Mit der Zahl der Artikel, nie mit einem Betrag (den nennt nur der Server).
     say(`${itemLabel(item)}, ${variant.name} aufgenommen. ${articleCount(next)} Artikel`);
@@ -2006,7 +2038,12 @@ function DraftPage({
             </span>
           </div>
           {narrow && phoneField !== null ? <div className="entry__phone">{phoneField}</div> : null}
-          <div id={panelId} role="tabpanel" aria-labelledby={tabIds[step]} className="panel">
+          <div
+            id={panelId}
+            role="tabpanel"
+            aria-labelledby={tabIds[step]}
+            className={step === 'customer' ? 'panel panel--customer' : 'panel'}
+          >
             {step === 'items' ? (
               <section aria-labelledby={menuHeadingId} className="panel">
                 <h2

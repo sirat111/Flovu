@@ -894,24 +894,43 @@ describe('Straßenvorschläge: kein Flackern beim Weitertippen', () => {
 // --- Aktive Zeile und Kasten in Sicht -------------------------------------------------------------
 
 describe('Straßenvorschläge: in Sicht holen', () => {
-  it('holt die aktive Zeile bei den Pfeiltasten in Sicht (`block: nearest`)', async () => {
+  it('rollt bei den Pfeiltasten nur die Liste zur aktiven Zeile, nie Kunden-Schritt oder Seite', async () => {
     const fake = fakeApi();
     await renderPage(fake);
     await typeStreet('Lin');
     recordScrolls();
-    const [first, second] = suggestions();
-    if (first === undefined || second === undefined) throw new Error('test setup: Vorschläge');
+    const list = suggestionList();
+    const options = suggestions();
+    expect(options).toHaveLength(3);
+    // jsdom rechnet keine Lage: die Liste zeigt 100 px ab y = 100, jede Zeile ist 50 px hoch.
+    let scrollTop = 0;
+    Object.defineProperty(list, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 100 });
+    list.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 100, width: 300, height: 100 });
+    options.forEach((option, index) => {
+      option.getBoundingClientRect = () =>
+        DOMRect.fromRect({ x: 0, y: 100 + 50 * index - scrollTop, width: 300, height: 50 });
+    });
 
     press('ArrowDown');
-    expect(scrollCalls.at(-1)?.el).toBe(first);
-    expect(scrollCalls.at(-1)?.options).toMatchObject(NEAREST);
+    press('ArrowDown');
+    expect(scrollTop).toBe(0);
 
     press('ArrowDown');
-    expect(scrollCalls.at(-1)?.el).toBe(second);
+    expect(scrollTop).toBe(50);
 
     press('ArrowUp');
-    expect(scrollCalls.at(-1)?.el).toBe(first);
-    expect(scrollCalls.at(-1)?.options).toMatchObject(NEAREST);
+    expect(scrollTop).toBe(50);
+
+    press('ArrowUp');
+    expect(scrollTop).toBe(0);
+    expect(scrollCalls.filter((call) => options.some((option) => option === call.el))).toEqual([]);
   });
 
   it('holt beim Öffnen den ganzen Kasten mit dem OpenStreetMap-Hinweis in Sicht', async () => {
