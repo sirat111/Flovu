@@ -70,7 +70,14 @@ describe('createOrderVerdict — waiving the minimum order value', () => {
       order_type: 'delivery',
       terms: TERMS,
       minimum_order_waived: true,
-      order: { lines: [LINE_795], subtotal_cents: 795, tax_cents: 127, total_cents: 1045 },
+      order: {
+        lines: [LINE_795],
+        subtotal_cents: 795,
+        tax_cents: 127,
+        computed_total_cents: 1045,
+      },
+      payable_total_cents: 1045,
+      manual_total: false,
     });
   });
 

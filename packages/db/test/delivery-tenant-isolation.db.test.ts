@@ -138,8 +138,8 @@ describe('delivery master-data tenant isolation (fluvo_app)', () => {
       app.query(
         `insert into orders
            (tenant_id, order_number, order_type, status, business_date, channel,
-            subtotal_cents, total_cents, delivery_zone_id)
-         values ($1, $2, 'delivery', 'received', '2026-10-06', 'voice', 1500, 1750, $3)`,
+            subtotal_cents, total_cents, delivery_zone_id, delivery_fee_cents)
+         values ($1, $2, 'delivery', 'received', '2026-10-06', 'voice', 1500, 1750, $3, 250)`,
         [rowTenantId, `T-${randomUUID().slice(0, 8)}`, zoneId],
       ),
     ).then(

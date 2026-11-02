@@ -85,7 +85,7 @@ describe('GET /api/orders — logging of incomplete orders', () => {
         `insert into orders
            (id, tenant_id, order_number, order_type, status, business_date, channel,
             subtotal_cents, total_cents)
-         values ($1, $2, $3, 'delivery', 'received', '2026-10-06'::date, 'manual', 795, 995)`,
+         values ($1, $2, $3, 'delivery', 'received', '2026-10-06'::date, 'manual', 795, 795)`,
         [id, session.tenantId, id],
       );
       await migrator.query(

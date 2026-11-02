@@ -15,6 +15,8 @@ export {
   type OrderEventInput,
   MinimumOrderWaiverSchema,
   type MinimumOrderWaiver,
+  ManualTotalSchema,
+  type ManualTotal,
 } from './order-event.js';
 export {
   EventDispatchStatusSchema,

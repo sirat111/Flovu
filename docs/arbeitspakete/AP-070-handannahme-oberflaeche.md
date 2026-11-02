@@ -1,6 +1,6 @@
 # AP-070 · Bestellung von Hand (Oberfläche) gegen createOrder
 
-- **Status:** in Arbeit (2026-11-01 kurz pausiert für AP-048, WIP-Limit ADR 0018)
+- **Status:** freigegeben (pausiert — Sirat 2026-11-02 nach E-d1 PR 2, damit AP-077 den Bau-Platz bekommt; offen bleiben E-d2 Zettel-Leiste ≤ 760 px, E-d3 Zoom/forced-colors, E-e Gerätedurchgang; WIP-Limit ADR 0018)
 - **Angelegt:** 2026-10-27 · **Zuletzt geändert:** 2026-11-02
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3

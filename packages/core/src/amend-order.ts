@@ -23,7 +23,7 @@ import {
 } from './order-item-notes.js';
 import { resolveOrderLines } from './order-lines.js';
 import {
-  applyDeliveryFee,
+  computedTotalOf,
   exceedsOrderLimits,
   freezeOrderLines,
   type FrozenOrder,
@@ -41,6 +41,7 @@ type OrderRow = {
   current_revision: string | number;
   order_type: string;
   total_cents: string | number;
+  manual_total_cents: string | number | null;
   delivery_zone_id: string | null;
   delivery_fee_cents: string | number | null;
 };
@@ -149,7 +150,7 @@ async function resolveAmendedLines(
       line_total_cents: l.line_total_cents,
     })),
     subtotal_cents: subtotal,
-    total_cents: subtotal,
+    total_cents: computedTotalOf({ subtotal_cents: subtotal, delivery_fee_cents: null }),
     tax_cents: lines.reduce((sum, line) => sum + (line.tax_cents ?? 0), 0),
   };
   return { lines, subtotal_cents: subtotal, frozen };
@@ -214,7 +215,7 @@ async function resolveDeliveryForAmend(
       order_type: newType,
       delivery_zone_id: null,
       delivery_fee_cents: null,
-      total_cents: subtotal,
+      total_cents: computedTotalOf({ subtotal_cents: subtotal, delivery_fee_cents: null }),
       warnings: [],
     };
   }
@@ -248,7 +249,7 @@ async function resolveDeliveryForAmend(
     order_type: 'delivery',
     delivery_zone_id: zoneId,
     delivery_fee_cents: feeCents,
-    total_cents: subtotal + (feeCents ?? 0),
+    total_cents: computedTotalOf({ subtotal_cents: subtotal, delivery_fee_cents: feeCents }),
     warnings,
   };
 }
@@ -268,20 +269,27 @@ export async function amendOrder(
 
   // Die Zeilensperre serialisiert gleichzeitige Aenderungen derselben Bestellung.
   const orderRes = await tx.execute<OrderRow>(sql`
-    select status, current_revision, order_type, total_cents, delivery_zone_id, delivery_fee_cents
+    select status, current_revision, order_type, total_cents, manual_total_cents, delivery_zone_id,
+           delivery_fee_cents
       from orders where id = ${data.order_id} for update
   `);
   const order = orderRes.rows[0];
   if (order === undefined) return { ok: false, error: 'not_found' };
   const from = OrderStatusSchema.parse(order.status);
   const currentRevision = Number(order.current_revision);
+  // Zahlbar vorher: der gesetzte Gesamtpreis, falls es einen gibt (ADR 0048).
   const fromTotalCents = Number(order.total_cents);
+  // Einen gesetzten Gesamtpreis beim Aendern zu behalten oder neu zu setzen, gibt es noch nicht: er
+  // entfaellt ausdruecklich, die neue Fassung traegt die berechnete Summe (ADR 0048).
+  const manualTotalCleared = order.manual_total_cents !== null;
 
   // Idempotenz VOR dem Schreiben pruefen, damit beim Replay keine verwaiste Fassung entsteht. Ein
   // Treffer fuer eine andere Bestellung oder Ereignisart ist ein Programmierfehler und wird geworfen
   // (wie in appendOrderEvent), nicht als `changed:false` verschluckt.
   const dup = await tx.execute<{ order_id: string | null; type: string }>(
-    sql`select order_id, type from order_events where idempotency_key = ${data.idempotency_key} limit 1`,
+    // Der Tenant-Filter ist die zweite Sicherung neben RLS (Regel 6).
+    sql`select order_id, type from order_events
+         where tenant_id = ${TENANT} and idempotency_key = ${data.idempotency_key} limit 1`,
   );
   const dupRow = dup.rows[0];
   if (dupRow !== undefined) {
@@ -321,11 +329,8 @@ export async function amendOrder(
   if ('ok' in delivery) return delivery;
 
   // Obergrenzen erst nach der Gebuehr pruefen: auch ein reiner Wechsel zu Lieferung kann die
-  // Gesamtobergrenze reissen.
-  const withFee =
-    delivery.delivery_fee_cents !== null
-      ? applyDeliveryFee(resolvedLines.frozen, delivery.delivery_fee_cents)
-      : resolvedLines.frozen;
+  // Gesamtobergrenze reissen. Geprueft wird genau die Summe, die die neue Fassung traegt.
+  const withFee: FrozenOrder = { ...resolvedLines.frozen, total_cents: delivery.total_cents };
   if (exceedsOrderLimits(withFee)) return { ok: false, error: 'invalid_input' };
 
   const newRevision = currentRevision + 1;
@@ -355,11 +360,11 @@ export async function amendOrder(
   await tx.execute(sql`
     insert into order_revisions
       (id, tenant_id, order_id, revision, order_type, subtotal_cents, delivery_fee_cents,
-       total_cents, delivery_zone_id, created_by, created_at)
+       total_cents, manual_total_cents, delivery_zone_id, created_by, created_at)
     values
       (${deps.newId()}, ${TENANT}, ${data.order_id}, ${newRevision}, ${delivery.order_type},
        ${resolvedLines.subtotal_cents}, ${delivery.delivery_fee_cents}, ${delivery.total_cents},
-       ${delivery.delivery_zone_id}, ${data.actor}, ${now})
+       null, ${delivery.delivery_zone_id}, ${data.actor}, ${now})
   `);
 
   // Upsert, weil die Klasse-a-Zeile bei einer Bestellung ohne Personenangaben noch fehlen kann. Die
@@ -390,13 +395,14 @@ export async function amendOrder(
       current_revision = ${newRevision},
       subtotal_cents = ${resolvedLines.subtotal_cents},
       total_cents = ${delivery.total_cents},
+      manual_total_cents = null,
       delivery_fee_cents = ${delivery.delivery_fee_cents},
       delivery_zone_id = ${delivery.delivery_zone_id}
     where id = ${data.order_id} and status = ${from} and current_revision = ${currentRevision}
   `);
   assertAffected(upd, 'amendOrder: Kopf-UPDATE ohne Wirkung trotz Sperre (Invariante verletzt)');
 
-  // Payload personenfrei: nur Fassungen und Summen.
+  // Payload personenfrei: nur Fassungen und Summen. Beide Summen sind zahlbar.
   const event = await appendOrderEvent(tx, {
     type: 'order.amended',
     order_id: data.order_id,
@@ -408,6 +414,7 @@ export async function amendOrder(
       to_total_cents: delivery.total_cents,
       // Nur die Anzahl, nie der Notiztext (Klasse a).
       positions_with_note: positionNotes.length,
+      manual_total_cleared: manualTotalCleared,
     },
     idempotency_key: data.idempotency_key,
   });

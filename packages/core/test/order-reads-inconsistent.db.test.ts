@@ -48,8 +48,18 @@ describe('readOrderDetail / readTodayOrders — inconsistent orders fail loudly'
         `insert into orders
            (id, tenant_id, order_number, order_type, status, business_date, channel,
             subtotal_cents, total_cents, delivery_zone_id, delivery_fee_cents)
-         values ($1, $2, $3, $4, $5, $6::date, 'manual', 795, 995, $7, $8)`,
-        [id, tenant.id, id, fields.orderType, fields.status, TODAY, fields.zoneId, fields.feeCents],
+         values ($1, $2, $3, $4, $5, $6::date, 'manual', 795, $9, $7, $8)`,
+        [
+          id,
+          tenant.id,
+          id,
+          fields.orderType,
+          fields.status,
+          TODAY,
+          fields.zoneId,
+          fields.feeCents,
+          795 + (fields.feeCents ?? 0),
+        ],
       );
     });
     return id;

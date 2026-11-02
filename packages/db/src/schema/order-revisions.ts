@@ -25,7 +25,10 @@ export const orderRevisions = pgTable(
     orderType: text('order_type').notNull(),
     subtotalCents: integer('subtotal_cents').notNull(),
     deliveryFeeCents: integer('delivery_fee_cents'),
+    // Was der Kunde fuer diese Fassung zahlt; der gesetzte Gesamtpreis gilt nur fuer die Fassung, in
+    // der er gesetzt wurde (ADR 0048).
     totalCents: integer('total_cents').notNull(),
+    manualTotalCents: integer('manual_total_cents'),
     deliveryZoneId: uuid('delivery_zone_id'),
     createdBy: text('created_by').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -41,6 +44,16 @@ export const orderRevisions = pgTable(
     check('order_revisions_order_type_ck', sql`order_type in ('delivery', 'pickup', 'takeaway')`),
     check('order_revisions_subtotal_cents_ck', sql`subtotal_cents >= 0`),
     check('order_revisions_total_cents_ck', sql`total_cents >= 0`),
+    check('order_revisions_manual_total_cents_ck', sql`manual_total_cents >= 0`),
+    check(
+      'order_revisions_manual_total_payable_ck',
+      sql`manual_total_cents is null or manual_total_cents = total_cents`,
+    ),
+    // Ohne gesetzten Preis ist der zahlbare Betrag genau die berechnete Summe (ADR 0048).
+    check(
+      'order_revisions_total_cents_computed_ck',
+      sql`manual_total_cents is not null or total_cents = subtotal_cents + coalesce(delivery_fee_cents, 0)`,
+    ),
     check('order_revisions_delivery_fee_cents_ck', sql`delivery_fee_cents >= 0`),
     check('order_revisions_revision_ck', sql`revision > 0`),
   ],

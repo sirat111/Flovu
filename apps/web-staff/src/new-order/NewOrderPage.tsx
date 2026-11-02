@@ -316,6 +316,8 @@ function rejectionReason(rejection: DraftRejection): string {
       return `${PLACE_REJECTION_TEXT.outside_delivery_area.inSentence}. Als Abholung aufnehmen.`;
     case 'delivery_unavailable':
       return `${PLACE_REJECTION_TEXT.delivery_unavailable.inSentence}. Als Abholung aufnehmen.`;
+    case 'manual_total_exceeds_limit':
+      return 'der Gesamtpreis ist zu hoch. Betrag prüfen, dann erneut anlegen.';
     case 'forbidden_origin':
       return 'die Anfrage kam nicht von dieser Seite. Seite neu laden, dann erneut anlegen.';
     case 'unknown':

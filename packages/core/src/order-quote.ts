@@ -17,10 +17,12 @@ import {
   type DeliveryTermsResult,
 } from './delivery-terms.js';
 import { resolveOrderLines, type OrderLinesError, type OrderLinesResult } from './order-lines.js';
+import type { Cents } from '@fluvo/schemas';
 import {
   applyDeliveryFee,
   exceedsOrderLimits,
   freezeOrderLines,
+  MAX_ORDER_TOTAL_CENTS,
   meetsMinimumOrder,
   type FrozenOrder,
   type FrozenOrderLine,
@@ -134,24 +136,44 @@ export async function quoteOrder(
   };
 }
 
-// Die Codes des Urteils kommen aus dem Schema der Vorschau (eine Definition).
-export type CreateOrderVerdictError = OrderPreviewError;
+// Die Codes des Urteils kommen aus dem Schema der Vorschau (eine Definition). Dazu kommt der Code
+// fuer einen gesetzten Gesamtpreis ueber der Summengrenze; die Vorschau setzt keinen und sieht ihn nie.
+export type CreateOrderVerdictError = OrderPreviewError | 'manual_total_exceeds_limit';
 
 // Eingefroren mit Gebuehr, so wie die Bestellung geschrieben wird — die Positionen in Beleg-Form, ohne
 // die aufgeloesten Extras: Grenzen rechnet allein die Rechnung (`exceeds_limits`), nie das Urteil
-// auf diesen Zeilen.
-export type VerdictOrder = Omit<FrozenOrder, 'lines'> & { readonly lines: readonly QuoteLine[] };
+// auf diesen Zeilen. Die berechnete Summe heisst hier `computed_total_cents`, nie `total_cents`, damit
+// sie niemand mit dem zahlbaren Betrag verwechselt (ADR 0048).
+export type VerdictOrder = Omit<FrozenOrder, 'lines' | 'total_cents'> & {
+  readonly lines: readonly QuoteLine[];
+  readonly computed_total_cents: Cents;
+};
+
+// Zahlbarer Betrag: der gesetzte Gesamtpreis, sonst die berechnete Summe. Nur wenn der gesetzte
+// Betrag von der berechneten Summe abweicht, ist er eine Ausnahme und die berechnete Summe steht
+// daneben — dieselbe Form wie `ManualTotalSchema` im Ereignis.
+type Payable =
+  | { readonly manual_total: false; readonly payable_total_cents: Cents }
+  | {
+      readonly manual_total: true;
+      readonly payable_total_cents: Cents;
+      readonly computed_total_cents: Cents;
+    };
 
 export type CreateOrderVerdict =
-  | {
+  | ({
       readonly ok: true;
       readonly order_type: 'delivery';
       readonly order: VerdictOrder;
       readonly terms: DeliveryTerms;
       // Nur `true`, wenn die Ausnahme den unterschrittenen Mindestbestellwert tatsaechlich aufhebt.
       readonly minimum_order_waived: boolean;
-    }
-  | { readonly ok: true; readonly order_type: CollectType; readonly order: VerdictOrder }
+    } & Payable)
+  | ({
+      readonly ok: true;
+      readonly order_type: CollectType;
+      readonly order: VerdictOrder;
+    } & Payable)
   | { readonly ok: false; readonly error: CreateOrderVerdictError };
 
 // Ohne Summe ist immer die Lieferung oder eine Position abgelehnt; zuerst zaehlt die Lieferung.
@@ -166,16 +188,32 @@ function rejectionOf(
   throw new Error('createOrderVerdict: Rechnung ohne Summe und ohne Ablehnung');
 }
 
-// Ausnahme vom Mindestbestellwert (FA-05 Ausnahme 4b). Wer sie geben darf, prueft das Eingabe-Schema
-// von `createOrder`; die Vorschau ruft ohne Optionen auf und meldet weiter den Fehlbetrag.
+// Personen-Ausnahmen an `createOrder`: Ausnahme vom Mindestbestellwert (FA-05 Ausnahme 4b) und
+// Gesamtpreis von Hand (ADR 0046). Wer sie geben darf, prueft das Eingabe-Schema von `createOrder`;
+// die Vorschau ruft ohne Optionen auf und meldet weiter den Fehlbetrag.
 export interface CreateOrderVerdictOptions {
   readonly waiveMinimumOrder?: true;
+  readonly manualTotalCents?: Cents;
 }
 
-// Erste Ablehnung in fester Reihenfolge: Lieferung → Position → Mindestbestellwert → Obergrenzen. Den
-// Mindestbestellwert prueft das Urteil selbst gegen die Zone (der Fehlbetrag der Rechnung ist nur
-// Anzeige); die Obergrenzen nimmt es aus der Rechnung, damit es genau eine Pruefung gibt. Die Ausnahme
-// hebt nur den Mindestbestellwert auf, nie eine andere Ablehnung.
+// Der gesetzte Betrag kommt erst nach allen Pruefungen der berechneten Rechnung: er hebt keine
+// Ablehnung auf und loest keine aus. Die Tippfehler-Bremse fuer die Summe gilt auch fuer ihn.
+function payableOf(computedTotalCents: Cents, manualTotalCents: Cents | undefined): Payable | null {
+  if (manualTotalCents === undefined || manualTotalCents === computedTotalCents) {
+    return { manual_total: false, payable_total_cents: computedTotalCents };
+  }
+  if (manualTotalCents > MAX_ORDER_TOTAL_CENTS) return null;
+  return {
+    manual_total: true,
+    payable_total_cents: manualTotalCents,
+    computed_total_cents: computedTotalCents,
+  };
+}
+
+// Erste Ablehnung in fester Reihenfolge: Lieferung → Position → Mindestbestellwert → Obergrenzen →
+// gesetzter Betrag. Den Mindestbestellwert prueft das Urteil selbst gegen die Zone (der Fehlbetrag der
+// Rechnung ist nur Anzeige); die Obergrenzen nimmt es aus der Rechnung, damit es genau eine Pruefung
+// gibt. Die Ausnahme hebt nur den Mindestbestellwert auf, nie eine andere Ablehnung.
 export function createOrderVerdict(
   quote: OrderQuote,
   options: CreateOrderVerdictOptions = {},
@@ -185,7 +223,7 @@ export function createOrderVerdict(
   const order: VerdictOrder = {
     lines: quote.goods.lines,
     subtotal_cents: quote.goods.subtotal_cents,
-    total_cents: quote.charge.total_cents,
+    computed_total_cents: quote.charge.total_cents,
     tax_cents: quote.goods.tax_cents,
   };
   if (quote.order_type === 'delivery') {
@@ -195,8 +233,19 @@ export function createOrderVerdict(
       return { ok: false, error: 'below_minimum_order' };
     }
     if (quote.charge.exceeds_limits) return { ok: false, error: 'invalid_input' };
-    return { ok: true, order_type: 'delivery', order, terms, minimum_order_waived: belowMinimum };
+    const payable = payableOf(order.computed_total_cents, options.manualTotalCents);
+    if (payable === null) return { ok: false, error: 'manual_total_exceeds_limit' };
+    return {
+      ok: true,
+      order_type: 'delivery',
+      order,
+      terms,
+      minimum_order_waived: belowMinimum,
+      ...payable,
+    };
   }
   if (quote.charge.exceeds_limits) return { ok: false, error: 'invalid_input' };
-  return { ok: true, order_type: quote.order_type, order };
+  const payable = payableOf(order.computed_total_cents, options.manualTotalCents);
+  if (payable === null) return { ok: false, error: 'manual_total_exceeds_limit' };
+  return { ok: true, order_type: quote.order_type, order, ...payable };
 }

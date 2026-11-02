@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { actorKindOf, ActorSchema } from './actor.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
+import { NonNegativeCentsSchema } from './money.js';
 import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema } from './order-type.js';
 
@@ -73,6 +74,9 @@ const CreateOrderBaseShape = {
   // abgeleitet. Fehlt sie, ist die Bestellung nicht quittiert. Optional statt `.default(false)`, damit
   // das Feld im Eingabetyp nicht Pflicht wird.
   acknowledged: z.boolean().optional(),
+  // Gesamtpreis von Hand (ADR 0046): was der Kunde zahlt, bei Lieferung mit Gebuehr. Wer ihn setzen
+  // darf, prueft die Union unten; ob er zur Rechnung passt, der Kern.
+  manual_total_cents: NonNegativeCentsSchema.optional(),
 } as const;
 
 // `.strict()` lehnt bei Abholen/Mitnehmen ein mitgeschicktes `delivery_address` ab.
@@ -95,10 +99,10 @@ export const CreateOrderDeliveryInputSchema = z
   })
   .strict();
 
-// Die Akteur-Regel steht an der Union, nicht am Liefer-Objekt: Zod 4 erlaubt `.omit()` nicht auf
-// verfeinerten Objekten, und der Route-Body leitet per `.omit()` aus dem Objekt ab. Geprueft wird der
-// Akteur, nie der Kanal (Regel 3): nur eine Person darf, nie die KI, das System oder ein Geraet
-// (FA-01 9a, FA-03).
+// Die Akteur-Regel steht an der Union, nicht an den Objekten: Zod 4 erlaubt `.omit()` nicht auf
+// verfeinerten Objekten, und der Route-Body leitet per `.omit()` aus den Objekten ab. Geprueft wird
+// der Akteur, nie der Kanal (Regel 3): eine Personen-Ausnahme darf nur eine Person geben, nie die KI,
+// das System oder ein Geraet (FA-01 9a, FA-03, [FEST 11]).
 export const CreateOrderInputSchema = z
   .discriminatedUnion('order_type', [
     CreateOrderPickupInputSchema,
@@ -106,17 +110,28 @@ export const CreateOrderInputSchema = z
     CreateOrderDeliveryInputSchema,
   ])
   .superRefine((input, ctx) => {
-    if (input.order_type !== 'delivery' || input.waive_minimum_order !== true) return;
+    const exceptions: Array<{ readonly path: string; readonly message: string }> = [];
+    if (input.order_type === 'delivery' && input.waive_minimum_order === true) {
+      exceptions.push({
+        path: 'waive_minimum_order',
+        message: 'only a staff member may waive the minimum order value',
+      });
+    }
+    if (input.manual_total_cents !== undefined) {
+      exceptions.push({
+        path: 'manual_total_cents',
+        message: 'only a staff member may set the total by hand',
+      });
+    }
+    if (exceptions.length === 0) return;
     // Zod 4 ruft die Verfeinerung auch auf, wenn `actor` schon am Muster gescheitert ist; dann gibt
     // es dort bereits einen Fehler, und `actorKindOf` darf nur gepruefte Akteure sehen.
     const actor = ActorSchema.safeParse(input.actor);
     if (!actor.success) return;
     if (actorKindOf(actor.data) === 'staff') return;
-    ctx.addIssue({
-      code: 'custom',
-      path: ['waive_minimum_order'],
-      message: 'only a staff member may waive the minimum order value',
-    });
+    for (const exception of exceptions) {
+      ctx.addIssue({ code: 'custom', path: [exception.path], message: exception.message });
+    }
   });
 export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 
@@ -128,6 +143,8 @@ export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 //  - delivery_unavailable: Zone ohne Gebuehr oder Mindestbestellwert (FA-17),
 //  - price_missing: fuer die gewaehlte Variante fehlt der Aufpreissatz eines Extras; abgelehnt statt
 //    still 0 EUR zu berechnen.
+//  - manual_total_exceeds_limit: der gesetzte Gesamtpreis liegt ueber der Summengrenze je Bestellung
+//    (ADR 0048); die Form des Betrags prueft das Schema (`invalid_input`).
 export const CreateOrderErrorSchema = z.enum([
   'invalid_input',
   'not_found',
@@ -137,6 +154,7 @@ export const CreateOrderErrorSchema = z.enum([
   'closed',
   'delivery_unavailable',
   'price_missing',
+  'manual_total_exceeds_limit',
 ]);
 export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
 

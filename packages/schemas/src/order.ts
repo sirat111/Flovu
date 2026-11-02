@@ -27,7 +27,8 @@ export const OrderSchema = z
     is_test: z.boolean(),
     channel: ChannelSchema,
     acknowledged: z.boolean(),
-    // Warenwert (ohne Gebuehr) und Gesamtsumme; beides rechnet der Server.
+    // Warenwert (ohne Gebuehr) und zahlbarer Betrag (ADR 0048): der von Hand gesetzte Gesamtpreis,
+    // sonst Warenwert + Gebuehr. Beides kommt vom Server, nie vom Client.
     subtotal_cents: NonNegativeCentsSchema,
     total_cents: NonNegativeCentsSchema,
     created_at: z.iso.datetime(),

@@ -124,6 +124,8 @@ const COLUMN_UPDATE: Record<
       'delivery_zone_id',
       // Merkmal Quittieren (ADR 0010): ein Ja/Nein am Kopf, kein Zustand und kein Beleg.
       'acknowledged',
+      // Gesamtpreis von Hand (ADR 0046): beim Aendern einer Bestellung entfaellt er wieder.
+      'manual_total_cents',
     ],
     notUpdatable: [
       'order_number',
@@ -159,6 +161,11 @@ const COLUMN_UPDATE: Record<
       // Eingefrorene Artikelnummer: wie die uebrigen Positionsspalten nur SELECT/INSERT, nie UPDATE.
       'item_number_snapshot',
     ],
+  },
+  // Fassungen sind nur anzufuegen; auch der gesetzte Gesamtpreis einer Fassung bleibt unveraenderlich.
+  order_revisions: {
+    updatable: [],
+    notUpdatable: ['total_cents', 'manual_total_cents'],
   },
   // cash-data-append-only.db.test.ts
   staff_shifts: {

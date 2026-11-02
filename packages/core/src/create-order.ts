@@ -3,6 +3,8 @@ import {
   CreateOrderInputSchema,
   type CreateOrderInput,
   type CreateOrderResult,
+  ManualTotalSchema,
+  type ManualTotal,
   MinimumOrderWaiverSchema,
   type MinimumOrderWaiver,
   type OrderStatus,
@@ -36,7 +38,9 @@ type CreatedOrder = Extract<CreateOrderResult, { ok: true }>;
 // ihrem aktuellen Status, auch wenn sie laengst weitergelaufen oder storniert ist.
 async function findByIdempotencyKey(tx: Tx, key: string): Promise<CreatedOrder | undefined> {
   const res = await tx.execute<ExistingOrderRow>(
-    sql`select id, order_number, status from orders where idempotency_key = ${key}`,
+    // Der Tenant-Filter ist die zweite Sicherung neben RLS (Regel 6).
+    sql`select id, order_number, status from orders
+         where tenant_id = ${TENANT} and idempotency_key = ${key}`,
   );
   const row = res.rows[0];
   if (row === undefined) return undefined;
@@ -84,12 +88,12 @@ export async function createOrder(
   // wenn die Karte sich inzwischen geaendert hat. Ein fehlender Name wird nicht geprueft, er sperrt nie
   // (Q62); ob einer erwartet wird, meldet nur die Vorschau.
   const now = deps.now();
-  // Ob der Akteur die Ausnahme geben darf, hat das Schema schon geprueft (nur eine Person).
+  // Ob der Akteur die Ausnahmen geben darf, hat das Schema schon geprueft (nur eine Person).
   const waive = data.order_type === 'delivery' && data.waive_minimum_order === true;
-  const verdict = createOrderVerdict(
-    await quoteOrder(tx, data, tenant.timezone, now),
-    waive ? { waiveMinimumOrder: true } : {},
-  );
+  const verdict = createOrderVerdict(await quoteOrder(tx, data, tenant.timezone, now), {
+    ...(waive ? { waiveMinimumOrder: true } : {}),
+    ...(data.manual_total_cents === undefined ? {} : { manualTotalCents: data.manual_total_cents }),
+  });
   if (!verdict.ok) return verdict;
   // Die Bestellart steht in Eingabe und Urteil; weichen sie ab, koennte eine Lieferung ohne Zone
   // geschrieben werden.
@@ -106,6 +110,16 @@ export async function createOrder(
     verdict.order_type === 'delivery' && verdict.minimum_order_waived
       ? { minimum_order_waived: true, min_order_cents: verdict.terms.min_order_cents }
       : { minimum_order_waived: false },
+  );
+  // Gesamtpreis von Hand (ADR 0048): `total_cents` in Kopf, Fassung und Ereignis ist der zahlbare
+  // Betrag; die berechnete Summe steht nur im Ereignis ausdruecklich daneben. Warenwert und Gebuehr
+  // bleiben berechnet und eingefroren.
+  const payableTotalCents = verdict.payable_total_cents;
+  const manualTotalCents = verdict.manual_total ? verdict.payable_total_cents : null;
+  const manualTotal: ManualTotal = ManualTotalSchema.parse(
+    verdict.manual_total
+      ? { manual_total: true, computed_total_cents: verdict.computed_total_cents }
+      : { manual_total: false },
   );
 
   const businessDate = businessDateFor(now, tenant.timezone, tenant.business_day_cutoff);
@@ -129,11 +143,11 @@ export async function createOrder(
         insert into orders
           (id, tenant_id, order_number, order_type, status, current_revision, business_date,
            is_preorder, is_test, channel, acknowledged, subtotal_cents, total_cents,
-           delivery_zone_id, delivery_fee_cents, idempotency_key, created_at)
+           manual_total_cents, delivery_zone_id, delivery_fee_cents, idempotency_key, created_at)
         values
           (${orderId}, ${TENANT}, ${orderNumber}, ${data.order_type}, 'received', 1, ${businessDate},
            false, false, ${data.channel}, ${data.acknowledged ?? false},
-           ${frozen.subtotal_cents}, ${frozen.total_cents},
+           ${frozen.subtotal_cents}, ${payableTotalCents}, ${manualTotalCents},
            ${terms?.zone_id ?? null}, ${terms?.delivery_fee_cents ?? null},
            ${data.idempotency_key}, ${now})
       `);
@@ -159,11 +173,11 @@ export async function createOrder(
       await sp.execute(sql`
         insert into order_revisions
           (id, tenant_id, order_id, revision, order_type, subtotal_cents, delivery_fee_cents,
-           total_cents, delivery_zone_id, created_by, created_at)
+           total_cents, manual_total_cents, delivery_zone_id, created_by, created_at)
         values
           (${deps.newId()}, ${TENANT}, ${orderId}, 1, ${data.order_type}, ${frozen.subtotal_cents},
-           ${terms?.delivery_fee_cents ?? null}, ${frozen.total_cents}, ${terms?.zone_id ?? null},
-           ${data.actor}, ${now})
+           ${terms?.delivery_fee_cents ?? null}, ${payableTotalCents}, ${manualTotalCents},
+           ${terms?.zone_id ?? null}, ${data.actor}, ${now})
       `);
 
       if (hasCustomerDetails) {
@@ -193,9 +207,10 @@ export async function createOrder(
           // Nur die Anzahl, nie der Notiztext (Klasse a).
           positions_with_note: positionNotes.length,
           subtotal_cents: frozen.subtotal_cents,
-          total_cents: frozen.total_cents,
+          total_cents: payableTotalCents,
           acknowledged: data.acknowledged ?? false,
           ...waiver,
+          ...manualTotal,
         },
       });
       // Heute unerreichbar (ohne idempotency_key am Ereignis gibt es kein `already_recorded`); schuetzt

@@ -52,6 +52,8 @@ export function statusForRejection(code: string): number {
     case 'forbidden':
       return 403;
     case 'invalid_input':
+    // Ein Eingabefehler wie `invalid_input`, nur mit eigenem Code fuer die Annahme (ADR 0048).
+    case 'manual_total_exceeds_limit':
       return 400;
     case 'locked':
       return 423;
