@@ -841,6 +841,18 @@ html {
 .sum__retry {
   margin-top: var(--space-2);
 }
+/* Gesamtpreis von Hand gesetzt, aber keine Summe (Ablehnung, leerer Zettel, offline): das Merkmal mit
+   „Zurücknehmen“ in einer Zeile; bricht bei wenig Breite um. Summenknopf und `.sum__changed` kommen aus
+   bausteine.css. */
+.sum.sum__manual {
+  align-items: center;
+}
+.sum.sum__manual .sum__changed {
+  grid-column: auto;
+}
+.sum.sum__manual .btn {
+  min-height: var(--target-min);
+}
 /* Schritte „1 Artikel / 2 Kunde“ (Prototyp .seg--steps): volles Tippziel; der gewählte Schritt nicht nur
    über die Fläche erkennbar, wie die gewählte Bestellart. */
 .new-order .seg--steps .btn[aria-selected='true'] {
