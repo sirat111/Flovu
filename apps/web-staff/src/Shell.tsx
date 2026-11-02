@@ -676,7 +676,9 @@ export function Shell({
   });
 
   return (
-    <div className="app-shell has-nav">
+    <div
+      className={view === 'new' ? 'app-shell app-shell--fixed-height has-nav' : 'app-shell has-nav'}
+    >
       {view === 'new' ? (
         <header ref={headerRef} className="top top--drafts" inert={covered}>
           <DraftsBar
