@@ -172,7 +172,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
       goods: { ok: true, subtotal_cents: 795 },
       charge: {
         minimum_order_shortfall_cents: 705,
-        total_cents: 795 + 250,
+        computed_total_cents: 795 + 250,
         exceeds_limits: false,
       },
     });
@@ -245,7 +245,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
         ],
       },
       // Ohne Zone kein Lieferteil und kein Fehlbetrag.
-      charge: { kind: 'collect', total_cents: 3750, exceeds_limits: false },
+      charge: { kind: 'collect', computed_total_cents: 3750, exceeds_limits: false },
     });
   });
 
@@ -253,7 +253,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
     const q = await quote(delivery(POSTAL.edge, [pizzaOnce(), pizzaOnce()]));
     expect(q).toMatchObject({
       goods: { ok: true, subtotal_cents: 2400 },
-      charge: { minimum_order_shortfall_cents: 0, total_cents: 2400 + 400 },
+      charge: { minimum_order_shortfall_cents: 0, computed_total_cents: 2400 + 400 },
     });
   });
 
@@ -264,8 +264,12 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
     ];
     const pickup = await quote({ order_type: 'pickup', items });
     const delivered = await quote(delivery(POSTAL.centre, items));
-    expect(pickup).toMatchObject({ charge: { total_cents: 999_900, exceeds_limits: false } });
-    expect(delivered).toMatchObject({ charge: { total_cents: 1_000_150, exceeds_limits: true } });
+    expect(pickup).toMatchObject({
+      charge: { computed_total_cents: 999_900, exceeds_limits: false },
+    });
+    expect(delivered).toMatchObject({
+      charge: { computed_total_cents: 1_000_150, exceeds_limits: true },
+    });
   });
 
   it('reports a unit price above the limit as exceeded limits', async () => {

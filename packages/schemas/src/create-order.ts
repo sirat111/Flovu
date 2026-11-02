@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { actorKindOf, ActorSchema } from './actor.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
-import { NonNegativeCentsSchema } from './money.js';
+import { NonNegativeCentsSchema, type Cents } from './money.js';
 import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema } from './order-type.js';
 
@@ -16,6 +16,11 @@ import { ChannelSchema } from './order-type.js';
 // serverseitig (Sitzung/Geraet/Voice), nie aus einem Request-Body.
 
 export const MAX_ORDER_POSITIONS = 50;
+// Obergrenzen gegen Tippfehler der Annahme und Fehlgriffe der KI, nicht gegen Betrug: Einzelpreis je
+// Position (1.000 €) und Summe je Bestellung (10.000 €). Die Summengrenze gilt fuer die berechnete
+// Summe und ebenso fuer einen gesetzten Gesamtpreis (ADR 0048).
+export const MAX_UNIT_PRICE_CENTS: Cents = 100_000;
+export const MAX_ORDER_TOTAL_CENTS: Cents = 1_000_000;
 export const MAX_POSITION_QUANTITY = 99;
 export const MAX_POSITION_OPTIONS = 10;
 

@@ -48,6 +48,7 @@ function order(
     received_at: '2026-10-06T16:00:00.000Z',
     contact_name: `Kunde ${orderNumber} (erfunden)`,
     total_cents: 1000,
+    manual_total: false,
     delivery_address:
       orderType === 'delivery'
         ? { street: 'Musterweg', house_number: orderNumber, city_district: null }

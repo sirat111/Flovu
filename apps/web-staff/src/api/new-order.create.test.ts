@@ -91,6 +91,7 @@ const DETAIL: OrderDetail = OrderDetailSchema.parse({
   received_at: '2026-10-06T10:05:00.000Z',
   subtotal_cents: 2300,
   total_cents: 2300,
+  manual_total: null,
   positions: [
     {
       position_no: 1,

@@ -111,6 +111,7 @@ function toDayCandidate(row: DayRow, status: OrderStatus): Record<string, unknow
     received_at: toIso(row.created_at),
     contact_name: row.contact_name,
     total_cents: toCents(row.total_cents),
+    manual_total: row.manual_total,
     delivery_address: listAddress(row),
     status,
     ended_at: row.ended_at === null ? null : toIso(row.ended_at),

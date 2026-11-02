@@ -89,10 +89,11 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
   quote: {
     order_type: 'pickup',
     goods: { ok: true, lines: [], subtotal_cents: 0, tax_cents: 0 },
-    charge: { kind: 'collect', total_cents: 0, exceeds_limits: false },
+    charge: { kind: 'collect', computed_total_cents: 0, exceeds_limits: false },
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  manual_total: null,
 });
 
 function clock(start: number): { readonly now: () => number; advance(ms: number): void } {

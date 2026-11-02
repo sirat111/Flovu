@@ -292,7 +292,7 @@ describe('POST /api/orders/preview', () => {
         const terms = quote.order_type === 'delivery' ? quote.delivery.terms : null;
         expect(order).toEqual({
           subtotal_cents: quote.goods.subtotal_cents,
-          total_cents: quote.charge.total_cents,
+          total_cents: quote.charge.computed_total_cents,
           delivery_fee_cents: terms?.delivery_fee_cents ?? null,
           delivery_zone_id: terms?.zone_id ?? null,
         });
@@ -325,7 +325,11 @@ describe('POST /api/orders/preview', () => {
             },
           },
           goods: { ok: true, subtotal_cents: 795 },
-          charge: { kind: 'delivery', total_cents: 1045, minimum_order_shortfall_cents: 705 },
+          charge: {
+            kind: 'delivery',
+            computed_total_cents: 1045,
+            minimum_order_shortfall_cents: 705,
+          },
         },
         verdict: { ok: false, error: 'below_minimum_order' },
       });
@@ -351,6 +355,7 @@ describe('POST /api/orders/preview', () => {
         },
         verdict: { ok: false, error: 'not_found' },
         contact_name_expected: true,
+        manual_total: null,
       });
       expect(foreignItem.body).not.toContain(other.tenantId);
 
@@ -559,6 +564,7 @@ describe('POST /api/orders/preview', () => {
         },
         verdict: { ok: false, error: 'not_found' },
         contact_name_expected: true,
+        manual_total: null,
       });
     } finally {
       await app.close();

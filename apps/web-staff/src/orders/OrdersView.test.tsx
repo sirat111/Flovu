@@ -44,6 +44,7 @@ function delivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem
     received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
+    manual_total: false,
     delivery_address: {
       street: 'Musterweg',
       house_number: '12',
@@ -65,6 +66,7 @@ function counter(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem 
     received_at: '2026-10-06T16:10:00.000Z', // 18:10 Europe/Berlin
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
+    manual_total: false,
     delivery_address: null,
     ...overrides,
   };
@@ -719,6 +721,7 @@ function done(overrides: Partial<DoneOrderListItem> = {}): DoneOrderListItem {
     received_at: '2026-10-06T15:00:00.000Z',
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
+    manual_total: false,
     delivery_address: null,
     status: 'handed_over',
     ended_at: '2026-10-06T15:20:00.000Z', // 17:20 Europe/Berlin
@@ -753,6 +756,7 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
     subtotal_cents: 1990,
     total_cents: 2340,
+    manual_total: null,
     positions: [
       {
         position_no: 1,
@@ -1074,6 +1078,7 @@ describe('OrdersView: Detail-Blatt Inhalt', () => {
         delivery: null,
         subtotal_cents: 1990,
         total_cents: 1990,
+        manual_total: null,
       }),
     );
 

@@ -80,6 +80,8 @@ export type ListRow = {
   business_date: string;
   created_at: Date | string;
   total_cents: Numeric;
+  // Gesamtpreis von Hand gesetzt (ADR 0048); der Betrag selbst bleibt in der Liste aussen vor.
+  manual_total: boolean;
   contact_name: string | null;
   delivery_street: string | null;
   delivery_house_number: string | null;
@@ -89,6 +91,7 @@ export type ListRow = {
 export const LIST_COLUMNS = sql`
   o.id, o.order_number, o.order_type, o.channel, o.acknowledged, o.is_preorder,
   o.business_date::text as business_date, o.created_at, o.total_cents,
+  (o.manual_total_cents is not null) as manual_total,
   d.contact_name, d.delivery_street, d.delivery_house_number, d.delivery_city_district
 `;
 
@@ -139,6 +142,7 @@ export function toOpenItem(row: ListRow): OpenOrderListItem {
     received_at: toIso(row.created_at),
     contact_name: row.contact_name,
     total_cents: toCents(row.total_cents),
+    manual_total: row.manual_total,
     delivery_address: listAddress(row),
   };
 }

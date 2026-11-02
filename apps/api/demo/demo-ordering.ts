@@ -82,7 +82,7 @@ function describe(ui: DemoUi, body: OrderPreviewResponse): void {
   if (quote.charge === null) {
     ui.print('       Keine Gesamtsumme (unvollständig)');
   } else {
-    ui.print(`       Gesamtsumme ${euro(quote.charge.total_cents)}`);
+    ui.print(`       Gesamtsumme ${euro(quote.charge.computed_total_cents)}`);
     if (quote.charge.kind === 'delivery' && quote.charge.minimum_order_shortfall_cents > 0) {
       ui.print(
         `       Bis zum Mindestbestellwert fehlen ${euro(quote.charge.minimum_order_shortfall_cents)}`,
@@ -121,7 +121,7 @@ export async function demoOrdering(migrator: Migrator, ui: DemoUi): Promise<void
       delivery_address: { postal_code: '99915' },
     });
     ui.check(
-      ok.verdict.ok && ok.quote.charge !== null && ok.quote.charge.total_cents === 2150,
+      ok.verdict.ok && ok.quote.charge !== null && ok.quote.charge.computed_total_cents === 2150,
       'Summe 21,50 € = 19,00 € Ware + 2,50 € Gebühr, würde angenommen',
     );
 
@@ -156,7 +156,7 @@ export async function demoOrdering(migrator: Migrator, ui: DemoUi): Promise<void
       items: [position(r.pizza, 1), position(r.drink, 2)],
     });
     ui.check(
-      takeaway.verdict.ok && takeaway.quote.charge?.total_cents === 1450,
+      takeaway.verdict.ok && takeaway.quote.charge?.computed_total_cents === 1450,
       'Ohne Zone, ohne Gebühr und ohne Mindestbestellwert: 14,50 €',
     );
 

@@ -80,6 +80,11 @@ export const orders = pgTable(
       'orders_total_cents_computed_ck',
       sql`manual_total_cents is not null or total_cents = subtotal_cents + coalesce(delivery_fee_cents, 0)`,
     ),
+    // Ein gesetzter Preis gleich der berechneten Summe ist keine Ausnahme (ADR 0048).
+    check(
+      'orders_manual_total_differs_ck',
+      sql`manual_total_cents is null or manual_total_cents <> subtotal_cents + coalesce(delivery_fee_cents, 0)`,
+    ),
     check('orders_current_revision_ck', sql`current_revision > 0`),
   ],
 );

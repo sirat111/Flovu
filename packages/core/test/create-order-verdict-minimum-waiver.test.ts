@@ -39,7 +39,7 @@ const BELOW: OrderQuote = {
   goods: { ok: true, lines: [LINE_795], subtotal_cents: 795, tax_cents: 127 },
   charge: {
     kind: 'delivery',
-    total_cents: 1045,
+    computed_total_cents: 1045,
     exceeds_limits: false,
     minimum_order_shortfall_cents: 705,
   },
@@ -51,7 +51,7 @@ const REACHED: OrderQuote = {
   goods: { ok: true, lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239 },
   charge: {
     kind: 'delivery',
-    total_cents: 1750,
+    computed_total_cents: 1750,
     exceeds_limits: false,
     minimum_order_shortfall_cents: 0,
   },
@@ -102,7 +102,7 @@ describe('createOrderVerdict — waiving the minimum order value', () => {
         goods: { ok: true, lines: [LINE_795], subtotal_cents: 795, tax_cents: 127 },
         charge: {
           kind: 'delivery',
-          total_cents: 1045,
+          computed_total_cents: 1045,
           exceeds_limits: true,
           minimum_order_shortfall_cents: 705,
         },

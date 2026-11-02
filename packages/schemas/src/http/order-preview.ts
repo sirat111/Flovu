@@ -6,12 +6,14 @@ import {
   CreateOrderPickupInputSchema,
   CreateOrderTakeawayInputSchema,
   MAX_ORDER_POSITIONS,
+  MAX_ORDER_TOTAL_CENTS,
   orderPositionsSchema,
 } from '../create-order.js';
 import { DeliveryAddressSchema } from '../delivery-address.js';
 import { DeliveryZoneSchema } from '../delivery-zone.js';
 import { NonNegativeCentsSchema } from '../money.js';
 import { OrderItemSchema } from '../order.js';
+import { ComputedTotalShape } from '../order-event.js';
 import { OrderTypeSchema } from '../order-type.js';
 
 // Vorschau einer Bestellung (`POST /api/orders/preview`, ADR 0040): die Rechnung, die `createOrder`
@@ -31,10 +33,13 @@ const QuoteAddressSchema = DeliveryAddressSchema.pick({
   city_district: true,
 }).strict();
 
-const QUOTE_FIELDS = { order_type: true } as const;
+const QUOTE_FIELDS = { order_type: true, manual_total_cents: true } as const;
 
-// Aus der createOrder-Eingabe abgeleitet: Bestellart von dort, Positionen und Adresse enger. Alles,
-// was der Server setzt (Tenant, Rolle, Akteur, Kanal, Uhr, Zeitzone), und alle Personendaten fehlen.
+// Aus der createOrder-Eingabe abgeleitet: Bestellart und gesetzter Gesamtpreis von dort, Positionen
+// und Adresse enger. Alles, was der Server setzt (Tenant, Rolle, Akteur, Kanal, Uhr, Zeitzone), und
+// alle Personendaten fehlen. Den gesetzten Gesamtpreis darf nur eine Person geben (ADR 0048): Die Route
+// hat immer eine Sitzung einer Person. Ein kuenftiger Voice-Weg bekommt eine eigene Eingangsform ohne
+// das Feld.
 export const OrderQuoteDraftSchema = z.discriminatedUnion('order_type', [
   CreateOrderPickupInputSchema.pick(QUOTE_FIELDS).extend({ items: QuoteItemsSchema }).strict(),
   CreateOrderTakeawayInputSchema.pick(QUOTE_FIELDS).extend({ items: QuoteItemsSchema }).strict(),
@@ -66,6 +71,7 @@ export const OrderPreviewErrorSchema = CreateOrderErrorSchema.extract([
   ...OrderLinesErrorSchema.options,
   'below_minimum_order',
   'invalid_input',
+  'manual_total_exceeds_limit',
 ]);
 export type OrderPreviewError = z.infer<typeof OrderPreviewErrorSchema>;
 
@@ -137,8 +143,9 @@ export const RejectedGoodsSchema = z
 export type RejectedGoods = z.infer<typeof RejectedGoodsSchema>;
 
 const ChargeShape = {
-  // Warenwert plus Gebuehr der Zone (bei Abholen/Mitnehmen gleich dem Warenwert).
-  total_cents: NonNegativeCentsSchema,
+  // Warenwert plus Gebuehr der Zone (bei Abholen/Mitnehmen gleich dem Warenwert). Berechnet, nie der
+  // zahlbare Betrag: der steht bei einem gesetzten Gesamtpreis in `manual_total` (ADR 0048).
+  ...ComputedTotalShape,
   // Obergrenzen fuer Einzelpreis und Gesamtsumme mit Gebuehr ueberschritten.
   exceeds_limits: z.boolean(),
 } as const;
@@ -226,21 +233,45 @@ function isOrderLinesError(code: OrderPreviewError): code is OrderLinesError {
   return OrderLinesErrorSchema.safeParse(code).success;
 }
 
+// Gesetzter Gesamtpreis neben der berechneten Summe: `total_cents` ist der zahlbare Betrag.
+export const PreviewManualTotalSchema = z
+  .object({ total_cents: NonNegativeCentsSchema, ...ComputedTotalShape })
+  .strict();
+export type PreviewManualTotal = z.infer<typeof PreviewManualTotalSchema>;
+
 // Das Urteil muss zur Rechnung passen, sonst widerspraeche die Antwort sich selbst (z. B. „angenommen"
 // ohne Summe). Geprueft werden nur notwendige Bedingungen — die Rechenregeln selbst stehen allein im
 // Kern (`createOrderVerdict`).
 // `contact_name_expected`: ob fuer diese Bestellart bei diesem Tenant ein Name erwartet wird. Nur
 // Hinweis fuer die Oberflaeche, nie Teil des Urteils — ein fehlender Name sperrt nicht (Q62).
+// `manual_total`: der gesetzte Gesamtpreis, nur wenn er angenommen ist und von der berechneten Summe
+// abweicht; sonst `null` (auch bei jeder Ablehnung).
 export const OrderPreviewResponseSchema = z
   .object({
     quote: OrderQuoteSchema,
     verdict: OrderPreviewVerdictSchema,
     contact_name_expected: z.boolean(),
+    manual_total: PreviewManualTotalSchema.nullable(),
   })
   .strict()
-  .superRefine(({ quote, verdict }, ctx) => {
+  .superRefine(({ quote, verdict, manual_total: manualTotal }, ctx) => {
     const mismatch = (message: string) =>
       ctx.addIssue({ code: 'custom', path: ['verdict'], message });
+    if (manualTotal !== null) {
+      const manualMismatch = (message: string) =>
+        ctx.addIssue({ code: 'custom', path: ['manual_total'], message });
+      if (!verdict.ok) manualMismatch('manual total next to a rejection');
+      if (quote.charge === null) manualMismatch('manual total without a charge');
+      else if (manualTotal.computed_total_cents !== quote.charge.computed_total_cents) {
+        manualMismatch('computed total differs from the charge');
+      }
+      if (manualTotal.total_cents === manualTotal.computed_total_cents) {
+        manualMismatch('manual total equal to the computed total');
+      }
+      if (manualTotal.total_cents > MAX_ORDER_TOTAL_CENTS) {
+        manualMismatch('manual total over the limit');
+      }
+    }
     if (verdict.ok) {
       if (quote.charge === null) mismatch('accepted without a charge');
       else if (quote.charge.exceeds_limits) mismatch('accepted over the limits');
@@ -259,6 +290,15 @@ export const OrderPreviewResponseSchema = z
     }
     if (error === 'invalid_input' && quote.charge?.exceeds_limits !== true) {
       mismatch('limits rejection within the limits');
+    }
+    // Der gesetzte Betrag wird zuletzt geprueft: nur bei vollstaendiger Rechnung ohne andere Ablehnung.
+    if (
+      error === 'manual_total_exceeds_limit' &&
+      (quote.charge === null ||
+        quote.charge.exceeds_limits ||
+        (quote.charge.kind === 'delivery' && quote.charge.minimum_order_shortfall_cents > 0))
+    ) {
+      mismatch('manual total rejection next to another rejection');
     }
     if (isDeliveryTermsError(error)) {
       const delivery = quote.order_type === 'delivery' ? quote.delivery : undefined;

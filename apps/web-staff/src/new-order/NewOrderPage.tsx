@@ -1671,7 +1671,7 @@ function DraftPage({
         ? ready.quote.charge
         : null;
     const refused = sendDraft(
-      charge === null ? null : charge.total_cents,
+      charge === null ? null : charge.computed_total_cents,
       waive ? { waiveMinimumOrder: true } : {},
     );
     switch (refused) {

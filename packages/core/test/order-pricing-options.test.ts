@@ -2,9 +2,9 @@ import {
   exceedsOrderLimits,
   freezeOrderLines,
   includedTax,
-  MAX_UNIT_PRICE_CENTS,
   type OrderLineInput,
 } from '@fluvo/core';
+import { MAX_UNIT_PRICE_CENTS } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
 // Reine Preisrechnung mit Extras — keine DB, keine Seiteneffekte, alles Ganzzahl in

@@ -303,7 +303,7 @@ test.describe('Annahme · Lieferung von Hand', () => {
     expect(aboveResponse.status()).toBe(200);
     const aboveBody: unknown = await aboveResponse.json();
     expect(valueAt(aboveBody, ['verdict', 'ok'])).toBe(true);
-    const previewTotal = numberAt(aboveBody, ['quote', 'charge', 'total_cents']);
+    const previewTotal = numberAt(aboveBody, ['quote', 'charge', 'computed_total_cents']);
     const fee = numberAt(aboveBody, ['quote', 'delivery', 'terms', 'delivery_fee_cents']);
     await expect(ticket(page)).toContainText(new RegExp(`Summe\\s*${euroPattern(previewTotal)}`));
     await expect(ticket(page)).toContainText(amountPattern(fee));

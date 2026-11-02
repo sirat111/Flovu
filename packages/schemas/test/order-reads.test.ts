@@ -28,6 +28,7 @@ const OPEN_ITEM = {
   received_at: '2026-10-06T17:41:00.000Z',
   contact_name: 'Testkunde A (erfunden)',
   total_cents: 2340,
+  manual_total: false,
   delivery_address: {
     street: 'Musterstraße (erfunden)',
     house_number: '12',
@@ -262,6 +263,7 @@ describe('OrderDetailSchema', () => {
     received_at: '2026-10-06T17:41:00.000Z',
     subtotal_cents: 2140,
     total_cents: 2340,
+    manual_total: null,
     positions: [
       {
         position_no: 1,
@@ -315,6 +317,7 @@ describe('OrderDetailSchema', () => {
       OrderDetailSchema.safeParse({
         ...DETAIL,
         order_type: 'takeaway',
+        total_cents: 2140,
         customer: null,
         delivery: null,
       }).success,

@@ -40,17 +40,21 @@ const LINE: FrozenOrderLine = {
 
 const PRICED: PricedGoods = { ok: true, lines: [LINE], subtotal_cents: 1500, tax_cents: 239 };
 const REJECTED: RejectedGoods = { ok: false, error: 'item_unavailable', item_index: 0 };
-const COLLECT_CHARGE: CollectCharge = { kind: 'collect', total_cents: 1500, exceeds_limits: false };
+const COLLECT_CHARGE: CollectCharge = {
+  kind: 'collect',
+  computed_total_cents: 1500,
+  exceeds_limits: false,
+};
 const DELIVERY_CHARGE: DeliveryCharge = {
   kind: 'delivery',
-  total_cents: 1750,
+  computed_total_cents: 1750,
   exceeds_limits: false,
   minimum_order_shortfall_cents: 0,
 };
 const KNOWN_ZONE = { ok: true, terms: TERMS } as const;
 const OUTSIDE = { ok: false, error: 'outside_delivery_area' } as const;
 // Eine Lieferungs-Summe, nur ueber den gemeinsamen Obertyp gesehen.
-const WIDE_CHARGE: { readonly total_cents: number; readonly exceeds_limits: boolean } =
+const WIDE_CHARGE: { readonly computed_total_cents: number; readonly exceeds_limits: boolean } =
   DELIVERY_CHARGE;
 
 // Eine Abholung, der ein Lieferteil anhaengt — vorab gebaut, damit nicht nur die Literal-Pruefung greift.
@@ -111,10 +115,10 @@ function completeParts(quote: OrderQuote): readonly Cents[] | null {
       quote.goods.subtotal_cents,
       quote.delivery.terms.min_order_cents,
       quote.charge.minimum_order_shortfall_cents,
-      quote.charge.total_cents,
+      quote.charge.computed_total_cents,
     ];
   }
-  return [quote.goods.subtotal_cents, quote.charge.total_cents];
+  return [quote.goods.subtotal_cents, quote.charge.computed_total_cents];
 }
 
 describe('OrderQuote — shape', () => {

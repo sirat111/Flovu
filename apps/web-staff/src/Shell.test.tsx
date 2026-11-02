@@ -70,6 +70,7 @@ function openOrder(orderNumber: string): OpenOrderListItem {
     received_at: '2026-10-06T09:30:00.000Z',
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
+    manual_total: false,
     delivery_address: null,
   };
 }

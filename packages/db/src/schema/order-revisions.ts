@@ -54,6 +54,11 @@ export const orderRevisions = pgTable(
       'order_revisions_total_cents_computed_ck',
       sql`manual_total_cents is not null or total_cents = subtotal_cents + coalesce(delivery_fee_cents, 0)`,
     ),
+    // Ein gesetzter Preis gleich der berechneten Summe ist keine Ausnahme (ADR 0048).
+    check(
+      'order_revisions_manual_total_differs_ck',
+      sql`manual_total_cents is null or manual_total_cents <> subtotal_cents + coalesce(delivery_fee_cents, 0)`,
+    ),
     check('order_revisions_delivery_fee_cents_ck', sql`delivery_fee_cents >= 0`),
     check('order_revisions_revision_ck', sql`revision > 0`),
   ],

@@ -30,6 +30,7 @@ function order(orderNumber: string): DayOrderListItem {
     received_at: '2026-10-06T16:00:00.000Z',
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
+    manual_total: false,
     delivery_address: null,
     status: 'received',
     ended_at: null,

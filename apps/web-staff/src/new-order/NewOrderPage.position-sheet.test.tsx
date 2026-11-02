@@ -159,10 +159,11 @@ function collect(draft: OrderQuoteDraft, totalCents: number): PreviewOrderResult
         subtotal_cents: totalCents,
         tax_cents: 0,
       },
-      charge: { kind: 'collect', total_cents: totalCents, exceeds_limits: false },
+      charge: { kind: 'collect', computed_total_cents: totalCents, exceeds_limits: false },
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -974,6 +975,7 @@ describe('NewOrderPage: Extra ohne Aufpreis für die Größe', () => {
         },
         verdict: { ok: false, error: 'price_missing' },
         contact_name_expected: true,
+        manual_total: null,
       }),
     });
     const draft = ok(addOption(draftWith(FUNGHI_ID, FUNGHI_SMALL), 'p1', TRUFFLE, FUNGHI_ORDER));

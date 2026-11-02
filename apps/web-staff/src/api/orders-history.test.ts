@@ -65,6 +65,7 @@ const HISTORY: OrderHistoryResponse = OrderHistoryResponseSchema.parse({
       actor_kind: 'staff',
       reason_code: null,
       channel: 'manual',
+      manual_total: false,
     },
     {
       type: 'order.cancelled',

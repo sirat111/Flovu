@@ -37,6 +37,7 @@ function detail(overrides: Partial<OrderDetail>): OrderDetail {
     received_at: '2026-10-06T15:40:00.000Z', // 17:40 Europe/Berlin
     subtotal_cents: 1250,
     total_cents: 1250,
+    manual_total: null,
     positions: [
       {
         position_no: 1,
@@ -80,6 +81,7 @@ const DELIVERED = detail({
   reason_code: null,
   subtotal_cents: 1250,
   total_cents: 1600,
+  manual_total: null,
   delivery: { zone_name: 'Zone Mitte (erfunden)', fee_cents: 350 },
   customer: {
     contact_name: 'Büro Probe (erfunden)',
@@ -108,6 +110,7 @@ const CANCELLED_HISTORY = history({
       actor_kind: 'staff',
       reason_code: null,
       channel: 'manual',
+      manual_total: false,
     },
     {
       type: 'order.amended',
@@ -115,6 +118,7 @@ const CANCELLED_HISTORY = history({
       actor_kind: 'staff',
       reason_code: null,
       revision: 2,
+      manual_total_cleared: false,
     },
     {
       type: 'order.cancelled',
@@ -134,6 +138,7 @@ const OPEN_HISTORY = history({
       actor_kind: 'voice',
       reason_code: null,
       channel: 'voice',
+      manual_total: false,
     },
   ],
   omitted: 0,

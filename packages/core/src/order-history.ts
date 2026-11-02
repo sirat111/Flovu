@@ -3,6 +3,8 @@ import {
   actorKindOf,
   ActorSchema,
   ChannelSchema,
+  ManualTotalClearedSchema,
+  ManualTotalSchema,
   OrderHistoryEntrySchema,
   OrderHistoryEventTypeSchema,
   type OrderHistoryEntry,
@@ -13,8 +15,8 @@ import { TENANT } from './sql-helpers.js';
 
 // Leseweg des Verlaufs einer Bestellung (Seite „Heute", Detailblatt). `order_events` wird nur gelesen
 // (Regel 7). Der Akteur erscheint nur als Art; seine ID verlaesst den Kern nie (Beschaeftigtendaten,
-// Q10). Aus dem Payload werden nur Grund-Code, Fassungsnummer und Kanal gelesen — nie Betraege, nie
-// Freitext, nie der Payload selbst. Andere Ereignisarten als die der Positivliste fallen schon in der
+// Q10). Aus dem Payload werden nur Grund-Code, Fassungsnummer, Kanal und die Merkmale zum Gesamtpreis
+// von Hand gelesen — nie Betraege, nie Freitext, nie der Payload selbst. Andere Ereignisarten als die der Positivliste fallen schon in der
 // Abfrage heraus.
 
 // Ein ausgelassener Eintrag, personenfrei: Folgenummer, Ereignisart und die Ursache als Feldpfad und
@@ -25,11 +27,13 @@ export interface SkippedHistoryEntry {
   readonly issues: readonly RowIssue[];
 }
 
-// Ein Eintrag, der bleibt, aber ein Feld verloren hat (ein Kanal ausserhalb der bekannten Werte).
+// Ein Eintrag, der bleibt, aber ein Feld verloren hat: ein Kanal ausserhalb der bekannten Werte (das
+// Feld fehlt dann) oder ein ungueltiges Merkmal zum Gesamtpreis von Hand (es gilt dann als `false`).
+export type DegradedHistoryField = 'channel' | 'manual_total' | 'manual_total_cleared';
 export interface DegradedHistoryEntry {
   readonly seq: number;
   readonly type: OrderHistoryEventType;
-  readonly field: 'channel';
+  readonly field: DegradedHistoryField;
 }
 
 export type OrderHistoryResult =
@@ -51,9 +55,35 @@ type EventRow = {
   reason_code: string | null;
   to_revision: string | null;
   channel: string | null;
+  // Nur die Payload-Felder zum Gesamtpreis von Hand, als JSON-Objekt (ein fehlendes Feld fehlt auch
+  // hier, ein JSON-`null` bleibt `null`); `null`, wenn keines vorkommt. Geprueft ueber die
+  // Ereignis-Schemas; nur das Merkmal verlaesst den Kern, nie ein Betrag.
+  manual_fields: unknown;
+  // Eine Payload, die kein JSON-Objekt ist, traegt keine Felder: der Eintrag bekommt kein Merkmal und
+  // scheitert wie bei fehlenden Pflichtfeldern an der Pruefung (ausgelassen und gemeldet).
+  payload_is_object: boolean;
 };
 
 const DIGITS = /^[0-9]+$/;
+
+type Flag = { readonly value: boolean; readonly valid: boolean };
+
+// Merkmale zum Gesamtpreis von Hand (ADR 0048), gelesen ueber die Ereignis-Schemas. Aeltere Ereignisse
+// ohne das Feld gelten als `false`. Ein ungueltiger Wert ergibt `false` und wird gemeldet, statt den
+// Eintrag zu verlieren oder ein Merkmal zu raten.
+function manualTotalOf(row: EventRow): Flag {
+  const parsed = ManualTotalSchema.safeParse(row.manual_fields ?? {});
+  return parsed.success
+    ? { value: parsed.data.manual_total, valid: true }
+    : { value: false, valid: false };
+}
+
+function manualTotalClearedOf(row: EventRow): Flag {
+  const parsed = ManualTotalClearedSchema.safeParse(row.manual_fields ?? {});
+  return parsed.success
+    ? { value: parsed.data.manual_total_cleared, valid: true }
+    : { value: false, valid: false };
+}
 
 function isEndWithReason(type: OrderHistoryEventType): boolean {
   return type === 'order.cancelled' || type === 'order.ended_unpaid';
@@ -70,11 +100,15 @@ function toCandidate(row: EventRow, type: OrderHistoryEventType): Record<string,
     actor_kind: actor.success ? actorKindOf(actor.data) : undefined,
     reason_code: isEndWithReason(type) ? row.reason_code : null,
   };
-  if (type === 'order.amended' && row.to_revision !== null && DIGITS.test(row.to_revision)) {
-    entry['revision'] = Number(row.to_revision);
+  if (type === 'order.amended') {
+    if (row.to_revision !== null && DIGITS.test(row.to_revision)) {
+      entry['revision'] = Number(row.to_revision);
+    }
+    if (row.payload_is_object) entry['manual_total_cleared'] = manualTotalClearedOf(row).value;
   }
-  if (type === 'order.created' && ChannelSchema.safeParse(row.channel).success) {
-    entry['channel'] = row.channel;
+  if (type === 'order.created') {
+    if (ChannelSchema.safeParse(row.channel).success) entry['channel'] = row.channel;
+    if (row.payload_is_object) entry['manual_total'] = manualTotalOf(row).value;
   }
   return entry;
 }
@@ -93,7 +127,13 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
     select e.seq, e.type, e.actor, e.occurred_at,
            e.payload ->> 'reason_code' as reason_code,
            e.payload ->> 'to_revision' as to_revision,
-           e.payload ->> 'channel' as channel
+           e.payload ->> 'channel' as channel,
+           jsonb_typeof(e.payload) = 'object' as payload_is_object,
+           case when jsonb_typeof(e.payload) = 'object' then
+             (select jsonb_object_agg(f.key, f.value)
+                from jsonb_each(e.payload) f
+               where f.key in ('manual_total', 'computed_total_cents', 'manual_total_cleared'))
+           end as manual_fields
       from order_events e
      where e.order_id = ${orderId}
        and e.tenant_id = ${TENANT}
@@ -118,6 +158,13 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
     // Ein vorhandener, aber unbekannter Kanal fehlt im Eintrag; das wird gemeldet, nicht verschwiegen.
     if (type.data === 'order.created' && row.channel !== null && !('channel' in entry.data)) {
       degraded.push({ seq, type: type.data, field: 'channel' });
+    }
+    // Ein ungueltiges Merkmal zum Gesamtpreis von Hand gilt als `false`; auch das wird gemeldet.
+    if (type.data === 'order.created' && !manualTotalOf(row).valid) {
+      degraded.push({ seq, type: type.data, field: 'manual_total' });
+    }
+    if (type.data === 'order.amended' && !manualTotalClearedOf(row).valid) {
+      degraded.push({ seq, type: type.data, field: 'manual_total_cleared' });
     }
   }
   return { ok: true, history, skipped, degraded };

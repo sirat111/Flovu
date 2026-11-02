@@ -40,7 +40,7 @@ const DELIVERY_OK: OrderQuote = {
   goods: { ok: true, lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239 },
   charge: {
     kind: 'delivery',
-    total_cents: 1750,
+    computed_total_cents: 1750,
     exceeds_limits: false,
     minimum_order_shortfall_cents: 0,
   },
@@ -49,7 +49,7 @@ const DELIVERY_OK: OrderQuote = {
 const PICKUP_OK: OrderQuote = {
   order_type: 'pickup',
   goods: { ok: true, lines: [LINE_1300], subtotal_cents: 1300, tax_cents: 208 },
-  charge: { kind: 'collect', total_cents: 1300, exceeds_limits: false },
+  charge: { kind: 'collect', computed_total_cents: 1300, exceeds_limits: false },
 };
 
 const PRICED_1300 = { ok: true, lines: [LINE_1300], subtotal_cents: 1300, tax_cents: 208 } as const;
@@ -144,7 +144,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
       goods: PRICED_1300,
       charge: {
         kind: 'delivery',
-        total_cents: 1550,
+        computed_total_cents: 1550,
         exceeds_limits: false,
         minimum_order_shortfall_cents: 200,
       },
@@ -159,7 +159,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
       goods: PRICED_1300,
       charge: {
         kind: 'delivery',
-        total_cents: 1550,
+        computed_total_cents: 1550,
         exceeds_limits: false,
         minimum_order_shortfall_cents: 0,
       },
@@ -174,7 +174,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
       goods: PRICED_1300,
       charge: {
         kind: 'delivery',
-        total_cents: 1550,
+        computed_total_cents: 1550,
         exceeds_limits: true,
         minimum_order_shortfall_cents: 3700,
       },
@@ -189,7 +189,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
       goods: { ok: true, lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239 },
       charge: {
         kind: 'delivery',
-        total_cents: 1750,
+        computed_total_cents: 1750,
         exceeds_limits: true,
         minimum_order_shortfall_cents: 0,
       },
@@ -201,7 +201,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
     const verdict = createOrderVerdict({
       order_type: 'takeaway',
       goods: PRICED_1300,
-      charge: { kind: 'collect', total_cents: 1300, exceeds_limits: true },
+      charge: { kind: 'collect', computed_total_cents: 1300, exceeds_limits: true },
     });
     expect(verdict).toEqual({ ok: false, error: 'invalid_input' });
   });

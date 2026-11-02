@@ -17,12 +17,11 @@ import {
   type DeliveryTermsResult,
 } from './delivery-terms.js';
 import { resolveOrderLines, type OrderLinesError, type OrderLinesResult } from './order-lines.js';
-import type { Cents } from '@fluvo/schemas';
+import { MAX_ORDER_TOTAL_CENTS, type Cents } from '@fluvo/schemas';
 import {
   applyDeliveryFee,
   exceedsOrderLimits,
   freezeOrderLines,
-  MAX_ORDER_TOTAL_CENTS,
   meetsMinimumOrder,
   type FrozenOrder,
   type FrozenOrderLine,
@@ -86,7 +85,7 @@ function priced(order: FrozenOrder): PricedGoods {
 }
 
 function charge(order: FrozenOrder): Charge {
-  return { total_cents: order.total_cents, exceeds_limits: exceedsOrderLimits(order) };
+  return { computed_total_cents: order.total_cents, exceeds_limits: exceedsOrderLimits(order) };
 }
 
 function quoteDelivery(zone: DeliveryTermsResult, lines: OrderLinesResult): OrderQuote {
@@ -136,9 +135,9 @@ export async function quoteOrder(
   };
 }
 
-// Die Codes des Urteils kommen aus dem Schema der Vorschau (eine Definition). Dazu kommt der Code
-// fuer einen gesetzten Gesamtpreis ueber der Summengrenze; die Vorschau setzt keinen und sieht ihn nie.
-export type CreateOrderVerdictError = OrderPreviewError | 'manual_total_exceeds_limit';
+// Die Codes des Urteils kommen aus dem Schema der Vorschau (eine Definition), einschliesslich des
+// Codes fuer einen gesetzten Gesamtpreis ueber der Summengrenze.
+export type CreateOrderVerdictError = OrderPreviewError;
 
 // Eingefroren mit Gebuehr, so wie die Bestellung geschrieben wird — die Positionen in Beleg-Form, ohne
 // die aufgeloesten Extras: Grenzen rechnet allein die Rechnung (`exceeds_limits`), nie das Urteil
@@ -190,7 +189,7 @@ function rejectionOf(
 
 // Personen-Ausnahmen an `createOrder`: Ausnahme vom Mindestbestellwert (FA-05 Ausnahme 4b) und
 // Gesamtpreis von Hand (ADR 0046). Wer sie geben darf, prueft das Eingabe-Schema von `createOrder`;
-// die Vorschau ruft ohne Optionen auf und meldet weiter den Fehlbetrag.
+// die Vorschau reicht nur den gesetzten Gesamtpreis durch und meldet weiter den Fehlbetrag.
 export interface CreateOrderVerdictOptions {
   readonly waiveMinimumOrder?: true;
   readonly manualTotalCents?: Cents;
@@ -223,7 +222,7 @@ export function createOrderVerdict(
   const order: VerdictOrder = {
     lines: quote.goods.lines,
     subtotal_cents: quote.goods.subtotal_cents,
-    computed_total_cents: quote.charge.total_cents,
+    computed_total_cents: quote.charge.computed_total_cents,
     tax_cents: quote.goods.tax_cents,
   };
   if (quote.order_type === 'delivery') {

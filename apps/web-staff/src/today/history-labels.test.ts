@@ -33,6 +33,7 @@ const SAMPLE: Readonly<Record<OrderHistoryEventType, OrderHistoryEntry>> = {
     actor_kind: 'voice',
     reason_code: null,
     channel: 'voice',
+    manual_total: false,
   }),
   'order.acknowledged': entry({
     type: 'order.acknowledged',
@@ -46,6 +47,7 @@ const SAMPLE: Readonly<Record<OrderHistoryEventType, OrderHistoryEntry>> = {
     actor_kind: 'staff',
     reason_code: null,
     revision: 2,
+    manual_total_cleared: false,
   }),
   'order.delivered': entry({
     type: 'order.delivered',
@@ -120,6 +122,7 @@ describe('historyEntryText: Wortlaut', () => {
       actor_kind: 'staff',
       reason_code: null,
       channel: 'manual',
+      manual_total: false,
     });
     expect(historyEntryText(manual)).toBe('Angelegt von Hand');
   });
@@ -130,6 +133,7 @@ describe('historyEntryText: Wortlaut', () => {
       occurred_at: AT,
       actor_kind: 'system',
       reason_code: null,
+      manual_total: false,
     });
     expect(historyEntryText(unknown)).toBe('Angelegt');
   });
@@ -148,6 +152,7 @@ describe('historyEntryText: Wortlaut', () => {
       actor_kind: 'staff',
       reason_code: null,
       revision: 3,
+      manual_total_cleared: false,
     });
     expect(historyEntryText(third)).toBe('Geändert (Fassung 3)');
   });
@@ -234,6 +239,7 @@ describe('historyLine', () => {
       occurred_at: AT,
       actor_kind: 'system',
       reason_code: null,
+      manual_total: false,
     });
     expect(historyLine(bySystem, 'Europe/Berlin').actor).toBe('System');
   });

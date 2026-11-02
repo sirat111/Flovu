@@ -24,6 +24,7 @@ const OPEN_DELIVERY = {
   received_at: '2026-10-06T17:41:00.000Z',
   contact_name: 'Testkunde A (erfunden)',
   total_cents: 2340,
+  manual_total: false,
   delivery_address: {
     street: 'Musterstraße (erfunden)',
     house_number: '12',
