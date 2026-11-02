@@ -5,14 +5,14 @@ import { devices, expect, test, type Locator, type Page } from '@playwright/test
 // Feste Höhe von „Neue Bestellung“ auf dem Tablet im Querformat (Galaxy Tab S4, Chromium) in besonderen
 // Zuständen: umbrechender Schritt-Reiter bei Lieferung, schmaleres Querformat, Offline-Hinweis, drei
 // offene Eingaben, neue Positionen bei vollem Zettel, Mengen-Grenze, Straßenvorschläge, Mindestwert,
-// Rufnummer, Bestätigung, sehr niedrige Höhen und die Beschriftung des Suchfelds. Die offene
-// Bildschirmtastatur ist als niedrigerer Viewport nachgestellt (… × 470). Maßstab: was gebraucht wird,
-// ist ohne Suchen im Bild; eine Artikelliste zeigt immer mindestens zwei Zeilen; reicht der Platz nicht,
-// scrollt die Seite als Ganzes. Die feste Höhe gilt erst über 1100 × 520: darunter (also auch bei
-// offener Tastatur, … × 470) scrollt die Seite als Ganzes, weil die feste Höhe bei offener Tastatur zum
-// eigenen Modus „Tastatur offen“ gehört, der wie im Prototyp ausblendet; dort gilt „erreichbar“ statt
-// „steht“. Geräte-Code und PIN kommen aus der Seed-Ausgabe. Keine festen Wartezeiten. Namen und
-// Rufnummern erfunden.
+// Rufnummer, Bestätigung, sehr niedrige Höhen und die Beschriftung des Suchfelds. Maßstab: was
+// gebraucht wird, ist ohne Suchen im Bild; eine Artikelliste zeigt immer mindestens zwei Zeilen; reicht
+// der Platz nicht, scrollt die Seite als Ganzes. Die feste Höhe gilt erst über 1100 × 520: darunter
+// (… × 470, kleines Fenster oder starker Zoom, ohne Tastatur) scrollt die Seite als Ganzes; dort gilt
+// „erreichbar“ statt „steht“. Hat dabei ein Feld den Fokus, gilt die Tastatur als offen (Modus „Tastatur
+// offen“, tastatur-offen.spec.ts); die Fälle hier nehmen den Fokus deshalb vor dem Prüfen aus dem Feld —
+// außer beim Straßenfeld, das nur beim Tippen Vorschläge zeigt. Geräte-Code und PIN kommen aus der
+// Seed-Ausgabe. Keine festen Wartezeiten. Namen und Rufnummern erfunden.
 
 // Auf Dateiebene: das Gerät bringt `defaultBrowserType` mit, das nur hier oder in der Konfiguration
 // gesetzt werden darf.
@@ -85,6 +85,31 @@ async function openNewOrder(page: Page, typeLabel: OrderTypeLabel): Promise<void
   await group.getByRole('button', { name: new RegExp(typeLabel) }).click();
   await expect(page).toHaveURL(/\/neu$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Neue Bestellung' })).toBeAttached();
+  await expect(page.getByRole('group', { name: 'Kategorie' })).toBeVisible();
+}
+
+// Ohne fokussiertes Feld gilt die Seite als ohne Tastatur: Der Modus „Tastatur offen“ (unter 600 px Höhe
+// mit Fokus in einem Feld, geprüft in tastatur-offen.spec.ts) schaltet dann nicht ein, und es gilt die
+// Seite bei wenig Höhe ohne Tastatur (kleines Fenster, starker Zoom). Der Fokus geht auf die
+// Seitenüberschrift; danach steht der Kopf wieder da.
+async function leaveField(page: Page): Promise<void> {
+  const heading = page.getByRole('heading', { level: 1, name: 'Neue Bestellung' });
+  await heading.focus();
+  await expect(heading).toBeFocused();
+  await expect(page.getByRole('banner')).toBeVisible();
+}
+
+// Wie `openNewOrder`, aber ohne Tastatur: Der Kopfknopf legt den Fokus ins Suchfeld, der Helfer nimmt
+// ihn gleich wieder heraus.
+async function openNewOrderWithoutKeyboard(
+  page: Page,
+  typeLabel: 'Lieferung' | 'Abholung' | 'Mitnehmen',
+): Promise<void> {
+  const group = page.getByRole('banner').getByRole('group', { name: 'Neue Bestellung' });
+  await group.getByRole('button', { name: new RegExp(typeLabel) }).click();
+  await expect(page).toHaveURL(/\/neu$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Neue Bestellung' })).toBeAttached();
+  await leaveField(page);
   await expect(page.getByRole('group', { name: 'Kategorie' })).toBeVisible();
 }
 
@@ -252,9 +277,10 @@ async function threeDrafts(page: Page): Promise<void> {
   await expect(draftsGroup(page).getByRole('button')).toHaveCount(3);
 }
 
-// Lieferung mit Funghi groß im Schritt „Kunde und Adresse“.
+// Lieferung mit Funghi groß im Schritt „Kunde und Adresse“. Ohne Tastatur geöffnet, damit es auch unter
+// 600 px Höhe geht; „Weiter“ legt den Fokus danach auf die Überschrift des Schritts.
 async function deliveryAtAddressStep(page: Page): Promise<void> {
-  await openNewOrder(page, 'Lieferung');
+  await openNewOrderWithoutKeyboard(page, 'Lieferung');
   await variantButton(page, FUNGHI_LARGE).click();
   await expect(positionItems(page)).toHaveCount(1);
   await nextButton(page).click();
@@ -300,6 +326,8 @@ async function boxOf(locator: Locator, label: string): Promise<Box> {
 async function navTop(page: Page): Promise<number> {
   const viewport = page.viewportSize();
   if (viewport === null) throw new Error('kein Viewport');
+  // Nicht im Baum (Modus „Tastatur offen“): `boundingBox()` würde auf sie warten statt `null` zu liefern.
+  if ((await navBar(page).count()) === 0) return viewport.height;
   const nav = await navBar(page).boundingBox();
   return nav === null ? viewport.height : Math.min(nav.y, viewport.height);
 }
@@ -434,7 +462,7 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
     }) => {
       await page.setViewportSize({ width, height: 470 });
       await signIn(page, seed);
-      await openNewOrder(page, typeLabel);
+      await openNewOrderWithoutKeyboard(page, typeLabel);
       await variantButton(page, FUNGHI_LARGE).click();
       await expect(positionItems(page)).toHaveCount(1);
 
@@ -443,6 +471,8 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
 
       await searchBox(page).fill('Pizza');
       await expect(hits(page).getByRole('listitem')).toHaveCount(4);
+      // Die Treffer bleiben stehen, wenn das Suchfeld den Fokus abgibt.
+      await leaveField(page);
       expect(await pageScrolls(page), 'die Seite scrollt als Ganzes').toBe(true);
       await expectAtLeastTwoRows(hits(page), 'Treffer');
     });
@@ -453,7 +483,7 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
   }) => {
     await page.setViewportSize({ width: 1280, height: 470 });
     await signIn(page, seed);
-    await openNewOrder(page, 'Abholung');
+    await openNewOrderWithoutKeyboard(page, 'Abholung');
     await variantButton(page, FUNGHI_LARGE).click();
     await expect(positionItems(page)).toHaveCount(1);
 
@@ -470,9 +500,13 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
   test('1280 × 470 mit drei offenen Eingaben, unter der festen Höhe wie heute: die Seite scrollt als Ganzes, die Karte bleibt mit mindestens zwei Zeilen erreichbar', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1280, height: 470 });
+    // Die Eingaben bei ausreichender Höhe anlegen („+ Neue Bestellung“ legt den Fokus ins Suchfeld);
+    // geprüft wird ohne fokussiertes Feld bei der kleinen Größe.
+    await page.setViewportSize({ width: 1280, height: 800 });
     await signIn(page, seed);
     await threeDrafts(page);
+    await leaveField(page);
+    await page.setViewportSize({ width: 1280, height: 470 });
 
     expect(await pageScrolls(page), 'die Seite scrollt als Ganzes').toBe(true);
     await expectAtLeastTwoRows(pizzaList(page), 'Karte');
@@ -531,7 +565,8 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
       test.slow();
       await page.setViewportSize({ width: 1280, height });
       await signIn(page, seed);
-      await openNewOrder(page, 'Abholung');
+      if (fixed) await openNewOrder(page, 'Abholung');
+      else await openNewOrderWithoutKeyboard(page, 'Abholung');
       await addEightLines(page);
 
       const first = positionItems(page).first();
@@ -550,16 +585,19 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
     });
   }
 
-  test('1280 × 470, Lieferung: Straßenfeld und erster Vorschlag im Bild, der OpenStreetMap-Hinweis erreichbar', async ({
+  test('1280 × 470, Lieferung, Tastatur offen im Straßenfeld: Kopf ausgeblendet, die Seite steht, Straßenfeld und erster Vorschlag im Bild, der OpenStreetMap-Hinweis erreichbar', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 470 });
     await signIn(page, seed);
     await deliveryAtAddressStep(page);
 
+    // Vorschläge gibt es nur beim Tippen: mit dem Fokus im Straßenfeld gilt der Modus „Tastatur offen“.
     await streetBox(page).fill('Lin');
     const firstOption = streetSuggestions(page).getByRole('option').first();
     await expect(firstOption).toBeAttached();
+    await expect(page.getByRole('banner'), 'Kopfzeile im Modus ausgeblendet').toBeHidden();
+    expect(await pageScrolls(page), 'die Seite scrollt nicht als Ganzes').toBe(false);
 
     await expectFullyVisible(page, streetBox(page), 'Straße');
     await expectFullyVisible(page, firstOption, 'erster Straßenvorschlag');
@@ -587,6 +625,8 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
       await expect(ticket(page).locator('.warn-note')).toContainText(
         /Unter dem Mindestbestellwert/,
       );
+      // Die Auswahl „Ort“ hatte zuletzt den Fokus.
+      await leaveField(page);
 
       const show = fixed ? expectFullyVisible : expectReachable;
       if (fixed) {
@@ -623,6 +663,8 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
         hasText: 'Offline: diese Bestellung auf Papier aufnehmen.',
       });
       await expect(blocked).toBeAttached();
+      // Die Auswahl „Ort“ hatte zuletzt den Fokus.
+      await leaveField(page);
 
       const show = fixed ? expectFullyVisible : expectReachable;
       if (fixed) {
@@ -650,12 +692,16 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
   }) => {
     await page.setViewportSize({ width: 1280, height: 470 });
     await signIn(page, seed);
-    await openNewOrder(page, 'Abholung');
+    await openNewOrderWithoutKeyboard(page, 'Abholung');
     await variantButton(page, FUNGHI_LARGE).click();
     await expect(ticket(page)).toContainText(/\d+,\d{2}\s*€/);
+    // Nach jeder Eingabe den Fokus aus dem Feld nehmen: geprüft wird die Seite ohne Tastatur; Tipps
+    // bei offener Tastatur prüft tastatur-offen.spec.ts.
     await phoneBox(page).fill('+49 30 23125 861');
+    await leaveField(page);
     await nextButton(page).click();
     await page.getByRole('textbox', { name: /^Name/ }).fill('Höhenprobe Bestätigung (erfunden)');
+    await leaveField(page);
     await createButton(page).click();
     await expect(page.getByRole('heading', { name: /^Bestellung .+ angelegt$/ })).toBeVisible();
 
@@ -679,6 +725,7 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
       await openNewOrder(page, 'Abholung');
       await variantButton(page, FUNGHI_LARGE).click();
       await expect(positionItems(page)).toHaveCount(1);
+      await leaveField(page);
       await page.setViewportSize({ width, height });
       await expect(nextButton(page)).toBeAttached();
 
@@ -693,7 +740,7 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
   test('1280 × 470: die Beschriftung des Suchfelds ist zu sehen', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 470 });
     await signIn(page, seed);
-    await openNewOrder(page, 'Abholung');
+    await openNewOrderWithoutKeyboard(page, 'Abholung');
 
     await expect(searchLabel(page)).toHaveText(/^Artikel · Nummer oder Name/);
     const box = await boxOf(searchLabel(page), 'Beschriftung des Suchfelds');

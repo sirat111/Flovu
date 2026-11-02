@@ -40,6 +40,7 @@ import {
   type DraftsState,
   type OrderDraft,
 } from './new-order/order-draft';
+import { useKeyboardOpen } from './new-order/keyboard-open';
 import { CREATED_DURING_OUTAGE_TEXT } from './new-order/OrderConfirmation';
 import { hasVisibleOutageHint, NO_OUTAGE_MARKS, type OutageMarks } from './new-order/outage-marks';
 import type { DraftsStore } from './new-order/use-drafts-store';
@@ -92,7 +93,7 @@ function backSaid(marked: boolean, view: ShellView): string {
 const NEW_DRAFT_TYPE: OrderType = 'delivery';
 
 function newDraftText(orderType: OrderType): string {
-  return `Neue Bestellung, ${ORDER_TYPE_LABEL[orderType]}. Bestellart oben umstellbar.`;
+  return `Neue Bestellung, ${ORDER_TYPE_LABEL[orderType]}. Bestellart oben umstellbar, sobald die Tastatur zu ist.`;
 }
 
 function dayDiscardText(n: number): string {
@@ -656,6 +657,10 @@ export function Shell({
   // Umschalter — die Seite der Eingabe hängt neu ein und setzt selbst keinen. Läuft nach den Effekten der
   // Seite; war gerade ein Blatt offen (Rückfrage beim Verwerfen), erst wenn die Kopfleiste nicht mehr
   // inert ist, sonst griffe der Fokus nicht.
+  // Tastatur offen auf „Neue Bestellung“: nur was beim Tippen zählt (Prototyp, Klasse `kb-open`). Die
+  // Leiste „Ansichten“ ist dann nicht im Baum, damit weder Tab-Reihenfolge noch Vorleser sie finden.
+  const keyboardOpen = useKeyboardOpen(view === 'new');
+
   const shownDraftRef = useRef({ view, id: draft.id });
   const switchFocusRef = useRef<string | null>(null);
   useEffect(() => {
@@ -669,16 +674,38 @@ export function Shell({
       return;
     }
     const id = switchFocusRef.current;
-    if (id === null || covered) return;
+    // Im Modus „Tastatur offen“ ist der Kopf verborgen; der Fokus wartet, bis der Modus vorbei ist (der
+    // Effekt läuft nach jedem Zeichnen, also auch nach dem Ende des Modus).
+    if (id === null || covered || keyboardOpen) return;
     switchFocusRef.current = null;
     // Sichtbar macht ihn die Kopfleiste selbst; der Fokus scrollt nicht noch einmal anders.
     if (id === draft.id) draftButtonIn(headerRef.current, id)?.focus({ preventScroll: true });
   });
 
+  // Mit dem Wechsel des Modus verschiebt sich die Seite (Kopf weg oder zurück): das fokussierte Element
+  // kann dabei aus dem Bild rutschen, etwa wenn der Fokus per Tab auf einen Knopf geht und der Modus
+  // endet. Nach dem Zeichnen rollt es wieder ins Bild (WCAG 2.4.11). `scrollIntoView` fehlt in manchen
+  // Umgebungen (jsdom).
+  const shellRef = useRef<HTMLDivElement>(null);
+  const keyboardOpenBeforeRef = useRef(keyboardOpen);
+  useLayoutEffect(() => {
+    if (keyboardOpenBeforeRef.current === keyboardOpen) return;
+    keyboardOpenBeforeRef.current = keyboardOpen;
+    const focused = document.activeElement;
+    if (!(focused instanceof HTMLElement) || focused === document.body) return;
+    if (shellRef.current?.contains(focused) !== true) return;
+    if (typeof focused.scrollIntoView !== 'function') return;
+    focused.scrollIntoView({ block: 'nearest' });
+  }, [keyboardOpen]);
+  const shellClass =
+    view === 'new'
+      ? keyboardOpen
+        ? 'app-shell app-shell--fixed-height kb-open'
+        : 'app-shell app-shell--fixed-height has-nav'
+      : 'app-shell has-nav';
+
   return (
-    <div
-      className={view === 'new' ? 'app-shell app-shell--fixed-height has-nav' : 'app-shell has-nav'}
-    >
+    <div ref={shellRef} className={shellClass}>
       {view === 'new' ? (
         <header ref={headerRef} className="top top--drafts" inert={covered}>
           <DraftsBar
@@ -821,17 +848,19 @@ export function Shell({
           />
         </main>
       )}
-      <NavBar
-        current={view === 'new' ? null : view}
-        person={{
-          name: session.user.display_name,
-          sinceLabel: formatClock(session.signed_in_at, session.timezone),
-        }}
-        onSwitchPerson={onSwitchPerson}
-        onShowOrders={() => show('orders')}
-        onShowToday={() => show('today')}
-        inert={covered}
-      />
+      {keyboardOpen ? null : (
+        <NavBar
+          current={view === 'new' ? null : view}
+          person={{
+            name: session.user.display_name,
+            sinceLabel: formatClock(session.signed_in_at, session.timezone),
+          }}
+          onSwitchPerson={onSwitchPerson}
+          onShowOrders={() => show('orders')}
+          onShowToday={() => show('today')}
+          inert={covered}
+        />
+      )}
     </div>
   );
 }

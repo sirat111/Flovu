@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-11-02 (nach AP-070 E-d1 PR 1 Vorführung 2: Q79 beantwortet — 1280 × 800 bei Dichte 1,5; Q63 ergänzt — Serverlog-Hash ist kein Nachweis; Q78 Punkt 2 beantwortet — installierte App) · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-11-02 (nach AP-070 E-d1 PR 2 Vorführung: neu Q80 — Tastatur-Erkennung bei Zoom, vergrößerter Anzeige und kleinem Fenster; neu Q81 — Token für den Fokus-Umriss; davor E-d1 PR 1: Q79 beantwortet — 1280 × 800 bei Dichte 1,5; Q63 ergänzt — Serverlog-Hash ist kein Nachweis; Q78 Punkt 2 beantwortet — installierte App) · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -675,3 +675,23 @@ Q79 ist aus AP-070 E-d1 PR 1 (Vorführung am Tablet, 2026-11-02) entstanden — 
 **Herkunft:** AP-070 E-d1 PR 1, Prüfrunde 3 („712 px ist die Bildschirmhöhe, nicht die nutzbare Fläche“) und Vorführung 2026-11-02; hängt an Q53 (Modell) und Q78 (installiert).
 **Wer:** Sirat (Messung am Tablet) — vor der erneuten Vorführung von E-d1 PR 1.
 **Antwort (Messung Sirat am Tablet, 2026-11-02, Messseite im Inkognito-Tab):** Bildschirm **1280 × 800 CSS-Pixel**, `devicePixelRatio` **1,5**, `screen.avail` 1280 × 755, Systemschrift normal (`1rem` = 16 px). Chrome mit Adressleiste: `innerHeight` **659**; installierte App ≈ **755**; mit offener Bildschirmtastatur ≈ **400** (aus Screenshot geschätzt, `interactive-widget=resizes-content`). Folgen: Die Schwelle > 1100 × > 520 aus ADR 0047 greift am Gerät ohne Tastatur — die Annahme aus Vorführung 1 war falsch, Ursache war Q63. Testmaß `PILOT` auf 1280 × 755 bei Dichte 1,5 gesetzt (`e2e/hoehe-tablet-pilot.spec.ts`), Schwellen unverändert. Für PR 2 (Modus „Tastatur offen“): Schwelle 600 px aus dem Prototyp passt (755 ohne, ≈ 400 mit Tastatur). Die Playwright-Vorlage „Galaxy Tab S4“ allein (1138 × 712, Dichte 2,25) ist nicht das Gerät; Q53 (Modell) bleibt offen. Messseite liegt nur in der Build-Ausgabe; Hürden beim Öffnen: Service Worker beantwortet jede Navigation außer `/api/*` mit der App (Inkognito-Tab nötig), CSP blockiert Skripte in der Seite (eigene Datei), Server kennt nur Dateien vom Start (`wildcard: false`).
+
+---
+
+Q80 ist aus AP-070 E-d1 PR 2 (Modus „Tastatur offen“, 2026-11-02) entstanden — eine bekannte Grenze, für den Piloten vorerst hingenommen, keine Entscheidung.
+
+### Q80 · Tastatur-Erkennung bei Zoom, vergrößerter Anzeige und kleinem Fenster
+**Warum wichtig:** Der Modus „Tastatur offen“ auf „Neue Bestellung“ (`apps/web-staff/src/new-order/keyboard-open.ts`) schaltet ein, wenn ein Eingabefeld fokussiert ist und die sichtbare Höhe (`visualViewport.height × scale`, Rückfall `innerHeight`) unter 600 CSS-Pixel liegt. Eine offene Bildschirmtastatur ist von wenig Höhe aus anderen Gründen nicht unterscheidbar: **Seitenzoom ab etwa 126 %**, **vergrößerte Android-Anzeige** (Anzeigegröße/Schriftgröße) oder ein **niedriges Fenster** (Laptop, DeX, geteilter Bildschirm) schalten den Modus ebenfalls ein, sobald ein Feld den Fokus hat. Dann sind Kopf, Bestellart, Schritte, Kategorien und Leiste ausgeblendet, obwohl keine Tastatur Platz braucht; Shift+Tab aus dem Suchfeld verlässt das Dokument, weil davor nichts mehr fokussierbar ist. Beide a11y-Prüfer (Prüfrunden 1 und 2) werten das als Muss. Für den Piloten (Tablet, normale Anzeige, Bildschirmtastatur, Q53/Q78/Q79) ist der Fall vermutlich nicht relevant; alles kommt zurück, sobald das Feld den Fokus verliert.
+**Beide Wege offen halten:** Die Erkennung steckt in einer reinen Funktion (`isKeyboardOpen`) und einem Hook (`useKeyboardOpen`); eine robustere Regel („Höhe seit dem Fokus deutlich geschrumpft“ statt fester Schwelle, ggf. `navigator.virtualKeyboard` wo vorhanden) lässt sich dort einsetzen, ohne die CSS-Klasse `kb-open` oder die Hülle umzubauen. Keine weiteren Regeln an die feste Schwelle 600 koppeln.
+**Herkunft:** AP-070 E-d1 PR 2, Prüfrunden 1–2 (a11y; Zwei-Finger-Zoom ist seit Prüfrunde 1 über `scale` abgefangen, Seitenzoom nicht), offene Entscheidung (a) bei der Vorführung 2026-11-02 nicht ausdrücklich beantwortet; hängt an Q78 (echte Tastatur) und E-d3 (Zoom).
+**Wer:** Sirat — nutzt beim Piloten jemand Seitenzoom, große Schrift/vergrößerte Anzeige oder die App am Laptop bzw. in einem kleinen Fenster? Entwicklung — robuste Erkennung als eigene Scheibe (spätestens mit E-d3 oder vor einem zweiten Gerätetyp).
+
+---
+
+Q81 ist aus AP-070 E-d1 PR 2 (Prüfrunde 2, 2026-11-02) entstanden — eine Lücke im Design-System, keine Entscheidung.
+
+### Q81 · Token für den Fokus-Umriss im Design-System „Fokus“
+**Warum wichtig:** Der Fokus-Umriss ist im Design-System „Fokus“ ([ADR 0032](decisions/0032-design-system-fokus.md)) als **3 px Linie mit 3 px Abstand** fest in `docs/konzept/oberflaechen/design-system/bausteine.css` geschrieben, ohne Token in `tokens.css`. Seit E-d1 PR 2 braucht `apps/web-staff/src/styles.css` dieselben Maße, damit der Umriss nicht unter der Leiste unten liegt (`scroll-padding-bottom` an `html:has(.has-nav)` um 3 px + 3 px erhöht, WCAG 2.4.11) — jetzt als nackter Wert an zweiter Stelle. Ändert sich der Umriss im Design-System, läuft der Zuschlag in der App unbemerkt auseinander; die Design-System-Regel „Werte nur aus Tokens“ ist hier nicht einhaltbar.
+**Beide Wege offen halten:** Den Zuschlag in `styles.css` an genau einer Stelle führen und mit Kommentar auf `bausteine.css` verweisen; sobald ein Token existiert (z. B. Breite und Abstand des Fokus-Umrisses), beide Stellen darauf umstellen. Keine lokale CSS-Variable im App-CSS (Design-System-Regel, von `pnpm check` geprüft).
+**Herkunft:** AP-070 E-d1 PR 2, Prüfrunde 1 („dabei gefunden“) und Prüfrunde 2, offene Entscheidung (b) bei der Vorführung 2026-11-02 nicht ausdrücklich beantwortet.
+**Wer:** Sirat (Ergänzung im Claude-Design-System-Artifact „fluvo Fokus“) und Jarvis (Nachzug in `tokens.css`, `bausteine.css` und `styles.css`); nicht blockierend für den Piloten.

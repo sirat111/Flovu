@@ -348,6 +348,11 @@ describe('Shell: Kopfknopf setzt den Fokus ins Suchfeld', () => {
 
       await waitFor(() => expect(pressedType()).toBe(label));
       await waitFor(() => expect(srSaid()).toMatch(new RegExp(`^Neue Bestellung, ${label}\\.`)));
+      // Bei offener Tastatur ist der Umschalter der Bestellart ausgeblendet; die Ansage sagt, wann er
+      // wieder da ist.
+      expect(srSaid().trim()).toBe(
+        `Neue Bestellung, ${label}. Bestellart oben umstellbar, sobald die Tastatur zu ist.`,
+      );
       expect(notesRegion().textContent ?? '').not.toContain('Neue Bestellung,');
     },
   );

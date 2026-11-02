@@ -339,10 +339,13 @@
 }
 
 /* Die feste Leiste unten: per Tastatur fokussierte Elemente rollen nie hinter sie (WCAG 2.4.11). Die
-   Höhe wie der Platz, den .has-nav in bausteine.css für sie schafft. */
+   Höhe wie der Platz, den .has-nav in bausteine.css für sie schafft, dazu der Fokus-Umriss unter dem
+   Element (`:focus-visible` in bausteine.css: 3 px Linie und 3 px Abstand) — sonst endet ein
+   nachgerolltes Element genau an der Leiste, und sein Umriss liegt darunter. */
 html:has(.has-nav) {
   scroll-padding-bottom: calc(
-    var(--target-min) + var(--space-2) + 2 * var(--space-3) + env(safe-area-inset-bottom, 0px)
+    var(--target-min) + var(--space-2) + 2 * var(--space-3) + env(safe-area-inset-bottom, 0px) +
+      3px + 3px
   );
 }
 /* Aktuelle Ansicht in der Leiste nicht nur über die Fläche: ein Strich in Textfarbe unter dem Symbol. */
@@ -1254,6 +1257,14 @@ html {
   html:has(.app-shell--fixed-height) body {
     margin: 0;
   }
+  /* Die Seite rollt hier nicht; der Zuschlag für den Fokus-Umriss am Seitenrand (oben bei
+     `html:has(.has-nav)`) ließe ein Nachrollen im Formular (Straßenvorschläge) die Seite um ihn
+     verschieben. Ohne Zuschlag wie zuvor. */
+  html:has(.app-shell--fixed-height) {
+    scroll-padding-bottom: calc(
+      var(--target-min) + var(--space-2) + 2 * var(--space-3) + env(safe-area-inset-bottom, 0px)
+    );
+  }
   .app-shell--fixed-height {
     height: 100vh;
     height: 100dvh;
@@ -1519,5 +1530,253 @@ html {
     min-height: calc(
       2 * (4 * var(--space-2) + 2 * var(--text-md) * var(--leading-normal)) + 2 * var(--space-2)
     );
+  }
+}
+
+/* Tastatur offen (Klasse `kb-open` an der Hülle, nur auf „Neue Bestellung“; Prototyp
+   annahme-bestellung/screen.css und render.js): ein Eingabefeld hat den Fokus und die
+   Bildschirmtastatur lässt weniger als 600 px Höhe. Dann zeigt die Seite nur, was beim Tippen zählt:
+   Kopf, Bestellart, Schritte, Kategorien und Bedienhinweise sind weg, bis die Tastatur zu ist; die
+   Leiste „Ansichten“ nimmt die Hülle selbst aus dem Baum. Abweichungen vom Prototyp: die Beschriftung des
+   Suchfelds bleibt sichtbar (Design-System: jedes Feld mit sichtbarer Beschriftung), und die Hinweise
+   an der Summe (`.sum__hint`: Stand, Gründe, Fehlbetrag, „Keinen Betrag nennen“) bleiben stehen — sie
+   sind Pflichtinhalt; nur Bedienhinweise fallen weg. */
+.app-shell.kb-open > .top,
+.kb-open .new-order .entry__top,
+.kb-open .new-order .menu__chips,
+.kb-open .new-order .next__more,
+.kb-open .new-order .cart__hint {
+  display: none;
+}
+.kb-open .new-order .entry,
+.kb-open .new-order .panel,
+.kb-open .new-order .results {
+  gap: var(--space-3);
+}
+.kb-open .new-order .entry {
+  padding: var(--space-3);
+}
+.kb-open .new-order .search__input {
+  min-height: var(--target-min);
+  font-size: var(--text-md);
+}
+.kb-open .new-order .item {
+  min-height: var(--target-min);
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+.kb-open .new-order .item__acts .btn {
+  min-height: var(--target-compact);
+}
+.kb-open .new-order .ticket {
+  padding: var(--space-4);
+  gap: var(--space-3);
+}
+/* „Weiter“ und „Eingabe verwerfen“ nebeneinander, einzeilig. */
+.kb-open .new-order .ticket__foot {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.kb-open .new-order .ticket__foot > :not(.btn) {
+  grid-column: 1 / -1;
+}
+.kb-open .new-order .ticket__foot .btn--big {
+  min-height: var(--target-min);
+  padding: 0 var(--space-4);
+  font-size: var(--text-md);
+}
+.kb-open .new-order .form__group {
+  padding: var(--space-3);
+  gap: var(--space-2);
+}
+
+/* Im Querformat füllt die Hülle im Modus genau die sichtbare Höhe, die Seite selbst scrollt nicht:
+   dieselbe Kette wie bei der festen Höhe oben (dort Kommentar zu Scrollbereichen, Untergrenzen und
+   Meldungen), die erst über 520 px Höhe gilt — mit offener Tastatur bleiben ≈ 400 px. Ohne Kopf,
+   Bestellart, Schritte und Kategorien passen Suchfeld, zwei Artikelzeilen und der Zettel samt „Weiter“.
+   Ohne Leiste unten schweben Meldungen der Hülle knapp über dem unteren Rand. Hochkant und auf dem
+   Handy scrollt die Seite weiter als Ganzes. */
+@media (width > 1100px) {
+  html:has(.kb-open) body {
+    margin: 0;
+  }
+  .app-shell.kb-open {
+    height: 100vh;
+    height: 100dvh;
+    min-height: min-content;
+  }
+  .app-shell.kb-open > * {
+    flex: none;
+  }
+  .app-shell.kb-open > .new-order,
+  .kb-open .new-order__page {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .kb-open .new-order__page {
+    position: relative;
+  }
+  .kb-open .new-order__page > * {
+    flex: none;
+  }
+  .app-shell.kb-open > .shell__notes {
+    position: relative;
+    z-index: 10;
+    height: 0;
+    padding-block: 0;
+  }
+  .app-shell.kb-open > .shell__notes .shell__said:has(.note) {
+    position: fixed;
+    bottom: calc(var(--space-1) + var(--space-3) + env(safe-area-inset-bottom, 0px));
+    left: calc(var(--space-6) + var(--space-3));
+    right: calc(
+      var(--space-6) + var(--space-4) + var(--space-3) +
+        max(360px, (100% - 2 * var(--space-6) - var(--space-4)) * 0.375)
+    );
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-float);
+  }
+  :has(.shell__said .note).kb-open .new-order .results .items,
+  :has(.shell__said .note).kb-open .new-order .entry > .panel--customer {
+    padding-bottom: calc(
+      2 * var(--space-2) + 2 * var(--space-3) + 2 * var(--text-md) * var(--leading-normal)
+    );
+    scroll-padding-bottom: calc(
+      2 * var(--space-2) + 2 * var(--space-3) + 2 * var(--text-md) * var(--leading-normal)
+    );
+  }
+  /* Steht unter der Eingabe ein Hinweis der Seite (keine Verbindung, ADR 0013), schwebt die Meldung über
+     ihm statt auf ihm: ihre Unterkante folgt der Oberkante des Hinweises (Anker-Positionierung). Platz
+     unter dem Hinweis für die Meldung fehlt bei ≈ 400 px Höhe — Suchfeld, zwei Artikelzeilen, Hinweis
+     und Meldung passen nicht übereinander. Ohne Anker-Unterstützung bleibt die Meldung am unteren Rand. */
+  .kb-open .new-order__page > .notes {
+    anchor-name: --page-notes;
+  }
+  :has(.new-order__page > .notes).kb-open > .shell__notes .shell__said:has(.note) {
+    bottom: anchor(--page-notes top);
+  }
+  .kb-open .new-order__page:has(> .order) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 0.6fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+    padding: var(--space-1) var(--space-6);
+  }
+  .kb-open .new-order__page > .order {
+    display: contents;
+  }
+  .kb-open .new-order .entry {
+    grid-area: 1 / 1;
+    min-height: 0;
+  }
+  /* Knapper als der Prototyp (Rand der Seite oben und unten --space-1, Innenabstand des Zettels oben und
+     unten --space-2 statt --space-4, Abstände im Zettel --space-2, im Fuß --space-1): mit offener
+     Tastatur bleiben am Pilotgerät ≈ 400 px, und der Zettel im Kunden-Schritt bei Lieferung (Rufnummer
+     samt Formathinweis beim Tippen, eine Position, Hinweis an der Summe, Sperrgrund, „Bestellung
+     anlegen“ und „Eingabe verwerfen“) passt sonst nicht ohne Scrollen der Seite. Aus demselben Grund
+     fällt der Formathinweis unter der Rufnummer weg, solange nicht in sie getippt wird; Vorleser hören
+     ihn weiter über `aria-describedby`. */
+  .kb-open .new-order .ticket {
+    grid-area: 1 / 2 / 3 / 3;
+    min-height: 0;
+    padding-block: var(--space-2);
+    gap: var(--space-2);
+  }
+  .kb-open .new-order .ticket__foot {
+    gap: var(--space-1);
+  }
+  .kb-open .new-order .ticket__phone:not(:focus-within) .field__hint {
+    display: none;
+  }
+  .kb-open .new-order__page > .notes {
+    grid-area: 2 / 1;
+    padding: var(--space-3) 0 0;
+  }
+  .kb-open .new-order .entry .panel {
+    padding: 0;
+    border-radius: 0;
+  }
+  .kb-open .new-order .entry .panel:not(.panel--customer) {
+    background: none;
+  }
+  .kb-open .new-order .entry,
+  .kb-open .new-order .entry > [role='tabpanel'],
+  .kb-open .new-order .entry > [role='tabpanel'] > .panel,
+  .kb-open .new-order .results {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .kb-open .new-order .entry > *,
+  .kb-open .new-order .panel > *,
+  .kb-open .new-order .results > :not(.items, .results),
+  .kb-open .new-order .ticket > * {
+    flex: none;
+  }
+  .kb-open .new-order .entry > [role='tabpanel'],
+  .kb-open .new-order .entry > [role='tabpanel'] > .panel,
+  .kb-open .new-order .results {
+    flex: 1 1 auto;
+  }
+  .kb-open .new-order .results .items,
+  .kb-open .new-order .ticket__rest,
+  .kb-open .new-order .panel--customer {
+    flex: 1 1 auto;
+    height: 0;
+    position: relative;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: var(--space-2);
+  }
+  .kb-open .new-order .results .items,
+  .kb-open .new-order .ticket__rest,
+  .kb-open .new-order .entry > .panel--customer {
+    padding: var(--space-2);
+    margin: calc(-1 * var(--space-2));
+  }
+  .kb-open .new-order .results .items {
+    align-content: start;
+    grid-auto-rows: max-content;
+  }
+  .kb-open .new-order .street__list {
+    max-height: calc(
+      var(--space-1) + 2.5 *
+        (2 * var(--space-2) + (var(--text-md) + var(--text-sm)) * var(--leading-normal))
+    );
+  }
+  .kb-open .new-order .ticket__alert:empty,
+  .kb-open .new-order .ticket__notice:empty {
+    position: absolute;
+    margin: 0;
+  }
+  /* Untergrenzen: zwei ganze Artikelzeilen, gerechnet wie oben (Tippziel und --space-2 oben und unten;
+     die kompakte Zeile im Modus ist niedriger, die Untergrenze liegt also auf der sicheren Seite), zwei
+     Zeilen im Kunden-Schritt, eine Position. */
+  .kb-open .new-order .results .items {
+    min-height: calc(
+      2 * (var(--target-min) + 2 * var(--space-2)) + var(--space-2) + 2 * var(--space-2)
+    );
+  }
+  .kb-open .new-order .entry > .panel--customer {
+    min-height: calc(2 * var(--row-min) + 3 * var(--space-2));
+  }
+  .kb-open .new-order .ticket__rest {
+    min-height: calc((var(--target-compact) + 2 * var(--space-2)) + 2 * var(--space-2));
+  }
+}
+
+/* Ab 1100 px Breite stehen die Schritte einzeilig („1 Artikel“): der Reiter nimmt die Breite seiner
+   Beschriftung und rückt notfalls unter die Bestellart, statt seine Knöpfe schmaler zu drücken. Die
+   Regel für sehr schmale Bildschirme oben (Umbruch im Knopf) gilt nur dort, wo die Breite fehlt. */
+@media (width >= 1100px) {
+  .new-order .seg--steps {
+    flex: none;
+  }
+  .new-order .seg--steps .btn {
+    flex: 1 0 auto;
+    white-space: nowrap;
+    overflow-wrap: normal;
   }
 }
