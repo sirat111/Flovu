@@ -73,7 +73,8 @@ export interface FrozenOrder {
   readonly lines: readonly FrozenOrderLine[];
   // Warenwert (Artikel ohne Gebuehr).
   readonly subtotal_cents: Cents;
-  // Gesamtsumme = Warenwert + Liefergebuehr (bei Abholen/Mitnehmen gleich dem Warenwert).
+  // Berechnete Summe = Warenwert + Liefergebuehr (bei Abholen/Mitnehmen gleich dem Warenwert); der
+  // zahlbare Betrag kann davon abweichen (Gesamtpreis von Hand, ADR 0048).
   readonly total_cents: Cents;
   readonly tax_cents: Cents;
 }
@@ -81,11 +82,31 @@ export interface FrozenOrder {
 // Nur die Gesamtsumme waechst, der Warenwert bleibt, denn gegen ihn wird der Mindestbestellwert
 // geprueft. Die Gebuehr ist vorerst ein reiner Betrag ohne Steueraufteilung (offene Frage S1).
 export function applyDeliveryFee(order: FrozenOrder, deliveryFeeCents: Cents): FrozenOrder {
-  return { ...order, total_cents: order.subtotal_cents + deliveryFeeCents };
+  return {
+    ...order,
+    total_cents: computedTotalOf({
+      subtotal_cents: order.subtotal_cents,
+      delivery_fee_cents: deliveryFeeCents,
+    }),
+  };
+}
+
+// Die einzige Stelle der Formel Warenwert + Liefergebuehr: das Einfrieren, die Rechnung
+// (`applyDeliveryFee`), `amendOrder` und jeder Leser eingefrorener Teile bilden die berechnete Summe
+// nur hier. In `orders`
+// und `order_revisions` ist `total_cents` der zahlbare Betrag (ADR 0048), nicht die berechnete Summe.
+export function computedTotalOf(parts: {
+  readonly subtotal_cents: Cents;
+  readonly delivery_fee_cents: Cents | null;
+}): Cents {
+  return parts.subtotal_cents + (parts.delivery_fee_cents ?? 0);
 }
 
 // Warenwert ohne Gebuehr; exakt gleich reicht (FA-01, FA-17).
-export function meetsMinimumOrder(order: FrozenOrder, minOrderCents: Cents): boolean {
+export function meetsMinimumOrder(
+  order: Pick<FrozenOrder, 'subtotal_cents'>,
+  minOrderCents: Cents,
+): boolean {
   return order.subtotal_cents >= minOrderCents;
 }
 
@@ -106,7 +127,12 @@ export function freezeOrderLines(lines: readonly OrderLineInput[]): FrozenOrder 
       options_snapshot: frozenOptionsSnapshot(line.options),
     };
   });
-  return { lines: frozen, subtotal_cents: subtotal, total_cents: subtotal, tax_cents: tax };
+  return {
+    lines: frozen,
+    subtotal_cents: subtotal,
+    total_cents: computedTotalOf({ subtotal_cents: subtotal, delivery_fee_cents: null }),
+    tax_cents: tax,
+  };
 }
 
 // Obergrenzen gegen Tippfehler der Annahme und Fehlgriffe der KI, nicht gegen Betrug. Sie gehoeren an

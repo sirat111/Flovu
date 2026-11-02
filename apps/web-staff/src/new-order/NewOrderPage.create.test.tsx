@@ -996,6 +996,14 @@ describe('NewOrderPage anlegen: sichere Ablehnung', () => {
     expect(document.activeElement).toBe(within(ticket()).getByRole('group', { name: COLA_LINE }));
   });
 
+  it('nennt bei einem zu hohen Gesamtpreis den Grund und was zu tun ist', async () => {
+    await rejectedOnce({ status: 'rejected', error: 'manual_total_exceeds_limit', paths: [] });
+
+    expect(rejectionNotice().textContent ?? '').toContain(
+      'Nicht angelegt: der Gesamtpreis ist zu hoch. Betrag prüfen, dann erneut anlegen.',
+    );
+  });
+
   it('nennt in der Ablehnung weder Name noch Rufnummer', async () => {
     await rejectedOnce({ status: 'rejected', error: 'invalid_input', paths: ['contact_name'] });
 

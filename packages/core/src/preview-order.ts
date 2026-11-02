@@ -1,7 +1,7 @@
 import { sql, type Tx } from '@fluvo/db';
 import type { OrderPreviewResponse, OrderQuoteDraft } from '@fluvo/schemas';
 import { expectsContactName } from './contact-name-rule.js';
-import { createOrderVerdict, quoteOrder } from './order-quote.js';
+import { createOrderVerdict, quoteOrder, type CreateOrderVerdict } from './order-quote.js';
 import { TENANT } from './sql-helpers.js';
 
 // Vorschau fuer die Annahme (ADR 0040): dieselbe Rechnung und dasselbe Urteil wie `createOrder`, nur
@@ -11,6 +11,16 @@ import { TENANT } from './sql-helpers.js';
 // Antwort-Form der Vorschau aus dem Schema (eine Definition); das Urteil ohne die eingefrorene
 // Bestellung, die steht schon in der Rechnung.
 export type OrderPreview = OrderPreviewResponse;
+
+// Die Vorschau setzt keinen Gesamtpreis, also kann das Urteil ihn nicht ablehnen; kaeme der Code
+// doch, ist das ein Programmfehler und kein Ergebnis fuer die Annahme.
+function previewVerdictOf(verdict: CreateOrderVerdict): OrderPreview['verdict'] {
+  if (verdict.ok) return { ok: true };
+  if (verdict.error === 'manual_total_exceeds_limit') {
+    throw new Error('previewOrder: Urteil ohne gesetzten Preis meldet einen gesetzten Preis');
+  }
+  return { ok: false, error: verdict.error };
+}
 
 type TenantPreviewRow = { timezone: string; require_name_takeaway: boolean };
 
@@ -34,7 +44,7 @@ export async function previewOrder(
   const verdict = createOrderVerdict(quote);
   return {
     quote,
-    verdict: verdict.ok ? { ok: true } : { ok: false, error: verdict.error },
+    verdict: previewVerdictOf(verdict),
     contact_name_expected: expectsContactName(draft.order_type, tenant.require_name_takeaway),
   };
 }

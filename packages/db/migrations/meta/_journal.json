@@ -120,6 +120,13 @@
       "when": 1792600323548,
       "tag": "0016_order_acknowledged_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793639476656,
+      "tag": "0017_manual_total",
+      "breakpoints": true
     }
   ]
 }

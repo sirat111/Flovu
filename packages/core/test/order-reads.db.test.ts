@@ -357,7 +357,7 @@ describe('readTodayOrders / readOrderDetail — order overview read paths', () =
         `insert into orders
            (id, tenant_id, order_number, order_type, status, business_date, channel,
             subtotal_cents, total_cents)
-         values ($1, $2, $3, 'delivery', 'received', '2026-10-06'::date, 'manual', 795, 995)`,
+         values ($1, $2, $3, 'delivery', 'received', '2026-10-06'::date, 'manual', 795, 795)`,
         [brokenId, t.tenant.id, brokenId],
       );
     });

@@ -37,7 +37,11 @@ export const orders = pgTable(
     channel: text('channel').notNull(),
     acknowledged: boolean('acknowledged').notNull().default(false),
     subtotalCents: integer('subtotal_cents').notNull(),
+    // Was der Kunde zahlt: der gesetzte Gesamtpreis, sonst Warenwert + Liefergebuehr (ADR 0048).
     totalCents: integer('total_cents').notNull(),
+    // Gesamtpreis von Hand (ADR 0046); NULL ohne Ausnahme. Gesetzt ist er immer gleich `total_cents`.
+    // `amendOrder` leert ihn, darum steht er in der Grant-Matrix.
+    manualTotalCents: integer('manual_total_cents'),
     // Gleicher Schluessel → dieselbe Bestellung („erster gewinnt").
     idempotencyKey: text('idempotency_key'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -66,6 +70,16 @@ export const orders = pgTable(
     check('orders_channel_ck', sql`channel in ('voice', 'manual')`),
     check('orders_subtotal_cents_ck', sql`subtotal_cents >= 0`),
     check('orders_total_cents_ck', sql`total_cents >= 0`),
+    check('orders_manual_total_cents_ck', sql`manual_total_cents >= 0`),
+    check(
+      'orders_manual_total_payable_ck',
+      sql`manual_total_cents is null or manual_total_cents = total_cents`,
+    ),
+    // Ohne gesetzten Preis ist der zahlbare Betrag genau die berechnete Summe (ADR 0048).
+    check(
+      'orders_total_cents_computed_ck',
+      sql`manual_total_cents is not null or total_cents = subtotal_cents + coalesce(delivery_fee_cents, 0)`,
+    ),
     check('orders_current_revision_ck', sql`current_revision > 0`),
   ],
 );

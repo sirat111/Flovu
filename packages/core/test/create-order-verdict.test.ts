@@ -61,7 +61,14 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
       order_type: 'delivery',
       terms: TERMS,
       minimum_order_waived: false,
-      order: { lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239, total_cents: 1750 },
+      order: {
+        lines: [LINE_1500],
+        subtotal_cents: 1500,
+        tax_cents: 239,
+        computed_total_cents: 1750,
+      },
+      payable_total_cents: 1750,
+      manual_total: false,
     });
   });
 
@@ -69,7 +76,14 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
     expect(createOrderVerdict(PICKUP_OK)).toEqual({
       ok: true,
       order_type: 'pickup',
-      order: { lines: [LINE_1300], subtotal_cents: 1300, tax_cents: 208, total_cents: 1300 },
+      order: {
+        lines: [LINE_1300],
+        subtotal_cents: 1300,
+        tax_cents: 208,
+        computed_total_cents: 1300,
+      },
+      payable_total_cents: 1300,
+      manual_total: false,
     });
   });
 

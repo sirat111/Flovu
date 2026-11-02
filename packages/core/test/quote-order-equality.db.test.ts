@@ -278,10 +278,14 @@ describe('quoteOrder + createOrderVerdict — same outcome as createOrder', () =
 
     expect(order).toEqual({
       subtotal_cents: verdict.order.subtotal_cents,
-      total_cents: verdict.order.total_cents,
+      // Ohne gesetzten Preis ist der zahlbare Betrag die berechnete Summe.
+      total_cents: verdict.payable_total_cents,
       delivery_fee_cents: terms?.delivery_fee_cents ?? null,
       delivery_zone_id: terms?.zone_id ?? null,
     });
+    expect(verdict.order.computed_total_cents).toBe(
+      verdict.order.subtotal_cents + (terms?.delivery_fee_cents ?? 0),
+    );
     expect(lines.reduce((sum, l) => sum + l.tax_cents, 0)).toBe(verdict.order.tax_cents);
     expect(lines).toEqual(
       verdict.order.lines.map((l) => ({

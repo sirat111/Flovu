@@ -274,7 +274,7 @@ describe('GET /api/orders and GET /api/orders/:id — overview read routes', () 
         `insert into orders
            (id, tenant_id, order_number, order_type, status, business_date, channel,
             subtotal_cents, total_cents)
-         values ($1, $2, $3, 'delivery', 'received', $4::date, 'manual', 795, 995)`,
+         values ($1, $2, $3, 'delivery', 'received', $4::date, 'manual', 795, 795)`,
         [orderId, s.tenantId, orderId, '2026-10-06'],
       );
     });

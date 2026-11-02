@@ -43,9 +43,13 @@ describe('orders projection columns are updatable at runtime, beleg columns are 
   });
 
   it('allows UPDATE of total_cents (projection of the valid revision)', async () => {
+    // Zusammen mit subtotal_cents, weil total_cents ohne gesetzten Preis gleich
+    // Warenwert plus Gebuehr sein muss (orders_total_cents_computed_ck, ADR 0048).
     await expect(
       runAsTenant(app, tenant.id, () =>
-        app.query(`update orders set total_cents = 1000 where id = $1`, [orderId]),
+        app.query(`update orders set subtotal_cents = 1000, total_cents = 1000 where id = $1`, [
+          orderId,
+        ]),
       ),
     ).resolves.toBeDefined();
   });
