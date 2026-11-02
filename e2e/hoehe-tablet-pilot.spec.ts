@@ -110,6 +110,17 @@ async function openNewOrder(page: Page, typeLabel: OrderTypeLabel): Promise<void
   await expect(page.getByRole('group', { name: 'Kategorie' })).toBeVisible();
 }
 
+// Ohne fokussiertes Feld gilt die Seite als ohne Tastatur: Der Modus „Tastatur offen“ (unter 600 px Höhe
+// mit Fokus in einem Feld, geprüft in tastatur-offen.spec.ts) schaltet dann nicht ein, und es gilt die
+// Seite bei wenig Höhe ohne Tastatur (kleines Fenster, starker Zoom). Der Fokus geht auf die
+// Seitenüberschrift; danach steht der Kopf wieder da.
+async function leaveField(page: Page): Promise<void> {
+  const heading = page.getByRole('heading', { level: 1, name: 'Neue Bestellung' });
+  await heading.focus();
+  await expect(heading).toBeFocused();
+  await expect(page.getByRole('banner')).toBeVisible();
+}
+
 function ticket(page: Page): Locator {
   return page.getByRole('complementary', { name: 'Bestellzettel' });
 }
@@ -393,6 +404,8 @@ async function boxOf(locator: Locator, label: string): Promise<Box> {
 async function navTop(page: Page): Promise<number> {
   const viewport = page.viewportSize();
   if (viewport === null) throw new Error('kein Viewport');
+  // Nicht im Baum (Modus „Tastatur offen“): `boundingBox()` würde auf sie warten statt `null` zu liefern.
+  if ((await navBar(page).count()) === 0) return viewport.height;
   const nav = await navBar(page).boundingBox();
   return nav === null ? viewport.height : Math.min(nav.y, viewport.height);
 }
@@ -686,10 +699,14 @@ test.describe('Annahme · Neue Bestellung am Pilotgerät (1280 × 755) und oberh
   test('1280 × 560, Lieferung offline mit drei offenen Eingaben: Scrollbereiche vorhanden, Karte mindestens zwei Zeilen, „Weiter“ erreichbar', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1280, height: 560 });
+    // Die Eingaben bei ausreichender Höhe anlegen („+ Neue Bestellung“ legt den Fokus ins Suchfeld);
+    // geprüft wird ohne fokussiertes Feld bei der kleinen Größe.
+    await page.setViewportSize(PILOT);
     await signIn(page, seed);
     await threeDraftsLastDelivery(page);
     await goOffline(page);
+    await leaveField(page);
+    await page.setViewportSize({ width: 1280, height: 560 });
 
     expect(await hasFixedHeight(page), 'feste Höhe auf der Seite').toBe(true);
     expect(

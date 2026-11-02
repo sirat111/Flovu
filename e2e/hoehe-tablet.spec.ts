@@ -6,12 +6,13 @@ import { devices, expect, test, type Locator, type Page } from '@playwright/test
 // Feste Höhe von „Neue Bestellung“ auf dem Tablet im Querformat (Galaxy Tab S4, Chromium): Breiter als
 // 1100 px und höher als 520 px füllt die Seite genau die sichtbare Höhe. Kopf, Suchfeld, Kategorien und die Leiste unten
 // stehen; nur Karte bzw. Treffer, die Positionen des Zettels und der Kunden-Schritt scrollen in sich, und
-// „Weiter“ bleibt immer im Bild. Die offene Bildschirmtastatur ist als niedrigerer Viewport nachgestellt
-// (1280 × 470); im echten Chrome sorgt `interactive-widget=resizes-content` dafür, dass der Viewport
-// so schrumpft. Darunter scrollt die Seite als Ganzes, auch bei offener Tastatur (1280 × 470): die feste
-// Höhe bei offener Tastatur gehört zum eigenen Modus „Tastatur offen“, der wie im Prototyp ausblendet.
-// Hochkant (760 und 360 px) und bei sehr kleiner Höhe (etwa 200 % Zoom) scrollt die Seite ebenso als
-// Ganzes, und nichts ist unerreichbar. axe hell und dunkel bei offener Tastatur.
+// „Weiter“ bleibt immer im Bild. Darunter scrollt die Seite ohne Tastatur als Ganzes (kleines Fenster,
+// etwa 200 % Zoom; ohne fokussiertes Feld). Die offene Bildschirmtastatur ist als niedrigerer Viewport
+// mit Fokus in einem Feld nachgestellt (1280 × 470); im echten Chrome sorgt
+// `interactive-widget=resizes-content` dafür, dass der Viewport so schrumpft. Dann gilt der Modus
+// „Tastatur offen“ (ausführlich in tastatur-offen.spec.ts): Kopf weg, die Seite steht, Treffer in sich.
+// Hochkant (760 und 360 px) scrollt die Seite ebenso als Ganzes, und nichts ist unerreichbar. axe hell
+// und dunkel bei 470 px Höhe ohne und mit Tastatur.
 // Geräte-Code und PIN kommen aus der Seed-Ausgabe. Keine festen Wartezeiten. Daten erfunden.
 
 // Auf Dateiebene: das Gerät bringt `defaultBrowserType` mit, das nur hier oder in der Konfiguration
@@ -96,6 +97,31 @@ async function openNewOrder(
   await group.getByRole('button', { name: new RegExp(typeLabel) }).click();
   await expect(page).toHaveURL(/\/neu$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Neue Bestellung' })).toBeAttached();
+  await expect(page.getByRole('group', { name: 'Kategorie' })).toBeVisible();
+}
+
+// Ohne fokussiertes Feld gilt die Seite als ohne Tastatur: Der Modus „Tastatur offen“ (unter 600 px Höhe
+// mit Fokus in einem Feld, geprüft in tastatur-offen.spec.ts) schaltet dann nicht ein, und es gilt die
+// Seite bei wenig Höhe ohne Tastatur (kleines Fenster, starker Zoom). Der Fokus geht auf die
+// Seitenüberschrift; danach steht der Kopf wieder da.
+async function leaveField(page: Page): Promise<void> {
+  const heading = page.getByRole('heading', { level: 1, name: 'Neue Bestellung' });
+  await heading.focus();
+  await expect(heading).toBeFocused();
+  await expect(page.getByRole('banner')).toBeVisible();
+}
+
+// Wie `openNewOrder`, aber ohne Tastatur: Der Kopfknopf legt den Fokus ins Suchfeld, der Helfer nimmt
+// ihn gleich wieder heraus.
+async function openNewOrderWithoutKeyboard(
+  page: Page,
+  typeLabel: 'Lieferung' | 'Abholung' | 'Mitnehmen',
+): Promise<void> {
+  const group = page.getByRole('banner').getByRole('group', { name: 'Neue Bestellung' });
+  await group.getByRole('button', { name: new RegExp(typeLabel) }).click();
+  await expect(page).toHaveURL(/\/neu$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Neue Bestellung' })).toBeAttached();
+  await leaveField(page);
   await expect(page.getByRole('group', { name: 'Kategorie' })).toBeVisible();
 }
 
@@ -277,6 +303,8 @@ async function boxOf(locator: Locator, label: string): Promise<Box> {
 async function navTop(page: Page): Promise<number> {
   const viewport = page.viewportSize();
   if (viewport === null) throw new Error('kein Viewport');
+  // Nicht im Baum (Modus „Tastatur offen“): `boundingBox()` würde auf sie warten statt `null` zu liefern.
+  if ((await navBar(page).count()) === 0) return viewport.height;
   const nav = await navBar(page).boundingBox();
   return nav === null ? viewport.height : Math.min(nav.y, viewport.height);
 }
@@ -494,19 +522,20 @@ test.describe('Annahme · Neue Bestellung füllt die Höhe des Tablets (Querform
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`axe ohne Verstöße bei 1280 × 470 mit Positionen und Treffern (${colorScheme})`, async ({
+    test(`axe ohne Verstöße bei 1280 × 470 ohne Tastatur, dann mit Positionen und Treffern bei offener Tastatur (${colorScheme})`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: 1280, height: 470 });
       await signIn(page, seed);
       await page.emulateMedia({ colorScheme });
-      await openNewOrder(page, 'Abholung');
+      await openNewOrderWithoutKeyboard(page, 'Abholung');
 
       await expectNoAxeViolations(page);
 
       await addEightLines(page);
       await searchBox(page).fill('Pizza');
       await expect(hits(page).getByRole('listitem')).toHaveCount(4);
+      await expect(page.getByRole('banner'), 'Modus „Tastatur offen“').toBeHidden();
 
       await expectNoAxeViolations(page);
     });
@@ -540,19 +569,31 @@ test.describe('Annahme · Neue Bestellung hochkant und bei sehr kleiner Höhe: d
     });
   }
 
-  test('1280 × 470 (Tastatur offen): die Seite scrollt als Ganzes; Suchfeld, Treffer, „Weiter“ und jedes Feld im Kunden-Schritt erreichbar', async ({
+  test('1280 × 470 (Tastatur offen): Kopf ausgeblendet, die Seite steht, Treffer im eigenen Bereich; Suchfeld, Treffer, „Weiter“ und jedes Feld im Kunden-Schritt erreichbar', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 470 });
     await signIn(page, seed);
-    await openNewOrder(page, 'Lieferung');
+    await openNewOrderWithoutKeyboard(page, 'Lieferung');
     await variantButton(page, FUNGHI_LARGE).click();
     await expect(positionItems(page)).toHaveCount(1);
 
     await searchBox(page).fill('Pizza');
     await expect(hits(page).getByRole('listitem')).toHaveCount(4);
-    expect(await pageScrolls(page), 'die Seite scrollt als Ganzes').toBe(true);
-    expect((await scrollerOf(hits(page))).found, 'Treffer ohne eigenen Scrollbereich').toBe(false);
+    await expect(page.getByRole('banner'), 'Kopfzeile im Modus ausgeblendet').toBeHidden();
+    expect(await pageScrolls(page), 'die Seite scrollt nicht als Ganzes').toBe(false);
+    const hitsOwnArea = await hits(page).evaluate((element) => {
+      for (
+        let node: Element | null = element;
+        node !== null && node !== document.body && node !== document.documentElement;
+        node = node.parentElement
+      ) {
+        const overflowY = getComputedStyle(node).overflowY;
+        if (overflowY === 'auto' || overflowY === 'scroll') return true;
+      }
+      return false;
+    });
+    expect(hitsOwnArea, 'Treffer mit eigenem Scrollbereich').toBe(true);
 
     await searchBox(page).scrollIntoViewIfNeeded();
     await expectFullyInView(page, searchBox(page), 'Suchfeld');
@@ -562,6 +603,9 @@ test.describe('Annahme · Neue Bestellung hochkant und bei sehr kleiner Höhe: d
     await nextButton(page).scrollIntoViewIfNeeded();
     await expectFullyInView(page, nextButton(page), 'Weiter');
 
+    // Den Schritt ohne Tastatur wechseln; den Tipp auf „Weiter“ bei offener Tastatur prüft
+    // tastatur-offen.spec.ts. Im Kunden-Schritt geht die Tastatur mit dem Fokus im Feld „Name“ wieder auf.
+    await leaveField(page);
     await nextButton(page).click();
     const panel = page.getByRole('tabpanel');
     await expect(panel.getByRole('combobox', { name: 'Ort' })).toBeAttached();
@@ -577,6 +621,15 @@ test.describe('Annahme · Neue Bestellung hochkant und bei sehr kleiner Höhe: d
         (await focused.getAttribute('aria-label')) ??
         (await focused.getAttribute('id')) ??
         `Feld ${checked + 1}`;
+      // Erst den Endzustand nach dem Fokuswechsel abwarten: mit Fokus in einem Feld gilt der Modus
+      // „Tastatur offen“ (Kopf weg), auf einem Knopf steht der Kopf wieder.
+      const typing = await focused.evaluate((element) =>
+        element.matches(
+          'input:not([type="button"], [type="checkbox"], [type="radio"], [type="submit"]), textarea, select',
+        ),
+      );
+      if (typing) await expect(page.getByRole('banner')).toBeHidden();
+      else await expect(page.getByRole('banner')).toBeVisible();
       // Nicht von der festen Leiste unten verdeckt, sobald es den Fokus hat (WCAG 2.4.11).
       await expectFullyInView(page, focused, label);
       checked += 1;
@@ -590,7 +643,8 @@ test.describe('Annahme · Neue Bestellung hochkant und bei sehr kleiner Höhe: d
   }) => {
     await page.setViewportSize({ width: 1280, height: 380 });
     await signIn(page, seed);
-    await openNewOrder(page, 'Abholung');
+    // Zoom ohne Tastatur: kein Feld hat den Fokus.
+    await openNewOrderWithoutKeyboard(page, 'Abholung');
     await addEightLines(page);
 
     expect(await pageScrolls(page), 'die Seite scrollt als Ganzes').toBe(true);
