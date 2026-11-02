@@ -225,6 +225,29 @@
     sans-serif;
 } /* taste-skill-ignore: Prototyp-Marke */
 
+.close a.btn {
+  text-decoration: none;
+}
+
+/* Tablet quer: die ganze Breite nutzen (Sirat 2026-11-02), wie die übrigen Inhaber-Seiten */
+@media (min-width: 1024px) {
+  .top,
+  .close {
+    max-width: none;
+    padding-left: var(--space-6);
+    padding-right: var(--space-6);
+  }
+  .close {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .close > div:first-child,
+  .close > .notes,
+  .close > .state {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 640px) {
   .top,
   .close {

@@ -42,12 +42,14 @@ Jede Seite entsteht als Scheibe aus dem Design-System „Fokus“ (ADR 0032): Ba
 | 5a | Annahme · Heute (alle Bestellungen des Tages) | FA-06, FA-16 | fertig — [AP-044](AP-044-prototyp-heute.md) |
 | ~~6~~ | ~~Annahme · Abschluss je Mitarbeiter~~ | FA-16 | **gestrichen** (Sirat 2026-10-18): ruht mit ADR 0033 |
 | 7 | Annahme · Internet fällt aus | FA-14, ADR 0013 | fertig — [AP-045](AP-045-prototyp-internet-faellt-aus.md) |
-| 8 | Inhaber · Tagesabschluss (ohne Geld, ADR 0033) | FA-16 | in Arbeit — [AP-046](AP-046-prototyp-tagesabschluss.md) |
-| 9 | Inhaber · Speisekarte pflegen | FA-12 | offen |
-| 10 | Inhaber · Lieferzonen | FA-17 | offen |
-| 11 | Inhaber · Öffnungszeiten und Urlaub | FA-18 | offen |
-| 12 | Inhaber · Mitarbeiter und Geräte | AP-026, AP-027 | offen |
-| 13 | KI an/aus, Annahmestopp | FA-13, FA-23 | Backend fehlt noch — mit Sirat klären |
+| 8 | Inhaber · Tagesabschluss (ohne Geld, ADR 0033) | FA-16 | gebaut, Durchsicht offen — [AP-046](AP-046-prototyp-tagesabschluss.md) |
+| 8a | Inhaber · Übersicht (Einstieg des Bereichs) | — | gebaut, Durchsicht offen — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
+| 9 | Inhaber · Speisekarte pflegen | FA-12 | gebaut, Durchsicht offen — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
+| 10 | Inhaber · Lieferzonen | FA-17 | gebaut, Durchsicht offen — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
+| 11 | Inhaber · Öffnungszeiten und Urlaub | FA-18 | gebaut, Durchsicht offen — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
+| 12 | Inhaber · Mitarbeiter und Geräte | AP-026, AP-027 | gebaut, Durchsicht offen — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
+| 13 | KI an/aus, Annahmestopp | FA-13, FA-23 | gebaut, Durchsicht offen; Backend fehlt noch ganz — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
+| 13a | Inhaber · Protokoll | FA-12, FA-18 | gebaut, Durchsicht offen; Lese-Route fehlt — [AP-079](AP-079-prototyp-inhaber-bereich.md) |
 | — | Später: Bon-Layout, Betreiber-Zentrale, Fahrer, Website | FA-06, FA-20–22, ADR 0008 | nicht im Piloten-Schnitt |
 
 ## Team

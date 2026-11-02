@@ -88,7 +88,7 @@
       );
     if (ui.yesterdayOpen && ui.day === 'today')
       n.push(
-        `<div class="note note--warning" role="status">${I('calendar')}<div><b>Do 15.10. ist noch nicht abgeschlossen</b><span>Der Betrieb läuft normal weiter. Solange der Tag offen ist, lässt sich dort noch stornieren; nichts schließt automatisch.</span></div><div class="note__acts"><button type="button" class="btn" data-act="yesterday" data-focus-key="yesterday">Do 15.10. ansehen</button></div></div>`,
+        `<div class="note note--warning" role="status">${I('calendar')}<div><b>Do 15.10. ist noch nicht abgeschlossen</b><span>Der Betrieb läuft normal weiter.</span></div><div class="note__acts"><button type="button" class="btn" data-act="yesterday" data-focus-key="yesterday">Do 15.10. ansehen</button></div></div>`,
       );
     return n.length ? `<div class="notes">${n.join('')}</div>` : '';
   };
@@ -99,7 +99,7 @@
         <section class="state state--closed" aria-labelledby="h-state">
           ${WAVE}
           <h2 id="h-state" tabindex="-1">${dayLabel()} ist abgeschlossen</h2>
-          <p>Um ${ui.closed.at} von ${esc(ui.closed.by)}. Die Zahlen des Tages stehen fest; stornieren geht für diesen Tag nicht mehr. Kulanz läuft außerhalb von fluvo.</p>
+          <p>Um ${ui.closed.at} von ${esc(ui.closed.by)}. Die Zahlen stehen fest, kein Storno mehr.</p>
         </section>`;
     const why = !ui.online
       ? 'Abschließen geht erst wieder mit Verbindung.'
@@ -109,7 +109,6 @@
     return `
       <section class="state${open.length ? '' : ' state--ready'}" aria-labelledby="h-state">
         <h2 id="h-state" tabindex="-1">${open.length ? `${I('alert')}${open.length === 1 ? 'Noch 1 Bestellung offen' : `Noch ${open.length} Bestellungen offen`}` : `${I('check')}Alles beendet`}</h2>
-        <p>${open.length ? 'Der Tag lässt sich abschließen, sobald jede heute fällige Bestellung beendet ist. Nichts wird automatisch geschlossen.' : 'Keine heute fällige Bestellung ist mehr offen. Der Tag kann abgeschlossen werden.'}</p>
         ${why ? `<p class="blocked" id="close-why">${esc(why)}</p>` : ''}
         <button type="button" class="btn btn--primary btn--big" data-act="close" data-focus-key="close"${why ? ' aria-disabled="true" aria-describedby="close-why"' : ''}>${I('check')}${dayLabel()} abschließen</button>
       </section>`;
@@ -120,13 +119,12 @@
       ? `
       <section class="panel" aria-labelledby="h-open">
         <h2 id="h-open">Noch offen</h2>
-        <p class="panel__hint">Bewusst beenden, wie es tatsächlich ausgegangen ist. Die Annahme kann das auch am Tablet.</p>
         <ul class="open">${open
           .map(
             (o) => `
           <li>
             <span class="open__no">${o.order_number}</span>
-            <span class="open__who"><b>${esc(o.name ?? 'Gast ohne Namen')}</b><span>${o.typeLabel} · Eingang ${o.createdLabel}${o.addressFull ? ` · ${esc(o.addressFull)}` : ''} · ${o.totalLabel}</span></span>
+            <span class="open__who"><b>${esc(o.name ?? 'Gast ohne Namen')}</b><span>${o.typeLabel} · ${o.createdLabel} · ${o.totalLabel}</span></span>
             <button type="button" class="btn btn--primary" data-act="end" data-no="${o.order_number}" data-focus-key="end-${o.order_number}" aria-haspopup="dialog">Beenden<span class="visually-hidden">: Bestellung ${o.order_number}</span></button>
           </li>`,
           )
@@ -156,7 +154,7 @@
         </dl>
         <p class="panel__hint">${all.filter((o) => o.channel === 'voice').length} über die KI, ${all.filter((o) => o.channel !== 'voice').length} von Hand. Noch offen: ${by('received')}.</p>
         <p class="sumline"><span>Summe laut Bons, geliefert oder abgeholt</span><b>${D.euro(sum)}</b></p>
-        <p class="panel__hint">fluvo kassiert nicht: Das ist die Summe der Bons, nicht das Geld in der Kasse. Papier-Bestellungen aus einem Ausfall sind nicht enthalten.</p>
+        <p class="panel__hint">Summe der Bons, nicht das Geld in der Kasse.</p>
       </section>
       <section class="panel" aria-labelledby="h-people">
         <h2 id="h-people">Storno und Nicht abgeholt je Person</h2>
@@ -168,9 +166,8 @@
                   .map(([n, p]) => `<tr><th scope="row">${esc(n)}</th><td class="num">${p.cancelled}</td><td class="num">${p.unpaid}</td></tr>`)
                   .join('')}</tbody>
               </table>`
-            : '<p class="panel__hint">Heute nichts storniert und nichts ohne Übergabe beendet.</p>'
+            : '<p class="panel__hint">Heute nichts.</p>'
         }
-        <p class="panel__hint">Einzelne Fälle mit Grund stehen im Verlauf der Bestellung.</p>
       </section>`;
   };
 
@@ -275,6 +272,7 @@
       ${head()}
       <main class="close">
         <div>
+          <a class="btn page__back" href="${window.fluvoOwner.link('inhaber-uebersicht')}">${I('chevron')}Übersicht</a>
           <h1>Tagesabschluss ${dayLabel()}</h1>
           <p class="close__sub">${ui.day === 'today' ? 'Geschäftstag seit 17:00 · jetzt 23:40' : 'Vortag · Geschäftstag 17:00 bis Ladenschluss'}</p>
         </div>
@@ -284,6 +282,7 @@
         ${figures(all.filter((o) => ui.day === 'today' || o.status !== 'received'))}
         ${ui.day === 'yesterday' ? '<button type="button" class="btn" data-act="today" data-focus-key="today">Zurück zu Fr 16.10.</button>' : ''}
       </main>
+      ${window.fluvoOwner.nav('abschluss')}
       ${sheetOrder ? endSheet(sheetOrder) : ui.sheet === 'confirm' ? confirmSheet() : ''}
       ${ui.toast ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>` : ''}`;
     const sheet = root.querySelector('.sheet');
@@ -313,6 +312,7 @@
       ui.end.how = key;
       ui.end.reason = null;
       paint();
+      if (key !== 'done') say('Jetzt einen Grund wählen.');
     } else if (act === 'reason') {
       ui.end.reason = key;
       paint();

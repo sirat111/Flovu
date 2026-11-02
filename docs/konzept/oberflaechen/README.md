@@ -6,6 +6,7 @@
 |---|---|
 | Annahme · Default View (Bestellübersicht) | im [Prototyp](prototyp/index.html) fertig (`prototyp/annahme-uebersicht/`), auch als Karte „AnnahmeUebersicht“ im Artifact |
 | Annahme · Bestellung von Hand | im [Prototyp](prototyp/index.html) fertig (`prototyp/annahme-bestellung/`, [AP-039](../../arbeitspakete/AP-039-prototyp-bestellung-von-hand.md)); als Oberfläche im Bau ([AP-070](../../arbeitspakete/AP-070-handannahme-oberflaeche.md)) — Abweichung siehe Nachtrag 2026-10-28 |
+| Inhaber-Bereich (Übersicht, Tagesabschluss, Speisekarte, Lieferzonen, Öffnungszeiten, Mitarbeiter und Geräte, KI und Annahmestopp, Protokoll) | im [Prototyp](prototyp/index.html) gebaut, Durchsicht durch Sirat offen ([AP-079](../../arbeitspakete/AP-079-prototyp-inhaber-bereich.md), [AP-046](../../arbeitspakete/AP-046-prototyp-tagesabschluss.md)) |
 | alle weiteren Seiten | Liste und Stand in [AP-038](../../arbeitspakete/AP-038-prototyp-oberflaechen.md) |
 
 Das frühere Design liegt archiviert unter [docs/archiv/design-2026-10/](../../archiv/design-2026-10/) (ADR 0031) und ist nicht maßgeblich.
