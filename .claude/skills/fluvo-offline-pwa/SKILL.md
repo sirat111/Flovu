@@ -138,6 +138,10 @@ Am Android-Tablet ist die Zurück-Taste bzw. -Geste der natürliche Weg, ein Bla
 
 Chrome auf Android öffnet die Bildschirmtastatur nur, wenn `focus()` noch synchron in der Nutzeraktion läuft: im Klick-Handler erst die neue Seite per `flushSync` rendern, dann gleich `focus()` aufs Feld (Vorbild `startNewOrder` in `apps/web-staff/src/Shell.tsx`). Fokus in einem Effekt reicht nur, wenn die Seite schon steht; nach einem Ansichtswechsel bleibt die Tastatur dann zu. Kein verstecktes Ersatzfeld, um die Tastatur vorab zu öffnen.
 
+### Feste Höhe auf „Neue Bestellung“ (AP-070 E-d1, `apps/web-staff/src/styles.css`, Block „feste Höhe“)
+
+Nur wo es ohne Ausblenden Platz hat (`(width > 1100px) and (height > 520px)`) füllt die Seite die sichtbare Höhe; in sich scrollen nur Karte/Treffer (`.results .items`), Positionen (Baustein `.ticket__rest`) und der Kunden-Schritt (`.entry > .panel--customer`), jeweils mit Untergrenze (zwei Zeilen; `height: 0` + `flex-grow` + `min-height` an der Hülle `min-content` → reicht die Höhe nicht, scrollt die Seite als Ganzes). Rufnummer, Bedienhinweis und Grenz-Hinweis stehen außerhalb des Scrollbereichs. Nichts darf den Inhalt beim Tippen verschieben: Hüllen-Meldungen schweben unten (`position: fixed`), der Offline-Hinweis steht unter der Eingabespalte. Neue/erhöhte Positionen und „momentan aus“ rollen nur den eigenen Bereich (`reveal-line.ts`), nie das Dokument. Keine eigenen CSS-Variablen im App-CSS (Design-System-Regel) — Maße als `calc()` aus Tokens. Playwright-Gerätevorlagen (`devices['Galaxy Tab S4']`) sind **nicht** das echte Gerät: erst `innerWidth/innerHeight/devicePixelRatio` am Pilot-Tablet messen (installierte App, mit und ohne Tastatur), dann Schwellen und Testmaß setzen. Der Tastatur-Fall (≈ 400–430 px Rest) braucht den Modus „Tastatur offen“ (Prototyp `kb-open`), nicht die feste Höhe.
+
 ## Tests
 
 Abläufe „Netz weg → handeln → Netz da" mit Playwright (`context.setOffline(true)`). Prüfen: alles genau einmal auf dem Server, abgelehnte Aktionen sichtbar.

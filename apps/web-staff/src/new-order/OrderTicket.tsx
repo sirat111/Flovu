@@ -141,63 +141,69 @@ export function OrderTicket({
         </span>
       </div>
       {phone}
-      {lines.length === 0 ? (
-        <p className="ticket__empty">
-          {emptyText ?? 'Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.'}
-        </p>
-      ) : (
-        <ul className="cart" aria-label="Positionen">
-          {lines.map((line, index) => {
-            const serverLine = pricedLines?.[index];
-            const rejected =
-              goods?.ok === false && goods.item_index === index
-                ? GOODS_ERROR_TEXT[goods.error]
-                : null;
-            return (
-              <li key={line.lineId} className="cart__line">
-                {/* Fokus-Ziel nach dem Entfernen einer Nachbarzeile: die Gruppe nennt Position und Menge. */}
-                <div
-                  className="qty"
-                  role="group"
-                  aria-label={`Menge ${line.label}`}
-                  tabIndex={-1}
-                  data-line-id={line.lineId}
-                >
-                  <button type="button" className="btn" onClick={() => onDecrease(line.lineId)}>
-                    {line.quantity === 1 ? <TrashIcon /> : <MinusIcon />}
-                    <span className="visually-hidden">
-                      {line.quantity === 1 ? 'Entfernen' : 'Eins weniger'}
-                    </span>
-                  </button>
-                  <span className="qty__n">{line.quantity}</span>
-                  <button type="button" className="btn" onClick={() => onIncrease(line.lineId)}>
-                    <PlusIcon />
-                    <span className="visually-hidden">Eins mehr</span>
-                  </button>
-                </div>
-                {onEditLine === undefined ? (
-                  <div className="cart__what">
-                    <LineWhat line={line} rejected={rejected} />
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="cart__what"
-                    data-edit-line-id={line.lineId}
-                    onClick={() => onEditLine(line.lineId)}
+      {/* Baustein `.ticket__rest`: bei fester Höhe scrollen nur die Positionen in sich; Rufnummer,
+          Hinweise und Fuß mit „Weiter“ stehen (styles.css). */}
+      <div className="ticket__rest">
+        {lines.length === 0 ? (
+          <p className="ticket__empty">
+            {emptyText ?? 'Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.'}
+          </p>
+        ) : (
+          <ul className="cart" aria-label="Positionen">
+            {lines.map((line, index) => {
+              const serverLine = pricedLines?.[index];
+              const rejected =
+                goods?.ok === false && goods.item_index === index
+                  ? GOODS_ERROR_TEXT[goods.error]
+                  : null;
+              return (
+                <li key={line.lineId} className="cart__line">
+                  {/* Fokus-Ziel nach dem Entfernen einer Nachbarzeile: die Gruppe nennt Position und Menge. */}
+                  <div
+                    className="qty"
+                    role="group"
+                    aria-label={`Menge ${line.label}`}
+                    tabIndex={-1}
+                    data-line-id={line.lineId}
                   >
-                    <LineWhat line={line} rejected={rejected} />
-                    <span className="visually-hidden">: Extras und Notiz</span>
-                  </button>
-                )}
-                <span className="cart__sum">
-                  {serverLine === undefined ? null : formatCents(serverLine.line_total_cents)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                    <button type="button" className="btn" onClick={() => onDecrease(line.lineId)}>
+                      {line.quantity === 1 ? <TrashIcon /> : <MinusIcon />}
+                      <span className="visually-hidden">
+                        {line.quantity === 1 ? 'Entfernen' : 'Eins weniger'}
+                      </span>
+                    </button>
+                    <span className="qty__n">{line.quantity}</span>
+                    <button type="button" className="btn" onClick={() => onIncrease(line.lineId)}>
+                      <PlusIcon />
+                      <span className="visually-hidden">Eins mehr</span>
+                    </button>
+                  </div>
+                  {onEditLine === undefined ? (
+                    <div className="cart__what">
+                      <LineWhat line={line} rejected={rejected} />
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="cart__what"
+                      data-edit-line-id={line.lineId}
+                      onClick={() => onEditLine(line.lineId)}
+                    >
+                      <LineWhat line={line} rejected={rejected} />
+                      <span className="visually-hidden">: Extras und Notiz</span>
+                    </button>
+                  )}
+                  <span className="cart__sum">
+                    {serverLine === undefined ? null : formatCents(serverLine.line_total_cents)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      {/* Außerhalb der scrollenden Positionen: der Bedienhinweis gilt für alle und steht bei voller Liste
+          nicht unsichtbar unter der letzten. */}
       {editHint && lines.length > 0 && onEditLine !== undefined ? (
         <p className="cart__hint">{EDIT_HINT}</p>
       ) : null}
