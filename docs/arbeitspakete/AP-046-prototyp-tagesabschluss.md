@@ -1,7 +1,7 @@
 # AP-046 · Prototyp: Inhaber · Tagesabschluss
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-10-19
+- **Status:** freigegeben
+- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-11-02
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** K10
 - **Entsteht Code?** nein (Prototyp)
@@ -42,7 +42,7 @@ Ohne Geld (ADR 0033): Der Abschluss je Mitarbeiter ruht; der Tagesabschluss ist 
 
 ## Braucht von Sirat
 
-- Durchsicht (2026-10-19).
+- Durchsicht (2026-10-19). Pausiert am 2026-11-02 für [AP-079](AP-079-prototyp-inhaber-bereich.md), der den Klär-Platz belegt; die Seite ist gebaut und wird zusammen mit dem übrigen Inhaber-Bereich durchgesehen. Sie hat dabei Leiste und Zurück-Link bekommen.
 
 ## Ergebnis
 
