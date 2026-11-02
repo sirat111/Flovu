@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-11-02 (nach AP-070 E-d1 PR 2 Vorführung: neu Q80 — Tastatur-Erkennung bei Zoom, vergrößerter Anzeige und kleinem Fenster; neu Q81 — Token für den Fokus-Umriss; davor E-d1 PR 1: Q79 beantwortet — 1280 × 800 bei Dichte 1,5; Q63 ergänzt — Serverlog-Hash ist kein Nachweis; Q78 Punkt 2 beantwortet — installierte App) · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-11-02 (Q82 neu: Steuerberaterin zum Gesamtpreis von Hand, AP-077; nach AP-070 E-d1 PR 2 Vorführung: neu Q80 — Tastatur-Erkennung bei Zoom, vergrößerter Anzeige und kleinem Fenster; neu Q81 — Token für den Fokus-Umriss; davor E-d1 PR 1: Q79 beantwortet — 1280 × 800 bei Dichte 1,5; Q63 ergänzt — Serverlog-Hash ist kein Nachweis; Q78 Punkt 2 beantwortet — installierte App) · Gepflegt vom Agenten `doc-updater`.
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -695,3 +695,12 @@ Q81 ist aus AP-070 E-d1 PR 2 (Prüfrunde 2, 2026-11-02) entstanden — eine Lüc
 **Beide Wege offen halten:** Den Zuschlag in `styles.css` an genau einer Stelle führen und mit Kommentar auf `bausteine.css` verweisen; sobald ein Token existiert (z. B. Breite und Abstand des Fokus-Umrisses), beide Stellen darauf umstellen. Keine lokale CSS-Variable im App-CSS (Design-System-Regel, von `pnpm check` geprüft).
 **Herkunft:** AP-070 E-d1 PR 2, Prüfrunde 1 („dabei gefunden“) und Prüfrunde 2, offene Entscheidung (b) bei der Vorführung 2026-11-02 nicht ausdrücklich beantwortet.
 **Wer:** Sirat (Ergänzung im Claude-Design-System-Artifact „fluvo Fokus“) und Jarvis (Nachzug in `tokens.css`, `bausteine.css` und `styles.css`); nicht blockierend für den Piloten.
+
+### Q82 · Steuerliche Behandlung eines von Hand gesetzten Gesamtpreises (Steuerberaterin, zu Q2/Q3/S1)
+
+**Warum wichtig:** Seit AP-077 (ADR 0046/0048) kann die Annahme den Gesamtbetrag einer Bestellung ohne Begründung niedriger oder höher setzen, auch auf 0 €; die Liefergebühr ist im gesetzten Betrag enthalten. fluvo speichert je Position Bruttopreis, Steuersatz (7 % oder 19 %) und die daraus berechnete Steuer, dazu je Bestellfassung Warenwert, Liefergebühr, berechnete Summe, zahlbaren Betrag, die Person (als ID) und den Zeitpunkt. Die Positionssteuer bezieht sich damit auf die berechneten Preise, nicht auf den gezahlten Betrag — sie darf bei gesetztem Preis **nie unkorrigiert** auf Bon oder Beleg ausgewiesen werden (Merkpunkt AP-002, Fiskal-Modul).
+**Fragen an die Steuerberaterin:** (1) Wie wird die Differenz zwischen berechneter und gezahlter Summe auf 7 % und 19 % (und auf die Liefergebühr) aufgeteilt — etwa anteilig nach Bruttoumsatz je Steuersatz — und muss diese Aufteilung je Beleg gespeichert werden? (2) Muss die Differenz im Beleg/Bon und in der DSFinV-K als eigene Rabatt- bzw. Aufschlagzeile erscheinen (welcher Geschäftsvorfall-/Buchungstyp?), oder genügt der geänderte Endbetrag mit Hinweis „statt X“? (3) Ist ein Gesamtbetrag von 0 € („aufs Haus“) ein normaler Umsatz mit 0 € Entgelt, eine unentgeltliche Wertabgabe oder ein eigener Vorgang, und braucht er eine TSE-Transaktion? (4) Ist ein **höherer** gesetzter Betrag steuerlich ein Aufschlag auf die Positionen oder etwas anderes (z. B. Trinkgeld)? (5) Reicht der Beleg mit geänderter Summe ohne Grundangabe für die Nachvollziehbarkeit nach GoBD, oder ist ein Grund aus einer festen Liste nötig?
+**Beide Wege offen halten:** Alles, was eine spätere Aufteilung braucht, ist gespeichert (Positionen mit Brutto und Satz, beide Summen, Gebühr, Akteur, Zeit); keine Steuer wird heute irgendwo angezeigt. Bis zur Antwort wird so gebaut; vor dem ersten echten Einsatz mit Beleg muss die Antwort vorliegen. Bekannte Nebenlücke: der Steuersatz der Liefergebühr ist nicht gespeichert (siehe Q2-Ergänzung, Nebenleistung) — bei gesetztem Preis wichtiger, weil die Gebühr im Betrag steckt.
+**Herkunft:** AP-077 A1, Prüfung durch `compliance-guard` und `architect` (2026-11-02); ADR 0048 §9.
+**Wer:** Sirat → Steuerberaterin (fluvo hat noch keine; siehe Q2-Ergänzung 2026-10-06) — vor Pilotstart mit Beleg.
+
