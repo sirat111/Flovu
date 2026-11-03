@@ -976,4 +976,22 @@ test.describe('Annahme · Lieferung von Hand · Straßenvorschläge', () => {
     await expect(streetSuggestions(page)).toHaveCount(0);
     await expectNoAxeViolations(page);
   });
+
+  test('Feld „Ort“: genau ein Pfeil, er liegt im Feld', async ({ page }) => {
+    await signIn(page, seed);
+    await openDelivery(page);
+    await funghiLarge(page).click();
+    await toAddressStep(page);
+    await expect(placeField(page)).toBeVisible();
+
+    // Zwei Elemente mit dieser Klasse drehen den Pfeil doppelt und schieben ihn aus dem Feld.
+    const chevron = placeField(page).locator('..').locator('.field__chevron');
+    await expect(chevron).toHaveCount(1);
+    const field = await placeField(page).boundingBox();
+    const arrow = await chevron.boundingBox();
+    if (field === null || arrow === null) throw new Error('Feld oder Pfeil ohne Maße');
+    expect(arrow.y).toBeGreaterThanOrEqual(field.y);
+    expect(arrow.y + arrow.height).toBeLessThanOrEqual(field.y + field.height);
+    expect(arrow.x + arrow.width).toBeLessThanOrEqual(field.x + field.width);
+  });
 });

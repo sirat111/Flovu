@@ -868,18 +868,19 @@ html {
   font-weight: var(--weight-bold);
   box-shadow: inset 0 0 0 2px var(--color-ink);
 }
-/* Sehr schmal (320 px): „2 Kunde und Adresse“ bricht im Reiter um, statt die Seite seitlich zu
-   schieben; die Reiter teilen sich die Breite. */
+/* Sehr schmal (320 px): „2 Kunde und Adresse“ bricht im Reiter zwischen den Wörtern um, statt die Seite
+   seitlich zu schieben; die Reiter teilen sich die Breite. Kein Reiter wird schmaler als sein längstes
+   Wort, sonst zerfällt „Artikel“ mitten im Wort, obwohl die Zeile Platz hätte. */
 .new-order .seg--steps {
   min-width: 0;
   max-width: 100%;
 }
 .new-order .seg--steps .btn {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: min-content;
   min-height: var(--target-min);
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .new-order .panel {
   display: grid;
@@ -1231,10 +1232,17 @@ html {
 }
 
 /* Kontrastdesign (Neue Bestellung, Lieferung): die Zonenbox und die Feldränder hängen sonst nur an
-   Fläche und Farbe und verschwinden. */
+   Fläche und Farbe und verschwinden. Eingabe und Zettel werden dort zur selben Fläche; der Rand am
+   Zettel trennt sie. Der Stift folgt dem Betrag statt einer festen Farbe aus dem Design-System. */
 @media (forced-colors: active) {
   .new-order .zone {
     border: 1px solid CanvasText;
+  }
+  .new-order .ticket {
+    border: 1px solid CanvasText;
+  }
+  .new-order .sum__amount .icon {
+    color: inherit;
   }
   /* Schwebende Vorschläge: ohne Schatten sonst nicht vom Formular zu trennen. */
   .new-order .street__sug {
