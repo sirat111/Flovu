@@ -848,7 +848,11 @@ describe('Unklarer Ausgang, während das Blatt derselben Bestellung noch lädt',
   async function openLoadingSheet(number: string): Promise<HTMLElement> {
     fireEvent.click(screen.getByRole('button', { name: `Bestellung ${number} öffnen` }));
     const dialog = await screen.findByRole('dialog', { name: `Bestellung ${number}` });
-    expect(within(dialog).getByRole('status').textContent ?? '').toContain('wird geladen');
+    const said = within(dialog)
+      .getAllByRole('status')
+      .map((status) => status.textContent ?? '')
+      .join(' ');
+    expect(said).toContain('wird geladen');
     return dialog;
   }
 

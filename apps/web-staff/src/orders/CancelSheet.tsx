@@ -5,8 +5,10 @@ import {
   type EndedUnpaidReason,
 } from '@fluvo/schemas';
 import { NoteIcon } from '../icons';
+import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
   COMMAND_FAILURE_TEXT,
+  type BlockedSaid,
   type CommandFailure,
   type EndKind,
   type OrderTarget,
@@ -18,7 +20,8 @@ import { CANCEL_REASON_OPTIONS, unpaidReasonOptions } from './reason-options';
 // Grund-Blatt für Stornieren und „Nie abgeholt / Nicht zugestellt" (Prototyp `cancelSheet()`, FA-11,
 // FA-15): ein Grund aus der festen Liste ist Pflicht, Freitext nur bei „Sonstiges" — mit Hinweis, keine
 // Personendaten einzutragen, denn er wird gespeichert. Bestätigen bleibt bedienbar, aber per
-// `aria-disabled` gesperrt, bis ein Grund gewählt ist, damit Vorleser den Grund der Sperre hören.
+// `aria-disabled` gesperrt, bis ein Grund gewählt ist, damit Vorleser den Grund der Sperre hören. Fällt
+// die Verbindung weg, bleibt das Blatt samt Wahl offen; der Ausfall geht als Grund der Sperre vor.
 
 export type EndChoice =
   | { readonly kind: 'cancel'; readonly reason: CancelReason; readonly note?: string }
@@ -63,11 +66,25 @@ export interface CancelSheetProps {
   readonly target: OrderTarget;
   readonly busy: boolean;
   readonly failure: CommandFailure | null;
+  readonly blockedReason: string | null;
+  readonly blockedSaid: BlockedSaid | null;
+  // Tipp auf den wegen des Ausfalls gesperrten Knopf, auch solange kein Grund gewählt ist.
+  readonly onBlockedTap: () => void;
   readonly onBack: () => void;
   readonly onConfirm: (choice: EndChoice) => void;
 }
 
-export function CancelSheet({ kind, target, busy, failure, onBack, onConfirm }: CancelSheetProps) {
+export function CancelSheet({
+  kind,
+  target,
+  busy,
+  failure,
+  blockedReason,
+  blockedSaid,
+  onBlockedTap,
+  onBack,
+  onConfirm,
+}: CancelSheetProps) {
   const titleId = useId();
   const reasonTitleId = useId();
   const whyId = useId();
@@ -80,6 +97,7 @@ export function CancelSheet({ kind, target, busy, failure, onBack, onConfirm }: 
   const [note, setNote] = useState('');
   const text = endText(kind, target);
   const reason = kind === 'cancel' ? cancelReason : unpaidReason;
+  const whyText = blockedReason ?? (reason === null ? 'Erst einen Grund wählen.' : null);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -109,6 +127,10 @@ export function CancelSheet({ kind, target, busy, failure, onBack, onConfirm }: 
       onConfirm({ kind: 'unpaid', reason: unpaidReason, ...withNote });
     }
   };
+
+  let onConfirmTap: (() => void) | undefined = confirm;
+  if (blockedReason !== null) onConfirmTap = onBlockedTap;
+  else if (reason === null) onConfirmTap = undefined;
 
   const chips =
     kind === 'cancel'
@@ -202,22 +224,23 @@ export function CancelSheet({ kind, target, busy, failure, onBack, onConfirm }: 
               {COMMAND_FAILURE_TEXT[failure]}
             </p>
           ) : null}
-          {reason === null ? (
+          {whyText !== null ? (
             <p className="blocked" id={whyId}>
-              Erst einen Grund wählen.
+              {whyText}
             </p>
           ) : null}
           <button
             type="button"
             className="btn btn--primary btn--big"
-            aria-disabled={reason === null ? true : undefined}
-            aria-describedby={reason === null ? whyId : undefined}
+            aria-disabled={whyText !== null ? true : undefined}
+            aria-describedby={whyText !== null ? whyId : undefined}
             aria-busy={busy}
-            onClick={reason === null ? undefined : confirm}
+            onClick={onConfirmTap}
           >
             {text.confirm}
           </button>
         </div>
+        <BlockedSaidRegion said={blockedSaid} />
       </aside>
     </>
   );

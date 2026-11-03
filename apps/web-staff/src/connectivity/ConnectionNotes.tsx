@@ -1,7 +1,14 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { OfflineIcon, TickIcon } from '../icons';
 import type { ConnectionStatus } from './connectivity';
-import { PAPER_STEP, SHOWN_STATE, outageTitle } from './outage-notice';
+import {
+  COMMANDS_BLOCKED_ID,
+  COMMANDS_BLOCKED_REST,
+  COMMANDS_BLOCKED_SHORT,
+  PAPER_STEP,
+  SHOWN_STATE,
+  outageTitle,
+} from './outage-notice';
 
 // Hinweise der Übersicht zur Verbindung (Prototyp annahme-uebersicht, `alerts` offline und reconnected;
 // FA-14, ADR 0013). Offline oder gestört: die Pflicht-Meldung mit der Anleitung für Papier, über allem
@@ -18,11 +25,6 @@ import { PAPER_STEP, SHOWN_STATE, outageTitle } from './outage-notice';
 // nach der Uhrzeit.
 
 const OFFLINE_TEXT = `${SHOWN_STATE} Jetzt auf Papier weiterarbeiten:`;
-
-const OFFLINE_STEPS: readonly string[] = [
-  PAPER_STEP,
-  'Was jetzt abgeholt oder geliefert wird, auf Papier notieren und nach der Rückkehr hier nachtragen.',
-];
 
 const RECONNECTED_TITLE = 'Verbindung wieder da.';
 const RECONNECTED_TEXT =
@@ -72,9 +74,12 @@ export function ConnectionNotes({
             <b id={titleId}>{outageTitle(connection)}</b>
             <span id={textId}>{OFFLINE_TEXT}</span>
             <ol id={stepsId} className="offline__steps">
-              {OFFLINE_STEPS.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
+              <li>{PAPER_STEP}</li>
+              <li>
+                {/* Grund der gesperrten Knöpfe in Zeilen und Jetzt-Leiste: sie zeigen hierher. */}
+                <span id={COMMANDS_BLOCKED_ID}>{COMMANDS_BLOCKED_SHORT}</span>
+                {COMMANDS_BLOCKED_REST}
+              </li>
             </ol>
           </div>
         </div>

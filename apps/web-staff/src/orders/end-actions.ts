@@ -58,16 +58,28 @@ export const COMMAND_FAILURE_TEXT: Readonly<Record<CommandFailure, string>> = {
   forbidden: 'Das darfst du nicht. Nichts wurde geändert.',
 };
 
-// Laeuft ein Befehl, sind alle Befehlsknoepfe `aria-disabled` (nicht `disabled`): der Fokus bleibt
-// stehen, und ein Tipp darf sagen, warum nichts geschieht. Der getippte Quittieren-Knopf sagt „läuft“.
+// Laeuft ein Befehl oder fehlt die Verbindung, sind alle Befehlsknoepfe `aria-disabled` (nicht
+// `disabled`): der Fokus bleibt stehen, und ein Tipp darf sagen, warum nichts geschieht. Der getippte
+// Quittieren-Knopf sagt „läuft“. `blockedReason` steht nur bei Ausfall da.
 export interface CommandLock {
   readonly locked: boolean;
   readonly acknowledgingId: string | null;
+  readonly blockedReason?: string;
 }
 
 export const UNLOCKED: CommandLock = { locked: false, acknowledgingId: null };
 
 export const BUSY_TEXT = 'Bitte warten, ein Befehl läuft.';
+
+// Ansage des Sperr-Grunds in einem offenen Dialog: die Hülle spricht außerhalb von `aria-modal`, und ein
+// Toast könnte dort Knöpfe verdecken. `where` ist die Ebene, die beim Ansagen oben lag; nur sie spricht,
+// sonst wiederholte das Blatt den Grund, sobald die Ebene darüber schließt. Die ID macht einen gleichen
+// Text erneut hörbar.
+export interface BlockedSaid {
+  readonly text: string;
+  readonly id: number;
+  readonly where: 'sheet' | 'layer';
+}
 
 // Welcher Befehl auf einen veralteten Stand traf; der Hinweis nennt nur, was wirklich versucht wurde.
 export type StaleCommand = 'end' | 'acknowledge';

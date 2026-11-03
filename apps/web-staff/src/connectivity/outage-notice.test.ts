@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enteringOutageNoticeOf, outageNoticeOf } from './outage-notice';
+import { commandBlockedReason, enteringOutageNoticeOf, outageNoticeOf } from './outage-notice';
 
 // Störungshinweis vor der Anmeldung (Anmeldeseite, Start, „Anmeldung läuft“, Einrichten): gestört und
 // offline mit dem Weg auf Papier, „wird geprüft“ als kurzer Zwischenstand, online nichts. Erneut
@@ -59,5 +59,25 @@ describe('enteringOutageNoticeOf', () => {
   it('gleicht während der Prüfung und online dem allgemeinen Hinweis', () => {
     expect(enteringOutageNoticeOf('checking')).toEqual(outageNoticeOf('checking'));
     expect(enteringOutageNoticeOf('online')).toBeNull();
+  });
+});
+
+// Warum Befehle der Übersicht gesperrt sind: offline und gestört mit eigenem Text (ADR 0045), sonst keine
+// Sperre. Bons druckt fluvo noch nicht, deshalb „auf Papier“ statt „auf dem Bon“.
+describe('commandBlockedReason', () => {
+  it('nennt offline den Weg auf Papier', () => {
+    expect(commandBlockedReason('offline')).toBe(
+      'Offline: auf Papier festhalten und nach der Rückkehr hier nachtragen.',
+    );
+  });
+
+  it('nennt bei gestörtem Server die Störung statt „Offline“', () => {
+    expect(commandBlockedReason('degraded')).toBe(
+      'Server gestört: auf Papier festhalten und nach der Rückkehr hier nachtragen.',
+    );
+  });
+
+  it.each(['online', 'checking'] as const)('sperrt bei „%s“ nichts', (connection) => {
+    expect(commandBlockedReason(connection)).toBeNull();
   });
 });
