@@ -62,6 +62,10 @@ Sirat hat am 2026-10-27 entschieden: „Name Pflicht“ heißt bei der Bestellan
 - Der Client (`quoteDraftOf`) muss künftig bei Lieferung ohne Ort einen Entwurf **ohne** `delivery_address` senden, statt die Vorschau zu unterdrücken — Teil der Oberflächen-Arbeit, nicht dieses Server-Nachtrags.
 - Später erben Voice und WhatsApp denselben Zustand, falls dort ein Warenwert vor der Adresse gebraucht wird.
 
+#### Anzeige-Felder im Warenteil (AP-075)
+
+Die Rechnung nennt je Zeile `piece_total_cents` (Preis eines Stücks mit Extras, ohne Menge) und je Gericht `item_totals` (Summe seiner Zeilenbeträge), beide im Kern gebildet, damit das Positionsblatt nichts selbst rechnet (Regel 5). Sie sind nur Anzeige: `createOrder` schreibt sie weder in `order_items` noch ins Ereignis, das Urteil gibt sie nicht als Bestell-Zeile weiter.
+
 ## Bezug zu ADR 0024 (WhatsApp)
 
 - Der dort vorgeschlagene Kandidat **„schreibfreier Angebotsweg `quoteOrder`“** (ADR 0024 §6, Wiederverwendung von `resolveOrderLines`/`freezeOrderLines`/Lieferbedingungen, kein zweiter Preiscode) ist **mit diesem ADR umgesetzt**. Seine dortige vorläufige Nummer ist keine eingetragene Q-Nummer (siehe Nummern-Hinweis in `open-questions.md`).

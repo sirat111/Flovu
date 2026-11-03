@@ -1,14 +1,14 @@
 # AP-084 · Öffnungszeit gilt auch für Abholung und Mitnehmen
 
-- **Status:** vorgeschlagen
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Entscheidung Sirat 2026-10-27 (AP-070 F2), bisher ohne eigenes AP; im Abgleich 2026-11-03 wiedergefunden
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — Ansage steht aus (Epic AP-060, Bau nach Planfreigabe)
-- **Phase:** —
+- **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
+- **Phase:** Planen
 - **Rang:** 2.92 — Risiko: Abholung lässt sich auch außerhalb der Öffnungszeit anlegen
 - **Epic:** AP-060
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-03 · **Fertig am:** —
 
 ## Ziel
 
