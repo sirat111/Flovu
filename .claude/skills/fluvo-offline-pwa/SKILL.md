@@ -100,6 +100,17 @@ Muster der Seite „Neue Bestellung“ (`/neu`, AP-070 Teil A, `apps/web-staff/s
 - **Nach einem Fehler „Summe erneut berechnen“:** Scheitert die Vorschau (Netz, Zeitlimit, Server), bleibt der Zettel stehen, es erscheint kein Betrag, und ein Knopf fragt für den stehenden Entwurf erneut.
 - **Entwürfe nur im Arbeitsspeicher:** auf App-Ebene gehalten (`use-drafts-store.ts`; überstehen Seitenwechsel, Personenwechsel und neue Anmeldung, beim Neu-Einrichten des Geräts geleert), aber nie in `localStorage` oder IndexedDB. Ob sie ein Neuladen überstehen sollen, ist offen (Q75) — ab Teil B stehen Personendaten darin.
 
+### Beträge von Hand (AP-077 B1, [ADR 0048](../../../docs/decisions/0048-preis-ausnahme-merkmal-im-anlege-ereignis.md))
+
+Die Annahme darf einen Betrag eintippen (Gesamtpreis von Hand), aber das Tablet rechnet und zeigt trotzdem nichts, was nicht vom Server kommt. Muster für jede Betragseingabe:
+
+- **Parser nur Umwandlung:** `parseEuroInput(text): Cents | null` (`new-order/money-input.ts`) wandelt Euro-Text mit Ganzzahl-Arithmetik in Cent (`12,50`, `12`, `12,5`, `12.50`; abgelehnt u. a. leer, Minus, drei Nachkommastellen, Tausenderpunkt, zu groß) — er prüft keine Geschäftsregel; Grenze, „gleich berechnet“ und Annahme entscheidet der Server. `euroInputText` formatiert nur. Eine Fehlermeldung für alle ungültigen Eingaben, `role="alert"`.
+- **Anzeige nur aus der Server-Antwort:** Entwurf trägt nur den Wunsch (`manualTotalCents`, `setManualTotal`/`clearManualTotal` als `DraftEdit`, gesperrt wie `isLocked`; der Body enthält das Feld nur, wenn gesetzt). „Gesamtpreis von Hand X · berechnet Y“ kommt ausschließlich aus `manual_total` der Vorschau; die Bestätigung vergleicht nur gegen einen Betrag, den die Vorschau genannt hat (sonst kein Vergleich). Fette Summenzeile = zahlbarer Betrag. Ansagen nennen **keinen** Betrag.
+- **Gesetzter Wunsch nie unsichtbar:** Steht keine Summe da (Ablehnung, Mindestwert, leerer Zettel), zeigt eine eigene Zeile „Gesamtpreis von Hand gesetzt · Zurücknehmen“. Der Wunsch bleibt bei Änderungen am Zettel stehen (F3). Gleich berechnet → nichts gesetzt, Blatt bleibt mit sichtbarem Hinweis offen.
+- **Offline den ganzen Vorschau-Speicher leeren** (verschärft ADR 0013): Beim Wechsel nach offline/gestört wird jede gespeicherte Vorschau-Antwort verworfen, nicht nur ausgeblendet; nach der Rückkehr sofort `pending` und **genau eine** Neufrage (auch während einer 429-Sperrfrist), der Rückkehr-Merker wird erst nach dem Senden zurückgesetzt — sonst stünde kurz eine alte Summe mit aktivem Knopf da.
+- **Blatt offline ohne Betrag:** Offline gibt es keinen Summen-Knopf; ein offenes Blatt bleibt offen, zeigt aber weder berechnete Summe noch Server-Betrag, nur den getippten Text; „Übernehmen“ ist `aria-disabled` mit dauerhafter Live-Region als Grund, Enter gibt dieselbe Rückmeldung. Der Blatt-Status („wird berechnet“, `unavailable`) wird aus dem Vorschau-Zustand abgeleitet, nicht separat gehalten.
+- **Blatt-Mechanik wiederverwenden:** `ManualTotalSheet.tsx` läuft im `sheet`-State von `NewOrderPage` und erbt damit Tipp-Schutz, Fokusfalle, `inert`, Verlauf/Zurück; `inputmode="decimal"`, `enterKeyHint`, Text beim Fokus markiert. Am Gerät prüfen: `select()` unter Android, TalkBack-Länge des Summen-Knopfs.
+
 TSE-Signatur bei Ausfall: [OFFEN], siehe Q2 in `docs/open-questions.md`.
 
 ## Bon-Druck ohne Internet
