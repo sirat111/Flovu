@@ -389,9 +389,7 @@ export function DeliveryAddressSection({
                   </option>
                 ))}
               </select>
-              <span className="field__chevron" aria-hidden="true">
-                <ChevronIcon />
-              </span>
+              <ChevronIcon />
             </div>
           )}
           {errors.place === undefined ? null : (
