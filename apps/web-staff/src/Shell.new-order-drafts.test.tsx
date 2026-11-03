@@ -232,7 +232,7 @@ afterEach(() => {
 // --- Helfer: Kopf der Übersicht, Kopfleiste auf /neu ---------------------------------------------------
 
 async function overviewReady(): Promise<void> {
-  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+  await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 }
 
 function headButton(label: string): HTMLElement {
@@ -902,7 +902,7 @@ describe('Shell: Kopfknöpfe der Übersicht öffnen immer eine neue Eingabe', ()
 
     await waitFor(() => expect(notesRegion().textContent ?? '').toContain(FULL_TEXT));
     expect(window.location.pathname).toBe('/');
-    expect(screen.getByRole('heading', { level: 2, name: /^Lieferungen/ })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: /^Alles im Fluss/ })).toBeDefined();
   });
 });
 

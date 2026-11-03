@@ -151,3 +151,159 @@ describe('Zeile: Merkmal „Preis von Hand“ (ADR 0048 §7)', () => {
     expect(screen.queryByText(/Preis von Hand/)).toBeNull();
   });
 });
+
+describe('Spalten: Reihenfolge wie im Prototyp', () => {
+  function renderAll() {
+    render(
+      <OrderColumns
+        orders={ORDERS}
+        timezone="Europe/Berlin"
+        businessDay={BUSINESS_DAY}
+        onOpen={() => undefined}
+        onAdvance={() => undefined}
+        onAcknowledge={() => undefined}
+      />,
+    );
+  }
+
+  it('steht in Quell- und damit Tastatur-Reihenfolge: Quittieren, Abholung und Mitnehmen, Lieferungen', () => {
+    renderAll();
+
+    const titles = screen
+      .getAllByRole('heading', { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(titles).toEqual(['Quittieren', 'Abholung und Mitnehmen', 'Lieferungen']);
+  });
+
+  it('trägt im Kopf jeder Spalte ein Symbol, das Vorleser nicht hören', () => {
+    renderAll();
+
+    for (const title of [/^Quittieren/, /^Abholung und Mitnehmen/, /^Lieferungen/]) {
+      const lane = screen.getByRole('region', { name: title });
+      const icon = lane.querySelector('.lane__head svg');
+      expect(icon?.getAttribute('aria-hidden')).toBe('true');
+      expect(icon?.getAttribute('stroke')).toBe('currentColor');
+    }
+  });
+});
+
+describe('Zeile: weniger Text', () => {
+  function renderOne(fields: Partial<OpenOrderListItem>) {
+    render(
+      <OrderColumns
+        orders={[order(fields)]}
+        timezone="Europe/Berlin"
+        businessDay={BUSINESS_DAY}
+        onOpen={() => undefined}
+        onAdvance={() => undefined}
+        onAcknowledge={() => undefined}
+      />,
+    );
+  }
+
+  function subOf(orderNumber: string): HTMLElement {
+    const button = screen.getByRole('button', { name: `Bestellung ${orderNumber} öffnen` });
+    const sub = button.closest('li')?.querySelector<HTMLElement>('.row__sub');
+    if (sub === null || sub === undefined) throw new Error(`no sub line for ${orderNumber}`);
+    return sub;
+  }
+
+  // Was am Bildschirm steht: ohne die Texte nur für Vorleser.
+  function visibleText(element: HTMLElement): string {
+    const copy = element.cloneNode(true);
+    if (!(copy instanceof HTMLElement)) throw new Error('not an element');
+    copy.querySelectorAll('.visually-hidden').forEach((hidden) => hidden.remove());
+    return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
+
+  it('nennt in „Lieferungen“ nur den Eingang: die Art steckt in der Spalte, kein Kanal', () => {
+    renderOne({ order_type: 'delivery', channel: 'manual' });
+
+    expect(visibleText(subOf('0600'))).toBe('Eingang 18:05');
+    expect(subOf('0600').textContent).not.toMatch(/Lieferung|Von Hand/);
+  });
+
+  it('nennt auch bei einer quittierten KI-Bestellung keinen Kanal in der Zeile', () => {
+    renderOne({ order_type: 'delivery', channel: 'voice', acknowledged: true });
+
+    expect(visibleText(subOf('0600'))).toBe('Eingang 18:05');
+  });
+
+  it.each([
+    ['pickup', 'Abholung · Eingang 18:05'],
+    ['takeaway', 'Mitnehmen · Eingang 18:05'],
+  ] as const)(
+    'nennt in „Abholung und Mitnehmen“ die Art, denn dort unterscheidet sie sich (%s)',
+    (orderType, expected) => {
+      renderOne({ order_type: orderType, delivery_address: null });
+
+      expect(visibleText(subOf('0600'))).toBe(expected);
+    },
+  );
+
+  it('zeigt in „Quittieren“ „KI“ als Wort, die Bestellart nur für Vorleser', () => {
+    renderOne({ order_type: 'delivery', channel: 'voice', acknowledged: false });
+
+    const sub = subOf('0600');
+    expect(visibleText(sub)).toBe('KI · Eingang 18:05');
+    expect(sub.querySelector('.is-ack')?.textContent).toContain('KI');
+    expect(sub.querySelector('.visually-hidden')?.textContent).toContain('Lieferung');
+  });
+
+  it('nennt ohne KI in „Quittieren“ keinen Kanal und behauptet kein „KI“', () => {
+    renderOne({
+      order_type: 'pickup',
+      channel: 'manual',
+      acknowledged: false,
+      delivery_address: null,
+    });
+
+    expect(visibleText(subOf('0600'))).toBe('Eingang 18:05');
+    expect(subOf('0600').querySelector('.visually-hidden')?.textContent).toContain('Abholung');
+  });
+
+  it('wiederholt „Noch nicht quittiert“ nicht: die Spalte und der Knopf sagen es', () => {
+    renderOne({ channel: 'voice', acknowledged: false });
+
+    expect(subOf('0600').textContent).not.toMatch(/nicht quittiert/i);
+    expect(screen.getByRole('button', { name: /^Quittieren/ })).toBeDefined();
+  });
+
+  it('behält die Marke „Vortag“ als Wort', () => {
+    renderOne({ business_date: '2026-10-05' });
+
+    expect(visibleText(subOf('0600'))).toBe('Eingang 18:05 · Vortag');
+  });
+
+  it('nennt den Ortsteil in der Adresszeile, wenn der Server ihn liefert, sonst nur die Straße', () => {
+    render(
+      <OrderColumns
+        orders={[
+          order({
+            id: '0f0f0f0f-0f0f-4f0f-8f0f-000000000611',
+            order_number: '0611',
+            delivery_address: {
+              street: 'Musterweg',
+              house_number: '12',
+              city_district: 'Altdorf (erfunden)',
+            },
+          }),
+          order({ id: '0f0f0f0f-0f0f-4f0f-8f0f-000000000612', order_number: '0612' }),
+        ]}
+        timezone="Europe/Berlin"
+        businessDay={BUSINESS_DAY}
+        onOpen={() => undefined}
+        onAdvance={() => undefined}
+        onAcknowledge={() => undefined}
+      />,
+    );
+
+    const addressOf = (orderNumber: string) =>
+      screen
+        .getByRole('button', { name: `Bestellung ${orderNumber} öffnen` })
+        .closest('li')
+        ?.querySelector('.row__addr')?.textContent;
+    expect(addressOf('0611')).toBe('Musterweg 12, Altdorf (erfunden)');
+    expect(addressOf('0612')).toBe('Musterweg 12');
+  });
+});

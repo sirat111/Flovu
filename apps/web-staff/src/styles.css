@@ -280,7 +280,7 @@
   .lanes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .lane--counter {
+  .lane--deliver {
     grid-column: 1 / -1;
   }
 }
@@ -310,7 +310,7 @@
   .lanes {
     grid-template-columns: minmax(0, 1fr);
   }
-  .lane--counter {
+  .lane--deliver {
     grid-column: auto;
   }
   .overview__state {
@@ -385,6 +385,7 @@ html {
 }
 .cancel__what {
   color: var(--color-ink-2);
+  overflow-wrap: anywhere;
 }
 .cancel__what b {
   color: var(--color-ink);
@@ -527,6 +528,11 @@ html {
 .day__search .search__input {
   padding-right: calc(var(--target-min) + var(--space-2));
 }
+/* Ohne Inhalt gibt es „Suche leeren“ nicht: der Platz gehört dem Hinweis, schmal in kleinerer Schrift. */
+.day__search .search__input:placeholder-shown {
+  padding-right: var(--space-3);
+  text-overflow: ellipsis;
+}
 .day__search .search__clear {
   right: var(--space-1);
   width: var(--target-min);
@@ -552,13 +558,28 @@ html {
   box-shadow: inset 0 0 0 2px var(--color-ink);
 }
 /* Liste als Tabelle: Linien nur hier, wie im Markenbuch erlaubt. Hover und Zeiger nur für Zeilen, die
-   das Detailblatt öffnen (siehe unten). */
+   das Detailblatt öffnen (siehe unten). Fläche und runde Ecken sitzen an den Zellen: `overflow: hidden` an
+   der Tabelle schnitte mit der Ecke auch die erste Ziffer der Beschriftung ab, die zu ihrem Kasten gehört. */
 .daylist {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.daylist th,
+.daylist td {
   background: var(--color-surface);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
+}
+.daylist thead th:first-child {
+  border-top-left-radius: var(--radius-lg);
+}
+.daylist thead th:last-child {
+  border-top-right-radius: var(--radius-lg);
+}
+.daylist tbody tr:last-child > :first-child {
+  border-bottom-left-radius: var(--radius-lg);
+}
+.daylist tbody tr:last-child > :last-child {
+  border-bottom-right-radius: var(--radius-lg);
 }
 .daylist caption {
   text-align: left;
@@ -644,7 +665,7 @@ html {
 .daylist tbody tr[data-order-id] {
   cursor: pointer;
 }
-.daylist tbody tr[data-order-id]:hover {
+.daylist tbody tr[data-order-id]:hover > * {
   background: var(--color-surface-2);
 }
 .day__open {
@@ -715,6 +736,9 @@ html {
   .day__reload {
     margin-left: 0;
     width: 100%;
+  }
+  .day__search .search__input::placeholder {
+    font-size: var(--text-sm);
   }
   .day__types {
     width: 100%;

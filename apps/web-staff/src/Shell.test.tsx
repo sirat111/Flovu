@@ -101,7 +101,7 @@ function doneList(orders: readonly DoneOrderListItem[]): ListOrdersResult {
 }
 
 interface Answers {
-  readonly open?: ListOrdersResult;
+  readonly open?: ListOrdersResult | Promise<ListOrdersResult>;
   readonly done?: ListOrdersResult;
 }
 
@@ -188,7 +188,7 @@ function renderShell(opts: RenderOpts = {}) {
 
 // Wartet, bis beide Listen abgerufen und ihre Antworten verarbeitet sind.
 async function settled(views: readonly OrderListView[]): Promise<void> {
-  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+  await screen.findByRole('heading', { level: 2, name: /^(Alles im Fluss|Lieferungen)/ });
   await waitFor(() => expect(views).toContain('done'));
   await act(async () => {
     await Promise.resolve();
@@ -424,9 +424,29 @@ describe('Shell: Rückfrage vor dem Beenden', () => {
 describe('Shell: Übersicht', () => {
   it('hat genau einen Hauptbereich und genau eine Hauptüberschrift', async () => {
     renderShell();
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('setzt beim Übergang von Laden zu Leerzustand keinen Fokus, sagt den Satz aber an', async () => {
+    let answer: (result: ListOrdersResult) => void = () => undefined;
+    const open = new Promise<ListOrdersResult>((resolve) => {
+      answer = resolve;
+    });
+    renderShell({ answers: { open } });
+    const focusedBefore = document.activeElement;
+
+    answer(openList([]));
+    const title = await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
+
+    expect(document.activeElement).toBe(focusedBefore);
+    expect(document.activeElement).not.toBe(title);
+    await waitFor(() =>
+      expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
+        'Alles im Fluss. Noch keine Bestellung heute.',
+      ),
+    );
   });
 
   it('nennt den Inhalt in der Hauptüberschrift „Offene Bestellungen", auch mit Blatt und Rückfrage', async () => {
@@ -441,7 +461,7 @@ describe('Shell: Übersicht', () => {
   });
 
   it('bindet die Übersicht ein und lädt die offenen und die erledigten Bestellungen', async () => {
-    const { views } = renderShell();
+    const { views } = renderShell({ answers: { open: openList([openOrder('2001')]) } });
     const main = screen.getByRole('main');
     expect(
       await within(main).findByRole('heading', { level: 2, name: /^Lieferungen/ }),

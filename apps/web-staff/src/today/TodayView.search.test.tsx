@@ -26,7 +26,8 @@ import { TodayView } from './TodayView';
 // Testdaten.
 
 const TODAY = '2026-10-06';
-const SEARCH_LABEL = 'Suchen · Nummer, Name, Straße oder Ende der Rufnummer';
+const SEARCH_LABEL = 'Suchen';
+const SEARCH_SCOPE = 'Nummer, Name, Straße oder Ende der Rufnummer';
 const NO_HIT_HINT = 'Nummer, Name, Straße oder die letzten Ziffern der Rufnummer versuchen.';
 
 let idCounter = 0;
@@ -231,6 +232,18 @@ describe('TodayView: Suchfeld', () => {
     const label = document.querySelector(`label[for="${field.id}"]`);
     expect(field.id).not.toBe('');
     expect(label?.textContent?.trim()).toBe(SEARCH_LABEL);
+  });
+
+  it('nennt kurz im Feld, was durchsucht wird, und Vorlesern den ganzen Umfang als Beschreibung', async () => {
+    renderToday();
+    await screen.findByRole('table');
+
+    const field = searchbox();
+    expect(field.placeholder).toBe('Nummer, Name, Straße, Rufnummer');
+    expect(field.getAttribute('aria-describedby')).not.toBeNull();
+    expect(document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      SEARCH_SCOPE,
+    );
   });
 
   it('bietet „Suchen“ auf der Bildschirmtastatur an, ohne Autovervollständigen und Rechtschreibprüfung', async () => {

@@ -20,6 +20,8 @@ import {
   DoneFoot,
   LoadFailure,
   LoadingState,
+  NO_ORDERS_TITLE,
+  NoOrdersToday,
   OverviewNotices,
   RELOAD_FAILED_SAID,
   STALE_LIST_TITLE,
@@ -34,8 +36,12 @@ import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from './order-url';
 // Übersicht: offene Bestellungen in Spalten, darunter der Fuß „Erledigt heute: N“ (Prototyp
 // annahme-uebersicht; die erledigten Bestellungen selbst zeigt die Seite „Heute“). Lädt beim Öffnen, auf
 // Knopfdruck und wenn die Seite wieder sichtbar wird — nie, solange schon ein Abruf läuft, und ohne
-// Dauer-Polling. Die erledigte Liste wird daneben nur für die Zahl im Fuß abgerufen; scheitert sie,
-// fehlt nur die Zahl, die Übersicht bleibt.
+// Dauer-Polling. Die erledigte Liste wird daneben für die Zahl im Fuß abgerufen; scheitert sie, fehlt nur
+// die Zahl, die Übersicht bleibt. Ist heute sicher noch nichts da, steht statt der Spalten der Leerzustand:
+// dafür müssen beide Listen frisch, vollständig und leer sein, bei bestehender Verbindung. Sein Titel steht
+// dann in einer Status-Region, die von Anfang an im Baum hängt: Die Hülle setzt beim Ende des Ladens keinen
+// Fokus, und Vorleser hörten sonst nur, dass „wird geladen“ verschwindet. Ein Neuladen ändert den Text nicht
+// und sagt deshalb nichts.
 //
 // Die Befehle (Beenden, Stornieren, Quittieren) führt `useOrderCommands`. Ihre Ebenen (Rückfrage,
 // Grund-Blatt) liegen über Liste und Blatt; alles darunter ist inert, die Hülle erfährt es über
@@ -143,7 +149,13 @@ function listPhaseOf(state: ViewState): ListPhase {
   return state.reloading ? 'reloading' : 'ready';
 }
 
-function latestCount(_previous: number | null, next: number | null): number | null {
+interface DoneToday {
+  readonly count: number;
+  // Unvollständige erledigte Einträge zählen nicht als erledigt, heute war aber etwas.
+  readonly hasIncomplete: boolean;
+}
+
+function latestDone(_previous: DoneToday | null, next: DoneToday | null): DoneToday | null {
   return next;
 }
 
@@ -182,9 +194,9 @@ export function OrdersView({
     kind: 'loading',
     fetch: { stamp, say: null },
   }));
-  // Anzahl der heute erledigten Bestellungen für den Fuß; `null`, solange sie unbekannt ist.
+  // Was die erledigte Liste heute sagt; `null`, solange es unbekannt ist.
   // Wie die Liste über einen Reducer gesetzt: das Setzen geschieht erst nach dem Abruf.
-  const [doneCount, setDoneCount] = useReducer(latestCount, null);
+  const [done, setDone] = useReducer(latestDone, null);
   // Läuft ein Abruf, startet Neu laden keinen zweiten; nur das Ergebnis des jüngsten Abrufs zählt.
   const inFlightRef = useRef(false);
   const requestRef = useRef(0);
@@ -233,14 +245,17 @@ export function OrdersView({
       if (result.status === 'ok' && result.view === 'done') {
         // Unvollständige Einträge zählen nicht: sie stehen in keiner Liste und haben keinen
         // Endzustand, den die Zahl „erledigt“ verspräche.
-        setDoneCount(result.list.orders.length);
+        setDone({
+          count: result.list.orders.length,
+          hasIncomplete: result.list.incomplete.length > 0,
+        });
       } else {
-        setDoneCount(null);
+        setDone(null);
         if (result.status === 'session_expired') reportExpired();
       }
     } catch {
       // Die API wirft vertragsgemäß nicht; tut sie es doch, fehlt nur die Zahl.
-      if (current()) setDoneCount(null);
+      if (current()) setDone(null);
     }
   }, [api, reportExpired]);
 
@@ -405,6 +420,17 @@ export function OrdersView({
     }
   }, [failure, headingRef]);
 
+  const nothingToday =
+    state.kind === 'ready' &&
+    state.list.orders.length === 0 &&
+    state.list.incomplete.length === 0 &&
+    !state.list.truncated &&
+    !state.outdated &&
+    connection === 'online' &&
+    done !== null &&
+    done.count === 0 &&
+    !done.hasIncomplete;
+
   return (
     <>
       <div ref={contentRef} className="overview__content" inert={covered}>
@@ -454,16 +480,20 @@ export function OrdersView({
               announceId={state.announceId}
               failedSaid={failedSaid}
             />
-            <OrderColumns
-              orders={state.list.orders}
-              timezone={timezone}
-              businessDay={businessDay}
-              onOpen={openOrder}
-              onAdvance={commands.openConfirm}
-              onAcknowledge={commands.acknowledgeRow}
-              lock={lock}
-            />
-            <DoneFoot done={doneCount} onShowToday={onShowToday} />
+            {nothingToday ? (
+              <NoOrdersToday />
+            ) : (
+              <OrderColumns
+                orders={state.list.orders}
+                timezone={timezone}
+                businessDay={businessDay}
+                onOpen={openOrder}
+                onAdvance={commands.openConfirm}
+                onAcknowledge={commands.acknowledgeRow}
+                lock={lock}
+              />
+            )}
+            <DoneFoot done={done?.count ?? null} onShowToday={onShowToday} />
           </>
         ) : null}
       </div>
@@ -493,6 +523,7 @@ export function OrdersView({
         <CancelSheet
           kind={layer.endKind}
           target={layer.target}
+          detail={layer.detail}
           busy={layer.busy}
           failure={layer.failure}
           blockedReason={lock.blockedReason ?? null}
@@ -513,6 +544,9 @@ export function OrdersView({
           onCancel={commands.closeLayer}
         />
       ) : null}
+      <p className="visually-hidden" role="status">
+        {nothingToday ? NO_ORDERS_TITLE : null}
+      </p>
       <div className="toast-region" role="status">
         {toast !== null ? <Toast key={toast.id} text={toast.text} onDone={dismissToast} /> : null}
       </div>

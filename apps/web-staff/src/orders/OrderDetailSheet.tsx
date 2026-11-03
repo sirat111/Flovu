@@ -13,6 +13,7 @@ import {
   type CommandFailure,
   type CommandLock,
   type EndKind,
+  type EndSheetDetail,
   type OrderTarget,
 } from './end-actions';
 import { DetailContent, SheetError, type FailureKind } from './detail-content';
@@ -58,7 +59,12 @@ function reducer(_state: SheetState, action: SheetAction): SheetState {
 export type SheetLayer = 'top' | 'covered' | 'hidden';
 
 export type SheetAdvanceHandler = (target: OrderTarget, trigger: HTMLElement) => void;
-export type SheetEndHandler = (kind: EndKind, target: OrderTarget, trigger: HTMLElement) => void;
+export type SheetEndHandler = (
+  kind: EndKind,
+  target: OrderTarget,
+  trigger: HTMLElement,
+  detail: EndSheetDetail,
+) => void;
 export type SheetAcknowledgeHandler = (id: string, orderNumber: string) => void;
 
 export interface OrderDetailSheetProps {
@@ -423,7 +429,7 @@ function SheetActions({
           aria-haspopup="dialog"
           aria-disabled={disabled}
           aria-describedby={why}
-          onClick={(event) => onEnd('unpaid', target, event.currentTarget)}
+          onClick={(event) => onEnd('unpaid', target, event.currentTarget, order)}
         >
           {UNPAID_ACTION_LABEL[order.order_type]}
         </button>
@@ -433,7 +439,7 @@ function SheetActions({
           aria-haspopup="dialog"
           aria-disabled={disabled}
           aria-describedby={why}
-          onClick={(event) => onEnd('cancel', target, event.currentTarget)}
+          onClick={(event) => onEnd('cancel', target, event.currentTarget, order)}
         >
           Stornieren
         </button>

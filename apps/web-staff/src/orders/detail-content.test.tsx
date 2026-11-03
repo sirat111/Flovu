@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { OrderDetailSchema, type OrderDetail } from '@fluvo/schemas';
-import { DetailContent } from './detail-content';
+import { DetailContent, formatDetailAddress } from './detail-content';
 
 // Summenblock des Detailblatts, gemeinsam für das Blatt der Übersicht und das der Seite „Heute“
 // (ADR 0048 §7): Steht ein Gesamtpreis von Hand an der Bestellung, nennt der Block nach Zwischensumme und
@@ -173,5 +173,26 @@ describe('DetailContent: Summenblock ohne gesetzten Preis', () => {
       [`Liefergebühr ${ZONE}`, '3,50 €'],
       ['Summe', '26,50 €'],
     ]);
+  });
+});
+
+describe('Adresse im Detail: Ort statt PLZ', () => {
+  const ADDRESS = {
+    street: 'Probeweg (erfunden)',
+    house_number: '3',
+    postal_code: '99901',
+    floor: null,
+  } as const;
+
+  it('nennt den Ortsteil statt der PLZ, wenn der Server ihn liefert', () => {
+    expect(formatDetailAddress({ ...ADDRESS, city_district: 'Altdorf (erfunden)' })).toBe(
+      'Probeweg (erfunden) 3, Altdorf (erfunden)',
+    );
+  });
+
+  it('nennt ohne Ortsteil wie bisher die PLZ', () => {
+    expect(formatDetailAddress({ ...ADDRESS, city_district: null })).toBe(
+      'Probeweg (erfunden) 3, 99901',
+    );
   });
 });

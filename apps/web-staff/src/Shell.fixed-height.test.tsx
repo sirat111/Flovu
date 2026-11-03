@@ -128,7 +128,7 @@ function renderShell(): HTMLElement {
 }
 
 async function overviewReady(): Promise<void> {
-  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+  await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 }
 
 async function newOrderReady(): Promise<void> {

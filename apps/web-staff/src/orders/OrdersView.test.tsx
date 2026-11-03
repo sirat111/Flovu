@@ -18,8 +18,8 @@ import type {
 import { OrdersView } from './OrdersView';
 
 // Übersicht der offenen Bestellungen (Prototyp annahme-uebersicht, ohne Jetzt-Leiste): drei Spalten —
-// „Quittieren" für alles, was noch nicht quittiert ist, danach nach Bestellart —, Zeile mit Nummer, Art, Kanal, Eingang (Zeitzone des Restaurants), Name, Summe und
-// Adresszeile. Alle Werte kommen vom Server; die Ansicht formatiert nur. Zeitzone und heutiger
+// „Quittieren" für alles, was noch nicht quittiert ist, danach nach Bestellart —, Zeile mit Nummer, Eingang (Zeitzone des Restaurants), Name, Summe und
+// Adresszeile; die Art nur, wo die Spalte sie nicht sagt. Alle Werte kommen vom Server; die Ansicht formatiert nur. Zeitzone und heutiger
 // Geschäftstag kommen aus der Sitzung, nie aus der Uhr des Geräts. Die API wird hereingereicht.
 // Erfundene, erkennbar unechte Testdaten.
 
@@ -200,7 +200,7 @@ describe('OrdersView: laden', () => {
 });
 
 describe('OrdersView: Spalten nach Bestellart', () => {
-  it('zeigt drei Spalten, „Quittieren" als erste, dann „Lieferungen" und „Abholung und Mitnehmen"', async () => {
+  it('zeigt drei Spalten, „Quittieren" als erste, dann „Abholung und Mitnehmen" und „Lieferungen"', async () => {
     const { api } = makeApi(openList([delivery(), counter()]));
     renderView(api);
 
@@ -208,7 +208,7 @@ describe('OrdersView: Spalten nach Bestellart', () => {
     expect(screen.getByRole('heading', { level: 2, name: COUNTER })).toBeDefined();
     expect(screen.getByRole('heading', { level: 2, name: ACK })).toBeDefined();
 
-    const lanes = [lane(ACK), lane(DELIVERIES), lane(COUNTER)];
+    const lanes = [lane(ACK), lane(COUNTER), lane(DELIVERIES)];
     const [ackLane, ...rest] = lanes;
     if (ackLane === undefined) throw new Error('test setup: no lanes');
     for (const other of rest) {
@@ -271,15 +271,15 @@ describe('OrdersView: Spalten nach Bestellart', () => {
 });
 
 describe('OrdersView: Zeile', () => {
-  it('zeigt Nummer, Art, Kanal, Eingang, Name, Summe und Adresszeile einer Lieferung', async () => {
+  it('zeigt Nummer, Eingang, Name, Summe und Adresszeile einer Lieferung, ohne Art und Kanal', async () => {
     const { api } = makeApi(openList([delivery({ order_number: '1042', channel: 'voice' })]));
     renderView(api);
     await screen.findByRole('heading', { level: 2, name: DELIVERIES });
 
     const text = rowOf(DELIVERIES, '1042').textContent ?? '';
     expect(text).toContain('1042');
-    expect(text).toContain('Lieferung');
-    expect(text).toMatch(/\bKI\b/);
+    expect(text).not.toContain('Lieferung');
+    expect(text).not.toMatch(/\bKI\b/);
     expect(text).toContain('18:05');
     expect(text).toContain('Erika Beispiel (erfunden)');
     expect(text).toMatch(/23,40\s€/);
@@ -287,13 +287,13 @@ describe('OrdersView: Zeile', () => {
     expect(text).toContain('Beispielstadt-Mitte');
   });
 
-  it('nennt den Kanal „von Hand" als Wort', async () => {
+  it('nennt bei einer Bestellung von Hand keinen Kanal', async () => {
     const { api } = makeApi(openList([counter({ order_number: '1043', channel: 'manual' })]));
     renderView(api);
     await screen.findByRole('heading', { level: 2, name: COUNTER });
 
     const text = rowOf(COUNTER, '1043').textContent ?? '';
-    expect(text).toMatch(/von Hand/i);
+    expect(text).not.toMatch(/von Hand/i);
     expect(text).not.toMatch(/\bKI\b/);
   });
 
@@ -412,9 +412,9 @@ describe('OrdersView: Marken', () => {
     await screen.findByRole('heading', { level: 2, name: ACK });
 
     const row = rowOf(ACK, '6001');
-    // Zustand als Wort, nicht nur als Farbe.
-    expect(row.textContent ?? '').toMatch(/nicht quittiert|unquittiert/i);
-    // Art steht trotzdem als Wort in der Zeile, weil die Art-Spalte sie hier nicht sagt.
+    // Zustand als Wort, nicht nur als Farbe: „KI“ in der Zeile, „Quittieren“ an Spalte und Knopf.
+    expect(row.textContent ?? '').toMatch(/\bKI\b/);
+    // Die Art steht für Vorleser in der Zeile, weil die Spalte sie hier nicht sagt.
     expect(row.textContent ?? '').toContain('Lieferung');
     const ack = within(row).getByRole('button', { name: /^Quittieren\b.*6001/ });
     expect(ack.classList.contains('btn--attention')).toBe(true);
@@ -1018,14 +1018,14 @@ describe('OrdersView: Detail-Blatt Inhalt', () => {
     expect(text).toMatch(/19,90\s€/);
   });
 
-  it('zeigt Kunde mit Name, Telefon, Adresse mit PLZ und Etage sowie die Bestellnotiz', async () => {
+  it('zeigt Kunde mit Name, Telefon, Adresse mit Ort statt PLZ und Etage sowie die Bestellnotiz', async () => {
     const dialog = await openLoaded(detail());
 
     const text = dialog.textContent ?? '';
     expect(text).toContain('Erika Beispiel (erfunden)');
     expect(text).toContain('+49 30 23125 001');
     expect(text).toContain('Musterweg 12');
-    expect(text).toContain('99901');
+    expect(text).not.toContain('99901');
     expect(text).toContain('Beispielstadt-Mitte');
     expect(text).toContain('2. OG');
     expect(text).toContain('Bitte zweimal klingeln');

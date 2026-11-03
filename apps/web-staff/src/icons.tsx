@@ -127,6 +127,51 @@ export function TickIcon() {
   return <LineIcon d="M5 12.5l4.5 4.5L19 7" />;
 }
 
+// Uhr: noch offen, läuft.
+export function ClockIcon() {
+  return (
+    <ShapeIcon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </ShapeIcon>
+  );
+}
+
+// Haken im Kreis: erledigt. Bewusst nicht der blanke Haken, der „gewählt“ bedeutet.
+export function DoneIcon() {
+  return (
+    <ShapeIcon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12.5l3 3 5-6" />
+    </ShapeIcon>
+  );
+}
+
+// Kreuz im Kreis: storniert.
+export function CancelledIcon() {
+  return (
+    <ShapeIcon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M15 9l-6 6M9 9l6 6" />
+    </ShapeIcon>
+  );
+}
+
+// Warndreieck: ohne Übergabe beendet.
+export function AlertIcon() {
+  return <LineIcon d="M12 3 2 20h20L12 3ZM12 10v4M12 17h.01" />;
+}
+
+// Kopf der KI, wie im Prototyp (shared/app.js: ai).
+export function AiIcon() {
+  return (
+    <ShapeIcon>
+      <rect x="4" y="7" width="16" height="12" rx="3" />
+      <path d="M12 3v4M9 12h.01M15 12h.01M9.5 16h5" />
+    </ShapeIcon>
+  );
+}
+
 export function SearchIcon() {
   return <LineIcon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" />;
 }

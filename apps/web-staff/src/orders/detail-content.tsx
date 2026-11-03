@@ -56,7 +56,7 @@ export function SheetError({
   // Verschwindet der Knopf mit dem Fokus, bleibt der Fokus im Blatt; ein Fokus anderswo bleibt, wo er ist.
   useEffect(() => {
     if (outage !== null && document.activeElement === document.body) headingRef.current?.focus();
-  }, [outage]);
+  }, [outage, headingRef]);
   const text = FAILURE_TEXT[failure];
   return (
     <section className="sheet__state" aria-labelledby={titleId}>
@@ -75,15 +75,13 @@ export function SheetError({
   );
 }
 
+// Angezeigt wird der Ort, damit man die Richtung sieht (Prototyp shared/data.js); ohne Ortsteil die PLZ.
 export function formatDetailAddress(address: OrderDetailAddress): string {
-  const place =
-    address.city_district === null
-      ? address.postal_code
-      : `${address.postal_code} ${address.city_district}`;
-  return `${address.street} ${address.house_number}, ${place}`;
+  return `${address.street} ${address.house_number}, ${address.city_district ?? address.postal_code}`;
 }
 
-export function DetailContent({
+// Stand mit Art, Kanal und Zeiten: steht in jedem Blatt zuerst.
+export function DetailStatus({
   order,
   timezone,
 }: {
@@ -97,13 +95,19 @@ export function DetailContent({
   ];
   if (order.ended_at !== null) facts.push(`Ende ${formatClock(order.ended_at, timezone)}`);
   if (order.reason_code !== null) facts.push(REASON_LABEL[order.reason_code]);
+  return (
+    <p className="st">
+      {STATUS_LABEL[order.status]}
+      <small>{facts.join(' · ')}</small>
+    </p>
+  );
+}
+
+// Positionen, Summen und Kunde.
+export function DetailBreakdown({ order }: { readonly order: OrderDetail }) {
   const customer = order.customer;
   return (
     <>
-      <p className="st">
-        {STATUS_LABEL[order.status]}
-        <small>{facts.join(' · ')}</small>
-      </p>
       <ul className="lines" aria-label="Positionen">
         {order.positions.map((position) => (
           <li key={position.position_no}>
@@ -166,6 +170,21 @@ export function DetailContent({
           {customer.note !== null ? <p className="ordernote">{customer.note}</p> : null}
         </div>
       ) : null}
+    </>
+  );
+}
+
+export function DetailContent({
+  order,
+  timezone,
+}: {
+  readonly order: OrderDetail;
+  readonly timezone: string;
+}) {
+  return (
+    <>
+      <DetailStatus order={order} timezone={timezone} />
+      <DetailBreakdown order={order} />
     </>
   );
 }

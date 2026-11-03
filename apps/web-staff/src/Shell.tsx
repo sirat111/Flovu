@@ -390,15 +390,15 @@ export function Shell({
   const ownHeadingRef = useRef<HTMLHeadingElement>(null);
   const activeHeadingRef = headingRef ?? ownHeadingRef;
   // Sichtbares Fokusziel der Übersicht, wenn „Alles nachgetragen“ verschwindet (Prototyp): die erste
-  // Aktion an einer Bestellung, sonst der Fußlink, sonst die erste Spaltenüberschrift; zuletzt die
-  // Hauptüberschrift.
+  // Aktion an einer Bestellung, sonst der Fußlink, sonst die erste Spaltenüberschrift oder die des
+  // Leerzustands; zuletzt die Hauptüberschrift.
   const overviewRef = useRef<HTMLElement>(null);
   const focusOverviewTarget = useCallback(() => {
     const main = overviewRef.current;
     const target =
       main?.querySelector<HTMLElement>('.now button, .row__open') ??
       main?.querySelector<HTMLElement>('.foot a') ??
-      main?.querySelector<HTMLElement>('.lane h2') ??
+      main?.querySelector<HTMLElement>('.lane h2, .overview__state h2') ??
       activeHeadingRef.current;
     target?.focus();
   }, [activeHeadingRef]);

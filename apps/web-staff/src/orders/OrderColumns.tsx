@@ -1,23 +1,26 @@
-import { useId } from 'react';
-import type { OpenOrderListItem } from '@fluvo/schemas';
+import { useId, type ReactNode } from 'react';
+import type { Channel, OpenOrderListItem } from '@fluvo/schemas';
 import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
+import { AiIcon, OrderTypeIcon } from '../icons';
 import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './end-actions';
-import {
-  CHANNEL_LABEL,
-  ORDER_TYPE_LABEL,
-  formatCents,
-  formatClock,
-  formatListAddress,
-} from './format';
+import { ORDER_TYPE_LABEL, formatCents, formatClock, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
 import { ManualTotalMark } from './ManualTotalMark';
 
 // Drei Spalten wie im Prototyp: zuerst „Quittieren" für alles, was noch nicht quittiert ist, danach
-// nach Bestellart „Lieferungen" und „Abholung und Mitnehmen" (im Piloten gibt es nur einen offenen
+// nach Bestellart „Abholung und Mitnehmen" und „Lieferungen" (im Piloten gibt es nur einen offenen
 // Zustand, K3). Eine unquittierte Bestellung steht nur in „Quittieren", damit sie nicht doppelt
-// erscheint. Jede Marke steht als Wort in der Zeile, Farbe kommt nur dazu. Die Reihenfolge der Zeilen
-// ist die des Servers. Jede Zeile öffnet über einen Knopf das Detail-Blatt; der Knopf rechts quittiert
+// erscheint. Jede Marke steht als Wort in der Zeile, Farbe kommt nur dazu. Die Zeile nennt nur, was die
+// Spalte nicht schon sagt: die Bestellart sichtbar nur in „Abholung und Mitnehmen", in „Quittieren" für
+// Vorleser, denn dort sagt die Spalte sie nicht. Die Reihenfolge der Zeilen ist die des Servers. Jede Zeile öffnet über einen Knopf das Detail-Blatt; der Knopf rechts quittiert
 // mit einem Tipp oder beendet nach einer Rückfrage (die stellt die Übersicht).
+
+// Nur die KI-Bestellung trägt in „Quittieren“ eine Marke; `Record` über die Kanal-Union, damit ein neuer
+// Kanal hier entschieden werden muss.
+const ACK_CHANNEL_MARK: Readonly<Record<Channel, string | null>> = {
+  voice: 'KI',
+  manual: null,
+};
 
 export type OpenOrderHandler = (id: string, orderNumber: string, trigger: HTMLElement) => void;
 export type AdvanceHandler = (target: OrderTarget, trigger: HTMLElement) => void;
@@ -45,23 +48,26 @@ export function OrderColumns(props: ColumnsProps) {
       <Lane
         {...props}
         className="lane--ack"
+        icon={<AiIcon />}
         title="Quittieren"
         emptyText="Alles quittiert. Neue KI-Bestellungen erscheinen hier und oben in der Leiste."
         orders={toAcknowledge}
       />
       <Lane
         {...props}
-        className="lane--deliver"
-        title="Lieferungen"
-        emptyText="Keine Lieferung offen."
-        orders={deliveries}
-      />
-      <Lane
-        {...props}
         className="lane--counter"
+        icon={<OrderTypeIcon type="pickup" />}
         title="Abholung und Mitnehmen"
         emptyText="Niemand wartet am Tresen."
         orders={counter}
+      />
+      <Lane
+        {...props}
+        className="lane--deliver"
+        icon={<OrderTypeIcon type="delivery" />}
+        title="Lieferungen"
+        emptyText="Keine Lieferung offen."
+        orders={deliveries}
       />
     </div>
   );
@@ -69,6 +75,7 @@ export function OrderColumns(props: ColumnsProps) {
 
 function Lane({
   className,
+  icon,
   title,
   emptyText,
   orders,
@@ -80,6 +87,7 @@ function Lane({
   lock = UNLOCKED,
 }: ColumnsProps & {
   readonly className: string;
+  readonly icon: ReactNode;
   readonly title: string;
   readonly emptyText: string;
 }) {
@@ -87,6 +95,7 @@ function Lane({
   return (
     <section className={`lane ${className}`} aria-labelledby={headingId}>
       <div className="lane__head">
+        {icon}
         {/* Fokusziel, wenn die letzte Zeile der Spalte nach einem Befehl verschwindet. */}
         <h2 id={headingId} tabIndex={-1}>
           {title}
@@ -160,6 +169,8 @@ function OrderRow({
   readonly lock: CommandLock;
 }) {
   const action = ADVANCE_ACTION[order.order_type];
+  const typeWord = ORDER_TYPE_LABEL[order.order_type];
+  const channelMark = ACK_CHANNEL_MARK[order.channel];
   // Je Zeile ein Aktionsknopf: erst quittieren, danach beenden.
   const unacknowledged = needsAcknowledgement(order);
   // ISO-Daten lassen sich als Zeichenkette vergleichen.
@@ -183,10 +194,12 @@ function OrderRow({
         {order.manual_total ? <ManualTotalMark /> : null}
       </span>
       <span className="row__sub">
-        {unacknowledged ? <span className="is-ack">Noch nicht quittiert · </span> : null}
-        {ORDER_TYPE_LABEL[order.order_type]}
-        {` · ${CHANNEL_LABEL[order.channel]}`}
-        {` · Eingang ${formatClock(order.received_at, timezone)}`}
+        {unacknowledged ? <span className="visually-hidden">{`${typeWord} · `}</span> : null}
+        {unacknowledged && channelMark !== null ? (
+          <span className="is-ack">{`${channelMark} · `}</span>
+        ) : null}
+        {!unacknowledged && order.order_type !== 'delivery' ? `${typeWord} · ` : null}
+        {`Eingang ${formatClock(order.received_at, timezone)}`}
         {fromEarlierDay ? <span className="is-info"> · Vortag</span> : null}
       </span>
       <span className="row__act">

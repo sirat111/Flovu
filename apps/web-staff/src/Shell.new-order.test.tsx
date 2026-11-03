@@ -158,7 +158,7 @@ function headButton(label: string): HTMLElement {
 }
 
 async function overviewReady(): Promise<void> {
-  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+  await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 }
 
 async function newOrderReady(): Promise<HTMLElement> {
@@ -215,7 +215,7 @@ describe('Shell: Kopfknöpfe öffnen „Neue Bestellung“', () => {
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([
       'Neue Bestellung',
     ]);
-    expect(screen.queryByRole('heading', { level: 2, name: /^Lieferungen/ })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: /^Alles im Fluss/ })).toBeNull();
     expect(screen.getAllByRole('main')).toHaveLength(1);
   });
 

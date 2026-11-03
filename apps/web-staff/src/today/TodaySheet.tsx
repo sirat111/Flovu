@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useReducer, useRef, type RefObject } from 'react';
 import type { TodaySheetApi } from '../api/orders';
+import type { ConnectionStatus } from '../connectivity/connectivity';
 import { keepFocusInside } from '../focus-trap';
-import { DetailContent, SheetError } from '../orders/detail-content';
+import { DetailBreakdown, DetailStatus, SheetError } from '../orders/detail-content';
 import { failureTitle } from '../orders/OverviewNotes';
 import { HistoryList } from './HistoryList';
 import { toLoadFailure } from './load-failure';
@@ -15,12 +16,19 @@ import {
 } from './sheet-state';
 
 // Detailblatt der Seite „Heute“ (Prototyp annahme-heute, `sheetHtml`): modal, Überschrift „Bestellung
-// <Nr>“, Fokus beim Öffnen darauf, Tab kreist im Blatt, Escape, Schleier und „Schließen“ schließen. Nur
+// <Nr>“, darunter Stand, Verlauf, Positionen, Summe, Kunde. Fokus beim Öffnen auf die Überschrift, Tab kreist im Blatt, Escape, Schleier und „Schließen“ schließen. Nur
 // Lesen: eine offene Bestellung wird in der Übersicht bearbeitet, eine beendete bekommt einen Hinweis
 // ohne Aktion (für jede Rolle gleich). Detail und Verlauf werden getrennt geladen; scheitert nur der
 // Verlauf, bleibt das Detail stehen und der Verlauf hat einen eigenen Hinweis mit „Erneut versuchen“.
-// Scheitert das Detail oder fehlt die Bestellung, entfällt der Verlauf. Eine abgelaufene Sitzung geht
-// genau einmal nach oben; nach dem Abbau zählt keine Antwort mehr.
+// Scheitert das Detail oder fehlt die Bestellung, entfällt der Verlauf. Bei Ausfall hilft ein neuer Versuch
+// nicht: statt des Knopfs sagt der Text, wann es wieder geht; nach der Rückkehr ist der Knopf wieder da, das
+// Blatt lädt nicht von selbst. Eine abgelaufene Sitzung geht genau einmal nach oben; nach dem Abbau zählt
+// keine Antwort mehr.
+
+const HISTORY_OUTAGE_HINT: Readonly<Record<'offline' | 'degraded', string>> = {
+  offline: 'Sobald wieder Internet da ist, erneut versuchen.',
+  degraded: 'Sobald der Server wieder antwortet, erneut versuchen.',
+};
 
 export interface TodaySheetProps {
   readonly api: TodaySheetApi;
@@ -31,6 +39,8 @@ export interface TodaySheetProps {
   readonly onClose: () => void;
   readonly onSessionExpired: () => void;
   readonly onEditInOverview: (orderId: string) => void;
+  // Verbindungszustand der App; ohne Angabe online.
+  readonly connection?: ConnectionStatus;
 }
 
 export function TodaySheet({
@@ -41,6 +51,7 @@ export function TodaySheet({
   onClose,
   onSessionExpired,
   onEditInOverview,
+  connection = 'online',
 }: TodaySheetProps) {
   const [detail, dispatchDetail] = useReducer(detailReducer, { kind: 'loading' });
   const [history, dispatchHistory] = useReducer(historyReducer, { kind: 'loading' });
@@ -171,7 +182,12 @@ export function TodaySheet({
             Schließen
           </button>
         </div>
-        <DetailBody state={detail} timezone={timezone} onRetry={retryDetail} />
+        <DetailHead
+          state={detail}
+          timezone={timezone}
+          onRetry={retryDetail}
+          connection={connection}
+        />
         {/* Status-Region von Anfang an im Baum (leer); manche Vorleser sagen eine erst mit dem Text
             eingefügte Region nicht an. */}
         <div role="status">
@@ -187,8 +203,10 @@ export function TodaySheet({
             timezone={timezone}
             headingRef={historyHeadingRef}
             onRetry={retryHistory}
+            connection={connection}
           />
         ) : null}
+        {detail.kind === 'ready' ? <DetailBreakdown order={detail.order} /> : null}
         {detail.kind === 'ready' ? (
           <div className="sheet__actions">
             {isOpen(detail.order.status) ? (
@@ -208,20 +226,26 @@ export function TodaySheet({
   );
 }
 
-function DetailBody({
+// Was über dem Verlauf steht: Stand, Ladehinweis oder Fehlerfläche. Der Verlauf bleibt dabei an seinem
+// Platz im Baum, sein Fokus überlebt das Eintreffen des Details.
+function DetailHead({
   state,
   timezone,
   onRetry,
+  connection,
 }: {
   readonly state: DetailState;
   readonly timezone: string;
   readonly onRetry: () => void;
+  readonly connection: ConnectionStatus;
 }) {
   if (state.kind === 'loading') return <p className="sheet__hint">Bestellung wird geladen…</p>;
   // „Nicht mehr vorhanden“ steht in der Status-Region des Blatts (siehe dort).
   if (state.kind === 'not_found') return null;
-  if (state.kind === 'failed') return <SheetError failure={state.failure} onRetry={onRetry} />;
-  return <DetailContent order={state.order} timezone={timezone} />;
+  if (state.kind === 'failed') {
+    return <SheetError failure={state.failure} onRetry={onRetry} connection={connection} />;
+  }
+  return <DetailStatus order={state.order} timezone={timezone} />;
 }
 
 function HistorySection({
@@ -229,13 +253,20 @@ function HistorySection({
   timezone,
   headingRef,
   onRetry,
+  connection,
 }: {
   readonly state: HistoryState;
   readonly timezone: string;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly onRetry: () => void;
+  readonly connection: ConnectionStatus;
 }) {
   const titleId = useId();
+  const outage = connection === 'offline' || connection === 'degraded' ? connection : null;
+  // Verschwindet der Knopf mit dem Fokus, bleibt der Fokus im Blatt; ein Fokus anderswo bleibt, wo er ist.
+  useEffect(() => {
+    if (outage !== null && document.activeElement === document.body) headingRef.current?.focus();
+  }, [outage, headingRef]);
   return (
     <section className="sheet__history" aria-labelledby={titleId}>
       <h3 id={titleId} ref={headingRef} tabIndex={-1} className="form__title">
@@ -250,10 +281,11 @@ function HistorySection({
             {state.failure === 'not_found'
               ? 'Bestellung nicht gefunden.'
               : `${failureTitle(state.failure)}.`}
+            {outage !== null ? ` ${HISTORY_OUTAGE_HINT[outage]}` : null}
           </p>
         ) : null}
       </div>
-      {state.kind === 'failed' ? (
+      {state.kind === 'failed' && outage === null ? (
         <div className="empty__acts">
           <button type="button" className="btn" onClick={onRetry}>
             Erneut versuchen

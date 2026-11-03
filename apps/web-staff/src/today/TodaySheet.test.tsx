@@ -7,6 +7,7 @@ import {
   type OrderHistoryResponse,
 } from '@fluvo/schemas';
 import type { GetOrderDetailResult, GetOrderHistoryResult, TodaySheetApi } from '../api/orders';
+import type { ConnectionStatus } from '../connectivity/connectivity';
 import { TodaySheet } from './TodaySheet';
 
 // Detailblatt der Seite „Heute“ (Prototyp annahme-heute, `sheetHtml`): modal, Überschrift „Bestellung
@@ -900,5 +901,149 @@ describe('TodaySheet: Gesamtpreis von Hand (ADR 0048 §7)', () => {
     expect(items[0]).toContain('Angelegt von Hand · Gesamtpreis von Hand');
     expect(items[1]).toContain('Geändert (Fassung 2) · Gesamtpreis von Hand entfallen');
     expect(historyRegion(dialog).textContent ?? '').not.toMatch(/€|\d+,\d{2}/);
+  });
+});
+
+describe('TodaySheet: Aufbau wie im Prototyp', () => {
+  function isBefore(first: Element, second: Element): boolean {
+    return (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }
+
+  it('zeigt den Verlauf oben: nach dem Stand, vor Positionen, Summe und Kunde', async () => {
+    renderSheet({ order: DELIVERED });
+    const dialog = await loaded(DELIVERED);
+    const verlauf = historyRegion(dialog);
+    const stand = dialog.querySelector('.st');
+    const positions = within(dialog).getByRole('list', { name: 'Positionen' });
+    const sum = dialog.querySelector('.sum');
+    const who = dialog.querySelector('.who');
+    if (stand === null || sum === null || who === null) throw new Error('sheet part missing');
+
+    expect(isBefore(stand, verlauf)).toBe(true);
+    expect(isBefore(verlauf, positions)).toBe(true);
+    expect(isBefore(positions, sum)).toBe(true);
+    expect(isBefore(sum, who)).toBe(true);
+  });
+
+  it('behält „In der Übersicht bearbeiten“ am Ende des Blatts', async () => {
+    renderSheet({ order: OPEN });
+    const dialog = await loaded(OPEN);
+    const edit = within(dialog).getByRole('button', { name: 'In der Übersicht bearbeiten' });
+
+    expect(isBefore(within(dialog).getByRole('list', { name: 'Positionen' }), edit)).toBe(true);
+  });
+
+  it('lässt den Fokus auf der Überschrift des Verlaufs, wenn das Detail erst danach eintrifft', async () => {
+    const detailAnswer = deferred<GetOrderDetailResult>();
+    const historyAnswer = deferred<GetOrderHistoryResult>();
+    renderSheet({
+      answers: {
+        detail: [detailAnswer.promise],
+        history: [{ status: 'network' }, historyAnswer.promise],
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Erneut versuchen' }));
+    const heading = screen.getByRole('heading', { name: 'Verlauf' });
+    expect(document.activeElement).toBe(heading);
+
+    await act(async () => {
+      detailAnswer.resolve({ status: 'ok', order: CANCELLED });
+      await detailAnswer.promise;
+    });
+
+    expect(document.activeElement).toBe(heading);
+  });
+});
+
+describe('TodaySheet: bei Ausfall kein folgenloses „Erneut versuchen“', () => {
+  const CASES = [
+    ['offline', /Sobald wieder Internet da ist/],
+    ['degraded', /Sobald der Server wieder antwortet/],
+  ] as const;
+
+  function view(connection: ConnectionStatus, api: TodaySheetApi) {
+    return (
+      <TodaySheet
+        api={api}
+        orderId={CANCELLED.id}
+        orderNumber={CANCELLED.order_number}
+        timezone={TIMEZONE}
+        connection={connection}
+        onClose={() => undefined}
+        onSessionExpired={() => undefined}
+        onEditInOverview={() => undefined}
+      />
+    );
+  }
+
+  it.each(CASES)(
+    'Detail gescheitert, %s: kein Knopf, der Text sagt, wann es geht',
+    async (connection, hint) => {
+      const { api } = makeApi({
+        detail: [{ status: 'network' }],
+        history: [{ status: 'network' }],
+      });
+      render(view(connection, api));
+
+      const dialog = await screen.findByRole('dialog');
+      await within(dialog).findByRole('heading', { name: 'Keine Verbindung.' });
+      expect(within(dialog).queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+      expect(dialog.textContent).toMatch(hint);
+    },
+  );
+
+  it.each(CASES)(
+    'nur Verlauf gescheitert, %s: kein Knopf, der Text sagt, wann es geht',
+    async (connection, hint) => {
+      const { api } = makeApi({ history: [{ status: 'network' }] });
+      render(view(connection, api));
+
+      const dialog = await loaded();
+      const region = historyRegion(dialog);
+      await within(region).findByText('Verlauf ließ sich nicht laden.');
+      expect(within(region).queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+      expect(region.textContent).toMatch(hint);
+      // Das geladene Detail bleibt stehen.
+      expect(within(dialog).getByRole('list', { name: 'Positionen' })).toBeDefined();
+    },
+  );
+
+  it('bietet „Erneut versuchen“ während der Prüfung und online weiter an', async () => {
+    const { api } = makeApi({ history: [{ status: 'network' }] });
+    const { rerender } = render(view('checking', api));
+    const dialog = await loaded();
+    const region = historyRegion(dialog);
+
+    expect(await within(region).findByRole('button', { name: 'Erneut versuchen' })).toBeDefined();
+    rerender(view('online', api));
+    expect(within(region).getByRole('button', { name: 'Erneut versuchen' })).toBeDefined();
+  });
+
+  it('bringt den Knopf nach der Rückkehr zurück, ohne von selbst zu laden', async () => {
+    const { api } = makeApi({ history: [{ status: 'network' }] });
+    const getHistory = vi.spyOn(api, 'getOrderHistory');
+    const { rerender } = render(view('offline', api));
+    const dialog = await loaded();
+    const region = historyRegion(dialog);
+    await within(region).findByText('Verlauf ließ sich nicht laden.');
+    const calls = getHistory.mock.calls.length;
+
+    rerender(view('online', api));
+
+    expect(within(region).getByRole('button', { name: 'Erneut versuchen' })).toBeDefined();
+    expect(getHistory).toHaveBeenCalledTimes(calls);
+  });
+
+  it('lässt den Fokus im Blatt, wenn der Knopf des Verlaufs mit dem Fokus verschwindet', async () => {
+    const { api } = makeApi({ history: [{ status: 'network' }] });
+    const { rerender } = render(view('online', api));
+    const dialog = await loaded();
+    const region = historyRegion(dialog);
+    const retry = await within(region).findByRole('button', { name: 'Erneut versuchen' });
+    retry.focus();
+
+    rerender(view('offline', api));
+
+    expect(document.activeElement).toBe(within(region).getByRole('heading', { name: 'Verlauf' }));
   });
 });
