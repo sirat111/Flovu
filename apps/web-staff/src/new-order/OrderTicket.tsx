@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type RefObject } from 'react';
+import { useId, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import type {
   Cents,
   OrderLinesError,
@@ -16,6 +16,7 @@ import {
   previewFailedText,
   shortfallText,
 } from './delivery-format';
+import { opensKeyboard } from './keyboard-open';
 import { UNAVAILABLE_TEXT } from './MenuPanel';
 import type { OrderDraft } from './order-draft';
 import type { OrderPreviewState } from './use-order-preview';
@@ -118,6 +119,14 @@ const NO_MANUAL_TOTAL: TicketManualTotal = {
   onRevert: undefined,
 };
 
+// Tippen bleibt Tippen (Prototyp): Ein Tipp auf „+“ oder „−“ nimmt dem Eingabefeld den Fokus nicht, die
+// Bildschirmtastatur bleibt offen. Tastatur und Vorleser lösen kein `mousedown` im Feld aus und bleiben
+// unberührt. Knöpfe, die ein Blatt öffnen oder weiterführen, nehmen den Fokus bewusst.
+function keepFieldFocus(event: MouseEvent<HTMLButtonElement>): void {
+  const active = document.activeElement;
+  if (active !== null && opensKeyboard(active)) event.preventDefault();
+}
+
 export function OrderTicket({
   draft,
   lines,
@@ -197,14 +206,24 @@ export function OrderTicket({
                     tabIndex={-1}
                     data-line-id={line.lineId}
                   >
-                    <button type="button" className="btn" onClick={() => onDecrease(line.lineId)}>
+                    <button
+                      type="button"
+                      className="btn"
+                      onMouseDown={keepFieldFocus}
+                      onClick={() => onDecrease(line.lineId)}
+                    >
                       {line.quantity === 1 ? <TrashIcon /> : <MinusIcon />}
                       <span className="visually-hidden">
                         {line.quantity === 1 ? 'Entfernen' : 'Eins weniger'}
                       </span>
                     </button>
                     <span className="qty__n">{line.quantity}</span>
-                    <button type="button" className="btn" onClick={() => onIncrease(line.lineId)}>
+                    <button
+                      type="button"
+                      className="btn"
+                      onMouseDown={keepFieldFocus}
+                      onClick={() => onIncrease(line.lineId)}
+                    >
                       <PlusIcon />
                       <span className="visually-hidden">Eins mehr</span>
                     </button>

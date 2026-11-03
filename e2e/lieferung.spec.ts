@@ -102,6 +102,7 @@ const FUNGHI = 'Pizza Funghi (erfunden)';
 const MINIMUM_SHEET_TITLE = 'Unter dem Mindestbestellwert — trotzdem anlegen?';
 const BOTH_SHEET_TITLE = 'Unter dem Mindestbestellwert, nicht alles ausgefüllt — trotzdem anlegen?';
 const ALTDORF = 'Altdorf (erfunden)';
+const OUTSIDE_AREA_HINT = 'Nicht im Liefergebiet?';
 
 // Nur in der Karte (Kategorien oder Treffer): nach dem Aufnehmen steht die Pizza auch im Zettel.
 function funghiLarge(page: Page): Locator {
@@ -353,6 +354,35 @@ test.describe('Annahme · Lieferung von Hand', () => {
     ).toHaveCount(1);
   });
 
+  test('Bestätigung einer Lieferung: Straße und Hausnummer, dann die Summe des Servers; die Ansage nennt nichts davon', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAltdorf(page, {
+      name: 'Lieferprobe Bestätigung (erfunden)',
+      phone: '+49 30 23125 805',
+    });
+    await topUpWithFunghi(page);
+    await toAddressStep(page);
+
+    const read = page.waitForResponse(
+      (res) =>
+        /\/api\/orders\/[0-9a-f-]{36}$/.test(new URL(res.url()).pathname) &&
+        res.request().method() === 'GET',
+    );
+    await createButton(page).click();
+    const total = numberAt(await (await read).json(), ['total_cents']);
+
+    const orderNumber = await orderNumberOnConfirmation(page);
+    const done = page.getByRole('region', { name: `Bestellung ${orderNumber} angelegt` });
+    await expect(done).toContainText(
+      new RegExp(`Linienweg \\(erfunden\\) 7a · Summe\\s*${euroPattern(total)}`),
+    );
+    await expect(done).not.toContainText('Lieferprobe Bestätigung');
+    await expect(done).not.toContainText('23125');
+    await expect(done.getByRole('status')).toHaveText('Summe steht da.');
+  });
+
   test('Netzabbruch nach dem Absenden einer Lieferung: „Erneut versuchen“ ergibt genau eine Bestellung', async ({
     page,
   }) => {
@@ -569,7 +599,7 @@ test.describe('Annahme · Lieferung von Hand · Darstellung', () => {
   });
 
   for (const width of [360, 320] as const) {
-    test(`${width} px: kein waagerechtes Scrollen im Schritt „Kunde und Adresse“; Ort, „Zu Abholung wechseln“ und „Artikel ergänzen“ groß genug`, async ({
+    test(`${width} px: kein waagerechtes Scrollen im Schritt „Kunde und Adresse“; Ort und „Artikel ergänzen“ groß genug, Hinweis zur Abholung ohne Knopf`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 740 });
@@ -589,10 +619,8 @@ test.describe('Annahme · Lieferung von Hand · Darstellung', () => {
         page.getByRole('tablist', { name: 'Schritte' }).getByRole('tab'),
         'Schritt-Reiter',
       );
-      await expectTallEnough(
-        page.getByRole('button', { name: 'Zu Abholung wechseln' }),
-        'Zu Abholung wechseln',
-      );
+      await expect(page.getByRole('button', { name: 'Zu Abholung wechseln' })).toHaveCount(0);
+      await expect(page.getByText(OUTSIDE_AREA_HINT)).toBeVisible();
       await expectTallEnough(
         page.getByRole('button', { name: 'Artikel ergänzen' }),
         'Artikel ergänzen',
@@ -953,7 +981,59 @@ test.describe('Annahme · Lieferung von Hand · Straßenvorschläge', () => {
 
     await expect(streetBox(page)).toHaveValue(street);
     await expect(streetBox(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('textbox', { name: /^Hausnummer/ })).toBeFocused();
+  });
+
+  test('Enter mit getipptem Text ohne markierten Vorschlag: der Text bleibt, Fokus auf der Hausnummer, nichts wird abgeschickt', async ({
+    page,
+  }) => {
+    const creates: string[] = [];
+    page.on('request', (request) => {
+      if (isCreateRequest(new URL(request.url()), request.method())) creates.push(request.url());
+    });
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).fill('Freiweg (erfunden)');
+    await streetBox(page).press('Enter');
+
+    await expect(streetBox(page)).toHaveValue('Freiweg (erfunden)');
+    const house = page.getByRole('textbox', { name: /^Hausnummer/ });
+    await expect(house).toBeFocused();
+    await expect(streetSuggestions(page)).toHaveCount(0);
+
+    // Ein gehaltenes oder zweites Enter trifft die Hausnummer und löst dort nichts aus.
+    await page.keyboard.press('Enter');
+    await expect(house).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(creates).toEqual([]);
+  });
+
+  test('Enter bei offener Liste ohne markierte Zeile: der getippte Anfang bleibt, Liste zu, Fokus auf der Hausnummer', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).fill('Lin');
+    await expect(streetSuggestions(page).getByRole('option').first()).toBeVisible();
+    await streetBox(page).press('Enter');
+
+    await expect(streetBox(page)).toHaveValue('Lin');
+    await expect(streetSuggestions(page)).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: /^Hausnummer/ })).toBeFocused();
+  });
+
+  test('Enter im leeren Feld Straße: nichts passiert, der Fokus bleibt', async ({ page }) => {
+    await signIn(page, seed);
+    await deliveryAtAddressStep(page);
+
+    await streetBox(page).focus();
+    await page.keyboard.press('Enter');
+
     await expect(streetBox(page)).toBeFocused();
+    await expect(streetBox(page)).toHaveValue('');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   // Die Liste ist kein eigener Tab-Halt (`tabindex="-1"`): ihre Zeilen erreicht man über die Combobox.

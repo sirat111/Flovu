@@ -1175,13 +1175,6 @@ html {
   }
 }
 
-/* „Zu Abholung wechseln“ unter dem Ort (Neue Bestellung, Lieferung): bricht bei schmaler Breite um,
-   statt seitlich zu schieben; Abstand zum Hinweis darüber. */
-.address__pickup {
-  white-space: normal;
-  margin-top: var(--space-2);
-}
-
 /* Straßenvorschläge (Baustein .sug): der Kasten selbst scrollt nicht; nur die Liste scrollt, der
    Pflichthinweis auf OpenStreetMap steht als feste Fußzeile darunter, mit Abstand zur letzten Zeile,
    und bleibt so immer sichtbar. Der Link mit Tippziel wie ein Knopf in einer Zeile. */
@@ -1398,7 +1391,7 @@ html {
      Anmeldeseite. Verschachtelt kostete ihr Innenabstand hier 96 px Höhe und 96 px Breite; in der
      schmaleren Spalte bräche die Artikelzeile unter 540 px Breite (Baustein `.items`, Container-Abfrage)
      in zwei Zeilen um. Die Karte ohne Fläche: die Artikelzeilen haben selbst die helle Fläche und hoben
-     sich auf ihr nicht ab. Der Kunden-Schritt behält die Fläche, damit „Zu Abholung wechseln“ und das
+     sich auf ihr nicht ab. Der Kunden-Schritt behält die Fläche, damit der Hinweis zur Abholung und das
      Ergebnis der Liefergebiet-Prüfung (`.zone`) sich weiter abheben. */
   .app-shell--fixed-height .new-order .entry .panel {
     padding: 0;

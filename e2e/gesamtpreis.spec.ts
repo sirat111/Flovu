@@ -410,6 +410,27 @@ test.describe('Annahme · Gesamtpreis von Hand', () => {
     await expect(confirmation(page)).not.toContainText('Vorschau war');
   });
 
+  test('Bestätigung mit gesetztem Betrag: Name, dann der zahlbare Betrag; der Absatz zum Gesamtpreis von Hand bleibt', async ({
+    page,
+  }) => {
+    const name = 'Preisprobe Bestätigung (erfunden)';
+    await signIn(page, seed);
+    const computed = await pickupWithFunghi(page);
+    expect(computed).not.toBe(1250);
+    await setManualTotal(page, '12,50', 1250);
+    await fillPickupCustomer(page, name, '+49 30 23125 722');
+
+    await createButton(page).click();
+
+    await expect(confirmation(page)).toContainText(
+      new RegExp(`Preisprobe Bestätigung \\(erfunden\\) · Summe\\s*${euroPattern(1250)}`),
+    );
+    await expect(confirmation(page)).toContainText(confirmationHint(computed));
+    await expect(confirmation(page)).not.toContainText('Vorschau war');
+    await expect(confirmation(page).getByRole('status')).not.toContainText(name);
+    await expect(confirmation(page).getByRole('status')).not.toContainText(ANY_AMOUNT);
+  });
+
   test('Lieferung (Altdorf): das Blatt nennt die berechnete Summe mit Liefergebühr; angelegt mit dem gesetzten Betrag', async ({
     page,
   }) => {

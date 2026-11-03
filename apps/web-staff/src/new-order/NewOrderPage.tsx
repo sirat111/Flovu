@@ -72,8 +72,15 @@ import {
 } from './DeliveryFields';
 import { OrderConfirmation } from './OrderConfirmation';
 import { describedBy } from './described-by';
-import { PLACE_REJECTION_TEXT, placeSentence, shortfallText } from './delivery-format';
+import {
+  PLACE_REJECTION_TEXT,
+  TO_PICKUP_TEXT,
+  placeSaid,
+  placeSentence,
+  shortfallText,
+} from './delivery-format';
 import { articleCount, draftLabel } from './draft-label';
+import { opensKeyboard } from './keyboard-open';
 import { changedLineId, revealInOwnArea } from './reveal-line';
 import {
   addItem,
@@ -186,12 +193,26 @@ function deliveryBlockOf(preview: OrderPreviewResponse): BlockReason | null {
   if (verdict.ok || quote.order_type !== 'delivery') return null;
   switch (verdict.error) {
     case 'outside_delivery_area':
-      return blockOf(placeSentence('outside_delivery_area'));
+      return {
+        shown: placeSentence('outside_delivery_area'),
+        said: placeSaid('outside_delivery_area'),
+      };
     case 'delivery_unavailable':
-      return blockOf(placeSentence('delivery_unavailable'));
+      return {
+        shown: placeSentence('delivery_unavailable'),
+        said: placeSaid('delivery_unavailable'),
+      };
     default:
       return null;
   }
+}
+
+// Stelle der Position, die das Urteil der Vorschau als „aus“ nennt. Wie im Prototyp sperrt das vorab; was
+// sonst an einer Position hängt (nicht auf der Karte, kein Preis), entscheidet erst der Server beim Anlegen.
+function unavailableIndexOf(preview: OrderPreviewResponse): number | null {
+  const { quote, verdict } = preview;
+  if (verdict.ok || verdict.error !== 'item_unavailable' || quote.goods.ok) return null;
+  return quote.goods.item_index;
 }
 
 // Fehlbetrag und Mindestwert einer Lieferung unter dem Mindestbestellwert, nur aus der Vorschau des
@@ -315,9 +336,9 @@ function rejectionReason(rejection: DraftRejection): string {
     case 'below_minimum_order':
       return 'unter dem Mindestbestellwert. Artikel ergänzen oder als Ausnahme anlegen.';
     case 'outside_delivery_area':
-      return `${PLACE_REJECTION_TEXT.outside_delivery_area.inSentence}. Als Abholung aufnehmen.`;
+      return `${PLACE_REJECTION_TEXT.outside_delivery_area.inSentence}. ${TO_PICKUP_TEXT}`;
     case 'delivery_unavailable':
-      return `${PLACE_REJECTION_TEXT.delivery_unavailable.inSentence}. Als Abholung aufnehmen.`;
+      return `${PLACE_REJECTION_TEXT.delivery_unavailable.inSentence}. ${TO_PICKUP_TEXT}`;
     case 'manual_total_exceeds_limit':
       return 'der Gesamtpreis ist zu hoch. Betrag prüfen, dann erneut anlegen.';
     case 'forbidden_origin':
@@ -623,13 +644,6 @@ type FocusTarget =
   | 'step';
 
 const STEPS: readonly DraftStep[] = ['items', 'customer'];
-
-// Fokus, wenn die Rückfrage vor dem Anlegen ohne Wirkung schließt (Escape, Schleier, Zurück-Geste): mit
-// unterschrittenem Mindestwert auf „Bestellung anlegen“, sonst ins erste fehlende Feld.
-function createSheetDismissFocus(sheet: CreateSheet): FocusTarget {
-  const first = sheet.missing[0];
-  return sheet.belowMinimum || first === undefined ? 'create' : { field: first.field };
-}
 
 // Leerer Zettel im Schritt „Artikel“ (Prototyp).
 const EMPTY_ITEMS_TEXT = 'Noch leer. Artikel per Nummer oder Name suchen und die Größe antippen.';
@@ -1468,6 +1482,21 @@ function DraftPage({
     },
   });
 
+  // Nach „Zurück zum Ausfüllen“ nennt das erste leere Feld den Grund, bis es ausgefüllt ist (Prototyp
+  // `backToFill`); der Fokus steht dort.
+  const [fillField, setFillField] = useState<MissingField['field'] | null>(null);
+  const backToFill = (first: MissingField) => {
+    setFillField(first.field);
+    pendingFocusRef.current = { field: first.field };
+  };
+  // Ohne Wirkung schließen (Escape, Schleier, Zurück-Geste): mit unterschrittenem Mindestwert zurück auf
+  // „Bestellung anlegen“, sonst wie „Zurück zum Ausfüllen“.
+  const dismissCreateSheet = (shown: CreateSheet) => {
+    const first = shown.missing[0];
+    if (shown.belowMinimum || first === undefined) pendingFocusRef.current = 'create';
+    else backToFill(first);
+  };
+
   // Zurück-Geste des Geräts (Prototyp): schließt zuerst das offene Blatt, ohne Wirkung — die Rückfrage
   // vor dem Anlegen legt nie an (ADR 0043), die vor dem Verwerfen verwirft nie. Der Fokus geht wie bei
   // Escape bzw. „Weiter aufnehmen“: ins erste fehlende Feld, sonst auf den Knopf, der das Blatt öffnete.
@@ -1485,10 +1514,11 @@ function DraftPage({
       pendingFocusRef.current = draft.submission.kind === 'editing' ? 'discard' : 'retry';
       return;
     }
-    pendingFocusRef.current =
-      typeof sheet === 'object' && sheet !== null && 'kind' in sheet
-        ? createSheetDismissFocus(sheet)
-        : 'create';
+    if (typeof sheet === 'object' && sheet !== null && 'kind' in sheet) {
+      dismissCreateSheet(sheet);
+      return;
+    }
+    pendingFocusRef.current = 'create';
   };
   useSheetHistory(sheet !== null, closeSheetByBack);
 
@@ -1503,7 +1533,10 @@ function DraftPage({
       return;
     }
     // Entfernt: Fokus auf die Nachbarzeile (folgende, sonst vorige), bei leerem Zettel auf die Überschrift.
+    // Hält ein Eingabefeld den Fokus, bleibt er dort: die Tastatur bleibt offen.
     say(`${label} entfernt`);
+    const active = document.activeElement;
+    if (active !== null && opensKeyboard(active)) return;
     const neighbour = next.lines[index] ?? next.lines[index - 1];
     pendingFocusRef.current = neighbour === undefined ? 'ticket' : { line: neighbour.lineId };
   };
@@ -1549,6 +1582,13 @@ function DraftPage({
     goToStep(next, { tab: next });
   };
   const addressMissing = delivery ? missingAddressFields(draft.address) : [];
+  const unavailableLine =
+    preview.state.kind === 'ready' ? unavailableIndexOf(preview.state.preview) : null;
+  const unavailableEntry = unavailableLine === null ? undefined : draft.lines[unavailableLine];
+  const unavailableName =
+    unavailableEntry === undefined
+      ? 'Ein Artikel'
+      : (entries.get(unavailableEntry.variantId)?.item.name ?? 'Ein Artikel');
   const block: BlockReason | null =
     connectionReason !== null
       ? blockOf(connectionReason)
@@ -1556,9 +1596,11 @@ function DraftPage({
         ? blockOf(NO_ITEMS_TEXT)
         : addressMissing.length > 0
           ? blockOf(addressMissingText(addressMissing))
-          : preview.state.kind === 'ready'
-            ? deliveryBlockOf(preview.state.preview)
-            : null;
+          : unavailableLine !== null
+            ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
+            : preview.state.kind === 'ready'
+              ? deliveryBlockOf(preview.state.preview)
+              : null;
   const blockReason = block?.shown ?? null;
   // Unter dem Mindestbestellwert, laut Vorschau oder letzter sicherer Ablehnung: Anlegen nur als
   // Ausnahme. Der Hinweis am Knopf nennt den Mindestwert nur aus der Vorschau.
@@ -1586,6 +1628,8 @@ function DraftPage({
       ? [PHONE_MISSING]
       : []),
   ];
+
+  const emptyHint = missing.find(({ field }) => field === fillField) ?? null;
 
   // Scheitert das Laden der Orte, während Schritt 2 einer Lieferung offen ist: einmal ansagen.
   const placesKind = places.state.kind;
@@ -1662,21 +1706,6 @@ function DraftPage({
     if (apply({ ok: true, draft: pick.draft }) === null) return null;
     if (pick.place === 'set' || pick.place === 'changed') placeChanged();
     return pick.place;
-  };
-
-  // Ausweg unter dem Ort (nicht im Liefergebiet): dieselbe Eingabe als Abholung, Fokus auf den
-  // Schritt. Die Adresse bleibt im Entwurf (ein Fehltipp kostet nichts); bei Abholung geht sie nie
-  // hinaus.
-  const toPickup = () => {
-    if (locked) {
-      say(LIMIT_TEXT.locked);
-      return;
-    }
-    if (!onDraftChange(draft, setOrderType(draft, 'pickup'))) return;
-    placeCheckRef.current = false;
-    setAddressTried(false);
-    say(`Bestellart ${ORDER_TYPE_LABEL.pickup}`);
-    pendingFocusRef.current = 'step';
   };
 
   // „Artikel ergänzen“ (unter dem Mindestwert): zurück zu den Artikeln, Fokus ins Suchfeld.
@@ -1758,6 +1787,9 @@ function DraftPage({
         pendingFocusRef.current = { address: firstMissing };
       } else if (delivery && previewRejectsPlace(preview.state)) {
         pendingFocusRef.current = { address: 'place' };
+      } else if (unavailableEntry !== undefined) {
+        // Wie bei einer Ablehnung der Position: zu den Artikeln, Fokus auf die Position.
+        goToStep('items', { line: unavailableEntry.lineId });
       }
       return;
     }
@@ -1920,6 +1952,7 @@ function DraftPage({
         value={draft.customer.phone}
         locked={locked}
         error={fieldErrorsOf(rejection).phone}
+        emptyHint={emptyHint?.field === 'phone' ? emptyHint.text : null}
         inputRef={phoneRef}
         onChange={(value) => changeCustomer('phone', value)}
       />
@@ -2156,7 +2189,6 @@ function DraftPage({
                           onFieldChange={changeAddress}
                           onPlaceChange={choosePlace}
                           onRetryPlaces={retryPlaces}
-                          onToPickup={toPickup}
                           onMoreItems={moreItems}
                           offline={offline}
                         />
@@ -2167,6 +2199,7 @@ function DraftPage({
                 nameOptional={!nameExpected}
                 locked={locked}
                 errors={fieldErrorsOf(rejection)}
+                nameEmptyHint={emptyHint?.field === 'name' ? emptyHint.text : null}
                 headingRef={stepHeadingRef}
                 nameRef={nameRef}
                 noteRef={noteRef}
@@ -2217,11 +2250,11 @@ function DraftPage({
             setSheet(null);
             const first = sheet.missing[0];
             if (first === undefined) moreItems();
-            else pendingFocusRef.current = { field: first.field };
+            else backToFill(first);
           }}
           onDismiss={() => {
             setSheet(null);
-            pendingFocusRef.current = createSheetDismissFocus(sheet);
+            dismissCreateSheet(sheet);
           }}
         />
       ) : sheetLine !== undefined && sheetEntry !== undefined ? (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { Cents } from '@fluvo/schemas';
+import type { Cents, OrderDetail } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import { NoteIcon, PlusIcon } from '../icons';
 import { formatCents } from '../orders/format';
@@ -7,7 +7,8 @@ import type { CreatedOrder } from './order-draft';
 
 // Bestätigung nach dem Anlegen (Prototyp annahme-bestellung, Baustein `.done`). Die Antwort auf das
 // Anlegen trägt keine Summe; deshalb liest die Bestätigung die Bestellung (`GET /api/orders/:id`) und
-// nennt deren Summe — nie die der Vorschau (Regel 5). Weicht sie von der Vorschau beim Absenden ab, steht
+// nennt deren Summe — nie die der Vorschau (Regel 5). Davor steht, was die Annahme dem Anrufer zur
+// Kontrolle wiederholt (Prototyp `doneView`), ebenso nur aus der gelesenen Bestellung. Weicht sie von der Vorschau beim Absenden ab, steht
 // das sichtbar da, damit niemand dem Anrufer den alten Betrag bestätigt. Führt der Server einen von Hand
 // gesetzten Gesamtpreis, steht die berechnete Summe aus seiner Antwort daneben (ADR 0048 §7). Solange gelesen wird oder wenn
 // das Lesen scheitert, steht kein Betrag da; bei einem Fehler gibt es „Erneut laden“. Findet der Server
@@ -28,9 +29,34 @@ export const CREATED_DURING_OUTAGE_TEXT =
 
 type TotalState =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly totalCents: Cents; readonly computedCents: Cents | null }
+  | {
+      readonly kind: 'ready';
+      readonly readBack: string;
+      readonly totalCents: Cents;
+      readonly computedCents: Cents | null;
+    }
   | { readonly kind: 'failed' }
   | { readonly kind: 'missing' };
+
+// Was vor der Summe steht, je Bestellart wie im Prototyp. Personendaten: nur sichtbar, nie in der
+// Status-Region.
+function readBackOf(order: OrderDetail): string {
+  const name = order.customer?.contact_name ?? null;
+  switch (order.order_type) {
+    case 'delivery': {
+      const address = order.customer?.address ?? null;
+      return address === null ? 'ohne Adresse' : `${address.street} ${address.house_number}`;
+    }
+    case 'pickup':
+      return name ?? 'ohne Name';
+    case 'takeaway':
+      return `Aufruf über Nummer ${order.order_number}${name === null ? '' : ` (${name})`}`;
+    default: {
+      const unknown: never = order.order_type;
+      return unknown;
+    }
+  }
+}
 
 function announcementOf(total: TotalState, deviates: boolean): string {
   switch (total.kind) {
@@ -97,6 +123,7 @@ export function OrderConfirmation({
         if (result.status === 'ok') {
           next = {
             kind: 'ready',
+            readBack: readBackOf(result.order),
             totalCents: result.order.total_cents,
             computedCents: result.order.manual_total?.computed_total_cents ?? null,
           };
@@ -148,7 +175,7 @@ export function OrderConfirmation({
       {total.kind === 'ready' ? (
         <>
           <p>
-            Summe <b>{formatCents(total.totalCents)}</b>
+            {total.readBack} · Summe <b>{formatCents(total.totalCents)}</b>
           </p>
           {total.computedCents !== null ? (
             <p>Gesamtpreis von Hand · berechnet {formatCents(total.computedCents)}</p>
@@ -192,7 +219,7 @@ export function OrderConfirmation({
           </div>
         </div>
       ) : null}
-      <p role="status" className="visually-hidden">
+      <p role="status" aria-atomic="true" className="visually-hidden">
         {announcementOf(total, deviates)}
       </p>
       <div className="done__acts">

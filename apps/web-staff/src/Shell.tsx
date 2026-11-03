@@ -40,6 +40,7 @@ import {
   type DraftsState,
   type OrderDraft,
 } from './new-order/order-draft';
+import { ORDER_TYPE_LATER_SAID } from './new-order/delivery-format';
 import { useKeyboardOpen } from './new-order/keyboard-open';
 import { CREATED_DURING_OUTAGE_TEXT } from './new-order/OrderConfirmation';
 import { hasVisibleOutageHint, NO_OUTAGE_MARKS, type OutageMarks } from './new-order/outage-marks';
@@ -93,7 +94,7 @@ function backSaid(marked: boolean, view: ShellView): string {
 const NEW_DRAFT_TYPE: OrderType = 'delivery';
 
 function newDraftText(orderType: OrderType): string {
-  return `Neue Bestellung, ${ORDER_TYPE_LABEL[orderType]}. Bestellart oben umstellbar, sobald die Tastatur zu ist.`;
+  return `Neue Bestellung, ${ORDER_TYPE_LABEL[orderType]}. ${ORDER_TYPE_LATER_SAID}`;
 }
 
 function dayDiscardText(n: number): string {

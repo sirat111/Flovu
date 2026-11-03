@@ -738,6 +738,21 @@ describe('NewOrderPage ohne Verbindung: Suche, Straßenvorschläge, Orte', () =>
     expect(screen.queryByText(/Keine Straße gefunden/)).toBeNull();
   });
 
+  it('Straße: Enter springt auch ohne Verbindung zur Hausnummer, der getippte Text bleibt', async () => {
+    const fake = fakeApi();
+    await renderPage(fake, deliveryDraft(), 'offline');
+
+    const streetBox = screen.getByRole('combobox', { name: 'Straße' });
+    if (!(streetBox instanceof HTMLInputElement)) throw new Error('Straße ist kein Eingabefeld');
+    fireEvent.change(streetBox, { target: { value: 'Lindenweg (erfunden)' } });
+    streetBox.focus();
+    fireEvent.keyDown(streetBox, { key: 'Enter' });
+    await advance();
+
+    expect(streetBox.value).toBe('Lindenweg (erfunden)');
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /^Hausnummer/ }));
+  });
+
   it('Ortsliste: nicht geladen, weil offline — sagt „ohne Verbindung nicht verfügbar“', async () => {
     const fake = fakeApi({ places: { status: 'network' } });
     await renderPage(fake, deliveryDraft(), 'offline');
