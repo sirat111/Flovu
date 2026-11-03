@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 // und vermerkt das (`minimum_order_waived`). Liefer- und Positionsablehnung sowie die Obergrenzen
 // gehen weiter vor. Ohne Ausnahme bleibt alles wie bisher; die Vorschau ruft ohne Optionen auf.
 
+const ITEM = '00000000-0000-4000-8000-0000000000b1';
 const TERMS = {
   zone_id: '00000000-0000-4000-8000-0000000000a1',
   zone_name: 'Testviertel-Mitte (erfunden)',
@@ -21,6 +22,7 @@ const LINE_795: FrozenOrderLine = {
   quantity: 1,
   unit_price_cents: 795,
   tax_rate: 'standard',
+  piece_total_cents: 795,
   line_total_cents: 795,
   tax_cents: 127,
   options_snapshot: [],
@@ -29,6 +31,7 @@ const LINE_795: FrozenOrderLine = {
 const LINE_1500: FrozenOrderLine = {
   ...LINE_795,
   unit_price_cents: 1500,
+  piece_total_cents: 1500,
   line_total_cents: 1500,
   tax_cents: 239,
 };
@@ -36,7 +39,13 @@ const LINE_1500: FrozenOrderLine = {
 const BELOW: OrderQuote = {
   order_type: 'delivery',
   delivery: { ok: true, terms: TERMS },
-  goods: { ok: true, lines: [LINE_795], subtotal_cents: 795, tax_cents: 127 },
+  goods: {
+    ok: true,
+    lines: [LINE_795],
+    item_totals: [{ item_id: ITEM, total_cents: 795 }],
+    subtotal_cents: 795,
+    tax_cents: 127,
+  },
   charge: {
     kind: 'delivery',
     computed_total_cents: 1045,
@@ -48,7 +57,13 @@ const BELOW: OrderQuote = {
 const REACHED: OrderQuote = {
   order_type: 'delivery',
   delivery: { ok: true, terms: TERMS },
-  goods: { ok: true, lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239 },
+  goods: {
+    ok: true,
+    lines: [LINE_1500],
+    item_totals: [{ item_id: ITEM, total_cents: 1500 }],
+    subtotal_cents: 1500,
+    tax_cents: 239,
+  },
   charge: {
     kind: 'delivery',
     computed_total_cents: 1750,
@@ -99,7 +114,13 @@ describe('createOrderVerdict — waiving the minimum order value', () => {
       {
         order_type: 'delivery',
         delivery: { ok: true, terms: TERMS },
-        goods: { ok: true, lines: [LINE_795], subtotal_cents: 795, tax_cents: 127 },
+        goods: {
+          ok: true,
+          lines: [LINE_795],
+          item_totals: [{ item_id: ITEM, total_cents: 795 }],
+          subtotal_cents: 795,
+          tax_cents: 127,
+        },
         charge: {
           kind: 'delivery',
           computed_total_cents: 1045,

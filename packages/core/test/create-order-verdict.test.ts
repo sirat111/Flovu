@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 // das ist keine Ablehnung, sondern `incomplete`; nur eine abgelehnte Position haengt nicht am Ort
 // (ADR 0040, Nachtrag 2026-11-03).
 
+const ITEM = '00000000-0000-4000-8000-0000000000b1';
 const TERMS = {
   zone_id: '00000000-0000-4000-8000-0000000000a1',
   zone_name: 'Testviertel-Mitte (erfunden)',
@@ -24,6 +25,7 @@ const LINE_1500: FrozenOrderLine = {
   quantity: 1,
   unit_price_cents: 1500,
   tax_rate: 'standard',
+  piece_total_cents: 1500,
   line_total_cents: 1500,
   tax_cents: 239,
   options_snapshot: [],
@@ -33,6 +35,7 @@ const LINE_1500: FrozenOrderLine = {
 const LINE_1300: FrozenOrderLine = {
   ...LINE_1500,
   unit_price_cents: 1300,
+  piece_total_cents: 1300,
   line_total_cents: 1300,
   tax_cents: 208,
 };
@@ -40,7 +43,13 @@ const LINE_1300: FrozenOrderLine = {
 const DELIVERY_OK: OrderQuote = {
   order_type: 'delivery',
   delivery: { ok: true, terms: TERMS },
-  goods: { ok: true, lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239 },
+  goods: {
+    ok: true,
+    lines: [LINE_1500],
+    item_totals: [{ item_id: ITEM, total_cents: 1500 }],
+    subtotal_cents: 1500,
+    tax_cents: 239,
+  },
   charge: {
     kind: 'delivery',
     computed_total_cents: 1750,
@@ -51,11 +60,23 @@ const DELIVERY_OK: OrderQuote = {
 
 const PICKUP_OK: OrderQuote = {
   order_type: 'pickup',
-  goods: { ok: true, lines: [LINE_1300], subtotal_cents: 1300, tax_cents: 208 },
+  goods: {
+    ok: true,
+    lines: [LINE_1300],
+    item_totals: [{ item_id: ITEM, total_cents: 1300 }],
+    subtotal_cents: 1300,
+    tax_cents: 208,
+  },
   charge: { kind: 'collect', computed_total_cents: 1300, exceeds_limits: false },
 };
 
-const PRICED_1300 = { ok: true, lines: [LINE_1300], subtotal_cents: 1300, tax_cents: 208 } as const;
+const PRICED_1300 = {
+  ok: true,
+  lines: [LINE_1300],
+  item_totals: [{ item_id: ITEM, total_cents: 1300 }],
+  subtotal_cents: 1300,
+  tax_cents: 208,
+} as const;
 
 describe('createOrderVerdict — first rejection in a fixed order', () => {
   it('accepts a delivery and hands over the frozen order and the zone terms', () => {
@@ -189,7 +210,13 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
     const verdict = createOrderVerdict({
       order_type: 'delivery',
       delivery: { ok: true, terms: TERMS },
-      goods: { ok: true, lines: [LINE_1500], subtotal_cents: 1500, tax_cents: 239 },
+      goods: {
+        ok: true,
+        lines: [LINE_1500],
+        item_totals: [{ item_id: ITEM, total_cents: 1500 }],
+        subtotal_cents: 1500,
+        tax_cents: 239,
+      },
       charge: {
         kind: 'delivery',
         computed_total_cents: 1750,

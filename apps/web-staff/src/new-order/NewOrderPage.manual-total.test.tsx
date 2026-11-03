@@ -26,6 +26,7 @@ import {
   type DraftEdit,
   type OrderDraft,
 } from './order-draft';
+import { itemTotalsFor } from './preview-fixtures.test-support';
 
 // Gesamtpreis von Hand auf „Neue Bestellung“ (ADR 0046, ADR 0048 §8; Prototyp annahme-bestellung,
 // Summenzeile `sum__tap` und Blatt „Gesamtpreis ändern“): Steht eine angenommene Summe des Servers da und
@@ -124,6 +125,7 @@ function lines(draft: OrderQuoteDraft) {
     quantity: item.quantity,
     unit_price_cents: 100,
     tax_rate: 'reduced',
+    piece_total_cents: 100,
     line_total_cents: 100 * item.quantity,
     tax_cents: 0,
     options_snapshot: [],
@@ -164,6 +166,7 @@ function previewFor(
         goods: {
           ok: true,
           lines: lines(draft),
+          item_totals: itemTotalsFor(draft.items, (item) => 100 * item.quantity),
           subtotal_cents: DELIVERY_SUBTOTAL,
           tax_cents: 0,
         },
@@ -199,7 +202,13 @@ function previewFor(
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
       order_type: orderType,
-      goods: { ok: true, lines: lines(draft), subtotal_cents: computed, tax_cents: 0 },
+      goods: {
+        ok: true,
+        lines: lines(draft),
+        item_totals: itemTotalsFor(draft.items, (item) => 100 * item.quantity),
+        subtotal_cents: computed,
+        tax_cents: 0,
+      },
       charge: { kind: 'collect', computed_total_cents: computed, exceeds_limits: false },
     },
     verdict: exceeds ? { ok: false, error: 'manual_total_exceeds_limit' } : { ok: true },
@@ -1275,10 +1284,12 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
             quantity: item.quantity,
             unit_price_cents: 1357,
             tax_rate: 'reduced',
+            piece_total_cents: 1357,
             line_total_cents: 1357,
             tax_cents: 0,
             options_snapshot: [],
           })),
+          item_totals: itemTotalsFor(draft.items, () => 1357),
           subtotal_cents: 1357,
           tax_cents: 0,
         },
@@ -1315,7 +1326,13 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
       quote: {
         order_type: 'delivery',
         delivery: { ok: false, error: 'outside_delivery_area' },
-        goods: { ok: true, lines: lines(draft), subtotal_cents: 1357, tax_cents: 0 },
+        goods: {
+          ok: true,
+          lines: lines(draft),
+          item_totals: itemTotalsFor(draft.items, (item) => 100 * item.quantity),
+          subtotal_cents: 1357,
+          tax_cents: 0,
+        },
         charge: null,
       },
       verdict: { ok: false, error: 'outside_delivery_area' },

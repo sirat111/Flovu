@@ -33,12 +33,19 @@ const LINE: FrozenOrderLine = {
   quantity: 1,
   unit_price_cents: 1500,
   tax_rate: 'standard',
+  piece_total_cents: 1500,
   line_total_cents: 1500,
   tax_cents: 239,
   options_snapshot: [],
 };
 
-const PRICED: PricedGoods = { ok: true, lines: [LINE], subtotal_cents: 1500, tax_cents: 239 };
+const PRICED: PricedGoods = {
+  ok: true,
+  lines: [LINE],
+  item_totals: [{ item_id: '00000000-0000-4000-8000-0000000000b1', total_cents: 1500 }],
+  subtotal_cents: 1500,
+  tax_cents: 239,
+};
 const REJECTED: RejectedGoods = { ok: false, error: 'item_unavailable', item_index: 0 };
 const COLLECT_CHARGE: CollectCharge = {
   kind: 'collect',

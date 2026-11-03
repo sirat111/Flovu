@@ -123,6 +123,9 @@ export const QuoteLineSchema = z
     quantity: ITEM.quantity,
     unit_price_cents: ITEM.unit_price_cents,
     tax_rate: ITEM.tax_rate,
+    // Preis eines Stuecks mit Extras, ohne Menge. Nur Anzeige, nie Teil der gespeicherten Position: Der
+    // Einzelpreis oben enthaelt die Extras nicht (ADR 0040, Nachtrag 2026-11-03).
+    piece_total_cents: NonNegativeCentsSchema,
     line_total_cents: ITEM.line_total_cents,
     tax_cents: NonNegativeCentsSchema,
     options_snapshot: ITEM.options_snapshot.readonly(),
@@ -130,10 +133,18 @@ export const QuoteLineSchema = z
   .strict();
 export type QuoteLine = z.infer<typeof QuoteLineSchema>;
 
+// Summe der Zeilenbetraege eines Gerichts. Nur Anzeige (ADR 0040, Nachtrag 2026-11-03).
+export const ItemTotalSchema = z
+  .object({ item_id: z.uuid(), total_cents: NonNegativeCentsSchema })
+  .strict();
+export type ItemTotal = z.infer<typeof ItemTotalSchema>;
+
 export const PricedGoodsSchema = z
   .object({
     ok: z.literal(true),
     lines: z.array(QuoteLineSchema).readonly(),
+    // Je Gericht einmal, in der Reihenfolge des ersten Auftretens.
+    item_totals: z.array(ItemTotalSchema).readonly(),
     // Warenwert ohne Gebuehr.
     subtotal_cents: NonNegativeCentsSchema,
     tax_cents: NonNegativeCentsSchema,

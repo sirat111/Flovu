@@ -168,13 +168,16 @@ const LINE = {
   quantity: 1,
   unit_price_cents: 1300,
   tax_rate: 'standard',
+  piece_total_cents: 1300,
   line_total_cents: 1300,
   tax_cents: 208,
   options_snapshot: [{ name: 'Basilikum (erfunden)', surcharge_cents: 0 }],
 };
+const PRICED_ITEM = '44444444-4444-4444-8444-444444444444';
 const PRICED = {
   ok: true,
   lines: [LINE],
+  item_totals: [{ item_id: PRICED_ITEM, total_cents: 1300 }],
   subtotal_cents: 1300,
   tax_cents: 208,
 };
@@ -338,6 +341,93 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
         order_type: 'pickup',
         goods: PRICED,
         charge: { ...COLLECT, total_cents: 12.5 },
+      },
+    ],
+    [
+      'a line without the price of one piece',
+      {
+        order_type: 'pickup',
+        goods: {
+          ...PRICED,
+          lines: [
+            {
+              item_name: LINE.item_name,
+              item_number: LINE.item_number,
+              variant_name: LINE.variant_name,
+              quantity: LINE.quantity,
+              unit_price_cents: LINE.unit_price_cents,
+              tax_rate: LINE.tax_rate,
+              line_total_cents: LINE.line_total_cents,
+              tax_cents: LINE.tax_cents,
+              options_snapshot: LINE.options_snapshot,
+            },
+          ],
+        },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'a negative price of one piece',
+      {
+        order_type: 'pickup',
+        goods: { ...PRICED, lines: [{ ...LINE, piece_total_cents: -1 }] },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'a fractional price of one piece',
+      {
+        order_type: 'pickup',
+        goods: { ...PRICED, lines: [{ ...LINE, piece_total_cents: 12.5 }] },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'priced goods without totals per item',
+      {
+        order_type: 'pickup',
+        goods: {
+          ok: true,
+          lines: [LINE],
+          subtotal_cents: PRICED.subtotal_cents,
+          tax_cents: PRICED.tax_cents,
+        },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'a total per item without an item id',
+      {
+        order_type: 'pickup',
+        goods: { ...PRICED, item_totals: [{ total_cents: 1300 }] },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'a total per item for something that is no item id',
+      {
+        order_type: 'pickup',
+        goods: { ...PRICED, item_totals: [{ item_id: 'gericht', total_cents: 1300 }] },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'a negative total per item',
+      {
+        order_type: 'pickup',
+        goods: { ...PRICED, item_totals: [{ item_id: PRICED_ITEM, total_cents: -1 }] },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'an unknown field in a total per item',
+      {
+        order_type: 'pickup',
+        goods: {
+          ...PRICED,
+          item_totals: [{ item_id: PRICED_ITEM, total_cents: 1300, name: 'Pizza (erfunden)' }],
+        },
+        charge: COLLECT,
       },
     ],
     [

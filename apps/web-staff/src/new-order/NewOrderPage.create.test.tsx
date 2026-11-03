@@ -27,6 +27,7 @@ import {
   submitDraft,
   type OrderDraft,
 } from './order-draft';
+import { itemTotalsFor } from './preview-fixtures.test-support';
 
 // Seite „Neue Bestellung“: Abholung und Mitnehmen anlegen. Zum Entwurf gehören Name, Rufnummer
 // (freiwillig) und Notiz, begrenzt wie im Schema. „Bestellung anlegen“ schickt den Entwurf an
@@ -121,10 +122,12 @@ function acceptedPreview(
           quantity: item.quantity,
           unit_price_cents: 100,
           tax_rate: 'reduced',
+          piece_total_cents: 100,
           line_total_cents: 100 * item.quantity,
           tax_cents: 0,
           options_snapshot: [],
         })),
+        item_totals: itemTotalsFor(draft.items, (item) => 100 * item.quantity),
         subtotal_cents: total,
         tax_cents: 0,
       },

@@ -476,6 +476,8 @@ export {
   isAwaitingPlace,
   QuoteDeliverySchema,
   type QuoteDelivery,
+  ItemTotalSchema,
+  type ItemTotal,
   QuoteLineSchema,
   type QuoteLine,
   PricedGoodsSchema,

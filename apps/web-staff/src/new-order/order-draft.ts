@@ -191,7 +191,10 @@ export function isLocked(draft: OrderDraft): boolean {
   return draft.submission.kind !== 'editing';
 }
 
-const LOCKED: DraftEdit = { ok: false, reason: 'locked' };
+const LOCKED: { readonly ok: false; readonly reason: DraftEditFailure } = {
+  ok: false,
+  reason: 'locked',
+};
 
 // Geänderte Zeilen; eine Ablehnung, die diese Position betraf, ist damit erledigt (`index`: ihre Stelle,
 // `removed`: die Zeile ist weg und die folgenden rücken auf).
@@ -299,84 +302,54 @@ export function removeLine(draft: OrderDraft, lineId: string): DraftEdit {
   );
 }
 
-// Eine Zeile ersetzen (Extras, Notiz); eine Ablehnung dieser Position ist damit erledigt.
-function editLine(
-  draft: OrderDraft,
-  lineId: string,
-  change: (line: DraftLine) => DraftLine | DraftEditFailure,
-): DraftEdit {
-  if (isLocked(draft)) return LOCKED;
-  const index = draft.lines.findIndex((line) => line.lineId === lineId);
-  const line = draft.lines[index];
-  if (line === undefined) return { ok: false, reason: 'unknown_line' };
-  const next = change(line);
-  if (typeof next === 'string') return { ok: false, reason: next };
-  if (next === line) return { ok: true, draft };
-  return withLines(
-    draft,
-    draft.lines.map((candidate) => (candidate === line ? next : candidate)),
-    index,
-    false,
-  );
-}
-
 // Ein Extra aufnehmen; ein schon gewähltes bleibt einmal (das Schema lehnt Doppelte ab). `cardOrder`:
 // die IDs der Extras in der Reihenfolge der Karte — danach geordnet, damit Zettel und Bon gleich lesen.
-export function addOption(
-  draft: OrderDraft,
-  lineId: string,
+function withOption(
+  line: DraftLine,
   optionId: string,
   cardOrder: readonly string[],
-): DraftEdit {
-  return editLine(draft, lineId, (line) => {
-    if (line.optionIds.includes(optionId)) return line;
-    if (line.optionIds.length >= MAX_POSITION_OPTIONS) return 'option_limit';
-    const rank = (id: string) => {
-      const at = cardOrder.indexOf(id);
-      return at < 0 ? cardOrder.length : at;
-    };
-    const optionIds = [...line.optionIds, optionId].sort((a, b) => rank(a) - rank(b));
-    return { ...line, optionIds };
-  });
+): DraftLine | DraftEditFailure {
+  if (line.optionIds.includes(optionId)) return line;
+  if (line.optionIds.length >= MAX_POSITION_OPTIONS) return 'option_limit';
+  const rank = (id: string) => {
+    const at = cardOrder.indexOf(id);
+    return at < 0 ? cardOrder.length : at;
+  };
+  const optionIds = [...line.optionIds, optionId].sort((a, b) => rank(a) - rank(b));
+  return { ...line, optionIds };
 }
 
-export function removeOption(draft: OrderDraft, lineId: string, optionId: string): DraftEdit {
-  return editLine(draft, lineId, (line) =>
-    line.optionIds.includes(optionId)
-      ? { ...line, optionIds: line.optionIds.filter((id) => id !== optionId) }
-      : line,
-  );
+function withoutOption(line: DraftLine, optionId: string): DraftLine {
+  return line.optionIds.includes(optionId)
+    ? { ...line, optionIds: line.optionIds.filter((id) => id !== optionId) }
+    : line;
 }
 
 // Grenze am rohen Wert: das Feld trägt dieselbe Grenze als `maxLength`.
-export function setLineNote(draft: OrderDraft, lineId: string, note: string): DraftEdit {
-  return editLine(draft, lineId, (line) => {
-    if (note.length > MAX_POSITION_NOTE_LENGTH) return 'field_limit';
-    return line.note === note ? line : { ...line, note };
-  });
+function withNote(line: DraftLine, note: string): DraftLine | DraftEditFailure {
+  if (note.length > MAX_POSITION_NOTE_LENGTH) return 'field_limit';
+  return line.note === note ? line : { ...line, note };
 }
 
-// Andere Größe derselben Position; gleiche Größe: derselbe Entwurf, also keine neue Vorschau. Extras ohne
-// Aufpreis in der neuen Größe fallen weg, der Server lehnte sie sonst ab. `pricedOptionIds`: die IDs der
-// Extras mit Aufpreis für diese Größe aus der Karte — der Entwurf kennt die Karte nicht.
-export function changeVariant(
-  draft: OrderDraft,
-  lineId: string,
+// Andere Größe; gleiche Größe: dieselbe Zeile, also keine neue Vorschau. Extras ohne Aufpreis in der neuen
+// Größe fallen weg, der Server lehnte sie sonst ab. `pricedOptionIds`: die IDs der Extras mit Aufpreis für
+// diese Größe aus der Karte — der Entwurf kennt die Karte nicht.
+function withVariant(
+  line: DraftLine,
   variantId: string,
   pricedOptionIds: readonly string[],
-): DraftEdit {
-  return editLine(draft, lineId, (line) =>
-    line.variantId === variantId
-      ? line
-      : {
-          ...line,
-          variantId,
-          optionIds: line.optionIds.filter((id) => pricedOptionIds.includes(id)),
-        },
-  );
+): DraftLine {
+  if (line.variantId === variantId) return line;
+  return {
+    ...line,
+    variantId,
+    optionIds: line.optionIds.filter((id) => pricedOptionIds.includes(id)),
+  };
 }
 
-function sameLine(a: DraftLine, b: DraftLine): boolean {
+// Gleich heißt: dasselbe Gericht in derselben Größe, Extras als Menge, Notiz ohne Rand-Leerraum (`sameLine`
+// im Prototyp). Die Menge zählt nicht mit.
+export function sameLine(a: DraftLine, b: DraftLine): boolean {
   return (
     a.itemId === b.itemId &&
     a.variantId === b.variantId &&
@@ -386,38 +359,270 @@ function sameLine(a: DraftLine, b: DraftLine): boolean {
   );
 }
 
-// Ist die Position einer anderen gleich (gleiche Extras, gleiche Notiz ohne Rand-Leerraum), werden beide
-// zu einer zusammengefasst (`twin` im Prototyp): die vordere bleibt und trägt beide Mengen. Über die
-// Höchstmenge wird nicht zusammengefasst — es ginge Menge verloren. Ohne Wirkung derselbe Entwurf.
-export function mergeTwins(draft: OrderDraft, lineId: string): OrderDraft {
-  if (isLocked(draft)) return draft;
-  const index = draft.lines.findIndex((line) => line.lineId === lineId);
-  const line = draft.lines[index];
-  if (line === undefined) return draft;
-  const twinIndex = draft.lines.findIndex(
-    (candidate, at) => at !== index && sameLine(candidate, line),
-  );
-  const twin = draft.lines[twinIndex];
-  if (twin === undefined) return draft;
-  const quantity = line.quantity + twin.quantity;
-  if (quantity > MAX_POSITION_QUANTITY) return draft;
-  const keptIndex = Math.min(index, twinIndex);
-  const goneIndex = Math.max(index, twinIndex);
-  const lines = draft.lines
-    .map((candidate, at) => (at === keptIndex ? { ...candidate, quantity } : candidate))
-    .filter((_, at) => at !== goneIndex);
-  const { submission } = draft;
-  // Gesperrt ist hier ausgeschlossen (oben); der Typ verlangt die Prüfung trotzdem.
-  if (submission.kind !== 'editing') return draft;
-  // Beide Positionen sind geändert: eine Ablehnung, die eine von ihnen betraf, ist erledigt.
-  const rejection = withoutLine(
-    withoutLine(submission.rejection, keptIndex, false),
-    goneIndex,
-    true,
-  );
-  return { ...draft, lines, submission: { ...submission, rejection } };
+// --- Stücke im Positionsblatt ------------------------------------------------------------------------
+
+// Arbeitsstand des Positionsblatts (`openPieces` im Prototyp): alle Positionen eines Gerichts als einzelne
+// Stücke mit Menge 1, in ihrer Reihenfolge. Er lebt beim Blatt, nicht im Entwurf: Öffnen und Schließen ohne
+// Änderung lassen den Entwurf also unberührt, Zettel und Summe flackern nicht, und es geht keine Anfrage
+// hinaus. Jede Änderung schreibt die Stücke sofort gebündelt in den Entwurf zurück. Der Zettel steht damit
+// hinter dem Blatt schon so da wie nach dem Schließen, auch wenn die Seite mit offenem Blatt aushängt, und
+// viele einzelne Stücke brechen nie die Grenze der Positionen. Die Stücke im Blatt behalten dabei
+// Reihenfolge und Nummer. `pieces` hält die Notiz, wie sie getippt ist; im Entwurf steht sie ohne
+// Rand-Leerraum. `selected`: das gewählte Stück, `null` für „Alle“. `nextLineNo`: nächste freie Kennung; der
+// Entwurf übernimmt sie erst mit einer Änderung, ein Öffnen allein ändert ihn nicht.
+export interface PieceGroup {
+  readonly itemId: string;
+  readonly pieces: readonly DraftLine[];
+  readonly selected: string | null;
+  readonly nextLineNo: number;
 }
 
+// `piece`: Nummer des Stücks, an dem die Änderung scheiterte.
+export type PieceEdit =
+  | { readonly ok: true; readonly draft: OrderDraft; readonly group: PieceGroup }
+  | { readonly ok: false; readonly reason: DraftEditFailure; readonly piece?: number };
+
+export type PieceOpening =
+  | { readonly ok: true; readonly group: PieceGroup }
+  | { readonly ok: false; readonly reason: DraftEditFailure };
+
+// `group`: `null`, wenn kein Stück mehr da ist; die Position ist dann weg und das Blatt schließt.
+export type PieceRemoval =
+  | {
+      readonly ok: true;
+      readonly draft: OrderDraft;
+      readonly group: PieceGroup | null;
+    }
+  | { readonly ok: false; readonly reason: DraftEditFailure };
+
+// Das erste Stück der angetippten Position ist gewählt, auch bei mehreren gleichen (wie im Prototyp).
+export function openPieces(draft: OrderDraft, lineId: string): PieceOpening {
+  if (isLocked(draft)) return LOCKED;
+  const line = draft.lines.find((candidate) => candidate.lineId === lineId);
+  if (line === undefined) return { ok: false, reason: 'unknown_line' };
+  let nextLineNo = draft.nextLineNo;
+  const pieces = draft.lines
+    .filter((candidate) => candidate.itemId === line.itemId)
+    .flatMap((candidate) =>
+      Array.from({ length: candidate.quantity }, (_, index): DraftLine => {
+        const pieceId = index === 0 ? candidate.lineId : `p${nextLineNo++}`;
+        return { ...candidate, lineId: pieceId, quantity: 1 };
+      }),
+    );
+  return {
+    ok: true,
+    group: { itemId: line.itemId, pieces, selected: lineId, nextLineNo },
+  };
+}
+
+// Bei „Alle“ die Werte des ersten Stücks; `undefined` nur, wenn das gewählte nicht mehr da ist.
+export function shownPieceOf(group: PieceGroup): DraftLine | undefined {
+  if (group.selected === null) return group.pieces[0];
+  return group.pieces.find((piece) => piece.lineId === group.selected);
+}
+
+export function selectPiece(group: PieceGroup, selected: string | null): PieceGroup {
+  if (group.selected === selected) return group;
+  if (selected !== null && !group.pieces.some((piece) => piece.lineId === selected)) return group;
+  return { ...group, selected };
+}
+
+// Das gewählte Stück oder bei „Alle“ jedes.
+export function targetPiecesOf(group: PieceGroup): readonly DraftLine[] {
+  return group.pieces.filter((piece) => group.selected === null || group.selected === piece.lineId);
+}
+
+// Gleiche Stücke werden eine Position in der Reihenfolge ihres ersten Stücks und mit dessen Kennung. Über der
+// Höchstmenge wird nichts abgeschnitten: Der Rest bleibt eine eigene Zeile.
+function bundlePieces(pieces: readonly DraftLine[]): readonly DraftLine[] {
+  const lines: DraftLine[] = [];
+  for (const piece of pieces) {
+    const at = lines.findIndex(
+      (line) => sameLine(line, piece) && line.quantity < MAX_POSITION_QUANTITY,
+    );
+    const twin = lines[at];
+    if (twin === undefined) lines.push({ ...piece, note: piece.note.trim(), quantity: 1 });
+    else lines[at] = { ...twin, quantity: twin.quantity + 1 };
+  }
+  return lines;
+}
+
+function sameBundle(a: readonly DraftLine[], b: readonly DraftLine[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((line, index) => {
+      const other = b[index];
+      return other !== undefined && other.quantity === line.quantity && sameLine(other, line);
+    })
+  );
+}
+
+// Wie `withoutLine`, für Zeilen, die nicht nur aufrücken: Der Pfad einer ersetzten Zeile fällt weg, der einer
+// gebliebenen folgt ihrer neuen Stelle.
+function withMovedLines(
+  rejection: DraftRejection | null,
+  before: readonly DraftLine[],
+  after: readonly DraftLine[],
+): DraftRejection | null {
+  if (rejection === null) return null;
+  const { error } = rejection;
+  if (isLineError(error) || error === 'below_minimum_order') return null;
+  const paths = rejection.paths.flatMap((path) => {
+    const match = LINE_PATH.exec(path);
+    if (match === null) return [path];
+    const line = before[Number(match[1])];
+    const moved = line === undefined ? -1 : after.indexOf(line);
+    return moved < 0 ? [] : [`items.${moved}${match[2] ?? ''}`];
+  });
+  return paths.length === 0 ? null : { ...rejection, paths };
+}
+
+// Die Zeilen eines Gerichts neu: Sie stehen zusammen an der Stelle der ersten (wie im Prototyp), die übrigen
+// Positionen rücken nach. Eine Ablehnung dieses Gerichts ist erledigt, die Pfade der anderen folgen ihnen.
+function withGroupLines(
+  draft: OrderDraft,
+  itemId: string,
+  grouped: readonly DraftLine[],
+  nextLineNo: number,
+): OrderDraft {
+  const at = draft.lines.findIndex((line) => line.itemId === itemId);
+  const before = draft.lines.slice(0, at);
+  const after = draft.lines.slice(at).filter((line) => line.itemId !== itemId);
+  const lines = [...before, ...grouped, ...after];
+  const next = {
+    ...draft,
+    lines,
+    nextLineNo: Math.max(draft.nextLineNo, nextLineNo),
+  };
+  const { submission } = draft;
+  if (submission.kind !== 'editing') return next;
+  const rejection = withMovedLines(submission.rejection, draft.lines, lines);
+  return { ...next, submission: { ...submission, rejection } };
+}
+
+// Neue Stücke schreiben: Der Entwurf bleibt derselbe (keine neue Fassung), solange der Zettel nichts
+// anderes sagt, etwa beim Tippen von Rand-Leerraum.
+function withPieces(draft: OrderDraft, group: PieceGroup, next: PieceGroup): PieceEdit {
+  if (isLocked(draft)) return LOCKED;
+  const current = draft.lines.filter((line) => line.itemId === group.itemId);
+  if (current.length === 0) return { ok: false, reason: 'unknown_line' };
+  const grouped = bundlePieces(next.pieces);
+  if (sameBundle(current, grouped)) return { ok: true, draft, group: next };
+  const positions = draft.lines.length - current.length + grouped.length;
+  if (positions > MAX_ORDER_POSITIONS) return { ok: false, reason: 'position_limit' };
+  return {
+    ok: true,
+    draft: withGroupLines(draft, group.itemId, grouped, next.nextLineNo),
+    group: next,
+  };
+}
+
+// Je Ziel (das gewählte Stück oder alle) eine Änderung, alles oder nichts: Scheitert sie an einem Stück, ändert
+// sich keines. Übersprungen stünde das Stück sonst still anders da, als die Ansage sagt, und die Küche machte
+// es falsch.
+function editTargets(
+  draft: OrderDraft,
+  group: PieceGroup,
+  change: (piece: DraftLine) => DraftLine | DraftEditFailure,
+): PieceEdit {
+  if (isLocked(draft)) return LOCKED;
+  const targets = new Set(targetPiecesOf(group));
+  const pieces: DraftLine[] = [];
+  for (const [index, piece] of group.pieces.entries()) {
+    const next = targets.has(piece) ? change(piece) : piece;
+    if (typeof next === 'string') return { ok: false, reason: next, piece: index + 1 };
+    pieces.push(next);
+  }
+  return withPieces(draft, group, { ...group, pieces });
+}
+
+export function changePieceVariant(
+  draft: OrderDraft,
+  group: PieceGroup,
+  variantId: string,
+  pricedOptionIds: readonly string[],
+): PieceEdit {
+  return editTargets(draft, group, (piece) => withVariant(piece, variantId, pricedOptionIds));
+}
+
+export function addPieceOption(
+  draft: OrderDraft,
+  group: PieceGroup,
+  optionId: string,
+  cardOrder: readonly string[],
+): PieceEdit {
+  return editTargets(draft, group, (piece) => withOption(piece, optionId, cardOrder));
+}
+
+export function removePieceOption(
+  draft: OrderDraft,
+  group: PieceGroup,
+  optionId: string,
+): PieceEdit {
+  return editTargets(draft, group, (piece) => withoutOption(piece, optionId));
+}
+
+export function setPieceNote(draft: OrderDraft, group: PieceGroup, note: string): PieceEdit {
+  return editTargets(draft, group, (piece) => withNote(piece, note));
+}
+
+// Neues Stück wie das gezeigte, aber ohne Extras und Notiz („normal“); es steht hinten und ist gewählt. Die
+// Grenze zählt alle Stücke des Gerichts wie im Prototyp, auch wenn sie auf mehreren Positionen liegen.
+export function addPiece(draft: OrderDraft, group: PieceGroup): PieceEdit {
+  if (isLocked(draft)) return LOCKED;
+  if (group.pieces.length >= MAX_POSITION_QUANTITY) return { ok: false, reason: 'quantity_limit' };
+  const shown = shownPieceOf(group);
+  if (shown === undefined) return { ok: false, reason: 'unknown_line' };
+  const piece: DraftLine = {
+    ...shown,
+    lineId: `p${group.nextLineNo}`,
+    optionIds: [],
+    note: '',
+  };
+  return withPieces(draft, group, {
+    ...group,
+    pieces: [...group.pieces, piece],
+    selected: piece.lineId,
+    nextLineNo: group.nextLineNo + 1,
+  });
+}
+
+export function removePiece(draft: OrderDraft, group: PieceGroup, pieceId: string): PieceRemoval {
+  if (isLocked(draft)) return LOCKED;
+  if (!group.pieces.some((piece) => piece.lineId === pieceId)) {
+    return { ok: false, reason: 'unknown_line' };
+  }
+  const pieces = group.pieces.filter((piece) => piece.lineId !== pieceId);
+  const first = pieces[0];
+  if (first === undefined) {
+    const edit = removeAllPieces(draft, group);
+    return edit.ok ? { ok: true, draft: edit.draft, group: null } : edit;
+  }
+  const keeps = group.selected !== pieceId && pieces.length > 1;
+  return withPieces(draft, group, {
+    ...group,
+    pieces,
+    selected: keeps ? group.selected : first.lineId,
+  });
+}
+
+export function removeAllPieces(draft: OrderDraft, group: PieceGroup): DraftEdit {
+  if (isLocked(draft)) return LOCKED;
+  if (!draft.lines.some((line) => line.itemId === group.itemId)) {
+    return { ok: false, reason: 'unknown_line' };
+  }
+  return {
+    ok: true,
+    draft: withGroupLines(draft, group.itemId, [], group.nextLineNo),
+  };
+}
+
+// Blatt zu: Gleiche Stücke sind gebündelt, auch was beim Öffnen schon gleich dastand. Ohne Änderung derselbe
+// Entwurf: Getrennt stehende Positionen eines Gerichts bleiben dann, wo sie stehen.
+export function closePieces(draft: OrderDraft, group: PieceGroup): DraftEdit {
+  const edit = withPieces(draft, group, group);
+  return edit.ok ? { ok: true, draft: edit.draft } : edit;
+}
 // Gleiche Bestellart oder gesperrter Entwurf: derselbe Entwurf, also keine neue Fassung und keine
 // neue Vorschau. Mitnehmen ist der Gast am Tresen, kein Anruf: eine getippte Rufnummer fällt weg,
 // damit sie weder im Kopf steht noch beim Zurückwechseln unbemerkt wieder mitgeht. Weg von

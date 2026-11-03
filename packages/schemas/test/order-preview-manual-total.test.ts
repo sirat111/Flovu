@@ -86,11 +86,18 @@ const LINE = {
   quantity: 1,
   unit_price_cents: 1300,
   tax_rate: 'standard',
+  piece_total_cents: 1300,
   line_total_cents: 1300,
   tax_cents: 208,
   options_snapshot: [],
 };
-const PRICED = { ok: true, lines: [LINE], subtotal_cents: 1300, tax_cents: 208 };
+const PRICED = {
+  ok: true,
+  lines: [LINE],
+  item_totals: [{ item_id: ITEM, total_cents: 1300 }],
+  subtotal_cents: 1300,
+  tax_cents: 208,
+};
 const REJECTED = { ok: false, error: 'item_unavailable', item_index: 0 };
 const KNOWN_ZONE = { ok: true, terms: TERMS };
 

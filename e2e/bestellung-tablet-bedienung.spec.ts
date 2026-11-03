@@ -739,7 +739,7 @@ test.describe('Annahme · Neue Bestellung · abgelehnter Ort nennt den Weg zur A
           quote: {
             order_type: 'delivery',
             delivery: { ok: false, error: 'outside_delivery_area' },
-            goods: { ok: true, lines: [], subtotal_cents: 0, tax_cents: 0 },
+            goods: { ok: true, lines: [], item_totals: [], subtotal_cents: 0, tax_cents: 0 },
             charge: null,
           },
           verdict: { ok: false, error: 'outside_delivery_area' },

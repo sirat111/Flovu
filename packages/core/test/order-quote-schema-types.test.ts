@@ -10,6 +10,7 @@ import type {
   PricedGoods,
   QuoteDelivery,
   RejectedGoods,
+  VerdictOrder,
 } from '@fluvo/core';
 import type {
   AwaitingPlace,
@@ -53,6 +54,15 @@ const CHECKS = {
   incomplete: true satisfies Equal<
     PreviewIncompleteReason,
     Extract<OrderPreviewResponse['verdict'], { incomplete: unknown }>['incomplete']
+  >,
+  // Stückpreis und Summe je Gericht sind nur Anzeige: Was `createOrder` schreibt, kennt sie nicht.
+  verdictLineWithoutPiece: true satisfies Equal<
+    Extract<keyof VerdictOrder['lines'][number], 'piece_total_cents'>,
+    never
+  >,
+  verdictOrderWithoutItemTotals: true satisfies Equal<
+    Extract<keyof VerdictOrder, 'item_totals'>,
+    never
   >,
   verdictIncomplete: true satisfies Equal<
     PreviewIncompleteReason,

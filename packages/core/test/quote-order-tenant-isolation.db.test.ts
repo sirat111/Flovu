@@ -35,6 +35,24 @@ describe('quoteOrder — tenant isolation', () => {
     await closeQuietly(migrator);
   });
 
+  it('names only own items in the totals per item', async () => {
+    const q = await withTenant(a.tenantId, (tx) =>
+      quoteOrder(
+        tx,
+        {
+          order_type: 'pickup',
+          items: [{ item_id: a.pizza.itemId, variant_id: a.pizza.variantId, quantity: 1 }],
+        },
+        TZ,
+        TUESDAY_NOON_BERLIN,
+      ),
+    );
+    if (!q.goods.ok) throw new Error('test: expected priced goods');
+
+    expect(q.goods.item_totals.map((total) => total.item_id)).toEqual([a.pizza.itemId]);
+    expect(JSON.stringify(q)).not.toContain(b.pizza.itemId);
+  });
+
   it('treats an item of tenant B as not_found for tenant A', async () => {
     const q = await withTenant(a.tenantId, (tx) =>
       quoteOrder(

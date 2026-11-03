@@ -51,6 +51,7 @@ import {
   searchFailedText,
 } from './ItemSearch';
 import { EXTRAS_LIMIT_TEXT, PositionSheet } from './PositionSheet';
+import { usePositionSheet } from './use-position-sheet';
 import { useMenuSearch } from './use-menu-search';
 import { ConfirmSheet } from './ConfirmSheet';
 import {
@@ -84,24 +85,20 @@ import { opensKeyboard } from './keyboard-open';
 import { changedLineId, revealInOwnArea } from './reveal-line';
 import {
   addItem,
-  addOption,
   canWaiveMinimum,
   changeQuantity,
-  changeVariant,
   hasContent,
   isLocked,
   isLineError,
   isPlaceError,
   isUnclearLock,
-  mergeTwins,
-  removeLine,
-  removeOption,
+  openPieces,
   setAddressField,
   setCustomerField,
-  setLineNote,
   setOrderType,
   setPlace,
   setStep,
+  shownPieceOf,
   addressFieldOfPath,
   missingAddressFields,
   openRejectionKey,
@@ -116,8 +113,10 @@ import {
   type DraftRejection,
   type LockReason,
   type OrderDraft,
+  type PieceGroup,
   type StreetPlaceOutcome,
 } from './order-draft';
+import { pieceAmountsOf } from './piece-amounts';
 import { useCreateOrder } from './use-create-order';
 import { ManualTotalSheet } from './ManualTotalSheet';
 import { useManualTotal, type ManualTotalFacts } from './use-manual-total';
@@ -528,7 +527,6 @@ function hitStateText(menu: MenuState): string {
   return 'Karte nicht geladen';
 }
 
-const NOTE_LIMIT_TEXT = `Notiz: höchstens ${MAX_POSITION_NOTE_LENGTH} Zeichen erreicht.`;
 const SHEET_LOST_TEXT = 'Die Position steht nicht mehr auf dem Zettel.';
 const SHEET_WITHOUT_MENU_TEXT = 'Extras und Notiz erst, wenn die Karte geladen ist.';
 
@@ -865,7 +863,7 @@ function DraftPage({
   const [sheet, setSheet] = useState<
     | CreateSheet
     | 'discard'
-    | { readonly line: string }
+    | { readonly pieces: PieceGroup }
     | { readonly total: ManualTotalFacts }
     | null
   >(null);
@@ -1398,18 +1396,28 @@ function DraftPage({
       say(SHEET_WITHOUT_MENU_TEXT);
       return;
     }
-    setSheet({ line: lineId });
+    const opening = openPieces(draft, lineId);
+    if (!opening.ok) {
+      say(LIMIT_TEXT[opening.reason]);
+      return;
+    }
+    // Ein Hinweis von vorher am Zettel steht sonst auch im Blatt, als gehörte er zu den Stücken.
+    setNotice(null);
+    setSheet({ pieces: opening.group });
   };
 
-  const sheetLineId =
-    typeof sheet === 'object' && sheet !== null && 'line' in sheet ? sheet.line : null;
-  const sheetLine =
-    sheetLineId === null ? undefined : draft.lines.find((line) => line.lineId === sheetLineId);
+  const sheetGroup =
+    typeof sheet === 'object' && sheet !== null && 'pieces' in sheet ? sheet.pieces : null;
+  // Das gezeigte Stück: das gewählte, bei „Alle“ das erste.
+  const sheetLine = sheetGroup === null ? undefined : shownPieceOf(sheetGroup);
   const sheetEntry = sheetLine === undefined ? undefined : entries.get(sheetLine.variantId);
   // Position weg oder Karte neu geladen ohne sie: das Blatt schließt (abgeleiteter Zustand); danach Fokus
   // auf den Zettel und eine Ansage.
   const [sheetLost, setSheetLost] = useState(0);
-  if (sheetLineId !== null && sheetEntry === undefined) {
+  if (
+    sheetGroup !== null &&
+    (sheetEntry === undefined || !draft.lines.some((line) => line.itemId === sheetGroup.itemId))
+  ) {
     setSheet(null);
     setSheetLost((count) => count + 1);
     say(SHEET_LOST_TEXT);
@@ -1418,70 +1426,21 @@ function DraftPage({
     if (sheetLost > 0) ticketHeadingRef.current?.focus();
   }, [sheetLost]);
 
-  // Schließen: gleiche Positionen zusammenfassen, Fokus auf die (verbliebene) Position.
-  const closeLine = () => {
-    setSheet(null);
-    if (sheetLineId === null) return;
-    const merged = mergeTwins(draft, sheetLineId);
-    let target = sheetLineId;
-    if (merged !== draft && onDraftChange(draft, merged)) {
-      // Die einzige geänderte Zeile ist die, die beide Mengen trägt.
-      const kept = merged.lines.find((line) => !draft.lines.includes(line));
-      if (kept !== undefined) target = kept.lineId;
-    }
-    pendingFocusRef.current = { edit: target };
-  };
-
-  const removeSheetLine = () => {
-    if (sheetLineId === null) return;
-    const index = draft.lines.findIndex((line) => line.lineId === sheetLineId);
-    const label = labelOf(index);
-    if (apply(removeLine(draft, sheetLineId)) === null) return;
-    setSheet(null);
-    say(`${label} entfernt`);
-    pendingFocusRef.current = 'ticket';
-  };
-
-  // Bei einem Artikel „momentan aus“ bleibt die Größe; der Server lehnte ihn in jeder ab.
-  const changeSheetVariant = (
-    variantId: string,
-    pricedOptionIds: readonly string[],
-    sentence: string,
-  ): boolean => {
-    if (sheetLineId === null || sheetEntry === undefined) return false;
-    if (!sheetEntry.item.available) {
-      say(unavailableHint(sheetEntry.item));
-      return false;
-    }
-    if (apply(changeVariant(draft, sheetLineId, variantId, pricedOptionIds)) === null) return false;
-    say(sentence);
-    return true;
-  };
-
-  // `rest`: ist danach nichts mehr wählbar, sagt die Ansage es gleich mit.
-  const addSheetOption = (option: OrderingMenuOption, rest: string | null) => {
-    if (sheetLineId === null || sheetEntry === undefined) return;
-    const order = sheetEntry.item.options.map((candidate) => candidate.id);
-    if (apply(addOption(draft, sheetLineId, option.id, order)) !== null) {
-      say(rest === null ? `${option.name} dazu` : `${option.name} dazu. ${rest}`);
-    }
-  };
-
-  const removeSheetOption = (optionId: string, name: string) => {
-    if (sheetLineId === null) return;
-    if (apply(removeOption(draft, sheetLineId, optionId)) !== null) {
-      say(`${name} entfernt`);
-    }
-  };
-
-  // Die Grenze der Notiz einmal ansagen, wenn sie erreicht wird.
-  const changeSheetNote = (note: string) => {
-    if (sheetLineId === null || sheetLine === undefined) return;
-    if (apply(setLineNote(draft, sheetLineId, note)) === null) return;
-    if (note.length === MAX_POSITION_NOTE_LENGTH && sheetLine.note.length < note.length) {
-      say(NOTE_LIMIT_TEXT);
-    }
-  };
+  const positionSheet = usePositionSheet({
+    draft,
+    group: sheetGroup,
+    item: sheetEntry?.item,
+    onDraftChange,
+    onGroupChange: (next) => setSheet({ pieces: next }),
+    onClosed: (focus) => {
+      setSheet(null);
+      pendingFocusRef.current = focus;
+    },
+    say,
+    setNotice,
+    limitText: (reason) => LIMIT_TEXT[reason],
+    labelOf,
+  });
 
   const sheetTotal =
     typeof sheet === 'object' && sheet !== null && 'total' in sheet ? sheet.total : null;
@@ -1517,8 +1476,8 @@ function DraftPage({
   // vor dem Anlegen legt nie an (ADR 0043), die vor dem Verwerfen verwirft nie. Der Fokus geht wie bei
   // Escape bzw. „Weiter aufnehmen“: ins erste fehlende Feld, sonst auf den Knopf, der das Blatt öffnete.
   const closeSheetByBack = () => {
-    if (sheetLineId !== null) {
-      closeLine();
+    if (sheetGroup !== null) {
+      positionSheet.onDone();
       return;
     }
     if (sheetTotal !== null) {
@@ -2274,22 +2233,27 @@ function DraftPage({
             dismissCreateSheet(sheet);
           }}
         />
-      ) : sheetLine !== undefined && sheetEntry !== undefined ? (
+      ) : sheetGroup !== null && sheetLine !== undefined && sheetEntry !== undefined ? (
         <PositionSheet
-          // Je Position ein eigenes Blatt: die Berührung des Tipp-Schutzes gilt nicht für die nächste.
-          key={sheetLine.lineId}
+          // Je Gericht ein Blatt: Beim Stückwechsel bleibt es eingehängt, Fokus und Tipp-Schutz bleiben. Die
+          // Berührung gilt nicht für das nächste Gericht, dazwischen ist das Blatt zu.
+          key={sheetGroup.itemId}
           item={sheetEntry.item}
           variant={sheetEntry.variant}
           categoryName={menuItems.get(sheetEntry.item.id)?.categoryName ?? ''}
+          group={sheetGroup}
           line={sheetLine}
           preview={preview.state}
-          serverLine={serverLines?.[draft.lines.indexOf(sheetLine)]}
-          onChangeVariant={changeSheetVariant}
-          onAddOption={addSheetOption}
-          onRemoveOption={removeSheetOption}
-          onNoteChange={changeSheetNote}
-          onDone={closeLine}
-          onRemove={removeSheetLine}
+          amounts={pieceAmountsOf(
+            draft,
+            sheetGroup,
+            serverLines,
+            preview.state.kind === 'ready' && preview.state.preview.quote.goods.ok
+              ? preview.state.preview.quote.goods.item_totals
+              : [],
+          )}
+          notice={notice}
+          {...positionSheet}
         />
       ) : sheetTotal !== null ? (
         <ManualTotalSheet

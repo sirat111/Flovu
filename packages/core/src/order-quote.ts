@@ -23,6 +23,7 @@ import {
   applyDeliveryFee,
   exceedsOrderLimits,
   freezeOrderLines,
+  itemTotalsOf,
   meetsMinimumOrder,
   type FrozenOrder,
   type FrozenOrderLine,
@@ -73,16 +74,22 @@ function receiptLine(line: FrozenOrderLine): QuoteLine {
     quantity: line.quantity,
     unit_price_cents: line.unit_price_cents,
     tax_rate: line.tax_rate,
+    piece_total_cents: line.piece_total_cents,
     line_total_cents: line.line_total_cents,
     tax_cents: line.tax_cents,
     options_snapshot: line.options_snapshot,
   };
 }
 
-function priced(order: FrozenOrder): PricedGoods {
+// `resolveOrderLines` liefert je Position genau eine Zeile in derselben Reihenfolge.
+function priced(order: FrozenOrder, items: OrderQuoteDraft['items']): PricedGoods {
   return {
     ok: true,
     lines: order.lines.map(receiptLine),
+    item_totals: itemTotalsOf(
+      items.map((item) => item.item_id),
+      order.lines,
+    ),
     subtotal_cents: order.subtotal_cents,
     tax_cents: order.tax_cents,
   };
@@ -92,10 +99,14 @@ function charge(order: FrozenOrder): Charge {
   return { computed_total_cents: order.total_cents, exceeds_limits: exceedsOrderLimits(order) };
 }
 
-function quoteDelivery(zone: DeliveryTermsResult, lines: OrderLinesResult): OrderQuote {
+function quoteDelivery(
+  zone: DeliveryTermsResult,
+  lines: OrderLinesResult,
+  items: OrderQuoteDraft['items'],
+): OrderQuote {
   if (!zone.ok) {
     const delivery: RejectedZone = { ok: false, error: zone.error };
-    const goods = lines.ok ? priced(freezeOrderLines(lines.lines)) : lines;
+    const goods = lines.ok ? priced(freezeOrderLines(lines.lines), items) : lines;
     return { order_type: 'delivery', delivery, goods, charge: null };
   }
   const delivery: KnownZone = { ok: true, terms: zone.terms };
@@ -106,7 +117,7 @@ function quoteDelivery(zone: DeliveryTermsResult, lines: OrderLinesResult): Orde
   return {
     order_type: 'delivery',
     delivery,
-    goods: priced(frozen),
+    goods: priced(frozen, items),
     charge: {
       kind: 'delivery',
       ...charge(applyDeliveryFee(frozen, fee)),
@@ -129,21 +140,21 @@ export async function quoteOrder(
       return {
         order_type: 'delivery',
         delivery: { awaiting_place: true },
-        goods: lines.ok ? priced(freezeOrderLines(lines.lines)) : lines,
+        goods: lines.ok ? priced(freezeOrderLines(lines.lines), draft.items) : lines,
         charge: null,
       };
     }
     // Lieferteil zuerst, wie bisher in `createOrder`.
     const zone = await resolveDeliveryTerms(tx, draft.delivery_address, timezone, now);
     const lines = await resolveOrderLines(tx, draft.items);
-    return quoteDelivery(zone, lines);
+    return quoteDelivery(zone, lines, draft.items);
   }
   const lines = await resolveOrderLines(tx, draft.items);
   if (!lines.ok) return { order_type: draft.order_type, goods: lines, charge: null };
   const frozen = freezeOrderLines(lines.lines);
   return {
     order_type: draft.order_type,
-    goods: priced(frozen),
+    goods: priced(frozen, draft.items),
     charge: { kind: 'collect', ...charge(frozen) },
   };
 }
@@ -155,9 +166,10 @@ export type CreateOrderVerdictError = OrderPreviewError;
 // Eingefroren mit Gebuehr, so wie die Bestellung geschrieben wird — die Positionen in Beleg-Form, ohne
 // die aufgeloesten Extras: Grenzen rechnet allein die Rechnung (`exceeds_limits`), nie das Urteil
 // auf diesen Zeilen. Die berechnete Summe heisst hier `computed_total_cents`, nie `total_cents`, damit
-// sie niemand mit dem zahlbaren Betrag verwechselt (ADR 0048).
+// sie niemand mit dem zahlbaren Betrag verwechselt (ADR 0048). Der Stueckpreis ist nur Anzeige und gehoert
+// nicht zu dem, was `createOrder` schreibt.
 export type VerdictOrder = Omit<FrozenOrder, 'lines' | 'total_cents'> & {
-  readonly lines: readonly QuoteLine[];
+  readonly lines: readonly Omit<QuoteLine, 'piece_total_cents'>[];
   readonly computed_total_cents: Cents;
 };
 

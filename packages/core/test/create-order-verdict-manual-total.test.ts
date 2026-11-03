@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 // unter der Liefergebuehr. Entspricht der gesetzte Betrag genau der berechneten Summe, ist er keine
 // Ausnahme. Nur ein gesetzter Betrag traegt die berechnete Summe zusaetzlich neben dem zahlbaren.
 
+const ITEM = '00000000-0000-4000-8000-0000000000b1';
 const TERMS = {
   zone_id: '00000000-0000-4000-8000-0000000000a1',
   zone_name: 'Testviertel-Mitte (erfunden)',
@@ -26,6 +27,7 @@ const LINE_1200: FrozenOrderLine = {
   quantity: 1,
   unit_price_cents: 1200,
   tax_rate: 'standard',
+  piece_total_cents: 1200,
   line_total_cents: 1200,
   tax_cents: 192,
   options_snapshot: [],
@@ -35,6 +37,7 @@ const LINE_1200: FrozenOrderLine = {
 const LINE_2400: FrozenOrderLine = {
   ...LINE_1200,
   quantity: 2,
+  piece_total_cents: 2400,
   line_total_cents: 2400,
   tax_cents: 383,
 };
@@ -45,13 +48,20 @@ const LINE_795: FrozenOrderLine = {
   item_name: 'Pizza klein (erfunden)',
   variant_name: 'klein',
   unit_price_cents: 795,
+  piece_total_cents: 795,
   line_total_cents: 795,
   tax_cents: 127,
 };
 
 const PICKUP_1200: OrderQuote = {
   order_type: 'pickup',
-  goods: { ok: true, lines: [LINE_1200], subtotal_cents: 1200, tax_cents: 192 },
+  goods: {
+    ok: true,
+    lines: [LINE_1200],
+    item_totals: [{ item_id: ITEM, total_cents: 1200 }],
+    subtotal_cents: 1200,
+    tax_cents: 192,
+  },
   charge: { kind: 'collect', computed_total_cents: 1200, exceeds_limits: false },
 };
 
@@ -60,7 +70,13 @@ const TAKEAWAY_1200: OrderQuote = { ...PICKUP_1200, order_type: 'takeaway' };
 const DELIVERY_2650: OrderQuote = {
   order_type: 'delivery',
   delivery: { ok: true, terms: TERMS },
-  goods: { ok: true, lines: [LINE_2400], subtotal_cents: 2400, tax_cents: 383 },
+  goods: {
+    ok: true,
+    lines: [LINE_2400],
+    item_totals: [{ item_id: ITEM, total_cents: 2400 }],
+    subtotal_cents: 2400,
+    tax_cents: 383,
+  },
   charge: {
     kind: 'delivery',
     computed_total_cents: 2650,
@@ -72,7 +88,13 @@ const DELIVERY_2650: OrderQuote = {
 const DELIVERY_BELOW_MINIMUM: OrderQuote = {
   order_type: 'delivery',
   delivery: { ok: true, terms: TERMS },
-  goods: { ok: true, lines: [LINE_795], subtotal_cents: 795, tax_cents: 127 },
+  goods: {
+    ok: true,
+    lines: [LINE_795],
+    item_totals: [{ item_id: ITEM, total_cents: 795 }],
+    subtotal_cents: 795,
+    tax_cents: 127,
+  },
   charge: {
     kind: 'delivery',
     computed_total_cents: 1045,

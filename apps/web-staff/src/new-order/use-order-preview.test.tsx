@@ -19,7 +19,7 @@ function accepted(): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
       order_type: 'pickup',
-      goods: { ok: true, lines: [], subtotal_cents: 1400, tax_cents: 0 },
+      goods: { ok: true, lines: [], item_totals: [], subtotal_cents: 1400, tax_cents: 0 },
       charge: { kind: 'collect', computed_total_cents: 1400, exceeds_limits: false },
     },
     verdict: { ok: true },
@@ -189,7 +189,7 @@ describe('useOrderPreview: Lieferung ohne Ort', () => {
       quote: {
         order_type: 'delivery',
         delivery: { awaiting_place: true },
-        goods: { ok: true, lines: [], subtotal_cents: 1400, tax_cents: 0 },
+        goods: { ok: true, lines: [], item_totals: [], subtotal_cents: 1400, tax_cents: 0 },
         charge: null,
       },
       verdict: { ok: false, incomplete: 'delivery_place_missing' },

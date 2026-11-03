@@ -6,7 +6,8 @@ import { PositionSheet } from './PositionSheet';
 import type { DraftLine } from './order-draft';
 
 // Tipp-Schutz des Positionsblatts, wie bei der Rückfrage: Ein Klick auf „Fertig“, „Position entfernen“,
-// „… entfernen“ eines Extras, eine Größe oder den Schleier zählt nur, wenn seit dem Einhängen ein
+// „… entfernen“ eines Extras, eine Größe, ein Stück, „Alle“, „Noch ein Stück“, „Stück … entfernen“ oder den
+// Schleier zählt nur, wenn seit dem Einhängen ein
 // `pointerdown` im Blatt kam (gleich welcher Zeiger), und nie als zweiter Klick einer Klickfolge (`detail` > 1). So löst
 // der zweite Tipp eines Doppeltipps auf die Position, die das Blatt öffnet, nichts im Blatt aus. Ein
 // Klick über die Tastatur (`detail` 0) oder einer Bedienhilfe (`pointerId` < 0) bleibt frei; die
@@ -57,16 +58,27 @@ const LINE: DraftLine = {
   note: '',
 };
 
+// Ein zweites Stück: das Blatt zeigt dazu „Alle“ und „Stück 2 entfernen“.
+const SECOND_PIECE: DraftLine = { ...LINE, lineId: 'line-2', optionIds: [] };
+
 function Opener({
   onDone,
   onRemove,
   onRemoveOption,
   onChangeVariant,
+  onSelectPiece,
+  onAddPiece,
+  onRemovePiece,
+  pieces = [LINE],
 }: {
   readonly onDone: () => void;
   readonly onRemove: () => void;
   readonly onRemoveOption: (optionId: string) => void;
   readonly onChangeVariant: (variantId: string) => void;
+  readonly onSelectPiece?: (pieceId: string | null) => void;
+  readonly onAddPiece?: () => void;
+  readonly onRemovePiece?: (pieceId: string) => void;
+  readonly pieces?: readonly DraftLine[];
 }) {
   const [open, setOpen] = useState(false);
   const item = MENU.categories[0]?.items[0];
@@ -82,14 +94,22 @@ function Opener({
           item={item}
           variant={variant}
           categoryName="Pizza"
+          group={{ itemId: FUNGHI_ID, pieces, selected: LINE.lineId, nextLineNo: 3 }}
           line={LINE}
           preview={{ kind: 'pending' }}
-          serverLine={undefined}
+          amounts={null}
+          notice={null}
+          onSelectPiece={(pieceId) => onSelectPiece?.(pieceId)}
+          onAddPiece={() => {
+            onAddPiece?.();
+            return true;
+          }}
+          onRemovePiece={(pieceId) => onRemovePiece?.(pieceId)}
           onChangeVariant={(variantId) => {
             onChangeVariant(variantId);
             return true;
           }}
-          onAddOption={() => undefined}
+          onAddOption={() => true}
           onRemoveOption={(optionId) => onRemoveOption(optionId)}
           onNoteChange={() => undefined}
           onDone={() => {
@@ -101,6 +121,42 @@ function Opener({
       ) : null}
     </>
   );
+}
+
+// Blatt mit zwei Stücken: `Alle`, je Stück ein Knopf und „Stück 2 entfernen“.
+function setupPieces() {
+  const onSelectPiece = vi.fn();
+  const onAddPiece = vi.fn();
+  const onRemovePiece = vi.fn();
+  render(
+    <Opener
+      onDone={vi.fn()}
+      onRemove={vi.fn()}
+      onRemoveOption={vi.fn()}
+      onChangeVariant={vi.fn()}
+      onSelectPiece={onSelectPiece}
+      onAddPiece={onAddPiece}
+      onRemovePiece={onRemovePiece}
+      pieces={[LINE, SECOND_PIECE]}
+    />,
+  );
+  return { onSelectPiece, onAddPiece, onRemovePiece };
+}
+
+function secondPiece(): HTMLElement {
+  return screen.getByRole('button', { name: /^Stück 2:/ });
+}
+
+function allPieces(): HTMLElement {
+  return screen.getByRole('button', { name: /^Alle alle 2/ });
+}
+
+function addPieceButton(): HTMLElement {
+  return screen.getByRole('button', { name: 'Noch ein Stück' });
+}
+
+function removePieceButton(): HTMLElement {
+  return screen.getByRole('button', { name: 'Stück 2 entfernen' });
 }
 
 function setup() {
@@ -391,5 +447,71 @@ describe('PositionSheet — Tipp-Schutz', () => {
     pointerClick(sizeButton(), { detail: 1, pointerId: -1 });
 
     expect(onChangeVariant).toHaveBeenCalledWith(FUNGHI_SMALL);
+  });
+
+  describe('Stücke', () => {
+    const buttons: readonly (readonly [string, () => HTMLElement])[] = [
+      ['ein Stück', secondPiece],
+      ['„Alle“', allPieces],
+      ['„Noch ein Stück“', addPieceButton],
+      ['„Stück 2 entfernen“', removePieceButton],
+    ];
+
+    for (const [label, target] of buttons) {
+      it(`ein Klick ohne pointerdown im Blatt auf ${label} wirkt nicht`, () => {
+        const { onSelectPiece, onAddPiece, onRemovePiece } = setupPieces();
+        openByTap();
+
+        fireEvent.click(target(), { detail: 1 });
+
+        expect(onSelectPiece).not.toHaveBeenCalled();
+        expect(onAddPiece).not.toHaveBeenCalled();
+        expect(onRemovePiece).not.toHaveBeenCalled();
+      });
+
+      it(`der zweite Klick einer Klickfolge auf ${label} wirkt nicht, auch nach pointerdown`, () => {
+        const { onSelectPiece, onAddPiece, onRemovePiece } = setupPieces();
+        openByTap();
+        touchDown(target());
+
+        fireEvent.click(target(), { detail: 2 });
+
+        expect(onSelectPiece).not.toHaveBeenCalled();
+        expect(onAddPiece).not.toHaveBeenCalled();
+        expect(onRemovePiece).not.toHaveBeenCalled();
+      });
+    }
+
+    it('ein normaler Tipp wirkt auf Stück, „Alle“, „Noch ein Stück“ und „Stück 2 entfernen“', () => {
+      const { onSelectPiece, onAddPiece, onRemovePiece } = setupPieces();
+      openByTap();
+
+      touchDown(secondPiece());
+      fireEvent.click(secondPiece(), { detail: 1 });
+      expect(onSelectPiece).toHaveBeenLastCalledWith(SECOND_PIECE.lineId);
+
+      touchDown(allPieces());
+      fireEvent.click(allPieces(), { detail: 1 });
+      expect(onSelectPiece).toHaveBeenLastCalledWith(null);
+
+      touchDown(addPieceButton());
+      fireEvent.click(addPieceButton(), { detail: 1 });
+      expect(onAddPiece).toHaveBeenCalledTimes(1);
+
+      touchDown(removePieceButton());
+      fireEvent.click(removePieceButton(), { detail: 1 });
+      expect(onRemovePiece).toHaveBeenCalledWith(SECOND_PIECE.lineId);
+    });
+
+    it('ein Klick über die Tastatur (detail 0) und einer Bedienhilfe (pointerId -1) wirken ohne pointerdown', () => {
+      const { onSelectPiece, onAddPiece } = setupPieces();
+      openByTap();
+
+      fireEvent.click(allPieces(), { detail: 0 });
+      expect(onSelectPiece).toHaveBeenLastCalledWith(null);
+
+      pointerClick(addPieceButton(), { detail: 1, pointerId: -1 });
+      expect(onAddPiece).toHaveBeenCalledTimes(1);
+    });
   });
 });

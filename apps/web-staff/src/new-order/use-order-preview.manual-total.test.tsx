@@ -31,7 +31,7 @@ function answer(draft: OrderQuoteDraft): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
       order_type: 'pickup',
-      goods: { ok: true, lines: [], subtotal_cents: COMPUTED, tax_cents: 0 },
+      goods: { ok: true, lines: [], item_totals: [], subtotal_cents: COMPUTED, tax_cents: 0 },
       charge: { kind: 'collect', computed_total_cents: COMPUTED, exceeds_limits: false },
     },
     verdict: { ok: true },

@@ -219,6 +219,10 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
         ok: true,
         subtotal_cents: 3750,
         tax_cents: pizzaTax + drinkTax,
+        item_totals: [
+          { item_id: f.pizza.itemId, total_cents: 3000 },
+          { item_id: f.drink.itemId, total_cents: 750 },
+        ],
         lines: [
           expect.objectContaining({
             item_name: 'Pizza Testfall (erfunden)',
@@ -226,6 +230,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
             quantity: 2,
             unit_price_cents: 1200,
             tax_rate: 'standard',
+            piece_total_cents: 1500,
             line_total_cents: 3000,
             tax_cents: pizzaTax,
             options_snapshot: [
@@ -239,6 +244,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
             quantity: 3,
             unit_price_cents: 250,
             tax_rate: 'reduced',
+            piece_total_cents: 250,
             line_total_cents: 750,
             tax_cents: drinkTax,
             options_snapshot: [],
@@ -248,6 +254,53 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
       // Ohne Zone kein Lieferteil und kein Fehlbetrag.
       charge: { kind: 'collect', computed_total_cents: 3750, exceeds_limits: false },
     });
+  });
+
+  it('names the price of one piece and the total per item, the same values as the lines', async () => {
+    const q = await quote({
+      order_type: 'takeaway',
+      items: [
+        {
+          item_id: f.pizza.itemId,
+          variant_id: f.pizza.variantId,
+          quantity: 2,
+          option_ids: [f.pizzaOptions.basil, f.pizzaOptions.onion],
+        },
+        { item_id: f.drink.itemId, variant_id: f.drink.variantId, quantity: 3 },
+        { item_id: f.pizza.itemId, variant_id: f.pizza.variantId, quantity: 1 },
+      ],
+    });
+    if (!q.goods.ok) throw new Error('test: expected priced goods');
+    const { lines } = q.goods;
+    const [extras, drink, plain] = lines;
+    if (extras === undefined || drink === undefined || plain === undefined) {
+      throw new Error('test: expected three lines');
+    }
+
+    // (1200 + 50 + 150) × 2 = 2800; 250 × 3 = 750; 1200 × 1 = 1200.
+    expect(lines.map((line) => line.piece_total_cents)).toEqual([1400, 250, 1200]);
+    for (const line of lines) {
+      expect(line.piece_total_cents * line.quantity).toBe(line.line_total_cents);
+    }
+    expect(q.goods.item_totals).toEqual([
+      {
+        item_id: f.pizza.itemId,
+        total_cents: extras.line_total_cents + plain.line_total_cents,
+      },
+      { item_id: f.drink.itemId, total_cents: drink.line_total_cents },
+    ]);
+    expect(q.goods.item_totals.reduce((sum, total) => sum + total.total_cents, 0)).toBe(
+      q.goods.subtotal_cents,
+    );
+  });
+
+  it('names no total per item for a rejected position', async () => {
+    const q = await quote({
+      order_type: 'pickup',
+      items: [{ item_id: f.soldOut.itemId, variant_id: f.soldOut.variantId, quantity: 1 }],
+    });
+
+    expect(q.goods).toEqual({ ok: false, error: 'item_unavailable', item_index: 0 });
   });
 
   it('adds the delivery fee of the zone to the total', async () => {
@@ -295,7 +348,14 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
           ok: true,
           subtotal_cents: 1200,
           tax_cents: includedTax(1200, 'standard'),
-          lines: [expect.objectContaining({ line_total_cents: 1200, unit_price_cents: 1200 })],
+          item_totals: [{ item_id: f.pizza.itemId, total_cents: 1200 }],
+          lines: [
+            expect.objectContaining({
+              line_total_cents: 1200,
+              unit_price_cents: 1200,
+              piece_total_cents: 1200,
+            }),
+          ],
         },
         charge: null,
       });
@@ -359,6 +419,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
       'item_number',
       'line_total_cents',
       'options_snapshot',
+      'piece_total_cents',
       'quantity',
       'tax_cents',
       'tax_rate',

@@ -36,6 +36,7 @@ import {
   type DraftEdit,
   type OrderDraft,
 } from './order-draft';
+import { itemTotalsFor } from './preview-fixtures.test-support';
 
 // Seite „Neue Bestellung“: Lieferung aufnehmen und anlegen (Prototyp annahme-bestellung, Schritt 2
 // „Kunde und Adresse“). Der Ort kommt aus der Liste des Liefergebiets (`GET /api/delivery-places`),
@@ -180,6 +181,7 @@ function quoteLines(draft: OrderQuoteDraft, lineTotalCents: number) {
     quantity: item.quantity,
     unit_price_cents: 1150,
     tax_rate: 'reduced',
+    piece_total_cents: lineTotalCents,
     line_total_cents: lineTotalCents,
     tax_cents: 0,
     options_snapshot: [],
@@ -208,6 +210,7 @@ function deliveryAccepted(
       goods: {
         ok: true,
         lines: quoteLines(draft, numbers.lineTotalCents),
+        item_totals: itemTotalsFor(draft.items, () => numbers.lineTotalCents),
         subtotal_cents: numbers.subtotalCents,
         tax_cents: 0,
       },
@@ -237,6 +240,7 @@ function deliveryAwaitingPlace(draft: OrderQuoteDraft): PreviewOrderResult {
       goods: {
         ok: true,
         lines: quoteLines(draft, AWAITING_LINE_CENTS),
+        item_totals: itemTotalsFor(draft.items, () => AWAITING_LINE_CENTS),
         subtotal_cents: AWAITING_SUBTOTAL_CENTS,
         tax_cents: 0,
       },
@@ -277,6 +281,7 @@ function deliveryBelowMinimum(draft: OrderQuoteDraft): PreviewOrderResult {
       goods: {
         ok: true,
         lines: quoteLines(draft, BELOW_MIN.lineTotalCents),
+        item_totals: itemTotalsFor(draft.items, () => BELOW_MIN.lineTotalCents),
         subtotal_cents: BELOW_MIN.subtotalCents,
         tax_cents: 0,
       },
@@ -303,6 +308,7 @@ function deliveryOutside(draft: OrderQuoteDraft): PreviewOrderResult {
       goods: {
         ok: true,
         lines: quoteLines(draft, 1234),
+        item_totals: itemTotalsFor(draft.items, () => 1234),
         subtotal_cents: 1111,
         tax_cents: 0,
       },
@@ -319,7 +325,13 @@ function pickupAccepted(draft: OrderQuoteDraft): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
       order_type: 'pickup',
-      goods: { ok: true, lines: quoteLines(draft, 1150), subtotal_cents: 1150, tax_cents: 0 },
+      goods: {
+        ok: true,
+        lines: quoteLines(draft, 1150),
+        item_totals: itemTotalsFor(draft.items, () => 1150),
+        subtotal_cents: 1150,
+        tax_cents: 0,
+      },
       charge: { kind: 'collect', computed_total_cents: 1150, exceeds_limits: false },
     },
     verdict: { ok: true },
@@ -2086,7 +2098,13 @@ function deliveryClosed(draft: OrderQuoteDraft): PreviewOrderResult {
     quote: {
       order_type: 'delivery',
       delivery: { ok: false, error: 'closed' },
-      goods: { ok: true, lines: quoteLines(draft, 1234), subtotal_cents: 1111, tax_cents: 0 },
+      goods: {
+        ok: true,
+        lines: quoteLines(draft, 1234),
+        item_totals: itemTotalsFor(draft.items, () => 1234),
+        subtotal_cents: 1111,
+        tax_cents: 0,
+      },
       charge: null,
     },
     verdict: { ok: false, error: 'closed' },
@@ -2681,7 +2699,13 @@ function deliveryOverLimits(draft: OrderQuoteDraft): PreviewOrderResult {
     quote: {
       order_type: 'delivery',
       delivery: { ok: true, terms: terms(NORTH) },
-      goods: { ok: true, lines: quoteLines(draft, 1234), subtotal_cents: 1111, tax_cents: 0 },
+      goods: {
+        ok: true,
+        lines: quoteLines(draft, 1234),
+        item_totals: itemTotalsFor(draft.items, () => 1234),
+        subtotal_cents: 1111,
+        tax_cents: 0,
+      },
       charge: {
         kind: 'delivery',
         computed_total_cents: 9876,
@@ -3599,7 +3623,13 @@ function deliveryNotSetUp(draft: OrderQuoteDraft): PreviewOrderResult {
     quote: {
       order_type: 'delivery',
       delivery: { ok: false, error: 'delivery_unavailable' },
-      goods: { ok: true, lines: quoteLines(draft, 1234), subtotal_cents: 1111, tax_cents: 0 },
+      goods: {
+        ok: true,
+        lines: quoteLines(draft, 1234),
+        item_totals: itemTotalsFor(draft.items, () => 1234),
+        subtotal_cents: 1111,
+        tax_cents: 0,
+      },
       charge: null,
     },
     verdict: { ok: false, error: 'delivery_unavailable' },

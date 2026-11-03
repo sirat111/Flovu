@@ -2,6 +2,7 @@ import {
   exceedsOrderLimits,
   freezeOrderLines,
   includedTax,
+  itemTotalsOf,
   type OrderLineInput,
 } from '@fluvo/core';
 import { MAX_UNIT_PRICE_CENTS } from '@fluvo/schemas';
@@ -13,7 +14,9 @@ import { describe, expect, it } from 'vitest';
 //    Artikels (die Extras erben den Steuersatz der Position);
 //  - `options_snapshot` deterministisch sortiert (sort_order, dann name), als {name, surcharge_cents};
 //  - variantenloser Artikel (Standardvariante) bekommt den Aufpreis genauso;
-//  - die Einzelpreis-Obergrenze gilt gegen den EFFEKTIVEN Einzelpreis (unit_price + Σ surcharge).
+//  - die Einzelpreis-Obergrenze gilt gegen den EFFEKTIVEN Einzelpreis (unit_price + Σ surcharge);
+//  - `piece_total` ist derselbe effektive Einzelpreis, nur zur Anzeige: `line_total = piece_total × quantity`;
+//  - `item_totals` addiert die Zeilenbeträge je Gericht, in der Reihenfolge des ersten Auftretens.
 
 const onions = { name: 'extra Zwiebeln (erfunden)', surcharge_cents: 100, sort_order: 1 } as const;
 const cheese = { name: 'extra Kaese (erfunden)', surcharge_cents: 150, sort_order: 0 } as const;
@@ -101,6 +104,67 @@ describe('freezeOrderLines with options', () => {
 // bei gleicher sort_order liefert Code-Point [Extra Käse, extra Zwiebeln, extra käse] ('E'<'e'; dann
 // 'Z'=0x5A < 'k'=0x6B), eine Locale-Collation dagegen gruppiert case-/umlaut-insensitiv und stellt
 // „extra käse" vor „extra Zwiebeln" (k vor Z). Mit `localeCompare` waere dieser Test rot.
+describe('freezeOrderLines — price of one piece', () => {
+  const pizza: OrderLineInput = {
+    item_name: 'Pizza klein (erfunden)',
+    item_number: null,
+    variant_name: 'klein',
+    quantity: 3,
+    unit_price_cents: 795,
+    tax_rate: 'standard',
+  };
+
+  it('includes the surcharges and leaves out the quantity', () => {
+    const [line] = freezeOrderLines([{ ...pizza, options: [onions, cheese] }]).lines;
+
+    expect(line?.unit_price_cents).toBe(795);
+    expect(line?.piece_total_cents).toBe(1045);
+    expect(line?.line_total_cents).toBe(3135);
+  });
+
+  it('is the unit price for a line without extras', () => {
+    const [line] = freezeOrderLines([pizza]).lines;
+
+    expect(line?.piece_total_cents).toBe(795);
+  });
+});
+
+describe('itemTotalsOf', () => {
+  const FIRST = '11111111-1111-4111-8111-111111111111';
+  const SECOND = '22222222-2222-4222-8222-222222222222';
+  const line = (unit: number, quantity: number): OrderLineInput => ({
+    item_name: 'Gericht (erfunden)',
+    item_number: null,
+    variant_name: null,
+    quantity,
+    unit_price_cents: unit,
+    tax_rate: 'standard',
+  });
+
+  it('adds the line totals per item, in the order of first appearance', () => {
+    const { lines } = freezeOrderLines([line(1000, 2), line(250, 1), line(700, 1)]);
+
+    expect(itemTotalsOf([FIRST, SECOND, FIRST], lines)).toEqual([
+      { item_id: FIRST, total_cents: 2700 },
+      { item_id: SECOND, total_cents: 250 },
+    ]);
+  });
+
+  it('adds up to the goods value of the same order', () => {
+    const order = freezeOrderLines([line(1000, 2), line(250, 1), line(700, 1)]);
+
+    const totals = itemTotalsOf([FIRST, SECOND, FIRST], order.lines);
+
+    expect(totals.reduce((sum, total) => sum + total.total_cents, 0)).toBe(order.subtotal_cents);
+  });
+
+  it('throws when positions and lines do not belong together', () => {
+    const { lines } = freezeOrderLines([line(1000, 1)]);
+
+    expect(() => itemTotalsOf([FIRST, SECOND], lines)).toThrow();
+  });
+});
+
 describe('freezeOrderLines snapshot ordering is locale-independent', () => {
   it('orders equal-sort_order names by code point (uppercase before lowercase), not by locale', () => {
     const line: OrderLineInput = {
