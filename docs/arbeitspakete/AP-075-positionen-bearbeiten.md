@@ -1,12 +1,12 @@
-# AP-075 · Positionen nachträglich bearbeiten (Größe, einzelne Stücke)
+# AP-075 · Positionsblatt wie im Prototyp: Größe, Stückzahl, Extras, „ohne“, Preis
 
 - **Status:** vorgeschlagen
-- **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-10-28
+- **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Auftrag Sirat (aus AP-070 Teil C herausgelöst, 2026-10-28)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Ansage steht aus (Epic AP-060, Bau nach Planfreigabe)
 - **Phase:** —
-- **Rang:** 2.95 — Nutzen: Korrekturen am Zettel ohne Löschen und Neuaufnehmen; nicht nötig für den ersten Piloteinsatz
+- **Rang:** 2.894 — Nutzen: Sirat hat es am 2026-11-03 beim Prototyp-Vergleich gefordert: Korrekturen am Zettel ohne Löschen und Neuaufnehmen, Preise stimmen sofort
 - **Epic:** AP-060
 - **In Arbeit seit:** — · **Fertig am:** —
 
@@ -14,7 +14,7 @@
 
 > Als Aushilfe am Tresen will ich eine aufgenommene Position nachträglich ändern (Größe wechseln, einzelne Stücke unterschiedlich belegen), damit ich mich beim Telefonat nicht durch Löschen und Neuaufnehmen verhaspele.
 
-Erweitert das Positionsblatt aus AP-070 Teil C. Beträge bleiben ausschließlich vom Server (Vorschau).
+Erweitert das Positionsblatt aus AP-070 Teil C. Beträge bleiben ausschließlich vom Server (Vorschau). **Auftrag Sirat 2026-11-03:** Im Blatt wie im Prototyp die Pizza ändern und die Stückzahl wählen, Extras und „ohne“ als Auswahlliste, Preis wird mitgerechnet. Die Auswahlliste für Extras gibt es schon; es fehlen Größe, Stückzahl, „ohne“ und die Preiszeile im Blatt.
 
 **Vorführung:** „23 groß, 2 Stück“ aufnehmen, ein Stück auf „klein“ ändern und beim anderen ein Extra ergänzen, die Summe kommt vom Server.
 
@@ -22,12 +22,14 @@ Erweitert das Positionsblatt aus AP-070 Teil C. Beträge bleiben ausschließlich
 
 - **Berührt:** [FEST] Regel 5 (Beträge vom Server), Regel 9 (eine Speisekarte) · [STACK] ADR 0032, 0042, 0044 · [OFFEN] Q62 („Ohne“-Zutaten, Backend fehlt)
 - **Business Brain:** —
-- **Nicht Teil dieses Pakets:** „Ohne“-Zutaten (Q62), Ändern einer schon angelegten Bestellung (AP-071)
+- **Nicht Teil dieses Pakets:** Ändern einer schon angelegten Bestellung (AP-071)
 
 ## Abnahmekriterien
 
 - [ ] Größe einer Position lässt sich im Positionsblatt ändern; Extras, die es in der neuen Größe nicht gibt, werden sichtbar entfernt.
 - [ ] Eine Position mit mehreren Stücken lässt sich in einzelne Stücke aufteilen, und jedes Stück bekommt eigene Extras und eine eigene Notiz.
+- [ ] Das Blatt zeigt den Preis der Position vom Server (Prototyp `render.js`, Blatt „Extras und Notiz“).
+- [ ] „Ohne“-Zutaten als Auswahlliste, gezeigt als „− Champignons, + Zwiebeln“; Preisregel nach Q62, Zutatenliste je Gericht auf dem Server, Tests zuerst.
 - [ ] Summen nur vom Server; nach jeder Änderung eine neue Vorschau, alte Summe sofort weg.
 - [ ] Prototyp-Abgleich (ADR 0044), WCAG 2.2 AA (axe hell/dunkel, Tastatur, Vorleser von Hand).
 - [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
@@ -57,7 +59,7 @@ Folgt in Phase 1 (`planner`).
 
 ## Braucht von Sirat
 
-—
+Angefragt 2026-11-03: **Preisregel „ohne“ (Q62):** Gilt, dass reines Weglassen nicht billiger macht und eine weggelassene Zutat nur hinzugefügte Extras ausgleicht, höchstens bis zu deren Wert? Der Server braucht dafür eine Zutatenliste je Gericht.
 
 ## Ergebnis
 
