@@ -74,7 +74,7 @@ Alle mit Datum in [AP-070](../arbeitspakete/AP-070-handannahme-oberflaeche.md) (
 - **Wackelnde Tests unter Last:** `App.today`, `App.errors`, `App.overview`, `App.anmelden` — einzeln grün, im Gesamtlauf gelegentlich rot. Eigene Scheibe nötig.
 - **Fix-Zweig Einladungs-Test:** `fix/redeem-invitation-pin-leak-check` wartet auf Commit-Ansage in seiner Sitzung.
 - **AP-048** (Sicherheits-Updates zod u. a., 1 Fund „hoch“): Ansage steht aus — vor echtem Pilotbetrieb erledigen.
-- **Termin 29.10. (Markteintritt laut Business Brain):** im Repo nicht geplant, Q27 im Vault offen. Mit A/B steht Abholung/Mitnehmen; Lieferung (D), Druck und Q63 fehlen.
+- **Markteintritts-Termin:** offen, das frühere Datum ist gestrichen (Sirat 2026-10-30). Mit A/B steht Abholung/Mitnehmen; Lieferung (D), Druck und Q63 fehlen.
 
 ## Nächster Schritt
 

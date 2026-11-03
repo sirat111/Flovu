@@ -51,7 +51,7 @@ Sitzung: Jarvis mit Sirat (21.–23.10., sehr lang, über zwei Tagesgrenzen) · 
 - **Design-System-Folgeauftrag** „gewählt/aktuell ohne Farbe“ für `.seg`/`.chips`/`.piece` und Leiste (ADR 0032, Tokens = Sirat); forced-colors-Rand auch ins Claude-Design-System „fluvo Fokus“ (Q58).
 - **Wortlaut** „nicht abgeholt“ (drei Varianten) — Sirat.
 - **Reste aus AP-072** (im AP): Übersichtsblatt nachziehen (`OPEN_STATES` statt `'received'` ×3, `<div role="dialog">`), `SheetFrame` + gemeinsamer Adress-Hook für beide Blätter, gemeinsamer Lade-Hook (`useListLoader`), Typ-Union für Listen/Detail (W1), K3-Regel „Grund passt zur Art“ dreifach.
-- **Business Brain (nur gelesen, `log.md` 22.10.):** Eintrag vom 22.10. zu MVP-Zuschnitt („Basis-System“), einem **nahen Markteintritt-Termin** und einem geänderten Preismodell für KI-Kanäle — das Repo (Roadmap, Briefing) kennt diesen Stand **nicht**; Zahlen und Termin stehen bewusst nur im Vault. Vor dem nächsten AP mit Sirat abgleichen: Was heißt „Basis-System“ für die Baureihenfolge (AP-073, AP-067, AP-002 Druck), und was bedeutet der Termin für die Pilot-Vorführung?
+- **Business Brain (nur gelesen, `log.md` 22.10.):** Eintrag vom 22.10. zu MVP-Zuschnitt („Basis-System“) und einem geänderten Preismodell für KI-Kanäle — das Repo (Roadmap, Briefing) kennt diesen Stand **nicht**; Zahlen stehen bewusst nur im Vault. Vor dem nächsten AP mit Sirat abgleichen: Was heißt „Basis-System“ für die Baureihenfolge (AP-073, AP-067, AP-002 Druck)?
 
 ## Nächster Schritt
 

@@ -40,4 +40,4 @@ Seit dem Pilot-Termin vom 2026-09-25 stand im Raum, dass der Bon nicht über ein
 - **Roadmap R2** zeigt wieder den Star-Weg. Der Hinweis im Briefing (§7 „Inzwischen entschieden“) wird auf diesen ADR gesetzt.
 - **Beim Piloten** braucht es eine Netzwerkdose oder einen Router in Kabelreichweite des Tresens und eine Steckdose — vor der Installation klären.
 - **Business Brain:** Annahme A21 (Zero-Hardware-Start) gilt für den Piloten nicht mehr vollständig — ein Drucker (~250 €) wird gestellt oder gekauft. Nachtrag im Vault durch Sirat.
-- **Modul `printing`** wird als eigenes AP geplant (Phase 1 nach Lieferung des Geräts); nicht vor dem 29.10. erreichbar.
+- **Modul `printing`** wird als eigenes AP geplant (Phase 1 nach Lieferung des Geräts).

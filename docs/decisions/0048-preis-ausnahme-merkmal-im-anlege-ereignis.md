@@ -42,7 +42,7 @@ Der erste Entwurf dieses ADR (`architect`) hielt `total_cents` als berechnete Su
    - Vorschau: `manual_total: { total_cents, computed_total_cents } | null`
    - Detail: `manual_total: { computed_total_cents } | null`
    - Listen und Heute: `manual_total: boolean` (F5, kurzes Textmerkmal)
-   - Verlauf: nur `manual_total: boolean` an `order.created`, **nie Beträge** (Q10)
+   - Verlauf: `manual_total: boolean` an `order.created` und `manual_total_cleared: boolean` an `order.amended` (Nachtrag 2026-11-03, konsistent zu Punkt 6), **nie Beträge** (Q10)
 
 8. **Tablet (F3, F7, F8).** Ein gesetzter Preis bleibt bei Änderungen am Zettel (Position, Menge, Bestellart, Ort) stehen; die neue berechnete Summe ist daneben sichtbar. Den gesetzten Preis bietet das Tablet vorerst nur an, wenn eine Summe dasteht (unter dem Mindestwert steht keine). Es gibt **kein Grund-Feld** — Freitext wäre Klasse a und dürfte nie ins Ereignis.
 
