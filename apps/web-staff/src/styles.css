@@ -586,6 +586,15 @@ html {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* „Preis von Hand“ unter dem Betrag einer Listenzeile: Wort statt nur Farbe, kein zweiter Betrag; darf
+   in der schmalen Summenspalte umbrechen, auch wenn der Betrag selbst nicht umbricht. */
+.manual-mark {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-2);
+  white-space: normal;
+}
 .day__no {
   display: block;
   font-size: var(--text-lg);

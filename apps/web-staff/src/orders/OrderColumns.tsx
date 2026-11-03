@@ -9,6 +9,7 @@ import {
   formatListAddress,
 } from './format';
 import { needsAcknowledgement } from './needs-ack';
+import { ManualTotalMark } from './ManualTotalMark';
 
 // Drei Spalten wie im Prototyp: zuerst „Quittieren" für alles, was noch nicht quittiert ist, danach
 // nach Bestellart „Lieferungen" und „Abholung und Mitnehmen" (im Piloten gibt es nur einen offenen
@@ -174,7 +175,10 @@ function OrderRow({
           <span className="row__addr">{formatListAddress(order.delivery_address)}</span>
         ) : null}
       </span>
-      <span className="row__sum">{formatCents(order.total_cents)}</span>
+      <span className="row__sum">
+        {formatCents(order.total_cents)}
+        {order.manual_total ? <ManualTotalMark /> : null}
+      </span>
       <span className="row__sub">
         {unacknowledged ? <span className="is-ack">Noch nicht quittiert · </span> : null}
         {ORDER_TYPE_LABEL[order.order_type]}

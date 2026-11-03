@@ -286,3 +286,15 @@ describe('searchDay', () => {
     expect(searchDay(list, '777', new Set([INCOMPLETE.id])).unknownServerHits).toBe(0);
   });
 });
+
+describe('matchesLocalSearch: Merkmal Preis von Hand', () => {
+  it('durchsucht das Merkmal nicht: die Suche bleibt bei Nummer, Name und Adresse', () => {
+    const manual: DayOrderListItem = {
+      ...order({ contact_name: 'Erika Beispiel (erfunden)' }),
+      manual_total: true,
+    };
+
+    expect(matchesLocalSearch(manual, 'Preis von Hand')).toBe(false);
+    expect(matchesLocalSearch(manual, 'Erika')).toBe(true);
+  });
+});

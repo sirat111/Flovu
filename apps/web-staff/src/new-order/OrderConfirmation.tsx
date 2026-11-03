@@ -8,7 +8,8 @@ import type { CreatedOrder } from './order-draft';
 // Bestätigung nach dem Anlegen (Prototyp annahme-bestellung, Baustein `.done`). Die Antwort auf das
 // Anlegen trägt keine Summe; deshalb liest die Bestätigung die Bestellung (`GET /api/orders/:id`) und
 // nennt deren Summe — nie die der Vorschau (Regel 5). Weicht sie von der Vorschau beim Absenden ab, steht
-// das sichtbar da, damit niemand dem Anrufer den alten Betrag bestätigt. Solange gelesen wird oder wenn
+// das sichtbar da, damit niemand dem Anrufer den alten Betrag bestätigt. Führt der Server einen von Hand
+// gesetzten Gesamtpreis, steht die berechnete Summe aus seiner Antwort daneben (ADR 0048 §7). Solange gelesen wird oder wenn
 // das Lesen scheitert, steht kein Betrag da; bei einem Fehler gibt es „Erneut laden“. Findet der Server
 // die eben angelegte Bestellung nicht, ist das ein Widerspruch und steht deutlich da. Eine Status-Region
 // steht ab dem ersten Zeichnen im Baum und sagt jeden Wechsel an — nie mit Betrag. Ohne Drucker sagt
@@ -27,7 +28,7 @@ export const CREATED_DURING_OUTAGE_TEXT =
 
 type TotalState =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly totalCents: Cents }
+  | { readonly kind: 'ready'; readonly totalCents: Cents; readonly computedCents: Cents | null }
   | { readonly kind: 'failed' }
   | { readonly kind: 'missing' };
 
@@ -35,8 +36,15 @@ function announcementOf(total: TotalState, deviates: boolean): string {
   switch (total.kind) {
     case 'loading':
       return '';
-    case 'ready':
-      return deviates ? 'Summe weicht von der Vorschau ab.' : 'Summe steht da.';
+    case 'ready': {
+      const manual = total.computedCents !== null;
+      if (deviates) {
+        return manual
+          ? 'Summe weicht von der Vorschau ab, Gesamtpreis von Hand.'
+          : 'Summe weicht von der Vorschau ab.';
+      }
+      return manual ? 'Summe steht da, Gesamtpreis von Hand.' : 'Summe steht da.';
+    }
     case 'failed':
       return 'Summe gerade nicht abrufbar.';
     case 'missing':
@@ -86,8 +94,13 @@ export function OrderConfirmation({
       let next: TotalState;
       try {
         const result = await api.getOrderDetail(order.orderId);
-        if (result.status === 'ok') next = { kind: 'ready', totalCents: result.order.total_cents };
-        else if (result.status === 'not_found') next = { kind: 'missing' };
+        if (result.status === 'ok') {
+          next = {
+            kind: 'ready',
+            totalCents: result.order.total_cents,
+            computedCents: result.order.manual_total?.computed_total_cents ?? null,
+          };
+        } else if (result.status === 'not_found') next = { kind: 'missing' };
         else {
           if (result.status === 'session_expired' && current) onExpiredRef.current();
           next = { kind: 'failed' };
@@ -133,9 +146,14 @@ export function OrderConfirmation({
         </div>
       ) : null}
       {total.kind === 'ready' ? (
-        <p>
-          Summe <b>{formatCents(total.totalCents)}</b>
-        </p>
+        <>
+          <p>
+            Summe <b>{formatCents(total.totalCents)}</b>
+          </p>
+          {total.computedCents !== null ? (
+            <p>Gesamtpreis von Hand · berechnet {formatCents(total.computedCents)}</p>
+          ) : null}
+        </>
       ) : total.kind === 'loading' ? (
         <p>Summe wird geladen …</p>
       ) : total.kind === 'failed' ? (

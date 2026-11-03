@@ -33,7 +33,8 @@ import {
 // Blatt mit einem Feld „Gesamtpreis in Euro“; „Übernehmen“ setzt einen gültigen Betrag am Entwurf, der
 // als `manual_total_cents` in Vorschau und Anlegen geht. Beide Beträge („Gesamtpreis von Hand … ·
 // berechnet …“) nennt nur die Antwort des Servers. Ist der Betrag gleich der berechneten Summe, ist das
-// keine Ausnahme. Kein Grund-Feld. Die Bestätigung vergleicht mit dem gesetzten Betrag. Offline
+// keine Ausnahme. Kein Grund-Feld. Die Bestätigung vergleicht mit dem gesetzten Betrag und nennt bei einem
+// gesetzten Preis zusätzlich die berechnete Summe, beides aus dem gelesenen Detail. Offline
 // gibt es den Knopf nicht; ein gesetzter Betrag bleibt am Entwurf. Ansagen nennen nie einen Betrag. Die
 // Uhr ist gefälscht (Fake-Timer). Erfundene Testdaten.
 
@@ -1361,6 +1362,183 @@ describe('Gesamtpreis von Hand: anlegen', () => {
 
     const done = screen.getByRole('region', { name: /^Bestellung 0042 angelegt$/ });
     expect(done.textContent ?? '').toMatch(new RegExp(`Vorschau war ${amountPattern(1250)}`));
+  });
+});
+
+describe('Gesamtpreis von Hand: die Bestätigung nennt die Beträge des Servers (ADR 0048 §7)', () => {
+  // Gesetzter und berechneter Betrag frei wählbar; `detail` legt den berechneten fest auf `COMPUTED`.
+  function detailWith(totalCents: number, computedCents: number): OrderDetail {
+    return OrderDetailSchema.parse({
+      ...detail(totalCents),
+      subtotal_cents: computedCents,
+      manual_total: { computed_total_cents: computedCents },
+    });
+  }
+
+  function deliveryDetail(totalCents: number): OrderDetail {
+    return OrderDetailSchema.parse({
+      ...detail(totalCents),
+      order_type: 'delivery',
+      subtotal_cents: DELIVERY_SUBTOTAL,
+      manual_total: { computed_total_cents: DELIVERY_COMPUTED },
+      delivery: { zone_name: 'Zone Nord (erfunden)', fee_cents: DELIVERY_FEE },
+      customer: {
+        contact_name: NAME,
+        contact_phone: PHONE,
+        note: null,
+        address: {
+          street: 'Linienweg (erfunden)',
+          house_number: '7a',
+          postal_code: '99911',
+          city_district: null,
+          floor: null,
+        },
+      },
+    });
+  }
+
+  function done(): HTMLElement {
+    return screen.getByRole('region', { name: /^Bestellung 0042 angelegt$/ });
+  }
+
+  function doneText(): string {
+    return done().textContent ?? '';
+  }
+
+  function hintPattern(computedCents: number): RegExp {
+    return new RegExp(`Gesamtpreis von Hand · berechnet ${amountPattern(computedCents)}`);
+  }
+
+  function announcement(): string {
+    return within(done()).getByRole('status').textContent ?? '';
+  }
+
+  async function createdWithAmount(
+    answer: () => GetOrderDetailResult,
+    text = '12,50',
+  ): Promise<void> {
+    await readyPage(fakeApi({ detail: answer }));
+    await setAmount(text);
+    await clickCreate();
+    await advance();
+  }
+
+  it('steht bei der Summe „Gesamtpreis von Hand · berechnet …“, ohne Abweichungswarnung', async () => {
+    await createdWithAmount(() => ({ status: 'ok', order: detail(1250) }));
+
+    expect(doneText()).toMatch(new RegExp(`Summe\\s*${amountPattern(1250)}`));
+    expect(doneText()).toMatch(hintPattern(COMPUTED));
+    expect(doneText()).not.toMatch(/weicht von der Vorschau ab|Vorschau war/);
+  });
+
+  it('der Hinweis ist sichtbarer Text, nicht nur eine Ansage', async () => {
+    await createdWithAmount(() => ({ status: 'ok', order: detail(1250) }));
+
+    const hint = within(done()).getByText(/Gesamtpreis von Hand · berechnet/);
+    expect(hint.closest('.visually-hidden')).toBeNull();
+    expect(hint.closest('[aria-hidden="true"]')).toBeNull();
+    expect(hint.closest('[role="status"]')).toBeNull();
+  });
+
+  it('der berechnete Betrag kommt aus dem gelesenen Detail, nicht aus Entwurf oder Vorschau', async () => {
+    await createdWithAmount(() => ({ status: 'ok', order: detailWith(1250, 1500) }));
+
+    expect(doneText()).toMatch(hintPattern(1500));
+    expect(doneText()).not.toMatch(new RegExp(amountPattern(COMPUTED)));
+    expect(doneText()).not.toMatch(/Vorschau war/);
+  });
+
+  it('nennt bei 0 € („aufs Haus“) die Summe 0,00 € und den berechneten Betrag', async () => {
+    await createdWithAmount(() => ({ status: 'ok', order: detail(0) }), '0,00');
+
+    expect(doneText()).toMatch(new RegExp(`Summe\\s*${amountPattern(0)}`));
+    expect(doneText()).toMatch(hintPattern(COMPUTED));
+    expect(doneText()).not.toMatch(/Vorschau war/);
+  });
+
+  it('nennt bei Lieferung als berechnet den Betrag mit Liefergebühr', async () => {
+    await readyPage(
+      fakeApi({ detail: () => ({ status: 'ok', order: deliveryDetail(2000) }) }),
+      deliveryDraft(),
+    );
+    await setAmount('20,00');
+    // Der Knopf nennt bei Lieferung zusätzlich, was im Schritt noch fehlt.
+    const next = screen.queryByRole('button', { name: /^Weiter: Kunde/ });
+    if (next !== null) fireEvent.click(next);
+    fireEvent.click(screen.getByRole('button', { name: 'Bestellung anlegen' }));
+    await advance();
+    await advance();
+
+    expect(doneText()).toMatch(new RegExp(`Summe\\s*${amountPattern(2000)}`));
+    expect(doneText()).toMatch(hintPattern(DELIVERY_COMPUTED));
+    expect(doneText()).not.toMatch(/Vorschau war/);
+  });
+
+  it('nennt der Server einen anderen gesetzten Betrag (erste Anfrage gewinnt): Warnung bleibt, nur Beträge des Servers', async () => {
+    await createdWithAmount(() => ({ status: 'ok', order: detailWith(1300, 1500) }));
+
+    expect(doneText()).toMatch(new RegExp(`Summe\\s*${amountPattern(1300)}`));
+    expect(doneText()).toMatch(hintPattern(1500));
+    expect(doneText()).toMatch(/Summe weicht von der Vorschau ab/);
+    expect(doneText()).toMatch(new RegExp(`Vorschau war ${amountPattern(1250)}`));
+    // 12,50 € nennt die Vorschau-Antwort des Servers; 14,00 € wäre die veraltete berechnete Summe.
+    expect(doneText()).not.toMatch(new RegExp(amountPattern(COMPUTED)));
+  });
+
+  it('nennt den Hinweis auch, wenn der Entwurf keinen Preis trug, der Server aber einen führt', async () => {
+    await readyPage(fakeApi({ detail: () => ({ status: 'ok', order: detail(1250) }) }));
+    await clickCreate();
+    await advance();
+
+    expect(doneText()).toMatch(hintPattern(COMPUTED));
+    expect(doneText()).toMatch(/Summe weicht von der Vorschau ab/);
+  });
+
+  it('ohne gesetzten Preis am Server steht kein Hinweis, auch wenn der Entwurf einen trug', async () => {
+    await createdWithAmount(() => ({ status: 'ok', order: detail(COMPUTED) }));
+
+    expect(doneText()).not.toContain('Gesamtpreis von Hand');
+    expect(doneText()).not.toContain('berechnet');
+    expect(doneText()).toMatch(/Summe weicht von der Vorschau ab/);
+  });
+
+  it('ohne gesetzten Preis überhaupt steht kein Hinweis und keine Warnung', async () => {
+    await readyPage(fakeApi());
+    await clickCreate();
+    await advance();
+
+    expect(doneText()).not.toContain('Gesamtpreis von Hand');
+    expect(doneText()).not.toContain('berechnet');
+    expect(announcement()).toBe('Summe steht da.');
+  });
+
+  it('solange das Lesen scheitert, steht kein Hinweis; nach „Erneut laden“ steht er da', async () => {
+    let calls = 0;
+    await createdWithAmount(() => {
+      calls += 1;
+      return calls === 1 ? { status: 'network' } : { status: 'ok', order: detail(1250) };
+    });
+
+    expect(doneText()).toMatch(/Summe gerade nicht abrufbar/);
+    expect(doneText()).not.toContain('Gesamtpreis von Hand');
+
+    fireEvent.click(within(done()).getByRole('button', { name: 'Erneut laden' }));
+    await advance();
+
+    expect(doneText()).toMatch(hintPattern(COMPUTED));
+  });
+
+  it('sagt bei gesetztem Preis „Summe steht da, Gesamtpreis von Hand.“ an, ohne Betrag', async () => {
+    await createdWithAmount(() => ({ status: 'ok', order: detail(1250) }));
+
+    expect(announcement()).toBe('Summe steht da, Gesamtpreis von Hand.');
+  });
+
+  it('sagt auch eine Abweichung bei gesetztem Preis ohne Betrag an', async () => {
+    await createdWithAmount(() => ({ status: 'ok', order: detailWith(1300, 1500) }));
+
+    expect(announcement()).toMatch(/Summe weicht von der Vorschau ab/);
+    expect(announcement()).not.toMatch(EURO_AMOUNT);
   });
 });
 

@@ -8,8 +8,10 @@ import { expect, test, type Locator, type Page, type Response } from '@playwrigh
 // Betrag in Euro, der Server rechnet und nennt zahlbaren und berechneten Betrag; angelegt wird genau mit
 // dem gesetzten Betrag, die Bestätigung zeigt ihn ohne Abweichungswarnung. Gleich der berechneten Summe
 // ist keine Ausnahme. Offline gibt es den Knopf nicht (ADR 0013). Dazu axe hell/dunkel mit offenem
-// Blatt, Tastaturbedienung und der Modus „Tastatur offen“ (1280 × 400). Geräte-Code und PIN kommen aus der
-// Seed-Ausgabe. Keine festen Wartezeiten. Namen und Rufnummern erfunden.
+// Blatt, Tastaturbedienung und der Modus „Tastatur offen“ (1280 × 400). Nach dem Anlegen ist der gesetzte
+// Preis überall erkennbar: Bestätigung, Merkmal „Preis von Hand“ in Übersicht und auf „Heute“, beide Beträge
+// im Detail-Blatt, Verlauf ohne Betrag (ADR 0048 §7). Geräte-Code und PIN kommen aus der Seed-Ausgabe.
+// Keine festen Wartezeiten. Namen und Rufnummern erfunden.
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
@@ -234,6 +236,134 @@ function confirmation(page: Page): Locator {
 
 function offlineStatus(page: Page): Locator {
   return page.getByRole('banner').getByText(/^Offline$/);
+}
+
+const MARK = 'Preis von Hand';
+const ANY_AMOUNT = /\d+,\d{2}\s*€/;
+const ANY_AMOUNT_ALL = /\d+,\d{2}\s*€/g;
+
+function confirmationHint(computed: number): RegExp {
+  return new RegExp(`Gesamtpreis von Hand · berechnet ${euroPattern(computed)}`);
+}
+
+// Legt die Abholung mit gesetztem Betrag an und wartet auf die fertige Bestätigung; gibt die berechnete
+// Summe der Vorschau.
+async function createPickupWithManualTotal(
+  page: Page,
+  person: { readonly name: string; readonly phone: string },
+  amount: { readonly text: string; readonly cents: number },
+): Promise<number> {
+  const computed = await pickupWithFunghi(page);
+  expect(computed).not.toBe(amount.cents);
+  await setManualTotal(page, amount.text, amount.cents);
+  await fillPickupCustomer(page, person.name, person.phone);
+  const created = page.waitForResponse(isCreate);
+  const read = page.waitForResponse(isDetail);
+  await createButton(page).click();
+  expect((await created).status()).toBe(201);
+  expect((await read).status()).toBe(200);
+  await expect(confirmation(page)).toContainText(amountPattern(amount.cents));
+  return computed;
+}
+
+// Lieferung nach Altdorf mit gesetztem Betrag; gibt die berechnete Summe und die Gebühr der Vorschau.
+async function createDeliveryWithManualTotal(
+  page: Page,
+  person: { readonly name: string; readonly phone: string },
+  amount: { readonly text: string; readonly cents: number },
+): Promise<{ readonly computed: number; readonly fee: number }> {
+  await openNewOrder(page, 'Lieferung');
+  await funghiLarge(page).click();
+  await funghiLarge(page).click();
+  await page.getByRole('textbox', { name: /^Rufnummer/ }).fill(person.phone);
+  await toCustomerStep(page);
+  await page.getByRole('textbox', { name: /^Name/ }).fill(person.name);
+  await page.getByRole('combobox', { name: 'Straße', exact: true }).fill('Linienweg (erfunden)');
+  await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
+  const preview = page.waitForResponse(isPreview);
+  await page.getByRole('combobox', { name: 'Ort' }).selectOption({ label: ALTDORF });
+  const body: unknown = await (await preview).json();
+  const computed = numberAt(body, ['quote', 'charge', 'computed_total_cents']);
+  const fee = numberAt(body, ['quote', 'delivery', 'terms', 'delivery_fee_cents']);
+  expect(computed).not.toBe(amount.cents);
+  expect(fee).toBeGreaterThan(0);
+
+  await expect(sumButton(page)).toBeVisible();
+  await setManualTotal(page, amount.text, amount.cents);
+  const created = page.waitForResponse(isCreate);
+  const read = page.waitForResponse(isDetail);
+  await createButton(page).click();
+  expect((await created).status()).toBe(201);
+  expect((await read).status()).toBe(200);
+  await expect(confirmation(page)).toContainText(amountPattern(amount.cents));
+  return { computed, fee };
+}
+
+async function toOverview(page: Page): Promise<void> {
+  await confirmation(page)
+    .getByRole('button', { name: /^Zur Übersicht$/ })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+}
+
+function overviewRow(page: Page, laneTitle: string, name: string): Locator {
+  return page
+    .getByRole('region', { name: new RegExp(`^${laneTitle}`) })
+    .getByRole('listitem')
+    .filter({ hasText: name });
+}
+
+async function openOverviewSheet(row: Locator, page: Page): Promise<Locator> {
+  const button = row.getByRole('button', { name: /öffnen$/ });
+  const label = (await button.textContent()) ?? '';
+  const number = /^Bestellung (.+) öffnen$/.exec(label.trim())?.[1];
+  if (number === undefined) throw new Error('Bestellnummer nicht aus dem Zeilenknopf lesbar');
+  await button.click();
+  const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
+  await expect(dialog.getByRole('list', { name: 'Positionen' })).toBeVisible();
+  return dialog;
+}
+
+async function openToday(page: Page): Promise<void> {
+  await page
+    .getByRole('navigation', { name: 'Ansichten' })
+    .getByRole('link', { name: 'Heute' })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Bestellungen heute' })).toBeVisible();
+  await expect(page.getByRole('table')).toBeVisible();
+}
+
+function todayRow(page: Page, name: string): Locator {
+  return page.getByRole('table').getByRole('row').filter({ hasText: name });
+}
+
+// Die Zeile trägt das Merkmal als sichtbaren Text und genau einen Betrag.
+async function expectMarkedRow(row: Locator, cents: number): Promise<void> {
+  await expect(row.getByText(MARK)).toBeVisible();
+  await expect(row).toContainText(amountPattern(cents));
+  const text = (await row.textContent()) ?? '';
+  expect(text.match(ANY_AMOUNT_ALL)).toHaveLength(1);
+}
+
+function noHScroll(page: Page): Promise<boolean> {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  );
+}
+
+// Weder die Seite noch die Zeile laufen seitlich über, und das Merkmal steht ganz im Bild.
+async function expectRowFits(page: Page, row: Locator, viewportWidth: number): Promise<void> {
+  await expect(row.getByText(MARK)).toBeVisible();
+  await expect
+    .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen der Seite' })
+    .toBe(true);
+  const rowBox = await row.boundingBox();
+  const markBox = await row.getByText(MARK).boundingBox();
+  if (rowBox === null || markBox === null) throw new Error('Zeile oder Merkmal ohne Maße');
+  expect(rowBox.x + rowBox.width, 'Zeile endet im Bild').toBeLessThanOrEqual(viewportWidth);
+  expect(markBox.x + markBox.width, 'Merkmal endet in der Zeile').toBeLessThanOrEqual(
+    rowBox.x + rowBox.width,
+  );
 }
 
 let seed: SeedData;
@@ -597,4 +727,141 @@ test.describe('Annahme · Gesamtpreis von Hand', () => {
     await expect(applyButton(page)).toBeInViewport();
     await expect(sheet(page).getByRole('button', { name: /^Abbrechen$/ })).toBeInViewport();
   });
+
+  test('Abholung komplett: Bestätigung mit berechnetem Betrag, Merkmal in der Zeile, im Blatt beide Beträge und „an der Kasse“ der gesetzte', async ({
+    page,
+  }) => {
+    const name = 'Preisprobe Anzeige Abholung (erfunden)';
+    await signIn(page, seed);
+    const computed = await createPickupWithManualTotal(
+      page,
+      { name, phone: '+49 30 23125 731' },
+      { text: '12,50', cents: 1250 },
+    );
+
+    await expect(confirmation(page)).toContainText(confirmationHint(computed));
+    await expect(confirmation(page)).not.toContainText('Vorschau war');
+    await expect(confirmation(page).getByText(/^Gesamtpreis von Hand · berechnet/)).toBeVisible();
+
+    await toOverview(page);
+    const row = overviewRow(page, 'Abholung und Mitnehmen', name);
+    await expectMarkedRow(row, 1250);
+
+    const dialog = await openOverviewSheet(row, page);
+    await expect(dialog).toContainText(
+      new RegExp(
+        `Zwischensumme\\s*${euroPattern(computed)}\\s*Berechnet\\s*${euroPattern(computed)}\\s*Gesamtpreis von Hand\\s*${euroPattern(1250)}`,
+      ),
+    );
+    await expect(dialog.getByText('Summe', { exact: true })).toHaveCount(0);
+    await expect(dialog.getByText(/fluvo kassiert nicht/)).toContainText(
+      new RegExp(`fluvo kassiert nicht: ${euroPattern(1250)} an der Kasse des Restaurants`),
+    );
+  });
+
+  test('Lieferung komplett: dasselbe Blatt mit der Zeile Liefergebühr, ohne Hinweis auf die Kasse', async ({
+    page,
+  }) => {
+    const name = 'Preisprobe Anzeige Lieferung (erfunden)';
+    await signIn(page, seed);
+    const { computed, fee } = await createDeliveryWithManualTotal(
+      page,
+      { name, phone: '+49 30 23125 732' },
+      { text: '20,00', cents: 2000 },
+    );
+
+    await expect(confirmation(page)).toContainText(confirmationHint(computed));
+    await expect(confirmation(page)).not.toContainText('Vorschau war');
+
+    await toOverview(page);
+    const row = overviewRow(page, 'Lieferungen', name);
+    await expectMarkedRow(row, 2000);
+
+    const dialog = await openOverviewSheet(row, page);
+    await expect(dialog).toContainText(
+      new RegExp(
+        `Zwischensumme\\s*${euroPattern(computed - fee)}\\s*Liefergebühr [^€]*?${euroPattern(fee)}\\s*Berechnet\\s*${euroPattern(computed)}\\s*Gesamtpreis von Hand\\s*${euroPattern(2000)}`,
+      ),
+    );
+    await expect(dialog.getByText('Summe', { exact: true })).toHaveCount(0);
+    await expect(dialog.getByText(/fluvo kassiert nicht/)).toHaveCount(0);
+  });
+
+  test('Heute: Zeile mit Merkmal, Blatt mit beiden Beträgen, Verlauf mit Merkmal und ohne Betrag', async ({
+    page,
+  }) => {
+    const name = 'Preisprobe Anzeige Heute (erfunden)';
+    await signIn(page, seed);
+    const computed = await createPickupWithManualTotal(
+      page,
+      { name, phone: '+49 30 23125 733' },
+      { text: '12,50', cents: 1250 },
+    );
+    await toOverview(page);
+    await openToday(page);
+
+    const row = todayRow(page, name);
+    await expectMarkedRow(row, 1250);
+
+    await row.getByText(name).click();
+    const dialog = page.getByRole('dialog', { name: /^Bestellung / });
+    const history = dialog.getByRole('region', { name: 'Verlauf' });
+    await expect(history.getByRole('listitem').first()).toBeVisible();
+    await expect(dialog).toContainText(
+      new RegExp(
+        `Berechnet\\s*${euroPattern(computed)}\\s*Gesamtpreis von Hand\\s*${euroPattern(1250)}`,
+      ),
+    );
+    await expect(history).toContainText('Angelegt von Hand · Gesamtpreis von Hand');
+    await expect(history).not.toContainText(ANY_AMOUNT);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe ohne Verstöße auf Bestätigung, Übersicht mit Merkmal und Detail-Blatt (${colorScheme})`, async ({
+      page,
+    }) => {
+      const name = `Preisprobe Axe ${colorScheme} (erfunden)`;
+      await page.emulateMedia({ colorScheme });
+      await signIn(page, seed);
+      const computed = await createPickupWithManualTotal(
+        page,
+        { name, phone: colorScheme === 'light' ? '+49 30 23125 734' : '+49 30 23125 735' },
+        { text: '12,50', cents: 1250 },
+      );
+
+      await expect(confirmation(page)).toContainText(confirmationHint(computed));
+      await expectNoAxeViolations(page);
+
+      await toOverview(page);
+      const row = overviewRow(page, 'Abholung und Mitnehmen', name);
+      await expect(row.getByText(MARK)).toBeVisible();
+      await expectNoAxeViolations(page);
+
+      const dialog = await openOverviewSheet(row, page);
+      await expect(dialog.getByText('Gesamtpreis von Hand', { exact: true })).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+  }
+
+  for (const { width, height, phone } of [
+    { width: 320, height: 568, phone: '+49 30 23125 738' },
+    { width: 360, height: 740, phone: '+49 30 23125 736' },
+    { width: 1280, height: 800, phone: '+49 30 23125 737' },
+  ]) {
+    test(`${width} × ${height}: die Zeile mit Merkmal läuft in Übersicht und auf „Heute“ nicht seitlich über`, async ({
+      page,
+    }) => {
+      const name = `Preisprobe Breite ${width} (erfunden)`;
+      await signIn(page, seed);
+      // Der größte erlaubte Betrag ist die breiteste Zeile, die es geben kann.
+      await createPickupWithManualTotal(page, { name, phone }, { text: '9999,99', cents: 999_999 });
+      await toOverview(page);
+      await page.setViewportSize({ width, height });
+
+      await expectRowFits(page, overviewRow(page, 'Abholung und Mitnehmen', name), width);
+
+      await openToday(page);
+      await expectRowFits(page, todayRow(page, name), width);
+    });
+  }
 });

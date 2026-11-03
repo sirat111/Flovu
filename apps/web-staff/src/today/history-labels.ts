@@ -4,7 +4,8 @@ import { REASON_LABEL } from '../orders/reason-labels';
 import { ENDED_WITHOUT_HANDOVER_LABEL, STATUS_LABEL } from '../orders/status-labels';
 
 // Verlauf als Text (Detailblatt auf „Heute“): jede Art hat einen deutschen Satz, nie den Code; der
-// Akteur erscheint nur als Art, nie als Person (Q10); die Uhrzeit in der Zeitzone des Restaurants.
+// Akteur erscheint nur als Art, nie als Person (Q10); ein von Hand gesetzter Gesamtpreis nur als
+// Merkmal, nie als Betrag (ADR 0048 §7); die Uhrzeit in der Zeitzone des Restaurants.
 // `Record`s und `switch` über die Unions: eine neue Art oder ein neuer Kanal muss hier einen Text
 // bekommen.
 
@@ -22,11 +23,17 @@ const CREATED_VIA: Readonly<Record<Channel, string>> = {
 
 export function historyEntryText(entry: OrderHistoryEntry): string {
   switch (entry.type) {
-    case 'order.created':
+    case 'order.created': {
       // Ohne gültigen Kanal wird keiner geraten.
-      return entry.channel === undefined ? 'Angelegt' : CREATED_VIA[entry.channel];
-    case 'order.amended':
-      return `Geändert (Fassung ${entry.revision})`;
+      const created = entry.channel === undefined ? 'Angelegt' : CREATED_VIA[entry.channel];
+      return entry.manual_total === true ? `${created} · Gesamtpreis von Hand` : created;
+    }
+    case 'order.amended': {
+      const amended = `Geändert (Fassung ${entry.revision})`;
+      return entry.manual_total_cleared === true
+        ? `${amended} · Gesamtpreis von Hand entfallen`
+        : amended;
+    }
     case 'order.delivered':
       return STATUS_LABEL.delivered;
     case 'order.handed_over':

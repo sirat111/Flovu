@@ -10,6 +10,7 @@ import { needsAcknowledgement } from '../orders/needs-ack';
 import { REASON_LABEL } from '../orders/reason-labels';
 import { ENDED_WITHOUT_HANDOVER_LABEL, STATUS_LABEL } from '../orders/status-labels';
 import { countWords } from './count-words';
+import { ManualTotalMark } from '../orders/ManualTotalMark';
 
 // Tabelle der Seite „Heute“ (Prototyp annahme-heute): Nr. · Eingang · Art · Kunde · Stand · Summe in der
 // Reihenfolge des Servers (neueste zuerst). Der Stand steht als Wort mit Zeit oder Grund da, die Farbe
@@ -160,7 +161,10 @@ function Row({
         {state.word}
         {state.sub !== null ? <small>{state.sub}</small> : null}
       </td>
-      <td className="num">{formatCents(order.total_cents)}</td>
+      <td className="num">
+        {formatCents(order.total_cents)}
+        {order.manual_total ? <ManualTotalMark /> : null}
+      </td>
     </tr>
   );
 }

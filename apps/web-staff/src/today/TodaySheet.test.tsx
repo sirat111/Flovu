@@ -844,3 +844,61 @@ describe('TodaySheet: Status-Regionen und Schleier', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('TodaySheet: Gesamtpreis von Hand (ADR 0048 §7)', () => {
+  const MANUAL = detail({
+    id: OPEN_ID,
+    order_number: '3107',
+    status: 'received',
+    ended_at: null,
+    reason_code: null,
+    subtotal_cents: 1400,
+    total_cents: 1250,
+    manual_total: { computed_total_cents: 1400 },
+  });
+
+  const MANUAL_HISTORY = history({
+    entries: [
+      {
+        type: 'order.created',
+        occurred_at: '2026-10-06T15:40:00.000Z',
+        actor_kind: 'staff',
+        reason_code: null,
+        channel: 'manual',
+        manual_total: true,
+      },
+      {
+        type: 'order.amended',
+        occurred_at: '2026-10-06T15:45:00.000Z',
+        actor_kind: 'staff',
+        reason_code: null,
+        revision: 2,
+        manual_total_cleared: true,
+      },
+    ],
+    omitted: 0,
+  });
+
+  it('nennt im Blatt „Berechnet“ und „Gesamtpreis von Hand“ mit beiden Beträgen', async () => {
+    renderSheet({ order: MANUAL });
+
+    const dialog = await loaded(MANUAL);
+
+    expect(dialog.textContent ?? '').toMatch(/Berechnet\s*14,00\s€/);
+    expect(dialog.textContent ?? '').toMatch(/Gesamtpreis von Hand\s*12,50\s€/);
+  });
+
+  it('nennt das Merkmal im Verlauf ohne jeden Betrag (Q10)', async () => {
+    renderSheet({
+      order: MANUAL,
+      answers: { history: [{ status: 'ok', history: MANUAL_HISTORY }] },
+    });
+
+    const dialog = await loaded(MANUAL);
+    const items = await historyItems(dialog);
+
+    expect(items[0]).toContain('Angelegt von Hand · Gesamtpreis von Hand');
+    expect(items[1]).toContain('Geändert (Fassung 2) · Gesamtpreis von Hand entfallen');
+    expect(historyRegion(dialog).textContent ?? '').not.toMatch(/€|\d+,\d{2}/);
+  });
+});

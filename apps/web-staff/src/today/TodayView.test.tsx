@@ -276,6 +276,59 @@ describe('TodayView: Tabelle', () => {
   });
 });
 
+describe('TodayView: Merkmal „Preis von Hand“ (ADR 0048 §7)', () => {
+  const MANUAL: DayOrderListItem = { ...base('2010'), total_cents: 1250, manual_total: true };
+  const PLAIN: DayOrderListItem = { ...base('2011'), total_cents: 1400 };
+
+  function markIn(tbl: HTMLElement, orderNumber: string): HTMLElement {
+    return within(rowOf(tbl, orderNumber)).getByText(/Preis von Hand/);
+  }
+
+  it('steht in der Spalte Summe neben dem einen Betrag', async () => {
+    await renderToday(dayList([MANUAL, PLAIN]));
+    const { total } = cellsOf(await table(), '2010');
+
+    expect(total).toContain('Preis von Hand');
+    expect(total.match(/\d+,\d{2}\s€/g)).toHaveLength(1);
+    expect(total).toMatch(/12,50\s€/);
+  });
+
+  it('nennt in der ganzen Zeile keinen zweiten Betrag', async () => {
+    await renderToday(dayList([MANUAL]));
+    const tbl = await table();
+
+    expect(markIn(tbl, '2010')).toBeDefined();
+    expect((rowOf(tbl, '2010').textContent ?? '').match(/\d+,\d{2}\s€/g)).toHaveLength(1);
+  });
+
+  it('ist sichtbarer Text und für Vorleser nicht verborgen', async () => {
+    await renderToday(dayList([MANUAL]));
+    const tbl = await table();
+    const mark = markIn(tbl, '2010');
+
+    expect(mark.closest('.visually-hidden')).toBeNull();
+    expect(mark.closest('[aria-hidden="true"]')).toBeNull();
+    // Ein Name an der Zeile würde ihren Inhalt für Vorleser überdecken.
+    expect(rowOf(tbl, '2010').hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('markiert nur die Bestellung mit gesetztem Preis; die andere Summe bleibt der reine Betrag', async () => {
+    await renderToday(dayList([MANUAL, PLAIN]));
+    const tbl = await table();
+
+    expect(markIn(tbl, '2010')).toBeDefined();
+    expect(cellsOf(tbl, '2011').total).toMatch(/^14,00\s€$/);
+    expect(rowOf(tbl, '2011').textContent ?? '').not.toContain('Preis von Hand');
+  });
+
+  it('ohne gesetzten Preis steht nirgends ein Merkmal', async () => {
+    await renderToday(dayList(ALL));
+    await table();
+
+    expect(screen.queryByText(/Preis von Hand/)).toBeNull();
+  });
+});
+
 describe('TodayView: Stand', () => {
   it('nennt eine offene Bestellung „Offen"', async () => {
     await renderToday(dayList(ALL));

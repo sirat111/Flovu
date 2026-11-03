@@ -31,7 +31,8 @@ stateDiagram-v2
       Merkmale (kein Zustand):
       quittiert / unquittiert [KI, ADR 0010],
       Bestellart, Vorbestellung + Wunschzeit,
-      Test, Notiz, Zahlung.
+      Test, Notiz, Zahlung,
+      Gesamtpreis von Hand [ADR 0048].
       order.amended = neues Ereignis, kein Statuswechsel.
     end note
 ```
@@ -74,6 +75,7 @@ stateDiagram-v2
 | quittiert | unquittiert → **unquittiert gedruckt** (Notdruck) | **Zeit** (2 Minuten ohne Quittierung; Uhr hereingereicht) | `order.printed_unacknowledged` (actor `system`, Grund Timeout) — **eigenes** Ereignis, **nicht** `order.acknowledged`; der Bon trägt die **von der KI genannte Zeit** (`quoted_minutes`) | Bon druckt **trotzdem** (mit KI-Zeit), Hinweis „unquittiert gedruckt" an der Annahme; die Bestellung bleibt beweisbar **unquittiert** | FA-06 (2a), FA-01, ADR 0010; Zahl 2 Min → K8 |
 | Zahlung erfasst | nicht erfasst → **Zahlung erfasst** | Annahme (angemeldete kassierende Person) | `order.paid` (bzw. `payment.captured`, K6) — **eigenständig**, an einen Zahlungssatz gebunden, **entkoppelt** von der Erfüllungskante (Teilzahlung je Zahlart möglich) | **kein** Statuswechsel; Mitnehmen bei Anlage, Abholung bei Übergabe; die Bareinnahme fließt in den Abschluss je Mitarbeiter (FA-16); ab hier stornoberechtigt **nur** der Inhaber | FA-15, Briefing §5.2 |
 | — (Inhalt) | — (bleibt `received`) | Annahme ändert Bestellung (FA-11) | `order.amended` | neuer Preis vom Server; geänderter Bon **auf Anforderung**; nichts überschrieben | FA-11 |
+| — (Gesamtpreis von Hand) | — (bleibt `received`) | Annahme setzt beim Anlegen einen Gesamtpreis von Hand (nur Person, nie die KI [FEST 11]); Ändern nimmt ihn zurück | `order.created` (`manual_total`) bzw. `order.amended` (`manual_total_cleared`) | `total_cents` = zahlbarer Betrag; berechnete Summe und Akteur nur im Ereignis; Fassung 1 behält den Preis, die neue Fassung rechnet neu | FA-05, ADR 0046/0048 |
 | — (Bestellart) | — (bleibt `received`) | Annahme wechselt Bestellart (FA-11 3d), **solange die Bestellung offen (`received`) und keine Zahlung erfasst** ist | `order.amended` (**kein** Statuswechsel) | **Server rechnet neu:** Lieferung→Abholung → Liefergebühr entfällt; Abholung→Lieferung → Zone und Mindestbestellwert neu geprüft, **Ablehnung möglich als typisiertes Ergebnis**; neuer Bon nur auf Anforderung (FA-11); für die **Endübergänge zählt die aktuelle Bestellart** | FA-11 (3d) |
 
 **[Nachtrag 2026-10-21, AP-068 — Quittieren im Piloten ohne Zeitwahl]:** Abweichend von der Zeile „quittiert" oben quittiert die Annahme im Piloten **mit einem Tipp ohne Zeitwahl** (Sirat, Planfreigabe [AP-068](../../arbeitspakete/AP-068-quittieren.md)). `order.acknowledged` trägt vorerst **keine** Zeit (Payload leer, actor = Mitarbeiter-ID); `confirmed_minutes` kommt mit L37 als **optionales** Feld im selben Ereignis — alte Ereignisse ohne das Feld bleiben gültig. Der **Bon-Druck** als Nebenwirkung kommt erst mit dem Druck (AP-002). Eine bereits quittierte Bestellung antwortet auf eine erneute Quittierung mit `changed:false`, auch wenn sie inzwischen beendet ist (Idempotenz vor Offen-Prüfung); nur eine **un**quittierte beendete Bestellung wird typisiert abgelehnt (`not_open`). Hand-Bestellungen erzeugen **kein** eigenes `order.acknowledged`, sondern werden mit `acknowledged: true` in `order.created` angelegt (ADR [0010](../../decisions/0010-bon-nach-quittierung-hier-essen-raus-nie-abgeholt.md), Nachtrag 2026-10-21).

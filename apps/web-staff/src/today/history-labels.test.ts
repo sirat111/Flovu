@@ -198,6 +198,73 @@ describe('historyEntryText: Wortlaut', () => {
   });
 });
 
+describe('historyEntryText: Gesamtpreis von Hand (ADR 0048)', () => {
+  function created(fields: { readonly channel?: string; readonly manual_total: boolean }) {
+    return entry({
+      type: 'order.created',
+      occurred_at: AT,
+      actor_kind: 'staff',
+      reason_code: null,
+      ...fields,
+    });
+  }
+
+  function amended(revision: number, cleared: boolean) {
+    return entry({
+      type: 'order.amended',
+      occurred_at: AT,
+      actor_kind: 'staff',
+      reason_code: null,
+      revision,
+      manual_total_cleared: cleared,
+    });
+  }
+
+  it('hängt bei einer Anlage mit gesetztem Preis das Merkmal an den Grundtext', () => {
+    expect(historyEntryText(created({ channel: 'manual', manual_total: true }))).toBe(
+      'Angelegt von Hand · Gesamtpreis von Hand',
+    );
+  });
+
+  it('nennt das Merkmal auch ohne gültigen Kanal, ohne einen zu raten', () => {
+    expect(historyEntryText(created({ manual_total: true }))).toBe(
+      'Angelegt · Gesamtpreis von Hand',
+    );
+  });
+
+  it('ohne gesetzten Preis bleibt es beim Grundtext', () => {
+    expect(historyEntryText(created({ channel: 'manual', manual_total: false }))).toBe(
+      'Angelegt von Hand',
+    );
+  });
+
+  it('nennt bei einer Änderung, dass der gesetzte Preis entfallen ist, mit der Fassung', () => {
+    expect(historyEntryText(amended(2, true))).toBe(
+      'Geändert (Fassung 2) · Gesamtpreis von Hand entfallen',
+    );
+    expect(historyEntryText(amended(3, true))).toBe(
+      'Geändert (Fassung 3) · Gesamtpreis von Hand entfallen',
+    );
+  });
+
+  it('ohne entfallenen Preis bleibt es bei der Fassung', () => {
+    expect(historyEntryText(amended(2, false))).toBe('Geändert (Fassung 2)');
+  });
+
+  it('die Zeile des Verlaufs trägt das Merkmal, nennt aber nie einen Betrag (Q10)', () => {
+    const lines = [
+      historyLine(created({ channel: 'manual', manual_total: true }), 'Europe/Berlin'),
+      historyLine(amended(2, true), 'Europe/Berlin'),
+    ];
+
+    for (const line of lines) {
+      expect(line.text).toContain('Gesamtpreis von Hand');
+      expect(line.text).not.toMatch(/€|\d+,\d{2}|_cents/);
+      expect(line.actor).toBe('Mitarbeiter');
+    }
+  });
+});
+
 describe('HISTORY_ACTOR_LABEL', () => {
   it('nennt jede Akteur-Art als Wort, nie eine Person', () => {
     expect(HISTORY_ACTOR_LABEL).toEqual({
