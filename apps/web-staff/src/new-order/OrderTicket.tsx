@@ -1,6 +1,13 @@
 import { useId, type ReactNode, type RefObject } from 'react';
-import type { OrderLinesError, OrderPreviewError, OrderType, QuoteLine } from '@fluvo/schemas';
-import { MinusIcon, NoteIcon, PlusIcon, TrashIcon } from '../icons';
+import type {
+  Cents,
+  OrderLinesError,
+  OrderPreviewError,
+  OrderType,
+  PreviewManualTotal,
+  QuoteLine,
+} from '@fluvo/schemas';
+import { MinusIcon, NoteIcon, PenIcon, PlusIcon, TrashIcon } from '../icons';
 import { ORDER_TYPE_LABEL, formatCents } from '../orders/format';
 import {
   INVALID_PREVIEW_TEXT,
@@ -22,7 +29,11 @@ import type { OrderPreviewState } from './use-order-preview';
 // unter dem Mindestwert statt der Summe der Fehlbetrag — alles aus der Antwort des Servers. Die
 // Seite rechnet nie selbst (Regel 5). Eine Grenze (Menge, Positionen) steht sichtbar am Zettel. In
 // einer änderbaren Eingabe ist jede Position ein Knopf „…: Extras und Notiz“ (Prototyp `cartLine`);
-// er nennt gewählte Extras und die Notiz.
+// er nennt gewählte Extras und die Notiz. Gesamtpreis von Hand (ADR 0048 §8): Steht eine angenommene
+// Summe da und ist die Eingabe änderbar und online, ist die fette Summenzeile ein Knopf „…, Gesamtpreis
+// ändern“ (Prototyp `sum__tap`, Stift). Nennt der Server einen gesetzten Betrag, ist die fette Summe der
+// zahlbare, darunter stehen beide Beträge als Text (`sum__changed`). Ist ein Betrag gesetzt, aber keine
+// Summe da, steht nur das Merkmal mit „Zurücknehmen“ — nie ein Betrag aus dem Entwurf.
 
 const GOODS_ERROR_TEXT: Readonly<Record<OrderLinesError, string>> = {
   item_unavailable: UNAVAILABLE_TEXT,
@@ -91,6 +102,22 @@ function articles(count: number): string {
   return count === 1 ? '1 Artikel' : `${count} Artikel`;
 }
 
+// Gesamtpreis von Hand am Zettel; die Seite füllt es (`useManualTotal`).
+export interface TicketManualTotal {
+  // Summenzeile als Knopf; fehlt er, ist sie kein Knopf.
+  readonly onEdit: (() => void) | undefined;
+  // Gesetzt, aber keine Summe: das Merkmal steht für sich.
+  readonly setWithoutSum: boolean;
+  // „Zurücknehmen“ am Merkmal; fehlt er (gesperrte Eingabe), gibt es den Knopf nicht.
+  readonly onRevert: (() => void) | undefined;
+}
+
+const NO_MANUAL_TOTAL: TicketManualTotal = {
+  onEdit: undefined,
+  setWithoutSum: false,
+  onRevert: undefined,
+};
+
 export function OrderTicket({
   draft,
   lines,
@@ -106,6 +133,7 @@ export function OrderTicket({
   actions,
   onEditLine,
   editHint = false,
+  manualTotal = NO_MANUAL_TOTAL,
 }: {
   readonly draft: OrderDraft;
   readonly lines: readonly TicketLine[];
@@ -127,6 +155,7 @@ export function OrderTicket({
   // Position antippen öffnet das Positionsblatt; fehlt er (gesperrte Eingabe), ist sie kein Knopf.
   readonly onEditLine?: ((lineId: string) => void) | undefined;
   readonly editHint?: boolean;
+  readonly manualTotal?: TicketManualTotal;
 }) {
   const titleId = useId();
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -211,7 +240,13 @@ export function OrderTicket({
       ) : null}
       {notice === null ? null : <p className="blocked">{notice}</p>}
       <div className="ticket__foot">
-        <TicketSum preview={preview} orderType={draft.orderType} onRetry={onRetryPreview} />
+        <TicketSum
+          preview={preview}
+          orderType={draft.orderType}
+          onRetry={onRetryPreview}
+          onEditTotal={manualTotal.onEdit}
+        />
+        {manualTotal.setWithoutSum ? <ManualTotalMark onRevert={manualTotal.onRevert} /> : null}
         {actions}
       </div>
     </aside>
@@ -314,15 +349,73 @@ export function nextSumAnnouncement(last: SumSaid, preview: OrderPreviewState): 
   return next.text === last.text && next.problem === last.problem ? last : next;
 }
 
+// Gesetzter Gesamtpreis ohne Summe: nur das Merkmal, kein Betrag.
+function ManualTotalMark({ onRevert }: { readonly onRevert: (() => void) | undefined }) {
+  return (
+    <div className="sum sum__manual">
+      <span className="sum__hint sum__changed">Gesamtpreis von Hand gesetzt</span>
+      {onRevert === undefined ? null : (
+        // Sichtbar „Zurücknehmen“; der Name sagt dazu, was zurückgenommen wird. Der ganze Name steht
+        // versteckt in einem Stück: ein versteckter Zusatz allein bekäme in Chrome ein Leerzeichen davor
+        // („Zurücknehmen : …“), weil der Baustein ihn absolut setzt.
+        <button type="button" className="btn" data-refocus="ticket" onClick={onRevert}>
+          <span aria-hidden="true">Zurücknehmen</span>
+          <span className="visually-hidden">Zurücknehmen: Gesamtpreis von Hand</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Fette Summenzeile; mit `onEdit` ein Knopf „…, Gesamtpreis ändern“ (Stift).
+// `describedBy`: der Hinweis mit beiden Beträgen, solange ein Betrag gesetzt ist.
+function TotalRow({
+  cents,
+  onEdit,
+  describedBy,
+}: {
+  readonly cents: Cents;
+  readonly onEdit: (() => void) | undefined;
+  readonly describedBy: string | undefined;
+}) {
+  if (onEdit === undefined) {
+    return (
+      <>
+        <span className="total">Summe</span>
+        <span className="total">{formatCents(cents)}</span>
+      </>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="sum__tap"
+      data-sum-tap=""
+      aria-describedby={describedBy}
+      onClick={onEdit}
+    >
+      <span className="total">Summe</span>{' '}
+      <span className="total sum__amount">
+        {formatCents(cents)}
+        <PenIcon />
+      </span>
+      <span className="visually-hidden">, Gesamtpreis ändern</span>
+    </button>
+  );
+}
+
 function TicketSum({
   preview,
   orderType,
   onRetry,
+  onEditTotal,
 }: {
   readonly preview: OrderPreviewState;
   readonly orderType: OrderType;
   readonly onRetry: () => void;
+  readonly onEditTotal: (() => void) | undefined;
 }) {
+  const changedId = useId();
   switch (preview.kind) {
     case 'empty':
     case 'expired':
@@ -369,7 +462,7 @@ function TicketSum({
         />
       );
     case 'ready': {
-      const { quote, verdict } = preview.preview;
+      const { quote, verdict, manual_total: manual } = preview.preview;
       // `verdict.ok` ohne Summe schließt das Antwort-Schema aus (`OrderPreviewResponseSchema`); der
       // Zweig ist nur Absicherung, damit nie ein Betrag ohne Rechnung dasteht.
       if (
@@ -410,8 +503,12 @@ function TicketSum({
             <span>{formatCents(quote.goods.subtotal_cents)}</span>
             <span>Liefergebühr {terms.zone_name}</span>
             <span>{formatCents(terms.delivery_fee_cents)}</span>
-            <span className="total">Summe</span>
-            <span className="total">{formatCents(quote.charge.computed_total_cents)}</span>
+            <TotalRow
+              cents={manual?.total_cents ?? quote.charge.computed_total_cents}
+              onEdit={onEditTotal}
+              describedBy={manual === null ? undefined : changedId}
+            />
+            {manual === null ? null : <ChangedHint id={changedId} manual={manual} />}
             {terms.delivery_time_minutes === null ? null : (
               <span className="sum__hint">
                 Lieferzeit {minutesLabel(terms.delivery_time_minutes)}
@@ -422,10 +519,24 @@ function TicketSum({
       }
       return (
         <div className="sum">
-          <span className="total">Summe</span>
-          <span className="total">{formatCents(quote.charge.computed_total_cents)}</span>
+          <TotalRow
+            cents={manual?.total_cents ?? quote.charge.computed_total_cents}
+            onEdit={onEditTotal}
+            describedBy={manual === null ? undefined : changedId}
+          />
+          {manual === null ? null : <ChangedHint id={changedId} manual={manual} />}
         </div>
       );
     }
   }
+}
+
+// Beide Beträge aus der Antwort des Servers, als Text (nie nur Farbe).
+function ChangedHint({ id, manual }: { readonly id: string; readonly manual: PreviewManualTotal }) {
+  return (
+    <span id={id} className="sum__hint sum__changed">
+      Gesamtpreis von Hand {formatCents(manual.total_cents)} · berechnet{' '}
+      {formatCents(manual.computed_total_cents)}
+    </span>
+  );
 }

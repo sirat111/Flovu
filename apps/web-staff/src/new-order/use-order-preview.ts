@@ -21,7 +21,7 @@ import { previewRoundOf, quoteDraftOf, type OrderDraft } from './order-draft';
 // sofort neu. Beträge zeigt die Seite nur aus `ready` — ohne aktuelle Antwort steht kein
 // Euro-Betrag als Summe da (Regel 5). Offline (`offline`) geht keine Anfrage hinaus und es steht kein
 // Betrag da, auch nicht der zuletzt berechnete (ADR 0013); nach der Rückkehr fragt die Seite genau einmal
-// für den stehenden Zettel, wenn dazu noch keine gültige Antwort da ist.
+// für den stehenden Zettel neu — auch wenn dazu eine Antwort von vor der Störung da ist.
 
 export type OrderPreviewState =
   // Nichts auf dem Zettel: nichts zu rechnen.
@@ -187,23 +187,26 @@ export function useOrderPreview(
     }, seconds * 1000);
   }, []);
 
-  // Offline gewesen: eine gescheiterte Antwort zum stehenden Zettel gilt nach der Rückkehr nicht mehr.
-  const resumeRef = useRef(false);
+  // Offline: keine Antwort von vor der Störung gilt nach der Rückkehr (ADR 0013). Sie wird schon beim
+  // Wechsel verworfen, auch eine noch laufende und der gemerkte Eintrag: nach der Rückkehr steht sofort
+  // `pending` (oder die Bremse) da, und gefragt wird genau einmal — während der Bremse erst nach ihrem
+  // Ablauf.
+  if (offline && answered !== null) setAnswered(null);
   useEffect(() => {
     if (offline) {
-      resumeRef.current = true;
+      generationRef.current += 1;
+      answeredRef.current = null;
+      // Ganzer Speicher: auch gemerkte Antworten anderer Eingaben sind von vor der Störung.
+      memoRef.current?.entries.clear();
       return;
     }
-    const resuming = resumeRef.current;
-    resumeRef.current = false;
     // „Sofort“ gilt nur für genau diesen Lauf; danach wieder mit Tipp-Pause, auch wenn dieser Lauf
     // nichts fragt (leerer Zettel, Lieferung).
     const now = sendNowRef.current;
     sendNowRef.current = false;
     const { body } = version;
     if (body === null || limitedRef.current) return;
-    const known = answeredRef.current;
-    if (known?.version === version && !(resuming && known.answer.kind === 'failed')) return;
+    if (answeredRef.current?.version === version) return;
     // Jeder Lauf gilt nur für seinen Entwurf; der Abbau (Änderung, Seite weg) verwirft ihn.
     let current = true;
     const send = () => {

@@ -111,6 +111,8 @@ import {
   type StreetPlaceOutcome,
 } from './order-draft';
 import { useCreateOrder } from './use-create-order';
+import { ManualTotalSheet } from './ManualTotalSheet';
+import { useManualTotal, type ManualTotalFacts } from './use-manual-total';
 import { useSheetHistory } from './use-sheet-history';
 import {
   NOTHING_SAID,
@@ -613,6 +615,8 @@ type FocusTarget =
   | { readonly tab: DraftStep }
   | 'search'
   | 'ticket'
+  // Summen-Knopf „Gesamtpreis ändern“ (sonst die Überschrift des Zettels).
+  | 'sum'
   | 'create'
   | 'retry'
   | 'discard'
@@ -841,10 +845,15 @@ function DraftPage({
   // Nach der Ablehnung einer Position: die neue Vorschau nennt sie, dann geht der Fokus dorthin.
   const awaitLineFocusRef = useRef(false);
   // Offenes Blatt: Rückfrage bei fehlendem Namen, vor dem Verwerfen, oder eine Position (Extras, Notiz).
-  // `create`: die eine Rückfrage vor dem Anlegen (Mindestbestellwert und leere Felder).
-  const [sheet, setSheet] = useState<CreateSheet | 'discard' | { readonly line: string } | null>(
-    null,
-  );
+  // `create`: die eine Rückfrage vor dem Anlegen (Mindestbestellwert und leere Felder). `total`:
+  // „Gesamtpreis ändern“ mit den Beträgen beim Öffnen.
+  const [sheet, setSheet] = useState<
+    | CreateSheet
+    | 'discard'
+    | { readonly line: string }
+    | { readonly total: ManualTotalFacts }
+    | null
+  >(null);
   // Suche: der Begriff lebt nur hier (nicht gemerkt, nie im Browser-Speicher).
   const [query, setQuery] = useState('');
   // Offline fragt die Suche nicht; der Begriff bleibt im Feld.
@@ -1037,6 +1046,12 @@ function DraftPage({
     pendingFocusRef.current = null;
     if (target === 'ticket') {
       ticketHeadingRef.current?.focus();
+      return;
+    }
+    if (target === 'sum') {
+      const button = rootRef.current?.querySelector<HTMLElement>('[data-sum-tap]');
+      if (button === null || button === undefined) ticketHeadingRef.current?.focus();
+      else button.focus();
       return;
     }
     if (target === 'create') {
@@ -1438,12 +1453,31 @@ function DraftPage({
     }
   };
 
+  const sheetTotal =
+    typeof sheet === 'object' && sheet !== null && 'total' in sheet ? sheet.total : null;
+  const manualTotal = useManualTotal({
+    draft,
+    preview: preview.state,
+    offline,
+    applyEdit: apply,
+    say,
+    onOpen: (facts) => setSheet({ total: facts }),
+    onClose: (focus) => {
+      setSheet(null);
+      pendingFocusRef.current = focus;
+    },
+  });
+
   // Zurück-Geste des Geräts (Prototyp): schließt zuerst das offene Blatt, ohne Wirkung — die Rückfrage
   // vor dem Anlegen legt nie an (ADR 0043), die vor dem Verwerfen verwirft nie. Der Fokus geht wie bei
   // Escape bzw. „Weiter aufnehmen“: ins erste fehlende Feld, sonst auf den Knopf, der das Blatt öffnete.
   const closeSheetByBack = () => {
     if (sheetLineId !== null) {
       closeLine();
+      return;
+    }
+    if (sheetTotal !== null) {
+      manualTotal.dismiss();
       return;
     }
     setSheet(null);
@@ -1670,10 +1704,18 @@ function DraftPage({
       ready !== null && (ready.verdict.ok || (waive && shortfall !== null))
         ? ready.quote.charge
         : null;
-    const refused = sendDraft(
-      charge === null ? null : charge.computed_total_cents,
-      waive ? { waiveMinimumOrder: true } : {},
-    );
+    // Zahlbar laut Vorschau: ein gesetzter Betrag nur, wenn der Server ihn in dieser Antwort nennt.
+    // Ist ein Betrag gesetzt, nennt die Vorschau ihn aber nicht (etwa unter dem Mindestwert), gibt es
+    // keinen Vergleichswert.
+    const payable =
+      ready === null || charge === null
+        ? null
+        : ready.manual_total !== null
+          ? ready.manual_total.total_cents
+          : draft.manualTotalCents === null
+            ? charge.computed_total_cents
+            : null;
+    const refused = sendDraft(payable, waive ? { waiveMinimumOrder: true } : {});
     switch (refused) {
       case null:
         say(text);
@@ -2149,6 +2191,11 @@ function DraftPage({
           phone={narrow ? null : phoneField}
           onEditLine={locked ? undefined : openLine}
           editHint={step === 'items'}
+          manualTotal={{
+            onEdit: manualTotal.facts === null ? undefined : manualTotal.open,
+            setWithoutSum: manualTotal.setWithoutSum,
+            onRevert: manualTotal.canRevert ? manualTotal.revert : undefined,
+          }}
           emptyText={
             step === 'customer' ? 'Noch leer. Unter „1 Artikel“ aufnehmen.' : EMPTY_ITEMS_TEXT
           }
@@ -2190,6 +2237,18 @@ function DraftPage({
           onNoteChange={changeSheetNote}
           onDone={closeLine}
           onRemove={removeSheetLine}
+        />
+      ) : sheetTotal !== null ? (
+        <ManualTotalSheet
+          key="total"
+          initialCents={sheetTotal.payableCents}
+          withDeliveryFee={sheetTotal.deliveryFeeCents !== null}
+          facts={manualTotal.current}
+          sumState={manualTotal.sumState}
+          isSet={draft.manualTotalCents !== null}
+          onApply={manualTotal.apply}
+          onRevert={manualTotal.revert}
+          onDismiss={manualTotal.dismiss}
         />
       ) : sheet === 'discard' ? (
         <ConfirmSheet

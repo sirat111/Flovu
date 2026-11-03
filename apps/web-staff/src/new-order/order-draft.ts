@@ -106,8 +106,8 @@ export function isUnclearLock(reason: LockReason): boolean {
 // neuen. `sending` und `locked` tragen den abgeschickten Body: der Server prüft beim Replay den
 // Body nicht, deshalb geht genau dieser Body noch einmal hinaus und nichts am Entwurf ist änderbar.
 // `previous`: der Sperrgrund vor dieser Wiederholung (`null` beim ersten Senden). `submittedTotal`:
-// Summe der Vorschau beim Absenden, für den Abgleich in der Bestätigung. `sends`: wie oft dieser
-// Body hinausging (je Versuch), damit ein erneuter unklarer Ausgang als neuer Stand erkennbar ist.
+// zahlbarer Betrag der Vorschau beim Absenden, für den Abgleich in der Bestätigung. `sends`: wie oft
+// dieser Body hinausging (je Versuch), damit ein erneuter unklarer Ausgang als neuer Stand erkennbar ist.
 // Nach dem Anlegen bleiben nur ID, Nummer und diese Summe und die letzten drei Ziffern der
 // Rufnummer (für Kopf und Ansage) — Kundenangaben und Body werden verworfen.
 export type DraftSubmission =
@@ -156,6 +156,9 @@ export interface OrderDraft {
   // Geschäftstag, von dem ein gesperrter oder sendender Entwurf über einen Tageswechsel mitgenommen wurde;
   // `null` für einen Entwurf von heute.
   readonly carriedFrom: string | null;
+  // Gesamtpreis von Hand (ADR 0048), nur der getippte Betrag; ob er gilt und was berechnet ist, sagt der
+  // Server. Bleibt bei Änderungen am Zettel stehen. `null`: nicht gesetzt.
+  readonly manualTotalCents: Cents | null;
 }
 
 export type DraftEditFailure =
@@ -179,6 +182,7 @@ export function createDraft(id: string, orderType: OrderType): OrderDraft {
     address: EMPTY_ADDRESS,
     submission: { kind: 'editing', attempt: 1, rejection: null },
     carriedFrom: null,
+    manualTotalCents: null,
   };
 }
 
@@ -637,6 +641,24 @@ export function pickStreetSuggestion(
   return { ok: true, draft: withPlace.draft, place: current === null ? 'set' : 'changed' };
 }
 
+// --- Gesamtpreis von Hand ----------------------------------------------------------------------------
+
+// Setzen und Zurücknehmen nur am änderbaren Entwurf von heute; gleicher Stand → derselbe Entwurf (keine
+// neue Fassung der Vorschau).
+function withManualTotal(draft: OrderDraft, cents: Cents | null): DraftEdit {
+  if (isLocked(draft) || draft.carriedFrom !== null) return LOCKED;
+  if (draft.manualTotalCents === cents) return { ok: true, draft };
+  return { ok: true, draft: { ...draft, manualTotalCents: cents } };
+}
+
+export function setManualTotal(draft: OrderDraft, cents: Cents): DraftEdit {
+  return withManualTotal(draft, cents);
+}
+
+export function clearManualTotal(draft: OrderDraft): DraftEdit {
+  return withManualTotal(draft, null);
+}
+
 // --- Anlegen -----------------------------------------------------------------------------------------
 
 // `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich. `carried`: vom Vortag
@@ -688,6 +710,7 @@ function bodyOf(
     ...(name === '' ? {} : { contact_name: name }),
     ...(phone === '' ? {} : { contact_phone: phone }),
     ...(note === '' ? {} : { note }),
+    ...manualTotalOf(draft),
   };
   switch (draft.orderType) {
     case 'pickup':
@@ -881,6 +904,11 @@ function stepFor(
   return current;
 }
 
+// Gesetzter Gesamtpreis für Body und Vorschau, auch 0; nicht gesetzt → kein Feld.
+function manualTotalOf(draft: OrderDraft): { readonly manual_total_cents?: Cents } {
+  return draft.manualTotalCents === null ? {} : { manual_total_cents: draft.manualTotalCents };
+}
+
 // Position ohne Notiz, so wie die Vorschau rechnet; keine Extras → kein Feld.
 function quoteItemOf(line: DraftLine) {
   return {
@@ -899,13 +927,15 @@ export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
   // Angelegt: die Bestätigung nennt die Summe des Servers; es gibt nichts mehr zu rechnen.
   if (draft.lines.length === 0 || draft.submission.kind === 'created') return null;
   const items = draft.lines.map(quoteItemOf);
-  if (draft.orderType === 'pickup') return { order_type: 'pickup', items };
-  if (draft.orderType === 'takeaway') return { order_type: 'takeaway', items };
+  const manual = manualTotalOf(draft);
+  if (draft.orderType === 'pickup') return { order_type: 'pickup', items, ...manual };
+  if (draft.orderType === 'takeaway') return { order_type: 'takeaway', items, ...manual };
   const { place } = draft.address;
   if (place === null) return null;
   return {
     order_type: 'delivery',
     items,
+    ...manual,
     delivery_address: {
       postal_code: place.postal_code,
       ...(place.district === null ? {} : { city_district: place.district }),
