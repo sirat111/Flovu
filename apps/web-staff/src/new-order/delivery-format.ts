@@ -17,6 +17,14 @@ export function shortfallText(shortfallCents: Cents, minimumCents: Cents): strin
   return `noch ${formatCents(shortfallCents)} bis zum Mindestbestellwert ${formatCents(minimumCents)}`;
 }
 
+// Grund am Zettel unter dem Mindestbestellwert, neben den Beträgen: Mindestwert und Fehlbetrag in einem Satz.
+export function belowMinimumText(shortfallCents: Cents, minimumCents: Cents): string {
+  return `Unter dem Mindestbestellwert von ${formatCents(minimumCents)}: noch ${formatCents(shortfallCents)}.`;
+}
+
+// Lieferung ohne Ort: am Zettel neben dem Warenwert und als Ansage, ohne Betrag.
+export const FEE_FOLLOWS_TEXT = 'Liefergebühr folgt mit dem Ort.';
+
 // Die Vorschau scheiterte (Netz, Zeitlimit, Server): kein Betrag.
 export function previewFailedText(failure: LoadFailureKind): string {
   return `Summe gerade nicht verfügbar — ${failureTitle(failure)}`;
@@ -32,7 +40,7 @@ export const INVALID_PREVIEW_TEXT: Readonly<Record<OrderType, string>> = {
 };
 
 // Ablehnung am Ort, je Code eine Stelle für alle Texte: Zonenbox (`title`), Statussatz, Grund am
-// Knopf und Meldung am Feld (`placeSentence`), Summe (`noSumText`), Ablehnung beim Anlegen
+// Knopf und Meldung am Feld (`placeSentence`), Zettel (`placeSumText`), Ablehnung beim Anlegen
 // (`inSentence`).
 export type PlaceRejectionCode = 'outside_delivery_area' | 'delivery_unavailable';
 
@@ -65,6 +73,7 @@ export function placeSaid(code: PlaceRejectionCode): string {
   return `${placeSentence(code)} ${ORDER_TYPE_LATER_SAID}`;
 }
 
-export function noSumText(code: PlaceRejectionCode): string {
-  return `Keine Summe: ${PLACE_REJECTION_TEXT[code].inSentence}.`;
+// Grund am Zettel, neben dem Warenwert: deshalb nicht „keine Summe“.
+export function placeSumText(code: PlaceRejectionCode): string {
+  return `${PLACE_REJECTION_TEXT[code].title}: keine Liefergebühr hinterlegt.`;
 }

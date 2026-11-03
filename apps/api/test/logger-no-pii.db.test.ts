@@ -852,6 +852,32 @@ describe('apps/api request logger (no PII)', () => {
     }
   });
 
+  // Ohne Ort traegt der Body keine Adresse. Die Antwort ist eine eigene Form; sie landet nicht im Log,
+  // auch nicht als Warenwert.
+  it('loggt die Vorschau einer Lieferung ohne Ort ohne Inhalt der Antwort', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const items = [{ item_id: randomUUID(), variant_id: randomUUID(), quantity: 1 }];
+    const lines: string[] = [];
+    const app = buildApp({ deps: fixedDeps(FIXED_NOW), log: collectingLog(lines) });
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders/preview',
+        headers: { cookie: session.cookie },
+        payload: { order_type: 'delivery', items },
+      });
+      expect(res.statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+    const log = withoutTime(lines);
+    expect(log).toContain('/api/orders/preview');
+    expect(log).toContain('"statusCode":200');
+    for (const forbidden of ['delivery_address', 'awaiting_place', 'subtotal_cents', 'goods']) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
   // Die gebremste Vorschau loggt ihre Warnzeile nur mit Tenant und Ereignis — nie PLZ, Ortsteil,
   // Geraet oder Sitzung.
   it('loggt eine gebremste Vorschau ohne PLZ, Ortsteil, Geraet oder Token', async () => {

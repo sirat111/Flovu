@@ -10,31 +10,37 @@ import type {
 import { MinusIcon, NoteIcon, PenIcon, PlusIcon, TrashIcon } from '../icons';
 import { ORDER_TYPE_LABEL, formatCents } from '../orders/format';
 import {
+  belowMinimumText,
+  FEE_FOLLOWS_TEXT,
   INVALID_PREVIEW_TEXT,
   minutesLabel,
-  noSumText,
+  placeSumText,
   previewFailedText,
-  shortfallText,
 } from './delivery-format';
 import { opensKeyboard } from './keyboard-open';
 import { UNAVAILABLE_TEXT } from './MenuPanel';
 import type { OrderDraft } from './order-draft';
-import type { OrderPreviewState } from './use-order-preview';
+import { previewRejectionOf, type OrderPreviewState } from './use-order-preview';
 
 // Bestellzettel (Prototyp annahme-bestellung, Bausteine `.ticket`, `.cart`, `.qty`, `.sum`): die
-// Positionen mit Mengenwahl — bei Menge 1 wird „Eins weniger“ zu „Entfernen“. Zeilensummen und
-// Summe stehen nur aus der Vorschau des Servers da, nur solange sie zum aktuellen Zettel gehört und
-// nur, wenn das Urteil sie annimmt; sonst steht dort kein Euro-Betrag, sondern der Stand („wird
-// berechnet“, gebremst, nicht verfügbar mit „Summe erneut berechnen“, Grund der Ablehnung, Summe
-// nach Ortswahl). Bei Lieferung stehen Warenwert, Liefergebühr der Zone, Summe und Lieferzeit da,
-// unter dem Mindestwert statt der Summe der Fehlbetrag — alles aus der Antwort des Servers. Die
-// Seite rechnet nie selbst (Regel 5). Eine Grenze (Menge, Positionen) steht sichtbar am Zettel. In
+// Positionen mit Mengenwahl — bei Menge 1 wird „Eins weniger“ zu „Entfernen“. Steht eine aktuelle
+// Antwort des Servers da, zeigt der Zettel alle Beträge, die der Server gerechnet hat; ein Grund steht
+// daneben, nicht stattdessen. Ohne aktuelle Antwort steht kein Euro-Betrag da, sondern der Stand („wird
+// berechnet“, gebremst, nicht verfügbar mit „Summe erneut berechnen“, offline; ADR 0013). Bei Lieferung
+// stehen Warenwert, Liefergebühr der Zone, Summe und Lieferzeit da. Ohne Ort oder bei abgelehntem Ort
+// ist der Warenwert die fette Zeile: Eine Endsumme gibt es ohne Gebühr nie (ADR 0040, Nachtrag
+// 2026-11-03). Nur bei einer abgelehnten Position hat der Server keinen Betrag. Die Seite rechnet nie
+// selbst (Regel 5). Eine Grenze (Menge, Positionen) steht sichtbar am Zettel. In
 // einer änderbaren Eingabe ist jede Position ein Knopf „…: Extras und Notiz“ (Prototyp `cartLine`);
 // er nennt gewählte Extras und die Notiz. Gesamtpreis von Hand (ADR 0048 §8): Steht eine angenommene
 // Summe da und ist die Eingabe änderbar und online, ist die fette Summenzeile ein Knopf „…, Gesamtpreis
-// ändern“ (Prototyp `sum__tap`, Stift). Nennt der Server einen gesetzten Betrag, ist die fette Summe der
-// zahlbare, darunter stehen beide Beträge als Text (`sum__changed`). Ist ein Betrag gesetzt, aber keine
-// Summe da, steht nur das Merkmal mit „Zurücknehmen“ — nie ein Betrag aus dem Entwurf.
+// ändern“ (Prototyp `sum__tap`, Stift). Anders als im Prototyp ist die Zeile ohne angenommene Summe kein
+// Knopf: Der Server nimmt ohne `charge` keinen gesetzten Betrag an, und der Betrag hebt keine Ablehnung
+// auf. Nennt der Server einen gesetzten Betrag, ist die fette Summe der zahlbare, darunter stehen beide
+// Beträge als Text (`sum__changed`). Ist ein Betrag gesetzt, nennt der Server ihn aber nicht, steht
+// daneben das Merkmal mit „Zurücknehmen“ — nie ein Betrag aus dem Entwurf. Fett steht dann nichts: Gezahlt
+// würde der gesetzte Betrag, also heißt die Zeile „Berechnet“ und der Warenwert steht in normaler Schrift,
+// damit die Annahme keine falsche Zahl als den zu nennenden Betrag liest.
 
 const GOODS_ERROR_TEXT: Readonly<Record<OrderLinesError, string>> = {
   item_unavailable: UNAVAILABLE_TEXT,
@@ -42,7 +48,8 @@ const GOODS_ERROR_TEXT: Readonly<Record<OrderLinesError, string>> = {
   price_missing: 'ohne Preis auf der Karte, oder ein Extra dieser Position',
 };
 
-// Grund, aus dem das Urteil keine Summe zulässt — vollständig je Code (der Typprüfer meldet neue).
+// Grund der Ablehnung, am Zettel und als Ansage, nie mit Betrag — vollständig je Code (der Typprüfer
+// meldet neue). „Keine Summe“ nur bei einer abgelehnten Position, weil dann wirklich kein Betrag dasteht.
 export function rejectionText(error: OrderPreviewError): string {
   switch (error) {
     case 'item_unavailable':
@@ -52,15 +59,15 @@ export function rejectionText(error: OrderPreviewError): string {
     case 'price_missing':
       return 'Keine Summe: eine Position oder ein Extra dieser Position hat keinen Preis auf der Karte.';
     case 'invalid_input':
-      return 'Keine Summe: über der Obergrenze für eine Bestellung.';
+      return 'Über der Obergrenze für eine Bestellung.';
     case 'below_minimum_order':
-      return 'Keine Summe: unter dem Mindestbestellwert.';
+      return 'Unter dem Mindestbestellwert.';
     case 'outside_delivery_area':
-      return noSumText('outside_delivery_area');
+      return placeSumText('outside_delivery_area');
     case 'delivery_unavailable':
-      return noSumText('delivery_unavailable');
+      return placeSumText('delivery_unavailable');
     case 'closed':
-      return 'Keine Summe: das Restaurant hat gerade geschlossen.';
+      return 'Das Restaurant hat gerade geschlossen.';
     case 'manual_total_exceeds_limit':
       return 'Gesamtpreis von Hand über der Obergrenze für eine Bestellung.';
     default: {
@@ -84,14 +91,15 @@ export interface TicketLine {
 // Hinweis unter den Positionen, solange man sie antippen kann (Schritt „Artikel“).
 export const EDIT_HINT = 'Position antippen für Extras und Notiz.';
 
-// Die Zeilen einer angenommenen Rechnung, aber nur, wenn sie genau zum Zettel passen (Anzahl und Menge
-// je Position); sonst stünden Betrag oder Name an der falschen Position. `null`: keine passenden Zeilen
-// (die Summe gilt trotzdem). Eine Stelle für Zeilenbeträge und Positionsnamen.
+// Die Zeilen einer bepreisten Rechnung, gleich wie das Urteil lautet, aber nur, wenn sie genau zum
+// Zettel passen (Anzahl und Menge je Position); sonst stünden Betrag oder Name an der falschen Position.
+// `null`: keine passenden Zeilen (die Summe gilt trotzdem). Eine Stelle für Zeilenbeträge und
+// Positionsnamen.
 export function matchingServerLines(
   preview: OrderPreviewState,
   draft: OrderDraft,
 ): readonly QuoteLine[] | null {
-  if (preview.kind !== 'ready' || !preview.preview.verdict.ok) return null;
+  if (preview.kind !== 'ready') return null;
   const { goods } = preview.preview.quote;
   if (!goods.ok || goods.lines.length !== draft.lines.length) return null;
   return goods.lines.every((line, index) => line.quantity === draft.lines[index]?.quantity)
@@ -143,6 +151,7 @@ export function OrderTicket({
   onEditLine,
   editHint = false,
   manualTotal = NO_MANUAL_TOTAL,
+  minimumNamedBeside = false,
 }: {
   readonly draft: OrderDraft;
   readonly lines: readonly TicketLine[];
@@ -165,6 +174,10 @@ export function OrderTicket({
   readonly onEditLine?: ((lineId: string) => void) | undefined;
   readonly editHint?: boolean;
   readonly manualTotal?: TicketManualTotal;
+  // Im Schritt „Kunde“ nennen die Zonenbox den Fehlbetrag und der Hinweis am Knopf den Mindestwert. Der
+  // Satz im Zettel fiele dann doppelt und kostete die Zeile, die bei niedriger Höhe die Seite zum Scrollen
+  // brächte.
+  readonly minimumNamedBeside?: boolean;
 }) {
   const titleId = useId();
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -264,6 +277,8 @@ export function OrderTicket({
           orderType={draft.orderType}
           onRetry={onRetryPreview}
           onEditTotal={manualTotal.onEdit}
+          minimumNamedBeside={minimumNamedBeside}
+          manualUnconfirmed={manualTotal.setWithoutSum}
         />
         {manualTotal.setWithoutSum ? <ManualTotalMark onRevert={manualTotal.onRevert} /> : null}
         {actions}
@@ -314,8 +329,7 @@ function SumNote({
   );
 }
 
-// Zuletzt angesagter Stand der Summe; `problem`: es stand gerade keine Summe da (Fehler, Bremse,
-// Ablehnung).
+// Zuletzt angesagter Stand der Summe; `problem`: die Summe galt gerade nicht (Fehler, Bremse, Ablehnung).
 export interface SumSaid {
   readonly text: string;
   readonly problem: boolean;
@@ -342,7 +356,6 @@ export function nextSumAnnouncement(last: SumSaid, preview: OrderPreviewState): 
     case 'offline':
       return last;
     case 'empty':
-    case 'needs_place':
       next = NOTHING_SAID;
       break;
     case 'failed':
@@ -359,7 +372,10 @@ export function nextSumAnnouncement(last: SumSaid, preview: OrderPreviewState): 
       break;
     case 'ready': {
       const { verdict } = preview.preview;
-      if (!verdict.ok) next = { text: rejectionText(verdict.error), problem: true };
+      const rejection = previewRejectionOf(preview.preview);
+      if (rejection !== null) next = { text: rejectionText(rejection), problem: true };
+      // Noch keine Summe und keine Ablehnung: Hier gibt es nichts anzusagen.
+      else if (!verdict.ok) next = NOTHING_SAID;
       else if (last.problem) next = { text: 'Summe steht wieder da.', problem: false };
       else return last;
       break;
@@ -428,25 +444,22 @@ function TicketSum({
   orderType,
   onRetry,
   onEditTotal,
+  minimumNamedBeside,
+  manualUnconfirmed,
 }: {
   readonly preview: OrderPreviewState;
   readonly orderType: OrderType;
   readonly onRetry: () => void;
   readonly onEditTotal: (() => void) | undefined;
+  readonly minimumNamedBeside: boolean;
+  // Ein Betrag von Hand ist gesetzt, der Server bestätigt ihn nicht: keine Zeile fett.
+  readonly manualUnconfirmed: boolean;
 }) {
   const changedId = useId();
   switch (preview.kind) {
     case 'empty':
     case 'expired':
       return null;
-    case 'needs_place':
-      return (
-        <div className="sum">
-          <span className="sum__hint">
-            Summe nach Ortswahl: Liefergebühr und Mindestbestellwert hängen vom Ort ab.
-          </span>
-        </div>
-      );
     case 'pending':
       return (
         <div className="sum">
@@ -481,40 +494,54 @@ function TicketSum({
         />
       );
     case 'ready': {
-      const { quote, verdict, manual_total: manual } = preview.preview;
-      // `verdict.ok` ohne Summe schließt das Antwort-Schema aus (`OrderPreviewResponseSchema`); der
-      // Zweig ist nur Absicherung, damit nie ein Betrag ohne Rechnung dasteht.
-      if (
-        !verdict.ok &&
-        verdict.error === 'below_minimum_order' &&
-        quote.order_type === 'delivery' &&
-        quote.delivery.ok &&
-        quote.charge !== null
-      ) {
-        return (
-          <div className="sum">
-            <p className="blocked sum__hint">{rejectionText(verdict.error)}</p>
-            <span className="sum__hint">
-              {shortfallText(
-                quote.charge.minimum_order_shortfall_cents,
-                quote.delivery.terms.min_order_cents,
-              )}
-            </span>
-          </div>
-        );
-      }
-      if (!verdict.ok || quote.charge === null) {
+      const { quote, manual_total: manual } = preview.preview;
+      const rejection = previewRejectionOf(preview.preview);
+      // Abgelehnte Position: Der Server hat keinen Warenwert. „Angenommen“ schließt das Antwort-Schema
+      // hier aus; der Satz ist nur Absicherung, damit nie ein Stand ohne Grund dasteht.
+      if (!quote.goods.ok) {
         return (
           <div className="sum">
             <p className="blocked sum__hint">
-              {verdict.ok
+              {rejection === null
                 ? 'Keine Summe: eine Position lässt sich so nicht bestellen.'
-                : rejectionText(verdict.error)}
+                : rejectionText(rejection)}
             </p>
           </div>
         );
       }
-      if (quote.order_type === 'delivery' && quote.delivery.ok && quote.goods.ok) {
+      // Kein Ort oder Ort abgelehnt: fett der Warenwert (Prototyp `goodsRows`), keine Endsumme.
+      if (quote.charge === null) {
+        const goodsClass = manualUnconfirmed ? undefined : 'total';
+        return (
+          <div className="sum">
+            <span className={goodsClass}>Warenwert</span>
+            <span className={goodsClass}>{formatCents(quote.goods.subtotal_cents)}</span>
+            {rejection === null ? (
+              <span className="sum__hint">{FEE_FOLLOWS_TEXT}</span>
+            ) : (
+              <p className="blocked sum__hint">{rejectionText(rejection)}</p>
+            )}
+          </div>
+        );
+      }
+      // Angenommen und gleich berechnet: die berechnete Summe ist der zahlbare Betrag.
+      const total =
+        manualUnconfirmed && rejection !== null ? (
+          <>
+            <span>Berechnet</span>
+            <span>{formatCents(quote.charge.computed_total_cents)}</span>
+          </>
+        ) : (
+          <>
+            <TotalRow
+              cents={manual?.total_cents ?? quote.charge.computed_total_cents}
+              onEdit={onEditTotal}
+              describedBy={manual === null ? undefined : changedId}
+            />
+            {manual === null ? null : <ChangedHint id={changedId} manual={manual} />}
+          </>
+        );
+      if (quote.order_type === 'delivery') {
         const { terms } = quote.delivery;
         return (
           <div className="sum">
@@ -522,12 +549,18 @@ function TicketSum({
             <span>{formatCents(quote.goods.subtotal_cents)}</span>
             <span>Liefergebühr {terms.zone_name}</span>
             <span>{formatCents(terms.delivery_fee_cents)}</span>
-            <TotalRow
-              cents={manual?.total_cents ?? quote.charge.computed_total_cents}
-              onEdit={onEditTotal}
-              describedBy={manual === null ? undefined : changedId}
-            />
-            {manual === null ? null : <ChangedHint id={changedId} manual={manual} />}
+            {total}
+            {rejection === null ||
+            (rejection === 'below_minimum_order' && minimumNamedBeside) ? null : (
+              <p className="blocked sum__hint">
+                {rejection === 'below_minimum_order'
+                  ? belowMinimumText(
+                      quote.charge.minimum_order_shortfall_cents,
+                      terms.min_order_cents,
+                    )
+                  : rejectionText(rejection)}
+              </p>
+            )}
             {terms.delivery_time_minutes === null ? null : (
               <span className="sum__hint">
                 Lieferzeit {minutesLabel(terms.delivery_time_minutes)}
@@ -538,12 +571,10 @@ function TicketSum({
       }
       return (
         <div className="sum">
-          <TotalRow
-            cents={manual?.total_cents ?? quote.charge.computed_total_cents}
-            onEdit={onEditTotal}
-            describedBy={manual === null ? undefined : changedId}
-          />
-          {manual === null ? null : <ChangedHint id={changedId} manual={manual} />}
+          {total}
+          {rejection === null ? null : (
+            <p className="blocked sum__hint">{rejectionText(rejection)}</p>
+          )}
         </div>
       );
     }

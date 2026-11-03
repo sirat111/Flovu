@@ -53,6 +53,7 @@ const DELIVERY_CHARGE: DeliveryCharge = {
 };
 const KNOWN_ZONE = { ok: true, terms: TERMS } as const;
 const OUTSIDE = { ok: false, error: 'outside_delivery_area' } as const;
+const AWAITING_PLACE = { awaiting_place: true } as const;
 // Eine Lieferungs-Summe, nur ueber den gemeinsamen Obertyp gesehen.
 const WIDE_CHARGE: { readonly computed_total_cents: number; readonly exceeds_limits: boolean } =
   DELIVERY_CHARGE;
@@ -80,6 +81,8 @@ const VALID: readonly OrderQuote[] = [
   { order_type: 'delivery', delivery: KNOWN_ZONE, goods: REJECTED, charge: null },
   { order_type: 'delivery', delivery: OUTSIDE, goods: PRICED, charge: null },
   { order_type: 'delivery', delivery: OUTSIDE, goods: REJECTED, charge: null },
+  { order_type: 'delivery', delivery: AWAITING_PLACE, goods: PRICED, charge: null },
+  { order_type: 'delivery', delivery: AWAITING_PLACE, goods: REJECTED, charge: null },
 ];
 
 // Unzulaessige Zustaende kompilieren nicht.
@@ -104,6 +107,12 @@ const INVALID: readonly OrderQuote[] = [
   { order_type: 'pickup', goods: PRICED, charge: WIDE_CHARGE },
   // @ts-expect-error — Abholung mit Lieferteil (als fertiger Wert, nicht als frisches Literal).
   PICKUP_WITH_ZONE,
+  // @ts-expect-error — kein Ort, aber eine Lieferungs-Summe: ohne Zone ist keine Gebuehr bekannt.
+  { order_type: 'delivery', delivery: AWAITING_PLACE, goods: PRICED, charge: DELIVERY_CHARGE },
+  // @ts-expect-error — kein Ort, aber eine Abhol-Summe: der Warenwert ist keine Endsumme.
+  { order_type: 'delivery', delivery: AWAITING_PLACE, goods: PRICED, charge: COLLECT_CHARGE },
+  // @ts-expect-error — kein Ort und abgelehnte Position, aber eine Summe.
+  { order_type: 'delivery', delivery: AWAITING_PLACE, goods: REJECTED, charge: DELIVERY_CHARGE },
 ];
 
 // Lesen: `charge !== null` grenzt auf die vollstaendigen Zustaende ein, ohne Wurf und ohne Cast — die
@@ -130,6 +139,8 @@ describe('OrderQuote — shape', () => {
       null,
       null,
       null,
+      null,
+      null,
     ]);
     expect(VALID.map((q) => createOrderVerdict(q).ok)).toEqual([
       true,
@@ -138,11 +149,13 @@ describe('OrderQuote — shape', () => {
       false,
       false,
       false,
+      false,
+      false,
     ]);
   });
 
   it('lists the invalid states only for the type check', () => {
-    expect(INVALID).toHaveLength(10);
+    expect(INVALID).toHaveLength(13);
   });
 
   it('hands over verdict lines without the resolved extras of the kernel', () => {

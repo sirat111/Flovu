@@ -13,7 +13,10 @@ import { TENANT } from './sql-helpers.js';
 export type OrderPreview = OrderPreviewResponse;
 
 function previewVerdictOf(verdict: CreateOrderVerdict): OrderPreview['verdict'] {
-  return verdict.ok ? { ok: true } : { ok: false, error: verdict.error };
+  if (verdict.ok) return { ok: true };
+  return 'incomplete' in verdict
+    ? { ok: false, incomplete: verdict.incomplete }
+    : { ok: false, error: verdict.error };
 }
 
 // Gesetzter Gesamtpreis neben der berechneten Summe — nur, wenn das Urteil ihn als Ausnahme

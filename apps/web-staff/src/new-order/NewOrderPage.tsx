@@ -131,6 +131,7 @@ import {
 } from './OrderTicket';
 import {
   createPreviewMemo,
+  previewRejectionOf,
   useOrderPreview,
   type OrderPreviewState,
   type PreviewMemo,
@@ -189,9 +190,8 @@ function blockOf(text: string): BlockReason {
 // Prototyp. Unter dem Mindestbestellwert sperrt nichts: angelegt wird dann nur als Ausnahme (FA-05
 // Ausnahme 4b), nach Rückfrage im Blatt.
 function deliveryBlockOf(preview: OrderPreviewResponse): BlockReason | null {
-  const { quote, verdict } = preview;
-  if (verdict.ok || quote.order_type !== 'delivery') return null;
-  switch (verdict.error) {
+  if (preview.quote.order_type !== 'delivery') return null;
+  switch (previewRejectionOf(preview)) {
     case 'outside_delivery_area':
       return {
         shown: placeSentence('outside_delivery_area'),
@@ -210,9 +210,9 @@ function deliveryBlockOf(preview: OrderPreviewResponse): BlockReason | null {
 // Stelle der Position, die das Urteil der Vorschau als „aus“ nennt. Wie im Prototyp sperrt das vorab; was
 // sonst an einer Position hängt (nicht auf der Karte, kein Preis), entscheidet erst der Server beim Anlegen.
 function unavailableIndexOf(preview: OrderPreviewResponse): number | null {
-  const { quote, verdict } = preview;
-  if (verdict.ok || verdict.error !== 'item_unavailable' || quote.goods.ok) return null;
-  return quote.goods.item_index;
+  const { goods } = preview.quote;
+  if (previewRejectionOf(preview) !== 'item_unavailable' || goods.ok) return null;
+  return goods.item_index;
 }
 
 // Fehlbetrag und Mindestwert einer Lieferung unter dem Mindestbestellwert, nur aus der Vorschau des
@@ -224,9 +224,9 @@ interface MinimumShortfall {
 
 function minimumShortfallOf(preview: OrderPreviewState): MinimumShortfall | null {
   if (preview.kind !== 'ready') return null;
-  const { quote, verdict } = preview.preview;
-  if (verdict.ok || verdict.error !== 'below_minimum_order') return null;
-  if (quote.order_type !== 'delivery' || !quote.delivery.ok || quote.charge === null) return null;
+  const { quote } = preview.preview;
+  if (previewRejectionOf(preview.preview) !== 'below_minimum_order') return null;
+  if (quote.order_type !== 'delivery' || quote.charge === null) return null;
   return {
     shortfallCents: quote.charge.minimum_order_shortfall_cents,
     minimumCents: quote.delivery.terms.min_order_cents,
@@ -982,12 +982,11 @@ function DraftPage({
       : nextSumAnnouncement(sumSaid, preview.state);
   if (nextSumSaid !== sumSaid) setSumSaid(nextSumSaid);
 
-  // Der eine Satz zum Stand einer Lieferung mit Ort (`deliveryStatusText`), nachgeführt während des
+  // Der eine Satz zum Stand einer Lieferung (`deliveryStatusText`), nachgeführt während des
   // Zeichnens: ändert er sich, während die Seite eingehängt ist, wird er einmal angesagt. Beim
   // Einhängen gilt der aktuelle Satz als gesagt; ist noch keine Antwort da, wird die erste zur
-  // selben Fassung still übernommen. Ohne Lieferung oder Ort (und nach einer Ortswahl) ist er
-  // vergessen.
-  const statusForgotten = draft.orderType !== 'delivery' || draft.address.place === null;
+  // selben Fassung still übernommen. Ohne Lieferung (und nach einer Ortswahl) ist er vergessen.
+  const statusForgotten = draft.orderType !== 'delivery';
   const statusText = statusForgotten ? null : deliveryStatusText(preview.state);
   const [statusSaid, setStatusSaid] = useState<StatusSaid>(() => ({
     text: statusText,
@@ -2224,6 +2223,7 @@ function DraftPage({
           phone={narrow ? null : phoneField}
           onEditLine={locked ? undefined : openLine}
           editHint={step === 'items'}
+          minimumNamedBeside={step === 'customer'}
           manualTotal={{
             onEdit: manualTotal.facts === null ? undefined : manualTotal.open,
             setWithoutSum: manualTotal.setWithoutSum,

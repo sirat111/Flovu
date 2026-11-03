@@ -919,10 +919,10 @@ function quoteItemOf(line: DraftLine) {
   };
 }
 
-// Body für `POST /api/orders/preview`. `null`, wenn es nichts zu rechnen gibt: ohne Position, und
-// bei Lieferung ohne Ort (Beträge erst mit dem Ort). Von der Adresse nur PLZ und Ortsteil des
-// Ortes. Die Positionsnotiz geht nie in die Vorschau: sie ändert keinen Betrag, und das Schema
-// kennt sie nicht.
+// Body für `POST /api/orders/preview`. `null`, wenn es nichts zu rechnen gibt: ohne Position. Von der
+// Adresse nur PLZ und Ortsteil des Ortes; ohne Ort fehlt sie, dann nennt der Server den Warenwert (ADR
+// 0040, Nachtrag 2026-11-03). Die Positionsnotiz geht nie in die Vorschau: sie ändert keinen Betrag, und
+// das Schema kennt sie nicht.
 export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
   // Angelegt: die Bestätigung nennt die Summe des Servers; es gibt nichts mehr zu rechnen.
   if (draft.lines.length === 0 || draft.submission.kind === 'created') return null;
@@ -931,7 +931,7 @@ export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
   if (draft.orderType === 'pickup') return { order_type: 'pickup', items, ...manual };
   if (draft.orderType === 'takeaway') return { order_type: 'takeaway', items, ...manual };
   const { place } = draft.address;
-  if (place === null) return null;
+  if (place === null) return { order_type: 'delivery', items, ...manual };
   return {
     order_type: 'delivery',
     items,

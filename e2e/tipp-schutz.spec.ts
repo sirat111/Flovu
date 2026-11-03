@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { devices, expect, test, type Locator, type Page } from '@playwright/test';
+import { devices, expect, test, type Locator, type Page, type Response } from '@playwright/test';
 
 // Tipp-Schutz auf einem Tablet mit Touchscreen (Galaxy Tab S4, Chromium): Vorschlagskasten, Schleier
 // und Blatt tragen `touch-action: manipulation` (keine Doppeltipp-Lupe, keine Klickverzögerung). Ein
@@ -125,6 +125,14 @@ function isPreviewUrl(url: string, method: string): boolean {
   return url.endsWith('/api/orders/preview') && method === 'POST';
 }
 
+// Vorschau mit gewähltem Ort: Eine Lieferung fragt schon ohne Ort, diese Antwort kann noch unterwegs sein.
+function isPreviewWithPlace(res: Response): boolean {
+  return (
+    isPreviewUrl(res.url(), res.request().method()) &&
+    (res.request().postData() ?? '').includes('"delivery_address"')
+  );
+}
+
 // Schritt „Kunde und Adresse“ über „Weiter“ im Zettel, falls er noch nicht offen ist.
 async function toAddressStep(page: Page): Promise<void> {
   const next = page.getByRole('button', { name: /^Weiter: Kunde und Adresse$/ });
@@ -170,7 +178,7 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
     // Blatt öffnen: Mindestwert unterschritten, „Bestellung anlegen“ fragt nach.
     await streetBox(page).press('Escape');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
-    const preview = page.waitForResponse((res) => isPreviewUrl(res.url(), res.request().method()));
+    const preview = page.waitForResponse(isPreviewWithPlace);
     await placeField(page).selectOption({ label: ALTDORF });
     await preview;
     await createButton(page).tap();
@@ -197,7 +205,7 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
     await page.getByRole('textbox', { name: /^Name/ }).fill(name);
     await streetBox(page).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
-    const preview = page.waitForResponse((res) => isPreviewUrl(res.url(), res.request().method()));
+    const preview = page.waitForResponse(isPreviewWithPlace);
     await placeField(page).selectOption({ label: ALTDORF });
     await preview;
 
@@ -266,7 +274,7 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
     await page.getByRole('textbox', { name: /^Name/ }).fill('Tastaturprobe Blatt (erfunden)');
     await streetBox(page).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
-    const preview = page.waitForResponse((res) => isPreviewUrl(res.url(), res.request().method()));
+    const preview = page.waitForResponse(isPreviewWithPlace);
     await placeField(page).selectOption({ label: ALTDORF });
     await preview;
 

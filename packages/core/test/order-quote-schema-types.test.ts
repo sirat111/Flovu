@@ -1,5 +1,6 @@
 import type {
   CollectCharge,
+  CreateOrderVerdict,
   DeliveryCharge,
   DeliveryTerms,
   DeliveryTermsError,
@@ -10,7 +11,12 @@ import type {
   QuoteDelivery,
   RejectedGoods,
 } from '@fluvo/core';
-import type { OrderPreviewResponse, OrderQuote as OrderQuoteView } from '@fluvo/schemas';
+import type {
+  AwaitingPlace,
+  OrderPreviewResponse,
+  OrderQuote as OrderQuoteView,
+  PreviewIncompleteReason,
+} from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
 // Eine Definition der Rechnung: Die Kern-Typen sind genau die Typen der Antwort-Schemas, nicht nur
@@ -41,6 +47,16 @@ const CHECKS = {
   deliveryCharge: true satisfies Equal<
     DeliveryCharge,
     Extract<NonNullable<OrderQuoteView['charge']>, { kind: 'delivery' }>
+  >,
+  // Kein Ort: Der Zustand steht im Lieferteil und im Urteil, nie als Fehlercode.
+  awaitingPlace: true satisfies Equal<AwaitingPlace, Exclude<QuoteDelivery, { ok: boolean }>>,
+  incomplete: true satisfies Equal<
+    PreviewIncompleteReason,
+    Extract<OrderPreviewResponse['verdict'], { incomplete: unknown }>['incomplete']
+  >,
+  verdictIncomplete: true satisfies Equal<
+    PreviewIncompleteReason,
+    Extract<CreateOrderVerdict, { incomplete: unknown }>['incomplete']
   >,
 } as const;
 

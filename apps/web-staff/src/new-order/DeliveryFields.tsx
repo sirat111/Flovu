@@ -1,10 +1,11 @@
 import { useId, useState, type RefObject } from 'react';
-import { type DeliveryPlace, type StreetSuggestion } from '@fluvo/schemas';
+import { isAwaitingPlace, type DeliveryPlace, type StreetSuggestion } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import { ChevronIcon, InfoIcon, NoteIcon, TickIcon } from '../icons';
 import type { LoadFailureKind } from '../orders/OverviewNotes';
 import { formatCents } from '../orders/format';
 import {
+  FEE_FOLLOWS_TEXT,
   INVALID_PREVIEW_TEXT,
   PLACE_REJECTION_TEXT,
   TO_PICKUP_TEXT,
@@ -22,7 +23,7 @@ import {
 } from './order-draft';
 import { describedBy } from './described-by';
 import { StreetField, placeOf } from './StreetField';
-import type { OrderPreviewState } from './use-order-preview';
+import { previewRejectionOf, type OrderPreviewState } from './use-order-preview';
 
 // Schritt „Kunde und Adresse“ bei Lieferung, Abschnitt „Adresse“ (Prototyp annahme-bestellung,
 // `addressFields`, `zoneBox`): Straße mit Vorschlägen (Combobox, siehe `StreetField`), Hausnummer als
@@ -70,6 +71,7 @@ export function previewRejectsPlace(preview: OrderPreviewState): boolean {
   const { quote } = preview.preview;
   return (
     quote.order_type === 'delivery' &&
+    !isAwaitingPlace(quote.delivery) &&
     !quote.delivery.ok &&
     (quote.delivery.error === 'outside_delivery_area' ||
       quote.delivery.error === 'delivery_unavailable')
@@ -77,13 +79,13 @@ export function previewRejectsPlace(preview: OrderPreviewState): boolean {
 }
 
 // Der eine Satz zum Stand einer Lieferung, aus Zone und Urteil der aktuellen Vorschau, nie mit
-// Betrag: erreicht, nicht erreicht, außerhalb, nicht eingerichtet, Obergrenze, geschlossen,
-// Position abgelehnt, gescheitert, gebremst, zurückgewiesen. `null`, solange keine Antwort zur
-// aktuellen Fassung da ist oder der Zettel leer ist. Er ersetzt bei Lieferung die Ansage der Summe.
+// Betrag: Gebühr folgt (noch kein Ort), erreicht, nicht erreicht, außerhalb, nicht eingerichtet,
+// Obergrenze, geschlossen, Position abgelehnt, gescheitert, gebremst, zurückgewiesen. `null`, solange
+// keine Antwort zur aktuellen Fassung da ist oder der Zettel leer ist. Er ersetzt bei Lieferung die
+// Ansage der Summe.
 export function deliveryStatusText(preview: OrderPreviewState): string | null {
   switch (preview.kind) {
     case 'empty':
-    case 'needs_place':
     case 'pending':
     case 'expired':
     case 'offline':
@@ -97,8 +99,12 @@ export function deliveryStatusText(preview: OrderPreviewState): string | null {
     case 'ready':
       break;
   }
-  const { quote, verdict } = preview.preview;
+  const { quote } = preview.preview;
   if (quote.order_type !== 'delivery') return null;
+  const rejection = previewRejectionOf(preview.preview);
+  if (isAwaitingPlace(quote.delivery)) {
+    return rejection === null ? FEE_FOLLOWS_TEXT : rejectionText(rejection);
+  }
   if (!quote.delivery.ok) {
     const { error } = quote.delivery;
     if (error === 'outside_delivery_area' || error === 'delivery_unavailable') {
@@ -107,9 +113,9 @@ export function deliveryStatusText(preview: OrderPreviewState): string | null {
     return rejectionText(error);
   }
   const zone = quote.delivery.terms.zone_name;
-  if (verdict.ok) return `${zone}, Mindestbestellwert erreicht.`;
-  if (verdict.error === 'below_minimum_order') return `${zone}, Mindestbestellwert nicht erreicht.`;
-  return rejectionText(verdict.error);
+  if (rejection === null) return `${zone}, Mindestbestellwert erreicht.`;
+  if (rejection === 'below_minimum_order') return `${zone}, Mindestbestellwert nicht erreicht.`;
+  return rejectionText(rejection);
 }
 
 // Text unter dem Ort, wenn die Liste ihn braucht; `null`: nichts zu sagen.
@@ -478,7 +484,7 @@ function PlacesNote({
           {offline
             ? PLACES_OFFLINE_TEXT
             : state.kind === 'failed'
-              ? 'Ohne Ort gibt es keine Summe. Erneut laden oder auf Papier aufnehmen.'
+              ? 'Ohne Ort keine Endsumme. Erneut laden oder auf Papier aufnehmen.'
               : 'Nach der Anmeldung werden die Orte neu geladen.'}
         </span>
       </div>
@@ -529,7 +535,6 @@ function ZoneBox({
   switch (preview.kind) {
     case 'empty':
       return plain('Liefergebiet steht fest, sobald ein Artikel auf dem Zettel ist.');
-    case 'needs_place':
     case 'pending':
       return plain('Liefergebiet wird geprüft …');
     case 'rate_limited':
@@ -547,6 +552,8 @@ function ZoneBox({
   }
   const { quote } = preview.preview;
   if (quote.order_type !== 'delivery') return null;
+  // Eine Antwort ohne Ort gehört nie zur Fassung mit Ort; der Zweig grenzt nur den Typ ein.
+  if (isAwaitingPlace(quote.delivery)) return plain('Liefergebiet wird geprüft …');
   if (!quote.delivery.ok) {
     const { error } = quote.delivery;
     const title =
@@ -559,7 +566,7 @@ function ZoneBox({
         <div>
           <div id={reasonId}>
             <b>{title}</b>
-            <span>Keine Liefergebühr und keine Summe.</span>
+            <span>Keine Liefergebühr, also keine Endsumme.</span>
           </div>
           {outsideHintId === null ? null : <span id={outsideHintId}>{OUTSIDE_AREA_HINT}</span>}
         </div>

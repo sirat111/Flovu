@@ -15,7 +15,8 @@ import {
 // Die Rechnung einer Bestellung, nur lesend: Lieferteil und Warenteil werden beide ausgewertet, auch
 // wenn eine Seite scheitert, damit die Annahme alle Angaben auf einmal sieht. Eine Summe (`charge`)
 // gibt es nur, wenn sie vollstaendig ist; Fehlbetrag zum Mindestbestellwert nur bei bekannter Zone;
-// ob die Obergrenzen ueberschritten sind, meldet die Rechnung selbst.
+// ob die Obergrenzen ueberschritten sind, meldet die Rechnung selbst. Ohne Ort wird nur der Warenteil
+// ausgewertet: Die Zone wird nie bestimmt, die Gebuehr nie geraten (ADR 0040, Nachtrag 2026-11-03).
 
 const TZ = 'Europe/Berlin';
 
@@ -278,6 +279,66 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
       items: [{ item_id: f.overUnit.itemId, variant_id: f.overUnit.variantId, quantity: 1 }],
     });
     expect(q).toMatchObject({ goods: { ok: true }, charge: { exceeds_limits: true } });
+  });
+
+  describe('delivery without a place', () => {
+    function noPlace(items: Draft['items']): Draft {
+      return { order_type: 'delivery', items };
+    }
+
+    it('prices the goods and gives neither a zone, a fee nor a charge', async () => {
+      const q = await quote(noPlace([pizzaOnce()]));
+      expect(q).toEqual({
+        order_type: 'delivery',
+        delivery: { awaiting_place: true },
+        goods: {
+          ok: true,
+          subtotal_cents: 1200,
+          tax_cents: includedTax(1200, 'standard'),
+          lines: [expect.objectContaining({ line_total_cents: 1200, unit_price_cents: 1200 })],
+        },
+        charge: null,
+      });
+    });
+
+    it('prices the goods the same as with a place', async () => {
+      const items = [
+        {
+          item_id: f.pizza.itemId,
+          variant_id: f.pizza.variantId,
+          quantity: 2,
+          option_ids: [f.pizzaOptions.onion],
+        },
+        { item_id: f.drink.itemId, variant_id: f.drink.variantId, quantity: 3 },
+      ];
+      const without = await quote(noPlace(items));
+      const withPlace = await quote(delivery(POSTAL.centre, items));
+      expect(without.goods).toEqual(withPlace.goods);
+    });
+
+    it('names the rejected position at its index', async () => {
+      const q = await quote(
+        noPlace([
+          pizzaOnce(),
+          { item_id: f.soldOut.itemId, variant_id: f.soldOut.variantId, quantity: 1 },
+        ]),
+      );
+      expect(q).toEqual({
+        order_type: 'delivery',
+        delivery: { awaiting_place: true },
+        goods: { ok: false, error: 'item_unavailable', item_index: 1 },
+        charge: null,
+      });
+    });
+
+    it('does not judge the opening hours: closed belongs to the zone terms', async () => {
+      const q = await quote(noPlace([pizzaOnce()]), TUESDAY_BEFORE_OPEN_BERLIN);
+      expect(q).toMatchObject({
+        delivery: { awaiting_place: true },
+        goods: { ok: true, subtotal_cents: 1200 },
+        charge: null,
+      });
+    });
   });
 
   it('returns lines in receipt form, without the resolved extras of the kernel', async () => {

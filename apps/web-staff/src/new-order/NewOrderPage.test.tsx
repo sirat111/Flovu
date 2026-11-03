@@ -162,6 +162,22 @@ function rejectedFirstPosition(): PreviewOrderResult {
   return { status: 'ok', preview };
 }
 
+// Lieferung ohne Ort: Der Server nennt nur den Warenwert.
+function awaitingPlace(subtotalCents: number): PreviewOrderResult {
+  const preview = OrderPreviewResponseSchema.parse({
+    quote: {
+      order_type: 'delivery',
+      delivery: { awaiting_place: true },
+      goods: { ok: true, lines: [], subtotal_cents: subtotalCents, tax_cents: 0 },
+      charge: null,
+    },
+    verdict: { ok: false, incomplete: 'delivery_place_missing' },
+    contact_name_expected: true,
+    manual_total: null,
+  });
+  return { status: 'ok', preview };
+}
+
 // --- API-Double ------------------------------------------------------------------------------------
 
 interface Deferred<T> {
@@ -991,22 +1007,31 @@ describe('NewOrderPage: Bestellart wechseln', () => {
     expect(within(quantityGroup(FUNGHI_LARGE_LINE)).getByText('1')).toBeDefined();
   });
 
-  it('rechnet bei Lieferung noch nichts: keine Anfrage, kein Betrag, Hinweis „Summe nach Ortswahl“', async () => {
-    const fake = fakeApi();
+  it('fragt bei Lieferung ohne Ort ohne Adresse und zeigt den Warenwert mit dem Hinweis auf die Gebühr', async () => {
+    const fake = fakeApi({ preview: () => awaitingPlace(1357) });
     renderView(fake, { orderType: 'delivery' });
     await advance();
 
     await addFunghiLarge();
-    await advance(DELAY_MS * 3);
+    await advance(DELAY_MS);
 
-    expect(fake.previewCalls).toEqual([]);
-    expect(ticketText()).not.toMatch(EURO_AMOUNT);
-    expect(ticketText()).toMatch(/Summe nach Ortswahl/);
+    expect(fake.previewCalls).toEqual([
+      {
+        order_type: 'delivery',
+        items: [{ item_id: FUNGHI_ID, variant_id: FUNGHI_LARGE, quantity: 1 }],
+      },
+    ]);
+    expect(ticketText()).toMatch(/Warenwert\s*13,57\s*€/);
+    expect(ticketText()).toContain('Liefergebühr folgt mit dem Ort.');
+    expect(ticketText()).not.toMatch(/Summe\s*\d+,\d{2}\s*€/);
   });
 
-  it('nimmt beim Wechsel zu Lieferung eine stehende Summe weg und fragt nicht', async () => {
+  it('ersetzt beim Wechsel zu Lieferung die stehende Summe durch den Warenwert der neuen Antwort', async () => {
     const fake = fakeApi({
-      preview: () => collectPreview('pickup', [funghiLarge(1, 1150)], 1150, 1150),
+      preview: (draft) =>
+        draft.order_type === 'delivery'
+          ? awaitingPlace(1357)
+          : collectPreview('pickup', [funghiLarge(1, 1150)], 1150, 1150),
     });
     renderView(fake);
     await advance();
@@ -1018,11 +1043,12 @@ describe('NewOrderPage: Bestellart wechseln', () => {
         name: 'Lieferung',
       }),
     );
-    await advance(DELAY_MS * 2);
-
-    expect(fake.previewCalls).toHaveLength(1);
     expect(ticketText()).not.toMatch(EURO_AMOUNT);
-    expect(ticketText()).toMatch(/Summe nach Ortswahl/);
+    await advance(DELAY_MS);
+
+    expect(fake.previewCalls).toHaveLength(2);
+    expect(ticketText()).toMatch(/Warenwert\s*13,57\s*€/);
+    expect(ticketText()).not.toMatch(/Summe\s*\d+,\d{2}\s*€/);
   });
 });
 
@@ -1314,7 +1340,7 @@ describe('NewOrderPage: Vorschau nach Fehlern', () => {
     expect(fake.previewCalls).toHaveLength(2);
   });
 
-  it('zeigt bei einer Ablehnung im Urteil keine Summe, auch nicht bei Überschreiten der Obergrenze', async () => {
+  it('zeigt über der Obergrenze die Summe des Servers und daneben den Grund, keinen Knopf', async () => {
     const over = OrderPreviewResponseSchema.parse({
       quote: {
         order_type: 'pickup',
@@ -1347,8 +1373,10 @@ describe('NewOrderPage: Vorschau nach Fehlern', () => {
     await addFunghiLarge();
     await advance(DELAY_MS);
 
-    expect(ticketText()).not.toMatch(EURO_AMOUNT);
-    expect(ticketText()).toMatch(/Obergrenze/);
+    expect(ticketText()).toMatch(/Summe\s*11,50\s*€/);
+    expect(ticketText()).toContain('Über der Obergrenze für eine Bestellung.');
+    expect(ticketText()).not.toContain('Keine Summe');
+    expect(screen.queryByRole('button', { name: /Gesamtpreis ändern/ })).toBeNull();
   });
 });
 

@@ -1566,6 +1566,11 @@ html {
     padding: var(--space-4);
     gap: var(--space-3);
   }
+  /* Lieferung unter dem Mindestwert: Warenwert, Gebühr, Summe und Lieferzeit bleiben stehen; am
+     Pilotgerät passt der Fuß samt Hinweis nur mit dem knapperen Abstand ohne Scrollen der Seite. */
+  .app-shell--fixed-height .new-order .ticket__foot {
+    gap: var(--space-2);
+  }
 }
 @media (width > 1100px) and (height > 760px) {
   .app-shell--fixed-height .new-order .ticket__rest {

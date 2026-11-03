@@ -148,6 +148,11 @@ function isPreview(res: Response): boolean {
 }
 
 // Vorschau, die den gesetzten Betrag mitschickt (oder ausdrücklich ohne ihn: `null`).
+// Vorschau mit gewähltem Ort: Eine Lieferung fragt schon ohne Ort, diese Antwort kann noch unterwegs sein.
+function isPreviewWithPlace(res: Response): boolean {
+  return isPreview(res) && (res.request().postData() ?? '').includes('"delivery_address"');
+}
+
 function isPreviewWith(res: Response, manualCents: number | null): boolean {
   if (!isPreview(res)) return false;
   const body: unknown = res.request().postDataJSON();
@@ -280,7 +285,7 @@ async function createDeliveryWithManualTotal(
   await page.getByRole('textbox', { name: /^Name/ }).fill(person.name);
   await page.getByRole('combobox', { name: 'Straße', exact: true }).fill('Linienweg (erfunden)');
   await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
-  const preview = page.waitForResponse(isPreview);
+  const preview = page.waitForResponse(isPreviewWithPlace);
   await page.getByRole('combobox', { name: 'Ort' }).selectOption({ label: ALTDORF });
   const body: unknown = await (await preview).json();
   const computed = numberAt(body, ['quote', 'charge', 'computed_total_cents']);
@@ -443,7 +448,7 @@ test.describe('Annahme · Gesamtpreis von Hand', () => {
     await page.getByRole('textbox', { name: /^Name/ }).fill('Preisprobe Lieferung (erfunden)');
     await page.getByRole('combobox', { name: 'Straße', exact: true }).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
-    const preview = page.waitForResponse(isPreview);
+    const preview = page.waitForResponse(isPreviewWithPlace);
     await page.getByRole('combobox', { name: 'Ort' }).selectOption({ label: ALTDORF });
     const body: unknown = await (await preview).json();
     const computed = numberAt(body, ['quote', 'charge', 'computed_total_cents']);

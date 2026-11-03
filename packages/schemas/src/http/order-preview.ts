@@ -39,12 +39,13 @@ const QUOTE_FIELDS = { order_type: true, manual_total_cents: true } as const;
 // und Adresse enger. Alles, was der Server setzt (Tenant, Rolle, Akteur, Kanal, Uhr, Zeitzone), und
 // alle Personendaten fehlen. Den gesetzten Gesamtpreis darf nur eine Person geben (ADR 0048): Die Route
 // hat immer eine Sitzung einer Person. Ein kuenftiger Voice-Weg bekommt eine eigene Eingangsform ohne
-// das Feld.
+// das Feld. Bei Lieferung darf die Adresse fehlen, solange kein Ort gewaehlt ist (ADR 0040, Nachtrag
+// 2026-11-03); `null` ist kein Ort. Anlegen verlangt sie weiter, die volle Eingabe bleibt zuweisbar.
 export const OrderQuoteDraftSchema = z.discriminatedUnion('order_type', [
   CreateOrderPickupInputSchema.pick(QUOTE_FIELDS).extend({ items: QuoteItemsSchema }).strict(),
   CreateOrderTakeawayInputSchema.pick(QUOTE_FIELDS).extend({ items: QuoteItemsSchema }).strict(),
   CreateOrderDeliveryInputSchema.pick(QUOTE_FIELDS)
-    .extend({ items: QuoteItemsSchema, delivery_address: QuoteAddressSchema })
+    .extend({ items: QuoteItemsSchema, delivery_address: QuoteAddressSchema.optional() })
     .strict(),
 ]);
 export type OrderQuoteDraft = z.infer<typeof OrderQuoteDraftSchema>;
@@ -93,8 +94,20 @@ const KnownZoneSchema = z.object({ ok: z.literal(true), terms: DeliveryTermsSche
 const RejectedZoneSchema = z
   .object({ ok: z.literal(false), error: DeliveryTermsErrorSchema })
   .strict();
-export const QuoteDeliverySchema = z.union([KnownZoneSchema, RejectedZoneSchema]);
+// Noch kein Ort gewaehlt: Die Zone wurde nie bestimmt, das ist keine Ablehnung. Ohne Zone gibt es weder
+// Gebuehr noch Mindestbestellwert (ADR 0040, Nachtrag 2026-11-03).
+export const AwaitingPlaceSchema = z.object({ awaiting_place: z.literal(true) }).strict();
+export type AwaitingPlace = z.infer<typeof AwaitingPlaceSchema>;
+export const QuoteDeliverySchema = z.union([
+  KnownZoneSchema,
+  RejectedZoneSchema,
+  AwaitingPlaceSchema,
+]);
 export type QuoteDelivery = z.infer<typeof QuoteDeliverySchema>;
+
+export function isAwaitingPlace(delivery: QuoteDelivery): delivery is AwaitingPlace {
+  return 'awaiting_place' in delivery;
+}
 
 // Bepreiste Position in Beleg-Form, wie sie eingefroren wird. Gleiche Felder kommen aus der
 // gespeicherten Position (`OrderItemSchema`). Die Namen ohne `_snapshot` sind die des Kerns
@@ -172,7 +185,8 @@ const NoDelivery = z.never().optional();
 
 // Die flache Rechnung: Summe (`charge`) nur, wenn sie vollstaendig ist — alle Positionen bepreist und
 // bei Lieferung die Zone bekannt. `charge !== null` grenzt beim Lesen auf die vollstaendigen Zustaende
-// ein; die Union laesst andere Zustaende auch beim Erzeugen nicht zu.
+// ein; die Union laesst andere Zustaende auch beim Erzeugen nicht zu. Ohne Ort bleibt vom Betrag nur der
+// Warenwert in `goods`; er ist keine Endsumme.
 export const OrderQuoteSchema = z.union([
   z
     .object({
@@ -201,6 +215,14 @@ export const OrderQuoteSchema = z.union([
   z
     .object({
       order_type: z.literal('delivery'),
+      delivery: AwaitingPlaceSchema,
+      goods: z.union([PricedGoodsSchema, RejectedGoodsSchema]),
+      charge: z.null(),
+    })
+    .strict(),
+  z
+    .object({
+      order_type: z.literal('delivery'),
       delivery: KnownZoneSchema,
       goods: RejectedGoodsSchema,
       charge: z.null(),
@@ -219,10 +241,17 @@ export type OrderQuote = z.infer<typeof OrderQuoteSchema>;
 
 // --- Antwort ---------------------------------------------------------------------------------------
 
-// Urteil ueber die Rechnung: ok oder der Code, mit dem `createOrder` jetzt ablehnen wuerde.
-export const OrderPreviewVerdictSchema = z.discriminatedUnion('ok', [
+// Warum noch nicht geurteilt werden kann. Kein Fehlercode: `createOrder` spricht das nie aus, seine
+// Eingabe traegt immer eine Adresse.
+export const PreviewIncompleteReasonSchema = z.literal('delivery_place_missing');
+export type PreviewIncompleteReason = z.infer<typeof PreviewIncompleteReasonSchema>;
+
+// Urteil ueber die Rechnung: ok, der Code, mit dem `createOrder` jetzt ablehnen wuerde, oder noch nicht
+// beurteilbar. Keine diskriminierte Union: zwei Glieder tragen `ok: false`.
+export const OrderPreviewVerdictSchema = z.union([
   z.object({ ok: z.literal(true) }).strict(),
   z.object({ ok: z.literal(false), error: OrderPreviewErrorSchema }).strict(),
+  z.object({ ok: z.literal(false), incomplete: PreviewIncompleteReasonSchema }).strict(),
 ]);
 export type OrderPreviewVerdict = z.infer<typeof OrderPreviewVerdictSchema>;
 
@@ -280,8 +309,15 @@ export const OrderPreviewResponseSchema = z
       }
       return;
     }
+    const awaitingPlace = quote.order_type === 'delivery' && isAwaitingPlace(quote.delivery);
+    // Ohne Ort mit bepreisten Waren, und nur dann: Es gibt immer einen Warenwert zum Anzeigen.
+    if ('incomplete' in verdict) {
+      if (!awaitingPlace || !quote.goods.ok) mismatch('incomplete without a place to wait for');
+      return;
+    }
     const { error } = verdict;
-    const deliveryRejected = quote.order_type === 'delivery' && !quote.delivery.ok;
+    const deliveryRejected =
+      quote.order_type === 'delivery' && !isAwaitingPlace(quote.delivery) && !quote.delivery.ok;
     if (
       error === 'below_minimum_order' &&
       !(quote.charge?.kind === 'delivery' && quote.charge.minimum_order_shortfall_cents > 0)
@@ -302,7 +338,12 @@ export const OrderPreviewResponseSchema = z
     }
     if (isDeliveryTermsError(error)) {
       const delivery = quote.order_type === 'delivery' ? quote.delivery : undefined;
-      if (delivery === undefined || delivery.ok || delivery.error !== error) {
+      if (
+        delivery === undefined ||
+        isAwaitingPlace(delivery) ||
+        delivery.ok ||
+        delivery.error !== error
+      ) {
         mismatch('delivery rejection that the quote does not show');
       }
     }

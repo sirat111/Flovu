@@ -39,9 +39,7 @@ export function manualTotalFactsOf(preview: OrderPreviewState): ManualTotalFacts
   if (!verdict.ok || quote.charge === null) return null;
   const computedCents = quote.charge.computed_total_cents;
   const deliveryFeeCents =
-    quote.order_type === 'delivery' && quote.delivery.ok
-      ? quote.delivery.terms.delivery_fee_cents
-      : null;
+    quote.order_type === 'delivery' ? quote.delivery.terms.delivery_fee_cents : null;
   return { computedCents, deliveryFeeCents, payableCents: manual?.total_cents ?? computedCents };
 }
 

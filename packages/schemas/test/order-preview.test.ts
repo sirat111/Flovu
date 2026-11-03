@@ -4,11 +4,19 @@ import { describe, expect, it } from 'vitest';
 // Rufnummer, Notizen und alles, was der Server setzt, sind Fremdfelder. Die Antwort traegt die flache
 // Rechnung und das Urteil (ok oder ein Fehlercode); unmoegliche Kombinationen sind ausgeschlossen.
 // Daneben steht, ob fuer die Bestellart ein Name erwartet wird — nur ein Hinweis, kein Urteil (Q62).
+// Eine Lieferung ohne Ort ist ein eigener Zustand: Warenwert ja, Gebuehr und Summe nie (ADR 0040,
+// Nachtrag 2026-11-03).
 import {
+  CreateOrderBodySchema,
+  CreateOrderErrorSchema,
+  isAwaitingPlace,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_QUANTITY,
+  OrderPreviewErrorSchema,
   OrderPreviewResponseSchema,
   OrderQuoteDraftSchema,
+  type CreateOrderInput,
+  type OrderQuoteDraft,
 } from '@fluvo/schemas';
 
 const ITEM = '11111111-1111-4111-8111-111111111111';
@@ -74,10 +82,44 @@ describe('OrderQuoteDraftSchema — preview body', () => {
     expect(parsed.success).toBe(false);
   });
 
-  it('rejects a delivery without an address and a pickup with one', () => {
+  it('accepts a delivery without an address: no place has been chosen yet', () => {
     expect(
       OrderQuoteDraftSchema.safeParse({ order_type: 'delivery', items: [POSITION] }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a delivery whose address is null', () => {
+    expect(
+      OrderQuoteDraftSchema.safeParse({
+        order_type: 'delivery',
+        items: [POSITION],
+        delivery_address: null,
+      }).success,
     ).toBe(false);
+  });
+
+  it('keeps the address mandatory for creating a delivery', () => {
+    const body = {
+      order_type: 'delivery',
+      items: [POSITION],
+      idempotency_key: 'kein-ort-erfunden',
+    };
+    expect(CreateOrderBodySchema.safeParse(body).success).toBe(false);
+    expect(
+      CreateOrderBodySchema.safeParse({
+        ...body,
+        delivery_address: { street: 'Teststraße', house_number: '7a', postal_code: '99901' },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('keeps the full createOrder input assignable to the preview input', () => {
+    // Typpruefung: `quoteOrder` bekommt die volle Eingabe von `createOrder`.
+    const asDraft = (input: CreateOrderInput): OrderQuoteDraft => input;
+    expect(asDraft).toBeTypeOf('function');
+  });
+
+  it('rejects a pickup with an address', () => {
     expect(
       OrderQuoteDraftSchema.safeParse({
         order_type: 'pickup',
@@ -139,6 +181,7 @@ const PRICED = {
 const REJECTED = { ok: false, error: 'item_unavailable', item_index: 0 };
 const KNOWN_ZONE = { ok: true, terms: TERMS };
 const OUTSIDE = { ok: false, error: 'outside_delivery_area' };
+const AWAITING_PLACE = { awaiting_place: true };
 const COLLECT = { kind: 'collect', computed_total_cents: 1300, exceeds_limits: false };
 const COLLECT_OVER = { ...COLLECT, exceeds_limits: true };
 const DELIVERY_MET = {
@@ -152,6 +195,7 @@ const DELIVERY_OVER = { ...DELIVERY_MET, exceeds_limits: true };
 
 const OK = { ok: true };
 const fail = (error: string) => ({ ok: false, error });
+const INCOMPLETE = { ok: false, incomplete: 'delivery_place_missing' };
 
 function accepts(quote: unknown, verdict: unknown): boolean {
   return OrderPreviewResponseSchema.safeParse({
@@ -411,6 +455,109 @@ describe('OrderPreviewResponseSchema — verdict matches the quote', () => {
     for (const error of ['name_required', 'unknown']) {
       expect(accepts(pickupRejected, fail(error))).toBe(false);
     }
+  });
+});
+
+describe('OrderPreviewResponseSchema — delivery without a place', () => {
+  const awaitingPriced = {
+    order_type: 'delivery',
+    delivery: AWAITING_PLACE,
+    goods: PRICED,
+    charge: null,
+  };
+  const awaitingRejected = { ...awaitingPriced, goods: REJECTED };
+
+  it('accepts priced goods without a charge as incomplete, not as a rejection', () => {
+    expect(accepts(awaitingPriced, INCOMPLETE)).toBe(true);
+  });
+
+  it('accepts a rejected position with its code: it does not depend on the place', () => {
+    expect(accepts(awaitingRejected, fail('item_unavailable'))).toBe(true);
+    expect(accepts(awaitingRejected, fail('not_found'))).toBe(false);
+  });
+
+  it.each([
+    ['a charge next to no place', { ...awaitingPriced, charge: DELIVERY_MET }],
+    ['a collect charge next to no place', { ...awaitingPriced, charge: COLLECT }],
+    ['a charge on rejected goods next to no place', { ...awaitingRejected, charge: DELIVERY_MET }],
+    ['a wrong marker', { ...awaitingPriced, delivery: { awaiting_place: false } }],
+    [
+      'an extra field in the marker',
+      { ...awaitingPriced, delivery: { ...AWAITING_PLACE, ok: true } },
+    ],
+    ['terms in the marker', { ...awaitingPriced, delivery: { ...AWAITING_PLACE, terms: TERMS } }],
+    [
+      'no place on a pickup',
+      { order_type: 'pickup', delivery: AWAITING_PLACE, goods: PRICED, charge: null },
+    ],
+  ])('rejects %s, whatever the verdict', (_name, quote) => {
+    for (const verdict of [OK, INCOMPLETE, fail('item_unavailable'), fail('below_minimum_order')]) {
+      expect(accepts(quote, verdict)).toBe(false);
+    }
+  });
+
+  it.each([
+    ['ok', OK],
+    ['closed', fail('closed')],
+    ['outside_delivery_area', fail('outside_delivery_area')],
+    ['delivery_unavailable', fail('delivery_unavailable')],
+    ['a position code', fail('item_unavailable')],
+    ['below_minimum_order', fail('below_minimum_order')],
+    ['invalid_input', fail('invalid_input')],
+    ['manual_total_exceeds_limit', fail('manual_total_exceeds_limit')],
+  ])('rejects %s for priced goods without a place', (_name, verdict) => {
+    expect(accepts(awaitingPriced, verdict)).toBe(false);
+  });
+
+  it.each([
+    ['a priced pickup', { order_type: 'pickup', goods: PRICED, charge: COLLECT }],
+    ['a rejected pickup', { order_type: 'pickup', goods: REJECTED, charge: null }],
+    [
+      'a known zone with a charge',
+      { order_type: 'delivery', delivery: KNOWN_ZONE, goods: PRICED, charge: DELIVERY_MET },
+    ],
+    [
+      'a known zone with a rejected position',
+      { order_type: 'delivery', delivery: KNOWN_ZONE, goods: REJECTED, charge: null },
+    ],
+    [
+      'a delivery rejection',
+      { order_type: 'delivery', delivery: OUTSIDE, goods: PRICED, charge: null },
+    ],
+    ['rejected goods without a place', awaitingRejected],
+  ])('rejects incomplete on %s', (_name, quote) => {
+    expect(accepts(quote, INCOMPLETE)).toBe(false);
+  });
+
+  it('rejects a verdict that carries both a code and incomplete', () => {
+    expect(accepts(awaitingPriced, { ...INCOMPLETE, error: 'closed' })).toBe(false);
+  });
+
+  it('rejects an unknown incomplete reason', () => {
+    expect(accepts(awaitingPriced, { ok: false, incomplete: 'street_missing' })).toBe(false);
+  });
+
+  it('rejects a manual total next to incomplete', () => {
+    const parsed = OrderPreviewResponseSchema.safeParse({
+      quote: awaitingPriced,
+      verdict: INCOMPLETE,
+      contact_name_expected: true,
+      manual_total: { total_cents: 900, computed_total_cents: 1300 },
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it('keeps incomplete out of the error codes: createOrder never utters it', () => {
+    expect(CreateOrderErrorSchema.safeParse('delivery_place_missing').success).toBe(false);
+    expect(OrderPreviewErrorSchema.safeParse('delivery_place_missing').success).toBe(false);
+  });
+
+  it('tells the three states of the delivery part apart', () => {
+    expect(isAwaitingPlace({ awaiting_place: true })).toBe(true);
+    expect(isAwaitingPlace({ ok: true, terms: { ...TERMS, delivery_time_minutes: null } })).toBe(
+      false,
+    );
+    expect(isAwaitingPlace({ ok: false, error: 'outside_delivery_area' })).toBe(false);
   });
 });
 

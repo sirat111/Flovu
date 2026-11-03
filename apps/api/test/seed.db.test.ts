@@ -7,6 +7,7 @@ import {
   DeliveryPlacesResponseSchema,
   MenuSearchResponseSchema,
   OrderingMenuSchema,
+  isAwaitingPlace,
   OrderPreviewResponseSchema,
   StreetSearchResponseSchema,
   type DeliveryPlace,
@@ -400,7 +401,11 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
         items: [{ item_id: cheapest.item.id, variant_id: cheapest.variantId, quantity: 1 }],
         delivery_address: addressOf(place),
       });
-      if (result.quote.order_type !== 'delivery' || !result.quote.delivery.ok) {
+      if (
+        result.quote.order_type !== 'delivery' ||
+        isAwaitingPlace(result.quote.delivery) ||
+        !result.quote.delivery.ok
+      ) {
         throw new Error('Vorschau loest den angebotenen Ort nicht zu seiner Zone auf');
       }
       expect(result.quote.delivery.terms.zone_id).toBe(place.zone_id);
@@ -425,7 +430,12 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
         delivery_address: addressOf(place),
       });
       expect(below.verdict).toEqual({ ok: false, error: 'below_minimum_order' });
-      if (below.quote.charge?.kind !== 'delivery' || below.quote.delivery?.ok !== true) {
+      if (
+        below.quote.order_type !== 'delivery' ||
+        below.quote.charge === null ||
+        isAwaitingPlace(below.quote.delivery) ||
+        !below.quote.delivery.ok
+      ) {
         throw new Error('Vorschau unter dem Mindestwert ohne Lieferbetrag');
       }
       const { min_order_cents: minimum, delivery_fee_cents: fee } = below.quote.delivery.terms;

@@ -585,9 +585,9 @@ test.describe('Annahme · Neue Bestellung mit offener Bildschirmtastatur', () =>
     });
   }
 
-  // Jede Ablehnung bleibt sichtbar: Bedienhinweise am Zettel fallen im Modus weg, der Grund, warum es
-  // keine Summe gibt, nicht.
-  test('1280 × 400, Lieferung unter dem Mindestwert: der Grund „Keine Summe: unter dem Mindestbestellwert.“ ist ganz im Bild', async ({
+  // Jede Ablehnung bleibt sichtbar: Bedienhinweise am Zettel fallen im Modus weg, der Grund neben den
+  // Beträgen nicht.
+  test('1280 × 400, Lieferung unter dem Mindestwert: der Grund „Unter dem Mindestbestellwert von …“ ist ganz im Bild', async ({
     page,
   }) => {
     await page.setViewportSize(PILOT);
@@ -598,14 +598,14 @@ test.describe('Annahme · Neue Bestellung mit offener Bildschirmtastatur', () =>
     await streetBox(page).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
     await placeField(page).selectOption({ label: ALTDORF });
-    const reason = ticket(page).getByText('Keine Summe: unter dem Mindestbestellwert.');
+    const reason = ticket(page).getByText(/^Unter dem Mindestbestellwert von /);
     await expect(reason).toBeVisible();
 
     await openKeyboard(page, page.getByRole('textbox', { name: /^Hausnummer/ }));
     await expect(banner(page), 'Kopfzeile').toBeHidden();
     await expect(steps(page), 'Schritte').toBeHidden();
 
-    await expectFullyVisible(page, reason, 'Grund ohne Summe');
+    await expectFullyVisible(page, reason, 'Grund neben den Beträgen');
   });
 
   // Der Stand der Summe ist Pflichtinhalt des Zettels und bleibt im Modus stehen; ausgeblendet werden

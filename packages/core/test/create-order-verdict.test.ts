@@ -1,9 +1,12 @@
 import { createOrderVerdict, type FrozenOrderLine, type OrderQuote } from '@fluvo/core';
+import { MAX_ORDER_TOTAL_CENTS } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
 // Das Urteil ueber eine Rechnung waehlt die erste Ablehnung in fester Reihenfolge:
 // Lieferablehnung → Positionsablehnung → Mindestbestellwert → Obergrenzen. Rein, ohne DB: die
-// Rechnungen sind fertige Daten, hier wird nichts nachgerechnet.
+// Rechnungen sind fertige Daten, hier wird nichts nachgerechnet. Ohne Ort gibt es nichts zu beurteilen:
+// das ist keine Ablehnung, sondern `incomplete`; nur eine abgelehnte Position haengt nicht am Ort
+// (ADR 0040, Nachtrag 2026-11-03).
 
 const TERMS = {
   zone_id: '00000000-0000-4000-8000-0000000000a1',
@@ -204,5 +207,38 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
       charge: { kind: 'collect', computed_total_cents: 1300, exceeds_limits: true },
     });
     expect(verdict).toEqual({ ok: false, error: 'invalid_input' });
+  });
+
+  it('calls a delivery without a place incomplete when the goods are priced', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'delivery',
+      delivery: { awaiting_place: true },
+      goods: PRICED_1300,
+      charge: null,
+    });
+    expect(verdict).toEqual({ ok: false, incomplete: 'delivery_place_missing' });
+  });
+
+  it('reports a rejected position of a delivery without a place with its code', () => {
+    const verdict = createOrderVerdict({
+      order_type: 'delivery',
+      delivery: { awaiting_place: true },
+      goods: { ok: false, error: 'item_unavailable', item_index: 0 },
+      charge: null,
+    });
+    expect(verdict).toEqual({ ok: false, error: 'item_unavailable' });
+  });
+
+  it('stays incomplete without a place, even with a manual total over the limit', () => {
+    const verdict = createOrderVerdict(
+      {
+        order_type: 'delivery',
+        delivery: { awaiting_place: true },
+        goods: PRICED_1300,
+        charge: null,
+      },
+      { manualTotalCents: MAX_ORDER_TOTAL_CENTS + 1 },
+    );
+    expect(verdict).toEqual({ ok: false, incomplete: 'delivery_place_missing' });
   });
 });
