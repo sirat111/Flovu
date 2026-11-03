@@ -87,6 +87,7 @@ import {
   addOption,
   canWaiveMinimum,
   changeQuantity,
+  changeVariant,
   hasContent,
   isLocked,
   isLineError,
@@ -1441,6 +1442,22 @@ function DraftPage({
     pendingFocusRef.current = 'ticket';
   };
 
+  // Bei einem Artikel „momentan aus“ bleibt die Größe; der Server lehnte ihn in jeder ab.
+  const changeSheetVariant = (
+    variantId: string,
+    pricedOptionIds: readonly string[],
+    sentence: string,
+  ): boolean => {
+    if (sheetLineId === null || sheetEntry === undefined) return false;
+    if (!sheetEntry.item.available) {
+      say(unavailableHint(sheetEntry.item));
+      return false;
+    }
+    if (apply(changeVariant(draft, sheetLineId, variantId, pricedOptionIds)) === null) return false;
+    say(sentence);
+    return true;
+  };
+
   // `rest`: ist danach nichts mehr wählbar, sagt die Ansage es gleich mit.
   const addSheetOption = (option: OrderingMenuOption, rest: string | null) => {
     if (sheetLineId === null || sheetEntry === undefined) return;
@@ -2265,6 +2282,9 @@ function DraftPage({
           variant={sheetEntry.variant}
           categoryName={menuItems.get(sheetEntry.item.id)?.categoryName ?? ''}
           line={sheetLine}
+          preview={preview.state}
+          serverLine={serverLines?.[draft.lines.indexOf(sheetLine)]}
+          onChangeVariant={changeSheetVariant}
           onAddOption={addSheetOption}
           onRemoveOption={removeSheetOption}
           onNoteChange={changeSheetNote}

@@ -12,30 +12,55 @@ import {
   type OrderingMenuItem,
   type OrderingMenuOption,
   type OrderingMenuVariant,
+  type QuoteLine,
 } from '@fluvo/schemas';
 import { keepFocusInside } from '../focus-trap';
-import { ChevronIcon, CloseIcon, TrashIcon } from '../icons';
+import { ChevronIcon, CloseIcon, TickIcon, TrashIcon } from '../icons';
 import { formatCents } from '../orders/format';
-import { itemLabel } from './MenuPanel';
+import { itemLabel, UNAVAILABLE_TEXT, unavailableHint } from './MenuPanel';
 import type { DraftLine } from './order-draft';
+import type { OrderPreviewState } from './use-order-preview';
 import { useSheetTapGuard } from './use-sheet-tap-guard';
 
-// Positionsblatt (Baustein `PositionSheet`, Prototyp annahme-bestellung `lineSheet`): Extras der
-// gewählten Größe und die Positionsnotiz — genau die Felder von `CreateOrderItem`. Angeboten wird nur ein
-// Extra mit Aufpreis für diese Größe; der Aufpreis steht aus der Karte da, nur zur Anzeige. Das Blatt
-// rechnet nichts: die Summe nennt der Zettel aus der Vorschau des Servers (Regel 5). Ein gewähltes Extra,
-// das nicht mehr auf der Karte steht oder für diese Größe keinen Preis hat, steht markiert zum Abwählen
-// da (der Server lehnte es sonst ab). Änderungen gelten sofort; „Fertig“, Escape und der Schleier
-// schließen. Fokus: beim Öffnen auf der Überschrift; ist nach einer Wahl nichts mehr wählbar, auf dem
-// Entfernen-Knopf des eben gewählten Extras; nach dem Entfernen auf dem nächsten Entfernen-Knopf, sonst
-// dem vorigen, sonst der Auswahl. Tab kreist im Blatt, die Seite dahinter ist inert. Stücke einzeln und
-// „Größe ändern“ folgen in einer eigenen Scheibe; „ohne …“ geht über die Notiz. „Fertig“, „Position
-// entfernen“, das Entfernen eines Extras und der Schleier haben den Tipp-Schutz der Blätter
-// (`useSheetTapGuard`).
+// Positionsblatt (Baustein `PositionSheet`, Prototyp annahme-bestellung `lineSheet`): Größe, Extras der
+// gewählten Größe und die Positionsnotiz — genau die Felder von `CreateOrderItem`. Der Preis der Position
+// steht fest über den Aktionen, anders als im Prototyp, wo er mitscrollt: Die Zeile trägt auch „Keinen
+// Betrag nennen“ und darf bei wenig Höhe nie hinter den festen Knöpfen liegen. Die Größe steht nur bei
+// mehr als einer da, je Knopf mit dem Preis aus der Karte; ein Artikel
+// „momentan aus“ wechselt sie nicht, die Knöpfe sind `aria-disabled` und der Grund steht darunter. Fällt
+// mit der neuen Größe ein Extra weg, nennt ein Satz im Blatt und in der Ansage, welches. Angeboten wird
+// nur ein Extra mit Aufpreis für diese Größe; der Aufpreis steht aus der Karte da, nur zur Anzeige. Das
+// Blatt rechnet nichts (Regel 5): der Preis der Position ist der Zeilenbetrag der Vorschau des Servers,
+// ohne passende Antwort steht statt eines Betrags der Stand da, auch nie der zuletzt berechnete. Ein
+// gewähltes Extra, das nicht mehr auf der Karte steht oder für diese Größe keinen Preis hat, steht markiert
+// zum Abwählen da (der Server lehnte es sonst ab). Änderungen gelten sofort; „Fertig“, Escape und der
+// Schleier schließen. Fokus: beim Öffnen auf der Überschrift; nach einer Größe auf deren Knopf; ist nach
+// einer Wahl nichts mehr wählbar, auf dem Entfernen-Knopf des eben gewählten Extras; nach dem Entfernen auf
+// dem nächsten Entfernen-Knopf, sonst dem vorigen, sonst der Auswahl. Tab kreist im Blatt, die Seite
+// dahinter ist inert. Stücke einzeln folgen in einer eigenen Scheibe; „ohne …“ geht über die Notiz. Alle
+// Knöpfe und der Schleier haben den Tipp-Schutz der Blätter (`useSheetTapGuard`).
 
 export const ALL_EXTRAS_TEXT = 'Alle Extras gewählt.';
 export const EXTRAS_LIMIT_TEXT = `Höchstens ${MAX_POSITION_OPTIONS} Extras je Position.`;
 export const GONE_EXTRA_TEXT = 'Extra nicht mehr auf der Karte';
+
+// Stand des Preises ohne passende Antwort des Servers, im Stil des Zettels: nie ein Betrag.
+function priceStatusText(preview: OrderPreviewState): string {
+  switch (preview.kind) {
+    case 'pending':
+    // Nach der Bremse fragt die Seite von selbst neu.
+    case 'rate_limited':
+      return 'Preis wird berechnet …';
+    case 'offline':
+      return 'Preis ohne Verbindung nicht verfügbar. Keinen Betrag nennen.';
+    case 'empty':
+    case 'expired':
+    case 'failed':
+    case 'invalid':
+    case 'ready':
+      return 'Preis nicht verfügbar. Keinen Betrag nennen.';
+  }
+}
 
 // Platzhalter der Notiz je Kategorie wie im Prototyp: bei Pizza die halbe-halbe-Bestellung.
 function notePlaceholder(categoryName: string): string {
@@ -73,6 +98,9 @@ export function PositionSheet({
   variant,
   categoryName,
   line,
+  preview,
+  serverLine,
+  onChangeVariant,
   onAddOption,
   onRemoveOption,
   onNoteChange,
@@ -83,6 +111,16 @@ export function PositionSheet({
   readonly variant: OrderingMenuVariant;
   readonly categoryName: string;
   readonly line: DraftLine;
+  readonly preview: OrderPreviewState;
+  // Zeile der Rechnung zu dieser Position, nur wenn die Rechnung zum Zettel passt.
+  readonly serverLine: QuoteLine | undefined;
+  // `pricedOptionIds`: die Extras mit Aufpreis in dieser Größe; `said`: der Satz für die Ansage. `false`:
+  // die Größe blieb.
+  readonly onChangeVariant: (
+    variantId: string,
+    pricedOptionIds: readonly string[],
+    said: string,
+  ) => boolean;
   // `rest`: Hinweis, wenn danach nichts mehr wählbar ist (für die Ansage), sonst `null`.
   readonly onAddOption: (option: OrderingMenuOption, rest: string | null) => void;
   readonly onRemoveOption: (optionId: string, name: string) => void;
@@ -91,6 +129,7 @@ export function PositionSheet({
   readonly onRemove: () => void;
 }) {
   const titleId = useId();
+  const sizeId = useId();
   const extrasId = useId();
   const extrasHintId = useId();
   const noteId = useId();
@@ -101,6 +140,8 @@ export function PositionSheet({
   const pendingFocusRef = useRef<SheetFocus | null>(null);
   // Per Tastatur angesteuert, aber noch nicht gewählt (Enter nimmt es auf); '' = keins.
   const [pending, setPending] = useState('');
+  // Satz über die zuletzt mit einer Größe weggefallenen Extras; `null`: keiner, oder er stimmt nicht mehr.
+  const [removedText, setRemovedText] = useState<string | null>(null);
   const keyboardMoveRef = useRef(false);
   const onDoneRef = useRef(onDone);
   useEffect(() => {
@@ -166,9 +207,29 @@ export function PositionSheet({
   const full = line.optionIds.length >= MAX_POSITION_OPTIONS;
   const hasExtras = chosen.length > 0 || open.length > 0;
 
+  const chooseVariant = (event: MouseEvent<HTMLButtonElement>, next: OrderingMenuVariant) => {
+    if (!tapGuard.counts(event)) return;
+    // Beim Tippen setzt nicht jeder Browser den Fokus auf den Knopf.
+    event.currentTarget.focus();
+    if (next.id === variant.id) return;
+    const priced = item.options
+      .filter((option) => surchargeFor(option, next.id) !== null)
+      .map((option) => option.id);
+    const removed = chosen
+      .filter((entry) => !priced.includes(entry.id))
+      .map((entry) => entry.option?.name ?? GONE_EXTRA_TEXT);
+    const size = `Größe ${next.name}.`;
+    const sentence = removed.length === 0 ? size : `${size} Entfernt: ${removed.join(', ')}.`;
+    if (!onChangeVariant(next.id, priced, sentence)) return;
+    setRemovedText(removed.length === 0 ? null : sentence);
+    // Ein angesteuertes Extra stand mit dem Aufpreis der alten Größe da.
+    setPending('');
+  };
+
   const choose = (optionId: string) => {
     const picked = open.find((entry) => entry.option.id === optionId);
     if (picked === undefined) return;
+    setRemovedText(null);
     const remaining = open.length - 1;
     const fullAfter = line.optionIds.length + 1 >= MAX_POSITION_OPTIONS;
     const rest = remaining === 0 ? ALL_EXTRAS_TEXT : fullAfter ? EXTRAS_LIMIT_TEXT : null;
@@ -181,6 +242,7 @@ export function PositionSheet({
     const at = chosen.findIndex((candidate) => candidate.id === entry.id);
     const next = chosen[at + 1] ?? chosen[at - 1];
     pendingFocusRef.current = next === undefined ? 'select' : { remove: next.id };
+    setRemovedText(null);
     onRemoveOption(entry.id, entry.option?.name ?? GONE_EXTRA_TEXT);
   };
 
@@ -207,6 +269,36 @@ export function PositionSheet({
             {itemLabel(item)}
           </h2>
         </div>
+        {item.variants.length > 1 ? (
+          <section className="pos" aria-labelledby={sizeId}>
+            <h3 className="form__title" id={sizeId}>
+              Größe
+            </h3>
+            <div className="chips" role="group" aria-labelledby={sizeId}>
+              {item.variants.map((candidate) => {
+                const active = candidate.id === variant.id;
+                return (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    className="btn"
+                    aria-pressed={active}
+                    aria-disabled={item.available ? undefined : true}
+                    onClick={(event) => chooseVariant(event, candidate)}
+                  >
+                    {active ? <TickIcon /> : null}
+                    {candidate.name} {formatCents(candidate.price_cents)}
+                    {item.available ? null : (
+                      <span className="visually-hidden">, {UNAVAILABLE_TEXT}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {item.available ? null : <p className="blocked">{unavailableHint(item)}</p>}
+            {removedText === null ? null : <p className="form__hint">{removedText}</p>}
+          </section>
+        ) : null}
         {hasExtras ? (
           <section className="pos" aria-labelledby={extrasId}>
             <h3 className="form__title" id={extrasId}>
@@ -317,6 +409,14 @@ export function PositionSheet({
           </p>
         </section>
         <div className="sheet__actions">
+          <p className="pos__price">
+            <span>{line.quantity} Stück</span>
+            {serverLine === undefined ? (
+              <span>{priceStatusText(preview)}</span>
+            ) : (
+              <b>{formatCents(serverLine.line_total_cents)}</b>
+            )}
+          </p>
           <button type="button" className="btn btn--primary btn--big" onClick={onDoneClick}>
             Fertig
           </button>

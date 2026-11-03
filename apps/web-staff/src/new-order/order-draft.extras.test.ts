@@ -11,11 +11,13 @@ import {
   addOption,
   applySendOutcome,
   changeQuantity,
+  changeVariant,
   createDraft,
   mergeTwins,
   quoteDraftOf,
   removeOption,
   setLineNote,
+  setManualTotal,
   submitDraft,
   type DraftEdit,
   type OrderDraft,
@@ -29,7 +31,9 @@ import {
 // gleich (gleiche Extras, gleiche Notiz ohne Rand-Leerraum), fasst `mergeTwins` beide zu einer Position
 // zusammen (`twin` im Prototyp). Die Vorschau bekommt die Extras, nie die Notiz (die Notiz ändert keinen
 // Betrag; `OrderQuoteDraftSchema` kennt sie nicht). Eine gesperrte Eingabe ist nicht änderbar und ihr
-// Body bleibt derselbe. Erfundene IDs und Texte.
+// Body bleibt derselbe. Die Größe einer Position wechselt `changeVariant`: Extras ohne Aufpreis in der
+// neuen Größe fallen weg (welche das sind, sagt die Karte, der Entwurf kennt sie nicht). Erfundene IDs und
+// Texte.
 
 const DRAFT_A = '0a1a0a1a-0a1a-4a1a-8a1a-0000000000c1';
 const ITEM_23 = '0b2b0b2b-0b2b-4b2b-8b2b-000000000023';
@@ -411,5 +415,150 @@ describe('order-draft: Zusammenfassen räumt Ablehnungen', () => {
 
     expect(merged.lines).toHaveLength(1);
     expect(merged.submission).toMatchObject({ kind: 'editing', rejection: null });
+  });
+});
+
+describe('order-draft: Größe einer Position', () => {
+  // Für „klein“ hat nur der Käse einen Aufpreis.
+  const PRICED_SMALL: readonly string[] = [CHEESE];
+
+  function withBothExtras(): OrderDraft {
+    return ok(addOption(ok(addOption(pickupWithLarge23(), 'p1', CHEESE, CARD)), 'p1', ONION, CARD));
+  }
+
+  it('wechselt die Größe und behält Menge, Notiz und die Extras, die es weiter gibt', () => {
+    const noted = ok(setLineNote(ok(changeQuantity(withBothExtras(), 'p1', 1)), 'p1', NOTE));
+
+    const next = ok(changeVariant(noted, 'p1', SMALL_23, CARD));
+
+    expect(next.lines[0]).toEqual({
+      lineId: 'p1',
+      itemId: ITEM_23,
+      variantId: SMALL_23,
+      quantity: 2,
+      optionIds: [CHEESE, ONION],
+      note: NOTE,
+    });
+    // Unverändert bleibt der Ausgangsentwurf (reine Funktion).
+    expect(noted.lines[0]?.variantId).toBe(LARGE_23);
+  });
+
+  it('entfernt Extras ohne Aufpreis in der neuen Größe und lässt die übrigen in ihrer Reihenfolge', () => {
+    const next = ok(changeVariant(withBothExtras(), 'p1', SMALL_23, PRICED_SMALL));
+
+    expect(next.lines[0]?.optionIds).toEqual([CHEESE]);
+  });
+
+  it('entfernt auch ein Extra, das nicht mehr auf der Karte steht', () => {
+    const gone = optionId(1);
+    const draft = ok(addOption(pickupWithLarge23(), 'p1', gone, CARD));
+
+    const next = ok(changeVariant(draft, 'p1', SMALL_23, CARD));
+
+    expect(next.lines[0]?.optionIds).toEqual([]);
+  });
+
+  it('liefert bei gleicher Größe denselben Entwurf, auch wenn ein Extra dort keinen Aufpreis hätte', () => {
+    const draft = withBothExtras();
+
+    const same = ok(changeVariant(draft, 'p1', LARGE_23, []));
+
+    expect(same).toBe(draft);
+  });
+
+  it('ändert nur die gewählte Position', () => {
+    const draft = ok(addItem(pickupWithLarge23(), ITEM_41, ONLY_41));
+
+    const next = ok(changeVariant(draft, 'p1', SMALL_23, CARD));
+
+    expect(next.lines[1]).toBe(draft.lines[1]);
+    expect(next.lines[0]?.variantId).toBe(SMALL_23);
+  });
+
+  it('erledigt die Ablehnung dieser Position und lässt die einer anderen stehen', () => {
+    const two = ok(addItem(pickupWithLarge23(), ITEM_41, ONLY_41));
+    const sent = submitDraft(two, null);
+    if (!sent.ok) throw new Error('test setup: submit');
+    const rejected = applySendOutcome(sent.draft, sent.body, {
+      status: 'rejected',
+      error: 'invalid_input',
+      paths: ['items.0.variant_id', 'items.1.quantity'],
+    });
+
+    const next = ok(changeVariant(rejected, 'p1', SMALL_23, CARD));
+
+    expect(next.submission).toMatchObject({
+      kind: 'editing',
+      rejection: { error: 'invalid_input', paths: ['items.1.quantity'] },
+    });
+  });
+
+  it('erledigt eine Ablehnung ohne Stelle (Position ohne Preis) wie jede Änderung einer Position', () => {
+    const sent = submitDraft(pickupWithLarge23(), null);
+    if (!sent.ok) throw new Error('test setup: submit');
+    const rejected = applySendOutcome(sent.draft, sent.body, {
+      status: 'rejected',
+      error: 'price_missing',
+      paths: [],
+    });
+
+    const next = ok(changeVariant(rejected, 'p1', SMALL_23, CARD));
+
+    expect(next.submission).toMatchObject({ kind: 'editing', rejection: null });
+  });
+
+  it('lehnt die Änderung an einer gesperrten Eingabe ab; ihr Body bleibt derselbe', () => {
+    const sent = submitDraft(withBothExtras(), null);
+    if (!sent.ok) throw new Error('test setup: submit');
+    const locked = applySendOutcome(sent.draft, sent.body, { status: 'unclear' });
+
+    expect(changeVariant(locked, 'p1', SMALL_23, CARD)).toEqual({ ok: false, reason: 'locked' });
+    expect(changeVariant(sent.draft, 'p1', SMALL_23, CARD)).toEqual({
+      ok: false,
+      reason: 'locked',
+    });
+    const again = submitDraft(locked, null);
+    if (!again.ok) throw new Error('test setup: submit');
+    expect(again.body).toBe(sent.body);
+  });
+
+  it('meldet eine unbekannte Position als typisiertes Ergebnis', () => {
+    expect(changeVariant(pickupWithLarge23(), 'p99', SMALL_23, CARD)).toEqual({
+      ok: false,
+      reason: 'unknown_line',
+    });
+  });
+
+  it('schickt Vorschau und Body mit der neuen Größe und den verbliebenen Extras', () => {
+    const next = ok(changeVariant(withBothExtras(), 'p1', SMALL_23, PRICED_SMALL));
+
+    const quote = quoteDraftOf(next);
+    expect(quote?.items).toEqual([
+      { item_id: ITEM_23, variant_id: SMALL_23, quantity: 1, option_ids: [CHEESE] },
+    ]);
+    expect(OrderQuoteDraftSchema.safeParse(quote).success).toBe(true);
+    const sent = submitDraft(next, null);
+    if (!sent.ok) throw new Error('test setup: submit');
+    expect(sent.body.items).toEqual([
+      { item_id: ITEM_23, variant_id: SMALL_23, quantity: 1, option_ids: [CHEESE] },
+    ]);
+    expect(CreateOrderBodySchema.safeParse(sent.body).success).toBe(true);
+  });
+
+  it('lässt einen Gesamtpreis von Hand stehen: ob er gilt, sagt der Server', () => {
+    const manual = ok(setManualTotal(pickupWithLarge23(), 999));
+
+    expect(ok(changeVariant(manual, 'p1', SMALL_23, CARD)).manualTotalCents).toBe(999);
+  });
+
+  it('macht eine Position einer anderen gleich: erst das Zusammenfassen beim Schließen legt sie zusammen', () => {
+    const two = ok(addItem(pickupWithLarge23(), ITEM_23, SMALL_23));
+
+    const next = ok(changeVariant(two, 'p2', LARGE_23, CARD));
+
+    expect(next.lines).toHaveLength(2);
+    const merged = mergeTwins(next, 'p2');
+    expect(merged.lines).toHaveLength(1);
+    expect(merged.lines[0]).toMatchObject({ lineId: 'p1', variantId: LARGE_23, quantity: 2 });
   });
 });

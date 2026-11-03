@@ -6,14 +6,15 @@ import { PositionSheet } from './PositionSheet';
 import type { DraftLine } from './order-draft';
 
 // Tipp-Schutz des Positionsblatts, wie bei der Rückfrage: Ein Klick auf „Fertig“, „Position entfernen“,
-// „… entfernen“ eines Extras oder den Schleier zählt nur, wenn seit dem Einhängen ein `pointerdown` im
-// Blatt kam (gleich welcher Zeiger), und nie als zweiter Klick einer Klickfolge (`detail` > 1). So löst
+// „… entfernen“ eines Extras, eine Größe oder den Schleier zählt nur, wenn seit dem Einhängen ein
+// `pointerdown` im Blatt kam (gleich welcher Zeiger), und nie als zweiter Klick einer Klickfolge (`detail` > 1). So löst
 // der zweite Tipp eines Doppeltipps auf die Position, die das Blatt öffnet, nichts im Blatt aus. Ein
 // Klick über die Tastatur (`detail` 0) oder einer Bedienhilfe (`pointerId` < 0) bleibt frei; die
 // `pointerId` eines Fingers wird nicht abgeglichen. Erfundene Testdaten.
 
 const FUNGHI_ID = '0f6f0f6f-0f6f-4f6f-8f6f-000000000023';
 const FUNGHI_LARGE = '0a7a0a7a-0a7a-4a7a-8a7a-000000002302';
+const FUNGHI_SMALL = '0a7a0a7a-0a7a-4a7a-8a7a-000000002301';
 const CHEESE = '0b8b0b8b-0b8b-4b8b-8b8b-000000000001';
 const CHEESE_NAME = 'Extra Käse (erfunden)';
 
@@ -28,7 +29,10 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           name: 'Pizza Funghi (erfunden)',
           item_number: '23',
           available: true,
-          variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
+          variants: [
+            { id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 },
+            { id: FUNGHI_SMALL, name: 'klein', price_cents: 850 },
+          ],
           options: [
             {
               id: CHEESE,
@@ -57,10 +61,12 @@ function Opener({
   onDone,
   onRemove,
   onRemoveOption,
+  onChangeVariant,
 }: {
   readonly onDone: () => void;
   readonly onRemove: () => void;
   readonly onRemoveOption: (optionId: string) => void;
+  readonly onChangeVariant: (variantId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const item = MENU.categories[0]?.items[0];
@@ -77,6 +83,12 @@ function Opener({
           variant={variant}
           categoryName="Pizza"
           line={LINE}
+          preview={{ kind: 'pending' }}
+          serverLine={undefined}
+          onChangeVariant={(variantId) => {
+            onChangeVariant(variantId);
+            return true;
+          }}
           onAddOption={() => undefined}
           onRemoveOption={(optionId) => onRemoveOption(optionId)}
           onNoteChange={() => undefined}
@@ -95,8 +107,16 @@ function setup() {
   const onDone = vi.fn();
   const onRemove = vi.fn();
   const onRemoveOption = vi.fn();
-  render(<Opener onDone={onDone} onRemove={onRemove} onRemoveOption={onRemoveOption} />);
-  return { onDone, onRemove, onRemoveOption };
+  const onChangeVariant = vi.fn();
+  render(
+    <Opener
+      onDone={onDone}
+      onRemove={onRemove}
+      onRemoveOption={onRemoveOption}
+      onChangeVariant={onChangeVariant}
+    />,
+  );
+  return { onDone, onRemove, onRemoveOption, onChangeVariant };
 }
 
 function doneButton(): HTMLElement {
@@ -109,6 +129,10 @@ function removeButton(): HTMLElement {
 
 function removeExtraButton(): HTMLElement {
   return screen.getByRole('button', { name: `${CHEESE_NAME} entfernen` });
+}
+
+function sizeButton(): HTMLElement {
+  return screen.getByRole('button', { name: /^klein\s/ });
 }
 
 function scrim(): HTMLElement {
@@ -319,5 +343,53 @@ describe('PositionSheet — Tipp-Schutz', () => {
     fireEvent.click(removeButton(), { detail: 1 });
 
     expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it('der zweite Klick einer Klickfolge auf eine Größe wechselt nicht, auch nach pointerdown', () => {
+    const { onChangeVariant } = setup();
+    openByTap();
+
+    touchDown(sizeButton());
+    fireEvent.click(sizeButton(), { detail: 2 });
+
+    expect(onChangeVariant).not.toHaveBeenCalled();
+  });
+
+  it('ein Klick ohne pointerdown im Blatt auf eine Größe wechselt nicht', () => {
+    const { onChangeVariant } = setup();
+    openByTap();
+
+    fireEvent.click(sizeButton(), { detail: 1 });
+
+    expect(onChangeVariant).not.toHaveBeenCalled();
+  });
+
+  it('ein normaler Tipp (pointerdown und click nach dem Öffnen) wechselt die Größe', () => {
+    const { onChangeVariant } = setup();
+    openByTap();
+
+    touchDown(sizeButton());
+    fireEvent.click(sizeButton(), { detail: 1 });
+
+    expect(onChangeVariant).toHaveBeenCalledTimes(1);
+    expect(onChangeVariant).toHaveBeenCalledWith(FUNGHI_SMALL);
+  });
+
+  it('ein Klick über die Tastatur (detail 0) wechselt die Größe ohne pointerdown', () => {
+    const { onChangeVariant } = setup();
+    openByTap();
+
+    fireEvent.click(sizeButton(), { detail: 0 });
+
+    expect(onChangeVariant).toHaveBeenCalledWith(FUNGHI_SMALL);
+  });
+
+  it('ein Klick einer Bedienhilfe (detail 1, pointerId -1) wechselt die Größe ohne pointerdown', () => {
+    const { onChangeVariant } = setup();
+    openByTap();
+
+    pointerClick(sizeButton(), { detail: 1, pointerId: -1 });
+
+    expect(onChangeVariant).toHaveBeenCalledWith(FUNGHI_SMALL);
   });
 });
