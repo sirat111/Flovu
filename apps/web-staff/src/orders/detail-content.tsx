@@ -121,7 +121,15 @@ export function DetailContent({
             <span>{formatCents(order.delivery.fee_cents)}</span>
           </>
         ) : null}
-        <span className="total">Summe</span>
+        {order.manual_total !== null ? (
+          <>
+            <span>Berechnet</span>
+            <span>{formatCents(order.manual_total.computed_total_cents)}</span>
+          </>
+        ) : null}
+        <span className="total">
+          {order.manual_total !== null ? 'Gesamtpreis von Hand' : 'Summe'}
+        </span>
         <span className="total">{formatCents(order.total_cents)}</span>
       </div>
       {customer !== null ? (

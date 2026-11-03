@@ -1,0 +1,177 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { OrderDetailSchema, type OrderDetail } from '@fluvo/schemas';
+import { DetailContent } from './detail-content';
+
+// Summenblock des Detailblatts, gemeinsam für das Blatt der Übersicht und das der Seite „Heute“
+// (ADR 0048 §7): Steht ein Gesamtpreis von Hand an der Bestellung, nennt der Block nach Zwischensumme und
+// Liefergebühr die Zeile „Berechnet“ und als fette Schlusszeile „Gesamtpreis von Hand“ mit dem zahlbaren
+// Betrag, statt „Summe“. Ohne gesetzten Preis bleibt er, wie er war. Beide Beträge kommen vom Server und
+// werden nur formatiert (Regel 5). Erfundene Testdaten.
+
+const TIMEZONE = 'Europe/Berlin';
+const ZONE = 'Zone Mitte (erfunden)';
+
+function base(overrides: Partial<OrderDetail>): OrderDetail {
+  // Die Testdaten müssen die Form haben, die der Server schicken darf.
+  return OrderDetailSchema.parse({
+    id: '0b0b0b0b-0b0b-4b0b-8b0b-000000000077',
+    order_number: '3177',
+    order_type: 'pickup',
+    status: 'received',
+    channel: 'manual',
+    acknowledged: true,
+    is_preorder: false,
+    is_test: true,
+    current_revision: 1,
+    business_date: '2026-10-06',
+    received_at: '2026-10-06T15:40:00.000Z',
+    subtotal_cents: 1400,
+    total_cents: 1400,
+    manual_total: null,
+    positions: [
+      {
+        position_no: 1,
+        quantity: 1,
+        item_number: '17',
+        item_name: 'Pizza Beispiel',
+        variant_name: null,
+        unit_price_cents: 1400,
+        line_total_cents: 1400,
+        options: [],
+        note: null,
+      },
+    ],
+    customer: null,
+    delivery: null,
+    ended_at: null,
+    reason_code: null,
+    ...overrides,
+  });
+}
+
+// Lieferung mit 23,00 € Warenwert und 3,50 € Gebühr: berechnet 26,50 €.
+function delivery(overrides: Partial<OrderDetail>): OrderDetail {
+  return base({
+    order_type: 'delivery',
+    subtotal_cents: 2300,
+    total_cents: 2650,
+    delivery: { zone_name: ZONE, fee_cents: 350 },
+    customer: {
+      contact_name: 'Büro Probe (erfunden)',
+      contact_phone: '+49 30 23125 177',
+      note: null,
+      address: {
+        street: 'Probeweg (erfunden)',
+        house_number: '3',
+        postal_code: '99901',
+        city_district: null,
+        floor: null,
+      },
+    },
+    ...overrides,
+  });
+}
+
+function renderDetail(order: OrderDetail): HTMLElement {
+  return render(<DetailContent order={order} timezone={TIMEZONE} />).container;
+}
+
+// Der Summenblock als Folge von Zeilen [Bezeichnung, Betrag], in Bildschirm- und Lesereihenfolge.
+function sumRows(container: HTMLElement): (readonly [string, string])[] {
+  const cells = [...container.querySelectorAll('.sum > span')].map((cell) =>
+    (cell.textContent ?? '').replace(/\s+/g, ' ').trim(),
+  );
+  const rows: (readonly [string, string])[] = [];
+  for (let index = 0; index + 1 < cells.length; index += 2) {
+    rows.push([cells[index] ?? '', cells[index + 1] ?? '']);
+  }
+  return rows;
+}
+
+describe('DetailContent: Summenblock mit Gesamtpreis von Hand', () => {
+  it('nennt bei Abholung Zwischensumme, „Berechnet“ und als Schlusszeile „Gesamtpreis von Hand“', () => {
+    const container = renderDetail(
+      base({ total_cents: 1250, manual_total: { computed_total_cents: 1400 } }),
+    );
+
+    expect(sumRows(container)).toEqual([
+      ['Zwischensumme', '14,00 €'],
+      ['Berechnet', '14,00 €'],
+      ['Gesamtpreis von Hand', '12,50 €'],
+    ]);
+  });
+
+  it('nennt bei Lieferung die Liefergebühr vor „Berechnet“', () => {
+    const container = renderDetail(
+      delivery({ total_cents: 2000, manual_total: { computed_total_cents: 2650 } }),
+    );
+
+    expect(sumRows(container)).toEqual([
+      ['Zwischensumme', '23,00 €'],
+      [`Liefergebühr ${ZONE}`, '3,50 €'],
+      ['Berechnet', '26,50 €'],
+      ['Gesamtpreis von Hand', '20,00 €'],
+    ]);
+  });
+
+  it.each([
+    { title: '0 € („aufs Haus“)', total: 0, shown: '0,00 €' },
+    { title: 'unter der Liefergebühr', total: 200, shown: '2,00 €' },
+    { title: 'teurer als berechnet', total: 3000, shown: '30,00 €' },
+  ])('zeigt bei Lieferung und $title den gesetzten Betrag als Schlusszeile', ({ total, shown }) => {
+    const container = renderDetail(
+      delivery({ total_cents: total, manual_total: { computed_total_cents: 2650 } }),
+    );
+
+    expect(sumRows(container)).toEqual([
+      ['Zwischensumme', '23,00 €'],
+      [`Liefergebühr ${ZONE}`, '3,50 €'],
+      ['Berechnet', '26,50 €'],
+      ['Gesamtpreis von Hand', shown],
+    ]);
+  });
+
+  it('hebt nur die Schlusszeile fett hervor, nicht „Berechnet“', () => {
+    renderDetail(base({ total_cents: 1250, manual_total: { computed_total_cents: 1400 } }));
+
+    const label = screen.getByText('Gesamtpreis von Hand');
+    expect(label.classList.contains('total')).toBe(true);
+    expect(label.nextElementSibling?.classList.contains('total')).toBe(true);
+    const computed = screen.getByText('Berechnet');
+    expect(computed.classList.contains('total')).toBe(false);
+    expect(computed.nextElementSibling?.classList.contains('total')).toBe(false);
+  });
+
+  it('nennt für „Berechnet“ den Betrag des Servers und rechnet nicht selbst', () => {
+    // Bewusst nicht schemagültig: 11,11 € lässt sich aus Warenwert und Gebühr nicht herleiten.
+    const order: OrderDetail = {
+      ...base({ total_cents: 1250, manual_total: { computed_total_cents: 1400 } }),
+      manual_total: { computed_total_cents: 1111 },
+    };
+
+    expect(sumRows(renderDetail(order))).toContainEqual(['Berechnet', '11,11 €']);
+  });
+});
+
+describe('DetailContent: Summenblock ohne gesetzten Preis', () => {
+  it('bleibt bei Abholung Zwischensumme und „Summe“', () => {
+    const container = renderDetail(base({}));
+
+    expect(sumRows(container)).toEqual([
+      ['Zwischensumme', '14,00 €'],
+      ['Summe', '14,00 €'],
+    ]);
+    expect(screen.getByText('Summe').classList.contains('total')).toBe(true);
+  });
+
+  it('bleibt bei Lieferung Zwischensumme, Liefergebühr und „Summe“', () => {
+    const container = renderDetail(delivery({}));
+
+    expect(sumRows(container)).toEqual([
+      ['Zwischensumme', '23,00 €'],
+      [`Liefergebühr ${ZONE}`, '3,50 €'],
+      ['Summe', '26,50 €'],
+    ]);
+  });
+});

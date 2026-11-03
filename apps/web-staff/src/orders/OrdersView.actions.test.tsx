@@ -695,6 +695,48 @@ describe('Detail-Blatt: Haupt-Aktion', () => {
   });
 });
 
+describe('Detail-Blatt: Gesamtpreis von Hand (ADR 0048 §7)', () => {
+  const ITEM = pickup({ total_cents: 1250, manual_total: true });
+  const DETAIL = detailOf(ITEM, {
+    subtotal_cents: 1400,
+    manual_total: { computed_total_cents: 1400 },
+  });
+
+  function renderManual() {
+    renderView(makeApi({ open: [openList([ITEM])], details: [DETAIL] }).api);
+  }
+
+  it('nennt im Blatt „Berechnet“ und „Gesamtpreis von Hand“ mit beiden Beträgen', async () => {
+    renderManual();
+    const sheet = await openSheet('0413');
+
+    expect(sheet.textContent ?? '').toMatch(/Berechnet\s*14,00\s€/);
+    expect(sheet.textContent ?? '').toMatch(/Gesamtpreis von Hand\s*12,50\s€/);
+  });
+
+  it('„an der Kasse“ nennt den zahlbaren Betrag, nicht den berechneten', async () => {
+    renderManual();
+    const sheet = await openSheet('0413');
+
+    const hint = within(sheet).getByText(/fluvo kassiert nicht/);
+    expect(hint.textContent ?? '').toMatch(
+      /fluvo kassiert nicht: 12,50\s€ an der Kasse des Restaurants\./,
+    );
+    expect(hint.textContent ?? '').not.toMatch(/14,00/);
+  });
+
+  it('die Haupt-Aktion bekommt den zahlbaren Betrag per aria-describedby', async () => {
+    renderManual();
+    const sheet = await openSheet('0413');
+
+    const main = within(sheet).getByRole('button', { name: /^Abgeholt/ });
+    const ids = (main.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    const described = ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+    expect(described).toMatch(/fluvo kassiert nicht: 12,50\s€ an der Kasse des Restaurants\./);
+    expect(described).not.toMatch(/14,00/);
+  });
+});
+
 describe('Detail-Blatt: Kasse-Hinweis', () => {
   it('sagt bei Abholung „fluvo kassiert nicht: 8,95 € an der Kasse des Restaurants."', async () => {
     renderView(makeApi().api);
