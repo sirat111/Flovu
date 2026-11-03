@@ -17,6 +17,8 @@ export {
   type MinimumOrderWaiver,
   ManualTotalSchema,
   type ManualTotal,
+  ManualTotalClearedSchema,
+  type ManualTotalCleared,
 } from './order-event.js';
 export {
   EventDispatchStatusSchema,
@@ -81,6 +83,8 @@ export {
   CreateOrderResultSchema,
   type CreateOrderResult,
   MAX_ORDER_POSITIONS,
+  MAX_UNIT_PRICE_CENTS,
+  MAX_ORDER_TOTAL_CENTS,
   MAX_POSITION_QUANTITY,
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_OPTIONS,
@@ -428,6 +432,8 @@ export {
   type OrderDetailCustomer,
   OrderDetailDeliverySchema,
   type OrderDetailDelivery,
+  OrderDetailManualTotalSchema,
+  type OrderDetailManualTotal,
   OrderDetailSchema,
   type OrderDetail,
 } from './http/order-reads.js';
@@ -483,6 +489,8 @@ export {
   type OrderPreviewVerdict,
   OrderPreviewResponseSchema,
   type OrderPreviewResponse,
+  PreviewManualTotalSchema,
+  type PreviewManualTotal,
 } from './http/order-preview.js';
 // HTTP-Grenze: Karte zum Bestellen und Artikelsuche der Annahme
 export {

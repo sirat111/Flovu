@@ -106,10 +106,11 @@ const PREVIEW: OrderPreviewResponse = OrderPreviewResponseSchema.parse({
       subtotal_cents: 2300,
       tax_cents: 150,
     },
-    charge: { kind: 'collect', total_cents: 2300, exceeds_limits: false },
+    charge: { kind: 'collect', computed_total_cents: 2300, exceeds_limits: false },
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  manual_total: null,
 });
 
 describe('new-order API: getMenu', () => {
@@ -197,6 +198,7 @@ describe('new-order API: previewOrder', () => {
       },
       verdict: { ok: true },
       contact_name_expected: false,
+      manual_total: null,
     };
     const api = createNewOrderApi(stubFetch(() => jsonResponse(200, contradicting)).fetchImpl);
 

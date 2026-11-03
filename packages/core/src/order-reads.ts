@@ -15,6 +15,7 @@ import {
   type OrderDetailAddress,
   type OrderDetailCustomer,
   type OrderDetailDelivery,
+  type OrderDetailManualTotal,
   type OrderDetailPosition,
   type OrderListProblem,
   type OrderStatus,
@@ -34,6 +35,7 @@ import {
   type Numeric,
   UUID_PATTERN,
 } from './order-list-rows.js';
+import { computedTotalOf } from './order-pricing.js';
 
 // Lesewege der Bestelluebersicht (ADR 0016/0033, K3/K5). Reine Server-Entscheidung: Zustaende, Betraege
 // und Gruende kommen vom Server, nie vom Client. Personendaten (Name/Adresse/Notiz) stehen nur im
@@ -240,6 +242,7 @@ type DetailHeadRow = {
   created_at: Date | string;
   subtotal_cents: Numeric;
   total_cents: Numeric;
+  manual_total_cents: Numeric | null;
   delivery_fee_cents: Numeric | null;
   details_order_id: string | null;
   contact_name: string | null;
@@ -293,6 +296,19 @@ function detailDelivery(head: DetailHeadRow): OrderDetailDelivery | null {
   return { zone_name, fee_cents: toCents(delivery_fee_cents) };
 }
 
+// Gesamtpreis von Hand (ADR 0048): `total_cents` ist dann der gesetzte Betrag, die berechnete Summe
+// ergibt sich aus Warenwert und eingefrorener Gebuehr — dieselbe Rechnung wie beim Anlegen.
+function detailManualTotal(head: DetailHeadRow): OrderDetailManualTotal | null {
+  if (head.manual_total_cents === null) return null;
+  return {
+    computed_total_cents: computedTotalOf({
+      subtotal_cents: toCents(head.subtotal_cents),
+      delivery_fee_cents:
+        head.delivery_fee_cents === null ? null : toCents(head.delivery_fee_cents),
+    }),
+  };
+}
+
 function detailCustomer(
   head: DetailHeadRow,
   address: OrderDetailAddress | null,
@@ -314,7 +330,7 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
   const headRes = await tx.execute<DetailHeadRow>(sql`
     select o.id, o.order_number, o.order_type, o.status, o.channel, o.acknowledged, o.is_preorder,
            o.is_test, o.current_revision, o.business_date::text as business_date, o.created_at,
-           o.subtotal_cents, o.total_cents, o.delivery_fee_cents,
+           o.subtotal_cents, o.total_cents, o.manual_total_cents, o.delivery_fee_cents,
            d.order_id as details_order_id, d.contact_name, d.contact_phone, d.note,
            d.delivery_street, d.delivery_house_number, d.delivery_postal_code,
            d.delivery_city_district, d.delivery_floor,
@@ -383,6 +399,7 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     received_at: toIso(head.created_at),
     subtotal_cents: toCents(head.subtotal_cents),
     total_cents: toCents(head.total_cents),
+    manual_total: detailManualTotal(head),
     positions,
     customer,
     delivery,

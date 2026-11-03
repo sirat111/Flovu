@@ -62,6 +62,7 @@ function dayRow(id: string, orderNumber: string, done: boolean): DayOrderListIte
     received_at: '2026-10-06T09:30:00.000Z',
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
+    manual_total: false,
     delivery_address: null,
     status: done ? 'handed_over' : 'received',
     ended_at: done ? '2026-10-06T09:50:00.000Z' : null,
@@ -86,6 +87,7 @@ function detailOf(item: DayOrderListItem): OrderDetail {
     received_at: item.received_at,
     subtotal_cents: item.total_cents,
     total_cents: item.total_cents,
+    manual_total: null,
     positions: [
       {
         position_no: 1,
@@ -156,6 +158,7 @@ function makeApis() {
               actor_kind: 'staff',
               reason_code: null,
               channel: 'manual',
+              manual_total: false,
             },
           ],
           omitted: 0,

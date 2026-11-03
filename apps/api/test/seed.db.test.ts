@@ -438,7 +438,7 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
         delivery_address: addressOf(place),
       });
       expect(enough.verdict).toEqual({ ok: true });
-      expect(enough.quote.charge?.total_cents).toBe(quantity * cheapest.priceCents + fee);
+      expect(enough.quote.charge?.computed_total_cents).toBe(quantity * cheapest.priceCents + fee);
     }
   });
 

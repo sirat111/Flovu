@@ -254,6 +254,7 @@ describe('readOrderHistory — history of one order', () => {
       actor_kind: 'staff',
       reason_code: null,
       revision: 2,
+      manual_total_cleared: false,
     });
     expect(entries[2]).toMatchObject({ type: 'order.amended', revision: 3 });
     const json = JSON.stringify(entries);
@@ -287,6 +288,7 @@ describe('readOrderHistory — history of one order', () => {
         actor_kind: 'voice',
         reason_code: null,
         channel: 'voice',
+        manual_total: false,
       },
     ]);
 
@@ -296,7 +298,13 @@ describe('readOrderHistory — history of one order', () => {
     ]);
     const entries = await history(t.id, withoutChannel);
     expect(entries).toEqual([
-      { type: 'order.created', occurred_at: AT, actor_kind: 'staff', reason_code: null },
+      {
+        type: 'order.created',
+        occurred_at: AT,
+        actor_kind: 'staff',
+        reason_code: null,
+        manual_total: false,
+      },
     ]);
     expect(entries[0]).not.toHaveProperty('channel');
   });
@@ -448,7 +456,15 @@ describe('readOrderHistory — history of one order', () => {
     ]);
     expect(await read(t.id, id)).toEqual({
       ok: true,
-      history: [{ type: 'order.created', occurred_at: AT, actor_kind: 'voice', reason_code: null }],
+      history: [
+        {
+          type: 'order.created',
+          occurred_at: AT,
+          actor_kind: 'voice',
+          reason_code: null,
+          manual_total: false,
+        },
+      ],
       skipped: [],
       degraded: [{ seq: 1, type: 'order.created', field: 'channel' }],
     });

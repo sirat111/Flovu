@@ -43,6 +43,7 @@ function voiceDelivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderLis
     received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
+    manual_total: false,
     delivery_address: { street: 'Musterweg', house_number: '12', city_district: null },
     ...overrides,
   };
@@ -105,6 +106,7 @@ function detailOf(item: OpenOrderListItem): OrderDetail {
     received_at: item.received_at,
     subtotal_cents: subtotal,
     total_cents: item.total_cents,
+    manual_total: null,
     positions: [
       {
         position_no: 1,

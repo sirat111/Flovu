@@ -22,6 +22,7 @@ const CREATED = {
   actor_kind: 'voice',
   reason_code: null,
   channel: 'voice',
+  manual_total: false,
 } as const;
 const ACKNOWLEDGED = {
   type: 'order.acknowledged',
@@ -35,6 +36,7 @@ const AMENDED = {
   actor_kind: 'staff',
   reason_code: null,
   revision: 2,
+  manual_total_cleared: false,
 } as const;
 const DELIVERED = {
   type: 'order.delivered',
@@ -230,4 +232,30 @@ describe('positive list of history event types', () => {
     const variantTypes = OrderHistoryEntrySchema.options.map((variant) => variant.shape.type.value);
     expect([...variantTypes].sort()).toEqual([...OrderHistoryEventTypeSchema.options].sort());
   });
+});
+
+// Positivliste der Felder: Ein neues Feld im Verlauf ist eine bewusste Entscheidung (Q10) — kein
+// Betrag, keine Akteur-ID, kein Payload, keine Personendaten und kein Freitext.
+const ALLOWED_ENTRY_FIELDS = [
+  'type',
+  'occurred_at',
+  'actor_kind',
+  'reason_code',
+  'channel',
+  'revision',
+  'manual_total',
+  'manual_total_cleared',
+];
+const FORBIDDEN_FIELD = /_cents$|actor_id|payload|name|phone|note/;
+
+describe('positive list of history entry fields', () => {
+  it.each(OrderHistoryEntrySchema.options.map((v) => [v.shape.type.value, v] as const))(
+    '%s carries only fields from the positive list',
+    (_type, variant) => {
+      for (const field of Object.keys(variant.shape)) {
+        expect(ALLOWED_ENTRY_FIELDS, field).toContain(field);
+        expect(field).not.toMatch(FORBIDDEN_FIELD);
+      }
+    },
+  );
 });

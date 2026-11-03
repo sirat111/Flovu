@@ -12,14 +12,18 @@ import { TENANT } from './sql-helpers.js';
 // Bestellung, die steht schon in der Rechnung.
 export type OrderPreview = OrderPreviewResponse;
 
-// Die Vorschau setzt keinen Gesamtpreis, also kann das Urteil ihn nicht ablehnen; kaeme der Code
-// doch, ist das ein Programmfehler und kein Ergebnis fuer die Annahme.
 function previewVerdictOf(verdict: CreateOrderVerdict): OrderPreview['verdict'] {
-  if (verdict.ok) return { ok: true };
-  if (verdict.error === 'manual_total_exceeds_limit') {
-    throw new Error('previewOrder: Urteil ohne gesetzten Preis meldet einen gesetzten Preis');
-  }
-  return { ok: false, error: verdict.error };
+  return verdict.ok ? { ok: true } : { ok: false, error: verdict.error };
+}
+
+// Gesetzter Gesamtpreis neben der berechneten Summe — nur, wenn das Urteil ihn als Ausnahme
+// angenommen hat (ADR 0048); gleich berechnet oder abgelehnt ist er `null`.
+function manualTotalOf(verdict: CreateOrderVerdict): OrderPreview['manual_total'] {
+  if (!verdict.ok || !verdict.manual_total) return null;
+  return {
+    total_cents: verdict.payable_total_cents,
+    computed_total_cents: verdict.computed_total_cents,
+  };
 }
 
 type TenantPreviewRow = { timezone: string; require_name_takeaway: boolean };
@@ -41,10 +45,15 @@ export async function previewOrder(
     throw new Error('previewOrder: Tenant-Einstellungen nicht lesbar (kein Tenant-Kontext?)');
   }
   const quote = await quoteOrder(tx, draft, tenant.timezone, now);
-  const verdict = createOrderVerdict(quote);
+  // Wer den Gesamtpreis setzen darf, entscheidet die Route (nur Sitzungen einer Person).
+  const verdict = createOrderVerdict(
+    quote,
+    draft.manual_total_cents === undefined ? {} : { manualTotalCents: draft.manual_total_cents },
+  );
   return {
     quote,
     verdict: previewVerdictOf(verdict),
     contact_name_expected: expectsContactName(draft.order_type, tenant.require_name_takeaway),
+    manual_total: manualTotalOf(verdict),
   };
 }

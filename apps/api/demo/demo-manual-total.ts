@@ -85,6 +85,27 @@ function textField(row: unknown, key: string): string {
   return typeof value === 'string' ? value : '';
 }
 
+// Wert unter einem Pfad der JSON-Antwort, ohne eigenes Schema nachzubauen; fehlt er, `undefined`.
+function valueAt(body: unknown, path: readonly string[]): unknown {
+  let current: unknown = body;
+  for (const key of path) {
+    if (typeof current !== 'object' || current === null || !(key in current)) return undefined;
+    current = Reflect.get(current, key);
+  }
+  return current;
+}
+
+// Eine Zeile einer Liste (`orders`) zu einer Bestellung.
+function rowOf(body: unknown, orderId: string): unknown {
+  const orders = valueAt(body, ['orders']);
+  if (!Array.isArray(orders)) return undefined;
+  return orders.find((row: unknown) => textField(row, 'id') === orderId);
+}
+
+function show(value: unknown): string {
+  return value === undefined ? '—' : JSON.stringify(value);
+}
+
 interface Totals {
   readonly subtotal: number | null;
   readonly fee: number | null;
@@ -105,7 +126,7 @@ export async function demoManualTotal(migrator: Migrator, ui: DemoUi): Promise<v
   ui.heading(
     27,
     'Gesamtpreis von Hand',
-    'Die Annahme setzt den Betrag, den der Kunde zahlt — bei Lieferung mit Gebühr. Bestellung und Fassung tragen ihn als zahlbaren Betrag, das Ereignis zusätzlich die berechnete Summe und die Person nur als Akteur-ID. Mindestbestellwert und Obergrenzen gelten weiter gegen die berechnete Rechnung; über 10.000 € gibt es einen eigenen Ablehnungscode. Die KI darf den Preis nie setzen. Wird die Bestellung später geändert, entfällt der gesetzte Preis ausdrücklich.',
+    'Die Annahme setzt den Betrag, den der Kunde zahlt — bei Lieferung mit Gebühr. Bestellung und Fassung tragen ihn als zahlbaren Betrag, das Ereignis zusätzlich die berechnete Summe und die Person nur als Akteur-ID. Mindestbestellwert und Obergrenzen gelten weiter gegen die berechnete Rechnung; über 10.000 € gibt es einen eigenen Ablehnungscode. Die KI darf den Preis nie setzen. Wird die Bestellung später geändert, entfällt der gesetzte Preis ausdrücklich. Vorschau und Detail zeigen berechnete und gesetzte Summe vom Server, die Listen nur das Merkmal, der Verlauf nie einen Betrag.',
   );
   const now = new Date();
   const r = await seedManualTotalRestaurant(migrator);
@@ -159,6 +180,30 @@ export async function demoManualTotal(migrator: Migrator, ui: DemoUi): Promise<v
   const app = buildApp({ deps: clockAt(now) });
   const post = (url: string, payload: Record<string, unknown>) =>
     app.inject({ method: 'POST', url, headers: { cookie }, payload });
+  const get = (url: string) => app.inject({ method: 'GET', url, headers: { cookie } });
+  // Der Verlauf nennt nur, DASS ein Preis gesetzt oder verworfen wurde — der Rohtext enthaelt kein
+  // einziges Betragsfeld (Q10).
+  const showHistory = async (orderId: string): Promise<{ body: unknown; raw: string }> => {
+    const res = await ui.expectStatus(`GET /api/orders/${orderId.slice(0, 8)}…/history`, 200, () =>
+      get(`/api/orders/${orderId}/history`),
+    );
+    const body: unknown = res.json();
+    const entries = valueAt(body, ['entries']);
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      const marker =
+        textField(entry, 'type') === 'order.amended'
+          ? `manual_total_cleared ${show(valueAt(entry, ['manual_total_cleared']))}`
+          : `manual_total ${show(valueAt(entry, ['manual_total']))}`;
+      ui.print(`       Verlauf: ${textField(entry, 'type')}, ${marker}`);
+    }
+    return { body, raw: res.body };
+  };
+  const findEntry = (body: unknown, type: string): unknown => {
+    const entries = valueAt(body, ['entries']);
+    return Array.isArray(entries)
+      ? entries.find((entry: unknown) => textField(entry, 'type') === type)
+      : undefined;
+  };
   const orderIdOf = (body: unknown): string => {
     const id = textField(body, 'order_id');
     if (id === '') throw new Error('Antwort ohne order_id');
@@ -215,6 +260,53 @@ export async function demoManualTotal(migrator: Migrator, ui: DemoUi): Promise<v
       'Die Person steht nur als Akteur-ID in der Ereigniszeile; keine Rolle, keine Adresse in der Payload',
     );
 
+    ui.print('\n   (1b) Vorschau desselben Entwurfs — was berechnet, was gesetzt ist:');
+    const draft = {
+      order_type: 'delivery',
+      items: [position(r.pizza, 2)],
+      delivery_address: { postal_code: POSTAL },
+    };
+    const previewCases: ReadonlyArray<readonly [number, string]> = [
+      [1200, 'gesetzt 12,00 €'],
+      [1450, 'gesetzt 14,50 € (= berechnet)'],
+      [1_000_001, 'gesetzt 10.000,01 €'],
+    ];
+    const previews: unknown[] = [];
+    for (const [cents, label] of previewCases) {
+      const res = await ui.expectStatus(
+        `POST /api/orders/preview mit manual_total_cents ${cents}`,
+        200,
+        () => post('/api/orders/preview', { ...draft, manual_total_cents: cents }),
+      );
+      const body: unknown = res.json();
+      previews.push(body);
+      const verdict =
+        valueAt(body, ['verdict', 'ok']) === true
+          ? 'ok'
+          : textField(valueAt(body, ['verdict']), 'error');
+      ui.print(
+        `       ${label}: berechnet ${show(valueAt(body, ['quote', 'charge', 'computed_total_cents']))}, ` +
+          `Urteil ${verdict}, manual_total ${show(valueAt(body, ['manual_total']))}`,
+      );
+    }
+    const [setPreview, equalPreview, overPreview] = previews;
+    ui.check(
+      valueAt(setPreview, ['quote', 'charge', 'computed_total_cents']) === 1450 &&
+        valueAt(setPreview, ['manual_total', 'total_cents']) === 1200 &&
+        valueAt(setPreview, ['manual_total', 'computed_total_cents']) === 1450,
+      'Gesetzt 12,00 €: Rechnung berechnet 1450, manual_total zahlbar 1200 neben berechnet 1450',
+    );
+    ui.check(
+      valueAt(equalPreview, ['verdict', 'ok']) === true &&
+        valueAt(equalPreview, ['manual_total']) === null,
+      'Gleich der berechneten Summe: manual_total null',
+    );
+    ui.check(
+      valueAt(overPreview, ['verdict', 'error']) === 'manual_total_exceeds_limit' &&
+        valueAt(overPreview, ['manual_total']) === null,
+      'Über 10.000 €: Urteil manual_total_exceeds_limit, manual_total null',
+    );
+
     ui.print('\n   (2) Abholung, gesetzt genau die berechnete Summe 6,00 €:');
     const same = await ui.expectStatus('POST /api/orders mit manual_total_cents 600', 201, () =>
       post('/api/orders', {
@@ -236,6 +328,45 @@ export async function demoManualTotal(migrator: Migrator, ui: DemoUi): Promise<v
         sameHead.manual === null &&
         Reflect.get(Object(sameEvent?.payload), 'manual_total') === false,
       'Gleich der berechneten Summe ist keine Ausnahme: nichts gesetzt, manual_total = false',
+    );
+
+    ui.print('\n   (2b) Lesewege der Lieferung aus (1) — Detail, Listen, Verlauf:');
+    const detailRes = await ui.expectStatus(`GET /api/orders/${deliveryId.slice(0, 8)}…`, 200, () =>
+      get(`/api/orders/${deliveryId}`),
+    );
+    const detailBody: unknown = detailRes.json();
+    ui.print(
+      `       Detail: total_cents ${show(valueAt(detailBody, ['total_cents']))}, ` +
+        `manual_total ${show(valueAt(detailBody, ['manual_total']))}`,
+    );
+    ui.check(
+      valueAt(detailBody, ['total_cents']) === 1200 &&
+        valueAt(detailBody, ['manual_total', 'computed_total_cents']) === 1450,
+      'Detail: zahlbar 1200, daneben berechnet 1450',
+    );
+    for (const view of ['open', 'day'] as const) {
+      const list = await ui.expectStatus(`GET /api/orders?view=${view}`, 200, () =>
+        get(`/api/orders?view=${view}`),
+      );
+      const listBody: unknown = list.json();
+      const manualRow = rowOf(listBody, deliveryId);
+      const pickupRow = rowOf(listBody, sameId);
+      ui.print(
+        `       Liste ${view}: Lieferung manual_total ${show(valueAt(manualRow, ['manual_total']))}, ` +
+          `Abholung aus (2) manual_total ${show(valueAt(pickupRow, ['manual_total']))}`,
+      );
+      ui.check(
+        valueAt(manualRow, ['manual_total']) === true &&
+          valueAt(pickupRow, ['manual_total']) === false &&
+          valueAt(manualRow, ['computed_total_cents']) === undefined,
+        `Liste ${view}: nur das Merkmal, kein berechneter Betrag`,
+      );
+    }
+    const createdHistory = await showHistory(deliveryId);
+    ui.check(
+      valueAt(findEntry(createdHistory.body, 'order.created'), ['manual_total']) === true &&
+        !createdHistory.raw.includes('_cents'),
+      'Verlauf: order.created mit manual_total true, kein einziges _cents-Feld',
     );
 
     ui.print('\n   (3) Die KI (Akteur voice) versucht, einen Preis zu setzen:');
@@ -336,6 +467,31 @@ export async function demoManualTotal(migrator: Migrator, ui: DemoUi): Promise<v
         numberField(amended?.payload, 'to_total_cents') === 1700 &&
         Reflect.get(Object(amended?.payload), 'manual_total_cleared') === true,
       'Ereignis vermerkt das Entfallen und beide zahlbaren Beträge',
+    );
+
+    ui.print('\n   (6b) Lesewege nach der Änderung:');
+    const amendedDetail = await ui.expectStatus(
+      `GET /api/orders/${deliveryId.slice(0, 8)}…`,
+      200,
+      () => get(`/api/orders/${deliveryId}`),
+    );
+    const amendedBody: unknown = amendedDetail.json();
+    ui.print(
+      `       Detail: total_cents ${show(valueAt(amendedBody, ['total_cents']))}, ` +
+        `manual_total ${show(valueAt(amendedBody, ['manual_total']))}`,
+    );
+    ui.check(
+      valueAt(amendedBody, ['total_cents']) === 1700 &&
+        valueAt(amendedBody, ['manual_total']) === null,
+      'Detail: zahlbar 1700 = berechnet, kein gesetzter Preis mehr',
+    );
+    const amendedHistory = await showHistory(deliveryId);
+    ui.check(
+      valueAt(findEntry(amendedHistory.body, 'order.created'), ['manual_total']) === true &&
+        valueAt(findEntry(amendedHistory.body, 'order.amended'), ['manual_total_cleared']) ===
+          true &&
+        !amendedHistory.raw.includes('_cents'),
+      'Verlauf: order.amended mit manual_total_cleared true, order.created bleibt; kein _cents',
     );
   } finally {
     // Sichtbar, ohne das Pruefergebnis zu ueberdecken; nur der Fehlertyp, keine datentragende Meldung.

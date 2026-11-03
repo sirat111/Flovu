@@ -1,10 +1,5 @@
-import {
-  createOrderVerdict,
-  MAX_ORDER_TOTAL_CENTS,
-  type FrozenOrderLine,
-  type OrderQuote,
-} from '@fluvo/core';
-import type { Cents } from '@fluvo/schemas';
+import { createOrderVerdict, type FrozenOrderLine, type OrderQuote } from '@fluvo/core';
+import { MAX_ORDER_TOTAL_CENTS, type Cents } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
 // Gesamtpreis von Hand (Q62, ADR 0046): Das Urteil nennt neben der berechneten Rechnung den zahlbaren
@@ -57,7 +52,7 @@ const LINE_795: FrozenOrderLine = {
 const PICKUP_1200: OrderQuote = {
   order_type: 'pickup',
   goods: { ok: true, lines: [LINE_1200], subtotal_cents: 1200, tax_cents: 192 },
-  charge: { kind: 'collect', total_cents: 1200, exceeds_limits: false },
+  charge: { kind: 'collect', computed_total_cents: 1200, exceeds_limits: false },
 };
 
 const TAKEAWAY_1200: OrderQuote = { ...PICKUP_1200, order_type: 'takeaway' };
@@ -68,7 +63,7 @@ const DELIVERY_2650: OrderQuote = {
   goods: { ok: true, lines: [LINE_2400], subtotal_cents: 2400, tax_cents: 383 },
   charge: {
     kind: 'delivery',
-    total_cents: 2650,
+    computed_total_cents: 2650,
     exceeds_limits: false,
     minimum_order_shortfall_cents: 0,
   },
@@ -80,7 +75,7 @@ const DELIVERY_BELOW_MINIMUM: OrderQuote = {
   goods: { ok: true, lines: [LINE_795], subtotal_cents: 795, tax_cents: 127 },
   charge: {
     kind: 'delivery',
-    total_cents: 1045,
+    computed_total_cents: 1045,
     exceeds_limits: false,
     minimum_order_shortfall_cents: 705,
   },
@@ -268,7 +263,7 @@ describe('createOrderVerdict — limits', () => {
       createOrderVerdict(
         {
           ...PICKUP_1200,
-          charge: { kind: 'collect', total_cents: 1200, exceeds_limits: true },
+          charge: { kind: 'collect', computed_total_cents: 1200, exceeds_limits: true },
         },
         manual(1000),
       ),

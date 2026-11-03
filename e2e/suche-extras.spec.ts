@@ -112,7 +112,7 @@ async function search(page: Page, query: string): Promise<Response> {
   return response;
 }
 
-// Liest die Summe aus der Antwort der Vorschau (nur `quote.charge.total_cents`).
+// Liest die Summe aus der Antwort der Vorschau (nur `quote.charge.computed_total_cents`).
 function totalCentsOf(body: unknown): number {
   if (typeof body !== 'object' || body === null || !('quote' in body)) {
     throw new Error('Vorschau-Antwort ohne quote');
@@ -122,10 +122,10 @@ function totalCentsOf(body: unknown): number {
     throw new Error('Vorschau-Antwort ohne charge');
   }
   const charge: unknown = quote.charge;
-  if (typeof charge !== 'object' || charge === null || !('total_cents' in charge)) {
+  if (typeof charge !== 'object' || charge === null || !('computed_total_cents' in charge)) {
     throw new Error('Vorschau-Antwort ohne Summe');
   }
-  const total: unknown = charge.total_cents;
+  const total: unknown = charge.computed_total_cents;
   if (typeof total !== 'number') throw new Error('Summe ist keine Zahl');
   return total;
 }

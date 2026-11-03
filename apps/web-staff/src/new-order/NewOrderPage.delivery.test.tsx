@@ -212,13 +212,14 @@ function deliveryAccepted(
       },
       charge: {
         kind: 'delivery',
-        total_cents: numbers.totalCents,
+        computed_total_cents: numbers.totalCents,
         exceeds_limits: false,
         minimum_order_shortfall_cents: 0,
       },
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -240,13 +241,14 @@ function deliveryBelowMinimum(draft: OrderQuoteDraft): PreviewOrderResult {
       },
       charge: {
         kind: 'delivery',
-        total_cents: BELOW_MIN.totalCents,
+        computed_total_cents: BELOW_MIN.totalCents,
         exceeds_limits: false,
         minimum_order_shortfall_cents: SHORTFALL_CENTS,
       },
     },
     verdict: { ok: false, error: 'below_minimum_order' },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -267,6 +269,7 @@ function deliveryOutside(draft: OrderQuoteDraft): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'outside_delivery_area' },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -276,10 +279,11 @@ function pickupAccepted(draft: OrderQuoteDraft): PreviewOrderResult {
     quote: {
       order_type: 'pickup',
       goods: { ok: true, lines: quoteLines(draft, 1150), subtotal_cents: 1150, tax_cents: 0 },
-      charge: { kind: 'collect', total_cents: 1150, exceeds_limits: false },
+      charge: { kind: 'collect', computed_total_cents: 1150, exceeds_limits: false },
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -300,8 +304,9 @@ function detail(totalCents: number): OrderDetail {
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T10:05:00.000Z',
-    subtotal_cents: 1111,
+    subtotal_cents: totalCents - NORTH.feeCents,
     total_cents: totalCents,
+    manual_total: null,
     positions: [
       {
         position_no: 1,
@@ -1781,6 +1786,7 @@ function deliveryClosed(draft: OrderQuoteDraft): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'closed' },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -2072,6 +2078,7 @@ function pickupRejected(): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -2375,13 +2382,14 @@ function deliveryOverLimits(draft: OrderQuoteDraft): PreviewOrderResult {
       goods: { ok: true, lines: quoteLines(draft, 1234), subtotal_cents: 1111, tax_cents: 0 },
       charge: {
         kind: 'delivery',
-        total_cents: 9876,
+        computed_total_cents: 9876,
         exceeds_limits: true,
         minimum_order_shortfall_cents: 0,
       },
     },
     verdict: { ok: false, error: 'invalid_input' },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -3201,5 +3209,27 @@ describe('NewOrderPage Lieferung: unter dem Mindestbestellwert trotzdem anlegen'
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getByRole('button', { name: 'Artikel ergänzen' })).toBeDefined();
     expect(within(panel).queryByRole('button', { name: /Trotzdem/ })).toBeNull();
+  });
+});
+
+// Gesamtpreis von Hand über der Summengrenze: das Urteil lehnt ab, die berechnete Rechnung bleibt
+// innerhalb der Grenzen.
+function deliveryManualTotalOverLimit(draft: OrderQuoteDraft): PreviewOrderResult {
+  const accepted = deliveryAccepted(draft);
+  if (accepted.status !== 'ok') throw new Error('test: accepted preview expected');
+  const preview = OrderPreviewResponseSchema.parse({
+    ...accepted.preview,
+    verdict: { ok: false, error: 'manual_total_exceeds_limit' },
+    manual_total: null,
+  });
+  return { status: 'ok', preview };
+}
+
+describe('NewOrderPage Lieferung: Gesamtpreis von Hand über der Obergrenze', () => {
+  it('nennt im Zettel den Grund statt einer Summe', async () => {
+    await deliveryAt(fakeApi({ preview: deliveryManualTotalOverLimit }), 'Altdorf (erfunden)');
+
+    expect(ticketText()).toContain('Gesamtpreis von Hand über der Obergrenze für eine Bestellung.');
+    expect(showsTotal()).toBe(false);
   });
 });

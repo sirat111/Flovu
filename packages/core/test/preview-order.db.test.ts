@@ -54,7 +54,12 @@ describe('previewOrder — quote and verdict for the preview', () => {
     const quote = await withTenant(berlin.tenantId, (tx) =>
       quoteOrder(tx, draft, 'Europe/Berlin', TUESDAY_NOON_BERLIN),
     );
-    expect(preview).toEqual({ quote, verdict: { ok: true }, contact_name_expected: true });
+    expect(preview).toEqual({
+      quote,
+      verdict: { ok: true },
+      contact_name_expected: true,
+      manual_total: null,
+    });
   });
 
   it('judges a rejection as its code only', async () => {

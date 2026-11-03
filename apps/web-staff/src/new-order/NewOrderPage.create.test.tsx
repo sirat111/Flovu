@@ -128,10 +128,11 @@ function acceptedPreview(
         subtotal_cents: total,
         tax_cents: 0,
       },
-      charge: { kind: 'collect', total_cents: total, exceeds_limits: false },
+      charge: { kind: 'collect', computed_total_cents: total, exceeds_limits: false },
     },
     verdict: { ok: true },
     contact_name_expected: opts.nameExpected ?? orderType === 'pickup',
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -146,6 +147,7 @@ function rejectedPosition(itemIndex: number): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -165,6 +167,7 @@ function detail(totalCents: number, orderNumber = '0042'): OrderDetail {
     received_at: '2026-10-06T10:05:00.000Z',
     subtotal_cents: totalCents,
     total_cents: totalCents,
+    manual_total: null,
     positions: [
       {
         position_no: 1,

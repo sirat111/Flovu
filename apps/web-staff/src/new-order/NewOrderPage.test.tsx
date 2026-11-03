@@ -127,10 +127,11 @@ function collectPreview(
         subtotal_cents: subtotalCents,
         tax_cents: 0,
       },
-      charge: { kind: 'collect', total_cents: totalCents, exceeds_limits: false },
+      charge: { kind: 'collect', computed_total_cents: totalCents, exceeds_limits: false },
     },
     verdict: { ok: true },
     contact_name_expected: orderType === 'pickup',
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -156,6 +157,7 @@ function rejectedFirstPosition(): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }
@@ -1334,10 +1336,11 @@ describe('NewOrderPage: Vorschau nach Fehlern', () => {
           subtotal_cents: 1150,
           tax_cents: 0,
         },
-        charge: { kind: 'collect', total_cents: 1150, exceeds_limits: true },
+        charge: { kind: 'collect', computed_total_cents: 1150, exceeds_limits: true },
       },
       verdict: { ok: false, error: 'invalid_input' },
       contact_name_expected: true,
+      manual_total: null,
     });
     renderView(fakeApi({ preview: () => ({ status: 'ok', preview: over }) }));
     await advance();

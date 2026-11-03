@@ -139,11 +139,11 @@ const PRICED = {
 const REJECTED = { ok: false, error: 'item_unavailable', item_index: 0 };
 const KNOWN_ZONE = { ok: true, terms: TERMS };
 const OUTSIDE = { ok: false, error: 'outside_delivery_area' };
-const COLLECT = { kind: 'collect', total_cents: 1300, exceeds_limits: false };
+const COLLECT = { kind: 'collect', computed_total_cents: 1300, exceeds_limits: false };
 const COLLECT_OVER = { ...COLLECT, exceeds_limits: true };
 const DELIVERY_MET = {
   kind: 'delivery',
-  total_cents: 1550,
+  computed_total_cents: 1550,
   exceeds_limits: false,
   minimum_order_shortfall_cents: 0,
 };
@@ -154,8 +154,12 @@ const OK = { ok: true };
 const fail = (error: string) => ({ ok: false, error });
 
 function accepts(quote: unknown, verdict: unknown): boolean {
-  return OrderPreviewResponseSchema.safeParse({ quote, verdict, contact_name_expected: true })
-    .success;
+  return OrderPreviewResponseSchema.safeParse({
+    quote,
+    verdict,
+    contact_name_expected: true,
+    manual_total: null,
+  }).success;
 }
 
 describe('OrderPreviewResponseSchema — flat quote', () => {
@@ -420,17 +424,24 @@ describe('OrderPreviewResponseSchema — contact name hint', () => {
           quote,
           verdict: OK,
           contact_name_expected: expected,
+          manual_total: null,
         }).success,
       ).toBe(true);
     }
   });
 
   it('requires the hint as a boolean', () => {
-    expect(OrderPreviewResponseSchema.safeParse({ quote, verdict: OK }).success).toBe(false);
+    expect(
+      OrderPreviewResponseSchema.safeParse({ quote, verdict: OK, manual_total: null }).success,
+    ).toBe(false);
     for (const value of [null, 'yes', 1]) {
       expect(
-        OrderPreviewResponseSchema.safeParse({ quote, verdict: OK, contact_name_expected: value })
-          .success,
+        OrderPreviewResponseSchema.safeParse({
+          quote,
+          verdict: OK,
+          contact_name_expected: value,
+          manual_total: null,
+        }).success,
       ).toBe(false);
     }
   });
@@ -441,6 +452,7 @@ describe('OrderPreviewResponseSchema — contact name hint', () => {
         quote,
         verdict: fail('name_required'),
         contact_name_expected: true,
+        manual_total: null,
       }).success,
     ).toBe(false);
   });

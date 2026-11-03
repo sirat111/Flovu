@@ -334,3 +334,103 @@ describe('without a set total the payable total equals subtotal plus fee (CHECK 
     );
   });
 });
+
+// Ein gesetzter Preis gleich der berechneten Summe ist keine Ausnahme (ADR 0048): der Kern schreibt ihn
+// nie, und die Leseform lehnt ihn ab. Die DB laesst ihn darum gar nicht erst zu — an Kopf und Fassung,
+// mit und ohne Liefergebuehr (Migration 0018).
+describe('a set total never equals subtotal plus fee (CHECK 23514)', () => {
+  let migrator: Client;
+  let tenant: SeededTenant;
+  let orderId: string;
+  let nextRevision = 1;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+    tenant = await seedTenant(migrator, { name: 'Pizzeria Preis Gleich Pruef (erfunden)' });
+    orderId = randomUUID();
+    await runAsTenant(migrator, tenant.id, () =>
+      migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, current_revision,
+            business_date, channel, subtotal_cents, total_cents, created_at)
+         values ($1, $2, $3, 'pickup', 'received', 1, '2026-10-06', 'manual', 1200, 1200, now())`,
+        [orderId, tenant.id, `anker-gleich-${randomUUID()}`],
+      ),
+    );
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  // Zahlbarer Betrag = gesetzter Betrag, damit nur die neue Bedingung entscheidet.
+  function insertOrder(subtotal: number, fee: number | null, manual: number) {
+    return violation(migrator, tenant.id, () =>
+      migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, current_revision, business_date,
+            channel, subtotal_cents, delivery_fee_cents, total_cents, manual_total_cents, created_at)
+         values ($1, $2, $3, $4, 'received', 1, '2026-10-06', 'manual', $5, $6, $7, $7, now())`,
+        [
+          randomUUID(),
+          tenant.id,
+          `gleich-${randomUUID()}`,
+          fee === null ? 'pickup' : 'delivery',
+          subtotal,
+          fee,
+          manual,
+        ],
+      ),
+    );
+  }
+
+  function insertRevision(subtotal: number, fee: number | null, manual: number) {
+    const revision = nextRevision;
+    nextRevision += 1;
+    return violation(migrator, tenant.id, () =>
+      migrator.query(
+        `insert into order_revisions
+           (id, tenant_id, order_id, revision, order_type, subtotal_cents, delivery_fee_cents,
+            total_cents, manual_total_cents, delivery_zone_id, created_by, created_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $8, null,
+                 'user:0a11ce00-0000-4000-8000-000000000079', now())`,
+        [
+          randomUUID(),
+          tenant.id,
+          orderId,
+          revision,
+          fee === null ? 'pickup' : 'delivery',
+          subtotal,
+          fee,
+          manual,
+        ],
+      ),
+    );
+  }
+
+  it('orders: a set total other than subtotal plus fee is accepted', async () => {
+    expect(await insertOrder(2400, 250, 2000)).toBeUndefined();
+    expect(await insertOrder(1200, null, 0)).toBeUndefined();
+  });
+
+  it('orders: a set total equal to subtotal plus fee is rejected', async () => {
+    expect(await insertOrder(2400, 250, 2650)).toBe('23514:orders_manual_total_differs_ck');
+  });
+
+  it('orders: a set total equal to the subtotal without a fee is rejected', async () => {
+    expect(await insertOrder(1200, null, 1200)).toBe('23514:orders_manual_total_differs_ck');
+  });
+
+  it('order_revisions: a set total other than subtotal plus fee is accepted', async () => {
+    expect(await insertRevision(2400, 250, 2000)).toBeUndefined();
+  });
+
+  it('order_revisions: a set total equal to subtotal plus fee is rejected', async () => {
+    expect(await insertRevision(2400, 250, 2650)).toBe(
+      '23514:order_revisions_manual_total_differs_ck',
+    );
+    expect(await insertRevision(1200, null, 1200)).toBe(
+      '23514:order_revisions_manual_total_differs_ck',
+    );
+  });
+});

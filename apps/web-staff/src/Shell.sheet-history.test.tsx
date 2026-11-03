@@ -104,10 +104,11 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
       subtotal_cents: 1150,
       tax_cents: 0,
     },
-    charge: { kind: 'collect', total_cents: 1150, exceeds_limits: false },
+    charge: { kind: 'collect', computed_total_cents: 1150, exceeds_limits: false },
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  manual_total: null,
 });
 
 const DETAIL = OrderDetailSchema.parse({
@@ -124,6 +125,7 @@ const DETAIL = OrderDetailSchema.parse({
   received_at: '2026-10-06T10:05:00.000Z',
   subtotal_cents: 1150,
   total_cents: 1150,
+  manual_total: null,
   positions: [],
   customer: null,
   delivery: null,

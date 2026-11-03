@@ -38,8 +38,6 @@ export { expectsContactName } from './contact-name-rule.js';
 export {
   freezeOrderLines,
   exceedsOrderLimits,
-  MAX_UNIT_PRICE_CENTS,
-  MAX_ORDER_TOTAL_CENTS,
   type OrderLineInput,
   type OrderLineOption,
   type FrozenOrderLine,

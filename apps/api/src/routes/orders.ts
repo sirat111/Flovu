@@ -161,7 +161,8 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       );
     }
     for (const entry of result.degraded) {
-      if (!firstTime(`${auth.tenantId}:history:${orderId}:${entry.seq}:degraded`)) continue;
+      if (!firstTime(`${auth.tenantId}:history:${orderId}:${entry.seq}:degraded:${entry.field}`))
+        continue;
       request.log.warn(
         { order_id: orderId, seq: entry.seq, type: entry.type, field: entry.field },
         'order history: entry degraded',

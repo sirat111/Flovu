@@ -45,6 +45,7 @@ function row(
     received_at: '2026-10-06T15:40:00.000Z',
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
+    manual_total: false,
     delivery_address: null,
     status: 'received',
     ended_at: null,
@@ -81,6 +82,7 @@ function detailOf(item: DayOrderListItem): OrderDetail {
     received_at: item.received_at,
     subtotal_cents: item.total_cents,
     total_cents: item.total_cents,
+    manual_total: null,
     positions: [
       {
         position_no: 1,
@@ -114,6 +116,7 @@ const HISTORY: OrderHistoryResponse = OrderHistoryResponseSchema.parse({
       actor_kind: 'staff',
       reason_code: null,
       channel: 'manual',
+      manual_total: false,
     },
   ],
   omitted: 0,

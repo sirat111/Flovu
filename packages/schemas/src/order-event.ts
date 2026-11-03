@@ -71,6 +71,10 @@ export const MinimumOrderWaiverSchema = z.union([
 ]);
 export type MinimumOrderWaiver = z.infer<typeof MinimumOrderWaiverSchema>;
 
+// Die berechnete Summe neben einem gesetzten Gesamtpreis (Warenwert + Gebuehr), dieselbe Form in
+// Ereignis, Vorschau und Detail. Paketintern, nicht ueber index.ts exportiert.
+export const ComputedTotalShape = { computed_total_cents: NonNegativeCentsSchema } as const;
+
 // Gesamtpreis von Hand in der Payload von `order.created` (ADR 0048). `total_cents` der Payload ist
 // der zahlbare Betrag; gesetzt traegt die Payload dazu die berechnete Summe (Warenwert + Gebuehr).
 // Person, Uhrzeit und Bestellung stehen wie bei der Mindestwert-Ausnahme in der Ereigniszeile, nie
@@ -78,7 +82,7 @@ export type MinimumOrderWaiver = z.infer<typeof MinimumOrderWaiverSchema>;
 export const ManualTotalSchema = z.union([
   z.object({
     manual_total: z.literal(true),
-    computed_total_cents: NonNegativeCentsSchema,
+    ...ComputedTotalShape,
   }),
   z.object({
     manual_total: z.literal(false).default(false),
@@ -86,3 +90,11 @@ export const ManualTotalSchema = z.union([
   }),
 ]);
 export type ManualTotal = z.infer<typeof ManualTotalSchema>;
+
+// Lese-Form fuer die Payload von `order.amended` (ADR 0048): ob die Aenderung einen gesetzten
+// Gesamtpreis verworfen hat. Nur das Merkmal, nie ein Betrag. Aeltere Ereignisse ohne das Feld gelten
+// als „nicht verworfen"; andere Payload-Felder werden ignoriert.
+export const ManualTotalClearedSchema = z.object({
+  manual_total_cleared: z.boolean().default(false),
+});
+export type ManualTotalCleared = z.infer<typeof ManualTotalClearedSchema>;

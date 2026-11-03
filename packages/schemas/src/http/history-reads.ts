@@ -7,7 +7,8 @@ import { ChannelSchema } from '../order-type.js';
 // Lese-Datenform des Verlaufs einer Bestellung (Seite „Heute", Detailblatt). Ein Eintrag nennt nur die
 // Art des Ereignisses, den Zeitpunkt und die ART des Akteurs — nie dessen ID (Beschaeftigtendaten, Q10),
 // nie den Payload, nie Freitext. Aus dem Payload kommen nur feste Codes: Grund-Code bei Storno und
-// „nicht bezahlt", Fassungsnummer bei der Aenderung, Kanal bei der Anlage.
+// „nicht bezahlt", Fassungsnummer bei der Aenderung, Kanal bei der Anlage — und nur das Merkmal, dass
+// ein Gesamtpreis von Hand gesetzt oder beim Aendern verworfen wurde, nie ein Betrag (ADR 0048).
 //
 // Ein Grund-Code in der Verweisform `tenant_end_reason:<uuid>` passt in keine Variante und wird darum
 // heute ausgelassen (gemeldet, nicht still) — bewusst wie in Listen und Detail, die ihn ebenso nicht
@@ -47,6 +48,7 @@ export const OrderHistoryEntrySchema = z.discriminatedUnion('type', [
       reason_code: z.null(),
       // Fehlt, wenn das Ereignis keinen gueltigen Kanal traegt — statt geraten zu werden.
       channel: ChannelSchema.optional(),
+      manual_total: z.boolean(),
     })
     .strict(),
   withoutReason('order.acknowledged'),
@@ -56,6 +58,7 @@ export const OrderHistoryEntrySchema = z.discriminatedUnion('type', [
       ...base,
       reason_code: z.null(),
       revision: z.number().int().positive(),
+      manual_total_cleared: z.boolean(),
     })
     .strict(),
   withoutReason('order.delivered'),

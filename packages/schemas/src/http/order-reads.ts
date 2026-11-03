@@ -15,6 +15,7 @@ import {
 } from '../order-status.js';
 import { ChannelSchema, OrderTypeSchema, type OrderType } from '../order-type.js';
 import { OptionSnapshotSchema } from '../order.js';
+import { ComputedTotalShape } from '../order-event.js';
 
 // Lese-Datenformen der Bestelluebersicht (ADR 0016/0033, K3/K5). Request- UND Response-Formen, weil
 // web-staff die Antwort parst. Felder nach den Prototypen `annahme-uebersicht`/`annahme-heute`. Geld
@@ -108,7 +109,10 @@ export const OrderListBaseShape = {
   // Eingang = created_at der Bestellung (ISO-UTC).
   received_at: z.iso.datetime(),
   contact_name: z.string().min(1).nullable(),
+  // Zahlbarer Betrag (ADR 0048): bei einem gesetzten Gesamtpreis dieser, sonst die berechnete Summe.
   total_cents: NonNegativeCentsSchema,
+  // Nur das Merkmal „Gesamtpreis von Hand"; beide Betraege stehen allein im Detail.
+  manual_total: z.boolean(),
   delivery_address: OrderListAddressSchema.nullable(),
 } as const;
 
@@ -244,6 +248,11 @@ export const OrderDetailDeliverySchema = z
   .strict();
 export type OrderDetailDelivery = z.infer<typeof OrderDetailDeliverySchema>;
 
+// Gesetzter Gesamtpreis im Detail: `total_cents` ist der zahlbare Betrag, daneben die berechnete
+// Summe (Warenwert plus Gebuehr, ADR 0048).
+export const OrderDetailManualTotalSchema = z.object(ComputedTotalShape).strict();
+export type OrderDetailManualTotal = z.infer<typeof OrderDetailManualTotalSchema>;
+
 export const OrderDetailSchema = z
   .object({
     id: z.uuid(),
@@ -258,7 +267,10 @@ export const OrderDetailSchema = z
     business_date: BusinessDateSchema,
     received_at: z.iso.datetime(),
     subtotal_cents: NonNegativeCentsSchema,
+    // Zahlbarer Betrag (ADR 0048).
     total_cents: NonNegativeCentsSchema,
+    // `null`: kein Gesamtpreis von Hand, der zahlbare Betrag ist die berechnete Summe.
+    manual_total: OrderDetailManualTotalSchema.nullable(),
     positions: z.array(OrderDetailPositionSchema),
     // 0..1: Mitnehmen ohne Angaben → keine Kundendaten.
     customer: OrderDetailCustomerSchema.nullable(),
@@ -276,5 +288,32 @@ export const OrderDetailSchema = z
     const hasAddress = v.customer !== null && v.customer.address !== null;
     refineAddressBinding(v.order_type, hasAddress, ctx, ['customer', 'address']);
     refineEndState(v.status, v.ended_at, v.reason_code, ctx);
+    // Summen gegen ihre Bestandteile (ADR 0048): berechnet = Warenwert + Gebuehr. Ohne gesetzten
+    // Gesamtpreis ist das der zahlbare Betrag; mit ihm steht es daneben und weicht vom zahlbaren ab.
+    const computed = v.subtotal_cents + (v.delivery?.fee_cents ?? 0);
+    if (v.manual_total === null) {
+      if (v.total_cents !== computed) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['total_cents'],
+          message: 'total differs from goods plus fee without a manual total',
+        });
+      }
+    } else {
+      if (v.manual_total.computed_total_cents !== computed) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['manual_total', 'computed_total_cents'],
+          message: 'computed total differs from goods plus fee',
+        });
+      }
+      if (v.manual_total.computed_total_cents === v.total_cents) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['manual_total'],
+          message: 'manual total equal to the computed total',
+        });
+      }
+    }
   });
 export type OrderDetail = z.infer<typeof OrderDetailSchema>;

@@ -1,4 +1,10 @@
-import type { Cents, OptionSnapshot, TaxRate } from '@fluvo/schemas';
+import {
+  MAX_ORDER_TOTAL_CENTS,
+  MAX_UNIT_PRICE_CENTS,
+  type Cents,
+  type OptionSnapshot,
+  type TaxRate,
+} from '@fluvo/schemas';
 import { includedTax, priceLine } from './price.js';
 
 // Einfrieren der Positionen: Artikeltext, Variante, Einzelpreis und Steuersatz werden zum
@@ -135,11 +141,7 @@ export function freezeOrderLines(lines: readonly OrderLineInput[]): FrozenOrder 
   };
 }
 
-// Obergrenzen gegen Tippfehler der Annahme und Fehlgriffe der KI, nicht gegen Betrug. Sie gehoeren an
-// die Bestellgrenze, nicht in price.ts.
-export const MAX_UNIT_PRICE_CENTS: Cents = 100_000;
-export const MAX_ORDER_TOTAL_CENTS: Cents = 1_000_000;
-
+// Obergrenzen an der Bestellgrenze, nicht in price.ts; ihre eine Quelle ist das Schema.
 export function exceedsOrderLimits(order: FrozenOrder): boolean {
   return (
     order.total_cents > MAX_ORDER_TOTAL_CENTS ||

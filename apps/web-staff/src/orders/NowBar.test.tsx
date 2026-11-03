@@ -25,6 +25,7 @@ function order(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem {
     received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
+    manual_total: false,
     delivery_address: {
       street: 'Musterweg',
       house_number: '12',

@@ -66,6 +66,7 @@ const DAY_RESPONSE: DayOrdersResponse = {
       received_at: '2026-10-06T16:05:00.000Z',
       contact_name: 'Erika Beispiel (erfunden)',
       total_cents: 2340,
+      manual_total: false,
       delivery_address: {
         street: 'Musterweg',
         house_number: '12',
@@ -86,6 +87,7 @@ const DAY_RESPONSE: DayOrdersResponse = {
       received_at: '2026-10-05T21:00:00.000Z',
       contact_name: 'Max Muster (erfunden)',
       total_cents: 1250,
+      manual_total: false,
       delivery_address: null,
       status: 'cancelled',
       ended_at: '2026-10-06T08:20:00.000Z',

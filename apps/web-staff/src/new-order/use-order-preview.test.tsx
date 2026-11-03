@@ -20,10 +20,11 @@ function accepted(): PreviewOrderResult {
     quote: {
       order_type: 'pickup',
       goods: { ok: true, lines: [], subtotal_cents: 1400, tax_cents: 0 },
-      charge: { kind: 'collect', total_cents: 1400, exceeds_limits: false },
+      charge: { kind: 'collect', computed_total_cents: 1400, exceeds_limits: false },
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    manual_total: null,
   });
   return { status: 'ok', preview };
 }

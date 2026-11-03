@@ -49,6 +49,8 @@ export function rejectionText(error: OrderPreviewError): string {
       return noSumText('delivery_unavailable');
     case 'closed':
       return 'Keine Summe: das Restaurant hat gerade geschlossen.';
+    case 'manual_total_exceeds_limit':
+      return 'Gesamtpreis von Hand über der Obergrenze für eine Bestellung.';
     default: {
       const unknown: never = error;
       return unknown;
@@ -409,7 +411,7 @@ function TicketSum({
             <span>Liefergebühr {terms.zone_name}</span>
             <span>{formatCents(terms.delivery_fee_cents)}</span>
             <span className="total">Summe</span>
-            <span className="total">{formatCents(quote.charge.total_cents)}</span>
+            <span className="total">{formatCents(quote.charge.computed_total_cents)}</span>
             {terms.delivery_time_minutes === null ? null : (
               <span className="sum__hint">
                 Lieferzeit {minutesLabel(terms.delivery_time_minutes)}
@@ -421,7 +423,7 @@ function TicketSum({
       return (
         <div className="sum">
           <span className="total">Summe</span>
-          <span className="total">{formatCents(quote.charge.total_cents)}</span>
+          <span className="total">{formatCents(quote.charge.computed_total_cents)}</span>
         </div>
       );
     }

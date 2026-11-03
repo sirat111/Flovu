@@ -99,10 +99,11 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
       subtotal_cents: 1150,
       tax_cents: 0,
     },
-    charge: { kind: 'collect', total_cents: 1150, exceeds_limits: false },
+    charge: { kind: 'collect', computed_total_cents: 1150, exceeds_limits: false },
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  manual_total: null,
 });
 
 const emptyOrdersApi: OrdersApi = {

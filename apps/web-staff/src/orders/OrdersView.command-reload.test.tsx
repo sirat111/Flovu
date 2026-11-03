@@ -33,6 +33,7 @@ function item(overrides: Partial<OpenOrderListItem> & { readonly id: string }): 
     received_at: '2026-10-06T16:10:00.000Z',
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
+    manual_total: false,
     delivery_address: null,
     ...overrides,
   };
@@ -57,6 +58,7 @@ function detailOf(order: OpenOrderListItem): OrderDetail {
     received_at: order.received_at,
     subtotal_cents: order.total_cents,
     total_cents: order.total_cents,
+    manual_total: null,
     positions: [
       {
         position_no: 1,
