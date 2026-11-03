@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (aus AP-070 Teil C herausgelöst, 2026-10-28)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
-- **Phase:** Planen
+- **Phase:** Testen zuerst (Teil 2, Stücke); Teil 1 gebaut und verifiziert, PR #65
 - **Rang:** 2.894 — Nutzen: Sirat hat es am 2026-11-03 beim Prototyp-Vergleich gefordert: Korrekturen am Zettel ohne Löschen und Neuaufnehmen, Preise stimmen sofort
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-03 · **Fertig am:** —
@@ -26,11 +26,11 @@ Erweitert das Positionsblatt aus AP-070 Teil C. Beträge bleiben ausschließlich
 
 ## Abnahmekriterien
 
-- [ ] Größe einer Position lässt sich im Positionsblatt ändern; Extras, die es in der neuen Größe nicht gibt, werden sichtbar entfernt.
+- [x] Größe einer Position lässt sich im Positionsblatt ändern; Extras, die es in der neuen Größe nicht gibt, werden sichtbar entfernt.
 - [ ] Eine Position mit mehreren Stücken lässt sich in einzelne Stücke aufteilen, und jedes Stück bekommt eigene Extras und eine eigene Notiz.
-- [ ] Das Blatt zeigt den Preis der Position vom Server (Prototyp `render.js`, Blatt „Extras und Notiz“).
+- [x] Das Blatt zeigt den Preis der Position vom Server (Prototyp `render.js`, Blatt „Extras und Notiz“).
 - [ ] „Ohne“-Zutaten als Auswahlliste, gezeigt als „− Champignons, + Zwiebeln“; Preisregel nach Q62, Zutatenliste je Gericht auf dem Server, Tests zuerst.
-- [ ] Summen nur vom Server; nach jeder Änderung eine neue Vorschau, alte Summe sofort weg.
+- [x] Summen nur vom Server; nach jeder Änderung eine neue Vorschau, alte Summe sofort weg.
 - [ ] Prototyp-Abgleich (ADR 0044), WCAG 2.2 AA (axe hell/dunkel, Tastatur, Vorleser von Hand).
 - [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
 
@@ -46,11 +46,15 @@ Erweitert das Positionsblatt aus AP-070 Teil C. Beträge bleiben ausschließlich
 
 ## Schritte
 
-Folgt in Phase 1 (`planner`).
+Plan von `planner` (2026-11-03), keine Änderung an Server, Schema oder Migration nötig:
+
+1. **Teil 1:** Preiszeile und Größe im Blatt (PR #65).
+2. **Teil 2:** Stücke: Aufteilen beim Öffnen, „Alle“, „Noch ein Stück“, Stück entfernen, Zusammenlegen beim Schließen.
+3. **„Ohne“:** erst nach Q62, eigener Baustein zwischen Extras und Notiz.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [x] 1 · Planen — Plan von `planner`; Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen
 - [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
@@ -63,4 +67,18 @@ Angefragt 2026-11-03: **Preisregel „ohne“ (Q62):** Gilt, dass reines Weglass
 
 ## Ergebnis
 
-—
+**Teil 1, Stand 2026-11-03: gebaut und verifiziert, nicht vorgeführt.** Tests zuerst: 12 Reducer-Tests, 35 Blatt- und Seiten-Tests und 22 e2e rot wegen fehlendem Verhalten. Prüfung ohne Vorwissen (`code-reviewer`, `react-reviewer`, `a11y-architect`): keine Blocker; Muss behoben: Die Preiszeile lag bei wenig Höhe hinter den festen Knöpfen. Verifiziert: `pnpm check` grün (4412 Unit/Web, 1436 DB), `pnpm test:e2e` 464 grün, `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss.
+
+**Für die Vorführung:**
+
+- Die Preiszeile steht fest über „Fertig“, auch offline und im Modus „Tastatur offen“. Abweichung vom Prototyp, dort scrollt sie mit. Grund: Der Satz „Keinen Betrag nennen“ darf nicht verdeckt sein.
+- Bei einem Artikel „momentan aus“ sind die Größen-Knöpfe gesperrt und nennen den Grund. Auslegung von Jarvis, leicht zu entfernen.
+- Extras ohne Aufpreis in der neuen Größe fallen sofort weg, mit dem Satz „Größe klein. Entfernt: …“.
+- Die Ansage nennt anders als im Prototyp keinen Betrag.
+
+**Offen:**
+
+- Am Gerät: Vorleser, Tastatur am Pilot-Tablet, Kontrastmodus der Größen-Knöpfe.
+- Nach einer gescheiterten Vorschau hat das Blatt keinen Knopf zum Neuberechnen; „Summe erneut berechnen“ steht im Zettel.
+- Offline berührt der feste Bereich bei 1280 × 400 den Zähler der Notiz um 1,5 px, bis man ans Ende rollt.
+- `App.offline.test.tsx` „fragt nach der Rückkehr genau eine neue Vorschau“ war unter Last wieder einmal rot; Ursache nicht belegt.
