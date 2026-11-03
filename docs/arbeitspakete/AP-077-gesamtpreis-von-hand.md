@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (am Gerät, 2026-10-30)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-02 (Start des Pakets angesagt; Bau nach Planfreigabe) (Epic AP-060)
-- **Phase:** A1 fertig (PR #55) · A2 fertig (PR #56) · B1 vorgeführt (PR folgt) · B2 als Nächstes
+- **Phase:** A1 in `main` (PR #55) · A2 vorgeführt — **PR #56 ging in den A1-Zweig statt nach `main` (Merge 9 s nach #55), PR #58 bringt die Commits nach `main`** · B1 vorgeführt, PR #57 auf `main` · **Merge-Reihenfolge: #58, dann #57** · B2 als Nächstes
 - **Rang:** 2.97 — Nutzen: Annahme kann am Telefon einen anderen Preis nennen und festhalten (Kulanz, Stammkunde, Korrektur), ohne Umweg über Storno
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-02 · **Fertig am:** —
