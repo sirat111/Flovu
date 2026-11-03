@@ -1,14 +1,14 @@
 # AP-075 · Positionsblatt wie im Prototyp: Größe, Stückzahl, Extras, „ohne“, Preis
 
-- **Status:** vorgeschlagen
+- **Status:** in Arbeit
 - **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Auftrag Sirat (aus AP-070 Teil C herausgelöst, 2026-10-28)
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — Ansage steht aus (Epic AP-060, Bau nach Planfreigabe)
-- **Phase:** —
+- **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
+- **Phase:** Planen
 - **Rang:** 2.894 — Nutzen: Sirat hat es am 2026-11-03 beim Prototyp-Vergleich gefordert: Korrekturen am Zettel ohne Löschen und Neuaufnehmen, Preise stimmen sofort
 - **Epic:** AP-060
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-03 · **Fertig am:** —
 
 ## Ziel
 
@@ -22,7 +22,7 @@ Erweitert das Positionsblatt aus AP-070 Teil C. Beträge bleiben ausschließlich
 
 - **Berührt:** [FEST] Regel 5 (Beträge vom Server), Regel 9 (eine Speisekarte) · [STACK] ADR 0032, 0042, 0044 · [OFFEN] Q62 („Ohne“-Zutaten, Backend fehlt)
 - **Business Brain:** —
-- **Nicht Teil dieses Pakets:** Ändern einer schon angelegten Bestellung (AP-071)
+- **Nicht Teil dieses Pakets:** Ändern einer schon angelegten Bestellung (AP-071); „Ohne“-Zutaten, solange Q62 nicht entschieden ist (bleibt offen, Kriterium unten nicht abgehakt)
 
 ## Abnahmekriterien
 
