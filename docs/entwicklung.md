@@ -2,7 +2,7 @@
 
 Diese Seite erklärt, wie du fluvo auf deinem Rechner zum Laufen bringst, die Tests startest und vor „fertig" alles prüfst. Sie ist für dich geschrieben, nicht für einen Profi-Entwickler. Jeder Fachbegriff bekommt beim ersten Mal einen kurzen Halbsatz Erklärung.
 
-Stand: 2026-10-23. Grundlage sind AP-014 (das Gerüst des Projekts) und die darauf folgenden Kern-Scheiben bis AP-027 (Inhaber-Zugang); die Prüfkette und das eine Vorführ-Skript `pnpm demo` wurden mit AP-029 vereinheitlicht; Ende-zu-Ende-Tests, Testdaten und Vorführung der Annahme-App sind bis AP-072 (Seite „Heute“) nachgezogen.
+Stand: 2026-11-04. Grundlage sind AP-014 (das Gerüst des Projekts) und die darauf folgenden Kern-Scheiben bis AP-027 (Inhaber-Zugang); die Prüfkette und das eine Vorführ-Skript `pnpm demo` wurden mit AP-029 vereinheitlicht; Ende-zu-Ende-Tests, Testdaten und Vorführung der Annahme-App sind bis AP-072 (Seite „Heute“) nachgezogen. Der Abschnitt zur Vorführung ist bis zu den Abgleich-Paketen 2026-11-03/04 ergänzt (`pnpm seed:closed`, aktuelle Ende-zu-Ende-Zahl, Vorführ-Hinweis zum Server-Dateinamen-Cache).
 
 ---
 
@@ -118,7 +118,7 @@ pnpm check
 
 > Genau dieses `pnpm check` läuft auch in der **GitHub-CI** (`.github/workflows/ci.yml`) — bei jedem Push auf `main` und bei jedem Pull Request, gegen ein echtes PostgreSQL mit denselben Rollen wie lokal. So fällt dasselbe rot auf wie auf deinem Rechner.
 
-**Ende-zu-Ende-Tests** — Playwright (ein Werkzeug, das einen echten Browser fernsteuert) klickt die Annahme-App gegen den echten Server durch, mit axe-Prüfung der Barrierefreiheit in hell und dunkel. Stand 2026-10-23: **74 Fälle**, davon 29 für die Seite „Heute“ (`e2e/heute.spec.ts`). Läuft nicht in `pnpm check`, sondern getrennt; die Testdaten legt der Lauf selbst per `pnpm seed` an:
+**Ende-zu-Ende-Tests** — Playwright (ein Werkzeug, das einen echten Browser fernsteuert) klickt die Annahme-App gegen den echten Server durch, mit axe-Prüfung der Barrierefreiheit in hell und dunkel. Stand 2026-11-04: **504 Fälle** über die Spec-Dateien unter `e2e/` (darunter `e2e/heute.spec.ts` für die Seite „Heute“ und `e2e/geschlossen.spec.ts` für die Öffnungszeit außerhalb der Betriebszeiten). Läuft nicht in `pnpm check`, sondern getrennt; die Testdaten legt der Lauf selbst per `pnpm seed` an:
 
 ```bash
 pnpm test:e2e
@@ -225,7 +225,9 @@ Das Skript (`apps/api/demo/demo.ts`) führt in 27 Abschnitten durch den ganzen W
 
 **Vorführung der Annahme-App im Browser (Stand 2026-10-23):** `pnpm seed` legt erfundene Testdaten an — **Hand-Bestellungen direkt quittiert** (wie die manuelle Route), **zwei KI-Bestellungen unquittiert** (Akteur `voice`), damit Jetzt-Leiste und Spalte „Quittieren" etwas zeigen, dazu Bestellungen in jedem Endzustand (Storno mit Grund, „nicht abgeholt“) für die Seite „Heute“. Nur `pnpm seed` legt zusätzlich eine **am Vortag angenommene, heute übergebene** Bestellung an (Option `earlierDayOrder` in `apps/api/seed/run-seed.ts`, gesetzt in `seed.ts`); der Seed-Test (`apps/api/test/seed.db.test.ts`) prüft die Grundform ganz auf dem heutigen Geschäftstag. Die Ende-zu-Ende-Tests rufen `pnpm seed` und sehen die Vortags-Bestellung also mit. Quittieren verändert die Daten; für eine zweite Vorführung oder einen Ende-zu-Ende-Lauf mit Änderungen deshalb neu seeden. Die Seite „Heute“ liegt unter `/heute`.
 
-> **`pnpm serve:e2e`** ist `pnpm seed && pnpm serve` in einem: es setzt die Testdaten frisch und startet dann den Server. Weil beim Start `pnpm seed` läuft, wird ein **vorher notierter Geräte-Code ungültig** — nach einem `serve:e2e`-Start das Vorführ-Tablet neu einrichten (neuen Code aus der Seed-Ausgabe nehmen, neu anmelden).
+> **`pnpm seed:closed`** legt dieselben Testdaten wie `pnpm seed` an, schließt das lokale Testrestaurant aber **ab jetzt** (für Tests und Vorführung der Öffnungszeit außerhalb der Betriebszeiten — AP-084). Zurück zum rund um die Uhr offenen Stand mit `pnpm seed`.
+
+> **`pnpm serve:e2e`** ist `pnpm seed && pnpm serve` in einem: es setzt die Testdaten frisch und startet dann den Server. Weil beim Start `pnpm seed` läuft, wird ein **vorher notierter Geräte-Code ungültig** — nach einem `serve:e2e`-Start das Vorführ-Tablet neu einrichten (neuen Code aus der Seed-Ausgabe nehmen, neu anmelden). **Für die Vorführung:** Der Server merkt sich die ausgelieferten Dateinamen **beim Start**; ein bereits laufender Vorführ-Server (z. B. auf Port 8443) liefert nach einem neuen Build deshalb **weiter die alten Dateinamen** aus, bis er neu gestartet wird (Q63) — unabhängig vom Service-Worker-Cache.
 
 > **Vor jeder Vorführung den Service-Worker-Cache des Browsers leeren** (Entwicklerwerkzeuge → Anwendung → Speicher löschen, oder alle Tabs der App schließen und hart neu laden) und nach einem neuen Build den Server neu starten. Sonst liefert der Service Worker die alte App-Fassung aus — bei den Vorführungen der Seite „Heute“ war das zweimal nötig. Eine richtige Lösung steht noch aus (Q63 in `docs/open-questions.md`).
 
