@@ -577,7 +577,8 @@
     if (d.type === 'takeaway') return [];
     const keys = d.type === 'pickup' ? ['phone', 'name'] : ['phone', 'name', 'street', 'house'];
     const m = keys.filter((k) => !c[k].trim());
-    if (d.type === 'delivery' && c.remember === null) m.push('remember');
+    // Ohne Straße gibt es nichts zu merken (Sirat 2026-11-04): Die Frage entfällt, auch im Blatt.
+    if (d.type === 'delivery' && c.street.trim() && c.remember === null) m.push('remember');
     return m;
   };
   const blockReason = (d) => {
@@ -1024,7 +1025,7 @@
         <h2 class="form__title" id="g-zeit">Lieferzeit</h2>
         <div id="c-time"></div>
       </section>
-      <section class="form__group" aria-labelledby="g-merken">
+      <section class="form__group" id="s-merken" aria-labelledby="g-merken"${d.cust.street.trim() ? '' : ' hidden'}>
         <h2 class="form__title" id="g-merken">Adresse merken?</h2>
         <div id="c-remember"></div>
       </section>
@@ -1169,6 +1170,8 @@
     setPart('c-zone', zoneBox(d));
     setPart('c-time', timeBox(d));
     setPart('c-remember', rememberBox(d));
+    const rememberSection = $('s-merken');
+    if (rememberSection) rememberSection.hidden = !d.cust.street.trim();
     // Straßenvorschläge als Liste unter dem Feld (Combobox-Muster).
     const street = $('f-street');
     const sugs = d.sug.open ? M.streetSuggestions(d.cust.street) : [];

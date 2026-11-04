@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (am Gerät, 2026-11-01, Befund aus AP-070 E-e0; Entscheidung F12)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-04 (Epic AP-060)
-- **Phase:** Bauen (S1 bis S3 verifiziert, T1 als Nächstes)
+- **Phase:** Bauen (S1 bis S3 und T1 verifiziert, T2 als Nächstes)
 - **Rang:** 2.891 — Nutzen: Annahme kann eine Lieferung anlegen, auch wenn der Kunde Straße oder Hausnummer erst später nennt; heute sperrt das Anlegen. Vor AP-075, weil es jeden Lieferanruf betrifft
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-04 · **Fertig am:** —
@@ -31,7 +31,7 @@ Heute verlangt das Anlegen einer Lieferung Straße, Hausnummer und PLZ (`Deliver
 - [ ] Neuer Kern-Befehl `completeDeliveryAddress` (Nachtrag ADR 0022) mit Ereignis `order.delivery_address_completed` — nur Anfügen, Adresse nur in `order_customer_details`, nie im Ereignis-Payload; Zwei-Tenant-Test
 - [ ] Tablet: Rückfrage-Blatt nennt die fehlenden Felder als Hinweis im selben Blatt wie Mindestwert/Name (ein Blatt, [ADR 0043](../decisions/0043-genau-einmal-anlegen-tablet-app.md)); Übersicht und Detailblatt zeigen „Adresse nachtragen“; Nachtragen im Detailblatt, Beträge weiterhin nur vom Server
 - [ ] Bon-Vertrag (FA-06, Modul printing, sobald gebaut): „ADRESSE NACHTRAGEN“ sichtbar statt leerer Zeile — als Anforderung festgehalten
-- [ ] Tablet: Ein eingefügtes unsichtbares Zeichen führt zu einem Satz am Feld, der die Lösung nennt (Feld leeren und neu tippen), statt zum heutigen „So nicht möglich. Bitte prüfen.“; Test mit echtem Zeichen (T1)
+- [x] Tablet: Ein eingefügtes unsichtbares Zeichen führt zu einem Satz am Feld, der die Lösung nennt (Feld leeren und neu tippen), statt zum heutigen „So nicht möglich. Bitte prüfen.“; Test mit echtem Zeichen (T1)
 - [ ] Nutzerreise E-e-tauglich: Vorleser liest den Hinweis und die Kennzeichnung; axe grün hell/dunkel
 - [ ] FA-05 und Datenwörterbuch nachgezogen; `pnpm check` grün, e2e grün
 
@@ -117,3 +117,9 @@ Noch nicht vorgeführt; der Zyklus oben gilt fürs ganze Paket.
 - **Abdeckung:** Pflichtbereiche Mandantentrennung, Idempotenz und Event-Log sind mit Tests belegt. `pnpm test:coverage` 55,84 % nur Unit-Projekt, kein Maß. Zuletzt gelaufen vor der Änderung an der Zeitgrenze der Seed-Tests.
 - **Sicherheit:** `security-reviewer`, `tenant-isolation-guard`, `compliance-guard` auf dem Stand vor der Zeitgrenzen-Änderung: kein Blocker, kein Muss.
 - **Gelernt:** Volle DB-Läufe scheitern an der 5-Sekunden-Grenze, solange eine andere Sitzung große Testläufe fährt (`seed.db.test.ts`, `orders-preview-throttle.db.test.ts`). Einzeln grün, ohne die Last auch im vollen Lauf. Die beiden Seed-Tests legen zwei ganze Seeds an und haben jetzt eine eigene Zeitgrenze; die Prüfungen darin sind unverändert. Der e2e-Lauf stammt vom Stand vor dieser Teständerung.
+
+**T1 · Hinweis statt Sperre (2026-11-04, verifiziert, PR offen).** Straße und Hausnummer sperren am Tablet nicht mehr. Das Blatt „Nicht alles ausgefüllt“ nennt sie und sagt, dass die Bestellung „Adresse nachtragen“ trägt; „Trotzdem anlegen“ schickt nur, was da ist. Nur der fehlende Ort sperrt, mit dem Satz aus dem Prototyp. Vom Server abgelehnte Adressfelder nennen den Ausweg (Feld leeren, neu tippen). Das Blatt verspricht Kennzeichnung und Nachtragen; beides kommt erst mit T2 und T3, also T1 nicht allein ausliefern.
+
+- **Angeglichen an den Prototyp:** Nach „Zurück zum Ausfüllen“ tragen alle leeren Felder den Hinweis, nicht nur das erste. Rufnummer steht vor dem Namen, der Fokus geht also zuerst in die Rufnummer. Dazu entfällt im Prototyp „Adresse merken?“ ohne Straße.
+- **Geprüft:** `code-reviewer`, `react-reviewer`, `a11y-architect` ohne Vorwissen; kein Blocker, das Muss behoben. Bewusst nicht übernommen: Pflicht am Label „Ort“ (`a11y-architect`), weil der bestätigte Prototyp es nicht zeigt; am Knopf steht der Grund.
+- **Verifiziert:** `pnpm check` grün (5173 Unit/Web, 1842 DB), `pnpm test:e2e` 506 grün, darunter die Lieferung ohne Straße und das unsichtbare Zeichen gegen den echten Server samt axe, `pnpm audit --prod` ohne Funde. Noch nicht am Tablet und nicht vorgeführt.
