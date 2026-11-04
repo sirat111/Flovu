@@ -9,6 +9,7 @@ import {
   type OrderQuoteDraft,
 } from '@fluvo/schemas';
 import type { GetMenuResult, NewOrderApi, PreviewOrderResult } from '../api/new-order';
+import type { ConnectionStatus } from '../connectivity/connectivity';
 import { NewOrderPage, type NewOrderPageProps } from './NewOrderPage';
 import {
   addItem,
@@ -26,11 +27,12 @@ import {
 // Artikel als Überschrift, den Extras der gewählten Größe — angeboten mit ihrem Aufpreis aus der Karte,
 // nur zur Anzeige — und der Positionsnotiz. Grenzen aus dem Schema: höchstens 10 Extras, Notiz höchstens
 // 140 Zeichen. Gewählte Extras stehen darunter mit Aufpreis und „… entfernen“. Die Summe bleibt Sache des
-// Servers: nach einem Extra fragt die Seite die Vorschau neu und zeigt nur deren Zahlen; das Blatt
-// rechnet keinen Positionspreis. „Fertig“ und Escape schließen; ist die Position danach einer anderen
-// gleich (gleiche Extras, gleiche Notiz), werden beide zusammengefasst. Der Fokus geht beim Öffnen auf
-// die Überschrift des Blatts, beim Schließen auf die Position. Eine gesperrte Eingabe hat kein Blatt.
-// Die Uhr ist gefälscht (Fake-Timer), die Tipp-Pause hereingereicht. Erfundene Testdaten.
+// Servers: nach einem Extra oder einer anderen Größe fragt die Seite die Vorschau neu und zeigt nur deren
+// Zahlen; das Blatt rechnet keinen Positionspreis, es nennt nur die passende Zeile des Servers. „Fertig“
+// und Escape schließen; ist die Position danach einer anderen gleich (gleiche Größe, gleiche Extras,
+// gleiche Notiz), werden beide zusammengefasst. Der Fokus geht beim Öffnen auf die Überschrift des Blatts,
+// beim Schließen auf die Position. Eine gesperrte Eingabe hat kein Blatt. Die Uhr ist gefälscht
+// (Fake-Timer), die Tipp-Pause hereingereicht. Erfundene Testdaten.
 
 const DELAY_MS = 400;
 const DRAFT_ID = '0e5e0e5e-0e5e-4e5e-8e5e-0000000000c3';
@@ -218,9 +220,11 @@ function fakeApi(
 function DraftHolder({
   api,
   initialDraft,
+  connection = 'online',
 }: {
   readonly api: NewOrderApi;
   readonly initialDraft: OrderDraft;
+  readonly connection?: ConnectionStatus;
 }) {
   const [draft, setDraft] = useState(initialDraft);
   const draftRef = useRef(initialDraft);
@@ -235,6 +239,7 @@ function DraftHolder({
         return true;
       }}
       previewDelayMs={DELAY_MS}
+      connection={connection}
       onSessionExpired={() => undefined}
       onDraftUpdate={() => undefined}
       onBeginSend={() => false}
@@ -492,7 +497,7 @@ describe('NewOrderPage: Extras der gewählten Größe', () => {
     expect(noteBox()).toBeDefined();
   });
 
-  it('rechnet im Blatt nichts: als Betrag stehen nur die Aufpreise aus der Karte', async () => {
+  it('rechnet im Blatt nichts: ohne Antwort des Servers stehen nur Preise und Aufpreise aus der Karte', async () => {
     renderView(fakeApi(), draftWith(FUNGHI_ID, FUNGHI_LARGE));
     await advance(DELAY_MS);
     await openSheet(FUNGHI_LARGE_LABEL);
@@ -500,7 +505,7 @@ describe('NewOrderPage: Extras der gewählten Größe', () => {
     await advance();
 
     const amounts = (sheet().textContent ?? '').replace(/\s/g, ' ').match(EURO) ?? [];
-    const allowed = new Set(['1,50 €', '0,80 €', '4,00 €']);
+    const allowed = new Set(['8,50 €', '11,50 €', '1,50 €', '0,80 €', '4,00 €']);
     expect(amounts.map((amount) => amount.replace(/\s/g, ' '))).not.toEqual([]);
     for (const amount of amounts) expect(allowed.has(amount.replace(/\s/g, ' '))).toBe(true);
   });
@@ -1144,5 +1149,592 @@ describe('NewOrderPage: Extras per Tastatur wählen', () => {
     expect(
       within(sheet()).getByRole('list', { name: 'Gewählte Extras' }).textContent ?? '',
     ).toContain(CHEESE_NAME);
+  });
+});
+
+// --- Positionspreis ---------------------------------------------------------------------------------
+
+// Krumme Beträge, die sich aus Kartenpreis, Aufpreis und Menge nicht ergeben: je Größe einer, damit eine
+// Zeile nur so im Blatt stehen kann, wie sie vom Server kommt.
+const LINE_LARGE = 1321;
+const LINE_SMALL = 987;
+
+function linesByVariant(quote: OrderQuoteDraft): PreviewOrderResult {
+  const totals = quote.items.map((item) =>
+    item.variant_id === FUNGHI_SMALL ? LINE_SMALL : LINE_LARGE,
+  );
+  const subtotal = totals.reduce((sum, total) => sum + total, 0);
+  return {
+    status: 'ok',
+    preview: OrderPreviewResponseSchema.parse({
+      quote: {
+        order_type: 'pickup',
+        goods: {
+          ok: true,
+          lines: quote.items.map((item, index) => ({
+            item_name: FUNGHI,
+            item_number: '23',
+            variant_name: item.variant_id === FUNGHI_SMALL ? 'klein' : 'groß',
+            quantity: item.quantity,
+            unit_price_cents: totals[index],
+            tax_rate: 'reduced',
+            line_total_cents: totals[index],
+            tax_cents: 0,
+            options_snapshot: [],
+          })),
+          subtotal_cents: subtotal,
+          tax_cents: 0,
+        },
+        charge: { kind: 'collect', computed_total_cents: subtotal, exceeds_limits: false },
+      },
+      verdict: { ok: true },
+      contact_name_expected: true,
+      manual_total: null,
+    }),
+  };
+}
+
+function priceLine(): HTMLElement {
+  const row = within(sheet()).getByText(/^\d+ Stück$/).parentElement;
+  if (row === null) throw new Error('keine Preiszeile');
+  return row;
+}
+
+function priceText(): string {
+  return (priceLine().textContent ?? '').replace(/\s/g, ' ');
+}
+
+const SMALL_LABEL = `23 ${FUNGHI}, klein`;
+
+function sizeGroup(): HTMLElement {
+  return within(sheet()).getByRole('group', { name: 'Größe' });
+}
+
+function sizeChip(name: string): HTMLElement {
+  return within(sizeGroup()).getByRole('button', { name: new RegExp(`^${escape(name)}\\s`) });
+}
+
+describe('NewOrderPage: Positionspreis im Blatt', () => {
+  it('nennt Stückzahl und den Zeilenbetrag des Servers direkt über den Aktionen', async () => {
+    renderView(fakeApi({ preview: linesByVariant }), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance(DELAY_MS);
+
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    expect(priceText()).toBe('1 Stück13,21 €');
+    // Im selben festen Bereich wie die Knöpfe: sonst läge der Preis bei wenig Höhe dahinter.
+    expect(priceLine().nextElementSibling).toBe(
+      within(sheet()).getByRole('button', { name: 'Fertig' }),
+    );
+  });
+
+  it('übernimmt bei mehreren Stück den Zeilenbetrag und rechnet ihn nicht nach', async () => {
+    const draft = ok(addItem(draftWith(FUNGHI_ID, FUNGHI_LARGE), FUNGHI_ID, FUNGHI_LARGE));
+    renderView(fakeApi({ preview: linesByVariant }), draft);
+    await advance(DELAY_MS);
+
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    expect(priceText()).toBe('2 Stück13,21 €');
+  });
+
+  it('nimmt die Zeile der geöffneten Position, nicht die erste', async () => {
+    const draft = ok(addItem(draftWith(FUNGHI_ID, FUNGHI_LARGE), FUNGHI_ID, FUNGHI_SMALL));
+    renderView(fakeApi({ preview: linesByVariant }), draft);
+    await advance(DELAY_MS);
+
+    await openSheet(SMALL_LABEL);
+
+    expect(priceText()).toBe('1 Stück9,87 €');
+  });
+
+  it('steht auch bei einem Gericht mit nur einer Größe da', async () => {
+    renderView(fakeApi(), draftWith(COLA_ID, COLA_ONLY));
+    await advance(DELAY_MS);
+
+    await openSheet(`${COLA}, 0,33 l`);
+
+    expect(priceText()).toBe('1 Stück12,34 €');
+  });
+
+  it('sagt „Preis wird berechnet …“, solange die Vorschau läuft, und nennt keinen Betrag', async () => {
+    renderView(
+      fakeApi({ preview: () => new Promise<PreviewOrderResult>(() => undefined) }),
+      draftWith(FUNGHI_ID, FUNGHI_LARGE),
+    );
+    await advance(DELAY_MS);
+
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    expect(priceText()).toBe('1 StückPreis wird berechnet …');
+  });
+
+  it('zeigt nach einer Änderung am Zettel sofort keinen alten Betrag mehr', async () => {
+    renderView(fakeApi({ preview: linesByVariant }), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance(DELAY_MS);
+    await openSheet(FUNGHI_LARGE_LABEL);
+    expect(priceText()).toContain('13,21 €');
+
+    chooseExtra(ONION);
+    await advance();
+
+    expect(priceText()).toBe('1 StückPreis wird berechnet …');
+    await advance(DELAY_MS);
+    expect(priceText()).toBe('1 Stück13,21 €');
+  });
+
+  it('bleibt beim Tippen der Notiz stehen: sie ändert keinen Betrag', async () => {
+    const fake = fakeApi({ preview: linesByVariant });
+    renderView(fake, draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance(DELAY_MS);
+    await openSheet(FUNGHI_LARGE_LABEL);
+    const asked = fake.previews.length;
+
+    fireEvent.change(noteBox(), { target: { value: NOTE } });
+    await advance(DELAY_MS);
+
+    expect(priceText()).toBe('1 Stück13,21 €');
+    expect(fake.previews).toHaveLength(asked);
+  });
+
+  for (const connection of ['offline', 'degraded'] as const) {
+    it(`nennt ohne Antwort des Servers (${connection}) den Stand, nicht den zuletzt berechneten Betrag`, async () => {
+      const fake = fakeApi({ preview: linesByVariant });
+      const draft = draftWith(FUNGHI_ID, FUNGHI_LARGE);
+      const view = render(<DraftHolder api={fake.api} initialDraft={draft} />);
+      await advance(DELAY_MS);
+      await openSheet(FUNGHI_LARGE_LABEL);
+      expect(priceText()).toContain('13,21 €');
+
+      view.rerender(<DraftHolder api={fake.api} initialDraft={draft} connection={connection} />);
+      await advance();
+
+      expect(priceText()).toBe(
+        '1 StückPreis ohne Verbindung nicht verfügbar. Keinen Betrag nennen.',
+      );
+    });
+  }
+
+  const NO_PRICE = '1 StückPreis nicht verfügbar. Keinen Betrag nennen.';
+
+  it('nennt nach einer gescheiterten Vorschau keinen Betrag', async () => {
+    renderView(
+      fakeApi({ preview: () => ({ status: 'network' }) }),
+      draftWith(FUNGHI_ID, FUNGHI_LARGE),
+    );
+    await advance(DELAY_MS);
+
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    expect(priceText()).toBe(NO_PRICE);
+  });
+
+  it('nennt nach einer zurückgewiesenen Vorschau keinen Betrag', async () => {
+    renderView(
+      fakeApi({ preview: () => ({ status: 'bad_request' }) }),
+      draftWith(FUNGHI_ID, FUNGHI_LARGE),
+    );
+    await advance(DELAY_MS);
+
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    expect(priceText()).toBe(NO_PRICE);
+  });
+
+  it('sagt während der Bremse des Servers „Preis wird berechnet …“: gefragt wird von selbst', async () => {
+    renderView(
+      fakeApi({ preview: () => ({ status: 'rate_limited', retryAfterSeconds: 30 }) }),
+      draftWith(FUNGHI_ID, FUNGHI_LARGE),
+    );
+    await advance(DELAY_MS);
+
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    expect(priceText()).toBe('1 StückPreis wird berechnet …');
+  });
+
+  it('nennt bei einer abgelehnten Position keinen Betrag, auch nicht 0', async () => {
+    const rejected = (): PreviewOrderResult => ({
+      status: 'ok',
+      preview: OrderPreviewResponseSchema.parse({
+        quote: {
+          order_type: 'pickup',
+          goods: { ok: false, error: 'price_missing', item_index: 0 },
+          charge: null,
+        },
+        verdict: { ok: false, error: 'price_missing' },
+        contact_name_expected: true,
+        manual_total: null,
+      }),
+    });
+    renderView(fakeApi({ preview: rejected }), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance(DELAY_MS);
+
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    expect(priceText()).toBe(NO_PRICE);
+  });
+
+  it('nennt keinen Betrag, wenn die Rechnung nicht zum Zettel passt', async () => {
+    const twoLines = (quote: OrderQuoteDraft): PreviewOrderResult =>
+      linesByVariant({ ...quote, items: [...quote.items, ...quote.items] });
+    renderView(fakeApi({ preview: twoLines }), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance(DELAY_MS);
+
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    expect(priceText()).toBe(NO_PRICE);
+  });
+
+  it('steht in keiner Live-Region, und keine Ansage nennt einen Betrag', async () => {
+    renderView(fakeApi({ preview: linesByVariant }), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance(DELAY_MS);
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    expect(priceLine().closest('[role="status"], [role="alert"], [aria-live]')).toBeNull();
+
+    fireEvent.click(sizeChip('klein'));
+    await advance(DELAY_MS);
+
+    expect(priceText()).toContain('9,87 €');
+    expect(said()).not.toMatch(/€/);
+  });
+});
+
+// --- Größe im Blatt ---------------------------------------------------------------------------------
+
+describe('NewOrderPage: Größe im Blatt', () => {
+  it('bietet je Größe einen Knopf mit Name und Preis aus der Karte, die aktive mit Häkchen', async () => {
+    renderView(fakeApi(), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance();
+
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    expect(within(sheet()).getByRole('heading', { name: 'Größe' })).toBeDefined();
+    const chips = within(sizeGroup()).getAllByRole('button');
+    expect(chips.map((chip) => (chip.textContent ?? '').replace(/\s/g, ' '))).toEqual([
+      'klein 8,50 €',
+      'groß 11,50 €',
+    ]);
+    expect(sizeChip('klein').getAttribute('aria-pressed')).toBe('false');
+    expect(sizeChip('klein').querySelector('svg')).toBeNull();
+    expect(sizeChip('groß').getAttribute('aria-pressed')).toBe('true');
+    expect(sizeChip('groß').querySelector('svg')).not.toBeNull();
+  });
+
+  it('zeigt bei nur einer Größe keinen Abschnitt „Größe“', async () => {
+    renderView(fakeApi(), draftWith(COLA_ID, COLA_ONLY));
+    await advance();
+
+    await openSheet(`${COLA}, 0,33 l`);
+
+    expect(within(sheet()).queryByRole('heading', { name: 'Größe' })).toBeNull();
+    expect(within(sheet()).queryByRole('group', { name: 'Größe' })).toBeNull();
+  });
+
+  it('steht zwischen Kopf und Extras; danach Notiz, Preis und Aktionen', async () => {
+    renderView(fakeApi(), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance();
+
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    const order = [
+      within(sheet()).getByRole('heading', { name: `23 ${FUNGHI}` }),
+      within(sheet()).getByRole('heading', { name: 'Größe' }),
+      within(sheet()).getByRole('heading', { name: 'Extras' }),
+      noteBox(),
+      priceLine(),
+      within(sheet()).getByRole('button', { name: 'Fertig' }),
+    ];
+    for (const [index, element] of order.entries()) {
+      const next = order[index + 1];
+      if (next === undefined) continue;
+      expect(element.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    }
+  });
+
+  it('wechselt die Größe: die Position heißt neu, die alte Summe ist sofort weg, die neue kommt vom Server', async () => {
+    const fake = fakeApi({ preview: linesByVariant });
+    renderView(fake, draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance(DELAY_MS);
+    await openSheet(FUNGHI_LARGE_LABEL);
+    expect(ticket().textContent ?? '').toMatch(/13,21\s*€/);
+
+    fireEvent.click(sizeChip('klein'));
+    await advance();
+
+    expect(sizeChip('klein').getAttribute('aria-pressed')).toBe('true');
+    expect(sizeChip('groß').getAttribute('aria-pressed')).toBe('false');
+    expect(ticket().textContent ?? '').not.toMatch(/13,21\s*€/);
+    expect(priceText()).toBe('1 StückPreis wird berechnet …');
+    expect(within(sheet()).getByText('Aufpreis für „klein“.')).toBeDefined();
+
+    await advance(DELAY_MS);
+
+    expect(fake.previews.at(-1)?.items).toEqual([
+      { item_id: FUNGHI_ID, variant_id: FUNGHI_SMALL, quantity: 1 },
+    ]);
+    expect(ticket().textContent ?? '').toMatch(/9,87\s*€/);
+    expect(priceText()).toBe('1 Stück9,87 €');
+    expect(ticket().textContent ?? '').toContain(SMALL_LABEL);
+  });
+
+  it('bietet danach die Extras der neuen Größe mit deren Aufpreis an', async () => {
+    renderView(fakeApi(), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance();
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    fireEvent.click(sizeChip('klein'));
+    await advance();
+
+    expect(offeredExtras().map((text) => text.replace(/\s/g, ' '))).toEqual([
+      `${CHEESE_NAME} · 1,00 €`,
+      `${ONION_NAME} · 0,50 €`,
+    ]);
+  });
+
+  it('lässt das Blatt offen, behält den Fokus auf dem gewählten Knopf und ändert den Verlauf nicht', async () => {
+    const back = vi.spyOn(window.history, 'back');
+    const pushState = vi.spyOn(window.history, 'pushState');
+    renderView(fakeApi(), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance();
+    await openSheet(FUNGHI_LARGE_LABEL);
+    const pushes = pushState.mock.calls.length;
+    const entry: unknown = window.history.state;
+    const chip = sizeChip('klein');
+    chip.focus();
+
+    fireEvent.click(chip, { detail: 0 });
+    await advance(DELAY_MS);
+
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(sizeChip('klein')).toBe(chip);
+    expect(document.activeElement).toBe(chip);
+    expect(pushState.mock.calls).toHaveLength(pushes);
+    expect(back).not.toHaveBeenCalled();
+    expect(window.history.state).toBe(entry);
+  });
+
+  it('setzt den Fokus nach einem Tipp auf den gewählten Knopf, auch wenn der Browser ihn nicht setzt', async () => {
+    renderView(fakeApi(), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance();
+    await openSheet(FUNGHI_LARGE_LABEL);
+    const chip = sizeChip('klein');
+
+    fireEvent.pointerDown(chip, { pointerId: 1, pointerType: 'touch', isPrimary: true });
+    fireEvent.click(chip, { detail: 1 });
+    await advance();
+
+    expect(document.activeElement).toBe(chip);
+  });
+
+  it('sagt die neue Größe an und zeigt im Blatt keinen Satz, wenn kein Extra wegfällt', async () => {
+    const draft = ok(addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE, FUNGHI_ORDER));
+    renderView(fakeApi(), draft);
+    await advance();
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    fireEvent.click(sizeChip('klein'));
+    await advance();
+
+    expect(said()).toContain('Größe klein.');
+    expect(said()).not.toContain('Entfernt');
+    expect(sheet().textContent ?? '').not.toContain('Entfernt');
+    expect(
+      within(sheet()).getByRole('list', { name: 'Gewählte Extras' }).textContent ?? '',
+    ).toContain(CHEESE_NAME);
+  });
+
+  it('entfernt Extras ohne Aufpreis in der neuen Größe, sichtbar im Blatt und in der Ansage', async () => {
+    const fake = fakeApi();
+    const withCheese = ok(
+      addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE, FUNGHI_ORDER),
+    );
+    renderView(fake, ok(addOption(withCheese, 'p1', TRUFFLE, FUNGHI_ORDER)));
+    await advance();
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    fireEvent.click(sizeChip('klein'));
+    await advance(DELAY_MS);
+
+    const sentence = `Größe klein. Entfernt: ${TRUFFLE_NAME}.`;
+    expect(within(sheet()).getByText(sentence)).toBeDefined();
+    expect(said()).toContain(sentence);
+    const chosen = within(sheet()).getByRole('list', { name: 'Gewählte Extras' });
+    expect(chosen.textContent ?? '').toContain(CHEESE_NAME);
+    expect(chosen.textContent ?? '').not.toContain(TRUFFLE_NAME);
+    expect(fake.previews.at(-1)?.items[0]?.option_ids).toEqual([CHEESE]);
+  });
+
+  it('nennt mehrere entfernte Extras, auch eines, das nicht mehr auf der Karte steht', async () => {
+    const withTruffle = ok(
+      addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', TRUFFLE, FUNGHI_ORDER),
+    );
+    renderView(fakeApi(), ok(addOption(withTruffle, 'p1', GHOST, FUNGHI_ORDER)));
+    await advance();
+    await openSheet(FUNGHI_LARGE_LABEL);
+
+    fireEvent.click(sizeChip('klein'));
+    await advance();
+
+    const sentence = `Größe klein. Entfernt: ${TRUFFLE_NAME}, Extra nicht mehr auf der Karte.`;
+    expect(within(sheet()).getByText(sentence)).toBeDefined();
+    expect(said()).toContain(sentence);
+    expect(within(sheet()).queryByRole('list', { name: 'Gewählte Extras' })).toBeNull();
+  });
+
+  it('nimmt den Satz über entfernte Extras beim nächsten Wechsel weg', async () => {
+    const withTruffle = ok(
+      addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', TRUFFLE, FUNGHI_ORDER),
+    );
+    renderView(fakeApi(), withTruffle);
+    await advance();
+    await openSheet(FUNGHI_LARGE_LABEL);
+    const sentence = `Größe klein. Entfernt: ${TRUFFLE_NAME}.`;
+
+    fireEvent.click(sizeChip('klein'));
+    await advance();
+    expect(within(sheet()).getByText(sentence)).toBeDefined();
+
+    fireEvent.click(sizeChip('groß'));
+    await advance();
+    expect(within(sheet()).queryByText(sentence)).toBeNull();
+  });
+
+  it('nimmt den Satz über entfernte Extras weg, wenn danach ein Extra dazukommt', async () => {
+    const withTruffle = ok(
+      addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', TRUFFLE, FUNGHI_ORDER),
+    );
+    renderView(fakeApi(), withTruffle);
+    await advance();
+    await openSheet(FUNGHI_LARGE_LABEL);
+    fireEvent.click(sizeChip('klein'));
+    await advance();
+
+    chooseExtra(CHEESE);
+    await advance();
+
+    expect(sheet().textContent ?? '').not.toContain('Entfernt');
+  });
+
+  it('nimmt den Satz über entfernte Extras weg, wenn danach ein Extra entfernt wird', async () => {
+    const withCheese = ok(
+      addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE, FUNGHI_ORDER),
+    );
+    renderView(fakeApi(), ok(addOption(withCheese, 'p1', TRUFFLE, FUNGHI_ORDER)));
+    await advance();
+    await openSheet(FUNGHI_LARGE_LABEL);
+    fireEvent.click(sizeChip('klein'));
+    await advance();
+    expect(sheet().textContent ?? '').toContain('Entfernt');
+
+    fireEvent.click(removeButton(CHEESE_NAME));
+    await advance();
+
+    expect(sheet().textContent ?? '').not.toContain('Entfernt');
+  });
+
+  it('tut nichts, wenn die aktive Größe noch einmal gewählt wird: keine Vorschau, keine Ansage', async () => {
+    const fake = fakeApi();
+    renderView(fake, draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance(DELAY_MS);
+    await openSheet(FUNGHI_LARGE_LABEL);
+    const asked = fake.previews.length;
+    const before = said();
+
+    fireEvent.click(sizeChip('groß'));
+    await advance(DELAY_MS);
+
+    expect(fake.previews).toHaveLength(asked);
+    expect(said()).toBe(before);
+    expect(ticket().textContent ?? '').toMatch(/12,34\s*€/);
+  });
+
+  it('vergisst ein per Pfeiltaste angesteuertes Extra: Enter nimmt danach nichts zum alten Preis auf', async () => {
+    renderView(fakeApi(), draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance();
+    await openSheet(FUNGHI_LARGE_LABEL);
+    const select = extraSelect();
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    fireEvent.change(select, { target: { value: CHEESE } });
+    expect(extraSelect().value).toBe(CHEESE);
+
+    fireEvent.click(sizeChip('klein'));
+    await advance();
+
+    expect(extraSelect().value).toBe('');
+    fireEvent.keyDown(extraSelect(), { key: 'Enter' });
+    await advance();
+    expect(within(sheet()).queryByRole('list', { name: 'Gewählte Extras' })).toBeNull();
+  });
+
+  it('fasst die Position beim Schließen mit einer nun gleichen zusammen, nicht schon beim Wechsel', async () => {
+    const fake = fakeApi();
+    const draft = ok(addItem(draftWith(FUNGHI_ID, FUNGHI_LARGE), FUNGHI_ID, FUNGHI_SMALL));
+    renderView(fake, draft);
+    await advance(DELAY_MS);
+    await openSheet(SMALL_LABEL);
+
+    fireEvent.click(sizeChip('groß'));
+    await advance();
+    expect(
+      within(ticket()).queryAllByRole('button', { name: /: Extras und Notiz$/, hidden: true }),
+    ).toHaveLength(2);
+
+    await closeWithDone();
+    await advance(DELAY_MS);
+
+    expect(positionButtons()).toHaveLength(1);
+    expect(document.activeElement).toBe(positionButtons()[0]);
+    expect(fake.previews.at(-1)?.items).toEqual([
+      { item_id: FUNGHI_ID, variant_id: FUNGHI_LARGE, quantity: 2 },
+    ]);
+  });
+});
+
+describe('NewOrderPage: Größe eines Artikels „momentan aus“', () => {
+  const OFF_MENU: OrderingMenu = OrderingMenuSchema.parse({
+    categories: [
+      {
+        id: PIZZA_ID,
+        name: 'Pizza',
+        items: [
+          {
+            id: FUNGHI_ID,
+            name: FUNGHI,
+            item_number: '23',
+            available: false,
+            variants: [
+              { id: FUNGHI_SMALL, name: 'klein', price_cents: 850 },
+              { id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 },
+            ],
+            options: [],
+          },
+        ],
+      },
+    ],
+    incomplete: [],
+  });
+
+  it('kennzeichnet die Knöpfe wie die Karte, nennt den Grund und wechselt nicht', async () => {
+    const fake = fakeApi({ menu: () => ({ status: 'ok', menu: OFF_MENU }) });
+    renderView(fake, draftWith(FUNGHI_ID, FUNGHI_LARGE));
+    await advance(DELAY_MS);
+    await openSheet(FUNGHI_LARGE_LABEL);
+    const asked = fake.previews.length;
+    const chip = sizeChip('klein');
+
+    expect(chip.getAttribute('aria-disabled')).toBe('true');
+    expect(chip.hasAttribute('disabled')).toBe(false);
+    expect(chip.textContent ?? '').toContain('momentan aus');
+    const hint = `${FUNGHI} ist momentan aus. Eine Alternative anbieten.`;
+    expect(within(sheet()).getByText(hint)).toBeDefined();
+
+    fireEvent.click(chip);
+    await advance(DELAY_MS);
+
+    expect(fake.previews).toHaveLength(asked);
+    expect(sizeChip('groß').getAttribute('aria-pressed')).toBe('true');
+    expect(said()).toContain(hint);
   });
 });

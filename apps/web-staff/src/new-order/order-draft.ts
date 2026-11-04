@@ -356,6 +356,26 @@ export function setLineNote(draft: OrderDraft, lineId: string, note: string): Dr
   });
 }
 
+// Andere Größe derselben Position; gleiche Größe: derselbe Entwurf, also keine neue Vorschau. Extras ohne
+// Aufpreis in der neuen Größe fallen weg, der Server lehnte sie sonst ab. `pricedOptionIds`: die IDs der
+// Extras mit Aufpreis für diese Größe aus der Karte — der Entwurf kennt die Karte nicht.
+export function changeVariant(
+  draft: OrderDraft,
+  lineId: string,
+  variantId: string,
+  pricedOptionIds: readonly string[],
+): DraftEdit {
+  return editLine(draft, lineId, (line) =>
+    line.variantId === variantId
+      ? line
+      : {
+          ...line,
+          variantId,
+          optionIds: line.optionIds.filter((id) => pricedOptionIds.includes(id)),
+        },
+  );
+}
+
 function sameLine(a: DraftLine, b: DraftLine): boolean {
   return (
     a.itemId === b.itemId &&

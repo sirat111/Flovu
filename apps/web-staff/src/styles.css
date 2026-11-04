@@ -990,18 +990,38 @@ html {
 .new-order .seg--type .btn {
   min-height: var(--target-min);
 }
-/* Gewählte Bestellart und Kategorie nicht nur über die Fläche (WCAG 1.4.1/1.4.11), wie auf „Heute“:
+/* Gewählte Bestellart, Kategorie und Größe nicht nur über die Fläche (WCAG 1.4.1/1.4.11), wie auf „Heute“:
    Häkchen im Knopf, fette Schrift und ein Rand in Textfarbe. Der Fokus-Ring bleibt daneben sichtbar. */
 .new-order .seg--type .btn[aria-pressed='true'] {
   font-weight: var(--weight-bold);
   box-shadow: inset 0 0 0 2px var(--color-ink);
 }
-.new-order .menu__chips .btn[aria-pressed='true'] {
+.new-order .menu__chips .btn[aria-pressed='true'],
+.sheet--line .chips .btn[aria-pressed='true'] {
   font-weight: var(--weight-bold);
 }
-.new-order .menu__chips .btn[aria-pressed='true']:not(:focus-visible) {
+.new-order .menu__chips .btn[aria-pressed='true']:not(:focus-visible),
+.sheet--line .chips .btn[aria-pressed='true']:not(:focus-visible) {
   outline: 3px solid var(--color-ink);
   outline-offset: -3px;
+}
+/* Neben dem langen Stand ohne Verbindung bricht sonst „1 Stück“ um. */
+.pos__price > span:first-child {
+  flex: none;
+}
+/* Die Preiszeile steht im festen Bereich des Positionsblatts: Ein Feld, das in Sicht rollt, landet über
+   Knöpfen und Preiszeile samt ihrem zweizeiligen Stand ohne Verbindung, und die Notiz behält darunter
+   Fokus-Umriss und Zähler im Bild. */
+.sheet--line {
+  scroll-padding-bottom: calc(
+    var(--target-big) + var(--target-min) + 4 * var(--space-6) + var(--space-3)
+  );
+}
+/* Mit Tastatur bleibt wenig Höhe: Die Preiszeile bleibt fest, Platz für Notiz und Zähler kommt aus den
+   Abständen des festen Bereichs. */
+.kb-open .sheet--line .sheet__actions {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-2);
 }
 
 /* Tablet hoch: Zettel schmaler, Bestellart über die ganze Breite */
