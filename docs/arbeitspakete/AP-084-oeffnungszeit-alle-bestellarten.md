@@ -1,11 +1,11 @@
 # AP-084 · Öffnungszeit gilt auch für Abholung und Mitnehmen
 
-- **Status:** freigegeben (gebaut und verifiziert, PR #67, wartet auf die gesammelte Vorführung; WIP-Limit ADR 0018)
+- **Status:** freigegeben (gebaut und verifiziert, PR #67; Vorführung 2026-11-04 ohne den Zustand „geschlossen“)
 - **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Entscheidung Sirat 2026-10-27 (AP-070 F2), bisher ohne eigenes AP; im Abgleich 2026-11-03 wiedergefunden
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
-- **Phase:** Vorführen (Vorführung gesammelt, steht aus)
+- **Phase:** Vorführen (Zustand „geschlossen“ noch nicht gezeigt)
 - **Rang:** 2.92 — Risiko: Abholung lässt sich auch außerhalb der Öffnungszeit anlegen
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-03 · **Fertig am:** —

@@ -1,12 +1,12 @@
 # AP-078 · Lieferadresse weich: Straße und Hausnummer als Hinweis, Nachtragen in der Übersicht
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-01 · **Zuletzt geändert:** 2026-11-01
+- **Status:** freigegeben (Bau nach dem Merge von #63 bis #67)
+- **Angelegt:** 2026-11-01 · **Zuletzt geändert:** 2026-11-04
 - **Herkunft:** Auftrag Sirat (am Gerät, 2026-11-01, Befund aus AP-070 E-e0; Entscheidung F12)
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — Ansage steht aus (Epic AP-060)
-- **Phase:** —
-- **Rang:** 2.93 — Nutzen: Annahme kann eine Lieferung anlegen, auch wenn der Kunde Straße oder Hausnummer erst später nennt; heute sperrt das Anlegen. Vor AP-075, weil es jeden Lieferanruf betrifft
+- **Entsteht Code?** ja — Sirat 2026-11-04 (Epic AP-060)
+- **Phase:** Planen
+- **Rang:** 2.891 — Nutzen: Annahme kann eine Lieferung anlegen, auch wenn der Kunde Straße oder Hausnummer erst später nennt; heute sperrt das Anlegen. Vor AP-075, weil es jeden Lieferanruf betrifft
 - **Epic:** AP-060
 - **In Arbeit seit:** — · **Fertig am:** —
 
@@ -62,7 +62,7 @@ Heute verlangt das Anlegen einer Lieferung Straße, Hausnummer und PLZ (`Deliver
 ## Braucht von Sirat
 
 - Entscheidung F12 — **erteilt 2026-11-01:** Straße/Hausnummer weich mit Hinweis, PLZ/Ort bleiben Pflicht.
-- Ansage, dass Code entstehen darf (noch offen); Reihenfolge gegenüber AP-070 Teil E (Empfehlung: nach E-c, vor E-d).
+- Ansage, dass Code entstehen darf — **erteilt 2026-11-04:** nach dem Merge der offenen PRs, vor „Ohne“.
 - Offen: Darf der Fahrer eine Bestellung mit „Adresse nachtragen“ überhaupt annehmen, oder sperrt das die Übergabe an den Fahrer? (Empfehlung: Hinweis, keine Sperre — wie überall in der Annahme; Fahrer-Teil kommt erst nach dem Piloten, ADR 0008.)
 
 ## Ergebnis

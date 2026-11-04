@@ -1,11 +1,11 @@
 # AP-075 · Positionsblatt wie im Prototyp: Größe, Stückzahl, Extras, „ohne“, Preis
 
-- **Status:** freigegeben (gebaut bis auf „Ohne“, PR #65 und #66, wartet auf die gesammelte Vorführung und Q62; WIP-Limit ADR 0018)
+- **Status:** freigegeben (Größe, Preis und Stücke am 2026-11-04 vorgeführt, PR #65 und #66; „Ohne“ entschieden, Bau nach AP-078)
 - **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Auftrag Sirat (aus AP-070 Teil C herausgelöst, 2026-10-28)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
-- **Phase:** Vorführen (Vorführung gesammelt, steht aus); „Ohne“ wartet auf Q62
+- **Phase:** Teil 1 und Stücke vorgeführt; „Ohne“ kommt als eigene Runde ab Planen
 - **Rang:** 2.894 — Nutzen: Sirat hat es am 2026-11-03 beim Prototyp-Vergleich gefordert: Korrekturen am Zettel ohne Löschen und Neuaufnehmen, Preise stimmen sofort
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-03 · **Fertig am:** —
@@ -63,7 +63,7 @@ Plan von `planner` (2026-11-03), keine Änderung an Server, Schema oder Migratio
 
 ## Braucht von Sirat
 
-Angefragt 2026-11-03: **Preisregel „ohne“ (Q62):** Gilt, dass reines Weglassen nicht billiger macht und eine weggelassene Zutat nur hinzugefügte Extras ausgleicht, höchstens bis zu deren Wert? Der Server braucht dafür eine Zutatenliste je Gericht.
+**Preisregel „ohne“ (Q62): entschieden von Sirat am 2026-11-04, Variante A.** Reines Weglassen macht nicht billiger; eine weggelassene Zutat gleicht hinzugefügte Extras aus, höchstens bis zu deren Wert. Der Server braucht dafür eine Zutatenliste je Gericht und die Ausgleichsregel in der Preisrechnung. Bau nach AP-078 (Reihenfolge Sirat), Form mit `architect`.
 
 ## Ergebnis
 

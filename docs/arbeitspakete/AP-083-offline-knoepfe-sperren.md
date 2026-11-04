@@ -1,14 +1,14 @@
 # AP-083 · Übersicht: Knöpfe bei Internetausfall sperren
 
-- **Status:** freigegeben (gebaut und verifiziert, PR #62, wartet auf die gesammelte Vorführung; WIP-Limit ADR 0018)
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Systematischer Abgleich mit dem Prototyp (2026-11-03), Vorschlag Jarvis
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: nach E-f ohne weitere Freigabe bauen, committen, PR
-- **Phase:** Vorführen (Vorführung gesammelt, steht aus)
+- **Phase:** 6 abgeschlossen · PR #62 in `main`
 - **Rang:** 2.891 — Risiko: mitten im Ausfall kommt eine verwirrende Meldung statt einer klaren Anweisung
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-11-03 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-03 · **Fertig am:** 2026-11-04
 
 ## Ziel
 
@@ -52,7 +52,7 @@ Folgt in Phase 1 (`planner`).
 - [x] 3 · Bauen — Tests grün. Sperre aus dem Verbindungszustand; Wortlaut „auf Papier festhalten“ statt „auf dem Bon abhaken“, weil noch kein Bon gedruckt wird; eigener Text bei gestörtem Server (ADR 0045)
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect`, `silent-failure-hunter` ohne Vorwissen, Blocker: keine. Muss behoben: Sperr-Toast verschwindet bei der Rückkehr; Sperr-Grund wird im offenen Blatt angesagt (`BlockedSaidRegion`). Sollte übernommen: kein Toast bei offenem Blatt, kurze Beschreibung je Knopf, „Erneut versuchen“ offline ausgeblendet, „Bitte warten“ bei „Abbrechen“
 - [x] 5 · Verifizieren — `pnpm check` grün (4216 Unit/Web, 1423 DB), `pnpm test:e2e` grün, `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss; Abdeckung nur Unit-Projekt, kein Maß für diese Scheibe; keine Pflicht-Testbereiche berührt
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am 2026-11-04 am Tablet gemacht und ist einverstanden
 
 ## Braucht von Sirat
 
