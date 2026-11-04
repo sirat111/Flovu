@@ -256,7 +256,7 @@ export interface ShellProps {
   readonly connection?: ConnectionStatus;
   // Eingaben, die während einer Störung offen waren.
   readonly outageMarks?: OutageMarks;
-  // Nach einer Störung wieder online, noch nicht „Alles nachgetragen“; die App hält es, damit es
+  // Nach einer Störung wieder online, noch nicht „Übergaben nachgetragen“; die App hält es, damit es
   // Personenwechsel und neue Anmeldung übersteht.
   readonly reconnected?: boolean;
   readonly onRecovered?: () => void;
@@ -389,7 +389,7 @@ export function Shell({
   // Die Referenz der App, sonst eine eigene: beide Ansichten hängen sie an ihre Hauptüberschrift.
   const ownHeadingRef = useRef<HTMLHeadingElement>(null);
   const activeHeadingRef = headingRef ?? ownHeadingRef;
-  // Sichtbares Fokusziel der Übersicht, wenn „Alles nachgetragen“ verschwindet (Prototyp): die erste
+  // Sichtbares Fokusziel der Übersicht, wenn „Übergaben nachgetragen“ verschwindet (Prototyp): die erste
   // Aktion an einer Bestellung, sonst der Fußlink, sonst die erste Spaltenüberschrift oder die des
   // Leerzustands; zuletzt die Hauptüberschrift.
   const overviewRef = useRef<HTMLElement>(null);

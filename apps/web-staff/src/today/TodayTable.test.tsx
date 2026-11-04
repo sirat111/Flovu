@@ -27,6 +27,61 @@ function delivery(address: OrderListAddress): DayOrderListItem {
   };
 }
 
+describe('TodayTable: Kennzeichnung der Lücke', () => {
+  const GAP = { street: null, house_number: null, city_district: 'Altdorf (erfunden)' };
+
+  function text(order: DayOrderListItem): string {
+    const { container } = render(
+      <TodayTable
+        orders={[order]}
+        timezone="Europe/Berlin"
+        businessDate="2026-10-06"
+        captionParts={[]}
+      />,
+    );
+    return container.textContent ?? '';
+  }
+
+  it('offen: „Adresse nachtragen“', () => {
+    const shown = text(delivery(GAP));
+
+    expect(shown).toContain('Adresse nachtragen');
+    expect(shown).not.toContain('Adresse unvollständig');
+  });
+
+  it('beendet: neutral „Adresse unvollständig“, keine Aufforderung', () => {
+    const shown = text({
+      ...delivery(GAP),
+      status: 'delivered',
+      ended_at: '2026-10-06T16:30:00.000Z',
+      delivery_address_pending: false,
+    });
+
+    expect(shown).toContain('Adresse unvollständig');
+    expect(shown).not.toContain('Adresse nachtragen');
+  });
+
+  it('vollständig: keine Kennzeichnung', () => {
+    const shown = text({
+      ...delivery({ street: 'Musterweg', house_number: '12', city_district: null }),
+      delivery_address_pending: false,
+    });
+
+    expect(shown).not.toMatch(/Adresse nachtragen|Adresse unvollständig/);
+  });
+
+  it('Abholung: keine Kennzeichnung', () => {
+    const shown = text({
+      ...delivery(GAP),
+      order_type: 'pickup',
+      delivery_address: null,
+      delivery_address_pending: false,
+    });
+
+    expect(shown).not.toMatch(/Adresse nachtragen|Adresse unvollständig/);
+  });
+});
+
 describe('TodayTable: Lieferung mit Lücke in der Adresse', () => {
   it.each([
     {

@@ -201,6 +201,12 @@ function OrderRow({
         {!unacknowledged && order.order_type !== 'delivery' ? `${typeWord} · ` : null}
         {`Eingang ${formatClock(order.received_at, timezone)}`}
         {fromEarlierDay ? <span className="is-info"> · Vortag</span> : null}
+        {order.delivery_address_pending ? (
+          <>
+            {' · '}
+            <span className="warn-note">Adresse nachtragen</span>
+          </>
+        ) : null}
       </span>
       <span className="row__act">
         {unacknowledged ? (

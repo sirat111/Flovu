@@ -261,6 +261,67 @@ describe('Adresse im Detail: Lücke bei Straße oder Hausnummer', () => {
     });
 
     const lines = [...container.querySelectorAll('.who p')].map((line) => line.textContent ?? '');
-    expect(lines).toEqual(['Büro Probe (erfunden)', `${DISTRICT} · 2. OG (erfunden)`]);
+    expect(lines).toEqual([
+      'Büro Probe (erfunden)',
+      `${DISTRICT} · 2. OG (erfunden)Adresse nachtragen`,
+    ]);
+  });
+});
+
+describe('Adresse im Detail: Kennzeichnung der Lücke', () => {
+  const GAP_CUSTOMER = {
+    contact_name: 'Erika Beispiel (erfunden)',
+    contact_phone: null,
+    note: null,
+    address: {
+      street: null,
+      house_number: null,
+      postal_code: '99911',
+      city_district: 'Altdorf (erfunden)',
+      floor: null,
+    },
+  };
+
+  function shown(order: OrderDetail): string {
+    const { container } = render(<DetailContent order={order} timezone={TIMEZONE} />);
+    return container.textContent ?? '';
+  }
+
+  it('offen: „Adresse nachtragen“ unter der Adresse', () => {
+    const { container } = render(
+      <DetailContent
+        order={delivery({ delivery_address_pending: true, customer: GAP_CUSTOMER })}
+        timezone={TIMEZONE}
+      />,
+    );
+
+    expect(container.querySelector('.who__flag.warn-note')?.textContent).toBe('Adresse nachtragen');
+  });
+
+  it('beendet: neutral „Adresse unvollständig“', () => {
+    const text = shown(
+      delivery({
+        status: 'delivered',
+        ended_at: '2026-10-06T16:30:00.000Z',
+        delivery_address_pending: false,
+        customer: GAP_CUSTOMER,
+      }),
+    );
+
+    expect(text).toContain('Adresse unvollständig');
+    expect(text).not.toContain('Adresse nachtragen');
+  });
+
+  it('vollständig: keine Kennzeichnung', () => {
+    const text = shown(
+      delivery({
+        customer: {
+          ...GAP_CUSTOMER,
+          address: { ...GAP_CUSTOMER.address, street: 'Musterweg', house_number: '12' },
+        },
+      }),
+    );
+
+    expect(text).not.toMatch(/Adresse nachtragen|Adresse unvollständig/);
   });
 });
