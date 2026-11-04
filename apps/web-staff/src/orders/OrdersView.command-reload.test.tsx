@@ -119,6 +119,7 @@ function makeApi(): { readonly api: OrdersApi; readonly views: OrderListView[] }
     async cancelOrder() {
       return OK;
     },
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     async acknowledgeOrder() {
       return OK;
     },

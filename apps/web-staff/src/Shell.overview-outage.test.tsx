@@ -137,6 +137,7 @@ function makeApis(): Apis {
     },
     advanceOrder: command,
     cancelOrder: command,
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     acknowledgeOrder: command,
   };
   const dayOrdersApi: DayOrdersApi = {

@@ -487,6 +487,92 @@ describe('orders API: cancelOrder', () => {
   });
 });
 
+describe('orders API: completeDeliveryAddress', () => {
+  const BODY = {
+    idempotency_key: 'address-1',
+    street: 'Nachtragsgasse (erfunden)',
+    house_number: '77Q',
+  };
+
+  function answer(status: number, body: unknown) {
+    const { fetchImpl, calls } = stubFetch(() => jsonResponse(status, body));
+    return { api: createOrdersApi(fetchImpl), calls };
+  }
+
+  it('sendet POST same-origin, die Adresse nur im Body, nie in der Adresszeile', async () => {
+    const { api, calls } = answer(200, { ok: true, changed: true });
+
+    expect(await api.completeDeliveryAddress(ORDER_ID, BODY)).toEqual({
+      status: 'ok',
+      changed: true,
+    });
+
+    expect(calls[0]?.url).toBe(`/api/orders/${ORDER_ID}/delivery-address`);
+    expect(calls[0]?.init?.method).toBe('POST');
+    expect(calls[0]?.init?.redirect).toBe('error');
+    expect(bodyOf(calls[0]?.init)).toEqual(BODY);
+  });
+
+  it('meldet `changed:false` als solches', async () => {
+    const { api } = answer(200, { ok: true, changed: false });
+
+    expect(await api.completeDeliveryAddress(ORDER_ID, BODY)).toEqual({
+      status: 'ok',
+      changed: false,
+    });
+  });
+
+  it.each(['not_open', 'not_pending', 'replay_mismatch'] as const)(
+    'unterscheidet die 409 %s',
+    async (error) => {
+      const { api } = answer(409, { ok: false, error });
+
+      expect(await api.completeDeliveryAddress(ORDER_ID, BODY)).toEqual({
+        status: 'conflict',
+        error,
+      });
+    },
+  );
+
+  it('eine unlesbare 409 bleibt ein Konflikt ohne Code', async () => {
+    const { api } = answer(409, { surprise: true });
+
+    expect(await api.completeDeliveryAddress(ORDER_ID, BODY)).toEqual({
+      status: 'conflict',
+      error: null,
+    });
+  });
+
+  it('eine 400 nennt die Feldpfade', async () => {
+    const { api } = answer(400, {
+      error: 'invalid_input',
+      issues: [{ path: 'street', code: 'invalid_format' }],
+    });
+
+    expect(await api.completeDeliveryAddress(ORDER_ID, BODY)).toEqual({
+      status: 'rejected',
+      paths: ['street'],
+    });
+  });
+
+  it.each([
+    [404, { error: 'not_found' }, 'not_found'],
+    [403, { error: 'forbidden' }, 'forbidden'],
+    [401, { error: 'unauthorized' }, 'session_expired'],
+    [500, { error: 'internal' }, 'error'],
+  ])('übersetzt %i', async (code, body, status) => {
+    const { api } = answer(code, body);
+
+    expect(await api.completeDeliveryAddress(ORDER_ID, BODY)).toEqual({ status });
+  });
+
+  it('eine 200 ohne gültige Form ist kein stiller Erfolg', async () => {
+    const { api } = answer(200, { ok: true });
+
+    expect(await api.completeDeliveryAddress(ORDER_ID, BODY)).toEqual({ status: 'error' });
+  });
+});
+
 describe('orders API: acknowledgeOrder', () => {
   it('sendet POST same-origin an /api/orders/<id>/acknowledge mit leerem JSON-Body', async () => {
     const { fetchImpl, calls } = stubFetch(() =>

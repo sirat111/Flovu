@@ -119,6 +119,7 @@ const emptyOrdersApi: OrdersApi = {
   async cancelOrder(): Promise<OrderCommandResult> {
     return { status: 'error' };
   },
+  completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
   async acknowledgeOrder(): Promise<OrderCommandResult> {
     return { status: 'error' };
   },
@@ -815,7 +816,7 @@ describe('App: Übersicht ohne Verbindung', () => {
     expect(overviewNote('Keine Verbindung.')).toBeNull();
   });
 
-  it('zeigt nach der Rückkehr „Verbindung wieder da.“, bis „Alles nachgetragen“ getippt ist', async () => {
+  it('zeigt nach der Rückkehr „Verbindung wieder da.“, bis „Übergaben nachgetragen“ getippt ist', async () => {
     const { health } = renderApp();
     await screen.findByRole('group', { name: 'Neue Bestellung' });
     fireWindow('offline');
@@ -832,7 +833,7 @@ describe('App: Übersicht ohne Verbindung', () => {
 
     fireEvent.click(
       within(back ?? document.body).getByRole('button', {
-        name: 'Alles nachgetragen',
+        name: 'Übergaben nachgetragen',
       }),
     );
     expect(overviewNote(RECONNECTED_TITLE)).toBeNull();
@@ -865,7 +866,7 @@ describe('App: Übersicht ohne Verbindung — Anleitung', () => {
   });
 });
 
-describe('App: „Alles nachgetragen“', () => {
+describe('App: „Übergaben nachgetragen“', () => {
   async function backInOverview(health: Setup['health']): Promise<HTMLElement> {
     await screen.findByRole('group', { name: 'Neue Bestellung' });
     fireWindow('offline');
@@ -874,7 +875,7 @@ describe('App: „Alles nachgetragen“', () => {
     fireWindow('online');
     await waitFor(() => expect(overviewNote(RECONNECTED_TITLE)).not.toBeNull());
     return within(overviewNote(RECONNECTED_TITLE) ?? document.body).getByRole('button', {
-      name: 'Alles nachgetragen',
+      name: 'Übergaben nachgetragen',
     });
   }
 
@@ -906,7 +907,7 @@ describe('App: „Alles nachgetragen“', () => {
     fireWindow('offline');
 
     await waitFor(() => expect(overviewNote('Keine Verbindung.')).not.toBeNull());
-    expect(screen.queryByRole('button', { name: 'Alles nachgetragen' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Übergaben nachgetragen' })).toBeNull();
     focusIsVisibleInOverview();
   });
 });
@@ -1002,7 +1003,7 @@ describe('App: Hülle erscheint schon im Ausfall', () => {
     await waitFor(() => expect(shellSaid()).toBe(DEGRADED_SAID));
   });
 
-  it('behält „Verbindung wieder da.“ über einen Personenwechsel, bis „Alles nachgetragen“', async () => {
+  it('behält „Verbindung wieder da.“ über einen Personenwechsel, bis „Übergaben nachgetragen“', async () => {
     const { health } = renderApp();
     await screen.findByRole('group', { name: 'Neue Bestellung' });
     fireWindow('offline');

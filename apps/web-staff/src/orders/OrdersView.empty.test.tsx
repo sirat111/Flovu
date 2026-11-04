@@ -83,6 +83,7 @@ function makeApi(opens: readonly Answer[], dones: readonly Answer[] = [done()]):
     listOrders: async (view) => next(view === 'open' ? openAnswers : doneAnswers),
     advanceOrder: async () => ({ status: 'error' }),
     cancelOrder: async () => ({ status: 'error' }),
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     acknowledgeOrder: async () => ({ status: 'error' }),
     getOrderDetail: async () => ({ status: 'not_found' }),
   };

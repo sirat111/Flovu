@@ -233,6 +233,7 @@ function makeApi(routes: Routes = {}): Recorded {
       otherCommands.push(`cancel:${id}`);
       return { status: 'ok', changed: true };
     },
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     async acknowledgeOrder(id: string, body: AcknowledgeOrderBody) {
       acknowledges.push(id);
       acknowledgeKeys.push(body.idempotency_key);

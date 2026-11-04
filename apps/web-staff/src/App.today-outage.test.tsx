@@ -93,6 +93,7 @@ const emptyOrdersApi: OrdersApi = {
   async cancelOrder(): Promise<OrderCommandResult> {
     return { status: 'error' };
   },
+  completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
   async acknowledgeOrder(): Promise<OrderCommandResult> {
     return { status: 'error' };
   },

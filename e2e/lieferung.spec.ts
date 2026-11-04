@@ -463,6 +463,74 @@ test.describe('Annahme · Lieferung von Hand', () => {
     await orderNumberOnConfirmation(page);
   });
 
+  test('Adresse nachtragen: Kennzeichnung in der Übersicht, Blatt im Detail, danach Adresse da und Verlauf ohne Wert', async ({
+    page,
+  }) => {
+    const name = 'Lieferprobe Nachtrag (erfunden)';
+    const street = 'Nachtragsgasse (erfunden)';
+    await signIn(page, seed);
+    await deliveryAtAltdorf(page, { name, phone: '+49 30 23125 808' });
+    await topUpWithFunghi(page);
+    await toAddressStep(page);
+    await streetBox(page).fill('');
+    await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('');
+    await createButton(page).click();
+    await page
+      .getByRole('dialog', { name: 'Nicht alles ausgefüllt' })
+      .getByRole('button', { name: 'Trotzdem anlegen' })
+      .click();
+    const orderNumber = await orderNumberOnConfirmation(page);
+    await toOverview(page);
+
+    const open = page.getByRole('button', { name: `Bestellung ${orderNumber} öffnen` });
+    await expect(open.locator('xpath=ancestor::li[1]')).toContainText('Adresse nachtragen');
+    await open.click();
+
+    const detail = page.getByRole('dialog', { name: `Bestellung ${orderNumber}` });
+    await expect(detail.locator('.who')).toContainText('Adresse nachtragen');
+    await detail.getByRole('button', { name: 'Adresse nachtragen' }).click();
+
+    const sheet = page.getByRole('dialog', { name: 'Adresse nachtragen' });
+    await expect(sheet).toContainText(
+      'Nach dem Speichern lässt sich die Adresse hier nicht mehr ändern.',
+    );
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expectNoAxeViolations(page);
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    await sheet.getByRole('textbox', { name: /^Straße/ }).fill(street);
+    await sheet.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
+    const saved = page.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname.endsWith('/delivery-address') &&
+        res.request().method() === 'POST',
+    );
+    await sheet.getByRole('button', { name: 'Adresse speichern' }).click();
+    expect((await saved).status()).toBe(200);
+
+    await expect(sheet).toHaveCount(0);
+    await expect(detail.locator('.who')).toContainText(`${street} 7a`);
+    await expect(detail.locator('.who')).not.toContainText('Adresse nachtragen');
+    await expect(detail.getByRole('button', { name: 'Adresse nachtragen' })).toHaveCount(0);
+    await expect(detail.getByRole('button', { name: 'Schließen' })).toBeFocused();
+    await expect(page).not.toHaveURL(/Nachtragsgasse/);
+
+    await detail.getByRole('button', { name: 'Schließen' }).click();
+    await expect(open.locator('xpath=ancestor::li[1]')).not.toContainText('Adresse nachtragen');
+
+    await page
+      .getByRole('navigation', { name: 'Ansichten' })
+      .getByRole('link', { name: 'Heute' })
+      .click();
+    await page.getByRole('table').getByText(name).click();
+    const today = page.getByRole('dialog', { name: `Bestellung ${orderNumber}` });
+    const history = today.getByRole('region', { name: 'Verlauf' });
+    await expect(history).toContainText('Adresse nachgetragen');
+    await expect(history).not.toContainText(street);
+  });
+
   test('Ein eingefügtes unsichtbares Zeichen in der Straße: Der Server lehnt ab, das Feld nennt den Ausweg', async ({
     page,
   }) => {

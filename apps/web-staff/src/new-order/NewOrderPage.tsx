@@ -29,7 +29,12 @@ import {
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { ClockIcon, NoteIcon, OfflineIcon, TickIcon } from '../icons';
-import { ORDER_TYPE_LABEL, formatBusinessDay, formatCents } from '../orders/format';
+import {
+  INVISIBLE_CHAR_TEXT,
+  ORDER_TYPE_LABEL,
+  formatBusinessDay,
+  formatCents,
+} from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
 import {
   ItemRow,
@@ -287,12 +292,6 @@ const FIELD_OF_PATH: ReadonlyMap<string, CustomerField> = new Map<string, Custom
   ['contact_phone', 'phone'],
   ['note', 'note'],
 ]);
-
-// Was der Server an Straße, Hausnummer oder Stockwerk ablehnt, ist fast immer ein eingefügtes unsichtbares
-// Zeichen: Länge begrenzt schon das Feld, Leeres geht gar nicht erst hinaus. Sehen kann man es nicht, also
-// nennt der Satz den Ausweg.
-const INVISIBLE_CHAR_TEXT =
-  'So nicht möglich, vermutlich ein unsichtbares Zeichen. Feld leeren und neu tippen.';
 
 // Meldung an den Adressfeldern: nach einem Versuch anzulegen am leeren Ort; nach einer Ablehnung am
 // Ort, wenn sie am Ort hing, sonst je beanstandetem Pfad, nie mit einem Wert.

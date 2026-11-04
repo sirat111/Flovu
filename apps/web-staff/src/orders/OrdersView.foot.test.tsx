@@ -70,6 +70,7 @@ function makeApi(open: readonly OpenOrderListItem[], done: readonly DoneOrderLis
     async cancelOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     async acknowledgeOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },

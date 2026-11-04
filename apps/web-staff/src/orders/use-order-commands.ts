@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import type { OpenOrderListItem } from '@fluvo/schemas';
-import type { OrderCommandResult, OrdersApi } from '../api/orders';
+import type { CompleteDeliveryAddressBody, OpenOrderListItem, OrderDetail } from '@fluvo/schemas';
+import type {
+  CompleteDeliveryAddressOutcome,
+  GetOrderDetailResult,
+  OrderCommandResult,
+  OrdersApi,
+} from '../api/orders';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { commandBlockedReason } from '../connectivity/outage-notice';
 import type { EndChoice } from './CancelSheet';
@@ -9,6 +14,8 @@ import {
   commandFailureOf,
   isUnclearFailure,
   newLayer,
+  type AddressSaveOutcome,
+  type AddressSheetDetail,
   type AcknowledgeFailure,
   type BlockedSaid,
   type CommandFailure,
@@ -65,6 +72,25 @@ export interface OrderCommandsOptions {
   readonly reloadButtonRef: RefObject<HTMLElement | null>;
   // Verbindungszustand der App; ohne Angabe online.
   readonly connection?: ConnectionStatus;
+}
+
+const NOTHING_LEFT: AddressSaveOutcome = { kind: 'done' };
+
+// „Schließen“ im Detailblatt: bleibender Fokus-Ort, wenn der auslösende Knopf mit dem neuen Stand wegfällt.
+function detailCloseButton(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-detail-close]');
+}
+
+// Trägt die geltende Adresse schon genau diese Eingabe? Dann war ein Konflikt in Wahrheit die eigene,
+// nur nicht bestätigte Anfrage. Ohne Stockwerk bleibt ein vorhandenes stehen, es widerspricht also nichts.
+function alreadySaved(body: CompleteDeliveryAddressBody, order: OrderDetail): boolean {
+  const address = order.customer?.address ?? null;
+  return (
+    address !== null &&
+    address.street === body.street &&
+    address.house_number === body.house_number &&
+    (body.floor === undefined || address.floor === body.floor)
+  );
 }
 
 export function useOrderCommands(options: OrderCommandsOptions) {
@@ -294,12 +320,23 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     [openLayer],
   );
 
+  const openAddress = useCallback(
+    (target: OrderTarget, trigger: HTMLElement, detail: AddressSheetDetail) =>
+      openLayer(() => ({ kind: 'address', detail, ...newLayer(target, trigger) })),
+    [openLayer],
+  );
+
   const closeLayer = useCallback(() => {
     if (isBusy()) {
       showBusy();
       return;
     }
-    focusAfterRef.current = layerRef.current?.trigger ?? null;
+    const trigger = layerRef.current?.trigger ?? null;
+    // Ohne Detailblatt (Zurück-Taste) bleibt „Neu laden“; die Zeile ist in diesem Moment noch inert.
+    focusAfterRef.current =
+      trigger?.isConnected === true
+        ? trigger
+        : (detailCloseButton() ?? optionsRef.current.reloadButtonRef.current);
     setLayer(null);
     requestFocus();
   }, [isBusy, showBusy, focusAfterRef, requestFocus]);
@@ -325,6 +362,105 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       });
     },
     [runCommand, sayIfBlocked],
+  );
+
+  // Gespeichert: nur das Nachtrag-Blatt schließt, das Detailblatt lädt neu und zeigt die Adresse. Der Knopf,
+  // der das Blatt öffnete, verschwindet damit; der Fokus geht auf „Schließen“ (Prototyp).
+  const finishAddress = useCallback(
+    (orderNumber: string) => {
+      showToast(`Adresse von Bestellung ${orderNumber} nachgetragen.`);
+      focusAfterRef.current = detailCloseButton() ?? optionsRef.current.reloadButtonRef.current;
+      setLayer(null);
+      requestFocus();
+      setSheetReloadKey((n) => n + 1);
+      optionsRef.current.reloadAfterCommand();
+    },
+    [showToast, focusAfterRef, requestFocus],
+  );
+
+  const saveAddress = useCallback(
+    async (body: CompleteDeliveryAddressBody): Promise<AddressSaveOutcome> => {
+      const shown = layerRef.current;
+      if (shown?.kind !== 'address') return NOTHING_LEFT;
+      if (isBusy()) {
+        showBusy();
+        return NOTHING_LEFT;
+      }
+      if (sayIfBlocked()) return NOTHING_LEFT;
+      const { target } = shown;
+      if (!acquire({ orderId: target.id, command: 'address' })) return NOTHING_LEFT;
+      setLayer((open) => (open === null ? null : { ...open, busy: true, failure: null }));
+      const { api } = optionsRef.current;
+      let result: CompleteDeliveryAddressOutcome;
+      // Bei einem Konflikt zählt, was jetzt gilt; der Befehl bleibt bis dahin gesperrt.
+      let current: GetOrderDetailResult | null = null;
+      try {
+        result = await api.completeDeliveryAddress(target.id, body);
+        const stale = result.status === 'conflict' && result.error !== 'not_open';
+        if (stale) current = await api.getOrderDetail(target.id);
+      } catch {
+        // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt der Fehler sichtbar.
+        result = { status: 'error' };
+      } finally {
+        release();
+      }
+      if (!mountedRef.current) return NOTHING_LEFT;
+      const stopBusy = () => setLayer((open) => (open === null ? null : { ...open, busy: false }));
+      switch (result.status) {
+        case 'ok':
+          finishAddress(target.orderNumber);
+          return NOTHING_LEFT;
+        case 'not_found':
+          setStale({ command: 'address', orderNumber: target.orderNumber });
+          finish(target.id, 'layer', null);
+          return NOTHING_LEFT;
+        case 'session_expired':
+          setLayer(null);
+          optionsRef.current.onExpired();
+          return NOTHING_LEFT;
+        case 'rejected':
+          stopBusy();
+          return { kind: 'fields', paths: result.paths };
+        case 'conflict': {
+          if (result.error === 'not_open') {
+            setStale({ command: 'address', orderNumber: target.orderNumber });
+            finish(target.id, 'layer', null);
+            return NOTHING_LEFT;
+          }
+          if (current?.status === 'session_expired') {
+            setLayer(null);
+            optionsRef.current.onExpired();
+            return NOTHING_LEFT;
+          }
+          if (current?.status === 'ok' && alreadySaved(body, current.order)) {
+            finishAddress(target.orderNumber);
+            return NOTHING_LEFT;
+          }
+          stopBusy();
+          setSheetReloadKey((n) => n + 1);
+          optionsRef.current.reloadAfterCommand();
+          // Nur ein lesbarer Konflikt und eine geschlossene Lücke erlauben „steht schon da“.
+          return result.error !== null &&
+            current?.status === 'ok' &&
+            !current.order.delivery_address_pending
+            ? { kind: 'conflict', current: current.order.customer?.address ?? null }
+            : { kind: 'unclear_conflict' };
+        }
+        case 'network':
+        case 'timeout':
+        case 'forbidden':
+        case 'error': {
+          const failure = commandFailureOf(result.status);
+          setLayer((open) => (open === null ? null : { ...open, busy: false, failure }));
+          if (isUnclearFailure(failure)) {
+            setSheetReloadKey((n) => n + 1);
+            optionsRef.current.reloadAfterCommand();
+          }
+          return { kind: 'failed', failure };
+        }
+      }
+    },
+    [isBusy, showBusy, sayIfBlocked, acquire, release, finish, finishAddress],
   );
 
   const confirmAdvance = useCallback(() => {
@@ -355,6 +491,8 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     onAcknowledgeSlotChange,
     openConfirm,
     openEnd,
+    openAddress,
+    saveAddress,
     closeLayer,
     confirmAdvance,
     confirmEnd,

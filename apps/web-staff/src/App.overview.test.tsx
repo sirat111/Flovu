@@ -59,6 +59,7 @@ function ordersApi(answer: ListOrdersResult): {
     async cancelOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     async acknowledgeOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },
@@ -190,6 +191,7 @@ describe('App: Bestell-ID in der Adresse beim Sitzungsende', () => {
       async cancelOrder(): Promise<OrderCommandResult> {
         return { status: 'error' };
       },
+      completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
       async acknowledgeOrder(): Promise<OrderCommandResult> {
         return { status: 'error' };
       },

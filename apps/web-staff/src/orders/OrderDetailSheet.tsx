@@ -9,6 +9,7 @@ import {
   COMMAND_FAILURE_TEXT,
   UNPAID_ACTION_LABEL,
   UNLOCKED,
+  type AddressSheetDetail,
   type BlockedSaid,
   type CommandFailure,
   type CommandLock,
@@ -66,6 +67,11 @@ export type SheetEndHandler = (
   detail: EndSheetDetail,
 ) => void;
 export type SheetAcknowledgeHandler = (id: string, orderNumber: string) => void;
+export type SheetAddressHandler = (
+  target: OrderTarget,
+  trigger: HTMLElement,
+  detail: AddressSheetDetail,
+) => void;
 
 export interface OrderDetailSheetProps {
   readonly api: OrdersApi;
@@ -79,6 +85,7 @@ export interface OrderDetailSheetProps {
   readonly onAdvance: SheetAdvanceHandler;
   readonly onEnd: SheetEndHandler;
   readonly onAcknowledge: SheetAcknowledgeHandler;
+  readonly onAddress: SheetAddressHandler;
   // Ist Quittieren aus diesem Blatt gescheitert, steht der Grund hier statt verdeckt hinter dem Blatt.
   readonly acknowledgeFailure: CommandFailure | null;
   // Hinweis zu einer anderen Bestellung, der sonst im inerten Hintergrund verschwaende.
@@ -107,6 +114,7 @@ export function OrderDetailSheet({
   onAdvance,
   onEnd,
   onAcknowledge,
+  onAddress,
   acknowledgeFailure,
   notice,
   reloadKey = 0,
@@ -242,7 +250,7 @@ export function OrderDetailSheet({
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>
             {number === null ? 'Bestellung' : `Bestellung ${number}`}
           </h2>
-          <button type="button" className="btn sheet__close" onClick={onClose}>
+          <button type="button" className="btn sheet__close" data-detail-close onClick={onClose}>
             Schließen
           </button>
         </div>
@@ -254,6 +262,7 @@ export function OrderDetailSheet({
           onAdvance={onAdvance}
           onEnd={onEnd}
           onAcknowledge={onAcknowledge}
+          onAddress={onAddress}
           acknowledgeFailure={acknowledgeFailure}
           lock={lock}
           connection={connection}
@@ -271,6 +280,7 @@ function SheetBody({
   onAdvance,
   onEnd,
   onAcknowledge,
+  onAddress,
   acknowledgeFailure,
   lock,
   connection,
@@ -281,6 +291,7 @@ function SheetBody({
   readonly onAdvance: SheetAdvanceHandler;
   readonly onEnd: SheetEndHandler;
   readonly onAcknowledge: SheetAcknowledgeHandler;
+  readonly onAddress: SheetAddressHandler;
   readonly acknowledgeFailure: CommandFailure | null;
   readonly lock: CommandLock;
   readonly connection: ConnectionStatus;
@@ -308,6 +319,7 @@ function SheetBody({
           onAdvance={onAdvance}
           onEnd={onEnd}
           onAcknowledge={onAcknowledge}
+          onAddress={onAddress}
           acknowledgeFailure={acknowledgeFailure}
           lock={lock}
         />
@@ -354,6 +366,7 @@ function SheetActions({
   onAdvance,
   onEnd,
   onAcknowledge,
+  onAddress,
   acknowledgeFailure,
   lock,
 }: {
@@ -361,6 +374,7 @@ function SheetActions({
   readonly onAdvance: SheetAdvanceHandler;
   readonly onEnd: SheetEndHandler;
   readonly onAcknowledge: SheetAcknowledgeHandler;
+  readonly onAddress: SheetAddressHandler;
   readonly acknowledgeFailure: CommandFailure | null;
   readonly lock: CommandLock;
 }) {
@@ -423,6 +437,23 @@ function SheetActions({
         </button>
       )}
       <div className="secondary">
+        {order.delivery_address_pending ? (
+          <button
+            type="button"
+            className="btn"
+            aria-haspopup="dialog"
+            aria-disabled={disabled}
+            aria-describedby={why}
+            onClick={(event) =>
+              onAddress(target, event.currentTarget, {
+                customer: order.customer,
+                total_cents: order.total_cents,
+              })
+            }
+          >
+            Adresse nachtragen
+          </button>
+        ) : null}
         <button
           type="button"
           className="btn"

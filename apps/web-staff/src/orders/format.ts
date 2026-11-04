@@ -55,6 +55,12 @@ export function formatStreetLine(
 
 export const NO_ADDRESS_TEXT = 'ohne Adresse';
 
+// Was der Server an Straße, Hausnummer oder Stockwerk ablehnt, ist fast immer ein eingefügtes unsichtbares
+// Zeichen: Die Länge begrenzt schon das Feld, Leeres geht gar nicht erst hinaus. Sehen kann man es nicht,
+// also nennt der Satz den Ausweg.
+export const INVISIBLE_CHAR_TEXT =
+  'So nicht möglich, vermutlich ein unsichtbares Zeichen. Feld leeren und neu tippen.';
+
 // Adresszeile der Liste: Straße und Hausnummer, so weit vorhanden, und — falls vorhanden — Ortsteil.
 // `null`, wenn nichts davon da ist. Die PLZ nennt nur das Detail, wenn es keinen Ortsteil gibt.
 export function listAddressLine(address: OrderListAddress): string | null {
