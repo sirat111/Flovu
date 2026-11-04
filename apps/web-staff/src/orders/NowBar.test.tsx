@@ -26,6 +26,7 @@ function order(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem {
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: {
       street: 'Musterweg',
       house_number: '12',
@@ -205,6 +206,48 @@ describe('NowBar: unquittierte KI-Bestellung', () => {
     expect(within(bar).queryByRole('progressbar')).toBeNull();
     expect(bar.querySelector('.now__bar')).toBeNull();
     expect(bar.textContent ?? '').not.toMatch(/über der Zeit|Min\b|Restzeit/);
+  });
+});
+
+describe('NowBar: Lieferung mit Lücke in der Adresse', () => {
+  function whatOf(bar: HTMLElement): string {
+    return bar.querySelector('.now__what b')?.textContent ?? '';
+  }
+
+  it('nennt ohne Straße und Hausnummer den Ortsteil', () => {
+    const { bar } = renderBar([
+      order({
+        delivery_address: {
+          street: null,
+          house_number: null,
+          city_district: 'Beispielstadt-Mitte',
+        },
+      }),
+    ]);
+
+    expect(whatOf(bar)).toBe('0412 · Lieferung · Beispielstadt-Mitte');
+  });
+
+  it('nennt nur die Straße, wenn die Hausnummer fehlt', () => {
+    const { bar } = renderBar([
+      order({
+        delivery_address: {
+          street: 'Musterweg',
+          house_number: null,
+          city_district: 'Beispielstadt-Mitte',
+        },
+      }),
+    ]);
+
+    expect(whatOf(bar)).toBe('0412 · Lieferung · Musterweg, Beispielstadt-Mitte');
+  });
+
+  it('sagt auch ohne Ortsteil „ohne Adresse“ statt „null“ oder einer leeren Stelle', () => {
+    const { bar } = renderBar([
+      order({ delivery_address: { street: null, house_number: null, city_district: null } }),
+    ]);
+
+    expect(whatOf(bar)).toBe('0412 · Lieferung · ohne Adresse');
   });
 });
 

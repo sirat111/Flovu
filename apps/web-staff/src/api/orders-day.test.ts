@@ -67,6 +67,7 @@ const DAY_RESPONSE: DayOrdersResponse = {
       contact_name: 'Erika Beispiel (erfunden)',
       total_cents: 2340,
       manual_total: false,
+      delivery_address_pending: false,
       delivery_address: {
         street: 'Musterweg',
         house_number: '12',
@@ -88,6 +89,7 @@ const DAY_RESPONSE: DayOrdersResponse = {
       contact_name: 'Max Muster (erfunden)',
       total_cents: 1250,
       manual_total: false,
+      delivery_address_pending: false,
       delivery_address: null,
       status: 'cancelled',
       ended_at: '2026-10-06T08:20:00.000Z',

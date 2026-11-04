@@ -25,6 +25,7 @@ import {
   END_TYPES,
   hasBrokenDeliveryAddress,
   incompleteOf,
+  isDeliveryAddressPending,
   LIST_COLUMNS,
   reasonCodeOf,
   reasonMismatch,
@@ -70,7 +71,6 @@ function parseOptions(value: unknown): OptionSnapshot[] {
 }
 
 type DoneRow = ListRow & {
-  status: string;
   ended_at: Date | string | null;
   reason_code: string | null;
 };
@@ -90,6 +90,7 @@ function toDoneItem(row: DoneRow): DoneOrderListItem {
   if (row.ended_at === null) throw new Error('toDoneItem: Endereignis fehlt (vorher aussondern)');
   return {
     ...toOpenItem(row),
+    delivery_address_pending: false,
     status: DoneOrderStatusSchema.parse(row.status),
     ended_at: toIso(row.ended_at),
     reason_code: reasonCodeOf(row.reason_code),
@@ -172,7 +173,7 @@ export async function readTodayOrders(
          and e.type in ${END_TYPES}
        order by e.order_id, e.seq desc
     )
-    select ${LIST_COLUMNS}, o.status, latest.occurred_at as ended_at, latest.reason_code
+    select ${LIST_COLUMNS}, latest.occurred_at as ended_at, latest.reason_code
       from latest
       join orders o on o.id = latest.order_id
       left join order_customer_details d on d.order_id = o.id
@@ -270,17 +271,18 @@ type DetailItemRow = {
   note: string | null;
 };
 
-// Adresse im Detail. Eine Lieferung MUSS eine vollstaendige Adresse haben (Strasse/Hausnummer/PLZ sind
-// all-or-nothing); fehlt sie, ist der Beleg inkonsistent → laut (das Detail bleibt 500, Decision D).
+// Adresse im Detail. Eine Lieferung MUSS eine PLZ haben; fehlt sie, ist der Beleg inkonsistent → laut
+// (das Detail bleibt 500, Decision D). Strasse und Hausnummer duerfen fehlen (Nachtrag 2026-11-04 in
+// ADR 0040).
 function detailAddress(head: DetailHeadRow): OrderDetailAddress | null {
   if (head.order_type !== 'delivery') return null;
-  const { delivery_street, delivery_house_number, delivery_postal_code } = head;
-  if (delivery_street === null || delivery_house_number === null || delivery_postal_code === null) {
-    throw new Error('readOrderDetail: Lieferung ohne (vollstaendige) Adresse (Invariante)');
+  const { delivery_postal_code } = head;
+  if (delivery_postal_code === null) {
+    throw new Error('readOrderDetail: Lieferung ohne PLZ in der Adresse (Invariante)'); // fluvo-pii-ok: fester Text ohne Werte
   }
   return {
-    street: delivery_street,
-    house_number: delivery_house_number,
+    street: head.delivery_street,
+    house_number: head.delivery_house_number,
     postal_code: delivery_postal_code,
     city_district: head.delivery_city_district,
     floor: head.delivery_floor,
@@ -403,6 +405,11 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     positions,
     customer,
     delivery,
+    delivery_address_pending: isDeliveryAddressPending({
+      ...head,
+      status,
+      has_postal_code: head.delivery_postal_code !== null,
+    }),
     ended_at: head.ended_at === null ? null : toIso(head.ended_at),
     reason_code: reasonCodeOf(head.reason_code),
   };

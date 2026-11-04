@@ -31,11 +31,13 @@ const OPEN_ORDER: OpenOrderListItem = {
   contact_name: 'Max Muster (erfunden)',
   total_cents: 1250,
   manual_total: false,
+  delivery_address_pending: false,
   delivery_address: null,
 };
 
 const DONE_ORDER: DoneOrderListItem = {
   ...OPEN_ORDER,
+  delivery_address_pending: false,
   id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000002',
   order_number: '7002',
   status: 'handed_over',

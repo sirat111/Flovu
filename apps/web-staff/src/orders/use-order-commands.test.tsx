@@ -62,6 +62,7 @@ function voiceDelivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderLis
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: { street: 'Musterweg', house_number: '12', city_district: null },
     ...overrides,
   };

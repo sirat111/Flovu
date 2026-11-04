@@ -38,6 +38,7 @@ function order(orderNumber: string): DayOrderListItem {
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: null,
     status: 'received',
     ended_at: null,

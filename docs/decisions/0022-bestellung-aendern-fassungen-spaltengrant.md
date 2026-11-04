@@ -23,7 +23,7 @@ Analog zu ADR 0021 (Status ist eine veränderliche Projektion, die Wahrheit lieg
 6. **Nebenläufigkeit** wie ADR 0021 Punkt 6: `SELECT … FOR UPDATE` auf die Bestellzeile in `withTenant`, danach bedingtes `UPDATE … WHERE status = 'received'` und Fassungsvergabe unter der Sperre, damit zwei gleichzeitige Änderungen nicht dieselbe `revision` vergeben und keine durchgerutschte Statuskante übergangen wird.
 
 7. **Kopf-Stand je Fassung in `order_revisions` (Sirat, 2026-10-08).** Zusätzlich zu `order_items` entsteht die append-only Tabelle `order_revisions` (`tenant_id`, `order_id`, `revision`, `order_type`, `subtotal_cents`, `delivery_fee_cents`, `total_cents`, `delivery_zone_id`, `created_at`, `created_by`-Rollen-/Actor-ID, personenfrei; RLS ENABLE+FORCE+Policy, zusammengesetzter FK auf `orders`, Laufzeitrolle `SELECT, INSERT`). Jede Fassung = eine unveränderliche Zeile = ein Bon-Stand; die Rekonstruktion braucht keinen Ereignis-Replay. Der Kopf behält die Projektionsspalten aus Punkt 2 für einfache Abfragen; die Grant-Liste aus Punkt 2 bleibt.
-8. **Jede Änderung ist eine neue Fassung** — auch ein reiner Bestellartwechsel ohne Positionsänderung (Positionen werden in Fassung n+1 kopiert). Eine Fassung = ein `order.amended`-Ereignis.
+8. **Jede Änderung ist eine neue Fassung** — auch ein reiner Bestellartwechsel ohne Positionsänderung (Positionen werden in Fassung n+1 kopiert). Eine Fassung = ein `order.amended`-Ereignis. **Abgrenzung 2026-11-04:** Das Nachtragen fehlender Straße und Hausnummer ist keine Änderung in diesem Sinn, siehe Nachtrag 2026-11-04.
 9. **`order.reprint_decision`** ist ein eigener, schlanker Kern-Befehl (`recordReprintDecision`), nicht Teil des Änderungsbefehls; der Druckzustand wird als Parameter hereingereicht, bis die Druck-Stufe ihn liefert.
 10. **Umfang AP-023:** Abholung → Lieferung **mit** Adresse (Grant aus Punkt 4). Reine Adressänderung, Wunschzeit-Änderung, manuelle Übersteuerung außerhalb des Liefergebiets (FA-11-T20) und Änderung nach Zahlung (Q3) sind nicht Teil der Scheibe.
 
@@ -48,6 +48,42 @@ Analog zu ADR 0021 (Status ist eine veränderliche Projektion, die Wahrheit lieg
 ## Nachtrag 2026-10-21 (AP-068)
 
 Die spaltenbeschränkte Grant-Liste auf `orders` aus Punkt 2 ist um **`UPDATE (acknowledged)`** erweitert (Migration `0016_order_acknowledged_grant.sql`, [AP-068](../arbeitspakete/AP-068-quittieren.md)). Grund: Quittieren setzt das Merkmal `orders.acknowledged` (ADR [0010](0010-bon-nach-quittierung-hier-essen-raus-nie-abgeholt.md), Nachtrag 2026-10-21). Keine neue Spalte, kein pauschales `GRANT UPDATE ON orders`. Der Grant-Matrix-Test (`packages/db/test/grants-matrix.db.test.ts`) ist erweitert: `fluvo_app` darf `acknowledged` schreiben, die Belegspalten aus Punkt 3 und `order_events` bleiben gesperrt. Ein DB-seitiger Schutz gegen `true → false` fehlt bewusst noch (Q68 in `docs/open-questions.md`). Entscheidung im Übrigen unberührt.
+
+## Nachtrag 2026-11-04 (AP-078, Lieferadresse nachtragen)
+
+**Vermerk:** Status dieses Nachtrags: **vorgeschlagen**. Die Produktregel hat Sirat am 2026-11-01 entschieden (F12): Straße und Hausnummer sind beim Anlegen weich, das Detailblatt bekommt einen Weg zum Nachtragen. Die technische Form stammt von `architect`; Sirat stimmt ihr noch zu. Drei Annahmen hat er noch nicht bestätigt, sie sind unten als Annahme markiert. Die weiche Eingabe und das Merkmal stehen im Nachtrag 2026-11-04 von [ADR 0040](0040-quoteorder-eine-rechnung.md).
+
+**Stand 2026-11-04, Sirat:** Zwei der Annahmen sind bestätigt: Straße und Hausnummer werden nur zusammen nachgetragen, und die Lücke sperrt nichts, auch nicht das Beenden. Die technische Form bestätigt er bei der Vorführung.
+
+**Anlass.** Eine Lieferung kann künftig ohne Straße oder Hausnummer entstehen. `amendOrder` taugt nicht zum Nachtragen: Der Befehl leert einen gesetzten Gesamtpreis (Punkt 6 von [ADR 0048](0048-preis-ausnahme-merkmal-im-anlege-ereignis.md)), bestimmt Zone und Gebühr aus der Adresse neu und könnte so den Betrag ändern, sperrt nach einer erfassten Zahlung und schreibt eine Fassung mit unveränderten Positionen samt Verlauf „Geändert (Fassung n)“. Wer nur die Hausnummer nennt, hat nichts an der Bestellung geändert.
+
+**Entscheidung.**
+
+- **Eigener Kern-Befehl `completeDeliveryAddress`, keine Fassung.** Eine Fassung hält den Stand von Positionen, Bestellart und Beträgen fest (Punkte 7 und 8; `order_revisions` hat keine Adressspalten). Straße und Hausnummer bestimmen nichts davon, denn die Zone kommt nur aus PLZ und Ortsteil ([ADR 0029](0029-strassenliste-ohne-tenant-id.md)). Der Befehl schreibt deshalb nur die beiden Spalten in `order_customer_details` und ein Ereignis. Kein `order_items`, kein `order_revisions`, keine Kopfänderung; ein gesetzter Gesamtpreis bleibt. Punkt 8 gilt unverändert für alles, was Positionen, Bestellart oder Betrag berührt.
+- **Eingang:** `CompleteDeliveryAddressInputSchema` mit `order_id`, `role`, `actor`, `idempotency_key` (Pflicht) und `street`, `house_number` aus `DeliveryAddressSchema.pick(...)`, `.strict()`. Beide Adressfelder sind Pflicht (**Annahme**). PLZ und Ort kommen in der Eingabe gar nicht vor: Der Befehl kann sie nicht ändern, und das hängt an der Form, nicht an einer Prüfung (**Annahme**). Rolle und Akteur setzt der Server wie bei `acknowledgeOrder`, die Adresse steht nur im POST-Body, nie in der URL (Regel 8).
+- **Ablauf:** Schemaprüfung (`invalid_input`) → `SELECT … FOR UPDATE` auf die Bestellung (`not_found`) → Idempotenz-Replay über `order_events.idempotency_key` (`changed: false`) → Bestellung offen über `OPEN_STATES` (`not_open`, **Annahme**) → Lücke vorhanden (`not_pending`) → `UPDATE` beider Spalten → Ereignis.
+- **Abweichung vom Muster `acknowledgeOrder`:** Der Replay läuft wie in `amendOrder` über den Schlüssel und vor dem Schreiben. `acknowledgeOrder` erkennt die Wiederholung am gesetzten Merkmal. Das reicht hier nicht, weil eine zweite Anfrage andere Werte tragen kann und die erste sie sonst still überschriebe. Eine andere Anfrage auf eine inzwischen vollständige Adresse bekommt `not_pending`: Der erste Nachtrag gewinnt, die Oberfläche lädt neu.
+- **`not_pending`** heißt: nichts nachzutragen. Das gilt für Abholung und Mitnehmen, für eine vollständige Adresse und für einen kaputten Beleg ohne PLZ oder Kundenzeile. Der Befehl legt keine Zeile an (kein Upsert) und repariert keinen Beleg.
+- **Ereignis `order.delivery_address_completed`:** neue Art in `OrderEventTypeSchema`, Inhalt leer. Akteur und Zeit stehen in der Ereigniszeile, die Adresse nie (Regel 8, [ADR 0016](0016-drei-datenklassen.md)). Der Verlauf zeigt „Adresse nachgetragen“ ohne Wert; `http/history-reads.ts` nimmt die Art in die Positivliste auf. Die alte halbe Angabe geht wie in Punkt 4 verloren.
+- **Keine Migration.** Das Recht auf `delivery_street` und `delivery_house_number` besteht seit Migration 0006 (Punkt 4), die Spalten dürfen `NULL` sein. Auf `orders` wird nichts geschrieben, die Grant-Liste bleibt.
+- **Die Lücke sperrt nichts (Annahme).** Sie ist kein Zustand und keine Kante der Zustandsmaschine (Regel 4); `advanceOrder` und `cancelOrder` prüfen sie nicht. Auch das Beenden bleibt möglich.
+- **Punkt 10 bleibt.** Wer eine vollständige Adresse korrigiert oder PLZ/Ort wechselt, ändert die Adresse im Sinn von FA-11 3d. Das bleibt `amendOrder` mit Neuberechnung und neuer Fassung. Stellt sich beim Nachtragen heraus, dass die Straße nicht zur erfassten PLZ gehört, ist das dieser Weg, kein Nachtrag. Der Server gleicht Straße und PLZ nicht ab (ADR 0029: Die Straßenliste schlägt nur vor).
+- **Pflicht-Hinweis bei gedrucktem Liefer-Bon.** FA-11 verlangt bei einer Adressänderung an einem schon gedruckten Liefer-Bon den nicht wegklickbaren Hinweis samt `order.reprint_decision`. Der Fahrer braucht die Adresse, das gilt beim Nachtrag erst recht. Der Hinweis folgt nach dem Speichern, er sperrt weder Nachtrag noch Beenden. Das Modul printing ist noch nicht gebaut; `recordReprintDecision` besteht bereits. In AP-078 entsteht dafür kein Code, die Anforderung gehört mit „ADRESSE NACHTRAGEN“ nach FA-06.
+
+**Prüfung gegen die Regeln.** Regel 1: nichts Neues außer Befehl, Route und Ereignisart. Regel 3: nicht berührt, angelegt wird weiter nur über `createOrder`. Regel 4: kein Übergang. Regel 5: kein Betrag berührt. Regel 6: läuft in `withTenant`, keine neue Tabelle, Zwei-Tenant-Test nötig. Regel 7: das Ereignis wird angefügt; das `UPDATE` trifft nur Klasse a. Regel 8: siehe oben.
+
+**Alternativen.**
+
+| Alternative | Dafür | Dagegen |
+|---|---|---|
+| **Eigener Befehl mit leerem Ereignis (gewählt)** | kein Betrag kann sich ändern, Preis von Hand bleibt, Verlauf ehrlich, keine Migration | eine neue Ereignisart mehr in Positivliste und Verlauf |
+| `amendOrder` wie heute | kein neuer Befehl | leert den gesetzten Preis, rechnet Gebühr neu, leere Fassung, falscher Verlauf, sperrt nach Zahlung |
+| `amendOrder` mit Sonderzweig „nur Adresse, keine Fassung“ | eine Route | bricht „eine Fassung = ein `order.amended`“ (Punkt 8), Sonderfälle im Befehl, der genau davon lebt, dass er immer neu rechnet |
+| Nachtrag als Ereignis mit Adresse im Inhalt | Verlauf zeigt den Wert | verstößt gegen Regel 7 und 8: Klasse a im unveränderlichen Log wäre nicht löschbar |
+
+**Wenn Sirat die Annahmen anders entscheidet.** Alle drei hängen an je einer Stelle: Straße oder Hausnummer einzeln nachtragen ändert das Eingabeschema und die Lücken-Prüfung. Nachtrag auch an beendeten Bestellungen entfernt `not_open` und ändert die Merkmal-Funktion. Eine Sperre beim Beenden käme als Prüfung in `advanceOrder` dazu.
+
+**Neu bewerten,** falls die Zone je von der Straße abhängen soll. Dann ändert ein Nachtrag den Betrag und braucht eine Fassung.
 
 ## Wann neu bewerten
 

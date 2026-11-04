@@ -48,6 +48,7 @@ function delivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem
     contact_name: CONTACT,
     total_cents: 2340,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: { street: 'Musterweg', house_number: '12', city_district: null },
     ...overrides,
   };
@@ -66,6 +67,7 @@ function pickup(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem {
     contact_name: 'Max Muster (erfunden)',
     total_cents: 895,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: null,
     ...overrides,
   };
@@ -94,6 +96,7 @@ function detailOf(item: OpenOrderListItem, overrides: Partial<OrderDetail> = {})
     acknowledged: item.acknowledged,
     is_preorder: false,
     is_test: true,
+    delivery_address_pending: false,
     current_revision: 1,
     business_date: item.business_date,
     received_at: item.received_at,

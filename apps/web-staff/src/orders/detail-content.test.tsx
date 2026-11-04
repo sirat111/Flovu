@@ -23,6 +23,7 @@ function base(overrides: Partial<OrderDetail>): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: true,
+    delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T15:40:00.000Z',
@@ -194,5 +195,72 @@ describe('Adresse im Detail: Ort statt PLZ', () => {
     expect(formatDetailAddress({ ...ADDRESS, city_district: null })).toBe(
       'Probeweg (erfunden) 3, 99901',
     );
+  });
+});
+
+// Die PLZ ist im Detail immer da (ohne sie liefert der Server kein Detail); darum bleibt die Zeile auch
+// ohne Straße und Hausnummer nie leer (Q62).
+describe('Adresse im Detail: Lücke bei Straße oder Hausnummer', () => {
+  const STREET = 'Probeweg (erfunden)';
+  const HOUSE = '3';
+  const DISTRICT = 'Altdorf (erfunden)';
+  const POSTAL_CODE = '99901';
+
+  it.each([
+    {
+      title: 'ohne Straße und Hausnummer nur den Ortsteil',
+      parts: { street: null, house_number: null, city_district: DISTRICT },
+      expected: DISTRICT,
+    },
+    {
+      title: 'ohne Straße, Hausnummer und Ortsteil nur die PLZ',
+      parts: { street: null, house_number: null, city_district: null },
+      expected: POSTAL_CODE,
+    },
+    {
+      title: 'nur die Straße und den Ortsteil',
+      parts: { street: STREET, house_number: null, city_district: DISTRICT },
+      expected: `${STREET}, ${DISTRICT}`,
+    },
+    {
+      title: 'nur die Straße und die PLZ',
+      parts: { street: STREET, house_number: null, city_district: null },
+      expected: `${STREET}, ${POSTAL_CODE}`,
+    },
+    {
+      title: 'nur die Hausnummer und den Ortsteil',
+      parts: { street: null, house_number: HOUSE, city_district: DISTRICT },
+      expected: `${HOUSE}, ${DISTRICT}`,
+    },
+    {
+      title: 'nur die Hausnummer und die PLZ',
+      parts: { street: null, house_number: HOUSE, city_district: null },
+      expected: `${HOUSE}, ${POSTAL_CODE}`,
+    },
+  ])('nennt $title', ({ parts, expected }) => {
+    expect(formatDetailAddress({ ...parts, postal_code: POSTAL_CODE, floor: null })).toBe(expected);
+  });
+
+  it('zeigt im Blatt weder „null“ noch ein führendes Komma und hängt die Etage an', () => {
+    const order = delivery({});
+    const container = renderDetail({
+      ...order,
+      delivery_address_pending: true,
+      customer: {
+        contact_name: 'Büro Probe (erfunden)',
+        contact_phone: null,
+        note: null,
+        address: {
+          street: null,
+          house_number: null,
+          postal_code: POSTAL_CODE,
+          city_district: DISTRICT,
+          floor: '2. OG (erfunden)',
+        },
+      },
+    });
+
+    const lines = [...container.querySelectorAll('.who p')].map((line) => line.textContent ?? '');
+    expect(lines).toEqual(['Büro Probe (erfunden)', `${DISTRICT} · 2. OG (erfunden)`]);
   });
 });

@@ -45,6 +45,7 @@ function order(
     contact_name: contactName,
     total_cents: 1000,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: null,
     status,
     ended_at: status === 'cancelled' ? '2026-10-06T17:00:00.000Z' : null,

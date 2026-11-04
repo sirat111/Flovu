@@ -33,6 +33,7 @@ function detail(overrides: Partial<OrderDetail>): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: true,
+    delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T15:40:00.000Z', // 17:40 Europe/Berlin

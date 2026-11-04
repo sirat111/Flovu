@@ -1,7 +1,13 @@
 import { useEffect, useId, useRef } from 'react';
 import type { OrderDetail, OrderDetailAddress } from '@fluvo/schemas';
 import type { ConnectionStatus } from '../connectivity/connectivity';
-import { CHANNEL_LABEL, ORDER_TYPE_LABEL, formatCents, formatClock } from './format';
+import {
+  CHANNEL_LABEL,
+  ORDER_TYPE_LABEL,
+  formatCents,
+  formatClock,
+  formatStreetLine,
+} from './format';
 import { REASON_LABEL } from './reason-labels';
 import { STATUS_LABEL } from './status-labels';
 
@@ -76,8 +82,11 @@ export function SheetError({
 }
 
 // Angezeigt wird der Ort, damit man die Richtung sieht (Prototyp shared/data.js); ohne Ortsteil die PLZ.
+// Die PLZ ist im Detail immer da, darum bleibt die Zeile auch ohne Straße und Hausnummer nie leer.
 export function formatDetailAddress(address: OrderDetailAddress): string {
-  return `${address.street} ${address.house_number}, ${address.city_district ?? address.postal_code}`;
+  const place = address.city_district ?? address.postal_code;
+  const streetLine = formatStreetLine(address);
+  return streetLine === '' ? place : `${streetLine}, ${place}`;
 }
 
 // Stand mit Art, Kanal und Zeiten: steht in jedem Blatt zuerst.

@@ -63,6 +63,7 @@ function order(
     contact_name: contactName,
     total_cents: 1000,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: address,
     status,
     ...endOf(status),

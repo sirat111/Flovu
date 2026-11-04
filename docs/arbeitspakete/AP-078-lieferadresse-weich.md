@@ -1,14 +1,14 @@
 # AP-078 · Lieferadresse weich: Straße und Hausnummer als Hinweis, Nachtragen in der Übersicht
 
-- **Status:** freigegeben (Bau nach dem Merge von #63 bis #67)
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-01 · **Zuletzt geändert:** 2026-11-04
 - **Herkunft:** Auftrag Sirat (am Gerät, 2026-11-01, Befund aus AP-070 E-e0; Entscheidung F12)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-04 (Epic AP-060)
-- **Phase:** Planen
+- **Phase:** Bauen (S1 verifiziert, S2 als Nächstes)
 - **Rang:** 2.891 — Nutzen: Annahme kann eine Lieferung anlegen, auch wenn der Kunde Straße oder Hausnummer erst später nennt; heute sperrt das Anlegen. Vor AP-075, weil es jeden Lieferanruf betrifft
 - **Epic:** AP-060
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-04 · **Fertig am:** —
 
 ## Ziel
 
@@ -20,15 +20,15 @@ Heute verlangt das Anlegen einer Lieferung Straße, Hausnummer und PLZ (`Deliver
 
 ## Einordnung
 
-- **Berührt:** [FEST] Regel 5 (Beträge nur vom Server — PLZ bleibt deshalb Pflicht), Regel 7 (Nachtrag als Ereignis), Regel 8 (Adresse nie in Logs/Ereignis-Payload — Klasse a nach [ADR 0016](../decisions/0016-datenklassen-und-ereignisinhalt.md)) · [STACK] [ADR 0040](../decisions/0040-quoteorder-eine-rechnung.md), [ADR 0043](../decisions/0043-genau-einmal-anlegen-tablet-app.md) · Konzept FA-05 (Pflichtangaben), FA-06 (Bon mit Lieferadresse) · [OFFEN] Q62 (weiche Felder, Fortsetzung)
+- **Berührt:** [FEST] Regel 5 (Beträge nur vom Server — PLZ bleibt deshalb Pflicht), Regel 7 (Nachtrag als Ereignis), Regel 8 (Adresse nie in Logs/Ereignis-Payload — Klasse a nach [ADR 0016](../decisions/0016-drei-datenklassen.md)) · [STACK] [ADR 0040](../decisions/0040-quoteorder-eine-rechnung.md), [ADR 0043](../decisions/0043-genau-einmal-anlegen-tablet-app.md) · Konzept FA-05 (Pflichtangaben), FA-06 (Bon mit Lieferadresse) · [OFFEN] Q62 (weiche Felder, Fortsetzung)
 - **Business Brain:** — (Ablauf am Telefon, Angabe Sirat)
 - **Nicht Teil dieses Pakets:** PLZ/Ort weich machen (nein — Regel 5); Voice-Kanal (die KI fragt die volle Adresse ab, FA-01/FA-02); Löschkonzept der Adresse (Q10/Q45); Positionen bearbeiten (AP-075)
 
 ## Abnahmekriterien
 
-- [ ] Schema: `DeliveryAddressSchema` erlaubt beim Anlegen leere Straße/Hausnummer; `postal_code` bleibt Pflicht; Zod bleibt die eine Definition (keine zweite Form in der App)
+- [ ] Schema: `DeliveryAddressWithGapsSchema` erlaubt beim Anlegen fehlende Straße/Hausnummer und wird aus dem strengen `DeliveryAddressSchema` abgeleitet (Nachtrag ADR 0040); `postal_code` bleibt Pflicht; Zod bleibt die eine Definition (keine zweite Form in der App)
 - [ ] `createOrder`: Lieferung ohne Straße/Hausnummer wird angelegt und als „Adresse unvollständig“ gekennzeichnet; Zone und Gebühr unverändert aus PLZ/Ort
-- [ ] Neuer Kern-Befehl „Adresse nachtragen“ mit Ereignis (z. B. `order.delivery_address_completed`) — nur Anfügen, Adresse nur in `order_customer_details`, nie im Ereignis-Payload; Zwei-Tenant-Test
+- [ ] Neuer Kern-Befehl `completeDeliveryAddress` (Nachtrag ADR 0022) mit Ereignis `order.delivery_address_completed` — nur Anfügen, Adresse nur in `order_customer_details`, nie im Ereignis-Payload; Zwei-Tenant-Test
 - [ ] Tablet: Rückfrage-Blatt nennt die fehlenden Felder als Hinweis im selben Blatt wie Mindestwert/Name (ein Blatt, [ADR 0043](../decisions/0043-genau-einmal-anlegen-tablet-app.md)); Übersicht und Detailblatt zeigen „Adresse nachtragen“; Nachtragen im Detailblatt, Beträge weiterhin nur vom Server
 - [ ] Bon-Vertrag (FA-06, Modul printing, sobald gebaut): „ADRESSE NACHTRAGEN“ sichtbar statt leerer Zeile — als Anforderung festgehalten
 - [ ] Nutzerreise E-e-tauglich: Vorleser liest den Hinweis und die Kennzeichnung; axe grün hell/dunkel
@@ -47,12 +47,23 @@ Heute verlangt das Anlegen einer Lieferung Straße, Hausnummer und PLZ (`Deliver
 
 ## Schritte
 
-1. `planner` zerlegt in zwei Scheiben (Server zuerst, dann Tablet); Sirats Freigabe.
-2. Arbeitszyklus je Scheibe.
+Plan von `planner`, 2026-11-04. Jede Scheibe durchläuft den Arbeitszyklus. Die Lesewege kommen zuerst, sonst fiele jede neue Bestellung unter „Bitte ansehen“.
+
+| Scheibe | Inhalt | Hängt ab von |
+|---|---|---|
+| S1 | Lesewege vertragen die Adresslücke; kaputt heißt künftig: PLZ fehlt oder keine Kundenzeile | — |
+| S2 | `createOrder` nimmt Straße und Hausnummer optional, nur für Personen; `amendOrder` und KI verlangen weiter die volle Form | S1 |
+| S3 | Kern-Befehl, Route und Ereignis fürs Nachtragen; Beträge bleiben unberührt | S1, S2, `architect` |
+| P | Prototyp nachziehen: Kennzeichnung, Blatt, Ort hart; Sirat sieht es vor T1 | — |
+| T1 | Tablet: Hinweis statt Sperre im Rückfrage-Blatt, nur der fehlende Ort sperrt | S2, P |
+| T2 | Tablet: Kennzeichnung „Adresse nachtragen“; Anforderung an den Bon in FA-06 | S1, S2, P |
+| T3 | Tablet: Nachtragen im Detailblatt der Übersicht | S3, T2 |
+
+Keine Migration: Alle Adressspalten dürfen schon leer sein. Bestehende Tests, die Straße und Hausnummer als Sperre prüfen, ändern sich wegen F12, mit Begründung im Commit.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [x] 1 · Planen — Plan von `planner`; Sirat hat am 2026-11-04 angesagt, jetzt zu bauen
 - [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
@@ -63,8 +74,17 @@ Heute verlangt das Anlegen einer Lieferung Straße, Hausnummer und PLZ (`Deliver
 
 - Entscheidung F12 — **erteilt 2026-11-01:** Straße/Hausnummer weich mit Hinweis, PLZ/Ort bleiben Pflicht.
 - Ansage, dass Code entstehen darf — **erteilt 2026-11-04:** nach dem Merge der offenen PRs, vor „Ohne“.
-- Offen: Darf der Fahrer eine Bestellung mit „Adresse nachtragen“ überhaupt annehmen, oder sperrt das die Übergabe an den Fahrer? (Empfehlung: Hinweis, keine Sperre — wie überall in der Annahme; Fahrer-Teil kommt erst nach dem Piloten, ADR 0008.)
+- **Entschieden 2026-11-04:** „Adresse nachtragen“ sperrt nichts, auch nicht das Beenden oder eine spätere Übergabe an den Fahrer.
+- **Entschieden 2026-11-04:** Straße und Hausnummer werden nur zusammen nachgetragen.
+- Offen, vor Scheibe P: Etage beim Nachtrag optional erlauben? Gilt der Pflicht-Hinweis aus FA-11 bei gedrucktem Bon auch beim Nachtrag? (Erst mit dem Druck-Modul wirksam.)
 
 ## Ergebnis
 
-—
+Noch nicht vorgeführt; der Zyklus oben gilt fürs ganze Paket.
+
+**S1 · Lesewege (2026-11-04, verifiziert, PR offen).** Eine Lieferung ohne Straße oder Hausnummer ist regulär, kaputt ist nur eine ohne PLZ oder ohne Kundenzeile. Neues Server-Merkmal `delivery_address_pending`, im Schema in beide Richtungen an Adresse und Zustand gebunden. Die Listen lesen nur `has_postal_code`, nie die PLZ. Anzeigen zeigen nur Vorhandenes, sonst `ohne Adresse`; die Tagessuche durchsucht den Platzhalter nicht; das Storno-Blatt nennt bei einer Lücke den Namen.
+
+- **Geprüft:** `code-reviewer` zweimal, `database-reviewer`, `compliance-guard`, `type-design-analyzer`, `react-reviewer`, `tenant-isolation-guard`, `security-reviewer`, alle ohne Vorwissen. Keine Blocker; alle Muss für diese Scheibe behoben.
+- **Verifiziert:** `pnpm check` grün (4781 Unit/Web, 1587 DB), `pnpm audit --prod` ohne Funde. `pnpm test:e2e` 504 grün, gelaufen vor der letzten kleinen Änderung am Storno-Blatt und an zwei Tests. Abdeckung 56 % nur Unit-Projekt, kein Maß.
+- **In S2 mitnehmen:** Trimmen am Eingang (Muss aus zwei Prüfungen, sonst lässt sich das Merkmal mit Leerzeichen umgehen); Zwei-Tenant-Test für „ohne Kundenzeile“ auf Kern- und Routenebene; fremder kaputter Eintrag fehlt in der Listenantwort.
+- **Benannt, außerhalb des Pakets:** Logger ohne zweite Schwärzung; Joins in Übersicht und Detail nicht zusätzlich an `tenant_id` gebunden; Offen- und Erledigt-Liste prüfen nicht je Zeile; Personendaten-Hook erkennt Spaltennamen nicht; ein offenes Tablet mit altem Stand zeigt nach einem Update Fehler, bis es neu lädt; leere PLZ `''` nur mit Rohdaten erreichbar. Sammeln für AP-049. Gelöschte Kundendaten: Q84.

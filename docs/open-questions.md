@@ -717,3 +717,9 @@ Q81 ist aus AP-070 E-d1 PR 2 (Prüfrunde 2, 2026-11-02) entstanden — eine Lüc
 **Herkunft:** AP-084 (Öffnungszeit für alle Bestellarten); Vorführung steht aus.
 **Wer:** Sirat (Produktregel/Platzierung); KI-Teil mit der Voice-Scheibe und AP-001 (Q15).
 
+### Q84 · Gelöschte Kundendaten sehen aus wie ein kaputter Beleg
+**Warum wichtig:** [ADR 0016](decisions/0016-drei-datenklassen.md) Punkt 3 löscht die Zeile mit den Kundendaten hart, der Beleg bleibt. Seit AP-078 (Nachtrag 2026-11-04 in [ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)) gilt eine Lieferung ohne PLZ oder ohne Kundenzeile als kaputt. Eine gelöschte Lieferung stünde dann unter „Bitte ansehen“, mit Warnung im Log, und ihr Detail antwortete dauerhaft mit einem Fehler. Heute tritt das nicht auf, weil der Löschweg noch nicht gebaut ist.
+**Beide Wege offen halten:** Der Löschweg muss „gelöscht“ von „kaputt“ unterscheiden können, etwa über ein eigenes Merkmal oder einen Eintrag im Ereignis-Log. Diese Unterscheidung gehört in die Scheibe zum Löschweg (Q10/Q45), nicht in AP-078.
+**Herkunft:** Prüfung von AP-078 Scheibe S1 (`compliance-guard`, `database-reviewer`), 2026-11-04.
+**Wer:** `architect` beim Bau des Löschwegs; Sirat nur, falls die Anzeige für den Inhaber eine Produktfrage wird.
+

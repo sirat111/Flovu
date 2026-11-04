@@ -5,7 +5,7 @@ import {
   type DayOrdersResponse,
   type IncompleteOrderListItem,
 } from '@fluvo/schemas';
-import { formatListAddress } from '../orders/format';
+import { listAddressLine } from '../orders/format';
 
 // Suchregeln der Seite „Heute“, rein und ohne Server. Nummer, Name und die Adresszeile (Straße,
 // Hausnummer, Ortsteil, so wie die Zeile sie zeigt) werden in der App über die Tagesliste durchsucht —
@@ -18,7 +18,7 @@ function matchesNeedle(order: DayOrderListItem, needle: string): boolean {
   const fields = [
     order.order_number,
     order.contact_name,
-    order.delivery_address === null ? null : formatListAddress(order.delivery_address),
+    order.delivery_address === null ? null : listAddressLine(order.delivery_address),
   ];
   return fields.some((field) => field !== null && normalizeSearchText(field).includes(needle));
 }

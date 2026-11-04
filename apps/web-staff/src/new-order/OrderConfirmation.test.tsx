@@ -50,6 +50,7 @@ function detailOf(
     acknowledged: true,
     is_preorder: false,
     is_test: false,
+    delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T10:05:00.000Z',
@@ -195,6 +196,50 @@ describe('OrderConfirmation: Lieferung', () => {
     for (const absent of [NAME, '23125', NOTE, POSTAL_CODE, DISTRICT, FLOOR]) {
       expect(text).not.toContain(absent);
     }
+  });
+});
+
+// Lieferung mit Lücke (Q62): Zum Wiederholen am Telefon zählen weiter nur Straße und Hausnummer, so weit
+// da; fehlt beides, steht wie im Prototyp (`doneView`) „ohne Adresse“. PLZ und Ortsteil kommen nicht dazu.
+describe('OrderConfirmation: Lieferung mit Lücke in der Adresse', () => {
+  function deliveryWith(parts: {
+    readonly street: string | null;
+    readonly house_number: string | null;
+  }): OrderDetail {
+    return {
+      ...detailOf('delivery', { name: NAME }),
+      delivery_address_pending: true,
+      customer: {
+        contact_name: NAME,
+        contact_phone: PHONE,
+        note: NOTE,
+        address: { postal_code: POSTAL_CODE, city_district: DISTRICT, floor: FLOOR, ...parts },
+      },
+    };
+  }
+
+  it('sagt „ohne Adresse“, wenn Straße und Hausnummer fehlen', async () => {
+    await renderConfirmation(read(deliveryWith({ street: null, house_number: null })));
+
+    const text = regionText();
+    expect(text).toContain(`ohne Adresse · ${sum(TOTAL)}`);
+    expect(text).not.toMatch(/null|undefined/);
+    expect(text).not.toContain(POSTAL_CODE);
+    expect(text).not.toContain(DISTRICT);
+  });
+
+  it('nennt nur die Straße, wenn die Hausnummer fehlt', async () => {
+    await renderConfirmation(read(deliveryWith({ street: STREET, house_number: null })));
+
+    expect(regionText()).toContain(`${STREET} · ${sum(TOTAL)}`);
+    expect(regionText()).not.toMatch(/null|undefined/);
+  });
+
+  it('nennt nur die Hausnummer, wenn die Straße fehlt', async () => {
+    await renderConfirmation(read(deliveryWith({ street: null, house_number: HOUSE })));
+
+    expect(regionText()).toContain(`${HOUSE} · ${sum(TOTAL)}`);
+    expect(regionText()).not.toMatch(/null|undefined/);
   });
 });
 

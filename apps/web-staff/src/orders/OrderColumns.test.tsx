@@ -21,6 +21,7 @@ function order(overrides: Partial<OpenOrderListItem>): OpenOrderListItem {
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: { street: 'Musterweg', house_number: '12', city_district: null },
     ...overrides,
   };
@@ -305,5 +306,39 @@ describe('Zeile: weniger Text', () => {
         ?.querySelector('.row__addr')?.textContent;
     expect(addressOf('0611')).toBe('Musterweg 12, Altdorf (erfunden)');
     expect(addressOf('0612')).toBe('Musterweg 12');
+  });
+});
+
+describe('Zeile: Lieferung mit Lücke in der Adresse', () => {
+  it.each([
+    {
+      title: 'nur den Ortsteil',
+      address: { street: null, house_number: null, city_district: 'Altdorf (erfunden)' },
+      expected: 'Altdorf (erfunden)',
+    },
+    {
+      title: 'nur die Straße',
+      address: { street: 'Musterweg', house_number: null, city_district: null },
+      expected: 'Musterweg',
+    },
+    {
+      title: '„ohne Adresse“',
+      address: { street: null, house_number: null, city_district: null },
+      expected: 'ohne Adresse',
+    },
+  ])('nennt $title und nie „null“', ({ address, expected }) => {
+    const { container } = render(
+      <OrderColumns
+        orders={[order({ delivery_address: address, delivery_address_pending: true })]}
+        timezone="Europe/Berlin"
+        businessDay={BUSINESS_DAY}
+        onOpen={() => undefined}
+        onAdvance={() => undefined}
+        onAcknowledge={() => undefined}
+      />,
+    );
+
+    expect(container.querySelector('.row__addr')?.textContent).toBe(expected);
+    expect(container.textContent ?? '').not.toMatch(/null|undefined/);
   });
 });

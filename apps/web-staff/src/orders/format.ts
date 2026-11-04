@@ -46,9 +46,24 @@ export function formatBusinessDay(day: string): string {
   return DAY_FORMAT.format(new Date(Date.UTC(Number(year), Number(month) - 1, Number(date))));
 }
 
-// Adresszeile der Liste: Straße, Hausnummer und — falls vorhanden — Ortsteil. Die PLZ nennt nur das
-// Detail, wenn es keinen Ortsteil gibt.
+// Straße und Hausnummer, so weit vorhanden; beide dürfen fehlen. Leer, wenn beide fehlen.
+export function formatStreetLine(
+  address: Pick<OrderListAddress, 'street' | 'house_number'>,
+): string {
+  return [address.street, address.house_number].filter((part) => part !== null).join(' ');
+}
+
+export const NO_ADDRESS_TEXT = 'ohne Adresse';
+
+// Adresszeile der Liste: Straße und Hausnummer, so weit vorhanden, und — falls vorhanden — Ortsteil.
+// `null`, wenn nichts davon da ist. Die PLZ nennt nur das Detail, wenn es keinen Ortsteil gibt.
+export function listAddressLine(address: OrderListAddress): string | null {
+  const parts = [formatStreetLine(address), address.city_district ?? ''].filter(
+    (part) => part !== '',
+  );
+  return parts.length === 0 ? null : parts.join(', ');
+}
+
 export function formatListAddress(address: OrderListAddress): string {
-  const street = `${address.street} ${address.house_number}`;
-  return address.city_district === null ? street : `${street}, ${address.city_district}`;
+  return listAddressLine(address) ?? NO_ADDRESS_TEXT;
 }

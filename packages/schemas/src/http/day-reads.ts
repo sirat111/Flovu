@@ -4,8 +4,10 @@ import { OrderEndReasonCodeSchema } from '../order-end-reason.js';
 import { OrderStatusSchema } from '../order-status.js';
 import {
   IncompleteOrderListItemSchema,
+  isOpenStatus,
   OrderListBaseShape,
   refineAddressBinding,
+  refineAddressPending,
   refineEndState,
 } from './order-reads.js';
 
@@ -25,6 +27,12 @@ export const DayOrderListItemSchema = z
   .strict()
   .superRefine((v, ctx) => {
     refineAddressBinding(v.order_type, v.delivery_address !== null, ctx, ['delivery_address']);
+    refineAddressPending(
+      isOpenStatus(v.status),
+      v.delivery_address,
+      v.delivery_address_pending,
+      ctx,
+    );
     refineEndState(v.status, v.ended_at, v.reason_code, ctx);
   });
 export type DayOrderListItem = z.infer<typeof DayOrderListItemSchema>;

@@ -56,6 +56,7 @@ function dayOrder(orderNumber: string): DayOrderListItem {
     contact_name: 'Tagesliste Probe (erfunden)',
     total_cents: 1150,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: null,
     status: 'received',
     ended_at: null,

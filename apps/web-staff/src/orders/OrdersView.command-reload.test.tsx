@@ -34,6 +34,7 @@ function item(overrides: Partial<OpenOrderListItem> & { readonly id: string }): 
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: null,
     ...overrides,
   };
@@ -53,6 +54,7 @@ function detailOf(order: OpenOrderListItem): OrderDetail {
     acknowledged: order.acknowledged,
     is_preorder: false,
     is_test: true,
+    delivery_address_pending: false,
     current_revision: 1,
     business_date: order.business_date,
     received_at: order.received_at,

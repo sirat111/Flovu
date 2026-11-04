@@ -40,6 +40,10 @@ const CANCEL_REASONS: ReadonlySet<string> = new Set(CancelReasonSchema.options);
 const UNPAID_REASONS: ReadonlySet<string> = new Set(EndedUnpaidReasonSchema.options);
 const OPEN_STATE_SET: ReadonlySet<OrderStatus> = new Set(OPEN_STATES);
 
+export function isOpenStatus(status: OrderStatus): boolean {
+  return OPEN_STATE_SET.has(status);
+}
+
 // Endzeit und Grund an den Zustand binden (K3): offen ⇒ beides null; delivered/handed_over ⇒ Endzeit
 // gesetzt, kein Grund; cancelled ⇒ Storno-Grund; ended_unpaid ⇒ ended_unpaid-Grund.
 export function refineEndState(
@@ -48,7 +52,7 @@ export function refineEndState(
   reasonCode: OrderEndReasonCode | null,
   ctx: z.core.$RefinementCtx,
 ): void {
-  const open = OPEN_STATE_SET.has(status);
+  const open = isOpenStatus(status);
   if (open && endedAt !== null) {
     ctx.addIssue({
       code: 'custom',
@@ -84,15 +88,27 @@ export function refineEndState(
   }
 }
 
-// Adresszeile fuer die Listen (nur Lieferung). OHNE PLZ (Decision B, 2026-10-20): Straße, Hausnummer,
-// Ortsteil; die PLZ steht nur im Detail. Klasse a.
-export const OrderListAddressSchema = z
+// Adresse im Detail, mit PLZ und Etage. Die Spalten duerfen leer sein: Eine Zeile mit PLZ, aber ohne
+// Strasse oder Hausnummer ist regulaer (Nachtrag 2026-11-04 in ADR 0040); ohne PLZ gibt es kein Detail.
+// Klasse a.
+export const OrderDetailAddressSchema = z
   .object({
-    street: z.string().min(1),
-    house_number: z.string().min(1),
+    street: z.string().min(1).nullable(),
+    house_number: z.string().min(1).nullable(),
+    postal_code: z.string().min(1),
     city_district: z.string().min(1).nullable(),
+    floor: z.string().min(1).nullable(),
   })
   .strict();
+export type OrderDetailAddress = z.infer<typeof OrderDetailAddressSchema>;
+
+// Adresszeile fuer die Listen (nur Lieferung). OHNE PLZ (Decision B, 2026-10-20): Strasse, Hausnummer,
+// Ortsteil; die PLZ steht nur im Detail. Klasse a.
+export const OrderListAddressSchema = OrderDetailAddressSchema.pick({
+  street: true,
+  house_number: true,
+  city_district: true,
+});
 export type OrderListAddress = z.infer<typeof OrderListAddressSchema>;
 
 // Gemeinsame Basis offener und erledigter Listeneintraege (Uebersicht + Jetzt-Leiste).
@@ -114,6 +130,8 @@ export const OrderListBaseShape = {
   // Nur das Merkmal „Gesamtpreis von Hand"; beide Betraege stehen allein im Detail.
   manual_total: z.boolean(),
   delivery_address: OrderListAddressSchema.nullable(),
+  // Offene Lieferung, bei der Straße oder Hausnummer noch fehlt. Berechnet nur der Server (ADR 0040).
+  delivery_address_pending: z.boolean(),
 } as const;
 
 // Adresse nur bei Lieferung (gilt für Listen und Detail).
@@ -132,17 +150,43 @@ export function refineAddressBinding(
   }
 }
 
+// Das Merkmal muss zur Bestellung passen, in beide Richtungen: wahr genau bei einer offenen Bestellung
+// mit Adresse, der Strasse oder Hausnummer fehlt. Berechnet wird es im Kern; das hier hindert nur eine
+// widerspruechliche Zeile daran, den Client zu erreichen.
+export function refineAddressPending(
+  open: boolean,
+  address: {
+    readonly street: string | null;
+    readonly house_number: string | null;
+  } | null,
+  pending: boolean,
+  ctx: z.core.$RefinementCtx,
+): void {
+  const expected =
+    open && address !== null && (address.street === null || address.house_number === null);
+  if (pending !== expected) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['delivery_address_pending'],
+      message: 'Merkmal passt nicht zu Zustand und Adresse',
+    });
+  }
+}
+
 export const OpenOrderListItemSchema = z
   .object({ ...OrderListBaseShape })
   .strict()
   .superRefine((v, ctx) => {
     refineAddressBinding(v.order_type, v.delivery_address !== null, ctx, ['delivery_address']);
+    refineAddressPending(true, v.delivery_address, v.delivery_address_pending, ctx);
   });
 export type OpenOrderListItem = z.infer<typeof OpenOrderListItemSchema>;
 
 export const DoneOrderListItemSchema = z
   .object({
     ...OrderListBaseShape,
+    // Bei einer beendeten Bestellung gibt es nichts mehr nachzutragen.
+    delivery_address_pending: z.literal(false),
     status: DoneOrderStatusSchema,
     // Endzeit und Grund-Code aus dem juengsten Endereignis; Grund null bei delivered/handed_over.
     ended_at: z.iso.datetime(),
@@ -203,17 +247,6 @@ export type DoneOrdersResponse = z.infer<typeof DoneOrdersResponseSchema>;
 
 // Detail: aktuelle Fassung mit Positionen (Artikelnummer, Notiz), Kundendaten mit Adresse (mit PLZ und
 // Etage), Liefergebuehr mit Zonenname und Summen vom Server.
-export const OrderDetailAddressSchema = z
-  .object({
-    street: z.string().min(1),
-    house_number: z.string().min(1),
-    postal_code: z.string().min(1),
-    city_district: z.string().min(1).nullable(),
-    floor: z.string().min(1).nullable(),
-  })
-  .strict();
-export type OrderDetailAddress = z.infer<typeof OrderDetailAddressSchema>;
-
 export const OrderDetailPositionSchema = z
   .object({
     position_no: z.number().int().positive(),
@@ -276,6 +309,8 @@ export const OrderDetailSchema = z
     customer: OrderDetailCustomerSchema.nullable(),
     // Nur bei Lieferung gesetzt.
     delivery: OrderDetailDeliverySchema.nullable(),
+    // Wie in den Listen: offene Lieferung, bei der Straße oder Hausnummer noch fehlt.
+    delivery_address_pending: z.boolean(),
     // Endzeit und Grund-Code aus dem juengsten Endereignis; null, solange offen.
     ended_at: z.iso.datetime().nullable(),
     reason_code: OrderEndReasonCodeSchema.nullable(),
@@ -287,6 +322,12 @@ export const OrderDetailSchema = z
     // Lieferung ⇔ Kundenadresse vorhanden.
     const hasAddress = v.customer !== null && v.customer.address !== null;
     refineAddressBinding(v.order_type, hasAddress, ctx, ['customer', 'address']);
+    refineAddressPending(
+      isOpenStatus(v.status),
+      v.customer?.address ?? null,
+      v.delivery_address_pending,
+      ctx,
+    );
     refineEndState(v.status, v.ended_at, v.reason_code, ctx);
     // Summen gegen ihre Bestandteile (ADR 0048): berechnet = Warenwert + Gebuehr. Ohne gesetzten
     // Gesamtpreis ist das der zahlbare Betrag; mit ihm steht es daneben und weicht vom zahlbaren ab.

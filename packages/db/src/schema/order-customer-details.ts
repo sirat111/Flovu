@@ -21,7 +21,7 @@ export const orderCustomerDetails = pgTable(
     deliveryCityDistrict: text('delivery_city_district'),
     deliveryFloor: text('delivery_floor'),
     // Freitext-Grund bei Storno; hier statt im Ereignis, damit er mit der Zeile loeschbar bleibt.
-    // Einzige per Laufzeitrolle aenderbare Spalte (Migration 0005).
+    // Per Laufzeitrolle aenderbar (Migration 0005), wie die Notiz und die Adressspalten (Migration 0006).
     endReasonNote: text('end_reason_note'),
   },
   (t) => [

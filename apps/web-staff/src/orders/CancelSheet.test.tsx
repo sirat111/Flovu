@@ -105,3 +105,62 @@ describe('CancelSheet: worum es geht', () => {
     expect(whatLine()).toBe('0412 · Lieferung');
   });
 });
+
+describe('CancelSheet: Lieferung mit Lücke in der Adresse', () => {
+  function withAddressParts(parts: {
+    readonly street: string | null;
+    readonly house_number: string | null;
+    readonly city_district: string | null;
+  }): CancelSheetProps['detail'] {
+    return {
+      ...WITH_ADDRESS,
+      customer: {
+        contact_name: 'Erika Beispiel (erfunden)',
+        contact_phone: null,
+        note: null,
+        address: { postal_code: '99901', floor: null, ...parts },
+      },
+    };
+  }
+
+  it('nennt ohne Straße und Hausnummer den Namen statt des Orts', () => {
+    renderSheet(
+      withAddressParts({ street: null, house_number: null, city_district: 'Altdorf (erfunden)' }),
+    );
+
+    expect(whatLine()).toBe('0412 · Lieferung · Erika Beispiel (erfunden) · 23,40 €');
+  });
+
+  it('nennt ohne Straße, Hausnummer und Ortsteil den Namen statt der PLZ', () => {
+    renderSheet(withAddressParts({ street: null, house_number: null, city_district: null }));
+
+    expect(whatLine()).toBe('0412 · Lieferung · Erika Beispiel (erfunden) · 23,40 €');
+  });
+
+  it('nennt ohne Straße, Hausnummer und Namen den Ort', () => {
+    const detail = withAddressParts({
+      street: null,
+      house_number: null,
+      city_district: 'Altdorf (erfunden)',
+    });
+    renderSheet(
+      detail?.customer
+        ? { ...detail, customer: { ...detail.customer, contact_name: null } }
+        : detail,
+    );
+
+    expect(whatLine()).toBe('0412 · Lieferung · Altdorf (erfunden) · 23,40 €');
+  });
+
+  it('nennt nur die Straße, wenn die Hausnummer fehlt', () => {
+    renderSheet(
+      withAddressParts({
+        street: 'Musterweg',
+        house_number: null,
+        city_district: 'Altdorf (erfunden)',
+      }),
+    );
+
+    expect(whatLine()).toBe('0412 · Lieferung · Musterweg, Altdorf (erfunden) · 23,40 €');
+  });
+});
