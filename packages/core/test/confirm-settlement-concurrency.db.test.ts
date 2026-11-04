@@ -22,6 +22,7 @@ import {
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Zwei gleichzeitige `confirmSettlement` auf DENSELBEN Abschluss duerfen GENAU eine
@@ -45,6 +46,7 @@ describe('confirmSettlement under concurrency — exactly one confirmation wins'
   beforeAll(async () => {
     migrator = await connectMigrator();
     const tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     tenantId = tenant.id;
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   type DbClient,
+  seedAlwaysOpen,
   seedTenant,
   type SeededTenant,
   freshToken,
@@ -18,6 +19,14 @@ import {
 // Cookie-Name der Sitzung (ADR 0025 Punkt 1). Doppelt mit apps/api/src/plugins/auth.ts gehalten, damit
 // die Tests nicht am noch werfenden Produktions-Stub haengen.
 export const SESSION_COOKIE = 'fluvo_session';
+
+// Ein eigener Tenant je Sitzung, rund um die Uhr geoeffnet: Routen-Tests haengen nicht an der Uhrzeit. Wer
+// die Oeffnungszeit prueft, reicht seinen Tenant mit eigenen Zeiten herein.
+async function freshOpenTenant(migrator: DbClient): Promise<SeededTenant> {
+  const tenant = await seedTenant(migrator);
+  await seedAlwaysOpen(migrator, tenant.id);
+  return tenant;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -48,7 +57,7 @@ export async function seedSignedInSession(
     readonly userInactive?: boolean;
   },
 ): Promise<SessionFixture> {
-  const tenant = opts.tenant ?? (await seedTenant(migrator));
+  const tenant = opts.tenant ?? (await freshOpenTenant(migrator));
   // Ohne `opts.now` gilt die echte Uhr — wie in `buildApp()` ohne `deps`. Ein fester Zeitpunkt liesse
   // die Sitzung 24 h nach diesem Datum ablaufen und die Tests ab dann rot werden.
   const now = opts.now ?? new Date();

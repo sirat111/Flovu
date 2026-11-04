@@ -13,6 +13,7 @@ import {
   previewFailedText,
   shortfallText,
 } from './delivery-format';
+import { CLOSED_ZONE_TEXT } from './opening-text';
 import { rejectionText } from './OrderTicket';
 import {
   ADDRESS_FIELD_LIMIT,
@@ -32,7 +33,8 @@ import { previewRejectionOf, type OrderPreviewState } from './use-order-preview'
 // „anderen Ort“ gibt es nicht; unter dem Ort steht immer der Hinweis auf die Abholung. Darunter das
 // Liefergebiet so, wie die Vorschau des Servers es nennt: Zone, Liefergebühr, Mindestbestellwert
 // erreicht oder Fehlbetrag — nie selbst gerechnet (Regel 5), nur zur aktuellen Antwort; während neu
-// gerechnet wird, steht „wird geprüft“ da. Die Zonenbox ist keine Live-Region (sie nennt Beträge);
+// gerechnet wird, steht „wird geprüft“ da. Ist geschlossen, bestimmt der Server keine Zone: Die Box sagt das,
+// und der Ort bleibt unmarkiert und wählbar. Die Zonenbox ist keine Live-Region (sie nennt Beträge);
 // den Stand sagt die Seite ohne Betrag an (`deliveryStatusText`). Nach dem Absenden sind alle
 // Felder nur lesbar, auch der Ort, und es gibt keine Auswege, die den Entwurf ändern würden. Kein
 // Feld merkt sich etwas; nur die Straße schlägt vor, und auch dort bleibt freies Tippen möglich.
@@ -65,24 +67,23 @@ export const PLACES_OFFLINE_TEXT =
   'Ortsliste ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
 
 // Lehnt die aktuelle Vorschau den Ort ab (außerhalb, nicht eingerichtet)? „Geschlossen“ liegt nicht
-// am Ort.
+// am Ort: Dann ist die Zone gar nicht bestimmt.
 export function previewRejectsPlace(preview: OrderPreviewState): boolean {
   if (preview.kind !== 'ready') return false;
   const { quote } = preview.preview;
   return (
+    quote.open &&
     quote.order_type === 'delivery' &&
     !isAwaitingPlace(quote.delivery) &&
-    !quote.delivery.ok &&
-    (quote.delivery.error === 'outside_delivery_area' ||
-      quote.delivery.error === 'delivery_unavailable')
+    !quote.delivery.ok
   );
 }
 
 // Der eine Satz zum Stand einer Lieferung, aus Zone und Urteil der aktuellen Vorschau, nie mit
 // Betrag: Gebühr folgt (noch kein Ort), erreicht, nicht erreicht, außerhalb, nicht eingerichtet,
-// Obergrenze, geschlossen, Position abgelehnt, gescheitert, gebremst, zurückgewiesen. `null`, solange
-// keine Antwort zur aktuellen Fassung da ist oder der Zettel leer ist. Er ersetzt bei Lieferung die
-// Ansage der Summe.
+// Obergrenze, Position abgelehnt, gescheitert, gebremst, zurückgewiesen. `null`, solange keine Antwort zur
+// aktuellen Fassung da ist, der Zettel leer ist oder geschlossen ist: Das sagt die Seite für alle
+// Bestellarten gleich an. Er ersetzt bei Lieferung die Ansage der Summe.
 export function deliveryStatusText(preview: OrderPreviewState): string | null {
   switch (preview.kind) {
     case 'empty':
@@ -100,18 +101,12 @@ export function deliveryStatusText(preview: OrderPreviewState): string | null {
       break;
   }
   const { quote } = preview.preview;
-  if (quote.order_type !== 'delivery') return null;
+  if (!quote.open || quote.order_type !== 'delivery') return null;
   const rejection = previewRejectionOf(preview.preview);
   if (isAwaitingPlace(quote.delivery)) {
     return rejection === null ? FEE_FOLLOWS_TEXT : rejectionText(rejection);
   }
-  if (!quote.delivery.ok) {
-    const { error } = quote.delivery;
-    if (error === 'outside_delivery_area' || error === 'delivery_unavailable') {
-      return placeSaid(error);
-    }
-    return rejectionText(error);
-  }
+  if (!quote.delivery.ok) return placeSaid(quote.delivery.error);
   const zone = quote.delivery.terms.zone_name;
   if (rejection === null) return `${zone}, Mindestbestellwert erreicht.`;
   if (rejection === 'below_minimum_order') return `${zone}, Mindestbestellwert nicht erreicht.`;
@@ -243,6 +238,7 @@ export function DeliveryAddressSection({
   onRetryPlaces,
   onMoreItems,
   offline = false,
+  closed = false,
 }: {
   readonly api: NewOrderApi;
   readonly onSessionExpired: () => void;
@@ -265,6 +261,8 @@ export function DeliveryAddressSection({
   readonly onMoreItems: () => void;
   // Keine Verbindung: keine Straßenvorschläge, die Ortsliste sagt, warum sie fehlt.
   readonly offline?: boolean;
+  // Geschlossen, auch während neu gerechnet wird: Die Zonenbox sagt dann nicht „wird geprüft“.
+  readonly closed?: boolean;
 }) {
   const ids = {
     title: useId(),
@@ -438,6 +436,7 @@ export function DeliveryAddressSection({
       {locked || hintInZone ? null : <p className="form__hint">{OUTSIDE_AREA_HINT}</p>}
       <ZoneBox
         hasPlace={chosen !== null}
+        closed={closed}
         preview={preview}
         locked={locked}
         reasonId={ids.zone}
@@ -502,6 +501,7 @@ function PlacesNote({
 // Liefergebiet nach der Vorschau des Servers; ohne aktuelle Antwort keine Zone und kein Betrag.
 function ZoneBox({
   hasPlace,
+  closed,
   preview,
   locked,
   reasonId,
@@ -509,6 +509,7 @@ function ZoneBox({
   onMoreItems,
 }: {
   readonly hasPlace: boolean;
+  readonly closed: boolean;
   readonly preview: OrderPreviewState;
   readonly locked: boolean;
   // Kennung des Grundes bei abgelehntem Ort, für die Beschreibung am Feld.
@@ -532,6 +533,7 @@ function ZoneBox({
       <span>{text}</span>
     </p>
   );
+  if (closed) return plain(CLOSED_ZONE_TEXT);
   switch (preview.kind) {
     case 'empty':
       return plain('Liefergebiet steht fest, sobald ein Artikel auf dem Zettel ist.');
@@ -551,21 +553,17 @@ function ZoneBox({
       break;
   }
   const { quote } = preview.preview;
+  if (!quote.open) return plain(CLOSED_ZONE_TEXT);
   if (quote.order_type !== 'delivery') return null;
   // Eine Antwort ohne Ort gehört nie zur Fassung mit Ort; der Zweig grenzt nur den Typ ein.
   if (isAwaitingPlace(quote.delivery)) return plain('Liefergebiet wird geprüft …');
   if (!quote.delivery.ok) {
-    const { error } = quote.delivery;
-    const title =
-      error === 'outside_delivery_area' || error === 'delivery_unavailable'
-        ? PLACE_REJECTION_TEXT[error].title
-        : 'Das Restaurant hat gerade geschlossen';
     return (
       <div className="zone zone--out">
         <NoteIcon />
         <div>
           <div id={reasonId}>
-            <b>{title}</b>
+            <b>{PLACE_REJECTION_TEXT[quote.delivery.error].title}</b>
             <span>Keine Liefergebühr, also keine Endsumme.</span>
           </div>
           {outsideHintId === null ? null : <span id={outsideHintId}>{OUTSIDE_AREA_HINT}</span>}

@@ -1,6 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { isOpenAt, listDeliveryPlaces, readOrderingMenu, type OpeningWindow } from '@fluvo/core';
+import {
+  isOpenAt,
+  listDeliveryPlaces,
+  previewOrder,
+  readOrderingMenu,
+  type OpeningWindow,
+} from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
 import { closeQuietly, connectMigrator, type DbClient } from '@fluvo/db/testing';
 import {
@@ -402,6 +408,7 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
         delivery_address: addressOf(place),
       });
       if (
+        !result.quote.open ||
         result.quote.order_type !== 'delivery' ||
         isAwaitingPlace(result.quote.delivery) ||
         !result.quote.delivery.ok
@@ -695,5 +702,51 @@ describe('runSeed (Oeffnungszeiten und Liefer-PLZ)', () => {
     });
     expect(orderPostals.length, 'mindestens eine Lieferung mit PLZ').toBeGreaterThan(0);
     expect(orderPostals.filter((p) => !UNREAL_POSTAL_CODE.test(p))).toEqual([]);
+  });
+});
+
+// Testdaten „gerade geschlossen“ fuer Vorfuehrung und Ende-zu-Ende-Tests (`pnpm seed:closed`, ADR 0040,
+// Nachtrag 2026-11-03): Die Bestellungen des Tages sind angelegt, ab jetzt hat das Restaurant zu und oeffnet
+// bald wieder, spaet am Abend erst am naechsten Tag. Zur selben Uhr wie die Pruefung.
+describe('runSeed — closed for the demonstration', () => {
+  let migrator: DbClient;
+
+  beforeAll(async () => {
+    migrator = await connectMigrator();
+  });
+
+  afterAll(async () => {
+    await closeQuietly(migrator);
+  });
+
+  async function seededClosedAt(at: Date) {
+    const summary = await runSeed(migrator, { ...deps, now: () => at }, { closedNow: true });
+    const item = cheapestAvailable(
+      await withTenant(summary.tenantId, (tx) => readOrderingMenu(tx)),
+    );
+    const preview = await withTenant(summary.tenantId, (tx) =>
+      previewOrder(
+        tx,
+        {
+          order_type: 'takeaway',
+          items: [{ item_id: item.item.id, variant_id: item.variantId, quantity: 1 }],
+        },
+        at,
+      ),
+    );
+    return { summary, preview };
+  }
+
+  it('is closed now, still has its orders of the day and opens two hours from now', async () => {
+    const { summary, preview } = await seededClosedAt(CLOCK);
+    expect(preview.verdict).toEqual({ ok: false, error: 'closed' });
+    expect(preview.quote).toMatchObject({ open: false, reopens_at: '2026-10-13T12:00:00.000Z' });
+    expect(Object.keys(summary.orderCountByStatus).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('opens the next morning when it is late in the evening', async () => {
+    const { preview } = await seededClosedAt(new Date('2026-10-13T20:30:00.000Z'));
+    expect(preview.verdict).toEqual({ ok: false, error: 'closed' });
+    expect(preview.quote).toMatchObject({ open: false, reopens_at: '2026-10-14T09:00:00.000Z' });
   });
 });

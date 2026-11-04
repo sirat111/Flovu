@@ -10,13 +10,15 @@ import { runSeed } from './run-seed.js';
 
 // `pnpm seed`: setzt die lokale Entwicklungs-DB zurueck und legt die Vorfuehr-Testdaten an
 // (ADR 0035 Punkt 7). Destruktiv — darum nur auf lokaler Entwicklungs-/Test-DB. Die Ausgabe geht auf
-// stdout, nie in den Server-Logger; das Geraete-Token steht hier genau einmal im Klartext.
+// stdout, nie in den Server-Logger; das Geraete-Token steht hier genau einmal im Klartext. Mit `--closed`
+// (`pnpm seed:closed`) hat das Restaurant danach geschlossen.
 
 const print = (text: string): void => {
   process.stdout.write(`${text}\n`);
 };
 
 assertLocalTestDatabase({ PGHOST: process.env['PGHOST'], PGDATABASE: process.env['PGDATABASE'] });
+const closedNow = process.argv.includes('--closed');
 const migrator = await connectOrFail(newMigratorClient());
 try {
   await resetDatabase(migrator);
@@ -27,7 +29,7 @@ try {
       newId: () => randomUUID(),
       randomBytes: (size) => randomBytes(size),
     },
-    { earlierDayOrder: true },
+    { earlierDayOrder: true, closedNow },
   );
 
   const statuses = Object.entries(summary.orderCountByStatus)
@@ -38,7 +40,9 @@ try {
   print(
     `  Karte           ${summary.menuItemCount} Artikel mit Nummern, Größen und Extras (einer „aus“)`,
   );
-  print(`  Liefergebiet    ${summary.streetCount} Straßen, täglich geöffnet`);
+  print(
+    `  Liefergebiet    ${summary.streetCount} Straßen, ${closedNow ? 'gerade geschlossen' : 'täglich geöffnet'}`,
+  );
   const euro = (cents: number): string => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
   for (const zone of summary.deliveryZones) {
     print(

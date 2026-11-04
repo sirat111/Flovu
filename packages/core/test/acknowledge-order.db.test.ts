@@ -13,6 +13,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Kern-Befehl `acknowledgeOrder(tx, input, deps)`: Quittieren ist ein Merkmal am Kopf
@@ -52,6 +53,7 @@ describe('acknowledgeOrder — flag on open orders, one event, status untouched'
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });

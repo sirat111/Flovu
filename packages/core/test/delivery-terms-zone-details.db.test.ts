@@ -2,7 +2,6 @@ import { withTenant } from '@fluvo/db';
 import { closeQuietly, connectMigrator, type DbClient } from '@fluvo/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveDeliveryTerms } from '../src/delivery-terms.js';
-import { TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
   POSTAL,
   seedQuoteFixture,
@@ -35,7 +34,7 @@ describe('resolveDeliveryTerms — zone name and delivery time', () => {
 
   it('returns the zone name and delivery time next to fee and minimum', async () => {
     const terms = await withTenant(f.tenantId, (tx) =>
-      resolveDeliveryTerms(tx, address(POSTAL.centre), TZ, TUESDAY_NOON_BERLIN),
+      resolveDeliveryTerms(tx, address(POSTAL.centre)),
     );
     expect(terms).toEqual({
       ok: true,
@@ -51,7 +50,7 @@ describe('resolveDeliveryTerms — zone name and delivery time', () => {
 
   it('keeps a missing delivery time as null and still accepts the zone', async () => {
     const terms = await withTenant(f.tenantId, (tx) =>
-      resolveDeliveryTerms(tx, address(POSTAL.edge), TZ, TUESDAY_NOON_BERLIN),
+      resolveDeliveryTerms(tx, address(POSTAL.edge)),
     );
     expect(terms).toEqual({
       ok: true,
@@ -67,7 +66,7 @@ describe('resolveDeliveryTerms — zone name and delivery time', () => {
 
   it('rejects an address outside every zone with an explicit ok: false', async () => {
     const terms = await withTenant(f.tenantId, (tx) =>
-      resolveDeliveryTerms(tx, address(POSTAL.outside), TZ, TUESDAY_NOON_BERLIN),
+      resolveDeliveryTerms(tx, address(POSTAL.outside)),
     );
     expect(terms).toEqual({ ok: false, error: 'outside_delivery_area' });
   });

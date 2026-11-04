@@ -5,7 +5,7 @@ import {
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedMenuTree,
-  seedOpeningHours,
+  seedAlwaysOpen,
   seedOrderableItem,
   seedTenant,
 } from '@fluvo/db/testing';
@@ -49,9 +49,7 @@ async function seedManualTotalRestaurant(migrator: Migrator): Promise<ManualTota
     minOrderCents: 0,
   });
   await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: POSTAL });
-  for (let weekday = 0; weekday <= 6; weekday += 1) {
-    await seedOpeningHours(migrator, tenant.id, { weekday, openTime: '00:00', closeTime: '23:59' });
-  }
+  await seedAlwaysOpen(migrator, tenant.id);
   return { id: tenant.id, pizza, drink };
 }
 

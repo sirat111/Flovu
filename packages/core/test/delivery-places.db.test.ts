@@ -283,9 +283,7 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
         zone_id: place.zone_id,
       });
       // Die Lieferprüfung der Vorschau und des Anlegens lehnt keinen angebotenen Ort ab.
-      const terms = await withTenant(tenantA, (tx) =>
-        resolveDeliveryTerms(tx, address, 'Europe/Berlin', new Date('2026-10-06T10:00:00.000Z')),
-      );
+      const terms = await withTenant(tenantA, (tx) => resolveDeliveryTerms(tx, address));
       expect(terms, place.display_name).toMatchObject({
         ok: true,
         terms: { zone_id: place.zone_id },

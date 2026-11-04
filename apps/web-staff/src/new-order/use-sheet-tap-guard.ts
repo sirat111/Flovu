@@ -5,7 +5,8 @@ import { useRef, type MouseEvent } from 'react';
 // Blatt und träfe einen Knopf, den niemand gesehen hat. Für einen Klick auf Knopf oder Schleier gilt
 // der Reihe nach:
 // 1. Der zweite Klick einer Klickfolge (`detail` > 1) zählt nie — auch nicht mit den Ausnahmen darunter.
-// 2. Ein Klick über die Tastatur (`detail` 0) zählt; dort schützt der Fokus auf der Überschrift.
+// 2. Ein Klick über die Tastatur (`detail` 0) zählt; dort schützt der Fokus auf der Überschrift, im
+//    Positionsblatt der auf dem gewählten Stück, dessen erneutes Drücken nichts ändert.
 // 3. Ein Klick mit `pointerId` < 0 zählt — so liefert Chrome Klicks ohne Zeiger, etwa von einer
 //    Bedienhilfe, die nicht antippt (wie sich TalkBack, Schaltersteuerung und Voice Access verhalten,
 //    ist am Gerät zu belegen).

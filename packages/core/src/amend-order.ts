@@ -26,7 +26,7 @@ import {
   computedTotalOf,
   exceedsOrderLimits,
   freezeOrderLines,
-  type FrozenOrder,
+  type LimitCheckedOrder,
 } from './order-pricing.js';
 import { assertAffected, assertRecorded, TENANT } from './sql-helpers.js';
 
@@ -106,7 +106,7 @@ async function readRevisionLines(
 type ResolvedLines = {
   readonly lines: readonly LineToWrite[];
   readonly subtotal_cents: number;
-  readonly frozen: FrozenOrder;
+  readonly frozen: LimitCheckedOrder;
 };
 async function resolveAmendedLines(
   tx: Tx,
@@ -137,7 +137,7 @@ async function resolveAmendedLines(
   // Fassung, neu zu pruefen ist allein die Gesamtsumme mit Gebuehr.
   const lines = await readRevisionLines(tx, orderId, currentRevision);
   const subtotal = lines.reduce((sum, line) => sum + line.line_total_cents, 0);
-  const frozen: FrozenOrder = {
+  const frozen: LimitCheckedOrder = {
     lines: lines.map((l) => ({
       item_name: l.item_name_snapshot,
       item_number: l.item_number_snapshot,
@@ -145,13 +145,8 @@ async function resolveAmendedLines(
       quantity: l.quantity,
       unit_price_cents: l.unit_price_cents,
       tax_rate: TaxRateSchema.parse(l.tax_rate),
-      tax_cents: l.tax_cents ?? 0,
-      options_snapshot: [],
-      line_total_cents: l.line_total_cents,
     })),
-    subtotal_cents: subtotal,
     total_cents: computedTotalOf({ subtotal_cents: subtotal, delivery_fee_cents: null }),
-    tax_cents: lines.reduce((sum, line) => sum + (line.tax_cents ?? 0), 0),
   };
   return { lines, subtotal_cents: subtotal, frozen };
 }
@@ -208,7 +203,6 @@ async function resolveDeliveryForAmend(
   newAddress: DeliveryAddress | undefined,
   current: OrderRow,
   subtotal: number,
-  now: Date,
 ): Promise<DeliveryOutcome | Rejected> {
   if (newType !== 'delivery') {
     return {
@@ -224,12 +218,7 @@ async function resolveDeliveryForAmend(
   let feeCents: number | null;
   let minOrderCents: number;
   if (newAddress !== undefined) {
-    const tenantRes = await tx.execute<{ timezone: string }>(
-      sql`select timezone from tenants where id = ${TENANT}`,
-    );
-    const tz = tenantRes.rows[0]?.timezone;
-    if (tz === undefined) throw new Error('amendOrder: Tenant-Zeitzone nicht lesbar');
-    const resolved = await resolveDeliveryTerms(tx, newAddress, tz, now);
+    const resolved = await resolveDeliveryTerms(tx, newAddress);
     if (!resolved.ok) return resolved;
     const terms = resolved.terms;
     zoneId = terms.zone_id;
@@ -324,13 +313,15 @@ export async function amendOrder(
     inputAddress,
     order,
     resolvedLines.subtotal_cents,
-    now,
   );
   if ('ok' in delivery) return delivery;
 
   // Obergrenzen erst nach der Gebuehr pruefen: auch ein reiner Wechsel zu Lieferung kann die
   // Gesamtobergrenze reissen. Geprueft wird genau die Summe, die die neue Fassung traegt.
-  const withFee: FrozenOrder = { ...resolvedLines.frozen, total_cents: delivery.total_cents };
+  const withFee: LimitCheckedOrder = {
+    ...resolvedLines.frozen,
+    total_cents: delivery.total_cents,
+  };
   if (exceedsOrderLimits(withFee)) return { ok: false, error: 'invalid_input' };
 
   const newRevision = currentRevision + 1;

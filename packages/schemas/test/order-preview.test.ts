@@ -135,10 +135,16 @@ describe('OrderQuoteDraftSchema — preview body', () => {
     const cases = [
       { order_type: 'pickup', items: [] },
       { order_type: 'pickup', items: tooMany },
-      { order_type: 'pickup', items: [{ ...POSITION, quantity: MAX_POSITION_QUANTITY + 1 }] },
+      {
+        order_type: 'pickup',
+        items: [{ ...POSITION, quantity: MAX_POSITION_QUANTITY + 1 }],
+      },
       { order_type: 'pickup', items: [{ ...POSITION, quantity: 0 }] },
       { order_type: 'pickup', items: [{ ...POSITION, option_ids: extras(11) }] },
-      { order_type: 'pickup', items: [{ ...POSITION, option_ids: [option(1), option(1)] }] },
+      {
+        order_type: 'pickup',
+        items: [{ ...POSITION, option_ids: [option(1), option(1)] }],
+      },
     ];
     for (const body of cases) expect(OrderQuoteDraftSchema.safeParse(body).success).toBe(false);
     expect(
@@ -168,13 +174,16 @@ const LINE = {
   quantity: 1,
   unit_price_cents: 1300,
   tax_rate: 'standard',
+  piece_total_cents: 1300,
   line_total_cents: 1300,
   tax_cents: 208,
   options_snapshot: [{ name: 'Basilikum (erfunden)', surcharge_cents: 0 }],
 };
+const PRICED_ITEM = '44444444-4444-4444-8444-444444444444';
 const PRICED = {
   ok: true,
   lines: [LINE],
+  item_totals: [{ item_id: PRICED_ITEM, total_cents: 1300 }],
   subtotal_cents: 1300,
   tax_cents: 208,
 };
@@ -208,15 +217,16 @@ function accepts(quote: unknown, verdict: unknown): boolean {
 
 describe('OrderPreviewResponseSchema — flat quote', () => {
   it.each([
-    ['a priced pickup', { order_type: 'pickup', goods: PRICED, charge: COLLECT }, OK],
+    ['a priced pickup', { open: true, order_type: 'pickup', goods: PRICED, charge: COLLECT }, OK],
     [
       'a rejected takeaway',
-      { order_type: 'takeaway', goods: REJECTED, charge: null },
+      { open: true, order_type: 'takeaway', goods: REJECTED, charge: null },
       fail('item_unavailable'),
     ],
     [
       'a complete delivery',
       {
+        open: true,
         order_type: 'delivery',
         delivery: KNOWN_ZONE,
         goods: PRICED,
@@ -227,6 +237,7 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
     [
       'a known zone with a rejected position',
       {
+        open: true,
         order_type: 'delivery',
         delivery: KNOWN_ZONE,
         goods: REJECTED,
@@ -237,6 +248,7 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
     [
       'a delivery rejection with priced goods',
       {
+        open: true,
         order_type: 'delivery',
         delivery: OUTSIDE,
         goods: PRICED,
@@ -247,6 +259,7 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
     [
       'a delivery rejection with a rejected position',
       {
+        open: true,
         order_type: 'delivery',
         delivery: OUTSIDE,
         goods: REJECTED,
@@ -268,25 +281,36 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
         },
       ],
     };
-    expect(accepts({ order_type: 'pickup', goods, charge: COLLECT }, OK)).toBe(false);
+    expect(accepts({ open: true, order_type: 'pickup', goods, charge: COLLECT }, OK)).toBe(false);
   });
 
   it.each([
     [
       'a charge on a delivery rejection',
       {
+        open: true,
         order_type: 'delivery',
         delivery: OUTSIDE,
         goods: PRICED,
         charge: DELIVERY_MET,
       },
     ],
-    ['a shortfall on a pickup', { order_type: 'pickup', goods: PRICED, charge: DELIVERY_MET }],
-    ['a charge on rejected goods', { order_type: 'pickup', goods: REJECTED, charge: COLLECT }],
-    ['priced goods without a charge', { order_type: 'pickup', goods: PRICED, charge: null }],
+    [
+      'a shortfall on a pickup',
+      { open: true, order_type: 'pickup', goods: PRICED, charge: DELIVERY_MET },
+    ],
+    [
+      'a charge on rejected goods',
+      { open: true, order_type: 'pickup', goods: REJECTED, charge: COLLECT },
+    ],
+    [
+      'priced goods without a charge',
+      { open: true, order_type: 'pickup', goods: PRICED, charge: null },
+    ],
     [
       'a delivery part on a pickup',
       {
+        open: true,
         order_type: 'pickup',
         delivery: KNOWN_ZONE,
         goods: PRICED,
@@ -296,6 +320,7 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
     [
       'a known zone with priced goods but no charge',
       {
+        open: true,
         order_type: 'delivery',
         delivery: KNOWN_ZONE,
         goods: PRICED,
@@ -305,6 +330,7 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
     [
       'a delivery with a pickup charge',
       {
+        open: true,
         order_type: 'delivery',
         delivery: KNOWN_ZONE,
         goods: PRICED,
@@ -313,11 +339,12 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
     ],
     [
       'a delivery without a delivery part',
-      { order_type: 'delivery', goods: PRICED, charge: DELIVERY_MET },
+      { open: true, order_type: 'delivery', goods: PRICED, charge: DELIVERY_MET },
     ],
     [
       'a known zone with a rejected position and a charge',
       {
+        open: true,
         order_type: 'delivery',
         delivery: KNOWN_ZONE,
         goods: REJECTED,
@@ -327,6 +354,7 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
     [
       'negative cents',
       {
+        open: true,
         order_type: 'pickup',
         goods: { ...PRICED, subtotal_cents: -1 },
         charge: COLLECT,
@@ -335,14 +363,111 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
     [
       'fractional cents',
       {
+        open: true,
         order_type: 'pickup',
         goods: PRICED,
         charge: { ...COLLECT, total_cents: 12.5 },
       },
     ],
     [
+      'a line without the price of one piece',
+      {
+        open: true,
+        order_type: 'pickup',
+        goods: {
+          ...PRICED,
+          lines: [
+            {
+              item_name: LINE.item_name,
+              item_number: LINE.item_number,
+              variant_name: LINE.variant_name,
+              quantity: LINE.quantity,
+              unit_price_cents: LINE.unit_price_cents,
+              tax_rate: LINE.tax_rate,
+              line_total_cents: LINE.line_total_cents,
+              tax_cents: LINE.tax_cents,
+              options_snapshot: LINE.options_snapshot,
+            },
+          ],
+        },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'a negative price of one piece',
+      {
+        open: true,
+        order_type: 'pickup',
+        goods: { ...PRICED, lines: [{ ...LINE, piece_total_cents: -1 }] },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'a fractional price of one piece',
+      {
+        open: true,
+        order_type: 'pickup',
+        goods: { ...PRICED, lines: [{ ...LINE, piece_total_cents: 12.5 }] },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'priced goods without totals per item',
+      {
+        open: true,
+        order_type: 'pickup',
+        goods: {
+          ok: true,
+          lines: [LINE],
+          subtotal_cents: PRICED.subtotal_cents,
+          tax_cents: PRICED.tax_cents,
+        },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'a total per item without an item id',
+      {
+        open: true,
+        order_type: 'pickup',
+        goods: { ...PRICED, item_totals: [{ total_cents: 1300 }] },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'a total per item for something that is no item id',
+      {
+        open: true,
+        order_type: 'pickup',
+        goods: { ...PRICED, item_totals: [{ item_id: 'gericht', total_cents: 1300 }] },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'a negative total per item',
+      {
+        open: true,
+        order_type: 'pickup',
+        goods: { ...PRICED, item_totals: [{ item_id: PRICED_ITEM, total_cents: -1 }] },
+        charge: COLLECT,
+      },
+    ],
+    [
+      'an unknown field in a total per item',
+      {
+        open: true,
+        order_type: 'pickup',
+        goods: {
+          ...PRICED,
+          item_totals: [{ item_id: PRICED_ITEM, total_cents: 1300, name: 'Pizza (erfunden)' }],
+        },
+        charge: COLLECT,
+      },
+    ],
+    [
       'a negative position index',
       {
+        open: true,
         order_type: 'pickup',
         goods: { ...REJECTED, item_index: -1 },
         charge: null,
@@ -351,6 +476,7 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
     [
       'a position index beyond the position limit',
       {
+        open: true,
         order_type: 'pickup',
         goods: { ...REJECTED, item_index: MAX_ORDER_POSITIONS },
         charge: null,
@@ -365,30 +491,35 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
 });
 
 describe('OrderPreviewResponseSchema — verdict matches the quote', () => {
-  const pickup = { order_type: 'pickup', goods: PRICED, charge: COLLECT };
+  const pickup = { open: true, order_type: 'pickup', goods: PRICED, charge: COLLECT };
   const pickupOver = {
+    open: true,
     order_type: 'pickup',
     goods: PRICED,
     charge: COLLECT_OVER,
   };
   const pickupRejected = {
+    open: true,
     order_type: 'pickup',
     goods: REJECTED,
     charge: null,
   };
   const delivered = (charge: unknown) => ({
+    open: true,
     order_type: 'delivery',
     delivery: KNOWN_ZONE,
     goods: PRICED,
     charge,
   });
   const outsidePriced = {
+    open: true,
     order_type: 'delivery',
     delivery: OUTSIDE,
     goods: PRICED,
     charge: null,
   };
   const zoneRejectedGoods = {
+    open: true,
     order_type: 'delivery',
     delivery: KNOWN_ZONE,
     goods: REJECTED,
@@ -423,9 +554,9 @@ describe('OrderPreviewResponseSchema — verdict matches the quote', () => {
     ['ok for a delivery over the limits', delivered(DELIVERY_OVER), OK],
     ['ok with a shortfall', delivered(DELIVERY_SHORT), OK],
     ['below_minimum_order for a pickup', pickup, fail('below_minimum_order')],
-    ['a delivery code for a pickup', pickupRejected, fail('closed')],
-    ['a delivery code for a known zone', zoneRejectedGoods, fail('closed')],
-    ['another delivery code than the quote', outsidePriced, fail('closed')],
+    ['a delivery code for a pickup', pickupRejected, fail('delivery_unavailable')],
+    ['a delivery code for a known zone', zoneRejectedGoods, fail('delivery_unavailable')],
+    ['another delivery code than the quote', outsidePriced, fail('delivery_unavailable')],
     ['a position code for priced goods', outsidePriced, fail('item_unavailable')],
     ['another position code than the quote', zoneRejectedGoods, fail('not_found')],
     [
@@ -444,7 +575,7 @@ describe('OrderPreviewResponseSchema — verdict matches the quote', () => {
     ['invalid_input without a charge', pickupRejected, fail('invalid_input')],
     [
       'a position code when the delivery is rejected',
-      { order_type: 'delivery', delivery: OUTSIDE, goods: REJECTED, charge: null },
+      { open: true, order_type: 'delivery', delivery: OUTSIDE, goods: REJECTED, charge: null },
       fail('item_unavailable'),
     ],
   ])('rejects %s', (_name, quote, verdict) => {
@@ -460,6 +591,7 @@ describe('OrderPreviewResponseSchema — verdict matches the quote', () => {
 
 describe('OrderPreviewResponseSchema — delivery without a place', () => {
   const awaitingPriced = {
+    open: true,
     order_type: 'delivery',
     delivery: AWAITING_PLACE,
     goods: PRICED,
@@ -488,7 +620,7 @@ describe('OrderPreviewResponseSchema — delivery without a place', () => {
     ['terms in the marker', { ...awaitingPriced, delivery: { ...AWAITING_PLACE, terms: TERMS } }],
     [
       'no place on a pickup',
-      { order_type: 'pickup', delivery: AWAITING_PLACE, goods: PRICED, charge: null },
+      { open: true, order_type: 'pickup', delivery: AWAITING_PLACE, goods: PRICED, charge: null },
     ],
   ])('rejects %s, whatever the verdict', (_name, quote) => {
     for (const verdict of [OK, INCOMPLETE, fail('item_unavailable'), fail('below_minimum_order')]) {
@@ -510,19 +642,25 @@ describe('OrderPreviewResponseSchema — delivery without a place', () => {
   });
 
   it.each([
-    ['a priced pickup', { order_type: 'pickup', goods: PRICED, charge: COLLECT }],
-    ['a rejected pickup', { order_type: 'pickup', goods: REJECTED, charge: null }],
+    ['a priced pickup', { open: true, order_type: 'pickup', goods: PRICED, charge: COLLECT }],
+    ['a rejected pickup', { open: true, order_type: 'pickup', goods: REJECTED, charge: null }],
     [
       'a known zone with a charge',
-      { order_type: 'delivery', delivery: KNOWN_ZONE, goods: PRICED, charge: DELIVERY_MET },
+      {
+        open: true,
+        order_type: 'delivery',
+        delivery: KNOWN_ZONE,
+        goods: PRICED,
+        charge: DELIVERY_MET,
+      },
     ],
     [
       'a known zone with a rejected position',
-      { order_type: 'delivery', delivery: KNOWN_ZONE, goods: REJECTED, charge: null },
+      { open: true, order_type: 'delivery', delivery: KNOWN_ZONE, goods: REJECTED, charge: null },
     ],
     [
       'a delivery rejection',
-      { order_type: 'delivery', delivery: OUTSIDE, goods: PRICED, charge: null },
+      { open: true, order_type: 'delivery', delivery: OUTSIDE, goods: PRICED, charge: null },
     ],
     ['rejected goods without a place', awaitingRejected],
   ])('rejects incomplete on %s', (_name, quote) => {
@@ -562,7 +700,7 @@ describe('OrderPreviewResponseSchema — delivery without a place', () => {
 });
 
 describe('OrderPreviewResponseSchema — contact name hint', () => {
-  const quote = { order_type: 'takeaway', goods: PRICED, charge: COLLECT };
+  const quote = { open: true, order_type: 'takeaway', goods: PRICED, charge: COLLECT };
 
   it('carries whether a contact name is expected, next to the verdict', () => {
     for (const expected of [true, false]) {

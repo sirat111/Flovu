@@ -19,6 +19,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Nebenlaeufigkeit (ADR 0022 Punkt 6): Zwei gleichzeitige `amendOrder` auf DIESELBE
@@ -39,6 +40,7 @@ describe('amendOrder under concurrency — revisions 2 and 3, no collision', () 
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
       priceCents: 795,

@@ -354,6 +354,9 @@ test.describe('Annahme · Positionsblatt: Größe und Preis', () => {
     });
     const answered = page.waitForResponse((res) => isPreview(res.request()));
 
+    // Vom Stück über „Noch ein Stück“ zur Größe.
+    await page.keyboard.press('Tab');
+    await expect(sheet(page).getByRole('button', { name: 'Noch ein Stück' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(sizeChip(page, 'klein')).toBeFocused();
     await page.keyboard.press('Enter');

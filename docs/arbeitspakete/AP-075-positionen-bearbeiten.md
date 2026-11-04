@@ -1,11 +1,11 @@
 # AP-075 · Positionsblatt wie im Prototyp: Größe, Stückzahl, Extras, „ohne“, Preis
 
-- **Status:** in Arbeit
+- **Status:** freigegeben (gebaut bis auf „Ohne“, PR #65 und #66, wartet auf die gesammelte Vorführung und Q62; WIP-Limit ADR 0018)
 - **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Auftrag Sirat (aus AP-070 Teil C herausgelöst, 2026-10-28)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
-- **Phase:** Testen zuerst (Teil 2, Stücke); Teil 1 gebaut und verifiziert, PR #65
+- **Phase:** Vorführen (Vorführung gesammelt, steht aus); „Ohne“ wartet auf Q62
 - **Rang:** 2.894 — Nutzen: Sirat hat es am 2026-11-03 beim Prototyp-Vergleich gefordert: Korrekturen am Zettel ohne Löschen und Neuaufnehmen, Preise stimmen sofort
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-03 · **Fertig am:** —
@@ -27,7 +27,7 @@ Erweitert das Positionsblatt aus AP-070 Teil C. Beträge bleiben ausschließlich
 ## Abnahmekriterien
 
 - [x] Größe einer Position lässt sich im Positionsblatt ändern; Extras, die es in der neuen Größe nicht gibt, werden sichtbar entfernt.
-- [ ] Eine Position mit mehreren Stücken lässt sich in einzelne Stücke aufteilen, und jedes Stück bekommt eigene Extras und eine eigene Notiz.
+- [x] Eine Position mit mehreren Stücken lässt sich in einzelne Stücke aufteilen, und jedes Stück bekommt eigene Extras und eine eigene Notiz.
 - [x] Das Blatt zeigt den Preis der Position vom Server (Prototyp `render.js`, Blatt „Extras und Notiz“).
 - [ ] „Ohne“-Zutaten als Auswahlliste, gezeigt als „− Champignons, + Zwiebeln“; Preisregel nach Q62, Zutatenliste je Gericht auf dem Server, Tests zuerst.
 - [x] Summen nur vom Server; nach jeder Änderung eine neue Vorschau, alte Summe sofort weg.
@@ -55,10 +55,10 @@ Plan von `planner` (2026-11-03), keine Änderung an Server, Schema oder Migratio
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan von `planner`; Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 2 · Testen zuerst — Teil 2: 91 von 101 neuen Unit- und Seiten-Tests und alle 23 e2e rot; Nacharbeit: 22 Schema/Preis, 8 DB, 35 Blatt und Reducer rot. Sofort grüne Schutztests per Mutation belegt
+- [x] 3 · Bauen — Tests grün. Der Entwurf bleibt gebündelt, die Stücke leben beim Blatt; der Server liefert Stückpreis und Summe je Gericht
+- [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect`, `silent-failure-hunter`, `type-design-analyzer` ohne Vorwissen, Blocker: keine. Muss behoben: Beträge nicht im Client rechnen; „Alle“ alles oder nichts; Warnung bei „Alle“ hörbar; toter Code entfernt. Code-Prüfung nach der Nacharbeit erneut
+- [x] 5 · Verifizieren — `pnpm check` grün (4557 Unit/Web, 1444 DB), `pnpm test:e2e` 489 grün, `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss; Pflichtbereich Preise und `createOrder` mit Tests, Zwei-Tenant-Fall für die neuen Felder; Abdeckung 55 % nur Unit-Projekt, kein Maß. Erster Lauf rot durch `App.overview`: Test prüfte zu früh, im eigenen Commit behoben
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -69,8 +69,14 @@ Angefragt 2026-11-03: **Preisregel „ohne“ (Q62):** Gilt, dass reines Weglass
 
 **Teil 1, Stand 2026-11-03: gebaut und verifiziert, nicht vorgeführt.** Tests zuerst: 12 Reducer-Tests, 35 Blatt- und Seiten-Tests und 22 e2e rot wegen fehlendem Verhalten. Prüfung ohne Vorwissen (`code-reviewer`, `react-reviewer`, `a11y-architect`): keine Blocker; Muss behoben: Die Preiszeile lag bei wenig Höhe hinter den festen Knöpfen. Verifiziert: `pnpm check` grün (4412 Unit/Web, 1436 DB), `pnpm test:e2e` 464 grün, `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss.
 
+**Teil 2 (Stücke), Stand 2026-11-03: gebaut und verifiziert, nicht vorgeführt, PR #66.**
+
 **Für die Vorführung:**
 
+- **Frage an Sirat:** Öffnet man eine Position, zieht das Blatt wie im Prototyp alle Positionen desselben Gerichts als Stücke zusammen. So gebaut; bestätigen oder ändern.
+- Weicht vom Prototyp ab: Getrennte gleiche Positionen rücken erst bei einer echten Änderung zusammen, Öffnen und Schließen ohne Änderung schickt keine Anfrage.
+- „Alle“ ändert alles oder nichts: `Stück <n> hat schon <max> Extras. Nichts geändert.`
+- Bei gesetztem Gesamtpreis von Hand zeigt das Blatt den Kartenpreis des Gerichts, nicht den zahlbaren Betrag.
 - Die Preiszeile steht fest über „Fertig“, auch offline und im Modus „Tastatur offen“. Abweichung vom Prototyp, dort scrollt sie mit. Grund: Der Satz „Keinen Betrag nennen“ darf nicht verdeckt sein.
 - Bei einem Artikel „momentan aus“ sind die Größen-Knöpfe gesperrt und nennen den Grund. Auslegung von Jarvis, leicht zu entfernen.
 - Extras ohne Aufpreis in der neuen Größe fallen sofort weg, mit dem Satz „Größe klein. Entfernt: …“.
@@ -82,3 +88,8 @@ Angefragt 2026-11-03: **Preisregel „ohne“ (Q62):** Gilt, dass reines Weglass
 - Nach einer gescheiterten Vorschau hat das Blatt keinen Knopf zum Neuberechnen; „Summe erneut berechnen“ steht im Zettel.
 - Offline berührt der feste Bereich bei 1280 × 400 den Zähler der Notiz um 1,5 px, bis man ans Ende rollt.
 - `App.offline.test.tsx` „fragt nach der Rückkehr genau eine neue Vorschau“ war unter Last wieder einmal rot; Ursache nicht belegt.
+- „Ohne“ wartet auf Q62.
+- Lädt die Karte neu und fehlt die Größe des gezeigten Stücks, schließt das Blatt mit „Die Position steht nicht mehr auf dem Zettel.“, obwohl andere Stücke da sind.
+- Der Stück-Knopf heißt für Vorleser „Stück n: …“, sichtbar steht nur die Zahl; Label-in-Name am Gerät prüfen.
+- Die Reihenfolge der Karte wechselt je Seed (Sortierung fällt auf zufällige IDs zurück); nur Testdaten, Ursache nicht bis zum Ende geprüft.
+- `verdict.order.lines` trägt zur Laufzeit weiter `piece_total_cents`, nur im Typ ausgeblendet; geschrieben wird es nicht (Test).

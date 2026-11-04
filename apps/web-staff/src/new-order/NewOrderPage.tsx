@@ -28,7 +28,7 @@ import {
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
-import { NoteIcon, OfflineIcon, TickIcon } from '../icons';
+import { ClockIcon, NoteIcon, OfflineIcon, TickIcon } from '../icons';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatCents } from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
 import {
@@ -51,6 +51,7 @@ import {
   searchFailedText,
 } from './ItemSearch';
 import { EXTRAS_LIMIT_TEXT, PositionSheet } from './PositionSheet';
+import { usePositionSheet } from './use-position-sheet';
 import { useMenuSearch } from './use-menu-search';
 import { ConfirmSheet } from './ConfirmSheet';
 import {
@@ -81,27 +82,30 @@ import {
 } from './delivery-format';
 import { articleCount, draftLabel } from './draft-label';
 import { opensKeyboard } from './keyboard-open';
+import {
+  CLOSED_TITLE,
+  closedBlockText,
+  closedDetailText,
+  nextOpeningKnown,
+  recheckDelayMs,
+} from './opening-text';
 import { changedLineId, revealInOwnArea } from './reveal-line';
 import {
   addItem,
-  addOption,
   canWaiveMinimum,
   changeQuantity,
-  changeVariant,
   hasContent,
   isLocked,
   isLineError,
   isPlaceError,
   isUnclearLock,
-  mergeTwins,
-  removeLine,
-  removeOption,
+  openPieces,
   setAddressField,
   setCustomerField,
-  setLineNote,
   setOrderType,
   setPlace,
   setStep,
+  shownPieceOf,
   addressFieldOfPath,
   missingAddressFields,
   openRejectionKey,
@@ -116,8 +120,10 @@ import {
   type DraftRejection,
   type LockReason,
   type OrderDraft,
+  type PieceGroup,
   type StreetPlaceOutcome,
 } from './order-draft';
+import { pieceAmountsOf } from './piece-amounts';
 import { useCreateOrder } from './use-create-order';
 import { ManualTotalSheet } from './ManualTotalSheet';
 import { useManualTotal, type ManualTotalFacts } from './use-manual-total';
@@ -150,7 +156,10 @@ import {
 // Treffer des Servers statt der Kategorien, je Treffer die Größen aus der geladenen Karte; nach dem
 // Aufnehmen aus den Treffern steht der Fokus wieder im Feld mit markiertem Begriff. Eine Position antippen
 // öffnet das Positionsblatt (Extras der Größe, Notiz); beim Schließen werden gleiche Positionen
-// zusammengefasst, der Fokus geht zurück auf die Position. Kein Inhalt, auch kein Suchbegriff, geht in
+// zusammengefasst, der Fokus geht zurück auf die Position. Außerhalb der Öffnungszeit steht bei den
+// Hinweisen der Seite, wann wieder geöffnet wird (Uhrzeit des Servers, Zeitzone des Restaurants), und
+// „Bestellung anlegen“ ist mit Grund gesperrt (ADR 0040, Nachtrag 2026-11-03); auf dem leeren Zettel ist
+// das noch nicht bekannt, weil keine Vorschau hinausgeht. Kein Inhalt, auch kein Suchbegriff, geht in
 // Adresse, Konsole oder Browser-Speicher (Regel 8).
 
 const ORDER_TYPES: readonly OrderType[] = ['delivery', 'pickup', 'takeaway'];
@@ -528,7 +537,6 @@ function hitStateText(menu: MenuState): string {
   return 'Karte nicht geladen';
 }
 
-const NOTE_LIMIT_TEXT = `Notiz: höchstens ${MAX_POSITION_NOTE_LENGTH} Zeichen erreicht.`;
 const SHEET_LOST_TEXT = 'Die Position steht nicht mehr auf dem Zettel.';
 const SHEET_WITHOUT_MENU_TEXT = 'Extras und Notiz erst, wenn die Karte geladen ist.';
 
@@ -725,6 +733,7 @@ export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderP
       <DraftPage
         key={props.draft.id}
         {...props}
+        now={now}
         menu={menu}
         places={places}
         previewMemo={previewMemo}
@@ -734,6 +743,7 @@ export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderP
 }
 
 interface DraftPageProps extends Omit<NewOrderPageProps, 'headingRef' | 'now'> {
+  readonly now: () => number;
   readonly menu: {
     readonly state: MenuState;
     // Lädt die Karte gerade still neu (nach der Rückkehr): dann kein „Karte wird geladen“.
@@ -771,8 +781,11 @@ export interface NewOrderPageProps {
   readonly searchDelayMs?: number;
   // Suchfeld für die Hülle: nach „+ Neue Bestellung“ setzt sie den Fokus hinein.
   readonly searchFieldRef?: RefObject<HTMLInputElement | null>;
-  // Uhr für das Alter gemerkter Vorschauen (Millisekunden); hereingereicht, damit Tests sie stellen.
+  // Uhr für das Alter gemerkter Vorschauen und den Tag der Öffnung (Millisekunden); hereingereicht, damit
+  // Tests sie stellen.
   readonly now?: () => number;
+  // Zeitzone des Restaurants, für die Uhrzeit der Öffnung.
+  readonly timezone: string;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
   // Verbindungszustand der App; ohne Angabe online.
   readonly connection?: ConnectionStatus;
@@ -799,6 +812,8 @@ function DraftPage({
   menu,
   places,
   previewMemo,
+  now,
+  timezone,
   connection = 'online',
   openDuringOutage = false,
 }: DraftPageProps) {
@@ -826,6 +841,33 @@ function DraftPage({
     },
     offline,
   );
+  // Geschlossen laut Server. Nachgeführt während des Zeichnens (abgeleiteter Zustand), wie die Ansagen unten.
+  const [opening, setOpening] = useState(() => nextOpeningKnown(null, preview.state));
+  const nextOpening = nextOpeningKnown(opening, preview.state);
+  if (nextOpening !== opening) setOpening(nextOpening);
+  const closedReason =
+    nextOpening === null ? null : closedBlockText(nextOpening.reopensAt, timezone, now());
+  // Wechsel nach geschlossen: einmal mit der Uhrzeit ansagen, gleich bei welcher Bestellart. Was beim
+  // Einhängen schon galt, ist bekannt. Die Rückkehr sagen die Summe bzw. der Satz zur Lieferung an.
+  const [closedSaid, setClosedSaid] = useState(nextOpening !== null);
+  if (closedSaid !== (nextOpening !== null) && connection !== 'checking') {
+    setClosedSaid(nextOpening !== null);
+    if (closedReason !== null) {
+      setSaid((last) => ({ text: closedReason, key: (last?.key ?? 0) + 1 }));
+    }
+  }
+  // Solange geschlossen ist, fragt die Seite wieder: zur genannten Öffnung, sonst gilt der stehende
+  // Zettel erst, wenn jemand ihn ändert. Der Knopf bliebe gesperrt, obwohl längst geöffnet ist.
+  const { retry: retryPreview } = preview;
+  const closedAnswer =
+    preview.state.kind === 'ready' && !preview.state.preview.quote.open
+      ? preview.state.preview.quote
+      : null;
+  useEffect(() => {
+    if (closedAnswer === null) return;
+    const timer = setTimeout(retryPreview, recheckDelayMs(closedAnswer.reopens_at, now()));
+    return () => clearTimeout(timer);
+  }, [closedAnswer, retryPreview, now]);
   // Angelegt, während diese Eingabe zu sehen war (oder über „… öffnen“ hierher): dann bekommt die
   // Bestätigung den Fokus. Beim bloßen Umschalten auf eine angelegte Eingabe bleibt er am Umschalter.
   const [createdHere] = useState(draft.submission.kind !== 'created');
@@ -865,7 +907,7 @@ function DraftPage({
   const [sheet, setSheet] = useState<
     | CreateSheet
     | 'discard'
-    | { readonly line: string }
+    | { readonly pieces: PieceGroup }
     | { readonly total: ManualTotalFacts }
     | null
   >(null);
@@ -987,7 +1029,7 @@ function DraftPage({
   // Zeichnens: ändert er sich, während die Seite eingehängt ist, wird er einmal angesagt. Beim
   // Einhängen gilt der aktuelle Satz als gesagt; ist noch keine Antwort da, wird die erste zur
   // selben Fassung still übernommen. Ohne Lieferung (und nach einer Ortswahl) ist er vergessen.
-  const statusForgotten = draft.orderType !== 'delivery';
+  const statusForgotten = draft.orderType !== 'delivery' || nextOpening !== null;
   const statusText = statusForgotten ? null : deliveryStatusText(preview.state);
   const [statusSaid, setStatusSaid] = useState<StatusSaid>(() => ({
     text: statusText,
@@ -1398,18 +1440,28 @@ function DraftPage({
       say(SHEET_WITHOUT_MENU_TEXT);
       return;
     }
-    setSheet({ line: lineId });
+    const opening = openPieces(draft, lineId);
+    if (!opening.ok) {
+      say(LIMIT_TEXT[opening.reason]);
+      return;
+    }
+    // Ein Hinweis von vorher am Zettel steht sonst auch im Blatt, als gehörte er zu den Stücken.
+    setNotice(null);
+    setSheet({ pieces: opening.group });
   };
 
-  const sheetLineId =
-    typeof sheet === 'object' && sheet !== null && 'line' in sheet ? sheet.line : null;
-  const sheetLine =
-    sheetLineId === null ? undefined : draft.lines.find((line) => line.lineId === sheetLineId);
+  const sheetGroup =
+    typeof sheet === 'object' && sheet !== null && 'pieces' in sheet ? sheet.pieces : null;
+  // Das gezeigte Stück: das gewählte, bei „Alle“ das erste.
+  const sheetLine = sheetGroup === null ? undefined : shownPieceOf(sheetGroup);
   const sheetEntry = sheetLine === undefined ? undefined : entries.get(sheetLine.variantId);
   // Position weg oder Karte neu geladen ohne sie: das Blatt schließt (abgeleiteter Zustand); danach Fokus
   // auf den Zettel und eine Ansage.
   const [sheetLost, setSheetLost] = useState(0);
-  if (sheetLineId !== null && sheetEntry === undefined) {
+  if (
+    sheetGroup !== null &&
+    (sheetEntry === undefined || !draft.lines.some((line) => line.itemId === sheetGroup.itemId))
+  ) {
     setSheet(null);
     setSheetLost((count) => count + 1);
     say(SHEET_LOST_TEXT);
@@ -1418,70 +1470,21 @@ function DraftPage({
     if (sheetLost > 0) ticketHeadingRef.current?.focus();
   }, [sheetLost]);
 
-  // Schließen: gleiche Positionen zusammenfassen, Fokus auf die (verbliebene) Position.
-  const closeLine = () => {
-    setSheet(null);
-    if (sheetLineId === null) return;
-    const merged = mergeTwins(draft, sheetLineId);
-    let target = sheetLineId;
-    if (merged !== draft && onDraftChange(draft, merged)) {
-      // Die einzige geänderte Zeile ist die, die beide Mengen trägt.
-      const kept = merged.lines.find((line) => !draft.lines.includes(line));
-      if (kept !== undefined) target = kept.lineId;
-    }
-    pendingFocusRef.current = { edit: target };
-  };
-
-  const removeSheetLine = () => {
-    if (sheetLineId === null) return;
-    const index = draft.lines.findIndex((line) => line.lineId === sheetLineId);
-    const label = labelOf(index);
-    if (apply(removeLine(draft, sheetLineId)) === null) return;
-    setSheet(null);
-    say(`${label} entfernt`);
-    pendingFocusRef.current = 'ticket';
-  };
-
-  // Bei einem Artikel „momentan aus“ bleibt die Größe; der Server lehnte ihn in jeder ab.
-  const changeSheetVariant = (
-    variantId: string,
-    pricedOptionIds: readonly string[],
-    sentence: string,
-  ): boolean => {
-    if (sheetLineId === null || sheetEntry === undefined) return false;
-    if (!sheetEntry.item.available) {
-      say(unavailableHint(sheetEntry.item));
-      return false;
-    }
-    if (apply(changeVariant(draft, sheetLineId, variantId, pricedOptionIds)) === null) return false;
-    say(sentence);
-    return true;
-  };
-
-  // `rest`: ist danach nichts mehr wählbar, sagt die Ansage es gleich mit.
-  const addSheetOption = (option: OrderingMenuOption, rest: string | null) => {
-    if (sheetLineId === null || sheetEntry === undefined) return;
-    const order = sheetEntry.item.options.map((candidate) => candidate.id);
-    if (apply(addOption(draft, sheetLineId, option.id, order)) !== null) {
-      say(rest === null ? `${option.name} dazu` : `${option.name} dazu. ${rest}`);
-    }
-  };
-
-  const removeSheetOption = (optionId: string, name: string) => {
-    if (sheetLineId === null) return;
-    if (apply(removeOption(draft, sheetLineId, optionId)) !== null) {
-      say(`${name} entfernt`);
-    }
-  };
-
-  // Die Grenze der Notiz einmal ansagen, wenn sie erreicht wird.
-  const changeSheetNote = (note: string) => {
-    if (sheetLineId === null || sheetLine === undefined) return;
-    if (apply(setLineNote(draft, sheetLineId, note)) === null) return;
-    if (note.length === MAX_POSITION_NOTE_LENGTH && sheetLine.note.length < note.length) {
-      say(NOTE_LIMIT_TEXT);
-    }
-  };
+  const positionSheet = usePositionSheet({
+    draft,
+    group: sheetGroup,
+    item: sheetEntry?.item,
+    onDraftChange,
+    onGroupChange: (next) => setSheet({ pieces: next }),
+    onClosed: (focus) => {
+      setSheet(null);
+      pendingFocusRef.current = focus;
+    },
+    say,
+    setNotice,
+    limitText: (reason) => LIMIT_TEXT[reason],
+    labelOf,
+  });
 
   const sheetTotal =
     typeof sheet === 'object' && sheet !== null && 'total' in sheet ? sheet.total : null;
@@ -1517,8 +1520,8 @@ function DraftPage({
   // vor dem Anlegen legt nie an (ADR 0043), die vor dem Verwerfen verwirft nie. Der Fokus geht wie bei
   // Escape bzw. „Weiter aufnehmen“: ins erste fehlende Feld, sonst auf den Knopf, der das Blatt öffnete.
   const closeSheetByBack = () => {
-    if (sheetLineId !== null) {
-      closeLine();
+    if (sheetGroup !== null) {
+      positionSheet.onDone();
       return;
     }
     if (sheetTotal !== null) {
@@ -1610,13 +1613,15 @@ function DraftPage({
       ? blockOf(connectionReason)
       : draft.lines.length === 0
         ? blockOf(NO_ITEMS_TEXT)
-        : addressMissing.length > 0
-          ? blockOf(addressMissingText(addressMissing))
-          : unavailableLine !== null
-            ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
-            : preview.state.kind === 'ready'
-              ? deliveryBlockOf(preview.state.preview)
-              : null;
+        : closedReason !== null
+          ? blockOf(closedReason)
+          : addressMissing.length > 0
+            ? blockOf(addressMissingText(addressMissing))
+            : unavailableLine !== null
+              ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
+              : preview.state.kind === 'ready'
+                ? deliveryBlockOf(preview.state.preview)
+                : null;
   const blockReason = block?.shown ?? null;
   // Unter dem Mindestbestellwert, laut Vorschau oder letzter sicherer Ablehnung: Anlegen nur als
   // Ausnahme. Der Hinweis am Knopf nennt den Mindestwert nur aus der Vorschau.
@@ -1688,7 +1693,8 @@ function DraftPage({
   const placeChanged = () => {
     setStatusSaid(NOTHING_SAID_STATUS);
     setSaid(null);
-    placeCheckRef.current = draft.lines.length > 0;
+    // Ist geschlossen, prüft der Server kein Liefergebiet.
+    placeCheckRef.current = draft.lines.length > 0 && nextOpening === null;
   };
 
   const choosePlace = (place: DeliveryPlace | null) => {
@@ -1797,7 +1803,8 @@ function DraftPage({
     if (block !== null) {
       say(block.said);
       const firstMissing = addressMissing[0];
-      if (draft.lines.length === 0) return;
+      // Ist geschlossen, hilft kein Feld und keine Position: Es gibt nichts, wohin der Fokus führen könnte.
+      if (draft.lines.length === 0 || closedReason !== null) return;
       if (firstMissing !== undefined) {
         setAddressTried(true);
         pendingFocusRef.current = { address: firstMissing };
@@ -2041,8 +2048,17 @@ function DraftPage({
   );
 
   const pageNotes =
-    !offline && outageText === null ? null : (
+    !offline && outageText === null && nextOpening === null ? null : (
       <div className="notes" inert={sheetOpen}>
+        {nextOpening === null ? null : (
+          <div className="note note--error">
+            <ClockIcon />
+            <div>
+              <b>{CLOSED_TITLE}</b>
+              <span>{closedDetailText(nextOpening.reopensAt, timezone, now())}</span>
+            </div>
+          </div>
+        )}
         {offline ? (
           <div className="note note--error">
             <OfflineIcon />
@@ -2207,6 +2223,7 @@ function DraftPage({
                           onRetryPlaces={retryPlaces}
                           onMoreItems={moreItems}
                           offline={offline}
+                          closed={nextOpening !== null}
                         />
                       ),
                     }
@@ -2240,7 +2257,7 @@ function DraftPage({
           phone={narrow ? null : phoneField}
           onEditLine={locked ? undefined : openLine}
           editHint={step === 'items'}
-          minimumNamedBeside={step === 'customer'}
+          reasonNamedBeside={step === 'customer'}
           manualTotal={{
             onEdit: manualTotal.facts === null ? undefined : manualTotal.open,
             setWithoutSum: manualTotal.setWithoutSum,
@@ -2274,22 +2291,27 @@ function DraftPage({
             dismissCreateSheet(sheet);
           }}
         />
-      ) : sheetLine !== undefined && sheetEntry !== undefined ? (
+      ) : sheetGroup !== null && sheetLine !== undefined && sheetEntry !== undefined ? (
         <PositionSheet
-          // Je Position ein eigenes Blatt: die Berührung des Tipp-Schutzes gilt nicht für die nächste.
-          key={sheetLine.lineId}
+          // Je Gericht ein Blatt: Beim Stückwechsel bleibt es eingehängt, Fokus und Tipp-Schutz bleiben. Die
+          // Berührung gilt nicht für das nächste Gericht, dazwischen ist das Blatt zu.
+          key={sheetGroup.itemId}
           item={sheetEntry.item}
           variant={sheetEntry.variant}
           categoryName={menuItems.get(sheetEntry.item.id)?.categoryName ?? ''}
+          group={sheetGroup}
           line={sheetLine}
           preview={preview.state}
-          serverLine={serverLines?.[draft.lines.indexOf(sheetLine)]}
-          onChangeVariant={changeSheetVariant}
-          onAddOption={addSheetOption}
-          onRemoveOption={removeSheetOption}
-          onNoteChange={changeSheetNote}
-          onDone={closeLine}
-          onRemove={removeSheetLine}
+          amounts={pieceAmountsOf(
+            draft,
+            sheetGroup,
+            serverLines,
+            preview.state.kind === 'ready' && preview.state.preview.quote.goods.ok
+              ? preview.state.preview.quote.goods.item_totals
+              : [],
+          )}
+          notice={notice}
+          {...positionSheet}
         />
       ) : sheetTotal !== null ? (
         <ManualTotalSheet

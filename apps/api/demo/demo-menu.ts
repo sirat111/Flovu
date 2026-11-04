@@ -4,6 +4,7 @@ import {
   seedMenu,
   seedOption,
   seedOptionVariantPrice,
+  seedAlwaysOpen,
   seedTenant,
   seedVariant,
 } from '@fluvo/db/testing';
@@ -27,6 +28,7 @@ interface DemoMenu {
 
 async function seedDemoMenu(migrator: Migrator, name: string): Promise<DemoMenu> {
   const tenant = await seedTenant(migrator, { name });
+  await seedAlwaysOpen(migrator, tenant.id);
   const t = tenant.id;
   const menuId = await seedMenu(migrator, t);
   const pizza = await seedCategory(migrator, t, menuId, { name: 'Pizza (erfunden)' });

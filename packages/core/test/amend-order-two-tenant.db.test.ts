@@ -13,6 +13,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // FA-11-T21 (Mandantentrennung): Tenant B darf eine Bestellung von A NICHT aendern.
@@ -34,7 +35,9 @@ describe('amendOrder honours tenant isolation (B cannot amend A)', () => {
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantA.id);
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantB.id);
     const tree = await seedMenuTree(migrator, tenantA.id);
     ({ itemId: itemA, variantId: variantA } = await seedOrderableItem(
       migrator,

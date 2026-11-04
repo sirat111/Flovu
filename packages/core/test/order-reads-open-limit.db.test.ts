@@ -12,6 +12,7 @@ import {
   seedMenuTree,
   seedTenant,
   seedVariant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Obergrenze der offenen Liste: die Ausgabe ist „aeltester Geschaeftstag zuerst, innerhalb des Tages
@@ -52,6 +53,7 @@ describe('readTodayOrders open view — limit keeps the newest orders', () => {
 
   async function seedOrderableTenant(label: string): Promise<OrderableTenant> {
     const tenant = await seedTenant(migrator, { name: `Test-Pizzeria ${label} (erfunden)` });
+    await seedAlwaysOpen(migrator, tenant.id);
     const { categoryId } = await seedMenuTree(migrator, tenant.id);
     const itemId = await seedItem(migrator, tenant.id, categoryId, {
       name: 'Pizza Margherita (erfunden)',

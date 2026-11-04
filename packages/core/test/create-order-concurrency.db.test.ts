@@ -17,6 +17,7 @@ import {
   seedTenant,
   type SeededTenant,
   countOrders,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Nebenlaeufigkeit (Risiken „doppelte Bestellung" / „Bestellnummer-Wettlauf"):
@@ -76,6 +77,7 @@ describe('createOrder — concurrency (idempotency and order-number race)', () =
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });

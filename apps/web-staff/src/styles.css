@@ -325,6 +325,12 @@
     width: 100%;
     padding: var(--space-4) var(--space-3);
   }
+  /* Der feste Bereich des Positionsblatts reicht bis zum Rand des schmalen Blatts, nicht darüber hinaus. */
+  .sheet--line .sheet__actions {
+    bottom: calc(-1 * var(--space-4));
+    margin: 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-3) var(--space-4);
+  }
   .overview__reload {
     margin-left: 0;
     width: 100%;
@@ -796,8 +802,8 @@ html {
   }
 }
 
-/* Hinweise über der Eingabe (keine Verbindung, nach einer Störung) bündig mit der Eingabe: seitliche
-   Ränder wie .new-order .order je Breite (unten). */
+/* Hinweise über der Eingabe (keine Verbindung, nach einer Störung, geschlossen) bündig mit der Eingabe:
+   seitliche Ränder wie .new-order .order je Breite (unten). */
 .new-order .notes {
   padding: 0 var(--space-6) var(--space-4);
 }
@@ -997,13 +1003,19 @@ html {
   box-shadow: inset 0 0 0 2px var(--color-ink);
 }
 .new-order .menu__chips .btn[aria-pressed='true'],
-.sheet--line .chips .btn[aria-pressed='true'] {
+.sheet--line .chips .btn[aria-pressed='true'],
+.sheet--line .piece[aria-pressed='true'] {
   font-weight: var(--weight-bold);
 }
 .new-order .menu__chips .btn[aria-pressed='true']:not(:focus-visible),
-.sheet--line .chips .btn[aria-pressed='true']:not(:focus-visible) {
+.sheet--line .chips .btn[aria-pressed='true']:not(:focus-visible),
+.sheet--line .piece[aria-pressed='true']:not(:focus-visible) {
   outline: 3px solid var(--color-ink);
   outline-offset: -3px;
+}
+/* Das Häkchen des gewählten Stücks steht vor der Nummer und drückt die Zeile nicht zusammen. */
+.sheet--line .piece svg {
+  flex: none;
 }
 /* Neben dem langen Stand ohne Verbindung bricht sonst „1 Stück“ um. */
 .pos__price > span:first-child {
@@ -1088,9 +1100,14 @@ html {
    ohne Tastatur-Fokus, sonst ersetzte er den Fokus-Ring. */
 @media (forced-colors: active) {
   .new-order .seg--type .btn[aria-pressed='true']:not(:focus-visible),
-  .new-order .seg--steps .btn[aria-selected='true']:not(:focus-visible) {
+  .new-order .seg--steps .btn[aria-selected='true']:not(:focus-visible),
+  .sheet--line .piece[aria-pressed='true']:not(:focus-visible) {
     outline: 2px solid currentcolor;
     outline-offset: -2px;
+  }
+  /* Wie `.btn`: Flächen verschwinden, der Rand hält das Stück als Knopf erkennbar. */
+  .sheet--line .piece {
+    border: 1px solid ButtonText;
   }
 }
 
@@ -1402,10 +1419,10 @@ html {
   }
 
   /* Eingabe und Zettel als Raster der Seite (`.order` selbst ohne Kasten): so stehen Hinweise der Seite
-     (keine Verbindung, nach einer Störung) unter der Eingabespalte statt über beiden Spalten. Sie
-     bleiben dauerhaft sichtbar (ADR 0013: auf Papier aufnehmen) und nehmen ihren Platz unten von der
+     (keine Verbindung, nach einer Störung, geschlossen) unter der Eingabespalte statt über beiden Spalten.
+     Sie bleiben dauerhaft sichtbar (ADR 0013: auf Papier aufnehmen) und nehmen ihren Platz unten von der
      Artikelliste bzw. dem Kunden-Schritt: die erste Artikelzeile, der Zettel und „Weiter“ bleiben
-     stehen, wenn die Verbindung abreißt. Abweichung vom Prototyp: dort stehen sie über der Eingabe.
+     stehen, wenn die Verbindung abreißt oder die erste Antwort „geschlossen“ kurz nach dem Tipp eintrifft. Abweichung vom Prototyp: dort stehen sie über der Eingabe.
      Unten nur --space-4 Rand wie im Prototyp, wenn unter der Eingabe noch eine Leiste steht
      (`.has-ki .order`): hier ist das die Leiste „Ansichten“ der Hülle. */
   .app-shell--fixed-height .new-order__page:has(> .order) {

@@ -13,14 +13,14 @@ import type { ConnectionStatus } from '../connectivity/connectivity';
 import { NewOrderPage, type NewOrderPageProps } from './NewOrderPage';
 import {
   addItem,
-  addOption,
   applySendOutcome,
   createDraft,
-  setLineNote,
   submitDraft,
   type DraftEdit,
   type OrderDraft,
 } from './order-draft';
+import { itemTotalsFor } from './preview-fixtures.test-support';
+import { withExtra, withNote } from './draft-lines.test-support';
 
 // Positionsblatt der Seite „Neue Bestellung“ (Prototyp annahme-bestellung, `lineSheet`): eine Position
 // im Zettel antippen („Position antippen für Extras und Notiz.“) öffnet ein modales Blatt mit dem
@@ -28,11 +28,12 @@ import {
 // nur zur Anzeige — und der Positionsnotiz. Grenzen aus dem Schema: höchstens 10 Extras, Notiz höchstens
 // 140 Zeichen. Gewählte Extras stehen darunter mit Aufpreis und „… entfernen“. Die Summe bleibt Sache des
 // Servers: nach einem Extra oder einer anderen Größe fragt die Seite die Vorschau neu und zeigt nur deren
-// Zahlen; das Blatt rechnet keinen Positionspreis, es nennt nur die passende Zeile des Servers. „Fertig“
-// und Escape schließen; ist die Position danach einer anderen gleich (gleiche Größe, gleiche Extras,
-// gleiche Notiz), werden beide zusammengefasst. Der Fokus geht beim Öffnen auf die Überschrift des Blatts,
-// beim Schließen auf die Position. Eine gesperrte Eingabe hat kein Blatt. Die Uhr ist gefälscht
-// (Fake-Timer), die Tipp-Pause hereingereicht. Erfundene Testdaten.
+// Zahlen; das Blatt rechnet keinen Positionspreis, es nennt nur Beträge aus den Zeilen des Servers. „Fertig“
+// und Escape schließen; gleiche Stücke (gleiche Größe, gleiche Extras, gleiche Notiz) sind eine Position, das
+// steht hinter dem Blatt schon so da. Der Fokus geht beim Öffnen auf das gewählte Stück, beim Schließen auf
+// die Position. Eine gesperrte Eingabe hat kein Blatt. Die Stücke selbst prüft
+// `NewOrderPage.pieces.test.tsx`. Die Uhr ist gefälscht (Fake-Timer), die Tipp-Pause hereingereicht. Erfundene
+// Testdaten.
 
 const DELAY_MS = 400;
 const DRAFT_ID = '0e5e0e5e-0e5e-4e5e-8e5e-0000000000c3';
@@ -144,6 +145,7 @@ const TOTAL_WITH_CHEESE = 1777;
 function collect(draft: OrderQuoteDraft, totalCents: number): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'pickup',
       goods: {
         ok: true,
@@ -154,10 +156,12 @@ function collect(draft: OrderQuoteDraft, totalCents: number): PreviewOrderResult
           quantity: item.quantity,
           unit_price_cents: totalCents,
           tax_rate: 'reduced',
+          piece_total_cents: totalCents,
           line_total_cents: totalCents,
           tax_cents: 0,
           options_snapshot: [],
         })),
+        item_totals: itemTotalsFor(draft.items, () => totalCents),
         subtotal_cents: totalCents,
         tax_cents: 0,
       },
@@ -230,6 +234,7 @@ function DraftHolder({
   const draftRef = useRef(initialDraft);
   return (
     <NewOrderPage
+      timezone="Europe/Berlin"
       api={api}
       draft={draft}
       onDraftChange={(expected, next) => {
@@ -355,7 +360,7 @@ describe('NewOrderPage: Position antippen', () => {
     expect(positionButton(FUNGHI_LARGE_LABEL)).toBeDefined();
   });
 
-  it('öffnet ein modales Blatt mit dem Artikel als Überschrift und dem Fokus darauf', async () => {
+  it('öffnet ein modales Blatt mit dem Artikel als Überschrift und dem Fokus auf dem Stück', async () => {
     renderView(fakeApi(), draftWith(FUNGHI_ID, FUNGHI_LARGE));
     await advance();
 
@@ -363,9 +368,8 @@ describe('NewOrderPage: Position antippen', () => {
 
     const dialog = screen.getByRole('dialog', { name: `23 ${FUNGHI}` });
     expect(dialog.getAttribute('aria-modal')).toBe('true');
-    expect(document.activeElement).toBe(
-      within(dialog).getByRole('heading', { name: `23 ${FUNGHI}` }),
-    );
+    expect(within(dialog).getByRole('heading', { name: `23 ${FUNGHI}` })).toBeDefined();
+    expect(document.activeElement).toBe(dialog.querySelector('.piece-row .piece'));
   });
 
   it('macht hinter dem Blatt die Seite inert', async () => {
@@ -459,7 +463,7 @@ describe('NewOrderPage: Extras der gewählten Größe', () => {
 
   it('nennt die Grenze von 10 Extras und bietet danach keins mehr an', async () => {
     let draft = draftWith(MIXED_ID, MIXED_ONLY);
-    for (let n = 0; n < 10; n += 1) draft = ok(addOption(draft, 'p1', mixedOptionId(n), []));
+    for (let n = 0; n < 10; n += 1) draft = withExtra(draft, 'p1', mixedOptionId(n));
     renderView(fakeApi(), draft);
     await advance();
 
@@ -470,13 +474,10 @@ describe('NewOrderPage: Extras der gewählten Größe', () => {
   });
 
   it('sagt „Alle Extras gewählt.“, wenn nichts mehr übrig ist', async () => {
-    const draft = ok(
-      addOption(
-        ok(addOption(draftWith(FUNGHI_ID, FUNGHI_SMALL), 'p1', CHEESE, [])),
-        'p1',
-        ONION,
-        [],
-      ),
+    const draft = withExtra(
+      withExtra(draftWith(FUNGHI_ID, FUNGHI_SMALL), 'p1', CHEESE),
+      'p1',
+      ONION,
     );
     renderView(fakeApi(), draft);
     await advance();
@@ -597,7 +598,7 @@ describe('NewOrderPage: Positionsnotiz', () => {
   });
 
   it('zeigt eine gemerkte Notiz beim erneuten Öffnen wieder an', async () => {
-    renderView(fakeApi(), ok(setLineNote(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', NOTE)));
+    renderView(fakeApi(), withNote(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', NOTE));
     await advance();
 
     await openSheet(FUNGHI_LARGE_LABEL);
@@ -679,7 +680,7 @@ describe('NewOrderPage: Reihenfolge der Extras', () => {
 describe('NewOrderPage: gleiche Positionen zusammenfassen', () => {
   // „23 groß“ mit extra Käse und darunter „23 groß“ ohne Extras.
   function twoLines(): OrderDraft {
-    const first = ok(addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE, []));
+    const first = withExtra(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE);
     return ok(addItem(first, FUNGHI_ID, FUNGHI_LARGE));
   }
 
@@ -724,7 +725,7 @@ describe('NewOrderPage: gleiche Positionen zusammenfassen', () => {
     expect(positionButtons()).toHaveLength(2);
   });
 
-  it('fasst nicht schon beim Tippen zusammen: die Position bleibt, solange das Blatt offen ist', async () => {
+  it('der Zettel steht hinter dem Blatt schon gebündelt, die Stücke behalten im Blatt Nummer und Platz', async () => {
     renderView(fakeApi(), twoLines());
     await advance(DELAY_MS);
     const plain = positionButtons()[1];
@@ -738,7 +739,9 @@ describe('NewOrderPage: gleiche Positionen zusammenfassen', () => {
     expect(screen.getByRole('dialog')).toBeDefined();
     expect(
       within(ticket()).queryAllByRole('button', { name: /: Extras und Notiz$/, hidden: true }),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
+    expect(sheet().querySelectorAll('.piece-row')).toHaveLength(2);
+    expect(within(sheet()).getByText('Änderungen gelten für Stück 2.')).toBeDefined();
   });
 });
 
@@ -759,7 +762,7 @@ const FUNGHI_ORDER: readonly string[] = [CHEESE, ONION, TRUFFLE];
 
 describe('NewOrderPage: Fokus nach der Wahl eines Extras', () => {
   it('setzt nach dem letzten wählbaren Extra den Fokus auf dessen Entfernen-Knopf und sagt „Alle Extras gewählt.“', async () => {
-    const draft = ok(addOption(draftWith(FUNGHI_ID, FUNGHI_SMALL), 'p1', CHEESE, FUNGHI_ORDER));
+    const draft = withExtra(draftWith(FUNGHI_ID, FUNGHI_SMALL), 'p1', CHEESE);
     renderView(fakeApi(), draft);
     await advance();
     await openSheet(`23 ${FUNGHI}, klein`);
@@ -774,7 +777,7 @@ describe('NewOrderPage: Fokus nach der Wahl eines Extras', () => {
 
   it('setzt an der Grenze von 10 den Fokus auf das eben gewählte Extra und sagt die Grenze an', async () => {
     let draft = draftWith(MIXED_ID, MIXED_ONLY);
-    for (let n = 0; n < 9; n += 1) draft = ok(addOption(draft, 'p1', mixedOptionId(n), []));
+    for (let n = 0; n < 9; n += 1) draft = withExtra(draft, 'p1', mixedOptionId(n));
     renderView(fakeApi(), draft);
     await advance();
     await openSheet(`30 ${MIXED}, normal`);
@@ -790,7 +793,7 @@ describe('NewOrderPage: Fokus nach der Wahl eines Extras', () => {
 describe('NewOrderPage: Fokus nach dem Entfernen eines Extras', () => {
   it('geht auf den nächsten Entfernen-Knopf, sonst den vorigen, sonst die Auswahl', async () => {
     let draft = draftWith(FUNGHI_ID, FUNGHI_LARGE);
-    for (const id of FUNGHI_ORDER) draft = ok(addOption(draft, 'p1', id, FUNGHI_ORDER));
+    for (const id of FUNGHI_ORDER) draft = withExtra(draft, 'p1', id);
     renderView(fakeApi(), draft);
     await advance();
     await openSheet(FUNGHI_LARGE_LABEL);
@@ -897,7 +900,7 @@ const GHOST = '0b8b0b8b-0b8b-4b8b-8b8b-0000000000ff';
 
 describe('NewOrderPage: Extras ohne geladene Karte', () => {
   it('nimmt die Extras aus der Rechnung des Servers, wenn die Karte fehlt', async () => {
-    const draft = ok(addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE, FUNGHI_ORDER));
+    const draft = withExtra(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE);
     const preview = (quote: OrderQuoteDraft): PreviewOrderResult => {
       const answer = collect(quote, TOTAL_WITH_CHEESE);
       if (answer.status !== 'ok' || !answer.preview.quote.goods.ok) return answer;
@@ -923,7 +926,7 @@ describe('NewOrderPage: Extras ohne geladene Karte', () => {
   });
 
   it('sagt „Extras gewählt, Karte nicht geladen“, solange auch die Rechnung fehlt', async () => {
-    const draft = ok(addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE, FUNGHI_ORDER));
+    const draft = withExtra(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE);
     renderView(
       fakeApi({
         menu: () => ({ status: 'network' }),
@@ -939,7 +942,7 @@ describe('NewOrderPage: Extras ohne geladene Karte', () => {
 
 describe('NewOrderPage: gewähltes Extra nicht mehr auf der Karte', () => {
   it('nennt es im Zettel und bietet es im Blatt zum Entfernen an', async () => {
-    const draft = ok(addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', GHOST, FUNGHI_ORDER));
+    const draft = withExtra(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', GHOST);
     renderView(fakeApi(), draft);
     await advance();
 
@@ -959,7 +962,7 @@ describe('NewOrderPage: gewähltes Extra nicht mehr auf der Karte', () => {
 
 describe('NewOrderPage: Extra ohne Aufpreis für die Größe', () => {
   it('markiert ein gewähltes Extra ohne Preis für diese Größe zum Abwählen', async () => {
-    const draft = ok(addOption(draftWith(FUNGHI_ID, FUNGHI_SMALL), 'p1', TRUFFLE, FUNGHI_ORDER));
+    const draft = withExtra(draftWith(FUNGHI_ID, FUNGHI_SMALL), 'p1', TRUFFLE);
     renderView(fakeApi(), draft);
     await advance();
 
@@ -974,6 +977,7 @@ describe('NewOrderPage: Extra ohne Aufpreis für die Größe', () => {
       status: 'ok',
       preview: OrderPreviewResponseSchema.parse({
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'price_missing', item_index: 0 },
           charge: null,
@@ -983,7 +987,7 @@ describe('NewOrderPage: Extra ohne Aufpreis für die Größe', () => {
         manual_total: null,
       }),
     });
-    const draft = ok(addOption(draftWith(FUNGHI_ID, FUNGHI_SMALL), 'p1', TRUFFLE, FUNGHI_ORDER));
+    const draft = withExtra(draftWith(FUNGHI_ID, FUNGHI_SMALL), 'p1', TRUFFLE);
     renderView(fakeApi({ preview: rejected }), draft);
     await advance(DELAY_MS);
 
@@ -996,6 +1000,7 @@ describe('NewOrderPage: Blatt einer verschwundenen Position', () => {
   function pageProps(api: NewOrderApi, draft: OrderDraft): NewOrderPageProps {
     return {
       api,
+      timezone: 'Europe/Berlin',
       draft,
       onDraftChange: () => true,
       onBeginSend: () => false,
@@ -1168,6 +1173,7 @@ function linesByVariant(quote: OrderQuoteDraft): PreviewOrderResult {
     status: 'ok',
     preview: OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: 'pickup',
         goods: {
           ok: true,
@@ -1178,10 +1184,12 @@ function linesByVariant(quote: OrderQuoteDraft): PreviewOrderResult {
             quantity: item.quantity,
             unit_price_cents: totals[index],
             tax_rate: 'reduced',
+            piece_total_cents: totals[index],
             line_total_cents: totals[index],
             tax_cents: 0,
             options_snapshot: [],
           })),
+          item_totals: itemTotalsFor(quote.items, (_, index) => totals[index] ?? 0),
           subtotal_cents: subtotal,
           tax_cents: 0,
         },
@@ -1238,8 +1246,18 @@ describe('NewOrderPage: Positionspreis im Blatt', () => {
     expect(priceText()).toBe('2 Stück13,21 €');
   });
 
-  it('nimmt die Zeile der geöffneten Position, nicht die erste', async () => {
+  it('nennt die Summe aller Positionen des Gerichts, nicht nur die der geöffneten', async () => {
     const draft = ok(addItem(draftWith(FUNGHI_ID, FUNGHI_LARGE), FUNGHI_ID, FUNGHI_SMALL));
+    renderView(fakeApi({ preview: linesByVariant }), draft);
+    await advance(DELAY_MS);
+
+    await openSheet(SMALL_LABEL);
+
+    expect(priceText()).toBe('2 Stück23,08 €');
+  });
+
+  it('zählt ein anderes Gericht nicht mit', async () => {
+    const draft = ok(addItem(draftWith(COLA_ID, COLA_ONLY), FUNGHI_ID, FUNGHI_SMALL));
     renderView(fakeApi({ preview: linesByVariant }), draft);
     await advance(DELAY_MS);
 
@@ -1358,6 +1376,7 @@ describe('NewOrderPage: Positionspreis im Blatt', () => {
       status: 'ok',
       preview: OrderPreviewResponseSchema.parse({
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'price_missing', item_index: 0 },
           charge: null,
@@ -1529,7 +1548,7 @@ describe('NewOrderPage: Größe im Blatt', () => {
   });
 
   it('sagt die neue Größe an und zeigt im Blatt keinen Satz, wenn kein Extra wegfällt', async () => {
-    const draft = ok(addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE, FUNGHI_ORDER));
+    const draft = withExtra(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE);
     renderView(fakeApi(), draft);
     await advance();
     await openSheet(FUNGHI_LARGE_LABEL);
@@ -1547,10 +1566,8 @@ describe('NewOrderPage: Größe im Blatt', () => {
 
   it('entfernt Extras ohne Aufpreis in der neuen Größe, sichtbar im Blatt und in der Ansage', async () => {
     const fake = fakeApi();
-    const withCheese = ok(
-      addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE, FUNGHI_ORDER),
-    );
-    renderView(fake, ok(addOption(withCheese, 'p1', TRUFFLE, FUNGHI_ORDER)));
+    const withCheese = withExtra(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE);
+    renderView(fake, withExtra(withCheese, 'p1', TRUFFLE));
     await advance();
     await openSheet(FUNGHI_LARGE_LABEL);
 
@@ -1567,10 +1584,8 @@ describe('NewOrderPage: Größe im Blatt', () => {
   });
 
   it('nennt mehrere entfernte Extras, auch eines, das nicht mehr auf der Karte steht', async () => {
-    const withTruffle = ok(
-      addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', TRUFFLE, FUNGHI_ORDER),
-    );
-    renderView(fakeApi(), ok(addOption(withTruffle, 'p1', GHOST, FUNGHI_ORDER)));
+    const withTruffle = withExtra(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', TRUFFLE);
+    renderView(fakeApi(), withExtra(withTruffle, 'p1', GHOST));
     await advance();
     await openSheet(FUNGHI_LARGE_LABEL);
 
@@ -1584,9 +1599,7 @@ describe('NewOrderPage: Größe im Blatt', () => {
   });
 
   it('nimmt den Satz über entfernte Extras beim nächsten Wechsel weg', async () => {
-    const withTruffle = ok(
-      addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', TRUFFLE, FUNGHI_ORDER),
-    );
+    const withTruffle = withExtra(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', TRUFFLE);
     renderView(fakeApi(), withTruffle);
     await advance();
     await openSheet(FUNGHI_LARGE_LABEL);
@@ -1602,9 +1615,7 @@ describe('NewOrderPage: Größe im Blatt', () => {
   });
 
   it('nimmt den Satz über entfernte Extras weg, wenn danach ein Extra dazukommt', async () => {
-    const withTruffle = ok(
-      addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', TRUFFLE, FUNGHI_ORDER),
-    );
+    const withTruffle = withExtra(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', TRUFFLE);
     renderView(fakeApi(), withTruffle);
     await advance();
     await openSheet(FUNGHI_LARGE_LABEL);
@@ -1618,10 +1629,8 @@ describe('NewOrderPage: Größe im Blatt', () => {
   });
 
   it('nimmt den Satz über entfernte Extras weg, wenn danach ein Extra entfernt wird', async () => {
-    const withCheese = ok(
-      addOption(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE, FUNGHI_ORDER),
-    );
-    renderView(fakeApi(), ok(addOption(withCheese, 'p1', TRUFFLE, FUNGHI_ORDER)));
+    const withCheese = withExtra(draftWith(FUNGHI_ID, FUNGHI_LARGE), 'p1', CHEESE);
+    renderView(fakeApi(), withExtra(withCheese, 'p1', TRUFFLE));
     await advance();
     await openSheet(FUNGHI_LARGE_LABEL);
     fireEvent.click(sizeChip('klein'));
@@ -1668,7 +1677,7 @@ describe('NewOrderPage: Größe im Blatt', () => {
     expect(within(sheet()).queryByRole('list', { name: 'Gewählte Extras' })).toBeNull();
   });
 
-  it('fasst die Position beim Schließen mit einer nun gleichen zusammen, nicht schon beim Wechsel', async () => {
+  it('bündelt die Position mit einer nun gleichen schon hinter dem Blatt; im Blatt bleibt das Stück', async () => {
     const fake = fakeApi();
     const draft = ok(addItem(draftWith(FUNGHI_ID, FUNGHI_LARGE), FUNGHI_ID, FUNGHI_SMALL));
     renderView(fake, draft);
@@ -1679,7 +1688,8 @@ describe('NewOrderPage: Größe im Blatt', () => {
     await advance();
     expect(
       within(ticket()).queryAllByRole('button', { name: /: Extras und Notiz$/, hidden: true }),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
+    expect(sheet().querySelectorAll('.piece-row')).toHaveLength(2);
 
     await closeWithDone();
     await advance(DELAY_MS);

@@ -4,15 +4,18 @@ import type {
   DeliveryCharge,
   DeliveryTerms,
   DeliveryTermsError,
+  OpeningState,
   OrderLinesError,
   OrderPreview,
   OrderQuote,
   PricedGoods,
   QuoteDelivery,
   RejectedGoods,
+  VerdictOrder,
 } from '@fluvo/core';
 import type {
   AwaitingPlace,
+  OpeningState as OpeningStateView,
   OrderPreviewResponse,
   OrderQuote as OrderQuoteView,
   PreviewIncompleteReason,
@@ -48,11 +51,26 @@ const CHECKS = {
     DeliveryCharge,
     Extract<NonNullable<OrderQuoteView['charge']>, { kind: 'delivery' }>
   >,
+  // Der Öffnungszustand des Kerns ist genau das Schema, und die Rechnung trägt dieselben Teile.
+  openingState: true satisfies Equal<OpeningState, OpeningStateView>,
+  openingInQuote: true satisfies Equal<
+    Pick<Extract<OrderQuoteView, { open: false }>, 'open' | 'reopens_at'>,
+    Extract<OpeningStateView, { open: false }>
+  >,
   // Kein Ort: Der Zustand steht im Lieferteil und im Urteil, nie als Fehlercode.
   awaitingPlace: true satisfies Equal<AwaitingPlace, Exclude<QuoteDelivery, { ok: boolean }>>,
   incomplete: true satisfies Equal<
     PreviewIncompleteReason,
     Extract<OrderPreviewResponse['verdict'], { incomplete: unknown }>['incomplete']
+  >,
+  // Stückpreis und Summe je Gericht sind nur Anzeige: Was `createOrder` schreibt, kennt sie nicht.
+  verdictLineWithoutPiece: true satisfies Equal<
+    Extract<keyof VerdictOrder['lines'][number], 'piece_total_cents'>,
+    never
+  >,
+  verdictOrderWithoutItemTotals: true satisfies Equal<
+    Extract<keyof VerdictOrder, 'item_totals'>,
+    never
   >,
   verdictIncomplete: true satisfies Equal<
     PreviewIncompleteReason,

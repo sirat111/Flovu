@@ -55,7 +55,6 @@ export type OrderQuoteDraft = z.infer<typeof OrderQuoteDraftSchema>;
 export const DeliveryTermsErrorSchema = CreateOrderErrorSchema.extract([
   'outside_delivery_area',
   'delivery_unavailable',
-  'closed',
 ]);
 export type DeliveryTermsError = z.infer<typeof DeliveryTermsErrorSchema>;
 
@@ -66,8 +65,10 @@ export const OrderLinesErrorSchema = CreateOrderErrorSchema.extract([
 ]);
 export type OrderLinesError = z.infer<typeof OrderLinesErrorSchema>;
 
-// Nur die Codes, die das Urteil ueber eine Rechnung kennt.
+// Nur die Codes, die das Urteil ueber eine Rechnung kennt. `closed` gehoert zu keinem Teil der Rechnung:
+// Die Oeffnungszeit ist unabhaengig von Bestellart und Zone.
 export const OrderPreviewErrorSchema = CreateOrderErrorSchema.extract([
+  'closed',
   ...DeliveryTermsErrorSchema.options,
   ...OrderLinesErrorSchema.options,
   'below_minimum_order',
@@ -123,6 +124,9 @@ export const QuoteLineSchema = z
     quantity: ITEM.quantity,
     unit_price_cents: ITEM.unit_price_cents,
     tax_rate: ITEM.tax_rate,
+    // Preis eines Stuecks mit Extras, ohne Menge. Nur Anzeige, nie Teil der gespeicherten Position: Der
+    // Einzelpreis oben enthaelt die Extras nicht (ADR 0040, Nachtrag 2026-11-03).
+    piece_total_cents: NonNegativeCentsSchema,
     line_total_cents: ITEM.line_total_cents,
     tax_cents: NonNegativeCentsSchema,
     options_snapshot: ITEM.options_snapshot.readonly(),
@@ -130,10 +134,18 @@ export const QuoteLineSchema = z
   .strict();
 export type QuoteLine = z.infer<typeof QuoteLineSchema>;
 
+// Summe der Zeilenbetraege eines Gerichts. Nur Anzeige (ADR 0040, Nachtrag 2026-11-03).
+export const ItemTotalSchema = z
+  .object({ item_id: z.uuid(), total_cents: NonNegativeCentsSchema })
+  .strict();
+export type ItemTotal = z.infer<typeof ItemTotalSchema>;
+
 export const PricedGoodsSchema = z
   .object({
     ok: z.literal(true),
     lines: z.array(QuoteLineSchema).readonly(),
+    // Je Gericht einmal, in der Reihenfolge des ersten Auftretens.
+    item_totals: z.array(ItemTotalSchema).readonly(),
     // Warenwert ohne Gebuehr.
     subtotal_cents: NonNegativeCentsSchema,
     tax_cents: NonNegativeCentsSchema,
@@ -183,13 +195,23 @@ const CollectTypeSchema = OrderTypeSchema.exclude(['delivery']);
 // Auch ein fertiger Wert mit Lieferteil ist keine Abholung.
 const NoDelivery = z.never().optional();
 
+const Open = { open: z.literal(true) } as const;
+// Geschlossen ist die oberste Unterscheidung (ADR 0040, Nachtrag 2026-11-03). `reopens_at`: UTC, die
+// Anzeige rechnet in die Zeitzone des Tenants um; `null`, wenn im Vorausblick keine Oeffnung liegt.
+const Closed = { open: z.literal(false), reopens_at: z.iso.datetime().nullable() } as const;
+
+export const OpeningStateSchema = z.union([z.object(Open).strict(), z.object(Closed).strict()]);
+export type OpeningState = z.infer<typeof OpeningStateSchema>;
+
 // Die flache Rechnung: Summe (`charge`) nur, wenn sie vollstaendig ist — alle Positionen bepreist und
 // bei Lieferung die Zone bekannt. `charge !== null` grenzt beim Lesen auf die vollstaendigen Zustaende
 // ein; die Union laesst andere Zustaende auch beim Erzeugen nicht zu. Ohne Ort bleibt vom Betrag nur der
-// Warenwert in `goods`; er ist keine Endsumme.
+// Warenwert in `goods`; er ist keine Endsumme. Ist geschlossen, wird die Zone nie bestimmt: Eine Lieferung
+// hat dann keinen Lieferteil und keine Summe, Abholung und Mitnehmen behalten ihre.
 export const OrderQuoteSchema = z.union([
   z
     .object({
+      ...Closed,
       order_type: CollectTypeSchema,
       goods: RejectedGoodsSchema,
       charge: z.null(),
@@ -198,6 +220,7 @@ export const OrderQuoteSchema = z.union([
     .strict(),
   z
     .object({
+      ...Closed,
       order_type: CollectTypeSchema,
       goods: PricedGoodsSchema,
       charge: CollectChargeSchema,
@@ -206,6 +229,34 @@ export const OrderQuoteSchema = z.union([
     .strict(),
   z
     .object({
+      ...Closed,
+      order_type: z.literal('delivery'),
+      goods: z.union([PricedGoodsSchema, RejectedGoodsSchema]),
+      charge: z.null(),
+      delivery: NoDelivery,
+    })
+    .strict(),
+  z
+    .object({
+      ...Open,
+      order_type: CollectTypeSchema,
+      goods: RejectedGoodsSchema,
+      charge: z.null(),
+      delivery: NoDelivery,
+    })
+    .strict(),
+  z
+    .object({
+      ...Open,
+      order_type: CollectTypeSchema,
+      goods: PricedGoodsSchema,
+      charge: CollectChargeSchema,
+      delivery: NoDelivery,
+    })
+    .strict(),
+  z
+    .object({
+      ...Open,
       order_type: z.literal('delivery'),
       delivery: RejectedZoneSchema,
       goods: z.union([PricedGoodsSchema, RejectedGoodsSchema]),
@@ -214,6 +265,7 @@ export const OrderQuoteSchema = z.union([
     .strict(),
   z
     .object({
+      ...Open,
       order_type: z.literal('delivery'),
       delivery: AwaitingPlaceSchema,
       goods: z.union([PricedGoodsSchema, RejectedGoodsSchema]),
@@ -222,6 +274,7 @@ export const OrderQuoteSchema = z.union([
     .strict(),
   z
     .object({
+      ...Open,
       order_type: z.literal('delivery'),
       delivery: KnownZoneSchema,
       goods: RejectedGoodsSchema,
@@ -230,6 +283,7 @@ export const OrderQuoteSchema = z.union([
     .strict(),
   z
     .object({
+      ...Open,
       order_type: z.literal('delivery'),
       delivery: KnownZoneSchema,
       goods: PricedGoodsSchema,
@@ -300,6 +354,17 @@ export const OrderPreviewResponseSchema = z
       if (manualTotal.total_cents > MAX_ORDER_TOTAL_CENTS) {
         manualMismatch('manual total over the limit');
       }
+    }
+    // Geschlossen und das Urteil `closed` gehen nur zusammen, und kein anderer Code steht daneben.
+    if (!quote.open) {
+      if (verdict.ok || 'incomplete' in verdict || verdict.error !== 'closed') {
+        mismatch('closed with another verdict');
+      }
+      return;
+    }
+    if (!verdict.ok && 'error' in verdict && verdict.error === 'closed') {
+      mismatch('closed verdict on an open quote');
+      return;
     }
     if (verdict.ok) {
       if (quote.charge === null) mismatch('accepted without a charge');

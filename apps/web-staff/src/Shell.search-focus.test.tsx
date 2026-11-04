@@ -77,6 +77,7 @@ const MENU = OrderingMenuSchema.parse({
 
 const PREVIEW = OrderPreviewResponseSchema.parse({
   quote: {
+    open: true,
     order_type: 'pickup',
     goods: {
       ok: true,
@@ -88,11 +89,13 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
           quantity: 1,
           unit_price_cents: 1150,
           tax_rate: 'reduced',
+          piece_total_cents: 1150,
           line_total_cents: 1150,
           tax_cents: 0,
           options_snapshot: [],
         },
       ],
+      item_totals: [{ item_id: '0c9c0c9c-0c9c-4c9c-8c9c-000000000023', total_cents: 1150 }],
       subtotal_cents: 1150,
       tax_cents: 0,
     },

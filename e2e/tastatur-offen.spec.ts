@@ -65,8 +65,8 @@ interface SeedData {
 }
 
 // Setzt die Test-DB neu und liest den Geräte-Code und eine Annahme-Person aus der Ausgabe.
-function seedAndRead(): SeedData {
-  const out = execSync('pnpm seed', { cwd: repoRoot, encoding: 'utf8' });
+function seedAndRead(command = 'pnpm seed'): SeedData {
+  const out = execSync(command, { cwd: repoRoot, encoding: 'utf8' });
   const lines = out.split('\n').map((line) => line.trimEnd());
 
   let person: SeedPerson | undefined;
@@ -945,4 +945,53 @@ test.describe('Annahme · Schritt „1 Artikel“ ab 1100 px Breite einzeilig', 
       expect(await wraps(itemsStep(page)), '„1 Artikel“ einzeilig (Lieferung)').toBe(false);
     });
   }
+});
+
+test.describe('Annahme · Tastatur offen außerhalb der Öffnungszeit', () => {
+  test.beforeAll(() => {
+    seed = seedAndRead('pnpm seed:closed');
+  });
+
+  test.afterAll(() => {
+    seedAndRead();
+  });
+
+  test('1280 × 400, Abholung im Kunden-Schritt, Fokus im Namen: der Grund bleibt am Knopf, „Bestellung anlegen“ im Bild, die Seite steht', async ({
+    page,
+  }) => {
+    await page.setViewportSize(PILOT);
+    await signIn(page, seed);
+    await openNewOrder(page, 'Abholung');
+    await variantButton(page, FUNGHI_LARGE).click();
+    await expect(positionItems(page)).toHaveCount(1);
+    await expect(page.getByRole('main').locator('.note--error')).toBeVisible();
+    await nextButton(page).click();
+    await openKeyboard(page, page.getByRole('textbox', { name: /^Name/ }));
+    await expect(banner(page), 'Kopfzeile').toBeHidden();
+
+    const blocked = ticket(page).locator('.ticket__foot > .blocked');
+    await expect(blocked).toHaveText(/^Geschlossen: das Restaurant öffnet /);
+    await expectFullyVisible(page, blocked, 'Grund am Knopf');
+    await expectFullyVisible(
+      page,
+      ticket(page).getByRole('button', { name: 'Bestellung anlegen' }),
+      'Bestellung anlegen',
+    );
+    expect(await pageScrolls(page), 'die Seite scrollt nicht als Ganzes').toBe(false);
+  });
+
+  test('1280 × 400, Abholung, Fokus im Suchfeld: Suchfeld und zwei Artikelzeilen im Bild, die Seite steht', async ({
+    page,
+  }) => {
+    await page.setViewportSize(PILOT);
+    await signIn(page, seed);
+    await openNewOrder(page, 'Abholung');
+    await variantButton(page, FUNGHI_LARGE).click();
+    await expect(page.getByRole('main').locator('.note--error')).toBeVisible();
+    await openKeyboard(page, searchBox(page));
+
+    await expectTypingOnly(page);
+    await expectAtLeastTwoRows(pizzaList(page), 'Karte');
+    expect(await pageScrolls(page), 'die Seite scrollt nicht als Ganzes').toBe(false);
+  });
 });

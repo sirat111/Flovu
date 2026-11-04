@@ -2,6 +2,7 @@ import {
   MAX_ORDER_TOTAL_CENTS,
   MAX_UNIT_PRICE_CENTS,
   type Cents,
+  type ItemTotal,
   type OptionSnapshot,
   type TaxRate,
 } from '@fluvo/schemas';
@@ -36,6 +37,8 @@ export interface OrderLineInput {
 }
 
 export interface FrozenOrderLine extends OrderLineInput {
+  // Preis eines Stuecks mit Extras, ohne Menge; nur fuer die Anzeige in der Rechnung, nie gespeichert.
+  readonly piece_total_cents: Cents;
   readonly line_total_cents: Cents;
   readonly tax_cents: Cents;
   // Mit den Aufpreisen bleibt `line_total = (unit_price + Σ surcharge) × quantity` jederzeit
@@ -122,12 +125,14 @@ export function freezeOrderLines(lines: readonly OrderLineInput[]): FrozenOrder 
   const frozen = lines.map((line) => {
     // Extras erben den Steuersatz der Position, es gibt keine eigene Steuer je Extra (Bauannahme,
     // offene Frage S1).
-    const lineTotal = priceLine(effectiveUnitPriceCents(line), line.quantity);
+    const pieceTotal = effectiveUnitPriceCents(line);
+    const lineTotal = priceLine(pieceTotal, line.quantity);
     const lineTax = includedTax(lineTotal, line.tax_rate);
     subtotal += lineTotal;
     tax += lineTax;
     return {
       ...line,
+      piece_total_cents: pieceTotal,
       line_total_cents: lineTotal,
       tax_cents: lineTax,
       options_snapshot: frozenOptionsSnapshot(line.options),
@@ -141,8 +146,33 @@ export function freezeOrderLines(lines: readonly OrderLineInput[]): FrozenOrder 
   };
 }
 
+// Summe der Zeilenbetraege je Gericht, nur fuer die Anzeige in der Rechnung; je Gericht einmal, in der
+// Reihenfolge des ersten Auftretens. `itemIds`: je Zeile ihr Gericht, in derselben Reihenfolge. Die Zeile
+// kennt ihr Gericht nicht, weil auch die Kopie einer gespeicherten Fassung sie bildet.
+export function itemTotalsOf(
+  itemIds: readonly string[],
+  lines: readonly Pick<FrozenOrderLine, 'line_total_cents'>[],
+): readonly ItemTotal[] {
+  if (itemIds.length !== lines.length) {
+    throw new Error('itemTotalsOf: Positionen und Zeilen passen nicht zusammen');
+  }
+  const totals = new Map<string, Cents>();
+  lines.forEach((line, index) => {
+    const itemId = itemIds[index];
+    if (itemId === undefined) throw new Error('itemTotalsOf: Position ohne Gericht');
+    totals.set(itemId, (totals.get(itemId) ?? 0) + line.line_total_cents);
+  });
+  return Array.from(totals, ([item_id, total_cents]) => ({ item_id, total_cents }));
+}
+
+// Was die Obergrenzen brauchen: die Einzelpreise mit Extras und die Summe.
+export interface LimitCheckedOrder {
+  readonly lines: readonly OrderLineInput[];
+  readonly total_cents: Cents;
+}
+
 // Obergrenzen an der Bestellgrenze, nicht in price.ts; ihre eine Quelle ist das Schema.
-export function exceedsOrderLimits(order: FrozenOrder): boolean {
+export function exceedsOrderLimits(order: LimitCheckedOrder): boolean {
   return (
     order.total_cents > MAX_ORDER_TOTAL_CENTS ||
     order.lines.some((line) => effectiveUnitPriceCents(line) > MAX_UNIT_PRICE_CENTS)

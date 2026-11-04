@@ -14,6 +14,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // FA-11-T29, ADR 0022 Punkt 9: `recordReprintDecision` protokolliert die Wahl aus dem
@@ -47,6 +48,7 @@ describe('recordReprintDecision — logs the choice, personenfrei, no status/hea
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
       priceCents: PRICE,
@@ -210,7 +212,9 @@ describe('recordReprintDecision honours tenant isolation (B cannot act on A)', (
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantA.id);
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantB.id);
     const tree = await seedMenuTree(migrator, tenantA.id);
     const item = await seedOrderableItem(migrator, tenantA.id, tree.categoryId, {
       priceCents: PRICE,

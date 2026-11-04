@@ -314,6 +314,7 @@ describe('POST /api/orders/preview', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toMatchObject({
         quote: {
+          open: true,
           order_type: 'delivery',
           delivery: {
             ok: true,
@@ -339,6 +340,85 @@ describe('POST /api/orders/preview', () => {
     }
   });
 
+  it('names the price of one piece and the total per item, the same values as the lines', async () => {
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const res = await preview(app, f.session.cookie, {
+        order_type: 'pickup',
+        items: [one(f.pizza, 2), one(f.small), one(f.pizza)],
+      });
+      expect(res.statusCode).toBe(200);
+      const { quote } = OrderPreviewResponseSchema.parse(res.json());
+      if (!quote.goods.ok) throw new Error('test: expected priced goods');
+      const [double, small, single] = quote.goods.lines;
+      if (double === undefined || small === undefined || single === undefined) {
+        throw new Error('test: expected three lines');
+      }
+
+      expect(double.piece_total_cents * 2).toBe(double.line_total_cents);
+      expect(quote.goods.item_totals).toEqual([
+        {
+          item_id: f.pizza.itemId,
+          total_cents: double.line_total_cents + single.line_total_cents,
+        },
+        { item_id: f.small.itemId, total_cents: small.line_total_cents },
+      ]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('includes the extras in the price of one piece', async () => {
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const res = await preview(app, f.session.cookie, {
+        order_type: 'pickup',
+        items: [{ ...one(f.pizza, 2), option_ids: [f.basil] }, one(f.pizza)],
+      });
+      expect(res.statusCode).toBe(200);
+      const { quote } = OrderPreviewResponseSchema.parse(res.json());
+      if (!quote.goods.ok) throw new Error('test: expected priced goods');
+      const [withExtra, plain] = quote.goods.lines;
+      if (withExtra === undefined || plain === undefined) {
+        throw new Error('test: expected two lines');
+      }
+
+      expect(withExtra.piece_total_cents).toBeGreaterThan(withExtra.unit_price_cents);
+      expect(withExtra.piece_total_cents * 2).toBe(withExtra.line_total_cents);
+      expect(plain.piece_total_cents).toBe(plain.unit_price_cents);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('names only the items of the own tenant in the totals per item', async () => {
+    const other = await seedPreviewFixture(migrator, 'Vorschau Summe Fremd');
+    const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+    try {
+      const own = await preview(app, f.session.cookie, {
+        order_type: 'pickup',
+        items: [one(f.pizza)],
+      });
+      const { quote } = OrderPreviewResponseSchema.parse(own.json());
+      if (!quote.goods.ok) throw new Error('test: expected priced goods');
+      expect(quote.goods.item_totals.map((total) => total.item_id)).toEqual([f.pizza.itemId]);
+      expect(own.body).not.toContain(other.pizza.itemId);
+
+      const foreign = await preview(app, f.session.cookie, {
+        order_type: 'pickup',
+        items: [one(other.pizza)],
+      });
+      expect(foreign.statusCode).toBe(200);
+      expect(foreign.json()).toMatchObject({
+        quote: { goods: { ok: false, error: 'not_found', item_index: 0 } },
+      });
+      expect(foreign.body).not.toContain('item_totals');
+      expect(foreign.body).not.toContain(other.pizza.itemId);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('keeps an item of another tenant unknown and its zone outside', async () => {
     const other = await seedPreviewFixture(migrator, 'Vorschau Fremd');
     const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
@@ -350,6 +430,7 @@ describe('POST /api/orders/preview', () => {
       expect(foreignItem.statusCode).toBe(200);
       expect(foreignItem.json()).toEqual({
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'not_found', item_index: 0 },
           charge: null,
@@ -396,6 +477,7 @@ describe('POST /api/orders/preview', () => {
         expect(await writeState(migrator, f.tenantId)).toEqual(before);
         expect(OrderPreviewResponseSchema.parse(res.json())).toMatchObject({
           quote: {
+            open: true,
             order_type: 'delivery',
             delivery: { awaiting_place: true },
             goods: { ok: true, subtotal_cents: 795 },
@@ -455,6 +537,7 @@ describe('POST /api/orders/preview', () => {
         expect(foreign.statusCode).toBe(200);
         expect(foreign.json()).toEqual({
           quote: {
+            open: true,
             order_type: 'delivery',
             delivery: { awaiting_place: true },
             goods: { ok: false, error: 'not_found', item_index: 0 },
@@ -670,6 +753,7 @@ describe('POST /api/orders/preview', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'not_found', item_index: 0 },
           charge: null,

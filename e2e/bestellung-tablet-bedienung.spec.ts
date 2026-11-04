@@ -293,6 +293,7 @@ async function previewSaysItemOff(page: Page): Promise<void> {
     await route.fulfill({
       json: {
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'item_unavailable', item_index: 0 },
           charge: null,
@@ -737,9 +738,10 @@ test.describe('Annahme · Neue Bestellung · abgelehnter Ort nennt den Weg zur A
       await route.fulfill({
         json: {
           quote: {
+            open: true,
             order_type: 'delivery',
             delivery: { ok: false, error: 'outside_delivery_area' },
-            goods: { ok: true, lines: [], subtotal_cents: 0, tax_cents: 0 },
+            goods: { ok: true, lines: [], item_totals: [], subtotal_cents: 0, tax_cents: 0 },
             charge: null,
           },
           verdict: { ok: false, error: 'outside_delivery_area' },

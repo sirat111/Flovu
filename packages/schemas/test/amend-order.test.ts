@@ -104,7 +104,6 @@ describe('AmendOrderErrorSchema — fixed error set (ADR 0022)', () => {
     'invalid_input',
     'outside_delivery_area',
     'delivery_unavailable',
-    'closed',
     'price_missing',
     'item_unavailable',
   ] as const;

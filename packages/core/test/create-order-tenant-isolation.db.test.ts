@@ -14,6 +14,7 @@ import {
   seedTenant,
   type SeededTenant,
   countOrders,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Mandantentrennung ueber den KERN-BEFEHL (FA-01-T20 / FA-05-T14, Skill fluvo-multi-tenant): A sieht
@@ -35,7 +36,9 @@ describe('createOrder honours tenant isolation (A cannot reach B)', () => {
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Pizzeria A (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantA.id);
     tenantB = await seedTenant(migrator, { name: 'Pizzeria B (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantB.id);
     const treeA = await seedMenuTree(migrator, tenantA.id);
     ({ itemId: itemA, variantId: variantA } = await seedOrderableItem(
       migrator,

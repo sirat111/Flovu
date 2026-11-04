@@ -31,6 +31,7 @@ import {
   type DraftEdit,
   type OrderDraft,
 } from './order-draft';
+import { itemTotalsFor } from './preview-fixtures.test-support';
 
 // Seite „Neue Bestellung“ ohne Verbindung (ADR 0013: im Piloten auf Papier, keine Warteschlange). Den
 // Verbindungszustand reicht die Hülle herein (`connection`: online, checking, offline, degraded). Gestört
@@ -153,6 +154,7 @@ function acceptedPreview(draft: OrderQuoteDraft): PreviewOrderResult {
   const orderType = draft.order_type === 'takeaway' ? 'takeaway' : 'pickup';
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: orderType,
       goods: {
         ok: true,
@@ -163,10 +165,12 @@ function acceptedPreview(draft: OrderQuoteDraft): PreviewOrderResult {
           quantity: item.quantity,
           unit_price_cents: 100,
           tax_rate: 'reduced',
+          piece_total_cents: 100,
           line_total_cents: 100 * item.quantity,
           tax_cents: 0,
           options_snapshot: [],
         })),
+        item_totals: itemTotalsFor(draft.items, (item) => 100 * item.quantity),
         subtotal_cents: 1400,
         tax_cents: 0,
       },
@@ -306,6 +310,7 @@ function DraftHolder({
   }, [draft]);
   return (
     <NewOrderPage
+      timezone="Europe/Berlin"
       api={api}
       draft={draft}
       connection={connection}
@@ -726,9 +731,10 @@ describe('NewOrderPage ohne Verbindung: Suche, Straßenvorschläge, Orte', () =>
   it('Lieferung ohne Ort: online der Warenwert, offline kein Betrag; nach der Rückkehr genau einmal neu', async () => {
     const awaiting = OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: 'delivery',
         delivery: { awaiting_place: true },
-        goods: { ok: true, lines: [], subtotal_cents: 1357, tax_cents: 0 },
+        goods: { ok: true, lines: [], item_totals: [], subtotal_cents: 1357, tax_cents: 0 },
         charge: null,
       },
       verdict: { ok: false, incomplete: 'delivery_place_missing' },

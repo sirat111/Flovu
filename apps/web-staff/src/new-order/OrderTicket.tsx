@@ -18,6 +18,7 @@ import {
   previewFailedText,
 } from './delivery-format';
 import { opensKeyboard } from './keyboard-open';
+import { CLOSED_ON_TICKET_TEXT } from './opening-text';
 import { UNAVAILABLE_TEXT } from './MenuPanel';
 import type { OrderDraft } from './order-draft';
 import { previewRejectionOf, type OrderPreviewState } from './use-order-preview';
@@ -40,7 +41,10 @@ import { previewRejectionOf, type OrderPreviewState } from './use-order-preview'
 // Beträge als Text (`sum__changed`). Ist ein Betrag gesetzt, nennt der Server ihn aber nicht, steht
 // daneben das Merkmal mit „Zurücknehmen“ — nie ein Betrag aus dem Entwurf. Fett steht dann nichts: Gezahlt
 // würde der gesetzte Betrag, also heißt die Zeile „Berechnet“ und der Warenwert steht in normaler Schrift,
-// damit die Annahme keine falsche Zahl als den zu nennenden Betrag liest.
+// damit die Annahme keine falsche Zahl als den zu nennenden Betrag liest. Ist geschlossen, bleibt alles
+// stehen, was der Server rechnet (ADR 0040, Nachtrag 2026-11-03): bei Abholung und Mitnehmen die fette
+// Summe, nicht antippbar, bei Lieferung der fette Warenwert; der Grund steht kurz daneben, die Uhrzeit nennt
+// der Hinweis der Seite.
 
 const GOODS_ERROR_TEXT: Readonly<Record<OrderLinesError, string>> = {
   item_unavailable: UNAVAILABLE_TEXT,
@@ -67,7 +71,7 @@ export function rejectionText(error: OrderPreviewError): string {
     case 'delivery_unavailable':
       return placeSumText('delivery_unavailable');
     case 'closed':
-      return 'Das Restaurant hat gerade geschlossen.';
+      return CLOSED_ON_TICKET_TEXT;
     case 'manual_total_exceeds_limit':
       return 'Gesamtpreis von Hand über der Obergrenze für eine Bestellung.';
     default: {
@@ -151,7 +155,7 @@ export function OrderTicket({
   onEditLine,
   editHint = false,
   manualTotal = NO_MANUAL_TOTAL,
-  minimumNamedBeside = false,
+  reasonNamedBeside = false,
 }: {
   readonly draft: OrderDraft;
   readonly lines: readonly TicketLine[];
@@ -174,10 +178,10 @@ export function OrderTicket({
   readonly onEditLine?: ((lineId: string) => void) | undefined;
   readonly editHint?: boolean;
   readonly manualTotal?: TicketManualTotal;
-  // Im Schritt „Kunde“ nennen die Zonenbox den Fehlbetrag und der Hinweis am Knopf den Mindestwert. Der
-  // Satz im Zettel fiele dann doppelt und kostete die Zeile, die bei niedriger Höhe die Seite zum Scrollen
-  // brächte.
-  readonly minimumNamedBeside?: boolean;
+  // Im Schritt „Kunde“ nennen der Hinweis am Knopf den Grund (geschlossen, Mindestwert) und die Zonenbox den
+  // Fehlbetrag. Der Satz im Zettel fiele dann doppelt und kostete die Zeile, die bei niedriger Höhe die Seite
+  // zum Scrollen brächte.
+  readonly reasonNamedBeside?: boolean;
 }) {
   const titleId = useId();
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -277,7 +281,7 @@ export function OrderTicket({
           orderType={draft.orderType}
           onRetry={onRetryPreview}
           onEditTotal={manualTotal.onEdit}
-          minimumNamedBeside={minimumNamedBeside}
+          reasonNamedBeside={reasonNamedBeside}
           manualUnconfirmed={manualTotal.setWithoutSum}
         />
         {manualTotal.setWithoutSum ? <ManualTotalMark onRevert={manualTotal.onRevert} /> : null}
@@ -373,7 +377,10 @@ export function nextSumAnnouncement(last: SumSaid, preview: OrderPreviewState): 
     case 'ready': {
       const { verdict } = preview.preview;
       const rejection = previewRejectionOf(preview.preview);
-      if (rejection !== null) next = { text: rejectionText(rejection), problem: true };
+      // Geschlossen sagt die Seite einmal mit der Uhrzeit an, gleich bei welcher Bestellart; hier zählt es
+      // nur als Stand ohne Summe, damit die Rückkehr angesagt wird.
+      if (rejection === 'closed') next = { text: '', problem: true };
+      else if (rejection !== null) next = { text: rejectionText(rejection), problem: true };
       // Noch keine Summe und keine Ablehnung: Hier gibt es nichts anzusagen.
       else if (!verdict.ok) next = NOTHING_SAID;
       else if (last.problem) next = { text: 'Summe steht wieder da.', problem: false };
@@ -444,14 +451,14 @@ function TicketSum({
   orderType,
   onRetry,
   onEditTotal,
-  minimumNamedBeside,
+  reasonNamedBeside,
   manualUnconfirmed,
 }: {
   readonly preview: OrderPreviewState;
   readonly orderType: OrderType;
   readonly onRetry: () => void;
   readonly onEditTotal: (() => void) | undefined;
-  readonly minimumNamedBeside: boolean;
+  readonly reasonNamedBeside: boolean;
   // Ein Betrag von Hand ist gesetzt, der Server bestätigt ihn nicht: keine Zeile fett.
   readonly manualUnconfirmed: boolean;
 }) {
@@ -496,15 +503,18 @@ function TicketSum({
     case 'ready': {
       const { quote, manual_total: manual } = preview.preview;
       const rejection = previewRejectionOf(preview.preview);
+      // Geschlossen steht im Schritt „Kunde“ schon am Knopf.
+      const closedBeside = rejection === 'closed' && reasonNamedBeside;
       // Abgelehnte Position: Der Server hat keinen Warenwert. „Angenommen“ schließt das Antwort-Schema
-      // hier aus; der Satz ist nur Absicherung, damit nie ein Stand ohne Grund dasteht.
+      // hier aus; der Satz ist nur Absicherung, damit nie ein Stand ohne Grund dasteht. Auch wenn
+      // geschlossen ist, sagt hier die Position, warum die Summe fehlt.
       if (!quote.goods.ok) {
         return (
           <div className="sum">
             <p className="blocked sum__hint">
               {rejection === null
                 ? 'Keine Summe: eine Position lässt sich so nicht bestellen.'
-                : rejectionText(rejection)}
+                : rejectionText(rejection === 'closed' ? quote.goods.error : rejection)}
             </p>
           </div>
         );
@@ -516,7 +526,7 @@ function TicketSum({
           <div className="sum">
             <span className={goodsClass}>Warenwert</span>
             <span className={goodsClass}>{formatCents(quote.goods.subtotal_cents)}</span>
-            {rejection === null ? (
+            {closedBeside ? null : rejection === null ? (
               <span className="sum__hint">{FEE_FOLLOWS_TEXT}</span>
             ) : (
               <p className="blocked sum__hint">{rejectionText(rejection)}</p>
@@ -551,7 +561,7 @@ function TicketSum({
             <span>{formatCents(terms.delivery_fee_cents)}</span>
             {total}
             {rejection === null ||
-            (rejection === 'below_minimum_order' && minimumNamedBeside) ? null : (
+            (rejection === 'below_minimum_order' && reasonNamedBeside) ? null : (
               <p className="blocked sum__hint">
                 {rejection === 'below_minimum_order'
                   ? belowMinimumText(
@@ -572,7 +582,7 @@ function TicketSum({
       return (
         <div className="sum">
           {total}
-          {rejection === null ? null : (
+          {rejection === null || closedBeside ? null : (
             <p className="blocked sum__hint">{rejectionText(rejection)}</p>
           )}
         </div>

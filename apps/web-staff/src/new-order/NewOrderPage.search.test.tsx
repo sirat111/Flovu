@@ -179,6 +179,7 @@ function DraftHolder({
   const draftRef = useRef(initialDraft);
   return (
     <NewOrderPage
+      timezone="Europe/Berlin"
       api={api}
       draft={draft}
       onDraftChange={(expected, next) => {

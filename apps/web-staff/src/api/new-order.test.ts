@@ -87,6 +87,7 @@ const DRAFT: OrderQuoteDraft = {
 
 const PREVIEW: OrderPreviewResponse = OrderPreviewResponseSchema.parse({
   quote: {
+    open: true,
     order_type: 'pickup',
     goods: {
       ok: true,
@@ -98,11 +99,13 @@ const PREVIEW: OrderPreviewResponse = OrderPreviewResponseSchema.parse({
           quantity: 2,
           unit_price_cents: 1150,
           tax_rate: 'reduced',
+          piece_total_cents: 1150,
           line_total_cents: 2300,
           tax_cents: 150,
           options_snapshot: [],
         },
       ],
+      item_totals: [{ item_id: ITEM_ID, total_cents: 2300 }],
       subtotal_cents: 2300,
       tax_cents: 150,
     },
@@ -192,6 +195,7 @@ describe('new-order API: previewOrder', () => {
     // „angenommen“ ohne Summe: verletzt das Antwort-Schema.
     const contradicting = {
       quote: {
+        open: true,
         order_type: 'pickup',
         goods: { ok: false, error: 'item_unavailable', item_index: 0 },
         charge: null,

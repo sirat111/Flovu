@@ -130,7 +130,8 @@ describe('App: Bestell-ID in der Adresse beim Sitzungsende', () => {
 
     await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Ansichten' })).toBeNull());
     expect(screen.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeDefined();
-    expect(window.location.search).toBe('');
+    // Die Adresse setzt ein Effekt nach dem Zeichnen zurück; unter Last steht die Anmeldeseite schon da.
+    await waitFor(() => expect(window.location.search).toBe(''));
   });
 
   it('behält ?order= beim Personenwechsel und beim Zurück zur Übersicht (die Sitzung lebt weiter)', async () => {

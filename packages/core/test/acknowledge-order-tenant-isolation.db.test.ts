@@ -12,6 +12,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // K3-T19 (Zwei-Tenant) auf Befehlsebene: Tenant B quittiert eine Bestellung von A. Unter B's Kontext
@@ -31,7 +32,9 @@ describe('acknowledgeOrder honours tenant isolation (B cannot acknowledge A)', (
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantA.id);
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantB.id);
     const tree = await seedMenuTree(migrator, tenantA.id);
     itemA = await seedOrderableItem(migrator, tenantA.id, tree.categoryId);
   });

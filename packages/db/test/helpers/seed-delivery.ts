@@ -68,6 +68,16 @@ export async function seedOpeningHours(
   });
 }
 
+// Die ganze Woche zu jeder Uhrzeit geoeffnet: fuer Tests, in denen die Oeffnungszeit nicht das Thema ist.
+// Zwei Fenster je Tag, weil ein Fenster 00:00–00:00 nie offen ist. Bewusst kein Standard in `seedTenant`:
+// Ohne gepflegte Zeiten ist geschlossen, das pruefen eigene Tests.
+export async function seedAlwaysOpen(migrator: Client, tenantId: string): Promise<void> {
+  for (let weekday = 0; weekday <= 6; weekday += 1) {
+    await seedOpeningHours(migrator, tenantId, { weekday, openTime: '00:00', closeTime: '12:00' });
+    await seedOpeningHours(migrator, tenantId, { weekday, openTime: '12:00', closeTime: '00:00' });
+  }
+}
+
 export async function seedClosure(
   migrator: Client,
   tenantId: string,

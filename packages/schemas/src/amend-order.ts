@@ -48,7 +48,8 @@ export const AmendOrderInputSchema = z.union([
 ]);
 export type AmendOrderInput = z.infer<typeof AmendOrderInputSchema>;
 
-// Erwartbare Faelle als typisiertes Ergebnis, nie geworfen; Bedeutung wie bei createOrder.
+// Erwartbare Faelle als typisiertes Ergebnis, nie geworfen; Bedeutung wie bei createOrder. Die
+// Oeffnungszeit sperrt nur das Anlegen, nie das Aendern (ADR 0040, Nachtrag 2026-11-03).
 // `not_amendable`: nicht mehr offen oder bereits Zahlung erfasst.
 export const AmendOrderErrorSchema = z.enum([
   'not_found',
@@ -56,7 +57,6 @@ export const AmendOrderErrorSchema = z.enum([
   'invalid_input',
   'outside_delivery_area',
   'delivery_unavailable',
-  'closed',
   'price_missing',
   'item_unavailable',
 ]);

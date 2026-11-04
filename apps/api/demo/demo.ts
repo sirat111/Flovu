@@ -34,7 +34,7 @@ import {
   newMigratorClient,
   resetDatabase,
   seedDevice,
-  seedOpeningHours,
+  seedAlwaysOpen,
   seedSession,
   seedTenant,
   seedDeliveryZone,
@@ -169,6 +169,7 @@ async function seedRestaurant(
   name: string,
 ): Promise<Restaurant> {
   const tenant = await seedTenant(migrator, { name });
+  await seedAlwaysOpen(migrator, tenant.id);
   const tree = await seedMenuTree(migrator, tenant.id);
   const item = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
     name: 'Pizza Margherita (erfunden)',
@@ -420,6 +421,7 @@ async function demoItemNumbersAndNotes(migrator: Parameters<typeof seedTenant>[0
   );
   // Zwei eigene Restaurants, damit der Abschnitt unabhängig von A/B bleibt.
   const nordTenant = await seedTenant(migrator, { name: 'Pizzeria Nord Demo (erfunden)' });
+  await seedAlwaysOpen(migrator, nordTenant.id);
   const nordMenu = await seedMenuTree(migrator, nordTenant.id);
   const suedTenant = await seedTenant(migrator, { name: 'Pizzeria Süd Demo (erfunden)' });
   const suedMenu = await seedMenuTree(migrator, suedTenant.id);
@@ -616,9 +618,7 @@ async function demoOrderOverview(migrator: Parameters<typeof seedTenant>[0]): Pr
     minOrderCents: 0,
   });
   await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '10115' });
-  for (let weekday = 0; weekday <= 6; weekday += 1) {
-    await seedOpeningHours(migrator, tenant.id, { weekday, openTime: '00:00', closeTime: '23:59' });
-  }
+  await seedAlwaysOpen(migrator, tenant.id);
   const userId = await seedUser(migrator, tenant.id, {
     role: 'annahme',
     pinHash: null,
@@ -796,6 +796,7 @@ async function demoOrderOverview(migrator: Parameters<typeof seedTenant>[0]): Pr
 
     print('\n   (4) Eine Bestellung eines anderen Restaurants — über ihre ID:');
     const other = await seedTenant(migrator, { name: 'Pizzeria Übersicht Fremd (erfunden)' });
+    await seedAlwaysOpen(migrator, other.id);
     const otherTree = await seedMenuTree(migrator, other.id);
     const otherItem = await seedOrderableItem(migrator, other.id, otherTree.categoryId, {
       name: 'Pizza Fremd (erfunden)',
@@ -869,9 +870,6 @@ async function demoAcknowledge(migrator: Parameters<typeof seedTenant>[0]): Prom
     randomBytes: (size: number): Buffer => randomBytes(size),
   };
   const r = await seedRestaurant(migrator, 'Pizzeria Quittieren Demo (erfunden)');
-  for (let weekday = 0; weekday <= 6; weekday += 1) {
-    await seedOpeningHours(migrator, r.id, { weekday, openTime: '00:00', closeTime: '23:59' });
-  }
   const userId = await seedUser(migrator, r.id, {
     role: 'annahme',
     pinHash: null,

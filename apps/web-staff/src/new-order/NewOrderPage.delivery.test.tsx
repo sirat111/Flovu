@@ -36,6 +36,7 @@ import {
   type DraftEdit,
   type OrderDraft,
 } from './order-draft';
+import { itemTotalsFor } from './preview-fixtures.test-support';
 
 // Seite „Neue Bestellung“: Lieferung aufnehmen und anlegen (Prototyp annahme-bestellung, Schritt 2
 // „Kunde und Adresse“). Der Ort kommt aus der Liste des Liefergebiets (`GET /api/delivery-places`),
@@ -180,6 +181,7 @@ function quoteLines(draft: OrderQuoteDraft, lineTotalCents: number) {
     quantity: item.quantity,
     unit_price_cents: 1150,
     tax_rate: 'reduced',
+    piece_total_cents: lineTotalCents,
     line_total_cents: lineTotalCents,
     tax_cents: 0,
     options_snapshot: [],
@@ -203,11 +205,13 @@ function deliveryAccepted(
 ): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'delivery',
       delivery: { ok: true, terms: terms(numbers) },
       goods: {
         ok: true,
         lines: quoteLines(draft, numbers.lineTotalCents),
+        item_totals: itemTotalsFor(draft.items, () => numbers.lineTotalCents),
         subtotal_cents: numbers.subtotalCents,
         tax_cents: 0,
       },
@@ -232,11 +236,13 @@ const AWAITING_LINE_CENTS = 1246;
 function deliveryAwaitingPlace(draft: OrderQuoteDraft): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'delivery',
       delivery: { awaiting_place: true },
       goods: {
         ok: true,
         lines: quoteLines(draft, AWAITING_LINE_CENTS),
+        item_totals: itemTotalsFor(draft.items, () => AWAITING_LINE_CENTS),
         subtotal_cents: AWAITING_SUBTOTAL_CENTS,
         tax_cents: 0,
       },
@@ -253,6 +259,7 @@ function deliveryAwaitingPlace(draft: OrderQuoteDraft): PreviewOrderResult {
 function deliveryAwaitingItemOff(): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'delivery',
       delivery: { awaiting_place: true },
       goods: { ok: false, error: 'item_unavailable', item_index: 0 },
@@ -272,11 +279,13 @@ const BELOW_MIN: DeliveryNumbers = { ...NORTH, minOrderCents: 5000, totalCents: 
 function deliveryBelowMinimum(draft: OrderQuoteDraft): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'delivery',
       delivery: { ok: true, terms: terms(BELOW_MIN) },
       goods: {
         ok: true,
         lines: quoteLines(draft, BELOW_MIN.lineTotalCents),
+        item_totals: itemTotalsFor(draft.items, () => BELOW_MIN.lineTotalCents),
         subtotal_cents: BELOW_MIN.subtotalCents,
         tax_cents: 0,
       },
@@ -298,11 +307,13 @@ function deliveryBelowMinimum(draft: OrderQuoteDraft): PreviewOrderResult {
 function deliveryOutside(draft: OrderQuoteDraft): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'delivery',
       delivery: { ok: false, error: 'outside_delivery_area' },
       goods: {
         ok: true,
         lines: quoteLines(draft, 1234),
+        item_totals: itemTotalsFor(draft.items, () => 1234),
         subtotal_cents: 1111,
         tax_cents: 0,
       },
@@ -318,8 +329,15 @@ function deliveryOutside(draft: OrderQuoteDraft): PreviewOrderResult {
 function pickupAccepted(draft: OrderQuoteDraft): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'pickup',
-      goods: { ok: true, lines: quoteLines(draft, 1150), subtotal_cents: 1150, tax_cents: 0 },
+      goods: {
+        ok: true,
+        lines: quoteLines(draft, 1150),
+        item_totals: itemTotalsFor(draft.items, () => 1150),
+        subtotal_cents: 1150,
+        tax_cents: 0,
+      },
       charge: { kind: 'collect', computed_total_cents: 1150, exceeds_limits: false },
     },
     verdict: { ok: true },
@@ -481,6 +499,7 @@ function DraftHolder({
   }, [draft]);
   return (
     <NewOrderPage
+      timezone="Europe/Berlin"
       api={api}
       draft={draft}
       onDraftChange={(expected, next) => {
@@ -1086,7 +1105,7 @@ describe('NewOrderPage Lieferung: Grund neben den Beträgen', () => {
     await deliveryAt(fakeApi({ preview: (draft) => deliveryClosed(draft) }), 'Altdorf (erfunden)');
 
     expect(boldRows()).toEqual(['Warenwert', formatCents(1111)]);
-    expect(ticketText()).toContain('Das Restaurant hat gerade geschlossen.');
+    expect(ticketText()).toContain('Geschlossen: das Restaurant öffnet');
     expect(ticketText()).not.toContain('Keine Summe');
   });
 
@@ -1609,6 +1628,7 @@ describe('NewOrderPage Lieferung: Ort und Adresse je Eingabe', () => {
   function props(api: NewOrderApi, draft: OrderDraft): NewOrderPageProps {
     return {
       api,
+      timezone: 'Europe/Berlin',
       draft,
       onDraftChange: () => true,
       onBeginSend: () => true,
@@ -2084,9 +2104,16 @@ const OUTSIDE_SAID =
 function deliveryClosed(draft: OrderQuoteDraft): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: false,
+      reopens_at: '2026-10-06T15:00:00.000Z',
       order_type: 'delivery',
-      delivery: { ok: false, error: 'closed' },
-      goods: { ok: true, lines: quoteLines(draft, 1234), subtotal_cents: 1111, tax_cents: 0 },
+      goods: {
+        ok: true,
+        lines: quoteLines(draft, 1234),
+        item_totals: itemTotalsFor(draft.items, () => 1234),
+        subtotal_cents: 1111,
+        tax_cents: 0,
+      },
       charge: null,
     },
     verdict: { ok: false, error: 'closed' },
@@ -2329,6 +2356,7 @@ describe('NewOrderPage Lieferung: Wechsel der Eingabe', () => {
   function props(api: NewOrderApi, draft: OrderDraft): NewOrderPageProps {
     return {
       api,
+      timezone: 'Europe/Berlin',
       draft,
       onDraftChange: () => true,
       onBeginSend: () => true,
@@ -2377,6 +2405,7 @@ describe('NewOrderPage Lieferung: Wechsel der Eingabe', () => {
 function pickupRejected(): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'pickup',
       goods: { ok: false, error: 'item_unavailable', item_index: 0 },
       charge: null,
@@ -2560,6 +2589,7 @@ describe('NewOrderPage Lieferung: Beschreibung am Ort ohne Doppelungen', () => {
 function pageProps(api: NewOrderApi, draft: OrderDraft): NewOrderPageProps {
   return {
     api,
+    timezone: 'Europe/Berlin',
     draft,
     onDraftChange: () => true,
     onBeginSend: () => true,
@@ -2626,6 +2656,7 @@ function SwitchableDrafts({
       </button>
       {draft === undefined || !shown ? null : (
         <NewOrderPage
+          timezone="Europe/Berlin"
           api={api}
           draft={draft}
           onDraftChange={(expected, next) => {
@@ -2679,9 +2710,16 @@ function readyDeliveryDraft(id: string): OrderDraft {
 function deliveryOverLimits(draft: OrderQuoteDraft): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'delivery',
       delivery: { ok: true, terms: terms(NORTH) },
-      goods: { ok: true, lines: quoteLines(draft, 1234), subtotal_cents: 1111, tax_cents: 0 },
+      goods: {
+        ok: true,
+        lines: quoteLines(draft, 1234),
+        item_totals: itemTotalsFor(draft.items, () => 1234),
+        subtotal_cents: 1111,
+        tax_cents: 0,
+      },
       charge: {
         kind: 'delivery',
         computed_total_cents: 9876,
@@ -3552,6 +3590,7 @@ describe('NewOrderPage Lieferung: Gesamtpreis von Hand über der Obergrenze', ()
 function deliveryItemOff(itemIndex: number): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'delivery',
       delivery: { ok: true, terms: terms(NORTH) },
       goods: { ok: false, error: 'item_unavailable', item_index: itemIndex },
@@ -3597,9 +3636,16 @@ describe('NewOrderPage Lieferung: Artikel „momentan aus“ sperrt „Bestellun
 function deliveryNotSetUp(draft: OrderQuoteDraft): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'delivery',
       delivery: { ok: false, error: 'delivery_unavailable' },
-      goods: { ok: true, lines: quoteLines(draft, 1234), subtotal_cents: 1111, tax_cents: 0 },
+      goods: {
+        ok: true,
+        lines: quoteLines(draft, 1234),
+        item_totals: itemTotalsFor(draft.items, () => 1234),
+        subtotal_cents: 1111,
+        tax_cents: 0,
+      },
       charge: null,
     },
     verdict: { ok: false, error: 'delivery_unavailable' },
