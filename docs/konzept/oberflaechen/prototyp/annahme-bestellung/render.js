@@ -46,6 +46,8 @@
     ['vorschlag', '2 · Straßenvorschläge'],
     ['fertig', '2 · fertig'],
     ['ohnenummer', '2 · Felder leer'],
+    ['ohnestrasse', '2 · ohne Straße und Nummer'],
+    ['ohneort', '2 · Ort fehlt'],
     ['ausserhalb', '2 · außerhalb'],
     ['mindest', '2 · unter Mindestwert'],
     ['abgelehnt', '2 · Server lehnt ab'],
@@ -266,7 +268,9 @@
   // Adresse ändern (Sirat 2026-10-19, FA-11 3d): bei jeder Lieferung gibt es Schritt 2 „Adresse“. Eine
   // reine Adressänderung nimmt amendOrder noch nicht an (Backend fehlt); der Server rechnet dann Zone,
   // Liefergebühr und Mindestbestellwert neu.
-  const addressStep = (d) => Boolean(d.amend) && d.type === 'delivery';
+  // Hat die Bestellung eine Adresslücke, gibt es den Schritt nicht: Nachgetragen wird nur im Detailblatt
+  // der Übersicht, dort bleiben PLZ und Ort fest.
+  const addressStep = (d) => Boolean(d.amend) && d.type === 'delivery' && !d.amend.origGap;
   const addrOf = (d) => [d.cust.street.trim(), d.cust.house.trim(), d.cust.place, d.cust.floor.trim()].join('|');
   const addrLabel = (d) =>
     `${d.cust.street.trim()} ${d.cust.house.trim()}, ${M.placeById(d.cust.place)?.name ?? ''}${d.cust.floor.trim() ? ` · ${d.cust.floor.trim()}` : ''}`;
@@ -306,6 +310,7 @@
       origType: o ? o.order_type : 'delivery',
       origTotal: o ? o.total_cents : 0,
       printed: o ? !o.needsAck : false,
+      origGap: Boolean(o?.addressPending),
       status: o ? 'open' : 'rejected',
       newTotal: null,
       warning: false,
@@ -367,6 +372,8 @@
       'vorschlag',
       'fertig',
       'ohnenummer',
+      'ohnestrasse',
+      'ohneort',
       'ausserhalb',
       'mindest',
       'abgelehnt',
@@ -398,6 +405,12 @@
       Object.assign(c, filled, { phone: '', house: '', remember: null });
       S.sheet = 'empty'; // so, wie es nach dem Tipp auf „Anlegen“ aussieht
     }
+    if (preset === 'ohnestrasse') {
+      Object.assign(c, filled, { street: '', house: '', floor: '', remember: 'nein' });
+      S.sheet = 'empty';
+    }
+    if (preset === 'ohneort')
+      Object.assign(c, filled, { street: '', house: '', floor: '', place: '' });
     if (preset === 'vorschlag') {
       Object.assign(c, { phone: filled.phone, name: filled.name, street: 'Mus' });
       first.sug.open = true;
@@ -542,38 +555,37 @@
     return { state: 'zone', zone: M.placeById(place).zone };
   };
   // Vorausgewählt ist immer der Wert der Zone; eine Umstellung gilt nur für diese Bestellung (FA-05).
+  const PLACE_MISSING = 'Erst den Ort wählen: Liefergebühr und Lieferzeit hängen daran.';
   const minutesOf = (d) => {
     if (d.type !== 'delivery') return d.cust.minutes ?? M.settings.pickupDefault;
     const t = terms(d);
     return d.cust.minutes ?? (t.state === 'zone' ? t.zone.minutes : null);
   };
   // Keine harten Pflichtfelder (Sirat 2026-10-18): Leeres wird beim ersten Tipp auf „Anlegen“ genannt,
-  // der zweite legt trotzdem an. Hart bleibt nur, was keine Feldangabe ist: kein Artikel, Artikel aus,
+  // der zweite legt trotzdem an, auch ohne Straße und Hausnummer (F12). Hart bleibt, was keine bloße
+  // Feldangabe ist: kein Artikel, Artikel aus, kein Ort (Zone, Gebühr und Summe hängen daran, Regel 5),
   // außerhalb, unter Mindestwert, offline.
   const EMPTY_TEXT = {
     phone: ['Rufnummer', 'Rufnummer leer.'],
     name: ['Name', 'Name leer.'],
     street: ['Straße', 'Straße leer.'],
     house: ['Hausnummer', 'Hausnummer leer.'],
-    place: ['Ort', 'Ort leer: Liefergebühr und Lieferzeit offen.'],
     remember: ['„Adresse merken?“', 'Nicht gefragt: wird nicht gemerkt.'],
   };
   const empties = (d) => {
     const c = d.cust;
     if (d.type === 'takeaway') return [];
-    const keys =
-      d.type === 'pickup' ? ['phone', 'name'] : ['phone', 'name', 'street', 'house', 'place'];
+    const keys = d.type === 'pickup' ? ['phone', 'name'] : ['phone', 'name', 'street', 'house'];
     const m = keys.filter((k) => !c[k].trim());
     if (d.type === 'delivery' && c.remember === null) m.push('remember');
     return m;
   };
-  // Leer lassen, was createOrder heute verlangt: das ginge erst nach einer Backend-Änderung.
-  const BACKEND_REQUIRED = ['name', 'street', 'house', 'place'];
   const blockReason = (d) => {
     if (!S.online) return 'Offline: diese Bestellung auf Papier aufnehmen.';
     if (S.closed) return `Geschlossen: das Restaurant öffnet heute um ${M.settings.opensAt}.`;
     if (!d.lines.length) return 'Noch kein Artikel auf dem Zettel.';
     const t = terms(d);
+    if (d.type === 'delivery' && t.state === 'unknown') return PLACE_MISSING;
     if (t.state === 'outside') return 'Außerhalb des Liefergebiets.';
     const off = d.lines.find((l) => !itemById(l.itemId).available);
     if (off) return `${itemById(off.itemId).name} ist inzwischen aus. Entfernen oder ersetzen.`;
@@ -797,7 +809,7 @@
   const emptySheet = () => {
     const empty = empties(D());
     const stop = stopApplies(D());
-    const needsBackend = empty.some((k) => BACKEND_REQUIRED.includes(k));
+    const addressGap = empty.includes('street') || empty.includes('house');
     const title =
       stop && !empty.length
         ? 'Annahmestopp aktiv'
@@ -810,7 +822,7 @@
       <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="empty-list">
         <div class="sheet__head"><h2 id="sheet-title">${title}</h2></div>
         <ul class="empty-list" id="empty-list">${items.map((t) => `<li>${I('alert')}<span>${esc(t)}</span></li>`).join('')}</ul>
-        ${needsBackend ? `<p class="form__hint">${gapTag('Ohne Name legt createOrder an (Hinweis, keine Sperre — Q62, 2026-10-27); ohne Adresse lehnt createOrder eine Lieferung weiter ab (delivery_address Pflicht).')}</p>` : ''}
+        ${addressGap ? '<p class="form__hint">Die Bestellung trägt dann „Adresse nachtragen“. Nachtragen geht später im Detailblatt der Übersicht.</p>' : ''}
         <div class="sheet__actions">
           <button type="button" class="btn btn--primary btn--big" data-act="create-anyway" data-focus-key="create-anyway">${I('printer')}Trotzdem anlegen</button>
           <div class="secondary"><button type="button" class="btn" data-act="fill" data-focus-key="fill">${empty.length ? 'Zurück zum Ausfüllen' : 'Nicht anlegen'}</button></div>
@@ -834,7 +846,11 @@
     const off = d.lines.find((l) => !itemById(l.itemId).available);
     if (off) return `${itemById(off.itemId).name} ist inzwischen aus. Entfernen oder ersetzen.`;
     if (d.type === 'delivery' && terms(d).state === 'outside') return 'Außerhalb des Liefergebiets.';
-    if (addressStep(d) && (!d.cust.street.trim() || !d.cust.house.trim() || !d.cust.place))
+    // Wer die Adresse hier ändert, gibt sie ganz an (amendOrder); eine bestehende Lücke sperrt nichts.
+    if (
+      (needsAddress(d) || addressChanged(d)) &&
+      (!d.cust.street.trim() || !d.cust.house.trim() || !d.cust.place)
+    )
       return 'Für die Lieferung fehlt noch die Adresse (Straße, Hausnummer, Ort).';
     if (amendSig(d) === d.amend.base) return 'Noch nichts geändert.';
     return null;
@@ -864,15 +880,16 @@
   // Adresse steht mit „Ändern“ da (Schritt 2), sobald es eine Lieferung ist.
   const amendWho = (d) => {
     const place = M.placeById(d.cust.place)?.name;
+    const gap = d.amend.origGap && d.type === 'delivery';
     const addr =
-      d.type === 'delivery' && d.cust.street
-        ? `${d.cust.street} ${d.cust.house}${place ? `, ${place}` : ''}${d.cust.floor.trim() ? ` · ${d.cust.floor.trim()}` : ''}`
+      d.type === 'delivery' && (d.cust.street || gap)
+        ? `${[`${d.cust.street} ${d.cust.house}`.trim(), place].filter(Boolean).join(', ') || 'ohne Adresse'}${d.cust.floor.trim() ? ` · ${d.cust.floor.trim()}` : ''}`
         : '';
     return `
       <div class="who ticket__who">
         ${d.cust.name ? `<p>${I('user')}<span>${esc(d.cust.name)}</span></p>` : ''}
         ${d.cust.phone ? `<p>${I('phone')}<span>${esc(d.cust.phone)}</span></p>` : ''}
-        ${addr ? `<p class="who__addr">${I('pin')}<span>${esc(addr)}${addressChanged(d) ? ' <b class="who__new">neu</b>' : ''}</span>${d.step === 'items' ? '<button type="button" class="btn" data-act="step" data-step="customer" data-focus-key="addr-edit">Ändern<span class="visually-hidden">: Adresse</span></button>' : ''}</p>` : ''}
+        ${addr ? `<p class="who__addr">${I('pin')}<span>${esc(addr)}${addressChanged(d) ? ' <b class="who__new">neu</b>' : ''}${gap ? '<span class="warn-note ticket__flag">Adresse nachtragen: im Detailblatt der Übersicht.</span>' : ''}</span>${d.step === 'items' && !gap ? '<button type="button" class="btn" data-act="step" data-step="customer" data-focus-key="addr-edit">Ändern<span class="visually-hidden">: Adresse</span></button>' : ''}</p>` : ''}
         <p class="form__hint">Kontakt hier nur zum Lesen. ${gapTag('amendOrder ändert Positionen und Bestellart; Kontakt, Notiz und Zeit fehlen (FA-11 T14).')}</p>
       </div>`;
   };
@@ -1188,10 +1205,12 @@
     // Wert getrennt setzen: das Feld wird nicht bei jedem Tastendruck neu gebaut.
     const other = $('f-otherPlace');
     if (other && document.activeElement !== other) other.value = d.cust.otherPlace;
-    for (const k of ['name', 'street', 'house', 'place']) {
+    for (const k of ['name', 'street', 'house']) {
       const err = $(`err-${k}`);
       if (err) err.textContent = empty.includes(k) ? EMPTY_TEXT[k][1] : '';
     }
+    const errPlace = $('err-place');
+    if (errPlace) errPlace.textContent = d.warned && !d.cust.place ? PLACE_MISSING : '';
   };
 
   const doneView = (d) => {
@@ -1987,6 +2006,13 @@
       if (why) {
         announce(why);
         if (!d.lines.length) focusKey('tab-items');
+        else if (why === PLACE_MISSING) {
+          d.warned = true;
+          paint();
+          $('f-place').focus();
+          // Am Handy läge der Satz sonst unter der festen Leiste.
+          $('err-place').scrollIntoView({ block: 'center' });
+        }
         return;
       }
       // Leeres und Annahmestopp nennen, nicht sperren: Hinweis-Blatt mit „Trotzdem anlegen“.

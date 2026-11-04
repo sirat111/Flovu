@@ -468,6 +468,10 @@
   font-weight: var(--weight-bold);
   color: var(--color-ink);
 }
+/* Bestellung mit Adresslücke beim Ändern: Kennzeichnung als eigene Zeile */
+.ticket__flag {
+  display: block;
+}
 /* Pflicht-Hinweis „Fahrer-Bon neu drucken?“: was sich geändert hat, alt → neu */
 .reprint__what {
   display: grid;

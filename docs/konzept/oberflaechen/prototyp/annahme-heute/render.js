@@ -15,6 +15,10 @@
     ['detail', 'Detail 0410'],
     ['leer', 'Leer'],
     ['offline', 'Offline'],
+    ['adresseoffen', 'Adresse · offen 0428'],
+    ['adressenachgetragen', 'Adresse · nachgetragen 0406'],
+    ['adresseunvollstaendig', 'Adresse · beendet 0402'],
+    ['adresseluecken', 'Adresse · alle Lücken'],
   ];
   const params = new URLSearchParams(location.search);
   const preset = params.get('state') || 'normal';
@@ -41,10 +45,11 @@
     acked: kept.acked ?? [],
     ended: kept.ended ?? {},
     reasons: kept.reasons ?? {},
+    completed: kept.completed ?? {},
     amended: (live && readJson('fluvo-amended')) || {},
     minutes: {},
   };
-  const dataState = ['leer', 'offline'].includes(preset) ? preset : 'normal';
+  const dataState = ['leer', 'offline', 'adresseluecken'].includes(preset) ? preset : 'normal';
   const v = window.fluvoData.getView(dataState, ov);
   const staff = { ...v.staff, ...((live && readJson('fluvo-staff')) || {}) };
 
@@ -91,8 +96,21 @@
     filter: preset === 'offen' ? 'open' : 'all',
     type: 'all',
     q: preset === 'suche' ? 'probe' : preset === 'keintreffer' ? 'xyz' : '',
-    selected: preset === 'detail' ? '0410' : null,
+    selected:
+      {
+        detail: '0410',
+        adresseoffen: '0428',
+        adressenachgetragen: '0406',
+        adresseunvollstaendig: '0402',
+      }[preset] ?? null,
   };
+  // Nur lesen: offen als Aufforderung, beendet neutral. Nachgetragen wird in der Übersicht.
+  const addressFlag = (o) =>
+    o.addressPending
+      ? '<span class="warn-note who__flag">Adresse nachtragen</span>'
+      : o.addressGap
+        ? '<span class="who__sub">Adresse unvollständig</span>'
+        : '';
 
   // Suche wie besprochen: Nummer, Name, Straße oder die letzten Ziffern der Rufnummer (ab 3 Ziffern).
   const matches = (o, q) => {
@@ -185,7 +203,8 @@
         <td class="col-type">${o.typeLabel}${o.channel === 'voice' ? ' · KI' : ''}</td>
         <td>
           <span class="who__name">${esc(who)}${o.amended ? ' · geändert' : ''}</span>
-          ${o.addressFull ? `<span class="who__sub">${esc(o.addressFull)}</span>` : ''}
+          ${o.addressLabel ? `<span class="who__sub">${esc(o.addressLabel)}</span>` : ''}
+          ${addressFlag(o)}
           <span class="who__sub who__sub--small">${o.typeLabel} · ${o.createdLabel}</span>
         </td>
         <td class="st ${st.cls}">${esc(st.word)}<small>${esc(st.sub)}</small></td>
@@ -237,7 +256,7 @@
         <div class="who">
           <p>${I('user')}<span>${o.name ? esc(o.name) : 'ohne Namen'}</span></p>
           ${o.phone ? `<p>${I('phone')}<span>${esc(window.fluvoPhone(o.phone))}</span></p>` : ''}
-          ${o.address ? `<p>${I('pin')}<span>${esc(o.address)}, ${esc(o.addressLine2)}</span></p>` : ''}
+          ${o.addressDetail ? `<p>${I('pin')}<span>${esc(o.addressDetail)}${addressFlag(o)}</span></p>` : ''}
         </div>
         <div class="sheet__actions">
           ${

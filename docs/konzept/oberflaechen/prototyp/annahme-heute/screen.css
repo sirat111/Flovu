@@ -108,6 +108,10 @@
 .who__sub--small {
   display: none;
 }
+/* Kennzeichnung „Adresse nachtragen“ als eigene Zeile, in der Tabelle und im Detailblatt */
+.who__flag {
+  display: block;
+}
 /* Stand als Wort; Farbe nur zusätzlich */
 .st {
   font-weight: var(--weight-semibold);
@@ -234,6 +238,11 @@ a.btn {
   }
   .day__open {
     padding: 0 var(--space-2);
+  }
+  /* „In der Übersicht bearbeiten“ bricht um, statt über das schmale Blatt hinauszuragen */
+  .sheet__actions .btn--big {
+    white-space: normal;
+    text-align: center;
   }
   .day__tools .chips .btn {
     white-space: normal;

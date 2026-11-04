@@ -176,9 +176,75 @@
         note: 'Klingel defekt, bitte anrufen',
       },
     },
+    {
+      // Von Hand ohne Straße und Hausnummer angelegt; die PLZ bleibt Pflicht, Zone und Summe stehen.
+      order_number: '0428',
+      order_type: 'delivery',
+      status: 'received',
+      channel: 'manual',
+      acknowledged: true,
+      is_preorder: false,
+      created_at: t(19, 38, 0),
+      delivery_zone_id: 'z1',
+      items: [item(1, '23a', 'Pizza Salami', 'groß', 1150), item(1, '52', 'Pommes', null, 350)],
+      customer: {
+        contact_name: 'Testkundin Q',
+        contact_phone: '+49 30 23125 095',
+        street: null,
+        house_number: null,
+        postal_code: '99901',
+        floor: null,
+        note: null,
+      },
+    },
   ];
 
-  // Stoßzeit (Zustand `stoss`): neun weitere offene Bestellungen, damit 16 offen sind. Prüft, ob die
+  // Weitere Lücken (Zustand `adresseluecken`): Straße ohne Hausnummer; und nichts Anzeigbares, weil die
+  // PLZ keinen Ortsteil hat. Die Liste sagt dann „ohne Adresse“, nur das Detail nennt die PLZ.
+  const GAP_ORDERS = [
+    {
+      order_number: '0429',
+      order_type: 'delivery',
+      status: 'received',
+      channel: 'manual',
+      acknowledged: true,
+      is_preorder: false,
+      created_at: t(19, 35, 0),
+      delivery_zone_id: 'z2',
+      items: [item(2, '23', 'Pizza Margherita', 'groß', 1050)],
+      customer: {
+        contact_name: 'Testkunde R',
+        contact_phone: '+49 30 23125 096',
+        street: 'Probeweg',
+        house_number: null,
+        postal_code: '99902',
+        floor: '1. OG',
+        note: null,
+      },
+    },
+    {
+      order_number: '0430',
+      order_type: 'delivery',
+      status: 'received',
+      channel: 'manual',
+      acknowledged: true,
+      is_preorder: false,
+      created_at: t(19, 0, 0),
+      delivery_zone_id: 'z1',
+      items: [item(1, '41', 'Döner Teller', null, 990), item(2, '52', 'Pommes', null, 350)],
+      customer: {
+        contact_name: null,
+        contact_phone: '+49 30 23125 097',
+        street: null,
+        house_number: null,
+        postal_code: '99904',
+        floor: null,
+        note: null,
+      },
+    },
+  ];
+
+  // Stoßzeit (Zustand `stoss`): neun weitere offene Bestellungen, damit 17 offen sind. Prüft, ob die
   // Übersicht bei vollen Spalten lesbar bleibt. Gleiche erfundene Testdaten-Regeln wie oben.
   const RUSH_ORDERS = [
     [
@@ -386,7 +452,8 @@
       addr('Testkundin K', '081', 'Beispielweg', '9', '99902'), { delivery_zone_id: 'z2' }),
     done('0406', 'delivery', 'delivered', 'manual', t(18, 10), t(18, 41),
       [item(1, '23a', 'Pizza Salami', 'groß', 1150), item(1, '41', 'Döner Teller', null, 990)],
-      addr('Testkunde L', '083', 'Probeallee', '3', '99901'), { delivery_zone_id: 'z1', amended: true }),
+      addr('Testkunde L', '083', 'Probeallee', '3', '99901'),
+      { delivery_zone_id: 'z1', amended: true, address_completed_at: t(18, 20) }),
     done('0405', 'pickup', 'ended_unpaid', 'voice', t(17, 55), t(18, 30),
       [item(1, '23', 'Pizza Margherita', 'klein', 750), item(1, '14', 'Ayran', null, 200)],
       counter('Testkunde M', '082'), { reason: 'Nicht abgeholt' }),
@@ -397,7 +464,7 @@
       [item(1, '41', 'Döner Teller', null, 990)], null),
     done('0402', 'delivery', 'delivered', 'manual', t(17, 20), t(17, 58),
       [item(2, '23', 'Pizza Margherita', 'groß', 1050)],
-      addr('Testkunde O', '088', 'Beispielplatz', '1', '99902'), { delivery_zone_id: 'z2' }),
+      addr('Testkunde O', '088', null, null, '99902'), { delivery_zone_id: 'z2' }),
     done('0401', 'delivery', 'delivered', 'voice', t(17, 5), t(17, 40),
       [item(1, '23a', 'Pizza Salami', 'klein', 850), item(1, '23b', 'Pizza Funghi', 'klein', 800), item(1, '52', 'Pommes', null, 350)],
       addr('Testkundin P', '091', 'Probestraße', '11', '99901'), { delivery_zone_id: 'z1' }),
@@ -407,7 +474,7 @@
 
   const TYPE_LABEL = { delivery: 'Lieferung', pickup: 'Abholung', takeaway: 'Mitnehmen' };
   // Erfundene Orte wie in menu.js (Liefergebiete der Zonen).
-  const PLACE_NAME = { 99901: 'Beispielstadt-Mitte', 99902: 'Musterdorf' };
+  const PLACE_NAME = { 99901: 'Beispielstadt-Mitte', 99902: 'Musterdorf', 99903: 'Probehausen' };
   const STATUS_LABEL = {
     received: 'offen',
     delivered: 'Geliefert',
@@ -481,6 +548,17 @@
     if (!online) blocked = 'Offline: auf dem Bon abhaken und nach der Rückkehr hier nachtragen.';
 
     const c = o.customer;
+    // Straße und Hausnummer sind beim Anlegen weich: Anzeigen nennen nur, was da ist. Die Kennzeichnung
+    // gilt nur offen und sperrt nichts; eine beendete Bestellung heißt neutral „Adresse unvollständig“.
+    const streetLine = [c?.street, c?.house_number].filter(Boolean).join(' ');
+    const addressGap = o.order_type === 'delivery' && !(c?.street && c?.house_number);
+    const addressPending = addressGap && o.status === 'received';
+    if (addressPending) secondary.unshift({ key: 'address', label: 'Adresse nachtragen' });
+    // Liste: Ort, nie die PLZ. Detail: ohne Ortsteil die PLZ.
+    const placeName = c?.postal_code ? (PLACE_NAME[c.postal_code] ?? null) : null;
+    const placeLabel = c?.postal_code ? (placeName ?? c.postal_code) : null;
+    const addressLine2 = placeLabel ? [placeLabel, c.floor].filter(Boolean).join(' · ') : null;
+    const addressFull = [streetLine, placeName].filter(Boolean).join(', ') || null;
     return {
       ...o,
       typeLabel: TYPE_LABEL[o.order_type],
@@ -514,15 +592,16 @@
       })),
       name: c?.contact_name ?? null,
       phone: c?.contact_phone ?? null,
-      address: c?.street ? `${c.street} ${c.house_number}` : null,
-      // Angezeigt wird der Ort, nicht die PLZ (Sirat 2026-10-18); die PLZ bleibt nur in den Daten.
-      addressLine2: c?.street
-        ? [PLACE_NAME[c.postal_code] ?? c.postal_code, c.floor].filter(Boolean).join(' · ')
-        : null,
-      // Ganze Adresse mit Ort, damit man die Richtung sieht (Sirat 2026-10-18).
-      addressFull: c?.street
-        ? [`${c.street} ${c.house_number}`, PLACE_NAME[c.postal_code] ?? c.postal_code].join(', ')
-        : null,
+      address: streetLine || null,
+      addressLine2,
+      addressDetail: [streetLine, addressLine2].filter(Boolean).join(', ') || null,
+      placeLabel,
+      // Ganze Adresse mit Ort, damit man die Richtung sieht (Sirat 2026-10-18). Die Suche liest nur diese
+      // Zeile, nie den Platzhalter in addressLabel.
+      addressFull,
+      addressLabel: addressFull ?? (o.order_type === 'delivery' ? 'ohne Adresse' : null),
+      addressGap,
+      addressPending,
       note: c?.note ?? null,
       next,
       secondary,
@@ -550,6 +629,9 @@
       h.push({ at: o.created_at + 60, text: `Quittiert, Bon gedruckt · ${who}` });
     if (o.channel === 'manual') h.push({ at: o.created_at, text: 'Bon gedruckt' });
     if (o.amended) h.push({ at: null, text: `Geändert, Fassung 2 · ${who}` });
+    // Nur die Tatsache, nie der Wert: die Adresse gehört nicht ins Protokoll (Regel 8).
+    if (o.address_completed_at)
+      h.push({ at: o.address_completed_at, text: `Adresse nachgetragen · ${who}` });
     if (o.status !== 'received')
       h.push({
         at: o.ended_at ?? now,
@@ -564,9 +646,19 @@
 
   // `ov` spielt Klicks im Prototyp nach: quittierte Nummern und beendete Bestellungen (Nummer → Status).
   function getView(state, ov = { acked: [], ended: {} }) {
-    // „nachtragen“ ist „zurueck“ mit offenem Nachtrag-Blatt (Vorführ-Zustand der Übersicht).
+    // „nachtragen“ ist „zurueck“ mit offenem Blatt „Wann übergeben?“ nach dem Ausfall (Vorführ-Zustand der
+    // Übersicht); das Nachtragen der Adresse heißt `adressenachtrag` und läuft auf den normalen Daten.
     const asked = state === 'nachtragen' ? 'zurueck' : state;
-    const s = ['normal', 'leer', 'hinweis', 'offline', 'stoss', 'zurueck', 'vortag'].includes(asked)
+    const s = [
+      'normal',
+      'leer',
+      'hinweis',
+      'offline',
+      'stoss',
+      'zurueck',
+      'vortag',
+      'adresseluecken',
+    ].includes(asked)
       ? asked
       : 'normal';
     const empty = s === 'leer';
@@ -577,7 +669,13 @@
     const now = empty ? t(17, 5, 0) : back ? OUTAGE.to : t(19, 42, 20);
     const printedUnacked = s === 'hinweis';
 
-    let source = empty ? [] : s === 'stoss' ? [...OPEN_ORDERS, ...RUSH_ORDERS] : OPEN_ORDERS;
+    let source = empty
+      ? []
+      : s === 'stoss'
+        ? [...OPEN_ORDERS, ...RUSH_ORDERS]
+        : s === 'adresseluecken'
+          ? [...OPEN_ORDERS, ...GAP_ORDERS]
+          : OPEN_ORDERS;
     if (printedUnacked)
       source = source.map((o) =>
         o.order_number === '0418' ? { ...o, created_at: t(19, 39, 30) } : o,
@@ -606,6 +704,22 @@
         customer: a.customer ? { ...o.customer, ...a.customer } : o.customer,
       };
     });
+    // Adresse nachgetragen: Straße und Hausnummer zusammen; PLZ und Ort bleiben, ein leeres Stockwerk
+    // lässt ein vorhandenes stehen.
+    source = source.map((o) => {
+      const a = ov.completed?.[o.order_number];
+      if (!a) return o;
+      return {
+        ...o,
+        address_completed_at: now,
+        customer: {
+          ...o.customer,
+          street: a.street,
+          house_number: a.house,
+          ...(a.floor ? { floor: a.floor } : {}),
+        },
+      };
+    });
 
     const derived = source.map((o) =>
       deriveOrder(o, now, {
@@ -630,6 +744,7 @@
     );
     const done = [...justEnded, ...doneDerived].map((d) => ({
       ...d,
+      addressPending: false,
       typeLabel: TYPE_LABEL[d.order_type],
       statusLabel: STATUS_LABEL[d.status],
       channelLabel: CHANNEL_LABEL[d.channel],
@@ -662,14 +777,15 @@
         title: 'Do 15.10. ist noch nicht abgeschlossen',
         text: 'Der Inhaber schließt den Tag ab, auch vom Handy. Der Betrieb läuft normal weiter.',
       });
-    // Wieder verbunden: Dauer, KI wieder an, Nachtragen, nachgedruckte Bons (bis „Alles nachgetragen“).
+    // Wieder verbunden: Dauer, KI wieder an, Nachtragen, nachgedruckte Bons (bis „Übergaben nachgetragen“).
     if (back && !ov.recovered) {
       alerts.push({
         kind: 'reconnected',
         tone: 'info',
         title: `Wieder verbunden seit ${clock(OUTAGE.to)} · ${Math.round((OUTAGE.to - OUTAGE.from) / 60)} Min offline`,
         text: 'Die KI nimmt wieder an. Was während des Ausfalls abgeholt oder geliefert wurde, jetzt nachtragen: beim Abhaken fragt fluvo nach der Uhrzeit. Papier-Bestellungen bleiben auf Papier.',
-        action: { act: 'recovered', label: 'Alles nachgetragen' },
+        // „Alles“ wäre falsch, solange eine Bestellung „Adresse nachtragen“ trägt: Hier geht es um Übergaben.
+        action: { act: 'recovered', label: 'Übergaben nachgetragen' },
       });
       alerts.push({
         kind: 'reprint',

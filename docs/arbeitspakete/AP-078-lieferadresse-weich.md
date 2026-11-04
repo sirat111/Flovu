@@ -78,6 +78,7 @@ Keine Migration: Alle Adressspalten dürfen schon leer sein. Bestehende Tests, d
 - **Entschieden 2026-11-04:** „Adresse nachtragen“ sperrt nichts, auch nicht das Beenden oder eine spätere Übergabe an den Fahrer.
 - **Entschieden 2026-11-04:** Straße und Hausnummer werden nur zusammen nachgetragen.
 - **Entschieden 2026-11-04:** Die Etage ist beim Nachtrag optional. Ein leeres Feld lässt eine vorhandene Etage stehen.
+- **Prototyp von Sirat bestätigt 2026-11-04** samt Empfehlungen: Vorhandene Straße im Blatt vorbelegt, gesendet wird beides; „Adresse merken?“ entfällt ohne Straße (im Prototyp noch nachziehen); „Übergaben nachgetragen“ statt „Alles nachgetragen“, die App übernimmt das; Wort „Stockwerk“; keine Straßenvorschläge im Blatt und keine Kennzeichnung in der Jetzt-Leiste.
 - Zur Kenntnis bei Sirat, keine Einwände bisher: Der Pflicht-Hinweis aus FA-11 bei gedrucktem Bon gilt auch beim Nachtrag; wirksam erst mit dem Druck-Modul.
 
 ## Ergebnis

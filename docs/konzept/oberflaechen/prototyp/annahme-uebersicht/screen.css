@@ -155,6 +155,14 @@
   display: grid;
   gap: var(--space-3);
 }
+/* Kennzeichnung „Adresse nachtragen“ als eigene Zeile unter der Adresse im Detailblatt */
+.who__flag {
+  display: block;
+}
+/* In der Zeile bleibt die Kennzeichnung ein Stück: sie bricht als Ganzes um, nicht mitten im Wort-Paar */
+.row__sub .warn-note {
+  white-space: nowrap;
+}
 /* Detailblatt bei Abholung und Mitnehmen: fluvo kassiert nicht, die Summe nennt die Annahme dem Kunden */
 .sheet__pay {
   display: flex;

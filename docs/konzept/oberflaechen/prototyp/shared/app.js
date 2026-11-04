@@ -76,6 +76,7 @@
         ended: kept.ended ?? {},
         minutes: {},
         reasons: kept.reasons ?? {},
+        completed: kept.completed ?? {},
         amended,
       };
       const persist = () => {
@@ -83,7 +84,12 @@
         try {
           sessionStorage.setItem(
             'fluvo-ended',
-            JSON.stringify({ ended: ov.ended, reasons: ov.reasons, acked: ov.acked }),
+            JSON.stringify({
+              ended: ov.ended,
+              reasons: ov.reasons,
+              acked: ov.acked,
+              completed: ov.completed,
+            }),
           );
         } catch {
           /* privater Modus */
@@ -92,6 +98,7 @@
       // picked: von Hand gewaehlt (fuer Varianten, die nur dann aufklappen); erneuter Tipp klappt zu.
       // cancel: { no, reason, note } solange das Blatt „Stornieren“ offen ist (FA-11).
       // late: { no } solange „wann übergeben?“ nach dem Ausfall offen ist (AP-045).
+      // address: { no, street, house, floor, errors } solange „Adresse nachtragen“ offen ist (AP-078).
       const ui = {
         selected: null,
         picked: false,
@@ -99,6 +106,38 @@
         timePick: null,
         cancel: null,
         late: null,
+        address: null,
+      };
+      const openAddress = (no) => {
+        const c = view().open.find((x) => x.order_number === no)?.customer;
+        ui.address = {
+          no,
+          street: c?.street ?? '',
+          house: c?.house_number ?? '',
+          floor: '',
+          errors: {},
+        };
+        ui.selected = no;
+        ui.picked = true;
+      };
+      // Fokus ins erste leere Pflichtfeld; sind beide da, ins Stockwerk.
+      const focusAddress = () => {
+        const a = ui.address;
+        root
+          .querySelector(
+            a.errors.street || !a.street
+              ? '#addr-street'
+              : a.errors.house || !a.house
+                ? '#addr-house'
+                : '#addr-floor',
+          )
+          ?.focus();
+      };
+      const closeAddress = () => {
+        const { no } = ui.address;
+        ui.address = null;
+        paint();
+        root.querySelector(`[data-focus-key="address-${no}"]`)?.focus();
       };
       const MAX_CANCEL_NOTE = 200; // MAX_END_REASON_NOTE_LENGTH
       // Feste Live-Region ausserhalb von #app, damit Ansagen beim Neuzeichnen nicht verloren gehen.
@@ -159,6 +198,16 @@
 
       // Zeitwahl der Jetzt-Leiste schließt mit Escape; der Fokus geht zurück auf die Uhrzeit.
       root.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && ui.address) {
+          e.stopPropagation();
+          closeAddress();
+          return;
+        }
+        if (e.key === 'Enter' && ui.address && e.target.matches('.field__input')) {
+          e.preventDefault();
+          root.querySelector('[data-act="asave"]')?.click();
+          return;
+        }
         if (e.key === 'Escape' && ui.late) {
           e.stopPropagation();
           const no = ui.late.no;
@@ -212,10 +261,38 @@
         }
         const { act, no, key } = el.dataset;
         const v = view();
-        // ---------- Nach dem Ausfall: nachtragen (AP-045) ----------
+        // ---------- Blatt „Adresse nachtragen“ (AP-078) ----------
+        if (act === 'aback') {
+          closeAddress();
+          return;
+        }
+        if (act === 'asave') {
+          const a = ui.address;
+          const street = a.street.trim();
+          const house = a.house.trim();
+          a.errors = {
+            ...(street ? {} : { street: 'Straße fehlt.' }),
+            ...(house ? {} : { house: 'Hausnummer fehlt.' }),
+          };
+          if (a.errors.street || a.errors.house) {
+            paint();
+            focusAddress();
+            live.textContent = [a.errors.street, a.errors.house].filter(Boolean).join(' ');
+            return;
+          }
+          ov.completed[a.no] = { street, house, floor: a.floor.trim() };
+          const { no: done } = a;
+          ui.address = null;
+          // Die Adresse selbst nie in die Meldung: sie läuft auch über die Live-Region.
+          toast(`Adresse von Bestellung ${done} nachgetragen.`);
+          paint();
+          root.querySelector('.sheet__close')?.focus();
+          return;
+        }
+        // ---------- Nach dem Ausfall: Übergaben nachtragen (AP-045) ----------
         if (act === 'recovered') {
           ov.recovered = true;
-          toast('Nachtragen beendet.');
+          toast('Übergaben nachgetragen.');
           paint();
           (root.querySelector('.now button, .row__open') ?? root.querySelector('.foot a'))?.focus();
           return;
@@ -319,8 +396,15 @@
         }
         if (act === 'run' && o) {
           ui.selected = no;
-          if (o.blocked && key !== 'amend') toast(o.blocked);
-          else if (key === 'acknowledge') {
+          if (o.blocked && key === 'address')
+            toast('Offline: Adresse erst mit Verbindung nachtragen.');
+          else if (o.blocked && key !== 'amend') toast(o.blocked);
+          else if (key === 'address') {
+            openAddress(no);
+            paint();
+            focusAddress();
+            return;
+          } else if (key === 'acknowledge') {
             ov.acked.push(no);
             toast(`Bestellung ${no} quittiert. Bon wird gedruckt.`);
           } else if ((key === 'deliver' || key === 'handover') && v.recovery) {
@@ -364,6 +448,10 @@
 
       // Freitext beim Storno: nur mitschreiben, nicht neu zeichnen (Cursor und Tastatur bleiben).
       root.addEventListener('input', (e) => {
+        if (ui.address && e.target.dataset.addr) {
+          ui.address[e.target.dataset.addr] = e.target.value;
+          return;
+        }
         if (e.target.id !== 'cancel-note' || !ui.cancel) return;
         ui.cancel.note = e.target.value;
         const n = root.querySelector('#cancel-note-count');
@@ -380,6 +468,8 @@
         nieabgeholt: ['unpaid', '0417'],
         nichtzugestellt: ['unpaid', '0414'],
         nachtragen: ['late', '0414'],
+        adressedetail: ['detail', '0428'],
+        adressenachtrag: ['address', '0428'],
       }[new URLSearchParams(location.search).get('state')];
       const openNo = new URLSearchParams(location.search).get('open');
       if (openNo && view().open.some((o) => o.order_number === openNo)) {
@@ -390,11 +480,13 @@
         ui.selected = OPEN_AT_START[1];
         ui.picked = true;
         if (OPEN_AT_START[0] === 'late') ui.late = { no: OPEN_AT_START[1] };
-        else ui.cancel = { kind: OPEN_AT_START[0], no: OPEN_AT_START[1], reason: null, note: '' };
+        else if (OPEN_AT_START[0] === 'address') openAddress(OPEN_AT_START[1]);
+        else if (OPEN_AT_START[0] !== 'detail')
+          ui.cancel = { kind: OPEN_AT_START[0], no: OPEN_AT_START[1], reason: null, note: '' };
       }
       paint();
-      if (OPEN_AT_START)
-        root.querySelector('[data-act="creason"], [data-act="latenow"]')?.focus();
+      if (OPEN_AT_START) root.querySelector('[data-act="creason"], [data-act="latenow"]')?.focus();
+      if (ui.address) focusAddress();
       // Rückkehr von „Ändern“: kurze Meldung (Prototyp: ?msg=…).
       const msg = new URLSearchParams(location.search).get('msg');
       if (msg) {
