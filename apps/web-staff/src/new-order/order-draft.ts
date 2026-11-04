@@ -888,7 +888,8 @@ export function clearManualTotal(draft: OrderDraft): DraftEdit {
 
 // `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich. `carried`: vom Vortag
 // mitgenommen; eine Bestellung von gestern gehört nicht in den neuen Tag.
-// `address`: bei Lieferung fehlt Ort, Straße oder Hausnummer — das Schema verlangt sie.
+// `address`: bei Lieferung fehlt Ort, Straße oder Hausnummer. Den Ort verlangt auch das Schema, Straße
+// und Hausnummer verlangt nur noch das Tablet.
 export type SubmitFailure = 'no_items' | 'address' | 'sending' | 'created' | 'carried';
 
 export type DraftSubmit =

@@ -49,6 +49,11 @@ interface AddressColumns {
 const GAP: AddressColumns = { street: null, houseNumber: null, postalCode: POSTAL_CODE };
 // Strasse und Hausnummer sind da: Kaputt ist sie allein wegen der fehlenden PLZ.
 const NO_POSTAL_CODE: AddressColumns = { street: STREET, houseNumber: HOUSE, postalCode: null };
+// Die zwei Wege zum kaputten Beleg: Der Left Join liefert ohne Kundenzeile ebenfalls keine PLZ.
+const BROKEN = [
+  { title: 'a delivery without a postal code', address: NO_POSTAL_CODE },
+  { title: 'a delivery without a customer row', address: null },
+] as const;
 
 const LISTS = [
   { view: 'open', status: 'received', pending: true, schema: OpenOrdersResponseSchema },
@@ -104,10 +109,11 @@ describe('GET /api/orders and /api/orders/:id — a delivery with a gap in the a
     return seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
   }
 
+  // `address: null` legt die Lieferung ganz ohne Kundenzeile an.
   async function insertDelivery(
     s: SessionFixture,
     status: 'received' | 'delivered',
-    address: AddressColumns,
+    address: AddressColumns | null,
     opts: { readonly withoutZone?: boolean } = {},
   ): Promise<string> {
     const id = randomUUID();
@@ -132,21 +138,23 @@ describe('GET /api/orders and /api/orders/:id — a delivery with a gap in the a
           zoneId === null ? null : 200,
         ],
       );
-      await migrator.query(
-        `insert into order_customer_details
-           (order_id, tenant_id, contact_name, delivery_street, delivery_house_number,
-            delivery_postal_code, delivery_city_district)
-         values ($1, $2, $3, $4, $5, $6, $7)`,
-        [
-          id,
-          s.tenantId,
-          CONTACT_NAME,
-          address.street,
-          address.houseNumber,
-          address.postalCode,
-          DISTRICT,
-        ],
-      );
+      if (address !== null) {
+        await migrator.query(
+          `insert into order_customer_details
+             (order_id, tenant_id, contact_name, delivery_street, delivery_house_number,
+              delivery_postal_code, delivery_city_district)
+           values ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            id,
+            s.tenantId,
+            CONTACT_NAME,
+            address.street,
+            address.houseNumber,
+            address.postalCode,
+            DISTRICT,
+          ],
+        );
+      }
       if (status === 'delivered') {
         await migrator.query(
           `insert into order_events (tenant_id, seq, order_id, type, payload, actor, occurred_at)
@@ -305,6 +313,39 @@ describe('GET /api/orders and /api/orders/:id — a delivery with a gap in the a
         await app.close();
       }
     });
+
+    it.each(BROKEN)(
+      'two-tenant: the entry for $title of tenant B is missing from the answer for tenant A',
+      async ({ address }) => {
+        const a = await session();
+        const b = await session();
+        const bBroken = await insertDelivery(b, status, address);
+        const app = buildApp({ deps });
+        try {
+          const aRes = await app.inject({
+            method: 'GET',
+            url: `/api/orders?view=${view}`,
+            headers: { cookie: a.cookie },
+          });
+          expect(aRes.statusCode).toBe(200);
+          const aPage = schema.parse(aRes.json());
+          expect(aPage.incomplete).toEqual([]);
+          expect(aPage.orders).toEqual([]);
+          expect(aRes.body).not.toContain(bBroken);
+          const bRes = await app.inject({
+            method: 'GET',
+            url: `/api/orders?view=${view}`,
+            headers: { cookie: b.cookie },
+          });
+          expect(bRes.statusCode).toBe(200);
+          expect(schema.parse(bRes.json()).incomplete.map((i) => [i.id, i.problem])).toEqual([
+            [bBroken, 'delivery_without_address'],
+          ]);
+        } finally {
+          await app.close();
+        }
+      },
+    );
   });
 
   describe('detail', () => {
@@ -404,34 +445,37 @@ describe('GET /api/orders and /api/orders/:id — a delivery with a gap in the a
     });
 
     // Kein Orakel: Dass der Beleg bei B kaputt ist, darf A nicht am Status erkennen.
-    it('two-tenant: a broken order of tenant B answers 404 for tenant A, only tenant B gets the 500', async () => {
-      const a = await session();
-      const b = await session();
-      const bBroken = await insertDelivery(b, 'received', NO_POSTAL_CODE);
-      const app = buildApp({ deps });
-      try {
-        const foreign = await app.inject({
-          method: 'GET',
-          url: `/api/orders/${bBroken}`,
-          headers: { cookie: a.cookie },
-        });
-        const unknown = await app.inject({
-          method: 'GET',
-          url: `/api/orders/${randomUUID()}`,
-          headers: { cookie: a.cookie },
-        });
-        expect(foreign.statusCode).toBe(404);
-        expect(foreign.body).toBe(unknown.body);
-        const own = await app.inject({
-          method: 'GET',
-          url: `/api/orders/${bBroken}`,
-          headers: { cookie: b.cookie },
-        });
-        expect(own.statusCode).toBe(500);
-      } finally {
-        await app.close();
-      }
-    });
+    it.each(BROKEN)(
+      'two-tenant: $title of tenant B answers 404 for tenant A like an unknown ID, only tenant B gets the 500',
+      async ({ address }) => {
+        const a = await session();
+        const b = await session();
+        const bBroken = await insertDelivery(b, 'received', address);
+        const app = buildApp({ deps });
+        try {
+          const foreign = await app.inject({
+            method: 'GET',
+            url: `/api/orders/${bBroken}`,
+            headers: { cookie: a.cookie },
+          });
+          const unknown = await app.inject({
+            method: 'GET',
+            url: `/api/orders/${randomUUID()}`,
+            headers: { cookie: a.cookie },
+          });
+          expect(foreign.statusCode).toBe(404);
+          expect(foreign.body).toBe(unknown.body);
+          const own = await app.inject({
+            method: 'GET',
+            url: `/api/orders/${bBroken}`,
+            headers: { cookie: b.cookie },
+          });
+          expect(own.statusCode).toBe(500);
+        } finally {
+          await app.close();
+        }
+      },
+    );
 
     it('stays 500 without a postal code and names nothing personal', async () => {
       const s = await session();

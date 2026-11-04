@@ -112,11 +112,6 @@ const COLOR_SCHEMES = ['light', 'dark'] as const;
 // --target-min aus tokens.css.
 const TARGET_MIN = 52;
 
-interface SeedRow {
-  readonly contact_name: string | null;
-  readonly acknowledged: boolean;
-}
-
 const OPEN_VOICE_DELIVERY = 'Familie Muster (erfunden)';
 const OPEN_PICKUP = 'Abholung Beispiel (erfunden)';
 const DELIVERED = 'Büro Testfirma (erfunden)';
@@ -350,21 +345,9 @@ test.describe('Annahme · Heute und Übersicht auf einen Blick', () => {
     }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
       await signIn(page, seed);
-      // Im Seed steht jede offene Lieferung in „Quittieren“; hier soll auch die letzte Spalte Zeilen haben.
-      await page.route(/\/api\/orders\?(.*&)?view=open/, async (route) => {
-        const response = await route.fetch();
-        const list: { readonly orders: readonly SeedRow[] } = await response.json();
-        await route.fulfill({
-          response,
-          json: {
-            ...list,
-            orders: list.orders.map((order) =>
-              order.contact_name === OPEN_VOICE_DELIVERY ? { ...order, acknowledged: true } : order,
-            ),
-          },
-        });
-      });
       await openOverview(page, seed);
+      // Die letzte Spalte hat Zeilen: Der Seed legt eine quittierte Lieferung ohne Straße an.
+      await expect(page.locator('.lane--deliver .row').first()).toBeVisible();
 
       await page.locator('.lane--ack h2').focus();
       const visited: string[] = [];

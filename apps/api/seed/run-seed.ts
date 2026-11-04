@@ -487,6 +487,24 @@ function demoOrders(menu: SeededMenu): readonly DemoOrder[] {
         items: [{ item_id: menu.cola.itemId, variant_id: variantOf(menu.cola, 0), quantity: 2 }],
       },
     },
+    {
+      // Regulaere Lieferung, deren Strasse und Hausnummer die Annahme noch nicht hat (ADR 0040, Nachtrag
+      // 2026-11-04): Zone und Gebuehr kommen aus der PLZ. Zuletzt, damit die Nummern der anderen bleiben.
+      then: 'none',
+      draft: {
+        order_type: 'delivery',
+        contact_name: 'Lieferung ohne Straße (erfunden)',
+        contact_phone: '+49 30 23125 110',
+        delivery_address: { postal_code: POSTAL_CODE },
+        items: [
+          {
+            item_id: menu.margherita.itemId,
+            variant_id: variantOf(menu.margherita, 1),
+            quantity: 2,
+          },
+        ],
+      },
+    },
   ];
 }
 

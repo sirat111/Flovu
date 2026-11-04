@@ -238,6 +238,30 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
     ]);
   });
 
+  // Eigener Tenant: Die Datenbank lässt die Fehlpflege zu, das Anlegen lehnte die PLZ aber ab.
+  it('leaves an area out whose postal code is nothing but blanks, never its value', async () => {
+    const tenant = (await seedTenant(migrator, { name: 'Test-Pizzeria PLZ leer (erfunden)' })).id;
+    const zone = await seedDeliveryZone(migrator, tenant, { name: 'Zone PLZ leer (erfunden)' });
+    await seedDeliveryZoneArea(migrator, tenant, zone, { postalCode: '   ' });
+    await seedDeliveryZoneArea(migrator, tenant, zone, { postalCode: '98760' });
+    const ids = await placeIds(tenant);
+    const found: unknown[] = [];
+
+    const result = await withTenant(tenant, (tx) =>
+      listDeliveryPlaces(tx, { onInvalid: (entry, issues) => found.push({ entry, issues }) }),
+    );
+
+    expect(DeliveryPlacesResponseSchema.safeParse(result).success).toBe(true);
+    expect(result.places.map((place) => place.postal_code)).toEqual(['98760']);
+    expect(result.incomplete).toEqual([{ place_id: ids['   |'], problem: 'invalid_area' }]);
+    expect(found).toEqual([
+      {
+        entry: { place_id: ids['   |'], problem: 'invalid_area' },
+        issues: [{ path: 'postal_code', code: 'custom' }],
+      },
+    ]);
+  });
+
   it('never lists the areas of another tenant, and the other tenant sees its own', async () => {
     const text = JSON.stringify(await withTenant(tenantA, (tx) => listDeliveryPlaces(tx)));
     expect(text).not.toContain('Fremdteil');

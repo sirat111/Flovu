@@ -25,7 +25,7 @@ import {
 // Luecke tragen `delivery_address_pending: true`, beendete `false`.
 // Geprueft in Uebersicht (offen, erledigt), „Heute" und Detail. Gelesen wird als `fluvo_app` ueber
 // `withTenant`, damit RLS greift; die Testdaten legt die Eigentuemer-Rolle roh an, weil `createOrder`
-// solche Belege heute nicht schreibt.
+// kaputte Belege nie schreibt.
 
 // 12:00 Berlin, Geschaeftstag 2026-10-06.
 const NOW = new Date('2026-10-06T10:00:00.000Z');
@@ -429,6 +429,21 @@ describe('order read paths — a delivery with a postal code but no street or ho
       expect(bPage.orders.map((o) => o.id)).toEqual([bGap]);
       expect(bPage.incomplete.map((i) => i.id)).toEqual([bBroken]);
     });
+
+    it('two-tenant: a delivery of tenant B without a customer row is no entry for tenant A', async () => {
+      const a = await freshTenant('iso-row-A');
+      const b = await freshTenant('iso-row-B');
+      const bBroken = await insertDelivery(b, status, null);
+
+      const aPage = await read(a.tenant.id);
+      expect(aPage.orders).toEqual([]);
+      expect(aPage.incomplete).toEqual([]);
+
+      const bPage = await read(b.tenant.id);
+      expect(bPage.incomplete.map((i) => [i.id, i.problem])).toEqual([
+        [bBroken, 'delivery_without_address'],
+      ]);
+    });
   });
 
   // Der Erledigt-Eintrag entsteht aus dem offenen Eintrag. Ein dort berechnetes Merkmal wuerde er
@@ -591,6 +606,19 @@ describe('order read paths — a delivery with a postal code but no street or ho
 
       const foreign = await withTenant(a.tenant.id, (tx) => readOrderDetail(tx, bBroken));
       expect(foreign).toEqual({ ok: false, reason: 'not_found' });
+
+      await expect(withTenant(b.tenant.id, (tx) => readOrderDetail(tx, bBroken))).rejects.toThrow();
+    });
+
+    it('two-tenant: a delivery of tenant B without a customer row is not_found for tenant A like an unknown ID, only tenant B gets the failure', async () => {
+      const a = await freshTenant('detail-oracle-row-A');
+      const b = await freshTenant('detail-oracle-row-B');
+      const bBroken = await insertDelivery(b, 'received', null);
+
+      const foreign = await withTenant(a.tenant.id, (tx) => readOrderDetail(tx, bBroken));
+      const unknown = await withTenant(a.tenant.id, (tx) => readOrderDetail(tx, randomUUID()));
+      expect(foreign).toEqual({ ok: false, reason: 'not_found' });
+      expect(foreign).toEqual(unknown);
 
       await expect(withTenant(b.tenant.id, (tx) => readOrderDetail(tx, bBroken))).rejects.toThrow();
     });

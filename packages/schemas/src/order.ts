@@ -72,7 +72,7 @@ export type OrderItem = z.infer<typeof OrderItemSchema>;
 // Nie in Ereignissen, Logs, Fehlermeldungen oder URLs.
 // Die `delivery_*`-Spalten fehlen hier bewusst: diese Form bleibt adressfrei. Der Lesepfad der
 // Uebersicht hat sein eigenes Detail-Schema mit Adresse (`OrderDetailSchema` in http/order-reads.ts);
-// die Eingabeform ist `DeliveryAddressSchema`.
+// die Eingabeformen sind `DeliveryAddressSchema` und, nur beim Anlegen, `DeliveryAddressWithGapsSchema`.
 export const OrderCustomerDetailsSchema = z
   .object({
     order_id: z.uuid(),

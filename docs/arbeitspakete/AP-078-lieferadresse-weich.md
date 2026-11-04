@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (am Gerät, 2026-11-01, Befund aus AP-070 E-e0; Entscheidung F12)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-04 (Epic AP-060)
-- **Phase:** Bauen (S1 verifiziert, S2 als Nächstes)
+- **Phase:** Bauen (S1 und S2 verifiziert, S3 als Nächstes)
 - **Rang:** 2.891 — Nutzen: Annahme kann eine Lieferung anlegen, auch wenn der Kunde Straße oder Hausnummer erst später nennt; heute sperrt das Anlegen. Vor AP-075, weil es jeden Lieferanruf betrifft
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-04 · **Fertig am:** —
@@ -31,6 +31,7 @@ Heute verlangt das Anlegen einer Lieferung Straße, Hausnummer und PLZ (`Deliver
 - [ ] Neuer Kern-Befehl `completeDeliveryAddress` (Nachtrag ADR 0022) mit Ereignis `order.delivery_address_completed` — nur Anfügen, Adresse nur in `order_customer_details`, nie im Ereignis-Payload; Zwei-Tenant-Test
 - [ ] Tablet: Rückfrage-Blatt nennt die fehlenden Felder als Hinweis im selben Blatt wie Mindestwert/Name (ein Blatt, [ADR 0043](../decisions/0043-genau-einmal-anlegen-tablet-app.md)); Übersicht und Detailblatt zeigen „Adresse nachtragen“; Nachtragen im Detailblatt, Beträge weiterhin nur vom Server
 - [ ] Bon-Vertrag (FA-06, Modul printing, sobald gebaut): „ADRESSE NACHTRAGEN“ sichtbar statt leerer Zeile — als Anforderung festgehalten
+- [ ] Tablet: Ein eingefügtes unsichtbares Zeichen führt zu einem Satz am Feld, der die Lösung nennt (Feld leeren und neu tippen), statt zum heutigen „So nicht möglich. Bitte prüfen.“; Test mit echtem Zeichen (T1)
 - [ ] Nutzerreise E-e-tauglich: Vorleser liest den Hinweis und die Kennzeichnung; axe grün hell/dunkel
 - [ ] FA-05 und Datenwörterbuch nachgezogen; `pnpm check` grün, e2e grün
 
@@ -76,7 +77,8 @@ Keine Migration: Alle Adressspalten dürfen schon leer sein. Bestehende Tests, d
 - Ansage, dass Code entstehen darf — **erteilt 2026-11-04:** nach dem Merge der offenen PRs, vor „Ohne“.
 - **Entschieden 2026-11-04:** „Adresse nachtragen“ sperrt nichts, auch nicht das Beenden oder eine spätere Übergabe an den Fahrer.
 - **Entschieden 2026-11-04:** Straße und Hausnummer werden nur zusammen nachgetragen.
-- Offen, vor Scheibe P: Etage beim Nachtrag optional erlauben? Gilt der Pflicht-Hinweis aus FA-11 bei gedrucktem Bon auch beim Nachtrag? (Erst mit dem Druck-Modul wirksam.)
+- **Entschieden 2026-11-04:** Die Etage ist beim Nachtrag optional. Ein leeres Feld lässt eine vorhandene Etage stehen.
+- Zur Kenntnis bei Sirat, keine Einwände bisher: Der Pflicht-Hinweis aus FA-11 bei gedrucktem Bon gilt auch beim Nachtrag; wirksam erst mit dem Druck-Modul.
 
 ## Ergebnis
 
@@ -86,5 +88,11 @@ Noch nicht vorgeführt; der Zyklus oben gilt fürs ganze Paket.
 
 - **Geprüft:** `code-reviewer` zweimal, `database-reviewer`, `compliance-guard`, `type-design-analyzer`, `react-reviewer`, `tenant-isolation-guard`, `security-reviewer`, alle ohne Vorwissen. Keine Blocker; alle Muss für diese Scheibe behoben.
 - **Verifiziert:** `pnpm check` grün (4781 Unit/Web, 1587 DB), `pnpm audit --prod` ohne Funde. `pnpm test:e2e` 504 grün, gelaufen vor der letzten kleinen Änderung am Storno-Blatt und an zwei Tests. Abdeckung 56 % nur Unit-Projekt, kein Maß.
-- **In S2 mitnehmen:** Trimmen am Eingang (Muss aus zwei Prüfungen, sonst lässt sich das Merkmal mit Leerzeichen umgehen); Zwei-Tenant-Test für „ohne Kundenzeile“ auf Kern- und Routenebene; fremder kaputter Eintrag fehlt in der Listenantwort.
+- **In S2 erledigt:** Trimmen am Eingang; Zwei-Tenant-Test für „ohne Kundenzeile“ auf Kern- und Routenebene; fremder kaputter Eintrag fehlt in der Listenantwort.
 - **Benannt, außerhalb des Pakets:** Logger ohne zweite Schwärzung; Joins in Übersicht und Detail nicht zusätzlich an `tenant_id` gebunden; Offen- und Erledigt-Liste prüfen nicht je Zeile; Personendaten-Hook erkennt Spaltennamen nicht; ein offenes Tablet mit altem Stand zeigt nach einem Update Fehler, bis es neu lädt; leere PLZ `''` nur mit Rohdaten erreichbar. Sammeln für AP-049. Gelöschte Kundendaten: Q84.
+
+**S2 · Anlegen (2026-11-04, verifiziert, PR offen).** `createOrder` nimmt von einer Person eine Lieferung ohne Straße oder Hausnummer; Zone, Gebühr und Summe bleiben gleich. Alle anderen Akteure und `amendOrder` brauchen die volle Adresse. Adressfelder werden getrimmt und lehnen Steuerzeichen, Nullbyte und unsichtbare Zeichen ab. Der Seed legt eine „Lieferung ohne Straße“ an. Das Tablet sperrt weiter, das ändert T1.
+
+- **Geprüft:** `code-reviewer` zweimal, `type-design-analyzer`, `compliance-guard`, `security-reviewer`, ohne Vorwissen. Keine Blocker; alle Muss für diese Scheibe behoben.
+- **Prüfbefund übernommen:** Die Vorschau lehnt eine PLZ aus Leerzeichen jetzt mit 400 ab (Nachtrag ADR 0040). Das Tablet erreicht den Fall nicht.
+- **Wackel-Tests:** In rund jedem dritten vollen Lauf ein bis zwei wechselnde Web-Tests rot, auch auf dem unveränderten Stand (2 von 6 Läufen). Sitzungsvorschlag und Sammelliste in AP-049.

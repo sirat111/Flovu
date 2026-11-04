@@ -723,3 +723,10 @@ Q81 ist aus AP-070 E-d1 PR 2 (Prüfrunde 2, 2026-11-02) entstanden — eine Lüc
 **Herkunft:** Prüfung von AP-078 Scheibe S1 (`compliance-guard`, `database-reviewer`), 2026-11-04.
 **Wer:** `architect` beim Bau des Löschwegs; Sirat nur, falls die Anzeige für den Inhaber eine Produktfrage wird.
 
+### Q85 · Telefon-KI am bekannten Lieferort: ohne Adresse oder volle Adresse?
+**Warum wichtig:** [FA-24](konzept/anwendungsfaelle/FA-24-bekannte-lieferorte.md) sagt: Nennt der Anrufer einen bekannten Ort, übernimmt die KI die Zone und braucht „keine Adresse“. [ADR 0040](decisions/0040-quoteorder-eine-rechnung.md) (Nachtrag 2026-11-04) und AP-078 verlangen von der KI die volle Adresse; `createOrder` lehnt eine Lücke von jedem Akteur außer einer Person ab. Heute ist das nicht erreichbar, weil es noch keinen KI-Eingang gibt, aber der Bau des Eingangs stößt darauf.
+**Dazu:** Die Regel prüft, ob ein Wert da ist, nicht ob er stimmt. `street: '-'` oder „unbekannt“ besteht sie. Das muss der KI-Eingang selbst prüfen; bei einer Person sind solche Werte erlaubt.
+**Beide Wege offen halten:** Die Akteur-Regel sitzt an einer Stelle im Schema. Eine Ausnahme für bekannte Orte käme dort dazu, ohne die Rechnung zu berühren.
+**Herkunft:** Prüfung von AP-078 Scheibe S2 (`compliance-guard`), 2026-11-04. Der Widerspruch bestand im Konzept schon vorher.
+**Wer:** Sirat, vor dem Voice-Bau; `architect` und `voice-integrator` für die Form.
+

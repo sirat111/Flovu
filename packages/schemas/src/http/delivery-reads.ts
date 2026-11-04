@@ -38,7 +38,9 @@ export const DeliveryPlaceSchema = z
       .regex(NO_CONTROL_OR_FORMAT_CHARS)
       .refine((postal) => !OTHER_WHITESPACE.test(postal), {
         message: 'postal code with other whitespace than plain blanks',
-      }),
+      })
+      // Das Anlegen lehnt sie ab, also darf die Annahme sie nicht auswaehlen koennen.
+      .refine((postal) => postal.trim() !== '', { message: 'postal code of blanks only' }),
     // `null` = Gebiet der ganzen PLZ (auch ein leerer Ortsteil, wie bei der Zuordnung).
     district: DeliveryZoneAreaSchema.shape.district
       .unwrap()

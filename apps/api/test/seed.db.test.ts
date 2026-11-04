@@ -220,6 +220,64 @@ describe('runSeed (Testdaten-Kommando)', () => {
     expect(page.orders.map((o) => o.id)).not.toContain(broken?.order_id);
   });
 
+  // Ueber das echte `createOrder`, ohne nachtraegliches Entfernen: Vorgefuehrt wird, was der Eingang
+  // wirklich anlegt (ADR 0040, Nachtrag 2026-11-04).
+  it('legt eine Lieferung ohne Strasse und Hausnummer als regulaere Bestellung an', async () => {
+    const summary = await runSeed(migrator, deps);
+
+    const rows = await withTenant(summary.tenantId, async (tx) => {
+      const r = await tx.execute<{
+        order_id: string;
+        delivery_street: string | null;
+        delivery_house_number: string | null;
+        delivery_postal_code: string | null;
+        channel: string;
+        delivery_zone_id: string | null;
+        delivery_fee_cents: number | null;
+      }>(
+        sql`select d.order_id, d.delivery_street, d.delivery_house_number, d.delivery_postal_code,
+                   o.channel, o.delivery_zone_id, o.delivery_fee_cents
+              from order_customer_details d
+              join orders o on o.id = d.order_id
+             where d.contact_name = 'Lieferung ohne Straße (erfunden)'`,
+      );
+      return r.rows;
+    });
+    expect(rows).toHaveLength(1);
+    const [gap] = rows;
+    expect(gap?.delivery_street).toBeNull();
+    expect(gap?.delivery_house_number).toBeNull();
+    expect(gap?.delivery_postal_code).toMatch(UNREAL_POSTAL_CODE);
+    expect(gap?.channel).toBe('manual');
+    expect(gap?.delivery_zone_id).not.toBeNull();
+    expect(gap?.delivery_fee_cents).not.toBeNull();
+
+    const page = await withTenant(summary.tenantId, (tx) => readTodayOrders(tx, 'open', CLOCK));
+    expect(page.incomplete.map((i) => i.id)).not.toContain(gap?.order_id);
+    expect(page.orders.find((o) => o.id === gap?.order_id)).toMatchObject({
+      delivery_address: { street: null, house_number: null },
+      delivery_address_pending: true,
+    });
+
+    const actors = await withTenant(summary.tenantId, async (tx) => {
+      const r = await tx.execute<{ actor: string }>(
+        sql`select actor from order_events where order_id = ${gap?.order_id ?? null}`,
+      );
+      return r.rows.map((row) => row.actor);
+    });
+    expect(actors).toHaveLength(1);
+    expect(actors[0]).toMatch(/^user:/);
+  });
+
+  it('hat genau eine offene Lieferung ohne Strasse und genau einen Eintrag unter „Bitte ansehen"', async () => {
+    const summary = await runSeed(migrator, deps);
+
+    const page = await withTenant(summary.tenantId, (tx) => readTodayOrders(tx, 'open', CLOCK));
+    const pending = page.orders.filter((o) => o.delivery_address_pending);
+    expect(pending.map((o) => o.contact_name)).toEqual(['Lieferung ohne Straße (erfunden)']);
+    expect(page.incomplete).toHaveLength(1);
+  });
+
   it('legt Hand-Bestellungen quittiert an und laesst mindestens eine KI-Bestellung unquittiert', async () => {
     const summary = await runSeed(migrator, deps);
 

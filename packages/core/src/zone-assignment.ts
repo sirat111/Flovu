@@ -2,7 +2,7 @@
 // nie geraten (FA-17). Regeln:
 //  - Ein Satz trifft bei gleicher normalisierter PLZ und (Ortsteil des Satzes leer ODER gleich dem
 //    Adress-Ortsteil). Normalisierung auf beiden Seiten: NFC, PLZ ohne Leerzeichen; Ortsteil trim +
-//    Kleinschreibung. Gespeichert wird die Adresse trotzdem wie erfasst (Beleg).
+//    Kleinschreibung. Gespeichert wird die Adresse trotzdem wie erfasst, nur ohne Rand-Leerraum (Beleg).
 //  - Genauere gewinnt: ein Ortsteil-Treffer (Spezifitaet 1) schlaegt einen Nur-PLZ-Treffer (0).
 //  - Bleiben auf der obersten Spezifitaet >= 2 verschiedene Zonen → `ambiguous` (nichts raten; der
 //    Kern macht daraus `outside_delivery_area`, die KI uebergibt an einen Menschen, FA-03).
