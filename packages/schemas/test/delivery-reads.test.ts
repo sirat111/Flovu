@@ -49,6 +49,17 @@ describe('DeliveryPlaceSchema display_name', () => {
   });
 });
 
+describe('DeliveryPlaceSchema postal_code', () => {
+  it.each(['99901', '999 01', 'A-1010'])('accepts %j', (postal_code) => {
+    expect(DeliveryPlaceSchema.safeParse({ ...PLACE, postal_code }).success).toBe(true);
+  });
+
+  // Die Annahme nähme sie aus der Liste, und das Anlegen lehnte sie danach ab.
+  it.each([' ', '   '])('rejects %j, nothing but blanks is no postal code', (postal_code) => {
+    expect(DeliveryPlaceSchema.safeParse({ ...PLACE, postal_code }).success).toBe(false);
+  });
+});
+
 describe('DeliveryPlacesResponseSchema', () => {
   it('accepts places and ambiguous areas left out with a reason', () => {
     const response = {

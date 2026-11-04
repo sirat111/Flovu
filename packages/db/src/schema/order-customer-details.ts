@@ -14,7 +14,8 @@ export const orderCustomerDetails = pgTable(
     contactName: text('contact_name'),
     contactPhone: text('contact_phone'),
     note: text('note'),
-    // Eingefrorene Lieferadresse, gespeichert wie erfasst; gematcht wurde ueber die normalisierte Form.
+    // Eingefrorene Lieferadresse, gespeichert wie erfasst, nur ohne Rand-Leerraum; gematcht wurde ueber
+    // die normalisierte Form.
     deliveryStreet: text('delivery_street'),
     deliveryHouseNumber: text('delivery_house_number'),
     deliveryPostalCode: text('delivery_postal_code'),
