@@ -812,6 +812,113 @@ describe('NewOrderPage: Tippen bleibt Tippen', () => {
   });
 });
 
+describe('NewOrderPage: Tippen bleibt Tippen, Mengen-Knöpfe am Zettel', () => {
+  // Zwei Pizzen auf dem Zettel: „Eins weniger“ entfernt noch nichts.
+  async function twoOnTicket(): Promise<HTMLElement> {
+    renderView(fakeApi());
+    await advance();
+    await typeQuery('23');
+    const size = sizeButtonIn(`23 ${FUNGHI}`, 'groß');
+    fireEvent.click(size);
+    fireEvent.click(size);
+    await advance();
+    return within(ticket()).getByRole('group', { name: /^Menge 23 / });
+  }
+
+  function quantity(group: HTMLElement): string {
+    return within(group).getByText(/^\d+$/).textContent ?? '';
+  }
+
+  it('„Eins mehr“ und „Eins weniger“ nehmen dem Suchfeld beim Antippen den Fokus nicht', async () => {
+    const group = await twoOnTicket();
+    searchBox().focus();
+
+    expect(fireEvent.mouseDown(within(group).getByRole('button', { name: 'Eins mehr' }))).toBe(
+      false,
+    );
+    expect(fireEvent.mouseDown(within(group).getByRole('button', { name: 'Eins weniger' }))).toBe(
+      false,
+    );
+  });
+
+  it('„Eins mehr“ nimmt auch der Rufnummer den Fokus nicht', async () => {
+    const group = await twoOnTicket();
+    screen.getByRole('textbox', { name: /^Rufnummer/ }).focus();
+
+    expect(fireEvent.mouseDown(within(group).getByRole('button', { name: 'Eins mehr' }))).toBe(
+      false,
+    );
+  });
+
+  it('ohne Fokus in einem Eingabefeld bekommt der Knopf den Fokus wie gewohnt', async () => {
+    const group = await twoOnTicket();
+    searchBox().blur();
+
+    expect(fireEvent.mouseDown(within(group).getByRole('button', { name: 'Eins mehr' }))).toBe(
+      true,
+    );
+  });
+
+  it('die Menge ändert sich auch ohne vorheriges Antippen (Tastatur, Vorleser)', async () => {
+    const group = await twoOnTicket();
+    expect(quantity(group)).toBe('2');
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Eins mehr' }));
+    await advance();
+
+    expect(quantity(group)).toBe('3');
+  });
+
+  it('„Entfernen“ bei Menge 1 lässt den Fokus im Suchfeld, die Position ist weg', async () => {
+    renderView(fakeApi());
+    await advance();
+    await typeQuery('23');
+    fireEvent.click(sizeButtonIn(`23 ${FUNGHI}`, 'groß'));
+    await advance();
+    searchBox().focus();
+    const remove = within(ticket()).getByRole('button', { name: 'Entfernen' });
+
+    expect(fireEvent.mouseDown(remove)).toBe(false);
+    fireEvent.click(remove);
+    await advance();
+
+    expect(positionTexts()).toEqual([]);
+    expect(document.activeElement).toBe(searchBox());
+  });
+
+  it('„Entfernen“ mit dem Fokus auf dem Knopf (Tastatur, Vorleser) führt weiter auf den Zettel', async () => {
+    renderView(fakeApi());
+    await advance();
+    await typeQuery('23');
+    fireEvent.click(sizeButtonIn(`23 ${FUNGHI}`, 'groß'));
+    await advance();
+    const remove = within(ticket()).getByRole('button', { name: 'Entfernen' });
+    remove.focus();
+
+    fireEvent.click(remove);
+    await advance();
+
+    expect(positionTexts()).toEqual([]);
+    expect(document.activeElement).toBe(
+      within(ticket()).getByRole('heading', { name: 'Bestellzettel' }),
+    );
+  });
+
+  it('andere Knöpfe am Zettel nehmen dem Suchfeld den Fokus wie gewohnt', async () => {
+    await twoOnTicket();
+    searchBox().focus();
+    const others = [
+      within(ticket()).getByRole('button', { name: /: Extras und Notiz$/ }),
+      within(ticket()).getByRole('button', { name: /^Weiter/ }),
+      within(ticket()).getByRole('button', { name: 'Eingabe verwerfen' }),
+    ];
+
+    for (const button of others) {
+      expect(fireEvent.mouseDown(button), button.textContent ?? '').toBe(true);
+    }
+  });
+});
+
 describe('NewOrderPage: Enter nur zu einer wählbaren Größe', () => {
   it('überspringt Treffer „momentan aus“', async () => {
     renderView(

@@ -23,7 +23,7 @@ const NON_TEXT_INPUT_TYPES = new Set([
   'hidden',
 ]);
 
-function opensKeyboard(element: Element): boolean {
+export function opensKeyboard(element: Element): boolean {
   if (element instanceof HTMLInputElement) {
     return !element.readOnly && !NON_TEXT_INPUT_TYPES.has(element.type);
   }

@@ -53,6 +53,18 @@ export function placeSentence(code: PlaceRejectionCode): string {
   return `${PLACE_REJECTION_TEXT[code].title}.`;
 }
 
+// Weg zur Abholung bei abgelehntem Ort: sichtbar als Handlung am Bildschirm.
+export const TO_PICKUP_TEXT = 'Oben auf Abholung umstellen.';
+
+// Im Modus „Tastatur offen“ ist die Bestellart ausgeblendet; die Ansage nennt deshalb, wann sie wieder
+// erreichbar ist. Die Seite kennt den Modus nicht: Bei geschlossener Tastatur stimmt der Satz ebenso.
+export const ORDER_TYPE_LATER_SAID = 'Bestellart oben umstellbar, sobald die Tastatur zu ist.';
+
+// Ansage zum abgelehnten Ort: Grund und Weg.
+export function placeSaid(code: PlaceRejectionCode): string {
+  return `${placeSentence(code)} ${ORDER_TYPE_LATER_SAID}`;
+}
+
 export function noSumText(code: PlaceRejectionCode): string {
   return `Keine Summe: ${PLACE_REJECTION_TEXT[code].inSentence}.`;
 }

@@ -53,18 +53,22 @@ export function PhoneField({
   value,
   locked,
   error,
+  emptyHint = null,
   inputRef,
   onChange,
 }: {
   readonly value: string;
   readonly locked: boolean;
   readonly error: string | undefined;
+  // Nach „Zurück zum Ausfüllen“: warum das Feld den Fokus hat.
+  readonly emptyHint?: string | null;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly onChange: (value: string) => void;
 }) {
   const id = useId();
   const hintId = useId();
   const errorId = useId();
+  const emptyId = useId();
   return (
     <div className="field ticket__phone">
       <label className="field__label" htmlFor={id}>
@@ -81,13 +85,22 @@ export function PhoneField({
         maxLength={CUSTOMER_FIELD_LIMIT.phone}
         readOnly={locked}
         aria-invalid={error === undefined ? undefined : true}
-        aria-describedby={describedBy(hintId, error === undefined ? null : errorId)}
+        aria-describedby={describedBy(
+          hintId,
+          emptyHint === null ? null : emptyId,
+          error === undefined ? null : errorId,
+        )}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
       <p className="field__hint" id={hintId}>
         ohne Vorwahl, z. B. 23125 017
       </p>
+      {emptyHint === null ? null : (
+        <p className="warn-note" id={emptyId}>
+          {emptyHint}
+        </p>
+      )}
       <FieldError id={errorId} message={error} />
     </div>
   );
@@ -122,6 +135,8 @@ type CustomerStepProps = (
   readonly nameOptional: boolean;
   readonly locked: boolean;
   readonly errors: CustomerFieldErrors;
+  // Nach „Zurück zum Ausfüllen“: warum der Name den Fokus hat.
+  readonly nameEmptyHint?: string | null;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly nameRef: RefObject<HTMLInputElement | null>;
   readonly noteRef: RefObject<HTMLTextAreaElement | null>;
@@ -135,6 +150,7 @@ export function CustomerStep(props: CustomerStepProps) {
     nameOptional,
     locked,
     errors,
+    nameEmptyHint = null,
     headingRef,
     nameRef,
     noteRef,
@@ -146,6 +162,7 @@ export function CustomerStep(props: CustomerStepProps) {
     name: useId(),
     nameHint: useId(),
     nameError: useId(),
+    nameEmpty: useId(),
     note: useId(),
     noteError: useId(),
   };
@@ -171,6 +188,7 @@ export function CustomerStep(props: CustomerStepProps) {
             aria-invalid={errors.name === undefined ? undefined : true}
             aria-describedby={describedBy(
               orderType === 'takeaway' ? ids.nameHint : null,
+              nameEmptyHint === null ? null : ids.nameEmpty,
               errors.name === undefined ? null : ids.nameError,
             )}
             value={customer.name}
@@ -181,6 +199,11 @@ export function CustomerStep(props: CustomerStepProps) {
               Aufgerufen wird über die Bestellnummer; ein Name steht zusätzlich auf dem Bon.
             </p>
           ) : null}
+          {nameEmptyHint === null ? null : (
+            <p className="warn-note" id={ids.nameEmpty}>
+              {nameEmptyHint}
+            </p>
+          )}
           <FieldError id={ids.nameError} message={errors.name} />
         </div>
       </section>

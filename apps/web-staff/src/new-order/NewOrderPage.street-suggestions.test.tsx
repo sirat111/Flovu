@@ -26,8 +26,9 @@ import {
 // Ab zwei Zeichen und nach einer Tipp-Pause von 300 ms fragt die Seite `POST /api/streets/search`; die
 // Vorschläge stehen in einer Liste unter dem Feld, je Vorschlag der Straßenname und darunter der Ort
 // aus der Ortsliste des Liefergebiets — sonst kein Ort, nie Ort oder Ortsteil des Vorschlags.
-// Pfeiltasten und Enter wählen, ebenso ein Tipp; Escape schließt die Liste und leert das Feld nie,
-// Tippen außerhalb schließt sie. Ab einem Vorschlag steht der Pflichthinweis auf OpenStreetMap als
+// Pfeiltasten und Enter wählen, ebenso ein Tipp; danach steht der Fokus auf der Hausnummer. Enter ohne
+// markierten Vorschlag lässt den getippten Text stehen und springt ebenso, im leeren Feld passiert
+// nichts. Escape schließt die Liste und leert das Feld nie, Tippen außerhalb schließt sie. Ab einem Vorschlag steht der Pflichthinweis auf OpenStreetMap als
 // Link in einem neuen Tab darunter. Eine Wahl mit eindeutigem Ort setzt den Ort (auch über einen schon
 // gewählten anderen); ohne eindeutigen Ort bleibt er, und fehlt er, steht „bitte Ort wählen“ am Ort.
 // Angesagt werden Anzahl, „Ort geändert“ und „bitte Ort wählen“ — nie der getippte Anfang und nie ein
@@ -274,6 +275,10 @@ function streetBox(): HTMLInputElement {
   const field = screen.getByRole('combobox', { name: 'Straße' });
   if (!(field instanceof HTMLInputElement)) throw new Error('Straße ist kein Eingabefeld');
   return field;
+}
+
+function houseField(): HTMLElement {
+  return screen.getByRole('textbox', { name: /^Hausnummer/ });
 }
 
 function placeField(): HTMLSelectElement {
@@ -533,7 +538,7 @@ describe('Straßenvorschläge: Bedienung mit Tastatur und Tipp', () => {
     expect(streetBox().getAttribute('aria-activedescendant')).toBe(first.id);
   });
 
-  it('übernimmt mit Enter Straße und eindeutigen Ort, schließt die Liste und lässt den Fokus im Feld', async () => {
+  it('übernimmt mit Enter Straße und eindeutigen Ort, schließt die Liste und springt zur Hausnummer', async () => {
     const fake = fakeApi();
     await renderPage(fake);
     await typeStreet('Lin');
@@ -547,7 +552,7 @@ describe('Straßenvorschläge: Bedienung mit Tastatur und Tipp', () => {
     expect(chosenPlace()).toBe(ALTDORF_NAME);
     expect(streetBox().getAttribute('aria-expanded')).toBe('false');
     expect(streetBox().hasAttribute('aria-activedescendant')).toBe(false);
-    expect(document.activeElement).toBe(streetBox());
+    expect(document.activeElement).toBe(houseField());
     expect(heldDraft?.address.street).toBe('Linienweg (erfunden)');
     expect(heldDraft?.address.place?.place_id).toBe(PLACE_ALTDORF);
   });
@@ -1489,7 +1494,8 @@ describe('Straßenvorschläge: aktive Zeile nach neuer Antwort', () => {
     press('Enter');
     await advance();
     expect(streetBox().value).toBe('Lind');
-    expect(streetBox().getAttribute('aria-expanded')).toBe('true');
+    expect(streetBox().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(houseField());
   });
 });
 
@@ -1776,5 +1782,201 @@ describe('Straßenvorschläge: Escape wird nur bei offener Liste abgefangen', ()
 
     expect(outside.count()).toBe(0);
     expect(streetBox().getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+// --- Weiter zur Hausnummer ---------------------------------------------------------------------------
+
+describe('Straßenvorschläge: weiter zur Hausnummer', () => {
+  it('springt nach einem Tipp auf einen Vorschlag zur Hausnummer, die Liste ist zu', async () => {
+    await renderPage(fakeApi());
+    await typeStreet('Lin');
+    streetBox().focus();
+
+    tap(suggestionNamed('Lindenallee (erfunden)'));
+    await advance();
+
+    expect(streetBox().value).toBe('Lindenallee (erfunden)');
+    expect(document.activeElement).toBe(houseField());
+    expect(streetBox().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('listbox', { name: 'Straßenvorschläge' })).toBeNull();
+  });
+
+  it('springt auch nach einem Klick einer Bedienhilfe ohne Ansetzen zur Hausnummer', async () => {
+    await renderPage(fakeApi());
+    await typeStreet('Lin');
+    streetBox().focus();
+
+    fireEvent.click(suggestionNamed('Linienweg (erfunden)'), { detail: 0 });
+    await advance();
+
+    expect(streetBox().value).toBe('Linienweg (erfunden)');
+    expect(document.activeElement).toBe(houseField());
+  });
+
+  it('springt auch, wenn die Hausnummer schon ausgefüllt ist, und lässt sie stehen', async () => {
+    await renderPage(fakeApi());
+    fireEvent.change(houseField(), { target: { value: '7a' } });
+    await typeStreet('Lin');
+    streetBox().focus();
+
+    press('ArrowDown');
+    press('Enter');
+    await advance();
+
+    expect(document.activeElement).toBe(houseField());
+    expect(heldDraft?.address.houseNumber).toBe('7a');
+  });
+
+  it('sagt den Ausgang der Übernahme weiter an, auch wenn der Fokus schon auf der Hausnummer steht', async () => {
+    await renderPage(fakeApi());
+    await typeStreet('Lin');
+    streetBox().focus();
+
+    tap(suggestionNamed('Linienweg (erfunden)'));
+    await advance();
+
+    expect(document.activeElement).toBe(houseField());
+    expect(liveTexts().join(' ')).toContain(`Ort gesetzt: ${ALTDORF_NAME}.`);
+    expect(liveTexts().join(' ')).not.toContain('Linienweg');
+  });
+
+  it('Enter ohne Vorschläge: der getippte Text bleibt, Fokus auf der Hausnummer, nichts wird abgeschickt', async () => {
+    const fake = fakeApi(() => ({ status: 'ok', suggestions: [] }));
+    await renderPage(fake);
+    await typeStreet('Freiweg (erfunden)');
+    streetBox().focus();
+
+    press('Enter');
+    await advance();
+
+    expect(streetBox().value).toBe('Freiweg (erfunden)');
+    expect(heldDraft?.address.street).toBe('Freiweg (erfunden)');
+    expect(heldDraft?.address.place).toBeNull();
+    expect(document.activeElement).toBe(houseField());
+    expect(heldDraft?.submission.kind).toBe('editing');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Enter bei offener Liste ohne markierte Zeile: übernimmt nichts, schließt die Liste, springt zur Hausnummer', async () => {
+    await renderPage(fakeApi());
+    await typeStreet('Lin');
+    streetBox().focus();
+    expect(streetBox().getAttribute('aria-expanded')).toBe('true');
+
+    press('Enter');
+    await advance();
+
+    expect(streetBox().value).toBe('Lin');
+    expect(chosenPlace()).toBe('Bitte wählen');
+    expect(streetBox().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(houseField());
+  });
+
+  it('Enter nach Escape: die Liste ist zu, der Text bleibt, Fokus auf der Hausnummer', async () => {
+    await renderPage(fakeApi());
+    await typeStreet('Lin');
+    streetBox().focus();
+    press('ArrowDown');
+    press('Escape');
+
+    press('Enter');
+    await advance();
+
+    expect(streetBox().value).toBe('Lin');
+    expect(chosenPlace()).toBe('Bitte wählen');
+    expect(document.activeElement).toBe(houseField());
+  });
+
+  it('Enter vor der Antwort der Suche: eine später eintreffende Antwort öffnet die Liste nicht wieder', async () => {
+    await renderPage(fakeApi());
+    fireEvent.change(streetBox(), { target: { value: 'Lin' } });
+    streetBox().focus();
+
+    press('Enter');
+    await advance(STREET_DELAY_MS * 3);
+
+    expect(document.activeElement).toBe(houseField());
+    expect(streetBox().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('listbox', { name: 'Straßenvorschläge' })).toBeNull();
+  });
+
+  it('Enter im leeren Feld: nichts passiert, der Fokus bleibt in der Straße', async () => {
+    await renderPage(fakeApi());
+    streetBox().focus();
+
+    press('Enter');
+    await advance();
+
+    expect(document.activeElement).toBe(streetBox());
+    expect(streetBox().value).toBe('');
+    expect(heldDraft?.submission.kind).toBe('editing');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Enter bei einer Straße nur aus Leerzeichen: gilt als leer, kein Sprung', async () => {
+    await renderPage(fakeApi(() => ({ status: 'ok', suggestions: [] })));
+    await typeStreet('   ');
+    streetBox().focus();
+
+    press('Enter');
+    await advance();
+
+    expect(document.activeElement).toBe(streetBox());
+  });
+
+  it('Enter während einer Kompositionshilfe gehört der Hilfe: kein Sprung', async () => {
+    await renderPage(fakeApi(() => ({ status: 'ok', suggestions: [] })));
+    await typeStreet('Freiweg (erfunden)');
+    streetBox().focus();
+
+    fireEvent.keyDown(streetBox(), { key: 'Enter', isComposing: true });
+    await advance();
+
+    expect(document.activeElement).toBe(streetBox());
+  });
+});
+
+describe('Straßenvorschläge: Tipp-Schutz vor dem Sprung zur Hausnummer', () => {
+  it('auf Zeile A angesetzt, auf Zeile B geklickt: übernimmt nichts, der Fokus bleibt in der Straße', async () => {
+    await renderPage(fakeApi());
+    await typeStreet('Lin');
+    streetBox().focus();
+
+    fireEvent.pointerDown(suggestionNamed('Linienweg (erfunden)'));
+    fireEvent.pointerUp(suggestionNamed('Linienweg (erfunden)'));
+    fireEvent.click(suggestionNamed('Lindenallee (erfunden)'), { detail: 1 });
+    await advance();
+
+    expect(streetBox().value).toBe('Lin');
+    expect(document.activeElement).toBe(streetBox());
+  });
+
+  it('ein Zeiger-Klick ohne Ansetzen im Kasten: übernimmt nichts, der Fokus bleibt in der Straße', async () => {
+    await renderPage(fakeApi());
+    await typeStreet('Lin');
+    streetBox().focus();
+
+    fireEvent.pointerDown(document.body);
+    fireEvent.pointerUp(document.body);
+    fireEvent.click(suggestionNamed('Linienweg (erfunden)'), { detail: 1 });
+    await advance();
+
+    expect(streetBox().value).toBe('Lin');
+    expect(document.activeElement).toBe(streetBox());
+  });
+
+  it('ein abgebrochener Wisch in der Liste: übernimmt nichts, der Fokus bleibt in der Straße', async () => {
+    await renderPage(fakeApi());
+    await typeStreet('Lin');
+    streetBox().focus();
+    const row = suggestionNamed('Linienweg (erfunden)');
+
+    fireEvent.pointerDown(row, { pointerType: 'touch' });
+    fireEvent.pointerCancel(row, { pointerType: 'touch' });
+    await advance();
+
+    expect(streetBox().value).toBe('Lin');
+    expect(document.activeElement).toBe(streetBox());
   });
 });

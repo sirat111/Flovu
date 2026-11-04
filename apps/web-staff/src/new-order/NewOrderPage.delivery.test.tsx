@@ -70,7 +70,7 @@ const HOUSE = '7a';
 const PLACE_TEXT = 'Bitte wählen';
 const ZONE_UNKNOWN_TEXT = 'Liefergebiet steht fest, sobald der Ort gewählt ist.';
 const STREET_AND_HOUSE_MISSING = 'Für die Lieferung fehlt noch in der Adresse: Straße, Hausnummer.';
-const OUTSIDE_HINT = 'Nicht im Liefergebiet? Als Abholung aufnehmen';
+const OUTSIDE_HINT = 'Nicht im Liefergebiet? Oben auf Abholung umstellen.';
 
 const MENU: OrderingMenu = OrderingMenuSchema.parse({
   categories: [
@@ -589,6 +589,11 @@ function pressedType(): string | undefined {
 }
 
 // Beschreibung über aria-describedby (ohne jest-dom).
+function chooseOrderType(label: string): void {
+  const types = screen.getByRole('group', { name: 'Bestellart' });
+  fireEvent.click(within(types).getByRole('button', { name: label }));
+}
+
 function descriptionOf(el: HTMLElement): string {
   const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
   return ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
@@ -720,18 +725,18 @@ describe('NewOrderPage Lieferung: Schritt „Kunde und Adresse“', () => {
 
     const place = placeField();
     const panel = screen.getByRole('tabpanel');
-    expect(panel.textContent ?? '').toContain(OUTSIDE_HINT);
-    const button = within(panel).getByRole('button', { name: 'Zu Abholung wechseln' });
-    expect(place.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    const hint = within(panel).getByText(OUTSIDE_HINT);
+    expect(place.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(within(panel).queryByRole('button', { name: 'Zu Abholung wechseln' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Trotzdem liefern/ })).toBeNull();
   });
 
-  it('wechselt mit „Zu Abholung wechseln“ auch ohne gewählten Ort zur Abholung', async () => {
+  it('wechselt über die Bestellart auch ohne gewählten Ort zur Abholung', async () => {
     renderView(fakeApi());
     await advance();
     toAddressStep();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zu Abholung wechseln' }));
+    chooseOrderType('Abholung');
     await advance();
 
     expect(pressedType()).toBe('Abholung');
@@ -1012,18 +1017,18 @@ describe('NewOrderPage Lieferung: Beträge erst mit Ort', () => {
     expect(showsTotal()).toBe(false);
     expect(ticketText()).not.toMatch(EURO_AMOUNT);
     expect(document.body.textContent ?? '').toContain(OUTSIDE_HINT);
-    expect(screen.getByRole('button', { name: 'Zu Abholung wechseln' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Zu Abholung wechseln' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Trotzdem liefern/ })).toBeNull();
   });
 
-  it('wechselt mit „Zu Abholung wechseln“ zur Abholung und rechnet sie neu', async () => {
+  it('wechselt außerhalb des Liefergebiets über die Bestellart zur Abholung und rechnet sie neu', async () => {
     const fake = fakeApi({
       preview: (draft) =>
         draft.order_type === 'delivery' ? deliveryOutside(draft) : pickupAccepted(draft),
     });
     await deliveryAt(fake, 'Altdorf (erfunden)');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zu Abholung wechseln' }));
+    chooseOrderType('Abholung');
     await advance(DELAY_MS);
 
     expect(pressedType()).toBe('Abholung');
@@ -1207,7 +1212,6 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(lockedPlace.disabled).toBe(false);
     expect(lockedPlace.value).toBe('Altdorf (erfunden)');
     expect(screen.queryByRole('combobox', { name: 'Ort' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Zu Abholung wechseln' })).toBeNull();
     typeInto(streetField(), 'Am Teich (erfunden)');
     await advance(DELAY_MS);
     expect(streetField().value).toBe(`  ${STREET} `);
@@ -1438,14 +1442,13 @@ describe('NewOrderPage Lieferung: Liefergebiet ansagen ohne Betrag', () => {
 });
 
 describe('NewOrderPage Lieferung: gesperrter Entwurf', () => {
-  it('zeigt im gesperrten Entwurf weder „Zu Abholung wechseln“ noch „Artikel ergänzen“', async () => {
+  it('zeigt im gesperrten Entwurf kein „Artikel ergänzen“', async () => {
     renderView(fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) }), {
       initialDraft: lockedDelivery(),
     });
     await advance(DELAY_MS);
 
     expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Zu Abholung wechseln' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Artikel ergänzen' })).toBeNull();
     const place = screen.getByRole('textbox', { name: 'Ort' });
     if (!(place instanceof HTMLInputElement)) throw new Error('Ort ist kein Eingabefeld');
@@ -1580,7 +1583,7 @@ describe('NewOrderPage Lieferung: Ablehnungen', () => {
     await fillContact();
   }
 
-  it('nimmt mit „Zu Abholung wechseln“ eine Ablehnung am Ort weg', async () => {
+  it('nimmt beim Wechsel zur Abholung über die Bestellart eine Ablehnung am Ort weg', async () => {
     const fake = fakeApi({
       preview: (draft, call) =>
         draft.order_type !== 'delivery'
@@ -1594,7 +1597,7 @@ describe('NewOrderPage Lieferung: Ablehnungen', () => {
     await clickCreate();
     expect(within(ticket()).getByRole('status').textContent ?? '').toContain('außerhalb');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zu Abholung wechseln' }));
+    chooseOrderType('Abholung');
     await advance();
 
     expect(within(ticket()).getByRole('status').textContent ?? '').not.toContain('außerhalb');
@@ -1774,7 +1777,8 @@ function recordAnnouncements(): { read(): string[] } {
 }
 
 const REACHED = 'Zone Nord (erfunden), Mindestbestellwert erreicht.';
-const OUTSIDE_SAID = 'Außerhalb des Liefergebiets.';
+const OUTSIDE_SAID =
+  'Außerhalb des Liefergebiets. Bestellart oben umstellbar, sobald die Tastatur zu ist.';
 
 function deliveryClosed(draft: OrderQuoteDraft): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
@@ -1953,16 +1957,16 @@ describe('NewOrderPage Lieferung: Hinweise am Ort', () => {
     expect(panelText()).not.toContain('Kein Liefergebiet eingerichtet');
   });
 
-  it('stellt „Zu Abholung wechseln“ hinter das Stockwerk und hängt den Hinweis an den Knopf', async () => {
+  it('stellt den Hinweis zur Abholung hinter das Stockwerk, ohne Knopf', async () => {
     renderView(fakeApi());
     await advance();
     toAddressStep();
     await advance();
 
     const floor = screen.getByRole('textbox', { name: 'Stockwerk (freiwillig)' });
-    const button = screen.getByRole('button', { name: 'Zu Abholung wechseln' });
-    expect(floor.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(descriptionOf(button)).toContain(OUTSIDE_HINT);
+    const hint = screen.getByText(OUTSIDE_HINT);
+    expect(floor.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(screen.queryByRole('button', { name: 'Zu Abholung wechseln' })).toBeNull();
   });
 
   it('vergisst die Meldungen „… fehlt.“ beim Wechsel weg von Lieferung', async () => {
@@ -2212,14 +2216,11 @@ describe('NewOrderPage Lieferung: Ansagen nach Erholung und beim Einhängen', ()
 });
 
 describe('NewOrderPage Lieferung: Beschreibung am Ort ohne Doppelungen', () => {
-  it('hängt den Abhol-Hinweis nur an den Knopf, nicht an den Ort', async () => {
+  it('hängt den Abhol-Hinweis nicht an den Ort', async () => {
     renderView(fakeApi());
     await advance();
 
     expect(descriptionOf(placeField())).not.toContain(OUTSIDE_HINT);
-    expect(descriptionOf(screen.getByRole('button', { name: 'Zu Abholung wechseln' }))).toContain(
-      OUTSIDE_HINT,
-    );
   });
 
   it('nennt am Ort bei Feldfehler und Ablehnung der Vorschau den Grund nur einmal', async () => {
@@ -2713,7 +2714,7 @@ function pickupReady(): OrderDraft {
 }
 
 describe('NewOrderPage: Summen-Ansage beim Wechsel von und zu Lieferung', () => {
-  it('meldet nach „Zu Abholung wechseln“ keinen veralteten Satz der Lieferung', async () => {
+  it('meldet nach dem Wechsel zur Abholung über die Bestellart keinen veralteten Satz der Lieferung', async () => {
     const fake = fakeApi({
       preview: (draft) =>
         draft.order_type === 'delivery' ? deliveryOutside(draft) : pickupAccepted(draft),
@@ -2721,7 +2722,7 @@ describe('NewOrderPage: Summen-Ansage beim Wechsel von und zu Lieferung', () => 
     await deliveryAt(fake, 'Altdorf (erfunden)');
     const said = recordAnnouncements();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zu Abholung wechseln' }));
+    chooseOrderType('Abholung');
     await advance(DELAY_MS);
 
     expect(said.read().filter((text) => /Keine Summe|Summe steht wieder da/.test(text))).toEqual(
@@ -3078,6 +3079,16 @@ describe('NewOrderPage Lieferung: unter dem Mindestbestellwert trotzdem anlegen'
     expect(fake.createCalls).toHaveLength(0);
   });
 
+  it('fehlen Mindestwert und Name: nach „Zurück zum Ausfüllen“ steht „Name leer.“ am Feld', async () => {
+    await belowMinimumReady({}, 'phone');
+
+    await clickCreate();
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Ausfüllen' }));
+    await advance();
+
+    expect(descriptionOf(nameField())).toContain('Name leer.');
+  });
+
   it('fehlen Mindestwert und Name: Escape schließt ohne Wirkung, Fokus zurück auf „Bestellung anlegen“', async () => {
     const fake = await belowMinimumReady({}, 'phone');
 
@@ -3231,5 +3242,196 @@ describe('NewOrderPage Lieferung: Gesamtpreis von Hand über der Obergrenze', ()
 
     expect(ticketText()).toContain('Gesamtpreis von Hand über der Obergrenze für eine Bestellung.');
     expect(showsTotal()).toBe(false);
+  });
+});
+
+// --- Artikel „momentan aus“ ---------------------------------------------------------------------------
+
+function deliveryItemOff(itemIndex: number): PreviewOrderResult {
+  const preview = OrderPreviewResponseSchema.parse({
+    quote: {
+      order_type: 'delivery',
+      delivery: { ok: true, terms: terms(NORTH) },
+      goods: { ok: false, error: 'item_unavailable', item_index: itemIndex },
+      charge: null,
+    },
+    verdict: { ok: false, error: 'item_unavailable' },
+    contact_name_expected: true,
+    manual_total: null,
+  });
+  return { status: 'ok', preview };
+}
+
+describe('NewOrderPage Lieferung: Artikel „momentan aus“ sperrt „Bestellung anlegen“ vorab', () => {
+  async function readyWithItemOff(fake: FakeApi): Promise<void> {
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillAddress();
+    await fillContact();
+    await advance(DELAY_MS);
+  }
+
+  it('sperrt den Knopf mit sichtbarem Grund; ein Tipp legt nichts an, führt zur Position', async () => {
+    const fake = fakeApi({ preview: () => deliveryItemOff(0) });
+    await readyWithItemOff(fake);
+
+    const button = createButton();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(descriptionOf(button)).toMatch(/Pizza Funghi \(erfunden\).* ist inzwischen aus\./);
+    expect(ticketText()).toContain('ist inzwischen aus. Entfernen oder ersetzen.');
+
+    fireEvent.click(button);
+    await advance();
+
+    expect(fake.createCalls).toHaveLength(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(
+      within(ticket()).getByRole('group', { name: /^Menge 23 Pizza Funghi/ }),
+    );
+  });
+});
+
+// --- Abgelehnter Ort: der Weg zur Abholung ------------------------------------------------------------
+
+function deliveryNotSetUp(draft: OrderQuoteDraft): PreviewOrderResult {
+  const preview = OrderPreviewResponseSchema.parse({
+    quote: {
+      order_type: 'delivery',
+      delivery: { ok: false, error: 'delivery_unavailable' },
+      goods: { ok: true, lines: quoteLines(draft, 1234), subtotal_cents: 1111, tax_cents: 0 },
+      charge: null,
+    },
+    verdict: { ok: false, error: 'delivery_unavailable' },
+    contact_name_expected: true,
+    manual_total: null,
+  });
+  return { status: 'ok', preview };
+}
+
+describe('NewOrderPage Lieferung: abgelehnter Ort nennt den Weg zur Abholung', () => {
+  const WAY_SAID = 'Bestellart oben umstellbar, sobald die Tastatur zu ist.';
+  const WAY_SHOWN = 'Oben auf Abholung umstellen.';
+
+  function countOf(text: string, part: string): number {
+    return text.split(part).length - 1;
+  }
+
+  for (const [label, refused, reason] of [
+    ['außerhalb', deliveryOutside, 'Außerhalb des Liefergebiets'],
+    ['nicht eingerichtet', deliveryNotSetUp, 'Lieferung dorthin ist nicht eingerichtet'],
+  ] as const) {
+    it(`${label}: der Ort ist mit dem Grund und mit dem Hinweis verknüpft, je einmal`, async () => {
+      await deliveryAt(fakeApi({ preview: (draft) => refused(draft) }), 'Altdorf (erfunden)');
+
+      const description = descriptionOf(placeField());
+      expect(countOf(description, OUTSIDE_HINT)).toBe(1);
+      expect(countOf(description, reason)).toBe(1);
+    });
+
+    it(`${label}: der Hinweis steht in der Zonenbox und nur einmal auf der Seite`, async () => {
+      await deliveryAt(fakeApi({ preview: (draft) => refused(draft) }), 'Altdorf (erfunden)');
+
+      const hints = screen.getAllByText(OUTSIDE_HINT);
+      expect(hints).toHaveLength(1);
+      expect(hints[0]?.closest('.zone--out')).not.toBeNull();
+    });
+
+    it(`${label}: die Ansage nennt den Grund und den Weg zur Bestellart`, async () => {
+      const said = recordAnnouncements();
+      await deliveryAt(fakeApi({ preview: (draft) => refused(draft) }), 'Altdorf (erfunden)');
+
+      expect(said.read()).toContain(`${reason}. ${WAY_SAID}`);
+    });
+  }
+
+  it('hat die Ablehnung auch eine Meldung am Feld, bleibt der Hinweis verknüpft, der Grund einmal', async () => {
+    const fake = fakeApi({
+      preview: (draft, call) => (call === 1 ? deliveryAccepted(draft) : deliveryOutside(draft)),
+      create: () => ({ status: 'rejected', error: 'outside_delivery_area', paths: [] }),
+    });
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillAddress();
+    await fillContact();
+    await clickCreate();
+    await advance(DELAY_MS);
+
+    const description = descriptionOf(placeField());
+    expect(countOf(description, OUTSIDE_HINT)).toBe(1);
+    expect(countOf(description, 'Außerhalb des Liefergebiets')).toBe(1);
+  });
+
+  it('ein Tipp auf den gesperrten Knopf nennt den Grund und den Weg', async () => {
+    await deliveryAt(fakeApi({ preview: (draft) => deliveryOutside(draft) }), 'Altdorf (erfunden)');
+    await fillAddress();
+    await fillContact();
+    const said = recordAnnouncements();
+
+    fireEvent.click(createButton());
+    await advance();
+
+    expect(said.read().at(-1)).toBe(`Außerhalb des Liefergebiets. ${WAY_SAID}`);
+  });
+
+  it('der sichtbare Grund am Knopf bleibt kurz, ohne den Satz zur Tastatur', async () => {
+    await deliveryAt(fakeApi({ preview: (draft) => deliveryOutside(draft) }), 'Altdorf (erfunden)');
+    await fillAddress();
+    await fillContact();
+
+    expect(descriptionOf(createButton())).toBe('Außerhalb des Liefergebiets.');
+  });
+
+  for (const [label, error, reason] of [
+    ['außerhalb', 'outside_delivery_area', 'außerhalb des Liefergebiets'],
+    ['nicht eingerichtet', 'delivery_unavailable', 'Lieferung dorthin ist nicht eingerichtet'],
+  ] as const) {
+    it(`Ablehnung beim Anlegen, ${label}: nennt den neuen Weg`, async () => {
+      const fake = fakeApi({
+        preview: (draft) => deliveryAccepted(draft),
+        create: () => ({ status: 'rejected', error, paths: [] }),
+      });
+      await deliveryAt(fake, 'Altdorf (erfunden)');
+      await fillAddress();
+      await fillContact();
+      await clickCreate();
+
+      const notice = within(ticket()).getByRole('status').textContent ?? '';
+      expect(notice).toContain(`${reason}. ${WAY_SHOWN}`);
+      expect(notice).not.toContain('Als Abholung aufnehmen');
+    });
+  }
+
+  it('bei angenommenem Ort bleibt der Hinweis unverknüpft und außerhalb der Zonenbox', async () => {
+    await deliveryAt(
+      fakeApi({ preview: (draft) => deliveryAccepted(draft) }),
+      'Altdorf (erfunden)',
+    );
+    expect(descriptionOf(placeField())).not.toContain(OUTSIDE_HINT);
+    expect(screen.getByText(OUTSIDE_HINT).closest('.zone--out')).toBeNull();
+  });
+
+  it('ist das Restaurant geschlossen, bleibt der Hinweis unverknüpft und außerhalb der Zonenbox', async () => {
+    await deliveryAt(fakeApi({ preview: (draft) => deliveryClosed(draft) }), 'Altdorf (erfunden)');
+
+    expect(descriptionOf(placeField())).not.toContain(OUTSIDE_HINT);
+    expect(screen.getByText(OUTSIDE_HINT).closest('.zone--out')).toBeNull();
+  });
+
+  it('die Ansage nennt den Weg nicht, wenn der Ort angenommen ist', async () => {
+    const said = recordAnnouncements();
+    await deliveryAt(
+      fakeApi({ preview: (draft) => deliveryAccepted(draft) }),
+      'Altdorf (erfunden)',
+    );
+
+    expect(said.read().join(' ')).not.toContain(WAY_SAID);
+  });
+
+  it('im gesperrten Entwurf steht weder der Hinweis da noch hängt er am Ort', async () => {
+    renderView(fakeApi({ preview: (draft) => deliveryOutside(draft) }), {
+      initialDraft: lockedDelivery(),
+    });
+    await advance(DELAY_MS);
+
+    expect(screen.queryByText(OUTSIDE_HINT)).toBeNull();
+    expect(descriptionOf(screen.getByRole('textbox', { name: 'Ort' }))).not.toContain(OUTSIDE_HINT);
   });
 });

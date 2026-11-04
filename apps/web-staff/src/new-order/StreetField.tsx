@@ -162,6 +162,7 @@ interface Said {
 // der Tipp-Pause stehen Vorschläge in einem Kasten unter dem Feld, je Vorschlag die Straße und darunter
 // der Ort aus der Ortsliste — nie Ort oder Ortsteil des Vorschlags. Nur die Liste scrollt; der Hinweis
 // auf OpenStreetMap ist feste Fußzeile des Kastens. Pfeiltasten und Enter wählen, ebenso ein Tipp;
+// danach geht es zum nächsten Feld, ebenso mit Enter ohne markierten Vorschlag, wenn etwas getippt ist.
 // Escape schließt und leert nie; Pfeil nach unten öffnet eine geschlossene Liste für den stehenden Wert
 // wieder. Beim Weitertippen bleiben die letzten Vorschläge als beschäftigt stehen (kein Flackern). Die
 // Liste schließt bei einem echten Tipp außerhalb (Klick, nicht schon beim Ansetzen eines Wischens) und
@@ -181,6 +182,7 @@ export function StreetField({
   inputRef,
   onChange,
   onPick,
+  nextFieldRef,
   offline = false,
 }: {
   readonly api: NewOrderApi;
@@ -192,6 +194,9 @@ export function StreetField({
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly onChange: (value: string) => void;
   readonly onPick: (suggestion: StreetSuggestion) => StreetPlaceOutcome | null;
+  // Nächstes Feld nach der Straße; der Fokus geht noch im Tipp dorthin, sonst klappt am Gerät die
+  // Tastatur zu.
+  readonly nextFieldRef?: RefObject<HTMLInputElement | null>;
   // Keine Verbindung: nicht fragen, frei tippen; der Satz am Feld sagt warum.
   readonly offline?: boolean;
 }) {
@@ -334,7 +339,7 @@ export function StreetField({
     if (outcome === null) return;
     close();
     announce(pickAnnouncement(outcome, placeOf(suggestion, places)));
-    inputRef.current?.focus();
+    (nextFieldRef ?? inputRef).current?.focus();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -368,6 +373,14 @@ export function StreetField({
       if (chosen === undefined) return;
       event.preventDefault();
       pick(chosen.suggestion);
+      return;
+    }
+    // Ohne markierten Vorschlag: frei Getipptes bleibt stehen, weiter zum nächsten Feld. Nur aus
+    // Leerzeichen zählt als leer.
+    if (event.key === 'Enter' && value.trim() !== '') {
+      event.preventDefault();
+      close();
+      nextFieldRef?.current?.focus();
       return;
     }
     if (event.key === 'Escape' && searching) {

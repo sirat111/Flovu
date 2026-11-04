@@ -405,6 +405,22 @@ describe('Shell: Zurück bei offener Rückfrage „Trotzdem anlegen“', () => {
     await expectOverviewWithOpenDraft();
   });
 
+  it('die Zurück-Geste führt wie Escape ins erste leere Feld und nennt dort den Hinweis', async () => {
+    renderShell();
+    await startPickup();
+    await openCreateSheet();
+
+    await goBack();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await waitFor(() => expect(document.activeElement).toBe(nameBox()));
+    const described = (nameBox().getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent ?? '');
+    expect(described).toContain('Name leer.');
+  });
+
   it('kostet nach „Zurück zum Ausfüllen“ keinen zusätzlichen Zurück-Schritt', async () => {
     renderShell();
     await startPickup();

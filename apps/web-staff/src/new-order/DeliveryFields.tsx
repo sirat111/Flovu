@@ -7,7 +7,8 @@ import { formatCents } from '../orders/format';
 import {
   INVALID_PREVIEW_TEXT,
   PLACE_REJECTION_TEXT,
-  placeSentence,
+  TO_PICKUP_TEXT,
+  placeSaid,
   previewFailedText,
   shortfallText,
 } from './delivery-format';
@@ -27,7 +28,7 @@ import type { OrderPreviewState } from './use-order-preview';
 // `addressFields`, `zoneBox`): Straße mit Vorschlägen (Combobox, siehe `StreetField`), Hausnummer als
 // einfaches Textfeld, der Ort als Auswahl
 // aus den Orten des Liefergebiets (`GET /api/delivery-places`), Stockwerk freiwillig. Einen
-// „anderen Ort“ gibt es nicht; unter dem Ort steht immer der Ausweg zur Abholung. Darunter das
+// „anderen Ort“ gibt es nicht; unter dem Ort steht immer der Hinweis auf die Abholung. Darunter das
 // Liefergebiet so, wie die Vorschau des Servers es nennt: Zone, Liefergebühr, Mindestbestellwert
 // erreicht oder Fehlbetrag — nie selbst gerechnet (Regel 5), nur zur aktuellen Antwort; während neu
 // gerechnet wird, steht „wird geprüft“ da. Die Zonenbox ist keine Live-Region (sie nennt Beträge);
@@ -55,7 +56,7 @@ export const ADDRESS_FIELD_LABEL: Readonly<Record<AddressErrorField, string>> = 
   place: 'Ort',
 };
 
-export const OUTSIDE_AREA_HINT = 'Nicht im Liefergebiet? Als Abholung aufnehmen';
+export const OUTSIDE_AREA_HINT = `Nicht im Liefergebiet? ${TO_PICKUP_TEXT}`;
 
 export const PLACES_FAILED_TEXT = 'Orte nicht geladen.';
 
@@ -101,7 +102,7 @@ export function deliveryStatusText(preview: OrderPreviewState): string | null {
   if (!quote.delivery.ok) {
     const { error } = quote.delivery;
     if (error === 'outside_delivery_area' || error === 'delivery_unavailable') {
-      return placeSentence(error);
+      return placeSaid(error);
     }
     return rejectionText(error);
   }
@@ -234,7 +235,6 @@ export function DeliveryAddressSection({
   onFieldChange,
   onPlaceChange,
   onRetryPlaces,
-  onToPickup,
   onMoreItems,
   offline = false,
 }: {
@@ -256,7 +256,6 @@ export function DeliveryAddressSection({
   readonly onFieldChange: (field: AddressField, value: string) => void;
   readonly onPlaceChange: (place: DeliveryPlace | null) => void;
   readonly onRetryPlaces: () => void;
-  readonly onToPickup: () => void;
   readonly onMoreItems: () => void;
   // Keine Verbindung: keine Straßenvorschläge, die Ortsliste sagt, warum sie fehlt.
   readonly offline?: boolean;
@@ -264,9 +263,9 @@ export function DeliveryAddressSection({
   const ids = {
     title: useId(),
     place: useId(),
-    placeHint: useId(),
     placeError: useId(),
     placeState: useId(),
+    outsideHint: useId(),
     placeNote: useId(),
     zone: useId(),
   };
@@ -293,13 +292,17 @@ export function DeliveryAddressSection({
   };
   // Lehnt die Vorschau den Ort ab, ist er markiert und verweist auf die Zonenbox, die den Grund
   // nennt — außer eine Meldung am Feld sagt es schon (kein Satz doppelt). Eine 400 markiert den Ort
-  // nicht: sie kann an einer Position liegen. Der Abhol-Hinweis hängt nur am Knopf.
+  // nicht: sie kann an einer Position liegen. Abgelehnt braucht der Ort auch den Ausweg: Der Hinweis zur
+  // Abholung rückt in die Zonenbox (Prototyp: der Ausweg steht dort) und hängt am Feld, sonst hört ihn beim
+  // Gang von Feld zu Feld niemand. Grund und Hinweis haben je eine Kennung, damit keiner doppelt kommt.
   const rejected = previewRejectsPlace(preview);
+  const hintInZone = rejected && !locked;
   const placeInvalid = errors.place !== undefined || rejected;
   const noteShown = places.kind !== 'ready' || placesNoteText(places) !== null;
   const placeDescribedBy = describedBy(
     errors.place === undefined ? null : ids.placeError,
     rejected && errors.place === undefined ? ids.zone : null,
+    hintInZone ? ids.outsideHint : null,
     !locked && noteShown ? ids.placeState : null,
     placeNoteShown === null ? null : ids.placeNote,
   );
@@ -339,6 +342,7 @@ export function DeliveryAddressSection({
               onFieldChange('street', value);
             }}
             onPick={pickStreet}
+            nextFieldRef={houseNumberRef}
             offline={offline}
           />
         )}
@@ -425,30 +429,15 @@ export function DeliveryAddressSection({
           onChange={onFieldChange}
         />
       </div>
-      {/* Unter der Zeile, in der Tab-Reihenfolge hinter dem Stockwerk: kein Fehltipp direkt neben dem Ort. */}
-      {locked ? null : (
-        <div className="address__other">
-          <p className="form__hint" id={ids.placeHint}>
-            {OUTSIDE_AREA_HINT}
-          </p>
-          <button
-            type="button"
-            className="btn address__pickup"
-            aria-describedby={ids.placeHint}
-            onClick={onToPickup}
-          >
-            Zu Abholung wechseln
-          </button>
-        </div>
-      )}
-      <div id={ids.zone}>
-        <ZoneBox
-          hasPlace={chosen !== null}
-          preview={preview}
-          locked={locked}
-          onMoreItems={onMoreItems}
-        />
-      </div>
+      {locked || hintInZone ? null : <p className="form__hint">{OUTSIDE_AREA_HINT}</p>}
+      <ZoneBox
+        hasPlace={chosen !== null}
+        preview={preview}
+        locked={locked}
+        reasonId={ids.zone}
+        outsideHintId={hintInZone ? ids.outsideHint : null}
+        onMoreItems={onMoreItems}
+      />
     </section>
   );
 }
@@ -509,11 +498,17 @@ function ZoneBox({
   hasPlace,
   preview,
   locked,
+  reasonId,
+  outsideHintId,
   onMoreItems,
 }: {
   readonly hasPlace: boolean;
   readonly preview: OrderPreviewState;
   readonly locked: boolean;
+  // Kennung des Grundes bei abgelehntem Ort, für die Beschreibung am Feld.
+  readonly reasonId: string;
+  // Kennung des Hinweises zur Abholung, wenn er hier steht; `null` sonst.
+  readonly outsideHintId: string | null;
   readonly onMoreItems: () => void;
 }) {
   if (!hasPlace) {
@@ -562,8 +557,11 @@ function ZoneBox({
       <div className="zone zone--out">
         <NoteIcon />
         <div>
-          <b>{title}</b>
-          <span>Keine Liefergebühr und keine Summe.</span>
+          <div id={reasonId}>
+            <b>{title}</b>
+            <span>Keine Liefergebühr und keine Summe.</span>
+          </div>
+          {outsideHintId === null ? null : <span id={outsideHintId}>{OUTSIDE_AREA_HINT}</span>}
         </div>
       </div>
     );

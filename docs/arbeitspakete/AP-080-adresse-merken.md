@@ -1,0 +1,65 @@
+# AP-080 · „Adresse merken?“ und Kundeneintrag
+
+- **Status:** vorgeschlagen
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
+- **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03)
+- **Roadmap-Schritt:** 3
+- **Entsteht Code?** ja — Ansage steht aus (Epic AP-060, Bau nach Planfreigabe)
+- **Phase:** —
+- **Rang:** 2.96 — Nutzen: Stammkunden müssen ihre Adresse nicht jedes Mal nennen; größtes Paket der Liste, neue Personendaten, deshalb vorher rechtlich zu klären
+- **Epic:** AP-060
+- **In Arbeit seit:** — · **Fertig am:** —
+
+## Ziel
+
+> Als Annahme-Kraft will ich am Telefon fragen, ob ich Adresse und Rufnummer merken darf, und die Antwort ankreuzen, damit Stammkunden beim nächsten Anruf nichts wiederholen müssen und nur gespeichert wird, was erlaubt ist.
+
+Im Prototyp und in FA-05 (Weg B, ADR 0007) vorhanden, in der App und auf dem Server fehlt es ganz: Es gibt keine Tabelle für Kundeneinträge. Ohne Suche nach Rufnummer bringt das Speichern nichts, deshalb in zwei Scheiben: erst merken, dann beim nächsten Anruf finden und übernehmen (Teil von FA-02).
+
+**Vorführung:** Lieferung mit „Ja“ anlegen, derselbe Anrufer bestellt erneut: Rufnummer eingeben, Eintrag übernehmen. Mit „Nein“ wird nichts gespeichert.
+
+## Einordnung
+
+- **Berührt:** [FEST] Regel 6 (Mandantentrennung), Regel 8 (keine Personendaten in Logs) · [STACK] ADR 0007 · [OFFEN] Q10 (Löschfrist, vorbehaltlich Anwalt), Q62 (Vorbelegung nach Übernahme) · FA-02, FA-05 Weg B und T1–T3
+- **Business Brain:** —
+- **Nicht Teil dieses Pakets:** Bekannte Lieferorte (FA-24), Einwilligungsfrage der KI am Telefon (Voice-Scheibe)
+
+## Abnahmekriterien
+
+- [ ] Bei Lieferung am Telefon ist „Adresse merken? — Kunde gefragt“ auszufüllen; bei „Nein“ oder leer wird nichts gespeichert (FA-05 T1–T3).
+- [ ] Bei „Ja“ entsteht je Restaurant ein Kundeneintrag; Zwei-Tenant-Test, Migration, RLS.
+- [ ] Beim nächsten Anruf findet die Rufnummer den Eintrag, Daten lassen sich übernehmen; Suchbegriffe nur im POST-Body (ADR 0038).
+- [ ] Löschfrist und Löschen auf Anfrage sind umgesetzt, keine Personendaten in Logs, URLs, Fehlermeldungen.
+- [ ] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt.
+- [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
+
+## Team
+
+| Reihenfolge | Agent / Skill | Wofür |
+|---|---|---|
+| 1 | `planner`, `architect` | Plan, Datenmodell |
+| 2 | Skills `fluvo-multi-tenant`, `fluvo-compliance`, `fluvo-design-system` | Mandantentrennung, Datenschutz, Oberfläche |
+| 3 | `tdd-guide` | Tests zuerst, Umsetzung |
+| 4 | `database-reviewer`, `tenant-isolation-guard`, `compliance-guard`, `security-reviewer`, `react-reviewer`, `a11y-architect`, `code-reviewer` | Prüfung ohne Vorwissen |
+| 5 | `doc-updater`, `code-erklaerer` | Sichern |
+
+## Schritte
+
+Folgt in Phase 1 (`planner`).
+
+## Arbeitszyklus
+
+- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
+- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
+- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+
+## Braucht von Sirat
+
+Angefragt 2026-11-03: Ansage und Rang. Q10 steht unter Vorbehalt des Anwalts; klären, ob vor dem Piloten gespeichert werden darf.
+
+## Ergebnis
+
+—

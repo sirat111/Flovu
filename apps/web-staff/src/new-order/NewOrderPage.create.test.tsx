@@ -747,6 +747,121 @@ describe('NewOrderPage anlegen: Blatt bei fehlendem Namen', () => {
     expect(fake.createCalls).toHaveLength(0);
   });
 
+  it('nennt vor „Zurück zum Ausfüllen“ am Feld nichts: weder vor dem Blatt noch hinter ihm', async () => {
+    const fake = fakeApi();
+    await readyWithFunghi(fake);
+
+    expect(descriptionOf(nameField())).not.toContain('Name leer.');
+    await clickCreate();
+
+    expect(document.body.textContent?.match(/Name leer\./g)).toHaveLength(1);
+    expect(within(screen.getByRole('dialog')).getByText('Name leer.')).toBeDefined();
+  });
+
+  it('nennt nach „Zurück zum Ausfüllen“ am ersten leeren Feld „Name leer.“, verknüpft; der Fokus steht dort', async () => {
+    const fake = fakeApi();
+    await readyWithFunghi(fake);
+    typeInto(phoneField(), PHONE);
+    await clickCreate();
+
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Zurück zum Ausfüllen' }),
+    );
+    await advance();
+
+    expect(document.activeElement).toBe(nameField());
+    expect(descriptionOf(nameField())).toContain('Name leer.');
+    expect(screen.getByText('Name leer.')).toBeDefined();
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
+  it('nennt den Hinweis bei leerem Namen und leerer Rufnummer am Namen, dem ersten leeren Feld', async () => {
+    const fake = fakeApi();
+    await readyWithFunghi(fake);
+    await clickCreate();
+
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Zurück zum Ausfüllen' }),
+    );
+    await advance();
+
+    expect(document.activeElement).toBe(nameField());
+    expect(descriptionOf(nameField())).toContain('Name leer.');
+  });
+
+  it('nennt den Hinweis auch nach Escape, das hier wie „Zurück zum Ausfüllen“ wirkt', async () => {
+    const fake = fakeApi();
+    await readyWithFunghi(fake);
+    typeInto(phoneField(), PHONE);
+    await clickCreate();
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await advance();
+
+    expect(descriptionOf(nameField())).toContain('Name leer.');
+  });
+
+  it('nimmt den Hinweis weg, sobald der Name ausgefüllt ist, und lässt keinen Verweis ins Leere', async () => {
+    const fake = fakeApi();
+    await readyWithFunghi(fake);
+    typeInto(phoneField(), PHONE);
+    await clickCreate();
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Zurück zum Ausfüllen' }),
+    );
+    await advance();
+    expect(screen.getByText('Name leer.')).toBeDefined();
+
+    typeInto(nameField(), NAME);
+    await advance();
+
+    expect(screen.queryByText('Name leer.')).toBeNull();
+    expect(descriptionOf(nameField())).not.toContain('Name leer.');
+    const described = (nameField().getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .filter(Boolean);
+    for (const id of described) expect(document.getElementById(id)).not.toBeNull();
+  });
+
+  it('lässt den Hinweis stehen, solange der Name nur aus Leerzeichen besteht', async () => {
+    const fake = fakeApi();
+    await readyWithFunghi(fake);
+    typeInto(phoneField(), PHONE);
+    await clickCreate();
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Zurück zum Ausfüllen' }),
+    );
+    await advance();
+
+    typeInto(nameField(), '   ');
+    await advance();
+
+    expect(descriptionOf(nameField())).toContain('Name leer.');
+  });
+
+  it('nennt „Rufnummer leer.“ an der Rufnummer, wenn sie das erste leere Feld ist; der Formathinweis bleibt', async () => {
+    const fake = fakeApi();
+    await readyWithFunghi(fake);
+    typeInto(nameField(), NAME);
+    await clickCreate();
+
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Zurück zum Ausfüllen' }),
+    );
+    await advance();
+
+    expect(document.activeElement).toBe(phoneField());
+    expect(descriptionOf(phoneField())).toContain('Rufnummer leer.');
+    expect(descriptionOf(phoneField())).toContain('ohne Vorwahl');
+
+    typeInto(phoneField(), PHONE);
+    await advance();
+
+    expect(screen.queryByText('Rufnummer leer.')).toBeNull();
+    expect(descriptionOf(phoneField())).toContain('ohne Vorwahl');
+    expect(descriptionOf(phoneField())).not.toContain('Rufnummer leer.');
+  });
+
   it('zählt einen Namen aus Leerzeichen als fehlend', async () => {
     const fake = fakeApi();
     await readyWithFunghi(fake);
@@ -1040,6 +1155,31 @@ describe('NewOrderPage anlegen: Bestätigung', () => {
     await created(fake);
 
     expect(confirmation().textContent ?? '').toContain(formatCents(2450));
+  });
+
+  it('nennt den Namen aus der gelesenen Bestellung, nicht aus dem Entwurf', async () => {
+    const order = OrderDetailSchema.parse({
+      ...detail(PREVIEW_TOTAL),
+      customer: {
+        contact_name: 'Name vom Server (erfunden)',
+        contact_phone: null,
+        note: null,
+        address: null,
+      },
+    });
+    await created(fakeApi({ detail: () => ({ status: 'ok', order }) }));
+
+    const text = confirmation().textContent ?? '';
+    expect(text).toContain('Name vom Server (erfunden)');
+    expect(text).not.toContain(NAME);
+  });
+
+  it('sagt „ohne Name“, wenn die gelesene Bestellung keinen führt, auch wenn der Entwurf einen hatte', async () => {
+    await created(fakeApi());
+
+    const text = confirmation().textContent ?? '';
+    expect(text).toContain('ohne Name');
+    expect(text).not.toContain(NAME);
   });
 
   it('macht eine Abweichung der Summe zur letzten Vorschau sichtbar', async () => {
@@ -2021,3 +2161,150 @@ function knownLockNote(): HTMLElement {
   if (!(note instanceof HTMLElement)) throw new Error('no visible lock note');
   return note;
 }
+
+// --- Artikel „momentan aus“ ---------------------------------------------------------------------------
+
+describe('NewOrderPage anlegen: Artikel „momentan aus“ sperrt „Bestellung anlegen“ vorab', () => {
+  const REASON_END = 'ist inzwischen aus. Entfernen oder ersetzen.';
+
+  function offPreview(
+    orderType: 'pickup' | 'takeaway',
+    itemIndex: number,
+    nameExpected = true,
+  ): PreviewOrderResult {
+    const preview = OrderPreviewResponseSchema.parse({
+      quote: {
+        order_type: orderType,
+        goods: { ok: false, error: 'item_unavailable', item_index: itemIndex },
+        charge: null,
+      },
+      verdict: { ok: false, error: 'item_unavailable' },
+      contact_name_expected: nameExpected,
+      manual_total: null,
+    });
+    return { status: 'ok', preview };
+  }
+
+  it('sperrt den Knopf ohne `disabled` und hängt den sichtbaren Grund an ihn', async () => {
+    await readyWithFunghi(fakeApi({ preview: () => offPreview('pickup', 0) }));
+    await fillCustomer();
+
+    const button = createButton();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(descriptionOf(button)).toContain(REASON_END);
+    expect(descriptionOf(button)).toContain(FUNGHI);
+    expect(within(ticket()).getByText(new RegExp(escape(REASON_END)))).toBeDefined();
+  });
+
+  it('nennt den Artikel, den das Urteil nennt, nicht den ersten auf dem Zettel', async () => {
+    const fake = fakeApi({
+      preview: (draft) =>
+        draft.items.length === 2 ? offPreview('pickup', 1) : acceptedPreview(draft),
+    });
+    await readyWithFunghi(fake);
+    await addCola();
+    await fillCustomer();
+
+    const reason = descriptionOf(createButton());
+    expect(reason).toContain(COLA);
+    expect(reason).toContain(REASON_END);
+    expect(reason).not.toContain(FUNGHI);
+  });
+
+  it('ein Tipp legt nichts an, sagt den Grund an und führt zur genannten Position', async () => {
+    const fake = fakeApi({
+      preview: (draft) =>
+        draft.items.length === 2 ? offPreview('pickup', 1) : acceptedPreview(draft),
+    });
+    await readyWithFunghi(fake);
+    await addCola();
+    await fillCustomer();
+
+    await clickCreate();
+
+    expect(fake.createCalls).toHaveLength(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(stepTabs()[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(within(ticket()).getByRole('group', { name: COLA_LINE }));
+    const said = screen
+      .getAllByRole('status')
+      .map((region) => region.textContent ?? '')
+      .join(' ');
+    expect(said).toContain(REASON_END);
+    expect(said).not.toMatch(EURO_AMOUNT);
+  });
+
+  it('geht dem Blatt vor: fehlt auch der Name, öffnet sich kein Blatt', async () => {
+    const fake = fakeApi({ preview: () => offPreview('pickup', 0) });
+    await readyWithFunghi(fake);
+
+    await clickCreate();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fake.createCalls).toHaveLength(0);
+    expect(document.activeElement).toBe(within(ticket()).getByRole('group', { name: FUNGHI_LINE }));
+  });
+
+  it('sperrt auch bei Mitnehmen', async () => {
+    const fake = fakeApi({ preview: () => offPreview('takeaway', 0, false) });
+    await readyWithFunghi(fake, { orderType: 'takeaway' });
+
+    const button = createButton();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(descriptionOf(button)).toContain(REASON_END);
+
+    await clickCreate();
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
+  it('gibt den Knopf frei, sobald die Position entfernt ist und das Urteil sie nicht mehr nennt', async () => {
+    const fake = fakeApi({
+      preview: (draft) =>
+        draft.items.length === 2 ? offPreview('pickup', 1) : acceptedPreview(draft),
+    });
+    await readyWithFunghi(fake);
+    await addCola();
+    await fillCustomer();
+    expect(createButton().getAttribute('aria-disabled')).toBe('true');
+
+    const cola = within(ticket()).getByRole('group', { name: COLA_LINE });
+    fireEvent.click(within(cola).getByRole('button', { name: 'Entfernen' }));
+    await advance(DELAY_MS);
+
+    expect(createButton().getAttribute('aria-disabled')).not.toBe('true');
+    expect(descriptionOf(createButton())).not.toContain(REASON_END);
+    expect(within(ticket()).queryByText(new RegExp(escape(REASON_END)))).toBeNull();
+
+    await clickCreate();
+    expect(fake.createCalls).toHaveLength(1);
+  });
+
+  for (const error of ['not_found', 'price_missing'] as const) {
+    it(`sperrt nicht bei ${error}: das entscheidet erst der Server beim Anlegen`, async () => {
+      const preview = OrderPreviewResponseSchema.parse({
+        quote: {
+          order_type: 'pickup',
+          goods: { ok: false, error, item_index: 0 },
+          charge: null,
+        },
+        verdict: { ok: false, error },
+        contact_name_expected: true,
+        manual_total: null,
+      });
+      await readyWithFunghi(fakeApi({ preview: () => ({ status: 'ok', preview }) }));
+      await fillCustomer();
+
+      expect(createButton().getAttribute('aria-disabled')).not.toBe('true');
+    });
+  }
+
+  it('sperrt nicht, solange das Urteil noch aussteht', async () => {
+    const pending = deferred<PreviewOrderResult>();
+    await readyWithFunghi(fakeApi({ preview: () => pending.promise }));
+    await fillCustomer();
+
+    expect(createButton().getAttribute('aria-disabled')).not.toBe('true');
+    expect(descriptionOf(createButton())).not.toContain(REASON_END);
+  });
+});
