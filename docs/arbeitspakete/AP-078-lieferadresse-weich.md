@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (am Gerät, 2026-11-01, Befund aus AP-070 E-e0; Entscheidung F12)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-04 (Epic AP-060)
-- **Phase:** Bauen (S1 und S2 verifiziert, S3 als Nächstes)
+- **Phase:** Bauen (S1 bis S3 verifiziert, T1 als Nächstes)
 - **Rang:** 2.891 — Nutzen: Annahme kann eine Lieferung anlegen, auch wenn der Kunde Straße oder Hausnummer erst später nennt; heute sperrt das Anlegen. Vor AP-075, weil es jeden Lieferanruf betrifft
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-04 · **Fertig am:** —
@@ -60,6 +60,15 @@ Plan von `planner`, 2026-11-04. Jede Scheibe durchläuft den Arbeitszyklus. Die 
 | T2 | Tablet: Kennzeichnung „Adresse nachtragen“; Anforderung an den Bon in FA-06 | S1, S2, P |
 | T3 | Tablet: Nachtragen im Detailblatt der Übersicht | S3, T2 |
 
+**Abnahmekriterien für T3 (aus der Prüfung von S3):**
+
+- Ein Konflikt (`not_pending`, `replay_mismatch`) schließt das Blatt nicht. Das Blatt lädt `GET /orders/:id` neu und zeigt geltende Adresse und eigene Eingabe nebeneinander. Scheitert das Laden: „Nicht gespeichert, Stand unklar“. Die 409 trägt nie eine Adresse.
+- Je Eingabestand ein neuer Schlüssel aus `crypto.randomUUID()`; eine geänderte Eingabe ist ein neuer Stand. Bei `changed: false` das Detail neu laden.
+- Ein leeres Stockwerk wird weggelassen, denn ein leerer Text ergibt 400. Vorhandene Teile sind vorbelegt.
+- Sirat sieht bei der Vorführung, dass eine andere Straße im Blatt die alte ersetzt.
+- Ausweg, wenn ein Schlüssel kollidiert (500).
+- Keine Adresse in URL, `history.state` oder Konsole.
+
 Keine Migration: Alle Adressspalten dürfen schon leer sein. Bestehende Tests, die Straße und Hausnummer als Sperre prüfen, ändern sich wegen F12, mit Begründung im Commit.
 
 ## Arbeitszyklus
@@ -79,6 +88,7 @@ Keine Migration: Alle Adressspalten dürfen schon leer sein. Bestehende Tests, d
 - **Entschieden 2026-11-04:** Straße und Hausnummer werden nur zusammen nachgetragen.
 - **Entschieden 2026-11-04:** Die Etage ist beim Nachtrag optional. Ein leeres Feld lässt eine vorhandene Etage stehen.
 - **Prototyp von Sirat bestätigt 2026-11-04** samt Empfehlungen: Vorhandene Straße im Blatt vorbelegt, gesendet wird beides; „Adresse merken?“ entfällt ohne Straße (im Prototyp noch nachziehen); „Übergaben nachgetragen“ statt „Alles nachgetragen“, die App übernimmt das; Wort „Stockwerk“; keine Straßenvorschläge im Blatt und keine Kennzeichnung in der Jetzt-Leiste.
+- **Offen, Prüfbefund S3:** Nach einem Nachtrag gibt es am Tablet keinen Korrekturweg, weil `amendOrder` dort noch nicht angebunden ist (AP-071), und `amendOrder` löscht einen gesetzten Gesamtpreis. Was sagt das Blatt bis dahin, und darf eine Korrektur den gesetzten Preis löschen? Vor T3 klären.
 - Zur Kenntnis bei Sirat, keine Einwände bisher: Der Pflicht-Hinweis aus FA-11 bei gedrucktem Bon gilt auch beim Nachtrag; wirksam erst mit dem Druck-Modul.
 
 ## Ergebnis
@@ -97,3 +107,13 @@ Noch nicht vorgeführt; der Zyklus oben gilt fürs ganze Paket.
 - **Geprüft:** `code-reviewer` zweimal, `type-design-analyzer`, `compliance-guard`, `security-reviewer`, ohne Vorwissen. Keine Blocker; alle Muss für diese Scheibe behoben.
 - **Prüfbefund übernommen:** Die Vorschau lehnt eine PLZ aus Leerzeichen jetzt mit 400 ab (Nachtrag ADR 0040). Das Tablet erreicht den Fall nicht.
 - **Wackel-Tests:** In rund jedem dritten vollen Lauf ein bis zwei wechselnde Web-Tests rot, auch auf dem unveränderten Stand (2 von 6 Läufen). Sitzungsvorschlag und Sammelliste in AP-049.
+
+**S3 · Nachtragen (2026-11-04, verifiziert, PR offen).** Neuer Kern-Befehl `completeDeliveryAddress` und `POST /api/orders/:id/delivery-address`: Straße und Hausnummer zusammen, das Stockwerk optional, nur an offenen Lieferungen mit Lücke. Kein Betrag, keine Fassung, leeres Ereignis `order.delivery_address_completed`; der Verlauf zeigt „Adresse nachgetragen“. Das Tablet nutzt die Route noch nicht, das ändert T3.
+
+- **Geprüft:** Sechs Prüfer ohne Vorwissen, danach `code-reviewer` und `silent-failure-hunter` erneut auf die Korrekturen. Kein Blocker offen.
+- **Blocker behoben:** Eine Wiederholung mit gleichem Schlüssel und anderen Werten meldete Erfolg, und der Fahrer wäre zur alten Hausnummer gefahren. Sie bekommt jetzt `replay_mismatch` (409, ohne Adresse). Nachtrag in ADR 0022.
+- **Weitere Korrekturen:** Serverfehler stehen mit Tenant- und Bestell-ID im Log, UUID in Großbuchstaben, bedingtes UPDATE, die Zeichenprüfung lehnt einzelne Surrogate, feste Nichtzeichen und ein Kombinationszeichen am Anfang ab. Nicht belegte Zeichen bleiben bewusst erlaubt, weil ihre Prüfung vom Unicode-Stand des Tablets abhinge.
+- **Verifiziert:** `pnpm check` grün (5160 Unit/Web, 1842 DB), `pnpm test:e2e` 504 grün, `pnpm audit --prod` ohne Funde. Neue Tests zu Wiederholung, Großbuchstaben und Log-IDs waren mit der alten Logik rot.
+- **Abdeckung:** Pflichtbereiche Mandantentrennung, Idempotenz und Event-Log sind mit Tests belegt. `pnpm test:coverage` 55,84 % nur Unit-Projekt, kein Maß. Zuletzt gelaufen vor der Änderung an der Zeitgrenze der Seed-Tests.
+- **Sicherheit:** `security-reviewer`, `tenant-isolation-guard`, `compliance-guard` auf dem Stand vor der Zeitgrenzen-Änderung: kein Blocker, kein Muss.
+- **Gelernt:** Volle DB-Läufe scheitern an der 5-Sekunden-Grenze, solange eine andere Sitzung große Testläufe fährt (`seed.db.test.ts`, `orders-preview-throttle.db.test.ts`). Einzeln grün, ohne die Last auch im vollen Lauf. Die beiden Seed-Tests legen zwei ganze Seeds an und haben jetzt eine eigene Zeitgrenze; die Prüfungen darin sind unverändert. Der e2e-Lauf stammt vom Stand vor dieser Teständerung.
