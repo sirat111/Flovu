@@ -7,7 +7,11 @@ import {
   seedOrderableItem,
   seedTenant,
 } from '@fluvo/db/testing';
-import { OrderPreviewResponseSchema, type OrderPreviewResponse } from '@fluvo/schemas';
+import {
+  isAwaitingPlace,
+  OrderPreviewResponseSchema,
+  type OrderPreviewResponse,
+} from '@fluvo/schemas';
 import { buildApp } from '../src/app.js';
 import { clockAt, seedAnnahmeCookie, type DemoUi, type Migrator } from './demo-fixtures.js';
 
@@ -62,7 +66,9 @@ function position(item: Readonly<Record<'itemId' | 'variantId', string>>, quanti
 function describe(ui: DemoUi, body: OrderPreviewResponse): void {
   const { quote, verdict } = body;
   if (quote.order_type === 'delivery') {
-    if (quote.delivery.ok) {
+    if (isAwaitingPlace(quote.delivery)) {
+      ui.print('       Noch kein Ort: Liefergebühr und Summe folgen mit dem Ort');
+    } else if (quote.delivery.ok) {
       const t = quote.delivery.terms;
       const time =
         t.delivery_time_minutes === null ? 'keine Angabe' : `${t.delivery_time_minutes} Min.`;
@@ -89,7 +95,12 @@ function describe(ui: DemoUi, body: OrderPreviewResponse): void {
       );
     }
   }
-  ui.print(`       Urteil: ${verdict.ok ? 'würde angenommen' : `abgelehnt (${verdict.error})`}`);
+  const judged = verdict.ok
+    ? 'würde angenommen'
+    : 'incomplete' in verdict
+      ? 'noch nicht beurteilbar'
+      : `abgelehnt (${verdict.error})`;
+  ui.print(`       Urteil: ${judged}`);
 }
 
 export async function demoOrdering(migrator: Migrator, ui: DemoUi): Promise<void> {
@@ -134,7 +145,7 @@ export async function demoOrdering(migrator: Migrator, ui: DemoUi): Promise<void
     ui.check(
       below.quote.charge?.kind === 'delivery' &&
         below.quote.charge.minimum_order_shortfall_cents === 550 &&
-        !below.verdict.ok &&
+        'error' in below.verdict &&
         below.verdict.error === 'below_minimum_order',
       'Fehlbetrag 5,50 € kommt vom Server; abgelehnt mit below_minimum_order',
     );

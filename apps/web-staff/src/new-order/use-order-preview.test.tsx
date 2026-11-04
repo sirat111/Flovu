@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrderPreviewResponseSchema, type OrderQuoteDraft } from '@fluvo/schemas';
 import type { NewOrderApi, PreviewOrderResult } from '../api/new-order';
-import { addItem, createDraft, type OrderDraft } from './order-draft';
+import { addItem, createDraft, setPlace, type OrderDraft } from './order-draft';
 import { createPreviewMemo, useOrderPreview } from './use-order-preview';
 
 // Vorschau des Servers zu einem Entwurf: Nach einer sicheren Ablehnung beim Anlegen darf keine alte
@@ -172,5 +172,151 @@ describe('useOrderPreview: Antworten einer verworfenen Generation', () => {
 
     expect(result.current.state.kind).toBe('rate_limited');
     expect(memo.entries.has(DRAFT_ID)).toBe(false);
+  });
+});
+
+describe('useOrderPreview: Lieferung ohne Ort', () => {
+  const PLACE = {
+    place_id: '0d1d0d1d-0d1d-4d1d-8d1d-0000000000a1',
+    display_name: 'Altdorf (erfunden)',
+    postal_code: '99911',
+    district: 'Altdorf (erfunden)',
+    zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-0000000000a2',
+  };
+
+  function awaitingPlace(): PreviewOrderResult {
+    const preview = OrderPreviewResponseSchema.parse({
+      quote: {
+        order_type: 'delivery',
+        delivery: { awaiting_place: true },
+        goods: { ok: true, lines: [], subtotal_cents: 1400, tax_cents: 0 },
+        charge: null,
+      },
+      verdict: { ok: false, incomplete: 'delivery_place_missing' },
+      contact_name_expected: true,
+      manual_total: null,
+    });
+    return { status: 'ok', preview };
+  }
+
+  function deliveryWithoutPlace(): OrderDraft {
+    const edit = addItem(createDraft(DRAFT_ID, 'delivery'), ITEM, LARGE);
+    if (!edit.ok) throw new Error('test setup');
+    return edit.draft;
+  }
+
+  function withPlace(draft: OrderDraft): OrderDraft {
+    const edit = setPlace(draft, PLACE);
+    if (!edit.ok) throw new Error('test setup');
+    return edit.draft;
+  }
+
+  function apiCounting(calls: OrderQuoteDraft[]): NewOrderApi {
+    return {
+      async getMenu() {
+        return { status: 'error' };
+      },
+      async getDeliveryPlaces() {
+        return { status: 'ok', places: [], incompleteCount: 0 };
+      },
+      async searchMenu() {
+        return { status: 'ok', suggestions: [] };
+      },
+      async searchStreets() {
+        return { status: 'ok', suggestions: [] };
+      },
+      async previewOrder(draft) {
+        calls.push(draft);
+        return awaitingPlace();
+      },
+      async createOrder() {
+        return { status: 'unclear' };
+      },
+      async getOrderDetail() {
+        return { status: 'not_found' };
+      },
+    };
+  }
+
+  it('fragt ohne Adresse und steht mit der Antwort als `ready` da', async () => {
+    const calls: OrderQuoteDraft[] = [];
+    const { result } = renderHook(() =>
+      useOrderPreview(apiCounting(calls), deliveryWithoutPlace(), () => undefined, DELAY_MS),
+    );
+    expect(result.current.state.kind).toBe('pending');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DELAY_MS);
+    });
+
+    expect(calls[0]).toEqual({
+      order_type: 'delivery',
+      items: [{ item_id: ITEM, variant_id: LARGE, quantity: 1 }],
+    });
+    expect(result.current.state.kind).toBe('ready');
+  });
+
+  it('nimmt mit einem Ort den gemerkten Warenwert nicht für die neue Fassung, sondern fragt neu', async () => {
+    const calls: OrderQuoteDraft[] = [];
+    const api = apiCounting(calls);
+    const memo = createPreviewMemo(() => 1_000_000);
+    const noPlace = deliveryWithoutPlace();
+    const { result, rerender } = renderHook(
+      ({ draft }: { draft: OrderDraft }) =>
+        useOrderPreview(api, draft, () => undefined, DELAY_MS, memo),
+      { initialProps: { draft: noPlace } },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DELAY_MS);
+    });
+    expect(calls).toHaveLength(1);
+
+    rerender({ draft: withPlace(noPlace) });
+    expect(result.current.state.kind).toBe('pending');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DELAY_MS);
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toHaveProperty('delivery_address');
+  });
+
+  it('zeigt beim Zurückschalten den gemerkten Warenwert sofort, ohne neue Anfrage', async () => {
+    const calls: OrderQuoteDraft[] = [];
+    const api = apiCounting(calls);
+    const memo = createPreviewMemo(() => 1_000_000);
+    const draft = deliveryWithoutPlace();
+    const first = renderHook(() => useOrderPreview(api, draft, () => undefined, DELAY_MS, memo));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DELAY_MS);
+    });
+    first.unmount();
+
+    const second = renderHook(() => useOrderPreview(api, draft, () => undefined, DELAY_MS, memo));
+    expect(second.result.current.state.kind).toBe('ready');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DELAY_MS * 2);
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('offline: keine Anfrage und kein Betrag, auch ohne Ort', async () => {
+    const calls: OrderQuoteDraft[] = [];
+    const { result } = renderHook(() =>
+      useOrderPreview(
+        apiCounting(calls),
+        deliveryWithoutPlace(),
+        () => undefined,
+        DELAY_MS,
+        undefined,
+        undefined,
+        true,
+      ),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DELAY_MS * 2);
+    });
+    expect(calls).toEqual([]);
+    expect(result.current.state.kind).toBe('offline');
   });
 });

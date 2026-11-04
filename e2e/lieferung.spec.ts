@@ -5,16 +5,18 @@ import { expect, test, type Locator, type Page, type Response } from '@playwrigh
 
 // Ende-zu-Ende einer Lieferung von Hand im echten Browser gegen den echten Server mit Seed-Daten:
 // Lieferung über den Kopfknopf öffnen, Artikel 23 „Pizza Funghi (erfunden)“ groß auf den Zettel.
-// Ohne Ort steht keine Summe da und keine Vorschau geht hinaus. Im Schritt „Kunde und Adresse“ den
-// Ort „Altdorf (erfunden)“ (Zone Nord, mit Ortsteil) wählen: der Warenwert liegt unter dem
-// Mindestwert, der Fehlbetrag des Servers steht da, eine Summe nicht; Anlegen geht nur als Ausnahme
+// Ohne Ort fragt die Vorschau ohne Adresse: Der Warenwert des Servers steht da, die Liefergebühr folgt mit
+// dem Ort, eine Summe nicht. Im Schritt „Kunde und Adresse“ den Ort „Altdorf (erfunden)“ (Zone Nord, mit
+// Ortsteil) wählen: Gebühr und Summe kommen dazu, und unter dem Mindestwert bleiben alle Beträge neben dem
+// Fehlbetrag stehen; Anlegen geht nur als Ausnahme
 // nach Rückfrage im Blatt. Über „Artikel ergänzen“ ein zweites Mal Artikel 23 — jetzt über dem
 // Mindestwert, die Summe ist genau die der Vorschau. Anlegen: der Body trägt PLZ und Ortsteil des
 // Ortes, die Bestätigung die Summe aus `GET /api/orders/:id`, die Bestellung steht genau einmal unter
 // „Lieferungen“. Unter dem Mindestwert „Trotzdem anlegen“ ergibt genau eine Bestellung ohne Vermerk
 // (FA-05 Ausnahme 4b). Bei verlorener Antwort führt „Erneut versuchen“ zu genau einer Bestellung. Dazu
 // axe hell/dunkel im Schritt „Kunde und Adresse“ und mit offenem Blatt. Geraete-Code und PIN kommen
-// aus der Seed-Ausgabe. Keine festen Wartezeiten. Namen, Rufnummern und Adressen erfunden.
+// aus der Seed-Ausgabe. Offline steht kein Betrag da (ADR 0013). Keine festen Wartezeiten. Namen,
+// Rufnummern und Adressen erfunden.
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
@@ -158,6 +160,11 @@ function isPreview(res: Response): boolean {
   return res.url().endsWith('/api/orders/preview') && res.request().method() === 'POST';
 }
 
+// Vorschau mit gewähltem Ort: Eine Lieferung fragt schon ohne Ort, diese Antwort kann noch unterwegs sein.
+function isPreviewWithPlace(res: Response): boolean {
+  return isPreview(res) && (res.request().postData() ?? '').includes('"delivery_address"');
+}
+
 function isCreateRequest(url: URL, method: string): boolean {
   return url.pathname === '/api/orders' && method === 'POST';
 }
@@ -219,7 +226,7 @@ async function deliveryAtAltdorf(
   await openDelivery(page);
   await funghiLarge(page).click();
   await fillAddressAndContact(page, contact);
-  const preview = page.waitForResponse(isPreview);
+  const preview = page.waitForResponse(isPreviewWithPlace);
   await placeField(page).selectOption({ label: ALTDORF });
   return preview;
 }
@@ -241,7 +248,7 @@ test.describe('Annahme · Lieferung von Hand', () => {
     seed = seedAndRead();
   });
 
-  test('ohne Ort keine Summe und keine Vorschau; mit Ort unter dem Mindestwert der Fehlbetrag des Servers; darüber anlegen, genau einmal unter „Lieferungen“', async ({
+  test('ohne Ort der Warenwert; mit Ort unter dem Mindestwert alle Beträge und der Fehlbetrag; darüber anlegen, genau einmal unter „Lieferungen“', async ({
     page,
   }) => {
     const name = 'Lieferprobe Eins (erfunden)';
@@ -253,21 +260,30 @@ test.describe('Annahme · Lieferung von Hand', () => {
 
     await signIn(page, seed);
     await openDelivery(page);
+    const goods = page.waitForResponse(isPreview);
     await funghiLarge(page).click();
 
-    // Ohne Ort: keine Summe, keine Vorschau.
+    // Ohne Ort: die Vorschau fragt ohne Adresse; Warenwert des Servers, keine Summe.
+    const goodsResponse = await goods;
+    expect(goodsResponse.status()).toBe(200);
+    expect(goodsResponse.request().postDataJSON()).not.toHaveProperty('delivery_address');
+    const goodsBody: unknown = await goodsResponse.json();
+    expect(stringAt(goodsBody, ['verdict', 'incomplete'])).toBe('delivery_place_missing');
+    const goodsValue = numberAt(goodsBody, ['quote', 'goods', 'subtotal_cents']);
     await expect(ticket(page).getByRole('list', { name: 'Positionen' })).toContainText(
       `23 ${FUNGHI}, groß`,
     );
-    await expect(ticket(page)).toContainText('Summe nach Ortswahl');
-    await expect(ticket(page)).not.toContainText('€');
+    await expect(ticket(page)).toContainText(new RegExp(`Warenwert\\s*${euroPattern(goodsValue)}`));
+    await expect(ticket(page)).toContainText('Liefergebühr folgt mit dem Ort.');
+    await expect(ticket(page)).not.toContainText(ANY_TOTAL);
 
+    // Kundenangaben, Straße und Hausnummer ändern keinen Betrag.
     await fillAddressAndContact(page, { name, phone });
-    await expect(ticket(page)).not.toContainText('€');
-    expect(previews).toEqual([]);
+    await expect(ticket(page)).not.toContainText(ANY_TOTAL);
+    expect(previews).toHaveLength(1);
 
     // Ort mit Ortsteil: Vorschau für PLZ und Ortsteil, unter dem Mindestwert.
-    const below = page.waitForResponse(isPreview);
+    const below = page.waitForResponse(isPreviewWithPlace);
     await placeField(page).selectOption({ label: ALTDORF });
     const belowResponse = await below;
     expect(belowResponse.status()).toBe(200);
@@ -289,7 +305,13 @@ test.describe('Annahme · Lieferung von Hand', () => {
         `noch ${euroPattern(shortfall)} bis zum Mindestbestellwert ${euroPattern(minimum)}`,
       ),
     );
-    await expect(ticket(page)).not.toContainText(ANY_TOTAL);
+    // Alle Beträge des Servers bleiben stehen; der Fehlbetrag steht als Grund daneben.
+    const fee = numberAt(belowBody, ['quote', 'delivery', 'terms', 'delivery_fee_cents']);
+    const belowTotal = numberAt(belowBody, ['quote', 'charge', 'computed_total_cents']);
+    await expect(ticket(page)).toContainText(new RegExp(`Warenwert\\s*${euroPattern(goodsValue)}`));
+    await expect(ticket(page)).toContainText(new RegExp(`Liefergebühr .*${euroPattern(fee)}`));
+    await expect(ticket(page)).toContainText(new RegExp(`Summe\\s*${euroPattern(belowTotal)}`));
+    await expect(ticket(page)).not.toContainText('Keine Summe');
     // Nicht gesperrt: Anlegen nur als Ausnahme, mit dem Mindestwert des Servers als Hinweis.
     await expect(createButton(page)).not.toHaveAttribute('aria-disabled');
     await expect(createButton(page)).not.toHaveAttribute('disabled');
@@ -299,15 +321,26 @@ test.describe('Annahme · Lieferung von Hand', () => {
       ),
     );
 
+    // Im Schritt „Artikel“ nennt der Zettel Mindestwert und Fehlbetrag selbst.
+    await page.getByRole('button', { name: 'Artikel ergänzen' }).click();
+    await expect(ticket(page)).toContainText(
+      new RegExp(
+        `Unter dem Mindestbestellwert von ${euroPattern(minimum)}: noch ${euroPattern(shortfall)}\\.`,
+      ),
+    );
+    await expect(ticket(page)).toContainText(new RegExp(`Summe\\s*${euroPattern(belowTotal)}`));
+
     // Über den Mindestwert: die Summe ist genau die der Vorschau.
-    const aboveResponse = await topUpWithFunghi(page);
+    const above = page.waitForResponse(isPreview);
+    await funghiLarge(page).click();
+    const aboveResponse = await above;
     expect(aboveResponse.status()).toBe(200);
     const aboveBody: unknown = await aboveResponse.json();
     expect(valueAt(aboveBody, ['verdict', 'ok'])).toBe(true);
     const previewTotal = numberAt(aboveBody, ['quote', 'charge', 'computed_total_cents']);
-    const fee = numberAt(aboveBody, ['quote', 'delivery', 'terms', 'delivery_fee_cents']);
+    const aboveFee = numberAt(aboveBody, ['quote', 'delivery', 'terms', 'delivery_fee_cents']);
     await expect(ticket(page)).toContainText(new RegExp(`Summe\\s*${euroPattern(previewTotal)}`));
-    await expect(ticket(page)).toContainText(amountPattern(fee));
+    await expect(ticket(page)).toContainText(amountPattern(aboveFee));
 
     // Anlegen.
     await toAddressStep(page);
@@ -352,6 +385,23 @@ test.describe('Annahme · Lieferung von Hand', () => {
     await expect(
       deliveryLane(page).getByRole('button', { name: `Bestellung ${orderNumber} öffnen` }),
     ).toHaveCount(1);
+  });
+
+  test('offline steht auch ohne Ort kein Betrag da; nach der Rückkehr kommt der Warenwert wieder', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openDelivery(page);
+    await funghiLarge(page).click();
+    const goodsValue = /Warenwert\s*\d+,\d{2}\s*€/;
+    await expect(ticket(page)).toContainText(goodsValue);
+
+    await page.context().setOffline(true);
+    await expect(ticket(page)).toContainText('Keinen Betrag nennen');
+    await expect(ticket(page)).not.toContainText('€');
+
+    await page.context().setOffline(false);
+    await expect(ticket(page)).toContainText(goodsValue);
   });
 
   test('Bestätigung einer Lieferung: Straße und Hausnummer, dann die Summe des Servers; die Ansage nennt nichts davon', async ({

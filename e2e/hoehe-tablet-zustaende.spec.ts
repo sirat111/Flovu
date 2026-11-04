@@ -607,14 +607,15 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
     await expectFullyVisible(page, attribution, 'OpenStreetMap-Hinweis');
   });
 
-  for (const { height, fixed } of [
-    { height: 470, fixed: false },
-    { height: 700, fixed: true },
+  for (const { width, height, fixed } of [
+    { width: 1280, height: 470, fixed: false },
+    { width: 1280, height: 700, fixed: true },
+    { width: 1138, height: 712, fixed: true },
   ] as const) {
-    test(`1280 × ${height}, Lieferung unter dem Mindestwert: „Bestellung anlegen“ und „Eingabe verwerfen“ ${fixed ? 'im Bild, der Rahmen der Seite läuft nicht über' : 'erreichbar (die Seite scrollt als Ganzes)'}`, async ({
+    test(`${width} × ${height}, Lieferung unter dem Mindestwert: „Bestellung anlegen“ und „Eingabe verwerfen“ ${fixed ? 'im Bild, der Rahmen der Seite läuft nicht über' : 'erreichbar (die Seite scrollt als Ganzes)'}`, async ({
       page,
     }) => {
-      await page.setViewportSize({ width: 1280, height });
+      await page.setViewportSize({ width, height });
       await signIn(page, seed);
       await deliveryAtAddressStep(page);
       await phoneBox(page).fill('+49 30 23125 862');

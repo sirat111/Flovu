@@ -33,7 +33,8 @@ import {
 // (ADR 0040): dieselbe Rechnung wie `POST /api/orders`, Ablehnungen als Ergebnis mit 200, nichts
 // geschrieben. Tenant, Uhr und Zeitzone kommen nur vom Server; der Body kennt weder Strasse noch Name,
 // Rufnummer oder Notizen. Ob ein Name erwartet wird, sagt die Antwort als Hinweis
-// (`contact_name_expected`); angelegt wird auch ohne Namen (Q62).
+// (`contact_name_expected`); angelegt wird auch ohne Namen (Q62). Eine Lieferung ohne Ort bekommt den
+// Warenwert, aber keine Summe (ADR 0040, Nachtrag 2026-11-03).
 
 type Item = { item_id: string; variant_id: string; quantity: number; option_ids?: string[] };
 
@@ -380,6 +381,117 @@ describe('POST /api/orders/preview', () => {
     } finally {
       await app.close();
     }
+  });
+
+  describe('delivery without a place', () => {
+    it('answers 200 with the goods value and incomplete, nothing written', async () => {
+      const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+      try {
+        const before = await writeState(migrator, f.tenantId);
+        const res = await preview(app, f.session.cookie, {
+          order_type: 'delivery',
+          items: [one(f.small)],
+        });
+        expect(res.statusCode).toBe(200);
+        expect(await writeState(migrator, f.tenantId)).toEqual(before);
+        expect(OrderPreviewResponseSchema.parse(res.json())).toMatchObject({
+          quote: {
+            order_type: 'delivery',
+            delivery: { awaiting_place: true },
+            goods: { ok: true, subtotal_cents: 795 },
+            charge: null,
+          },
+          verdict: { ok: false, incomplete: 'delivery_place_missing' },
+          contact_name_expected: true,
+          manual_total: null,
+        });
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('still answers 400 for an address of null', async () => {
+      const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+      try {
+        const res = await preview(app, f.session.cookie, {
+          order_type: 'delivery',
+          items: [one(f.small)],
+          delivery_address: null,
+        });
+        expect(res.statusCode).toBe(400);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('prices own items only: a foreign item is unknown, nothing foreign in the answer', async () => {
+      const other = await seedPreviewFixture(migrator, 'Vorschau Kein Ort Fremd');
+      const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+      try {
+        const own = await preview(app, f.session.cookie, {
+          order_type: 'delivery',
+          items: [one(f.pizza)],
+        });
+        expect(own.statusCode).toBe(200);
+        expect(own.json()).toMatchObject({
+          quote: { goods: { ok: true, subtotal_cents: expect.any(Number) } },
+          verdict: { ok: false, incomplete: 'delivery_place_missing' },
+        });
+
+        // Gegenprobe: Fuer den anderen Tenant ist derselbe Artikel der eigene und bepreist.
+        const forOwner = await preview(app, other.session.cookie, {
+          order_type: 'delivery',
+          items: [one(other.pizza)],
+        });
+        expect(forOwner.json()).toMatchObject({
+          quote: { goods: { ok: true } },
+          verdict: { ok: false, incomplete: 'delivery_place_missing' },
+        });
+
+        const foreign = await preview(app, f.session.cookie, {
+          order_type: 'delivery',
+          items: [one(other.pizza)],
+        });
+        expect(foreign.statusCode).toBe(200);
+        expect(foreign.json()).toEqual({
+          quote: {
+            order_type: 'delivery',
+            delivery: { awaiting_place: true },
+            goods: { ok: false, error: 'not_found', item_index: 0 },
+            charge: null,
+          },
+          verdict: { ok: false, error: 'not_found' },
+          contact_name_expected: true,
+          manual_total: null,
+        });
+        for (const id of [other.tenantId, other.pizza.itemId, other.pizza.variantId]) {
+          expect(foreign.body).not.toContain(id);
+        }
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('leaves creating a delivery without an address rejected, nothing written', async () => {
+      const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
+      try {
+        const before = await writeState(migrator, f.tenantId);
+        const created = await app.inject({
+          method: 'POST',
+          url: '/api/orders',
+          headers: { cookie: f.session.cookie },
+          payload: {
+            order_type: 'delivery',
+            items: [one(f.pizza, 2)],
+            idempotency_key: `preview-noplace-${randomUUID()}`,
+          },
+        });
+        expect(created.statusCode).toBe(400);
+        expect(await writeState(migrator, f.tenantId)).toEqual(before);
+      } finally {
+        await app.close();
+      }
+    });
   });
 
   it('hints whether a name is expected from the setting of the own tenant only', async () => {

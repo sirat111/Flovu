@@ -35,6 +35,33 @@ Sirat hat am 2026-10-27 entschieden: „Name Pflicht“ heißt bei der Bestellan
 - **Zu Punkt 6:** Die Vorschau prüft weiterhin keine Namenspflicht (es gibt keine mehr), **meldet aber den Hinweis**: Die Antwort von `POST /api/orders/preview` trägt neben `quote` und `verdict` das Pflichtfeld `contact_name_expected: boolean`. Berechnet wird es nur auf dem Server mit `expectsContactName(order_type, tenants.require_name_takeaway)` (früher `requireContactName`): bei Lieferung und Abholung immer, bei Mitnehmen je Tenant-Einstellung. Das Feld steht bewusst **nicht in `quote`** (die eine Rechnung dieses ADR bleibt frei von Hinweisen ohne Betragsbezug) und **nicht in `verdict`** (das Urteil heißt „würde `createOrder` ablehnen“, und ein fehlender Name führt zu keiner Ablehnung). Das Tablet zeigt den Hinweis beim Anlegen anhand dieses Felds; `createOrder` meldet ihn nicht.
 - Damit ist der Punkt „Wenn Q62 (Namenspflicht) entschieden ist“ unter „Wann neu bewerten“ erledigt.
 
+### Nachtrag 2026-11-03 (AP-081, Warenwert ohne gewählten Ort)
+
+**Vermerk:** Technische Form von Jarvis mit `architect` festgelegt. Sirat hat die Anforderung „die Summe soll immer angezeigt werden“ am 2026-11-03 gestellt und bestätigt sie bei der Vorführung.
+
+**Anlass.** Die Summe soll der Annahme schon vor der Ortswahl etwas zeigen: bei einer Lieferung ohne gewählten Ort den **Warenwert** vom Server, mit dem Hinweis, dass die Liefergebühr mit dem Ort folgt. Heute geht ohne Ort keine Vorschau hinaus (`OrderQuoteDraftSchema` verlangt bei Lieferung eine Adresse). Beträge dürfen nur vom Server kommen (Regel 5), und es bleibt dieselbe Rechnung wie bei `createOrder`.
+
+**Entscheidung.**
+
+- **Eingabe (`OrderQuoteDraftSchema`, Lieferung):** `delivery_address` ist **optional (darf fehlen)**, nicht `null`. Fehlt sie, ist noch kein Ort gewählt. `createOrder` bleibt davon unberührt: `CreateOrderDeliveryInputSchema.delivery_address` ist weiter **Pflicht**, die volle `createOrder`-Eingabe trägt also immer eine Adresse und kann den neuen Zustand nie erzeugen.
+- **Rechnung (`OrderQuote`): ein dritter Lieferteil-Zustand „noch kein Ort“.** Neben „Zone bekannt“ und „Zone abgelehnt“ gibt es `AwaitingPlace` (`{ awaiting_place: true }`): Die Zone wurde **nie bestimmt** (das ist keine Ablehnung), die Gebühr wird **nie geraten**. In diesem Zustand gibt es keine Zone, also keine Gebühr und keinen Mindestbestellwert — `charge` bleibt `null`, ein Fehlbetrag entsteht nicht. Die Waren werden normal bepreist (`goods` bepreist → Warenwert als `subtotal_cents`) oder abgelehnt (`goods` abgelehnt). Punkt 4 bleibt gültig: **eine Gesamtsumme nur mit bekannter Zone, ohne Zone nur der Warenwert.** Die Invariante „keine Lieferung ohne Lieferteil“ wird dabei **tri-state** statt zwei-state: ein Lieferteil ist weiterhin immer vorhanden, jetzt mit drei ehrlichen Zuständen.
+- **Urteil: ein dritter, ehrlicher Zustand „unvollständig“.** `OrderPreviewVerdictSchema` bekommt neben „angenommen“ (`{ ok: true }`) und „abgelehnt“ (`{ ok: false, error }`) den Zustand `{ ok: false, incomplete: 'delivery_place_missing' }`. Das ist **kein Fehlercode** — `CreateOrderErrorSchema`/`OrderPreviewErrorSchema` bleiben unverändert — sondern ein eigener Zustand: ohne Ort kann `createOrder` gar nicht urteilen. Reihenfolge ohne Ort: eine **abgelehnte Position ist ortsunabhängig** und wird weiter mit ihrem Code gemeldet (`goods` abgelehnt → `{ ok: false, error }`); sind die Waren bepreist, lautet das Urteil `incomplete`. So gilt: **`incomplete` ⟺ Lieferung ohne Ort mit bepreisten Waren** — es gibt dann immer einen Warenwert zum Anzeigen.
+- **`createOrder` erreicht `incomplete` nie.** Seine Eingabe trägt immer eine Adresse; ein `incomplete`-Urteil kann dort nicht entstehen. Ein defensiver Wurf (im Sinne des einen defensiven Wurfs aus Punkt 4) sichert das ab, statt den Zustand still weiterzureichen.
+- **Lesend, dieselbe Route, dieselbe Drossel.** Die Vorschau bleibt nur lesend und läuft unverändert über `previewOrder` in der Nur-Lese-Transaktion derselben Route samt Drossel. Personendaten sind nicht betroffen: Die Vorschau bekommt nie mehr als PLZ und Ortsteil, ohne Ort nicht einmal das.
+
+**Warum nicht die Alternativen.**
+
+- **Lieferung als `pickup` tarnen, um den Warenwert zu bekommen:** verworfen. Die Antwort trüge dann eine **falsche Bestellart** (`collect`-Summe statt Lieferung), und Vorschau und spätere Bestellung liefen auseinander. Der Warenwert ist derselbe, aber die Bestellart muss ehrlich bleiben.
+- **Den Warenwert im Client rechnen:** verstößt gegen Regel 5 (zweite Kopie der Preislogik).
+- **Einen Fehlercode für „kein Ort“ erfinden** (statt eines eigenen Urteilszustands): unehrlich — es ist keine Ablehnung, die `createOrder` je ausspräche. Darum ein eigener Zustand `incomplete`, kein Code.
+
+**Folgen.**
+
+- `OrderQuoteDraftSchema` (Lieferung) akzeptiert jetzt das Fehlen der Adresse; die Zuweisbarkeit der vollen `createOrder`-Eingabe bleibt erhalten.
+- `createOrderVerdict` ist über alle gültigen Rechnungen total (kein Wurf bei „kein Ort“); `rejectionOf` behandelt den Zustand type-seitig mit (defensiv). Das Antwort-Schema koppelt `incomplete` an genau die Rechnung mit `AwaitingPlace` und bepreisten Waren.
+- Der Client (`quoteDraftOf`) muss künftig bei Lieferung ohne Ort einen Entwurf **ohne** `delivery_address` senden, statt die Vorschau zu unterdrücken — Teil der Oberflächen-Arbeit, nicht dieses Server-Nachtrags.
+- Später erben Voice und WhatsApp denselben Zustand, falls dort ein Warenwert vor der Adresse gebraucht wird.
+
 ## Bezug zu ADR 0024 (WhatsApp)
 
 - Der dort vorgeschlagene Kandidat **„schreibfreier Angebotsweg `quoteOrder`“** (ADR 0024 §6, Wiederverwendung von `resolveOrderLines`/`freezeOrderLines`/Lieferbedingungen, kein zweiter Preiscode) ist **mit diesem ADR umgesetzt**. Seine dortige vorläufige Nummer ist keine eingetragene Q-Nummer (siehe Nummern-Hinweis in `open-questions.md`).

@@ -206,10 +206,15 @@ describe('order-draft: Body der Vorschau', () => {
     expect(quoteDraftOf(createDraft(DRAFT_A, 'pickup'))).toBeNull();
   });
 
-  it('gibt für Lieferung keinen Body, solange kein Ort gewählt werden kann', () => {
+  it('fragt bei Lieferung ohne Ort ohne Adresse, gültig nach dem Schema der Vorschau', () => {
     const draft = ok(addItem(createDraft(DRAFT_A, 'delivery'), ITEM_23, LARGE_23));
 
-    expect(quoteDraftOf(draft)).toBeNull();
+    const body = quoteDraftOf(draft);
+    expect(body).toEqual({
+      order_type: 'delivery',
+      items: [{ item_id: ITEM_23, variant_id: LARGE_23, quantity: 1 }],
+    });
+    expect(OrderQuoteDraftSchema.safeParse(body).success).toBe(true);
   });
 
   it('behält beim Wechsel der Bestellart die Positionen', () => {

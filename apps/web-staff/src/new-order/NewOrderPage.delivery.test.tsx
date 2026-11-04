@@ -40,11 +40,12 @@ import {
 // Seite „Neue Bestellung“: Lieferung aufnehmen und anlegen (Prototyp annahme-bestellung, Schritt 2
 // „Kunde und Adresse“). Der Ort kommt aus der Liste des Liefergebiets (`GET /api/delivery-places`),
 // als Auswahl ohne „anderen Ort“; liegt der Ort nicht im Liefergebiet, bietet die Seite die
-// Abholung an. Straße und Hausnummer sind einfache Textfelder. Beträge gibt es erst mit dem Ort:
-// ohne Ort steht „Summe nach Ortswahl“ und keine Vorschau geht hinaus. Mit Ort zeigt die Seite
-// Zone, Liefergebühr, Warenwert, Summe, Mindestbestellwert, Fehlbetrag und Lieferzeit genau so, wie
-// der Server sie nennt — die Zahlen der Tests sind absichtlich nicht nachrechenbar. Jede Ablehnung
-// steht ohne Summe da und führt zum betroffenen Feld. Angelegt wird mit derselben
+// Abholung an. Straße und Hausnummer sind einfache Textfelder. Ohne Ort fragt die Seite ohne Adresse
+// und zeigt den Warenwert des Servers; die Liefergebühr folgt mit dem Ort (ADR 0040, Nachtrag
+// 2026-11-03). Mit Ort zeigt die Seite Zone, Liefergebühr, Warenwert, Summe, Mindestbestellwert,
+// Fehlbetrag und Lieferzeit genau so, wie der Server sie nennt — die Zahlen der Tests sind absichtlich
+// nicht nachrechenbar. Eine Ablehnung steht neben den Beträgen, die der Server gerechnet hat, und führt
+// zum betroffenen Feld. Angelegt wird mit derselben
 // Genau-einmal-Logik wie bei Abholung (ADR 0043); nach dem Anlegen ist die Adresse aus dem Entwurf
 // verworfen (ADR 0042). Die Uhr ist gefälscht (Fake-Timer). Erfundene Testdaten.
 
@@ -224,6 +225,46 @@ function deliveryAccepted(
   return { status: 'ok', preview };
 }
 
+// Noch kein Ort: nur der Warenwert, keine Zone, keine Gebühr, keine Summe.
+const AWAITING_SUBTOTAL_CENTS = 1357;
+const AWAITING_LINE_CENTS = 1246;
+
+function deliveryAwaitingPlace(draft: OrderQuoteDraft): PreviewOrderResult {
+  const preview = OrderPreviewResponseSchema.parse({
+    quote: {
+      order_type: 'delivery',
+      delivery: { awaiting_place: true },
+      goods: {
+        ok: true,
+        lines: quoteLines(draft, AWAITING_LINE_CENTS),
+        subtotal_cents: AWAITING_SUBTOTAL_CENTS,
+        tax_cents: 0,
+      },
+      charge: null,
+    },
+    verdict: { ok: false, incomplete: 'delivery_place_missing' },
+    contact_name_expected: true,
+    manual_total: null,
+  });
+  return { status: 'ok', preview };
+}
+
+// Noch kein Ort, und die Position ist inzwischen aus: Das hängt nicht am Ort, einen Warenwert gibt es nicht.
+function deliveryAwaitingItemOff(): PreviewOrderResult {
+  const preview = OrderPreviewResponseSchema.parse({
+    quote: {
+      order_type: 'delivery',
+      delivery: { awaiting_place: true },
+      goods: { ok: false, error: 'item_unavailable', item_index: 0 },
+      charge: null,
+    },
+    verdict: { ok: false, error: 'item_unavailable' },
+    contact_name_expected: true,
+    manual_total: null,
+  });
+  return { status: 'ok', preview };
+}
+
 // Unter dem Mindestwert: der Fehlbetrag ist absichtlich nicht Mindestwert minus Warenwert.
 const SHORTFALL_CENTS = 77;
 const BELOW_MIN: DeliveryNumbers = { ...NORTH, minOrderCents: 5000, totalCents: 3333 };
@@ -345,6 +386,8 @@ const CREATED: CreateOrderOutcome = { status: 'created', orderId: ORDER_ID, orde
 interface FakeApi {
   readonly api: NewOrderApi;
   readonly previewCalls: OrderQuoteDraft[];
+  // Vorschau einer Lieferung ohne Ort: eigene Zählung, `previewCalls` hat alles andere.
+  readonly noPlaceCalls: OrderQuoteDraft[];
   readonly createCalls: CreateOrderBody[];
   readonly placeCalls: () => number;
 }
@@ -361,9 +404,14 @@ function fakeApi(
       call: number,
     ) => CreateOrderOutcome | Promise<CreateOrderOutcome>;
     readonly detail?: (id: string) => GetOrderDetailResult | Promise<GetOrderDetailResult>;
+    // Antwort auf eine Lieferung ohne Ort; ohne Angabe der Warenwert.
+    readonly previewWithoutPlace?: (
+      draft: OrderQuoteDraft,
+    ) => PreviewOrderResult | Promise<PreviewOrderResult>;
   } = {},
 ): FakeApi {
   const previewCalls: OrderQuoteDraft[] = [];
+  const noPlaceCalls: OrderQuoteDraft[] = [];
   const createCalls: CreateOrderBody[] = [];
   let placeCount = 0;
   const api: NewOrderApi = {
@@ -383,6 +431,14 @@ function fakeApi(
       return { status: 'ok', suggestions: [] };
     },
     async previewOrder(draft) {
+      // Ohne Ort kann der Server nur den Warenwert nennen: eine eigene Antwort und eigene Zählung,
+      // `preview` und `previewCalls` gelten für alles, was mit Ort oder als Abholung gerechnet wird.
+      if (draft.order_type === 'delivery' && draft.delivery_address === undefined) {
+        noPlaceCalls.push(draft);
+        return opts.previewWithoutPlace === undefined
+          ? deliveryAwaitingPlace(draft)
+          : opts.previewWithoutPlace(draft);
+      }
       previewCalls.push(draft);
       if (opts.preview !== undefined) return opts.preview(draft, previewCalls.length);
       return draft.order_type === 'delivery' ? deliveryAccepted(draft) : pickupAccepted(draft);
@@ -397,7 +453,7 @@ function fakeApi(
         : opts.detail(id);
     },
   };
-  return { api, previewCalls, createCalls, placeCalls: () => placeCount };
+  return { api, previewCalls, noPlaceCalls, createCalls, placeCalls: () => placeCount };
 }
 
 // Der zuletzt gehaltene Entwurf, für Prüfungen am Speicher.
@@ -796,22 +852,288 @@ describe('NewOrderPage Lieferung: Schritt „Kunde und Adresse“', () => {
   });
 });
 
-// --- Beträge erst mit Ort ------------------------------------------------------------------------
+// --- Ohne Ort: Warenwert ----------------------------------------------------------------------------
 
-describe('NewOrderPage Lieferung: Beträge erst mit Ort', () => {
-  it('zeigt ohne Ort keinen Euro-Betrag und fragt keine Vorschau, auch nicht nach Straße und Hausnummer', async () => {
+// Die fetten Zeilen des Zettels (Baustein `.total`).
+function boldRows(): string[] {
+  return Array.from(ticket().querySelectorAll('.total')).map((el) => el.textContent ?? '');
+}
+
+const FEE_FOLLOWS = 'Liefergebühr folgt mit dem Ort.';
+
+describe('NewOrderPage Lieferung: ohne Ort der Warenwert des Servers', () => {
+  it('fragt ohne Adresse und zeigt Warenwert und Zeilenbetrag, keine Summe', async () => {
+    const fake = fakeApi();
+    await deliveryWithFunghi(fake);
+
+    expect(fake.noPlaceCalls).toEqual([
+      {
+        order_type: 'delivery',
+        items: [{ item_id: FUNGHI_ID, variant_id: FUNGHI_LARGE, quantity: 1 }],
+      },
+    ]);
+    expect(boldRows()).toEqual(['Warenwert', formatCents(AWAITING_SUBTOTAL_CENTS)]);
+    expect(ticketText()).toContain(formatCents(AWAITING_LINE_CENTS));
+    expect(ticketText()).toContain(FEE_FOLLOWS);
+    expect(showsTotal()).toBe(false);
+    expect(panelText()).toContain(ZONE_UNKNOWN_TEXT);
+    expect(panelText()).not.toMatch(EURO_AMOUNT);
+  });
+
+  it('fragt nach Straße und Hausnummer nicht neu: sie ändern keinen Betrag', async () => {
     const fake = fakeApi();
     await deliveryWithFunghi(fake);
     await fillAddress();
     await advance(DELAY_MS * 2);
 
+    expect(fake.noPlaceCalls).toHaveLength(1);
     expect(fake.previewCalls).toHaveLength(0);
-    expect(ticketText()).not.toMatch(EURO_AMOUNT);
-    expect(panelText()).not.toMatch(EURO_AMOUNT);
-    expect(ticketText()).toMatch(/Summe nach Ortswahl/);
-    expect(panelText()).toContain(ZONE_UNKNOWN_TEXT);
   });
 
+  it('der Warenwert ist kein Knopf: ohne Summe nimmt der Server keinen gesetzten Betrag an', async () => {
+    await deliveryWithFunghi(fakeApi());
+
+    expect(within(ticket()).queryByRole('button', { name: /Gesamtpreis ändern/ })).toBeNull();
+  });
+
+  it('Gebühr und Summe kommen mit dem Ort dazu, der Hinweis geht', async () => {
+    const fake = fakeApi();
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+
+    const text = ticketText();
+    expect(text).toContain(`Liefergebühr ${NORTH.zoneName}`);
+    expect(text).toMatch(totalPattern(NORTH.totalCents));
+    expect(text).not.toContain(FEE_FOLLOWS);
+    expect(boldRows()).not.toContain('Warenwert');
+  });
+
+  it('nimmt mit „Bitte wählen“ Gebühr und Summe wieder weg und zeigt den Warenwert', async () => {
+    const fake = fakeApi();
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+
+    choosePlace(PLACE_TEXT);
+    await advance(DELAY_MS);
+
+    expect(fake.previewCalls).toHaveLength(1);
+    expect(fake.noPlaceCalls).toHaveLength(2);
+    expect(showsTotal()).toBe(false);
+    expect(ticketText()).not.toContain(`Liefergebühr ${NORTH.zoneName}`);
+    expect(boldRows()).toEqual(['Warenwert', formatCents(AWAITING_SUBTOTAL_CENTS)]);
+    expect(ticketText()).toContain(FEE_FOLLOWS);
+  });
+
+  it('ohne Antwort steht kein Betrag da, solange noch gerechnet wird', async () => {
+    const fake = fakeApi({ previewWithoutPlace: () => new Promise(() => undefined) });
+    renderView(fake);
+    await advance();
+    fireEvent.click(funghiButton());
+    await advance(DELAY_MS);
+
+    expect(ticketText()).not.toMatch(EURO_AMOUNT);
+    expect(ticketText()).toContain('Summe wird berechnet');
+  });
+
+  it.each([
+    ['gescheitert', { status: 'network' } as const, 'Summe gerade nicht verfügbar'],
+    ['gebremst', { status: 'rate_limited', retryAfterSeconds: 30 } as const, 'Summe kurz gebremst'],
+    ['zurückgewiesen', { status: 'bad_request' } as const, 'Mit diesen Angaben'],
+  ])('%s: kein Betrag, und der Stand wird angesagt', async (_name, answer, text) => {
+    await deliveryWithFunghi(fakeApi({ previewWithoutPlace: () => answer }));
+
+    expect(ticketText()).not.toMatch(EURO_AMOUNT);
+    expect(ticketText()).toContain(text);
+    expect(boldRows()).toEqual([]);
+  });
+
+  it('sagt eine gescheiterte Vorschau auch ohne Ort an, nie mit Betrag', async () => {
+    await deliveryWithFunghi(fakeApi({ previewWithoutPlace: () => ({ status: 'network' }) }));
+
+    expect(liveTexts().join(' ')).toContain('Summe gerade nicht verfügbar');
+  });
+
+  it('sagt ohne Ort einmal an, dass die Gebühr folgt, nie einen Betrag und nie eine Ablehnung', async () => {
+    const fake = fakeApi();
+    renderView(fake);
+    await advance();
+    const said = recordAnnouncements();
+    fireEvent.click(funghiButton());
+    await advance(DELAY_MS);
+    fireEvent.click(funghiButton());
+    await advance(DELAY_MS);
+
+    const texts = said.read();
+    expect(texts.filter((text) => text === FEE_FOLLOWS)).toHaveLength(1);
+    expect(texts.join(' ')).not.toMatch(EURO_AMOUNT);
+    expect(texts.join(' ')).not.toMatch(/Keine Summe|Summe steht wieder da|geprüft/);
+  });
+
+  it('Position abgelehnt ohne Ort: kein Betrag, die Position ist markiert, der Grund steht da und wird angesagt', async () => {
+    await deliveryWithFunghi(fakeApi({ previewWithoutPlace: () => deliveryAwaitingItemOff() }));
+
+    expect(ticketText()).not.toMatch(EURO_AMOUNT);
+    expect(boldRows()).toEqual([]);
+    expect(ticketText()).toContain('Keine Summe: eine Position ist momentan aus.');
+    expect(ticket().querySelector('.cart__off')).not.toBeNull();
+    expect(ticketText()).not.toContain(FEE_FOLLOWS);
+    expect(liveTexts().join(' ')).toContain('Keine Summe: eine Position ist momentan aus.');
+  });
+
+  it('Anlegen bleibt ohne Ort gesperrt: Grund am Knopf, keine Rückfrage, nichts angelegt', async () => {
+    const fake = fakeApi();
+    await deliveryWithFunghi(fake);
+    await fillAddress();
+    await fillContact();
+
+    const button = createButton();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(descriptionOf(button)).toContain('Ort');
+
+    fireEvent.click(button);
+    await advance();
+
+    expect(fake.createCalls).toHaveLength(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+// --- Mit Ort: Beträge und Grund nebeneinander -----------------------------------------------------
+
+describe('NewOrderPage Lieferung: Grund neben den Beträgen', () => {
+  it('unter dem Mindestwert im Schritt „Artikel“: Warenwert, Gebühr, fette Summe, Grund mit Fehlbetrag, Lieferzeit, Zeilenbetrag', async () => {
+    await deliveryAt(
+      fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) }),
+      'Altdorf (erfunden)',
+    );
+    fireEvent.click(stepTabs()[0] ?? document.body);
+    await advance();
+
+    const text = ticketText();
+    expect(text).toContain(`Warenwert${formatCents(BELOW_MIN.subtotalCents)}`);
+    expect(text).toContain(`Liefergebühr ${BELOW_MIN.zoneName}${formatCents(BELOW_MIN.feeCents)}`);
+    expect(boldRows()).toEqual(['Summe', formatCents(BELOW_MIN.totalCents)]);
+    expect(text).toContain(formatCents(BELOW_MIN.lineTotalCents));
+    expect(text).toContain(
+      `Unter dem Mindestbestellwert von ${formatCents(BELOW_MIN.minOrderCents)}: noch ${formatCents(SHORTFALL_CENTS)}.`,
+    );
+    expect(text).toContain(`Lieferzeit ${BELOW_MIN.minutes} Min`);
+    expect(text).not.toContain('Keine Summe');
+    // Mindestwert und Fehlbetrag stehen je einmal im Zettel.
+    expect(text.split(formatCents(SHORTFALL_CENTS))).toHaveLength(2);
+    expect(text.split(formatCents(BELOW_MIN.minOrderCents))).toHaveLength(2);
+    expect(within(ticket()).queryByRole('button', { name: /Gesamtpreis ändern/ })).toBeNull();
+  });
+
+  it('unter dem Mindestwert im Schritt „Kunde“: alle Beträge bleiben; den Fehlbetrag nennt die Zonenbox, den Grund der Hinweis am Knopf, je einmal', async () => {
+    await deliveryAt(
+      fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) }),
+      'Altdorf (erfunden)',
+    );
+    await fillAddress();
+
+    const text = ticketText();
+    expect(text).toContain(`Warenwert${formatCents(BELOW_MIN.subtotalCents)}`);
+    expect(text).toContain(`Liefergebühr ${BELOW_MIN.zoneName}${formatCents(BELOW_MIN.feeCents)}`);
+    expect(boldRows()).toEqual(['Summe', formatCents(BELOW_MIN.totalCents)]);
+    expect(text).toContain(`Lieferzeit ${BELOW_MIN.minutes} Min`);
+    expect(text).toContain(
+      `Unter dem Mindestbestellwert von ${formatCents(BELOW_MIN.minOrderCents)} — Anlegen nur als Ausnahme.`,
+    );
+    expect(text.split(formatCents(BELOW_MIN.minOrderCents))).toHaveLength(2);
+    expect(text).not.toContain(formatCents(SHORTFALL_CENTS));
+    expect(panelText()).toContain(
+      `noch ${formatCents(SHORTFALL_CENTS)} bis zum Mindestbestellwert`,
+    );
+  });
+
+  it('unter dem Mindestwert im Schritt „Kunde“ mit fehlender Adresse: der Grund am Knopf nennt die Adresse, die Zonenbox den Fehlbetrag', async () => {
+    await deliveryAt(
+      fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) }),
+      'Altdorf (erfunden)',
+    );
+
+    expect(boldRows()).toEqual(['Summe', formatCents(BELOW_MIN.totalCents)]);
+    expect(ticketText()).toContain(STREET_AND_HOUSE_MISSING);
+    expect(panelText()).toContain(
+      `noch ${formatCents(SHORTFALL_CENTS)} bis zum Mindestbestellwert`,
+    );
+  });
+
+  it('außerhalb: fetter Warenwert und Zeilenbetrag neben dem Grund, keine Summe und kein „Keine Summe“', async () => {
+    await deliveryAt(fakeApi({ preview: (draft) => deliveryOutside(draft) }), 'Altdorf (erfunden)');
+
+    expect(boldRows()).toEqual(['Warenwert', formatCents(1111)]);
+    expect(ticketText()).toContain(formatCents(1234));
+    expect(ticketText()).toContain('Außerhalb des Liefergebiets: keine Liefergebühr hinterlegt.');
+    expect(ticketText()).not.toContain('Keine Summe');
+    expect(showsTotal()).toBe(false);
+    expect(within(ticket()).queryByRole('button', { name: /Gesamtpreis ändern/ })).toBeNull();
+  });
+
+  it('Lieferung dorthin nicht eingerichtet: Warenwert und Grund', async () => {
+    await deliveryAt(
+      fakeApi({ preview: (draft) => deliveryNotSetUp(draft) }),
+      'Altdorf (erfunden)',
+    );
+
+    expect(boldRows()).toEqual(['Warenwert', formatCents(1111)]);
+    expect(ticketText()).toContain(
+      'Lieferung dorthin ist nicht eingerichtet: keine Liefergebühr hinterlegt.',
+    );
+    expect(ticketText()).not.toContain('Keine Summe');
+  });
+
+  it('geschlossen: Warenwert und Grund', async () => {
+    await deliveryAt(fakeApi({ preview: (draft) => deliveryClosed(draft) }), 'Altdorf (erfunden)');
+
+    expect(boldRows()).toEqual(['Warenwert', formatCents(1111)]);
+    expect(ticketText()).toContain('Das Restaurant hat gerade geschlossen.');
+    expect(ticketText()).not.toContain('Keine Summe');
+  });
+
+  it('über der Obergrenze: alle Beträge und der Grund, kein Knopf', async () => {
+    await deliveryAt(
+      fakeApi({ preview: (draft) => deliveryOverLimits(draft) }),
+      'Altdorf (erfunden)',
+    );
+
+    expect(boldRows()).toEqual(['Summe', formatCents(9876)]);
+    expect(ticketText()).toContain(`Warenwert${formatCents(1111)}`);
+    expect(ticketText()).toContain('Über der Obergrenze für eine Bestellung.');
+    expect(ticketText()).not.toContain('Keine Summe');
+    expect(within(ticket()).queryByRole('button', { name: /Gesamtpreis ändern/ })).toBeNull();
+  });
+
+  it('gesetzter Preis über dem Limit: berechnete Beträge und der Grund', async () => {
+    await deliveryAt(fakeApi({ preview: deliveryManualTotalOverLimit }), 'Altdorf (erfunden)');
+
+    expect(ticketText()).toContain(formatCents(NORTH.totalCents));
+    expect(ticketText()).toContain('Gesamtpreis von Hand über der Obergrenze für eine Bestellung.');
+  });
+
+  it('Position abgelehnt mit Ort: kein Betrag, Grund wie bisher', async () => {
+    await deliveryAt(fakeApi({ preview: () => deliveryItemOff(0) }), 'Altdorf (erfunden)');
+
+    expect(ticketText()).not.toMatch(EURO_AMOUNT);
+    expect(boldRows()).toEqual([]);
+    expect(ticketText()).toContain('Keine Summe: eine Position ist momentan aus.');
+  });
+
+  it('Ansagen nennen auch unter dem Mindestwert keinen Betrag', async () => {
+    const fake = fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) });
+    await deliveryWithFunghi(fake);
+    const said = recordAnnouncements();
+    choosePlace('Altdorf (erfunden)');
+    await advance(DELAY_MS);
+
+    expect(said.read().join(' ')).toContain('Mindestbestellwert nicht erreicht');
+    expect(said.read().join(' ')).not.toMatch(EURO_AMOUNT);
+    expect(liveTexts().join(' ')).not.toMatch(EURO_AMOUNT);
+  });
+});
+
+// --- Mit Ort ----------------------------------------------------------------------------------------
+
+describe('NewOrderPage Lieferung: Beträge mit Ort', () => {
   it('fragt mit Ort die Vorschau für PLZ und Ortsteil, ohne Straße und Hausnummer', async () => {
     const fake = fakeApi();
     await deliveryWithFunghi(fake);
@@ -873,7 +1195,7 @@ describe('NewOrderPage Lieferung: Beträge erst mit Ort', () => {
     );
   });
 
-  it('zeigt unter dem Mindestwert den Fehlbetrag des Servers, aber keine Summe', async () => {
+  it('nennt unter dem Mindestwert den Fehlbetrag des Servers auch in der Zonenbox', async () => {
     await deliveryAt(
       fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) }),
       'Altdorf (erfunden)',
@@ -884,9 +1206,6 @@ describe('NewOrderPage Lieferung: Beträge erst mit Ort', () => {
     expect(panelText()).toContain(
       `Liefergebühr ${formatCents(BELOW_MIN.feeCents)}, gezählt wird der Warenwert ohne Gebühr.`,
     );
-    expect(ticketText()).toContain(shortfall);
-    expect(showsTotal()).toBe(false);
-    expect(ticketText()).not.toContain(formatCents(BELOW_MIN.totalCents));
     // Nicht nachgerechnet: Mindestwert minus Warenwert.
     expect(document.body.textContent ?? '').not.toContain(
       formatCents(BELOW_MIN.minOrderCents - BELOW_MIN.subtotalCents),
@@ -904,10 +1223,8 @@ describe('NewOrderPage Lieferung: Beträge erst mit Ort', () => {
 
     expect(stepTabs()[0]?.getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(screen.getByRole('searchbox'));
-    expect(ticketText()).toContain(
-      `noch ${formatCents(SHORTFALL_CENTS)} bis zum Mindestbestellwert`,
-    );
-    expect(showsTotal()).toBe(false);
+    expect(ticketText()).toContain(`: noch ${formatCents(SHORTFALL_CENTS)}.`);
+    expect(ticketText()).toMatch(totalPattern(BELOW_MIN.totalCents));
   });
 
   it('bietet unter dem Mindestwert kein Anlegen an der Grenze vorbei', async () => {
@@ -953,7 +1270,7 @@ describe('NewOrderPage Lieferung: Beträge erst mit Ort', () => {
   it('nimmt bei einem Ortswechsel die alte Summe sofort weg und fragt für den neuen Ort', async () => {
     const fake = fakeApi({
       preview: (draft) =>
-        draft.order_type === 'delivery' && draft.delivery_address.postal_code === '99913'
+        draft.order_type === 'delivery' && draft.delivery_address?.postal_code === '99913'
           ? deliveryAccepted(draft, SOUTH)
           : deliveryAccepted(draft, NORTH),
     });
@@ -999,23 +1316,9 @@ describe('NewOrderPage Lieferung: Beträge erst mit Ort', () => {
     expect(ticketText()).not.toContain(formatCents(NORTH.totalCents));
   });
 
-  it('nimmt mit „Bitte wählen“ die Beträge wieder weg und fragt nicht', async () => {
-    const fake = fakeApi();
-    await deliveryAt(fake, 'Altdorf (erfunden)');
-
-    choosePlace(PLACE_TEXT);
-    await advance(DELAY_MS * 2);
-
-    expect(fake.previewCalls).toHaveLength(1);
-    expect(ticketText()).not.toMatch(EURO_AMOUNT);
-    expect(ticketText()).toMatch(/Summe nach Ortswahl/);
-  });
-
-  it('zeigt außerhalb des Liefergebiets keine Summe, sondern das Angebot „als Abholung aufnehmen“', async () => {
+  it('bietet außerhalb des Liefergebiets das Umstellen auf Abholung an, keinen eigenen Ausweg', async () => {
     await deliveryAt(fakeApi({ preview: (draft) => deliveryOutside(draft) }), 'Altdorf (erfunden)');
 
-    expect(showsTotal()).toBe(false);
-    expect(ticketText()).not.toMatch(EURO_AMOUNT);
     expect(document.body.textContent ?? '').toContain(OUTSIDE_HINT);
     expect(screen.queryByRole('button', { name: 'Zu Abholung wechseln' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Trotzdem liefern/ })).toBeNull();
@@ -1261,7 +1564,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     );
   });
 
-  it('zeigt die Ablehnung „unter dem Mindestbestellwert“ ohne Summe und führt zu den Artikeln', async () => {
+  it('zeigt die Ablehnung „unter dem Mindestbestellwert“ neben den Beträgen und führt zu den Artikeln', async () => {
     const fake = fakeApi({
       preview: (draft, call) =>
         call === 1 ? deliveryAccepted(draft) : deliveryBelowMinimum(draft),
@@ -1277,10 +1580,8 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     );
     expect(stepTabs()[0]?.getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(screen.getByRole('searchbox'));
-    expect(showsTotal()).toBe(false);
-    expect(ticketText()).toContain(
-      `noch ${formatCents(SHORTFALL_CENTS)} bis zum Mindestbestellwert`,
-    );
+    expect(ticketText()).toMatch(totalPattern(BELOW_MIN.totalCents));
+    expect(ticketText()).toContain(`: noch ${formatCents(SHORTFALL_CENTS)}.`);
   });
 
   it('markiert eine vom Server beanstandete Hausnummer am Feld und setzt den Fokus dorthin', async () => {
@@ -1827,7 +2128,7 @@ describe('NewOrderPage Lieferung: Ansagen ohne Betrag, über die Zeit', () => {
     const said = recordAnnouncements();
     const fake = fakeApi({
       preview: (draft) =>
-        draft.order_type === 'delivery' && draft.delivery_address.postal_code === '99913'
+        draft.order_type === 'delivery' && draft.delivery_address?.postal_code === '99913'
           ? deliveryOutside(draft)
           : deliveryAccepted(draft),
     });
@@ -2546,13 +2847,14 @@ describe('NewOrderPage Lieferung: Ansagen nach Problemen und bei Obergrenze', ()
     expect(said.read().filter((text) => text === REACHED)).toHaveLength(1);
   });
 
-  it('sagt bei Lieferung mit Zone über der Obergrenze „Keine Summe“ an', async () => {
+  it('sagt bei Lieferung mit Zone über der Obergrenze den Grund an, nie den Betrag', async () => {
     await deliveryAt(
       fakeApi({ preview: (draft) => deliveryOverLimits(draft) }),
       'Altdorf (erfunden)',
     );
 
-    expect(liveTexts().join(' ')).toContain('Keine Summe: über der Obergrenze');
+    expect(liveTexts().join(' ')).toContain('Über der Obergrenze');
+    expect(liveTexts().join(' ')).not.toMatch(EURO_AMOUNT);
   });
 
   it('sagt „wird geprüft“ nicht an, wenn vor der Anfrage zu Abholung gewechselt wird', async () => {
@@ -2582,7 +2884,7 @@ describe('NewOrderPage Lieferung: Ansagen nach Problemen und bei Obergrenze', ()
 
 // --- Ein Satz zum Stand der Lieferung, Fassung je Sendeversuch -----------------------------------
 
-const OVER_LIMIT_SAID = 'Keine Summe: über der Obergrenze für eine Bestellung.';
+const OVER_LIMIT_SAID = 'Über der Obergrenze für eine Bestellung.';
 const FUNGHI_TWO = '23 Pizza Funghi (erfunden), groß: 2';
 
 describe('NewOrderPage Lieferung: ein Satz zum Stand', () => {
@@ -3237,11 +3539,11 @@ function deliveryManualTotalOverLimit(draft: OrderQuoteDraft): PreviewOrderResul
 }
 
 describe('NewOrderPage Lieferung: Gesamtpreis von Hand über der Obergrenze', () => {
-  it('nennt im Zettel den Grund statt einer Summe', async () => {
+  it('nennt im Zettel den Grund neben der berechneten Summe', async () => {
     await deliveryAt(fakeApi({ preview: deliveryManualTotalOverLimit }), 'Altdorf (erfunden)');
 
     expect(ticketText()).toContain('Gesamtpreis von Hand über der Obergrenze für eine Bestellung.');
-    expect(showsTotal()).toBe(false);
+    expect(ticketText()).toContain(formatCents(NORTH.totalCents));
   });
 });
 

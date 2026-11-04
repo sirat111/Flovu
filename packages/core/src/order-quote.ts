@@ -5,6 +5,7 @@ import type {
   OrderPreviewError,
   OrderQuote,
   OrderQuoteDraft,
+  PreviewIncompleteReason,
   PricedGoods,
   QuoteDelivery,
   QuoteLine,
@@ -17,7 +18,7 @@ import {
   type DeliveryTermsResult,
 } from './delivery-terms.js';
 import { resolveOrderLines, type OrderLinesError, type OrderLinesResult } from './order-lines.js';
-import { MAX_ORDER_TOTAL_CENTS, type Cents } from '@fluvo/schemas';
+import { isAwaitingPlace, MAX_ORDER_TOTAL_CENTS, type Cents } from '@fluvo/schemas';
 import {
   applyDeliveryFee,
   exceedsOrderLimits,
@@ -37,6 +38,9 @@ import {
 // Die Summe (`charge`) gibt es nur, wenn sie vollstaendig ist: alle Positionen bepreist und — bei
 // Lieferung — die Zone bekannt. Die Union laesst nur diese Zustaende zu, auch beim Erzeugen;
 // `charge !== null` grenzt beim Lesen auf die vollstaendigen Zustaende ein.
+//
+// Fehlt bei einer Lieferung der Ort, wird nur der Warenteil ausgewertet: Die Zone wird nie bestimmt,
+// die Gebuehr nie geraten, der Warenwert ist keine Endsumme (ADR 0040, Nachtrag 2026-11-03).
 
 // Eingabe der Rechnung: aus dem Schema der Vorschau (Teilmenge der createOrder-Eingabe — dieselben
 // Positionen, von der Adresse nur, was die Zone bestimmt). Die volle Eingabe von `createOrder` ist
@@ -120,6 +124,15 @@ export async function quoteOrder(
   now: Date,
 ): Promise<OrderQuote> {
   if (draft.order_type === 'delivery') {
+    if (draft.delivery_address === undefined) {
+      const lines = await resolveOrderLines(tx, draft.items);
+      return {
+        order_type: 'delivery',
+        delivery: { awaiting_place: true },
+        goods: lines.ok ? priced(freezeOrderLines(lines.lines)) : lines,
+        charge: null,
+      };
+    }
     // Lieferteil zuerst, wie bisher in `createOrder`.
     const zone = await resolveDeliveryTerms(tx, draft.delivery_address, timezone, now);
     const lines = await resolveOrderLines(tx, draft.items);
@@ -173,17 +186,22 @@ export type CreateOrderVerdict =
       readonly order_type: CollectType;
       readonly order: VerdictOrder;
     } & Payable)
-  | { readonly ok: false; readonly error: CreateOrderVerdictError };
+  | { readonly ok: false; readonly error: CreateOrderVerdictError }
+  // Lieferung ohne Ort mit bepreisten Waren: noch nicht beurteilbar, keine Ablehnung. Nur die Vorschau
+  // erreicht das; `createOrder` verlangt die Adresse schon im Schema.
+  | { readonly ok: false; readonly incomplete: PreviewIncompleteReason };
 
-// Ohne Summe ist immer die Lieferung oder eine Position abgelehnt; zuerst zaehlt die Lieferung.
+// Ohne Summe ist die Lieferung oder eine Position abgelehnt; zuerst zaehlt die Lieferung. Ohne Ort gibt
+// es keine Lieferablehnung, dann bleibt nur die Position.
 function rejectionOf(
   quote: Extract<OrderQuote, { charge: null }>,
 ): DeliveryTermsError | OrderLinesError {
   if (quote.order_type !== 'delivery') return quote.goods.error;
-  if (!quote.delivery.ok) return quote.delivery.error;
+  if (!isAwaitingPlace(quote.delivery) && !quote.delivery.ok) return quote.delivery.error;
   if (!quote.goods.ok) return quote.goods.error;
-  // Bekannte Zone, bepreiste Waren und keine Summe: Beim Erzeugen schliesst die Union das aus;
-  // TypeScript engt die aeussere Union nur nicht ueber die verschachtelten `ok`-Felder ein.
+  // Bepreiste Waren und keine Summe, bei bekannter Zone oder ohne Ort: Die Union schliesst das erste
+  // beim Erzeugen aus, das zweite faengt `createOrderVerdict` vorher ab; TypeScript engt die aeussere
+  // Union nur nicht ueber die verschachtelten Felder ein.
   throw new Error('createOrderVerdict: Rechnung ohne Summe und ohne Ablehnung');
 }
 
@@ -212,11 +230,16 @@ function payableOf(computedTotalCents: Cents, manualTotalCents: Cents | undefine
 // Erste Ablehnung in fester Reihenfolge: Lieferung → Position → Mindestbestellwert → Obergrenzen →
 // gesetzter Betrag. Den Mindestbestellwert prueft das Urteil selbst gegen die Zone (der Fehlbetrag der
 // Rechnung ist nur Anzeige); die Obergrenzen nimmt es aus der Rechnung, damit es genau eine Pruefung
-// gibt. Die Ausnahme hebt nur den Mindestbestellwert auf, nie eine andere Ablehnung.
+// gibt. Die Ausnahme hebt nur den Mindestbestellwert auf, nie eine andere Ablehnung. Ohne Ort gibt es
+// nichts weiter zu pruefen: bepreiste Waren sind `incomplete`, nur eine abgelehnte Position bleibt
+// Ablehnung, weil sie nicht am Ort haengt.
 export function createOrderVerdict(
   quote: OrderQuote,
   options: CreateOrderVerdictOptions = {},
 ): CreateOrderVerdict {
+  if (quote.order_type === 'delivery' && isAwaitingPlace(quote.delivery) && quote.goods.ok) {
+    return { ok: false, incomplete: 'delivery_place_missing' };
+  }
   if (quote.charge === null) return { ok: false, error: rejectionOf(quote) };
 
   const order: VerdictOrder = {

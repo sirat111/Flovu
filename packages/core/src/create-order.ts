@@ -94,7 +94,13 @@ export async function createOrder(
     ...(waive ? { waiveMinimumOrder: true } : {}),
     ...(data.manual_total_cents === undefined ? {} : { manualTotalCents: data.manual_total_cents }),
   });
-  if (!verdict.ok) return verdict;
+  if (!verdict.ok) {
+    // Das Schema oben verlangt bei Lieferung die Adresse; dieser Zustand heisst, der Code ist falsch.
+    if ('incomplete' in verdict) {
+      throw new Error('createOrder: unvollstaendiges Urteil trotz Adresse');
+    }
+    return verdict;
+  }
   // Die Bestellart steht in Eingabe und Urteil; weichen sie ab, koennte eine Lieferung ohne Zone
   // geschrieben werden.
   if (verdict.order_type !== data.order_type) {

@@ -272,6 +272,11 @@ function isPreview(res: Response): boolean {
   return res.url().endsWith('/api/orders/preview') && res.request().method() === 'POST';
 }
 
+// Vorschau mit gewähltem Ort: Eine Lieferung fragt schon ohne Ort, diese Antwort kann noch unterwegs sein.
+function isPreviewWithPlace(res: Response): boolean {
+  return isPreview(res) && (res.request().postData() ?? '').includes('"delivery_address"');
+}
+
 function isCreate(res: Response): boolean {
   return new URL(res.url()).pathname === '/api/orders' && res.request().method() === 'POST';
 }
@@ -1214,7 +1219,7 @@ for (const { width, height, phones } of [
       await expectNoHorizontalOverflow(page, 'Straßenvorschläge');
       await streetBox(page).fill('Linienweg (erfunden)');
       await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
-      const preview = page.waitForResponse(isPreview);
+      const preview = page.waitForResponse(isPreviewWithPlace);
       await page
         .getByRole('combobox', { name: 'Ort' })
         .selectOption({ label: 'Altdorf (erfunden)' });

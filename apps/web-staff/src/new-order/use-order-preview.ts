@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { OrderPreviewResponse, OrderQuoteDraft } from '@fluvo/schemas';
+import type { OrderPreviewError, OrderPreviewResponse, OrderQuoteDraft } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import type { LoadFailureKind } from '../orders/OverviewNotes';
 import { toLoadFailure } from '../today/load-failure';
@@ -9,25 +9,25 @@ import { previewRoundOf, quoteDraftOf, type OrderDraft } from './order-draft';
 // als `POST /api/orders/preview` hinaus. Die Fassung ist der Inhalt dessen, was gerechnet wird
 // (Bestellart, Positionen und bei Lieferung PLZ und Ortsteil des Ortes), nicht das Entwurfs-Objekt:
 // Kundenangaben, Straße, Hausnummer, Stockwerk und die Sperre beim Anlegen ändern keinen Betrag und
-// fragen deshalb nicht neu. Zur Fassung gehört auch die Runde (`previewRoundOf`, steigt mit jeder
-// sicheren Ablehnung): danach steht schon im ersten Bild keine alte Antwort mehr da, der
-// Zwischenspeicher trifft nicht, und die Vorschau fragt neu — gleich in welcher Reihenfolge Senden,
-// Umschalten und Antwort kommen. `onRequest` meldet, wenn eine Anfrage wirklich
+// fragen deshalb nicht neu. Eine Lieferung ohne Ort fragt ohne Adresse: Der Server nennt dann den
+// Warenwert und `incomplete` (ADR 0040, Nachtrag 2026-11-03). Zur Fassung gehört auch die Runde
+// (`previewRoundOf`, steigt mit jeder sicheren Ablehnung): danach steht schon im ersten Bild keine alte
+// Antwort mehr da, der Zwischenspeicher trifft nicht, und die Vorschau fragt neu — gleich in welcher
+// Reihenfolge Senden, Umschalten und Antwort kommen. `onRequest` meldet, wenn eine Anfrage wirklich
 // hinausgeht (nach der Tipp-Pause), mit ihrem Body. Jede Änderung am Zettel zählt als neue Fassung,
 // auch A → B → A; eine späte Antwort auf einen älteren Lauf wird verworfen. Bremst der Server
 // (429), geht bis zum Ablauf keine Anfrage hinaus; danach fragt die Seite genau einmal für den
 // stehenden Zettel neu, ohne zweite Tipp-Pause. Eine gültige Antwort zum aktuellen Zettel bleibt
 // stehen, auch wenn danach eine überholte Anfrage gebremst wird. Nach einem Fehler fragt `retry`
-// sofort neu. Beträge zeigt die Seite nur aus `ready` — ohne aktuelle Antwort steht kein
-// Euro-Betrag als Summe da (Regel 5). Offline (`offline`) geht keine Anfrage hinaus und es steht kein
-// Betrag da, auch nicht der zuletzt berechnete (ADR 0013); nach der Rückkehr fragt die Seite genau einmal
-// für den stehenden Zettel neu — auch wenn dazu eine Antwort von vor der Störung da ist.
+// sofort neu. Beträge zeigt die Seite nur aus `ready`, dann aber alle, die der Server gerechnet hat, und
+// ein Grund steht daneben; ohne aktuelle Antwort steht kein Euro-Betrag da (Regel 5). Offline
+// (`offline`) geht keine Anfrage hinaus und es steht kein Betrag da, auch nicht der zuletzt berechnete
+// (ADR 0013); nach der Rückkehr fragt die Seite genau einmal für den stehenden Zettel neu — auch wenn
+// dazu eine Antwort von vor der Störung da ist.
 
 export type OrderPreviewState =
   // Nichts auf dem Zettel: nichts zu rechnen.
   | { readonly kind: 'empty' }
-  // Lieferung: Beträge erst mit dem Ort.
-  | { readonly kind: 'needs_place' }
   // Tipp-Pause läuft oder die Anfrage ist unterwegs.
   | { readonly kind: 'pending' }
   | { readonly kind: 'ready'; readonly preview: OrderPreviewResponse }
@@ -39,6 +39,13 @@ export type OrderPreviewState =
   | { readonly kind: 'expired' }
   // Keine Verbindung: keine Anfrage, kein Betrag.
   | { readonly kind: 'offline' };
+
+// Der Code, mit dem `createOrder` jetzt ablehnen würde; `null`, wenn die Antwort keine Ablehnung ist:
+// angenommen oder, ohne Ort, noch nicht beurteilbar.
+export function previewRejectionOf(preview: OrderPreviewResponse): OrderPreviewError | null {
+  const { verdict } = preview;
+  return verdict.ok || 'incomplete' in verdict ? null : verdict.error;
+}
 
 type Answer = Extract<
   OrderPreviewState,
@@ -201,7 +208,7 @@ export function useOrderPreview(
       return;
     }
     // „Sofort“ gilt nur für genau diesen Lauf; danach wieder mit Tipp-Pause, auch wenn dieser Lauf
-    // nichts fragt (leerer Zettel, Lieferung).
+    // nichts fragt (leerer Zettel).
     const now = sendNowRef.current;
     sendNowRef.current = false;
     const { body } = version;
@@ -267,7 +274,7 @@ export function useOrderPreview(
   }, [keepAnswer]);
 
   return {
-    state: offline ? OFFLINE : stateOf(draft, version, answered, limited),
+    state: offline ? OFFLINE : stateOf(version, answered, limited),
     versionKey: version.key,
     retry,
   };
@@ -283,15 +290,8 @@ function useQuoteVersion(draft: OrderDraft): Version {
   return useMemo(() => ({ body, key }), [key]);
 }
 
-function stateOf(
-  draft: OrderDraft,
-  version: Version,
-  answered: Answered | null,
-  limited: boolean,
-): OrderPreviewState {
-  if (version.body === null) {
-    return draft.lines.length === 0 ? { kind: 'empty' } : { kind: 'needs_place' };
-  }
+function stateOf(version: Version, answered: Answered | null, limited: boolean): OrderPreviewState {
+  if (version.body === null) return { kind: 'empty' };
   const own = answered !== null && answered.version === version ? answered.answer : null;
   // Eine gültige Antwort zum aktuellen Zettel verdeckt keine Bremse einer überholten Anfrage.
   if (own?.kind === 'ready') return own;

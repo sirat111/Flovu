@@ -212,12 +212,20 @@ describe('order-draft Lieferung: Ort und Adresse im Entwurf', () => {
   });
 });
 
-describe('order-draft Lieferung: Vorschau erst mit Ort', () => {
-  it('gibt ohne Ort keinen Body, auch wenn Straße und Hausnummer getippt sind', () => {
+describe('order-draft Lieferung: Vorschau mit und ohne Ort', () => {
+  it('fragt ohne Ort ohne Adresse, auch wenn Straße und Hausnummer getippt sind', () => {
     let draft = ok(setAddressField(deliveryWithLine(), 'street', STREET));
     draft = ok(setAddressField(draft, 'houseNumber', HOUSE));
 
-    expect(quoteDraftOf(draft)).toBeNull();
+    const body = quoteDraftOf(draft);
+    expect(body).toEqual(quoteDraftOf(deliveryWithLine()));
+    expect(body).toMatchObject({ order_type: 'delivery' });
+    expect(body).not.toHaveProperty('delivery_address');
+    expect(OrderQuoteDraftSchema.safeParse(body).success).toBe(true);
+  });
+
+  it('gibt ohne Position keinen Body', () => {
+    expect(quoteDraftOf(createDraft(DRAFT_A, 'delivery'))).toBeNull();
   });
 
   it('fragt mit Ort für PLZ und Ortsteil, so wie die Route es annimmt', () => {

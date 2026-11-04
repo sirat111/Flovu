@@ -206,6 +206,7 @@ function fakeApi(
   opts: {
     readonly create?: (call: number) => CreateOrderOutcome | Promise<CreateOrderOutcome>;
     readonly places?: GetDeliveryPlacesResult;
+    readonly preview?: () => PreviewOrderResult;
   } = {},
 ): FakeApi {
   const previewCalls: OrderQuoteDraft[] = [];
@@ -239,7 +240,7 @@ function fakeApi(
     async previewOrder(draft) {
       previewCalls.push(draft);
       if (failing.preview) return { status: 'network' };
-      return acceptedPreview(draft);
+      return opts.preview === undefined ? acceptedPreview(draft) : opts.preview();
     },
     async createOrder(body) {
       createCalls.push(body);
@@ -720,6 +721,41 @@ describe('NewOrderPage ohne Verbindung: Suche, Straßenvorschläge, Orte', () =>
     expect(fake.searches).toEqual([]);
     expect(screen.getAllByText(UNAVAILABLE).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Kein Treffer/)).toBeNull();
+  });
+
+  it('Lieferung ohne Ort: online der Warenwert, offline kein Betrag; nach der Rückkehr genau einmal neu', async () => {
+    const awaiting = OrderPreviewResponseSchema.parse({
+      quote: {
+        order_type: 'delivery',
+        delivery: { awaiting_place: true },
+        goods: { ok: true, lines: [], subtotal_cents: 1357, tax_cents: 0 },
+        charge: null,
+      },
+      verdict: { ok: false, incomplete: 'delivery_place_missing' },
+      contact_name_expected: true,
+      manual_total: null,
+    });
+    const fake = fakeApi({ preview: () => ({ status: 'ok', preview: awaiting }) });
+    const view = await renderPage(fake, deliveryDraft(), 'online');
+    await advance(DELAY_MS);
+    const ticket = screen.getByRole('complementary', { name: 'Bestellzettel' });
+    expect(ticket.textContent ?? '').toMatch(/Warenwert\s*13,57\s*€/);
+    const asked = fake.previewCalls.length;
+    expect(asked).toBeGreaterThan(0);
+
+    await view.setConnection('offline');
+    await advance(DELAY_MS * 2);
+
+    expect(ticket.textContent ?? '').not.toMatch(EURO_AMOUNT);
+    expect(ticket.textContent ?? '').not.toContain('Warenwert');
+    expect(ticket.textContent ?? '').toContain('Keinen Betrag nennen.');
+    expect(fake.previewCalls).toHaveLength(asked);
+
+    await view.setConnection('online');
+    await advance(DELAY_MS * 2);
+
+    expect(fake.previewCalls).toHaveLength(asked + 1);
+    expect(ticket.textContent ?? '').toMatch(/Warenwert\s*13,57\s*€/);
   });
 
   it('Straßenvorschläge: sagen „ohne Verbindung nicht verfügbar“, fragen nicht; freies Tippen bleibt', async () => {

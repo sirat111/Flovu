@@ -69,6 +69,59 @@ describe('previewOrder — quote and verdict for the preview', () => {
     expect(preview.verdict).toEqual({ ok: false, error: 'below_minimum_order' });
   });
 
+  describe('delivery without a place', () => {
+    const noPlace = (f: QuoteFixture, item: 'pizza' | 'soldOut' = 'pizza') =>
+      ({
+        order_type: 'delivery',
+        items: [{ item_id: f[item].itemId, variant_id: f[item].variantId, quantity: 1 }],
+      }) as const;
+
+    it('calls priced goods incomplete and fits the response schema', async () => {
+      const preview = await withTenant(berlin.tenantId, (tx) =>
+        previewOrder(tx, noPlace(berlin), TUESDAY_NOON_BERLIN),
+      );
+      expect(preview).toMatchObject({
+        quote: { delivery: { awaiting_place: true }, goods: { ok: true, subtotal_cents: 1200 } },
+        verdict: { ok: false, incomplete: 'delivery_place_missing' },
+        contact_name_expected: true,
+        manual_total: null,
+      });
+      expect(OrderPreviewResponseSchema.safeParse(preview).success).toBe(true);
+    });
+
+    it('reports a rejected position with its code', async () => {
+      const preview = await withTenant(berlin.tenantId, (tx) =>
+        previewOrder(tx, noPlace(berlin, 'soldOut'), TUESDAY_NOON_BERLIN),
+      );
+      expect(preview.verdict).toEqual({ ok: false, error: 'item_unavailable' });
+      expect(preview.quote).toMatchObject({
+        delivery: { awaiting_place: true },
+        goods: { ok: false, error: 'item_unavailable', item_index: 0 },
+        charge: null,
+      });
+      expect(OrderPreviewResponseSchema.safeParse(preview).success).toBe(true);
+    });
+
+    it('takes no manual total without a place: there is no charge to set it against', async () => {
+      const preview = await withTenant(berlin.tenantId, (tx) =>
+        previewOrder(tx, { ...noPlace(berlin), manual_total_cents: 900 }, TUESDAY_NOON_BERLIN),
+      );
+      expect(preview.verdict).toEqual({ ok: false, incomplete: 'delivery_place_missing' });
+      expect(preview.manual_total).toBeNull();
+    });
+
+    it('runs read-only: a write in the same transaction is rejected', async () => {
+      const before = await orderTableCounts(migrator, berlin.tenantId);
+      await expect(
+        withTenant(berlin.tenantId, async (tx) => {
+          await previewOrder(tx, noPlace(berlin), TUESDAY_NOON_BERLIN);
+          await tx.execute(sql`insert into order_counters (tenant_id) values (${berlin.tenantId})`);
+        }),
+      ).rejects.toMatchObject({ cause: { code: '25006' } });
+      expect(await orderTableCounts(migrator, berlin.tenantId)).toEqual(before);
+    });
+  });
+
   it('takes the timezone from the tenant, never from the caller', async () => {
     const preview = await withTenant(newYork.tenantId, (tx) =>
       previewOrder(tx, draftFor(newYork), TUESDAY_NOON_BERLIN),

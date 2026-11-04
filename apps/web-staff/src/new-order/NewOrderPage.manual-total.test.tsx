@@ -620,7 +620,7 @@ describe('Gesamtpreis von Hand: die Summe ist ein Knopf, nur wenn eine angenomme
     expect(querySumButton()).toBeNull();
   });
 
-  it('unter dem Mindestbestellwert (keine Summe) kein Knopf', async () => {
+  it('unter dem Mindestbestellwert steht die Summe, aber kein Knopf: der Betrag hebt keine Ablehnung auf', async () => {
     await readyPage(
       fakeApi({
         preview: (draft, call) =>
@@ -633,7 +633,8 @@ describe('Gesamtpreis von Hand: die Summe ist ein Knopf, nur wenn eine angenomme
     pickCola();
     await advance(DELAY_MS);
 
-    expect(within(ticket()).getByText(/unter dem Mindestbestellwert/)).toBeTruthy();
+    expect(within(ticket()).getByText(/Unter dem Mindestbestellwert/)).toBeTruthy();
+    expect(ticket().textContent ?? '').toMatch(/Summe\s*\d+,\d{2}\s*€/);
     expect(querySumButton()).toBeNull();
   });
 
@@ -1259,6 +1260,167 @@ describe('Gesamtpreis von Hand: zurücknehmen', () => {
 // --- Gesetzter Betrag ohne Summe ------------------------------------------------------------------
 
 describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', () => {
+  // Noch kein Ort: Der Server nennt nur den Warenwert und nimmt den gesetzten Betrag nicht an.
+  function awaitingPlace(draft: OrderQuoteDraft): PreviewOrderResult {
+    const preview = OrderPreviewResponseSchema.parse({
+      quote: {
+        order_type: 'delivery',
+        delivery: { awaiting_place: true },
+        goods: {
+          ok: true,
+          lines: draft.items.map((item) => ({
+            item_name: 'Pizza Funghi (erfunden)',
+            item_number: '23',
+            variant_name: 'groß',
+            quantity: item.quantity,
+            unit_price_cents: 1357,
+            tax_rate: 'reduced',
+            line_total_cents: 1357,
+            tax_cents: 0,
+            options_snapshot: [],
+          })),
+          subtotal_cents: 1357,
+          tax_cents: 0,
+        },
+        charge: null,
+      },
+      verdict: { ok: false, incomplete: 'delivery_place_missing' },
+      contact_name_expected: true,
+      manual_total: null,
+    });
+    return { status: 'ok', preview };
+  }
+
+  it('Lieferung ohne Ort: Warenwert des Servers, kein Knopf; der gesetzte Betrag steht nur als Merkmal', async () => {
+    const fake = fakeApi({ preview: (draft) => awaitingPlace(draft) });
+    const draft = ok(addItem(createDraft(DRAFT_ID, 'delivery'), FUNGHI_ID, FUNGHI_LARGE));
+    await readyPage(fake, { ...draft, manualTotalCents: 4321 });
+
+    expect(fake.previewCalls.at(-1)).toMatchObject({ manual_total_cents: 4321 });
+    expect(fake.previewCalls.at(-1)).not.toHaveProperty('delivery_address');
+    const text = ticket().textContent ?? '';
+    expect(text).toMatch(new RegExp(`Warenwert\\s*${amountPattern(1357)}`));
+    expect(querySumButton()).toBeNull();
+    expect(text).toContain('Gesamtpreis von Hand gesetzt');
+    expect(text).not.toMatch(new RegExp(amountPattern(4321)));
+    expect(
+      within(ticket()).getByRole('button', { name: /^Zurücknehmen: Gesamtpreis von Hand$/ }),
+    ).toBeTruthy();
+  });
+
+  // Der Kunde zahlt den gesetzten Betrag, wenn er angelegt wird. Solange der Server ihn nicht bestätigt,
+  // steht deshalb keine Zahl fett da, die die Annahme als den zu nennenden Betrag lesen könnte.
+  function outsidePlace(draft: OrderQuoteDraft): PreviewOrderResult {
+    const preview = OrderPreviewResponseSchema.parse({
+      quote: {
+        order_type: 'delivery',
+        delivery: { ok: false, error: 'outside_delivery_area' },
+        goods: { ok: true, lines: lines(draft), subtotal_cents: 1357, tax_cents: 0 },
+        charge: null,
+      },
+      verdict: { ok: false, error: 'outside_delivery_area' },
+      contact_name_expected: true,
+      manual_total: null,
+    });
+    return { status: 'ok', preview };
+  }
+
+  function expectNoAmountToName(): void {
+    expect(ticket().querySelectorAll('.total')).toHaveLength(0);
+    expect(within(ticket()).queryByText('Summe')).toBeNull();
+    expect(ticket().textContent ?? '').not.toMatch(/Summe\s*\d+,\d{2}\s*€/);
+    expect(querySumButton()).toBeNull();
+    expect(ticket().querySelector('[data-sum-tap]')).toBeNull();
+    const text = ticket().textContent ?? '';
+    expect(text).toContain('Gesamtpreis von Hand gesetzt');
+    expect(text).not.toMatch(new RegExp(amountPattern(4321)));
+    expect(
+      within(ticket()).getByRole('button', { name: /^Zurücknehmen: Gesamtpreis von Hand$/ }),
+    ).toBeTruthy();
+  }
+
+  it('unter dem Mindestwert mit gesetztem Betrag: Warenwert, Gebühr und „Berechnet“ in normaler Schrift, keine fette Zeile', async () => {
+    const fake = fakeApi({ preview: (draft) => previewFor(draft, 'below_minimum') });
+    await readyPage(fake, { ...deliveryDraft(), manualTotalCents: 4321 });
+
+    expectNoAmountToName();
+    const text = ticket().textContent ?? '';
+    expect(text).toMatch(new RegExp(`Warenwert\\s*${amountPattern(DELIVERY_SUBTOTAL)}`));
+    expect(text).toMatch(new RegExp(`Liefergebühr .*${amountPattern(DELIVERY_FEE)}`));
+    expect(text).toMatch(new RegExp(`Berechnet\\s*${amountPattern(DELIVERY_COMPUTED)}`));
+  });
+
+  it('gesetzter Betrag über dem Limit: „Berechnet“ in normaler Schrift und der Grund, keine fette Zeile', async () => {
+    const fake = fakeApi({ preview: (draft) => previewFor(draft, 'manual_exceeds') });
+    await readyPage(fake, { ...pickupDraft(), manualTotalCents: 4321 });
+
+    expectNoAmountToName();
+    const text = ticket().textContent ?? '';
+    expect(text).toMatch(new RegExp(`Berechnet\\s*${amountPattern(COMPUTED)}`));
+    expect(text).toContain('Gesamtpreis von Hand über der Obergrenze für eine Bestellung.');
+  });
+
+  it('ohne Ort mit gesetztem Betrag: der Warenwert steht in normaler Schrift', async () => {
+    const fake = fakeApi({ preview: (draft) => awaitingPlace(draft) });
+    const draft = ok(addItem(createDraft(DRAFT_ID, 'delivery'), FUNGHI_ID, FUNGHI_LARGE));
+    await readyPage(fake, { ...draft, manualTotalCents: 4321 });
+
+    expectNoAmountToName();
+    const text = ticket().textContent ?? '';
+    expect(text).toMatch(new RegExp(`Warenwert\\s*${amountPattern(1357)}`));
+    expect(text).toContain('Liefergebühr folgt mit dem Ort.');
+  });
+
+  it('außerhalb mit gesetztem Betrag: der Warenwert steht in normaler Schrift', async () => {
+    const fake = fakeApi({ preview: (draft) => outsidePlace(draft) });
+    await readyPage(fake, { ...deliveryDraft(), manualTotalCents: 4321 });
+
+    expectNoAmountToName();
+    const text = ticket().textContent ?? '';
+    expect(text).toMatch(new RegExp(`Warenwert\\s*${amountPattern(1357)}`));
+    expect(text).toContain('Außerhalb des Liefergebiets: keine Liefergebühr hinterlegt.');
+  });
+
+  it('nach „Zurücknehmen“ ist die Zeile wieder die fette Summe', async () => {
+    const fake = fakeApi({
+      preview: (draft) =>
+        previewFor(draft, draft.manual_total_cents === undefined ? 'accepted' : 'below_minimum'),
+    });
+    await readyPage(fake, { ...deliveryDraft(), manualTotalCents: 4321 });
+    expect(ticket().querySelectorAll('.total')).toHaveLength(0);
+
+    tap(within(ticket()).getByRole('button', { name: /^Zurücknehmen: Gesamtpreis von Hand$/ }));
+    await advance(DELAY_MS);
+
+    expect(heldDraft?.manualTotalCents).toBeNull();
+    expect(querySumButton()).not.toBeNull();
+    expect(ticket().textContent ?? '').toMatch(
+      new RegExp(`Summe\\s*${amountPattern(DELIVERY_COMPUTED)}`),
+    );
+  });
+
+  it('gesetzter Betrag gleich der angenommenen Summe: die Zeile ist die fette Summe, nicht „Berechnet“', async () => {
+    const fake = fakeApi({ preview: (draft) => previewFor(draft, 'accepted') });
+    await readyPage(fake, { ...deliveryDraft(), manualTotalCents: DELIVERY_COMPUTED });
+
+    expect(ticket().querySelectorAll('.total')).toHaveLength(2);
+    expect(ticket().textContent ?? '').toMatch(
+      new RegExp(`Summe\\s*${amountPattern(DELIVERY_COMPUTED)}`),
+    );
+    expect(ticket().textContent ?? '').not.toContain('Berechnet');
+  });
+
+  it('ohne gesetzten Betrag bleibt die Zeile unter dem Mindestwert die fette Summe', async () => {
+    const fake = fakeApi({ preview: (draft) => previewFor(draft, 'below_minimum') });
+    await readyPage(fake, deliveryDraft());
+
+    expect(ticket().querySelectorAll('.total')).toHaveLength(2);
+    expect(ticket().textContent ?? '').toMatch(
+      new RegExp(`Summe\\s*${amountPattern(DELIVERY_COMPUTED)}`),
+    );
+    expect(ticket().textContent ?? '').not.toContain('Berechnet');
+  });
+
   it('bei einer Ablehnung des Servers steht „Gesamtpreis von Hand gesetzt“ mit „Zurücknehmen“; danach geht der Body ohne Feld', async () => {
     const fake = fakeApi({ preview: (draft) => previewFor(draft, 'manual_exceeds') });
     await readyPage(fake);
@@ -1575,7 +1737,7 @@ describe('Gesamtpreis von Hand: Mindestwert-Ausnahme zusammen mit gesetztem Betr
     // Eine Änderung am Zettel; der Server meldet jetzt „unter dem Mindestwert“ (ohne `manual_total`).
     pickCola();
     await advance(DELAY_MS);
-    expect(within(ticket()).getByText(/unter dem Mindestbestellwert/)).toBeTruthy();
+    expect(within(ticket()).getByText(/Unter dem Mindestbestellwert/)).toBeTruthy();
 
     const next = screen.queryByRole('button', { name: /^Weiter: Kunde/ });
     if (next !== null) fireEvent.click(next);
