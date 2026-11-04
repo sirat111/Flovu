@@ -39,6 +39,7 @@ Danach druckt fluvo: Bestellungen werden zu Druckaufträgen in einer Warteschlan
 - [ ] KI-Bestellung: vor der Quittierung kein Auftrag, danach genau die vorgesehenen; doppelte Quittierung und erneute Ereigniszustellung erzeugen keinen weiteren
 - [ ] Nach 2 Minuten (Uhr hereingereicht) Notdruck mit Hinweis und eigenem Ereignis; spätes Quittieren erzeugt keinen zweiten Bon
 - [ ] Storno erzeugt keinen Auftrag; Bon ohne QR und ohne Zahlart, mit Rufnummer, Notiz und Fahrer-Hinweis; eine Lieferung ohne Straße trägt „ADRESSE NACHTRAGEN“ (ADR 0022)
+- [ ] Ein Nachdruck-Bon trägt „NACHDRUCK“ (Sirat 2026-11-04)
 - [ ] Gedruckt zählt erst nach der Bestätigung des Druckers; Unbestätigtes führt nach Frist zur sichtbaren Warnung mit Grund
 - [ ] Derselbe Exemplar-Nachdruck ist mehrfach möglich; ein Doppeltipp erzeugt trotzdem keinen zweiten Auftrag
 - [ ] Drucker A erhält nie einen Auftrag von Tenant B; ein widerrufenes Token bekommt nichts; ein Drucker-Token kann sich nicht anmelden
@@ -109,7 +110,7 @@ Angefragt 2026-11-04. Vor dem Bau beantwortet: F1 bis F4. Die Empfehlungen stamm
 - **F5 · Nach Netz-Rückkehr:** Offene Aufträge automatisch drucken oder verfallen lassen und von Hand nachdrucken? Der handgeschriebene Zettel kann sonst doppeltes Kochen auslösen (ADR 0013). Gleiche Frage bei einem Storno, während der Auftrag noch offen ist.
 - **F6 · Warnung:** Nach wie vielen Sekunden? Reicht eine Anzeige beim Abfragen als „Push in der App“ (FA-06 4a), solange es die Live-Meldung nicht gibt?
 - **F7 · Fehlgeschlagener Erstdruck:** Ist „noch einmal drucken“ ein Nachdruck oder ein neuer Versuch desselben Auftrags?
-- **F8 · Nachdruck auf dem Bon und im Verlauf:** Trägt der Bon das Wort „NACHDRUCK“, damit die Küche nicht doppelt kocht (Empfehlung: ja, FA-06 regelt das bisher nur für „GEÄNDERT“)? Steht im Verlauf der Name der Person?
+- **F8 · Nachdruck auf dem Bon und im Verlauf:** Entschieden (Sirat 2026-11-04): Der Bon trägt „NACHDRUCK“, damit die Küche nicht doppelt kocht; FA-06 regelt das bisher nur für „GEÄNDERT“ und muss nachgezogen werden. Der von Sirat bestätigte Prototyp zeigt im Verlauf den Namen der Person. Wie der Name in den Lese-Weg kommt, bleibt offen (Punkt 10 oben).
 - **F9 · Mehrere Drucker:** Empfehlung: Modell für mehrere, Pilot mit einem.
 - **AP-002 vorziehen:** Steht auf Rang 5. Empfehlung: Sobald das Gerät da ist, rückt es vor, sonst blockiert es S9.
 - **Ansage** für den Bau, je Scheibe.

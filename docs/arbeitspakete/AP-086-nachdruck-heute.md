@@ -31,6 +31,7 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
 - [ ] Der Nachdruck legt genau einen Druckauftrag `reprint` an und schreibt ein Ereignis mit Akteur und Zeit, ohne Personendaten; der Verlauf nennt ihn
 - [ ] Lieferung: Es lässt sich wählen, welches Exemplar; nicht automatisch beide (FA-06-T9)
 - [ ] Doppeltipp erzeugt keinen zweiten Auftrag; Ausfall oder Drucker-Störung nennt den Grund und bleibt sichtbar, auch wenn das Blatt zu ist (FA-06 4a)
+- [ ] Der Bon trägt „NACHDRUCK“ (Sirat 2026-11-04)
 - [ ] Gesperrt mit Grund, nie stumm: nicht quittierte KI-Bestellung (FA-06), stornierte Bestellung (ADR 0009), keine Verbindung
 - [ ] Beim Druckstand bleiben Fokus und Rollposition im Blatt stehen; Vorleser-Durchgang von Hand
 - [ ] Zwei-Tenant-Test; `pnpm check` und e2e grün; am echten Star TSP143IV geprüft
@@ -47,8 +48,8 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
 
 ## Schritte
 
-1. Knopf im Prototyp zeigen (erledigt, siehe Ergebnis).
-2. Sirat entscheidet den Weg (siehe unten).
+1. Knopf im Prototyp zeigen (erledigt, von Sirat bestätigt).
+2. Sirat entscheidet den Weg (erledigt, siehe unten).
 3. Bau nach dem Druck-Modul ([AP-087](AP-087-druck-modul.md), Scheiben S4 und S6).
 
 ## Arbeitszyklus
@@ -64,17 +65,18 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
 
 **Stand 2026-11-04, Sirat:** Es soll die Option zum Ausdrucken geben. Der Star TSP143IV ist bestellt und noch nicht da. Kein Browser-Druck als Zwischenlösung ausdrücklich beauftragt; es bleibt beim echten Bon nach ADR 0039.
 
-**Entschieden, Sirat 2026-11-04:** Der Knopf erscheint in der App erst mit dem Druck-Modul ([AP-087](AP-087-druck-modul.md)), nicht vorher gesperrt. Bis dahin gibt es ihn nur im Prototyp.
+**Entschieden, Sirat 2026-11-04:**
 
-**Noch zu entscheiden (angefragt 2026-11-04):**
+1. Der Knopf erscheint in der App erst mit dem Druck-Modul ([AP-087](AP-087-druck-modul.md)), nicht vorher gesperrt. Bis dahin gibt es ihn nur im Prototyp.
+2. Der Prototyp ist bestätigt, ohne Befunde.
+3. Eine stornierte Bestellung lässt sich nicht drucken, der Knopf ist gesperrt und nennt den Grund.
+4. Der Nachdruck-Bon trägt das Wort „NACHDRUCK“, damit die Küche nicht doppelt kocht.
 
-1. Sirat bestätigt den Prototyp oder nennt Befunde.
-2. Stornierte Bestellung: gesperrt, weil die Küche den Bon für eine offene Bestellung halten könnte. Empfehlung Jarvis: so lassen. Das ist eine Ableitung aus ADR 0009, keine Entscheidung von Sirat.
-3. Soll der Bon das Wort „NACHDRUCK“ tragen, damit die Küche nicht doppelt kocht? Empfehlung Jarvis: ja. Steht als F8 in [AP-087](AP-087-druck-modul.md).
+**Offen:** Ansage für den Bau, wenn das Druck-Modul steht.
 
 ## Ergebnis
 
-**Prototyp, Stand 2026-11-04 (noch nicht von Sirat bestätigt):** `docs/konzept/oberflaechen/prototyp/annahme-heute/`, Zustände „Drucken · …“ in der Leiste oben.
+**Prototyp, von Sirat bestätigt am 2026-11-04:** `docs/konzept/oberflaechen/prototyp/annahme-heute/`, Zustände „Drucken · …“ in der Leiste oben.
 
 - Der Knopf sitzt im Detailblatt direkt unter dem Stand und über dem Verlauf: auf dem Tablet ohne Rollen sichtbar, und die neue Zeile im Verlauf steht gleich darunter. Keine Knöpfe in der Zeile; bei 360 px ist dort kein Platz.
 - Lieferung: zwei Knöpfe „Station drucken“ und „Fahrer/Kunde drucken“. Abholung und Mitnehmen: „Bon drucken“. Antippen druckt sofort, ohne Rückfrage.
