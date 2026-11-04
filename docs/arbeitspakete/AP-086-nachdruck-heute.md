@@ -64,9 +64,11 @@ Auf „Heute“ bekommt eine Bestellung im Detailblatt einen sichtbaren Knopf zu
 
 **Stand 2026-11-04, Sirat:** Es soll die Option zum Ausdrucken geben. Der Star TSP143IV ist bestellt und noch nicht da. Kein Browser-Druck als Zwischenlösung ausdrücklich beauftragt; es bleibt beim echten Bon nach ADR 0039.
 
-**Noch zu entscheiden nach dem Prototyp (angefragt 2026-11-04):**
+**Entschieden, Sirat 2026-11-04:** Der Knopf erscheint in der App erst mit dem Druck-Modul ([AP-087](AP-087-druck-modul.md)), nicht vorher gesperrt. Bis dahin gibt es ihn nur im Prototyp.
 
-1. Ob der Knopf in der App schon vor dem Druck-Modul erscheint (gesperrt, mit Grund) oder erst mit ihm. Empfehlung Jarvis: erst mit dem Druck-Modul, ein Knopf ohne Wirkung täuscht im Betrieb.
+**Noch zu entscheiden (angefragt 2026-11-04):**
+
+1. Sirat bestätigt den Prototyp oder nennt Befunde.
 2. Stornierte Bestellung: gesperrt, weil die Küche den Bon für eine offene Bestellung halten könnte. Empfehlung Jarvis: so lassen. Das ist eine Ableitung aus ADR 0009, keine Entscheidung von Sirat.
 3. Soll der Bon das Wort „NACHDRUCK“ tragen, damit die Küche nicht doppelt kocht? Empfehlung Jarvis: ja. Steht als F8 in [AP-087](AP-087-druck-modul.md).
 
