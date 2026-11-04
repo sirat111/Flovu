@@ -1631,3 +1631,44 @@ describe('Befehle: unklarer Ausgang beim Beenden', () => {
     });
   }
 });
+
+describe('Grund-Blatt: nennt die Bestellung aus dem Detail des Servers', () => {
+  const NAME = 'Erika Beispiel (erfunden)';
+
+  async function openCancelSheet(api: OrdersApi): Promise<HTMLElement> {
+    renderView(api);
+    const sheet = await openSheet('0412');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Stornieren' }));
+    return screen.findByRole('dialog', { name: 'Bestellung 0412 stornieren' });
+  }
+
+  it('zeigt Adresse und Summe des Details, nicht die Werte der Liste', async () => {
+    const item = delivery({ contact_name: NAME, total_cents: 2340 });
+    const { api } = makeApi({
+      open: [openList([item])],
+      details: [detailOf(item, { total_cents: 2750 })],
+    });
+    const dialog = await openCancelSheet(api);
+
+    const line = dialog.querySelector('.cancel__what')?.textContent ?? '';
+    expect(line).toContain('Musterweg 12');
+    expect(line).toMatch(/27,50\s€/);
+    expect(line).not.toMatch(/23,40/);
+  });
+
+  it('sagt nach dem Stornieren weder Betrag noch Adresse noch Namen an', async () => {
+    const item = delivery({ contact_name: NAME, total_cents: 2340 });
+    const { api } = makeApi({ open: [openList([item])], details: [detailOf(item)] });
+    const dialog = await openCancelSheet(api);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kunde hat abgesagt' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stornieren' }));
+
+    await waitFor(() =>
+      expect(statusTexts().some((text) => text.includes('Bestellung 0412 storniert'))).toBe(true),
+    );
+    const said = statusTexts().join(' ');
+    expect(said).not.toMatch(/€|\d+,\d{2}/);
+    expect(said).not.toContain('Musterweg');
+    expect(said).not.toContain(NAME);
+  });
+});

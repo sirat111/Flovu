@@ -1,4 +1,4 @@
-import type { OrderType } from '@fluvo/schemas';
+import type { OrderDetail, OrderType } from '@fluvo/schemas';
 import type { OrderCommandResult } from '../api/orders';
 
 // Wie eine offene Bestellung endet, je Bestellart (K3, Piloten-Schnitt: die Annahme löst die Enden
@@ -24,6 +24,10 @@ export interface OrderTarget {
   readonly orderNumber: string;
   readonly orderType: OrderType;
 }
+
+// Was das Grund-Blatt aus dem Detail des Servers nennt. Es enthält Personendaten und gehört deshalb nicht
+// in `OrderTarget`, aus dem die Ansagen entstehen.
+export type EndSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents' | 'manual_total'>;
 
 export type EndKind = 'cancel' | 'unpaid';
 
@@ -148,7 +152,11 @@ interface LayerBase {
 // Ebene über Liste und Blatt: Rückfrage (Beenden) oder Grund-Blatt (Stornieren, ohne Übergabe beenden).
 export type Layer =
   | (LayerBase & { readonly kind: 'confirm' })
-  | (LayerBase & { readonly kind: 'end'; readonly endKind: EndKind });
+  | (LayerBase & {
+      readonly kind: 'end';
+      readonly endKind: EndKind;
+      readonly detail: EndSheetDetail | null;
+    });
 
 export function newLayer(target: OrderTarget, trigger: HTMLElement): LayerBase {
   return { target, trigger, busy: false, failure: null, idempotencyKey: crypto.randomUUID() };

@@ -338,9 +338,7 @@ test.describe('Annahme · Heute', () => {
 
     await expect(statusFilter(page, 'Storniert')).toHaveAttribute('aria-pressed', 'true');
     await expect(statusFilter(page, 'Storniert')).toBeFocused();
-    await expect(page.getByRole('table')).toHaveAccessibleName(
-      '1 Bestellung · Storniert, neueste zuerst',
-    );
+    await expect(page.getByRole('table')).toHaveAccessibleName('1 Bestellung · Storniert');
     await expect(page.locator('[role="status"]', { hasText: /^1 Bestellung$/ })).toHaveCount(1);
   });
 
@@ -413,7 +411,7 @@ test.describe('Annahme · Heute', () => {
 // weder in einer Anfrage noch in der Adresszeile der Seite (Regel 8). Die Rufnummern stammen aus dem
 // Seed (`+49 30 23125 1xx`, erfunden).
 
-const SEARCH_LABEL = 'Suchen · Nummer, Name, Straße oder Ende der Rufnummer';
+const SEARCH_LABEL = 'Suchen';
 
 function searchbox(page: Page): Locator {
   return page.getByRole('searchbox', { name: SEARCH_LABEL });

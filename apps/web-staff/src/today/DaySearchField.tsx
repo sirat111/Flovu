@@ -6,9 +6,8 @@ import { CloseIcon, SearchIcon } from '../icons';
 // ist oft ein Name oder eine Rufnummer und gehört in keinen Speicher des Browsers; ohne Autokorrektur und
 // Großschreibung am Anfang. Das Feld bleibt beim
 // Tippen und Neuladen dasselbe Element (Fokus und Cursor bleiben). „Suche leeren“ erscheint nur bei
-// Inhalt; Escape leert ebenso.
-
-export const SEARCH_LABEL = 'Suchen · Nummer, Name, Straße oder Ende der Rufnummer';
+// Inhalt; Escape leert ebenso. Die Beschriftung ist nur das Wort, was durchsucht wird, steht kurz im Feld;
+// Vorleser hören den ganzen Umfang als Beschreibung, denn der Platzhalter ist weg, sobald getippt wird.
 
 export function DaySearchField({
   query,
@@ -22,6 +21,7 @@ export function DaySearchField({
   readonly onClear: () => void;
 }) {
   const id = useId();
+  const scopeId = useId();
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     // Während einer Eingabe mit Kompositionshilfe (z. B. Akzente) gehört Escape der Hilfe.
     if (event.key !== 'Escape' || event.nativeEvent.isComposing || query === '') return;
@@ -33,8 +33,11 @@ export function DaySearchField({
     // Such-Landmarke: Vorleser springen direkt hierher.
     <div className="search day__search" role="search" aria-label="Bestellungen durchsuchen">
       <label className="field__label" htmlFor={id}>
-        {SEARCH_LABEL}
+        Suchen
       </label>
+      <span id={scopeId} className="visually-hidden">
+        Nummer, Name, Straße oder Ende der Rufnummer
+      </span>
       <div className="search__box">
         <SearchIcon />
         <input
@@ -47,7 +50,8 @@ export function DaySearchField({
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
-          placeholder="z. B. 0410 oder Probestraße"
+          placeholder="Nummer, Name, Straße, Rufnummer"
+          aria-describedby={scopeId}
           value={query}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}

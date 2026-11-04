@@ -1,13 +1,22 @@
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { OrderType } from '@fluvo/schemas';
-import { TickIcon } from '../icons';
+import {
+  AlertIcon,
+  CancelledIcon,
+  ClockIcon,
+  DoneIcon,
+  ListIcon,
+  OrderTypeIcon,
+  TickIcon,
+} from '../icons';
 import { ORDER_TYPE_LABEL } from '../orders/format';
 import { countWords } from './count-words';
 import type { DayFilters, StatusFilter, TypeFilter } from './day-filters';
 
 // Werkzeuge der Seite „Heute“ (Prototyp annahme-heute): Anzahlen als Filter-Knöpfe und darunter die
 // Bestellart. `aria-pressed` sagt, welcher Knopf gewählt ist; sichtbar zeigt es ein Häkchen, fette Schrift
-// und ein Rahmen — nie nur die Farbe. Bei den Stand-Filtern steht die Anzahl sichtbar als Zahl und für
+// und ein Rahmen — nie nur die Farbe. Das Häkchen nimmt den Platz des Symbols ein, damit die Knöpfe beim
+// Wählen nicht springen; das Wort steht immer daneben. Bei den Stand-Filtern steht die Anzahl sichtbar als Zahl und für
 // Vorleser im Namen („1 Bestellung“): dort steht der ganze Name in einem verborgenen Text, die sichtbare
 // Beschriftung ist für Vorleser ausgeblendet. So kommt ihr Name aus dem Inhalt (kein `aria-label`, das
 // von der sichtbaren Beschriftung abwiche) und beginnt mit ihr. Die Bestellart braucht das nicht; nur
@@ -30,6 +39,14 @@ const STATUS_FILTER_ORDER = [
   'unpaid',
 ] as const satisfies readonly StatusFilter[];
 
+const STATUS_FILTER_ICON: Readonly<Record<StatusFilter, ComponentType>> = {
+  all: ListIcon,
+  open: ClockIcon,
+  done: DoneIcon,
+  cancelled: CancelledIcon,
+  unpaid: AlertIcon,
+};
+
 // Reihenfolge wie im Prototyp und bei „Neue Bestellung“.
 const TYPE_ORDER = ['delivery', 'pickup', 'takeaway'] as const satisfies readonly OrderType[];
 
@@ -39,10 +56,6 @@ export function activeFilterLabels(filters: DayFilters): readonly string[] {
   if (filters.status !== 'all') labels.push(STATUS_FILTER_LABEL[filters.status]);
   if (filters.type !== 'all') labels.push(ORDER_TYPE_LABEL[filters.type]);
   return labels;
-}
-
-function Tick({ shown }: { readonly shown: boolean }) {
-  return shown ? <TickIcon /> : null;
 }
 
 export function DayFilterBar({
@@ -66,6 +79,7 @@ export function DayFilterBar({
       <div className="chips day__filters" role="group" aria-label="Nach Stand filtern">
         {STATUS_FILTER_ORDER.map((key) => {
           const label = STATUS_FILTER_LABEL[key];
+          const Icon = STATUS_FILTER_ICON[key];
           return (
             <button
               key={key}
@@ -74,7 +88,7 @@ export function DayFilterBar({
               aria-pressed={status === key}
               onClick={() => onStatus(key)}
             >
-              <Tick shown={status === key} />
+              {status === key ? <TickIcon /> : <Icon />}
               <span aria-hidden="true">{label}</span>
               <span className="count" aria-hidden="true">
                 {counts[key]}
@@ -96,7 +110,7 @@ export function DayFilterBar({
             aria-label="Alle Bestellarten"
             onClick={() => onType('all')}
           >
-            <Tick shown={type === 'all'} />
+            {type === 'all' ? <TickIcon /> : <ListIcon />}
             Alle
           </button>
           {TYPE_ORDER.map((key) => (
@@ -107,7 +121,7 @@ export function DayFilterBar({
               aria-pressed={type === key}
               onClick={() => onType(key)}
             >
-              <Tick shown={type === key} />
+              {type === key ? <TickIcon /> : <OrderTypeIcon type={key} />}
               {ORDER_TYPE_LABEL[key]}
             </button>
           ))}

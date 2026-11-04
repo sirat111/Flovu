@@ -273,6 +273,7 @@ export function TodayView({
           onClose={sheet.close}
           onSessionExpired={reportExpired}
           onEditInOverview={onEditInOverview ?? editByNavigation}
+          connection={connection}
         />
       ) : null}
       <p className="visually-hidden" role="status">

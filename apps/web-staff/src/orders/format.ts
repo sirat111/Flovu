@@ -46,8 +46,8 @@ export function formatBusinessDay(day: string): string {
   return DAY_FORMAT.format(new Date(Date.UTC(Number(year), Number(month) - 1, Number(date))));
 }
 
-// Adresszeile der Liste: Straße, Hausnummer und — falls vorhanden — Ortsteil. Die PLZ steht nur im
-// Detail.
+// Adresszeile der Liste: Straße, Hausnummer und — falls vorhanden — Ortsteil. Die PLZ nennt nur das
+// Detail, wenn es keinen Ortsteil gibt.
 export function formatListAddress(address: OrderListAddress): string {
   const street = `${address.street} ${address.house_number}`;
   return address.city_district === null ? street : `${street}, ${address.city_district}`;

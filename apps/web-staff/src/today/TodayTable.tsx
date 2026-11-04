@@ -198,10 +198,12 @@ export function TodayTable({
   // Ist es gesetzt, öffnet die Nummer (Knopf) oder ein Tipp in die Zeile das Detailblatt.
   readonly onOpen?: ((orderId: string, orderNumber: string) => void) | undefined;
 }) {
+  // Mit Filter oder Suche trägt die Zeile schon genug; die Reihenfolge ist dieselbe wie ohne.
   const caption = [countWords(orders.length), ...captionParts].join(' · ');
+  const sorted = captionParts.length === 0 ? ', neueste zuerst' : '';
   return (
     <table className="daylist">
-      <caption>{`${caption}, neueste zuerst`}</caption>
+      <caption>{`${caption}${sorted}`}</caption>
       <thead>
         <tr>
           <th scope="col">Nr.</th>

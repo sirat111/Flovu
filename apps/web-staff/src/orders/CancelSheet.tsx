@@ -11,9 +11,11 @@ import {
   type BlockedSaid,
   type CommandFailure,
   type EndKind,
+  type EndSheetDetail,
   type OrderTarget,
 } from './end-actions';
-import { ORDER_TYPE_LABEL } from './format';
+import { formatDetailAddress } from './detail-content';
+import { ORDER_TYPE_LABEL, formatCents } from './format';
 import { REASON_LABEL } from './reason-labels';
 import { CANCEL_REASON_OPTIONS, unpaidReasonOptions } from './reason-options';
 
@@ -21,7 +23,9 @@ import { CANCEL_REASON_OPTIONS, unpaidReasonOptions } from './reason-options';
 // FA-15): ein Grund aus der festen Liste ist Pflicht, Freitext nur bei „Sonstiges" — mit Hinweis, keine
 // Personendaten einzutragen, denn er wird gespeichert. Bestätigen bleibt bedienbar, aber per
 // `aria-disabled` gesperrt, bis ein Grund gewählt ist, damit Vorleser den Grund der Sperre hören. Fällt
-// die Verbindung weg, bleibt das Blatt samt Wahl offen; der Ausfall geht als Grund der Sperre vor.
+// die Verbindung weg, bleibt das Blatt samt Wahl offen; der Ausfall geht als Grund der Sperre vor. Unter
+// der Überschrift steht, worum es geht: Adresse oder sonst Name und die Summe, aus dem Detail des Servers;
+// ohne Detail nur Nummer und Art. Angesagt wird davon nichts.
 
 export type EndChoice =
   | { readonly kind: 'cancel'; readonly reason: CancelReason; readonly note?: string }
@@ -64,6 +68,7 @@ function endText(kind: EndKind, target: OrderTarget): EndText {
 export interface CancelSheetProps {
   readonly kind: EndKind;
   readonly target: OrderTarget;
+  readonly detail: EndSheetDetail | null;
   readonly busy: boolean;
   readonly failure: CommandFailure | null;
   readonly blockedReason: string | null;
@@ -77,6 +82,7 @@ export interface CancelSheetProps {
 export function CancelSheet({
   kind,
   target,
+  detail,
   busy,
   failure,
   blockedReason,
@@ -98,6 +104,8 @@ export function CancelSheet({
   const text = endText(kind, target);
   const reason = kind === 'cancel' ? cancelReason : unpaidReason;
   const whyText = blockedReason ?? (reason === null ? 'Erst einen Grund wählen.' : null);
+  const address = detail?.customer?.address ?? null;
+  const who = address !== null ? formatDetailAddress(address) : detail?.customer?.contact_name;
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -180,6 +188,9 @@ export function CancelSheet({
           <b>
             {target.orderNumber} · {ORDER_TYPE_LABEL[target.orderType]}
           </b>
+          {who !== undefined && who !== null ? ` · ${who}` : null}
+          {detail !== null ? ` · ${formatCents(detail.total_cents)}` : null}
+          {detail !== null && detail.manual_total !== null ? ' · Preis von Hand' : null}
         </p>
         <div className="note note--info">
           <NoteIcon />

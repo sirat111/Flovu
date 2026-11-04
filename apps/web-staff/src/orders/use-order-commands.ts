@@ -16,6 +16,7 @@ import {
   type CommandOrigin,
   type EndKind,
   type Layer,
+  type EndSheetDetail,
   type OrderTarget,
   type StaleCommand,
   type StaleNotice,
@@ -284,8 +285,12 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     [openLayer],
   );
   const openEnd = useCallback(
-    (endKind: EndKind, target: OrderTarget, trigger: HTMLElement) =>
-      openLayer(() => ({ kind: 'end', endKind, ...newLayer(target, trigger) })),
+    (
+      endKind: EndKind,
+      target: OrderTarget,
+      trigger: HTMLElement,
+      detail: EndSheetDetail | null = null,
+    ) => openLayer(() => ({ kind: 'end', endKind, detail, ...newLayer(target, trigger) })),
     [openLayer],
   );
 

@@ -1,14 +1,14 @@
 # AP-081 · Summe immer sichtbar
 
-- **Status:** vorgeschlagen
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03)
 - **Roadmap-Schritt:** 3
-- **Entsteht Code?** ja — Ansage steht aus (Epic AP-060, Bau nach Planfreigabe)
-- **Phase:** —
+- **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
+- **Phase:** Planen
 - **Rang:** 2.893 — Nutzen: Annahme kann dem Anrufer sofort einen Betrag nennen, auch vor der Ortswahl
 - **Epic:** AP-060
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-03 · **Fertig am:** —
 
 ## Ziel
 
@@ -58,7 +58,7 @@ Folgt in Phase 1 (`planner`).
 
 ## Braucht von Sirat
 
-Sirat hat „Summe immer“ am 2026-11-03 gefordert. Ansage für den Bau steht aus.
+Sirat hat „Summe immer“ am 2026-11-03 gefordert und den Bau ohne weitere Freigabe erlaubt.
 
 ## Ergebnis
 

@@ -217,7 +217,7 @@ async function headReady(): Promise<void> {
 }
 
 async function overviewReady(): Promise<void> {
-  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+  await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 }
 
 function headButton(label: TypeLabel): HTMLElement {

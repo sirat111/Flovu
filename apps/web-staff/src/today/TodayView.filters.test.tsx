@@ -193,9 +193,7 @@ describe('TodayView: Filter nach Stand', () => {
     expect(statusButton('Storniert').getAttribute('aria-pressed')).toBe('true');
     expect(statusButton('Alle').getAttribute('aria-pressed')).toBe('false');
     expect(shownNumbers()).toEqual(['3005']);
-    expect(
-      screen.getByRole('table', { name: '1 Bestellung · Storniert, neueste zuerst' }),
-    ).toBeDefined();
+    expect(screen.getByRole('table', { name: '1 Bestellung · Storniert' })).toBeDefined();
     expect(screen.getByRole('table').textContent ?? '').toContain('Kunde hat abgesagt');
   });
 
@@ -368,10 +366,12 @@ describe('TodayView: Wahl nicht nur über Farbe', () => {
     fireEvent.click(statusButton('Storniert'));
     fireEvent.click(typeButton('Lieferung'));
 
-    expect(statusButton('Storniert').querySelector('svg')).not.toBeNull();
-    expect(statusButton('Alle').querySelector('svg')).toBeNull();
-    expect(typeButton('Lieferung').querySelector('svg')).not.toBeNull();
-    expect(typeButton('Alle Bestellarten').querySelector('svg')).toBeNull();
+    // Das Häkchen ist die eine Zeichnung, die am gewählten Knopf steht und sonst nirgends.
+    const tick = statusButton('Storniert').querySelector('svg')?.innerHTML;
+    expect(tick).toContain('M5 12.5l4.5 4.5L19 7');
+    expect(statusButton('Alle').querySelector('svg')?.innerHTML).not.toBe(tick);
+    expect(typeButton('Lieferung').querySelector('svg')?.innerHTML).toBe(tick);
+    expect(typeButton('Alle Bestellarten').querySelector('svg')?.innerHTML).not.toBe(tick);
   });
 
   it('nennt die gewählten Filter in der Überschrift der Tabelle, „Alle" nicht', async () => {
@@ -382,7 +382,7 @@ describe('TodayView: Wahl nicht nur über Farbe', () => {
     fireEvent.click(typeButton('Lieferung'));
 
     expect(
-      screen.getByRole('table', { name: '1 Bestellung · Erledigt · Lieferung, neueste zuerst' }),
+      screen.getByRole('table', { name: '1 Bestellung · Erledigt · Lieferung' }),
     ).toBeDefined();
   });
 
@@ -390,5 +390,81 @@ describe('TodayView: Wahl nicht nur über Farbe', () => {
     await renderToday(ORDERS);
     expect(within(typeGroup()).getAllByRole('button', { name: /^Alle/ })).toHaveLength(1);
     expect(typeButton('Alle Bestellarten').textContent?.trim()).toBe('Alle');
+  });
+});
+
+describe('TodayView: Symbole an Filtern und Bestellart', () => {
+  function symbolsOf(button: HTMLElement): readonly Element[] {
+    return [...button.querySelectorAll('svg')];
+  }
+
+  const STATUS = ['Alle', 'Offen', 'Erledigt', 'Storniert', 'Nicht abgeholt oder zugestellt'];
+  const TYPES = ['Alle', 'Lieferung', 'Abholung', 'Mitnehmen'];
+
+  async function groups() {
+    await renderToday(ORDERS);
+    return { status: within(statusGroup()), types: within(typeGroup()) };
+  }
+
+  it.each(STATUS)('trägt am Stand-Filter „%s“ ein Symbol neben dem Wort', async (word) => {
+    const { status } = await groups();
+    const button = status.getByRole('button', { name: new RegExp(`^${word}, `) });
+
+    expect(symbolsOf(button)).toHaveLength(1);
+    expect(symbolsOf(button)[0]?.getAttribute('aria-hidden')).toBe('true');
+    expect(symbolsOf(button)[0]?.getAttribute('stroke')).toBe('currentColor');
+    expect(button.textContent).toContain(word);
+  });
+
+  it.each(TYPES)('trägt an der Bestellart „%s“ ein Symbol neben dem Wort', async (word) => {
+    const { types } = await groups();
+    const button = types.getByRole('button', { name: new RegExp(`^${word}`) });
+
+    expect(symbolsOf(button)).toHaveLength(1);
+    expect(symbolsOf(button)[0]?.getAttribute('aria-hidden')).toBe('true');
+    expect(symbolsOf(button)[0]?.getAttribute('stroke')).toBe('currentColor');
+    expect(button.textContent).toContain(word);
+  });
+
+  it('gibt jedem Stand-Filter ein eigenes Symbol', async () => {
+    const { status } = await groups();
+    const drawings = STATUS.map((word) => {
+      const button = status.getByRole('button', { name: new RegExp(`^${word}, `) });
+      return button.querySelector('svg')?.innerHTML;
+    });
+
+    expect(new Set(drawings).size).toBe(STATUS.length);
+  });
+
+  it('zeigt am gewählten Knopf das Häkchen an der Stelle des Symbols, nicht daneben', async () => {
+    const { status } = await groups();
+    const open = status.getByRole('button', { name: /^Offen, / });
+    const before = open.querySelector('svg')?.innerHTML;
+
+    fireEvent.click(open);
+
+    const chosen = status.getByRole('button', { name: /^Offen, / });
+    expect(chosen.getAttribute('aria-pressed')).toBe('true');
+    expect(symbolsOf(chosen)).toHaveLength(1);
+    expect(chosen.querySelector('svg')?.innerHTML).not.toBe(before);
+  });
+
+  it('nimmt das Häkchen nicht als Zeichen für „Erledigt“: ungewählt sehen sie verschieden aus', async () => {
+    const { status } = await groups();
+    const done = status.getByRole('button', { name: /^Erledigt, / });
+    const ticked = status.getByRole('button', { name: /^Alle, / });
+
+    expect(ticked.getAttribute('aria-pressed')).toBe('true');
+    expect(done.querySelector('svg')?.innerHTML).not.toBe(ticked.querySelector('svg')?.innerHTML);
+  });
+
+  it('kürzt die Überschrift der Tabelle mit Filter: die Sortierung steht nur ohne Filter', async () => {
+    const { status } = await groups();
+    expect(screen.getByRole('table', { name: /, neueste zuerst$/ })).toBeDefined();
+
+    fireEvent.click(status.getByRole('button', { name: /^Offen, / }));
+
+    const table = screen.getByRole('table');
+    expect(table.querySelector('caption')?.textContent).toMatch(/· Offen$/);
   });
 });

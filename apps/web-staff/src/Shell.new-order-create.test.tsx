@@ -218,7 +218,7 @@ function valueOf(el: HTMLElement): string {
 
 // Abholung mit Artikel 23 und Namen anlegen, bis die Bestätigung dasteht.
 async function createPickup(): Promise<HTMLElement> {
-  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+  await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
   fireEvent.click(headButton('Abholung'));
   fireEvent.click(
     await screen.findByRole('button', { name: /^23 Pizza Funghi \(erfunden\), groß / }),
@@ -270,7 +270,7 @@ describe('Shell: nach dem Anlegen', () => {
     const done = await createPickup();
 
     fireEvent.click(within(done).getByRole('button', { name: 'Zur Übersicht' }));
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
     expect(window.location.pathname).toBe('/');
 
     fireEvent.click(headButton('Abholung'));
@@ -322,7 +322,7 @@ describe('Shell: nach dem Anlegen', () => {
 
 // Bestellart wählen, Artikel 23 und Namen eintragen, warten, bis die Summe dasteht, und anlegen.
 async function submitOrder(typeLabel: 'Abholung' | 'Mitnehmen'): Promise<void> {
-  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+  await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
   fireEvent.click(headButton(typeLabel));
   fireEvent.click(
     await screen.findByRole('button', { name: /^23 Pizza Funghi \(erfunden\), groß / }),
@@ -351,7 +351,7 @@ describe('Shell: Kopfknöpfe bei abgeschickter oder angelegter Eingabe', () => {
     await createPickup();
 
     fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Übersicht' }));
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
     fireEvent.click(headButton('Mitnehmen'));
 
     await screen.findByRole('complementary', { name: 'Bestellzettel' });
@@ -393,7 +393,7 @@ describe('Shell: Eingabe verwerfen', () => {
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Eingabe verwerfen' }),
     );
 
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
     expect(window.location.pathname).toBe('/');
     // Zurück auf /neu steht eine leere Eingabe bereit.
     fireEvent.click(headButton('Abholung'));
@@ -406,7 +406,7 @@ describe('Shell: Eingabe verwerfen', () => {
     renderShell(() => ({ status: 'unclear' }));
     await submitOrder('Abholung');
     fireEvent.click(await screen.findByRole('button', { name: 'Übersicht öffnen' }));
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
     expect(window.location.pathname).toBe('/');
 
     // Ein Kopfknopf öffnete eine neue Eingabe; der Hinweis „… öffnen“ führt zur gesperrten zurück.
@@ -421,7 +421,7 @@ describe('Shell: Warnung beim Verlassen', () => {
     renderShell(() => ({ status: 'unclear' }));
     await submitOrder('Abholung');
     fireEvent.click(await screen.findByRole('button', { name: 'Übersicht öffnen' }));
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 
     const event = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(event);
@@ -430,7 +430,7 @@ describe('Shell: Warnung beim Verlassen', () => {
 
   it('warnt nicht, solange keine Eingabe abgeschickt ist', async () => {
     renderShell();
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 
     const event = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(event);
@@ -453,7 +453,7 @@ async function threeOpenWithLockedActive(): Promise<void> {
   fireEvent.click(await screen.findByRole('button', { name: funghi }));
   fireEvent.click(within(banner()).getByRole('button', { name: /^Abholung · ungeklärt/ }));
   fireEvent.click(within(banner()).getByRole('button', { name: 'Übersicht' }));
-  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+  await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 }
 
 // Dauerhafte Hinweis-Region der Hülle (außerhalb des Ansichtswechsels).
@@ -480,7 +480,7 @@ function navButton(label: 'Bestellungen' | 'Heute'): HTMLElement {
 describe('Shell: offene Anlage überall sichtbar', () => {
   it('hat die Hinweis-Region von Anfang an, leer', async () => {
     renderShell();
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 
     expect(notesRegion().textContent ?? '').toBe('');
   });
@@ -489,7 +489,7 @@ describe('Shell: offene Anlage überall sichtbar', () => {
     renderShell(() => ({ status: 'unclear' }));
     await submitOrder('Abholung');
     fireEvent.click(await screen.findByRole('button', { name: 'Übersicht öffnen' }));
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 
     const open = openButton(/1 Bestellung ungeklärt — öffnen/);
     fireEvent.click(open);
@@ -511,7 +511,7 @@ describe('Shell: offene Anlage überall sichtbar', () => {
     await submitOrder('Abholung');
     await screen.findByText(/Nicht angelegt/);
     fireEvent.click(navButton('Bestellungen'));
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 
     expect(openButton(/1 Bestellung nicht angelegt — öffnen/)).toBeDefined();
   });
@@ -548,7 +548,7 @@ describe('Shell: Bestätigung ist mit dem Verlassen erledigt', () => {
     await createPickup();
 
     fireEvent.click(navButton('Bestellungen'));
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
     fireEvent.click(headButton('Abholung'));
 
     await screen.findByRole('complementary', { name: 'Bestellzettel' });
@@ -593,7 +593,7 @@ describe('Shell: Hinweise in zwei Bereichen', () => {
     renderShell(() => ({ status: 'unclear' }));
     await submitOrder('Abholung');
     fireEvent.click(await screen.findByRole('button', { name: 'Übersicht öffnen' }));
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 
     const button = openButton(/ungeklärt — öffnen/);
     expect(notesRegion().contains(button)).toBe(false);
@@ -666,7 +666,7 @@ describe('Shell: Fokus nach „öffnen“', () => {
     renderShell(() => ({ status: 'unclear' }));
     await submitOrder('Abholung');
     fireEvent.click(await screen.findByRole('button', { name: 'Übersicht öffnen' }));
-    await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+    await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 
     fireEvent.click(openButton(/ungeklärt — öffnen/));
 

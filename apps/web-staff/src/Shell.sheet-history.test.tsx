@@ -210,7 +210,7 @@ afterEach(() => {
 // --- Helfer ----------------------------------------------------------------------------------------
 
 async function overviewReady(): Promise<void> {
-  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+  await screen.findByRole('heading', { level: 2, name: /^Alles im Fluss/ });
 }
 
 function headButton(label: string): HTMLElement {
@@ -534,7 +534,7 @@ describe('Shell: Zurück bei offener Rückfrage vor dem Verwerfen', () => {
 
     expect(window.location.pathname).toBe('/');
     expect(window.history.state).toBeNull();
-    expect(screen.getByRole('heading', { level: 2, name: /^Lieferungen/ })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: /^Alles im Fluss/ })).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(
       within(screen.getByRole('banner')).queryByRole('button', { name: 'Offene Eingabe' }),

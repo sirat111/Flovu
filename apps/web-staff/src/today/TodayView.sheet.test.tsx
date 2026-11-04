@@ -510,3 +510,26 @@ describe('TodayView: Fokus nach dem Schließen ohne Zeile', () => {
     expect(lastCall(onCoverChange)).toBe(false);
   });
 });
+
+describe('TodayView: Blatt bei Ausfall', () => {
+  it.each(['offline', 'degraded'] as const)(
+    'reicht die Verbindung ans Blatt: bei %s kein „Erneut versuchen“',
+    async (connection) => {
+      const sheet = sheetApi({ detail: { status: 'network' }, history: { status: 'network' } });
+      render(
+        <TodayView
+          api={dayApi()}
+          sheetApi={sheet.api}
+          timezone={TIMEZONE}
+          onSessionExpired={() => undefined}
+          connection={connection}
+        />,
+      );
+      fireEvent.click(await openButton('4104'));
+
+      const dialog = await screen.findByRole('dialog', { name: 'Bestellung 4104' });
+      await within(dialog).findByRole('heading', { name: 'Keine Verbindung.' });
+      expect(within(dialog).queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+    },
+  );
+});

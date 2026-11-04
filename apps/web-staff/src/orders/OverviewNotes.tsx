@@ -72,6 +72,24 @@ export function LoadFailure({
   );
 }
 
+export const NO_ORDERS_TITLE = 'Alles im Fluss. Noch keine Bestellung heute.';
+
+// Leerzustand wie im Prototyp, ohne das Versprechen von Ton und Restzeit, die es noch nicht gibt. Der Kopf
+// bricht unter 1100 px über die ganze Breite um, deshalb „oben“ statt „oben rechts“. Den Fokus nimmt er sich
+// nicht; angesagt wird der Titel in der Status-Region der Übersicht.
+export function NoOrdersToday() {
+  const titleId = useId();
+  return (
+    <section className="overview__state" aria-labelledby={titleId}>
+      {/* Fokusziel, wenn „Alles nachgetragen“ verschwindet und keine Bestellung da ist. */}
+      <h2 id={titleId} tabIndex={-1}>
+        {NO_ORDERS_TITLE}
+      </h2>
+      <p>Eine Bestellung von Hand beginnt oben.</p>
+    </section>
+  );
+}
+
 // Fuß wie im Prototyp: ohne erledigte Bestellung kein Verweis. Er nennt nur die erledigten; eine
 // Gesamtzahl „alle X“ stünde neben der Zählung der Seite „Heute“ (heute angelegt oder heute beendet) und
 // wiche von ihr ab. Mit Rückruf wechselt der Verweis ohne Neuladen, die Hülle schreibt die Adresse.

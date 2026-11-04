@@ -296,7 +296,7 @@ describe('TodayView: Suche und Liste', () => {
 
     expect(
       screen.getByRole('table', {
-        name: '1 Bestellung · Suchergebnis · Storniert, neueste zuerst',
+        name: '1 Bestellung · Suchergebnis · Storniert',
       }),
     ).toBeDefined();
   });

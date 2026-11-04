@@ -192,7 +192,7 @@ function navLink(name: 'Bestellungen' | 'Heute'): HTMLElement {
 }
 
 async function overviewReady(): Promise<void> {
-  await screen.findByRole('heading', { level: 2, name: /^Lieferungen/ });
+  await screen.findByRole('heading', { level: 2, name: /^(Alles im Fluss|Lieferungen)/ });
 }
 
 async function todayReady(): Promise<HTMLElement> {
@@ -254,7 +254,7 @@ describe('Shell: Wechsel zur Seite „Heute"', () => {
 
     expect(h1Texts()).toEqual(['Bestellungen heute']);
     expect(screen.getAllByRole('main')).toHaveLength(1);
-    expect(screen.queryByRole('heading', { level: 2, name: /^Lieferungen/ })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: /^Alles im Fluss/ })).toBeNull();
   });
 
   it('behält auf „Heute" den Kopf mit dem Restaurant und die Leiste', async () => {
