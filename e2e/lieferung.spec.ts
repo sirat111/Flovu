@@ -433,6 +433,65 @@ test.describe('Annahme · Lieferung von Hand', () => {
     await expect(done.getByRole('status')).toHaveText('Summe steht da.');
   });
 
+  test('Lieferung ohne Straße und Hausnummer: Das Blatt nennt beides, „Trotzdem anlegen“ legt eine Bestellung an', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAltdorf(page, {
+      name: 'Lieferprobe Lücke (erfunden)',
+      phone: '+49 30 23125 806',
+    });
+    await topUpWithFunghi(page);
+    await toAddressStep(page);
+    await streetBox(page).fill('');
+    await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('');
+
+    await createButton(page).click();
+
+    const sheet = page.getByRole('dialog', { name: 'Nicht alles ausgefüllt' });
+    await expect(sheet).toContainText('Straße leer.');
+    await expect(sheet).toContainText('Hausnummer leer.');
+    await expect(sheet).toContainText('Die Bestellung trägt dann „Adresse nachtragen“.');
+    await expectNoAxeViolations(page);
+
+    const created = page.waitForResponse(
+      (res) => isCreateRequest(new URL(res.url()), res.request().method()) && res.status() === 201,
+    );
+    await sheet.getByRole('button', { name: 'Trotzdem anlegen' }).click();
+    await created;
+
+    await orderNumberOnConfirmation(page);
+  });
+
+  test('Ein eingefügtes unsichtbares Zeichen in der Straße: Der Server lehnt ab, das Feld nennt den Ausweg', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAltdorf(page, {
+      name: 'Lieferprobe Zeichen (erfunden)',
+      phone: '+49 30 23125 807',
+    });
+    await topUpWithFunghi(page);
+    await toAddressStep(page);
+    const zeroWidthSpace = String.fromCodePoint(0x200b);
+    await streetBox(page).fill(`Linien${zeroWidthSpace}weg (erfunden)`);
+
+    const rejected = page.waitForResponse((res) =>
+      isCreateRequest(new URL(res.url()), res.request().method()),
+    );
+    await createButton(page).click();
+    expect((await rejected).status()).toBe(400);
+
+    await expect(streetBox(page)).toBeFocused();
+    await expect(streetBox(page)).toHaveAccessibleDescription(/Feld leeren und neu tippen/);
+    await expect(confirmationHeading(page)).toHaveCount(0);
+
+    await streetBox(page).fill('Linienweg (erfunden)');
+    await createButton(page).click();
+
+    await orderNumberOnConfirmation(page);
+  });
+
   test('Netzabbruch nach dem Absenden einer Lieferung: „Erneut versuchen“ ergibt genau eine Bestellung', async ({
     page,
   }) => {

@@ -179,6 +179,7 @@ export function StreetField({
   value,
   places,
   error,
+  emptyHint = null,
   inputRef,
   onChange,
   onPick,
@@ -191,6 +192,8 @@ export function StreetField({
   readonly value: string;
   readonly places: readonly DeliveryPlace[];
   readonly error: string | undefined;
+  // Hinweis nach „Zurück zum Ausfüllen“: Das Feld darf leer bleiben, also keine Fehlermarkierung.
+  readonly emptyHint?: string | null;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly onChange: (value: string) => void;
   readonly onPick: (suggestion: StreetSuggestion) => StreetPlaceOutcome | null;
@@ -202,6 +205,7 @@ export function StreetField({
 }) {
   const id = useId();
   const errorId = useId();
+  const emptyId = useId();
   const noteId = useId();
   const listId = useId();
   const osmHintId = useId();
@@ -435,7 +439,6 @@ export function StreetField({
           autoCapitalize="off"
           spellCheck={false}
           maxLength={ADDRESS_FIELD_LIMIT.street}
-          aria-required
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
@@ -443,6 +446,7 @@ export function StreetField({
           aria-invalid={error === undefined ? undefined : true}
           aria-describedby={describedBy(
             error === undefined ? null : errorId,
+            emptyHint === null ? null : emptyId,
             note === null ? null : noteId,
           )}
           value={value}
@@ -528,6 +532,11 @@ export function StreetField({
       {error === undefined ? null : (
         <p className="field__error" id={errorId}>
           {error}
+        </p>
+      )}
+      {emptyHint === null ? null : (
+        <p className="warn-note" id={emptyId}>
+          {emptyHint}
         </p>
       )}
       {note === null ? null : (

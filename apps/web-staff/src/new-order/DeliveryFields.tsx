@@ -19,6 +19,7 @@ import {
   ADDRESS_FIELD_LIMIT,
   type AddressErrorField,
   type AddressField,
+  type AddressGapField,
   type DraftAddress,
   type StreetPlaceOutcome,
 } from './order-draft';
@@ -138,10 +139,12 @@ function Optional() {
   );
 }
 
+// Straße und Hausnummer heißen weder Pflicht noch freiwillig: Fehlen sie, kommt der Hinweis beim Anlegen.
 function TextField({
   field,
   value,
-  required,
+  optional = false,
+  emptyHint = null,
   locked,
   error,
   inputRef,
@@ -149,7 +152,8 @@ function TextField({
 }: {
   readonly field: AddressField;
   readonly value: string;
-  readonly required: boolean;
+  readonly optional?: boolean;
+  readonly emptyHint?: string | null;
   readonly locked: boolean;
   readonly error: string | undefined;
   readonly inputRef: RefObject<HTMLInputElement | null>;
@@ -157,11 +161,12 @@ function TextField({
 }) {
   const id = useId();
   const errorId = useId();
+  const emptyId = useId();
   return (
     <div className="field">
       <label className="field__label" htmlFor={id}>
         {ADDRESS_FIELD_LABEL[field]}
-        {required ? null : <Optional />}
+        {optional ? <Optional /> : null}
       </label>
       <input
         ref={inputRef}
@@ -172,15 +177,22 @@ function TextField({
         spellCheck={false}
         maxLength={ADDRESS_FIELD_LIMIT[field]}
         readOnly={locked}
-        aria-required={required || undefined}
         aria-invalid={error === undefined ? undefined : true}
-        aria-describedby={describedBy(error === undefined ? null : errorId)}
+        aria-describedby={describedBy(
+          error === undefined ? null : errorId,
+          emptyHint === null ? null : emptyId,
+        )}
         value={value}
         onChange={(event) => onChange(field, event.target.value)}
       />
       {error === undefined ? null : (
         <p className="field__error" id={errorId}>
           {error}
+        </p>
+      )}
+      {emptyHint === null ? null : (
+        <p className="warn-note" id={emptyId}>
+          {emptyHint}
         </p>
       )}
     </div>
@@ -228,6 +240,7 @@ export function DeliveryAddressSection({
   preview,
   locked,
   errors,
+  emptyHints = {},
   streetRef,
   houseNumberRef,
   floorRef,
@@ -249,6 +262,8 @@ export function DeliveryAddressSection({
   readonly preview: OrderPreviewState;
   readonly locked: boolean;
   readonly errors: AddressFieldErrors;
+  // Nach „Zurück zum Ausfüllen“: jedes leere Feld, solange es leer ist.
+  readonly emptyHints?: Readonly<Partial<Record<AddressGapField, string | null>>>;
   readonly streetRef: RefObject<HTMLInputElement | null>;
   readonly houseNumberRef: RefObject<HTMLInputElement | null>;
   readonly floorRef: RefObject<HTMLInputElement | null>;
@@ -326,7 +341,6 @@ export function DeliveryAddressSection({
           <TextField
             field="street"
             value={address.street}
-            required
             locked
             error={errors.street}
             inputRef={streetRef}
@@ -340,6 +354,7 @@ export function DeliveryAddressSection({
             value={address.street}
             places={listed}
             error={errors.street}
+            emptyHint={emptyHints.street ?? null}
             inputRef={streetRef}
             onChange={(value) => {
               setPlaceNote(null);
@@ -353,7 +368,7 @@ export function DeliveryAddressSection({
         <TextField
           field="houseNumber"
           value={address.houseNumber}
-          required
+          emptyHint={emptyHints.houseNumber ?? null}
           locked={locked}
           error={errors.houseNumber}
           inputRef={houseNumberRef}
@@ -426,7 +441,7 @@ export function DeliveryAddressSection({
         <TextField
           field="floor"
           value={address.floor}
-          required={false}
+          optional
           locked={locked}
           error={errors.floor}
           inputRef={floorRef}

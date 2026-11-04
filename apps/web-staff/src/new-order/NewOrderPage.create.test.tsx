@@ -618,7 +618,7 @@ describe('NewOrderPage anlegen: „Bestellung anlegen“', () => {
     expect(fake.createCalls).toHaveLength(0);
   });
 
-  it('führt bei Lieferung mit „Weiter: Kunde und Adresse“ zum Anlegen; ohne Adresse legt sie nicht an', async () => {
+  it('führt bei Lieferung mit „Weiter: Kunde und Adresse“ zum Anlegen; ohne Ort legt sie nicht an', async () => {
     const fake = fakeApi();
     renderView(fake, { orderType: 'delivery' });
     await advance();
@@ -635,7 +635,7 @@ describe('NewOrderPage anlegen: „Bestellung anlegen“', () => {
     const create = screen.getByRole('button', { name: 'Bestellung anlegen' });
     expect(create.getAttribute('aria-disabled')).toBe('true');
     expect(create.hasAttribute('disabled')).toBe(false);
-    expect(descriptionOf(create)).toMatch(/Adresse/);
+    expect(descriptionOf(create)).toMatch(/Ort/);
     fireEvent.click(create);
     await advance();
     expect(fake.createCalls).toHaveLength(0);
@@ -729,6 +729,7 @@ describe('NewOrderPage anlegen: Blatt bei fehlendem Namen', () => {
   it('führt über „Zurück zum Ausfüllen“ ins Namensfeld und legt nichts an', async () => {
     const fake = fakeApi();
     await readyWithFunghi(fake);
+    typeInto(phoneField(), PHONE);
     await clickCreate();
 
     fireEvent.click(
@@ -744,6 +745,7 @@ describe('NewOrderPage anlegen: Blatt bei fehlendem Namen', () => {
   it('schließt das Blatt mit Escape wie „Zurück zum Ausfüllen“', async () => {
     const fake = fakeApi();
     await readyWithFunghi(fake);
+    typeInto(phoneField(), PHONE);
     await clickCreate();
 
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
@@ -782,7 +784,7 @@ describe('NewOrderPage anlegen: Blatt bei fehlendem Namen', () => {
     expect(fake.createCalls).toHaveLength(0);
   });
 
-  it('nennt den Hinweis bei leerem Namen und leerer Rufnummer am Namen, dem ersten leeren Feld', async () => {
+  it('nennt den Hinweis an jedem leeren Feld; der Fokus steht in der Rufnummer, dem ersten', async () => {
     const fake = fakeApi();
     await readyWithFunghi(fake);
     await clickCreate();
@@ -792,7 +794,8 @@ describe('NewOrderPage anlegen: Blatt bei fehlendem Namen', () => {
     );
     await advance();
 
-    expect(document.activeElement).toBe(nameField());
+    expect(document.activeElement).toBe(phoneField());
+    expect(descriptionOf(phoneField())).toContain('Rufnummer leer.');
     expect(descriptionOf(nameField())).toContain('Name leer.');
   });
 
