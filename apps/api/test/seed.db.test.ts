@@ -50,6 +50,9 @@ import { SESSION_COOKIE } from './helpers/auth-fixture.js';
 import { runSeed, type SeedDeps } from '../seed/run-seed.js';
 
 // Dienstag, 2026-10-13, 12:00 Europe/Berlin (CEST = UTC+2) -> 10:00 UTC. getUTCDay(Ortszeit) = 2 (Di).
+// Zwei ganze Seeds brauchen schon ohne Last rund 3,5 Sekunden. Die Standardgrenze von 5 Sekunden wuerde
+// unter Last an der Dauer scheitern, nicht am Verhalten.
+const TWO_SEEDS_TIMEOUT_MS = 20_000;
 const CLOCK = new Date('2026-10-13T10:00:00.000Z');
 const EXPECTED_BUSINESS_DATE = '2026-10-13';
 
@@ -325,17 +328,21 @@ describe('runSeed (Testdaten-Kommando)', () => {
     }
   });
 
-  it('ergibt zweimal hintereinander dieselbe Struktur (wiederholbar)', async () => {
-    const first = await runSeed(migrator, deps);
-    const second = await runSeed(migrator, deps);
+  it(
+    'ergibt zweimal hintereinander dieselbe Struktur (wiederholbar)',
+    async () => {
+      const first = await runSeed(migrator, deps);
+      const second = await runSeed(migrator, deps);
 
-    // Gleiche Struktur (IDs und Token duerfen sich unterscheiden, Zaehler und Form nicht).
-    expect(second.menuItemCount).toBe(first.menuItemCount);
-    expect(second.streetCount).toBe(first.streetCount);
-    expect(second.businessDate).toBe(first.businessDate);
-    expect(second.orderCountByStatus).toEqual(first.orderCountByStatus);
-    expect(second.staff.map((s) => s.role).sort()).toEqual(first.staff.map((s) => s.role).sort());
-  });
+      // Gleiche Struktur (IDs und Token duerfen sich unterscheiden, Zaehler und Form nicht).
+      expect(second.menuItemCount).toBe(first.menuItemCount);
+      expect(second.streetCount).toBe(first.streetCount);
+      expect(second.businessDate).toBe(first.businessDate);
+      expect(second.orderCountByStatus).toEqual(first.orderCountByStatus);
+      expect(second.staff.map((s) => s.role).sort()).toEqual(first.staff.map((s) => s.role).sort());
+    },
+    TWO_SEEDS_TIMEOUT_MS,
+  );
 });
 
 // Die Testdaten muessen jede Vorfuehrung der Seite „Bestellung von Hand" tragen. Geprueft wird ueber
@@ -653,28 +660,32 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
     expect(result.contact_name_expected).toBe(true);
   });
 
-  it('ergibt zweimal hintereinander dieselben Orte und dieselbe Karte', async () => {
-    const shapeOf = async (tenantId: string) =>
-      withTenant(tenantId, async (tx) => {
-        const listed = await listDeliveryPlaces(tx);
-        const ordering = await readOrderingMenu(tx);
-        return {
-          districtPlaces: listed.places
-            .filter((p) => p.district !== null)
-            .map((p) => p.display_name)
-            .sort(),
-          zones: new Set(listed.places.map((p) => p.zone_id)).size,
-          items: itemsOf(ordering)
-            .map((i) => `${i.item_number ?? ''}|${String(i.available)}|${i.variants.length}`)
-            .sort(),
-        };
-      });
+  it(
+    'ergibt zweimal hintereinander dieselben Orte und dieselbe Karte',
+    async () => {
+      const shapeOf = async (tenantId: string) =>
+        withTenant(tenantId, async (tx) => {
+          const listed = await listDeliveryPlaces(tx);
+          const ordering = await readOrderingMenu(tx);
+          return {
+            districtPlaces: listed.places
+              .filter((p) => p.district !== null)
+              .map((p) => p.display_name)
+              .sort(),
+            zones: new Set(listed.places.map((p) => p.zone_id)).size,
+            items: itemsOf(ordering)
+              .map((i) => `${i.item_number ?? ''}|${String(i.available)}|${i.variants.length}`)
+              .sort(),
+          };
+        });
 
-    const first = await shapeOf((await runSeed(migrator, deps)).tenantId);
-    const second = await shapeOf((await runSeed(migrator, deps)).tenantId);
-    expect(first.districtPlaces.length, 'Orte mit Ortsteil').toBeGreaterThan(0);
-    expect(second).toEqual(first);
-  });
+      const first = await shapeOf((await runSeed(migrator, deps)).tenantId);
+      const second = await shapeOf((await runSeed(migrator, deps)).tenantId);
+      expect(first.districtPlaces.length, 'Orte mit Ortsteil').toBeGreaterThan(0);
+      expect(second).toEqual(first);
+    },
+    TWO_SEEDS_TIMEOUT_MS,
+  );
 });
 
 // Vorfuehrung und Ende-zu-Ende-Lauf duerfen nicht von der Uhrzeit abhaengen: das Testrestaurant ist an

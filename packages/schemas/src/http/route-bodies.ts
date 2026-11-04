@@ -12,6 +12,7 @@ import {
 } from '../amend-order.js';
 import { CancelOrderInputSchema } from '../cancel-order.js';
 import { CloseBusinessDayInputSchema } from '../close-business-day.js';
+import { CompleteDeliveryAddressInputSchema } from '../complete-delivery-address.js';
 import { ConfirmSettlementInputSchema } from '../confirm-settlement.js';
 import { CreateInvitationInputSchema } from '../create-invitation.js';
 import {
@@ -139,6 +140,15 @@ export const AcknowledgeOrderBodySchema = AcknowledgeOrderInputSchema.omit({
   actor: true,
 }).strict();
 export type AcknowledgeOrderBody = z.infer<typeof AcknowledgeOrderBodySchema>;
+
+// POST /orders/:id/delivery-address → completeDeliveryAddress (order_id im Pfad; ohne role/actor). Die
+// Adresse steht nur hier im Body, nie in der URL (Regel 8).
+export const CompleteDeliveryAddressBodySchema = CompleteDeliveryAddressInputSchema.omit({
+  order_id: true,
+  role: true,
+  actor: true,
+}).strict();
+export type CompleteDeliveryAddressBody = z.infer<typeof CompleteDeliveryAddressBodySchema>;
 
 // POST /orders/:id/cancel → cancelOrder (order_id im Pfad; ohne role/actor).
 export const CancelOrderBodySchema = CancelOrderInputSchema.omit({

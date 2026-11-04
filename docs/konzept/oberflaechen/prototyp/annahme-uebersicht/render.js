@@ -106,7 +106,7 @@
         ${timePick}
         <div class="now__what">
           <p class="now__label">${label}</p>
-          <b>${o.order_number} · ${o.typeLabel}${o.addressFull ? ` · ${esc(o.addressFull)}` : ''}</b>
+          <b>${o.order_number} · ${o.typeLabel}${o.addressLabel ? ` · ${esc(o.addressLabel)}` : ''}</b>
         </div>
         <div class="now__actions">
           <button type="button" class="btn btn--big ${isAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${isAck ? I('check') : ''}${esc(o.next.label)}</button>
@@ -129,6 +129,7 @@
     if (o.is_preorder) bits.push('<span class="is-info">Vorbestellung</span>');
     if (o.amended) bits.push('<span class="is-info">geändert</span>');
     if (o.reprint) bits.push('<span class="is-info">Bon kommt nach</span>');
+    if (o.addressPending) bits.push('<span class="warn-note">Adresse nachtragen</span>');
     if (lane === 'counter') bits.unshift(o.typeLabel);
     if (!o.dueLabel && !o.is_preorder && !o.needsAck) bits.push(`seit ${o.ageMin} Min`);
     return bits.join(' · ');
@@ -138,7 +139,7 @@
     <li class="row${o.needsAck ? ' row--ack' : ''}${o.overdueMin > 0 ? ' row--late' : ''}" data-selected="${sel}">
       <button type="button" class="row__open" ${selAttrs(o, sel)}><span class="visually-hidden">Details zu Bestellung ${o.order_number}</span></button>
       <span class="row__no">${o.order_number}</span>
-      <span class="row__who">${o.name ? esc(o.name) : 'Gast ohne Namen'}${o.addressFull ? `<span class="row__addr">${esc(o.addressFull)}</span>` : ''}</span>
+      <span class="row__who">${o.name ? esc(o.name) : 'Gast ohne Namen'}${o.addressLabel ? `<span class="row__addr">${esc(o.addressLabel)}</span>` : ''}</span>
       <span class="row__sum">${o.totalLabel}</span>
       <span class="row__sub">${sub(o, lane)}</span>
       <span class="row__act"><button type="button" class="btn ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${esc(o.needsAck ? 'Quittieren' : o.next.label)}</button></span>
@@ -187,9 +188,9 @@
         <span class="total">Summe</span><span class="total">${o.totalLabel}</span>
       </div>
       <div class="who">
-        <p>${I('user')}<span>${o.name ? esc(o.name) : 'ohne Namen (Mitnehmen)'}</span></p>
+        <p>${I('user')}<span>${o.name ? esc(o.name) : o.order_type === 'takeaway' ? 'ohne Namen (Mitnehmen)' : 'ohne Namen'}</span></p>
         ${o.phone ? `<p>${I('phone')}<span>${esc(window.fluvoPhone(o.phone))}</span></p>` : ''}
-        ${o.address ? `<p>${I('pin')}<span>${esc(o.address)}, ${esc(o.addressLine2)}</span></p>` : ''}
+        ${o.addressDetail ? `<p>${I('pin')}<span>${esc(o.addressDetail)}${o.addressPending ? '<span class="warn-note who__flag">Adresse nachtragen</span>' : ''}</span></p>` : ''}
         ${o.note ? `<p class="ordernote">${I('note')}<span>${esc(o.note)}</span></p>` : ''}
       </div>
       <div class="sheet__actions">
@@ -252,7 +253,7 @@
         <h2 id="sheet-title">${t.title(o)}</h2>
         <button type="button" class="btn sheet__close" data-act="cback" data-no="${o.order_number}" data-focus-key="cback">Zurück</button>
       </div>
-      <p class="cancel__what"><b>${o.order_number} · ${o.typeLabel}</b>${o.addressFull ? ` · ${esc(o.addressFull)}` : o.name ? ` · ${esc(o.name)}` : ''} · ${o.totalLabel}</p>
+      <p class="cancel__what"><b>${o.order_number} · ${o.typeLabel}</b>${o.address ? ` · ${esc(o.addressFull)}` : o.name ? ` · ${esc(o.name)}` : o.addressFull ? ` · ${esc(o.addressFull)}` : ''} · ${o.totalLabel}</p>
       <div class="note note--info">${I('info')}<div><b>${t.noteTitle}</b><span>${t.noteText}</span></div></div>
       <div class="cancel">
         <h3 class="form__title" id="cancel-reason-title">Grund</h3>
@@ -282,6 +283,41 @@
 
   // „Erledigt heute“ führt in den Reiter „Heute“ (AP-044), statt die Liste hier ein zweites Mal zu zeigen.
   const todayHref = `../annahme-heute/index.html${new URLSearchParams(location.search).get('chrome') === '0' ? '?chrome=0' : ''}`;
+
+  // Adresse nachtragen (AP-078, ADR 0040): Straße und Hausnummer zusammen, Stockwerk freiwillig. PLZ und
+  // Ort stehen nur zum Lesen da, weil Zone, Gebühr und Summe an ihnen hängen. Nicht zu verwechseln mit
+  // dem Nachtragen einer Übergabe nach dem Ausfall (lateSheet).
+  const addressField = (a, key, label, { hint } = {}) => {
+    const error = a.errors[key];
+    const ids = [hint ? `addr-${key}-hint` : '', error ? `addr-${key}-error` : '']
+      .filter(Boolean)
+      .join(' ');
+    return `
+      <div class="field">
+        <label class="field__label" for="addr-${key}">${label}</label>
+        <input class="field__input" id="addr-${key}" type="text" autocomplete="off" enterkeyhint="done" data-addr="${key}" data-focus-key="addr-${key}" value="${esc(a[key])}"${ids ? ` aria-describedby="${ids}"` : ''}${error ? ' aria-invalid="true"' : ''} />
+        ${hint ? `<p class="field__hint" id="addr-${key}-hint">${esc(hint)}</p>` : ''}
+        ${error ? `<p class="field__error" id="addr-${key}-error">${esc(error)}</p>` : ''}
+      </div>`;
+  };
+  const addressSheet = (o, a) => `
+    <button type="button" class="scrim" data-act="aback" tabindex="-1" aria-hidden="true"></button>
+    <aside class="sheet sheet--line" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="addr-what">
+      <div class="sheet__head">
+        <h2 id="sheet-title">Adresse nachtragen</h2>
+        <button type="button" class="btn sheet__close" data-act="aback" data-no="${o.order_number}" data-focus-key="aback">Zurück</button>
+      </div>
+      <p class="cancel__what" id="addr-what"><b>Bestellung ${o.order_number} · ${o.typeLabel}</b>${o.name ? ` · ${esc(o.name)}` : ''} · ${o.totalLabel}</p>
+      <div class="cancel">
+        ${addressField(a, 'street', 'Straße')}
+        ${addressField(a, 'house', 'Hausnummer')}
+        ${addressField(a, 'floor', 'Stockwerk <span class="field__opt">(freiwillig)</span>', o.customer?.floor ? { hint: `Bisher ${o.customer.floor}. Leer lassen behält es.` } : {})}
+        <p class="form__hint">Ort: ${esc(o.placeLabel)}. Der Ort bleibt, die Summe ändert sich nicht.</p>
+      </div>
+      <div class="sheet__actions">
+        <button type="button" class="btn btn--primary btn--big" data-act="asave" data-focus-key="asave">Adresse speichern</button>
+      </div>
+    </aside>`;
 
   // Nach dem Ausfall (AP-045, FA-15 4d): Übergabe mit Uhrzeit aus dem Ausfall nachtragen, markiert
   // „nachgetragen“. Oder „gerade eben“, dann wie sonst mit Rückgängig.
@@ -321,8 +357,11 @@
     ['nieabgeholt', 'Nie abgeholt'],
     ['nichtzugestellt', 'Nicht zugestellt'],
     ['zurueck', 'Wieder verbunden'],
-    ['nachtragen', 'Nachtragen · Blatt'],
+    ['nachtragen', 'Ausfall · Uhrzeit der Übergabe'],
     ['vortag', 'Vortag offen'],
+    ['adressedetail', 'Adresse · Detail 0428'],
+    ['adressenachtrag', 'Adresse · Blatt 0428'],
+    ['adresseluecken', 'Adresse · alle Lücken'],
   ];
 
   window.fluvoApp.start((v, ui) => {
@@ -362,7 +401,21 @@
       <footer class="foot">${v.done.length ? `<a class="btn foot__all" href="${todayHref}">${I('calendar')}Erledigt heute: ${v.done.length} · alle ${v.done.length + v.open.length} von heute ansehen</a>` : ''}</footer>
       ${window.fluvoNav('orders', staff)}
       ${ui.late ? lateSheet(v.open.find((o) => o.order_number === ui.late.no), v) : ''}
-      ${ui.cancel ? cancelSheet(v.open.find((o) => o.order_number === ui.cancel.no), ui.cancel) : picked ? sheet(picked) : ''}
+      ${
+        ui.address
+          ? addressSheet(
+              v.open.find((o) => o.order_number === ui.address.no),
+              ui.address,
+            )
+          : ui.cancel
+            ? cancelSheet(
+                v.open.find((o) => o.order_number === ui.cancel.no),
+                ui.cancel,
+              )
+            : picked
+              ? sheet(picked)
+              : ''
+      }
       ${
         ui.undo
           ? `<div class="toast toast--undo"><span aria-hidden="true">${esc(ui.toast)}</span><button type="button" class="btn toast__undo" data-act="undo" data-focus-key="undo">Rückgängig<span class="visually-hidden">: Bestellung ${ui.undo.no} wieder öffnen</span></button></div>`

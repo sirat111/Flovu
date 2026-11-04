@@ -108,6 +108,8 @@ Die Fragen Q1–Q8 stammen aus der Analyse des Briefings vom 2026-09-18 und sind
 **Wer:** Sirat.
 
 ### Q10 · Löschfristen
+
+**Ergänzung 2026-11-04 (Prüfung AP-078 S3), an den Anwalt:** Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg. Reicht das als Nachweis? Und darf die volle Mitarbeiter-ID in einem Protokoll stehen, das 10 Jahre aufbewahrt wird? Nur Frage, nichts entschieden.
 **Warum wichtig:** Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an der Bestellung und `voice_calls`.
 **Ergänzung 2026-09-21 (K1, ADR 0007):** Sirat hat entschieden, dass je Restaurant ein Kundeneintrag (Rufnummer, Name, Adresse) gespeichert wird — vorbehaltlich Anwalt: (1) **Einwilligungsfrage** der KI bei der Erstbestellung („Soll ich mir Ihre Adresse merken?"), auch bei Handannahme; Nachweis als Protokolleintrag ohne Audio. (2) Löschfrist vorerst **12 Monate** nach der letzten Bestellung. (3) Bei der Wiedererkennung nennt die KI die **volle Adresse** zur Bestätigung — der Hausjurist (Recherche, keine Rechtsberatung) hält das für zu offen und empfiehlt Namensabgleich + Straße ohne Hausnummer. Vom Anwalt zu bestätigen: Rechtsgrundlage und Wortlaut der Frage, Frist, Zulässigkeit des Vorlesens, AVV-Formulierung (fluvo bleibt Auftragsverarbeiter), DSFA-/DSB-Pflicht des Restaurants, Identifizierung bei Auskunft/Löschung per Rufnummer. Der ausformulierte Fragenkatalog liegt im Business Brain (dort Q8.1–Q8.9, Q14–Q16).
 **Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage / Hinweis) und Löschfrist als Einstellung je Restaurant bauen, nicht fest verdrahten.
@@ -183,6 +185,8 @@ Die Fragen Q19–Q21 stammen aus der Konzeptarbeit K1 (AP-003) vom 2026-09-21; Q
 **Wer:** `architect` bereitet die Folgen vor, Sirat entscheidet ausdrücklich (dann Briefing anpassen, eigener ADR). Fällig, **wenn die Arbeit an der Fahrer-App beginnt** — nicht vor dem ersten Piloten.
 
 ### Q20 · Stations-Exemplar des Liefer-Bons (Papier mit Name, Adresse, Rufnummer)
+
+**Ergänzung 2026-11-04 (Prüfung AP-078 S3), an die Steuerberaterin:** Wird die Lieferadresse Teil eines aufbewahrungspflichtigen Belegs, wenn ein Bon mit halber Adresse gedruckt und später ersetzt wird? Nur Frage, nichts entschieden.
 **Warum wichtig:** Im ersten Piloten druckt fluvo bei Lieferung zwei Bons (ADR 0008); ein Exemplar bleibt an der Annahmestation und trägt **Name, Adresse und Rufnummer**. Dieses Papier liegt **außerhalb der Löschfunktion** von fluvo — Aufbewahrungsdauer und Vernichtung müssen ins Löschkonzept und in die Einweisung des Restaurants, sonst sammeln sich Personendaten unkontrolliert.
 **Ergänzung 2026-09-22 (K1, Runde 35):** Sirat: Die Stations-Zettel werden heute **abends gesammelt, nicht weggeworfen** — es entsteht also ein wachsender Papierstapel mit Name, Adresse, Rufnummer außerhalb der fluvo-Löschung. Damit wird eine **Aufbewahrungs- und Vernichtungsregel** zwingend (Frist, Wegschließen, Vernichtungsweg), sonst sammeln sich Personendaten unkontrolliert. Gemeinsam mit Q10 durch den Anwalt.
 **Beide Wege offen halten:** Aufbewahrungsfrist und Vernichtungsweg als Vorgabe an das Restaurant formulieren, nicht in fluvo verdrahtet.

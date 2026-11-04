@@ -147,7 +147,8 @@ export const StreetSearchBodySchema = z
       // statt still nichts zu finden.
       .regex(NO_CONTROL_OR_FORMAT_CHARS)
       .transform((raw) => raw.trim())
-      .pipe(z.string().max(MAX_STREET_PREFIX_LENGTH)),
+      // Noch einmal nach dem Trimmen: Die Regel zum ersten Zeichen gilt fuer den Wert, der gesucht wird.
+      .pipe(z.string().max(MAX_STREET_PREFIX_LENGTH).regex(NO_CONTROL_OR_FORMAT_CHARS)),
   })
   .strict();
 export type StreetSearchBody = z.infer<typeof StreetSearchBodySchema>;

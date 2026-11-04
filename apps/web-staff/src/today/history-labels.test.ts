@@ -49,6 +49,12 @@ const SAMPLE: Readonly<Record<OrderHistoryEventType, OrderHistoryEntry>> = {
     revision: 2,
     manual_total_cleared: false,
   }),
+  'order.delivery_address_completed': entry({
+    type: 'order.delivery_address_completed',
+    occurred_at: AT,
+    actor_kind: 'staff',
+    reason_code: null,
+  }),
   'order.delivered': entry({
     type: 'order.delivered',
     occurred_at: AT,
@@ -81,6 +87,7 @@ function assertHandled(type: OrderHistoryEventType): string {
     case 'order.created':
     case 'order.acknowledged':
     case 'order.amended':
+    case 'order.delivery_address_completed':
     case 'order.delivered':
     case 'order.handed_over':
     case 'order.ended_unpaid':
@@ -155,6 +162,17 @@ describe('historyEntryText: Wortlaut', () => {
       manual_total_cleared: false,
     });
     expect(historyEntryText(third)).toBe('Geändert (Fassung 3)');
+  });
+
+  it('nennt den Nachtrag der Adresse „Adresse nachgetragen“, ohne einen Wert', () => {
+    expect(historyEntryText(SAMPLE['order.delivery_address_completed'])).toBe(
+      'Adresse nachgetragen',
+    );
+    expect(historyLine(SAMPLE['order.delivery_address_completed'], 'Europe/Berlin')).toEqual({
+      time: '17:55',
+      text: 'Adresse nachgetragen',
+      actor: 'Mitarbeiter',
+    });
   });
 
   it('nennt ein Storno mit dem Grund als Text, nie mit dem Code', () => {

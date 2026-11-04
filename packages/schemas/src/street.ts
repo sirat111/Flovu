@@ -49,8 +49,13 @@ export function normalizeLocality(raw: string | null): string {
 // sichtbar zu sein. Ebenso private Zeichen (Co), Zeilen- und Absatztrenner (Zl, Zp), alle
 // Default-Ignorable-Zeichen (Grapheme Joiner, Hangul-Fueller, Variantenselektoren, unbelegte
 // Bereiche) und das leere Braille-Muster U+2800, das wie ein Leerzeichen aussieht, aber keins ist.
+// Dazu einzelne Surrogate (Cs) und die festen Nichtzeichen wie U+FFFE: Sie stehen fuer nichts. Bewusst nicht
+// `\p{Cn}`: Was als nicht belegt gilt, haengt vom Unicode-Stand der Laufzeit ab, und das Tablet prueft mit
+// diesem Ausdruck auch die Antworten. Ein neues Zeichen in einem alten Browser kippte sonst die ganze
+// Vorschlagsliste. Ein Kombinationszeichen (M) am Anfang lehnt sich an nichts an; hinter einem Buchstaben
+// ist es gewoehnliche zerlegte Schreibweise und bleibt erlaubt.
 export const NO_CONTROL_OR_FORMAT_CHARS =
-  /^[^\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]*$/u;
+  /^(?!\p{M})[^\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]*$/u;
 
 const optionalLocality = z
   .string()

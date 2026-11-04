@@ -38,6 +38,12 @@ const AMENDED = {
   revision: 2,
   manual_total_cleared: false,
 } as const;
+const ADDRESS_COMPLETED = {
+  type: 'order.delivery_address_completed',
+  occurred_at: AT,
+  actor_kind: 'staff',
+  reason_code: null,
+} as const;
 const DELIVERED = {
   type: 'order.delivered',
   occurred_at: AT,
@@ -63,7 +69,16 @@ const CANCELLED = {
   reason_code: 'kunde_abgesagt',
 } as const;
 
-const ALL = [CREATED, ACKNOWLEDGED, AMENDED, DELIVERED, HANDED_OVER, ENDED_UNPAID, CANCELLED];
+const ALL = [
+  CREATED,
+  ACKNOWLEDGED,
+  AMENDED,
+  ADDRESS_COMPLETED,
+  DELIVERED,
+  HANDED_OVER,
+  ENDED_UNPAID,
+  CANCELLED,
+];
 
 describe('OrderHistoryEntrySchema', () => {
   it.each(ALL.map((e) => [e.type, e] as const))('accepts a valid %s entry', (_type, entry) => {
@@ -145,7 +160,14 @@ describe('OrderHistoryEntrySchema', () => {
   });
 
   it('a reason code is only allowed on cancelled and ended_unpaid', () => {
-    for (const entry of [CREATED, ACKNOWLEDGED, AMENDED, DELIVERED, HANDED_OVER]) {
+    for (const entry of [
+      CREATED,
+      ACKNOWLEDGED,
+      AMENDED,
+      ADDRESS_COMPLETED,
+      DELIVERED,
+      HANDED_OVER,
+    ]) {
       expect(
         OrderHistoryEntrySchema.safeParse({ ...entry, reason_code: 'kunde_abgesagt' }).success,
       ).toBe(false);

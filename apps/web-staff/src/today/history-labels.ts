@@ -34,6 +34,8 @@ export function historyEntryText(entry: OrderHistoryEntry): string {
         ? `${amended} · Gesamtpreis von Hand entfallen`
         : amended;
     }
+    case 'order.delivery_address_completed':
+      return 'Adresse nachgetragen';
     case 'order.delivered':
       return STATUS_LABEL.delivered;
     case 'order.handed_over':

@@ -17,6 +17,7 @@ export const OrderEventTypeSchema = z.enum([
   'order.amended',
   'order.reprint_decision',
   'order.acknowledged',
+  'order.delivery_address_completed',
   'counter.settlement_confirmed',
   'business_day.closed',
   'staff.signed_in',

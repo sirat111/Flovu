@@ -15,8 +15,8 @@ import {
 // Kern-Leser des Verlaufs einer Bestellung: readOrderHistory(tx, orderId) →
 //   { ok: true, history: OrderHistoryEntry[] } | { ok: false, reason: 'not_found' }
 // (dieselbe Form wie readOrderDetail). Eintraege nach `seq`, nur Arten der Positivliste (created,
-// acknowledged, amended, delivered, handed_over, ended_unpaid, cancelled); andere Arten werden
-// ausgelassen, nicht als Fehler gemeldet. Der Akteur erscheint nur als Art (voice/staff/device/system),
+// acknowledged, amended, delivery_address_completed, delivered, handed_over, ended_unpaid, cancelled);
+// andere Arten werden ausgelassen, nicht als Fehler gemeldet. Der Akteur erscheint nur als Art (voice/staff/device/system),
 // nie mit seiner ID (Beschaeftigtendaten, Q10). Aus dem Payload gelangen nur Grund-Code, Fassungsnummer
 // und Kanal in die Antwort — nie Betraege, nie Freitext, nie der Payload selbst.
 // Ungueltige, unbekannte und fremde IDs geben dasselbe `not_found` (kein Orakel; RLS macht fremd ==
@@ -341,6 +341,32 @@ describe('readOrderHistory — history of one order', () => {
     expect(json).not.toContain('reprint');
     expect(json).not.toContain('mystery');
     expect(json).not.toContain(NOTE);
+  });
+
+  it('the completed address is a step of the history, without any value from a payload', async () => {
+    const t = await freshTenant('history-address');
+    const id = await insertOrder(t.id, [
+      { seq: 1, type: 'order.created' },
+      // Ein Wert im Payload verletzt die Payload-Regel; der Leser darf ihn trotzdem nie weiterreichen.
+      {
+        seq: 2,
+        type: 'order.delivery_address_completed',
+        actor: `user:${STAFF_UUID}`,
+        payload: { street: NOTE },
+      },
+    ]);
+    const result = await read(t.id, id);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.skipped).toEqual([]);
+    expect(result.degraded).toEqual([]);
+    expect(result.history[1]).toEqual({
+      type: 'order.delivery_address_completed',
+      occurred_at: AT,
+      actor_kind: 'staff',
+      reason_code: null,
+    });
+    expect(JSON.stringify(result.history)).not.toContain(NOTE);
   });
 
   it('an existing order without events has an empty history, not not_found', async () => {

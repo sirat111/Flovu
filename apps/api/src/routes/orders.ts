@@ -4,6 +4,7 @@ import {
   advanceOrder,
   amendOrder,
   cancelOrder,
+  completeDeliveryAddress,
   createOrder,
   previewOrder,
   readDayOrders,
@@ -20,6 +21,9 @@ import {
   AdvanceOrderBodySchema,
   AmendOrderBodySchema,
   CancelOrderBodySchema,
+  CompleteDeliveryAddressBodySchema,
+  CompleteDeliveryAddressInputSchema,
+  type CompleteDeliveryAddressResult,
   CreateOrderBodySchema,
   DayOrdersResponseSchema,
   DoneOrdersResponseSchema,
@@ -301,6 +305,40 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
         opts.deps,
       ),
     );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Nachtrag fehlender Strasse und Hausnummer (ADR 0022, Nachtrag 2026-11-04). Annahme und Inhaber duerfen
+  // beide, wie beim Quittieren. Die Adresse steht nur im Body. Ungueltige ID wie fremd/unbekannt: 404.
+  app.post<OrderParams>('/orders/:id/delivery-address', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(CompleteDeliveryAddressBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const orderId = CompleteDeliveryAddressInputSchema.shape.order_id.safeParse(request.params.id);
+    if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
+    let result: CompleteDeliveryAddressResult;
+    try {
+      result = await withTenant(auth.tenantId, (tx) =>
+        completeDeliveryAddress(
+          tx,
+          { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
+          opts.deps,
+        ),
+      );
+    } catch (error) {
+      // Damit ein Serverfehler auffindbar bleibt: Nur IDs, kein Wert. Der Fehler selbst geht an den
+      // Fehler-Handler, dessen Serializer die Meldung schwaerzt.
+      request.log.error(
+        {
+          event: 'complete_delivery_address_failed',
+          tenant_id: auth.tenantId,
+          order_id: orderId.data,
+        },
+        'complete delivery address: command failed',
+      );
+      throw error;
+    }
     await sendOutcome(reply, result);
     return reply;
   });
