@@ -2,12 +2,24 @@
 // des jsdom-Baums nach jedem Test, damit sich gerenderte Komponenten nicht zwischen Tests ueberlagern.
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
+import { flushPendingEffects } from './flush-effects';
 import { historySnapshot, waitForHistoryQuiet } from './history-settle';
 
 // Obergrenze fuer findBy/waitFor: Tests, die die ganze App einhaengen, brauchen unter Volllast
 // (pnpm check, CI) gelegentlich mehr als die voreingestellte Sekunde. Gelingt die Erwartung frueher,
 // endet das Warten sofort; die Grenze aendert also nur, wann ein echter Fehler gemeldet wird.
-configure({ asyncUtilTimeout: 3_000 });
+//
+// Nach jedem findBy/waitFor zieht React seine Effekte nach (siehe `flush-effects.ts`): die Erwartung
+// gilt schon, sobald das Zeichnen im DOM steht, die Effekte dieses Zeichnens laufen aber in einer eigenen
+// Aufgabe. Ohne das liefe der Test unter Last in diese Lücke.
+configure(({ asyncWrapper }) => ({
+  asyncUtilTimeout: 3_000,
+  asyncWrapper: async (callback) => {
+    const result: unknown = await asyncWrapper(callback);
+    await flushPendingEffects();
+    return result;
+  },
+}));
 
 // Ein Schritt im Verlauf, den ein Test angestoßen, aber nicht abgewartet hat (etwa `history.back()` beim
 // Schließen eines Blatts per Knopf), käme erst im nächsten Test an und veränderte dort Adresse und
