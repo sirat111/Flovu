@@ -45,6 +45,7 @@ function pickup(orderNumber: string): OpenOrderListItem {
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: null,
   };
 }

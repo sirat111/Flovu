@@ -31,7 +31,7 @@ Die Seite „Bestellung von Hand“ muss **vor dem Anlegen** zeigen, ob die Adre
 
 Sirat hat am 2026-10-27 entschieden: „Name Pflicht“ heißt bei der Bestellannahme nur **Hinweis, keine Sperre**. Für Punkte 5 und 6 folgt daraus:
 
-- **Zu Punkt 5:** `createOrder` prüft keine Namenspflicht mehr; der Fehlercode `name_required` existiert nicht mehr. Die Reihenfolge lautet jetzt: Schemaprüfung → Idempotenz-Replay → `quoteOrder` → Urteil (Lieferablehnung → Positionsablehnung → Mindestwert → Obergrenzen nach Gebühr) → schreiben. Die Lieferadresse bei Lieferung bleibt Pflicht (Schemaprüfung).
+- **Zu Punkt 5:** `createOrder` prüft keine Namenspflicht mehr; der Fehlercode `name_required` existiert nicht mehr. Die Reihenfolge lautet jetzt: Schemaprüfung → Idempotenz-Replay → `quoteOrder` → Urteil (Lieferablehnung → Positionsablehnung → Mindestwert → Obergrenzen nach Gebühr) → schreiben. Die Lieferadresse bei Lieferung bleibt Pflicht (Schemaprüfung). **Überholt am 2026-11-04 für Straße und Hausnummer (F12):** Pflicht bleibt die Adresse mit PLZ; siehe Nachtrag 2026-11-04.
 - **Zu Punkt 6:** Die Vorschau prüft weiterhin keine Namenspflicht (es gibt keine mehr), **meldet aber den Hinweis**: Die Antwort von `POST /api/orders/preview` trägt neben `quote` und `verdict` das Pflichtfeld `contact_name_expected: boolean`. Berechnet wird es nur auf dem Server mit `expectsContactName(order_type, tenants.require_name_takeaway)` (früher `requireContactName`): bei Lieferung und Abholung immer, bei Mitnehmen je Tenant-Einstellung. Das Feld steht bewusst **nicht in `quote`** (die eine Rechnung dieses ADR bleibt frei von Hinweisen ohne Betragsbezug) und **nicht in `verdict`** (das Urteil heißt „würde `createOrder` ablehnen“, und ein fehlender Name führt zu keiner Ablehnung). Das Tablet zeigt den Hinweis beim Anlegen anhand dieses Felds; `createOrder` meldet ihn nicht.
 - Damit ist der Punkt „Wenn Q62 (Namenspflicht) entschieden ist“ unter „Wann neu bewerten“ erledigt.
 
@@ -94,6 +94,37 @@ Die Rechnung nennt je Zeile `piece_total_cents` (Preis eines Stücks mit Extras,
 - **Verhaltensänderung:** Abholung und Mitnehmen werden außerhalb der Öffnungszeit jetzt abgelehnt (`closed`). Bei einer Lieferung, die zugleich geschlossen und außerhalb des Gebiets ist, lautet das Urteil jetzt `closed` statt `outside_delivery_area` — „geschlossen“ steht oben.
 - **Tests:** Jeder Test, der eine Abhol-/Mitnehmen-Bestellung ohne gepflegte Öffnungszeiten anlegt, würde jetzt `closed` erhalten. Die Tests pflegen Öffnungszeiten über einen gemeinsamen, uhrunabhängigen Seed (ganze Woche offen), passend zur hereingereichten Uhr; die Prüfung bleibt frei von der echten Uhrzeit. Ein Zwei-Tenant-Test sichert, dass die Öffnungszeiten eines Mandanten nicht auf einen anderen durchschlagen (RLS auf `opening_hours`/`closures`).
 - **Oberfläche:** Die Seite liest `reopens_at` aus der Rechnung der Vorschau und zeigt „Geschlossen, öffnet heute um …“ oben; das Anlegen bleibt gesperrt. Entwurf der Oberfläche außerhalb dieses Server-Nachtrags.
+
+### Nachtrag 2026-11-04 (AP-078, Straße und Hausnummer weich)
+
+**Vermerk:** Status dieses Nachtrags: **vorgeschlagen**. Die Produktregel hat Sirat am 2026-11-01 entschieden (F12): Straße und Hausnummer werden bei einer Lieferung weich wie der Name, Hinweis statt Sperre; PLZ/Ort bleiben Pflicht. Die technische Form stammt von `architect`; Sirat stimmt ihr noch zu. Der Weg zum Nachtragen steht im Nachtrag 2026-11-04 von [ADR 0022](0022-bestellung-aendern-fassungen-spaltengrant.md).
+
+**Anlass.** Das Schema sperrt heute das Anlegen ohne Straße oder Hausnummer. Zone, Gebühr und Mindestwert hängen aber nur an PLZ und Ortsteil (`ZoneLookupAddress`, ADR 0029), die Rechnung braucht beides nicht.
+
+**Entscheidung.**
+
+- **Das Adress-Objekt bleibt Pflicht.** `CreateOrderDeliveryInputSchema.delivery_address` ist weiter Pflicht und trägt immer die PLZ. Der Nachtrag 2026-11-03 gilt also unverändert: `createOrder` erreicht `incomplete` nie.
+- **Die strenge Form behält ihren Namen.** `DeliveryAddressSchema` bleibt die volle Adresse und gilt für `amendOrder` und künftige Eingaben von KI und Website. Die weiche Form `DeliveryAddressWithGapsSchema` wird per `.partial({ street: true, house_number: true })` daraus abgeleitet und nur in `CreateOrderDeliveryInputSchema` benutzt. Weich ist damit eine ausdrückliche Wahl, nie die Voreinstellung; Längengrenzen und Felder haben eine Definition.
+- **Fehlend heißt fehlend.** Alle Adressfelder werden getrimmt und behalten `min(1)`: Eine leere Zeichenkette oder nur Leerraum ist `invalid_input`, kein Weg zur Lücke. Ein `null` gibt es am Eingang nicht. Eine halbe Angabe ist erlaubt (Straße ohne Hausnummer und umgekehrt).
+- **Nur eine Person darf Lücken lassen (Muster [ADR 0048](0048-preis-ausnahme-merkmal-im-anlege-ereignis.md) Punkt 2).** Die Verfeinerung an `CreateOrderInputSchema` lehnt eine Lieferung ohne Straße oder Hausnummer ab, wenn `actorKindOf` nicht `staff` ist. Das ist mit Regel 3 verträglich: derselbe Befehl, dieselbe Form, keine Verzweigung nach Kanal. Geprüft wird, wer handelt, nicht woher die Bestellung kommt. Künftige Eingangsformen für KI und Website ersetzen `delivery_address` durch die strenge Form; die Akteur-Regel ist die zweite Sicherung dahinter.
+- **Rechnung, Urteil und Vorschau bleiben unverändert.** Die Reihenfolge aus dem Nachtrag 2026-10-27 gilt weiter. Die Vorschau bekommt weiter nur PLZ und Ortsteil, Straße und Hausnummer gehen nicht an sie. Es gibt deshalb kein Hinweisfeld analog zu `contact_name_expected`: Das Tablet sieht am eigenen Entwurf, welches Feld leer ist, und bei einer Lieferung wird die Adresse immer erwartet, ohne Einstellung je Tenant. `createOrder` meldet die Lücke nicht.
+- **Kaputt ist nur noch: PLZ fehlt.** Der Listen-Code `delivery_without_address` bleibt und gilt für eine Lieferung mit `delivery_postal_code IS NULL`. Das schließt „keine Kundenzeile“ ein, weil der Left Join dann ebenfalls `NULL` liefert. Für diese Prüfung liest die Liste nur, ob eine PLZ da ist, nie ihren Wert; die Listenantwort bleibt ohne PLZ. Das Detail eines solchen Belegs bleibt ein Fehler; eine Lücke ist dort keiner.
+- **Die Lücke wird abgeleitet.** Keine Spalte, keine Migration: Alle Adressspalten dürfen schon `NULL` sein. `street` und `house_number` werden in `OrderListAddressSchema` und `OrderDetailAddressSchema` nullable.
+- **Das neue Merkmal heißt `delivery_address_pending: boolean`.** Es steht in den Listen und im Detail, berechnet nur auf dem Server in einer reinen Funktion. Wahr heißt: Lieferung, Bestellung offen, PLZ vorhanden, Straße oder Hausnummer fehlt. Eine beendete Bestellung trägt `false`, weil es dort nichts mehr nachzutragen gibt. Der Name vermeidet `incomplete`: Das Listenfeld `incomplete` (kaputte Belege) und das Urteil `incomplete` der Vorschau (noch kein Ort) bleiben, was sie sind. Ein Merkmal im Ereignis gibt es nicht; die Spalten sind die Wahrheit.
+
+**Alternativen.**
+
+- **`DeliveryAddressSchema` weich machen, `CompleteDeliveryAddressSchema` neu:** verworfen. Jeder Aufrufer des bekannten Namens würde still weich. `amendOrder` bindet `inputAddress.street` ohne `?? null` direkt ins SQL, und das `sql`-Template meldet eine vergessene Umstellung nicht.
+- **Spalte `address_incomplete` an der Kundenzeile:** verworfen. Zweite Wahrheit neben den Adressspalten, und eine Migration für etwas, das sich ableiten lässt.
+- **Berechtigung über `channel = 'manual'`:** verstößt gegen Regel 3 (ADR 0048).
+- **Straße und Hausnummer an die Vorschau schicken, damit der Server den Hinweis berechnet:** verworfen. Mehr Personendaten am Vorschau-Weg ohne Nutzen für die Rechnung.
+
+**Folgen.**
+
+- **Verhaltensänderung:** Eine Lieferung mit PLZ, aber ohne Straße oder Hausnummer stand bisher unter „Bitte ansehen“. Künftig ist sie eine reguläre Bestellung mit Merkmal. Tests, die Straße und Hausnummer als Sperre prüfen, ändern sich wegen F12.
+- **Lesewege zuerst** (Scheibe S1), sonst fiele jede neue Bestellung unter „Bitte ansehen“.
+- **Regel 5 bleibt:** Zone, Gebühr und Summe kommen weiter nur aus PLZ und Ortsteil. Regel 8 bleibt: Die Adresse steht nur in `order_customer_details`, auch der Name des Merkmals und das Ereignis tragen keinen Wert.
+- **Neu bewerten,** falls die Zone je von der Straße abhängen soll (ADR 0029). Dann trägt diese Entscheidung nicht mehr.
 
 ## Bezug zu ADR 0024 (WhatsApp)
 

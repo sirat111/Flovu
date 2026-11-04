@@ -32,6 +32,7 @@ function order(overrides: {
     contact_name: overrides.contact_name === undefined ? null : overrides.contact_name,
     total_cents: 1500,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: address,
     status: 'received',
     ended_at: null,
@@ -144,6 +145,54 @@ describe('matchesLocalSearch: Adresszeile', () => {
 
   it('verbindet keine Felder: Name und Straße zusammen sind kein Treffer', () => {
     expect(matchesLocalSearch(ERIKA, 'Erika Hauptstraße')).toBe(false);
+  });
+});
+
+describe('matchesLocalSearch: Adresse mit Lücke', () => {
+  const ONLY_DISTRICT = order({
+    delivery_address: {
+      street: null,
+      house_number: null,
+      city_district: 'Nordviertel (erfunden)',
+    },
+  });
+  const ONLY_STREET = order({
+    delivery_address: {
+      street: 'Linienweg (erfunden)',
+      house_number: null,
+      city_district: null,
+    },
+  });
+  const ONLY_HOUSE = order({
+    delivery_address: { street: null, house_number: '7a', city_district: null },
+  });
+  const NOTHING = order({
+    delivery_address: { street: null, house_number: null, city_district: null },
+  });
+
+  it('trifft nie auf das Wort „null“ oder „undefined“', () => {
+    for (const gap of [ONLY_DISTRICT, ONLY_STREET, ONLY_HOUSE, NOTHING]) {
+      expect(matchesLocalSearch(gap, 'null')).toBe(false);
+      expect(matchesLocalSearch(gap, 'undefined')).toBe(false);
+    }
+  });
+
+  it('findet, was da ist', () => {
+    expect(matchesLocalSearch(ONLY_DISTRICT, 'nordviertel')).toBe(true);
+    expect(matchesLocalSearch(ONLY_STREET, 'linienweg')).toBe(true);
+    expect(matchesLocalSearch(ONLY_HOUSE, '7a')).toBe(true);
+  });
+
+  it('trifft nicht den Platzhalter der Anzeige: Bestellungen ohne Adresse zu suchen ist kein Ziel', () => {
+    for (const query of ['ohne', 'adresse', 're', 'ohne Adresse']) {
+      expect(matchesLocalSearch(NOTHING, query)).toBe(false);
+    }
+  });
+
+  it('findet nicht, was fehlt', () => {
+    expect(matchesLocalSearch(ONLY_STREET, '7a')).toBe(false);
+    expect(matchesLocalSearch(ONLY_HOUSE, 'linienweg')).toBe(false);
+    expect(matchesLocalSearch(NOTHING, 'linienweg')).toBe(false);
   });
 });
 

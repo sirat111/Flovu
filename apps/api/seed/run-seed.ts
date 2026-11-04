@@ -517,12 +517,13 @@ async function placeOrder(
   );
   if (!created.ok) throw new Error(`Testdaten: Bestellung nicht angelegt (${created.error})`);
   if (order.breakDeliveryAddress === true) {
-    // Adresse nachtraeglich entfernen (fluvo_app darf diese Spalten aendern) — so entsteht der
-    // unvollstaendige Beleg, den die Uebersicht markiert.
+    // Adresse samt PLZ nachtraeglich entfernen (fluvo_app darf diese Spalten aendern) — so entsteht der
+    // unvollstaendige Beleg, den die Uebersicht markiert. Mit PLZ waere sie eine regulaere Bestellung.
     await withTenant(tenantId, (tx) =>
       tx.execute(
         sql`update order_customer_details
-               set delivery_street = null, delivery_house_number = null
+               set delivery_street = null, delivery_house_number = null,
+                   delivery_postal_code = null
              where order_id = ${created.order_id}`,
       ),
     );

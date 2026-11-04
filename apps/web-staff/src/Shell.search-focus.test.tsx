@@ -115,6 +115,7 @@ const DETAIL = OrderDetailSchema.parse({
   acknowledged: true,
   is_preorder: false,
   is_test: false,
+  delivery_address_pending: false,
   current_revision: 1,
   business_date: '2026-10-06',
   received_at: '2026-10-06T10:05:00.000Z',

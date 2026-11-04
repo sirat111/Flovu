@@ -1,14 +1,14 @@
 # AP-082 · Heute und Übersicht schlanker: weniger Text, Symbole
 
-- **Status:** freigegeben (gebaut und verifiziert, PR #63, wartet auf die gesammelte Vorführung; WIP-Limit ADR 0018)
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03) und systematischer Abgleich
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
-- **Phase:** Vorführen (Vorführung gesammelt, steht aus)
+- **Phase:** 6 abgeschlossen · PR #63
 - **Rang:** 2.892 — Nutzen: Seiten auf einen Blick lesbar; abgeschnittener Text ist ein sichtbarer Fehler
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-11-03 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-03 · **Fertig am:** 2026-11-04
 
 ## Ziel
 
@@ -55,7 +55,7 @@ Folgt in Phase 1 (`planner`).
 - [x] 3 · Bauen — Tests grün. Abgeschnittene Beschriftung kam von `overflow: hidden` samt runden Ecken an der Tabelle; jetzt sitzen die Ecken an den Zellen
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect`, `compliance-guard` ohne Vorwissen, Blocker: keine, Muss: keine. Übernommen: Leerzustand wird angesagt, ohne den Fokus zu nehmen; drei kleine Vereinheitlichungen
 - [x] 5 · Verifizieren — `pnpm check` grün (4293 Unit/Web, 1423 DB), `pnpm test:e2e` 436 grün, `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss; Abdeckung 54 % nur Unit-Projekt, kein Maß für diese Scheibe; keine Pflicht-Testbereiche berührt
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am 2026-11-04 am Tablet gemacht und ist einverstanden
 
 ## Braucht von Sirat
 

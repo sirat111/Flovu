@@ -85,6 +85,7 @@ const OPEN_RESPONSE: OpenOrdersResponse = {
       contact_name: 'Erika Beispiel (erfunden)',
       total_cents: 2340,
       manual_total: false,
+      delivery_address_pending: false,
       delivery_address: {
         street: 'Musterweg',
         house_number: '12',
@@ -117,6 +118,7 @@ const DONE_RESPONSE: DoneOrdersResponse = {
       contact_name: 'Max Muster (erfunden)',
       total_cents: 1250,
       manual_total: false,
+      delivery_address_pending: false,
       delivery_address: null,
       status: 'cancelled',
       ended_at: '2026-10-06T15:20:00.000Z',
@@ -136,6 +138,7 @@ const DETAIL: OrderDetail = {
   acknowledged: false,
   is_preorder: false,
   is_test: true,
+  delivery_address_pending: false,
   current_revision: 1,
   business_date: '2026-10-06',
   received_at: '2026-10-06T16:05:00.000Z',

@@ -55,6 +55,7 @@ function pickup(orderNumber: string): OpenOrderListItem {
     contact_name: 'Abholung Probe (erfunden)',
     total_cents: 1150,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: null,
   };
 }

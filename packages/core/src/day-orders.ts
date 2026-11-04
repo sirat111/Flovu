@@ -15,6 +15,7 @@ import {
   END_TYPES,
   hasBrokenDeliveryAddress,
   incompleteOf,
+  isDeliveryAddressPending,
   LIST_COLUMNS,
   listAddress,
   reasonMismatch,
@@ -49,7 +50,7 @@ export interface DayReadOptions {
 // und morgen storniert erst morgen). Joins sind zusaetzlich zur RLS an den Tenant gebunden.
 function daySetSql(day: DayContext) {
   return sql`
-    select ${LIST_COLUMNS}, o.status, ev.occurred_at as ended_at, ev.reason_code
+    select ${LIST_COLUMNS}, ev.occurred_at as ended_at, ev.reason_code
       from (
         select o2.id as order_id
           from orders o2
@@ -76,7 +77,6 @@ function daySetSql(day: DayContext) {
 }
 
 type DayRow = ListRow & {
-  status: string;
   ended_at: Date | string | null;
   reason_code: string | null;
 };
@@ -113,6 +113,7 @@ function toDayCandidate(row: DayRow, status: OrderStatus): Record<string, unknow
     total_cents: toCents(row.total_cents),
     manual_total: row.manual_total,
     delivery_address: listAddress(row),
+    delivery_address_pending: isDeliveryAddressPending({ ...row, status }),
     status,
     ended_at: row.ended_at === null ? null : toIso(row.ended_at),
     reason_code: row.reason_code,

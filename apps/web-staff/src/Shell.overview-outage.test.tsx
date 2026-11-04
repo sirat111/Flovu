@@ -63,6 +63,7 @@ function openItem(id: string, orderNumber: string, acknowledged: boolean): OpenO
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: null,
   };
 }
@@ -79,6 +80,7 @@ function detailOf(item: OpenOrderListItem): OrderDetail {
     acknowledged: item.acknowledged,
     is_preorder: false,
     is_test: true,
+    delivery_address_pending: false,
     current_revision: 1,
     business_date: BUSINESS_DAY,
     received_at: item.received_at,

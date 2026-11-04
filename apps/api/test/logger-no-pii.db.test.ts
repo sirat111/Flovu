@@ -274,7 +274,13 @@ describe('apps/api request logger (no PII)', () => {
       deliveryFeeCents: 200,
       minOrderCents: 0,
     });
-    await seedDeliveryZoneArea(migrator, session.tenantId, zoneId, { postalCode: '99901' });
+    // Kein Hex-Zeichen in PLZ und Hausnummer: Sie koennen nicht zufaellig in einer ID im Log stecken.
+    const ADDRESS_POSTAL_CODE = '99Z01';
+    const ADDRESS_HOUSE = '7Z';
+    const ADDRESS_DISTRICT = 'Geheimviertel-Nord (erfunden)';
+    await seedDeliveryZoneArea(migrator, session.tenantId, zoneId, {
+      postalCode: ADDRESS_POSTAL_CODE,
+    });
     await seedOpeningHours(migrator, session.tenantId, {
       weekday: 2,
       openTime: '11:00',
@@ -299,9 +305,9 @@ describe('apps/api request logger (no PII)', () => {
           note: ORDER_NOTE,
           delivery_address: {
             street: ADDRESS_STREET,
-            house_number: '7a',
-            postal_code: '99901',
-            city_district: 'Testviertel-Nord (erfunden)',
+            house_number: ADDRESS_HOUSE,
+            postal_code: ADDRESS_POSTAL_CODE,
+            city_district: ADDRESS_DISTRICT,
           },
           items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
         },
@@ -362,6 +368,9 @@ describe('apps/api request logger (no PII)', () => {
       NAME,
       PHONE,
       ADDRESS_STREET,
+      ADDRESS_HOUSE,
+      ADDRESS_POSTAL_CODE,
+      ADDRESS_DISTRICT,
       ORDER_NOTE,
       REASON_NOTE,
     ]) {
@@ -453,7 +462,7 @@ describe('apps/api request logger (no PII)', () => {
       ),
     );
     if (!intact.ok) throw new Error(`setup intact failed: ${intact.error}`);
-    // Inkonsistenter Beleg mit Personendaten in der Kundenzeile: Lieferung ohne vollständige Adresse.
+    // Inkonsistenter Beleg mit Personendaten in der Kundenzeile: Lieferung ohne PLZ.
     const brokenId = randomUUID();
     const BROKEN_NAME = 'Kaputt Kunde (erfunden)';
     const BROKEN_STREET = 'Bruchstraße (erfunden)';
@@ -465,7 +474,7 @@ describe('apps/api request logger (no PII)', () => {
          values ($1, $2, $3, 'delivery', 'received', '2026-10-06'::date, 'manual', 795, 795)`,
         [brokenId, session.tenantId, brokenId],
       );
-      // Halbe Adresse (street gesetzt, Hausnummer fehlt) → delivery_without_address; Name/Straße liegen vor.
+      // Ohne PLZ (nur street gesetzt) → delivery_without_address; Name/Straße liegen vor.
       await migrator.query(
         `insert into order_customer_details
            (order_id, tenant_id, contact_name, delivery_street)

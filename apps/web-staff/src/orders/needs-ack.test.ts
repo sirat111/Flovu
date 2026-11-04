@@ -19,6 +19,7 @@ function listItem(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: { street: 'Musterweg', house_number: '12', city_district: null },
     ...overrides,
   };
@@ -34,6 +35,7 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     acknowledged: false,
     is_preorder: false,
     is_test: true,
+    delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:10:00.000Z',

@@ -29,6 +29,7 @@ const OPEN_ITEM = {
   contact_name: 'Testkunde A (erfunden)',
   total_cents: 2340,
   manual_total: false,
+  delivery_address_pending: false,
   delivery_address: {
     street: 'Musterstraße (erfunden)',
     house_number: '12',
@@ -258,6 +259,7 @@ describe('OrderDetailSchema', () => {
     acknowledged: false,
     is_preorder: false,
     is_test: false,
+    delivery_address_pending: false,
     current_revision: 2,
     business_date: '2026-10-06',
     received_at: '2026-10-06T17:41:00.000Z',

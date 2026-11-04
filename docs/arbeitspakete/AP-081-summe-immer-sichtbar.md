@@ -1,14 +1,14 @@
 # AP-081 · Summe immer sichtbar
 
-- **Status:** freigegeben (gebaut und verifiziert, PR #64, wartet auf die gesammelte Vorführung; WIP-Limit ADR 0018)
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Befund Sirat beim Prototyp-Vergleich (2026-11-03)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
-- **Phase:** Vorführen (Vorführung gesammelt, steht aus)
+- **Phase:** 6 abgeschlossen · PR #64
 - **Rang:** 2.893 — Nutzen: Annahme kann dem Anrufer sofort einen Betrag nennen, auch vor der Ortswahl
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-11-03 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-03 · **Fertig am:** 2026-11-04
 
 ## Ziel
 
@@ -54,7 +54,7 @@ Folgt in Phase 1 (`planner`).
 - [x] 3 · Bauen — Tests grün. Alte Tests geändert, weil die Anforderung T1 = (c) aufgehoben ist; Liste im Commit
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect`, `type-design-analyzer`, `tenant-isolation-guard` ohne Vorwissen, Blocker: keine. Von Jarvis nachgefordert: Ein gesetzter Betrag, den der Server nicht bestätigt, steht nicht mehr fett als „Summe“, sondern als „Berechnet“
 - [x] 5 · Verifizieren — `pnpm check` grün (4363 Unit/Web, 1436 DB), `pnpm test:e2e` 438 grün, `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss; Pflichtbereich Preise mit Tests zuerst, Zwei-Tenant-Test auf dem neuen Weg; Abdeckung 54 % nur Unit-Projekt, kein Maß
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am 2026-11-04 am Tablet gemacht und ist einverstanden
 
 ## Braucht von Sirat
 

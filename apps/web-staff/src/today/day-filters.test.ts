@@ -59,6 +59,7 @@ function order(
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address:
       orderType === 'delivery'
         ? { street: 'Musterweg', house_number: '12', city_district: null }

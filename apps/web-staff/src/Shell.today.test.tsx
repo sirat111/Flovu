@@ -67,6 +67,7 @@ function openOrder(orderNumber: string): OpenOrderListItem {
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
+    delivery_address_pending: false,
     delivery_address: null,
   };
 }
@@ -74,6 +75,7 @@ function openOrder(orderNumber: string): OpenOrderListItem {
 function doneOrder(orderNumber: string): DoneOrderListItem {
   return {
     ...openOrder(orderNumber),
+    delivery_address_pending: false,
     status: 'handed_over',
     ended_at: '2026-10-06T09:50:00.000Z',
     reason_code: null,

@@ -25,6 +25,7 @@ const OPEN_DELIVERY = {
   contact_name: 'Testkunde A (erfunden)',
   total_cents: 2340,
   manual_total: false,
+  delivery_address_pending: false,
   delivery_address: {
     street: 'Musterstraße (erfunden)',
     house_number: '12',

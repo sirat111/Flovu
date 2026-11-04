@@ -15,7 +15,7 @@ import {
   type OrderTarget,
 } from './end-actions';
 import { formatDetailAddress } from './detail-content';
-import { ORDER_TYPE_LABEL, formatCents } from './format';
+import { ORDER_TYPE_LABEL, formatCents, formatStreetLine } from './format';
 import { REASON_LABEL } from './reason-labels';
 import { CANCEL_REASON_OPTIONS, unpaidReasonOptions } from './reason-options';
 
@@ -105,7 +105,14 @@ export function CancelSheet({
   const reason = kind === 'cancel' ? cancelReason : unpaidReason;
   const whyText = blockedReason ?? (reason === null ? 'Erst einen Grund wählen.' : null);
   const address = detail?.customer?.address ?? null;
-  const who = address !== null ? formatDetailAddress(address) : detail?.customer?.contact_name;
+  const name = detail?.customer?.contact_name;
+  // Vor dem endgültigen Storno erkennt man eine Lieferung ohne Straße eher am Namen als an Ort oder PLZ.
+  const who =
+    address === null
+      ? name
+      : formatStreetLine(address) === ''
+        ? (name ?? formatDetailAddress(address))
+        : formatDetailAddress(address);
 
   useEffect(() => {
     headingRef.current?.focus();

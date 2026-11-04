@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Cents, OrderDetail } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
 import { NoteIcon, PlusIcon } from '../icons';
-import { formatCents } from '../orders/format';
+import { NO_ADDRESS_TEXT, formatCents, formatStreetLine } from '../orders/format';
 import type { CreatedOrder } from './order-draft';
 
 // Bestätigung nach dem Anlegen (Prototyp annahme-bestellung, Baustein `.done`). Die Antwort auf das
@@ -45,7 +45,8 @@ function readBackOf(order: OrderDetail): string {
   switch (order.order_type) {
     case 'delivery': {
       const address = order.customer?.address ?? null;
-      return address === null ? 'ohne Adresse' : `${address.street} ${address.house_number}`;
+      const streetLine = address === null ? '' : formatStreetLine(address);
+      return streetLine === '' ? NO_ADDRESS_TEXT : streetLine;
     }
     case 'pickup':
       return name ?? 'ohne Name';

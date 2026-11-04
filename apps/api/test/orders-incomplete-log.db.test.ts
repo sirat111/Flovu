@@ -76,7 +76,7 @@ describe('GET /api/orders — logging of incomplete orders', () => {
     await closeQuietly(migrator);
   });
 
-  // Offene Lieferung mit halber Adresse (Strasse ohne Hausnummer) → `delivery_without_address`.
+  // Offene Lieferung ohne PLZ (nur die Strasse ist da) → `delivery_without_address`.
   // Direkt ueber die Eigentuemer-Rolle angelegt, weil `createOrder` solche Belege nie schreibt.
   async function insertBrokenDelivery(session: SessionFixture): Promise<string> {
     const id = randomUUID();

@@ -98,7 +98,7 @@ describe('readOrderDetail / readTodayOrders — inconsistent orders fail loudly'
     );
   });
 
-  it('a delivery with a half address (street null) throws in the detail', async () => {
+  it('a delivery with a customer row but no postal code throws in the detail', async () => {
     const orderId = await insertOrder({
       orderType: 'delivery',
       status: 'received',

@@ -3,13 +3,17 @@ import {
   CancelReasonSchema,
   ChannelSchema,
   EndedUnpaidReasonSchema,
+  OPEN_STATES,
   OrderEndReasonCodeSchema,
+  OrderStatusSchema,
   OrderTypeSchema,
   type IncompleteOrderListItem,
   type OpenOrderListItem,
   type OrderEndReasonCode,
   type OrderListAddress,
   type OrderListProblem,
+  type OrderStatus,
+  type OrderType,
 } from '@fluvo/schemas';
 import { businessDateFor, businessDayBoundsUtc } from './business-date.js';
 import { TENANT } from './sql-helpers.js';
@@ -69,11 +73,13 @@ export function reasonCodeOf(value: string | null): OrderEndReasonCode | null {
   return value === null ? null : OrderEndReasonCodeSchema.parse(value);
 }
 
-// Gemeinsame Spalten der Listen. PLZ steht NICHT in der Liste (nur im Detail), die Rufnummer nie.
+// Gemeinsame Spalten der Listen. Von der PLZ liest die Liste nur, OB sie da ist, nie ihren Wert (der
+// steht nur im Detail). Die Rufnummer wird nie gelesen.
 export type ListRow = {
   id: string;
   order_number: string;
   order_type: string;
+  status: string;
   channel: string;
   acknowledged: boolean;
   is_preorder: boolean;
@@ -85,13 +91,15 @@ export type ListRow = {
   contact_name: string | null;
   delivery_street: string | null;
   delivery_house_number: string | null;
+  has_postal_code: boolean;
   delivery_city_district: string | null;
 };
 
 export const LIST_COLUMNS = sql`
-  o.id, o.order_number, o.order_type, o.channel, o.acknowledged, o.is_preorder,
+  o.id, o.order_number, o.order_type, o.status, o.channel, o.acknowledged, o.is_preorder,
   o.business_date::text as business_date, o.created_at, o.total_cents,
   (o.manual_total_cents is not null) as manual_total,
+  (d.delivery_postal_code is not null) as has_postal_code,
   d.contact_name, d.delivery_street, d.delivery_house_number, d.delivery_city_district
 `;
 
@@ -104,25 +112,34 @@ export function incompleteOf(row: ListRow, problem: OrderListProblem): Incomplet
   };
 }
 
-// Eine Lieferung mit fehlender oder halber Adresse ist inkonsistent (Strasse/Hausnummer sind
-// all-or-nothing); Abholung/Mitnehmen tragen keine Adresse.
+// Eine Lieferung ohne PLZ ist inkonsistent, denn Zone, Gebuehr und Summe haengen an ihr. Das schliesst
+// die fehlende Kundenzeile ein, weil der Left Join dann ebenfalls NULL liefert. Strasse und Hausnummer
+// duerfen fehlen (Nachtrag 2026-11-04 in ADR 0040); Abholung/Mitnehmen tragen keine Adresse.
 export function hasBrokenDeliveryAddress(row: ListRow): boolean {
+  return row.order_type === 'delivery' && !row.has_postal_code;
+}
+
+// Offene Lieferung mit PLZ, bei der Strasse oder Hausnummer fehlt. Eine beendete Bestellung traegt
+// `false`, weil es dort nichts mehr nachzutragen gibt. Eine Quelle fuer Listen und Detail.
+export function isDeliveryAddressPending(order: {
+  readonly order_type: string;
+  readonly status: OrderStatus;
+  readonly delivery_street: string | null;
+  readonly delivery_house_number: string | null;
+  readonly has_postal_code: boolean;
+}): boolean {
   return (
-    row.order_type === 'delivery' &&
-    (row.delivery_street === null || row.delivery_house_number === null)
+    order.order_type === ('delivery' satisfies OrderType) &&
+    OPEN_STATES.includes(order.status) &&
+    order.has_postal_code &&
+    (order.delivery_street === null || order.delivery_house_number === null)
   );
 }
 
-// Adresszeile der Liste (nur Lieferung, ohne PLZ). Gibt null, wenn keine (vollstaendige) Adresse —
-// der Aufrufer hat inkonsistente Lieferungen zuvor als `incomplete` ausgesondert.
+// Adresszeile der Liste (nur Lieferung, ohne PLZ), auch mit Luecke. Der Aufrufer hat inkonsistente
+// Lieferungen zuvor als `incomplete` ausgesondert.
 export function listAddress(row: ListRow): OrderListAddress | null {
-  if (
-    row.order_type !== 'delivery' ||
-    row.delivery_street === null ||
-    row.delivery_house_number === null
-  ) {
-    return null;
-  }
+  if (row.order_type !== 'delivery') return null;
   return {
     street: row.delivery_street,
     house_number: row.delivery_house_number,
@@ -144,6 +161,10 @@ export function toOpenItem(row: ListRow): OpenOrderListItem {
     total_cents: toCents(row.total_cents),
     manual_total: row.manual_total,
     delivery_address: listAddress(row),
+    delivery_address_pending: isDeliveryAddressPending({
+      ...row,
+      status: OrderStatusSchema.parse(row.status),
+    }),
   };
 }
 

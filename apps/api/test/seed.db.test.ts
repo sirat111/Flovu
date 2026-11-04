@@ -5,6 +5,7 @@ import {
   listDeliveryPlaces,
   previewOrder,
   readOrderingMenu,
+  readTodayOrders,
   type OpeningWindow,
 } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
@@ -188,6 +189,35 @@ describe('runSeed (Testdaten-Kommando)', () => {
     expect(deliveryWithAddress, 'mindestens eine Lieferung mit Adresse und Zone').toBeGreaterThan(
       0,
     );
+  });
+
+  // Eine Lieferung mit PLZ ist regulaer, auch ohne Strasse und Hausnummer (Q62). Damit der vorgefuehrte
+  // „Bitte ansehen"-Fall kaputt bleibt, fehlt bei ihm auch die PLZ.
+  it('laesst die unvollstaendige Lieferung auch ohne PLZ und damit unter „Bitte ansehen"', async () => {
+    const summary = await runSeed(migrator, deps);
+
+    const rows = await withTenant(summary.tenantId, async (tx) => {
+      const r = await tx.execute<{
+        order_id: string;
+        delivery_street: string | null;
+        delivery_house_number: string | null;
+        delivery_postal_code: string | null;
+      }>(
+        sql`select order_id, delivery_street, delivery_house_number, delivery_postal_code
+              from order_customer_details
+             where contact_name = 'Lieferung Unvollständig (erfunden)'`,
+      );
+      return r.rows;
+    });
+    expect(rows).toHaveLength(1);
+    const [broken] = rows;
+    expect(broken?.delivery_street).toBeNull();
+    expect(broken?.delivery_house_number).toBeNull();
+    expect(broken?.delivery_postal_code).toBeNull();
+
+    const page = await withTenant(summary.tenantId, (tx) => readTodayOrders(tx, 'open', CLOCK));
+    expect(page.incomplete.map((i) => i.id)).toContain(broken?.order_id);
+    expect(page.orders.map((o) => o.id)).not.toContain(broken?.order_id);
   });
 
   it('legt Hand-Bestellungen quittiert an und laesst mindestens eine KI-Bestellung unquittiert', async () => {
