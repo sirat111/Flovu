@@ -645,6 +645,29 @@ html {
   font-size: var(--text-sm);
   color: var(--color-ink-2);
 }
+/* Konflikt beim Nachtragen: geltende Adresse und eigene Eingabe nebeneinander, schmal untereinander */
+.address-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-3);
+}
+.address-compare dt {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.address-compare dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+/* Kennzeichnung „Adresse nachtragen“ als eigene Zeile unter der Adresse */
+.who__flag {
+  display: block;
+}
+/* In der Zeile bricht sie als Ganzes um, nicht mitten im Wort-Paar */
+.row__sub .warn-note {
+  white-space: nowrap;
+}
 .who__sub--small {
   display: none;
 }
@@ -923,7 +946,8 @@ html {
 }
 /* Nur lesbar (abgeschickt): gestrichelter Rand, nicht nur eine andere Fläche — bleibt auch im
    Kontrastdesign erkennbar. */
-.new-order .field__input[readonly] {
+.new-order .field__input[readonly],
+.sheet .field__input[readonly] {
   background: var(--color-surface-2);
   border-style: dashed;
 }

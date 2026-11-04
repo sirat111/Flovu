@@ -2,11 +2,15 @@ import {
   AcknowledgeOrderResultSchema,
   AdvanceOrderResultSchema,
   CancelOrderResultSchema,
+  CompleteDeliveryAddressResultSchema,
   DayOrdersResponseSchema,
+  InvalidInputResponseSchema,
   PhoneSuffixSearchResponseSchema,
   type AcknowledgeOrderBody,
   type AdvanceOrderBody,
   type CancelOrderBody,
+  type CompleteDeliveryAddressBody,
+  type CompleteDeliveryAddressError,
   type DayOrdersResponse,
   type PhoneSuffixSearchResponse,
   DoneOrdersResponseSchema,
@@ -71,12 +75,25 @@ export type OrderCommandResult =
   | { readonly status: 'ok'; readonly changed: boolean }
   | { readonly status: Failure | 'not_found' | 'conflict' | 'forbidden' };
 
+// Nachtrag der Adresse: Anders als die übrigen Befehle unterscheidet er die 409 (`error`, `null` bei einer
+// unlesbaren Antwort) und nennt bei einer 400 die Feldpfade, nie Werte, damit das Blatt offen bleiben und
+// zum Feld führen kann.
+export type CompleteDeliveryAddressOutcome =
+  | { readonly status: 'ok'; readonly changed: boolean }
+  | { readonly status: 'conflict'; readonly error: CompleteDeliveryAddressError | null }
+  | { readonly status: 'rejected'; readonly paths: readonly string[] }
+  | { readonly status: Exclude<Failure, 'bad_request'> | 'not_found' | 'forbidden' };
+
 export interface OrdersApi {
   listOrders(view: OverviewListView): Promise<ListOrdersResult>;
   getOrderDetail(id: string): Promise<GetOrderDetailResult>;
   advanceOrder(id: string, body: AdvanceOrderBody): Promise<OrderCommandResult>;
   cancelOrder(id: string, body: CancelOrderBody): Promise<OrderCommandResult>;
   acknowledgeOrder(id: string, body: AcknowledgeOrderBody): Promise<OrderCommandResult>;
+  completeDeliveryAddress(
+    id: string,
+    body: CompleteDeliveryAddressBody,
+  ): Promise<CompleteDeliveryAddressOutcome>;
 }
 
 // Eigene Schnittstelle neben `OrdersApi`: die Übersicht braucht die Tagesliste nicht, und ihre
@@ -237,6 +254,34 @@ export function createOrdersApi(
         `/orders/${encodeURIComponent(id)}/acknowledge`,
         body,
         AcknowledgeOrderResultSchema,
+      );
+    },
+
+    completeDeliveryAddress(id, body) {
+      return post(
+        `/orders/${encodeURIComponent(id)}/delivery-address`,
+        body,
+        async (res): Promise<CompleteDeliveryAddressOutcome> => {
+          if (res.status === 404) return { status: 'not_found' };
+          if (res.status === 403) return { status: 'forbidden' };
+          if (res.status === 409) {
+            const result = await readParsed(res, CompleteDeliveryAddressResultSchema);
+            return { status: 'conflict', error: result?.ok === false ? result.error : null };
+          }
+          if (res.status === 400) {
+            const result = await readParsed(res, InvalidInputResponseSchema);
+            return {
+              status: 'rejected',
+              paths: result?.issues?.map((issue) => issue.path) ?? [],
+            };
+          }
+          if (res.status === 401) return { status: 'session_expired' };
+          if (res.status !== 200) return { status: 'error' };
+          const result = await readParsed(res, CompleteDeliveryAddressResultSchema);
+          return result?.ok === true
+            ? { status: 'ok', changed: result.changed }
+            : { status: 'error' };
+        },
       );
     },
   };

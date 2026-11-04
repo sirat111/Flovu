@@ -11,7 +11,6 @@ import {
   MAX_STREET_LENGTH,
   type Cents,
   type CreateOrderBody,
-  type DeliveryAddress,
   type DeliveryPlace,
   type OrderQuoteDraft,
   type OrderType,
@@ -888,8 +887,7 @@ export function clearManualTotal(draft: OrderDraft): DraftEdit {
 
 // `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich. `carried`: vom Vortag
 // mitgenommen; eine Bestellung von gestern gehört nicht in den neuen Tag.
-// `address`: bei Lieferung fehlt Ort, Straße oder Hausnummer. Den Ort verlangt auch das Schema, Straße
-// und Hausnummer verlangt nur noch das Tablet.
+// `address`: bei Lieferung fehlt der Ort.
 export type SubmitFailure = 'no_items' | 'address' | 'sending' | 'created' | 'carried';
 
 export type DraftSubmit =
@@ -957,28 +955,34 @@ function bodyOf(
   }
 }
 
-export type RequiredAddressField = Exclude<AddressErrorField, 'floor'>;
+// Was beim Anlegen fehlen darf; die Bestellung trägt dann „Adresse nachtragen“ (ADR 0040, Nachtrag
+// 2026-11-04). Der Ort gehört nicht dazu: Zone, Gebühr und Summe hängen an ihm.
+export type AddressGapField = 'street' | 'houseNumber';
 
-// Leere Pflichtfelder der Lieferadresse in der Reihenfolge des Formulars; leer heißt vollständig.
-export function missingAddressFields(address: DraftAddress): readonly RequiredAddressField[] {
+// In der Reihenfolge des Formulars; leer heißt: nichts fehlt.
+export function addressGaps(address: DraftAddress): readonly AddressGapField[] {
   return [
     ...(address.street.trim() === '' ? (['street'] as const) : []),
     ...(address.houseNumber.trim() === '' ? (['houseNumber'] as const) : []),
-    ...(address.place === null ? (['place'] as const) : []),
   ];
 }
 
-// Adresse für den Body: PLZ und Ortsteil vom Ort (nie sein Anzeigename), der Rest getrimmt; ein
-// leeres Stockwerk fällt weg. `null`, solange ein Pflichtfeld fehlt.
-function deliveryAddressOf(address: DraftAddress): DeliveryAddress | null {
+type DeliveryBodyAddress = Extract<
+  CreateOrderBody,
+  { readonly order_type: 'delivery' }
+>['delivery_address'];
+
+// Adresse für den Body: PLZ und Ortsteil vom Ort (nie sein Anzeigename), der Rest getrimmt; was leer
+// ist, fällt weg. `null` ohne Ort.
+function deliveryAddressOf(address: DraftAddress): DeliveryBodyAddress | null {
   const { place } = address;
-  if (place === null || missingAddressFields(address).length > 0) return null;
+  if (place === null) return null;
   const street = address.street.trim();
   const houseNumber = address.houseNumber.trim();
   const floor = address.floor.trim();
   return {
-    street,
-    house_number: houseNumber,
+    ...(street === '' ? {} : { street }),
+    ...(houseNumber === '' ? {} : { house_number: houseNumber }),
     postal_code: place.postal_code,
     ...(place.district === null ? {} : { city_district: place.district }),
     ...(floor === '' ? {} : { floor }),

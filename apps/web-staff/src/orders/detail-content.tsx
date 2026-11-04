@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import type { OrderDetail, OrderDetailAddress } from '@fluvo/schemas';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { AddressMark } from './AddressMark';
 import {
   CHANNEL_LABEL,
   ORDER_TYPE_LABEL,
@@ -174,6 +175,7 @@ export function DetailBreakdown({ order }: { readonly order: OrderDetail }) {
             <p>
               {formatDetailAddress(customer.address)}
               {customer.address.floor !== null ? ` · ${customer.address.floor}` : null}
+              <AddressMark pending={order.delivery_address_pending} address={customer.address} />
             </p>
           ) : null}
           {customer.note !== null ? <p className="ordernote">{customer.note}</p> : null}

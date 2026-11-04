@@ -1,4 +1,5 @@
 import type { Channel, DayOrderListItem } from '@fluvo/schemas';
+import { AddressMark } from '../orders/AddressMark';
 import {
   ORDER_TYPE_LABEL,
   formatBusinessDay,
@@ -107,6 +108,7 @@ function Customer({
       {order.delivery_address !== null ? (
         <span className="who__sub">{formatListAddress(order.delivery_address)}</span>
       ) : null}
+      <AddressMark pending={order.delivery_address_pending} address={order.delivery_address} />
       {/* Schmal fallen Eingang und Art als Spalten weg und stehen hier. */}
       <span className="who__sub who__sub--small">
         {`${ORDER_TYPE_LABEL[order.order_type]}${CHANNEL_MARK[order.channel]} · ${time}`}

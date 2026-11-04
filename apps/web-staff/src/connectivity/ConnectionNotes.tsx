@@ -12,7 +12,7 @@ import {
 
 // Hinweise der Übersicht zur Verbindung (Prototyp annahme-uebersicht, `alerts` offline und reconnected;
 // FA-14, ADR 0013). Offline oder gestört: die Pflicht-Meldung mit der Anleitung für Papier, über allem
-// anderen. Nach der Rückkehr: „Verbindung wieder da.“, bis jemand „Alles nachgetragen“ tippt; verschwindet
+// anderen. Nach der Rückkehr: „Verbindung wieder da.“, bis jemand „Übergaben nachgetragen“ tippt; verschwindet
 // der Knopf mit dem Fokus (erneuter Ausfall), bekommt die Hülle Bescheid, um den Fokus auf einen
 // bleibenden Nachbarn zu setzen. Angesagt wird der Wechsel von der Hülle in ihrer immer eingehängten
 // Region, nicht hier (kein Doppeln); die Meldung ist ein benannter Bereich wie der Papier-Hinweis auf
@@ -38,12 +38,12 @@ export function ConnectionNotes({
   onFocusLost,
 }: {
   readonly connection: ConnectionStatus;
-  // Die App war offline oder gestört und ist wieder online; noch nicht „Alles nachgetragen“.
+  // Die App war offline oder gestört und ist wieder online; noch nicht „Übergaben nachgetragen“.
   readonly reconnected: boolean;
   // Ein Blatt der Übersicht ist offen.
   readonly inert: boolean;
   readonly onRecovered: () => void;
-  // Der Knopf „Alles nachgetragen“ verschwand, während er den Fokus hatte.
+  // Der Knopf „Übergaben nachgetragen“ verschwand, während er den Fokus hatte.
   readonly onFocusLost: () => void;
 }) {
   const titleId = useId();
@@ -111,7 +111,7 @@ export function ConnectionNotes({
               buttonHadFocusRef.current = false;
             }}
           >
-            Alles nachgetragen
+            Übergaben nachgetragen
           </button>
         </div>
       </div>

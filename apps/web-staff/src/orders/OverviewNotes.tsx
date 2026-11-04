@@ -81,7 +81,7 @@ export function NoOrdersToday() {
   const titleId = useId();
   return (
     <section className="overview__state" aria-labelledby={titleId}>
-      {/* Fokusziel, wenn „Alles nachgetragen“ verschwindet und keine Bestellung da ist. */}
+      {/* Fokusziel, wenn „Übergaben nachgetragen“ verschwindet und keine Bestellung da ist. */}
       <h2 id={titleId} tabIndex={-1}>
         {NO_ORDERS_TITLE}
       </h2>

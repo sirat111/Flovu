@@ -467,7 +467,7 @@ const defaultHealthApi = createHealthApi();
 // Anmeldung, weil die Hülle dabei aushängt, die App aber bleibt (nur im Arbeitsspeicher). Der Speicher
 // liegt über der Fehlergrenze der Bildschirme: stürzt eine Ansicht ab, bleiben Entwürfe und die Warnung
 // beim Verlassen der Seite erhalten. Ebenso der Verbindungszustand (ADR 0013), die Marken der Eingaben,
-// die während einer Störung offen waren, und „Verbindung wieder da“ bis „Alles nachgetragen“: sie
+// die während einer Störung offen waren, und „Verbindung wieder da“ bis „Übergaben nachgetragen“: sie
 // überstehen den Wechsel der Ansicht, Personenwechsel und neue Anmeldung.
 export function App(props: AppProps) {
   const drafts = useDraftsStore(newDraftId);

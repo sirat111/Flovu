@@ -511,7 +511,7 @@ describe('NewOrderPage geschlossen: Anlegen gesperrt mit Grund', () => {
     await advance();
     expect(fake.createCalls).toHaveLength(0);
     expect(document.activeElement).toBe(createButton());
-    expect(screen.queryByText('Straße fehlt.')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

@@ -212,6 +212,7 @@ function makeApi(routes: Routes = {}): Recorded {
       otherCommands.push(`cancel:${id}`);
       return { status: 'ok', changed: true };
     },
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     async acknowledgeOrder(id: string, body: AcknowledgeOrderBody) {
       acknowledges.push({ id, body });
       return take(routes.acknowledge, { status: 'ok', changed: true });
@@ -510,6 +511,7 @@ describe('Quittieren in der Zeile: Ergebnis', () => {
     const { api } = makeApi();
     const throwing: OrdersApi = {
       ...api,
+      completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
       async acknowledgeOrder() {
         throw new Error('kaputt');
       },

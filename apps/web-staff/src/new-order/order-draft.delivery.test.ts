@@ -10,6 +10,7 @@ import {
 import type { CreateOrderOutcome } from '../api/new-order';
 import {
   addItem,
+  addressGaps,
   applySendOutcome,
   changeQuantity,
   previewRoundOf,
@@ -33,7 +34,8 @@ import {
 // Lieferung im Entwurf: Ort (aus der Liste des Liefergebiets), Straße und Hausnummer gehören zum
 // jeweiligen Entwurf. Beträge gibt es erst mit dem Ort: ohne Ort fragt der Entwurf keine Vorschau,
 // mit Ort gehen nur PLZ und Ortsteil hinaus — Straße und Hausnummer ändern keinen Betrag. Angelegt
-// wird eine Lieferung nur mit Ort, Straße und Hausnummer (das Schema verlangt sie); der Body trägt
+// wird eine Lieferung nur mit Ort; Straße und Hausnummer dürfen fehlen und werden später nachgetragen
+// (ADR 0040, Nachtrag 2026-11-04). Der Body trägt
 // PLZ und Ortsteil des Ortes, nie seinen Anzeigenamen oder seine ID. Genau einmal wie bei Abholung
 // (ADR 0043): nach einem unklaren Ausgang ist auch die Adresse gesperrt, „Erneut versuchen“ schickt
 // denselben Body. Nach dem Anlegen ist die Adresse aus dem Entwurf verworfen (ADR 0042). Erfundene
@@ -347,18 +349,42 @@ describe('order-draft Lieferung: Body zum Anlegen', () => {
     expect(text).not.toContain(NEUDORF.zone_id);
   });
 
-  it('legt ohne Ort, ohne Straße oder ohne Hausnummer nicht an („address“)', () => {
-    const full = completeDelivery();
-    const cases: readonly [string, OrderDraft][] = [
-      ['ohne Ort', ok(setPlace(full, null))],
-      ['ohne Straße', ok(setAddressField(full, 'street', ''))],
-      ['Straße nur Leerraum', ok(setAddressField(full, 'street', '   '))],
-      ['ohne Hausnummer', ok(setAddressField(full, 'houseNumber', ''))],
-    ];
-    for (const [label, draft] of cases) {
-      expect(submitDraft(draft, null), label).toEqual({ ok: false, reason: 'address' });
-      expect(isLocked(draft), label).toBe(false);
+  it('legt ohne Ort nicht an („address“): Zone und Gebühr hängen daran', () => {
+    const draft = ok(setPlace(completeDelivery(), null));
+
+    expect(submitDraft(draft, null)).toEqual({ ok: false, reason: 'address' });
+    expect(isLocked(draft)).toBe(false);
+  });
+
+  it.each([
+    ['ohne Straße', { street: '' }, { house_number: HOUSE }],
+    ['Straße nur Leerraum', { street: '   ' }, { house_number: HOUSE }],
+    ['ohne Hausnummer', { houseNumber: '' }, { street: STREET }],
+    ['Hausnummer nur Leerraum', { houseNumber: ' ' }, { street: STREET }],
+    ['ohne beides', { street: '', houseNumber: '' }, {}],
+  ])('legt %s an und lässt das Leere im Body weg', (_label, typed, expected) => {
+    let draft = completeDelivery();
+    for (const [field, value] of Object.entries(typed)) {
+      draft = ok(setAddressField(draft, field === 'street' ? 'street' : 'houseNumber', value));
     }
+
+    const { body } = submitted(draft);
+
+    expect(CreateOrderBodySchema.safeParse(body).success).toBe(true);
+    expect(body).toHaveProperty('delivery_address', {
+      ...expected,
+      postal_code: '99911',
+      city_district: 'Altdorf (erfunden)',
+    });
+  });
+
+  it('nennt die Lücken der Adresse in der Reihenfolge des Formulars; der Ort zählt nicht dazu', () => {
+    const empty = deliveryWithLine().address;
+    const full = completeDelivery().address;
+
+    expect(addressGaps(empty)).toEqual(['street', 'houseNumber']);
+    expect(addressGaps({ ...full, houseNumber: '  ' })).toEqual(['houseNumber']);
+    expect(addressGaps(full)).toEqual([]);
   });
 
   it('nennt bei leerem Zettel zuerst die fehlende Position', () => {

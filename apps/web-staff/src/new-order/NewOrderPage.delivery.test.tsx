@@ -71,7 +71,11 @@ const HOUSE = '7a';
 
 const PLACE_TEXT = 'Bitte wählen';
 const ZONE_UNKNOWN_TEXT = 'Liefergebiet steht fest, sobald der Ort gewählt ist.';
-const STREET_AND_HOUSE_MISSING = 'Für die Lieferung fehlt noch in der Adresse: Straße, Hausnummer.';
+const PLACE_MISSING = 'Erst den Ort wählen: Liefergebühr und Lieferzeit hängen daran.';
+const GAP_SHEET_HINT =
+  'Die Bestellung trägt dann „Adresse nachtragen“. Nachtragen geht später im Detailblatt der Übersicht.';
+const INVISIBLE_CHAR_TEXT =
+  'So nicht möglich, vermutlich ein unsichtbares Zeichen. Feld leeren und neu tippen.';
 const OUTSIDE_HINT = 'Nicht im Liefergebiet? Oben auf Abholung umstellen.';
 
 const MENU: OrderingMenu = OrderingMenuSchema.parse({
@@ -1065,14 +1069,14 @@ describe('NewOrderPage Lieferung: Grund neben den Beträgen', () => {
     );
   });
 
-  it('unter dem Mindestwert im Schritt „Kunde“ mit fehlender Adresse: der Grund am Knopf nennt die Adresse, die Zonenbox den Fehlbetrag', async () => {
+  it('unter dem Mindestwert im Schritt „Kunde“ ohne Straße: der Hinweis am Knopf nennt die Ausnahme, die Zonenbox den Fehlbetrag', async () => {
     await deliveryAt(
       fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) }),
       'Altdorf (erfunden)',
     );
 
     expect(boldRows()).toEqual(['Summe', formatCents(BELOW_MIN.totalCents)]);
-    expect(ticketText()).toContain(STREET_AND_HOUSE_MISSING);
+    expect(ticketText()).toContain('Anlegen nur als Ausnahme.');
     expect(panelText()).toContain(
       `noch ${formatCents(SHORTFALL_CENTS)} bis zum Mindestbestellwert`,
     );
@@ -1459,42 +1463,162 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(window.location.href).not.toContain('99911');
   });
 
-  it('legt ohne Ort, Straße oder Hausnummer nicht an: Knopf als nicht verfügbar markiert, mit Grund', async () => {
+  it('legt ohne Ort nicht an: Knopf als nicht verfügbar markiert, mit Grund, der Tipp führt zum Ort', async () => {
     const fake = fakeApi();
-    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await deliveryWithFunghi(fake);
     await fillContact();
+    await fillAddress();
 
     const button = createButton();
     expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.hasAttribute('disabled')).toBe(false);
-    expect(descriptionOf(button)).toContain(STREET_AND_HOUSE_MISSING);
-    expect(descriptionOf(button)).not.toContain('Ort');
+    expect(descriptionOf(button)).toContain(PLACE_MISSING);
 
     fireEvent.click(button);
     await advance();
+    expect(document.activeElement).toBe(placeField());
     expect(fake.createCalls).toHaveLength(0);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('führt beim Tipp auf den gesperrten Knopf zum ersten fehlenden Feld: Straße, dann Hausnummer, dann Ort', async () => {
+  it('ohne Ort sperrt der Ort, auch wenn Straße und Hausnummer fehlen', async () => {
     const fake = fakeApi();
     await deliveryWithFunghi(fake);
     await fillContact();
 
     fireEvent.click(createButton());
     await advance();
+
+    expect(document.activeElement).toBe(placeField());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fake.createCalls).toHaveLength(0);
+  });
+
+  it('fehlen Straße und Hausnummer, sperrt der Knopf nicht: Das Blatt nennt beides, „Trotzdem anlegen“ schickt nur den Ort', async () => {
+    const fake = fakeApi();
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillContact();
+    expect(createButton().getAttribute('aria-disabled')).not.toBe('true');
+
+    await clickCreate();
+
+    const sheet = screen.getByRole('dialog', { name: 'Nicht alles ausgefüllt' });
+    const listed = within(sheet).getByRole('list').textContent ?? '';
+    expect(listed).toContain('Straße leer.');
+    expect(listed).toContain('Hausnummer leer.');
+    expect(listed).not.toContain('Name');
+    expect(sheet.textContent).toContain(GAP_SHEET_HINT);
+    expect(fake.createCalls).toHaveLength(0);
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+
+    expect(fake.createCalls).toHaveLength(1);
+    const body = fake.createCalls[0];
+    expect(CreateOrderBodySchema.safeParse(body).success).toBe(true);
+    expect(body).toHaveProperty('delivery_address', {
+      postal_code: ALTDORF.postal_code,
+      city_district: ALTDORF.district,
+    });
+  });
+
+  it('fehlt nur die Hausnummer, nennt das Blatt nur sie, und die Straße geht mit', async () => {
+    const fake = fakeApi();
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillContact();
+    typeInto(streetField(), STREET);
+    await advance();
+
+    await clickCreate();
+
+    const sheet = screen.getByRole('dialog', { name: 'Nicht alles ausgefüllt' });
+    const listed = within(sheet).getByRole('list').textContent ?? '';
+    expect(listed).toContain('Hausnummer leer.');
+    expect(listed).not.toContain('Straße');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+
+    expect(fake.createCalls[0]).toHaveProperty('delivery_address.street', STREET);
+    expect(fake.createCalls[0]).not.toHaveProperty('delivery_address.house_number');
+  });
+
+  it('fehlen nur Name und Rufnummer, steht kein Hinweis auf „Adresse nachtragen“ im Blatt', async () => {
+    await deliveryAt(fakeApi(), 'Altdorf (erfunden)');
+    await fillAddress();
+
+    await clickCreate();
+
+    expect(screen.getByRole('dialog').textContent).not.toContain('Adresse nachtragen');
+  });
+
+  it('„Zurück zum Ausfüllen“ führt in die leere Straße und nennt sie als Hinweis, nicht als Fehler', async () => {
+    const fake = fakeApi();
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillContact();
+    await clickCreate();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Ausfüllen' }));
+    await advance();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(streetField());
+    expect(descriptionOf(streetField())).toContain('Straße leer.');
+    expect(streetField().getAttribute('aria-invalid')).not.toBe('true');
+    expect(fake.createCalls).toHaveLength(0);
 
     typeInto(streetField(), STREET);
-    fireEvent.click(createButton());
     await advance();
-    expect(document.activeElement).toBe(houseField());
+    expect(descriptionOf(streetField())).not.toContain('Straße leer.');
+  });
 
-    typeInto(houseField(), HOUSE);
-    fireEvent.click(createButton());
+  it('nach „Zurück zum Ausfüllen“ nennt jedes leere Feld den Hinweis, bis es ausgefüllt ist', async () => {
+    await deliveryAt(fakeApi(), 'Altdorf (erfunden)');
+    await clickCreate();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Ausfüllen' }));
     await advance();
-    expect(document.activeElement).toBe(placeField());
-    expect(fake.createCalls).toHaveLength(0);
+
+    expect(descriptionOf(phoneField())).toContain('Rufnummer leer.');
+    expect(descriptionOf(nameField())).toContain('Name leer.');
+    expect(descriptionOf(streetField())).toContain('Straße leer.');
+    expect(descriptionOf(houseField())).toContain('Hausnummer leer.');
+
+    typeInto(streetField(), STREET);
+    await advance();
+
+    expect(descriptionOf(streetField())).not.toContain('Straße leer.');
+    expect(descriptionOf(houseField())).toContain('Hausnummer leer.');
+  });
+
+  it('nach „Trotzdem anlegen“ trägt kein gesperrtes Feld mehr einen Hinweis', async () => {
+    const fake = fakeApi({ create: () => ({ status: 'unclear' }) });
+    await deliveryAt(fake, 'Altdorf (erfunden)');
+    await fillContact();
+    await clickCreate();
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Ausfüllen' }));
+    await advance();
+    await clickCreate();
+    fireEvent.click(screen.getByRole('button', { name: 'Trotzdem anlegen' }));
+    await advance();
+
+    expect(fake.createCalls).toHaveLength(1);
+    expect(descriptionOf(streetField())).not.toContain('Straße leer.');
+    expect(descriptionOf(houseField())).not.toContain('Hausnummer leer.');
+  });
+
+  it('„Zurück zum Ausfüllen“ führt in die leere Hausnummer, wenn die Straße dasteht', async () => {
+    await deliveryAt(fakeApi(), 'Altdorf (erfunden)');
+    await fillContact();
+    typeInto(streetField(), STREET);
+    await advance();
+    await clickCreate();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Ausfüllen' }));
+    await advance();
+
+    expect(document.activeElement).toBe(houseField());
+    expect(descriptionOf(houseField())).toContain('Hausnummer leer.');
+    expect(houseField().getAttribute('aria-invalid')).not.toBe('true');
   });
 
   it('nennt bei Lieferung fehlende Rufnummer und fehlenden Namen im Blatt; „Trotzdem anlegen“ legt mit Adresse an', async () => {
@@ -1853,48 +1977,38 @@ describe('NewOrderPage Lieferung: Orte', () => {
     expect(liveTexts().filter((text) => text.includes('Orte nicht geladen'))).toHaveLength(1);
   });
 
-  it('kennzeichnet Straße, Hausnummer und Ort als Pflicht, ohne `required`', async () => {
+  it('nur der Ort ist Pflicht; Straße und Hausnummer heißen weder Pflicht noch freiwillig', async () => {
     renderView(fakeApi());
     await advance();
 
-    for (const field of [streetField(), houseField(), placeField()]) {
-      expect(field.getAttribute('aria-required')).toBe('true');
-      expect(field.hasAttribute('required')).toBe(false);
+    expect(placeField().getAttribute('aria-required')).toBe('true');
+    expect(placeField().hasAttribute('required')).toBe(false);
+    for (const field of [streetField(), houseField()]) {
+      expect(field.getAttribute('aria-required')).not.toBe('true');
+      expect(field.labels?.[0]?.textContent ?? '').not.toContain('freiwillig');
     }
   });
 });
 
-describe('NewOrderPage Lieferung: fehlende Adresse', () => {
-  it('markiert nach dem ersten Versuch jedes leere Pflichtfeld mit Satz und `aria-invalid`', async () => {
+describe('NewOrderPage Lieferung: fehlender Ort', () => {
+  it('markiert nach dem ersten Versuch nur den Ort, mit Satz und `aria-invalid`', async () => {
     const fake = fakeApi();
     await deliveryWithFunghi(fake);
     await fillContact();
-    expect(streetField().getAttribute('aria-invalid')).not.toBe('true');
+    expect(placeField().getAttribute('aria-invalid')).not.toBe('true');
 
     fireEvent.click(createButton());
     await advance();
 
-    expect(streetField().getAttribute('aria-invalid')).toBe('true');
-    expect(descriptionOf(streetField())).toContain('Straße fehlt.');
-    expect(houseField().getAttribute('aria-invalid')).toBe('true');
-    expect(descriptionOf(houseField())).toContain('Hausnummer fehlt.');
     expect(placeField().getAttribute('aria-invalid')).toBe('true');
-    expect(descriptionOf(placeField())).toContain('Ort fehlt.');
-
-    typeInto(streetField(), STREET);
-    await advance();
+    expect(descriptionOf(placeField())).toContain(PLACE_MISSING);
     expect(streetField().getAttribute('aria-invalid')).not.toBe('true');
-    expect(descriptionOf(streetField())).not.toContain('fehlt');
-  });
+    expect(houseField().getAttribute('aria-invalid')).not.toBe('true');
+    expect(descriptionOf(streetField())).not.toContain('Straße');
 
-  it('nennt am Knopf nur, was wirklich fehlt', async () => {
-    await deliveryWithFunghi(fakeApi());
-    await fillAddress();
-
-    expect(descriptionOf(createButton())).toContain(
-      'Für die Lieferung fehlt noch in der Adresse: Ort.',
-    );
-    expect(descriptionOf(createButton())).not.toContain('Straße');
+    choosePlace('Altdorf (erfunden)');
+    await advance();
+    expect(placeField().getAttribute('aria-invalid')).not.toBe('true');
   });
 });
 
@@ -2001,7 +2115,29 @@ describe('NewOrderPage Lieferung: Ablehnungen', () => {
     expect(within(sheet).getByRole('button', { name: 'Artikel ergänzen' })).toBeDefined();
   });
 
-  it('nennt bei einer Beanstandung der Hausnummer neutral, was zu tun ist', async () => {
+  it('nennt auch beim Stockwerk den Ausweg, beim Ort die Liste', async () => {
+    const fake = fakeApi({
+      create: (_body, call) => ({
+        status: 'rejected',
+        error: 'invalid_input',
+        paths: [call === 1 ? 'delivery_address.floor' : 'delivery_address.postal_code'],
+      }),
+    });
+    await readyToCreate(fake);
+    await clickCreate();
+
+    const floor = screen.getByRole('textbox', { name: /^Stockwerk/ });
+    expect(descriptionOf(floor)).toContain(INVISIBLE_CHAR_TEXT);
+
+    await clickCreate();
+
+    expect(descriptionOf(placeField())).toContain(
+      'So nicht möglich. Einen Ort aus der Liste wählen.',
+    );
+    expect(ticketText()).toContain('Ort prüfen');
+  });
+
+  it('nennt bei einer Beanstandung der Hausnummer den Ausweg: Feld leeren und neu tippen', async () => {
     const fake = fakeApi({
       create: () => ({
         status: 'rejected',
@@ -2012,8 +2148,10 @@ describe('NewOrderPage Lieferung: Ablehnungen', () => {
     await readyToCreate(fake);
     await clickCreate();
 
-    expect(descriptionOf(houseField())).toContain('So nicht möglich. Bitte prüfen.');
+    expect(descriptionOf(houseField())).toContain(INVISIBLE_CHAR_TEXT);
     expect(descriptionOf(houseField())).not.toContain('höchstens');
+    expect(ticketText()).toContain('Feld leeren und neu tippen');
+    expect(ticketText()).not.toContain('Hausnummer prüfen');
   });
 });
 
@@ -2298,12 +2436,12 @@ describe('NewOrderPage Lieferung: Hinweise am Ort', () => {
     expect(screen.queryByRole('button', { name: 'Zu Abholung wechseln' })).toBeNull();
   });
 
-  it('vergisst die Meldungen „… fehlt.“ beim Wechsel weg von Lieferung', async () => {
+  it('vergisst die Meldung am Ort beim Wechsel weg von Lieferung', async () => {
     await deliveryWithFunghi(fakeApi());
     await fillContact();
     fireEvent.click(createButton());
     await advance();
-    expect(streetField().getAttribute('aria-invalid')).toBe('true');
+    expect(placeField().getAttribute('aria-invalid')).toBe('true');
 
     const types = screen.getByRole('group', { name: 'Bestellart' });
     fireEvent.click(within(types).getByRole('button', { name: 'Abholung' }));
@@ -2311,8 +2449,8 @@ describe('NewOrderPage Lieferung: Hinweise am Ort', () => {
     fireEvent.click(within(types).getByRole('button', { name: 'Lieferung' }));
     await advance();
 
-    expect(streetField().getAttribute('aria-invalid')).not.toBe('true');
-    expect(descriptionOf(streetField())).not.toContain('fehlt');
+    expect(placeField().getAttribute('aria-invalid')).not.toBe('true');
+    expect(descriptionOf(placeField())).not.toContain(PLACE_MISSING);
   });
 });
 
@@ -3391,7 +3529,7 @@ describe('NewOrderPage Lieferung: unter dem Mindestbestellwert trotzdem anlegen'
     expect(fake.createCalls).toHaveLength(0);
   });
 
-  it('die Liste im Blatt ist ausdrücklich eine Liste und nennt den Namen vor der Rufnummer', async () => {
+  it('die Liste im Blatt ist ausdrücklich eine Liste und nennt die Rufnummer vor dem Namen', async () => {
     const fake = fakeApi({ preview: (draft) => deliveryBelowMinimum(draft) });
     await deliveryAt(fake, 'Altdorf (erfunden)');
     await fillAddress();
@@ -3404,7 +3542,7 @@ describe('NewOrderPage Lieferung: unter dem Mindestbestellwert trotzdem anlegen'
     const items = within(sheet)
       .getAllByRole('listitem')
       .map((item) => item.textContent ?? '');
-    expect(items.slice(1)).toEqual(['Name leer.', 'Rufnummer leer.']);
+    expect(items.slice(1)).toEqual(['Rufnummer leer.', 'Name leer.']);
   });
 
   it('fehlen Mindestwert und Name: „Zurück zum Ausfüllen“ führt ins Namensfeld, legt nichts an; der Hinweis am Knopf bleibt', async () => {

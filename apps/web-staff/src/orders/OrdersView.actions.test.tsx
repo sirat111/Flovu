@@ -232,6 +232,7 @@ function makeApi(routes: Routes = {}): Recorded {
       cancelKeys.push(key);
       return take(routes.cancel, { status: 'ok', changed: true });
     },
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     async acknowledgeOrder(id: string, body: AcknowledgeOrderBody) {
       acknowledges.push({ id, body });
       return take(routes.acknowledge, { status: 'ok', changed: true });

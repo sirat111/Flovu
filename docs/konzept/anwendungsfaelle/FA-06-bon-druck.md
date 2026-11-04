@@ -71,6 +71,7 @@
 | Kundenrufnummer steht auf dem Bon — bei Lieferung (der Fahrer ruft damit an) **und** bei Abholung/Mitnehmen | [ENTSCHIEDEN Sirat] | — |
 | Auf dem Bon stehen zusätzlich die **Notiz** der Bestellung und — bei bekanntem Lieferort — der **Fahrer-Hinweis** | [ENTSCHIEDEN Sirat] | FA-24 |
 | Nachdruck und Doppeldruck-Regel gelten **je Exemplar** | [STACK] | ADR 0008; Skill fluvo-printing |
+| **Lieferung ohne Straße oder Hausnummer:** Der Bon nennt, was da ist (Ort, Etage), und druckt sichtbar **„ADRESSE NACHTRAGEN“** statt einer leeren Zeile, solange die Bestellung offen ist. Wird die Adresse nachgetragen, nachdem der Bon gedruckt ist, gilt der Pflicht-Hinweis aus FA-11; er sperrt nichts | [ENTSCHIEDEN Sirat 2026-11-04] Anforderung an das Modul printing, noch nicht gebaut | AP-078, ADR 0022 Nachtrag 2026-11-04 |
 | Aufbewahrung und Vernichtung des Stations-Exemplars (Name, Adresse, Rufnummer — außerhalb der Löschfunktion) | [OFFEN] Q10 | Löschkonzept / Einweisung FA-20; ADR 0008 |
 | Je Bestellung die vorgesehenen Exemplare; kein Ausdruck darüber hinaus durch wiederholtes Auslösen | [STACK] | Skill fluvo-printing (Idempotenz); Briefing §5.3 |
 | Nicht bestätigter Druck erscheint als Warnung an der Annahme (nichts verschwindet lautlos) | [STACK] | Skill fluvo-printing |
@@ -108,6 +109,7 @@
 | FA-06-T17 · Längere Zeit gewählt → Hinweis, keine Kundennachricht | KI nannte 45 Min; Annahme tippt **1 Std** an | Hinweis „Kunde hat 45 Min gehört"; Bon trägt 1 Std; **keine** automatische Kundennachricht (Rückruf entscheidet das Personal) | Automatische Kundennachricht; Hinweis fehlt | manuell + automatisch |
 | FA-06-T18 · Doppelte Quittierung / Zeit zweimal angetippt (Grenzfall) | Dieselbe KI-Bestellung: Zeit zweimal angetippt | Nur die vorgesehenen Exemplare mit der **ersten** gewählten Zeit; kein zweiter Bon-Satz (Idempotenz, 4c) | Zweiter Bon durch doppeltes Antippen; Zeit überschreiben | automatisch |
 | FA-06-T19 · Pflicht-Hinweis bei Betragsänderung gedruckter Liefer-Bon (nach FA-11) | Liefer-Bestellung, Bon bereits gedruckt (25,00 €); Annahme ändert so, dass der Betrag auf 32,50 € steigt | **Nicht wegklickbarer** Hinweis „Betrag geändert: 25,00 € → 32,50 €. Fahrer-Bon neu drucken?" mit „Drucken" / „Fahrer anders informiert"; Wahl als `order.reprint_decision` (`printed` \| `driver_informed`, actor-ID, personenfrei) protokolliert. Bei **gleichem** Betrag bzw. Abholung/Mitnehmen **kein** solcher Hinweis | Hinweis wegklickbar/überspringbar; Wahl nicht protokolliert; Pflicht-Hinweis bei gleichem Betrag oder bei Abholung/Mitnehmen | manuell am Gerät + automatisch |
+| FA-06-T20 · Bon einer Lieferung ohne Straße | Lieferung ohne Straße und Hausnummer, Ort gewählt | Bon druckt Ort und **„ADRESSE NACHTRAGEN“**; keine leere Zeile, kein Platzhaltertext wie „null“ | Leere Adresszeile, die wie ein Druckfehler aussieht | automatisch, sobald das Modul printing gebaut ist |
 
 ## Rückverfolgung
 
@@ -116,7 +118,7 @@
 - **Technische Anwendungsfälle:** TU-? (Eingangssignal, Quittierung, **2-Minuten-Timer** mit hereingereichter Uhr, Druckauftrag anlegen, Drucker-Abfrage, Bestätigung/Warnung, Nachdruck **je Exemplar**, Exemplar-Anzahl je Bestellart; Zuordnung in K7). QR-Erzeugung entfällt im ersten Piloten (FA-08).
 - **Verträge / Events:** `order.created` (Auslöser); **Quittierung** (vorläufig `order.acknowledged`, trägt `confirmed_minutes`) bzw. **Ablauf des 2-Minuten-Timers** (`order.printed_unacknowledged`, Notdruck mit `quoted_minutes`) lösen den Druck aus; Druckauftrag mit Status (vorläufig `print.requested` / `print.printed` / `print.failed`), **Exemplar-Kennung** (Station / Fahrer-Kunde) und **Bon-Art** (Original / geändert / Nachdruck), ausgelöst durch `order.amended` (FA-11); `order.cancelled` löst **keinen** Bon und **keine eigene Anzeige** aus — der Storno wird über die **Bestellübersicht / das Log** sichtbar; **`order.reprint_decision`** (`printed` \| `driver_informed`, actor-ID, personenfrei) hält die Wahl beim Pflicht-Hinweis nach Betragsänderung eines gedruckten Liefer-Bons fest; Push-Meldung bei Druckfehler/Störung (K6 noch offen)
 - **K-Vermerke:** Merkmal/Zustand **„quittiert"** → **K3**; die **2 Minuten** → **K8**; **Anzeige „Neue Bestellung"** und Signal-/Hinweis-Darstellung → **K10**.
-- **Testszenarien:** FA-06-T1 … FA-06-T19 (Tabelle oben)
+- **Testszenarien:** FA-06-T1 … FA-06-T20 (Tabelle oben)
 - **Nachbar-Fälle:** FA-01 (KI legt Bestellung an), FA-05 (Annahme von Hand), FA-07 (Küche arbeitet nach dem Bon) — **entfällt im Piloten**, FA-08 (Fahrer-App später; QR kommt damit wieder) — **zurückgestellt**, FA-11 (löst geänderten Bon aus), FA-14 (Internet weg)
 
 ## Offene Fragen

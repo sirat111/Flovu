@@ -10,6 +10,7 @@ import {
   useReloadOnReturn,
   type ReloadStamp,
 } from '../connectivity/page-reload';
+import { AddressSheet } from './AddressSheet';
 import { CancelSheet } from './CancelSheet';
 import { ConfirmAdvanceDialog } from './ConfirmAdvanceDialog';
 import { ackFailureOverList } from './needs-ack';
@@ -389,13 +390,24 @@ export function OrdersView({
   });
   const { layer, stale, ackFailure, lock, toast, dismissToast, blockedSaid } = commands;
 
+  // Die Zurück-Taste schließt das Detailblatt über die Adresse. Das Nachtrag-Blatt gehört zu ihm und zeigt
+  // Personendaten, es bleibt deshalb nicht allein stehen.
+  // Läuft das Speichern noch, schließt es erst mit der Antwort.
+  const addressOrderId = layer?.kind === 'address' ? layer.target.id : null;
+  const addressBusy = layer?.busy === true;
+  const selectedId = selected?.id ?? null;
+  const { closeLayer } = commands;
+  useEffect(() => {
+    if (addressOrderId !== null && addressOrderId !== selectedId && !addressBusy) closeLayer();
+  }, [addressOrderId, addressBusy, selectedId, closeLayer]);
+
   const covered = sheetOpen || layer !== null;
   useEffect(() => {
     onCoverChange?.(covered);
   }, [covered, onCoverChange]);
 
   const sheetLayer: SheetLayer =
-    layer === null ? 'top' : layer.kind === 'end' ? 'hidden' : 'covered';
+    layer === null ? 'top' : layer.kind === 'confirm' ? 'covered' : 'hidden';
 
   // Fehlerfläche erscheint statt der Liste (nur online; offline/gestört steht die Papier-Meldung der
   // Hülle, während der Prüfung der Ladehinweis): Fokus auf ihre Überschrift, damit sie angesagt wird.
@@ -510,6 +522,7 @@ export function OrdersView({
           onAdvance={commands.openConfirm}
           onEnd={commands.openEnd}
           onAcknowledge={commands.acknowledgeSheet}
+          onAddress={commands.openAddress}
           acknowledgeFailure={ackFailure?.orderId === selected.id ? ackFailure.failure : null}
           notice={sheetAckNotice(ackFailure, selected.id)}
           reloadKey={commands.sheetReloadKey}
@@ -531,6 +544,19 @@ export function OrdersView({
           onBlockedTap={commands.sayIfBlocked}
           onBack={commands.closeLayer}
           onConfirm={commands.confirmEnd}
+        />
+      ) : null}
+      {layer?.kind === 'address' ? (
+        <AddressSheet
+          target={layer.target}
+          detail={layer.detail}
+          busy={layer.busy}
+          failure={layer.failure}
+          blockedReason={lock.blockedReason ?? null}
+          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
+          onBlockedTap={commands.sayIfBlocked}
+          onBack={commands.closeLayer}
+          onSave={commands.saveAddress}
         />
       ) : null}
       {layer?.kind === 'confirm' ? (

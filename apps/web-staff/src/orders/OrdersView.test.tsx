@@ -119,6 +119,7 @@ function makeApi(...answers: (ListOrdersResult | Promise<ListOrdersResult>)[]): 
     async cancelOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     async acknowledgeOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },
@@ -828,6 +829,7 @@ function makeRoutedApi(routes: Routes): {
     async cancelOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     async acknowledgeOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };
     },

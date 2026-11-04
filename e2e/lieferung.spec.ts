@@ -433,6 +433,133 @@ test.describe('Annahme · Lieferung von Hand', () => {
     await expect(done.getByRole('status')).toHaveText('Summe steht da.');
   });
 
+  test('Lieferung ohne Straße und Hausnummer: Das Blatt nennt beides, „Trotzdem anlegen“ legt eine Bestellung an', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAltdorf(page, {
+      name: 'Lieferprobe Lücke (erfunden)',
+      phone: '+49 30 23125 806',
+    });
+    await topUpWithFunghi(page);
+    await toAddressStep(page);
+    await streetBox(page).fill('');
+    await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('');
+
+    await createButton(page).click();
+
+    const sheet = page.getByRole('dialog', { name: 'Nicht alles ausgefüllt' });
+    await expect(sheet).toContainText('Straße leer.');
+    await expect(sheet).toContainText('Hausnummer leer.');
+    await expect(sheet).toContainText('Die Bestellung trägt dann „Adresse nachtragen“.');
+    await expectNoAxeViolations(page);
+
+    const created = page.waitForResponse(
+      (res) => isCreateRequest(new URL(res.url()), res.request().method()) && res.status() === 201,
+    );
+    await sheet.getByRole('button', { name: 'Trotzdem anlegen' }).click();
+    await created;
+
+    await orderNumberOnConfirmation(page);
+  });
+
+  test('Adresse nachtragen: Kennzeichnung in der Übersicht, Blatt im Detail, danach Adresse da und Verlauf ohne Wert', async ({
+    page,
+  }) => {
+    const name = 'Lieferprobe Nachtrag (erfunden)';
+    const street = 'Nachtragsgasse (erfunden)';
+    await signIn(page, seed);
+    await deliveryAtAltdorf(page, { name, phone: '+49 30 23125 808' });
+    await topUpWithFunghi(page);
+    await toAddressStep(page);
+    await streetBox(page).fill('');
+    await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('');
+    await createButton(page).click();
+    await page
+      .getByRole('dialog', { name: 'Nicht alles ausgefüllt' })
+      .getByRole('button', { name: 'Trotzdem anlegen' })
+      .click();
+    const orderNumber = await orderNumberOnConfirmation(page);
+    await toOverview(page);
+
+    const open = page.getByRole('button', { name: `Bestellung ${orderNumber} öffnen` });
+    await expect(open.locator('xpath=ancestor::li[1]')).toContainText('Adresse nachtragen');
+    await open.click();
+
+    const detail = page.getByRole('dialog', { name: `Bestellung ${orderNumber}` });
+    await expect(detail.locator('.who')).toContainText('Adresse nachtragen');
+    await detail.getByRole('button', { name: 'Adresse nachtragen' }).click();
+
+    const sheet = page.getByRole('dialog', { name: 'Adresse nachtragen' });
+    await expect(sheet).toContainText(
+      'Nach dem Speichern lässt sich die Adresse hier nicht mehr ändern.',
+    );
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expectNoAxeViolations(page);
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    await sheet.getByRole('textbox', { name: /^Straße/ }).fill(street);
+    await sheet.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
+    const saved = page.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname.endsWith('/delivery-address') &&
+        res.request().method() === 'POST',
+    );
+    await sheet.getByRole('button', { name: 'Adresse speichern' }).click();
+    expect((await saved).status()).toBe(200);
+
+    await expect(sheet).toHaveCount(0);
+    await expect(detail.locator('.who')).toContainText(`${street} 7a`);
+    await expect(detail.locator('.who')).not.toContainText('Adresse nachtragen');
+    await expect(detail.getByRole('button', { name: 'Adresse nachtragen' })).toHaveCount(0);
+    await expect(detail.getByRole('button', { name: 'Schließen' })).toBeFocused();
+    await expect(page).not.toHaveURL(/Nachtragsgasse/);
+
+    await detail.getByRole('button', { name: 'Schließen' }).click();
+    await expect(open.locator('xpath=ancestor::li[1]')).not.toContainText('Adresse nachtragen');
+
+    await page
+      .getByRole('navigation', { name: 'Ansichten' })
+      .getByRole('link', { name: 'Heute' })
+      .click();
+    await page.getByRole('table').getByText(name).click();
+    const today = page.getByRole('dialog', { name: `Bestellung ${orderNumber}` });
+    const history = today.getByRole('region', { name: 'Verlauf' });
+    await expect(history).toContainText('Adresse nachgetragen');
+    await expect(history).not.toContainText(street);
+  });
+
+  test('Ein eingefügtes unsichtbares Zeichen in der Straße: Der Server lehnt ab, das Feld nennt den Ausweg', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await deliveryAtAltdorf(page, {
+      name: 'Lieferprobe Zeichen (erfunden)',
+      phone: '+49 30 23125 807',
+    });
+    await topUpWithFunghi(page);
+    await toAddressStep(page);
+    const zeroWidthSpace = String.fromCodePoint(0x200b);
+    await streetBox(page).fill(`Linien${zeroWidthSpace}weg (erfunden)`);
+
+    const rejected = page.waitForResponse((res) =>
+      isCreateRequest(new URL(res.url()), res.request().method()),
+    );
+    await createButton(page).click();
+    expect((await rejected).status()).toBe(400);
+
+    await expect(streetBox(page)).toBeFocused();
+    await expect(streetBox(page)).toHaveAccessibleDescription(/Feld leeren und neu tippen/);
+    await expect(confirmationHeading(page)).toHaveCount(0);
+
+    await streetBox(page).fill('Linienweg (erfunden)');
+    await createButton(page).click();
+
+    await orderNumberOnConfirmation(page);
+  });
+
   test('Netzabbruch nach dem Absenden einer Lieferung: „Erneut versuchen“ ergibt genau eine Bestellung', async ({
     page,
   }) => {

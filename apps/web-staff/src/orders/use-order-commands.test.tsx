@@ -171,6 +171,7 @@ function makeApi(answers: Answer[] = []): Recorded {
       calls.push({ kind: 'cancel', id, body });
       return next();
     },
+    completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
     async acknowledgeOrder(id, body) {
       calls.push({ kind: 'acknowledge', id, body });
       return next();
@@ -673,6 +674,7 @@ describe('useOrderCommands: Neuladen nach dem Befehl', () => {
     const { api: base } = makeApi();
     const api: OrdersApi = {
       ...base,
+      completeDeliveryAddress: () => Promise.resolve({ status: 'error' }),
       async acknowledgeOrder() {
         throw new Error('test: api throws');
       },

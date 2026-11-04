@@ -217,6 +217,22 @@ describe('Zeile: weniger Text', () => {
     return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
   }
 
+  it('nennt bei einer Lücke in der Adresse „Adresse nachtragen“ in der Zeile, als Text', () => {
+    renderOne({
+      delivery_address_pending: true,
+      delivery_address: { street: null, house_number: null, city_district: 'Altdorf (erfunden)' },
+    });
+
+    expect(visibleText(subOf('0600'))).toBe('Eingang 18:05 · Adresse nachtragen');
+    expect(subOf('0600').querySelector('.warn-note')?.textContent).toBe('Adresse nachtragen');
+  });
+
+  it('nennt ohne Lücke keine Kennzeichnung', () => {
+    renderOne({ delivery_address_pending: false });
+
+    expect(subOf('0600').textContent).not.toContain('Adresse nachtragen');
+  });
+
   it('nennt in „Lieferungen“ nur den Eingang: die Art steckt in der Spalte, kein Kanal', () => {
     renderOne({ order_type: 'delivery', channel: 'manual' });
 

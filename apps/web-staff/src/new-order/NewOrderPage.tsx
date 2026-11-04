@@ -29,7 +29,12 @@ import {
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { ClockIcon, NoteIcon, OfflineIcon, TickIcon } from '../icons';
-import { ORDER_TYPE_LABEL, formatBusinessDay, formatCents } from '../orders/format';
+import {
+  INVISIBLE_CHAR_TEXT,
+  ORDER_TYPE_LABEL,
+  formatBusinessDay,
+  formatCents,
+} from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
 import {
   ItemRow,
@@ -92,6 +97,7 @@ import {
 import { changedLineId, revealInOwnArea } from './reveal-line';
 import {
   addItem,
+  addressGaps,
   canWaiveMinimum,
   changeQuantity,
   hasContent,
@@ -107,13 +113,12 @@ import {
   setStep,
   shownPieceOf,
   addressFieldOfPath,
-  missingAddressFields,
   openRejectionKey,
   pickStreetSuggestion,
   type AddressErrorField,
   type AddressField,
+  type AddressGapField,
   type CustomerField,
-  type RequiredAddressField,
   type DraftStep,
   type DraftEdit,
   type DraftEditFailure,
@@ -174,16 +179,11 @@ const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
 };
 
 // Anlegen: geht es noch nicht, ist der Knopf da, aber als nicht verfügbar markiert und nennt den
-// Grund — wie der Prototyp jedes noch nicht mögliche Anlegen zeigt. Ohne Ort, Straße oder
-// Hausnummer kann eine Lieferung nicht angelegt werden (das Schema verlangt sie); der Tipp führt
-// zum ersten fehlenden Feld.
+// Grund — wie der Prototyp jedes noch nicht mögliche Anlegen zeigt. Ohne Ort gibt es keine Zone und
+// keine Summe, also keine Lieferung; der Tipp führt zum Ort. Straße und Hausnummer dürfen fehlen, das
+// nennt das Blatt vor dem Anlegen (ADR 0040, Nachtrag 2026-11-04).
 const NO_ITEMS_TEXT = 'Noch kein Artikel auf dem Zettel.';
-// Der Grund am Knopf nennt nur, was wirklich fehlt.
-function addressMissingText(fields: readonly RequiredAddressField[]): string {
-  return `Für die Lieferung fehlt noch in der Adresse: ${fields
-    .map((field) => ADDRESS_FIELD_LABEL[field])
-    .join(', ')}.`;
-}
+const PLACE_MISSING_TEXT = 'Erst den Ort wählen: Liefergebühr und Lieferzeit hängen daran.';
 
 // Warum „Bestellung anlegen“ nicht geht: `shown` steht sichtbar am Knopf, `said` ist die Ansage
 // beim Tipp — eine Ansage nennt nie einen Betrag.
@@ -251,15 +251,25 @@ const MINIMUM_SHEET_TITLE = 'Unter dem Mindestbestellwert — trotzdem anlegen?'
 const MISSING_SHEET_TITLE = 'Nicht alles ausgefüllt';
 const BOTH_SHEET_TITLE = 'Unter dem Mindestbestellwert, nicht alles ausgefüllt — trotzdem anlegen?';
 const MINIMUM_SHEET_TEXT = 'Angelegt wird dann als Ausnahme; das wird protokolliert.';
+const ADDRESS_GAP_SHEET_TEXT =
+  'Die Bestellung trägt dann „Adresse nachtragen“. Nachtragen geht später im Detailblatt der Übersicht.';
 
 // Leeres Feld im Blatt; die Reihenfolge ist die, in der „Zurück zum Ausfüllen“ den Fokus setzt.
 interface MissingField {
-  readonly field: 'name' | 'phone';
+  readonly field: 'name' | 'phone' | AddressGapField;
   readonly text: string;
 }
 
 const NAME_MISSING: MissingField = { field: 'name', text: 'Name leer.' };
 const PHONE_MISSING: MissingField = { field: 'phone', text: 'Rufnummer leer.' };
+const ADDRESS_GAP_MISSING: Readonly<Record<AddressGapField, MissingField>> = {
+  street: { field: 'street', text: 'Straße leer.' },
+  houseNumber: { field: 'houseNumber', text: 'Hausnummer leer.' },
+};
+
+function isAddressGap(field: MissingField['field']): field is AddressGapField {
+  return field === 'street' || field === 'houseNumber';
+}
 
 // Inhalt der Rückfrage, festgehalten beim Öffnen: ändert sich der Stand (etwa eine Vorschau trifft
 // erst danach ein), bleibt das Blatt, wie es gesehen wurde, und „Trotzdem anlegen“ wirkt nur so.
@@ -283,15 +293,14 @@ const FIELD_OF_PATH: ReadonlyMap<string, CustomerField> = new Map<string, Custom
   ['note', 'note'],
 ]);
 
-// Meldung an den Adressfeldern: nach einem Versuch anzulegen an jedem leeren Pflichtfeld; nach
-// einer Ablehnung am Ort, wenn sie am Ort hing, sonst je beanstandetem Pfad — neutral, nie mit
-// einem Wert.
+// Meldung an den Adressfeldern: nach einem Versuch anzulegen am leeren Ort; nach einer Ablehnung am
+// Ort, wenn sie am Ort hing, sonst je beanstandetem Pfad, nie mit einem Wert.
 function addressErrorsOf(
   rejection: DraftRejection | null,
-  empty: readonly RequiredAddressField[],
+  placeMissing: boolean,
 ): AddressFieldErrors {
   const errors: Partial<Record<AddressErrorField, string>> = {};
-  for (const field of empty) errors[field] = `${ADDRESS_FIELD_LABEL[field]} fehlt.`;
+  if (placeMissing) errors.place = PLACE_MISSING_TEXT;
   if (rejection === null) return errors;
   if (rejection.error === 'outside_delivery_area' || rejection.error === 'delivery_unavailable') {
     errors.place = placeSentence(rejection.error);
@@ -300,9 +309,7 @@ function addressErrorsOf(
     const field = addressFieldOfPath(path);
     if (field === undefined) continue;
     errors[field] =
-      field === 'place'
-        ? 'So nicht möglich. Einen Ort aus der Liste wählen.'
-        : 'So nicht möglich. Bitte prüfen.';
+      field === 'place' ? 'So nicht möglich. Einen Ort aus der Liste wählen.' : INVISIBLE_CHAR_TEXT;
   }
   return errors;
 }
@@ -333,7 +340,9 @@ function rejectionReason(rejection: DraftRejection): string {
       const addressField = path === undefined ? undefined : addressFieldOfPath(path);
       if (addressField !== undefined) {
         const label = ADDRESS_FIELD_LABEL[addressField];
-        return `${label} ist so nicht möglich. ${label} prüfen, dann erneut anlegen.`;
+        return addressField === 'place'
+          ? `${label} ist so nicht möglich. ${label} prüfen, dann erneut anlegen.`
+          : `${label} ist so nicht möglich. Feld leeren und neu tippen, dann erneut anlegen.`;
       }
       const position = path === undefined ? null : positionOfPath(path);
       if (position !== null) {
@@ -895,8 +904,7 @@ function DraftPage({
   const floorRef = useRef<HTMLInputElement>(null);
   const placeRef = useRef<HTMLSelectElement>(null);
   const placeReadOnlyRef = useRef<HTMLInputElement>(null);
-  // Nach dem ersten Versuch, ohne vollständige Adresse anzulegen, stehen die Meldungen an den
-  // Feldern.
+  // Nach dem ersten Versuch, ohne Ort anzulegen, steht die Meldung am Ort.
   const [addressTried, setAddressTried] = useState(false);
   const pendingFocusRef = useRef<FocusTarget | null>(null);
   // Nach der Ablehnung einer Position: die neue Vorschau nennt sie, dann geht der Fokus dorthin.
@@ -1501,12 +1509,12 @@ function DraftPage({
     },
   });
 
-  // Nach „Zurück zum Ausfüllen“ nennt das erste leere Feld den Grund, bis es ausgefüllt ist (Prototyp
-  // `backToFill`); der Fokus steht dort.
-  const [fillField, setFillField] = useState<MissingField['field'] | null>(null);
-  const backToFill = (first: MissingField) => {
-    setFillField(first.field);
-    pendingFocusRef.current = { field: first.field };
+  // Nach „Zurück zum Ausfüllen“ nennt jedes leere Feld den Grund, bis es ausgefüllt ist (Prototyp
+  // `backToFill`, `warned`); der Fokus steht im ersten.
+  const [warned, setWarned] = useState(false);
+  const backToFill = ({ field }: MissingField) => {
+    setWarned(true);
+    pendingFocusRef.current = isAddressGap(field) ? { address: field } : { field };
   };
   // Ohne Wirkung schließen (Escape, Schleier, Zurück-Geste): mit unterschrittenem Mindestwert zurück auf
   // „Bestellung anlegen“, sonst wie „Zurück zum Ausfüllen“.
@@ -1600,7 +1608,7 @@ function DraftPage({
     }
     goToStep(next, { tab: next });
   };
-  const addressMissing = delivery ? missingAddressFields(draft.address) : [];
+  const placeMissing = delivery && draft.address.place === null;
   const unavailableLine =
     preview.state.kind === 'ready' ? unavailableIndexOf(preview.state.preview) : null;
   const unavailableEntry = unavailableLine === null ? undefined : draft.lines[unavailableLine];
@@ -1615,8 +1623,8 @@ function DraftPage({
         ? blockOf(NO_ITEMS_TEXT)
         : closedReason !== null
           ? blockOf(closedReason)
-          : addressMissing.length > 0
-            ? blockOf(addressMissingText(addressMissing))
+          : placeMissing
+            ? blockOf(PLACE_MISSING_TEXT)
             : unavailableLine !== null
               ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
               : preview.state.kind === 'ready'
@@ -1641,16 +1649,19 @@ function DraftPage({
   const nameExpected =
     preview.state.kind === 'ready' ? preview.state.preview.contact_name_expected : true;
   // Wie im Prototyp (`empties`): bei Abholung und Lieferung fehlen Name und Rufnummer, bei
-  // Mitnehmen nur ein erwarteter Name (keine Rufnummer am Tresen). Nur ein Hinweis — „Trotzdem
-  // anlegen“ bleibt möglich.
+  // Mitnehmen nur ein erwarteter Name (keine Rufnummer am Tresen), bei Lieferung auch Straße und
+  // Hausnummer. Nur ein Hinweis — „Trotzdem anlegen“ bleibt möglich.
   const missing: readonly MissingField[] = [
-    ...(nameExpected && draft.customer.name.trim() === '' ? [NAME_MISSING] : []),
     ...(draft.orderType !== 'takeaway' && draft.customer.phone.trim() === ''
       ? [PHONE_MISSING]
       : []),
+    ...(nameExpected && draft.customer.name.trim() === '' ? [NAME_MISSING] : []),
+    ...(delivery ? addressGaps(draft.address).map((gap) => ADDRESS_GAP_MISSING[gap]) : []),
   ];
 
-  const emptyHint = missing.find(({ field }) => field === fillField) ?? null;
+  // Nach dem Absenden ist nichts mehr zu füllen; die Felder sind dann nur lesbar.
+  const emptyHintOf = (wanted: MissingField['field']): string | null =>
+    warned && !locked ? (missing.find(({ field }) => field === wanted)?.text ?? null) : null;
 
   // Scheitert das Laden der Orte, während Schritt 2 einer Lieferung offen ist: einmal ansagen.
   const placesKind = places.state.kind;
@@ -1802,12 +1813,11 @@ function DraftPage({
     }
     if (block !== null) {
       say(block.said);
-      const firstMissing = addressMissing[0];
       // Ist geschlossen, hilft kein Feld und keine Position: Es gibt nichts, wohin der Fokus führen könnte.
       if (draft.lines.length === 0 || closedReason !== null) return;
-      if (firstMissing !== undefined) {
+      if (placeMissing) {
         setAddressTried(true);
-        pendingFocusRef.current = { address: firstMissing };
+        pendingFocusRef.current = { address: 'place' };
       } else if (delivery && previewRejectsPlace(preview.state)) {
         pendingFocusRef.current = { address: 'place' };
       } else if (unavailableEntry !== undefined) {
@@ -1975,7 +1985,7 @@ function DraftPage({
         value={draft.customer.phone}
         locked={locked}
         error={fieldErrorsOf(rejection).phone}
-        emptyHint={emptyHint?.field === 'phone' ? emptyHint.text : null}
+        emptyHint={emptyHintOf('phone')}
         inputRef={phoneRef}
         onChange={(value) => changeCustomer('phone', value)}
       />
@@ -2104,7 +2114,7 @@ function DraftPage({
                       // Adresse.
                       if (!onDraftChange(draft, setOrderType(draft, type))) return;
                       placeCheckRef.current = false;
-                      // Weg von Lieferung: die Meldungen „… fehlt.“ gelten nicht mehr.
+                      // Weg von Lieferung: die Meldung am Ort gilt nicht mehr.
                       if (delivery) setAddressTried(false);
                     }}
                   >
@@ -2212,7 +2222,11 @@ function DraftPage({
                           places={places.state}
                           preview={preview.state}
                           locked={locked}
-                          errors={addressErrorsOf(rejection, addressTried ? addressMissing : [])}
+                          errors={addressErrorsOf(rejection, addressTried && placeMissing)}
+                          emptyHints={{
+                            street: emptyHintOf('street'),
+                            houseNumber: emptyHintOf('houseNumber'),
+                          }}
                           streetRef={streetRef}
                           houseNumberRef={houseNumberRef}
                           floorRef={floorRef}
@@ -2232,7 +2246,7 @@ function DraftPage({
                 nameOptional={!nameExpected}
                 locked={locked}
                 errors={fieldErrorsOf(rejection)}
-                nameEmptyHint={emptyHint?.field === 'name' ? emptyHint.text : null}
+                nameEmptyHint={emptyHintOf('name')}
                 headingRef={stepHeadingRef}
                 nameRef={nameRef}
                 noteRef={noteRef}
@@ -2453,6 +2467,9 @@ function CreateSheetView({
         ))}
       </ul>
       {belowMinimum ? <p className="sheet__hint">{MINIMUM_SHEET_TEXT}</p> : null}
+      {missing.some(({ field }) => isAddressGap(field)) ? (
+        <p className="sheet__hint">{ADDRESS_GAP_SHEET_TEXT}</p>
+      ) : null}
     </ConfirmSheet>
   );
 }
