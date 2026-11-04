@@ -66,6 +66,35 @@ Sirat hat am 2026-10-27 entschieden: „Name Pflicht“ heißt bei der Bestellan
 
 Die Rechnung nennt je Zeile `piece_total_cents` (Preis eines Stücks mit Extras, ohne Menge) und je Gericht `item_totals` (Summe seiner Zeilenbeträge), beide im Kern gebildet, damit das Positionsblatt nichts selbst rechnet (Regel 5). Sie sind nur Anzeige: `createOrder` schreibt sie weder in `order_items` noch ins Ereignis, das Urteil gibt sie nicht als Bestell-Zeile weiter.
 
+### Nachtrag 2026-11-03 (AP-084, Öffnungszeit für alle Bestellarten)
+
+**Vermerk:** Technische Form von Jarvis mit `architect` festgelegt. Sirat hat die Anforderung „die Öffnungszeit sperrt auch Abholung und Mitnehmen“ am 2026-10-27 gestellt (AP-070 F2); die Frage nach einer Ausnahme „trotzdem anlegen“ bestätigt er bei der Vorführung.
+
+**Anlass.** Die Öffnungszeit wurde bisher nur bei Lieferung geprüft, weil die Prüfung in `resolveDeliveryTerms` saß (Zone → Vollständigkeit → Öffnungszeit). Abholung und Mitnehmen liefen auch außerhalb der Öffnungszeit durch — niemand bereitet sie zu. Die Prüfung muss für alle Bestellarten über dieselbe Rechnung und dasselbe Urteil laufen (Regel 3). Zugleich soll die Vorschau nennen, wann wieder geöffnet wird; die Uhrzeit liefert der Server heute nicht. Vorbestellungen gibt es im Code noch nicht; sie kommen später und bekommen ihre eigene Regel. Es gibt keine Ausnahme „trotzdem anlegen“.
+
+**Entscheidung.**
+
+- **Öffnungszeit ist ein eigenes, bestellart- und zonenunabhängiges Urteil.** Die Prüfung wandert aus `resolveDeliveryTerms` heraus in einen eigenen Schritt (`resolveOpeningState(tx, timezone, now)`), den `quoteOrder` **als Erstes** ausführt — für Abholung, Mitnehmen und Lieferung gleich. `resolveDeliveryTerms` betrifft danach nur noch die Zone; `DeliveryTermsError` verliert `closed` und trägt nur noch `outside_delivery_area` und `delivery_unavailable`.
+- **Kein neuer Fehlercode.** `closed` bleibt ein Urteilscode von `createOrder` (`CreateOrderError` unverändert) und der Vorschau (`OrderPreviewError` zieht `closed` jetzt ausdrücklich, nicht mehr über `DeliveryTermsError`). Neu ist allein die Angabe, wann wieder geöffnet wird.
+- **„Geschlossen“ steht in der Reihenfolge ganz oben**, auch vor `incomplete` (Lieferung ohne Ort) und vor jeder Zonen- oder Positionsablehnung. Das Urteil prüft `closed` zuerst und braucht dafür die Zone nicht. Ist geschlossen, wird die Zone gar nicht erst bestimmt (Punkt 7 bleibt: eine Ablehnung ohne Zonenangaben).
+- **„Summe immer sichtbar“ gilt weiter.** Ist geschlossen, bepreist die Rechnung die Waren trotzdem. Bei Abholung und Mitnehmen steht die vollständige Summe (`charge`) daneben — sie braucht keine Zone. Bei Lieferung steht der Warenwert (`goods`), aber keine Summe und keine Zone.
+- **Form der Rechnung.** `OrderQuote` bekommt die oberste Unterscheidung `open: true | false`. Bei `open: false` trägt die Rechnung zusätzlich `reopens_at` und hat bei Lieferung **keinen** Lieferteil (die Zone wird nie bestimmt). Bei Abholung/Mitnehmen bleibt die Summe wie im offenen Fall. Die Typen schließen „angenommen trotz geschlossen“ und „Lieferung geschlossen mit Zonenangabe“ schon beim Erzeugen aus. `reopens_at` reist mit dem Öffnungszustand in der Rechnung, weil dieser Zustand die Form der Rechnung bestimmt (strukturell) und in einem Durchlauf entsteht — keine zweite Berechnung.
+- **Wann wieder geöffnet (`reopens_at`).** Ein ISO-Zeitpunkt in UTC, berechnet aus denselben Fenstern und Ausnahmen wie `isOpenAt` (eine Wahrheit) über eine neue reine Funktion `nextOpeningAt`; die Anzeige rechnet ihn in die Zeitzone des Tenants um. Gibt es im begrenzten Vorausblick keine Öffnung (heute nichts mehr, Öffnungszeiten nicht gepflegt, Sonderzeit ohne Zeiten), ist `reopens_at` `null` — nichts wird geraten, die Oberfläche zeigt dann „geschlossen“ ohne Zeit. Uhr und Zeitzone werden hereingereicht; der Wert ist mandantengebunden (RLS auf `opening_hours`/`closures`) und trägt keine Personendaten.
+- **`amendOrder` bleibt unberührt.** Es nutzt `resolveDeliveryTerms`, nicht `quoteOrder` (Punkt 2). Da die Öffnungsprüfung dort herauswandert, sperrt die Öffnungszeit ein Ändern einer bereits angelegten Bestellung nicht mehr — auch nicht bei einem Adresswechsel. `AmendOrderError` verliert `closed`.
+
+**Alternativen.**
+
+- **Prüfung in `resolveDeliveryTerms` lassen und für Abholung/Mitnehmen zusätzlich aufrufen:** verworfen — die Öffnungszeit hat nichts mit der Zone zu tun, und ein zweiter Aufrufweg widerspräche „eine Prüfung, eine Stelle“ (Regel 3).
+- **`closed` als eigener Urteilszustand wie `incomplete` (kein Fehlercode):** verworfen — anders als `incomplete` lehnt `createOrder` tatsächlich mit `closed` ab; es ist eine echte Ablehnung und bleibt ein Fehlercode. Neu getragen wird nur `reopens_at`.
+- **`reopens_at` im Antwort-Objekt statt in der Rechnung (wie `contact_name_expected`):** erwogen wegen Punkt 4 („die Rechnung bleibt frei von Hinweisen ohne Betragsbezug“), aber verworfen, weil der Öffnungszustand die Form der Rechnung bestimmt und sonst ein zweiter Lesevorgang nötig wäre.
+- **Ausnahme „trotzdem anlegen“:** nicht Teil dieses Pakets; kommt frühestens mit Vorbestellungen und mit eigener Regel.
+
+**Folgen.**
+
+- **Verhaltensänderung:** Abholung und Mitnehmen werden außerhalb der Öffnungszeit jetzt abgelehnt (`closed`). Bei einer Lieferung, die zugleich geschlossen und außerhalb des Gebiets ist, lautet das Urteil jetzt `closed` statt `outside_delivery_area` — „geschlossen“ steht oben.
+- **Tests:** Jeder Test, der eine Abhol-/Mitnehmen-Bestellung ohne gepflegte Öffnungszeiten anlegt, würde jetzt `closed` erhalten. Die Tests pflegen Öffnungszeiten über einen gemeinsamen, uhrunabhängigen Seed (ganze Woche offen), passend zur hereingereichten Uhr; die Prüfung bleibt frei von der echten Uhrzeit. Ein Zwei-Tenant-Test sichert, dass die Öffnungszeiten eines Mandanten nicht auf einen anderen durchschlagen (RLS auf `opening_hours`/`closures`).
+- **Oberfläche:** Die Seite liest `reopens_at` aus der Rechnung der Vorschau und zeigt „Geschlossen, öffnet heute um …“ oben; das Anlegen bleibt gesperrt. Entwurf der Oberfläche außerhalb dieses Server-Nachtrags.
+
 ## Bezug zu ADR 0024 (WhatsApp)
 
 - Der dort vorgeschlagene Kandidat **„schreibfreier Angebotsweg `quoteOrder`“** (ADR 0024 §6, Wiederverwendung von `resolveOrderLines`/`freezeOrderLines`/Lieferbedingungen, kein zweiter Preiscode) ist **mit diesem ADR umgesetzt**. Seine dortige vorläufige Nummer ist keine eingetragene Q-Nummer (siehe Nummern-Hinweis in `open-questions.md`).
