@@ -1108,8 +1108,11 @@ describe('OrdersView: Detail-Blatt Zustände', () => {
     const pending = deferred<GetOrderDetailResult>();
     const { dialog } = await openWith(pending.promise);
 
-    const status = within(dialog).getByRole('status');
-    expect(status.textContent ?? '').toMatch(/lade|lädt|Einen Moment/i);
+    const said = within(dialog)
+      .getAllByRole('status')
+      .map((status) => status.textContent ?? '')
+      .join(' ');
+    expect(said).toMatch(/lade|lädt|Einen Moment/i);
 
     await act(async () => {
       pending.resolve({ status: 'ok', order: detail() });

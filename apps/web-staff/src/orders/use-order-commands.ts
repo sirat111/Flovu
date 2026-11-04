@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { OpenOrderListItem } from '@fluvo/schemas';
 import type { OrderCommandResult, OrdersApi } from '../api/orders';
+import type { ConnectionStatus } from '../connectivity/connectivity';
+import { commandBlockedReason } from '../connectivity/outage-notice';
 import type { EndChoice } from './CancelSheet';
 import {
   alreadyEnded,
@@ -8,7 +10,9 @@ import {
   isUnclearFailure,
   newLayer,
   type AcknowledgeFailure,
+  type BlockedSaid,
   type CommandFailure,
+  type CommandLock,
   type CommandOrigin,
   type EndKind,
   type Layer,
@@ -30,6 +34,12 @@ import { useCommandLock } from './use-command-lock';
 // deshalb liest alles nach einem `await` nur aus Refs. Nach jedem Befehl wird neu geladen. Weil die
 // Handler aus Refs lesen, bleiben sie über Eingabe- und Zustandswechsel dieselben Funktionen; Effekte
 // und Kinder, die sie als Abhängigkeit halten, können sich darauf verlassen.
+//
+// Offline und gestört (ADR 0013, ADR 0045) wird kein neuer Befehl gesendet und keine Ebene geöffnet: ein
+// Tipp sagt nur den Grund, in der Liste als Toast, in einem offenen Dialog über dessen Ansage-Region. Der
+// Hinweis zum letzten Befehl bleibt dabei stehen. Eine offene Ebene bleibt offen und sagt den Grund an,
+// sobald die Sperre kommt; nach der Rückkehr geht nichts von selbst los. Was schon unterwegs ist, endet wie
+// sonst auch.
 
 interface CommandSpec {
   readonly call: () => Promise<OrderCommandResult>;
@@ -52,17 +62,53 @@ export interface OrderCommandsOptions {
   readonly onExpired: () => void;
   readonly contentRef: RefObject<HTMLElement | null>;
   readonly reloadButtonRef: RefObject<HTMLElement | null>;
+  // Verbindungszustand der App; ohne Angabe online.
+  readonly connection?: ConnectionStatus;
 }
 
 export function useOrderCommands(options: OrderCommandsOptions) {
-  const { lock, toast, isBusy, acquire, release, showBusy, showToast, dismissToast } =
-    useCommandLock();
+  const {
+    lock: running,
+    toast,
+    isBusy,
+    acquire,
+    release,
+    showBusy,
+    showToast,
+    showBlocked,
+    dropStaleBlocked,
+    dismissToast,
+  } = useCommandLock();
+  const blockedReason = commandBlockedReason(options.connection ?? 'online');
+  const lock: CommandLock =
+    blockedReason === null ? running : { ...running, locked: true, blockedReason };
   const [layer, setLayer] = useState<Layer | null>(null);
   // Bestellung, deren Befehl auf einen anderen Stand des Servers traf.
   const [stale, setStale] = useState<StaleNotice | null>(null);
   const [ackFailure, setAckFailure] = useState<AcknowledgeFailure | null>(null);
   const [sheetReloadKey, setSheetReloadKey] = useState(0);
   const { focusAfterRef, laneFocusRef, requestFocus } = useCommandFocus(layer, options);
+
+  const [blockedSaid, setBlockedSaid] = useState<BlockedSaid | null>(null);
+  const sayBlocked = useCallback((text: string, where: BlockedSaid['where']) => {
+    setBlockedSaid((last) => ({ text, where, id: (last?.id ?? 0) + 1 }));
+  }, []);
+  // Beim Zeichnen statt im Effekt: Toast und Ansage wechseln im selben Bild wie die Knöpfe. Ein schon beim
+  // Öffnen geltender Grund steht sichtbar da und wird nicht angesagt.
+  const [seenReason, setSeenReason] = useState(blockedReason);
+  if (seenReason !== blockedReason) {
+    setSeenReason(blockedReason);
+    dropStaleBlocked(blockedReason);
+    const where = layer !== null ? 'layer' : options.openSheetId !== null ? 'sheet' : null;
+    if (blockedReason !== null && where !== null) sayBlocked(blockedReason, where);
+    else setBlockedSaid(null);
+  }
+  // Ein neu geöffnetes Blatt wiederholt nicht, was das vorige angesagt hat.
+  const [seenSheetId, setSeenSheetId] = useState(options.openSheetId);
+  if (seenSheetId !== options.openSheetId) {
+    setSeenSheetId(options.openSheetId);
+    setBlockedSaid(null);
+  }
 
   // Die Handler lesen Eingaben und Ebene hier, nicht aus dem Rendern, in dem sie entstanden.
   const optionsRef = useRef(options);
@@ -79,6 +125,16 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       mountedRef.current = false;
     };
   }, []);
+
+  // Liest die Verbindung im Moment des Tipps; true, wenn sie den Befehl verhindert hat.
+  const sayIfBlocked = useCallback((): boolean => {
+    const reason = commandBlockedReason(optionsRef.current.connection ?? 'online');
+    if (reason === null) return false;
+    if (layerRef.current !== null) sayBlocked(reason, 'layer');
+    else if (optionsRef.current.openSheetId !== null) sayBlocked(reason, 'sheet');
+    else showBlocked(reason);
+    return true;
+  }, [sayBlocked, showBlocked]);
 
   // Ein neuer Tipp nach einem unklaren Ausgang schickt denselben Schlüssel für dieselbe Bestellung.
   const ackKeyRef = useRef<{ readonly orderId: string; readonly key: string } | null>(null);
@@ -153,6 +209,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
         showBusy();
         return;
       }
+      if (sayIfBlocked()) return;
       setStale(null);
       setAckFailure(null);
       const previous = ackKeyRef.current;
@@ -191,7 +248,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       );
       if (settled) ackKeyRef.current = null;
     },
-    [isBusy, showBusy, runCommand, laneFocusRef],
+    [isBusy, showBusy, sayIfBlocked, runCommand, laneFocusRef],
   );
 
   const acknowledgeRow = useCallback(
@@ -214,11 +271,12 @@ export function useOrderCommands(options: OrderCommandsOptions) {
         showBusy();
         return;
       }
+      if (sayIfBlocked()) return;
       setStale(null);
       setAckFailure(null);
       setLayer(make());
     },
-    [isBusy, showBusy],
+    [isBusy, showBusy, sayIfBlocked],
   );
   const openConfirm = useCallback(
     (target: OrderTarget, trigger: HTMLElement) =>
@@ -232,16 +290,20 @@ export function useOrderCommands(options: OrderCommandsOptions) {
   );
 
   const closeLayer = useCallback(() => {
-    if (isBusy()) return;
+    if (isBusy()) {
+      showBusy();
+      return;
+    }
     focusAfterRef.current = layerRef.current?.trigger ?? null;
     setLayer(null);
     requestFocus();
-  }, [isBusy, focusAfterRef, requestFocus]);
+  }, [isBusy, showBusy, focusAfterRef, requestFocus]);
 
   // Die Ebene bleibt bei einem Fehler offen, mit „Erneut versuchen" (gleicher Schluessel); ist der
   // Ausgang unklar, zeigt die neu geladene Liste dahinter den echten Stand.
   const runLayerCommand = useCallback(
     (target: OrderTarget, request: LayerRequest) => {
+      if (sayIfBlocked()) return;
       const { api } = optionsRef.current;
       void runCommand({
         call: () => request.call(api),
@@ -257,7 +319,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
         },
       });
     },
-    [runCommand],
+    [runCommand, sayIfBlocked],
   );
 
   const confirmAdvance = useCallback(() => {
@@ -283,6 +345,8 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     lock,
     toast,
     dismissToast,
+    blockedSaid,
+    sayIfBlocked,
     onAcknowledgeSlotChange,
     openConfirm,
     openEnd,

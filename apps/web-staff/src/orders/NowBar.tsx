@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { OpenOrderListItem } from '@fluvo/schemas';
+import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
 import { UNLOCKED, type CommandLock } from './end-actions';
 import type { AcknowledgeHandler, OpenOrderHandler } from './OrderColumns';
 import { ORDER_TYPE_LABEL, formatClock, formatListAddress } from './format';
@@ -52,6 +53,7 @@ export function NowBar({ orders, timezone, onOpen, onAcknowledge, lock = UNLOCKE
           className="btn btn--big btn--attention"
           aria-busy={busy || undefined}
           aria-disabled={lock.locked || undefined}
+          aria-describedby={lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID}
           onClick={() => onAcknowledge(first.id, first.order_number)}
         >
           {busy ? 'Quittieren läuft…' : 'Quittieren'}

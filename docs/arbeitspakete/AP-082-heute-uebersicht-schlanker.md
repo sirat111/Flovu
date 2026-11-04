@@ -30,6 +30,7 @@ Auf „Heute“ ist „11 Bestellungen, neueste zuerst“ am Rand abgeschnitten 
 - [ ] Zeilen und Kopf tragen weniger Text; Symbole haben einen zugänglichen Namen und ersetzen kein Wort, das nur so erkennbar wäre.
 - [ ] Aus dem Abgleich mit erledigt: Spaltenreihenfolge der Übersicht wie im Prototyp, Leerzustand „Alles im Fluss“, Verlauf oben im Blatt auf „Heute“, Ort statt nur PLZ, Stornieren-Blatt nennt Adresse, Name und Summe.
 - [ ] Neu laden gemäß Sirats Entscheidung (siehe „Braucht von Sirat“).
+- [ ] Blatt auf „Heute“ zeigt offline kein folgenloses „Erneut versuchen“ (wie die Übersicht).
 - [ ] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt.
 - [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
 

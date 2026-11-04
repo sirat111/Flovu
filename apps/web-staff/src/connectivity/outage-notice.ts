@@ -61,6 +61,29 @@ export const SHOWN_STATE = 'Angezeigt ist der letzte geladene Stand.';
 // Beschreibung zu einem gescheiterten Neuladen bei stehender Liste (Übersicht und „Heute“).
 export const RELOAD_FAILED_DETAIL = `Neu laden hat nicht geklappt. ${SHOWN_STATE}`;
 
+// Warum Befehle der Übersicht gesperrt sind (ADR 0013, ADR 0045). Es heißt „auf Papier“, nicht „auf dem
+// Bon“ wie im Prototyp: fluvo druckt noch keine Bons. „Wird geprüft“ sperrt nichts, das entscheidet sich
+// gleich.
+const COMMANDS_PAPER = 'auf Papier festhalten und nach der Rückkehr hier nachtragen.';
+const COMMAND_BLOCKED_REASON: Record<'offline' | 'degraded', string> = {
+  offline: `Offline: ${COMMANDS_PAPER}`,
+  degraded: `Server gestört: ${COMMANDS_PAPER}`,
+};
+
+export function commandBlockedReason(connection: ConnectionStatus): string | null {
+  return connection === 'offline' || connection === 'degraded'
+    ? COMMAND_BLOCKED_REASON[connection]
+    : null;
+}
+
+// Der Grund für Zeilen und Jetzt-Leiste steht als ein Schritt in der Papier-Meldung über der Liste, nicht
+// an jeder Zeile; die Meldung nennt den Ausfall schon im Titel. Es gibt sie je Seite nur einmal, deshalb
+// eine feste ID. Die Knöpfe zeigen nur auf den Anfang des Schritts: beim Durchtabben hörte der Vorleser
+// sonst jedes Mal den ganzen Satz.
+export const COMMANDS_BLOCKED_SHORT = 'Statuswechsel gehen gerade nicht';
+export const COMMANDS_BLOCKED_REST = `: ${COMMANDS_PAPER}`;
+export const COMMANDS_BLOCKED_ID = 'commands-blocked-short';
+
 export function outageTitle(connection: 'offline' | 'degraded'): string {
   return NOTICE[connection].title;
 }

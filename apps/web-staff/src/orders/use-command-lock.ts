@@ -17,6 +17,8 @@ interface ToastMessage {
   readonly text: string;
   // „Bitte warten" gilt nur, solange der Befehl läuft.
   readonly wait: boolean;
+  // Der Grund einer Sperre gilt nur, solange genau diese Sperre besteht.
+  readonly blocked: boolean;
 }
 
 export function useCommandLock() {
@@ -40,13 +42,18 @@ export function useCommandLock() {
     setToast((current) => (current?.wait === true ? null : current));
   }, []);
 
-  const show = useCallback((text: string, wait: boolean) => {
+  const show = useCallback((text: string, wait: boolean, blocked: boolean) => {
     toastIdRef.current += 1;
-    setToast({ id: toastIdRef.current, text, wait });
+    setToast({ id: toastIdRef.current, text, wait, blocked });
   }, []);
 
-  const showBusy = useCallback(() => show(BUSY_TEXT, true), [show]);
-  const showToast = useCallback((text: string) => show(text, false), [show]);
+  const showBusy = useCallback(() => show(BUSY_TEXT, true, false), [show]);
+  const showToast = useCallback((text: string) => show(text, false, false), [show]);
+  const showBlocked = useCallback((text: string) => show(text, false, true), [show]);
+  // Räumt nur einen Sperr-Toast, dessen Grund nicht mehr gilt; andere Toasts bleiben.
+  const dropStaleBlocked = useCallback((reason: string | null) => {
+    setToast((current) => (current?.blocked === true && current.text !== reason ? null : current));
+  }, []);
   const dismissToast = useCallback(() => setToast(null), []);
 
   const lock: CommandLock = {
@@ -54,5 +61,16 @@ export function useCommandLock() {
     acknowledgingId: pending?.command === 'acknowledge' ? pending.orderId : null,
   };
 
-  return { lock, toast, isBusy, acquire, release, showBusy, showToast, dismissToast };
+  return {
+    lock,
+    toast,
+    isBusy,
+    acquire,
+    release,
+    showBusy,
+    showToast,
+    showBlocked,
+    dropStaleBlocked,
+    dismissToast,
+  };
 }

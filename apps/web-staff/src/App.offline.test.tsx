@@ -570,7 +570,7 @@ const BACK_OVERVIEW_MARKED_SAID =
 const DEGRADED_REASON = 'Server gestört: diese Bestellung auf Papier aufnehmen.';
 const PAPER_STEP = 'Neue Bestellungen auf Papier aufnehmen. Sie werden später nicht nachgetragen.';
 const LATE_STEP =
-  'Was jetzt abgeholt oder geliefert wird, auf Papier notieren und nach der Rückkehr hier nachtragen.';
+  'Statuswechsel gehen gerade nicht: auf Papier festhalten und nach der Rückkehr hier nachtragen.';
 const SHOWN_STATE = 'Angezeigt ist der letzte geladene Stand.';
 const RECONNECTED_TITLE = 'Verbindung wieder da.';
 const CREATED_DURING_OUTAGE =

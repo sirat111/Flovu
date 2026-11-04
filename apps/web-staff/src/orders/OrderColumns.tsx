@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import type { OpenOrderListItem } from '@fluvo/schemas';
+import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
 import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './end-actions';
 import {
   CHANNEL_LABEL,
@@ -165,6 +166,8 @@ function OrderRow({
   const fromEarlierDay = order.business_date < businessDay;
   const busy = lock.acknowledgingId === order.id;
   const disabled = lock.locked || undefined;
+  // Den Grund einer Sperre bei Ausfall trägt die Papier-Meldung über der Liste, nicht jede Zeile.
+  const describedBy = lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID;
   return (
     <li className={unacknowledged ? 'row row--ack' : 'row'}>
       <RowOpenButton id={order.id} orderNumber={order.order_number} onOpen={onOpen} />
@@ -194,6 +197,7 @@ function OrderRow({
             data-ack-id={order.id}
             aria-busy={busy || undefined}
             aria-disabled={disabled}
+            aria-describedby={describedBy}
             onClick={() => onAcknowledge(order.id, order.order_number)}
           >
             {busy ? 'Quittieren läuft…' : 'Quittieren'}
@@ -205,6 +209,7 @@ function OrderRow({
             className="btn btn--primary"
             aria-haspopup="dialog"
             aria-disabled={disabled}
+            aria-describedby={describedBy}
             onClick={(event) =>
               onAdvance(
                 { id: order.id, orderNumber: order.order_number, orderType: order.order_type },

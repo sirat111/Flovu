@@ -370,8 +370,9 @@ export function OrdersView({
     onExpired: reportExpired,
     contentRef,
     reloadButtonRef,
+    connection,
   });
-  const { layer, stale, ackFailure, lock, toast, dismissToast } = commands;
+  const { layer, stale, ackFailure, lock, toast, dismissToast, blockedSaid } = commands;
 
   const covered = sheetOpen || layer !== null;
   useEffect(() => {
@@ -484,6 +485,8 @@ export function OrdersView({
           reloadKey={commands.sheetReloadKey}
           onAcknowledgeSlotChange={commands.onAcknowledgeSlotChange}
           lock={lock}
+          connection={connection}
+          blockedSaid={blockedSaid?.where === 'sheet' ? blockedSaid : null}
         />
       ) : null}
       {layer?.kind === 'end' ? (
@@ -492,6 +495,9 @@ export function OrdersView({
           target={layer.target}
           busy={layer.busy}
           failure={layer.failure}
+          blockedReason={lock.blockedReason ?? null}
+          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
+          onBlockedTap={commands.sayIfBlocked}
           onBack={commands.closeLayer}
           onConfirm={commands.confirmEnd}
         />
@@ -501,6 +507,8 @@ export function OrdersView({
           target={layer.target}
           busy={layer.busy}
           failure={layer.failure}
+          blockedReason={lock.blockedReason ?? null}
+          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
           onConfirm={commands.confirmAdvance}
           onCancel={commands.closeLayer}
         />

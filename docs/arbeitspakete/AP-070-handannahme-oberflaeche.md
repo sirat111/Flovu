@@ -1,6 +1,6 @@
 # AP-070 · Bestellung von Hand (Oberfläche) gegen createOrder
 
-- **Status:** in Arbeit (wieder aufgenommen, Sirat 2026-11-03; offen: E-d3 Zoom und Kontrastmodus, E-e Gerätedurchgang; E-d2 entfällt, Plan freigegeben 2026-11-03)
+- **Status:** freigegeben (pausiert — E-f in PR #61, Vorführung und Gerätedurchgang E-e offen; Bau-Platz für die Abgleich-Pakete, WIP-Limit ADR 0018)
 - **Angelegt:** 2026-10-27 · **Zuletzt geändert:** 2026-11-03
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3

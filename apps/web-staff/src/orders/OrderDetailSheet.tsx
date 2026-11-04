@@ -1,12 +1,15 @@
 import { type ReactNode, useCallback, useEffect, useId, useReducer, useRef } from 'react';
 import type { OrderDetail } from '@fluvo/schemas';
 import type { OrdersApi } from '../api/orders';
+import type { ConnectionStatus } from '../connectivity/connectivity';
 import { keepFocusInside } from '../focus-trap';
+import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
   ADVANCE_ACTION,
   COMMAND_FAILURE_TEXT,
   UNPAID_ACTION_LABEL,
   UNLOCKED,
+  type BlockedSaid,
   type CommandFailure,
   type CommandLock,
   type EndKind,
@@ -81,6 +84,10 @@ export interface OrderDetailSheetProps {
   readonly onAcknowledgeSlotChange?: (canShow: boolean) => void;
   // Ohne Angabe laeuft kein Befehl.
   readonly lock?: CommandLock;
+  // Verbindungszustand der App; ohne Angabe online.
+  readonly connection?: ConnectionStatus;
+  // Was die Ansage-Region des Blatts gerade zum Sperr-Grund sagt.
+  readonly blockedSaid?: BlockedSaid | null;
 }
 
 export function OrderDetailSheet({
@@ -99,6 +106,8 @@ export function OrderDetailSheet({
   reloadKey = 0,
   onAcknowledgeSlotChange,
   lock = UNLOCKED,
+  connection = 'online',
+  blockedSaid = null,
 }: OrderDetailSheetProps) {
   const [state, dispatch] = useReducer(reducer, { kind: 'loading' });
   const stateRef = useRef(state);
@@ -241,7 +250,9 @@ export function OrderDetailSheet({
           onAcknowledge={onAcknowledge}
           acknowledgeFailure={acknowledgeFailure}
           lock={lock}
+          connection={connection}
         />
+        <BlockedSaidRegion said={blockedSaid} />
       </aside>
     </>
   );
@@ -256,6 +267,7 @@ function SheetBody({
   onAcknowledge,
   acknowledgeFailure,
   lock,
+  connection,
 }: {
   readonly state: SheetState;
   readonly timezone: string;
@@ -265,6 +277,7 @@ function SheetBody({
   readonly onAcknowledge: SheetAcknowledgeHandler;
   readonly acknowledgeFailure: CommandFailure | null;
   readonly lock: CommandLock;
+  readonly connection: ConnectionStatus;
 }) {
   if (state.kind === 'loading') return <p role="status">Bestellung wird geladen…</p>;
   if (state.kind === 'not_found') {
@@ -274,7 +287,9 @@ function SheetBody({
       </p>
     );
   }
-  if (state.kind === 'failed') return <SheetError failure={state.failure} onRetry={onRetry} />;
+  if (state.kind === 'failed') {
+    return <SheetError failure={state.failure} onRetry={onRetry} connection={connection} />;
+  }
   return (
     <>
       {state.order.status === 'received' ? (
@@ -344,8 +359,12 @@ function SheetActions({
   readonly lock: CommandLock;
 }) {
   const payId = useId();
+  const whyId = useId();
   const busy = lock.acknowledgingId === order.id;
   const disabled = lock.locked || undefined;
+  // Das Blatt verdeckt die Papier-Meldung der Liste: der Grund einer Sperre steht hier selbst.
+  const blocked = lock.blockedReason !== undefined;
+  const why = blocked ? whyId : undefined;
   const target: OrderTarget = {
     id: order.id,
     orderNumber: order.order_number,
@@ -354,8 +373,14 @@ function SheetActions({
   // Abholung und Mitnehmen bezahlt der Kunde an der Kasse des Restaurants (ADR 0033); die Summe nennt
   // die Annahme ihm. Vorleser hören den Hinweis beim Fokus auf die Haupt-Aktion.
   const atCounter = order.order_type !== 'delivery';
+  const mainDescribedBy = [why, atCounter ? payId : undefined].filter(Boolean).join(' ');
   return (
     <div className="sheet__actions">
+      {blocked ? (
+        <p className="blocked" id={whyId}>
+          {lock.blockedReason}
+        </p>
+      ) : null}
       {atCounter ? (
         <p className="sheet__pay" id={payId}>
           <span>
@@ -374,6 +399,7 @@ function SheetActions({
           className="btn btn--big btn--attention"
           aria-busy={busy || undefined}
           aria-disabled={disabled}
+          aria-describedby={why}
           onClick={() => onAcknowledge(order.id, order.order_number)}
         >
           {busy ? 'Quittieren läuft…' : 'Quittieren'}
@@ -383,7 +409,7 @@ function SheetActions({
           type="button"
           className="btn btn--primary btn--big"
           aria-haspopup="dialog"
-          aria-describedby={atCounter ? payId : undefined}
+          aria-describedby={mainDescribedBy === '' ? undefined : mainDescribedBy}
           aria-disabled={disabled}
           onClick={(event) => onAdvance(target, event.currentTarget)}
         >
@@ -396,6 +422,7 @@ function SheetActions({
           className="btn"
           aria-haspopup="dialog"
           aria-disabled={disabled}
+          aria-describedby={why}
           onClick={(event) => onEnd('unpaid', target, event.currentTarget)}
         >
           {UNPAID_ACTION_LABEL[order.order_type]}
@@ -405,6 +432,7 @@ function SheetActions({
           className="btn"
           aria-haspopup="dialog"
           aria-disabled={disabled}
+          aria-describedby={why}
           onClick={(event) => onEnd('cancel', target, event.currentTarget)}
         >
           Stornieren

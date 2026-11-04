@@ -204,10 +204,11 @@
   color: var(--color-ink-2);
 }
 
-/* Gesperrtes „Anmelden“ (zu kurzer PIN, keine Verbindung, Server gestört) im Kontrastdesign in der
-   Systemfarbe für Gesperrtes, wie „Bestellung anlegen“. */
+/* Gesperrtes „Anmelden“ (zu kurzer PIN, keine Verbindung, Server gestört) und gesperrte Befehle der
+   Übersicht im Kontrastdesign in der Systemfarbe für Gesperrtes, wie „Bestellung anlegen“. */
 @media (forced-colors: active) {
-  .signin .btn[aria-disabled='true'] {
+  .signin .btn[aria-disabled='true'],
+  .overview .btn[aria-disabled='true'] {
     color: GrayText;
   }
 }

@@ -313,6 +313,21 @@ describe('useOrderCommands: Sperre', () => {
     expect(view.result.current.layer).toMatchObject({ kind: 'confirm', busy: true });
   });
 
+  it('sagt beim Schließen der Ebene während eines Befehls „Bitte warten“', async () => {
+    const pending = deferred<OrderCommandResult>();
+    const { api } = makeApi([pending.promise]);
+    const view = setup(api);
+    await tap(() => view.result.current.openConfirm(TARGET_A, trigger()));
+    await tap(() => view.result.current.confirmAdvance());
+
+    await tap(() => view.result.current.closeLayer());
+
+    expect(view.result.current.toast).toMatchObject({ text: BUSY_TEXT, wait: true });
+    expect(view.result.current.layer).toMatchObject({ kind: 'confirm', busy: true });
+    await settle(pending, { status: 'bad_request' });
+    expect(view.result.current.toast).toBeNull();
+  });
+
   it('gibt nach Erfolg frei und ersetzt den Warte-Toast durch die Meldung', async () => {
     const pending = deferred<OrderCommandResult>();
     const { api } = makeApi([pending.promise]);

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { OrderDetail, OrderDetailAddress } from '@fluvo/schemas';
+import type { ConnectionStatus } from '../connectivity/connectivity';
 import { CHANNEL_LABEL, ORDER_TYPE_LABEL, formatCents, formatClock } from './format';
 import { REASON_LABEL } from './reason-labels';
 import { STATUS_LABEL } from './status-labels';
@@ -26,32 +27,50 @@ const FAILURE_TEXT: Record<FailureKind, { readonly title: string; readonly detai
   },
 };
 
+// Bei Ausfall hilft ein neuer Versuch nicht: statt des Knopfs sagt der Text, wann es wieder geht. Nach der
+// Rückkehr ist der Knopf wieder da; das Blatt lädt nicht von selbst.
+const OUTAGE_DETAIL: Record<'offline' | 'degraded', string> = {
+  offline: FAILURE_TEXT.network.detail,
+  degraded:
+    'Die Bestellung ließ sich nicht laden. Sobald der Server wieder antwortet, erneut versuchen.',
+};
+
 // Fehlerfläche im Blatt: beim Erscheinen Fokus auf ihre Überschrift, damit sie angesagt wird und der
 // Fokus nicht mit dem verschwundenen Knopf auf die Seite fällt.
 export function SheetError({
   failure,
   onRetry,
+  connection = 'online',
 }: {
   readonly failure: FailureKind;
   readonly onRetry: () => void;
+  // Verbindungszustand der App; ohne Angabe online.
+  readonly connection?: ConnectionStatus;
 }) {
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
+  const outage = connection === 'offline' || connection === 'degraded' ? connection : null;
+  // Verschwindet der Knopf mit dem Fokus, bleibt der Fokus im Blatt; ein Fokus anderswo bleibt, wo er ist.
+  useEffect(() => {
+    if (outage !== null && document.activeElement === document.body) headingRef.current?.focus();
+  }, [outage]);
   const text = FAILURE_TEXT[failure];
   return (
     <section className="sheet__state" aria-labelledby={titleId}>
       <h3 id={titleId} ref={headingRef} tabIndex={-1}>
         {text.title}
       </h3>
-      <p>{text.detail}</p>
-      <div className="empty__acts">
-        <button type="button" className="btn btn--primary" onClick={onRetry}>
-          Erneut versuchen
-        </button>
-      </div>
+      <p>{outage === null ? text.detail : OUTAGE_DETAIL[outage]}</p>
+      {outage === null ? (
+        <div className="empty__acts">
+          <button type="button" className="btn btn--primary" onClick={onRetry}>
+            Erneut versuchen
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }
