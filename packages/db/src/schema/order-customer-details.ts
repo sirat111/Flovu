@@ -14,8 +14,8 @@ export const orderCustomerDetails = pgTable(
     contactName: text('contact_name'),
     contactPhone: text('contact_phone'),
     note: text('note'),
-    // Eingefrorene Lieferadresse, gespeichert wie erfasst, nur ohne Rand-Leerraum; gematcht wurde ueber
-    // die normalisierte Form.
+    // Lieferadresse, gespeichert wie erfasst, nur ohne Rand-Leerraum; gematcht wurde ueber die normalisierte
+    // Form. Aendern duerfen sie nur `amendOrder` und der Nachtrag `completeDeliveryAddress` (ADR 0022).
     deliveryStreet: text('delivery_street'),
     deliveryHouseNumber: text('delivery_house_number'),
     deliveryPostalCode: text('delivery_postal_code'),

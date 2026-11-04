@@ -169,6 +169,14 @@ export {
   type AcknowledgeOrderResult,
 } from './acknowledge-order.js';
 export {
+  CompleteDeliveryAddressInputSchema,
+  type CompleteDeliveryAddressInput,
+  CompleteDeliveryAddressErrorSchema,
+  type CompleteDeliveryAddressError,
+  CompleteDeliveryAddressResultSchema,
+  type CompleteDeliveryAddressResult,
+} from './complete-delivery-address.js';
+export {
   CancelOrderInputSchema,
   type CancelOrderInput,
   CancelOrderErrorSchema,
@@ -337,6 +345,8 @@ export {
   type AdvanceOrderBody,
   AcknowledgeOrderBodySchema,
   type AcknowledgeOrderBody,
+  CompleteDeliveryAddressBodySchema,
+  type CompleteDeliveryAddressBody,
   CancelOrderBodySchema,
   type CancelOrderBody,
   AmendOrderBodySchema,

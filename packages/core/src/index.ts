@@ -116,6 +116,7 @@ export { mayCancel, type CancelRight, type CancelRightInput } from './cancel-rig
 export { checkEndReason, type EndReasonCheck, type EndReasonInput } from './end-reason-rule.js';
 export { advanceOrder } from './advance-order.js';
 export { acknowledgeOrder } from './acknowledge-order.js';
+export { completeDeliveryAddress } from './complete-delivery-address.js';
 export { cancelOrder } from './cancel-order.js';
 
 // Bestellung aendern und Nachdruck-Entscheidung

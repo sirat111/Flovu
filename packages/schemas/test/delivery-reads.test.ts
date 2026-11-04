@@ -119,6 +119,12 @@ describe('MIN_STREET_PREFIX_LENGTH', () => {
 });
 
 describe('StreetSearchBodySchema', () => {
+  it('a combining mark in front is rejected, with or without a blank before it', () => {
+    const mark = String.fromCodePoint(0x0301);
+    expect(StreetSearchBodySchema.safeParse({ prefix: `${mark}We` }).success).toBe(false);
+    expect(StreetSearchBodySchema.safeParse({ prefix: ` ${mark}We` }).success).toBe(false);
+  });
+
   it('trims the prefix and allows a short or empty one (answered with an empty list)', () => {
     expect(StreetSearchBodySchema.parse({ prefix: '  Linden ' })).toEqual({ prefix: 'Linden' });
     expect(StreetSearchBodySchema.safeParse({ prefix: '' }).success).toBe(true);

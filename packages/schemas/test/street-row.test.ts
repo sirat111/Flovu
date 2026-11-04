@@ -95,6 +95,28 @@ describe('normalisations are idempotent (S4)', () => {
   });
 });
 
+describe('StreetRowSchema rejects characters without meaning', () => {
+  it.each([
+    ['a lone surrogate', `Haupt${String.fromCharCode(0xd800)}straße`],
+    ['a noncharacter', `Haupt${String.fromCodePoint(0xfffe)}straße`],
+    ['a combining mark in front', `${String.fromCodePoint(0x0301)}Hauptstraße`],
+  ])('rejects %s in the street', (_label, street) => {
+    expect(StreetRowSchema.safeParse({ ...valid, street }).success).toBe(false);
+  });
+
+  // Was als nicht belegt gilt, haengt vom Unicode-Stand der Laufzeit ab; Server und Tablet koennen sich da
+  // unterscheiden, und eine Zeile mit einem neuen Zeichen darf die Liste nicht kippen.
+  it('does not depend on which code points this runtime knows as assigned', () => {
+    const street = `Haupt${String.fromCodePoint(0x0378)}straße`;
+    expect(StreetRowSchema.safeParse({ ...valid, street }).success).toBe(true);
+  });
+
+  it('accepts a decomposed umlaut, the list stores street names as OSM carries them', () => {
+    const street = `Mu${String.fromCodePoint(0x0308)}hlenweg`;
+    expect(StreetRowSchema.safeParse({ ...valid, street }).success).toBe(true);
+  });
+});
+
 describe('StreetRowSchema rejects further invisible characters', () => {
   const bad: Array<[string, string]> = [
     ['a private use character (Co)', '\uE000'],
