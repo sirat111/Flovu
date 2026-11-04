@@ -102,6 +102,7 @@ export {
   normalizeDistrict,
 } from './delivery-zone.js';
 export {
+  OPENING_LOOKAHEAD_DAYS,
   TIME_OF_DAY_PATTERN,
   TimeOfDaySchema,
   type TimeOfDay,
@@ -488,6 +489,8 @@ export {
   type CollectCharge,
   DeliveryChargeSchema,
   type DeliveryCharge,
+  OpeningStateSchema,
+  type OpeningState,
   OrderQuoteSchema,
   type OrderQuote,
   PreviewIncompleteReasonSchema,

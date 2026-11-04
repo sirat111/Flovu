@@ -13,6 +13,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Eine Position kann eine kurze Notiz tragen. Sie wird LOESCHBAR gespeichert
@@ -46,6 +47,7 @@ describe('createOrder — position note is stored in order_item_notes, not in th
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });

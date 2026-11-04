@@ -18,6 +18,7 @@ const SMALL = '0a7a0a7a-0a7a-4a7a-8a7a-000000002301';
 function accepted(): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'pickup',
       goods: { ok: true, lines: [], item_totals: [], subtotal_cents: 1400, tax_cents: 0 },
       charge: { kind: 'collect', computed_total_cents: 1400, exceeds_limits: false },
@@ -187,6 +188,7 @@ describe('useOrderPreview: Lieferung ohne Ort', () => {
   function awaitingPlace(): PreviewOrderResult {
     const preview = OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: 'delivery',
         delivery: { awaiting_place: true },
         goods: { ok: true, lines: [], item_totals: [], subtotal_cents: 1400, tax_cents: 0 },

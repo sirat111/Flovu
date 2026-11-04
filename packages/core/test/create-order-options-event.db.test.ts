@@ -17,6 +17,7 @@ import {
   seedVariant,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Ereignis bleibt schlank ([FEST 7/8]): `order.created` traegt NUR IDs und
@@ -43,6 +44,7 @@ describe('createOrder — order.created stays lean, extras only in order_items',
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const menuId = await seedMenu(migrator, tenant.id);
     const categoryId = await seedCategory(migrator, tenant.id, menuId);
     itemId = await seedItem(migrator, tenant.id, categoryId, { name: 'Pizza (erfunden)' });

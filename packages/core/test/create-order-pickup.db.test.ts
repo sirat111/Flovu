@@ -13,6 +13,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Dünnster Durchstich: `createOrder` legt eine Abholbestellung an (FA-01-T9 Anruf/voice, FA-05-T4 von
@@ -48,6 +49,7 @@ describe('createOrder — pickup (FA-01-T9 voice, FA-05-T4 manual)', () => {
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     const item = await seedOrderableItem(migrator, tenant.id, tree.categoryId, { priceCents: 795 });
     itemId = item.itemId;

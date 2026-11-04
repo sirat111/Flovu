@@ -9,6 +9,7 @@ import {
   seedDeliveryZoneArea,
   seedItem,
   seedMenu,
+  seedClosure,
   seedOpeningHours,
   seedOption,
   seedOptionVariantPrice,
@@ -563,6 +564,42 @@ async function countByStatus(tenantId: string): Promise<Record<string, number>> 
 export interface SeedOptions {
   // Zusaetzlich eine am Vortag angenommene, heute uebergebene Bestellung (fuer die Seite „Heute").
   readonly earlierDayOrder?: boolean;
+  // Nach dem Anlegen der Bestellungen ab jetzt geschlossen: fuer Vorfuehrung und Ende-zu-Ende-Tests.
+  readonly closedNow?: boolean;
+}
+
+// Ohne diese Ausnahmen haette das Testrestaurant rund um die Uhr offen. Bis 21 Uhr oeffnet es nach zwei
+// Stunden, spaeter erst am naechsten Morgen; so nennt die Annahme „heute“ bzw. „morgen“.
+async function closeFromNow(migrator: DbClient, tenantId: string, now: Date): Promise<void> {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: TIMEZONE,
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).format(now),
+  );
+  const today = businessDateFor(now, TIMEZONE, '00:00');
+  if (hour <= 21) {
+    await seedClosure(migrator, tenantId, {
+      kind: 'sonderzeit',
+      dateFrom: today,
+      dateTo: today,
+      specialOpen: `${String(hour + 2).padStart(2, '0')}:00`,
+      specialClose: '23:30',
+    });
+    return;
+  }
+  const tomorrow = new Date(Date.parse(`${today}T00:00:00.000Z`) + 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  await seedClosure(migrator, tenantId, { kind: 'feiertag', dateFrom: today, dateTo: today });
+  await seedClosure(migrator, tenantId, {
+    kind: 'sonderzeit',
+    dateFrom: tomorrow,
+    dateTo: tomorrow,
+    specialOpen: '11:00',
+    specialClose: '22:00',
+  });
 }
 
 export async function runSeed(
@@ -628,6 +665,7 @@ export async function runSeed(
   for (const order of orders) {
     await placeOrder(tenant.id, counter.userId, order, deps);
   }
+  if (options.closedNow === true) await closeFromNow(migrator, tenant.id, deps.now());
 
   return {
     tenantId: tenant.id,

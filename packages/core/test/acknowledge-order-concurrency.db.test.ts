@@ -20,6 +20,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Zwei gleichzeitige Quittungen DERSELBEN Bestellung (zwei Tablets, ein Tipp je Tablet) duerfen GENAU
@@ -42,6 +43,7 @@ describe('acknowledgeOrder under concurrency — exactly one event wins', () => 
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });

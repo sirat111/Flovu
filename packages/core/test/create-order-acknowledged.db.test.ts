@@ -13,6 +13,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // `createOrder` nimmt `acknowledged` als Tatsache von der Eingangsschicht entgegen: die manuelle
@@ -35,6 +36,7 @@ describe('createOrder — acknowledged as a fact from the entry layer', () => {
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });

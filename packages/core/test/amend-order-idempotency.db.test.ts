@@ -13,6 +13,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // FA-11-T13: Dieselbe Aenderung zweimal mit demselben `idempotency_key` → EINE
@@ -31,6 +32,7 @@ describe('amendOrder — idempotency (FA-11-T13: same key twice = one revision, 
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
       priceCents: 795,

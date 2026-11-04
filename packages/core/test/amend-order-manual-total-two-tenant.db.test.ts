@@ -14,6 +14,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Mandantentrennung beim Aendern einer Bestellung mit gesetztem Gesamtpreis (ADR 0046): B kann die
@@ -38,7 +39,9 @@ describe('amendOrder on an order with a set total honours tenant isolation (B ca
     migrator = await connectMigrator();
     app = await connectApp();
     tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria Preis A (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantA.id);
     tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria Preis B (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantB.id);
     const tree = await seedMenuTree(migrator, tenantA.id);
     ({ itemId: itemA, variantId: variantA } = await seedOrderableItem(
       migrator,

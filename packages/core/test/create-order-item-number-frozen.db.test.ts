@@ -14,6 +14,7 @@ import {
   seedTenant,
   seedVariant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Die Artikelnummer (`menu_items.item_number`) wird bei `createOrder` in die Position eingefroren
@@ -32,6 +33,7 @@ describe('createOrder — freezes the article number into the order position', (
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     ({ categoryId } = await seedMenuTree(migrator, tenant.id));
   });
 

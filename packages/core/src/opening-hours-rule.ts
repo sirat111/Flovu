@@ -1,4 +1,10 @@
-import { ClosureKindSchema, type Closure, type OpeningHours } from '@fluvo/schemas';
+import {
+  ClosureKindSchema,
+  OPENING_LOOKAHEAD_DAYS,
+  type Closure,
+  type OpeningHours,
+} from '@fluvo/schemas';
+import { zonedWallTimeToUtc } from './business-date.js';
 import { minutesOfDay } from './time-of-day.js';
 
 // „Ist zur Zeit X geoeffnet?" (FA-18). Regeln:
@@ -11,6 +17,7 @@ import { minutesOfDay } from './time-of-day.js';
 //    Beginntag hat kein Fenster (auch nicht nach Mitternacht); `sonderzeit` → nur
 //    `special_open..special_close` statt der Wochenregel. Volle Schliessung schlaegt Sonderzeit.
 //  - Unabhaengig von `business_day_cutoff` (Geschaeftstag ist eine andere Frage, business-date.ts).
+// „Wann wird wieder geoeffnet?" (`nextOpeningAt`) liest dieselben Fenster und Ausnahmen.
 
 export type OpeningWindow = Pick<OpeningHours, 'weekday' | 'open_time' | 'close_time'>;
 
@@ -78,12 +85,11 @@ function crossesMidnight(window: MinuteWindow): boolean {
   return window.close < window.open;
 }
 
-export function isOpenAt(
+// Ortszeit des Zeitpunkts: Minute des Tages und das Ortsdatum als UTC-Mitternacht.
+function localClock(
   now: Date,
   timezone: string,
-  openingHours: readonly OpeningWindow[],
-  closures: readonly DatedClosure[],
-): boolean {
+): { readonly nowMinutes: number; readonly todayUtc: number } {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
     hourCycle: 'h23',
@@ -93,12 +99,23 @@ export function isOpenAt(
     hour: '2-digit',
     minute: '2-digit',
   }).formatToParts(now);
-  const nowMinutes = partValue(parts, 'hour') * 60 + partValue(parts, 'minute');
-  const todayUtc = Date.UTC(
-    partValue(parts, 'year'),
-    partValue(parts, 'month') - 1,
-    partValue(parts, 'day'),
-  );
+  return {
+    nowMinutes: partValue(parts, 'hour') * 60 + partValue(parts, 'minute'),
+    todayUtc: Date.UTC(
+      partValue(parts, 'year'),
+      partValue(parts, 'month') - 1,
+      partValue(parts, 'day'),
+    ),
+  };
+}
+
+export function isOpenAt(
+  now: Date,
+  timezone: string,
+  openingHours: readonly OpeningWindow[],
+  closures: readonly DatedClosure[],
+): boolean {
+  const { nowMinutes, todayUtc } = localClock(now, timezone);
   const today = localDayFromUtcMidnight(todayUtc);
   const yesterday = localDayFromUtcMidnight(todayUtc - MS_PER_DAY);
 
@@ -112,4 +129,35 @@ export function isOpenAt(
   return windowsForBeginDay(yesterday, openingHours, closures).some(
     (w) => crossesMidnight(w) && nowMinutes < w.close,
   );
+}
+
+// Der naechste Fensterbeginn nach `now`, nach denselben Regeln wie `isOpenAt`; `null`, wenn im Vorausblick
+// keiner liegt (keine Zeiten gepflegt, langer Urlaub). Ein Fenster mit `open === close` ist nie offen und
+// zaehlt nicht.
+export function nextOpeningAt(
+  now: Date,
+  timezone: string,
+  openingHours: readonly OpeningWindow[],
+  closures: readonly DatedClosure[],
+): Date | null {
+  const { todayUtc } = localClock(now, timezone);
+  for (let offset = 0; offset <= OPENING_LOOKAHEAD_DAYS; offset += 1) {
+    const dayUtc = todayUtc + offset * MS_PER_DAY;
+    const calendar = new Date(dayUtc);
+    const opens = windowsForBeginDay(localDayFromUtcMidnight(dayUtc), openingHours, closures)
+      .filter((w) => w.open !== w.close)
+      .map((w) => w.open)
+      .sort((a, b) => a - b);
+    for (const open of opens) {
+      const opening = zonedWallTimeToUtc(
+        calendar.getUTCFullYear(),
+        calendar.getUTCMonth() + 1,
+        calendar.getUTCDate(),
+        open,
+        timezone,
+      );
+      if (opening.getTime() > now.getTime()) return opening;
+    }
+  }
+  return null;
 }

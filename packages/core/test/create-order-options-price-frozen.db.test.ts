@@ -17,6 +17,7 @@ import {
   seedVariant,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Preis-Einfrieren der Extras (Briefing §5.2 „historische Bestellungen haengen nie an der aktuellen
@@ -37,6 +38,7 @@ describe('createOrder — frozen option surcharge survives a later card change',
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const menuId = await seedMenu(migrator, tenant.id);
     const categoryId = await seedCategory(migrator, tenant.id, menuId);
     itemId = await seedItem(migrator, tenant.id, categoryId, { name: 'Pizza (erfunden)' });

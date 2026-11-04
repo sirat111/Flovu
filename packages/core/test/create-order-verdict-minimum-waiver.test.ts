@@ -37,6 +37,7 @@ const LINE_1500: FrozenOrderLine = {
 };
 
 const BELOW: OrderQuote = {
+  open: true,
   order_type: 'delivery',
   delivery: { ok: true, terms: TERMS },
   goods: {
@@ -55,6 +56,7 @@ const BELOW: OrderQuote = {
 };
 
 const REACHED: OrderQuote = {
+  open: true,
   order_type: 'delivery',
   delivery: { ok: true, terms: TERMS },
   goods: {
@@ -112,6 +114,7 @@ describe('createOrderVerdict — waiving the minimum order value', () => {
   it('still rejects exceeded limits with invalid_input', () => {
     const verdict = createOrderVerdict(
       {
+        open: true,
         order_type: 'delivery',
         delivery: { ok: true, terms: TERMS },
         goods: {
@@ -136,6 +139,7 @@ describe('createOrderVerdict — waiving the minimum order value', () => {
   it('lets a delivery rejection go first', () => {
     const verdict = createOrderVerdict(
       {
+        open: true,
         order_type: 'delivery',
         delivery: { ok: false, error: 'outside_delivery_area' },
         goods: BELOW.goods,
@@ -149,6 +153,7 @@ describe('createOrderVerdict — waiving the minimum order value', () => {
   it('lets a position rejection go first', () => {
     const verdict = createOrderVerdict(
       {
+        open: true,
         order_type: 'delivery',
         delivery: { ok: true, terms: TERMS },
         goods: { ok: false, error: 'item_unavailable', item_index: 0 },

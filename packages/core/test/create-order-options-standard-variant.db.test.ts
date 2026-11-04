@@ -17,6 +17,7 @@ import {
   seedVariant,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Variantenloser Artikel: ein Getraenk ohne Groesse hat GENAU EINE Standardvariante, und ein
@@ -42,6 +43,7 @@ describe('createOrder — options on a variantless item (standard variant)', () 
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const menuId = await seedMenu(migrator, tenant.id);
     const categoryId = await seedCategory(migrator, tenant.id, menuId);
     itemId = await seedItem(migrator, tenant.id, categoryId, {

@@ -4,6 +4,7 @@ import type {
   DeliveryCharge,
   DeliveryTerms,
   DeliveryTermsError,
+  OpeningState,
   OrderLinesError,
   OrderPreview,
   OrderQuote,
@@ -14,6 +15,7 @@ import type {
 } from '@fluvo/core';
 import type {
   AwaitingPlace,
+  OpeningState as OpeningStateView,
   OrderPreviewResponse,
   OrderQuote as OrderQuoteView,
   PreviewIncompleteReason,
@@ -48,6 +50,12 @@ const CHECKS = {
   deliveryCharge: true satisfies Equal<
     DeliveryCharge,
     Extract<NonNullable<OrderQuoteView['charge']>, { kind: 'delivery' }>
+  >,
+  // Der Öffnungszustand des Kerns ist genau das Schema, und die Rechnung trägt dieselben Teile.
+  openingState: true satisfies Equal<OpeningState, OpeningStateView>,
+  openingInQuote: true satisfies Equal<
+    Pick<Extract<OrderQuoteView, { open: false }>, 'open' | 'reopens_at'>,
+    Extract<OpeningStateView, { open: false }>
   >,
   // Kein Ort: Der Zustand steht im Lieferteil und im Urteil, nie als Fehlercode.
   awaitingPlace: true satisfies Equal<AwaitingPlace, Exclude<QuoteDelivery, { ok: boolean }>>,

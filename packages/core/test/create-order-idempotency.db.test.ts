@@ -14,6 +14,7 @@ import {
   seedTenant,
   type SeededTenant,
   countOrders,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Idempotenz je Tenant ueber `idempotency_key` (FA-01-T31 / 13a):
@@ -33,6 +34,7 @@ describe('createOrder — idempotency (same key → one order, one event)', () =
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
       priceCents: 795,

@@ -11,6 +11,10 @@ export const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d
 export const TimeOfDaySchema = z.string().regex(TIME_OF_DAY_PATTERN, 'time must be HH:MM');
 export type TimeOfDay = z.infer<typeof TimeOfDaySchema>;
 
+// So weit schaut die Regel „wann wird wieder geoeffnet?" voraus; dahinter ist keine Oeffnung bekannt. Hier,
+// damit Kern und Oberflaeche dieselbe Zahl nennen (die Oberflaeche importiert nur dieses Paket).
+export const OPENING_LOOKAHEAD_DAYS = 14;
+
 // 0 = Sonntag … 6 = Samstag wie JS `Date.getDay()`. Es ist der Beginntag des Fensters.
 export const WeekdaySchema = z.number().int().min(0).max(6);
 export type Weekday = z.infer<typeof WeekdaySchema>;

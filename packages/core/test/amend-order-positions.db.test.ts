@@ -13,6 +13,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // FA-11-T1/T11/T27, K3-T8: `amendOrder` aendert die Positionen einer offenen,
@@ -44,6 +45,7 @@ describe('amendOrder — positions create a new revision, revision 1 is kept (FA
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
       priceCents: PRICE,

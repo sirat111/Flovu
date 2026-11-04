@@ -100,11 +100,12 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
   it('still prices the goods when the restaurant is closed', async () => {
     const q = await quote(delivery(POSTAL.centre, [pizzaOnce()]), TUESDAY_BEFORE_OPEN_BERLIN);
     expect(q).toMatchObject({
-      delivery: { ok: false, error: 'closed' },
+      open: false,
+      reopens_at: '2026-10-06T09:00:00.000Z',
       goods: { ok: true, subtotal_cents: 1200 },
       charge: null,
     });
-    expect(q).not.toHaveProperty('delivery.terms');
+    expect(q).not.toHaveProperty('delivery');
   });
 
   it('still returns zone and fee when a position is rejected', async () => {
@@ -115,6 +116,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
       ]),
     );
     expect(q).toEqual({
+      open: true,
       order_type: 'delivery',
       delivery: {
         ok: true,
@@ -156,6 +158,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
       items: [{ item_id: f.pizza.itemId, variant_id: f.drink.variantId, quantity: 1 }, pizzaOnce()],
     });
     expect(q).toEqual({
+      open: true,
       order_type: 'pickup',
       goods: { ok: false, error: 'not_found', item_index: 0 },
       charge: null,
@@ -214,6 +217,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
     const pizzaTax = includedTax(3000, 'standard');
     const drinkTax = includedTax(750, 'reduced');
     expect(q).toEqual({
+      open: true,
       order_type: 'takeaway',
       goods: {
         ok: true,
@@ -342,6 +346,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
     it('prices the goods and gives neither a zone, a fee nor a charge', async () => {
       const q = await quote(noPlace([pizzaOnce()]));
       expect(q).toEqual({
+        open: true,
         order_type: 'delivery',
         delivery: { awaiting_place: true },
         goods: {
@@ -384,6 +389,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
         ]),
       );
       expect(q).toEqual({
+        open: true,
         order_type: 'delivery',
         delivery: { awaiting_place: true },
         goods: { ok: false, error: 'item_unavailable', item_index: 1 },
@@ -391,13 +397,15 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
       });
     });
 
-    it('does not judge the opening hours: closed belongs to the zone terms', async () => {
+    it('reads the opening hours first: closed comes before the missing place', async () => {
       const q = await quote(noPlace([pizzaOnce()]), TUESDAY_BEFORE_OPEN_BERLIN);
       expect(q).toMatchObject({
-        delivery: { awaiting_place: true },
+        open: false,
+        reopens_at: '2026-10-06T09:00:00.000Z',
         goods: { ok: true, subtotal_cents: 1200 },
         charge: null,
       });
+      expect(q).not.toHaveProperty('delivery');
     });
   });
 

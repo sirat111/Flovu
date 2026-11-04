@@ -110,6 +110,7 @@ function collectPreview(
 ): PreviewOrderResult {
   const preview: OrderPreviewResponse = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: orderType,
       goods: {
         ok: true,
@@ -153,6 +154,7 @@ function funghiLarge(quantity: number, lineTotalCents: number): ServerLine {
 function rejectedFirstPosition(): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'pickup',
       goods: { ok: false, error: 'item_unavailable', item_index: 0 },
       charge: null,
@@ -168,6 +170,7 @@ function rejectedFirstPosition(): PreviewOrderResult {
 function awaitingPlace(subtotalCents: number): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'delivery',
       delivery: { awaiting_place: true },
       goods: { ok: true, lines: [], item_totals: [], subtotal_cents: subtotalCents, tax_cents: 0 },
@@ -257,6 +260,7 @@ function DraftHolder({
   const draftRef = useRef(initialDraft);
   return (
     <NewOrderPage
+      timezone="Europe/Berlin"
       api={api}
       draft={draft}
       onDraftChange={(expected, next) => {
@@ -1345,6 +1349,7 @@ describe('NewOrderPage: Vorschau nach Fehlern', () => {
   it('zeigt über der Obergrenze die Summe des Servers und daneben den Grund, keinen Knopf', async () => {
     const over = OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: 'pickup',
         goods: {
           ok: true,

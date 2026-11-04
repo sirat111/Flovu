@@ -78,6 +78,7 @@ const MENU = OrderingMenuSchema.parse({
 
 const PREVIEW = OrderPreviewResponseSchema.parse({
   quote: {
+    open: true,
     order_type: 'pickup',
     goods: {
       ok: true,

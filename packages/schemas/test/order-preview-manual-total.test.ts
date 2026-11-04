@@ -23,7 +23,11 @@ describe('OrderQuoteDraftSchema — a manually set total', () => {
     ['takeaway', { order_type: 'takeaway', items: [POSITION] }],
     [
       'delivery',
-      { order_type: 'delivery', items: [POSITION], delivery_address: { postal_code: '99901' } },
+      {
+        order_type: 'delivery',
+        items: [POSITION],
+        delivery_address: { postal_code: '99901' },
+      },
     ],
   ])('accepts manual_total_cents for a %s draft', (_name, draft) => {
     const parsed = OrderQuoteDraftSchema.safeParse({ ...draft, manual_total_cents: 1000 });
@@ -111,10 +115,11 @@ const DELIVERY_MET = {
 };
 const DELIVERY_SHORT = { ...DELIVERY_MET, minimum_order_shortfall_cents: 200 };
 
-const PICKUP = { order_type: 'pickup', goods: PRICED, charge: COLLECT };
-const PICKUP_OVER = { order_type: 'pickup', goods: PRICED, charge: COLLECT_OVER };
-const PICKUP_REJECTED = { order_type: 'pickup', goods: REJECTED, charge: null };
+const PICKUP = { open: true, order_type: 'pickup', goods: PRICED, charge: COLLECT };
+const PICKUP_OVER = { open: true, order_type: 'pickup', goods: PRICED, charge: COLLECT_OVER };
+const PICKUP_REJECTED = { open: true, order_type: 'pickup', goods: REJECTED, charge: null };
 const DELIVERY = (charge: unknown) => ({
+  open: true,
   order_type: 'delivery',
   delivery: KNOWN_ZONE,
   goods: PRICED,
@@ -196,7 +201,7 @@ describe('OrderPreviewResponseSchema — computed total and manual total', () =>
     ).toBe(false);
     expect(
       accepts(
-        { order_type: 'delivery', delivery: KNOWN_ZONE, goods: REJECTED, charge: null },
+        { open: true, order_type: 'delivery', delivery: KNOWN_ZONE, goods: REJECTED, charge: null },
         fail('item_unavailable'),
         { total_cents: 1000, computed_total_cents: 1550 },
       ),
@@ -252,6 +257,7 @@ describe('OrderPreviewResponseSchema — a set total above the limit', () => {
     [
       'when the delivery is rejected',
       {
+        open: true,
         order_type: 'delivery',
         delivery: { ok: false, error: 'outside_delivery_area' },
         goods: PRICED,

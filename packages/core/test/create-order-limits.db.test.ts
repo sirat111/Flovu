@@ -13,6 +13,7 @@ import {
   seedTenant,
   type SeededTenant,
   countOrders,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Obergrenzen an der Bestellgrenze (Q35/Q36), NICHT in price.ts:
@@ -40,6 +41,7 @@ describe('createOrder — computed amount and unit-price limits', () => {
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     ({ categoryId } = await seedMenuTree(migrator, tenant.id));
     // Einzelpreis genau an der Obergrenze (1 000 EUR) — gueltig, auch mit Menge 1.
     maxUnit = await seedOrderableItem(migrator, tenant.id, categoryId, {

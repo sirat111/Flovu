@@ -30,6 +30,7 @@ function answer(draft: OrderQuoteDraft): PreviewOrderResult {
   const manual = draft.manual_total_cents;
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'pickup',
       goods: { ok: true, lines: [], item_totals: [], subtotal_cents: COMPUTED, tax_cents: 0 },
       charge: { kind: 'collect', computed_total_cents: COMPUTED, exceeds_limits: false },

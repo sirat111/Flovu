@@ -17,6 +17,7 @@ import {
   seedVariant,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Mandantentrennung ueber den Kern-Befehl mit Extras (Pflicht, Skill fluvo-multi-tenant): Eine
@@ -69,7 +70,9 @@ describe("createOrder — option tenant isolation (A cannot use B's option)", ()
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenantA = await seedTenant(migrator, { name: 'Pizzeria A (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantA.id);
     tenantB = await seedTenant(migrator, { name: 'Pizzeria B (erfunden)' });
+    await seedAlwaysOpen(migrator, tenantB.id);
     sideA = await seedSide(tenantA.id);
     sideB = await seedSide(tenantB.id);
   });

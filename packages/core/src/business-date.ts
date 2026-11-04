@@ -75,7 +75,7 @@ function zoneOffsetMs(timezone: string, instant: Date): number {
 
 // UTC-Zeitpunkt zu einer Ortswanduhrzeit (Datum + HH:MM) in der Zeitzone. Zwei Durchlaeufe fangen den
 // Sommerzeit-Sprung ab (der Offset am ersten Schaetzwert kann sich am Ergebnis noch aendern).
-function zonedWallTimeToUtc(
+export function zonedWallTimeToUtc(
   year: number,
   month: number,
   day: number,

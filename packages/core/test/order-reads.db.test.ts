@@ -20,7 +20,7 @@ import {
   seedDeliveryZoneArea,
   seedItem,
   seedMenuTree,
-  seedOpeningHours,
+  seedAlwaysOpen,
   seedTenant,
   seedVariant,
   type SeededTenant,
@@ -87,11 +87,7 @@ describe('readTodayOrders / readOrderDetail — order overview read paths', () =
       minOrderCents: 0,
     });
     await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: IN_ZONE });
-    await seedOpeningHours(migrator, tenant.id, {
-      weekday: 2,
-      openTime: '11:00',
-      closeTime: '22:00',
-    });
+    await seedAlwaysOpen(migrator, tenant.id);
     return { tenant, itemId, variantId, zoneName };
   }
 

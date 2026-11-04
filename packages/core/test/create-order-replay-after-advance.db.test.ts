@@ -14,6 +14,7 @@ import {
   seedTenant,
   type SeededTenant,
   countOrders,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Eine verspaetete Wiederholung mit demselben idempotency_key liefert IMMER die bestehende
@@ -88,6 +89,7 @@ describe('createOrder — late replay returns the existing order with its curren
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId, {
       priceCents: 795,

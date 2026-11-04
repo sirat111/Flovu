@@ -52,7 +52,13 @@ export {
   type ZoneArea,
   type ZoneResolution,
 } from './zone-assignment.js';
-export { isOpenAt, type OpeningWindow, type DatedClosure } from './opening-hours-rule.js';
+export {
+  isOpenAt,
+  nextOpeningAt,
+  type OpeningWindow,
+  type DatedClosure,
+} from './opening-hours-rule.js';
+export { resolveOpeningState, type OpeningState } from './opening-state.js';
 // Strassenvorschlaege aus der gemeinsamen Liste, begrenzt auf das eigene Liefergebiet (ADR 0029)
 export { findStreetSuggestions } from './street-suggestions.js';
 // Orte des Liefergebiets und Strassenvorschlaege mit Ort fuer die Annahme

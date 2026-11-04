@@ -54,6 +54,7 @@ const LINE_795: FrozenOrderLine = {
 };
 
 const PICKUP_1200: OrderQuote = {
+  open: true,
   order_type: 'pickup',
   goods: {
     ok: true,
@@ -65,9 +66,10 @@ const PICKUP_1200: OrderQuote = {
   charge: { kind: 'collect', computed_total_cents: 1200, exceeds_limits: false },
 };
 
-const TAKEAWAY_1200: OrderQuote = { ...PICKUP_1200, order_type: 'takeaway' };
+const TAKEAWAY_1200: OrderQuote = { ...PICKUP_1200, open: true, order_type: 'takeaway' };
 
 const DELIVERY_2650: OrderQuote = {
+  open: true,
   order_type: 'delivery',
   delivery: { ok: true, terms: TERMS },
   goods: {
@@ -86,6 +88,7 @@ const DELIVERY_2650: OrderQuote = {
 };
 
 const DELIVERY_BELOW_MINIMUM: OrderQuote = {
+  open: true,
   order_type: 'delivery',
   delivery: { ok: true, terms: TERMS },
   goods: {
@@ -333,6 +336,7 @@ describe('createOrderVerdict — limits', () => {
     expect(
       createOrderVerdict(
         {
+          open: true,
           order_type: 'delivery',
           delivery: { ok: false, error: 'outside_delivery_area' },
           goods: DELIVERY_2650.goods,
@@ -344,6 +348,7 @@ describe('createOrderVerdict — limits', () => {
     expect(
       createOrderVerdict(
         {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'item_unavailable', item_index: 0 },
           charge: null,

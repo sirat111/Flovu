@@ -1,5 +1,6 @@
 import type { Client } from 'pg';
 import { runAsTenant } from './db-clients.js';
+import { seedAlwaysOpen } from './seed-delivery.js';
 import { seedCategory, seedItem, seedMenu, seedVariant } from './seed-menu.js';
 import { seedTenant } from './seed.js';
 
@@ -60,14 +61,16 @@ export interface OrderableTenant {
   readonly variantId: string;
 }
 
-// Frischer Tenant mit Karte und einem bestellbaren Artikel — fuer Tests, die je Fall einen eigenen
-// Tenant brauchen, damit sich Zustaende (Schichten, Abschluesse) nicht gegenseitig beeinflussen.
+// Frischer Tenant mit Karte und einem bestellbaren Artikel, rund um die Uhr geoeffnet — fuer Tests, die je
+// Fall einen eigenen Tenant brauchen, damit sich Zustaende (Schichten, Abschluesse) nicht gegenseitig
+// beeinflussen.
 export async function seedOrderableTenant(
   migrator: Client,
   label: string,
   itemOverrides: Parameters<typeof seedOrderableItem>[3] = {},
 ): Promise<OrderableTenant> {
   const tenant = await seedTenant(migrator, { name: `Test-Pizzeria ${label} (erfunden)` });
+  await seedAlwaysOpen(migrator, tenant.id);
   const tree = await seedMenuTree(migrator, tenant.id);
   const { itemId, variantId } = await seedOrderableItem(
     migrator,

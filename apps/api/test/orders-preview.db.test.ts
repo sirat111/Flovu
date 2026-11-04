@@ -314,6 +314,7 @@ describe('POST /api/orders/preview', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toMatchObject({
         quote: {
+          open: true,
           order_type: 'delivery',
           delivery: {
             ok: true,
@@ -429,6 +430,7 @@ describe('POST /api/orders/preview', () => {
       expect(foreignItem.statusCode).toBe(200);
       expect(foreignItem.json()).toEqual({
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'not_found', item_index: 0 },
           charge: null,
@@ -475,6 +477,7 @@ describe('POST /api/orders/preview', () => {
         expect(await writeState(migrator, f.tenantId)).toEqual(before);
         expect(OrderPreviewResponseSchema.parse(res.json())).toMatchObject({
           quote: {
+            open: true,
             order_type: 'delivery',
             delivery: { awaiting_place: true },
             goods: { ok: true, subtotal_cents: 795 },
@@ -534,6 +537,7 @@ describe('POST /api/orders/preview', () => {
         expect(foreign.statusCode).toBe(200);
         expect(foreign.json()).toEqual({
           quote: {
+            open: true,
             order_type: 'delivery',
             delivery: { awaiting_place: true },
             goods: { ok: false, error: 'not_found', item_index: 0 },
@@ -749,6 +753,7 @@ describe('POST /api/orders/preview', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'not_found', item_index: 0 },
           charge: null,

@@ -45,6 +45,7 @@ const MENU = OrderingMenuSchema.parse({
 
 const PREVIEW = OrderPreviewResponseSchema.parse({
   quote: {
+    open: true,
     order_type: 'pickup',
     goods: {
       ok: true,
@@ -112,6 +113,7 @@ function fakeApi(menu: (call: number) => GetMenuResult = () => ({ status: 'ok', 
 function props(api: NewOrderApi, draft: OrderDraft, now: () => number): NewOrderPageProps {
   return {
     api,
+    timezone: 'Europe/Berlin',
     draft,
     onDraftChange: () => true,
     onBeginSend: () => true,

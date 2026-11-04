@@ -12,7 +12,7 @@ import {
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedMenuTree,
-  seedOpeningHours,
+  seedAlwaysOpen,
   seedOrderableItem,
   setRequireNameTakeaway,
   seedTenant,
@@ -74,6 +74,7 @@ describe('createOrder — the contact name never blocks an order (Q62)', () => {
 
   async function seedCounter(name: string, requireNameTakeaway?: boolean) {
     const tenant: SeededTenant = await seedTenant(migrator, { name });
+    await seedAlwaysOpen(migrator, tenant.id);
     if (requireNameTakeaway !== undefined) {
       await setRequireNameTakeaway(migrator, tenant.id, requireNameTakeaway);
     }
@@ -159,11 +160,6 @@ describe('createOrder — the contact name never blocks an order (Q62)', () => {
   describe('delivery', () => {
     async function seedDeliveryCounter(name: string) {
       const seeded = await seedCounter(name, true);
-      await seedOpeningHours(migrator, seeded.tenant.id, {
-        weekday: 2,
-        openTime: '11:00',
-        closeTime: '22:00',
-      });
       const zone = await seedDeliveryZone(migrator, seeded.tenant.id, {
         name: 'Nord (erfunden)',
         deliveryFeeCents: 250,

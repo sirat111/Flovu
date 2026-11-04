@@ -145,6 +145,7 @@ const TOTAL_WITH_CHEESE = 1777;
 function collect(draft: OrderQuoteDraft, totalCents: number): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'pickup',
       goods: {
         ok: true,
@@ -233,6 +234,7 @@ function DraftHolder({
   const draftRef = useRef(initialDraft);
   return (
     <NewOrderPage
+      timezone="Europe/Berlin"
       api={api}
       draft={draft}
       onDraftChange={(expected, next) => {
@@ -975,6 +977,7 @@ describe('NewOrderPage: Extra ohne Aufpreis für die Größe', () => {
       status: 'ok',
       preview: OrderPreviewResponseSchema.parse({
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'price_missing', item_index: 0 },
           charge: null,
@@ -997,6 +1000,7 @@ describe('NewOrderPage: Blatt einer verschwundenen Position', () => {
   function pageProps(api: NewOrderApi, draft: OrderDraft): NewOrderPageProps {
     return {
       api,
+      timezone: 'Europe/Berlin',
       draft,
       onDraftChange: () => true,
       onBeginSend: () => false,
@@ -1169,6 +1173,7 @@ function linesByVariant(quote: OrderQuoteDraft): PreviewOrderResult {
     status: 'ok',
     preview: OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: 'pickup',
         goods: {
           ok: true,
@@ -1371,6 +1376,7 @@ describe('NewOrderPage: Positionspreis im Blatt', () => {
       status: 'ok',
       preview: OrderPreviewResponseSchema.parse({
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'price_missing', item_index: 0 },
           charge: null,

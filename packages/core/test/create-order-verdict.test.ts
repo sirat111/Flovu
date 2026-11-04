@@ -3,10 +3,10 @@ import { MAX_ORDER_TOTAL_CENTS } from '@fluvo/schemas';
 import { describe, expect, it } from 'vitest';
 
 // Das Urteil ueber eine Rechnung waehlt die erste Ablehnung in fester Reihenfolge:
-// Lieferablehnung → Positionsablehnung → Mindestbestellwert → Obergrenzen. Rein, ohne DB: die
-// Rechnungen sind fertige Daten, hier wird nichts nachgerechnet. Ohne Ort gibt es nichts zu beurteilen:
-// das ist keine Ablehnung, sondern `incomplete`; nur eine abgelehnte Position haengt nicht am Ort
-// (ADR 0040, Nachtrag 2026-11-03).
+// geschlossen → Lieferablehnung → Positionsablehnung → Mindestbestellwert → Obergrenzen → gesetzter
+// Betrag. Rein, ohne DB: die Rechnungen sind fertige Daten, hier wird nichts nachgerechnet. Ohne Ort gibt
+// es nichts zu beurteilen: das ist keine Ablehnung, sondern `incomplete`; nur eine abgelehnte Position
+// haengt nicht am Ort (ADR 0040, Nachtrag 2026-11-03).
 
 const ITEM = '00000000-0000-4000-8000-0000000000b1';
 const TERMS = {
@@ -41,6 +41,7 @@ const LINE_1300: FrozenOrderLine = {
 };
 
 const DELIVERY_OK: OrderQuote = {
+  open: true,
   order_type: 'delivery',
   delivery: { ok: true, terms: TERMS },
   goods: {
@@ -59,6 +60,7 @@ const DELIVERY_OK: OrderQuote = {
 };
 
 const PICKUP_OK: OrderQuote = {
+  open: true,
   order_type: 'pickup',
   goods: {
     ok: true,
@@ -113,6 +115,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
 
   it('reports outside_delivery_area before an unavailable position', () => {
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'delivery',
       delivery: { ok: false, error: 'outside_delivery_area' },
       goods: { ok: false, error: 'item_unavailable', item_index: 0 },
@@ -121,18 +124,85 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
     expect(verdict).toEqual({ ok: false, error: 'outside_delivery_area' });
   });
 
-  it('reports closed before an unknown position', () => {
-    const verdict = createOrderVerdict({
-      order_type: 'delivery',
-      delivery: { ok: false, error: 'closed' },
-      goods: { ok: false, error: 'not_found', item_index: 2 },
-      charge: null,
+  describe('closed comes first, for every order type', () => {
+    const CLOSED = { open: false, reopens_at: '2026-10-06T15:00:00.000Z' } as const;
+    const COLLECT = { kind: 'collect', computed_total_cents: 1300, exceeds_limits: false } as const;
+
+    it('reports closed for a pickup and a takeaway that are priced in full', () => {
+      for (const order_type of ['pickup', 'takeaway'] as const) {
+        expect(
+          createOrderVerdict({ ...CLOSED, order_type, goods: PRICED_1300, charge: COLLECT }),
+        ).toEqual({ ok: false, error: 'closed' });
+      }
     });
-    expect(verdict).toEqual({ ok: false, error: 'closed' });
+
+    it('reports closed before a rejected position, for all order types', () => {
+      const goods = { ok: false, error: 'not_found', item_index: 2 } as const;
+      expect(createOrderVerdict({ ...CLOSED, order_type: 'pickup', goods, charge: null })).toEqual({
+        ok: false,
+        error: 'closed',
+      });
+      expect(
+        createOrderVerdict({ ...CLOSED, order_type: 'delivery', goods, charge: null }),
+      ).toEqual({ ok: false, error: 'closed' });
+    });
+
+    it('reports closed for a delivery without a zone, where it would otherwise be incomplete', () => {
+      expect(
+        createOrderVerdict({ ...CLOSED, order_type: 'delivery', goods: PRICED_1300, charge: null }),
+      ).toEqual({ ok: false, error: 'closed' });
+    });
+
+    it('reports closed before exceeded limits', () => {
+      expect(
+        createOrderVerdict({
+          ...CLOSED,
+          order_type: 'pickup',
+          goods: PRICED_1300,
+          charge: { ...COLLECT, exceeds_limits: true },
+        }),
+      ).toEqual({ ok: false, error: 'closed' });
+    });
+
+    it('takes neither a manual total nor a waiver as a way past closed', () => {
+      const quote = {
+        ...CLOSED,
+        order_type: 'pickup',
+        goods: PRICED_1300,
+        charge: COLLECT,
+      } as const;
+      expect(createOrderVerdict(quote, { manualTotalCents: 900 })).toEqual({
+        ok: false,
+        error: 'closed',
+      });
+      expect(createOrderVerdict(quote, { manualTotalCents: MAX_ORDER_TOTAL_CENTS + 1 })).toEqual({
+        ok: false,
+        error: 'closed',
+      });
+      expect(
+        createOrderVerdict(
+          { ...CLOSED, order_type: 'delivery', goods: PRICED_1300, charge: null },
+          { waiveMinimumOrder: true },
+        ),
+      ).toEqual({ ok: false, error: 'closed' });
+    });
+
+    it('takes no notice of when it reopens', () => {
+      expect(
+        createOrderVerdict({
+          open: false,
+          reopens_at: null,
+          order_type: 'pickup',
+          goods: PRICED_1300,
+          charge: COLLECT,
+        }),
+      ).toEqual({ ok: false, error: 'closed' });
+    });
   });
 
   it('reports a delivery rejection even when the goods are priced', () => {
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'delivery',
       delivery: { ok: false, error: 'delivery_unavailable' },
       goods: PRICED_1300,
@@ -143,6 +213,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
 
   it('reports an unavailable position before the minimum order value of a known zone', () => {
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'delivery',
       delivery: { ok: true, terms: { ...TERMS, min_order_cents: 50_000 } },
       goods: { ok: false, error: 'item_unavailable', item_index: 1 },
@@ -153,6 +224,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
 
   it('reports a rejected position of a pickup', () => {
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'pickup',
       goods: { ok: false, error: 'price_missing', item_index: 0 },
       charge: null,
@@ -163,6 +235,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
   it('reports below_minimum_order when the goods value without the fee misses the minimum', () => {
     // 1300 + 250 Gebuehr laege ueber 1500 — die Gebuehr zaehlt nicht mit.
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'delivery',
       delivery: { ok: true, terms: TERMS },
       goods: PRICED_1300,
@@ -178,6 +251,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
 
   it('judges the minimum from the zone terms, not from the reported shortfall', () => {
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'delivery',
       delivery: { ok: true, terms: TERMS },
       goods: PRICED_1300,
@@ -193,6 +267,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
 
   it('reports below_minimum_order before exceeded limits', () => {
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'delivery',
       delivery: { ok: true, terms: { ...TERMS, min_order_cents: 5000 } },
       goods: PRICED_1300,
@@ -208,6 +283,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
 
   it('rejects a delivery whose quote exceeds the limits with invalid_input', () => {
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'delivery',
       delivery: { ok: true, terms: TERMS },
       goods: {
@@ -229,6 +305,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
 
   it('rejects a takeaway whose quote exceeds the limits with invalid_input', () => {
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'takeaway',
       goods: PRICED_1300,
       charge: { kind: 'collect', computed_total_cents: 1300, exceeds_limits: true },
@@ -238,6 +315,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
 
   it('calls a delivery without a place incomplete when the goods are priced', () => {
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'delivery',
       delivery: { awaiting_place: true },
       goods: PRICED_1300,
@@ -248,6 +326,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
 
   it('reports a rejected position of a delivery without a place with its code', () => {
     const verdict = createOrderVerdict({
+      open: true,
       order_type: 'delivery',
       delivery: { awaiting_place: true },
       goods: { ok: false, error: 'item_unavailable', item_index: 0 },
@@ -259,6 +338,7 @@ describe('createOrderVerdict — first rejection in a fixed order', () => {
   it('stays incomplete without a place, even with a manual total over the limit', () => {
     const verdict = createOrderVerdict(
       {
+        open: true,
         order_type: 'delivery',
         delivery: { awaiting_place: true },
         goods: PRICED_1300,

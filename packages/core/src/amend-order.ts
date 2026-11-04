@@ -203,7 +203,6 @@ async function resolveDeliveryForAmend(
   newAddress: DeliveryAddress | undefined,
   current: OrderRow,
   subtotal: number,
-  now: Date,
 ): Promise<DeliveryOutcome | Rejected> {
   if (newType !== 'delivery') {
     return {
@@ -219,12 +218,7 @@ async function resolveDeliveryForAmend(
   let feeCents: number | null;
   let minOrderCents: number;
   if (newAddress !== undefined) {
-    const tenantRes = await tx.execute<{ timezone: string }>(
-      sql`select timezone from tenants where id = ${TENANT}`,
-    );
-    const tz = tenantRes.rows[0]?.timezone;
-    if (tz === undefined) throw new Error('amendOrder: Tenant-Zeitzone nicht lesbar');
-    const resolved = await resolveDeliveryTerms(tx, newAddress, tz, now);
+    const resolved = await resolveDeliveryTerms(tx, newAddress);
     if (!resolved.ok) return resolved;
     const terms = resolved.terms;
     zoneId = terms.zone_id;
@@ -319,7 +313,6 @@ export async function amendOrder(
     inputAddress,
     order,
     resolvedLines.subtotal_cents,
-    now,
   );
   if ('ok' in delivery) return delivery;
 

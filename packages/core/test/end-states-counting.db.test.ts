@@ -12,6 +12,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Abnahmekriterium „Schwund und Storno getrennt zaehlbar": `ended_unpaid` und `cancelled` tragen je
@@ -30,6 +31,7 @@ describe('ended_unpaid and cancelled are counted separately per event type', () 
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });

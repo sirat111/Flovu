@@ -4,7 +4,7 @@ import {
   seedDeliveryZoneArea,
   seedDevice,
   seedMenuTree,
-  seedOpeningHours,
+  seedAlwaysOpen,
   seedOrderableItem,
   seedSession,
   seedTenant,
@@ -53,9 +53,7 @@ export async function seedDayRestaurant(migrator: Migrator, name: string): Promi
     minOrderCents: 0,
   });
   await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '10115' });
-  for (let weekday = 0; weekday <= 6; weekday += 1) {
-    await seedOpeningHours(migrator, tenant.id, { weekday, openTime: '00:00', closeTime: '23:59' });
-  }
+  await seedAlwaysOpen(migrator, tenant.id);
   return { id: tenant.id, itemId: item.itemId, variantId: item.variantId };
 }
 

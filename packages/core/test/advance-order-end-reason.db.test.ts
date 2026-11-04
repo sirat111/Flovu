@@ -12,6 +12,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Pflichtgrund und Freitext bei `ended_unpaid` (K3-T4/T5). Der Grund ist Pflicht;
@@ -37,6 +38,7 @@ describe('advanceOrder — ended_unpaid reason and separated free text', () => {
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     ({ itemId, variantId } = await seedOrderableItem(migrator, tenant.id, tree.categoryId));
   });

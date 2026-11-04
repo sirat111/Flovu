@@ -145,6 +145,7 @@ function byKarte(quote: OrderQuoteDraft): PreviewOrderResult {
     status: 'ok',
     preview: OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: 'pickup',
         goods: {
           ok: true,
@@ -220,6 +221,7 @@ function DraftHolder({
   if (!mounted) return null;
   return (
     <NewOrderPage
+      timezone="Europe/Berlin"
       api={api}
       draft={draft}
       onDraftChange={(expected, next) => {
@@ -671,6 +673,7 @@ describe('NewOrderPage: abgelehnter Entwurf im Blatt', () => {
   function renderRefusing(fake: FakeApi, draft: OrderDraft) {
     return render(
       <NewOrderPage
+        timezone="Europe/Berlin"
         api={fake.api}
         draft={draft}
         onDraftChange={() => false}
@@ -832,6 +835,7 @@ describe('NewOrderPage: Beträge der Stücke', () => {
       status: 'ok',
       preview: OrderPreviewResponseSchema.parse({
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error: 'item_unavailable', item_index: 0 },
           charge: null,

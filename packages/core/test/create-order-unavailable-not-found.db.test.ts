@@ -13,6 +13,7 @@ import {
   seedOrderableItem,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Typisierte Ergebnisse statt Werfen (typescript.md):
@@ -60,7 +61,9 @@ describe('createOrder — item_unavailable and not_found', () => {
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator, { name: 'Pizzeria A (erfunden)' });
+    await seedAlwaysOpen(migrator, tenant.id);
     foreign = await seedTenant(migrator, { name: 'Pizzeria B (erfunden)' });
+    await seedAlwaysOpen(migrator, foreign.id);
     const tree = await seedMenuTree(migrator, tenant.id);
     categoryId = tree.categoryId;
 

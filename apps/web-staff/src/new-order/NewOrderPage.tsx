@@ -28,7 +28,7 @@ import {
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
-import { NoteIcon, OfflineIcon, TickIcon } from '../icons';
+import { ClockIcon, NoteIcon, OfflineIcon, TickIcon } from '../icons';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatCents } from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
 import {
@@ -82,6 +82,13 @@ import {
 } from './delivery-format';
 import { articleCount, draftLabel } from './draft-label';
 import { opensKeyboard } from './keyboard-open';
+import {
+  CLOSED_TITLE,
+  closedBlockText,
+  closedDetailText,
+  nextOpeningKnown,
+  recheckDelayMs,
+} from './opening-text';
 import { changedLineId, revealInOwnArea } from './reveal-line';
 import {
   addItem,
@@ -149,7 +156,10 @@ import {
 // Treffer des Servers statt der Kategorien, je Treffer die Größen aus der geladenen Karte; nach dem
 // Aufnehmen aus den Treffern steht der Fokus wieder im Feld mit markiertem Begriff. Eine Position antippen
 // öffnet das Positionsblatt (Extras der Größe, Notiz); beim Schließen werden gleiche Positionen
-// zusammengefasst, der Fokus geht zurück auf die Position. Kein Inhalt, auch kein Suchbegriff, geht in
+// zusammengefasst, der Fokus geht zurück auf die Position. Außerhalb der Öffnungszeit steht bei den
+// Hinweisen der Seite, wann wieder geöffnet wird (Uhrzeit des Servers, Zeitzone des Restaurants), und
+// „Bestellung anlegen“ ist mit Grund gesperrt (ADR 0040, Nachtrag 2026-11-03); auf dem leeren Zettel ist
+// das noch nicht bekannt, weil keine Vorschau hinausgeht. Kein Inhalt, auch kein Suchbegriff, geht in
 // Adresse, Konsole oder Browser-Speicher (Regel 8).
 
 const ORDER_TYPES: readonly OrderType[] = ['delivery', 'pickup', 'takeaway'];
@@ -723,6 +733,7 @@ export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderP
       <DraftPage
         key={props.draft.id}
         {...props}
+        now={now}
         menu={menu}
         places={places}
         previewMemo={previewMemo}
@@ -732,6 +743,7 @@ export function NewOrderPage({ headingRef, now = Date.now, ...props }: NewOrderP
 }
 
 interface DraftPageProps extends Omit<NewOrderPageProps, 'headingRef' | 'now'> {
+  readonly now: () => number;
   readonly menu: {
     readonly state: MenuState;
     // Lädt die Karte gerade still neu (nach der Rückkehr): dann kein „Karte wird geladen“.
@@ -769,8 +781,11 @@ export interface NewOrderPageProps {
   readonly searchDelayMs?: number;
   // Suchfeld für die Hülle: nach „+ Neue Bestellung“ setzt sie den Fokus hinein.
   readonly searchFieldRef?: RefObject<HTMLInputElement | null>;
-  // Uhr für das Alter gemerkter Vorschauen (Millisekunden); hereingereicht, damit Tests sie stellen.
+  // Uhr für das Alter gemerkter Vorschauen und den Tag der Öffnung (Millisekunden); hereingereicht, damit
+  // Tests sie stellen.
   readonly now?: () => number;
+  // Zeitzone des Restaurants, für die Uhrzeit der Öffnung.
+  readonly timezone: string;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
   // Verbindungszustand der App; ohne Angabe online.
   readonly connection?: ConnectionStatus;
@@ -797,6 +812,8 @@ function DraftPage({
   menu,
   places,
   previewMemo,
+  now,
+  timezone,
   connection = 'online',
   openDuringOutage = false,
 }: DraftPageProps) {
@@ -824,6 +841,33 @@ function DraftPage({
     },
     offline,
   );
+  // Geschlossen laut Server. Nachgeführt während des Zeichnens (abgeleiteter Zustand), wie die Ansagen unten.
+  const [opening, setOpening] = useState(() => nextOpeningKnown(null, preview.state));
+  const nextOpening = nextOpeningKnown(opening, preview.state);
+  if (nextOpening !== opening) setOpening(nextOpening);
+  const closedReason =
+    nextOpening === null ? null : closedBlockText(nextOpening.reopensAt, timezone, now());
+  // Wechsel nach geschlossen: einmal mit der Uhrzeit ansagen, gleich bei welcher Bestellart. Was beim
+  // Einhängen schon galt, ist bekannt. Die Rückkehr sagen die Summe bzw. der Satz zur Lieferung an.
+  const [closedSaid, setClosedSaid] = useState(nextOpening !== null);
+  if (closedSaid !== (nextOpening !== null) && connection !== 'checking') {
+    setClosedSaid(nextOpening !== null);
+    if (closedReason !== null) {
+      setSaid((last) => ({ text: closedReason, key: (last?.key ?? 0) + 1 }));
+    }
+  }
+  // Solange geschlossen ist, fragt die Seite wieder: zur genannten Öffnung, sonst gilt der stehende
+  // Zettel erst, wenn jemand ihn ändert. Der Knopf bliebe gesperrt, obwohl längst geöffnet ist.
+  const { retry: retryPreview } = preview;
+  const closedAnswer =
+    preview.state.kind === 'ready' && !preview.state.preview.quote.open
+      ? preview.state.preview.quote
+      : null;
+  useEffect(() => {
+    if (closedAnswer === null) return;
+    const timer = setTimeout(retryPreview, recheckDelayMs(closedAnswer.reopens_at, now()));
+    return () => clearTimeout(timer);
+  }, [closedAnswer, retryPreview, now]);
   // Angelegt, während diese Eingabe zu sehen war (oder über „… öffnen“ hierher): dann bekommt die
   // Bestätigung den Fokus. Beim bloßen Umschalten auf eine angelegte Eingabe bleibt er am Umschalter.
   const [createdHere] = useState(draft.submission.kind !== 'created');
@@ -985,7 +1029,7 @@ function DraftPage({
   // Zeichnens: ändert er sich, während die Seite eingehängt ist, wird er einmal angesagt. Beim
   // Einhängen gilt der aktuelle Satz als gesagt; ist noch keine Antwort da, wird die erste zur
   // selben Fassung still übernommen. Ohne Lieferung (und nach einer Ortswahl) ist er vergessen.
-  const statusForgotten = draft.orderType !== 'delivery';
+  const statusForgotten = draft.orderType !== 'delivery' || nextOpening !== null;
   const statusText = statusForgotten ? null : deliveryStatusText(preview.state);
   const [statusSaid, setStatusSaid] = useState<StatusSaid>(() => ({
     text: statusText,
@@ -1569,13 +1613,15 @@ function DraftPage({
       ? blockOf(connectionReason)
       : draft.lines.length === 0
         ? blockOf(NO_ITEMS_TEXT)
-        : addressMissing.length > 0
-          ? blockOf(addressMissingText(addressMissing))
-          : unavailableLine !== null
-            ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
-            : preview.state.kind === 'ready'
-              ? deliveryBlockOf(preview.state.preview)
-              : null;
+        : closedReason !== null
+          ? blockOf(closedReason)
+          : addressMissing.length > 0
+            ? blockOf(addressMissingText(addressMissing))
+            : unavailableLine !== null
+              ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
+              : preview.state.kind === 'ready'
+                ? deliveryBlockOf(preview.state.preview)
+                : null;
   const blockReason = block?.shown ?? null;
   // Unter dem Mindestbestellwert, laut Vorschau oder letzter sicherer Ablehnung: Anlegen nur als
   // Ausnahme. Der Hinweis am Knopf nennt den Mindestwert nur aus der Vorschau.
@@ -1647,7 +1693,8 @@ function DraftPage({
   const placeChanged = () => {
     setStatusSaid(NOTHING_SAID_STATUS);
     setSaid(null);
-    placeCheckRef.current = draft.lines.length > 0;
+    // Ist geschlossen, prüft der Server kein Liefergebiet.
+    placeCheckRef.current = draft.lines.length > 0 && nextOpening === null;
   };
 
   const choosePlace = (place: DeliveryPlace | null) => {
@@ -1756,7 +1803,8 @@ function DraftPage({
     if (block !== null) {
       say(block.said);
       const firstMissing = addressMissing[0];
-      if (draft.lines.length === 0) return;
+      // Ist geschlossen, hilft kein Feld und keine Position: Es gibt nichts, wohin der Fokus führen könnte.
+      if (draft.lines.length === 0 || closedReason !== null) return;
       if (firstMissing !== undefined) {
         setAddressTried(true);
         pendingFocusRef.current = { address: firstMissing };
@@ -2000,8 +2048,17 @@ function DraftPage({
   );
 
   const pageNotes =
-    !offline && outageText === null ? null : (
+    !offline && outageText === null && nextOpening === null ? null : (
       <div className="notes" inert={sheetOpen}>
+        {nextOpening === null ? null : (
+          <div className="note note--error">
+            <ClockIcon />
+            <div>
+              <b>{CLOSED_TITLE}</b>
+              <span>{closedDetailText(nextOpening.reopensAt, timezone, now())}</span>
+            </div>
+          </div>
+        )}
         {offline ? (
           <div className="note note--error">
             <OfflineIcon />
@@ -2166,6 +2223,7 @@ function DraftPage({
                           onRetryPlaces={retryPlaces}
                           onMoreItems={moreItems}
                           offline={offline}
+                          closed={nextOpening !== null}
                         />
                       ),
                     }
@@ -2199,7 +2257,7 @@ function DraftPage({
           phone={narrow ? null : phoneField}
           onEditLine={locked ? undefined : openLine}
           editHint={step === 'items'}
-          minimumNamedBeside={step === 'customer'}
+          reasonNamedBeside={step === 'customer'}
           manualTotal={{
             onEdit: manualTotal.facts === null ? undefined : manualTotal.open,
             setWithoutSum: manualTotal.setWithoutSum,

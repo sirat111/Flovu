@@ -3,7 +3,7 @@ import {
   seedDeliveryZone,
   seedDeliveryZoneArea,
   seedMenuTree,
-  seedOpeningHours,
+  seedAlwaysOpen,
   seedOrderableItem,
   seedTenant,
 } from '@fluvo/db/testing';
@@ -48,9 +48,7 @@ async function seedPreviewRestaurant(migrator: Migrator, name: string): Promise<
     minOrderCents: 1500,
   });
   await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '99915' });
-  for (let weekday = 0; weekday <= 6; weekday += 1) {
-    await seedOpeningHours(migrator, tenant.id, { weekday, openTime: '00:00', closeTime: '23:59' });
-  }
+  await seedAlwaysOpen(migrator, tenant.id);
   return { id: tenant.id, pizza, drink };
 }
 
@@ -65,7 +63,9 @@ function position(item: Readonly<Record<'itemId' | 'variantId', string>>, quanti
 // Beschreibt Rechnung und Urteil in einfachen Worten.
 function describe(ui: DemoUi, body: OrderPreviewResponse): void {
   const { quote, verdict } = body;
-  if (quote.order_type === 'delivery') {
+  if (!quote.open) {
+    ui.print(`       Geschlossen; wieder geöffnet: ${quote.reopens_at ?? 'keine Angabe'}`);
+  } else if (quote.order_type === 'delivery') {
     if (isAwaitingPlace(quote.delivery)) {
       ui.print('       Noch kein Ort: Liefergebühr und Summe folgen mit dem Ort');
     } else if (quote.delivery.ok) {

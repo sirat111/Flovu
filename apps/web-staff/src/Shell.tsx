@@ -801,6 +801,7 @@ export function Shell({
             focusNotice={focusNotice}
             onNoticeFocused={noticeFocused}
             connection={connection}
+            timezone={session.timezone}
             openDuringOutage={outageMarks.has(draft.id)}
             headingRef={activeHeadingRef}
             searchFieldRef={searchFieldRef}

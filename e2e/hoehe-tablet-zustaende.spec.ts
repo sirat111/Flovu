@@ -31,8 +31,8 @@ interface SeedData {
 }
 
 // Setzt die Test-DB neu und liest den Geräte-Code und eine Annahme-Person aus der Ausgabe.
-function seedAndRead(): SeedData {
-  const out = execSync('pnpm seed', { cwd: repoRoot, encoding: 'utf8' });
+function seedAndRead(command = 'pnpm seed'): SeedData {
+  const out = execSync(command, { cwd: repoRoot, encoding: 'utf8' });
   const lines = out.split('\n').map((line) => line.trimEnd());
 
   let person: SeedPerson | undefined;
@@ -748,4 +748,56 @@ test.describe('Annahme · Neue Bestellung mit fester Höhe in besonderen Zustän
     expect(box.height, 'Beschriftung sichtbar, nicht nur für Vorleser').toBeGreaterThan(1);
     await expectFullyVisible(page, searchLabel(page), 'Beschriftung des Suchfelds');
   });
+});
+
+// Der Hinweis „Geschlossen“ nimmt denselben Platz wie der Hinweis ohne Verbindung (unter der Eingabespalte,
+// von der Artikelliste bzw. dem Kunden-Schritt): die Seite steht, der Fuß des Zettels bleibt im Bild.
+test.describe('Annahme · Neue Bestellung mit fester Höhe außerhalb der Öffnungszeit', () => {
+  test.beforeAll(() => {
+    seed = seedAndRead('pnpm seed:closed');
+  });
+
+  test.afterAll(() => {
+    seedAndRead();
+  });
+
+  function closedNote(page: Page): Locator {
+    return page.getByRole('main').locator('.note--error', { hasText: 'Geschlossen' });
+  }
+
+  async function expectPageStands(page: Page): Promise<void> {
+    expect(await pageScrolls(page), 'die Seite scrollt nicht als Ganzes').toBe(false);
+    expect(await pageFrameOverflows(page), 'der Rahmen der Seite läuft nicht über').toBe(false);
+    await expectFullyVisible(page, closedNote(page), 'Hinweis Geschlossen');
+  }
+
+  for (const height of [800, 755]) {
+    for (const typeLabel of ['Abholung', 'Mitnehmen', 'Lieferung'] as const) {
+      test(`1280 × ${height}, ${typeLabel}: der Hinweis oben kostet kein Scrollen der Seite, in beiden Schritten`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 1280, height });
+        await signIn(page, seed);
+        await openNewOrderWithoutKeyboard(page, typeLabel);
+        await variantButton(page, FUNGHI_LARGE).click();
+        await expect(closedNote(page)).toBeVisible();
+        await leaveField(page);
+
+        await expectPageStands(page);
+        await expectAtLeastTwoRows(pizzaList(page), 'Karte');
+        await expectFullyVisible(page, nextButton(page), 'Weiter');
+
+        await nextButton(page).click();
+        await expect(createButton(page)).toBeVisible();
+        await leaveField(page);
+
+        await expectPageStands(page);
+        const blocked = ticket(page).locator('.ticket__foot > .blocked');
+        await expect(blocked).toHaveText(/^Geschlossen: /);
+        await expectFullyVisible(page, blocked, 'Grund am Knopf');
+        await expectFullyVisible(page, createButton(page), 'Bestellung anlegen');
+        await expectFullyVisible(page, discardButton(page), 'Eingabe verwerfen');
+      });
+    }
+  }
 });

@@ -112,6 +112,7 @@ function acceptedPreview(
   const total = opts.totalCents ?? PREVIEW_TOTAL;
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: orderType,
       goods: {
         ok: true,
@@ -144,6 +145,7 @@ function acceptedPreview(
 function rejectedPosition(itemIndex: number): PreviewOrderResult {
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: 'pickup',
       goods: { ok: false, error: 'item_unavailable', item_index: itemIndex },
       charge: null,
@@ -316,6 +318,7 @@ function DraftHolder({
       </button>
       {shown ? (
         <NewOrderPage
+          timezone="Europe/Berlin"
           api={api}
           draft={draft}
           onDraftChange={(expected, next) => {
@@ -2177,6 +2180,7 @@ describe('NewOrderPage anlegen: Artikel „momentan aus“ sperrt „Bestellung 
   ): PreviewOrderResult {
     const preview = OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: orderType,
         goods: { ok: false, error: 'item_unavailable', item_index: itemIndex },
         charge: null,
@@ -2287,6 +2291,7 @@ describe('NewOrderPage anlegen: Artikel „momentan aus“ sperrt „Bestellung 
     it(`sperrt nicht bei ${error}: das entscheidet erst der Server beim Anlegen`, async () => {
       const preview = OrderPreviewResponseSchema.parse({
         quote: {
+          open: true,
           order_type: 'pickup',
           goods: { ok: false, error, item_index: 0 },
           charge: null,

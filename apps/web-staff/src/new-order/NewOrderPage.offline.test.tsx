@@ -154,6 +154,7 @@ function acceptedPreview(draft: OrderQuoteDraft): PreviewOrderResult {
   const orderType = draft.order_type === 'takeaway' ? 'takeaway' : 'pickup';
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: orderType,
       goods: {
         ok: true,
@@ -309,6 +310,7 @@ function DraftHolder({
   }, [draft]);
   return (
     <NewOrderPage
+      timezone="Europe/Berlin"
       api={api}
       draft={draft}
       connection={connection}
@@ -729,6 +731,7 @@ describe('NewOrderPage ohne Verbindung: Suche, Straßenvorschläge, Orte', () =>
   it('Lieferung ohne Ort: online der Warenwert, offline kein Betrag; nach der Rückkehr genau einmal neu', async () => {
     const awaiting = OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: 'delivery',
         delivery: { awaiting_place: true },
         goods: { ok: true, lines: [], item_totals: [], subtotal_cents: 1357, tax_cents: 0 },

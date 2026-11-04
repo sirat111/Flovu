@@ -124,6 +124,7 @@ describe('quoteOrder — tenant isolation', () => {
       ),
     );
     expect(q).toEqual({
+      open: true,
       order_type: 'pickup',
       goods: { ok: false, error: 'not_found', item_index: 0 },
       charge: null,
@@ -140,6 +141,7 @@ describe('quoteOrder — tenant isolation', () => {
         quoteOrder(tx, { order_type: 'takeaway', items: [item] }, TZ, TUESDAY_NOON_BERLIN),
       );
       expect(q).toEqual({
+        open: true,
         order_type: 'takeaway',
         goods: { ok: false, error: 'not_found', item_index: 0 },
         charge: null,

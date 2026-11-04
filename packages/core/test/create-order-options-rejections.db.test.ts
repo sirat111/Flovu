@@ -17,6 +17,7 @@ import {
   seedVariant,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // Typisierte Ablehnungen bei Extras: In JEDEM Fall wird NICHTS geschrieben.
@@ -48,6 +49,7 @@ describe('createOrder — option rejections write nothing', () => {
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const menuId = await seedMenu(migrator, tenant.id);
     const categoryId = await seedCategory(migrator, tenant.id, menuId);
     itemId = await seedItem(migrator, tenant.id, categoryId, { name: 'Pizza (erfunden)' });

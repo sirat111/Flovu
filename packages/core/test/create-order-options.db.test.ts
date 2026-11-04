@@ -17,6 +17,7 @@ import {
   seedVariant,
   seedTenant,
   type SeededTenant,
+  seedAlwaysOpen,
 } from '@fluvo/db/testing';
 
 // FA-01-T22: „kleine Pizza mit extra Zwiebeln". `createOrder` loest den Aufpreis der GEWAEHLTEN Groesse
@@ -45,6 +46,7 @@ describe('createOrder — options (FA-01-T22: surcharge of the chosen size, froz
   beforeAll(async () => {
     migrator = await connectMigrator();
     tenant = await seedTenant(migrator);
+    await seedAlwaysOpen(migrator, tenant.id);
     const menuId = await seedMenu(migrator, tenant.id);
     const categoryId = await seedCategory(migrator, tenant.id, menuId);
     itemId = await seedItem(migrator, tenant.id, categoryId, {

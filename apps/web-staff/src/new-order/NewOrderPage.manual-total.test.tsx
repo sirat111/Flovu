@@ -152,6 +152,7 @@ function previewFor(
     const shortfall = mode === 'below_minimum' ? 500 : 0;
     const preview = OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: 'delivery',
         delivery: {
           ok: true,
@@ -188,6 +189,7 @@ function previewFor(
   if (mode === 'item_unavailable') {
     const preview = OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: orderType,
         goods: { ok: false, error: 'item_unavailable', item_index: 0 },
         charge: null,
@@ -201,6 +203,7 @@ function previewFor(
   const exceeds = mode === 'manual_exceeds' && draft.manual_total_cents !== undefined;
   const preview = OrderPreviewResponseSchema.parse({
     quote: {
+      open: true,
       order_type: orderType,
       goods: {
         ok: true,
@@ -331,6 +334,7 @@ function DraftHolder({
   }, [draft]);
   return (
     <NewOrderPage
+      timezone="Europe/Berlin"
       api={api}
       draft={draft}
       connection={connection}
@@ -1273,6 +1277,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
   function awaitingPlace(draft: OrderQuoteDraft): PreviewOrderResult {
     const preview = OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: 'delivery',
         delivery: { awaiting_place: true },
         goods: {
@@ -1324,6 +1329,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
   function outsidePlace(draft: OrderQuoteDraft): PreviewOrderResult {
     const preview = OrderPreviewResponseSchema.parse({
       quote: {
+        open: true,
         order_type: 'delivery',
         delivery: { ok: false, error: 'outside_delivery_area' },
         goods: {
