@@ -27,6 +27,7 @@ import {
   type OrderDraft,
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
+import { LINE_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // „Neue Bestellung“ außerhalb der Öffnungszeit (ADR 0040, Nachtrag 2026-11-03; Prototyp annahme-bestellung,
 // `notes` und `blockReason`): Oben steht der Hinweis mit der Uhrzeit des Servers in der Zeitzone des
@@ -69,6 +70,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -109,6 +111,7 @@ function priced(draft: OrderQuoteDraft) {
       line_total_cents: AMOUNT * item.quantity,
       tax_cents: 0,
       options_snapshot: [],
+      ...LINE_WITHOUT_REMOVALS,
     })),
     item_totals: itemTotalsFor(draft.items, (item) => AMOUNT * item.quantity),
     subtotal_cents: AMOUNT,

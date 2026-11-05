@@ -113,6 +113,8 @@ function detailOf(item: OpenOrderListItem, overrides: Partial<OrderDetail> = {})
         unit_price_cents: isDelivery ? item.total_cents - 350 : item.total_cents,
         line_total_cents: isDelivery ? item.total_cents - 350 : item.total_cents,
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],

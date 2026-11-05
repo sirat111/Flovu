@@ -22,6 +22,7 @@ import type {
 import type { NewOrderApi, PreviewOrderResult } from '../api/new-order';
 import { formatCents } from './format';
 import { OrdersView, type OrdersViewProps } from './OrdersView';
+import { LINE_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
 // Bestellung ändern aus dem Detailblatt der Übersicht (FA-11, ADR 0022, Prototyp annahme-bestellung
 // `?amend=`): eigene Ansicht mit Karte und Zettel, Beträge nur vom Server, genau eine Fassung (ADR 0043). Dazu
@@ -65,6 +66,7 @@ const MENU = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1100 }],
           options: [],
+          ingredients: [],
         },
         {
           id: TIRAMISU,
@@ -73,6 +75,7 @@ const MENU = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: TIRAMISU_STD, name: 'Standard', price_cents: 500 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -148,6 +151,8 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
         unit_price_cents: 1100,
         line_total_cents: 2200,
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],
@@ -185,6 +190,7 @@ function linesFor(draft: OrderQuoteDraft) {
     tax_cents: 0,
     tax_rate: 'reduced',
     options_snapshot: [],
+    ...LINE_WITHOUT_REMOVALS,
   }));
 }
 
@@ -633,6 +639,8 @@ describe('the amend view', () => {
               unit_price_cents: 1100,
               line_total_cents: 1100,
               options: [],
+              removals: [],
+              credit_cents: 0,
               note: null,
             },
           ],
@@ -663,6 +671,8 @@ describe('the amend view', () => {
               unit_price_cents: 1100,
               line_total_cents: 1100,
               options: [],
+              removals: [],
+              credit_cents: 0,
               note: null,
             },
             {
@@ -674,6 +684,8 @@ describe('the amend view', () => {
               unit_price_cents: 500,
               line_total_cents: 500,
               options: [],
+              removals: [],
+              credit_cents: 0,
               note: null,
             },
           ],
@@ -1225,6 +1237,8 @@ describe('another device saved in between', () => {
         unit_price_cents: 1100,
         line_total_cents: 5500,
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],

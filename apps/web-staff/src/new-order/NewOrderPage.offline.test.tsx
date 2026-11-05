@@ -32,6 +32,7 @@ import {
   type OrderDraft,
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
+import { LINE_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Seite „Neue Bestellung“ ohne Verbindung (ADR 0013: im Piloten auf Papier, keine Warteschlange). Den
 // Verbindungszustand reicht die Hülle herein (`connection`: online, checking, offline, degraded). Gestört
@@ -116,6 +117,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -130,6 +132,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: COLA_ONLY, name: '0,33 l', price_cents: 250 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -169,6 +172,7 @@ function acceptedPreview(draft: OrderQuoteDraft): PreviewOrderResult {
           line_total_cents: 100 * item.quantity,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         })),
         item_totals: itemTotalsFor(draft.items, (item) => 100 * item.quantity),
         subtotal_cents: 1400,

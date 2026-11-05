@@ -100,6 +100,8 @@ describe('OrderDetailSchema — manual total', () => {
         unit_price_cents: 2140,
         line_total_cents: 2140,
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],

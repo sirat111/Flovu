@@ -15,6 +15,7 @@ import { App } from './App';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
 import { formatBusinessDay } from './orders/format';
 import { chooseAnnahme } from './area/area.test-support';
+import { LINE_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Ein gesperrter Entwurf übersteht eine abgelaufene Sitzung: Ist der Ausgang des Anlegens unklar und
 // trifft „Erneut versuchen“ auf eine abgelaufene Sitzung (401), steht nach der neuen Anmeldung derselbe
@@ -55,6 +56,7 @@ const MENU = OrderingMenuSchema.parse({
             { id: '0d1d0d1d-0d1d-4d1d-8d1d-000000002302', name: 'groß', price_cents: 1150 },
           ],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -80,6 +82,7 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
           line_total_cents: 1150,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         },
       ],
       item_totals: [{ item_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000023', total_cents: 1150 }],

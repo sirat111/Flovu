@@ -64,6 +64,7 @@ import {
   hitStateText,
   itemsById,
   lineLabel,
+  removalsOf,
   type ItemOnMenu,
   type MenuEntry,
   useMenu,
@@ -95,6 +96,7 @@ import { changedLineId, revealInOwnArea } from '../new-order/reveal-line';
 import { useMenuSearch } from '../new-order/use-menu-search';
 import { useOrderPreview, previewRejectionOf } from '../new-order/use-order-preview';
 import { usePositionSheet } from '../new-order/use-position-sheet';
+import { GONE_INGREDIENT_TEXT } from '../new-order/WithoutSection';
 import { useSheetHistory } from '../new-order/use-sheet-history';
 import { firstSumSaid, nextAmendSumSaid } from './amend-sum-said';
 import {
@@ -151,6 +153,7 @@ const GONE_REASON_TEXT: Readonly<Record<GoneReason, string>> = {
   item: 'Artikel nicht mehr auf der Karte',
   variant: 'Größe nicht mehr auf der Karte',
   extra: 'Extra nicht mehr auf der Karte',
+  ingredient: GONE_INGREDIENT_TEXT,
 };
 
 const LOCK_NOTE = {
@@ -508,12 +511,20 @@ function AmendEditor({
     lineId: line.lineId,
     label: labelOf(index),
     quantity: line.quantity,
-    extras: extrasOf(
-      entries.get(line.variantId)?.item,
-      line.optionIds,
-      serverLines?.[index],
-      menuState.state,
-    ),
+    extras: [
+      ...removalsOf(
+        entries.get(line.variantId)?.item,
+        line.removedIngredientIds,
+        serverLines?.[index],
+        menuState.state,
+      ),
+      ...extrasOf(
+        entries.get(line.variantId)?.item,
+        line.optionIds,
+        serverLines?.[index],
+        menuState.state,
+      ),
+    ],
     note: line.note.trim(),
   }));
 

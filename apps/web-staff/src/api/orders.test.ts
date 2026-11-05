@@ -155,6 +155,8 @@ const DETAIL: OrderDetail = {
       unit_price_cents: 995,
       line_total_cents: 1990,
       options: [],
+      removals: [],
+      credit_cents: 0,
       note: null,
     },
   ],

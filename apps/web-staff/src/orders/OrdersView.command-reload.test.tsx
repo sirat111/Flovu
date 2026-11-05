@@ -71,6 +71,8 @@ function detailOf(order: OpenOrderListItem): OrderDetail {
         unit_price_cents: order.total_cents,
         line_total_cents: order.total_cents,
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],

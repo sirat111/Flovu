@@ -41,6 +41,7 @@ export {
   itemTotalsOf,
   type OrderLineInput,
   type OrderLineOption,
+  type OrderLineRemoval,
   type FrozenOrderLine,
   type FrozenOrder,
 } from './order-pricing.js';

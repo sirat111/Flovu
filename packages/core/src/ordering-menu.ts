@@ -2,12 +2,14 @@ import { sql, type Tx } from '@fluvo/db';
 import {
   fieldIssuesOf,
   OrderingMenuCategorySchema,
+  OrderingMenuIngredientSchema,
   type FieldIssue,
   OrderingMenuItemSchema,
   OrderingMenuOptionSchema,
   type IncompleteMenuItem,
   type MenuItemSuggestion,
   type OrderingMenu,
+  type OrderingMenuIngredient,
   type OrderingMenuItem,
   type OrderingMenuOption,
   type OrderingMenuVariant,
@@ -31,10 +33,10 @@ const MAX_SUGGESTIONS = 50;
 // negativer Preis) laesst die Karte einzeln aus — `resolveOrderLines` nimmt sie heute noch an; das ist
 // als Folgepunkt gefuehrt (Pruefregeln in der Datenbank bzw. dieselbe Pruefung beim Anlegen).
 //
-// Fehlpflege kippt die Karte nie: Kategorie, Extra und Artikel werden einzeln gegen ihr Schema
+// Fehlpflege kippt die Karte nie: Kategorie, Extra, Zutat und Artikel werden einzeln gegen ihr Schema
 // geprueft und fallen einzeln heraus, mit ID und Grund unter `incomplete`.
 //
-// Vier Abfragen fuer die ganze Karte, keine je Artikel.
+// Fuenf Abfragen fuer die ganze Karte, keine je Artikel.
 
 // Feldpfad und Zod-Code einer Fehlpflege — nie der Wert.
 export type MenuIssue = FieldIssue;
@@ -54,6 +56,13 @@ type ItemRow = {
 };
 type VariantRow = { id: string; item_id: string; name: string; price_cents: string | number };
 type OptionRow = { id: string; item_id: string; name: string; sort_order: string | number };
+type IngredientRow = {
+  id: string;
+  item_id: string;
+  name: string;
+  sort_order: string | number;
+  credit_cents: string | number;
+};
 type PriceRow = { option_id: string; variant_id: string; surcharge_cents: string | number };
 
 function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
@@ -99,10 +108,17 @@ export async function readOrderingMenu(
       join menu_items i on i.id = p.item_id and i.tenant_id = p.tenant_id
      where o.archived_at is null and i.archived_at is null
   `);
+  const ingredients = await tx.execute<IngredientRow>(sql`
+    select g.id, g.item_id, g.name, g.sort_order, g.credit_cents
+      from menu_item_ingredients g
+      join menu_items i on i.id = g.item_id and i.tenant_id = g.tenant_id
+     where g.archived_at is null and i.archived_at is null
+  `);
 
   const variantsByItem = groupBy(variants.rows, (v) => v.item_id);
   const optionsByItem = groupBy(options.rows, (o) => o.item_id);
   const pricesByOption = groupBy(prices.rows, (p) => p.option_id);
+  const ingredientsByItem = groupBy(ingredients.rows, (g) => g.item_id);
 
   const categories: { id: string; name: string; items: OrderingMenuItem[] }[] = [];
   const incomplete: IncompleteMenuItem[] = [];
@@ -161,6 +177,25 @@ export async function readOrderingMenu(
       }
       extras.push(option.data);
     }
+    const offeredIngredients: OrderingMenuIngredient[] = [];
+    for (const g of (ingredientsByItem.get(row.id) ?? [])
+      .map((x) => ({ ...x, sort_order: Number(x.sort_order) }))
+      .sort(compareOptions)) {
+      const ingredient = OrderingMenuIngredientSchema.safeParse({
+        id: g.id,
+        name: g.name,
+        credit_cents: Number(g.credit_cents),
+      });
+      // Wie beim Extra: Eine kaputte Zutat nimmt nur sich selbst weg.
+      if (!ingredient.success) {
+        leaveOut(
+          { item_id: row.id, ingredient_id: g.id, problem: 'invalid_ingredient' },
+          fieldIssuesOf(ingredient.error),
+        );
+        continue;
+      }
+      offeredIngredients.push(ingredient.data);
+    }
     // Eine kaputte Groesse nimmt bewusst den ganzen Artikel weg, nicht nur sich selbst: fehlte eine
     // Groesse still, waehlte die Annahme womoeglich eine andere und der erwartete Preis stimmte nicht.
     const item = OrderingMenuItemSchema.safeParse({
@@ -170,6 +205,7 @@ export async function readOrderingMenu(
       available: row.available,
       variants: sizes,
       options: extras,
+      ingredients: offeredIngredients,
     });
     if (!item.success) {
       leaveOut({ item_id: row.id, problem: 'invalid_item' }, fieldIssuesOf(item.error));
@@ -191,7 +227,7 @@ export async function readOrderingMenu(
 
 // Artikelsuche fuer die Annahme: dieselben Treffer wie `findMenuItemSuggestions`, aber nur Artikel, die
 // auf der Karte stehen — nie einer ohne Groesse oder mit verletzter Pflege, den die Annahme dann nicht
-// bestellen koennte —, und mit „aus" aus der Karte. Jede Suche laedt dafuer die Karte (vier Abfragen
+// bestellen koennte —, und mit „aus" aus der Karte. Jede Suche laedt dafuer die Karte (fuenf Abfragen
 // plus die Suche); bewusst, weil die Suche gedrosselt ist und die Karte klein bleibt. Fehlgepflegte
 // Artikel fehlen in der Suche ohne eigene Warnung; gewarnt wird ueber `GET /api/menu`, das die Annahme
 // immer laedt. Name und Nummer kommen aus dem schon geprueften Kartenartikel, nicht aus dem Treffer —

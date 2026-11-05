@@ -28,6 +28,7 @@ const PIZZA = {
   available: true,
   variants: [SMALL, LARGE],
   options: [CHEESE],
+  ingredients: [],
 };
 const MENU = {
   categories: [{ id: id(100), name: 'Pizza (erfunden)', items: [PIZZA] }],
@@ -255,6 +256,7 @@ describe('menu read schemas accept every id that PostgreSQL stores as uuid', () 
                   surcharges: [{ variant_id: size.id, surcharge_cents: 50 }],
                 },
               ],
+              ingredients: [],
             },
           ],
         },

@@ -37,6 +37,8 @@ const LINE: FrozenOrderLine = {
   line_total_cents: 1500,
   tax_cents: 239,
   options_snapshot: [],
+  removals_snapshot: [],
+  credit_cents: 0,
 };
 
 const PRICED: PricedGoods = {

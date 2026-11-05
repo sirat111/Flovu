@@ -229,6 +229,7 @@ describe('readOrderingMenu', () => {
               available: true,
               variants: [{ id: a.salami.standard, name: 'Standard', price_cents: 900 }],
               options: [],
+              ingredients: [],
             },
             {
               id: a.margherita.id,
@@ -254,6 +255,7 @@ describe('readOrderingMenu', () => {
                   ],
                 },
               ],
+              ingredients: [],
             },
             {
               id: a.tonno.id,
@@ -268,6 +270,7 @@ describe('readOrderingMenu', () => {
                   surcharges: [{ variant_id: a.tonno.standard, surcharge_cents: 100 }],
                 },
               ],
+              ingredients: [],
             },
           ],
         },
@@ -282,6 +285,7 @@ describe('readOrderingMenu', () => {
               available: true,
               variants: [{ id: a.cola.standard, name: '0,33 l', price_cents: 250 }],
               options: [],
+              ingredients: [],
             },
           ],
         },
@@ -484,6 +488,7 @@ describe('readOrderingMenu', () => {
             surcharges: [{ variant_id: size, surcharge_cents: 50 }],
           },
         ],
+        ingredients: [],
       },
     ]);
     expect(menu.incomplete).toEqual([{ item_id: noSize, problem: 'no_size' }]);

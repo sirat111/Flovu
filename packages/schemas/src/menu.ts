@@ -53,6 +53,20 @@ export const MenuOptionVariantPriceSchema = z
   .strict();
 export type MenuOptionVariantPrice = z.infer<typeof MenuOptionVariantPriceSchema>;
 
+// Zutat eines Gerichts, die sich weglassen laesst (ADR 0049). `credit_cents` ist der Ausgleich je Gericht und
+// Zutat, ein flacher Wert ohne Bindung an Groesse oder Extra, auch 0. Entfernen heisst archivieren.
+export const MenuItemIngredientSchema = z
+  .object({
+    id: z.uuid(),
+    item_id: z.uuid(),
+    name: z.string().min(1),
+    credit_cents: NonNegativeCentsSchema,
+    sort_order: z.number().int(),
+    archived_at: z.iso.datetime().nullable(),
+  })
+  .strict();
+export type MenuItemIngredient = z.infer<typeof MenuItemIngredientSchema>;
+
 // Artikelnummer der Karte: Text, weil Nummern Buchstaben tragen („23a", „P12"). Getrimmt nicht
 // leer. Optional, weil nicht jeder Artikel eine Nummer hat. Eindeutig je Tenant ohne Gross/klein —
 // das erzwingen Kern und Unique-Index, nicht das Schema.

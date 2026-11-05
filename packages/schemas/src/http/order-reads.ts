@@ -14,7 +14,12 @@ import {
   type OrderStatus,
 } from '../order-status.js';
 import { ChannelSchema, OrderTypeSchema, type OrderType } from '../order-type.js';
-import { OptionSnapshotSchema } from '../order.js';
+import {
+  OptionSnapshotSchema,
+  refineCreditWithinExtras,
+  refineFrozenLineTotal,
+  RemovalSnapshotSchema,
+} from '../order.js';
 import { ComputedTotalShape } from '../order-event.js';
 
 // Lese-Datenformen der Bestelluebersicht (ADR 0016/0033, K3/K5). Request- UND Response-Formen, weil
@@ -258,9 +263,17 @@ export const OrderDetailPositionSchema = z
     unit_price_cents: NonNegativeCentsSchema,
     line_total_cents: NonNegativeCentsSchema,
     options: z.array(OptionSnapshotSchema),
+    // Weggelassenes, wie eingefroren, und der tatsaechlich abgezogene Ausgleich je Stueck (ADR 0049).
+    removals: z.array(RemovalSnapshotSchema),
+    credit_cents: NonNegativeCentsSchema,
     note: z.string().min(1).nullable(),
   })
-  .strict();
+  .strict()
+  // Ein Beleg, der nicht aufgeht, bricht im Detail laut ab, wie jeder andere inkonsistente Beleg (Decision D).
+  .superRefine((position, ctx) => {
+    refineCreditWithinExtras(position.options, position.credit_cents, ctx);
+    refineFrozenLineTotal(position, position.options, ctx);
+  });
 export type OrderDetailPosition = z.infer<typeof OrderDetailPositionSchema>;
 
 export const OrderDetailCustomerSchema = z

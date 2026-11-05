@@ -57,6 +57,8 @@ type ItemRow = {
   tax_rate: string;
   tax_cents: string | number | null;
   options_snapshot: unknown;
+  removals_snapshot: unknown;
+  credit_cents: string | number;
   line_total_cents: string | number;
 };
 
@@ -69,7 +71,8 @@ async function readRevisionLines(
 ): Promise<readonly RevisionLine[]> {
   const res = await tx.execute<ItemRow>(sql`
     select position_no, item_name_snapshot, item_number_snapshot, variant_name_snapshot, quantity,
-           unit_price_cents, tax_rate, tax_cents, options_snapshot, line_total_cents
+           unit_price_cents, tax_rate, tax_cents, options_snapshot, removals_snapshot, credit_cents,
+           line_total_cents
       from order_items
      where order_id = ${orderId} and revision = ${revision}
      order by position_no
@@ -84,6 +87,8 @@ async function readRevisionLines(
     tax_rate: r.tax_rate,
     tax_cents: r.tax_cents === null ? null : Number(r.tax_cents),
     options_snapshot: r.options_snapshot,
+    removals_snapshot: r.removals_snapshot,
+    credit_cents: Number(r.credit_cents),
     line_total_cents: Number(r.line_total_cents),
   }));
 }
@@ -112,8 +117,8 @@ async function resolveAmendedLines(
       frozen,
     };
   }
-  // Kopier-Pfad (reiner Bestellartwechsel): die Fassung unveraendert uebernehmen. Die Extras werden
-  // fuer `frozen` bewusst nicht rekonstruiert: die Einzelpreise stammen aus einer bereits geprueften
+  // Kopier-Pfad (reiner Bestellartwechsel): die Fassung unveraendert uebernehmen, auch Weglassungen und
+  // Ausgleich (ADR 0049). Die Extras werden fuer `frozen` bewusst nicht rekonstruiert: die Einzelpreise stammen aus einer bereits geprueften
   // Fassung, neu zu pruefen ist allein die Gesamtsumme mit Gebuehr.
   const lines = await readRevisionLines(tx, orderId, currentRevision);
   const subtotal = lines.reduce((sum, line) => sum + line.line_total_cents, 0);

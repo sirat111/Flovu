@@ -5,6 +5,7 @@ import type { NewOrderApi } from '../api/new-order';
 import type { GetOrderDetailResult } from '../api/orders';
 import { formatCents } from '../orders/format';
 import { OrderConfirmation } from './OrderConfirmation';
+import { POSITION_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Bestätigung nach dem Anlegen: Sie nennt alles zum Wiederholen am Telefon, je Bestellart wie im Prototyp
 // (`doneView`) und durch „ · “ getrennt: Lieferung Straße und Hausnummer, dann Summe; Abholung Name, sonst
@@ -67,6 +68,7 @@ function detailOf(
         unit_price_cents: delivery ? computed - FEE : computed,
         line_total_cents: delivery ? computed - FEE : computed,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],

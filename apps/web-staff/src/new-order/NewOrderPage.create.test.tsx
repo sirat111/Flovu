@@ -28,6 +28,7 @@ import {
   type OrderDraft,
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
+import { LINE_WITHOUT_REMOVALS, POSITION_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Seite „Neue Bestellung“: Abholung und Mitnehmen anlegen. Zum Entwurf gehören Name, Rufnummer
 // (freiwillig) und Notiz, begrenzt wie im Schema. „Bestellung anlegen“ schickt den Entwurf an
@@ -79,6 +80,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -93,6 +95,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: COLA_ONLY, name: '0,33 l', price_cents: 250 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -127,6 +130,7 @@ function acceptedPreview(
           line_total_cents: 100 * item.quantity,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         })),
         item_totals: itemTotalsFor(draft.items, (item) => 100 * item.quantity),
         subtotal_cents: total,
@@ -184,6 +188,7 @@ function detail(totalCents: number, orderNumber = '0042'): OrderDetail {
         unit_price_cents: totalCents,
         line_total_cents: totalCents,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],

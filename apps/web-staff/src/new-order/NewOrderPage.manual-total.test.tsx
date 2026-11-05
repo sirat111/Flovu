@@ -27,6 +27,7 @@ import {
   type OrderDraft,
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
+import { LINE_WITHOUT_REMOVALS, POSITION_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Gesamtpreis von Hand auf „Neue Bestellung“ (ADR 0046, ADR 0048 §8; Prototyp annahme-bestellung,
 // Summenzeile `sum__tap` und Blatt „Gesamtpreis ändern“): Steht eine angenommene Summe des Servers da und
@@ -75,6 +76,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -89,6 +91,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: COLA_ONLY, name: '0,33 l', price_cents: 250 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -129,6 +132,7 @@ function lines(draft: OrderQuoteDraft) {
     line_total_cents: 100 * item.quantity,
     tax_cents: 0,
     options_snapshot: [],
+    ...LINE_WITHOUT_REMOVALS,
   }));
 }
 
@@ -248,6 +252,7 @@ function detail(totalCents: number): OrderDetail {
         unit_price_cents: COMPUTED,
         line_total_cents: COMPUTED,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],
@@ -1294,6 +1299,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
             line_total_cents: 1357,
             tax_cents: 0,
             options_snapshot: [],
+            ...LINE_WITHOUT_REMOVALS,
           })),
           item_totals: itemTotalsFor(draft.items, () => 1357),
           subtotal_cents: 1357,

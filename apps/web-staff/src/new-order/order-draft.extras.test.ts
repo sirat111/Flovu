@@ -493,6 +493,7 @@ describe('order-draft: Größe eines Stücks', () => {
       variantId: SMALL_23,
       quantity: 2,
       optionIds: [CHEESE, ONION],
+      removedIngredientIds: [],
       note: NOTE,
     });
     // Unverändert bleibt der Ausgangsentwurf (reine Funktion).

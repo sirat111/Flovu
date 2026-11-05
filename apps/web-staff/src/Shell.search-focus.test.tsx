@@ -18,6 +18,7 @@ import type { ConnectionStatus } from './connectivity/connectivity';
 import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
+import { LINE_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Fokus nach dem Beginn einer neuen Bestellung (Tablet mit Bildschirmtastatur): Ein Tipp auf einen
 // Kopfknopf Lieferung/Abholung/Mitnehmen der Übersicht setzt den Fokus wie „+ Neue Bestellung“ direkt ins
@@ -68,6 +69,7 @@ const MENU = OrderingMenuSchema.parse({
             { id: '0c9c0c9c-0c9c-4c9c-8c9c-000000002302', name: 'groß', price_cents: 1150 },
           ],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -93,6 +95,7 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
           line_total_cents: 1150,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         },
       ],
       item_totals: [{ item_id: '0c9c0c9c-0c9c-4c9c-8c9c-000000000023', total_cents: 1150 }],

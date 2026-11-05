@@ -8,6 +8,7 @@ export { menuItems } from './menu-items.js';
 export { menuItemVariants } from './menu-item-variants.js';
 export { menuOptions } from './menu-options.js';
 export { menuOptionVariantPrices } from './menu-option-variant-prices.js';
+export { menuItemIngredients } from './menu-item-ingredients.js';
 // Bestellung
 export { orders } from './orders.js';
 export { orderItems } from './order-items.js';

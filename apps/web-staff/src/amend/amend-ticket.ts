@@ -6,6 +6,7 @@ import {
   type OrderDetailAddress,
   type OrderDetailPosition,
   type OrderingMenu,
+  type OrderingMenuIngredient,
   type OrderingMenuItem,
   type OrderingMenuOption,
   type OrderPreviewResponse,
@@ -42,8 +43,9 @@ export const NOT_OPEN_TEXT = 'Nicht mehr offen: nichts zu speichern.';
 export const REVISION_CHANGED_TEXT = 'Die Bestellung wurde inzwischen geändert.';
 export const OUTSIDE_AREA_TEXT = placeSentence('outside_delivery_area');
 
-// Warum eine Position nicht auflösbar ist: Artikel, Größe oder Extra stehen nicht (mehr) auf der Karte.
-export type GoneReason = 'item' | 'variant' | 'extra';
+// Warum eine Position nicht auflösbar ist: Artikel, Größe, Extra oder eine weggelassene Zutat stehen nicht
+// (mehr) auf der Karte.
+export type GoneReason = 'item' | 'variant' | 'extra' | 'ingredient';
 
 export interface GoneLine {
   readonly id: string;
@@ -135,6 +137,13 @@ function findOption(
     : undefined;
 }
 
+// Über den Namen wie beim Extra. Mehrdeutig zählt wie nicht gefunden: Es zählte sonst womöglich ein anderer
+// Ausgleich. Eine archivierte Zutat steht nicht mehr auf der Karte, kommt hier also nie an.
+function findIngredient(item: OrderingMenuItem, name: string): OrderingMenuIngredient | undefined {
+  const matches = item.ingredients.filter((ingredient) => ingredient.name === name);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 function goneLabel(position: OrderDetailPosition): string {
   const name =
     position.item_number === null
@@ -147,7 +156,10 @@ function goneLine(position: OrderDetailPosition, reason: GoneReason): GoneLine {
   return {
     id: `g${position.position_no}`,
     label: goneLabel(position),
-    extras: position.options.map((option) => `+ ${option.name}`),
+    extras: [
+      ...position.removals.map((removal) => `− ${removal.name}`),
+      ...position.options.map((option) => `+ ${option.name}`),
+    ],
     note: position.note ?? '',
     quantity: position.quantity,
     reason,
@@ -170,12 +182,19 @@ function resolveLine(
     if (option === undefined) return goneLine(position, 'extra');
     optionIds.push(option.id);
   }
+  const removedIngredientIds: string[] = [];
+  for (const { name } of position.removals) {
+    const ingredient = findIngredient(item, name);
+    if (ingredient === undefined) return goneLine(position, 'ingredient');
+    removedIngredientIds.push(ingredient.id);
+  }
   return {
     lineId,
     itemId: item.id,
     variantId: variant.id,
     quantity: position.quantity,
     optionIds,
+    removedIngredientIds,
     note: position.note ?? '',
   };
 }
@@ -231,7 +250,7 @@ function addressKeyOf(address: DraftAddress): string {
   ]);
 }
 
-// Die Reihenfolge der Positionen zählt nicht als Änderung, Extras sind eine Menge.
+// Die Reihenfolge der Positionen zählt nicht als Änderung, Extras und Weggelassenes sind eine Menge.
 function linesKeyOf(lines: readonly DraftLine[]): string {
   return JSON.stringify(
     lines
@@ -241,6 +260,7 @@ function linesKeyOf(lines: readonly DraftLine[]): string {
           line.variantId,
           line.quantity,
           [...line.optionIds].sort(),
+          [...line.removedIngredientIds].sort(),
           line.note.trim(),
         ]),
       )
@@ -423,6 +443,9 @@ function bodyItemOf(line: DraftLine): AmendBodyItem {
     variant_id: line.variantId,
     quantity: line.quantity,
     ...(line.optionIds.length === 0 ? {} : { option_ids: line.optionIds }),
+    ...(line.removedIngredientIds.length === 0
+      ? {}
+      : { removed_ingredient_ids: line.removedIngredientIds }),
     ...(note === '' ? {} : { note }),
   };
 }

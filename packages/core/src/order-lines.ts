@@ -1,14 +1,21 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
+  RemovalSnapshotSchema,
   TaxRateSchema,
   type CreateOrderItem,
   type OrderLinesError,
   type RejectedGoods,
 } from '@fluvo/schemas';
-import { type OrderLineInput, type OrderLineOption } from './order-pricing.js';
+import {
+  type OrderLineInput,
+  type OrderLineOption,
+  type OrderLineRemoval,
+} from './order-pricing.js';
+import { TENANT } from './sql-helpers.js';
 
-// Loest Positionen und Extras gegen die Karte auf, gemeinsam fuer `createOrder` und `amendOrder`.
-// Ein fehlender Aufpreissatz fuer die gewaehlte Groesse ist `price_missing`, nie ein stilles 0 EUR.
+// Loest Positionen, Extras und weggelassene Zutaten gegen die Karte auf, gemeinsam fuer `createOrder` und
+// `amendOrder`. Ein fehlender Aufpreissatz fuer die gewaehlte Groesse ist `price_missing`, nie ein stilles
+// 0 EUR.
 
 // Die Ablehnungen kommen aus dem Schema der Rechnung (eine Definition).
 export type { OrderLinesError };
@@ -66,6 +73,41 @@ async function resolveLineOptions(
   return { ok: true, options };
 }
 
+type IngredientLineRow = {
+  id: string;
+  name: string;
+  sort_order: string | number;
+  credit_cents: string | number;
+};
+
+// Weniger Treffer als angefragt heisst: Mindestens eine Zutat ist unbekannt, fremd (per RLS unsichtbar), gehoert
+// zu einem anderen Gericht oder ist archiviert. Eine Zutat, die die Karte als kaputt gepflegt auslaesst, gilt
+// ebenso wenig: Der eingefrorene Beleg liesse sich sonst nicht mehr lesen.
+async function resolveLineRemovals(
+  tx: Tx,
+  itemId: string,
+  ingredientIds: readonly string[],
+): Promise<readonly OrderLineRemoval[] | null> {
+  const res = await tx.execute<IngredientLineRow>(sql`
+    select g.id, g.name, g.sort_order, g.credit_cents
+      from menu_item_ingredients g
+     where g.tenant_id = ${TENANT} and g.item_id = ${itemId} and g.archived_at is null
+       and g.id in ${ingredientIds}
+  `);
+  // Der Treffer-Vergleich ist nur korrekt, weil das Eingabeschema Duplikate ausschliesst.
+  if (res.rows.length !== ingredientIds.length) return null;
+  const removals: OrderLineRemoval[] = [];
+  for (const row of res.rows) {
+    const frozen = RemovalSnapshotSchema.safeParse({
+      name: row.name,
+      credit_cents: Number(row.credit_cents),
+    });
+    if (!frozen.success) return null;
+    removals.push({ ...frozen.data, id: row.id, sort_order: Number(row.sort_order) });
+  }
+  return removals;
+}
+
 export type OrderLinesResult =
   | { readonly ok: true; readonly lines: readonly OrderLineInput[] }
   // Mit Stelle (0-basiert) der ersten abgelehnten Position, damit die Annahme sie markieren kann.
@@ -107,6 +149,20 @@ export async function resolveOrderLines(
       options = resolved.options;
     }
 
+    let removals: readonly OrderLineRemoval[] | undefined;
+    if (
+      position.removed_ingredient_ids !== undefined &&
+      position.removed_ingredient_ids.length > 0
+    ) {
+      const resolved = await resolveLineRemovals(
+        tx,
+        position.item_id,
+        position.removed_ingredient_ids,
+      );
+      if (resolved === null) return { ok: false, error: 'not_found', item_index: index };
+      removals = resolved;
+    }
+
     lines.push({
       item_name: row.item_name,
       item_number: row.item_number,
@@ -116,6 +172,7 @@ export async function resolveOrderLines(
       tax_rate: taxRate.data,
       // exactOptionalPropertyTypes: `options` nur setzen, wenn es Extras gibt (nie `undefined` zuweisen).
       ...(options !== undefined ? { options } : {}),
+      ...(removals !== undefined ? { removals } : {}),
     });
   }
   return { ok: true, lines };

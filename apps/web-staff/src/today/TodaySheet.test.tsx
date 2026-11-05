@@ -9,6 +9,7 @@ import {
 import type { GetOrderDetailResult, GetOrderHistoryResult, TodaySheetApi } from '../api/orders';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { TodaySheet } from './TodaySheet';
+import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
 // Detailblatt der Seite „Heute“ (Prototyp annahme-heute, `sheetHtml`): modal, Überschrift „Bestellung
 // <Nr>“, Stand mit Zeit und Grund, Verlauf (Uhrzeit in der Zeitzone des Restaurants, Text, Akteur-Art),
@@ -50,6 +51,7 @@ function detail(overrides: Partial<OrderDetail>): OrderDetail {
         unit_price_cents: 1250,
         line_total_cents: 1250,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],

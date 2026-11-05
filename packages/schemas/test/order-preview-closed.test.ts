@@ -26,6 +26,8 @@ const LINE = {
   line_total_cents: 1300,
   tax_cents: 208,
   options_snapshot: [],
+  removals_snapshot: [],
+  credit_cents: 0,
 } as const;
 const PRICED = {
   ok: true,

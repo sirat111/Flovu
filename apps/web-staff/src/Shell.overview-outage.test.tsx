@@ -22,6 +22,7 @@ import type { ConnectionStatus } from './connectivity/connectivity';
 import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
+import { POSITION_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Gesperrte Befehle in der Hülle (ADR 0013, ADR 0045): den Grund für Zeilen und Jetzt-Leiste trägt die
 // eine Papier-Meldung über der Liste, nicht jede Zeile für sich. Die Knöpfe hängen per `aria-describedby`
@@ -97,6 +98,7 @@ function detailOf(item: OpenOrderListItem): OrderDetail {
         unit_price_cents: item.total_cents,
         line_total_cents: item.total_cents,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],

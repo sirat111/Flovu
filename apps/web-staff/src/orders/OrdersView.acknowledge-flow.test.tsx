@@ -119,6 +119,8 @@ function detailOf(item: OpenOrderListItem): OrderDetail {
         unit_price_cents: subtotal,
         line_total_cents: subtotal,
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],

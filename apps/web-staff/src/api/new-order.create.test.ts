@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OrderDetailSchema, type CreateOrderBody, type OrderDetail } from '@fluvo/schemas';
 import { createNewOrderApi } from './new-order';
+import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
 // Anlegen und Lesen der Seite „Neue Bestellung“: `POST /api/orders` (createOrder) und
 // `GET /api/orders/:id` für die Bestätigung — die Antwort auf das Anlegen trägt keine Summe. Same-origin
@@ -103,6 +104,7 @@ const DETAIL: OrderDetail = OrderDetailSchema.parse({
       unit_price_cents: 1150,
       line_total_cents: 2300,
       options: [],
+      ...POSITION_WITHOUT_REMOVALS,
       note: null,
     },
   ],
