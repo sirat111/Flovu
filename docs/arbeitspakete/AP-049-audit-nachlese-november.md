@@ -40,7 +40,7 @@ Die Aufräumung aus AP-047 hat nicht gehalten: Roadmap und Code-Übersicht sind 
 - [x] `vitest` und `@vitest/coverage-v8` auf demselben Stand, keine Versionswarnung im Abdeckungslauf (B9-2)
 - [x] `createOrder` und `amendOrder` speichern Bestellung und Positionen über einen gemeinsamen internen Helfer, `options_snapshot` wird an einer Stelle serialisiert; bestehende Tests grün ohne Anpassung (B1-1)
 - [x] `pnpm check` grün nach jedem Schritt; jeder Schritt ein eigener Commit
-- [ ] Nur wenn Sirat zustimmt: `.github/dependabot.yml` und `pnpm audit --prod` in der CI (B9-1, B12-3)
+- [x] `.github/dependabot.yml` und `pnpm audit --prod --audit-level=high` in der CI (B9-1, B12-3; Sirat 2026-11-05, PR #79; erster echter Lauf steht aus)
 - [ ] Nur wenn Sirat zustimmt: Playwright-E2E als CI-Schritt (B10-1)
 
 ## Team
@@ -64,7 +64,7 @@ Zweig für Doku: `chore/ap-049-audit-nachlese`, baut auf `docs/ap-078-abschluss`
 5. [x] `jarvis.md`/`CLAUDE.md` entschlacken
 6. [x] Alte Übergaben und Audit 2026-10-19 archivieren
 7. [x] `/handoff`, `doc-updater`, `code-erklaerer` umstellen; Größenprüfung in `pnpm check`
-8. [x] Gegenlesen durch `architect` (kein Blocker, 2026-11-05), PR #76
+8. [x] Gegenlesen durch `architect` (kein Blocker, 2026-11-05), PR #76, nach `main` über PR #78
 9. [x] Code (Zweig `refactor/ap-049-order-insert`): Versionen angleichen, gemeinsamer Speicher-Helfer im Arbeitszyklus, PR #77
 
 ## Arbeitszyklus
@@ -80,14 +80,13 @@ Gilt für Schritt 9 und die Größenprüfung. Die Doku-Schritte laufen verkürzt
 
 ## Braucht von Sirat
 
-- Dependabot ja/nein (GitHub-eigener Dienst, kein neuer Unterauftragsverarbeiter) — angefragt 2026-11-03.
 - Playwright-E2E in der GitHub-CI ja/nein (verlängert jeden CI-Lauf; 507 Tests, Laufzeit nicht gemessen) — angefragt 2026-11-03.
 
 ## Ergebnis
 
 Stand 2026-11-05, noch nicht vorgeführt und nicht gemergt.
 
-- **Doku (PR #76):** Roadmap 1.843 → 503 Wörter, Code-Übersicht 6.976 → 2.558, offene Fragen 19.141 → 9.349, AP-070 14.797 → 2.198. 18 Übergaben und das Audit 2026-10-19 im Archiv. `jarvis.md` und `CLAUDE.md` ohne Doppelungen. Wortgrenzen in `pnpm check`.
+- **Doku (PR #76, nach `main` über PR #78):** Roadmap 1.843 → 503 Wörter, Code-Übersicht 6.976 → 2.558, offene Fragen 19.141 → 9.349, AP-070 14.797 → 2.198. 18 Übergaben und das Audit 2026-10-19 im Archiv. `jarvis.md` und `CLAUDE.md` ohne Doppelungen. Wortgrenzen in `pnpm check`.
 - **Code (PR #77):** `order-revision-write.ts` als ein Schreibweg, `vitest` und Abdeckung auf 5.1.0 (Lockfile), Test `amend-order-options.db.test.ts`.
 - **Gegenlesen:** kein Blocker; Q22–Q45, Q47–Q50, Q53–Q56, Q59–Q61, Q63–Q81 nur stichprobenartig, dazu ein maschineller Vergleich aller Verweise.
 - **Bewusst belassen:** Das Archiv bleibt im Repo (Verweise aus ADRs). Der Audit-Bericht bleibt lokal. Fertige AP-Dateien außer AP-070 sind nicht gekürzt.
