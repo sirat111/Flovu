@@ -1,0 +1,100 @@
+import { sql, type Tx } from '@fluvo/db';
+import type { OrderType } from '@fluvo/schemas';
+import type { IdSource } from './deps.js';
+import { type PositionNote, writePositionNotes } from './order-item-notes.js';
+import type { FrozenOrderLine } from './order-pricing.js';
+import { TENANT } from './sql-helpers.js';
+
+// Der eine Schreibweg einer Fassung: Positionen, Positionsnotizen und Kopfzeile. `createOrder` schreibt
+// damit Fassung 1, `amendOrder` jede weitere. Zwei eigene INSERTs liefen schon einmal auseinander, und
+// die Rechnung liest je Fassung, was hier steht.
+
+export type RevisionLine = {
+  readonly position_no: number;
+  readonly item_name_snapshot: string;
+  readonly item_number_snapshot: string | null;
+  readonly variant_name_snapshot: string | null;
+  readonly quantity: number;
+  readonly unit_price_cents: number;
+  readonly tax_rate: string;
+  readonly tax_cents: number | null;
+  readonly options_snapshot: unknown;
+  readonly line_total_cents: number;
+};
+
+export type OrderRevision = {
+  readonly orderId: string;
+  readonly revision: number;
+  readonly lines: readonly RevisionLine[];
+  readonly positionNotes: readonly PositionNote[];
+  readonly orderType: OrderType;
+  readonly subtotalCents: number;
+  readonly deliveryFeeCents: number | null;
+  readonly totalCents: number;
+  readonly manualTotalCents: number | null;
+  readonly deliveryZoneId: string | null;
+  readonly actor: string;
+  readonly now: Date;
+};
+
+type PersistedLine = Pick<
+  FrozenOrderLine,
+  | 'item_name'
+  | 'item_number'
+  | 'variant_name'
+  | 'quantity'
+  | 'unit_price_cents'
+  | 'tax_rate'
+  | 'tax_cents'
+  | 'options_snapshot'
+  | 'line_total_cents'
+>;
+
+// Die Positionsnummer folgt der Reihenfolge der Eingabe, wie bei den Positionsnotizen.
+export function revisionLinesFrom(lines: readonly PersistedLine[]): readonly RevisionLine[] {
+  return lines.map((line, index) => ({
+    position_no: index + 1,
+    item_name_snapshot: line.item_name,
+    item_number_snapshot: line.item_number,
+    variant_name_snapshot: line.variant_name,
+    quantity: line.quantity,
+    unit_price_cents: line.unit_price_cents,
+    tax_rate: line.tax_rate,
+    tax_cents: line.tax_cents,
+    options_snapshot: line.options_snapshot,
+    line_total_cents: line.line_total_cents,
+  }));
+}
+
+export async function writeOrderRevision(
+  tx: Tx,
+  deps: IdSource,
+  rev: OrderRevision,
+): Promise<void> {
+  for (const line of rev.lines) {
+    await tx.execute(sql`
+      insert into order_items
+        (id, tenant_id, order_id, revision, position_no, item_name_snapshot,
+         item_number_snapshot, variant_name_snapshot, quantity, unit_price_cents, tax_rate,
+         tax_cents, options_snapshot, line_total_cents)
+      values
+        (${deps.newId()}, ${TENANT}, ${rev.orderId}, ${rev.revision}, ${line.position_no},
+         ${line.item_name_snapshot}, ${line.item_number_snapshot}, ${line.variant_name_snapshot},
+         ${line.quantity}, ${line.unit_price_cents}, ${line.tax_rate}, ${line.tax_cents},
+         ${JSON.stringify(line.options_snapshot ?? [])}::jsonb, ${line.line_total_cents})
+    `);
+  }
+
+  await writePositionNotes(tx, rev.orderId, rev.revision, rev.positionNotes);
+
+  // `created_by` traegt die Actor-ID, keinen Namen.
+  await tx.execute(sql`
+    insert into order_revisions
+      (id, tenant_id, order_id, revision, order_type, subtotal_cents, delivery_fee_cents,
+       total_cents, manual_total_cents, delivery_zone_id, created_by, created_at)
+    values
+      (${deps.newId()}, ${TENANT}, ${rev.orderId}, ${rev.revision}, ${rev.orderType},
+       ${rev.subtotalCents}, ${rev.deliveryFeeCents}, ${rev.totalCents},
+       ${rev.manualTotalCents}, ${rev.deliveryZoneId}, ${rev.actor}, ${rev.now})
+  `);
+}

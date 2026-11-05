@@ -11,8 +11,9 @@ import {
 } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
 import type { Clock, IdSource } from './deps.js';
-import { positionNotesFromItems, writePositionNotes } from './order-item-notes.js';
+import { positionNotesFromItems } from './order-item-notes.js';
 import { createOrderVerdict, quoteOrder } from './order-quote.js';
+import { revisionLinesFrom, writeOrderRevision } from './order-revision-write.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
 // Der eine Eingang fuer Bestellungen: Telefon-KI, Annahme von Hand und Website rufen denselben Befehl.
@@ -158,33 +159,20 @@ export async function createOrder(
            ${data.idempotency_key}, ${now})
       `);
 
-      let positionNo = 1;
-      for (const line of frozen.lines) {
-        await sp.execute(sql`
-          insert into order_items
-            (id, tenant_id, order_id, revision, position_no, item_name_snapshot,
-             item_number_snapshot, variant_name_snapshot, quantity, unit_price_cents, tax_rate,
-             tax_cents, options_snapshot, line_total_cents)
-          values
-            (${deps.newId()}, ${TENANT}, ${orderId}, 1, ${positionNo}, ${line.item_name},
-             ${line.item_number}, ${line.variant_name}, ${line.quantity},
-             ${line.unit_price_cents}, ${line.tax_rate}, ${line.tax_cents},
-             ${JSON.stringify(line.options_snapshot)}::jsonb, ${line.line_total_cents})
-        `);
-        positionNo += 1;
-      }
-      await writePositionNotes(sp, orderId, 1, positionNotes);
-
-      // `created_by` traegt die Actor-ID, keinen Namen.
-      await sp.execute(sql`
-        insert into order_revisions
-          (id, tenant_id, order_id, revision, order_type, subtotal_cents, delivery_fee_cents,
-           total_cents, manual_total_cents, delivery_zone_id, created_by, created_at)
-        values
-          (${deps.newId()}, ${TENANT}, ${orderId}, 1, ${data.order_type}, ${frozen.subtotal_cents},
-           ${terms?.delivery_fee_cents ?? null}, ${payableTotalCents}, ${manualTotalCents},
-           ${terms?.zone_id ?? null}, ${data.actor}, ${now})
-      `);
+      await writeOrderRevision(sp, deps, {
+        orderId,
+        revision: 1,
+        lines: revisionLinesFrom(frozen.lines),
+        positionNotes,
+        orderType: data.order_type,
+        subtotalCents: frozen.subtotal_cents,
+        deliveryFeeCents: terms?.delivery_fee_cents ?? null,
+        totalCents: payableTotalCents,
+        manualTotalCents,
+        deliveryZoneId: terms?.zone_id ?? null,
+        actor: data.actor,
+        now,
+      });
 
       if (hasCustomerDetails) {
         await sp.execute(sql`
