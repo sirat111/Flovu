@@ -90,6 +90,7 @@ import {
   type StreetPlaceOutcome,
 } from '../new-order/order-draft';
 import { OrderTicket, matchingServerLines, type TicketLine } from '../new-order/OrderTicket';
+import { orderTimeHint } from '../new-order/time-text';
 import { PositionSheet } from '../new-order/PositionSheet';
 import { pieceAmountsOf } from '../new-order/piece-amounts';
 import { changedLineId, revealInOwnArea } from '../new-order/reveal-line';
@@ -227,6 +228,8 @@ function minimumOf(preview: OrderPreviewResponse): Cents | null {
 export interface AmendPageProps {
   readonly api: NewOrderApi;
   readonly order: OrderDetail;
+  // Zeitzone des Restaurants: Sie benennt die zugesagte Zeit.
+  readonly timezone: string;
   readonly connection: ConnectionStatus;
   readonly blockedSaid: BlockedSaid | null;
   readonly onSessionExpired: () => void;
@@ -397,6 +400,7 @@ type FocusTarget =
   | 'search';
 
 function AmendEditor({
+  timezone,
   api,
   order: loadedOrder,
   connection,
@@ -423,6 +427,8 @@ function AmendEditor({
 }) {
   // Der Stand, auf dem der Zettel beruht: wechselt, wenn nach einer fremden Änderung neu geladen wird.
   const [order, setOrder] = useState(loadedOrder);
+  // Benennt nur „Heute“ oder „Morgen“ bei einer Vorbestellung; die Ansicht lebt kurz, die Zeit steht fest.
+  const [openedAtMs] = useState(() => Date.now());
   const [latest, setLatest] = useState<LatestRead | null>(null);
   const [ticket, setTicketState] = useState(initial);
   // Die Handler lesen hier: Ein zweiter Tipp im selben Bild sieht schon den Sendestand.
@@ -1320,6 +1326,7 @@ function AmendEditor({
           // Geschlossen und Mindestwert stehen hier nicht als Grund: Beides sperrt das Ändern nicht.
           reasonNamedBeside
           totalLabel="Neue Summe"
+          timeHint={orderTimeHint(order, draft.orderType, timezone, openedAtMs)}
           emptyText="Keine Position mehr. Ganz absagen über „Stornieren“ in der Übersicht."
           actions={actions}
         />

@@ -77,6 +77,21 @@ export const ADDRESS_FIELD_LIMIT: Readonly<Record<AddressField, number>> = {
   floor: MAX_FLOOR_LENGTH,
 };
 
+// Zeit, so wie die Annahme sie gewählt hat (FA-05 Schritt 5 und 1c), nie eine Rechnung. `when`: `null`, solange
+// nichts gewählt ist; dann entscheidet die Seite (geschlossen: Vorbestellung). `minutes`: die eigene Wahl aus dem
+// Raster; ohne sie gilt der Wert, den der Server vorauswählt. So bleibt eine frühere Umstellung nicht hängen. Datum
+// und Uhrzeit stehen, wie die Felder sie liefern; `''` heißt leer. Das Datum ist der Kalendertag des Restaurants.
+export type DraftWhen = 'minutes' | 'preorder';
+
+export interface DraftTime {
+  readonly when: DraftWhen | null;
+  readonly minutes: number | null;
+  readonly date: string;
+  readonly clock: string;
+}
+
+export type PreorderField = 'date' | 'clock';
+
 export interface CreatedOrder {
   readonly orderId: string;
   readonly orderNumber: string;
@@ -161,6 +176,7 @@ export interface OrderDraft {
   // Gesamtpreis von Hand (ADR 0048), nur der getippte Betrag; ob er gilt und was berechnet ist, sagt der
   // Server. Bleibt bei Änderungen am Zettel stehen. `null`: nicht gesetzt.
   readonly manualTotalCents: Cents | null;
+  readonly time: DraftTime;
 }
 
 export type DraftEditFailure =
@@ -178,6 +194,7 @@ export type DraftEdit =
 
 const EMPTY_CUSTOMER: DraftCustomer = { name: '', phone: '', note: '' };
 const EMPTY_ADDRESS: DraftAddress = { street: '', houseNumber: '', floor: '', place: null };
+const EMPTY_TIME: DraftTime = { when: null, minutes: null, date: '', clock: '' };
 
 export function createDraft(id: string, orderType: OrderType): OrderDraft {
   return {
@@ -191,6 +208,7 @@ export function createDraft(id: string, orderType: OrderType): OrderDraft {
     submission: { kind: 'editing', attempt: 1, rejection: null },
     carriedFrom: null,
     manualTotalCents: null,
+    time: EMPTY_TIME,
   };
 }
 
@@ -688,7 +706,9 @@ export function closePieces(draft: OrderDraft, group: PieceGroup): DraftEdit {
 // Mitnehmen: es gibt keine Rufnummer, also auch keine Ablehnung an ihr.
 export function setOrderType(draft: OrderDraft, orderType: OrderType): OrderDraft {
   if (draft.orderType === orderType || isLocked(draft)) return draft;
-  const left = draft.orderType === 'delivery' ? withoutDeliveryRejection(draft) : draft;
+  // Das Raster einer anderen Bestellart hat andere Werte: Die eigene Wahl gilt nicht mehr.
+  const moved = { ...draft, time: { ...draft.time, minutes: null } };
+  const left = draft.orderType === 'delivery' ? withoutDeliveryRejection(moved) : moved;
   if (orderType !== 'takeaway') return { ...left, orderType };
   const { submission } = left;
   const cleared =
@@ -878,6 +898,8 @@ export function setPlace(draft: OrderDraft, place: DeliveryPlace | null): DraftE
       ...draft,
       address: { ...draft.address, place },
       submission: { ...submission, rejection },
+      // Vorausgewählt ist immer der Wert der Zone; eine frühere Umstellung bleibt nicht hängen (FA-05-T18).
+      time: { ...draft.time, minutes: null },
     },
   };
 }
@@ -942,12 +964,59 @@ export function clearManualTotal(draft: OrderDraft): DraftEdit {
   return withManualTotal(draft, null);
 }
 
+// --- Zeit --------------------------------------------------------------------------------------------
+
+export function chooseMinutes(draft: OrderDraft, minutes: number): DraftEdit {
+  if (draft.submission.kind !== 'editing') return LOCKED;
+  return { ok: true, draft: { ...draft, time: { ...draft.time, when: 'minutes', minutes } } };
+}
+
+// Bei der Vorbestellung steht das Datum zuerst auf heute (FA-05 1c), die Uhrzeit wählt die Annahme bewusst.
+// Eine einmal gewählte Angabe bleibt beim Hin- und Herschalten stehen.
+export function chooseWhen(draft: OrderDraft, when: DraftWhen, today: string): DraftEdit {
+  const { submission, time } = draft;
+  if (submission.kind !== 'editing') return LOCKED;
+  const date =
+    when === 'preorder' && time.when !== 'preorder' && time.date === '' ? today : time.date;
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      time: { ...time, when, date },
+      submission: { ...submission, rejection: withoutTimeRejection(submission.rejection) },
+    },
+  };
+}
+
+export function setPreorderField(
+  draft: OrderDraft,
+  field: PreorderField,
+  value: string,
+): DraftEdit {
+  const { submission } = draft;
+  if (submission.kind !== 'editing') return LOCKED;
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      time: { ...draft.time, when: 'preorder', [field]: value },
+      submission: { ...submission, rejection: withoutTimeRejection(submission.rejection) },
+    },
+  };
+}
+
+// Eine andere Zeit erledigt, was an der Zeit hing.
+function withoutTimeRejection(rejection: DraftRejection | null): DraftRejection | null {
+  if (rejection?.error === 'closed' || rejection?.error === 'requested_time_past') return null;
+  return withoutPaths(rejection, ['confirmed_minutes', 'requested_time']);
+}
+
 // --- Anlegen -----------------------------------------------------------------------------------------
 
 // `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich. `carried`: vom Vortag
 // mitgenommen; eine Bestellung von gestern gehört nicht in den neuen Tag.
-// `address`: bei Lieferung fehlt der Ort.
-export type SubmitFailure = 'no_items' | 'address' | 'sending' | 'created' | 'carried';
+// `address`: bei Lieferung fehlt der Ort. `time`: bei einer Vorbestellung fehlt Datum oder Uhrzeit.
+export type SubmitFailure = 'no_items' | 'address' | 'time' | 'sending' | 'created' | 'carried';
 
 export type DraftSubmit =
   | { readonly ok: true; readonly draft: OrderDraft; readonly body: CreateOrderBody }
@@ -962,6 +1031,8 @@ function idempotencyKeyOf(draft: OrderDraft, attempt: number): string {
 // nur bei Lieferung. Wer sie geben darf, prüft der Server am Akteur der Sitzung.
 export interface SubmitOptions {
   readonly waiveMinimumOrder?: true;
+  // Der Wert, den der Server vorauswählt; er geht mit, wenn die Annahme nichts anderes gewählt hat.
+  readonly preselectedMinutes?: number;
 }
 
 // Die Ausnahme anbieten nur, solange ein neuer Body entstehen kann: änderbar, Lieferung, von heute. Ein
@@ -974,6 +1045,19 @@ export function canWaiveMinimum(draft: OrderDraft): boolean {
   );
 }
 
+// Eine Dauer oder eine Wunschzeit, nie beides; `null`, wenn bei einer Vorbestellung etwas fehlt.
+function timeBodyOf(
+  time: DraftTime,
+  preselected: number | undefined,
+): Pick<CreateOrderBody, 'confirmed_minutes' | 'requested_time'> | null {
+  if (time.when === 'preorder') {
+    if (time.date === '' || time.clock === '') return null;
+    return { requested_time: { date: time.date, time: time.clock } };
+  }
+  const minutes = time.minutes ?? preselected;
+  return minutes === undefined ? {} : { confirmed_minutes: minutes };
+}
+
 function bodyOf(
   draft: OrderDraft,
   attempt: number,
@@ -984,6 +1068,8 @@ function bodyOf(
   // Mitnehmen: Gast am Tresen, kein Anruf — eine bei Abholung getippte Rufnummer geht nicht mit.
   const phone = draft.orderType === 'takeaway' ? '' : draft.customer.phone.trim();
   const note = draft.customer.note.trim();
+  const time = timeBodyOf(draft.time, options.preselectedMinutes);
+  if (time === null) return 'time';
   const common = {
     idempotency_key: idempotencyKeyOf(draft, attempt),
     items: draft.lines.map((line) => {
@@ -994,6 +1080,7 @@ function bodyOf(
     ...(phone === '' ? {} : { contact_phone: phone }),
     ...(note === '' ? {} : { note }),
     ...manualTotalOf(draft),
+    ...time,
   };
   switch (draft.orderType) {
     case 'pickup':
@@ -1183,13 +1270,14 @@ function stepFor(
   current: DraftStep,
 ): DraftStep {
   if (isLineError(error) || error === 'below_minimum_order') return 'items';
-  if (isPlaceError(error)) return 'customer';
+  if (isPlaceError(error) || error === 'requested_time_past') return 'customer';
   const path = paths[0];
   if (path === undefined) return current;
   if (path.startsWith('items.')) return 'items';
   if (path === 'contact_name' || path === 'note' || path.startsWith('delivery_address.')) {
     return 'customer';
   }
+  if (path === 'confirmed_minutes' || path.startsWith('requested_time')) return 'customer';
   return current;
 }
 
@@ -1219,7 +1307,14 @@ export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
   // Angelegt: die Bestätigung nennt die Summe des Servers; es gibt nichts mehr zu rechnen.
   if (draft.lines.length === 0 || draft.submission.kind === 'created') return null;
   const items = draft.lines.map(quoteItemOf);
-  const manual = manualTotalOf(draft);
+  const { time } = draft;
+  // Nur eine Vorbestellung mit Datum fragt nach der Wunschzeit. Die Dauer ändert keinen Betrag.
+  const manual = {
+    ...manualTotalOf(draft),
+    ...(time.when === 'preorder' && time.date !== ''
+      ? { requested_time: { date: time.date, time: time.clock === '' ? null : time.clock } }
+      : {}),
+  };
   if (draft.orderType === 'pickup') return { order_type: 'pickup', items, ...manual };
   if (draft.orderType === 'takeaway') return { order_type: 'takeaway', items, ...manual };
   const { place } = draft.address;

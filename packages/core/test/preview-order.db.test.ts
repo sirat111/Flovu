@@ -58,6 +58,7 @@ describe('previewOrder — quote and verdict for the preview', () => {
       quote,
       verdict: { ok: true },
       contact_name_expected: true,
+      time: expect.anything(),
       manual_total: null,
     });
   });
@@ -84,6 +85,7 @@ describe('previewOrder — quote and verdict for the preview', () => {
         quote: { delivery: { awaiting_place: true }, goods: { ok: true, subtotal_cents: 1200 } },
         verdict: { ok: false, incomplete: 'delivery_place_missing' },
         contact_name_expected: true,
+        time: expect.anything(),
         manual_total: null,
       });
       expect(OrderPreviewResponseSchema.safeParse(preview).success).toBe(true);

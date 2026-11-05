@@ -116,6 +116,7 @@ const PREVIEW: OrderPreviewResponse = OrderPreviewResponseSchema.parse({
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
   manual_total: null,
 });
 
@@ -205,6 +206,7 @@ describe('new-order API: previewOrder', () => {
       },
       verdict: { ok: true },
       contact_name_expected: false,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     };
     const api = createNewOrderApi(stubFetch(() => jsonResponse(200, contradicting)).fetchImpl);

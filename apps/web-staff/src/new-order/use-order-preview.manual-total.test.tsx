@@ -37,6 +37,7 @@ function answer(draft: OrderQuoteDraft): PreviewOrderResult {
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total:
       manual === undefined || manual === COMPUTED
         ? null

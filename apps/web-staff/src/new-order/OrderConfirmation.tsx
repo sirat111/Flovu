@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Cents, OrderDetail } from '@fluvo/schemas';
 import type { NewOrderApi } from '../api/new-order';
-import { NoteIcon, PlusIcon } from '../icons';
-import { NO_ADDRESS_TEXT, formatCents, formatStreetLine } from '../orders/format';
+import { CalendarIcon, NoteIcon, PlusIcon } from '../icons';
+import { NO_ADDRESS_TEXT, formatCents, formatClock, formatStreetLine } from '../orders/format';
+import { minutesLabel } from './delivery-format';
 import type { CreatedOrder } from './order-draft';
+import { requestedDayName, todayIn } from './time-text';
 
 // Bestätigung nach dem Anlegen (Prototyp annahme-bestellung, Baustein `.done`). Die Antwort auf das
 // Anlegen trägt keine Summe; deshalb liest die Bestätigung die Bestellung (`GET /api/orders/:id`) und
@@ -34,6 +36,9 @@ type TotalState =
       readonly readBack: string;
       readonly totalCents: Cents;
       readonly computedCents: Cents | null;
+      readonly timeTail: string;
+      // Vorbestellung: fällig am …; `null` bei einer sofortigen Bestellung.
+      readonly requestedAt: string | null;
     }
   | { readonly kind: 'failed' }
   | { readonly kind: 'missing' };
@@ -52,6 +57,24 @@ function readBackOf(order: OrderDetail): string {
       return name ?? 'ohne Name';
     case 'takeaway':
       return `Aufruf über Nummer ${order.order_number}${name === null ? '' : ` (${name})`}`;
+    default: {
+      const unknown: never = order.order_type;
+      return unknown;
+    }
+  }
+}
+
+// Wie der Prototyp: die zugesagte Dauer steht nach der Summe, je Bestellart in eigenen Worten.
+function timeTailOf(order: OrderDetail): string {
+  if (order.confirmed_minutes === null) return '';
+  const minutes = minutesLabel(order.confirmed_minutes);
+  switch (order.order_type) {
+    case 'delivery':
+      return ` · ${minutes}`;
+    case 'pickup':
+      return ` · Abholung in ${minutes}`;
+    case 'takeaway':
+      return ` · fertig in ${minutes}`;
     default: {
       const unknown: never = order.order_type;
       return unknown;
@@ -85,6 +108,8 @@ export function OrderConfirmation({
   previewTotalCents,
   focusHeading,
   createdDuringOutage = false,
+  timezone,
+  nowMs,
   onSessionExpired,
   onNewOrder,
   onShowOverview,
@@ -96,6 +121,9 @@ export function OrderConfirmation({
   readonly previewTotalCents: Cents | null;
   // Während einer Störung abgeschickt (die App merkt es sich je Eingabe).
   readonly createdDuringOutage?: boolean;
+  // Zeitzone des Restaurants und Uhr: Sie benennen den Tag einer Vorbestellung. Ohne sie steht er nicht da.
+  readonly timezone?: string;
+  readonly nowMs?: number;
   readonly onSessionExpired: () => void;
   readonly onNewOrder: () => void;
   readonly onShowOverview: () => void;
@@ -127,6 +155,8 @@ export function OrderConfirmation({
             readBack: readBackOf(result.order),
             totalCents: result.order.total_cents,
             computedCents: result.order.manual_total?.computed_total_cents ?? null,
+            timeTail: timeTailOf(result.order),
+            requestedAt: result.order.is_preorder ? result.order.due_at : null,
           };
         } else if (result.status === 'not_found') next = { kind: 'missing' };
         else {
@@ -164,6 +194,24 @@ export function OrderConfirmation({
       >
         Bestellung {order.orderNumber} angelegt
       </h2>
+      {total.kind === 'ready' &&
+      total.requestedAt !== null &&
+      timezone !== undefined &&
+      nowMs !== undefined ? (
+        <p className="done__when">
+          <CalendarIcon />
+          <span>
+            <b>
+              {requestedDayName(
+                todayIn(Date.parse(total.requestedAt), timezone),
+                todayIn(nowMs, timezone),
+              )}
+              {` · ${formatClock(total.requestedAt, timezone)}`}
+            </b>
+            <span>Vorbestellung</span>
+          </span>
+        </p>
+      ) : null}
       <p>{PRINT_NOT_SET_UP_TEXT}</p>
       {createdDuringOutage ? (
         <div className="note note--warning">
@@ -177,6 +225,7 @@ export function OrderConfirmation({
         <>
           <p>
             {total.readBack} · Summe <b>{formatCents(total.totalCents)}</b>
+            {total.timeTail}
           </p>
           {total.computedCents !== null ? (
             <p>Gesamtpreis von Hand · berechnet {formatCents(total.computedCents)}</p>

@@ -18,6 +18,7 @@ import {
   type DeliveryTermsResult,
 } from './delivery-terms.js';
 import { resolveOpeningState } from './opening-state.js';
+import { requestedScheduleOf } from './order-time.js';
 import { resolveOrderLines, type OrderLinesError, type OrderLinesResult } from './order-lines.js';
 import { isAwaitingPlace, MAX_ORDER_TOTAL_CENTS, type Cents } from '@fluvo/schemas';
 import {
@@ -47,6 +48,10 @@ import {
 // Die Oeffnungszeit wird zuerst und fuer alle Bestellarten gelesen, die Antwort steht ganz oben in der
 // Rechnung. Ist geschlossen, wird die Zone nie bestimmt; die Waren werden trotzdem bepreist, Abholung und
 // Mitnehmen behalten ihre Summe (ADR 0040, Nachtrag 2026-11-03).
+//
+// Bei einer Vorbestellung zaehlt die Oeffnungszeit zur Wunschzeit statt jetzt: eine Rechnung fuer beide Pfade
+// (ADR 0040, Nachtrag 2026-11-05). Fehlt noch die Uhrzeit oder liegt sie zurueck, sagt die Oeffnung nichts aus;
+// die Rechnung bleibt dann offen und vollstaendig, das Urteil nennt, was fehlt.
 
 // Eingabe der Rechnung: aus dem Schema der Vorschau (Teilmenge der createOrder-Eingabe — dieselben
 // Positionen, von der Adresse nur, was die Zone bestimmt). Die volle Eingabe von `createOrder` ist
@@ -157,7 +162,13 @@ export async function quoteOrder(
   timezone: string,
   now: Date,
 ): Promise<OrderQuote> {
-  const opening = await resolveOpeningState(tx, timezone, now);
+  const schedule = requestedScheduleOf(draft.requested_time, timezone, now);
+  const opening =
+    schedule.kind === 'none'
+      ? await resolveOpeningState(tx, timezone, now)
+      : schedule.kind === 'at'
+        ? await resolveOpeningState(tx, timezone, schedule.instant)
+        : ({ open: true } as const);
   // Abholung und Mitnehmen: offen wie geschlossen dieselbe Rechnung, ohne Zone.
   if (draft.order_type !== 'delivery') {
     const lines = await resolveOrderLines(tx, draft.items);
@@ -259,6 +270,8 @@ function rejectionOf(
 export interface CreateOrderVerdictOptions {
   readonly waiveMinimumOrder?: true;
   readonly manualTotalCents?: Cents;
+  // Die Wunschzeit liegt nicht in der Zukunft (`requestedScheduleOf`).
+  readonly requestedTimePast?: true;
 }
 
 // Der gesetzte Betrag kommt erst nach allen Pruefungen der berechneten Rechnung: er hebt keine
@@ -275,7 +288,7 @@ function payableOf(computedTotalCents: Cents, manualTotalCents: Cents | undefine
   };
 }
 
-// Erste Ablehnung in fester Reihenfolge: geschlossen → noch kein Ort → Lieferung → Position →
+// Erste Ablehnung in fester Reihenfolge: geschlossen → Wunschzeit vorbei → noch kein Ort → Lieferung → Position →
 // Mindestbestellwert → Obergrenzen → gesetzter Betrag. Geschlossen braucht die Zone nicht, und keine
 // Ausnahme hebt es auf (ADR 0040, Nachtrag 2026-11-03). Den Mindestbestellwert prueft das Urteil selbst
 // gegen die Zone (der Fehlbetrag der Rechnung ist nur Anzeige); die Obergrenzen nimmt es aus der
@@ -295,6 +308,7 @@ export function createOrderVerdict(
   options: CreateOrderVerdictOptions = {},
 ): CreateOrderVerdict {
   if (!quote.open) return { ok: false, error: 'closed' };
+  if (options.requestedTimePast === true) return { ok: false, error: 'requested_time_past' };
   if (quote.order_type === 'delivery' && isAwaitingPlace(quote.delivery) && quote.goods.ok) {
     return { ok: false, incomplete: 'delivery_place_missing' };
   }

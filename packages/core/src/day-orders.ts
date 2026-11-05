@@ -26,6 +26,7 @@ import {
   type ListRow,
   type RowIssue,
 } from './order-list-rows.js';
+import { dueAtOf } from './order-time.js';
 import { TENANT } from './sql-helpers.js';
 
 // Leseweg der Seite „Heute" (K3/K5, ADR 0033): alle Bestellungen des heutigen Geschaeftstags in einer
@@ -109,6 +110,7 @@ function toDayCandidate(row: DayRow, status: OrderStatus): Record<string, unknow
     is_preorder: row.is_preorder,
     business_date: row.business_date,
     received_at: toIso(row.created_at),
+    due_at: dueAtOf(row),
     contact_name: row.contact_name,
     total_cents: toCents(row.total_cents),
     manual_total: row.manual_total,

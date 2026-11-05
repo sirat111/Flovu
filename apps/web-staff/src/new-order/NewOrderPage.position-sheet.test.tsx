@@ -174,6 +174,7 @@ function collect(draft: OrderQuoteDraft, totalCents: number): PreviewOrderResult
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -989,6 +990,12 @@ describe('NewOrderPage: Extra ohne Aufpreis für die Größe', () => {
         },
         verdict: { ok: false, error: 'price_missing' },
         contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
         manual_total: null,
       }),
     });
@@ -1203,6 +1210,7 @@ function linesByVariant(quote: OrderQuoteDraft): PreviewOrderResult {
       },
       verdict: { ok: true },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     }),
   };
@@ -1389,6 +1397,12 @@ describe('NewOrderPage: Positionspreis im Blatt', () => {
         },
         verdict: { ok: false, error: 'price_missing' },
         contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
         manual_total: null,
       }),
     });

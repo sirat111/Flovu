@@ -139,6 +139,7 @@ function collectPreview(
     },
     verdict: { ok: true },
     contact_name_expected: orderType === 'pickup',
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -166,6 +167,7 @@ function rejectedFirstPosition(): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -183,6 +185,7 @@ function awaitingPlace(subtotalCents: number): PreviewOrderResult {
     },
     verdict: { ok: false, incomplete: 'delivery_place_missing' },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -1381,6 +1384,7 @@ describe('NewOrderPage: Vorschau nach Fehlern', () => {
       },
       verdict: { ok: false, error: 'invalid_input' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     renderView(fakeApi({ preview: () => ({ status: 'ok', preview: over }) }));

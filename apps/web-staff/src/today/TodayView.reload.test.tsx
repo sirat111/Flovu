@@ -35,6 +35,7 @@ function order(orderNumber: string): DayOrderListItem {
     is_preorder: false,
     business_date: TODAY,
     received_at: '2026-10-06T16:00:00.000Z',
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,

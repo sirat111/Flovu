@@ -9,11 +9,13 @@ import {
   MAX_ORDER_TOTAL_CENTS,
   orderPositionsSchema,
 } from '../create-order.js';
+import { BusinessDateSchema } from '../business-date.js';
 import { DeliveryAddressSchema } from '../delivery-address.js';
 import { DeliveryZoneSchema } from '../delivery-zone.js';
 import { NonNegativeCentsSchema } from '../money.js';
 import { OrderItemSchema, refineCreditWithinExtras, RemovalSnapshotSchema } from '../order.js';
 import { ComputedTotalShape } from '../order-event.js';
+import { RequestedTimeDraftSchema } from '../order-time.js';
 import { OrderTypeSchema } from '../order-type.js';
 
 // Vorschau einer Bestellung (`POST /api/orders/preview`, ADR 0040): die Rechnung, die `createOrder`
@@ -34,7 +36,10 @@ const QuoteAddressSchema = DeliveryAddressSchema.pick({
 }).strict();
 
 const QUOTE_FIELDS = { order_type: true, manual_total_cents: true } as const;
+const QuoteRequestedTime = RequestedTimeDraftSchema.optional();
 
+// Die Wunschzeit einer Vorbestellung rechnet mit (Oeffnungszeit zur Wunschzeit statt jetzt, ADR 0040, Nachtrag
+// 2026-11-05); die gewaehlte Dauer aendert keinen Betrag und fehlt deshalb.
 // Aus der createOrder-Eingabe abgeleitet: Bestellart und gesetzter Gesamtpreis von dort, Positionen
 // und Adresse enger. Alles, was der Server setzt (Tenant, Rolle, Akteur, Kanal, Uhr, Zeitzone), und
 // alle Personendaten fehlen. Den gesetzten Gesamtpreis darf nur eine Person geben (ADR 0048): Die Route
@@ -42,10 +47,18 @@ const QUOTE_FIELDS = { order_type: true, manual_total_cents: true } as const;
 // das Feld. Bei Lieferung darf die Adresse fehlen, solange kein Ort gewaehlt ist (ADR 0040, Nachtrag
 // 2026-11-03); `null` ist kein Ort. Anlegen verlangt sie weiter, die volle Eingabe bleibt zuweisbar.
 export const OrderQuoteDraftSchema = z.discriminatedUnion('order_type', [
-  CreateOrderPickupInputSchema.pick(QUOTE_FIELDS).extend({ items: QuoteItemsSchema }).strict(),
-  CreateOrderTakeawayInputSchema.pick(QUOTE_FIELDS).extend({ items: QuoteItemsSchema }).strict(),
+  CreateOrderPickupInputSchema.pick(QUOTE_FIELDS)
+    .extend({ items: QuoteItemsSchema, requested_time: QuoteRequestedTime })
+    .strict(),
+  CreateOrderTakeawayInputSchema.pick(QUOTE_FIELDS)
+    .extend({ items: QuoteItemsSchema, requested_time: QuoteRequestedTime })
+    .strict(),
   CreateOrderDeliveryInputSchema.pick(QUOTE_FIELDS)
-    .extend({ items: QuoteItemsSchema, delivery_address: QuoteAddressSchema.optional() })
+    .extend({
+      items: QuoteItemsSchema,
+      delivery_address: QuoteAddressSchema.optional(),
+      requested_time: QuoteRequestedTime,
+    })
     .strict(),
 ]);
 export type OrderQuoteDraft = z.infer<typeof OrderQuoteDraftSchema>;
@@ -74,6 +87,7 @@ export const OrderPreviewErrorSchema = CreateOrderErrorSchema.extract([
   'below_minimum_order',
   'invalid_input',
   'manual_total_exceeds_limit',
+  'requested_time_past',
 ]);
 export type OrderPreviewError = z.infer<typeof OrderPreviewErrorSchema>;
 
@@ -201,6 +215,7 @@ export const DeliveryChargeSchema = z
 export type DeliveryCharge = z.infer<typeof DeliveryChargeSchema>;
 
 const CollectTypeSchema = OrderTypeSchema.exclude(['delivery']);
+const CLOCK = /^\d{2}:\d{2}$/;
 // Auch ein fertiger Wert mit Lieferteil ist keine Abholung.
 const NoDelivery = z.never().optional();
 
@@ -306,7 +321,11 @@ export type OrderQuote = z.infer<typeof OrderQuoteSchema>;
 
 // Warum noch nicht geurteilt werden kann. Kein Fehlercode: `createOrder` spricht das nie aus, seine
 // Eingabe traegt immer eine Adresse.
-export const PreviewIncompleteReasonSchema = z.literal('delivery_place_missing');
+export const PreviewIncompleteReasonSchema = z.enum([
+  'delivery_place_missing',
+  // Vorbestellung, zu der erst der Tag gewaehlt ist: Alles uebrige waere angenommen.
+  'requested_time_missing',
+]);
 export type PreviewIncompleteReason = z.infer<typeof PreviewIncompleteReasonSchema>;
 
 // Urteil ueber die Rechnung: ok, der Code, mit dem `createOrder` jetzt ablehnen wuerde, oder noch nicht
@@ -324,6 +343,58 @@ function isDeliveryTermsError(code: OrderPreviewError): code is DeliveryTermsErr
 function isOrderLinesError(code: OrderPreviewError): code is OrderLinesError {
   return OrderLinesErrorSchema.safeParse(code).success;
 }
+
+// --- Zeit -------------------------------------------------------------------------------------------
+
+// Ein Oeffnungsfenster als Wanduhr des Restaurants, `close` vor `open` geht ueber Mitternacht.
+export const OpeningWindowTextSchema = z
+  .object({ open: z.string().regex(CLOCK), close: z.string().regex(CLOCK) })
+  .strict();
+export type OpeningWindowText = z.infer<typeof OpeningWindowTextSchema>;
+
+// Ein Tag ohne Fenster: was das Datum sperrt. Eine Sonderzeit ohne Fenster heisst wie der Ruhetag.
+export const RestDayReasonSchema = z.enum(['ruhetag', 'urlaub', 'feiertag']);
+export type RestDayReason = z.infer<typeof RestDayReasonSchema>;
+
+// Was der Server zu Datum und Uhrzeit sagt; das Tablet zeigt nur an (FA-05 1c).
+export const RequestedTimeStateSchema = z.discriminatedUnion('state', [
+  z
+    .object({
+      state: z.literal('ok'),
+      // Das Fenster, das die Wunschzeit traegt; es kann vom Vortag kommen.
+      window: OpeningWindowTextSchema,
+      due_at: z.iso.datetime(),
+      business_date: BusinessDateSchema,
+    })
+    .strict(),
+  z
+    .object({ state: z.literal('time_missing'), hours: z.array(OpeningWindowTextSchema).min(1) })
+    .strict(),
+  z.object({ state: z.literal('rest_day'), reason: RestDayReasonSchema }).strict(),
+  z.object({ state: z.literal('closed'), hours: z.array(OpeningWindowTextSchema).min(1) }).strict(),
+  z
+    .object({
+      state: z.literal('past'),
+      field: z.enum(['date', 'time']),
+      server_time: z.iso.datetime(),
+    })
+    .strict(),
+]);
+export type RequestedTimeState = z.infer<typeof RequestedTimeStateSchema>;
+
+// Zeit-Abschnitt der Annahme: Raster der Bestellart und der Wert zum Vorauswaehlen, dazu die Oeffnung JETZT,
+// getrennt von der Oeffnung in der Rechnung: Bei einer Vorbestellung gilt dort die Wunschzeit.
+// `preselected_minutes`: der Zonenwert bzw. der Abhol-Zeitwert, wenn er auf dem Raster liegt; nie gerundet, sonst
+// `null`.
+export const OrderTimeChoiceSchema = z
+  .object({
+    now: OpeningStateSchema,
+    raster_minutes: z.array(z.number().int().positive()),
+    preselected_minutes: z.number().int().positive().nullable(),
+    requested: RequestedTimeStateSchema.nullable(),
+  })
+  .strict();
+export type OrderTimeChoice = z.infer<typeof OrderTimeChoiceSchema>;
 
 // Gesetzter Gesamtpreis neben der berechneten Summe: `total_cents` ist der zahlbare Betrag.
 export const PreviewManualTotalSchema = z
@@ -344,6 +415,7 @@ export const OrderPreviewResponseSchema = z
     verdict: OrderPreviewVerdictSchema,
     contact_name_expected: z.boolean(),
     manual_total: PreviewManualTotalSchema.nullable(),
+    time: OrderTimeChoiceSchema,
   })
   .strict()
   .superRefine(({ quote, verdict, manual_total: manualTotal }, ctx) => {
@@ -352,7 +424,10 @@ export const OrderPreviewResponseSchema = z
     if (manualTotal !== null) {
       const manualMismatch = (message: string) =>
         ctx.addIssue({ code: 'custom', path: ['manual_total'], message });
-      if (!verdict.ok) manualMismatch('manual total next to a rejection');
+      // Fehlt nur noch die Uhrzeit, ist alles uebrige angenommen; der Betrag bleibt stehen.
+      const onlyTimeMissing =
+        !verdict.ok && 'incomplete' in verdict && verdict.incomplete === 'requested_time_missing';
+      if (!verdict.ok && !onlyTimeMissing) manualMismatch('manual total next to a rejection');
       if (quote.charge === null) manualMismatch('manual total without a charge');
       else if (manualTotal.computed_total_cents !== quote.charge.computed_total_cents) {
         manualMismatch('computed total differs from the charge');
@@ -386,10 +461,16 @@ export const OrderPreviewResponseSchema = z
     const awaitingPlace = quote.order_type === 'delivery' && isAwaitingPlace(quote.delivery);
     // Ohne Ort mit bepreisten Waren, und nur dann: Es gibt immer einen Warenwert zum Anzeigen.
     if ('incomplete' in verdict) {
-      if (!awaitingPlace || !quote.goods.ok) mismatch('incomplete without a place to wait for');
+      if (verdict.incomplete === 'requested_time_missing') {
+        if (quote.charge === null) mismatch('only the time missing, but no charge');
+      } else if (!awaitingPlace || !quote.goods.ok) {
+        mismatch('incomplete without a place to wait for');
+      }
       return;
     }
     const { error } = verdict;
+    // Liegt die Wunschzeit in der Vergangenheit, zaehlt das vor allem anderen an einer offenen Rechnung.
+    if (error === 'requested_time_past') return;
     const deliveryRejected =
       quote.order_type === 'delivery' && !isAwaitingPlace(quote.delivery) && !quote.delivery.ok;
     if (

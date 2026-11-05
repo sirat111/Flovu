@@ -61,6 +61,12 @@ const SAMPLE: Readonly<Record<OrderHistoryEventType, OrderHistoryEntry>> = {
     actor_kind: 'staff',
     reason_code: null,
   }),
+  'order.time_changed': entry({
+    type: 'order.time_changed',
+    occurred_at: AT,
+    actor_kind: 'staff',
+    reason_code: null,
+  }),
   'order.delivered': entry({
     type: 'order.delivered',
     occurred_at: AT,
@@ -95,6 +101,7 @@ function assertHandled(type: OrderHistoryEventType): string {
     case 'order.amended':
     case 'order.delivery_address_completed':
     case 'order.note_changed':
+    case 'order.time_changed':
     case 'order.delivered':
     case 'order.handed_over':
     case 'order.ended_unpaid':
@@ -211,6 +218,10 @@ describe('historyEntryText: Wortlaut', () => {
 
   it('nennt die Änderung der Notiz „Notiz geändert“, ohne den Text', () => {
     expect(historyEntryText(SAMPLE['order.note_changed'])).toBe('Notiz geändert');
+  });
+
+  it('nennt das Umstellen „Zeit geändert“, ohne den Wert', () => {
+    expect(historyEntryText(SAMPLE['order.time_changed'])).toBe('Zeit geändert');
   });
 
   it('nennt ein Storno mit dem Grund als Text, nie mit dem Code', () => {

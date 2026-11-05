@@ -129,6 +129,8 @@ export const OrderListBaseShape = {
   business_date: BusinessDateSchema,
   // Eingang = created_at der Bestellung (ISO-UTC).
   received_at: z.iso.datetime(),
+  // Faelligkeit vom Server: Eingang plus zugesagte Dauer oder die Wunschzeit. `null`: keine Zeit zugesagt.
+  due_at: z.iso.datetime().nullable(),
   contact_name: z.string().min(1).nullable(),
   // Zahlbarer Betrag (ADR 0048): bei einem gesetzten Gesamtpreis dieser, sonst die berechnete Summe.
   total_cents: NonNegativeCentsSchema,
@@ -237,6 +239,10 @@ export const OpenOrdersResponseSchema = z
     incomplete: z.array(IncompleteOrderListItemSchema),
     // true, wenn die Obergrenze erreicht war und weitere Treffer abgeschnitten wurden.
     truncated: z.boolean(),
+    // Uhr des Servers beim Lesen: Daran misst die Oberflaeche `due_at`, nicht an der Uhr des Geraets.
+    server_time: z.iso.datetime(),
+    // So lange vor der Wunschzeit wird eine heute faellige Vorbestellung hervorgehoben (FA-05 1c).
+    preorder_highlight_minutes: z.number().int().nonnegative(),
   })
   .strict();
 export type OpenOrdersResponse = z.infer<typeof OpenOrdersResponseSchema>;
@@ -312,6 +318,9 @@ export const OrderDetailSchema = z
     current_revision: z.number().int().positive(),
     business_date: BusinessDateSchema,
     received_at: z.iso.datetime(),
+    // Faelligkeit vom Server wie in den Listen; dazu die zugesagte Dauer, sonst `null`.
+    due_at: z.iso.datetime().nullable(),
+    confirmed_minutes: z.number().int().positive().nullable(),
     subtotal_cents: NonNegativeCentsSchema,
     // Zahlbarer Betrag (ADR 0048).
     total_cents: NonNegativeCentsSchema,
@@ -371,3 +380,31 @@ export const OrderDetailSchema = z
     }
   });
 export type OrderDetail = z.infer<typeof OrderDetailSchema>;
+
+// Was sich an der Zeit einer offenen Bestellung umstellen laesst (`GET /orders/:id/time`). Eine sofortige
+// Bestellung bekommt das Raster ihrer Bestellart, je Wert die Faelligkeit vom Server und nie einen Wert in der
+// Vergangenheit; das Tablet rechnet keine Uhrzeit. Eine Vorbestellung traegt nur ihre Uhrzeit.
+export const OrderTimeOptionSchema = z
+  .object({ minutes: z.number().int().positive(), due_at: z.iso.datetime() })
+  .strict();
+export type OrderTimeOption = z.infer<typeof OrderTimeOptionSchema>;
+
+export const OrderTimeOptionsSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('minutes'),
+      confirmed_minutes: z.number().int().positive().nullable(),
+      due_at: z.iso.datetime().nullable(),
+      options: z.array(OrderTimeOptionSchema),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('requested'),
+      due_at: z.iso.datetime(),
+      // Uhrzeit in der Zeitzone des Restaurants, `HH:MM`.
+      clock: z.string().regex(/^\d{2}:\d{2}$/),
+    })
+    .strict(),
+]);
+export type OrderTimeOptions = z.infer<typeof OrderTimeOptionsSchema>;

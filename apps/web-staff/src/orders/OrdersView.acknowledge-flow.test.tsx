@@ -41,6 +41,7 @@ function voiceDelivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderLis
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
+    due_at: null,
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
     manual_total: false,
@@ -60,6 +61,7 @@ function voicePickup(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListI
     total_cents: 895,
     delivery_address: null,
     received_at: '2026-10-06T16:10:00.000Z',
+    due_at: null,
     ...overrides,
   };
 }
@@ -73,6 +75,7 @@ function manualPickup(overrides: Partial<OpenOrderListItem> = {}): OpenOrderList
     acknowledged: true,
     contact_name: null,
     received_at: '2026-10-06T16:15:00.000Z',
+    due_at: null,
     ...overrides,
   };
 }
@@ -86,6 +89,7 @@ function manualDelivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderLi
     acknowledged: true,
     contact_name: 'Familie Beispiel (erfunden)',
     received_at: '2026-10-06T16:20:00.000Z',
+    due_at: null,
     ...overrides,
   };
 }
@@ -102,10 +106,12 @@ function detailOf(item: OpenOrderListItem): OrderDetail {
     acknowledged: item.acknowledged,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: item.business_date,
     received_at: item.received_at,
+    due_at: null,
     subtotal_cents: subtotal,
     total_cents: item.total_cents,
     manual_total: null,
@@ -148,7 +154,13 @@ function openList(orders: readonly OpenOrderListItem[]): ListOrdersResult {
   return {
     status: 'ok',
     view: 'open',
-    list: { orders: [...orders], incomplete: [], truncated: false },
+    list: {
+      orders: [...orders],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+    },
   };
 }
 

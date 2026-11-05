@@ -113,6 +113,7 @@ function listItem(): OpenOrderListItem {
     is_preorder: false,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:05:00.000Z',
+    due_at: null,
     contact_name: NAME,
     total_cents: 2750,
     manual_total: false,
@@ -135,9 +136,11 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:05:00.000Z',
+    due_at: null,
     subtotal_cents: 2200,
     total_cents: 2450,
     manual_total: null,
@@ -238,6 +241,7 @@ function acceptedDelivery(
     },
     verdict,
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -259,6 +263,7 @@ function acceptedPickup(draft: OrderQuoteDraft): PreviewOrderResult {
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -281,6 +286,7 @@ function closedDelivery(draft: OrderQuoteDraft): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'closed' },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -303,6 +309,7 @@ function outsideDelivery(draft: OrderQuoteDraft): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'outside_delivery_area' },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -353,7 +360,13 @@ function makeApis({
       return {
         status: 'ok',
         view: 'open',
-        list: { orders: [listItem()], incomplete: [], truncated: false },
+        list: {
+          orders: [listItem()],
+          incomplete: [],
+          server_time: '2026-10-06T10:05:00.000Z',
+          preorder_highlight_minutes: 30,
+          truncated: false,
+        },
       };
     },
     getOrderDetail: readDetail,
@@ -373,6 +386,8 @@ function makeApis({
       const answer = noteQueue.length > 1 ? noteQueue.shift() : noteQueue[0];
       return answer ?? { status: 'error' };
     },
+    getOrderTime: async () => ({ status: 'error' }),
+    rescheduleOrder: async () => ({ status: 'error' }),
   };
   const ordering: NewOrderApi = {
     getMenu: async () => ({ status: 'ok', menu: MENU }),
@@ -482,6 +497,59 @@ describe('the way in', () => {
     fireEvent.click(button);
 
     expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} ändern` })).toBeNull();
+  });
+});
+
+describe('the amend view: the time', () => {
+  const ticketOf = (page: HTMLElement) =>
+    within(page).getByRole('complementary', { name: 'Bestellzettel' });
+
+  it('names the promised time of the order, not the value of the zone', async () => {
+    // Die Zone der Vorschau nennt 40 Min, zugesagt sind 45.
+    renderView(
+      makeApis({
+        details: [detail({ confirmed_minutes: 45, due_at: '2026-10-06T17:45:00.000Z' })],
+      }),
+    );
+    const page = await openAmend();
+    const ticket = ticketOf(page);
+    await within(ticket).findByText('Lieferzeit 45 Min');
+    expect(within(ticket).queryByText('Lieferzeit 40 Min')).toBeNull();
+  });
+
+  it('offers nothing to change the time: the view only reads it', async () => {
+    renderView(
+      makeApis({
+        details: [detail({ confirmed_minutes: 45, due_at: '2026-10-06T17:45:00.000Z' })],
+      }),
+    );
+    const page = await openAmend();
+    expect(within(page).queryByRole('button', { name: '45 Min' })).toBeNull();
+    expect(within(page).queryByRole('button', { name: 'Vorbestellung' })).toBeNull();
+    expect(within(page).queryByLabelText('Uhrzeit')).toBeNull();
+  });
+
+  it('names a pre-order with its day and clock', async () => {
+    renderView(
+      makeApis({
+        details: [
+          detail({
+            is_preorder: true,
+            confirmed_minutes: null,
+            due_at: '2026-10-06T17:00:00.000Z',
+          }),
+        ],
+      }),
+    );
+    const page = await openAmend();
+    expect(await within(ticketOf(page)).findByText(/^Vorbestellung: .* · 19:00$/)).toBeTruthy();
+  });
+
+  it('names no time for an order without one, and no value of the zone either', async () => {
+    renderView(makeApis());
+    const page = await openAmend();
+    await within(ticketOf(page)).findByText(/Liefergebühr/);
+    expect(within(ticketOf(page)).queryByText(/^Lieferzeit/)).toBeNull();
   });
 });
 

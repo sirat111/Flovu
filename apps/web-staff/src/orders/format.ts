@@ -46,6 +46,11 @@ export function formatBusinessDay(day: string): string {
   return DAY_FORMAT.format(new Date(Date.UTC(Number(year), Number(month) - 1, Number(date))));
 }
 
+// Fälligkeit vom Server in Worten, in der Zeitzone des Restaurants.
+export function formatDue(dueAt: string, timezone: string): string {
+  return `bis ${formatClock(dueAt, timezone)}`;
+}
+
 // Straße und Hausnummer, so weit vorhanden; beide dürfen fehlen. Leer, wenn beide fehlen.
 export function formatStreetLine(
   address: Pick<OrderListAddress, 'street' | 'house_number'>,

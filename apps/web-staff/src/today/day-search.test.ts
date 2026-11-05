@@ -29,6 +29,7 @@ function order(overrides: {
     is_preorder: false,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:00:00.000Z',
+    due_at: null,
     contact_name: overrides.contact_name === undefined ? null : overrides.contact_name,
     total_cents: 1500,
     manual_total: false,

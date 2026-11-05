@@ -49,6 +49,8 @@ export function historyEntryText(entry: OrderHistoryEntry): string {
       return 'Adresse nachgetragen';
     case 'order.note_changed':
       return 'Notiz geändert';
+    case 'order.time_changed':
+      return 'Zeit geändert';
     case 'order.delivered':
       return STATUS_LABEL.delivered;
     case 'order.handed_over':

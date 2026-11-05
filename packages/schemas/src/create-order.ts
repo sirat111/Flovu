@@ -5,6 +5,7 @@ import { IdempotencyKeySchema } from './idempotency-key.js';
 import { NonNegativeCentsSchema, type Cents } from './money.js';
 import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema } from './order-type.js';
+import { ConfirmedMinutesSchema, refineOneTime, RequestedTimeSchema } from './order-time.js';
 
 // Alle Kanaele rufen dieselbe Form auf; `channel` ist nur Information fuers Ereignis.
 //
@@ -93,6 +94,11 @@ const CreateOrderBaseShape = {
   // Gesamtpreis von Hand (ADR 0046): was der Kunde zahlt, bei Lieferung mit Gebuehr. Wer ihn setzen
   // darf, prueft die Union unten; ob er zur Rechnung passt, der Kern.
   manual_total_cents: NonNegativeCentsSchema.optional(),
+  // Zugesagte Dauer aus dem Raster der Bestellart (FA-05 Schritt 5); ob sie passt, prueft der Kern. Fehlt sie,
+  // traegt die Bestellung keine Zeit.
+  confirmed_minutes: ConfirmedMinutesSchema.optional(),
+  // Wunschzeit einer Vorbestellung (FA-05 1c): Wanduhr des Restaurants; schliesst die Dauer aus.
+  requested_time: RequestedTimeSchema.optional(),
 } as const;
 
 // `.strict()` lehnt bei Abholen/Mitnehmen ein mitgeschicktes `delivery_address` ab.
@@ -128,6 +134,7 @@ export const CreateOrderInputSchema = z
     CreateOrderDeliveryInputSchema,
   ])
   .superRefine((input, ctx) => {
+    refineOneTime(input, ctx);
     const exceptions: Array<{ readonly path: readonly string[]; readonly message: string }> = [];
     if (input.order_type === 'delivery' && input.waive_minimum_order === true) {
       exceptions.push({
@@ -177,6 +184,7 @@ export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 //    still 0 EUR zu berechnen.
 //  - manual_total_exceeds_limit: der gesetzte Gesamtpreis liegt ueber der Summengrenze je Bestellung
 //    (ADR 0048); die Form des Betrags prueft das Schema (`invalid_input`).
+//  - requested_time_past: die Wunschzeit liegt nicht in der Zukunft (FA-05 1c).
 export const CreateOrderErrorSchema = z.enum([
   'invalid_input',
   'not_found',
@@ -187,6 +195,7 @@ export const CreateOrderErrorSchema = z.enum([
   'delivery_unavailable',
   'price_missing',
   'manual_total_exceeds_limit',
+  'requested_time_past',
 ]);
 export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
 

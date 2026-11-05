@@ -2234,3 +2234,154 @@ html {
 .amend__gone .cart__line {
   align-items: center;
 }
+
+/* Zeit-Abschnitt der Bestellung von Hand: Dauer oder Vorbestellung (Prototyp annahme-bestellung/screen.css). */
+.timebox,
+.pre-state {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+/* Die Spalte neben dem Zettel ist auf dem Tablet hoch schmaler als die Fensterbreite vermuten lässt */
+.timebox {
+  container-type: inline-size;
+}
+.pre-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.pre-fields .field__input {
+  min-width: 0;
+}
+.seg--when {
+  justify-self: start;
+  max-width: 100%;
+  background: var(--color-surface-2);
+}
+.seg--when .btn {
+  min-height: var(--target-min);
+}
+.seg--when .btn:hover {
+  background: var(--color-surface-3);
+}
+.seg--when .btn[aria-pressed='true'] {
+  font-weight: var(--weight-bold);
+}
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+@container (max-width: 320px) {
+  .pre-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 340px) {
+  .seg--when {
+    justify-self: stretch;
+  }
+  .seg--when .btn {
+    flex: 1 1 auto;
+    padding: 0 var(--space-2);
+  }
+  /* Schmal bleibt nur das Häkchen der Wahl, damit beide Wörter in eine Zeile passen */
+  .seg--when .btn[aria-pressed='false'] .icon {
+    display: none;
+  }
+}
+.done .done__when {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-info-bg);
+  color: var(--color-info);
+}
+.done__when b {
+  display: block;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.done__when span span {
+  display: block;
+  font-weight: var(--weight-semibold);
+}
+
+/* Zeit in der Übersicht (Prototyp annahme-uebersicht/screen.css). Jetzt-Leiste: „bis“ kleiner vor der einen großen
+   Uhrzeit. */
+.now__until {
+  margin-right: var(--space-2);
+  font-size: var(--text-xl);
+}
+.now__fixed {
+  white-space: nowrap;
+}
+.now--pre {
+  background: var(--color-info-bg);
+}
+.now--pre .now__label {
+  color: var(--color-info);
+}
+/* Vorbestellungen: volle Breite unter den Spalten, innen „Heute fällig“ und „Später“ nebeneinander */
+.lane--pre {
+  grid-column: 1 / -1;
+}
+.pre {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.pre__part {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pre__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+/* Heute fällig im Fenster vor der Wunschzeit: Rahmen, Symbol und Wort, nicht nur die Fläche */
+.row--soon {
+  background: var(--color-info-bg);
+  outline: 3px solid var(--color-info);
+  outline-offset: -3px;
+}
+.row__sub .is-soon {
+  color: var(--color-info);
+  font-weight: var(--weight-bold);
+}
+.row__sub .is-soon .icon {
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-right: var(--space-1);
+  vertical-align: text-bottom;
+}
+@media (max-width: 640px) {
+  .now__until {
+    font-size: var(--text-md);
+  }
+  .pre {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Sehr schmal: Mit „bis“ braucht die Uhrzeit die ganze Zeile, die Adresse steht darunter */
+@media (max-width: 420px) {
+  .now {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lane--pre .row {
+    grid-template-areas: 'no who sum' 'sub sub act';
+  }
+}

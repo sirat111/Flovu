@@ -1,7 +1,27 @@
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
-import { devices, expect, test, type Locator, type Page } from '@playwright/test';
+import { devices, expect, test, type Locator, type Page, type Response } from '@playwright/test';
+
+// Kalendertag der nächsten Öffnung laut Server (Europe/Berlin): An ihm gibt es immer ein Fenster. Heute kann im
+// Testaufbau spät am Abend ein Feiertag sein; dann wäre der vorbelegte Tag zu Recht gesperrt.
+async function openingDayOf(answer: Promise<Response>): Promise<string> {
+  const body: unknown = await (await answer).json();
+  let node: unknown = body;
+  for (const key of ['time', 'now', 'reopens_at']) {
+    if (typeof node !== 'object' || node === null || !(key in node)) {
+      throw new Error('Vorschau ohne time.now.reopens_at');
+    }
+    node = Reflect.get(node, key);
+  }
+  if (typeof node !== 'string') throw new Error('reopens_at ist kein Text');
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(node));
+}
 
 // Modus „Tastatur offen“ auf „Neue Bestellung“ am Pilotgerät (Galaxy Tab S4 quer, Bildschirm 1280 × 800
 // bei Pixeldichte 1,5; installierte App ohne Tastatur ≈ 1280 × 755, mit Tastatur ≈ 1280 × 400 CSS-Pixel).
@@ -963,15 +983,19 @@ test.describe('Annahme · Tastatur offen außerhalb der Öffnungszeit', () => {
     await page.setViewportSize(PILOT);
     await signIn(page, seed);
     await openNewOrder(page, 'Abholung');
+    const firstPreview = page.waitForResponse((res) => res.url().endsWith('/api/orders/preview'));
     await variantButton(page, FUNGHI_LARGE).click();
+    const openingDay = await openingDayOf(firstPreview);
     await expect(positionItems(page)).toHaveCount(1);
     await expect(page.getByRole('main').locator('.note--error')).toBeVisible();
     await nextButton(page).click();
+    await page.locator('.timebox').getByLabel('Datum').fill(openingDay);
     await openKeyboard(page, page.getByRole('textbox', { name: /^Name/ }));
     await expect(banner(page), 'Kopfzeile').toBeHidden();
 
     const blocked = ticket(page).locator('.ticket__foot > .blocked');
-    await expect(blocked).toHaveText(/^Geschlossen: das Restaurant öffnet /);
+    // Geschlossen ist die Vorbestellung vorgewählt: Sie wartet auf die Uhrzeit.
+    await expect(blocked).toHaveText('Erst die Uhrzeit wählen.');
     await expectFullyVisible(page, blocked, 'Grund am Knopf');
     await expectFullyVisible(
       page,

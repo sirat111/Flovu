@@ -185,6 +185,7 @@ function previewFor(
       verdict:
         mode === 'below_minimum' ? { ok: false, error: 'below_minimum_order' } : { ok: true },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: mode === 'below_minimum' ? null : manualOf(draft, DELIVERY_COMPUTED),
     });
     return { status: 'ok', preview };
@@ -200,6 +201,7 @@ function previewFor(
       },
       verdict: { ok: false, error: 'item_unavailable' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };
@@ -220,6 +222,7 @@ function previewFor(
     },
     verdict: exceeds ? { ok: false, error: 'manual_total_exceeds_limit' } : { ok: true },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: exceeds ? null : manualOf(draft, computed),
   });
   return { status: 'ok', preview };
@@ -235,10 +238,12 @@ function detail(totalCents: number): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: false,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T10:05:00.000Z',
+    due_at: null,
     subtotal_cents: COMPUTED,
     total_cents: totalCents,
     manual_total: totalCents === COMPUTED ? null : { computed_total_cents: COMPUTED },
@@ -1309,6 +1314,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
       },
       verdict: { ok: false, incomplete: 'delivery_place_missing' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };
@@ -1350,6 +1356,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
       },
       verdict: { ok: false, error: 'outside_delivery_area' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };

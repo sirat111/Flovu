@@ -56,6 +56,7 @@ function order(
     is_preorder: false,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:00:00.000Z',
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,

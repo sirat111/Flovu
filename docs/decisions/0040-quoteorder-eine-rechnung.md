@@ -95,6 +95,15 @@ Die Rechnung nennt je Zeile `piece_total_cents` (Preis eines Stücks mit Extras,
 - **Tests:** Jeder Test, der eine Abhol-/Mitnehmen-Bestellung ohne gepflegte Öffnungszeiten anlegt, würde jetzt `closed` erhalten. Die Tests pflegen Öffnungszeiten über einen gemeinsamen, uhrunabhängigen Seed (ganze Woche offen), passend zur hereingereichten Uhr; die Prüfung bleibt frei von der echten Uhrzeit. Ein Zwei-Tenant-Test sichert, dass die Öffnungszeiten eines Mandanten nicht auf einen anderen durchschlagen (RLS auf `opening_hours`/`closures`).
 - **Oberfläche:** Die Seite liest `reopens_at` aus der Rechnung der Vorschau und zeigt „Geschlossen, öffnet heute um …“ oben; das Anlegen bleibt gesperrt. Entwurf der Oberfläche außerhalb dieses Server-Nachtrags.
 
+### Nachtrag 2026-11-05 (AP-073, Vorbestellung)
+
+**Vermerk:** Entschieden in Sirats Bau-Kette vom 2026-11-05 (Wunschzeit als Datum und Uhrzeit, Prototyp abgenommen).
+
+- **Eine Rechnung für beide Pfade.** `quoteOrder` prüft bei einer Vorbestellung die Öffnungszeit zur Wunschzeit statt jetzt. Fehlt die Uhrzeit noch oder liegt sie zurück, sagt die Öffnung nichts aus: Die Rechnung bleibt offen und vollständig, damit Summe und Gebühr stehen bleiben.
+- **Die Wunschzeit kommt als Wanduhr des Restaurants** (`requested_time: { date, time }`). In UTC rechnet nur der Server; das Datum ist der Kalendertag. 00:30 am Sonntag gehört zum Fenster der Samstagnacht und zu deren Geschäftstag.
+- **Urteil.** Reihenfolge: geschlossen → Wunschzeit vorbei (`requested_time_past`) → wie bisher. Fehlt nur die Uhrzeit, meldet die Vorschau `incomplete: requested_time_missing`; `createOrder` verlangt beides schon im Schema. Die gewählte Dauer gehört nicht in die Rechnung, sie ändert keinen Betrag.
+- **Die Öffnung jetzt steht getrennt:** `time.now` in der Antwort der Vorschau, daneben `time.raster_minutes`, `time.preselected_minutes` (Zonenwert nur, wenn er auf dem Raster liegt) und `time.requested` (was der Server zu Datum und Uhrzeit sagt). Die Annahme zeigt nur an.
+
 ### Nachtrag 2026-11-04 (AP-078, Straße und Hausnummer weich)
 
 **Vermerk:** Status dieses Nachtrags: **angenommen (Sirat, 2026-11-04)**. Die Produktregel hat Sirat am 2026-11-01 entschieden (F12): Straße und Hausnummer werden bei einer Lieferung weich wie der Name, Hinweis statt Sperre; PLZ/Ort bleiben Pflicht. Die technische Form stammt von `architect`; Sirat hat sie mit der Vorführung am 2026-11-04 bestätigt. Der Weg zum Nachtragen steht im Nachtrag 2026-11-04 von [ADR 0022](0022-bestellung-aendern-fassungen-spaltengrant.md).

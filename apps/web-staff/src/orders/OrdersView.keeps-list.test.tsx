@@ -42,6 +42,7 @@ function pickup(orderNumber: string): OpenOrderListItem {
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T16:10:00.000Z',
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
@@ -54,7 +55,13 @@ function openList(orders: readonly OpenOrderListItem[]): ListOrdersResult {
   return {
     status: 'ok',
     view: 'open',
-    list: { orders: [...orders], incomplete: [], truncated: false },
+    list: {
+      orders: [...orders],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+    },
   };
 }
 
@@ -338,7 +345,13 @@ describe('OrdersView: Neuladen bei Rückkehr in den Tab ist still', () => {
     const truncated: ListOrdersResult = {
       status: 'ok',
       view: 'open',
-      list: { orders: [pickup('8301')], incomplete: [], truncated: true },
+      list: {
+        orders: [pickup('8301')],
+        incomplete: [],
+        server_time: '2026-10-06T10:05:00.000Z',
+        preorder_highlight_minutes: 30,
+        truncated: true,
+      },
     };
     const { api, views } = makeApi(openList([pickup('8301')]), truncated);
     renderView(api);

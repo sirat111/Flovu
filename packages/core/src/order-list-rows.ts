@@ -16,6 +16,7 @@ import {
   type OrderType,
 } from '@fluvo/schemas';
 import { businessDateFor, businessDayBoundsUtc } from './business-date.js';
+import { dueAtOf } from './order-time.js';
 import { TENANT } from './sql-helpers.js';
 
 // Gemeinsame Bausteine der Listen-Lesewege (Uebersicht und „Heute"): dieselbe Zeilenform, dieselbe
@@ -85,6 +86,8 @@ export type ListRow = {
   is_preorder: boolean;
   business_date: string;
   created_at: Date | string;
+  confirmed_minutes: Numeric | null;
+  requested_time: Date | string | null;
   total_cents: Numeric;
   // Gesamtpreis von Hand gesetzt (ADR 0048); der Betrag selbst bleibt in der Liste aussen vor.
   manual_total: boolean;
@@ -98,6 +101,7 @@ export type ListRow = {
 export const LIST_COLUMNS = sql`
   o.id, o.order_number, o.order_type, o.status, o.channel, o.acknowledged, o.is_preorder,
   o.business_date::text as business_date, o.created_at, o.total_cents,
+  o.confirmed_minutes, o.requested_time,
   (o.manual_total_cents is not null) as manual_total,
   (d.delivery_postal_code is not null) as has_postal_code,
   d.contact_name, d.delivery_street, d.delivery_house_number, d.delivery_city_district
@@ -157,6 +161,7 @@ export function toOpenItem(row: ListRow): OpenOrderListItem {
     is_preorder: row.is_preorder,
     business_date: row.business_date,
     received_at: toIso(row.created_at),
+    due_at: dueAtOf(row),
     contact_name: row.contact_name,
     total_cents: toCents(row.total_cents),
     manual_total: row.manual_total,

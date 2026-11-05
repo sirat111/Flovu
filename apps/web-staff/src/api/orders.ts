@@ -25,11 +25,16 @@ import {
   OpenOrdersResponseSchema,
   OrderDetailSchema,
   OrderHistoryResponseSchema,
+  OrderTimeOptionsSchema,
+  RescheduleOrderResultSchema,
   type DoneOrdersResponse,
   type OpenOrdersResponse,
   type OrderDetail,
   type OrderHistoryResponse,
+  type OrderTimeOptions,
   type OverviewListView,
+  type RescheduleOrderBody,
+  type RescheduleOrderError,
 } from '@fluvo/schemas';
 import {
   DEFAULT_TIMEOUT_MS,
@@ -137,11 +142,25 @@ export type ChangeOrderNoteOutcome =
   | { readonly status: 'rejected'; readonly paths: readonly string[] }
   | { readonly status: Exclude<Failure, 'bad_request'> | 'not_found' | 'forbidden' };
 
-// Eigene Schnittstelle neben `OrdersApi`: Ohne sie zeigt das Detailblatt weder „Ändern“ noch „Notiz ändern“,
-// und die Test-Doubles der Übersicht bleiben gültig.
+// Was sich an der Zeit umstellen lässt; `conflict`: beendet oder von einem anderen Tag.
+export type GetOrderTimeResult =
+  | { readonly status: 'ok'; readonly options: OrderTimeOptions }
+  | { readonly status: Failure | 'not_found' | 'conflict' };
+
+// Zeit umstellen: wie beim Ändern der Notiz bleibt das Blatt bei einem Fehler offen; die 409 nennt ihren Code.
+export type RescheduleOrderOutcome =
+  | { readonly status: 'ok'; readonly changed: boolean }
+  | { readonly status: 'conflict'; readonly error: RescheduleOrderError | null }
+  | { readonly status: 'rejected'; readonly paths: readonly string[] }
+  | { readonly status: Exclude<Failure, 'bad_request'> | 'not_found' | 'forbidden' };
+
+// Eigene Schnittstelle neben `OrdersApi`: Ohne sie zeigt das Detailblatt weder „Ändern“ noch „Notiz ändern“ noch
+// die Zeitwahl, und die Test-Doubles der Übersicht bleiben gültig.
 export interface OrderAmendApi {
   amendOrder(id: string, body: AmendOrderBody): Promise<AmendOrderOutcome>;
   changeOrderNote(id: string, body: ChangeOrderNoteBody): Promise<ChangeOrderNoteOutcome>;
+  getOrderTime(id: string): Promise<GetOrderTimeResult>;
+  rescheduleOrder(id: string, body: RescheduleOrderBody): Promise<RescheduleOrderOutcome>;
 }
 
 // Eigene Schnittstelle neben `OrdersApi`: die Übersicht braucht die Tagesliste nicht, und ihre
@@ -337,6 +356,47 @@ export function createOrdersApi(
       const result = await post(`/orders/${encodeURIComponent(id)}/amend`, body, amendOutcomeOf);
       // Transportfehler (Netz, Zeitlimit, Lesefehler): die Anfrage kann angekommen sein.
       return isTransportFailure(result) ? { status: 'unclear' } : result;
+    },
+
+    getOrderTime(id) {
+      return get(
+        `/orders/${encodeURIComponent(id)}/time`,
+        async (res): Promise<GetOrderTimeResult> => {
+          if (res.status === 404) return { status: 'not_found' };
+          if (res.status === 409) return { status: 'conflict' };
+          if (res.status !== 200) return { status: failureFor(res.status) };
+          const options = await readParsed(res, OrderTimeOptionsSchema);
+          return options === undefined ? { status: 'error' } : { status: 'ok', options };
+        },
+      );
+    },
+
+    rescheduleOrder(id, body) {
+      return post(
+        `/orders/${encodeURIComponent(id)}/time`,
+        body,
+        async (res): Promise<RescheduleOrderOutcome> => {
+          if (res.status === 404) return { status: 'not_found' };
+          if (res.status === 403) return { status: 'forbidden' };
+          if (res.status === 409) {
+            const result = await readParsed(res, RescheduleOrderResultSchema);
+            return { status: 'conflict', error: result?.ok === false ? result.error : null };
+          }
+          if (res.status === 400) {
+            const result = await readParsed(res, InvalidInputResponseSchema);
+            return {
+              status: 'rejected',
+              paths: result?.issues?.map((issue) => issue.path) ?? [],
+            };
+          }
+          if (res.status === 401) return { status: 'session_expired' };
+          if (res.status !== 200) return { status: 'error' };
+          const result = await readParsed(res, RescheduleOrderResultSchema);
+          return result?.ok === true
+            ? { status: 'ok', changed: result.changed }
+            : { status: 'error' };
+        },
+      );
     },
 
     changeOrderNote(id, body) {

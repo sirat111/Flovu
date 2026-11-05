@@ -58,6 +58,8 @@ const PAIRS = [
   ['color-error', 'color-surface', 4.5, '„über der Zeit“ in Zeile'],
   ['color-ink', 'color-error-bg', 4.5, 'Text in roter Leiste'],
   ['color-info', 'color-info-bg', 4.5, 'Info-Fläche'],
+  ['color-ink', 'color-info-bg', 4.5, 'Vorbestellung gleich fällig: Name und Nummer, Jetzt-Leiste'],
+  ['color-ink-2', 'color-info-bg', 4.5, 'Vorbestellung gleich fällig: Adresse und Zustand'],
   ['color-info', 'color-surface', 4.5, '„Vorbestellung“ in Zeile'],
   ['color-ink', 'color-primary-soft', 4.5, 'ruhige Jetzt-Leiste'],
   ['color-surface', 'color-ink', 4.5, 'Meldung (Toast)'],

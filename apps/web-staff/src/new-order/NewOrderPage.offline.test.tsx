@@ -182,6 +182,7 @@ function acceptedPreview(draft: OrderQuoteDraft): PreviewOrderResult {
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -743,6 +744,7 @@ describe('NewOrderPage ohne Verbindung: Suche, Straßenvorschläge, Orte', () =>
       },
       verdict: { ok: false, incomplete: 'delivery_place_missing' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     const fake = fakeApi({ preview: () => ({ status: 'ok', preview: awaiting }) });

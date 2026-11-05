@@ -21,6 +21,11 @@ import {
   CreateOrderPickupInputSchema,
   CreateOrderTakeawayInputSchema,
 } from '../create-order.js';
+import {
+  refineOneTime,
+  RescheduleToClockSchema,
+  RescheduleToMinutesSchema,
+} from '../order-time.js';
 import { RecordCollectionFieldsSchema } from '../record-collection.js';
 import { RedeemInvitationInputSchema } from '../redeem-invitation.js';
 import { RegisterDeviceInputSchema } from '../register-device.js';
@@ -118,11 +123,13 @@ export type SignInBody = z.infer<typeof SignInBodySchema>;
 // `channel` ist ein Fremdfeld. Der Voice-Kanal ruft `createOrder` ueber seinen eigenen Adapter.
 // `acknowledged` setzt ebenfalls der Server: sonst koennte ein Client an der Quittierung vorbei anlegen.
 const CREATE_ORDER_OMIT = { actor: true, channel: true, acknowledged: true } as const;
-export const CreateOrderBodySchema = z.discriminatedUnion('order_type', [
-  CreateOrderPickupInputSchema.omit(CREATE_ORDER_OMIT).strict(),
-  CreateOrderTakeawayInputSchema.omit(CREATE_ORDER_OMIT).strict(),
-  CreateOrderDeliveryInputSchema.omit(CREATE_ORDER_OMIT).strict(),
-]);
+export const CreateOrderBodySchema = z
+  .discriminatedUnion('order_type', [
+    CreateOrderPickupInputSchema.omit(CREATE_ORDER_OMIT).strict(),
+    CreateOrderTakeawayInputSchema.omit(CREATE_ORDER_OMIT).strict(),
+    CreateOrderDeliveryInputSchema.omit(CREATE_ORDER_OMIT).strict(),
+  ])
+  .superRefine(refineOneTime);
 export type CreateOrderBody = z.infer<typeof CreateOrderBodySchema>;
 
 // POST /orders/:id/advance → advanceOrder (order_id im Pfad; ohne role/actor).
@@ -159,6 +166,14 @@ export const ChangeOrderNoteBodySchema = ChangeOrderNoteInputSchema.omit({
   actor: true,
 }).strict();
 export type ChangeOrderNoteBody = z.infer<typeof ChangeOrderNoteBodySchema>;
+
+// POST /orders/:id/time → rescheduleOrder (order_id im Pfad; ohne role/actor).
+const RESCHEDULE_ORDER_OMIT = { order_id: true, role: true, actor: true } as const;
+export const RescheduleOrderBodySchema = z.union([
+  RescheduleToMinutesSchema.omit(RESCHEDULE_ORDER_OMIT).strict(),
+  RescheduleToClockSchema.omit(RESCHEDULE_ORDER_OMIT).strict(),
+]);
+export type RescheduleOrderBody = z.infer<typeof RescheduleOrderBodySchema>;
 
 // POST /orders/:id/cancel → cancelOrder (order_id im Pfad; ohne role/actor).
 export const CancelOrderBodySchema = CancelOrderInputSchema.omit({

@@ -25,6 +25,7 @@ function accepted(): PreviewOrderResult {
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -196,6 +197,7 @@ describe('useOrderPreview: Lieferung ohne Ort', () => {
       },
       verdict: { ok: false, incomplete: 'delivery_place_missing' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };

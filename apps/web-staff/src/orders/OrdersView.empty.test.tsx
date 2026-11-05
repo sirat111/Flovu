@@ -28,6 +28,7 @@ const OPEN_ORDER: OpenOrderListItem = {
   is_preorder: false,
   business_date: BUSINESS_DAY,
   received_at: '2026-10-06T15:30:00.000Z',
+  due_at: null,
   contact_name: 'Max Muster (erfunden)',
   total_cents: 1250,
   manual_total: false,
@@ -56,7 +57,14 @@ function open(extra: Partial<OpenOrdersResponse> = {}): ListOrdersResult {
   return {
     status: 'ok',
     view: 'open',
-    list: { orders: [], incomplete: [], truncated: false, ...extra },
+    list: {
+      orders: [],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+      ...extra,
+    },
   };
 }
 

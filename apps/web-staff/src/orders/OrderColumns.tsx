@@ -1,19 +1,24 @@
 import { useId, type ReactNode } from 'react';
 import type { Channel, OpenOrderListItem } from '@fluvo/schemas';
 import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
-import { AiIcon, OrderTypeIcon } from '../icons';
+import { AiIcon, CalendarIcon, ClockIcon, OrderTypeIcon } from '../icons';
+import { shortDay, todayIn } from '../new-order/time-text';
 import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './end-actions';
-import { ORDER_TYPE_LABEL, formatCents, formatClock, formatListAddress } from './format';
+import { ORDER_TYPE_LABEL, formatCents, formatClock, formatDue, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
 import { ManualTotalMark } from './ManualTotalMark';
+import { dueSoonText, timeMarksOf, type OrderClock } from './order-clock';
 
 // Drei Spalten wie im Prototyp: zuerst „Quittieren" für alles, was noch nicht quittiert ist, danach
 // nach Bestellart „Abholung und Mitnehmen" und „Lieferungen" (im Piloten gibt es nur einen offenen
 // Zustand, K3). Eine unquittierte Bestellung steht nur in „Quittieren", damit sie nicht doppelt
-// erscheint. Jede Marke steht als Wort in der Zeile, Farbe kommt nur dazu. Die Zeile nennt nur, was die
-// Spalte nicht schon sagt: die Bestellart sichtbar nur in „Abholung und Mitnehmen", in „Quittieren" für
-// Vorleser, denn dort sagt die Spalte sie nicht. Die Reihenfolge der Zeilen ist die des Servers. Jede Zeile öffnet über einen Knopf das Detail-Blatt; der Knopf rechts quittiert
-// mit einem Tipp oder beendet nach einer Rückfrage (die stellt die Übersicht).
+// erscheint. Vorbestellungen stehen darunter über die volle Breite, getrennt nach „Heute fällig" und „Später",
+// weil ihre nächste Handlung erst zur Wunschzeit kommt (FA-05 1c). Jede Marke steht als Wort in der Zeile, Farbe
+// kommt nur dazu. Die Zeile nennt nur, was die Spalte nicht schon sagt: die Bestellart sichtbar nur in „Abholung und
+// Mitnehmen" und bei den Vorbestellungen, in „Quittieren" für Vorleser, denn dort sagt die Spalte sie nicht. Die
+// Reihenfolge der Spalten ist die des Servers, die Vorbestellungen stehen nach ihrer Zeit. Jede Zeile öffnet über
+// einen Knopf das Detail-Blatt; der Knopf rechts quittiert mit einem Tipp oder beendet nach einer Rückfrage (die
+// stellt die Übersicht).
 
 // Nur die KI-Bestellung trägt in „Quittieren“ eine Marke; `Record` über die Kanal-Union, damit ein neuer
 // Kanal hier entschieden werden muss.
@@ -35,14 +40,25 @@ interface ColumnsProps {
   readonly onAcknowledge: AcknowledgeHandler;
   // Ohne Angabe laeuft kein Befehl.
   readonly lock?: CommandLock;
+  // Uhr des Servers; ohne sie steht nur die zugesagte Zeit da, keine Marke dazu.
+  readonly clock?: OrderClock | undefined;
+}
+
+// ISO-Zeiten lassen sich als Zeichenkette vergleichen.
+function byDueTime(a: OpenOrderListItem, b: OpenOrderListItem): number {
+  return (a.due_at ?? '').localeCompare(b.due_at ?? '');
 }
 
 export function OrderColumns(props: ColumnsProps) {
-  const { orders } = props;
+  const { orders, businessDay } = props;
   const toAcknowledge = orders.filter(needsAcknowledgement);
   const acknowledged = orders.filter((o) => !needsAcknowledgement(o));
-  const deliveries = acknowledged.filter((o) => o.order_type === 'delivery');
-  const counter = acknowledged.filter((o) => o.order_type !== 'delivery');
+  const immediate = acknowledged.filter((o) => !o.is_preorder);
+  const deliveries = immediate.filter((o) => o.order_type === 'delivery');
+  const counter = immediate.filter((o) => o.order_type !== 'delivery');
+  const preorders = acknowledged.filter((o) => o.is_preorder).sort(byDueTime);
+  const later = preorders.filter((o) => o.business_date > businessDay);
+  const dueToday = preorders.filter((o) => o.business_date <= businessDay);
   return (
     <div className="lanes">
       <Lane
@@ -69,7 +85,17 @@ export function OrderColumns(props: ColumnsProps) {
         emptyText="Keine Lieferung offen."
         orders={deliveries}
       />
+      {preorders.length > 0 ? <PreorderLane {...props} dueToday={dueToday} later={later} /> : null}
     </div>
+  );
+}
+
+function CountBadge({ count }: { readonly count: number }) {
+  return (
+    <span className="lane__count">
+      {count}
+      <span className="visually-hidden">{count === 1 ? ' Bestellung' : ' Bestellungen'}</span>
+    </span>
   );
 }
 
@@ -81,6 +107,7 @@ function Lane({
   orders,
   timezone,
   businessDay,
+  clock,
   onOpen,
   onAdvance,
   onAcknowledge,
@@ -100,12 +127,7 @@ function Lane({
         <h2 id={headingId} tabIndex={-1}>
           {title}
         </h2>
-        <span className="lane__count">
-          {orders.length}
-          <span className="visually-hidden">
-            {orders.length === 1 ? ' Bestellung' : ' Bestellungen'}
-          </span>
-        </span>
+        <CountBadge count={orders.length} />
       </div>
       {orders.length > 0 ? (
         <ul className="rows">
@@ -115,6 +137,7 @@ function Lane({
               order={order}
               timezone={timezone}
               businessDay={businessDay}
+              clock={clock}
               onOpen={onOpen}
               onAdvance={onAdvance}
               onAcknowledge={onAcknowledge}
@@ -126,6 +149,88 @@ function Lane({
         <p className="lane__empty">{emptyText}</p>
       )}
     </section>
+  );
+}
+
+function PreorderLane(
+  props: ColumnsProps & {
+    readonly dueToday: readonly OpenOrderListItem[];
+    readonly later: readonly OpenOrderListItem[];
+  },
+) {
+  const { dueToday, later } = props;
+  const headingId = useId();
+  const count = dueToday.length + later.length;
+  return (
+    <section className="lane lane--pre" aria-labelledby={headingId}>
+      <div className="lane__head">
+        <CalendarIcon />
+        <h2 id={headingId} tabIndex={-1}>
+          Vorbestellungen
+        </h2>
+        <CountBadge count={count} />
+      </div>
+      <div className="pre">
+        <PreorderPart
+          {...props}
+          title="Heute fällig"
+          list={dueToday}
+          emptyText="Heute ist keine fällig."
+        />
+        <PreorderPart
+          {...props}
+          title="Später"
+          list={later}
+          emptyText="Für später liegt nichts vor."
+        />
+      </div>
+    </section>
+  );
+}
+
+function PreorderPart({
+  title,
+  list,
+  emptyText,
+  timezone,
+  businessDay,
+  clock,
+  onOpen,
+  onAdvance,
+  onAcknowledge,
+  lock = UNLOCKED,
+}: ColumnsProps & {
+  readonly title: string;
+  readonly list: readonly OpenOrderListItem[];
+  readonly emptyText: string;
+}) {
+  const headingId = useId();
+  return (
+    <div className="pre__part">
+      <h3 className="pre__title" id={headingId}>
+        {title}
+        <CountBadge count={list.length} />
+      </h3>
+      {list.length > 0 ? (
+        <ul className="rows" aria-labelledby={headingId}>
+          {list.map((order) => (
+            <OrderRow
+              key={order.id}
+              order={order}
+              timezone={timezone}
+              businessDay={businessDay}
+              clock={clock}
+              onOpen={onOpen}
+              onAdvance={onAdvance}
+              onAcknowledge={onAcknowledge}
+              lock={lock}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="lane__empty">{emptyText}</p>
+      )}
+    </div>
   );
 }
 
@@ -151,10 +256,22 @@ export function RowOpenButton({
   );
 }
 
+function rowClass(unacknowledged: boolean, late: boolean, soon: boolean): string {
+  return [
+    'row',
+    unacknowledged ? 'row--ack' : null,
+    late ? 'row--late' : null,
+    soon ? 'row--soon' : null,
+  ]
+    .filter((part) => part !== null)
+    .join(' ');
+}
+
 function OrderRow({
   order,
   timezone,
   businessDay,
+  clock,
   onOpen,
   onAdvance,
   onAcknowledge,
@@ -163,6 +280,7 @@ function OrderRow({
   readonly order: OpenOrderListItem;
   readonly timezone: string;
   readonly businessDay: string;
+  readonly clock: OrderClock | undefined;
   readonly onOpen: OpenOrderHandler;
   readonly onAdvance: AdvanceHandler;
   readonly onAcknowledge: AcknowledgeHandler;
@@ -179,8 +297,15 @@ function OrderRow({
   const disabled = lock.locked || undefined;
   // Den Grund einer Sperre bei Ausfall trägt die Papier-Meldung über der Liste, nicht jede Zeile.
   const describedBy = lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID;
+  const marks = timeMarksOf(order, clock, businessDay);
+  const late = !unacknowledged && marks.overdueMinutes > 0;
+  const soon = !unacknowledged && marks.soonMinutes !== null;
+  const dueDay =
+    marks.later && order.due_at !== null
+      ? `${shortDay(todayIn(Date.parse(order.due_at), timezone))} · `
+      : '';
   return (
-    <li className={unacknowledged ? 'row row--ack' : 'row'}>
+    <li className={rowClass(unacknowledged, late, soon)}>
       <RowOpenButton id={order.id} orderNumber={order.order_number} onOpen={onOpen} />
       <span className="row__no">{order.order_number}</span>
       <span className="row__who">
@@ -198,8 +323,32 @@ function OrderRow({
         {unacknowledged && channelMark !== null ? (
           <span className="is-ack">{`${channelMark} · `}</span>
         ) : null}
-        {!unacknowledged && order.order_type !== 'delivery' ? `${typeWord} · ` : null}
-        {`Eingang ${formatClock(order.received_at, timezone)}`}
+        {!unacknowledged && (order.order_type !== 'delivery' || order.is_preorder)
+          ? `${typeWord} · `
+          : null}
+        {soon && marks.soonMinutes !== null ? (
+          <>
+            <span className="is-soon">
+              <ClockIcon />
+              {dueSoonText(marks.soonMinutes)}
+            </span>
+            {' · '}
+          </>
+        ) : null}
+        {late ? (
+          <span className="is-late">{`${marks.overdueMinutes} Min über der Zeit`}</span>
+        ) : null}
+        {late ? null : order.due_at === null ? (
+          `Eingang ${formatClock(order.received_at, timezone)}`
+        ) : (
+          <span>{`${dueDay}${formatDue(order.due_at, timezone)}`}</span>
+        )}
+        {order.is_preorder ? (
+          <>
+            {' · '}
+            <span className="is-info">Vorbestellung</span>
+          </>
+        ) : null}
         {fromEarlierDay ? <span className="is-info"> · Vortag</span> : null}
         {order.delivery_address_pending ? (
           <>
@@ -209,7 +358,17 @@ function OrderRow({
         ) : null}
       </span>
       <span className="row__act">
-        {unacknowledged ? (
+        {marks.later && !unacknowledged ? (
+          <button
+            type="button"
+            className="btn"
+            aria-haspopup="dialog"
+            onClick={(event) => onOpen(order.id, order.order_number, event.currentTarget)}
+          >
+            Ansehen
+            <span className="visually-hidden">, Bestellung {order.order_number}</span>
+          </button>
+        ) : unacknowledged ? (
           <button
             type="button"
             className="btn btn--attention"

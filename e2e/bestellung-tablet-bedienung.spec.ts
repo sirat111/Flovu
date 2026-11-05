@@ -302,6 +302,12 @@ async function previewSaysItemOff(page: Page): Promise<void> {
         verdict: { ok: false, error: 'item_unavailable' },
         contact_name_expected: true,
         manual_total: null,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
       },
     });
   });
@@ -748,6 +754,12 @@ test.describe('Annahme · Neue Bestellung · abgelehnter Ort nennt den Weg zur A
           verdict: { ok: false, error: 'outside_delivery_area' },
           contact_name_expected: true,
           manual_total: null,
+          time: {
+            now: { open: true },
+            raster_minutes: [],
+            preselected_minutes: null,
+            requested: null,
+          },
         },
       });
     });

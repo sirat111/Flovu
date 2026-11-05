@@ -17,6 +17,7 @@ import type { ConnectionStatus } from '../connectivity/connectivity';
 import { NewOrderPage } from './NewOrderPage';
 import {
   addItem,
+  chooseWhen,
   createDraft,
   setAddressField,
   setCustomerField,
@@ -50,7 +51,7 @@ const PHONE = '+49 30 23125 312';
 const NOW = '2026-11-03T10:00:00.000Z';
 const OPENS_17 = '2026-11-03T16:00:00.000Z';
 const OPENS_TODAY_TEXT =
-  'Das Restaurant öffnet heute um 17:00. Bis dahin keine Bestellung anlegen.';
+  'Das Restaurant öffnet heute um 17:00. Bis dahin geht nur eine Vorbestellung.';
 const BLOCK_TODAY_TEXT = 'Geschlossen: das Restaurant öffnet heute um 17:00.';
 
 const AMOUNT = 1400;
@@ -141,6 +142,12 @@ function closedAnswer(
     },
     verdict: { ok: false, error: 'closed' },
     contact_name_expected: true,
+    time: {
+      now: { open: false, reopens_at: reopensAt },
+      raster_minutes: [],
+      preselected_minutes: null,
+      requested: null,
+    },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -157,6 +164,7 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
       },
       verdict: { ok: true },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };
@@ -173,6 +181,12 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
           },
           verdict: { ok: false, incomplete: 'delivery_place_missing' },
           contact_name_expected: true,
+          time: {
+            now: { open: true },
+            raster_minutes: [],
+            preselected_minutes: null,
+            requested: null,
+          },
           manual_total: null,
         }
       : {
@@ -199,6 +213,12 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
           },
           verdict: { ok: true },
           contact_name_expected: true,
+          time: {
+            now: { open: true },
+            raster_minutes: [],
+            preselected_minutes: null,
+            requested: null,
+          },
           manual_total: null,
         },
   );
@@ -311,10 +331,14 @@ async function renderPage(
   opts: { readonly connection?: ConnectionStatus; readonly timezone?: string } = {},
 ) {
   const timezone = opts.timezone ?? 'Europe/Berlin';
+  // Diese Datei prüft die sofortige Bestellung bei geschlossenem Restaurant, also die gewählte Dauer. Die
+  // Vorbestellung steht in NewOrderPage.time.test.tsx.
+  const onDuration = chooseWhen(draft, 'minutes', '2026-11-03');
+  if (!onDuration.ok) throw new Error('test setup: Dauer');
   const view = render(
     <DraftHolder
       api={fake.api}
-      initialDraft={draft}
+      initialDraft={onDuration.draft}
       connection={opts.connection ?? 'online'}
       timezone={timezone}
     />,
@@ -323,7 +347,12 @@ async function renderPage(
   return {
     async setConnection(next: ConnectionStatus) {
       view.rerender(
-        <DraftHolder api={fake.api} initialDraft={draft} connection={next} timezone={timezone} />,
+        <DraftHolder
+          api={fake.api}
+          initialDraft={onDuration.draft}
+          connection={next}
+          timezone={timezone}
+        />,
       );
       await advance();
     },
@@ -600,7 +629,7 @@ describe('NewOrderPage geschlossen: Ort und Zonenbox', () => {
     const place = screen.getByRole('combobox', { name: 'Ort' });
     expect(place.getAttribute('aria-invalid')).toBeNull();
     expect(place.hasAttribute('disabled')).toBe(false);
-    expect(document.querySelector('.zone--out')).toBeNull();
+    expect(document.querySelector('.zone--out:not(.timebox *)')).toBeNull();
     expect(document.querySelector('.zone')?.textContent).toBe(
       'Geschlossen: Liefergebiet und Liefergebühr stehen fest, sobald geöffnet ist.',
     );

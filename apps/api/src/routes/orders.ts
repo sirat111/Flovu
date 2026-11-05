@@ -11,6 +11,8 @@ import {
   readDayOrders,
   readOrderDetail,
   readOrderHistory,
+  readOrderTimeOptions,
+  rescheduleOrder,
   readTodayOrders,
   searchOrderIdsByPhoneSuffix,
   type RowIssue,
@@ -37,8 +39,11 @@ import {
   OrderListViewSchema,
   OrderPreviewResponseSchema,
   OrderQuoteDraftSchema,
+  OrderTimeOptionsSchema,
   PhoneSuffixSearchBodySchema,
   PhoneSuffixSearchResponseSchema,
+  RescheduleOrderBodySchema,
+  RescheduleOrderInputSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
@@ -373,6 +378,45 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       );
       throw error;
     }
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Was sich an der Zeit umstellen laesst, mit den Uhrzeiten des Servers: Das Tablet rechnet keine. Fremd,
+  // unbekannt und ungueltige ID: dasselbe 404 wie beim Detail.
+  app.get<OrderParams>('/orders/:id/time', async (request, reply) => {
+    const auth = authOf(request);
+    const now = opts.deps.now();
+    const result = await withTenant(auth.tenantId, (tx) =>
+      readOrderTimeOptions(tx, request.params.id, now),
+    );
+    if (!result.ok) {
+      return reply.code(result.reason === 'not_found' ? 404 : 409).send({ error: result.reason });
+    }
+    const checked = OrderTimeOptionsSchema.safeParse(result.options);
+    if (!checked.success) {
+      throw new Error('GET /orders/:id/time: Antwort entspricht nicht dem Lese-Schema');
+    }
+    return reply.code(200).send(checked.data);
+  });
+
+  // Zeit umstellen (FA-05): ein Merkmal, keine Fassung und kein Betrag. Annahme und Inhaber duerfen beide.
+  // Ungueltige ID wie fremd/unbekannt: 404.
+  app.post<OrderParams>('/orders/:id/time', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(RescheduleOrderBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const orderId = RescheduleOrderInputSchema.options[0].shape.order_id.safeParse(
+      request.params.id,
+    );
+    if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      rescheduleOrder(
+        tx,
+        { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
     await sendOutcome(reply, result);
     return reply;
   });

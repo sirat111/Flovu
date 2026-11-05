@@ -1,12 +1,15 @@
 import { useEffect, useId, useRef } from 'react';
 import type { OrderDetail, OrderDetailAddress } from '@fluvo/schemas';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { CalendarIcon } from '../icons';
+import { shortDay, todayIn } from '../new-order/time-text';
 import { AddressMark } from './AddressMark';
 import {
   CHANNEL_LABEL,
   ORDER_TYPE_LABEL,
   formatCents,
   formatClock,
+  formatDue,
   formatStreetLine,
 } from './format';
 import { REASON_LABEL } from './reason-labels';
@@ -103,6 +106,10 @@ export function DetailStatus({
     CHANNEL_LABEL[order.channel],
     `Eingang ${formatClock(order.received_at, timezone)}`,
   ];
+  // Bei einer Vorbestellung nennt der Hinweis darunter Tag und Zeit.
+  if (order.due_at !== null && order.ended_at === null && !order.is_preorder) {
+    facts.push(formatDue(order.due_at, timezone));
+  }
   if (order.ended_at !== null) facts.push(`Ende ${formatClock(order.ended_at, timezone)}`);
   if (order.reason_code !== null) facts.push(REASON_LABEL[order.reason_code]);
   return (
@@ -201,6 +208,18 @@ export function DetailContent({
   return (
     <>
       <DetailStatus order={order} timezone={timezone} />
+      {order.is_preorder && order.due_at !== null ? (
+        <div className="note note--info">
+          <CalendarIcon />
+          <div>
+            <b>Vorbestellung</b>
+            <span>
+              {shortDay(todayIn(Date.parse(order.due_at), timezone))} ·{' '}
+              {formatDue(order.due_at, timezone)}
+            </span>
+          </div>
+        </div>
+      ) : null}
       <DetailBreakdown order={order} />
     </>
   );

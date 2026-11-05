@@ -215,9 +215,14 @@ export function CloseIcon() {
   return <LineIcon d="M6 6l12 12M18 6L6 18" />;
 }
 
-// Pfeil einer Auswahlliste (Prototyp `chevron`, Baustein `.field__chevron` dreht ihn nach unten).
-export function ChevronIcon() {
-  return <LineIcon d="M9 6l6 6-6 6" className="icon field__chevron" />;
+// Pfeil einer Auswahlliste (Prototyp `chevron`, Baustein `.field__chevron` dreht ihn nach unten). Andere Stellen
+// geben ihre eigene Klasse mit; `.field__chevron` sitzt absolut am rechten Rand eines Felds.
+export function ChevronIcon({
+  className = 'icon field__chevron',
+}: {
+  readonly className?: string;
+}) {
+  return <LineIcon d="M9 6l6 6-6 6" className={className} />;
 }
 
 // Verweis nach außen (öffnet im Browser): Pfeil aus dem Kasten.

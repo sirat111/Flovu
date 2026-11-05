@@ -109,12 +109,25 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
   manual_total: null,
 });
 
 const emptyOrdersApi: OrdersApi = {
   async listOrders(view) {
-    return { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
+    return view === 'open'
+      ? {
+          status: 'ok',
+          view,
+          list: {
+            orders: [],
+            incomplete: [],
+            server_time: '2026-10-06T10:05:00.000Z',
+            preorder_highlight_minutes: 30,
+            truncated: false,
+          },
+        }
+      : { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
   },
   async advanceOrder(): Promise<OrderCommandResult> {
     return { status: 'error' };

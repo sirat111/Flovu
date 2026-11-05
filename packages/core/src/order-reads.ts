@@ -39,6 +39,8 @@ import {
   UUID_PATTERN,
 } from './order-list-rows.js';
 import { computedTotalOf } from './order-pricing.js';
+import { dueAtOf } from './order-time.js';
+import { TENANT } from './sql-helpers.js';
 
 // Lesewege der Bestelluebersicht (ADR 0016/0033, K3/K5). Reine Server-Entscheidung: Zustaende, Betraege
 // und Gruende kommen vom Server, nie vom Client. Personendaten (Name/Adresse/Notiz) stehen nur im
@@ -123,12 +125,19 @@ function classify<Row extends ListRow, Item>(
   return { orders, incomplete, truncated };
 }
 
+// Die offene Liste nennt dazu die Uhr des Servers und das Fenster der Hervorhebung: Daran misst die Oberflaeche
+// `due_at`, ohne selbst zu rechnen, wann etwas faellig ist.
+export interface OpenOrdersPage extends OrdersListPage<OpenOrderListItem> {
+  readonly server_time: string;
+  readonly preorder_highlight_minutes: number;
+}
+
 export function readTodayOrders(
   tx: Tx,
   view: 'open',
   now: Date,
   limit?: number,
-): Promise<OrdersListPage<OpenOrderListItem>>;
+): Promise<OpenOrdersPage>;
 export function readTodayOrders(
   tx: Tx,
   view: 'done',
@@ -140,7 +149,7 @@ export async function readTodayOrders(
   view: 'open' | 'done',
   now: Date,
   limit: number = ORDER_LIST_LIMIT,
-): Promise<OrdersListPage<OpenOrderListItem> | OrdersListPage<DoneOrderListItem>> {
+): Promise<OpenOrdersPage | OrdersListPage<DoneOrderListItem>> {
   if (view === 'open') {
     // Decision A: ALLE offenen Tage. Ueber der Obergrenze bleiben die NEUESTEN erhalten — eine eben
     // angenommene Bestellung darf nie fehlen, abgeschnitten werden die aeltesten. Darum wird neueste
@@ -157,7 +166,16 @@ export async function readTodayOrders(
     `);
     const truncated = res.rows.length > limit;
     const oldestFirst = res.rows.slice(0, limit).reverse();
-    return classify(oldestFirst, truncated, openProblem, toOpenItem);
+    const settings = await tx.execute<{ preorder_highlight_minutes: number }>(
+      sql`select preorder_highlight_minutes from tenants where id = ${TENANT}`,
+    );
+    const highlight = settings.rows[0]?.preorder_highlight_minutes;
+    if (highlight === undefined) throw new Error('readTodayOrders: Tenant nicht lesbar');
+    return {
+      ...classify(oldestFirst, truncated, openProblem, toOpenItem),
+      server_time: now.toISOString(),
+      preorder_highlight_minutes: highlight,
+    };
   }
 
   // Decision C + Option A (ereignisgetrieben): aus den Endereignissen des heutigen Geschaeftstags, NICHT
@@ -249,6 +267,8 @@ type DetailHeadRow = {
   current_revision: Numeric;
   business_date: string;
   created_at: Date | string;
+  confirmed_minutes: Numeric | null;
+  requested_time: Date | string | null;
   subtotal_cents: Numeric;
   total_cents: Numeric;
   manual_total_cents: Numeric | null;
@@ -342,6 +362,7 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
   const headRes = await tx.execute<DetailHeadRow>(sql`
     select o.id, o.order_number, o.order_type, o.status, o.channel, o.acknowledged, o.is_preorder,
            o.is_test, o.current_revision, o.business_date::text as business_date, o.created_at,
+           o.confirmed_minutes, o.requested_time,
            o.subtotal_cents, o.total_cents, o.manual_total_cents, o.delivery_fee_cents,
            d.order_id as details_order_id, d.contact_name, d.contact_phone, d.note,
            d.delivery_street, d.delivery_house_number, d.delivery_postal_code,
@@ -411,6 +432,8 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     current_revision: currentRevision,
     business_date: head.business_date,
     received_at: toIso(head.created_at),
+    due_at: dueAtOf(head),
+    confirmed_minutes: head.confirmed_minutes === null ? null : Number(head.confirmed_minutes),
     subtotal_cents: toCents(head.subtotal_cents),
     total_cents: toCents(head.total_cents),
     manual_total: detailManualTotal(head),

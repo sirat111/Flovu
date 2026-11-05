@@ -49,6 +49,11 @@ export const orders = pgTable(
     // jeder Zone ohne Migration moeglich bleibt.
     deliveryZoneId: uuid('delivery_zone_id'),
     deliveryFeeCents: integer('delivery_fee_cents'),
+    // Zugesagte Dauer aus dem Raster (FA-05 Schritt 5); NULL ohne Zeit oder bei einer Vorbestellung. Sie laesst
+    // sich umstellen (`rescheduleOrder`), darum steht sie in der Grant-Matrix.
+    confirmedMinutes: integer('confirmed_minutes'),
+    // Wunschzeit einer Vorbestellung (FA-05 1c); genau dann gesetzt, wenn `is_preorder` gilt.
+    requestedTime: timestamp('requested_time', { withTimezone: true }),
   },
   (t) => [
     foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),
@@ -86,5 +91,9 @@ export const orders = pgTable(
       sql`manual_total_cents is null or manual_total_cents <> subtotal_cents + coalesce(delivery_fee_cents, 0)`,
     ),
     check('orders_current_revision_ck', sql`current_revision > 0`),
+    check('orders_confirmed_minutes_ck', sql`confirmed_minutes > 0`),
+    // Das Merkmal haengt an der Wunschzeit, und Dauer und Wunschzeit schliessen sich aus (FA-05 1c).
+    check('orders_preorder_requested_ck', sql`is_preorder = (requested_time is not null)`),
+    check('orders_time_exclusive_ck', sql`confirmed_minutes is null or requested_time is null`),
   ],
 );

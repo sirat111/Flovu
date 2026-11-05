@@ -25,6 +25,11 @@ type ClosureRow = {
   special_close: string | null;
 };
 
+export interface OpeningRules {
+  readonly windows: readonly OpeningWindow[];
+  readonly closures: readonly DatedClosure[];
+}
+
 function isoDate(value: string | Date): string {
   return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
 }
@@ -38,11 +43,8 @@ function localDateMinusOneDay(now: Date, timezone: string): string {
   return new Date(Date.parse(`${localDate}T00:00:00.000Z`) - MS_PER_DAY).toISOString().slice(0, 10);
 }
 
-export async function resolveOpeningState(
-  tx: Tx,
-  timezone: string,
-  now: Date,
-): Promise<OpeningState> {
+// Oeffnungszeiten und die Ausnahmen, die ab `at` zaehlen, mandantengebunden ueber RLS.
+export async function readOpeningRules(tx: Tx, timezone: string, at: Date): Promise<OpeningRules> {
   const hoursRes = await tx.execute<OpeningHoursRow>(
     sql`select weekday, open_time, close_time from opening_hours`,
   );
@@ -51,7 +53,7 @@ export async function resolveOpeningState(
   const closuresRes = await tx.execute<ClosureRow>(sql`
     select kind, date_from, date_to, special_open, special_close
       from closures
-     where date_to >= ${localDateMinusOneDay(now, timezone)}::date
+     where date_to >= ${localDateMinusOneDay(at, timezone)}::date
   `);
   const windows: readonly OpeningWindow[] = hoursRes.rows.map((r) => ({
     weekday: Number(r.weekday),
@@ -65,6 +67,15 @@ export async function resolveOpeningState(
     special_open: r.special_open,
     special_close: r.special_close,
   }));
+  return { windows, closures };
+}
+
+export async function resolveOpeningState(
+  tx: Tx,
+  timezone: string,
+  now: Date,
+): Promise<OpeningState> {
+  const { windows, closures } = await readOpeningRules(tx, timezone, now);
   if (isOpenAt(now, timezone, windows, closures)) return { open: true };
   const opening = nextOpeningAt(now, timezone, windows, closures);
   return { open: false, reopens_at: opening === null ? null : opening.toISOString() };
