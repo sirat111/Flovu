@@ -74,8 +74,8 @@ Gilt für Schritt 9 und die Größenprüfung. Die Doku-Schritte laufen verkürzt
 - [x] 1 · Planen — Plan in diesem AP, **Sirat hat freigegeben** am 2026-11-05
 - [ ] 2 · Testen zuerst — Abdeckung beider Speicherwege belegt, fehlende Tests ergänzt und rot gesehen; Größenprüfung: Test zuerst rot (Prüfung fehlte), dann grün
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [ ] 4 · Prüfen — Größenprüfung: `code-reviewer` ohne Vorwissen, Blocker: keine. Speicher-Helfer: …
+- [ ] 5 · Verifizieren — Größenprüfung: `pnpm check` grün, `pnpm audit --prod` sauber, `security-reviewer` ohne Blocker; `pnpm test:coverage` misst nur das Unit-Projekt (bekannt, `entwicklung.md`). Speicher-Helfer: …
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
