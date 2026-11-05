@@ -1,7 +1,7 @@
 # AP-060 · Annahme als echte App (apps/web-staff)
 
 - **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-10-28
+- **Angelegt:** 2026-10-19 · **Zuletzt geändert:** 2026-11-05
 - **Herkunft:** Auftrag Sirat
 - **Roadmap-Schritt:** 3 (Durchstich-Stufe 3, Bauschritt 2 „Manuelle Annahme")
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-10-19 (je Scheibe erst nach Sirats Freigabe des Plans, Phase 1)
@@ -56,14 +56,16 @@ Reihenfolge nach Prüfung durch `planner`, `architect` und einen Vollständigkei
 | 4 | AP-064 (reserviert) | Anmelden (Oberfläche) mit Navigationsleiste | M | 2a, 2b, 3 | am Tablet anmelden, falsche PIN, Sperre, fremdes Gerät, abmelden |
 | 5 | AP-065 (reserviert) | Übersicht-Leseweg: offene und erledigte Bestellungen, Detail | L | — | `pnpm demo`: Listen offen/erledigt mit echten Feldern, fremdes Restaurant taucht nie auf |
 | 6 | [AP-066](AP-066-uebersicht-oberflaeche.md) | Übersicht (Oberfläche): Spalten, Detail, Kopf — inkl. Statuswechsel, Storno/„Nie abgeholt" (aus 11 vorgezogen), Personenwechsel | L | 2a, 2b, 4, 5 | am Tablet Bestellungen in Spalten, Statuswechsel mit Rückfrage, Blatt mit Storno/„Nie abgeholt", Detail mit Positionen und Adresse |
-| 7 | AP-067 (reserviert) | Live-Meldung neuer und geänderter Bestellungen, Jetzt-Leiste | L | 5, 6 | KI-Bestellung erscheint ohne Neuladen oben, mit Ton; zweites Tablet zieht mit |
+| 7 | [AP-067](AP-067-live-meldung.md) | Live-Meldung neuer und geänderter Bestellungen, Jetzt-Leiste — kommt mit dem KI-Modul (Sirat 2026-11-05) | L | 5, 6 | KI-Bestellung erscheint ohne Neuladen oben, mit Ton; zweites Tablet zieht mit |
 | 8 | [AP-068](AP-068-quittieren.md) | Quittieren (Merkmal, nicht Zustand) — vorgezogen vor 7 (Sirat 2026-10-21) — **fertig (geprüft) 2026-10-21**, Server PR #13 auf `main`, App-Teil als PR eingereicht; Vorführung ohne zweites Tablet (kommt mit 7) | M | 5, 6 | Quittieren nimmt die Bestellung aus der Spalte, auf beiden Tablets |
 | 9 | [AP-069](AP-069-handannahme-leseweg.md) | Leseweg Bestellung von Hand: Karte, Suche, Straßen, Orte, Vorschau — **fertig (geprüft) 2026-10-27**, vier Teil-Scheiben C, D, A, B, PRs #25, #26, #27, #28 gemergt | L | — | `pnpm demo` Abschnitte 24–26: Karte, Treffer, Orte, Straßenvorschläge, Liefergebiet und Summe vom Server — von Sirat je Teil-Scheibe bestätigt |
 | 10 | [AP-070](AP-070-handannahme-oberflaeche.md) | Bestellung von Hand (Oberfläche) gegen `createOrder` — **in Arbeit**; Teil A (Seite „Neue Bestellung“ ohne Anlegen) von Sirat am 2026-10-28 angenommen, Anlegen ab Teil B | L | 2a, 2b, 4, 6, 9 | Lieferung von Hand aufnehmen, Summe live, anlegen |
-| 11 | AP-071 (reserviert) | Ändern und Stornieren, Nachdruck-Entscheidung, reine Adressänderung | M | 6, 7, 10 | ändern, stornieren mit Grund, Hinweis „Fahrer-Bon neu drucken?" |
+| 11 | [AP-071](AP-071-bestellung-aendern.md) | Angelegte Bestellung ändern, reine Adressänderung; Storno steht schon, Nachdruck-Entscheidung kommt mit dem Druck | M | 6, 10 | Gericht tauschen, Summe vom Server, Verlauf zeigt die Änderung |
 | 12 | [AP-072](AP-072-heute-seite.md) | Heute: alle Bestellungen des Tages (Seite nach AP-044) — ersetzt den Umschalter „Erledigt heute" aus 6 — **fertig (geprüft) 2026-10-23**, fünf Teil-Scheiben A–D2, PRs #16, #19, #20, #21, #22 gemergt | M | 5, 6 | am Rechner die Heute-Seite mit allen Bestellungen des Tages, Suche nach Rufnummern-Ende, Detailblatt mit Verlauf — von Sirat je Teil-Scheibe abgenommen |
 | 8b | [AP-074](AP-074-ordersview-hook-umbau.md) | Übersicht entflechten: Befehlslogik aus `OrdersView.tsx` in Hooks (reiner Umbau, eingeschoben 2026-10-21) — **fertig (geprüft) 2026-10-22**, PR #15 | S | 6, 8 | grüner Lauf ohne geänderten Test, `OrdersView.tsx` 915 → 402 Zeilen |
-| 8c | [AP-073](AP-073-zeitwahl-quittieren.md) | Zeitwahl beim Quittieren: zugesagte Zeit je Bestellung (eingeschoben 2026-10-21, holt L37/L49 teilweise ins Epic) — vorgeschlagen | M | 8, 8b | Quittieren mit Zeitwahl, Zeit in Jetzt-Leiste |
+| 8c | [AP-073](AP-073-zeitwahl-handbestellung.md) | Zeitwahl in der Bestellung von Hand: Dauer oder Vorbestellung (neu zugeschnitten 2026-11-05, KI-Teil später) — vorgeschlagen | M | 10 | Dauer wählen oder Vorbestellung anlegen, Fälligkeit vom Server |
+| 13 | [AP-085](AP-085-restaurant-anmeldung-bereichswahl.md) | Restaurant-Anmeldung, Bereichswahl, Logo-Weg (Auftrag Sirat 2026-11-05) — vorgeschlagen | L | 4 | Restaurant anmelden, Bereich wählen, Logo führt zurück |
+| 14 | [AP-093](AP-093-app-update-tablet.md) | Neue App-Fassung kommt aufs Tablet (Q63) — vorgeschlagen | S | 2a | neue Fassung übernommen, offene Eingabe bleibt |
 
 ### Stand der Lieferungen (2026-10-27)
 
@@ -82,7 +84,23 @@ Fertig (geprüft) und gemergt sind 18 Lieferungen; 1–8 sind AP-040, AP-061, AP
 | 17 | AP-069 A · PR #27 · 2026-10-26 | Speisekarte zum Bestellen `GET /api/menu` und Artikelsuche `POST /api/menu/search`; Fehlpflege fällt einzeln als Pflege-Hinweis heraus. |
 | 18 | AP-069 B · PR #28 · vorgeführt 2026-10-26 | Orte des Liefergebiets `GET /api/delivery-places` (Name abgeleitet) und Straßenvorschläge `POST /api/streets/search` (Präfix nur im Body, ADR 0038). |
 
-**Offen im Epic:** AP-070 Bestellung von Hand (Oberfläche, baut auf AP-069; **Stand 2026-10-28:** Teil A steht — Seite `/neu` mit Karte, Bestellzettel und Live-Vorschau der Summe nur vom Server, Entwürfe nur im Arbeitsspeicher; das Anlegen kommt mit Teil B, offene Fragen Q75/Q76) · AP-073 Zeitwahl beim Quittieren (vorgeschlagen, Rang 2.9) · AP-067 Live-Meldung (reserviert; Zeitpunkt für den `/council` zu WebSocket vs. SSE) · AP-071 Ändern und Stornieren · der Bon-Druck hängt weiter an AP-002 (R2). **Pilot-Vorführung durchgeführt** (Angabe Sirat 2026-10-26; Stand: Anmeldung, Übersicht, Quittieren, Heute). Rückmeldungen des Piloten werden als Fragen oder APs aufgenommen, sobald Sirat sie mitteilt. Nächste Vorführung beim Piloten nach der Bestellung von Hand (AP-070; die Lesewege aus AP-069 stehen seit 2026-10-27). Vorher klären: Q63 (Service-Worker-Update), Q64 (zweites Gerät im WLAN), Q53 (reales Gerät), Q69 (Bestellnummern), Vorleser-Durchgang und 200 % Zoom am Tablet.
+**Bau-Kette (Sirat 2026-11-05):** Die Pakete laufen nacheinander ohne weitere Freigabe, je Paket alle Prüfungen, Commit, Push, PR gegen `main`. Jeder Zweig baut auf dem vorherigen auf. Vorführungen werden gesammelt, bis dahin bleibt das Paket „freigegeben (gebaut, PR …)“. Sirat merged.
+
+| # | AP | Bauzeit (Schätzung) | Wichtig |
+|---|---|---|---|
+| 1 | [AP-093](AP-093-app-update-tablet.md) App-Fassung aufs Tablet | 1–2 Std | vor dem Piloten |
+| 2 | [AP-071](AP-071-bestellung-aendern.md) Bestellung ändern | 3–5 Std | vor dem Piloten |
+| 3 | [AP-075](AP-075-positionen-bearbeiten.md) „Ohne“ | 3–5 Std | hoch |
+| 4 | [AP-073](AP-073-zeitwahl-handbestellung.md) Zeitwahl | 5–7 Std | vor dem Piloten |
+| 5 | [AP-085](AP-085-restaurant-anmeldung-bereichswahl.md) Anmeldung, Wahl, Logo | 5–7 Std | vor dem Piloten |
+| 6 | [AP-094](AP-094-inhaber-zutaten-ausgleich.md) Inhaber: Zutaten | 4–6 Std | hoch |
+| 7 | [AP-092](AP-092-bestellungen-offline-lesen.md) Offline lesen | 3–5 Std | vor dem Piloten |
+| 8 | [AP-076](AP-076-db-verbindung-verwerfen.md) Datenbank-Verbindungen | 1–2 Std | vor dem Internet-Betrieb |
+| 9 | [AP-090](AP-090-kleinbefunde-pruefung.md) Kleinbefunde | 2–3 Std | vor dem Internet-Betrieb |
+
+Grundlage: Abstand der Commits vom 3./4. November, eine Scheibe von PR-Größe brauchte rund 1–2 Stunden. Die Kette hält an bei: rotem Wächter-Blocker, [FEST]-Berührung, neuer Abhängigkeit oder neuem externen Dienst.
+
+**Mit dem KI-Modul, vorher nicht beachten:** AP-067 Live-Meldung und das Druck-Modul (AP-087, Vorschlag in PR #70) samt AP-086 Nachdruck; damit wartet auch der KI-Teil des Ziel-Satzes und der Epic-Vorführung oben. Offline-Lesen ist AP-092. **Pilot-Vorführung durchgeführt** (Angabe Sirat 2026-10-26; Stand: Anmeldung, Übersicht, Quittieren, Heute). Rückmeldungen des Piloten werden als Fragen oder APs aufgenommen, sobald Sirat sie mitteilt. Nächste Vorführung beim Piloten nach der Bestellung von Hand (AP-070; die Lesewege aus AP-069 stehen seit 2026-10-27). Vorher klären: Q63 (Service-Worker-Update), Q64 (zweites Gerät im WLAN), Q53 (reales Gerät), Q69 (Bestellnummern), Vorleser-Durchgang und 200 % Zoom am Tablet.
 
 **Was gegenüber Sirats Vorschlag anders ist und warum:**
 

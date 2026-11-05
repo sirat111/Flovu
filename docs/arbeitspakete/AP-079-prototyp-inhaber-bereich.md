@@ -42,7 +42,8 @@ Sieben neue Seiten plus der schon gebaute Tagesabschluss (AP-046), verbunden üb
 ## Braucht von Sirat
 
 - Durchsicht aller Seiten (zusammen mit AP-046).
-- Entscheidung: Wie meldet sich der Inhaber an? Briefing und FA-12 sagen E-Mail-Link, gebaut ist bisher PIN plus Gerät. Darum gibt es noch keine Anmelde-Seite.
+- Entscheidung: Wie meldet sich der Inhaber an? Briefing und FA-12 sagen E-Mail-Link, gebaut ist bisher PIN plus Gerät. Darum gibt es noch keine Anmelde-Seite. Neu seit 2026-11-05: Sirat will eine Restaurant-Anmeldung mit Bereichswahl, die Frage läuft in [AP-085](AP-085-restaurant-anmeldung-bereichswahl.md).
+- Ergänzen (Sirat 2026-11-05): Die Speisekarte braucht die Zutatenliste je Gericht und die Ausgleichsregel für „Ohne“ ([AP-075](AP-075-positionen-bearbeiten.md)). Der Prototyp zeigt beides noch nicht.
 - Entscheidung: Bekannte Lieferorte (FA-24) mit in den Inhaber-Bereich? Der Fall ist noch nicht mit Sirat durchgegangen.
 
 ## Ergebnis
