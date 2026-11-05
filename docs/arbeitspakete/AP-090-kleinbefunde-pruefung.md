@@ -4,7 +4,7 @@
 - **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-05
 - **Herkunft:** Vorschlag Jarvis (Prüfung AP-078, 2026-11-04; alle schon vorher vorhanden)
 - **Roadmap-Schritt:** —
-- **Entsteht Code?** ja — Ansage steht aus
+- **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
 - **Phase:** —
 - **Rang:** 3.53 — Risiko: einzeln klein, zwei davon treffen den Betrieb (Punkte 1 und 2)
 - **Epic:** —

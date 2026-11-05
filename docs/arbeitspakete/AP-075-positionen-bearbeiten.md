@@ -1,7 +1,7 @@
 # AP-075 · Positionsblatt wie im Prototyp: Größe, Stückzahl, Extras, „ohne“, Preis
 
-- **Status:** freigegeben (Größe, Preis und Stücke am 2026-11-04 vorgeführt, PR #65 und #66; „Ohne“ entschieden, Bau nach AP-078)
-- **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-11-03
+- **Status:** freigegeben (Größe, Preis und Stücke am 2026-11-04 vorgeführt, PR #65 und #66; „Ohne“ steht als Nächstes an, Sirat 2026-11-05)
+- **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-11-05
 - **Herkunft:** Auftrag Sirat (aus AP-070 Teil C herausgelöst, 2026-10-28)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
@@ -20,16 +20,16 @@ Erweitert das Positionsblatt aus AP-070 Teil C. Beträge bleiben ausschließlich
 
 ## Einordnung
 
-- **Berührt:** [FEST] Regel 5 (Beträge vom Server), Regel 9 (eine Speisekarte) · [STACK] ADR 0032, 0042, 0044 · [OFFEN] Q62 („Ohne“-Zutaten, Backend fehlt)
+- **Berührt:** [FEST] Regel 5 (Beträge vom Server), Regel 9 (eine Speisekarte) · [STACK] ADR 0032, 0042, 0044 · ADR 0019 (Einstellung je Restaurant, nur vom Inhaber) · Q62 (Preisregel entschieden, gebaut noch nicht)
 - **Business Brain:** —
-- **Nicht Teil dieses Pakets:** Ändern einer schon angelegten Bestellung (AP-071); „Ohne“-Zutaten, solange Q62 nicht entschieden ist (bleibt offen, Kriterium unten nicht abgehakt)
+- **Nicht Teil dieses Pakets:** Ändern einer schon angelegten Bestellung ([AP-071](AP-071-bestellung-aendern.md)); die Pflege-Seite des Inhabers ([AP-094](AP-094-inhaber-zutaten-ausgleich.md))
 
 ## Abnahmekriterien
 
 - [x] Größe einer Position lässt sich im Positionsblatt ändern; Extras, die es in der neuen Größe nicht gibt, werden sichtbar entfernt.
 - [x] Eine Position mit mehreren Stücken lässt sich in einzelne Stücke aufteilen, und jedes Stück bekommt eigene Extras und eine eigene Notiz.
 - [x] Das Blatt zeigt den Preis der Position vom Server (Prototyp `render.js`, Blatt „Extras und Notiz“).
-- [ ] „Ohne“-Zutaten als Auswahlliste, gezeigt als „− Champignons, + Zwiebeln“; Preisregel nach Q62, Zutatenliste je Gericht auf dem Server, Tests zuerst.
+- [ ] „Ohne“-Zutaten als Auswahlliste, gezeigt als „− Champignons, + Zwiebeln“; Zutatenliste und Ausgleich je Gericht und Zutat kommen vom Inhaber (Sirat 2026-11-05) und liegen auf dem Server; Weglassen allein macht nicht billiger (Q62); Tests zuerst.
 - [x] Summen nur vom Server; nach jeder Änderung eine neue Vorschau, alte Summe sofort weg.
 - [ ] Prototyp-Abgleich (ADR 0044), WCAG 2.2 AA (axe hell/dunkel, Tastatur, Vorleser von Hand).
 - [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
@@ -50,7 +50,7 @@ Plan von `planner` (2026-11-03), keine Änderung an Server, Schema oder Migratio
 
 1. **Teil 1:** Preiszeile und Größe im Blatt (PR #65).
 2. **Teil 2:** Stücke: Aufteilen beim Öffnen, „Alle“, „Noch ein Stück“, Stück entfernen, Zusammenlegen beim Schließen.
-3. **„Ohne“:** erst nach Q62, eigener Baustein zwischen Extras und Notiz.
+3. **„Ohne“:** eigene Runde ab Planen, mit `architect`. Baustein zwischen Extras und Notiz. Solange die Inhaber-Oberfläche fehlt, stehen Zutaten und Regel in den Testdaten.
 
 ## Arbeitszyklus
 
@@ -63,7 +63,11 @@ Plan von `planner` (2026-11-03), keine Änderung an Server, Schema oder Migratio
 
 ## Braucht von Sirat
 
-**Preisregel „ohne“ (Q62): entschieden von Sirat am 2026-11-04, Variante A.** Reines Weglassen macht nicht billiger; eine weggelassene Zutat gleicht hinzugefügte Extras aus, höchstens bis zu deren Wert. Der Server braucht dafür eine Zutatenliste je Gericht und die Ausgleichsregel in der Preisrechnung. Bau nach AP-078 (Reihenfolge Sirat), Form mit `architect`.
+**Preisregel „ohne“ (Q62): entschieden von Sirat am 2026-11-04, Variante A.** Reines Weglassen macht nicht billiger; eine weggelassene Zutat gleicht hinzugefügte Extras aus, höchstens bis zu deren Wert. Der Server braucht dafür eine Zutatenliste je Gericht und die Ausgleichsregel in der Preisrechnung. Form mit `architect`.
+
+**Sirat 2026-11-05:** Zutatenliste und Ausgleich legt der Inhaber im Inhaberbereich fest, **je Gericht und je Zutat**. Beispiel Pizza: Fällt eine Zutat weg und kommt eine andere dazu, gibt es keinen Preisaufschlag. Bei einer anderen Zutat oder einem anderen Gericht kann er es anders festlegen.
+
+Vorschlag für die Form (Plan mit `architect`): je Gericht und Zutat ein Ausgleichswert in Cent, auch 0. Ist nichts festgelegt, gleicht die Zutat nichts aus. Weglassen allein macht weiter nicht billiger (Variante A). Die Pflege-Seite ist [AP-094](AP-094-inhaber-zutaten-ausgleich.md).
 
 ## Ergebnis
 
@@ -88,7 +92,6 @@ Plan von `planner` (2026-11-03), keine Änderung an Server, Schema oder Migratio
 - Nach einer gescheiterten Vorschau hat das Blatt keinen Knopf zum Neuberechnen; „Summe erneut berechnen“ steht im Zettel.
 - Offline berührt der feste Bereich bei 1280 × 400 den Zähler der Notiz um 1,5 px, bis man ans Ende rollt.
 - `App.offline.test.tsx` „fragt nach der Rückkehr genau eine neue Vorschau“ war unter Last wieder einmal rot; Ursache nicht belegt.
-- „Ohne“ wartet auf Q62.
 - Lädt die Karte neu und fehlt die Größe des gezeigten Stücks, schließt das Blatt mit „Die Position steht nicht mehr auf dem Zettel.“, obwohl andere Stücke da sind.
 - Der Stück-Knopf heißt für Vorleser „Stück n: …“, sichtbar steht nur die Zahl; Label-in-Name am Gerät prüfen.
 - Die Reihenfolge der Karte wechselt je Seed (Sortierung fällt auf zufällige IDs zurück); nur Testdaten, Ursache nicht bis zum Ende geprüft.

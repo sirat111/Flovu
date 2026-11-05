@@ -26,7 +26,7 @@ Beide können die Architektur kippen und laufen parallel zur Spur.
 | 0 | Fundament (Konzept): Architekturbild, K5-Ausschnitt, K3 | fertig (geprüft) |
 | 1 | Kern als Code mit Tests (Zustandsmaschine, Preise, `createOrder`, Mandantentrennung, Event-Log) | in Arbeit — Epic [AP-015](arbeitspakete/AP-015-kern-durchstich.md) |
 | 2 | Voice-Adapter gegen die Sandbox; K4 entsteht im Bau | offen — hängt an R1 |
-| 3 | Annahme minimal + Bon-Druck | in Arbeit — Epic [AP-060](arbeitspakete/AP-060-annahme-app.md); Annahme steht bis auf Robustheit, Live-Meldung und Druck (hängt an R2) |
+| 3 | Annahme minimal + Bon-Druck | in Arbeit — Epic [AP-060](arbeitspakete/AP-060-annahme-app.md); offen: Ändern, „Ohne“, Zeitwahl, Restaurant-Anmeldung, App-Fassung, Offline-Lesen; Live-Meldung und Druck kommen mit dem KI-Modul (Sirat 2026-11-05) |
 | 4 | Zehn Testanrufe, danach Konzept nachziehen | offen |
 
 K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückgestellt: Fahrer-Teil (ADR 0008), FA-24, Großbestellung, weitere Sprachen, Onboarding, Betreiber-Monitoring. fluvo kassiert im Piloten nicht ([ADR 0033](decisions/0033-fluvo-kassiert-vorerst-nicht.md)).
@@ -49,5 +49,5 @@ K2, K8, K9, K10 und K11 bleiben „dünn“ und wachsen mit dem Code. Zurückges
 
 ## Vor dem Pilot
 
-- **Technisch:** neue App-Fassungen übernehmen (Q63), Fehler-Sichtbarkeit ([AP-089](arbeitspakete/AP-089-fehler-sichtbarkeit.md)), Löschweg ([AP-088](arbeitspakete/AP-088-loeschweg-betroffenenrechte.md)), Datenbank-Verbindungen ([AP-076](arbeitspakete/AP-076-db-verbindung-verwerfen.md)), Liste in [ADR 0035](decisions/0035-betriebsschale-auslieferung-https-csp-logger.md).
+- **Technisch:** neue App-Fassungen übernehmen ([AP-093](arbeitspakete/AP-093-app-update-tablet.md)), Gerätedurchgang am Tablet (aus AP-070 E-e), Fehler-Sichtbarkeit ([AP-089](arbeitspakete/AP-089-fehler-sichtbarkeit.md)), Löschweg ([AP-088](arbeitspakete/AP-088-loeschweg-betroffenenrechte.md)), Datenbank-Verbindungen ([AP-076](arbeitspakete/AP-076-db-verbindung-verwerfen.md)), Liste in [ADR 0035](decisions/0035-betriebsschale-auslieferung-https-csp-logger.md).
 - **Nicht technisch:** AVV, Verarbeitungsverzeichnis und DSFA; Prüfung durch Anwalt und Steuerberaterin.

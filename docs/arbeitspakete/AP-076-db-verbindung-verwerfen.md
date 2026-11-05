@@ -4,7 +4,7 @@
 - **Angelegt:** 2026-10-29 · **Zuletzt geändert:** 2026-10-29
 - **Herkunft:** Vorschlag Jarvis (Prüfbefund `security-reviewer` zu AP-070 Teil E-b1)
 - **Roadmap-Schritt:** 1
-- **Entsteht Code?** ja — Ansage steht aus
+- **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
 - **Phase:** —
 - **Rang:** 3.5 — Risiko: hängt eine Datenbank-Verbindung halb offen (Netz, Failover), gehen nach und nach alle Verbindungen des Pools verloren und jeder Weg scheitert bis zum Neustart; vor dem ersten Internet-Deployment nötig
 - **Epic:** —
