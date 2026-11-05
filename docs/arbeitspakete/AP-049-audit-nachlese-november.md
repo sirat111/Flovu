@@ -5,7 +5,7 @@
 - **Herkunft:** Vorschlag Jarvis (Audit 2026-11-02), Auftrag Sirat 2026-11-05
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** teils — von Sirat angesagt am 2026-11-05 („ohne meine Ansage“; Commit, Push und PR eingeschlossen, Mergen bleibt bei ihm)
-- **Phase:** Bauen
+- **Phase:** Sichern
 - **Rang:** 1.5 — Auftrag Sirat: erst weniger Doku, dann weiter; jede Scheibe wird billiger
 - **Epic:** —
 - **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
@@ -37,9 +37,9 @@ Die Aufräumung aus AP-047 hat nicht gehalten: Roadmap und Code-Übersicht sind 
 - [x] Übergaben bis auf die letzten drei und das Audit 2026-10-19 liegen unter `docs/archiv/`, Verweise umgehängt
 - [x] `/handoff`, `doc-updater` und `code-erklaerer` schreiben keinen Verlauf mehr in Roadmap, Code-Übersicht und offene Fragen; die Übergabe trägt nur noch Offen, Nächster Schritt, Entscheidungen, Retrospektive
 - [x] `pnpm check` schlägt an, wenn Roadmap, Code-Übersicht oder offene Fragen über ihre Grenze wachsen
-- [ ] `vitest` und `@vitest/coverage-v8` auf demselben Stand, keine Versionswarnung im Abdeckungslauf (B9-2)
-- [ ] `createOrder` und `amendOrder` speichern Bestellung und Positionen über einen gemeinsamen internen Helfer, `options_snapshot` wird an einer Stelle serialisiert; bestehende Tests grün ohne Anpassung (B1-1)
-- [ ] `pnpm check` grün nach jedem Schritt; jeder Schritt ein eigener Commit
+- [x] `vitest` und `@vitest/coverage-v8` auf demselben Stand, keine Versionswarnung im Abdeckungslauf (B9-2)
+- [x] `createOrder` und `amendOrder` speichern Bestellung und Positionen über einen gemeinsamen internen Helfer, `options_snapshot` wird an einer Stelle serialisiert; bestehende Tests grün ohne Anpassung (B1-1)
+- [x] `pnpm check` grün nach jedem Schritt; jeder Schritt ein eigener Commit
 - [ ] Nur wenn Sirat zustimmt: `.github/dependabot.yml` und `pnpm audit --prod` in der CI (B9-1, B12-3)
 - [ ] Nur wenn Sirat zustimmt: Playwright-E2E als CI-Schritt (B10-1)
 
@@ -64,18 +64,18 @@ Zweig für Doku: `chore/ap-049-audit-nachlese`, baut auf `docs/ap-078-abschluss`
 5. [x] `jarvis.md`/`CLAUDE.md` entschlacken
 6. [x] Alte Übergaben und Audit 2026-10-19 archivieren
 7. [x] `/handoff`, `doc-updater`, `code-erklaerer` umstellen; Größenprüfung in `pnpm check`
-8. [ ] Gegenlesen durch `architect` (kein Blocker, 2026-11-05), PR
-9. [ ] Code (Zweig `refactor/ap-049-order-insert`): Versionen angleichen, gemeinsamer Speicher-Helfer im Arbeitszyklus, PR
+8. [x] Gegenlesen durch `architect` (kein Blocker, 2026-11-05), PR #76
+9. [x] Code (Zweig `refactor/ap-049-order-insert`): Versionen angleichen, gemeinsamer Speicher-Helfer im Arbeitszyklus, PR #77
 
 ## Arbeitszyklus
 
 Gilt für Schritt 9 und die Größenprüfung. Die Doku-Schritte laufen verkürzt: Erarbeiten → Gegenlesen → Sichern.
 
 - [x] 1 · Planen — Plan in diesem AP, **Sirat hat freigegeben** am 2026-11-05
-- [ ] 2 · Testen zuerst — Abdeckung beider Speicherwege belegt, fehlende Tests ergänzt und rot gesehen; Größenprüfung: Test zuerst rot (Prüfung fehlte), dann grün
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — Größenprüfung: `code-reviewer` ohne Vorwissen, Blocker: keine. Speicher-Helfer: …
-- [ ] 5 · Verifizieren — Größenprüfung: `pnpm check` grün, `pnpm audit --prod` sauber, `security-reviewer` ohne Blocker; `pnpm test:coverage` misst nur das Unit-Projekt (bekannt, `entwicklung.md`). Speicher-Helfer: …
+- [x] 2 · Testen zuerst — Größenprüfung: rot, weil die Prüfung fehlte. Speicher-Helfer: kein `amendOrder`-Test prüfte die Extras; neue Tests halten das Verhalten fest, ein eingebauter Fehler machte zwei von drei rot
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; bestehende Tests nicht angepasst
+- [x] 4 · Prüfen — Größenprüfung: `code-reviewer`. Speicher-Helfer: `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, alle ohne Vorwissen, Blocker: keine
+- [x] 5 · Verifizieren — `pnpm check` grün (Zweig Code: 5.240 Unit, 1.845 DB), `pnpm audit --prod` sauber, `security-reviewer` ohne Blocker. Bekannte Grenze: `pnpm test:coverage` misst nur das Unit-Projekt (`entwicklung.md`)
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -85,4 +85,9 @@ Gilt für Schritt 9 und die Größenprüfung. Die Doku-Schritte laufen verkürzt
 
 ## Ergebnis
 
-Wird beim Abschluss ausgefüllt.
+Stand 2026-11-05, noch nicht vorgeführt und nicht gemergt.
+
+- **Doku (PR #76):** Roadmap 1.843 → 503 Wörter, Code-Übersicht 6.976 → 2.558, offene Fragen 19.141 → 9.349, AP-070 14.797 → 2.198. 18 Übergaben und das Audit 2026-10-19 im Archiv. `jarvis.md` und `CLAUDE.md` ohne Doppelungen. Wortgrenzen in `pnpm check`.
+- **Code (PR #77):** `order-revision-write.ts` als ein Schreibweg, `vitest` und Abdeckung auf 5.1.0 (Lockfile), Test `amend-order-options.db.test.ts`.
+- **Gegenlesen:** kein Blocker; Q22–Q45, Q47–Q50, Q53–Q56, Q59–Q61, Q63–Q81 nur stichprobenartig, dazu ein maschineller Vergleich aller Verweise.
+- **Bewusst belassen:** Das Archiv bleibt im Repo (Verweise aus ADRs). Der Audit-Bericht bleibt lokal. Fertige AP-Dateien außer AP-070 sind nicht gekürzt.
