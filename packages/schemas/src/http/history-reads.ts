@@ -24,6 +24,7 @@ export const OrderHistoryEventTypeSchema = OrderEventTypeSchema.extract([
   'order.amended',
   'order.delivery_address_completed',
   'order.note_changed',
+  'order.time_changed',
   'order.delivered',
   'order.handed_over',
   'order.ended_unpaid',
@@ -49,6 +50,7 @@ const withoutReason = (
     | 'order.acknowledged'
     | 'order.delivery_address_completed'
     | 'order.note_changed'
+    | 'order.time_changed'
     | 'order.delivered'
     | 'order.handed_over',
 ) => z.object({ type: z.literal(type), ...base, reason_code: z.null() }).strict();
@@ -78,6 +80,7 @@ export const OrderHistoryEntrySchema = z.discriminatedUnion('type', [
     .strict(),
   withoutReason('order.delivery_address_completed'),
   withoutReason('order.note_changed'),
+  withoutReason('order.time_changed'),
   withoutReason('order.delivered'),
   withoutReason('order.handed_over'),
   z

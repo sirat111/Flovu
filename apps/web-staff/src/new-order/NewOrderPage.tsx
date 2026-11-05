@@ -12,6 +12,7 @@ import {
 } from 'react';
 import {
   type Cents,
+  isAwaitingPlace,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_QUANTITY,
@@ -21,6 +22,7 @@ import {
   type OrderingMenuOption,
   type OrderingMenuVariant,
   type OrderPreviewResponse,
+  type OrderTimeChoice,
   type OrderType,
   type QuoteLine,
   type DeliveryPlace,
@@ -80,6 +82,7 @@ import {
 import { OrderConfirmation } from './OrderConfirmation';
 import { describedBy } from './described-by';
 import {
+  minutesLabel,
   PLACE_REJECTION_TEXT,
   TO_PICKUP_TEXT,
   placeSaid,
@@ -96,11 +99,22 @@ import {
   recheckDelayMs,
 } from './opening-text';
 import { changedLineId, revealInOwnArea } from './reveal-line';
+import { TimeSection } from './TimeSection';
+import {
+  chosenMinutesOf,
+  durationHint,
+  preorderHint,
+  requestedText,
+  todayIn,
+  whenOf,
+} from './time-text';
 import {
   addItem,
   addressGaps,
   canWaiveMinimum,
   changeQuantity,
+  chooseMinutes,
+  chooseWhen,
   hasContent,
   isLocked,
   isLineError,
@@ -111,6 +125,7 @@ import {
   setCustomerField,
   setOrderType,
   setPlace,
+  setPreorderField,
   setStep,
   shownPieceOf,
   addressFieldOfPath,
@@ -127,6 +142,7 @@ import {
   type LockReason,
   type OrderDraft,
   type PieceGroup,
+  type PreorderField,
   type StreetPlaceOutcome,
 } from './order-draft';
 import { pieceAmountsOf } from './piece-amounts';
@@ -324,7 +340,7 @@ function positionOfPath(path: string): number | null {
 
 // Grund einer sicheren Ablehnung, mit nächstem Schritt; vollständig je Code. Nie ein Wert aus der
 // Eingabe (Regel 8) — nur Feldname oder Nummer der Position.
-function rejectionReason(rejection: DraftRejection): string {
+function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
   switch (rejection.error) {
     case 'item_unavailable':
       return 'eine Position ist momentan aus. Entfernen oder ersetzen, dann erneut anlegen.';
@@ -353,7 +369,11 @@ function rejectionReason(rejection: DraftRejection): string {
       return 'eine Angabe ist so nicht möglich. Angaben prüfen, dann erneut anlegen.';
     }
     case 'closed':
-      return 'das Restaurant hat gerade geschlossen. Auf Papier aufnehmen oder später erneut anlegen.';
+      return preorder
+        ? 'zur Wunschzeit hat das Restaurant geschlossen. Datum oder Uhrzeit ändern, dann erneut anlegen.'
+        : 'das Restaurant hat gerade geschlossen. Auf Papier aufnehmen oder später erneut anlegen.';
+    case 'requested_time_past':
+      return 'die Wunschzeit ist schon vorbei. Datum oder Uhrzeit ändern, dann erneut anlegen.';
     case 'below_minimum_order':
       return 'unter dem Mindestbestellwert. Artikel ergänzen oder als Ausnahme anlegen.';
     case 'outside_delivery_area':
@@ -671,6 +691,7 @@ type FocusTarget =
   | { readonly category: string }
   | { readonly field: CustomerField }
   | { readonly address: AddressErrorField }
+  | { readonly preorder: PreorderField }
   | { readonly tab: DraftStep }
   | 'search'
   | 'ticket'
@@ -874,23 +895,30 @@ function DraftPage({
   const [opening, setOpening] = useState(() => nextOpeningKnown(null, preview.state));
   const nextOpening = nextOpeningKnown(opening, preview.state);
   if (nextOpening !== opening) setOpening(nextOpening);
+  const closedNow = nextOpening !== null;
+  const when = whenOf(draft.time, closedNow);
+  // Bei geschlossenem Restaurant geht nur die Vorbestellung: Eine Dauer sperrt, eine Wunschzeit prüft der Server.
   const closedReason =
-    nextOpening === null ? null : closedBlockText(nextOpening.reopensAt, timezone, now());
+    nextOpening === null || when === 'preorder'
+      ? null
+      : closedBlockText(nextOpening.reopensAt, timezone, now());
+  const today = todayIn(now(), timezone);
   // Wechsel nach geschlossen: einmal mit der Uhrzeit ansagen, gleich bei welcher Bestellart. Was beim
   // Einhängen schon galt, ist bekannt. Die Rückkehr sagen die Summe bzw. der Satz zur Lieferung an.
-  const [closedSaid, setClosedSaid] = useState(nextOpening !== null);
-  if (closedSaid !== (nextOpening !== null) && connection !== 'checking') {
-    setClosedSaid(nextOpening !== null);
-    if (closedReason !== null) {
-      setSaid((last) => ({ text: closedReason, key: (last?.key ?? 0) + 1 }));
+  const [closedSaid, setClosedSaid] = useState(closedNow);
+  if (closedSaid !== closedNow && connection !== 'checking') {
+    setClosedSaid(closedNow);
+    if (nextOpening !== null) {
+      const text = closedBlockText(nextOpening.reopensAt, timezone, now());
+      setSaid((last) => ({ text, key: (last?.key ?? 0) + 1 }));
     }
   }
   // Solange geschlossen ist, fragt die Seite wieder: zur genannten Öffnung, sonst gilt der stehende
   // Zettel erst, wenn jemand ihn ändert. Der Knopf bliebe gesperrt, obwohl längst geöffnet ist.
   const { retry: retryPreview } = preview;
   const closedAnswer =
-    preview.state.kind === 'ready' && !preview.state.preview.quote.open
-      ? preview.state.preview.quote
+    preview.state.kind === 'ready' && !preview.state.preview.time.now.open
+      ? preview.state.preview.time.now
       : null;
   useEffect(() => {
     if (closedAnswer === null) return;
@@ -924,6 +952,8 @@ function DraftPage({
   const floorRef = useRef<HTMLInputElement>(null);
   const placeRef = useRef<HTMLSelectElement>(null);
   const placeReadOnlyRef = useRef<HTMLInputElement>(null);
+  const preorderDateRef = useRef<HTMLInputElement>(null);
+  const preorderClockRef = useRef<HTMLInputElement>(null);
   // Nach dem ersten Versuch, ohne Ort anzulegen, steht die Meldung am Ort.
   const [addressTried, setAddressTried] = useState(false);
   const pendingFocusRef = useRef<FocusTarget | null>(null);
@@ -1115,6 +1145,8 @@ function DraftPage({
       awaitLineFocusRef.current = true;
     } else if (isPlaceError(error)) {
       pendingFocusRef.current = { address: 'place' };
+    } else if (error === 'requested_time_past' || (error === 'closed' && when === 'preorder')) {
+      pendingFocusRef.current = { preorder: 'clock' };
     } else if (error === 'below_minimum_order') {
       // Wie „Artikel ergänzen“: in den Schritt „Artikel“ (setzt der Entwurf), Fokus ins Suchfeld.
       pendingFocusRef.current = 'search';
@@ -1156,6 +1188,10 @@ function DraftPage({
     }
     if (target === 'search') {
       searchInputRef.current?.focus();
+      return;
+    }
+    if ('preorder' in target) {
+      (target.preorder === 'date' ? preorderDateRef : preorderClockRef).current?.focus();
       return;
     }
     if ('address' in target) {
@@ -1242,6 +1278,14 @@ function DraftPage({
     onCoverRef.current?.(sheetOpen);
   }, [sheetOpen]);
   useEffect(() => () => onCoverRef.current?.(false), []);
+
+  // Geschlossen und noch nichts gewählt: Die Vorbestellung ist vorgewählt, das Datum steht auf heute. Über den
+  // Entwurf, damit die Vorschau schon nach der Wunschzeit fragt.
+  useEffect(() => {
+    if (!closedNow || draft.time.when !== null) return;
+    const edit = chooseWhen(draft, 'preorder', today);
+    if (edit.ok) onDraftChange(draft, edit.draft);
+  }, [closedNow, draft, today, onDraftChange]);
 
   const sendDraft = useCreateOrder(api, draft, {
     onBeginSend,
@@ -1636,6 +1680,45 @@ function DraftPage({
     }
     goToStep(next, { tab: next });
   };
+  // Antwort des Servers zur Zeit. Bleibt stehen, solange neu gerechnet wird, aber nur für dieselbe Bestellart und
+  // denselben Ort: Sonst stünde kurz das Raster oder der Zonenwert der anderen Wahl da.
+  const timeKey = `${draft.orderType}|${draft.address.place?.place_id ?? ''}`;
+  const [timeKnown, setTimeKnown] = useState<{
+    readonly key: string;
+    readonly choice: OrderTimeChoice;
+    readonly zoneName: string | null;
+  } | null>(null);
+  if (preview.state.kind === 'ready' && timeKnown?.choice !== preview.state.preview.time) {
+    const { quote, time } = preview.state.preview;
+    const zone =
+      quote.order_type === 'delivery' &&
+      quote.open &&
+      !isAwaitingPlace(quote.delivery) &&
+      quote.delivery.ok
+        ? quote.delivery.terms.zone_name
+        : null;
+    setTimeKnown({ key: timeKey, choice: time, zoneName: zone });
+  }
+  const timeChoice = timeKnown?.key === timeKey ? timeKnown.choice : null;
+  const zoneName = timeKnown?.key === timeKey ? timeKnown.zoneName : null;
+  const preselectedMinutes = timeChoice?.preselected_minutes ?? null;
+  const requestedState =
+    preview.state.kind === 'ready' ? preview.state.preview.time.requested : null;
+  const preorderText = requestedText({
+    state: requestedState,
+    date: draft.time.date,
+    clock: draft.time.clock,
+    timezone,
+    checking: preview.state.kind === 'ready' || preview.state.kind === 'pending',
+  });
+  const preorderBlock = when === 'preorder' ? preorderText.block : null;
+  const chosenMinutes = chosenMinutesOf(draft.time, preselectedMinutes);
+  const timeHint =
+    when === 'preorder'
+      ? preorderHint(draft.time.date, draft.time.clock, today)
+      : chosenMinutes === null
+        ? null
+        : durationHint(draft.orderType, chosenMinutes);
   const placeMissing = delivery && draft.address.place === null;
   const unavailableLine =
     preview.state.kind === 'ready' ? unavailableIndexOf(preview.state.preview) : null;
@@ -1651,13 +1734,15 @@ function DraftPage({
         ? blockOf(NO_ITEMS_TEXT)
         : closedReason !== null
           ? blockOf(closedReason)
-          : placeMissing
-            ? blockOf(PLACE_MISSING_TEXT)
-            : unavailableLine !== null
-              ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
-              : preview.state.kind === 'ready'
-                ? deliveryBlockOf(preview.state.preview)
-                : null;
+          : preorderBlock !== null
+            ? blockOf(preorderBlock)
+            : placeMissing
+              ? blockOf(PLACE_MISSING_TEXT)
+              : unavailableLine !== null
+                ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
+                : preview.state.kind === 'ready'
+                  ? deliveryBlockOf(preview.state.preview)
+                  : null;
   const blockReason = block?.shown ?? null;
   // Unter dem Mindestbestellwert, laut Vorschau oder letzter sicherer Ablehnung: Anlegen nur als
   // Ausnahme. Der Hinweis am Knopf nennt den Mindestwert nur aus der Vorschau.
@@ -1717,6 +1802,32 @@ function DraftPage({
     apply(setCustomerField(draft, field, value));
   };
 
+  const changeWhen = (next: 'minutes' | 'preorder') => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    apply(chooseWhen(draft, next, today));
+    say(next === 'preorder' ? 'Vorbestellung' : 'Dauer');
+  };
+
+  const changeMinutes = (minutes: number) => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    apply(chooseMinutes(draft, minutes));
+    say(minutesLabel(minutes));
+  };
+
+  const changePreorder = (field: PreorderField, value: string) => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    apply(setPreorderField(draft, field, value));
+  };
+
   const changeAddress = (field: AddressField, value: string) => {
     if (locked) {
       say(LIMIT_TEXT.locked);
@@ -1732,8 +1843,8 @@ function DraftPage({
   const placeChanged = () => {
     setStatusSaid(NOTHING_SAID_STATUS);
     setSaid(null);
-    // Ist geschlossen, prüft der Server kein Liefergebiet.
-    placeCheckRef.current = draft.lines.length > 0 && nextOpening === null;
+    // Ist geschlossen, prüft der Server kein Liefergebiet; bei einer Vorbestellung gilt die Wunschzeit.
+    placeCheckRef.current = draft.lines.length > 0 && (nextOpening === null || when === 'preorder');
   };
 
   const choosePlace = (place: DeliveryPlace | null) => {
@@ -1805,7 +1916,10 @@ function DraftPage({
           : draft.manualTotalCents === null
             ? charge.computed_total_cents
             : null;
-    const refused = sendDraft(payable, waive ? { waiveMinimumOrder: true } : {});
+    const refused = sendDraft(payable, {
+      ...(waive ? { waiveMinimumOrder: true } : {}),
+      ...(preselectedMinutes === null ? {} : { preselectedMinutes }),
+    });
     switch (refused) {
       case null:
         say(text);
@@ -1822,6 +1936,7 @@ function DraftPage({
       // Zettel, Adresse), läuft gerade, ist angelegt oder vom Vortag.
       case 'no_items':
       case 'address':
+      case 'time':
       case 'sending':
       case 'created':
       case 'carried':
@@ -1843,7 +1958,9 @@ function DraftPage({
       say(block.said);
       // Ist geschlossen, hilft kein Feld und keine Position: Es gibt nichts, wohin der Fokus führen könnte.
       if (draft.lines.length === 0 || closedReason !== null) return;
-      if (placeMissing) {
+      if (preorderBlock !== null) {
+        pendingFocusRef.current = { preorder: preorderText.field === 'date' ? 'date' : 'clock' };
+      } else if (placeMissing) {
         setAddressTried(true);
         pendingFocusRef.current = { address: 'place' };
       } else if (delivery && previewRejectsPlace(preview.state)) {
@@ -1928,6 +2045,8 @@ function DraftPage({
           focusHeading={createdHere || focusNotice}
           previewTotalCents={submission.submittedTotal}
           createdDuringOutage={openDuringOutage}
+          timezone={timezone}
+          nowMs={now()}
           onSessionExpired={onSessionExpired}
           onNewOrder={onNewOrder}
           onShowOverview={onShowOverview}
@@ -2002,7 +2121,7 @@ function DraftPage({
       <div className="note note--error">
         <NoteIcon />
         <div>
-          <b tabIndex={-1}>Nicht angelegt: {rejectionReason(rejection)}</b>
+          <b tabIndex={-1}>Nicht angelegt: {rejectionReason(rejection, when === 'preorder')}</b>
         </div>
       </div>
     );
@@ -2265,12 +2384,38 @@ function DraftPage({
                           onRetryPlaces={retryPlaces}
                           onMoreItems={moreItems}
                           offline={offline}
-                          closed={nextOpening !== null}
+                          closed={
+                            when === 'preorder'
+                              ? preview.state.kind === 'ready' && !preview.state.preview.quote.open
+                              : nextOpening !== null
+                          }
                         />
                       ),
                     }
                   : { orderType: draft.orderType })}
                 customer={draft.customer}
+                time={
+                  <TimeSection
+                    orderType={draft.orderType}
+                    time={draft.time}
+                    when={when}
+                    choice={timeChoice}
+                    zoneName={zoneName}
+                    closedText={
+                      nextOpening === null
+                        ? null
+                        : closedDetailText(nextOpening.reopensAt, timezone, now())
+                    }
+                    preorderText={preorderText}
+                    today={today}
+                    locked={locked}
+                    dateRef={preorderDateRef}
+                    clockRef={preorderClockRef}
+                    onWhen={changeWhen}
+                    onMinutes={changeMinutes}
+                    onPreorderField={changePreorder}
+                  />
+                }
                 nameOptional={!nameExpected}
                 locked={locked}
                 errors={fieldErrorsOf(rejection)}
@@ -2300,6 +2445,7 @@ function DraftPage({
           onEditLine={locked ? undefined : openLine}
           editHint={step === 'items'}
           reasonNamedBeside={step === 'customer'}
+          timeHint={timeHint}
           manualTotal={{
             onEdit: manualTotal.facts === null ? undefined : manualTotal.open,
             setWithoutSum: manualTotal.setWithoutSum,

@@ -44,6 +44,7 @@ function listItem(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem
     is_preorder: false,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:05:00.000Z',
+    due_at: null,
     contact_name: NAME,
     total_cents: 2340,
     manual_total: false,
@@ -70,10 +71,12 @@ function detail(parts: AddressParts = { street: null, house_number: null }): Ord
     acknowledged: true,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: pending,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:05:00.000Z',
+    due_at: null,
     subtotal_cents: 1990,
     total_cents: 2340,
     manual_total: null,
@@ -111,7 +114,17 @@ function detail(parts: AddressParts = { street: null, house_number: null }): Ord
 }
 
 function openList(item: OpenOrderListItem): ListOrdersResult {
-  return { status: 'ok', view: 'open', list: { orders: [item], incomplete: [], truncated: false } };
+  return {
+    status: 'ok',
+    view: 'open',
+    list: {
+      orders: [item],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+    },
+  };
 }
 
 interface Options {

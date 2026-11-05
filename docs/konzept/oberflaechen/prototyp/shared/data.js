@@ -149,6 +149,8 @@
       channel: 'voice',
       acknowledged: true,
       is_preorder: true,
+      requested_at: t(20, 7), // heute, 25 Min nach der Prototyp-Uhr (FA-05-T19)
+      requested_day: 0,
       created_at: t(18, 50, 0),
       items: [
         item(1, '23a', 'Pizza Salami', 'klein', 850),
@@ -244,7 +246,70 @@
     },
   ];
 
-  // Stoßzeit (Zustand `stoss`): neun weitere offene Bestellungen, damit 17 offen sind. Prüft, ob die
+  // Vorbestellung für heute, noch nicht im 30-Minuten-Fenster. Gehört zu den offenen Bestellungen des Tages.
+  OPEN_ORDERS.push({
+    order_number: '0400',
+    order_type: 'delivery',
+    status: 'received',
+    channel: 'manual',
+    acknowledged: true,
+    is_preorder: true,
+    requested_at: t(21, 0),
+    requested_day: 0,
+    created_at: t(16, 40, 0),
+    delivery_zone_id: 'z1',
+    items: [item(2, '23', 'Pizza Margherita', 'groß', 1050), item(2, '14', 'Ayran', null, 200)],
+    customer: {
+      contact_name: 'Testkunde U',
+      contact_phone: '+49 30 23125 094',
+      street: 'Probeallee',
+      house_number: '8',
+      postal_code: '99901',
+      note: null,
+    },
+  });
+
+  // Vorbestellungen für spätere Tage (FA-05-T20): zählen nicht zum heutigen Tag, deshalb außerhalb von
+  // `open`. Die Übersicht holt sie sich dazu (fluvoApp.start mit withLater), „Heute“ und Abschluss nicht.
+  const LATER_PREORDERS = [
+    {
+      order_number: '0399',
+      order_type: 'delivery',
+      status: 'received',
+      channel: 'manual',
+      acknowledged: true,
+      is_preorder: true,
+      requested_at: t(19, 0),
+      requested_day: 1,
+      created_at: t(17, 40, 0),
+      delivery_zone_id: 'z1',
+      items: [item(3, '23a', 'Pizza Salami', 'groß', 1150), item(1, '52', 'Pommes', null, 350)],
+      customer: {
+        contact_name: 'Testkundin V',
+        contact_phone: '+49 30 23125 096',
+        street: 'Musterstraße',
+        house_number: '31',
+        postal_code: '99901',
+        floor: '1. OG',
+        note: null,
+      },
+    },
+    {
+      order_number: '0398',
+      order_type: 'pickup',
+      status: 'received',
+      channel: 'manual',
+      acknowledged: true,
+      is_preorder: true,
+      requested_at: t(12, 30),
+      requested_day: 4,
+      created_at: t(17, 25, 0),
+      items: [item(1, '41', 'Döner Teller', null, 990)],
+      customer: { contact_name: 'Testkunde W', contact_phone: '+49 30 23125 098', note: null },
+    },
+  ];
+
+  // Stoßzeit (Zustand `stoss`): neun weitere offene Bestellungen, damit 18 offen sind. Prüft, ob die
   // Übersicht bei vollen Spalten lesbar bleibt. Gleiche erfundene Testdaten-Regeln wie oben.
   const RUSH_ORDERS = [
     [
@@ -501,6 +566,21 @@
         ? `${m / 60} Std`
         : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Std`; // taste-skill-ignore: Dauer
 
+  // Kalender der Prototyp-Uhr: Der Prototyp spielt am Fr 16.10.2026.
+  const BUSINESS_DAY = Date.UTC(2026, 9, 16);
+  const WEEKDAY_SHORT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const WEEKDAY_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const dayLabels = (offset) => {
+    if (offset === 0) return { short: 'heute', long: 'heute' };
+    const d = new Date(BUSINESS_DAY + offset * 86400000);
+    const date = `${d.getUTCDate()}.${d.getUTCMonth() + 1}.`;
+    return {
+      short: `${WEEKDAY_SHORT[d.getUTCDay()]} ${date}`,
+      long: `${WEEKDAY_LONG[d.getUTCDay()]}, ${date}`,
+    };
+  };
+  const PREORDER_HIGHLIGHT_MINUTES = 30; // tenants.preorder_highlight_minutes, Standard (FA-05)
+
   function deriveOrder(o, now, { online, printedUnacked, minutesOverride }) {
     const subtotal_cents = o.items.reduce((a, i) => a + i.line_total_cents, 0);
     const zone = o.delivery_zone_id ? ZONES[o.delivery_zone_id] : null;
@@ -508,14 +588,24 @@
     const total_cents = subtotal_cents + (delivery_fee_cents ?? 0);
     const ageMin = Math.floor((now - o.created_at) / 60);
     const promisedMin = minutesOverride ?? (zone ? zone.delivery_time_minutes : PICKUP_MINUTES);
-    const promisedAt = o.created_at + promisedMin * 60;
+    // Vorbestellung: Die Zeit ist die Wunschzeit, keine Dauer und keine Zeitknöpfe (FA-05 1c).
+    const requestedAt = o.is_preorder ? (o.requested_at ?? null) : null;
+    const requestedDay = o.requested_day ?? 0;
+    const isLater = requestedAt !== null && requestedDay > 0;
+    const promisedAt = requestedAt ?? o.created_at + promisedMin * 60;
     const [step, max] = zone ? RASTER.delivery : RASTER.counter;
     const timeOptions = [];
-    for (let m = step; m <= max; m += step)
-      timeOptions.push({ min: m, label: clock(o.created_at + m * 60), minLabel: minutesLabel(m) });
-    const dueAt = zone ? promisedAt : null;
+    if (requestedAt === null)
+      for (let m = step; m <= max; m += step)
+        timeOptions.push({ min: m, label: clock(o.created_at + m * 60), minLabel: minutesLabel(m) });
+    const dueAt = isLater ? null : (requestedAt ?? (zone ? promisedAt : null));
     const overdueMin = dueAt !== null && now > dueAt ? Math.floor((now - dueAt) / 60) : 0;
     const dueInMin = dueAt !== null && now <= dueAt ? Math.ceil((dueAt - now) / 60) : null;
+    // Heute fällige Vorbestellung: im Fenster vor der Wunschzeit hervorgehoben (FA-05-T19).
+    const soonMin =
+      requestedAt !== null && !isLater && dueInMin !== null && dueInMin <= PREORDER_HIGHLIGHT_MINUTES
+        ? dueInMin
+        : null;
     const needsAck = o.channel === 'voice' && !o.acknowledged;
     const ackSecondsLeft = needsAck
       ? Math.max(0, ACK_DEADLINE_SECONDS - (now - o.created_at))
@@ -568,7 +658,13 @@
       ageMin,
       zone,
       dueAt,
-      dueLabel: dueAt !== null ? clock(dueAt) : null,
+      dueLabel: requestedAt !== null ? clock(requestedAt) : dueAt !== null ? clock(dueAt) : null,
+      isLater,
+      dueDayLabel: dayLabels(requestedDay).short,
+      dueDayLong: dayLabels(requestedDay).long,
+      requestedDay,
+      soonMin,
+      highlight: soonMin !== null,
       promisedMin,
       promisedLabel: clock(promisedAt),
       promisedMinLabel: minutesLabel(promisedMin),
@@ -658,6 +754,8 @@
       'zurueck',
       'vortag',
       'adresseluecken',
+      'vorbestellung',
+      'vorbestellungspaeter',
     ].includes(asked)
       ? asked
       : 'normal';
@@ -680,6 +778,9 @@
       source = source.map((o) =>
         o.order_number === '0418' ? { ...o, created_at: t(19, 39, 30) } : o,
       );
+    // Vorführung Jetzt-Leiste: nichts wartet aufs Quittieren, die Vorbestellung ist das Dringendste.
+    if (s === 'vorbestellung') source = source.map((o) => ({ ...o, acknowledged: true }));
+    if (s === 'vorbestellungspaeter') source = source.filter((o) => !o.is_preorder);
     source = source.map((o) =>
       ov.acked.includes(o.order_number) ? { ...o, acknowledged: true } : o,
     );
@@ -729,8 +830,12 @@
       }),
     );
     const open = derived
-      .filter((o) => !ov.ended[o.order_number])
+      .filter((o) => !ov.ended[o.order_number] && !(s === 'vorbestellung' && o.overdueMin > 0))
       .sort((a, b) => urgency(a) - urgency(b) || sortKey(a) - sortKey(b));
+    const later = (empty ? [] : LATER_PREORDERS)
+      .filter((o) => !ov.ended[o.order_number])
+      .map((o) => deriveOrder(o, now, { online, printedUnacked: false }))
+      .sort((a, b) => a.requestedDay - b.requestedDay || a.requested_at - b.requested_at);
     const justEnded = derived
       .filter((o) => ov.ended[o.order_number])
       .map((o) => ({
@@ -841,6 +946,7 @@
       staff: { name: 'Jana', role: 'Annahme', sinceLabel: '17:02' }, // angemeldet seit
       alerts,
       open,
+      later,
       done,
       counts,
       newOrderTypes: [

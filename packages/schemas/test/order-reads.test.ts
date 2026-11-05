@@ -26,6 +26,7 @@ const OPEN_ITEM = {
   is_preorder: false,
   business_date: '2026-10-06',
   received_at: '2026-10-06T17:41:00.000Z',
+  due_at: null,
   contact_name: 'Testkunde A (erfunden)',
   total_cents: 2340,
   manual_total: false,
@@ -218,6 +219,8 @@ describe('response envelopes', () => {
         orders: [OPEN_ITEM],
         incomplete: [INCOMPLETE],
         truncated: false,
+        server_time: '2026-10-06T10:05:00.000Z',
+        preorder_highlight_minutes: 30,
       }).success,
     ).toBe(true);
     expect(
@@ -226,8 +229,18 @@ describe('response envelopes', () => {
     // incomplete und truncated sind Pflicht.
     expect(OpenOrdersResponseSchema.safeParse({ orders: [] }).success).toBe(false);
     expect(
-      OpenOrdersResponseSchema.safeParse({ orders: [], incomplete: [], truncated: false, extra: 1 })
-        .success,
+      OpenOrdersResponseSchema.safeParse({
+        orders: [],
+        incomplete: [],
+        truncated: false,
+        server_time: '2026-10-06T10:05:00.000Z',
+        preorder_highlight_minutes: 30,
+        extra: 1,
+      }).success,
+    ).toBe(false);
+    // Die Uhr des Servers ist Pflicht: Daran misst die Oberflaeche die Faelligkeit.
+    expect(
+      OpenOrdersResponseSchema.safeParse({ orders: [], incomplete: [], truncated: false }).success,
     ).toBe(false);
   });
 
@@ -259,10 +272,12 @@ describe('OrderDetailSchema', () => {
     acknowledged: false,
     is_preorder: false,
     is_test: false,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 2,
     business_date: '2026-10-06',
     received_at: '2026-10-06T17:41:00.000Z',
+    due_at: null,
     subtotal_cents: 2140,
     total_cents: 2340,
     manual_total: null,

@@ -11,3 +11,9 @@ export function minutesOfDay(time: string): number {
   }
   return Number(hours) * 60 + Number(minutes);
 }
+
+// Minute des Tages als `HH:MM`.
+export function clockOfMinutes(minutes: number): string {
+  const hours = String(Math.floor(minutes / 60)).padStart(2, '0');
+  return `${hours}:${String(minutes % 60).padStart(2, '0')}`;
+}

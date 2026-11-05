@@ -113,7 +113,8 @@ const ZONES: readonly DemoZone[] = [
     name: 'Zone Nord (erfunden)',
     deliveryFeeCents: 350,
     minOrderCents: 2000,
-    deliveryTimeMinutes: 40,
+    // Auf dem Standard-Raster (15er bis 2 Std): Nur so ist der Wert der Zone vorausgewählt.
+    deliveryTimeMinutes: 30,
     areas: [
       { postalCode: '99911', district: ALTDORF },
       { postalCode: '99912', district: NEUDORF },

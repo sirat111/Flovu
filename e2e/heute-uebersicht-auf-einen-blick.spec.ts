@@ -404,7 +404,15 @@ test.describe('Annahme · Heute und Übersicht auf einen Blick', () => {
         route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ orders: [], incomplete: [], truncated: false }),
+          body: JSON.stringify({
+            orders: [],
+            incomplete: [],
+            truncated: false,
+            // Nur die offene Liste nennt die Uhr des Servers.
+            ...(route.request().url().includes('view=open')
+              ? { server_time: new Date().toISOString(), preorder_highlight_minutes: 30 }
+              : {}),
+          }),
         }),
       );
     }

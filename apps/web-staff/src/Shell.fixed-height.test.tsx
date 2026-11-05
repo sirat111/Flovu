@@ -64,7 +64,19 @@ const MENU = OrderingMenuSchema.parse({
 
 const ordersApi: OrdersApi = {
   async listOrders(view): Promise<ListOrdersResult> {
-    return { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
+    return view === 'open'
+      ? {
+          status: 'ok',
+          view,
+          list: {
+            orders: [],
+            incomplete: [],
+            server_time: '2026-10-06T10:05:00.000Z',
+            preorder_highlight_minutes: 30,
+            truncated: false,
+          },
+        }
+      : { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
   },
   async advanceOrder(): Promise<OrderCommandResult> {
     return { status: 'error' };

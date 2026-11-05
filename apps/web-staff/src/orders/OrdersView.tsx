@@ -18,6 +18,7 @@ import { ConfirmAdvanceDialog } from './ConfirmAdvanceDialog';
 import { ackFailureOverList } from './needs-ack';
 import { NoteSheet } from './NoteSheet';
 import { NowBar } from './NowBar';
+import { useServerClock } from './order-clock';
 import { OrderColumns } from './OrderColumns';
 import { OrderDetailSheet, type SheetLayer } from './OrderDetailSheet';
 import {
@@ -32,6 +33,7 @@ import {
   sheetAckNotice,
   type LoadFailureKind,
 } from './OverviewNotes';
+import { TimeSheet } from './TimeSheet';
 import { Toast } from './Toast';
 import type { ListPhase } from './use-command-focus';
 import { useWorkHold } from '../pwa/work-holds';
@@ -416,7 +418,10 @@ export function OrdersView({
   // gehören zu ihm und zeigen Personendaten, sie bleiben deshalb nicht allein stehen.
   // Läuft das Speichern noch, schließt es erst mit der Antwort.
   const addressOrderId =
-    layer?.kind === 'address' || layer?.kind === 'note' || layer?.kind === 'amend'
+    layer?.kind === 'address' ||
+    layer?.kind === 'note' ||
+    layer?.kind === 'amend' ||
+    (layer?.kind === 'time' && selected !== null)
       ? layer.target.id
       : null;
   const addressBusy = layer?.busy === true;
@@ -460,6 +465,13 @@ export function OrdersView({
       headingRef?.current?.focus();
     }
   }, [failure, headingRef]);
+
+  const listed = state.kind === 'ready' ? state.list : null;
+  const clock = useServerClock(
+    listed?.server_time ?? null,
+    listed?.preorder_highlight_minutes ?? 0,
+    listed?.orders.some((order) => order.due_at !== null) ?? false,
+  );
 
   const nothingToday =
     state.kind === 'ready' &&
@@ -508,8 +520,12 @@ export function OrdersView({
             <NowBar
               orders={state.list.orders}
               timezone={timezone}
+              businessDay={businessDay}
+              clock={clock}
               onOpen={openOrder}
               onAcknowledge={commands.acknowledgeBar}
+              onAdvance={commands.openConfirm}
+              onTime={amend === undefined ? undefined : commands.openTime}
               lock={lock}
             />
             <OverviewNotices
@@ -528,6 +544,7 @@ export function OrdersView({
                 orders={state.list.orders}
                 timezone={timezone}
                 businessDay={businessDay}
+                clock={clock}
                 onOpen={openOrder}
                 onAdvance={commands.openConfirm}
                 onAcknowledge={commands.acknowledgeRow}
@@ -554,6 +571,8 @@ export function OrdersView({
           onAddress={commands.openAddress}
           onAmend={amend === undefined ? undefined : commands.openAmend}
           onNote={amend === undefined ? undefined : commands.openNote}
+          onTime={amend === undefined ? undefined : commands.openTime}
+          businessDay={businessDay}
           acknowledgeFailure={ackFailure?.orderId === selected.id ? ackFailure.failure : null}
           notice={sheetAckNotice(ackFailure, selected.id)}
           reloadKey={commands.sheetReloadKey}
@@ -603,11 +622,27 @@ export function OrdersView({
           onSave={commands.saveNote}
         />
       ) : null}
+      {layer?.kind === 'time' && amend !== undefined ? (
+        <TimeSheet
+          api={amend.orders}
+          target={layer.target}
+          timezone={timezone}
+          busy={layer.busy}
+          failure={layer.failure}
+          blockedReason={lock.blockedReason ?? null}
+          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
+          onBlockedTap={commands.sayIfBlocked}
+          onBack={commands.closeLayer}
+          onSessionExpired={onSessionExpired}
+          onSave={commands.saveTime}
+        />
+      ) : null}
       {layer?.kind === 'amend' && amend !== undefined ? (
         <AmendPage
           key={layer.target.id}
           api={amend.ordering}
           order={layer.detail}
+          timezone={timezone}
           connection={connection}
           blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
           onSessionExpired={onSessionExpired}

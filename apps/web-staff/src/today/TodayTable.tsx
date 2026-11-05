@@ -6,6 +6,7 @@ import {
   formatCents,
   formatClock,
   formatListAddress,
+  formatDue,
 } from '../orders/format';
 import { needsAcknowledgement } from '../orders/needs-ack';
 import { REASON_LABEL } from '../orders/reason-labels';
@@ -39,7 +40,11 @@ function stateOf(order: DayOrderListItem, timezone: string): StateText {
     case 'received':
       return needsAcknowledgement(order)
         ? { tone: 'attention', word: STATUS_LABEL.received, sub: 'Noch nicht quittiert' }
-        : { tone: 'open', word: STATUS_LABEL.received, sub: null };
+        : {
+            tone: 'open',
+            word: STATUS_LABEL.received,
+            sub: order.due_at === null ? null : formatDue(order.due_at, timezone),
+          };
     case 'delivered':
     case 'handed_over':
       return { tone: 'done', word: STATUS_LABEL[order.status], sub: end };

@@ -165,6 +165,7 @@ function byKarte(quote: OrderQuoteDraft): PreviewOrderResult {
       },
       verdict: { ok: true },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     }),
   };
@@ -846,6 +847,12 @@ describe('NewOrderPage: Beträge der Stücke', () => {
         },
         verdict: { ok: false, error: 'item_unavailable' },
         contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
         manual_total: null,
       }),
     });

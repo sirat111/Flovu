@@ -61,7 +61,8 @@
   };
 
   window.fluvoApp = {
-    start(render) {
+    // withLater: Vorbestellungen späterer Tage zählen zu den offenen Zeilen dieser Seite (Übersicht).
+    start(render, { withLater = false } = {}) {
       const root = document.getElementById('app');
       const state = window.fluvoState();
       // Geänderte Bestellungen kommen von der Seite „Ändern“ (Prototyp: sessionStorage, AP-042).
@@ -157,7 +158,10 @@
       root.after(live);
       let toastTimer;
 
-      const view = () => window.fluvoData.getView(state, ov);
+      const view = () => {
+        const v = window.fluvoData.getView(state, ov);
+        return withLater ? { ...v, open: [...v.open, ...v.later] } : v;
+      };
       const paint = () => {
         persist();
         const v = view();
@@ -247,7 +251,7 @@
         }
         const el = e.target.closest('[data-act]');
         if (!el) return;
-        // Zugesagte Zeit umstellen: gilt nur für diese Bestellung (Backend fehlt: confirmed_minutes).
+        // Zugesagte Zeit umstellen: gilt nur für diese Bestellung (rescheduleOrder, confirmed_minutes).
         if (el.dataset.act === 'timepick' || el.dataset.act === 'timeset') {
           const no = el.dataset.no;
           const before = view().open.find((x) => x.order_number === no);

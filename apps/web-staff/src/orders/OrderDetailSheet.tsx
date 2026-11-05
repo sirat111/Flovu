@@ -18,7 +18,7 @@ import {
   type OrderTarget,
 } from './end-actions';
 import { DetailContent, SheetError, type FailureKind } from './detail-content';
-import { CHANNEL_LABEL, formatCents, formatClock } from './format';
+import { CHANNEL_LABEL, formatCents, formatClock, formatDue } from './format';
 import { needsAcknowledgement } from './needs-ack';
 
 // Detail-Blatt einer Bestellung (Prototyp annahme-uebersicht, Baustein Sheet): modal, mit Überschrift
@@ -72,6 +72,7 @@ export type SheetAddressHandler = (
   trigger: HTMLElement,
   detail: AddressSheetDetail,
 ) => void;
+export type SheetTimeHandler = (target: OrderTarget, trigger: HTMLElement) => void;
 export type SheetDetailHandler = (
   target: OrderTarget,
   trigger: HTMLElement,
@@ -94,6 +95,9 @@ export interface OrderDetailSheetProps {
   // Ohne sie stehen „Ändern“ und „Notiz ändern“ nicht da.
   readonly onAmend?: SheetDetailHandler | undefined;
   readonly onNote?: SheetDetailHandler | undefined;
+  // Zeit umstellen; nur am heutigen Geschäftstag angeboten (`businessDay`), der Server entscheidet.
+  readonly onTime?: SheetTimeHandler | undefined;
+  readonly businessDay?: string;
   // Ist Quittieren aus diesem Blatt gescheitert, steht der Grund hier statt verdeckt hinter dem Blatt.
   readonly acknowledgeFailure: CommandFailure | null;
   // Hinweis zu einer anderen Bestellung, der sonst im inerten Hintergrund verschwaende.
@@ -125,6 +129,8 @@ export function OrderDetailSheet({
   onAddress,
   onAmend,
   onNote,
+  onTime,
+  businessDay,
   acknowledgeFailure,
   notice,
   reloadKey = 0,
@@ -275,6 +281,8 @@ export function OrderDetailSheet({
           onAddress={onAddress}
           onAmend={onAmend}
           onNote={onNote}
+          onTime={onTime}
+          businessDay={businessDay}
           acknowledgeFailure={acknowledgeFailure}
           lock={lock}
           connection={connection}
@@ -295,6 +303,8 @@ function SheetBody({
   onAddress,
   onAmend,
   onNote,
+  onTime,
+  businessDay,
   acknowledgeFailure,
   lock,
   connection,
@@ -308,6 +318,8 @@ function SheetBody({
   readonly onAddress: SheetAddressHandler;
   readonly onAmend: SheetDetailHandler | undefined;
   readonly onNote: SheetDetailHandler | undefined;
+  readonly onTime: SheetTimeHandler | undefined;
+  readonly businessDay: string | undefined;
   readonly acknowledgeFailure: CommandFailure | null;
   readonly lock: CommandLock;
   readonly connection: ConnectionStatus;
@@ -338,6 +350,8 @@ function SheetBody({
           onAddress={onAddress}
           onAmend={onAmend}
           onNote={onNote}
+          onTime={onTime}
+          businessDay={businessDay}
           acknowledgeFailure={acknowledgeFailure}
           lock={lock}
         />
@@ -373,6 +387,7 @@ function Stages({ order, timezone }: { readonly order: OrderDetail; readonly tim
         <li>
           <b>{last}</b>
           offen
+          {order.due_at !== null ? ` · ${formatDue(order.due_at, timezone)}` : null}
         </li>
       </ol>
     </div>
@@ -387,6 +402,8 @@ function SheetActions({
   onAddress,
   onAmend,
   onNote,
+  onTime,
+  businessDay,
   acknowledgeFailure,
   lock,
 }: {
@@ -397,6 +414,8 @@ function SheetActions({
   readonly onAddress: SheetAddressHandler;
   readonly onAmend: SheetDetailHandler | undefined;
   readonly onNote: SheetDetailHandler | undefined;
+  readonly onTime: SheetTimeHandler | undefined;
+  readonly businessDay: string | undefined;
   readonly acknowledgeFailure: CommandFailure | null;
   readonly lock: CommandLock;
 }) {
@@ -476,6 +495,18 @@ function SheetActions({
             Adresse nachtragen
           </button>
         ) : null}
+        {onTime === undefined || order.business_date !== businessDay ? null : (
+          <button
+            type="button"
+            className="btn"
+            aria-haspopup="dialog"
+            aria-disabled={disabled}
+            aria-describedby={why}
+            onClick={(event) => onTime(target, event.currentTarget)}
+          >
+            {order.order_type === 'delivery' ? 'Lieferzeit ändern' : 'Abholzeit ändern'}
+          </button>
+        )}
         {onAmend === undefined ? null : (
           <button
             type="button"

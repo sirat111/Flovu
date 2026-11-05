@@ -13,7 +13,6 @@ import {
   belowMinimumText,
   FEE_FOLLOWS_TEXT,
   INVALID_PREVIEW_TEXT,
-  minutesLabel,
   placeSumText,
   previewFailedText,
 } from './delivery-format';
@@ -74,6 +73,8 @@ export function rejectionText(error: OrderPreviewError): string {
       return CLOSED_ON_TICKET_TEXT;
     case 'manual_total_exceeds_limit':
       return 'Gesamtpreis von Hand über der Obergrenze für eine Bestellung.';
+    case 'requested_time_past':
+      return 'Die Wunschzeit ist schon vorbei.';
     default: {
       const unknown: never = error;
       return unknown;
@@ -157,6 +158,7 @@ export function OrderTicket({
   manualTotal = NO_MANUAL_TOTAL,
   reasonNamedBeside = false,
   totalLabel = 'Summe',
+  timeHint,
 }: {
   readonly draft: OrderDraft;
   readonly lines: readonly TicketLine[];
@@ -185,6 +187,8 @@ export function OrderTicket({
   readonly reasonNamedBeside?: boolean;
   // Bezeichnung der fetten Summenzeile; beim Ändern „Neue Summe“ (Prototyp).
   readonly totalLabel?: string;
+  // Zeit unter der Summe: beim Anlegen die gewählte, beim Ändern die zugesagte. `null`: keine.
+  readonly timeHint: string | null;
 }) {
   const titleId = useId();
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -287,6 +291,7 @@ export function OrderTicket({
           reasonNamedBeside={reasonNamedBeside}
           manualUnconfirmed={manualTotal.setWithoutSum}
           totalLabel={totalLabel}
+          timeHint={timeHint}
         />
         {manualTotal.setWithoutSum ? <ManualTotalMark onRevert={manualTotal.onRevert} /> : null}
         {actions}
@@ -460,6 +465,7 @@ function TicketSum({
   reasonNamedBeside,
   manualUnconfirmed,
   totalLabel,
+  timeHint,
 }: {
   readonly preview: OrderPreviewState;
   readonly orderType: OrderType;
@@ -469,8 +475,10 @@ function TicketSum({
   // Ein Betrag von Hand ist gesetzt, der Server bestätigt ihn nicht: keine Zeile fett.
   readonly manualUnconfirmed: boolean;
   readonly totalLabel: string;
+  readonly timeHint: string | null;
 }) {
   const changedId = useId();
+  const timeLine = timeHint === null ? null : <span className="sum__hint">{timeHint}</span>;
   switch (preview.kind) {
     case 'empty':
     case 'expired':
@@ -512,7 +520,8 @@ function TicketSum({
       const { quote, manual_total: manual } = preview.preview;
       const rejection = previewRejectionOf(preview.preview);
       // Geschlossen steht im Schritt „Kunde“ schon am Knopf.
-      const closedBeside = rejection === 'closed' && reasonNamedBeside;
+      const closedBeside =
+        (rejection === 'closed' || rejection === 'requested_time_past') && reasonNamedBeside;
       // Abgelehnte Position: Der Server hat keinen Warenwert. „Angenommen“ schließt das Antwort-Schema
       // hier aus; der Satz ist nur Absicherung, damit nie ein Stand ohne Grund dasteht. Auch wenn
       // geschlossen ist, sagt hier die Position, warum die Summe fehlt.
@@ -539,6 +548,7 @@ function TicketSum({
             ) : (
               <p className="blocked sum__hint">{rejectionText(rejection)}</p>
             )}
+            {timeLine}
           </div>
         );
       }
@@ -580,11 +590,7 @@ function TicketSum({
                   : rejectionText(rejection)}
               </p>
             )}
-            {terms.delivery_time_minutes === null ? null : (
-              <span className="sum__hint">
-                Lieferzeit {minutesLabel(terms.delivery_time_minutes)}
-              </span>
-            )}
+            {timeLine}
           </div>
         );
       }
@@ -594,6 +600,7 @@ function TicketSum({
           {rejection === null || closedBeside ? null : (
             <p className="blocked sum__hint">{rejectionText(rejection)}</p>
           )}
+          {timeLine}
         </div>
       );
     }

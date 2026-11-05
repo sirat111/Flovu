@@ -24,10 +24,12 @@ function base(overrides: Partial<OrderDetail>): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T15:40:00.000Z',
+    due_at: null,
     subtotal_cents: 1400,
     total_cents: 1400,
     manual_total: null,
@@ -91,6 +93,39 @@ function sumRows(container: HTMLElement): (readonly [string, string])[] {
   }
   return rows;
 }
+
+describe('DetailContent: time', () => {
+  it('names the due time of an immediate order among the facts', () => {
+    render(
+      <DetailContent
+        order={base({ confirmed_minutes: 20, due_at: '2026-10-06T16:00:00.000Z' })}
+        timezone={TIMEZONE}
+      />,
+    );
+    expect(screen.getByText(/bis 18:00/)).toBeDefined();
+    expect(screen.queryByText('Vorbestellung')).toBeNull();
+  });
+
+  it('marks a pre-order with its day and time, in the zone of the restaurant', () => {
+    render(
+      <DetailContent
+        order={base({
+          is_preorder: true,
+          business_date: '2026-10-07',
+          due_at: '2026-10-07T17:00:00.000Z',
+        })}
+        timezone={TIMEZONE}
+      />,
+    );
+    expect(screen.getByText('Vorbestellung')).toBeDefined();
+    expect(screen.getByText(/Mi 7\.10\. · bis 19:00/)).toBeDefined();
+  });
+
+  it('names no time without one', () => {
+    render(<DetailContent order={base({})} timezone={TIMEZONE} />);
+    expect(screen.queryByText(/bis \d/)).toBeNull();
+  });
+});
 
 describe('DetailContent: Summenblock mit Gesamtpreis von Hand', () => {
   it('nennt bei Abholung Zwischensumme, „Berechnet“ und als Schlusszeile „Gesamtpreis von Hand“', () => {

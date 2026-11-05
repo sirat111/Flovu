@@ -91,6 +91,7 @@ const OPEN_ITEM_KEYS = [
   'contact_name',
   'delivery_address',
   'delivery_address_pending',
+  'due_at',
   'id',
   'is_preorder',
   'manual_total',

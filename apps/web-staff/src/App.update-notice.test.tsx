@@ -34,7 +34,19 @@ const SESSION: SessionInfo = {
 
 const ordersApi: OrdersApi = {
   async listOrders(view) {
-    return { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
+    return view === 'open'
+      ? {
+          status: 'ok',
+          view,
+          list: {
+            orders: [],
+            incomplete: [],
+            server_time: '2026-10-06T10:05:00.000Z',
+            preorder_highlight_minutes: 30,
+            truncated: false,
+          },
+        }
+      : { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
   },
   advanceOrder: async (): Promise<OrderCommandResult> => ({ status: 'error' }),
   cancelOrder: async (): Promise<OrderCommandResult> => ({ status: 'error' }),

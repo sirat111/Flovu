@@ -59,6 +59,7 @@ function voiceDelivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderLis
     is_preorder: false,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:05:00.000Z',
+    due_at: null,
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
     manual_total: false,
@@ -78,6 +79,7 @@ function voicePickup(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListI
     total_cents: 895,
     delivery_address: null,
     received_at: '2026-10-06T16:10:00.000Z',
+    due_at: null,
     ...overrides,
   };
 }
@@ -91,6 +93,7 @@ function manualDelivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderLi
     acknowledged: true,
     contact_name: 'Familie Beispiel (erfunden)',
     received_at: '2026-10-06T16:20:00.000Z',
+    due_at: null,
     ...overrides,
   };
 }

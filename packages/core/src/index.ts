@@ -56,9 +56,25 @@ export {
 export {
   isOpenAt,
   nextOpeningAt,
+  windowCarrying,
+  openingWindowsOn,
   type OpeningWindow,
   type DatedClosure,
 } from './opening-hours-rule.js';
+export {
+  businessClockInstant,
+  clockIn,
+  dueAtOf,
+  isOnRaster,
+  rasterOf,
+  rasterValues,
+  requestedInstantOf,
+  requestedScheduleOf,
+  requestedTimeStateOf,
+  type RequestedSchedule,
+  type TimeRaster,
+  type TimeRasterSettings,
+} from './order-time.js';
 export { resolveOpeningState, type OpeningState } from './opening-state.js';
 // Strassenvorschlaege aus der gemeinsamen Liste, begrenzt auf das eigene Liefergebiet (ADR 0029)
 export { findStreetSuggestions } from './street-suggestions.js';
@@ -119,6 +135,8 @@ export { advanceOrder } from './advance-order.js';
 export { acknowledgeOrder } from './acknowledge-order.js';
 export { completeDeliveryAddress } from './complete-delivery-address.js';
 export { changeOrderNote } from './change-order-note.js';
+export { rescheduleOrder } from './reschedule-order.js';
+export { readOrderTimeOptions, type OrderTimeOptionsResult } from './order-time-reads.js';
 export { cancelOrder } from './cancel-order.js';
 
 // Bestellung aendern und Nachdruck-Entscheidung

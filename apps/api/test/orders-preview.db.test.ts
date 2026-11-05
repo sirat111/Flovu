@@ -437,6 +437,7 @@ describe('POST /api/orders/preview', () => {
         },
         verdict: { ok: false, error: 'not_found' },
         contact_name_expected: true,
+        time: expect.anything(),
         manual_total: null,
       });
       expect(foreignItem.body).not.toContain(other.tenantId);
@@ -485,6 +486,7 @@ describe('POST /api/orders/preview', () => {
           },
           verdict: { ok: false, incomplete: 'delivery_place_missing' },
           contact_name_expected: true,
+          time: expect.anything(),
           manual_total: null,
         });
       } finally {
@@ -545,6 +547,7 @@ describe('POST /api/orders/preview', () => {
           },
           verdict: { ok: false, error: 'not_found' },
           contact_name_expected: true,
+          time: expect.anything(),
           manual_total: null,
         });
         for (const id of [other.tenantId, other.pizza.itemId, other.pizza.variantId]) {
@@ -760,6 +763,7 @@ describe('POST /api/orders/preview', () => {
         },
         verdict: { ok: false, error: 'not_found' },
         contact_name_expected: true,
+        time: expect.anything(),
         manual_total: null,
       });
     } finally {

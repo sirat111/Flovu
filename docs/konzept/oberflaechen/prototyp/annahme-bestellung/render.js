@@ -59,7 +59,33 @@
     ['aenderndruck', 'Ändern · Fahrer-Bon?'],
     ['aendernbon', 'Ändern · gespeichert'],
     ['aendernabgelehnt', 'Ändern · nicht mehr offen'],
+    ['vorbestellung', 'Zeit · Vorbestellung, Uhrzeit offen'],
+    ['vorbestellungfertig', 'Zeit · Vorbestellung morgen 19:00'],
+    ['vorbestellungzu', 'Zeit · außerhalb der Öffnungszeit'],
+    ['vorbestellungruhetag', 'Zeit · Ruhetag'],
+    ['vorbestellungabholung', 'Zeit · Abholung heute 20:30'],
+    ['vorbestellungmitnehmen', 'Zeit · Mitnehmen morgen 18:00'],
+    ['geschlossenvor', 'Geschlossen · Vorbestellung geht'],
+    ['geschlossendauer', 'Geschlossen · Dauer geht nicht'],
+    ['vorbestellungangelegt', 'Vorbestellung · Lieferung angelegt'],
+    ['vorbestellungabholungangelegt', 'Vorbestellung · Abholung angelegt'],
+    ['vorbestellungmitnehmenangelegt', 'Vorbestellung · Mitnehmen angelegt'],
   ];
+  const TODAY_ISO = '2026-10-16'; // Prototyp-Uhr wie shared/data.js: Fr 16.10., 19:42
+  // Vorführ-Zustände der Zeitwahl: Bestellart, Wahl im Zeit-Abschnitt, Restaurant zu, schon angelegt.
+  const PRE_STATES = {
+    vorbestellung: { type: 'delivery', pre: {} },
+    vorbestellungfertig: { type: 'delivery', pre: { date: '2026-10-17', time: '19:00' } },
+    vorbestellungzu: { type: 'delivery', pre: { date: '2026-10-17', time: '15:00' } },
+    vorbestellungruhetag: { type: 'delivery', pre: { date: '2026-10-19', time: '19:00' } },
+    vorbestellungabholung: { type: 'pickup', pre: { time: '20:30' } },
+    vorbestellungmitnehmen: { type: 'takeaway', pre: { date: '2026-10-17', time: '18:00' } },
+    geschlossenvor: { type: 'delivery', pre: {}, closed: true },
+    geschlossendauer: { type: 'delivery', when: 'minutes', pre: {}, closed: true },
+    vorbestellungangelegt: { type: 'delivery', pre: { date: '2026-10-17', time: '19:00' }, created: true },
+    vorbestellungabholungangelegt: { type: 'pickup', pre: { time: '20:30' }, created: true },
+    vorbestellungmitnehmenangelegt: { type: 'takeaway', pre: { date: '2026-10-17', time: '18:00' }, created: true },
+  };
   const params = new URLSearchParams(location.search);
   const preset = window.fluvoStates.some(([k]) => k === params.get('state'))
     ? params.get('state')
@@ -124,8 +150,8 @@
     cat: M.categories[0].id,
     lines: [],
     blocked: null, // zuletzt angetippter Artikel, der momentan aus ist
-    // Felder wie CreateOrderDeliveryInput (contact_*, delivery_address, note); remember und minutes
-    // fehlen im Backend noch (FA-05 Weg B, confirmed_minutes).
+    // Felder wie CreateOrderDeliveryInput (contact_*, delivery_address, note, minutes/confirmed_minutes);
+    // remember (FA-05 Weg B) fehlt im Backend noch.
     // Ort statt PLZ (Sirat 2026-10-18): place ist ein Gebiet aus der festen Liste (trägt PLZ und
     // Ortsteil für createOrder mit) oder 'other' mit otherPlace als Freitext für Orte außerhalb.
     cust: {
@@ -139,6 +165,8 @@
       note: '',
       remember: null,
       minutes: null,
+      when: null, // 'minutes' | 'preorder'; ohne Wahl zählt whenOf
+      pre: { date: TODAY_ISO, time: '' }, // Vorbestellung: Datum vorbelegt, Uhrzeit wählt die Annahme bewusst
     },
     sug: { open: false, active: -1 },
     psug: { open: false, active: -1 }, // Vorschläge gemerkter Kunden unter der Rufnummer
@@ -159,7 +187,7 @@
     lineId: null, // Position im Blatt „Extras und Notiz“
     group: null, // Gericht (itemId), dessen Stücke das Blatt gerade einzeln zeigt
     online: preset !== 'offline',
-    closed: preset === 'geschlossen', // Restaurant hat gerade zu (FA-18)
+    closed: preset === 'geschlossen' || Boolean(PRE_STATES[preset]?.closed), // Restaurant hat gerade zu (FA-18)
     // Annahmestopp (FA-23): 'all' = gar nichts mehr, 'delivery' = keine Lieferung mehr
     stop: preset === 'stopp' ? 'all' : preset === 'stopplieferung' ? 'delivery' : null,
     toast: null,
@@ -277,7 +305,8 @@
   const addressChanged = (d) =>
     d.type === 'delivery' && d.amend.origType === 'delivery' && addrOf(d) !== d.amend.origAddr;
   if (AMEND) {
-    const o = window.fluvoData.getView('normal').open.find((x) => x.order_number === AMEND) ?? null;
+    const amendView = window.fluvoData.getView('normal');
+    const o = [...amendView.open, ...amendView.later].find((x) => x.order_number === AMEND) ?? null;
     const d = newDraft(o ? o.order_type : 'delivery');
     if (o) {
       for (const i of o.items) {
@@ -471,6 +500,32 @@
     }
   }
 
+  // Zeitwahl mit Vorbestellung: Zettel und Kunde wie in den übrigen Schritt-2-Zuständen.
+  const preState = PRE_STATES[preset];
+  if (preState) {
+    first.type = preState.type;
+    first.step = 'customer';
+    fillTicket(first);
+    Object.assign(
+      first.cust,
+      preState.type === 'delivery'
+        ? {
+            phone: '23125 017',
+            name: 'Testkunde A',
+            street: 'Musterstraße',
+            house: '12',
+            place: '99901:Beispielstadt-Mitte',
+            floor: '2. OG',
+            remember: 'ja',
+          }
+        : preState.type === 'pickup'
+          ? { phone: '23125 044', name: 'Testkundin D' }
+          : { name: 'Testgast' },
+    );
+    first.cust.when = preState.when ?? 'preorder';
+    first.cust.pre = { ...first.cust.pre, ...preState.pre };
+  }
+
   // Wie Bestellung 0418 in der Übersicht (shared/data.js), gerade eingegangen.
   if (preset === 'ki')
     S.ki = {
@@ -579,7 +634,8 @@
   };
   const blockReason = (d) => {
     if (!S.online) return 'Offline: diese Bestellung auf Papier aufnehmen.';
-    if (S.closed) return `Geschlossen: das Restaurant öffnet heute um ${M.settings.opensAt}.`;
+    const timeWhy = timeBlock(d);
+    if (timeWhy) return timeWhy;
     if (!d.lines.length) return 'Noch kein Artikel auf dem Zettel.';
     const t = terms(d);
     if (d.type === 'delivery' && t.state === 'unknown') return PLACE_MISSING;
@@ -667,7 +723,7 @@
       );
     if (S.closed)
       out.push(
-        `<div class="note note--error" role="status">${I('clock')}<div><b>Geschlossen</b><span>Das Restaurant öffnet heute um ${M.settings.opensAt}. Bis dahin legt fluvo keine Bestellung für sofort an; Vorbestellungen kommen später. ${gapTag('createOrder prüft die Öffnungszeit heute nur bei Lieferung (resolveDeliveryTerms); Abholung und Mitnehmen gehen durch.')}</span></div></div>`,
+        `<div class="note note--warning" role="status">${I('clock')}<div><b>Geschlossen</b><span>Öffnet heute um ${M.settings.opensAt}. Bis dahin geht nur eine Vorbestellung. ${gapTag('createOrder prüft die Öffnungszeit heute nur bei Lieferung (resolveDeliveryTerms); Abholung und Mitnehmen gehen durch.')}</span></div></div>`,
       );
     if (S.stop)
       out.push(
@@ -789,12 +845,12 @@
       <span>Warenwert</span><span>${M.euro(subtotal)}</span>
       <span>Liefergebühr ${t.zone.name}</span><span>${M.euro(t.zone.fee)}</span>
       ${totalRow(d, 'Summe', d.total ? d.total.cents : subtotal + t.zone.fee)}${changedHint(d)}
-      ${min !== null ? `<span class="sum__hint">Lieferzeit ${M.minutesLabel(min)}</span>` : ''}`;
+      ${whenOf(d) === 'preorder' ? preHint(d) : min !== null ? `<span class="sum__hint">Lieferzeit ${M.minutesLabel(min)}</span>` : ''}`;
   };
   const pickupSum = (d) => {
     const { subtotal } = totals(d);
     return `${totalRow(d, 'Summe', d.total ? d.total.cents : subtotal)}${changedHint(d)}
-      <span class="sum__hint">${d.type === 'pickup' ? 'Abholung' : 'Fertig'} in ${M.minutesLabel(minutesOf(d))}</span>`;
+      ${whenOf(d) === 'preorder' ? preHint(d) : `<span class="sum__hint">${d.type === 'pickup' ? 'Abholung' : 'Fertig'} in ${M.minutesLabel(minutesOf(d))}</span>`}`;
   };
   // „Anlegen“ steht immer gleich da (Sirat 2026-10-18). Sind Felder leer, öffnet der Tipp ein Hinweis-
   // Blatt mit „Trotzdem anlegen“ und „Zurück zum Ausfüllen“; gesperrt wird nur bei blockReason.
@@ -1104,7 +1160,8 @@
       </section>
     </div>`;
   const updatePickup = (d) => {
-    setPart('c-time', timeBox(d));
+    setPart('g-zeit', d.type === 'pickup' ? 'Abholzeit' : whenOf(d) === 'preorder' ? 'Fertig um' : 'Fertig in');
+    updateTime(d);
     $('err-name').textContent =
       d.warned && d.type === 'pickup' && !d.cust.name.trim() ? EMPTY_TEXT.name[1] : '';
   };
@@ -1126,25 +1183,186 @@
     return `<p class="zone zone--ok">${I('check')}<span><b>${z.name}</b> · Liefergebühr ${M.euro(z.fee)} · Mindestbestellwert ${M.euro(z.min)} erreicht</span></p>`;
   };
 
-  const timeBox = (d) => {
+  // ---------- Zeit-Abschnitt: Dauer oder Vorbestellung (FA-05 Schritt 5 und 1c) ----------
+  // Dauer: nur Rasterwerte, Zonenwert vorausgewählt. Vorbestellung: Datum und feste Uhrzeit, kein Zeitfenster.
+  // Zwei native Felder (Sirat 2026-11-05): am Tablet öffnet ein Tipp die Auswahl des Geräts, jeder Tag und jede
+  // Uhrzeit ist direkt wählbar. Geht die Zeit nicht, nennt die Zeile darunter den Grund und „Anlegen“ bleibt
+  // gesperrt; im Produkt entscheidet der Server (Öffnungszeit zur Wunschzeit).
+  // Öffnungszeiten wie im Inhaber-Bereich (inhaber-oeffnungszeiten).
+  const DAY_MS = 86400000;
+  const nowMinutes = () => (S.closed ? 15 * 60 + 20 : 19 * 60 + 42);
+  const OPENING = {
+    0: [['12:00', '22:00']],
+    1: [],
+    2: [['11:30', '14:00'], ['17:00', '22:00']],
+    3: [['11:30', '14:00'], ['17:00', '22:00']],
+    4: [['11:30', '14:00'], ['17:00', '22:00']],
+    5: [['17:00', '23:00']],
+    6: [['17:00', '01:00']],
+  };
+  const CLOSURES = [
+    { from: '2026-12-24', to: '2026-12-24', word: 'Feiertag', windows: [] },
+    { from: '2026-12-31', to: '2026-12-31', word: 'Andere Zeiten', windows: [['17:00', '20:00']] },
+    { from: '2027-01-11', to: '2027-01-24', word: 'Urlaub', windows: [] },
+  ];
+  const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const toMinutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+  const clockOf = (min) =>
+    `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`; // taste-skill-ignore: Uhrzeit
+  const utcOf = (iso) => Date.parse(`${iso}T00:00:00Z`);
+  const dayInfo = (iso) => {
+    const date = new Date(utcOf(iso));
+    const offset = Math.round((utcOf(iso) - utcOf(TODAY_ISO)) / DAY_MS);
+    const closure = CLOSURES.find((c) => iso >= c.from && iso <= c.to);
+    const windows = closure ? closure.windows : OPENING[date.getUTCDay()];
+    const short = `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()}.${date.getUTCMonth() + 1}.`;
+    return {
+      short,
+      name: offset === 0 ? `Heute, ${short}` : offset === 1 ? `Morgen, ${short}` : short,
+      windows,
+      restWord: windows.length ? null : (closure?.word ?? 'Ruhetag'),
+    };
+  };
+  const hoursText = (windows) => windows.map(([a, b]) => `${a} bis ${b}`).join(', ');
+  // Das Fenster, das diese Uhrzeit trägt. Ein Fenster über Mitternacht (Samstag bis 01:00) gilt nach
+  // Mitternacht am folgenden Kalendertag weiter.
+  const openWindow = (iso, min) => {
+    const same = dayInfo(iso).windows.find(([a, b]) => {
+      const from = toMinutes(a);
+      const to = toMinutes(b);
+      return min >= from && min < (to <= from ? 24 * 60 : to);
+    });
+    if (same) return same;
+    const before = new Date(utcOf(iso) - DAY_MS).toISOString().slice(0, 10);
+    return (
+      dayInfo(before).windows.find(([a, b]) => toMinutes(b) <= toMinutes(a) && min < toMinutes(b)) ??
+      null
+    );
+  };
+
+  // Frühere Entwürfe dieser Browser-Sitzung kennen das Feld date noch nicht.
+  const pre = (d) => {
+    if (d.cust.pre?.date === undefined) d.cust.pre = { date: TODAY_ISO, time: '' };
+    return d.cust.pre;
+  };
+  // Bei geschlossenem Restaurant geht von Hand nur die Vorbestellung, deshalb ist sie dann vorgewählt.
+  const whenOf = (d) => d.cust.when ?? (S.closed ? 'preorder' : 'minutes');
+  const whenText = (d) => {
+    const { date, time } = pre(d);
+    return `${date ? dayInfo(date).name : 'Kein Datum'}${time ? ` · ${time}` : ''}`;
+  };
+  const preStatus = (d) => {
+    const { date, time } = pre(d);
+    if (!date)
+      return { state: 'none', field: 'date', title: 'Datum wählen', text: '', block: 'Erst das Datum wählen.' };
+    const info = dayInfo(date);
+    if (date < TODAY_ISO) {
+      const title = `${info.short} ist schon vorbei`;
+      return { state: 'past', field: 'date', title, text: `Heute ist ${dayInfo(TODAY_ISO).short}.`, block: `${title}.` };
+    }
+    if (info.restWord) {
+      const title = `${info.short}: ${info.restWord}`;
+      return { state: 'rest', field: 'date', title, text: 'Anderen Tag wählen.', block: `${title}. Anderen Tag wählen.` };
+    }
+    const hours = `Geöffnet von ${hoursText(info.windows)}`;
+    if (!time) return { state: 'none', title: hours, text: 'Uhrzeit wählen.', block: 'Erst die Uhrzeit wählen.' };
+    const min = toMinutes(time);
+    if (date === TODAY_ISO && min <= nowMinutes()) {
+      const title = `${time} ist schon vorbei`;
+      return { state: 'past', field: 'time', title, text: `Jetzt ist es ${clockOf(nowMinutes())}.`, block: `${title}.` };
+    }
+    const open = openWindow(date, min);
+    if (!open) {
+      const title = `Um ${time} geschlossen`;
+      return { state: 'closed', field: 'time', title, text: `${hours}.`, block: `${title}. ${hours}.` };
+    }
+    return { state: 'ok', title: `Geöffnet von ${hoursText([open])}`, text: '', block: null };
+  };
+  // Hält „Anlegen“ an, solange die Zeit nicht geht. Bei Dauer zählt, ob das Restaurant gerade offen hat.
+  const timeBlock = (d) => {
+    if (whenOf(d) === 'preorder') return d.amend ? null : preStatus(d).block;
+    return S.closed ? `Geschlossen: das Restaurant öffnet heute um ${M.settings.opensAt}.` : null;
+  };
+  const preHint = (d) =>
+    `<span class="sum__hint">Vorbestellung: ${esc(whenText(d))}${pre(d).time ? '' : ' · Uhrzeit fehlt'}</span>`;
+
+  // Die beiden Felder stehen fest im Abschnitt und werden nie neu gebaut: Sonst gingen beim Tippen Cursor und
+  // die offene Auswahl des Geräts verloren. Neu gezeichnet wird nur die Zeile darunter (updateTime).
+  const preFields = () => `
+      <div class="pre-fields">
+        <div class="field">
+          <label class="field__label" for="f-pre-date">Datum</label>
+          <input class="field__input" id="f-pre-date" type="date" min="${TODAY_ISO}" autocomplete="off" data-pre="date" aria-describedby="c-pre-state" />
+        </div>
+        <div class="field">
+          <label class="field__label" for="f-pre-time">Uhrzeit</label>
+          <input class="field__input" id="f-pre-time" type="time" autocomplete="off" data-pre="time" aria-describedby="c-pre-state" />
+        </div>
+      </div>
+      <div class="pre-state" id="c-pre-state"></div>`;
+  const preStateBox = (d) => {
+    const st = preStatus(d);
+    const state =
+      st.state === 'ok'
+        ? `<p class="zone zone--ok">${I('check')}<span><b>${st.title}</b></span></p>`
+        : st.state === 'none'
+          ? `<p class="zone">${I('clock')}<span><b>${st.title}</b>${st.text ? ` · ${st.text}` : ''}</span></p>`
+          : `<div class="zone zone--out">${I('alert')}<div><b>${st.title}</b><span>${st.text}</span></div></div>`;
+    return `<p class="when">${I('calendar')}<span>${whenText(d)}</span></p>
+      ${state}`;
+  };
+  const updateTime = (d) => {
+    const before = partCache.get('c-time');
+    setPart('c-time', timeBox(d));
+    if (partCache.get('c-time') !== before) partCache.delete('c-pre-state');
+    if (whenOf(d) !== 'preorder') return;
+    const p = pre(d);
+    const bad = preStatus(d).block ? preStatus(d).field : null;
+    for (const key of ['date', 'time']) {
+      const el = $(`f-pre-${key}`);
+      if (document.activeElement !== el) el.value = p[key];
+      if (bad === key) el.setAttribute('aria-invalid', 'true');
+      else el.removeAttribute('aria-invalid');
+    }
+    setPart('c-pre-state', preStateBox(d));
+  };
+  const durationBox = (d) => {
+    if (S.closed)
+      return `<div class="zone zone--out">${I('clock')}<div><b>Jetzt geschlossen</b><span>Öffnet heute um ${M.settings.opensAt}. Vorbestellung geht.</span></div></div>`;
     const t = terms(d);
     const sel = minutesOf(d);
     const pickup = d.type !== 'delivery';
     const hint = pickup
-      ? `Vorausgewählt: ${M.minutesLabel(M.settings.pickupDefault)}, der Abhol-Zeitwert des Restaurants. Antippen, um für diese Bestellung zu ändern.`
+      ? `Vorausgewählt: ${M.minutesLabel(M.settings.pickupDefault)}.`
       : t.state === 'zone'
-        ? `Vorausgewählt: ${M.minutesLabel(t.zone.minutes)} aus ${t.zone.name}. Antippen, um für diese Bestellung zu ändern.`
-        : 'Vorausgewählt wird der Wert der Zone, sobald der Ort steht.';
-    return `<p class="form__hint">${hint} ${gapTag('Die gewählte Zeit (confirmed_minutes) speichert das Backend noch nicht.')}</p>
+        ? `Vorausgewählt: ${M.minutesLabel(t.zone.minutes)} aus ${t.zone.name}.`
+        : 'Der Wert der Zone kommt mit dem Ort.';
+    return `<p class="form__hint">${hint}</p>
       <div class="chips" role="group" aria-labelledby="g-zeit">${M.raster(
         pickup ? M.settings.pickupStep : M.settings.deliveryStep,
         pickup ? M.settings.pickupMax : M.settings.deliveryMax,
       )
         .map(
           (m) =>
-            `<button type="button" class="btn" data-act="time" data-min="${m}" data-focus-key="time-${m}" aria-pressed="${sel === m}">${M.minutesLabel(m)}</button>`,
+            `<button type="button" class="btn" data-act="time" data-min="${m}" data-focus-key="time-${m}" aria-pressed="${sel === m}">${sel === m ? I('check') : ''}${M.minutesLabel(m)}</button>`,
         )
         .join('')}</div>`;
+  };
+  const timeBox = (d) => {
+    const when = whenOf(d);
+    const seg = [
+      ['minutes', 'Dauer', 'clock'],
+      ['preorder', 'Vorbestellung', 'calendar'],
+    ]
+      .map(
+        ([key, label, icon]) =>
+          `<button type="button" class="btn" data-act="when" data-val="${key}" data-focus-key="when-${key}" aria-pressed="${when === key}">${I(when === key ? 'check' : icon)}${label}</button>`,
+      )
+      .join('');
+    return `<div class="timebox">
+      <div class="seg seg--when" role="group" aria-labelledby="g-zeit">${seg}</div>
+      ${when === 'preorder' ? preFields() : durationBox(d)}
+    </div>`;
   };
 
   const rememberBox = (d) => `
@@ -1164,7 +1382,7 @@
   };
   const updateCustomer = (d) => {
     setPart('c-zone', zoneBox(d));
-    setPart('c-time', timeBox(d));
+    updateTime(d);
     setPart('c-remember', rememberBox(d));
     const rememberSection = $('s-merken');
     if (rememberSection) rememberSection.hidden = !d.cust.street.trim();
@@ -1215,30 +1433,33 @@
   const doneView = (d) => {
     const t = terms(d);
     const fee = t.state === 'zone' ? t.zone.fee : 0;
+    const isPre = whenOf(d) === 'preorder';
     return `
       <section class="done" aria-labelledby="done-title">
         <svg class="done__wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>
         <h2 id="done-title" tabindex="-1">Bestellung ${d.orderNo} angelegt</h2>
+        ${isPre ? `<p class="done__when">${I('calendar')}<span><b>${whenText(d)}</b><span>Vorbestellung</span></span></p>` : ''}
         <p>Bon wird gedruckt. ${(d.type === 'takeaway'
           ? [
               `Aufruf über Nummer ${d.orderNo}${d.cust.name.trim() ? ` (${d.cust.name.trim()})` : ''}`,
               `Summe ${M.euro(d.total ? d.total.cents : totals(d).subtotal)}${d.total ? ' (geändert)' : ''}`,
-              `fertig in ${M.minutesLabel(minutesOf(d))}`,
+              isPre ? '' : `fertig in ${M.minutesLabel(minutesOf(d))}`,
             ]
           : d.type === 'pickup'
             ? [
                 d.cust.name.trim() || 'ohne Name',
                 `Summe ${M.euro(d.total ? d.total.cents : totals(d).subtotal)}${d.total ? ' (geändert)' : ''}`,
-                `Abholung in ${M.minutesLabel(minutesOf(d))}`,
+                isPre ? '' : `Abholung in ${M.minutesLabel(minutesOf(d))}`,
               ]
             : [
                 `${d.cust.street} ${d.cust.house}`.trim() || 'ohne Adresse',
                 t.state === 'zone'
                   ? `Summe ${M.euro(d.total ? d.total.cents : totals(d).subtotal + fee)}${d.total ? ' (geändert)' : ''}`
                   : `Warenwert ${M.euro(totals(d).subtotal)}, Liefergebühr offen`,
-                minutesOf(d) !== null ? M.minutesLabel(minutesOf(d)) : 'ohne Lieferzeit',
+                isPre ? '' : minutesOf(d) !== null ? M.minutesLabel(minutesOf(d)) : 'ohne Lieferzeit',
               ]
         )
+          .filter(Boolean)
           .map(esc)
           .join(' · ')}</p>
         <div class="done__acts">
@@ -1907,6 +2128,19 @@
     if (focusTo) focusKey(focusTo);
   };
 
+  // Ein Tipp irgendwo aufs Feld öffnet die Auswahl des Geräts, nicht nur das kleine Symbol. Geht das nicht,
+  // bleibt das Feld zum Tippen.
+  root.addEventListener('click', (e) => {
+    if (!e.target.matches?.('[data-pre]')) return;
+    try {
+      e.target.showPicker();
+    } catch {
+      /* Browser ohne showPicker */
+    }
+  });
+  root.addEventListener('change', (e) => {
+    if (e.target.dataset?.pre) announce(`${whenText(D())}. ${preStatus(D()).title}`);
+  });
   root.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
@@ -1986,6 +2220,9 @@
     } else if (act === 'sug') {
       pickStreet(d, Number(el.dataset.i));
       return;
+    } else if (act === 'when') {
+      d.cust.when = el.dataset.val;
+      announce(d.cust.when === 'preorder' ? `Vorbestellung. ${preStatus(d).title}` : 'Dauer');
     } else if (act === 'time') {
       d.cust.minutes = Number(el.dataset.min);
       announce(
@@ -2004,6 +2241,7 @@
       if (why) {
         announce(why);
         if (!d.lines.length) focusKey('tab-items');
+        else if (why === timeBlock(d)) $('g-zeit').scrollIntoView({ block: 'center' });
         else if (why === PLACE_MISSING) {
           d.warned = true;
           paint();
@@ -2446,6 +2684,11 @@
 
   // Eingaben in Schritt 2: Zustand mitschreiben, Teile neu zeichnen (Felder selbst bleiben stehen).
   root.addEventListener('input', (e) => {
+    if (e.target.dataset?.pre) {
+      pre(D())[e.target.dataset.pre] = e.target.value;
+      paint();
+      return;
+    }
     if (e.target.id === 'pos-extra-add') {
       const id = e.target.value;
       if (!id) return;
@@ -2627,7 +2870,8 @@
     openPieces(first, openAtStart);
   }
   if (preset === 'abgelehnt') createOrder(first, { reject: 'i14' });
-  if (['angelegt', 'abholungangelegt', 'mitnehmenangelegt'].includes(preset)) createOrder(first);
+  if (['angelegt', 'abholungangelegt', 'mitnehmenangelegt'].includes(preset) || preState?.created)
+    createOrder(first);
   if (['aenderndruck', 'aendernbon'].includes(preset)) {
     saveAmend(D());
   } else paint();

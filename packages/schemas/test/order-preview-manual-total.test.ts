@@ -133,7 +133,13 @@ const fail = (error: string) => ({ ok: false, error });
 const LIMIT = fail('manual_total_exceeds_limit');
 
 function response(quote: unknown, verdict: unknown, manualTotal: unknown) {
-  return { quote, verdict, contact_name_expected: true, manual_total: manualTotal };
+  return {
+    quote,
+    verdict,
+    contact_name_expected: true,
+    manual_total: manualTotal,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
+  };
 }
 
 function accepts(quote: unknown, verdict: unknown, manualTotal: unknown): boolean {
@@ -160,6 +166,12 @@ describe('OrderPreviewResponseSchema — computed total and manual total', () =>
         quote: PICKUP,
         verdict: OK,
         contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
       }).success,
     ).toBe(false);
   });

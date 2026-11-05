@@ -111,7 +111,7 @@ export interface BlockedSaid {
 }
 
 // Welcher Befehl auf einen veralteten Stand traf; der Hinweis nennt nur, was wirklich versucht wurde.
-export type StaleCommand = 'end' | 'acknowledge' | 'address' | 'amend' | 'note';
+export type StaleCommand = 'end' | 'acknowledge' | 'address' | 'amend' | 'note' | 'time';
 
 export interface StaleNotice {
   readonly command: StaleCommand;
@@ -136,6 +136,11 @@ export function alreadyEnded(target: OrderTarget): string {
 export const STALE_TEXT: Readonly<
   Record<StaleCommand, { readonly title: string; readonly detail: string }>
 > = {
+  time: {
+    title: 'ließ sich nicht mehr umstellen.',
+    detail:
+      'Sie ist nicht mehr offen oder gehört zu einem anderen Tag. Die Zeit ist nicht geändert, die Liste ist neu geladen.',
+  },
   end: {
     title: 'ließ sich nicht beenden.',
     detail: 'Sie wurde inzwischen geändert oder ist nicht mehr offen. Die Liste ist neu geladen.',
@@ -197,8 +202,15 @@ export type Layer =
     })
   | (LayerBase & { readonly kind: 'address'; readonly detail: AddressSheetDetail })
   | (LayerBase & { readonly kind: 'note'; readonly detail: NoteSheetDetail })
+  | (LayerBase & { readonly kind: 'time' })
   // Die ganze Ansicht „Bestellung ändern“: braucht Positionen, Kontakt und Adresse aus dem Detail.
   | (LayerBase & { readonly kind: 'amend'; readonly detail: OrderDetail });
+
+// Ausgang beim Umstellen der Zeit: Ist die Eingabe beanstandet, bleibt das Blatt offen und nennt den Grund.
+export type TimeSaveOutcome =
+  | { readonly kind: 'done' }
+  | { readonly kind: 'failed'; readonly failure: CommandFailure }
+  | { readonly kind: 'rejected'; readonly error: 'closed' | 'time_past' | 'invalid' };
 
 export function newLayer(target: OrderTarget, trigger: HTMLElement): LayerBase {
   return { target, trigger, busy: false, failure: null, idempotencyKey: crypto.randomUUID() };

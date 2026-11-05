@@ -128,6 +128,9 @@ const COLUMN_UPDATE: Record<
       'acknowledged',
       // Gesamtpreis von Hand (ADR 0046): beim Aendern einer Bestellung entfaellt er wieder.
       'manual_total_cents',
+      // Zeit umstellen (FA-05): ein Merkmal am Kopf, keine Fassung und kein Beleg.
+      'confirmed_minutes',
+      'requested_time',
     ],
     notUpdatable: [
       'order_number',
@@ -136,8 +139,22 @@ const COLUMN_UPDATE: Record<
       'channel',
       'idempotency_key',
       'is_test',
+      // Vorbestellung bleibt Vorbestellung; umgestellt wird nur ihre Uhrzeit.
+      'is_preorder',
       'id',
       'tenant_id',
+    ],
+  },
+  // Raster und Hervorhebung stellt nur der Inhaber um; die Laufzeitrolle liest sie heute nur (ADR 0019).
+  tenants: {
+    updatable: [],
+    notUpdatable: [
+      'delivery_time_step_minutes',
+      'delivery_time_max_minutes',
+      'pickup_time_step_minutes',
+      'pickup_time_max_minutes',
+      'pickup_time_minutes',
+      'preorder_highlight_minutes',
     ],
   },
   order_customer_details: {

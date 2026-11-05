@@ -61,6 +61,7 @@ function dayRow(id: string, orderNumber: string, done: boolean): DayOrderListIte
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T09:30:00.000Z',
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
@@ -84,10 +85,12 @@ function detailOf(item: DayOrderListItem): OrderDetail {
     acknowledged: item.acknowledged,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: BUSINESS_DAY,
     received_at: item.received_at,
+    due_at: null,
     subtotal_cents: item.total_cents,
     total_cents: item.total_cents,
     manual_total: null,
@@ -127,7 +130,19 @@ function makeApis() {
   const ordersApi: OrdersApi = {
     async listOrders(view: OrderListView): Promise<ListOrdersResult> {
       if (view === 'open') {
-        return { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
+        return view === 'open'
+          ? {
+              status: 'ok',
+              view,
+              list: {
+                orders: [],
+                incomplete: [],
+                server_time: '2026-10-06T10:05:00.000Z',
+                preorder_highlight_minutes: 30,
+                truncated: false,
+              },
+            }
+          : { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
       }
       return { status: 'ok', view: 'done', list: { orders: [], incomplete: [], truncated: false } };
     },

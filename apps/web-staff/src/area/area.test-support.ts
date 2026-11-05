@@ -84,7 +84,17 @@ export function fakeAuth(initial: SessionInfo | null = null): FakeAuth {
 export const emptyOrdersApi: OrdersApi = {
   async listOrders(view) {
     return view === 'open'
-      ? { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } }
+      ? {
+          status: 'ok',
+          view,
+          list: {
+            orders: [],
+            incomplete: [],
+            truncated: false,
+            server_time: '2026-10-06T10:05:00.000Z',
+            preorder_highlight_minutes: 30,
+          },
+        }
       : { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
   },
   async advanceOrder(): Promise<OrderCommandResult> {

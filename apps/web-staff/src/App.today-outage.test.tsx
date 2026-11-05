@@ -53,6 +53,7 @@ function dayOrder(orderNumber: string): DayOrderListItem {
     is_preorder: false,
     business_date: '2026-10-06',
     received_at: '2026-10-06T09:50:00.000Z',
+    due_at: null,
     contact_name: 'Tagesliste Probe (erfunden)',
     total_cents: 1150,
     manual_total: false,
@@ -84,7 +85,17 @@ function authApi(): AuthApi {
 const emptyOrdersApi: OrdersApi = {
   async listOrders(view) {
     return view === 'open'
-      ? { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } }
+      ? {
+          status: 'ok',
+          view,
+          list: {
+            orders: [],
+            incomplete: [],
+            server_time: '2026-10-06T10:05:00.000Z',
+            preorder_highlight_minutes: 30,
+            truncated: false,
+          },
+        }
       : { status: 'ok', view: 'done', list: { orders: [], incomplete: [], truncated: false } };
   },
   async advanceOrder(): Promise<OrderCommandResult> {

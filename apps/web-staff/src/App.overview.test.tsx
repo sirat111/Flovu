@@ -80,7 +80,13 @@ describe('App mit Übersicht', () => {
     const { api, views } = ordersApi({
       status: 'ok',
       view: 'open',
-      list: { orders: [], incomplete: [], truncated: false },
+      list: {
+        orders: [],
+        incomplete: [],
+        server_time: '2026-10-06T10:05:00.000Z',
+        preorder_highlight_minutes: 30,
+        truncated: false,
+      },
     });
     render(<App api={signedInApi} ordersApi={api} />);
 
@@ -106,7 +112,13 @@ describe('App: Bestell-ID in der Adresse beim Sitzungsende', () => {
   const EMPTY_OPEN: ListOrdersResult = {
     status: 'ok',
     view: 'open',
-    list: { orders: [], incomplete: [], truncated: false },
+    list: {
+      orders: [],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+    },
   };
 
   afterEach(() => {

@@ -82,6 +82,7 @@ const OPEN_RESPONSE: OpenOrdersResponse = {
       is_preorder: false,
       business_date: '2026-10-06',
       received_at: '2026-10-06T16:05:00.000Z',
+      due_at: null,
       contact_name: 'Erika Beispiel (erfunden)',
       total_cents: 2340,
       manual_total: false,
@@ -102,6 +103,8 @@ const OPEN_RESPONSE: OpenOrdersResponse = {
     },
   ],
   truncated: true,
+  server_time: '2026-10-06T10:05:00.000Z',
+  preorder_highlight_minutes: 30,
 };
 
 const DONE_RESPONSE: DoneOrdersResponse = {
@@ -115,6 +118,7 @@ const DONE_RESPONSE: DoneOrdersResponse = {
       is_preorder: false,
       business_date: '2026-10-06',
       received_at: '2026-10-06T15:00:00.000Z',
+      due_at: null,
       contact_name: 'Max Muster (erfunden)',
       total_cents: 1250,
       manual_total: false,
@@ -138,10 +142,12 @@ const DETAIL: OrderDetail = {
   acknowledged: false,
   is_preorder: false,
   is_test: true,
+  confirmed_minutes: null,
   delivery_address_pending: false,
   current_revision: 1,
   business_date: '2026-10-06',
   received_at: '2026-10-06T16:05:00.000Z',
+  due_at: null,
   subtotal_cents: 1990,
   total_cents: 2340,
   manual_total: null,

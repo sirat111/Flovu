@@ -42,6 +42,7 @@ function delivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
+    due_at: null,
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
     manual_total: false,
@@ -65,6 +66,7 @@ function counter(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem 
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T16:10:00.000Z', // 18:10 Europe/Berlin
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
@@ -81,7 +83,14 @@ function openList(
   return {
     status: 'ok',
     view: 'open',
-    list: { orders: [...orders], incomplete: [], truncated: false, ...extra },
+    list: {
+      orders: [...orders],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+      ...extra,
+    },
   };
 }
 
@@ -722,6 +731,7 @@ function done(overrides: Partial<DoneOrderListItem> = {}): DoneOrderListItem {
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T15:00:00.000Z',
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
@@ -755,10 +765,12 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
+    due_at: null,
     subtotal_cents: 1990,
     total_cents: 2340,
     manual_total: null,

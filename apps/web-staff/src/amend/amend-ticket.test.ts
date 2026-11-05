@@ -134,9 +134,11 @@ function order(overrides: Partial<OrderDetail> = {}): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: false,
+    confirmed_minutes: null,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:05:00.000Z',
+    due_at: null,
     subtotal_cents: 2500,
     total_cents: 2750,
     manual_total: null,
@@ -520,6 +522,7 @@ describe('previewBlockText', () => {
       quote,
       verdict,
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
   }

@@ -140,6 +140,7 @@ function acceptedPreview(
     },
     verdict: { ok: true },
     contact_name_expected: opts.nameExpected ?? orderType === 'pickup',
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -156,6 +157,7 @@ function rejectedPosition(itemIndex: number): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -171,10 +173,12 @@ function detail(totalCents: number, orderNumber = '0042'): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: false,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T10:05:00.000Z',
+    due_at: null,
     subtotal_cents: totalCents,
     total_cents: totalCents,
     manual_total: null,
@@ -1857,7 +1861,8 @@ describe('NewOrderPage: Schritte', () => {
     expect(within(panel).getByRole('textbox', { name: 'Notiz für die Küche (freiwillig)' })).toBe(
       noteField(),
     );
-    expect(panel.textContent ?? '').not.toMatch(/Abholzeit|Fertig in/);
+    // Die Zeit steht vor der Zahlung (FA-05 Schritt 5).
+    expect(within(panel).getByRole('heading', { name: 'Abholzeit' })).toBeDefined();
   });
 
   it('nennt bei Mitnehmen die Zahlung an der Kasse und den Abruf über die Bestellnummer', async () => {
@@ -2196,6 +2201,7 @@ describe('NewOrderPage anlegen: Artikel „momentan aus“ sperrt „Bestellung 
       },
       verdict: { ok: false, error: 'item_unavailable' },
       contact_name_expected: nameExpected,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };
@@ -2307,6 +2313,12 @@ describe('NewOrderPage anlegen: Artikel „momentan aus“ sperrt „Bestellung 
         },
         verdict: { ok: false, error },
         contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
         manual_total: null,
       });
       await readyWithFunghi(fakeApi({ preview: () => ({ status: 'ok', preview }) }));
