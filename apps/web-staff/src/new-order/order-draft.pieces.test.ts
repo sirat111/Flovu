@@ -440,6 +440,7 @@ describe('order-draft: Noch ein Stück', () => {
       variantId: LARGE_23,
       quantity: 1,
       optionIds: [],
+      removedIngredientIds: [],
       note: '',
     });
     expect(next.group.selected).toBe(pieceId(next.group, 1));
@@ -556,7 +557,14 @@ describe('order-draft: gleiche Stücke bündeln', () => {
   });
 
   it('vergleicht Extras als Menge, unabhängig von der Reihenfolge', () => {
-    const base = { lineId: 'a', itemId: ITEM_23, variantId: LARGE_23, quantity: 1, note: '' };
+    const base = {
+      lineId: 'a',
+      itemId: ITEM_23,
+      variantId: LARGE_23,
+      quantity: 1,
+      removedIngredientIds: [],
+      note: '',
+    };
 
     expect(
       sameLine({ ...base, optionIds: [CHEESE, ONION] }, { ...base, optionIds: [ONION, CHEESE] }),

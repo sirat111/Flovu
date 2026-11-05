@@ -11,6 +11,7 @@ import type {
 } from './api/orders';
 import { App } from './App';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
+import { POSITION_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Start der App mit offenem Blatt (Neuladen auf `/?order=<uuid>` oder `/heute?order=<uuid>`): der Fokus
 // steht auf der Überschrift des Blatts, nicht auf der Hauptüberschrift der Ansicht dahinter.
@@ -57,6 +58,7 @@ const ORDER: OrderDetail = OrderDetailSchema.parse({
       unit_price_cents: 1250,
       line_total_cents: 1250,
       options: [],
+      ...POSITION_WITHOUT_REMOVALS,
       note: null,
     },
   ],

@@ -275,6 +275,8 @@ const ALLOWED_ENTRY_FIELDS = [
   'revision',
   'manual_total',
   'manual_total_cleared',
+  // Namen aus der Karte, eingefroren je Fassung: keine Personendaten, kein Freitext, kein Betrag (ADR 0049).
+  'removed_ingredients',
 ];
 const FORBIDDEN_FIELD = /_cents$|actor_id|payload|name|phone|note/;
 

@@ -20,6 +20,7 @@ import type { NewOrderApi } from './api/new-order';
 import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
+import { POSITION_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Testhilfe: die Hülle mit eigenem Entwurfsspeicher, wie ihn in der App die App hält.
 function ShellWithDrafts(props: Omit<ShellProps, 'drafts'>) {
@@ -100,6 +101,7 @@ function detailOf(item: DayOrderListItem): OrderDetail {
         unit_price_cents: item.total_cents,
         line_total_cents: item.total_cents,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],

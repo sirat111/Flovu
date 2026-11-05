@@ -8,6 +8,7 @@ import {
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_OPTIONS,
   MAX_POSITION_QUANTITY,
+  MAX_POSITION_REMOVALS,
   MAX_STREET_LENGTH,
   type Cents,
   type CreateOrderBody,
@@ -19,7 +20,7 @@ import {
 import type { CreateOrderOutcome, CreateRejectionCode } from '../api/new-order';
 
 // Entwurf einer Bestellung von Hand, bevor sie angelegt wird: Bestellart und Positionen (Artikel, Größe,
-// Menge, Extras, Positionsnotiz). Bewusst ohne Preise und Summen — die rechnet nur der Server (Regel 5). Jede Eingabe ist ein
+// Menge, Extras, Weggelassenes, Positionsnotiz). Bewusst ohne Preise und Summen — die rechnet nur der Server (Regel 5). Jede Eingabe ist ein
 // eigener Entwurf mit eigener ID, damit mehrere Eingaben nebeneinander offen sein können. Alle
 // Funktionen sind rein: jede Änderung gibt einen neuen Entwurf zurück. Die Vorschau gilt nach dem Inhalt
 // des Zettels (Bestellart und Positionen, `quoteDraftOf`), nicht nach dem Objekt: Kundenangaben und der
@@ -34,6 +35,8 @@ export interface DraftLine {
   readonly quantity: number;
   // Gewählte Extras (nur die Auswahl, nie ein Aufpreis — den rechnet der Server je Größe).
   readonly optionIds: readonly string[];
+  // „Ohne“: nur die Auswahl, nie ein Ausgleich — den rechnet der Server (ADR 0049).
+  readonly removedIngredientIds: readonly string[];
   // Positionsnotiz so, wie sie getippt ist; abgeschnitten wird erst im Body.
   readonly note: string;
 }
@@ -161,7 +164,13 @@ export interface OrderDraft {
 }
 
 export type DraftEditFailure =
-  'position_limit' | 'quantity_limit' | 'option_limit' | 'unknown_line' | 'field_limit' | 'locked';
+  | 'position_limit'
+  | 'quantity_limit'
+  | 'option_limit'
+  | 'removal_limit'
+  | 'unknown_line'
+  | 'field_limit'
+  | 'locked';
 
 export type DraftEdit =
   | { readonly ok: true; readonly draft: OrderDraft }
@@ -243,11 +252,13 @@ function withoutLine(
 }
 
 function isPlain(line: DraftLine): boolean {
-  return line.optionIds.length === 0 && line.note.trim() === '';
+  return (
+    line.optionIds.length === 0 && line.removedIngredientIds.length === 0 && line.note.trim() === ''
+  );
 }
 
-// Gleicher Artikel in gleicher Größe ohne Extras und Notiz erhöht die Menge statt einer neuen Zeile (wie
-// im Prototyp); eine Zeile mit Extras oder Notiz bleibt, wie sie ist.
+// Gleicher Artikel in gleicher Größe ohne Extras, Weggelassenes und Notiz erhöht die Menge statt einer neuen
+// Zeile (wie im Prototyp); eine Zeile mit einem davon bleibt, wie sie ist.
 export function addItem(draft: OrderDraft, itemId: string, variantId: string): DraftEdit {
   if (isLocked(draft)) return LOCKED;
   const same = draft.lines.find(
@@ -261,6 +272,7 @@ export function addItem(draft: OrderDraft, itemId: string, variantId: string): D
     variantId,
     quantity: 1,
     optionIds: [],
+    removedIngredientIds: [],
     note: '',
   };
   const next = { ...draft, lines: [...draft.lines, line], nextLineNo: draft.nextLineNo + 1 };
@@ -324,6 +336,33 @@ function withoutOption(line: DraftLine, optionId: string): DraftLine {
     : line;
 }
 
+// Wie bei den Extras: einmal je Zutat, geordnet nach der Karte, damit Zettel und Beleg gleich lesen.
+function withRemoval(
+  line: DraftLine,
+  ingredientId: string,
+  cardOrder: readonly string[],
+): DraftLine | DraftEditFailure {
+  if (line.removedIngredientIds.includes(ingredientId)) return line;
+  if (line.removedIngredientIds.length >= MAX_POSITION_REMOVALS) return 'removal_limit';
+  const rank = (id: string) => {
+    const at = cardOrder.indexOf(id);
+    return at < 0 ? cardOrder.length : at;
+  };
+  const removedIngredientIds = [...line.removedIngredientIds, ingredientId].sort(
+    (a, b) => rank(a) - rank(b),
+  );
+  return { ...line, removedIngredientIds };
+}
+
+function withoutRemoval(line: DraftLine, ingredientId: string): DraftLine {
+  return line.removedIngredientIds.includes(ingredientId)
+    ? {
+        ...line,
+        removedIngredientIds: line.removedIngredientIds.filter((id) => id !== ingredientId),
+      }
+    : line;
+}
+
 // Grenze am rohen Wert: das Feld trägt dieselbe Grenze als `maxLength`.
 function withNote(line: DraftLine, note: string): DraftLine | DraftEditFailure {
   if (note.length > MAX_POSITION_NOTE_LENGTH) return 'field_limit';
@@ -331,7 +370,7 @@ function withNote(line: DraftLine, note: string): DraftLine | DraftEditFailure {
 }
 
 // Andere Größe; gleiche Größe: dieselbe Zeile, also keine neue Vorschau. Extras ohne Aufpreis in der neuen
-// Größe fallen weg, der Server lehnte sie sonst ab. `pricedOptionIds`: die IDs der Extras mit Aufpreis für
+// Größe fallen weg, der Server lehnte sie sonst ab. Weggelassenes bleibt, es hängt nicht an der Größe. `pricedOptionIds`: die IDs der Extras mit Aufpreis für
 // diese Größe aus der Karte — der Entwurf kennt die Karte nicht.
 function withVariant(
   line: DraftLine,
@@ -346,15 +385,17 @@ function withVariant(
   };
 }
 
-// Gleich heißt: dasselbe Gericht in derselben Größe, Extras als Menge, Notiz ohne Rand-Leerraum (`sameLine`
-// im Prototyp). Die Menge zählt nicht mit.
+// Gleich heißt: dasselbe Gericht in derselben Größe, Extras und Weggelassenes als Menge, Notiz ohne
+// Rand-Leerraum (`sameLine` im Prototyp). Die Menge zählt nicht mit.
 export function sameLine(a: DraftLine, b: DraftLine): boolean {
   return (
     a.itemId === b.itemId &&
     a.variantId === b.variantId &&
     a.note.trim() === b.note.trim() &&
     a.optionIds.length === b.optionIds.length &&
-    a.optionIds.every((id) => b.optionIds.includes(id))
+    a.optionIds.every((id) => b.optionIds.includes(id)) &&
+    a.removedIngredientIds.length === b.removedIngredientIds.length &&
+    a.removedIngredientIds.every((id) => b.removedIngredientIds.includes(id))
   );
 }
 
@@ -561,11 +602,28 @@ export function removePieceOption(
   return editTargets(draft, group, (piece) => withoutOption(piece, optionId));
 }
 
+export function addPieceRemoval(
+  draft: OrderDraft,
+  group: PieceGroup,
+  ingredientId: string,
+  cardOrder: readonly string[],
+): PieceEdit {
+  return editTargets(draft, group, (piece) => withRemoval(piece, ingredientId, cardOrder));
+}
+
+export function removePieceRemoval(
+  draft: OrderDraft,
+  group: PieceGroup,
+  ingredientId: string,
+): PieceEdit {
+  return editTargets(draft, group, (piece) => withoutRemoval(piece, ingredientId));
+}
+
 export function setPieceNote(draft: OrderDraft, group: PieceGroup, note: string): PieceEdit {
   return editTargets(draft, group, (piece) => withNote(piece, note));
 }
 
-// Neues Stück wie das gezeigte, aber ohne Extras und Notiz („normal“); es steht hinten und ist gewählt. Die
+// Neues Stück wie das gezeigte, aber ohne Extras, Weggelassenes und Notiz („normal“); es steht hinten und ist gewählt. Die
 // Grenze zählt alle Stücke des Gerichts wie im Prototyp, auch wenn sie auf mehreren Positionen liegen.
 export function addPiece(draft: OrderDraft, group: PieceGroup): PieceEdit {
   if (isLocked(draft)) return LOCKED;
@@ -576,6 +634,7 @@ export function addPiece(draft: OrderDraft, group: PieceGroup): PieceEdit {
     ...shown,
     lineId: `p${group.nextLineNo}`,
     optionIds: [],
+    removedIngredientIds: [],
     note: '',
   };
   return withPieces(draft, group, {
@@ -1139,13 +1198,16 @@ function manualTotalOf(draft: OrderDraft): { readonly manual_total_cents?: Cents
   return draft.manualTotalCents === null ? {} : { manual_total_cents: draft.manualTotalCents };
 }
 
-// Position ohne Notiz, so wie die Vorschau rechnet; keine Extras → kein Feld.
+// Position ohne Notiz, so wie die Vorschau rechnet; keine Extras oder Weggelassenes → kein Feld.
 function quoteItemOf(line: DraftLine) {
   return {
     item_id: line.itemId,
     variant_id: line.variantId,
     quantity: line.quantity,
     ...(line.optionIds.length === 0 ? {} : { option_ids: line.optionIds }),
+    ...(line.removedIngredientIds.length === 0
+      ? {}
+      : { removed_ingredient_ids: line.removedIngredientIds }),
   };
 }
 

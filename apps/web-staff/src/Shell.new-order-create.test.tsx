@@ -19,6 +19,7 @@ import type {
 import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore, type DraftsStore } from './new-order/use-drafts-store';
+import { LINE_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Nach dem Anlegen in der Hülle: Die Bestätigung bietet „Nächste Bestellung“ und „Zur Übersicht“. Beide
 // schließen den angelegten Entwurf — danach steht ein leerer Zettel ohne Kundenangaben bereit, auch wenn
@@ -61,6 +62,7 @@ const MENU = OrderingMenuSchema.parse({
             { id: '0b8b0b8b-0b8b-4b8b-8b8b-000000002302', name: 'groß', price_cents: 1150 },
           ],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -86,6 +88,7 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
           line_total_cents: 1150,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         },
       ],
       item_totals: [{ item_id: '0b8b0b8b-0b8b-4b8b-8b8b-000000000023', total_cents: 1150 }],

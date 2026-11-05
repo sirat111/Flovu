@@ -19,6 +19,7 @@ import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
 import { historySettled } from '../test/history-settle';
+import { LINE_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Zurück-Taste und Zurück-Geste des Tablets (`popstate`) auf „Neue Bestellung“, mit dem echten Verlauf
 // von jsdom (`history.back()`): Jedes offene Blatt — Positionsblatt, Rückfrage „Trotzdem anlegen“,
@@ -76,6 +77,7 @@ const MENU = OrderingMenuSchema.parse({
               surcharges: [{ variant_id: VARIANT_ID, surcharge_cents: 150 }],
             },
           ],
+          ingredients: [],
         },
       ],
     },
@@ -101,6 +103,7 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
           line_total_cents: 1150,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         },
       ],
       item_totals: [{ item_id: ITEM_ID, total_cents: 1150 }],

@@ -276,6 +276,8 @@ describe('OrderDetailSchema', () => {
         unit_price_cents: 1150,
         line_total_cents: 1300,
         options: [{ name: 'Extra Käse (erfunden)', surcharge_cents: 150 }],
+        removals: [],
+        credit_cents: 0,
         note: 'ohne Zwiebeln (erfunden)',
       },
       {
@@ -287,6 +289,8 @@ describe('OrderDetailSchema', () => {
         unit_price_cents: 840,
         line_total_cents: 840,
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],

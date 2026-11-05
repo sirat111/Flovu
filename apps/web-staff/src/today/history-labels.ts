@@ -5,7 +5,8 @@ import { ENDED_WITHOUT_HANDOVER_LABEL, STATUS_LABEL } from '../orders/status-lab
 
 // Verlauf als Text (Detailblatt auf „Heute“): jede Art hat einen deutschen Satz, nie den Code; der
 // Akteur erscheint nur als Art, nie als Person (Q10); ein von Hand gesetzter Gesamtpreis nur als
-// Merkmal, nie als Betrag (ADR 0048 §7); die Uhrzeit in der Zeitzone des Restaurants.
+// Merkmal, nie als Betrag (ADR 0048 §7); Weggelassenes nur mit Namen der Karte (ADR 0049); die Uhrzeit in der
+// Zeitzone des Restaurants.
 // `Record`s und `switch` über die Unions: eine neue Art oder ein neuer Kanal muss hier einen Text
 // bekommen.
 
@@ -21,18 +22,28 @@ const CREATED_VIA: Readonly<Record<Channel, string>> = {
   manual: 'Angelegt von Hand',
 };
 
+function withRemovals(text: string, removed: readonly string[] | undefined): string {
+  return removed === undefined ? text : `${text} · ohne ${removed.join(', ')}`;
+}
+
 export function historyEntryText(entry: OrderHistoryEntry): string {
   switch (entry.type) {
     case 'order.created': {
       // Ohne gültigen Kanal wird keiner geraten.
       const created = entry.channel === undefined ? 'Angelegt' : CREATED_VIA[entry.channel];
-      return entry.manual_total === true ? `${created} · Gesamtpreis von Hand` : created;
+      return withRemovals(
+        entry.manual_total === true ? `${created} · Gesamtpreis von Hand` : created,
+        entry.removed_ingredients,
+      );
     }
     case 'order.amended': {
       const amended = `Geändert (Fassung ${entry.revision})`;
-      return entry.manual_total_cleared === true
-        ? `${amended} · Gesamtpreis von Hand entfallen`
-        : amended;
+      return withRemovals(
+        entry.manual_total_cleared === true
+          ? `${amended} · Gesamtpreis von Hand entfallen`
+          : amended,
+        entry.removed_ingredients,
+      );
     }
     case 'order.delivery_address_completed':
       return 'Adresse nachgetragen';

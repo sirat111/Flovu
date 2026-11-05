@@ -65,6 +65,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },

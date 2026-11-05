@@ -15,6 +15,7 @@ import type {
   TodaySheetApi,
 } from '../api/orders';
 import { TodayView } from './TodayView';
+import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
 // Seite „Heute“ mit Detailblatt (Prototyp annahme-heute): die Nummer jeder Zeile ist ein Knopf
 // („Bestellung <Nr> öffnen“), die ganze Zeile ist antippbar. Das Blatt ist modal: Fokus auf seine
@@ -95,6 +96,7 @@ function detailOf(item: DayOrderListItem): OrderDetail {
         unit_price_cents: item.total_cents,
         line_total_cents: item.total_cents,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],

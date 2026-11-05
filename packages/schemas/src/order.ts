@@ -42,6 +42,48 @@ export const OptionSnapshotSchema = z
   .strict();
 export type OptionSnapshot = z.infer<typeof OptionSnapshotSchema>;
 
+// Weggelassene Zutat mit dem Ausgleich, den der Inhaber fuer sie festgelegt hat (ADR 0049). Der Wert ist
+// ungekappt; was tatsaechlich abgezogen wurde, steht in `credit_cents` der Position.
+export const RemovalSnapshotSchema = z
+  .object({ name: z.string().min(1), credit_cents: NonNegativeCentsSchema })
+  .strict();
+export type RemovalSnapshot = z.infer<typeof RemovalSnapshotSchema>;
+
+// Ein Ausgleich gleicht nur Extras aus, nie mehr als sie wert sind (Q62, ADR 0049). Geprueft wird die Tatsache,
+// nicht die Rechnung: Die Kappung selbst steht allein im Kern. Paketintern, nicht ueber index.ts exportiert.
+export function refineCreditWithinExtras(
+  surcharges: readonly OptionSnapshot[],
+  creditCents: number,
+  ctx: z.core.$RefinementCtx,
+): void {
+  const extras = surcharges.reduce((sum, option) => sum + option.surcharge_cents, 0);
+  if (creditCents > extras) {
+    ctx.addIssue({ code: 'custom', path: ['credit_cents'], message: 'credit above the extras' });
+  }
+}
+
+// Der Beleg muss aus sich selbst nachrechenbar sein, ohne die Kappung erneut auszufuehren (ADR 0049 Punkt 5).
+export function refineFrozenLineTotal(
+  line: {
+    readonly quantity: number;
+    readonly unit_price_cents: number;
+    readonly credit_cents: number;
+    readonly line_total_cents: number;
+  },
+  surcharges: readonly OptionSnapshot[],
+  ctx: z.core.$RefinementCtx,
+): void {
+  const extras = surcharges.reduce((sum, option) => sum + option.surcharge_cents, 0);
+  const expected = (line.unit_price_cents + extras - line.credit_cents) * line.quantity;
+  if (line.line_total_cents !== expected) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['line_total_cents'],
+      message: 'line total does not add up',
+    });
+  }
+}
+
 // Eingefrorene Position (Klasse b). Text, Variante, Einzelpreis, Steuersatz und USt haengen nie an
 // der aktuellen Karte. `revision`/`position_no` bilden die Fassung (append-only, FA-11).
 export const OrderItemSchema = z
@@ -61,9 +103,17 @@ export const OrderItemSchema = z
     // Pflicht (leer erlaubt), wie die Spalte `NOT NULL DEFAULT '[]'`: Schema und Zeile haben denselben
     // Zustandsraum, und `line_total` ist aus Einzelpreis + Extras immer nachrechenbar.
     options_snapshot: z.array(OptionSnapshotSchema),
+    // Pflicht wie `options_snapshot`: Ein fehlender Ausgleich wuerde sonst still zu 0. Mit ihm bleibt
+    // `line_total = (unit_price + Σ Aufpreis − credit) × quantity` nachrechenbar (ADR 0049).
+    removals_snapshot: z.array(RemovalSnapshotSchema),
+    credit_cents: NonNegativeCentsSchema,
     line_total_cents: NonNegativeCentsSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((line, ctx) => {
+    refineCreditWithinExtras(line.options_snapshot, line.credit_cents, ctx);
+    refineFrozenLineTotal(line, line.options_snapshot, ctx);
+  });
 export type OrderItem = z.infer<typeof OrderItemSchema>;
 
 // Personendaten einer Bestellung (Klasse a, ADR 0016) — 1:0..1 zu `orders`. Die Zeile existiert NUR,

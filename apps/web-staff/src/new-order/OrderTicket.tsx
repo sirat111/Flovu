@@ -86,7 +86,7 @@ export interface TicketLine {
   // „23 Pizza Funghi, groß“ aus der Karte oder der Rechnung; sonst ein Platzhalter für den Stand.
   readonly label: string;
   readonly quantity: number;
-  // Gewählte Extras als „+ Name“, in der Reihenfolge der Karte.
+  // Weggelassenes als „− Name“ vor den Extras als „+ Name“, je in der Reihenfolge der Karte.
   readonly extras: readonly string[];
   // Positionsnotiz ohne Rand-Leerraum; '' = keine.
   readonly note: string;

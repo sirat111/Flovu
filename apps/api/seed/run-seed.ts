@@ -7,6 +7,7 @@ import {
   seedDevice,
   seedDeliveryZone,
   seedDeliveryZoneArea,
+  seedIngredient,
   seedItem,
   seedMenu,
   seedClosure,
@@ -170,6 +171,8 @@ async function seedSizedItem(
       readonly name: string;
       readonly surchargeCents: readonly number[];
     }[];
+    // Zutaten zum Weglassen mit dem Ausgleich, den sonst der Inhaber festlegt (ADR 0049).
+    readonly ingredients?: readonly { readonly name: string; readonly creditCents: number }[];
   },
 ): Promise<MenuEntry> {
   const itemId = await seedItem(migrator, tenantId, categoryId, {
@@ -198,6 +201,9 @@ async function seedSizedItem(
       });
     }
     optionIds.push(optionId);
+  }
+  for (const [sortOrder, ingredient] of (item.ingredients ?? []).entries()) {
+    await seedIngredient(migrator, tenantId, itemId, { ...ingredient, sortOrder });
   }
   return { itemId, variants, optionIds };
 }
@@ -240,6 +246,8 @@ async function seedDemoMenu(migrator: DbClient, tenantId: string): Promise<Seede
       { name: 'groß', priceCents: 1195 },
     ],
     extras,
+    // Ein anderer Ausgleich als bei der Funghi: Der Inhaber legt ihn je Gericht und Zutat fest.
+    ingredients: [{ name: 'Salami', creditCents: 80 }],
   });
   await addItem(pizza, {
     name: 'Pizza Funghi (erfunden)',
@@ -250,6 +258,13 @@ async function seedDemoMenu(migrator: DbClient, tenantId: string): Promise<Seede
       { name: 'groß', priceCents: 1150 },
     ],
     extras,
+    // Champignons so viel wert wie Zwiebeln bei „klein“: „ohne Champignons, dafür Zwiebeln“ bleibt dort beim
+    // Preis, bei „groß“ bleibt ein Rest. Die übrigen Zutaten gleichen nichts aus.
+    ingredients: [
+      { name: 'Tomatensoße', creditCents: 0 },
+      { name: 'Käse', creditCents: 0 },
+      { name: 'Champignons', creditCents: 50 },
+    ],
   });
   // „aus": steht auf der Karte und in der Suche, die Annahme kann ihn nicht waehlen.
   await addItem(pizza, {

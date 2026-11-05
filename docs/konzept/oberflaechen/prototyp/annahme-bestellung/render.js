@@ -494,20 +494,16 @@
 
   // Im Produkt kommen diese Beträge vom Server; der Prototyp rechnet sie mit derselben Regel vor
   // (Variantenpreis + Aufpreis je Extra für diese Größe, mal Menge).
-  // Neu (Sirat 2026-10-18, im Backend noch nicht da): Eine weggelassene Zutat, die es auch als Extra
-  // gibt, hat dessen Preis als Wert und gleicht hinzugefügte Extras aus — „ohne Champignons, dafür
-  // Zwiebeln“ kostet gleich viel, wenn beide gleich viel wert sind. Annahme bis zu Sirats Antwort:
-  // nur Weglassen macht nicht billiger, der Ausgleich geht höchstens bis zum Wert der Extras.
+  // Eine weggelassene Zutat gleicht mit dem Ausgleich, den der Inhaber je Gericht und Zutat festlegt,
+  // hinzugefügte Extras aus (ADR 0049): „ohne Champignons, dafür Zwiebeln“ bleibt beim Preis, wenn beide gleich
+  // viel wert sind. Nur Weglassen macht nicht billiger, der Ausgleich geht höchstens bis zum Wert der Extras.
   const extrasCents = (l) => {
     const it = itemById(l.itemId);
     return l.options.reduce((a, o) => a + it.options.find((x) => x.id === o).price[l.variant], 0);
   };
   const withoutCents = (l) => {
     const it = itemById(l.itemId);
-    return l.without.reduce((a, w) => {
-      const as = it.base.find((b) => b.id === w)?.as;
-      return a + (as ? it.options.find((x) => x.id === as).price[l.variant] : 0);
-    }, 0);
+    return l.without.reduce((a, w) => a + (it.base.find((b) => b.id === w)?.credit ?? 0), 0);
   };
   const creditCents = (l) => Math.min(extrasCents(l), withoutCents(l));
   const variantCents = (itemId, variant) =>
@@ -1558,23 +1554,22 @@
             : ''
         }
         ${
-          // „Ohne“: Zutaten des Gerichts weglassen. Hat die Zutat ein gleichnamiges Extra, gleicht ihr
-          // Wert hinzugefügte Extras aus (Sirat 2026-10-18).
+          // „Ohne“: Zutaten des Gerichts weglassen. Der Ausgleich je Gericht und Zutat gleicht hinzugefügte
+          // Extras aus (ADR 0049); im Produkt nennt ihn die Rechnung des Servers.
           it.base.length
             ? (() => {
                 const gone = it.base.filter((b) => l.without.includes(b.id));
                 const left = it.base.filter((b) => !l.without.includes(b.id));
-                const worth = (b) =>
-                  b.as ? M.euro(it.options.find((x) => x.id === b.as).price[l.variant]) : null;
+                const worth = (b) => (b.credit ? M.euro(b.credit) : null);
                 const credit = creditCents(l);
                 return `<section class="pos" aria-labelledby="pos-without">
-                <h3 class="form__title" id="pos-without">Ohne ${gapTag('Das Backend kennt keine Zutatenliste je Gericht und keinen Ausgleich „ohne X, dafür Y“; heute ginge „ohne …“ nur als Notiz zur Position.')}</h3>
+                <h3 class="form__title" id="pos-without">Ohne</h3>
                 ${
                   gone.length
                     ? `<ul class="pos__extras pos__extras--without" aria-label="Weggelassen">${gone
                         .map(
                           (b) =>
-                            `<li><span class="pos__extra-name">− ${esc(b.name)}</span><span>${worth(b) ? `Wert ${worth(b)}` : 'ohne Ausgleich'}</span><button type="button" class="btn" data-act="pos-without-rm" data-base="${b.id}" data-focus-key="pos-wrm-${b.id}">${I('close')}<span class="visually-hidden">ohne ${esc(b.name)} zurücknehmen</span></button></li>`,
+                            `<li><span class="pos__extra-name">− ${esc(b.name)}</span><span>${worth(b) ? `Ausgleich bis ${worth(b)}` : 'ohne Ausgleich'}</span><button type="button" class="btn" data-act="pos-without-rm" data-base="${b.id}" data-focus-key="pos-wrm-${b.id}">${I('close')}<span class="visually-hidden">ohne ${esc(b.name)} zurücknehmen</span></button></li>`,
                         )
                         .join('')}</ul>`
                     : ''
@@ -1584,7 +1579,7 @@
                     ? `<div class="field__box">
                         <select class="field__input field__select" id="pos-without-add" data-focus-key="pos-without-add" aria-labelledby="pos-without" aria-describedby="pos-without-hint">
                           <option value="" selected>− Zutat weglassen</option>
-                          ${left.map((b) => `<option value="${b.id}">− ${esc(b.name)}${worth(b) ? ` · Wert ${worth(b)}` : ''}</option>`).join('')}
+                          ${left.map((b) => `<option value="${b.id}">− ${esc(b.name)}${worth(b) ? ` · Ausgleich bis ${worth(b)}` : ''}</option>`).join('')}
                         </select>
                         ${I('chevron', 'icon field__chevron')}
                       </div>`
@@ -1592,7 +1587,7 @@
                 }
                 <p class="form__hint" id="pos-without-hint">${
                   credit
-                    ? `Ausgleich: −${M.euro(credit)}. Weggelassenes gleicht Extras mit gleichem Wert aus.`
+                    ? `Ausgleich: −${M.euro(credit)}. Weggelassenes gleicht hinzugefügte Extras aus.`
                     : 'Weglassen allein macht nicht billiger; es gleicht nur Extras aus (z. B. ohne Champignons, dafür Zwiebeln).'
                 }</p>
               </section>`;

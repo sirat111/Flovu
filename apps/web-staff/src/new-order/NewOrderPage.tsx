@@ -56,6 +56,7 @@ import {
   searchFailedText,
 } from './ItemSearch';
 import { EXTRAS_LIMIT_TEXT, PositionSheet } from './PositionSheet';
+import { removalLabels, REMOVALS_LIMIT_TEXT } from './WithoutSection';
 import { usePositionSheet } from './use-position-sheet';
 import { useMenuSearch } from './use-menu-search';
 import { ConfirmSheet } from './ConfirmSheet';
@@ -173,6 +174,7 @@ export const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
   position_limit: `Höchstens ${MAX_ORDER_POSITIONS} Positionen je Bestellung.`,
   quantity_limit: `Menge höchstens ${MAX_POSITION_QUANTITY} je Position.`,
   option_limit: EXTRAS_LIMIT_TEXT,
+  removal_limit: REMOVALS_LIMIT_TEXT,
   unknown_line: 'Diese Position steht nicht mehr auf dem Zettel.',
   field_limit: 'Zu lang für dieses Feld.',
   locked: 'Die Bestellung ist abgeschickt; der Zettel ist bis zum Ergebnis gesperrt.',
@@ -537,6 +539,24 @@ export function extrasOf(
     return serverLine.options_snapshot.map((option) => `+ ${option.name}`);
   }
   return [menu.kind === 'ready' ? 'Extras gewählt' : 'Extras gewählt, Karte nicht geladen'];
+}
+
+// Weggelassenes einer Position als „− Name“: aus der Karte, sonst aus der Rechnung des Servers, sonst ein
+// Hinweis — nie still nichts, wenn etwas weggelassen ist.
+export function removalsOf(
+  item: OrderingMenuItem | undefined,
+  removedIngredientIds: readonly string[],
+  serverLine: QuoteLine | undefined,
+  menu: MenuState,
+): readonly string[] {
+  if (removedIngredientIds.length === 0) return [];
+  if (item !== undefined) return removalLabels(item, removedIngredientIds);
+  if (serverLine !== undefined && serverLine.removals_snapshot.length > 0) {
+    return serverLine.removals_snapshot.map((removal) => `− ${removal.name}`);
+  }
+  return [
+    menu.kind === 'ready' ? 'Zutaten weggelassen' : 'Zutaten weggelassen, Karte nicht geladen',
+  ];
 }
 
 // Stand eines Treffers ohne Größen aus der Karte.
@@ -1319,12 +1339,20 @@ function DraftPage({
     lineId: line.lineId,
     label: labelOf(index),
     quantity: line.quantity,
-    extras: extrasOf(
-      entries.get(line.variantId)?.item,
-      line.optionIds,
-      serverLines?.[index],
-      menu.state,
-    ),
+    extras: [
+      ...removalsOf(
+        entries.get(line.variantId)?.item,
+        line.removedIngredientIds,
+        serverLines?.[index],
+        menu.state,
+      ),
+      ...extrasOf(
+        entries.get(line.variantId)?.item,
+        line.optionIds,
+        serverLines?.[index],
+        menu.state,
+      ),
+    ],
     note: line.note.trim(),
   }));
 

@@ -62,7 +62,9 @@ export const menuRoutes: FastifyPluginAsync<MenuRoutesOptions> = async (app, opt
           ? 'menu: extra without surcharge for a size'
           : problem === 'invalid_option'
             ? 'menu: extra skipped'
-            : 'menu: item skipped',
+            : problem === 'invalid_ingredient'
+              ? 'menu: ingredient skipped'
+              : 'menu: item skipped',
       );
     }
     const checked = OrderingMenuSchema.safeParse(menu);

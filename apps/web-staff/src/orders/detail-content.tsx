@@ -126,6 +126,9 @@ export function DetailBreakdown({ order }: { readonly order: OrderDetail }) {
               {position.item_number !== null ? `${position.item_number} ` : null}
               {position.item_name}
               {position.variant_name !== null ? `, ${position.variant_name}` : null}
+              {position.removals.length > 0 ? (
+                <small>{position.removals.map((removal) => `− ${removal.name}`).join(', ')}</small>
+              ) : null}
               {position.options.length > 0 ? (
                 <small>
                   {position.options
@@ -136,6 +139,9 @@ export function DetailBreakdown({ order }: { readonly order: OrderDetail }) {
                     )
                     .join(', ')}
                 </small>
+              ) : null}
+              {position.credit_cents > 0 ? (
+                <small>Ausgleich −{formatCents(position.credit_cents)}</small>
               ) : null}
               {position.note !== null ? (
                 <small className="itemnote">Notiz: {position.note}</small>

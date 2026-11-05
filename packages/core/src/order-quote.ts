@@ -83,6 +83,8 @@ function receiptLine(line: FrozenOrderLine): QuoteLine {
     line_total_cents: line.line_total_cents,
     tax_cents: line.tax_cents,
     options_snapshot: line.options_snapshot,
+    removals_snapshot: line.removals_snapshot,
+    credit_cents: line.credit_cents,
   };
 }
 

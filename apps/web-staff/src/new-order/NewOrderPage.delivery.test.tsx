@@ -37,6 +37,7 @@ import {
   type OrderDraft,
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
+import { LINE_WITHOUT_REMOVALS, POSITION_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Seite „Neue Bestellung“: Lieferung aufnehmen und anlegen (Prototyp annahme-bestellung, Schritt 2
 // „Kunde und Adresse“). Der Ort kommt aus der Liste des Liefergebiets (`GET /api/delivery-places`),
@@ -91,6 +92,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -189,6 +191,7 @@ function quoteLines(draft: OrderQuoteDraft, lineTotalCents: number) {
     line_total_cents: lineTotalCents,
     tax_cents: 0,
     options_snapshot: [],
+    ...LINE_WITHOUT_REMOVALS,
   }));
 }
 
@@ -381,6 +384,7 @@ function detail(totalCents: number): OrderDetail {
         unit_price_cents: 1150,
         line_total_cents: 1150,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],

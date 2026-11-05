@@ -19,6 +19,8 @@ export type RevisionLine = {
   readonly tax_rate: string;
   readonly tax_cents: number | null;
   readonly options_snapshot: unknown;
+  readonly removals_snapshot: unknown;
+  readonly credit_cents: number;
   readonly line_total_cents: number;
 };
 
@@ -47,6 +49,8 @@ type PersistedLine = Pick<
   | 'tax_rate'
   | 'tax_cents'
   | 'options_snapshot'
+  | 'removals_snapshot'
+  | 'credit_cents'
   | 'line_total_cents'
 >;
 
@@ -62,6 +66,8 @@ export function revisionLinesFrom(lines: readonly PersistedLine[]): readonly Rev
     tax_rate: line.tax_rate,
     tax_cents: line.tax_cents,
     options_snapshot: line.options_snapshot,
+    removals_snapshot: line.removals_snapshot,
+    credit_cents: line.credit_cents,
     line_total_cents: line.line_total_cents,
   }));
 }
@@ -76,12 +82,14 @@ export async function writeOrderRevision(
       insert into order_items
         (id, tenant_id, order_id, revision, position_no, item_name_snapshot,
          item_number_snapshot, variant_name_snapshot, quantity, unit_price_cents, tax_rate,
-         tax_cents, options_snapshot, line_total_cents)
+         tax_cents, options_snapshot, removals_snapshot, credit_cents, line_total_cents)
       values
         (${deps.newId()}, ${TENANT}, ${rev.orderId}, ${rev.revision}, ${line.position_no},
          ${line.item_name_snapshot}, ${line.item_number_snapshot}, ${line.variant_name_snapshot},
          ${line.quantity}, ${line.unit_price_cents}, ${line.tax_rate}, ${line.tax_cents},
-         ${JSON.stringify(line.options_snapshot ?? [])}::jsonb, ${line.line_total_cents})
+         ${JSON.stringify(line.options_snapshot ?? [])}::jsonb,
+         ${JSON.stringify(line.removals_snapshot ?? [])}::jsonb, ${line.credit_cents},
+         ${line.line_total_cents})
     `);
   }
 

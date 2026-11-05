@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { OrderDetailSchema, type OrderDetail } from '@fluvo/schemas';
 import { DetailContent, formatDetailAddress } from './detail-content';
+import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
 // Summenblock des Detailblatts, gemeinsam für das Blatt der Übersicht und das der Seite „Heute“
 // (ADR 0048 §7): Steht ein Gesamtpreis von Hand an der Bestellung, nennt der Block nach Zwischensumme und
@@ -40,6 +41,7 @@ function base(overrides: Partial<OrderDetail>): OrderDetail {
         unit_price_cents: 1400,
         line_total_cents: 1400,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],
@@ -189,6 +191,45 @@ describe('Adresse im Detail: Ort statt PLZ', () => {
     expect(formatDetailAddress({ ...ADDRESS, city_district: 'Altdorf (erfunden)' })).toBe(
       'Probeweg (erfunden) 3, Altdorf (erfunden)',
     );
+  });
+
+  it('nennt Weggelassenes vor den Extras und den abgezogenen Ausgleich des Servers', () => {
+    const order = base({
+      positions: [
+        {
+          position_no: 1,
+          quantity: 1,
+          item_number: '23',
+          item_name: 'Pizza Funghi (erfunden)',
+          variant_name: 'klein',
+          unit_price_cents: 850,
+          line_total_cents: 863,
+          options: [{ name: 'Zwiebeln (erfunden)', surcharge_cents: 50 }],
+          removals: [
+            { name: 'Champignons (erfunden)', credit_cents: 41 },
+            { name: 'Mais (erfunden)', credit_cents: 0 },
+          ],
+          credit_cents: 37,
+          note: null,
+        },
+      ],
+    });
+    render(<DetailContent order={order} timezone={TIMEZONE} />);
+
+    const line = screen.getByRole('list', { name: 'Positionen' });
+    expect(line.textContent).toContain('− Champignons (erfunden), − Mais (erfunden)');
+    const text = (line.textContent ?? '').replace(/ /g, ' ');
+    expect(text).toContain('Ausgleich −0,37 €');
+    expect(text).toContain('Zwiebeln (erfunden) (+0,50 €)');
+    // Nie der Wert der Zutat: abgezogen ist nur, was der Server nennt.
+    expect(line.textContent).not.toContain('0,41');
+  });
+
+  it('nennt ohne Weggelassenes nichts davon', () => {
+    render(<DetailContent order={base({})} timezone={TIMEZONE} />);
+    const line = screen.getByRole('list', { name: 'Positionen' });
+    expect(line.textContent).not.toContain('−');
+    expect(line.textContent).not.toContain('Ausgleich');
   });
 
   it('nennt ohne Ortsteil wie bisher die PLZ', () => {

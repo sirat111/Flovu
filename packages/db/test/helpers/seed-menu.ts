@@ -175,6 +175,40 @@ export async function seedOption(
   return id;
 }
 
+// Zutat eines Gerichts (`menu_item_ingredients`) mit dem Ausgleich, den der Inhaber je Gericht und Zutat
+// festlegt (ADR 0049). Schreiben darf bis zur Pflege-Seite nur der Eigentuemer, unter Tenant-Kontext.
+export async function seedIngredient(
+  migrator: Client,
+  tenantId: string,
+  itemId: string,
+  overrides: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly creditCents?: number;
+    readonly sortOrder?: number;
+    readonly archivedAt?: string | null;
+  } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_item_ingredients
+         (id, tenant_id, item_id, name, credit_cents, sort_order, archived_at)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        id,
+        tenantId,
+        itemId,
+        overrides.name ?? 'Champignons (erfunden)',
+        overrides.creditCents ?? 0,
+        overrides.sortOrder ?? 0,
+        overrides.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
 // Aufpreis eines Extras je Variante (`menu_option_variant_prices`) — ein direkter Wert je Paar
 // (`option_id`, `variant_id`), `surcharge_cents` >= 0 (kein Faktor, keine Staffel). `item_id` wird
 // mitgefuehrt, damit die dreispaltigen Fremdschluessel Option UND Variante an DENSELBEN Artikel binden.

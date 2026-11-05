@@ -38,6 +38,8 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // Options-Stammdaten (menu-option-rls-grants.db.test.ts) — nur lesen im Piloten
   menu_options: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
   menu_option_variant_prices: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  // Zutaten je Gericht (ADR 0049): die Schreibrechte kommen erst mit der Pflege-Seite des Inhabers.
+  menu_item_ingredients: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
   // Bestellungen (order-rls-grants.db.test.ts): orders/order_items/order_customer_details haben KEIN
   // Tabellen-UPDATE (nur spaltenbeschraenkt, siehe COLUMN_UPDATE), order_counters braucht UPDATE.
   orders: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
@@ -160,6 +162,9 @@ const COLUMN_UPDATE: Record<
       'item_name_snapshot',
       // Eingefrorene Artikelnummer: wie die uebrigen Positionsspalten nur SELECT/INSERT, nie UPDATE.
       'item_number_snapshot',
+      // Weglassungen und der abgezogene Ausgleich sind eingefroren wie die Extras (ADR 0049).
+      'removals_snapshot',
+      'credit_cents',
     ],
   },
   // Fassungen sind nur anzufuegen; auch der gesetzte Gesamtpreis einer Fassung bleibt unveraenderlich.

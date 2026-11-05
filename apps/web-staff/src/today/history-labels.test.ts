@@ -152,6 +152,33 @@ describe('historyEntryText: Wortlaut', () => {
     expect(historyEntryText(unknown)).toBe('Angelegt');
   });
 
+  it('nennt bei einer Anlage und einer Änderung, was weggelassen ist, ohne Betrag', () => {
+    const created = entry({
+      type: 'order.created',
+      occurred_at: AT,
+      actor_kind: 'staff',
+      reason_code: null,
+      channel: 'manual',
+      manual_total: false,
+      removed_ingredients: ['Champignons (erfunden)', 'Mais (erfunden)'],
+    });
+    expect(historyEntryText(created)).toBe(
+      'Angelegt von Hand · ohne Champignons (erfunden), Mais (erfunden)',
+    );
+    const amended = entry({
+      type: 'order.amended',
+      occurred_at: AT,
+      actor_kind: 'staff',
+      reason_code: null,
+      revision: 3,
+      manual_total_cleared: true,
+      removed_ingredients: ['Champignons (erfunden)'],
+    });
+    expect(historyEntryText(amended)).toBe(
+      'Geändert (Fassung 3) · Gesamtpreis von Hand entfallen · ohne Champignons (erfunden)',
+    );
+  });
+
   it('nennt Quittieren, Liefern und Übergeben als Wort', () => {
     expect(historyEntryText(SAMPLE['order.acknowledged'])).toBe('Quittiert');
     expect(historyEntryText(SAMPLE['order.delivered'])).toBe('Geliefert');

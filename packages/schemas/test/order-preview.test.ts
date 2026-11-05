@@ -178,6 +178,8 @@ const LINE = {
   line_total_cents: 1300,
   tax_cents: 208,
   options_snapshot: [{ name: 'Basilikum (erfunden)', surcharge_cents: 0 }],
+  removals_snapshot: [],
+  credit_cents: 0,
 };
 const PRICED_ITEM = '44444444-4444-4444-8444-444444444444';
 const PRICED = {
@@ -387,6 +389,8 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
               line_total_cents: LINE.line_total_cents,
               tax_cents: LINE.tax_cents,
               options_snapshot: LINE.options_snapshot,
+              removals_snapshot: [],
+              credit_cents: 0,
             },
           ],
         },

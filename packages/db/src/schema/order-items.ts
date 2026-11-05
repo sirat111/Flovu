@@ -36,6 +36,13 @@ export const orderItems = pgTable(
     optionsSnapshot: jsonb('options_snapshot')
       .notNull()
       .default(sql`'[]'::jsonb`),
+    // Weggelassene Zutaten mit ihrem eingefrorenen Ausgleich (ADR 0049).
+    removalsSnapshot: jsonb('removals_snapshot')
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    // Der gekappte, tatsaechlich abgezogene Ausgleich je Stueck. So bleibt `line_total` aus der Zeile
+    // nachrechenbar, ohne die Kappungsregel erneut auszufuehren.
+    creditCents: integer('credit_cents').notNull().default(0),
     lineTotalCents: integer('line_total_cents').notNull(),
   },
   (t) => [
@@ -55,6 +62,7 @@ export const orderItems = pgTable(
     check('order_items_quantity_ck', sql`quantity > 0`),
     check('order_items_unit_price_cents_ck', sql`unit_price_cents >= 0`),
     check('order_items_line_total_cents_ck', sql`line_total_cents >= 0`),
+    check('order_items_credit_cents_ck', sql`credit_cents >= 0`),
     check('order_items_revision_ck', sql`revision > 0`),
     check('order_items_position_no_ck', sql`position_no > 0`),
   ],
