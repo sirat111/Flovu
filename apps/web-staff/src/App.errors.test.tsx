@@ -11,6 +11,7 @@ import type {
 import { App } from './App';
 import type { OrdersApi, OrderCommandResult } from './api/orders';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
+import { chooseAnnahme } from './area/area.test-support';
 
 // Lese-API ohne Netz: leere offene Liste, damit die eingebundene Übersicht nicht gegen ein echtes
 // `fetch` läuft. Geprüft wird hier die Anmeldung bzw. die Hülle, nicht die Übersicht.
@@ -98,6 +99,7 @@ describe('Personenliste: Ladefehler (1a)', () => {
     storeCode();
     const api = fnApi({ listPeople: async () => ({ status: 'network' }) });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
 
     expect(await screen.findByRole('button', { name: /Erneut versuchen/i })).toBeDefined();
     expect(screen.queryByText(/Noch niemand angelegt/i)).toBeNull();
@@ -113,6 +115,7 @@ describe('Personenliste: Ladefehler (1a)', () => {
       },
     });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
 
     fireEvent.click(await screen.findByRole('button', { name: /Erneut versuchen/i }));
     expect(await screen.findByRole('button', { name: /Aushilfe Alex/i })).toBeDefined();
@@ -178,6 +181,7 @@ describe('Anmelden: sauberer Ablauf (2)', () => {
       },
     });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     await screen.findByRole('heading', { name: /PIN für/i });
     await enterDigits('1357');
@@ -208,6 +212,7 @@ describe('Anmelden: sauberer Ablauf (2)', () => {
       },
     });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
 
     // Person A wählen, PIN eingeben, Anmelden (Login A hängt).
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
@@ -241,6 +246,7 @@ describe('Anmelden: sauberer Ablauf (2)', () => {
       login: async () => ({ status: 'ok' }),
     });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     await screen.findByRole('heading', { name: /PIN für/i });
     await enterDigits('1357');
@@ -276,9 +282,9 @@ describe('Speicher und Link (3)', () => {
     render(<App ordersApi={emptyOrdersApi} api={api} />);
 
     expect(await screen.findByRole('heading', { name: /übernehmen/i })).toBeDefined();
-    // Alten Code behalten → zurück in den normalen Ablauf (Personenliste), gespeichert bleibt der alte.
+    // Alten Code behalten → zurück in den normalen Ablauf (Wahl), gespeichert bleibt der alte.
     fireEvent.click(screen.getByRole('button', { name: /Alten Code behalten/i }));
-    expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Wähle deinen Bereich' })).toBeDefined();
     expect(localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY)).toBe('alt-erfunden');
   });
 });
@@ -305,6 +311,7 @@ describe('Barrierefreiheit: Fokus und Tastatur (4)', () => {
       },
     });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     const pinHeading = await screen.findByRole('heading', { name: /PIN für/i });
     // Ziffern über die Tastatur, damit der Fokus nicht auf einem Knopf landet.
@@ -325,6 +332,7 @@ describe('Barrierefreiheit: Fokus und Tastatur (4)', () => {
     storeCode();
     const api = fnApi({});
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     expect(await screen.findByRole('region', { name: /PIN für Aushilfe Alex/i })).toBeDefined();
   });
@@ -333,6 +341,7 @@ describe('Barrierefreiheit: Fokus und Tastatur (4)', () => {
     storeCode();
     const api = fnApi({ listPeople: async () => ({ status: 'network' }) });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     // Benannter Bereich → wird beim Fokus vorgelesen.
     expect(await screen.findByRole('group', { name: /Keine Verbindung/i })).toBeDefined();
   });
@@ -366,6 +375,7 @@ describe('Zeitüberschreitung beim Anmelden (1)', () => {
       },
     });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     await screen.findByRole('heading', { name: /PIN für/i });
     await enterDigits('1357');
@@ -446,6 +456,7 @@ describe('Anmelden gegen Doppelklick (Feinschliff)', () => {
       },
     });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     await screen.findByRole('heading', { name: /PIN für/i });
     await enterDigits('1357');
@@ -484,6 +495,7 @@ describe('Unerwarteter Wurf der API', () => {
       },
     });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
 
     expect(await screen.findByRole('group', { name: /schiefgelaufen/i })).toBeDefined();
   });
@@ -499,6 +511,7 @@ describe('Unerwarteter Wurf der API', () => {
       },
     });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     await enterDigits('1357');
     fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
@@ -525,6 +538,7 @@ describe('Unerwarteter Wurf der API', () => {
       },
     });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     fireEvent.click(await screen.findByRole('button', { name: /Aushilfe Alex/i }));
     await enterDigits('1357');
     fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));

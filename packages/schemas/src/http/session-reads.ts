@@ -31,6 +31,11 @@ export const AuthPeopleResponseSchema = z
   .strict();
 export type AuthPeopleResponse = z.infer<typeof AuthPeopleResponseSchema>;
 
+// 200-Antwort von POST /auth/login. Die Rolle kommt vom Server: die Oberflaeche entscheidet damit, ob der
+// Inhaberbereich aufgeht (ADR 0050 Punkt 5); der Bereich selbst vergibt keine Rolle.
+export const SignInResponseSchema = z.object({ user_id: z.uuid(), role: UserRoleSchema }).strict();
+export type SignInResponse = z.infer<typeof SignInResponseSchema>;
+
 // „Wer ist angemeldet" fuer die laufende Sitzung: Person, Anmeldezeit, Restaurantkopf und Serverzeit.
 export const SessionInfoSchema = z
   .object({

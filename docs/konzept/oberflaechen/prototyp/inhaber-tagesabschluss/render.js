@@ -76,7 +76,7 @@
   // ---------- Markup ----------
   const head = () => `
     <header class="top">
-      <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Inhaber</span></div>
+      ${window.fluvoBrand(LOGO, 'Inhaber')}
       <p class="top__meta"><b>Pizzeria Beispiel</b> · Inhaber Sven · 23:40</p>
     </header>`;
 

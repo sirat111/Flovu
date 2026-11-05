@@ -1092,7 +1092,7 @@ async function main(): Promise<void> {
     heading(
       2,
       'Inhaber löst den Link ein',
-      'Der Link registriert das Handy des Inhabers als Gerät und setzt seinen Code. Er meldet NICHT an.',
+      'Der Link registriert das Gerät des Inhabers und setzt seinen Code. Er meldet NICHT an.',
     );
     const redeemed = await expectStatus('POST /api/invitations/redeem (Handy, Code)', 200, () =>
       redeem(invitationToken, PIN_OWNER, 'Inhaber-Handy (erfunden)'),

@@ -41,7 +41,7 @@
 
   const head = ({ title, sub = '', back = true }) => `
     <header class="top">
-      <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Inhaber</span></div>
+      ${window.fluvoBrand(LOGO, 'Inhaber')}
       <p class="top__meta"><b>Pizzeria Beispiel</b> · Inhaber Sven · Fr 16.10. · 19:42</p>
     </header>
     <div class="page__title">

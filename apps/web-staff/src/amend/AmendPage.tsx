@@ -24,7 +24,15 @@ import {
 import type { NewOrderApi } from '../api/new-order';
 import type { AmendOrderOutcome, GetOrderDetailResult } from '../api/orders';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
-import { BackIcon, Brand, NoteIcon, OfflineIcon, PenIcon, TickIcon, TrashIcon } from '../icons';
+import {
+  BackIcon,
+  BrandButton,
+  NoteIcon,
+  OfflineIcon,
+  PenIcon,
+  TickIcon,
+  TrashIcon,
+} from '../icons';
 import { BlockedSaidRegion } from '../orders/BlockedSaidRegion';
 import type { BlockedSaid } from '../orders/end-actions';
 import { INVISIBLE_CHAR_TEXT, ORDER_TYPE_LABEL, formatCents } from '../orders/format';
@@ -226,12 +234,15 @@ export interface AmendPageProps {
   readonly onSend: (body: AmendOrderBody) => Promise<AmendOrderOutcome | null>;
   readonly onLeave: () => void;
   readonly onDone: () => void;
+  // Tipp aufs Logo: zur Bereichswahl (ADR 0050), nach derselben Regel wie jedes andere Verlassen.
+  readonly onShowAreaChoice: () => void;
   readonly previewDelayMs?: number;
   readonly searchDelayMs?: number;
 }
 
 export function AmendPage(props: AmendPageProps) {
-  const { api, order, connection, onSessionExpired, onLeave, blockedSaid } = props;
+  const { api, order, connection, onSessionExpired, onLeave, onShowAreaChoice, blockedSaid } =
+    props;
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const menu = useMenu(api, onSessionExpired);
@@ -272,6 +283,11 @@ export function AmendPage(props: AmendPageProps) {
   // Zurück-Geste des Geräts: ein eigener Eintrag für die ganze Ansicht samt ihrer Blätter. Er wird nach jedem
   // Zurück neu angelegt, solange die Ansicht bleibt; was das Zurück bewirkt, entscheidet der Zettel.
   const backRef = useRef<() => void>(onLeave);
+  // Solange der Zettel noch nicht steht, gibt es nichts zu verlieren; danach entscheidet der Zettel.
+  const logoRef = useRef<() => void>(() => {
+    onLeave();
+    onShowAreaChoice();
+  });
   const [armed, setArmed] = useState(true);
   // Liegt ein Blatt über der Ansicht, ist auch ihr Kopf nicht erreichbar.
   const [covered, setCovered] = useState(false);
@@ -296,7 +312,7 @@ export function AmendPage(props: AmendPageProps) {
           <BackIcon />
           <span className="top__label">Übersicht</span>
         </button>
-        <Brand />
+        <BrandButton area="Annahme" onClick={() => logoRef.current()} />
         <h2 id={titleId} ref={headingRef} tabIndex={-1} className="top__title">
           <PenIcon />
           Bestellung {order.order_number} ändern
@@ -333,6 +349,7 @@ export function AmendPage(props: AmendPageProps) {
             menuState={menu}
             places={places}
             backRef={backRef}
+            logoRef={logoRef}
             onCoverChange={setCovered}
           />
         )}
@@ -387,18 +404,21 @@ function AmendEditor({
   onSend,
   onLeave,
   onDone,
+  onShowAreaChoice,
   previewDelayMs,
   searchDelayMs,
   initial,
   menuState,
   places,
   backRef,
+  logoRef,
   onCoverChange,
 }: AmendPageProps & {
   readonly initial: AmendTicket;
   readonly menuState: ReturnType<typeof useMenu>;
   readonly places: ReturnType<typeof usePlaces>;
   readonly backRef: RefObject<() => void>;
+  readonly logoRef: RefObject<() => void>;
   readonly onCoverChange: (covered: boolean) => void;
 }) {
   // Der Stand, auf dem der Zettel beruht: wechselt, wenn nach einer fremden Änderung neu geladen wird.
@@ -814,9 +834,16 @@ function AmendEditor({
     void send('');
   };
 
-  // „Abbrechen“ und „Übersicht“: ohne etwas Ungespeichertes sofort, sonst mit Rückfrage. Läuft die Anfrage,
-  // bleibt die Ansicht stehen, bis die Antwort da ist.
-  const askLeave = () => {
+  // Wohin „Verwerfen“ führt; jede Rückfrage setzt es beim Öffnen neu.
+  const discardToChoiceRef = useRef(false);
+  const askDiscard = (toChoice: boolean) => {
+    discardToChoiceRef.current = toChoice;
+    setSheet('discard');
+  };
+
+  // „Abbrechen“, „Übersicht“ und Logo: ohne etwas Ungespeichertes sofort, sonst mit Rückfrage. Läuft die Anfrage,
+  // bleibt die Ansicht stehen, bis die Antwort da ist. Das Logo führt danach zur Bereichswahl (ADR 0050).
+  const askLeave = (toChoice: boolean) => {
     const current = ticketRef.current;
     if (current.submission.kind === 'sending') {
       say('Bitte warten, die Änderung wird gespeichert.');
@@ -824,10 +851,15 @@ function AmendEditor({
     }
     if (current.submission.kind === 'saved') {
       onDone();
+      if (toChoice) onShowAreaChoice();
       return;
     }
-    if (hasUnsavedChange(current)) setSheet('discard');
-    else onLeave();
+    if (hasUnsavedChange(current)) {
+      askDiscard(toChoice);
+      return;
+    }
+    onLeave();
+    if (toChoice) onShowAreaChoice();
   };
 
   const closeSheetByBack = () => {
@@ -837,8 +869,9 @@ function AmendEditor({
   useLayoutEffect(() => {
     backRef.current = () => {
       if (sheet !== null) closeSheetByBack();
-      else askLeave();
+      else askLeave(false);
     };
+    logoRef.current = () => askLeave(true);
   });
 
   if (submission.kind === 'saved') {
@@ -986,7 +1019,7 @@ function AmendEditor({
             ref={submission.reason === 'unclear' ? undefined : retryRef}
             type="button"
             className="btn"
-            onClick={() => setSheet('discard')}
+            onClick={() => askDiscard(false)}
           >
             Eingabe verwerfen
           </button>
@@ -1083,7 +1116,11 @@ function AmendEditor({
         </>
       )}
       {submission.kind === 'locked' ? null : (
-        <button type="button" className="btn btn--big ticket__cancel" onClick={askLeave}>
+        <button
+          type="button"
+          className="btn btn--big ticket__cancel"
+          onClick={() => askLeave(false)}
+        >
           Abbrechen
         </button>
       )}
@@ -1316,6 +1353,7 @@ function AmendEditor({
           onConfirm={() => {
             setSheet(null);
             onLeave();
+            if (discardToChoiceRef.current) onShowAreaChoice();
           }}
           onBack={() => {
             setSheet(null);

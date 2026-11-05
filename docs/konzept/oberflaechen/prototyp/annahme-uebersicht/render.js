@@ -373,7 +373,7 @@
     const notes = v.alerts.filter((a) => a.kind !== 'unacked');
     return `
       <header class="top">
-        <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
+        ${window.fluvoBrand(LOGO, 'Annahme')}
         <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel}</p>
         <div class="top__right">
           ${openDrafts ? `<a class="btn btn--attention top__resume" href="${resumeHref}">${I('note')}${openDrafts === 1 ? 'Offene Eingabe' : `${openDrafts} offene Eingaben`}</a>` : ''}

@@ -17,6 +17,7 @@ import { App } from './App';
 import { createTransportSignal } from './connectivity/transport-signal';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
 import { createWorkHolds, type WorkHolds } from './pwa/work-holds';
+import { chooseAnnahme } from './area/area.test-support';
 
 // Was „etwas offen“ heißt, an der echten App: Solange etwas gehalten wird, lädt keine neue Fassung neu
 // (Q63, ADR 0042: Eingaben liegen nur im Arbeitsspeicher). Ein bloßes Lese-Blatt, das über `?order=` aus der
@@ -447,12 +448,14 @@ describe('Etwas offen: Anmelden und Einrichten', () => {
 
   it('hält nichts auf der Personenliste', async () => {
     const holds = renderApp({ api: authApi(signedOut()) });
+    await chooseAnnahme();
     await peopleReady();
     expect(holds.isHeld()).toBe(false);
   });
 
   it('hält ab der Wahl der Person, mit und ohne Ziffern, bis sie zurückgenommen ist', async () => {
     const holds = renderApp({ api: authApi(signedOut()) });
+    await chooseAnnahme();
     await peopleReady();
 
     fireEvent.click(screen.getByRole('button', { name: /Aushilfe Alex/ }));
@@ -481,6 +484,7 @@ describe('Etwas offen: Anmelden und Einrichten', () => {
         },
       }),
     });
+    await chooseAnnahme();
     await peopleReady();
     fireEvent.click(screen.getByRole('button', { name: /Aushilfe Alex/ }));
     for (const digit of ['1', '2', '3', '4']) {

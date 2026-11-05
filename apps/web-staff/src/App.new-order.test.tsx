@@ -6,6 +6,7 @@ import type { NewOrderApi, PreviewOrderResult } from './api/new-order';
 import type { OrderCommandResult, OrdersApi } from './api/orders';
 import { App } from './App';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
+import { chooseAnnahme } from './area/area.test-support';
 
 // Offene Eingaben bleiben auf dem Tablet, auch über „Person wechseln“ und über eine abgelaufene Sitzung
 // hinweg: nach der neuen Anmeldung (auch durch eine andere Person) stehen die Positionen unverändert da.
@@ -254,6 +255,7 @@ describe('App: Gerät neu eingerichtet', () => {
       target: { value: 'geraet-erfunden-neu' },
     });
     fireEvent.click(screen.getByRole('button', { name: /einrichten/i }));
+    await chooseAnnahme();
     await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i });
     await signInAs(/Aushilfe Alex/, ['1', '2', '3', '4']);
 

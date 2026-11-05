@@ -95,6 +95,34 @@ describe('apps/api request logger (no PII)', () => {
     await closeQuietly(migrator);
   });
 
+  it('loggt beim Einloesen einer Einladung und an der Drossel weder Token noch PIN', async () => {
+    const lines: string[] = [];
+    const app = buildApp({
+      log: collectingLog(lines),
+      deps: fixedDeps(FIXED_NOW),
+      throttle: { limit: 1, windowMs: 60_000, maxKeys: 100, globalLimit: 1 },
+    });
+    const invitationToken = 'einladungs-token-erfunden-nie-im-log';
+    const invitationPin = '864213';
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await app.inject({
+          method: 'POST',
+          url: '/api/invitations/redeem',
+          payload: { token: `${invitationToken}-${attempt}`, pin: invitationPin },
+        });
+      }
+    } finally {
+      await app.close();
+    }
+    const log = withoutTime(lines);
+    expect(log).toContain('/api/invitations/redeem');
+    expect(log).toContain('429');
+    expect(log).toContain('throttle.global_cap');
+    expect(log).not.toContain(invitationToken);
+    expect(log).not.toContain(invitationPin);
+  });
+
   it('loggt Methode, Routen-Muster und Status, aber nie Token, IP, Rufnummer oder Name', async () => {
     const lines: string[] = [];
     const app = buildApp({ log: collectingLog(lines) });

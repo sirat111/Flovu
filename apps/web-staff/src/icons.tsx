@@ -14,13 +14,39 @@ function BrandMark() {
   );
 }
 
-export function Brand() {
+// `area`: Bereich für Vorleser; `null` auf den Seiten vor jeder Wahl, die zu keinem Bereich gehören.
+export function Brand({ area = 'Annahme' }: { readonly area?: 'Annahme' | null }) {
   return (
     <span className="brand">
       <BrandMark />
       <span className="brand__word">fluvo</span>
-      <span className="visually-hidden">, Annahme</span>
+      {area === null ? null : <span className="visually-hidden">{`, ${area}`}</span>}
     </span>
+  );
+}
+
+// Das Logo als Weg zur Bereichswahl (ADR 0050): gleiche Marke, gleiche Größe wie `Brand`.
+export function BrandButton({
+  area,
+  busy = false,
+  onClick,
+}: {
+  readonly area: 'Annahme' | 'Inhaber';
+  readonly busy?: boolean;
+  readonly onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="brand brand--button"
+      title="Zur Bereichswahl"
+      aria-busy={busy ? true : undefined}
+      onClick={onClick}
+    >
+      <BrandMark />
+      <span className="brand__word">fluvo</span>
+      <span className="visually-hidden">{`, ${area}. Zur Bereichswahl`}</span>
+    </button>
   );
 }
 
@@ -103,6 +129,15 @@ function LineIcon({ d, className = 'icon' }: { readonly d: string; readonly clas
 // Symbole wie im Prototyp (shared/app.js).
 export function ListIcon() {
   return <LineIcon d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />;
+}
+
+// Zettel mit Zeilen, wie im Prototyp (shared/app.js: note).
+export function DocumentIcon() {
+  return <LineIcon d="M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h5" />;
+}
+
+export function HomeIcon() {
+  return <LineIcon d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6" />;
 }
 
 // Durchgestrichenes Funksignal: keine Verbindung.

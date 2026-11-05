@@ -224,7 +224,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       api.register(healthRoutes, { deps, throttle: healthThrottle });
       api.register(authRoutes, { deps, throttle });
       api.register(sessionRoutes, { deps });
-      api.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider });
+      api.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider, throttle });
       api.register(orderRoutes, {
         deps,
         listLimit: options.orderListLimit ?? ORDER_LIST_LIMIT,

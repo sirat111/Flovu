@@ -53,6 +53,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await page.goto('/');
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await page
     .getByRole('button', { name: new RegExp(data.displayName.replace(/[()]/g, '\\$&'), 'i') })
     .click();
@@ -497,6 +498,51 @@ test.describe('Annahme · Bestellung ändern', () => {
     const history = await (await page.request.get(`/api/orders/${order.id}/history`)).text();
     expect(history).toContain('order.note_changed');
     expect(history).not.toContain('Notiz (erfunden)');
+  });
+
+  for (const width of [1280, 360]) {
+    test(`Logo bei ${width} px: mit Änderung erst die Rückfrage, nach „Verwerfen“ die Wahl`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await signIn(page, seed);
+      const order = await createOrder(page, 'delivery');
+      const view = await openAmend(page, order);
+      const logo = view.getByRole('button', { name: /Zur Bereichswahl/ });
+      await expect(logo).toBeVisible();
+      const box = await logo.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await noOverflow(page);
+
+      await view.getByRole('button', { name: 'Eins mehr' }).click();
+      await logo.click();
+      const sheet = page.getByRole('dialog', { name: 'Änderung verwerfen?' });
+      await sheet.getByRole('button', { name: 'Weiter ändern' }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Wähle deinen Bereich' })).toHaveCount(0);
+
+      await logo.click();
+      await sheet.getByRole('button', { name: 'Verwerfen' }).click();
+
+      await expect(page.getByRole('heading', { name: 'Wähle deinen Bereich' })).toBeVisible();
+      expect((await detailOf(page, order.id)).current_revision).toBe(1);
+
+      await page.getByRole('button', { name: /^Annahme/ }).click();
+      await expect(
+        page.getByRole('dialog', { name: `Bestellung ${order.orderNumber}` }),
+      ).toBeVisible();
+    });
+  }
+
+  test('Logo ohne Änderung führt gleich zur Wahl', async ({ page }) => {
+    await signIn(page, seed);
+    const order = await createOrder(page, 'delivery');
+    const view = await openAmend(page, order);
+
+    await view.getByRole('button', { name: /Zur Bereichswahl/ }).click();
+
+    await expect(page.getByRole('dialog', { name: 'Änderung verwerfen?' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Wähle deinen Bereich' })).toBeVisible();
   });
 
   test('Abbrechen nach einer Änderung fragt nach; die Bestellung bleibt', async ({ page }) => {

@@ -66,6 +66,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await page.goto('/');
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await page
     .getByRole('button', { name: new RegExp(data.displayName.replace(/[()]/g, '\\$&'), 'i') })
     .click();

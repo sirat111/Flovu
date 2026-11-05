@@ -7,6 +7,7 @@ import type { OrderCommandResult, OrdersApi } from './api/orders';
 import { App } from './App';
 import { createTransportSignal, type TransportSignal } from './connectivity/transport-signal';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
+import { chooseAnnahme } from './area/area.test-support';
 
 // Störung vor der Anmeldung (ADR 0013, ADR 0045): Anmeldeseite, Start, „Anmeldung läuft“ und Einrichten
 // nutzen denselben Verbindungszustand wie die Hülle. Die echte API-Schicht läuft gegen ein hereingereichtes
@@ -301,6 +302,7 @@ afterEach(() => {
 describe('Anmeldeseite: Personen laden bei Störung', () => {
   it('zeigt bei 500 und gestörtem Server „Server gestört.“ mit dem Weg auf Papier statt „Etwas ist schiefgelaufen“', async () => {
     renderApp(fakeServer({ people: 500 }), { health: 'server_error' });
+    await chooseAnnahme();
 
     const note = await screen.findByRole('group', { name: 'Server gestört.' });
     expect(note.textContent ?? '').toContain(DEGRADED_DETAIL);
@@ -310,6 +312,7 @@ describe('Anmeldeseite: Personen laden bei Störung', () => {
 
   it('setzt den Fokus auf den Hinweis, der den Ladefehler ersetzt', async () => {
     renderApp(fakeServer({ people: 500 }), { health: 'server_error' });
+    await chooseAnnahme();
 
     const note = await screen.findByRole('group', { name: 'Server gestört.' });
     await waitFor(() => expect(document.activeElement).toBe(note));
@@ -317,6 +320,7 @@ describe('Anmeldeseite: Personen laden bei Störung', () => {
 
   it('zeigt bei Netzfehler und unerreichbarem Server „Keine Verbindung.“ mit dem Weg auf Papier', async () => {
     renderApp(fakeServer({ people: 'network' }), { health: 'unreachable' });
+    await chooseAnnahme();
 
     const note = await screen.findByRole('group', { name: 'Keine Verbindung.' });
     expect(note.textContent ?? '').toContain(OFFLINE_DETAIL);
@@ -328,6 +332,7 @@ describe('Anmeldeseite: Personen laden bei Störung', () => {
     const { server, health, clock } = renderApp(fakeServer({ people: 500 }), {
       health: 'server_error',
     });
+    await chooseAnnahme();
     await screen.findByRole('group', { name: 'Server gestört.' });
 
     server.people = 200;
@@ -341,6 +346,7 @@ describe('Anmeldeseite: Personen laden bei Störung', () => {
 
   it('fragt bei 500 der Route und gesundem Server genau einmal — keine Schleife', async () => {
     const { server, health } = renderApp(fakeServer({ people: 500 }), { health: 'reachable' });
+    await chooseAnnahme();
 
     expect(await screen.findByText(/Etwas ist schiefgelaufen/)).toBeDefined();
     await waitFor(() => expect(health.calls()).toBe(1));
@@ -355,6 +361,7 @@ describe('Anmeldeseite: Personen laden bei Störung', () => {
 describe('Anmeldeseite: Anmelden bei Störung', () => {
   it('sperrt „Anmelden“ ohne Verbindung mit Grund und schickt keine Anfrage', async () => {
     const { server } = renderApp(fakeServer());
+    await chooseAnnahme();
     await pickAndEnterPin();
 
     fireWindow('offline');
@@ -374,6 +381,7 @@ describe('Anmeldeseite: Anmelden bei Störung', () => {
 
   it('sperrt „Anmelden“ bei gestörtem Server mit Grund', async () => {
     const { server, health, transport } = renderApp(fakeServer());
+    await chooseAnnahme();
     await pickAndEnterPin();
 
     health.set('server_error');
@@ -423,6 +431,7 @@ describe('Anmeldeseite: Anmelden bei Störung', () => {
     // Die Prüfung antwortet nie: der Zustand bleibt „wird geprüft“.
     const hanging: HealthApi = { check: () => new Promise<HealthCheckResult>(() => undefined) };
     const { server, transport } = renderApp(fakeServer(), { healthApi: hanging });
+    await chooseAnnahme();
     await pickAndEnterPin();
 
     act(() => transport.report('unreachable'));
@@ -434,6 +443,7 @@ describe('Anmeldeseite: Anmelden bei Störung', () => {
 
   it('ersetzt den Fehler eines Logins mit 500 bei gestörtem Server durch den Hinweis', async () => {
     const { health } = renderApp(fakeServer({ login: 500 }), { health: 'server_error' });
+    await chooseAnnahme();
     await pickAndEnterPin();
 
     fireEvent.click(signInButton());
@@ -447,6 +457,7 @@ describe('Anmeldeseite: Anmelden bei Störung', () => {
 describe('Anmeldeseite: Fehler ohne Störung bleiben, wie sie sind', () => {
   it('zeigt bei 401 auf die Personenliste „nicht eingerichtet“', async () => {
     const { health } = renderApp(fakeServer({ people: 401 }));
+    await chooseAnnahme();
 
     expect(
       await screen.findByRole('heading', { name: /nicht als Annahme-Gerät eingerichtet/ }),
@@ -456,6 +467,7 @@ describe('Anmeldeseite: Fehler ohne Störung bleiben, wie sie sind', () => {
 
   it('zeigt bei 429 auf den Login „Zu viele Versuche.“', async () => {
     const { health } = renderApp(fakeServer({ login: 429 }));
+    await chooseAnnahme();
     await pickAndEnterPin();
 
     fireEvent.click(signInButton());
@@ -467,6 +479,7 @@ describe('Anmeldeseite: Fehler ohne Störung bleiben, wie sie sind', () => {
 
   it('zeigt bei 423 auf den Login die Sperre', async () => {
     const { health } = renderApp(fakeServer({ login: 423 }));
+    await chooseAnnahme();
     await pickAndEnterPin();
 
     fireEvent.click(signInButton());
@@ -478,7 +491,7 @@ describe('Anmeldeseite: Fehler ohne Störung bleiben, wie sie sind', () => {
 });
 
 describe('Start und „Anmeldung läuft“ bei Störung', () => {
-  it('zeigt beim Start mit 500 und gestörtem Server den Hinweis und kommt nach der Rückkehr ohne Tipp zur Anmeldeseite', async () => {
+  it('zeigt beim Start mit 500 und gestörtem Server den Hinweis und kommt nach der Rückkehr ohne Tipp zur Wahl', async () => {
     const { server, health, clock } = renderApp(fakeServer({ session: 500 }), {
       health: 'server_error',
     });
@@ -492,7 +505,7 @@ describe('Start und „Anmeldung läuft“ bei Störung', () => {
     health.set('reachable');
     clock.tick();
 
-    expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/ })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Wähle deinen Bereich' })).toBeDefined();
   });
 
   it('fragt beim Start mit 500 der Route und gesundem Server genau einmal', async () => {
@@ -509,6 +522,7 @@ describe('Start und „Anmeldung läuft“ bei Störung', () => {
 
   it('zeigt nach gelungenem Login bei gestörtem Server den Hinweis und öffnet nach der Rückkehr die Hülle', async () => {
     const { server, health, clock } = renderApp(fakeServer());
+    await chooseAnnahme();
     await pickAndEnterPin();
     server.session = 500;
     health.set('server_error');
@@ -542,13 +556,14 @@ describe('Tablet einrichten bei Störung', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Einrichten' }));
 
-    expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/ })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Wähle deinen Bereich' })).toBeDefined();
   });
 });
 
 describe('Ansage der Verbindung vor der Anmeldung', () => {
   it('sagt jeden Wechsel genau einmal an und beim Neuzeichnen nichts', async () => {
     const { health, clock } = renderApp(fakeServer());
+    await chooseAnnahme();
     fireEvent.click(await personTile());
 
     const said = recordOutageSayings();
@@ -576,7 +591,7 @@ describe('Ansage der Verbindung vor der Anmeldung', () => {
     const said = recordOutageSayings();
     renderApp(fakeServer(), { health: 'unreachable' });
 
-    expect(await personTile()).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Wähle deinen Bereich' })).toBeDefined();
     await waitFor(() => expect(said()).toEqual([OFFLINE_SAID]));
   });
 
@@ -649,6 +664,7 @@ describe('Anmelden nach einer Zeitüberschreitung über eine Störung hinweg', (
       health: 'unreachable',
       timeoutMs: 50,
     });
+    await chooseAnnahme();
     await pickAndEnterPin();
     fireEvent.click(signInButton());
     await screen.findByRole('group', { name: 'Keine Verbindung.' });
@@ -675,6 +691,7 @@ describe('Anmelden nach einer Zeitüberschreitung über eine Störung hinweg', (
 describe('Störungshinweis für Vorleser', () => {
   it('beschreibt den Hinweis der Anmeldeseite mit dem Weg auf Papier', async () => {
     renderApp(fakeServer({ people: 500 }), { health: 'server_error' });
+    await chooseAnnahme();
 
     const note = await screen.findByRole('group', { name: 'Server gestört.' });
     expect(descriptionOf(note)).toBe(DEGRADED_DETAIL);
@@ -691,6 +708,7 @@ describe('Störungshinweis für Vorleser', () => {
 
   it('beschreibt die Überschrift von „Anmeldung läuft“ mit dem Weg auf Papier', async () => {
     const { server, health } = renderApp(fakeServer());
+    await chooseAnnahme();
     await pickAndEnterPin();
     server.session = 500;
     health.set('server_error');
@@ -706,6 +724,7 @@ describe('Störungshinweis für Vorleser', () => {
 describe('„Anmeldung läuft“ bei Störung', () => {
   it('sagt bei gestörtem Server, dass der Start lädt, sobald der Server antwortet', async () => {
     const { server, health } = renderApp(fakeServer());
+    await chooseAnnahme();
     await pickAndEnterPin();
     server.session = 500;
     health.set('server_error');
@@ -722,6 +741,7 @@ describe('„Anmeldung läuft“ bei Störung', () => {
 
   it('sagt ohne Verbindung, dass der Start lädt, sobald wieder Internet da ist', async () => {
     const { server, health } = renderApp(fakeServer());
+    await chooseAnnahme();
     await pickAndEnterPin();
     server.session = 'network';
     health.set('unreachable');
@@ -759,6 +779,7 @@ describe('Fokus beim Feststehen der Störung', () => {
   it('setzt den Fokus nach „Anmeldung läuft“ neu, wenn aus „wird geprüft“ „Etwas ist schiefgelaufen“ wird', async () => {
     const health = heldHealth();
     const { server } = renderApp(fakeServer(), { healthApi: health.api });
+    await chooseAnnahme();
     await pickAndEnterPin();
     server.session = 500;
     fireEvent.click(signInButton());
@@ -779,6 +800,7 @@ describe('Fokus beim Feststehen der Störung', () => {
   it('lässt den Fokus auf der Anmeldeseite während der Prüfung stehen und setzt ihn erst bei gestörtem Server auf den Hinweis, ohne zusätzliche Ansage', async () => {
     const health = heldHealth();
     renderApp(fakeServer({ people: 500 }), { healthApi: health.api });
+    await chooseAnnahme();
     await screen.findByRole('group', {
       name: 'Verbindung wird geprüft — einen Moment.',
     });
@@ -823,6 +845,7 @@ describe('Gesperrtes „Anmelden“', () => {
 
   it('sagt bei Tipp und bei Enter den Grund in der höflichen Region an', async () => {
     renderApp(fakeServer(), { health: 'unreachable' });
+    await chooseAnnahme();
     await pickAndEnterPin();
     fireWindow('offline');
     await waitFor(() => expect(signInButton().getAttribute('aria-disabled')).toBe('true'));
@@ -839,6 +862,7 @@ describe('Gesperrtes „Anmelden“', () => {
     const { server } = renderApp(fakeServer({ login: 'hang' }), {
       health: 'unreachable',
     });
+    await chooseAnnahme();
     await pickAndEnterPin();
     fireEvent.click(signInButton());
     await waitFor(() => expect(server.calls.login).toBe(1));
@@ -857,6 +881,7 @@ describe('Login-Fehler aus der Störung nach der Rückkehr', () => {
     const { health, clock } = renderApp(fakeServer({ login: 500 }), {
       health: 'server_error',
     });
+    await chooseAnnahme();
     await pickAndEnterPin();
     fireEvent.click(signInButton());
     await screen.findByRole('group', { name: 'Server gestört.' });
@@ -912,6 +937,7 @@ describe('Angesagter Sperrgrund', () => {
 
   it('sagt den Grund „mindestens 4 Ziffern“ nach einem falschen PIN nicht von selbst erneut an', async () => {
     renderApp(fakeServer({ login: 401 }));
+    await chooseAnnahme();
     fireEvent.click(await personTile());
     fireEvent.click(signInButton());
     await waitFor(() => expect(pinPadPolite()).toMatch(/mindestens 4 Ziffern/));
@@ -925,6 +951,7 @@ describe('Angesagter Sperrgrund', () => {
 
   it('sagt nach Tipp, neuer Ziffer und Löschen die Ziffernzahl statt erneut den Grund', async () => {
     renderApp(fakeServer(), { health: 'unreachable' });
+    await chooseAnnahme();
     fireEvent.click(await personTile());
     await typeDigits('13');
     fireWindow('offline');
@@ -941,6 +968,7 @@ describe('Angesagter Sperrgrund', () => {
     const { health, clock } = renderApp(fakeServer(), {
       health: 'unreachable',
     });
+    await chooseAnnahme();
     await pickAndEnterPin();
     fireWindow('offline');
     fireEvent.click(signInButton());
@@ -961,6 +989,7 @@ describe('Zeitüberschreitung und Folgefehler', () => {
       healthApi: health.api,
       timeoutMs: 50,
     });
+    await chooseAnnahme();
     await pickAndEnterPin();
     fireEvent.click(signInButton());
     await waitFor(() => expect(screen.queryByText('Anmeldung läuft…')).toBeNull());
@@ -996,6 +1025,7 @@ describe('Zeitüberschreitung und Folgefehler', () => {
       health: 'reachable',
       timeoutMs: 50,
     });
+    await chooseAnnahme();
     await pickAndEnterPin();
     fireEvent.click(signInButton());
     await screen.findByText('Das hat zu lange gedauert.');
@@ -1015,6 +1045,7 @@ describe('Zeitüberschreitung und Folgefehler', () => {
 describe('„Anmeldung läuft“: Beschreibung der Überschrift', () => {
   it('beschreibt die Fehler-Überschrift mit dem Satz, dass die Anmeldung geklappt hat', async () => {
     const { server } = renderApp(fakeServer(), { health: 'reachable' });
+    await chooseAnnahme();
     await pickAndEnterPin();
     server.session = 500;
     fireEvent.click(signInButton());
@@ -1029,6 +1060,7 @@ describe('„Anmeldung läuft“: Beschreibung der Überschrift', () => {
 
   it('beschreibt den Hinweis mit dem Satz, dass die Anmeldung geklappt hat, und dem Weg auf Papier', async () => {
     const { server, health } = renderApp(fakeServer());
+    await chooseAnnahme();
     await pickAndEnterPin();
     server.session = 500;
     health.set('server_error');
@@ -1082,12 +1114,13 @@ describe('Fokus beim Neustart', () => {
 });
 describe('Sperrgrund nach Verbindungswechseln', () => {
   const OFFLINE_REASON = 'Keine Verbindung. Anmelden geht erst wieder mit Internet.';
-  const SHORT_REASON = 'Der PIN hat mindestens 4 Ziffern.';
+  const SHORT_REASON = 'Die PIN hat mindestens 4 Ziffern.';
 
   it('sagt den Grund nicht von selbst erneut an, wenn dieselbe Störung nach einer Prüfung zurückkommt', async () => {
     const { health, clock, transport } = renderApp(fakeServer(), {
       health: 'unreachable',
     });
+    await chooseAnnahme();
     await pickAndEnterPin();
     fireWindow('offline');
     fireEvent.click(signInButton());
@@ -1116,6 +1149,7 @@ describe('Sperrgrund nach Verbindungswechseln', () => {
     const { health, clock } = renderApp(fakeServer(), {
       health: 'unreachable',
     });
+    await chooseAnnahme();
     fireEvent.click(await personTile());
     fireEvent.click(screen.getByRole('button', { name: '1' }));
     fireEvent.click(screen.getByRole('button', { name: '3' }));
@@ -1164,6 +1198,7 @@ describe('Sitzungsprüfung nach einem Zeitlimit und Personenwechsel', () => {
         },
       }),
     });
+    await chooseAnnahme();
     await pickAndEnterPin();
     fireEvent.click(signInButton());
     await screen.findByText('Das hat zu lange gedauert.');

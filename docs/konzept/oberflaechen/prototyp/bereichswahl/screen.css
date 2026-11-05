@@ -1,0 +1,99 @@
+/* Prototyp K10 · Bereichswahl — nur Seitenlayout. Baustein .choice kommt aus ../shared/inhaber.css und wird hier
+   zur großen Kachel: Sie steht direkt auf dem Seitengrund und ist die einzige Handlung der Seite. */
+
+/* Die Live-Region hinter der Seite darf den Bildschirm nicht um ein Pixel verlängern */
+#app ~ .visually-hidden {
+  top: 0;
+}
+.wahl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--space-4);
+  max-width: 760px;
+  min-height: calc(100dvh - var(--proto-bar, 0px));
+  margin: 0 auto;
+  padding: var(--space-5);
+}
+.wahl__head {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  text-align: center;
+}
+.wahl__head .brand__mark {
+  width: calc(var(--space-7) * 2);
+  height: auto;
+  /* Der Ausschnitt des Zeichens schneidet den unteren Bogen ab; im großen Maßstab sähe man das */
+  overflow: visible;
+}
+.wahl__head .brand__word {
+  font-size: var(--text-xl);
+}
+.wahl__place {
+  color: var(--color-ink-2);
+}
+.wahl__head h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.wahl .notes {
+  padding: 0;
+}
+.wahl .choices {
+  gap: var(--space-4);
+}
+.wahl .choice {
+  gap: var(--space-4);
+  min-height: calc(var(--target-big) * 3);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  text-decoration: none;
+}
+.wahl .choice:hover {
+  background: var(--color-surface-3);
+}
+.wahl .choice[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+.wahl .choice[aria-disabled='true']:hover {
+  background: var(--color-surface);
+}
+.wahl .choice__ic .icon {
+  width: var(--space-7);
+  height: var(--space-7);
+}
+.wahl .choice__text b {
+  font-size: var(--text-xl);
+  line-height: var(--leading-tight);
+}
+.wahl__hint {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .wahl {
+    padding: var(--space-4) var(--space-3);
+  }
+  .wahl .choices {
+    gap: var(--space-3);
+  }
+  /* Untereinander als breite Zeilen: Symbol links, Name rechts (Muster aus .choice) */
+  .wahl .choice {
+    align-content: center;
+    min-height: calc(var(--target-big) * 1.5);
+    padding: var(--space-4);
+  }
+  .wahl .choice__ic .icon {
+    width: var(--space-6);
+    height: var(--space-6);
+  }
+  .wahl .choice__text b {
+    font-size: var(--text-lg);
+  }
+}

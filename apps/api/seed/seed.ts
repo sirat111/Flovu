@@ -10,7 +10,7 @@ import { runSeed } from './run-seed.js';
 
 // `pnpm seed`: setzt die lokale Entwicklungs-DB zurueck und legt die Vorfuehr-Testdaten an
 // (ADR 0035 Punkt 7). Destruktiv — darum nur auf lokaler Entwicklungs-/Test-DB. Die Ausgabe geht auf
-// stdout, nie in den Server-Logger; das Geraete-Token steht hier genau einmal im Klartext. Mit `--closed`
+// stdout, nie in den Server-Logger; Geraete-Token und Einrichtungs-Link stehen hier genau einmal im Klartext. Mit `--closed`
 // (`pnpm seed:closed`) hat das Restaurant danach geschlossen.
 
 const print = (text: string): void => {
@@ -59,6 +59,10 @@ try {
     '  Gerät           ein Annahme-Tablet. Geräte-Token (nur jetzt sichtbar, gespeichert ist der Hash):',
   );
   print(`    ${summary.deviceToken}`);
+  print(
+    '  Einrichtungs-Link  einmalig, gilt 7 Tage, an die Adresse des Servers anhängen. Setzt die PIN des Inhabers neu:',
+  );
+  print(`    ${summary.invitationLink}`);
 } finally {
   await closeQuietly(migrator);
 }

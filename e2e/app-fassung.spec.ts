@@ -72,6 +72,7 @@ async function signIn(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('textbox').fill(seed.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await page
     .getByRole('button', { name: new RegExp(seed.displayName.replace(/[()]/g, '\\$&'), 'i') })
     .click();
@@ -314,6 +315,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
       await page.goto('/');
       await page.getByRole('textbox').fill(seed.deviceCode);
       await page.getByRole('button', { name: /einrichten/i }).click();
+      await page.getByRole('button', { name: /^Annahme/ }).click();
       await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
       await workerActive(page);
       await markDocument(page);
@@ -335,7 +337,7 @@ test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
       const reloaded = page.waitForEvent('load');
       await page.clock.fastForward(QUIET_PERIOD);
       await reloaded;
-      await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Wähle deinen Bereich' })).toBeVisible();
       expect(await stillSameDocument(page)).toBe(false);
     });
   }

@@ -14,6 +14,7 @@ import type { GetOrderDetailResult, OrderCommandResult, OrdersApi } from './api/
 import { App } from './App';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
 import { formatBusinessDay } from './orders/format';
+import { chooseAnnahme } from './area/area.test-support';
 import { LINE_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Ein gesperrter Entwurf übersteht eine abgelaufene Sitzung: Ist der Ausgang des Anlegens unklar und
@@ -439,6 +440,7 @@ describe('App: Kundenangaben über Personenwechsel und Neu-Einrichten', () => {
       target: { value: 'geraet-erfunden-neu' },
     });
     fireEvent.click(screen.getByRole('button', { name: /einrichten/i }));
+    await chooseAnnahme();
     await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i });
     await signIn(/Aushilfe Alex/, ['1', '2', '3', '4']);
     fireEvent.click(headButton('Abholung'));
