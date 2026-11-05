@@ -53,7 +53,7 @@ Regeln:
 
 ## Befehle und Events
 
-Jede Änderung ist ein Befehl im Kern: `createOrder`, `amendOrder`, `recordReprintDecision`, `advanceOrder`, `cancelOrder`, `settleShift`, … Ein Befehl
+Jede Änderung ist ein Befehl im Kern: `createOrder`, `amendOrder`, `completeDeliveryAddress`, `recordReprintDecision`, `advanceOrder`, `cancelOrder`, `settleShift`, … Ein Befehl
 1. validiert (Zod-Schema + Domänenregeln),
 2. ändert den Zustand **und** schreibt das Event in `order_events` — in **derselben Transaktion**,
 3. gibt das Ergebnis zurück.
@@ -168,7 +168,7 @@ Signatur `createOrder(tx, input, { now, newId })` — `tx`/Uhr/ID-Erzeuger herei
 
 Der `delivery`-Zweig verzweigt **nur** an `order_type`, nie an `channel` (Regel 3).
 
-- **`CreateOrderInput` ist eine diskriminierte Union auf `order_type`:** bei `delivery` ist die **strukturierte Lieferadresse** Pflicht (`delivery_street`/`_house_number`/`_postal_code` Pflicht, `_city_district`/`_floor` optional), bei `pickup`/`takeaway` ist sie per `.strict()` **verboten**. Der Name wird bei Lieferung **erwartet** (`expectsContactName`), sperrt aber nicht — nur Hinweis über `contact_name_expected` der Vorschau.
+- **`CreateOrderInput` ist eine diskriminierte Union auf `order_type`:** bei `delivery` ist die **strukturierte Lieferadresse** Pflicht (`delivery_street`/`_house_number`/`_postal_code` Pflicht, `_city_district`/`_floor` optional), bei `pickup`/`takeaway` ist sie per `.strict()` **verboten**. Der Name wird bei Lieferung **erwartet** (`expectsContactName`), sperrt aber nicht — nur Hinweis über `contact_name_expected` der Vorschau. (Seit AP-078 dürfen Straße und Hausnummer fehlen, wenn eine Person handelt; die PLZ bleibt Pflicht, `amendOrder` und KI verlangen die volle Adresse. Nachgetragen wird über `completeDeliveryAddress`: [ADR 0040](../../../docs/decisions/0040-quoteorder-eine-rechnung.md) und [ADR 0022](../../../docs/decisions/0022-bestellung-aendern-fassungen-spaltengrant.md), je Nachtrag 2026-11-04.)
 - **Reihenfolge der Prüfung:** Adresse → **Zone** (`resolveDeliveryZone`) → `delivery_unavailable` (Zone ohne Gebühr/Mindestbestellwert) bzw. `outside_delivery_area` (keine **oder mehrdeutige** Zone) → **Öffnungszeit** (`isOpenAt`) → `closed` → **Mindestbestellwert** (`meetsMinimumOrder`) → `below_minimum_order` → Inserts inkl. Zone/Gebühr/Adresse. (Seit AP-084 wandert die Öffnungsprüfung aus dem Lieferzweig heraus und läuft **zuerst für alle Bestellarten** — `closed` steht ganz oben; siehe AP-081/AP-084 unten.)
 - **Neue typisierte Fehler** (zusätzlich zu AP-019): `outside_delivery_area` | `below_minimum_order` | `closed` | `delivery_unavailable` — alle als Ergebnis, nicht geworfen.
 - **Reine Funktionen** (keine DB, Uhr/Daten hereingereicht): `resolveDeliveryZone(address, areas)` → Zone | `none` | `ambiguous` (**„genauere gewinnt"**: Ortsteil-Treffer schlägt PLZ-only, ≥ 2 gleich spezifische → `ambiguous`; Normalisierung PLZ ohne Leerzeichen, Ortsteil `trim`+lower); `isOpenAt(now, timezone, openingHours, closures)` (Fenster `[open, close)`, `close < open` = über Mitternacht am Beginntag; `weekday` 0 = Sonntag … 6 = Samstag); `applyDeliveryFee` (Gebühr der Zone in die berechnete Summe `subtotal_cents + delivery_fee_cents` über `computedTotalOf`; `total_cents` ist seit AP-077 der zahlbare Betrag); `meetsMinimumOrder` — **Mindestbestellwert gegen `subtotal_cents`** (Warenwert **ohne** Gebühr, FA-01 9a).

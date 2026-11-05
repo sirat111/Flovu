@@ -1,14 +1,14 @@
 # AP-078 · Lieferadresse weich: Straße und Hausnummer als Hinweis, Nachtragen in der Übersicht
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-01 · **Zuletzt geändert:** 2026-11-04
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-01 · **Zuletzt geändert:** 2026-11-05
 - **Herkunft:** Auftrag Sirat (am Gerät, 2026-11-01, Befund aus AP-070 E-e0; Entscheidung F12)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-04 (Epic AP-060)
-- **Phase:** Vorführen und Sichern (alle Scheiben verifiziert, Vorführung am Tablet steht aus)
+- **Phase:** 6 abgeschlossen · PR #68, #69, #74, #73 in `main`
 - **Rang:** 2.891 — Nutzen: Annahme kann eine Lieferung anlegen, auch wenn der Kunde Straße oder Hausnummer erst später nennt; heute sperrt das Anlegen. Vor AP-075, weil es jeden Lieferanruf betrifft
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-11-04 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-04 · **Fertig am:** 2026-11-04
 
 ## Ziel
 
@@ -78,7 +78,7 @@ Keine Migration: Alle Adressspalten dürfen schon leer sein. Bestehende Tests, d
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — Prüfer ohne Vorwissen je Scheibe, Blocker behoben, siehe Ergebnis
 - [x] 5 · Verifizieren — `pnpm check`, `pnpm test:e2e`, `pnpm audit --prod` grün, siehe Ergebnis
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am 2026-11-04 am Tablet bestätigt; `/handoff`, Doku und Skill `fluvo-core-domain` nachgezogen 2026-11-05
 
 ## Braucht von Sirat
 
@@ -93,22 +93,26 @@ Keine Migration: Alle Adressspalten dürfen schon leer sein. Bestehende Tests, d
 
 ## Ergebnis
 
-Noch nicht vorgeführt; der Zyklus oben gilt fürs ganze Paket.
+Von Sirat am 2026-11-04 nach der Vorführung am Tablet bestätigt („alles passt“). In `main` über PR #68 (S1), #69 (S2), #74 (S3) und #73 (T1 bis T3). Stand von #73: `pnpm check` grün (5240 Unit/Web, 1842 DB), `pnpm test:e2e` 507 grün, `pnpm audit --prod` ohne Funde. Der Zyklus oben gilt fürs ganze Paket; die Angaben je Scheibe unten geben den Stand vor der Vorführung wieder.
 
-**S1 · Lesewege (2026-11-04, verifiziert, PR offen).** Eine Lieferung ohne Straße oder Hausnummer ist regulär, kaputt ist nur eine ohne PLZ oder ohne Kundenzeile. Neues Server-Merkmal `delivery_address_pending`, im Schema in beide Richtungen an Adresse und Zustand gebunden. Die Listen lesen nur `has_postal_code`, nie die PLZ. Anzeigen zeigen nur Vorhandenes, sonst `ohne Adresse`; die Tagessuche durchsucht den Platzhalter nicht; das Storno-Blatt nennt bei einer Lücke den Namen.
+- **Nicht einzeln belegt:** Ob Sirat den Konflikt im Blatt und das Ersetzen einer vorhandenen Straße gesehen hat, wie für T3 vorgesehen. Der Konflikt ist durch Tests belegt.
+- **Wirksam erst mit dem Druck-Modul:** „ADRESSE NACHTRAGEN“ auf dem Bon (FA-06) und der Pflicht-Hinweis aus FA-11 beim Nachtrag.
+- **Kommt mit AP-071:** „Ändern“ am Tablet und der eigene Weg für den gesetzten Gesamtpreis, siehe „Braucht von Sirat“. AP-071 hat noch keine eigene Datei.
+
+**S1 · Lesewege (2026-11-04, verifiziert, PR #68).** Eine Lieferung ohne Straße oder Hausnummer ist regulär, kaputt ist nur eine ohne PLZ oder ohne Kundenzeile. Neues Server-Merkmal `delivery_address_pending`, im Schema in beide Richtungen an Adresse und Zustand gebunden. Die Listen lesen nur `has_postal_code`, nie die PLZ. Anzeigen zeigen nur Vorhandenes, sonst `ohne Adresse`; die Tagessuche durchsucht den Platzhalter nicht; das Storno-Blatt nennt bei einer Lücke den Namen.
 
 - **Geprüft:** `code-reviewer` zweimal, `database-reviewer`, `compliance-guard`, `type-design-analyzer`, `react-reviewer`, `tenant-isolation-guard`, `security-reviewer`, alle ohne Vorwissen. Keine Blocker; alle Muss für diese Scheibe behoben.
 - **Verifiziert:** `pnpm check` grün (4781 Unit/Web, 1587 DB), `pnpm audit --prod` ohne Funde. `pnpm test:e2e` 504 grün, gelaufen vor der letzten kleinen Änderung am Storno-Blatt und an zwei Tests. Abdeckung 56 % nur Unit-Projekt, kein Maß.
 - **In S2 erledigt:** Trimmen am Eingang; Zwei-Tenant-Test für „ohne Kundenzeile“ auf Kern- und Routenebene; fremder kaputter Eintrag fehlt in der Listenantwort.
 - **Benannt, außerhalb des Pakets:** Logger ohne zweite Schwärzung; Joins in Übersicht und Detail nicht zusätzlich an `tenant_id` gebunden; Offen- und Erledigt-Liste prüfen nicht je Zeile; Personendaten-Hook erkennt Spaltennamen nicht; ein offenes Tablet mit altem Stand zeigt nach einem Update Fehler, bis es neu lädt; leere PLZ `''` nur mit Rohdaten erreichbar. Sammeln für AP-049. Gelöschte Kundendaten: Q84.
 
-**S2 · Anlegen (2026-11-04, verifiziert, PR offen).** `createOrder` nimmt von einer Person eine Lieferung ohne Straße oder Hausnummer; Zone, Gebühr und Summe bleiben gleich. Alle anderen Akteure und `amendOrder` brauchen die volle Adresse. Adressfelder werden getrimmt und lehnen Steuerzeichen, Nullbyte und unsichtbare Zeichen ab. Der Seed legt eine „Lieferung ohne Straße“ an. Das Tablet sperrt weiter, das ändert T1.
+**S2 · Anlegen (2026-11-04, verifiziert, PR #69).** `createOrder` nimmt von einer Person eine Lieferung ohne Straße oder Hausnummer; Zone, Gebühr und Summe bleiben gleich. Alle anderen Akteure und `amendOrder` brauchen die volle Adresse. Adressfelder werden getrimmt und lehnen Steuerzeichen, Nullbyte und unsichtbare Zeichen ab. Der Seed legt eine „Lieferung ohne Straße“ an. Das Tablet sperrt weiter, das ändert T1.
 
 - **Geprüft:** `code-reviewer` zweimal, `type-design-analyzer`, `compliance-guard`, `security-reviewer`, ohne Vorwissen. Keine Blocker; alle Muss für diese Scheibe behoben.
 - **Prüfbefund übernommen:** Die Vorschau lehnt eine PLZ aus Leerzeichen jetzt mit 400 ab (Nachtrag ADR 0040). Das Tablet erreicht den Fall nicht.
 - **Wackel-Tests:** In rund jedem dritten vollen Lauf ein bis zwei wechselnde Web-Tests rot, auch auf dem unveränderten Stand (2 von 6 Läufen). Sitzungsvorschlag und Sammelliste in AP-049.
 
-**S3 · Nachtragen (2026-11-04, verifiziert, PR offen).** Neuer Kern-Befehl `completeDeliveryAddress` und `POST /api/orders/:id/delivery-address`: Straße und Hausnummer zusammen, das Stockwerk optional, nur an offenen Lieferungen mit Lücke. Kein Betrag, keine Fassung, leeres Ereignis `order.delivery_address_completed`; der Verlauf zeigt „Adresse nachgetragen“. Das Tablet nutzt die Route noch nicht, das ändert T3.
+**S3 · Nachtragen (2026-11-04, verifiziert, PR #74).** Neuer Kern-Befehl `completeDeliveryAddress` und `POST /api/orders/:id/delivery-address`: Straße und Hausnummer zusammen, das Stockwerk optional, nur an offenen Lieferungen mit Lücke. Kein Betrag, keine Fassung, leeres Ereignis `order.delivery_address_completed`; der Verlauf zeigt „Adresse nachgetragen“. Das Tablet nutzt die Route noch nicht, das ändert T3.
 
 - **Geprüft:** Sechs Prüfer ohne Vorwissen, danach `code-reviewer` und `silent-failure-hunter` erneut auf die Korrekturen. Kein Blocker offen.
 - **Blocker behoben:** Eine Wiederholung mit gleichem Schlüssel und anderen Werten meldete Erfolg, und der Fahrer wäre zur alten Hausnummer gefahren. Sie bekommt jetzt `replay_mismatch` (409, ohne Adresse). Nachtrag in ADR 0022.
@@ -118,15 +122,15 @@ Noch nicht vorgeführt; der Zyklus oben gilt fürs ganze Paket.
 - **Sicherheit:** `security-reviewer`, `tenant-isolation-guard`, `compliance-guard` auf dem Stand vor der Zeitgrenzen-Änderung: kein Blocker, kein Muss.
 - **Gelernt:** Volle DB-Läufe scheitern an der 5-Sekunden-Grenze, solange eine andere Sitzung große Testläufe fährt (`seed.db.test.ts`, `orders-preview-throttle.db.test.ts`). Einzeln grün, ohne die Last auch im vollen Lauf. Die beiden Seed-Tests legen zwei ganze Seeds an und haben jetzt eine eigene Zeitgrenze; die Prüfungen darin sind unverändert. Der e2e-Lauf stammt vom Stand vor dieser Teständerung.
 
-**T1 · Hinweis statt Sperre (2026-11-04, verifiziert, PR offen).** Straße und Hausnummer sperren am Tablet nicht mehr. Das Blatt „Nicht alles ausgefüllt“ nennt sie und sagt, dass die Bestellung „Adresse nachtragen“ trägt; „Trotzdem anlegen“ schickt nur, was da ist. Nur der fehlende Ort sperrt, mit dem Satz aus dem Prototyp. Vom Server abgelehnte Adressfelder nennen den Ausweg (Feld leeren, neu tippen). Das Blatt verspricht Kennzeichnung und Nachtragen; beides kommt erst mit T2 und T3, also T1 nicht allein ausliefern.
+**T1 · Hinweis statt Sperre (2026-11-04, verifiziert, PR #73).** Straße und Hausnummer sperren am Tablet nicht mehr. Das Blatt „Nicht alles ausgefüllt“ nennt sie und sagt, dass die Bestellung „Adresse nachtragen“ trägt; „Trotzdem anlegen“ schickt nur, was da ist. Nur der fehlende Ort sperrt, mit dem Satz aus dem Prototyp. Vom Server abgelehnte Adressfelder nennen den Ausweg (Feld leeren, neu tippen). Das Blatt verspricht Kennzeichnung und Nachtragen; beides kommt erst mit T2 und T3, also T1 nicht allein ausliefern.
 
 - **Angeglichen an den Prototyp:** Nach „Zurück zum Ausfüllen“ tragen alle leeren Felder den Hinweis, nicht nur das erste. Rufnummer steht vor dem Namen, der Fokus geht also zuerst in die Rufnummer. Dazu entfällt im Prototyp „Adresse merken?“ ohne Straße.
 - **Geprüft:** `code-reviewer`, `react-reviewer`, `a11y-architect` ohne Vorwissen; kein Blocker, das Muss behoben. Bewusst nicht übernommen: Pflicht am Label „Ort“ (`a11y-architect`), weil der bestätigte Prototyp es nicht zeigt; am Knopf steht der Grund.
 - **Verifiziert:** `pnpm check` grün (5173 Unit/Web, 1842 DB), `pnpm test:e2e` 506 grün, darunter die Lieferung ohne Straße und das unsichtbare Zeichen gegen den echten Server samt axe, `pnpm audit --prod` ohne Funde. Noch nicht am Tablet und nicht vorgeführt.
 
-**T2 · Kennzeichnung (2026-11-04, verifiziert, PR offen).** Übersicht, Heute und Detailblatt zeigen „Adresse nachtragen“; eine beendete Bestellung heißt neutral „Adresse unvollständig“. Die Kennzeichnung sperrt nichts und steht in der Jetzt-Leiste bewusst nicht. Der Knopf nach dem Ausfall heißt jetzt „Übergaben nachgetragen“. Die Anforderung an den Bon steht in FA-06, wirksam erst mit dem Druck-Modul.
+**T2 · Kennzeichnung (2026-11-04, verifiziert, PR #73).** Übersicht, Heute und Detailblatt zeigen „Adresse nachtragen“; eine beendete Bestellung heißt neutral „Adresse unvollständig“. Die Kennzeichnung sperrt nichts und steht in der Jetzt-Leiste bewusst nicht. Der Knopf nach dem Ausfall heißt jetzt „Übergaben nachgetragen“. Die Anforderung an den Bon steht in FA-06, wirksam erst mit dem Druck-Modul.
 
-**T3 · Nachtragen (2026-11-04, verifiziert, PR offen).** Das Detailblatt der Übersicht bietet „Adresse nachtragen“. Das Blatt belegt Vorhandenes vor, verlangt Straße und Hausnummer, nimmt das Stockwerk freiwillig und sagt vor dem Speichern, dass die Adresse danach hier nicht mehr änderbar ist. Beim Konflikt bleibt es offen und zeigt geltende Adresse und eigene Eingabe nebeneinander.
+**T3 · Nachtragen (2026-11-04, verifiziert, PR #73).** Das Detailblatt der Übersicht bietet „Adresse nachtragen“. Das Blatt belegt Vorhandenes vor, verlangt Straße und Hausnummer, nimmt das Stockwerk freiwillig und sagt vor dem Speichern, dass die Adresse danach hier nicht mehr änderbar ist. Beim Konflikt bleibt es offen und zeigt geltende Adresse und eigene Eingabe nebeneinander.
 
 - **Geprüft:** `code-reviewer`, `react-reviewer`, `a11y-architect`, `silent-failure-hunter`, `compliance-guard` ohne Vorwissen. Zwei Blocker und mehrere Muss behoben, je mit Test, der zuerst rot war: Fokus-Einschluss fehlte, Fokus ging verloren, wenn der auslösende Knopf mit dem neuen Stand wegfiel, Felder blieben während des Speicherns änderbar (eine Korrektur ginge still verloren), eine unlesbare 409 behauptete „steht schon da“. Zurück-Taste schließt das Blatt mit.
 - **Bewusst anders als gefragt:** Ein Konflikt ohne lesbaren Stand heißt „Stand unklar: Ob diese Eingabe gespeichert ist, lässt sich gerade nicht sagen.“ statt „Nicht gespeichert, Stand unklar“, weil eine vorherige Anfrage durchgegangen sein kann.

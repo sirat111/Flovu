@@ -97,7 +97,7 @@ Die Rechnung nennt je Zeile `piece_total_cents` (Preis eines Stücks mit Extras,
 
 ### Nachtrag 2026-11-04 (AP-078, Straße und Hausnummer weich)
 
-**Vermerk:** Status dieses Nachtrags: **vorgeschlagen**. Die Produktregel hat Sirat am 2026-11-01 entschieden (F12): Straße und Hausnummer werden bei einer Lieferung weich wie der Name, Hinweis statt Sperre; PLZ/Ort bleiben Pflicht. Die technische Form stammt von `architect`; Sirat stimmt ihr noch zu. Der Weg zum Nachtragen steht im Nachtrag 2026-11-04 von [ADR 0022](0022-bestellung-aendern-fassungen-spaltengrant.md).
+**Vermerk:** Status dieses Nachtrags: **angenommen (Sirat, 2026-11-04)**. Die Produktregel hat Sirat am 2026-11-01 entschieden (F12): Straße und Hausnummer werden bei einer Lieferung weich wie der Name, Hinweis statt Sperre; PLZ/Ort bleiben Pflicht. Die technische Form stammt von `architect`; Sirat hat sie mit der Vorführung am 2026-11-04 bestätigt. Der Weg zum Nachtragen steht im Nachtrag 2026-11-04 von [ADR 0022](0022-bestellung-aendern-fassungen-spaltengrant.md).
 
 **Anlass.** Das Schema sperrt heute das Anlegen ohne Straße oder Hausnummer. Zone, Gebühr und Mindestwert hängen aber nur an PLZ und Ortsteil (`ZoneLookupAddress`, ADR 0029), die Rechnung braucht beides nicht.
 
