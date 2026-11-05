@@ -34,6 +34,7 @@ import {
 } from './OverviewNotes';
 import { Toast } from './Toast';
 import type { ListPhase } from './use-command-focus';
+import { useWorkHold } from '../pwa/work-holds';
 import { useOrderCommands } from './use-order-commands';
 import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from './order-url';
 
@@ -419,6 +420,10 @@ export function OrdersView({
   useEffect(() => {
     if (addressOrderId !== null && addressOrderId !== selectedId && !addressBusy) closeLayer();
   }, [addressOrderId, addressBusy, selectedId, closeLayer]);
+
+  // Das Detailblatt allein liest nur und kommt nach einem Neuladen aus der Adresse wieder; jede Ebene darauf
+  // (Rückfrage, Storno mit Freitext, Adresse nachtragen) liegt nur im Arbeitsspeicher.
+  useWorkHold(layer !== null);
 
   const covered = sheetOpen || layer !== null;
   useEffect(() => {

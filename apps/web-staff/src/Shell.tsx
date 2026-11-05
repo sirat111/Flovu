@@ -47,6 +47,8 @@ import { CREATED_DURING_OUTAGE_TEXT } from './new-order/OrderConfirmation';
 import { hasVisibleOutageHint, NO_OUTAGE_MARKS, type OutageMarks } from './new-order/outage-marks';
 import type { DraftsStore } from './new-order/use-drafts-store';
 import { isNewOrderSheetEntry } from './new-order/use-sheet-history';
+import { useReloadAnnouncement } from './pwa/AppVersionNote';
+import { useWorkHold } from './pwa/work-holds';
 import { TodayView } from './today/TodayView';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
 
@@ -329,6 +331,9 @@ export function Shell({
     if (shellMountedRef.current) onSessionExpiredRef.current();
   }, []);
   const [view, setView] = useState<ShellView>(() => viewFromPath(window.location.pathname));
+  // Auf „Neue Bestellung“ nimmt jemand an, auch bevor etwas getippt ist: ein Neuladen schlösse die Tastatur
+  // und setzte eine gewählte Abholung still auf Lieferung zurück. Das schließt auch die Blätter der Seite ein.
+  useWorkHold(view === 'new');
   // Meldungen der Hülle. Jede ist ein neuer Textknoten (fortlaufender Schlüssel), damit auch eine
   // Wiederholung angesagt wird.
   const [notes, setNotes] = useState<{
@@ -350,6 +355,7 @@ export function Shell({
     (text: string) => setSpoken((last) => ({ text, key: (last?.key ?? 0) + 1 })),
     [],
   );
+  useReloadAnnouncement(speak);
   // Wechsel der Verbindung: einmal ansagen; ein schon beim Einhängen geltender Ausfall verzögert.
   useOutageAnnouncement({
     connection,

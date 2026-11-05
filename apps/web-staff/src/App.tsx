@@ -10,7 +10,7 @@ import { OUTAGE_NOTE_ATTRIBUTE, OutageAnnouncer, OutageNote } from './connectivi
 import { createTransportSignal, type TransportSignal } from './connectivity/transport-signal';
 import { useConnectivity, type ConnectivityTicker } from './connectivity/use-connectivity';
 import { NO_OUTAGE_MARKS, nextOutageMarks, type OutageMarks } from './new-order/outage-marks';
-import { newDraftId } from './new-order/order-draft';
+import { draftHoldsWork, newDraftId } from './new-order/order-draft';
 import {
   hasPendingSubmission,
   useDraftsStore,
@@ -42,6 +42,15 @@ import {
 import { NavBar, type NavPerson } from './NavBar';
 import { formatClock } from './orders/format';
 import { readOrderIdFromUrl } from './orders/order-url';
+import type { UpdateStatus } from './pwa/app-update';
+import { LooseUpdateNote, UpdateStatusContext } from './pwa/AppVersionNote';
+import {
+  createWorkHolds,
+  useHeldWhile,
+  useWorkHold,
+  WorkHoldsProvider,
+  type WorkHolds,
+} from './pwa/work-holds';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
 
 // Anmelde-Oberflaeche der Annahme-PWA (ADR 0025/0036/0037, Prototyp annahme-anmelden). Ein Bildschirm
@@ -59,6 +68,26 @@ type PinError =
   'invalid' | 'locked' | 'throttled' | 'network' | 'timeout' | 'bad_request' | 'error';
 type LoadError = 'throttled' | 'bad_request' | 'network' | 'timeout' | 'error';
 type ConnectVariant = 'network' | 'timeout' | 'error';
+
+// Was ein Neuladen auf diesem Bildschirm verlöre. Über alle Bildschirme, damit ein neuer eine Antwort
+// braucht. Die Personenliste verliert nichts; eine gewählte Person oder eine Ziffer schon. Der Code aus der
+// Rückfrage steht nur noch im Arbeitsspeicher, weil die Adresse ihn beim Start abgibt.
+function screenHoldsWork(state: State): boolean {
+  switch (state.screen) {
+    case 'entering':
+    case 'confirm_code':
+      return true;
+    case 'signin':
+      return state.selectedId !== null || state.active?.loggingOut === true;
+    case 'loading':
+    case 'start_error':
+    case 'setup':
+    case 'storage_unavailable':
+    case 'device_unknown':
+    case 'shell':
+      return false;
+  }
+}
 
 // Fehler, die von einer Störung kommen können (kein Netz, Zeitlimit, 5xx); bei offline/gestört oder
 // während der Prüfung ersetzt sie der Störungshinweis. Antworten des Servers (401, 423, 429, 400) bleiben.
@@ -447,6 +476,11 @@ export interface AppProps {
   readonly connectivityTicker?: ConnectivityTicker;
   // Verzögerung der Kurzansage, wenn die Hülle schon im Ausfall erscheint; ohne Angabe die der Hülle.
   readonly outageSayDelayMs?: number;
+  // Was ein Neuladen gerade verlöre; hereingereicht, weil die Übernahme neuer Fassungen außerhalb der App
+  // läuft. Ohne Angabe eigene.
+  readonly workHolds?: WorkHolds;
+  // Stand einer neuen App-Fassung; ohne Angabe gibt es keine (Entwicklung, Tests).
+  readonly updateStatus?: UpdateStatus;
 }
 
 export type SessionTicker = (onTick: () => void) => () => void;
@@ -490,17 +524,29 @@ export function App(props: AppProps) {
     else if (connection === 'online' && isOffline(seenConnection)) setReconnected(true);
   }
   const recovered = useCallback(() => setReconnected(false), []);
+  const [ownHolds] = useState(createWorkHolds);
+  const holds = props.workHolds ?? ownHolds;
+  // Ohne Verbindung startete ein Neuladen auf der Fehlerseite statt auf der stehenden Liste (ADR 0013);
+  // „Verbindung wieder da“ erinnert bis „Übergaben nachgetragen“ ans Nachtragen und läge danach im Nichts.
+  useHeldWhile(
+    holds,
+    drafts.state.drafts.some(draftHoldsWork) || connection !== 'online' || reconnected,
+  );
   return (
-    <ErrorBoundary canReturn>
-      <AppScreens
-        {...props}
-        drafts={drafts}
-        connection={connection}
-        outageMarks={nextMarks}
-        reconnected={reconnected}
-        onRecovered={recovered}
-      />
-    </ErrorBoundary>
+    <WorkHoldsProvider value={holds}>
+      <UpdateStatusContext.Provider value={props.updateStatus ?? null}>
+        <ErrorBoundary canReturn>
+          <AppScreens
+            {...props}
+            drafts={drafts}
+            connection={connection}
+            outageMarks={nextMarks}
+            reconnected={reconnected}
+            onRecovered={recovered}
+          />
+        </ErrorBoundary>
+      </UpdateStatusContext.Provider>
+    </WorkHoldsProvider>
   );
 }
 
@@ -550,6 +596,7 @@ function AppScreens({
   useEffect(() => {
     if (deviceReset) clearDrafts();
   }, [deviceReset, clearDrafts]);
+  useWorkHold(screenHoldsWork(state) || resetWhilePending);
   // Eingaben mit Kundenangaben bleiben höchstens bis zum Ende des Geschäftstags. Den Tag meldet der
   // Server mit jeder Sitzung (Start, Anmeldung, Rückkehr ans Tablet); eine eigene Uhr gibt es dafür nicht.
   const { observeBusinessDay } = drafts;
@@ -981,6 +1028,10 @@ function AppScreens({
           connection={connection}
           {...(outageSayDelayMs === undefined ? {} : { mountDelayMs: outageSayDelayMs })}
         />
+      )}
+      {/* Hülle und Personenwechsel tragen den Stand in ihrer Leiste. */}
+      {state.screen === 'shell' || (state.screen === 'signin' && state.active !== null) ? null : (
+        <LooseUpdateNote />
       )}
     </>
   );
@@ -1548,6 +1599,7 @@ function SetupScreen({
   readonly onEmpty: () => void;
 }) {
   const [code, setCode] = useState('');
+  useWorkHold(code !== '');
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <main className="empty">

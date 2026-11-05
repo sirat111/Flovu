@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
-import { type Tx, getDb } from './pool.js';
+import { type Tx, runInTransaction } from './pool.js';
 
 const TenantIdSchema = z.uuid();
 
@@ -8,7 +8,7 @@ const TenantIdSchema = z.uuid();
 // am Transaktionsende, sodass keine Pool-Verbindung einen fremden Tenant weitertraegt.
 export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const id = TenantIdSchema.parse(tenantId);
-  return getDb().transaction(async (tx) => {
+  return runInTransaction(async (tx) => {
     await tx.execute(sql`select set_config('app.tenant_id', ${id}, true)`);
     return fn(tx);
   });

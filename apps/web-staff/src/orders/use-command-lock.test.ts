@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createWorkHolds, WorkHoldsProvider, type WorkHolds } from '../pwa/work-holds';
 import { BUSY_TEXT } from './end-actions';
 import { useCommandLock } from './use-command-lock';
 
@@ -221,5 +223,57 @@ describe('useCommandLock: stabile Handler', () => {
     expect(after.showBusy).toBe(before.showBusy);
     expect(after.showToast).toBe(before.showToast);
     expect(after.dismissToast).toBe(before.dismissToast);
+  });
+});
+
+// Ein laufender Befehl hält jede neue App-Fassung auf, schon im selben Tipp und auch dann, wenn die Ansicht
+// währenddessen aushängt: die Anfrage läuft weiter, und erst ihre Antwort gibt die Sperre frei.
+describe('useCommandLock: offene Arbeit', () => {
+  function withHolds(holds: WorkHolds) {
+    return renderHook(() => useCommandLock(), {
+      wrapper: ({ children }: { readonly children: ReactNode }) =>
+        createElement(WorkHoldsProvider, { value: holds }, children),
+    });
+  }
+
+  it('hält ab acquire, noch vor dem nächsten Zeichnen, bis release', () => {
+    const holds = createWorkHolds();
+    const { result } = withHolds(holds);
+
+    let heldInSameTap = false;
+    act(() => {
+      result.current.acquire({ orderId: ORDER_A, command: 'acknowledge' });
+      heldInSameTap = holds.isHeld();
+    });
+    expect(heldInSameTap).toBe(true);
+
+    act(() => result.current.release());
+    expect(holds.isHeld()).toBe(false);
+  });
+
+  it('hält über das Aushängen hinaus, bis die Antwort freigibt', () => {
+    const holds = createWorkHolds();
+    const { result, unmount } = withHolds(holds);
+    act(() => {
+      result.current.acquire({ orderId: ORDER_A, command: 'end' });
+    });
+
+    unmount();
+    expect(holds.isHeld()).toBe(true);
+
+    result.current.release();
+    expect(holds.isHeld()).toBe(false);
+  });
+
+  it('hält ein abgelehntes zweites acquire nicht doppelt', () => {
+    const holds = createWorkHolds();
+    const { result } = withHolds(holds);
+    act(() => {
+      result.current.acquire({ orderId: ORDER_A, command: 'end' });
+      result.current.acquire({ orderId: ORDER_B, command: 'end' });
+    });
+
+    act(() => result.current.release());
+    expect(holds.isHeld()).toBe(false);
   });
 });

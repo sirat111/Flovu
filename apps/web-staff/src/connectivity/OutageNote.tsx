@@ -1,5 +1,6 @@
 import { useCallback, useId, useState, type Ref } from 'react';
 import { OfflineIcon } from '../icons';
+import { useReloadAnnouncement } from '../pwa/AppVersionNote';
 import { isOffline, type ConnectionStatus } from './connectivity';
 import { BACK_SAID, outageNoticeOf, type OutageNotice } from './outage-notice';
 import { MOUNT_OUTAGE_SAY_DELAY_MS, useOutageAnnouncement } from './use-outage-announcement';
@@ -75,6 +76,7 @@ export function OutageAnnouncer({
     mountDelayMs,
     alreadyHeard: focusOnOutageNote,
   });
+  useReloadAnnouncement(speak);
   // `aria-live` statt `role="status"`: für Vorleser gleich höflich, aber kein zweiter Status neben dem
   // sichtbaren Ladehinweis der Bildschirme.
   return (

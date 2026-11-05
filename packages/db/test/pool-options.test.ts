@@ -40,13 +40,30 @@ describe('poolOptions', () => {
 
   // `statement_timeout` wirkt nur im Server, `connectionTimeoutMillis` nur beim Holen der Verbindung.
   // Antwortet eine halb offene Verbindung nie (Server eingefroren, Failover, NAT verworfen), bricht
-  // erst das Abfrage-Limit im Client ab. Verworfen wird die Verbindung danach nur auf dem direkten
-  // Pool-Weg (`pool.query`, etwa die Erreichbarkeitsprüfung); in Transaktionen (`withTenant` über
-  // drizzle) geht sie heute unverworfen an den Pool zurück. Der Puffer lässt dem Server Vorrang, damit
-  // sein eigener Abbruch zuerst greift.
+  // erst das Abfrage-Limit im Client ab; danach wird die Verbindung verworfen
+  // (connection-discard.db.test.ts). Der Puffer lässt dem Server Vorrang, damit sein eigener Abbruch
+  // zuerst greift.
   it('bricht eine Abfrage im Client fünf Sekunden nach dem Server-Limit ab', () => {
     const options = poolOptions(resolvePoolConfig({ VITEST: 'true' }));
     expect(options.query_timeout).toBe(15_000 + 5_000);
+  });
+
+  it('rechnet einen eingestellten Puffer auf das Server-Limit auf', () => {
+    const options = poolOptions(
+      resolvePoolConfig({
+        VITEST: 'true',
+        FLUVO_STATEMENT_TIMEOUT_MS: '500',
+        FLUVO_QUERY_TIMEOUT_BUFFER_MS: '100',
+      }),
+    );
+    expect(options.query_timeout).toBe(600);
+  });
+
+  // Der Puffer ist die einzige Stellschraube: das Client-Limit kann so nie vor dem Server-Limit greifen.
+  it('lehnt einen Puffer von null ab, damit der Server immer zuerst abbrechen darf', () => {
+    expect(() => resolvePoolConfig({ VITEST: 'true', FLUVO_QUERY_TIMEOUT_BUFFER_MS: '0' })).toThrow(
+      /FLUVO_QUERY_TIMEOUT_BUFFER_MS/,
+    );
   });
 
   it('hält die Verbindungen mit TCP-Keepalive wach, damit tote Verbindungen auffallen', () => {

@@ -21,6 +21,7 @@ import { countText, staleText, viewOf } from './day-view';
 import type { DayFilters } from './day-filters';
 import { DayNotes, ReloadFailedNote } from './DayNotes';
 import { DaySearchField } from './DaySearchField';
+import { useWorkHold } from '../pwa/work-holds';
 import { SearchNotes } from './SearchNotes';
 import { TodaySheet } from './TodaySheet';
 import { useDayOrders } from './use-day-orders';
@@ -133,6 +134,8 @@ export function TodayView({
   }, [failure, titleRef]);
 
   const hasQuery = normalizeSearchText(search.query) !== '';
+  // Der Begriff steht bewusst nur im Arbeitsspeicher (Regel 8); ein Neuladen nähme ihn mitten in der Suche.
+  useWorkHold(hasQuery);
   const view = state.kind === 'ready' ? viewOf(state, search, filters) : null;
   const outcome = state.kind === 'ready' ? state.outcome : null;
   const failureSpeaks = outcome?.kind !== 'failed' || pageSpeaks(outcome.stamp, changes);
