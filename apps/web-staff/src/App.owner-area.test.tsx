@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import type { AppProps } from './App';
+import type { OwnerMenuApi } from './api/owner-menu';
 import {
   ALEX,
   areaTile,
@@ -21,11 +22,42 @@ import { createWorkHolds } from './pwa/work-holds';
 import { isOwnerAreaEntryOf, OWNER_PATH, ownerAreaEntry } from './view-url';
 
 // Inhaberbereich (ADR 0050 Punkt 4, 5): Person und PIN wie die Annahme, die Rolle kommt vom Server. Der
-// Eintritt ersetzt eine Annahme-Sitzung, das Verlassen über das Logo beendet die Inhaber-Sitzung. Die
-// Oberfläche nachgeladen und ehrlich leer. APIs hereingereicht, erfundene Testdaten.
+// Eintritt ersetzt eine Annahme-Sitzung, das Verlassen über das Logo beendet die Inhaber-Sitzung. Der Inhalt
+// wird nachgeladen; die Seite selbst prüft OwnerShell.test.tsx. APIs hereingereicht, erfundene Testdaten.
 
 const PIN = ['1', '3', '5', '7'];
 const loadOwnerShell = () => Promise.resolve({ default: OwnerShell });
+const DISH = '0b0b0b0b-0b0b-4b0b-8b0b-000000000001';
+const ownerMenuApi: OwnerMenuApi = {
+  getMenu: async () => ({
+    status: 'ok',
+    menu: {
+      categories: [
+        {
+          id: '0a0a0a0a-0a0a-4a0a-8a0a-000000000001',
+          name: 'Pizza (erfunden)',
+          items: [
+            {
+              id: DISH,
+              name: 'Pizza Funghi (erfunden)',
+              item_number: '23',
+              available: true,
+              variants: [
+                { id: '0c0c0c0c-0c0c-4c0c-8c0c-000000000001', name: 'klein', price_cents: 850 },
+              ],
+              options: [],
+              ingredients: [],
+            },
+          ],
+        },
+      ],
+      incomplete: [],
+    },
+  }),
+  createIngredient: async () => ({ status: 'session_expired' }),
+  updateIngredient: async () => ({ status: 'unclear' }),
+  archiveIngredient: async () => ({ status: 'unclear' }),
+};
 
 function renderApp(auth = fakeAuth(), extra: Partial<AppProps> = {}) {
   const view = render(
@@ -34,6 +66,7 @@ function renderApp(auth = fakeAuth(), extra: Partial<AppProps> = {}) {
       ordersApi={emptyOrdersApi}
       newOrderApi={newOrderApi}
       loadOwnerShell={loadOwnerShell}
+      ownerMenuApi={ownerMenuApi}
       {...extra}
     />,
   );
@@ -53,7 +86,7 @@ function atOwnerArea(): void {
 }
 
 async function findOwnerArea(): Promise<HTMLElement> {
-  return screen.findByRole('heading', { name: 'Inhaberbereich' });
+  return screen.findByRole('heading', { name: 'Speisekarte' });
 }
 
 beforeEach(() => {
@@ -92,13 +125,43 @@ describe('Inhaber anmelden', () => {
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
-  it('ist ehrlich leer und erfindet keine Inhalte', async () => {
+  it('zeigt die Speisekarte des Servers und keinen Platzhalter mehr', async () => {
     renderApp();
     await ownerSignIn();
 
     await findOwnerArea();
-    expect(screen.getByRole('main').textContent).toContain('noch im Aufbau');
-    expect(within(screen.getByRole('main')).queryAllByRole('link')).toHaveLength(0);
+    const main = screen.getByRole('main');
+    expect(await within(main).findByText('Pizza Funghi (erfunden)')).toBeDefined();
+    expect(main.textContent).not.toContain('noch im Aufbau');
+    expect(within(main).queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('macht den Kopf hinter einem offenen Blatt inert, das Logo ist danach wieder da', async () => {
+    atOwnerArea();
+    renderApp(fakeAuth(sessionOf(OWNER)));
+    await findOwnerArea();
+    const header = screen.getByRole('banner');
+    expect(header.hasAttribute('inert')).toBe(false);
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Bearbeiten/ }));
+    await screen.findByRole('dialog');
+    await waitFor(() => expect(header.hasAttribute('inert')).toBe(true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+    await waitFor(() => expect(header.hasAttribute('inert')).toBe(false));
+  });
+
+  it('führt nach abgelaufener Sitzung beim Speichern auf die Inhaber-Anmeldung, nicht in die Annahme', async () => {
+    atOwnerArea();
+    renderApp(fakeAuth(sessionOf(OWNER)));
+    await findOwnerArea();
+    fireEvent.click(await screen.findByRole('button', { name: /^Bearbeiten/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Zutat anlegen' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Mais (erfunden)' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Zutat speichern' }));
+
+    await screen.findByRole('heading', { name: 'Inhaber anmelden' });
+    expect(screen.getByText('Bitte neu anmelden.')).toBeDefined();
   });
 
   it('bleibt nach dem Neuladen auf der Adresse des Bereichs drin', async () => {
@@ -113,7 +176,7 @@ describe('Inhaber anmelden', () => {
     renderApp(fakeAuth(sessionOf(ALEX)));
 
     await screen.findByRole('group', { name: 'Neue Bestellung' });
-    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Speisekarte' })).toBeNull();
     expect(window.location.pathname).toBe('/');
   });
 
@@ -121,7 +184,7 @@ describe('Inhaber anmelden', () => {
     renderApp(fakeAuth(sessionOf(OWNER)));
 
     await screen.findByRole('group', { name: 'Neue Bestellung' });
-    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Speisekarte' })).toBeNull();
   });
 
   it('sagt beim Aufstieg aus der Annahme vorab, wer abgemeldet wird, nie als Fehler', async () => {
@@ -181,7 +244,7 @@ describe('Neuladen und Adresse', () => {
     renderApp(fakeAuth(sessionOf(OWNER)));
 
     await screen.findByRole('group', { name: 'Neue Bestellung' });
-    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Speisekarte' })).toBeNull();
     expect(window.location.pathname).toBe('/');
   });
 
@@ -190,7 +253,7 @@ describe('Neuladen und Adresse', () => {
     renderApp(fakeAuth(sessionOf(OWNER)));
 
     await screen.findByRole('group', { name: 'Neue Bestellung' });
-    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Speisekarte' })).toBeNull();
     expect(window.location.pathname).toBe('/');
   });
 
@@ -205,7 +268,7 @@ describe('Neuladen und Adresse', () => {
     renderApp(auth);
 
     await screen.findByRole('group', { name: 'Neue Bestellung' });
-    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Speisekarte' })).toBeNull();
   });
 
   it('Neuladen auf der Inhaber-Anmeldung vor der PIN führt nicht hinein', async () => {
@@ -221,7 +284,7 @@ describe('Neuladen und Adresse', () => {
     renderApp(auth);
 
     await screen.findByRole('group', { name: 'Neue Bestellung' });
-    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Speisekarte' })).toBeNull();
   });
 
   it('nach dem Verlassen bleibt keine Marke: Neue Anmeldung in der Annahme führt nicht hinein', async () => {
@@ -241,7 +304,7 @@ describe('Neuladen und Adresse', () => {
     renderApp(auth);
 
     await screen.findByRole('group', { name: 'Neue Bestellung' });
-    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Speisekarte' })).toBeNull();
   });
 });
 
@@ -266,7 +329,7 @@ describe('Zugang verweigert', () => {
     );
     expect(auth.calls.logout).toBe(1);
     expect(auth.session).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Speisekarte' })).toBeNull();
     expect(areaTile('Annahme').textContent).not.toContain('ist angemeldet');
   });
 
@@ -331,7 +394,7 @@ describe('Inhaberbereich verlassen', () => {
     tapLogo();
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('nicht geklappt'));
-    expect(screen.getByRole('heading', { name: 'Inhaberbereich' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Speisekarte' })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Wähle deinen Bereich' })).toBeNull();
 
     auth.logoutReply = null;
@@ -440,7 +503,7 @@ describe('Zurück-Geste im Inhaberbereich', () => {
     window.history.back();
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('nicht geklappt'));
-    expect(screen.getByRole('heading', { name: 'Inhaberbereich' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Speisekarte' })).toBeDefined();
     expect(window.location.pathname).toBe(OWNER_PATH);
     expect(auth.session?.user.role).toBe('owner');
 

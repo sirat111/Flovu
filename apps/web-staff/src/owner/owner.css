@@ -1,0 +1,250 @@
+/* Seitenlayout des Inhaberbereichs nach dem Prototyp (prototyp/shared/inhaber.css), Handy zuerst, nur Tokens. Das
+   Stylesheet kommt mit dem nachgeladenen Bereich und bleibt danach im Dokument, deshalb liegt alles unter
+   `.owner-page` bzw. `.owner-sheet`: Die Annahme nutzt dieselben Klassennamen anders. */
+
+.owner-page .page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 var(--space-5) var(--space-7);
+}
+.owner-page .page__title {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+.owner-page .page__title h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.owner-page .page__sub {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.owner-page .panel {
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+.owner-page .panel h2 {
+  font-size: var(--text-md);
+}
+.owner-page .card-search {
+  flex: 1 1 100%;
+}
+.owner-page .page__lanes {
+  display: grid;
+  gap: var(--space-4);
+}
+.owner-page .item__sub {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--color-ink-2);
+}
+/* Gewählt nie nur über den Flächenton: Rahmen in Info-Blau plus Häkchen im Knopf. */
+.owner-page .chips .btn {
+  background: var(--color-surface-2);
+}
+.owner-page .chips .btn:hover,
+.owner-page .chips .btn[aria-pressed='true'] {
+  background: var(--color-surface-3);
+}
+.owner-page .chips .btn[aria-pressed='true'] {
+  outline: 3px solid var(--color-info);
+  outline-offset: -3px;
+  font-weight: var(--weight-bold);
+}
+.owner-page .chips .btn[aria-pressed='true']:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .owner-page .chips .btn[aria-pressed='true']:not(:focus-visible) {
+    outline-color: CanvasText;
+  }
+}
+
+/* Blatt */
+.owner-sheet .sheet__body {
+  display: grid;
+  gap: var(--space-4);
+}
+.owner-sheet .form__title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+.owner-sheet .panel__hint {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.owner-sheet .sheet__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+/* Aufklappbar */
+.owner-sheet .more {
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.owner-sheet .more > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  list-style: none;
+}
+.owner-sheet .more > summary::-webkit-details-marker {
+  display: none;
+}
+.owner-sheet .more > summary .icon {
+  transform: rotate(90deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.owner-sheet .more[open] > summary .icon {
+  transform: rotate(-90deg);
+}
+.owner-sheet .more__body {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
+}
+.owner-sheet .more .field__input {
+  background: var(--color-surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .owner-sheet .more > summary .icon {
+    transition: none;
+  }
+}
+
+/* Zutaten: Zeilen ohne eigene Fläche, damit nicht Karte in Karte steht; auch am Handy Name links, Knopf rechts. */
+.owner-sheet .ings .btn:not(.btn--primary, .btn--attention) {
+  background: var(--color-surface);
+}
+.owner-sheet .ings .btn:not(.btn--primary, .btn--attention):hover {
+  background: var(--color-surface-3);
+}
+.owner-sheet .ings > .btn {
+  justify-self: start;
+}
+.owner-sheet .ings__list {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-sheet .setrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--target-compact);
+}
+.owner-sheet .setrow__main {
+  display: grid;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+}
+.owner-sheet .setrow__main b {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.owner-sheet .setrow__main > span {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.owner-sheet .setrow__main .is-info {
+  color: var(--color-info);
+  font-weight: var(--weight-semibold);
+}
+.owner-sheet .setrow__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.owner-sheet .setrow .btn {
+  min-height: var(--target-compact);
+  padding: 0 var(--space-4);
+}
+.owner-sheet .setrow .btn[aria-disabled='true'] {
+  color: var(--color-ink-3);
+}
+.owner-sheet .ingex {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+}
+.owner-sheet .ingex__title {
+  color: var(--color-ink-2);
+}
+.owner-sheet .ingex ul {
+  display: grid;
+  gap: var(--space-1);
+}
+.owner-sheet .ingex li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+.owner-sheet .ingex__sum {
+  font-weight: var(--weight-bold);
+}
+.owner-sheet .ingform {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.owner-sheet .ingform__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.owner-sheet .ingform__acts .btn {
+  flex: 1 1 auto;
+}
+
+/* Tablet quer: die ganze Breite nutzen. Handy und Tablet hoch bleiben eine Spalte. */
+@media (min-width: 1024px) {
+  .owner-page .page {
+    max-width: none;
+    padding-left: var(--space-6);
+    padding-right: var(--space-6);
+  }
+  .owner-page .page__lanes {
+    display: block;
+    columns: 2;
+    column-gap: var(--space-4);
+  }
+  .owner-page .page__lanes > .lane {
+    break-inside: avoid;
+    margin-bottom: var(--space-4);
+  }
+}
+
+@media (max-width: 640px) {
+  .owner-page .page {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+  .owner-page .panel {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+  .owner-sheet .sheet__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

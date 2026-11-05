@@ -22,6 +22,13 @@ import {
   CreateOrderTakeawayInputSchema,
 } from '../create-order.js';
 import {
+  ArchiveMenuItemIngredientInputSchema,
+  CHANGE_REQUIRED_MESSAGE,
+  changesSomething,
+  CreateMenuItemIngredientInputSchema,
+  IngredientChangeShape,
+} from '../menu-ingredient-commands.js';
+import {
   refineOneTime,
   RescheduleToClockSchema,
   RescheduleToMinutesSchema,
@@ -48,6 +55,27 @@ import {
 // Zod 4 erlaubt `.omit()` nicht auf verfeinerten Objekten. `recordCollection` wird deshalb aus den
 // unverfeinerten Feldern abgeleitet; die Regel „occurred_at nur mit collected_late" prueft der Kern
 // ueber das volle Schema, bevor etwas geschrieben wird.
+
+// Zutatenpflege (Inhaber-Sitzung): Gericht und Zutat stehen im Pfad, Rolle und Akteur kommen aus der Sitzung.
+export const CreateMenuItemIngredientBodySchema = CreateMenuItemIngredientInputSchema.omit({
+  role: true,
+  actor: true,
+  item_id: true,
+}).strict();
+export type CreateMenuItemIngredientBody = z.infer<typeof CreateMenuItemIngredientBodySchema>;
+
+export const UpdateMenuItemIngredientBodySchema = z
+  .object(IngredientChangeShape)
+  .strict()
+  .refine(changesSomething, { message: CHANGE_REQUIRED_MESSAGE });
+export type UpdateMenuItemIngredientBody = z.infer<typeof UpdateMenuItemIngredientBodySchema>;
+
+export const ArchiveMenuItemIngredientBodySchema = ArchiveMenuItemIngredientInputSchema.omit({
+  role: true,
+  actor: true,
+  ingredient_id: true,
+}).strict();
+export type ArchiveMenuItemIngredientBody = z.infer<typeof ArchiveMenuItemIngredientBodySchema>;
 
 // POST /devices (Inhaber-Sitzung): ein `tenant_id` im Body ist ein Fremdfeld.
 export const RegisterDeviceBodySchema = RegisterDeviceInputSchema.omit({

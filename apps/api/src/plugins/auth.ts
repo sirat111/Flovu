@@ -41,6 +41,14 @@ export function authOf(request: FastifyRequest): RequestAuth {
   return request.auth;
 }
 
+// Inhaber-Routen (ADR 0050 Punkt 5), hinter `requireSession`. Vor der Body-Pruefung, damit Nicht-Inhaber nichts
+// ueber die Body-Form erfahren.
+export const requireOwner: preHandlerAsyncHookHandler = async (request, reply) => {
+  if (authOf(request).role !== 'owner') {
+    await reply.code(403).send({ error: 'forbidden' });
+  }
+};
+
 export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opts) => {
   // Unsigniert: das Sitzungs-Token ist selbst 256 Bit Zufall und wird serverseitig nachgeschlagen.
   await app.register(fastifyCookie);

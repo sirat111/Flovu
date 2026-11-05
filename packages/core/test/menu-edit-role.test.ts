@@ -15,7 +15,8 @@ const CASES: ReadonlyArray<{
     | 'change_allergens'
     | 'set_availability'
     | 'archive'
-    | 'restore';
+    | 'restore'
+    | 'edit_ingredients';
   readonly allowed: boolean;
 }> = [
   { role: 'owner', action: 'create', allowed: true },
@@ -32,6 +33,8 @@ const CASES: ReadonlyArray<{
   { role: 'annahme', action: 'archive', allowed: true },
   { role: 'owner', action: 'restore', allowed: true },
   { role: 'annahme', action: 'restore', allowed: false },
+  { role: 'owner', action: 'edit_ingredients', allowed: true },
+  { role: 'annahme', action: 'edit_ingredients', allowed: false },
 ];
 
 describe('assertMenuEditRole', () => {

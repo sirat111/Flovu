@@ -8,6 +8,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { menuItems } from './menu-items.js';
@@ -35,6 +36,11 @@ export const menuItemIngredients = pgTable(
     }),
     unique('menu_item_ingredients_tenant_item_id_uq').on(t.tenantId, t.itemId, t.id),
     index('menu_item_ingredients_tenant_item_idx').on(t.tenantId, t.itemId),
+    // Je Gericht jeder Name einmal, ohne Gross/klein; eine entfernte Zutat gibt ihren Namen frei. Der Name ist
+    // Vertrag mit `createMenuItemIngredient` (Unique-Verletzung → `name_taken`).
+    uniqueIndex('menu_item_ingredients_tenant_item_name_uq')
+      .on(t.tenantId, t.itemId, sql`lower(${t.name})`)
+      .where(sql`${t.archivedAt} is null`),
     check('menu_item_ingredients_credit_cents_ck', sql`credit_cents >= 0`),
   ],
 );

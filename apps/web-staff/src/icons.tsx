@@ -225,6 +225,11 @@ export function ChevronIcon({
   return <LineIcon d="M9 6l6 6-6 6" className={className} />;
 }
 
+// Pfeil eines aufklappbaren Abschnitts (Prototyp `chevron`); wie er steht, regelt der Abschnitt.
+export function DisclosureIcon() {
+  return <LineIcon d="M9 6l6 6-6 6" />;
+}
+
 // Verweis nach außen (öffnet im Browser): Pfeil aus dem Kasten.
 export function ExternalIcon() {
   return (

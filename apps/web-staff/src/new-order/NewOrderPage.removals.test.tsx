@@ -623,6 +623,71 @@ describe('Bestellzettel: Weggelassenes', () => {
   });
 });
 
+// Der Inhaber entfernt eine Zutat, während ein Entwurf sie noch weglässt: Die geladene Karte kennt sie noch, der
+// Server lehnt die Position ab (ADR 0049 Punkt 4).
+describe('Zutat, die der Inhaber inzwischen entfernt hat', () => {
+  function rejectedPreview(): PreviewOrderResult {
+    return {
+      status: 'ok',
+      preview: OrderPreviewResponseSchema.parse({
+        quote: {
+          open: true,
+          order_type: 'pickup',
+          goods: { ok: false, error: 'not_found', item_index: 0 },
+          charge: null,
+        },
+        verdict: { ok: false, error: 'not_found' },
+        contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
+        manual_total: null,
+      }),
+    };
+  }
+
+  function draftWithout(): OrderDraft {
+    const start = funghi();
+    const line = start.lines[0];
+    if (line === undefined) throw new Error('test setup');
+    return { ...start, lines: [{ ...line, removedIngredientIds: [MUSHROOMS] }] };
+  }
+
+  it('zeigt an der Position einen Satz statt eines allgemeinen Fehlers', async () => {
+    const fake = fakeApi({ preview: rejectedPreview });
+    render(<DraftHolder api={fake.api} initialDraft={draftWithout()} />);
+    await advance();
+    await advance(DELAY_MS);
+
+    expect(ticket().textContent).toContain('nicht mehr auf der Karte');
+    expect(ticket().textContent).toContain(`− ${MUSHROOMS_NAME}`);
+  });
+
+  it('wird wieder rechenbar, sobald die Zutat aus der Position genommen ist', async () => {
+    const fake = fakeApi({
+      preview: (draft) =>
+        (draft.items[0]?.removed_ingredient_ids ?? []).length > 0
+          ? rejectedPreview()
+          : answerFor(draft),
+    });
+    render(<DraftHolder api={fake.api} initialDraft={draftWithout()} />);
+    await advance();
+    await advance(DELAY_MS);
+    await openSheet();
+
+    fireEvent.click(
+      within(sheet()).getByRole('button', { name: `ohne ${MUSHROOMS_NAME} zurücknehmen` }),
+    );
+    await advance();
+    await advance(DELAY_MS);
+
+    expect(ticket().textContent).not.toContain('nicht mehr auf der Karte');
+  });
+});
+
 function listNames(): string[] {
   return within(sheet())
     .queryAllByRole('list')

@@ -91,6 +91,8 @@ Ereignisnamen (K3, vorläufig bis K6): `order.created`, `order.acknowledged` (me
 
 Das Event-Log trägt auch Ereignisse **ohne Bestellbezug**: `menu_item.created` (Payload `item_id`, `variant_ids`, `tax_rate`, `allergens`), `.archived`, `.restored`, `.availability_changed`, `.price_changed` (Payload `variant_id`, `from`/`to`), `.tax_rate_changed`, `.allergens_changed`. Diese tragen **kein `order_id`/`seq`** (CHECK `(order_id is null) = (seq is null)`) und **keinen `idempotency_key`** — das Ergebnis von `appendOrderEvent` ist hier bedeutungslos (kein `already_recorded`, keine `seq`); die Idempotenz steckt in der Zustandsprüfung (`changed`). Nur IDs und betriebliche Werte in den Payloads, **keine Personendaten**. (Der Typname `OrderEventType` ist dadurch zu eng → Umbenennung erwägen, `open-questions.md` Q41.)
 
+Ebenso ohne Bestellbezug die **Zutatenpflege** (AP-094, ADR 0049, Befehle `createMenuItemIngredient`/`updateMenuItemIngredient`/`archiveMenuItemIngredient`, nur Inhaber über `assertMenuEditRole(role, 'edit_ingredients')`): `menu_ingredient.created` (Payload `item_id`, `ingredient_id`, `credit_cents`), `.updated` (`item_id`, `ingredient_id`, `name_changed`, `credit_from`, `credit_to`), `.archived` (`item_id`, `ingredient_id`) — **nie der Name**, damit das Protokoll unveränderlich bleibt und der Name pflegbar.
+
 ### AP-022: Zustandsübergänge `advanceOrder`/`cancelOrder` (`packages/core`)
 
 Muster für jeden weiteren Übergangs-Befehl der nächsten Scheiben.

@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import {
   createStaffUser,
   deactivateUser,
@@ -16,7 +16,7 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf } from '../plugins/auth.js';
+import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
 
 // Inhaber-Verwaltung (ADR 0026). Tenant, Rolle und Akteur kommen nur aus der Sitzung; die strict
 // Body-Schemas kennen diese Felder nicht, ein `role` im Body ist also ein Fremdfeld (400) — so laesst
@@ -30,13 +30,6 @@ export interface StaffAdminRoutesOptions {
 interface IdParams {
   readonly Params: { readonly id: string };
 }
-
-// Vor der Body-Pruefung, damit Nicht-Inhaber nichts ueber die Body-Form erfahren.
-const requireOwner: preHandlerAsyncHookHandler = async (request, reply) => {
-  if (authOf(request).role !== 'owner') {
-    await reply.code(403).send({ error: 'forbidden' });
-  }
-};
 
 export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);

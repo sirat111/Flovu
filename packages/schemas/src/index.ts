@@ -57,6 +57,20 @@ export {
   UpdateMenuItemInputSchema,
   type UpdateMenuItemInput,
 } from './menu-commands.js';
+export {
+  MAX_INGREDIENT_NAME_LENGTH,
+  MAX_INGREDIENT_CREDIT_CENTS,
+  CreateMenuItemIngredientInputSchema,
+  type CreateMenuItemIngredientInput,
+  UpdateMenuItemIngredientInputSchema,
+  type UpdateMenuItemIngredientInput,
+  ArchiveMenuItemIngredientInputSchema,
+  type ArchiveMenuItemIngredientInput,
+  CreateMenuItemIngredientResponseSchema,
+  type CreateMenuItemIngredientResponse,
+  MenuItemIngredientCommandResponseSchema,
+  type MenuItemIngredientCommandResponse,
+} from './menu-ingredient-commands.js';
 
 // Bestellung und createOrder
 export {
@@ -407,6 +421,13 @@ export {
   type DeactivateUserBody,
   RevokeDeviceBodySchema,
   type RevokeDeviceBody,
+  // Zutatenpflege des Inhabers
+  CreateMenuItemIngredientBodySchema,
+  type CreateMenuItemIngredientBody,
+  UpdateMenuItemIngredientBodySchema,
+  type UpdateMenuItemIngredientBody,
+  ArchiveMenuItemIngredientBodySchema,
+  type ArchiveMenuItemIngredientBody,
   // Suche nach dem Ende der Rufnummer (Seite „Heute")
   PhoneSuffixSchema,
   PhoneSuffixSearchBodySchema,
