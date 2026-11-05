@@ -16,11 +16,7 @@ import { mayAmend } from './amend-right.js';
 import { cashCollectionExists } from './collection-fact.js';
 import { resolveDeliveryTerms } from './delivery-terms.js';
 import type { Clock, IdSource } from './deps.js';
-import {
-  positionNotesFromItems,
-  readPositionNotes,
-  writePositionNotes,
-} from './order-item-notes.js';
+import { positionNotesFromItems, readPositionNotes } from './order-item-notes.js';
 import { resolveOrderLines } from './order-lines.js';
 import {
   computedTotalOf,
@@ -28,6 +24,11 @@ import {
   freezeOrderLines,
   type LimitCheckedOrder,
 } from './order-pricing.js';
+import {
+  type RevisionLine,
+  revisionLinesFrom,
+  writeOrderRevision,
+} from './order-revision-write.js';
 import { assertAffected, assertRecorded, TENANT } from './sql-helpers.js';
 
 // Aendert Positionen und/oder Bestellart einer offenen, unbezahlten Bestellung. Nichts wird
@@ -59,26 +60,13 @@ type ItemRow = {
   line_total_cents: string | number;
 };
 
-type LineToWrite = {
-  readonly position_no: number;
-  readonly item_name_snapshot: string;
-  readonly item_number_snapshot: string | null;
-  readonly variant_name_snapshot: string | null;
-  readonly quantity: number;
-  readonly unit_price_cents: number;
-  readonly tax_rate: string;
-  readonly tax_cents: number | null;
-  readonly options_snapshot: unknown;
-  readonly line_total_cents: number;
-};
-
 type Rejected = Extract<AmendOrderResult, { ok: false }>;
 
 async function readRevisionLines(
   tx: Tx,
   orderId: string,
   revision: number,
-): Promise<readonly LineToWrite[]> {
+): Promise<readonly RevisionLine[]> {
   const res = await tx.execute<ItemRow>(sql`
     select position_no, item_name_snapshot, item_number_snapshot, variant_name_snapshot, quantity,
            unit_price_cents, tax_rate, tax_cents, options_snapshot, line_total_cents
@@ -104,7 +92,7 @@ async function readRevisionLines(
 // `frozen` ist auch im Kopier-Pfad gesetzt, weil ein Wechsel zu Lieferung eine Gebuehr aufschlaegt, die
 // einen sonst gueltigen Abhol-Stand ueber die Gesamtobergrenze schieben kann.
 type ResolvedLines = {
-  readonly lines: readonly LineToWrite[];
+  readonly lines: readonly RevisionLine[];
   readonly subtotal_cents: number;
   readonly frozen: LimitCheckedOrder;
 };
@@ -118,19 +106,11 @@ async function resolveAmendedLines(
     const resolved = await resolveOrderLines(tx, items);
     if (!resolved.ok) return { ok: false, error: resolved.error };
     const frozen = freezeOrderLines(resolved.lines);
-    const lines = frozen.lines.map((line, index) => ({
-      position_no: index + 1,
-      item_name_snapshot: line.item_name,
-      item_number_snapshot: line.item_number ?? null,
-      variant_name_snapshot: line.variant_name,
-      quantity: line.quantity,
-      unit_price_cents: line.unit_price_cents,
-      tax_rate: line.tax_rate,
-      tax_cents: line.tax_cents,
-      options_snapshot: line.options_snapshot,
-      line_total_cents: line.line_total_cents,
-    }));
-    return { lines, subtotal_cents: frozen.subtotal_cents, frozen };
+    return {
+      lines: revisionLinesFrom(frozen.lines),
+      subtotal_cents: frozen.subtotal_cents,
+      frozen,
+    };
   }
   // Kopier-Pfad (reiner Bestellartwechsel): die Fassung unveraendert uebernehmen. Die Extras werden
   // fuer `frozen` bewusst nicht rekonstruiert: die Einzelpreise stammen aus einer bereits geprueften
@@ -332,31 +312,20 @@ export async function amendOrder(
       ? positionNotesFromItems(data.items)
       : await readPositionNotes(tx, data.order_id, currentRevision);
 
-  for (const line of resolvedLines.lines) {
-    await tx.execute(sql`
-      insert into order_items
-        (id, tenant_id, order_id, revision, position_no, item_name_snapshot,
-         item_number_snapshot, variant_name_snapshot, quantity, unit_price_cents, tax_rate,
-         tax_cents, options_snapshot, line_total_cents)
-      values
-        (${deps.newId()}, ${TENANT}, ${data.order_id}, ${newRevision}, ${line.position_no},
-         ${line.item_name_snapshot}, ${line.item_number_snapshot}, ${line.variant_name_snapshot},
-         ${line.quantity}, ${line.unit_price_cents}, ${line.tax_rate}, ${line.tax_cents},
-         ${JSON.stringify(line.options_snapshot ?? [])}::jsonb, ${line.line_total_cents})
-    `);
-  }
-
-  await writePositionNotes(tx, data.order_id, newRevision, positionNotes);
-
-  await tx.execute(sql`
-    insert into order_revisions
-      (id, tenant_id, order_id, revision, order_type, subtotal_cents, delivery_fee_cents,
-       total_cents, manual_total_cents, delivery_zone_id, created_by, created_at)
-    values
-      (${deps.newId()}, ${TENANT}, ${data.order_id}, ${newRevision}, ${delivery.order_type},
-       ${resolvedLines.subtotal_cents}, ${delivery.delivery_fee_cents}, ${delivery.total_cents},
-       null, ${delivery.delivery_zone_id}, ${data.actor}, ${now})
-  `);
+  await writeOrderRevision(tx, deps, {
+    orderId: data.order_id,
+    revision: newRevision,
+    lines: resolvedLines.lines,
+    positionNotes,
+    orderType: delivery.order_type,
+    subtotalCents: resolvedLines.subtotal_cents,
+    deliveryFeeCents: delivery.delivery_fee_cents,
+    totalCents: delivery.total_cents,
+    manualTotalCents: null,
+    deliveryZoneId: delivery.delivery_zone_id,
+    actor: data.actor,
+    now,
+  });
 
   // Upsert, weil die Klasse-a-Zeile bei einer Bestellung ohne Personenangaben noch fehlen kann. Die
   // Adresse steht nur hier, nie im Ereignis.
