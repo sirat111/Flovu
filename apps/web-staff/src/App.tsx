@@ -32,6 +32,7 @@ import {
   createOrdersApi,
   type DayOrdersApi,
   type DaySearchApi,
+  type OrderAmendApi,
   type OrderHistoryApi,
   type OrdersApi,
 } from './api/orders';
@@ -664,6 +665,7 @@ export interface AppProps {
   readonly loadOwnerShell?: LoadOwnerShell;
   // Uhr der sichtbaren PIN-Sperre.
   readonly lockClock?: LockClock;
+  readonly orderAmendApi?: OrderAmendApi;
   // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
   // Hereingereicht, damit Tests den Takt selbst schlagen.
   readonly sessionTicker?: SessionTicker;
@@ -760,6 +762,7 @@ function AppScreens({
   invitationsApi = defaultInvitationsApi,
   loadOwnerShell = loadOwnerShellChunk,
   lockClock = systemLockClock,
+  orderAmendApi = defaultOrdersApi,
   sessionTicker = defaultSessionTicker,
   drafts,
   connection,
@@ -1662,6 +1665,7 @@ function AppScreens({
           daySearchApi={daySearchApi}
           orderHistoryApi={orderHistoryApi}
           newOrderApi={newOrderApi}
+          orderAmendApi={orderAmendApi}
           drafts={drafts}
           connection={connection}
           outageMarks={outageMarks}

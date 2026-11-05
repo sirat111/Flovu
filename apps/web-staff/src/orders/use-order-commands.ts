@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import type { CompleteDeliveryAddressBody, OpenOrderListItem, OrderDetail } from '@fluvo/schemas';
 import type {
+  AmendOrderBody,
+  ChangeOrderNoteBody,
+  CompleteDeliveryAddressBody,
+  OpenOrderListItem,
+  OrderDetail,
+} from '@fluvo/schemas';
+import type {
+  AmendOrderOutcome,
+  ChangeOrderNoteOutcome,
   CompleteDeliveryAddressOutcome,
   GetOrderDetailResult,
+  OrderAmendApi,
   OrderCommandResult,
   OrdersApi,
 } from '../api/orders';
@@ -24,6 +33,8 @@ import {
   type EndKind,
   type Layer,
   type EndSheetDetail,
+  type NoteSaveOutcome,
+  type NoteSheetDetail,
   type OrderTarget,
   type StaleCommand,
   type StaleNotice,
@@ -72,9 +83,11 @@ export interface OrderCommandsOptions {
   readonly reloadButtonRef: RefObject<HTMLElement | null>;
   // Verbindungszustand der App; ohne Angabe online.
   readonly connection?: ConnectionStatus;
+  // Ändern und Notiz ändern; ohne sie gibt es beides nicht.
+  readonly amendApi?: OrderAmendApi;
 }
 
-const NOTHING_LEFT: AddressSaveOutcome = { kind: 'done' };
+const NOTHING_LEFT = { kind: 'done' } as const satisfies AddressSaveOutcome & NoteSaveOutcome;
 
 // „Schließen“ im Detailblatt: bleibender Fokus-Ort, wenn der auslösende Knopf mit dem neuen Stand wegfällt.
 function detailCloseButton(): HTMLElement | null {
@@ -326,6 +339,18 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     [openLayer],
   );
 
+  const openAmend = useCallback(
+    (target: OrderTarget, trigger: HTMLElement, detail: OrderDetail) =>
+      openLayer(() => ({ kind: 'amend', detail, ...newLayer(target, trigger) })),
+    [openLayer],
+  );
+
+  const openNote = useCallback(
+    (target: OrderTarget, trigger: HTMLElement, detail: NoteSheetDetail) =>
+      openLayer(() => ({ kind: 'note', detail, ...newLayer(target, trigger) })),
+    [openLayer],
+  );
+
   const closeLayer = useCallback(() => {
     if (isBusy()) {
       showBusy();
@@ -463,6 +488,141 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     [isBusy, showBusy, sayIfBlocked, acquire, release, finish, finishAddress],
   );
 
+  // Die Ansicht „Ändern“ führt ihren Zettel selbst; hier hängen nur Sperre und Neuladen. `null`: Es ging nichts
+  // hinaus (es läuft schon ein Befehl, die Verbindung fehlt, die Ansicht ist zu). Nach einer abgelaufenen
+  // Sitzung schließt die Ansicht, ihr Zettel ist flüchtig (ADR 0042).
+  const sendAmend = useCallback(
+    async (body: AmendOrderBody): Promise<AmendOrderOutcome | null> => {
+      const shown = layerRef.current;
+      const { amendApi } = optionsRef.current;
+      if (shown?.kind !== 'amend' || amendApi === undefined) return null;
+      if (isBusy()) {
+        showBusy();
+        return null;
+      }
+      if (sayIfBlocked()) return null;
+      const { target } = shown;
+      if (!acquire({ orderId: target.id, command: 'amend' })) return null;
+      let outcome: AmendOrderOutcome;
+      try {
+        outcome = await amendApi.amendOrder(target.id, body);
+      } catch {
+        // Die API wirft vertragsgemäß nicht; tut sie es doch, ist der Ausgang offen.
+        outcome = { status: 'unclear' };
+      } finally {
+        release();
+      }
+      if (!mountedRef.current) return null;
+      if (outcome.status === 'session_expired') {
+        setLayer(null);
+        optionsRef.current.onExpired();
+        return outcome;
+      }
+      // Auch bei einem unklaren Ausgang und wenn die Bestellung inzwischen anders steht: Detail und Liste zeigen
+      // so den echten Stand. Eine Ablehnung am Zettel ändert daran nichts.
+      if (
+        outcome.status !== 'rejected' ||
+        outcome.error === 'not_amendable' ||
+        outcome.error === 'revision_changed' ||
+        outcome.error === 'not_found'
+      ) {
+        setSheetReloadKey((n) => n + 1);
+        optionsRef.current.reloadAfterCommand();
+      }
+      return outcome;
+    },
+    [isBusy, showBusy, sayIfBlocked, acquire, release],
+  );
+
+  // Fertig mit der Ansicht „Ändern“, gespeichert: Das Detailblatt steht wieder da, mit dem neuen Stand.
+  const finishAmend = useCallback(
+    (orderNumber: string) => {
+      showToast(`Bestellung ${orderNumber} geändert.`);
+      closeLayer();
+    },
+    [showToast, closeLayer],
+  );
+
+  const saveNote = useCallback(
+    async (body: ChangeOrderNoteBody): Promise<NoteSaveOutcome> => {
+      const shown = layerRef.current;
+      const { amendApi } = optionsRef.current;
+      if (shown?.kind !== 'note' || amendApi === undefined) return NOTHING_LEFT;
+      if (isBusy()) {
+        showBusy();
+        return NOTHING_LEFT;
+      }
+      if (sayIfBlocked()) return NOTHING_LEFT;
+      const { target } = shown;
+      if (!acquire({ orderId: target.id, command: 'note' })) return NOTHING_LEFT;
+      setLayer((open) => (open === null ? null : { ...open, busy: true, failure: null }));
+      let result: ChangeOrderNoteOutcome;
+      try {
+        result = await amendApi.changeOrderNote(target.id, body);
+      } catch {
+        // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt der Fehler sichtbar.
+        result = { status: 'error' };
+      } finally {
+        release();
+      }
+      if (!mountedRef.current) return NOTHING_LEFT;
+      const stopBusy = () => setLayer((open) => (open === null ? null : { ...open, busy: false }));
+      switch (result.status) {
+        case 'ok':
+          showToast(`Notiz von Bestellung ${target.orderNumber} geändert.`);
+          focusAfterRef.current = detailCloseButton() ?? optionsRef.current.reloadButtonRef.current;
+          setLayer(null);
+          requestFocus();
+          setSheetReloadKey((n) => n + 1);
+          optionsRef.current.reloadAfterCommand();
+          return NOTHING_LEFT;
+        case 'not_found':
+          setStale({ command: 'note', orderNumber: target.orderNumber });
+          finish(target.id, 'layer', null);
+          return NOTHING_LEFT;
+        case 'session_expired':
+          setLayer(null);
+          optionsRef.current.onExpired();
+          return NOTHING_LEFT;
+        case 'rejected':
+          stopBusy();
+          return { kind: 'fields' };
+        case 'conflict':
+          if (result.error === 'not_amendable') {
+            setStale({ command: 'note', orderNumber: target.orderNumber });
+            finish(target.id, 'layer', null);
+            return NOTHING_LEFT;
+          }
+          stopBusy();
+          setSheetReloadKey((n) => n + 1);
+          return { kind: 'mismatch' };
+        case 'network':
+        case 'timeout':
+        case 'forbidden':
+        case 'error': {
+          const failure = commandFailureOf(result.status);
+          setLayer((open) => (open === null ? null : { ...open, busy: false, failure }));
+          if (isUnclearFailure(failure)) {
+            setSheetReloadKey((n) => n + 1);
+            optionsRef.current.reloadAfterCommand();
+          }
+          return { kind: 'failed', failure };
+        }
+      }
+    },
+    [
+      isBusy,
+      showBusy,
+      sayIfBlocked,
+      acquire,
+      release,
+      finish,
+      showToast,
+      focusAfterRef,
+      requestFocus,
+    ],
+  );
+
   const confirmAdvance = useCallback(() => {
     const shown = layerRef.current;
     if (shown?.kind !== 'confirm') return;
@@ -493,6 +653,11 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     openEnd,
     openAddress,
     saveAddress,
+    openAmend,
+    sendAmend,
+    finishAmend,
+    openNote,
+    saveNote,
     closeLayer,
     confirmAdvance,
     confirmEnd,

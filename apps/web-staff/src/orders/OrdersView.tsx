@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from 'react';
 import type { OpenOrdersResponse } from '@fluvo/schemas';
-import type { OrdersApi } from '../api/orders';
+import type { NewOrderApi } from '../api/new-order';
+import type { OrderAmendApi, OrdersApi } from '../api/orders';
+import { AmendPage } from '../amend/AmendPage';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import {
   firstLoadFailureView,
@@ -14,6 +16,7 @@ import { AddressSheet } from './AddressSheet';
 import { CancelSheet } from './CancelSheet';
 import { ConfirmAdvanceDialog } from './ConfirmAdvanceDialog';
 import { ackFailureOverList } from './needs-ack';
+import { NoteSheet } from './NoteSheet';
 import { NowBar } from './NowBar';
 import { OrderColumns } from './OrderColumns';
 import { OrderDetailSheet, type SheetLayer } from './OrderDetailSheet';
@@ -166,6 +169,15 @@ interface Selected {
   readonly orderNumber: string | null;
 }
 
+export interface OrdersViewAmend {
+  readonly orders: OrderAmendApi;
+  // Karte, Orte und Vorschau: dieselben Lesewege wie auf „Neue Bestellung“.
+  readonly ordering: NewOrderApi;
+  // Tipp-Pausen; hereingereicht, damit Tests ohne echte Wartezeit prüfen.
+  readonly previewDelayMs?: number;
+  readonly searchDelayMs?: number;
+}
+
 export interface OrdersViewProps {
   readonly api: OrdersApi;
   readonly timezone: string;
@@ -179,6 +191,8 @@ export interface OrdersViewProps {
   readonly connection?: ConnectionStatus;
   // Hauptüberschrift der Übersicht (in der Hülle): Ziel des Fokus, wenn die Fehlerfläche mit ihm weicht.
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
+  // Bestellung und Notiz ändern; ohne Angabe gibt es beide Wege nicht.
+  readonly amend?: OrdersViewAmend;
 }
 
 export function OrdersView({
@@ -190,6 +204,7 @@ export function OrdersView({
   onShowToday,
   connection = 'online',
   headingRef,
+  amend,
 }: OrdersViewProps) {
   const changes = useOutageChanges(connection);
   const [state, dispatch] = useReducer(reducer, stampOf(changes), (stamp): ViewState => ({
@@ -388,13 +403,17 @@ export function OrdersView({
     contentRef,
     reloadButtonRef,
     connection,
+    ...(amend === undefined ? {} : { amendApi: amend.orders }),
   });
   const { layer, stale, ackFailure, lock, toast, dismissToast, blockedSaid } = commands;
 
-  // Die Zurück-Taste schließt das Detailblatt über die Adresse. Das Nachtrag-Blatt gehört zu ihm und zeigt
-  // Personendaten, es bleibt deshalb nicht allein stehen.
+  // Die Zurück-Taste schließt das Detailblatt über die Adresse. Nachtrag, Notiz und die Ansicht „Ändern“
+  // gehören zu ihm und zeigen Personendaten, sie bleiben deshalb nicht allein stehen.
   // Läuft das Speichern noch, schließt es erst mit der Antwort.
-  const addressOrderId = layer?.kind === 'address' ? layer.target.id : null;
+  const addressOrderId =
+    layer?.kind === 'address' || layer?.kind === 'note' || layer?.kind === 'amend'
+      ? layer.target.id
+      : null;
   const addressBusy = layer?.busy === true;
   const selectedId = selected?.id ?? null;
   const { closeLayer } = commands;
@@ -528,6 +547,8 @@ export function OrdersView({
           onEnd={commands.openEnd}
           onAcknowledge={commands.acknowledgeSheet}
           onAddress={commands.openAddress}
+          onAmend={amend === undefined ? undefined : commands.openAmend}
+          onNote={amend === undefined ? undefined : commands.openNote}
           acknowledgeFailure={ackFailure?.orderId === selected.id ? ackFailure.failure : null}
           notice={sheetAckNotice(ackFailure, selected.id)}
           reloadKey={commands.sheetReloadKey}
@@ -562,6 +583,34 @@ export function OrdersView({
           onBlockedTap={commands.sayIfBlocked}
           onBack={commands.closeLayer}
           onSave={commands.saveAddress}
+        />
+      ) : null}
+      {layer?.kind === 'note' ? (
+        <NoteSheet
+          target={layer.target}
+          detail={layer.detail}
+          busy={layer.busy}
+          failure={layer.failure}
+          blockedReason={lock.blockedReason ?? null}
+          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
+          onBlockedTap={commands.sayIfBlocked}
+          onBack={commands.closeLayer}
+          onSave={commands.saveNote}
+        />
+      ) : null}
+      {layer?.kind === 'amend' && amend !== undefined ? (
+        <AmendPage
+          key={layer.target.id}
+          api={amend.ordering}
+          order={layer.detail}
+          connection={connection}
+          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
+          onSessionExpired={onSessionExpired}
+          onSend={commands.sendAmend}
+          onLeave={commands.closeLayer}
+          onDone={() => commands.finishAmend(layer.target.orderNumber)}
+          {...(amend.previewDelayMs === undefined ? {} : { previewDelayMs: amend.previewDelayMs })}
+          {...(amend.searchDelayMs === undefined ? {} : { searchDelayMs: amend.searchDelayMs })}
         />
       ) : null}
       {layer?.kind === 'confirm' ? (

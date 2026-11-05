@@ -4,6 +4,7 @@ import {
   advanceOrder,
   amendOrder,
   cancelOrder,
+  changeOrderNote,
   completeDeliveryAddress,
   createOrder,
   previewOrder,
@@ -21,6 +22,9 @@ import {
   AdvanceOrderBodySchema,
   AmendOrderBodySchema,
   CancelOrderBodySchema,
+  ChangeOrderNoteBodySchema,
+  ChangeOrderNoteInputSchema,
+  type ChangeOrderNoteResult,
   CompleteDeliveryAddressBodySchema,
   CompleteDeliveryAddressInputSchema,
   type CompleteDeliveryAddressResult,
@@ -336,6 +340,36 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
           order_id: orderId.data,
         },
         'complete delivery address: command failed',
+      );
+      throw error;
+    }
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Notiz aendern (FA-11 3d): nur Klasse a, keine Fassung und kein Betrag. Annahme und Inhaber duerfen beide.
+  // Der Text steht nur im Body. Ungueltige ID wie fremd/unbekannt: 404.
+  app.post<OrderParams>('/orders/:id/note', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(ChangeOrderNoteBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const orderId = ChangeOrderNoteInputSchema.shape.order_id.safeParse(request.params.id);
+    if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
+    let result: ChangeOrderNoteResult;
+    try {
+      result = await withTenant(auth.tenantId, (tx) =>
+        changeOrderNote(
+          tx,
+          { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
+          opts.deps,
+        ),
+      );
+    } catch (error) {
+      // Damit ein Serverfehler auffindbar bleibt: Nur IDs, kein Wert. Der Fehler selbst geht an den
+      // Fehler-Handler, dessen Serializer die Meldung schwaerzt.
+      request.log.error(
+        { event: 'change_order_note_failed', tenant_id: auth.tenantId, order_id: orderId.data },
+        'change order note: command failed',
       );
       throw error;
     }
