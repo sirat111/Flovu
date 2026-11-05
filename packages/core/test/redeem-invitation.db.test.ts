@@ -15,7 +15,7 @@ import {
 
 // Kern-Befehl `redeemInvitation(input, deps)` (ADR 0026 Teilentscheidung 4). Loest den
 // Token tenant-agnostisch auf und fuehrt ATOMAR in einer `withTenant`-Transaktion aus: `used_at` setzen
-// (einmalig), Gerät `owner_phone` registrieren, `pin_hash` setzen; Ereignisse `invitation.redeemed` +
+// (einmalig), Gerät `annahme_tablet` registrieren (ADR 0050), `pin_hash` setzen; Ereignisse `invitation.redeemed` +
 // `device.registered`; KEINE Sitzung. Jeder Ablehnungsgrund ist derselbe (`invitation_invalid`, keine
 // Existenz-Auskunft). End-to-End: nach dem Einlösen meldet `signIn` am neuen Gerät an.
 
@@ -152,7 +152,7 @@ describe('redeemInvitation — one-time redemption, device + code, no session', 
     });
   }
 
-  it('redeems once: sets used_at, registers an owner_phone device and sets the code', async () => {
+  it('redeems once: sets used_at, registers an annahme_tablet device and sets the code', async () => {
     const s = await setup();
     const result = await redeemInvitation({ token: s.token, pin: PIN }, deps);
     expect(result.ok).toBe(true);
@@ -165,7 +165,7 @@ describe('redeemInvitation — one-time redemption, device + code, no session', 
 
     const device = await deviceByTokenHash(s.tenant.id, result.device_token);
     expect(device?.id).toBe(result.device_id);
-    expect(device?.kind).toBe('owner_phone');
+    expect(device?.kind).toBe('annahme_tablet');
 
     // Der Code wurde gesetzt (pin_hash nicht mehr null).
     expect(await pinHashOf(s.tenant.id, s.userId)).not.toBeNull();

@@ -1,4 +1,11 @@
-import { advanceOrder, businessDateFor, cancelOrder, createOrder, hashPin } from '@fluvo/core';
+import {
+  advanceOrder,
+  businessDateFor,
+  cancelOrder,
+  createInvitation,
+  createOrder,
+  hashPin,
+} from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
 import { importStreets } from '@fluvo/db/maintenance';
 import {
@@ -20,6 +27,7 @@ import {
   sha256Hex,
 } from '@fluvo/db/testing';
 import type { Channel, CreateOrderInput, UserRole } from '@fluvo/schemas';
+import { invitationLink } from '../src/invitation-link.js';
 
 // Testdaten fuer die Vorfuehrung am Geraet (ADR 0035 Punkt 7): ein erkennbar erfundenes
 // Restaurant mit Karte, Liefergebiet, Oeffnungszeiten, Personen, einem Geraet und Bestellungen auf dem
@@ -40,6 +48,8 @@ export interface SeedSummary {
   readonly businessDate: string;
   // Klartext genau einmal fuer das Hinterlegen am Geraet; gespeichert ist nur der Hash.
   readonly deviceToken: string;
+  // Einmaliger Einrichtungs-Link fuer ein neues Geraet; ebenfalls nur hier im Klartext (ADR 0050 Punkt 2).
+  readonly invitationLink: string;
   readonly staff: readonly {
     readonly userId: string;
     readonly displayName: string;
@@ -675,6 +685,16 @@ export async function runSeed(
     tokenHash: sha256Hex(deviceToken),
   });
 
+  const owner = staff.find((person) => person.role === 'owner');
+  if (owner === undefined) throw new Error('Testdaten: kein Inhaber angelegt');
+  // `owner_reset` statt `owner_setup`: die Testdaten haben ihren einen Inhaber schon (ADR 0027 N1), und eine
+  // Erst-Einladung legte einen zweiten an. Das Einloesen setzt deshalb seine PIN neu.
+  const invitation = await createInvitation(
+    { tenantId: tenant.id, purpose: 'owner_reset', userId: owner.userId, actor: 'system' },
+    deps,
+  );
+  if (!invitation.ok) throw new Error(`Testdaten: Einladung nicht angelegt (${invitation.error})`);
+
   const counter = staff.find((person) => person.role === 'annahme');
   if (counter === undefined) throw new Error('Testdaten: keine Annahme-Person angelegt');
   const orders =
@@ -690,6 +710,7 @@ export async function runSeed(
     tenantId: tenant.id,
     businessDate: businessDateFor(deps.now(), TIMEZONE),
     deviceToken,
+    invitationLink: invitationLink(invitation.token),
     staff,
     menuItemCount: menu.itemCount,
     deliveryZones: ZONES.map((zone) => ({

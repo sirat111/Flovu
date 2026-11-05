@@ -11,6 +11,7 @@ import type {
 import { App } from './App';
 import type { OrdersApi, OrderCommandResult } from './api/orders';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
+import { chooseAnnahme } from './area/area.test-support';
 
 // Lese-API ohne Netz: leere offene Liste, damit die eingebundene Übersicht nicht gegen ein echtes
 // `fetch` läuft. Geprüft wird hier die Anmeldung bzw. die Hülle, nicht die Übersicht.
@@ -131,12 +132,14 @@ describe('Tablet einrichten', () => {
     fireEvent.change(input, { target: { value: deviceCode } });
     fireEvent.click(screen.getByRole('button', { name: /einrichten/i }));
 
+    await chooseAnnahme();
     expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeDefined();
-    expect(calls.listPeople).toContain(deviceCode);
+    await waitFor(() => expect(calls.listPeople).toContain(deviceCode));
 
     // Neuladen: frische App, dasselbe localStorage — kein Einrichtungsbildschirm mehr.
     first.unmount();
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeDefined();
     expect(screen.queryByRole('heading', { name: /Tablet einrichten/i })).toBeNull();
   });
@@ -146,6 +149,7 @@ describe('Tablet einrichten', () => {
     window.history.replaceState(null, '', `/#token=${deviceCode}`);
     const { api, calls } = makeApi();
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
 
     expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeDefined();
     // Die Überschrift steht schon, während die Liste noch lädt; der Abruf läuft in einem Effekt,
@@ -163,6 +167,7 @@ describe('Tablet einrichten', () => {
     storeDeviceCode('geraet-erfunden-drei');
     const { api } = makeApi({ people: { status: 'device_unknown' } });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
 
     expect(
       await screen.findByRole('heading', { name: /nicht als Annahme-Gerät eingerichtet/i }),
@@ -185,6 +190,7 @@ describe('Sitzung beim Start', () => {
     storeDeviceCode('geraet-erfunden');
     const { api } = makeApi();
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
 
     expect(await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeDefined();
     expect(screen.queryByRole('button', { name: /Abmelden/i })).toBeNull();
@@ -196,6 +202,7 @@ describe('Wer arbeitet jetzt?', () => {
     storeDeviceCode('geraet-erfunden');
     const { api } = makeApi();
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
 
     const alex = await screen.findByRole('button', { name: /Aushilfe Alex \(erfunden\)/i });
     const owner = screen.getByRole('button', { name: /Inhaber Test \(erfunden\)/i });
@@ -209,6 +216,7 @@ describe('Wer arbeitet jetzt?', () => {
     storeDeviceCode('geraet-erfunden');
     const { api } = makeApi({ people: { status: 'ok', people: [] } });
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
 
     expect(await screen.findByText(/Noch niemand angelegt/i)).toBeDefined();
   });
@@ -232,6 +240,7 @@ describe('Wer arbeitet jetzt?', () => {
       },
     };
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
 
     expect(await screen.findByRole('status')).toBeDefined();
     resolvePeople({ status: 'ok', people: PEOPLE });
@@ -243,6 +252,7 @@ describe('PIN-Feld und Anmelden', () => {
   async function reachPinPad(api: AuthApi, person: PersonForDevice): Promise<void> {
     storeDeviceCode('geraet-erfunden');
     render(<App ordersApi={emptyOrdersApi} api={api} />);
+    await chooseAnnahme();
     const tile = await screen.findByRole('button', {
       name: new RegExp(person.display_name.replace(/[()]/g, '\\$&'), 'i'),
     });

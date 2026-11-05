@@ -47,3 +47,10 @@ ol {
   height: 20px;
   flex: none;
 }
+/* Logo als Weg zur Bereichswahl: sieht aus wie das Logo, Tippziel ab 44 px. */
+a.brand {
+  min-height: var(--target-compact);
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}

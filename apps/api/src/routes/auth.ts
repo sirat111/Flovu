@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { listPeopleForDevice, signIn, signOut, SESSION_LIFETIME_MS } from '@fluvo/core';
 import { hashAuthToken } from '@fluvo/db';
-import { AuthPeopleBodySchema, SignInBodySchema } from '@fluvo/schemas';
+import { AuthPeopleBodySchema, SignInBodySchema, type SignInResponse } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { COOKIE_NAME } from '../plugins/auth.js';
@@ -72,7 +72,9 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
       ...SESSION_COOKIE_OPTIONS,
       maxAge: maxAgeSeconds,
     });
-    return reply.code(200).send({ user_id: result.user_id, role: result.role });
+    return reply
+      .code(200)
+      .send({ user_id: result.user_id, role: result.role } satisfies SignInResponse);
   });
 
   // Personen des Geraete-Restaurants VOR der Anmeldung. Unbekannt/widerrufen/Drucker → 401 generisch.

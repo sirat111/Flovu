@@ -13,7 +13,7 @@ import { TENANT } from './sql-helpers.js';
 // System genau einmal und wird nie geloggt. `registerDevice` setzt den Tenant selbst, weil es vor
 // jedem Sitzungskontext laeuft.
 //
-// Die Arbeit steckt in `insertDevice`, damit `redeemInvitation` das Inhaber-Handy in derselben
+// Die Arbeit steckt in `insertDevice`, damit `redeemInvitation` das Geraet in derselben
 // Transaktion registriert, in der es die Einladung verbraucht: eine Einladung darf nie „verbraucht, aber
 // ohne Geraet" enden (ADR 0026).
 

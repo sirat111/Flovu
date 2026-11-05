@@ -305,6 +305,8 @@ export {
   type RedeemInvitationReason,
   RedeemInvitationResultSchema,
   type RedeemInvitationResult,
+  RedeemInvitationResponseSchema,
+  type RedeemInvitationResponse,
 } from './redeem-invitation.js';
 export {
   CreateStaffUserInputSchema,
@@ -409,6 +411,8 @@ export {
   type PersonForDevice,
   AuthPeopleResponseSchema,
   type AuthPeopleResponse,
+  SignInResponseSchema,
+  type SignInResponse,
   SessionInfoSchema,
   type SessionInfo,
 } from './http/session-reads.js';

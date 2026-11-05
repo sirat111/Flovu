@@ -6,6 +6,7 @@ import type { NewOrderApi } from './api/new-order';
 import type { OrderCommandResult, OrdersApi } from './api/orders';
 import { App } from './App';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
+import { chooseAnnahme } from './area/area.test-support';
 
 // Mehrere offene Eingaben gehören dem Tablet, nicht der Sitzung: Nach „Person wechseln“ stehen alle
 // offenen Eingaben mit Zettel und Kundenangaben wieder im Kopf von „Neue Bestellung“; muss das Tablet
@@ -239,6 +240,7 @@ describe('App: Neu-Einrichten mit mehreren offenen Eingaben', () => {
       target: { value: 'geraet-erfunden-neu' },
     });
     fireEvent.click(screen.getByRole('button', { name: /einrichten/i }));
+    await chooseAnnahme();
     await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i });
     await signInAs(/Aushilfe Alex/, ['1', '2', '3', '4']);
     fireEvent.click(headButton('Lieferung'));

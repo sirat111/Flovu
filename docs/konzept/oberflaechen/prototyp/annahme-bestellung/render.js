@@ -650,7 +650,7 @@
       <h1 class="top__title">${I('pencil')}Bestellung ${esc(D().amend.no)} ändern</h1>`;
     return `
       <button type="button" class="btn top__back" data-act="overview" data-focus-key="overview">${I('chevron', 'icon icon--back')}<span class="top__label">Übersicht</span></button>
-      <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
+      ${window.fluvoBrand(LOGO, 'Annahme')}
       <h1 class="visually-hidden">Neue Bestellung</h1>
       <div class="drafts">
         <div class="seg seg--drafts" role="group" aria-label="Offene Eingaben">${S.drafts

@@ -16,6 +16,7 @@ import {
   OrderingMenuSchema,
   isAwaitingPlace,
   OrderPreviewResponseSchema,
+  RedeemInvitationResponseSchema,
   StreetSearchResponseSchema,
   type DeliveryPlace,
   type OrderingMenu,
@@ -326,6 +327,52 @@ describe('runSeed (Testdaten-Kommando)', () => {
     } finally {
       await app.close();
     }
+  });
+
+  // ADR 0027 N1: genau ein Inhaber. Der Link gehoert deshalb zum Inhaber der Testdaten (`owner_reset`), es
+  // entsteht keine zweite Inhaber-Person.
+  it('stellt einen einmaligen Einrichtungs-Link fuer den einen Inhaber aus', async () => {
+    const summary = await runSeed(migrator, deps);
+    const owner = summary.staff.find((s) => s.role === 'owner');
+    if (owner === undefined) throw new Error('kein Inhaber in der Zusammenfassung');
+
+    const match = /^\/einladung#t=(.+)$/.exec(summary.invitationLink);
+    const token = match?.[1];
+    if (token === undefined) throw new Error('Link ohne Token im Fragment');
+
+    const app = buildApp({ deps });
+    try {
+      const redeemed = await app.inject({
+        method: 'POST',
+        url: '/api/invitations/redeem',
+        payload: { token, pin: '8642' },
+      });
+      expect(redeemed.statusCode).toBe(200);
+      const device = RedeemInvitationResponseSchema.parse(redeemed.json());
+      expect(device.user_id).toBe(owner.userId);
+
+      const again = await app.inject({
+        method: 'POST',
+        url: '/api/invitations/redeem',
+        payload: { token, pin: '8642' },
+      });
+      expect(again.statusCode).toBe(409);
+
+      const login = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { device_token: device.device_token, user_id: owner.userId, pin: '8642' },
+      });
+      expect(login.statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+    expect(
+      await countOf(
+        summary.tenantId,
+        sql`select count(*)::text as n from users where role = 'owner'`,
+      ),
+    ).toBe(1);
   });
 
   it(

@@ -58,16 +58,27 @@
   const params = new URLSearchParams(location.search);
   const preset = params.get('state') || 'start';
   const chrome = params.get('chrome') === '0' ? '&chrome=0' : '';
+  // Von der Bereichswahl kommend (ADR 0050): Bei „Inhaber“ stehen nur Inhaber-Personen zur Wahl. Das ist Führung,
+  // kein Recht; die Rolle prüft der Server. Danach geht es in den Inhaber-Bereich statt in die Annahme.
+  const ownerArea = params.get('bereich') === 'inhaber';
+  if (ownerArea) document.title = 'fluvo · Inhaber · Anmelden';
+  // Der Inhaber-Eintritt ersetzt eine aktive Annahme-Sitzung: Das sagt der Hinweis „… ist angemeldet“ vorab.
+  const replaced = ownerArea && preset === 'start' ? storedStaff() : {};
 
   const ui = {
-    people: preset === 'leer' ? [] : PEOPLE,
+    people: preset === 'leer' ? [] : ownerArea ? PEOPLE.filter((p) => p.role === 'owner') : PEOPLE,
     device: preset !== 'geraet',
     online: preset !== 'offline',
     expired: preset === 'abgelaufen',
     // Von der Übersicht kommend: die dort angemeldete Person (Prototyp: sessionStorage).
-    active: preset === 'wechsel' ? { name: 'Jana', since: '17:02', ...storedStaff() } : null,
+    active:
+      preset === 'wechsel'
+        ? { name: 'Jana', since: '17:02', ...storedStaff() }
+        : replaced.name
+          ? replaced
+          : null,
     now: preset === 'wechsel' ? '19:42' : '17:02',
-    selected: ['pin', 'falsch', 'gesperrt'].includes(preset) ? 'u3' : null,
+    selected: ['pin', 'falsch', 'gesperrt'].includes(preset) ? (ownerArea ? 'u4' : 'u3') : null,
     pin: preset === 'pin' ? '13' : '',
     failed: preset === 'falsch' ? 1 : preset === 'gesperrt' ? MAX_FAILED : 0,
     error: preset === 'falsch' ? 'wrong' : preset === 'gesperrt' ? 'locked' : null,
@@ -113,7 +124,7 @@
 
   const head = () => `
     <header class="top">
-      <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
+      ${window.fluvoBrand(LOGO, ownerArea ? 'Inhaber' : 'Annahme', false)}
       <p class="top__meta"><b>Pizzeria Beispiel</b> · Tresen-Tablet · Fr 16.10. · ${ui.now}</p>
     </header>`;
 
@@ -134,16 +145,20 @@
     return n.length ? `<div class="notes">${n.join('')}</div>` : '';
   };
 
+  const forgotPin = ownerArea
+    ? 'PIN vergessen: fluvo schickt dir einen neuen Link.'
+    : 'PIN vergessen: Der Inhaber setzt ihn neu.';
+
   const peoplePanel = () => `
     <section class="panel panel--people" aria-labelledby="h-people">
-      <h2 id="h-people" tabindex="-1" data-focus-key="peoplehead">Wer arbeitet jetzt?<span class="gap" aria-hidden="true">Backend fehlt: Personenliste fürs Gerät</span></h2>
+      <h2 id="h-people" tabindex="-1" data-focus-key="peoplehead">${ownerArea ? 'Inhaber anmelden' : 'Wer arbeitet jetzt?'}<span class="gap" aria-hidden="true">Backend fehlt: Personenliste fürs Gerät</span></h2>
       <ul class="people">${ui.people
         .map((p) => {
           const sel = p.id === ui.selected;
           return `<li><button type="button" class="person" data-act="pick" data-id="${p.id}" data-focus-key="pick-${p.id}" aria-pressed="${sel}">${I('user')}<span class="person__name">${esc(p.name)}${[p.role === 'owner' ? 'Inhaber' : '', ui.active?.name === p.name ? 'angemeldet' : ''].filter(Boolean).map((t) => `<small>${t}</small>`).join('')}</span>${sel ? `${I('check', 'icon person__check')}<span class="visually-hidden">, gewählt</span>` : ''}</button></li>`;
         })
         .join('')}</ul>
-      <p class="panel__hint">Den eigenen Namen antippen, dann den PIN eingeben. PIN vergessen: Der Inhaber setzt ihn neu.</p>
+      <p class="panel__hint">Den eigenen Namen antippen, dann den PIN eingeben. ${forgotPin}</p>
     </section>`;
 
   const dots = () => {
@@ -158,7 +173,7 @@
     if (ui.error === 'wrong')
       return `<div class="note note--error pin__error" id="pin-error">${I('error')}<div><b>PIN stimmt nicht.</b><span>Noch einmal eingeben. Nach ${MAX_FAILED} falschen Versuchen ist Anmelden für 5 Minuten gesperrt.</span></div></div>`;
     if (ui.error === 'locked')
-      return `<div class="note note--error pin__error" id="pin-reason">${I('alert')}<div><b>Zu viele falsche Versuche.</b><span>Anmelden ist gesperrt. In 5 Minuten noch einmal versuchen. PIN vergessen: Der Inhaber setzt ihn neu.</span></div></div>`;
+      return `<div class="note note--error pin__error" id="pin-reason">${I('alert')}<div><b>Zu viele falsche Versuche.</b><span>Anmelden ist gesperrt. In 5 Minuten noch einmal versuchen. ${forgotPin}</span></div></div>`;
     return '';
   };
 
@@ -206,7 +221,7 @@
 
   // Navigationsleiste nur, solange jemand angemeldet ist: ohne Anmeldung führt keine Ansicht weiter.
   const nav = () => {
-    if (ui.active) return window.fluvoNav('person', { name: ui.active.name, sinceLabel: ui.active.since });
+    if (ui.active && !ownerArea) return window.fluvoNav('person', { name: ui.active.name, sinceLabel: ui.active.since });
     document.body.classList.remove('has-nav');
     return '';
   };
@@ -256,11 +271,16 @@
     }
     // Erfolg: eine aktive Person je Tablet, die vorige ist damit abgemeldet (ADR 0025 Punkt 5).
     try {
-      sessionStorage.setItem('fluvo-staff', JSON.stringify({ name: p.name, sinceLabel: ui.now }));
+      sessionStorage.setItem(
+        'fluvo-staff',
+        JSON.stringify({ name: p.name, sinceLabel: ui.now, area: ownerArea ? 'inhaber' : 'annahme' }),
+      );
     } catch {
       /* privater Modus: Übersicht zeigt dann die Beispielperson */
     }
-    location.href = `../annahme-uebersicht/index.html?signedin=1${chrome}`;
+    location.href = ownerArea
+      ? `../inhaber-uebersicht/index.html${chrome ? '?chrome=0' : ''}`
+      : `../annahme-uebersicht/index.html?signedin=1${chrome}`;
   };
 
   root.addEventListener('click', (e) => {

@@ -16,6 +16,10 @@ import {
   useDraftsStore,
   type DraftsStore,
 } from './new-order/use-drafts-store';
+import { ActivationScreen } from './activation/ActivationScreen';
+import { isActivationPath, takeInvitationTokenFromFragment } from './activation/invitation-token';
+import { createInvitationsApi, type InvitationsApi } from './api/invitations';
+import { AreaChoice, type DeniedNote } from './area/AreaChoice';
 import { ErrorBoundary } from './ErrorBoundary';
 import {
   createAuthApi,
@@ -31,7 +35,7 @@ import {
   type OrderHistoryApi,
   type OrdersApi,
 } from './api/orders';
-import { Brand, NoteIcon, UserIcon } from './icons';
+import { AlertIcon, Brand, BrandButton, NoteIcon, UserIcon } from './icons';
 import {
   clearDeviceCode,
   readDeviceCode,
@@ -40,6 +44,13 @@ import {
 } from './device-token';
 import { NavBar, type NavPerson } from './NavBar';
 import { formatClock } from './orders/format';
+import { Toast } from './orders/Toast';
+import {
+  loadOwnerShellChunk,
+  OwnerArea,
+  type LoadOwnerShell,
+  type OwnerLeave,
+} from './owner/OwnerArea';
 import { readOrderIdFromUrl } from './orders/order-url';
 import type { UpdateStatus } from './pwa/app-update';
 import { LooseUpdateNote, UpdateStatusContext } from './pwa/AppVersionNote';
@@ -50,11 +61,13 @@ import {
   WorkHoldsProvider,
   type WorkHolds,
 } from './pwa/work-holds';
-import { pathForView, viewFromPath, type ShellView } from './view-url';
+import { systemLockClock, useSignInLocks, type LockClock } from './signin-lock';
+import { isOwnerPath, OWNER_PATH, pathForView, viewFromPath, type ShellView } from './view-url';
 
 // Anmelde-Oberflaeche der Annahme-PWA (ADR 0025/0036/0037, Prototyp annahme-anmelden). Ein Bildschirm
 // je Zustand: Laden, Verbindungs-/Startfehler, Einrichten, Code bestaetigen, Speicher nicht moeglich,
-// „nicht eingerichtet", Anmelden (Personen + PIN), Sitzung wird geladen, angemeldete Huelle. Die
+// „nicht eingerichtet", Aktivierung per Link, Bereichswahl, Anmelden (Personen + PIN), Sitzung wird geladen,
+// angemeldete Huelle, Inhaberbereich (ADR 0050). Die
 // Anmeldeseite gibt es auch bei bestehender Sitzung als Personenwechsel (Prototyp, Zustand „wechsel"):
 // mit Hinweis, wer angemeldet ist, Abmelden-Knopf und der Leiste zurück zur Übersicht. Jeder
 // Fehlerweg ist sichtbar mit „Erneut versuchen" — nie ein ewiger Spinner, nie ein toter Knopf. Die API
@@ -76,8 +89,16 @@ function screenHoldsWork(state: State): boolean {
     case 'entering':
     case 'confirm_code':
       return true;
+    case 'denying':
+      return true;
     case 'signin':
       return state.selectedId !== null || state.active?.loggingOut === true;
+    case 'owner':
+      return state.leave === 'pending';
+    // Die Wahl ist nur eine Ansicht; eine Sitzung übersteht ein Neuladen, offene Eingaben halten selbst.
+    case 'choice':
+    // Hält selbst, solange der Token nur im Arbeitsspeicher liegt.
+    case 'activation':
     case 'loading':
     case 'start_error':
     case 'setup':
@@ -97,12 +118,26 @@ function isOutageLike(error: LoadError | PinError | null): error is OutageLikeEr
 
 // Warum „Anmelden“ gerade nicht geht, als Satz; `null`, wenn es geht. Ohne Verbindung oder bei gestörtem
 // Server kann keine Anmeldung gelingen (Prototyp annahme-anmelden); die Ziffern bleiben bedienbar.
-function signinBlockedReason(connection: ConnectionStatus, pin: string): string | null {
+function connectionBlockedReason(connection: ConnectionStatus): string | null {
   if (connection === 'degraded') {
     return 'Server gestört. Anmelden geht erst wieder, wenn der Server antwortet.';
   }
-  if (connection === 'offline') return 'Keine Verbindung. Anmelden geht erst wieder mit Internet.';
-  return pin.length < PIN_MIN ? `Der PIN hat mindestens ${PIN_MIN} Ziffern.` : null;
+  return connection === 'offline'
+    ? 'Keine Verbindung. Anmelden geht erst wieder mit Internet.'
+    : null;
+}
+
+const LOCKED_REASON = 'Anmelden ist gesperrt. In 5 Minuten noch einmal versuchen.';
+
+function signinBlockedReason(
+  connection: ConnectionStatus,
+  pin: string,
+  locked: boolean,
+): string | null {
+  const offline = connectionBlockedReason(connection);
+  if (offline !== null) return offline;
+  if (locked) return LOCKED_REASON;
+  return pin.length < PIN_MIN ? `Die PIN hat mindestens ${PIN_MIN} Ziffern.` : null;
 }
 
 // Beschreibung der Überschrift auf Start-Fehler und „Anmeldung läuft“ (je nur einer zu sehen).
@@ -119,6 +154,15 @@ interface ActiveSession {
   readonly logoutError: boolean;
 }
 
+// In welchen Bereich eine Anmeldung führt. Das ist Führung, kein Recht: Die Rolle kommt aus der Sitzung.
+type SignInArea = 'annahme' | 'owner';
+
+// Kurze Bestätigung in der dauerhaften Live-Region; der Schlüssel macht eine Wiederholung zu einer neuen Ansage.
+interface ScreenToast {
+  readonly text: string;
+  readonly key: number;
+}
+
 type State =
   | { readonly screen: 'loading' }
   | { readonly screen: 'start_error'; readonly variant: ConnectVariant }
@@ -126,8 +170,23 @@ type State =
   | { readonly screen: 'storage_unavailable' }
   | { readonly screen: 'confirm_code'; readonly incoming: string }
   | { readonly screen: 'device_unknown' }
+  | { readonly screen: 'activation'; readonly token: string | null }
+  | {
+      readonly screen: 'choice';
+      // Sitzung, die beim Weg über die Wahl weiterläuft; „Annahme“ führt dann ohne PIN zurück.
+      readonly active: SessionInfo | null;
+      readonly denied: DeniedNote | null;
+      readonly toast: ScreenToast | null;
+    }
+  | { readonly screen: 'owner'; readonly session: SessionInfo; readonly leave: OwnerLeave }
+  // Angemeldet, aber nicht Inhaber: die Sitzung wird beendet, bevor die Wahl es sagt.
+  | { readonly screen: 'denying'; readonly session: SessionInfo }
   | {
       readonly screen: 'signin';
+      readonly area: SignInArea;
+      readonly toast: ScreenToast | null;
+      // Die Sperre ist eben abgelaufen; die höfliche Region sagt es, bis wieder getippt wird.
+      readonly lockOverSaid: boolean;
       readonly people: PeopleState;
       readonly peopleError: LoadError | null;
       readonly selectedId: string | null;
@@ -150,19 +209,42 @@ type State =
       readonly blockedSeq: number;
       readonly active: ActiveSession | null;
     }
-  | { readonly screen: 'entering'; readonly error: ConnectVariant | null }
+  | {
+      readonly screen: 'entering';
+      readonly area: SignInArea;
+      readonly error: ConnectVariant | null;
+    }
   | { readonly screen: 'shell'; readonly session: SessionInfo };
 
 type Action =
   | { readonly type: 'restart' }
-  | { readonly type: 'start_ok'; readonly session: SessionInfo }
+  | { readonly type: 'start_ok'; readonly session: SessionInfo; readonly area: SignInArea }
   | { readonly type: 'start_error'; readonly variant: ConnectVariant }
   | { readonly type: 'need_setup' }
   | { readonly type: 'setup_empty' }
   | { readonly type: 'storage_unavailable' }
   | { readonly type: 'confirm_code'; readonly incoming: string }
   | { readonly type: 'to_device_unknown' }
-  | { readonly type: 'to_signin'; readonly expired: boolean }
+  | { readonly type: 'to_activation'; readonly token: string | null }
+  // Neu auf die Wahl, ohne Sitzung (Start, Einrichten, Aktivierung).
+  | { readonly type: 'to_choice'; readonly toast?: string }
+  // Tipp aufs Logo in der Annahme: die Sitzung läuft weiter.
+  | { readonly type: 'open_choice' }
+  | { readonly type: 'choose_annahme' }
+  | { readonly type: 'choose_owner' }
+  | { readonly type: 'toast'; readonly text: string }
+  | { readonly type: 'dismiss_toast' }
+  | { readonly type: 'denied'; readonly stillSignedIn: boolean }
+  | { readonly type: 'leave_owner_pending' }
+  | { readonly type: 'leave_owner_failed' }
+  | { readonly type: 'left_owner' }
+  | { readonly type: 'lock_over' }
+  | {
+      readonly type: 'to_signin';
+      readonly expired: boolean;
+      readonly area?: SignInArea;
+      readonly signedOut?: string;
+    }
   | { readonly type: 'people_loaded'; readonly people: readonly PersonForDevice[] }
   | { readonly type: 'people_failed'; readonly error: LoadError }
   | { readonly type: 'retry_people' }
@@ -175,7 +257,9 @@ type Action =
   | { readonly type: 'blocked_tap'; readonly reason: string }
   | { readonly type: 'entering_failed'; readonly variant: ConnectVariant }
   | { readonly type: 'retry_entering' }
-  | { readonly type: 'to_shell'; readonly session: SessionInfo }
+  | { readonly type: 'entered'; readonly session: SessionInfo }
+  // Erneute Prüfung der Sitzung, solange Hülle oder Inhaberbereich stehen.
+  | { readonly type: 'session_refreshed'; readonly session: SessionInfo }
   | { readonly type: 'switch_person' }
   | { readonly type: 'back_to_shell' }
   | { readonly type: 'logout_pending' }
@@ -187,9 +271,17 @@ type Action =
   // Nach einem Zeitlimit fand die Sitzungsprüfung die Sitzung der gewählten Person.
   | { readonly type: 'session_found'; readonly generation: number; readonly session: SessionInfo };
 
-function signinBase(expired: boolean, active: ActiveSession | null = null): State {
+function signinBase(
+  expired: boolean,
+  active: ActiveSession | null = null,
+  area: SignInArea = 'annahme',
+  toast: ScreenToast | null = null,
+): State {
   return {
     screen: 'signin',
+    area,
+    toast,
+    lockOverSaid: false,
     people: 'loading',
     peopleError: null,
     selectedId: null,
@@ -205,13 +297,32 @@ function signinBase(expired: boolean, active: ActiveSession | null = null): Stat
   };
 }
 
+function firstToast(text: string | undefined): ScreenToast | null {
+  return text === undefined ? null : { text, key: 1 };
+}
+
+function activeOf(session: SessionInfo): ActiveSession {
+  return { session, loggingOut: false, logoutError: false };
+}
+
+// Welche Fläche eine Sitzung im gewählten Bereich bekommt. Für den Inhaberbereich zählt allein die Rolle vom
+// Server; die Annahme steht jeder Person offen, auch dem Inhaber.
+function enteredArea(session: SessionInfo, area: SignInArea): State {
+  if (area === 'annahme') return { screen: 'shell', session };
+  return session.user.role === 'owner'
+    ? { screen: 'owner', session, leave: 'idle' }
+    : { screen: 'denying', session };
+}
+
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'restart':
       return { screen: 'loading' };
     case 'start_ok':
-    case 'to_shell':
-      return { screen: 'shell', session: action.session };
+      // Beim Start gibt es nichts zu verweigern: ohne Inhaber-Sitzung gilt die Annahme.
+      return action.area === 'owner' && action.session.user.role === 'owner'
+        ? { screen: 'owner', session: action.session, leave: 'idle' }
+        : { screen: 'shell', session: action.session };
     case 'start_error':
       return { screen: 'start_error', variant: action.variant };
     case 'need_setup':
@@ -223,9 +334,64 @@ function reducer(state: State, action: Action): State {
     case 'to_device_unknown':
       return { screen: 'device_unknown' };
     case 'to_signin':
-      return signinBase(action.expired);
+      return signinBase(
+        action.expired,
+        null,
+        action.area,
+        firstToast(action.signedOut === undefined ? undefined : `${action.signedOut} abgemeldet.`),
+      );
+    case 'to_activation':
+      return { screen: 'activation', token: action.token };
+    case 'to_choice':
+      return { screen: 'choice', active: null, denied: null, toast: firstToast(action.toast) };
     default:
       break;
+  }
+
+  if (action.type === 'toast' && (state.screen === 'choice' || state.screen === 'signin')) {
+    return { ...state, toast: { text: action.text, key: (state.toast?.key ?? 0) + 1 } };
+  }
+  if (action.type === 'dismiss_toast' && (state.screen === 'choice' || state.screen === 'signin')) {
+    return { ...state, toast: null };
+  }
+
+  if (state.screen === 'choice') {
+    if (action.type === 'choose_annahme') {
+      return state.active === null ? signinBase(false) : { screen: 'shell', session: state.active };
+    }
+    if (action.type === 'choose_owner') {
+      return signinBase(false, state.active === null ? null : activeOf(state.active), 'owner');
+    }
+    return state;
+  }
+
+  if (state.screen === 'denying') {
+    if (action.type !== 'denied') return state;
+    return {
+      screen: 'choice',
+      active: action.stillSignedIn ? state.session : null,
+      denied: { name: state.session.user.display_name, stillSignedIn: action.stillSignedIn },
+      toast: null,
+    };
+  }
+
+  if (state.screen === 'owner') {
+    if (action.type === 'session_refreshed') {
+      return action.session.user.role === 'owner'
+        ? { ...state, session: action.session }
+        : { screen: 'denying', session: action.session };
+    }
+    if (action.type === 'leave_owner_pending') return { ...state, leave: 'pending' };
+    if (action.type === 'leave_owner_failed') return { ...state, leave: 'failed' };
+    if (action.type === 'left_owner') {
+      return {
+        screen: 'choice',
+        active: null,
+        denied: null,
+        toast: firstToast(`${state.session.user.display_name} abgemeldet.`),
+      };
+    }
+    return state;
   }
 
   if (state.screen === 'setup' && action.type === 'setup_empty') {
@@ -259,18 +425,26 @@ function reducer(state: State, action: Action): State {
   if (state.screen === 'entering') {
     if (action.type === 'entering_failed') return { ...state, error: action.variant };
     if (action.type === 'retry_entering') return { ...state, error: null };
+    if (action.type === 'entered') return enteredArea(action.session, state.area);
     return state;
   }
 
   if (state.screen === 'shell') {
-    if (action.type === 'switch_person') {
-      return signinBase(false, { session: state.session, loggingOut: false, logoutError: false });
+    if (action.type === 'switch_person') return signinBase(false, activeOf(state.session));
+    if (action.type === 'open_choice') {
+      return { screen: 'choice', active: state.session, denied: null, toast: null };
     }
+    if (action.type === 'session_refreshed') return { screen: 'shell', session: action.session };
     return state;
   }
 
   if (state.screen !== 'signin') return state;
   const active = state.active;
+  if (action.type === 'open_choice') {
+    // Das laufende Abmelden entscheidet noch, ob die Sitzung lebt.
+    if (active?.loggingOut === true) return state;
+    return { screen: 'choice', active: active?.session ?? null, denied: null, toast: null };
+  }
   if (active !== null) {
     if (action.type === 'back_to_shell') return { screen: 'shell', session: active.session };
     if (action.type === 'logout_pending') {
@@ -297,6 +471,7 @@ function reducer(state: State, action: Action): State {
         generation: state.generation + 1,
         loginTimedOut: false,
         blockedSaid: null,
+        lockOverSaid: false,
       };
     case 'unpick':
       return {
@@ -308,6 +483,14 @@ function reducer(state: State, action: Action): State {
         generation: state.generation + 1,
         loginTimedOut: false,
         blockedSaid: null,
+        lockOverSaid: false,
+      };
+    case 'lock_over':
+      return {
+        ...state,
+        error: state.error === 'locked' ? null : state.error,
+        blockedSaid: null,
+        lockOverSaid: true,
       };
     case 'digit':
       if (state.submitting || state.pin.length >= PIN_MAX) return state;
@@ -316,26 +499,30 @@ function reducer(state: State, action: Action): State {
         pin: state.pin + action.d,
         error: state.error === 'invalid' ? null : state.error,
         blockedSaid: null,
+        lockOverSaid: false,
       };
     case 'del':
       if (state.submitting) return state;
-      return { ...state, pin: state.pin.slice(0, -1), blockedSaid: null };
+      return { ...state, pin: state.pin.slice(0, -1), blockedSaid: null, lockOverSaid: false };
     case 'session_found':
       // Ergebnis einer Prüfung, nach der die Person gewechselt wurde: verwerfen.
       if (action.generation !== state.generation) return state;
-      return { screen: 'shell', session: action.session };
+      return enteredArea(action.session, state.area);
     case 'blocked_tap':
       return {
         ...state,
         blockedSaid: { text: action.reason, key: state.blockedSeq + 1 },
         blockedSeq: state.blockedSeq + 1,
+        lockOverSaid: false,
       };
     case 'submitting':
       return { ...state, submitting: true, error: null };
     case 'login_result':
       // Ergebnis eines abgebrochenen Versuchs (Person gewechselt) verwerfen.
       if (action.generation !== state.generation) return state;
-      if (action.result.status === 'ok') return { screen: 'entering', error: null };
+      if (action.result.status === 'ok') {
+        return { screen: 'entering', area: state.area, error: null };
+      }
       return {
         ...state,
         submitting: false,
@@ -372,11 +559,12 @@ function CheckIcon() {
 }
 
 const PIN_ERROR_TEXT: Record<PinError, { readonly title: string; readonly detail: string }> = {
-  invalid: { title: 'PIN stimmt nicht.', detail: 'Noch einmal eingeben.' },
-  locked: {
-    title: 'Zu viele falsche Versuche.',
-    detail: 'Anmelden ist gesperrt. In 5 Minuten noch einmal versuchen.',
+  invalid: {
+    title: 'PIN stimmt nicht.',
+    // Die Regel, keine Restversuche: die sagt der Server bewusst nicht (ADR 0025 Punkt 8).
+    detail: 'Noch einmal eingeben. Nach 5 falschen Versuchen ist Anmelden für 5 Minuten gesperrt.',
   },
+  locked: { title: 'Zu viele falsche Versuche.', detail: LOCKED_REASON },
   throttled: { title: 'Zu viele Versuche.', detail: 'Einen Moment warten und erneut versuchen.' },
   network: { title: 'Keine Verbindung.', detail: 'Anmelden geht erst wieder mit Internet.' },
   timeout: { title: 'Das hat zu lange gedauert.', detail: 'Bitte erneut versuchen.' },
@@ -416,6 +604,11 @@ const CONNECT_TEXT: Record<ConnectVariant, { readonly title: string; readonly de
   error: { title: 'Etwas ist schiefgelaufen.', detail: 'Bitte erneut versuchen.' },
 };
 
+const FORGOT_PIN: Record<SignInArea, string> = {
+  annahme: 'PIN vergessen: Der Inhaber setzt sie neu.',
+  owner: 'PIN vergessen: fluvo schickt dir einen neuen Link.',
+};
+
 function PersonTile({
   person,
   selected,
@@ -452,7 +645,9 @@ function PersonTile({
 // Die nächste Person beginnt in der Übersicht unter `/`, ohne Blatt und ohne Ansicht der vorigen.
 function startAtOverview(): void {
   const elsewhere =
-    readOrderIdFromUrl() !== null || viewFromPath(window.location.pathname) !== 'orders';
+    readOrderIdFromUrl() !== null ||
+    viewFromPath(window.location.pathname) !== 'orders' ||
+    isOwnerPath(window.location.pathname);
   if (elsewhere) window.history.replaceState(null, '', pathForView('orders'));
 }
 
@@ -463,6 +658,12 @@ export interface AppProps {
   readonly daySearchApi?: DaySearchApi;
   readonly orderHistoryApi?: OrderHistoryApi;
   readonly newOrderApi?: NewOrderApi;
+  // Einlösen der Einladung auf der Aktivierungsseite.
+  readonly invitationsApi?: InvitationsApi;
+  // Lädt den Inhalt des Inhaberbereichs nach; hereingereicht, damit Tests ein Scheitern zeigen können.
+  readonly loadOwnerShell?: LoadOwnerShell;
+  // Uhr der sichtbaren PIN-Sperre.
+  readonly lockClock?: LockClock;
   // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
   // Hereingereicht, damit Tests den Takt selbst schlagen.
   readonly sessionTicker?: SessionTicker;
@@ -496,6 +697,7 @@ const defaultApi = createAuthApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOrdersApi = createOrdersApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultNewOrderApi = createNewOrderApi(fetch, DEFAULT_TIMEOUT_MS, Date.now, defaultTransport);
 const defaultHealthApi = createHealthApi();
+const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 
 // Offene Eingaben gehören dem Tablet, nicht der Sitzung: sie überstehen Personenwechsel und neue
 // Anmeldung, weil die Hülle dabei aushängt, die App aber bleibt (nur im Arbeitsspeicher). Der Speicher
@@ -555,6 +757,9 @@ function AppScreens({
   daySearchApi = defaultOrdersApi,
   orderHistoryApi = defaultOrdersApi,
   newOrderApi = defaultNewOrderApi,
+  invitationsApi = defaultInvitationsApi,
+  loadOwnerShell = loadOwnerShellChunk,
+  lockClock = systemLockClock,
   sessionTicker = defaultSessionTicker,
   drafts,
   connection,
@@ -609,6 +814,8 @@ function AppScreens({
   const storageRef = useRef<HTMLHeadingElement>(null);
   const confirmRef = useRef<HTMLHeadingElement>(null);
   const deviceUnknownRef = useRef<HTMLHeadingElement>(null);
+  const choiceHeadingRef = useRef<HTMLHeadingElement>(null);
+  const deniedNoteRef = useRef<HTMLDivElement>(null);
   // Zeigt mal auf den Lade-Status (<p>), mal auf die Fehler-Überschrift (<h1>) — darum ein Callback-Ref.
   const enteringRef = useRef<HTMLElement | null>(null);
   const setEnteringRef = (element: HTMLElement | null): void => {
@@ -630,6 +837,11 @@ function AppScreens({
     if (state.screen !== 'loading') return;
     if (!bootedRef.current) {
       bootedRef.current = true;
+      // Die Aktivierungsseite ist öffentlich und fragt keine Sitzung ab.
+      if (isActivationPath(window.location.pathname)) {
+        dispatch({ type: 'to_activation', token: takeInvitationTokenFromFragment() });
+        return;
+      }
       const incoming = takeDeviceCodeFromFragment();
       if (incoming !== null) {
         const stored = readDeviceCode();
@@ -655,12 +867,21 @@ function AppScreens({
         return;
       }
       if (cancelled) return;
-      if (session.status === 'ok') dispatch({ type: 'start_ok', session: session.session });
-      else if (session.status === 'unauthenticated') {
+      if (session.status === 'ok') {
+        const ownerPath = isOwnerPath(window.location.pathname);
+        if (ownerPath && session.session.user.role !== 'owner') {
+          window.history.replaceState(null, '', pathForView('orders'));
+        }
+        dispatch({
+          type: 'start_ok',
+          session: session.session,
+          area: ownerPath ? 'owner' : 'annahme',
+        });
+      } else if (session.status === 'unauthenticated') {
         // „Nicht eingerichtet" (Server erreichbar, keine Sitzung, kein Code) von „keine Verbindung"
         // unterscheiden: ein Netz-/Serverfehler fällt NICHT auf den Einrichtungsweg (ADR 0037, Review).
         if (readDeviceCode() === null) dispatch({ type: 'need_setup' });
-        else dispatch({ type: 'to_signin', expired: false });
+        else dispatch({ type: 'to_choice' });
       } else if (session.status === 'network')
         dispatch({ type: 'start_error', variant: 'network' });
       else if (session.status === 'timeout') dispatch({ type: 'start_error', variant: 'timeout' });
@@ -711,6 +932,30 @@ function AppScreens({
   useLayoutEffect(() => {
     generationRef.current = currentGeneration;
   });
+  const { isLocked, lock } = useSignInLocks(lockClock);
+  const pinPersonId = state.screen === 'signin' ? state.selectedId : null;
+  // Beim Zeichnen ausgewertet; läuft die Sperre ab, sagt es der Effekt unten.
+  const pinLocked = pinPersonId !== null && isLocked(pinPersonId);
+  const wasPinLockedRef = useRef<{ readonly id: string; readonly locked: boolean } | null>(null);
+  useEffect(() => {
+    const before = wasPinLockedRef.current;
+    wasPinLockedRef.current = pinPersonId === null ? null : { id: pinPersonId, locked: pinLocked };
+    if (before?.locked === true && before.id === pinPersonId && !pinLocked) {
+      dispatch({ type: 'lock_over' });
+    }
+  }, [pinPersonId, pinLocked]);
+  // Gesperrt nimmt das Ziffernfeld nichts an und sagt warum, per Tipp wie per Tastatur.
+  const pressPinKey = useCallback(
+    (action: { readonly type: 'digit'; readonly d: string } | { readonly type: 'del' }) => {
+      if (pinPersonId !== null && isLocked(pinPersonId)) {
+        dispatch({ type: 'blocked_tap', reason: LOCKED_REASON });
+        return;
+      }
+      dispatch(action);
+    },
+    [pinPersonId, isLocked],
+  );
+
   const submit = useCallback(async () => {
     if (
       state.screen !== 'signin' ||
@@ -721,7 +966,7 @@ function AppScreens({
       return;
     }
     // Gesperrt: nie stumm — den Grund in der höflichen Region des Ziffernfelds ansagen (Prototyp).
-    const blockedReason = signinBlockedReason(connection, state.pin);
+    const blockedReason = signinBlockedReason(connection, state.pin, isLocked(state.selectedId));
     if (blockedReason !== null) {
       dispatch({ type: 'blocked_tap', reason: blockedReason });
       return;
@@ -758,6 +1003,7 @@ function AppScreens({
         }
       }
       const result = await api.login(code, selectedId, pin);
+      if (result.status === 'locked') lock(selectedId);
       dispatch({ type: 'login_result', generation, result });
     } catch {
       // Unerwarteter Wurf: wie ein Fehlschlag behandeln, damit „Anmeldung läuft…" nicht hängen bleibt.
@@ -765,7 +1011,7 @@ function AppScreens({
     } finally {
       submittingRef.current = false;
     }
-  }, [state, api, connection]);
+  }, [state, api, connection, isLocked, lock]);
 
   // Nach erfolgreichem Login den Kopf laden; schlägt das fehl, ein sichtbarer Hinweis statt stiller
   // Rückkehr zur Liste.
@@ -782,7 +1028,7 @@ function AppScreens({
         return;
       }
       if (cancelled) return;
-      if (session.status === 'ok') dispatch({ type: 'to_shell', session: session.session });
+      if (session.status === 'ok') dispatch({ type: 'entered', session: session.session });
       else if (session.status === 'network')
         dispatch({ type: 'entering_failed', variant: 'network' });
       else if (session.status === 'timeout')
@@ -801,8 +1047,8 @@ function AppScreens({
     if (!onPinPad) return;
     const handler = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (/^[0-9]$/.test(event.key)) dispatch({ type: 'digit', d: event.key });
-      else if (event.key === 'Backspace') dispatch({ type: 'del' });
+      if (/^[0-9]$/.test(event.key)) pressPinKey({ type: 'digit', d: event.key });
+      else if (event.key === 'Backspace') pressPinKey({ type: 'del' });
       else if (event.key === 'Enter') {
         if (document.activeElement instanceof HTMLButtonElement) return;
         event.preventDefault();
@@ -811,28 +1057,89 @@ function AppScreens({
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, [onPinPad, submit]);
+  }, [onPinPad, submit, pressPinKey]);
 
   // Abmelden gegen Doppelklick sperren: der Ref verhindert eine zweite Anfrage auch bei schnellem
   // Doppeltippen (bevor der Zustand neu rendert); aria-busy macht das für Vorleser sichtbar (Review).
   const loggingOutRef = useRef(false);
-  const logout = useCallback(async () => {
-    if (loggingOutRef.current) return;
-    loggingOutRef.current = true;
-    dispatch({ type: 'logout_pending' });
+  const logout = useCallback(
+    async (name: string, area: SignInArea) => {
+      if (loggingOutRef.current) return;
+      loggingOutRef.current = true;
+      dispatch({ type: 'logout_pending' });
+      try {
+        const result = await api.logout();
+        if (result.status === 'ok' || result.status === 'unauthenticated')
+          dispatch({ type: 'to_signin', expired: false, area, signedOut: name });
+        else dispatch({ type: 'logout_failed' });
+      } catch {
+        // Unerwarteter Wurf des Adapters: wie ein fehlgeschlagenes Abmelden behandeln (bleibt angemeldet).
+        dispatch({ type: 'logout_failed' });
+      } finally {
+        // Immer freigeben — der Knopf darf auch bei einem Wurf nie tot bleiben (Review).
+        loggingOutRef.current = false;
+      }
+    },
+    [api],
+  );
+
+  // Inhaberbereich verlassen: erst wenn der Server die Sitzung beendet hat, geht es zur Wahl (ADR 0050 Punkt 5).
+  // Scheitert es, bleibt die Fläche: niemand darf still als Inhaber angemeldet zurückbleiben.
+  const leavingOwnerRef = useRef(false);
+  const leaveOwner = useCallback(async () => {
+    if (leavingOwnerRef.current) return;
+    leavingOwnerRef.current = true;
+    dispatch({ type: 'leave_owner_pending' });
     try {
       const result = await api.logout();
-      if (result.status === 'ok' || result.status === 'unauthenticated')
-        dispatch({ type: 'to_signin', expired: false });
-      else dispatch({ type: 'logout_failed' });
+      if (result.status === 'ok' || result.status === 'unauthenticated') {
+        window.history.replaceState(null, '', pathForView('orders'));
+        dispatch({ type: 'left_owner' });
+      } else dispatch({ type: 'leave_owner_failed' });
     } catch {
-      // Unerwarteter Wurf des Adapters: wie ein fehlgeschlagenes Abmelden behandeln (bleibt angemeldet).
-      dispatch({ type: 'logout_failed' });
+      dispatch({ type: 'leave_owner_failed' });
     } finally {
-      // Immer freigeben — der Knopf darf auch bei einem Wurf nie tot bleiben (Review).
-      loggingOutRef.current = false;
+      leavingOwnerRef.current = false;
     }
   }, [api]);
+
+  // Wer nicht Inhaber ist, bekommt den Bereich nicht und bleibt nicht still angemeldet: abmelden, dann sagt die
+  // Wahl beides. Scheitert das Abmelden, sagt sie auch das und zeigt die Sitzung an der Annahme-Kachel.
+  const denying = state.screen === 'denying';
+  useEffect(() => {
+    if (!denying) return;
+    void (async () => {
+      let stillSignedIn = true;
+      try {
+        const result = await api.logout();
+        stillSignedIn = result.status !== 'ok' && result.status !== 'unauthenticated';
+      } catch {
+        stillSignedIn = true;
+      }
+      window.history.replaceState(null, '', pathForView('orders'));
+      dispatch({ type: 'denied', stillSignedIn });
+    })();
+  }, [denying, api]);
+
+  // Ein Link, der in die offene Aktivierungsseite eingefügt wird, lädt nicht neu: Der Token bliebe in der Adresse.
+  const onActivation = state.screen === 'activation';
+  useEffect(() => {
+    if (!onActivation) return;
+    const handler = () => {
+      const token = takeInvitationTokenFromFragment();
+      if (token !== null) dispatch({ type: 'to_activation', token });
+    };
+    window.addEventListener('hashchange', handler);
+    return () => window.removeEventListener('hashchange', handler);
+  }, [onActivation]);
+
+  // Die Adresse des Inhaberbereichs, damit ein Neuladen dort bleibt.
+  const inOwnerArea = state.screen === 'owner';
+  useEffect(() => {
+    if (inOwnerArea && !isOwnerPath(window.location.pathname)) {
+      window.history.replaceState(null, '', OWNER_PATH);
+    }
+  }, [inOwnerArea]);
 
   // Ein Lesezugriff der Übersicht meldet 401: wie bei der erneuten Sitzungsprüfung zur Anmeldeseite
   // mit Hinweis.
@@ -850,9 +1157,10 @@ function AppScreens({
   // Anmeldeseite mit Hinweis; noch gültig → Kopf und Geschäftstag aktualisieren.
   // Layout-Effekt: ein gewöhnlicher Effekt hängt die Zuhörer erst nach dem Zeichnen an; eine Rückkehr
   // in diesem Spalt ginge verloren und die Hülle bliebe trotz abgelaufener Sitzung stehen.
-  const inShell = state.screen === 'shell';
+  const checkedArea: SignInArea | null =
+    state.screen === 'shell' ? 'annahme' : state.screen === 'owner' ? 'owner' : null;
   useLayoutEffect(() => {
-    if (!inShell) return;
+    if (checkedArea === null) return;
     let cancelled = false;
     const handler = () => {
       void (async () => {
@@ -865,8 +1173,11 @@ function AppScreens({
           return;
         }
         if (cancelled) return;
-        if (session.status === 'unauthenticated') dispatch({ type: 'to_signin', expired: true });
-        else if (session.status === 'ok') dispatch({ type: 'to_shell', session: session.session });
+        if (session.status === 'unauthenticated') {
+          dispatch({ type: 'to_signin', expired: true, area: checkedArea });
+        } else if (session.status === 'ok') {
+          dispatch({ type: 'session_refreshed', session: session.session });
+        }
       })();
     };
     const onVisible = () => {
@@ -881,20 +1192,24 @@ function AppScreens({
       document.removeEventListener('visibilitychange', onVisible);
       stopTicker();
     };
-  }, [inShell, api, sessionTicker]);
+  }, [checkedArea, api, sessionTicker]);
 
   // Personenwechsel ohne offenes Ziffernfeld: Escape führt zurück zur Übersicht (wie „Bestellungen“).
   // Bei offenem Ziffernfeld nimmt Escape erst die Person zurück (Handler oben).
+  // Auf der Inhaber-Anmeldung führt Escape dorthin, woher sie kam: zur Wahl.
+  const onOwnerList =
+    state.screen === 'signin' && state.area === 'owner' && state.selectedId === null;
   const onSwitchList =
     state.screen === 'signin' && state.active !== null && state.selectedId === null;
   useEffect(() => {
-    if (!onSwitchList) return;
+    if (!onSwitchList && !onOwnerList) return;
     const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dispatch({ type: 'back_to_shell' });
+      if (event.key !== 'Escape') return;
+      dispatch({ type: onOwnerList ? 'open_choice' : 'back_to_shell' });
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, [onSwitchList]);
+  }, [onSwitchList, onOwnerList]);
 
   // Sitzungsende (Abmelden, abgelaufen) oder neue Anmeldung: die nächste Person beginnt in der
   // Übersicht unter `/` — ohne das Blatt und ohne die Ansicht der vorigen. Der Personenwechsel allein
@@ -941,7 +1256,9 @@ function AppScreens({
         ? `entering:${state.error === null ? 'pending' : `${state.error}:${noticeShown}`}`
         : state.screen === 'start_error'
           ? `start_error:${state.variant}:${noticeShown}`
-          : state.screen;
+          : state.screen === 'choice'
+            ? `choice:${state.denied === null ? 'plain' : 'denied'}`
+            : state.screen;
   useEffect(() => {
     let target: HTMLElement | null = null;
     switch (state.screen) {
@@ -967,7 +1284,11 @@ function AppScreens({
       case 'device_unknown':
         target = deviceUnknownRef.current;
         break;
+      case 'choice':
+        target = deniedNoteRef.current ?? choiceHeadingRef.current;
+        break;
       case 'entering':
+      case 'denying':
         target = enteringRef.current;
         break;
       case 'shell':
@@ -1027,8 +1348,21 @@ function AppScreens({
         />
       )}
       {/* Hülle und Personenwechsel tragen den Stand in ihrer Leiste. */}
-      {state.screen === 'shell' || (state.screen === 'signin' && state.active !== null) ? null : (
+      {state.screen === 'shell' ||
+      (state.screen === 'signin' && state.active !== null && state.area === 'annahme') ? null : (
         <LooseUpdateNote />
+      )}
+      {state.screen === 'shell' ? null : (
+        // Dauerhaft über die Bildschirme vor der Hülle, damit eine Bestätigung beim Wechsel angesagt wird.
+        <div aria-live="polite">
+          {(state.screen === 'choice' || state.screen === 'signin') && state.toast !== null ? (
+            <Toast
+              key={state.toast.key}
+              text={state.toast.text}
+              onDone={() => dispatch({ type: 'dismiss_toast' })}
+            />
+          ) : null}
+        </div>
       )}
     </>
   );
@@ -1165,7 +1499,7 @@ function AppScreens({
             emptySubmit={state.emptySubmit}
             headingRef={setupHeadingRef}
             onSubmit={(code) => {
-              if (writeDeviceCode(code)) dispatch({ type: 'to_signin', expired: false });
+              if (writeDeviceCode(code)) dispatch({ type: 'to_choice' });
               else dispatch({ type: 'storage_unavailable' });
             }}
             onEmpty={() => dispatch({ type: 'setup_empty' })}
@@ -1186,9 +1520,81 @@ function AppScreens({
             </h1>
             <ResetPendingNote shown={resetWhilePending} afterSetup={false} />
             <p>
-              Ohne eingerichtetes Gerät geht Anmelden nicht, auch nicht mit dem richtigen PIN. Der
+              Ohne eingerichtetes Gerät geht Anmelden nicht, auch nicht mit der richtigen PIN. Der
               Inhaber richtet das Tablet ein. Wurde es gesperrt, etwa nach einem Verlust, wird es
               dort neu eingerichtet.
+            </p>
+          </main>
+        </div>
+      );
+    }
+
+    if (state.screen === 'activation') {
+      return (
+        <ActivationScreen
+          key={state.token ?? 'no-link'}
+          token={state.token}
+          connection={connection}
+          api={invitationsApi}
+          deviceIsSetUp={readDeviceCode() !== null}
+          onRedeemed={(deviceToken) => {
+            window.history.replaceState(null, '', pathForView('orders'));
+            if (writeDeviceCode(deviceToken)) {
+              dispatch({ type: 'to_choice', toast: 'Dein Restaurant ist eingerichtet.' });
+            } else dispatch({ type: 'storage_unavailable' });
+          }}
+          onStorageUnavailable={() => {
+            window.history.replaceState(null, '', pathForView('orders'));
+            dispatch({ type: 'storage_unavailable' });
+          }}
+          onShowChoice={() => {
+            window.history.replaceState(null, '', pathForView('orders'));
+            dispatch({ type: 'to_choice' });
+          }}
+        />
+      );
+    }
+
+    if (state.screen === 'choice') {
+      return (
+        <div className="app-shell">
+          <AreaChoice
+            active={state.active}
+            denied={state.denied}
+            connection={connection}
+            openInputs={drafts.state.drafts.filter(draftHoldsWork).length}
+            headingRef={choiceHeadingRef}
+            deniedRef={deniedNoteRef}
+            onAnnahme={() => dispatch({ type: 'choose_annahme' })}
+            onOwner={() => dispatch({ type: 'choose_owner' })}
+            onBlocked={() =>
+              dispatch({ type: 'toast', text: connectionBlockedReason(connection) ?? '' })
+            }
+          />
+        </div>
+      );
+    }
+
+    if (state.screen === 'owner') {
+      return (
+        <OwnerArea
+          session={state.session}
+          leave={state.leave}
+          load={loadOwnerShell}
+          onLeave={() => void leaveOwner()}
+        />
+      );
+    }
+
+    if (state.screen === 'denying') {
+      return (
+        <div className="app-shell">
+          <header className="appbar">
+            <Brand area={null} />
+          </header>
+          <main className="empty">
+            <p role="status" ref={setEnteringRef} tabIndex={-1}>
+              Anmeldung läuft…
             </p>
           </main>
         </div>
@@ -1263,19 +1669,31 @@ function AppScreens({
           onRecovered={onRecovered}
           {...(outageSayDelayMs === undefined ? {} : { outageSayDelayMs })}
           onSessionExpired={sessionExpired}
+          onShowAreaChoice={() => dispatch({ type: 'open_choice' })}
           headingRef={shellHeadingRef}
         />
       );
     }
 
     // screen === 'signin'
-    const { people, peopleError, selectedId, pin, error, expired, submitting, active } = state;
+    const { people, peopleError, selectedId, pin, error, expired, submitting, active, area } =
+      state;
+    // Bei „Inhaber“ stehen nur Inhaber-Personen zur Wahl: Führung, kein Recht (ADR 0050 Punkt 5).
+    const offered =
+      people === 'loading' || area === 'annahme'
+        ? people
+        : people.filter((person) => person.role === 'owner');
+    const showsNav = active !== null && area === 'annahme';
     const selected =
       people !== 'loading' ? (people.find((p) => p.user_id === selectedId) ?? null) : null;
-    const pinError = error !== null && !(signinOutage && isOutageLike(error)) ? error : null;
+    const pinError: PinError | null = pinLocked
+      ? 'locked'
+      : error !== null && error !== 'locked' && !(signinOutage && isOutageLike(error))
+        ? error
+        : null;
     // Ohne Verbindung oder bei gestörtem Server kann keine Anmeldung gelingen: gesperrt mit Grund
     // (Prototyp annahme-anmelden); die Ziffern bleiben bedienbar.
-    const reason = signinBlockedReason(connection, pin);
+    const reason = signinBlockedReason(connection, pin, pinLocked);
     // Ein Tipp auf das gesperrte „Anmelden“ sagte den Grund. Jeder Wechsel der Verbindung stellt ihn
     // still: die Region bleibt bis zur nächsten Eingabe leer, weder der Grund noch sachfremd die
     // Ziffernzahl wird von selbst erneut vorgelesen.
@@ -1283,9 +1701,12 @@ function AppScreens({
     const blocked = reason !== null || submitting;
 
     return (
-      <div className={active !== null ? 'app-shell has-nav' : 'app-shell'}>
+      <div className={showsNav ? 'app-shell has-nav' : 'app-shell'}>
         <header className="appbar">
-          <Brand />
+          <BrandButton
+            area={area === 'owner' ? 'Inhaber' : 'Annahme'}
+            onClick={() => dispatch({ type: 'open_choice' })}
+          />
         </header>
         {signinOutage ? (
           <div className="notes">
@@ -1293,7 +1714,11 @@ function AppScreens({
           </div>
         ) : null}
         {active !== null ? (
-          <SwitchNotes active={active} noteRef={switchNoteRef} onLogout={() => void logout()} />
+          <SwitchNotes
+            active={active}
+            noteRef={switchNoteRef}
+            onLogout={() => void logout(active.session.user.display_name, area)}
+          />
         ) : null}
         {expired ? (
           <div className="notes">
@@ -1318,7 +1743,7 @@ function AppScreens({
 
           <section className="panel panel--people" aria-labelledby="h-people">
             <h2 id="h-people" ref={peopleHeadingRef} tabIndex={-1}>
-              Wer arbeitet jetzt?
+              {area === 'owner' ? 'Inhaber anmelden' : 'Wer arbeitet jetzt?'}
             </h2>
             {peopleErrorReplaced ? null : peopleError !== null ? (
               // Benannter Bereich (aria-labelledby auf den Titel): wird beim Fokus vorgelesen (Review).
@@ -1346,13 +1771,15 @@ function AppScreens({
               </div>
             ) : people === 'loading' ? (
               <p role="status">Personen werden geladen…</p>
-            ) : people.length === 0 ? (
+            ) : offered === 'loading' ? null : offered.length === 0 ? (
               <p className="panel__hint">
-                Noch niemand angelegt. Der Inhaber legt jede Person mit Namen und PIN an.
+                {area === 'owner'
+                  ? 'Noch kein Inhaber angelegt. fluvo richtet den Inhaber ein.'
+                  : 'Noch niemand angelegt. Der Inhaber legt jede Person mit Namen und PIN an.'}
               </p>
             ) : (
               <ul className="people">
-                {people.map((person) => (
+                {offered.map((person) => (
                   <PersonTile
                     key={person.user_id}
                     person={person}
@@ -1364,8 +1791,7 @@ function AppScreens({
               </ul>
             )}
             <p className="panel__hint">
-              Den eigenen Namen antippen, dann den PIN eingeben. PIN vergessen: Der Inhaber setzt
-              ihn neu.
+              {`Den eigenen Namen antippen, dann die PIN eingeben. ${FORGOT_PIN[area]}`}
             </p>
           </section>
 
@@ -1403,7 +1829,9 @@ function AppScreens({
                 {/* Dauerhafte Live-Regionen (Prototyp): Ziffernzahl höflich, Fehler als alert — nie frisch
                   eingefügt, damit Vorleser sie zuverlässig ansagen. */}
                 <div className="visually-hidden" aria-live="polite">
-                  {blockedSaid !== null ? (
+                  {state.lockOverSaid ? (
+                    'Anmelden geht wieder.'
+                  ) : blockedSaid !== null ? (
                     blockedSaid !== 'silent' && blockedSaid.text === reason ? (
                       <span key={blockedSaid.key}>{blockedSaid.text}</span>
                     ) : (
@@ -1417,18 +1845,22 @@ function AppScreens({
                 </div>
                 <div className="visually-hidden" role="alert">
                   {pinError !== null
-                    ? `${PIN_ERROR_TEXT[pinError].title} ${PIN_ERROR_TEXT[pinError].detail}`
+                    ? `${PIN_ERROR_TEXT[pinError].title} ${pinErrorDetail(pinError, area)}`
                     : ''}
                 </div>
 
                 {pinError !== null ? (
                   // Sichtbar für Sehende; die Ansage macht die dauerhafte alert-Region oben, damit der
                   // Fehler nicht doppelt vorgelesen wird (Review).
-                  <div className="note note--error" aria-hidden="true">
-                    <NoteIcon />
+                  <div
+                    className="note note--error"
+                    aria-hidden="true"
+                    {...(pinError === 'locked' ? { id: 'pin-reason' } : {})}
+                  >
+                    {pinError === 'locked' ? <AlertIcon /> : <NoteIcon />}
                     <div>
                       <b>{PIN_ERROR_TEXT[pinError].title}</b>
-                      <span>{PIN_ERROR_TEXT[pinError].detail}</span>
+                      <span>{pinErrorDetail(pinError, area)}</span>
                     </div>
                   </div>
                 ) : null}
@@ -1439,7 +1871,8 @@ function AppScreens({
                       key={digit}
                       type="button"
                       className="btn"
-                      onClick={() => dispatch({ type: 'digit', d: String(digit) })}
+                      aria-disabled={pinLocked ? true : undefined}
+                      onClick={() => pressPinKey({ type: 'digit', d: String(digit) })}
                     >
                       {digit}
                     </button>
@@ -1447,14 +1880,16 @@ function AppScreens({
                   <button
                     type="button"
                     className="btn key--word"
-                    onClick={() => dispatch({ type: 'del' })}
+                    aria-disabled={pinLocked ? true : undefined}
+                    onClick={() => pressPinKey({ type: 'del' })}
                   >
                     Löschen
                   </button>
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => dispatch({ type: 'digit', d: '0' })}
+                    aria-disabled={pinLocked ? true : undefined}
+                    onClick={() => pressPinKey({ type: 'digit', d: '0' })}
                   >
                     0
                   </button>
@@ -1471,7 +1906,7 @@ function AppScreens({
                 </div>
                 {submitting ? (
                   <p className="panel__hint">Anmeldung läuft…</p>
-                ) : reason !== null ? (
+                ) : reason !== null && reason !== LOCKED_REASON ? (
                   <p className="panel__hint" id="pin-reason">
                     {reason}
                   </p>
@@ -1480,7 +1915,7 @@ function AppScreens({
             )}
           </section>
         </main>
-        {active !== null ? (
+        {showsNav ? (
           <NavBar
             current="person"
             person={personOf(active.session)}
@@ -1492,6 +1927,11 @@ function AppScreens({
       </div>
     );
   }
+}
+
+function pinErrorDetail(error: PinError, area: SignInArea): string {
+  const detail = PIN_ERROR_TEXT[error].detail;
+  return error === 'locked' ? `${detail} ${FORGOT_PIN[area]}` : detail;
 }
 
 function personOf(session: SessionInfo): NavPerson {

@@ -58,6 +58,7 @@ async function setUpDevice(page: Page, deviceCode: string): Promise<void> {
   await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
   await page.getByRole('textbox').fill(deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
 }
 
@@ -105,6 +106,7 @@ test.describe('Annahme · Anmelden', () => {
     await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
     await page.getByRole('textbox').fill('kein-echter-code-erfunden');
     await page.getByRole('button', { name: /einrichten/i }).click();
+    await page.getByRole('button', { name: /^Annahme/ }).click();
     await expect(
       page.getByRole('heading', { name: /nicht als Annahme-Gerät eingerichtet/i }),
     ).toBeVisible();
@@ -170,6 +172,7 @@ test.describe('Annahme · Anmelden', () => {
 
     await page.getByRole('textbox').fill(seed.deviceCode);
     await page.getByRole('button', { name: /einrichten/i }).click();
+    await page.getByRole('button', { name: /^Annahme/ }).click();
     await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
     await expectNoAxeViolations(page); // Personenliste (dunkel)
 
@@ -202,6 +205,7 @@ test.describe('Annahme · Anmelden', () => {
     await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
     await page.getByRole('textbox').fill(seed.deviceCode);
     await page.getByRole('button', { name: /einrichten/i }).click();
+    await page.getByRole('button', { name: /^Annahme/ }).click();
     await expect(page.getByRole('button', { name: /Erneut versuchen/i })).toBeVisible();
     await expectNoAxeViolations(page);
   });
@@ -256,11 +260,26 @@ test.describe('Annahme · Anmelden', () => {
     // Einmal falsch: „PIN stimmt nicht.“ ohne Restversuche.
     await wrongAttempt(page);
     await expect(page.getByRole('alert')).toContainText(/PIN stimmt nicht/i);
+    await expect(page.getByRole('alert')).toContainText(/Nach 5 falschen Versuchen/);
 
     // Weiter falsch bis zur Sperre (ADR 0025: 5 Fehlversuche, Sperre beim nächsten Versuch danach).
-    for (let attempt = 0; attempt < 6; attempt += 1) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
       await wrongAttempt(page);
     }
-    await expect(page.getByRole('alert')).toContainText(/gesperrt/i);
+    await enterPin(page, '0000');
+    await expect(page.getByRole('alert')).toContainText(/Zu viele falsche Versuche/);
+    await expect(page.getByRole('alert')).toContainText(/Anmelden ist gesperrt/);
+
+    // Ziffern und „Anmelden“ sind erkennbar gesperrt, bleiben aber fokussierbar (nie stumm deaktiviert).
+    const keys = page.getByRole('group', { name: 'Ziffernfeld' });
+    await expect(keys.getByRole('button', { name: '5', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expect(page.getByRole('button', { name: 'Anmelden', exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await expectNoAxeViolations(page);
   });
 });

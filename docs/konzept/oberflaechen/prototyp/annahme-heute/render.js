@@ -138,7 +138,7 @@
   const root = document.getElementById('app');
   root.innerHTML = `
     <header class="top">
-      <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
+      ${window.fluvoBrand(LOGO, 'Annahme')}
       <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel} · Geschäftstag seit 17:00</p>
     </header>
     ${

@@ -1,0 +1,90 @@
+/* Prototyp K10 · Restaurant einrichten — nur Seitenlayout. Eine schmale Spalte in der Mitte, auf allen Breiten gleich.
+   Punkte und Ziffernfeld sind Baustein PinPad, Hinweise Baustein Notice. */
+
+/* Die Live-Regionen hinter der Seite dürfen den Bildschirm nicht um ein Pixel verlängern */
+#app ~ .visually-hidden {
+  top: 0;
+}
+.aktiv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--space-4);
+  max-width: 440px;
+  min-height: calc(100dvh - var(--proto-bar, 0px));
+  margin: 0 auto;
+  padding: var(--space-5);
+}
+.aktiv__head {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+/* Der Ausschnitt des Zeichens schneidet den unteren Bogen ab */
+.aktiv__head .brand__mark {
+  overflow: visible;
+}
+.aktiv__head h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.aktiv .notes {
+  padding: 0;
+}
+.aktiv .panel {
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+.aktiv .panel h2 {
+  font-size: var(--text-lg);
+  line-height: var(--leading-tight);
+}
+
+/* Kopf der PIN-Fläche: Schritt links, „Zurück“ rechts */
+.pin__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--target-min);
+}
+.pin__error {
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+}
+.pin__rule {
+  text-align: center;
+}
+
+/* Hinweis ohne Link und ungültiger Link: Baustein Leerzustand, in der Spalte ohne eigenen Außenabstand */
+.aktiv .empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+}
+.aktiv .empty h1 {
+  margin: 0;
+}
+.empty__ic {
+  width: var(--space-6);
+  height: var(--space-6);
+  color: var(--color-ink-2);
+}
+
+/* Schmalstes Handy: die Wort-Tasten passen sonst nicht in ihr Drittel */
+@media (max-width: 360px) {
+  .aktiv {
+    padding: var(--space-4) var(--space-3);
+  }
+  .aktiv .panel {
+    padding: var(--space-3) var(--space-3) var(--space-4);
+  }
+  .keys .key--word {
+    padding: 0;
+    font-size: var(--text-sm);
+  }
+}

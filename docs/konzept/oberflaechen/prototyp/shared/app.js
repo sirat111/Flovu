@@ -41,6 +41,15 @@
   window.fluvoIcon = (name, cls = 'icon') =>
     `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`;
 
+  // Tipp aufs Logo führt zur Bereichswahl (ADR 0050). Wer so den Inhaber-Bereich verlässt, ist abgemeldet;
+  // die Bereichswahl beendet die Sitzung und meldet es. Vor der PIN (Anmeldung) gibt es nichts abzumelden.
+  window.fluvoBrand = (logo, area, signsOut = area === 'Inhaber') => {
+    const q = [signsOut ? 'von=inhaber' : '', new URLSearchParams(location.search).get('chrome') === '0' ? 'chrome=0' : '']
+      .filter(Boolean)
+      .join('&');
+    return `<a class="brand" href="../bereichswahl/index.html${q ? `?${q}` : ''}" title="Zur Bereichswahl">${logo}<span class="brand__word">fluvo</span><span class="visually-hidden">, ${area}. Zur Bereichswahl</span></a>`;
+  };
+
   // Rufnummer ohne Ortsvorwahl des Restaurants zeigen (Sirat 2026-10-18): „+49 30 23125 017“ wird
   // „23125 017“, fremde Vorwahlen und Handynummern mit 0 („0151 …“). Ortsvorwahl 030 erfunden
   // (Testbereich); im Produkt eine Einstellung je Restaurant, gespeichert wird die volle Nummer.

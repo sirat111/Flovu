@@ -7,6 +7,7 @@ import type { OrderCommandResult, OrdersApi } from './api/orders';
 import { App } from './App';
 import { createTransportSignal } from './connectivity/transport-signal';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
+import { chooseAnnahme } from './area/area.test-support';
 
 // Bevor die App von selbst neu lädt, sagt sie es: sichtbar und höflich über die Ansage-Region des jeweiligen
 // Bildschirms. Ein Vorleser im Lesemodus schickt keine Tastenereignisse; ohne Ansage träfe ihn das Neuladen
@@ -168,6 +169,7 @@ describe('Ankündigung: in der Hülle', () => {
 describe('Ankündigung: vor der Hülle', () => {
   it('steht auch auf der Personenliste sichtbar da und wird angesagt', async () => {
     const status = renderApp(false);
+    await chooseAnnahme();
     await screen.findByRole('heading', { name: /Wer arbeitet jetzt/ });
 
     soon(status);
@@ -178,6 +180,7 @@ describe('Ankündigung: vor der Hülle', () => {
 
   it('zeigt auch das Festhängen, nicht aber die Fassung, wie bisher nur in der Leiste', async () => {
     const status = renderApp(false);
+    await chooseAnnahme();
     await screen.findByRole('heading', { name: /Wer arbeitet jetzt/ });
     expect(visibleNotes(STUCK)).toHaveLength(0);
 
@@ -189,6 +192,7 @@ describe('Ankündigung: vor der Hülle', () => {
 
   it('zeigt ohne Stand nichts und hängt keinen leeren Kasten ein', async () => {
     renderApp(false);
+    await chooseAnnahme();
     await screen.findByRole('heading', { name: /Wer arbeitet jetzt/ });
     expect(document.querySelector('.nav__version')).toBeNull();
   });

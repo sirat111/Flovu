@@ -26,6 +26,19 @@ export function writeDeviceCode(code: string): boolean {
   }
 }
 
+// Vor dem Einlösen einer Einladung: der Link gilt nur einmal, und ein Geräte-Code, der sich nicht speichern
+// lässt, wäre damit verloren.
+export function canStoreDeviceCode(): boolean {
+  const probeKey = `${DEVICE_TOKEN_STORAGE_KEY}.probe`;
+  try {
+    localStorage.setItem(probeKey, '1');
+    localStorage.removeItem(probeKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function clearDeviceCode(): void {
   try {
     localStorage.removeItem(DEVICE_TOKEN_STORAGE_KEY);

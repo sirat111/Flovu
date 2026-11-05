@@ -24,7 +24,7 @@ import {
   MOUNT_OUTAGE_SAY_DELAY_MS,
   useOutageAnnouncement,
 } from './connectivity/use-outage-announcement';
-import { Brand, NoteIcon, OfflineIcon, PlusIcon } from './icons';
+import { BrandButton, NoteIcon, OfflineIcon, PlusIcon } from './icons';
 import { NavBar } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
 import { urlWithOrderAt } from './orders/order-url';
@@ -267,8 +267,12 @@ export interface ShellProps {
   readonly outageSayDelayMs?: number;
   readonly onSwitchPerson: () => void;
   readonly onSessionExpired: () => void;
+  // Tipp aufs Logo: zur Bereichswahl (ADR 0050). Die App behält dabei Sitzung, Adresse und Eingaben.
+  readonly onShowAreaChoice?: () => void;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
 }
+
+const NO_AREA_CHOICE = () => undefined;
 
 export function Shell({
   session,
@@ -285,6 +289,7 @@ export function Shell({
   outageSayDelayMs = MOUNT_OUTAGE_SAY_DELAY_MS,
   onSwitchPerson,
   onSessionExpired,
+  onShowAreaChoice = NO_AREA_CHOICE,
   headingRef,
 }: ShellProps) {
   // Kleiner Status im Kopf, in jeder Ansicht; den Grund nennen die Seiten selbst.
@@ -720,6 +725,7 @@ export function Shell({
             activeId={draft.id}
             full={full}
             onShowOverview={() => show('orders')}
+            onShowAreaChoice={onShowAreaChoice}
             onSelect={switchTo}
             onNew={openNewDraft}
           />
@@ -727,7 +733,7 @@ export function Shell({
         </header>
       ) : (
         <header className="top" inert={covered}>
-          <Brand />
+          <BrandButton area="Annahme" onClick={onShowAreaChoice} />
           <p className="top__meta">
             <b>{session.restaurant.name}</b> · {formatBusinessDay(session.business_day)} ·{' '}
             {formatClock(session.server_time, session.timezone)}
