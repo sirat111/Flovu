@@ -15,7 +15,6 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
 | 1 | [AP-001](AP-001-rufumleitung-test.md) | Risikotest Rufumleitung am Pilot-Anschluss | freigegeben | R1 | nein | Risiko: kann die Telefonie-Anbindung kippen; Stufe 2 (Klingeldauer, „besetzt", Anschlussart) offen (Q1) | 2026-10-12 |
-| 1.5 | [AP-049](AP-049-audit-nachlese-november.md) | Audit-Nachlese November: unnötige Doku raus, Doppel-Code weg | in Arbeit | — | teils — Sirat 2026-11-05 | Auftrag Sirat: erst weniger Doku, dann weiter; Aufräumung aus AP-047 hat nicht gehalten | 2026-11-05 |
 | 2 | [AP-060](AP-060-annahme-app.md) | Annahme als echte App (apps/web-staff) gegen das echte Backend | in Arbeit (Epic, belegt keinen WIP-Platz) | 3 | ja — von Sirat angesagt am 2026-10-19 (je Scheibe nach Planfreigabe) | Notwendigkeit: erste echte Oberfläche am echten Backend, Voraussetzung für die Pilot-Vorführung; Epic mit Scheiben AP-040 und AP-061 … AP-074 | 2026-10-27 |
 | 2.89 | [AP-070](AP-070-handannahme-oberflaeche.md) | Bestellung von Hand (Oberfläche) gegen createOrder | freigegeben (pausiert) | 3 | ja — Epic AP-060, Bau nach Planfreigabe | Notwendigkeit: erste Seite, auf der die Annahme selbst eine Bestellung aufnimmt; baut auf AP-069 | 2026-11-03 |
 | 2.894 | [AP-075](AP-075-positionen-bearbeiten.md) | Positionsblatt wie im Prototyp: Größe, Stückzahl, Extras, „ohne“, Preis | freigegeben (Größe, Preis, Stücke vorgeführt, PR #65 und #66; „ohne“ entschieden, Bau nach AP-078) | 3 | ja — Sirat 2026-11-03 (Epic AP-060) | Nutzen: Korrekturen am Zettel ohne Löschen, Preise stimmen sofort; Preisregel „ohne” (Ausgleich) offen (Q62) | 2026-11-04 |
@@ -50,6 +49,7 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 | 2.87 | [AP-048](AP-048-abhaengigkeiten-sicherheitsupdates.md) | Abhängigkeiten: Sicherheits-Updates für zod, fast-uri, fastify | fertig (geprüft) | — | ja — angesagt 2026-11-01 | Risiko: hohe Schwachstelle in `zod` (Eingabeprüfung); vor der Vorschau-Route und vor Internet-Betrieb schließen | 2026-11-01 |
 |---|---|---|---|---|---|---|---|
+| 1.5 | [AP-049](AP-049-audit-nachlese-november.md) | Audit-Nachlese November: unnötige Doku raus, Doppel-Code weg | fertig (geprüft) | — | teils | — | 2026-11-05 |
 | 6 | [AP-003](AP-003-fachliche-anwendungsfaelle.md) | Konzept K1: Fachliche Anwendungsfälle für den Piloten | fertig (geprüft) | K1 | nein | — | 2026-10-06 |
 | 2 | [AP-005](AP-005-zustandsmodell.md) | Konzept K3: Zustandsmodell der Bestellung | fertig (geprüft) | K3 | nein | — | 2026-10-06 |
 | 3 | [AP-007](AP-007-datenmodell.md) | Konzept K5: Datenmodell und Datenwörterbuch | fertig (geprüft) | K5 | nein | — | 2026-10-06 |

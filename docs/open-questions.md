@@ -447,3 +447,7 @@ Seit AP-084 ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag 20
 [FA-24](konzept/anwendungsfaelle/FA-24-bekannte-lieferorte.md) sagt: Nennt der Anrufer einen bekannten Ort, übernimmt die KI die Zone und braucht „keine Adresse". [ADR 0040](decisions/0040-quoteorder-eine-rechnung.md) (Nachtrag 2026-11-04) und AP-078 verlangen von der KI die volle Adresse; `createOrder` lehnt eine Lücke von jedem Akteur außer einer Person ab. Heute nicht erreichbar (kein KI-Eingang), aber der Bau stößt darauf. Die Regel prüft, ob ein Wert da ist, nicht ob er stimmt (`street: '-'` besteht sie) — das muss der KI-Eingang selbst prüfen; bei einer Person sind solche Werte erlaubt.
 **Beide Wege offen halten:** Die Akteur-Regel sitzt an einer Stelle im Schema. Eine Ausnahme für bekannte Orte käme dort dazu, ohne die Rechnung zu berühren.
 **Wer:** Sirat, vor dem Voice-Bau; `architect` und `voice-integrator` für die Form.
+
+### Q86 · E2E-Tests in der GitHub-CI
+Die Oberflächen-Tests (Playwright) laufen nur lokal, Fehler fallen erst vor der Vorführung auf. In der CI würden sie jeden Lauf verlängern; die Laufzeit ist nicht gemessen.
+**Wer:** Sirat, ja oder nein.

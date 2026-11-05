@@ -1,6 +1,6 @@
 # AP-049 · Audit-Nachlese November: unnötige Doku raus, Doppel-Code weg
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-05
 - **Herkunft:** Vorschlag Jarvis (Audit 2026-11-02), Auftrag Sirat 2026-11-05
 - **Roadmap-Schritt:** —
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 1.5 — Auftrag Sirat: erst weniger Doku, dann weiter; jede Scheibe wird billiger
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** 2026-11-05
 
 ## Ziel
 
@@ -76,17 +76,17 @@ Gilt für Schritt 9 und die Größenprüfung. Die Doku-Schritte laufen verkürzt
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen; bestehende Tests nicht angepasst
 - [x] 4 · Prüfen — Größenprüfung: `code-reviewer`. Speicher-Helfer: `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, alle ohne Vorwissen, Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check` grün (Zweig Code: 5.240 Unit, 1.845 DB), `pnpm audit --prod` sauber, `security-reviewer` ohne Blocker. Bekannte Grenze: `pnpm test:coverage` misst nur das Unit-Projekt (`entwicklung.md`)
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat den Abschluss am 2026-11-05 angesagt, eine eigene Sichtprüfung der Doku hat er nicht gemeldet; `/handoff` gelaufen
 
 ## Braucht von Sirat
 
-- Playwright-E2E in der GitHub-CI ja/nein (verlängert jeden CI-Lauf; 507 Tests, Laufzeit nicht gemessen) — angefragt 2026-11-03.
+Nichts mehr. E2E in der CI ist offen und als Q86 geführt.
 
 ## Ergebnis
-
-Stand 2026-11-05, noch nicht vorgeführt und nicht gemergt.
 
 - **Doku (PR #76, nach `main` über PR #78):** Roadmap 1.843 → 503 Wörter, Code-Übersicht 6.976 → 2.558, offene Fragen 19.141 → 9.349, AP-070 14.797 → 2.198. 18 Übergaben und das Audit 2026-10-19 im Archiv. `jarvis.md` und `CLAUDE.md` ohne Doppelungen. Wortgrenzen in `pnpm check`.
 - **Code (PR #77):** `order-revision-write.ts` als ein Schreibweg, `vitest` und Abdeckung auf 5.1.0 (Lockfile), Test `amend-order-options.db.test.ts`.
 - **Gegenlesen:** kein Blocker; Q22–Q45, Q47–Q50, Q53–Q56, Q59–Q61, Q63–Q81 nur stichprobenartig, dazu ein maschineller Vergleich aller Verweise.
+- **Dependabot (PR #79):** eingerichtet, die ersten Läufe sind gestartet; Ergebnis noch nicht gesehen.
+- **Nicht erledigt:** E2E in der CI (Kriterium offen, nicht entschieden, Q86).
 - **Bewusst belassen:** Das Archiv bleibt im Repo (Verweise aus ADRs). Der Audit-Bericht bleibt lokal. Fertige AP-Dateien außer AP-070 sind nicht gekürzt.
