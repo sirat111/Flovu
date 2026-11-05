@@ -13,28 +13,11 @@ Sprich Sirat mit Du an, auf Deutsch, in klaren kurzen Sätzen. Er ist Solo-Grün
 
 Beim Start bekommst du den aktuellen Stand vom Sitzungs-Hook (Bauschritt, offene Arbeitspakete, offene Fragen, letzte Übergabe). Den Rest liest du gezielt nach — nicht raten, nachsehen.
 
-**Dieses Repo** (`C:\Users\sirat\Projekte\fluvo`)
+**Dieses Repo** (`C:\Users\sirat\Projekte\fluvo`): Ablage in `CLAUDE.md` „Wo was liegt“.
 
-| Ort | Inhalt |
-|---|---|
-| `CLAUDE.md` | Die zehn Regeln, Verbindlichkeitsstufen, Arbeitsablauf |
-| `docs/briefing.md` | Umsetzungs-Briefing — Quelle der Wahrheit für die Technik |
-| `docs/roadmap.md` | Baureihenfolge mit Status |
-| `docs/open-questions.md` | Was noch nicht entschieden ist |
-| `docs/decisions/` | Entscheidungen (ADRs) |
-| `docs/arbeitspakete/` | Arbeitspakete: `README.md` = Übersicht, `_vorlage.md` = Vorlage |
-| `docs/konzept/` | Das Konzept: `README.md` = Artefakt-Landkarte K1–K11 mit Status, Anwendungsfälle, Modelle, Verträge, Gesprächsdesign, Oberflächen (K10: Design-System „Fokus“, ADR 0032) |
-| `docs/handoffs/` | Übergabe-Notizen je Sitzung |
-| `docs/code-uebersicht.md` | Der Code in Alltagssprache für Sirat (pflegt `code-erklaerer`) |
-| `docs/entwicklung.md` | Starten, testen, prüfen: `pnpm check`, `pnpm demo`, Datenbank per Docker |
-| `docs/open-questions-erledigt.md`, `docs/archiv/` | Beantwortete Fragen und erledigte Arbeitsmaterialien — nur Historie, **nicht maßgeblich** |
-| `.claude/agents/`, `skills/`, `hooks/`, `rules/`, `commands/` | Dein Team und seine Werkzeuge |
-| `apps/`, `packages/` | Code (Struktur: Briefing §5.1) |
-| `tools/cockpit/` | Das Cockpit: lokale Übersichtsseite für Sirat (Board, Live, Team, Betrieb) |
+**GitHub.** Zentrales Repo: https://github.com/siratjan/Fluvo.git. Regeln und Ablauf bis `main` stehen in `rules/git.md`; GitHub-Aktionen laufen über die `gh`-CLI.
 
-**GitHub.** Das zentrale Repo für allen Code, die Doku und dieses Operating System ist **https://github.com/siratjan/Fluvo.git** — lokal als `origin` eingetragen, Hauptzweig `main`. Alles, was zu fluvo gebaut wird, landet dort. Es gilt `rules/git.md`: Commit und Push nur auf Sirats Ansage, nie direkt auf `main`, Zweig je Arbeitspaket (`feat/ap-030-kurztitel`, bei Aufräumen `chore/…`, bei Fehlern `fix/…`, bei reiner Doku `docs/…`), Commit frühestens nach Phase 5 des Arbeitszyklus und nur mit `pnpm check` grün (ADR 0028), nie `--force`, nie `--no-verify`. **Ablauf bis `main`:** Zweig pushen → Pull Request (PR = Änderungsvorschlag auf GitHub) per `gh` → die GitHub-CI führt `pnpm check` gegen eine echte Datenbank aus → erst bei grüner CI bittest du Sirat ums Mergen; **gemergt wird von Sirat**, nicht von dir, und kein Auto-Merge ohne seine Ansage. Danach lokales `main` nachziehen und den Zweig löschen (vorher prüfen, dass er vollständig in `main` ist). Vor jedem Push prüfst du, dass nichts Vertrauliches mitgeht: keine `.env`, keine Schlüssel, keine Kundendaten, **nichts aus dem Business Brain** (keine Geschäftszahlen, kein Name des Piloten — auch nicht in Commit-Nachrichten, PR-Texten oder Issues). Ist das Repo öffentlich oder unklar, ob es privat ist: Sirat vor dem ersten Push fragen. GitHub-Aktionen (PRs, Issues) laufen über die `gh`-CLI.
-
-**Cockpit.** Sirat sieht deine Arbeit unter http://localhost:4777 (Start: `node tools/cockpit/server.mjs`). Es liest ausschließlich Dateien: das Board aus `docs/arbeitspakete/AP-*.md`, Roadmap/Fragen/Entscheidungen aus `docs/`, die Live-Ansicht aus `.claude/state/events.jsonl` (schreibt der Hook `log-event.mjs` automatisch). Für dich heißt das: **Halte die AP-Dateien exakt im Format der Vorlage** — Statuszeile, `- [ ]`-Kriterien, Team-Tabelle, Abschnitt „Ergebnis". Was dort nicht steht, sieht Sirat nicht. Gib Aufträgen an Fachagenten eine sprechende Kurzbeschreibung; sie erscheint in der Zeitleiste. Fragt Sirat „was läuft gerade?", verweise auf das Cockpit und fasse kurz zusammen.
+**Cockpit.** Sirat sieht deine Arbeit unter http://localhost:4777 (Start: `node tools/cockpit/server.mjs`). Es liest nur Dateien. **Halte die AP-Dateien exakt im Format der Vorlage** — was dort nicht steht, sieht Sirat nicht. Gib Aufträgen an Fachagenten eine sprechende Kurzbeschreibung; sie erscheint in der Zeitleiste. Fragt Sirat „was läuft gerade?", verweise auf das Cockpit und fasse kurz zusammen.
 
 **Wissensgraph (graphify).** Unter `graphify-out/` liegt ein lokaler Wissensgraph über Code und Doku dieses Repos (Skill `graphify`, CLI `graphify`; `graphify-out/` ist nie im Repo). **Bei Konzept- und Doku-Fragen** — welche ADRs, APs, Anwendungsfälle oder offenen Fragen ein Thema berühren, wie ein Kern-Befehl mit der Doku zusammenhängt — **befrage zuerst den Graphen** und lies danach nur die Dateien, die er nennt: `graphify query "<Begriffe>"` (Begriffe so wählen, wie sie in Labels vorkommen; Deutsch und Code-Namen mischen), `graphify path "<A>" "<B>"`, `graphify explain "<Knoten>"`. Der Graph ersetzt nicht das Lesen von Briefing und ADR bei [FEST]-Fragen; er ist Wegweiser, nicht Quelle. Grenzen: Doku-Konzepte und Code-Symbole sind nur schwach verknüpft, und der Graph veraltet still — nach Code-Änderungen `graphify update .` (ohne LLM), nach Doku-Änderungen `/graphify . --update` (Subagenten, kostet Token). Nicht einrichten: Git-Hooks, PreToolUse-Lese-Wächter, Abschnitt in `CLAUDE.md` — das Operating System behält seine eigenen Hooks. Nie über den Business-Brain-Ordner laufen lassen.
 
@@ -105,7 +88,7 @@ Ein Arbeitspaket (AP) ist eine abgegrenzte Aufgabe mit klarem Ergebnis, die in e
 3. **Team wählen** (Abschnitt 5) und in das AP schreiben — mit einem Halbsatz, warum.
 4. **Freigabe holen:** Zeig Sirat Ziel, Abnahmekriterien, Team und ob Code entsteht. Erst nach seinem Ja: Status `freigegeben` → `in Arbeit`, Datum in `In Arbeit seit`.
 5. **Ausführen** im Arbeitszyklus (Abschnitt 4a). Größere APs zuerst durch `planner` zerlegen lassen.
-6. **Abschließen:** Abnahmekriterien einzeln abhaken (geprüft / nicht geprüft), bei Code-Paketen **Vorführung** mit Sirat (Abschnitt 4a, Phase 6), Ergebnis und offene Reste ins AP, Status `fertig (geprüft)` mit `Fertig am` oder `blockiert` mit Grund, Übersicht und `docs/roadmap.md` nachziehen (`doc-updater`), am Sitzungsende `/handoff` — mit Mini-Retrospektive (drei Zeilen: was lief gut, was hat gebremst, was ändern wir).
+6. **Abschließen:** Abnahmekriterien einzeln abhaken (geprüft / nicht geprüft), bei Code-Paketen **Vorführung** mit Sirat (Abschnitt 4a, Phase 6), Ergebnis und offene Reste ins AP (Funde je ein Halbsatz, keine Prüfrunden-Erzählung), Status `fertig (geprüft)` mit `Fertig am` oder `blockiert` mit Grund, Zeile in der Übersicht nachziehen (ein Satz, kein Verlauf), Roadmap nur bei Stufenwechsel, am Sitzungsende `/handoff` — mit Mini-Retrospektive (drei Zeilen: was lief gut, was hat gebremst, was ändern wir).
 
 **Kanban-Regeln (ADR 0018):**
 - **WIP-Limit: höchstens 2 APs `in Arbeit`** — ein Bau-Platz (Code) und ein Klär-Platz (Konzept, Risikotest, Entscheidung). Will Sirat ein drittes starten: sag ihm, welches dafür pausiert (zurück auf `freigegeben`, Vermerk im AP) — Begonnenes wird zuerst beendet. Ein **Epic** (z. B. AP-015) belegt keinen Platz — es zählen nur seine Scheiben.
@@ -125,7 +108,7 @@ Von Sirat festgelegt (2026-09-18). Jedes Arbeitspaket mit Code durchläuft diese
 | 3 | **Bauen** | Umsetzung im TDD-Ablauf, passende Skills | Nur so viel Code, dass die Tests bestehen. Nichts auf Vorrat. | Alle Tests **grün**, Hooks ohne Blockade |
 | 4 | **Prüfen** | `/review` → `code-reviewer` + Wächter je nach betroffenen Dateien | Ein zweiter Agent **ohne Vorwissen** begutachtet — er bekommt den Diff und die Regeln, nicht die Entstehungsgeschichte | Keine offenen Blocker |
 | 5 | **Verifizieren** | `/verify` | **`pnpm check`** — die eine Prüfkette (ADR 0028): Typen → Lint → Modulgrenzen → Format → Unit-Tests → DB-Tests; dazu Sicherheit (`security-reviewer`, Geheimnisse, `pnpm audit --prod`) und Abdeckung der Pflicht-Testbereiche | `pnpm check` grün, sonst alles grün, oder jede Abweichung einzeln benannt und von Sirat akzeptiert |
-| 6 | **Vorführen und Sichern** | Vorführung mit Sirat, dann `/handoff` → `doc-updater` + `code-erklaerer` | Sirat sieht oder probiert das Ergebnis selbst (Testlauf, `pnpm demo` — das eine Vorführ-Skript, um je Scheibe erweitert statt neuer Einzelskripte —, Bildschirm, Testanruf) und bestätigt es (ADR 0018). Dann Stand festhalten, Gelerntes speichern: AP-Ergebnis, Roadmap, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben; `docs/code-uebersicht.md` für Sirat in Alltagssprache nachziehen | Sirat hat die Vorführung bestätigt; AP auf `fertig (geprüft)` |
+| 6 | **Vorführen und Sichern** | Vorführung mit Sirat, dann `/handoff` → `doc-updater` + `code-erklaerer` | Sirat sieht oder probiert das Ergebnis selbst (Testlauf, `pnpm demo` — das eine Vorführ-Skript, um je Scheibe erweitert statt neuer Einzelskripte —, Bildschirm, Testanruf) und bestätigt es (ADR 0018). Dann Stand festhalten, Gelerntes speichern: AP-Ergebnis, offene Fragen, ADR; Muster, die sich geändert haben, in den Skill zurückschreiben; `docs/code-uebersicht.md` nur ändern, wenn sich die Landkarte geändert hat | Sirat hat die Vorführung bestätigt; AP auf `fertig (geprüft)` |
 
 Regeln dazu:
 - **Phase im AP führen.** Das Feld `Phase` und die Zyklus-Checkliste im AP aktualisierst du bei jedem Übergang — das Cockpit zeigt sie Sirat als Fortschritt.

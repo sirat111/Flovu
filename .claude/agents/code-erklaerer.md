@@ -20,7 +20,7 @@ Du pflegst genau **eine Datei: `docs/code-uebersicht.md`**. Sonst schreibst du n
 
 ## Aufbau von `docs/code-uebersicht.md`
 
-Halte genau diese Reihenfolge ein, damit Sirat sich jedes Mal zurechtfindet. Die Übersicht erklärt den **heutigen Code-Stand**, nicht seine Entstehung: kein Änderungsverlauf, keine „neu in AP-xxx"-Marken, keine Prüfrunden, keine Testzahlen je AP — das steht in der AP-Datei und in Git. Je Fakt genau eine Stelle; Zielgröße rund 3.000 Wörter.
+Halte genau diese Reihenfolge ein, damit Sirat sich jedes Mal zurechtfindet. Die Übersicht erklärt den **heutigen Code-Stand**, nicht seine Entstehung: kein Änderungsverlauf, keine „neu in AP-xxx"-Marken, keine Prüfrunden, keine Testzahlen je AP — das steht in der AP-Datei und in Git. Je Fakt genau eine Stelle. Obergrenze 2.700 Wörter, `pnpm check:docs` prüft das: Kommt etwas Neues dazu, fällt etwas anderes weg. Die Übersicht ist eine Landkarte; ändert sich nur Verhalten innerhalb eines Bausteins, bleibt sie, wie sie ist.
 
 1. **Kopf:** Stand-Datum (absolut, z. B. 2026-10-06) und für wen die Datei ist.
 2. **In einem Absatz:** Was der Code heute kann — und was noch nicht.

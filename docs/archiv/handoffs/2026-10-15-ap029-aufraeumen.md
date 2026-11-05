@@ -1,6 +1,6 @@
 # Übergabe 2026-10-15 · Codebase-Audit, AP-027 und AP-029 fertig, auf `main` gemergt
 
-Sitzung: Jarvis mit Sirat (13.–15.10.) · Zweig `main`, Stand `5e895c5` (Merge von PR https://github.com/siratjan/Fluvo/pull/1) · Vorgänger: [2026-10-13-ap028-design-framework.md](../archiv/handoffs/2026-10-13-ap028-design-framework.md)
+Sitzung: Jarvis mit Sirat (13.–15.10.) · Zweig `main`, Stand `5e895c5` (Merge von PR https://github.com/siratjan/Fluvo/pull/1) · Vorgänger: [2026-10-13-ap028-design-framework.md](../../archiv/handoffs/2026-10-13-ap028-design-framework.md)
 
 ## Erledigt
 
@@ -48,7 +48,7 @@ Sitzung: Jarvis mit Sirat (13.–15.10.) · Zweig `main`, Stand `5e895c5` (Merge
 
 ## Nächster Schritt
 
-**AP-030** ([AP-030-createorder-wiederholung.md](../arbeitspakete/AP-030-createorder-wiederholung.md)), nach Sirats Ansage:
+**AP-030** ([AP-030-createorder-wiederholung.md](../../arbeitspakete/AP-030-createorder-wiederholung.md)), nach Sirats Ansage:
 1. Zweig `fix/ap-030-createorder-retry` von `main`.
 2. Phase 1: `planner` kurz; Fundstelle `packages/core/src/create-order.ts`, Funktion `findByIdempotencyKey` wirft bei `status !== 'received'`.
 3. Phase 2 (`tdd-guide`, Skill `fluvo-core-domain`): DB-Test — Bestellung anlegen, per `advanceOrder`/`cancelOrder` weiterschalten, `createOrder` mit gleichem `idempotency_key` erneut → gleiche `order_id`/`order_number`, aktueller Status, Bestellanzahl 1; dazu Zwei-Tenant-Fall. Muss rot sein (heute: Error).

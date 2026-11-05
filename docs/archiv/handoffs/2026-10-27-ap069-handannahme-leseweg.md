@@ -21,9 +21,9 @@
 
 ## Entscheidungen
 
-- **ADR 0038** angenommen: Suchbegriffe mit Personenbezug nur im POST-Body ([0038](../decisions/0038-suche-mit-personendaten-nur-post-body.md)).
-- **ADR 0039**: Druckweg Star TSP143IV über CloudPRNT, Android-Handgerät verworfen ([0039](../decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)).
-- **ADR 0040** angenommen: `quoteOrder`/`createOrderVerdict` sind die eine Rechnung für Anlegen und Vorschau; flache, nach Bestellart getrennte Form; Vorschau nur Hinweis ([0040](../decisions/0040-quoteorder-eine-rechnung.md)).
+- **ADR 0038** angenommen: Suchbegriffe mit Personenbezug nur im POST-Body ([0038](../../decisions/0038-suche-mit-personendaten-nur-post-body.md)).
+- **ADR 0039**: Druckweg Star TSP143IV über CloudPRNT, Android-Handgerät verworfen ([0039](../../decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)).
+- **ADR 0040** angenommen: `quoteOrder`/`createOrderVerdict` sind die eine Rechnung für Anlegen und Vorschau; flache, nach Bestellart getrennte Form; Vorschau nur Hinweis ([0040](../../decisions/0040-quoteorder-eine-rechnung.md)).
 - Produktentscheidungen Sirat (in AP-069 festgehalten): Ortsname abgeleitet, jeder mehrfache Name mit PLZ · Allergene nicht in der Karte der Annahme · „geschlossen“ bleibt Ablehnung ohne Zone · Fehlpflege kippt Karte/Orte nie, Einträge fallen einzeln mit Grund heraus · Orte in Zonen ohne Gebühr/Mindestwert sind Pflege-Hinweis · kaputte Größe nimmt den ganzen Artikel weg · Reihenfolge der Teil-Scheiben C → D → A → B.
 
 ## Geänderte Dateien (die wichtigsten)
@@ -49,7 +49,7 @@
 ## Nächster Schritt
 
 1. Sirat: Commit-Ansage für `docs/ap-069-abschluss` → `git add docs && git commit` (Typ `docs(os)`), Push, PR, nach grüner CI mergt Sirat.
-2. **AP-070** ist angelegt ([AP-070](../arbeitspakete/AP-070-handannahme-oberflaeche.md), Status `vorgeschlagen`, Phase Planen): Plan von `planner`, gegengeprüft von `architect`, Anpassungen eingearbeitet (Teil 0 Testdaten zuerst; Lieferbeträge erst nach Ortswahl; Netzabbruch/401 schon in Teil B; Replay prüft den Body nicht → Entwurf nach unklarem Ausgang sperren). **Wartet auf Sirat:** Freigabe des Plans und Antworten F1–F8 (Empfehlungen stehen im AP unter „Braucht von Sirat“). Danach: Skill `fluvo-offline-pwa` angleichen (keine „vorläufige Summe“, Papier im Piloten, Entwurf flüchtig), AP-060-Druckziel auf ADR 0039 ziehen, dann Teil 0 auf Zweig `feat/ap-070-…` von `main`.
+2. **AP-070** ist angelegt ([AP-070](../../arbeitspakete/AP-070-handannahme-oberflaeche.md), Status `vorgeschlagen`, Phase Planen): Plan von `planner`, gegengeprüft von `architect`, Anpassungen eingearbeitet (Teil 0 Testdaten zuerst; Lieferbeträge erst nach Ortswahl; Netzabbruch/401 schon in Teil B; Replay prüft den Body nicht → Entwurf nach unklarem Ausgang sperren). **Wartet auf Sirat:** Freigabe des Plans und Antworten F1–F8 (Empfehlungen stehen im AP unter „Braucht von Sirat“). Danach: Skill `fluvo-offline-pwa` angleichen (keine „vorläufige Summe“, Papier im Piloten, Entwurf flüchtig), AP-060-Druckziel auf ADR 0039 ziehen, dann Teil 0 auf Zweig `feat/ap-070-…` von `main`.
 3. Prüfer mit DB-Tests nie parallel zu `pnpm check` laufen lassen (Deadlock beim Global-Setup); Prüfern „keine DB-Tests ausführen“ mitgeben.
 
 ## Retrospektive (ADR 0018)

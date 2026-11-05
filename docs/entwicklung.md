@@ -110,7 +110,9 @@ pnpm lint
 pnpm check:traces
 ```
 
-**Die ganze Kette auf einmal** — `pnpm check` führt nacheinander alles aus: Typprüfung, Lint, Prozess-Spuren, Modulgrenze, Format-Prüfung, Unit-Tests und DB-Tests (dafür muss die Datenbank laufen, siehe Abschnitt 4):
+**Wortgrenzen der Doku** — `pnpm check:docs` schlägt an, wenn Roadmap, Code-Übersicht, offene Fragen, `CLAUDE.md` oder `jarvis.md` über ihre Grenze wachsen (`tools/doc-budget/doc-budget.mjs`). Dann kürzen, nicht die Grenze anheben.
+
+**Die ganze Kette auf einmal** — `pnpm check` führt nacheinander alles aus: Typprüfung, Lint, Prozess-Spuren, Wortgrenzen, Modulgrenze, Format-Prüfung, Unit-Tests und DB-Tests (dafür muss die Datenbank laufen, siehe Abschnitt 4):
 
 ```bash
 pnpm check

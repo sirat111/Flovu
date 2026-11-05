@@ -14,7 +14,7 @@
 
 > Als Gründer will ich, dass die Befunde aus dem Audit vom 2026-10-19 geschlossen und die Rückfälle maschinell verhindert werden, damit ein neuer Agent in fünf Minuten den gültigen Stand kennt und kein Geheimnis unbemerkt nach GitHub gelangt.
 
-Befunde, Belege und die volle Schrittliste: [Audit-Bericht §10](../audits/2026-10-19-codebase-audit.md). Dieses AP führt nur Status und Ergebnis.
+Befunde, Belege und die volle Schrittliste: [Audit-Bericht §10](../archiv/audits/2026-10-19-codebase-audit.md). Dieses AP führt nur Status und Ergebnis.
 
 **Vorführung** (Schritte 1–3): Ein Geheimnis in einer `.claude/`-Datei wird beim Schreiben und beim Commit blockiert. `pnpm check` meldet einen absichtlich eingefügten AP-Verweis in einem Kommentar und läuft danach wieder grün.
 
