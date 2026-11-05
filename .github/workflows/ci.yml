@@ -97,3 +97,9 @@ jobs:
 
       - name: pnpm check
         run: pnpm check
+
+      # Nur der Produktivpfad: Eine Lücke in einem Entwicklungswerkzeug erreicht keinen Kunden. Erst ab
+      # „hoch“, damit eine neu bekannte kleine Lücke nicht jeden unbeteiligten Pull Request sperrt; alles
+      # darunter zeigt `/verify` vor jedem Commit.
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level=high
