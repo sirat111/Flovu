@@ -56,7 +56,7 @@ Sitzung: Jarvis mit Sirat (18.10.) · Zweig `docs/design-archiv` · **nichts com
 
 ## Offen / blockiert
 
-- ~~AP-039 Schlussabnahme~~ — **abgenommen 2026-10-18**, Status `fertig (geprüft)`; vorher auf Sirats Wunsch: dunkles Thema „Graphit“ (ADR 0032 Nachtrag) und UX-Analyse mit Punkten 1–4 umgesetzt ([ux-analyse-2026-10-18.md](../konzept/oberflaechen/ux-analyse-2026-10-18.md)); Punkte 5–8 offen für AP-038.
+- ~~AP-039 Schlussabnahme~~ — **abgenommen 2026-10-18**, Status `fertig (geprüft)`; vorher auf Sirats Wunsch: dunkles Thema „Graphit“ (ADR 0032 Nachtrag) und UX-Analyse mit Punkten 1–4 umgesetzt ([ux-analyse-2026-10-18.md](../../konzept/oberflaechen/ux-analyse-2026-10-18.md)); Punkte 5–8 offen für AP-038.
 - **Q62** (Sirat + `architect`, vor dem Code-AP):
   - Preisregel „Ohne“;
   - Rechte, Obergrenze und Gründe beim Gesamtpreis;

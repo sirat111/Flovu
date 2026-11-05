@@ -26,7 +26,7 @@
 
 ## Entscheidungen
 
-Alle mit Datum in [AP-070](../arbeitspakete/AP-070-handannahme-oberflaeche.md) (Abschnitt vor „Braucht von Sirat“); neue ADRs [0042](../decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md) (Entwürfe nur im Arbeitsspeicher, ein Geschäftstag), [0043](../decisions/0043-genau-einmal-anlegen-tablet-app.md) (genau einmal anlegen), [0044](../decisions/0044-prototyp-abgleich-in-jeder-oberflaechen-pruefung.md) (Prototyp-Abgleich, vorgeschlagen).
+Alle mit Datum in [AP-070](../../arbeitspakete/AP-070-handannahme-oberflaeche.md) (Abschnitt vor „Braucht von Sirat“); neue ADRs [0042](../../decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md) (Entwürfe nur im Arbeitsspeicher, ein Geschäftstag), [0043](../../decisions/0043-genau-einmal-anlegen-tablet-app.md) (genau einmal anlegen), [0044](../../decisions/0044-prototyp-abgleich-in-jeder-oberflaechen-pruefung.md) (Prototyp-Abgleich, vorgeschlagen).
 
 - **Sirat:**
   - F1: „Name Pflicht“ = Hinweis, keine Sperre (Q62; ADR 0040 Nachtrag).

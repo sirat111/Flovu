@@ -9,12 +9,12 @@ Sitzung: Jarvis mit Sirat (19.10., Fortsetzung) · Zweig `feat/annahme-app` im W
 - **Sirats Entscheidungen** zu Schnitt, Abhängigkeiten, Design-System (direkt aus `docs/`) und HTTPS (`mkcert`) in AP-060 bis AP-062 vermerkt.
 - **Plan AP-061** mit `planner`, `architect` und einem Werkzeug-Kritiker; ein Blocker und alle wichtigen Befunde eingearbeitet; von Sirat mit allen Empfehlungen freigegeben.
 - **Nunito** einmalig aus `@fontsource/nunito` 5.3.0: Prüfsumme gegen die npm-Registry, Dateiformat und OFL-Lizenz geprüft; im Repo bitgleich, SHA-256 im AP.
-- **[AP-061](../arbeitspakete/AP-061-web-staff-geruest.md) fertig (geprüft)**, Commit `c07f520`:
+- **[AP-061](../../arbeitspakete/AP-061-web-staff-geruest.md) fertig (geprüft)**, Commit `c07f520`:
   - `apps/web-staff` mit React 19, Vite 7 und PWA-Grundgerüst.
   - Design-System per Alias aus `docs/`, Nunito selbst gehostet.
   - `.tsx` in jeder Stufe von `pnpm check`.
   - Importregeln `app-allowed-deps` und `app-src-no-node-builtins`.
-  - [ADR 0034](../decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md).
+  - [ADR 0034](../../decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md).
 - **Arbeitszyklus:** je Schritt Test zuerst. Ein Test-Kritiker fand Lücken (Build-Ergebnis ungeprüft, zu enge Kopie-Prüfung) → nachgebessert. Zwei Prüfrunden ohne Blocker (`react-reviewer`, `a11y-architect`, `security-reviewer`, `silent-failure-hunter`, `code-reviewer`). `/verify` direkt vor dem Commit grün: 661 Unit- und App-Tests, 878 DB-Tests, Audit, `security-reviewer`.
 - **Vorführung:** Erste Runde zeigte nur das Logo („leer"). Auf Sirats Wunsch sichtbare Hülle nach Prototyp ergänzt: Leerzustand-Karte, Navigationsleiste „Bestellungen". Zweite Runde von Sirat bestätigt, „App installieren" in Chrome sichtbar.
 - Im eingebauten Browser selbst geprüft: hell, dunkel, 1280 und 390 px, Tippziel 64 × 52 px, keine Konsolenfehler, Nunito nur lokal.

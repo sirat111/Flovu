@@ -6,10 +6,10 @@ Sitzung: Jarvis mit Sirat (20.–21.10.) · `main` auf `1a4d379` (PR #9) · Zwei
 
 **Geprüft (Befehle ausgeführt, Ergebnis gesehen)**
 
-- **[AP-063](../arbeitspakete/AP-063-anmelde-leseweg.md) Anmelde-Leseweg fertig (geprüft)** — `POST /api/auth/people`, `GET /api/session`, Anmeldung ohne Schicht, eigene Drossel auf Login und Personenliste ([ADR 0036](../decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md)). Vorführung `pnpm demo` von Sirat bestätigt.
-- **[AP-064](../arbeitspakete/AP-064-anmelden-oberflaeche.md) Anmelden (Oberfläche) fertig (geprüft)** — Tablet einrichten, „Wer arbeitet jetzt?“, PIN-Feld mit allen Fehlerwegen, angemeldete Hülle, Abmelden; Cookie bis zum Ende der Serverfrist, Herkunftsprüfung, Zod im Browser mit `jitless` ([ADR 0037](../decisions/0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md)). Zwei Nachbesserungsrunden nach Review (Fehlerwege, Wettläufe, Barrierefreiheit). Von Sirat am Entwicklungsrechner über HTTPS abgenommen.
+- **[AP-063](../../arbeitspakete/AP-063-anmelde-leseweg.md) Anmelde-Leseweg fertig (geprüft)** — `POST /api/auth/people`, `GET /api/session`, Anmeldung ohne Schicht, eigene Drossel auf Login und Personenliste ([ADR 0036](../../decisions/0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md)). Vorführung `pnpm demo` von Sirat bestätigt.
+- **[AP-064](../../arbeitspakete/AP-064-anmelden-oberflaeche.md) Anmelden (Oberfläche) fertig (geprüft)** — Tablet einrichten, „Wer arbeitet jetzt?“, PIN-Feld mit allen Fehlerwegen, angemeldete Hülle, Abmelden; Cookie bis zum Ende der Serverfrist, Herkunftsprüfung, Zod im Browser mit `jitless` ([ADR 0037](../../decisions/0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md)). Zwei Nachbesserungsrunden nach Review (Fehlerwege, Wettläufe, Barrierefreiheit). Von Sirat am Entwicklungsrechner über HTTPS abgenommen.
 - **PR #9** (AP-063, AP-064, Abschluss AP-047/AP-062) **auf `main`**, CI grün; PR #8 damit miterledigt.
-- **[AP-065](../arbeitspakete/AP-065-uebersicht-leseweg.md) Übersicht-Leseweg fertig (geprüft)** — `GET /api/orders?view=open|done`, `GET /api/orders/:id`; Artikelnummer in jeder Bestellposition eingefroren (Migration `0014`); „Erledigt heute“ vom Ereignis-Protokoll aus über Teilindex (Migration `0015`), gemessen 0,33 ms statt 185 ms bei einem Jahr Historie. Drei Prüfrunden, Vorführung `pnpm demo` Abschnitt 20 von Sirat bestätigt.
+- **[AP-065](../../arbeitspakete/AP-065-uebersicht-leseweg.md) Übersicht-Leseweg fertig (geprüft)** — `GET /api/orders?view=open|done`, `GET /api/orders/:id`; Artikelnummer in jeder Bestellposition eingefroren (Migration `0014`); „Erledigt heute“ vom Ereignis-Protokoll aus über Teilindex (Migration `0015`), gemessen 0,33 ms statt 185 ms bei einem Jahr Historie. Drei Prüfrunden, Vorführung `pnpm demo` Abschnitt 20 von Sirat bestätigt.
 - Letzter Stand vor dem Commit: `pnpm check` grün (842 Unit, 950 DB + 11 übersprungen, Prozess-Spuren 0), `pnpm test:e2e` 11/11, `pnpm demo` grün, `pnpm audit --prod` ohne Befund, Link-Check 0 kaputt.
 - Doku nachgezogen: FA-16/K3/K5/Datenwörterbuch (Nachträge), Q52, Q63, Q64, Q65, **Q66** neu, Roadmap, Code-Übersicht.
 
@@ -50,7 +50,7 @@ Sitzung: Jarvis mit Sirat (20.–21.10.) · `main` auf `1a4d379` (PR #9) · Zwei
 ## Nächster Schritt
 
 1. CI von PR #10 ansehen (`mcp__ccd_pr__get_status`); grün → `gh pr merge 10 --merge`, lokal `main` nachziehen, Zweig löschen.
-2. **AP-066 Übersicht (Oberfläche)** anlegen (Vorlage, Epic [AP-060](../arbeitspakete/AP-060-annahme-app.md) Zeile 6), dann `/plan` mit `planner` und `architect`. In die Abnahmekriterien gehören ausdrücklich: Bestellungen „unvollständig“ und „gekürzt“ sichtbar; Log je unvollständiger Bestellung nur einmal und auf niedrigerer Stufe; bei Kürzung die neuesten behalten; Entscheidung zu Q63 (Aktualisierung der App); Personen-Kopf aus `GET /api/session`; Vorlage Prototyp `docs/konzept/oberflaechen/prototyp/annahme-uebersicht/`.
+2. **AP-066 Übersicht (Oberfläche)** anlegen (Vorlage, Epic [AP-060](../../arbeitspakete/AP-060-annahme-app.md) Zeile 6), dann `/plan` mit `planner` und `architect`. In die Abnahmekriterien gehören ausdrücklich: Bestellungen „unvollständig“ und „gekürzt“ sichtbar; Log je unvollständiger Bestellung nur einmal und auf niedrigerer Stufe; bei Kürzung die neuesten behalten; Entscheidung zu Q63 (Aktualisierung der App); Personen-Kopf aus `GET /api/session`; Vorlage Prototyp `docs/konzept/oberflaechen/prototyp/annahme-uebersicht/`.
 
 ## Retrospektive
 

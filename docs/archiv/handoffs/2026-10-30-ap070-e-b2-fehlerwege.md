@@ -30,10 +30,10 @@
 ## Entscheidungen
 
 - **Sirat:**
-  - ADR [0045](../decisions/0045-verbindungs-und-stoerungserkennung-tablet-app.md) Punkte 5–8 bestätigt, damit ist der ADR angenommen.
+  - ADR [0045](../../decisions/0045-verbindungs-und-stoerungserkennung-tablet-app.md) Punkte 5–8 bestätigt, damit ist der ADR angenommen.
   - Das Datum „29.10.“ als Markteintritt ist gestrichen. Der Termin ist offen; der Auftrag an den Vault steht unten.
   - Plan E-b2 freigegeben: F1–F3 wie empfohlen, S6 und S7 gehören zu E-b2.
-- **Jarvis (nach Prüfbefunden, Einzelheiten in [AP-070](../arbeitspakete/AP-070-handannahme-oberflaeche.md)):**
+- **Jarvis (nach Prüfbefunden, Einzelheiten in [AP-070](../../arbeitspakete/AP-070-handannahme-oberflaeche.md)):**
   - Der eigene Satz „Neu laden gescheitert — …“ ist verworfen. Es gilt der Wortlaut, den „Heute“ schon hatte.
   - Die Vorgabe „Fehlschlag im Ausfall vergessen“ ist zurückgenommen. Die Liste ist nach der Rückkehr noch alt, also bleibt „Stand von“ stehen, bis ein Neuladen gelingt.
   - Sieben ältere Tests in Paket 2 und zwei in Paket 1 wurden umgestellt, weil sich die Anforderung geändert hat. Die Begründung steht jeweils im Commit.

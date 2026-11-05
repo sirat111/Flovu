@@ -17,7 +17,7 @@
 
 ## Entscheidungen
 
-Mit Datum in [AP-070](../arbeitspakete/AP-070-handannahme-oberflaeche.md), [AP-077](../arbeitspakete/AP-077-gesamtpreis-von-hand.md) und [Q62](../open-questions.md); neue ADRs [0045](../decisions/0045-verbindungs-und-stoerungserkennung-tablet-app.md) (Verbindungs- und Störungserkennung; Punkte 1–4 angenommen, technische Punkte 5–8 **vorgeschlagen**, Sirats Ja fehlt) und [0046](../decisions/0046-gesamtpreis-von-hand.md) (Gesamtpreis von Hand); Nachträge an ADR 0013 und 0035.
+Mit Datum in [AP-070](../../arbeitspakete/AP-070-handannahme-oberflaeche.md), [AP-077](../../arbeitspakete/AP-077-gesamtpreis-von-hand.md) und [Q62](../../open-questions.md); neue ADRs [0045](../../decisions/0045-verbindungs-und-stoerungserkennung-tablet-app.md) (Verbindungs- und Störungserkennung; Punkte 1–4 angenommen, technische Punkte 5–8 **vorgeschlagen**, Sirats Ja fehlt) und [0046](../../decisions/0046-gesamtpreis-von-hand.md) (Gesamtpreis von Hand); Nachträge an ADR 0013 und 0035.
 
 - **Sirat:**
   - Offline keine Summe; nach Rückkehr Hinweis „schon auf Papier? verwerfen“ ohne Sperre.
