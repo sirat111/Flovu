@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import type { PersonForDevice, SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
+import { createOwnerMenuApi, type OwnerMenuApi } from './api/owner-menu';
 import { createHealthApi, type HealthApi } from './api/health';
 import { DEFAULT_TIMEOUT_MS } from './api/http';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
@@ -671,6 +672,8 @@ export interface AppProps {
   readonly invitationsApi?: InvitationsApi;
   // Lädt den Inhalt des Inhaberbereichs nach; hereingereicht, damit Tests ein Scheitern zeigen können.
   readonly loadOwnerShell?: LoadOwnerShell;
+  // Zutatenpflege des Inhabers.
+  readonly ownerMenuApi?: OwnerMenuApi;
   // Uhr der sichtbaren PIN-Sperre.
   readonly lockClock?: LockClock;
   readonly orderAmendApi?: OrderAmendApi;
@@ -706,6 +709,7 @@ const defaultTransport = createTransportSignal();
 const defaultApi = createAuthApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOrdersApi = createOrdersApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultNewOrderApi = createNewOrderApi(fetch, DEFAULT_TIMEOUT_MS, Date.now, defaultTransport);
+const defaultOwnerMenuApi = createOwnerMenuApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultHealthApi = createHealthApi();
 const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 
@@ -769,6 +773,7 @@ function AppScreens({
   newOrderApi = defaultNewOrderApi,
   invitationsApi = defaultInvitationsApi,
   loadOwnerShell = loadOwnerShellChunk,
+  ownerMenuApi = defaultOwnerMenuApi,
   lockClock = systemLockClock,
   orderAmendApi = defaultOrdersApi,
   sessionTicker = defaultSessionTicker,
@@ -1176,6 +1181,10 @@ function AppScreens({
   // Ein Lesezugriff der Übersicht meldet 401: wie bei der erneuten Sitzungsprüfung zur Anmeldeseite
   // mit Hinweis.
   const sessionExpired = useCallback(() => dispatch({ type: 'to_signin', expired: true }), []);
+  const ownerSessionExpired = useCallback(
+    () => dispatch({ type: 'to_signin', expired: true, area: 'owner' }),
+    [],
+  );
 
   // Vom Personenwechsel zurück in eine Ansicht der Hülle, ohne Neuladen: die Adresse zuerst, denn die
   // Hülle liest ihre Ansicht beim Einhängen aus dem Pfad.
@@ -1613,7 +1622,10 @@ function AppScreens({
           session={state.session}
           leave={state.leave}
           load={loadOwnerShell}
+          api={ownerMenuApi}
+          connection={connection}
           onLeave={() => void leaveOwner()}
+          onSessionExpired={ownerSessionExpired}
         />
       );
     }

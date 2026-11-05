@@ -368,6 +368,69 @@
 .card-search {
   flex: 1 1 100%;
 }
+/* Zutaten im Blatt: Zeilen ohne eigene Fläche, damit nicht Karte in Karte steht; auch am Handy Name links, Knopf rechts */
+.ings .btn:not(.btn--primary, .btn--attention) {
+  background: var(--color-surface);
+}
+.ings .btn:not(.btn--primary, .btn--attention):hover {
+  background: var(--color-surface-3);
+}
+#ing-more > summary {
+  scroll-margin-top: var(--space-3);
+}
+.ings > .btn {
+  justify-self: start;
+}
+.ings__list {
+  display: grid;
+  gap: var(--space-2);
+}
+.more .ingrow {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: var(--target-compact);
+  padding: 0;
+  background: transparent;
+}
+.ingrow .setrow__main {
+  border-radius: var(--radius-sm);
+}
+.ingex {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+}
+.ingex__title {
+  color: var(--color-ink-2);
+}
+.ingex ul {
+  display: grid;
+  gap: var(--space-1);
+}
+.ingex li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+.ingex__sum {
+  font-weight: var(--weight-bold);
+}
+.ingform {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.ingform__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ingform__acts .btn {
+  flex: 1 1 auto;
+}
 .panel__hint a {
   color: inherit;
   font-weight: var(--weight-semibold);

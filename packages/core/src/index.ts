@@ -28,6 +28,13 @@ export {
   type MenuItemCommandResult,
   type OrderableMenuItem,
 } from './menu-item-commands.js';
+export {
+  createMenuItemIngredient,
+  updateMenuItemIngredient,
+  archiveMenuItemIngredient,
+  type CreateMenuItemIngredientResult,
+  type MenuItemIngredientCommandResult,
+} from './menu-ingredient-commands.js';
 
 // Hereingereichte Abhaengigkeiten der Kern-Befehle (Uhr, ID-Erzeuger, Zufall)
 export type { Clock, IdSource, RandomBytes } from './deps.js';

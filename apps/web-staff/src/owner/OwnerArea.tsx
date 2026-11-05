@@ -9,14 +9,17 @@ import {
   type ReactNode,
 } from 'react';
 import type { SessionInfo } from '@fluvo/schemas';
+import type { OwnerMenuApi } from '../api/owner-menu';
+import type { ConnectionStatus } from '../connectivity/connectivity';
 import { BrandButton, NoteIcon } from '../icons';
 import { formatBusinessDay, formatClock } from '../orders/format';
+import type { OwnerShellProps } from './OwnerShell';
 
 // Rahmen des Inhaberbereichs (ADR 0050 Punkt 4, 5). Er liegt im Hauptpaket, damit das Logo auch dann da ist,
 // wenn der nachgeladene Inhalt offline nicht kommt: Wer angemeldet ist, muss sich immer abmelden können. Das
 // Logo beendet die Sitzung; scheitert das, bleibt die Fläche stehen und sagt es (nie still weiter angemeldet).
 
-export type LoadOwnerShell = () => Promise<{ readonly default: ComponentType }>;
+export type LoadOwnerShell = () => Promise<{ readonly default: ComponentType<OwnerShellProps> }>;
 
 export const loadOwnerShellChunk: LoadOwnerShell = async () => {
   const { OwnerShell } = await import('./OwnerShell');
@@ -69,18 +72,26 @@ export function OwnerArea({
   session,
   leave,
   load,
+  api,
+  connection,
   onLeave,
+  onSessionExpired,
 }: {
   readonly session: SessionInfo;
   readonly leave: OwnerLeave;
   readonly load: LoadOwnerShell;
+  readonly api: OwnerMenuApi;
+  readonly connection: ConnectionStatus;
   readonly onLeave: () => void;
+  readonly onSessionExpired: () => void;
 }) {
   const name = session.user.display_name;
   // `lazy` merkt sich ein Scheitern für immer; ein neuer Versuch braucht deshalb eine neue Hülle um den Import.
   const [content, setContent] = useState(() => ({ Shell: lazy(load), attempt: 0 }));
   const { Shell, attempt } = content;
   const retry = () => setContent({ Shell: lazy(load), attempt: attempt + 1 });
+  // Ein Blatt des Inhalts ist offen: Kopf und Hinweise dahinter sind inert (Dialog-Muster).
+  const [covered, setCovered] = useState(false);
 
   useEffect(() => {
     document.title = 'Inhaber · fluvo';
@@ -91,7 +102,7 @@ export function OwnerArea({
 
   return (
     <div className="app-shell">
-      <header className="top">
+      <header className="top" inert={covered}>
         <BrandButton area="Inhaber" busy={leave === 'pending'} onClick={onLeave} />
         <p className="top__meta">
           <b>{session.restaurant.name}</b> · Inhaber {name} ·{' '}
@@ -100,7 +111,7 @@ export function OwnerArea({
         </p>
       </header>
       {leave === 'failed' ? (
-        <div className="notes">
+        <div className="notes" inert={covered}>
           <div className="note note--error" role="alert">
             <NoteIcon />
             <div>
@@ -123,7 +134,13 @@ export function OwnerArea({
             </main>
           }
         >
-          <Shell />
+          <Shell
+            api={api}
+            connection={connection}
+            timezone={session.timezone}
+            onSessionExpired={onSessionExpired}
+            onSheetChange={setCovered}
+          />
         </Suspense>
       </ChunkBoundary>
     </div>

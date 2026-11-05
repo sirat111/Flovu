@@ -8,6 +8,7 @@ import type {
 import { PlusIcon, TickIcon } from '../icons';
 import { failureTitle, type LoadFailureKind } from '../orders/OverviewNotes';
 import { formatCents } from '../orders/format';
+import { missingItemCount } from '../menu-incomplete';
 
 // Karte der Seite „Neue Bestellung“ (Prototyp annahme-bestellung, Bausteine `.chips`, `.items`, `.item`):
 // Kategorien als Umschalter, darunter ihre Artikel mit Nummer und je Größe einem Knopf mit Kartenpreis —
@@ -32,21 +33,6 @@ export const UNAVAILABLE_TEXT = 'momentan aus';
 // Sichtbarer Grund unter einem angetippten Artikel „momentan aus“ (Prototyp `blockedHint`).
 export function unavailableHint(item: Pick<OrderingMenuItem, 'name'>): string {
   return `${item.name} ist ${UNAVAILABLE_TEXT}. Eine Alternative anbieten.`;
-}
-
-// Nur ganz fehlende Artikel zählen; ein fehlendes Extra lässt den Artikel auf der Karte.
-const MISSING_ITEM_PROBLEMS: ReadonlySet<IncompleteMenuItem['problem']> = new Set([
-  'no_size',
-  'invalid_item',
-  'invalid_category',
-]);
-
-function missingItemCount(menu: OrderingMenu): number {
-  return new Set(
-    menu.incomplete
-      .filter((entry) => MISSING_ITEM_PROBLEMS.has(entry.problem))
-      .map((entry) => entry.item_id),
-  ).size;
 }
 
 // Offline nicht geladen: neu laden hilft nicht, nach der Rückkehr lädt die Seite selbst neu.

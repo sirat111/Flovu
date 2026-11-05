@@ -2,6 +2,7 @@
 // aus“, von der Karte nehmen und wiederherstellen. Eine Änderung gilt ab dem Speichern; aufgenommene
 // Bestellungen behalten ihren Preis, ein laufendes KI-Gespräch rechnet mit dem Preis vom Gesprächsbeginn.
 // Felder nach packages/schemas (menu.ts, menu-commands.ts). Allergene und Steuersatz nur mit Warnung.
+// Zutaten und Ausgleich je Gericht nach ADR 0049: Jede Änderung gilt für sich ab dem Speichern.
 (function () {
   const I = window.fluvoIcon;
   const O = window.fluvoOwner;
@@ -17,6 +18,15 @@
     ['archiv', 'Von der Karte'],
     ['leer', 'Leer'],
     ['offline', 'Offline'],
+    ['zutaten', 'Zutaten'],
+    ['zutaten-leer', 'Zutaten leer'],
+    ['zutat-neu', 'Zutat neu'],
+    ['zutat-aendern', 'Zutat ändern'],
+    ['zutat-doppelt', 'Name schon vergeben'],
+    ['zutat-betrag', 'Betrag ungültig'],
+    ['zutat-offline', 'Zutaten offline'],
+    ['zutat-speichert', 'Speichern läuft'],
+    ['zutat-gespeichert', 'Gespeichert'],
   ];
   const s = O.preset ?? 'normal';
 
@@ -38,6 +48,8 @@
   ];
   const allergenLabel = (k) => ALLERGENS.find(([x]) => x === k)?.[1] ?? k;
   const TAX = { standard: '19 %', reduced: '7 %' };
+  const SAVE_MS = 800;
+  const CREDIT_ERROR = 'Bitte einen Betrag eingeben, zum Beispiel 1,50.';
   const DEFAULT_ALLERGENS = { pizza: ['gluten', 'milk'], pasta: ['gluten', 'eggs', 'milk'], doener: ['gluten', 'milk', 'sesame'], beilagen: [], getraenke: [] };
 
   // Erfundene Karte aus dem gemeinsamen Bestand, ergänzt um Steuersatz und Allergene (MenuItem).
@@ -45,6 +57,12 @@
     ...i,
     tax: i.cat === 'getraenke' ? 'standard' : 'reduced',
     allergens: [...(DEFAULT_ALLERGENS[i.cat] ?? [])],
+    // Erfundener Bestand: Der Ausgleich ist ein flacher Wert, hier so gewählt, dass ein gleich teures Extra in jeder Größe kostenlos bleibt.
+    ingredients: i.base.map((b) => ({
+      id: b.id,
+      name: b.name,
+      credit: Math.max(0, ...Object.values(i.options.find((o) => o.id === b.as)?.price ?? {})),
+    })),
     variants: i.variants.map((v) => ({ ...v })),
     options: i.options.map((o) => ({ ...o, price: { ...o.price } })),
   }));
@@ -53,7 +71,7 @@
     { id: 'a2', no: '58', cat: 'pasta', name: 'Lasagne vegetarisch', by: 'Sven · Mo 12.10.', variants: [{ name: '', price: 950 }] },
   ];
 
-  const ui = { sheet: null, online: s !== 'offline', q: '', cat: 'all', empty: s === 'leer', showArchive: s === 'archiv' };
+  const ui = { sheet: null, online: s !== 'offline' && s !== 'zutat-offline', q: '', cat: 'all', empty: s === 'leer', showArchive: s === 'archiv' };
 
   const pricesOf = (i) =>
     i.variants.map((v) => `${v.name ? `${v.name} ` : ''}${M.euro(v.price)}`).join(' · ');
@@ -73,6 +91,17 @@
       ...extra,
     };
   };
+  const ingredientsOf = (i) => (i.ingredients ??= []);
+  const sameName = (a, b) => a.trim().toLocaleLowerCase('de-DE') === b.trim().toLocaleLowerCase('de-DE');
+  const ingDraft = (z, extra = {}) => ({
+    id: z?.id ?? null,
+    was: z?.name ?? '',
+    name: z?.name ?? '',
+    credit: O.euroInput(z?.credit ?? 0),
+    errors: {},
+    ask: false,
+    ...extra,
+  });
   const openNew = (extra = {}) => {
     ui.sheet = {
       kind: 'new',
@@ -91,6 +120,23 @@
   if (s === 'warnung') openEdit(items[0].id, `edit-${items[0].id}`, { allergens: ['gluten', 'milk', 'mustard'], confirm: true });
   if (s === 'neu') openNew();
   if (s === 'ohnepreis') openNew({ name: 'Pizza Spezial', errors: { price: 'Artikel konnte nicht angelegt werden, weil der Preis fehlt.' } });
+
+  // Zustände der Zutaten: alle bei Pizza Funghi, dem Gericht aus Sirats Beispiel.
+  const demo = items.find((i) => i.id === 'i23b');
+  const demoChamp = demo.ingredients.find((z) => z.name === 'Champignons');
+  const ingPreset = {
+    zutaten: {},
+    'zutaten-leer': {},
+    'zutat-neu': { ing: ingDraft() },
+    'zutat-aendern': { ing: ingDraft(demoChamp) },
+    'zutat-doppelt': { ing: ingDraft(null, { name: 'Champignons', credit: '1,20', errors: { name: 'Champignons gibt es bei diesem Gericht schon.' } }) },
+    'zutat-betrag': { ing: ingDraft(null, { name: 'Zwiebeln', credit: '1,2x', errors: { credit: CREDIT_ERROR } }) },
+    'zutat-offline': {},
+    'zutat-speichert': { ingBusy: { id: null, name: 'Zwiebeln', credit: 120, word: 'Wird gespeichert' } },
+    'zutat-gespeichert': { ingSaved: demoChamp.id },
+  }[s];
+  if (s === 'zutaten-leer') demo.ingredients = [];
+  if (ingPreset) openEdit(demo.id, `edit-${demo.id}`, { openIng: true, ...ingPreset });
 
   // ---------- Liste ----------
   const list = () => {
@@ -174,6 +220,66 @@
     return out;
   };
 
+  // ---------- Zutaten ----------
+  const ingForm = (f) => {
+    const d = f.ing;
+    if (d.ask)
+      return `<div class="ingform" role="group" aria-labelledby="ing-ask"><p class="form__title" id="ing-ask">${esc(d.was)} entfernen?</p>
+        <p class="panel__hint">Aufgenommene Bestellungen ändern sich nicht.</p>
+        <div class="ingform__acts">${O.btn({ label: 'Entfernen', act: 'ingdelyes', kind: 'primary', why: why() })}${O.btn({ label: 'Abbrechen', act: 'ingdelno' })}</div></div>`;
+    return `<div class="ingform" role="group" aria-labelledby="ing-title">
+      <h3 class="form__title" id="ing-title">${d.id ? `${esc(d.was)} ändern` : 'Neue Zutat'}</h3>
+      <div class="sheet__row">
+        ${O.field({ id: 'ing-name', bind: 'ing:name', label: 'Name', value: d.name, error: d.errors.name, maxlength: 100 })}
+        ${O.field({ id: 'ing-credit', bind: 'ing:credit', label: 'Ausgleich in €', value: d.credit, inputmode: 'decimal', error: d.errors.credit })}
+      </div>
+      <div class="ingform__acts">
+        ${O.btn({ label: 'Zutat speichern', act: 'ingsave', kind: 'primary', why: why() })}
+        ${O.btn({ label: 'Abbrechen', act: 'ingcancel' })}
+        ${d.id ? O.btn({ label: 'Entfernen', act: 'ingdel', why: why() }) : ''}
+      </div>
+    </div>`;
+  };
+
+  const ingredientsMore = (f, i) => {
+    const list = ingredientsOf(i);
+    const locked = why() ?? (f.ingBusy ? 'Wird gerade gespeichert.' : f.ing ? 'Erst diese Zutat speichern oder abbrechen.' : undefined);
+    const busyRow = (b) =>
+      `<li class="setrow ingrow"><div class="setrow__main" tabindex="-1" data-focus-key="ing-busy"><b>${esc(b.name)}</b><span>Ausgleich ${M.euro(b.credit)}</span><span class="is-info">${esc(b.word)}</span></div></li>`;
+    const row = (z) => {
+      if (f.ing?.id === z.id) return `<li>${ingForm(f)}</li>`;
+      if (f.ingBusy?.id === z.id) return busyRow(f.ingBusy);
+      return `<li class="setrow ingrow">
+        <div class="setrow__main"><b>${esc(z.name)}</b><span>Ausgleich ${M.euro(z.credit)}</span>${f.ingSaved === z.id ? '<span class="is-info">Gespeichert</span>' : ''}</div>
+        <div class="setrow__acts">${O.btn({ label: 'Ändern', act: 'ingedit', data: { id: z.id }, key: `ing-edit-${z.id}`, why: locked, srLabel: z.name })}</div>
+      </li>`;
+    };
+    const rows = [...list.map(row), f.ingBusy && !f.ingBusy.id ? busyRow(f.ingBusy) : ''].join('');
+    return `<details class="more" id="ing-more" data-open="openIng"${f.openIng ? ' open' : ''}>
+      <summary data-focus-key="ing-more">${I('chevron')}Zutaten (${list.length})</summary>
+      <div class="more__body ings">
+        ${
+          i.options.length
+            ? `<p class="panel__hint">Fällt eine Zutat weg und kommt ein Extra dazu, wird der Ausgleich vom Aufpreis abgezogen; nur Weglassen macht nie billiger.</p>
+              <div class="ingex"><p class="ingex__title">Beispiel</p><ul>
+                <li><span>Zwiebeln dazu</span><span>+${M.euro(120)}</span></li>
+                <li><span>Champignons weg</span><span>−${M.euro(120)}</span></li>
+                <li class="ingex__sum"><span>Aufschlag</span><span>${M.euro(0)}</span></li>
+              </ul></div>`
+            : '<p class="panel__hint">Ohne Extras greift der Ausgleich hier nicht.</p>'
+        }
+        ${rows ? `<ul class="ings__list">${rows}</ul>` : '<p class="panel__hint">Noch keine Zutaten. Die Annahme kann dann nichts weglassen.</p>'}
+        ${
+          f.ing && !f.ing.id
+            ? ingForm(f)
+            : f.ing
+              ? ''
+              : O.btn({ label: 'Zutat anlegen', act: 'ingnew', icon: 'plus', why: locked })
+        }
+      </div>
+    </details>`;
+  };
+
   const editSheet = () => {
     const f = ui.sheet;
     const i = items.find((x) => x.id === f.id);
@@ -219,7 +325,7 @@
         </div>
         ${
           i.options.length
-            ? `<details class="more"${f.openExtras ? ' open' : ''}>
+            ? `<details class="more" data-open="openExtras"${f.openExtras ? ' open' : ''}>
                 <summary>${I('chevron')}Extras und Aufpreise (${i.options.length})</summary>
                 <div class="more__body">
                   <p class="panel__hint">Der Aufpreis gilt je Größe. ${O.gap('Für Extras gibt es noch keinen Pflege-Befehl; das Schema kennt MenuOption und MenuOptionVariantPrice.')}</p>
@@ -242,7 +348,8 @@
               </details>`
             : ''
         }
-        <details class="more"${f.openLegal ? ' open' : ''}>
+        ${ingredientsMore(f, i)}
+        <details class="more" data-open="openLegal"${f.openLegal ? ' open' : ''}>
           <summary>${I('chevron')}Allergene und Steuersatz</summary>
           <div class="more__body">
             <h3 class="form__title">Allergene</h3>
@@ -255,7 +362,8 @@
         <div class="sheet__group">
           ${O.btn({ label: 'Von der Karte nehmen', act: 'archiveask', why: why(), popup: true })}
         </div>`,
-      actions: `${!ui.online ? `<p class="blocked">${esc(O.OFFLINE_WHY)}</p>` : ''}${O.btn({ label: 'Speichern', act: 'save', kind: 'primary', big: true, why: why() })}`,
+      // Solange eine Zutat offen ist, gibt es genau ein Speichern: das der Zutat.
+      actions: f.ing ? '' : `${!ui.online ? `<p class="blocked">${esc(O.OFFLINE_WHY)}</p>` : ''}${O.btn({ label: 'Speichern', act: 'save', kind: 'primary', big: true, why: why() })}`,
     });
   };
 
@@ -335,6 +443,16 @@
     i.allergens = [...f.allergens];
   };
 
+  // Zutaten gelten einzeln ab dem Speichern; das Blatt darf inzwischen zu sein, der Stand bleibt trotzdem richtig.
+  const ingFinish = (f, commit, msg, focusKey) => {
+    setTimeout(() => {
+      commit();
+      f.ingBusy = null;
+      app.toast(msg);
+      app.paint(document.activeElement?.dataset?.focusKey === 'ing-busy' ? focusKey : undefined);
+    }, SAVE_MS);
+  };
+
   const app = O.mount({
     ui,
     render,
@@ -350,6 +468,10 @@
       }
       const f = ui.sheet;
       if (!f) return;
+      if (key.startsWith('ing:')) {
+        f.ing[key.slice(4)] = value;
+        return;
+      }
       if (key.startsWith('price:')) f.prices[key.slice(6)] = value;
       else if (key.startsWith('extra:')) {
         f.extras[key.slice(6)] = value;
@@ -423,6 +545,85 @@
         app.toast(`${i.name} gespeichert und protokolliert.`);
         return back;
       },
+      ingnew() {
+        const f = ui.sheet;
+        f.openIng = true;
+        f.ingSaved = null;
+        f.ing = ingDraft();
+        return 'ing-name';
+      },
+      ingedit({ id }) {
+        const f = ui.sheet;
+        const i = items.find((x) => x.id === f.id);
+        f.openIng = true;
+        f.ingSaved = null;
+        f.ing = ingDraft(ingredientsOf(i).find((z) => z.id === id));
+        return 'ing-name';
+      },
+      ingcancel() {
+        const f = ui.sheet;
+        const back = f.ing.id ? `ing-edit-${f.ing.id}` : 'ingnew';
+        f.ing = null;
+        return back;
+      },
+      ingsave() {
+        const f = ui.sheet;
+        const d = f.ing;
+        const i = items.find((x) => x.id === f.id);
+        const list = ingredientsOf(i);
+        const name = d.name.trim();
+        const credit = O.cents(d.credit);
+        const errors = {};
+        const twin = list.find((z) => z.id !== d.id && sameName(z.name, name));
+        if (!name) errors.name = 'Bitte einen Namen eingeben.';
+        else if (twin) errors.name = `${twin.name} gibt es bei diesem Gericht schon.`;
+        if (credit === null) errors.credit = CREDIT_ERROR;
+        d.errors = errors;
+        if (errors.name) return 'ing-name';
+        if (errors.credit) return 'ing-credit';
+        const isNew = !d.id;
+        const id = d.id ?? `z${Date.now()}`;
+        f.ingBusy = { id: d.id, name, credit, word: 'Wird gespeichert' };
+        f.ing = null;
+        app.say('Wird gespeichert');
+        ingFinish(
+          f,
+          () => {
+            if (isNew) list.push({ id, name, credit });
+            else Object.assign(list.find((z) => z.id === id), { name, credit });
+            f.ingSaved = id;
+          },
+          `${name} ${isNew ? 'angelegt' : 'gespeichert'}. Gilt ab sofort für neue Bestellungen.`,
+          `ing-edit-${id}`,
+        );
+        return 'ing-busy';
+      },
+      ingdel() {
+        ui.sheet.ing.ask = true;
+        return 'ingdelyes';
+      },
+      ingdelno() {
+        ui.sheet.ing.ask = false;
+        return 'ingdel';
+      },
+      ingdelyes() {
+        const f = ui.sheet;
+        const d = f.ing;
+        const i = items.find((x) => x.id === f.id);
+        const z = ingredientsOf(i).find((x) => x.id === d.id);
+        f.ingBusy = { id: d.id, name: z.name, credit: z.credit, word: 'Wird entfernt' };
+        f.ing = null;
+        app.say('Wird entfernt');
+        ingFinish(
+          f,
+          () => {
+            i.ingredients = i.ingredients.filter((x) => x.id !== z.id);
+          },
+          `${z.name} entfernt. Aufgenommene Bestellungen bleiben, wie sie sind.`,
+          'ingnew',
+        );
+        return 'ing-busy';
+      },
       archiveask() {
         ui.sheet.archive = true;
         return 'sheetclose';
@@ -478,6 +679,7 @@
           variants: f.sizes.map((z) => ({ name: z.name.trim(), price: O.cents(z.price) })),
           options: [],
           base: [],
+          ingredients: [],
           available: true,
           tax: f.tax,
           allergens: [...f.allergens],
@@ -489,4 +691,45 @@
       },
     },
   });
+
+  // Aufgeklappt bleibt aufgeklappt, auch wenn das Blatt neu gezeichnet wird.
+  document.addEventListener(
+    'toggle',
+    (e) => {
+      const key = e.target.dataset?.open;
+      if (key && ui.sheet) ui.sheet[key] = e.target.open;
+    },
+    true,
+  );
+  // Vor der Blatt-Regel: Escape bricht nur die offene Zutat ab, nicht das ganze Blatt. Enter speichert sie.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (!ui.sheet?.ing) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        document.querySelector('[data-act="ingcancel"], [data-act="ingdelno"]')?.click();
+      } else if (e.key === 'Enter' && e.target.matches?.('.ingform input')) {
+        e.preventDefault();
+        document.querySelector('[data-act="ingsave"]')?.click();
+      }
+    },
+    true,
+  );
+  // Der Betrag steht vorbelegt auf 0,00: beim Hineingehen markiert, damit Tippen ihn ersetzt.
+  document.addEventListener('focusin', (e) => {
+    if (e.target.id === 'ing-credit') e.target.select();
+  });
+
+  if (s === 'zutat-gespeichert') {
+    app.toast(`${demoChamp.name} gespeichert. Gilt ab sofort für neue Bestellungen.`);
+    app.paint();
+  }
+  // Fokus wie im echten Ablauf; das Blatt rollt zum Bereich, sonst läge der Zustand am Handy außer Sicht.
+  if (ingPreset) {
+    const key = { 'zutat-neu': 'ing-name', 'zutat-aendern': 'ing-name', 'zutat-doppelt': 'ing-name', 'zutat-betrag': 'ing-credit', 'zutat-speichert': 'ing-busy', 'zutat-gespeichert': `ing-edit-${demoChamp.id}` }[s];
+    const target = key ? document.querySelector(`[data-focus-key="${key}"]`) : document.querySelector('#ing-more > summary');
+    if (key) target.focus();
+    target.scrollIntoView({ block: key ? 'center' : 'start' });
+  }
 })();

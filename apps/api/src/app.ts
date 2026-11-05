@@ -15,6 +15,7 @@ import { deliveryRoutes } from './routes/delivery.js';
 import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
+import { ownerMenuRoutes } from './routes/owner-menu.js';
 import { sessionRoutes } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
@@ -55,6 +56,8 @@ export interface BuildAppOptions {
   readonly menuSearchThrottle?: KeyedThrottleConfig;
   // Drossel der Strassensuche, eigene Instanz. Ohne Angabe gilt der Standard unten.
   readonly streetSearchThrottle?: KeyedThrottleConfig;
+  // Drossel der Zutatenpflege des Inhabers, eigene Instanz. Ohne Angabe gilt der Standard unten.
+  readonly ownerMenuThrottle?: KeyedThrottleConfig;
   // Drossel der oeffentlichen Erreichbarkeitspruefung je IP, eigene Instanz, ohne globalen Deckel. Ohne
   // Angabe gilt der Standard unten.
   readonly healthThrottle?: HealthThrottleConfig;
@@ -124,6 +127,17 @@ const DEFAULT_STREET_SEARCH_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 6_000,
 };
 
+// Standard-Drossel der Zutatenpflege: Der Inhaber speichert von Hand, jede Aenderung einzeln. 60 je Minute und
+// Geraet reichen auch fuer eine ganze Karte am Stueck; die Bremse trifft ein Geraet, das in einer Schleife
+// schreibt und das Protokoll fuellt. Schluessel- und globaler Deckel wie oben (Speicher eines Prozesses, ADR 0035).
+const DEFAULT_OWNER_MENU_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
 // Drossel der Erreichbarkeitspruefung ohne globalen Deckel: ein Deckel ueber alle IPs liesse eine Flut
 // fremder Abrufer die Tablets aller Restaurants aussperren. Den Speicher begrenzt die
 // Schluessel-Obergrenze, die Last auf der Datenbank die Buendelung der Route (eine Pruefung je Prozess).
@@ -175,6 +189,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   );
   const menuSearchThrottle = createKeyedThrottle(
     options.menuSearchThrottle ?? DEFAULT_MENU_SEARCH_THROTTLE,
+  );
+  const ownerMenuThrottle = createKeyedThrottle(
+    options.ownerMenuThrottle ?? DEFAULT_OWNER_MENU_THROTTLE,
   );
   const healthThrottle = createThrottle({
     ...(options.healthThrottle ?? DEFAULT_HEALTH_THROTTLE),
@@ -244,6 +261,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         searchThrottle: menuSearchThrottle,
         notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
       });
+      api.register(ownerMenuRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });
       api.register(staffAdminRoutes, { deps });
     },

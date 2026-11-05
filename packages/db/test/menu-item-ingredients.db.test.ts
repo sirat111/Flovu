@@ -20,6 +20,7 @@ function codeOf(error: unknown): string | undefined {
 }
 
 interface Side {
+  readonly categoryId: string;
   readonly itemId: string;
   readonly ingredientId: string;
 }
@@ -33,7 +34,7 @@ async function seedSide(migrator: Client, tenantId: string, name: string): Promi
     name,
     creditCents: 50,
   });
-  return { itemId, ingredientId };
+  return { categoryId, itemId, ingredientId };
 }
 
 describe('menu_item_ingredients', () => {
@@ -100,18 +101,84 @@ describe('menu_item_ingredients', () => {
     }
   });
 
-  it('is read-only for the runtime role until the owner page brings its grants', async () => {
-    expect(await insertAs(app, tenantA.id, { itemId: sideA.itemId })).toBe('42501');
-    const update = runAsTenant(app, tenantA.id, () =>
-      app.query('update menu_item_ingredients set credit_cents = 1 where id = $1', [
-        sideA.ingredientId,
-      ]),
-    );
-    await expect(update).rejects.toMatchObject({ code: '42501' });
+  it('lets the runtime role add and change ingredients of its tenant, but never delete them', async () => {
+    const id = randomUUID();
+    const inserted = await runAsTenant(app, tenantA.id, () =>
+      app.query(
+        `insert into menu_item_ingredients (id, tenant_id, item_id, name, credit_cents)
+         values ($1, $2, $3, 'Laufzeit-Zutat (erfunden)', 10)`,
+        [id, tenantA.id, sideA.itemId],
+      ),
+    ).then(() => undefined, codeOf);
+    expect(inserted).toBe(undefined);
+    const credit = await runAsTenant(app, tenantA.id, async () => {
+      await app.query('update menu_item_ingredients set credit_cents = 20 where id = $1', [id]);
+      const res = await app.query<{ credit_cents: number }>(
+        'select credit_cents from menu_item_ingredients where id = $1',
+        [id],
+      );
+      return res.rows[0]?.credit_cents;
+    });
+    expect(credit).toBe(20);
     const remove = runAsTenant(app, tenantA.id, () =>
-      app.query('delete from menu_item_ingredients where id = $1', [sideA.ingredientId]),
+      app.query('delete from menu_item_ingredients where id = $1', [id]),
     );
     await expect(remove).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('never lets the runtime role touch a row of another tenant (RLS)', async () => {
+    const updated = await runAsTenant(app, tenantA.id, () =>
+      app.query('update menu_item_ingredients set credit_cents = 1 where id = $1', [
+        sideB.ingredientId,
+      ]),
+    );
+    expect(updated.rowCount).toBe(0);
+    const inserted = await runAsTenant(app, tenantA.id, () =>
+      app.query(
+        `insert into menu_item_ingredients (tenant_id, item_id, name)
+         values ($1, $2, 'Fremde Zutat (erfunden)')`,
+        [tenantB.id, sideB.itemId],
+      ),
+    ).then(() => undefined, codeOf);
+    expect(inserted).toBe('42501');
+  });
+
+  describe('name unique per dish among the ingredients on the menu', () => {
+    const INDEX = 'menu_item_ingredients_tenant_item_name_uq';
+    const insert = (tenantId: string, itemId: string, name: string, archivedAt?: string) =>
+      runAsTenant(app, tenantId, () =>
+        app.query(
+          `insert into menu_item_ingredients (tenant_id, item_id, name, archived_at)
+           values ($1, $2, $3, $4)`,
+          [tenantId, itemId, name, archivedAt ?? null],
+        ),
+      ).then(
+        () => undefined,
+        (error: unknown) => {
+          const pg = error as { constraint?: string; code?: string };
+          return pg.constraint ?? pg.code;
+        },
+      );
+
+    it('rejects the same name in another spelling on the same dish', async () => {
+      expect(await insert(tenantA.id, sideA.itemId, 'Oliven (erfunden)')).toBe(undefined);
+      expect(await insert(tenantA.id, sideA.itemId, 'OLIVEN (ERFUNDEN)')).toBe(INDEX);
+    });
+
+    it('leaves a name free once the ingredient is archived', async () => {
+      expect(
+        await insert(tenantA.id, sideA.itemId, 'Kapern (erfunden)', '2026-10-01T00:00:00.000Z'),
+      ).toBe(undefined);
+      expect(await insert(tenantA.id, sideA.itemId, 'Kapern (erfunden)')).toBe(undefined);
+    });
+
+    it('allows the same name on another dish and at another tenant', async () => {
+      expect(await insert(tenantB.id, sideB.itemId, 'Oliven (erfunden)')).toBe(undefined);
+      const otherDish = await seedItem(migrator, tenantA.id, sideA.categoryId, {
+        name: 'Calzone (erfunden)',
+      });
+      expect(await insert(tenantA.id, otherDish, 'Oliven (erfunden)')).toBe(undefined);
+    });
   });
 
   it('accepts a credit of 0 and rejects a negative one (CHECK 23514)', async () => {
