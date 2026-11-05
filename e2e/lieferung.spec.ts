@@ -54,6 +54,12 @@ function seedAndRead(): SeedData {
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 async function expectNoAxeViolations(page: Page): Promise<void> {
+  // Nach einem Themenwechsel läuft der Farbübergang der Knöpfe noch: Mitten darin mäße axe eine Mischfarbe, die
+  // es in keinem Thema gibt, und meldete zufällig zu wenig Kontrast.
+  await page.evaluate(async () => {
+    const transitions = document.getAnimations().filter((item) => item instanceof CSSTransition);
+    await Promise.allSettled(transitions.map((item) => item.finished));
+  });
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   expect(results.violations).toEqual([]);
 }
@@ -492,7 +498,7 @@ test.describe('Annahme · Lieferung von Hand', () => {
 
     const sheet = page.getByRole('dialog', { name: 'Adresse nachtragen' });
     await expect(sheet).toContainText(
-      'Nach dem Speichern lässt sich die Adresse hier nicht mehr ändern.',
+      'Später lässt sich die Adresse über „Ändern“ im Detailblatt korrigieren.',
     );
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });

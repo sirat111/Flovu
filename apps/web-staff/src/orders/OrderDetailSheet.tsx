@@ -72,6 +72,11 @@ export type SheetAddressHandler = (
   trigger: HTMLElement,
   detail: AddressSheetDetail,
 ) => void;
+export type SheetDetailHandler = (
+  target: OrderTarget,
+  trigger: HTMLElement,
+  detail: OrderDetail,
+) => void;
 
 export interface OrderDetailSheetProps {
   readonly api: OrdersApi;
@@ -86,6 +91,9 @@ export interface OrderDetailSheetProps {
   readonly onEnd: SheetEndHandler;
   readonly onAcknowledge: SheetAcknowledgeHandler;
   readonly onAddress: SheetAddressHandler;
+  // Ohne sie stehen „Ändern“ und „Notiz ändern“ nicht da.
+  readonly onAmend?: SheetDetailHandler | undefined;
+  readonly onNote?: SheetDetailHandler | undefined;
   // Ist Quittieren aus diesem Blatt gescheitert, steht der Grund hier statt verdeckt hinter dem Blatt.
   readonly acknowledgeFailure: CommandFailure | null;
   // Hinweis zu einer anderen Bestellung, der sonst im inerten Hintergrund verschwaende.
@@ -115,6 +123,8 @@ export function OrderDetailSheet({
   onEnd,
   onAcknowledge,
   onAddress,
+  onAmend,
+  onNote,
   acknowledgeFailure,
   notice,
   reloadKey = 0,
@@ -263,6 +273,8 @@ export function OrderDetailSheet({
           onEnd={onEnd}
           onAcknowledge={onAcknowledge}
           onAddress={onAddress}
+          onAmend={onAmend}
+          onNote={onNote}
           acknowledgeFailure={acknowledgeFailure}
           lock={lock}
           connection={connection}
@@ -281,6 +293,8 @@ function SheetBody({
   onEnd,
   onAcknowledge,
   onAddress,
+  onAmend,
+  onNote,
   acknowledgeFailure,
   lock,
   connection,
@@ -292,6 +306,8 @@ function SheetBody({
   readonly onEnd: SheetEndHandler;
   readonly onAcknowledge: SheetAcknowledgeHandler;
   readonly onAddress: SheetAddressHandler;
+  readonly onAmend: SheetDetailHandler | undefined;
+  readonly onNote: SheetDetailHandler | undefined;
   readonly acknowledgeFailure: CommandFailure | null;
   readonly lock: CommandLock;
   readonly connection: ConnectionStatus;
@@ -320,6 +336,8 @@ function SheetBody({
           onEnd={onEnd}
           onAcknowledge={onAcknowledge}
           onAddress={onAddress}
+          onAmend={onAmend}
+          onNote={onNote}
           acknowledgeFailure={acknowledgeFailure}
           lock={lock}
         />
@@ -367,6 +385,8 @@ function SheetActions({
   onEnd,
   onAcknowledge,
   onAddress,
+  onAmend,
+  onNote,
   acknowledgeFailure,
   lock,
 }: {
@@ -375,6 +395,8 @@ function SheetActions({
   readonly onEnd: SheetEndHandler;
   readonly onAcknowledge: SheetAcknowledgeHandler;
   readonly onAddress: SheetAddressHandler;
+  readonly onAmend: SheetDetailHandler | undefined;
+  readonly onNote: SheetDetailHandler | undefined;
   readonly acknowledgeFailure: CommandFailure | null;
   readonly lock: CommandLock;
 }) {
@@ -454,6 +476,29 @@ function SheetActions({
             Adresse nachtragen
           </button>
         ) : null}
+        {onAmend === undefined ? null : (
+          <button
+            type="button"
+            className="btn"
+            aria-disabled={disabled}
+            aria-describedby={why}
+            onClick={(event) => onAmend(target, event.currentTarget, order)}
+          >
+            Ändern
+          </button>
+        )}
+        {onNote === undefined ? null : (
+          <button
+            type="button"
+            className="btn"
+            aria-haspopup="dialog"
+            aria-disabled={disabled}
+            aria-describedby={why}
+            onClick={(event) => onNote(target, event.currentTarget, order)}
+          >
+            Notiz ändern
+          </button>
+        )}
         <button
           type="button"
           className="btn"

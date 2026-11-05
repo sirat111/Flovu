@@ -1893,3 +1893,57 @@ html {
     overflow-wrap: normal;
   }
 }
+
+/* Ansicht „Bestellung ändern“ (Prototyp annahme-bestellung, `?amend=`): eigene Fläche über der Übersicht mit
+   eigenem Kopf. Karte, Zettel und Blätter sind dieselben Bausteine wie auf „Neue Bestellung“. Über Kopf und
+   Leiste der Hülle (z-index bis 21), die dahinter inert sind. */
+.amend {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  overflow-y: auto;
+  background: var(--color-bg);
+}
+.top__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.ticket__who {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.who__addr {
+  align-items: center;
+}
+.who__addr .btn {
+  margin-left: auto;
+  min-height: var(--target-compact);
+  padding: 0 var(--space-4);
+}
+.who__new {
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+.ticket__flag {
+  display: block;
+}
+/* Karte ohne eigene Fläche wie im Prototyp, in jeder Breite: Die Regel `.panel` stammt von der Anmeldeseite und
+   die Artikelzeilen haben selbst die helle Fläche. Der Schritt „Adresse“ behält sie. */
+.amend .new-order .entry .panel:not(.panel--customer) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+/* Nach einer fremden Änderung: Was jetzt gilt, darunter der Weg dorthin. */
+.amend__current {
+  display: grid;
+  gap: var(--space-2);
+}
+/* Position ohne Entsprechung auf der Karte: Menge, Texte der Bestellung, Entfernen. */
+.amend__gone .cart__line {
+  align-items: center;
+}

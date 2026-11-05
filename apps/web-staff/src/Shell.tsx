@@ -16,6 +16,7 @@ import type {
   OrderHistoryApi,
   OrdersApi,
   TodaySheetApi,
+  OrderAmendApi,
 } from './api/orders';
 import { ConnectionNotes } from './connectivity/ConnectionNotes';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
@@ -248,6 +249,8 @@ export interface ShellProps {
   readonly orderHistoryApi?: OrderHistoryApi;
   // Karte und Vorschau der Seite „Neue Bestellung“.
   readonly newOrderApi: NewOrderApi;
+  // Bestellung und Notiz ändern; ohne sie bietet das Detailblatt beides nicht an.
+  readonly orderAmendApi?: OrderAmendApi;
   // Offene Eingaben des Tablets; die App hält sie, damit sie Personenwechsel und neue Anmeldung
   // überstehen.
   readonly drafts: DraftsStore;
@@ -275,6 +278,7 @@ export function Shell({
   daySearchApi,
   orderHistoryApi,
   newOrderApi,
+  orderAmendApi,
   drafts,
   connection = 'online',
   outageMarks = NO_OUTAGE_MARKS,
@@ -847,6 +851,9 @@ export function Shell({
             onShowToday={() => show('today')}
             connection={connection}
             headingRef={activeHeadingRef}
+            {...(orderAmendApi === undefined
+              ? {}
+              : { amend: { orders: orderAmendApi, ordering: newOrderApi } })}
           />
         </main>
       )}

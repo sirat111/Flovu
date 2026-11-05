@@ -1,0 +1,1434 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { historySettled } from '../../test/history-settle';
+import {
+  DeliveryPlacesResponseSchema,
+  OrderPreviewResponseSchema,
+  OrderingMenuSchema,
+  type AmendOrderBody,
+  type ChangeOrderNoteBody,
+  type OpenOrderListItem,
+  type OrderDetail,
+  type OrderListView,
+  type OrderQuoteDraft,
+} from '@fluvo/schemas';
+import type {
+  AmendOrderOutcome,
+  ChangeOrderNoteOutcome,
+  GetOrderDetailResult,
+  OrderAmendApi,
+  OrdersApi,
+} from '../api/orders';
+import type { NewOrderApi, PreviewOrderResult } from '../api/new-order';
+import { formatCents } from './format';
+import { OrdersView, type OrdersViewProps } from './OrdersView';
+
+// Bestellung ändern aus dem Detailblatt der Übersicht (FA-11, ADR 0022, Prototyp annahme-bestellung
+// `?amend=`): eigene Ansicht mit Karte und Zettel, Beträge nur vom Server, genau eine Fassung (ADR 0043). Dazu
+// das Blatt „Notiz ändern“. Keine Personendaten und keine Beträge in Ansagen. Erfundene Testdaten.
+
+const ID = '0e0e0e0e-0e0e-4e0e-8e0e-000000000713';
+const NUMBER = '0414';
+const NAME = 'Erika Beispiel (erfunden)';
+const PHONE = '+49 30 23125 713';
+const NOTE = 'Hinterhof links (erfunden)';
+const STREET = 'Probeweg (erfunden)';
+const FUNGHI = '0a7a0a7a-0a7a-4a7a-8a7a-000000002300';
+const FUNGHI_LARGE = '0a7a0a7a-0a7a-4a7a-8a7a-000000002301';
+const TIRAMISU = '0a7a0a7a-0a7a-4a7a-8a7a-000000002400';
+const TIRAMISU_STD = '0a7a0a7a-0a7a-4a7a-8a7a-000000002401';
+const PIZZA_CAT = '0a7a0a7a-0a7a-4a7a-8a7a-000000000001';
+const ZONE = '0d1d0d1d-0d1d-4d1d-8d1d-000000000001';
+const PLACE_NORTH = '0d2d0d2d-0d2d-4d2d-8d2d-000000000001';
+const PLACE_SOUTH = '0d2d0d2d-0d2d-4d2d-8d2d-000000000002';
+
+const NOTHING_CHANGED = 'Noch nichts geändert.';
+
+// Der Abbau nimmt den Verlaufseintrag der Ansicht zurück; das wird hier abgewartet, und die Adresse trägt
+// danach keine Bestellung mehr, die der nächste Test sonst gleich öffnete.
+afterEach(async () => {
+  cleanup();
+  await historySettled();
+  window.history.replaceState(null, '', '/');
+});
+
+const MENU = OrderingMenuSchema.parse({
+  categories: [
+    {
+      id: PIZZA_CAT,
+      name: 'Pizza',
+      items: [
+        {
+          id: FUNGHI,
+          name: 'Pizza Funghi',
+          item_number: '23',
+          available: true,
+          variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1100 }],
+          options: [],
+        },
+        {
+          id: TIRAMISU,
+          name: 'Tiramisu',
+          item_number: '41',
+          available: true,
+          variants: [{ id: TIRAMISU_STD, name: 'Standard', price_cents: 500 }],
+          options: [],
+        },
+      ],
+    },
+  ],
+  incomplete: [],
+});
+
+const PLACES = DeliveryPlacesResponseSchema.parse({
+  places: [
+    {
+      place_id: PLACE_NORTH,
+      zone_id: ZONE,
+      postal_code: '99901',
+      district: 'Nordviertel (erfunden)',
+      display_name: 'Nordviertel (erfunden)',
+    },
+    {
+      place_id: PLACE_SOUTH,
+      zone_id: ZONE,
+      postal_code: '99902',
+      district: 'Suedviertel (erfunden)',
+      display_name: 'Suedviertel (erfunden)',
+    },
+  ],
+  incomplete: [],
+});
+
+function listItem(): OpenOrderListItem {
+  return {
+    id: ID,
+    order_number: NUMBER,
+    order_type: 'delivery',
+    channel: 'manual',
+    acknowledged: true,
+    is_preorder: false,
+    business_date: '2026-10-06',
+    received_at: '2026-10-06T16:05:00.000Z',
+    contact_name: NAME,
+    total_cents: 2750,
+    manual_total: false,
+    delivery_address_pending: false,
+    delivery_address: {
+      street: STREET,
+      house_number: '7R',
+      city_district: 'Nordviertel (erfunden)',
+    },
+  };
+}
+
+function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
+  return {
+    id: ID,
+    order_number: NUMBER,
+    order_type: 'delivery',
+    status: 'received',
+    channel: 'manual',
+    acknowledged: true,
+    is_preorder: false,
+    is_test: true,
+    current_revision: 1,
+    business_date: '2026-10-06',
+    received_at: '2026-10-06T16:05:00.000Z',
+    subtotal_cents: 2200,
+    total_cents: 2450,
+    manual_total: null,
+    positions: [
+      {
+        position_no: 1,
+        quantity: 2,
+        item_number: '23',
+        item_name: 'Pizza Funghi',
+        variant_name: 'groß',
+        unit_price_cents: 1100,
+        line_total_cents: 2200,
+        options: [],
+        note: null,
+      },
+    ],
+    customer: {
+      contact_name: NAME,
+      contact_phone: PHONE,
+      note: NOTE,
+      address: {
+        street: STREET,
+        house_number: '7R',
+        postal_code: '99901',
+        city_district: 'Nordviertel (erfunden)',
+        floor: null,
+      },
+    },
+    delivery: { zone_name: 'Zone Nord', fee_cents: 250 },
+    delivery_address_pending: false,
+    ended_at: null,
+    reason_code: null,
+    ...overrides,
+  };
+}
+
+const PICKUP_CUSTOMER = { contact_name: NAME, contact_phone: PHONE, note: null, address: null };
+
+function linesFor(draft: OrderQuoteDraft) {
+  return draft.items.map((item) => ({
+    item_number: '23',
+    item_name: 'Pizza Funghi',
+    variant_name: 'groß',
+    quantity: item.quantity,
+    unit_price_cents: 1100,
+    piece_total_cents: 1100,
+    line_total_cents: 1100 * item.quantity,
+    tax_cents: 0,
+    tax_rate: 'reduced',
+    options_snapshot: [],
+  }));
+}
+
+// Die Summen stehen fest und sind nicht aus dem Zettel gerechnet: Sie können nur vom Server stammen.
+const SERVER_TOTAL = 3961;
+// Die Suche nach Text sieht Leerraum vereinheitlicht, also auch das feste Leerzeichen vor dem Euro.
+function euro(cents: number): string {
+  return formatCents(cents).replace(/\s/g, ' ');
+}
+
+const SERVER_TOTAL_TEXT = euro(SERVER_TOTAL);
+
+function acceptedDelivery(
+  draft: OrderQuoteDraft,
+  verdict: unknown = { ok: true },
+): PreviewOrderResult {
+  const preview = OrderPreviewResponseSchema.parse({
+    quote: {
+      open: true,
+      order_type: 'delivery',
+      delivery: {
+        ok: true,
+        terms: {
+          zone_id: ZONE,
+          zone_name: 'Zone Nord',
+          delivery_fee_cents: 250,
+          min_order_cents: 1500,
+          delivery_time_minutes: 40,
+        },
+      },
+      goods: {
+        ok: true,
+        lines: linesFor(draft),
+        item_totals: draft.items.map((item) => ({ item_id: item.item_id, total_cents: 1 })),
+        subtotal_cents: SERVER_TOTAL - 250,
+        tax_cents: 0,
+      },
+      charge: {
+        kind: 'delivery',
+        computed_total_cents: SERVER_TOTAL,
+        exceeds_limits: false,
+        minimum_order_shortfall_cents:
+          (verdict as { error?: string }).error === 'below_minimum_order' ? 300 : 0,
+      },
+    },
+    verdict,
+    contact_name_expected: true,
+    manual_total: null,
+  });
+  return { status: 'ok', preview };
+}
+
+function acceptedPickup(draft: OrderQuoteDraft): PreviewOrderResult {
+  const preview = OrderPreviewResponseSchema.parse({
+    quote: {
+      open: true,
+      order_type: draft.order_type,
+      goods: {
+        ok: true,
+        lines: linesFor(draft),
+        item_totals: draft.items.map((item) => ({ item_id: item.item_id, total_cents: 1 })),
+        subtotal_cents: 1999,
+        tax_cents: 0,
+      },
+      charge: { kind: 'collect', computed_total_cents: 1999, exceeds_limits: false },
+    },
+    verdict: { ok: true },
+    contact_name_expected: true,
+    manual_total: null,
+  });
+  return { status: 'ok', preview };
+}
+
+function closedDelivery(draft: OrderQuoteDraft): PreviewOrderResult {
+  const preview = OrderPreviewResponseSchema.parse({
+    quote: {
+      open: false,
+      reopens_at: '2026-10-07T09:00:00.000Z',
+      order_type: 'delivery',
+      goods: {
+        ok: true,
+        lines: linesFor(draft),
+        item_totals: draft.items.map((item) => ({ item_id: item.item_id, total_cents: 1 })),
+        subtotal_cents: 1234,
+        tax_cents: 0,
+      },
+      charge: null,
+    },
+    verdict: { ok: false, error: 'closed' },
+    contact_name_expected: true,
+    manual_total: null,
+  });
+  return { status: 'ok', preview };
+}
+
+function outsideDelivery(draft: OrderQuoteDraft): PreviewOrderResult {
+  const preview = OrderPreviewResponseSchema.parse({
+    quote: {
+      open: true,
+      order_type: 'delivery',
+      delivery: { ok: false, error: 'outside_delivery_area' },
+      goods: {
+        ok: true,
+        lines: linesFor(draft),
+        item_totals: draft.items.map((item) => ({ item_id: item.item_id, total_cents: 1 })),
+        subtotal_cents: 1234,
+        tax_cents: 0,
+      },
+      charge: null,
+    },
+    verdict: { ok: false, error: 'outside_delivery_area' },
+    contact_name_expected: true,
+    manual_total: null,
+  });
+  return { status: 'ok', preview };
+}
+
+interface Options {
+  readonly details?: readonly OrderDetail[];
+  readonly amendAnswers?: readonly AmendOrderOutcome[];
+  readonly noteAnswers?: readonly ChangeOrderNoteOutcome[];
+  readonly preview?: (draft: OrderQuoteDraft) => PreviewOrderResult;
+}
+
+function makeApis({
+  details = [detail()],
+  amendAnswers = [{ status: 'ok', revision: 2, changed: true, warnings: [] }],
+  noteAnswers = [{ status: 'ok', changed: true }],
+  preview,
+}: Options = {}) {
+  const amendSent: AmendOrderBody[] = [];
+  const noteSent: ChangeOrderNoteBody[] = [];
+  const previews: OrderQuoteDraft[] = [];
+  const detailQueue = [...details];
+  const amendQueue = [...amendAnswers];
+  const noteQueue = [...noteAnswers];
+  const unused = () => Promise.resolve({ status: 'error' as const });
+  let detailReads = 0;
+  // Was der Server ab jetzt liest: etwa nachdem ein anderes Gerät gespeichert hat.
+  const serveDetail = (order: OrderDetail): void => {
+    detailQueue.length = 0;
+    detailQueue.push(order);
+  };
+  const readDetail = async (): Promise<GetOrderDetailResult> => {
+    detailReads += 1;
+    const next = detailQueue.length > 1 ? detailQueue.shift() : detailQueue[0];
+    return next === undefined ? { status: 'not_found' } : { status: 'ok', order: next };
+  };
+  let listLoads = 0;
+  const api: OrdersApi = {
+    async listOrders(view: OrderListView) {
+      if (view === 'done') {
+        return {
+          status: 'ok',
+          view: 'done',
+          list: { orders: [], incomplete: [], truncated: false },
+        };
+      }
+      listLoads += 1;
+      return {
+        status: 'ok',
+        view: 'open',
+        list: { orders: [listItem()], incomplete: [], truncated: false },
+      };
+    },
+    getOrderDetail: readDetail,
+    advanceOrder: unused,
+    cancelOrder: unused,
+    acknowledgeOrder: unused,
+    completeDeliveryAddress: unused,
+  };
+  const orders: OrderAmendApi = {
+    async amendOrder(_id, body) {
+      amendSent.push(body);
+      const answer = amendQueue.length > 1 ? amendQueue.shift() : amendQueue[0];
+      return answer ?? { status: 'unclear' };
+    },
+    async changeOrderNote(_id, body) {
+      noteSent.push(body);
+      const answer = noteQueue.length > 1 ? noteQueue.shift() : noteQueue[0];
+      return answer ?? { status: 'error' };
+    },
+  };
+  const ordering: NewOrderApi = {
+    getMenu: async () => ({ status: 'ok', menu: MENU }),
+    getDeliveryPlaces: async () => ({ status: 'ok', places: PLACES.places, incompleteCount: 0 }),
+    previewOrder: async (draft) => {
+      previews.push(draft);
+      if (preview !== undefined) return preview(draft);
+      return draft.order_type === 'delivery' ? acceptedDelivery(draft) : acceptedPickup(draft);
+    },
+    searchMenu: async () => ({ status: 'ok', suggestions: [] }),
+    searchStreets: async () => ({ status: 'ok', suggestions: [] }),
+    createOrder: async () => ({ status: 'unclear' }),
+    getOrderDetail: readDetail,
+  };
+  return {
+    api,
+    orders,
+    ordering,
+    amendSent,
+    noteSent,
+    previews,
+    listLoads: () => listLoads,
+    detailReads: () => detailReads,
+    serveDetail,
+  };
+}
+
+type Apis = ReturnType<typeof makeApis>;
+
+function renderView(apis: Apis, props: Partial<OrdersViewProps> = {}) {
+  return render(
+    <OrdersView
+      api={apis.api}
+      timezone="Europe/Berlin"
+      businessDay="2026-10-06"
+      onSessionExpired={() => undefined}
+      amend={{
+        orders: apis.orders,
+        ordering: apis.ordering,
+        previewDelayMs: 0,
+        searchDelayMs: 0,
+      }}
+      {...props}
+    />,
+  );
+}
+
+async function openDetail(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole('button', { name: `Bestellung ${NUMBER} öffnen` }));
+  const dialog = await screen.findByRole('dialog', { name: `Bestellung ${NUMBER}` });
+  await within(dialog).findByRole('list', { name: 'Positionen' });
+  return dialog;
+}
+
+async function openAmend(): Promise<HTMLElement> {
+  const dialog = await openDetail();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Ändern' }));
+  const heading = await screen.findByRole('heading', { name: `Bestellung ${NUMBER} ändern` });
+  await screen.findByRole('list', { name: 'Positionen' });
+  const page = heading.closest('section');
+  if (page === null) throw new Error('Ansicht fehlt');
+  return page;
+}
+
+function moreOf(page: HTMLElement): HTMLElement {
+  return within(page).getByRole('button', { name: 'Eins mehr' });
+}
+
+function saveButton(page: HTMLElement): HTMLElement {
+  return within(page).getByRole('button', { name: 'Änderung speichern' });
+}
+
+async function changeAndWaitForTotal(page: HTMLElement): Promise<void> {
+  fireEvent.click(moreOf(page));
+  await within(page).findByText(SERVER_TOTAL_TEXT);
+}
+
+describe('the way in', () => {
+  it('an open order shows „Ändern“ and „Notiz ändern“ in the detail sheet', async () => {
+    renderView(makeApis());
+
+    const dialog = await openDetail();
+
+    expect(within(dialog).getByRole('button', { name: 'Ändern' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Notiz ändern' })).toBeTruthy();
+  });
+
+  it('an ended order shows neither', async () => {
+    renderView(
+      makeApis({
+        details: [detail({ status: 'delivered', ended_at: '2026-10-06T17:05:00.000Z' })],
+      }),
+    );
+
+    const dialog = await openDetail();
+
+    expect(within(dialog).queryByRole('button', { name: 'Ändern' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Notiz ändern' })).toBeNull();
+  });
+
+  it('offline „Ändern“ opens nothing and says why', async () => {
+    renderView(makeApis(), { connection: 'offline' });
+
+    const dialog = await openDetail();
+    const button = within(dialog).getByRole('button', { name: 'Ändern' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+
+    expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} ändern` })).toBeNull();
+  });
+});
+
+describe('the amend view', () => {
+  it('shows the contact read-only, the old total, and blocks saving while nothing changed', async () => {
+    renderView(makeApis());
+
+    const page = await openAmend();
+
+    expect(within(page).getByText(NAME)).toBeTruthy();
+    expect(within(page).getByText(PHONE)).toBeTruthy();
+    expect(within(page).getByText(/Kontakt hier nur zum Lesen/)).toBeTruthy();
+    expect(within(page).getByText(new RegExp(`Bisher ${euro(2450)}`))).toBeTruthy();
+    expect(saveButton(page).getAttribute('aria-disabled')).toBe('true');
+    expect(within(page).getByText(NOTHING_CHANGED)).toBeTruthy();
+    // Kein Feld für den Kontakt (ADR 0006).
+    expect(within(page).queryByRole('textbox', { name: /Name|Rufnummer/ })).toBeNull();
+  });
+
+  it('never offers to change the total by hand', async () => {
+    renderView(makeApis());
+
+    const page = await openAmend();
+    await within(page).findByText(SERVER_TOTAL_TEXT);
+
+    expect(within(page).queryByRole('button', { name: /Gesamtpreis ändern/ })).toBeNull();
+  });
+
+  it('the total comes from the server and the old one is gone right after a change', async () => {
+    const apis = makeApis();
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const inner = apis.ordering.previewOrder;
+    let first = true;
+    apis.ordering.previewOrder = async (draft) => {
+      if (first) {
+        first = false;
+        return inner(draft);
+      }
+      await gate;
+      return inner(draft);
+    };
+    renderView(apis);
+    const page = await openAmend();
+    await within(page).findByText(SERVER_TOTAL_TEXT);
+
+    fireEvent.click(moreOf(page));
+
+    expect(within(page).queryByText(SERVER_TOTAL_TEXT)).toBeNull();
+    expect(within(page).getByText('Summe wird berechnet …')).toBeTruthy();
+    release();
+    await within(page).findByText(SERVER_TOTAL_TEXT);
+  });
+
+  it('saving sends the full positions and shows old and new total from the server', async () => {
+    const apis = makeApis({
+      details: [
+        detail(),
+        detail({ total_cents: SERVER_TOTAL, subtotal_cents: SERVER_TOTAL - 250 }),
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+
+    fireEvent.click(saveButton(page));
+
+    const done = await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent).toHaveLength(1);
+    expect(apis.amendSent[0]).toMatchObject({
+      items: [{ item_id: FUNGHI, variant_id: FUNGHI_LARGE, quantity: 3 }],
+    });
+    expect(apis.amendSent[0]).not.toHaveProperty('order_type');
+    const section = done.closest('section');
+    if (section === null) throw new Error('Bestätigung fehlt');
+    await within(section).findByText(new RegExp(`${euro(2450)} → ${SERVER_TOTAL_TEXT}`));
+  });
+
+  it('„Fertig“ closes the view, tells it without an amount, and the list loads anew', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    const before = apis.listLoads();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Fertig' }));
+
+    expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} ändern` })).toBeNull();
+    expect(await screen.findByText(`Bestellung ${NUMBER} geändert.`)).toBeTruthy();
+    expect(screen.getByText(`Bestellung ${NUMBER} geändert.`).textContent).not.toContain('€');
+    await waitFor(() => expect(apis.listLoads()).toBeGreaterThan(before));
+  });
+
+  it('below the minimum it warns and saving still works (FA-11)', async () => {
+    const apis = makeApis({
+      preview: (draft) => acceptedDelivery(draft, { ok: false, error: 'below_minimum_order' }),
+      amendAnswers: [
+        { status: 'ok', revision: 2, changed: true, warnings: ['below_minimum_order'] },
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+
+    expect(within(page).getByText(/Speichern geht trotzdem \(Änderung\)/)).toBeTruthy();
+    expect(saveButton(page).getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(saveButton(page));
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(
+      screen.getByText(/Unter dem Mindestbestellwert; bei einer Änderung erlaubt/),
+    ).toBeTruthy();
+  });
+
+  it('a closed restaurant blocks nothing: saving goes through (ADR 0040)', async () => {
+    const apis = makeApis({ preview: closedDelivery });
+    renderView(apis);
+    const page = await openAmend();
+    fireEvent.click(moreOf(page));
+    await within(page).findByText(euro(1234));
+
+    expect(saveButton(page).getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(saveButton(page));
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent).toHaveLength(1);
+  });
+
+  it('with a total set by hand it says before saving that it goes away (ADR 0048)', async () => {
+    renderView(
+      makeApis({
+        details: [detail({ total_cents: 1800, manual_total: { computed_total_cents: 2450 } })],
+      }),
+    );
+
+    const page = await openAmend();
+
+    expect(within(page).getByText(/Gesamtpreis von Hand.*entfällt/)).toBeTruthy();
+  });
+
+  it('no position left: it points to cancelling and does not save', async () => {
+    const apis = makeApis({
+      details: [
+        detail({
+          positions: [
+            {
+              position_no: 1,
+              quantity: 1,
+              item_number: '23',
+              item_name: 'Pizza Funghi',
+              variant_name: 'groß',
+              unit_price_cents: 1100,
+              line_total_cents: 1100,
+              options: [],
+              note: null,
+            },
+          ],
+        }),
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Entfernen' }));
+    fireEvent.click(saveButton(page));
+
+    expect(within(page).getAllByText(/Ganz absagen über „Stornieren“/).length).toBeGreaterThan(0);
+    expect(apis.amendSent).toEqual([]);
+  });
+
+  it('a position no longer on the menu is marked; only after removing it can one save', async () => {
+    const apis = makeApis({
+      details: [
+        detail({
+          positions: [
+            {
+              position_no: 1,
+              quantity: 1,
+              item_number: '99',
+              item_name: 'Pizza Hawaii',
+              variant_name: 'groß',
+              unit_price_cents: 1100,
+              line_total_cents: 1100,
+              options: [],
+              note: null,
+            },
+            {
+              position_no: 2,
+              quantity: 1,
+              item_number: '41',
+              item_name: 'Tiramisu',
+              variant_name: 'Standard',
+              unit_price_cents: 500,
+              line_total_cents: 500,
+              options: [],
+              note: null,
+            },
+          ],
+        }),
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+
+    const goneList = within(page).getByRole('list', { name: 'Nicht mehr auf der Karte' });
+    expect(within(goneList).getAllByText(/Pizza Hawaii/).length).toBeGreaterThan(0);
+    expect(within(goneList).getByText('Artikel nicht mehr auf der Karte')).toBeTruthy();
+    expect(saveButton(page).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(saveButton(page));
+    expect(apis.amendSent).toEqual([]);
+
+    fireEvent.click(within(goneList).getByRole('button', { name: /Entfernen/ }));
+
+    await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(saveButton(page));
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent[0]).toMatchObject({
+      items: [{ item_id: TIRAMISU, variant_id: TIRAMISU_STD, quantity: 1 }],
+    });
+  });
+
+  it('„Abbrechen“ after a change asks first; the order stays as it was', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const page = await openAmend();
+    fireEvent.click(moreOf(page));
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Abbrechen' }));
+
+    const sheet = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+    expect(
+      within(sheet).getByText(new RegExp(`Bestellung ${NUMBER} bleibt, wie sie war`)),
+    ).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Verwerfen' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} ändern` })).toBeNull(),
+    );
+    expect(apis.amendSent).toEqual([]);
+  });
+
+  it('„Abbrechen“ without a change leaves right away', async () => {
+    renderView(makeApis());
+    const page = await openAmend();
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Abbrechen' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} ändern` })).toBeNull(),
+    );
+  });
+});
+
+describe('exactly one revision', () => {
+  it('a double tap sends once', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+
+    const save = saveButton(page);
+    act(() => {
+      save.click();
+      save.click();
+    });
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent).toHaveLength(1);
+  });
+
+  it('after an unclear outcome the ticket is locked; retrying sends the same key and body', async () => {
+    const apis = makeApis({
+      amendAnswers: [
+        { status: 'unclear' },
+        { status: 'ok', revision: 2, changed: false, warnings: [] },
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+
+    const retry = await within(page).findByRole('button', { name: 'Erneut versuchen' });
+    expect(within(page).getByText(/Unklar, ob die Änderung gespeichert ist/)).toBeTruthy();
+    // Der Zettel ist gesperrt: Menge, Karte und Bestellart wirken nicht mehr.
+    fireEvent.click(moreOf(page));
+    expect(within(page).getByText('2')).toBeTruthy();
+    fireEvent.click(within(page).getByRole('button', { name: /Abholung/ }));
+    fireEvent.click(retry);
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent).toHaveLength(2);
+    expect(apis.amendSent[1]).toEqual(apis.amendSent[0]);
+  });
+
+  it('after an unclear outcome discarding asks to check first', async () => {
+    const apis = makeApis({ amendAnswers: [{ status: 'unclear' }] });
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    await within(page).findByRole('button', { name: 'Erneut versuchen' });
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Eingabe verwerfen' }));
+
+    const sheet = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+    expect(within(sheet).getByText(/nachsehen, ob die Änderung schon gilt/)).toBeTruthy();
+  });
+
+  it('a retry rejected after an unclear outcome offers only discarding', async () => {
+    const apis = makeApis({
+      amendAnswers: [
+        { status: 'unclear' },
+        { status: 'rejected', error: 'not_amendable', paths: [] },
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    fireEvent.click(await within(page).findByRole('button', { name: 'Erneut versuchen' }));
+
+    await within(page).findByText(/Der Server lehnt die Wiederholung ab/);
+    expect(within(page).queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+    expect(within(page).getByRole('button', { name: 'Eingabe verwerfen' })).toBeTruthy();
+  });
+
+  it('after a safe rejection one can edit again and the next send has a new key', async () => {
+    const apis = makeApis({
+      amendAnswers: [
+        { status: 'rejected', error: 'item_unavailable', paths: [] },
+        { status: 'ok', revision: 2, changed: true, warnings: [] },
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+
+    await within(page).findByText(/Nicht gespeichert/);
+    fireEvent.click(moreOf(page));
+    await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(saveButton(page));
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent).toHaveLength(2);
+    expect(apis.amendSent[1]?.idempotency_key).not.toBe(apis.amendSent[0]?.idempotency_key);
+    expect(apis.amendSent[1]?.items?.[0]?.quantity).toBe(4);
+  });
+
+  it('an order no longer open says so and leads back to the overview', async () => {
+    const apis = makeApis({
+      details: [detail(), detail({ status: 'delivered', ended_at: '2026-10-06T17:05:00.000Z' })],
+      amendAnswers: [{ status: 'rejected', error: 'not_amendable', paths: [] }],
+    });
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+
+    expect(
+      await within(page).findByText(`Nicht gespeichert: Bestellung ${NUMBER} ist nicht mehr offen`),
+    ).toBeTruthy();
+    // Einmal beim Öffnen, einmal nach der Ablehnung: Der alte Stand gilt nicht mehr.
+    await waitFor(() => expect(apis.detailReads()).toBe(2));
+    fireEvent.click(within(page).getByRole('button', { name: 'Zur Übersicht' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} ändern` })).toBeNull(),
+    );
+    expect(apis.amendSent).toHaveLength(1);
+    // Das Detailblatt zeigt den echten Stand: Es gibt nichts mehr zu ändern.
+    const dialog = await screen.findByRole('dialog', { name: `Bestellung ${NUMBER}` });
+    await waitFor(() =>
+      expect(within(dialog).queryByRole('button', { name: 'Ändern' })).toBeNull(),
+    );
+  });
+
+  it('offline nothing goes out and the button says why', async () => {
+    const apis = makeApis();
+    const view = renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+
+    view.rerender(
+      <OrdersView
+        api={apis.api}
+        timezone="Europe/Berlin"
+        businessDay="2026-10-06"
+        onSessionExpired={() => undefined}
+        amend={{
+          orders: apis.orders,
+          ordering: apis.ordering,
+          previewDelayMs: 0,
+          searchDelayMs: 0,
+        }}
+        connection="offline"
+      />,
+    );
+
+    const save = saveButton(page);
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    expect(within(page).getByText(/Offline: Änderung erst mit Verbindung speichern/)).toBeTruthy();
+    fireEvent.click(save);
+    expect(apis.amendSent).toEqual([]);
+  });
+});
+
+describe('the announcements', () => {
+  function said(): string {
+    return screen
+      .getAllByRole('status')
+      .map((region) => region.textContent)
+      .join(' | ');
+  }
+
+  it('a recalculated total is said without the amount', async () => {
+    renderView(makeApis());
+    const page = await openAmend();
+    await within(page).findByText(SERVER_TOTAL_TEXT);
+    expect(said()).not.toContain('Neue Summe berechnet.');
+
+    await changeAndWaitForTotal(page);
+
+    await waitFor(() => expect(said()).toContain('Neue Summe berechnet.'));
+    expect(said()).not.toMatch(/€|39,61/);
+  });
+
+  it('below the minimum is said, with that saving still works', async () => {
+    const apis = makeApis({
+      preview: (draft) =>
+        draft.items[0]?.quantity === 3
+          ? acceptedDelivery(draft, { ok: false, error: 'below_minimum_order' })
+          : acceptedDelivery(draft),
+    });
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+
+    await waitFor(() =>
+      expect(said()).toContain(
+        'Neue Summe berechnet. Unter dem Mindestbestellwert, Speichern geht trotzdem.',
+      ),
+    );
+    expect(said()).not.toMatch(/€/);
+  });
+
+  it('a failed preview is said', async () => {
+    const apis = makeApis({
+      preview: (draft) =>
+        draft.items[0]?.quantity === 3 ? { status: 'network' } : acceptedDelivery(draft),
+    });
+    renderView(apis);
+    const page = await openAmend();
+    await within(page).findByText(SERVER_TOTAL_TEXT);
+
+    fireEvent.click(moreOf(page));
+
+    await waitFor(() => expect(said()).toContain('Summe gerade nicht verfügbar'));
+  });
+});
+
+describe('the steps', () => {
+  it('the chosen step carries a tick as well, the other one none', async () => {
+    renderView(makeApis());
+    const page = await openAmend();
+
+    const items = within(page).getByRole('tab', { name: /Artikel/ });
+    const address = within(page).getByRole('tab', { name: /Adresse/ });
+    expect(items.querySelector('svg')).not.toBeNull();
+    expect(address.querySelector('svg')).toBeNull();
+
+    fireEvent.click(address);
+
+    await waitFor(() => expect(address.querySelector('svg')).not.toBeNull());
+    expect(items.querySelector('svg')).toBeNull();
+  });
+});
+
+describe('with a sheet open', () => {
+  it('the head of the view is inert as well', async () => {
+    renderView(makeApis());
+    const page = await openAmend();
+    const head = page.querySelector('header');
+    expect(head?.hasAttribute('inert')).toBe(false);
+    await within(page).findByText(SERVER_TOTAL_TEXT);
+
+    fireEvent.click(within(page).getByRole('button', { name: /Extras und Notiz/ }));
+
+    await waitFor(() => expect(head?.hasAttribute('inert')).toBe(true));
+  });
+
+  it('after closing it the head is free again', async () => {
+    renderView(makeApis());
+    const page = await openAmend();
+    fireEvent.click(moreOf(page));
+    fireEvent.click(within(page).getByRole('button', { name: 'Abbrechen' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+    expect(page.querySelector('header')?.hasAttribute('inert')).toBe(true);
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Weiter ändern' }));
+
+    await waitFor(() => expect(page.querySelector('header')?.hasAttribute('inert')).toBe(false));
+  });
+});
+
+describe('another device saved in between', () => {
+  const STALE_TITLE = 'Die Bestellung wurde inzwischen geändert';
+  const OTHER = detail({
+    current_revision: 2,
+    subtotal_cents: 5500,
+    total_cents: 5750,
+    positions: [
+      {
+        position_no: 1,
+        quantity: 5,
+        item_number: '23',
+        item_name: 'Pizza Funghi',
+        variant_name: 'groß',
+        unit_price_cents: 1100,
+        line_total_cents: 5500,
+        options: [],
+        note: null,
+      },
+    ],
+  });
+
+  function staleApis() {
+    return makeApis({
+      amendAnswers: [
+        { status: 'rejected', error: 'revision_changed', paths: [] },
+        { status: 'ok', revision: 3, changed: true, warnings: [] },
+      ],
+    });
+  }
+
+  async function runIntoStale(apis: Apis): Promise<HTMLElement> {
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    apis.serveDetail(OTHER);
+    fireEvent.click(saveButton(page));
+    await within(page).findByText(STALE_TITLE);
+    return page;
+  }
+
+  it('the first save names the loaded revision', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+
+    fireEvent.click(saveButton(page));
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent[0]?.expected_revision).toBe(1);
+  });
+
+  it('says so, shows what holds now, and keeps the own ticket', async () => {
+    const page = await runIntoStale(staleApis());
+
+    expect(within(page).getByText(/Auf einem anderen Gerät wurde gespeichert/)).toBeTruthy();
+    expect(
+      await within(page).findByText(new RegExp(`Jetzt gilt: Summe ${euro(5750)}`)),
+    ).toBeTruthy();
+    // Der eigene Zettel steht unverändert da: Menge 3, nicht die 5 des anderen Geräts.
+    expect(within(page).getByText('3')).toBeTruthy();
+    expect(within(page).queryByRole('button', { name: 'Änderung speichern' })).toBeNull();
+  });
+
+  it('the announcement of the current state carries no amount', async () => {
+    const page = await runIntoStale(staleApis());
+    await within(page).findByText(new RegExp(`Jetzt gilt: Summe ${euro(5750)}`));
+
+    for (const region of [...screen.getAllByRole('status'), ...screen.getAllByRole('alert')]) {
+      expect(region.textContent).not.toMatch(/€/);
+    }
+  });
+
+  it('nothing is discarded unasked: leaving asks first, the own ticket stays until then', async () => {
+    const apis = staleApis();
+    const page = await runIntoStale(apis);
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Abbrechen' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Änderung verwerfen?' })).toBeTruthy();
+    expect(apis.amendSent).toHaveLength(1);
+  });
+
+  it('loading the current state takes over its positions and total; saving names the new revision', async () => {
+    const apis = staleApis();
+    const page = await runIntoStale(apis);
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Aktuellen Stand laden' }));
+
+    await within(page).findByText('5');
+    expect(within(page).queryByText(STALE_TITLE)).toBeNull();
+    expect(within(page).getByText(new RegExp(`Bisher ${euro(5750)}`))).toBeTruthy();
+    expect(saveButton(page).getAttribute('aria-disabled')).toBe('true');
+
+    await changeAndWaitForTotal(page);
+    apis.serveDetail(detail({ current_revision: 3, subtotal_cents: 6600, total_cents: 6850 }));
+    fireEvent.click(saveButton(page));
+
+    const done = await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent[1]?.expected_revision).toBe(2);
+    expect(apis.amendSent[1]?.idempotency_key).not.toBe(apis.amendSent[0]?.idempotency_key);
+    // Die Vorlage des Satzes ist der Stand, auf dem gespeichert wurde, nicht der beim Öffnen.
+    const section = done.closest('section');
+    if (section === null) throw new Error('Bestätigung fehlt');
+    await within(section).findByText(new RegExp(`${euro(5750)} → ${euro(6850)}`));
+  });
+
+  it('the state cannot be read: it says so and offers it again, the ticket stays', async () => {
+    const apis = staleApis();
+    const page = await runIntoStale(apis);
+    const inner = apis.ordering.getOrderDetail;
+    apis.ordering.getOrderDetail = async () => ({ status: 'network' });
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Aktuellen Stand laden' }));
+
+    expect(
+      (await within(page).findAllByText(/Stand gerade nicht abrufbar/)).length,
+    ).toBeGreaterThan(0);
+    expect(within(page).getByText('3')).toBeTruthy();
+
+    apis.ordering.getOrderDetail = inner;
+    fireEvent.click(within(page).getByRole('button', { name: 'Aktuellen Stand laden' }));
+    await within(page).findByText('5');
+  });
+
+  it('the order has ended meanwhile: it says so and offers the way back', async () => {
+    const apis = staleApis();
+    const page = await runIntoStale(apis);
+    apis.serveDetail(detail({ status: 'delivered', ended_at: '2026-10-06T17:05:00.000Z' }));
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Aktuellen Stand laden' }));
+
+    expect(
+      await within(page).findByText(`Nicht gespeichert: Bestellung ${NUMBER} ist nicht mehr offen`),
+    ).toBeTruthy();
+  });
+
+  it('the detail sheet and the list load anew', async () => {
+    const apis = staleApis();
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    const lists = apis.listLoads();
+    apis.serveDetail(OTHER);
+
+    fireEvent.click(saveButton(page));
+    await within(page).findByText(STALE_TITLE);
+
+    await waitFor(() => expect(apis.listLoads()).toBeGreaterThan(lists));
+  });
+});
+
+describe('changing the order type', () => {
+  it('delivery to pickup: the type goes along, no address', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const page = await openAmend();
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Abholung' }));
+    await within(page).findByText(euro(1999));
+    fireEvent.click(saveButton(page));
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent[0]).toMatchObject({ order_type: 'pickup' });
+    expect(apis.amendSent[0]).not.toHaveProperty('delivery_address');
+  });
+
+  it('pickup to takeaway: the type goes along', async () => {
+    const apis = makeApis({
+      details: [
+        detail({
+          order_type: 'pickup',
+          delivery: null,
+          total_cents: 2200,
+          customer: PICKUP_CUSTOMER,
+        }),
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Mitnehmen' }));
+    await within(page).findByText(euro(1999));
+    fireEvent.click(saveButton(page));
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent[0]).toMatchObject({ order_type: 'takeaway' });
+  });
+
+  it('pickup to delivery leads to the address step and needs a whole address', async () => {
+    const apis = makeApis({
+      details: [
+        detail({
+          order_type: 'pickup',
+          delivery: null,
+          total_cents: 2200,
+          customer: PICKUP_CUSTOMER,
+        }),
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Lieferung' }));
+    fireEvent.click(within(page).getByRole('button', { name: /Weiter/ }));
+
+    expect(
+      await within(page).findByRole('heading', { name: 'Adresse für die Lieferung' }),
+    ).toBeTruthy();
+    expect(within(page).getByText(/Bisher Abholung/)).toBeTruthy();
+    expect(saveButton(page).getAttribute('aria-disabled')).toBe('true');
+    expect(within(page).getByText(/fehlt noch die Adresse/)).toBeTruthy();
+
+    fireEvent.change(within(page).getByRole('combobox', { name: 'Straße' }), {
+      target: { value: 'Neuer Weg (erfunden)' },
+    });
+    fireEvent.change(within(page).getByRole('textbox', { name: 'Hausnummer' }), {
+      target: { value: '5R' },
+    });
+    fireEvent.change(within(page).getByLabelText('Ort'), { target: { value: PLACE_SOUTH } });
+    await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(saveButton(page));
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent[0]).toMatchObject({
+      order_type: 'delivery',
+      delivery_address: {
+        street: 'Neuer Weg (erfunden)',
+        house_number: '5R',
+        postal_code: '99902',
+        city_district: 'Suedviertel (erfunden)',
+      },
+    });
+  });
+});
+
+describe('changing the address', () => {
+  async function openAddressStep(page: HTMLElement): Promise<void> {
+    fireEvent.click(within(page).getByRole('button', { name: /Ändern: Adresse/ }));
+    await within(page).findByRole('heading', { name: 'Adresse ändern' });
+  }
+
+  it('a new address goes whole with a new place, marked as new on the ticket', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const page = await openAmend();
+    await openAddressStep(page);
+
+    fireEvent.change(within(page).getByRole('textbox', { name: 'Hausnummer' }), {
+      target: { value: '9R' },
+    });
+    fireEvent.change(within(page).getByLabelText('Ort'), { target: { value: PLACE_SOUTH } });
+
+    expect(await within(page).findByText('neu')).toBeTruthy();
+    await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(saveButton(page));
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent[0]).toMatchObject({
+      order_type: 'delivery',
+      delivery_address: { street: STREET, house_number: '9R', postal_code: '99902' },
+    });
+  });
+
+  it('outside the area is visible and nothing is saved', async () => {
+    const apis = makeApis({ preview: outsideDelivery });
+    renderView(apis);
+    const page = await openAmend();
+    await openAddressStep(page);
+    fireEvent.change(within(page).getByLabelText('Ort'), { target: { value: PLACE_SOUTH } });
+
+    await within(page).findAllByText(/Außerhalb des Liefergebiets/);
+    await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBe('true'));
+    fireEvent.click(saveButton(page));
+
+    expect(apis.amendSent).toEqual([]);
+  });
+
+  it('a safe rejection outside the area, with the restaurant closed, is named', async () => {
+    const apis = makeApis({
+      preview: closedDelivery,
+      amendAnswers: [{ status: 'rejected', error: 'outside_delivery_area', paths: [] }],
+    });
+    renderView(apis);
+    const page = await openAmend();
+    await openAddressStep(page);
+    fireEvent.change(within(page).getByLabelText('Ort'), { target: { value: PLACE_SOUTH } });
+    await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(saveButton(page));
+
+    expect(
+      (await within(page).findAllByText(/Außerhalb des Liefergebiets/)).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} geändert` })).toBeNull();
+  });
+
+  it('a gap in the address has no step here and points to the detail sheet', async () => {
+    const apis = makeApis({
+      details: [
+        detail({
+          delivery_address_pending: true,
+          customer: {
+            contact_name: NAME,
+            contact_phone: null,
+            note: null,
+            address: {
+              street: null,
+              house_number: null,
+              postal_code: '99901',
+              city_district: 'Nordviertel (erfunden)',
+              floor: null,
+            },
+          },
+        }),
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+
+    expect(within(page).queryByRole('tab', { name: /Adresse/ })).toBeNull();
+    expect(within(page).getByText(/Adresse nachtragen: im Detailblatt der Übersicht/)).toBeTruthy();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent[0]).not.toHaveProperty('delivery_address');
+  });
+});
+
+describe('the note sheet', () => {
+  async function openNote(): Promise<HTMLElement> {
+    const dialog = await openDetail();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Notiz ändern' }));
+    return screen.findByRole('dialog', { name: 'Notiz ändern' });
+  }
+
+  function field(sheet: HTMLElement): HTMLElement {
+    return within(sheet).getByRole('textbox', { name: /Notiz/ });
+  }
+
+  function save(sheet: HTMLElement): HTMLElement {
+    return within(sheet).getByRole('button', { name: 'Notiz speichern' });
+  }
+
+  it('starts with the stored note and saves the new text', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const sheet = await openNote();
+
+    expect((field(sheet) as HTMLTextAreaElement).value).toBe(NOTE);
+    fireEvent.change(field(sheet), { target: { value: '  Zweimal klingeln (erfunden) ' } });
+    fireEvent.click(save(sheet));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notiz ändern' })).toBeNull());
+    expect(apis.noteSent).toEqual([
+      { idempotency_key: expect.any(String), note: 'Zweimal klingeln (erfunden)' },
+    ]);
+    expect(await screen.findByText(`Notiz von Bestellung ${NUMBER} geändert.`)).toBeTruthy();
+  });
+
+  it('an empty field clears the note with null', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const sheet = await openNote();
+
+    fireEvent.change(field(sheet), { target: { value: '   ' } });
+    fireEvent.click(save(sheet));
+
+    await waitFor(() => expect(apis.noteSent).toHaveLength(1));
+    expect(apis.noteSent[0]?.note).toBeNull();
+  });
+
+  it('a double tap sends once', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const sheet = await openNote();
+    fireEvent.change(field(sheet), { target: { value: 'Hof (erfunden)' } });
+
+    const button = save(sheet);
+    act(() => {
+      button.click();
+      button.click();
+    });
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notiz ändern' })).toBeNull());
+    expect(apis.noteSent).toHaveLength(1);
+  });
+
+  it('after a lost answer the same text goes with the same key, a changed text with a new one', async () => {
+    const apis = makeApis({
+      noteAnswers: [{ status: 'network' }, { status: 'network' }, { status: 'ok', changed: false }],
+    });
+    renderView(apis);
+    const sheet = await openNote();
+    fireEvent.change(field(sheet), { target: { value: 'Hof (erfunden)' } });
+
+    fireEvent.click(save(sheet));
+    await within(sheet).findByText(/Keine Verbindung/);
+    fireEvent.click(save(sheet));
+    await waitFor(() => expect(apis.noteSent).toHaveLength(2));
+    await within(sheet).findByRole('button', { name: 'Notiz speichern' });
+    expect(apis.noteSent[1]?.idempotency_key).toBe(apis.noteSent[0]?.idempotency_key);
+
+    fireEvent.change(field(sheet), { target: { value: 'Tor (erfunden)' } });
+    fireEvent.click(save(sheet));
+    await waitFor(() => expect(apis.noteSent).toHaveLength(3));
+    expect(apis.noteSent[2]?.idempotency_key).not.toBe(apis.noteSent[0]?.idempotency_key);
+  });
+
+  it('a note no longer changeable closes the sheet with a hint, the text is not saved', async () => {
+    const apis = makeApis({ noteAnswers: [{ status: 'conflict', error: 'not_amendable' }] });
+    renderView(apis);
+    const sheet = await openNote();
+    fireEvent.change(field(sheet), { target: { value: 'Hof (erfunden)' } });
+
+    fireEvent.click(save(sheet));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notiz ändern' })).toBeNull());
+    expect(await screen.findByText(/ließ sich nicht mehr ändern/)).toBeTruthy();
+  });
+
+  it('a replay mismatch keeps the sheet open and says the text is not saved', async () => {
+    const apis = makeApis({ noteAnswers: [{ status: 'conflict', error: 'replay_mismatch' }] });
+    renderView(apis);
+    const sheet = await openNote();
+    fireEvent.change(field(sheet), { target: { value: 'Hof (erfunden)' } });
+
+    fireEvent.click(save(sheet));
+
+    expect((await within(sheet).findAllByText(/Nicht gespeichert/)).length).toBeGreaterThan(0);
+    expect((field(sheet) as HTMLTextAreaElement).value).toBe('Hof (erfunden)');
+  });
+
+  it('no announcement carries the text', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const sheet = await openNote();
+    fireEvent.change(field(sheet), { target: { value: 'Geheimer Hof (erfunden)' } });
+
+    fireEvent.click(save(sheet));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notiz ändern' })).toBeNull());
+    for (const region of screen.getAllByRole('status')) {
+      expect(region.textContent).not.toContain('Geheimer Hof');
+    }
+  });
+});

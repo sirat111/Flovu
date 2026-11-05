@@ -11,6 +11,7 @@ import {
   AmendToPickupLikeSchema,
 } from '../amend-order.js';
 import { CancelOrderInputSchema } from '../cancel-order.js';
+import { ChangeOrderNoteInputSchema } from '../change-order-note.js';
 import { CloseBusinessDayInputSchema } from '../close-business-day.js';
 import { CompleteDeliveryAddressInputSchema } from '../complete-delivery-address.js';
 import { ConfirmSettlementInputSchema } from '../confirm-settlement.js';
@@ -149,6 +150,15 @@ export const CompleteDeliveryAddressBodySchema = CompleteDeliveryAddressInputSch
   actor: true,
 }).strict();
 export type CompleteDeliveryAddressBody = z.infer<typeof CompleteDeliveryAddressBodySchema>;
+
+// POST /orders/:id/note → changeOrderNote (order_id im Pfad; ohne role/actor). Die Notiz steht nur hier im
+// Body, nie in der URL (Regel 8).
+export const ChangeOrderNoteBodySchema = ChangeOrderNoteInputSchema.omit({
+  order_id: true,
+  role: true,
+  actor: true,
+}).strict();
+export type ChangeOrderNoteBody = z.infer<typeof ChangeOrderNoteBodySchema>;
 
 // POST /orders/:id/cancel → cancelOrder (order_id im Pfad; ohne role/actor).
 export const CancelOrderBodySchema = CancelOrderInputSchema.omit({

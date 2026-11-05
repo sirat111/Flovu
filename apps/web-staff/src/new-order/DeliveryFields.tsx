@@ -252,6 +252,8 @@ export function DeliveryAddressSection({
   onMoreItems,
   offline = false,
   closed = false,
+  title = 'Adresse',
+  intro,
 }: {
   readonly api: NewOrderApi;
   readonly onSessionExpired: () => void;
@@ -278,6 +280,9 @@ export function DeliveryAddressSection({
   readonly offline?: boolean;
   // Geschlossen, auch während neu gerechnet wird: Die Zonenbox sagt dann nicht „wird geprüft“.
   readonly closed?: boolean;
+  // Beim Ändern heißt der Abschnitt anders und sagt vorab, was der Server neu rechnet (Prototyp).
+  readonly title?: string;
+  readonly intro?: string;
 }) {
   const ids = {
     title: useId(),
@@ -334,8 +339,9 @@ export function DeliveryAddressSection({
   return (
     <section className="form__group" aria-labelledby={ids.title}>
       <h2 className="form__title" id={ids.title}>
-        Adresse
+        {title}
       </h2>
+      {intro === undefined ? null : <p className="form__hint">{intro}</p>}
       <div className="form__row form__row--street">
         {locked ? (
           <TextField

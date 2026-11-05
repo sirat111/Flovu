@@ -32,6 +32,16 @@ export type EndSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents' | 'man
 // Was das Blatt „Adresse nachtragen“ aus dem Detail nennt und vorbelegt; Personendaten wie oben.
 export type AddressSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents'>;
 
+// Was das Blatt „Notiz ändern“ nennt und vorbelegt; Personendaten wie oben.
+export type NoteSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents'>;
+
+// Was das Blatt nach dem Speichern noch tun muss. `done`: nichts, die Übersicht hat es erledigt.
+export type NoteSaveOutcome =
+  | { readonly kind: 'done' }
+  | { readonly kind: 'fields' }
+  | { readonly kind: 'mismatch' }
+  | { readonly kind: 'failed'; readonly failure: CommandFailure };
+
 // Was das Blatt nach dem Speichern noch tun muss. `done`: nichts, die Übersicht hat es erledigt (zu,
 // gesperrt, Sitzung vorbei).
 export type AddressSaveOutcome =
@@ -101,7 +111,7 @@ export interface BlockedSaid {
 }
 
 // Welcher Befehl auf einen veralteten Stand traf; der Hinweis nennt nur, was wirklich versucht wurde.
-export type StaleCommand = 'end' | 'acknowledge' | 'address';
+export type StaleCommand = 'end' | 'acknowledge' | 'address' | 'amend' | 'note';
 
 export interface StaleNotice {
   readonly command: StaleCommand;
@@ -138,6 +148,14 @@ export const STALE_TEXT: Readonly<
     title: 'ließ sich nicht mehr ergänzen.',
     detail:
       'Sie ist nicht mehr offen. Die Adresse ist nicht gespeichert, die Liste ist neu geladen.',
+  },
+  amend: {
+    title: 'ließ sich nicht mehr ändern.',
+    detail: 'Sie ist nicht mehr offen. Es wurde nichts geändert, die Liste ist neu geladen.',
+  },
+  note: {
+    title: 'ließ sich nicht mehr ändern.',
+    detail: 'Sie ist nicht mehr offen. Die Notiz ist nicht gespeichert, die Liste ist neu geladen.',
   },
 };
 
@@ -177,7 +195,10 @@ export type Layer =
       readonly endKind: EndKind;
       readonly detail: EndSheetDetail | null;
     })
-  | (LayerBase & { readonly kind: 'address'; readonly detail: AddressSheetDetail });
+  | (LayerBase & { readonly kind: 'address'; readonly detail: AddressSheetDetail })
+  | (LayerBase & { readonly kind: 'note'; readonly detail: NoteSheetDetail })
+  // Die ganze Ansicht „Bestellung ändern“: braucht Positionen, Kontakt und Adresse aus dem Detail.
+  | (LayerBase & { readonly kind: 'amend'; readonly detail: OrderDetail });
 
 export function newLayer(target: OrderTarget, trigger: HTMLElement): LayerBase {
   return { target, trigger, busy: false, failure: null, idempotencyKey: crypto.randomUUID() };
