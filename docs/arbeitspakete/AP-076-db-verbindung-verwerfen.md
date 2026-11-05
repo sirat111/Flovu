@@ -1,14 +1,14 @@
 # AP-076 · Kaputte Datenbank-Verbindungen nach Zeitlimit verwerfen
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-10-29 · **Zuletzt geändert:** 2026-10-29
+- **Status:** freigegeben (gebaut und verifiziert; Vorführung gesammelt nach der Kette)
+- **Angelegt:** 2026-10-29 · **Zuletzt geändert:** 2026-11-05
 - **Herkunft:** Vorschlag Jarvis (Prüfbefund `security-reviewer` zu AP-070 Teil E-b1)
 - **Roadmap-Schritt:** 1
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
-- **Phase:** —
+- **Phase:** Sichern
 - **Rang:** 3.5 — Risiko: hängt eine Datenbank-Verbindung halb offen (Netz, Failover), gehen nach und nach alle Verbindungen des Pools verloren und jeder Weg scheitert bis zum Neustart; vor dem ersten Internet-Deployment nötig
 - **Epic:** —
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
 
 ## Ziel
 
@@ -28,11 +28,11 @@ Heute gibt `withTenant` (und der Auth-Weg) die Verbindung nach einem Fehler unve
 
 ## Abnahmekriterien
 
-- [ ] `withTenant` und der Auth-Weg holen die Verbindung selbst und geben sie bei jedem Fehler mit Fehler zurück (Verbindung wird verworfen), bei Erfolg normal.
-- [ ] DB-Test: Befehl in einer Transaktion läuft ins Client-Zeitlimit → Verbindung verworfen, nächste Transaktion läuft auf frischer Verbindung, Pool-Zähler stimmen.
-- [ ] DB-Test: `begin` scheitert → Verbindung verworfen, nicht verloren.
-- [ ] Zwei-Tenant-Tests und RLS-Tests bleiben grün; `SET LOCAL` unverändert.
-- [ ] `pnpm check` grün.
+- [x] `withTenant` und der Auth-Weg holen die Verbindung selbst und geben sie bei jedem Fehler mit Fehler zurück (Verbindung wird verworfen), bei Erfolg normal.
+- [x] DB-Test: Befehl in einer Transaktion läuft ins Client-Zeitlimit → Verbindung verworfen, nächste Transaktion läuft auf frischer Verbindung, Pool-Zähler stimmen.
+- [x] DB-Test: `begin` scheitert → Verbindung verworfen, nicht verloren.
+- [x] Zwei-Tenant-Tests und RLS-Tests bleiben grün; `SET LOCAL` unverändert.
+- [x] `pnpm check` grün.
 
 ## Team
 
@@ -44,17 +44,26 @@ Heute gibt `withTenant` (und der Auth-Weg) die Verbindung nach einem Fehler unve
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan im Befund dieses Pakets; Sirat 2026-11-05: Kette ohne weitere Freigabe
+- [x] 2 · Testen zuerst — rot: Zeitlimit (Verbindung lag wieder im Pool), `begin` (Verbindung verloren), Fehler im Rückruf, Abriss mitten in der Transaktion (Server-Absturz), Puffer, Logziel, Exporte. Rollback, Erfolgsweg und Zuhörer-Aufräumen waren schon grün; nur der Zuhörer ist per Gegenprobe belegt
+- [x] 3 · Bauen — `runInTransaction` holt die Verbindung selbst und verwirft sie bei jedem Fehler; Tests grün
+- [x] 4 · Prüfen — `database-reviewer`, `tenant-isolation-guard`, `silent-failure-hunter`, `code-reviewer` ohne Vorwissen; Blocker: keine. Der Muss-Hinweis zum Zuhörer ist am Quelltext von pg-pool widerlegt (`_release` hängt seinen Zuhörer vor dem Entfernen an)
+- [x] 5 · Verifizieren — `pnpm check` grün (5249 Unit/Web, 1854 DB), `pnpm demo` grün, `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss; Zwei-Tenant-Fall auf wiederverwendeter Verbindung; Abdeckung 56 % nur Unit-Projekt, kein Maß
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-- Ansage, dass Code entstehen darf (2026-10-29 vorgeschlagen).
+Vorführung gesammelt nach der Kette (Testlauf).
 
 ## Ergebnis
 
-—
+Stand 2026-11-05: gebaut und verifiziert. Zusätzlich gefunden und behoben: Riss eine ausgeliehene Verbindung ab, beendete das den ganzen Server. Neues Log-Ereignis `db_pool_checked_out_error`, nur Name und Code.
+
+**Offen:**
+
+- Bei hängender Verbindung wartet der Aufrufer auf den Befehl und auf das `rollback`, abgeleitet rund 40 s, nicht gemessen. Kürzer ginge nur mit Eingriff in die Transaktionsführung, eigenes kleines Paket.
+- Scheitert auch das `rollback`, sieht der Aufrufer dessen Fehler statt des ursprünglichen, wie vorher.
+- Jeder geworfene Fehler verwirft die Verbindung, auch bei gesunder Leitung. Erwartbare Fälle werden nicht geworfen, also selten; nur eine Stichprobe der `throw`-Stellen gelesen.
+- Neue optionale Variable `FLUVO_QUERY_TIMEOUT_BUFFER_MS`; in `.env.example` nicht eingetragen, der Zugriff auf die Datei war gesperrt.
+- `setDatabaseErrorLog` ist prozessweit und wird bei `app.close()` nicht zurückgesetzt; in Produktion gibt es eine App.
+- Dass gehäufte Pool-Fehler auffallen, hängt an der Fehler-Sichtbarkeit ([AP-089](AP-089-fehler-sichtbarkeit.md)).

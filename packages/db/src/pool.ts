@@ -16,6 +16,9 @@ import * as schema from './schema/index.js';
 const TIMEOUT_FIELDS = {
   FLUVO_LOCK_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   FLUVO_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+  // Abstand des Client-Limits zum Server-Limit. Tests verkuerzen ihn, um das Client-Limit ohne lange
+  // Wartezeit zu erreichen; als Aufschlag kann es nie vor dem Server-Limit greifen.
+  FLUVO_QUERY_TIMEOUT_BUFFER_MS: z.coerce.number().int().positive().default(5000),
 };
 
 const ProdEnvSchema = z.object({
@@ -47,6 +50,7 @@ export interface PoolConfig {
   readonly max?: number;
   readonly lockTimeoutMs: number;
   readonly statementTimeoutMs: number;
+  readonly queryTimeoutBufferMs: number;
 }
 
 // Echter Wahrheitswert statt „gesetzt": ein leeres VITEST im Betrieb darf die Default-DB nicht
@@ -76,6 +80,7 @@ export function resolvePoolConfig(env: NodeJS.ProcessEnv): PoolConfig {
     password: e.FLUVO_APP_PASSWORD,
     lockTimeoutMs: e.FLUVO_LOCK_TIMEOUT_MS,
     statementTimeoutMs: e.FLUVO_STATEMENT_TIMEOUT_MS,
+    queryTimeoutBufferMs: e.FLUVO_QUERY_TIMEOUT_BUFFER_MS,
     ...(e.FLUVO_PG_POOL_MAX !== undefined ? { max: e.FLUVO_PG_POOL_MAX } : {}),
   };
 }
@@ -88,11 +93,6 @@ export function assertDatabaseEnv(env: NodeJS.ProcessEnv): void {
 // Wartet der Pool auf eine Verbindung (alle belegt, Datenbank nicht erreichbar), gibt er nach dieser Frist
 // auf, statt die Anfrage endlos haengen zu lassen — fuer jeden Weg zur Datenbank.
 const CONNECTION_TIMEOUT_MS = 5_000;
-// `statement_timeout` wirkt nur im Server. Antwortet eine halb offene Verbindung nie (Server eingefroren,
-// Failover, NAT-Eintrag verworfen), bricht erst dieses Limit im Client ab. Verworfen wird die Verbindung
-// danach nur auf dem direkten Pool-Weg (`pool.query`, etwa der Ping); in Transaktionen (`withTenant` ueber
-// drizzle) geht sie heute unverworfen an den Pool zurueck. Der Puffer laesst dem Abbruch des Servers Vorrang.
-const QUERY_TIMEOUT_BUFFER_MS = 5_000;
 // Ohne Angabe wartet das Betriebssystem bis zur ersten Keepalive-Probe oft zwei Stunden.
 const KEEP_ALIVE_INITIAL_DELAY_MS = 10_000;
 
@@ -107,7 +107,10 @@ export function poolOptions(config: PoolConfig): PgPoolConfig {
     password: config.password,
     ...(config.max !== undefined ? { max: config.max } : {}),
     connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
-    query_timeout: config.statementTimeoutMs + QUERY_TIMEOUT_BUFFER_MS,
+    // `statement_timeout` wirkt nur im Server. Antwortet eine halb offene Verbindung nie (Server eingefroren,
+    // Failover, NAT-Eintrag verworfen), bricht erst dieses Limit im Client ab. Der Puffer laesst dem Abbruch
+    // des Servers Vorrang.
+    query_timeout: config.statementTimeoutMs + config.queryTimeoutBufferMs,
     // TCP-Keepalive laesst tote Verbindungen im Leerlauf auffallen, statt sie spaeter auszugeben.
     keepAlive: true,
     keepAliveInitialDelayMillis: KEEP_ALIVE_INITIAL_DELAY_MS,
@@ -119,7 +122,7 @@ export type Database = NodePgDatabase<typeof schema>;
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 export interface PoolErrorLogEntry {
-  readonly event: 'db_pool_idle_error';
+  readonly event: 'db_pool_idle_error' | 'db_pool_checked_out_error';
   readonly name: string;
   readonly code?: string;
 }
@@ -129,13 +132,13 @@ export interface PoolErrorLogEntry {
 const SAFE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const SAFE_CODE = /^[A-Z0-9_]{1,32}$/;
 
-function idleErrorLogEntry(error: unknown): PoolErrorLogEntry {
-  if (!(error instanceof Error)) return { event: 'db_pool_idle_error', name: 'unknown' };
+function errorLogEntry(event: PoolErrorLogEntry['event'], error: unknown): PoolErrorLogEntry {
+  if (!(error instanceof Error)) return { event, name: 'unknown' };
   const name = SAFE_NAME.test(error.name) ? error.name : 'unknown';
   const code: unknown = 'code' in error ? error.code : undefined;
-  if (code === undefined) return { event: 'db_pool_idle_error', name };
+  if (code === undefined) return { event, name };
   const safeCode = typeof code === 'string' && SAFE_CODE.test(code) ? code : 'unknown';
-  return { event: 'db_pool_idle_error', name, code: safeCode };
+  return { event, name, code: safeCode };
 }
 
 function writeToStderr(entry: PoolErrorLogEntry): void {
@@ -151,17 +154,57 @@ export function createPool(
 ): Pool {
   const pool = new Pool(poolOptions(config));
   pool.on('error', (error: unknown) => {
-    log(idleErrorLogEntry(error));
+    log(errorLogEntry('db_pool_idle_error', error));
   });
   return pool;
+}
+
+let errorLog: (entry: PoolErrorLogEntry) => void = writeToStderr;
+
+// Der Pool entsteht beim ersten Zugriff irgendwo im Prozess, der Logger erst mit der App. Das Ziel wird
+// deshalb je Meldung nachgeschlagen und gilt auch fuer einen schon bestehenden Pool.
+export function setDatabaseErrorLog(log: (entry: PoolErrorLogEntry) => void = writeToStderr): void {
+  errorLog = log;
+}
+
+let poolInstance: Pool | undefined;
+
+export function getPool(): Pool {
+  poolInstance ??= createPool(resolvePoolConfig(process.env), (entry) => {
+    errorLog(entry);
+  });
+  return poolInstance;
 }
 
 let dbInstance: Database | undefined;
 
 export function getDb(): Database {
-  if (dbInstance === undefined) {
-    const pool = createPool(resolvePoolConfig(process.env));
-    dbInstance = drizzle(pool, { schema });
-  }
+  dbInstance ??= drizzle(getPool(), { schema });
   return dbInstance;
+}
+
+function logCheckedOutError(error: unknown): void {
+  errorLog(errorLogEntry('db_pool_checked_out_error', error));
+}
+
+// Holt die Verbindung selbst, statt `transaction` auf dem Pool aufzurufen: drizzle ruft dort `begin` vor
+// seinem `try` (scheitert es, ist die Verbindung verloren) und gibt sie auch nach einem Fehler als gesund
+// zurueck. Das Client-Limit von pg beantwortet aber nur den Aufrufer, eine haengende Verbindung bliebe im
+// Pool. Deshalb wird sie bei jedem Fehler verworfen, auch wenn sie noch gesund sein koennte: ob sie es ist,
+// laesst sich von hier nicht unterscheiden. Auf einer einzelnen Verbindung fuehrt drizzle `begin`, `commit`
+// und `rollback` weiter selbst.
+export async function runInTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  const client = await getPool().connect();
+  // pg-pool lauscht nur an ruhenden Verbindungen. Ohne Zuhoerer wirft Node einen Abriss als unbehandelten
+  // Fehler und beendet den Server; die laufende Abfrage scheitert ohnehin selbst.
+  client.on('error', logCheckedOutError);
+  let failed = true;
+  try {
+    const result = await drizzle(client, { schema }).transaction(fn);
+    failed = false;
+    return result;
+  } finally {
+    client.off('error', logCheckedOutError);
+    client.release(failed);
+  }
 }
