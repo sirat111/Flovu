@@ -863,6 +863,7 @@ export function Shell({
             onShowToday={() => show('today')}
             connection={connection}
             headingRef={activeHeadingRef}
+            onShowAreaChoice={onShowAreaChoice}
             {...(orderAmendApi === undefined
               ? {}
               : { amend: { orders: orderAmendApi, ordering: newOrderApi } })}

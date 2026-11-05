@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { historySettled } from '../../test/history-settle';
 import {
   DeliveryPlacesResponseSchema,
@@ -729,6 +729,230 @@ describe('the amend view', () => {
     await waitFor(() =>
       expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} ändern` })).toBeNull(),
     );
+  });
+});
+
+// Das Logo führt immer zur Bereichswahl (ADR 0050). Es folgt derselben Regel wie jedes andere Verlassen der
+// Ansicht: Was ungespeichert ist, geht erst nach der Rückfrage verloren.
+describe('the logo', () => {
+  function renderWithChoice(apis: Apis) {
+    const toChoice = vi.fn();
+    renderView(apis, { onShowAreaChoice: toChoice });
+    return toChoice;
+  }
+
+  function logoOf(page: HTMLElement): HTMLElement {
+    return within(page).getByRole('button', { name: /Zur Bereichswahl/ });
+  }
+
+  async function expectViewGone(): Promise<void> {
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} ändern` })).toBeNull(),
+    );
+  }
+
+  it('without a change it leads to the choice right away, without asking', async () => {
+    const toChoice = renderWithChoice(makeApis());
+    const page = await openAmend();
+
+    fireEvent.click(logoOf(page));
+
+    expect(toChoice).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: 'Änderung verwerfen?' })).toBeNull();
+    await expectViewGone();
+  });
+
+  it('with a change it asks first; „Verwerfen“ leads to the choice and saves nothing', async () => {
+    const apis = makeApis();
+    const toChoice = renderWithChoice(apis);
+    const page = await openAmend();
+    fireEvent.click(moreOf(page));
+
+    fireEvent.click(logoOf(page));
+
+    const sheet = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+    expect(toChoice).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Verwerfen' }));
+
+    expect(toChoice).toHaveBeenCalledTimes(1);
+    await expectViewGone();
+    expect(apis.amendSent).toEqual([]);
+  });
+
+  it('„Weiter ändern“ stays with the ticket and does not go to the choice', async () => {
+    const toChoice = renderWithChoice(makeApis());
+    const page = await openAmend();
+    fireEvent.click(moreOf(page));
+    fireEvent.click(logoOf(page));
+    const sheet = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Weiter ändern' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Änderung verwerfen?' })).toBeNull(),
+    );
+    expect(toChoice).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: `Bestellung ${NUMBER} ändern` })).toBeTruthy();
+  });
+
+  it('„Abbrechen“ after an answered logo question leaves to the overview, not to the choice', async () => {
+    const toChoice = renderWithChoice(makeApis());
+    const page = await openAmend();
+    fireEvent.click(moreOf(page));
+    fireEvent.click(logoOf(page));
+    const first = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+    fireEvent.click(within(first).getByRole('button', { name: 'Weiter ändern' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Änderung verwerfen?' })).toBeNull(),
+    );
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Abbrechen' }));
+    const second = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+    fireEvent.click(within(second).getByRole('button', { name: 'Verwerfen' }));
+
+    await expectViewGone();
+    expect(toChoice).not.toHaveBeenCalled();
+  });
+
+  it('while saving it waits, like every other way out', async () => {
+    const apis = makeApis();
+    const toChoice = vi.fn();
+    renderView(apis, {
+      onShowAreaChoice: toChoice,
+      amend: {
+        orders: { ...apis.orders, amendOrder: () => new Promise(() => undefined) },
+        ordering: apis.ordering,
+        previewDelayMs: 0,
+        searchDelayMs: 0,
+      },
+    });
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    await within(page).findByText('Wird gespeichert …');
+
+    fireEvent.click(logoOf(page));
+
+    expect(toChoice).not.toHaveBeenCalled();
+    expect(within(page).getAllByText('Bitte warten, die Änderung wird gespeichert.')).toHaveLength(
+      1,
+    );
+  });
+
+  it('after an unclear outcome it asks to check first; „Verwerfen“ leads to the choice', async () => {
+    const apis = makeApis({ amendAnswers: [{ status: 'unclear' }] });
+    const toChoice = renderWithChoice(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    await within(page).findByRole('button', { name: 'Erneut versuchen' });
+
+    fireEvent.click(logoOf(page));
+
+    const sheet = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+    expect(within(sheet).getByText(/nachsehen, ob die Änderung schon gilt/)).toBeTruthy();
+    expect(toChoice).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Verwerfen' }));
+
+    expect(toChoice).toHaveBeenCalledTimes(1);
+  });
+
+  it('„Eingabe verwerfen“ of the locked ticket after an answered logo question stays in the overview', async () => {
+    const apis = makeApis({ amendAnswers: [{ status: 'unclear' }] });
+    const toChoice = renderWithChoice(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    await within(page).findByRole('button', { name: 'Erneut versuchen' });
+    fireEvent.click(logoOf(page));
+    const first = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+    fireEvent.click(within(first).getByRole('button', { name: 'Weiter ändern' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Änderung verwerfen?' })).toBeNull(),
+    );
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Eingabe verwerfen' }));
+    const second = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+    fireEvent.click(within(second).getByRole('button', { name: 'Verwerfen' }));
+
+    await expectViewGone();
+    expect(toChoice).not.toHaveBeenCalled();
+  });
+
+  it('with a ticket overtaken by another device it asks first as well', async () => {
+    const apis = makeApis({
+      amendAnswers: [{ status: 'rejected', error: 'revision_changed', paths: [] }],
+    });
+    const toChoice = renderWithChoice(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    await within(page).findByText('Die Bestellung wurde inzwischen geändert');
+
+    fireEvent.click(logoOf(page));
+
+    const sheet = await screen.findByRole('dialog', { name: 'Änderung verwerfen?' });
+    expect(toChoice).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Verwerfen' }));
+
+    expect(toChoice).toHaveBeenCalledTimes(1);
+  });
+
+  it('after saving it closes the view and leads to the choice', async () => {
+    const apis = makeApis();
+    const toChoice = renderWithChoice(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    await within(page).findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+
+    fireEvent.click(logoOf(page));
+
+    expect(toChoice).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: `Bestellung ${NUMBER} geändert` })).toBeNull(),
+    );
+  });
+
+  it('with an order no longer open it leads to the choice right away', async () => {
+    const apis = makeApis({
+      details: [detail(), detail({ status: 'delivered', ended_at: '2026-10-06T17:05:00.000Z' })],
+      amendAnswers: [{ status: 'rejected', error: 'not_amendable', paths: [] }],
+    });
+    const toChoice = renderWithChoice(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+    await within(page).findByText(`Nicht gespeichert: Bestellung ${NUMBER} ist nicht mehr offen`);
+
+    fireEvent.click(logoOf(page));
+
+    expect(toChoice).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: 'Änderung verwerfen?' })).toBeNull();
+  });
+
+  it('while the ticket is still being prepared it leads to the choice right away', async () => {
+    const apis = makeApis();
+    const toChoice = vi.fn();
+    renderView(apis, {
+      onShowAreaChoice: toChoice,
+      amend: {
+        orders: apis.orders,
+        ordering: { ...apis.ordering, getMenu: () => new Promise(() => undefined) },
+        previewDelayMs: 0,
+        searchDelayMs: 0,
+      },
+    });
+    const dialog = await openDetail();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ändern' }));
+    const heading = await screen.findByRole('heading', { name: `Bestellung ${NUMBER} ändern` });
+    const page = heading.closest('section');
+    if (page === null) throw new Error('Ansicht fehlt');
+
+    fireEvent.click(logoOf(page));
+
+    expect(toChoice).toHaveBeenCalledTimes(1);
+    await expectViewGone();
   });
 });
 

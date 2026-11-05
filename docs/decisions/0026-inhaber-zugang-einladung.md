@@ -1,6 +1,6 @@
 # 0026 · Inhaber-Zugang per Einladungs-Link und reguläre Geräte-/Personenverwaltung
 
-- **Status:** angenommen
+- **Status:** angenommen; präzisiert durch ADR [0050](0050-anmeldung-bereichswahl-geraeteeinrichtung.md) (Geräteart beim Einlösen: `annahme_tablet` statt `owner_phone`).
 - **Datum:** 2026-10-13
 - **Stufe:** [STACK] (setzt die [STACK]-Grundlage „Login: Inhaber E-Mail-Link", Briefing §4, konkret um; löst das Provisorium aus **ADR 0025 Punkt 9** (Betreiber-Bootstrap) ab; erzwingt [FEST 6/7/8] auf einer neuen Tabelle. **Keine** [FEST]-Entscheidung wird neu verhandelt.)
 - **Entschieden von:** Sirat, 2026-10-13 (alle fünf Empfehlungen angenommen, AP-027 freigegeben)

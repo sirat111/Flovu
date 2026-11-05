@@ -180,21 +180,66 @@ test.describe('Restaurant einrichten', () => {
     await other.close();
   });
 
-  test('passt bei 1280, 800, 390 und 360 px, Kacheln mit großen Tippzielen', async ({ page }) => {
+  test('passt bei 1280, 800, 390, 360 und 320 px, Kacheln mit großen Tippzielen', async ({
+    page,
+  }) => {
     await page.goto(seed.link);
-    for (const width of [1280, 800, 390, 360]) {
+    for (const width of [1280, 800, 390, 360, 320]) {
       await page.setViewportSize({ width, height: 740 });
       await expect(page.getByRole('heading', { name: 'Wähle deine PIN' })).toBeVisible();
       await expectNoSidewaysScroll(page);
     }
     await setNewPin(page);
     await expectChoice(page);
-    for (const width of [1280, 800, 390, 360]) {
+    for (const width of [1280, 800, 390, 360, 320]) {
       await page.setViewportSize({ width, height: 740 });
       await expectNoSidewaysScroll(page);
       const box = await page.getByRole('button', { name: /^Inhaber/ }).boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(64);
     }
+  });
+});
+
+test.describe('Bereichswahl im Kontrastmodus', () => {
+  test.beforeEach(() => {
+    seed = seedAndRead();
+  });
+
+  // Dort fallen Flächen weg: Ohne eigenen Rand wäre die Kachel nur noch Text ohne erkennbare Schaltfläche.
+  test('Kacheln behalten ihren Rand, gesperrte stehen in der Systemfarbe für Gesperrtes', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto(seed.link);
+    await setNewPin(page);
+    await expectChoice(page);
+
+    const tile = page.getByRole('button', { name: /^Inhaber/ });
+    const borderWidth = () =>
+      tile.evaluate((element) => Number.parseFloat(getComputedStyle(element).borderTopWidth));
+    expect(await borderWidth()).toBeGreaterThan(0);
+
+    await page.context().setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await expect(tile).toHaveAttribute('aria-disabled', 'true');
+
+    const colors = await tile.evaluate((element) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'GrayText';
+      document.body.append(probe);
+      const gray = getComputedStyle(probe).color;
+      probe.remove();
+      const detail = element.querySelector('.choice__text span');
+      return {
+        gray,
+        tile: getComputedStyle(element).color,
+        detail: detail === null ? '' : getComputedStyle(detail).color,
+      };
+    });
+    expect(colors.tile).toBe(colors.gray);
+    expect(colors.detail).toBe(colors.gray);
+    expect(await borderWidth()).toBeGreaterThan(0);
+    await page.context().setOffline(false);
   });
 });
 
@@ -272,6 +317,39 @@ test.describe('Inhaberbereich', () => {
     await expect(page.getByRole('textbox', { name: /^Rufnummer/ })).toHaveValue('+49 30 23125 777');
   });
 
+  test('Zurück-Geste wirkt wie das Logo: abgemeldet, Wahl, Adresse stimmt, auch nach dem Neuladen', async ({
+    page,
+  }) => {
+    await deviceSetUp(page);
+    await page.getByRole('button', { name: /^Inhaber/ }).click();
+    await signInAs(page, seed.owner.name, NEW_PIN);
+    await expect(page.getByRole('heading', { name: 'Inhaberbereich' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Inhaberbereich' })).toBeVisible();
+
+    await page.goBack();
+
+    await expectChoice(page);
+    await expect(page.getByText(`${seed.owner.name} abgemeldet.`)).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe('/');
+    expect(await sessionStatus(page)).toBe(401);
+  });
+
+  test('die Adresse allein öffnet den Bereich nicht: Inhaber an der Annahme bleibt dort', async ({
+    page,
+  }) => {
+    await deviceSetUp(page);
+    await page.getByRole('button', { name: /^Annahme/ }).click();
+    await signInAs(page, seed.owner.name, NEW_PIN);
+    await expect(page.getByRole('group', { name: 'Neue Bestellung' })).toBeVisible();
+
+    await page.goto('/inhaber');
+
+    await expect(page.getByRole('group', { name: 'Neue Bestellung' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Inhaberbereich' })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe('/');
+  });
+
   test('der Server sagt nein: Zugang verweigert, keine Sitzung bleibt (axe)', async ({ page }) => {
     await deviceSetUp(page);
     // Veraltete Liste: im Client steht die Aushilfe als Inhaber, die Rolle kommt aber vom Server.
@@ -327,7 +405,7 @@ test.describe('Logo auf „Neue Bestellung“', () => {
     seed = seedAndRead();
   });
 
-  for (const width of [1280, 390, 360]) {
+  for (const width of [1280, 390, 360, 320]) {
     test(`führt bei ${width} px zur Wahl und zurück zur Eingabe, Tippziel mindestens 44 px`, async ({
       page,
     }) => {

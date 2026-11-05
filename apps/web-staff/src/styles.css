@@ -442,6 +442,15 @@ body:has(.activation) {
   .overview .btn[aria-disabled='true'] {
     color: GrayText;
   }
+  /* Die Fläche der Kachel fällt dort weg; der Rand hält sie als Schaltfläche erkennbar. */
+  .choice {
+    border: 3px solid ButtonText;
+  }
+  .choice[aria-disabled='true'],
+  .choice[aria-disabled='true'] .choice__text span {
+    border-color: GrayText;
+    color: GrayText;
+  }
 }
 /* Anmelden: links Personen, rechts PIN (wie prototyp screen.css). Schmal: erst Person, dann PIN. */
 .signin {

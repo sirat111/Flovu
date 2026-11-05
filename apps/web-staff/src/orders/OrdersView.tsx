@@ -169,6 +169,8 @@ interface Selected {
   readonly orderNumber: string | null;
 }
 
+const NO_AREA_CHOICE = () => undefined;
+
 export interface OrdersViewAmend {
   readonly orders: OrderAmendApi;
   // Karte, Orte und Vorschau: dieselben Lesewege wie auf „Neue Bestellung“.
@@ -193,6 +195,8 @@ export interface OrdersViewProps {
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
   // Bestellung und Notiz ändern; ohne Angabe gibt es beide Wege nicht.
   readonly amend?: OrdersViewAmend;
+  // Tipp aufs Logo in der Ansicht „Bestellung ändern“; die anderen Köpfe gehören der Hülle.
+  readonly onShowAreaChoice?: () => void;
 }
 
 export function OrdersView({
@@ -205,6 +209,7 @@ export function OrdersView({
   connection = 'online',
   headingRef,
   amend,
+  onShowAreaChoice = NO_AREA_CHOICE,
 }: OrdersViewProps) {
   const changes = useOutageChanges(connection);
   const [state, dispatch] = useReducer(reducer, stampOf(changes), (stamp): ViewState => ({
@@ -609,6 +614,7 @@ export function OrdersView({
           onSend={commands.sendAmend}
           onLeave={commands.closeLayer}
           onDone={() => commands.finishAmend(layer.target.orderNumber)}
+          onShowAreaChoice={onShowAreaChoice}
           {...(amend.previewDelayMs === undefined ? {} : { previewDelayMs: amend.previewDelayMs })}
           {...(amend.searchDelayMs === undefined ? {} : { searchDelayMs: amend.searchDelayMs })}
         />

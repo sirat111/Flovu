@@ -63,7 +63,15 @@ import {
   type WorkHolds,
 } from './pwa/work-holds';
 import { systemLockClock, useSignInLocks, type LockClock } from './signin-lock';
-import { isOwnerPath, OWNER_PATH, pathForView, viewFromPath, type ShellView } from './view-url';
+import {
+  isOwnerAreaEntryOf,
+  isOwnerPath,
+  OWNER_PATH,
+  ownerAreaEntry,
+  pathForView,
+  viewFromPath,
+  type ShellView,
+} from './view-url';
 
 // Anmelde-Oberflaeche der Annahme-PWA (ADR 0025/0036/0037, Prototyp annahme-anmelden). Ein Bildschirm
 // je Zustand: Laden, Verbindungs-/Startfehler, Einrichten, Code bestaetigen, Speicher nicht moeglich,
@@ -871,14 +879,20 @@ function AppScreens({
       }
       if (cancelled) return;
       if (session.status === 'ok') {
+        // Nur was diese Sitzung schon per PIN geöffnet hat, übersteht das Neuladen. Die Adresse allein führt
+        // nicht hinein, auch nicht eine Inhaber-Sitzung aus der Annahme (ADR 0050 Punkt 4, 5).
         const ownerPath = isOwnerPath(window.location.pathname);
-        if (ownerPath && session.session.user.role !== 'owner') {
+        const staysInOwnerArea =
+          ownerPath &&
+          session.session.user.role === 'owner' &&
+          isOwnerAreaEntryOf(window.history.state, session.session.signed_in_at);
+        if (ownerPath && !staysInOwnerArea) {
           window.history.replaceState(null, '', pathForView('orders'));
         }
         dispatch({
           type: 'start_ok',
           session: session.session,
-          area: ownerPath ? 'owner' : 'annahme',
+          area: staysInOwnerArea ? 'owner' : 'annahme',
         });
       } else if (session.status === 'unauthenticated') {
         // „Nicht eingerichtet" (Server erreichbar, keine Sitzung, kein Code) von „keine Verbindung"
@@ -1079,7 +1093,7 @@ function AppScreens({
         // Unerwarteter Wurf des Adapters: wie ein fehlgeschlagenes Abmelden behandeln (bleibt angemeldet).
         dispatch({ type: 'logout_failed' });
       } finally {
-        // Immer freigeben — der Knopf darf auch bei einem Wurf nie tot bleiben (Review).
+        // Immer freigeben — der Knopf darf auch bei einem Wurf nie tot bleiben.
         loggingOutRef.current = false;
       }
     },
@@ -1136,13 +1150,28 @@ function AppScreens({
     return () => window.removeEventListener('hashchange', handler);
   }, [onActivation]);
 
-  // Die Adresse des Inhaberbereichs, damit ein Neuladen dort bleibt.
-  const inOwnerArea = state.screen === 'owner';
+  // Adresse und Marke des Inhaberbereichs, damit ein Neuladen dort bleibt. Ein eigener Eintrag, damit die
+  // Zurück-Geste in der App ankommt; nach dem Neuladen steht er schon.
+  const ownerSignedInAt = state.screen === 'owner' ? state.session.signed_in_at : null;
   useEffect(() => {
-    if (inOwnerArea && !isOwnerPath(window.location.pathname)) {
-      window.history.replaceState(null, '', OWNER_PATH);
-    }
-  }, [inOwnerArea]);
+    if (ownerSignedInAt === null) return;
+    const entered =
+      isOwnerPath(window.location.pathname) &&
+      isOwnerAreaEntryOf(window.history.state, ownerSignedInAt);
+    if (!entered) window.history.pushState(ownerAreaEntry(ownerSignedInAt), '', OWNER_PATH);
+  }, [ownerSignedInAt]);
+
+  // Zurück wirkt wie der Tipp aufs Logo. Bis der Server die Sitzung beendet hat, gilt die Adresse des Bereichs:
+  // Adresse und Ansicht laufen nicht auseinander, auch wenn das Abmelden scheitert oder neu geladen wird.
+  useEffect(() => {
+    if (ownerSignedInAt === null) return;
+    const onPopState = () => {
+      window.history.replaceState(ownerAreaEntry(ownerSignedInAt), '', OWNER_PATH);
+      void leaveOwner();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [ownerSignedInAt, leaveOwner]);
 
   // Ein Lesezugriff der Übersicht meldet 401: wie bei der erneuten Sitzungsprüfung zur Anmeldeseite
   // mit Hinweis.

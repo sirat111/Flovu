@@ -117,7 +117,7 @@
   const blockedReason = () => {
     if (!ui.online) return 'Keine Verbindung. Anmelden geht erst wieder mit Internet.';
     if (ui.error === 'locked') return 'Anmelden ist gesperrt. In 5 Minuten noch einmal versuchen.';
-    if (ui.pin.length < PIN_MIN) return `Der PIN hat mindestens ${PIN_MIN} Ziffern.`;
+    if (ui.pin.length < PIN_MIN) return `Die PIN hat mindestens ${PIN_MIN} Ziffern.`;
     return null;
   };
   const keysBlocked = () => !ui.online || ui.error === 'locked';
@@ -147,7 +147,7 @@
 
   const forgotPin = ownerArea
     ? 'PIN vergessen: fluvo schickt dir einen neuen Link.'
-    : 'PIN vergessen: Der Inhaber setzt ihn neu.';
+    : 'PIN vergessen: Der Inhaber setzt sie neu.';
 
   const peoplePanel = () => `
     <section class="panel panel--people" aria-labelledby="h-people">
@@ -158,7 +158,7 @@
           return `<li><button type="button" class="person" data-act="pick" data-id="${p.id}" data-focus-key="pick-${p.id}" aria-pressed="${sel}">${I('user')}<span class="person__name">${esc(p.name)}${[p.role === 'owner' ? 'Inhaber' : '', ui.active?.name === p.name ? 'angemeldet' : ''].filter(Boolean).map((t) => `<small>${t}</small>`).join('')}</span>${sel ? `${I('check', 'icon person__check')}<span class="visually-hidden">, gewählt</span>` : ''}</button></li>`;
         })
         .join('')}</ul>
-      <p class="panel__hint">Den eigenen Namen antippen, dann den PIN eingeben. ${forgotPin}</p>
+      <p class="panel__hint">Den eigenen Namen antippen, dann die PIN eingeben. ${forgotPin}</p>
     </section>`;
 
   const dots = () => {
@@ -229,7 +229,7 @@
   const render = () => {
     if (!ui.device)
       return `${head()}${notes()}
-        <main class="empty"><h1>Dieses Tablet ist nicht als Annahme-Gerät eingerichtet.</h1><p>Ohne eingerichtetes Gerät geht Anmelden nicht, auch nicht mit dem richtigen PIN. Der Inhaber richtet das Tablet unter „Mitarbeiter und Geräte“ ein. Wurde es gesperrt, etwa nach einem Verlust, wird es dort neu eingerichtet.<span class="gap" aria-hidden="true">Backend fehlt: Einrichten durch den Inhaber (heute nur über die fluvo-Betreuung)</span></p></main>`;
+        <main class="empty"><h1>Dieses Tablet ist nicht als Annahme-Gerät eingerichtet.</h1><p>Ohne eingerichtetes Gerät geht Anmelden nicht, auch nicht mit der richtigen PIN. Der Inhaber richtet das Tablet unter „Mitarbeiter und Geräte“ ein. Wurde es gesperrt, etwa nach einem Verlust, wird es dort neu eingerichtet.<span class="gap" aria-hidden="true">Backend fehlt: Einrichten durch den Inhaber (heute nur über die fluvo-Betreuung)</span></p></main>`;
     if (!ui.people.length)
       return `${head()}${notes()}
         <main class="empty"><h1>Noch niemand angelegt.</h1><p>Der Inhaber legt unter „Mitarbeiter und Geräte“ jede Person mit Namen und PIN an. Danach steht sie hier zum Antippen.</p></main>`;

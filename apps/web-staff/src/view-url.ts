@@ -34,3 +34,18 @@ export const OWNER_PATH = '/inhaber';
 export function isOwnerPath(pathname: string): boolean {
   return withoutTrailingSlash(pathname) === OWNER_PATH;
 }
+
+// Marke im Verlaufseintrag: Diese Sitzung hat den Bereich per PIN geöffnet. Die Sitzung selbst kennt keinen
+// Bereich, eine Inhaber-Sitzung aus der Annahme sähe am Server gleich aus. Ohne die Marke führte die Adresse (von
+// Hand, aus dem Verlauf) sie ohne PIN hinein. Trägt nur die Anmeldezeit, und anders als ein Speicher verschwindet
+// sie mit dem Eintrag.
+const OWNER_AREA_ENTRY = 'fluvoOwnerArea';
+
+export function ownerAreaEntry(signedInAt: string): Readonly<Record<string, string>> {
+  return { [OWNER_AREA_ENTRY]: signedInAt };
+}
+
+export function isOwnerAreaEntryOf(state: unknown, signedInAt: string): boolean {
+  if (typeof state !== 'object' || state === null || !(OWNER_AREA_ENTRY in state)) return false;
+  return Reflect.get(state, OWNER_AREA_ENTRY) === signedInAt;
+}

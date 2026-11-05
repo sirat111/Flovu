@@ -18,6 +18,7 @@ import {
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
 import { OwnerShell } from './owner/OwnerShell';
 import { createWorkHolds } from './pwa/work-holds';
+import { isOwnerAreaEntryOf, OWNER_PATH, ownerAreaEntry } from './view-url';
 
 // Inhaberbereich (ADR 0050 Punkt 4, 5): Person und PIN wie die Annahme, die Rolle kommt vom Server. Der
 // Eintritt ersetzt eine Annahme-Sitzung, das Verlassen über das Logo beendet die Inhaber-Sitzung. Die
@@ -44,6 +45,11 @@ async function ownerSignIn(): Promise<void> {
   fireEvent.click(areaTile('Inhaber'));
   await screen.findByRole('heading', { name: 'Inhaber anmelden' });
   await signInWithPin(/Inhaber Test/, PIN);
+}
+
+// Steht wie nach PIN und Neuladen im Bereich: Adresse und Marke der geöffneten Sitzung.
+function atOwnerArea(): void {
+  window.history.replaceState(ownerAreaEntry(sessionOf(OWNER).signed_in_at), '', OWNER_PATH);
 }
 
 async function findOwnerArea(): Promise<HTMLElement> {
@@ -96,7 +102,7 @@ describe('Inhaber anmelden', () => {
   });
 
   it('bleibt nach dem Neuladen auf der Adresse des Bereichs drin', async () => {
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(fakeAuth(sessionOf(OWNER)));
 
     await findOwnerArea();
@@ -153,6 +159,92 @@ describe('Inhaber anmelden', () => {
   });
 });
 
+// ADR 0050 Punkt 4, 5: Die Adresse gibt keine Rechte. In den Bereich führt nur die PIN; ein Neuladen hält nur,
+// was diese Sitzung schon per PIN geöffnet hat. Sonst käme, wer am Tablet einer Inhaber-Sitzung in der Annahme
+// steht, über Adresse, Verlauf oder Neuladen ohne PIN hinein.
+describe('Neuladen und Adresse', () => {
+  it('bleibt nach PIN und Neuladen im Bereich', async () => {
+    const auth = fakeAuth();
+    const { view } = renderApp(auth);
+    await ownerSignIn();
+    await findOwnerArea();
+
+    view.unmount();
+    renderApp(auth);
+
+    await findOwnerArea();
+    expect(auth.calls.login).toHaveLength(1);
+  });
+
+  it('die Adresse allein öffnet den Bereich nicht, auch nicht für eine Inhaber-Sitzung aus der Annahme', async () => {
+    window.history.replaceState(null, '', OWNER_PATH);
+    renderApp(fakeAuth(sessionOf(OWNER)));
+
+    await screen.findByRole('group', { name: 'Neue Bestellung' });
+    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('der Verlaufseintrag einer früheren Sitzung öffnet ihn nicht', async () => {
+    window.history.replaceState(ownerAreaEntry('2026-10-05T08:00:00.000Z'), '', OWNER_PATH);
+    renderApp(fakeAuth(sessionOf(OWNER)));
+
+    await screen.findByRole('group', { name: 'Neue Bestellung' });
+    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('Neuladen auf der Wahl führt eine Inhaber-Sitzung aus der Annahme zurück in die Annahme', async () => {
+    const auth = fakeAuth(sessionOf(OWNER));
+    const { view } = renderApp(auth);
+    await screen.findByRole('group', { name: 'Neue Bestellung' });
+    tapLogo();
+    await findChoice();
+
+    view.unmount();
+    renderApp(auth);
+
+    await screen.findByRole('group', { name: 'Neue Bestellung' });
+    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+  });
+
+  it('Neuladen auf der Inhaber-Anmeldung vor der PIN führt nicht hinein', async () => {
+    const auth = fakeAuth(sessionOf(OWNER));
+    const { view } = renderApp(auth);
+    await screen.findByRole('group', { name: 'Neue Bestellung' });
+    tapLogo();
+    await findChoice();
+    fireEvent.click(areaTile('Inhaber'));
+    await screen.findByRole('heading', { name: 'Inhaber anmelden' });
+
+    view.unmount();
+    renderApp(auth);
+
+    await screen.findByRole('group', { name: 'Neue Bestellung' });
+    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+  });
+
+  it('nach dem Verlassen bleibt keine Marke: Neue Anmeldung in der Annahme führt nicht hinein', async () => {
+    const auth = fakeAuth();
+    const { view } = renderApp(auth);
+    await ownerSignIn();
+    await findOwnerArea();
+    tapLogo();
+    await findChoice();
+    expect(window.history.state).toBeNull();
+
+    fireEvent.click(areaTile('Annahme'));
+    await signInWithPin(/Inhaber Test/, PIN);
+    await screen.findByRole('group', { name: 'Neue Bestellung' });
+
+    view.unmount();
+    renderApp(auth);
+
+    await screen.findByRole('group', { name: 'Neue Bestellung' });
+    expect(screen.queryByRole('heading', { name: 'Inhaberbereich' })).toBeNull();
+  });
+});
+
 describe('Zugang verweigert', () => {
   // Der Filter zeigt einer Aushilfe keine Person zum Antippen; das hier ist die Verteidigung, wenn die
   // Rolle im Client veraltet ist oder inzwischen geändert wurde.
@@ -200,7 +292,7 @@ describe('Zugang verweigert', () => {
 
   it('lässt eine Sitzung, die ihre Rolle verliert, nicht im Inhaberbereich', async () => {
     const auth = fakeAuth(sessionOf(OWNER));
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(auth);
     await findOwnerArea();
 
@@ -215,7 +307,7 @@ describe('Zugang verweigert', () => {
 describe('Inhaberbereich verlassen', () => {
   it('beendet über das Logo die Sitzung und bestätigt es auf der Wahl', async () => {
     const auth = fakeAuth(sessionOf(OWNER));
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(auth);
     await findOwnerArea();
 
@@ -232,7 +324,7 @@ describe('Inhaberbereich verlassen', () => {
   it('bleibt, wenn das Abmelden scheitert, und bietet „Erneut versuchen“', async () => {
     const auth = fakeAuth(sessionOf(OWNER));
     auth.logoutReply = { status: 'network' };
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(auth);
     await findOwnerArea();
 
@@ -253,7 +345,7 @@ describe('Inhaberbereich verlassen', () => {
   it('zählt eine schon beendete Sitzung als abgemeldet', async () => {
     const auth = fakeAuth(sessionOf(OWNER));
     auth.logoutReply = { status: 'unauthenticated' };
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(auth);
     await findOwnerArea();
 
@@ -264,7 +356,7 @@ describe('Inhaberbereich verlassen', () => {
 
   it('schickt bei doppeltem Tipp nur ein Abmelden ab', async () => {
     const auth = fakeAuth(sessionOf(OWNER));
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(auth);
     await findOwnerArea();
 
@@ -287,7 +379,7 @@ describe('Inhaberbereich verlassen', () => {
           finish = () => resolve({ status: 'ok' });
         }),
     };
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(auth, { api, workHolds: holds });
     await findOwnerArea();
     expect(holds.isHeld()).toBe(false);
@@ -302,7 +394,7 @@ describe('Inhaberbereich verlassen', () => {
 
   it('führt bei abgelaufener Inhaber-Sitzung auf die Inhaber-Anmeldung mit Hinweis', async () => {
     const auth = fakeAuth(sessionOf(OWNER));
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(auth);
     await findOwnerArea();
 
@@ -311,6 +403,109 @@ describe('Inhaberbereich verlassen', () => {
 
     await screen.findByRole('heading', { name: 'Inhaber anmelden' });
     expect(screen.getByText('Bitte neu anmelden.')).toBeDefined();
+  });
+});
+
+// Die Zurück-Geste wirkt wie der Tipp aufs Logo: Adresse und Ansicht laufen nie auseinander, und niemand bleibt
+// still als Inhaber angemeldet (ADR 0050 Punkt 5).
+describe('Zurück-Geste im Inhaberbereich', () => {
+  async function ownerAreaAfterPin(auth: ReturnType<typeof fakeAuth>): Promise<void> {
+    renderApp(auth);
+    await ownerSignIn();
+    await findOwnerArea();
+    expect(window.location.pathname).toBe(OWNER_PATH);
+  }
+
+  it('meldet ab und führt zur Wahl, Adresse und Ansicht stimmen überein', async () => {
+    const auth = fakeAuth();
+    await ownerAreaAfterPin(auth);
+
+    window.history.back();
+
+    await findChoice();
+    expect(auth.calls.logout).toBe(1);
+    expect(auth.session).toBeNull();
+    expect(window.location.pathname).toBe('/');
+    expect(window.history.state).toBeNull();
+    expect(
+      await screen.findByText('Inhaber Test (erfunden) abgemeldet.', { selector: '.toast' }),
+    ).toBeDefined();
+  });
+
+  it('bleibt, wenn das Abmelden scheitert, mit passender Adresse und „Erneut versuchen“', async () => {
+    const auth = fakeAuth();
+    auth.logoutReply = { status: 'network' };
+    await ownerAreaAfterPin(auth);
+
+    window.history.back();
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('nicht geklappt'));
+    expect(screen.getByRole('heading', { name: 'Inhaberbereich' })).toBeDefined();
+    expect(window.location.pathname).toBe(OWNER_PATH);
+    expect(auth.session?.user.role).toBe('owner');
+
+    auth.logoutReply = null;
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+
+    await findChoice();
+    expect(window.location.pathname).toBe('/');
+    expect(auth.session).toBeNull();
+  });
+
+  it('ein Neuladen während des Abmeldens bleibt im Bereich, nicht in der Annahme', async () => {
+    const auth = fakeAuth();
+    let logouts = 0;
+    const api = {
+      ...auth.api,
+      logout: () => {
+        logouts += 1;
+        return new Promise<{ readonly status: 'ok' }>(() => undefined);
+      },
+    };
+    renderApp(auth, { api });
+    await ownerSignIn();
+    await findOwnerArea();
+
+    window.history.back();
+
+    await waitFor(() => expect(logouts).toBe(1));
+    expect(window.location.pathname).toBe(OWNER_PATH);
+    expect(isOwnerAreaEntryOf(window.history.state, sessionOf(OWNER).signed_in_at)).toBe(true);
+  });
+
+  it('schickt bei zweimal Zurück nur ein Abmelden ab', async () => {
+    const auth = fakeAuth();
+    let logouts = 0;
+    let finish: (() => void) | undefined;
+    const api = {
+      ...auth.api,
+      logout: () => {
+        logouts += 1;
+        return new Promise<{ readonly status: 'ok' }>((resolve) => {
+          finish = () => resolve({ status: 'ok' });
+        });
+      },
+    };
+    renderApp(auth, { api });
+    await ownerSignIn();
+    await findOwnerArea();
+
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+
+    expect(logouts).toBe(1);
+    finish?.();
+    await findChoice();
+  });
+
+  it('außerhalb des Bereichs meldet Zurück niemanden ab', async () => {
+    const auth = fakeAuth(sessionOf(ALEX));
+    renderApp(auth);
+    await screen.findByRole('group', { name: 'Neue Bestellung' });
+
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+
+    expect(auth.calls.logout).toBe(0);
   });
 });
 
@@ -362,7 +557,7 @@ describe('Nachladen scheitert', () => {
   it('zeigt einen Fehler mit „Erneut versuchen“ statt eines ewigen Spinners; Logo bleibt', async () => {
     let attempts = 0;
     const auth = fakeAuth(sessionOf(OWNER));
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(auth, {
       loadOwnerShell: () => {
         attempts += 1;
@@ -387,7 +582,7 @@ describe('Nachladen scheitert', () => {
 
   it('lässt sich auch im Fehlerzustand über das Logo verlassen', async () => {
     const auth = fakeAuth(sessionOf(OWNER));
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(auth, { loadOwnerShell: () => Promise.reject(new Error('chunk nicht ladbar')) });
 
     await screen.findByRole('heading', { name: 'Der Inhaberbereich lädt gerade nicht.' });
@@ -399,7 +594,7 @@ describe('Nachladen scheitert', () => {
 
   it('zeigt während des Nachladens einen Zwischenstand mit Logo', async () => {
     const auth = fakeAuth(sessionOf(OWNER));
-    window.history.replaceState(null, '', '/inhaber');
+    atOwnerArea();
     renderApp(auth, { loadOwnerShell: () => new Promise(() => undefined) });
 
     expect(await screen.findByText('Einen Moment…')).toBeDefined();

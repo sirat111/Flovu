@@ -36,7 +36,7 @@ Je Punkt behoben oder mit Grund gestrichen:
 - [ ] 10 · Muster in `idempotency-key.ts` lässt ganze Wörter zu
 - [ ] 11 · `CancelSheet`: kein `keepFocusInside`, und die Zurück-Taste schließt nur das Detailblatt
 - [ ] 12 · `e2e/lieferung.spec.ts:1055`: `console.log` als Diagnose-Rest
-- [ ] 13 · Wackel-Tests unter Last: prüfen, ob durch PR #72 erledigt
+- [ ] 13 · Wackel-Tests unter Last: prüfen, ob durch PR #72 erledigt. Dazu `e2e/heute.spec.ts:917`: Escape vor dem Laden der Tagesliste führt den Fokus auf die Überschrift (4 von 15 Läufen rot)
 - [ ] 14 · Bestell-Notiz (`change-order-note.ts`, `create-order.ts`) lässt Steuer- und Unsichtbar-Zeichen außer Nullbyte durch; die App-Meldung behauptet Ablehnung. Regel wie bei Adressfeldern
 - [ ] 15 · `POST /orders/:id/amend` und `/note` ohne Drossel, anders als `search` und `preview`
 - [ ] 16 · `amend`-Route prüft die Pfad-ID nicht: 400 statt 404 wie die Nachbarrouten; Lade-Abfrage in `amend-order.ts` ohne zusätzlichen `tenant_id`-Filter
