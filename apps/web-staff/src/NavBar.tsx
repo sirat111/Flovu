@@ -1,5 +1,6 @@
 import { CalendarIcon, ListIcon, UserIcon } from './icons';
 import { withoutReload } from './link-click';
+import { AppVersionNote } from './pwa/AppVersionNote';
 
 // Navigationsleiste unten (Baustein NavBar aus bausteine.css, wie prototyp/shared/nav.js): mittig in
 // Umschalter-Form, nur Symbole; der Name steht für Vorleser im Element und als Tooltip. Erst die
@@ -68,6 +69,7 @@ export function NavBar({
           </span>
         </button>
       </div>
+      <AppVersionNote />
     </nav>
   );
 }

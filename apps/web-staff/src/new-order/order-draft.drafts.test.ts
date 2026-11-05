@@ -7,6 +7,7 @@ import {
   canOpenDraft,
   closeDraft,
   createDraft,
+  draftHoldsWork,
   emptyDrafts,
   observeBusinessDay,
   openDraft,
@@ -233,5 +234,52 @@ describe('order-draft: mitgenommene Eingabe bleibt beim Vortag', () => {
     const again = submitDraft(locked, null);
 
     expect(again).toEqual({ ok: false, reason: 'carried' });
+  });
+});
+
+// Was ein Neuladen verlöre (ADR 0042): eine neue App-Fassung wartet, solange das für eine Eingabe gilt.
+describe('order-draft: draftHoldsWork', () => {
+  function filled(): OrderDraft {
+    return ok(addItem(createDraft(DRAFT_A, 'pickup'), ITEM_23, LARGE_23));
+  }
+  function sent() {
+    const result = submitDraft(filled(), null);
+    if (!result.ok) throw new Error('test setup: submit');
+    return result;
+  }
+
+  it('hält eine leere Eingabe nicht, auch nicht mit gewählter Bestellart', () => {
+    expect(draftHoldsWork(createDraft(DRAFT_A, 'delivery'))).toBe(false);
+    expect(draftHoldsWork(createDraft(DRAFT_A, 'pickup'))).toBe(false);
+  });
+
+  it('hält eine Eingabe mit Position', () => {
+    expect(draftHoldsWork(filled())).toBe(true);
+  });
+
+  it('hält eine Eingabe mit Kundenangabe ohne Position', () => {
+    const typed = ok(setCustomerField(createDraft(DRAFT_A, 'pickup'), 'phone', '+49 30 23125 601'));
+    expect(draftHoldsWork(typed)).toBe(true);
+  });
+
+  it('hält eine laufende Anlage', () => {
+    expect(draftHoldsWork(sent().draft)).toBe(true);
+  });
+
+  it('hält eine gesperrte Anlage mit unklarem Ausgang', () => {
+    const { draft, body } = sent();
+    const locked = applySendOutcome(draft, body, { status: 'unclear' });
+    expect(locked.submission.kind).toBe('locked');
+    expect(draftHoldsWork(locked)).toBe(true);
+  });
+
+  it('hält eine angelegte Eingabe, deren Bestätigung noch niemand geschlossen hat', () => {
+    const { draft, body } = sent();
+    const created = applySendOutcome(draft, body, {
+      status: 'created',
+      orderId: '0e5e0e5e-0e5e-4e5e-8e5e-000000000042',
+      orderNumber: '0042',
+    });
+    expect(draftHoldsWork(created)).toBe(true);
   });
 });

@@ -1212,6 +1212,12 @@ export function isEmptyDraft(draft: OrderDraft): boolean {
   return draft.submission.kind === 'editing' && !hasContent(draft);
 }
 
+// Verlöre ein Neuladen hier etwas (ADR 0042)? Auch eine angelegte Eingabe: ihre Bestätigung nennt die
+// Bestellnummer, und im Hintergrund angelegt hat sie noch niemand gesehen.
+export function draftHoldsWork(draft: OrderDraft): boolean {
+  return !isEmptyDraft(draft);
+}
+
 export function canOpenDraft(state: DraftsState): boolean {
   return state.drafts.length < MAX_DRAFTS;
 }

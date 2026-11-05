@@ -1,9 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
+import { useWorkHolds } from '../pwa/work-holds';
 import { BUSY_TEXT, type CommandLock, type StaleCommand } from './end-actions';
 
 // Sperre und Toast der Befehle. Ein laufender Befehl sperrt jeden weiteren (Doppeltipp): der Ref gilt
 // sofort, noch im selben Tipp; der Zustand trägt die Sperre in die Knöpfe. Ein gesperrter Knopf
-// verpufft nicht still, er sagt per Toast, warum nichts geschieht.
+// verpufft nicht still, er sagt per Toast, warum nichts geschieht. Ein laufender Befehl hält auch eine neue
+// App-Fassung auf: synchron wie der Ref und ohne Abbau beim Aushängen, denn die Anfrage läuft auch dann weiter,
+// wenn die Ansicht wechselt; erst ihr Ende gibt frei.
 
 interface PendingCommand {
   readonly orderId: string;
@@ -23,21 +26,29 @@ interface ToastMessage {
 
 export function useCommandLock() {
   const busyRef = useRef(false);
+  const holds = useWorkHolds();
+  const releaseHoldRef = useRef<(() => void) | null>(null);
   const [pending, setPending] = useState<PendingCommand | null>(null);
   const toastIdRef = useRef(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const isBusy = useCallback(() => busyRef.current, []);
 
-  const acquire = useCallback((next: PendingCommand): boolean => {
-    if (busyRef.current) return false;
-    busyRef.current = true;
-    setPending(next);
-    return true;
-  }, []);
+  const acquire = useCallback(
+    (next: PendingCommand): boolean => {
+      if (busyRef.current) return false;
+      busyRef.current = true;
+      releaseHoldRef.current = holds.hold();
+      setPending(next);
+      return true;
+    },
+    [holds],
+  );
 
   const release = useCallback(() => {
     busyRef.current = false;
+    releaseHoldRef.current?.();
+    releaseHoldRef.current = null;
     setPending(null);
     setToast((current) => (current?.wait === true ? null : current));
   }, []);
