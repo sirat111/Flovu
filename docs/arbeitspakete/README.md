@@ -47,8 +47,8 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 ## Fertig
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
-| 2.87 | [AP-048](AP-048-abhaengigkeiten-sicherheitsupdates.md) | Abhängigkeiten: Sicherheits-Updates für zod, fast-uri, fastify | fertig (geprüft) | — | ja — angesagt 2026-11-01 | Risiko: hohe Schwachstelle in `zod` (Eingabeprüfung); vor der Vorschau-Route und vor Internet-Betrieb schließen | 2026-11-01 |
 |---|---|---|---|---|---|---|---|
+| 2.87 | [AP-048](AP-048-abhaengigkeiten-sicherheitsupdates.md) | Abhängigkeiten: Sicherheits-Updates für zod, fast-uri, fastify | fertig (geprüft) | — | ja — angesagt 2026-11-01 | Risiko: hohe Schwachstelle in `zod` (Eingabeprüfung); vor der Vorschau-Route und vor Internet-Betrieb schließen | 2026-11-01 |
 | 1.5 | [AP-049](AP-049-audit-nachlese-november.md) | Audit-Nachlese November: unnötige Doku raus, Doppel-Code weg | fertig (geprüft) | — | teils | — | 2026-11-05 |
 | 6 | [AP-003](AP-003-fachliche-anwendungsfaelle.md) | Konzept K1: Fachliche Anwendungsfälle für den Piloten | fertig (geprüft) | K1 | nein | — | 2026-10-06 |
 | 2 | [AP-005](AP-005-zustandsmodell.md) | Konzept K3: Zustandsmodell der Bestellung | fertig (geprüft) | K3 | nein | — | 2026-10-06 |
