@@ -51,6 +51,8 @@ export interface BuildAppOptions {
   readonly searchThrottle?: KeyedThrottleConfig;
   // Drossel der Bestell-Vorschau, eigene Instanz neben der Suche. Ohne Angabe gilt der Standard unten.
   readonly previewThrottle?: KeyedThrottleConfig;
+  // Drossel des Stands für den Internetausfall; ohne Angabe `DEFAULT_OUTAGE_SNAPSHOT_THROTTLE`.
+  readonly outageSnapshotThrottle?: KeyedThrottleConfig;
   // Drossel der Artikelsuche, eigene Instanz neben Rufnummernsuche und Vorschau. Ohne Angabe gilt der
   // Standard unten.
   readonly menuSearchThrottle?: KeyedThrottleConfig;
@@ -97,6 +99,18 @@ const DEFAULT_SEARCH_THROTTLE: KeyedThrottleConfig = {
 // Personendaten heraus; die Bremse schuetzt die Datenbank vor einem Geraet, das in einer Schleife
 // fragt. Schluessel- und globaler Deckel wie oben (Speicher eines Prozesses, ADR 0035).
 const DEFAULT_PREVIEW_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
+// Standard-Drossel des Stands für den Internetausfall: Er läuft nach jedem Neuladen der Übersicht und im Takt der
+// Sitzungsprüfung mit, also höchstens so oft wie die Annahme arbeitet — 60 je Minute und Geraet, 600 je Tenant.
+// Die Bremse schuetzt die Datenbank vor einem Geraet, das in einer Schleife fragt. Schluessel- und globaler
+// Deckel wie oben (Speicher eines Prozesses, ADR 0035).
+const DEFAULT_OUTAGE_SNAPSHOT_THROTTLE: KeyedThrottleConfig = {
   limit: 60,
   tenantLimit: 600,
   windowMs: 60_000,
@@ -184,6 +198,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const throttle = createThrottle(options.throttle ?? DEFAULT_THROTTLE);
   const searchThrottle = createKeyedThrottle(options.searchThrottle ?? DEFAULT_SEARCH_THROTTLE);
   const previewThrottle = createKeyedThrottle(options.previewThrottle ?? DEFAULT_PREVIEW_THROTTLE);
+  const outageSnapshotThrottle = createKeyedThrottle(
+    options.outageSnapshotThrottle ?? DEFAULT_OUTAGE_SNAPSHOT_THROTTLE,
+  );
   const streetSearchThrottle = createKeyedThrottle(
     options.streetSearchThrottle ?? DEFAULT_STREET_SEARCH_THROTTLE,
   );
@@ -247,6 +264,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         listLimit: options.orderListLimit ?? ORDER_LIST_LIMIT,
         searchThrottle,
         previewThrottle,
+        outageSnapshotThrottle,
       });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
       // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder

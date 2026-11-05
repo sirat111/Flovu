@@ -167,6 +167,12 @@ export {
   readOrderDetail,
   type OrderDetailResult,
 } from './order-reads.js';
+// Leseweg des Stands fuer den Internetausfall: offene Bestellungen mit Gerichten, ohne Personendaten
+export {
+  readOutageOrders,
+  type OutageOrdersPage,
+  type OutageReadOptions,
+} from './outage-orders.js';
 // Leseweg der Seite „Heute": alle Bestellungen des Geschaeftstags und die Suche nach dem Rufnummern-Ende
 export { readDayOrders, type DayOrdersPage, type DayReadOptions } from './day-orders.js';
 export {

@@ -39,6 +39,8 @@ export type SignInResponse = z.infer<typeof SignInResponseSchema>;
 // „Wer ist angemeldet" fuer die laufende Sitzung: Person, Anmeldezeit, Restaurantkopf und Serverzeit.
 export const SessionInfoSchema = z
   .object({
+    // Tenant der Sitzung; die App bindet daran den Stand für den Internetausfall.
+    tenant_id: z.uuid(),
     user: PersonForDeviceSchema,
     // created_at der Sitzung (ISO-UTC).
     signed_in_at: z.iso.datetime(),

@@ -18,7 +18,11 @@ import type {
   TodaySheetApi,
   OrderAmendApi,
 } from './api/orders';
-import { ConnectionNotes } from './connectivity/ConnectionNotes';
+import {
+  ConnectionNotes,
+  SNAPSHOT_NOT_SAVED,
+  SnapshotNotSavedNote,
+} from './connectivity/ConnectionNotes';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
 import { BACK_SAID } from './connectivity/outage-notice';
 import {
@@ -273,6 +277,10 @@ export interface ShellProps {
   // Tipp aufs Logo: zur Bereichswahl (ADR 0050). Die App behält dabei Sitzung, Adresse und Eingaben.
   readonly onShowAreaChoice?: () => void;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
+  // Die Übersicht hat die offene Liste geladen; die App frischt daraufhin den Stand für den Ausfall auf.
+  readonly onOpenListLoaded?: () => void;
+  // Der Stand für den Ausfall ließ sich zuletzt nicht sichern.
+  readonly snapshotNotSaved?: boolean;
 }
 
 const NO_AREA_CHOICE = () => undefined;
@@ -295,6 +303,8 @@ export function Shell({
   onSessionExpired,
   onShowAreaChoice = NO_AREA_CHOICE,
   headingRef,
+  onOpenListLoaded,
+  snapshotNotSaved = false,
 }: ShellProps) {
   // Kleiner Status im Kopf, in jeder Ansicht; den Grund nennen die Seiten selbst.
   const offlineStatus = isOffline(connection) ? (
@@ -361,6 +371,12 @@ export function Shell({
     [],
   );
   useReloadAnnouncement(speak);
+  // Einmal je Wechsel zu „nicht gesichert“, abgeleitet beim Zeichnen wie die übrigen Meldungen.
+  const [snapshotNoteSaid, setSnapshotNoteSaid] = useState(false);
+  if (snapshotNoteSaid !== snapshotNotSaved) {
+    setSnapshotNoteSaid(snapshotNotSaved);
+    if (snapshotNotSaved) speak(SNAPSHOT_NOT_SAVED);
+  }
   // Wechsel der Verbindung: einmal ansagen; ein schon beim Einhängen geltender Ausfall verzögert.
   useOutageAnnouncement({
     connection,
@@ -854,6 +870,10 @@ export function Shell({
             }}
             onFocusLost={focusOverviewTarget}
           />
+          {/* Bei Ausfall steht nur die Papier-Meldung: dann ist das Sichern ohnehin kein Thema mehr. */}
+          {snapshotNotSaved && !isOffline(connection) ? (
+            <SnapshotNotSavedNote inert={covered} />
+          ) : null}
           <OrdersView
             api={ordersApi}
             timezone={session.timezone}
@@ -864,6 +884,7 @@ export function Shell({
             connection={connection}
             headingRef={activeHeadingRef}
             onShowAreaChoice={onShowAreaChoice}
+            {...(onOpenListLoaded === undefined ? {} : { onOpenListLoaded })}
             {...(orderAmendApi === undefined
               ? {}
               : { amend: { orders: orderAmendApi, ordering: newOrderApi } })}

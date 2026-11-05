@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import type { PersonForDevice, SessionInfo } from '@fluvo/schemas';
+import type { OutageSnapshot, PersonForDevice, SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
 import { createOwnerMenuApi, type OwnerMenuApi } from './api/owner-menu';
@@ -7,6 +7,7 @@ import { createHealthApi, type HealthApi } from './api/health';
 import { DEFAULT_TIMEOUT_MS } from './api/http';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
 import { enteringOutageNoticeOf, outageNoticeOf } from './connectivity/outage-notice';
+import { SnapshotNotDeletedNote } from './connectivity/ConnectionNotes';
 import { OUTAGE_NOTE_ATTRIBUTE, OutageAnnouncer, OutageNote } from './connectivity/OutageNote';
 import { createTransportSignal, type TransportSignal } from './connectivity/transport-signal';
 import { useConnectivity, type ConnectivityTicker } from './connectivity/use-connectivity';
@@ -36,6 +37,7 @@ import {
   type OrderAmendApi,
   type OrderHistoryApi,
   type OrdersApi,
+  type OutageOrdersApi,
 } from './api/orders';
 import { AlertIcon, Brand, BrandButton, NoteIcon, UserIcon } from './icons';
 import {
@@ -54,6 +56,11 @@ import {
   type OwnerLeave,
 } from './owner/OwnerArea';
 import { readOrderIdFromUrl } from './orders/order-url';
+import { currentDeviceBinding } from './outage/device-binding';
+import { createOutageSnapshots, type OutageSnapshots } from './outage/outage-snapshots';
+import { OutageSnapshotView } from './outage/OutageSnapshotView';
+import type { DeviceBinding, SnapshotStorage } from './outage/snapshot-store';
+import { useSnapshotHealth } from './outage/use-snapshot-health';
 import type { UpdateStatus } from './pwa/app-update';
 import { LooseUpdateNote, UpdateStatusContext } from './pwa/AppVersionNote';
 import {
@@ -77,7 +84,7 @@ import {
 // Anmelde-Oberflaeche der Annahme-PWA (ADR 0025/0036/0037, Prototyp annahme-anmelden). Ein Bildschirm
 // je Zustand: Laden, Verbindungs-/Startfehler, Einrichten, Code bestaetigen, Speicher nicht moeglich,
 // „nicht eingerichtet", Aktivierung per Link, Bereichswahl, Anmelden (Personen + PIN), Sitzung wird geladen,
-// angemeldete Huelle, Inhaberbereich (ADR 0050). Die
+// angemeldete Huelle, Inhaberbereich (ADR 0050), Stand fuer den Internetausfall (nur lesen, ohne Sitzung). Die
 // Anmeldeseite gibt es auch bei bestehender Sitzung als Personenwechsel (Prototyp, Zustand „wechsel"):
 // mit Hinweis, wer angemeldet ist, Abmelden-Knopf und der Leiste zurück zur Übersicht. Jeder
 // Fehlerweg ist sichtbar mit „Erneut versuchen" — nie ein ewiger Spinner, nie ein toter Knopf. Die API
@@ -101,6 +108,9 @@ function screenHoldsWork(state: State): boolean {
       return true;
     case 'denying':
       return true;
+    // Der Stand liegt auf dem Gerät und kommt beim Neuladen wieder.
+    case 'outage_snapshot':
+      return false;
     case 'signin':
       return state.selectedId !== null || state.active?.loggingOut === true;
     case 'owner':
@@ -224,12 +234,23 @@ type State =
       readonly area: SignInArea;
       readonly error: ConnectVariant | null;
     }
-  | { readonly screen: 'shell'; readonly session: SessionInfo };
+  | { readonly screen: 'shell'; readonly session: SessionInfo }
+  // Start ohne Netz mit gültigem Stand: nur lesen, niemand ist angemeldet. `check` zählt die Anlässe, die Sitzung
+  // zu prüfen, sobald die Verbindung steht; `checkFailed`: die letzte Prüfung brachte keine Antwort.
+  | {
+      readonly screen: 'outage_snapshot';
+      readonly snapshot: OutageSnapshot;
+      readonly check: number;
+      readonly checkFailed: boolean;
+    };
 
 type Action =
   | { readonly type: 'restart' }
   | { readonly type: 'start_ok'; readonly session: SessionInfo; readonly area: SignInArea }
   | { readonly type: 'start_error'; readonly variant: ConnectVariant }
+  | { readonly type: 'show_snapshot'; readonly snapshot: OutageSnapshot }
+  | { readonly type: 'snapshot_check_failed'; readonly check: number }
+  | { readonly type: 'retry_snapshot_check' }
   | { readonly type: 'need_setup' }
   | { readonly type: 'setup_empty' }
   | { readonly type: 'storage_unavailable' }
@@ -335,6 +356,13 @@ function reducer(state: State, action: Action): State {
         : { screen: 'shell', session: action.session };
     case 'start_error':
       return { screen: 'start_error', variant: action.variant };
+    case 'show_snapshot':
+      return {
+        screen: 'outage_snapshot',
+        snapshot: action.snapshot,
+        check: 0,
+        checkFailed: false,
+      };
     case 'need_setup':
       return { screen: 'setup', emptySubmit: false };
     case 'storage_unavailable':
@@ -363,6 +391,16 @@ function reducer(state: State, action: Action): State {
   }
   if (action.type === 'dismiss_toast' && (state.screen === 'choice' || state.screen === 'signin')) {
     return { ...state, toast: null };
+  }
+
+  if (state.screen === 'outage_snapshot') {
+    if (action.type === 'snapshot_check_failed') {
+      return action.check === state.check ? { ...state, checkFailed: true } : state;
+    }
+    if (action.type === 'retry_snapshot_check' || action.type === 'connection_back') {
+      return { ...state, check: state.check + 1, checkFailed: false };
+    }
+    return state;
   }
 
   if (state.screen === 'choice') {
@@ -693,6 +731,12 @@ export interface AppProps {
   readonly workHolds?: WorkHolds;
   // Stand einer neuen App-Fassung; ohne Angabe gibt es keine (Entwicklung, Tests).
   readonly updateStatus?: UpdateStatus;
+  // Ablage des Stands für den Internetausfall; ohne Angabe gibt es keinen Stand (Tests). Dazu sein Leseweg, die
+  // Bindung ans Gerät und die Uhr, hereingereicht, damit Tests ohne IndexedDB und echte Zeit auskommen.
+  readonly snapshotStorage?: SnapshotStorage;
+  readonly outageOrdersApi?: OutageOrdersApi;
+  readonly snapshotBinding?: DeviceBinding;
+  readonly snapshotClock?: () => Date;
 }
 
 export type SessionTicker = (onTick: () => void) => () => void;
@@ -740,6 +784,18 @@ export function App(props: AppProps) {
   const recovered = useCallback(() => setReconnected(false), []);
   const [ownHolds] = useState(createWorkHolds);
   const holds = props.workHolds ?? ownHolds;
+  // Über der Fehlergrenze wie die Eingaben: ein Absturz einer Ansicht vergisst nicht, was zu löschen ist.
+  const [snapshots] = useState((): OutageSnapshots | null =>
+    props.snapshotStorage === undefined
+      ? null
+      : createOutageSnapshots({
+          api: props.outageOrdersApi ?? defaultOrdersApi,
+          storage: props.snapshotStorage,
+          binding: props.snapshotBinding ?? currentDeviceBinding,
+          now: props.snapshotClock ?? (() => new Date()),
+        }),
+  );
+  const snapshotHealth = useSnapshotHealth(snapshots);
   // Ohne Verbindung startete ein Neuladen auf der Fehlerseite statt auf der stehenden Liste (ADR 0013);
   // „Verbindung wieder da“ erinnert bis „Übergaben nachgetragen“ ans Nachtragen und läge danach im Nichts.
   useHeldWhile(
@@ -757,6 +813,9 @@ export function App(props: AppProps) {
             outageMarks={nextMarks}
             reconnected={reconnected}
             onRecovered={recovered}
+            snapshots={snapshots}
+            snapshotNotSaved={snapshotHealth === 'failed'}
+            snapshotNotDeleted={snapshotHealth === 'not_deleted'}
           />
         </ErrorBoundary>
       </UpdateStatusContext.Provider>
@@ -783,12 +842,18 @@ function AppScreens({
   reconnected,
   onRecovered,
   outageSayDelayMs,
+  snapshots,
+  snapshotNotSaved,
+  snapshotNotDeleted,
 }: AppProps & {
   readonly drafts: DraftsStore;
   readonly connection: ConnectionStatus;
   readonly outageMarks: OutageMarks;
   readonly reconnected: boolean;
   readonly onRecovered: () => void;
+  readonly snapshots: OutageSnapshots | null;
+  readonly snapshotNotSaved: boolean;
+  readonly snapshotNotDeleted: boolean;
 }) {
   const [state, dispatch] = useReducer(reducer, { screen: 'loading' });
   // Nur der Übergang offline/gestört → online lädt neu, nie „wird geprüft → online“: sonst liefe eine
@@ -811,17 +876,44 @@ function AppScreens({
   // Schon im ersten Zeichnen des Bildschirms (vor dem Leeren im Effekt) und danach.
   const resetWhilePending =
     deviceReset && (hasPendingSubmission(drafts.state) || drafts.clearedWhilePending);
+  // Abmelden, Sitzungsverlust und Neu-Einrichten löschen den Stand für den Ausfall (Personenwechsel nicht). Das
+  // Löschen wirft nicht und gewinnt gegen einen Abruf, der noch unterwegs ist.
+  const dropSnapshot = useCallback(() => {
+    void snapshots?.discard();
+  }, [snapshots]);
+  // Nie blockierend: die Ansicht wartet nicht darauf. Kennt der Server die Sitzung nicht mehr, gilt das wie jede 401.
+  const refreshSnapshot = useCallback(
+    (session: SessionInfo) => {
+      void snapshots
+        ?.refresh(session)
+        .then((outcome) => {
+          if (outcome === 'session_expired') dispatch({ type: 'to_signin', expired: true });
+        })
+        .catch(reportSnapshotError);
+    },
+    [snapshots],
+  );
   useEffect(() => {
-    if (deviceReset) clearDrafts();
-  }, [deviceReset, clearDrafts]);
+    if (!deviceReset) return;
+    clearDrafts();
+    dropSnapshot();
+  }, [deviceReset, clearDrafts, dropSnapshot]);
   useWorkHold(screenHoldsWork(state) || resetWhilePending);
   // Eingaben mit Kundenangaben bleiben höchstens bis zum Ende des Geschäftstags. Den Tag meldet der
   // Server mit jeder Sitzung (Start, Anmeldung, Rückkehr ans Tablet); eine eigene Uhr gibt es dafür nicht.
   const { observeBusinessDay } = drafts;
   const businessDay = state.screen === 'shell' ? state.session.business_day : null;
+  const sessionTenant = state.screen === 'shell' ? state.session.tenant_id : null;
   useEffect(() => {
-    if (businessDay !== null) observeBusinessDay(businessDay);
+    if (businessDay === null) return;
+    observeBusinessDay(businessDay);
   }, [businessDay, observeBusinessDay]);
+  // Der Stand prüft Tag und Tenant der Sitzung selbst und löscht sich, wenn sie nicht mehr passen. Das Ergebnis
+  // (auch ein gescheitertes Löschen) wertet der Baustein aus und meldet es über seinen Zustand.
+  useEffect(() => {
+    if (businessDay === null || sessionTenant === null) return;
+    void snapshots?.load({ businessDay, tenantId: sessionTenant });
+  }, [businessDay, sessionTenant, snapshots]);
   const bootedRef = useRef(false);
 
   // Fokus-Ziele je Fläche (fluvo-accessibility: Fokus bei jedem Flächenwechsel führen).
@@ -838,6 +930,7 @@ function AppScreens({
     enteringRef.current = element;
   };
   const shellHeadingRef = useRef<HTMLHeadingElement>(null);
+  const snapshotHeadingRef = useRef<HTMLHeadingElement>(null);
   const peopleHeadingRef = useRef<HTMLHeadingElement>(null);
   const expiredNoteRef = useRef<HTMLDivElement>(null);
   const switchNoteRef = useRef<HTMLDivElement>(null);
@@ -900,19 +993,89 @@ function AppScreens({
           area: staysInOwnerArea ? 'owner' : 'annahme',
         });
       } else if (session.status === 'unauthenticated') {
+        dropSnapshot();
         // „Nicht eingerichtet" (Server erreichbar, keine Sitzung, kein Code) von „keine Verbindung"
         // unterscheiden: ein Netz-/Serverfehler fällt NICHT auf den Einrichtungsweg (ADR 0037, Review).
         if (readDeviceCode() === null) dispatch({ type: 'need_setup' });
         else dispatch({ type: 'to_choice' });
-      } else if (session.status === 'network')
-        dispatch({ type: 'start_error', variant: 'network' });
-      else if (session.status === 'timeout') dispatch({ type: 'start_error', variant: 'timeout' });
-      else dispatch({ type: 'start_error', variant: 'error' });
+      } else {
+        // Keine Antwort zur Sitzung: Liegt ein gültiger Stand da, zeigt die App ihn zum Lesen. Der Inhaberbereich
+        // zeigt ihn nie, ohne Stand bleibt es bei der Meldung vor der Anmeldung.
+        const loaded =
+          snapshots === null || isOwnerPath(window.location.pathname)
+            ? null
+            : await snapshots.load();
+        if (cancelled) return;
+        if (loaded?.status === 'ok') dispatch({ type: 'show_snapshot', snapshot: loaded.snapshot });
+        else dispatch({ type: 'start_error', variant: session.status });
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [state.screen, api]);
+  }, [state.screen, api, snapshots, dropSnapshot]);
+
+  // Aus dem Stand zurück: je Anlass genau eine echte Sitzungsprüfung, sobald die Verbindung steht. Sie entscheidet:
+  // gültig führt still in die normale Ansicht, keine Sitzung löscht den Stand und führt zur Anmeldung. Ohne Antwort
+  // bleibt der Stand stehen; neu geprüft wird erst beim nächsten Anlass (offline/gestört → online, „Erneut
+  // versuchen“), sonst liefe eine scheiternde Prüfung bei gesundem Netz in eine Schleife.
+  const snapshotCheck = state.screen === 'outage_snapshot' ? state.check : null;
+  const startedSnapshotCheck = useRef<number | null>(null);
+  useEffect(() => {
+    if (snapshotCheck === null) {
+      startedSnapshotCheck.current = null;
+      return;
+    }
+    if (connection !== 'online' || startedSnapshotCheck.current === snapshotCheck) return;
+    startedSnapshotCheck.current = snapshotCheck;
+    void (async () => {
+      let session: GetSessionResult;
+      try {
+        session = await api.getSession();
+      } catch {
+        session = { status: 'error' };
+      }
+      if (startedSnapshotCheck.current !== snapshotCheck) return;
+      if (session.status === 'ok') {
+        dispatch({ type: 'start_ok', session: session.session, area: 'annahme' });
+      } else if (session.status === 'unauthenticated') {
+        dropSnapshot();
+        if (readDeviceCode() === null) dispatch({ type: 'need_setup' });
+        else dispatch({ type: 'to_choice' });
+      } else {
+        dispatch({ type: 'snapshot_check_failed', check: snapshotCheck });
+      }
+    })();
+  }, [snapshotCheck, connection, api, dropSnapshot]);
+
+  // Ein offener Stand läuft auch beim Lesen ab: im Takt und bei der Rückkehr ans Tablet neu prüfen. Gilt er nicht
+  // mehr, verschwindet er vom Bildschirm (`load` hat ihn dann schon gelöscht), und die App startet neu: die
+  // Sitzungsprüfung entscheidet, ob es in die Übersicht, zur Anmeldung oder zur Meldung ohne Verbindung geht.
+  const showsSnapshot = state.screen === 'outage_snapshot';
+  useEffect(() => {
+    if (!showsSnapshot || snapshots === null) return;
+    let cancelled = false;
+    const recheck = () => {
+      void snapshots
+        .load()
+        .then((loaded) => {
+          if (!cancelled && loaded.status !== 'ok') dispatch({ type: 'restart' });
+        })
+        .catch(reportSnapshotError);
+    };
+    const onVisible = () => {
+      if (document.visibilityState !== 'hidden') recheck();
+    };
+    window.addEventListener('focus', recheck);
+    document.addEventListener('visibilitychange', onVisible);
+    const stopTicker = sessionTicker(recheck);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', recheck);
+      document.removeEventListener('visibilitychange', onVisible);
+      stopTicker();
+    };
+  }, [showsSnapshot, snapshots, sessionTicker]);
 
   // Personenliste laden, sobald die Anmeldeseite lädt (Start, Abmelden, abgelaufen, erneut versuchen).
   const peopleLoading =
@@ -1091,9 +1254,10 @@ function AppScreens({
       dispatch({ type: 'logout_pending' });
       try {
         const result = await api.logout();
-        if (result.status === 'ok' || result.status === 'unauthenticated')
+        if (result.status === 'ok' || result.status === 'unauthenticated') {
+          dropSnapshot();
           dispatch({ type: 'to_signin', expired: false, area, signedOut: name });
-        else dispatch({ type: 'logout_failed' });
+        } else dispatch({ type: 'logout_failed' });
       } catch {
         // Unerwarteter Wurf des Adapters: wie ein fehlgeschlagenes Abmelden behandeln (bleibt angemeldet).
         dispatch({ type: 'logout_failed' });
@@ -1102,7 +1266,7 @@ function AppScreens({
         loggingOutRef.current = false;
       }
     },
-    [api],
+    [api, dropSnapshot],
   );
 
   // Inhaberbereich verlassen: erst wenn der Server die Sitzung beendet hat, geht es zur Wahl (ADR 0050 Punkt 5).
@@ -1115,6 +1279,7 @@ function AppScreens({
     try {
       const result = await api.logout();
       if (result.status === 'ok' || result.status === 'unauthenticated') {
+        dropSnapshot();
         window.history.replaceState(null, '', pathForView('orders'));
         dispatch({ type: 'left_owner' });
       } else dispatch({ type: 'leave_owner_failed' });
@@ -1123,7 +1288,7 @@ function AppScreens({
     } finally {
       leavingOwnerRef.current = false;
     }
-  }, [api]);
+  }, [api, dropSnapshot]);
 
   // Wer nicht Inhaber ist, bekommt den Bereich nicht und bleibt nicht still angemeldet: abmelden, dann sagt die
   // Wahl beides. Scheitert das Abmelden, sagt sie auch das und zeigt die Sitzung an der Annahme-Kachel.
@@ -1138,10 +1303,11 @@ function AppScreens({
       } catch {
         stillSignedIn = true;
       }
+      if (!stillSignedIn) dropSnapshot();
       window.history.replaceState(null, '', pathForView('orders'));
       dispatch({ type: 'denied', stillSignedIn });
     })();
-  }, [denying, api]);
+  }, [denying, api, dropSnapshot]);
 
   // Ein Link, der in die offene Aktivierungsseite eingefügt wird, lädt nicht neu: Der Token bliebe in der Adresse.
   const onActivation = state.screen === 'activation';
@@ -1180,11 +1346,14 @@ function AppScreens({
 
   // Ein Lesezugriff der Übersicht meldet 401: wie bei der erneuten Sitzungsprüfung zur Anmeldeseite
   // mit Hinweis.
-  const sessionExpired = useCallback(() => dispatch({ type: 'to_signin', expired: true }), []);
-  const ownerSessionExpired = useCallback(
-    () => dispatch({ type: 'to_signin', expired: true, area: 'owner' }),
-    [],
-  );
+  const sessionExpired = useCallback(() => {
+    dropSnapshot();
+    dispatch({ type: 'to_signin', expired: true });
+  }, [dropSnapshot]);
+  const ownerSessionExpired = useCallback(() => {
+    dropSnapshot();
+    dispatch({ type: 'to_signin', expired: true, area: 'owner' });
+  }, [dropSnapshot]);
 
   // Vom Personenwechsel zurück in eine Ansicht der Hülle, ohne Neuladen: die Adresse zuerst, denn die
   // Hülle liest ihre Ansicht beim Einhängen aus dem Pfad.
@@ -1215,9 +1384,15 @@ function AppScreens({
         }
         if (cancelled) return;
         if (session.status === 'unauthenticated') {
+          dropSnapshot();
           dispatch({ type: 'to_signin', expired: true, area: checkedArea });
         } else if (session.status === 'ok') {
           dispatch({ type: 'session_refreshed', session: session.session });
+          // Auch ohne Neuladen der Liste bleibt der Stand frisch: am ruhenden Tablet und auf „Neue Bestellung“.
+          if (checkedArea === 'annahme') refreshSnapshot(session.session);
+        } else {
+          // Ohne Antwort läuft die Frist weiter: `load` löscht einen abgelaufenen Stand auch ohne Netz.
+          void snapshots?.load();
         }
       })();
     };
@@ -1233,7 +1408,7 @@ function AppScreens({
       document.removeEventListener('visibilitychange', onVisible);
       stopTicker();
     };
-  }, [checkedArea, api, sessionTicker]);
+  }, [checkedArea, api, sessionTicker, dropSnapshot, refreshSnapshot, snapshots]);
 
   // Personenwechsel ohne offenes Ziffernfeld: Escape führt zurück zur Übersicht (wie „Bestellungen“).
   // Bei offenem Ziffernfeld nimmt Escape erst die Person zurück (Handler oben).
@@ -1331,6 +1506,9 @@ function AppScreens({
       case 'entering':
       case 'denying':
         target = enteringRef.current;
+        break;
+      case 'outage_snapshot':
+        target = snapshotHeadingRef.current;
         break;
       case 'shell':
         // Öffnet die Hülle mit einem Blatt (Neuladen auf `?order=`), hat dessen Überschrift den Fokus
@@ -1434,6 +1612,7 @@ function AppScreens({
           <header className="appbar">
             <Brand />
           </header>
+          {snapshotNotDeleted ? <SnapshotNotDeletedNote /> : null}
           <main className="empty">
             <h1
               key={noticeShown}
@@ -1458,6 +1637,22 @@ function AppScreens({
             ) : null}
           </main>
         </div>
+      );
+    }
+
+    if (state.screen === 'outage_snapshot') {
+      return (
+        <OutageSnapshotView
+          snapshot={state.snapshot}
+          connection={connection}
+          checkFailed={state.checkFailed}
+          headingRef={snapshotHeadingRef}
+          onRetry={() => {
+            // Der Knopf verschwindet mit dem neuen Versuch: Fokus auf ein Ziel, das bleibt.
+            snapshotHeadingRef.current?.focus();
+            dispatch({ type: 'retry_snapshot_check' });
+          }}
+        />
       );
     }
 
@@ -1579,6 +1774,7 @@ function AppScreens({
           api={invitationsApi}
           deviceIsSetUp={readDeviceCode() !== null}
           onRedeemed={(deviceToken) => {
+            dropSnapshot();
             window.history.replaceState(null, '', pathForView('orders'));
             if (writeDeviceCode(deviceToken)) {
               dispatch({ type: 'to_choice', toast: 'Dein Restaurant ist eingerichtet.' });
@@ -1599,6 +1795,7 @@ function AppScreens({
     if (state.screen === 'choice') {
       return (
         <div className="app-shell">
+          {snapshotNotDeleted ? <SnapshotNotDeletedNote /> : null}
           <AreaChoice
             active={state.active}
             denied={state.denied}
@@ -1716,6 +1913,8 @@ function AppScreens({
           onSessionExpired={sessionExpired}
           onShowAreaChoice={() => dispatch({ type: 'open_choice' })}
           headingRef={shellHeadingRef}
+          onOpenListLoaded={() => refreshSnapshot(state.session)}
+          snapshotNotSaved={snapshotNotSaved}
         />
       );
     }
@@ -1765,6 +1964,7 @@ function AppScreens({
             onLogout={() => void logout(active.session.user.display_name, area)}
           />
         ) : null}
+        {snapshotNotDeleted ? <SnapshotNotDeletedNote /> : null}
         {expired ? (
           <div className="notes">
             {/* Fokusziel, keine Live-Region: beides zusammen würde den Hinweis doppelt ansagen. */}
@@ -1972,6 +2172,11 @@ function AppScreens({
       </div>
     );
   }
+}
+
+// Der Baustein des Stands wirft vertragsgemäß nicht; tut er es doch, nur der Fehlername, nie ein Inhalt.
+function reportSnapshotError(error: unknown): void {
+  console.error('outage-snapshot-error', error instanceof Error ? error.name : 'unknown');
 }
 
 function pinErrorDetail(error: PinError, area: SignInArea): string {

@@ -4,6 +4,7 @@
 - **Datum:** 2026-10-28
 - **Stufe:** [STACK] — konkretisiert [FEST] Regel 8 (keine Personendaten an falschen Orten) für offene Eingaben am geteilten Tablet. Baut auf ADR [0013](0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md) (keine Offline-Warteschlange im Piloten) auf. **Keine [FEST]-Entscheidung wird neu verhandelt.**
 - **Entschieden von:** Sirat, 2026-10-27/28 (Personenwechsel, Geschäftstag, höchstens 3 Eingaben — F5); Jarvis nach Sirats Vorgaben (Leeren beim Neu-Einrichten, letzte 3 Ziffern). Einzelheiten in [AP-070](../arbeitspakete/AP-070-handannahme-oberflaeche.md), Abschnitt „Entscheidungen“.
+- **Nachtrag:** Der Lese-Stand für den Internetausfall ist ein getrenntes **Nur-Lese**-Merkmal (ADR 0051) ohne Name/Rufnummer; die **Entwürfe** der Handannahme liegen davon unberührt weiter nur im Arbeitsspeicher.
 
 ## Anlass
 

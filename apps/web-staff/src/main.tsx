@@ -5,6 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { ErrorBoundary } from './ErrorBoundary';
+import { createIndexedDbSnapshotStorage } from './outage/indexeddb-storage';
 import { startBrowserAppUpdate } from './pwa/browser-app-update';
 import { createWorkHolds } from './pwa/work-holds';
 import './styles.css';
@@ -30,7 +31,11 @@ createRoot(rootEl).render(
   <StrictMode>
     {/* Äußerste Grenze nur für Renderfehler; unbehandelte Ablehnungen fängt die Grenze in der App. */}
     <ErrorBoundary catchRejections={false}>
-      <App workHolds={workHolds} {...(appUpdate === null ? {} : { updateStatus: appUpdate })} />
+      <App
+        workHolds={workHolds}
+        snapshotStorage={createIndexedDbSnapshotStorage()}
+        {...(appUpdate === null ? {} : { updateStatus: appUpdate })}
+      />
     </ErrorBoundary>
   </StrictMode>,
 );

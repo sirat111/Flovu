@@ -107,7 +107,10 @@ export const LIST_COLUMNS = sql`
   d.contact_name, d.delivery_street, d.delivery_house_number, d.delivery_city_district
 `;
 
-export function incompleteOf(row: ListRow, problem: OrderListProblem): IncompleteOrderListItem {
+export function incompleteOf(
+  row: Pick<ListRow, 'id' | 'order_number' | 'business_date'>,
+  problem: OrderListProblem,
+): IncompleteOrderListItem {
   return {
     id: row.id,
     order_number: row.order_number,
@@ -119,7 +122,9 @@ export function incompleteOf(row: ListRow, problem: OrderListProblem): Incomplet
 // Eine Lieferung ohne PLZ ist inkonsistent, denn Zone, Gebuehr und Summe haengen an ihr. Das schliesst
 // die fehlende Kundenzeile ein, weil der Left Join dann ebenfalls NULL liefert. Strasse und Hausnummer
 // duerfen fehlen (Nachtrag 2026-11-04 in ADR 0040); Abholung/Mitnehmen tragen keine Adresse.
-export function hasBrokenDeliveryAddress(row: ListRow): boolean {
+export function hasBrokenDeliveryAddress(
+  row: Pick<ListRow, 'order_type' | 'has_postal_code'>,
+): boolean {
   return row.order_type === 'delivery' && !row.has_postal_code;
 }
 
@@ -142,7 +147,12 @@ export function isDeliveryAddressPending(order: {
 
 // Adresszeile der Liste (nur Lieferung, ohne PLZ), auch mit Luecke. Der Aufrufer hat inkonsistente
 // Lieferungen zuvor als `incomplete` ausgesondert.
-export function listAddress(row: ListRow): OrderListAddress | null {
+export function listAddress(
+  row: Pick<
+    ListRow,
+    'order_type' | 'delivery_street' | 'delivery_house_number' | 'delivery_city_district'
+  >,
+): OrderListAddress | null {
   if (row.order_type !== 'delivery') return null;
   return {
     street: row.delivery_street,

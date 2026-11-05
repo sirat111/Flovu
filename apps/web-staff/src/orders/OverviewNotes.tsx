@@ -231,7 +231,7 @@ function AcknowledgeFailureNote({
   );
 }
 
-function ListNotes({
+export function ListNotes({
   truncated,
   incomplete,
 }: {

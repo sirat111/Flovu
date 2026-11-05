@@ -1,0 +1,105 @@
+import { z } from 'zod';
+import { BusinessDateSchema } from '../business-date.js';
+import { NonNegativeCentsSchema } from '../money.js';
+import { OrderTypeSchema } from '../order-type.js';
+import { OptionSnapshotSchema, RemovalSnapshotSchema } from '../order.js';
+import {
+  IncompleteOrderListItemSchema,
+  OrderListAddressSchema,
+  refineAddressBinding,
+  refineAddressPending,
+} from './order-reads.js';
+
+// Lese-Stand für den Internetausfall (ADR 0013, Q10, Q75): was die Küche ohne Netz nach einem Neustart noch
+// lesen können soll, und nur das. Bewusst eine eigene Form neben `OpenOrderListItem`: Name und Rufnummer sind
+// hier nicht vorgesehen, die PLZ und das Stockwerk auch nicht (Adresszeile der Liste). Die Notizen der Bestellung
+// und der Positionen gehören dazu: fluvo druckt noch keine Bons, ohne Netz hätte die Küche sie sonst nirgends.
+// Sie sind Freitext und können Personenbezug tragen; sie stehen deshalb nie in Logs, Fehlermeldungen oder der
+// Konsole. Jede Form ist strikt, was nicht hierher gehört, wird abgelehnt.
+
+// Version 2: mit Notizen. Ein Stand der Version 1 wird verworfen, nie falsch gelesen.
+export const OUTAGE_SNAPSHOT_VERSION = 2;
+
+// Ein Gericht, wie es in der Bestellung eingefroren ist. Extras und weggelassene Zutaten nur als Namen: ihre
+// Beträge braucht die Küche nicht, und der Stand trägt nur den zahlbaren Gesamtbetrag vom Server.
+export const OutagePositionSchema = z
+  .object({
+    position_no: z.number().int().positive(),
+    quantity: z.number().int().positive(),
+    item_number: z.string().min(1).nullable(),
+    item_name: z.string().min(1),
+    variant_name: z.string().min(1).nullable(),
+    extras: z.array(z.string().min(1)),
+    removals: z.array(z.string().min(1)),
+    // Positionsnotiz der aktuellen Fassung, wie im Detail.
+    note: z.string().min(1).nullable(),
+  })
+  .strict();
+export type OutagePosition = z.infer<typeof OutagePositionSchema>;
+
+// Dieselbe Position, wie der Kern sie aus den eingefrorenen Schnappschüssen liest: mit Beträgen, die hier enden.
+export const OutagePositionRowsSchema = z.array(
+  OutagePositionSchema.omit({ extras: true, removals: true })
+    .extend({ options: z.array(OptionSnapshotSchema), removals: z.array(RemovalSnapshotSchema) })
+    .strict()
+    .transform(({ options, removals, ...position }): OutagePosition => ({
+      ...position,
+      extras: options.map((option) => option.name),
+      removals: removals.map((removal) => removal.name),
+    })),
+);
+
+export const OutageOrderSchema = z
+  .object({
+    id: z.uuid(),
+    order_number: z.string().min(1),
+    order_type: OrderTypeSchema,
+    acknowledged: z.boolean(),
+    business_date: BusinessDateSchema,
+    received_at: z.iso.datetime(),
+    // Zahlbarer Betrag und Merkmal „von Hand“, wörtlich vom Server (ADR 0048).
+    total_cents: NonNegativeCentsSchema,
+    manual_total: z.boolean(),
+    delivery_address: OrderListAddressSchema.nullable(),
+    delivery_address_pending: z.boolean(),
+    // Bestellnotiz, wie im Detail.
+    note: z.string().min(1).nullable(),
+    positions: z.array(OutagePositionSchema).min(1),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    refineAddressBinding(v.order_type, v.delivery_address !== null, ctx, ['delivery_address']);
+    refineAddressPending(true, v.delivery_address, v.delivery_address_pending, ctx);
+  });
+export type OutageOrder = z.infer<typeof OutageOrderSchema>;
+
+const OutageOrdersShape = {
+  // Tenant der Sitzung, aus der der Server gelesen hat; die App gleicht ihn mit der bekannten Sitzung ab.
+  tenant_id: z.uuid(),
+  // Geschäftstag des Servers beim Lesen und sein Ende: Offline kennt das Tablet weder Zeitzonen-Regeln noch
+  // Tagesgrenze des Restaurants, nur diesen Zeitpunkt.
+  business_date: BusinessDateSchema,
+  business_day_ends_at: z.iso.datetime(),
+  orders: z.array(OutageOrderSchema),
+  // Ein unvollständiger Beleg fehlt nicht still: nur Nummer und Problemart, ohne Personendaten.
+  incomplete: z.array(IncompleteOrderListItemSchema),
+  truncated: z.boolean(),
+} as const;
+
+export const OutageOrdersResponseSchema = z.object(OutageOrdersShape).strict();
+export type OutageOrdersResponse = z.infer<typeof OutageOrdersResponseSchema>;
+
+// Der eine Datensatz auf dem Gerät. `device_binding` ist ein Hash des Geräte-Codes, `capturedAt` die Geräteuhr
+// beim Abruf, `signed_in_at` die Anmeldung, aus der der Stand stammt. Eine neue App-Fassung erkennt an
+// `version`, ob sie den Satz lesen darf.
+export const OutageSnapshotSchema = z
+  .object({
+    version: z.literal(OUTAGE_SNAPSHOT_VERSION),
+    device_binding: z.string().min(1),
+    capturedAt: z.iso.datetime(),
+    signed_in_at: z.iso.datetime(),
+    timezone: z.string().min(1),
+    ...OutageOrdersShape,
+  })
+  .strict();
+export type OutageSnapshot = z.infer<typeof OutageSnapshotSchema>;

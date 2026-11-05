@@ -27,6 +27,7 @@ const BUSINESS_DAY = '2026-10-06';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface SessionInfo {
+  readonly tenant_id: string;
   readonly user: { readonly user_id: string; readonly display_name: string; readonly role: string };
   readonly signed_in_at: string;
   readonly restaurant: { readonly name: string };
@@ -109,6 +110,8 @@ describe('GET /api/session — who is signed in on the current session', () => {
         role: 'annahme',
       });
       expect(json.signed_in_at).toBe(FIXED_NOW.toISOString());
+      // Der Tenant der Sitzung: daran prüft die App, ob ein Stand für den Ausfall zu ihr gehört.
+      expect(json.tenant_id).toBe(tenant.id);
       expect(json.restaurant.name).toBe('Test-Pizzeria Adria (erfunden)');
       expect(json.timezone).toBe('Europe/Berlin');
       expect(json.business_day).toBe(BUSINESS_DAY);

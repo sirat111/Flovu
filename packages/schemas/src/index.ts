@@ -509,6 +509,20 @@ export {
   type OrderTimeOptions,
 } from './http/order-reads.js';
 
+// HTTP-Grenze und Geraet: Lese-Stand fuer den Internetausfall (ohne Name, Rufnummer und Freitext)
+export {
+  OUTAGE_SNAPSHOT_VERSION,
+  OutagePositionSchema,
+  type OutagePosition,
+  OutagePositionRowsSchema,
+  OutageOrderSchema,
+  type OutageOrder,
+  OutageOrdersResponseSchema,
+  type OutageOrdersResponse,
+  OutageSnapshotSchema,
+  type OutageSnapshot,
+} from './http/outage-snapshot.js';
+
 // HTTP-Grenze: Leseweg der Seite „Heute" (alle Bestellungen des Geschaeftstags)
 export {
   DayOrderListItemSchema,
