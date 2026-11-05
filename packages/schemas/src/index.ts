@@ -177,6 +177,14 @@ export {
   type CompleteDeliveryAddressResult,
 } from './complete-delivery-address.js';
 export {
+  ChangeOrderNoteInputSchema,
+  type ChangeOrderNoteInput,
+  ChangeOrderNoteErrorSchema,
+  type ChangeOrderNoteError,
+  ChangeOrderNoteResultSchema,
+  type ChangeOrderNoteResult,
+} from './change-order-note.js';
+export {
   CancelOrderInputSchema,
   type CancelOrderInput,
   CancelOrderErrorSchema,
@@ -347,6 +355,8 @@ export {
   type AcknowledgeOrderBody,
   CompleteDeliveryAddressBodySchema,
   type CompleteDeliveryAddressBody,
+  ChangeOrderNoteBodySchema,
+  type ChangeOrderNoteBody,
   CancelOrderBodySchema,
   type CancelOrderBody,
   AmendOrderBodySchema,

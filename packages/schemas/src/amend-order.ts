@@ -25,6 +25,9 @@ const AmendOrderBaseShape = {
   idempotency_key: IdempotencyKeySchema,
   // Optional: ein reiner Bestellartwechsel kopiert die bestehenden Positionen (ADR 0022).
   items: orderPositionsSchema(CreateOrderItemSchema).optional(),
+  // Die Fassung, auf der die Eingabe beruht. Passt sie nicht mehr, hat ein anderes Geraet inzwischen gespeichert,
+  // und die neuen Positionen naehmen dessen Aenderung still zurueck. Fehlt sie, gewinnt die letzte Aenderung.
+  expected_revision: z.number().int().positive().optional(),
 } as const;
 
 // Paketintern exportiert (nicht ueber index.ts), damit `http/` die engere Route-Form daraus ableitet
@@ -51,9 +54,11 @@ export type AmendOrderInput = z.infer<typeof AmendOrderInputSchema>;
 // Erwartbare Faelle als typisiertes Ergebnis, nie geworfen; Bedeutung wie bei createOrder. Die
 // Oeffnungszeit sperrt nur das Anlegen, nie das Aendern (ADR 0040, Nachtrag 2026-11-03).
 // `not_amendable`: nicht mehr offen oder bereits Zahlung erfasst.
+// `revision_changed`: Die genannte Fassung ist nicht mehr die gueltige; nichts wurde geschrieben.
 export const AmendOrderErrorSchema = z.enum([
   'not_found',
   'not_amendable',
+  'revision_changed',
   'invalid_input',
   'outside_delivery_area',
   'delivery_unavailable',

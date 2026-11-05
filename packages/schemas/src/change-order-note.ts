@@ -1,0 +1,50 @@
+import { z } from 'zod';
+import { ActorSchema } from './actor.js';
+import { MAX_NOTE_LENGTH } from './create-order.js';
+import { IdempotencyKeySchema } from './idempotency-key.js';
+import { UserRoleSchema } from './user-role.js';
+
+// Notiz einer offenen Bestellung aendern (FA-11 3d): Klasse a (ADR 0016), keine Fassung und kein Betrag,
+// daher ein eigener Befehl neben `amendOrder` (Muster ADR 0022, Nachtrag 2026-11-04). Dieselben Grenzen wie
+// beim Anlegen, Zeilenumbrueche bleiben erlaubt. Ein Nullbyte scheiterte sonst erst in der Datenbank.
+// `null` raeumt die Notiz. Rolle und Akteur setzt der Server, nie der Client-Body.
+export const ChangeOrderNoteInputSchema = z
+  .object({
+    order_id: z.uuid(),
+    // Wird heute nicht gelesen; Annahme und Inhaber duerfen beide aendern.
+    role: UserRoleSchema,
+    actor: ActorSchema,
+    // Pflicht, weil daran die Wiederholung haengt: Eine zweite Anfrage kann einen anderen Text tragen.
+    idempotency_key: IdempotencyKeySchema,
+    note: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_NOTE_LENGTH)
+      .refine((text) => !text.includes('\u0000'))
+      .nullable(),
+  })
+  .strict();
+export type ChangeOrderNoteInput = z.infer<typeof ChangeOrderNoteInputSchema>;
+
+// `changed:false`: Wiederholung mit demselben Schluessel oder derselbe Text wie gespeichert, kein Ereignis.
+// Der Text geht nie zurueck.
+const ChangeOrderNoteOkSchema = z.object({ ok: z.literal(true), changed: z.boolean() }).strict();
+// `not_amendable`: nicht mehr offen oder bereits Zahlung erfasst, dieselbe Regel wie beim Aendern.
+// `replay_mismatch`: Der Schluessel wurde schon benutzt, aber der Text stimmt nicht mit dem gespeicherten
+// ueberein. Ein Erfolg waere hier falsch, denn die neue Eingabe waere nicht gespeichert.
+export const ChangeOrderNoteErrorSchema = z.enum([
+  'not_found',
+  'not_amendable',
+  'replay_mismatch',
+  'invalid_input',
+]);
+export type ChangeOrderNoteError = z.infer<typeof ChangeOrderNoteErrorSchema>;
+const ChangeOrderNoteErrSchema = z
+  .object({ ok: z.literal(false), error: ChangeOrderNoteErrorSchema })
+  .strict();
+export const ChangeOrderNoteResultSchema = z.union([
+  ChangeOrderNoteOkSchema,
+  ChangeOrderNoteErrSchema,
+]);
+export type ChangeOrderNoteResult = z.infer<typeof ChangeOrderNoteResultSchema>;

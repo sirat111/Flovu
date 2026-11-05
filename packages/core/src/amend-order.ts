@@ -282,6 +282,12 @@ export async function amendOrder(
     return { ok: false, error: 'not_amendable' };
   }
 
+  // Unter der Sperre und nach der Wiederholungs-Pruefung: Eine Wiederholung traefe sonst auf die Fassung, die
+  // sie selbst angelegt hat. Nach `not_amendable`, weil es bei einer beendeten Bestellung nichts neu zu laden gibt.
+  if (data.expected_revision !== undefined && data.expected_revision !== currentRevision) {
+    return { ok: false, error: 'revision_changed' };
+  }
+
   const resolvedLines = await resolveAmendedLines(tx, data.order_id, data.items, currentRevision);
   if ('ok' in resolvedLines) return resolvedLines;
 

@@ -1,14 +1,22 @@
 import {
   AcknowledgeOrderResultSchema,
   AdvanceOrderResultSchema,
+  AmendOrderResultSchema,
   CancelOrderResultSchema,
+  ChangeOrderNoteResultSchema,
   CompleteDeliveryAddressResultSchema,
   DayOrdersResponseSchema,
+  ErrorCodeResponseSchema,
   InvalidInputResponseSchema,
   PhoneSuffixSearchResponseSchema,
   type AcknowledgeOrderBody,
   type AdvanceOrderBody,
+  type AmendOrderBody,
+  type AmendOrderError,
+  type AmendOrderWarning,
   type CancelOrderBody,
+  type ChangeOrderNoteBody,
+  type ChangeOrderNoteError,
   type CompleteDeliveryAddressBody,
   type CompleteDeliveryAddressError,
   type DayOrdersResponse,
@@ -29,6 +37,7 @@ import {
   readParsed,
   retryAfterSecondsOf,
   timedRequest,
+  type TransportFailure,
 } from './http';
 import type { TransportSignal } from '../connectivity/transport-signal';
 
@@ -96,6 +105,45 @@ export interface OrdersApi {
   ): Promise<CompleteDeliveryAddressOutcome>;
 }
 
+// Ausgang des Änderns. Maßgeblich ist wie beim Anlegen (ADR 0043), ob er SICHER ist:
+//  - `ok`: 200 mit gültiger Erfolgs-Form, mit der Fassung und der Warnung des Servers.
+//  - `rejected`: Der Server hat sicher nichts geändert: 409 mit bekanntem Code, 404, 400 mit Feldpfaden (nie
+//    Werten), 403 der Herkunftsprüfung.
+//  - `session_expired`: 401; die Sitzung prüft der Server vor dem Befehl.
+//  - `unclear`: alles andere (Netz, Zeitlimit, 5xx, eine Antwort, die wir nicht verstehen). Ob eine neue
+//    Fassung entstand, ist offen; wiederholt wird nur mit demselben Schlüssel und demselben Body.
+export type AmendRejectionCode = AmendOrderError | 'forbidden_origin' | 'unknown';
+
+export type AmendOrderOutcome =
+  | {
+      readonly status: 'ok';
+      readonly revision: number;
+      readonly changed: boolean;
+      readonly warnings: readonly AmendOrderWarning[];
+    }
+  | {
+      readonly status: 'rejected';
+      readonly error: AmendRejectionCode;
+      readonly paths: readonly string[];
+    }
+  | { readonly status: 'session_expired' }
+  | { readonly status: 'unclear' };
+
+// Notiz ändern: Wie beim Nachtrag der Adresse bleibt das Blatt bei einem Fehler offen; die 409 nennt ihren
+// Code (`null` bei einer unlesbaren Antwort), die 400 nur Feldpfade.
+export type ChangeOrderNoteOutcome =
+  | { readonly status: 'ok'; readonly changed: boolean }
+  | { readonly status: 'conflict'; readonly error: ChangeOrderNoteError | null }
+  | { readonly status: 'rejected'; readonly paths: readonly string[] }
+  | { readonly status: Exclude<Failure, 'bad_request'> | 'not_found' | 'forbidden' };
+
+// Eigene Schnittstelle neben `OrdersApi`: Ohne sie zeigt das Detailblatt weder „Ändern“ noch „Notiz ändern“,
+// und die Test-Doubles der Übersicht bleiben gültig.
+export interface OrderAmendApi {
+  amendOrder(id: string, body: AmendOrderBody): Promise<AmendOrderOutcome>;
+  changeOrderNote(id: string, body: ChangeOrderNoteBody): Promise<ChangeOrderNoteOutcome>;
+}
+
 // Eigene Schnittstelle neben `OrdersApi`: die Übersicht braucht die Tagesliste nicht, und ihre
 // Test-Doubles bleiben ohne sie gültig.
 export interface DayOrdersApi {
@@ -128,7 +176,7 @@ export function createOrdersApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   transport?: TransportSignal,
-): OrdersApi & DayOrdersApi & DaySearchApi & OrderHistoryApi {
+): OrdersApi & DayOrdersApi & DaySearchApi & OrderHistoryApi & OrderAmendApi {
   // `handle` liest auch den Koerper innerhalb des Zeitlimits (siehe http.ts).
   function request<T>(path: string, init: RequestInit, handle: (res: Response) => T | Promise<T>) {
     return timedRequest(
@@ -284,5 +332,87 @@ export function createOrdersApi(
         },
       );
     },
+
+    async amendOrder(id, body) {
+      const result = await post(`/orders/${encodeURIComponent(id)}/amend`, body, amendOutcomeOf);
+      // Transportfehler (Netz, Zeitlimit, Lesefehler): die Anfrage kann angekommen sein.
+      return isTransportFailure(result) ? { status: 'unclear' } : result;
+    },
+
+    changeOrderNote(id, body) {
+      return post(
+        `/orders/${encodeURIComponent(id)}/note`,
+        body,
+        async (res): Promise<ChangeOrderNoteOutcome> => {
+          if (res.status === 404) return { status: 'not_found' };
+          if (res.status === 403) return { status: 'forbidden' };
+          if (res.status === 409) {
+            const result = await readParsed(res, ChangeOrderNoteResultSchema);
+            return { status: 'conflict', error: result?.ok === false ? result.error : null };
+          }
+          if (res.status === 400) {
+            const result = await readParsed(res, InvalidInputResponseSchema);
+            return {
+              status: 'rejected',
+              paths: result?.issues?.map((issue) => issue.path) ?? [],
+            };
+          }
+          if (res.status === 401) return { status: 'session_expired' };
+          if (res.status !== 200) return { status: 'error' };
+          const result = await readParsed(res, ChangeOrderNoteResultSchema);
+          return result?.ok === true
+            ? { status: 'ok', changed: result.changed }
+            : { status: 'error' };
+        },
+      );
+    },
   };
+}
+
+function isTransportFailure(
+  result: AmendOrderOutcome | TransportFailure,
+): result is TransportFailure {
+  return result.status === 'network' || result.status === 'timeout' || result.status === 'error';
+}
+
+// Nur was sicher verstanden ist, gilt als Ausgang; alles andere ist `unclear`.
+async function amendOutcomeOf(res: Response): Promise<AmendOrderOutcome> {
+  if (res.status === 401) return { status: 'session_expired' };
+  if (res.status === 200) {
+    const result = await readParsed(res, AmendOrderResultSchema);
+    if (result?.ok !== true) return { status: 'unclear' };
+    return {
+      status: 'ok',
+      revision: result.revision,
+      changed: result.changed,
+      warnings: result.warnings,
+    };
+  }
+  if (res.status === 409) {
+    const result = await readParsed(res, AmendOrderResultSchema);
+    if (result === undefined || result.ok) return { status: 'unclear' };
+    return { status: 'rejected', error: result.error, paths: [] };
+  }
+  // 404 trägt bewusst keine Einzelheiten. Ohne den Code des Servers ist es eine allgemeine Ablehnung.
+  if (res.status === 404) {
+    const body = await readParsed(res, ErrorCodeResponseSchema);
+    const error = body?.error === 'not_found' ? 'not_found' : 'unknown';
+    return { status: 'rejected', error, paths: [] };
+  }
+  // Herkunftsprüfung: vor jeder Verarbeitung abgelehnt. Jedes andere 403 bleibt unklar.
+  if (res.status === 403) {
+    const body = await readParsed(res, ErrorCodeResponseSchema);
+    return body?.error === 'forbidden_origin'
+      ? { status: 'rejected', error: 'forbidden_origin', paths: [] }
+      : { status: 'unclear' };
+  }
+  if (res.status === 400) {
+    const result = await readParsed(res, InvalidInputResponseSchema);
+    return {
+      status: 'rejected',
+      error: 'invalid_input',
+      paths: result?.issues?.map((issue) => issue.path) ?? [],
+    };
+  }
+  return { status: 'unclear' };
 }

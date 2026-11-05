@@ -97,6 +97,17 @@ describe('AmendOrderInputSchema — rejects invalid shapes', () => {
   });
 });
 
+describe('expected_revision', () => {
+  it('is optional and takes a positive whole number', () => {
+    expect(AmendOrderInputSchema.safeParse(base).success).toBe(true);
+    expect(AmendOrderInputSchema.safeParse({ ...base, expected_revision: 3 }).success).toBe(true);
+  });
+
+  it.each([[0], [-1], [1.5], ['1'], [null]])('rejects %j', (expected_revision) => {
+    expect(AmendOrderInputSchema.safeParse({ ...base, expected_revision }).success).toBe(false);
+  });
+});
+
 describe('AmendOrderErrorSchema — fixed error set (ADR 0022)', () => {
   const ERRORS = [
     'not_found',
@@ -106,6 +117,7 @@ describe('AmendOrderErrorSchema — fixed error set (ADR 0022)', () => {
     'delivery_unavailable',
     'price_missing',
     'item_unavailable',
+    'revision_changed',
   ] as const;
 
   it.each(ERRORS)('accepts error %s', (error) => {

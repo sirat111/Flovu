@@ -28,6 +28,7 @@ import {
   createOrdersApi,
   type DayOrdersApi,
   type DaySearchApi,
+  type OrderAmendApi,
   type OrderHistoryApi,
   type OrdersApi,
 } from './api/orders';
@@ -463,6 +464,7 @@ export interface AppProps {
   readonly daySearchApi?: DaySearchApi;
   readonly orderHistoryApi?: OrderHistoryApi;
   readonly newOrderApi?: NewOrderApi;
+  readonly orderAmendApi?: OrderAmendApi;
   // Takt der Sitzungsprüfung, solange die Hülle steht: ruft `onTick` regelmäßig, liefert ein Ende.
   // Hereingereicht, damit Tests den Takt selbst schlagen.
   readonly sessionTicker?: SessionTicker;
@@ -555,6 +557,7 @@ function AppScreens({
   daySearchApi = defaultOrdersApi,
   orderHistoryApi = defaultOrdersApi,
   newOrderApi = defaultNewOrderApi,
+  orderAmendApi = defaultOrdersApi,
   sessionTicker = defaultSessionTicker,
   drafts,
   connection,
@@ -1256,6 +1259,7 @@ function AppScreens({
           daySearchApi={daySearchApi}
           orderHistoryApi={orderHistoryApi}
           newOrderApi={newOrderApi}
+          orderAmendApi={orderAmendApi}
           drafts={drafts}
           connection={connection}
           outageMarks={outageMarks}

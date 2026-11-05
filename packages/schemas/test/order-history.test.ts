@@ -44,6 +44,12 @@ const ADDRESS_COMPLETED = {
   actor_kind: 'staff',
   reason_code: null,
 } as const;
+const NOTE_CHANGED = {
+  type: 'order.note_changed',
+  occurred_at: AT,
+  actor_kind: 'staff',
+  reason_code: null,
+} as const;
 const DELIVERED = {
   type: 'order.delivered',
   occurred_at: AT,
@@ -74,6 +80,7 @@ const ALL = [
   ACKNOWLEDGED,
   AMENDED,
   ADDRESS_COMPLETED,
+  NOTE_CHANGED,
   DELIVERED,
   HANDED_OVER,
   ENDED_UNPAID,
@@ -165,6 +172,7 @@ describe('OrderHistoryEntrySchema', () => {
       ACKNOWLEDGED,
       AMENDED,
       ADDRESS_COMPLETED,
+      NOTE_CHANGED,
       DELIVERED,
       HANDED_OVER,
     ]) {

@@ -169,7 +169,7 @@ import {
 
 const ORDER_TYPES: readonly OrderType[] = ['delivery', 'pickup', 'takeaway'];
 
-const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
+export const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
   position_limit: `Höchstens ${MAX_ORDER_POSITIONS} Positionen je Bestellung.`,
   quantity_limit: `Menge höchstens ${MAX_POSITION_QUANTITY} je Position.`,
   option_limit: EXTRAS_LIMIT_TEXT,
@@ -474,18 +474,18 @@ const BACK_ONLINE_LOCKED_TEXT =
 const OPEN_DURING_OUTAGE_TEXT =
   'Während der Störung offen — schon auf Papier aufgenommen? Dann verwerfen, nicht zusätzlich anlegen.';
 
-const SEARCH_OFFLINE_TEXT =
+export const SEARCH_OFFLINE_TEXT =
   'Artikelsuche ohne Verbindung nicht verfügbar. Suche leeren und über die Kategorien wählen.';
 
 // Das Senden durfte nicht beginnen, weil sich der Entwurf inzwischen geändert hat.
 const STALE_TEXT = 'Die Eingabe hat sich gerade geändert. Bitte noch einmal „Bestellung anlegen“.';
 
-interface MenuEntry {
+export interface MenuEntry {
   readonly item: OrderingMenuItem;
   readonly variant: OrderingMenuVariant;
 }
 
-function entriesByVariant(menu: OrderingMenu): ReadonlyMap<string, MenuEntry> {
+export function entriesByVariant(menu: OrderingMenu): ReadonlyMap<string, MenuEntry> {
   const entries = new Map<string, MenuEntry>();
   for (const category of menu.categories) {
     for (const item of category.items) {
@@ -497,14 +497,14 @@ function entriesByVariant(menu: OrderingMenu): ReadonlyMap<string, MenuEntry> {
 
 const NO_ENTRIES: ReadonlyMap<string, MenuEntry> = new Map<string, MenuEntry>();
 
-interface ItemOnMenu {
+export interface ItemOnMenu {
   readonly item: OrderingMenuItem;
   readonly categoryId: string;
   readonly categoryName: string;
 }
 
 // Artikel der geladenen Karte nach ID: die Treffer der Suche tragen keine Größen.
-function itemsById(menu: OrderingMenu): ReadonlyMap<string, ItemOnMenu> {
+export function itemsById(menu: OrderingMenu): ReadonlyMap<string, ItemOnMenu> {
   const items = new Map<string, ItemOnMenu>();
   for (const category of menu.categories) {
     for (const item of category.items) {
@@ -519,7 +519,7 @@ const NO_ITEMS: ReadonlyMap<string, ItemOnMenu> = new Map<string, ItemOnMenu>();
 // Gewählte Extras einer Position als „+ Name“: aus der Karte (in deren Reihenfolge; ein Extra, das nicht
 // mehr darauf steht, als solches benannt), sonst aus der Rechnung des Servers, sonst ein Hinweis — nie
 // still nichts, wenn Extras gewählt sind.
-function extrasOf(
+export function extrasOf(
   item: OrderingMenuItem | undefined,
   optionIds: readonly string[],
   serverLine: QuoteLine | undefined,
@@ -540,7 +540,7 @@ function extrasOf(
 }
 
 // Stand eines Treffers ohne Größen aus der Karte.
-function hitStateText(menu: MenuState): string {
+export function hitStateText(menu: MenuState): string {
   if (menu.kind === 'ready') return 'nicht auf der geladenen Karte';
   if (menu.kind === 'loading') return 'Karte wird geladen';
   return 'Karte nicht geladen';
@@ -551,7 +551,7 @@ const SHEET_WITHOUT_MENU_TEXT = 'Extras und Notiz erst, wenn die Karte geladen i
 
 // Name einer Position: aus der Karte, sonst aus der Rechnung des Servers, sonst ein Platzhalter, der den
 // Stand nennt.
-function lineLabel(
+export function lineLabel(
   entry: MenuEntry | undefined,
   serverLine: QuoteLine | undefined,
   menu: MenuState,
@@ -566,7 +566,7 @@ function lineLabel(
   return 'Artikel (Karte nicht geladen)';
 }
 
-function useMenu(api: NewOrderApi, onSessionExpired: () => void) {
+export function useMenu(api: NewOrderApi, onSessionExpired: () => void) {
   const [state, setState] = useState<MenuState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const onExpiredRef = useRef(onSessionExpired);
@@ -604,7 +604,7 @@ function useMenu(api: NewOrderApi, onSessionExpired: () => void) {
 }
 
 // Orte des Liefergebiets, einmal je Seite geladen (wie die Karte); ohne Orte keine Ortswahl.
-function usePlaces(api: NewOrderApi, onSessionExpired: () => void) {
+export function usePlaces(api: NewOrderApi, onSessionExpired: () => void) {
   const [state, setState] = useState<PlacesState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const onExpiredRef = useRef(onSessionExpired);

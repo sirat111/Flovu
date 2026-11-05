@@ -30,7 +30,7 @@ const HOUSE = '77Q';
 const FLOOR = 'Drittes OG (erfunden)';
 const OTHER_STREET = 'Zweitgeraet-Weg (erfunden)';
 const OTHER_HOUSE = '88Q';
-const FINAL_TEXT = 'Nach dem Speichern lässt sich die Adresse hier nicht mehr ändern.';
+const FINAL_TEXT = 'Später lässt sich die Adresse über „Ändern“ im Detailblatt korrigieren.';
 const INVISIBLE_TEXT =
   'So nicht möglich, vermutlich ein unsichtbares Zeichen. Feld leeren und neu tippen.';
 
@@ -229,6 +229,27 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+describe('the conflict names the way to correct it', () => {
+  it('a known conflict points to „Ändern“, no longer to cancelling and creating anew', async () => {
+    const { api } = makeApi({
+      details: [detail(), detail({ street: OTHER_STREET, house_number: OTHER_HOUSE })],
+      answers: [{ status: 'conflict', error: 'not_pending' }],
+    });
+    renderView(api);
+    const sheet = await openAddressSheet();
+    fireEvent.change(streetOf(sheet), { target: { value: STREET } });
+    fireEvent.change(houseOf(sheet), { target: { value: HOUSE } });
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Adresse speichern' }));
+
+    await within(sheet).findByText(/Gilt jetzt/);
+    expect(sheet.textContent).toContain(
+      'Stimmt die geltende Adresse nicht, dem Fahrer Bescheid sagen oder im Detailblatt über „Ändern“ korrigieren.',
+    );
+    expect(sheet.textContent).not.toContain('neu anlegen');
+  });
+});
+
 describe('Knopf „Adresse nachtragen“ im Detailblatt', () => {
   it('steht bei einer Lücke vor den anderen Nebenaktionen', async () => {
     renderView(makeApi({}).api);
@@ -412,7 +433,7 @@ describe('Dialog', () => {
     expect(within(sheet).queryByRole('alert')).toBeNull();
   });
 
-  it('nennt die Endgültigkeit beim Öffnen, aber nicht Name oder Ort; Straße und Hausnummer heißen Pflicht', async () => {
+  it('nennt den späteren Korrekturweg beim Öffnen, aber nicht Name oder Ort; Straße und Hausnummer heißen Pflicht', async () => {
     renderView(makeApi({}).api);
 
     const sheet = await openAddressSheet();

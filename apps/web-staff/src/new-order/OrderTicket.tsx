@@ -156,6 +156,7 @@ export function OrderTicket({
   editHint = false,
   manualTotal = NO_MANUAL_TOTAL,
   reasonNamedBeside = false,
+  totalLabel = 'Summe',
 }: {
   readonly draft: OrderDraft;
   readonly lines: readonly TicketLine[];
@@ -182,6 +183,8 @@ export function OrderTicket({
   // Fehlbetrag. Der Satz im Zettel fiele dann doppelt und kostete die Zeile, die bei niedriger Höhe die Seite
   // zum Scrollen brächte.
   readonly reasonNamedBeside?: boolean;
+  // Bezeichnung der fetten Summenzeile; beim Ändern „Neue Summe“ (Prototyp).
+  readonly totalLabel?: string;
 }) {
   const titleId = useId();
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -283,6 +286,7 @@ export function OrderTicket({
           onEditTotal={manualTotal.onEdit}
           reasonNamedBeside={reasonNamedBeside}
           manualUnconfirmed={manualTotal.setWithoutSum}
+          totalLabel={totalLabel}
         />
         {manualTotal.setWithoutSum ? <ManualTotalMark onRevert={manualTotal.onRevert} /> : null}
         {actions}
@@ -415,15 +419,17 @@ function TotalRow({
   cents,
   onEdit,
   describedBy,
+  label,
 }: {
   readonly cents: Cents;
+  readonly label: string;
   readonly onEdit: (() => void) | undefined;
   readonly describedBy: string | undefined;
 }) {
   if (onEdit === undefined) {
     return (
       <>
-        <span className="total">Summe</span>
+        <span className="total">{label}</span>
         <span className="total">{formatCents(cents)}</span>
       </>
     );
@@ -436,7 +442,7 @@ function TotalRow({
       aria-describedby={describedBy}
       onClick={onEdit}
     >
-      <span className="total">Summe</span>{' '}
+      <span className="total">{label}</span>{' '}
       <span className="total sum__amount">
         {formatCents(cents)}
         <PenIcon />
@@ -453,6 +459,7 @@ function TicketSum({
   onEditTotal,
   reasonNamedBeside,
   manualUnconfirmed,
+  totalLabel,
 }: {
   readonly preview: OrderPreviewState;
   readonly orderType: OrderType;
@@ -461,6 +468,7 @@ function TicketSum({
   readonly reasonNamedBeside: boolean;
   // Ein Betrag von Hand ist gesetzt, der Server bestätigt ihn nicht: keine Zeile fett.
   readonly manualUnconfirmed: boolean;
+  readonly totalLabel: string;
 }) {
   const changedId = useId();
   switch (preview.kind) {
@@ -547,6 +555,7 @@ function TicketSum({
               cents={manual?.total_cents ?? quote.charge.computed_total_cents}
               onEdit={onEditTotal}
               describedBy={manual === null ? undefined : changedId}
+              label={totalLabel}
             />
             {manual === null ? null : <ChangedHint id={changedId} manual={manual} />}
           </>
