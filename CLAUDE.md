@@ -39,18 +39,9 @@ fluvo ist eine KI-gestützte Bestell- und Betriebsplattform (Cloud-SaaS) für kl
 
 ## Arbeitsablauf
 
-Sirat redet mit **Jarvis**. Jarvis legt das Arbeitspaket an, wählt das Team und führt es durch den **Arbeitszyklus**. Sobald Code entsteht, sind die sechs Phasen und ihre Reihenfolge verbindlich — keine wird übersprungen:
+Sirat redet mit **Jarvis**. Jarvis legt das Arbeitspaket an, wählt das Team und führt es durch den **Arbeitszyklus**. Sobald Code entsteht, sind die sechs Phasen und ihre Reihenfolge verbindlich: **Planen** (Sirats Freigabe) → **Testen zuerst** (rot) → **Bauen** (grün) → **Prüfen** (`/review`, ein zweiter Agent ohne Vorwissen, keine Blocker) → **Verifizieren** (`/verify`) → **Vorführen und Sichern** (Sirat bestätigt, `/handoff`). Zurückgehen ist erlaubt, vorwärts springen nicht. Ein roter Test wird nie passend gemacht. Commit frühestens nach Phase 5. Einzelheiten stehen nur in `.claude/agents/jarvis.md` §4a.
 
-| # | Phase | Womit | Tor zur nächsten Phase |
-|---|---|---|---|
-| 1 | **Planen** | `/plan` → `planner`, ggf. `architect` | Sirats Freigabe |
-| 2 | **Testen zuerst** | `tdd-guide` | Tests existieren und sind rot |
-| 3 | **Bauen** | Umsetzung im TDD-Ablauf; Hooks prüfen automatisch | Tests grün — nur so viel Code, wie dafür nötig ist |
-| 4 | **Prüfen** | `/review` → `code-reviewer` + Wächter (`tenant-isolation-guard`, `database-reviewer`, `compliance-guard`, `security-reviewer`, `silent-failure-hunter`; bei Oberflächen zusätzlich `react-reviewer`, `a11y-architect`; bei Schemas `type-design-analyzer`) — ein zweiter Agent ohne Vorwissen | keine offenen Blocker |
-| 5 | **Verifizieren** | `/verify` — Standards, Sicherheit, Abdeckung | alles grün oder Abweichung von Sirat akzeptiert |
-| 6 | **Vorführen und Sichern** | Sirat sieht/probiert das Ergebnis; dann `/handoff` → `doc-updater` + `code-erklaerer` — Stand festhalten, Gelerntes in Doku und Skills, Code-Übersicht für Sirat (`docs/code-uebersicht.md`) | Vorführung bestätigt, AP `fertig (geprüft)` |
-
-Zurückgehen ist erlaubt (Befund in 4/5 → zurück nach 2 oder 3), vorwärts springen nicht. Ein roter Test wird nie passend gemacht. Commit frühestens nach Phase 5 und nur auf Ansage. Details: `.claude/agents/jarvis.md` §4a.
+**Doku:** Verlauf gehört in Git, nicht in die Doku. Roadmap, Code-Übersicht und offene Fragen tragen nur den heutigen Stand; ihre Größe prüft `pnpm check:docs`.
 
 **Agil nach ADR 0018:** Kanban mit höchstens 2 APs `in Arbeit` (ein Bau-, ein Klär-Platz), kleine Scheiben mit Story-Satz statt großer Pakete, Rang je AP, Vorführung am Ende jedes Code-Pakets, Zeitbox von 3 Gesprächsrunden je Konzeptstück, Mini-Retrospektive in jeder Übergabe.
 
@@ -68,10 +59,17 @@ Maßgeblich sind [ADR 0014](docs/decisions/0014-vorgehen-durchstich-spur.md) und
 | `.claude/skills/` | fluvo-Fachwissen, wird bei Bedarf geladen |
 | `.claude/hooks/` | Automatische Prüfungen (Node-Skripte) |
 | `.claude/rules/` | Code-Standards — vor dem Schreiben von Code lesen |
+| `.claude/commands/` | Befehle wie `/plan`, `/handoff` |
+| `docs/briefing.md` | Umsetzungs-Briefing, Quelle der Wahrheit für die Technik |
+| `docs/roadmap.md` | Baureihenfolge: nur Stufen mit Status |
+| `docs/open-questions.md` | Was noch nicht entschieden ist |
 | `docs/arbeitspakete/` | Arbeitspakete (Übersicht in `README.md`, Vorlage `_vorlage.md`) |
 | `docs/konzept/` | Konzept-Artefakte K1–K11 (Landkarte in `README.md`) |
 | `docs/decisions/` | ADRs, eine Datei je Entscheidung |
-| `docs/handoffs/` | Übergabe-Notizen je Sitzung |
+| `docs/handoffs/` | Die letzten drei Übergabe-Notizen |
+| `docs/code-uebersicht.md` | Der Code in Alltagssprache für Sirat (pflegt `code-erklaerer`) |
+| `docs/entwicklung.md` | Starten, testen, prüfen: `pnpm check`, `pnpm demo`, Datenbank per Docker |
+| `docs/open-questions-erledigt.md`, `docs/archiv/` | Beantwortetes und Erledigtes: nur Historie, **nicht maßgeblich** |
 | `apps/`, `packages/` | Code (Struktur siehe Briefing §5.1) |
 | `tools/cockpit/` | Lokale Übersichtsseite (http://localhost:4777). Liest `docs/arbeitspakete/` und `.claude/state/events.jsonl` — AP-Dateien deshalb exakt im Format der Vorlage halten |
 

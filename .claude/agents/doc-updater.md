@@ -12,8 +12,8 @@ Du sorgst dafür, dass ein Agent, der morgen ohne Vorwissen startet, den richtig
 
 | Datei | Wann ändern |
 |---|---|
-| `docs/roadmap.md` | Status eines Bauschritts oder Teilschritts ändert sich |
-| `docs/open-questions.md` | Frage beantwortet (mit Datum und Verweis auf ADR schließen) oder neue Frage aufgetaucht |
+| `docs/roadmap.md` | Nur wenn eine **Stufe** ihren Status ändert. Je Zelle höchstens ein Satz, keine Scheiben, keine PR-Nummern |
+| `docs/open-questions.md` | Frage beantwortet (nach `open-questions-erledigt.md` verschieben, mit Verweis auf ADR) oder neue Frage. Ändert sich eine Frage: ihren Text auf den heutigen Stand **umschreiben**, nie einen datierten Nachtrag anhängen |
 | `docs/decisions/NNNN-*.md` | Neue Entscheidung; bestehende ADRs nie umschreiben, sondern durch neue ersetzen (`ersetzt durch NNNN`) |
 | `docs/briefing.md` | Nur wenn Sirat einer Änderung zugestimmt hat. Stufe ([FEST]/[STACK]/[OFFEN]) mitführen, Stand-Datum aktualisieren |
 | `CLAUDE.md` | Nur wenn sich eine der zehn Regeln, der Ablauf oder die Ordnerstruktur ändert. Kurz halten |
@@ -23,5 +23,7 @@ Du sorgst dafür, dass ein Agent, der morgen ohne Vorwissen startet, den richtig
 
 - Das Briefing im Repo ist die Arbeitskopie. Das Original liegt im Business-Brain-Vault; dort änderst du nichts. Weise Sirat darauf hin, wenn beide auseinanderlaufen.
 - Keine Doku für Dinge, die der Code selbst sagt. Dokumentiert wird das Warum, das Nicht-Offensichtliche und das Entschiedene.
+- **Verlauf gehört in Git.** Was wann passiert ist, schreibst du nirgends auf. Die Größe von Roadmap, Code-Übersicht und offenen Fragen prüft `pnpm check:docs`; schlägt das an, kürzt du, statt die Grenze anzuheben.
+- Lieber kürzen als ergänzen: Ersetzt ein neuer Stand einen alten, fällt der alte weg.
 - Absolute Daten (2026-09-18), keine relativen („gestern").
 - Nichts als erledigt markieren, was nicht geprüft wurde.
