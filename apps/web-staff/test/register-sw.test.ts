@@ -23,12 +23,47 @@ afterEach(() => {
 });
 
 describe('registerServiceWorker', () => {
+  it('gibt die Registrierung heraus, damit neue Fassungen erkannt werden können', async () => {
+    const registration = { scope: '/' };
+    stubServiceWorker(vi.fn<RegisterFn>().mockResolvedValue(registration));
+    setReadyState('complete');
+
+    await expect(registerServiceWorker()).resolves.toBe(registration);
+  });
+
+  it('gibt die Registrierung auch heraus, wenn erst das Ende des Ladens abgewartet wird', async () => {
+    const registration = { scope: '/' };
+    stubServiceWorker(vi.fn<RegisterFn>().mockResolvedValue(registration));
+    setReadyState('loading');
+
+    const pending = registerServiceWorker();
+    window.dispatchEvent(new Event('load'));
+
+    await expect(pending).resolves.toBe(registration);
+  });
+
+  it('liefert nach einem Fehlschlag keine Registrierung und meldet ihn', async () => {
+    const failure = new Error('registrierung abgelehnt');
+    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    stubServiceWorker(vi.fn<RegisterFn>().mockRejectedValue(failure));
+    setReadyState('complete');
+
+    await expect(registerServiceWorker()).resolves.toBeNull();
+    expect(report).toHaveBeenCalledWith(expect.any(String), failure);
+  });
+
+  it('liefert ohne Service Worker keine Registrierung', async () => {
+    setReadyState('complete');
+
+    await expect(registerServiceWorker()).resolves.toBeNull();
+  });
+
   it('registriert sofort, wenn die Seite schon fertig geladen ist', () => {
     const register = vi.fn<RegisterFn>().mockResolvedValue({});
     stubServiceWorker(register);
     setReadyState('complete');
 
-    registerServiceWorker();
+    void registerServiceWorker();
 
     expect(register).toHaveBeenCalledWith('/sw.js', { scope: '/' });
   });
@@ -38,7 +73,7 @@ describe('registerServiceWorker', () => {
     stubServiceWorker(register);
     setReadyState('loading');
 
-    registerServiceWorker();
+    void registerServiceWorker();
     expect(register).not.toHaveBeenCalled();
 
     window.dispatchEvent(new Event('load'));
@@ -52,7 +87,7 @@ describe('registerServiceWorker', () => {
     stubServiceWorker(register);
     setReadyState('complete');
 
-    registerServiceWorker();
+    void registerServiceWorker();
 
     await vi.waitFor(() => {
       expect(report).toHaveBeenCalledWith(expect.any(String), failure);
@@ -62,7 +97,7 @@ describe('registerServiceWorker', () => {
   it('tut nichts, wenn der Browser keinen Service Worker kennt', () => {
     setReadyState('complete');
     expect(() => {
-      registerServiceWorker();
+      void registerServiceWorker();
     }).not.toThrow();
   });
 });

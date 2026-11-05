@@ -6,11 +6,19 @@
 export type SubmissionSignal = 'none' | 'open' | 'pending';
 
 let signal: SubmissionSignal = 'none';
+const listeners = new Set<() => void>();
 
 export function setSubmissionSignal(value: SubmissionSignal): void {
+  if (signal === value) return;
   signal = value;
+  for (const listener of [...listeners]) listener();
 }
 
 export function submissionSignal(): SubmissionSignal {
   return signal;
+}
+
+export function subscribeSubmissionSignal(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
