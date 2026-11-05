@@ -8,7 +8,7 @@ import {
 } from '@fluvo/schemas';
 import { sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
-import { getDb, type Tx } from './pool.js';
+import { runInTransaction, type Tx } from './pool.js';
 import { withTenant } from './with-tenant.js';
 
 // Tenant-agnostische Auth-Resolver (ADR 0025): Token sind global eindeutig, damit sie den Tenant erst
@@ -33,7 +33,7 @@ async function inTokenLookup<T>(
   fn: (tx: Tx, hash: string) => Promise<T>,
 ): Promise<T> {
   const hash = hashAuthToken(token);
-  return getDb().transaction(async (tx) => {
+  return runInTransaction(async (tx) => {
     await tx.execute(sql`select set_config('app.auth_token_hash', ${hash}, true)`);
     return fn(tx, hash);
   });

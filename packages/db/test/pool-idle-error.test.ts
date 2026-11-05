@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 // Ein Fehler einer Verbindung im Leerlauf (Server neu gestartet, Netz weg) kommt als 'error'-Ereignis am
 // Pool an. Ohne Zuhörer wirft Node es als unbehandelten Fehler und beendet den Prozess. Echter pg-Pool,
 // ohne Verbindung aufzubauen: geprüft wird nur das Ereignis am Pool.
-import { type PoolErrorLogEntry, createPool, resolvePoolConfig } from '../src/pool.js';
+import {
+  type PoolErrorLogEntry,
+  createPool,
+  getPool,
+  resolvePoolConfig,
+  setDatabaseErrorLog,
+} from '../src/pool.js';
 
 function poolWithLog(): { pool: ReturnType<typeof createPool>; entries: PoolErrorLogEntry[] } {
   const entries: PoolErrorLogEntry[] = [];
@@ -49,5 +55,28 @@ describe('createPool idle error handling', () => {
     pool.emit('error', 'host db.internal unreachable');
     expect(entries).toEqual([{ event: 'db_pool_idle_error', name: 'unknown' }]);
     await pool.end();
+  });
+});
+
+// Der Pool entsteht beim ersten Zugriff irgendwo im Prozess, der Logger erst beim Aufbau der App: das
+// Ziel muss deshalb auch für einen schon bestehenden Pool gelten.
+describe('setDatabaseErrorLog', () => {
+  afterEach(() => {
+    setDatabaseErrorLog();
+    vi.restoreAllMocks();
+  });
+
+  it('leitet Fehler des schon bestehenden Pools an das gesetzte Ziel', () => {
+    const pool = getPool();
+    const entries: PoolErrorLogEntry[] = [];
+    setDatabaseErrorLog((entry) => entries.push(entry));
+    pool.emit('error', Object.assign(new Error('host db.internal'), { code: '57P01' }));
+    expect(entries).toEqual([{ event: 'db_pool_idle_error', name: 'Error', code: '57P01' }]);
+  });
+
+  it('schreibt ohne gesetztes Ziel eine Zeile auf stderr', () => {
+    const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    getPool().emit('error', new TypeError('socket closed'));
+    expect(write).toHaveBeenCalledWith('{"event":"db_pool_idle_error","name":"TypeError"}\n');
   });
 });

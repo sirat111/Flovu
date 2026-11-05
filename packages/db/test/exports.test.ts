@@ -17,6 +17,7 @@ const ALLOWED_EXPORTS = [
   'resolveDeviceByToken',
   'resolveInvitationByToken',
   'resolveSession',
+  'setDatabaseErrorLog',
   'sql',
   'withTenant',
 ];

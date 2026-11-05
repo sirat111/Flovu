@@ -1,5 +1,6 @@
 import fastifyStatic from '@fastify/static';
 import { ORDER_LIST_LIMIT } from '@fluvo/core';
+import { setDatabaseErrorLog } from '@fluvo/db';
 import { fastify, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
@@ -180,6 +181,13 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     globalLimit: Number.POSITIVE_INFINITY,
   });
   const app = fastify(serverOptions(options));
+
+  // Ohne Logziel bleibt die Zeile auf stderr, damit der Wegfall einer Verbindung nie unsichtbar ist.
+  if (options.log !== undefined) {
+    setDatabaseErrorLog((entry) => {
+      app.log.error(entry, 'database connection error');
+    });
+  }
 
   // Fastify-eigene Client-Fehler behalten ihren Status und Code, aber nie Meldung oder Eingabe.
   app.setErrorHandler(async (error: unknown, request, reply) => {
