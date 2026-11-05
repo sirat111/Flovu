@@ -193,6 +193,16 @@ Der `delivery`-Zweig verzweigt **nur** an `order_type`, nie an `channel` (Regel 
 - **Neuer typisierter Fehler `price_missing`** (Extra gefunden, aber **kein Aufpreissatz** für die gewählte Größe — **kein stilles 0 €**). Unbekannt/fremd/artikelfremd/archiviert → `not_found`; **`not_found` gewinnt vor `price_missing`**.
 - Tabellen `menu_options` (Extras ohne Preis) / `menu_option_variant_prices` (Migration `0004`, RLS, Laufzeitrolle **nur SELECT**); die Preiszeile trägt `item_id` und **dreispaltige** FKs (Extra und Variante nur zum **selben Artikel**), `surcharge_cents ≥ 0`, `unique (tenant_id, option_id, variant_id)`; in `0004` auch `unique (tenant_id, item_id, id)` auf `menu_item_variants` nachgezogen. **Nicht in dieser Scheibe:** Pflegebefehl, Mengen je Extra, Pflicht-/Auswahlgruppen, kostenlose Abwahl, eigener Steuersatz je Extra, Extras im Karten-Leseweg (Q37).
 
+### AP-075: „Ohne"-Zutaten mit Ausgleich ([ADR 0049](../../../docs/decisions/0049-ohne-zutaten-ausgleich.md), `order-pricing.ts`/`order-lines.ts`)
+
+Weglassen allein macht nicht billiger; eine weggelassene Zutat gleicht Extras aus, höchstens bis zu deren Wert. Inhaber legt Zutaten und Ausgleich je **Gericht und Zutat** fest (Pflege-Seite AP-094).
+
+- **Stammdaten je Gericht:** `menu_item_ingredients` mit flachem `credit_cents` je (Gericht, Zutat), ≥ 0 (auch 0); „Entfernen" = archivieren; nichts hinterlegt = kein Ausgleich. Keine Kopplung an ein Extra.
+- **Eingabe:** eine Position trägt optional `removed_ingredient_ids` (UUIDs, max 20, duplikatfrei → `invalid_input`) — nur die Auswahl, nie den Betrag. Die KI bekommt das Feld erst mit der Voice-Scheibe ([FEST 11]).
+- **Rechnung (`creditCentsOf`):** `Ausgleich = min(Σ credit_cents der weggelassenen Zutaten, Σ Aufpreise der Extras der gewählten Größe)`; effektiver Stückpreis `Variantenpreis + Σ Aufpreise − Ausgleich`, nie unter den Variantenpreis. Der flache Ausgleich ist größenunabhängig; größenabhängig wird er nur durch die Kappung gegen die Aufpreise.
+- **Eine Rechnung, ein Eingang:** `resolveLineRemovals`/`resolveOrderLines` und `freezeOrderLines` für Vorschau, `createOrder` und `amendOrder` identisch. Fehler wie bei Extras: unbekannte/fremde/artikelfremde/archivierte Zutat → `not_found`.
+- **Eingefroren in `order_items`** (append-only): `removals_snapshot` (`{name, credit_cents}`, deterministisch sortiert) und `credit_cents` (gekappt, je Stück), damit `line_total = (unit_price + Σ Aufpreis − credit) × quantity` selbsttragend bleibt. In den Lese-/Beleg-Schemas Pflicht ohne Vorgabewert; die Beleg-Form rechnet `line_total` nach, die Kappung bleibt allein im Kern.
+
 ### AP-077: Personen-Ausnahmen an `createOrder` — Gesamtpreis von Hand ([ADR 0048](../../../docs/decisions/0048-preis-ausnahme-merkmal-im-anlege-ereignis.md))
 
 Muster für jede Ausnahme, die nur ein Mensch auslösen darf (Mindestwert-Ausnahme `waive_minimum_order`, gesetzter Gesamtpreis `manual_total_cents`, künftige weitere):
@@ -238,7 +248,7 @@ Zweite Kernressource, genau eine Wahrheit. Jeder Verbraucher (KI-Prompt, Website
 
 ### Struktur und Regeln (AP-018)
 
-- Tabellen `menus` (genau eine je Tenant, `unique (tenant_id)`), `menu_categories`, `menu_items` (**ohne** Preisfeld), `menu_item_variants` (`price_cents`). Preis hängt **immer** an der (Standard-)Variante — **jeder Artikel hat mindestens eine Variante** (K5, Runde 55). Ohne jeden Preis entsteht keine Variante → `createMenuItem` legt den Artikel nicht an (`price_missing`).
+- Tabellen `menus` (genau eine je Tenant, `unique (tenant_id)`), `menu_categories`, `menu_items` (**ohne** Preisfeld), `menu_item_variants` (`price_cents`), `menu_item_ingredients` (Zutaten je Gericht mit `credit_cents` für „Ohne", AP-075). Preis hängt **immer** an der (Standard-)Variante — **jeder Artikel hat mindestens eine Variante** (K5, Runde 55). Ohne jeden Preis entsteht keine Variante → `createMenuItem` legt den Artikel nicht an (`price_missing`).
 - **„Entfernen" = archivieren** (`archived_at`): archiviert bleibt alles erhalten, die Karten-Leseabfrage (`listMenuForOrdering`) filtert `archived_at is not null` **heraus**. **Wiederherstellen nur Inhaber.** Endgültig gelöscht wird nichts → `fluvo_app` hat auf den Karten-Tabellen `SELECT`/`INSERT`/`UPDATE`, **kein DELETE**.
 - **„Momentan aus"** (`available=false`) bleibt in der Leseabfrage sichtbar (nur markiert), kein automatisches Zurücksetzen.
 - **Steuersatz** `tax_rate` ist eine Literal-Union (`standard | reduced`), in der DB `text` mit **CHECK** `tax_rate in ('standard','reduced')`; Grenzschutz bleibt die Zod-Union. **Allergene** sind die feste Liste der **14 LMIV-Allergene** (`packages/schemas/src/allergen`), kein Freitext.

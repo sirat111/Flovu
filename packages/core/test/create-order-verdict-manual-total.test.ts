@@ -31,6 +31,8 @@ const LINE_1200: FrozenOrderLine = {
   line_total_cents: 1200,
   tax_cents: 192,
   options_snapshot: [],
+  removals_snapshot: [],
+  credit_cents: 0,
 };
 
 // Zwei Pizzen: 2400 Cent Warenwert, mit Gebuehr 2650 Cent.

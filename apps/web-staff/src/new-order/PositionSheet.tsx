@@ -1,19 +1,14 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent,
-} from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import {
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_OPTIONS,
   MAX_POSITION_QUANTITY,
+  type OrderingMenuIngredient,
   type OrderingMenuItem,
   type OrderingMenuOption,
   type OrderingMenuVariant,
 } from '@fluvo/schemas';
+import { movesClosedSelect } from './closed-select';
 import { keepFocusInside } from '../focus-trap';
 import { ChevronIcon, CloseIcon, PlusIcon, TickIcon, TrashIcon } from '../icons';
 import { formatCents } from '../orders/format';
@@ -22,10 +17,11 @@ import { sameLine, targetPiecesOf, type DraftLine, type PieceGroup } from './ord
 import type { PieceAmounts } from './piece-amounts';
 import type { OrderPreviewState } from './use-order-preview';
 import { useSheetTapGuard } from './use-sheet-tap-guard';
+import { removalLabels, WithoutSection } from './WithoutSection';
 
 // Positionsblatt (Baustein `PositionSheet`, Prototyp annahme-bestellung `lineSheet`): die Stücke aller
-// Positionen eines Gerichts, darunter Größe, Extras der gewählten Größe und die Notiz — genau die Felder von
-// `CreateOrderItem`. Größe, Extras und Notiz wirken auf das gewählte Stück oder bei „Alle“ auf jedes; gezeigt
+// Positionen eines Gerichts, darunter Größe, Extras der gewählten Größe, „Ohne“ und die Notiz — genau die Felder von
+// `CreateOrderItem`. Größe, Extras, „Ohne“ und Notiz wirken auf das gewählte Stück oder bei „Alle“ auf jedes; gezeigt
 // werden die Werte des gewählten, bei „Alle“ des ersten Stücks. Der Arbeitsstand der Stücke gehört der Seite
 // (`PieceGroup`), das Blatt bleibt beim Stückwechsel eingehängt. Der Preis steht fest über den Aktionen, anders
 // als im Prototyp, wo er mitscrollt: Die Zeile trägt auch „Keinen Betrag nennen“ und darf bei wenig Höhe nie
@@ -41,8 +37,8 @@ import { useSheetTapGuard } from './use-sheet-tap-guard';
 // Öffnen, nach „Noch ein Stück“ und nach „Stück entfernen“ auf dem gewählten Stück, wie im Prototyp; nach einer
 // Größe und einer Stückwahl auf deren Knopf; ist nach einer Wahl nichts mehr wählbar, auf dem Entfernen-Knopf
 // des eben gewählten Extras; nach dem Entfernen eines Extras auf dem nächsten Entfernen-Knopf, sonst dem vorigen,
-// sonst der Auswahl. Tab kreist im Blatt, die Seite dahinter ist inert. „Ohne …“ geht über die Notiz. Alle Knöpfe
-// und der Schleier haben den Tipp-Schutz der Blätter (`useSheetTapGuard`).
+// sonst der Auswahl. Tab kreist im Blatt, die Seite dahinter ist inert. „Ohne“ ist ein eigener Baustein
+// (`WithoutSection`). Alle Knöpfe und der Schleier haben den Tipp-Schutz der Blätter (`useSheetTapGuard`).
 
 export const ALL_EXTRAS_TEXT = 'Alle Extras gewählt.';
 export const EXTRAS_LIMIT_TEXT = `Höchstens ${MAX_POSITION_OPTIONS} Extras je Position.`;
@@ -68,8 +64,8 @@ export function pieceScopeText(group: PieceGroup): string {
   return `Änderungen gelten für alle ${pieces.length} Stück${warning}.`;
 }
 
-// Beschreibung eines Stücks (`pieceLabel` im Prototyp): Größe nur, wenn es mehrere gibt; Extras, sonst
-// „normal“; bei einer Notiz nur „mit Notiz“, nie ihr Text.
+// Beschreibung eines Stücks (`pieceLabel` im Prototyp): Größe nur, wenn es mehrere gibt; Weggelassenes vor den
+// Extras, sonst „normal“; bei einer Notiz nur „mit Notiz“, nie ihr Text.
 export function pieceLabel(piece: DraftLine, item: OrderingMenuItem): string {
   const extras = piece.optionIds.map((id) => {
     const name = item.options.find((option) => option.id === id)?.name ?? GONE_EXTRA_TEXT;
@@ -80,7 +76,8 @@ export function pieceLabel(piece: DraftLine, item: OrderingMenuItem): string {
       ? (item.variants.find((candidate) => candidate.id === piece.variantId)?.name ??
         GONE_VARIANT_TEXT)
       : null;
-  return [size, extras.join(', ') || 'normal', piece.note.trim() === '' ? null : 'mit Notiz']
+  const what = [...removalLabels(item, piece.removedIngredientIds), ...extras].join(', ');
+  return [size, what || 'normal', piece.note.trim() === '' ? null : 'mit Notiz']
     .filter((part) => part !== null)
     .join(' · ');
 }
@@ -122,17 +119,7 @@ interface ChosenExtra {
   readonly surcharge: number | null;
 }
 
-type SheetFocus = { readonly remove: string } | 'select' | 'piece';
-
-// Tasten, mit denen eine geschlossene Auswahlliste ihren Wert wechselt, ohne dass gewählt ist: Pfeile,
-// Pos1/Ende, Bild auf/ab und Buchstaben (Sprung zum Anfangsbuchstaben). Leertaste und Alt+Pfeil öffnen
-// die Liste; dort gilt die Wahl im Popup.
-const MOVE_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
-
-function movesClosedSelect(event: ReactKeyboardEvent<HTMLSelectElement>): boolean {
-  if (event.altKey || event.ctrlKey || event.metaKey) return false;
-  return MOVE_KEYS.has(event.key) || (event.key.length === 1 && event.key !== ' ');
-}
+type SheetFocus = { readonly remove: string } | 'select' | 'piece' | 'heading';
 
 export function PositionSheet({
   item,
@@ -149,6 +136,8 @@ export function PositionSheet({
   onChangeVariant,
   onAddOption,
   onRemoveOption,
+  onAddRemoval,
+  onRemoveRemoval,
   onNoteChange,
   onDone,
   onRemove,
@@ -180,6 +169,9 @@ export function PositionSheet({
   // geändert.
   readonly onAddOption: (option: OrderingMenuOption, rest: string | null) => boolean;
   readonly onRemoveOption: (optionId: string, name: string) => void;
+  // `false`: nichts geändert.
+  readonly onAddRemoval: (ingredient: OrderingMenuIngredient) => boolean;
+  readonly onRemoveRemoval: (ingredientId: string, name: string) => void;
   readonly onNoteChange: (note: string) => void;
   readonly onDone: () => void;
   readonly onRemove: () => void;
@@ -221,6 +213,10 @@ export function PositionSheet({
     if (target === 'piece') {
       const chosen = rootRef.current?.querySelector<HTMLElement>('.piece[aria-pressed="true"]');
       (chosen ?? headingRef.current)?.focus();
+      return;
+    }
+    if (target === 'heading') {
+      headingRef.current?.focus();
       return;
     }
     if (target === 'select') {
@@ -561,6 +557,24 @@ export function PositionSheet({
               </span>
             </p>
           </section>
+        ) : null}
+        {item.ingredients.length > 0 || line.removedIngredientIds.length > 0 ? (
+          <WithoutSection
+            // Eine angesteuerte Zutat gilt nur für dieses Stück.
+            key={group.selected ?? 'all'}
+            item={item}
+            line={line}
+            serverLine={amounts?.lines.get(line.lineId)}
+            countsTap={tapGuard.counts}
+            onAdd={onAddRemoval}
+            onRemove={(ingredientId, name) => {
+              // Mit der letzten nicht mehr vorhandenen Zutat verschwindet der Baustein samt Fokus-Ziel.
+              if (item.ingredients.length === 0 && line.removedIngredientIds.length === 1) {
+                pendingFocusRef.current = 'heading';
+              }
+              onRemoveRemoval(ingredientId, name);
+            }}
+          />
         ) : null}
         <section className="pos">
           <label className="form__title" htmlFor={noteId}>

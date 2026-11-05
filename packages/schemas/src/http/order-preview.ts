@@ -12,7 +12,7 @@ import {
 import { DeliveryAddressSchema } from '../delivery-address.js';
 import { DeliveryZoneSchema } from '../delivery-zone.js';
 import { NonNegativeCentsSchema } from '../money.js';
-import { OrderItemSchema } from '../order.js';
+import { OrderItemSchema, refineCreditWithinExtras, RemovalSnapshotSchema } from '../order.js';
 import { ComputedTotalShape } from '../order-event.js';
 import { OrderTypeSchema } from '../order-type.js';
 
@@ -124,14 +124,23 @@ export const QuoteLineSchema = z
     quantity: ITEM.quantity,
     unit_price_cents: ITEM.unit_price_cents,
     tax_rate: ITEM.tax_rate,
-    // Preis eines Stuecks mit Extras, ohne Menge. Nur Anzeige, nie Teil der gespeicherten Position: Der
-    // Einzelpreis oben enthaelt die Extras nicht (ADR 0040, Nachtrag 2026-11-03).
+    // Preis eines Stuecks mit Extras und Ausgleich, ohne Menge. Nur Anzeige, nie Teil der gespeicherten
+    // Position: Der Einzelpreis oben enthaelt die Extras nicht (ADR 0040, Nachtrag 2026-11-03).
     piece_total_cents: NonNegativeCentsSchema,
     line_total_cents: ITEM.line_total_cents,
     tax_cents: NonNegativeCentsSchema,
     options_snapshot: ITEM.options_snapshot.readonly(),
+    // Weggelassenes mit dem Ausgleich je Stueck, gekappt gegen die Extras der Groesse. Der Stueckpreis oben
+    // ist schon um ihn gemindert (ADR 0049).
+    removals_snapshot: z.array(RemovalSnapshotSchema).readonly(),
+    credit_cents: NonNegativeCentsSchema,
   })
-  .strict();
+  .strict()
+  // Nur die Kappung, nicht die ganze Zeile: Diese Antwort rechnet der Server eben erst und friert sie nicht ein.
+  // Den Beleg sichern `OrderItemSchema` und das Detail. Die Annahme zeigt die Beträge hier nur an.
+  .superRefine((line, ctx) => {
+    refineCreditWithinExtras(line.options_snapshot, line.credit_cents, ctx);
+  });
 export type QuoteLine = z.infer<typeof QuoteLineSchema>;
 
 // Summe der Zeilenbetraege eines Gerichts. Nur Anzeige (ADR 0040, Nachtrag 2026-11-03).

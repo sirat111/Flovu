@@ -40,13 +40,12 @@
     { id: 'b-ketchup', name: 'Ketchup', price: { '': 50 } },
   ];
 
-  // Zutaten je Gericht für „ohne …“ (Sirat 2026-10-18). `as` verweist auf das gleichnamige Extra: dessen
-  // Preis ist der Wert der Zutat und gleicht beim Tausch („ohne Champignons, dafür Zwiebeln“) Extras aus.
-  // Zutaten ohne passendes Extra (`as: null`) lassen sich weglassen, gleichen aber nichts aus.
-  // Lücke: das Backend kennt keine Zutatenliste je Gericht (nur Allergene) und keine Ausgleichsregel.
-  const z = (id, name, as = null) => ({ id, name, as });
+  // Zutaten je Gericht für „ohne …“ (ADR 0049). `credit` ist der Ausgleich in Cent, den der Inhaber je Gericht
+  // und Zutat festlegt: ein flacher Wert, auch 0, ohne Kopplung an ein gleichnamiges Extra. Er gleicht beim Tausch
+  // („ohne Champignons, dafür Zwiebeln“) Extras aus, höchstens bis zu deren Wert.
+  const z = (id, name, credit = 0) => ({ id, name, credit });
   const sauce = z('tomate', 'Tomatensoße');
-  const cheese = z('kaese', 'Käse', 'kaese');
+  const cheese = z('kaese', 'Käse', 100);
   const items = [
     {
       id: 'i23',
@@ -84,7 +83,7 @@
         ['groß', 1100],
       ],
       options: pizzaExtras,
-      base: [sauce, cheese, z('champignons', 'Champignons', 'champignons')],
+      base: [sauce, cheese, z('champignons', 'Champignons', 80)],
       available: true,
     },
     {
@@ -97,7 +96,7 @@
         ['groß', 1250],
       ],
       options: pizzaExtras,
-      base: [sauce, cheese, z('thunfisch', 'Thunfisch'), z('zwiebeln', 'Zwiebeln', 'zwiebeln')],
+      base: [sauce, cheese, z('thunfisch', 'Thunfisch'), z('zwiebeln', 'Zwiebeln', 80)],
       available: true,
     },
     {
@@ -107,7 +106,7 @@
       cat: 'pasta',
       variants: [['', 950]],
       options: pastaExtras,
-      base: [z('parmesan', 'Parmesan', 'p-parmesan')],
+      base: [z('parmesan', 'Parmesan', 80)],
       available: true,
     },
     {
@@ -117,7 +116,7 @@
       cat: 'pasta',
       variants: [['', 890]],
       options: pastaExtras,
-      base: [z('chili', 'Chili'), z('parmesan', 'Parmesan', 'p-parmesan')],
+      base: [z('chili', 'Chili'), z('parmesan', 'Parmesan', 80)],
       available: true,
     },
     {
@@ -131,7 +130,7 @@
         z('zwiebeln', 'Zwiebeln'),
         z('salat', 'Salat'),
         z('tomaten', 'Tomaten'),
-        z('sosse', 'Soße', 'd-sosse'),
+        z('sosse', 'Soße', 50),
       ],
       available: true,
     },
@@ -142,7 +141,7 @@
       cat: 'doener',
       variants: [['', 750]],
       options: doenerExtras,
-      base: [z('zwiebeln', 'Zwiebeln'), z('salat', 'Salat'), z('sosse', 'Soße', 'd-sosse')],
+      base: [z('zwiebeln', 'Zwiebeln'), z('salat', 'Salat'), z('sosse', 'Soße', 50)],
       available: true,
     },
     {

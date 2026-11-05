@@ -23,6 +23,7 @@ export const MAX_UNIT_PRICE_CENTS: Cents = 100_000;
 export const MAX_ORDER_TOTAL_CENTS: Cents = 1_000_000;
 export const MAX_POSITION_QUANTITY = 99;
 export const MAX_POSITION_OPTIONS = 10;
+export const MAX_POSITION_REMOVALS = 20;
 
 // Begrenzen die Klasse-a-Spalten gegen Aufblaehung durch die KI oder einen fehlerhaften Aufrufer.
 export const MAX_CONTACT_NAME_LENGTH = 100;
@@ -50,6 +51,16 @@ const CreateOrderItemSchema = z
       .max(MAX_POSITION_OPTIONS)
       .refine((ids) => new Set(ids).size === ids.length, {
         message: 'option_ids must not contain duplicates',
+      })
+      .readonly()
+      .optional(),
+    // „Ohne“: nur die Auswahl, nie der Ausgleich; den rechnet der Server (ADR 0049). Keine Personen-Ausnahme,
+    // darum ohne Akteur-Regel. Dieselbe Zutat zweimal waere ein Eingabefehler wie bei den Extras.
+    removed_ingredient_ids: z
+      .array(z.uuid())
+      .max(MAX_POSITION_REMOVALS)
+      .refine((ids) => new Set(ids).size === ids.length, {
+        message: 'removed_ingredient_ids must not contain duplicates',
       })
       .readonly()
       .optional(),

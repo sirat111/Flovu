@@ -7,6 +7,7 @@ import {
   ManualTotalSchema,
   OrderHistoryEntrySchema,
   OrderHistoryEventTypeSchema,
+  RemovalSnapshotSchema,
   type OrderHistoryEntry,
   type OrderHistoryEventType,
 } from '@fluvo/schemas';
@@ -17,7 +18,8 @@ import { TENANT } from './sql-helpers.js';
 // (Regel 7). Der Akteur erscheint nur als Art; seine ID verlaesst den Kern nie (Beschaeftigtendaten,
 // Q10). Aus dem Payload werden nur Grund-Code, Fassungsnummer, Kanal und die Merkmale zum Gesamtpreis
 // von Hand gelesen — nie Betraege, nie Freitext, nie der Payload selbst. Andere Ereignisarten als die der Positivliste fallen schon in der
-// Abfrage heraus.
+// Abfrage heraus. Die Namen weggelassener Zutaten stehen nicht im Ereignis: Sie kommen aus der eingefrorenen
+// Fassung des Schritts, ohne den Ausgleich (ADR 0049).
 
 // Ein ausgelassener Eintrag, personenfrei: Folgenummer, Ereignisart und die Ursache als Feldpfad und
 // Zod-Code — nie ein Wert.
@@ -28,8 +30,10 @@ export interface SkippedHistoryEntry {
 }
 
 // Ein Eintrag, der bleibt, aber ein Feld verloren hat: ein Kanal ausserhalb der bekannten Werte (das
-// Feld fehlt dann) oder ein ungueltiges Merkmal zum Gesamtpreis von Hand (es gilt dann als `false`).
-export type DegradedHistoryField = 'channel' | 'manual_total' | 'manual_total_cleared';
+// Feld fehlt dann), ein ungueltiges Merkmal zum Gesamtpreis von Hand (es gilt dann als `false`) oder eine
+// nicht lesbare eingefrorene Weglassung (das Feld fehlt dann).
+export type DegradedHistoryField =
+  'channel' | 'manual_total' | 'manual_total_cleared' | 'removed_ingredients';
 export interface DegradedHistoryEntry {
   readonly seq: number;
   readonly type: OrderHistoryEventType;
@@ -85,6 +89,39 @@ function manualTotalClearedOf(row: EventRow): Flag {
     : { value: false, valid: false };
 }
 
+type RemovalRow = { revision: Numeric; removals_snapshot: unknown };
+
+// Je Fassung die Namen des Weggelassenen, in der Reihenfolge der Positionen und je Name einmal.
+type RevisionRemovals = { readonly names: readonly string[]; readonly valid: boolean };
+
+function removalsByRevision(rows: readonly RemovalRow[]): ReadonlyMap<number, RevisionRemovals> {
+  const byRevision = new Map<number, RevisionRemovals>();
+  for (const row of rows) {
+    const revision = Number(row.revision);
+    const seen = byRevision.get(revision) ?? { names: [], valid: true };
+    const parsed = RemovalSnapshotSchema.array().safeParse(row.removals_snapshot);
+    byRevision.set(
+      revision,
+      parsed.success
+        ? {
+            names: [...new Set([...seen.names, ...parsed.data.map((removal) => removal.name)])],
+            valid: seen.valid,
+          }
+        : { names: seen.names, valid: false },
+    );
+  }
+  return byRevision;
+}
+
+// Die Fassung, die ein Schritt angelegt hat. Andere Arten aendern keine Position.
+function revisionOfEntry(row: EventRow, type: OrderHistoryEventType): number | null {
+  if (type === 'order.created') return 1;
+  if (type === 'order.amended' && row.to_revision !== null && DIGITS.test(row.to_revision)) {
+    return Number(row.to_revision);
+  }
+  return null;
+}
+
 function isEndWithReason(type: OrderHistoryEventType): boolean {
   return type === 'order.cancelled' || type === 'order.ended_unpaid';
 }
@@ -92,7 +129,11 @@ function isEndWithReason(type: OrderHistoryEventType): boolean {
 // Baut den Eintrag aus den Rohwerten; geprueft wird er danach als Ganzes gegen das Verlaufs-Schema. Ein
 // Akteur ausserhalb von `ActorSchema` ergibt keine Art, und der Eintrag scheitert an der Pruefung,
 // statt eine Art zu raten.
-function toCandidate(row: EventRow, type: OrderHistoryEventType): Record<string, unknown> {
+function toCandidate(
+  row: EventRow,
+  type: OrderHistoryEventType,
+  removals: RevisionRemovals | undefined,
+): Record<string, unknown> {
   const actor = ActorSchema.safeParse(row.actor);
   const entry: Record<string, unknown> = {
     type,
@@ -109,6 +150,9 @@ function toCandidate(row: EventRow, type: OrderHistoryEventType): Record<string,
   if (type === 'order.created') {
     if (ChannelSchema.safeParse(row.channel).success) entry['channel'] = row.channel;
     if (row.payload_is_object) entry['manual_total'] = manualTotalOf(row).value;
+  }
+  if (removals !== undefined && removals.valid && removals.names.length > 0) {
+    entry['removed_ingredients'] = removals.names;
   }
   return entry;
 }
@@ -141,6 +185,17 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
      order by e.seq
   `);
 
+  // Nur Fassungen mit Weglassungen; ohne sie kostet der Verlauf keine weitere Zeile.
+  const removalRows = await tx.execute<RemovalRow>(sql`
+    select i.revision, i.removals_snapshot
+      from order_items i
+     where i.order_id = ${orderId}
+       and i.tenant_id = ${TENANT}
+       and i.removals_snapshot <> '[]'::jsonb
+     order by i.revision, i.position_no
+  `);
+  const removals = removalsByRevision(removalRows.rows);
+
   const history: OrderHistoryEntry[] = [];
   const skipped: SkippedHistoryEntry[] = [];
   const degraded: DegradedHistoryEntry[] = [];
@@ -149,7 +204,9 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
     const type = OrderHistoryEventTypeSchema.safeParse(row.type);
     if (!type.success) throw new Error('readOrderHistory: Ereignisart ausserhalb der Positivliste');
     const seq = Number(row.seq);
-    const entry = OrderHistoryEntrySchema.safeParse(toCandidate(row, type.data));
+    const revision = revisionOfEntry(row, type.data);
+    const removed = revision === null ? undefined : removals.get(revision);
+    const entry = OrderHistoryEntrySchema.safeParse(toCandidate(row, type.data, removed));
     if (!entry.success) {
       skipped.push({ seq, type: type.data, issues: issuesOf(entry.error) });
       continue;
@@ -165,6 +222,9 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
     }
     if (type.data === 'order.amended' && !manualTotalClearedOf(row).valid) {
       degraded.push({ seq, type: type.data, field: 'manual_total_cleared' });
+    }
+    if (removed !== undefined && !removed.valid) {
+      degraded.push({ seq, type: type.data, field: 'removed_ingredients' });
     }
   }
   return { ok: true, history, skipped, degraded };

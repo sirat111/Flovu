@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   MAX_ITEM_NUMBER_LENGTH,
   MenuCategorySchema,
+  MenuItemIngredientSchema,
   MenuItemSchema,
   MenuItemVariantSchema,
   MenuOptionSchema,
@@ -38,6 +39,15 @@ export const OrderingMenuOptionSchema = MenuOptionSchema.pick({ name: true })
   .strict();
 export type OrderingMenuOption = z.infer<typeof OrderingMenuOptionSchema>;
 
+// Der Ausgleich ist nur Anzeige: Was abgezogen wird, nennt allein die Rechnung (ADR 0049 Punkt 6).
+export const OrderingMenuIngredientSchema = MenuItemIngredientSchema.pick({
+  name: true,
+  credit_cents: true,
+})
+  .extend({ id: StoredIdSchema })
+  .strict();
+export type OrderingMenuIngredient = z.infer<typeof OrderingMenuIngredientSchema>;
+
 function duplicates(ids: readonly string[]): number[] {
   const seen = new Set<string>();
   const repeated: number[] = [];
@@ -55,6 +65,8 @@ export const OrderingMenuItemSchema = MenuItemSchema.pick({ name: true, availabl
     // Ein Artikel ohne Groesse steht nicht hier, sondern unter `incomplete`.
     variants: z.array(OrderingMenuVariantSchema).min(1).readonly(),
     options: z.array(OrderingMenuOptionSchema).readonly(),
+    // Leer heisst: Fuer dieses Gericht ist keine Zutat festgelegt.
+    ingredients: z.array(OrderingMenuIngredientSchema).readonly(),
   })
   .strict()
   .superRefine((item, ctx) => {
@@ -70,6 +82,13 @@ export const OrderingMenuItemSchema = MenuItemSchema.pick({ name: true, availabl
         code: 'custom',
         path: ['options', index, 'id'],
         message: 'extra listed twice',
+      });
+    }
+    for (const index of duplicates(item.ingredients.map((i) => i.id))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ingredients', index, 'id'],
+        message: 'ingredient listed twice',
       });
     }
     // Aufpreise nur fuer Groessen desselben Artikels, je Groesse hoechstens einer.
@@ -115,6 +134,14 @@ export const IncompleteMenuItemSchema = z.discriminatedUnion('problem', [
       problem: z.literal('invalid_option'),
     })
     .strict(),
+  // Eine kaputt gepflegte Zutat faellt einzeln heraus; das Gericht bleibt ohne sie bestellbar.
+  z
+    .object({
+      item_id: StoredIdSchema,
+      ingredient_id: StoredIdSchema,
+      problem: z.literal('invalid_ingredient'),
+    })
+    .strict(),
   // Eine kaputt gepflegte Kategorie nimmt ihre Artikel von der Karte, nicht die Karte.
   z
     .object({
@@ -128,9 +155,9 @@ export type IncompleteMenuItem = z.infer<typeof IncompleteMenuItemSchema>;
 
 // Eindeutiger Schluessel eines Eintrags — auch fuer das einmalige Log der Route.
 export function incompleteMenuItemKey(entry: IncompleteMenuItem): string {
-  return 'option_id' in entry
-    ? `${entry.item_id}:${entry.option_id}:${entry.problem}`
-    : `${entry.item_id}:${entry.problem}`;
+  if ('option_id' in entry) return `${entry.item_id}:${entry.option_id}:${entry.problem}`;
+  if ('ingredient_id' in entry) return `${entry.item_id}:${entry.ingredient_id}:${entry.problem}`;
+  return `${entry.item_id}:${entry.problem}`;
 }
 
 export const OrderingMenuSchema = z
@@ -158,8 +185,8 @@ export const OrderingMenuSchema = z
     const onMenu = new Set(listed);
     menu.incomplete.forEach((entry, index) => {
       // Ein herausgefallener Artikel steht nicht zugleich auf der Karte; ein fehlender Aufpreis nur zu
-      // einem Artikel darauf. Ein kaputtes Extra kann zu beiden gehoeren.
-      if (entry.problem === 'invalid_option') return;
+      // einem Artikel darauf. Ein kaputtes Extra oder eine kaputte Zutat kann zu beiden gehoeren.
+      if (entry.problem === 'invalid_option' || entry.problem === 'invalid_ingredient') return;
       const expectedOnMenu = entry.problem === 'surcharge_missing';
       if (onMenu.has(entry.item_id) !== expectedOnMenu) {
         ctx.addIssue({

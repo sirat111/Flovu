@@ -242,6 +242,8 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
               { name: 'Ananas (erfunden)', surcharge_cents: 100 },
               { name: 'Zwiebeln (erfunden)', surcharge_cents: 150 },
             ],
+            removals_snapshot: [],
+            credit_cents: 0,
           }),
           expect.objectContaining({
             item_name: 'Limonade (erfunden)',
@@ -252,6 +254,8 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
             line_total_cents: 750,
             tax_cents: drinkTax,
             options_snapshot: [],
+            removals_snapshot: [],
+            credit_cents: 0,
           }),
         ],
       },
@@ -423,12 +427,14 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
     });
     if (!q.goods.ok) throw new Error('test: expected priced goods');
     expect(Object.keys(q.goods.lines[0] ?? {}).sort()).toEqual([
+      'credit_cents',
       'item_name',
       'item_number',
       'line_total_cents',
       'options_snapshot',
       'piece_total_cents',
       'quantity',
+      'removals_snapshot',
       'tax_cents',
       'tax_rate',
       'unit_price_cents',

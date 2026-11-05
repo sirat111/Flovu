@@ -55,6 +55,7 @@ const MENU = OrderingMenuSchema.parse({
             { id: '0b8b0b8b-0b8b-4b8b-8b8b-000000002302', name: 'groß', price_cents: 1150 },
           ],
           options: [],
+          ingredients: [],
         },
       ],
     },

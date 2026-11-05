@@ -11,6 +11,7 @@ import {
   type DraftEdit,
   type OrderDraft,
 } from './order-draft';
+import { LINE_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // „Neue Bestellung“ mit mehreren Eingaben, direkt an der Seite geprüft: Die gemerkte Vorschau einer
 // Eingabe gilt höchstens 60 Sekunden nach der hereingereichten Uhr und wird beim Neuladen der Karte
@@ -36,6 +37,7 @@ const MENU = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: VARIANT, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -61,6 +63,7 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
           line_total_cents: 1150,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         },
       ],
       item_totals: [{ item_id: ITEM, total_cents: 1150 }],
