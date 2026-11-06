@@ -2,8 +2,8 @@
 
 - **Status:** angenommen, Vorbehalt Anwalt
 - **Datum:** 2026-11-05
-- **Stufe:** [STACK] — konkretisiert ADR [0013](0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md) (Papier statt Offline-Warteschlange) und hebt die „nur Arbeitsspeicher“-Linie von ADR [0042](0042-entwuerfe-handannahme-nur-arbeitsspeicher.md) **nur für den Lesestand** auf. Baut auf ADR [0045](0045-verbindungs-und-stoerungserkennung-tablet-app.md) (Ausfallerkennung), [0037](0037-geraete-token-pwa-sitzungsdauer.md) (Geräte-Token, 24-h-Sitzung) und [0050](0050-anmeldung-bereichswahl-geraeteeinrichtung.md) (eine Sitzung je Gerät, Bereichswahl) auf. **Keine [FEST]-Entscheidung wird neu verhandelt.**
-- **Entschieden von:** Sirat am 2026-11-05 (Umfang: Name weg, Adresse ohne PLZ bleibt, Gerichte und Notizen dabei); technische Ausgestaltung durch `architect`. Einzelheiten in [AP-092](../arbeitspakete/AP-092-offline-lesestand.md).
+- **Stufe:** [STACK] — konkretisiert ADR [0013](0013-internetausfall-papier-statt-offline-warteschlange-im-piloten.md) (Papier statt Offline-Warteschlange) und hebt die „nur Arbeitsspeicher“-Linie von ADR [0042](0042-entwuerfe-handannahme-nur-arbeitsspeicher.md) **nur für den Lesestand** auf. Baut auf ADR [0045](0045-verbindungs-und-stoerungserkennung-tablet-app.md) (Ausfallerkennung), [0037](0037-anmelde-oberflaeche-geraetetoken-cookie-dauer-csrf.md) (Geräte-Token, 24-h-Sitzung) und [0050](0050-anmeldung-bereichswahl-geraeteeinrichtung.md) (eine Sitzung je Gerät, Bereichswahl) auf. **Keine [FEST]-Entscheidung wird neu verhandelt.**
+- **Entschieden von:** Sirat am 2026-11-05 (Umfang: Name weg, Adresse ohne PLZ bleibt, Gerichte und Notizen dabei); technische Ausgestaltung durch `architect`. Einzelheiten in [AP-092](../arbeitspakete/AP-092-bestellungen-offline-lesen.md).
 
 ## Anlass
 

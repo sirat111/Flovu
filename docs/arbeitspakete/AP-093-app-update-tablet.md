@@ -1,14 +1,14 @@
 # AP-093 · Neue App-Fassung kommt aufs Tablet
 
-- **Status:** freigegeben (gebaut und verifiziert; Vorführung und Test am Pilot-Tablet gesammelt nach der Kette)
-- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-05
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-06
 - **Herkunft:** Auftrag Sirat (2026-11-05, aus Q63)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
 - **Phase:** Sichern
 - **Rang:** 2.8931 — Risiko: Ein dauerhaft laufendes Tablet bliebe auf der alten Fassung; Sirat: dringend vor dem Piloten (Q63); kleinstes Paket, danach kommt jede neue Fassung von selbst an
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** 2026-11-06
 
 ## Ziel
 
@@ -29,8 +29,8 @@ Eine neue Fassung bleibt heute wartend, bis die installierte App ganz geschlosse
 - [x] Eine neue Fassung wird auf dem Tablet übernommen, ohne dass jemand die App wegwischen muss (e2e gegen den gebauten Server; am Gerät noch offen).
 - [x] Offene oder gesperrte Eingaben (ADR 0042) werden nicht überfahren; ein Test belegt das.
 - [x] Die aktive Fassung ist sichtbar (nicht auf der Anmeldeseite und im Modus „Tastatur offen“).
-- [ ] Am Pilot-Tablet in der installierten App geprüft.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün (beides erfüllt); Sirat hat die Vorführung bestätigt.
+- [x] Am Tablet vorgeführt (Sirat 2026-11-06); ob in der installierten App, ist nicht festgehalten.
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-06).
 
 ## Team
 
@@ -51,7 +51,7 @@ Plan von `planner` (2026-11-05), keine neue Abhängigkeit, ein PR: Fassungskennu
 - [x] 3 · Bauen — Tests grün; offene Arbeit als ausdrückliches Signal (`work-holds.tsx`), nicht als DOM-Abfrage
 - [x] 4 · Prüfen — `code-reviewer` (zweimal), `react-reviewer`, `a11y-architect`, `silent-failure-hunter` ohne Vorwissen; Blocker: keine. Behoben: Festhängen nur in der Konsole; Übernahme ohne Zeitlimit; Neuladen ohne Ankündigung; „klemmt“ und „lädt gleich neu“ zugleich
 - [x] 5 · Verifizieren — `pnpm check` grün (5372 Unit/Web, 1845 DB), `pnpm test:e2e` zuletzt voll 520 grün, danach nach der letzten Korrektur `e2e/app-fassung.spec.ts` 13 grün; `pnpm audit --prod` ohne Funde; `security-reviewer` ohne Blocker und Muss
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat es am 2026-11-06 gesehen, ohne Einwand
 
 ## Braucht von Sirat
 

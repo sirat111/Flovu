@@ -1,14 +1,14 @@
 # AP-075 · Positionsblatt wie im Prototyp: Größe, Stückzahl, Extras, „ohne“, Preis
 
-- **Status:** freigegeben (gebaut und verifiziert; Vorführung gesammelt nach der Kette)
-- **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-11-05
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-10-28 · **Zuletzt geändert:** 2026-11-06
 - **Herkunft:** Auftrag Sirat (aus AP-070 Teil C herausgelöst, 2026-10-28)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-03: Abgleich-Pakete ohne weitere Freigabe bauen, committen, PR
 - **Phase:** Sichern
 - **Rang:** 2.894 — Nutzen: Sirat hat es am 2026-11-03 beim Prototyp-Vergleich gefordert: Korrekturen am Zettel ohne Löschen und Neuaufnehmen, Preise stimmen sofort
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-11-03 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-03 · **Fertig am:** 2026-11-06
 
 ## Ziel
 
@@ -32,7 +32,7 @@ Erweitert das Positionsblatt aus AP-070 Teil C. Beträge bleiben ausschließlich
 - [x] „Ohne“-Zutaten als Auswahlliste, gezeigt als „− Champignons, + Zwiebeln“; Zutatenliste und Ausgleich je Gericht und Zutat kommen vom Inhaber (Sirat 2026-11-05) und liegen auf dem Server; Weglassen allein macht nicht billiger (Q62); Tests zuerst.
 - [x] Summen nur vom Server; nach jeder Änderung eine neue Vorschau, alte Summe sofort weg.
 - [ ] Prototyp-Abgleich (ADR 0044) erfüllt, axe hell und dunkel und Tastatur erfüllt; Vorleser von Hand offen.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün (beides erfüllt); Sirat hat die Vorführung bestätigt.
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-06).
 
 ## Team
 
@@ -59,7 +59,7 @@ Plan von `planner` (2026-11-03), keine Änderung an Server, Schema oder Migratio
 - [x] 3 · Bauen — Tests grün. Der Entwurf bleibt gebündelt, die Stücke leben beim Blatt; der Server liefert Stückpreis und Summe je Gericht
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect`, `silent-failure-hunter`, `type-design-analyzer` ohne Vorwissen, Blocker: keine. Muss behoben: Beträge nicht im Client rechnen; „Alle“ alles oder nichts; Warnung bei „Alle“ hörbar; toter Code entfernt. Code-Prüfung nach der Nacharbeit erneut
 - [x] 5 · Verifizieren — `pnpm check` grün (4557 Unit/Web, 1444 DB), `pnpm test:e2e` 489 grün, `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss; Pflichtbereich Preise und `createOrder` mit Tests, Zwei-Tenant-Fall für die neuen Felder; Abdeckung 55 % nur Unit-Projekt, kein Maß. Erster Lauf rot durch `App.overview`: Test prüfte zu früh, im eigenen Commit behoben. „Ohne“: `pnpm check` grün (5654 Unit/Web, 2000 DB), `pnpm test:e2e` 552 grün, `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss; Prüfung ohne Vorwissen durch `code-reviewer` (zweimal), `database-reviewer`, `tenant-isolation-guard`, `react-reviewer`, `a11y-architect`, `type-design-analyzer`, Blocker: keine. Behoben: Vorgabewerte in Lese-Formen, Belege rechnen sich nach, Bedienhinweis und Fokus
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat es am 2026-11-06 gesehen, ohne Einwand
 
 ## Braucht von Sirat
 

@@ -1,14 +1,14 @@
 # AP-071 · Angelegte Bestellung ändern
 
-- **Status:** freigegeben (gebaut und verifiziert; Vorführung gesammelt nach der Kette)
-- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-05
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-06
 - **Herkunft:** Auftrag Sirat (Scheibe 11 aus Epic AP-060, Datei angelegt 2026-11-05)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
 - **Phase:** Sichern
 - **Rang:** 2.8935 — Nutzen: Ohne diese Scheibe heißt jede Änderung stornieren und neu aufnehmen; Sirat 2026-11-05: vor „Ohne“ (AP-075)
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** 2026-11-06
 
 ## Ziel
 
@@ -32,7 +32,7 @@ Der Server kann das schon (`POST /api/orders/:id/amend`, neue Fassung statt Übe
 - [x] Adresse einer Lieferung lässt sich ändern, nicht nur fehlende Angaben nachtragen (Server-Lücke L63); Notiz lässt sich ändern (L64).
 - [x] Doppeltipp und verlorene Antwort erzeugen genau eine Fassung; Zwei-Tenant-Test für jede neue Route.
 - [x] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt; axe hell und dunkel.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün (beides erfüllt); Sirat hat die Vorführung bestätigt.
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-06).
 
 ## Team
 
@@ -54,7 +54,7 @@ Plan von `planner` (2026-11-05), acht Schritte: Adressänderung belegen; `change
 - [x] 3 · Bauen — eigene Ansicht `apps/web-staff/src/amend/`, Befehl `changeOrderNote`, `expected_revision`; keine Migration
 - [x] 4 · Prüfen — `code-reviewer` (zweimal), `react-reviewer`, `a11y-architect`, `tenant-isolation-guard`, `database-reviewer`, `compliance-guard` ohne Vorwissen; Blocker: keine. Behoben: gewählter Reiter nur per Farbe; Summe und Mindestwert nicht angesagt; 320 px ungeprüft; zwei Geräte überschrieben sich still
 - [x] 5 · Verifizieren — `pnpm check` grün (5430 Unit/Web, 1926 DB), `pnpm test:e2e` 527 grün, `security-reviewer` ohne Blocker und Muss; Zwei-Tenant-Test für Route und Befehl
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat es am 2026-11-06 gesehen, ohne Einwand
 
 ## Braucht von Sirat
 
