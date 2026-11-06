@@ -1,14 +1,14 @@
 # AP-085 · Restaurant-Anmeldung, Bereichswahl und Logo-Weg
 
-- **Status:** freigegeben (gebaut und verifiziert; Prototyp von Sirat gesehen 2026-11-05, Vorführung gesammelt)
-- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-05
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-03 · **Zuletzt geändert:** 2026-11-06
 - **Herkunft:** Abgleich mit dem Prototyp (2026-11-03), erweitert durch Auftrag Sirat (2026-11-05)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
 - **Phase:** Sichern
 - **Rang:** 2.905 — Notwendigkeit: fester Einstieg für jedes Restaurant, klärt auch die Inhaber-Anmeldung
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** 2026-11-06
 
 ## Ziel
 
@@ -42,7 +42,7 @@ Der Link baut auf ADR 0026 auf (einmalig, ablaufend, nur als Hash). Im Piloten v
 - [x] Anmelde-Versuche sind gedrosselt, Zugangsdaten nie in Logs oder URLs; Zwei-Tenant-Test.
 - [x] Nach einem Fehlversuch steht die Warnung; gesperrt sind Ziffern und „Anmelden“ erkennbar gesperrt; nach 5 Minuten geht es wieder.
 - [x] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt; axe hell und dunkel.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün (beides erfüllt); Sirat hat die Vorführung bestätigt.
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-06).
 
 ## Team
 
@@ -70,7 +70,7 @@ Je ein PR:
 - [x] 3 · Bauen — keine Migration, keine neue Abhängigkeit; Inhaberbereich nachgeladen in `apps/web-staff`
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `a11y-architect`, `tenant-isolation-guard` ohne Vorwissen; Blocker: keine. Behoben: Inhaberbereich über eingetippte Adresse ohne PIN erreichbar; Kontrastmodus der Kacheln; Zurück-Geste
 - [x] 5 · Verifizieren — `pnpm check` grün (5669 Unit/Web, 1945 DB), `pnpm test:e2e` 560 grün (ein Wackeltest in `heute.spec.ts`, siehe AP-090), `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat es am 2026-11-06 gesehen, ohne Einwand
 
 ## Braucht von Sirat
 

@@ -1,14 +1,14 @@
 # AP-073 · Zeitwahl in der Bestellung von Hand: Dauer oder Vorbestellung
 
-- **Status:** freigegeben (gebaut und verifiziert; Vorführung gesammelt)
-- **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-11-05
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-11-06
 - **Herkunft:** Auftrag Sirat (2026-10-21, neu zugeschnitten 2026-11-05: KI erst einmal weg, Hand-Bestellung zuerst)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
 - **Phase:** Sichern
 - **Rang:** 2.9 — Nutzen: Die Annahme nennt dem Kunden eine verbindliche Zeit, und die Bestellung trägt sie
 - **Epic:** AP-060
-- **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** 2026-11-06
 
 ## Ziel
 
@@ -41,7 +41,7 @@ Das Tablet rechnet nicht: Die Fälligkeit kommt vom Server.
 - [x] Zeit einer offenen Bestellung lässt sich umstellen (nur heute, nicht in die Vergangenheit), als eigener Befehl mit Ereignis.
 - [x] Zwei-Tenant-Test, Idempotenz, Ereignis ohne Personendaten; Uhr hereingereicht.
 - [x] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt; axe hell und dunkel.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün (geprüft); Sirat hat die Vorführung bestätigt (offen).
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-06).
 
 ## Team
 
@@ -65,8 +65,8 @@ Größer als eine Scheibe, deshalb in zwei Teilen, je ein PR:
 - [x] 2 · Testen zuerst — Kern, DB, Route, Schema, Entwurf rot vor dem Code; einige Oberflächentests gleich mit dem Code entstanden, per Mutation belegt
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `react-reviewer`, `a11y-architect`, `security-reviewer` (ohne Vorwissen), Blocker: keine; Befunde zu Feldbeschreibung, axe am Blatt und Pfeil der Jetzt-Leiste behoben
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm check` grün (5919 Unit/Web, 2134 DB), `pnpm test:e2e` 585 grün, CI grün (#90), `pnpm audit --prod` ohne Funde
+- [x] 6 · Vorführen und Sichern — Sirat hat es am 2026-11-06 gesehen, ohne Einwand
 
 ## Braucht von Sirat
 

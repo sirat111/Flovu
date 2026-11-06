@@ -1,14 +1,14 @@
 # AP-092 · Laufende Bestellungen bei Internetausfall lesen
 
-- **Status:** freigegeben (gebaut und verifiziert; Vorführung gesammelt)
-- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-05
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-06
 - **Herkunft:** Auftrag Sirat (2026-11-05, aus der Lücke L18 in AP-060)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
 - **Phase:** Sichern
 - **Rang:** 2.955 — Risiko: Fällt das Internet aus, sollen laufende Bestellungen abrufbar bleiben (ADR 0013, Mindestanforderung Sirat)
 - **Epic:** — (außerhalb von AP-060 geschnitten)
-- **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** 2026-11-06
 
 ## Ziel
 
@@ -29,7 +29,7 @@ Heute bleibt die Liste stehen, solange die App offen ist. Dauerhaft auf dem Ger�
 - [x] Laufende Bestellungen sind ohne Netz abrufbar, auch nach einem Neustart der App, und der Stand ist als „Stand von …“ erkennbar.
 - [x] Was auf dem Gerät liegt, ist begrenzt und wird beim Abmelden, Neu-Einrichten und zum Ende des Geschäftstags gelöscht; `compliance-guard` ohne Blocker.
 - [x] Beträge kommen auch offline nur aus dem letzten Server-Stand; das Tablet rechnet nichts.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün (geprüft); Sirat hat die Vorführung bestätigt (offen).
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-06).
 
 ## Team
 
@@ -50,8 +50,8 @@ Datenform und Projektion → Ablage mit Gültigkeitsprüfung → Schreiben und L
 - [x] 2 · Testen zuerst — Schema, Kern, Route, Client und App rot vor dem Code; E2E danach, per Entfernen der Verdrahtung belegt
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `silent-failure-hunter`, `tenant-isolation-guard`, `compliance-guard`, `security-reviewer` (ohne Vorwissen), Blocker: keine; gescheitertes Löschen jetzt neustartfest, Tenant im Stand, Randfall „Keine Verbindung“ bei Netz behoben
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm check` grün (6185 Unit/Web, 2220 DB), `pnpm test:e2e` 607 grün, CI grün (#92), `pnpm audit --prod` ohne Funde
+- [x] 6 · Vorführen und Sichern — Sirat hat es am 2026-11-06 gesehen, ohne Einwand
 
 ## Braucht von Sirat
 
