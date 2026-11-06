@@ -44,6 +44,7 @@ function session(overrides: Partial<SessionInfo> = {}, role: UserRole = 'annahme
       role,
     },
     signed_in_at: '2026-10-06T10:00:00.000Z', // 12:00 Europe/Berlin
+    tenant_id: '0d0d0d0d-0000-4000-8000-00000000a092',
     restaurant: { name: 'Pizzeria Vorführung (erfunden)' },
     timezone: 'Europe/Berlin',
     business_day: BUSINESS_DAY, // ein Dienstag

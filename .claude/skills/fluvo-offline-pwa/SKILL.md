@@ -13,6 +13,14 @@ Küche und Bon müssen einen Internetausfall überleben. Die PWA ist deshalb kei
 - **IndexedDB:** `menu` (mit Versionsnummer), `orders` (offene Bestellungen), `outbox` (wartende Aktionen).
 - **WebSocket** für Live-Updates; nach jedem Wiederverbinden ein vollständiger Abgleich der offenen Bestellungen per HTTP (verpasste Nachrichten sind normal).
 
+## Lese-Stand für den Ausfall (AP-092, ADR 0051)
+
+Getrennt von der Warteschlange (im Piloten ruhend, ADR 0013) hält das Tablet **einen** Datensatz in IndexedDB (`fluvo-outage`, ein Schlüssel, ersetzt statt angefügt), damit die Küche offene Bestellungen nach einem Neustart ohne Netz noch lesen kann. Kein `/api`-Cache im Service Worker; neu geholt nach jedem erfolgreichen Laden der Übersicht und im Takt der Sitzungsprüfung, Löschen gewinnt gegen einen laufenden Abruf.
+
+- **Inhalt (nur das):** je Bestellung Nummer, Art, quittiert, Geschäftstag, Eingang, zahlbarer Betrag und `manual_total` (vom Server), Lieferadresse als Straße/Hausnummer/Ortsteil (**ohne** PLZ und Etage), Bestell- und Positionsnotizen, Positionen mit Extras/„ohne" nur als Namen; dazu `tenant_id`, Geschäftstag-Ende, `incomplete`/`truncated`. **Nie** Name oder Rufnummer. Notizen stehen nie in Log, Fehlermeldung oder Konsole.
+- **Löschregeln beim Lesen:** gezeigt nur, solange Geräte-Code-Hash passt, Alter < 16 h, Geschäftstag-Ende nicht erreicht, Sitzung < 24 h und — wenn bekannt — Tenant/Geschäftstag der Sitzung stimmen; sonst sofort gelöscht.
+- **Merker „Löschen offen":** übersteht einen Neustart, wird vor dem Löschen gesetzt und erst nach Erfolg entfernt; solange er steht, gibt die App nichts heraus.
+
 ## Aktions-Warteschlange
 
 Jede schreibende Aktion — auch online — geht durch die Warteschlange. Es gibt keinen zweiten Pfad.
@@ -64,7 +72,7 @@ Im Piloten laufen Befehle (Statuswechsel, Storno, Quittieren) heute **online dir
 - **Hinweise statt stiller Leere:** Rufnummer nicht durchsucht (offline/Fehler), Server-Treffer neuer als die Liste, gekürzte Tagesseite (`truncated`: „nichts gefunden“ nicht als sicher melden), Verlauf unvollständig (`omitted`), leerer Verlauf („bitte melden“). Ein gescheitertes Neuladen hält die zuletzt gezeigte Liste.
 - **Laden wie die Übersicht:** beim Öffnen, per Knopf und bei Rückkehr in den Tab (`visibilitychange`), kein Polling (Live-Meldung kommt mit AP-067). Die Lade-Logik ist noch doppelt (`use-day-orders.ts` ≈ `OrdersView`) → gemeinsamer Hook, sobald AP-067 das Laden anfasst.
 - **Ansagen** der Suche und des Neuladens folgen den Live-Region-Regeln im Skill `fluvo-accessibility` (entprellt, Zahl zuerst, Hinweise angehängt, nie der Begriff; `use-day-announcer.tsx`).
-- **Personendaten bleiben flüchtig:** Suchbegriff nur im Zustand der Ansicht — nie in Adresse, `history.state`, `localStorage`, Konsole oder Toast; die Liste wird nicht dauerhaft auf dem Gerät gespeichert. Ein E2E-Request-Mitschnitt belegt, dass keine URL den Begriff trägt.
+- **Personendaten bleiben flüchtig:** Suchbegriff nur im Zustand der Ansicht — nie in Adresse, `history.state`, `localStorage`, Konsole oder Toast; die geladene Liste der Ansicht wird nicht dauerhaft gespeichert (der getrennte Lese-Stand für den Ausfall hält eine reduzierte Liste ohne Name/Rufnummer — Abschnitt „Lese-Stand für den Ausfall", ADR 0051). Ein E2E-Request-Mitschnitt belegt, dass keine URL den Begriff trägt.
 
 ## Bestellung von Hand: Beträge nur vom Server, ohne Netz Papier
 

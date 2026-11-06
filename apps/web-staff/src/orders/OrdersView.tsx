@@ -199,6 +199,9 @@ export interface OrdersViewProps {
   readonly amend?: OrdersViewAmend;
   // Tipp aufs Logo in der Ansicht „Bestellung ändern“; die anderen Köpfe gehören der Hülle.
   readonly onShowAreaChoice?: () => void;
+  // Die offene Liste wurde geladen. Die App frischt daraufhin den Stand für den Ausfall auf; die Seite wartet nicht
+  // darauf.
+  readonly onOpenListLoaded?: () => void;
 }
 
 export function OrdersView({
@@ -212,6 +215,7 @@ export function OrdersView({
   headingRef,
   amend,
   onShowAreaChoice = NO_AREA_CHOICE,
+  onOpenListLoaded,
 }: OrdersViewProps) {
   const changes = useOutageChanges(connection);
   const [state, dispatch] = useReducer(reducer, stampOf(changes), (stamp): ViewState => ({
@@ -233,6 +237,10 @@ export function OrdersView({
   useEffect(() => {
     onExpiredRef.current = onSessionExpired;
   }, [onSessionExpired]);
+  const onLoadedRef = useRef(onOpenListLoaded);
+  useEffect(() => {
+    onLoadedRef.current = onOpenListLoaded;
+  }, [onOpenListLoaded]);
   const reportExpired = useCallback(() => {
     if (expiredRef.current) return;
     expiredRef.current = true;
@@ -294,8 +302,10 @@ export function OrdersView({
         const result = await api.listOrders('open');
         if (!current()) return;
         if (result.status === 'ok') {
-          if (result.view === 'open') dispatch({ type: 'loaded', list: result.list, announce });
-          else fail('error');
+          if (result.view === 'open') {
+            dispatch({ type: 'loaded', list: result.list, announce });
+            onLoadedRef.current?.();
+          } else fail('error');
         } else if (result.status === 'session_expired') {
           dispatch({ type: 'expired' });
           reportExpired();

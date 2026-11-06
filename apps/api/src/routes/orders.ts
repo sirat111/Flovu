@@ -11,6 +11,7 @@ import {
   readDayOrders,
   readOrderDetail,
   readOrderHistory,
+  readOutageOrders,
   readOrderTimeOptions,
   rescheduleOrder,
   readTodayOrders,
@@ -39,6 +40,7 @@ import {
   OrderListViewSchema,
   OrderPreviewResponseSchema,
   OrderQuoteDraftSchema,
+  OutageOrdersResponseSchema,
   OrderTimeOptionsSchema,
   PhoneSuffixSearchBodySchema,
   PhoneSuffixSearchResponseSchema,
@@ -65,6 +67,9 @@ export interface OrderRoutesOptions {
   // Drossel der Bestell-Vorschau, eigene Instanz: beim Tippen darf die Vorschau der Suche kein Budget
   // nehmen und umgekehrt.
   readonly previewThrottle: KeyedThrottle;
+  // Drossel des Stands für den Internetausfall, eigene Instanz: er läuft nach jedem Neuladen mit und darf
+  // der Vorschau beim Tippen kein Budget nehmen.
+  readonly outageSnapshotThrottle: KeyedThrottle;
 }
 
 // Wie viele Log-Anlaesse (unvollstaendige Bestellung, gekuerzte Liste) sich die Route merkt, um jeden
@@ -143,6 +148,53 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     if (!checked.success) throw new Error('GET /orders: Antwort entspricht nicht dem Lese-Schema');
     return reply.code(200).send(checked.data);
   });
+
+  // Stand für den Internetausfall (ADR 0013, Q10): alle offenen Bestellungen mit Gerichten in einem Aufruf,
+  // ohne Name, Rufnummer, PLZ und Freitext; was das Tablet davon speichert, begrenzt die Form. Eine eigene
+  // Route, damit die Listen-Antwort der Übersicht bleibt, wie sie ist. Beide Rollen dürfen lesen, weil auch der
+  // Inhaber in der Annahme arbeitet (ADR 0050 Punkt 5). Inkonsistente Belege wie in der Liste personenfrei
+  // protokolliert, je Bestellung und Problemart einmal. Statischer Pfad, gewinnt gegen `/orders/:id`.
+  const throttleOutageSnapshot = throttlePreHandler(
+    opts.outageSnapshotThrottle,
+    (request) => {
+      const auth = authOf(request);
+      return { tenantId: auth.tenantId, deviceId: auth.deviceId };
+    },
+    opts.deps.now,
+    'throttle.outage_snapshot',
+  );
+
+  app.get(
+    '/orders/outage-snapshot',
+    { preHandler: throttleOutageSnapshot },
+    async (request, reply) => {
+      const auth = authOf(request);
+      const rowIssues = new Map<string, readonly RowIssue[]>();
+      const now = opts.deps.now();
+      const page = await withTenant(auth.tenantId, (tx) =>
+        readOutageOrders(tx, now, {
+          limit: opts.listLimit,
+          onInvalidRow: (orderId, issues) => rowIssues.set(orderId, issues),
+        }),
+      );
+      for (const item of page.incomplete) {
+        if (!firstTime(`${auth.tenantId}:outage:${item.id}:${item.problem}`)) continue;
+        const issues = rowIssues.get(item.id);
+        request.log.warn(
+          { order_id: item.id, problem: item.problem, ...(issues === undefined ? {} : { issues }) },
+          'outage snapshot: incomplete order skipped',
+        );
+      }
+      if (page.truncated && firstTime(`${auth.tenantId}:outage:truncated`)) {
+        request.log.warn({ limit: opts.listLimit }, 'outage snapshot: list truncated');
+      }
+      const checked = OutageOrdersResponseSchema.safeParse({ ...page, tenant_id: auth.tenantId });
+      if (!checked.success) {
+        throw new Error('GET /orders/outage-snapshot: Antwort entspricht nicht dem Lese-Schema');
+      }
+      return reply.code(200).send(checked.data);
+    },
+  );
 
   // Detail einer Bestellung. Fremd/unbekannt/ungueltige ID → identisches 404 (kein Orakel; RLS macht
   // fremd == unbekannt, der Leser behandelt eine ungueltige UUID ebenso als `not_found`).

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react';
-import { OfflineIcon, TickIcon } from '../icons';
+import { NoteIcon, OfflineIcon, TickIcon } from '../icons';
 import type { ConnectionStatus } from './connectivity';
 import {
   COMMANDS_BLOCKED_ID,
@@ -29,6 +29,60 @@ const OFFLINE_TEXT = `${SHOWN_STATE} Jetzt auf Papier weiterarbeiten:`;
 const RECONNECTED_TITLE = 'Verbindung wieder da.';
 const RECONNECTED_TEXT =
   'Was während des Ausfalls abgeholt oder geliefert wurde, jetzt nachtragen. Papier-Bestellungen bleiben auf Papier.';
+
+export const SNAPSHOT_NOT_SAVED = 'Stand für den Ausfall nicht gesichert.';
+const SNAPSHOT_NOT_SAVED_TEXT =
+  'Bei einem Neustart ohne Internet können laufende Bestellungen fehlen. Sonst läuft alles normal.';
+
+// Der Stand für den Ausfall ließ sich nicht schreiben (Speicher, unbrauchbare Antwort): ruhiger Hinweis, die
+// Arbeit geht weiter. Angesagt wird er von der Hülle, wie jeder Wechsel.
+export function SnapshotNotSavedNote({ inert }: { readonly inert: boolean }) {
+  const titleId = useId();
+  const textId = useId();
+  return (
+    <div className="notes" inert={inert}>
+      <div
+        className="note note--warning"
+        role="group"
+        aria-labelledby={titleId}
+        aria-describedby={textId}
+      >
+        <NoteIcon />
+        <div>
+          <b id={titleId}>{SNAPSHOT_NOT_SAVED}</b>
+          <span id={textId}>{SNAPSHOT_NOT_SAVED_TEXT}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const SNAPSHOT_NOT_DELETED = 'Alter Stand ließ sich nicht löschen.';
+const SNAPSHOT_NOT_DELETED_TEXT =
+  'Er wird nicht mehr angezeigt und beim nächsten Öffnen erneut gelöscht. Hält das an, bitte melden.';
+
+// Der Stand für den Ausfall ließ sich beim Abmelden, Neu-Einrichten oder Sitzungsende nicht löschen. Gezeigt
+// wird er nie mehr (Merker), aber er liegt noch auf dem Gerät: das wird nicht verschwiegen.
+export function SnapshotNotDeletedNote() {
+  const titleId = useId();
+  const textId = useId();
+  return (
+    <div className="notes">
+      <div
+        className="note note--warning"
+        role="group"
+        aria-labelledby={titleId}
+        aria-describedby={textId}
+      >
+        <NoteIcon />
+        <div>
+          <b id={titleId}>{SNAPSHOT_NOT_DELETED}</b>
+          <span id={textId}>{SNAPSHOT_NOT_DELETED_TEXT}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ConnectionNotes({
   connection,

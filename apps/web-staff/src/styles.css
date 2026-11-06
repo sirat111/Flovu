@@ -419,6 +419,42 @@ body:has(.activation) {
   gap: var(--space-4);
   align-items: start;
 }
+/* Stand für den Internetausfall: Zeile mit den Gerichten darunter, nur zum Lesen. Größe und Farben kommen aus dem
+   Baustein .row. */
+.row--stand {
+  grid-template-areas: 'no who sum' 'no sub act' 'dishes dishes dishes';
+}
+.row__dishes {
+  grid-area: dishes;
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  font-size: var(--text-md);
+}
+.row__dishes ul {
+  display: grid;
+  gap: var(--space-1);
+}
+/* Notizen wie im Detailblatt (.lines .itemnote, .who .ordernote): Hervorhebung als Farbe und Gewicht, das Wort
+   „Notiz“ trägt die Bedeutung. */
+.row__dishes .itemnote,
+.row__dishes .ordernote {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+.row__dishes .ordernote {
+  overflow-wrap: anywhere;
+}
+.row__dishes li {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.row__dishes small {
+  display: block;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
 /* Laden und Fehler: ruhige Karte wie .empty, aber ohne eigene Ränder (die setzt .overview). */
 .overview__state {
   background: var(--color-surface);

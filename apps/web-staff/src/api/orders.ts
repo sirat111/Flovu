@@ -25,12 +25,14 @@ import {
   OpenOrdersResponseSchema,
   OrderDetailSchema,
   OrderHistoryResponseSchema,
+  OutageOrdersResponseSchema,
   OrderTimeOptionsSchema,
   RescheduleOrderResultSchema,
   type DoneOrdersResponse,
   type OpenOrdersResponse,
   type OrderDetail,
   type OrderHistoryResponse,
+  type OutageOrdersResponse,
   type OrderTimeOptions,
   type OverviewListView,
   type RescheduleOrderBody,
@@ -163,6 +165,15 @@ export interface OrderAmendApi {
   rescheduleOrder(id: string, body: RescheduleOrderBody): Promise<RescheduleOrderOutcome>;
 }
 
+// Stand für den Internetausfall (ADR 0013): eigene Schnittstelle, weil nur die Ablage auf dem Gerät ihn liest.
+export type GetOutageOrdersResult =
+  | { readonly status: 'ok'; readonly outage: OutageOrdersResponse }
+  | { readonly status: Failure | 'throttled' };
+
+export interface OutageOrdersApi {
+  getOutageOrders(): Promise<GetOutageOrdersResult>;
+}
+
 // Eigene Schnittstelle neben `OrdersApi`: die Übersicht braucht die Tagesliste nicht, und ihre
 // Test-Doubles bleiben ohne sie gültig.
 export interface DayOrdersApi {
@@ -195,7 +206,7 @@ export function createOrdersApi(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   transport?: TransportSignal,
-): OrdersApi & DayOrdersApi & DaySearchApi & OrderHistoryApi & OrderAmendApi {
+): OrdersApi & DayOrdersApi & DaySearchApi & OrderHistoryApi & OrderAmendApi & OutageOrdersApi {
   // `handle` liest auch den Koerper innerhalb des Zeitlimits (siehe http.ts).
   function request<T>(path: string, init: RequestInit, handle: (res: Response) => T | Promise<T>) {
     return timedRequest(
@@ -266,6 +277,15 @@ export function createOrdersApi(
         if (res.status !== 200) return { status: failureFor(res.status) };
         const list = await readParsed(res, DayOrdersResponseSchema);
         return list === undefined ? { status: 'error' } : { status: 'ok', list };
+      });
+    },
+
+    getOutageOrders() {
+      return get('/orders/outage-snapshot', async (res): Promise<GetOutageOrdersResult> => {
+        if (res.status === 429) return { status: 'throttled' };
+        if (res.status !== 200) return { status: failureFor(res.status) };
+        const outage = await readParsed(res, OutageOrdersResponseSchema);
+        return outage === undefined ? { status: 'error' } : { status: 'ok', outage };
       });
     },
 
