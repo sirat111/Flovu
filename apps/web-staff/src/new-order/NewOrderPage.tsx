@@ -400,7 +400,10 @@ function fieldErrorsOf(rejection: DraftRejection | null): CustomerFieldErrors {
   for (const path of rejection.paths) {
     const field = FIELD_OF_PATH.get(path);
     if (field !== undefined) {
-      errors[field] = fieldErrorText(field);
+      // Unzulässiges Zeichen statt zu langer Eingabe: die Längenmeldung führte hier in die Irre.
+      errors[field] = rejection.formatPaths?.includes(path)
+        ? INVISIBLE_CHAR_TEXT
+        : fieldErrorText(field);
     }
   }
   return errors;

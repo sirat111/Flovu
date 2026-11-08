@@ -4,6 +4,7 @@ import { IdempotencyKeySchema } from './idempotency-key.js';
 import { MAX_END_REASON_NOTE_LENGTH } from './order-end-reason.js';
 import { OrderStatusSchema } from './order-status.js';
 import { UserRoleSchema } from './user-role.js';
+import { NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS } from './street.js';
 
 // Rolle und Akteur setzt der Server, nie der Client-Body.
 
@@ -31,7 +32,13 @@ export const AdvanceToEndedUnpaidSchema = z
     ...AdvanceOrderBaseShape,
     to: z.literal('ended_unpaid'),
     reason: z.string().optional(),
-    note: z.string().min(1).max(MAX_END_REASON_NOTE_LENGTH).optional(),
+    note: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_END_REASON_NOTE_LENGTH)
+      .regex(NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS)
+      .optional(),
   })
   .strict();
 

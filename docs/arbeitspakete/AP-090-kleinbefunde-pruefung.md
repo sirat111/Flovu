@@ -1,14 +1,14 @@
 # AP-090 · Kleinbefunde aus der Prüfung von AP-078
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-05
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-08
 - **Herkunft:** Vorschlag Jarvis (Prüfung AP-078, 2026-11-04; alle schon vorher vorhanden)
 - **Roadmap-Schritt:** —
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
-- **Phase:** —
+- **Phase:** Verifizieren
 - **Rang:** 3.53 — Risiko: einzeln klein, zwei davon treffen den Betrieb (Punkte 1 und 2)
 - **Epic:** —
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-08 · **Fertig am:** —
 
 ## Ziel
 
@@ -40,6 +40,10 @@ Je Punkt behoben oder mit Grund gestrichen:
 - [ ] 14 · Bestell-Notiz (`change-order-note.ts`, `create-order.ts`) lässt Steuer- und Unsichtbar-Zeichen außer Nullbyte durch; die App-Meldung behauptet Ablehnung. Regel wie bei Adressfeldern
 - [ ] 15 · `POST /orders/:id/amend` und `/note` ohne Drossel, anders als `search` und `preview`
 - [ ] 16 · `amend`-Route prüft die Pfad-ID nicht: 400 statt 404 wie die Nachbarrouten; Lade-Abfrage in `amend-order.ts` ohne zusätzlichen `tenant_id`-Filter
+- [ ] A · `e2e/zeitwahl.spec.ts`: drei Tests rutschen zwischen etwa 03:20 und 04:00 Uhr über die Tagesgrenze (Übergabe 2026-11-06)
+- [ ] C · Wackel-Test `e2e/hoehe-tablet-pilot.spec.ts:782` unter Last
+
+**Befund am Code (planner, 2026-11-08):** Punkt 1 im Kern durch AP-093 erledigt (am Pilot-Tablet nicht verifiziert). Punkt 9 nur Entscheidung. Punkt 10 wird eine Kommentar-Klarstellung (Namen sind Buchstaben, per Muster nicht lösbar). Punkt 13 = Wackler `heute.spec.ts:917`. Alle übrigen am Code bestätigt. Keine neue Abhängigkeit, keine [FEST]-Änderung, nur Härtung.
 
 ## Team
 
@@ -47,11 +51,38 @@ Je Punkt behoben oder mit Grund gestrichen:
 |---|---|---|
 | 1 | `planner` | Punkte bestätigen und bündeln |
 | 2 | `tdd-guide` | Tests zuerst |
-| 3 | `code-reviewer` + `tenant-isolation-guard` + `react-reviewer` | Prüfung |
+| 3 | `code-reviewer` + `tenant-isolation-guard` + `database-reviewer` + `security-reviewer` + `compliance-guard` + `silent-failure-hunter` + `type-design-analyzer` | Prüfung Server und Schemas |
+| 4 | `react-reviewer` + `a11y-architect` | Prüfung Storno-Dialog |
+
+## Schritte
+
+Je Schritt ein eigener Zweig und PR gegen `main`.
+
+1. **Textfelder härten** (Punkte 2, 14) — `packages/schemas`: Kontaktfelder und Notizen über die Zeichenregel der Adressfelder, Notiz mit Zeilenumbruch erlaubt.
+2. **Mandanten-Härtung der Leseabfragen** (3, 4, 16b) — `order-reads.ts`, Lade-Abfrage in `amend-order.ts`; formwidrige Zeile landet unter „Bitte ansehen“ statt die Liste zu kippen.
+3. **Randfälle der Schreibwege** (7, 8, 15, 16a, Logger 5) — typisierte Ablehnung bei fremd genutztem Schlüssel, UUID in Großbuchstaben, 404 statt 400, Drossel 60/min je Gerät für `amend` und `note`, zweite Schwärzungsliste im Logger.
+4. **Oberfläche, Tests, Werkzeug** (6, 10, 11, 12, 13, A, C) — Storno-Dialog mit Fokusfalle, Personendaten-Hook für snake_case, Diagnose-Rest weg, uhrabhängige und wackelige e2e-Tests stabil.
+
+## Arbeitszyklus
+
+- [x] 1 · Planen — Plan liegt vor (`planner`, 2026-11-08), **Sirat hat freigegeben** am 2026-11-05 (Kette) und die Entscheidungen 5/7/9/15 am 2026-11-08 getroffen
+Schritt 1 (Textfelder, Zweig `feat/ap-090-textfelder`):
+
+- [x] 2 · Testen zuerst — `tdd-guide`, zwei Runden; rot aus dem richtigen Grund (Schema nahm Zeichen an; Nullbyte → 500, U+202E → 200)
+- [x] 3 · Bauen — Schema-, Oberflächen- und DB-Tests der betroffenen Wege grün
+- [x] 4 · Prüfen — Runde 1: `code-reviewer`, `react-reviewer`, `type-design-analyzer`, `security-reviewer`; zwei Muss (Positions- und Storno-Notiz) → zurück nach 2. Runde 2: frische `code-reviewer` + `react-reviewer`, Blocker/Muss: keine
+- [ ] 5 · Verifizieren — `pnpm check` lokal dreimal: Typen, Lint, Spuren, Doku, Modulgrenzen, Format grün; Tests je Lauf mit wechselnden Zeitüberschreitungen bei 96 % CPU-Last des Rechners (Lauf 1: 2 Drossel-Tests, Lauf 3: 7 Oberflächen-Tests), jede rote Datei einzeln wiederholt grün. Maßgeblich: GitHub-CI auf dem PR. Keine neue Abhängigkeit, keine Geheimnisse.
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-Code-Ansage.
+Entschieden 2026-11-08 (alle wie empfohlen):
+- **Punkt 5 Logger:** zweite Schwärzungsliste nach Feldnamen nachziehen; die Checkliste in `fluvo-compliance` bleibt.
+- **Punkt 7 fremd genutzter Schlüssel:** klare typisierte Ablehnung statt Serverfehler.
+- **Punkt 9 Adresse nachtragen:** Annahme und Inhaber dürfen weiter, ausdrücklich festgehalten; Rollenrecht erst mit dem Fahrer-Bau.
+- **Punkt 15 Drossel:** 60 Aufrufe je Minute und Gerät für „ändern“ und „Notiz“.
+
+Offen: Q63 schließen (durch AP-093 erledigt) — mit dem Abschluss vorlegen.
 
 ## Ergebnis
 

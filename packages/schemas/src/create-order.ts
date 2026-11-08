@@ -6,6 +6,10 @@ import { NonNegativeCentsSchema, type Cents } from './money.js';
 import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema } from './order-type.js';
 import { ConfirmedMinutesSchema, refineOneTime, RequestedTimeSchema } from './order-time.js';
+import {
+  NO_CONTROL_OR_FORMAT_CHARS,
+  NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS,
+} from './street.js';
 
 // Alle Kanaele rufen dieselbe Form auf; `channel` ist nur Information fuers Ereignis.
 //
@@ -65,7 +69,13 @@ const CreateOrderItemSchema = z
       })
       .readonly()
       .optional(),
-    note: z.string().trim().min(1).max(MAX_POSITION_NOTE_LENGTH).optional(),
+    note: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_POSITION_NOTE_LENGTH)
+      .regex(NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS)
+      .optional(),
   })
   .strict();
 // `amendOrder` nimmt dieselbe Positions-Form.
@@ -84,9 +94,28 @@ const CreateOrderBaseShape = {
   // Klasse-a-Felder (ADR 0016) — landen nur in order_customer_details, nie im Ereignis. Rand-Leerraum
   // wird abgeschnitten, nur Leerraum ist keine Angabe (wie bei der Positionsnotiz). Die Rufnummer bleibt
   // sonst wie eingegeben (keine Normalisierung, Q70).
-  contact_name: z.string().trim().min(1).max(MAX_CONTACT_NAME_LENGTH).optional(),
-  contact_phone: z.string().trim().min(1).max(MAX_CONTACT_PHONE_LENGTH).optional(),
-  note: z.string().trim().min(1).max(MAX_NOTE_LENGTH).optional(),
+  // Steuer- und unsichtbare Zeichen wie bei den Adressfeldern; die Notiz darf Zeilenumbrueche tragen.
+  contact_name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_CONTACT_NAME_LENGTH)
+    .regex(NO_CONTROL_OR_FORMAT_CHARS)
+    .optional(),
+  contact_phone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_CONTACT_PHONE_LENGTH)
+    .regex(NO_CONTROL_OR_FORMAT_CHARS)
+    .optional(),
+  note: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_NOTE_LENGTH)
+    .regex(NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS)
+    .optional(),
   // Tatsache der Eingangsschicht (die manuelle Annahme hat die Bestellung gesehen), nie aus `channel`
   // abgeleitet. Fehlt sie, ist die Bestellung nicht quittiert. Optional statt `.default(false)`, damit
   // das Feld im Eingabetyp nicht Pflicht wird.

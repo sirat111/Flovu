@@ -111,4 +111,45 @@ describe('POST /orders/:id/amend — amendOrder behind the session', () => {
       await app.close();
     }
   });
+
+  // Ein Nullbyte kann die Datenbank nicht speichern; es muss am Eingang scheitern, nicht als 500.
+  it('a null byte in a position note answers 400 and writes nothing', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const order = await buildReceivedOrderWithItem(migrator, session.tenantId);
+    const app = buildApp();
+    try {
+      const before = await eventCount(migrator, session.tenantId, order.orderId);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${order.orderId}/amend`,
+        headers: { cookie: session.cookie },
+        payload: {
+          idempotency_key: `api-${randomUUID()}`,
+          items: [
+            { item_id: order.itemId, variant_id: order.variantId, quantity: 1 },
+            {
+              item_id: order.itemId,
+              variant_id: order.variantId,
+              quantity: 1,
+              note: 'scharf\u0000',
+            },
+          ],
+        },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(await eventCount(migrator, session.tenantId, order.orderId)).toBe(before);
+    } finally {
+      await app.close();
+    }
+  });
 });
+
+async function eventCount(migrator: DbClient, tenantId: string, orderId: string): Promise<number> {
+  return runAsTenant(migrator, tenantId, async () => {
+    const r = await migrator.query<{ n: number }>(
+      `select count(*)::int as n from order_events where order_id = $1`,
+      [orderId],
+    );
+    return r.rows[0]?.n ?? 0;
+  });
+}

@@ -149,6 +149,7 @@ export {
   type StreetRow,
   normalizeStreetName,
   NO_CONTROL_OR_FORMAT_CHARS,
+  NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS,
   OPENSTREETMAP_ATTRIBUTION,
   normalizePostalCode,
   normalizeLocality,

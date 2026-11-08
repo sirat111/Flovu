@@ -101,6 +101,7 @@ export interface CreatedOrder {
 export interface DraftRejection {
   readonly error: CreateRejectionCode;
   readonly paths: readonly string[];
+  readonly formatPaths?: readonly string[];
 }
 
 // Warum ein abgeschickter Entwurf gesperrt bleibt:
@@ -252,21 +253,37 @@ function withoutLine(
   if (isLineError(error) || error === 'below_minimum_order') {
     return null;
   }
-  const paths: string[] = [];
-  for (const path of rejection.paths) {
+  return remapPaths(rejection, (path) => {
     const match = LINE_PATH.exec(path);
-    if (match === null) {
-      paths.push(path);
-      continue;
-    }
+    if (match === null) return path;
     const at = Number(match[1]);
-    if (at === index) continue;
-    paths.push(removed && at > index ? `items.${at - 1}${match[2] ?? ''}` : path);
-  }
-  if (paths.length === rejection.paths.length && paths.every((p, i) => p === rejection.paths[i])) {
+    if (at === index) return null;
+    return removed && at > index ? `items.${at - 1}${match[2] ?? ''}` : path;
+  });
+}
+
+// Bildet die beanstandeten Pfade ab (null = erledigt). Die Zeichen-Pfade folgen derselben Abbildung, damit
+// eine Meldung nie an einer anderen Stelle stehen bleibt als ihr Pfad. Ohne Änderung bleibt das Objekt gleich.
+function remapPaths(
+  rejection: DraftRejection,
+  map: (path: string) => string | null,
+): DraftRejection | null {
+  const mapAll = (list: readonly string[]): string[] =>
+    list.flatMap((path) => {
+      const next = map(path);
+      return next === null ? [] : [next];
+    });
+  const paths = mapAll(rejection.paths);
+  const formatPaths = rejection.formatPaths === undefined ? [] : mapAll(rejection.formatPaths);
+  const unchanged = (before: readonly string[], after: readonly string[]): boolean =>
+    before.length === after.length && after.every((p, i) => p === before[i]);
+  if (unchanged(rejection.paths, paths) && unchanged(rejection.formatPaths ?? [], formatPaths)) {
     return rejection;
   }
-  return paths.length === 0 ? null : { ...rejection, paths };
+  if (paths.length === 0) return null;
+  return formatPaths.length === 0
+    ? { error: rejection.error, paths }
+    : { error: rejection.error, paths, formatPaths };
 }
 
 function isPlain(line: DraftLine): boolean {
@@ -525,14 +542,13 @@ function withMovedLines(
   if (rejection === null) return null;
   const { error } = rejection;
   if (isLineError(error) || error === 'below_minimum_order') return null;
-  const paths = rejection.paths.flatMap((path) => {
+  return remapPaths(rejection, (path) => {
     const match = LINE_PATH.exec(path);
-    if (match === null) return [path];
+    if (match === null) return path;
     const line = before[Number(match[1])];
     const moved = line === undefined ? -1 : after.indexOf(line);
-    return moved < 0 ? [] : [`items.${moved}${match[2] ?? ''}`];
+    return moved < 0 ? null : `items.${moved}${match[2] ?? ''}`;
   });
-  return paths.length === 0 ? null : { ...rejection, paths };
 }
 
 // Die Zeilen eines Gerichts neu: Sie stehen zusammen an der Stelle der ersten (wie im Prototyp), die übrigen
@@ -755,9 +771,10 @@ function withoutDeliveryRejection(draft: OrderDraft): OrderDraft {
   if (clearsOnPlaceChange(rejection.error)) {
     return { ...draft, submission: { ...submission, rejection: null } };
   }
-  const paths = rejection.paths.filter((path) => addressFieldOfPath(path) === undefined);
-  if (paths.length === rejection.paths.length) return draft;
-  const next = paths.length === 0 ? null : { ...rejection, paths };
+  const next = remapPaths(rejection, (path) =>
+    addressFieldOfPath(path) === undefined ? path : null,
+  );
+  if (next === rejection) return draft;
   return { ...draft, submission: { ...submission, rejection: next } };
 }
 
@@ -847,8 +864,7 @@ function withoutPaths(
 
 function withoutPath(rejection: DraftRejection | null, path: string): DraftRejection | null {
   if (rejection === null || !rejection.paths.includes(path)) return rejection;
-  const paths = rejection.paths.filter((candidate) => candidate !== path);
-  return paths.length === 0 ? null : { ...rejection, paths };
+  return remapPaths(rejection, (candidate) => (candidate === path ? null : candidate));
 }
 
 // Grenze am rohen Wert: das Feld trägt dieselbe Grenze als `maxLength`.
@@ -1255,7 +1271,10 @@ export function applySendOutcome(
         submission: {
           kind: 'editing',
           attempt: submission.attempt + 1,
-          rejection: { error: outcome.error, paths: outcome.paths },
+          rejection:
+            outcome.formatPaths === undefined
+              ? { error: outcome.error, paths: outcome.paths }
+              : { error: outcome.error, paths: outcome.paths, formatPaths: outcome.formatPaths },
         },
       };
   }
