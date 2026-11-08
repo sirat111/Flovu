@@ -94,6 +94,8 @@ export type CreateOrderOutcome =
       readonly status: 'rejected';
       readonly error: CreateRejectionCode;
       readonly paths: readonly string[];
+      // Pfade, die wegen eines unzulässigen Zeichens abgelehnt wurden (nicht wegen der Länge).
+      readonly formatPaths?: readonly string[];
     }
   | { readonly status: 'session_expired' }
   | { readonly status: 'unclear' };
@@ -378,8 +380,14 @@ async function createOutcomeOf(res: Response): Promise<CreateOrderOutcome> {
   }
   if (res.status === 400) {
     const result = await readParsed(res, InvalidInputResponseSchema);
-    const paths = result?.issues?.map((issue) => issue.path) ?? [];
-    return { status: 'rejected', error: 'invalid_input', paths };
+    const issues = result?.issues ?? [];
+    const paths = issues.map((issue) => issue.path);
+    const formatPaths = issues
+      .filter((issue) => issue.code === 'invalid_format')
+      .map((issue) => issue.path);
+    return formatPaths.length === 0
+      ? { status: 'rejected', error: 'invalid_input', paths }
+      : { status: 'rejected', error: 'invalid_input', paths, formatPaths };
   }
   return UNCLEAR;
 }

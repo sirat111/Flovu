@@ -214,6 +214,28 @@ describe('createNewOrderApi: createOrder — sicher abgelehnt', () => {
       paths: [],
     });
   });
+
+  // Unsichtbare Zeichen meldet der Server als `invalid_format`; die Seite nennt dafür einen anderen
+  // Ausweg als bei zu großer Länge.
+  it('nennt bei 400 die Feldpfade mit einem ungültigen Zeichen gesondert', async () => {
+    const { fetchImpl } = stubFetch(() =>
+      jsonResponse(400, {
+        error: 'invalid_input',
+        issues: [
+          { path: 'contact_name', code: 'invalid_format' },
+          { path: 'contact_phone', code: 'too_big' },
+          { path: 'note', code: 'invalid_format' },
+        ],
+      }),
+    );
+
+    expect(await createNewOrderApi(fetchImpl).createOrder(BODY)).toEqual({
+      status: 'rejected',
+      error: 'invalid_input',
+      paths: ['contact_name', 'contact_phone', 'note'],
+      formatPaths: ['contact_name', 'note'],
+    });
+  });
 });
 
 describe('createNewOrderApi: createOrder — Sitzung', () => {

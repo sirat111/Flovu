@@ -672,3 +672,45 @@ describe('order-draft: Mitnehmen ohne Rufnummer', () => {
     expect(body.contact_name).toBe(NAME);
   });
 });
+
+// Pfade mit einem unzulässigen Zeichen sind eine Teilmenge der beanstandeten Pfade und folgen ihnen: fällt
+// ein Pfad weg oder rückt eine Position auf, gilt das ebenso für die Zeichen-Pfade.
+describe('order-draft: Zeichen-Pfade folgen den beanstandeten Pfaden', () => {
+  const BAD_CHARS: CreateOrderOutcome = {
+    status: 'rejected',
+    error: 'invalid_input',
+    paths: ['note', 'items.1.note'],
+    formatPaths: ['note', 'items.1.note'],
+  };
+
+  it('rückt den Pfad einer Positionsnotiz auf, wenn eine Position davor entfernt wird', () => {
+    const { draft } = answered(pickupWithTwoLines(), BAD_CHARS);
+
+    const changed = ok(removeLine(draft, 'p1'));
+
+    expect(changed.submission).toMatchObject({
+      kind: 'editing',
+      rejection: { paths: ['note', 'items.0.note'], formatPaths: ['note', 'items.0.note'] },
+    });
+  });
+
+  it('nimmt den Pfad der geänderten Position auch aus den Zeichen-Pfaden', () => {
+    const { draft } = answered(pickupWithTwoLines(), BAD_CHARS);
+
+    const changed = ok(changeQuantity(draft, 'p2', 1));
+
+    expect(changed.submission).toMatchObject({
+      rejection: { paths: ['note'], formatPaths: ['note'] },
+    });
+  });
+
+  it('nimmt den Pfad eines nachgetippten Feldes auch aus den Zeichen-Pfaden', () => {
+    const { draft } = answered(pickupWithTwoLines(), BAD_CHARS);
+
+    const changed = ok(setCustomerField(draft, 'note', 'Neu (erfunden)'));
+
+    expect(changed.submission).toMatchObject({
+      rejection: { paths: ['items.1.note'], formatPaths: ['items.1.note'] },
+    });
+  });
+});

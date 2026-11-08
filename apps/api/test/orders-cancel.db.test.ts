@@ -123,4 +123,34 @@ describe('POST /orders/:id/cancel — cancelOrder behind the session', () => {
       await app.close();
     }
   });
+
+  // Ein Nullbyte kann die Datenbank nicht speichern; es muss am Eingang scheitern, nicht als 500.
+  it('a null byte in the note answers 400 and cancels nothing', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const orderId = await buildReceivedOrder(migrator, session.tenantId);
+    const app = buildApp();
+    try {
+      const before = await eventCount(migrator, session.tenantId, orderId);
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${orderId}/cancel`,
+        headers: { cookie: session.cookie },
+        payload: { reason: 'sonstiges', note: 'Kunde\u0000weg' },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(await eventCount(migrator, session.tenantId, orderId)).toBe(before);
+    } finally {
+      await app.close();
+    }
+  });
 });
+
+async function eventCount(migrator: DbClient, tenantId: string, orderId: string): Promise<number> {
+  return runAsTenant(migrator, tenantId, async () => {
+    const r = await migrator.query<{ n: number }>(
+      `select count(*)::int as n from order_events where order_id = $1`,
+      [orderId],
+    );
+    return r.rows[0]?.n ?? 0;
+  });
+}
