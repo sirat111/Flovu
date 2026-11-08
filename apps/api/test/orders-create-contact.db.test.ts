@@ -111,4 +111,61 @@ describe('POST /orders — Kundenangaben', () => {
       }
     });
   }
+
+  // Ein Nullbyte kann die Datenbank nicht speichern; es muss am Eingang scheitern, nicht als 500.
+  for (const field of ['contact_name', 'contact_phone', 'note'] as const) {
+    it(`lehnt ein Nullbyte in ${field} mit 400 und Feldpfad ab, ohne anzulegen`, async () => {
+      const session = await seedSignedInSession(migrator, { role: 'annahme' });
+      const { itemId, variantId } = await itemFor(session.tenantId);
+      const app = buildApp();
+      try {
+        const before = await countOrders(migrator, session.tenantId);
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/orders',
+          headers: { cookie: session.cookie },
+          payload: {
+            order_type: 'pickup',
+            idempotency_key: `api-${randomUUID()}`,
+            items: [{ item_id: itemId, variant_id: variantId, quantity: 1 }],
+            [field]: 'Hof\u0000links',
+          },
+        });
+        expect(res.statusCode).toBe(400);
+        const parsed = InvalidInputResponseSchema.parse(res.json());
+        expect(parsed.issues?.map((issue) => issue.path)).toContain(field);
+        expect(await countOrders(migrator, session.tenantId)).toBe(before);
+      } finally {
+        await app.close();
+      }
+    });
+  }
+
+  it('lehnt ein Nullbyte in einer Positionsnotiz mit 400 und Feldpfad ab, ohne anzulegen', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const { itemId, variantId } = await itemFor(session.tenantId);
+    const app = buildApp();
+    try {
+      const before = await countOrders(migrator, session.tenantId);
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders',
+        headers: { cookie: session.cookie },
+        payload: {
+          order_type: 'pickup',
+          idempotency_key: `api-${randomUUID()}`,
+          items: [
+            { item_id: itemId, variant_id: variantId, quantity: 1 },
+            { item_id: itemId, variant_id: variantId, quantity: 1, note: 'scharf\u0000' },
+          ],
+        },
+      });
+      expect(res.statusCode).toBe(400);
+      const parsed = InvalidInputResponseSchema.parse(res.json());
+      expect(parsed.issues).toContainEqual({ path: 'items.1.note', code: 'invalid_format' });
+      expect(await countOrders(migrator, session.tenantId)).toBe(before);
+    } finally {
+      await app.close();
+    }
+  });
 });

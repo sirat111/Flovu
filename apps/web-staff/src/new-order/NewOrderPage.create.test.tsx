@@ -60,6 +60,8 @@ const COLA = 'Cola 0,33 l (erfunden)';
 const NAME = 'Testkundin Abholung (erfunden)';
 const PHONE = '+49 30 23125 301';
 const NOTE = 'Kommt mit dem Rad (erfunden)';
+const INVISIBLE_CHAR_TEXT =
+  'So nicht möglich, vermutlich ein unsichtbares Zeichen. Feld leeren und neu tippen.';
 
 const NAME_MAX = MAX_CONTACT_NAME_LENGTH;
 const PHONE_MAX = MAX_CONTACT_PHONE_LENGTH;
@@ -2170,6 +2172,31 @@ describe('NewOrderPage: Reiter barrierefrei', () => {
     await clickCreate();
 
     expect(descriptionOf(phoneField())).toMatch(/höchstens 50 Zeichen/);
+  });
+
+  // Ein unsichtbares Zeichen sieht man nicht; die Längenangabe führte in die Irre. Der Satz nennt den
+  // Ausweg wie an den Adressfeldern.
+  it('nennt bei einem unsichtbaren Zeichen in Name oder Notiz den Ausweg, bei zu langer Rufnummer die Länge', async () => {
+    await readyWithFunghi(
+      fakeApi({
+        create: () => ({
+          status: 'rejected',
+          error: 'invalid_input',
+          paths: ['contact_name', 'contact_phone', 'note'],
+          formatPaths: ['contact_name', 'note'],
+        }),
+      }),
+    );
+    await fillCustomer();
+    await clickCreate();
+
+    for (const field of [nameField(), noteField()]) {
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(descriptionOf(field)).toContain(INVISIBLE_CHAR_TEXT);
+      expect(descriptionOf(field)).not.toContain('höchstens');
+    }
+    expect(descriptionOf(phoneField())).toMatch(/höchstens 50 Zeichen/);
+    expect(descriptionOf(phoneField())).not.toContain(INVISIBLE_CHAR_TEXT);
   });
 });
 

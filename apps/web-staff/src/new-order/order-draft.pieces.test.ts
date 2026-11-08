@@ -660,6 +660,25 @@ describe('order-draft: Stücke und Ablehnungen', () => {
     });
   });
 
+  it('schiebt die Zeichen-Pfade mit den Pfaden nach', () => {
+    const two = ok(addItem(large23Times(2), ITEM_41, ONLY_41));
+    const sent = submitDraft(two, null);
+    if (!sent.ok) throw new Error('test setup: submit');
+    const draft = applySendOutcome(sent.draft, sent.body, {
+      status: 'rejected',
+      error: 'invalid_input',
+      paths: ['items.0.quantity', 'items.1.note'],
+      formatPaths: ['items.1.note'],
+    });
+
+    const next = step(addPieceOption(draft, opened(draft), CHEESE, CARD));
+
+    expect(next.draft.submission).toMatchObject({
+      kind: 'editing',
+      rejection: { paths: ['items.2.note'], formatPaths: ['items.2.note'] },
+    });
+  });
+
   it('lässt eine Ablehnung beim Öffnen und Schließen ohne Änderung stehen', () => {
     const draft = rejected(['items.0.quantity'], 'invalid_input');
 

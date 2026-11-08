@@ -54,8 +54,22 @@ export function normalizeLocality(raw: string | null): string {
 // diesem Ausdruck auch die Antworten. Ein neues Zeichen in einem alten Browser kippte sonst die ganze
 // Vorschlagsliste. Ein Kombinationszeichen (M) am Anfang lehnt sich an nichts an; hinter einem Buchstaben
 // ist es gewoehnliche zerlegte Schreibweise und bleibt erlaubt.
-export const NO_CONTROL_OR_FORMAT_CHARS =
-  /^(?!\p{M})[^\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]*$/u;
+// Die gesperrte Klasse steht einmal; beide Ausdruecke unten setzen sie ein.
+const FORBIDDEN_CHAR_CLASS = String.raw`\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800`;
+
+export const NO_CONTROL_OR_FORMAT_CHARS = new RegExp(
+  String.raw`^(?!\p{M})[^${FORBIDDEN_CHAR_CLASS}]*$`,
+  'u',
+);
+
+// Freitext-Notizen: dieselbe Sperre, aber Zeilenumbrueche (\n, \r\n) bleiben erlaubt, ebenso
+// Variantenselektor U+FE0F und Verbinder U+200D, sonst scheiterten zusammengesetzte Emoji von der
+// Handy-Tastatur. Am Anfang verbindet U+200D nichts; dort ist es gesperrt, damit eine Notiz nicht nur
+// aus Unsichtbarem bestehen kann. Ein einzelnes \r, Tab und Nullbreite U+200B bleiben gesperrt.
+export const NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS = new RegExp(
+  String.raw`^(?![\p{M}\u200d])(?:\r\n|\n|\u200d|\ufe0f|[^${FORBIDDEN_CHAR_CLASS}])*$`,
+  'u',
+);
 
 const optionalLocality = z
   .string()

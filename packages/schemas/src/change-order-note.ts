@@ -2,11 +2,13 @@ import { z } from 'zod';
 import { ActorSchema } from './actor.js';
 import { MAX_NOTE_LENGTH } from './create-order.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
+import { NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS } from './street.js';
 import { UserRoleSchema } from './user-role.js';
 
 // Notiz einer offenen Bestellung aendern (FA-11 3d): Klasse a (ADR 0016), keine Fassung und kein Betrag,
 // daher ein eigener Befehl neben `amendOrder` (Muster ADR 0022, Nachtrag 2026-11-04). Dieselben Grenzen wie
-// beim Anlegen, Zeilenumbrueche bleiben erlaubt. Ein Nullbyte scheiterte sonst erst in der Datenbank.
+// beim Anlegen und dieselbe Zeichenregel: Zeilenumbrueche bleiben erlaubt, Steuer- und unsichtbare
+// Zeichen nicht (ein Nullbyte scheiterte sonst erst in der Datenbank).
 // `null` raeumt die Notiz. Rolle und Akteur setzt der Server, nie der Client-Body.
 export const ChangeOrderNoteInputSchema = z
   .object({
@@ -21,7 +23,7 @@ export const ChangeOrderNoteInputSchema = z
       .trim()
       .min(1)
       .max(MAX_NOTE_LENGTH)
-      .refine((text) => !text.includes('\u0000'))
+      .regex(NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS)
       .nullable(),
   })
   .strict();

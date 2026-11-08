@@ -289,6 +289,8 @@ describe('POST /api/orders/:id/note', () => {
 
   it.each<readonly [string, Record<string, unknown>]>([
     ['a blank note', { note: '   ' }],
+    ['a bidi override in the note', { note: 'Hof\u202Elinks' }],
+    ['a zero width space in the note', { note: 'Hof\u200Blinks' }],
     ['a missing key', { idempotency_key: undefined }],
     ['a tenant', { tenant_id: randomUUID() }],
     ['a role', { role: 'owner' }],
