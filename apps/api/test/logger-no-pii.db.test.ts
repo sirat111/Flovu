@@ -712,6 +712,56 @@ describe('apps/api request logger (no PII)', () => {
     }
   });
 
+  // Die offene Uebersicht protokolliert eine formwidrige Zeile wie die Tagesliste: ID, Problemart und
+  // die Ursache als Feldpfad und Zod-Code, nie den Wert.
+  it('loggt eine formwidrige Zeile der offenen Uebersicht mit Feldpfad und Code, ohne Werte', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const OPEN_PHONE = '+49 30 23125 089';
+    const invalidId = randomUUID();
+    await runAsTenant(migrator, session.tenantId, async () => {
+      await migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, business_date, channel,
+            subtotal_cents, total_cents, created_at)
+         values ($1, $2, 'U-1', 'pickup', 'received', '2026-10-06'::date, 'manual', 795, 795,
+                 '2026-10-06T09:10:00.000Z'::timestamptz)`,
+        [invalidId, session.tenantId],
+      );
+      await migrator.query(
+        `insert into order_customer_details (order_id, tenant_id, contact_name, contact_phone)
+         values ($1, $2, '', $3)`,
+        [invalidId, session.tenantId, OPEN_PHONE],
+      );
+    });
+
+    const lines: string[] = [];
+    const app = buildApp({ deps: fixedDeps(FIXED_NOW), log: collectingLog(lines) });
+    try {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/orders?view=open',
+        headers: { cookie: session.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+    const invalidWarning = lines.find(
+      (line) => line.includes('incomplete order skipped') && line.includes(invalidId),
+    );
+    expect(invalidWarning).toContain('invalid_list_row');
+    expect(invalidWarning).toContain('"path":"contact_name"');
+    expect(invalidWarning).toContain('"code":"too_small"');
+    expect(invalidWarning).not.toContain('"message"');
+    expect(invalidWarning).not.toContain('"input"');
+    const log = lines
+      .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
+      .join('\n');
+    for (const forbidden of [OPEN_PHONE, '23125', session.sessionToken]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
   // Der Verlauf liest Ereignisse mit Akteur-ID und Payload; ins Log gelangt davon nichts, auch nicht
   // Name, Rufnummer oder Storno-Notiz der Bestellung.
   it('loggt den Abruf des Verlaufs ohne Namen, Rufnummer, Notiz und Akteur-ID', async () => {

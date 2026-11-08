@@ -25,9 +25,9 @@
 Je Punkt behoben oder mit Grund gestrichen:
 
 - [ ] 1 · Offenes Tablet mit altem Stand zeigt nach einem Update nur Fehler, bis es neu lädt (vor dem Live-Gang klären, Q63)
-- [ ] 2 · Notizen und Kontaktfelder: Nullbyte endet in einem 500er; Notizen ohne Zeilenumbruch-Sperre
-- [ ] 3 · Joins in `order-reads.ts` nicht zusätzlich an `tenant_id` gebunden (RLS hält heute dicht)
-- [ ] 4 · Offen- und Erledigt-Liste prüfen nicht je Zeile; eine formwidrige Zeile kippt die Liste (Muster: `day-orders.ts`)
+- [x] 2 · Notizen und Kontaktfelder: Nullbyte endet in einem 500er; Notizen ohne Zeilenumbruch-Sperre
+- [x] 3 · Joins in `order-reads.ts` nicht zusätzlich an `tenant_id` gebunden (RLS hält heute dicht)
+- [x] 4 · Offen- und Erledigt-Liste prüfen nicht je Zeile; eine formwidrige Zeile kippt die Liste (Muster: `day-orders.ts`)
 - [ ] 5 · Logger ohne zweite Schwärzung (`redact`), obwohl `fluvo-compliance` sie verlangt: nachziehen oder Skill per ADR ändern
 - [ ] 6 · Personendaten-Hook erkennt `delivery_street` und `postal_code` nicht
 - [ ] 7 · Wiederverwendeter Schlüssel ergibt 500 statt eines typisierten Codes (auch `completeDeliveryAddress`)
@@ -37,7 +37,7 @@ Je Punkt behoben oder mit Grund gestrichen:
 - [ ] 11 · `CancelSheet`: kein `keepFocusInside`, und die Zurück-Taste schließt nur das Detailblatt
 - [ ] 12 · `e2e/lieferung.spec.ts:1055`: `console.log` als Diagnose-Rest
 - [ ] 13 · Wackel-Tests unter Last: prüfen, ob durch PR #72 erledigt. Dazu `e2e/heute.spec.ts:917`: Escape vor dem Laden der Tagesliste führt den Fokus auf die Überschrift (4 von 15 Läufen rot)
-- [ ] 14 · Bestell-Notiz (`change-order-note.ts`, `create-order.ts`) lässt Steuer- und Unsichtbar-Zeichen außer Nullbyte durch; die App-Meldung behauptet Ablehnung. Regel wie bei Adressfeldern
+- [x] 14 · Bestell-Notiz (`change-order-note.ts`, `create-order.ts`) lässt Steuer- und Unsichtbar-Zeichen außer Nullbyte durch; die App-Meldung behauptet Ablehnung. Regel wie bei Adressfeldern
 - [ ] 15 · `POST /orders/:id/amend` und `/note` ohne Drossel, anders als `search` und `preview`
 - [ ] 16 · `amend`-Route prüft die Pfad-ID nicht: 400 statt 404 wie die Nachbarrouten; Lade-Abfrage in `amend-order.ts` ohne zusätzlichen `tenant_id`-Filter
 - [ ] A · `e2e/zeitwahl.spec.ts`: drei Tests rutschen zwischen etwa 03:20 und 04:00 Uhr über die Tagesgrenze (Übergabe 2026-11-06)
@@ -71,8 +71,22 @@ Schritt 1 (Textfelder, Zweig `feat/ap-090-textfelder`):
 - [x] 2 · Testen zuerst — `tdd-guide`, zwei Runden; rot aus dem richtigen Grund (Schema nahm Zeichen an; Nullbyte → 500, U+202E → 200)
 - [x] 3 · Bauen — Schema-, Oberflächen- und DB-Tests der betroffenen Wege grün
 - [x] 4 · Prüfen — Runde 1: `code-reviewer`, `react-reviewer`, `type-design-analyzer`, `security-reviewer`; zwei Muss (Positions- und Storno-Notiz) → zurück nach 2. Runde 2: frische `code-reviewer` + `react-reviewer`, Blocker/Muss: keine
-- [ ] 5 · Verifizieren — `pnpm check` lokal dreimal: Typen, Lint, Spuren, Doku, Modulgrenzen, Format grün; Tests je Lauf mit wechselnden Zeitüberschreitungen bei 96 % CPU-Last des Rechners (Lauf 1: 2 Drossel-Tests, Lauf 3: 7 Oberflächen-Tests), jede rote Datei einzeln wiederholt grün. Maßgeblich: GitHub-CI auf dem PR. Keine neue Abhängigkeit, keine Geheimnisse.
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm check` lokal dreimal: Typen, Lint, Spuren, Doku, Modulgrenzen, Format grün; Tests je Lauf mit wechselnden Zeitüberschreitungen bei 96 % CPU-Last des Rechners, jede rote Datei einzeln wiederholt grün. GitHub-CI auf PR #94 grün. Keine neue Abhängigkeit, keine Geheimnisse.
+- [x] 6 · Vorführen — Sirat am Tablet am 2026-11-08: „passt“; PR #94 von Sirat gemergt (squash)
+
+Schritt 2 (Mandanten-Härtung der Lesewege, Zweig `feat/ap-090-mandanten-lesewege`):
+
+- [x] 2 · Testen zuerst — `tdd-guide`, zwei Runden; rot: ungebundene Lesestellen (Prüfung der gesendeten SQL-Form), formwidrige Zeile kippt Liste bzw. wirft, Ersatzeintrag ungeprüft, Log ohne Feldpfad
+- [x] 3 · Bauen — Bindung in offener, erledigter Liste, Detail und amend-Ladeabfrage; Prüfung je Zeile mit geprüftem Ersatzeintrag (`checkedIncompleteOf`, mit day-orders geteilt); `onInvalidRow` für die Übersicht
+- [x] 4 · Prüfen — Runde 1: `silent-failure-hunter` zwei Muss (Ersatzeintrag ungeprüft) → zurück nach 2; drei Prüfer brachen technisch ab. Runde 2: frische `code-reviewer`, `tenant-isolation-guard`, `database-reviewer`, `silent-failure-hunter`, Blocker/Muss: keine
+- [ ] 5 · Verifizieren — lokaler Volllauf ungültig (Rechner im Ruhezustand, Einzeltests über 2000 s, nur unberührte Oberflächen-Tests rot); gezielte Stufen lokal, maßgeblich GitHub-CI
+- [ ] 6 · Vorführen — keine sichtbare Änderung; Nachweis über die Tests
+
+**In Schritt 3 mitnehmen** (Sollte aus Schritt 2): Bindung auch für die Abfragen im Erfolgsweg von `amendOrder` (`resolveAmendedLines`, `deriveWarnings`, `readZoneMinOrderCents`, `cashCollectionExists`); vor dem `throw` bei Schema-Bruch einer Routen-Antwort Feldpfad und Code ins Log (wie bei `preview`).
+
+**Bleibt offen:** Die offene Liste erkennt eine offene Bestellung mit Endereignis nicht (die erledigte Liste meldet sie). Die SQL-Form-Prüfung zählt Vorkommen von `<alias>.tenant_id`, prüft aber nicht das Prädikat selbst.
+
+- [ ] Abschluss — `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 

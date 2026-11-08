@@ -1,7 +1,6 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
   DayOrderListItemSchema,
-  IncompleteOrderListItemSchema,
   OPEN_STATES,
   OrderStatusSchema,
   type DayOrderListItem,
@@ -12,9 +11,9 @@ import {
 } from '@fluvo/schemas';
 import {
   businessDayContext,
+  checkedIncompleteOf,
   END_TYPES,
   hasBrokenDeliveryAddress,
-  incompleteOf,
   isDeliveryAddressPending,
   LIST_COLUMNS,
   listAddress,
@@ -22,6 +21,7 @@ import {
   toCents,
   toIso,
   type DayContext,
+  type InvalidRowHook,
   issuesOf,
   type ListRow,
   type RowIssue,
@@ -40,7 +40,7 @@ export type DayOrdersPage = Readonly<DayOrdersResponse>;
 export interface DayReadOptions {
   readonly limit: number;
   // Wird je Zeile aufgerufen, die als `invalid_list_row` ausgesondert wurde.
-  readonly onInvalidRow?: (orderId: string, issues: readonly RowIssue[]) => void;
+  readonly onInvalidRow?: InvalidRowHook;
 }
 
 // Die Tagesmenge mit allen Listenspalten, Zustand sowie Endzeit und Grund-Code aus dem juengsten
@@ -146,19 +146,6 @@ function classify(row: DayRow): Classified {
   return { kind: 'item', item: item.data };
 }
 
-// Auch der personenfreie Ersatzeintrag muss seine Form halten (z. B. nicht-leere Bestellnummer). Haelt
-// er sie nicht, ist das eine verletzte DB-Invariante: laut werfen, mit ID und Feldpfaden, ohne Werte.
-function checkedIncomplete(row: DayRow, problem: OrderListProblem): IncompleteOrderListItem {
-  const entry = IncompleteOrderListItemSchema.safeParse(incompleteOf(row, problem));
-  if (entry.success) return entry.data;
-  const paths = issuesOf(entry.error)
-    .map((issue) => issue.path)
-    .join(', ');
-  throw new Error(
-    `readDayPage: Bestellung ${row.id} ohne gueltigen Ersatzeintrag (Felder: ${paths})`,
-  );
-}
-
 export async function readDayOrders(
   tx: Tx,
   now: Date,
@@ -204,7 +191,7 @@ export async function readDayPageInOrder(
       continue;
     }
     if (result.problem === 'invalid_list_row') options.onInvalidRow?.(row.id, result.issues);
-    incomplete.push(checkedIncomplete(row, result.problem));
+    incomplete.push(checkedIncompleteOf(row, result.problem, 'readDayPage'));
   }
   return {
     page: { orders, incomplete, truncated, business_date: day.businessDate },

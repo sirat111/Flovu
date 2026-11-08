@@ -1,14 +1,11 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
   CancelReasonSchema,
-  ChannelSchema,
   EndedUnpaidReasonSchema,
+  IncompleteOrderListItemSchema,
   OPEN_STATES,
   OrderEndReasonCodeSchema,
-  OrderStatusSchema,
-  OrderTypeSchema,
   type IncompleteOrderListItem,
-  type OpenOrderListItem,
   type OrderEndReasonCode,
   type OrderListAddress,
   type OrderListProblem,
@@ -43,6 +40,9 @@ export function issuesOf(error: {
     code: issue.code,
   }));
 }
+
+// Wird je Zeile aufgerufen, die als `invalid_list_row` ausgesondert wurde (nur fuers Log).
+export type InvalidRowHook = (orderId: string, issues: readonly RowIssue[]) => void;
 
 // Grenzschutz vor einer Abfrage per ID: eine fehlerhafte ID wird gar nicht erst gereicht (kein Orakel,
 // kein ::uuid-Cast-Fehler) — sie fuehrt zum selben `not_found` wie fremd/unbekannt.
@@ -161,12 +161,14 @@ export function listAddress(
   };
 }
 
-export function toOpenItem(row: ListRow): OpenOrderListItem {
+// Gemeinsame Felder eines Listeneintrags der Uebersicht aus den Rohwerten; geprueft wird der Eintrag
+// danach als Ganzes gegen das Listen-Schema, damit eine formwidrige Zeile die Liste nicht kippt.
+export function overviewCandidate(row: ListRow, status: OrderStatus): Record<string, unknown> {
   return {
     id: row.id,
     order_number: row.order_number,
-    order_type: OrderTypeSchema.parse(row.order_type),
-    channel: ChannelSchema.parse(row.channel),
+    order_type: row.order_type,
+    channel: row.channel,
     acknowledged: row.acknowledged,
     is_preorder: row.is_preorder,
     business_date: row.business_date,
@@ -176,11 +178,25 @@ export function toOpenItem(row: ListRow): OpenOrderListItem {
     total_cents: toCents(row.total_cents),
     manual_total: row.manual_total,
     delivery_address: listAddress(row),
-    delivery_address_pending: isDeliveryAddressPending({
-      ...row,
-      status: OrderStatusSchema.parse(row.status),
-    }),
+    delivery_address_pending: isDeliveryAddressPending({ ...row, status }),
   };
+}
+
+// Auch der personenfreie Ersatzeintrag muss seine Form halten (z. B. nicht-leere Bestellnummer). Haelt
+// er sie nicht, ist das eine verletzte DB-Invariante: laut werfen, mit ID und Feldpfaden, ohne Werte.
+export function checkedIncompleteOf(
+  row: Pick<ListRow, 'id' | 'order_number' | 'business_date'>,
+  problem: OrderListProblem,
+  reader: string,
+): IncompleteOrderListItem {
+  const entry = IncompleteOrderListItemSchema.safeParse(incompleteOf(row, problem));
+  if (entry.success) return entry.data;
+  const paths = issuesOf(entry.error)
+    .map((issue) => issue.path)
+    .join(', ');
+  throw new Error(
+    `${reader}: Bestellung ${row.id} ohne gueltigen Ersatzeintrag (Felder: ${paths})`,
+  );
 }
 
 // Grund muss zum Endzustand passen (K3); sonst inkonsistent.

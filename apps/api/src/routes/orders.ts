@@ -109,16 +109,20 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const limit = opts.listLimit;
     // Ursachen ausgesonderter Zeilen (nur Pfad und Code) — fuers Log, nie fuer die Antwort.
     const rowIssues = new Map<string, readonly RowIssue[]>();
+    const onInvalidRow = (orderId: string, issues: readonly RowIssue[]): void => {
+      rowIssues.set(orderId, issues);
+    };
     const page =
       view.data === 'open'
-        ? await withTenant(auth.tenantId, (tx) => readTodayOrders(tx, 'open', now, limit))
+        ? await withTenant(auth.tenantId, (tx) =>
+            readTodayOrders(tx, 'open', now, limit, { onInvalidRow }),
+          )
         : view.data === 'done'
-          ? await withTenant(auth.tenantId, (tx) => readTodayOrders(tx, 'done', now, limit))
+          ? await withTenant(auth.tenantId, (tx) =>
+              readTodayOrders(tx, 'done', now, limit, { onInvalidRow }),
+            )
           : await withTenant(auth.tenantId, (tx) =>
-              readDayOrders(tx, now, {
-                limit,
-                onInvalidRow: (orderId, issues) => rowIssues.set(orderId, issues),
-              }),
+              readDayOrders(tx, now, { limit, onInvalidRow }),
             );
     // Personenfrei: nur Bestell-ID und Problemart (kein Name/keine Adresse) — IDs duerfen geloggt werden.
     for (const item of page.incomplete) {
