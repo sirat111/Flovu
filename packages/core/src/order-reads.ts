@@ -1,7 +1,8 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
   ChannelSchema,
-  DoneOrderStatusSchema,
+  DoneOrderListItemSchema,
+  OpenOrderListItemSchema,
   OPEN_STATES,
   OptionSnapshotSchema,
   RemovalSnapshotSchema,
@@ -24,18 +25,21 @@ import {
 } from '@fluvo/schemas';
 import {
   businessDayContext,
+  checkedIncompleteOf,
   END_TYPES,
   hasBrokenDeliveryAddress,
-  incompleteOf,
+  type InvalidRowHook,
   isDeliveryAddressPending,
+  issuesOf,
   LIST_COLUMNS,
+  overviewCandidate,
   reasonCodeOf,
   reasonMismatch,
   toCents,
   toIso,
-  toOpenItem,
   type ListRow,
   type Numeric,
+  type RowIssue,
   UUID_PATTERN,
 } from './order-list-rows.js';
 import { computedTotalOf } from './order-pricing.js';
@@ -46,7 +50,7 @@ import { TENANT } from './sql-helpers.js';
 // und Gruende kommen vom Server, nie vom Client. Personendaten (Name/Adresse/Notiz) stehen nur im
 // Detail; der Grund-Freitext (`end_reason_note`) gelangt NIE in ein Ergebnis — gelesen wird nur der
 // Grund-Code aus dem Ereignis. „offen/terminal" ueber die abgeleiteten Mengen, nicht an Einzelwerte
-// gebunden.
+// gebunden. Jede Tabelle ist zusaetzlich zur RLS an den Tenant gebunden (Regel 6), wie in der Tagesliste.
 //
 // Decision C: „erledigt heute" = Bestellungen, deren JUENGSTES Endereignis im heutigen Geschaeftstag
 //   liegt (Zeitzone + Tagesgrenze, UTC-Grenzen aus `businessDayBoundsUtc` — keine doppelte
@@ -85,44 +89,84 @@ type DoneRow = ListRow & {
   reason_code: string | null;
 };
 
-function openProblem(row: ListRow): OrderListProblem | null {
-  return hasBrokenDeliveryAddress(row) ? 'delivery_without_address' : null;
+type Classified<Item> =
+  | { readonly kind: 'item'; readonly item: Item }
+  | {
+      readonly kind: 'incomplete';
+      readonly problem: OrderListProblem;
+      readonly issues: readonly RowIssue[];
+    };
+
+// Ursache einer ausgesonderten Zeile nur als Feldpfad und Zod-Code (nie Meldung oder Wert).
+function invalidRow(error: Parameters<typeof issuesOf>[0]): Classified<never> {
+  return { kind: 'incomplete', problem: 'invalid_list_row', issues: issuesOf(error) };
 }
 
-function doneProblem(row: DoneRow): OrderListProblem | null {
+function problemRow(problem: OrderListProblem): Classified<never> {
+  return { kind: 'incomplete', problem, issues: [] };
+}
+
+// Eine Zeile, die die Listenform verletzt, kippt die Liste nicht (das waere ein 500 fuer alle), sondern
+// steht personenfrei in `incomplete` — wie in der Tagesliste.
+function classifyOpen(row: ListRow): Classified<OpenOrderListItem> {
+  const status = OrderStatusSchema.safeParse(row.status);
+  if (!status.success) return invalidRow(status.error);
+  if (hasBrokenDeliveryAddress(row)) return problemRow('delivery_without_address');
+  const item = OpenOrderListItemSchema.safeParse(overviewCandidate(row, status.data));
+  if (!item.success) return invalidRow(item.error);
+  return { kind: 'item', item: item.data };
+}
+
+// Reihenfolge wie in der Tagesliste: zuerst der Widerspruch zwischen Zustand und Protokoll, dann die
+// Adresse, dann der Grund.
+function doneProblem(row: DoneRow, status: OrderStatus): OrderListProblem | null {
+  if (!isTerminal(status)) return 'open_with_end_event';
   if (row.ended_at === null) return 'end_state_without_event';
   if (hasBrokenDeliveryAddress(row)) return 'delivery_without_address';
-  if (reasonMismatch(row.status, row.reason_code)) return 'unknown_reason_code';
+  if (reasonMismatch(status, row.reason_code)) return 'unknown_reason_code';
   return null;
 }
 
-function toDoneItem(row: DoneRow): DoneOrderListItem {
-  if (row.ended_at === null) throw new Error('toDoneItem: Endereignis fehlt (vorher aussondern)');
-  return {
-    ...toOpenItem(row),
+function classifyDone(row: DoneRow): Classified<DoneOrderListItem> {
+  const status = OrderStatusSchema.safeParse(row.status);
+  if (!status.success) return invalidRow(status.error);
+  const problem = doneProblem(row, status.data);
+  if (problem !== null) return problemRow(problem);
+  const item = DoneOrderListItemSchema.safeParse({
+    ...overviewCandidate(row, status.data),
     delivery_address_pending: false,
-    status: DoneOrderStatusSchema.parse(row.status),
-    ended_at: toIso(row.ended_at),
-    reason_code: reasonCodeOf(row.reason_code),
-  };
+    status: status.data,
+    ended_at: row.ended_at === null ? null : toIso(row.ended_at),
+    reason_code: row.reason_code,
+  });
+  if (!item.success) return invalidRow(item.error);
+  return { kind: 'item', item: item.data };
 }
 
-// Klassifiziert eine (bereits begrenzte) Trefferseite: intakte Zeilen werden zu vollen Eintraegen,
-// inkonsistente zu markierten `incomplete`-Eintraegen.
-function classify<Row extends ListRow, Item>(
+// Teilt eine (bereits begrenzte) Trefferseite: intakte Zeilen werden zu vollen Eintraegen,
+// inkonsistente zu markierten, gepruefte `incomplete`-Eintraegen.
+function classifyPage<Row extends ListRow, Item>(
   page: readonly Row[],
-  truncated: boolean,
-  problemOf: (row: Row) => OrderListProblem | null,
-  toItem: (row: Row) => Item,
-): OrdersListPage<Item> {
+  classifyRow: (row: Row) => Classified<Item>,
+  options: OverviewReadOptions,
+): { orders: Item[]; incomplete: IncompleteOrderListItem[] } {
   const orders: Item[] = [];
   const incomplete: IncompleteOrderListItem[] = [];
   for (const row of page) {
-    const problem = problemOf(row);
-    if (problem !== null) incomplete.push(incompleteOf(row, problem));
-    else orders.push(toItem(row));
+    const result = classifyRow(row);
+    if (result.kind === 'item') {
+      orders.push(result.item);
+      continue;
+    }
+    if (result.problem === 'invalid_list_row') options.onInvalidRow?.(row.id, result.issues);
+    incomplete.push(checkedIncompleteOf(row, result.problem, 'readTodayOrders'));
   }
-  return { orders, incomplete, truncated };
+  return { orders, incomplete };
+}
+
+export interface OverviewReadOptions {
+  // Wird je Zeile aufgerufen, die als `invalid_list_row` ausgesondert wurde.
+  readonly onInvalidRow?: InvalidRowHook;
 }
 
 // Die offene Liste nennt dazu die Uhr des Servers und das Fenster der Hervorhebung: Daran misst die Oberflaeche
@@ -137,18 +181,21 @@ export function readTodayOrders(
   view: 'open',
   now: Date,
   limit?: number,
+  options?: OverviewReadOptions,
 ): Promise<OpenOrdersPage>;
 export function readTodayOrders(
   tx: Tx,
   view: 'done',
   now: Date,
   limit?: number,
+  options?: OverviewReadOptions,
 ): Promise<OrdersListPage<DoneOrderListItem>>;
 export async function readTodayOrders(
   tx: Tx,
   view: 'open' | 'done',
   now: Date,
   limit: number = ORDER_LIST_LIMIT,
+  options: OverviewReadOptions = {},
 ): Promise<OpenOrdersPage | OrdersListPage<DoneOrderListItem>> {
   if (view === 'open') {
     // Decision A: ALLE offenen Tage. Ueber der Obergrenze bleiben die NEUESTEN erhalten — eine eben
@@ -159,8 +206,8 @@ export async function readTodayOrders(
     const res = await tx.execute<ListRow>(sql`
       select ${LIST_COLUMNS}
         from orders o
-        left join order_customer_details d on d.order_id = o.id
-       where o.status in ${[...OPEN_STATES]}
+        left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
+       where o.tenant_id = ${TENANT} and o.status in ${[...OPEN_STATES]}
        order by o.business_date desc, o.created_at desc, o.id desc
        limit ${limit + 1}
     `);
@@ -172,7 +219,8 @@ export async function readTodayOrders(
     const highlight = settings.rows[0]?.preorder_highlight_minutes;
     if (highlight === undefined) throw new Error('readTodayOrders: Tenant nicht lesbar');
     return {
-      ...classify(oldestFirst, truncated, openProblem, toOpenItem),
+      ...classifyPage(oldestFirst, classifyOpen, options),
+      truncated,
       server_time: now.toISOString(),
       preorder_highlight_minutes: highlight,
     };
@@ -188,21 +236,23 @@ export async function readTodayOrders(
     with candidates as (
       select distinct e.order_id
         from order_events e
-       where e.type in ${END_TYPES}
+       where e.tenant_id = ${TENANT}
+         and e.type in ${END_TYPES}
          and e.occurred_at >= ${start} and e.occurred_at < ${end}
     ),
     latest as (
       select distinct on (e.order_id)
              e.order_id, e.occurred_at, e.payload ->> 'reason_code' as reason_code
         from order_events e
-       where e.order_id in (select order_id from candidates)
+       where e.tenant_id = ${TENANT}
+         and e.order_id in (select order_id from candidates)
          and e.type in ${END_TYPES}
        order by e.order_id, e.seq desc
     )
     select ${LIST_COLUMNS}, latest.occurred_at as ended_at, latest.reason_code
       from latest
-      join orders o on o.id = latest.order_id
-      left join order_customer_details d on d.order_id = o.id
+      join orders o on o.id = latest.order_id and o.tenant_id = ${TENANT}
+      left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
      where latest.occurred_at >= ${start} and latest.occurred_at < ${end}
      order by latest.occurred_at desc, o.created_at desc
      limit ${limit + 1}
@@ -217,11 +267,12 @@ export async function readTodayOrders(
   }>(sql`
     select o.id, o.order_number, o.business_date::text as business_date
       from orders o
-     where o.status in ${[...TERMINAL_STATES]}
+     where o.tenant_id = ${TENANT}
+       and o.status in ${[...TERMINAL_STATES]}
        and o.business_date = ${businessDate}::date
        and not exists (
          select 1 from order_events e
-          where e.order_id = o.id
+          where e.order_id = o.id and e.tenant_id = o.tenant_id
             and e.type in ${END_TYPES}
        )
      order by o.created_at desc
@@ -233,20 +284,9 @@ export async function readTodayOrders(
   const endedPage = endedTruncated ? endedRes.rows.slice(0, limit) : endedRes.rows;
   const noEventPage = noEventTruncated ? noEventRes.rows.slice(0, limit) : noEventRes.rows;
 
-  const orders: DoneOrderListItem[] = [];
-  const incomplete: IncompleteOrderListItem[] = [];
-  for (const row of endedPage) {
-    const problem = doneProblem(row);
-    if (problem !== null) incomplete.push(incompleteOf(row, problem));
-    else orders.push(toDoneItem(row));
-  }
+  const { orders, incomplete } = classifyPage(endedPage, classifyDone, options);
   for (const row of noEventPage) {
-    incomplete.push({
-      id: row.id,
-      order_number: row.order_number,
-      business_date: row.business_date,
-      problem: 'end_state_without_event',
-    });
+    incomplete.push(checkedIncompleteOf(row, 'end_state_without_event', 'readTodayOrders'));
   }
   return { orders, incomplete, truncated: endedTruncated || noEventTruncated };
 }
@@ -370,17 +410,17 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
            z.name as zone_name,
            ev.occurred_at as ended_at, ev.reason_code
       from orders o
-      left join order_customer_details d on d.order_id = o.id
-      left join delivery_zones z on z.id = o.delivery_zone_id
+      left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
+      left join delivery_zones z on z.id = o.delivery_zone_id and z.tenant_id = o.tenant_id
       left join lateral (
         select e.occurred_at, e.payload ->> 'reason_code' as reason_code
           from order_events e
-         where e.order_id = o.id
+         where e.order_id = o.id and e.tenant_id = o.tenant_id
            and e.type in ${END_TYPES}
          order by e.seq desc
          limit 1
       ) ev on true
-     where o.id = ${orderId}
+     where o.tenant_id = ${TENANT} and o.id = ${orderId}
   `);
   const head = headRes.rows[0];
   if (head === undefined) return { ok: false, reason: 'not_found' };
@@ -402,7 +442,8 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
       from order_items i
       left join order_item_notes n
         on n.order_id = i.order_id and n.revision = i.revision and n.position_no = i.position_no
-     where i.order_id = ${orderId} and i.revision = ${currentRevision}
+       and n.tenant_id = i.tenant_id
+     where i.tenant_id = ${TENANT} and i.order_id = ${orderId} and i.revision = ${currentRevision}
      order by i.position_no
   `);
 

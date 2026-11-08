@@ -241,11 +241,12 @@ export async function amendOrder(
   const inputAddress: DeliveryAddress | undefined =
     'delivery_address' in data ? data.delivery_address : undefined;
 
-  // Die Zeilensperre serialisiert gleichzeitige Aenderungen derselben Bestellung.
+  // Die Zeilensperre serialisiert gleichzeitige Aenderungen derselben Bestellung. Der Tenant-Filter ist
+  // die zweite Sicherung neben RLS (Regel 6).
   const orderRes = await tx.execute<OrderRow>(sql`
     select status, current_revision, order_type, total_cents, manual_total_cents, delivery_zone_id,
            delivery_fee_cents
-      from orders where id = ${data.order_id} for update
+      from orders where tenant_id = ${TENANT} and id = ${data.order_id} for update
   `);
   const order = orderRes.rows[0];
   if (order === undefined) return { ok: false, error: 'not_found' };

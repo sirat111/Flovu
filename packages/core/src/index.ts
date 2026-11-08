@@ -166,6 +166,7 @@ export {
   readTodayOrders,
   readOrderDetail,
   type OrderDetailResult,
+  type OverviewReadOptions,
 } from './order-reads.js';
 // Leseweg des Stands fuer den Internetausfall: offene Bestellungen mit Gerichten, ohne Personendaten
 export {
