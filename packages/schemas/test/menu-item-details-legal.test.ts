@@ -191,8 +191,9 @@ describe('MenuMaintenanceSchema with tax rate and allergens of the dishes on the
       archived: [],
       items: [{ id: ITEM_ID, tax_rate: 'reduced', allergens: ['gluten', 'milk'] }],
     });
+    // Ohne Liste der entfernten Extras (aelterer Server) ist keines bekannt.
     expect(read.items).toEqual([
-      { id: ITEM_ID, tax_rate: 'reduced', allergens: ['gluten', 'milk'] },
+      { id: ITEM_ID, tax_rate: 'reduced', allergens: ['gluten', 'milk'], removed_options: [] },
     ]);
   });
 

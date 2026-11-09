@@ -10,6 +10,9 @@ import { ALLERGENS, TAX_RATES } from './legal-text';
 const GONE = {
   item: 'Ein Artikel',
   ingredient: 'eine Zutat',
+  option: 'Ein Extra',
+  // Nach „bei“: „Ein Extra bei einem Artikel entfernt“.
+  itemAfterAt: 'einem Artikel',
   zone: 'Eine Zone',
   person: 'Eine Person',
 } as const;
@@ -81,6 +84,13 @@ function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// „Extra Käse bei Pizza Salami“; fehlt ein Name, steht die Art da. `inner`: mitten im Satz, klein.
+function extraAt(option: string | null, item: string | null, inner = false): string {
+  const extra =
+    option === null ? (inner ? GONE.option.toLowerCase() : GONE.option) : `Extra ${option}`;
+  return `${extra} bei ${item ?? GONE.itemAfterAt}`;
+}
+
 export function ownerLogText(change: OwnerLogChange): string {
   switch (change.type) {
     case 'menu_item.created':
@@ -135,6 +145,25 @@ export function ownerLogText(change: OwnerLogChange): string {
     }
     case 'menu_ingredient.archived':
       return `Zutat ${change.ingredient ?? GONE.ingredient} bei ${change.item ?? GONE.item.toLowerCase()} entfernt`;
+    case 'menu_option.created': {
+      const prices = change.surcharges.map((s) =>
+        s.variant === null || change.surcharges.length === 1
+          ? formatCents(s.surcharge_cents)
+          : `${s.variant} ${formatCents(s.surcharge_cents)}`,
+      );
+      return `${extraAt(change.option, change.item)} angelegt: ${prices.join(', ')}`;
+    }
+    case 'menu_option.price_changed': {
+      const size = change.variant === null ? '' : ` (${change.variant})`;
+      const at = `Aufpreis von ${extraAt(change.option, change.item, true)}${size}`;
+      return change.from_cents === null
+        ? `${at} gesetzt: ${formatCents(change.to_cents)}`
+        : `${at} geändert: ${formatCents(change.from_cents)} auf ${formatCents(change.to_cents)}`;
+    }
+    case 'menu_option.archived':
+      return `${extraAt(change.option, change.item)} entfernt`;
+    case 'menu_option.restored':
+      return `${extraAt(change.option, change.item)} wiederhergestellt`;
     case 'delivery_zone.created':
       return `${change.zone ?? GONE.zone} angelegt`;
     case 'delivery_zone.archived':

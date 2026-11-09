@@ -50,6 +50,7 @@ import {
   CreateMenuItemIngredientInputSchema,
   IngredientChangeShape,
 } from '../menu-ingredient-commands.js';
+import { MenuOptionCreateFields, OptionSurchargesSchema } from '../menu-option-commands.js';
 import {
   refineOneTime,
   RescheduleToClockSchema,
@@ -150,6 +151,22 @@ export const ArchiveMenuItemIngredientBodySchema = ArchiveMenuItemIngredientInpu
   ingredient_id: true,
 }).strict();
 export type ArchiveMenuItemIngredientBody = z.infer<typeof ArchiveMenuItemIngredientBodySchema>;
+
+// Extras (Inhaber-Sitzung): Gericht und Extra stehen im Pfad. Anlegen verlangt den Schluessel wie beim Gericht: Eine
+// verlorene Antwort darf beim Wiederholen kein zweites Extra anlegen.
+export const CreateMenuOptionBodySchema = z
+  .object({ ...MenuOptionCreateFields, idempotency_key: IdempotencyKeySchema })
+  .strict();
+export type CreateMenuOptionBody = z.infer<typeof CreateMenuOptionBodySchema>;
+
+export const ChangeMenuOptionPricesBodySchema = z
+  .object({ surcharges: OptionSurchargesSchema })
+  .strict();
+export type ChangeMenuOptionPricesBody = z.infer<typeof ChangeMenuOptionPricesBodySchema>;
+
+// Entfernen und wiederherstellen: leerer Body.
+export const MenuOptionActionBodySchema = z.object({}).strict();
+export type MenuOptionActionBody = z.infer<typeof MenuOptionActionBodySchema>;
 
 // POST /devices (Inhaber-Sitzung): ein `tenant_id` im Body ist ein Fremdfeld.
 export const RegisterDeviceBodySchema = RegisterDeviceInputSchema.omit({

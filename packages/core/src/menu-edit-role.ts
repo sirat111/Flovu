@@ -13,13 +13,15 @@ export type MenuEditAction =
   | 'set_availability'
   | 'archive'
   | 'restore'
-  | 'edit_ingredients';
+  | 'edit_ingredients'
+  // Extras mit Aufpreis je Groesse anlegen, aendern, entfernen und wiederherstellen.
+  | 'edit_options';
 
 export type MenuEditPermission =
   { readonly ok: true } | { readonly ok: false; readonly error: 'forbidden' };
 
 // Annahme darf nur „momentan aus" (set_availability) und Archivieren (archive). Alles Weitere
-// — Anlegen, Preis/Steuer/Allergene, Name/Nummer/Kategorie aendern, Wiederherstellen, Zutaten pflegen — darf nur der
+// — Anlegen, Preis/Steuer/Allergene, Name/Nummer/Kategorie aendern, Wiederherstellen, Zutaten und Extras pflegen — darf nur der
 // Inhaber (FA-12).
 const ANNAHME_ALLOWED: ReadonlySet<MenuEditAction> = new Set<MenuEditAction>([
   'set_availability',

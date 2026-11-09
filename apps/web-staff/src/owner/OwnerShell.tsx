@@ -26,6 +26,7 @@ import { pathForOwnerView } from '../view-url';
 import { ActButton } from './ActButton';
 import { ARCHIVE_TOGGLE_KEY, ArchivedPanel, type ArchivedState } from './ArchivedPanel';
 import { ArchiveSheet } from './ArchiveSheet';
+import { extraFailureText, type ExtraChange, type ExtraOutcome } from './ExtrasSection';
 import {
   ingredientFailureText,
   type BusyIngredient,
@@ -47,8 +48,8 @@ import { NewItemSheet } from './NewItemSheet';
 import './owner.css';
 
 // Seite „Speisekarte“ des Inhaberbereichs, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4; Prototyp
-// inhaber-speisekarte, FA-12): suchen und filtern, „momentan aus“, Preis je Größe, Name, Nummer und Kategorie, Zutaten
-// (ADR 0049 Punkt 8), Allergene und Steuersatz nur nach der Warnung, neues Gericht, von der Karte nehmen und
+// inhaber-speisekarte, FA-12): suchen und filtern, „momentan aus“, Preis je Größe, Name, Nummer und Kategorie, Extras
+// mit Aufpreis je Größe, Zutaten (ADR 0049 Punkt 8), Allergene und Steuersatz nur nach der Warnung, neues Gericht, von der Karte nehmen und
 // wiederherstellen. Die Liste ist die Karte der Annahme (`GET /menu`, Regel 9), dazu kommt die Pflege-Lesung mit allen
 // Kategorien, dem Abgenommenen und Allergenen und Steuersatz der Gerichte (nur hier, nie in der Annahme, Q17). Sie zeigt nur, was der Server hat; jeder
 // Betrag kommt vom Server. Es läuft immer nur eine Änderung; sie gilt für sich ab dem Speichern und läuft zu Ende,
@@ -64,8 +65,8 @@ const NEW_ITEM_KEY = 'new-item';
 const STALE =
   'Allergene oder Steuersatz hat inzwischen jemand geändert. Bitte prüfen und noch einmal speichern.';
 
-type PlanStep = 'details' | 'prices' | 'legal';
-const STEPS: readonly PlanStep[] = ['details', 'prices', 'legal'];
+type PlanStep = 'details' | 'prices' | 'extras' | 'legal';
+const STEPS: readonly PlanStep[] = ['details', 'prices', 'extras', 'legal'];
 
 interface PlanOutcome {
   readonly status: ItemCommandOutcome['status'];
@@ -433,15 +434,20 @@ export function OwnerShell({
     void load();
   };
 
-  // Schickt, was `Speichern` geplant hat, der Reihe nach: Name/Nummer/Kategorie, Preise, Allergene und Steuersatz. Die
-  // erste Ablehnung hält an; was davor ankam, gilt. Wiederholen ist ungefährlich: Angekommenes meldet `changed: false`.
+  // Schickt, was `Speichern` geplant hat, der Reihe nach: Name/Nummer/Kategorie, Preise, Aufpreise der Extras,
+  // Allergene und Steuersatz. Die erste Ablehnung hält an; was davor ankam, gilt. Wiederholen ist ungefährlich:
+  // Angekommenes meldet `changed: false`. Die Aufpreise eines Extras zählen als ein Schritt; scheitert ein späteres
+  // Extra, zeigt die neue Lesung, was davor ankam.
   const sendPlan = async (item: OrderingMenuItem, plan: ItemPlan): Promise<PlanFailure | null> => {
-    const { details, prices, legal } = plan;
+    const { details, prices, extras, legal } = plan;
     const result = await runItem(item.id, async (): Promise<PlanOutcome> => {
       const sends: [PlanStep, () => Promise<ItemCommandOutcome>][] = [];
       if (details !== null) sends.push(['details', () => api.changeDetails(item.id, details)]);
       if (prices.length > 0) {
         sends.push(['prices', () => api.changePrices(item.id, { variant_prices: [...prices] })]);
+      }
+      for (const extra of extras) {
+        sends.push(['extras', () => api.changeOptionPrices(extra.optionId, extra.body)]);
       }
       if (legal !== null) sends.push(['legal', () => api.changeLegal(item.id, legal.body)]);
       let last: ItemCommandOutcome = { status: 'ok', changed: false };
@@ -470,6 +476,17 @@ export function OwnerShell({
           ...v,
           price_cents: prices.find((c) => c.variant_id === v.id)?.price_cents ?? v.price_cents,
         })),
+      }));
+    }
+    if (extras.length > 0 && arrived('extras')) {
+      applyLocally(item.id, (current) => ({
+        ...current,
+        options: current.options.map((o) => {
+          const sent = extras.find((e) => e.optionId === o.id)?.body.surcharges;
+          if (sent === undefined) return o;
+          const kept = o.surcharges.filter((s) => !sent.some((n) => n.variant_id === s.variant_id));
+          return { ...o, surcharges: [...kept, ...sent] };
+        }),
       }));
     }
     if (legal !== null && arrived('legal')) {
@@ -520,7 +537,12 @@ export function OwnerShell({
 
   // „Speichern“ im Blatt: Allergene und Steuersatz erst nach der Warnung, alles andere sofort.
   const savePlan = async (item: OrderingMenuItem, plan: ItemPlan): Promise<SaveFailure | null> => {
-    if (plan.details === null && plan.prices.length === 0 && plan.legal === null) {
+    if (
+      plan.details === null &&
+      plan.prices.length === 0 &&
+      plan.extras.length === 0 &&
+      plan.legal === null
+    ) {
       closeSheet();
       say(`${item.name} ist unverändert.`);
       return null;
@@ -583,6 +605,76 @@ export function OwnerShell({
       sayFailure(outcome);
     }
     void load();
+  };
+
+  // Ein Extra anlegen, entfernen oder wiederherstellen, im selben Takt wie jede andere Änderung. Gilt für sich ab dem
+  // Speichern; das Blatt bleibt offen. `null`: Es läuft schon eine Änderung.
+  const runExtra = async (
+    item: OrderingMenuItem,
+    change: ExtraChange,
+  ): Promise<ExtraOutcome | null> => {
+    const outcome = await runItem<ExtraOutcome>(item.id, () => {
+      switch (change.kind) {
+        case 'create':
+          return api.createOption(item.id, change.body);
+        case 'archive':
+          return api.archiveOption(change.optionId);
+        case 'restore':
+          return api.restoreOption(change.optionId);
+      }
+    });
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      if (change.kind === 'create' && 'optionId' in outcome) {
+        const added = {
+          id: outcome.optionId,
+          name: change.name,
+          surcharges: change.body.surcharges,
+        };
+        applyLocally(item.id, (current) => ({ ...current, options: [...current.options, added] }));
+        say(`${change.name} angelegt. ${NEXT_CALL}`);
+      } else if (change.kind === 'archive') {
+        applyLocally(item.id, (current) => ({
+          ...current,
+          options: current.options.filter((o) => o.id !== change.optionId),
+        }));
+        setFacts((current) => {
+          const known = current?.get(item.id);
+          if (current === null || known === undefined) return current;
+          const next = new Map(current);
+          next.set(item.id, {
+            ...known,
+            removed_options: [
+              { id: change.optionId, name: change.name },
+              ...known.removed_options.filter((o) => o.id !== change.optionId),
+            ],
+          });
+          return next;
+        });
+        say(`${change.name} entfernt. Aufgenommene Bestellungen bleiben, wie sie sind.`);
+      } else if (change.kind === 'restore') {
+        setFacts((current) => {
+          const known = current?.get(item.id);
+          if (current === null || known === undefined) return current;
+          const next = new Map(current);
+          next.set(item.id, {
+            ...known,
+            removed_options: known.removed_options.filter((o) => o.id !== change.optionId),
+          });
+          return next;
+        });
+        say(`${change.name} ist wieder da, mit den alten Aufpreisen.`);
+      }
+    } else if (outcome.status === 'not_found') {
+      say(GONE);
+    } else if (change.kind === 'restore' && outcome.status === 'name_taken') {
+      say(`${change.name} gibt es bei diesem Gericht schon. Erst das andere entfernen.`);
+    } else if (change.kind === 'restore' && outcome.status !== 'session_expired') {
+      say(extraFailureText(outcome));
+    }
+    // Auch nach einem unklaren Ausgang: Der Stand des Servers zeigt, ob es angekommen ist.
+    void load();
+    return outcome;
   };
 
   const createItem = async (body: CreateMenuItemBody): Promise<CreateItemOutcome | null> => {
@@ -880,6 +972,7 @@ export function OwnerShell({
           onDraftChange={setDraftOpen}
           onSave={(plan) => savePlan(sheetItem, plan)}
           onAskArchive={() => setArchiveAsk({ error: null })}
+          onExtra={(change) => runExtra(sheetItem, change)}
           draft={itemDraft}
           onDraft={setItemDraft}
           initialFailure={sheetFailure}

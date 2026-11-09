@@ -160,6 +160,10 @@ function fakeApi(options: FakeOptions = {}) {
     createIngredient: () => Promise.resolve({ status: 'unclear' }),
     updateIngredient: () => Promise.resolve({ status: 'unclear' }),
     archiveIngredient: () => Promise.resolve({ status: 'unclear' }),
+    createOption: () => Promise.resolve({ status: 'unclear' }),
+    changeOptionPrices: () => Promise.resolve({ status: 'unclear' }),
+    archiveOption: () => Promise.resolve({ status: 'unclear' }),
+    restoreOption: () => Promise.resolve({ status: 'unclear' }),
     createItem: (body) => {
       calls.create.push(body);
       const special = options.create?.();

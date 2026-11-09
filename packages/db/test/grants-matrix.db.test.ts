@@ -38,9 +38,10 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   // nie DELETE; geaendert wird nur `archived_at` (siehe COLUMN_UPDATE).
   opening_hours: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   closures: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
-  // Options-Stammdaten (menu-option-rls-grants.db.test.ts) — nur lesen im Piloten
-  menu_options: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  menu_option_variant_prices: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  // Extras pflegt der Inhaber (Migration 0027): Entfernen heisst archivieren, nie DELETE; geaendert wird nur
+  // spaltenweise (siehe COLUMN_UPDATE).
+  menu_options: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  menu_option_variant_prices: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Zutaten je Gericht (ADR 0049): Entfernen heisst archivieren, deshalb nie DELETE.
   menu_item_ingredients: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   // Bestellungen (order-rls-grants.db.test.ts): orders/order_items/order_customer_details haben KEIN
@@ -173,6 +174,16 @@ const COLUMN_UPDATE: Record<
       'archived_at',
     ],
     notUpdatable: ['id', 'tenant_id'],
+  },
+  // Ein Extra aendert nie Name, Gericht oder Reihenfolge; Entfernen und Wiederherstellen setzen nur `archived_at`.
+  menu_options: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'name', 'sort_order'],
+  },
+  // Ein Aufpreis aendert nur seinen Betrag, nie Extra, Groesse oder Gericht.
+  menu_option_variant_prices: {
+    updatable: ['surcharge_cents'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'option_id', 'variant_id'],
   },
   // Ein Ort aendert nie PLZ, Ortsteil oder Zone; Entfernen setzt nur `archived_at`.
   delivery_zone_areas: {

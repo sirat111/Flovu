@@ -417,6 +417,7 @@ describe('changeMenuItemDetails and changeMenuItemLegal (real PostgreSQL)', () =
         id: onMenu,
         tax_rate: 'reduced',
         allergens: ['gluten', 'eggs'],
+        removed_options: [],
       });
       expect(read.items.map((i) => i.id)).not.toContain(archived);
       expect(read.items.map((i) => i.id)).not.toContain(foreign);

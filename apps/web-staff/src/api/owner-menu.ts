@@ -1,15 +1,19 @@
 import {
   CreateMenuItemIngredientResponseSchema,
   CreateMenuItemResponseSchema,
+  CreateMenuOptionResponseSchema,
   ErrorCodeResponseSchema,
   MenuItemCommandResponseSchema,
   MenuItemIngredientCommandResponseSchema,
   MenuMaintenanceSchema,
+  MenuOptionCommandResponseSchema,
   type ChangeMenuItemDetailsBody,
   type ChangeMenuItemLegalBody,
   type ChangeMenuItemPricesBody,
+  type ChangeMenuOptionPricesBody,
   type CreateMenuItemBody,
   type CreateMenuItemIngredientBody,
+  type CreateMenuOptionBody,
   type MenuMaintenance,
   type UpdateMenuItemIngredientBody,
 } from '@fluvo/schemas';
@@ -24,12 +28,12 @@ import {
 import { createNewOrderApi, type GetMenuResult } from './new-order';
 
 // Kartenpflege des Inhabers (FA-12, ADR 0049 Punkt 8). Gelesen wird dieselbe Karte wie in der Annahme, dazu die
-// Pflege-Lesung (alle Kategorien, von der Karte Genommenes); geschrieben je Gericht oder Zutat einzeln. Same-origin
+// Pflege-Lesung (alle Kategorien, von der Karte Genommenes); geschrieben je Gericht, Zutat oder Extra einzeln. Same-origin
 // `fetch` mit Zeitlimit, jede Antwort an der Grenze geprüft, nichts wird geworfen.
 //
 // `unclear` heißt: Ob es gespeichert ist, ist offen (Netz, Zeitlimit, 5xx, unverständliche Antwort). Wiederholen ist
-// ungefährlich: Ein Gericht wird mit demselben Schlüssel angelegt und kommt dann nur einmal; eine Zutat scheitert an
-// `name_taken`; Ändern, „momentan aus“, Von-der-Karte-nehmen und Wiederherstellen melden `changed: false`.
+// ungefährlich: Ein Gericht oder Extra wird mit demselben Schlüssel angelegt und kommt dann nur einmal; eine Zutat
+// scheitert an `name_taken`; Ändern, „momentan aus“, Von-der-Karte-nehmen und Wiederherstellen melden `changed: false`.
 
 type Rejection =
   | { readonly status: 'name_taken' }
@@ -57,6 +61,11 @@ export type ItemCommandOutcome = IngredientCommandOutcome;
 
 export type CreateItemOutcome = { readonly status: 'ok'; readonly itemId: string } | Rejection;
 
+export type CreateOptionOutcome = { readonly status: 'ok'; readonly optionId: string } | Rejection;
+
+// Preise, Entfernen und Wiederherstellen eines Extras.
+export type OptionCommandOutcome = IngredientCommandOutcome;
+
 export type MaintenanceResult =
   | { readonly status: 'ok'; readonly maintenance: MenuMaintenance }
   | { readonly status: 'session_expired' }
@@ -81,6 +90,13 @@ export interface OwnerMenuApi {
     body: UpdateMenuItemIngredientBody,
   ): Promise<IngredientCommandOutcome>;
   archiveIngredient(ingredientId: string): Promise<IngredientCommandOutcome>;
+  createOption(itemId: string, body: CreateMenuOptionBody): Promise<CreateOptionOutcome>;
+  changeOptionPrices(
+    optionId: string,
+    body: ChangeMenuOptionPricesBody,
+  ): Promise<OptionCommandOutcome>;
+  archiveOption(optionId: string): Promise<OptionCommandOutcome>;
+  restoreOption(optionId: string): Promise<OptionCommandOutcome>;
 }
 
 const API_BASE = '/api';
@@ -168,6 +184,17 @@ export function createOwnerMenuApi(
     });
   }
 
+  const option = (optionId: string, way: string) =>
+    `/menu/options/${encodeURIComponent(optionId)}/${way}`;
+
+  async function optionCommand(path: string, body: unknown): Promise<OptionCommandOutcome> {
+    return post<OptionCommandOutcome>(path, body, async (res) => {
+      if (res.status !== 200) return rejectionOf(res);
+      const parsed = await readParsed(res, MenuOptionCommandResponseSchema);
+      return parsed === undefined ? UNCLEAR : { status: 'ok', changed: parsed.changed };
+    });
+  }
+
   return {
     getMenu: createNewOrderApi(fetchImpl, timeoutMs, Date.now, transport).getMenu,
 
@@ -241,6 +268,26 @@ export function createOwnerMenuApi(
 
     archiveIngredient(ingredientId) {
       return command(`/menu/ingredients/${encodeURIComponent(ingredientId)}/archive`, {});
+    },
+
+    createOption(itemId, body) {
+      return post<CreateOptionOutcome>(item(itemId, 'options'), body, async (res) => {
+        if (res.status !== 201) return rejectionOf(res);
+        const parsed = await readParsed(res, CreateMenuOptionResponseSchema);
+        return parsed === undefined ? UNCLEAR : { status: 'ok', optionId: parsed.optionId };
+      });
+    },
+
+    changeOptionPrices(optionId, body) {
+      return optionCommand(option(optionId, 'prices'), body);
+    },
+
+    archiveOption(optionId) {
+      return optionCommand(option(optionId, 'archive'), {});
+    },
+
+    restoreOption(optionId) {
+      return optionCommand(option(optionId, 'restore'), {});
     },
   };
 }

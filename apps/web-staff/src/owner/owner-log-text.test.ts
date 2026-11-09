@@ -93,6 +93,64 @@ describe('ownerLogText', () => {
     ).toBe('Zutat Zwiebeln bei Pizza Salami entfernt');
   });
 
+  it('names extras with their dish, the size and the surcharge', () => {
+    expect(
+      sentence({
+        type: 'menu_option.created',
+        item: 'Pizza Salami',
+        option: 'Käse',
+        surcharges: [
+          { variant: 'klein', surcharge_cents: 100 },
+          { variant: 'groß', surcharge_cents: 150 },
+        ],
+      }),
+    ).toBe(
+      `Extra Käse bei Pizza Salami angelegt: klein ${formatCents(100)}, groß ${formatCents(150)}`,
+    );
+    expect(
+      sentence({
+        type: 'menu_option.price_changed',
+        item: 'Pizza Salami',
+        option: 'Käse',
+        variant: 'groß',
+        from_cents: 150,
+        to_cents: 180,
+      }),
+    ).toBe(
+      `Aufpreis von Extra Käse bei Pizza Salami (groß) geändert: ${formatCents(150)} auf ${formatCents(180)}`,
+    );
+    expect(
+      sentence({
+        type: 'menu_option.price_changed',
+        item: 'Pizza Salami',
+        option: 'Käse',
+        variant: 'groß',
+        from_cents: null,
+        to_cents: 180,
+      }),
+    ).toBe(`Aufpreis von Extra Käse bei Pizza Salami (groß) gesetzt: ${formatCents(180)}`);
+    expect(sentence({ type: 'menu_option.archived', item: 'Pizza Salami', option: 'Käse' })).toBe(
+      'Extra Käse bei Pizza Salami entfernt',
+    );
+    expect(sentence({ type: 'menu_option.restored', item: 'Pizza Salami', option: 'Käse' })).toBe(
+      'Extra Käse bei Pizza Salami wiederhergestellt',
+    );
+  });
+
+  it('names an extra, a dish or a size that no longer exists by its kind', () => {
+    expect(sentence({ type: 'menu_option.archived', item: null, option: null })).toBe(
+      'Ein Extra bei einem Artikel entfernt',
+    );
+    expect(
+      sentence({
+        type: 'menu_option.created',
+        item: 'Pizza Salami',
+        option: 'Käse',
+        surcharges: [{ variant: null, surcharge_cents: 100 }],
+      }),
+    ).toBe(`Extra Käse bei Pizza Salami angelegt: ${formatCents(100)}`);
+  });
+
   it('says what changed in zones, pickup time, opening hours and closures', () => {
     expect(
       sentence({
