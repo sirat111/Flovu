@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
-import type { ApiDeps } from '../src/deps.js';
 import {
   connectMigrator,
   closeQuietly,
@@ -12,6 +10,7 @@ import {
   sha256Hex,
 } from '@fluvo/db/testing';
 import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture.js';
+import { movableClock } from './helpers/clock.js';
 
 // Drossel fuer die Suche nach dem Ende der Rufnummer (`POST /api/orders/search`, Q52): dieselbe
 // prozesslokale Mechanik wie bei `/auth/*` (ADR 0036 D2), Schluessel je Tenant und Sitzung (als Hash,
@@ -25,25 +24,6 @@ const DEFAULT_LIMIT = 30;
 const WINDOW_MS = 60_000;
 // Kein Treffer in der Tagesliste, damit eine 200-Antwort leer bleibt und das Echo eindeutig waere.
 const SUFFIX = '50748';
-
-interface MovableClock {
-  readonly deps: ApiDeps;
-  advance(ms: number): void;
-}
-
-function movableClock(start: Date): MovableClock {
-  let now = start;
-  return {
-    deps: {
-      now: () => now,
-      newId: () => randomUUID(),
-      randomBytes: (size: number) => randomBytes(size),
-    },
-    advance(ms: number): void {
-      now = new Date(now.getTime() + ms);
-    },
-  };
-}
 
 function collectingLog(lines: string[]): {
   readonly level: string;

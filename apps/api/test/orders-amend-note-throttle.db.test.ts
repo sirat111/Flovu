@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
-import type { ApiDeps } from '../src/deps.js';
 import { closeQuietly, connectMigrator, type DbClient } from '@fluvo/db/testing';
 import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture.js';
+import { movableClock } from './helpers/clock.js';
+import { SLOW_MACHINE_TIMEOUT_MS } from './helpers/throttle.js';
 
 // Aendern und Notiz sind gedrosselt wie Suche und Vorschau: 60 je Minute und Geraet, darueber 429 mit
 // `Retry-After` und festem Body ohne Echo der Eingabe. Die Uhr wird von Hand vorgestellt, keine Wartezeiten.
@@ -15,21 +16,10 @@ import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture
 
 const DEFAULT_LIMIT = 60;
 const WINDOW_MS = 60_000;
-const SLOW_MACHINE_TIMEOUT_MS = 60_000;
 // Dienstag, 12:00 Berlin.
 const START = new Date('2026-10-06T10:00:00.000Z');
 // Erfunden; darf in der 429-Antwort nicht auftauchen.
 const SECRET_TEXT = 'Klingel Drosselweg Seitentor (erfunden)';
-
-function movableClock(start: Date): { readonly deps: ApiDeps; advance(ms: number): void } {
-  let now = start;
-  return {
-    deps: { now: () => now, newId: () => randomUUID(), randomBytes: (n) => randomBytes(n) },
-    advance(ms: number): void {
-      now = new Date(now.getTime() + ms);
-    },
-  };
-}
 
 type Route = 'amend' | 'note';
 
