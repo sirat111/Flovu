@@ -74,6 +74,7 @@ const PAIRS = [
   ['color-ink-2', 'color-surface-3', 4.5, 'Nebentext im gewählten Chip'],
   ['color-ink-2', 'color-attention-bg', 4.5, 'Nebentext in gelber Fläche'],
   ['color-info', 'color-attention-bg', 4.5, 'Info-Marke („Vortag“, „Vorbestellung“) in gelber Zeile'],
+  ['color-info', 'color-surface-3', 3, 'Auswahl-Umriss Chip im Zonen-Blatt'],
 ];
 
 // Markierung der aktiven Zeile in Vorschlagslisten (`.sug__opt[aria-selected='true']`): die Fläche allein

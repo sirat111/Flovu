@@ -3,6 +3,7 @@ import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerMenuApi } from '../api/owner-menu';
 import type { OrdersApi } from '../api/orders';
+import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import type { OwnerView } from '../view-url';
 import type { OwnerLeave } from './owner-leave';
@@ -10,6 +11,7 @@ import { OwnerClosing } from './OwnerClosing';
 import { OwnerOverview } from './OwnerOverview';
 import { OwnerProfile } from './OwnerProfile';
 import { OwnerShell } from './OwnerShell';
+import { OwnerZones } from './OwnerZones';
 
 // Seiten des Inhaberbereichs, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4). Je Ansicht ist nur
 // ihre Seite eingehängt; jede setzt beim Einhängen den Fokus auf ihre Überschrift.
@@ -24,6 +26,7 @@ export interface OwnerPagesProps {
   readonly ordersApi: OrdersApi;
   // Gezeigter Tag des Tagesabschlusses; `null`: heute.
   readonly closingDay: string | null;
+  readonly zonesApi: OwnerZonesApi;
   readonly connection: ConnectionStatus;
   readonly leave: OwnerLeave;
   readonly onLeave: () => void;
@@ -42,6 +45,7 @@ export function OwnerPages({
   closingApi,
   ordersApi,
   closingDay,
+  zonesApi,
   connection,
   leave,
   onLeave,
@@ -60,6 +64,7 @@ export function OwnerPages({
           timezone={session.timezone}
           onShowMenu={() => onNavigate('menu')}
           onShowClosing={onShowClosing}
+          onShowZones={() => onNavigate('zones')}
           onSessionExpired={onSessionExpired}
         />
       );
@@ -83,6 +88,17 @@ export function OwnerPages({
       return (
         <OwnerShell
           api={menuApi}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
+          onSheetChange={onSheetChange}
+          onShowOverview={() => onNavigate('overview')}
+        />
+      );
+    case 'zones':
+      return (
+        <OwnerZones
+          api={zonesApi}
           connection={connection}
           timezone={session.timezone}
           onSessionExpired={onSessionExpired}

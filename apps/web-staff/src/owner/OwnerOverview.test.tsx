@@ -68,6 +68,7 @@ function renderOverview(
 ) {
   const onShowMenu = vi.fn();
   const onShowClosing = vi.fn();
+  const onShowZones = vi.fn();
   const onSessionExpired = vi.fn();
   const view = render(
     <OwnerOverview
@@ -78,10 +79,11 @@ function renderOverview(
       now={() => NOW}
       onShowMenu={onShowMenu}
       onShowClosing={onShowClosing}
+      onShowZones={onShowZones}
       onSessionExpired={onSessionExpired}
     />,
   );
-  return { onShowMenu, onShowClosing, onSessionExpired, view };
+  return { onShowMenu, onShowClosing, onShowZones, onSessionExpired, view };
 }
 
 function statOf(label: string): string | null {
@@ -208,6 +210,7 @@ describe('OwnerOverview: Tageszahlen', () => {
         now={() => NOW}
         onShowMenu={() => undefined}
         onShowClosing={() => undefined}
+        onShowZones={() => undefined}
         onSessionExpired={() => undefined}
       />,
     );
@@ -246,12 +249,21 @@ describe('OwnerOverview: Bereiche', () => {
     expect(onShowClosing).toHaveBeenCalledWith(null);
   });
 
+  it('führt über die Kachel zu den Lieferzonen', () => {
+    const { onShowZones } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const areas = screen.getByRole('region', { name: 'Einstellen' });
+    const tile = within(areas).getByRole('link', { name: /^Lieferzonen/ });
+    expect(tile.getAttribute('href')).toBe('/inhaber/lieferzonen');
+
+    fireEvent.click(tile, { button: 0 });
+    expect(onShowZones).toHaveBeenCalledTimes(1);
+  });
+
   it('zeigt alle übrigen Bereiche als „Noch nicht da“, ohne Link', () => {
     renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
     const areas = screen.getByRole('region', { name: 'Einstellen' });
-    expect(within(areas).getAllByRole('link')).toHaveLength(2);
+    expect(within(areas).getAllByRole('link')).toHaveLength(3);
     for (const title of [
-      'Lieferzonen',
       'Öffnungszeiten',
       'Mitarbeiter und Geräte',
       'KI und Annahmestopp',
