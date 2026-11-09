@@ -58,7 +58,7 @@ Summe 34–48 Stunden Bauzeit. Grundlage: Die Bau-Kette vom 2026-11-05 hat ihre 
 
 ## Braucht von Sirat
 
-- Wer merged die grünen PRs dieser Kette? (angefragt 2026-11-09)
+- Merge: Jarvis merged die grünen PRs dieser Kette (Sirat 2026-11-09: „Ja, du mergst“).
 - Gesammelte Vorführung, spätestens Mittwoch 2026-11-11 abends.
 
 ## Ergebnis

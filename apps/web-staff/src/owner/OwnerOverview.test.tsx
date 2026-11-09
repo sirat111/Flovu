@@ -1,0 +1,256 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OrderingMenuSchema, type DaySummaryResponse } from '@fluvo/schemas';
+import type { GetMenuResult } from '../api/new-order';
+import type { GetDaySummaryResult, OwnerDayApi } from '../api/owner-day';
+import type { ConnectionStatus } from '../connectivity/connectivity';
+import { OwnerOverview } from './OwnerOverview';
+
+// Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht): der Stand des Betriebs als eine große Sache, die
+// Tageszahlen ohne Geld (ADR 0033) und alle Bereiche als Kacheln. Was es noch nicht gibt, steht als „Noch nicht
+// da“ und ist kein Link. Der Stand kommt nur aus den Öffnungszeiten, weil KI und Annahmestopp noch kein Backend
+// haben. APIs hereingereicht, Uhr fest, erfundene Testdaten.
+
+const TZ = 'Europe/Berlin';
+// Dienstag 2026-10-06, 12:00 Berlin.
+const NOW = new Date('2026-10-06T10:00:00.000Z');
+
+const OPEN_DAY: DaySummaryResponse = {
+  business_date: '2026-10-06',
+  counts: { orders: 6, open: 2, cancelled: 1, ended_unpaid: 1 },
+  opening: { open: true, open_until: '23:00' },
+};
+
+const MENU = OrderingMenuSchema.parse({
+  categories: [
+    {
+      id: '0a0a0a0a-0a0a-4a0a-8a0a-000000000001',
+      name: 'Pizza (erfunden)',
+      items: ['1', '2', '3'].map((n, i) => ({
+        id: `0b0b0b0b-0b0b-4b0b-8b0b-00000000000${n}`,
+        name: `Pizza ${n} (erfunden)`,
+        item_number: n,
+        available: i !== 2,
+        variants: [
+          { id: `0c0c0c0c-0c0c-4c0c-8c0c-00000000000${n}`, name: 'Standard', price_cents: 800 },
+        ],
+        options: [],
+        ingredients: [],
+      })),
+    },
+  ],
+  incomplete: [],
+});
+
+function dayApi(...answers: GetDaySummaryResult[]): OwnerDayApi & { calls: number } {
+  const api = {
+    calls: 0,
+    getDaySummary: () => {
+      const answer = answers[Math.min(api.calls, answers.length - 1)];
+      api.calls += 1;
+      return Promise.resolve(answer ?? { status: 'failed' as const });
+    },
+  };
+  return api;
+}
+
+const menuOk = {
+  getMenu: (): Promise<GetMenuResult> => Promise.resolve({ status: 'ok', menu: MENU }),
+};
+
+function renderOverview(
+  api: OwnerDayApi,
+  extra: {
+    readonly connection?: ConnectionStatus;
+    readonly menuApi?: { getMenu(): Promise<GetMenuResult> };
+  } = {},
+) {
+  const onShowMenu = vi.fn();
+  const onSessionExpired = vi.fn();
+  const view = render(
+    <OwnerOverview
+      dayApi={api}
+      menuApi={extra.menuApi ?? menuOk}
+      connection={extra.connection ?? 'online'}
+      timezone={TZ}
+      now={() => NOW}
+      onShowMenu={onShowMenu}
+      onSessionExpired={onSessionExpired}
+    />,
+  );
+  return { onShowMenu, onSessionExpired, view };
+}
+
+function statOf(label: string): string | null {
+  const term = screen.getByText(label, { selector: 'dt' });
+  return term.nextElementSibling?.textContent ?? null;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('OwnerOverview: Kopf und Stand des Betriebs', () => {
+  it('setzt den Fokus auf die Überschrift der Seite', async () => {
+    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const heading = screen.getByRole('heading', { level: 1, name: 'Übersicht' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('zeigt bei geöffnetem Betrieb, bis wann geöffnet ist', async () => {
+    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const now = await screen.findByRole('region', { name: 'Alles im Fluss.' });
+    expect(now.textContent).toContain('Geöffnet bis 23:00');
+  });
+
+  it('sagt, wann heute wieder geöffnet wird', async () => {
+    renderOverview(
+      dayApi({
+        status: 'ok',
+        summary: { ...OPEN_DAY, opening: { open: false, reopens_at: '2026-10-06T15:00:00.000Z' } },
+      }),
+    );
+    const now = await screen.findByRole('region', { name: 'Gerade geschlossen.' });
+    expect(now.textContent).toContain('Geschlossen · öffnet heute um 17:00');
+  });
+
+  it('nennt nach Feierabend den nächsten Tag', async () => {
+    renderOverview(
+      dayApi({
+        status: 'ok',
+        summary: { ...OPEN_DAY, opening: { open: false, reopens_at: '2026-10-07T15:00:00.000Z' } },
+      }),
+    );
+    const now = await screen.findByRole('region', { name: 'Heute ist Feierabend.' });
+    expect(now.textContent).toContain('Geschlossen · öffnet morgen um 17:00');
+  });
+
+  it('sagt ehrlich, wenn keine Öffnung eingetragen ist', async () => {
+    renderOverview(
+      dayApi({
+        status: 'ok',
+        summary: { ...OPEN_DAY, opening: { open: false, reopens_at: null } },
+      }),
+    );
+    const now = await screen.findByRole('region', { name: 'Heute ist Feierabend.' });
+    expect(now.textContent).toContain('in den nächsten 14 Tagen keine Öffnung eingetragen');
+  });
+});
+
+describe('OwnerOverview: Tageszahlen', () => {
+  it('zeigt Bestellungen, offen, storniert und nicht abgeholt des Geschäftstags', async () => {
+    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    await screen.findByRole('heading', { level: 2, name: /^Heute, Di\., 6\.10\./ });
+    expect(statOf('Bestellungen')).toBe('6');
+    expect(statOf('Noch offen')).toBe('2');
+    expect(statOf('Storniert')).toBe('1');
+    expect(statOf('Nicht abgeholt')).toBe('1');
+  });
+
+  it('zeigt keinen Betrag', async () => {
+    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    await screen.findByText('Bestellungen', { selector: 'dt' });
+    const main = screen.getByRole('main');
+    expect(main.textContent).not.toContain('€');
+    expect(main.textContent).not.toMatch(/Summe/);
+  });
+
+  it('sagt an einem Tag ohne Bestellung, wo neue erscheinen', async () => {
+    renderOverview(
+      dayApi({
+        status: 'ok',
+        summary: { ...OPEN_DAY, counts: { orders: 0, open: 0, cancelled: 0, ended_unpaid: 0 } },
+      }),
+    );
+    expect(
+      await screen.findByText(
+        'Noch keine Bestellung heute. Neue Bestellungen erscheinen in der Annahme am Tablet.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText('Bestellungen', { selector: 'dt' })).toBeNull();
+  });
+
+  it('zeigt einen Fehler mit „Erneut versuchen“ statt einer leeren Fläche', async () => {
+    const api = dayApi({ status: 'failed' }, { status: 'ok', summary: OPEN_DAY });
+    renderOverview(api);
+    expect(await screen.findByText('Die Tageszahlen laden gerade nicht.')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+
+    expect(await screen.findByText('Bestellungen', { selector: 'dt' })).toBeDefined();
+    expect(api.calls).toBe(2);
+  });
+
+  it('sagt ohne Verbindung, dass die Zahlen erst mit Verbindung kommen', async () => {
+    renderOverview(dayApi({ status: 'failed' }), { connection: 'offline' });
+    expect(
+      await screen.findByText(
+        'Die Tageszahlen laden ohne Verbindung nicht. Sie kommen, sobald wieder Verbindung da ist.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
+  });
+
+  it('behält ohne Verbindung den letzten Stand und sagt, von wann er ist', async () => {
+    const api = dayApi({ status: 'ok', summary: OPEN_DAY });
+    const { view } = renderOverview(api);
+    await screen.findByText('Bestellungen', { selector: 'dt' });
+
+    view.rerender(
+      <OwnerOverview
+        dayApi={api}
+        menuApi={menuOk}
+        connection="offline"
+        timezone={TZ}
+        now={() => NOW}
+        onShowMenu={() => undefined}
+        onSessionExpired={() => undefined}
+      />,
+    );
+
+    const note = await screen.findByText('Keine Verbindung');
+    expect(note.parentElement?.textContent).toContain('Angezeigt ist der Stand von 12:00.');
+    expect(statOf('Bestellungen')).toBe('6');
+  });
+
+  it('führt bei abgelaufener Sitzung zur Anmeldung', async () => {
+    const { onSessionExpired } = renderOverview(dayApi({ status: 'session_expired' }));
+    await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('OwnerOverview: Bereiche', () => {
+  it('führt über die Kachel zur Speisekarte und nennt deren Stand', async () => {
+    const { onShowMenu } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const areas = screen.getByRole('region', { name: 'Einstellen' });
+    const tile = within(areas).getByRole('link', { name: /^Speisekarte/ });
+    expect(tile.getAttribute('href')).toBe('/inhaber/speisekarte');
+    await waitFor(() => expect(tile.textContent).toContain('3 Artikel · 1 momentan aus'));
+
+    fireEvent.click(tile, { button: 0 });
+    expect(onShowMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it('zeigt alle übrigen Bereiche als „Noch nicht da“, ohne Link', () => {
+    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const areas = screen.getByRole('region', { name: 'Einstellen' });
+    expect(within(areas).getAllByRole('link')).toHaveLength(1);
+    for (const title of [
+      'Tagesabschluss',
+      'Lieferzonen',
+      'Öffnungszeiten',
+      'Mitarbeiter und Geräte',
+      'KI und Annahmestopp',
+      'Protokoll',
+    ]) {
+      const tile = within(areas).getByText(title).closest('.tile');
+      expect(tile?.textContent, title).toContain('Noch nicht da');
+    }
+  });
+
+  it('baut den Abschnitt „Was die Annahme geändert hat“ noch nicht', async () => {
+    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    await screen.findByText('Bestellungen', { selector: 'dt' });
+    expect(screen.queryByText(/Was die Annahme geändert hat/)).toBeNull();
+  });
+});

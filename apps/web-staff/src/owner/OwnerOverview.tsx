@@ -1,0 +1,287 @@
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { DaySummaryResponse, OrderingMenu } from '@fluvo/schemas';
+import type { GetMenuResult } from '../api/new-order';
+import type { OwnerDayApi } from '../api/owner-day';
+import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import { useOutageChanges } from '../connectivity/page-reload';
+import {
+  BookIcon,
+  CalendarIcon,
+  ChevronIcon,
+  ClockIcon,
+  LogIcon,
+  NoteIcon,
+  OfflineIcon,
+  PhoneIcon,
+  PinIcon,
+  UsersIcon,
+} from '../icons';
+import { withoutReload } from '../link-click';
+import { formatBusinessDay, formatClock } from '../orders/format';
+import { pathForOwnerView } from '../view-url';
+import { openingNowText } from './opening-now';
+
+// Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht), Handy zuerst: Läuft der Betrieb, wie läuft der Tag,
+// wo stelle ich etwas ein. Die eine große Sache ist der Stand des Betriebs, heute nur aus den Öffnungszeiten (KI und
+// Annahmestopp haben noch kein Backend). Die Tageszahlen sind Anzahlen ohne Geld (ADR 0033). Es steht nur da, was
+// der Server kennt; Bereiche, die es noch nicht gibt, sagen das und führen nirgendwohin.
+
+export interface OwnerOverviewProps {
+  readonly dayApi: OwnerDayApi;
+  readonly menuApi: { getMenu(): Promise<GetMenuResult> };
+  readonly connection: ConnectionStatus;
+  readonly timezone: string;
+  // Uhr für „Stand von“ und „heute/morgen“; hereingereicht, damit Tests nicht an der Uhrzeit hängen.
+  readonly now?: () => Date;
+  readonly onShowMenu: () => void;
+  readonly onSessionExpired: () => void;
+}
+
+type DayState =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'ready'; readonly summary: DaySummaryResponse; readonly loadedAt: Date };
+
+const WAVE = (
+  <svg className="wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false">
+    <path d="M60 92 Q82 70 104 92 T148 92" fill="none" strokeWidth="6" strokeLinecap="round" />
+    <circle cx="60" cy="92" r="6" />
+    <circle cx="104" cy="92" r="6" />
+    <circle cx="148" cy="92" r="6" />
+  </svg>
+);
+
+const NOT_YET = 'Noch nicht da';
+
+interface MissingArea {
+  readonly title: string;
+  readonly icon: ReactNode;
+}
+
+// Reihenfolge wie im Prototyp; die Speisekarte steht an zweiter Stelle.
+const BEFORE_MENU: readonly MissingArea[] = [{ title: 'Tagesabschluss', icon: <CalendarIcon /> }];
+const AFTER_MENU: readonly MissingArea[] = [
+  { title: 'Lieferzonen', icon: <PinIcon /> },
+  { title: 'Öffnungszeiten', icon: <ClockIcon /> },
+  { title: 'Mitarbeiter und Geräte', icon: <UsersIcon /> },
+  { title: 'KI und Annahmestopp', icon: <PhoneIcon /> },
+  { title: 'Protokoll', icon: <LogIcon /> },
+];
+
+function MissingTile({ area }: { readonly area: MissingArea }) {
+  return (
+    <div className="tile tile--soon">
+      {area.icon}
+      <span className="tile__text">
+        <b>{area.title}</b>
+        <span>{NOT_YET}</span>
+      </span>
+    </div>
+  );
+}
+
+function menuSummary(menu: OrderingMenu): string {
+  const items = menu.categories.flatMap((category) => category.items);
+  const off = items.filter((item) => !item.available).length;
+  return `${items.length} Artikel · ${off} momentan aus`;
+}
+
+export function OwnerOverview({
+  dayApi,
+  menuApi,
+  connection,
+  timezone,
+  now = () => new Date(),
+  onShowMenu,
+  onSessionExpired,
+}: OwnerOverviewProps) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const todayHeadingRef = useRef<HTMLHeadingElement>(null);
+  // Nach „Erneut versuchen“ verschwindet der Knopf; der Fokus geht auf die Überschrift des Abschnitts.
+  const retryFocusRef = useRef(false);
+  const ids = useId();
+  const [day, setDay] = useState<DayState>({ kind: 'loading' });
+  const [menu, setMenu] = useState<OrderingMenu | null>(null);
+  const loadSeqRef = useRef(0);
+  const nowRef = useRef(now);
+  const onSessionExpiredRef = useRef(onSessionExpired);
+  useEffect(() => {
+    nowRef.current = now;
+    onSessionExpiredRef.current = onSessionExpired;
+  });
+  const { backCount } = useOutageChanges(connection);
+
+  // Der neueste Abruf gewinnt; ein Fehler lässt den letzten Stand stehen.
+  const loadDay = useCallback(async () => {
+    loadSeqRef.current += 1;
+    const seq = loadSeqRef.current;
+    const result = await dayApi.getDaySummary();
+    if (seq !== loadSeqRef.current) return;
+    if (result.status === 'ok') {
+      setDay({ kind: 'ready', summary: result.summary, loadedAt: nowRef.current() });
+    } else if (result.status === 'session_expired') {
+      onSessionExpiredRef.current();
+    } else {
+      setDay((current) => (current.kind === 'ready' ? current : { kind: 'failed' }));
+    }
+  }, [dayApi]);
+
+  // Nur für die Zeile unter „Speisekarte“: Scheitert sie, steht dort ein allgemeiner Text. Der neueste Abruf gewinnt.
+  const menuSeqRef = useRef(0);
+  const loadMenu = useCallback(async () => {
+    menuSeqRef.current += 1;
+    const seq = menuSeqRef.current;
+    const result = await menuApi.getMenu();
+    if (seq !== menuSeqRef.current) return;
+    if (result.status === 'session_expired') onSessionExpiredRef.current();
+    setMenu((current) => (result.status === 'ok' ? result.menu : current));
+  }, [menuApi]);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (day.kind !== 'ready' || !retryFocusRef.current) return;
+    retryFocusRef.current = false;
+    todayHeadingRef.current?.focus();
+  }, [day]);
+
+  // Beim Öffnen und bei jeder Rückkehr nach online: Der Stand kann veraltet sein.
+  useEffect(() => {
+    void loadMenu();
+    void loadDay();
+  }, [backCount, loadDay, loadMenu]);
+
+  const offline = isOffline(connection);
+  const opening =
+    day.kind === 'ready' ? openingNowText(day.summary.opening, timezone, now().getTime()) : null;
+  const nowId = `${ids}-now`;
+  const todayId = `${ids}-today`;
+  const areasId = `${ids}-areas`;
+
+  return (
+    <div className="owner-page">
+      <main className="page">
+        <div className="page__title">
+          <h1 ref={headingRef} tabIndex={-1}>
+            Übersicht
+          </h1>
+        </div>
+        {opening === null ? null : (
+          <section className="now now--calm" aria-labelledby={nowId}>
+            {WAVE}
+            <div className="now__what">
+              <b id={nowId}>{opening.title}</b>
+              <span>{opening.detail}</span>
+            </div>
+          </section>
+        )}
+        {offline && day.kind === 'ready' ? (
+          <div className="note note--error" role="status">
+            <OfflineIcon />
+            <div>
+              <b>{connection === 'offline' ? 'Keine Verbindung' : 'Server gestört'}</b>
+              <span>
+                Angezeigt ist der Stand von {formatClock(day.loadedAt.toISOString(), timezone)}.
+              </span>
+            </div>
+          </div>
+        ) : null}
+        <div className="page__grid page__grid--home">
+          <section className="panel owner-today" aria-labelledby={todayId}>
+            <h2 id={todayId} ref={todayHeadingRef} tabIndex={-1}>
+              {day.kind === 'ready'
+                ? `Heute, ${formatBusinessDay(day.summary.business_date)}`
+                : 'Heute'}
+            </h2>
+            {day.kind === 'loading' ? (
+              <p className="panel__hint" role="status">
+                Einen Moment…
+              </p>
+            ) : null}
+            {day.kind === 'failed' ? (
+              offline ? (
+                <div className="note note--error" role="status">
+                  <NoteIcon />
+                  <div>
+                    <span>
+                      Die Tageszahlen laden ohne Verbindung nicht. Sie kommen, sobald wieder
+                      Verbindung da ist.
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p role="status">Die Tageszahlen laden gerade nicht.</p>
+                  <div>
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      onClick={() => {
+                        retryFocusRef.current = true;
+                        void loadDay();
+                      }}
+                    >
+                      Erneut versuchen
+                    </button>
+                  </div>
+                </>
+              )
+            ) : null}
+            {day.kind === 'ready' ? (
+              day.summary.counts.orders === 0 ? (
+                <p className="panel__hint">
+                  Noch keine Bestellung heute. Neue Bestellungen erscheinen in der Annahme am
+                  Tablet.
+                </p>
+              ) : (
+                <dl className="stats">
+                  <div>
+                    <dt>Bestellungen</dt>
+                    <dd>{day.summary.counts.orders}</dd>
+                  </div>
+                  <div>
+                    <dt>Noch offen</dt>
+                    <dd>{day.summary.counts.open}</dd>
+                  </div>
+                  <div>
+                    <dt>Storniert</dt>
+                    <dd>{day.summary.counts.cancelled}</dd>
+                  </div>
+                  <div>
+                    <dt>Nicht abgeholt</dt>
+                    <dd>{day.summary.counts.ended_unpaid}</dd>
+                  </div>
+                </dl>
+              )
+            ) : null}
+          </section>
+          <section className="panel owner-areas" aria-labelledby={areasId}>
+            <h2 id={areasId}>Einstellen</h2>
+            <div className="tiles">
+              {BEFORE_MENU.map((area) => (
+                <MissingTile key={area.title} area={area} />
+              ))}
+              <a
+                className="tile"
+                href={pathForOwnerView('menu')}
+                onClick={withoutReload(onShowMenu)}
+              >
+                <BookIcon />
+                <span className="tile__text">
+                  <b>Speisekarte</b>
+                  <span>{menu === null ? 'Artikel und Zutaten' : menuSummary(menu)}</span>
+                </span>
+                <ChevronIcon className="icon" />
+              </a>
+              {AFTER_MENU.map((area) => (
+                <MissingTile key={area.title} area={area} />
+              ))}
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

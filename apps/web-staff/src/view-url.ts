@@ -28,11 +28,32 @@ export function pathForView(view: ShellView): string {
 }
 
 // Adresse des Inhaberbereichs, damit ein Neuladen dort bleibt. Sie gibt keine Rechte: Die App öffnet den
-// Bereich nur mit einer Inhaber-Sitzung vom Server (ADR 0050 Punkt 5).
+// Bereich nur mit einer Inhaber-Sitzung vom Server (ADR 0050 Punkt 5). `/inhaber` ist die Übersicht, darunter hat
+// jede Seite ihren Pfad; ein unbekannter Pfad im Bereich fällt auf die Übersicht zurück.
 export const OWNER_PATH = '/inhaber';
 
+export type OwnerView = 'overview' | 'menu' | 'profile';
+
+const OWNER_VIEW_PATH: Readonly<Record<OwnerView, string>> = {
+  overview: OWNER_PATH,
+  menu: `${OWNER_PATH}/speisekarte`,
+  profile: `${OWNER_PATH}/profil`,
+};
+
 export function isOwnerPath(pathname: string): boolean {
-  return withoutTrailingSlash(pathname) === OWNER_PATH;
+  const path = withoutTrailingSlash(pathname);
+  return path === OWNER_PATH || path.startsWith(`${OWNER_PATH}/`);
+}
+
+export function ownerViewFromPath(pathname: string): OwnerView {
+  const path = withoutTrailingSlash(pathname);
+  if (path === OWNER_VIEW_PATH.menu) return 'menu';
+  if (path === OWNER_VIEW_PATH.profile) return 'profile';
+  return 'overview';
+}
+
+export function pathForOwnerView(view: OwnerView): string {
+  return OWNER_VIEW_PATH[view];
 }
 
 // Marke im Verlaufseintrag: Diese Sitzung hat den Bereich per PIN geöffnet. Die Sitzung selbst kennt keinen

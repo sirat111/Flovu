@@ -8,6 +8,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { createIndexedDbSnapshotStorage } from './outage/indexeddb-storage';
 import { startBrowserAppUpdate } from './pwa/browser-app-update';
 import { createWorkHolds } from './pwa/work-holds';
+import { applyThemeChoice, readThemeChoice } from './theme';
 import './styles.css';
 
 // Einstieg der PWA: bindet das Design-System (ueber styles.css) ein und haengt die Shell an #root.
@@ -18,6 +19,9 @@ if (!rootEl) {
 }
 // Referenz, damit der jitless-Import nicht wegtree-shaked wird und garantiert zuerst laeuft.
 if (!JITLESS_CONFIGURED) throw new Error('zod jitless not configured');
+
+// Das gewählte Thema dieses Geräts vor dem ersten Zeichnen, damit nichts im falschen Thema aufblitzt.
+applyThemeChoice(readThemeChoice());
 
 // Service Worker registrieren und neue Fassungen uebernehmen (Fehlerbehandlung dort, kein Inline-Skript).
 // Nur im gebauten Stand: sw.js entsteht erst beim Build; im Entwicklungsserver gaebe es die Datei nicht und
