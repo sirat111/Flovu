@@ -27,3 +27,29 @@ export function urlWithOrderAt(pathname: string, id: string): string {
 export function urlWithoutOrder(): string {
   return window.location.pathname;
 }
+
+// Zustand der Verlaufseinträge: Detail-Blatt `{ order }`, Grund-Blatt darüber `{ order, layer: 'end' }`
+// unter derselben Adresse. Beide tragen nur die ID (Regel 8).
+const END_LAYER = 'end';
+
+export function orderEntry(id: string): { readonly order: string } {
+  return { order: id };
+}
+
+export function endLayerEntry(id: string): { readonly order: string; readonly layer: 'end' } {
+  return { order: id, layer: END_LAYER };
+}
+
+function field(state: unknown, key: string): unknown {
+  return typeof state === 'object' && state !== null ? Reflect.get(state, key) : undefined;
+}
+
+// Bestell-ID eines Eintrags, den diese Ansicht angelegt hat (Detail- oder Grund-Blatt).
+export function orderIdOfEntry(state: unknown): string | null {
+  const order = field(state, 'order');
+  return typeof order === 'string' ? order : null;
+}
+
+export function isEndLayerEntry(state: unknown): boolean {
+  return field(state, 'layer') === END_LAYER;
+}

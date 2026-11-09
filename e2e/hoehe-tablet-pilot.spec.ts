@@ -782,17 +782,24 @@ test.describe('Annahme · Neue Bestellung am Pilotgerät (1280 × 755) und oberh
   test('1280 × 755 mit acht Positionen: per Tab fokussierte Artikel und Positionen zeigen den Fokus-Umriss ganz in ihrem Scrollbereich', async ({
     page,
   }) => {
-    test.slow();
     await page.setViewportSize(PILOT);
     await signIn(page, seed);
     await openNewOrder(page, 'Abholung');
     await addEightLines(page);
     expect(await hasFixedHeight(page), 'feste Höhe auf der Seite').toBe(true);
 
+    // Je vier Artikel und vier Positionen reichen als Nachweis; danach ist die Prüfung fertig. Die Runde
+    // endet spätestens am Knopf „Weiter“ hinter den Positionen — ein beobachtbarer Endpunkt statt einer
+    // festen Zahl von Tabs. Die Obergrenze zählt die fokussierbaren Stellen der Seite und ist nur eine
+    // Sicherung gegen eine endlose Tabfolge, keine Annahme über den nötigen Weg.
+    const WANT = 4;
+    const focusStops = await page
+      .locator('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')
+      .count();
     await searchBox(page).focus();
     const focused = page.locator(':focus');
     const checked = { items: 0, ticket: 0 };
-    for (let step = 0; step < 80; step += 1) {
+    for (let step = 0; step <= focusStops; step += 1) {
       await page.keyboard.press('Tab');
       const area = await focused.evaluate((element) => {
         const owner = element.closest('.items, .ticket__rest');
@@ -813,7 +820,8 @@ test.describe('Annahme · Neue Bestellung am Pilotgerät (1280 × 755) und oberh
         };
       });
       if (area === null) {
-        if (checked.ticket > 0) break;
+        // Außerhalb beider Scrollbereiche: Sind Artikel und Positionen durchlaufen, ist „Weiter“ dran.
+        if (await nextButton(page).evaluate((el) => el === document.activeElement)) break;
         continue;
       }
       const label = `${area.kind}: ${area.name}`;
@@ -834,9 +842,10 @@ test.describe('Annahme · Neue Bestellung am Pilotgerät (1280 × 755) und oberh
         `Fokus-Umriss von „${label}“ rechts sichtbar`,
       ).toBeLessThanOrEqual(area.clipRight + 0.5);
       checked[area.kind] += 1;
+      if (checked.items >= WANT && checked.ticket >= WANT) break;
     }
-    expect(checked.items, 'Artikel per Tab geprüft').toBeGreaterThanOrEqual(4);
-    expect(checked.ticket, 'Positionen per Tab geprüft').toBeGreaterThanOrEqual(4);
+    expect(checked.items, 'Artikel per Tab geprüft').toBeGreaterThanOrEqual(WANT);
+    expect(checked.ticket, 'Positionen per Tab geprüft').toBeGreaterThanOrEqual(WANT);
     expect(await pageScrollY(page), 'die Seite selbst hat nicht gescrollt').toBe(0);
   });
 

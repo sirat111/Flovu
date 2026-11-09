@@ -119,6 +119,16 @@ async function create(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: /Bestellung \S+ angelegt/ })).toBeVisible();
 }
 
+// Eine feste Bezugszeit statt der Wanduhr: Der Browser bekommt sie über die Uhr von Playwright
+// (`setFixedTime` lässt die Timer weiterlaufen, nur `Date` steht), die Feldwerte leiten sich aus
+// derselben Zeit ab. So rutscht kein Test über die Tagesgrenze, während er läuft. Der Server teilt
+// sich den Rechner, seine Uhr stimmt deshalb mit dieser Bezugszeit überein.
+async function pinClock(page: Page): Promise<Date> {
+  const now = new Date();
+  await page.clock.setFixedTime(now);
+  return now;
+}
+
 // Datum und Uhrzeit in Berlin zu einem Zeitpunkt, so wie die nativen Felder sie nehmen.
 function wallClock(at: Date): { readonly date: string; readonly time: string } {
   const date = new Intl.DateTimeFormat('en-CA', {
@@ -249,6 +259,7 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
   test('Vorbestellung für morgen 19:00: trägt die Marke, steht unter „Später“, nicht auf „Heute“', async ({
     page,
   }) => {
+    const now = await pinClock(page);
     await signIn(page, seed);
     await openNewOrder(page, 'Abholung');
     await addFunghi(page);
@@ -257,7 +268,7 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
     await section.getByRole('button', { name: 'Vorbestellung' }).click();
     const date = section.getByLabel('Datum');
     const time = section.getByLabel('Uhrzeit');
-    const today = wallClock(new Date());
+    const today = wallClock(now);
     await expect(date).toHaveValue(today.date);
     await expect(time).toHaveValue('');
     await expect(section).toContainText('Uhrzeit wählen.');
@@ -266,7 +277,7 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
       'true',
     );
 
-    const tomorrow = wallClock(new Date(Date.now() + 24 * 60 * MS_PER_MINUTE));
+    const tomorrow = wallClock(new Date(now.getTime() + 24 * 60 * MS_PER_MINUTE));
     await date.fill(tomorrow.date);
     await time.fill('19:00');
     await expect(section).toContainText(/Morgen, .* · 19:00/);
@@ -300,13 +311,14 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
   test('eine vergangene Wunschzeit nennt der Server am Feld und sperrt das Anlegen', async ({
     page,
   }) => {
+    const now = await pinClock(page);
     await signIn(page, seed);
     await openNewOrder(page, 'Abholung');
     await addFunghi(page);
     await toCustomerStep(page);
     const section = timeSection(page);
     await section.getByRole('button', { name: 'Vorbestellung' }).click();
-    const earlier = wallClock(new Date(Date.now() - 24 * 60 * MS_PER_MINUTE));
+    const earlier = wallClock(new Date(now.getTime() - 24 * 60 * MS_PER_MINUTE));
     await section.getByLabel('Datum').fill(earlier.date);
     await expect(section).toContainText('ist schon vorbei');
     await expect(section.getByLabel('Datum')).toHaveAttribute('aria-invalid', 'true');
@@ -319,13 +331,14 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
   test('Vorbestellung in 25 Minuten: unter „Heute fällig“ hervorgehoben, mit Wort und Symbol', async ({
     page,
   }) => {
+    const now = await pinClock(page);
     await signIn(page, seed);
     await openNewOrder(page, 'Abholung');
     await addFunghi(page);
     await toCustomerStep(page);
     const section = timeSection(page);
     await section.getByRole('button', { name: 'Vorbestellung' }).click();
-    const soon = wallClock(new Date(Date.now() + 25 * MS_PER_MINUTE));
+    const soon = wallClock(new Date(now.getTime() + 25 * MS_PER_MINUTE));
     await section.getByLabel('Datum').fill(soon.date);
     await section.getByLabel('Uhrzeit').fill(soon.time);
     await expect(section).toContainText('Geöffnet von');
@@ -456,6 +469,7 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
     test(`axe ohne Verstöße: Blatt „Abholzeit ändern“ mit Dauer und mit Vorbestellung (${colorScheme})`, async ({
       page,
     }) => {
+      const now = await pinClock(page);
       await signIn(page, seed);
       await page.emulateMedia({ colorScheme });
 
@@ -485,7 +499,7 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
       await toCustomerStep(page);
       const section = timeSection(page);
       await section.getByRole('button', { name: 'Vorbestellung' }).click();
-      const soon = wallClock(new Date(Date.now() + 40 * MS_PER_MINUTE));
+      const soon = wallClock(new Date(now.getTime() + 40 * MS_PER_MINUTE));
       await section.getByLabel('Datum').fill(soon.date);
       await section.getByLabel('Uhrzeit').fill(soon.time);
       await expect(section).toContainText('Geöffnet von');

@@ -18,6 +18,7 @@ import type {
   OrdersApi,
 } from '../api/orders';
 import { OrdersView } from './OrdersView';
+import { historySettled } from '../../test/history-settle';
 
 // Statuswechsel aus der Übersicht (Prototyp annahme-uebersicht, `row__act`, `sheet()`, `stages()`,
 // `cancelSheet()`; K3: die Annahme löst die Enden aus, bis Fahrer- und Küchen-Oberflächen kommen).
@@ -343,7 +344,15 @@ function statusTexts(): string[] {
   return screen.queryAllByRole('status').map((el) => el.textContent ?? '');
 }
 
-afterEach(() => {
+// Das Grund-Blatt hat einen eigenen Eintrag im Verlauf; schließt es (Knopf, Escape, Befehl, abgelaufene
+// Sitzung), geht es einen Schritt zurück. Diesen Schritt warten Tests mit Grund-Blatt hier ab.
+let reasonSheetOpened = false;
+
+afterEach(async () => {
+  if (reasonSheetOpened) {
+    reasonSheetOpened = false;
+    await historySettled();
+  }
   window.history.replaceState(null, '', '/');
 });
 
@@ -875,6 +884,7 @@ if (
 }
 
 async function openReasonSheet(kind: EndKind): Promise<HTMLElement> {
+  reasonSheetOpened = true;
   const sheet = await openSheet(kind.number);
   fireEvent.click(within(sheet).getByRole('button', { name: kind.label }));
   return screen.findByRole('dialog', { name: kind.title });
@@ -960,6 +970,162 @@ describe('Grund-Blatt: Aufbau', () => {
       expect(screen.queryByRole('dialog', { name: UNPAID_PICKUP.title })).toBeNull(),
     );
     expect(screen.getByRole('dialog', { name: 'Bestellung 0413' })).toBeDefined();
+  });
+});
+
+// Das Grund-Blatt liegt über dem Detail-Blatt: Tab kreist nur in ihm, und Zurück-Taste oder Escape nehmen
+// zuerst nur das Grund-Blatt weg. Das Detail-Blatt bleibt stehen, der Fokus geht auf den Knopf, der das
+// Grund-Blatt geöffnet hat. Der Verlauf trägt dafür einen eigenen Eintrag ohne neue Adresse, der nur die
+// Bestell-ID kennt (Regel 8); schließt das Blatt anders, kostet das danach keinen Zurück-Schritt.
+describe('Grund-Blatt: Fokus und Zurück-Taste', () => {
+  const START = { probe: 'start' };
+
+  function triggerIn(sheet: HTMLElement): HTMLElement {
+    return within(sheet).getByRole('button', { name: 'Stornieren' });
+  }
+
+  it('Tab vom letzten Knopf bleibt im Blatt', async () => {
+    renderView(makeApi().api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    const last = confirmButton(dialog, CANCEL_DELIVERY);
+    last.focus();
+
+    fireEvent.keyDown(last, { key: 'Tab' });
+
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(last);
+  });
+
+  it('Umschalt+Tab vom ersten Knopf springt auf den letzten', async () => {
+    renderView(makeApi().api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    const first = within(dialog).getByRole('button', { name: 'Zurück' });
+    first.focus();
+
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+
+    expect(document.activeElement).toBe(confirmButton(dialog, CANCEL_DELIVERY));
+  });
+
+  it('die Zurück-Taste schließt nur das Grund-Blatt; Fokus auf den Auslöser', async () => {
+    const { api, cancels } = makeApi();
+    renderView(api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    pick(dialog, 'Kunde hat abgesagt');
+
+    act(() => window.history.back());
+    await historySettled();
+
+    expect(screen.queryByRole('dialog', { name: CANCEL_DELIVERY.title })).toBeNull();
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0412' });
+    expect(new URLSearchParams(window.location.search).get('order')).toBe(DELIVERY_ID);
+    await waitFor(() => expect(document.activeElement).toBe(triggerIn(sheet)));
+    expect(cancels).toHaveLength(0);
+  });
+
+  it('das nächste Zurück schließt dann das Detail-Blatt', async () => {
+    renderView(makeApi().api);
+    await openReasonSheet(CANCEL_DELIVERY);
+
+    act(() => window.history.back());
+    await historySettled();
+    await screen.findByRole('dialog', { name: 'Bestellung 0412' });
+    act(() => window.history.back());
+    await historySettled();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.location.search).toBe('');
+  });
+
+  it('Escape schließt nur das Grund-Blatt; Fokus auf den Auslöser', async () => {
+    renderView(makeApi().api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await historySettled();
+
+    expect(screen.queryByRole('dialog', { name: CANCEL_DELIVERY.title })).toBeNull();
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0412' });
+    await waitFor(() => expect(document.activeElement).toBe(triggerIn(sheet)));
+  });
+
+  it('nach „Zurück“ im Grund-Blatt schließt „Schließen“ das Detail-Blatt ohne Rest im Verlauf', async () => {
+    window.history.replaceState(START, '', '/');
+    renderView(makeApi().api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Zurück' }));
+    await historySettled();
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0412' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Schließen' }));
+    await historySettled();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.history.state).toEqual(START);
+  });
+
+  it('nach der Zurück-Taste schließt „Schließen“ das Detail-Blatt ohne Rest im Verlauf', async () => {
+    window.history.replaceState(START, '', '/');
+    renderView(makeApi().api);
+    await openReasonSheet(CANCEL_DELIVERY);
+
+    act(() => window.history.back());
+    await historySettled();
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0412' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Schließen' }));
+    await historySettled();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.history.state).toEqual(START);
+  });
+
+  it('nach dem Stornieren sind beide Blätter zu und der Verlauf steht am Anfang', async () => {
+    window.history.replaceState(START, '', '/');
+    const { api, cancels } = makeApi();
+    renderView(api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    pick(dialog, 'Kunde hat abgesagt');
+
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+    await waitFor(() => expect(cancels).toHaveLength(1));
+    await historySettled();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.history.state).toEqual(START);
+    expect(window.location.search).toBe('');
+  });
+
+  it('mit dem Detail-Blatt aus der Adresse: nach dem Stornieren öffnet auch Zurück es nicht wieder', async () => {
+    window.history.replaceState(START, '', '/');
+    window.history.pushState(null, '', `/?order=${DELIVERY_ID}`);
+    const { api, cancels } = makeApi();
+    renderView(api);
+    const sheet = await screen.findByRole('dialog', { name: 'Bestellung 0412' });
+    await within(sheet).findByRole('list', { name: 'Positionen' });
+    fireEvent.click(triggerIn(sheet));
+    const dialog = await screen.findByRole('dialog', { name: CANCEL_DELIVERY.title });
+    pick(dialog, 'Kunde hat abgesagt');
+
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+    await waitFor(() => expect(cancels).toHaveLength(1));
+    await historySettled();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.location.search).toBe('');
+    act(() => window.history.back());
+    await historySettled();
+    expect(window.history.state).toEqual(START);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('der Eintrag im Verlauf trägt nur die Bestell-ID', async () => {
+    renderView(makeApi().api);
+    await openReasonSheet(CANCEL_DELIVERY);
+    await historySettled();
+
+    const stored = JSON.stringify(window.history.state);
+    expect(stored).not.toContain(CONTACT);
+    expect(stored).not.toContain('Musterweg');
   });
 });
 

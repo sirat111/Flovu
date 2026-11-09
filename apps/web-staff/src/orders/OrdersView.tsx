@@ -38,7 +38,15 @@ import { Toast } from './Toast';
 import type { ListPhase } from './use-command-focus';
 import { useWorkHold } from '../pwa/work-holds';
 import { useOrderCommands } from './use-order-commands';
-import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from './order-url';
+import {
+  endLayerEntry,
+  isEndLayerEntry,
+  orderEntry,
+  orderIdOfEntry,
+  readOrderIdFromUrl,
+  urlWithOrder,
+  urlWithoutOrder,
+} from './order-url';
 
 // Übersicht: offene Bestellungen in Spalten, darunter der Fuß „Erledigt heute: N“ (Prototyp
 // annahme-uebersicht; die erledigten Bestellungen selbst zeigt die Seite „Heute“). Lädt beim Öffnen, auf
@@ -257,6 +265,13 @@ export function OrdersView({
   });
   // Hat diese Ansicht den Adress-Eintrag selbst angelegt? Dann schließt „Zurück" ihn wieder.
   const pushedRef = useRef(false);
+  // Das Grund-Blatt hat einen eigenen Eintrag über dem des Detail-Blatts, ohne neue Adresse: Die
+  // Zurück-Taste schließt zuerst nur das Grund-Blatt. Steht er oben, gilt das hier.
+  const endEntryRef = useRef(false);
+  // Ein Schließen ohne eigenen Eintrag des Detail-Blatts (Start aus der Adresse) geht erst auf dessen
+  // Eintrag zurück; die Adresse wird danach ohne Bestellung ersetzt.
+  const clearOnPopRef = useRef(false);
+  const closeLayerRef = useRef<() => void>(() => undefined);
   const triggerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -364,9 +379,24 @@ export function OrdersView({
 
   // Zurück-/Vor-Taste: die Adresse bestimmt, ob und welches Blatt offen ist.
   useEffect(() => {
-    const onPopState = () => {
-      pushedRef.current = false;
+    const onPopState = (event: PopStateEvent) => {
+      if (clearOnPopRef.current) {
+        clearOnPopRef.current = false;
+        pushedRef.current = false;
+        window.history.replaceState(null, '', urlWithoutOrder());
+        setSelected(null);
+        return;
+      }
       const id = readOrderIdFromUrl();
+      if (endEntryRef.current && !isEndLayerEntry(event.state)) {
+        endEntryRef.current = false;
+        closeLayerRef.current();
+      } else if (!endEntryRef.current && isEndLayerEntry(event.state) && id !== null) {
+        // Ein Eintrag des Grund-Blatts ohne offenes Grund-Blatt (Vor-Taste) zählt wie der des Detail-Blatts.
+        window.history.replaceState(orderEntry(id), '');
+      }
+      // Steht wieder der eigene Eintrag des Detail-Blatts oben, schließt „Schließen“ ihn per Zurück.
+      pushedRef.current = id !== null && orderIdOfEntry(window.history.state) === id;
       if (id === null) setSelected(null);
       else setSelected((prev) => (prev?.id === id ? prev : { id, orderNumber: null }));
     };
@@ -376,15 +406,22 @@ export function OrdersView({
 
   const openOrder = (id: string, orderNumber: string, trigger: HTMLElement) => {
     triggerRef.current = trigger;
-    window.history.pushState({ order: id }, '', urlWithOrder(id));
+    window.history.pushState(orderEntry(id), '', urlWithOrder(id));
     pushedRef.current = true;
     setSelected({ id, orderNumber });
   };
 
   const closeSheet = () => {
     setSelected(null);
-    if (pushedRef.current) {
-      pushedRef.current = false;
+    // Liegt der Eintrag des Grund-Blatts noch oben, gehen beide in einem Schritt.
+    const pushed = pushedRef.current;
+    const endEntry = endEntryRef.current;
+    pushedRef.current = false;
+    endEntryRef.current = false;
+    if (pushed) {
+      window.history.go(endEntry ? -2 : -1);
+    } else if (endEntry) {
+      clearOnPopRef.current = true;
       window.history.back();
     } else {
       window.history.replaceState(null, '', urlWithoutOrder());
@@ -424,10 +461,11 @@ export function OrdersView({
   });
   const { layer, stale, ackFailure, lock, toast, dismissToast, blockedSaid } = commands;
 
-  // Die Zurück-Taste schließt das Detailblatt über die Adresse. Nachtrag, Notiz und die Ansicht „Ändern“
-  // gehören zu ihm und zeigen Personendaten, sie bleiben deshalb nicht allein stehen.
+  // Die Zurück-Taste schließt das Detailblatt über die Adresse. Grund-Blatt, Nachtrag, Notiz und die
+  // Ansicht „Ändern“ gehören zu ihm und zeigen Personendaten, sie bleiben deshalb nicht allein stehen.
   // Läuft das Speichern noch, schließt es erst mit der Antwort.
   const addressOrderId =
+    layer?.kind === 'end' ||
     layer?.kind === 'address' ||
     layer?.kind === 'note' ||
     layer?.kind === 'amend' ||
@@ -437,6 +475,22 @@ export function OrdersView({
   const addressBusy = layer?.busy === true;
   const selectedId = selected?.id ?? null;
   const { closeLayer } = commands;
+  useEffect(() => {
+    closeLayerRef.current = closeLayer;
+  }, [closeLayer]);
+
+  // Eintrag des Grund-Blatts: beim Öffnen anlegen; schließt es anders als per Zurück-Taste (Knopf, Escape,
+  // Schleier), einen Schritt zurück, damit das nächste Zurück nicht ins Leere geht.
+  const endOrderId = layer?.kind === 'end' && selected !== null ? layer.target.id : null;
+  useEffect(() => {
+    if (endOrderId !== null && !endEntryRef.current) {
+      window.history.pushState(endLayerEntry(endOrderId), '');
+      endEntryRef.current = true;
+    } else if (endOrderId === null && endEntryRef.current) {
+      endEntryRef.current = false;
+      window.history.back();
+    }
+  }, [endOrderId]);
   useEffect(() => {
     if (addressOrderId !== null && addressOrderId !== selectedId && !addressBusy) closeLayer();
   }, [addressOrderId, addressBusy, selectedId, closeLayer]);
