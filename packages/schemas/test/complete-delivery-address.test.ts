@@ -156,14 +156,21 @@ describe('CompleteDeliveryAddressInputSchema', () => {
 });
 
 describe('CompleteDeliveryAddressResultSchema', () => {
-  it('knows success with or without a change, and exactly five errors', () => {
+  it('knows success with or without a change, and exactly six errors', () => {
     for (const changed of [true, false]) {
       expect(CompleteDeliveryAddressResultSchema.safeParse({ ok: true, changed }).success).toBe(
         true,
       );
     }
     expect([...CompleteDeliveryAddressErrorSchema.options].sort()).toEqual(
-      ['invalid_input', 'not_found', 'not_open', 'not_pending', 'replay_mismatch'].sort(),
+      [
+        'idempotency_key_reused',
+        'invalid_input',
+        'not_found',
+        'not_open',
+        'not_pending',
+        'replay_mismatch',
+      ].sort(),
     );
     for (const error of CompleteDeliveryAddressErrorSchema.options) {
       expect(CompleteDeliveryAddressResultSchema.safeParse({ ok: false, error }).success).toBe(

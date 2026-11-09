@@ -392,7 +392,12 @@ export function useOrderCommands(options: OrderCommandsOptions) {
         alreadyText: alreadyEnded(target),
         staleCommand: 'end',
         onFailure: (failure) => {
-          setLayer((shown) => (shown === null ? null : { ...shown, busy: false, failure }));
+          // Der Schlüssel gehört schon einer anderen Aktion: Derselbe scheiterte wieder, der nächste Tipp
+          // bekommt einen neuen. Die Meldung bleibt bis dahin stehen.
+          const freshKey = failure === 'key_reused' ? { idempotencyKey: crypto.randomUUID() } : {};
+          setLayer((shown) =>
+            shown === null ? null : { ...shown, ...freshKey, busy: false, failure },
+          );
           if (isUnclearFailure(failure)) optionsRef.current.reloadAfterCommand();
         },
       });
@@ -432,7 +437,11 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       let current: GetOrderDetailResult | null = null;
       try {
         result = await api.completeDeliveryAddress(target.id, body);
-        const stale = result.status === 'conflict' && result.error !== 'not_open';
+        // Ein fremd vergebener Schlüssel sagt nichts über den Stand der Bestellung: kein Abruf.
+        const stale =
+          result.status === 'conflict' &&
+          result.error !== 'not_open' &&
+          result.error !== 'idempotency_key_reused';
         if (stale) current = await api.getOrderDetail(target.id);
       } catch {
         // Die API wirft vertragsgemäß nicht; tut sie es doch, bleibt der Fehler sichtbar.
@@ -442,6 +451,12 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       }
       if (!mountedRef.current) return NOTHING_LEFT;
       const stopBusy = () => setLayer((open) => (open === null ? null : { ...open, busy: false }));
+      const keyReused = (): AddressSaveOutcome => {
+        setLayer((open) =>
+          open === null ? null : { ...open, busy: false, failure: 'key_reused' },
+        );
+        return { kind: 'failed', failure: 'key_reused' };
+      };
       switch (result.status) {
         case 'ok':
           finishAddress(target.orderNumber);
@@ -458,6 +473,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
           stopBusy();
           return { kind: 'fields', paths: result.paths };
         case 'conflict': {
+          if (result.error === 'idempotency_key_reused') return keyReused();
           if (result.error === 'not_open') {
             setStale({ command: 'address', orderNumber: target.orderNumber });
             finish(target.id, 'layer', null);
@@ -599,6 +615,12 @@ export function useOrderCommands(options: OrderCommandsOptions) {
           stopBusy();
           return { kind: 'fields' };
         case 'conflict':
+          if (result.error === 'idempotency_key_reused') {
+            setLayer((open) =>
+              open === null ? null : { ...open, busy: false, failure: 'key_reused' },
+            );
+            return { kind: 'failed', failure: 'key_reused' };
+          }
           if (result.error === 'not_amendable') {
             setStale({ command: 'note', orderNumber: target.orderNumber });
             finish(target.id, 'layer', null);
@@ -688,6 +710,12 @@ export function useOrderCommands(options: OrderCommandsOptions) {
           if (result.error === 'closed' || result.error === 'time_past') {
             stopBusy();
             return { kind: 'rejected', error: result.error };
+          }
+          if (result.error === 'idempotency_key_reused') {
+            setLayer((open) =>
+              open === null ? null : { ...open, busy: false, failure: 'key_reused' },
+            );
+            return { kind: 'failed', failure: 'key_reused' };
           }
           // Beendet, von einem anderen Tag oder ein unlesbarer Konflikt: Der neue Stand klärt es.
           if (result.error === 'replay_mismatch') {

@@ -1,6 +1,7 @@
 import {
   advanceOrder,
   amendOrder,
+  changeOrderNote,
   createOrder,
   readOrderDetail,
   readOrderTimeOptions,
@@ -419,6 +420,45 @@ describe('rescheduleOrder', () => {
         error: 'replay_mismatch',
       });
       expect((await stateOf(a, id)).head).toMatchObject({ confirmed_minutes: 40 });
+    });
+
+    it('a key already used on another order is rejected as reused and changes nothing', async () => {
+      const first = await order(a, { confirmed_minutes: 20 });
+      const second = await order(a, { confirmed_minutes: 20 });
+      const key = `move-cross-${randomUUID()}`;
+      await move(a, command(first, { confirmed_minutes: 40 }, key));
+
+      expect(await move(a, command(second, { confirmed_minutes: 40 }, key))).toEqual({
+        ok: false,
+        error: 'idempotency_key_reused',
+      });
+      const state = await stateOf(a, second);
+      expect(state.head).toMatchObject({ confirmed_minutes: 20 });
+      expect(state.events).toHaveLength(1);
+    });
+
+    it('a key already used for another kind of event is rejected as reused', async () => {
+      const id = await order(a, { confirmed_minutes: 20 });
+      const key = `move-ack-${randomUUID()}`;
+      await withTenant(a.tenantId, (tx) =>
+        changeOrderNote(
+          tx,
+          {
+            order_id: id,
+            role: 'annahme',
+            actor: STAFF_A,
+            idempotency_key: key,
+            note: 'Zweiter Hof (erfunden)',
+          },
+          fixedDeps(NOW),
+        ),
+      );
+
+      expect(await move(a, command(id, { confirmed_minutes: 40 }, key))).toEqual({
+        ok: false,
+        error: 'idempotency_key_reused',
+      });
+      expect((await stateOf(a, id)).head).toMatchObject({ confirmed_minutes: 20 });
     });
   });
 

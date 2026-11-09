@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
   acknowledgeOrder,
   advanceOrder,
@@ -37,6 +37,7 @@ import {
   OpenOrdersResponseSchema,
   OrderDetailSchema,
   OrderHistoryResponseSchema,
+  OrderIdSchema,
   OrderListViewSchema,
   OrderPreviewResponseSchema,
   OrderQuoteDraftSchema,
@@ -70,6 +71,36 @@ export interface OrderRoutesOptions {
   // Drossel des Stands für den Internetausfall, eigene Instanz: er läuft nach jedem Neuladen mit und darf
   // der Vorschau beim Tippen kein Budget nehmen.
   readonly outageSnapshotThrottle: KeyedThrottle;
+  // Drosseln von „Ändern“ und „Notiz“, je eine eigene Instanz: ein Geraet, das eine Route ausschoepft, bremst die
+  // andere nicht.
+  readonly amendThrottle: KeyedThrottle;
+  readonly noteThrottle: KeyedThrottle;
+}
+
+// Verletzt die eigene Antwort ihr Schema, ist das ein Programmfehler: 500 ueber den Fehler-Handler. Damit er
+// aufklaerbar bleibt, steht vorher je Problem Feldpfad und Zod-Code im Log, nie ein Wert.
+interface SchemaIssue {
+  readonly path: ReadonlyArray<PropertyKey>;
+  readonly code: string;
+}
+
+function logInvalidResponse(
+  request: FastifyRequest,
+  tenantId: string,
+  issues: ReadonlyArray<SchemaIssue>,
+): void {
+  request.log.error(
+    {
+      event: 'invalid_response',
+      tenant_id: tenantId,
+      route: request.routeOptions.url,
+      issues: issues.map((issue) => ({
+        path: issue.path.map((segment) => String(segment)).join('.'),
+        code: issue.code,
+      })),
+    },
+    'order route: response does not match the schema',
+  );
 }
 
 // Wie viele Log-Anlaesse (unvollstaendige Bestellung, gekuerzte Liste) sich die Route merkt, um jeden
@@ -149,7 +180,10 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
           ? DoneOrdersResponseSchema
           : DayOrdersResponseSchema;
     const checked = schema.safeParse(page);
-    if (!checked.success) throw new Error('GET /orders: Antwort entspricht nicht dem Lese-Schema');
+    if (!checked.success) {
+      logInvalidResponse(request, auth.tenantId, checked.error.issues);
+      throw new Error('GET /orders: Antwort entspricht nicht dem Lese-Schema');
+    }
     return reply.code(200).send(checked.data);
   });
 
@@ -194,6 +228,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       }
       const checked = OutageOrdersResponseSchema.safeParse({ ...page, tenant_id: auth.tenantId });
       if (!checked.success) {
+        logInvalidResponse(request, auth.tenantId, checked.error.issues);
         throw new Error('GET /orders/outage-snapshot: Antwort entspricht nicht dem Lese-Schema');
       }
       return reply.code(200).send(checked.data);
@@ -208,6 +243,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     if (!result.ok) return reply.code(404).send({ error: 'not_found' });
     const checked = OrderDetailSchema.safeParse(result.detail);
     if (!checked.success) {
+      logInvalidResponse(request, auth.tenantId, checked.error.issues);
       throw new Error('GET /orders/:id: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -242,6 +278,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       omitted: result.skipped.length,
     });
     if (!checked.success) {
+      logInvalidResponse(request, auth.tenantId, checked.error.issues);
       throw new Error('GET /orders/:id/history: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -278,6 +315,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     );
     const checked = PhoneSuffixSearchResponseSchema.safeParse(result);
     if (!checked.success) {
+      logInvalidResponse(request, auth.tenantId, checked.error.issues);
       throw new Error('POST /orders/search: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -408,35 +446,58 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     return reply;
   });
 
+  // Aendern und Notiz sind je Geraet gedrosselt wie Suche und Vorschau, jede Route mit eigenem Budget. Gezaehlt
+  // wird vor der Body-Pruefung, damit auch ungueltige Versuche Budget kosten.
+  const writeThrottleKey = (request: FastifyRequest) => {
+    const auth = authOf(request);
+    return { tenantId: auth.tenantId, deviceId: auth.deviceId };
+  };
+  const throttleAmend = throttlePreHandler(
+    opts.amendThrottle,
+    writeThrottleKey,
+    opts.deps.now,
+    'throttle.amend',
+  );
+  const throttleNote = throttlePreHandler(
+    opts.noteThrottle,
+    writeThrottleKey,
+    opts.deps.now,
+    'throttle.note',
+  );
+
   // Notiz aendern (FA-11 3d): nur Klasse a, keine Fassung und kein Betrag. Annahme und Inhaber duerfen beide.
   // Der Text steht nur im Body. Ungueltige ID wie fremd/unbekannt: 404.
-  app.post<OrderParams>('/orders/:id/note', async (request, reply) => {
-    const auth = authOf(request);
-    const body = await parseBody(ChangeOrderNoteBodySchema, request.body, reply);
-    if (body === undefined) return reply;
-    const orderId = ChangeOrderNoteInputSchema.shape.order_id.safeParse(request.params.id);
-    if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
-    let result: ChangeOrderNoteResult;
-    try {
-      result = await withTenant(auth.tenantId, (tx) =>
-        changeOrderNote(
-          tx,
-          { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
-          opts.deps,
-        ),
-      );
-    } catch (error) {
-      // Damit ein Serverfehler auffindbar bleibt: Nur IDs, kein Wert. Der Fehler selbst geht an den
-      // Fehler-Handler, dessen Serializer die Meldung schwaerzt.
-      request.log.error(
-        { event: 'change_order_note_failed', tenant_id: auth.tenantId, order_id: orderId.data },
-        'change order note: command failed',
-      );
-      throw error;
-    }
-    await sendOutcome(reply, result);
-    return reply;
-  });
+  app.post<OrderParams>(
+    '/orders/:id/note',
+    { preHandler: throttleNote },
+    async (request, reply) => {
+      const auth = authOf(request);
+      const body = await parseBody(ChangeOrderNoteBodySchema, request.body, reply);
+      if (body === undefined) return reply;
+      const orderId = ChangeOrderNoteInputSchema.shape.order_id.safeParse(request.params.id);
+      if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
+      let result: ChangeOrderNoteResult;
+      try {
+        result = await withTenant(auth.tenantId, (tx) =>
+          changeOrderNote(
+            tx,
+            { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
+            opts.deps,
+          ),
+        );
+      } catch (error) {
+        // Damit ein Serverfehler auffindbar bleibt: Nur IDs, kein Wert. Der Fehler selbst geht an den
+        // Fehler-Handler, dessen Serializer die Meldung schwaerzt.
+        request.log.error(
+          { event: 'change_order_note_failed', tenant_id: auth.tenantId, order_id: orderId.data },
+          'change order note: command failed',
+        );
+        throw error;
+      }
+      await sendOutcome(reply, result);
+      return reply;
+    },
+  );
 
   // Was sich an der Zeit umstellen laesst, mit den Uhrzeiten des Servers: Das Tablet rechnet keine. Fremd,
   // unbekannt und ungueltige ID: dasselbe 404 wie beim Detail.
@@ -451,6 +512,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     }
     const checked = OrderTimeOptionsSchema.safeParse(result.options);
     if (!checked.success) {
+      logInvalidResponse(request, auth.tenantId, checked.error.issues);
       throw new Error('GET /orders/:id/time: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -492,18 +554,25 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     return reply;
   });
 
-  app.post<OrderParams>('/orders/:id/amend', async (request, reply) => {
-    const auth = authOf(request);
-    const body = await parseBody(AmendOrderBodySchema, request.body, reply);
-    if (body === undefined) return reply;
-    const result = await withTenant(auth.tenantId, (tx) =>
-      amendOrder(
-        tx,
-        { ...body, order_id: request.params.id, role: auth.role, actor: actorOf(auth) },
-        opts.deps,
-      ),
-    );
-    await sendOutcome(reply, result);
-    return reply;
-  });
+  // Ungueltige ID wie fremd/unbekannt: 404, wie bei Notiz und Quittieren.
+  app.post<OrderParams>(
+    '/orders/:id/amend',
+    { preHandler: throttleAmend },
+    async (request, reply) => {
+      const auth = authOf(request);
+      const body = await parseBody(AmendOrderBodySchema, request.body, reply);
+      if (body === undefined) return reply;
+      const orderId = OrderIdSchema.safeParse(request.params.id);
+      if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
+      const result = await withTenant(auth.tenantId, (tx) =>
+        amendOrder(
+          tx,
+          { ...body, order_id: orderId.data, role: auth.role, actor: actorOf(auth) },
+          opts.deps,
+        ),
+      );
+      await sendOutcome(reply, result);
+      return reply;
+    },
+  );
 };

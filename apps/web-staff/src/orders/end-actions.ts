@@ -64,8 +64,11 @@ export const UNPAID_ACTION_LABEL: Readonly<Record<OrderType, string>> = {
 
 // Fehler, bei denen die Rückfrage bzw. das Grund-Blatt offen bleibt. Bei `forbidden` hilft ein neuer
 // Versuch nicht (die Rolle darf das nicht), deshalb bietet ihn keine Fläche an. `bad_request` hat der
-// Server sicher abgelehnt; bei `error` (auch eine unlesbare Antwort) ist offen, was er getan hat.
-export type CommandFailure = 'network' | 'timeout' | 'error' | 'bad_request' | 'forbidden';
+// Server sicher abgelehnt; bei `error` (auch eine unlesbare Antwort) ist offen, was er getan hat. `key_reused`:
+// Der Schlüssel der Anfrage gehört schon zu einer anderen Aktion; nichts wurde geändert, ein neuer Versuch mit
+// demselben Schlüssel hilft nicht, erst ein neues Laden.
+export type CommandFailure =
+  'network' | 'timeout' | 'error' | 'bad_request' | 'forbidden' | 'key_reused';
 
 // Ob ein Befehl angekommen ist, weiss die App bei diesen Fehlern nicht: die Anfrage kann den Server
 // erreicht haben, nur die Antwort fehlt oder ist unlesbar.
@@ -74,6 +77,9 @@ export type UnclearFailure = 'network' | 'timeout' | 'error';
 export function isUnclearFailure(failure: CommandFailure): failure is UnclearFailure {
   return failure === 'network' || failure === 'timeout' || failure === 'error';
 }
+
+export const KEY_REUSED_TEXT =
+  'Diese Änderung passt nicht zur Bestellung. Seite neu laden und erneut versuchen.';
 
 const UNCLEAR_TEXT = 'Unklar, ob die Änderung angekommen ist — die Liste wird neu geladen.';
 
@@ -85,6 +91,7 @@ export const COMMAND_FAILURE_TEXT: Readonly<Record<CommandFailure, string>> = {
   error: `Etwas ist schiefgelaufen. ${UNCLEAR_TEXT}`,
   bad_request: 'Etwas ist schiefgelaufen. Nichts wurde geändert. Bitte erneut versuchen.',
   forbidden: 'Das darfst du nicht. Nichts wurde geändert.',
+  key_reused: KEY_REUSED_TEXT,
 };
 
 // Laeuft ein Befehl oder fehlt die Verbindung, sind alle Befehlsknoepfe `aria-disabled` (nicht
@@ -178,6 +185,7 @@ export function commandFailureOf(status: FailedStatus): CommandFailure {
     case 'forbidden':
     case 'bad_request':
     case 'error':
+    case 'key_reused':
       return status;
   }
 }

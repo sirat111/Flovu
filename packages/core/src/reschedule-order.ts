@@ -12,7 +12,7 @@ import type { Clock, IdSource } from './deps.js';
 import { isOpenAt } from './opening-hours-rule.js';
 import { readOpeningRules } from './opening-state.js';
 import { businessClockInstant, dueAtOf, isOnRaster, rasterOf } from './order-time.js';
-import { assertRecorded, TENANT } from './sql-helpers.js';
+import { assertRecorded, keyUseOf, TENANT } from './sql-helpers.js';
 
 // Stellt die Zeit einer offenen Bestellung um (FA-05): ein Merkmal, keine Fassung, kein Statuswechsel und kein
 // Betrag, deshalb neben `amendOrder` und nach dem Muster `changeOrderNote`. Ein gesetzter Gesamtpreis bleibt
@@ -88,17 +88,9 @@ export async function rescheduleOrder(
 
   // Vor der Offen-Pruefung: Eine Wiederholung bleibt wirkungslos, auch wenn die Bestellung inzwischen beendet
   // ist. Gilt ihr Wert nicht mehr, ist auch die echte Wiederholung kein Erfolg.
-  const dup = await tx.execute<{ order_id: string | null; type: string }>(sql`
-    select order_id, type from order_events
-     where tenant_id = ${TENANT} and idempotency_key = ${data.idempotency_key} limit 1
-  `);
-  const dupRow = dup.rows[0];
-  if (dupRow !== undefined) {
-    if (dupRow.type !== 'order.time_changed' || dupRow.order_id !== order.id) {
-      throw new Error(
-        'rescheduleOrder: idempotency_key bereits für ein anderes Ereignis verwendet',
-      );
-    }
+  const keyUse = await keyUseOf(tx, data.idempotency_key, 'order.time_changed', order.id);
+  if (keyUse === 'other') return { ok: false, error: 'idempotency_key_reused' };
+  if (keyUse === 'same') {
     return isStored ? { ok: true, changed: false } : { ok: false, error: 'replay_mismatch' };
   }
 

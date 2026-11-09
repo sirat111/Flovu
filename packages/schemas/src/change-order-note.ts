@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OrderIdSchema } from './order-id.js';
 import { ActorSchema } from './actor.js';
 import { MAX_NOTE_LENGTH } from './create-order.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
@@ -12,7 +13,7 @@ import { UserRoleSchema } from './user-role.js';
 // `null` raeumt die Notiz. Rolle und Akteur setzt der Server, nie der Client-Body.
 export const ChangeOrderNoteInputSchema = z
   .object({
-    order_id: z.uuid(),
+    order_id: OrderIdSchema,
     // Wird heute nicht gelesen; Annahme und Inhaber duerfen beide aendern.
     role: UserRoleSchema,
     actor: ActorSchema,
@@ -35,10 +36,12 @@ const ChangeOrderNoteOkSchema = z.object({ ok: z.literal(true), changed: z.boole
 // `not_amendable`: nicht mehr offen oder bereits Zahlung erfasst, dieselbe Regel wie beim Aendern.
 // `replay_mismatch`: Der Schluessel wurde schon benutzt, aber der Text stimmt nicht mit dem gespeicherten
 // ueberein. Ein Erfolg waere hier falsch, denn die neue Eingabe waere nicht gespeichert.
+// `idempotency_key_reused`: Der Schluessel gehoert schon zu einer anderen Bestellung oder einem anderen Befehl.
 export const ChangeOrderNoteErrorSchema = z.enum([
   'not_found',
   'not_amendable',
   'replay_mismatch',
+  'idempotency_key_reused',
   'invalid_input',
 ]);
 export type ChangeOrderNoteError = z.infer<typeof ChangeOrderNoteErrorSchema>;

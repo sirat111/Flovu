@@ -8,7 +8,7 @@ import {
 import { mayAmend } from './amend-right.js';
 import { cashCollectionExists } from './collection-fact.js';
 import type { Clock, IdSource } from './deps.js';
-import { assertRecorded, TENANT } from './sql-helpers.js';
+import { assertRecorded, keyUseOf, TENANT } from './sql-helpers.js';
 
 // Aendert die Notiz einer offenen, unbezahlten Bestellung (FA-11 3d). Geschrieben wird nur die Klasse-a-Zeile
 // und ein leeres Ereignis: keine Fassung, kein Kopf, kein Betrag, denn eine Notiz bestimmt nichts davon
@@ -44,17 +44,9 @@ export async function changeOrderNote(
   // Vor der Offen-Pruefung: Eine Wiederholung bleibt wirkungslos, auch wenn die Bestellung inzwischen
   // beendet ist. Vergleichen laesst sich nur mit der Zeile, weil das Ereignis den Text nie traegt, auch
   // keinen Hash. Gilt ihr Text nicht mehr, ist auch die echte Wiederholung kein Erfolg.
-  const dup = await tx.execute<{ order_id: string | null; type: string }>(sql`
-    select order_id, type from order_events
-     where tenant_id = ${TENANT} and idempotency_key = ${data.idempotency_key} limit 1
-  `);
-  const dupRow = dup.rows[0];
-  if (dupRow !== undefined) {
-    if (dupRow.type !== 'order.note_changed' || dupRow.order_id !== order.id) {
-      throw new Error(
-        'changeOrderNote: idempotency_key bereits für ein anderes Ereignis verwendet',
-      );
-    }
+  const keyUse = await keyUseOf(tx, data.idempotency_key, 'order.note_changed', order.id);
+  if (keyUse === 'other') return { ok: false, error: 'idempotency_key_reused' };
+  if (keyUse === 'same') {
     return storedNote === data.note
       ? { ok: true, changed: false }
       : { ok: false, error: 'replay_mismatch' };

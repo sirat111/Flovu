@@ -80,6 +80,11 @@ describe('rescheduleOrder', () => {
         BODY,
       ),
     ).toEqual({ status: 'conflict', error: 'time_past' });
+    expect(
+      await createOrdersApi(
+        answer(409, { ok: false, error: 'idempotency_key_reused' }),
+      ).rescheduleOrder(ID, BODY),
+    ).toEqual({ status: 'conflict', error: 'idempotency_key_reused' });
     expect(await createOrdersApi(answer(409, { x: 1 })).rescheduleOrder(ID, BODY)).toEqual({
       status: 'conflict',
       error: null,

@@ -1302,6 +1302,38 @@ describe('Befehle: Idempotenz-Schlüssel', () => {
     expect(validKey(cancelKeys[1])).toBe(validKey(cancelKeys[0]));
   });
 
+  // Der alte Schlüssel gehört schon einer anderen Aktion: derselbe würde wieder abgelehnt.
+  it('schickt nach key_reused in der Rückfrage beim nächsten Tipp einen neuen Schlüssel', async () => {
+    const { api, advanceKeys } = makeApi({
+      advance: [{ status: 'key_reused' }, { status: 'ok', changed: true }],
+    });
+    renderView(api);
+    const dialog = await openConfirmFromRow(DELIVERY_KIND);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+    await waitFor(() => expect(dialog.textContent ?? '').toContain('Seite neu laden'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+
+    await waitFor(() => expect(advanceKeys).toHaveLength(2));
+    expect(validKey(advanceKeys[1])).not.toBe(validKey(advanceKeys[0]));
+  });
+
+  it('schickt nach key_reused im Grund-Blatt beim nächsten Tipp einen neuen Schlüssel', async () => {
+    const { api, cancelKeys } = makeApi({
+      cancel: [{ status: 'key_reused' }, { status: 'ok', changed: true }],
+    });
+    renderView(api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    pick(dialog, 'Kunde hat abgesagt');
+
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+    await waitFor(() => expect(dialog.textContent ?? '').toContain('Seite neu laden'));
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+
+    await waitFor(() => expect(cancelKeys).toHaveLength(2));
+    expect(validKey(cancelKeys[1])).not.toBe(validKey(cancelKeys[0]));
+  });
+
   it('schickt nach „Zurück" und erneutem Öffnen des Grund-Blatts einen neuen Schlüssel', async () => {
     const { api, cancelKeys } = makeApi({
       cancel: [{ status: 'network' }, { status: 'ok', changed: true }],
@@ -1436,6 +1468,25 @@ describe('Befehle: changed false ist keine Erfolgsmeldung', () => {
       ),
     );
     expect(statusTexts().some((t) => t.includes('war bereits'))).toBe(false);
+  });
+});
+
+describe('Befehle: Schlüssel schon vergeben', () => {
+  it('zeigt in der Rückfrage die Bitte, neu zu laden, ohne „Erneut versuchen"', async () => {
+    const { api, advances } = makeApi({ advance: [{ status: 'key_reused' }] });
+    renderView(api);
+    const dialog = await openConfirmFromRow(DELIVERY_KIND);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+
+    await waitFor(() =>
+      expect(dialog.textContent ?? '').toContain(
+        'Diese Änderung passt nicht zur Bestellung. Seite neu laden und erneut versuchen.',
+      ),
+    );
+    expect(within(dialog).queryByRole('button', { name: /Erneut versuchen/i })).toBeNull();
+    expect(advances).toHaveLength(1);
+    expect(statusTexts().some((t) => t.includes('ließ sich nicht beenden'))).toBe(false);
   });
 });
 

@@ -360,7 +360,37 @@ describe('POST /api/orders/:id/note', () => {
       for (const note of NOTES) expect(log).not.toContain(note);
     });
 
-    it('a key reused on another order fails with 500, names the ids and no text', async () => {
+    // Ein echter Serverfehler muss auffindbar sein: Tenant und Bestellung stehen im Log, der Text nicht.
+    // Ausgeloest von einem Trigger nur fuer diese eine Bestellung, dessen Meldung den Text traegt.
+    it('a database error while writing logs the ids and no text', async () => {
+      const f = await seedFixture();
+      const id = await createOrder(f);
+      const fn = `fail_note_${id.replace(/-/g, '')}`;
+      await migrator.query(`
+        create function ${fn}() returns trigger language plpgsql as $$
+        begin raise exception 'abgelehnt: %', new.note; end $$`);
+      await migrator.query(`
+        create trigger ${fn} before insert or update on order_customer_details for each row
+        when (new.order_id = '${id}'::uuid) execute function ${fn}()`);
+      try {
+        const lines: string[] = [];
+
+        const res = await change(f, id, body(), lines);
+
+        expect(res.statusCode).toBe(500);
+        for (const note of NOTES) expect(res.text).not.toContain(note);
+        const log = lines.join('\n');
+        expect(log).toContain('"event":"change_order_note_failed"');
+        expect(log).toContain(`"tenant_id":"${f.tenantId}"`);
+        expect(log).toContain(`"order_id":"${id}"`);
+        for (const note of NOTES) expect(log).not.toContain(note);
+      } finally {
+        await migrator.query(`drop trigger if exists ${fn} on order_customer_details`);
+        await migrator.query(`drop function if exists ${fn}()`);
+      }
+    });
+
+    it('a key reused on another order answers 409 idempotency_key_reused without the text', async () => {
       const f = await seedFixture();
       const one = await createOrder(f);
       const two = await createOrder(f);
@@ -370,11 +400,11 @@ describe('POST /api/orders/:id/note', () => {
 
       const res = await change(f, two, body({ idempotency_key: key }), lines);
 
-      expect(res.statusCode).toBe(500);
+      expect(res.statusCode).toBe(409);
+      expect(res.json).toEqual({ ok: false, error: 'idempotency_key_reused' });
       for (const note of NOTES) expect(res.text).not.toContain(note);
       const log = lines.join('\n');
-      expect(log).toContain('"event":"change_order_note_failed"');
-      expect(log).toContain(`"order_id":"${two}"`);
+      expect(log).toContain('"statusCode":409');
       for (const note of NOTES) expect(log).not.toContain(note);
       expect((await stateOf(f.tenantId, two)).note).toBe(OLD_NOTE);
     });

@@ -12,6 +12,7 @@ import { checkEndReason } from './end-reason-rule.js';
 import type { Clock, IdSource } from './deps.js';
 import { writeTransition } from './order-state-write.js';
 import { canTransition } from './order-transitions.js';
+import { keyUseOf } from './sql-helpers.js';
 
 // Storno als eigener, protokollierter Pfad neben der Vorwaerts-Zustandsmaschine (FA-11). Moeglich aus
 // `received` (Annahme, solange keine Zahlung erfasst ist, sonst nur Inhaber) oder aus einem Endzustand
@@ -84,6 +85,14 @@ export async function cancelOrder(
       sql`select 1 from business_day_closings where business_date = ${row.business_date}::date`,
     );
     if (closed.rows[0] !== undefined) return { ok: false, error: 'day_closed' };
+  }
+
+  // Vor dem Schreiben: Gehoert der Schluessel schon einer anderen Aktion, wird nichts geschrieben.
+  if (
+    data.idempotency_key !== undefined &&
+    (await keyUseOf(tx, data.idempotency_key, 'order.cancelled', data.order_id)) === 'other'
+  ) {
+    return { ok: false, error: 'idempotency_key_reused' };
   }
 
   await writeTransition(tx, {

@@ -272,6 +272,32 @@ describe('OrdersView — changing the time', () => {
     expect(sent[0]?.idempotency_key).not.toBe(sent[1]?.idempotency_key);
   });
 
+  it('keeps the sheet open on a key used elsewhere and asks to reload', async () => {
+    setup({ answers: [{ status: 'conflict', error: 'idempotency_key_reused' }] });
+    const sheet = await openFromBar();
+    fireEvent.click(within(sheet).getByRole('button', { name: /19:08/ }));
+    await settle();
+    expect(within(sheet).getByRole('alert').textContent).toContain(
+      'Diese Änderung passt nicht zur Bestellung. Seite neu laden und erneut versuchen.',
+    );
+  });
+
+  it('takes a new key for the same time after a key used elsewhere', async () => {
+    const { sent } = setup({
+      answers: [
+        { status: 'conflict', error: 'idempotency_key_reused' },
+        { status: 'ok', changed: true },
+      ],
+    });
+    const sheet = await openFromBar();
+    fireEvent.click(within(sheet).getByRole('button', { name: /19:08/ }));
+    await settle();
+    fireEvent.click(within(sheet).getByRole('button', { name: /19:08/ }));
+    await settle();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.idempotency_key).not.toBe(sent[0]?.idempotency_key);
+  });
+
   it('repeats an unclear outcome with the same key', async () => {
     const { sent } = setup({ answers: [{ status: 'network' }, { status: 'ok', changed: true }] });
     const sheet = await openFromBar();

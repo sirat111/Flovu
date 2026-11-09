@@ -34,7 +34,7 @@ import {
   TrashIcon,
 } from '../icons';
 import { BlockedSaidRegion } from '../orders/BlockedSaidRegion';
-import type { BlockedSaid } from '../orders/end-actions';
+import { KEY_REUSED_TEXT, type BlockedSaid } from '../orders/end-actions';
 import { INVISIBLE_CHAR_TEXT, ORDER_TYPE_LABEL, formatCents } from '../orders/format';
 import { ConfirmSheet } from '../new-order/ConfirmSheet';
 import { DeliveryAddressSection, type AddressFieldErrors } from '../new-order/DeliveryFields';
@@ -189,6 +189,8 @@ function rejectionText(rejection: AmendRejection): string {
       return 'Eine Angabe ist so nicht möglich. Zettel und Adresse prüfen, dann erneut speichern.';
     case 'forbidden_origin':
       return 'Die Anfrage kam nicht von dieser Seite. Seite neu laden, dann erneut versuchen.';
+    case 'idempotency_key_reused':
+      return KEY_REUSED_TEXT;
     case 'unknown':
       return 'Der Server hat die Anfrage abgelehnt. Erneut versuchen; hilft das nicht, den Zettel in der Küche von Hand ergänzen.';
     // Führt schon im Zettel zu „nicht mehr offen“; hier nur, damit jeder Code einen Text hat.

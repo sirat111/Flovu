@@ -5,6 +5,7 @@ import {
   type ReprintDecisionResult,
 } from '@fluvo/schemas';
 import type { Clock, IdSource } from './deps.js';
+import { TENANT } from './sql-helpers.js';
 
 // Protokolliert die Wahl aus dem nicht wegklickbaren Hinweis nach Betragsaenderung eines gedruckten
 // Liefer-Bons (ADR 0022). Nur das Ereignis, kein Statuswechsel und keine Kopfaenderung. `deps` bleibt
@@ -43,5 +44,19 @@ export async function recordReprintDecision(
     idempotency_key: data.idempotency_key,
   });
 
-  return { ok: true, changed: event.status === 'recorded' };
+  // Vor dem Ereignis wird nichts geschrieben, deshalb genuegt hier das Ergebnis des Event-Writers.
+  if (event.status === 'idempotency_key_reused')
+    return { ok: false, error: 'idempotency_key_reused' };
+  if (event.status === 'recorded') return { ok: true, changed: true };
+
+  // Wiederholung: Nur dieselbe Wahl zum selben gedruckten Betrag ist wirkungslos. Die neue Summe zaehlt nicht,
+  // sie kommt vom Kopf und darf sich inzwischen geaendert haben.
+  const stored = await tx.execute<{ same: boolean }>(sql`
+    select (payload->>'decision') = ${data.decision}
+           and (payload->>'from_total_cents')::bigint = ${data.from_total_cents} as same
+      from order_events where tenant_id = ${TENANT} and id = ${event.id}
+  `);
+  return stored.rows[0]?.same === true
+    ? { ok: true, changed: false }
+    : { ok: false, error: 'replay_mismatch' };
 }

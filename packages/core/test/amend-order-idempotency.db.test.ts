@@ -1,4 +1,4 @@
-import { amendOrder } from '@fluvo/core';
+import { amendOrder, changeOrderNote } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -107,11 +107,10 @@ describe('amendOrder — idempotency (FA-11-T13: same key twice = one revision, 
     expect(await revisionCount(orderId)).toBe(2);
   });
 
-  // Der Idempotenz-Schluessel gehoert zu EINER Aktion auf EINER Bestellung —
-  // nicht tenant-weit „schon mal gesehen". Wird derselbe Schluessel fuer eine ANDERE Bestellung benutzt,
-  // ist das ein Programmierfehler: laut werfen (wie appendOrderEvent.findExisting), NICHT still
-  // `changed:false`. Die andere Bestellung bleibt unveraendert (Transaktion rollt zurueck).
-  it('reusing an amend key for a DIFFERENT order throws and changes nothing', async () => {
+  // Der Idempotenz-Schluessel gehoert zu EINER Aktion auf EINER Bestellung, nicht tenant-weit „schon mal
+  // gesehen". Ein Schluessel, der schon fuer eine andere Bestellung oder einen anderen Befehl vergeben ist,
+  // wird typisiert abgelehnt statt still `changed:false` oder als Serverfehler. Nichts wird geschrieben.
+  it('reusing an amend key for a different order is rejected as reused and changes nothing', async () => {
     const orderA = await makeReceivedOrder();
     const orderB = await makeReceivedOrder();
     const key = `amend-idem-cross-${randomUUID()}`;
@@ -131,24 +130,85 @@ describe('amendOrder — idempotency (FA-11-T13: same key twice = one revision, 
     );
     expect(first).toMatchObject({ ok: true, changed: true });
 
-    await expect(
-      withTenant(tenant.id, (tx) =>
-        amendOrder(
-          tx,
-          {
-            order_id: orderB,
-            role: 'annahme',
-            actor: ANNAHME,
-            idempotency_key: key,
-            items: [{ item_id: itemId, variant_id: variantId, quantity: 2 }],
-          },
-          deps,
-        ),
+    const second = await withTenant(tenant.id, (tx) =>
+      amendOrder(
+        tx,
+        {
+          order_id: orderB,
+          role: 'annahme',
+          actor: ANNAHME,
+          idempotency_key: key,
+          items: [{ item_id: itemId, variant_id: variantId, quantity: 2 }],
+        },
+        deps,
       ),
-    ).rejects.toThrow();
+    );
+    expect(second).toEqual({ ok: false, error: 'idempotency_key_reused' });
 
-    // orderB ist unveraendert (keine zweite Fassung, kein Ereignis).
     expect(await currentRevision(orderB)).toBe(1);
     expect(await amendedCount(orderB)).toBe(0);
+    expect(await revisionCount(orderB)).toBe(1);
+  });
+
+  it('a key already used by another command on the same order is rejected as reused', async () => {
+    const orderId = await makeReceivedOrder();
+    const key = `amend-idem-note-${randomUUID()}`;
+    const noted = await withTenant(tenant.id, (tx) =>
+      changeOrderNote(
+        tx,
+        {
+          order_id: orderId,
+          role: 'annahme',
+          actor: ANNAHME,
+          idempotency_key: key,
+          note: 'Hintereingang (erfunden)',
+        },
+        deps,
+      ),
+    );
+    expect(noted).toEqual({ ok: true, changed: true });
+
+    const result = await withTenant(tenant.id, (tx) =>
+      amendOrder(
+        tx,
+        {
+          order_id: orderId,
+          role: 'annahme',
+          actor: ANNAHME,
+          idempotency_key: key,
+          items: [{ item_id: itemId, variant_id: variantId, quantity: 4 }],
+        },
+        deps,
+      ),
+    );
+
+    expect(result).toEqual({ ok: false, error: 'idempotency_key_reused' });
+    expect(await currentRevision(orderId)).toBe(1);
+    expect(await amendedCount(orderId)).toBe(0);
+  });
+
+  // Postgres liefert die UUID klein; die Eingabe darf sie gross schreiben. Dieselbe Bestellung bleibt
+  // dieselbe, die Wiederholung also wirkungslos.
+  it('a repeat naming the order id in capitals is the same amend: changed:false, one revision', async () => {
+    const orderId = await makeReceivedOrder();
+    const input = {
+      order_id: orderId,
+      role: 'annahme' as const,
+      actor: ANNAHME,
+      idempotency_key: `amend-idem-upper-${randomUUID()}`,
+      items: [{ item_id: itemId, variant_id: variantId, quantity: 3 }],
+    };
+
+    const first = await withTenant(tenant.id, (tx) => amendOrder(tx, input, deps));
+    expect(first).toMatchObject({ ok: true, revision: 2, changed: true });
+
+    const repeat = await withTenant(tenant.id, (tx) =>
+      amendOrder(tx, { ...input, order_id: orderId.toUpperCase() }, deps),
+    );
+    expect(repeat).toMatchObject({ ok: true, revision: 2, changed: false });
+
+    expect(await currentRevision(orderId)).toBe(2);
+    expect(await amendedCount(orderId)).toBe(1);
+    expect(await revisionCount(orderId)).toBe(2);
   });
 });

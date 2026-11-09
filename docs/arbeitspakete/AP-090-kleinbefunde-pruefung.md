@@ -28,18 +28,18 @@ Je Punkt behoben oder mit Grund gestrichen:
 - [x] 2 · Notizen und Kontaktfelder: Nullbyte endet in einem 500er; Notizen ohne Zeilenumbruch-Sperre
 - [x] 3 · Joins in `order-reads.ts` nicht zusätzlich an `tenant_id` gebunden (RLS hält heute dicht)
 - [x] 4 · Offen- und Erledigt-Liste prüfen nicht je Zeile; eine formwidrige Zeile kippt die Liste (Muster: `day-orders.ts`)
-- [ ] 5 · Logger ohne zweite Schwärzung (`redact`), obwohl `fluvo-compliance` sie verlangt: nachziehen oder Skill per ADR ändern
+- [x] 5 · Logger ohne zweite Schwärzung (`redact`), obwohl `fluvo-compliance` sie verlangt: nachziehen oder Skill per ADR ändern
 - [ ] 6 · Personendaten-Hook erkennt `delivery_street` und `postal_code` nicht
-- [ ] 7 · Wiederverwendeter Schlüssel ergibt 500 statt eines typisierten Codes (auch `completeDeliveryAddress`)
-- [ ] 8 · UUID in Großbuchstaben: 500 statt `changed: false` in `amend-order.ts` und `append-order-event.ts`
-- [ ] 9 · `completeDeliveryAddress` liest `role` nicht: Rollenrecht vor dem Fahrer-Bau klären
+- [x] 7 · Wiederverwendeter Schlüssel ergibt 500 statt eines typisierten Codes (auch `completeDeliveryAddress`)
+- [x] 8 · UUID in Großbuchstaben: 500 statt `changed: false` in `amend-order.ts` und `append-order-event.ts`
+- [x] 9 · `completeDeliveryAddress` liest `role` nicht: Rollenrecht vor dem Fahrer-Bau klären
 - [ ] 10 · Muster in `idempotency-key.ts` lässt ganze Wörter zu
 - [ ] 11 · `CancelSheet`: kein `keepFocusInside`, und die Zurück-Taste schließt nur das Detailblatt
 - [ ] 12 · `e2e/lieferung.spec.ts:1055`: `console.log` als Diagnose-Rest
 - [ ] 13 · Wackel-Tests unter Last: prüfen, ob durch PR #72 erledigt. Dazu `e2e/heute.spec.ts:917`: Escape vor dem Laden der Tagesliste führt den Fokus auf die Überschrift (4 von 15 Läufen rot)
 - [x] 14 · Bestell-Notiz (`change-order-note.ts`, `create-order.ts`) lässt Steuer- und Unsichtbar-Zeichen außer Nullbyte durch; die App-Meldung behauptet Ablehnung. Regel wie bei Adressfeldern
-- [ ] 15 · `POST /orders/:id/amend` und `/note` ohne Drossel, anders als `search` und `preview`
-- [ ] 16 · `amend`-Route prüft die Pfad-ID nicht: 400 statt 404 wie die Nachbarrouten; Lade-Abfrage in `amend-order.ts` ohne zusätzlichen `tenant_id`-Filter
+- [x] 15 · `POST /orders/:id/amend` und `/note` ohne Drossel, anders als `search` und `preview`
+- [x] 16 · `amend`-Route prüft die Pfad-ID nicht: 400 statt 404 wie die Nachbarrouten; Lade-Abfrage in `amend-order.ts` ohne zusätzlichen `tenant_id`-Filter
 - [ ] A · `e2e/zeitwahl.spec.ts`: drei Tests rutschen zwischen etwa 03:20 und 04:00 Uhr über die Tagesgrenze (Übergabe 2026-11-06)
 - [ ] C · Wackel-Test `e2e/hoehe-tablet-pilot.spec.ts:782` unter Last
 
@@ -79,12 +79,22 @@ Schritt 2 (Mandanten-Härtung der Lesewege, Zweig `feat/ap-090-mandanten-leseweg
 - [x] 2 · Testen zuerst — `tdd-guide`, zwei Runden; rot: ungebundene Lesestellen (Prüfung der gesendeten SQL-Form), formwidrige Zeile kippt Liste bzw. wirft, Ersatzeintrag ungeprüft, Log ohne Feldpfad
 - [x] 3 · Bauen — Bindung in offener, erledigter Liste, Detail und amend-Ladeabfrage; Prüfung je Zeile mit geprüftem Ersatzeintrag (`checkedIncompleteOf`, mit day-orders geteilt); `onInvalidRow` für die Übersicht
 - [x] 4 · Prüfen — Runde 1: `silent-failure-hunter` zwei Muss (Ersatzeintrag ungeprüft) → zurück nach 2; drei Prüfer brachen technisch ab. Runde 2: frische `code-reviewer`, `tenant-isolation-guard`, `database-reviewer`, `silent-failure-hunter`, Blocker/Muss: keine
-- [ ] 5 · Verifizieren — lokaler Volllauf ungültig (Rechner im Ruhezustand, Einzeltests über 2000 s, nur unberührte Oberflächen-Tests rot); gezielte Stufen lokal, maßgeblich GitHub-CI
-- [ ] 6 · Vorführen — keine sichtbare Änderung; Nachweis über die Tests
+- [x] 5 · Verifizieren — lokaler Volllauf ungültig (Rechner im Ruhezustand); statische Stufen grün, DB-Tests 2001/2002 (Drossel-Wackler, allein grün); GitHub-CI auf PR #95 grün
+- [x] 6 · Vorführen — keine sichtbare Änderung, Nachweis über die Tests; PR #95 von Sirat gemergt
 
-**In Schritt 3 mitnehmen** (Sollte aus Schritt 2): Bindung auch für die Abfragen im Erfolgsweg von `amendOrder` (`resolveAmendedLines`, `deriveWarnings`, `readZoneMinOrderCents`, `cashCollectionExists`); vor dem `throw` bei Schema-Bruch einer Routen-Antwort Feldpfad und Code ins Log (wie bei `preview`).
+**In Schritt 3 mitgenommen** (Sollte aus Schritt 2): Bindung auch für die Abfragen im Erfolgsweg von `amendOrder` (`resolveAmendedLines`, `deriveWarnings`, `readZoneMinOrderCents`, `cashCollectionExists`); vor dem `throw` bei Schema-Bruch einer Routen-Antwort Feldpfad und Code ins Log (wie bei `preview`).
 
 **Bleibt offen:** Die offene Liste erkennt eine offene Bestellung mit Endereignis nicht (die erledigte Liste meldet sie). Die SQL-Form-Prüfung zählt Vorkommen von `<alias>.tenant_id`, prüft aber nicht das Prädikat selbst.
+
+Schritt 3 (Randfälle der Schreibwege, Zweig `feat/ap-090-schreibwege`):
+
+- [x] 2 · Testen zuerst — `tdd-guide`, drei Runden; rot: Großbuchstaben-UUID → 500, fremd vergebener Schlüssel → Wurf/500, keine Drossel, 400 statt 404, Klartext im Log, ungebundene Lesestellen im amend-Erfolgsweg, Schema-Bruch ohne Feldpfad im Log, Tablet nahm 409 als „unklar“
+- [x] 3 · Bauen — Ablehnung `idempotency_key_reused` (409) für amend, Notiz, Adresse, Zeit, Quittieren, Weiterschalten, Storno, Nachdruck (Prüfung `keyUseOf` vor dem Schreiben); UUID klein; Drossel 60/min je Gerät, je Route eigenes Budget; 404 bei ungültiger ID; zweite Schwärzung `redact`; Bindung im amend-Erfolgsweg; `logInvalidResponse`; Tablet-Meldung „Diese Änderung passt nicht zur Bestellung. Seite neu laden und erneut versuchen.“ mit neuem Schlüssel; Nachdruck mit `replay_mismatch`; `OrderIdSchema` in den Befehls-Schemas
+- [x] 4 · Prüfen — Runde 1: `code-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard`, `react-reviewer`, `silent-failure-hunter`; ein Muss (Weiterschalten/Storno sendeten nach Ablehnung denselben Schlüssel) → zurück nach 2. Runde 2: frische `react-reviewer` + `code-reviewer`, Blocker/Muss: keine
+- [x] 5 · Verifizieren — statische Stufen grün; alle DB-Tests 2268/2268 grün; web-staff und Unit der betroffenen Bereiche grün; maßgeblich GitHub-CI
+- [ ] 6 · Vorführen — am Tablet sichtbar nur im Fehlerfall (Meldung bei fremd vergebenem Schlüssel), Nachweis über die Tests
+
+**Bleibt offen aus Schritt 3:** Gleichzeitige Anfragen mit demselben Schlüssel für verschiedene Bestellungen werfen weiter (500, sauber zurückgerollt). Ein doppelter gleichzeitiger Tipp auf „weiterschalten“/„stornieren“ mit demselben Schlüssel kann 500 statt „schon erledigt“ ergeben. Die übrigen Aufrufer von `appendOrderEvent` (Benutzer, Geräte, Karte) werten den Status nicht aus — heute harmlos (keine Schlüssel), ohne Typ-Zwang. Eine Ablehnung `idempotency_key_reused` wird serverseitig nicht geloggt. Die Lade-Abfrage in `acknowledge-order.ts` ist nicht zusätzlich an `tenant_id` gebunden. Die zweite Schwärzung reicht eine Ebene tief.
 
 - [ ] Abschluss — `/handoff`, Doku und Skills nachgezogen
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OrderIdSchema } from './order-id.js';
 import { ActorSchema } from './actor.js';
 import { NonNegativeCentsSchema } from './money.js';
 import { OrderStatusSchema } from './order-status.js';
@@ -12,7 +13,7 @@ import { OrderStatusSchema } from './order-status.js';
 // Kern ueber `RecordCollectionInputSchema` in jedem Fall.
 export const RecordCollectionFieldsSchema = z
   .object({
-    order_id: z.uuid(),
+    order_id: OrderIdSchema,
     shift_id: z.uuid(),
     // Muss die Person der offenen Schicht sein; das prueft der Kern.
     collected_by: z.uuid(),
@@ -53,7 +54,7 @@ export type RecordCollectionError = z.infer<typeof RecordCollectionErrorSchema>;
 const RecordCollectionOkSchema = z
   .object({
     ok: z.literal(true),
-    order_id: z.uuid(),
+    order_id: OrderIdSchema,
     status: OrderStatusSchema,
     collected_late: z.boolean(),
     changed: z.boolean(),

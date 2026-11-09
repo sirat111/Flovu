@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OrderIdSchema } from './order-id.js';
 import { ActorSchema } from './actor.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
@@ -13,8 +14,9 @@ export const CompleteDeliveryAddressInputSchema = DeliveryAddressSchema.pick({
   floor: true,
 })
   .extend({
-    order_id: z.uuid(),
-    // Wird heute nicht gelesen; Annahme und Inhaber duerfen beide nachtragen.
+    order_id: OrderIdSchema,
+    // Wird heute nicht gelesen; Annahme und Inhaber duerfen beide nachtragen. Das Rollenrecht wird bewusst
+    // erst mit dem Fahrer-Bau festgelegt (Entscheidung 2026-11-08).
     role: UserRoleSchema,
     actor: ActorSchema,
     // Pflicht, weil daran die Wiederholung haengt: Eine zweite Anfrage kann andere Werte tragen.
@@ -30,11 +32,13 @@ const CompleteDeliveryAddressOkSchema = z
 // `not_pending`: nichts nachzutragen (Abholung, Mitnehmen, vollstaendige Adresse, kaputter Beleg).
 // `replay_mismatch`: Der Schluessel wurde schon benutzt, aber die Werte stimmen nicht mit der gespeicherten
 // Adresse ueberein. Ein Erfolg waere hier falsch, denn die neue Eingabe waere nicht gespeichert.
+// `idempotency_key_reused`: Der Schluessel gehoert schon zu einer anderen Bestellung oder einem anderen Befehl.
 export const CompleteDeliveryAddressErrorSchema = z.enum([
   'not_found',
   'not_open',
   'not_pending',
   'replay_mismatch',
+  'idempotency_key_reused',
   'invalid_input',
 ]);
 export type CompleteDeliveryAddressError = z.infer<typeof CompleteDeliveryAddressErrorSchema>;

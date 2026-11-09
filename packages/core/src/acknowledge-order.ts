@@ -7,7 +7,7 @@ import {
   type AcknowledgeOrderResult,
 } from '@fluvo/schemas';
 import type { Clock, IdSource } from './deps.js';
-import { assertAffected, assertRecorded } from './sql-helpers.js';
+import { assertAffected, assertRecorded, keyUseOf } from './sql-helpers.js';
 
 // Quittieren setzt ein Merkmal am Kopf, keinen Zustand (ADR 0010, ADR 0015): der Status bleibt, es
 // entsteht genau ein `order.acknowledged`. Der Befehl liest `channel` bewusst nie (Regel 3): ob eine
@@ -30,6 +30,14 @@ export async function acknowledgeOrder(
   );
   const row = res.rows[0];
   if (row === undefined) return { ok: false, error: 'not_found' };
+
+  // Gehoert der Schluessel schon einer anderen Aktion, wird nichts geschrieben.
+  if (
+    data.idempotency_key !== undefined &&
+    (await keyUseOf(tx, data.idempotency_key, 'order.acknowledged', data.order_id)) === 'other'
+  ) {
+    return { ok: false, error: 'idempotency_key_reused' };
+  }
 
   // Vor der Offen-Pruefung: eine quittierte und inzwischen beendete Bestellung ist kein Fehler,
   // sondern eine wirkungslose Wiederholung (K3-T17).

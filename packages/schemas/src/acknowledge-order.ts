@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OrderIdSchema } from './order-id.js';
 import { ActorSchema } from './actor.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { UserRoleSchema } from './user-role.js';
@@ -8,7 +9,7 @@ import { UserRoleSchema } from './user-role.js';
 // `.strict()` lehnt sie deshalb als Fremdfeld ab.
 export const AcknowledgeOrderInputSchema = z
   .object({
-    order_id: z.uuid(),
+    order_id: OrderIdSchema,
     // Wird heute nicht gelesen; reserviert fuer die Rechtepruefung, sobald weitere Rollen existieren.
     role: UserRoleSchema,
     actor: ActorSchema,
@@ -24,7 +25,13 @@ const AcknowledgeOrderOkSchema = z
   .object({ ok: z.literal(true), acknowledged: z.literal(true), changed: z.boolean() })
   .strict();
 // Kein `forbidden`: Annahme und Inhaber duerfen beide quittieren.
-export const AcknowledgeOrderErrorSchema = z.enum(['not_found', 'not_open', 'invalid_input']);
+// `idempotency_key_reused`: Der Schluessel gehoert schon zu einer anderen Bestellung oder einem anderen Befehl.
+export const AcknowledgeOrderErrorSchema = z.enum([
+  'not_found',
+  'not_open',
+  'idempotency_key_reused',
+  'invalid_input',
+]);
 export type AcknowledgeOrderError = z.infer<typeof AcknowledgeOrderErrorSchema>;
 // Eine gemeinsame Fehlerform, weil kein Fehler Zusatzfelder traegt; kommt einer dazu, auf Glieder je
 // Fehler umstellen wie bei advance.

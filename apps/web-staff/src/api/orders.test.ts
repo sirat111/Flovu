@@ -530,7 +530,7 @@ describe('orders API: completeDeliveryAddress', () => {
     });
   });
 
-  it.each(['not_open', 'not_pending', 'replay_mismatch'] as const)(
+  it.each(['not_open', 'not_pending', 'replay_mismatch', 'idempotency_key_reused'] as const)(
     'unterscheidet die 409 %s',
     async (error) => {
       const { api } = answer(409, { ok: false, error });
@@ -697,6 +697,13 @@ describe('orders API: Ergebnisse der Befehle', () => {
         command,
       );
       expect(result.status).toBe('conflict');
+    });
+
+    // Ein fremd vergebener Schlüssel sagt nichts über den Stand der Bestellung: kein veralteter Stand.
+    it(`${command}: 409 idempotency_key_reused → key_reused, nicht conflict`, async () => {
+      expect(
+        await send(make(409, { ok: false, error: 'idempotency_key_reused' }), command),
+      ).toEqual({ status: 'key_reused' });
     });
 
     it(`${command}: 409 auch bei kaputtem Body → conflict, nicht error`, async () => {

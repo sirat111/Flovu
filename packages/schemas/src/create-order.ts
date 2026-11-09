@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OrderIdSchema } from './order-id.js';
 import { actorKindOf, ActorSchema } from './actor.js';
 import { DeliveryAddressWithGapsSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
@@ -231,7 +232,7 @@ export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
 const CreateOrderOkSchema = z
   .object({
     ok: z.literal(true),
-    order_id: z.uuid(),
+    order_id: OrderIdSchema,
     order_number: z.string(),
     // Neu angelegt ist sie `received`; ein spaeter Replay liefert den aktuellen Status.
     status: OrderStatusSchema,
