@@ -9,6 +9,10 @@ import { assertAffected } from './sql-helpers.js';
 
 // Widerruft ein Geraet. Sitzungen werden nicht angefasst und bleiben als Historie: `resolveSession` und
 // `signIn` pruefen `revoked_at` bei jedem Zugriff, der Widerruf wirkt damit sofort.
+//
+// Das Geraet der fragenden Sitzung laesst sich nicht widerrufen (`own_device`): Die Sitzung endete sofort, und das
+// Geraet waere ohne Betreiber nicht mehr einzurichten. Die IDs werden klein verglichen, die Eingabe darf sie gross
+// schreiben.
 
 type DeviceRow = { id: string; revoked: boolean };
 
@@ -27,6 +31,9 @@ export async function revokeDevice(
   );
   const device = found.rows[0];
   if (device === undefined) return { ok: false, error: 'not_found' };
+  if (data.deviceId.toLowerCase() === data.session_device_id.toLowerCase()) {
+    return { ok: false, error: 'own_device' };
+  }
   if (device.revoked) return { ok: true, device_id: data.deviceId, changed: false };
 
   const upd = await tx.execute(sql`

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import type { DaySummaryResponse, OrderingMenu } from '@fluvo/schemas';
 import type { GetMenuResult } from '../api/new-order';
 import type { OwnerDayApi } from '../api/owner-day';
+import type { OwnerStaffApi } from '../api/owner-staff';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
 import {
@@ -30,6 +31,7 @@ import { UnclosedEarlierNote } from './UnclosedEarlierNote';
 export interface OwnerOverviewProps {
   readonly dayApi: OwnerDayApi;
   readonly menuApi: { getMenu(): Promise<GetMenuResult> };
+  readonly staffApi: Pick<OwnerStaffApi, 'listPeople' | 'listDevices'>;
   readonly connection: ConnectionStatus;
   readonly timezone: string;
   // Uhr für „Stand von“ und „heute/morgen“; hereingereicht, damit Tests nicht an der Uhrzeit hängen.
@@ -39,6 +41,7 @@ export interface OwnerOverviewProps {
   readonly onShowClosing: (day: string | null) => void;
   readonly onShowZones: () => void;
   readonly onShowHours: () => void;
+  readonly onShowStaff: () => void;
   readonly onSessionExpired: () => void;
 }
 
@@ -63,9 +66,9 @@ interface MissingArea {
   readonly icon: ReactNode;
 }
 
-// Reihenfolge wie im Prototyp: Tagesabschluss, Speisekarte, dann der Rest.
-const AFTER_MENU: readonly MissingArea[] = [
-  { title: 'Mitarbeiter und Geräte', icon: <UsersIcon /> },
+// Reihenfolge wie im Prototyp: Tagesabschluss, Speisekarte, Lieferzonen, Öffnungszeiten, Mitarbeiter und Geräte,
+// dann der Rest.
+const AFTER_STAFF: readonly MissingArea[] = [
   { title: 'KI und Annahmestopp', icon: <PhoneIcon /> },
   { title: 'Protokoll', icon: <LogIcon /> },
 ];
@@ -82,6 +85,33 @@ function MissingTile({ area }: { readonly area: MissingArea }) {
   );
 }
 
+// Nur wer aktiv ist bzw. was nicht gesperrt ist; Namen stehen hier nie.
+function staffSummary(counts: StaffCounts): string {
+  const people = counts.people === 1 ? '1 Person' : `${counts.people} Personen`;
+  const devices = counts.devices === 1 ? '1 Gerät' : `${counts.devices} Geräte`;
+  return `${people} · ${devices}`;
+}
+
+interface StaffCounts {
+  readonly people: number;
+  readonly devices: number;
+}
+
+// `null`: Eine der Listen kam nicht, die Kachel bleibt beim allgemeinen Text.
+async function readStaffCounts(
+  api: Pick<OwnerStaffApi, 'listPeople' | 'listDevices'>,
+): Promise<StaffCounts | 'session_expired' | null> {
+  const [people, devices] = await Promise.all([api.listPeople(), api.listDevices()]);
+  if (people.status === 'session_expired' || devices.status === 'session_expired') {
+    return 'session_expired';
+  }
+  if (people.status !== 'ok' || devices.status !== 'ok') return null;
+  return {
+    people: people.people.filter((p) => p.active).length,
+    devices: devices.devices.filter((d) => d.revoked_at === null).length,
+  };
+}
+
 function menuSummary(menu: OrderingMenu): string {
   const items = menu.categories.flatMap((category) => category.items);
   const off = items.filter((item) => !item.available).length;
@@ -91,6 +121,7 @@ function menuSummary(menu: OrderingMenu): string {
 export function OwnerOverview({
   dayApi,
   menuApi,
+  staffApi,
   connection,
   timezone,
   now = () => new Date(),
@@ -98,6 +129,7 @@ export function OwnerOverview({
   onShowClosing,
   onShowZones,
   onShowHours,
+  onShowStaff,
   onSessionExpired,
 }: OwnerOverviewProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -142,6 +174,9 @@ export function OwnerOverview({
     setMenu((current) => (result.status === 'ok' ? result.menu : current));
   }, [menuApi]);
 
+  // Nur für die Zeile unter „Mitarbeiter und Geräte“; scheitert es, steht dort ein allgemeiner Text.
+  const [staff, setStaff] = useState<StaffCounts | null>(null);
+
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
@@ -157,6 +192,19 @@ export function OwnerOverview({
     void loadMenu();
     void loadDay();
   }, [backCount, loadDay, loadMenu]);
+
+  // Ebenso, aber ein späterer Abruf ersetzt einen früheren.
+  useEffect(() => {
+    let current = true;
+    void readStaffCounts(staffApi).then((counts) => {
+      if (!current) return;
+      if (counts === 'session_expired') onSessionExpiredRef.current();
+      else if (counts !== null) setStaff(counts);
+    });
+    return () => {
+      current = false;
+    };
+  }, [backCount, staffApi]);
 
   const offline = isOffline(connection);
   const opening =
@@ -321,7 +369,19 @@ export function OwnerOverview({
                 </span>
                 <ChevronIcon className="icon" />
               </a>
-              {AFTER_MENU.map((area) => (
+              <a
+                className="tile"
+                href={pathForOwnerView('staff')}
+                onClick={withoutReload(onShowStaff)}
+              >
+                <UsersIcon />
+                <span className="tile__text">
+                  <b>Mitarbeiter und Geräte</b>
+                  <span>{staff === null ? 'Personen und Geräte' : staffSummary(staff)}</span>
+                </span>
+                <ChevronIcon className="icon" />
+              </a>
+              {AFTER_STAFF.map((area) => (
                 <MissingTile key={area.title} area={area} />
               ))}
             </div>

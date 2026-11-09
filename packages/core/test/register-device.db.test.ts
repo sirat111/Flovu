@@ -1,5 +1,5 @@
 import { registerDevice } from '@fluvo/core';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   connectMigrator,
@@ -11,7 +11,9 @@ import {
 
 // Betreiber-Bootstrap `registerDevice(input, deps)` — registriert ein Geraet, gibt das
 // Token GENAU EINMAL im Klartext zurueck und legt NUR dessen SHA-256-Hash ab (ADR 0025 Punkt 2). Zufall
-// (`randomBytes`) wird hereingereicht → deterministisch testbar.
+// (`randomBytes`) wird hereingereicht → deterministisch testbar. Mit Idempotenz-Schluessel: Eine Wiederholung legt
+// kein zweites Geraet an und gibt den Code nie ein zweites Mal heraus (`code_already_issued`); ein anderer Inhalt
+// unter demselben Schluessel ist `idempotency_key_reused`.
 
 const FIXED_NOW = new Date('2026-10-13T08:00:00.000Z');
 // 32 feste Bytes → deterministisches Token. Base64url-Kodierung wie in der Umsetzung erwartet.
@@ -91,6 +93,72 @@ describe('registerDevice — one-time plaintext token, only a hash is stored', (
     const raw = await rawRows(tenant.id);
     const serialised = JSON.stringify(raw);
     expect(serialised.includes(result.token)).toBe(false);
+  });
+
+  async function registeredEvents(tenantId: string): Promise<number> {
+    return runAsTenant(migrator, tenantId, async () => {
+      const res = await migrator.query<{ n: string }>(
+        `select count(*)::text as n from order_events where type = 'device.registered'`,
+      );
+      return Number(res.rows[0]?.n ?? '0');
+    });
+  }
+
+  // Echte Zufallsbytes: token_hash ist global eindeutig.
+  const freshDeps = { now: () => FIXED_NOW, randomBytes: (size: number) => randomBytes(size) };
+
+  it('the same key again creates no second device and never hands the code out twice', async () => {
+    const tenant = await seedTenant(migrator);
+    const input = {
+      tenantId: tenant.id,
+      kind: 'annahme_tablet' as const,
+      label: 'Tablet Tresen (erfunden)',
+      idempotency_key: randomUUID(),
+    };
+    const first = await registerDevice(input, freshDeps);
+    expect(first.ok).toBe(true);
+    const again = await registerDevice(input, freshDeps);
+    expect(again).toEqual({ ok: false, error: 'code_already_issued' });
+    expect(await deviceRows(tenant.id)).toHaveLength(1);
+    expect(await registeredEvents(tenant.id)).toBe(1);
+  });
+
+  it('the same key with another label or kind is idempotency_key_reused and writes nothing', async () => {
+    const tenant = await seedTenant(migrator);
+    const key = randomUUID();
+    const base = { tenantId: tenant.id, idempotency_key: key };
+    await registerDevice(
+      { ...base, kind: 'annahme_tablet', label: 'Tablet (erfunden)' },
+      freshDeps,
+    );
+    const otherLabel = await registerDevice(
+      { ...base, kind: 'annahme_tablet', label: 'Anderes (erfunden)' },
+      freshDeps,
+    );
+    const otherKind = await registerDevice(
+      { ...base, kind: 'owner_phone', label: 'Tablet (erfunden)' },
+      freshDeps,
+    );
+    expect(otherLabel).toEqual({ ok: false, error: 'idempotency_key_reused' });
+    expect(otherKind).toEqual({ ok: false, error: 'idempotency_key_reused' });
+    expect(await deviceRows(tenant.id)).toHaveLength(1);
+    expect(await registeredEvents(tenant.id)).toBe(1);
+  });
+
+  it('two-tenant: the same key in B registers its own device', async () => {
+    const tenantA = await seedTenant(migrator);
+    const tenantB = await seedTenant(migrator);
+    const key = randomUUID();
+    const inA = await registerDevice(
+      { tenantId: tenantA.id, kind: 'annahme_tablet', idempotency_key: key },
+      freshDeps,
+    );
+    const inB = await registerDevice(
+      { tenantId: tenantB.id, kind: 'annahme_tablet', idempotency_key: key },
+      freshDeps,
+    );
+    expect(inA.ok && inB.ok).toBe(true);
+    expect(await deviceRows(tenantB.id)).toHaveLength(1);
   });
 
   it('rejects a schema-invalid input with invalid_input (never throws)', async () => {
