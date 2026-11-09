@@ -37,6 +37,7 @@ if (isCode) {
   const logCall = /\b(console\.\w+|log(ger)?\.(trace|debug|info|warn|error|fatal)|request\.log\.\w+|req\.log\.\w+|Sentry\.(captureMessage|captureException|setContext|setExtra|setUser)|new\s+\w*Error)\s*\(/;
   // Grenzen ohne \b: `_` zählt dort als Wortzeichen, sonst fielen snake_case-Felder wie `delivery_street`
   // oder `contact_phone` (DB-Spalten, Schemas) durch.
+  // Neue Personendaten-Felder auch in `REDACTED_FIELDS` (apps/api/src/logger.ts) eintragen und umgekehrt.
   const pii = /(?<![a-z0-9])(phone(_?number)?|rufnummer|telefon|caller(_?(id|number))?|from_?number|customer_?name|contact_?name|first_?name|last_?name|full_?name|address|street|strasse|postal_?code|zip|plz|email|transcript|notes?|body|payload)(?![a-z0-9])/i;
   lines.forEach((line, i) => {
     if (logCall.test(line) && pii.test(line) && !/fluvo-pii-ok/.test(line)) {
