@@ -15,7 +15,11 @@ import { deliveryRoutes } from './routes/delivery.js';
 import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
+import { menuItemRoutes } from './routes/menu-items.js';
 import { ownerMenuRoutes } from './routes/owner-menu.js';
+import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
+import { ownerLogRoutes } from './routes/owner-log.js';
+import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
 import { sessionRoutes } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
@@ -298,8 +302,17 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
       });
       api.register(ownerMenuRoutes, { deps, throttle: ownerMenuThrottle });
+      api.register(menuItemRoutes, { deps, throttle: ownerMenuThrottle });
+      // Lieferzonen teilen sich die Drossel der Pflege mit der Karte: ein Budget je Geraet fuer alles Pflegen.
+      api.register(ownerDeliveryZoneRoutes, {
+        deps,
+        throttle: ownerMenuThrottle,
+        notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
+      });
+      api.register(ownerOpeningHoursRoutes, { deps, throttle: ownerMenuThrottle });
+      api.register(ownerLogRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });
-      api.register(staffAdminRoutes, { deps });
+      api.register(staffAdminRoutes, { deps, throttle: ownerMenuThrottle });
     },
     { prefix: API_PREFIX },
   );

@@ -1,0 +1,118 @@
+/* Öffnungszeiten nach dem Prototyp (prototyp/shared/inhaber.css, Abschnitt „Woche“), Handy zuerst, nur Tokens. Alles
+   unter `.owner-page`, weil das Stylesheet nach dem Laden im Dokument bleibt. */
+
+/* Woche: je Tag eine Zeile, die Öffnungszeiten als Balken von Tagesgrenze zu Tagesgrenze. */
+.owner-page .week {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-page .dayrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  min-height: var(--row-min);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.owner-page .dayrow:hover {
+  background: var(--color-surface-3);
+}
+/* „heute“ steht als Wort im Text; die Fläche kommt nur dazu. */
+.owner-page .dayrow--today {
+  background: var(--color-primary-soft);
+}
+.owner-page .dayrow__text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  min-width: 0;
+}
+.owner-page .dayrow__text b {
+  font-weight: var(--weight-bold);
+}
+.owner-page .dayrow__text span {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.owner-page .dayrow__text .is-rest {
+  font-weight: var(--weight-regular);
+  color: var(--color-ink-2);
+}
+.owner-page .dayrow > .icon {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  color: var(--color-ink-3);
+}
+.owner-page .daybar {
+  display: block;
+  width: 100%;
+  height: var(--bar-height);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-3);
+  overflow: hidden;
+}
+.owner-page .dayrow--today .daybar {
+  background: var(--color-surface);
+}
+/* Dunkles Teal statt Marken-Teal: Das Marken-Teal hebt sich hell nur mit 2:1 von der Spur ab (kontrast.mjs). */
+.owner-page .daybar rect {
+  fill: var(--color-success);
+}
+
+/* Ausnahme mit Symbol vorn, Text, Handlung rechts. */
+.owner-page .setrows .setrow--icon {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+/* Liste der betroffenen Vorbestellungen im Blatt. */
+.owner-sheet .setrows {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-sheet .setrow {
+  min-height: var(--target-compact);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.owner-sheet .setrow__main {
+  display: grid;
+  min-width: 0;
+}
+.owner-sheet .setrow__main b {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.owner-sheet .setrow__main > span {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .owner-page .setrows .setrow--icon {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .owner-page .setrows .setrow--icon .setrow__acts {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (forced-colors: active) {
+  .owner-page .daybar {
+    outline: 1px solid CanvasText;
+  }
+  .owner-page .daybar rect {
+    fill: CanvasText;
+  }
+}

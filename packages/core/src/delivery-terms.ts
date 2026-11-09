@@ -38,7 +38,7 @@ export async function resolveDeliveryTerms(
   address: ZoneLookupAddress,
 ): Promise<DeliveryTermsResult> {
   const areasRes = await tx.execute<ZoneAreaRow>(
-    sql`select zone_id, postal_code, district from delivery_zone_areas`,
+    sql`select zone_id, postal_code, district from delivery_zone_areas where archived_at is null`,
   );
   const areas: readonly ZoneArea[] = areasRes.rows;
   const resolution = resolveDeliveryZone(address, areas);

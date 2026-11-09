@@ -3,6 +3,7 @@ import {
   DayOrderListItemSchema,
   OPEN_STATES,
   OrderStatusSchema,
+  type DayCounts,
   type DayOrderListItem,
   type DayOrdersResponse,
   type IncompleteOrderListItem,
@@ -43,15 +44,15 @@ export interface DayReadOptions {
   readonly onInvalidRow?: InvalidRowHook;
 }
 
-// Die Tagesmenge mit allen Listenspalten, Zustand sowie Endzeit und Grund-Code aus dem juengsten
-// Endereignis. `candidates` grenzt billig vor: der Geschaeftstag ueber
+// Die Tagesmenge: Bestellungen mit `business_date = heute` und Bestellungen, deren JUENGSTES Endereignis im
+// heutigen Geschaeftstag liegt. `candidates` grenzt billig vor: der Geschaeftstag ueber
 // `orders_tenant_business_date_idx`, die heute beendeten ueber den Teilindex
 // `order_events_tenant_end_occurred_idx`. Der Filter auf dem JUENGSTEN Endereignis haelt die Regel
 // „juengstes Endereignis zaehlt" (gestern uebergeben und heute storniert zaehlt heute; heute geliefert
-// und morgen storniert erst morgen). Joins sind zusaetzlich zur RLS an den Tenant gebunden.
-function daySetSql(day: DayContext) {
+// und morgen storniert erst morgen). Joins sind zusaetzlich zur RLS an den Tenant gebunden. Liste und
+// Tageszahlen lesen dieselbe Menge, damit beide dieselbe Zahl nennen.
+function dayMembersFrom(day: DayContext) {
   return sql`
-    select ${LIST_COLUMNS}, ev.occurred_at as ended_at, ev.reason_code
       from (
         select o2.id as order_id
           from orders o2
@@ -64,17 +65,103 @@ function daySetSql(day: DayContext) {
            and e.occurred_at >= ${day.start} and e.occurred_at < ${day.end}
       ) candidates
       join orders o on o.id = candidates.order_id and o.tenant_id = ${TENANT}
-      left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
       left join lateral (
-        select e.occurred_at, e.payload ->> 'reason_code' as reason_code
+        select e.occurred_at, e.payload ->> 'reason_code' as reason_code, e.actor
           from order_events e
          where e.order_id = o.id and e.tenant_id = o.tenant_id and e.type in ${END_TYPES}
          order by e.seq desc
          limit 1
       ) ev on true
-     where o.business_date = ${day.businessDate}::date
-        or (ev.occurred_at >= ${day.start} and ev.occurred_at < ${day.end})
   `;
+}
+
+function dayMembersCondition(day: DayContext) {
+  return sql`(
+        o.business_date = ${day.businessDate}::date
+        or (ev.occurred_at >= ${day.start} and ev.occurred_at < ${day.end})
+      )`;
+}
+
+function dayMembersWhere(day: DayContext) {
+  return sql`
+     where ${dayMembersCondition(day)}
+  `;
+}
+
+// Die Tagesmenge mit allen Listenspalten, Zustand sowie Endzeit und Grund-Code aus dem juengsten
+// Endereignis.
+function daySetSql(day: DayContext) {
+  return sql`
+    select ${LIST_COLUMNS}, ev.occurred_at as ended_at, ev.reason_code
+      ${dayMembersFrom(day)}
+      left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
+      ${dayMembersWhere(day)}
+  `;
+}
+
+// Anzahlen der Tagesmenge fuer die Inhaber-Uebersicht, nach dem Zustand der Bestellung. Ohne Betrag (ADR 0033)
+// und ohne Kundendaten: Die Kundenzeile wird hier nicht gelesen.
+export async function countDayOrders(tx: Tx, day: DayContext): Promise<DayCounts> {
+  const res = await tx.execute<{
+    orders: string | number;
+    open: string | number;
+    cancelled: string | number;
+    ended_unpaid: string | number;
+  }>(sql`
+    select count(*) as orders,
+           count(*) filter (where o.status in ${[...OPEN_STATES]}) as open,
+           count(*) filter (where o.status = 'cancelled') as cancelled,
+           count(*) filter (where o.status = 'ended_unpaid') as ended_unpaid
+      ${dayMembersFrom(day)}
+      ${dayMembersWhere(day)}
+  `);
+  const row = res.rows[0];
+  if (row === undefined) throw new Error('countDayOrders: keine Zaehlzeile');
+  return {
+    orders: Number(row.orders),
+    open: Number(row.open),
+    cancelled: Number(row.cancelled),
+    ended_unpaid: Number(row.ended_unpaid),
+  };
+}
+
+// Storno und Ohne-Übergabe-Ende der Tagesmenge je Akteur (FA-16-T28), gezählt am jüngsten Endereignis — dieselbe
+// Menge wie `countDayOrders`, damit die Summe der Personen die Tageszahl ergibt. Beim Personal kommt der Name dazu, den
+// der Inhaber vergeben hat; der Join ist wie alle hier zusätzlich zur RLS an den Tenant gebunden.
+export interface DayEndActorRow {
+  readonly actor: string;
+  readonly displayName: string | null;
+  readonly cancelled: number;
+  readonly endedUnpaid: number;
+}
+
+export async function countDayEndsByActor(
+  tx: Tx,
+  day: DayContext,
+): Promise<readonly DayEndActorRow[]> {
+  const res = await tx.execute<{
+    actor: string;
+    display_name: string | null;
+    cancelled: string | number;
+    ended_unpaid: string | number;
+  }>(sql`
+    select ev.actor,
+           u.display_name,
+           count(*) filter (where o.status = 'cancelled') as cancelled,
+           count(*) filter (where o.status = 'ended_unpaid') as ended_unpaid
+      ${dayMembersFrom(day)}
+      left join users u on u.tenant_id = o.tenant_id and ev.actor = 'user:' || u.id::text
+     where ${dayMembersCondition(day)}
+       and o.status in ('cancelled', 'ended_unpaid')
+     group by ev.actor, u.display_name
+     order by u.display_name nulls last, ev.actor
+  `);
+  return res.rows.map((row) => ({
+    actor: row.actor,
+    displayName: row.display_name,
+    cancelled: Number(row.cancelled),
+    endedUnpaid: Number(row.ended_unpaid),
+  }));
 }
 
 type DayRow = ListRow & {

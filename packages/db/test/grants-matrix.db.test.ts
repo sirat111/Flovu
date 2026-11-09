@@ -30,14 +30,18 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   menu_categories: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   menu_items: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   menu_item_variants: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
-  // Liefer-Stammdaten (delivery-rls-grants.db.test.ts) — nur lesen im Piloten
-  delivery_zones: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  delivery_zone_areas: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  opening_hours: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  closures: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  // Options-Stammdaten (menu-option-rls-grants.db.test.ts) — nur lesen im Piloten
-  menu_options: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  menu_option_variant_prices: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
+  // spaltenweise geaendert (siehe COLUMN_UPDATE). Auch ein Ort wird nur archiviert, nie geloescht.
+  delivery_zones: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  delivery_zone_areas: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Oeffnungszeiten und Ausnahmen pflegt der Inhaber (Migration 0025, Q47): Ersetzen und Entfernen archiviert,
+  // nie DELETE; geaendert wird nur `archived_at` (siehe COLUMN_UPDATE).
+  opening_hours: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  closures: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Extras pflegt der Inhaber (Migration 0027): Entfernen heisst archivieren, nie DELETE; geaendert wird nur
+  // spaltenweise (siehe COLUMN_UPDATE).
+  menu_options: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  menu_option_variant_prices: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Zutaten je Gericht (ADR 0049): Entfernen heisst archivieren, deshalb nie DELETE.
   menu_item_ingredients: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   // Bestellungen (order-rls-grants.db.test.ts): orders/order_items/order_customer_details haben KEIN
@@ -145,16 +149,64 @@ const COLUMN_UPDATE: Record<
       'tenant_id',
     ],
   },
-  // Raster und Hervorhebung stellt nur der Inhaber um; die Laufzeitrolle liest sie heute nur (ADR 0019).
+  // Raster und Hervorhebung stellt nur der Inhaber um; die Laufzeitrolle liest sie heute nur (ADR 0019). Die
+  // Abholzeit pflegt der Inhaber auf der Seite der Lieferzonen (Migration 0024).
   tenants: {
-    updatable: [],
+    updatable: ['pickup_time_minutes'],
     notUpdatable: [
+      'id',
+      'name',
+      'timezone',
+      'business_day_cutoff',
       'delivery_time_step_minutes',
       'delivery_time_max_minutes',
       'pickup_time_step_minutes',
       'pickup_time_max_minutes',
-      'pickup_time_minutes',
       'preorder_highlight_minutes',
+    ],
+  },
+  delivery_zones: {
+    updatable: [
+      'name',
+      'delivery_time_minutes',
+      'delivery_fee_cents',
+      'min_order_cents',
+      'archived_at',
+    ],
+    notUpdatable: ['id', 'tenant_id'],
+  },
+  // Ein Extra aendert nie Name, Gericht oder Reihenfolge; Entfernen und Wiederherstellen setzen nur `archived_at`.
+  menu_options: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'name', 'sort_order'],
+  },
+  // Ein Aufpreis aendert nur seinen Betrag, nie Extra, Groesse oder Gericht.
+  menu_option_variant_prices: {
+    updatable: ['surcharge_cents'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'option_id', 'variant_id'],
+  },
+  // Ein Ort aendert nie PLZ, Ortsteil oder Zone; Entfernen setzt nur `archived_at`.
+  delivery_zone_areas: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'zone_id', 'postal_code', 'district'],
+  },
+  // Ein Fenster oder eine Ausnahme aendert nie Tag, Zeiten, Daten oder Person; Ersetzen und Entfernen setzen nur
+  // `archived_at`.
+  opening_hours: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'weekday', 'open_time', 'close_time'],
+  },
+  closures: {
+    updatable: ['archived_at'],
+    notUpdatable: [
+      'id',
+      'tenant_id',
+      'kind',
+      'date_from',
+      'date_to',
+      'special_open',
+      'special_close',
+      'created_by',
     ],
   },
   order_customer_details: {

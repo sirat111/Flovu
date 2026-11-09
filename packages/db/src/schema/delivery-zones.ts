@@ -1,10 +1,19 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, integer, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  foreignKey,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { tenants } from './tenants.js';
 
 // Lieferzonen, bestimmt ueber die PLZ-/Ortsteil-Liste `delivery_zone_areas`, nie ueber Geometrie.
 // Die Werte sind nullable: fehlt Gebuehr oder Mindestbestellwert, lehnt der Kern typisiert ab statt
-// zu raten. RLS und Grants in Migration 0003.
+// zu raten. RLS und Grants in Migration 0003; Pflege-Grants in Migration 0024.
 export const deliveryZones = pgTable(
   'delivery_zones',
   {
@@ -15,6 +24,9 @@ export const deliveryZones = pgTable(
     deliveryFeeCents: integer('delivery_fee_cents'),
     // Bezogen auf den Warenwert ohne Gebuehr.
     minOrderCents: integer('min_order_cents'),
+    // Entfernen heisst archivieren: Bestellungen verweisen per FK auf die Zone und behalten sie. Die Orte einer
+    // archivierten Zone archiviert der Kern mit, damit sie frei werden und keine Adresse mehr dorthin faellt.
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
   },
   (t) => [
     foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),

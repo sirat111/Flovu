@@ -1,0 +1,27 @@
+/* Seite „Protokoll“ nach dem Prototyp (prototyp/shared/inhaber.css: .setrows, .setrow, .form__title, .setrows--cols),
+   Handy zuerst, nur Tokens. Die Seite liegt unter `.owner-log`: Die Annahme nutzt dieselben Klassennamen anders. */
+
+.owner-log .owner-log__day {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-log .owner-log__day > h3 {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+.owner-log .setrows {
+  display: grid;
+  gap: var(--space-2);
+}
+/* Nur lesen: Symbol vorn, Text, keine Handlung. */
+.owner-log .setrows .setrow--icon {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+/* Tablet quer: lange Zeilen wären auf der ganzen Breite schwer zu lesen, deshalb zwei Spalten. */
+@media (min-width: 1024px) {
+  .owner-log .setrows--cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+}

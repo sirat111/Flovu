@@ -206,6 +206,55 @@ export const OrderingMenuSchema = z
   });
 export type OrderingMenu = z.infer<typeof OrderingMenuSchema>;
 
+// --- Pflege ----------------------------------------------------------------------------------------
+
+// Was die Pflege-Ansicht des Inhabers zusaetzlich zur Karte braucht (`GET /menu/maintenance`): alle Kategorien,
+// auch leere, zum Anlegen, die von der Karte genommenen Gerichte mit Groessen und Preisen in Cent zum
+// Wiederherstellen und Steuersatz und Allergene der Gerichte auf der Karte. Die bestellbare Karte selbst liest sie
+// ueber `GET /menu`, wie die Annahme (Regel 9); dort bleiben Allergene und Steuersatz weg (Q17).
+export const MaintenanceCategorySchema = MenuCategorySchema.pick({ name: true })
+  .extend({ id: StoredIdSchema })
+  .strict();
+export type MaintenanceCategory = z.infer<typeof MaintenanceCategorySchema>;
+
+export const ArchivedMenuItemSchema = MenuItemSchema.pick({ name: true })
+  .extend({
+    id: StoredIdSchema,
+    item_number: ItemNumberOutputSchema,
+    category_id: StoredIdSchema,
+    archived_at: z.iso.datetime(),
+    variants: z.array(OrderingMenuVariantSchema).readonly(),
+  })
+  .strict();
+export type ArchivedMenuItem = z.infer<typeof ArchivedMenuItemSchema>;
+
+// Ein entferntes Extra, das der Inhaber wiederherstellen kann: nur Name und ID; die Aufpreise kommen mit dem
+// Wiederherstellen zurueck auf die Karte.
+export const RemovedMenuOptionSchema = MenuOptionSchema.pick({ name: true })
+  .extend({ id: StoredIdSchema })
+  .strict();
+export type RemovedMenuOption = z.infer<typeof RemovedMenuOptionSchema>;
+
+// Eine leere Allergenliste heisst „ohne Allergen-Angabe", nicht „frei von Allergenen".
+export const MaintenanceItemSchema = MenuItemSchema.pick({ tax_rate: true, allergens: true })
+  .extend({
+    id: StoredIdSchema,
+    // Fehlt die Liste (aelterer Server), ist kein entferntes Extra bekannt.
+    removed_options: z.array(RemovedMenuOptionSchema).readonly().default([]),
+  })
+  .strict();
+export type MaintenanceItem = z.infer<typeof MaintenanceItemSchema>;
+
+export const MenuMaintenanceSchema = z
+  .object({
+    categories: z.array(MaintenanceCategorySchema).readonly(),
+    archived: z.array(ArchivedMenuItemSchema).readonly(),
+    // Fehlt die Liste (aelterer Server), ist zu keinem Gericht etwas bekannt; die Seite behauptet dann nichts.
+    items: z.array(MaintenanceItemSchema).readonly().default([]),
+  })
+  .strict();
+export type MenuMaintenance = z.infer<typeof MenuMaintenanceSchema>;
+
 // --- Suche -----------------------------------------------------------------------------------------
 
 export const MAX_MENU_QUERY_LENGTH = 50;

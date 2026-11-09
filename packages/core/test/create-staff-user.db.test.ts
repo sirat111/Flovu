@@ -1,4 +1,4 @@
-import { createStaffUser } from '@fluvo/core';
+import { createStaffUser, registerDevice } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import type { CreateStaffUserInput } from '@fluvo/schemas';
 import { randomUUID } from 'node:crypto';
@@ -17,6 +17,9 @@ import {
 // Ereignis `staff.created` personenfrei (nur user_id + role — nie display_name, nie PIN).
 // ADR 0026 N1: „Es gibt genau einen Inhaber je Restaurant" — die Eingabe traegt deshalb KEINE
 // `role`, der Kern setzt `annahme`; ein mitgeschicktes `role` ist ein Fremdfeld → `invalid_input`.
+// Idempotenz: Gleicher Schluessel mit gleichem Namen ist dieselbe Person; ein anderer Name oder ein Schluessel
+// eines anderen Ereignisses ist `idempotency_key_reused`, ohne etwas zu schreiben. Die Rolle zaehlt vor dem
+// Schluessel.
 
 const FIXED_NOW = new Date('2026-10-13T08:00:00.000Z');
 const OWNER_ACTOR = 'user:0a11ce00-0000-4000-8000-0000000000a1';
@@ -179,6 +182,92 @@ describe('createStaffUser — owner-only, personenfrei event', () => {
     );
     expect(result).toEqual({ ok: false, error: 'forbidden' });
     expect(await userCount(tenant.id)).toBe(before);
+  });
+
+  it('the same key with the same name is the same person: one user, one event', async () => {
+    const tenant = await seedTenant(migrator);
+    const input = {
+      displayName: NAME,
+      pin: '1357',
+      idempotency_key: randomUUID(),
+      role_of_caller: 'owner' as const,
+      actor: OWNER_ACTOR,
+    };
+    const first = await withTenant(tenant.id, (tx) => createStaffUser(tx, input, deps));
+    const again = await withTenant(tenant.id, (tx) => createStaffUser(tx, input, deps));
+    expect(first.ok).toBe(true);
+    expect(again).toEqual(first);
+    expect(await userCount(tenant.id)).toBe(1);
+    expect(await createdEvents(tenant.id)).toHaveLength(1);
+  });
+
+  it('the same key with another name is idempotency_key_reused and writes nothing', async () => {
+    const tenant = await seedTenant(migrator);
+    const key = randomUUID();
+    const base = { idempotency_key: key, role_of_caller: 'owner' as const, actor: OWNER_ACTOR };
+    await withTenant(tenant.id, (tx) => createStaffUser(tx, { ...base, displayName: NAME }, deps));
+    const other = await withTenant(tenant.id, (tx) =>
+      createStaffUser(tx, { ...base, displayName: 'Andere Person (erfunden)' }, deps),
+    );
+    expect(other).toEqual({ ok: false, error: 'idempotency_key_reused' });
+    expect(await userCount(tenant.id)).toBe(1);
+    expect(await createdEvents(tenant.id)).toHaveLength(1);
+  });
+
+  it('a key that belongs to another event is idempotency_key_reused', async () => {
+    const tenant = await seedTenant(migrator);
+    const key = randomUUID();
+    const device = await registerDevice(
+      { tenantId: tenant.id, kind: 'annahme_tablet', idempotency_key: key },
+      deps,
+    );
+    expect(device.ok).toBe(true);
+    const result = await withTenant(tenant.id, (tx) =>
+      createStaffUser(
+        tx,
+        { displayName: NAME, idempotency_key: key, role_of_caller: 'owner', actor: OWNER_ACTOR },
+        deps,
+      ),
+    );
+    expect(result).toEqual({ ok: false, error: 'idempotency_key_reused' });
+    expect(await userCount(tenant.id)).toBe(0);
+  });
+
+  it('checks the role before the key: annahme with a known key is forbidden', async () => {
+    const tenant = await seedTenant(migrator);
+    const key = randomUUID();
+    await withTenant(tenant.id, (tx) =>
+      createStaffUser(
+        tx,
+        { displayName: NAME, idempotency_key: key, role_of_caller: 'owner', actor: OWNER_ACTOR },
+        deps,
+      ),
+    );
+    const result = await withTenant(tenant.id, (tx) =>
+      createStaffUser(
+        tx,
+        { displayName: NAME, idempotency_key: key, role_of_caller: 'annahme', actor: OWNER_ACTOR },
+        deps,
+      ),
+    );
+    expect(result).toEqual({ ok: false, error: 'forbidden' });
+  });
+
+  it('two-tenant: the same key in B creates its own person', async () => {
+    const tenantA = await seedTenant(migrator);
+    const tenantB = await seedTenant(migrator);
+    const input = {
+      displayName: NAME,
+      idempotency_key: randomUUID(),
+      role_of_caller: 'owner' as const,
+      actor: OWNER_ACTOR,
+    };
+    const inA = await withTenant(tenantA.id, (tx) => createStaffUser(tx, input, deps));
+    const inB = await withTenant(tenantB.id, (tx) => createStaffUser(tx, input, deps));
+    expect(inA.ok && inB.ok).toBe(true);
+    if (!inA.ok || !inB.ok) return;
+    expect(inB.user_id).not.toBe(inA.user_id);
+    expect(await userCount(tenantB.id)).toBe(1);
   });
 
   it('two-tenant: the new user lands only in A, B is untouched', async () => {

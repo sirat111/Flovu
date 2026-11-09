@@ -25,7 +25,8 @@ export function Brand({ area = 'Annahme' }: { readonly area?: 'Annahme' | null }
   );
 }
 
-// Das Logo als Weg zur Bereichswahl (ADR 0050): gleiche Marke, gleiche Größe wie `Brand`.
+// Das Logo als Weg zur Bereichswahl (ADR 0050): gleiche Marke, gleiche Größe wie `Brand`. Läuft der Weg schon
+// (`busy`), zählt ein weiterer Tipp nicht; das Logo bleibt fokussierbar.
 export function BrandButton({
   area,
   busy = false,
@@ -41,7 +42,8 @@ export function BrandButton({
       className="brand brand--button"
       title="Zur Bereichswahl"
       aria-busy={busy ? true : undefined}
-      onClick={onClick}
+      aria-disabled={busy ? true : undefined}
+      onClick={busy ? undefined : onClick}
     >
       <BrandMark />
       <span className="brand__word">fluvo</span>
@@ -138,6 +140,64 @@ export function DocumentIcon() {
 
 export function HomeIcon() {
   return <LineIcon d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6" />;
+}
+
+// Bereiche des Inhabers, wie im Prototyp (shared/app.js: book, phone, pin, users, log).
+export function BookIcon() {
+  return (
+    <LineIcon d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15ZM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M9 8h7M9 12h5" />
+  );
+}
+
+export function PhoneIcon() {
+  return (
+    <LineIcon d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
+  );
+}
+
+export function PinIcon() {
+  return (
+    <ShapeIcon>
+      <path d="M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12Z" />
+      <circle cx="12" cy="9" r="2.5" />
+    </ShapeIcon>
+  );
+}
+
+export function UsersIcon() {
+  return (
+    <ShapeIcon>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5" />
+    </ShapeIcon>
+  );
+}
+
+export function TabletIcon() {
+  return (
+    <ShapeIcon>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M11 18h2" />
+    </ShapeIcon>
+  );
+}
+
+export function MobileIcon() {
+  return (
+    <ShapeIcon>
+      <rect x="7" y="2" width="10" height="20" rx="2" />
+      <path d="M11 18h2" />
+    </ShapeIcon>
+  );
+}
+
+export function LogIcon() {
+  return (
+    <ShapeIcon>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 2.5h6v3H9zM9 11h6M9 15h6" />
+    </ShapeIcon>
+  );
 }
 
 // Durchgestrichenes Funksignal: keine Verbindung.

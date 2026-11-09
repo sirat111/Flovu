@@ -1,32 +1,75 @@
 import {
   Component,
   lazy,
+  useCallback,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentType,
   type ReactNode,
 } from 'react';
 import type { SessionInfo } from '@fluvo/schemas';
+import type { OwnerClosingApi } from '../api/owner-closing';
+import type { OwnerDayApi } from '../api/owner-day';
+import type { OwnerHoursApi } from '../api/owner-hours';
+import type { OwnerLogApi } from '../api/owner-log';
 import type { OwnerMenuApi } from '../api/owner-menu';
+import type { OrdersApi } from '../api/orders';
+import type { OwnerStaffApi } from '../api/owner-staff';
+import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { BrandButton, NoteIcon } from '../icons';
 import { formatBusinessDay, formatClock } from '../orders/format';
-import type { OwnerShellProps } from './OwnerShell';
+import { Toast } from '../orders/Toast';
+import {
+  closingDayFromPath,
+  isOwnerAreaEntryOf,
+  isOwnerPath,
+  ownerAreaEntry,
+  ownerViewFromPath,
+  pathForOwnerClosing,
+  pathForOwnerView,
+  type OwnerView,
+} from '../view-url';
+import type { OwnerLeave } from './owner-leave';
+import { OwnerNavBar } from './OwnerNavBar';
+import type { OwnerPagesProps } from './OwnerPages';
 
-// Rahmen des Inhaberbereichs (ADR 0050 Punkt 4, 5). Er liegt im Hauptpaket, damit das Logo auch dann da ist,
-// wenn der nachgeladene Inhalt offline nicht kommt: Wer angemeldet ist, muss sich immer abmelden können. Das
+// Rahmen des Inhaberbereichs (ADR 0050 Punkt 4, 5). Er liegt im Hauptpaket, damit Logo und Leiste auch dann da
+// sind, wenn der nachgeladene Inhalt offline nicht kommt: Wer angemeldet ist, muss sich immer abmelden können. Das
 // Logo beendet die Sitzung; scheitert das, bleibt die Fläche stehen und sagt es (nie still weiter angemeldet).
+//
+// Jede Seite hat ihre Adresse unter `/inhaber` (ADR 0034: kein Router, nur der Pfad). Ein Seitenwechsel ist ein
+// eigener Verlaufseintrag mit der Marke dieser Sitzung; Zurück wechselt so zwischen den Seiten. Erst ein Zurück
+// hinter die erste Seite wirkt wie der Tipp aufs Logo: Bis der Server die Sitzung beendet hat, gilt die Adresse der
+// gezeigten Seite, damit Adresse und Ansicht nie auseinanderlaufen.
 
-export type LoadOwnerShell = () => Promise<{ readonly default: ComponentType<OwnerShellProps> }>;
+export type LoadOwnerShell = () => Promise<{ readonly default: ComponentType<OwnerPagesProps> }>;
 
 export const loadOwnerShellChunk: LoadOwnerShell = async () => {
-  const { OwnerShell } = await import('./OwnerShell');
-  return { default: OwnerShell };
+  const { OwnerPages } = await import('./OwnerPages');
+  return { default: OwnerPages };
 };
 
-export type OwnerLeave = 'idle' | 'pending' | 'failed';
+const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
+  overview: 'Übersicht',
+  closing: 'Tagesabschluss',
+  menu: 'Speisekarte',
+  zones: 'Lieferzonen',
+  hours: 'Öffnungszeiten',
+  staff: 'Mitarbeiter und Geräte',
+  log: 'Protokoll',
+  profile: 'Profil',
+};
+
+interface Said {
+  readonly id: number;
+  readonly text: string;
+}
+
+export type { OwnerLeave };
 
 class ChunkBoundary extends Component<
   { readonly fallback: ReactNode; readonly children: ReactNode },
@@ -73,6 +116,13 @@ export function OwnerArea({
   leave,
   load,
   api,
+  dayApi,
+  closingApi,
+  ordersApi,
+  zonesApi,
+  hoursApi,
+  staffApi,
+  logApi,
   connection,
   onLeave,
   onSessionExpired,
@@ -81,27 +131,92 @@ export function OwnerArea({
   readonly leave: OwnerLeave;
   readonly load: LoadOwnerShell;
   readonly api: OwnerMenuApi;
+  readonly dayApi: OwnerDayApi;
+  readonly closingApi: OwnerClosingApi;
+  readonly ordersApi: OrdersApi;
+  readonly zonesApi: OwnerZonesApi;
+  readonly hoursApi: OwnerHoursApi;
+  readonly staffApi: OwnerStaffApi;
+  readonly logApi: OwnerLogApi;
   readonly connection: ConnectionStatus;
   readonly onLeave: () => void;
   readonly onSessionExpired: () => void;
 }) {
   const name = session.user.display_name;
+  const signedInAt = session.signed_in_at;
+  const [view, setView] = useState<OwnerView>(() => ownerViewFromPath(window.location.pathname));
+  // Der Tag des Tagesabschlusses steht mit im Pfad; `null` ist heute.
+  const [closingDay, setClosingDay] = useState(() => closingDayFromPath(window.location.pathname));
+  // Neueste Werte für den Zurück-Handler, schon vor dem nächsten Ereignis nachgezogen.
+  const viewRef = useRef(view);
+  const closingDayRef = useRef(closingDay);
+  const onLeaveRef = useRef(onLeave);
+  useLayoutEffect(() => {
+    viewRef.current = view;
+    closingDayRef.current = closingDay;
+    onLeaveRef.current = onLeave;
+  });
+  const [said, setSaid] = useState<Said | null>(null);
   // `lazy` merkt sich ein Scheitern für immer; ein neuer Versuch braucht deshalb eine neue Hülle um den Import.
   const [content, setContent] = useState(() => ({ Shell: lazy(load), attempt: 0 }));
   const { Shell, attempt } = content;
   const retry = () => setContent({ Shell: lazy(load), attempt: attempt + 1 });
-  // Ein Blatt des Inhalts ist offen: Kopf und Hinweise dahinter sind inert (Dialog-Muster).
+  // Ein Blatt des Inhalts ist offen: Kopf, Hinweise und Leiste dahinter sind inert (Dialog-Muster).
   const [covered, setCovered] = useState(false);
 
+  const go = useCallback(
+    (next: OwnerView, day: string | null) => {
+      const path = next === 'closing' ? pathForOwnerClosing(day) : pathForOwnerView(next);
+      if (window.location.pathname !== path) {
+        window.history.pushState(ownerAreaEntry(signedInAt), '', path);
+      }
+      setCovered(false);
+      setView(next);
+      setClosingDay(next === 'closing' ? day : null);
+    },
+    [signedInAt],
+  );
+  const navigate = useCallback((next: OwnerView) => go(next, null), [go]);
+  const showClosing = useCallback((day: string | null) => go('closing', day), [go]);
+
+  // Geprüft wird der Eintrag, zu dem es zurückgeht (`event.state`), nicht der aktuelle.
   useEffect(() => {
-    document.title = 'Inhaber · fluvo';
-    return () => {
-      document.title = 'fluvo';
+    const onPopState = (event: PopStateEvent) => {
+      if (isOwnerPath(window.location.pathname) && isOwnerAreaEntryOf(event.state, signedInAt)) {
+        setCovered(false);
+        setView(ownerViewFromPath(window.location.pathname));
+        setClosingDay(closingDayFromPath(window.location.pathname));
+        return;
+      }
+      window.history.replaceState(
+        ownerAreaEntry(signedInAt),
+        '',
+        viewRef.current === 'closing'
+          ? pathForOwnerClosing(closingDayRef.current)
+          : pathForOwnerView(viewRef.current),
+      );
+      onLeaveRef.current();
     };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [signedInAt]);
+
+  useEffect(() => {
+    document.title = `${PAGE_TITLE[view]} · Inhaber · fluvo`;
+  }, [view]);
+  useEffect(
+    () => () => {
+      document.title = 'fluvo';
+    },
+    [],
+  );
+
+  const say = useCallback((text: string) => {
+    setSaid((current) => ({ id: (current?.id ?? 0) + 1, text }));
   }, []);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell has-nav">
       <header className="top" inert={covered}>
         <BrandButton area="Inhaber" busy={leave === 'pending'} onClick={onLeave} />
         <p className="top__meta">
@@ -135,14 +250,42 @@ export function OwnerArea({
           }
         >
           <Shell
-            api={api}
+            view={view}
+            session={session}
+            menuApi={api}
+            dayApi={dayApi}
+            closingApi={closingApi}
+            ordersApi={ordersApi}
+            closingDay={closingDay}
+            zonesApi={zonesApi}
+            hoursApi={hoursApi}
+            staffApi={staffApi}
+            logApi={logApi}
             connection={connection}
-            timezone={session.timezone}
+            leave={leave}
+            onLeave={onLeave}
+            onNavigate={navigate}
+            onShowClosing={showClosing}
             onSessionExpired={onSessionExpired}
             onSheetChange={setCovered}
           />
         </Suspense>
       </ChunkBoundary>
+      <OwnerNavBar
+        current={view}
+        personName={name}
+        onNavigate={navigate}
+        onBlocked={say}
+        inert={covered}
+      />
+      <p className="visually-hidden" role="status">
+        {covered ? '' : (said?.text ?? '')}
+      </p>
+      {said === null ? null : (
+        <div aria-hidden="true">
+          <Toast key={said.id} text={said.text} onDone={() => setSaid(null)} />
+        </div>
+      )}
     </div>
   );
 }

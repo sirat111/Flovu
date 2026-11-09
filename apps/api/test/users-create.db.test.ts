@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { connectMigrator, closeQuietly, type DbClient, runAsTenant } from '@fluvo/db/testing';
@@ -38,6 +39,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
         url: '/api/users',
         headers: { cookie: owner.cookie },
         payload: {
+          idempotency_key: randomUUID(),
           displayName: 'Neue Person (erfunden)',
           role_of_caller: 'owner',
           actor: owner.actor,
@@ -59,7 +61,11 @@ describe('POST /users — createStaffUser behind the owner session', () => {
           method: 'POST',
           url: '/api/users',
           headers: { cookie: owner.cookie },
-          payload: { displayName: 'Neue Person (erfunden)', pin: badPin },
+          payload: {
+            idempotency_key: randomUUID(),
+            displayName: 'Neue Person (erfunden)',
+            pin: badPin,
+          },
         });
         expect(res.statusCode).toBe(400);
         expect(res.body).not.toContain(badPin);
@@ -79,7 +85,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
           method: 'POST',
           url: '/api/users',
           headers: { cookie: owner.cookie },
-          payload: { role, displayName: 'Neue Person (erfunden)' },
+          payload: { idempotency_key: randomUUID(), role, displayName: 'Neue Person (erfunden)' },
         });
         expect(res.statusCode).toBe(400);
       }
@@ -103,7 +109,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
         method: 'POST',
         url: '/api/users',
         headers: { cookie: owner.cookie },
-        payload: { displayName: 'Neue Person (erfunden)' },
+        payload: { idempotency_key: randomUUID(), displayName: 'Neue Person (erfunden)' },
       });
       expect(res.statusCode).toBe(201);
       const { user_id } = res.json() as { user_id: string };
@@ -128,7 +134,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
         method: 'POST',
         url: '/api/users',
         headers: { cookie: annahme.cookie },
-        payload: { displayName: 'Neue Person (erfunden)' },
+        payload: { idempotency_key: randomUUID(), displayName: 'Neue Person (erfunden)' },
       });
       expect(asAnnahme.statusCode).toBe(403);
 
@@ -136,7 +142,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
         method: 'POST',
         url: '/api/users',
         headers: { cookie: owner.cookie },
-        payload: { displayName: 'Neue Person (erfunden)' },
+        payload: { idempotency_key: randomUUID(), displayName: 'Neue Person (erfunden)' },
       });
       expect(asOwner.statusCode).toBe(201);
     } finally {
@@ -154,7 +160,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
         method: 'POST',
         url: '/api/users',
         headers: { cookie: ownerA.cookie },
-        payload: { displayName: 'A-Person (erfunden)' },
+        payload: { idempotency_key: randomUUID(), displayName: 'A-Person (erfunden)' },
       });
       expect(created.statusCode).toBe(201);
       const { user_id } = created.json() as { user_id: string };
@@ -181,7 +187,7 @@ describe('POST /users — createStaffUser behind the owner session', () => {
         method: 'POST',
         url: '/api/users',
         headers: { cookie: owner.cookie },
-        payload: { displayName: 'Neue Person (erfunden)' },
+        payload: { idempotency_key: randomUUID(), displayName: 'Neue Person (erfunden)' },
       });
       expect(res.statusCode).toBe(201);
 

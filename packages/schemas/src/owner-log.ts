@@ -1,0 +1,406 @@
+import { z } from 'zod';
+import { HistoryActorKindSchema } from './actor.js';
+import { AllergenSchema, AllergensSchema } from './allergen.js';
+import { DeliveryZoneAreaSchema } from './delivery-zone.js';
+import { DeviceKindSchema } from './device.js';
+import { NonNegativeCentsSchema } from './money.js';
+import { ClosureKindSchema, TimeOfDaySchema, WeekdaySchema } from './opening-hours.js';
+import { OpeningWindowEventSchema } from './opening-hours-commands.js';
+import { OrderEventTypeSchema } from './order-event.js';
+import { TaxRateSchema } from './tax-rate.js';
+import { UserRoleSchema } from './user-role.js';
+
+// Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): wer wann was an Karte, Zeiten, Zonen und Personen
+// geaendert hat. Gelesen werden nur die Pflege-Ereignisse aus dem Event-Log, nie Bestell-Ereignisse, Anmeldungen,
+// Einladungen oder Kassen-Ereignisse. Hier steht die eine Zuordnung Ereignisart → Bereich.
+
+export const OwnerLogAreaSchema = z.enum(['menu', 'hours_zones', 'ki_stop', 'people']);
+export type OwnerLogArea = z.infer<typeof OwnerLogAreaSchema>;
+
+export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
+  'menu_item.created',
+  'menu_item.archived',
+  'menu_item.restored',
+  'menu_item.price_changed',
+  'menu_item.allergens_changed',
+  'menu_item.tax_rate_changed',
+  'menu_item.availability_changed',
+  'menu_item.details_changed',
+  'menu_ingredient.created',
+  'menu_ingredient.updated',
+  'menu_ingredient.archived',
+  'menu_option.created',
+  'menu_option.price_changed',
+  'menu_option.archived',
+  'menu_option.restored',
+  'delivery_zone.created',
+  'delivery_zone.updated',
+  'delivery_zone.archived',
+  'delivery_zone.area_added',
+  'delivery_zone.area_removed',
+  'pickup_time.changed',
+  'opening_hours.changed',
+  'closure.added',
+  'closure.removed',
+  'staff.created',
+  'staff.pin_set',
+  'staff.deactivated',
+  'device.registered',
+  'device.revoked',
+]);
+export type OwnerLogEventType = z.infer<typeof OwnerLogEventTypeSchema>;
+
+// „KI und Stopp“ hat noch keine Ereignisse; der Bereich bleibt leer, bis es sie gibt.
+export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> = {
+  'menu_item.created': 'menu',
+  'menu_item.archived': 'menu',
+  'menu_item.restored': 'menu',
+  'menu_item.price_changed': 'menu',
+  'menu_item.allergens_changed': 'menu',
+  'menu_item.tax_rate_changed': 'menu',
+  'menu_item.availability_changed': 'menu',
+  'menu_item.details_changed': 'menu',
+  'menu_ingredient.created': 'menu',
+  'menu_ingredient.updated': 'menu',
+  'menu_ingredient.archived': 'menu',
+  'menu_option.created': 'menu',
+  'menu_option.price_changed': 'menu',
+  'menu_option.archived': 'menu',
+  'menu_option.restored': 'menu',
+  'delivery_zone.created': 'hours_zones',
+  'delivery_zone.updated': 'hours_zones',
+  'delivery_zone.archived': 'hours_zones',
+  'delivery_zone.area_added': 'hours_zones',
+  'delivery_zone.area_removed': 'hours_zones',
+  'pickup_time.changed': 'hours_zones',
+  'opening_hours.changed': 'hours_zones',
+  'closure.added': 'hours_zones',
+  'closure.removed': 'hours_zones',
+  'staff.created': 'people',
+  'staff.pin_set': 'people',
+  'staff.deactivated': 'people',
+  'device.registered': 'people',
+  'device.revoked': 'people',
+};
+
+// Die Arten eines Bereichs; ohne Bereich alle Arten des Protokolls.
+export function ownerLogTypesOf(area?: OwnerLogArea): OwnerLogEventType[] {
+  return OwnerLogEventTypeSchema.options.filter(
+    (type) => area === undefined || OWNER_LOG_AREA[type] === area,
+  );
+}
+
+// Feste Obergrenze je Seite; die Uebersicht fragt weniger.
+export const OWNER_LOG_PAGE_LIMIT = 50;
+
+// --- Lese-Formen der Payloads, soweit eine Zeile sie braucht --------------------------------------------------------
+// Andere Felder werden ignoriert. Eine Payload, die nicht passt, faellt einzeln heraus (das Protokoll ist
+// unveraenderlich, ein Fehler darf nicht die ganze Seite kosten). Wo der Schreiber schon eine Form hat, gilt sie.
+
+export const MenuItemRefPayloadSchema = z.object({ item_id: z.uuid() });
+
+export const MenuItemAvailabilityPayloadSchema = z.object({
+  item_id: z.uuid(),
+  available: z.boolean(),
+});
+
+export const MenuItemPricePayloadSchema = z.object({
+  item_id: z.uuid(),
+  variant_id: z.uuid(),
+  from: NonNegativeCentsSchema,
+  to: NonNegativeCentsSchema,
+});
+
+export const MenuItemAllergensPayloadSchema = z.object({
+  item_id: z.uuid(),
+  from: AllergensSchema,
+  to: AllergensSchema,
+  warning_confirmed: z.boolean().default(false),
+});
+
+export const MenuItemTaxRatePayloadSchema = z.object({
+  item_id: z.uuid(),
+  from: TaxRateSchema,
+  to: TaxRateSchema,
+  warning_confirmed: z.boolean().default(false),
+});
+
+export const MenuItemDetailsPayloadSchema = z.object({
+  item_id: z.uuid(),
+  name_changed: z.boolean(),
+  item_number_changed: z.boolean(),
+  category_changed: z.boolean(),
+});
+
+export const MenuIngredientCreatedPayloadSchema = z.object({
+  item_id: z.uuid(),
+  ingredient_id: z.uuid(),
+  credit_cents: NonNegativeCentsSchema,
+});
+
+export const MenuIngredientUpdatedPayloadSchema = z.object({
+  item_id: z.uuid(),
+  ingredient_id: z.uuid(),
+  name_changed: z.boolean(),
+  credit_from: NonNegativeCentsSchema,
+  credit_to: NonNegativeCentsSchema,
+});
+
+export const MenuIngredientRefPayloadSchema = z.object({
+  item_id: z.uuid(),
+  ingredient_id: z.uuid(),
+});
+
+export const DeliveryZoneRefPayloadSchema = z.object({ zone_id: z.uuid() });
+
+const MinutesSchema = z.number().int().nonnegative();
+
+export const DeliveryZoneUpdatedPayloadSchema = z.object({
+  zone_id: z.uuid(),
+  name_changed: z.boolean(),
+  delivery_time_from: MinutesSchema.nullable(),
+  delivery_time_to: MinutesSchema.nullable(),
+  delivery_fee_from: NonNegativeCentsSchema.nullable(),
+  delivery_fee_to: NonNegativeCentsSchema.nullable(),
+  min_order_from: NonNegativeCentsSchema.nullable(),
+  min_order_to: NonNegativeCentsSchema.nullable(),
+});
+
+export const PickupTimePayloadSchema = z.object({ from: MinutesSchema, to: MinutesSchema });
+
+export const StaffRefPayloadSchema = z.object({ user_id: z.uuid() });
+
+export const DeviceRefPayloadSchema = z.object({ device_id: z.uuid() });
+
+// --- Antwort ------------------------------------------------------------------------------------------------------
+// Namen von Gericht, Groesse, Zutat, Extra, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
+// gespeichert ist nur die ID). `null`: Es gibt die Zeile nicht mehr. Keine Kundendaten, keine Bestellungen.
+
+const NameSchema = z.string().nullable();
+
+const MenuItemEntryShape = { item: NameSchema } as const;
+
+export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.enum(['menu_item.created', 'menu_item.archived', 'menu_item.restored']),
+      ...MenuItemEntryShape,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_item.availability_changed'),
+      ...MenuItemEntryShape,
+      available: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_item.price_changed'),
+      ...MenuItemEntryShape,
+      variant: NameSchema,
+      from_cents: NonNegativeCentsSchema,
+      to_cents: NonNegativeCentsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_item.allergens_changed'),
+      ...MenuItemEntryShape,
+      added: z.array(AllergenSchema),
+      removed: z.array(AllergenSchema),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_item.tax_rate_changed'),
+      ...MenuItemEntryShape,
+      from: TaxRateSchema,
+      to: TaxRateSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_item.details_changed'),
+      ...MenuItemEntryShape,
+      name_changed: z.boolean(),
+      item_number_changed: z.boolean(),
+      category_changed: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_ingredient.created'),
+      ...MenuItemEntryShape,
+      ingredient: NameSchema,
+      credit_cents: NonNegativeCentsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_ingredient.updated'),
+      ...MenuItemEntryShape,
+      ingredient: NameSchema,
+      name_changed: z.boolean(),
+      credit_from_cents: NonNegativeCentsSchema,
+      credit_to_cents: NonNegativeCentsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_ingredient.archived'),
+      ...MenuItemEntryShape,
+      ingredient: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_option.created'),
+      ...MenuItemEntryShape,
+      option: NameSchema,
+      // Je Groesse in der Reihenfolge der Payload; `variant` ist der Name der Groesse beim Lesen.
+      surcharges: z.array(
+        z.object({ variant: NameSchema, surcharge_cents: NonNegativeCentsSchema }).strict(),
+      ),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_option.price_changed'),
+      ...MenuItemEntryShape,
+      option: NameSchema,
+      variant: NameSchema,
+      // `null`: Fuer diese Groesse gab es vorher keinen Aufpreis.
+      from_cents: NonNegativeCentsSchema.nullable(),
+      to_cents: NonNegativeCentsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['menu_option.archived', 'menu_option.restored']),
+      ...MenuItemEntryShape,
+      option: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['delivery_zone.created', 'delivery_zone.archived']),
+      zone: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('delivery_zone.updated'),
+      zone: NameSchema,
+      name_changed: z.boolean(),
+      delivery_time_from: MinutesSchema.nullable(),
+      delivery_time_to: MinutesSchema.nullable(),
+      delivery_fee_from_cents: NonNegativeCentsSchema.nullable(),
+      delivery_fee_to_cents: NonNegativeCentsSchema.nullable(),
+      min_order_from_cents: NonNegativeCentsSchema.nullable(),
+      min_order_to_cents: NonNegativeCentsSchema.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['delivery_zone.area_added', 'delivery_zone.area_removed']),
+      zone: NameSchema,
+      postal_code: DeliveryZoneAreaSchema.shape.postal_code,
+      district: DeliveryZoneAreaSchema.shape.district,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('pickup_time.changed'),
+      from_minutes: MinutesSchema,
+      to_minutes: MinutesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('opening_hours.changed'),
+      weekday: WeekdaySchema,
+      windows: z.array(OpeningWindowEventSchema),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['closure.added', 'closure.removed']),
+      kind: ClosureKindSchema,
+      date_from: z.iso.date(),
+      date_to: z.iso.date(),
+      special_open: TimeOfDaySchema.nullable(),
+      special_close: TimeOfDaySchema.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['staff.created', 'staff.pin_set', 'staff.deactivated']),
+      person: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['device.registered', 'device.revoked']),
+      device: NameSchema,
+      kind: DeviceKindSchema.nullable(),
+    })
+    .strict(),
+]);
+export type OwnerLogChange = z.infer<typeof OwnerLogChangeSchema>;
+
+// Wer geaendert hat. Name und Rolle nur bei einer Person (`staff`), live aus `users` (ADR 0052, nur fuer den Inhaber).
+export const OwnerLogActorSchema = z
+  .object({
+    kind: HistoryActorKindSchema,
+    name: NameSchema,
+    role: UserRoleSchema.nullable(),
+  })
+  .strict();
+export type OwnerLogActor = z.infer<typeof OwnerLogActorSchema>;
+
+// Weiterblaettern rueckwaerts: Zeitpunkt in voller Genauigkeit der Datenbank (Mikrosekunden) und ID als Gleichstand.
+export const OwnerLogCursorSchema = z.object({ at: z.iso.datetime(), id: z.uuid() }).strict();
+export type OwnerLogCursor = z.infer<typeof OwnerLogCursorSchema>;
+
+export const OwnerLogEntrySchema = z
+  .object({
+    id: z.uuid(),
+    at: z.iso.datetime(),
+    area: OwnerLogAreaSchema,
+    actor: OwnerLogActorSchema,
+    // Steuersatz und Allergene speichert der Kern nur nach bestaetigter Warnung (FA-12).
+    warning_confirmed: z.boolean(),
+    change: OwnerLogChangeSchema,
+  })
+  .strict()
+  .refine((entry) => OWNER_LOG_AREA[entry.change.type] === entry.area, {
+    message: 'area must match the event type',
+    path: ['area'],
+  });
+export type OwnerLogEntry = z.infer<typeof OwnerLogEntrySchema>;
+
+export const OwnerLogResponseSchema = z
+  .object({
+    entries: z.array(OwnerLogEntrySchema).max(OWNER_LOG_PAGE_LIMIT),
+    // `null`: Es gibt nichts Aelteres.
+    next: OwnerLogCursorSchema.nullable(),
+  })
+  .strict();
+export type OwnerLogResponse = z.infer<typeof OwnerLogResponseSchema>;
+
+// Query von `GET /owner-log`. `before_at` und `before_id` nur zusammen; `role` filtert nach der Rolle der Person.
+export const OwnerLogQuerySchema = z
+  .object({
+    area: OwnerLogAreaSchema.optional(),
+    role: UserRoleSchema.optional(),
+    before_at: OwnerLogCursorSchema.shape.at.optional(),
+    before_id: OwnerLogCursorSchema.shape.id.optional(),
+    limit: z.coerce.number().int().min(1).max(OWNER_LOG_PAGE_LIMIT).optional(),
+  })
+  .strict()
+  .refine((query) => (query.before_at === undefined) === (query.before_id === undefined), {
+    message: 'before_at and before_id go together',
+    path: ['before_at'],
+  });
+export type OwnerLogQuery = z.infer<typeof OwnerLogQuerySchema>;

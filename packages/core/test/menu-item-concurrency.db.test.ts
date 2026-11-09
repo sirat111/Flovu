@@ -2,7 +2,12 @@
 // Transaktionen wirklich nebenlaeufig auf getrennten Verbindungen.
 process.env['FLUVO_PG_POOL_MAX'] = '4';
 
-import { archiveMenuItem, setMenuItemAvailability, updateMenuItem } from '@fluvo/core';
+import {
+  archiveMenuItem,
+  changeMenuItemLegal,
+  setMenuItemAvailability,
+  updateMenuItem,
+} from '@fluvo/core';
 import { withTenant, type Tx } from '@fluvo/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -233,24 +238,24 @@ describe('menu commands are safe under concurrency (row lock, exactly one event)
   });
 
   it('two concurrent allergen changes to the same set write exactly one event', async () => {
+    // Beide bestaetigen denselben Stand; die zweite findet danach schon den Zielstand vor.
+    const legal = (itemId: string) => ({
+      role: 'owner' as const,
+      actor: OWNER,
+      item_id: itemId,
+      allergens: ['gluten' as const],
+      warning: { confirmed: true as const, allergens_before: [] },
+    });
     const itemId = await seedItem(migrator, tenant.id, categoryId, { allergens: [] });
     await seedVariant(migrator, tenant.id, itemId);
     const barrier = makeBarrier(2);
 
     const [r1, r2] = await Promise.all([
-      withTenant<GuardResult>(tenant.id, (tx) =>
-        updateMenuItem(
-          barrieredTx(tx, barrier),
-          { role: 'owner', actor: OWNER, item_id: itemId, allergens: ['gluten'] },
-          { now: () => T1 },
-        ),
+      withTenant(tenant.id, (tx) =>
+        changeMenuItemLegal(barrieredTx(tx, barrier), legal(itemId), { now: () => T1 }),
       ),
-      withTenant<GuardResult>(tenant.id, (tx) =>
-        updateMenuItem(
-          barrieredTx(tx, barrier),
-          { role: 'owner', actor: OWNER, item_id: itemId, allergens: ['gluten'] },
-          { now: () => T2 },
-        ),
+      withTenant(tenant.id, (tx) =>
+        changeMenuItemLegal(barrieredTx(tx, barrier), legal(itemId), { now: () => T2 }),
       ),
     ]);
 

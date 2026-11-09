@@ -102,10 +102,21 @@ export function businessDayBoundsUtc(
   timezone: string,
   cutoff = '04:00',
 ): { readonly start: Date; readonly end: Date } {
+  return businessDayBoundsForDate(businessDateFor(now, timezone, cutoff), timezone, cutoff);
+}
+
+// UTC-Grenzen [start, end) eines benannten Geschaeftstags (`YYYY-MM-DD`), etwa fuer den Abschluss eines Vortags.
+export function businessDayBoundsForDate(
+  businessDate: string,
+  timezone: string,
+  cutoff = '04:00',
+): { readonly start: Date; readonly end: Date } {
   const cutoffAt = cutoffMinutes(cutoff);
-  const [year, month, day] = businessDateFor(now, timezone, cutoff).split('-').map(Number);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(businessDate);
+  if (match === null) throw new RangeError('businessDate must be YYYY-MM-DD');
+  const [year, month, day] = match.slice(1).map(Number);
   if (year === undefined || month === undefined || day === undefined) {
-    throw new Error('businessDayBoundsUtc: unerwartetes Geschaeftstag-Format');
+    throw new RangeError('businessDate must be YYYY-MM-DD');
   }
   const start = zonedWallTimeToUtc(year, month, day, cutoffAt, timezone);
   const nextDay = new Date(Date.UTC(year, month - 1, day) + MS_PER_DAY);
