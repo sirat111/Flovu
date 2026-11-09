@@ -2,10 +2,9 @@ import { z } from 'zod';
 import { OrderIdSchema } from './order-id.js';
 import { ActorSchema } from './actor.js';
 import { IdempotencyKeyReusedSchema, IdempotencyKeySchema } from './idempotency-key.js';
-import { CancelReasonSchema, MAX_END_REASON_NOTE_LENGTH } from './order-end-reason.js';
+import { CancelReasonSchema, EndReasonNoteSchema } from './order-end-reason.js';
 import { OrderStatusSchema } from './order-status.js';
 import { UserRoleSchema } from './user-role.js';
-import { NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS } from './street.js';
 
 // Storno (FA-11). Der Zahlungsstand ist bewusst kein Eingabefeld: der Kern leitet ihn serverseitig ab,
 // ein vom Client gemeldetes `payment_recorded` lehnt das strikte Schema ab (ADR 0023). Rolle und Akteur
@@ -17,13 +16,7 @@ export const CancelOrderInputSchema = z
     role: UserRoleSchema,
     actor: ActorSchema,
     reason: CancelReasonSchema,
-    note: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MAX_END_REASON_NOTE_LENGTH)
-      .regex(NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS)
-      .optional(),
+    note: EndReasonNoteSchema.optional(),
     idempotency_key: IdempotencyKeySchema.optional(),
   })
   .strict();

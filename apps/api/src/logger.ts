@@ -71,7 +71,8 @@ interface SerializedError {
 // Zweite Sicherung (Skill fluvo-compliance): Gelangt doch ein Objekt mit Personendaten- oder Anmeldefeldern in
 // einen Logaufruf, schwaerzt pino sie nach dem Feldnamen, oben und eine Ebene tiefer. Tiefer reicht ein
 // Feldname-Pfad in pino nicht; dort gilt allein die Sorgfalt des Aufrufers. `delivery_*` steht einzeln, weil
-// pino keine Praefixe kennt. `note` deckt auch `closures.note`.
+// pino keine Praefixe kennt. `note` deckt auch `closures.note`. Neue Felder auch im Muster `pii` des
+// Hooks (.claude/hooks/post-edit-checks.mjs) eintragen und umgekehrt.
 const REDACTED_FIELDS = [
   // Personendaten
   'contact_name',

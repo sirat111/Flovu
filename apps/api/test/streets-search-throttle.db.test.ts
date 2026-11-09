@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
-import type { ApiDeps } from '../src/deps.js';
 import { closeQuietly, connectMigrator, type DbClient } from '@fluvo/db/testing';
 import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture.js';
 import {
@@ -9,6 +7,7 @@ import {
   seedDeliveryStreets,
   type DeliveryFixture,
 } from './helpers/delivery-fixture.js';
+import { movableClock } from './helpers/clock.js';
 
 // Die Straßensuche wird beim Tippen oft aufgerufen und ist gedrosselt — mit einer eigenen Instanz,
 // getrennt von Rufnummern- und Artikelsuche (ADR 0036 D2): Standard 60 je Minute und Gerät, darüber
@@ -18,16 +17,6 @@ const START = new Date('2026-10-06T10:00:00.000Z');
 const DEFAULT_LIMIT = 60;
 const WINDOW_MS = 60_000;
 const PREFIX = 'lindenw';
-
-function movableClock(start: Date): { readonly deps: ApiDeps; advance(ms: number): void } {
-  let now = start;
-  return {
-    deps: { now: () => now, newId: () => randomUUID(), randomBytes: (n) => randomBytes(n) },
-    advance(ms: number): void {
-      now = new Date(now.getTime() + ms);
-    },
-  };
-}
 
 describe('POST /api/streets/search throttle', () => {
   let migrator: DbClient;

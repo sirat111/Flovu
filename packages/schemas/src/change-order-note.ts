@@ -3,7 +3,7 @@ import { OrderIdSchema } from './order-id.js';
 import { ActorSchema } from './actor.js';
 import { MAX_NOTE_LENGTH } from './create-order.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
-import { NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS } from './street.js';
+import { multiLineText } from './street.js';
 import { UserRoleSchema } from './user-role.js';
 
 // Notiz einer offenen Bestellung aendern (FA-11 3d): Klasse a (ADR 0016), keine Fassung und kein Betrag,
@@ -19,13 +19,7 @@ export const ChangeOrderNoteInputSchema = z
     actor: ActorSchema,
     // Pflicht, weil daran die Wiederholung haengt: Eine zweite Anfrage kann einen anderen Text tragen.
     idempotency_key: IdempotencyKeySchema,
-    note: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MAX_NOTE_LENGTH)
-      .regex(NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS)
-      .nullable(),
+    note: multiLineText(MAX_NOTE_LENGTH).nullable(),
   })
   .strict();
 export type ChangeOrderNoteInput = z.infer<typeof ChangeOrderNoteInputSchema>;

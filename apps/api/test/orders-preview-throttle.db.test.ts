@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
-import type { ApiDeps } from '../src/deps.js';
 import { closeQuietly, connectMigrator, type DbClient } from '@fluvo/db/testing';
 import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture.js';
 import {
@@ -10,6 +8,8 @@ import {
   TUESDAY_NOON_BERLIN,
   type PreviewFixture,
 } from './helpers/preview-fixture.js';
+import { movableClock } from './helpers/clock.js';
+import { SLOW_MACHINE_TIMEOUT_MS } from './helpers/throttle.js';
 
 // Die Vorschau wird beim Tippen oft aufgerufen und ist deshalb gedrosselt — mit einer eigenen Instanz,
 // getrennt von der Rufnummernsuche (ADR 0036 D2): Standard 60 je Minute und Geraet, darueber 429 mit
@@ -22,17 +22,6 @@ import {
 
 const DEFAULT_LIMIT = 60;
 const WINDOW_MS = 60_000;
-const SLOW_MACHINE_TIMEOUT_MS = 60_000;
-
-function movableClock(start: Date): { readonly deps: ApiDeps; advance(ms: number): void } {
-  let now = start;
-  return {
-    deps: { now: () => now, newId: () => randomUUID(), randomBytes: (n) => randomBytes(n) },
-    advance(ms: number): void {
-      now = new Date(now.getTime() + ms);
-    },
-  };
-}
 
 describe('POST /api/orders/preview throttle', () => {
   let migrator: DbClient;

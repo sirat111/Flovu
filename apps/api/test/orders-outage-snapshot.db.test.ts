@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   closeQuietly,
   connectMigrator,
@@ -9,7 +9,6 @@ import {
 import { OutageOrdersResponseSchema } from '@fluvo/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import type { ApiDeps } from '../src/deps.js';
 import { seedSignedInSession, unknownSessionCookie } from './helpers/auth-fixture.js';
 import {
   clockAt,
@@ -19,6 +18,7 @@ import {
   TUESDAY_NOON_BERLIN,
   type PreviewFixture,
 } from './helpers/preview-fixture.js';
+import { movableClock } from './helpers/clock.js';
 
 // `GET /api/orders/outage-snapshot`: der Stand für den Internetausfall (ADR 0013, Q10). Alle offenen
 // Bestellungen mit Gerichten und Notizen in einem Aufruf, hinter der Sitzung, ohne Name, Rufnummer und PLZ. Die
@@ -42,16 +42,6 @@ function collectingLog(lines: string[]) {
       write(line: string): void {
         lines.push(line);
       },
-    },
-  };
-}
-
-function movableClock(start: Date): { readonly deps: ApiDeps; advance(ms: number): void } {
-  let now = start;
-  return {
-    deps: { now: () => now, newId: () => randomUUID(), randomBytes: (n) => randomBytes(n) },
-    advance(ms: number): void {
-      now = new Date(now.getTime() + ms);
     },
   };
 }

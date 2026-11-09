@@ -93,6 +93,9 @@ export interface OrderCommandsOptions {
 const NOTHING_LEFT = { kind: 'done' } as const satisfies AddressSaveOutcome &
   NoteSaveOutcome &
   TimeSaveOutcome;
+const KEY_REUSED = { kind: 'failed', failure: 'key_reused' } as const satisfies AddressSaveOutcome &
+  NoteSaveOutcome &
+  TimeSaveOutcome;
 
 // „Schließen“ im Detailblatt: bleibender Fokus-Ort, wenn der auslösende Knopf mit dem neuen Stand wegfällt.
 function detailCloseButton(): HTMLElement | null {
@@ -419,6 +422,13 @@ export function useOrderCommands(options: OrderCommandsOptions) {
     [showToast, focusAfterRef, requestFocus],
   );
 
+  // Der Schlüssel gehört schon einer anderen Bestellung oder einem anderen Befehl: Das Blatt bleibt offen
+  // und sagt es an, gilt für Adresse, Notiz und Zeit gleich.
+  const failKeyReused = useCallback(() => {
+    setLayer((open) => (open === null ? null : { ...open, busy: false, failure: 'key_reused' }));
+    return KEY_REUSED;
+  }, []);
+
   const saveAddress = useCallback(
     async (body: CompleteDeliveryAddressBody): Promise<AddressSaveOutcome> => {
       const shown = layerRef.current;
@@ -451,12 +461,6 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       }
       if (!mountedRef.current) return NOTHING_LEFT;
       const stopBusy = () => setLayer((open) => (open === null ? null : { ...open, busy: false }));
-      const keyReused = (): AddressSaveOutcome => {
-        setLayer((open) =>
-          open === null ? null : { ...open, busy: false, failure: 'key_reused' },
-        );
-        return { kind: 'failed', failure: 'key_reused' };
-      };
       switch (result.status) {
         case 'ok':
           finishAddress(target.orderNumber);
@@ -473,7 +477,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
           stopBusy();
           return { kind: 'fields', paths: result.paths };
         case 'conflict': {
-          if (result.error === 'idempotency_key_reused') return keyReused();
+          if (result.error === 'idempotency_key_reused') return failKeyReused();
           if (result.error === 'not_open') {
             setStale({ command: 'address', orderNumber: target.orderNumber });
             finish(target.id, 'layer', null);
@@ -512,7 +516,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
         }
       }
     },
-    [isBusy, showBusy, sayIfBlocked, acquire, release, finish, finishAddress],
+    [isBusy, showBusy, sayIfBlocked, acquire, release, finish, finishAddress, failKeyReused],
   );
 
   // Die Ansicht „Ändern“ führt ihren Zettel selbst; hier hängen nur Sperre und Neuladen. `null`: Es ging nichts
@@ -615,12 +619,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
           stopBusy();
           return { kind: 'fields' };
         case 'conflict':
-          if (result.error === 'idempotency_key_reused') {
-            setLayer((open) =>
-              open === null ? null : { ...open, busy: false, failure: 'key_reused' },
-            );
-            return { kind: 'failed', failure: 'key_reused' };
-          }
+          if (result.error === 'idempotency_key_reused') return failKeyReused();
           if (result.error === 'not_amendable') {
             setStale({ command: 'note', orderNumber: target.orderNumber });
             finish(target.id, 'layer', null);
@@ -653,6 +652,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       showToast,
       focusAfterRef,
       requestFocus,
+      failKeyReused,
     ],
   );
 
@@ -711,12 +711,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
             stopBusy();
             return { kind: 'rejected', error: result.error };
           }
-          if (result.error === 'idempotency_key_reused') {
-            setLayer((open) =>
-              open === null ? null : { ...open, busy: false, failure: 'key_reused' },
-            );
-            return { kind: 'failed', failure: 'key_reused' };
-          }
+          if (result.error === 'idempotency_key_reused') return failKeyReused();
           // Beendet, von einem anderen Tag oder ein unlesbarer Konflikt: Der neue Stand klärt es.
           if (result.error === 'replay_mismatch') {
             stopBusy();
@@ -748,6 +743,7 @@ export function useOrderCommands(options: OrderCommandsOptions) {
       showToast,
       focusAfterRef,
       requestFocus,
+      failKeyReused,
     ],
   );
 
