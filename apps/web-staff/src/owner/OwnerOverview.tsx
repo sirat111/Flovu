@@ -40,6 +40,7 @@ export interface OwnerOverviewProps {
   // `null`: heute; sonst ein nicht abgeschlossener Vortag.
   readonly onShowClosing: (day: string | null) => void;
   readonly onShowZones: () => void;
+  readonly onShowHours: () => void;
   readonly onShowStaff: () => void;
   readonly onSessionExpired: () => void;
 }
@@ -65,8 +66,8 @@ interface MissingArea {
   readonly icon: ReactNode;
 }
 
-// Reihenfolge wie im Prototyp: Tagesabschluss, Speisekarte, Lieferzonen, dann der Rest.
-const AFTER_ZONES: readonly MissingArea[] = [{ title: 'Öffnungszeiten', icon: <ClockIcon /> }];
+// Reihenfolge wie im Prototyp: Tagesabschluss, Speisekarte, Lieferzonen, Öffnungszeiten, Mitarbeiter und Geräte,
+// dann der Rest.
 const AFTER_STAFF: readonly MissingArea[] = [
   { title: 'KI und Annahmestopp', icon: <PhoneIcon /> },
   { title: 'Protokoll', icon: <LogIcon /> },
@@ -127,6 +128,7 @@ export function OwnerOverview({
   onShowMenu,
   onShowClosing,
   onShowZones,
+  onShowHours,
   onShowStaff,
   onSessionExpired,
 }: OwnerOverviewProps) {
@@ -355,9 +357,18 @@ export function OwnerOverview({
                 </span>
                 <ChevronIcon className="icon" />
               </a>
-              {AFTER_ZONES.map((area) => (
-                <MissingTile key={area.title} area={area} />
-              ))}
+              <a
+                className="tile"
+                href={pathForOwnerView('hours')}
+                onClick={withoutReload(onShowHours)}
+              >
+                <ClockIcon />
+                <span className="tile__text">
+                  <b>Öffnungszeiten</b>
+                  <span>Woche, Urlaub, Feiertage</span>
+                </span>
+                <ChevronIcon className="icon" />
+              </a>
               <a
                 className="tile"
                 href={pathForOwnerView('staff')}

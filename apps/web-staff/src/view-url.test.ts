@@ -133,4 +133,10 @@ describe('view-url: Seiten des Inhaberbereichs', () => {
     expect(ownerViewFromPath('/inhaber/lieferzonen/')).toBe('zones');
     expect(isOwnerPath(pathForOwnerView('zones'))).toBe(true);
   });
+
+  it('kennt die Öffnungszeiten unter „/inhaber/oeffnungszeiten"', () => {
+    expect(pathForOwnerView('hours')).toBe('/inhaber/oeffnungszeiten');
+    expect(ownerViewFromPath('/inhaber/oeffnungszeiten/')).toBe('hours');
+    expect(isOwnerPath(pathForOwnerView('hours'))).toBe(true);
+  });
 });

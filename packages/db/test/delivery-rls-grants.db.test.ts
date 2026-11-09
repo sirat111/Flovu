@@ -5,8 +5,8 @@ import { seedDeliveryZone, seedDeliveryZoneArea } from './helpers/seed-delivery.
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
 // Laufzeit-Verhalten der Liefer-Stammdaten (fluvo_app). Lieferzonen pflegt der Inhaber (Migration 0024, Q47):
-// anlegen und spaltenweise aendern ja, loeschen nie (archivieren), und nur im eigenen Tenant. Oeffnungszeiten
-// bleiben nur lesbar. Die reinen Rechte-/RLS-Flag-Pruefungen stehen in grants-matrix.db.test.ts und
+// anlegen und spaltenweise aendern ja, loeschen nie (archivieren), und nur im eigenen Tenant. Oeffnungszeiten und
+// Ausnahmen ebenso (Migration 0025): anlegen und archivieren, nie loeschen. Die reinen Rechte-/RLS-Flag-Pruefungen stehen in grants-matrix.db.test.ts und
 // rls-catalogue.db.test.ts.
 
 describe('delivery master-data at runtime (fluvo_app)', () => {
@@ -111,15 +111,59 @@ describe('delivery master-data at runtime (fluvo_app)', () => {
     ).rejects.toMatchObject({ code: '23505' });
   });
 
-  it('denies INSERT into opening_hours at runtime (SQLSTATE 42501)', async () => {
+  // Die Pflege der Oeffnungszeiten serialisiert sich ueber `select … for update` auf die eigene Tenant-Zeile. Das
+  // braucht UPDATE auf mindestens eine Spalte von `tenants` (heute `pickup_time_minutes`, Migration 0024).
+  it('lets fluvo_app lock its own tenant row, never another one', async () => {
+    const own = await runAsTenant(app, tenant.id, () =>
+      app.query(`select id from tenants where id = $1 for update`, [tenant.id]),
+    );
+    expect(own.rows).toHaveLength(1);
+    const foreign = await runAsTenant(app, tenant.id, () =>
+      app.query(`select id from tenants where id = $1 for update`, [other.id]),
+    );
+    expect(foreign.rows).toHaveLength(0);
+  });
+
+  it('allows INSERT into opening_hours and archiving, but never DELETE or a changed time', async () => {
+    await runAsTenant(app, tenant.id, () =>
+      app.query(
+        `insert into opening_hours (tenant_id, weekday, open_time, close_time)
+           values ($1, 2, '11:00', '22:00')`,
+        [tenant.id],
+      ),
+    );
+    await runAsTenant(app, tenant.id, () =>
+      app.query(`update opening_hours set archived_at = now() where weekday = 2`),
+    );
+    await expect(
+      runAsTenant(app, tenant.id, () =>
+        app.query(`update opening_hours set close_time = '23:00' where weekday = 2`),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      runAsTenant(app, tenant.id, () => app.query(`delete from opening_hours where weekday = 2`)),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('allows INSERT into closures for the own tenant, never for another or DELETE', async () => {
+    await runAsTenant(app, tenant.id, () =>
+      app.query(
+        `insert into closures (tenant_id, kind, date_from, date_to)
+           values ($1, 'feiertag', '2026-12-24', '2026-12-24')`,
+        [tenant.id],
+      ),
+    );
     await expect(
       runAsTenant(app, tenant.id, () =>
         app.query(
-          `insert into opening_hours (tenant_id, weekday, open_time, close_time)
-             values ($1, 2, '11:00', '22:00')`,
-          [tenant.id],
+          `insert into closures (tenant_id, kind, date_from, date_to)
+             values ($1, 'feiertag', '2026-12-24', '2026-12-24')`,
+          [other.id],
         ),
       ),
+    ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      runAsTenant(app, tenant.id, () => app.query(`delete from closures where kind = 'feiertag'`)),
     ).rejects.toMatchObject({ code: '42501' });
   });
 });

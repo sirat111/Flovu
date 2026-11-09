@@ -1,6 +1,7 @@
 import type { SessionInfo } from '@fluvo/schemas';
 import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerDayApi } from '../api/owner-day';
+import type { OwnerHoursApi } from '../api/owner-hours';
 import type { OwnerMenuApi } from '../api/owner-menu';
 import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
@@ -9,6 +10,7 @@ import type { ConnectionStatus } from '../connectivity/connectivity';
 import type { OwnerView } from '../view-url';
 import type { OwnerLeave } from './owner-leave';
 import { OwnerClosing } from './OwnerClosing';
+import { OwnerHours } from './OwnerHours';
 import { OwnerOverview } from './OwnerOverview';
 import { OwnerProfile } from './OwnerProfile';
 import { OwnerShell } from './OwnerShell';
@@ -29,6 +31,7 @@ export interface OwnerPagesProps {
   // Gezeigter Tag des Tagesabschlusses; `null`: heute.
   readonly closingDay: string | null;
   readonly zonesApi: OwnerZonesApi;
+  readonly hoursApi: OwnerHoursApi;
   readonly staffApi: OwnerStaffApi;
   readonly connection: ConnectionStatus;
   readonly leave: OwnerLeave;
@@ -49,6 +52,7 @@ export function OwnerPages({
   ordersApi,
   closingDay,
   zonesApi,
+  hoursApi,
   staffApi,
   connection,
   leave,
@@ -70,6 +74,7 @@ export function OwnerPages({
           onShowMenu={() => onNavigate('menu')}
           onShowClosing={onShowClosing}
           onShowZones={() => onNavigate('zones')}
+          onShowHours={() => onNavigate('hours')}
           onShowStaff={() => onNavigate('staff')}
           onSessionExpired={onSessionExpired}
         />
@@ -105,6 +110,17 @@ export function OwnerPages({
       return (
         <OwnerZones
           api={zonesApi}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
+          onSheetChange={onSheetChange}
+          onShowOverview={() => onNavigate('overview')}
+        />
+      );
+    case 'hours':
+      return (
+        <OwnerHours
+          api={hoursApi}
           connection={connection}
           timezone={session.timezone}
           onSessionExpired={onSessionExpired}

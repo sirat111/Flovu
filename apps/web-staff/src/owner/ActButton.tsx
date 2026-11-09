@@ -11,6 +11,7 @@ export function ActButton({
   icon,
   srLabel,
   focusKey,
+  busy = false,
   counts,
   onBlocked,
   onPress,
@@ -23,6 +24,8 @@ export function ActButton({
   readonly icon?: ReactNode;
   readonly srLabel?: string;
   readonly focusKey: string;
+  // Läuft die Handlung gerade, sagt der Knopf es auch Vorlesern (`aria-busy`).
+  readonly busy?: boolean;
   readonly counts: (event: MouseEvent) => boolean;
   readonly onBlocked: (why: string) => void;
   readonly onPress: () => void;
@@ -36,6 +39,7 @@ export function ActButton({
       data-focus-key={focusKey}
       aria-haspopup={popup ? 'dialog' : undefined}
       aria-disabled={why === null ? undefined : true}
+      aria-busy={busy ? true : undefined}
       onClick={(event) => {
         if (!counts(event)) return;
         if (why !== null) {

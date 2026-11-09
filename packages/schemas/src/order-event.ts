@@ -51,6 +51,9 @@ export const OrderEventTypeSchema = z.enum([
   'delivery_zone.area_added',
   'delivery_zone.area_removed',
   'pickup_time.changed',
+  'opening_hours.changed',
+  'closure.added',
+  'closure.removed',
 ]);
 export type OrderEventType = z.infer<typeof OrderEventTypeSchema>;
 
