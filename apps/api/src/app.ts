@@ -15,6 +15,7 @@ import { deliveryRoutes } from './routes/delivery.js';
 import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
+import { menuItemRoutes } from './routes/menu-items.js';
 import { ownerMenuRoutes } from './routes/owner-menu.js';
 import { sessionRoutes } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
@@ -298,6 +299,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
       });
       api.register(ownerMenuRoutes, { deps, throttle: ownerMenuThrottle });
+      api.register(menuItemRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });
       api.register(staffAdminRoutes, { deps });
     },

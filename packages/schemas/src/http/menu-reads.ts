@@ -206,6 +206,36 @@ export const OrderingMenuSchema = z
   });
 export type OrderingMenu = z.infer<typeof OrderingMenuSchema>;
 
+// --- Pflege ----------------------------------------------------------------------------------------
+
+// Was die Pflege-Ansicht des Inhabers zusaetzlich zur Karte braucht (`GET /menu/maintenance`): alle Kategorien,
+// auch leere, zum Anlegen, und die von der Karte genommenen Gerichte mit Groessen und Preisen in Cent zum
+// Wiederherstellen. Die bestellbare Karte selbst liest sie ueber `GET /menu`, wie die Annahme (Regel 9). Ohne
+// Steuersatz und Allergene.
+export const MaintenanceCategorySchema = MenuCategorySchema.pick({ name: true })
+  .extend({ id: StoredIdSchema })
+  .strict();
+export type MaintenanceCategory = z.infer<typeof MaintenanceCategorySchema>;
+
+export const ArchivedMenuItemSchema = MenuItemSchema.pick({ name: true })
+  .extend({
+    id: StoredIdSchema,
+    item_number: ItemNumberOutputSchema,
+    category_id: StoredIdSchema,
+    archived_at: z.iso.datetime(),
+    variants: z.array(OrderingMenuVariantSchema).readonly(),
+  })
+  .strict();
+export type ArchivedMenuItem = z.infer<typeof ArchivedMenuItemSchema>;
+
+export const MenuMaintenanceSchema = z
+  .object({
+    categories: z.array(MaintenanceCategorySchema).readonly(),
+    archived: z.array(ArchivedMenuItemSchema).readonly(),
+  })
+  .strict();
+export type MenuMaintenance = z.infer<typeof MenuMaintenanceSchema>;
+
 // --- Suche -----------------------------------------------------------------------------------------
 
 export const MAX_MENU_QUERY_LENGTH = 50;

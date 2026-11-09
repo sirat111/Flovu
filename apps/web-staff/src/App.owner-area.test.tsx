@@ -61,6 +61,18 @@ const ownerMenuApi: OwnerMenuApi = {
   createIngredient: async () => ({ status: 'session_expired' }),
   updateIngredient: async () => ({ status: 'unclear' }),
   archiveIngredient: async () => ({ status: 'unclear' }),
+  getMaintenance: async () => ({
+    status: 'ok',
+    maintenance: {
+      categories: [{ id: '0a0a0a0a-0a0a-4a0a-8a0a-000000000001', name: 'Pizza (erfunden)' }],
+      archived: [],
+    },
+  }),
+  createItem: async () => ({ status: 'unclear' }),
+  changePrices: async () => ({ status: 'unclear' }),
+  setAvailability: async () => ({ status: 'unclear' }),
+  archiveItem: async () => ({ status: 'unclear' }),
+  restoreItem: async () => ({ status: 'unclear' }),
 };
 const ownerDayApi: OwnerDayApi = {
   getDaySummary: async () => ({

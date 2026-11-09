@@ -15,11 +15,16 @@ import {
   type OrderingMenuItem,
   type UpdateMenuItemIngredientBody,
 } from '@fluvo/schemas';
-import type { CreateIngredientOutcome, IngredientCommandOutcome } from '../api/owner-menu';
+import type {
+  CreateIngredientOutcome,
+  CreateItemOutcome,
+  IngredientCommandOutcome,
+} from '../api/owner-menu';
 import { keepFocusInside } from '../focus-trap';
+import { ActButton } from './ActButton';
 import { DisclosureIcon, PlusIcon } from '../icons';
 import { euroInputText, parseEuroInput } from '../new-order/money-input';
-import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
+import { useSheetTapGuard, type SheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { formatCents } from '../orders/format';
 
 // Blatt eines Gerichts im Inhaberbereich (Prototyp inhaber-speisekarte, Abschnitt „Zutaten“, ADR 0049 Punkt 8). Je
@@ -71,7 +76,7 @@ export type IngredientChange =
     };
 
 // Meldung einer Ablehnung, die zu keinem Feld gehört. Nie ein Wert aus der Eingabe.
-export function ingredientFailureText(outcome: IngredientOutcome): string {
+export function ingredientFailureText(outcome: IngredientOutcome | CreateItemOutcome): string {
   switch (outcome.status) {
     case 'forbidden':
       return 'Das darf nur der Inhaber.';
@@ -79,6 +84,8 @@ export function ingredientFailureText(outcome: IngredientOutcome): string {
       return `Gerade zu viele Änderungen. In ${outcome.retryAfterSeconds} Sekunden noch einmal speichern.`;
     case 'invalid':
       return 'So lässt sich das nicht speichern. Name und Betrag prüfen.';
+    case 'idempotency_key_reused':
+      return 'Das ließ sich nicht eindeutig zuordnen. Bitte noch einmal anlegen.';
     default:
       return 'Keine sichere Antwort vom Server. Der Stand wird neu geladen. Noch einmal speichern schadet nicht.';
   }
@@ -110,48 +117,27 @@ function draftOf(ingredient: OrderingMenuIngredient | null): Draft {
   };
 }
 
-function ActButton({
-  label,
-  why,
-  kind,
-  icon,
-  srLabel,
-  focusKey,
-  counts,
-  onBlocked,
-  onPress,
-}: {
-  readonly label: string;
-  readonly why: string | null;
-  readonly kind?: 'primary';
-  readonly icon?: ReactNode;
-  readonly srLabel?: string;
-  readonly focusKey: string;
-  readonly counts: (event: MouseEvent) => boolean;
+export interface IngredientsSheetProps {
+  readonly item: OrderingMenuItem;
+  readonly categoryName: string | null;
+  readonly blockedReason: string | null;
+  // Läuft gerade für dieses Gericht.
+  readonly busy: BusyIngredient | null;
+  readonly anyBusy: boolean;
+  readonly said: { readonly id: number; readonly text: string } | null;
+  readonly onChange: (change: IngredientChange) => Promise<IngredientOutcome | null>;
   readonly onBlocked: (why: string) => void;
-  readonly onPress: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={kind === undefined ? 'btn' : `btn btn--${kind}`}
-      data-focus-key={focusKey}
-      aria-disabled={why === null ? undefined : true}
-      onClick={(event) => {
-        if (!counts(event)) return;
-        if (why !== null) {
-          onBlocked(why);
-          return;
-        }
-        onPress();
-      }}
-    >
-      {icon}
-      {label}
-      {srLabel === undefined ? null : <span className="visually-hidden">: {srLabel}</span>}
-      {why === null ? null : <span className="visually-hidden">. Gesperrt. {why}</span>}
-    </button>
-  );
+  readonly onClose: () => void;
+  readonly onDraftChange: (open: boolean) => void;
+  // Was das Blatt des Gerichts vor und nach den Zutaten zeigt, und seine Handlung unten. Die Handlung fehlt, solange
+  // eine Zutat offen ist: Dann gibt es genau ein Speichern, das der Zutat.
+  readonly before?: ReactNode;
+  readonly after?: ReactNode;
+  readonly actions?: ReactNode;
+  // Erstfokus beim Öffnen; ohne Angabe „Zurück“.
+  readonly initialFocusKey?: string;
+  // Tipp-Schutz des Blatts, wenn auch die Knöpfe aus `before`, `after` und `actions` ihn brauchen.
+  readonly guard?: SheetTapGuard;
 }
 
 export function IngredientsSheet({
@@ -165,19 +151,12 @@ export function IngredientsSheet({
   onBlocked,
   onClose,
   onDraftChange,
-}: {
-  readonly item: OrderingMenuItem;
-  readonly categoryName: string | null;
-  readonly blockedReason: string | null;
-  // Läuft gerade für dieses Gericht.
-  readonly busy: BusyIngredient | null;
-  readonly anyBusy: boolean;
-  readonly said: { readonly id: number; readonly text: string } | null;
-  readonly onChange: (change: IngredientChange) => Promise<IngredientOutcome | null>;
-  readonly onBlocked: (why: string) => void;
-  readonly onClose: () => void;
-  readonly onDraftChange: (open: boolean) => void;
-}) {
+  before,
+  after,
+  actions,
+  initialFocusKey = 'sheet-close',
+  guard: sharedGuard,
+}: IngredientsSheetProps) {
   const titleId = useId();
   const nameId = useId();
   const creditId = useId();
@@ -185,13 +164,15 @@ export function IngredientsSheet({
   const sheetRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
-  const [open, setOpen] = useState(true);
+  // Zugeklappt wie im Prototyp: Zuerst kommen Preise, die Zutaten braucht man seltener.
+  const [open, setOpen] = useState(false);
   // Wohin der Fokus nach dem nächsten Zeichnen soll: Das Ziel entsteht oft erst dabei.
-  const pendingFocusRef = useRef<string | null>('sheet-close');
+  const pendingFocusRef = useRef<string | null>(initialFocusKey);
   const setFocusKey = (key: string) => {
     pendingFocusRef.current = key;
   };
-  const guard = useSheetTapGuard();
+  const ownGuard = useSheetTapGuard();
+  const guard = sharedGuard ?? ownGuard;
 
   const draftIsOpen = draft !== null;
   useEffect(() => {
@@ -585,6 +566,7 @@ export function IngredientsSheet({
           {categoryName ?? ''}
         </p>
         <div className="sheet__body">
+          {before}
           <details
             className="more"
             id="ing-more"
@@ -652,10 +634,12 @@ export function IngredientsSheet({
               ) : null}
             </div>
           </details>
+          {after}
         </div>
-        {blockedReason !== null && draft === null ? (
+        {draft === null && (blockedReason !== null || actions !== undefined) ? (
           <div className="sheet__actions">
-            <p className="blocked">{blockedReason}</p>
+            {blockedReason === null ? null : <p className="blocked">{blockedReason}</p>}
+            {actions}
           </div>
         ) : null}
         <p className="visually-hidden" role="status">
