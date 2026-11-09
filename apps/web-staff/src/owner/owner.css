@@ -170,6 +170,125 @@
   color: var(--color-ink-2);
 }
 
+/* Eine Kachel mit Handlungsbedarf sagt es als Wort, in Achtung-Farbe nur zusätzlich. */
+.owner-page .tile__text .is-warn {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+
+/* Tagesabschluss (Prototyp inhaber-tagesabschluss/screen.css): der Stand als ruhige Fläche mit der einen Handlung,
+   darunter offene Bestellungen, Zahlen und die Tabelle je Person. */
+.owner-closing .state {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.owner-closing .state--ready,
+.owner-closing .state--closed {
+  background: var(--color-primary-soft);
+}
+.owner-closing .state h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.owner-closing .state p {
+  color: var(--color-ink-2);
+}
+.owner-closing .state--ready p,
+.owner-closing .state--closed p {
+  color: var(--color-ink);
+}
+.owner-closing .state .btn--big {
+  justify-self: start;
+}
+.owner-closing .done__wave path {
+  stroke: var(--brand-teal);
+}
+.owner-closing .done__wave circle {
+  fill: var(--brand-teal-dark);
+}
+.owner-closing .open {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-closing .open li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--row-min);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.owner-closing .open__no {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.owner-closing .open__who {
+  display: grid;
+  min-width: 0;
+}
+.owner-closing .open__who b {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.owner-closing .open__who span {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+/* Je Person: Tabelle, Linien nur hier. */
+.owner-closing .byperson {
+  width: 100%;
+  border-collapse: collapse;
+}
+.owner-closing .byperson th,
+.owner-closing .byperson td {
+  padding: var(--space-2);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.owner-closing .byperson thead th {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-2);
+}
+.owner-closing .byperson tbody th,
+.owner-closing .byperson tbody td {
+  border-top: 1px solid var(--color-line);
+}
+.owner-closing .byperson tbody th {
+  font-weight: var(--weight-semibold);
+}
+.owner-closing .byperson .num {
+  text-align: right;
+}
+.owner-closing .endsheet {
+  display: grid;
+  gap: var(--space-3);
+}
+.owner-closing .endsheet .seg {
+  flex-wrap: wrap;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+}
+.owner-closing .endsheet .seg .btn {
+  flex: 1 1 30%;
+  white-space: normal;
+}
+.owner-closing .consequences {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+
 /* Zeile mit Symbol vorn (Profil) */
 .owner-page .setrow {
   display: grid;
@@ -482,6 +601,17 @@
   .owner-page .page__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* Tagesabschluss quer: Kopf, Hinweise und Stand über die ganze Breite, darunter zwei Spalten. */
+  .owner-closing .page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .owner-closing .page > .page__title,
+  .owner-closing .page > .note,
+  .owner-closing .page > .state,
+  .owner-closing .page > p {
+    grid-column: 1 / -1;
+  }
   /* Suche und „Neuer Artikel“ nebeneinander. */
   .owner-page .card-search {
     flex: 1 1 0;
@@ -516,6 +646,16 @@
   }
   .owner-page .tiles {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .owner-closing .open li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .owner-closing .open li .btn {
+    grid-column: 1 / -1;
+  }
+  .owner-closing .state .btn--big {
+    justify-self: stretch;
+    white-space: normal;
   }
   /* In der Jetzt-Leiste steht keine große Zahl: zwei Spalten reichen auf dem Handy. */
   .owner-page .page .now {

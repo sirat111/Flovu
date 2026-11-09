@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import type { AppProps } from './App';
+import type { OwnerClosingApi } from './api/owner-closing';
 import type { OwnerDayApi } from './api/owner-day';
 import type { OwnerMenuApi } from './api/owner-menu';
 import {
@@ -80,9 +81,43 @@ const ownerDayApi: OwnerDayApi = {
       business_date: '2026-10-06',
       counts: { orders: 3, open: 1, cancelled: 1, ended_unpaid: 0 },
       opening: { open: true, open_until: '23:00' },
+      unclosed_earlier: { count: 1, oldest: '2026-10-05' },
     },
   }),
 };
+// Der Tagesabschluss liest je Tag; heute ist alles beendet, der Vortag hat noch eine offene Bestellung.
+const closingRequests: (string | null)[] = [];
+const ownerClosingApi: OwnerClosingApi = {
+  getClosing: async (day) => {
+    closingRequests.push(day);
+    return {
+      status: 'ok',
+      closing: {
+        business_date: day ?? '2026-10-06',
+        is_today: day === null,
+        closed: null,
+        open_orders:
+          day === null
+            ? []
+            : [
+                {
+                  id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000001',
+                  order_number: '0301',
+                  order_type: 'pickup',
+                  received_at: '2026-10-05T17:00:00.000Z',
+                  contact_name: null,
+                },
+              ],
+        open_orders_truncated: false,
+        counts: { orders: 3, open: day === null ? 0 : 1, cancelled: 1, ended_unpaid: 0 },
+        by_person: [],
+        unclosed_earlier: { count: 1, oldest: '2026-10-05' },
+      },
+    };
+  },
+  closeDay: async () => ({ status: 'unclear' }),
+};
+const CLOSING_PATH = pathForOwnerView('closing');
 const MENU_PATH = pathForOwnerView('menu');
 const PROFILE_PATH = pathForOwnerView('profile');
 
@@ -95,6 +130,7 @@ function renderApp(auth = fakeAuth(), extra: Partial<AppProps> = {}) {
       loadOwnerShell={loadOwnerShell}
       ownerMenuApi={ownerMenuApi}
       ownerDayApi={ownerDayApi}
+      ownerClosingApi={ownerClosingApi}
       {...extra}
     />,
   );
@@ -852,11 +888,59 @@ describe('Seiten des Inhaberbereichs', () => {
     renderApp(fakeAuth(sessionOf(OWNER)));
     await findOwnerArea();
 
-    fireEvent.click(within(ownerNav()).getByRole('button', { name: /^Tagesabschluss/ }));
+    fireEvent.click(within(ownerNav()).getByRole('button', { name: /^KI und Annahmestopp/ }));
 
     expect(
-      await screen.findByText('Tagesabschluss ist noch nicht da.', { selector: '.toast' }),
+      await screen.findByText('KI und Annahmestopp ist noch nicht da.', { selector: '.toast' }),
     ).toBeDefined();
     expect(window.location.pathname).toBe(OWNER_PATH);
+  });
+
+  it('führt über die Leiste zum Tagesabschluss von heute; Adresse, Leiste und Titel folgen', async () => {
+    atOwnerArea();
+    renderApp(fakeAuth(sessionOf(OWNER)));
+    await findOwnerArea();
+
+    fireEvent.click(within(ownerNav()).getByRole('link', { name: 'Tagesabschluss' }), {
+      button: 0,
+    });
+
+    const heading = await screen.findByRole('heading', { level: 1, name: /^Tagesabschluss/ });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(window.location.pathname).toBe(CLOSING_PATH);
+    expect(
+      within(ownerNav()).getByRole('link', { name: 'Tagesabschluss' }).getAttribute('aria-current'),
+    ).toBe('page');
+    expect(document.title).toBe('Tagesabschluss · Inhaber · fluvo');
+    expect(closingRequests.at(-1)).toBeNull();
+  });
+
+  it('führt vom Hinweis der Übersicht zum Vortag, Zurück wieder zur Übersicht', async () => {
+    atOwnerArea();
+    renderApp(fakeAuth(sessionOf(OWNER)));
+    await findOwnerArea();
+
+    fireEvent.click(await screen.findByRole('link', { name: /ansehen$/ }), { button: 0 });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /^Tagesabschluss Mo\., 5\.10\./ }),
+    ).toBeDefined();
+    expect(window.location.pathname).toBe('/inhaber/tagesabschluss/2026-10-05');
+    expect(closingRequests.at(-1)).toBe('2026-10-05');
+
+    window.history.back();
+
+    await findOwnerArea();
+    expect(window.location.pathname).toBe(OWNER_PATH);
+  });
+
+  it('bleibt nach dem Neuladen auf dem Tagesabschluss des Vortags', async () => {
+    atOwnerArea('/inhaber/tagesabschluss/2026-10-05');
+    renderApp(fakeAuth(sessionOf(OWNER)));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /^Tagesabschluss Mo\., 5\.10\./ }),
+    ).toBeDefined();
+    expect(window.location.pathname).toBe('/inhaber/tagesabschluss/2026-10-05');
   });
 });

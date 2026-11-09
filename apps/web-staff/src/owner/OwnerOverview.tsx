@@ -20,6 +20,7 @@ import { withoutReload } from '../link-click';
 import { formatBusinessDay, formatClock } from '../orders/format';
 import { pathForOwnerView } from '../view-url';
 import { openingNowText } from './opening-now';
+import { UnclosedEarlierNote } from './UnclosedEarlierNote';
 
 // Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht), Handy zuerst: Läuft der Betrieb, wie läuft der Tag,
 // wo stelle ich etwas ein. Die eine große Sache ist der Stand des Betriebs, heute nur aus den Öffnungszeiten (KI und
@@ -34,6 +35,8 @@ export interface OwnerOverviewProps {
   // Uhr für „Stand von“ und „heute/morgen“; hereingereicht, damit Tests nicht an der Uhrzeit hängen.
   readonly now?: () => Date;
   readonly onShowMenu: () => void;
+  // `null`: heute; sonst ein nicht abgeschlossener Vortag.
+  readonly onShowClosing: (day: string | null) => void;
   readonly onShowZones: () => void;
   readonly onSessionExpired: () => void;
 }
@@ -59,8 +62,7 @@ interface MissingArea {
   readonly icon: ReactNode;
 }
 
-// Reihenfolge wie im Prototyp; die Speisekarte steht an zweiter Stelle.
-const BEFORE_MENU: readonly MissingArea[] = [{ title: 'Tagesabschluss', icon: <CalendarIcon /> }];
+// Reihenfolge wie im Prototyp: Tagesabschluss, Speisekarte, dann der Rest.
 const AFTER_MENU: readonly MissingArea[] = [
   { title: 'Öffnungszeiten', icon: <ClockIcon /> },
   { title: 'Mitarbeiter und Geräte', icon: <UsersIcon /> },
@@ -93,6 +95,7 @@ export function OwnerOverview({
   timezone,
   now = () => new Date(),
   onShowMenu,
+  onShowClosing,
   onShowZones,
   onSessionExpired,
 }: OwnerOverviewProps) {
@@ -160,6 +163,7 @@ export function OwnerOverview({
   const nowId = `${ids}-now`;
   const todayId = `${ids}-today`;
   const areasId = `${ids}-areas`;
+  const unclosed = day.kind === 'ready' ? day.summary.unclosed_earlier : null;
 
   return (
     <div className="owner-page">
@@ -189,6 +193,9 @@ export function OwnerOverview({
             </div>
           </div>
         ) : null}
+        {unclosed === null ? null : (
+          <UnclosedEarlierNote unclosed={unclosed} onShowDay={onShowClosing} />
+        )}
         <div className="page__grid page__grid--home">
           <section className="panel owner-today" aria-labelledby={todayId}>
             <h2 id={todayId} ref={todayHeadingRef} tabIndex={-1}>
@@ -261,9 +268,22 @@ export function OwnerOverview({
           <section className="panel owner-areas" aria-labelledby={areasId}>
             <h2 id={areasId}>Einstellen</h2>
             <div className="tiles">
-              {BEFORE_MENU.map((area) => (
-                <MissingTile key={area.title} area={area} />
-              ))}
+              <a
+                className="tile"
+                href={pathForOwnerView('closing')}
+                onClick={withoutReload(() => onShowClosing(null))}
+              >
+                <CalendarIcon />
+                <span className="tile__text">
+                  <b>Tagesabschluss</b>
+                  {unclosed === null ? (
+                    <span>am Ende des Tages</span>
+                  ) : (
+                    <span className="is-warn">Vortag noch offen</span>
+                  )}
+                </span>
+                <ChevronIcon className="icon" />
+              </a>
               <a
                 className="tile"
                 href={pathForOwnerView('menu')}

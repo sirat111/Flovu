@@ -1,14 +1,14 @@
 # AP-100 · Inhaber: Tagesabschluss
 
-- **Status:** freigegeben
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
 - **Herkunft:** Auftrag Sirat (2026-11-09, Bau-Kette Inhaber)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09 (Kette)
-- **Phase:** —
+- **Phase:** Verifizieren
 - **Rang:** 2.12 — Notwendigkeit: der Tag muss abgeschlossen werden können (FA-16); zweiter Wunsch (Sirat)
 - **Epic:** AP-098
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
 
 ## Ziel
 
@@ -18,7 +18,7 @@
 
 ## Einordnung
 
-- **Berührt:** FA-16 · ADR 0033 (Tor ohne Geld) · Prototyp `inhaber-tagesabschluss` · Kern `closeBusinessDay`, `listUnclosedBusinessDays`, `countEndReasonsByActor`
+- **Berührt:** FA-16 · ADR 0033 (Tor ohne Geld) · Prototyp `inhaber-tagesabschluss` · Kern `closeBusinessDay`, `listUnclosedBusinessDays`; `countEndReasonsByActor` entfällt (Zählung je Person nur noch über die Tagesmenge in `readBusinessDayClosing`)
 - **Business Brain:** keiner
 - **Nicht Teil dieses Pakets:** Geld, Kassensturz, Abschluss je Mitarbeiter (ruht, ADR 0033)
 
@@ -42,17 +42,23 @@
 
 ## Schritte
 
-1. Plan durch `planner`
-2. Tests zuerst
-3. Bauen, Prüfen ohne Vorwissen, `/verify`, PR gegen `main`
+1. Schema `BusinessDayClosingResponse` in `packages/schemas` (Geschäftstag, heute oder Vortag, abgeschlossen von wem und wann, offene Bestellungen nur mit Nummer, Art, Eingang und Name wie in der Liste, Tageszahlen wie die Übersicht, Storno und Nicht abgeholt je Person, nicht abgeschlossene Vortage); `DaySummaryResponse` bekommt die nicht abgeschlossenen Vortage für den Hinweis auf der Übersicht
+2. Kern: Grenzen eines beliebigen Geschäftstags (`businessDayBoundsForDate`, Einheitstest), `readBusinessDayClosing` über dieselbe Tagesmenge wie Übersicht und „Heute“, Zählung je Person über das jüngste Endereignis der Tagesmenge; DB-Tests mit Zwei-Tenant-Fall, ein künftiger Tag wird abgelehnt
+3. Route `GET /api/business-days/closing?date=…` nur für `owner` über `withTenant`, Antwort gegen das Schema geprüft; Routentest (401, 403, 400, 404 für einen künftigen Tag, kein Betrag, Zwei-Tenant)
+4. App-Schnittstelle: Lesen und `POST /api/business-days/close` in `api/owner-day.ts`, Ablehnungen typisiert (noch offen, nicht erlaubt, unklar)
+5. Adressen `/inhaber/tagesabschluss` (heute) und `/inhaber/tagesabschluss/<Datum>` (Vortag), Zurück-Taste wie bei den übrigen Seiten
+6. Seite Tagesabschluss: Stand als eine große Sache, offene Bestellungen mit „Beenden“ über die bestehenden Wege (Rückfrage „als … beenden?“, Grund-Blatt für Storno und Nicht abgeholt), Zahlen, Tabelle je Person; Abschließen mit Rückfrage, Ablehnungen als klare Meldung; offline gesperrt mit Grund
+7. Übersicht und Leiste: Kachel und Knopf führen zum Tagesabschluss; Hinweis „Vortag noch nicht abgeschlossen“ mit Weg dorthin, auf Übersicht und Tagesabschluss
+8. Komponententests zuerst (rot), dann bauen bis grün, `pnpm check` ohne DB-Lauf
+9. Prüfen ohne Vorwissen, `/verify`, PR gegen `main` (Jarvis)
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor; freigegeben durch Sirats Bau-Kette vom 2026-11-09
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan liegt vor; freigegeben durch Sirats Bau-Kette vom 2026-11-09
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: 19 Fälle und 2 Dateien (fehlende Module `OwnerClosing`, `api/owner-closing`; `businessDayBoundsForDate`, `pathForOwnerClosing` keine Funktion; Leiste, Kachel und Hinweis noch gesperrt bzw. fehlend); Kern- und Routentest gegen `readBusinessDayClosing` und `GET /api/business-days/closing` vor dem Bau geschrieben, ohne DB-Lauf
+- [x] 3 · Bauen — `pnpm test` grün (6434 Tests), Typprüfung, Lint, Spuren, Doku, Modulgrenze, Format grün; `pnpm test:db` lokal nicht möglich (Umgebungsdatei fehlt in der Kopie), läuft in der CI
+- [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `tenant-isolation-guard`, `database-reviewer`, `a11y-architect`, `compliance-guard` (ohne Vorwissen); Blocker des `compliance-guard` (Namen je Person gegen FA-16) durch Sirats Entscheidung „Mit Namen“ aufgelöst, ADR 0052; nachgebessert: Tipp-Schutz, Fokus der Rückfrage, innere Offline-Sperre, eine Zählung je Person, schärferer Zwei-Tenant-Test
+- [ ] 5 · Verifizieren — `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; `pnpm test:db` und E2E in der CI ausstehend
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat

@@ -11,18 +11,22 @@ import {
   type ReactNode,
 } from 'react';
 import type { SessionInfo } from '@fluvo/schemas';
+import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerMenuApi } from '../api/owner-menu';
+import type { OrdersApi } from '../api/orders';
 import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { BrandButton, NoteIcon } from '../icons';
 import { formatBusinessDay, formatClock } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import {
+  closingDayFromPath,
   isOwnerAreaEntryOf,
   isOwnerPath,
   ownerAreaEntry,
   ownerViewFromPath,
+  pathForOwnerClosing,
   pathForOwnerView,
   type OwnerView,
 } from '../view-url';
@@ -48,6 +52,7 @@ export const loadOwnerShellChunk: LoadOwnerShell = async () => {
 
 const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
   overview: 'Übersicht',
+  closing: 'Tagesabschluss',
   menu: 'Speisekarte',
   zones: 'Lieferzonen',
   profile: 'Profil',
@@ -106,6 +111,8 @@ export function OwnerArea({
   load,
   api,
   dayApi,
+  closingApi,
+  ordersApi,
   zonesApi,
   connection,
   onLeave,
@@ -116,6 +123,8 @@ export function OwnerArea({
   readonly load: LoadOwnerShell;
   readonly api: OwnerMenuApi;
   readonly dayApi: OwnerDayApi;
+  readonly closingApi: OwnerClosingApi;
+  readonly ordersApi: OrdersApi;
   readonly zonesApi: OwnerZonesApi;
   readonly connection: ConnectionStatus;
   readonly onLeave: () => void;
@@ -124,11 +133,15 @@ export function OwnerArea({
   const name = session.user.display_name;
   const signedInAt = session.signed_in_at;
   const [view, setView] = useState<OwnerView>(() => ownerViewFromPath(window.location.pathname));
+  // Der Tag des Tagesabschlusses steht mit im Pfad; `null` ist heute.
+  const [closingDay, setClosingDay] = useState(() => closingDayFromPath(window.location.pathname));
   // Neueste Werte für den Zurück-Handler, schon vor dem nächsten Ereignis nachgezogen.
   const viewRef = useRef(view);
+  const closingDayRef = useRef(closingDay);
   const onLeaveRef = useRef(onLeave);
   useLayoutEffect(() => {
     viewRef.current = view;
+    closingDayRef.current = closingDay;
     onLeaveRef.current = onLeave;
   });
   const [said, setSaid] = useState<Said | null>(null);
@@ -139,17 +152,20 @@ export function OwnerArea({
   // Ein Blatt des Inhalts ist offen: Kopf, Hinweise und Leiste dahinter sind inert (Dialog-Muster).
   const [covered, setCovered] = useState(false);
 
-  const navigate = useCallback(
-    (next: OwnerView) => {
-      const path = pathForOwnerView(next);
+  const go = useCallback(
+    (next: OwnerView, day: string | null) => {
+      const path = next === 'closing' ? pathForOwnerClosing(day) : pathForOwnerView(next);
       if (window.location.pathname !== path) {
         window.history.pushState(ownerAreaEntry(signedInAt), '', path);
       }
       setCovered(false);
       setView(next);
+      setClosingDay(next === 'closing' ? day : null);
     },
     [signedInAt],
   );
+  const navigate = useCallback((next: OwnerView) => go(next, null), [go]);
+  const showClosing = useCallback((day: string | null) => go('closing', day), [go]);
 
   // Geprüft wird der Eintrag, zu dem es zurückgeht (`event.state`), nicht der aktuelle.
   useEffect(() => {
@@ -157,12 +173,15 @@ export function OwnerArea({
       if (isOwnerPath(window.location.pathname) && isOwnerAreaEntryOf(event.state, signedInAt)) {
         setCovered(false);
         setView(ownerViewFromPath(window.location.pathname));
+        setClosingDay(closingDayFromPath(window.location.pathname));
         return;
       }
       window.history.replaceState(
         ownerAreaEntry(signedInAt),
         '',
-        pathForOwnerView(viewRef.current),
+        viewRef.current === 'closing'
+          ? pathForOwnerClosing(closingDayRef.current)
+          : pathForOwnerView(viewRef.current),
       );
       onLeaveRef.current();
     };
@@ -223,11 +242,15 @@ export function OwnerArea({
             session={session}
             menuApi={api}
             dayApi={dayApi}
+            closingApi={closingApi}
+            ordersApi={ordersApi}
+            closingDay={closingDay}
             zonesApi={zonesApi}
             connection={connection}
             leave={leave}
             onLeave={onLeave}
             onNavigate={navigate}
+            onShowClosing={showClosing}
             onSessionExpired={onSessionExpired}
             onSheetChange={setCovered}
           />

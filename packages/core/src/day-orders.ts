@@ -66,7 +66,7 @@ function dayMembersFrom(day: DayContext) {
       ) candidates
       join orders o on o.id = candidates.order_id and o.tenant_id = ${TENANT}
       left join lateral (
-        select e.occurred_at, e.payload ->> 'reason_code' as reason_code
+        select e.occurred_at, e.payload ->> 'reason_code' as reason_code, e.actor
           from order_events e
          where e.order_id = o.id and e.tenant_id = o.tenant_id and e.type in ${END_TYPES}
          order by e.seq desc
@@ -75,10 +75,16 @@ function dayMembersFrom(day: DayContext) {
   `;
 }
 
+function dayMembersCondition(day: DayContext) {
+  return sql`(
+        o.business_date = ${day.businessDate}::date
+        or (ev.occurred_at >= ${day.start} and ev.occurred_at < ${day.end})
+      )`;
+}
+
 function dayMembersWhere(day: DayContext) {
   return sql`
-     where o.business_date = ${day.businessDate}::date
-        or (ev.occurred_at >= ${day.start} and ev.occurred_at < ${day.end})
+     where ${dayMembersCondition(day)}
   `;
 }
 
@@ -117,6 +123,45 @@ export async function countDayOrders(tx: Tx, day: DayContext): Promise<DayCounts
     cancelled: Number(row.cancelled),
     ended_unpaid: Number(row.ended_unpaid),
   };
+}
+
+// Storno und Ohne-Übergabe-Ende der Tagesmenge je Akteur (FA-16-T28), gezählt am jüngsten Endereignis — dieselbe
+// Menge wie `countDayOrders`, damit die Summe der Personen die Tageszahl ergibt. Beim Personal kommt der Name dazu, den
+// der Inhaber vergeben hat; der Join ist wie alle hier zusätzlich zur RLS an den Tenant gebunden.
+export interface DayEndActorRow {
+  readonly actor: string;
+  readonly displayName: string | null;
+  readonly cancelled: number;
+  readonly endedUnpaid: number;
+}
+
+export async function countDayEndsByActor(
+  tx: Tx,
+  day: DayContext,
+): Promise<readonly DayEndActorRow[]> {
+  const res = await tx.execute<{
+    actor: string;
+    display_name: string | null;
+    cancelled: string | number;
+    ended_unpaid: string | number;
+  }>(sql`
+    select ev.actor,
+           u.display_name,
+           count(*) filter (where o.status = 'cancelled') as cancelled,
+           count(*) filter (where o.status = 'ended_unpaid') as ended_unpaid
+      ${dayMembersFrom(day)}
+      left join users u on u.tenant_id = o.tenant_id and ev.actor = 'user:' || u.id::text
+     where ${dayMembersCondition(day)}
+       and o.status in ('cancelled', 'ended_unpaid')
+     group by ev.actor, u.display_name
+     order by u.display_name nulls last, ev.actor
+  `);
+  return res.rows.map((row) => ({
+    actor: row.actor,
+    displayName: row.display_name,
+    cancelled: Number(row.cancelled),
+    endedUnpaid: Number(row.ended_unpaid),
+  }));
 }
 
 type DayRow = ListRow & {
