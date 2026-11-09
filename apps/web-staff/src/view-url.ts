@@ -32,7 +32,8 @@ export function pathForView(view: ShellView): string {
 // jede Seite ihren Pfad; ein unbekannter Pfad im Bereich fällt auf die Übersicht zurück.
 export const OWNER_PATH = '/inhaber';
 
-export type OwnerView = 'overview' | 'closing' | 'menu' | 'zones' | 'hours' | 'staff' | 'profile';
+export type OwnerView =
+  'overview' | 'closing' | 'menu' | 'zones' | 'hours' | 'staff' | 'log' | 'profile';
 
 const OWNER_VIEW_PATH: Readonly<Record<OwnerView, string>> = {
   overview: OWNER_PATH,
@@ -41,6 +42,7 @@ const OWNER_VIEW_PATH: Readonly<Record<OwnerView, string>> = {
   zones: `${OWNER_PATH}/lieferzonen`,
   hours: `${OWNER_PATH}/oeffnungszeiten`,
   staff: `${OWNER_PATH}/mitarbeiter`,
+  log: `${OWNER_PATH}/protokoll`,
   profile: `${OWNER_PATH}/profil`,
 };
 
@@ -77,6 +79,7 @@ export function ownerViewFromPath(pathname: string): OwnerView {
   if (path === OWNER_VIEW_PATH.hours) return 'hours';
   if (path === OWNER_VIEW_PATH.profile) return 'profile';
   if (path === OWNER_VIEW_PATH.staff) return 'staff';
+  if (path === OWNER_VIEW_PATH.log) return 'log';
   if (path === OWNER_VIEW_PATH.closing || closingDayFromPath(path) !== null) return 'closing';
   return 'overview';
 }

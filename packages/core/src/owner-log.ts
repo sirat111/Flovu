@@ -1,0 +1,439 @@
+import { sql, type Tx } from '@fluvo/db';
+import {
+  ActorSchema,
+  ClosureEventPayloadSchema,
+  DeliveryZoneAreaEventPayloadSchema,
+  DeliveryZoneRefPayloadSchema,
+  DeliveryZoneUpdatedPayloadSchema,
+  DeviceKindSchema,
+  DeviceRefPayloadSchema,
+  DeviceRegisteredPayloadSchema,
+  MenuIngredientCreatedPayloadSchema,
+  MenuIngredientRefPayloadSchema,
+  MenuIngredientUpdatedPayloadSchema,
+  MenuItemAllergensPayloadSchema,
+  MenuItemAvailabilityPayloadSchema,
+  MenuItemDetailsPayloadSchema,
+  MenuItemPricePayloadSchema,
+  MenuItemRefPayloadSchema,
+  MenuItemTaxRatePayloadSchema,
+  OpeningHoursChangedPayloadSchema,
+  OWNER_LOG_AREA,
+  OwnerLogEventTypeSchema,
+  ownerLogTypesOf,
+  PickupTimePayloadSchema,
+  StaffRefPayloadSchema,
+  UserRoleSchema,
+  actorKindOf,
+  type DeviceKind,
+  type OwnerLogActor,
+  type OwnerLogArea,
+  type OwnerLogChange,
+  type OwnerLogCursor,
+  type OwnerLogEntry,
+  type OwnerLogEventType,
+  type OwnerLogResponse,
+  type UserRole,
+} from '@fluvo/schemas';
+import { toIso } from './order-list-rows.js';
+import { TENANT } from './sql-helpers.js';
+
+// Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): die Pflege-Ereignisse aus dem unveraenderlichen
+// Event-Log, nur gelesen (Regel 7). Welche Arten dazugehoeren, sagt allein `OWNER_LOG_AREA` im Schema. Pflege-
+// Ereignisse haben keinen Bestellbezug; der Teilindex `order_events_tenant_unbound_occurred_idx` (Migration 0026)
+// traegt die Lesung nach Zeit rueckwaerts, ohne die Bestell-Ereignisse zu lesen.
+//
+// Namen (Gericht, Groesse, Zutat, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
+// die ID (ADR 0052). Der Name der handelnden Person geht nur an den Inhaber; das Gate macht die Route. Eine Payload,
+// die nicht zur Lese-Form passt, faellt einzeln heraus; der Aufrufer loggt nur ihre ID.
+
+export interface ReadOwnerLogInput {
+  readonly area?: OwnerLogArea;
+  readonly role?: UserRole;
+  readonly before?: OwnerLogCursor;
+  readonly limit: number;
+}
+
+export interface OwnerLogRead {
+  readonly page: OwnerLogResponse;
+  readonly brokenEventIds: readonly string[];
+}
+
+type EventRow = {
+  id: string;
+  type: string;
+  payload: unknown;
+  actor: string;
+  occurred_at: Date | string;
+  cursor_at: string;
+  user_name: string | null;
+  user_role: string | null;
+};
+
+// Ein SQL-Baustein; `drizzle-orm` importiert der Kern nicht direkt (ADR 0020).
+type SqlFragment = ReturnType<typeof sql>;
+
+type NameRow = { id: string; name: string | null };
+type DeviceRow = { id: string; label: string | null; kind: string };
+
+// IDs, deren Namen eine Seite braucht; je Stammdatentabelle eine Abfrage.
+interface Wanted {
+  readonly items: Set<string>;
+  readonly variants: Set<string>;
+  readonly ingredients: Set<string>;
+  readonly zones: Set<string>;
+  readonly users: Set<string>;
+  readonly devices: Set<string>;
+}
+
+interface Names {
+  readonly items: ReadonlyMap<string, string | null>;
+  readonly variants: ReadonlyMap<string, string | null>;
+  readonly ingredients: ReadonlyMap<string, string | null>;
+  readonly zones: ReadonlyMap<string, string | null>;
+  readonly users: ReadonlyMap<string, string | null>;
+  readonly devices: ReadonlyMap<
+    string,
+    { readonly label: string | null; readonly kind: DeviceKind | null }
+  >;
+}
+
+// Eine gelesene Payload, die erst mit den Namen zur Zeile wird.
+interface Pending {
+  readonly warning: boolean;
+  readonly build: (names: Names) => OwnerLogChange;
+}
+
+// Das Ergebnis von `schema.safeParse`, soweit es hier gebraucht wird.
+interface Parser<T> {
+  safeParse(
+    input: unknown,
+  ): { readonly success: true; readonly data: T } | { readonly success: false };
+}
+
+function read<T>(
+  schema: Parser<T>,
+  payload: unknown,
+  then: (data: T) => Pending,
+): Pending | undefined {
+  const parsed = schema.safeParse(payload);
+  return parsed.success ? then(parsed.data) : undefined;
+}
+
+const name = (map: ReadonlyMap<string, string | null>, id: string): string | null =>
+  map.get(id) ?? null;
+
+function pendingOf(type: OwnerLogEventType, payload: unknown, want: Wanted): Pending | undefined {
+  const calm = (build: (names: Names) => OwnerLogChange): Pending => ({ warning: false, build });
+  const item = (id: string) => {
+    want.items.add(id);
+    return (n: Names) => name(n.items, id);
+  };
+  switch (type) {
+    case 'menu_item.created':
+    case 'menu_item.archived':
+    case 'menu_item.restored':
+      return read(MenuItemRefPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        return calm((n) => ({ type, item: itemName(n) }));
+      });
+    case 'menu_item.availability_changed':
+      return read(MenuItemAvailabilityPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        return calm((n) => ({ type, item: itemName(n), available: p.available }));
+      });
+    case 'menu_item.price_changed':
+      return read(MenuItemPricePayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.variants.add(p.variant_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          variant: name(n.variants, p.variant_id),
+          from_cents: p.from,
+          to_cents: p.to,
+        }));
+      });
+    case 'menu_item.allergens_changed':
+      return read(MenuItemAllergensPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        return {
+          warning: p.warning_confirmed,
+          build: (n) => ({
+            type,
+            item: itemName(n),
+            added: p.to.filter((a) => !p.from.includes(a)),
+            removed: p.from.filter((a) => !p.to.includes(a)),
+          }),
+        };
+      });
+    case 'menu_item.tax_rate_changed':
+      return read(MenuItemTaxRatePayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        return {
+          warning: p.warning_confirmed,
+          build: (n) => ({ type, item: itemName(n), from: p.from, to: p.to }),
+        };
+      });
+    case 'menu_item.details_changed':
+      return read(MenuItemDetailsPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          name_changed: p.name_changed,
+          item_number_changed: p.item_number_changed,
+          category_changed: p.category_changed,
+        }));
+      });
+    case 'menu_ingredient.created':
+      return read(MenuIngredientCreatedPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.ingredients.add(p.ingredient_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          ingredient: name(n.ingredients, p.ingredient_id),
+          credit_cents: p.credit_cents,
+        }));
+      });
+    case 'menu_ingredient.updated':
+      return read(MenuIngredientUpdatedPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.ingredients.add(p.ingredient_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          ingredient: name(n.ingredients, p.ingredient_id),
+          name_changed: p.name_changed,
+          credit_from_cents: p.credit_from,
+          credit_to_cents: p.credit_to,
+        }));
+      });
+    case 'menu_ingredient.archived':
+      return read(MenuIngredientRefPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.ingredients.add(p.ingredient_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          ingredient: name(n.ingredients, p.ingredient_id),
+        }));
+      });
+    case 'delivery_zone.created':
+    case 'delivery_zone.archived':
+      return read(DeliveryZoneRefPayloadSchema, payload, (p) => {
+        want.zones.add(p.zone_id);
+        return calm((n) => ({ type, zone: name(n.zones, p.zone_id) }));
+      });
+    case 'delivery_zone.updated':
+      return read(DeliveryZoneUpdatedPayloadSchema, payload, (p) => {
+        want.zones.add(p.zone_id);
+        return calm((n) => ({
+          type,
+          zone: name(n.zones, p.zone_id),
+          name_changed: p.name_changed,
+          delivery_time_from: p.delivery_time_from,
+          delivery_time_to: p.delivery_time_to,
+          delivery_fee_from_cents: p.delivery_fee_from,
+          delivery_fee_to_cents: p.delivery_fee_to,
+          min_order_from_cents: p.min_order_from,
+          min_order_to_cents: p.min_order_to,
+        }));
+      });
+    case 'delivery_zone.area_added':
+    case 'delivery_zone.area_removed':
+      return read(DeliveryZoneAreaEventPayloadSchema, payload, (p) => {
+        want.zones.add(p.zone_id);
+        return calm((n) => ({
+          type,
+          zone: name(n.zones, p.zone_id),
+          postal_code: p.postal_code,
+          district: p.district,
+        }));
+      });
+    case 'pickup_time.changed':
+      return read(PickupTimePayloadSchema, payload, (p) =>
+        calm(() => ({ type, from_minutes: p.from, to_minutes: p.to })),
+      );
+    case 'opening_hours.changed':
+      return read(OpeningHoursChangedPayloadSchema, payload, (p) =>
+        calm(() => ({ type, weekday: p.weekday, windows: p.to })),
+      );
+    case 'closure.added':
+    case 'closure.removed':
+      // Die betroffenen Vorbestellungen der Payload bleiben draussen: Das Protokoll zeigt keine Bestellungen.
+      return read(ClosureEventPayloadSchema, payload, (p) =>
+        calm(() => ({
+          type,
+          kind: p.kind,
+          date_from: p.date_from,
+          date_to: p.date_to,
+          special_open: p.special_open,
+          special_close: p.special_close,
+        })),
+      );
+    case 'staff.created':
+    case 'staff.pin_set':
+    case 'staff.deactivated':
+      return read(StaffRefPayloadSchema, payload, (p) => {
+        want.users.add(p.user_id);
+        return calm((n) => ({ type, person: name(n.users, p.user_id) }));
+      });
+    case 'device.registered':
+      return read(DeviceRegisteredPayloadSchema, payload, (p) => {
+        want.devices.add(p.device_id);
+        return calm((n) => ({
+          type,
+          device: n.devices.get(p.device_id)?.label ?? null,
+          kind: p.kind,
+        }));
+      });
+    case 'device.revoked':
+      return read(DeviceRefPayloadSchema, payload, (p) => {
+        want.devices.add(p.device_id);
+        return calm((n) => {
+          const device = n.devices.get(p.device_id);
+          return { type, device: device?.label ?? null, kind: device?.kind ?? null };
+        });
+      });
+  }
+}
+
+// Wer gehandelt hat. Name und Rolle nur fuer eine Person, so wie `users` sie jetzt fuehrt.
+function actorOf(row: EventRow): OwnerLogActor | undefined {
+  const actor = ActorSchema.safeParse(row.actor);
+  if (!actor.success) return undefined;
+  const kind = actorKindOf(actor.data);
+  if (kind !== 'staff') return { kind, name: null, role: null };
+  const role = UserRoleSchema.safeParse(row.user_role);
+  return { kind, name: row.user_name, role: role.success ? role.data : null };
+}
+
+function idList(ids: ReadonlySet<string>): SqlFragment {
+  return sql.join(
+    [...ids].map((id) => sql`${id}`),
+    sql`, `,
+  );
+}
+
+async function namesFrom(
+  tx: Tx,
+  select: SqlFragment,
+  ids: ReadonlySet<string>,
+): Promise<Map<string, string | null>> {
+  if (ids.size === 0) return new Map();
+  const res = await tx.execute<NameRow>(
+    sql`${select} where tenant_id = ${TENANT} and id in (${idList(ids)})`,
+  );
+  return new Map(res.rows.map((r) => [r.id, r.name]));
+}
+
+async function devicesFrom(
+  tx: Tx,
+  ids: ReadonlySet<string>,
+): Promise<Map<string, { readonly label: string | null; readonly kind: DeviceKind | null }>> {
+  if (ids.size === 0) return new Map();
+  const res = await tx.execute<DeviceRow>(sql`
+    select id, label, kind from devices where tenant_id = ${TENANT} and id in (${idList(ids)})
+  `);
+  return new Map(
+    res.rows.map((r) => {
+      // Ein Drucker ist kein Anmelde-Geraet; seine Art steht dann nicht in der Zeile.
+      const kind = DeviceKindSchema.safeParse(r.kind);
+      return [r.id, { label: r.label, kind: kind.success ? kind.data : null }];
+    }),
+  );
+}
+
+async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
+  return {
+    items: await namesFrom(tx, sql`select id, name from menu_items`, want.items),
+    variants: await namesFrom(tx, sql`select id, name from menu_item_variants`, want.variants),
+    ingredients: await namesFrom(
+      tx,
+      sql`select id, name from menu_item_ingredients`,
+      want.ingredients,
+    ),
+    zones: await namesFrom(tx, sql`select id, name from delivery_zones`, want.zones),
+    users: await namesFrom(tx, sql`select id, display_name as name from users`, want.users),
+    devices: await devicesFrom(tx, want.devices),
+  };
+}
+
+export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<OwnerLogRead> {
+  const types = ownerLogTypesOf(input.area);
+  if (types.length === 0) return { page: { entries: [], next: null }, brokenEventIds: [] };
+
+  const typeList = sql.join(
+    types.map((type) => sql`${type}`),
+    sql`, `,
+  );
+  const roleFilter = input.role === undefined ? sql`` : sql`and u.role = ${input.role}`;
+  const before = input.before;
+  const cursorFilter =
+    before === undefined
+      ? sql``
+      : sql`and (e.occurred_at, e.id) < (${before.at}::timestamptz, ${before.id}::uuid)`;
+  // Eine Zeile mehr als die Seite: So ist bekannt, ob es Aelteres gibt.
+  const res = await tx.execute<EventRow>(sql`
+    select e.id, e.type, e.payload, e.actor, e.occurred_at,
+           to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
+           u.display_name as user_name, u.role as user_role
+      from order_events e
+      left join users u
+        on u.tenant_id = ${TENANT}
+       and u.id = case when e.actor like 'user:%' then substr(e.actor, 6)::uuid end
+     where e.tenant_id = ${TENANT}
+       and e.order_id is null
+       and e.type in (${typeList})
+       ${roleFilter}
+       ${cursorFilter}
+     order by e.occurred_at desc, e.id desc
+     limit ${input.limit + 1}
+  `);
+
+  const rows = res.rows.slice(0, input.limit);
+  const last = rows.at(-1);
+  const next =
+    res.rows.length > input.limit && last !== undefined
+      ? { at: last.cursor_at, id: last.id }
+      : null;
+
+  const want: Wanted = {
+    items: new Set(),
+    variants: new Set(),
+    ingredients: new Set(),
+    zones: new Set(),
+    users: new Set(),
+    devices: new Set(),
+  };
+  const brokenEventIds: string[] = [];
+  const parsed: {
+    row: EventRow;
+    type: OwnerLogEventType;
+    actor: OwnerLogActor;
+    pending: Pending;
+  }[] = [];
+  for (const row of rows) {
+    const type = OwnerLogEventTypeSchema.safeParse(row.type);
+    const actor = actorOf(row);
+    const pending = type.success ? pendingOf(type.data, row.payload, want) : undefined;
+    if (!type.success || actor === undefined || pending === undefined) {
+      brokenEventIds.push(row.id);
+      continue;
+    }
+    parsed.push({ row, type: type.data, actor, pending });
+  }
+
+  const names = await namesOf(tx, want);
+  const entries: OwnerLogEntry[] = parsed.map(({ row, type, actor, pending }) => ({
+    id: row.id,
+    at: toIso(row.occurred_at),
+    area: OWNER_LOG_AREA[type],
+    actor,
+    warning_confirmed: pending.warning,
+    change: pending.build(names),
+  }));
+  return { page: { entries, next }, brokenEventIds };
+}

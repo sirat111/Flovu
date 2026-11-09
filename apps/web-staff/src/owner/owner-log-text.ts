@@ -1,0 +1,226 @@
+import type { Allergen, ClosureKind, OwnerLogActor, OwnerLogChange, TaxRate } from '@fluvo/schemas';
+import { formatBusinessDay, formatCents } from '../orders/format';
+import { DEVICE_KIND_LABEL } from './device-text';
+import { ALLERGENS, TAX_RATES } from './legal-text';
+
+// Lesbare Sätze des Protokolls (Prototyp inhaber-protokoll) aus den Werten des Servers, an einer Stelle für die Seite
+// und die Übersicht. Hier wird nur formuliert, nichts gerechnet oder entschieden (Regel 5). Fehlt ein Name, weil es
+// die Zeile nicht mehr gibt, steht die Art da („Ein Artikel“).
+
+const GONE = {
+  item: 'Ein Artikel',
+  ingredient: 'eine Zutat',
+  zone: 'Eine Zone',
+  person: 'Eine Person',
+} as const;
+
+const CLOSURE_AS: Readonly<Record<ClosureKind, string>> = {
+  urlaub: 'als Urlaub',
+  feiertag: 'als Feiertag',
+  ruhetag: 'als geschlossen',
+  sonderzeit: 'mit anderen Zeiten',
+};
+
+const CLOSURE_NOUN: Readonly<Record<ClosureKind, string>> = {
+  urlaub: 'Urlaub',
+  feiertag: 'Feiertag',
+  ruhetag: 'Geschlossen',
+  sonderzeit: 'Andere Zeiten',
+};
+
+// 0 = Sonntag wie im Schema; der 4. Januar 2026 ist ein Sonntag.
+const WEEKDAY = new Intl.DateTimeFormat('de-DE', { weekday: 'long', timeZone: 'UTC' });
+function weekdayName(weekday: number): string {
+  return WEEKDAY.format(new Date(Date.UTC(2026, 0, 4 + weekday)));
+}
+
+// „A“, „A und B“, „A, B und C“.
+function listText(parts: readonly string[]): string {
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} und ${parts.at(-1) ?? ''}`;
+}
+
+function allergenLabel(id: Allergen): string {
+  return ALLERGENS.find((a) => a.id === id)?.label ?? id;
+}
+
+function taxLabel(rate: TaxRate): string {
+  return TAX_RATES.find((r) => r.id === rate)?.label ?? rate;
+}
+
+function cents(value: number | null): string {
+  return value === null ? 'ohne Angabe' : formatCents(value);
+}
+
+function insteadOf<T>(
+  label: string,
+  from: T,
+  to: T,
+  show: (value: T) => string,
+): readonly string[] {
+  return from === to ? [] : [`${label} ${show(to)} statt ${show(from)}`];
+}
+
+// Wie im Prototyp: „Lieferzeit 60 statt 45 Min“; ein fehlender Wert heißt „ohne Angabe“.
+function deliveryTimeText(from: number | null, to: number | null): readonly string[] {
+  if (from === to) return [];
+  if (from === null || to === null) {
+    const show = (value: number | null) => (value === null ? 'ohne Angabe' : `${value} Min`);
+    return [`Lieferzeit ${show(to)} statt ${show(from)}`];
+  }
+  return [`Lieferzeit ${to} statt ${from} Min`];
+}
+
+function daysText(from: string, to: string): string {
+  return from === to
+    ? formatBusinessDay(from)
+    : `${formatBusinessDay(from)} bis ${formatBusinessDay(to)}`;
+}
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function ownerLogText(change: OwnerLogChange): string {
+  switch (change.type) {
+    case 'menu_item.created':
+      return `${change.item ?? GONE.item} neu auf der Karte`;
+    case 'menu_item.archived':
+      return `${change.item ?? GONE.item} von der Karte genommen`;
+    case 'menu_item.restored':
+      return `${change.item ?? GONE.item} wieder auf die Karte genommen`;
+    case 'menu_item.availability_changed':
+      return change.available
+        ? `${change.item ?? GONE.item} wieder verfügbar`
+        : `${change.item ?? GONE.item} auf „momentan aus“ gestellt`;
+    case 'menu_item.price_changed': {
+      const size = change.variant === null ? '' : ` (${change.variant})`;
+      return `Preis von ${change.item ?? GONE.item.toLowerCase()}${size} geändert: ${formatCents(change.from_cents)} auf ${formatCents(change.to_cents)}`;
+    }
+    case 'menu_item.allergens_changed': {
+      const parts = [
+        ...(change.added.length === 0
+          ? []
+          : [`${listText(change.added.map(allergenLabel))} ergänzt`]),
+        ...(change.removed.length === 0
+          ? []
+          : [`${listText(change.removed.map(allergenLabel))} entfernt`]),
+      ];
+      return `Allergene von ${change.item ?? GONE.item.toLowerCase()} geändert: ${parts.join(', ')}`;
+    }
+    case 'menu_item.tax_rate_changed':
+      return `Steuersatz von ${change.item ?? GONE.item.toLowerCase()} geändert: ${taxLabel(change.from)} auf ${taxLabel(change.to)}`;
+    case 'menu_item.details_changed': {
+      const parts = [
+        ...(change.name_changed ? ['Name'] : []),
+        ...(change.item_number_changed ? ['Nummer'] : []),
+        ...(change.category_changed ? ['Kategorie'] : []),
+      ];
+      const what = parts.length === 0 ? '' : `: ${listText(parts)}`;
+      return `Angaben von ${change.item ?? GONE.item.toLowerCase()} geändert${what}`;
+    }
+    case 'menu_ingredient.created':
+      return `Zutat ${change.ingredient ?? GONE.ingredient} bei ${change.item ?? GONE.item.toLowerCase()} angelegt`;
+    case 'menu_ingredient.updated': {
+      const parts = [
+        ...(change.name_changed ? ['umbenannt'] : []),
+        ...(change.credit_from_cents === change.credit_to_cents
+          ? []
+          : [
+              `Ausgleich ${formatCents(change.credit_from_cents)} auf ${formatCents(change.credit_to_cents)}`,
+            ]),
+      ];
+      const what = parts.length === 0 ? '' : `: ${parts.join(', ')}`;
+      return `Zutat ${change.ingredient ?? GONE.ingredient} bei ${change.item ?? GONE.item.toLowerCase()} geändert${what}`;
+    }
+    case 'menu_ingredient.archived':
+      return `Zutat ${change.ingredient ?? GONE.ingredient} bei ${change.item ?? GONE.item.toLowerCase()} entfernt`;
+    case 'delivery_zone.created':
+      return `${change.zone ?? GONE.zone} angelegt`;
+    case 'delivery_zone.archived':
+      return `${change.zone ?? GONE.zone} entfernt`;
+    case 'delivery_zone.updated': {
+      const parts = [
+        ...(change.name_changed ? ['umbenannt'] : []),
+        ...deliveryTimeText(change.delivery_time_from, change.delivery_time_to),
+        ...insteadOf(
+          'Liefergebühr',
+          change.delivery_fee_from_cents,
+          change.delivery_fee_to_cents,
+          cents,
+        ),
+        ...insteadOf(
+          'Mindestbestellwert',
+          change.min_order_from_cents,
+          change.min_order_to_cents,
+          cents,
+        ),
+      ];
+      return `${change.zone ?? GONE.zone}: ${parts.length === 0 ? 'geändert' : parts.join(', ')}`;
+    }
+    case 'delivery_zone.area_added':
+    case 'delivery_zone.area_removed': {
+      const place =
+        change.district === null ? change.postal_code : `${change.postal_code} ${change.district}`;
+      const zone = change.zone ?? GONE.zone.toLowerCase();
+      return change.type === 'delivery_zone.area_added'
+        ? `${place} zu ${zone} hinzugefügt`
+        : `${place} aus ${zone} entfernt`;
+    }
+    case 'pickup_time.changed':
+      return `Abholzeit ${change.to_minutes} statt ${change.from_minutes} Min`;
+    case 'opening_hours.changed': {
+      const times =
+        change.windows.length === 0
+          ? 'geschlossen'
+          : listText(change.windows.map((w) => `${w.open}–${w.close}`));
+      return `Öffnungszeiten ${weekdayName(change.weekday)}: ${times}`;
+    }
+    case 'closure.added': {
+      const days = daysText(change.date_from, change.date_to);
+      const times =
+        change.special_open === null || change.special_close === null
+          ? ''
+          : ` (${change.special_open}–${change.special_close})`;
+      return `${days} ${CLOSURE_AS[change.kind]}${times} eingetragen`;
+    }
+    case 'closure.removed':
+      return `${CLOSURE_NOUN[change.kind]} ${daysText(change.date_from, change.date_to)} entfernt`;
+    case 'staff.created':
+      return `${change.person ?? GONE.person} angelegt`;
+    case 'staff.pin_set':
+      return `PIN von ${change.person ?? GONE.person.toLowerCase()} neu gesetzt`;
+    case 'staff.deactivated':
+      return `${change.person ?? GONE.person} deaktiviert`;
+    case 'device.registered':
+    case 'device.revoked': {
+      const kind = change.kind === null ? 'Gerät' : DEVICE_KIND_LABEL[change.kind];
+      const device = change.device === null ? kind : `${kind} „${change.device}“`;
+      return `${capitalized(device)} ${change.type === 'device.registered' ? 'eingerichtet' : 'gesperrt'}`;
+    }
+  }
+}
+
+// Wer geändert hat: die Person mit Namen, sonst die Art.
+export function ownerLogWho(actor: OwnerLogActor): string {
+  switch (actor.kind) {
+    case 'staff':
+      return actor.name ?? 'Person';
+    case 'device':
+      return 'Gerät';
+    case 'system':
+      return 'fluvo';
+    case 'voice':
+      return 'KI';
+  }
+}
+
+// Kalendertag eines Zeitpunkts in der Zeitzone des Restaurants ('YYYY-MM-DD'), zum Gruppieren nach Tag.
+export function ownerLogDay(iso: string, timezone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(iso));
+}

@@ -33,6 +33,7 @@ import {
   RevokeSheet,
   type StaffSheetCommon,
 } from './StaffSheets';
+import { DEVICE_KIND_LABEL } from './device-text';
 import './owner.css';
 import './owner-staff.css';
 
@@ -49,10 +50,7 @@ const PEOPLE_HEADING_KEY = 'people-heading';
 const NEW_PERSON_KEY = 'newperson';
 const NEW_DEVICE_KEY = 'newdevice';
 
-const KIND_LABEL: Readonly<Record<DeviceKind, string>> = {
-  annahme_tablet: 'Annahme-Tablet',
-  owner_phone: 'Inhaber-Handy',
-};
+const KIND_LABEL = DEVICE_KIND_LABEL;
 
 const ROLE_LABEL: Readonly<Record<StaffPerson['role'], string>> = {
   owner: 'Inhaber',

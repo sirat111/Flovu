@@ -27,6 +27,10 @@ Die Zählung zeigt den **Anzeigenamen des Mitarbeiters**, nicht nur die Kennung.
 - FA-16 Zeile 94 und Szenario FA-16-T28 nachgezogen (Anzeigename, gespeichert bleibt die actor-ID).
 - **Rechtlich offen:** Es ist eine Auswertung der Arbeit einzelner Beschäftigter — gehört in die Datenschutzinformation fürs Personal (Q10, A5, § 26 BDSG, ggf. § 87 Abs. 1 Nr. 6 BetrVG). Anwalt.
 
+## Nachtrag 2026-11-09 · Inhaber-Protokoll
+
+Sirat hat am 2026-11-09 („Ja, mit Namen") entschieden, dass auch das Inhaber-Protokoll (AP-105) bei jeder Pflege-Änderung den Anzeigenamen der Person zeigt, die sie vorgenommen hat — auf der Protokollseite und im Abschnitt „Was die Annahme geändert hat" der Übersicht. Es gelten dieselben Grenzen: gespeichert bleibt nur die User-ID im Event-Log, der Name wird beim Lesen live gejoint, nur an `owner` ausgeliefert und nie geloggt. Rechtlich ist es derselbe Punkt wie oben (Q10): Zuordnung von Handlungen zu einzelnen Beschäftigten.
+
 ## Wann neu bewerten
 
 - Wenn der Anwalt die namentliche Zählung oder den Umfang beanstandet (Q10).
