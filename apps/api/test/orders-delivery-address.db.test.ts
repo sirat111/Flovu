@@ -708,8 +708,9 @@ describe('POST /api/orders/:id/delivery-address', () => {
       expectClean(log, [id, f.session.sessionToken]);
     });
 
-    // Ein Serverfehler muss auffindbar sein: Tenant und Bestellung stehen im Log, die Adresse nicht.
-    it('a key reused on another order fails with 500, names the ids and no address', async () => {
+    // Ein fremd vergebener Schluessel ist eine erwartbare Ablehnung, kein Serverfehler: 409 mit festem Code,
+    // ohne Adresse in Antwort und Log, und nichts wird geschrieben.
+    it('a key reused on another order answers 409 idempotency_key_reused without the address', async () => {
       const f = await seedFixture();
       const one = await createOrder(f);
       const two = await createOrder(f);
@@ -719,15 +720,43 @@ describe('POST /api/orders/:id/delivery-address', () => {
 
       const res = await complete(f, two, body({ idempotency_key: key, floor: FLOOR }), lines);
 
-      expect(res.statusCode).toBe(500);
+      expect(res.statusCode).toBe(409);
+      expect(res.json).toEqual({ ok: false, error: 'idempotency_key_reused' });
       for (const forbidden of ADDRESS_PARTS) expect(res.text).not.toContain(forbidden);
       const log = withoutTime(lines);
-      expect(log).toContain('"statusCode":500');
-      expect(log).toContain('"event":"complete_delivery_address_failed"');
-      expect(log).toContain(`"tenant_id":"${f.tenantId}"`);
-      expect(log).toContain(`"order_id":"${two}"`);
+      expect(log).toContain('"statusCode":409');
       expectClean(log, [f.session.sessionToken]);
       expect((await stateOf(f.tenantId, two)).address?.street).toBeNull();
+    });
+
+    // Ein echter Serverfehler muss auffindbar sein: Tenant und Bestellung stehen im Log, die Adresse nicht.
+    // Ausgeloest von einem Trigger nur fuer diese eine Bestellung, dessen Meldung die Strasse traegt.
+    it('a database error while writing logs the ids and no address', async () => {
+      const f = await seedFixture();
+      const id = await createOrder(f);
+      const fn = `fail_address_${id.replace(/-/g, '')}`;
+      await migrator.query(`
+        create function ${fn}() returns trigger language plpgsql as $$
+        begin raise exception 'abgelehnt: %', new.delivery_street; end $$`);
+      await migrator.query(`
+        create trigger ${fn} before update on order_customer_details for each row
+        when (new.order_id = '${id}'::uuid) execute function ${fn}()`);
+      try {
+        const lines: string[] = [];
+
+        const res = await complete(f, id, body({ floor: FLOOR }), lines);
+
+        expect(res.statusCode).toBe(500);
+        for (const forbidden of ADDRESS_PARTS) expect(res.text).not.toContain(forbidden);
+        const log = withoutTime(lines);
+        expect(log).toContain('"event":"complete_delivery_address_failed"');
+        expect(log).toContain(`"tenant_id":"${f.tenantId}"`);
+        expect(log).toContain(`"order_id":"${id}"`);
+        expectClean(log, [f.session.sessionToken]);
+      } finally {
+        await migrator.query(`drop trigger if exists ${fn} on order_customer_details`);
+        await migrator.query(`drop function if exists ${fn}()`);
+      }
     });
 
     // Der echte Leckweg: Der Fehler der Datenbank-Bibliothek traegt die Werte in Meldung, Parametern und

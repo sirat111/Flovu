@@ -8,7 +8,7 @@ import {
 } from '@fluvo/schemas';
 import type { Clock, IdSource } from './deps.js';
 import { isDeliveryAddressPending } from './order-list-rows.js';
-import { assertAffected, assertRecorded, TENANT } from './sql-helpers.js';
+import { assertAffected, assertRecorded, keyUseOf, TENANT } from './sql-helpers.js';
 
 // Traegt fehlende Strasse und Hausnummer nach (ADR 0022, Nachtrag 2026-11-04). Geschrieben wird nur die
 // Klasse-a-Zeile und ein leeres Ereignis: keine Fassung, kein Kopf, kein Betrag, denn die Zone haengt
@@ -69,18 +69,15 @@ export async function completeDeliveryAddress(
 
   // Vor der Offen-Pruefung: Eine Wiederholung bleibt wirkungslos, auch wenn die Bestellung inzwischen
   // beendet ist. Am Merkmal wie bei `acknowledgeOrder` liesse sie sich nicht erkennen, weil sie andere
-  // Werte tragen kann. Ein Treffer fuer eine andere Bestellung oder Art ist ein Programmierfehler.
-  const dup = await tx.execute<{ order_id: string | null; type: string }>(sql`
-    select order_id, type from order_events
-     where tenant_id = ${TENANT} and idempotency_key = ${data.idempotency_key} limit 1
-  `);
-  const dupRow = dup.rows[0];
-  if (dupRow !== undefined) {
-    if (dupRow.type !== 'order.delivery_address_completed' || dupRow.order_id !== order.id) {
-      throw new Error(
-        'completeDeliveryAddress: idempotency_key bereits für ein anderes Ereignis verwendet',
-      );
-    }
+  // Werte tragen kann. Ein Schluessel einer anderen Bestellung oder Art ist keine Wiederholung.
+  const keyUse = await keyUseOf(
+    tx,
+    data.idempotency_key,
+    'order.delivery_address_completed',
+    order.id,
+  );
+  if (keyUse === 'other') return { ok: false, error: 'idempotency_key_reused' };
+  if (keyUse === 'same') {
     return repeatsStored(data, details)
       ? { ok: true, changed: false }
       : { ok: false, error: 'replay_mismatch' };

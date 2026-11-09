@@ -68,6 +68,56 @@ interface SerializedError {
   readonly stack: string;
 }
 
+// Zweite Sicherung (Skill fluvo-compliance): Gelangt doch ein Objekt mit Personendaten- oder Anmeldefeldern in
+// einen Logaufruf, schwaerzt pino sie nach dem Feldnamen, oben und eine Ebene tiefer. Tiefer reicht ein
+// Feldname-Pfad in pino nicht; dort gilt allein die Sorgfalt des Aufrufers. `delivery_*` steht einzeln, weil
+// pino keine Praefixe kennt. `note` deckt auch `closures.note`.
+const REDACTED_FIELDS = [
+  // Personendaten
+  'contact_name',
+  'contact_phone',
+  'phone',
+  'name',
+  'street',
+  'house_number',
+  'postal_code',
+  'city',
+  'city_district',
+  'floor',
+  'address',
+  'email',
+  'ip',
+  'delivery_street',
+  'delivery_house_number',
+  'delivery_postal_code',
+  'delivery_city_district',
+  'delivery_floor',
+  'delivery_address',
+  // Freitext mit moeglichem Personenbezug
+  'note',
+  'driver_hint',
+  'comment',
+  'discrepancy_reason',
+  'end_reason_note',
+  // Suchbegriff aus einer Rufnummer
+  'phone_suffix',
+  // Anmeldung, Tokens und ihre Hashes
+  'authorization',
+  'cookie',
+  'token',
+  'pin',
+  'session_token',
+  'device_token',
+  'email_token',
+  'qr_token',
+  'invitation_token',
+  'token_hash',
+  'auth_token_hash',
+  'pin_hash',
+] as const;
+
+const REDACT_PATHS = REDACTED_FIELDS.flatMap((field) => [field, `*.${field}`]);
+
 export function loggerOptions(target: LogTarget): NonNullable<FastifyServerOptions['logger']> {
   return {
     level: target.level,
@@ -75,5 +125,6 @@ export function loggerOptions(target: LogTarget): NonNullable<FastifyServerOptio
     // Ohne `base` kein Rechnername und keine Prozess-ID in jeder Zeile.
     base: null,
     serializers: { req: serializeRequest, res: serializeReply, err: serializeError },
+    redact: { paths: REDACT_PATHS, censor: REDACTED },
   };
 }

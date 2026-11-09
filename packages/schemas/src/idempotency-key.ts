@@ -7,6 +7,14 @@ import { z } from 'zod';
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
 
+// Ablehnung, wenn der Schluessel schon fuer eine andere Bestellung oder einen anderen Befehl vergeben ist. Kein
+// Wiederholungsfall: Der Befehl schreibt nichts. Eigene Form, damit ein Client sie auch dort erkennt, wo er die
+// uebrigen Ablehnungen nicht einzeln liest.
+export const IdempotencyKeyReusedSchema = z
+  .object({ ok: z.literal(false), error: z.literal('idempotency_key_reused') })
+  .strict();
+export type IdempotencyKeyReused = z.infer<typeof IdempotencyKeyReusedSchema>;
+
 export const IdempotencyKeySchema = z
   .string()
   .min(1)

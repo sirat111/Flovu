@@ -71,12 +71,18 @@ describe('ChangeOrderNoteInputSchema', () => {
 });
 
 describe('ChangeOrderNoteResultSchema', () => {
-  it('knows success with or without a change, and exactly four errors', () => {
+  it('knows success with or without a change, and exactly five errors', () => {
     for (const changed of [true, false]) {
       expect(ChangeOrderNoteResultSchema.safeParse({ ok: true, changed }).success).toBe(true);
     }
     expect([...ChangeOrderNoteErrorSchema.options].sort()).toEqual(
-      ['invalid_input', 'not_amendable', 'not_found', 'replay_mismatch'].sort(),
+      [
+        'idempotency_key_reused',
+        'invalid_input',
+        'not_amendable',
+        'not_found',
+        'replay_mismatch',
+      ].sort(),
     );
   });
 

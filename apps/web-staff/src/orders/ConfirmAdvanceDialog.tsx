@@ -68,7 +68,7 @@ export function ConfirmAdvanceDialog({
         {failure !== null ? (
           <div className="confirm__error" role="alert">
             <p>{COMMAND_FAILURE_TEXT[failure]}</p>
-            {failure === 'forbidden' ? null : (
+            {failure === 'forbidden' || failure === 'key_reused' ? null : (
               <button
                 type="button"
                 className="btn"

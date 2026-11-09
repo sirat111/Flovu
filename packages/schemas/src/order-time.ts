@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OrderIdSchema } from './order-id.js';
 import { ActorSchema } from './actor.js';
 import { BusinessDateSchema } from './business-date.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
@@ -45,7 +46,7 @@ export function refineOneTime(
 // neben `amendOrder` (Muster ADR 0022, Nachtrag 2026-11-04). Eine sofortige Bestellung bekommt eine Dauer, eine
 // Vorbestellung nur eine neue Uhrzeit: Der Geschaeftstag bleibt fest. Rolle und Akteur setzt der Server.
 const RescheduleBaseShape = {
-  order_id: z.uuid(),
+  order_id: OrderIdSchema,
   // Wird heute nicht gelesen; Annahme und Inhaber duerfen beide umstellen.
   role: UserRoleSchema,
   actor: ActorSchema,
@@ -70,7 +71,8 @@ export type RescheduleOrderInput = z.infer<typeof RescheduleOrderInputSchema>;
 const RescheduleOrderOkSchema = z.object({ ok: z.literal(true), changed: z.boolean() }).strict();
 // `not_open`: schon beendet. `not_today`: gehoert nicht zum heutigen Geschaeftstag. `time_past`: die neue Zeit
 // laege in der Vergangenheit. `closed`: zur neuen Uhrzeit hat der Betrieb zu. `replay_mismatch`: Der Schluessel
-// wurde schon benutzt, aber der Wert stimmt nicht mit dem gespeicherten ueberein.
+// wurde schon benutzt, aber der Wert stimmt nicht mit dem gespeicherten ueberein. `idempotency_key_reused`: Der
+// Schluessel gehoert schon zu einer anderen Bestellung oder einem anderen Befehl.
 export const RescheduleOrderErrorSchema = z.enum([
   'not_found',
   'not_open',
@@ -78,6 +80,7 @@ export const RescheduleOrderErrorSchema = z.enum([
   'time_past',
   'closed',
   'replay_mismatch',
+  'idempotency_key_reused',
   'invalid_input',
 ]);
 export type RescheduleOrderError = z.infer<typeof RescheduleOrderErrorSchema>;

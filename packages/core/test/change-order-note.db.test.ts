@@ -410,20 +410,21 @@ describe('changeOrderNote', () => {
       });
     });
 
-    it('a key already used on another order is thrown and changes nothing', async () => {
+    it('a key already used on another order is rejected as reused and changes nothing', async () => {
       const first = await delivery();
       const second = await delivery();
       const key = `note-cross-${randomUUID()}`;
       await change(input(first, { idempotency_key: key }));
 
-      await expect(change(input(second, { idempotency_key: key }))).rejects.toThrow(
-        /idempotency_key/,
-      );
+      expect(await change(input(second, { idempotency_key: key }))).toEqual({
+        ok: false,
+        error: 'idempotency_key_reused',
+      });
 
       expect(await noteOf(second)).toBe(OLD_NOTE);
     });
 
-    it('a key already used for another kind of event is thrown and changes nothing', async () => {
+    it('a key already used for another kind of event is rejected as reused and changes nothing', async () => {
       const id = await delivery();
       const key = `note-amend-${randomUUID()}`;
       await withTenant(a.tenantId, (tx) =>
@@ -440,7 +441,10 @@ describe('changeOrderNote', () => {
         ),
       );
 
-      await expect(change(input(id, { idempotency_key: key }))).rejects.toThrow(/idempotency_key/);
+      expect(await change(input(id, { idempotency_key: key }))).toEqual({
+        ok: false,
+        error: 'idempotency_key_reused',
+      });
 
       expect(await noteOf(id)).toBe(OLD_NOTE);
     });

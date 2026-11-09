@@ -78,6 +78,7 @@ describe('amendOrder', () => {
     ['price_missing'],
     ['not_amendable'],
     ['revision_changed'],
+    ['idempotency_key_reused'],
   ])('a 409 with %s is a safe rejection', async (error) => {
     const result = await apiWith(answer(409, { ok: false, error })).amendOrder(ID, BODY);
 
@@ -158,11 +159,17 @@ describe('changeOrderNote', () => {
     expect(result).toEqual({ status: 'ok', changed: false });
   });
 
-  it.each([['not_amendable'], ['replay_mismatch']])('a 409 names %s', async (error) => {
-    const result = await apiWith(answer(409, { ok: false, error })).changeOrderNote(ID, NOTE_BODY);
+  it.each([['not_amendable'], ['replay_mismatch'], ['idempotency_key_reused']])(
+    'a 409 names %s',
+    async (error) => {
+      const result = await apiWith(answer(409, { ok: false, error })).changeOrderNote(
+        ID,
+        NOTE_BODY,
+      );
 
-    expect(result).toEqual({ status: 'conflict', error });
-  });
+      expect(result).toEqual({ status: 'conflict', error });
+    },
+  );
 
   it('an unreadable 409 is a conflict without a code', async () => {
     const result = await apiWith(answer(409, { nonsense: 1 })).changeOrderNote(ID, NOTE_BODY);

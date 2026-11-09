@@ -3,6 +3,7 @@ import { ActorSchema } from './actor.js';
 import { CreateOrderItemSchema, orderPositionsSchema } from './create-order.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
+import { OrderIdSchema } from './order-id.js';
 import { OrderStatusSchema } from './order-status.js';
 import { UserRoleSchema } from './user-role.js';
 
@@ -16,7 +17,7 @@ import { UserRoleSchema } from './user-role.js';
 // Adresse ohne Lieferwechsel abgewiesen. Rolle und Akteur setzt der Server, nie der Client-Body.
 
 const AmendOrderBaseShape = {
-  order_id: z.uuid(),
+  order_id: OrderIdSchema,
   // Der Kern wertet `role` fuer die Aenderbarkeit bewusst nicht aus (`mayAmend` kennt keine Rollen).
   // Sie bleibt fuer Protokoll und vorgelagerte Autorisierung und haelt die Form zu
   // cancelOrder/advanceOrder einheitlich. Nicht streichen.
@@ -55,10 +56,12 @@ export type AmendOrderInput = z.infer<typeof AmendOrderInputSchema>;
 // Oeffnungszeit sperrt nur das Anlegen, nie das Aendern (ADR 0040, Nachtrag 2026-11-03).
 // `not_amendable`: nicht mehr offen oder bereits Zahlung erfasst.
 // `revision_changed`: Die genannte Fassung ist nicht mehr die gueltige; nichts wurde geschrieben.
+// `idempotency_key_reused`: Der Schluessel gehoert schon zu einer anderen Bestellung oder einem anderen Befehl.
 export const AmendOrderErrorSchema = z.enum([
   'not_found',
   'not_amendable',
   'revision_changed',
+  'idempotency_key_reused',
   'invalid_input',
   'outside_delivery_area',
   'delivery_unavailable',
@@ -76,7 +79,7 @@ export type AmendOrderWarning = z.infer<typeof AmendOrderWarningSchema>;
 const AmendOrderOkSchema = z
   .object({
     ok: z.literal(true),
-    order_id: z.uuid(),
+    order_id: OrderIdSchema,
     revision: z.number().int().positive(),
     status: OrderStatusSchema,
     changed: z.boolean(),

@@ -1110,6 +1110,24 @@ describe('exactly one revision', () => {
     expect(within(page).getByRole('button', { name: 'Eingabe verwerfen' })).toBeTruthy();
   });
 
+  it('a key used elsewhere is a safe rejection that asks to reload', async () => {
+    const apis = makeApis({
+      amendAnswers: [{ status: 'rejected', error: 'idempotency_key_reused', paths: [] }],
+    });
+    renderView(apis);
+    const page = await openAmend();
+    await changeAndWaitForTotal(page);
+    fireEvent.click(saveButton(page));
+
+    expect(
+      (
+        await within(page).findAllByText(
+          /Diese Änderung passt nicht zur Bestellung\. Seite neu laden und erneut versuchen\./,
+        )
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
   it('after a safe rejection one can edit again and the next send has a new key', async () => {
     const apis = makeApis({
       amendAnswers: [
@@ -1679,6 +1697,26 @@ describe('the note sheet', () => {
     expect(apis.noteSent).toHaveLength(1);
   });
 
+  it('after a key used elsewhere the same text goes with a new key', async () => {
+    const apis = makeApis({
+      noteAnswers: [
+        { status: 'conflict', error: 'idempotency_key_reused' },
+        { status: 'ok', changed: true },
+      ],
+    });
+    renderView(apis);
+    const sheet = await openNote();
+    fireEvent.change(field(sheet), { target: { value: 'Hof (erfunden)' } });
+
+    fireEvent.click(save(sheet));
+    await within(sheet).findAllByText(/Seite neu laden/);
+    await within(sheet).findByRole('button', { name: 'Notiz speichern' });
+    fireEvent.click(save(sheet));
+
+    await waitFor(() => expect(apis.noteSent).toHaveLength(2));
+    expect(apis.noteSent[1]?.idempotency_key).not.toBe(apis.noteSent[0]?.idempotency_key);
+  });
+
   it('after a lost answer the same text goes with the same key, a changed text with a new one', async () => {
     const apis = makeApis({
       noteAnswers: [{ status: 'network' }, { status: 'network' }, { status: 'ok', changed: false }],
@@ -1721,6 +1759,33 @@ describe('the note sheet', () => {
     fireEvent.click(save(sheet));
 
     expect((await within(sheet).findAllByText(/Nicht gespeichert/)).length).toBeGreaterThan(0);
+    expect((field(sheet) as HTMLTextAreaElement).value).toBe('Hof (erfunden)');
+  });
+
+  it('a key used elsewhere keeps the sheet open and asks to reload', async () => {
+    const apis = makeApis({
+      noteAnswers: [{ status: 'conflict', error: 'idempotency_key_reused' }],
+    });
+    renderView(apis);
+    const sheet = await openNote();
+    fireEvent.change(field(sheet), { target: { value: 'Hof (erfunden)' } });
+
+    fireEvent.click(save(sheet));
+
+    expect(
+      (
+        await within(sheet).findAllByText(
+          'Diese Änderung passt nicht zur Bestellung. Seite neu laden und erneut versuchen.',
+        )
+      ).length,
+    ).toBeGreaterThan(0);
+    const alerts = within(sheet)
+      .getAllByRole('alert')
+      .map((alert) => alert.textContent ?? '');
+    expect(alerts.some((text) => text.includes('Seite neu laden und erneut versuchen.'))).toBe(
+      true,
+    );
+    expect(within(sheet).queryByText(/Die Notiz wurde inzwischen geändert/)).toBeNull();
     expect((field(sheet) as HTMLTextAreaElement).value).toBe('Hof (erfunden)');
   });
 

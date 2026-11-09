@@ -142,6 +142,95 @@ describe('POST /orders/:id/amend — amendOrder behind the session', () => {
       await app.close();
     }
   });
+
+  // Wie bei note und acknowledge: Eine ungueltige ID antwortet wie fremd/unbekannt, damit die Route kein
+  // Orakel fuer ID-Formen ist.
+  it('a malformed id answers 404 not_found like a foreign or unknown one', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const order = await buildReceivedOrderWithItem(migrator, session.tenantId);
+    const app = buildApp();
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders/not-a-uuid/amend',
+        headers: { cookie: session.cookie },
+        payload: {
+          idempotency_key: `api-${randomUUID()}`,
+          items: [{ item_id: order.itemId, variant_id: order.variantId, quantity: 2 }],
+        },
+      });
+      expect(res.statusCode).toBe(404);
+      expect(res.json()).toEqual({ error: 'not_found' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('a key already used by another command answers 409 idempotency_key_reused and writes nothing', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const order = await buildReceivedOrderWithItem(migrator, session.tenantId);
+    const key = `api-cross-${randomUUID()}`;
+    const app = buildApp();
+    try {
+      const noted = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${order.orderId}/note`,
+        headers: { cookie: session.cookie },
+        payload: { idempotency_key: key, note: 'Seiteneingang (erfunden)' },
+      });
+      expect(noted.statusCode).toBe(200);
+      const before = await eventCount(migrator, session.tenantId, order.orderId);
+
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${order.orderId}/amend`,
+        headers: { cookie: session.cookie },
+        payload: {
+          idempotency_key: key,
+          items: [{ item_id: order.itemId, variant_id: order.variantId, quantity: 2 }],
+        },
+      });
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ ok: false, error: 'idempotency_key_reused' });
+      expect(await eventCount(migrator, session.tenantId, order.orderId)).toBe(before);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('a repeat naming the order id in capitals answers 200 changed:false with one event', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const order = await buildReceivedOrderWithItem(migrator, session.tenantId);
+    const payload = {
+      idempotency_key: `api-upper-${randomUUID()}`,
+      items: [{ item_id: order.itemId, variant_id: order.variantId, quantity: 2 }],
+    };
+    const app = buildApp();
+    try {
+      const first = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${order.orderId}/amend`,
+        headers: { cookie: session.cookie },
+        payload,
+      });
+      expect(first.statusCode).toBe(200);
+      const after = await eventCount(migrator, session.tenantId, order.orderId);
+
+      const repeat = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${order.orderId.toUpperCase()}/amend`,
+        headers: { cookie: session.cookie },
+        payload,
+      });
+
+      expect(repeat.statusCode).toBe(200);
+      expect(repeat.json()).toMatchObject({ ok: true, revision: 2, changed: false });
+      expect(await eventCount(migrator, session.tenantId, order.orderId)).toBe(after);
+    } finally {
+      await app.close();
+    }
+  });
 });
 
 async function eventCount(migrator: DbClient, tenantId: string, orderId: string): Promise<number> {

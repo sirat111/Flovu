@@ -7,6 +7,7 @@ import {
   CompleteDeliveryAddressResultSchema,
   DayOrdersResponseSchema,
   ErrorCodeResponseSchema,
+  IdempotencyKeyReusedSchema,
   InvalidInputResponseSchema,
   PhoneSuffixSearchResponseSchema,
   type AcknowledgeOrderBody,
@@ -86,10 +87,11 @@ export type GetOrderDetailResult =
 // 200-Antwort ohne gültige Erfolgs-Form ist `error`, nie ein stiller Erfolg. `conflict` ist jede 409
 // des Servers (unzulässiger Übergang, fehlender oder ungültiger Grund, Tag abgeschlossen, siehe
 // apps/api http-result.ts): die Bestellung steht nicht mehr so, wie die Ansicht sie zeigt. `forbidden`
-// (403) ist eigener Fall, weil ein neuer Versuch nicht hilft.
+// (403) ist eigener Fall, weil ein neuer Versuch nicht hilft. `key_reused`: eine 409, deren Schlüssel schon zu
+// einer anderen Bestellung oder einem anderen Befehl gehört; sie sagt nichts über den Stand der Bestellung.
 export type OrderCommandResult =
   | { readonly status: 'ok'; readonly changed: boolean }
-  | { readonly status: Failure | 'not_found' | 'conflict' | 'forbidden' };
+  | { readonly status: Failure | 'not_found' | 'conflict' | 'forbidden' | 'key_reused' };
 
 // Nachtrag der Adresse: Anders als die übrigen Befehle unterscheidet er die 409 (`error`, `null` bei einer
 // unlesbaren Antwort) und nennt bei einer 400 die Feldpfade, nie Werte, damit das Blatt offen bleiben und
@@ -249,7 +251,10 @@ export function createOrdersApi(
   ): Promise<OrderCommandResult> {
     return post(path, body, async (res): Promise<OrderCommandResult> => {
       if (res.status === 404) return { status: 'not_found' };
-      if (res.status === 409) return { status: 'conflict' };
+      if (res.status === 409) {
+        const reused = await readParsed(res, IdempotencyKeyReusedSchema);
+        return reused === undefined ? { status: 'conflict' } : { status: 'key_reused' };
+      }
       if (res.status === 403) return { status: 'forbidden' };
       // Nur 200 ist Erfolg; 201 hat nur POST /orders.
       if (res.status !== 200) return { status: failureFor(res.status) };

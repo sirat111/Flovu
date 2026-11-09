@@ -180,6 +180,8 @@ export {
   AdvanceOrderResultSchema,
   type AdvanceOrderResult,
 } from './advance-order.js';
+export { IdempotencyKeyReusedSchema, type IdempotencyKeyReused } from './idempotency-key.js';
+export { OrderIdSchema } from './order-id.js';
 export {
   AcknowledgeOrderInputSchema,
   type AcknowledgeOrderInput,

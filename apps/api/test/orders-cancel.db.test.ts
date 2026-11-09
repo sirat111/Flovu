@@ -124,6 +124,36 @@ describe('POST /orders/:id/cancel — cancelOrder behind the session', () => {
     }
   });
 
+  it('a key already used for a note answers 409 idempotency_key_reused and cancels nothing', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const orderId = await buildReceivedOrder(migrator, session.tenantId);
+    const key = `cancel-route-reused-${randomUUID()}`;
+    const app = buildApp();
+    try {
+      const noted = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${orderId}/note`,
+        headers: { cookie: session.cookie },
+        payload: { idempotency_key: key, note: 'Schluessel vergeben (erfunden)' },
+      });
+      expect(noted.statusCode).toBe(200);
+      const before = await eventCount(migrator, session.tenantId, orderId);
+
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${orderId}/cancel`,
+        headers: { cookie: session.cookie },
+        payload: { reason: 'kunde_abgesagt', idempotency_key: key },
+      });
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ ok: false, error: 'idempotency_key_reused' });
+      expect(await eventCount(migrator, session.tenantId, orderId)).toBe(before);
+    } finally {
+      await app.close();
+    }
+  });
+
   // Ein Nullbyte kann die Datenbank nicht speichern; es muss am Eingang scheitern, nicht als 500.
   it('a null byte in the note answers 400 and cancels nothing', async () => {
     const session = await seedSignedInSession(migrator, { role: 'annahme' });

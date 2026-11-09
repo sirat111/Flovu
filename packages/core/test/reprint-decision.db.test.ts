@@ -183,6 +183,31 @@ describe('recordReprintDecision — logs the choice, personenfrei, no status/hea
     expect(await reprintEvents(orderId)).toHaveLength(1);
   });
 
+  // Eine Wiederholung zaehlt nur, wenn sie dieselbe Wahl traegt; sonst ginge die neue Wahl still verloren.
+  it.each([
+    ['another decision', { decision: 'driver_informed' as const }],
+    ['another printed total', { from_total_cents: 2100 }],
+  ])('the same key with %s is replay_mismatch and keeps the one event', async (_, change) => {
+    const orderId = await makeReceivedOrder();
+    const input = {
+      order_id: orderId,
+      actor: ANNAHME,
+      decision: 'printed' as const,
+      from_total_cents: 2000,
+      idempotency_key: `reprint-op-${randomUUID()}`,
+    };
+    await withTenant(tenant.id, (tx) => recordReprintDecision(tx, input, deps));
+
+    const repeat = await withTenant(tenant.id, (tx) =>
+      recordReprintDecision(tx, { ...input, ...change }, deps),
+    );
+
+    expect(repeat).toEqual({ ok: false, error: 'replay_mismatch' });
+    const events = await reprintEvents(orderId);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.payload).toMatchObject({ decision: 'printed', from_total_cents: 2000 });
+  });
+
   it('returns not_found for an unknown order (never silent)', async () => {
     const result = await withTenant(tenant.id, (tx) =>
       recordReprintDecision(

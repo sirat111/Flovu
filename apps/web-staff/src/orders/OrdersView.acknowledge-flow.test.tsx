@@ -1031,6 +1031,27 @@ describe('Quittieren: Idempotenz-Schlüssel beim neuen Tipp', () => {
     expect(acknowledgeKeys[1]).not.toBe(acknowledgeKeys[0]);
   });
 
+  it('schickt nach key_reused einen neuen Schlüssel — der alte gehört einer anderen Aktion', async () => {
+    const { api, acknowledgeKeys } = makeApi({
+      acknowledge: [{ status: 'key_reused' }, { status: 'ok', changed: true }],
+    });
+    renderView(api);
+    await ready();
+
+    fireEvent.click(rowAckButton('0512'));
+    await waitFor(() =>
+      expect(alertTexts().some((t) => t.includes('Bestellung 0512 ist nicht quittiert.'))).toBe(
+        true,
+      ),
+    );
+    await waitFor(() => expectIdle(rowAckButton('0512')));
+    fireEvent.click(rowAckButton('0512'));
+
+    await waitFor(() => expect(acknowledgeKeys).toHaveLength(2));
+    expect(acknowledgeKeys[1]).toEqual(expect.any(String));
+    expect(acknowledgeKeys[1]).not.toBe(acknowledgeKeys[0]);
+  });
+
   it('schickt nach timeout denselben Schlüssel — vielleicht ist der erste angekommen', async () => {
     const { api, acknowledgeKeys, openViews } = makeApi({
       acknowledge: [{ status: 'timeout' }, { status: 'ok', changed: true }],

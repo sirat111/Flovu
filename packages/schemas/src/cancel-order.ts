@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { OrderIdSchema } from './order-id.js';
 import { ActorSchema } from './actor.js';
-import { IdempotencyKeySchema } from './idempotency-key.js';
+import { IdempotencyKeyReusedSchema, IdempotencyKeySchema } from './idempotency-key.js';
 import { CancelReasonSchema, MAX_END_REASON_NOTE_LENGTH } from './order-end-reason.js';
 import { OrderStatusSchema } from './order-status.js';
 import { UserRoleSchema } from './user-role.js';
@@ -12,7 +13,7 @@ import { NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS } from './street.js';
 
 export const CancelOrderInputSchema = z
   .object({
-    order_id: z.uuid(),
+    order_id: OrderIdSchema,
     role: UserRoleSchema,
     actor: ActorSchema,
     reason: CancelReasonSchema,
@@ -41,6 +42,7 @@ export const CancelOrderErrorSchema = z.enum([
   'invalid_reason',
   'forbidden',
   'day_closed',
+  'idempotency_key_reused',
   'invalid_input',
 ]);
 export type CancelOrderError = z.infer<typeof CancelOrderErrorSchema>;
@@ -57,6 +59,7 @@ const CancelOrderErrSchema = z.discriminatedUnion('error', [
   z.object({ ok: z.literal(false), error: z.literal('invalid_reason') }).strict(),
   z.object({ ok: z.literal(false), error: z.literal('forbidden') }).strict(),
   z.object({ ok: z.literal(false), error: z.literal('day_closed') }).strict(),
+  IdempotencyKeyReusedSchema,
   z.object({ ok: z.literal(false), error: z.literal('invalid_input') }).strict(),
 ]);
 export const CancelOrderResultSchema = z.union([CancelOrderOkSchema, CancelOrderErrSchema]);

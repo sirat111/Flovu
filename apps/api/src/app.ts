@@ -53,6 +53,9 @@ export interface BuildAppOptions {
   readonly previewThrottle?: KeyedThrottleConfig;
   // Drossel des Stands für den Internetausfall; ohne Angabe `DEFAULT_OUTAGE_SNAPSHOT_THROTTLE`.
   readonly outageSnapshotThrottle?: KeyedThrottleConfig;
+  // Drosseln von „Ändern“ und „Notiz“, je eine eigene Instanz; ohne Angabe `DEFAULT_ORDER_WRITE_THROTTLE`.
+  readonly amendThrottle?: KeyedThrottleConfig;
+  readonly noteThrottle?: KeyedThrottleConfig;
   // Drossel der Artikelsuche, eigene Instanz neben Rufnummernsuche und Vorschau. Ohne Angabe gilt der
   // Standard unten.
   readonly menuSearchThrottle?: KeyedThrottleConfig;
@@ -99,6 +102,17 @@ const DEFAULT_SEARCH_THROTTLE: KeyedThrottleConfig = {
 // Personendaten heraus; die Bremse schuetzt die Datenbank vor einem Geraet, das in einer Schleife
 // fragt. Schluessel- und globaler Deckel wie oben (Speicher eines Prozesses, ADR 0035).
 const DEFAULT_PREVIEW_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
+// Standard-Drossel von „Ändern“ und „Notiz“ (je Route eine eigene Instanz): 60 je Minute und Geraet wie bei
+// Suche und Vorschau. Kein Mensch speichert so oft; die Bremse schuetzt die Datenbank vor einem Geraet, das in
+// einer Schleife schreibt. Tenant-, Schluessel- und globaler Deckel wie bei der Vorschau.
+const DEFAULT_ORDER_WRITE_THROTTLE: KeyedThrottleConfig = {
   limit: 60,
   tenantLimit: 600,
   windowMs: 60_000,
@@ -201,6 +215,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const outageSnapshotThrottle = createKeyedThrottle(
     options.outageSnapshotThrottle ?? DEFAULT_OUTAGE_SNAPSHOT_THROTTLE,
   );
+  const amendThrottle = createKeyedThrottle(options.amendThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE);
+  const noteThrottle = createKeyedThrottle(options.noteThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE);
   const streetSearchThrottle = createKeyedThrottle(
     options.streetSearchThrottle ?? DEFAULT_STREET_SEARCH_THROTTLE,
   );
@@ -265,6 +281,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         searchThrottle,
         previewThrottle,
         outageSnapshotThrottle,
+        amendThrottle,
+        noteThrottle,
       });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
       // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder
