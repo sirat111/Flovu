@@ -67,6 +67,168 @@
   }
 }
 
+/* Kopf der Seite: der Weg zurück zur Übersicht steht über der Überschrift. */
+.owner-page .page a.btn {
+  text-decoration: none;
+}
+.owner-page .page__back {
+  min-height: var(--target-compact);
+  padding: 0 var(--space-4) 0 var(--space-2);
+  margin-bottom: var(--space-2);
+  background: transparent;
+  font-size: var(--text-sm);
+}
+.owner-page .panel__hint {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+
+/* Stand des Betriebs: dieselbe Jetzt-Leiste wie in der Annahme, aber sie scrollt mit (auf dem Handy nähme sie
+   sonst zu viel weg). */
+.owner-page .page .now {
+  position: static;
+  margin: 0;
+}
+.owner-page .now svg.wave path {
+  stroke: var(--brand-teal);
+}
+.owner-page .now svg.wave circle {
+  fill: var(--brand-teal-dark);
+}
+
+/* Abschnitte: untereinander; ab Tablet quer links der Tag, rechts die Bereiche. */
+.owner-page .page__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* Anzahlen als Raster; keine 48-px-Zahl, die gehört der Jetzt-Leiste. */
+.owner-page .stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.owner-page .stats div {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.owner-page .stats dt {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.owner-page .stats dd {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+/* Bereiche: die ganze Kachel ist der Link. Was es noch nicht gibt, ist kein Link und sagt es als Wort. */
+.owner-page .tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.owner-page .tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target-big);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.owner-page a.tile:hover {
+  background: var(--color-surface-3);
+}
+.owner-page .tile__text {
+  display: grid;
+  min-width: 0;
+}
+.owner-page .tile__text b {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.owner-page .tile__text span {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.owner-page .tile > .icon:last-child {
+  color: var(--color-ink-3);
+}
+.owner-page .tile--soon {
+  grid-template-columns: auto minmax(0, 1fr);
+  color: var(--color-ink-2);
+}
+
+/* Zeile mit Symbol vorn (Profil) */
+.owner-page .setrow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--row-min);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.owner-page .setrow__ic {
+  display: grid;
+  place-items: center;
+  color: var(--color-ink-2);
+}
+.owner-page .setrow__ic .icon {
+  width: 26px;
+  height: 26px;
+}
+.owner-page .setrow__main {
+  display: grid;
+  min-width: 0;
+}
+.owner-page .setrow__main b {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.owner-page .setrow__main > span {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* Thema: gewählt nie nur über den Flächenton, sondern mit Rahmen in Info-Blau plus Häkchen im Knopf. */
+.owner-page .page .seg {
+  flex-wrap: wrap;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+}
+.owner-page .page .seg .btn {
+  flex: 1 1 auto;
+  white-space: normal;
+}
+.owner-page .page .seg .btn[aria-pressed='true'] {
+  outline: 3px solid var(--color-info);
+  outline-offset: -3px;
+  font-weight: var(--weight-bold);
+}
+.owner-page .page .seg .btn[aria-pressed='true']:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .owner-page .page .seg .btn[aria-pressed='true']:not(:focus-visible) {
+    outline-color: CanvasText;
+  }
+}
+
 /* Blatt */
 .owner-sheet .sheet__body {
   display: grid;
@@ -233,6 +395,9 @@
     break-inside: avoid;
     margin-bottom: var(--space-4);
   }
+  .owner-page .page__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {
@@ -246,5 +411,20 @@
   }
   .owner-sheet .sheet__row {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .owner-page .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .owner-page .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* In der Jetzt-Leiste steht keine große Zahl: zwei Spalten reichen auf dem Handy. */
+  .owner-page .page .now {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--space-3) var(--space-4);
+  }
+  .owner-page .page .now svg.wave {
+    width: 52px;
+    height: 17px;
   }
 }

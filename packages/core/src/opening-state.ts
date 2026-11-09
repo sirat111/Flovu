@@ -1,9 +1,10 @@
 import { sql, type Tx } from '@fluvo/db';
-import type { OpeningState } from '@fluvo/schemas';
+import type { OpeningNow, OpeningState } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
 import {
   isOpenAt,
   nextOpeningAt,
+  windowCarrying,
   type DatedClosure,
   type OpeningWindow,
 } from './opening-hours-rule.js';
@@ -77,6 +78,16 @@ export async function resolveOpeningState(
 ): Promise<OpeningState> {
   const { windows, closures } = await readOpeningRules(tx, timezone, now);
   if (isOpenAt(now, timezone, windows, closures)) return { open: true };
+  const opening = nextOpeningAt(now, timezone, windows, closures);
+  return { open: false, reopens_at: opening === null ? null : opening.toISOString() };
+}
+
+// Wie `resolveOpeningState`, dazu bis wann das laufende Fenster geht (Uhrzeit des Restaurants). Fuer die
+// Inhaber-Uebersicht: „Geoeffnet bis 23:00“. Ein Fenster vom Vorabend ueber Mitternacht traegt mit seinem Ende.
+export async function resolveOpeningNow(tx: Tx, timezone: string, now: Date): Promise<OpeningNow> {
+  const { windows, closures } = await readOpeningRules(tx, timezone, now);
+  const carrying = windowCarrying(now, timezone, windows, closures);
+  if (carrying !== null) return { open: true, open_until: carrying.close };
   const opening = nextOpeningAt(now, timezone, windows, closures);
   return { open: false, reopens_at: opening === null ? null : opening.toISOString() };
 }

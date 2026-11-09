@@ -82,6 +82,11 @@ async function enterOwnerArea(page: Page, seed: Seed): Promise<void> {
   await page.getByRole('button', { name: /^Inhaber/ }).click();
   await expect(page.getByRole('heading', { name: 'Inhaber anmelden' })).toBeVisible();
   await signInAs(page, seed.owner.name, NEW_PIN);
+  await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
+  await page
+    .getByRole('region', { name: 'Einstellen' })
+    .getByRole('link', { name: /^Speisekarte/ })
+    .click();
   await expect(page.getByRole('heading', { name: 'Speisekarte', level: 1 })).toBeVisible();
 }
 
@@ -255,7 +260,7 @@ test.describe('Inhaberbereich: Zutaten und Ausgleich', () => {
     await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
 
     await page.goto('/inhaber');
-    await expect(page.getByRole('heading', { name: 'Speisekarte', level: 1 })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toHaveCount(0);
 
     const statuses = await page.evaluate(async () => {
       const menu = (await (await fetch('/api/menu')).json()) as {

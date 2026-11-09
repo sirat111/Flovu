@@ -224,7 +224,9 @@ const Open = { open: z.literal(true) } as const;
 // Anzeige rechnet in die Zeitzone des Tenants um; `null`, wenn im Vorausblick keine Oeffnung liegt.
 const Closed = { open: z.literal(false), reopens_at: z.iso.datetime().nullable() } as const;
 
-export const OpeningStateSchema = z.union([z.object(Open).strict(), z.object(Closed).strict()]);
+// Der geschlossene Zweig auch einzeln, damit andere Lesewege dieselbe Form nutzen (Inhaber-Uebersicht).
+export const ClosedOpeningStateSchema = z.object(Closed).strict();
+export const OpeningStateSchema = z.union([z.object(Open).strict(), ClosedOpeningStateSchema]);
 export type OpeningState = z.infer<typeof OpeningStateSchema>;
 
 // Die flache Rechnung: Summe (`charge`) nur, wenn sie vollstaendig ist — alle Positionen bepreist und

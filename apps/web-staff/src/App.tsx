@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import type { OutageSnapshot, PersonForDevice, SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
+import { createOwnerDayApi, type OwnerDayApi } from './api/owner-day';
 import { createOwnerMenuApi, type OwnerMenuApi } from './api/owner-menu';
 import { createHealthApi, type HealthApi } from './api/health';
 import { DEFAULT_TIMEOUT_MS } from './api/http';
@@ -712,6 +713,8 @@ export interface AppProps {
   readonly loadOwnerShell?: LoadOwnerShell;
   // Zutatenpflege des Inhabers.
   readonly ownerMenuApi?: OwnerMenuApi;
+  // Tageszahlen der Inhaber-Übersicht.
+  readonly ownerDayApi?: OwnerDayApi;
   // Uhr der sichtbaren PIN-Sperre.
   readonly lockClock?: LockClock;
   readonly orderAmendApi?: OrderAmendApi;
@@ -754,6 +757,7 @@ const defaultApi = createAuthApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOrdersApi = createOrdersApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultNewOrderApi = createNewOrderApi(fetch, DEFAULT_TIMEOUT_MS, Date.now, defaultTransport);
 const defaultOwnerMenuApi = createOwnerMenuApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultOwnerDayApi = createOwnerDayApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultHealthApi = createHealthApi();
 const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 
@@ -833,6 +837,7 @@ function AppScreens({
   invitationsApi = defaultInvitationsApi,
   loadOwnerShell = loadOwnerShellChunk,
   ownerMenuApi = defaultOwnerMenuApi,
+  ownerDayApi = defaultOwnerDayApi,
   lockClock = systemLockClock,
   orderAmendApi = defaultOrdersApi,
   sessionTicker = defaultSessionTicker,
@@ -1332,17 +1337,7 @@ function AppScreens({
     if (!entered) window.history.pushState(ownerAreaEntry(ownerSignedInAt), '', OWNER_PATH);
   }, [ownerSignedInAt]);
 
-  // Zurück wirkt wie der Tipp aufs Logo. Bis der Server die Sitzung beendet hat, gilt die Adresse des Bereichs:
-  // Adresse und Ansicht laufen nicht auseinander, auch wenn das Abmelden scheitert oder neu geladen wird.
-  useEffect(() => {
-    if (ownerSignedInAt === null) return;
-    const onPopState = () => {
-      window.history.replaceState(ownerAreaEntry(ownerSignedInAt), '', OWNER_PATH);
-      void leaveOwner();
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [ownerSignedInAt, leaveOwner]);
+  // Zurück zwischen den Seiten und hinter die erste Seite behandelt der Rahmen des Bereichs (OwnerArea).
 
   // Ein Lesezugriff der Übersicht meldet 401: wie bei der erneuten Sitzungsprüfung zur Anmeldeseite
   // mit Hinweis.
@@ -1820,6 +1815,7 @@ function AppScreens({
           leave={state.leave}
           load={loadOwnerShell}
           api={ownerMenuApi}
+          dayApi={ownerDayApi}
           connection={connection}
           onLeave={() => void leaveOwner()}
           onSessionExpired={ownerSessionExpired}

@@ -8,11 +8,13 @@ import type {
 } from '../api/owner-menu';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
-import { NoteIcon, OfflineIcon, SearchIcon, TickIcon } from '../icons';
+import { BackIcon, NoteIcon, OfflineIcon, SearchIcon, TickIcon } from '../icons';
+import { withoutReload } from '../link-click';
 import { missingItemCount } from '../menu-incomplete';
 import { formatCents, formatClock } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
+import { pathForOwnerView } from '../view-url';
 import {
   ingredientFailureText,
   IngredientsSheet,
@@ -41,6 +43,8 @@ export interface OwnerShellProps {
   readonly onSessionExpired: () => void;
   // Blatt offen: Kopf und Hinweise des Rahmens werden inert (Dialog-Muster).
   readonly onSheetChange: (open: boolean) => void;
+  // Gesetzt: oben steht der Weg zurück zur Übersicht des Bereichs.
+  readonly onShowOverview?: () => void;
 }
 
 type MenuState =
@@ -87,6 +91,7 @@ export function OwnerShell({
   now = () => new Date(),
   onSessionExpired,
   onSheetChange,
+  onShowOverview,
 }: OwnerShellProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -302,6 +307,16 @@ export function OwnerShell({
     <div className="owner-page" ref={rootRef}>
       <main className="page" inert={sheetOpen}>
         <div className="page__title">
+          {onShowOverview === undefined ? null : (
+            <a
+              className="btn page__back"
+              href={pathForOwnerView('overview')}
+              onClick={withoutReload(onShowOverview)}
+            >
+              <BackIcon />
+              Übersicht
+            </a>
+          )}
           <h1 ref={headingRef} tabIndex={-1} data-focus-key={PAGE_TITLE_KEY}>
             Speisekarte
           </h1>

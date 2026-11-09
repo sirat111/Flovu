@@ -536,6 +536,19 @@ export {
   type PhoneSuffixSearchResponse,
 } from './http/day-reads.js';
 
+// HTTP-Grenze: Tageszahlen und Öffnungsstand der Inhaber-Übersicht (ohne Geld, ADR 0033)
+export {
+  DayCountsSchema,
+  type DayCounts,
+  OpeningNowSchema,
+  type OpeningNow,
+  DaySummaryResponseSchema,
+  type DaySummaryResponse,
+} from './http/day-summary.js';
+
+// Thema des Geräts
+export { ThemeChoiceSchema, type ThemeChoice } from './theme.js';
+
 // HTTP-Grenze: Verlauf einer Bestellung (Akteur nur als Art, nur feste Codes aus dem Payload)
 export {
   OrderHistoryEventTypeSchema,

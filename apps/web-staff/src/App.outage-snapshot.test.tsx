@@ -30,7 +30,7 @@ import {
   UNACKNOWLEDGED,
   type FakeStorage,
 } from './outage/fixtures.test-support';
-import { OwnerShell } from './owner/OwnerShell';
+import { OwnerPages } from './owner/OwnerPages';
 import { fakeHealth } from '../test/health-doubles';
 import { OWNER_PATH, ownerAreaEntry } from './view-url';
 
@@ -116,7 +116,7 @@ function harness(options: {
         return () => undefined;
       }}
       outageSayDelayMs={0}
-      loadOwnerShell={() => Promise.resolve({ default: OwnerShell })}
+      loadOwnerShell={() => Promise.resolve({ default: OwnerPages })}
       {...options.extra}
     />,
   );
@@ -250,7 +250,7 @@ describe('Schreiben des Stands', () => {
   it('der Inhaberbereich fragt den Stand nicht ab', async () => {
     window.history.replaceState(ownerAreaEntry(sessionOf(OWNER).signed_in_at), '', OWNER_PATH);
     const { outage } = harness({ session: sessionOf(OWNER) });
-    await screen.findByRole('heading', { name: 'Speisekarte' });
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
 
     expect(outage.calls).toBe(0);
   });
@@ -301,7 +301,7 @@ describe('Löschen des Stands', () => {
   it('das Verlassen des Inhaberbereichs beendet die Sitzung und löscht ihn', async () => {
     window.history.replaceState(ownerAreaEntry(sessionOf(OWNER).signed_in_at), '', OWNER_PATH);
     const { storage } = harness({ session: sessionOf(OWNER), stored: SNAPSHOT });
-    await screen.findByRole('heading', { name: 'Speisekarte' });
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
 
     tapLogo();
 
