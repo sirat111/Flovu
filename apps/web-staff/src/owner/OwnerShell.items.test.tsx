@@ -126,6 +126,7 @@ function maintenanceOf(dishes: readonly Dish[]): MenuMaintenance {
         archived_at: '2026-10-15T16:00:00.000Z',
         variants: d.variants,
       })),
+    items: [],
   };
 }
 
@@ -215,6 +216,8 @@ function fakeApi(options: FakeOptions = {}) {
       change(id, (d) => ({ ...d, archived: false }));
       return Promise.resolve({ status: 'ok', changed: true });
     },
+    changeDetails: () => Promise.resolve({ status: 'unclear' }),
+    changeLegal: () => Promise.resolve({ status: 'unclear' }),
   };
   return { api, calls };
 }

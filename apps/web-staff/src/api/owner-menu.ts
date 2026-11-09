@@ -5,6 +5,8 @@ import {
   MenuItemCommandResponseSchema,
   MenuItemIngredientCommandResponseSchema,
   MenuMaintenanceSchema,
+  type ChangeMenuItemDetailsBody,
+  type ChangeMenuItemLegalBody,
   type ChangeMenuItemPricesBody,
   type CreateMenuItemBody,
   type CreateMenuItemIngredientBody,
@@ -35,6 +37,8 @@ type Rejection =
   | { readonly status: 'item_number_taken' }
   // Der Schlüssel gehört schon zu einer anderen Änderung: Es wurde nichts geschrieben, ein neuer Schlüssel hilft.
   | { readonly status: 'idempotency_key_reused' }
+  // Die bestätigte Warnung zeigte einen anderen Stand als den gespeicherten: Es wurde nichts geschrieben.
+  | { readonly status: 'confirmation_stale' }
   | { readonly status: 'not_found' }
   | { readonly status: 'forbidden' }
   | { readonly status: 'invalid' }
@@ -63,6 +67,8 @@ export interface OwnerMenuApi {
   getMaintenance(): Promise<MaintenanceResult>;
   createItem(body: CreateMenuItemBody): Promise<CreateItemOutcome>;
   changePrices(itemId: string, body: ChangeMenuItemPricesBody): Promise<ItemCommandOutcome>;
+  changeDetails(itemId: string, body: ChangeMenuItemDetailsBody): Promise<ItemCommandOutcome>;
+  changeLegal(itemId: string, body: ChangeMenuItemLegalBody): Promise<ItemCommandOutcome>;
   setAvailability(itemId: string, available: boolean): Promise<ItemCommandOutcome>;
   archiveItem(itemId: string): Promise<ItemCommandOutcome>;
   restoreItem(itemId: string): Promise<ItemCommandOutcome>;
@@ -86,6 +92,7 @@ const KNOWN_CONFLICTS = [
   'price_missing',
   'item_number_taken',
   'idempotency_key_reused',
+  'confirmation_stale',
 ] as const;
 
 function isTransportFailure(result: { readonly status: string }): result is TransportFailure {
@@ -192,6 +199,14 @@ export function createOwnerMenuApi(
 
     changePrices(itemId, body) {
       return itemCommand(item(itemId, 'prices'), body);
+    },
+
+    changeDetails(itemId, body) {
+      return itemCommand(item(itemId, 'details'), body);
+    },
+
+    changeLegal(itemId, body) {
+      return itemCommand(item(itemId, 'legal'), body);
     },
 
     setAvailability(itemId, available) {

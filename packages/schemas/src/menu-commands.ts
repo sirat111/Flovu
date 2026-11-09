@@ -85,6 +85,80 @@ export const CreateMenuItemInputSchema = z
   .refine(uniqueVariantNames, { message: VARIANT_NAMES_MESSAGE });
 export type CreateMenuItemInput = z.infer<typeof CreateMenuItemInputSchema>;
 
+// Name, Nummer und Kategorie eines Gerichts (FA-12): nur der Inhaber. `item_number: null` nimmt die Nummer weg.
+export const MenuItemDetailsFields = {
+  name: CreateMenuItemFields.name.optional(),
+  item_number: ItemNumberSchema.nullable().optional(),
+  category_id: z.uuid().optional(),
+} as const;
+
+type MenuItemDetailsShape = {
+  readonly name?: string | undefined;
+  readonly item_number?: string | null | undefined;
+  readonly category_id?: string | undefined;
+};
+
+export function changesDetails(d: MenuItemDetailsShape): boolean {
+  return d.name !== undefined || d.item_number !== undefined || d.category_id !== undefined;
+}
+export const DETAILS_REQUIRED_MESSAGE =
+  'at least one of name, item_number or category_id is required';
+
+export const ChangeMenuItemDetailsInputSchema = z
+  .object({ role: UserRoleSchema, actor: ActorSchema, item_id: z.uuid(), ...MenuItemDetailsFields })
+  .strict()
+  .refine(changesDetails, { message: DETAILS_REQUIRED_MESSAGE });
+export type ChangeMenuItemDetailsInput = z.infer<typeof ChangeMenuItemDetailsInputSchema>;
+
+// Allergene und Steuersatz nur nach bestaetigter Warnung (FA-12, Q17). Die Bestaetigung nennt den Stand, den die
+// Warnung als „bisher" gezeigt hat, genau fuer die Felder, die sich aendern sollen. Der Kern vergleicht ihn mit dem
+// gespeicherten Stand: Hat inzwischen jemand anderes geaendert, gilt die Bestaetigung nicht (`confirmation_stale`).
+// So gilt nie eine Bestaetigung fuer etwas anderes, als die Warnung gezeigt hat.
+export const LegalWarningSchema = z
+  .object({
+    confirmed: z.literal(true),
+    allergens_before: AllergensSchema.optional(),
+    tax_rate_before: TaxRateSchema.optional(),
+  })
+  .strict();
+export type LegalWarning = z.infer<typeof LegalWarningSchema>;
+
+export const MenuItemLegalFields = {
+  allergens: AllergensSchema.optional(),
+  tax_rate: TaxRateSchema.optional(),
+  warning: LegalWarningSchema,
+} as const;
+
+type MenuItemLegalShape = {
+  readonly allergens?: readonly string[] | undefined;
+  readonly tax_rate?: string | undefined;
+  readonly warning: {
+    readonly allergens_before?: readonly string[] | undefined;
+    readonly tax_rate_before?: string | undefined;
+  };
+};
+
+export function changesLegal(d: MenuItemLegalShape): boolean {
+  return d.allergens !== undefined || d.tax_rate !== undefined;
+}
+export const LEGAL_REQUIRED_MESSAGE = 'at least one of allergens or tax_rate is required';
+
+// Je zu aenderndem Feld genau ein bestaetigter Vorher-Stand, fuer andere Felder keiner.
+export function warningNamesTheChange(d: MenuItemLegalShape): boolean {
+  return (
+    (d.allergens !== undefined) === (d.warning.allergens_before !== undefined) &&
+    (d.tax_rate !== undefined) === (d.warning.tax_rate_before !== undefined)
+  );
+}
+export const WARNING_MISMATCH_MESSAGE = 'the warning must name the stand before for each change';
+
+export const ChangeMenuItemLegalInputSchema = z
+  .object({ role: UserRoleSchema, actor: ActorSchema, item_id: z.uuid(), ...MenuItemLegalFields })
+  .strict()
+  .refine(changesLegal, { message: LEGAL_REQUIRED_MESSAGE })
+  .refine(warningNamesTheChange, { message: WARNING_MISMATCH_MESSAGE });
+export type ChangeMenuItemLegalInput = z.infer<typeof ChangeMenuItemLegalInputSchema>;
+
 export const MenuItemActionInputSchema = z
   .object({
     role: UserRoleSchema,
@@ -113,29 +187,19 @@ export function uniqueVariantIds(prices: readonly { readonly variant_id: string 
 }
 export const VARIANT_IDS_MESSAGE = 'variant_id must be unique in variant_prices';
 
+// Nur der Preis je Groesse. Steuersatz und Allergene haben genau einen Schreibweg, mit bestaetigter Warnung
+// (`ChangeMenuItemLegalInputSchema`, FA-12); hier sind sie Fremdfelder.
 export const UpdateMenuItemInputSchema = z
   .object({
     role: UserRoleSchema,
     actor: ActorSchema,
     item_id: z.uuid(),
-    tax_rate: TaxRateSchema.optional(),
-    allergens: AllergensSchema.optional(),
-    variant_prices: z.array(VariantPriceChangeSchema).max(MAX_MENU_ITEM_SIZES).optional(),
+    // Ein leeres variant_prices ist keine Aenderung und wird als ungueltige Eingabe abgelehnt.
+    variant_prices: z.array(VariantPriceChangeSchema).min(1).max(MAX_MENU_ITEM_SIZES),
   })
   .strict()
-  // Mindestens eine Aenderung ist verlangt — ein leerer Aufruf (keine Felder bzw. leeres
-  // variant_prices) ist keine Aenderung und wird als ungueltige Eingabe abgelehnt.
-  .refine(
-    (d) =>
-      d.tax_rate !== undefined ||
-      d.allergens !== undefined ||
-      (d.variant_prices !== undefined && d.variant_prices.length > 0),
-    { message: 'at least one of tax_rate, allergens or variant_prices is required' },
-  )
   // Dieselbe Variante darf nicht zweimal im selben Aufruf stehen (sonst mehrdeutiges from/to).
-  .refine((d) => d.variant_prices === undefined || uniqueVariantIds(d.variant_prices), {
-    message: VARIANT_IDS_MESSAGE,
-  });
+  .refine((d) => uniqueVariantIds(d.variant_prices), { message: VARIANT_IDS_MESSAGE });
 export type UpdateMenuItemInput = z.infer<typeof UpdateMenuItemInputSchema>;
 
 // Antwort auf das Anlegen: Die Oberflaeche braucht die neue ID, um das Gericht danach zu finden.

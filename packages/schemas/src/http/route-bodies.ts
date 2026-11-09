@@ -23,8 +23,16 @@ import {
 } from '../create-order.js';
 import { IdempotencyKeySchema } from '../idempotency-key.js';
 import {
+  changesDetails,
+  changesLegal,
   CreateMenuItemFields,
+  DETAILS_REQUIRED_MESSAGE,
+  LEGAL_REQUIRED_MESSAGE,
   MAX_MENU_ITEM_SIZES,
+  MenuItemDetailsFields,
+  MenuItemLegalFields,
+  WARNING_MISMATCH_MESSAGE,
+  warningNamesTheChange,
   MenuItemActionInputSchema,
   notSizesAndSinglePrice,
   SetAvailabilityInputSchema,
@@ -91,6 +99,21 @@ export const ChangeMenuItemPricesBodySchema = z
   .strict()
   .refine((d) => uniqueVariantIds(d.variant_prices), { message: VARIANT_IDS_MESSAGE });
 export type ChangeMenuItemPricesBody = z.infer<typeof ChangeMenuItemPricesBodySchema>;
+
+// Name, Nummer und Kategorie; Gericht im Pfad.
+export const ChangeMenuItemDetailsBodySchema = z
+  .object(MenuItemDetailsFields)
+  .strict()
+  .refine(changesDetails, { message: DETAILS_REQUIRED_MESSAGE });
+export type ChangeMenuItemDetailsBody = z.infer<typeof ChangeMenuItemDetailsBodySchema>;
+
+// Allergene und Steuersatz mit der bestaetigten Warnung; Gericht im Pfad.
+export const ChangeMenuItemLegalBodySchema = z
+  .object(MenuItemLegalFields)
+  .strict()
+  .refine(changesLegal, { message: LEGAL_REQUIRED_MESSAGE })
+  .refine(warningNamesTheChange, { message: WARNING_MISMATCH_MESSAGE });
+export type ChangeMenuItemLegalBody = z.infer<typeof ChangeMenuItemLegalBodySchema>;
 
 export const SetMenuItemAvailabilityBodySchema = SetAvailabilityInputSchema.omit({
   role: true,

@@ -41,6 +41,7 @@ export const OrderEventTypeSchema = z.enum([
   'menu_item.allergens_changed',
   'menu_item.tax_rate_changed',
   'menu_item.availability_changed',
+  'menu_item.details_changed',
   'menu_ingredient.created',
   'menu_ingredient.updated',
   'menu_ingredient.archived',

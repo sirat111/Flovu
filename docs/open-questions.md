@@ -119,7 +119,7 @@ Der Betreiber sieht je Restaurant nur personenfreie Gesundheitswerte (KI erreich
 
 ### Q17 · Haftung bei selbst gepflegten Allergenen und Steuersatz
 Nur der Inhaber darf Preise, Allergene und Steuersatz ändern (mit Warnung und Protokoll). Offen ist die Haftung bei selbst gepflegten falschen Allergen-/Steuerangaben.
-**Stand:** Die Speisekarte der Annahme (`GET /api/menu`) zeigt vorerst **keine Allergene** (Sirat 2026-10-26); später ohne Umbau ergänzbar. Haftungsfrage bleibt für Telefon-KI, Website und die Pflege durch den Inhaber offen.
+**Stand:** Die Speisekarte der Annahme (`GET /api/menu`) zeigt vorerst **keine Allergene** (Sirat 2026-10-26); später ohne Umbau ergänzbar. Haftungsfrage bleibt für Telefon-KI, Website und die Pflege durch den Inhaber offen. Anwalt: Reicht ein Klick auf „Änderung bestätigen“ als Bestätigung und das Ereignis mit `warning_confirmed`, Person und Zeit als Nachweis? Steuerberaterin: Braucht eine Neuzuordnung des Steuersatzes eine dokumentierte Begründung?
 **Wer:** Anwalt.
 
 ### Q18 · Abschluss je Mitarbeiter am Tresen und mehrere Börsen

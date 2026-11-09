@@ -3,6 +3,7 @@ import type {
   ArchivedMenuItem,
   CreateMenuItemBody,
   MaintenanceCategory,
+  MaintenanceItem,
   OrderingMenu,
   OrderingMenuItem,
 } from '@fluvo/schemas';
@@ -31,15 +32,25 @@ import {
   type IngredientChange,
   type IngredientOutcome,
 } from './IngredientsSheet';
-import { ARCHIVE_ASK_KEY, ItemSheet, type PriceChange } from './ItemSheet';
+import {
+  ARCHIVE_ASK_KEY,
+  ItemSheet,
+  SAVE_KEY,
+  type ItemDraft,
+  type ItemPlan,
+  type SaveFailure,
+} from './ItemSheet';
+import { WITHOUT_ALLERGENS } from './legal-text';
+import { LegalSheet } from './LegalSheet';
 import { BUSY_WHY, NEXT_CALL, pricesText } from './menu-text';
 import { NewItemSheet } from './NewItemSheet';
 import './owner.css';
 
 // Seite „Speisekarte“ des Inhaberbereichs, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4; Prototyp
-// inhaber-speisekarte, FA-12): suchen und filtern, „momentan aus“, Preis je Größe, Zutaten (ADR 0049 Punkt 8), neues
-// Gericht, von der Karte nehmen und wiederherstellen. Die Liste ist die Karte der Annahme (`GET /menu`, Regel 9),
-// dazu kommt die Pflege-Lesung mit allen Kategorien und dem Abgenommenen. Sie zeigt nur, was der Server hat; jeder
+// inhaber-speisekarte, FA-12): suchen und filtern, „momentan aus“, Preis je Größe, Name, Nummer und Kategorie, Zutaten
+// (ADR 0049 Punkt 8), Allergene und Steuersatz nur nach der Warnung, neues Gericht, von der Karte nehmen und
+// wiederherstellen. Die Liste ist die Karte der Annahme (`GET /menu`, Regel 9), dazu kommt die Pflege-Lesung mit allen
+// Kategorien, dem Abgenommenen und Allergenen und Steuersatz der Gerichte (nur hier, nie in der Annahme, Q17). Sie zeigt nur, was der Server hat; jeder
 // Betrag kommt vom Server. Es läuft immer nur eine Änderung; sie gilt für sich ab dem Speichern und läuft zu Ende,
 // auch wenn das Blatt inzwischen zu ist.
 
@@ -50,6 +61,24 @@ const GONE = 'Das gibt es nicht mehr. Die Liste ist neu geladen.';
 const NO_CATEGORY_WHY = 'Es gibt noch keine Kategorie, in die ein Artikel kommen kann.';
 const PAGE_TITLE_KEY = 'page-title';
 const NEW_ITEM_KEY = 'new-item';
+const STALE =
+  'Allergene oder Steuersatz hat inzwischen jemand geändert. Bitte prüfen und noch einmal speichern.';
+
+type PlanStep = 'details' | 'prices' | 'legal';
+const STEPS: readonly PlanStep[] = ['details', 'prices', 'legal'];
+
+interface PlanOutcome {
+  readonly status: ItemCommandOutcome['status'];
+  // `null`: alles angekommen.
+  readonly failedAt: PlanStep | null;
+  readonly outcome: ItemCommandOutcome;
+}
+
+// `backToItem`: Die Ablehnung gehört ans Blatt des Gerichts (Nummer vergeben, Stand inzwischen geändert), nicht an die
+// Warnung.
+interface PlanFailure extends SaveFailure {
+  readonly backToItem: boolean;
+}
 
 export interface OwnerShellProps {
   readonly api: OwnerMenuApi;
@@ -122,8 +151,17 @@ export function OwnerShell({
   // Rückfrage „von der Karte nehmen?“ für das Gericht im Blatt, mit der Meldung eines gescheiterten Versuchs.
   const [archiveAsk, setArchiveAsk] = useState<{ readonly error: string | null } | null>(null);
   const [sheetFocus, setSheetFocus] = useState<string | undefined>(undefined);
-  // Ungespeicherte Preiseingaben des offenen Gerichts; sie überleben die Rückfrage, nicht das Schließen.
-  const [priceDraft, setPriceDraft] = useState<Readonly<Record<string, string>> | null>(null);
+  // Ungespeicherte Eingaben des offenen Gerichts; sie überleben die Rückfragen, nicht das Schließen.
+  const [itemDraft, setItemDraft] = useState<ItemDraft | null>(null);
+  // Warnung „Rechtliche Angaben ändern?“ mit dem, was danach geschickt wird, und der Meldung eines Versuchs.
+  const [legalAsk, setLegalAsk] = useState<{
+    readonly plan: ItemPlan;
+    readonly error: string | null;
+  } | null>(null);
+  // Ablehnung aus der Warnung heraus, die das Blatt des Gerichts beim Öffnen zeigt.
+  const [sheetFailure, setSheetFailure] = useState<SaveFailure | null>(null);
+  // Allergene und Steuersatz je Gericht aus der Pflege-Lesung; `null`: (noch) nicht geladen.
+  const [facts, setFacts] = useState<ReadonlyMap<string, MaintenanceItem> | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const [busy, setBusy] = useState<BusyIngredient | null>(null);
   // Gericht, für das gerade eine Änderung läuft; `new` beim Anlegen.
@@ -151,7 +189,7 @@ export function OwnerShell({
     connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
   const { backCount } = useOutageChanges(connection);
 
-  useWorkHold(busy !== null || itemBusy !== null || draftOpen || newOpen);
+  useWorkHold(busy !== null || itemBusy !== null || draftOpen || newOpen || legalAsk !== null);
 
   const say = useCallback((text: string) => {
     setToast((current) => ({ id: (current?.id ?? 0) + 1, text }));
@@ -166,6 +204,11 @@ export function OwnerShell({
     if (seq !== maintenanceSeqRef.current) return;
     if (extra.status === 'session_expired') onSessionExpiredRef.current();
     setCategories((current) => (extra.status === 'ok' ? extra.maintenance.categories : current));
+    setFacts((current) =>
+      extra.status === 'ok'
+        ? new Map(extra.maintenance.items.map((item) => [item.id, item]))
+        : current,
+    );
     setArchivedState((current) => {
       if (extra.status === 'ok') return { kind: 'ready', items: extra.maintenance.archived };
       return current.kind === 'ready' ? current : { kind: 'failed' };
@@ -190,7 +233,8 @@ export function OwnerShell({
         pendingFocusRef.current = { key: PAGE_TITLE_KEY, untilLoad: false };
         setSheetItemId(null);
         setArchiveAsk(null);
-        setPriceDraft(null);
+        setLegalAsk(null);
+        setItemDraft(null);
         setDraftOpen(false);
         say('Dieses Gericht steht nicht mehr auf der Karte.');
       }
@@ -233,8 +277,10 @@ export function OwnerShell({
     sheetItemIdRef.current = null;
     setSheetItemId(null);
     setArchiveAsk(null);
+    setLegalAsk(null);
+    setSheetFailure(null);
     setSheetFocus(undefined);
-    setPriceDraft(null);
+    setItemDraft(null);
     setDraftOpen(false);
     if (itemId !== null) pendingFocusRef.current = { key: `edit-${itemId}`, untilLoad: false };
   }, []);
@@ -387,36 +433,115 @@ export function OwnerShell({
     void load();
   };
 
-  const savePrices = async (
-    item: OrderingMenuItem,
-    changes: readonly PriceChange[],
-  ): Promise<ItemCommandOutcome | null> => {
-    if (changes.length === 0) {
-      closeSheet();
-      say(`${item.name}: Die Preise sind unverändert.`);
-      return { status: 'ok', changed: false };
+  // Schickt, was `Speichern` geplant hat, der Reihe nach: Name/Nummer/Kategorie, Preise, Allergene und Steuersatz. Die
+  // erste Ablehnung hält an; was davor ankam, gilt. Wiederholen ist ungefährlich: Angekommenes meldet `changed: false`.
+  const sendPlan = async (item: OrderingMenuItem, plan: ItemPlan): Promise<PlanFailure | null> => {
+    const { details, prices, legal } = plan;
+    const result = await runItem(item.id, async (): Promise<PlanOutcome> => {
+      const sends: [PlanStep, () => Promise<ItemCommandOutcome>][] = [];
+      if (details !== null) sends.push(['details', () => api.changeDetails(item.id, details)]);
+      if (prices.length > 0) {
+        sends.push(['prices', () => api.changePrices(item.id, { variant_prices: [...prices] })]);
+      }
+      if (legal !== null) sends.push(['legal', () => api.changeLegal(item.id, legal.body)]);
+      let last: ItemCommandOutcome = { status: 'ok', changed: false };
+      for (const [step, send] of sends) {
+        const outcome = await send();
+        if (outcome.status !== 'ok') return { status: outcome.status, failedAt: step, outcome };
+        last = outcome;
+      }
+      return { status: 'ok', failedAt: null, outcome: last };
+    });
+    if (result === null) return null;
+    const failedAt = result.failedAt;
+    const arrived = (step: PlanStep) =>
+      failedAt === null || STEPS.indexOf(step) < STEPS.indexOf(failedAt);
+    if (details !== null && arrived('details')) {
+      applyLocally(item.id, (current) => ({
+        ...current,
+        name: details.name ?? current.name,
+        item_number: details.item_number === undefined ? current.item_number : details.item_number,
+      }));
     }
-    const outcome = await runItem(item.id, () =>
-      api.changePrices(item.id, { variant_prices: [...changes] }),
-    );
-    if (outcome === null) return null;
-    if (outcome.status === 'ok') {
+    if (prices.length > 0 && arrived('prices')) {
       applyLocally(item.id, (current) => ({
         ...current,
         variants: current.variants.map((v) => ({
           ...v,
-          price_cents: changes.find((c) => c.variant_id === v.id)?.price_cents ?? v.price_cents,
+          price_cents: prices.find((c) => c.variant_id === v.id)?.price_cents ?? v.price_cents,
         })),
       }));
-      closeSheet();
-      say(`${item.name} gespeichert. ${NEXT_CALL}`);
-    } else if (outcome.status === 'not_found') {
-      closeSheet();
-      focusSoon(PAGE_TITLE_KEY);
-      say(GONE);
     }
+    if (legal !== null && arrived('legal')) {
+      setFacts((current) => {
+        const known = current?.get(item.id);
+        if (current === null || known === undefined) return current;
+        const next = new Map(current);
+        next.set(item.id, {
+          ...known,
+          allergens: legal.body.allergens ?? known.allergens,
+          tax_rate: legal.body.tax_rate ?? known.tax_rate,
+        });
+        return next;
+      });
+    }
+    // Auch nach einem unklaren Ausgang: Der Stand des Servers zeigt, was angekommen ist.
     void load();
-    return outcome;
+    if (failedAt === null) {
+      closeSheet();
+      say(
+        legal === null
+          ? `${plan.name} gespeichert. ${NEXT_CALL}`
+          : `${plan.name} gespeichert und protokolliert.`,
+      );
+      return null;
+    }
+    const outcome = result.outcome;
+    switch (outcome.status) {
+      case 'session_expired':
+        return null;
+      case 'not_found':
+        closeSheet();
+        focusSoon(PAGE_TITLE_KEY);
+        say(GONE);
+        return null;
+      case 'item_number_taken':
+        return {
+          field: 'number',
+          text: `Nummer ${details?.item_number ?? ''} gibt es schon.`,
+          backToItem: true,
+        };
+      case 'confirmation_stale':
+        return { field: 'form', text: STALE, backToItem: true };
+      default:
+        return { field: 'form', text: ingredientFailureText(outcome), backToItem: false };
+    }
+  };
+
+  // „Speichern“ im Blatt: Allergene und Steuersatz erst nach der Warnung, alles andere sofort.
+  const savePlan = async (item: OrderingMenuItem, plan: ItemPlan): Promise<SaveFailure | null> => {
+    if (plan.details === null && plan.prices.length === 0 && plan.legal === null) {
+      closeSheet();
+      say(`${item.name} ist unverändert.`);
+      return null;
+    }
+    if (plan.legal !== null) {
+      setLegalAsk({ plan, error: null });
+      return null;
+    }
+    return sendPlan(item, plan);
+  };
+
+  const confirmLegal = async (item: OrderingMenuItem, plan: ItemPlan) => {
+    const failure = await sendPlan(item, plan);
+    if (failure === null) return;
+    if (failure.backToItem) {
+      setLegalAsk(null);
+      setSheetFailure({ field: failure.field, text: failure.text });
+      setSheetFocus(SAVE_KEY);
+      return;
+    }
+    setLegalAsk({ plan, error: failure.text });
   };
 
   const confirmArchive = async (item: OrderingMenuItem) => {
@@ -427,7 +552,7 @@ export function OwnerShell({
       setSheetItemId(null);
       setArchiveAsk(null);
       setSheetFocus(undefined);
-      setPriceDraft(null);
+      setItemDraft(null);
       setDraftOpen(false);
       if (outcome.status === 'ok') {
         setArchiveShown(true);
@@ -655,6 +780,9 @@ export function OwnerShell({
                               <span className="item__state">momentan aus</span>
                             )}
                             <span className="item__sub">{pricesText(item.variants)}</span>
+                            {facts?.get(item.id)?.allergens.length === 0 ? (
+                              <span className="item__sub">{WITHOUT_ALLERGENS}</span>
+                            ) : null}
                           </span>
                           <div className="item__acts">
                             <ActButton
@@ -674,7 +802,9 @@ export function OwnerShell({
                               onClick={() => {
                                 sheetItemIdRef.current = item.id;
                                 setSheetFocus(undefined);
-                                setPriceDraft(null);
+                                setItemDraft(null);
+                                setSheetFailure(null);
+                                setLegalAsk(null);
                                 setSheetItemId(item.id);
                               }}
                             >
@@ -711,7 +841,23 @@ export function OwnerShell({
           onConfirm={() => void confirmArchive(sheetItem)}
           onBack={() => {
             setArchiveAsk(null);
+            setSheetFailure(null);
             setSheetFocus(ARCHIVE_ASK_KEY);
+          }}
+          onBlocked={say}
+        />
+      ) : legalAsk !== null ? (
+        <LegalSheet
+          name={legalAsk.plan.name}
+          lines={legalAsk.plan.legal?.lines ?? []}
+          why={changeWhy}
+          error={legalAsk.error}
+          said={toast}
+          onConfirm={() => void confirmLegal(sheetItem, legalAsk.plan)}
+          onBack={() => {
+            setLegalAsk(null);
+            setSheetFailure(null);
+            setSheetFocus(SAVE_KEY);
           }}
           onBlocked={say}
         />
@@ -720,6 +866,9 @@ export function OwnerShell({
           key={sheetItem.id}
           item={sheetItem}
           categoryName={sheetCategory?.name ?? null}
+          categories={newCategories}
+          categoryId={sheetCategory?.id ?? null}
+          facts={facts?.get(sheetItem.id) ?? null}
           blockedReason={blockedReason}
           busy={busy?.itemId === sheetItem.id ? busy : null}
           anyBusy={busy !== null || itemBusy !== null}
@@ -729,10 +878,11 @@ export function OwnerShell({
           onBlocked={say}
           onClose={closeSheet}
           onDraftChange={setDraftOpen}
-          onSavePrices={(changes) => savePrices(sheetItem, changes)}
+          onSave={(plan) => savePlan(sheetItem, plan)}
           onAskArchive={() => setArchiveAsk({ error: null })}
-          draftTexts={priceDraft}
-          onDraftTexts={setPriceDraft}
+          draft={itemDraft}
+          onDraft={setItemDraft}
+          initialFailure={sheetFailure}
           {...(sheetFocus === undefined ? {} : { initialFocusKey: sheetFocus })}
         />
       )}

@@ -17,7 +17,7 @@ export function ActButton({
 }: {
   readonly label: string;
   readonly why: string | null;
-  readonly kind?: 'primary';
+  readonly kind?: 'primary' | 'attention';
   readonly big?: boolean;
   readonly popup?: boolean;
   readonly icon?: ReactNode;

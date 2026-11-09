@@ -8,6 +8,8 @@ export type MenuEditAction =
   | 'change_price'
   | 'change_tax_rate'
   | 'change_allergens'
+  // Name, Nummer und Kategorie.
+  | 'change_details'
   | 'set_availability'
   | 'archive'
   | 'restore'
@@ -17,7 +19,8 @@ export type MenuEditPermission =
   { readonly ok: true } | { readonly ok: false; readonly error: 'forbidden' };
 
 // Annahme darf nur „momentan aus" (set_availability) und Archivieren (archive). Alles Weitere
-// — Anlegen, Preis/Steuer/Allergene aendern, Wiederherstellen, Zutaten pflegen — darf nur der Inhaber (FA-12).
+// — Anlegen, Preis/Steuer/Allergene, Name/Nummer/Kategorie aendern, Wiederherstellen, Zutaten pflegen — darf nur der
+// Inhaber (FA-12).
 const ANNAHME_ALLOWED: ReadonlySet<MenuEditAction> = new Set<MenuEditAction>([
   'set_availability',
   'archive',

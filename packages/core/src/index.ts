@@ -31,6 +31,12 @@ export {
   type OrderableMenuItem,
 } from './menu-item-commands.js';
 export {
+  changeMenuItemDetails,
+  changeMenuItemLegal,
+  type ChangeMenuItemDetailsResult,
+  type ChangeMenuItemLegalResult,
+} from './menu-item-details.js';
+export {
   createMenuItemIngredient,
   updateMenuItemIngredient,
   archiveMenuItemIngredient,

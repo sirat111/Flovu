@@ -1,6 +1,8 @@
 import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
 import {
   archiveMenuItem,
+  changeMenuItemDetails,
+  changeMenuItemLegal,
   createMenuItem,
   readMenuMaintenance,
   restoreMenuItem,
@@ -9,6 +11,8 @@ import {
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
+  ChangeMenuItemDetailsBodySchema,
+  ChangeMenuItemLegalBodySchema,
   ChangeMenuItemPricesBodySchema,
   CreateMenuItemBodySchema,
   MenuItemActionBodySchema,
@@ -20,7 +24,8 @@ import { parseBody, sendOutcome } from '../http-result.js';
 import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
-// Kartenpflege je Gericht (FA-12): anlegen, Preis je Groesse, „momentan aus", von der Karte nehmen,
+// Kartenpflege je Gericht (FA-12): anlegen, Preis je Groesse, Name/Nummer/Kategorie, Allergene und Steuersatz (nur mit
+// bestaetigter Warnung, die der Kern gegen den gespeicherten Stand prueft), „momentan aus", von der Karte nehmen,
 // wiederherstellen, dazu die Lesung der Pflege. Wer was darf, sagt die Rollenregel des Kerns: Die Annahme darf
 // „momentan aus" und von der Karte nehmen, alles andere nur der Inhaber. Fuer die Inhaber-Wege steht das Gate
 // zusaetzlich vor der Body-Pruefung, damit Nicht-Inhaber nichts ueber die Body-Form erfahren und kein Budget
@@ -65,7 +70,7 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
         onInvalid: (itemId) =>
           request.log.warn(
             { tenant_id: auth.tenantId, item_id: itemId },
-            'menu maintenance: archived item skipped',
+            'menu maintenance: item skipped',
           ),
       }),
     );
@@ -91,6 +96,40 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
     const result = await withTenant(auth.tenantId, (tx) =>
       updateMenuItem(
+        tx,
+        { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/items/:id/details', ownerWrite, async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(ChangeMenuItemDetailsBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const itemId = ItemIdSchema.safeParse(request.params.id);
+    if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      changeMenuItemDetails(
+        tx,
+        { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/items/:id/legal', ownerWrite, async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(ChangeMenuItemLegalBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const itemId = ItemIdSchema.safeParse(request.params.id);
+    if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      changeMenuItemLegal(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
         opts.deps,
