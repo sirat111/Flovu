@@ -2,6 +2,7 @@ import type { SessionInfo } from '@fluvo/schemas';
 import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
+import type { OwnerLogApi } from '../api/owner-log';
 import type { OwnerMenuApi } from '../api/owner-menu';
 import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
@@ -11,6 +12,7 @@ import type { OwnerView } from '../view-url';
 import type { OwnerLeave } from './owner-leave';
 import { OwnerClosing } from './OwnerClosing';
 import { OwnerHours } from './OwnerHours';
+import { OwnerLog } from './OwnerLog';
 import { OwnerOverview } from './OwnerOverview';
 import { OwnerProfile } from './OwnerProfile';
 import { OwnerShell } from './OwnerShell';
@@ -33,6 +35,7 @@ export interface OwnerPagesProps {
   readonly zonesApi: OwnerZonesApi;
   readonly hoursApi: OwnerHoursApi;
   readonly staffApi: OwnerStaffApi;
+  readonly logApi: OwnerLogApi;
   readonly connection: ConnectionStatus;
   readonly leave: OwnerLeave;
   readonly onLeave: () => void;
@@ -54,6 +57,7 @@ export function OwnerPages({
   zonesApi,
   hoursApi,
   staffApi,
+  logApi,
   connection,
   leave,
   onLeave,
@@ -69,6 +73,7 @@ export function OwnerPages({
           dayApi={dayApi}
           menuApi={menuApi}
           staffApi={staffApi}
+          logApi={logApi}
           connection={connection}
           timezone={session.timezone}
           onShowMenu={() => onNavigate('menu')}
@@ -76,6 +81,7 @@ export function OwnerPages({
           onShowZones={() => onNavigate('zones')}
           onShowHours={() => onNavigate('hours')}
           onShowStaff={() => onNavigate('staff')}
+          onShowLog={() => onNavigate('log')}
           onSessionExpired={onSessionExpired}
         />
       );
@@ -136,6 +142,16 @@ export function OwnerPages({
           timezone={session.timezone}
           onSessionExpired={onSessionExpired}
           onSheetChange={onSheetChange}
+          onShowOverview={() => onNavigate('overview')}
+        />
+      );
+    case 'log':
+      return (
+        <OwnerLog
+          api={logApi}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
           onShowOverview={() => onNavigate('overview')}
         />
       );

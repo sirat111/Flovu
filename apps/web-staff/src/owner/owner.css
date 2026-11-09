@@ -601,6 +601,20 @@
   .owner-page .page__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* Übersicht: links der Tag und darunter die Änderungen der Annahme, rechts die Bereiche. */
+  .owner-page .page__grid--home {
+    grid-template-areas: 'today areas' 'changes areas';
+    grid-template-rows: auto 1fr;
+  }
+  .owner-page .page__grid--home > .owner-today {
+    grid-area: today;
+  }
+  .owner-page .page__grid--home > .owner-areas {
+    grid-area: areas;
+  }
+  .owner-page .page__grid--home > .owner-changes {
+    grid-area: changes;
+  }
   /* Tagesabschluss quer: Kopf, Hinweise und Stand über die ganze Breite, darunter zwei Spalten. */
   .owner-closing .page {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { OrderingMenuSchema, type DaySummaryResponse } from '@fluvo/schemas';
+import { OrderingMenuSchema, type DaySummaryResponse, type OwnerLogEntry } from '@fluvo/schemas';
 import type { GetMenuResult } from '../api/new-order';
 import type { GetDaySummaryResult, OwnerDayApi } from '../api/owner-day';
+import type { OwnerLogApi, OwnerLogRequest, ReadOwnerLogResult } from '../api/owner-log';
 import type { OwnerStaffApi } from '../api/owner-staff';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { OwnerOverview } from './OwnerOverview';
@@ -112,11 +113,34 @@ const staffOk: Pick<OwnerStaffApi, 'listPeople' | 'listDevices'> = {
     }),
 };
 
+const ANNAHME_CHANGE = {
+  id: '0f0f0f0f-0f0f-4f0f-8f0f-000000000001',
+  at: '2026-10-06T09:12:00.000Z',
+  area: 'menu',
+  actor: { kind: 'staff', name: 'Jana (erfunden)', role: 'annahme' },
+  warning_confirmed: false,
+  change: { type: 'menu_item.availability_changed', item: 'Cola 0,33 l', available: false },
+} as const;
+
+function logApiOf(answer: ReadOwnerLogResult): OwnerLogApi & { calls: OwnerLogRequest[] } {
+  const calls: OwnerLogRequest[] = [];
+  return {
+    calls,
+    readLog(request) {
+      calls.push(request);
+      return Promise.resolve(answer);
+    },
+  };
+}
+
+const logEmpty = logApiOf({ status: 'ok', page: { entries: [], next: null } });
+
 function renderOverview(
   api: OwnerDayApi,
   extra: {
     readonly connection?: ConnectionStatus;
     readonly menuApi?: { getMenu(): Promise<GetMenuResult> };
+    readonly logApi?: OwnerLogApi;
   } = {},
 ) {
   const onShowMenu = vi.fn();
@@ -124,12 +148,14 @@ function renderOverview(
   const onShowZones = vi.fn();
   const onShowHours = vi.fn();
   const onShowStaff = vi.fn();
+  const onShowLog = vi.fn();
   const onSessionExpired = vi.fn();
   const view = render(
     <OwnerOverview
       dayApi={api}
       menuApi={extra.menuApi ?? menuOk}
       staffApi={staffOk}
+      logApi={extra.logApi ?? logEmpty}
       connection={extra.connection ?? 'online'}
       timezone={TZ}
       now={() => NOW}
@@ -138,10 +164,12 @@ function renderOverview(
       onShowZones={onShowZones}
       onShowHours={onShowHours}
       onShowStaff={onShowStaff}
+      onShowLog={onShowLog}
       onSessionExpired={onSessionExpired}
     />,
   );
   return {
+    onShowLog,
     onShowMenu,
     onShowClosing,
     onShowZones,
@@ -272,6 +300,7 @@ describe('OwnerOverview: Tageszahlen', () => {
         dayApi={api}
         menuApi={menuOk}
         staffApi={staffOk}
+        logApi={logEmpty}
         connection="offline"
         timezone={TZ}
         now={() => NOW}
@@ -280,6 +309,7 @@ describe('OwnerOverview: Tageszahlen', () => {
         onShowZones={() => undefined}
         onShowHours={() => undefined}
         onShowStaff={() => undefined}
+        onShowLog={() => undefined}
         onSessionExpired={() => undefined}
       />,
     );
@@ -349,19 +379,65 @@ describe('OwnerOverview: Bereiche', () => {
     expect(onShowStaff).toHaveBeenCalledTimes(1);
   });
 
-  it('zeigt alle übrigen Bereiche als „Noch nicht da“, ohne Link', () => {
-    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+  it('führt über die Kachel zum Protokoll', () => {
+    const { onShowLog } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
     const areas = screen.getByRole('region', { name: 'Einstellen' });
-    expect(within(areas).getAllByRole('link')).toHaveLength(5);
-    for (const title of ['KI und Annahmestopp', 'Protokoll']) {
-      const tile = within(areas).getByText(title).closest('.tile');
-      expect(tile?.textContent, title).toContain('Noch nicht da');
-    }
+    const tile = within(areas).getByRole('link', { name: /^Protokoll/ });
+    expect(tile.getAttribute('href')).toBe('/inhaber/protokoll');
+    expect(tile.textContent).toContain('wer was wann geändert hat');
+
+    fireEvent.click(tile, { button: 0 });
+    expect(onShowLog).toHaveBeenCalledTimes(1);
   });
 
-  it('baut den Abschnitt „Was die Annahme geändert hat“ noch nicht', async () => {
+  it('zeigt nur noch KI und Annahmestopp als „Noch nicht da“, ohne Link', () => {
     renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const areas = screen.getByRole('region', { name: 'Einstellen' });
+    expect(within(areas).getAllByRole('link')).toHaveLength(6);
+    const tile = within(areas).getByText('KI und Annahmestopp').closest('.tile');
+    expect(tile?.textContent).toContain('Noch nicht da');
+  });
+
+  it('zeigt die letzten Änderungen der Annahme und führt zum Protokoll', async () => {
+    const logApi = logApiOf({ status: 'ok', page: { entries: [ANNAHME_CHANGE], next: null } });
+    const { onShowLog } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }), { logApi });
+    const section = await screen.findByRole('region', { name: 'Was die Annahme geändert hat' });
+    expect(logApi.calls).toEqual([{ role: 'annahme', limit: 3 }]);
+    expect(
+      within(section)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Cola 0,33 l auf „momentan aus“ gestellt11:12 · Jana (erfunden)']);
+    const all = within(section).getByRole('link', { name: 'Alles ansehen' });
+    expect(all.getAttribute('href')).toBe('/inhaber/protokoll');
+    fireEvent.click(all, { button: 0 });
+    expect(onShowLog).toHaveBeenCalledTimes(1);
+  });
+
+  it('sagt wie das Protokoll, wenn eine Änderung mit Warnung gespeichert wurde', async () => {
+    const warned: OwnerLogEntry = {
+      ...ANNAHME_CHANGE,
+      warning_confirmed: true,
+      change: {
+        type: 'menu_item.allergens_changed',
+        item: 'Pizza Salami',
+        added: ['mustard'],
+        removed: [],
+      },
+    };
+    const logApi = logApiOf({ status: 'ok', page: { entries: [warned], next: null } });
+    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }), { logApi });
+    const section = await screen.findByRole('region', { name: 'Was die Annahme geändert hat' });
+    expect(within(section).getByRole('listitem').textContent).toBe(
+      'Allergene von Pizza Salami geändert: Senf ergänzt11:12 · Jana (erfunden) · mit Warnung',
+    );
+  });
+
+  it('zeigt den Abschnitt nicht, solange die Annahme nichts geändert hat', async () => {
+    const logApi = logApiOf({ status: 'ok', page: { entries: [], next: null } });
+    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }), { logApi });
     await screen.findByText('Bestellungen', { selector: 'dt' });
+    await waitFor(() => expect(logApi.calls).toHaveLength(1));
     expect(screen.queryByText(/Was die Annahme geändert hat/)).toBeNull();
   });
 });

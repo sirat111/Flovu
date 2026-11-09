@@ -14,6 +14,7 @@ import type { SessionInfo } from '@fluvo/schemas';
 import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
+import type { OwnerLogApi } from '../api/owner-log';
 import type { OwnerMenuApi } from '../api/owner-menu';
 import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
@@ -59,6 +60,7 @@ const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
   zones: 'Lieferzonen',
   hours: 'Öffnungszeiten',
   staff: 'Mitarbeiter und Geräte',
+  log: 'Protokoll',
   profile: 'Profil',
 };
 
@@ -120,6 +122,7 @@ export function OwnerArea({
   zonesApi,
   hoursApi,
   staffApi,
+  logApi,
   connection,
   onLeave,
   onSessionExpired,
@@ -134,6 +137,7 @@ export function OwnerArea({
   readonly zonesApi: OwnerZonesApi;
   readonly hoursApi: OwnerHoursApi;
   readonly staffApi: OwnerStaffApi;
+  readonly logApi: OwnerLogApi;
   readonly connection: ConnectionStatus;
   readonly onLeave: () => void;
   readonly onSessionExpired: () => void;
@@ -256,6 +260,7 @@ export function OwnerArea({
             zonesApi={zonesApi}
             hoursApi={hoursApi}
             staffApi={staffApi}
+            logApi={logApi}
             connection={connection}
             leave={leave}
             onLeave={onLeave}

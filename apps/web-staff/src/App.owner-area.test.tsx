@@ -4,6 +4,7 @@ import { App } from './App';
 import type { AppProps } from './App';
 import type { OwnerClosingApi } from './api/owner-closing';
 import type { OwnerDayApi } from './api/owner-day';
+import type { OwnerLogApi } from './api/owner-log';
 import type { OwnerStaffApi } from './api/owner-staff';
 import type { OwnerMenuApi } from './api/owner-menu';
 import {
@@ -141,6 +142,9 @@ const ownerClosingApi: OwnerClosingApi = {
   },
   closeDay: async () => ({ status: 'unclear' }),
 };
+const ownerLogApi: OwnerLogApi = {
+  readLog: async () => ({ status: 'ok', page: { entries: [], next: null } }),
+};
 const CLOSING_PATH = pathForOwnerView('closing');
 const MENU_PATH = pathForOwnerView('menu');
 const PROFILE_PATH = pathForOwnerView('profile');
@@ -156,6 +160,7 @@ function renderApp(auth = fakeAuth(), extra: Partial<AppProps> = {}) {
       ownerDayApi={ownerDayApi}
       ownerClosingApi={ownerClosingApi}
       ownerStaffApi={ownerStaffApi}
+      ownerLogApi={ownerLogApi}
       {...extra}
     />,
   );

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { DaySummaryResponse, OrderingMenu } from '@fluvo/schemas';
+import type { DaySummaryResponse, OrderingMenu, OwnerLogEntry } from '@fluvo/schemas';
 import type { GetMenuResult } from '../api/new-order';
 import type { OwnerDayApi } from '../api/owner-day';
+import type { OwnerLogApi } from '../api/owner-log';
 import type { OwnerStaffApi } from '../api/owner-staff';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
@@ -21,6 +22,7 @@ import { withoutReload } from '../link-click';
 import { formatBusinessDay, formatClock } from '../orders/format';
 import { pathForOwnerView } from '../view-url';
 import { openingNowText } from './opening-now';
+import { ownerLogDay, ownerLogText, ownerLogWho } from './owner-log-text';
 import { UnclosedEarlierNote } from './UnclosedEarlierNote';
 
 // Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht), Handy zuerst: Läuft der Betrieb, wie läuft der Tag,
@@ -32,6 +34,7 @@ export interface OwnerOverviewProps {
   readonly dayApi: OwnerDayApi;
   readonly menuApi: { getMenu(): Promise<GetMenuResult> };
   readonly staffApi: Pick<OwnerStaffApi, 'listPeople' | 'listDevices'>;
+  readonly logApi: OwnerLogApi;
   readonly connection: ConnectionStatus;
   readonly timezone: string;
   // Uhr für „Stand von“ und „heute/morgen“; hereingereicht, damit Tests nicht an der Uhrzeit hängen.
@@ -42,6 +45,7 @@ export interface OwnerOverviewProps {
   readonly onShowZones: () => void;
   readonly onShowHours: () => void;
   readonly onShowStaff: () => void;
+  readonly onShowLog: () => void;
   readonly onSessionExpired: () => void;
 }
 
@@ -67,11 +71,11 @@ interface MissingArea {
 }
 
 // Reihenfolge wie im Prototyp: Tagesabschluss, Speisekarte, Lieferzonen, Öffnungszeiten, Mitarbeiter und Geräte,
-// dann der Rest.
-const AFTER_STAFF: readonly MissingArea[] = [
-  { title: 'KI und Annahmestopp', icon: <PhoneIcon /> },
-  { title: 'Protokoll', icon: <LogIcon /> },
-];
+// KI und Annahmestopp, Protokoll.
+const KI_AREA: MissingArea = { title: 'KI und Annahmestopp', icon: <PhoneIcon /> };
+
+// Wenige Zeilen: Die ganze Liste steht im Protokoll.
+const ANNAHME_CHANGES_LIMIT = 3;
 
 function MissingTile({ area }: { readonly area: MissingArea }) {
   return (
@@ -112,6 +116,13 @@ async function readStaffCounts(
   };
 }
 
+// Uhrzeit, an einem anderen Tag mit dem Tag davor.
+function changeWhen(entry: OwnerLogEntry, timezone: string, today: string): string {
+  const clock = formatClock(entry.at, timezone);
+  const day = ownerLogDay(entry.at, timezone);
+  return day === today ? clock : `${formatBusinessDay(day)} · ${clock}`;
+}
+
 function menuSummary(menu: OrderingMenu): string {
   const items = menu.categories.flatMap((category) => category.items);
   const off = items.filter((item) => !item.available).length;
@@ -122,6 +133,7 @@ export function OwnerOverview({
   dayApi,
   menuApi,
   staffApi,
+  logApi,
   connection,
   timezone,
   now = () => new Date(),
@@ -130,6 +142,7 @@ export function OwnerOverview({
   onShowZones,
   onShowHours,
   onShowStaff,
+  onShowLog,
   onSessionExpired,
 }: OwnerOverviewProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -206,12 +219,28 @@ export function OwnerOverview({
     };
   }, [backCount, staffApi]);
 
+  // Was die Annahme zuletzt geändert hat. Scheitert es, fehlt der Abschnitt; das Protokoll bleibt über die Kachel.
+  const [changes, setChanges] = useState<readonly OwnerLogEntry[]>([]);
+  useEffect(() => {
+    let current = true;
+    void logApi.readLog({ role: 'annahme', limit: ANNAHME_CHANGES_LIMIT }).then((result) => {
+      if (!current) return;
+      if (result.status === 'session_expired') onSessionExpiredRef.current();
+      else if (result.status === 'ok') setChanges(result.page.entries);
+    });
+    return () => {
+      current = false;
+    };
+  }, [backCount, logApi]);
+
   const offline = isOffline(connection);
   const opening =
     day.kind === 'ready' ? openingNowText(day.summary.opening, timezone, now().getTime()) : null;
   const nowId = `${ids}-now`;
   const todayId = `${ids}-today`;
   const areasId = `${ids}-areas`;
+  const changesId = `${ids}-changes`;
+  const today = ownerLogDay(now().toISOString(), timezone);
   const unclosed = day.kind === 'ready' ? day.summary.unclosed_earlier : null;
 
   return (
@@ -381,11 +410,44 @@ export function OwnerOverview({
                 </span>
                 <ChevronIcon className="icon" />
               </a>
-              {AFTER_STAFF.map((area) => (
-                <MissingTile key={area.title} area={area} />
-              ))}
+              <MissingTile area={KI_AREA} />
+              <a className="tile" href={pathForOwnerView('log')} onClick={withoutReload(onShowLog)}>
+                <LogIcon />
+                <span className="tile__text">
+                  <b>Protokoll</b>
+                  <span>wer was wann geändert hat</span>
+                </span>
+                <ChevronIcon className="icon" />
+              </a>
             </div>
           </section>
+          {changes.length === 0 ? null : (
+            <section className="panel owner-changes" aria-labelledby={changesId}>
+              <div className="panel__head">
+                <h2 id={changesId}>Was die Annahme geändert hat</h2>
+                <a
+                  className="btn"
+                  href={pathForOwnerView('log')}
+                  onClick={withoutReload(onShowLog)}
+                >
+                  Alles ansehen
+                </a>
+              </div>
+              <ul className="setrows">
+                {changes.map((entry) => (
+                  <li key={entry.id} className="setrow">
+                    <div className="setrow__main">
+                      <b>{ownerLogText(entry.change)}</b>
+                      <span>
+                        {changeWhen(entry, timezone, today)} · {ownerLogWho(entry.actor)}
+                        {entry.warning_confirmed ? ' · mit Warnung' : ''}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </main>
     </div>

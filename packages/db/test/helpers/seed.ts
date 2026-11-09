@@ -52,6 +52,9 @@ export async function seedOrderEvent(
     readonly type: string;
     readonly actor: string;
     readonly idempotencyKey?: string | null;
+    // Payload und fester Zeitpunkt (Standard: keiner bzw. now()) — fuer Lesewege ueber das Protokoll.
+    readonly payload?: Readonly<Record<string, unknown>> | null;
+    readonly occurredAt?: Date | string;
   },
 ): Promise<string> {
   if (fields.orderId !== null) {
@@ -63,10 +66,20 @@ export async function seedOrderEvent(
   try {
     await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     const res = await migrator.query<{ id: string }>(
-      `insert into order_events (tenant_id, order_id, type, actor, idempotency_key)
-       values ($1, $2, $3, $4, $5)
+      `insert into order_events (tenant_id, order_id, type, actor, idempotency_key, payload, occurred_at)
+       values ($1, $2, $3, $4, $5, $6::jsonb, coalesce($7::timestamptz, now()))
        returning id`,
-      [tenantId, fields.orderId, fields.type, fields.actor, fields.idempotencyKey ?? null],
+      [
+        tenantId,
+        fields.orderId,
+        fields.type,
+        fields.actor,
+        fields.idempotencyKey ?? null,
+        fields.payload === undefined || fields.payload === null
+          ? null
+          : JSON.stringify(fields.payload),
+        fields.occurredAt ?? null,
+      ],
     );
     await migrator.query('commit');
     const id = res.rows[0]?.id;

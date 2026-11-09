@@ -4,6 +4,7 @@ import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
 import { createOwnerClosingApi, type OwnerClosingApi } from './api/owner-closing';
 import { createOwnerDayApi, type OwnerDayApi } from './api/owner-day';
+import { createOwnerLogApi, type OwnerLogApi } from './api/owner-log';
 import { createOwnerStaffApi, type OwnerStaffApi } from './api/owner-staff';
 import { createOwnerMenuApi, type OwnerMenuApi } from './api/owner-menu';
 import { createOwnerZonesApi, type OwnerZonesApi } from './api/owner-zones';
@@ -727,6 +728,8 @@ export interface AppProps {
   readonly ownerHoursApi?: OwnerHoursApi;
   // Mitarbeiter und Geräte des Inhabers.
   readonly ownerStaffApi?: OwnerStaffApi;
+  // Protokoll des Inhabers.
+  readonly ownerLogApi?: OwnerLogApi;
   // Uhr der sichtbaren PIN-Sperre.
   readonly lockClock?: LockClock;
   readonly orderAmendApi?: OrderAmendApi;
@@ -774,6 +777,7 @@ const defaultOwnerClosingApi = createOwnerClosingApi(fetch, DEFAULT_TIMEOUT_MS, 
 const defaultOwnerZonesApi = createOwnerZonesApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerHoursApi = createOwnerHoursApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerStaffApi = createOwnerStaffApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultOwnerLogApi = createOwnerLogApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultHealthApi = createHealthApi();
 const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 
@@ -858,6 +862,7 @@ function AppScreens({
   ownerZonesApi = defaultOwnerZonesApi,
   ownerHoursApi = defaultOwnerHoursApi,
   ownerStaffApi = defaultOwnerStaffApi,
+  ownerLogApi = defaultOwnerLogApi,
   lockClock = systemLockClock,
   orderAmendApi = defaultOrdersApi,
   sessionTicker = defaultSessionTicker,
@@ -1841,6 +1846,7 @@ function AppScreens({
           zonesApi={ownerZonesApi}
           hoursApi={ownerHoursApi}
           staffApi={ownerStaffApi}
+          logApi={ownerLogApi}
           connection={connection}
           onLeave={() => void leaveOwner()}
           onSessionExpired={ownerSessionExpired}
