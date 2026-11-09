@@ -36,6 +36,7 @@ export { PinSchema, type Pin } from './pin.js';
 export { TaxRateSchema, type TaxRate } from './tax-rate.js';
 export { AllergenSchema, type Allergen, AllergensSchema, type Allergens } from './allergen.js';
 export {
+  MAX_ITEM_NUMBER_LENGTH,
   MenuCategorySchema,
   type MenuCategory,
   MenuItemSchema,
@@ -50,8 +51,17 @@ export {
   type MenuOptionVariantPrice,
 } from './menu.js';
 export {
+  MAX_MENU_ITEM_NAME_LENGTH,
+  MAX_MENU_VARIANT_NAME_LENGTH,
+  MAX_MENU_ITEM_SIZES,
   CreateMenuItemInputSchema,
   type CreateMenuItemInput,
+  CreateMenuItemResponseSchema,
+  type CreateMenuItemResponse,
+  MenuItemCommandResponseSchema,
+  type MenuItemCommandResponse,
+  MenuItemCreatedPayloadSchema,
+  type MenuItemCreatedPayload,
   MenuItemActionInputSchema,
   type MenuItemActionInput,
   SetAvailabilityInputSchema,
@@ -471,6 +481,15 @@ export {
   type DeactivateUserBody,
   RevokeDeviceBodySchema,
   type RevokeDeviceBody,
+  // Kartenpflege
+  CreateMenuItemBodySchema,
+  type CreateMenuItemBody,
+  ChangeMenuItemPricesBodySchema,
+  type ChangeMenuItemPricesBody,
+  SetMenuItemAvailabilityBodySchema,
+  type SetMenuItemAvailabilityBody,
+  MenuItemActionBodySchema,
+  type MenuItemActionBody,
   // Zutatenpflege des Inhabers
   CreateMenuItemIngredientBodySchema,
   type CreateMenuItemIngredientBody,
@@ -674,6 +693,12 @@ export {
   incompleteMenuItemKey,
   OrderingMenuSchema,
   type OrderingMenu,
+  MaintenanceCategorySchema,
+  type MaintenanceCategory,
+  ArchivedMenuItemSchema,
+  type ArchivedMenuItem,
+  MenuMaintenanceSchema,
+  type MenuMaintenance,
   MAX_MENU_QUERY_LENGTH,
   MenuSearchBodySchema,
   type MenuSearchBody,

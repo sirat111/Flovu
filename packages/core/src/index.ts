@@ -25,6 +25,8 @@ export {
   setMenuItemAvailability,
   updateMenuItem,
   listMenuForOrdering,
+  readMenuMaintenance,
+  type MenuMaintenanceOptions,
   type MenuItemCommandResult,
   type OrderableMenuItem,
 } from './menu-item-commands.js';
