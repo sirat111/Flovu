@@ -25,6 +25,8 @@ export {
   setMenuItemAvailability,
   updateMenuItem,
   listMenuForOrdering,
+  readMenuMaintenance,
+  type MenuMaintenanceOptions,
   type MenuItemCommandResult,
   type OrderableMenuItem,
 } from './menu-item-commands.js';
@@ -40,7 +42,12 @@ export {
 export type { Clock, IdSource, RandomBytes } from './deps.js';
 
 // Bestellung: reine Logik
-export { businessDateFor, businessDayBoundsUtc, shiftBusinessDate } from './business-date.js';
+export {
+  businessDateFor,
+  businessDayBoundsForDate,
+  businessDayBoundsUtc,
+  shiftBusinessDate,
+} from './business-date.js';
 export { expectsContactName } from './contact-name-rule.js';
 export {
   freezeOrderLines,
@@ -97,6 +104,21 @@ export {
   type ListDeliveryPlacesOptions,
   type SuggestDeliveryStreetsOptions,
 } from './delivery-places.js';
+// Pflege der Lieferzonen und der Abholzeit durch den Inhaber (FA-17, Q47)
+export {
+  createDeliveryZone,
+  updateDeliveryZone,
+  addDeliveryZoneArea,
+  removeDeliveryZoneArea,
+  archiveDeliveryZone,
+  setPickupTime,
+  type CreateDeliveryZoneResult,
+  type UpdateDeliveryZoneResult,
+  type AddDeliveryZoneAreaResult,
+  type DeliveryZoneCommandResult,
+  type SetPickupTimeResult,
+} from './delivery-zone-commands.js';
+export { readDeliveryZones, type ReadDeliveryZonesOptions } from './delivery-zone-reads.js';
 // Artikelsuche fuer die Annahme per Nummer oder Name
 export { findMenuItemSuggestions } from './menu-item-suggestions.js';
 // Karte zum Bestellen fuer die Annahme
@@ -159,7 +181,11 @@ export { recordCollection } from './record-collection.js';
 export { settleShift } from './settle-shift.js';
 export { confirmSettlement } from './confirm-settlement.js';
 export { closeBusinessDay } from './close-business-day.js';
-export { listUnclosedBusinessDays, countEndReasonsByActor } from './business-day-reads.js';
+export { listUnclosedBusinessDays, readUnclosedEarlier } from './business-day-reads.js';
+export {
+  readBusinessDayClosing,
+  type ReadBusinessDayClosingResult,
+} from './business-day-closing.js';
 // Lesewege der Bestelluebersicht: offene/erledigte Listen des Geschaeftstags und das Detail
 export {
   ORDER_LIST_LIMIT,

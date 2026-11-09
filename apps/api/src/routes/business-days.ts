@@ -1,7 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { closeBusinessDay, readDaySummary } from '@fluvo/core';
+import { closeBusinessDay, readBusinessDayClosing, readDaySummary } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
-import { CloseBusinessDayBodySchema, DaySummaryResponseSchema } from '@fluvo/schemas';
+import {
+  BusinessDayClosingQuerySchema,
+  BusinessDayClosingResponseSchema,
+  CloseBusinessDayBodySchema,
+  DaySummaryResponseSchema,
+} from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { logInvalidResponse } from '../maintenance-notes.js';
@@ -45,6 +50,29 @@ export const businessDayRoutes: FastifyPluginAsync<BusinessDayRoutesOptions> = a
     if (!checked.success) {
       logInvalidResponse(request, 'invalid_day_summary_response', auth.tenantId, checked.error);
       throw new Error('GET /business-days/today: Antwort entspricht nicht dem Lese-Schema');
+    }
+    return reply.code(200).send(checked.data);
+  });
+
+  // Seite Tagesabschluss (FA-16 Schritt b, ADR 0033): ohne `date` der laufende Geschäftstag, sonst ein Tag bis heute;
+  // ein künftiger Tag ist 404. Nur der Inhaber, Tenant aus der Sitzung, kein Betrag. Das Datum steht in der Query, es
+  // ist kein Personendatum. Die Antwort wird vor dem Senden gegen das Schema geprüft.
+  app.get('/business-days/closing', { preHandler: requireOwner }, async (request, reply) => {
+    const auth = authOf(request);
+    const query = BusinessDayClosingQuerySchema.safeParse(request.query);
+    if (!query.success) {
+      return reply
+        .code(400)
+        .send({ error: 'invalid_input', issues: [{ path: 'date', code: 'invalid' }] });
+    }
+    const result = await withTenant(auth.tenantId, (tx) =>
+      readBusinessDayClosing(tx, opts.deps.now(), query.data.date ?? null),
+    );
+    if (!result.ok) return reply.code(404).send({ error: 'not_found' });
+    const checked = BusinessDayClosingResponseSchema.safeParse(result.closing);
+    if (!checked.success) {
+      logInvalidResponse(request, 'invalid_day_closing_response', auth.tenantId, checked.error);
+      throw new Error('GET /business-days/closing: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
   });

@@ -41,6 +41,7 @@ export async function findStreetSuggestions(
       from streets s
      where s.postal_code_norm in (
              select replace(a.postal_code, ' ', '') from delivery_zone_areas a
+              where a.archived_at is null
            )
        and s.street_norm like ${`${escapeLikePattern(normalizedPrefix)}%`} escape '\\'
      order by s.street_norm, s.postal_code_norm, s.city_norm, s.district_norm

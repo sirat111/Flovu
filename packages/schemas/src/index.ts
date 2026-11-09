@@ -19,6 +19,8 @@ export {
   type ManualTotal,
   ManualTotalClearedSchema,
   type ManualTotalCleared,
+  DeliveryZoneAreaEventPayloadSchema,
+  type DeliveryZoneAreaEventPayload,
 } from './order-event.js';
 export {
   EventDispatchStatusSchema,
@@ -34,6 +36,7 @@ export { PinSchema, type Pin } from './pin.js';
 export { TaxRateSchema, type TaxRate } from './tax-rate.js';
 export { AllergenSchema, type Allergen, AllergensSchema, type Allergens } from './allergen.js';
 export {
+  MAX_ITEM_NUMBER_LENGTH,
   MenuCategorySchema,
   type MenuCategory,
   MenuItemSchema,
@@ -48,8 +51,17 @@ export {
   type MenuOptionVariantPrice,
 } from './menu.js';
 export {
+  MAX_MENU_ITEM_NAME_LENGTH,
+  MAX_MENU_VARIANT_NAME_LENGTH,
+  MAX_MENU_ITEM_SIZES,
   CreateMenuItemInputSchema,
   type CreateMenuItemInput,
+  CreateMenuItemResponseSchema,
+  type CreateMenuItemResponse,
+  MenuItemCommandResponseSchema,
+  type MenuItemCommandResponse,
+  MenuItemCreatedPayloadSchema,
+  type MenuItemCreatedPayload,
   MenuItemActionInputSchema,
   type MenuItemActionInput,
   SetAvailabilityInputSchema,
@@ -119,7 +131,52 @@ export {
   DeliveryZoneAreaSchema,
   type DeliveryZoneArea,
   normalizeDistrict,
+  MAX_ZONE_NAME_LENGTH,
+  MAX_POSTAL_CODE_LENGTH,
+  MAX_DISTRICT_LENGTH,
 } from './delivery-zone.js';
+// Pflege der Lieferzonen und der Abholzeit durch den Inhaber (FA-17, Q47)
+export {
+  MAX_ZONE_AMOUNT_CENTS,
+  MAX_ZONE_AREAS,
+  DeliveryZoneAreaInputSchema,
+  type DeliveryZoneAreaInput,
+  CreateDeliveryZoneInputSchema,
+  type CreateDeliveryZoneInput,
+  UpdateDeliveryZoneInputSchema,
+  type UpdateDeliveryZoneInput,
+  ArchiveDeliveryZoneInputSchema,
+  type ArchiveDeliveryZoneInput,
+  AddDeliveryZoneAreaInputSchema,
+  type AddDeliveryZoneAreaInput,
+  RemoveDeliveryZoneAreaInputSchema,
+  type RemoveDeliveryZoneAreaInput,
+  SetPickupTimeInputSchema,
+  type SetPickupTimeInput,
+  CreateDeliveryZoneBodySchema,
+  type CreateDeliveryZoneBody,
+  UpdateDeliveryZoneBodySchema,
+  type UpdateDeliveryZoneBody,
+  AddDeliveryZoneAreaBodySchema,
+  type AddDeliveryZoneAreaBody,
+  EmptyCommandBodySchema,
+  SetPickupTimeBodySchema,
+  type SetPickupTimeBody,
+  CreateDeliveryZoneResponseSchema,
+  type CreateDeliveryZoneResponse,
+  AddDeliveryZoneAreaResponseSchema,
+  type AddDeliveryZoneAreaResponse,
+  DeliveryZoneCommandResponseSchema,
+  type DeliveryZoneCommandResponse,
+  DeliveryZoneAreaTakenResponseSchema,
+  type DeliveryZoneAreaTakenResponse,
+  OwnerDeliveryZoneSchema,
+  type OwnerDeliveryZone,
+  OwnerDeliveryZoneIssueSchema,
+  type OwnerDeliveryZoneIssue,
+  DeliveryZonesResponseSchema,
+  type DeliveryZonesResponse,
+} from './delivery-zone-commands.js';
 export {
   OPENING_LOOKAHEAD_DAYS,
   TIME_OF_DAY_PATTERN,
@@ -296,12 +353,7 @@ export {
   CloseBusinessDayResultSchema,
   type CloseBusinessDayResult,
 } from './close-business-day.js';
-export {
-  UnclosedBusinessDaySchema,
-  type UnclosedBusinessDay,
-  EndReasonActorCountSchema,
-  type EndReasonActorCount,
-} from './business-day-reads.js';
+export { UnclosedBusinessDaySchema, type UnclosedBusinessDay } from './business-day-reads.js';
 
 // Geraete und Anmelde-Sitzung
 export { DeviceKindSchema, type DeviceKind } from './device.js';
@@ -438,6 +490,15 @@ export {
   type DeactivateUserBody,
   RevokeDeviceBodySchema,
   type RevokeDeviceBody,
+  // Kartenpflege
+  CreateMenuItemBodySchema,
+  type CreateMenuItemBody,
+  ChangeMenuItemPricesBodySchema,
+  type ChangeMenuItemPricesBody,
+  SetMenuItemAvailabilityBodySchema,
+  type SetMenuItemAvailabilityBody,
+  MenuItemActionBodySchema,
+  type MenuItemActionBody,
   // Zutatenpflege des Inhabers
   CreateMenuItemIngredientBodySchema,
   type CreateMenuItemIngredientBody,
@@ -556,9 +617,28 @@ export {
   type DayCounts,
   OpeningNowSchema,
   type OpeningNow,
+  UnclosedEarlierSchema,
+  type UnclosedEarlier,
   DaySummaryResponseSchema,
   type DaySummaryResponse,
 } from './http/day-summary.js';
+
+// HTTP-Grenze: Seite Tagesabschluss des Inhabers (ohne Geld, ADR 0033)
+export {
+  BusinessDayClosingQuerySchema,
+  type BusinessDayClosingQuery,
+  CLOSING_OPEN_ORDERS_LIMIT,
+  ClosingOpenOrderSchema,
+  type ClosingOpenOrder,
+  ClosingActorSchema,
+  type ClosingActor,
+  ClosingPersonCountSchema,
+  type ClosingPersonCount,
+  ClosingClosedSchema,
+  type ClosingClosed,
+  BusinessDayClosingResponseSchema,
+  type BusinessDayClosingResponse,
+} from './http/business-day-closing.js';
 
 // Thema des Geräts
 export { ThemeChoiceSchema, type ThemeChoice } from './theme.js';
@@ -641,6 +721,12 @@ export {
   incompleteMenuItemKey,
   OrderingMenuSchema,
   type OrderingMenu,
+  MaintenanceCategorySchema,
+  type MaintenanceCategory,
+  ArchivedMenuItemSchema,
+  type ArchivedMenuItem,
+  MenuMaintenanceSchema,
+  type MenuMaintenance,
   MAX_MENU_QUERY_LENGTH,
   MenuSearchBodySchema,
   type MenuSearchBody,

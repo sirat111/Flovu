@@ -1,13 +1,7 @@
-import {
-  advanceOrder,
-  cancelOrder,
-  countEndReasonsByActor,
-  listUnclosedBusinessDays,
-} from '@fluvo/core';
+import { listUnclosedBusinessDays } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fixedDeps } from './helpers/clock.js';
 import {
   connectMigrator,
   closeQuietly,
@@ -16,17 +10,12 @@ import {
   seedTenant,
 } from '@fluvo/db/testing';
 
-// Kern-Leseabfragen (FA-16-T33/T28, K3-T24/T15, ADR 0023).
-//  - `listUnclosedBusinessDays(now)` zeigt vergangene Geschaeftstage OHNE `business_day_closings`-Satz
-//    (der Hinweis „<Tag> noch nicht abgeschlossen"; der Betrieb bleibt unbeeintraechtigt — kein
-//    automatischer Abschluss). Zwei-Tenant: A sieht nie B.
-//  - `countEndReasonsByActor(businessDate)` zaehlt `ended_unpaid`/`cancelled` je Mitarbeiter-ID (actor),
-//    ohne Vorab-Freigabe/Warnschwelle.
+// Kern-Leseabfrage (FA-16-T33, K3-T24, ADR 0023): `listUnclosedBusinessDays(now)` zeigt vergangene Geschaeftstage
+// OHNE `business_day_closings`-Satz (der Hinweis „<Tag> noch nicht abgeschlossen"; der Betrieb bleibt
+// unbeeintraechtigt — kein automatischer Abschluss). Zwei-Tenant: A sieht nie B. Die Zaehlung je Person (FA-16-T28)
+// pruefen die Tests von `readBusinessDayClosing`.
 
 const FIXED_NOW = new Date('2026-10-09T09:00:00.000Z');
-const deps = fixedDeps(FIXED_NOW);
-const M1 = 'user:0a11ce00-0000-4000-8000-000000000801';
-const M2 = 'user:0a11ce00-0000-4000-8000-000000000802';
 
 describe('business-day read projections', () => {
   let migrator: DbClient;
@@ -80,89 +69,5 @@ describe('business-day read projections', () => {
     await seedReceivedOrder(tenantA.id, '2026-10-05');
     const bUnclosed = await withTenant(tenantB.id, (tx) => listUnclosedBusinessDays(tx, FIXED_NOW));
     expect(bUnclosed.map((d) => d.business_date)).not.toContain('2026-10-05');
-  });
-
-  it('FA-16-T28/K3-T15: counts ended_unpaid and cancelled per actor for a business date', async () => {
-    const tenant = await seedTenant(migrator);
-    const day = '2026-10-08';
-    // M1: zwei ended_unpaid + ein Storno.
-    for (let i = 0; i < 2; i += 1) {
-      const orderId = await seedReceivedOrder(tenant.id, day);
-      await withTenant(tenant.id, (tx) =>
-        advanceOrder(
-          tx,
-          {
-            order_id: orderId,
-            role: 'annahme',
-            actor: M1,
-            to: 'ended_unpaid',
-            reason: 'nicht_abgeholt',
-          },
-          deps,
-        ),
-      );
-    }
-    const m1Cancel = await seedReceivedOrder(tenant.id, day);
-    await withTenant(tenant.id, (tx) =>
-      cancelOrder(
-        tx,
-        {
-          order_id: m1Cancel,
-          role: 'annahme',
-          actor: M1,
-          reason: 'kunde_abgesagt',
-        },
-        deps,
-      ),
-    );
-    // M2: ein Storno.
-    const m2Cancel = await seedReceivedOrder(tenant.id, day);
-    await withTenant(tenant.id, (tx) =>
-      cancelOrder(
-        tx,
-        {
-          order_id: m2Cancel,
-          role: 'annahme',
-          actor: M2,
-          reason: 'fehleingabe',
-        },
-        deps,
-      ),
-    );
-
-    const counts = await withTenant(tenant.id, (tx) => countEndReasonsByActor(tx, day));
-    const m1 = counts.find((c) => c.actor === M1);
-    const m2 = counts.find((c) => c.actor === M2);
-    expect(m1).toMatchObject({ ended_unpaid: 2, cancelled: 1 });
-    expect(m2).toMatchObject({ ended_unpaid: 0, cancelled: 1 });
-  });
-
-  it('two-tenant: countEndReasonsByActor for A never counts B events of the same actor id', async () => {
-    const day = '2026-10-08';
-    const tenantA = await seedTenant(migrator, { name: 'Test-Pizzeria A (erfunden)' });
-    const tenantB = await seedTenant(migrator, { name: 'Test-Pizzeria B (erfunden)' });
-    // Derselbe actor-ID-String in BEIDEN Tenants (nur zur Pruefung der Trennung — erfundene IDs).
-    const endBy = async (tenantId: string): Promise<void> => {
-      const orderId = await seedReceivedOrder(tenantId, day);
-      await withTenant(tenantId, (tx) =>
-        advanceOrder(
-          tx,
-          {
-            order_id: orderId,
-            role: 'annahme',
-            actor: M1,
-            to: 'ended_unpaid',
-            reason: 'nicht_abgeholt',
-          },
-          deps,
-        ),
-      );
-    };
-    await endBy(tenantA.id);
-    await endBy(tenantB.id);
-    const countsA = await withTenant(tenantA.id, (tx) => countEndReasonsByActor(tx, day));
-    const m1A = countsA.find((c) => c.actor === M1);
-    // Nur A's eine Beendigung, nicht B's (sonst waere es 2).
-    expect(m1A).toMatchObject({ ended_unpaid: 1, cancelled: 0 });
   });
 });

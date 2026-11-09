@@ -21,6 +21,20 @@ import {
   CreateOrderPickupInputSchema,
   CreateOrderTakeawayInputSchema,
 } from '../create-order.js';
+import { IdempotencyKeySchema } from '../idempotency-key.js';
+import {
+  CreateMenuItemFields,
+  MAX_MENU_ITEM_SIZES,
+  MenuItemActionInputSchema,
+  notSizesAndSinglePrice,
+  SetAvailabilityInputSchema,
+  SIZES_AND_SINGLE_PRICE_MESSAGE,
+  uniqueVariantIds,
+  uniqueVariantNames,
+  VARIANT_IDS_MESSAGE,
+  VARIANT_NAMES_MESSAGE,
+  VariantPriceChangeSchema,
+} from '../menu-commands.js';
 import {
   ArchiveMenuItemIngredientInputSchema,
   CHANGE_REQUIRED_MESSAGE,
@@ -55,6 +69,43 @@ import {
 // Zod 4 erlaubt `.omit()` nicht auf verfeinerten Objekten. `recordCollection` wird deshalb aus den
 // unverfeinerten Feldern abgeleitet; die Regel „occurred_at nur mit collected_late" prueft der Kern
 // ueber das volle Schema, bevor etwas geschrieben wird.
+
+// Kartenpflege (FA-12): Gericht im Pfad, Rolle und Akteur aus der Sitzung. Anlegen verlangt hier den Schluessel,
+// den die Kern-Eingabe offen laesst: Ueber das Netz kann eine Antwort verloren gehen, und die Wiederholung darf kein
+// zweites Gericht anlegen.
+const {
+  role: _createRole,
+  actor: _createActor,
+  ...createMenuItemBodyFields
+} = CreateMenuItemFields;
+export const CreateMenuItemBodySchema = z
+  .object({ ...createMenuItemBodyFields, idempotency_key: IdempotencyKeySchema })
+  .strict()
+  .refine(notSizesAndSinglePrice, { message: SIZES_AND_SINGLE_PRICE_MESSAGE })
+  .refine(uniqueVariantNames, { message: VARIANT_NAMES_MESSAGE });
+export type CreateMenuItemBody = z.infer<typeof CreateMenuItemBodySchema>;
+
+// Nur der Preis je Groesse; Steuersatz und Allergene haben einen eigenen Weg mit Rueckfrage.
+export const ChangeMenuItemPricesBodySchema = z
+  .object({ variant_prices: z.array(VariantPriceChangeSchema).min(1).max(MAX_MENU_ITEM_SIZES) })
+  .strict()
+  .refine((d) => uniqueVariantIds(d.variant_prices), { message: VARIANT_IDS_MESSAGE });
+export type ChangeMenuItemPricesBody = z.infer<typeof ChangeMenuItemPricesBodySchema>;
+
+export const SetMenuItemAvailabilityBodySchema = SetAvailabilityInputSchema.omit({
+  role: true,
+  actor: true,
+  item_id: true,
+}).strict();
+export type SetMenuItemAvailabilityBody = z.infer<typeof SetMenuItemAvailabilityBodySchema>;
+
+// Von der Karte nehmen und wiederherstellen: leerer Body.
+export const MenuItemActionBodySchema = MenuItemActionInputSchema.omit({
+  role: true,
+  actor: true,
+  item_id: true,
+}).strict();
+export type MenuItemActionBody = z.infer<typeof MenuItemActionBodySchema>;
 
 // Zutatenpflege (Inhaber-Sitzung): Gericht und Zutat stehen im Pfad, Rolle und Akteur kommen aus der Sitzung.
 export const CreateMenuItemIngredientBodySchema = CreateMenuItemIngredientInputSchema.omit({

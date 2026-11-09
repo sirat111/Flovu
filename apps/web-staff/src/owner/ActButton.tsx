@@ -1,0 +1,54 @@
+import type { MouseEvent, ReactNode } from 'react';
+
+// Knopf des Inhaberbereichs. Gesperrt bleibt er antippbar und nennt den Grund, statt stumm zu schweigen; `counts`
+// ist der Tipp-Schutz eines Blatts (auf der Seite selbst zählt jeder Tipp).
+export function ActButton({
+  label,
+  why,
+  kind,
+  big = false,
+  popup = false,
+  icon,
+  srLabel,
+  focusKey,
+  counts,
+  onBlocked,
+  onPress,
+}: {
+  readonly label: string;
+  readonly why: string | null;
+  readonly kind?: 'primary';
+  readonly big?: boolean;
+  readonly popup?: boolean;
+  readonly icon?: ReactNode;
+  readonly srLabel?: string;
+  readonly focusKey: string;
+  readonly counts: (event: MouseEvent) => boolean;
+  readonly onBlocked: (why: string) => void;
+  readonly onPress: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={['btn', kind === undefined ? '' : `btn--${kind}`, big ? 'btn--big' : '']
+        .filter((c) => c !== '')
+        .join(' ')}
+      data-focus-key={focusKey}
+      aria-haspopup={popup ? 'dialog' : undefined}
+      aria-disabled={why === null ? undefined : true}
+      onClick={(event) => {
+        if (!counts(event)) return;
+        if (why !== null) {
+          onBlocked(why);
+          return;
+        }
+        onPress();
+      }}
+    >
+      {icon}
+      {label}
+      {srLabel === undefined ? null : <span className="visually-hidden">: {srLabel}</span>}
+      {why === null ? null : <span className="visually-hidden">. Gesperrt. {why}</span>}
+    </button>
+  );
+}

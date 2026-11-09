@@ -2,9 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import type { OutageSnapshot, PersonForDevice, SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
+import { createOwnerClosingApi, type OwnerClosingApi } from './api/owner-closing';
 import { createOwnerDayApi, type OwnerDayApi } from './api/owner-day';
 import { createOwnerStaffApi, type OwnerStaffApi } from './api/owner-staff';
 import { createOwnerMenuApi, type OwnerMenuApi } from './api/owner-menu';
+import { createOwnerZonesApi, type OwnerZonesApi } from './api/owner-zones';
 import { createHealthApi, type HealthApi } from './api/health';
 import { DEFAULT_TIMEOUT_MS } from './api/http';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
@@ -716,6 +718,10 @@ export interface AppProps {
   readonly ownerMenuApi?: OwnerMenuApi;
   // Tageszahlen der Inhaber-Übersicht.
   readonly ownerDayApi?: OwnerDayApi;
+  // Tagesabschluss des Inhabers.
+  readonly ownerClosingApi?: OwnerClosingApi;
+  // Lieferzonen und Abholzeit des Inhabers.
+  readonly ownerZonesApi?: OwnerZonesApi;
   // Mitarbeiter und Geräte des Inhabers.
   readonly ownerStaffApi?: OwnerStaffApi;
   // Uhr der sichtbaren PIN-Sperre.
@@ -761,6 +767,8 @@ const defaultOrdersApi = createOrdersApi(fetch, DEFAULT_TIMEOUT_MS, defaultTrans
 const defaultNewOrderApi = createNewOrderApi(fetch, DEFAULT_TIMEOUT_MS, Date.now, defaultTransport);
 const defaultOwnerMenuApi = createOwnerMenuApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerDayApi = createOwnerDayApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultOwnerClosingApi = createOwnerClosingApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultOwnerZonesApi = createOwnerZonesApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerStaffApi = createOwnerStaffApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultHealthApi = createHealthApi();
 const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
@@ -842,6 +850,8 @@ function AppScreens({
   loadOwnerShell = loadOwnerShellChunk,
   ownerMenuApi = defaultOwnerMenuApi,
   ownerDayApi = defaultOwnerDayApi,
+  ownerClosingApi = defaultOwnerClosingApi,
+  ownerZonesApi = defaultOwnerZonesApi,
   ownerStaffApi = defaultOwnerStaffApi,
   lockClock = systemLockClock,
   orderAmendApi = defaultOrdersApi,
@@ -1821,6 +1831,9 @@ function AppScreens({
           load={loadOwnerShell}
           api={ownerMenuApi}
           dayApi={ownerDayApi}
+          closingApi={ownerClosingApi}
+          ordersApi={ordersApi}
+          zonesApi={ownerZonesApi}
           staffApi={ownerStaffApi}
           connection={connection}
           onLeave={() => void leaveOwner()}
