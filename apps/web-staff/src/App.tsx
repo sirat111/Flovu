@@ -6,6 +6,7 @@ import { createOwnerClosingApi, type OwnerClosingApi } from './api/owner-closing
 import { createOwnerDayApi, type OwnerDayApi } from './api/owner-day';
 import { createOwnerMenuApi, type OwnerMenuApi } from './api/owner-menu';
 import { createOwnerZonesApi, type OwnerZonesApi } from './api/owner-zones';
+import { createOwnerHoursApi, type OwnerHoursApi } from './api/owner-hours';
 import { createHealthApi, type HealthApi } from './api/health';
 import { DEFAULT_TIMEOUT_MS } from './api/http';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
@@ -721,6 +722,8 @@ export interface AppProps {
   readonly ownerClosingApi?: OwnerClosingApi;
   // Lieferzonen und Abholzeit des Inhabers.
   readonly ownerZonesApi?: OwnerZonesApi;
+  // Öffnungszeiten und Ausnahmen des Inhabers.
+  readonly ownerHoursApi?: OwnerHoursApi;
   // Uhr der sichtbaren PIN-Sperre.
   readonly lockClock?: LockClock;
   readonly orderAmendApi?: OrderAmendApi;
@@ -766,6 +769,7 @@ const defaultOwnerMenuApi = createOwnerMenuApi(fetch, DEFAULT_TIMEOUT_MS, defaul
 const defaultOwnerDayApi = createOwnerDayApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerClosingApi = createOwnerClosingApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerZonesApi = createOwnerZonesApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultOwnerHoursApi = createOwnerHoursApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultHealthApi = createHealthApi();
 const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 
@@ -848,6 +852,7 @@ function AppScreens({
   ownerDayApi = defaultOwnerDayApi,
   ownerClosingApi = defaultOwnerClosingApi,
   ownerZonesApi = defaultOwnerZonesApi,
+  ownerHoursApi = defaultOwnerHoursApi,
   lockClock = systemLockClock,
   orderAmendApi = defaultOrdersApi,
   sessionTicker = defaultSessionTicker,
@@ -1829,6 +1834,7 @@ function AppScreens({
           closingApi={ownerClosingApi}
           ordersApi={ordersApi}
           zonesApi={ownerZonesApi}
+          hoursApi={ownerHoursApi}
           connection={connection}
           onLeave={() => void leaveOwner()}
           onSessionExpired={ownerSessionExpired}

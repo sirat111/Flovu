@@ -1,14 +1,14 @@
 # AP-104 · Öffnungszeiten und Ausnahmen pflegen
 
-- **Status:** freigegeben
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
 - **Herkunft:** Auftrag Sirat (2026-11-09, Bau-Kette Inhaber)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09 (Kette)
-- **Phase:** —
+- **Phase:** Verifizieren
 - **Rang:** 2.16 — Notwendigkeit: Öffnungszeiten steuern Annahme, Vorbestellung und später die KI (Q15)
 - **Epic:** AP-098
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
 
 ## Ziel
 
@@ -42,17 +42,22 @@
 
 ## Schritte
 
-1. Plan durch `planner`
-2. Tests zuerst
-3. Bauen, Prüfen ohne Vorwissen, `/verify`, PR gegen `main`
+1. Schemas: Pflege-Eingaben (Fenster eines Wochentags setzen, Ausnahme eintragen, Ausnahme entfernen) mit bestätigten Vorbestellungen, Route-Bodies, Antworten (`preorders_affected` mit Liste, `invalid_windows` je Fenster, `closure_overlap`), Leseweg `GET /opening-hours`; neue Ereignisarten `opening_hours.changed`, `closure.added`, `closure.removed`
+2. Migration 0025: `archived_at` an `opening_hours` und `closures`, `created_by` an `closures` (wer eingetragen hat); Grants nur mit dem Befehl: INSERT + UPDATE nur `archived_at`, kein DELETE
+3. Tests zuerst (rot): reine Regel (Tagesgrenze in keinem Fenster, keine Überschneidung auch über Mitternacht und Wochentage, Von ≠ Bis), Kern-Befehle gegen PostgreSQL (Rollen, Ereignis je Änderung, Warnung mit Liste, Bestätigung, nichts storniert, Zwei-Tenant), Grant-Matrix, Routen (nur Inhaber, fremde ID → 404 ohne Wirkung), Seite und API-Client
+4. Reine Regel und Kern-Befehle; Ersetzen der Fenster und Entfernen einer Ausnahme heißt archivieren
+5. Alle Lesewege (`readOpeningRules` für Öffnungsstand, Vorschau, Zeitwahl, Umplanen) überspringen archivierte Zeilen
+6. Routen `apps/api/src/routes/owner-opening-hours.ts` (Inhaber-Gate, Zod, `withTenant`, Drossel der Pflege)
+7. Seite `/inhaber/oeffnungszeiten` (Woche mit Zeitbalken und „heute“, Blatt je Tag, Ausnahmen, Warnung mit Liste) und Kachel auf der Übersicht
+8. Prüfläufe `typecheck`, `lint`, `check:traces`, `check:docs`, `depcruise`, `format:check`, `test`, Kontrast; DB-Tests laufen in der CI
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor; freigegeben durch Sirats Bau-Kette vom 2026-11-09
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Plan liegt vor; freigegeben durch Sirats Bau-Kette vom 2026-11-09
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Schemas, reine Regel, API-Client, Seite, Kachel, Adresse 43 rot (Exporte, Module, Ansicht `hours` und Kachel fehlten); Kern-, Grant- und Routen-Tests gegen PostgreSQL geschrieben, laufen nur in der CI (lokal keine `.env`)
+- [x] 3 · Bauen — `pnpm test` grün (6735), `typecheck`, `lint`, `check:traces`, `check:docs`, `depcruise`, `format:check`, Kontrast grün; DB-Tests offen bis zur CI
+- [x] 4 · Prüfen — `code-reviewer` (inkl. Mandantentrennung), `database-reviewer`, `a11y-architect` (inkl. React-Muster) ohne Vorwissen, Blocker: keine; nachgebessert: Tests zur Zeitumstellung, Fehler auch am Feld „Bis“, `aria-busy`, Abhängigkeit der Tenant-Sperre sichtbar und getestet
+- [ ] 5 · Verifizieren — Kontrast grün, `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; `pnpm test:db` und E2E in der CI ausstehend
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat

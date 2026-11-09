@@ -69,6 +69,7 @@ function renderOverview(
   const onShowMenu = vi.fn();
   const onShowClosing = vi.fn();
   const onShowZones = vi.fn();
+  const onShowHours = vi.fn();
   const onSessionExpired = vi.fn();
   const view = render(
     <OwnerOverview
@@ -80,10 +81,11 @@ function renderOverview(
       onShowMenu={onShowMenu}
       onShowClosing={onShowClosing}
       onShowZones={onShowZones}
+      onShowHours={onShowHours}
       onSessionExpired={onSessionExpired}
     />,
   );
-  return { onShowMenu, onShowClosing, onShowZones, onSessionExpired, view };
+  return { onShowMenu, onShowClosing, onShowZones, onShowHours, onSessionExpired, view };
 }
 
 function statOf(label: string): string | null {
@@ -211,6 +213,7 @@ describe('OwnerOverview: Tageszahlen', () => {
         onShowMenu={() => undefined}
         onShowClosing={() => undefined}
         onShowZones={() => undefined}
+        onShowHours={() => undefined}
         onSessionExpired={() => undefined}
       />,
     );
@@ -259,16 +262,21 @@ describe('OwnerOverview: Bereiche', () => {
     expect(onShowZones).toHaveBeenCalledTimes(1);
   });
 
+  it('führt über die Kachel zu den Öffnungszeiten', () => {
+    const { onShowHours } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const areas = screen.getByRole('region', { name: 'Einstellen' });
+    const tile = within(areas).getByRole('link', { name: /^Öffnungszeiten/ });
+    expect(tile.getAttribute('href')).toBe('/inhaber/oeffnungszeiten');
+
+    fireEvent.click(tile, { button: 0 });
+    expect(onShowHours).toHaveBeenCalledTimes(1);
+  });
+
   it('zeigt alle übrigen Bereiche als „Noch nicht da“, ohne Link', () => {
     renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
     const areas = screen.getByRole('region', { name: 'Einstellen' });
-    expect(within(areas).getAllByRole('link')).toHaveLength(3);
-    for (const title of [
-      'Öffnungszeiten',
-      'Mitarbeiter und Geräte',
-      'KI und Annahmestopp',
-      'Protokoll',
-    ]) {
+    expect(within(areas).getAllByRole('link')).toHaveLength(4);
+    for (const title of ['Mitarbeiter und Geräte', 'KI und Annahmestopp', 'Protokoll']) {
       const tile = within(areas).getByText(title).closest('.tile');
       expect(tile?.textContent, title).toContain('Noch nicht da');
     }

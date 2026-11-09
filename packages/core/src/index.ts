@@ -125,6 +125,22 @@ export {
   type SetPickupTimeResult,
 } from './delivery-zone-commands.js';
 export { readDeliveryZones, type ReadDeliveryZonesOptions } from './delivery-zone-reads.js';
+// Pflege der Oeffnungszeiten und der datierten Ausnahmen (FA-18, Q47)
+export {
+  openingWindowIssues,
+  specialHoursIssue,
+  preordersClosedBy,
+  type OpeningRulesSnapshot,
+} from './opening-hours-maintenance-rule.js';
+export {
+  setOpeningDay,
+  addClosure,
+  removeClosure,
+  type SetOpeningDayResult,
+  type AddClosureResult,
+  type RemoveClosureResult,
+} from './opening-hours-commands.js';
+export { readOpeningHours } from './opening-hours-reads.js';
 // Artikelsuche fuer die Annahme per Nummer oder Name
 export { findMenuItemSuggestions } from './menu-item-suggestions.js';
 // Karte zum Bestellen fuer die Annahme
