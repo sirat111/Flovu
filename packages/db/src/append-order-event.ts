@@ -60,6 +60,12 @@ export function pgError(error: unknown): {
   };
 }
 
+// Die Bestell-ID so, wie die Datenbank sie liefert: klein geschrieben. Die Eingabe darf die UUID gross
+// schreiben; wer sie mit einer gelesenen ID vergleicht oder daraus einen Sperrschluessel bildet, nimmt diese Form.
+export function canonicalOrderId(orderId: string): string {
+  return orderId.toLowerCase();
+}
+
 function normalizeSeq(seq: string | number | null): number | null {
   if (seq === null) return null;
   return typeof seq === 'number' ? seq : Number(seq);
@@ -73,9 +79,9 @@ export async function appendOrderEvent(
   const parsed = OrderEventInputSchema.parse(input);
   const type = parsed.type;
   const actor = parsed.actor;
-  // Klein geschrieben wie in der Datenbank: Sonst waere eine Wiederholung mit grossgeschriebener UUID ein
-  // anderes Ereignis, und der Advisory-Lock unten traefe einen anderen Schluessel.
-  const orderId = parsed.order_id?.toLowerCase() ?? null;
+  // Sonst waere eine Wiederholung mit grossgeschriebener UUID ein anderes Ereignis, und der Advisory-Lock
+  // unten traefe einen anderen Schluessel.
+  const orderId = parsed.order_id === undefined ? null : canonicalOrderId(parsed.order_id);
   const idempotencyKey = parsed.idempotency_key ?? null;
   const payloadJson = parsed.payload === undefined ? null : JSON.stringify(parsed.payload);
 

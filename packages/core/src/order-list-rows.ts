@@ -2,9 +2,11 @@ import { sql, type Tx } from '@fluvo/db';
 import {
   CancelReasonSchema,
   EndedUnpaidReasonSchema,
+  fieldIssuesOf,
   IncompleteOrderListItemSchema,
   OPEN_STATES,
   OrderEndReasonCodeSchema,
+  type FieldIssue,
   type IncompleteOrderListItem,
   type OrderEndReasonCode,
   type OrderListAddress,
@@ -21,32 +23,9 @@ import { TENANT } from './sql-helpers.js';
 
 export type Numeric = string | number;
 
-// Ursache einer ausgesonderten Zeile, nur fuers Log: Feldpfad und Zod-Code, nie Meldung oder Wert —
-// die Werte sind Personendaten. Die Antwort an den Client bleibt davon unberuehrt.
-export interface RowIssue {
-  readonly path: string;
-  readonly code: string;
-}
-
-// Zod-Issues auf Pfad und Code reduziert (fuer Log und Fehlermeldung, nie fuer eine Antwort).
-export function issuesOf(error: {
-  readonly issues: ReadonlyArray<{
-    readonly path: ReadonlyArray<PropertyKey>;
-    readonly code: string;
-  }>;
-}): RowIssue[] {
-  return error.issues.map((issue) => ({
-    path: issue.path.map((segment) => String(segment)).join('.'),
-    code: issue.code,
-  }));
-}
-
-// Wird je Zeile aufgerufen, die als `invalid_list_row` ausgesondert wurde (nur fuers Log).
-export type InvalidRowHook = (orderId: string, issues: readonly RowIssue[]) => void;
-
-// Grenzschutz vor einer Abfrage per ID: eine fehlerhafte ID wird gar nicht erst gereicht (kein Orakel,
-// kein ::uuid-Cast-Fehler) — sie fuehrt zum selben `not_found` wie fremd/unbekannt.
-export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Wird je Zeile aufgerufen, die als `invalid_list_row` ausgesondert wurde (nur fuers Log). Die Ursache
+// steht nur als Feldpfad und Zod-Code darin, nie Meldung oder Wert — die Werte sind Personendaten.
+export type InvalidRowHook = (orderId: string, issues: readonly FieldIssue[]) => void;
 
 // Die vier Endereignis-Arten. Muss mit dem Praedikat des Teilindex `order_events_tenant_end_occurred_idx`
 // (Migration 0015) uebereinstimmen, sonst nutzt der Planer den Index fuer „heute beendet" nicht mehr.
@@ -191,12 +170,57 @@ export function checkedIncompleteOf(
 ): IncompleteOrderListItem {
   const entry = IncompleteOrderListItemSchema.safeParse(incompleteOf(row, problem));
   if (entry.success) return entry.data;
-  const paths = issuesOf(entry.error)
+  const paths = fieldIssuesOf(entry.error)
     .map((issue) => issue.path)
     .join(', ');
   throw new Error(
     `${reader}: Bestellung ${row.id} ohne gueltigen Ersatzeintrag (Felder: ${paths})`,
   );
+}
+
+// Ergebnis der Pruefung einer Listenzeile: ein voller Eintrag oder ein personenfreier `incomplete`-Eintrag.
+export type Classified<Item> =
+  | { readonly kind: 'item'; readonly item: Item }
+  | {
+      readonly kind: 'incomplete';
+      readonly problem: OrderListProblem;
+      readonly issues: readonly FieldIssue[];
+    };
+
+// Eine Zeile, die die Listenform verletzt, kippt die Liste nicht (das waere ein 500 fuer alle), sondern
+// steht personenfrei in `incomplete`; die Ursache nur als Feldpfad und Zod-Code.
+export function invalidRow(error: Parameters<typeof fieldIssuesOf>[0]): Classified<never> {
+  return { kind: 'incomplete', problem: 'invalid_list_row', issues: fieldIssuesOf(error) };
+}
+
+export function problemRow(problem: OrderListProblem): Classified<never> {
+  return { kind: 'incomplete', problem, issues: [] };
+}
+
+// Teilt eine (bereits begrenzte) Trefferseite: intakte Zeilen werden zu vollen Eintraegen,
+// inkonsistente zu markierten, gepruefte `incomplete`-Eintraegen. `reader` nennt den Leseweg in
+// der Meldung, falls schon der Ersatzeintrag seine Form verletzt.
+export function classifyPage<
+  Row extends Pick<ListRow, 'id' | 'order_number' | 'business_date'>,
+  Item,
+>(
+  page: readonly Row[],
+  classifyRow: (row: Row) => Classified<Item>,
+  options: { readonly onInvalidRow?: InvalidRowHook },
+  reader: string,
+): { orders: Item[]; incomplete: IncompleteOrderListItem[] } {
+  const orders: Item[] = [];
+  const incomplete: IncompleteOrderListItem[] = [];
+  for (const row of page) {
+    const result = classifyRow(row);
+    if (result.kind === 'item') {
+      orders.push(result.item);
+      continue;
+    }
+    if (result.problem === 'invalid_list_row') options.onInvalidRow?.(row.id, result.issues);
+    incomplete.push(checkedIncompleteOf(row, result.problem, reader));
+  }
+  return { orders, incomplete };
 }
 
 // Grund muss zum Endzustand passen (K3); sonst inkonsistent.

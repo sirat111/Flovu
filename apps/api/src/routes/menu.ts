@@ -10,7 +10,7 @@ import {
 import type { ApiDeps } from '../deps.js';
 import { parseBody } from '../http-result.js';
 import { createTenantNotes, logInvalidResponse } from '../maintenance-notes.js';
-import { authOf } from '../plugins/auth.js';
+import { authOf, deviceThrottleKey } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Lesewege der Annahme zum Bestellen: die Karte und die Artikelsuche. Tenant kommt nur aus der Sitzung;
@@ -79,10 +79,7 @@ export const menuRoutes: FastifyPluginAsync<MenuRoutesOptions> = async (app, opt
   // die das Schema verletzen, Budget kosten. Die Geraete-ID lebt nur im Speicher der Drossel.
   const throttleSearch = throttlePreHandler(
     opts.searchThrottle,
-    (request) => {
-      const auth = authOf(request);
-      return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-    },
+    deviceThrottleKey,
     opts.deps.now,
     'throttle.menu_search',
   );

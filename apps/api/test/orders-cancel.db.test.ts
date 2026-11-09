@@ -173,6 +173,24 @@ describe('POST /orders/:id/cancel — cancelOrder behind the session', () => {
       await app.close();
     }
   });
+
+  // Anders als Quittieren, Notiz und Aendern prueft hier erst der Kern die Pfad-ID: ungueltig ist 400.
+  it('a malformed id in the path answers 400 invalid_input', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const app = buildApp();
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders/not-a-uuid/cancel',
+        headers: { cookie: session.cookie },
+        payload: { reason: 'kunde_abgesagt' },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid_input' });
+    } finally {
+      await app.close();
+    }
+  });
 });
 
 async function eventCount(migrator: DbClient, tenantId: string, orderId: string): Promise<number> {

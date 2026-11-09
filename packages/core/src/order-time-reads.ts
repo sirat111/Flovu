@@ -3,10 +3,10 @@ import {
   OPEN_STATES,
   OrderStatusSchema,
   OrderTypeSchema,
+  StoredIdSchema,
   type OrderTimeOptions,
 } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
-import { UUID_PATTERN } from './order-list-rows.js';
 import { clockIn, dueAtOf, rasterOf, rasterValues } from './order-time.js';
 import { TENANT } from './sql-helpers.js';
 
@@ -38,7 +38,9 @@ export async function readOrderTimeOptions(
   now: Date,
 ): Promise<OrderTimeOptionsResult> {
   // Ungueltige, unbekannte und fremde IDs geben dasselbe `not_found` (kein Orakel).
-  if (!UUID_PATTERN.test(orderId)) return { ok: false, reason: 'not_found' };
+  // Eine fehlerhafte ID erreicht die Abfrage nie: Postgres liest den Parameter als uuid und braeche
+  // sonst Abfrage und Transaktion mit einem Fehler ab.
+  if (!StoredIdSchema.safeParse(orderId).success) return { ok: false, reason: 'not_found' };
   const res = await tx.execute<Row>(sql`
     select o.status, o.order_type, o.created_at, o.confirmed_minutes, o.requested_time,
            o.business_date::text as business_date,

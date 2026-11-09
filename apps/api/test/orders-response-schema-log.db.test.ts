@@ -101,6 +101,29 @@ describe('a read route whose own answer breaks its schema logs path and code', (
       expect(log).toContain(`"tenant_id":"${session.tenantId}"`);
       expect(log).not.toContain(CONTACT_NAME);
       expect(log).not.toContain('424242');
+      const invalid = lines
+        .map((line): unknown => JSON.parse(line))
+        .find(
+          (entry) =>
+            typeof entry === 'object' &&
+            entry !== null &&
+            'event' in entry &&
+            entry.event === 'invalid_response',
+        );
+      expect(invalid).toMatchObject({
+        level: 50,
+        tenant_id: session.tenantId,
+        route: '/api/orders/:id',
+        msg: 'order route: response does not match the schema',
+      });
+      const issues =
+        typeof invalid === 'object' && invalid !== null && 'issues' in invalid
+          ? invalid.issues
+          : undefined;
+      expect(Array.isArray(issues) && issues.length > 0).toBe(true);
+      for (const issue of Array.isArray(issues) ? issues : []) {
+        expect(Object.keys(issue).sort()).toEqual(['code', 'path']);
+      }
     } finally {
       await app.close();
     }

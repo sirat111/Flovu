@@ -1,4 +1,4 @@
-import { pgError, sql, type AppendOrderEventResult, type Tx } from '@fluvo/db';
+import { canonicalOrderId, pgError, sql, type AppendOrderEventResult, type Tx } from '@fluvo/db';
 import type { OrderEventType } from '@fluvo/schemas';
 
 // Gemeinsame SQL-Helfer der Kern-Befehle. Nur intern — bewusst NICHT aus index.ts exportiert.
@@ -27,8 +27,7 @@ export function assertAffected(res: { readonly rowCount?: number | null }, messa
 
 // Wem gehoert ein Idempotenz-Schluessel? `free`: noch nicht vergeben. `same`: dieselbe Aktion auf derselben
 // Bestellung, also eine Wiederholung. `other`: eine andere Bestellung oder ein anderer Befehl; der Befehl lehnt
-// dann typisiert ab, bevor er etwas schreibt. Die Bestell-ID wird klein verglichen, wie die Datenbank sie
-// liefert, denn die Eingabe darf die UUID gross schreiben.
+// dann typisiert ab, bevor er etwas schreibt. Die Bestell-ID wird in der Form der Datenbank verglichen.
 export type KeyUse = 'free' | 'same' | 'other';
 
 export async function keyUseOf(
@@ -43,7 +42,7 @@ export async function keyUseOf(
   `);
   const row = res.rows[0];
   if (row === undefined) return 'free';
-  return row.type === type && row.order_id === orderId.toLowerCase() ? 'same' : 'other';
+  return row.type === type && row.order_id === canonicalOrderId(orderId) ? 'same' : 'other';
 }
 
 // Hat der Befehl tatsaechlich geaendert, MUSS `appendOrderEvent` ein neues Ereignis liefern. Ein

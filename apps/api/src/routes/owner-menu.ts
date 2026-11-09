@@ -22,7 +22,7 @@ import {
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
-import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Zutaten und Extras im Inhaberbereich (ADR 0049 Punkt 8, ADR 0050 Punkt 5, FA-12). Tenant, Akteur und Rolle kommen nur aus
@@ -50,15 +50,7 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
   // Nach dem Gate gezaehlt, je Geraet, je Tenant und global: Abgewiesene kosten dem Inhaber kein Budget.
   app.addHook(
     'preHandler',
-    throttlePreHandler(
-      opts.throttle,
-      (request) => {
-        const auth = authOf(request);
-        return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-      },
-      opts.deps.now,
-      'throttle.owner_menu',
-    ),
+    throttlePreHandler(opts.throttle, deviceThrottleKey, opts.deps.now, 'throttle.owner_menu'),
   );
 
   app.post<IdParams>('/menu/items/:id/ingredients', async (request, reply) => {

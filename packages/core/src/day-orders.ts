@@ -6,28 +6,25 @@ import {
   type DayCounts,
   type DayOrderListItem,
   type DayOrdersResponse,
-  type IncompleteOrderListItem,
   type OrderListProblem,
   type OrderStatus,
 } from '@fluvo/schemas';
 import {
   businessDayContext,
-  checkedIncompleteOf,
+  type Classified,
+  classifyPage,
   END_TYPES,
   hasBrokenDeliveryAddress,
-  isDeliveryAddressPending,
+  invalidRow,
   LIST_COLUMNS,
-  listAddress,
+  overviewCandidate,
+  problemRow,
   reasonMismatch,
-  toCents,
   toIso,
   type DayContext,
   type InvalidRowHook,
-  issuesOf,
   type ListRow,
-  type RowIssue,
 } from './order-list-rows.js';
-import { dueAtOf } from './order-time.js';
 import { TENANT } from './sql-helpers.js';
 
 // Leseweg der Seite „Heute" (K3/K5, ADR 0033): alle Bestellungen des heutigen Geschaeftstags in einer
@@ -189,47 +186,20 @@ function toDayCandidate(row: DayRow, status: OrderStatus): Record<string, unknow
     throw new Error('toDayCandidate: offene Bestellung mit Endereignis (vorher aussondern)');
   }
   return {
-    id: row.id,
-    order_number: row.order_number,
-    order_type: row.order_type,
-    channel: row.channel,
-    acknowledged: row.acknowledged,
-    is_preorder: row.is_preorder,
-    business_date: row.business_date,
-    received_at: toIso(row.created_at),
-    due_at: dueAtOf(row),
-    contact_name: row.contact_name,
-    total_cents: toCents(row.total_cents),
-    manual_total: row.manual_total,
-    delivery_address: listAddress(row),
-    delivery_address_pending: isDeliveryAddressPending({ ...row, status }),
+    ...overviewCandidate(row, status),
     status,
     ended_at: row.ended_at === null ? null : toIso(row.ended_at),
     reason_code: row.reason_code,
   };
 }
 
-type Classified =
-  | { readonly kind: 'item'; readonly item: DayOrderListItem }
-  | {
-      readonly kind: 'incomplete';
-      readonly problem: OrderListProblem;
-      readonly issues: readonly RowIssue[];
-    };
-
-// Eine Zeile, die die Listenform verletzt, kippt die Liste nicht (das waere ein 500 fuer alle), sondern
-// steht personenfrei in `incomplete`.
-function classify(row: DayRow): Classified {
+function classify(row: DayRow): Classified<DayOrderListItem> {
   const status = OrderStatusSchema.safeParse(row.status);
-  if (!status.success) {
-    return { kind: 'incomplete', problem: 'invalid_list_row', issues: issuesOf(status.error) };
-  }
+  if (!status.success) return invalidRow(status.error);
   const problem = dayProblem(row, status.data);
-  if (problem !== null) return { kind: 'incomplete', problem, issues: [] };
+  if (problem !== null) return problemRow(problem);
   const item = DayOrderListItemSchema.safeParse(toDayCandidate(row, status.data));
-  if (!item.success) {
-    return { kind: 'incomplete', problem: 'invalid_list_row', issues: issuesOf(item.error) };
-  }
+  if (!item.success) return invalidRow(item.error);
   return { kind: 'item', item: item.data };
 }
 
@@ -268,18 +238,7 @@ export async function readDayPageInOrder(
   `);
   const truncated = res.rows.length > limit;
   const page = truncated ? res.rows.slice(0, limit) : res.rows;
-
-  const orders: DayOrderListItem[] = [];
-  const incomplete: IncompleteOrderListItem[] = [];
-  for (const row of page) {
-    const result = classify(row);
-    if (result.kind === 'item') {
-      orders.push(result.item);
-      continue;
-    }
-    if (result.problem === 'invalid_list_row') options.onInvalidRow?.(row.id, result.issues);
-    incomplete.push(checkedIncompleteOf(row, result.problem, 'readDayPage'));
-  }
+  const { orders, incomplete } = classifyPage(page, classify, options, 'readDayPage');
   return {
     page: { orders, incomplete, truncated, business_date: day.businessDate },
     ids: page.map((row) => row.id),
