@@ -9,7 +9,7 @@
     "@fluvo/core": "workspace:*",
     "@fluvo/db": "workspace:*",
     "@fluvo/schemas": "workspace:*",
-    "fastify": "^5.12.7",
+    "fastify": "^5.12.8",
     "zod": "^4.6.7"
   }
 }
