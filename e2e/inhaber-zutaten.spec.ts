@@ -82,6 +82,11 @@ async function enterOwnerArea(page: Page, seed: Seed): Promise<void> {
   await page.getByRole('button', { name: /^Inhaber/ }).click();
   await expect(page.getByRole('heading', { name: 'Inhaber anmelden' })).toBeVisible();
   await signInAs(page, seed.owner.name, NEW_PIN);
+  await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
+  await page
+    .getByRole('region', { name: 'Einstellen' })
+    .getByRole('link', { name: /^Speisekarte/ })
+    .click();
   await expect(page.getByRole('heading', { name: 'Speisekarte', level: 1 })).toBeVisible();
 }
 
@@ -94,9 +99,15 @@ function sheet(page: Page): Locator {
   return page.getByRole('dialog');
 }
 
+// Das Blatt öffnet mit zugeklappten Zutaten wie im Prototyp; die Pflege beginnt mit dem Aufklappen.
 async function openDish(page: Page): Promise<void> {
   await page.getByRole('button', { name: actionOn('Bearbeiten', DISH) }).click();
   await expect(sheet(page).getByRole('heading', { name: DISH })).toBeVisible();
+  await sheet(page)
+    .locator('summary')
+    .filter({ hasText: /^Zutaten \(\d+\)$/ })
+    .click();
+  await expect(sheet(page).getByRole('button', { name: /^Zutat anlegen/ })).toBeVisible();
 }
 
 async function addIngredient(page: Page, name: string, euro: string): Promise<void> {
@@ -255,7 +266,7 @@ test.describe('Inhaberbereich: Zutaten und Ausgleich', () => {
     await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
 
     await page.goto('/inhaber');
-    await expect(page.getByRole('heading', { name: 'Speisekarte', level: 1 })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toHaveCount(0);
 
     const statuses = await page.evaluate(async () => {
       const menu = (await (await fetch('/api/menu')).json()) as {

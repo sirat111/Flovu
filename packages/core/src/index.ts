@@ -25,9 +25,17 @@ export {
   setMenuItemAvailability,
   updateMenuItem,
   listMenuForOrdering,
+  readMenuMaintenance,
+  type MenuMaintenanceOptions,
   type MenuItemCommandResult,
   type OrderableMenuItem,
 } from './menu-item-commands.js';
+export {
+  changeMenuItemDetails,
+  changeMenuItemLegal,
+  type ChangeMenuItemDetailsResult,
+  type ChangeMenuItemLegalResult,
+} from './menu-item-details.js';
 export {
   createMenuItemIngredient,
   updateMenuItemIngredient,
@@ -35,12 +43,25 @@ export {
   type CreateMenuItemIngredientResult,
   type MenuItemIngredientCommandResult,
 } from './menu-ingredient-commands.js';
+export {
+  createMenuOption,
+  changeMenuOptionPrices,
+  archiveMenuOption,
+  restoreMenuOption,
+  type CreateMenuOptionResult,
+  type MenuOptionCommandResult,
+} from './menu-option-commands.js';
 
 // Hereingereichte Abhaengigkeiten der Kern-Befehle (Uhr, ID-Erzeuger, Zufall)
 export type { Clock, IdSource, RandomBytes } from './deps.js';
 
 // Bestellung: reine Logik
-export { businessDateFor, businessDayBoundsUtc, shiftBusinessDate } from './business-date.js';
+export {
+  businessDateFor,
+  businessDayBoundsForDate,
+  businessDayBoundsUtc,
+  shiftBusinessDate,
+} from './business-date.js';
 export { expectsContactName } from './contact-name-rule.js';
 export {
   freezeOrderLines,
@@ -97,6 +118,37 @@ export {
   type ListDeliveryPlacesOptions,
   type SuggestDeliveryStreetsOptions,
 } from './delivery-places.js';
+// Pflege der Lieferzonen und der Abholzeit durch den Inhaber (FA-17, Q47)
+export {
+  createDeliveryZone,
+  updateDeliveryZone,
+  addDeliveryZoneArea,
+  removeDeliveryZoneArea,
+  archiveDeliveryZone,
+  setPickupTime,
+  type CreateDeliveryZoneResult,
+  type UpdateDeliveryZoneResult,
+  type AddDeliveryZoneAreaResult,
+  type DeliveryZoneCommandResult,
+  type SetPickupTimeResult,
+} from './delivery-zone-commands.js';
+export { readDeliveryZones, type ReadDeliveryZonesOptions } from './delivery-zone-reads.js';
+// Pflege der Oeffnungszeiten und der datierten Ausnahmen (FA-18, Q47)
+export {
+  openingWindowIssues,
+  specialHoursIssue,
+  preordersClosedBy,
+  type OpeningRulesSnapshot,
+} from './opening-hours-maintenance-rule.js';
+export {
+  setOpeningDay,
+  addClosure,
+  removeClosure,
+  type SetOpeningDayResult,
+  type AddClosureResult,
+  type RemoveClosureResult,
+} from './opening-hours-commands.js';
+export { readOpeningHours } from './opening-hours-reads.js';
 // Artikelsuche fuer die Annahme per Nummer oder Name
 export { findMenuItemSuggestions } from './menu-item-suggestions.js';
 // Karte zum Bestellen fuer die Annahme
@@ -159,7 +211,11 @@ export { recordCollection } from './record-collection.js';
 export { settleShift } from './settle-shift.js';
 export { confirmSettlement } from './confirm-settlement.js';
 export { closeBusinessDay } from './close-business-day.js';
-export { listUnclosedBusinessDays, countEndReasonsByActor } from './business-day-reads.js';
+export { listUnclosedBusinessDays, readUnclosedEarlier } from './business-day-reads.js';
+export {
+  readBusinessDayClosing,
+  type ReadBusinessDayClosingResult,
+} from './business-day-closing.js';
 // Lesewege der Bestelluebersicht: offene/erledigte Listen des Geschaeftstags und das Detail
 export {
   ORDER_LIST_LIMIT,
@@ -176,6 +232,7 @@ export {
 } from './outage-orders.js';
 // Leseweg der Seite „Heute": alle Bestellungen des Geschaeftstags und die Suche nach dem Rufnummern-Ende
 export { readDayOrders, type DayOrdersPage, type DayReadOptions } from './day-orders.js';
+export { readDaySummary } from './day-summary.js';
 export {
   searchOrderIdsByPhoneSuffix,
   type PhoneSuffixSearchResult,
@@ -207,3 +264,5 @@ export { createStaffUser } from './create-staff-user.js';
 export { setStaffPin } from './set-staff-pin.js';
 export { deactivateUser } from './deactivate-user.js';
 export { revokeDevice } from './revoke-device.js';
+export { listStaffDevices, listStaffPeople } from './staff-reads.js';
+export { readOwnerLog, type OwnerLogRead, type ReadOwnerLogInput } from './owner-log.js';

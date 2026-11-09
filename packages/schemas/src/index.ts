@@ -19,6 +19,8 @@ export {
   type ManualTotal,
   ManualTotalClearedSchema,
   type ManualTotalCleared,
+  DeliveryZoneAreaEventPayloadSchema,
+  type DeliveryZoneAreaEventPayload,
 } from './order-event.js';
 export {
   EventDispatchStatusSchema,
@@ -34,6 +36,7 @@ export { PinSchema, type Pin } from './pin.js';
 export { TaxRateSchema, type TaxRate } from './tax-rate.js';
 export { AllergenSchema, type Allergen, AllergensSchema, type Allergens } from './allergen.js';
 export {
+  MAX_ITEM_NUMBER_LENGTH,
   MenuCategorySchema,
   type MenuCategory,
   MenuItemSchema,
@@ -48,14 +51,29 @@ export {
   type MenuOptionVariantPrice,
 } from './menu.js';
 export {
+  MAX_MENU_ITEM_NAME_LENGTH,
+  MAX_MENU_VARIANT_NAME_LENGTH,
+  MAX_MENU_ITEM_SIZES,
   CreateMenuItemInputSchema,
   type CreateMenuItemInput,
+  CreateMenuItemResponseSchema,
+  type CreateMenuItemResponse,
+  MenuItemCommandResponseSchema,
+  type MenuItemCommandResponse,
+  MenuItemCreatedPayloadSchema,
+  type MenuItemCreatedPayload,
   MenuItemActionInputSchema,
   type MenuItemActionInput,
   SetAvailabilityInputSchema,
   type SetAvailabilityInput,
   UpdateMenuItemInputSchema,
   type UpdateMenuItemInput,
+  ChangeMenuItemDetailsInputSchema,
+  type ChangeMenuItemDetailsInput,
+  ChangeMenuItemLegalInputSchema,
+  type ChangeMenuItemLegalInput,
+  LegalWarningSchema,
+  type LegalWarning,
 } from './menu-commands.js';
 export {
   MAX_INGREDIENT_NAME_LENGTH,
@@ -71,6 +89,27 @@ export {
   MenuItemIngredientCommandResponseSchema,
   type MenuItemIngredientCommandResponse,
 } from './menu-ingredient-commands.js';
+export {
+  MAX_MENU_OPTION_NAME_LENGTH,
+  MAX_MENU_OPTION_SURCHARGE_CENTS,
+  OptionSurchargeSchema,
+  type OptionSurcharge,
+  OptionSurchargesSchema,
+  CreateMenuOptionInputSchema,
+  type CreateMenuOptionInput,
+  ChangeMenuOptionPricesInputSchema,
+  type ChangeMenuOptionPricesInput,
+  MenuOptionActionInputSchema,
+  type MenuOptionActionInput,
+  CreateMenuOptionResponseSchema,
+  type CreateMenuOptionResponse,
+  MenuOptionCommandResponseSchema,
+  type MenuOptionCommandResponse,
+  MenuOptionCreatedPayloadSchema,
+  type MenuOptionCreatedPayload,
+  MenuOptionPricePayloadSchema,
+  MenuOptionRefPayloadSchema,
+} from './menu-option-commands.js';
 
 // Bestellung und createOrder
 export {
@@ -119,7 +158,52 @@ export {
   DeliveryZoneAreaSchema,
   type DeliveryZoneArea,
   normalizeDistrict,
+  MAX_ZONE_NAME_LENGTH,
+  MAX_POSTAL_CODE_LENGTH,
+  MAX_DISTRICT_LENGTH,
 } from './delivery-zone.js';
+// Pflege der Lieferzonen und der Abholzeit durch den Inhaber (FA-17, Q47)
+export {
+  MAX_ZONE_AMOUNT_CENTS,
+  MAX_ZONE_AREAS,
+  DeliveryZoneAreaInputSchema,
+  type DeliveryZoneAreaInput,
+  CreateDeliveryZoneInputSchema,
+  type CreateDeliveryZoneInput,
+  UpdateDeliveryZoneInputSchema,
+  type UpdateDeliveryZoneInput,
+  ArchiveDeliveryZoneInputSchema,
+  type ArchiveDeliveryZoneInput,
+  AddDeliveryZoneAreaInputSchema,
+  type AddDeliveryZoneAreaInput,
+  RemoveDeliveryZoneAreaInputSchema,
+  type RemoveDeliveryZoneAreaInput,
+  SetPickupTimeInputSchema,
+  type SetPickupTimeInput,
+  CreateDeliveryZoneBodySchema,
+  type CreateDeliveryZoneBody,
+  UpdateDeliveryZoneBodySchema,
+  type UpdateDeliveryZoneBody,
+  AddDeliveryZoneAreaBodySchema,
+  type AddDeliveryZoneAreaBody,
+  EmptyCommandBodySchema,
+  SetPickupTimeBodySchema,
+  type SetPickupTimeBody,
+  CreateDeliveryZoneResponseSchema,
+  type CreateDeliveryZoneResponse,
+  AddDeliveryZoneAreaResponseSchema,
+  type AddDeliveryZoneAreaResponse,
+  DeliveryZoneCommandResponseSchema,
+  type DeliveryZoneCommandResponse,
+  DeliveryZoneAreaTakenResponseSchema,
+  type DeliveryZoneAreaTakenResponse,
+  OwnerDeliveryZoneSchema,
+  type OwnerDeliveryZone,
+  OwnerDeliveryZoneIssueSchema,
+  type OwnerDeliveryZoneIssue,
+  DeliveryZonesResponseSchema,
+  type DeliveryZonesResponse,
+} from './delivery-zone-commands.js';
 export {
   OPENING_LOOKAHEAD_DAYS,
   TIME_OF_DAY_PATTERN,
@@ -136,6 +220,55 @@ export {
   ClosureSchema,
   type Closure,
 } from './opening-hours.js';
+export {
+  MAX_OPENING_WINDOWS_PER_DAY,
+  MAX_CLOSURE_DAYS,
+  MAX_CONFIRMED_ORDERS,
+  closureDays,
+  ClockInputSchema,
+  OpeningWindowInputSchema,
+  type OpeningWindowInput,
+  SetOpeningDayInputSchema,
+  type SetOpeningDayInput,
+  AddClosureInputSchema,
+  type AddClosureInput,
+  RemoveClosureInputSchema,
+  type RemoveClosureInput,
+  SetOpeningDayBodySchema,
+  type SetOpeningDayBody,
+  AddClosureBodySchema,
+  type AddClosureBody,
+  RemoveClosureBodySchema,
+  type RemoveClosureBody,
+  OpeningCommandResponseSchema,
+  type OpeningCommandResponse,
+  AddClosureResponseSchema,
+  type AddClosureResponse,
+  AffectedPreorderSchema,
+  type AffectedPreorder,
+  PreordersAffectedResponseSchema,
+  type PreordersAffectedResponse,
+  OpeningWindowProblemSchema,
+  type OpeningWindowProblem,
+  OpeningWindowIssueSchema,
+  type OpeningWindowIssue,
+  InvalidWindowsResponseSchema,
+  type InvalidWindowsResponse,
+  ClosureOverlapResponseSchema,
+  type ClosureOverlapResponse,
+  OwnerOpeningWindowSchema,
+  type OwnerOpeningWindow,
+  OwnerOpeningDaySchema,
+  type OwnerOpeningDay,
+  OwnerClosureSchema,
+  type OwnerClosure,
+  OpeningHoursResponseSchema,
+  type OpeningHoursResponse,
+  OpeningHoursChangedPayloadSchema,
+  type OpeningHoursChangedPayload,
+  ClosureEventPayloadSchema,
+  type ClosureEventPayload,
+} from './opening-hours-commands.js';
 export {
   DeliveryAddressSchema,
   type DeliveryAddress,
@@ -296,12 +429,7 @@ export {
   CloseBusinessDayResultSchema,
   type CloseBusinessDayResult,
 } from './close-business-day.js';
-export {
-  UnclosedBusinessDaySchema,
-  type UnclosedBusinessDay,
-  EndReasonActorCountSchema,
-  type EndReasonActorCount,
-} from './business-day-reads.js';
+export { UnclosedBusinessDaySchema, type UnclosedBusinessDay } from './business-day-reads.js';
 
 // Geraete und Anmelde-Sitzung
 export { DeviceKindSchema, type DeviceKind } from './device.js';
@@ -312,6 +440,8 @@ export {
   type RegisterDeviceError,
   RegisterDeviceResultSchema,
   type RegisterDeviceResult,
+  DeviceRegisteredPayloadSchema,
+  type DeviceRegisteredPayload,
 } from './register-device.js';
 export {
   SignInInputSchema,
@@ -359,6 +489,8 @@ export {
   type CreateStaffUserError,
   CreateStaffUserResultSchema,
   type CreateStaffUserResult,
+  StaffCreatedPayloadSchema,
+  type StaffCreatedPayload,
   SetStaffPinInputSchema,
   type SetStaffPinInput,
   SetStaffPinErrorSchema,
@@ -378,6 +510,16 @@ export {
   RevokeDeviceResultSchema,
   type RevokeDeviceResult,
 } from './staff-admin.js';
+export {
+  StaffPersonSchema,
+  type StaffPerson,
+  StaffPeopleResponseSchema,
+  type StaffPeopleResponse,
+  StaffDeviceSchema,
+  type StaffDevice,
+  StaffDevicesResponseSchema,
+  type StaffDevicesResponse,
+} from './http/staff-reads.js';
 
 // HTTP-Grenze: Route-Bodies als abgeleitete, engere Projektionen der Kern-Eingaben
 export {
@@ -424,6 +566,19 @@ export {
   type DeactivateUserBody,
   RevokeDeviceBodySchema,
   type RevokeDeviceBody,
+  // Kartenpflege
+  CreateMenuItemBodySchema,
+  type CreateMenuItemBody,
+  ChangeMenuItemPricesBodySchema,
+  type ChangeMenuItemPricesBody,
+  ChangeMenuItemDetailsBodySchema,
+  type ChangeMenuItemDetailsBody,
+  ChangeMenuItemLegalBodySchema,
+  type ChangeMenuItemLegalBody,
+  SetMenuItemAvailabilityBodySchema,
+  type SetMenuItemAvailabilityBody,
+  MenuItemActionBodySchema,
+  type MenuItemActionBody,
   // Zutatenpflege des Inhabers
   CreateMenuItemIngredientBodySchema,
   type CreateMenuItemIngredientBody,
@@ -431,6 +586,13 @@ export {
   type UpdateMenuItemIngredientBody,
   ArchiveMenuItemIngredientBodySchema,
   type ArchiveMenuItemIngredientBody,
+  // Extras des Inhabers
+  CreateMenuOptionBodySchema,
+  type CreateMenuOptionBody,
+  ChangeMenuOptionPricesBodySchema,
+  type ChangeMenuOptionPricesBody,
+  MenuOptionActionBodySchema,
+  type MenuOptionActionBody,
   // Suche nach dem Ende der Rufnummer (Seite „Heute")
   PhoneSuffixSchema,
   PhoneSuffixSearchBodySchema,
@@ -536,6 +698,38 @@ export {
   type PhoneSuffixSearchResponse,
 } from './http/day-reads.js';
 
+// HTTP-Grenze: Tageszahlen und Öffnungsstand der Inhaber-Übersicht (ohne Geld, ADR 0033)
+export {
+  DayCountsSchema,
+  type DayCounts,
+  OpeningNowSchema,
+  type OpeningNow,
+  UnclosedEarlierSchema,
+  type UnclosedEarlier,
+  DaySummaryResponseSchema,
+  type DaySummaryResponse,
+} from './http/day-summary.js';
+
+// HTTP-Grenze: Seite Tagesabschluss des Inhabers (ohne Geld, ADR 0033)
+export {
+  BusinessDayClosingQuerySchema,
+  type BusinessDayClosingQuery,
+  CLOSING_OPEN_ORDERS_LIMIT,
+  ClosingOpenOrderSchema,
+  type ClosingOpenOrder,
+  ClosingActorSchema,
+  type ClosingActor,
+  ClosingPersonCountSchema,
+  type ClosingPersonCount,
+  ClosingClosedSchema,
+  type ClosingClosed,
+  BusinessDayClosingResponseSchema,
+  type BusinessDayClosingResponse,
+} from './http/business-day-closing.js';
+
+// Thema des Geräts
+export { ThemeChoiceSchema, type ThemeChoice } from './theme.js';
+
 // HTTP-Grenze: Verlauf einer Bestellung (Akteur nur als Art, nur feste Codes aus dem Payload)
 export {
   OrderHistoryEventTypeSchema,
@@ -614,6 +808,16 @@ export {
   incompleteMenuItemKey,
   OrderingMenuSchema,
   type OrderingMenu,
+  MaintenanceCategorySchema,
+  type MaintenanceCategory,
+  ArchivedMenuItemSchema,
+  type ArchivedMenuItem,
+  RemovedMenuOptionSchema,
+  type RemovedMenuOption,
+  MaintenanceItemSchema,
+  type MaintenanceItem,
+  MenuMaintenanceSchema,
+  type MenuMaintenance,
   MAX_MENU_QUERY_LENGTH,
   MenuSearchBodySchema,
   type MenuSearchBody,
@@ -644,3 +848,40 @@ export {
 
 // HTTP-Grenze: gemeinsame Bausteine der Lese-Schemas mit Einzelpruefung
 export { StoredIdSchema, type FieldIssue, fieldIssuesOf } from './http/read-shared.js';
+
+// Protokoll des Inhabers: Pflege-Ereignisse, Zuordnung Ereignisart → Bereich, Lese-Formen der Payloads, Antwort
+export {
+  OwnerLogAreaSchema,
+  type OwnerLogArea,
+  OwnerLogEventTypeSchema,
+  type OwnerLogEventType,
+  OWNER_LOG_AREA,
+  ownerLogTypesOf,
+  OWNER_LOG_PAGE_LIMIT,
+  MenuItemRefPayloadSchema,
+  MenuItemAvailabilityPayloadSchema,
+  MenuItemPricePayloadSchema,
+  MenuItemAllergensPayloadSchema,
+  MenuItemTaxRatePayloadSchema,
+  MenuItemDetailsPayloadSchema,
+  MenuIngredientCreatedPayloadSchema,
+  MenuIngredientUpdatedPayloadSchema,
+  MenuIngredientRefPayloadSchema,
+  DeliveryZoneRefPayloadSchema,
+  DeliveryZoneUpdatedPayloadSchema,
+  PickupTimePayloadSchema,
+  StaffRefPayloadSchema,
+  DeviceRefPayloadSchema,
+  OwnerLogChangeSchema,
+  type OwnerLogChange,
+  OwnerLogActorSchema,
+  type OwnerLogActor,
+  OwnerLogCursorSchema,
+  type OwnerLogCursor,
+  OwnerLogEntrySchema,
+  type OwnerLogEntry,
+  OwnerLogResponseSchema,
+  type OwnerLogResponse,
+  OwnerLogQuerySchema,
+  type OwnerLogQuery,
+} from './owner-log.js';

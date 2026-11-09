@@ -47,6 +47,9 @@ const INVALID_RESPONSE_TEXT = {
   invalid_street_response: 'streets: response does not match the schema',
   invalid_response: 'order route: response does not match the schema',
   invalid_preview_response: 'order preview: response does not match the schema',
+  invalid_day_summary_response: 'day summary: response does not match the schema',
+  invalid_day_closing_response: 'day closing: response does not match the schema',
+  invalid_staff_response: 'staff: response does not match the schema',
 } as const;
 export type InvalidResponseEvent = keyof typeof INVALID_RESPONSE_TEXT;
 

@@ -44,6 +44,12 @@ export const orderEvents = pgTable(
       .where(
         sql`type in ('order.delivered', 'order.handed_over', 'order.ended_unpaid', 'order.cancelled')`,
       ),
+    // Traegt das Inhaber-Protokoll: Ereignisse ohne Bestellbezug (Pflege, Anmeldungen) eines Tenants nach Zeit
+    // rueckwaerts, ohne alle Bestell-Ereignisse zu lesen. Ohne feste Typliste, damit neue Pflege-Arten keinen neuen
+    // Index brauchen; `id` macht den Cursor (Zeit, ID) eindeutig.
+    index('order_events_tenant_unbound_occurred_idx')
+      .on(t.tenantId, t.occurredAt, t.id)
+      .where(sql`order_id is null`),
     // Macht doppelte und nachgereichte Offline-Aktionen wirkungslos.
     uniqueIndex('order_events_tenant_idempotency_uq')
       .on(t.tenantId, t.idempotencyKey)

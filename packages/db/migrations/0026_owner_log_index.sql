@@ -1,0 +1,1 @@
+CREATE INDEX "order_events_tenant_unbound_occurred_idx" ON "order_events" USING btree ("tenant_id","occurred_at","id") WHERE order_id is null;

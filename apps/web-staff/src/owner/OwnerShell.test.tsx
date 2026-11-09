@@ -181,6 +181,30 @@ function fakeApi(options: FakeOptions = {}) {
       state.ingredients = state.ingredients.filter((i) => i.id !== id);
       return { status: 'ok', changed: true };
     },
+    createOption: async () => ({ status: 'unclear' }),
+    changeOptionPrices: async () => ({ status: 'unclear' }),
+    archiveOption: async () => ({ status: 'unclear' }),
+    restoreOption: async () => ({ status: 'unclear' }),
+    // Pflege der Gerichte selbst prüft OwnerShell.items.test.tsx; hier nur eine leere Liste ohne Abgenommenes.
+    getMaintenance: () =>
+      Promise.resolve({
+        status: 'ok',
+        maintenance: {
+          categories: [
+            { id: PIZZA, name: 'Pizza (erfunden)' },
+            { id: DRINKS, name: 'Getränke (erfunden)' },
+          ],
+          archived: [],
+          items: [],
+        },
+      }),
+    createItem: () => Promise.resolve({ status: 'unclear' }),
+    changePrices: () => Promise.resolve({ status: 'unclear' }),
+    setAvailability: () => Promise.resolve({ status: 'unclear' }),
+    archiveItem: () => Promise.resolve({ status: 'unclear' }),
+    restoreItem: () => Promise.resolve({ status: 'unclear' }),
+    changeDetails: () => Promise.resolve({ status: 'unclear' }),
+    changeLegal: () => Promise.resolve({ status: 'unclear' }),
   };
   return { api, calls, state };
 }

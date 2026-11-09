@@ -1,4 +1,5 @@
 import { updateMenuItem } from '@fluvo/core';
+import type { UpdateMenuItemInput } from '@fluvo/schemas';
 import { withTenant } from '@fluvo/db';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -16,12 +17,11 @@ import {
   type SeededTenant,
 } from '@fluvo/db/testing';
 
-// Kern-Befehl `updateMenuItem` (FA-12-T1/T11/T12/T13). Nur der Inhaber darf Preis je Variante,
-// Steuersatz und Allergene aendern (Guard change_price/change_tax_rate/change_allergens). Je TATSÄCHLICHER
-// Aenderung genau ein Ereignis (`menu_item.price_changed` {item_id, variant_id, from, to},
-// `.tax_rate_changed`, `.allergens_changed`); ohne echte Aenderung kein Ereignis. Unbekannt/fremd →
-// `not_found`; ungueltig (negativer Preis) → `invalid_input`; Annahme → `forbidden`. Nichts geschrieben,
-// wenn der Befehl scheitert.
+// Kern-Befehl `updateMenuItem` (FA-12-T1/T13): nur der Preis je Groesse, nur der Inhaber. Je TATSÄCHLICHER Aenderung
+// genau ein Ereignis (`menu_item.price_changed` {item_id, variant_id, from, to}); ohne echte Aenderung keins.
+// Steuersatz und Allergene gehen hier nicht: Ihr einziger Schreibweg ist `changeMenuItemLegal` mit bestaetigter
+// Warnung (FA-12-T11/T12). Unbekannt/fremd → `not_found`; ungueltig → `invalid_input`; Annahme → `forbidden`.
+// Nichts geschrieben, wenn der Befehl scheitert.
 
 type UpdateResult =
   | { readonly ok: true; readonly changed: boolean }
@@ -62,18 +62,6 @@ describe('updateMenuItem (core command, real PostgreSQL)', () => {
       priceCents: opts?.price ?? 790,
     });
     return { itemId, variantId };
-  }
-
-  async function readItem(
-    itemId: string,
-  ): Promise<{ tax_rate: string; allergens: unknown } | undefined> {
-    return runAsTenant(migrator, tenant.id, async () => {
-      const res = await migrator.query<{ tax_rate: string; allergens: unknown }>(
-        `select tax_rate, allergens from menu_items where id = $1`,
-        [itemId],
-      );
-      return res.rows[0];
-    });
   }
 
   async function readPrice(variantId: string): Promise<number | undefined> {
@@ -132,38 +120,6 @@ describe('updateMenuItem (core command, real PostgreSQL)', () => {
     expect(payload?.['to']).toBe(850);
   });
 
-  it('FA-12-T12: owner changes the tax rate → tax_rate_changed {from, to}', async () => {
-    const { itemId } = await seedItemWithVariant({ taxRate: 'standard' });
-    const result = await withTenant<UpdateResult>(tenant.id, (tx) =>
-      updateMenuItem(
-        tx,
-        { role: 'owner', actor: ownerActor, item_id: itemId, tax_rate: 'reduced' },
-        deps,
-      ),
-    );
-    expect(result).toEqual({ ok: true, changed: true });
-    expect((await readItem(itemId))?.tax_rate).toBe('reduced');
-    const payload = await latestEvent('menu_item.tax_rate_changed', itemId);
-    expect(payload?.['from']).toBe('standard');
-    expect(payload?.['to']).toBe('reduced');
-  });
-
-  it('FA-12-T11: owner changes allergens → allergens_changed {from, to}', async () => {
-    const { itemId } = await seedItemWithVariant({ allergens: [] });
-    const result = await withTenant<UpdateResult>(tenant.id, (tx) =>
-      updateMenuItem(
-        tx,
-        { role: 'owner', actor: ownerActor, item_id: itemId, allergens: ['gluten', 'milk'] },
-        deps,
-      ),
-    );
-    expect(result).toEqual({ ok: true, changed: true });
-    expect((await readItem(itemId))?.allergens).toEqual(['gluten', 'milk']);
-    const payload = await latestEvent('menu_item.allergens_changed', itemId);
-    expect(payload?.['from']).toEqual([]);
-    expect(payload?.['to']).toEqual(['gluten', 'milk']);
-  });
-
   it('FA-12-T13: annahme may not change price/tax/allergens → forbidden, no change, no event', async () => {
     const { itemId, variantId } = await seedItemWithVariant({ price: 790 });
     const result = await withTenant<UpdateResult>(tenant.id, (tx) =>
@@ -188,12 +144,39 @@ describe('updateMenuItem (core command, real PostgreSQL)', () => {
     const result = await withTenant<UpdateResult>(tenant.id, (tx) =>
       updateMenuItem(
         tx,
-        { role: 'owner', actor: ownerActor, item_id: unknownId, tax_rate: 'reduced' },
+        {
+          role: 'owner',
+          actor: ownerActor,
+          item_id: unknownId,
+          variant_prices: [{ variant_id: randomUUID(), price_cents: 850 }],
+        },
         deps,
       ),
     );
     expect(result).toEqual({ ok: false, error: 'not_found' });
-    expect(await countEvents('menu_item.tax_rate_changed', unknownId)).toBe(0);
+    expect(await countEvents('menu_item.price_changed', unknownId)).toBe(0);
+  });
+
+  it.each([
+    ['a tax rate', { tax_rate: 'reduced' }],
+    ['allergens', { allergens: ['gluten'] }],
+  ])('rejects %s without the warning as invalid_input and writes nothing', async (_l, field) => {
+    const { itemId, variantId } = await seedItemWithVariant({ price: 790, allergens: [] });
+    // Bewusst an der Typpruefung vorbei: So kaeme ein Aufrufer ohne Warnung, der Kern lehnt selbst ab.
+    const unconfirmed = {
+      role: 'owner',
+      actor: ownerActor,
+      item_id: itemId,
+      variant_prices: [{ variant_id: variantId, price_cents: 850 }],
+      ...field,
+    } as unknown as UpdateMenuItemInput;
+    const result = await withTenant<UpdateResult>(tenant.id, (tx) =>
+      updateMenuItem(tx, unconfirmed, deps),
+    );
+    expect(result).toEqual({ ok: false, error: 'invalid_input' });
+    expect(await readPrice(variantId)).toBe(790);
+    expect(await countEvents('menu_item.tax_rate_changed', itemId)).toBe(0);
+    expect(await countEvents('menu_item.allergens_changed', itemId)).toBe(0);
   });
 
   it('a negative price is rejected with invalid_input and nothing is written', async () => {
@@ -213,31 +196,5 @@ describe('updateMenuItem (core command, real PostgreSQL)', () => {
     expect(result).toEqual({ ok: false, error: 'invalid_input' });
     expect(await readPrice(variantId)).toBe(790);
     expect(await countEvents('menu_item.price_changed', itemId)).toBe(0);
-  });
-
-  it('allergens compared as a set: same members in different order is ineffective (changed:false)', async () => {
-    const { itemId } = await seedItemWithVariant({ allergens: ['gluten', 'milk'] });
-    const result = await withTenant<UpdateResult>(tenant.id, (tx) =>
-      updateMenuItem(
-        tx,
-        { role: 'owner', actor: ownerActor, item_id: itemId, allergens: ['milk', 'gluten'] },
-        deps,
-      ),
-    );
-    expect(result).toEqual({ ok: true, changed: false });
-    expect(await countEvents('menu_item.allergens_changed', itemId)).toBe(0);
-  });
-
-  it('setting the tax rate to the current value is ineffective (changed:false, no event)', async () => {
-    const { itemId } = await seedItemWithVariant({ taxRate: 'standard' });
-    const result = await withTenant<UpdateResult>(tenant.id, (tx) =>
-      updateMenuItem(
-        tx,
-        { role: 'owner', actor: ownerActor, item_id: itemId, tax_rate: 'standard' },
-        deps,
-      ),
-    );
-    expect(result).toEqual({ ok: true, changed: false });
-    expect(await countEvents('menu_item.tax_rate_changed', itemId)).toBe(0);
   });
 });

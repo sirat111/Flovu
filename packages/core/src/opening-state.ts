@@ -1,9 +1,10 @@
 import { sql, type Tx } from '@fluvo/db';
-import type { OpeningState } from '@fluvo/schemas';
+import type { OpeningNow, OpeningState } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
 import {
   isOpenAt,
   nextOpeningAt,
+  windowCarrying,
   type DatedClosure,
   type OpeningWindow,
 } from './opening-hours-rule.js';
@@ -43,10 +44,11 @@ function localDateMinusOneDay(now: Date, timezone: string): string {
   return new Date(Date.parse(`${localDate}T00:00:00.000Z`) - MS_PER_DAY).toISOString().slice(0, 10);
 }
 
-// Oeffnungszeiten und die Ausnahmen, die ab `at` zaehlen, mandantengebunden ueber RLS.
+// Oeffnungszeiten und die Ausnahmen, die ab `at` zaehlen, mandantengebunden ueber RLS. Ersetzte Fenster und entfernte
+// Ausnahmen sind archiviert und zaehlen nie (Migration 0025).
 export async function readOpeningRules(tx: Tx, timezone: string, at: Date): Promise<OpeningRules> {
   const hoursRes = await tx.execute<OpeningHoursRow>(
-    sql`select weekday, open_time, close_time from opening_hours`,
+    sql`select weekday, open_time, close_time from opening_hours where archived_at is null`,
   );
   // `isOpenAt` prueft auch den gestrigen Beginntag (Fenster ueber Mitternacht gehoeren zum Vortag),
   // `nextOpeningAt` die Tage danach: Relevant ist also jede Ausnahme, die nicht VOR gestern endet.
@@ -54,6 +56,7 @@ export async function readOpeningRules(tx: Tx, timezone: string, at: Date): Prom
     select kind, date_from, date_to, special_open, special_close
       from closures
      where date_to >= ${localDateMinusOneDay(at, timezone)}::date
+       and archived_at is null
   `);
   const windows: readonly OpeningWindow[] = hoursRes.rows.map((r) => ({
     weekday: Number(r.weekday),
@@ -77,6 +80,16 @@ export async function resolveOpeningState(
 ): Promise<OpeningState> {
   const { windows, closures } = await readOpeningRules(tx, timezone, now);
   if (isOpenAt(now, timezone, windows, closures)) return { open: true };
+  const opening = nextOpeningAt(now, timezone, windows, closures);
+  return { open: false, reopens_at: opening === null ? null : opening.toISOString() };
+}
+
+// Wie `resolveOpeningState`, dazu bis wann das laufende Fenster geht (Uhrzeit des Restaurants). Fuer die
+// Inhaber-Uebersicht: „Geoeffnet bis 23:00“. Ein Fenster vom Vorabend ueber Mitternacht traegt mit seinem Ende.
+export async function resolveOpeningNow(tx: Tx, timezone: string, now: Date): Promise<OpeningNow> {
+  const { windows, closures } = await readOpeningRules(tx, timezone, now);
+  const carrying = windowCarrying(now, timezone, windows, closures);
+  if (carrying !== null) return { open: true, open_until: carrying.close };
   const opening = nextOpeningAt(now, timezone, windows, closures);
   return { open: false, reopens_at: opening === null ? null : opening.toISOString() };
 }

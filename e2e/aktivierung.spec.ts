@@ -272,12 +272,12 @@ test.describe('Inhaberbereich', () => {
       await expectNoAxeViolations(page);
 
       await signInAs(page, seed.owner.name, NEW_PIN);
-      await expect(page.getByRole('heading', { name: 'Speisekarte' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
       expect(new URL(page.url()).pathname).toBe('/inhaber');
       await expectNoAxeViolations(page);
 
       await page.reload();
-      await expect(page.getByRole('heading', { name: 'Speisekarte' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
 
       await page.getByRole('button', { name: LOGO }).click();
       await expectChoice(page);
@@ -305,7 +305,7 @@ test.describe('Inhaberbereich', () => {
     await page.getByRole('button', { name: /^Inhaber/ }).click();
     await expect(page.getByText(`${seed.counter.name} ist angemeldet seit`)).toBeVisible();
     await signInAs(page, seed.owner.name, NEW_PIN);
-    await expect(page.getByRole('heading', { name: 'Speisekarte' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
 
     await page.getByRole('button', { name: LOGO }).click();
     await expectChoice(page);
@@ -323,9 +323,9 @@ test.describe('Inhaberbereich', () => {
     await deviceSetUp(page);
     await page.getByRole('button', { name: /^Inhaber/ }).click();
     await signInAs(page, seed.owner.name, NEW_PIN);
-    await expect(page.getByRole('heading', { name: 'Speisekarte' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Speisekarte' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
 
     await page.goBack();
 
@@ -346,7 +346,7 @@ test.describe('Inhaberbereich', () => {
     await page.goto('/inhaber');
 
     await expect(page.getByRole('group', { name: 'Neue Bestellung' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Speisekarte' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toHaveCount(0);
     expect(new URL(page.url()).pathname).toBe('/');
   });
 
@@ -383,7 +383,7 @@ test.describe('Inhaberbereich', () => {
     const context = await browser.newContext({ baseURL: baseURL ?? '', serviceWorkers: 'block' });
     const page = await context.newPage();
     await deviceSetUp(page);
-    await page.route('**/assets/OwnerShell*', (route) => route.abort());
+    await page.route('**/assets/OwnerPages*', (route) => route.abort());
     await page.getByRole('button', { name: /^Inhaber/ }).click();
     await signInAs(page, seed.owner.name, NEW_PIN);
 
@@ -393,9 +393,9 @@ test.describe('Inhaberbereich', () => {
     await expect(page.getByRole('button', { name: LOGO })).toBeVisible();
     await expectNoAxeViolations(page);
 
-    await page.unroute('**/assets/OwnerShell*');
+    await page.unroute('**/assets/OwnerPages*');
     await page.getByRole('button', { name: 'Erneut versuchen' }).click();
-    await expect(page.getByRole('heading', { name: 'Speisekarte' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
     await context.close();
   });
 });

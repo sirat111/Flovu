@@ -160,7 +160,7 @@ describe('POST /invitations/redeem — device of one restaurant', () => {
         method: 'POST',
         url: '/api/devices',
         headers: { cookie: sessionCookieOf(login.headers['set-cookie']) },
-        payload: { kind: 'annahme_tablet' },
+        payload: { idempotency_key: randomUUID(), kind: 'annahme_tablet' },
       });
       expect(created.statusCode).toBe(201);
     } finally {
@@ -190,7 +190,7 @@ describe('POST /invitations/redeem — device of one restaurant', () => {
         method: 'POST',
         url: '/api/devices',
         headers: { cookie },
-        payload: { kind: 'annahme_tablet' },
+        payload: { idempotency_key: randomUUID(), kind: 'annahme_tablet' },
       });
       expect(device2.statusCode).toBe(403);
       const pin = await app.inject({

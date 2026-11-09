@@ -1,0 +1,108 @@
+/* Seite „Mitarbeiter und Geräte“ nach dem Prototyp (prototyp/shared/inhaber.css: .panel__head, .setrows, .setrow,
+   .consequences, .kicode), Handy zuerst, nur Tokens. Die Seite liegt unter `.owner-staff`, ihre Blätter unter
+   `.owner-sheet`: Die Annahme nutzt dieselben Klassennamen anders. */
+
+.owner-staff .panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.owner-staff .setrows {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-staff .setrow--icon {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding-right: var(--space-2);
+}
+.owner-staff .setrow--off .setrow__main b {
+  color: var(--color-ink-2);
+}
+.owner-staff .setrow__main .is-warn {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+.owner-staff .setrow__main .is-error {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+}
+.owner-staff .setrow__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+/* Auf der Nebenfläche muss der Knopf eine andere Fläche tragen, sonst ist er keiner. */
+.owner-staff .setrow .btn {
+  min-height: var(--target-min);
+  background: var(--color-surface);
+}
+.owner-staff .setrow .btn:hover {
+  background: var(--color-surface-3);
+}
+
+/* Blätter */
+.owner-sheet .sheet__group {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-sheet .sheet__group > h3 {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+.owner-sheet .chips .btn {
+  white-space: normal;
+}
+/* Gewählt nie nur über den Flächenton: Rahmen in Info-Blau, fett, Häkchen im Knopf. */
+.owner-sheet .chips .btn[aria-pressed='true'] {
+  outline: 3px solid var(--color-info);
+  outline-offset: -3px;
+  font-weight: var(--weight-bold);
+}
+.owner-sheet .chips .btn[aria-pressed='true']:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .owner-sheet .chips .btn[aria-pressed='true']:not(:focus-visible) {
+    outline-color: CanvasText;
+  }
+}
+.owner-sheet .consequences {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+.owner-sheet .kicode {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Handy: die Knöpfe einer Zeile rutschen unter Name und Stand. */
+@media (max-width: 640px) {
+  .owner-staff .setrow--icon {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-right: var(--space-3);
+    padding-bottom: var(--space-3);
+  }
+  .owner-staff .setrow--icon .setrow__acts {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+/* Schmalstes Handy: die Wort-Tasten passen sonst nicht in ihr Drittel. */
+@media (max-width: 400px) {
+  .owner-sheet .keys .key--word {
+    padding: 0;
+    font-size: var(--text-sm);
+  }
+}

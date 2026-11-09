@@ -1,36 +1,85 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { OrderingMenu, OrderingMenuItem } from '@fluvo/schemas';
-import type { GetMenuResult } from '../api/new-order';
+import type {
+  ArchivedMenuItem,
+  CreateMenuItemBody,
+  MaintenanceCategory,
+  MaintenanceItem,
+  OrderingMenu,
+  OrderingMenuItem,
+} from '@fluvo/schemas';
 import type {
   CreateIngredientOutcome,
+  CreateItemOutcome,
   IngredientCommandOutcome,
+  ItemCommandOutcome,
   OwnerMenuApi,
 } from '../api/owner-menu';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
-import { NoteIcon, OfflineIcon, SearchIcon, TickIcon } from '../icons';
+import { BackIcon, NoteIcon, OfflineIcon, PlusIcon, SearchIcon, TickIcon } from '../icons';
+import { withoutReload } from '../link-click';
 import { missingItemCount } from '../menu-incomplete';
-import { formatCents, formatClock } from '../orders/format';
+import { formatClock } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
+import { pathForOwnerView } from '../view-url';
+import { ActButton } from './ActButton';
+import { ARCHIVE_TOGGLE_KEY, ArchivedPanel, type ArchivedState } from './ArchivedPanel';
+import { ArchiveSheet } from './ArchiveSheet';
+import { extraFailureText, type ExtraChange, type ExtraOutcome } from './ExtrasSection';
 import {
   ingredientFailureText,
-  IngredientsSheet,
   type BusyIngredient,
   type IngredientChange,
   type IngredientOutcome,
 } from './IngredientsSheet';
+import {
+  ARCHIVE_ASK_KEY,
+  ItemSheet,
+  SAVE_KEY,
+  type ItemDraft,
+  type ItemPlan,
+  type SaveFailure,
+} from './ItemSheet';
+import { WITHOUT_ALLERGENS } from './legal-text';
+import { LegalSheet } from './LegalSheet';
+import { BUSY_WHY, NEXT_CALL, pricesText } from './menu-text';
+import { NewItemSheet } from './NewItemSheet';
 import './owner.css';
 
-// Inhaberbereich, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4). Erste echte Seite: die
-// Speisekarte (Prototyp inhaber-speisekarte), von der heute nur die Zutatenpflege je Gericht gebaut ist
-// (ADR 0049 Punkt 8). Sie zeigt nur, was der Server hat; jeder Betrag kommt aus der Karte. Eine Änderung gilt für
-// sich ab dem Speichern und läuft zu Ende, auch wenn das Blatt inzwischen zu ist.
+// Seite „Speisekarte“ des Inhaberbereichs, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4; Prototyp
+// inhaber-speisekarte, FA-12): suchen und filtern, „momentan aus“, Preis je Größe, Name, Nummer und Kategorie, Extras
+// mit Aufpreis je Größe, Zutaten (ADR 0049 Punkt 8), Allergene und Steuersatz nur nach der Warnung, neues Gericht, von der Karte nehmen und
+// wiederherstellen. Die Liste ist die Karte der Annahme (`GET /menu`, Regel 9), dazu kommt die Pflege-Lesung mit allen
+// Kategorien, dem Abgenommenen und Allergenen und Steuersatz der Gerichte (nur hier, nie in der Annahme, Q17). Sie zeigt nur, was der Server hat; jeder
+// Betrag kommt vom Server. Es läuft immer nur eine Änderung; sie gilt für sich ab dem Speichern und läuft zu Ende,
+// auch wenn das Blatt inzwischen zu ist.
 
 const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.';
 const DEGRADED_WHY = 'Server gestört: Ändern geht erst wieder, wenn der Server antwortet.';
 const SAVED_SUFFIX = 'Gilt ab sofort für neue Bestellungen.';
+const GONE = 'Das gibt es nicht mehr. Die Liste ist neu geladen.';
+const NO_CATEGORY_WHY = 'Es gibt noch keine Kategorie, in die ein Artikel kommen kann.';
 const PAGE_TITLE_KEY = 'page-title';
+const NEW_ITEM_KEY = 'new-item';
+const STALE =
+  'Allergene oder Steuersatz hat inzwischen jemand geändert. Bitte prüfen und noch einmal speichern.';
+
+type PlanStep = 'details' | 'prices' | 'extras' | 'legal';
+const STEPS: readonly PlanStep[] = ['details', 'prices', 'extras', 'legal'];
+
+interface PlanOutcome {
+  readonly status: ItemCommandOutcome['status'];
+  // `null`: alles angekommen.
+  readonly failedAt: PlanStep | null;
+  readonly outcome: ItemCommandOutcome;
+}
+
+// `backToItem`: Die Ablehnung gehört ans Blatt des Gerichts (Nummer vergeben, Stand inzwischen geändert), nicht an die
+// Warnung.
+interface PlanFailure extends SaveFailure {
+  readonly backToItem: boolean;
+}
 
 export interface OwnerShellProps {
   readonly api: OwnerMenuApi;
@@ -41,6 +90,8 @@ export interface OwnerShellProps {
   readonly onSessionExpired: () => void;
   // Blatt offen: Kopf und Hinweise des Rahmens werden inert (Dialog-Muster).
   readonly onSheetChange: (open: boolean) => void;
+  // Gesetzt: oben steht der Weg zurück zur Übersicht des Bereichs.
+  readonly onShowOverview?: () => void;
 }
 
 type MenuState =
@@ -53,19 +104,15 @@ interface Said {
   readonly text: string;
 }
 
-function allItems(menu: OrderingMenu): readonly OrderingMenuItem[] {
-  return menu.categories.flatMap((category) => category.items);
+// Wohin der Fokus nach dem nächsten Zeichnen soll. `untilLoad`: Das Ziel entsteht erst mit der nächsten Lesung (ein
+// neues Gericht, das Abgenommene); bis dahin bleibt der Wunsch stehen, danach verfällt er.
+interface PendingFocus {
+  readonly key: string;
+  readonly untilLoad: boolean;
 }
 
-// Interner Name der einzigen Größe eines Artikels ohne Größen (Kern, `resolveItemVariants`).
-const STANDARD_VARIANT_NAME = 'Standard';
-
-function pricesOf(item: OrderingMenuItem): string {
-  const only = item.variants.length === 1 ? item.variants[0] : undefined;
-  if (only !== undefined && only.name === STANDARD_VARIANT_NAME) {
-    return formatCents(only.price_cents);
-  }
-  return item.variants.map((v) => `${v.name} ${formatCents(v.price_cents)}`).join(' · ');
+function allItems(menu: OrderingMenu): readonly OrderingMenuItem[] {
+  return menu.categories.flatMap((category) => category.items);
 }
 
 function matches(item: OrderingMenuItem, query: string): boolean {
@@ -76,8 +123,11 @@ function matches(item: OrderingMenuItem, query: string): boolean {
   );
 }
 
-function focusOwnerKey(root: HTMLElement | null, key: string): void {
-  root?.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus();
+function focusOwnerKey(root: HTMLElement | null, key: string): boolean {
+  const target = root?.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
+  if (target === null || target === undefined) return false;
+  target.focus();
+  return true;
 }
 
 export function OwnerShell({
@@ -87,22 +137,43 @@ export function OwnerShell({
   now = () => new Date(),
   onSessionExpired,
   onSheetChange,
+  onShowOverview,
 }: OwnerShellProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const searchId = useId();
   const [menuState, setMenuState] = useState<MenuState>({ kind: 'loading' });
+  const [archivedState, setArchivedState] = useState<ArchivedState>({ kind: 'loading' });
+  const [categories, setCategories] = useState<readonly MaintenanceCategory[] | null>(null);
+  const [archiveShown, setArchiveShown] = useState(false);
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
+  // Rückfrage „von der Karte nehmen?“ für das Gericht im Blatt, mit der Meldung eines gescheiterten Versuchs.
+  const [archiveAsk, setArchiveAsk] = useState<{ readonly error: string | null } | null>(null);
+  const [sheetFocus, setSheetFocus] = useState<string | undefined>(undefined);
+  // Ungespeicherte Eingaben des offenen Gerichts; sie überleben die Rückfragen, nicht das Schließen.
+  const [itemDraft, setItemDraft] = useState<ItemDraft | null>(null);
+  // Warnung „Rechtliche Angaben ändern?“ mit dem, was danach geschickt wird, und der Meldung eines Versuchs.
+  const [legalAsk, setLegalAsk] = useState<{
+    readonly plan: ItemPlan;
+    readonly error: string | null;
+  } | null>(null);
+  // Ablehnung aus der Warnung heraus, die das Blatt des Gerichts beim Öffnen zeigt.
+  const [sheetFailure, setSheetFailure] = useState<SaveFailure | null>(null);
+  // Allergene und Steuersatz je Gericht aus der Pflege-Lesung; `null`: (noch) nicht geladen.
+  const [facts, setFacts] = useState<ReadonlyMap<string, MaintenanceItem> | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
   const [busy, setBusy] = useState<BusyIngredient | null>(null);
+  // Gericht, für das gerade eine Änderung läuft; `new` beim Anlegen.
+  const [itemBusy, setItemBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<Said | null>(null);
   const [draftOpen, setDraftOpen] = useState(false);
   // Gilt sofort, noch im selben Tipp; `busy` kommt erst mit dem nächsten Zeichnen.
   const sendingRef = useRef(false);
-  // Wohin der Fokus nach dem nächsten Zeichnen soll: Das Ziel entsteht oft erst dabei.
-  const pendingFocusRef = useRef<string | null>(null);
+  const pendingFocusRef = useRef<PendingFocus | null>(null);
   const loadSeqRef = useRef(0);
+  const maintenanceSeqRef = useRef(0);
   const sheetItemIdRef = useRef<string | null>(null);
   const nowRef = useRef(now);
   const onSessionExpiredRef = useRef(onSessionExpired);
@@ -111,30 +182,60 @@ export function OwnerShell({
     onSessionExpiredRef.current = onSessionExpired;
   });
 
+  const focusSoon = useCallback((key: string, untilLoad = false) => {
+    pendingFocusRef.current = { key, untilLoad };
+  }, []);
+
   const blockedReason =
     connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
   const { backCount } = useOutageChanges(connection);
 
-  useWorkHold(busy !== null || draftOpen);
+  useWorkHold(busy !== null || itemBusy !== null || draftOpen || newOpen || legalAsk !== null);
 
   const say = useCallback((text: string) => {
     setToast((current) => ({ id: (current?.id ?? 0) + 1, text }));
   }, []);
 
+  // Die Pflege-Lesung kann für sich scheitern: Die Karte bleibt nutzbar, nur das Abgenommene fehlt. Der neueste Abruf
+  // gewinnt.
+  const loadMaintenance = useCallback(async () => {
+    maintenanceSeqRef.current += 1;
+    const seq = maintenanceSeqRef.current;
+    const extra = await api.getMaintenance();
+    if (seq !== maintenanceSeqRef.current) return;
+    if (extra.status === 'session_expired') onSessionExpiredRef.current();
+    setCategories((current) => (extra.status === 'ok' ? extra.maintenance.categories : current));
+    setFacts((current) =>
+      extra.status === 'ok'
+        ? new Map(extra.maintenance.items.map((item) => [item.id, item]))
+        : current,
+    );
+    setArchivedState((current) => {
+      if (extra.status === 'ok') return { kind: 'ready', items: extra.maintenance.archived };
+      return current.kind === 'ready' ? current : { kind: 'failed' };
+    });
+  }, [api]);
+
   // Der neueste Abruf gewinnt; ein Fehler lässt den letzten Stand stehen.
-  const load = useCallback(async () => {
+  const loadMenu = useCallback(async () => {
     loadSeqRef.current += 1;
     const seq = loadSeqRef.current;
-    const result: GetMenuResult = await api.getMenu();
+    const result = await api.getMenu();
     if (seq !== loadSeqRef.current) return;
     if (result.status === 'ok') {
+      // Ein Fokuswunsch, der auf diese Lesung gewartet hat, gilt noch für das nächste Zeichnen, dann verfällt er.
+      const pending = pendingFocusRef.current;
+      if (pending?.untilLoad === true) pendingFocusRef.current = { ...pending, untilLoad: false };
       setMenuState({ kind: 'ready', menu: result.menu, loadedAt: nowRef.current() });
       // Das Gericht ist inzwischen nicht mehr auf der Karte: Das Blatt hätte nichts mehr zu zeigen.
       const open = sheetItemIdRef.current;
       if (open !== null && !allItems(result.menu).some((item) => item.id === open)) {
         sheetItemIdRef.current = null;
-        pendingFocusRef.current = PAGE_TITLE_KEY;
+        pendingFocusRef.current = { key: PAGE_TITLE_KEY, untilLoad: false };
         setSheetItemId(null);
+        setArchiveAsk(null);
+        setLegalAsk(null);
+        setItemDraft(null);
         setDraftOpen(false);
         say('Dieses Gericht steht nicht mehr auf der Karte.');
       }
@@ -145,37 +246,44 @@ export function OwnerShell({
     }
   }, [api, say]);
 
+  const load = useCallback(async () => {
+    await Promise.all([loadMenu(), loadMaintenance()]);
+  }, [loadMenu, loadMaintenance]);
+
   useEffect(() => {
     headingRef.current?.focus();
-    void load();
-  }, [load]);
+  }, []);
 
-  // Bei jeder Rückkehr nach online neu laden: Der Stand kann veraltet sein.
-  const seenBackCount = useRef(backCount);
+  // Beim Öffnen und bei jeder Rückkehr nach online: Der Stand kann veraltet sein.
   useEffect(() => {
-    if (seenBackCount.current === backCount) return;
-    seenBackCount.current = backCount;
-    void load();
-  }, [backCount, load]);
+    void loadMenu();
+    void loadMaintenance();
+  }, [backCount, loadMenu, loadMaintenance]);
 
-  const sheetOpen = sheetItemId !== null;
+  const sheetOpen = sheetItemId !== null || newOpen;
   useEffect(() => {
     onSheetChange(sheetOpen);
   }, [sheetOpen, onSheetChange]);
 
   useEffect(() => {
-    const key = pendingFocusRef.current;
-    if (key === null) return;
-    pendingFocusRef.current = null;
-    focusOwnerKey(rootRef.current, key);
+    const pending = pendingFocusRef.current;
+    if (pending === null) return;
+    if (focusOwnerKey(rootRef.current, pending.key) || !pending.untilLoad) {
+      pendingFocusRef.current = null;
+    }
   });
 
   const closeSheet = useCallback(() => {
     const itemId = sheetItemIdRef.current;
     sheetItemIdRef.current = null;
     setSheetItemId(null);
+    setArchiveAsk(null);
+    setLegalAsk(null);
+    setSheetFailure(null);
+    setSheetFocus(undefined);
+    setItemDraft(null);
     setDraftOpen(false);
-    if (itemId !== null) pendingFocusRef.current = `edit-${itemId}`;
+    if (itemId !== null) pendingFocusRef.current = { key: `edit-${itemId}`, untilLoad: false };
   }, []);
 
   const menu = menuState.kind === 'ready' ? menuState.menu : null;
@@ -269,7 +377,7 @@ export function OwnerShell({
           say(`${change.busy.name} entfernt. Aufgenommene Bestellungen bleiben, wie sie sind.`);
         }
       } else if (outcome.status === 'not_found') {
-        say('Das gibt es nicht mehr. Die Liste ist neu geladen.');
+        say(GONE);
       } else if (sheetItemIdRef.current !== change.itemId) {
         // Das Blatt ist zu, die Meldung am Formular sähe niemand.
         say(ingredientFailureText(outcome));
@@ -280,6 +388,309 @@ export function OwnerShell({
     },
     [api, applyLocally, load, say],
   );
+
+  // Eine Änderung am Gericht, im selben Takt wie die der Zutaten. `null`: Es läuft schon eine. Neu geladen wird erst,
+  // nachdem der Aufrufer das Ergebnis verbucht hat, damit die Lesung nicht vor ihm ein Blatt schließt.
+  const runItem = useCallback(
+    async <T extends { readonly status: string }>(
+      target: string,
+      send: () => Promise<T>,
+    ): Promise<T | null> => {
+      if (sendingRef.current) return null;
+      sendingRef.current = true;
+      setItemBusy(target);
+      try {
+        const outcome = await send();
+        if (outcome.status === 'session_expired') onSessionExpiredRef.current();
+        return outcome;
+      } finally {
+        sendingRef.current = false;
+        setItemBusy(null);
+      }
+    },
+    [],
+  );
+
+  // Meldung einer Ablehnung, die an keinem Blatt stehen kann.
+  const sayFailure = (outcome: ItemCommandOutcome) => {
+    if (outcome.status === 'session_expired' || outcome.status === 'ok') return;
+    say(outcome.status === 'not_found' ? GONE : ingredientFailureText(outcome));
+  };
+
+  const toggleAvailability = async (item: OrderingMenuItem) => {
+    const available = !item.available;
+    const outcome = await runItem(item.id, () => api.setAvailability(item.id, available));
+    if (outcome === null) return;
+    if (outcome.status === 'ok') {
+      applyLocally(item.id, (current) => ({ ...current, available }));
+      say(
+        available
+          ? `${item.name} ist wieder bestellbar.`
+          : `${item.name} ist momentan aus. Das bleibt so, bis jemand es wieder einschaltet.`,
+      );
+    } else {
+      sayFailure(outcome);
+    }
+    void load();
+  };
+
+  // Schickt, was `Speichern` geplant hat, der Reihe nach: Name/Nummer/Kategorie, Preise, Aufpreise der Extras,
+  // Allergene und Steuersatz. Die erste Ablehnung hält an; was davor ankam, gilt. Wiederholen ist ungefährlich:
+  // Angekommenes meldet `changed: false`. Die Aufpreise eines Extras zählen als ein Schritt; scheitert ein späteres
+  // Extra, zeigt die neue Lesung, was davor ankam.
+  const sendPlan = async (item: OrderingMenuItem, plan: ItemPlan): Promise<PlanFailure | null> => {
+    const { details, prices, extras, legal } = plan;
+    const result = await runItem(item.id, async (): Promise<PlanOutcome> => {
+      const sends: [PlanStep, () => Promise<ItemCommandOutcome>][] = [];
+      if (details !== null) sends.push(['details', () => api.changeDetails(item.id, details)]);
+      if (prices.length > 0) {
+        sends.push(['prices', () => api.changePrices(item.id, { variant_prices: [...prices] })]);
+      }
+      for (const extra of extras) {
+        sends.push(['extras', () => api.changeOptionPrices(extra.optionId, extra.body)]);
+      }
+      if (legal !== null) sends.push(['legal', () => api.changeLegal(item.id, legal.body)]);
+      let last: ItemCommandOutcome = { status: 'ok', changed: false };
+      for (const [step, send] of sends) {
+        const outcome = await send();
+        if (outcome.status !== 'ok') return { status: outcome.status, failedAt: step, outcome };
+        last = outcome;
+      }
+      return { status: 'ok', failedAt: null, outcome: last };
+    });
+    if (result === null) return null;
+    const failedAt = result.failedAt;
+    const arrived = (step: PlanStep) =>
+      failedAt === null || STEPS.indexOf(step) < STEPS.indexOf(failedAt);
+    if (details !== null && arrived('details')) {
+      applyLocally(item.id, (current) => ({
+        ...current,
+        name: details.name ?? current.name,
+        item_number: details.item_number === undefined ? current.item_number : details.item_number,
+      }));
+    }
+    if (prices.length > 0 && arrived('prices')) {
+      applyLocally(item.id, (current) => ({
+        ...current,
+        variants: current.variants.map((v) => ({
+          ...v,
+          price_cents: prices.find((c) => c.variant_id === v.id)?.price_cents ?? v.price_cents,
+        })),
+      }));
+    }
+    if (extras.length > 0 && arrived('extras')) {
+      applyLocally(item.id, (current) => ({
+        ...current,
+        options: current.options.map((o) => {
+          const sent = extras.find((e) => e.optionId === o.id)?.body.surcharges;
+          if (sent === undefined) return o;
+          const kept = o.surcharges.filter((s) => !sent.some((n) => n.variant_id === s.variant_id));
+          return { ...o, surcharges: [...kept, ...sent] };
+        }),
+      }));
+    }
+    if (legal !== null && arrived('legal')) {
+      setFacts((current) => {
+        const known = current?.get(item.id);
+        if (current === null || known === undefined) return current;
+        const next = new Map(current);
+        next.set(item.id, {
+          ...known,
+          allergens: legal.body.allergens ?? known.allergens,
+          tax_rate: legal.body.tax_rate ?? known.tax_rate,
+        });
+        return next;
+      });
+    }
+    // Auch nach einem unklaren Ausgang: Der Stand des Servers zeigt, was angekommen ist.
+    void load();
+    if (failedAt === null) {
+      closeSheet();
+      say(
+        legal === null
+          ? `${plan.name} gespeichert. ${NEXT_CALL}`
+          : `${plan.name} gespeichert und protokolliert.`,
+      );
+      return null;
+    }
+    const outcome = result.outcome;
+    switch (outcome.status) {
+      case 'session_expired':
+        return null;
+      case 'not_found':
+        closeSheet();
+        focusSoon(PAGE_TITLE_KEY);
+        say(GONE);
+        return null;
+      case 'item_number_taken':
+        return {
+          field: 'number',
+          text: `Nummer ${details?.item_number ?? ''} gibt es schon.`,
+          backToItem: true,
+        };
+      case 'confirmation_stale':
+        return { field: 'form', text: STALE, backToItem: true };
+      default:
+        return { field: 'form', text: ingredientFailureText(outcome), backToItem: false };
+    }
+  };
+
+  // „Speichern“ im Blatt: Allergene und Steuersatz erst nach der Warnung, alles andere sofort.
+  const savePlan = async (item: OrderingMenuItem, plan: ItemPlan): Promise<SaveFailure | null> => {
+    if (
+      plan.details === null &&
+      plan.prices.length === 0 &&
+      plan.extras.length === 0 &&
+      plan.legal === null
+    ) {
+      closeSheet();
+      say(`${item.name} ist unverändert.`);
+      return null;
+    }
+    if (plan.legal !== null) {
+      setLegalAsk({ plan, error: null });
+      return null;
+    }
+    return sendPlan(item, plan);
+  };
+
+  const confirmLegal = async (item: OrderingMenuItem, plan: ItemPlan) => {
+    const failure = await sendPlan(item, plan);
+    if (failure === null) return;
+    if (failure.backToItem) {
+      setLegalAsk(null);
+      setSheetFailure({ field: failure.field, text: failure.text });
+      setSheetFocus(SAVE_KEY);
+      return;
+    }
+    setLegalAsk({ plan, error: failure.text });
+  };
+
+  const confirmArchive = async (item: OrderingMenuItem) => {
+    const outcome = await runItem(item.id, () => api.archiveItem(item.id));
+    if (outcome === null) return;
+    if (outcome.status === 'ok' || outcome.status === 'not_found') {
+      sheetItemIdRef.current = null;
+      setSheetItemId(null);
+      setArchiveAsk(null);
+      setSheetFocus(undefined);
+      setItemDraft(null);
+      setDraftOpen(false);
+      if (outcome.status === 'ok') {
+        setArchiveShown(true);
+        focusSoon(ARCHIVE_TOGGLE_KEY, true);
+        say(`${item.name} ist von der Karte. Wiederherstellen geht unten.`);
+      } else {
+        focusSoon(PAGE_TITLE_KEY);
+        say(GONE);
+      }
+    } else if (outcome.status !== 'session_expired') {
+      setArchiveAsk({ error: ingredientFailureText(outcome) });
+    }
+    void load();
+  };
+
+  const restore = async (item: ArchivedMenuItem) => {
+    const outcome = await runItem(item.id, () => api.restoreItem(item.id));
+    if (outcome === null) return;
+    if (outcome.status === 'ok') {
+      setArchivedState((current) =>
+        current.kind === 'ready'
+          ? { ...current, items: current.items.filter((i) => i.id !== item.id) }
+          : current,
+      );
+      focusSoon(ARCHIVE_TOGGLE_KEY);
+      say(`${item.name} ist wieder auf der Karte, mit den alten Preisen.`);
+    } else {
+      sayFailure(outcome);
+    }
+    void load();
+  };
+
+  // Ein Extra anlegen, entfernen oder wiederherstellen, im selben Takt wie jede andere Änderung. Gilt für sich ab dem
+  // Speichern; das Blatt bleibt offen. `null`: Es läuft schon eine Änderung.
+  const runExtra = async (
+    item: OrderingMenuItem,
+    change: ExtraChange,
+  ): Promise<ExtraOutcome | null> => {
+    const outcome = await runItem<ExtraOutcome>(item.id, () => {
+      switch (change.kind) {
+        case 'create':
+          return api.createOption(item.id, change.body);
+        case 'archive':
+          return api.archiveOption(change.optionId);
+        case 'restore':
+          return api.restoreOption(change.optionId);
+      }
+    });
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      if (change.kind === 'create' && 'optionId' in outcome) {
+        const added = {
+          id: outcome.optionId,
+          name: change.name,
+          surcharges: change.body.surcharges,
+        };
+        applyLocally(item.id, (current) => ({ ...current, options: [...current.options, added] }));
+        say(`${change.name} angelegt. ${NEXT_CALL}`);
+      } else if (change.kind === 'archive') {
+        applyLocally(item.id, (current) => ({
+          ...current,
+          options: current.options.filter((o) => o.id !== change.optionId),
+        }));
+        setFacts((current) => {
+          const known = current?.get(item.id);
+          if (current === null || known === undefined) return current;
+          const next = new Map(current);
+          next.set(item.id, {
+            ...known,
+            removed_options: [
+              { id: change.optionId, name: change.name },
+              ...known.removed_options.filter((o) => o.id !== change.optionId),
+            ],
+          });
+          return next;
+        });
+        say(`${change.name} entfernt. Aufgenommene Bestellungen bleiben, wie sie sind.`);
+      } else if (change.kind === 'restore') {
+        setFacts((current) => {
+          const known = current?.get(item.id);
+          if (current === null || known === undefined) return current;
+          const next = new Map(current);
+          next.set(item.id, {
+            ...known,
+            removed_options: known.removed_options.filter((o) => o.id !== change.optionId),
+          });
+          return next;
+        });
+        say(`${change.name} ist wieder da, mit den alten Aufpreisen.`);
+      }
+    } else if (outcome.status === 'not_found') {
+      say(GONE);
+    } else if (change.kind === 'restore' && outcome.status === 'name_taken') {
+      say(`${change.name} gibt es bei diesem Gericht schon. Erst das andere entfernen.`);
+    } else if (change.kind === 'restore' && outcome.status !== 'session_expired') {
+      say(extraFailureText(outcome));
+    }
+    // Auch nach einem unklaren Ausgang: Der Stand des Servers zeigt, ob es angekommen ist.
+    void load();
+    return outcome;
+  };
+
+  const createItem = async (body: CreateMenuItemBody): Promise<CreateItemOutcome | null> => {
+    const outcome = await runItem('new', () => api.createItem(body));
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      setNewOpen(false);
+      // Das neue Gericht soll zu sehen sein: seine Kategorie, keine Suche davor.
+      setCategoryId(body.category_id);
+      setQuery('');
+      focusSoon(`edit-${outcome.itemId}`, true);
+      say(`${body.name} angelegt. ${NEXT_CALL}`);
+    }
+    void load();
+    return outcome;
+  };
 
   const queryText = query.trim().toLocaleLowerCase('de-DE');
   const visibleCategories =
@@ -297,11 +708,38 @@ export function OwnerShell({
   const missing = menu === null ? 0 : missingItemCount(menu);
   const empty = menu !== null && items.length === 0;
   const liveText = toast?.text ?? '';
+  const changeWhy = blockedReason ?? (busy !== null || itemBusy !== null ? BUSY_WHY : null);
+  const newCategories: readonly MaintenanceCategory[] =
+    categories ?? (menu === null ? [] : menu.categories.map(({ id, name }) => ({ id, name })));
+  const newWhy = blockedReason ?? (newCategories.length === 0 ? NO_CATEGORY_WHY : null);
+  const newItemButton = (
+    <ActButton
+      label="Neuer Artikel"
+      kind="primary"
+      icon={<PlusIcon />}
+      popup
+      why={newWhy}
+      focusKey={NEW_ITEM_KEY}
+      counts={() => true}
+      onBlocked={say}
+      onPress={() => setNewOpen(true)}
+    />
+  );
 
   return (
     <div className="owner-page" ref={rootRef}>
       <main className="page" inert={sheetOpen}>
         <div className="page__title">
+          {onShowOverview === undefined ? null : (
+            <a
+              className="btn page__back"
+              href={pathForOwnerView('overview')}
+              onClick={withoutReload(onShowOverview)}
+            >
+              <BackIcon />
+              Übersicht
+            </a>
+          )}
           <h1 ref={headingRef} tabIndex={-1} data-focus-key={PAGE_TITLE_KEY}>
             Speisekarte
           </h1>
@@ -355,26 +793,32 @@ export function OwnerShell({
           )
         ) : null}
         {empty ? (
-          <section className="panel" aria-labelledby={`${searchId}-empty`}>
-            <h2 id={`${searchId}-empty`}>Noch keine Artikel</h2>
-          </section>
+          <>
+            <section className="panel" aria-labelledby={`${searchId}-empty`}>
+              <h2 id={`${searchId}-empty`}>Noch keine Artikel</h2>
+            </section>
+            <div>{newItemButton}</div>
+          </>
         ) : null}
         {menu !== null && !empty ? (
           <>
             <section className="panel" aria-label="Suchen und filtern">
-              <div className="search card-search">
-                <div className="search__box">
-                  <SearchIcon />
-                  <input
-                    className="search__input"
-                    type="search"
-                    aria-label="Artikel suchen"
-                    placeholder="Name oder Nummer"
-                    autoComplete="off"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                  />
+              <div className="panel__head">
+                <div className="search card-search">
+                  <div className="search__box">
+                    <SearchIcon />
+                    <input
+                      className="search__input"
+                      type="search"
+                      aria-label="Artikel suchen"
+                      placeholder="Name oder Nummer"
+                      autoComplete="off"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                    />
+                  </div>
                 </div>
+                {newItemButton}
               </div>
               <div className="chips" role="group" aria-label="Kategorie">
                 {[{ id: null, name: 'Alle' }, ...menu.categories].map((category) => {
@@ -427,9 +871,21 @@ export function OwnerShell({
                             {item.available ? null : (
                               <span className="item__state">momentan aus</span>
                             )}
-                            <span className="item__sub">{pricesOf(item)}</span>
+                            <span className="item__sub">{pricesText(item.variants)}</span>
+                            {facts?.get(item.id)?.allergens.length === 0 ? (
+                              <span className="item__sub">{WITHOUT_ALLERGENS}</span>
+                            ) : null}
                           </span>
                           <div className="item__acts">
+                            <ActButton
+                              label={item.available ? 'Momentan aus' : 'Wieder an'}
+                              srLabel={item.name}
+                              why={changeWhy}
+                              focusKey={`toggle-${item.id}`}
+                              counts={() => true}
+                              onBlocked={say}
+                              onPress={() => void toggleAvailability(item)}
+                            />
                             <button
                               type="button"
                               className="btn"
@@ -437,6 +893,10 @@ export function OwnerShell({
                               data-focus-key={`edit-${item.id}`}
                               onClick={() => {
                                 sheetItemIdRef.current = item.id;
+                                setSheetFocus(undefined);
+                                setItemDraft(null);
+                                setSheetFailure(null);
+                                setLegalAsk(null);
                                 setSheetItemId(item.id);
                               }}
                             >
@@ -452,25 +912,90 @@ export function OwnerShell({
             )}
           </>
         ) : null}
+        {menu === null ? null : (
+          <ArchivedPanel
+            state={archivedState}
+            shown={archiveShown}
+            timezone={timezone}
+            why={changeWhy}
+            onToggle={() => setArchiveShown((shown) => !shown)}
+            onRestore={(item) => void restore(item)}
+            onBlocked={say}
+          />
+        )}
       </main>
-      {sheetItem === null ? null : (
-        <IngredientsSheet
+      {sheetItem === null ? null : archiveAsk !== null ? (
+        <ArchiveSheet
+          name={sheetItem.name}
+          why={changeWhy}
+          error={archiveAsk.error}
+          said={toast}
+          onConfirm={() => void confirmArchive(sheetItem)}
+          onBack={() => {
+            setArchiveAsk(null);
+            setSheetFailure(null);
+            setSheetFocus(ARCHIVE_ASK_KEY);
+          }}
+          onBlocked={say}
+        />
+      ) : legalAsk !== null ? (
+        <LegalSheet
+          name={legalAsk.plan.name}
+          lines={legalAsk.plan.legal?.lines ?? []}
+          why={changeWhy}
+          error={legalAsk.error}
+          said={toast}
+          onConfirm={() => void confirmLegal(sheetItem, legalAsk.plan)}
+          onBack={() => {
+            setLegalAsk(null);
+            setSheetFailure(null);
+            setSheetFocus(SAVE_KEY);
+          }}
+          onBlocked={say}
+        />
+      ) : (
+        <ItemSheet
           key={sheetItem.id}
           item={sheetItem}
           categoryName={sheetCategory?.name ?? null}
+          categories={newCategories}
+          categoryId={sheetCategory?.id ?? null}
+          facts={facts?.get(sheetItem.id) ?? null}
           blockedReason={blockedReason}
           busy={busy?.itemId === sheetItem.id ? busy : null}
-          anyBusy={busy !== null}
+          anyBusy={busy !== null || itemBusy !== null}
+          saving={itemBusy === sheetItem.id}
           said={toast}
           onChange={runChange}
           onBlocked={say}
           onClose={closeSheet}
           onDraftChange={setDraftOpen}
+          onSave={(plan) => savePlan(sheetItem, plan)}
+          onAskArchive={() => setArchiveAsk({ error: null })}
+          onExtra={(change) => runExtra(sheetItem, change)}
+          draft={itemDraft}
+          onDraft={setItemDraft}
+          initialFailure={sheetFailure}
+          {...(sheetFocus === undefined ? {} : { initialFocusKey: sheetFocus })}
         />
       )}
+      {newOpen ? (
+        <NewItemSheet
+          categories={newCategories}
+          why={blockedReason}
+          saving={itemBusy === 'new'}
+          said={toast}
+          onCreate={createItem}
+          onClose={() => {
+            setNewOpen(false);
+            focusSoon(NEW_ITEM_KEY);
+          }}
+          onBlocked={say}
+        />
+      ) : null}
       {/* Außerhalb des Dialogs spricht sie nur, solange keiner offen ist: `aria-modal` schirmt sie sonst ab. */}
       <p className="visually-hidden" role="status">
-        {sheetItem === null ? liveText : ''}
+        {sheetOpen ? '' : liveText}
       </p>
       {toast === null ? null : (
         <div aria-hidden="true">

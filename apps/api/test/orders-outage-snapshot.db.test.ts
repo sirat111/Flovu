@@ -178,14 +178,17 @@ describe('GET /api/orders/outage-snapshot', () => {
       const res = await snapshot(app, a.session.cookie);
 
       expect(res.statusCode).toBe(200);
+      // Die gemessene Antwortzeit ist eine Kommazahl mit vielen Stellen und kann zufaellig die Ziffern
+      // einer Postleitzahl enthalten; sie traegt keine Personendaten und bleibt deshalb aussen vor.
+      const logText = lines.map((line) => line.replace(/"responseTime":[0-9.]+/g, '')).join('\n');
       for (const secret of SECRETS) {
         expect(res.body).not.toContain(secret);
-        expect(lines.join('\n')).not.toContain(secret);
+        expect(logText).not.toContain(secret);
       }
       // Die Notizen gehören in die Antwort, nie ins Log; ebenso die Adresse.
       expect(res.body).toContain(ORDER_NOTE);
       for (const free of [ORDER_NOTE, LINE_NOTE, STREET]) {
-        expect(lines.join('\n')).not.toContain(free);
+        expect(logText).not.toContain(free);
       }
     } finally {
       await app.close();

@@ -159,6 +159,7 @@ async function readAreaStatuses(
     select a.id, a.zone_id, a.postal_code, a.district, z.delivery_fee_cents, z.min_order_cents
       from delivery_zone_areas a
       join delivery_zones z on z.id = a.zone_id and z.tenant_id = a.tenant_id
+     where a.archived_at is null
      order by a.postal_code, a.district nulls first, a.id
   `);
   const rows = res.rows.map((row) => ({
@@ -243,7 +244,10 @@ export async function listDeliveryPlaces(
     select distinct s.postal_code_norm, s.city
       from streets s
      where s.city is not null
-       and s.postal_code_norm in (select replace(a.postal_code, ' ', '') from delivery_zone_areas a)
+       and s.postal_code_norm in (
+             select replace(a.postal_code, ' ', '') from delivery_zone_areas a
+              where a.archived_at is null
+           )
   `);
   const towns = townsByPostalCode(townsRes.rows);
 

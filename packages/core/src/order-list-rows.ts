@@ -238,10 +238,11 @@ export async function businessDayContext(tx: Tx, now: Date): Promise<DayContext>
   );
   const tenant = res.rows[0];
   if (tenant === undefined) throw new Error('businessDayContext: Tenant nicht lesbar');
-  const { start, end } = businessDayBoundsUtc(now, tenant.timezone, tenant.business_day_cutoff);
-  return {
-    start,
-    end,
-    businessDate: businessDateFor(now, tenant.timezone, tenant.business_day_cutoff),
-  };
+  return dayContextOf(now, tenant.timezone, tenant.business_day_cutoff);
+}
+
+// Dieselbe Rechnung fuer Aufrufer, die Zeitzone und Tagesgrenze schon gelesen haben.
+export function dayContextOf(now: Date, timezone: string, cutoff: string): DayContext {
+  const { start, end } = businessDayBoundsUtc(now, timezone, cutoff);
+  return { start, end, businessDate: businessDateFor(now, timezone, cutoff) };
 }

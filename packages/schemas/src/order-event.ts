@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
+import { DeliveryZoneAreaSchema } from './delivery-zone.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { NonNegativeCentsSchema } from './money.js';
 
@@ -40,9 +41,23 @@ export const OrderEventTypeSchema = z.enum([
   'menu_item.allergens_changed',
   'menu_item.tax_rate_changed',
   'menu_item.availability_changed',
+  'menu_item.details_changed',
   'menu_ingredient.created',
   'menu_ingredient.updated',
   'menu_ingredient.archived',
+  'menu_option.created',
+  'menu_option.price_changed',
+  'menu_option.archived',
+  'menu_option.restored',
+  'delivery_zone.created',
+  'delivery_zone.updated',
+  'delivery_zone.archived',
+  'delivery_zone.area_added',
+  'delivery_zone.area_removed',
+  'pickup_time.changed',
+  'opening_hours.changed',
+  'closure.added',
+  'closure.removed',
 ]);
 export type OrderEventType = z.infer<typeof OrderEventTypeSchema>;
 
@@ -104,3 +119,18 @@ export const ManualTotalClearedSchema = z.object({
   manual_total_cleared: z.boolean().default(false),
 });
 export type ManualTotalCleared = z.infer<typeof ManualTotalClearedSchema>;
+
+// Payload von `delivery_zone.area_added` und `delivery_zone.area_removed` (FA-17): Das Protokoll macht den Ort
+// erkennbar, auch nachdem er entfernt ist. PLZ und Ortsteil sind hier Stammdaten des Restaurants, keine Adresse
+// einer Person; Strasse oder Hausnummer stehen nie darin. Der Kern schreibt den Ort wie gespeichert, auch einen
+// Altbestand, der diese Form verletzt; Leser pruefen deshalb mit `safeParse`.
+export const DeliveryZoneAreaEventPayloadSchema = z
+  .object({
+    zone_id: z.uuid(),
+    area_id: z.uuid(),
+    postal_code: DeliveryZoneAreaSchema.shape.postal_code,
+    // `null` = ganze PLZ.
+    district: DeliveryZoneAreaSchema.shape.district,
+  })
+  .strict();
+export type DeliveryZoneAreaEventPayload = z.infer<typeof DeliveryZoneAreaEventPayloadSchema>;

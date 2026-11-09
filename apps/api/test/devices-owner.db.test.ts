@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { connectMigrator, closeQuietly, type DbClient } from '@fluvo/db/testing';
@@ -38,7 +39,11 @@ describe('POST /devices — owner session only', () => {
         method: 'POST',
         url: '/api/devices',
         headers: { cookie: owner.cookie },
-        payload: { kind: 'annahme_tablet', label: 'Tresen-Tablet (erfunden)' },
+        payload: {
+          idempotency_key: randomUUID(),
+          kind: 'annahme_tablet',
+          label: 'Tresen-Tablet (erfunden)',
+        },
       });
       expect(res.statusCode).toBe(201);
       const json = res.json() as { device_id: string; token: string };
@@ -57,7 +62,11 @@ describe('POST /devices — owner session only', () => {
         method: 'POST',
         url: '/api/devices',
         headers: { 'x-operator-key': OPERATOR_KEY },
-        payload: { kind: 'annahme_tablet', label: 'Tresen-Tablet (erfunden)' },
+        payload: {
+          idempotency_key: randomUUID(),
+          kind: 'annahme_tablet',
+          label: 'Tresen-Tablet (erfunden)',
+        },
       });
       expect(res.statusCode).toBe(401);
     } finally {
@@ -71,7 +80,7 @@ describe('POST /devices — owner session only', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/devices',
-        payload: { kind: 'annahme_tablet' },
+        payload: { idempotency_key: randomUUID(), kind: 'annahme_tablet' },
       });
       expect(res.statusCode).toBe(401);
     } finally {
@@ -88,7 +97,7 @@ describe('POST /devices — owner session only', () => {
         method: 'POST',
         url: '/api/devices',
         headers: { cookie: annahme.cookie },
-        payload: { kind: 'annahme_tablet' },
+        payload: { idempotency_key: randomUUID(), kind: 'annahme_tablet' },
       });
       expect(asAnnahme.statusCode).toBe(403);
 
@@ -96,7 +105,7 @@ describe('POST /devices — owner session only', () => {
         method: 'POST',
         url: '/api/devices',
         headers: { cookie: owner.cookie },
-        payload: { kind: 'annahme_tablet' },
+        payload: { idempotency_key: randomUUID(), kind: 'annahme_tablet' },
       });
       expect(asOwner.statusCode).toBe(201);
     } finally {
@@ -112,7 +121,11 @@ describe('POST /devices — owner session only', () => {
         method: 'POST',
         url: '/api/devices',
         headers: { cookie: owner.cookie },
-        payload: { kind: 'annahme_tablet', tenant_id: owner.tenantId },
+        payload: {
+          idempotency_key: randomUUID(),
+          kind: 'annahme_tablet',
+          tenant_id: owner.tenantId,
+        },
       });
       expect(res.statusCode).toBe(400);
     } finally {

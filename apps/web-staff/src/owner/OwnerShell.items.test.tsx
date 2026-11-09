@@ -1,0 +1,622 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  MAX_MENU_ITEM_SIZES,
+  OrderingMenuSchema,
+  type CreateMenuItemBody,
+  type MenuMaintenance,
+  type OrderingMenu,
+} from '@fluvo/schemas';
+import type {
+  CreateItemOutcome,
+  ItemCommandOutcome,
+  MaintenanceResult,
+  OwnerMenuApi,
+} from '../api/owner-menu';
+import type { ConnectionStatus } from '../connectivity/connectivity';
+import { createWorkHolds, WorkHoldsProvider } from '../pwa/work-holds';
+import { OwnerShell } from './OwnerShell';
+
+// Speisekarte im Inhaberbereich (Prototyp inhaber-speisekarte, FA-12): „momentan aus“ je Zeile, Preis je Größe im
+// Blatt des Gerichts, neues Gericht, von der Karte nehmen und wiederherstellen. Die Euro-Eingabe wird nur zum
+// Senden in Cent gewandelt; was danach dasteht, kommt vom Server. Ein Server im Speicher, erfundene Testdaten.
+
+const PIZZA = '0a0a0a0a-0a0a-4a0a-8a0a-000000000001';
+const DRINKS = '0a0a0a0a-0a0a-4a0a-8a0a-000000000002';
+const FUNGHI = '0b0b0b0b-0b0b-4b0b-8b0b-000000000001';
+const COLA = '0b0b0b0b-0b0b-4b0b-8b0b-000000000004';
+const HAWAII = '0b0b0b0b-0b0b-4b0b-8b0b-000000000005';
+const NEW_ITEM = '0b0b0b0b-0b0b-4b0b-8b0b-000000000099';
+const SMALL = '0c0c0c0c-0c0c-4c0c-8c0c-000000000001';
+const LARGE = '0c0c0c0c-0c0c-4c0c-8c0c-000000000002';
+const COLA_SIZE = '0c0c0c0c-0c0c-4c0c-8c0c-000000000005';
+const HAWAII_SMALL = '0c0c0c0c-0c0c-4c0c-8c0c-000000000006';
+const HAWAII_LARGE = '0c0c0c0c-0c0c-4c0c-8c0c-000000000007';
+
+const FUNGHI_NAME = 'Pizza Funghi (erfunden)';
+const COLA_NAME = 'Cola (erfunden)';
+const HAWAII_NAME = 'Pizza Hawaii (erfunden)';
+const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.';
+const PRICE_MISSING = 'Artikel konnte nicht angelegt werden, weil der Preis fehlt.';
+const AMOUNT_ERROR = 'Bitte einen Betrag eingeben, zum Beispiel 10,50.';
+const PRICE_NEEDED = 'Bitte einen Preis eingeben.';
+const KEY_REUSED = 'Das ließ sich nicht eindeutig zuordnen. Bitte noch einmal anlegen.';
+
+interface Dish {
+  readonly id: string;
+  readonly name: string;
+  readonly item_number: string | null;
+  readonly category: string;
+  readonly available: boolean;
+  readonly archived: boolean;
+  readonly variants: readonly { id: string; name: string; price_cents: number }[];
+}
+
+const START: readonly Dish[] = [
+  {
+    id: FUNGHI,
+    name: FUNGHI_NAME,
+    item_number: '23',
+    category: PIZZA,
+    available: true,
+    archived: false,
+    variants: [
+      { id: SMALL, name: 'klein', price_cents: 850 },
+      { id: LARGE, name: 'groß', price_cents: 1150 },
+    ],
+  },
+  {
+    id: COLA,
+    name: COLA_NAME,
+    item_number: null,
+    category: DRINKS,
+    available: true,
+    archived: false,
+    variants: [{ id: COLA_SIZE, name: 'Standard', price_cents: 250 }],
+  },
+  {
+    id: HAWAII,
+    name: HAWAII_NAME,
+    item_number: '31',
+    category: PIZZA,
+    available: true,
+    archived: true,
+    variants: [
+      { id: HAWAII_SMALL, name: 'klein', price_cents: 800 },
+      { id: HAWAII_LARGE, name: 'groß', price_cents: 1100 },
+    ],
+  },
+];
+
+const CATEGORIES = [
+  { id: PIZZA, name: 'Pizza (erfunden)' },
+  { id: DRINKS, name: 'Getränke (erfunden)' },
+];
+
+function menuOf(dishes: readonly Dish[]): OrderingMenu {
+  return OrderingMenuSchema.parse({
+    categories: CATEGORIES.map((c) => ({
+      ...c,
+      items: dishes
+        .filter((d) => d.category === c.id && !d.archived)
+        .map((d) => ({
+          id: d.id,
+          name: d.name,
+          item_number: d.item_number,
+          available: d.available,
+          variants: d.variants,
+          options: [],
+          ingredients: [],
+        })),
+    })).filter((c) => c.items.length > 0),
+    incomplete: [],
+  });
+}
+
+function maintenanceOf(dishes: readonly Dish[]): MenuMaintenance {
+  return {
+    categories: CATEGORIES,
+    archived: dishes
+      .filter((d) => d.archived)
+      .map((d) => ({
+        id: d.id,
+        name: d.name,
+        item_number: d.item_number,
+        category_id: d.category,
+        archived_at: '2026-10-15T16:00:00.000Z',
+        variants: d.variants,
+      })),
+    items: [],
+  };
+}
+
+type Special<T> = () => T | undefined;
+
+interface FakeOptions {
+  readonly create?: Special<CreateItemOutcome>;
+  readonly prices?: Special<ItemCommandOutcome>;
+  readonly availability?: Special<ItemCommandOutcome>;
+  readonly maintenance?: () => MaintenanceResult;
+}
+
+function fakeApi(options: FakeOptions = {}) {
+  let dishes = [...START];
+  const change = (id: string, f: (d: Dish) => Dish) => {
+    dishes = dishes.map((d) => (d.id === id ? f(d) : d));
+  };
+  const calls = {
+    create: [] as CreateMenuItemBody[],
+    prices: [] as { id: string; body: unknown }[],
+    availability: [] as { id: string; available: boolean }[],
+    archive: [] as string[],
+    restore: [] as string[],
+  };
+  const api: OwnerMenuApi = {
+    getMenu: () => Promise.resolve({ status: 'ok', menu: menuOf(dishes) }),
+    getMaintenance: () =>
+      Promise.resolve(
+        options.maintenance?.() ?? { status: 'ok', maintenance: maintenanceOf(dishes) },
+      ),
+    createIngredient: () => Promise.resolve({ status: 'unclear' }),
+    updateIngredient: () => Promise.resolve({ status: 'unclear' }),
+    archiveIngredient: () => Promise.resolve({ status: 'unclear' }),
+    createOption: () => Promise.resolve({ status: 'unclear' }),
+    changeOptionPrices: () => Promise.resolve({ status: 'unclear' }),
+    archiveOption: () => Promise.resolve({ status: 'unclear' }),
+    restoreOption: () => Promise.resolve({ status: 'unclear' }),
+    createItem: (body) => {
+      calls.create.push(body);
+      const special = options.create?.();
+      if (special !== undefined) return Promise.resolve(special);
+      const variants =
+        body.variants.length > 0
+          ? body.variants.map((v, n) => ({ id: `0c0c0c0c-0c0c-4c0c-8c0c-00000000010${n}`, ...v }))
+          : [
+              {
+                id: '0c0c0c0c-0c0c-4c0c-8c0c-000000000100',
+                name: 'Standard',
+                price_cents: body.default_price_cents ?? 0,
+              },
+            ];
+      dishes.push({
+        id: NEW_ITEM,
+        name: body.name,
+        item_number: body.item_number ?? null,
+        category: body.category_id,
+        available: true,
+        archived: false,
+        variants,
+      });
+      return Promise.resolve({ status: 'ok', itemId: NEW_ITEM });
+    },
+    changePrices: (id, body) => {
+      calls.prices.push({ id, body });
+      const special = options.prices?.();
+      if (special !== undefined) return Promise.resolve(special);
+      change(id, (d) => ({
+        ...d,
+        variants: d.variants.map((v) => ({
+          ...v,
+          price_cents:
+            body.variant_prices.find((p) => p.variant_id === v.id)?.price_cents ?? v.price_cents,
+        })),
+      }));
+      return Promise.resolve({ status: 'ok', changed: true });
+    },
+    setAvailability: (id, available) => {
+      calls.availability.push({ id, available });
+      const special = options.availability?.();
+      if (special !== undefined) return Promise.resolve(special);
+      change(id, (d) => ({ ...d, available }));
+      return Promise.resolve({ status: 'ok', changed: true });
+    },
+    archiveItem: (id) => {
+      calls.archive.push(id);
+      change(id, (d) => ({ ...d, archived: true }));
+      return Promise.resolve({ status: 'ok', changed: true });
+    },
+    restoreItem: (id) => {
+      calls.restore.push(id);
+      change(id, (d) => ({ ...d, archived: false }));
+      return Promise.resolve({ status: 'ok', changed: true });
+    },
+    changeDetails: () => Promise.resolve({ status: 'unclear' }),
+    changeLegal: () => Promise.resolve({ status: 'unclear' }),
+  };
+  return { api, calls };
+}
+
+function renderPage(fake = fakeApi(), connection: ConnectionStatus = 'online') {
+  render(
+    <WorkHoldsProvider value={createWorkHolds()}>
+      <OwnerShell
+        api={fake.api}
+        connection={connection}
+        timezone="Europe/Berlin"
+        now={() => new Date('2026-10-16T17:38:00.000Z')}
+        onSessionExpired={vi.fn()}
+        onSheetChange={vi.fn()}
+      />
+    </WorkHoldsProvider>,
+  );
+  return fake;
+}
+
+function readable(text: string | null): string {
+  return (text ?? '').replace(/ /g, ' ');
+}
+
+function sheet(): HTMLElement {
+  return screen.getByRole('dialog');
+}
+
+function rowOf(name: string): HTMLElement {
+  const found = screen.getByText(name).closest('li');
+  if (found === null) throw new Error('keine Zeile');
+  return found;
+}
+
+async function openEdit(name: string): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: `Bearbeiten: ${name}` }));
+  await screen.findByRole('dialog');
+}
+
+async function openNew(): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: 'Neuer Artikel' }));
+  await screen.findByRole('dialog', { name: 'Neuer Artikel' });
+}
+
+function type(label: string, value: string): void {
+  fireEvent.change(within(sheet()).getByLabelText(label), { target: { value } });
+}
+
+describe('Speisekarte: momentan aus', () => {
+  it('schaltet ein Gericht aus und wieder an, und die Liste zeigt den Stand des Servers', async () => {
+    const fake = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: `Momentan aus: ${FUNGHI_NAME}` }));
+    await waitFor(() => expect(within(rowOf(FUNGHI_NAME)).getByText('momentan aus')).toBeTruthy());
+    expect(fake.calls.availability).toEqual([{ id: FUNGHI, available: false }]);
+    expect(readable(screen.getByText(/1 momentan aus/).textContent)).toContain('2 Artikel');
+    expect(
+      screen.getAllByText(
+        `${FUNGHI_NAME} ist momentan aus. Das bleibt so, bis jemand es wieder einschaltet.`,
+      ).length,
+    ).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: `Wieder an: ${FUNGHI_NAME}` }));
+    await waitFor(() => expect(within(rowOf(FUNGHI_NAME)).queryByText('momentan aus')).toBeNull());
+    expect(fake.calls.availability).toEqual([
+      { id: FUNGHI, available: false },
+      { id: FUNGHI, available: true },
+    ]);
+  });
+
+  it('sperrt ohne Verbindung sichtbar und schickt nichts', async () => {
+    const fake = renderPage(fakeApi(), 'offline');
+    const toggle = await screen.findByRole('button', {
+      name: (accessible) => accessible.startsWith(`Momentan aus: ${FUNGHI_NAME}`),
+    });
+    expect(toggle.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(toggle);
+    expect(fake.calls.availability).toEqual([]);
+    expect(screen.getAllByText(OFFLINE_WHY).length).toBeGreaterThan(0);
+  });
+
+  it('meldet eine Ablehnung, ohne den Stand zu verfälschen', async () => {
+    const fake = renderPage(fakeApi({ availability: () => ({ status: 'forbidden' }) }));
+    fireEvent.click(await screen.findByRole('button', { name: `Momentan aus: ${FUNGHI_NAME}` }));
+    await waitFor(() =>
+      expect(screen.getAllByText('Das darf nur der Inhaber.').length).toBeGreaterThan(0),
+    );
+    expect(within(rowOf(FUNGHI_NAME)).queryByText('momentan aus')).toBeNull();
+    expect(fake.calls.availability).toHaveLength(1);
+  });
+});
+
+describe('Speisekarte: Preis je Größe', () => {
+  it('zeigt je Größe ein Feld mit dem Preis vom Server und lässt die Zutaten erreichbar', async () => {
+    renderPage();
+    await openEdit(FUNGHI_NAME);
+    expect(within(sheet()).getByRole('heading', { name: 'Preis je Größe' })).toBeTruthy();
+    expect((within(sheet()).getByLabelText('Klein in €') as HTMLInputElement).value).toBe('8,50');
+    expect((within(sheet()).getByLabelText('Groß in €') as HTMLInputElement).value).toBe('11,50');
+    const ingredients = within(sheet())
+      .getByText(/Zutaten \(0\)/)
+      .closest('details');
+    expect(ingredients?.open).toBe(false);
+  });
+
+  it('nennt bei einem Gericht ohne Größen nur „Preis“', async () => {
+    renderPage();
+    await openEdit(COLA_NAME);
+    expect(within(sheet()).getByRole('heading', { name: 'Preis' })).toBeTruthy();
+    expect((within(sheet()).getByLabelText('Preis in €') as HTMLInputElement).value).toBe('2,50');
+  });
+
+  it('schickt nur die geänderte Größe in Cent, schließt das Blatt und zeigt den neuen Preis', async () => {
+    const fake = renderPage();
+    await openEdit(FUNGHI_NAME);
+    type('Groß in €', '12,90');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.calls.prices).toEqual([
+      { id: FUNGHI, body: { variant_prices: [{ variant_id: LARGE, price_cents: 1290 }] } },
+    ]);
+    await waitFor(() =>
+      expect(readable(within(rowOf(FUNGHI_NAME)).getByText(/groß/).textContent)).toContain('12,90'),
+    );
+    expect(
+      screen.getAllByText(`${FUNGHI_NAME} gespeichert. Gilt ab dem nächsten Anruf.`).length,
+    ).toBeGreaterThan(0);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: `Bearbeiten: ${FUNGHI_NAME}` }),
+      ),
+    );
+  });
+
+  it('lehnt einen Betrag, der keiner ist, am Feld ab und schickt nichts', async () => {
+    const fake = renderPage();
+    await openEdit(FUNGHI_NAME);
+    type('Klein in €', '8,5x');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    expect(within(sheet()).getByText(AMOUNT_ERROR)).toBeTruthy();
+    expect(within(sheet()).getByLabelText('Klein in €').getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(within(sheet()).getByLabelText('Klein in €'));
+    expect(fake.calls.prices).toEqual([]);
+  });
+
+  it('lässt das Blatt bei unklarem Ausgang offen und sagt, dass Wiederholen nicht schadet', async () => {
+    renderPage(fakeApi({ prices: () => ({ status: 'unclear' }) }));
+    await openEdit(FUNGHI_NAME);
+    type('Klein in €', '9,00');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    expect(await within(sheet()).findByText(/Noch einmal speichern schadet nicht/)).toBeTruthy();
+  });
+});
+
+describe('Speisekarte: neues Gericht', () => {
+  it('verlangt vor dem Senden einen Preis am Feld, speichert nichts', async () => {
+    const fake = renderPage();
+    await openNew();
+    type('Name', 'Pizza Spezial (erfunden)');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    const price = within(sheet()).getByLabelText('Preis in €');
+    expect(document.activeElement).toBe(price);
+    expect(price.getAttribute('aria-invalid')).toBe('true');
+    const describedBy = price.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(describedBy)?.textContent).toBe(PRICE_NEEDED);
+    expect(within(sheet()).queryByText(PRICE_MISSING)).toBeNull();
+    expect(fake.calls.create).toEqual([]);
+  });
+
+  it('nimmt nach einem schon vergebenen Schlüssel beim nächsten Anlegen einen neuen', async () => {
+    let first = true;
+    const fake = renderPage(
+      fakeApi({
+        create: () => {
+          if (!first) return undefined;
+          first = false;
+          return { status: 'idempotency_key_reused' };
+        },
+      }),
+    );
+    await openNew();
+    type('Name', 'Pizza Spezial (erfunden)');
+    type('Preis in €', '9,50');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    expect(await within(sheet()).findByText(KEY_REUSED)).toBeTruthy();
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    await waitFor(() => expect(fake.calls.create).toHaveLength(2));
+    expect(fake.calls.create[1]?.idempotency_key).not.toBe(fake.calls.create[0]?.idempotency_key);
+  });
+
+  it(`bietet höchstens ${MAX_MENU_ITEM_SIZES} Größen an`, async () => {
+    renderPage();
+    await openNew();
+    const add = within(sheet()).getByRole('button', { name: /^Größe hinzufügen/ });
+    for (let n = 1; n < MAX_MENU_ITEM_SIZES + 3; n += 1) fireEvent.click(add);
+    expect(within(sheet()).getAllByLabelText('Preis in €')).toHaveLength(MAX_MENU_ITEM_SIZES);
+    expect(add.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('zeigt dieselbe Meldung, wenn der Server den Preis vermisst', async () => {
+    renderPage(fakeApi({ create: () => ({ status: 'price_missing' }) }));
+    await openNew();
+    type('Name', 'Pizza Spezial (erfunden)');
+    type('Preis in €', '9,50');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    expect(await within(sheet()).findByText(PRICE_MISSING)).toBeTruthy();
+  });
+
+  it('verlangt einen Namen', async () => {
+    const fake = renderPage();
+    await openNew();
+    type('Preis in €', '9,50');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    expect(within(sheet()).getByText('Bitte einen Namen eingeben.')).toBeTruthy();
+    expect(fake.calls.create).toEqual([]);
+  });
+
+  it('legt ein Gericht mit einem Preis in der gewählten Kategorie an, ohne Größennamen', async () => {
+    const fake = renderPage();
+    await openNew();
+    type('Name', 'Fanta (erfunden)');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Getränke (erfunden)' }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '19 %' }));
+    type('Preis in €', '2,50');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.calls.create).toHaveLength(1);
+    const sent = fake.calls.create[0];
+    expect(sent).toMatchObject({
+      category_id: DRINKS,
+      name: 'Fanta (erfunden)',
+      tax_rate: 'standard',
+      variants: [],
+      default_price_cents: 250,
+    });
+    expect(sent?.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(sent).not.toHaveProperty('item_number');
+    expect(await screen.findByText('Fanta (erfunden)')).toBeTruthy();
+    expect(
+      screen.getAllByText('Fanta (erfunden) angelegt. Gilt ab dem nächsten Anruf.').length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('legt ein Gericht mit zwei Größen und Nummer an', async () => {
+    const fake = renderPage();
+    await openNew();
+    type('Name', 'Pizza Spezial (erfunden)');
+    type('Nummer · freiwillig', '45');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Größe hinzufügen' }));
+    const sizes = within(sheet()).getAllByLabelText('Größe');
+    const prices = within(sheet()).getAllByLabelText('Preis in €');
+    fireEvent.change(sizes[0] as HTMLElement, { target: { value: 'klein' } });
+    fireEvent.change(prices[0] as HTMLElement, { target: { value: '8' } });
+    fireEvent.change(sizes[1] as HTMLElement, { target: { value: 'groß' } });
+    fireEvent.change(prices[1] as HTMLElement, { target: { value: '11,5' } });
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    await waitFor(() => expect(fake.calls.create).toHaveLength(1));
+    expect(fake.calls.create[0]).toMatchObject({
+      category_id: PIZZA,
+      tax_rate: 'reduced',
+      item_number: '45',
+      variants: [
+        { name: 'klein', price_cents: 800 },
+        { name: 'groß', price_cents: 1150 },
+      ],
+    });
+    expect(fake.calls.create[0]).not.toHaveProperty('default_price_cents');
+  });
+
+  it('verlangt bei mehreren Größen je Größe Name und Preis, und keine doppelt', async () => {
+    const fake = renderPage();
+    await openNew();
+    type('Name', 'Pizza Spezial (erfunden)');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Größe hinzufügen' }));
+    const sizes = within(sheet()).getAllByLabelText('Größe');
+    const prices = within(sheet()).getAllByLabelText('Preis in €');
+    fireEvent.change(sizes[0] as HTMLElement, { target: { value: 'klein' } });
+    fireEvent.change(prices[0] as HTMLElement, { target: { value: '8' } });
+    fireEvent.change(prices[1] as HTMLElement, { target: { value: '9' } });
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    expect(within(sheet()).getByText('Bitte die Größe benennen.')).toBeTruthy();
+    fireEvent.change(within(sheet()).getAllByLabelText('Größe')[1] as HTMLElement, {
+      target: { value: 'klein' },
+    });
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    expect(within(sheet()).getByText('Jede Größe darf es nur einmal geben.')).toBeTruthy();
+    expect(fake.calls.create).toEqual([]);
+  });
+
+  it('nennt eine vergebene Nummer am Feld', async () => {
+    renderPage(fakeApi({ create: () => ({ status: 'item_number_taken' }) }));
+    await openNew();
+    type('Name', 'Pizza Spezial (erfunden)');
+    type('Nummer · freiwillig', '23');
+    type('Preis in €', '9,50');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    expect(await within(sheet()).findByText('Nummer 23 gibt es schon.')).toBeTruthy();
+  });
+
+  it('schickt nach unklarem Ausgang denselben Schlüssel noch einmal', async () => {
+    let first = true;
+    const fake = renderPage(
+      fakeApi({
+        create: () => {
+          if (!first) return undefined;
+          first = false;
+          return { status: 'unclear' };
+        },
+      }),
+    );
+    await openNew();
+    type('Name', 'Pizza Spezial (erfunden)');
+    type('Preis in €', '9,50');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    await within(sheet()).findByText(/Noch einmal speichern schadet nicht/);
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    await waitFor(() => expect(fake.calls.create).toHaveLength(2));
+    expect(fake.calls.create[1]?.idempotency_key).toBe(fake.calls.create[0]?.idempotency_key);
+  });
+
+  it('sperrt „Neuer Artikel“ ohne Verbindung sichtbar', async () => {
+    renderPage(fakeApi(), 'offline');
+    const button = await screen.findByRole('button', { name: /^Neuer Artikel/ });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Speisekarte: von der Karte nehmen und wiederherstellen', () => {
+  it('fragt nach, nimmt das Gericht von der Karte und zeigt es unter „Von der Karte genommen“', async () => {
+    const fake = renderPage();
+    await openEdit(FUNGHI_NAME);
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Von der Karte nehmen' }));
+    const ask = await screen.findByRole('dialog', { name: `${FUNGHI_NAME} von der Karte nehmen?` });
+    expect(within(ask).getByText('Größen und Preise bleiben gespeichert.')).toBeTruthy();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Von der Karte nehmen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.calls.archive).toEqual([FUNGHI]);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: `Bearbeiten: ${FUNGHI_NAME}` })).toBeNull(),
+    );
+    const archive = screen.getByRole('region', { name: 'Von der Karte genommen' });
+    expect(within(archive).getByText(`23 · ${FUNGHI_NAME}`)).toBeTruthy();
+    expect(
+      screen.getAllByText(`${FUNGHI_NAME} ist von der Karte. Wiederherstellen geht unten.`).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('kehrt aus der Rückfrage ohne Änderung zum Gericht zurück, die Preiseingabe bleibt', async () => {
+    const fake = renderPage();
+    await openEdit(FUNGHI_NAME);
+    type('Groß in €', '12,90');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Von der Karte nehmen' }));
+    const ask = await screen.findByRole('dialog', { name: `${FUNGHI_NAME} von der Karte nehmen?` });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Zurück' }));
+    expect(await screen.findByRole('dialog', { name: FUNGHI_NAME })).toBeTruthy();
+    expect((within(sheet()).getByLabelText('Groß in €') as HTMLInputElement).value).toBe('12,90');
+    expect(document.activeElement).toBe(
+      within(sheet()).getByRole('button', { name: 'Von der Karte nehmen' }),
+    );
+    expect(fake.calls.archive).toEqual([]);
+  });
+
+  it('beginnt nach dem Schließen des Blatts wieder mit den Preisen vom Server', async () => {
+    renderPage();
+    await openEdit(FUNGHI_NAME);
+    type('Groß in €', '12,90');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Zurück' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await openEdit(FUNGHI_NAME);
+    expect((within(sheet()).getByLabelText('Groß in €') as HTMLInputElement).value).toBe('11,50');
+  });
+
+  it('listet Abgenommenes mit Preisen und stellt es mit einem Tipp wieder her', async () => {
+    const fake = renderPage();
+    const archive = await screen.findByRole('region', { name: 'Von der Karte genommen' });
+    fireEvent.click(within(archive).getByRole('button', { name: 'Ansehen (1)' }));
+    expect(within(archive).getByText(`31 · ${HAWAII_NAME}`)).toBeTruthy();
+    expect(readable(within(archive).getByText(/klein 8,00/).textContent)).toContain('groß 11,00');
+    expect(within(archive).getByText('Preise und Größen bleiben gespeichert.')).toBeTruthy();
+    fireEvent.click(
+      within(archive).getByRole('button', { name: `Wiederherstellen: ${HAWAII_NAME}` }),
+    );
+    await waitFor(() => expect(fake.calls.restore).toEqual([HAWAII]));
+    expect(await screen.findByRole('button', { name: `Bearbeiten: ${HAWAII_NAME}` })).toBeTruthy();
+    expect(
+      screen.getAllByText(`${HAWAII_NAME} ist wieder auf der Karte, mit den alten Preisen.`).length,
+    ).toBeGreaterThan(0);
+    expect(within(archive).getByText('Nichts von der Karte genommen.')).toBeTruthy();
+  });
+
+  it('zeigt die Karte auch dann, wenn die Liste des Abgenommenen nicht lädt', async () => {
+    renderPage(fakeApi({ maintenance: () => ({ status: 'failed' }) }));
+    expect(await screen.findByRole('button', { name: `Bearbeiten: ${FUNGHI_NAME}` })).toBeTruthy();
+    const archive = screen.getByRole('region', { name: 'Von der Karte genommen' });
+    expect(within(archive).getByText(/lädt gerade nicht/)).toBeTruthy();
+  });
+});

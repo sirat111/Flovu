@@ -23,6 +23,8 @@ export type Allergen = z.infer<typeof AllergenSchema>;
 // Ohne Dubletten: dasselbe Allergen darf je Artikel nicht zweimal vorkommen.
 export const AllergensSchema = z
   .array(AllergenSchema)
+  // Mehr als die Liste hat, kann es ohne Dublette nicht geben; die Grenze greift vor der Dublettenpruefung.
+  .max(AllergenSchema.options.length)
   .refine((list) => new Set(list).size === list.length, {
     message: 'allergens must not contain duplicates',
   });
