@@ -97,6 +97,21 @@ export {
   type ListDeliveryPlacesOptions,
   type SuggestDeliveryStreetsOptions,
 } from './delivery-places.js';
+// Pflege der Lieferzonen und der Abholzeit durch den Inhaber (FA-17, Q47)
+export {
+  createDeliveryZone,
+  updateDeliveryZone,
+  addDeliveryZoneArea,
+  removeDeliveryZoneArea,
+  archiveDeliveryZone,
+  setPickupTime,
+  type CreateDeliveryZoneResult,
+  type UpdateDeliveryZoneResult,
+  type AddDeliveryZoneAreaResult,
+  type DeliveryZoneCommandResult,
+  type SetPickupTimeResult,
+} from './delivery-zone-commands.js';
+export { readDeliveryZones, type ReadDeliveryZonesOptions } from './delivery-zone-reads.js';
 // Artikelsuche fuer die Annahme per Nummer oder Name
 export { findMenuItemSuggestions } from './menu-item-suggestions.js';
 // Karte zum Bestellen fuer die Annahme

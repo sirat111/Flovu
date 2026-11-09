@@ -105,4 +105,10 @@ describe('view-url: Seiten des Inhaberbereichs', () => {
       expect(isOwnerPath(path), path).toBe(false);
     }
   });
+
+  it('kennt die Lieferzonen unter „/inhaber/lieferzonen"', () => {
+    expect(pathForOwnerView('zones')).toBe('/inhaber/lieferzonen');
+    expect(ownerViewFromPath('/inhaber/lieferzonen/')).toBe('zones');
+    expect(isOwnerPath(pathForOwnerView('zones'))).toBe(true);
+  });
 });

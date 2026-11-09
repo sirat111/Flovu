@@ -30,9 +30,10 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   menu_categories: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   menu_items: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   menu_item_variants: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
-  // Liefer-Stammdaten (delivery-rls-grants.db.test.ts) — nur lesen im Piloten
-  delivery_zones: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  delivery_zone_areas: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
+  // spaltenweise geaendert (siehe COLUMN_UPDATE). Ein Ort ist eine ganze Zeile: hinzufuegen oder loeschen.
+  delivery_zones: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  delivery_zone_areas: { SELECT: true, INSERT: true, UPDATE: false, DELETE: true },
   opening_hours: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
   closures: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
   // Options-Stammdaten (menu-option-rls-grants.db.test.ts) — nur lesen im Piloten
@@ -145,17 +146,31 @@ const COLUMN_UPDATE: Record<
       'tenant_id',
     ],
   },
-  // Raster und Hervorhebung stellt nur der Inhaber um; die Laufzeitrolle liest sie heute nur (ADR 0019).
+  // Raster und Hervorhebung stellt nur der Inhaber um; die Laufzeitrolle liest sie heute nur (ADR 0019). Die
+  // Abholzeit pflegt der Inhaber auf der Seite der Lieferzonen (Migration 0024).
   tenants: {
-    updatable: [],
+    updatable: ['pickup_time_minutes'],
     notUpdatable: [
+      'id',
+      'name',
+      'timezone',
+      'business_day_cutoff',
       'delivery_time_step_minutes',
       'delivery_time_max_minutes',
       'pickup_time_step_minutes',
       'pickup_time_max_minutes',
-      'pickup_time_minutes',
       'preorder_highlight_minutes',
     ],
+  },
+  delivery_zones: {
+    updatable: [
+      'name',
+      'delivery_time_minutes',
+      'delivery_fee_cents',
+      'min_order_cents',
+      'archived_at',
+    ],
+    notUpdatable: ['id', 'tenant_id'],
   },
   order_customer_details: {
     updatable: [
