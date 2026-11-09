@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OrderingMenuSchema, type DaySummaryResponse } from '@fluvo/schemas';
 import type { GetMenuResult } from '../api/new-order';
 import type { GetDaySummaryResult, OwnerDayApi } from '../api/owner-day';
+import type { OwnerStaffApi } from '../api/owner-staff';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { OwnerOverview } from './OwnerOverview';
 
@@ -58,6 +59,58 @@ const menuOk = {
   getMenu: (): Promise<GetMenuResult> => Promise.resolve({ status: 'ok', menu: MENU }),
 };
 
+const staffOk: Pick<OwnerStaffApi, 'listPeople' | 'listDevices'> = {
+  listPeople: () =>
+    Promise.resolve({
+      status: 'ok',
+      people: [
+        {
+          id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000001',
+          display_name: 'Sven (erfunden)',
+          role: 'owner',
+          active: true,
+          has_pin: true,
+        },
+        {
+          id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000002',
+          display_name: 'Jana (erfunden)',
+          role: 'annahme',
+          active: true,
+          has_pin: true,
+        },
+        {
+          id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000003',
+          display_name: 'Lea (erfunden)',
+          role: 'annahme',
+          active: false,
+          has_pin: true,
+        },
+      ],
+    }),
+  listDevices: () =>
+    Promise.resolve({
+      status: 'ok',
+      devices: [
+        {
+          id: '0e0e0e0e-0e0e-4e0e-8e0e-000000000001',
+          kind: 'annahme_tablet',
+          label: null,
+          registered_at: '2026-10-02T08:00:00.000Z',
+          revoked_at: null,
+          current: true,
+        },
+        {
+          id: '0e0e0e0e-0e0e-4e0e-8e0e-000000000002',
+          kind: 'annahme_tablet',
+          label: null,
+          registered_at: '2026-09-02T08:00:00.000Z',
+          revoked_at: '2026-10-01T08:00:00.000Z',
+          current: false,
+        },
+      ],
+    }),
+};
+
 function renderOverview(
   api: OwnerDayApi,
   extra: {
@@ -66,19 +119,22 @@ function renderOverview(
   } = {},
 ) {
   const onShowMenu = vi.fn();
+  const onShowStaff = vi.fn();
   const onSessionExpired = vi.fn();
   const view = render(
     <OwnerOverview
       dayApi={api}
       menuApi={extra.menuApi ?? menuOk}
+      staffApi={staffOk}
       connection={extra.connection ?? 'online'}
       timezone={TZ}
       now={() => NOW}
       onShowMenu={onShowMenu}
+      onShowStaff={onShowStaff}
       onSessionExpired={onSessionExpired}
     />,
   );
-  return { onShowMenu, onSessionExpired, view };
+  return { onShowMenu, onShowStaff, onSessionExpired, view };
 }
 
 function statOf(label: string): string | null {
@@ -200,10 +256,12 @@ describe('OwnerOverview: Tageszahlen', () => {
       <OwnerOverview
         dayApi={api}
         menuApi={menuOk}
+        staffApi={staffOk}
         connection="offline"
         timezone={TZ}
         now={() => NOW}
         onShowMenu={() => undefined}
+        onShowStaff={() => undefined}
         onSessionExpired={() => undefined}
       />,
     );
@@ -231,15 +289,25 @@ describe('OwnerOverview: Bereiche', () => {
     expect(onShowMenu).toHaveBeenCalledTimes(1);
   });
 
+  it('führt über die Kachel zu Mitarbeitern und Geräten und nennt, was aktiv ist', async () => {
+    const { onShowStaff } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const areas = screen.getByRole('region', { name: 'Einstellen' });
+    const tile = within(areas).getByRole('link', { name: /^Mitarbeiter und Geräte/ });
+    expect(tile.getAttribute('href')).toBe('/inhaber/mitarbeiter');
+    await waitFor(() => expect(tile.textContent).toContain('2 Personen · 1 Gerät'));
+
+    fireEvent.click(tile, { button: 0 });
+    expect(onShowStaff).toHaveBeenCalledTimes(1);
+  });
+
   it('zeigt alle übrigen Bereiche als „Noch nicht da“, ohne Link', () => {
     renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
     const areas = screen.getByRole('region', { name: 'Einstellen' });
-    expect(within(areas).getAllByRole('link')).toHaveLength(1);
+    expect(within(areas).getAllByRole('link')).toHaveLength(2);
     for (const title of [
       'Tagesabschluss',
       'Lieferzonen',
       'Öffnungszeiten',
-      'Mitarbeiter und Geräte',
       'KI und Annahmestopp',
       'Protokoll',
     ]) {

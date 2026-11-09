@@ -299,7 +299,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       });
       api.register(ownerMenuRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });
-      api.register(staffAdminRoutes, { deps });
+      api.register(staffAdminRoutes, { deps, throttle: ownerMenuThrottle });
     },
     { prefix: API_PREFIX },
   );

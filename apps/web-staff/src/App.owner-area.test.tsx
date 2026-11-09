@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import type { AppProps } from './App';
 import type { OwnerDayApi } from './api/owner-day';
+import type { OwnerStaffApi } from './api/owner-staff';
 import type { OwnerMenuApi } from './api/owner-menu';
 import {
   ALEX,
@@ -71,6 +72,26 @@ const ownerDayApi: OwnerDayApi = {
     },
   }),
 };
+const ownerStaffApi: OwnerStaffApi = {
+  listPeople: async () => ({
+    status: 'ok',
+    people: [
+      {
+        id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000001',
+        display_name: 'Inhaber Test (erfunden)',
+        role: 'owner',
+        active: true,
+        has_pin: true,
+      },
+    ],
+  }),
+  listDevices: async () => ({ status: 'ok', devices: [] }),
+  createPerson: async () => ({ status: 'unclear' }),
+  setPin: async () => ({ status: 'unclear' }),
+  deactivate: async () => ({ status: 'unclear' }),
+  revokeDevice: async () => ({ status: 'unclear' }),
+  registerDevice: async () => ({ status: 'unclear' }),
+};
 const MENU_PATH = pathForOwnerView('menu');
 const PROFILE_PATH = pathForOwnerView('profile');
 
@@ -83,6 +104,7 @@ function renderApp(auth = fakeAuth(), extra: Partial<AppProps> = {}) {
       loadOwnerShell={loadOwnerShell}
       ownerMenuApi={ownerMenuApi}
       ownerDayApi={ownerDayApi}
+      ownerStaffApi={ownerStaffApi}
       {...extra}
     />,
   );
@@ -728,6 +750,25 @@ describe('Seiten des Inhaberbereichs', () => {
     await waitFor(() => expect(document.activeElement).toBe(profileHeading));
     expect(window.location.pathname).toBe(PROFILE_PATH);
     expect(document.title).toBe('Profil · Inhaber · fluvo');
+  });
+
+  it('führt über die Kachel zu Mitarbeitern und Geräten; Adresse und Titel folgen', async () => {
+    renderApp();
+    await ownerSignIn();
+    await findOwnerArea();
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Einstellen' })).getByRole('link', {
+        name: /^Mitarbeiter und Geräte/,
+      }),
+      { button: 0 },
+    );
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: 'Mitarbeiter und Geräte',
+    });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(window.location.pathname).toBe(pathForOwnerView('staff'));
+    expect(document.title).toBe('Mitarbeiter und Geräte · Inhaber · fluvo');
   });
 
   it('Zurück wechselt zwischen den Seiten und meldet erst hinter der ersten ab', async () => {

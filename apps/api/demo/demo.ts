@@ -1169,10 +1169,15 @@ async function main(): Promise<void> {
       post('/api/users', ownerPhoneCookie, {
         role: 'owner',
         displayName: 'Zweiter Inhaber (erfunden)',
+        idempotency_key: `demo-${randomUUID()}`,
       }),
     );
     const staffCreated = await expectStatus('POST /api/users (Annahme mit PIN)', 201, () =>
-      post('/api/users', ownerPhoneCookie, { displayName: 'Annahme (erfunden)', pin: PIN_STAFF }),
+      post('/api/users', ownerPhoneCookie, {
+        displayName: 'Annahme (erfunden)',
+        pin: PIN_STAFF,
+        idempotency_key: `demo-${randomUUID()}`,
+      }),
     );
     const staffId = requireField(staffCreated.json(), 'user_id');
     check(!staffCreated.body.includes(PIN_STAFF), 'PIN steht nicht in der Antwort');
@@ -1192,15 +1197,27 @@ async function main(): Promise<void> {
         payload: { kind: 'annahme_tablet' },
       }),
     );
+    const tabletRequest = {
+      kind: 'annahme_tablet',
+      label: 'Annahme-Tablet (erfunden)',
+      idempotency_key: `demo-${randomUUID()}`,
+    };
     const tabletRegistered = await expectStatus('POST /api/devices als Inhaber', 201, () =>
-      post('/api/devices', ownerPhoneCookie, {
-        kind: 'annahme_tablet',
-        label: 'Annahme-Tablet (erfunden)',
-      }),
+      post('/api/devices', ownerPhoneCookie, tabletRequest),
     );
     const tabletBody: unknown = tabletRegistered.json();
     const tabletId = requireField(tabletBody, 'device_id');
     const tabletToken = requireField(tabletBody, 'token');
+    const tabletAgain = await expectStatus(
+      'POST /api/devices erneut mit demselben Schlüssel',
+      409,
+      () => post('/api/devices', ownerPhoneCookie, tabletRequest),
+    );
+    check(
+      stringField(tabletAgain.json(), 'error') === 'code_already_issued' &&
+        !tabletAgain.body.includes(tabletToken),
+      'Wiederholung legt kein zweites Gerät an und gibt den Code nicht noch einmal heraus',
+    );
     print(
       `   Tablet ${short(tabletId)}, Token ${tabletToken.slice(0, 6)}… (wird nie wieder angezeigt, nur als Hash gespeichert).`,
     );
@@ -1255,7 +1272,10 @@ async function main(): Promise<void> {
     );
     // Ein Wegwerf-Tablet registrieren und widerrufen, um „widerrufen → 401" zu zeigen.
     const scrapDevice = await expectStatus('POST /api/devices (Wegwerf-Tablet)', 201, () =>
-      post('/api/devices', ownerPhoneCookie, { kind: 'annahme_tablet' }),
+      post('/api/devices', ownerPhoneCookie, {
+        kind: 'annahme_tablet',
+        idempotency_key: `demo-${randomUUID()}`,
+      }),
     );
     const scrapBody: unknown = scrapDevice.json();
     const scrapId = requireField(scrapBody, 'device_id');
@@ -1309,7 +1329,10 @@ async function main(): Promise<void> {
     );
     print(`   Angemeldet seit ${signedInAt ?? '—'}, Geschäftstag ${businessDay ?? '—'}.`);
     await expectStatus('POST /api/users als Mitarbeiter', 403, () =>
-      post('/api/users', staffCookie, { displayName: 'Kollege (erfunden)' }),
+      post('/api/users', staffCookie, {
+        displayName: 'Kollege (erfunden)',
+        idempotency_key: `demo-${randomUUID()}`,
+      }),
     );
 
     // ------------------------------------------------------------------ 10) Bestellung anlegen

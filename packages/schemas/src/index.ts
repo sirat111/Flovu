@@ -312,6 +312,8 @@ export {
   type RegisterDeviceError,
   RegisterDeviceResultSchema,
   type RegisterDeviceResult,
+  DeviceRegisteredPayloadSchema,
+  type DeviceRegisteredPayload,
 } from './register-device.js';
 export {
   SignInInputSchema,
@@ -359,6 +361,8 @@ export {
   type CreateStaffUserError,
   CreateStaffUserResultSchema,
   type CreateStaffUserResult,
+  StaffCreatedPayloadSchema,
+  type StaffCreatedPayload,
   SetStaffPinInputSchema,
   type SetStaffPinInput,
   SetStaffPinErrorSchema,
@@ -378,6 +382,16 @@ export {
   RevokeDeviceResultSchema,
   type RevokeDeviceResult,
 } from './staff-admin.js';
+export {
+  StaffPersonSchema,
+  type StaffPerson,
+  StaffPeopleResponseSchema,
+  type StaffPeopleResponse,
+  StaffDeviceSchema,
+  type StaffDevice,
+  StaffDevicesResponseSchema,
+  type StaffDevicesResponse,
+} from './http/staff-reads.js';
 
 // HTTP-Grenze: Route-Bodies als abgeleitete, engere Projektionen der Kern-Eingaben
 export {

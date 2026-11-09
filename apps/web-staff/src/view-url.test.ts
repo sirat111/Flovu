@@ -75,13 +75,14 @@ describe('view-url: Ansicht → Pfad', () => {
 
 // Seiten des Inhaberbereichs: `/inhaber` ist die Übersicht, darunter je Seite ein Pfad. Ein unbekannter Pfad im
 // Bereich fällt auf die Übersicht zurück, damit eine alte Adresse nie in eine leere Seite führt.
-const OWNER_VIEWS: readonly OwnerView[] = ['overview', 'menu', 'profile'];
+const OWNER_VIEWS: readonly OwnerView[] = ['overview', 'menu', 'profile', 'staff'];
 
 describe('view-url: Seiten des Inhaberbereichs', () => {
   it('schreibt Übersicht, Speisekarte und Profil als eigene Pfade unter „/inhaber"', () => {
     expect(pathForOwnerView('overview')).toBe('/inhaber');
     expect(pathForOwnerView('menu')).toBe('/inhaber/speisekarte');
     expect(pathForOwnerView('profile')).toBe('/inhaber/profil');
+    expect(pathForOwnerView('staff')).toBe('/inhaber/mitarbeiter');
   });
 
   it('findet aus dem Pfad jeder Seite dieselbe Seite wieder, auch mit Schrägstrich am Ende', () => {

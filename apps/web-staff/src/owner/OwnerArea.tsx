@@ -13,6 +13,7 @@ import {
 import type { SessionInfo } from '@fluvo/schemas';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerMenuApi } from '../api/owner-menu';
+import type { OwnerStaffApi } from '../api/owner-staff';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { BrandButton, NoteIcon } from '../icons';
 import { formatBusinessDay, formatClock } from '../orders/format';
@@ -49,6 +50,7 @@ const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
   overview: 'Übersicht',
   menu: 'Speisekarte',
   profile: 'Profil',
+  staff: 'Mitarbeiter und Geräte',
 };
 
 interface Said {
@@ -104,6 +106,7 @@ export function OwnerArea({
   load,
   api,
   dayApi,
+  staffApi,
   connection,
   onLeave,
   onSessionExpired,
@@ -113,6 +116,7 @@ export function OwnerArea({
   readonly load: LoadOwnerShell;
   readonly api: OwnerMenuApi;
   readonly dayApi: OwnerDayApi;
+  readonly staffApi: OwnerStaffApi;
   readonly connection: ConnectionStatus;
   readonly onLeave: () => void;
   readonly onSessionExpired: () => void;
@@ -219,6 +223,7 @@ export function OwnerArea({
             session={session}
             menuApi={api}
             dayApi={dayApi}
+            staffApi={staffApi}
             connection={connection}
             leave={leave}
             onLeave={onLeave}
