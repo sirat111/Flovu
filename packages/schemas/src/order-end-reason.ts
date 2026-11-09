@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { multiLineText } from './street.js';
 
 // Pflichtgruende fuer End- und Storno-Uebergaenge: feste Grundlisten je Art, fuer jedes Restaurant
 // gleich. Im Ereignis steht nur der Code, nie Freitext.
@@ -46,3 +47,5 @@ export type CancelReasonCode = z.infer<typeof CancelReasonCodeSchema>;
 // Freitext nur bei `sonstiges`, Klasse a. Die Grenze schuetzt die Spalte gegen Aufblaehung; die
 // Oberflaeche weist darauf hin, keine Namen, Nummern oder Adressen einzutragen.
 export const MAX_END_REASON_NOTE_LENGTH = 200;
+// Storno und Ende ohne Zahlung tragen dieselbe Notiz.
+export const EndReasonNoteSchema = multiLineText(MAX_END_REASON_NOTE_LENGTH);

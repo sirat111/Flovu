@@ -7,10 +7,7 @@ import { NonNegativeCentsSchema, type Cents } from './money.js';
 import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema } from './order-type.js';
 import { ConfirmedMinutesSchema, refineOneTime, RequestedTimeSchema } from './order-time.js';
-import {
-  NO_CONTROL_OR_FORMAT_CHARS,
-  NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS,
-} from './street.js';
+import { multiLineText, singleLineText } from './street.js';
 
 // Alle Kanaele rufen dieselbe Form auf; `channel` ist nur Information fuers Ereignis.
 //
@@ -70,13 +67,7 @@ const CreateOrderItemSchema = z
       })
       .readonly()
       .optional(),
-    note: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MAX_POSITION_NOTE_LENGTH)
-      .regex(NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS)
-      .optional(),
+    note: multiLineText(MAX_POSITION_NOTE_LENGTH).optional(),
   })
   .strict();
 // `amendOrder` nimmt dieselbe Positions-Form.
@@ -96,27 +87,9 @@ const CreateOrderBaseShape = {
   // wird abgeschnitten, nur Leerraum ist keine Angabe (wie bei der Positionsnotiz). Die Rufnummer bleibt
   // sonst wie eingegeben (keine Normalisierung, Q70).
   // Steuer- und unsichtbare Zeichen wie bei den Adressfeldern; die Notiz darf Zeilenumbrueche tragen.
-  contact_name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(MAX_CONTACT_NAME_LENGTH)
-    .regex(NO_CONTROL_OR_FORMAT_CHARS)
-    .optional(),
-  contact_phone: z
-    .string()
-    .trim()
-    .min(1)
-    .max(MAX_CONTACT_PHONE_LENGTH)
-    .regex(NO_CONTROL_OR_FORMAT_CHARS)
-    .optional(),
-  note: z
-    .string()
-    .trim()
-    .min(1)
-    .max(MAX_NOTE_LENGTH)
-    .regex(NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS)
-    .optional(),
+  contact_name: singleLineText(MAX_CONTACT_NAME_LENGTH).optional(),
+  contact_phone: singleLineText(MAX_CONTACT_PHONE_LENGTH).optional(),
+  note: multiLineText(MAX_NOTE_LENGTH).optional(),
   // Tatsache der Eingangsschicht (die manuelle Annahme hat die Bestellung gesehen), nie aus `channel`
   // abgeleitet. Fehlt sie, ist die Bestellung nicht quittiert. Optional statt `.default(false)`, damit
   // das Feld im Eingabetyp nicht Pflicht wird.

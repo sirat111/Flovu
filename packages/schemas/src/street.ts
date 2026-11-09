@@ -71,20 +71,25 @@ export const NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS = new RegExp(
   'u',
 );
 
-const optionalLocality = z
-  .string()
-  .trim()
-  .min(1)
-  .max(MAX_LOCALITY_LENGTH)
-  .regex(NO_CONTROL_OR_FORMAT_CHARS)
-  .nullable();
+// Die eine Form fuer Freitext: Rand-Leerraum ab, nicht leer, Laenge nach dem Abschneiden, dann die
+// Zeichenregel. Die Reihenfolge bestimmt Reihenfolge und Codes der Zod-Probleme. Einzeilig fuer Namen,
+// Rufnummer und Adressteile, mehrzeilig fuer Notizen.
+export function singleLineText(max: number) {
+  return z.string().trim().min(1).max(max).regex(NO_CONTROL_OR_FORMAT_CHARS);
+}
+
+export function multiLineText(max: number) {
+  return z.string().trim().min(1).max(max).regex(NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS);
+}
+
+const optionalLocality = singleLineText(MAX_LOCALITY_LENGTH).nullable();
 
 // Eine Zeile der Strassenliste — zugleich Zeile des neutralen CSV-Zwischenformats (Regel 10:
 // austauschbare Datenquelle), Ausgabe des OSM-Werkzeugs und Treffer der Suche. Eine Form, eine
 // Definition. `city`/`district` null = unbekannt (OSM traegt Ort/Ortsteil nicht ueberall).
 export const StreetRowSchema = z
   .object({
-    street: z.string().trim().min(1).max(MAX_STREET_NAME_LENGTH).regex(NO_CONTROL_OR_FORMAT_CHARS),
+    street: singleLineText(MAX_STREET_NAME_LENGTH),
     city: optionalLocality,
     district: optionalLocality,
     postal_code: z

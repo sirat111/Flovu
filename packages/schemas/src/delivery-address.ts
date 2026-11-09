@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NO_CONTROL_OR_FORMAT_CHARS } from './street.js';
+import { singleLineText } from './street.js';
 
 // Lieferadresse, Klasse a (ADR 0016): landet nur in `order_customer_details`, nie im Ereignis, in Logs
 // oder Fehlermeldungen. `city_district` dient der Zonen-Zuordnung. Gespeichert wird wie erfasst,
@@ -17,9 +17,7 @@ export const MAX_FLOOR_LENGTH = 50;
 // umgehen liesse: Das waere eine Angabe, und eine Bestellung mit Luecke saehe vollstaendig aus (ADR 0040,
 // Nachtrag 2026-11-04). Ein Nullbyte scheiterte sonst erst in der Datenbank. Sichtbares wie `-` oder `.`
 // bleibt erlaubt: Ob eine Angabe inhaltlich taugt, prueft der Eingang der KI, nicht diese Form.
-function addressField(max: number) {
-  return z.string().trim().min(1).max(max).regex(NO_CONTROL_OR_FORMAT_CHARS);
-}
+const addressField = singleLineText;
 
 export const DeliveryAddressSchema = z
   .object({
