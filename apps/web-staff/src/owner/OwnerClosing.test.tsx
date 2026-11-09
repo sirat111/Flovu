@@ -5,6 +5,7 @@ import type { CloseDayResult, GetClosingResult, OwnerClosingApi } from '../api/o
 import type { OrderCommandResult, OrdersApi } from '../api/orders';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { recordLiveTexts } from '../../test/live-regions';
+import { BackIcon } from '../icons';
 import { OwnerClosing } from './OwnerClosing';
 
 // Seite Tagesabschluss (Prototyp inhaber-tagesabschluss, FA-16 Schritt b, ADR 0033 — ohne Geld): „noch offen“ oder
@@ -144,6 +145,15 @@ describe('OwnerClosing: Stand des Tages', () => {
       name: 'Tagesabschluss Di., 6.10.',
     });
     await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('zeigt den Weg zur Übersicht mit dem Zurück-Pfeil wie die übrigen Inhaber-Seiten', async () => {
+    const { container: reference } = render(<BackIcon />);
+    const expected = reference.querySelector('svg')?.outerHTML;
+    renderClosing(closingApi([{ status: 'ok', closing: OPEN_DAY }]).api);
+    const back = await screen.findByRole('link', { name: 'Übersicht' });
+    expect(expected).toBeDefined();
+    expect(back.querySelector('svg')?.outerHTML).toBe(expected);
   });
 
   it('sagt groß, wie viele noch offen sind, und sperrt das Abschließen mit Grund', async () => {

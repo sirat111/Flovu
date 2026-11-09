@@ -51,7 +51,8 @@ describe('Bereichswahl beim Start', () => {
     const heading = await findChoice();
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(areaTile('Annahme').textContent).toContain('Bestellungen annehmen');
-    expect(areaTile('Inhaber')).toBeDefined();
+    expect(areaTile('Inhaber').textContent).toContain('Karte, Zeiten, Tagesabschluss');
+    expect(areaTile('Inhaber').textContent).not.toContain('Noch im Aufbau');
     expect(screen.getByText('Danach tippst du deinen Namen und deine PIN.')).toBeDefined();
   });
 
