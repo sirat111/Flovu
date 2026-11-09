@@ -10,6 +10,7 @@ import * as dbModule from '@fluvo/db';
 const ALLOWED_EXPORTS = [
   'appendOrderEvent',
   'assertDatabaseEnv',
+  'canonicalOrderId',
   'findSessionByToken',
   'hashAuthToken',
   'pgError',

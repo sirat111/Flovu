@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import {
   acknowledgeOrder,
   advanceOrder,
@@ -16,24 +16,21 @@ import {
   rescheduleOrder,
   readTodayOrders,
   searchOrderIdsByPhoneSuffix,
-  type RowIssue,
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
   AcknowledgeOrderBodySchema,
-  AcknowledgeOrderInputSchema,
   AdvanceOrderBodySchema,
   AmendOrderBodySchema,
   CancelOrderBodySchema,
   ChangeOrderNoteBodySchema,
-  ChangeOrderNoteInputSchema,
   type ChangeOrderNoteResult,
   CompleteDeliveryAddressBodySchema,
-  CompleteDeliveryAddressInputSchema,
   type CompleteDeliveryAddressResult,
   CreateOrderBodySchema,
   DayOrdersResponseSchema,
   DoneOrdersResponseSchema,
+  type FieldIssue,
   OpenOrdersResponseSchema,
   OrderDetailSchema,
   OrderHistoryResponseSchema,
@@ -46,12 +43,12 @@ import {
   PhoneSuffixSearchBodySchema,
   PhoneSuffixSearchResponseSchema,
   RescheduleOrderBodySchema,
-  RescheduleOrderInputSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { logInvalidResponse } from '../maintenance-notes.js';
 import { createSeenOnce } from '../seen-once.js';
-import { actorOf, authOf } from '../plugins/auth.js';
+import { actorOf, authOf, deviceThrottleKey } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Tenant, Rolle und Akteur kommen nur aus der Sitzung; die Body-Schemas sind strict und kennen diese
@@ -75,32 +72,6 @@ export interface OrderRoutesOptions {
   // andere nicht.
   readonly amendThrottle: KeyedThrottle;
   readonly noteThrottle: KeyedThrottle;
-}
-
-// Verletzt die eigene Antwort ihr Schema, ist das ein Programmfehler: 500 ueber den Fehler-Handler. Damit er
-// aufklaerbar bleibt, steht vorher je Problem Feldpfad und Zod-Code im Log, nie ein Wert.
-interface SchemaIssue {
-  readonly path: ReadonlyArray<PropertyKey>;
-  readonly code: string;
-}
-
-function logInvalidResponse(
-  request: FastifyRequest,
-  tenantId: string,
-  issues: ReadonlyArray<SchemaIssue>,
-): void {
-  request.log.error(
-    {
-      event: 'invalid_response',
-      tenant_id: tenantId,
-      route: request.routeOptions.url,
-      issues: issues.map((issue) => ({
-        path: issue.path.map((segment) => String(segment)).join('.'),
-        code: issue.code,
-      })),
-    },
-    'order route: response does not match the schema',
-  );
 }
 
 // Wie viele Log-Anlaesse (unvollstaendige Bestellung, gekuerzte Liste) sich die Route merkt, um jeden
@@ -139,8 +110,8 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const now = opts.deps.now();
     const limit = opts.listLimit;
     // Ursachen ausgesonderter Zeilen (nur Pfad und Code) — fuers Log, nie fuer die Antwort.
-    const rowIssues = new Map<string, readonly RowIssue[]>();
-    const onInvalidRow = (orderId: string, issues: readonly RowIssue[]): void => {
+    const rowIssues = new Map<string, readonly FieldIssue[]>();
+    const onInvalidRow = (orderId: string, issues: readonly FieldIssue[]): void => {
       rowIssues.set(orderId, issues);
     };
     const page =
@@ -181,7 +152,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
           : DayOrdersResponseSchema;
     const checked = schema.safeParse(page);
     if (!checked.success) {
-      logInvalidResponse(request, auth.tenantId, checked.error.issues);
+      logInvalidResponse(request, 'invalid_response', auth.tenantId, checked.error);
       throw new Error('GET /orders: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -194,10 +165,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
   // protokolliert, je Bestellung und Problemart einmal. Statischer Pfad, gewinnt gegen `/orders/:id`.
   const throttleOutageSnapshot = throttlePreHandler(
     opts.outageSnapshotThrottle,
-    (request) => {
-      const auth = authOf(request);
-      return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-    },
+    deviceThrottleKey,
     opts.deps.now,
     'throttle.outage_snapshot',
   );
@@ -207,7 +175,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     { preHandler: throttleOutageSnapshot },
     async (request, reply) => {
       const auth = authOf(request);
-      const rowIssues = new Map<string, readonly RowIssue[]>();
+      const rowIssues = new Map<string, readonly FieldIssue[]>();
       const now = opts.deps.now();
       const page = await withTenant(auth.tenantId, (tx) =>
         readOutageOrders(tx, now, {
@@ -228,7 +196,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       }
       const checked = OutageOrdersResponseSchema.safeParse({ ...page, tenant_id: auth.tenantId });
       if (!checked.success) {
-        logInvalidResponse(request, auth.tenantId, checked.error.issues);
+        logInvalidResponse(request, 'invalid_response', auth.tenantId, checked.error);
         throw new Error('GET /orders/outage-snapshot: Antwort entspricht nicht dem Lese-Schema');
       }
       return reply.code(200).send(checked.data);
@@ -243,7 +211,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     if (!result.ok) return reply.code(404).send({ error: 'not_found' });
     const checked = OrderDetailSchema.safeParse(result.detail);
     if (!checked.success) {
-      logInvalidResponse(request, auth.tenantId, checked.error.issues);
+      logInvalidResponse(request, 'invalid_response', auth.tenantId, checked.error);
       throw new Error('GET /orders/:id: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -278,7 +246,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       omitted: result.skipped.length,
     });
     if (!checked.success) {
-      logInvalidResponse(request, auth.tenantId, checked.error.issues);
+      logInvalidResponse(request, 'invalid_response', auth.tenantId, checked.error);
       throw new Error('GET /orders/:id/history: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -297,10 +265,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
   // Geraete-ID lebt nur im Speicher der Drossel und wird nie geloggt.
   const throttleSearch = throttlePreHandler(
     opts.searchThrottle,
-    (request) => {
-      const auth = authOf(request);
-      return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-    },
+    deviceThrottleKey,
     opts.deps.now,
     'throttle.search',
   );
@@ -315,7 +280,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     );
     const checked = PhoneSuffixSearchResponseSchema.safeParse(result);
     if (!checked.success) {
-      logInvalidResponse(request, auth.tenantId, checked.error.issues);
+      logInvalidResponse(request, 'invalid_response', auth.tenantId, checked.error);
       throw new Error('POST /orders/search: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -327,10 +292,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
   // Hinweis: `POST /orders` rechnet beim Anlegen neu.
   const throttlePreview = throttlePreHandler(
     opts.previewThrottle,
-    (request) => {
-      const auth = authOf(request);
-      return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-    },
+    deviceThrottleKey,
     opts.deps.now,
     'throttle.preview',
   );
@@ -343,20 +305,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const preview = await withTenant(auth.tenantId, (tx) => previewOrder(tx, body, now));
     const checked = OrderPreviewResponseSchema.safeParse(preview);
     if (!checked.success) {
-      // Aufklaerbar ohne Werte: nur Tenant, Routen-Muster und je Problem Feldpfad und Zod-Code — der
-      // Wert selbst (z. B. ein Zonenname) bleibt draussen. Danach 500 ueber den Fehler-Handler.
-      request.log.error(
-        {
-          event: 'invalid_preview_response',
-          tenant_id: auth.tenantId,
-          route: request.routeOptions.url,
-          issues: checked.error.issues.map((issue) => ({
-            path: issue.path.map((segment) => String(segment)).join('.'),
-            code: issue.code,
-          })),
-        },
-        'order preview: response does not match the schema',
-      );
+      logInvalidResponse(request, 'invalid_preview_response', auth.tenantId, checked.error);
       throw new Error('POST /orders/preview: Antwort entspricht nicht dem Antwort-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -399,7 +348,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const auth = authOf(request);
     const body = await parseBody(AcknowledgeOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const orderId = AcknowledgeOrderInputSchema.shape.order_id.safeParse(request.params.id);
+    const orderId = OrderIdSchema.safeParse(request.params.id);
     if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
     const result = await withTenant(auth.tenantId, (tx) =>
       acknowledgeOrder(
@@ -418,7 +367,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const auth = authOf(request);
     const body = await parseBody(CompleteDeliveryAddressBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const orderId = CompleteDeliveryAddressInputSchema.shape.order_id.safeParse(request.params.id);
+    const orderId = OrderIdSchema.safeParse(request.params.id);
     if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
     let result: CompleteDeliveryAddressResult;
     try {
@@ -448,19 +397,15 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
 
   // Aendern und Notiz sind je Geraet gedrosselt wie Suche und Vorschau, jede Route mit eigenem Budget. Gezaehlt
   // wird vor der Body-Pruefung, damit auch ungueltige Versuche Budget kosten.
-  const writeThrottleKey = (request: FastifyRequest) => {
-    const auth = authOf(request);
-    return { tenantId: auth.tenantId, deviceId: auth.deviceId };
-  };
   const throttleAmend = throttlePreHandler(
     opts.amendThrottle,
-    writeThrottleKey,
+    deviceThrottleKey,
     opts.deps.now,
     'throttle.amend',
   );
   const throttleNote = throttlePreHandler(
     opts.noteThrottle,
-    writeThrottleKey,
+    deviceThrottleKey,
     opts.deps.now,
     'throttle.note',
   );
@@ -474,7 +419,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
       const auth = authOf(request);
       const body = await parseBody(ChangeOrderNoteBodySchema, request.body, reply);
       if (body === undefined) return reply;
-      const orderId = ChangeOrderNoteInputSchema.shape.order_id.safeParse(request.params.id);
+      const orderId = OrderIdSchema.safeParse(request.params.id);
       if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
       let result: ChangeOrderNoteResult;
       try {
@@ -512,7 +457,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     }
     const checked = OrderTimeOptionsSchema.safeParse(result.options);
     if (!checked.success) {
-      logInvalidResponse(request, auth.tenantId, checked.error.issues);
+      logInvalidResponse(request, 'invalid_response', auth.tenantId, checked.error);
       throw new Error('GET /orders/:id/time: Antwort entspricht nicht dem Lese-Schema');
     }
     return reply.code(200).send(checked.data);
@@ -524,9 +469,7 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     const auth = authOf(request);
     const body = await parseBody(RescheduleOrderBodySchema, request.body, reply);
     if (body === undefined) return reply;
-    const orderId = RescheduleOrderInputSchema.options[0].shape.order_id.safeParse(
-      request.params.id,
-    );
+    const orderId = OrderIdSchema.safeParse(request.params.id);
     if (!orderId.success) return reply.code(404).send({ error: 'not_found' });
     const result = await withTenant(auth.tenantId, (tx) =>
       rescheduleOrder(

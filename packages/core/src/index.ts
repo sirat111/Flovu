@@ -180,7 +180,6 @@ export {
   searchOrderIdsByPhoneSuffix,
   type PhoneSuffixSearchResult,
 } from './phone-suffix-search.js';
-export type { RowIssue } from './order-list-rows.js';
 // Verlauf einer Bestellung (Akteur nur als Art)
 export {
   readOrderHistory,

@@ -4,6 +4,8 @@ import {
   OrderStatusSchema,
   OutageOrderSchema,
   OutagePositionRowsSchema,
+  fieldIssuesOf,
+  type FieldIssue,
   type IncompleteOrderListItem,
   type OutageOrder,
   type OutageOrdersResponse,
@@ -12,13 +14,12 @@ import {
   businessDayContext,
   hasBrokenDeliveryAddress,
   incompleteOf,
+  type InvalidRowHook,
   isDeliveryAddressPending,
-  issuesOf,
   listAddress,
   toCents,
   toIso,
   type Numeric,
-  type RowIssue,
 } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
 
@@ -31,7 +32,7 @@ import { TENANT } from './sql-helpers.js';
 export interface OutageReadOptions {
   readonly limit: number;
   // Wird je Zeile aufgerufen, die als `invalid_list_row` ausgesondert wurde.
-  readonly onInvalidRow?: (orderId: string, issues: readonly RowIssue[]) => void;
+  readonly onInvalidRow?: InvalidRowHook;
 }
 
 type OutageRow = {
@@ -58,9 +59,9 @@ function checkedOrder(
   row: OutageRow,
 ):
   | { readonly ok: true; readonly order: OutageOrder }
-  | { readonly ok: false; readonly issues: readonly RowIssue[] } {
+  | { readonly ok: false; readonly issues: readonly FieldIssue[] } {
   const positions = OutagePositionRowsSchema.safeParse(row.positions);
-  if (!positions.success) return { ok: false, issues: issuesOf(positions.error) };
+  if (!positions.success) return { ok: false, issues: fieldIssuesOf(positions.error) };
   const parsed = OutageOrderSchema.safeParse({
     id: row.id,
     order_number: row.order_number,
@@ -80,7 +81,7 @@ function checkedOrder(
   });
   return parsed.success
     ? { ok: true, order: parsed.data }
-    : { ok: false, issues: issuesOf(parsed.error) };
+    : { ok: false, issues: fieldIssuesOf(parsed.error) };
 }
 
 // Den Tenant setzt die Route aus der Sitzung; der Kern kennt ihn nur als Kontext der Transaktion.

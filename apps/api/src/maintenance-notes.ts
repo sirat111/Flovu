@@ -1,8 +1,9 @@
 import type { FastifyRequest } from 'fastify';
 import { fieldIssuesOf } from '@fluvo/schemas';
 
-// Gemeinsame Bausteine der Lesewege mit Einzelpruefung (Karte, Orte): Fehlpflege einmal je Tenant
-// loggen, und eine Antwort, die trotz Einzelpruefung ihr Schema verletzt, ohne Werte aufklaeren.
+// Gemeinsame Bausteine der Lesewege: Fehlpflege einmal je Tenant loggen (Karte, Orte), und eine Antwort, die
+// ihr Schema verletzt, ohne Werte aufklaeren (Karte, Orte, Strassen, Bestellungen). Danach antwortet die Route
+// 500 ueber den Fehler-Handler.
 
 // Wie viele Tenants sich die Entprellung merkt; der am laengsten nicht abgerufene faellt heraus.
 const NOTED_TENANTS = 1000;
@@ -44,6 +45,8 @@ const INVALID_RESPONSE_TEXT = {
   invalid_menu_response: 'menu: response does not match the schema',
   invalid_delivery_response: 'delivery places: response does not match the schema',
   invalid_street_response: 'streets: response does not match the schema',
+  invalid_response: 'order route: response does not match the schema',
+  invalid_preview_response: 'order preview: response does not match the schema',
 } as const;
 export type InvalidResponseEvent = keyof typeof INVALID_RESPONSE_TEXT;
 

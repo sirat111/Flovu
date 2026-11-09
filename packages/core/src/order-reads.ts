@@ -22,25 +22,27 @@ import {
   type OrderDetailPosition,
   type OrderListProblem,
   type OrderStatus,
+  StoredIdSchema,
 } from '@fluvo/schemas';
 import {
   businessDayContext,
   checkedIncompleteOf,
+  type Classified,
+  classifyPage,
   END_TYPES,
   hasBrokenDeliveryAddress,
   type InvalidRowHook,
+  invalidRow,
   isDeliveryAddressPending,
-  issuesOf,
   LIST_COLUMNS,
   overviewCandidate,
+  problemRow,
   reasonCodeOf,
   reasonMismatch,
   toCents,
   toIso,
   type ListRow,
   type Numeric,
-  type RowIssue,
-  UUID_PATTERN,
 } from './order-list-rows.js';
 import { computedTotalOf } from './order-pricing.js';
 import { dueAtOf } from './order-time.js';
@@ -89,25 +91,6 @@ type DoneRow = ListRow & {
   reason_code: string | null;
 };
 
-type Classified<Item> =
-  | { readonly kind: 'item'; readonly item: Item }
-  | {
-      readonly kind: 'incomplete';
-      readonly problem: OrderListProblem;
-      readonly issues: readonly RowIssue[];
-    };
-
-// Ursache einer ausgesonderten Zeile nur als Feldpfad und Zod-Code (nie Meldung oder Wert).
-function invalidRow(error: Parameters<typeof issuesOf>[0]): Classified<never> {
-  return { kind: 'incomplete', problem: 'invalid_list_row', issues: issuesOf(error) };
-}
-
-function problemRow(problem: OrderListProblem): Classified<never> {
-  return { kind: 'incomplete', problem, issues: [] };
-}
-
-// Eine Zeile, die die Listenform verletzt, kippt die Liste nicht (das waere ein 500 fuer alle), sondern
-// steht personenfrei in `incomplete` — wie in der Tagesliste.
 function classifyOpen(row: ListRow): Classified<OpenOrderListItem> {
   const status = OrderStatusSchema.safeParse(row.status);
   if (!status.success) return invalidRow(status.error);
@@ -141,27 +124,6 @@ function classifyDone(row: DoneRow): Classified<DoneOrderListItem> {
   });
   if (!item.success) return invalidRow(item.error);
   return { kind: 'item', item: item.data };
-}
-
-// Teilt eine (bereits begrenzte) Trefferseite: intakte Zeilen werden zu vollen Eintraegen,
-// inkonsistente zu markierten, gepruefte `incomplete`-Eintraegen.
-function classifyPage<Row extends ListRow, Item>(
-  page: readonly Row[],
-  classifyRow: (row: Row) => Classified<Item>,
-  options: OverviewReadOptions,
-): { orders: Item[]; incomplete: IncompleteOrderListItem[] } {
-  const orders: Item[] = [];
-  const incomplete: IncompleteOrderListItem[] = [];
-  for (const row of page) {
-    const result = classifyRow(row);
-    if (result.kind === 'item') {
-      orders.push(result.item);
-      continue;
-    }
-    if (result.problem === 'invalid_list_row') options.onInvalidRow?.(row.id, result.issues);
-    incomplete.push(checkedIncompleteOf(row, result.problem, 'readTodayOrders'));
-  }
-  return { orders, incomplete };
 }
 
 export interface OverviewReadOptions {
@@ -219,7 +181,7 @@ export async function readTodayOrders(
     const highlight = settings.rows[0]?.preorder_highlight_minutes;
     if (highlight === undefined) throw new Error('readTodayOrders: Tenant nicht lesbar');
     return {
-      ...classifyPage(oldestFirst, classifyOpen, options),
+      ...classifyPage(oldestFirst, classifyOpen, options, 'readTodayOrders'),
       truncated,
       server_time: now.toISOString(),
       preorder_highlight_minutes: highlight,
@@ -284,7 +246,7 @@ export async function readTodayOrders(
   const endedPage = endedTruncated ? endedRes.rows.slice(0, limit) : endedRes.rows;
   const noEventPage = noEventTruncated ? noEventRes.rows.slice(0, limit) : noEventRes.rows;
 
-  const { orders, incomplete } = classifyPage(endedPage, classifyDone, options);
+  const { orders, incomplete } = classifyPage(endedPage, classifyDone, options, 'readTodayOrders');
   for (const row of noEventPage) {
     incomplete.push(checkedIncompleteOf(row, 'end_state_without_event', 'readTodayOrders'));
   }
@@ -397,7 +359,7 @@ function detailCustomer(
 export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDetailResult> {
   // Eine ungueltige, fremde oder unbekannte ID gibt dasselbe `not_found` (kein Orakel): eine
   // fehlerhafte ID wird gar nicht erst an die Abfrage gereicht.
-  if (!UUID_PATTERN.test(orderId)) return { ok: false, reason: 'not_found' };
+  if (!StoredIdSchema.safeParse(orderId).success) return { ok: false, reason: 'not_found' };
 
   const headRes = await tx.execute<DetailHeadRow>(sql`
     select o.id, o.order_number, o.order_type, o.status, o.channel, o.acknowledged, o.is_preorder,

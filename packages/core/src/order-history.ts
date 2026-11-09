@@ -10,8 +10,11 @@ import {
   RemovalSnapshotSchema,
   type OrderHistoryEntry,
   type OrderHistoryEventType,
+  fieldIssuesOf,
+  StoredIdSchema,
+  type FieldIssue,
 } from '@fluvo/schemas';
-import { issuesOf, toIso, UUID_PATTERN, type Numeric, type RowIssue } from './order-list-rows.js';
+import { toIso, type Numeric } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
 
 // Leseweg des Verlaufs einer Bestellung (Seite „Heute", Detailblatt). `order_events` wird nur gelesen
@@ -26,7 +29,7 @@ import { TENANT } from './sql-helpers.js';
 export interface SkippedHistoryEntry {
   readonly seq: number;
   readonly type: OrderHistoryEventType;
-  readonly issues: readonly RowIssue[];
+  readonly issues: readonly FieldIssue[];
 }
 
 // Ein Eintrag, der bleibt, aber ein Feld verloren hat: ein Kanal ausserhalb der bekannten Werte (das
@@ -161,7 +164,7 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
   // Ungueltige, unbekannte und fremde IDs geben dasselbe `not_found` (kein Orakel; RLS macht fremd ==
   // unbekannt). Die Existenz entscheidet `orders`, damit eine Bestellung ohne Ereignisse einen leeren
   // Verlauf hat statt `not_found`.
-  if (!UUID_PATTERN.test(orderId)) return { ok: false, reason: 'not_found' };
+  if (!StoredIdSchema.safeParse(orderId).success) return { ok: false, reason: 'not_found' };
   const head = await tx.execute<{ id: string }>(
     sql`select o.id from orders o where o.id = ${orderId} and o.tenant_id = ${TENANT}`,
   );
@@ -208,7 +211,7 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
     const removed = revision === null ? undefined : removals.get(revision);
     const entry = OrderHistoryEntrySchema.safeParse(toCandidate(row, type.data, removed));
     if (!entry.success) {
-      skipped.push({ seq, type: type.data, issues: issuesOf(entry.error) });
+      skipped.push({ seq, type: type.data, issues: fieldIssuesOf(entry.error) });
       continue;
     }
     history.push(entry.data);
