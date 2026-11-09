@@ -145,50 +145,19 @@ describe('order.note_changed', () => {
   });
 });
 
-// Dieselbe Zeichenregel wie beim Anlegen und an der Adresse, nur der Zeilenumbruch bleibt erlaubt.
-// Steuer- und unsichtbare Zeichen verfaelschen Anzeige und Bon, ohne sichtbar zu sein.
-describe('ChangeOrderNoteInputSchema — characters', () => {
+// Die Zeichenregel der Eingabe prueft free-text-notes.test.ts; hier nur, dass der Route-Body sie teilt.
+describe('ChangeOrderNoteBodySchema — characters', () => {
   it.each([
     ['U+0000 null byte', '\u0000'],
     ['U+0007 bell', '\u0007'],
     ['U+200B zero width space', '\u200B'],
     ['U+202E bidi override', '\u202E'],
-  ] as const)('rejects %s alone, inside and at the edge like an address field', (_label, char) => {
+  ] as const)('rejects %s alone, inside and at the edge', (_label, char) => {
     for (const note of [char, `a${char}b`, `${char}ab`, `ab${char}`]) {
-      const result = ChangeOrderNoteInputSchema.safeParse({ ...INPUT, note });
-      expect(result.success, JSON.stringify(note)).toBe(false);
       expect(
-        result.error?.issues.map((issue) => ({ code: issue.code, path: issue.path })),
+        ChangeOrderNoteBodySchema.safeParse({ ...BODY, note }).success,
         JSON.stringify(note),
-      ).toContainEqual({ code: 'invalid_format', path: ['note'] });
-      expect(ChangeOrderNoteBodySchema.safeParse({ ...BODY, note }).success).toBe(false);
-    }
-  });
-
-  // Die Taste wechselt im Feld das Feld; ein Tab kommt nur ueber Einfuegen.
-  it('rejects a tab inside the note', () => {
-    expect(ChangeOrderNoteInputSchema.safeParse({ ...INPUT, note: 'Hof\tlinks' }).success).toBe(
-      false,
-    );
-  });
-
-  it('rejects a lone carriage return inside the note', () => {
-    expect(ChangeOrderNoteInputSchema.safeParse({ ...INPUT, note: 'Hof\rlinks' }).success).toBe(
-      false,
-    );
-  });
-
-  // Zusammengesetzte Emoji brauchen Variantenselektor (U+FE0F) und Verbinder (U+200D).
-  it('keeps line breaks, umlauts and emoji, composed ones included', () => {
-    for (const note of [
-      'Hof links\nzweite Tür (erfunden)',
-      'Hof links\r\nzweite Tür (erfunden)',
-      'Bitte nicht klingeln, Baby schläft 🍕 (erfunden)',
-      'Größe beachten: „Außentreppe“ (erfunden)',
-      'Danke \u2764\uFE0F (erfunden)',
-      'Grüße an die Küche \u{1F468}\u200D\u{1F373} (erfunden)',
-    ]) {
-      expect(ChangeOrderNoteInputSchema.parse({ ...INPUT, note }).note).toBe(note);
+      ).toBe(false);
     }
   });
 });
