@@ -199,7 +199,7 @@ describe.each(Object.entries(FIELDS))('%s', (_name, field) => {
     ]);
   });
 
-  it('allows or rejects a missing field and null as before', () => {
+  it('allows a missing field and null only where the field permits it', () => {
     expect(field.parse(undefined).success).toBe(field.absent === 'allowed');
     expect(field.parse(null).success).toBe(field.nullValue === 'allowed');
   });
