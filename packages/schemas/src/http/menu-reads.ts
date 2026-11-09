@@ -209,9 +209,9 @@ export type OrderingMenu = z.infer<typeof OrderingMenuSchema>;
 // --- Pflege ----------------------------------------------------------------------------------------
 
 // Was die Pflege-Ansicht des Inhabers zusaetzlich zur Karte braucht (`GET /menu/maintenance`): alle Kategorien,
-// auch leere, zum Anlegen, und die von der Karte genommenen Gerichte mit Groessen und Preisen in Cent zum
-// Wiederherstellen. Die bestellbare Karte selbst liest sie ueber `GET /menu`, wie die Annahme (Regel 9). Ohne
-// Steuersatz und Allergene.
+// auch leere, zum Anlegen, die von der Karte genommenen Gerichte mit Groessen und Preisen in Cent zum
+// Wiederherstellen und Steuersatz und Allergene der Gerichte auf der Karte. Die bestellbare Karte selbst liest sie
+// ueber `GET /menu`, wie die Annahme (Regel 9); dort bleiben Allergene und Steuersatz weg (Q17).
 export const MaintenanceCategorySchema = MenuCategorySchema.pick({ name: true })
   .extend({ id: StoredIdSchema })
   .strict();
@@ -228,10 +228,18 @@ export const ArchivedMenuItemSchema = MenuItemSchema.pick({ name: true })
   .strict();
 export type ArchivedMenuItem = z.infer<typeof ArchivedMenuItemSchema>;
 
+// Eine leere Allergenliste heisst „ohne Allergen-Angabe", nicht „frei von Allergenen".
+export const MaintenanceItemSchema = MenuItemSchema.pick({ tax_rate: true, allergens: true })
+  .extend({ id: StoredIdSchema })
+  .strict();
+export type MaintenanceItem = z.infer<typeof MaintenanceItemSchema>;
+
 export const MenuMaintenanceSchema = z
   .object({
     categories: z.array(MaintenanceCategorySchema).readonly(),
     archived: z.array(ArchivedMenuItemSchema).readonly(),
+    // Fehlt die Liste (aelterer Server), ist zu keinem Gericht etwas bekannt; die Seite behauptet dann nichts.
+    items: z.array(MaintenanceItemSchema).readonly().default([]),
   })
   .strict();
 export type MenuMaintenance = z.infer<typeof MenuMaintenanceSchema>;

@@ -83,17 +83,31 @@ describe('SetAvailabilityInputSchema', () => {
 });
 
 describe('UpdateMenuItemInputSchema', () => {
-  it('accepts tax_rate / allergens / variant_prices changes', () => {
+  it('accepts price changes per size', () => {
     expect(
       UpdateMenuItemInputSchema.safeParse({
         role: 'owner',
         actor: OWNER,
         item_id: ITEM_ID,
-        tax_rate: 'reduced',
-        allergens: ['gluten'],
         variant_prices: [{ variant_id: VARIANT_ID, price_cents: 850 }],
       }).success,
     ).toBe(true);
+  });
+
+  // Allergene und Steuersatz haben genau einen Schreibweg: mit bestätigter Warnung (FA-12, ChangeMenuItemLegal).
+  it.each([
+    ['a tax rate', { tax_rate: 'reduced' }],
+    ['allergens', { allergens: ['gluten'] }],
+  ])('rejects %s, also next to a price', (_label, field) => {
+    expect(
+      UpdateMenuItemInputSchema.safeParse({
+        role: 'owner',
+        actor: OWNER,
+        item_id: ITEM_ID,
+        variant_prices: [{ variant_id: VARIANT_ID, price_cents: 850 }],
+        ...field,
+      }).success,
+    ).toBe(false);
   });
 
   it('rejects an empty update (no field to change)', () => {

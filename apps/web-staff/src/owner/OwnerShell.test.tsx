@@ -191,6 +191,7 @@ function fakeApi(options: FakeOptions = {}) {
             { id: DRINKS, name: 'Getränke (erfunden)' },
           ],
           archived: [],
+          items: [],
         },
       }),
     createItem: () => Promise.resolve({ status: 'unclear' }),
@@ -198,6 +199,8 @@ function fakeApi(options: FakeOptions = {}) {
     setAvailability: () => Promise.resolve({ status: 'unclear' }),
     archiveItem: () => Promise.resolve({ status: 'unclear' }),
     restoreItem: () => Promise.resolve({ status: 'unclear' }),
+    changeDetails: () => Promise.resolve({ status: 'unclear' }),
+    changeLegal: () => Promise.resolve({ status: 'unclear' }),
   };
   return { api, calls, state };
 }

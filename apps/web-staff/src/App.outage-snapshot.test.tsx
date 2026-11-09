@@ -326,6 +326,8 @@ describe('Löschen des Stands', () => {
           setAvailability: async () => ({ status: 'session_expired' }),
           archiveItem: async () => ({ status: 'session_expired' }),
           restoreItem: async () => ({ status: 'session_expired' }),
+          changeDetails: async () => ({ status: 'session_expired' }),
+          changeLegal: async () => ({ status: 'session_expired' }),
         },
       },
     });

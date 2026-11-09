@@ -2,9 +2,11 @@ import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import { toIso } from './order-list-rows.js';
 import {
   ArchivedMenuItemSchema,
+  MaintenanceItemSchema,
   MenuItemCreatedPayloadSchema,
   MenuMaintenanceSchema,
   type ArchivedMenuItem,
+  type MaintenanceItem,
   type MenuMaintenance,
   CreateMenuItemInputSchema,
   MenuItemActionInputSchema,
@@ -15,7 +17,7 @@ import {
   type SetAvailabilityInput,
   type UpdateMenuItemInput,
 } from '@fluvo/schemas';
-import { assertMenuEditRole, type MenuEditAction } from './menu-edit-role.js';
+import { assertMenuEditRole } from './menu-edit-role.js';
 import { resolveItemVariants } from './variants.js';
 import type { Clock, IdSource } from './deps.js';
 import { assertAffected, assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
@@ -150,7 +152,7 @@ async function earlierCreation(
 }
 
 export interface MenuMaintenanceOptions {
-  // Fuers Log des Aufrufers: ein von der Karte genommenes Gericht, das sich nicht zeigen laesst (nur die ID).
+  // Fuers Log des Aufrufers: ein Gericht, das sich nicht zeigen laesst (nur die ID).
   readonly onInvalid?: (itemId: string) => void;
 }
 
@@ -163,9 +165,9 @@ type ArchivedRow = {
   archived_at: Date | string;
 };
 
-// Was die Pflege-Ansicht neben der Karte braucht: alle Kategorien (auch leere) und die von der Karte genommenen
-// Gerichte mit Groessen und Preisen. Joins zusaetzlich an den Tenant gebunden. Ein kaputt gepflegtes Gericht faellt
-// einzeln heraus, statt die Liste zu kippen.
+// Was die Pflege-Ansicht neben der Karte braucht: alle Kategorien (auch leere), die von der Karte genommenen
+// Gerichte mit Groessen und Preisen und Steuersatz und Allergene der Gerichte auf der Karte. Joins zusaetzlich an den
+// Tenant gebunden. Ein kaputt gepflegtes Gericht faellt einzeln heraus, statt die Liste zu kippen.
 export async function readMenuMaintenance(
   tx: Tx,
   options: MenuMaintenanceOptions = {},
@@ -211,7 +213,19 @@ export async function readMenuMaintenance(
     if (item.success) archived.push(item.data);
     else options.onInvalid?.(row.id);
   }
-  return MenuMaintenanceSchema.parse({ categories: categories.rows, archived });
+  const onMenu = await tx.execute<{ id: string; tax_rate: unknown; allergens: unknown }>(sql`
+    select id, tax_rate, allergens
+      from menu_items
+     where tenant_id = ${TENANT} and archived_at is null
+     order by sort_order, id
+  `);
+  const facts: MaintenanceItem[] = [];
+  for (const row of onMenu.rows) {
+    const item = MaintenanceItemSchema.safeParse(row);
+    if (item.success) facts.push(item.data);
+    else options.onInvalid?.(row.id);
+  }
+  return MenuMaintenanceSchema.parse({ categories: categories.rows, archived, items: facts });
 }
 
 // `undefined` = kein Artikel des eigenen Tenants.
@@ -310,13 +324,8 @@ export async function setMenuItemAvailability(
   return { ok: true, changed: true };
 }
 
-// Reihenfolge egal: Umsortieren ist keine Aenderung und erzeugt kein Ereignis.
-function sameAllergenSet(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  const set = new Set(a);
-  return b.every((x) => set.has(x));
-}
-
+// Nur der Preis je Groesse. Steuersatz und Allergene aendert allein `changeMenuItemLegal`, mit bestaetigter Warnung
+// (FA-12); so traegt jedes Steuer- und Allergen-Ereignis die Bestaetigung.
 export async function updateMenuItem(
   tx: Tx,
   input: UpdateMenuItemInput,
@@ -326,25 +335,16 @@ export async function updateMenuItem(
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const data = parsed.data;
 
-  const actions: MenuEditAction[] = [];
-  if (data.variant_prices !== undefined && data.variant_prices.length > 0) {
-    actions.push('change_price');
-  }
-  if (data.tax_rate !== undefined) actions.push('change_tax_rate');
-  if (data.allergens !== undefined) actions.push('change_allergens');
-  for (const action of actions) {
-    if (!assertMenuEditRole(data.role, action).ok) return { ok: false, error: 'forbidden' };
-  }
+  if (!assertMenuEditRole(data.role, 'change_price').ok) return { ok: false, error: 'forbidden' };
 
-  const itemRes = await tx.execute<{ tax_rate: string; allergens: readonly string[] }>(
-    sql`select tax_rate, allergens from menu_items where id = ${data.item_id} for update`,
+  const itemRes = await tx.execute<{ ok: number }>(
+    sql`select 1 as ok from menu_items where id = ${data.item_id} for update`,
   );
-  const item = itemRes.rows[0];
-  if (item === undefined) return { ok: false, error: 'not_found' };
+  if (itemRes.rows[0] === undefined) return { ok: false, error: 'not_found' };
 
   // Varianten nach id geordnet sperren, damit zwei Transaktionen sie nie in gegenlaeufiger Reihenfolge
   // sperren (Deadlock). Unter der Sperre gelesen ist `from` auch bei Nebenlaeufigkeit korrekt.
-  const sorted = [...(data.variant_prices ?? [])].sort((a, b) =>
+  const sorted = [...data.variant_prices].sort((a, b) =>
     a.variant_id < b.variant_id ? -1 : a.variant_id > b.variant_id ? 1 : 0,
   );
   const priceChanges: { variant_id: string; from: number; to: number }[] = [];
@@ -362,7 +362,6 @@ export async function updateMenuItem(
   }
 
   let changed = false;
-
   for (const change of priceChanges) {
     if (change.from === change.to) continue;
     const upd = await tx.execute(
@@ -381,36 +380,6 @@ export async function updateMenuItem(
     });
     changed = true;
   }
-
-  if (data.tax_rate !== undefined && data.tax_rate !== item.tax_rate) {
-    const upd = await tx.execute(
-      sql`update menu_items set tax_rate = ${data.tax_rate} where id = ${data.item_id} and tax_rate = ${item.tax_rate}`,
-    );
-    assertAffected(upd, MENU_INVARIANT_MESSAGE);
-    await appendOrderEvent(tx, {
-      type: 'menu_item.tax_rate_changed',
-      actor: data.actor,
-      payload: { item_id: data.item_id, from: item.tax_rate, to: data.tax_rate },
-    });
-    changed = true;
-  }
-
-  if (data.allergens !== undefined) {
-    const before = [...item.allergens];
-    if (!sameAllergenSet(before, data.allergens)) {
-      // Artikelzeile ist bereits FOR UPDATE gesperrt → unbedingtes UPDATE ist hier sicher.
-      await tx.execute(
-        sql`update menu_items set allergens = ${JSON.stringify(data.allergens)}::jsonb where id = ${data.item_id}`,
-      );
-      await appendOrderEvent(tx, {
-        type: 'menu_item.allergens_changed',
-        actor: data.actor,
-        payload: { item_id: data.item_id, from: before, to: data.allergens },
-      });
-      changed = true;
-    }
-  }
-
   return { ok: true, changed };
 }
 

@@ -11,6 +11,7 @@ import {
   MAX_MENU_ITEM_SIZES,
   MAX_MENU_ITEM_NAME_LENGTH,
   MAX_MENU_VARIANT_NAME_LENGTH,
+  type Allergen,
   type CreateMenuItemBody,
   type MaintenanceCategory,
   type TaxRate,
@@ -21,11 +22,13 @@ import { CloseIcon, NoteIcon, PlusIcon, TickIcon } from '../icons';
 import { parseEuroInput } from '../new-order/money-input';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
+import { ChoiceChips } from './ChoiceChips';
 import { ingredientFailureText } from './IngredientsSheet';
+import { ALLERGENS, inListOrder, TAX_RATES, toggleAllergen } from './legal-text';
 import { AMOUNT_ERROR, BUSY_WHY, PRICE_MISSING, PRICE_NEEDED } from './menu-text';
 
-// Blatt „Neuer Artikel“ (Prototyp inhaber-speisekarte, FA-12): Name, Kategorie, Nummer, Preis je Größe und
-// Steuersatz, was `createMenuItem` verlangt. Ohne jeden Preis wird nichts geschickt; meldet der Server
+// Blatt „Neuer Artikel“ (Prototyp inhaber-speisekarte, FA-12): Name, Kategorie, Nummer, Preis je Größe, Steuersatz
+// und Allergene, was `createMenuItem` verlangt; die Anfangswerte stehen im Protokoll der Anlage. Ohne jeden Preis wird nichts geschickt; meldet der Server
 // `price_missing`, steht dieselbe Meldung da. Beträge werden nur vom Text in Cent gewandelt. Der Schlüssel entsteht
 // einmal je Blatt: Nach unklarem Ausgang legt erneutes „Anlegen“ das Gericht nicht doppelt an.
 
@@ -33,11 +36,6 @@ const NAME_ERROR = 'Bitte einen Namen eingeben.';
 const SIZE_NAME_ERROR = 'Bitte die Größe benennen.';
 const SIZE_TWICE_ERROR = 'Jede Größe darf es nur einmal geben.';
 const SIZES_FULL_WHY = `Mehr als ${MAX_MENU_ITEM_SIZES} Größen gehen nicht.`;
-
-const TAX_RATES: readonly { readonly id: TaxRate; readonly label: string }[] = [
-  { id: 'reduced', label: '7 %' },
-  { id: 'standard', label: '19 %' },
-];
 
 interface SizeDraft {
   // Stabiler Schlüssel der Zeile, auch wenn eine davor entfernt wird.
@@ -90,6 +88,7 @@ export function NewItemSheet({
   const [number, setNumber] = useState('');
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? '');
   const [tax, setTax] = useState<TaxRate>('reduced');
+  const [allergens, setAllergens] = useState<readonly Allergen[]>([]);
   const [sizes, setSizes] = useState<readonly SizeDraft[]>([{ key: 0, name: '', price: '' }]);
   const [errors, setErrors] = useState<Errors>({});
   const pendingFocusRef = useRef<string | null>('sheet-close');
@@ -168,6 +167,7 @@ export function NewItemSheet({
       category_id: categoryId,
       name: trimmed,
       tax_rate: tax,
+      allergens: inListOrder(allergens),
       idempotency_key: key,
       ...(number.trim() === '' ? {} : { item_number: number.trim() }),
     };
@@ -446,6 +446,13 @@ export function NewItemSheet({
               })}
             </div>
           </div>
+          <ChoiceChips<Allergen>
+            title="Allergene"
+            options={ALLERGENS}
+            isOn={(id) => allergens.includes(id)}
+            onPick={(id) => setAllergens((current) => toggleAllergen(current, id))}
+            hint={<p className="panel__hint">Du bist für diese Angaben verantwortlich.</p>}
+          />
         </div>
         <div className="sheet__actions">
           {why === null ? null : <p className="blocked">{why}</p>}
