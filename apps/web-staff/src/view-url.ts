@@ -32,11 +32,12 @@ export function pathForView(view: ShellView): string {
 // jede Seite ihren Pfad; ein unbekannter Pfad im Bereich fällt auf die Übersicht zurück.
 export const OWNER_PATH = '/inhaber';
 
-export type OwnerView = 'overview' | 'menu' | 'profile';
+export type OwnerView = 'overview' | 'menu' | 'zones' | 'profile';
 
 const OWNER_VIEW_PATH: Readonly<Record<OwnerView, string>> = {
   overview: OWNER_PATH,
   menu: `${OWNER_PATH}/speisekarte`,
+  zones: `${OWNER_PATH}/lieferzonen`,
   profile: `${OWNER_PATH}/profil`,
 };
 
@@ -48,6 +49,7 @@ export function isOwnerPath(pathname: string): boolean {
 export function ownerViewFromPath(pathname: string): OwnerView {
   const path = withoutTrailingSlash(pathname);
   if (path === OWNER_VIEW_PATH.menu) return 'menu';
+  if (path === OWNER_VIEW_PATH.zones) return 'zones';
   if (path === OWNER_VIEW_PATH.profile) return 'profile';
   return 'overview';
 }
