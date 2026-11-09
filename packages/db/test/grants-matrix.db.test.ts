@@ -31,9 +31,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   menu_items: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   menu_item_variants: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
-  // spaltenweise geaendert (siehe COLUMN_UPDATE). Ein Ort ist eine ganze Zeile: hinzufuegen oder loeschen.
+  // spaltenweise geaendert (siehe COLUMN_UPDATE). Auch ein Ort wird nur archiviert, nie geloescht.
   delivery_zones: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
-  delivery_zone_areas: { SELECT: true, INSERT: true, UPDATE: false, DELETE: true },
+  delivery_zone_areas: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   opening_hours: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
   closures: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
   // Options-Stammdaten (menu-option-rls-grants.db.test.ts) — nur lesen im Piloten
@@ -171,6 +171,11 @@ const COLUMN_UPDATE: Record<
       'archived_at',
     ],
     notUpdatable: ['id', 'tenant_id'],
+  },
+  // Ein Ort aendert nie PLZ, Ortsteil oder Zone; Entfernen setzt nur `archived_at`.
+  delivery_zone_areas: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'zone_id', 'postal_code', 'district'],
   },
   order_customer_details: {
     updatable: [

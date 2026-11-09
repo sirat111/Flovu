@@ -1,5 +1,5 @@
 {
-  "id": "b626aee0-7af5-4f3d-a982-b02c26718f61",
+  "id": "d4f129e8-b522-4361-9045-c478581b4a98",
   "prevId": "c92ad426-2e01-444d-9480-b582ddc0b86f",
   "version": "7",
   "dialect": "postgresql",
@@ -708,6 +708,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -734,6 +740,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"delivery_zone_areas\".\"archived_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

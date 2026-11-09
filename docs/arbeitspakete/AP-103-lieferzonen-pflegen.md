@@ -42,9 +42,9 @@
 ## Schritte
 
 1. Schemas: Pflege-Eingaben (Zone anlegen/ändern/entfernen, Ort hinzufügen/entfernen, Abholzeit), Route-Bodies, Antworten und Leseweg `GET /delivery-zones` mit `incomplete` (ADR 0041); neue Ereignisarten `delivery_zone.*` und `pickup_time.changed`
-2. Migration 0024: `delivery_zones.archived_at`; Grants nur mit dem Befehl (Q47): Zonen INSERT + spaltenweises UPDATE, Orte INSERT + DELETE, `tenants.pickup_time_minutes` UPDATE
+2. Migration 0024: `archived_at` an Zonen und Orten, Unique-Index der Orte nur für nicht archivierte; Grants nur mit dem Befehl (Q47): Zonen INSERT + spaltenweises UPDATE, Orte INSERT + UPDATE nur `archived_at` (kein DELETE), `tenants.pickup_time_minutes` UPDATE
 3. Tests zuerst (rot): Kern-Befehle gegen PostgreSQL (Regeln Q47: Gebühr und Mindestwert Pflicht, kein doppelter Ort, Lieferzeit und Abholzeit auf dem Raster, Ereignis je Änderung, Zwei-Tenant), Grants-Matrix, Routen (nur Inhaber, fremde ID → 404 ohne Wirkung), Seite und API-Client
-4. Kern-Befehle in `packages/core/src/delivery-zone-commands.ts`; Entfernen einer Zone = archivieren + ihre Orte löschen (Bestellungen behalten ihre Zone, Protokoll bleibt)
+4. Kern-Befehle in `packages/core/src/delivery-zone-commands.ts`; Entfernen einer Zone = archivieren + ihre Orte archivieren (Bestellungen behalten ihre Zone, Protokoll bleibt)
 5. Routen `apps/api/src/routes/owner-delivery-zones.ts` (Inhaber-Gate, Zod, `withTenant`, Drossel der Pflege)
 6. Seite `/inhaber/lieferzonen` (Karten mit drei Werten, Orte, Blatt Zone, doppelter Ort, Abholung, Pflege-Hinweise) und Kachel auf der Übersicht
 7. Annahme liest dieselben Tabellen (keine Kopie): Test, dass Vorschau und Orte sofort die neuen Werte zeigen

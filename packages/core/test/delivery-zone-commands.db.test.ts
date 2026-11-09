@@ -98,11 +98,23 @@ describe('delivery zone maintenance commands', () => {
         postal_code: string;
         district: string | null;
       }>(
-        `select id, postal_code, district from delivery_zone_areas where zone_id = $1
+        `select id, postal_code, district from delivery_zone_areas
+          where zone_id = $1 and archived_at is null
           order by postal_code, district nulls first`,
         [zoneId],
       );
       return res.rows;
+    });
+  }
+
+  // Entfernte Orte bleiben als Zeile stehen (kein DELETE fuer fluvo_app), nur archiviert.
+  async function archivedAreasOf(tenantId: string, zoneId: string) {
+    return runAsTenant(migrator, tenantId, async () => {
+      const res = await migrator.query<{ id: string }>(
+        `select id from delivery_zone_areas where zone_id = $1 and archived_at is not null`,
+        [zoneId],
+      );
+      return res.rows.map((r) => r.id);
     });
   }
 
@@ -403,11 +415,17 @@ describe('delivery zone maintenance commands', () => {
       const [area] = await areasOf(t, zoneId);
       if (area === undefined) throw new Error('setup: place missing');
       const result = await withTenant(t, (tx) =>
-        removeDeliveryZoneArea(tx, { ...owner, area_id: area.id }),
+        removeDeliveryZoneArea(tx, { ...owner, area_id: area.id }, deps),
       );
       expect(result).toEqual({ ok: true, changed: true });
+      expect(await archivedAreasOf(t, zoneId)).toEqual([area.id]);
       const terms = await withTenant(t, (tx) => resolveDeliveryTerms(tx, { postal_code: '99931' }));
       expect(terms).toEqual({ ok: false, error: 'outside_delivery_area' });
+      const places = await withTenant(t, (tx) => listDeliveryPlaces(tx));
+      expect(places.places.map((p) => p.place_id)).not.toContain(area.id);
+      expect(places.incomplete.map((p) => p.place_id)).not.toContain(area.id);
+      const read = await withTenant(t, (tx) => readDeliveryZones(tx));
+      expect(read.zones.find((z) => z.id === zoneId)?.areas).toEqual([]);
       expect(await events(t, 'delivery_zone.area_removed')).toEqual([
         {
           type: 'delivery_zone.area_removed',
@@ -416,7 +434,7 @@ describe('delivery zone maintenance commands', () => {
         },
       ]);
       const again = await withTenant(t, (tx) =>
-        removeDeliveryZoneArea(tx, { ...owner, area_id: area.id }),
+        removeDeliveryZoneArea(tx, { ...owner, area_id: area.id }, deps),
       );
       expect(again).toEqual({ ok: false, error: 'not_found' });
     });
@@ -427,11 +445,31 @@ describe('delivery zone maintenance commands', () => {
       const second = await created(t, [{ postal_code: '99933' }]);
       const [area] = await areasOf(t, first);
       if (area === undefined) throw new Error('setup: place missing');
-      await withTenant(t, (tx) => removeDeliveryZoneArea(tx, { ...owner, area_id: area.id }));
+      await withTenant(t, (tx) => removeDeliveryZoneArea(tx, { ...owner, area_id: area.id }, deps));
       const moved = await withTenant(t, (tx) =>
         addDeliveryZoneArea(tx, { ...owner, zone_id: second, postal_code: '99932' }, deps),
       );
       expect(moved.ok).toBe(true);
+      if (!moved.ok) return;
+      const terms = await withTenant(t, (tx) => resolveDeliveryTerms(tx, { postal_code: '99932' }));
+      expect(terms).toMatchObject({ ok: true, terms: { zone_id: second } });
+    });
+
+    it('lets the same zone take a removed place back', async () => {
+      const t = await tenant('Ort zurueck');
+      const zoneId = await created(t, [{ postal_code: '99934', district: 'Altort (erfunden)' }]);
+      const [area] = await areasOf(t, zoneId);
+      if (area === undefined) throw new Error('setup: place missing');
+      await withTenant(t, (tx) => removeDeliveryZoneArea(tx, { ...owner, area_id: area.id }, deps));
+      const back = await withTenant(t, (tx) =>
+        addDeliveryZoneArea(
+          tx,
+          { ...owner, zone_id: zoneId, postal_code: '99934', district: 'altort (erfunden)' },
+          deps,
+        ),
+      );
+      expect(back.ok).toBe(true);
+      expect(await areasOf(t, zoneId)).toHaveLength(1);
     });
   });
 
@@ -464,6 +502,19 @@ describe('delivery zone maintenance commands', () => {
       expect(result).toEqual({ ok: true, changed: true });
       expect((await zoneRow(t, zoneId))?.archived_at).not.toBeNull();
       expect(await areasOf(t, zoneId)).toEqual([]);
+      expect(await archivedAreasOf(t, zoneId)).toHaveLength(1);
+      const outside = await withTenant(t, (tx) =>
+        resolveDeliveryTerms(tx, { postal_code: '99941' }),
+      );
+      expect(outside).toEqual({ ok: false, error: 'outside_delivery_area' });
+      const reused = await withTenant(t, (tx) =>
+        createDeliveryZone(
+          tx,
+          { ...owner, ...NORTH, name: 'Zone neu (erfunden)', areas: [{ postal_code: '99941' }] },
+          deps,
+        ),
+      );
+      expect(reused.ok).toBe(true);
       const kept = await runAsTenant(migrator, t, async () => {
         const res = await migrator.query<{ delivery_zone_id: string; delivery_fee_cents: number }>(
           `select delivery_zone_id, delivery_fee_cents from orders where id = $1`,
@@ -566,7 +617,7 @@ describe('delivery zone maintenance commands', () => {
       const results = await withTenant(a, async (tx) => [
         await updateDeliveryZone(tx, { ...owner, zone_id: zoneB, delivery_fee_cents: 0 }, deps),
         await addDeliveryZoneArea(tx, { ...owner, zone_id: zoneB, postal_code: '99962' }, deps),
-        await removeDeliveryZoneArea(tx, { ...owner, area_id: areaB.id }),
+        await removeDeliveryZoneArea(tx, { ...owner, area_id: areaB.id }, deps),
         await archiveDeliveryZone(tx, { ...owner, zone_id: zoneB }, deps),
       ]);
       expect(results).toEqual([

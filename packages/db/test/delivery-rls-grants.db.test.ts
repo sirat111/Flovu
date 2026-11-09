@@ -1,7 +1,7 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
-import { seedDeliveryZone } from './helpers/seed-delivery.js';
+import { seedDeliveryZone, seedDeliveryZoneArea } from './helpers/seed-delivery.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
 // Laufzeit-Verhalten der Liefer-Stammdaten (fluvo_app). Lieferzonen pflegt der Inhaber (Migration 0024, Q47):
@@ -65,6 +65,50 @@ describe('delivery master-data at runtime (fluvo_app)', () => {
         app.query(`update delivery_zones set tenant_id = $2 where id = $1`, [zoneId, other.id]),
       ),
     ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('archives a place instead of deleting it: DELETE and moving it are denied (SQLSTATE 42501)', async () => {
+    const zoneId = await seedDeliveryZone(migrator, tenant.id);
+    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: '99981' });
+    await expect(
+      runAsTenant(app, tenant.id, () =>
+        app.query(`delete from delivery_zone_areas where zone_id = $1`, [zoneId]),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      runAsTenant(app, tenant.id, () =>
+        app.query(`update delivery_zone_areas set postal_code = '99982' where zone_id = $1`, [
+          zoneId,
+        ]),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+    const archived = await runAsTenant(app, tenant.id, () =>
+      app.query(`update delivery_zone_areas set archived_at = now() where zone_id = $1`, [zoneId]),
+    );
+    expect(archived.rowCount).toBe(1);
+  });
+
+  it('frees an archived place: the same place can be added again (partial unique index)', async () => {
+    const zoneId = await seedDeliveryZone(migrator, tenant.id);
+    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: '99983' });
+    await runAsTenant(app, tenant.id, () =>
+      app.query(`update delivery_zone_areas set archived_at = now() where zone_id = $1`, [zoneId]),
+    );
+    const again = await runAsTenant(app, tenant.id, () =>
+      app.query(
+        `insert into delivery_zone_areas (tenant_id, zone_id, postal_code) values ($1, $2, '99983')`,
+        [tenant.id, zoneId],
+      ),
+    );
+    expect(again.rowCount).toBe(1);
+    await expect(
+      runAsTenant(app, tenant.id, () =>
+        app.query(
+          `insert into delivery_zone_areas (tenant_id, zone_id, postal_code) values ($1, $2, '999 83')`,
+          [tenant.id, zoneId],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '23505' });
   });
 
   it('denies INSERT into opening_hours at runtime (SQLSTATE 42501)', async () => {

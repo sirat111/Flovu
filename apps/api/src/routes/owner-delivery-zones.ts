@@ -172,7 +172,11 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     const areaId = AreaIdSchema.safeParse(request.params.id);
     if (!areaId.success) return reply.code(404).send({ error: 'not_found' });
     const result = await withTenant(auth.tenantId, (tx) =>
-      removeDeliveryZoneArea(tx, { area_id: areaId.data, role: auth.role, actor: actorOf(auth) }),
+      removeDeliveryZoneArea(
+        tx,
+        { area_id: areaId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
     );
     await sendOutcome(reply, result);
     return reply;

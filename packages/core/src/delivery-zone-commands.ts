@@ -26,8 +26,10 @@ import { assertAffected, isUniqueViolation, rowCountOf, TENANT } from './sql-hel
 // (PLZ plus Ortsteil) gehoert hoechstens einer Zone, Lieferzeit und Abholzeit liegen auf dem Raster des Restaurants.
 // Annahme und KI lesen dieselben Tabellen (`resolveDeliveryTerms`, `listDeliveryPlaces`) und rechnen damit ab der
 // naechsten Lesung. Ein Ereignis entsteht nur bei echter Aenderung und traegt nur IDs, Cent und Minuten — nie Namen
-// oder Orte. Entfernen einer Zone heisst archivieren: Bestellungen verweisen auf sie und behalten ihre Werte; ihre
-// Orte werden geloescht, damit keine Adresse mehr dorthin faellt und der Ort fuer eine andere Zone frei wird.
+// oder Orte. Entfernen heisst archivieren, fuer Zonen wie fuer Orte: fluvo_app loescht nie. Bestellungen verweisen auf
+// ihre Zone und behalten ihre Werte; die Orte einer archivierten Zone werden mit archiviert, damit keine Adresse mehr
+// dorthin faellt. Jeder Leseweg liest nur nicht archivierte Orte, und der Unique-Index gilt nur fuer sie, damit ein
+// entfernter Ort wieder angelegt werden kann.
 
 // Name des normalisierten Unique-Index aus Migration 0003: zweites Netz hinter der Pruefung im Kern.
 const AREA_UNIQUE_INDEX = 'delivery_zone_areas_tenant_postal_district_uq';
@@ -112,10 +114,10 @@ async function deliveryTimeOnRaster(tx: Tx, minutes: number | null): Promise<boo
 }
 
 // Welche Zone hat diesen Ort schon? Erst nach der Regel des Kerns, dann nach der Regel des Unique-Index, falls
-// beide an einem Sonderfall auseinanderfallen. Orte archivierter Zonen gibt es nicht mehr.
+// beide an einem Sonderfall auseinanderfallen. Archivierte Orte zaehlen nicht (auch die einer archivierten Zone).
 async function holderOf(tx: Tx, place: Place): Promise<string | null> {
   const res = await tx.execute<{ zone_id: string; postal_code: string; district: string | null }>(
-    sql`select zone_id, postal_code, district from delivery_zone_areas`,
+    sql`select zone_id, postal_code, district from delivery_zone_areas where archived_at is null`,
   );
   const key = placeKey(place);
   const hit = res.rows.find((row) => placeKey(row) === key);
@@ -125,6 +127,7 @@ async function holderOf(tx: Tx, place: Place): Promise<string | null> {
     select zone_id from delivery_zone_areas
      where replace(postal_code, ' ', '') = replace(${place.postal_code}, ' ', '')
        and lower(trim(coalesce(district, ''))) = lower(trim(coalesce(${district}::text, '')))
+       and archived_at is null
      limit 1
   `);
   return db.rows[0]?.zone_id ?? null;
@@ -137,7 +140,7 @@ async function insertArea(tx: Tx, areaId: string, zoneId: string, place: Place):
   `);
 }
 
-// Das Protokoll macht einen Ort erkennbar, auch nachdem er geloescht ist: PLZ und Ortsteil wie gespeichert, ein
+// Das Protokoll macht einen Ort erkennbar, auch nachdem er entfernt ist: PLZ und Ortsteil wie gespeichert, ein
 // leerer Ortsteil als ganze PLZ. Keine Strasse, keine Person.
 function areaPayload(zoneId: string, areaId: string, place: Place): DeliveryZoneAreaEventPayload {
   const district = place.district ?? null;
@@ -340,11 +343,12 @@ export async function addDeliveryZoneArea(
   return { ok: true, areaId };
 }
 
-// Ein Ort ist eine ganze Zeile ohne Verweise; Entfernen loescht sie. Ein zweites Entfernen findet nichts mehr
-// (`not_found`): Die Seite laedt dann neu und zeigt den Stand.
+// Entfernen archiviert den Ort; er gilt ab sofort nicht mehr und ist fuer jede Zone wieder frei. Ein zweites
+// Entfernen findet nichts mehr (`not_found`): Die Seite laedt dann neu und zeigt den Stand.
 export async function removeDeliveryZoneArea(
   tx: Tx,
   input: RemoveDeliveryZoneAreaInput,
+  deps: Clock,
 ): Promise<DeliveryZoneCommandResult> {
   const parsed = RemoveDeliveryZoneAreaInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
@@ -360,15 +364,18 @@ export async function removeDeliveryZoneArea(
     select a.zone_id, a.postal_code, a.district
       from delivery_zone_areas a
       join delivery_zones z on z.id = a.zone_id and z.tenant_id = a.tenant_id
-     where a.id = ${data.area_id} and a.tenant_id = ${TENANT}
+     where a.id = ${data.area_id} and a.tenant_id = ${TENANT} and a.archived_at is null
        for update of z
   `);
   const row = res.rows[0];
   if (row === undefined) return { ok: false, error: 'not_found' };
 
-  const del = await tx.execute(sql`delete from delivery_zone_areas where id = ${data.area_id}`);
+  const upd = await tx.execute(sql`
+    update delivery_zone_areas set archived_at = ${deps.now()}
+     where id = ${data.area_id} and archived_at is null
+  `);
   // Ein gleichzeitiges Entfernen war schneller.
-  if (rowCountOf(del) === 0) return { ok: false, error: 'not_found' };
+  if (rowCountOf(upd) === 0) return { ok: false, error: 'not_found' };
   await appendOrderEvent(tx, {
     type: 'delivery_zone.area_removed',
     actor: data.actor,
@@ -392,7 +399,9 @@ export async function archiveDeliveryZone(
   if (zone.archived_at !== null) return { ok: true, changed: false };
 
   const removed = await tx.execute<{ id: string }>(sql`
-    delete from delivery_zone_areas where zone_id = ${data.zone_id} returning id
+    update delivery_zone_areas set archived_at = ${deps.now()}
+     where zone_id = ${data.zone_id} and archived_at is null
+    returning id
   `);
   const upd = await tx.execute(sql`
     update delivery_zones set archived_at = ${deps.now()}

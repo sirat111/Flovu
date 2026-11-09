@@ -50,7 +50,7 @@ export async function readDeliveryZones(
     select a.id, a.zone_id, a.postal_code, a.district
       from delivery_zone_areas a
       join delivery_zones z on z.id = a.zone_id and z.tenant_id = a.tenant_id
-     where a.tenant_id = ${TENANT} and z.archived_at is null
+     where a.tenant_id = ${TENANT} and a.archived_at is null and z.archived_at is null
      order by a.postal_code, a.district nulls first, a.id
   `);
   const areasByZone = new Map<string, AreaRow[]>();

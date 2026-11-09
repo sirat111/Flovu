@@ -25,7 +25,7 @@ export const deliveryZones = pgTable(
     // Bezogen auf den Warenwert ohne Gebuehr.
     minOrderCents: integer('min_order_cents'),
     // Entfernen heisst archivieren: Bestellungen verweisen per FK auf die Zone und behalten sie. Die Orte einer
-    // archivierten Zone loescht der Kern, damit sie frei werden und keine Adresse mehr dorthin faellt.
+    // archivierten Zone archiviert der Kern mit, damit sie frei werden und keine Adresse mehr dorthin faellt.
     archivedAt: timestamp('archived_at', { withTimezone: true }),
   },
   (t) => [
