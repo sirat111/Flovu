@@ -820,8 +820,10 @@ describe('POST /api/orders/preview', () => {
         entry.event === 'invalid_preview_response',
     );
     expect(invalid).toMatchObject({
+      level: 50,
       tenant_id: broken.tenantId,
       route: '/api/orders/preview',
+      msg: 'order preview: response does not match the schema',
       issues: expect.arrayContaining([{ path: expect.any(String), code: expect.any(String) }]),
     });
     const issues =
