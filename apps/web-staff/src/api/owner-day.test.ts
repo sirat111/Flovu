@@ -8,6 +8,7 @@ const SUMMARY = {
   business_date: '2026-10-06',
   counts: { orders: 6, open: 2, cancelled: 1, ended_unpaid: 1 },
   opening: { open: true, open_until: '23:00' },
+  unclosed_earlier: { count: 1, oldest: '2026-10-05' },
 };
 
 function reply(status: number, body: unknown) {

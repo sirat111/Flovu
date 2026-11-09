@@ -1,9 +1,12 @@
 import type { SessionInfo } from '@fluvo/schemas';
+import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerMenuApi } from '../api/owner-menu';
+import type { OrdersApi } from '../api/orders';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import type { OwnerView } from '../view-url';
 import type { OwnerLeave } from './owner-leave';
+import { OwnerClosing } from './OwnerClosing';
 import { OwnerOverview } from './OwnerOverview';
 import { OwnerProfile } from './OwnerProfile';
 import { OwnerShell } from './OwnerShell';
@@ -16,10 +19,16 @@ export interface OwnerPagesProps {
   readonly session: SessionInfo;
   readonly menuApi: OwnerMenuApi;
   readonly dayApi: OwnerDayApi;
+  readonly closingApi: OwnerClosingApi;
+  // Beenden offener Bestellungen im Tagesabschluss über die Befehle der Annahme.
+  readonly ordersApi: OrdersApi;
+  // Gezeigter Tag des Tagesabschlusses; `null`: heute.
+  readonly closingDay: string | null;
   readonly connection: ConnectionStatus;
   readonly leave: OwnerLeave;
   readonly onLeave: () => void;
   readonly onNavigate: (view: OwnerView) => void;
+  readonly onShowClosing: (day: string | null) => void;
   readonly onSessionExpired: () => void;
   // Blatt offen: Kopf, Hinweise und Leiste des Rahmens werden inert (Dialog-Muster).
   readonly onSheetChange: (open: boolean) => void;
@@ -30,10 +39,14 @@ export function OwnerPages({
   session,
   menuApi,
   dayApi,
+  closingApi,
+  ordersApi,
+  closingDay,
   connection,
   leave,
   onLeave,
   onNavigate,
+  onShowClosing,
   onSessionExpired,
   onSheetChange,
 }: OwnerPagesProps) {
@@ -46,7 +59,24 @@ export function OwnerPages({
           connection={connection}
           timezone={session.timezone}
           onShowMenu={() => onNavigate('menu')}
+          onShowClosing={onShowClosing}
           onSessionExpired={onSessionExpired}
+        />
+      );
+    case 'closing':
+      // Je Tag eine eigene Seite: ein Wechsel des Tages beginnt mit leerem Stand und Fokus auf der Überschrift.
+      return (
+        <OwnerClosing
+          key={closingDay ?? 'today'}
+          closingApi={closingApi}
+          ordersApi={ordersApi}
+          day={closingDay}
+          connection={connection}
+          timezone={session.timezone}
+          onShowDay={onShowClosing}
+          onShowOverview={() => onNavigate('overview')}
+          onSessionExpired={onSessionExpired}
+          onSheetChange={onSheetChange}
         />
       );
     case 'menu':

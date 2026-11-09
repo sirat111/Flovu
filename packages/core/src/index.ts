@@ -40,7 +40,12 @@ export {
 export type { Clock, IdSource, RandomBytes } from './deps.js';
 
 // Bestellung: reine Logik
-export { businessDateFor, businessDayBoundsUtc, shiftBusinessDate } from './business-date.js';
+export {
+  businessDateFor,
+  businessDayBoundsForDate,
+  businessDayBoundsUtc,
+  shiftBusinessDate,
+} from './business-date.js';
 export { expectsContactName } from './contact-name-rule.js';
 export {
   freezeOrderLines,
@@ -159,7 +164,11 @@ export { recordCollection } from './record-collection.js';
 export { settleShift } from './settle-shift.js';
 export { confirmSettlement } from './confirm-settlement.js';
 export { closeBusinessDay } from './close-business-day.js';
-export { listUnclosedBusinessDays, countEndReasonsByActor } from './business-day-reads.js';
+export { listUnclosedBusinessDays, readUnclosedEarlier } from './business-day-reads.js';
+export {
+  readBusinessDayClosing,
+  type ReadBusinessDayClosingResult,
+} from './business-day-closing.js';
 // Lesewege der Bestelluebersicht: offene/erledigte Listen des Geschaeftstags und das Detail
 export {
   ORDER_LIST_LIMIT,

@@ -19,6 +19,7 @@ const OPEN_DAY: DaySummaryResponse = {
   business_date: '2026-10-06',
   counts: { orders: 6, open: 2, cancelled: 1, ended_unpaid: 1 },
   opening: { open: true, open_until: '23:00' },
+  unclosed_earlier: null,
 };
 
 const MENU = OrderingMenuSchema.parse({
@@ -66,6 +67,7 @@ function renderOverview(
   } = {},
 ) {
   const onShowMenu = vi.fn();
+  const onShowClosing = vi.fn();
   const onSessionExpired = vi.fn();
   const view = render(
     <OwnerOverview
@@ -75,10 +77,11 @@ function renderOverview(
       timezone={TZ}
       now={() => NOW}
       onShowMenu={onShowMenu}
+      onShowClosing={onShowClosing}
       onSessionExpired={onSessionExpired}
     />,
   );
-  return { onShowMenu, onSessionExpired, view };
+  return { onShowMenu, onShowClosing, onSessionExpired, view };
 }
 
 function statOf(label: string): string | null {
@@ -204,6 +207,7 @@ describe('OwnerOverview: Tageszahlen', () => {
         timezone={TZ}
         now={() => NOW}
         onShowMenu={() => undefined}
+        onShowClosing={() => undefined}
         onSessionExpired={() => undefined}
       />,
     );
@@ -231,12 +235,22 @@ describe('OwnerOverview: Bereiche', () => {
     expect(onShowMenu).toHaveBeenCalledTimes(1);
   });
 
+  it('führt über die Kachel zum Tagesabschluss von heute', () => {
+    const { onShowClosing } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    const areas = screen.getByRole('region', { name: 'Einstellen' });
+    const tile = within(areas).getByRole('link', { name: /^Tagesabschluss/ });
+    expect(tile.getAttribute('href')).toBe('/inhaber/tagesabschluss');
+    expect(tile.textContent).toContain('am Ende des Tages');
+
+    fireEvent.click(tile, { button: 0 });
+    expect(onShowClosing).toHaveBeenCalledWith(null);
+  });
+
   it('zeigt alle übrigen Bereiche als „Noch nicht da“, ohne Link', () => {
     renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
     const areas = screen.getByRole('region', { name: 'Einstellen' });
-    expect(within(areas).getAllByRole('link')).toHaveLength(1);
+    expect(within(areas).getAllByRole('link')).toHaveLength(2);
     for (const title of [
-      'Tagesabschluss',
       'Lieferzonen',
       'Öffnungszeiten',
       'Mitarbeiter und Geräte',
@@ -252,5 +266,49 @@ describe('OwnerOverview: Bereiche', () => {
     renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
     await screen.findByText('Bestellungen', { selector: 'dt' });
     expect(screen.queryByText(/Was die Annahme geändert hat/)).toBeNull();
+  });
+});
+
+describe('OwnerOverview: nicht abgeschlossene Vortage (FA-16-T33)', () => {
+  it('nennt den Vortag, sagt, dass der Betrieb weiterläuft, und führt dorthin', async () => {
+    const { onShowClosing } = renderOverview(
+      dayApi({
+        status: 'ok',
+        summary: { ...OPEN_DAY, unclosed_earlier: { count: 1, oldest: '2026-10-05' } },
+      }),
+    );
+    const title = await screen.findByText('Mo., 5.10. ist noch nicht abgeschlossen');
+    const note = title.closest('.note');
+    expect(note?.textContent).toContain('Der Betrieb läuft normal weiter.');
+    const link = within(note as HTMLElement).getByRole('link', { name: 'Mo., 5.10. ansehen' });
+    expect(link.getAttribute('href')).toBe('/inhaber/tagesabschluss/2026-10-05');
+
+    fireEvent.click(link, { button: 0 });
+    expect(onShowClosing).toHaveBeenCalledWith('2026-10-05');
+    const tile = within(screen.getByRole('region', { name: 'Einstellen' })).getByRole('link', {
+      name: /^Tagesabschluss/,
+    });
+    expect(tile.textContent).toContain('Vortag noch offen');
+  });
+
+  it('nennt bei mehreren Vortagen die Zahl und führt zum ältesten', async () => {
+    renderOverview(
+      dayApi({
+        status: 'ok',
+        summary: { ...OPEN_DAY, unclosed_earlier: { count: 3, oldest: '2026-10-02' } },
+      }),
+    );
+    const title = await screen.findByText('3 Vortage sind noch nicht abgeschlossen');
+    const note = title.closest('.note') as HTMLElement;
+    expect(note.textContent).toContain('Der älteste ist Fr., 2.10.');
+    expect(
+      within(note).getByRole('link', { name: 'Fr., 2.10. ansehen' }).getAttribute('href'),
+    ).toBe('/inhaber/tagesabschluss/2026-10-02');
+  });
+
+  it('zeigt keinen Hinweis, wenn alle Vortage abgeschlossen sind', async () => {
+    renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
+    await screen.findByText('Bestellungen', { selector: 'dt' });
+    expect(screen.queryByText(/noch nicht abgeschlossen/)).toBeNull();
   });
 });

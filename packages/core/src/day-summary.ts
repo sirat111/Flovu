@@ -1,12 +1,14 @@
 import { sql, type Tx } from '@fluvo/db';
 import type { DaySummaryResponse } from '@fluvo/schemas';
+import { readUnclosedEarlier } from './business-day-reads.js';
 import { countDayOrders } from './day-orders.js';
 import { resolveOpeningNow } from './opening-state.js';
 import { dayContextOf } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
 
-// Tageszahlen und Oeffnungsstand der Inhaber-Uebersicht (FA-16, ADR 0033): Anzahlen ueber dieselbe Tagesmenge wie
-// die Seite „Heute", kein Betrag, keine Personendaten. Mandantengebunden ueber RLS; die Uhr kommt herein.
+// Tageszahlen, Oeffnungsstand und nicht abgeschlossene Vortage der Inhaber-Uebersicht (FA-16, ADR 0033): Anzahlen
+// ueber dieselbe Tagesmenge wie die Seite „Heute", kein Betrag, keine Personendaten. Mandantengebunden ueber RLS; die
+// Uhr kommt herein.
 export async function readDaySummary(tx: Tx, now: Date): Promise<DaySummaryResponse> {
   const tenantRes = await tx.execute<{ timezone: string; business_day_cutoff: string }>(
     sql`select timezone, business_day_cutoff from tenants where id = ${TENANT}`,
@@ -18,5 +20,6 @@ export async function readDaySummary(tx: Tx, now: Date): Promise<DaySummaryRespo
     business_date: day.businessDate,
     counts: await countDayOrders(tx, day),
     opening: await resolveOpeningNow(tx, tenant.timezone, now),
+    unclosed_earlier: await readUnclosedEarlier(tx, day.businessDate),
   };
 }

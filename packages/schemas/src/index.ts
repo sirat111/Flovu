@@ -296,12 +296,7 @@ export {
   CloseBusinessDayResultSchema,
   type CloseBusinessDayResult,
 } from './close-business-day.js';
-export {
-  UnclosedBusinessDaySchema,
-  type UnclosedBusinessDay,
-  EndReasonActorCountSchema,
-  type EndReasonActorCount,
-} from './business-day-reads.js';
+export { UnclosedBusinessDaySchema, type UnclosedBusinessDay } from './business-day-reads.js';
 
 // Geraete und Anmelde-Sitzung
 export { DeviceKindSchema, type DeviceKind } from './device.js';
@@ -542,9 +537,28 @@ export {
   type DayCounts,
   OpeningNowSchema,
   type OpeningNow,
+  UnclosedEarlierSchema,
+  type UnclosedEarlier,
   DaySummaryResponseSchema,
   type DaySummaryResponse,
 } from './http/day-summary.js';
+
+// HTTP-Grenze: Seite Tagesabschluss des Inhabers (ohne Geld, ADR 0033)
+export {
+  BusinessDayClosingQuerySchema,
+  type BusinessDayClosingQuery,
+  CLOSING_OPEN_ORDERS_LIMIT,
+  ClosingOpenOrderSchema,
+  type ClosingOpenOrder,
+  ClosingActorSchema,
+  type ClosingActor,
+  ClosingPersonCountSchema,
+  type ClosingPersonCount,
+  ClosingClosedSchema,
+  type ClosingClosed,
+  BusinessDayClosingResponseSchema,
+  type BusinessDayClosingResponse,
+} from './http/business-day-closing.js';
 
 // Thema des Geräts
 export { ThemeChoiceSchema, type ThemeChoice } from './theme.js';

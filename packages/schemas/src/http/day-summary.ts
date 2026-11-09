@@ -32,11 +32,20 @@ const OpenUntilSchema = z.object({ open: z.literal(true), open_until: TimeOfDayS
 export const OpeningNowSchema = z.union([OpenUntilSchema, ClosedOpeningStateSchema]);
 export type OpeningNow = z.infer<typeof OpeningNowSchema>;
 
+// Vergangene Geschäftstage mit Bestellungen, aber ohne Abschluss (FA-16-T33): wie viele und der älteste, zu dem der
+// Hinweis führt. Kein Tag schließt sich selbst; der Betrieb läuft trotzdem weiter.
+export const UnclosedEarlierSchema = z
+  .object({ count: z.number().int().positive(), oldest: BusinessDateSchema })
+  .strict();
+export type UnclosedEarlier = z.infer<typeof UnclosedEarlierSchema>;
+
 export const DaySummaryResponseSchema = z
   .object({
     business_date: BusinessDateSchema,
     counts: DayCountsSchema,
     opening: OpeningNowSchema,
+    // `null`: alle Vortage sind abgeschlossen.
+    unclosed_earlier: UnclosedEarlierSchema.nullable(),
   })
   .strict();
 export type DaySummaryResponse = z.infer<typeof DaySummaryResponseSchema>;

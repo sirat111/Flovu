@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import type { OutageSnapshot, PersonForDevice, SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
+import { createOwnerClosingApi, type OwnerClosingApi } from './api/owner-closing';
 import { createOwnerDayApi, type OwnerDayApi } from './api/owner-day';
 import { createOwnerMenuApi, type OwnerMenuApi } from './api/owner-menu';
 import { createHealthApi, type HealthApi } from './api/health';
@@ -715,6 +716,8 @@ export interface AppProps {
   readonly ownerMenuApi?: OwnerMenuApi;
   // Tageszahlen der Inhaber-Übersicht.
   readonly ownerDayApi?: OwnerDayApi;
+  // Tagesabschluss des Inhabers.
+  readonly ownerClosingApi?: OwnerClosingApi;
   // Uhr der sichtbaren PIN-Sperre.
   readonly lockClock?: LockClock;
   readonly orderAmendApi?: OrderAmendApi;
@@ -758,6 +761,7 @@ const defaultOrdersApi = createOrdersApi(fetch, DEFAULT_TIMEOUT_MS, defaultTrans
 const defaultNewOrderApi = createNewOrderApi(fetch, DEFAULT_TIMEOUT_MS, Date.now, defaultTransport);
 const defaultOwnerMenuApi = createOwnerMenuApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultOwnerDayApi = createOwnerDayApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
+const defaultOwnerClosingApi = createOwnerClosingApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 const defaultHealthApi = createHealthApi();
 const defaultInvitationsApi = createInvitationsApi(fetch, DEFAULT_TIMEOUT_MS, defaultTransport);
 
@@ -838,6 +842,7 @@ function AppScreens({
   loadOwnerShell = loadOwnerShellChunk,
   ownerMenuApi = defaultOwnerMenuApi,
   ownerDayApi = defaultOwnerDayApi,
+  ownerClosingApi = defaultOwnerClosingApi,
   lockClock = systemLockClock,
   orderAmendApi = defaultOrdersApi,
   sessionTicker = defaultSessionTicker,
@@ -1816,6 +1821,8 @@ function AppScreens({
           load={loadOwnerShell}
           api={ownerMenuApi}
           dayApi={ownerDayApi}
+          closingApi={ownerClosingApi}
+          ordersApi={ordersApi}
           connection={connection}
           onLeave={() => void leaveOwner()}
           onSessionExpired={ownerSessionExpired}

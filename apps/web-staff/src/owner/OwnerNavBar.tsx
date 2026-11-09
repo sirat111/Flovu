@@ -56,7 +56,7 @@ export function OwnerNavBar({
     <nav className="nav" aria-label="Ansichten" inert={inert}>
       <div className="seg">
         {link('overview', 'Übersicht', <HomeIcon />)}
-        {missing('Tagesabschluss', <CalendarIcon />)}
+        {link('closing', 'Tagesabschluss', <CalendarIcon />)}
         {link('menu', 'Speisekarte', <BookIcon />)}
         {missing('KI und Annahmestopp', <PhoneIcon />)}
         {link(
