@@ -1,5 +1,10 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
+  ArchivedMenuItemSchema,
+  MenuItemCreatedPayloadSchema,
+  MenuMaintenanceSchema,
+  type ArchivedMenuItem,
+  type MenuMaintenance,
   CreateMenuItemInputSchema,
   MenuItemActionInputSchema,
   SetAvailabilityInputSchema,
@@ -12,15 +17,16 @@ import {
 import { assertMenuEditRole, type MenuEditAction } from './menu-edit-role.js';
 import { resolveItemVariants } from './variants.js';
 import type { Clock, IdSource } from './deps.js';
-import { assertAffected, isUniqueViolation, TENANT } from './sql-helpers.js';
+import { assertAffected, assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
 // Kartenpflege. Jeder aendernde Befehl sperrt zuerst die Artikelzeile mit FOR UPDATE: eine zweite
 // gleichzeitige Transaktion wartet dort und sieht danach den neuen Zustand, ihre Aenderung wird
 // wirkungslos (`changed:false`). Die UPDATEs sind zusaetzlich bedingt und werden per rowCount
 // geprueft; ein Ereignis entsteht nur bei tatsaechlicher Aenderung.
 //
-// Das Ergebnis von `appendOrderEvent` wird nicht ausgewertet: Karten-Ereignisse tragen weder
-// `idempotency_key` noch `order_id`, die Idempotenz steckt in der Zustandspruefung.
+// Das Ergebnis von `appendOrderEvent` wird bei den aendernden Befehlen nicht ausgewertet: Sie tragen weder
+// `idempotency_key` noch `order_id`, die Idempotenz steckt in der Zustandspruefung. Nur das Anlegen hat keinen
+// Zielzustand, an dem sich eine Wiederholung erkennen liesse; es traegt deshalb optional einen Schluessel.
 
 // Name des partiellen Unique-Index aus Migration 0012 (je Tenant, ohne Gross/klein).
 const ITEM_NUMBER_UNIQUE_INDEX = 'menu_items_tenant_item_number_uq';
@@ -33,7 +39,12 @@ export type CreateMenuItemResult =
   | {
       readonly ok: false;
       readonly error:
-        'price_missing' | 'forbidden' | 'invalid_input' | 'not_found' | 'item_number_taken';
+        | 'price_missing'
+        | 'forbidden'
+        | 'invalid_input'
+        | 'not_found'
+        | 'item_number_taken'
+        | 'idempotency_key_reused';
     };
 
 // `changed:false`: der Zielzustand bestand schon, es wurde kein Ereignis geschrieben.
@@ -52,6 +63,12 @@ export async function createMenuItem(
 
   const guard = assertMenuEditRole(data.role, 'create');
   if (!guard.ok) return { ok: false, error: 'forbidden' };
+
+  if (data.idempotency_key !== undefined) {
+    const earlier = await earlierCreation(tx, data.idempotency_key);
+    if (earlier === 'other') return { ok: false, error: 'idempotency_key_reused' };
+    if (earlier !== undefined) return { ok: true, ...earlier };
+  }
 
   // Ohne jeden Preis entsteht keine Variante und damit kein Artikel (FA-12).
   const resolved = resolveItemVariants({
@@ -101,12 +118,98 @@ export async function createMenuItem(
 
   // Anfangs-Steuersatz und -Allergene gehoeren in den Audit-Trail, spaetere Aenderungen beziehen sich
   // darauf.
-  await appendOrderEvent(tx, {
+  const event = await appendOrderEvent(tx, {
     type: 'menu_item.created',
     actor: data.actor,
     payload: { item_id: itemId, variant_ids: variantIds, tax_rate: data.tax_rate, allergens },
+    ...(data.idempotency_key === undefined ? {} : { idempotency_key: data.idempotency_key }),
   });
+  // Zwei gleichzeitige Anlagen mit demselben Schluessel: Die zweite trifft hier den Unique-Index, und nur der Wurf
+  // rollt ihr schon geschriebenes Gericht zurueck.
+  assertRecorded(event, 'createMenuItem: Ereignis wurde nicht neu aufgezeichnet');
   return { ok: true, itemId, variantIds };
+}
+
+// Die Anlage zu einem Schluessel, falls es sie schon gibt. Gelesen wird aus dem Protokoll, das IDs des Gerichts und
+// seiner Groessen traegt; Name und Preise werden nicht verglichen, weil das Protokoll sie nicht kennt. `other`: Der
+// Schluessel gehoert zu einem anderen Ereignis.
+async function earlierCreation(
+  tx: Tx,
+  key: string,
+): Promise<{ itemId: string; variantIds: readonly string[] } | 'other' | undefined> {
+  const res = await tx.execute<{ type: string; payload: unknown }>(sql`
+    select type, payload from order_events
+     where tenant_id = ${TENANT} and idempotency_key = ${key} limit 1
+  `);
+  const row = res.rows[0];
+  if (row === undefined) return undefined;
+  if (row.type !== 'menu_item.created') return 'other';
+  const payload = MenuItemCreatedPayloadSchema.parse(row.payload);
+  return { itemId: payload.item_id, variantIds: payload.variant_ids };
+}
+
+export interface MenuMaintenanceOptions {
+  // Fuers Log des Aufrufers: ein von der Karte genommenes Gericht, das sich nicht zeigen laesst (nur die ID).
+  readonly onInvalid?: (itemId: string) => void;
+}
+
+type ArchivedRow = {
+  id: string;
+  name: string;
+  item_number: string | null;
+  category_id: string;
+  archived_at: Date;
+};
+
+// Was die Pflege-Ansicht neben der Karte braucht: alle Kategorien (auch leere) und die von der Karte genommenen
+// Gerichte mit Groessen und Preisen. Joins zusaetzlich an den Tenant gebunden. Ein kaputt gepflegtes Gericht faellt
+// einzeln heraus, statt die Liste zu kippen.
+export async function readMenuMaintenance(
+  tx: Tx,
+  options: MenuMaintenanceOptions = {},
+): Promise<MenuMaintenance> {
+  const categories = await tx.execute<{ id: string; name: string }>(sql`
+    select id, name from menu_categories where tenant_id = ${TENANT} order by sort_order, id
+  `);
+  const items = await tx.execute<ArchivedRow>(sql`
+    select id, name, item_number, category_id, archived_at
+      from menu_items
+     where tenant_id = ${TENANT} and archived_at is not null
+     order by archived_at desc, id
+  `);
+  const variants = await tx.execute<{
+    id: string;
+    item_id: string;
+    name: string;
+    price_cents: string | number;
+  }>(sql`
+    select v.id, v.item_id, v.name, v.price_cents
+      from menu_item_variants v
+      join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
+     where v.tenant_id = ${TENANT} and i.archived_at is not null
+     order by v.sort_order, v.id
+  `);
+  const sizesByItem = new Map<string, { id: string; name: string; price_cents: number }[]>();
+  for (const v of variants.rows) {
+    const size = { id: v.id, name: v.name, price_cents: Number(v.price_cents) };
+    const list = sizesByItem.get(v.item_id);
+    if (list === undefined) sizesByItem.set(v.item_id, [size]);
+    else list.push(size);
+  }
+  const archived: ArchivedMenuItem[] = [];
+  for (const row of items.rows) {
+    const item = ArchivedMenuItemSchema.safeParse({
+      id: row.id,
+      name: row.name,
+      item_number: row.item_number,
+      category_id: row.category_id,
+      archived_at: row.archived_at.toISOString(),
+      variants: sizesByItem.get(row.id) ?? [],
+    });
+    if (item.success) archived.push(item.data);
+    else options.onInvalid?.(row.id);
+  }
+  return MenuMaintenanceSchema.parse({ categories: categories.rows, archived });
 }
 
 // `undefined` = kein Artikel des eigenen Tenants.

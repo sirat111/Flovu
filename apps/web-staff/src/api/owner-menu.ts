@@ -1,8 +1,14 @@
 import {
   CreateMenuItemIngredientResponseSchema,
+  CreateMenuItemResponseSchema,
   ErrorCodeResponseSchema,
+  MenuItemCommandResponseSchema,
   MenuItemIngredientCommandResponseSchema,
+  MenuMaintenanceSchema,
+  type ChangeMenuItemPricesBody,
+  type CreateMenuItemBody,
   type CreateMenuItemIngredientBody,
+  type MenuMaintenance,
   type UpdateMenuItemIngredientBody,
 } from '@fluvo/schemas';
 import type { TransportSignal } from '../connectivity/transport-signal';
@@ -15,14 +21,20 @@ import {
 } from './http';
 import { createNewOrderApi, type GetMenuResult } from './new-order';
 
-// Zutatenpflege des Inhabers (ADR 0049 Punkt 8). Gelesen wird dieselbe Karte wie in der Annahme, geschrieben je
-// Zutat einzeln. Same-origin `fetch` mit Zeitlimit, jede Antwort an der Grenze geprüft, nichts wird geworfen.
+// Kartenpflege des Inhabers (FA-12, ADR 0049 Punkt 8). Gelesen wird dieselbe Karte wie in der Annahme, dazu die
+// Pflege-Lesung (alle Kategorien, von der Karte Genommenes); geschrieben je Gericht oder Zutat einzeln. Same-origin
+// `fetch` mit Zeitlimit, jede Antwort an der Grenze geprüft, nichts wird geworfen.
 //
 // `unclear` heißt: Ob es gespeichert ist, ist offen (Netz, Zeitlimit, 5xx, unverständliche Antwort). Wiederholen ist
-// ungefährlich, ganz ohne Schlüssel: Anlegen scheitert dann an `name_taken`, Ändern und Entfernen melden `changed: false`.
+// ungefährlich: Ein Gericht wird mit demselben Schlüssel angelegt und kommt dann nur einmal; eine Zutat scheitert an
+// `name_taken`; Ändern, „momentan aus“, Von-der-Karte-nehmen und Wiederherstellen melden `changed: false`.
 
 type Rejection =
   | { readonly status: 'name_taken' }
+  | { readonly status: 'price_missing' }
+  | { readonly status: 'item_number_taken' }
+  // Der Schlüssel gehört schon zu einer anderen Änderung: Es wurde nichts geschrieben, ein neuer Schlüssel hilft.
+  | { readonly status: 'idempotency_key_reused' }
   | { readonly status: 'not_found' }
   | { readonly status: 'forbidden' }
   | { readonly status: 'invalid' }
@@ -36,8 +48,24 @@ export type CreateIngredientOutcome =
 export type IngredientCommandOutcome =
   { readonly status: 'ok'; readonly changed: boolean } | Rejection;
 
+// Für Gericht und Zutat dieselbe Form.
+export type ItemCommandOutcome = IngredientCommandOutcome;
+
+export type CreateItemOutcome = { readonly status: 'ok'; readonly itemId: string } | Rejection;
+
+export type MaintenanceResult =
+  | { readonly status: 'ok'; readonly maintenance: MenuMaintenance }
+  | { readonly status: 'session_expired' }
+  | { readonly status: 'failed' };
+
 export interface OwnerMenuApi {
   getMenu(): Promise<GetMenuResult>;
+  getMaintenance(): Promise<MaintenanceResult>;
+  createItem(body: CreateMenuItemBody): Promise<CreateItemOutcome>;
+  changePrices(itemId: string, body: ChangeMenuItemPricesBody): Promise<ItemCommandOutcome>;
+  setAvailability(itemId: string, available: boolean): Promise<ItemCommandOutcome>;
+  archiveItem(itemId: string): Promise<ItemCommandOutcome>;
+  restoreItem(itemId: string): Promise<ItemCommandOutcome>;
   createIngredient(
     itemId: string,
     body: CreateMenuItemIngredientBody,
@@ -51,6 +79,14 @@ export interface OwnerMenuApi {
 
 const API_BASE = '/api';
 const UNCLEAR = { status: 'unclear' } as const;
+const FAILED = { status: 'failed' } as const;
+// Ablehnungen, die eine Form der Eingabe betreffen; jede andere ist für die Seite nicht sicher deutbar.
+const KNOWN_CONFLICTS = [
+  'name_taken',
+  'price_missing',
+  'item_number_taken',
+  'idempotency_key_reused',
+] as const;
 
 function isTransportFailure(result: { readonly status: string }): result is TransportFailure {
   return result.status === 'network' || result.status === 'timeout' || result.status === 'error';
@@ -68,7 +104,8 @@ async function rejectionOf(res: Response): Promise<Rejection> {
       return { status: 'not_found' };
     case 409: {
       const body = await readParsed(res, ErrorCodeResponseSchema);
-      return body?.error === 'name_taken' ? { status: 'name_taken' } : UNCLEAR;
+      const known = KNOWN_CONFLICTS.find((code) => code === body?.error);
+      return known === undefined ? UNCLEAR : { status: known };
     }
     case 429:
       return { status: 'rate_limited', retryAfterSeconds: retryAfterSecondsOf(res) };
@@ -114,8 +151,60 @@ export function createOwnerMenuApi(
     });
   }
 
+  const item = (itemId: string, way: string) => `/menu/items/${encodeURIComponent(itemId)}/${way}`;
+
+  async function itemCommand(path: string, body: unknown): Promise<ItemCommandOutcome> {
+    return post<ItemCommandOutcome>(path, body, async (res) => {
+      if (res.status !== 200) return rejectionOf(res);
+      const parsed = await readParsed(res, MenuItemCommandResponseSchema);
+      return parsed === undefined ? UNCLEAR : { status: 'ok', changed: parsed.changed };
+    });
+  }
+
   return {
     getMenu: createNewOrderApi(fetchImpl, timeoutMs, Date.now, transport).getMenu,
+
+    async getMaintenance() {
+      const result = await timedRequest(
+        fetchImpl,
+        `${API_BASE}/menu/maintenance`,
+        { method: 'GET', credentials: 'same-origin', redirect: 'error' },
+        timeoutMs,
+        async (res): Promise<MaintenanceResult> => {
+          if (res.status === 401) return { status: 'session_expired' };
+          if (res.status !== 200) return FAILED;
+          const maintenance = await readParsed(res, MenuMaintenanceSchema);
+          return maintenance === undefined ? FAILED : { status: 'ok', maintenance };
+        },
+        undefined,
+        transport,
+      );
+      return isTransportFailure(result) ? FAILED : result;
+    },
+
+    createItem(body) {
+      return post<CreateItemOutcome>('/menu/items', body, async (res) => {
+        if (res.status !== 201) return rejectionOf(res);
+        const parsed = await readParsed(res, CreateMenuItemResponseSchema);
+        return parsed === undefined ? UNCLEAR : { status: 'ok', itemId: parsed.itemId };
+      });
+    },
+
+    changePrices(itemId, body) {
+      return itemCommand(item(itemId, 'prices'), body);
+    },
+
+    setAvailability(itemId, available) {
+      return itemCommand(item(itemId, 'availability'), { available });
+    },
+
+    archiveItem(itemId) {
+      return itemCommand(item(itemId, 'archive'), {});
+    },
+
+    restoreItem(itemId) {
+      return itemCommand(item(itemId, 'restore'), {});
+    },
 
     createIngredient(itemId, body) {
       return post<CreateIngredientOutcome>(

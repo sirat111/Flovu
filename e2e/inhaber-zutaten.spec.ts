@@ -99,9 +99,15 @@ function sheet(page: Page): Locator {
   return page.getByRole('dialog');
 }
 
+// Das Blatt öffnet mit zugeklappten Zutaten wie im Prototyp; die Pflege beginnt mit dem Aufklappen.
 async function openDish(page: Page): Promise<void> {
   await page.getByRole('button', { name: actionOn('Bearbeiten', DISH) }).click();
   await expect(sheet(page).getByRole('heading', { name: DISH })).toBeVisible();
+  await sheet(page)
+    .locator('summary')
+    .filter({ hasText: /^Zutaten \(\d+\)$/ })
+    .click();
+  await expect(sheet(page).getByRole('button', { name: /^Zutat anlegen/ })).toBeVisible();
 }
 
 async function addIngredient(page: Page, name: string, euro: string): Promise<void> {

@@ -320,6 +320,12 @@ describe('Löschen des Stands', () => {
           createIngredient: async () => ({ status: 'session_expired' }),
           updateIngredient: async () => ({ status: 'session_expired' }),
           archiveIngredient: async () => ({ status: 'session_expired' }),
+          getMaintenance: async () => ({ status: 'session_expired' }),
+          createItem: async () => ({ status: 'session_expired' }),
+          changePrices: async () => ({ status: 'session_expired' }),
+          setAvailability: async () => ({ status: 'session_expired' }),
+          archiveItem: async () => ({ status: 'session_expired' }),
+          restoreItem: async () => ({ status: 'session_expired' }),
         },
       },
     });
