@@ -169,6 +169,13 @@
       "when": 1793920167511,
       "tag": "0023_menu_ingredient_commands",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794235286625,
+      "tag": "0024_delivery_zone_commands",
+      "breakpoints": true
     }
   ]
 }

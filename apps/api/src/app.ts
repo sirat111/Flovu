@@ -17,6 +17,7 @@ import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
 import { menuItemRoutes } from './routes/menu-items.js';
 import { ownerMenuRoutes } from './routes/owner-menu.js';
+import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
 import { sessionRoutes } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
@@ -300,6 +301,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       });
       api.register(ownerMenuRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(menuItemRoutes, { deps, throttle: ownerMenuThrottle });
+      // Lieferzonen teilen sich die Drossel der Pflege mit der Karte: ein Budget je Geraet fuer alles Pflegen.
+      api.register(ownerDeliveryZoneRoutes, {
+        deps,
+        throttle: ownerMenuThrottle,
+        notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
+      });
       api.register(businessDayRoutes, { deps });
       api.register(staffAdminRoutes, { deps });
     },

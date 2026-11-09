@@ -34,6 +34,7 @@ export interface OwnerOverviewProps {
   // Uhr für „Stand von“ und „heute/morgen“; hereingereicht, damit Tests nicht an der Uhrzeit hängen.
   readonly now?: () => Date;
   readonly onShowMenu: () => void;
+  readonly onShowZones: () => void;
   readonly onSessionExpired: () => void;
 }
 
@@ -61,7 +62,6 @@ interface MissingArea {
 // Reihenfolge wie im Prototyp; die Speisekarte steht an zweiter Stelle.
 const BEFORE_MENU: readonly MissingArea[] = [{ title: 'Tagesabschluss', icon: <CalendarIcon /> }];
 const AFTER_MENU: readonly MissingArea[] = [
-  { title: 'Lieferzonen', icon: <PinIcon /> },
   { title: 'Öffnungszeiten', icon: <ClockIcon /> },
   { title: 'Mitarbeiter und Geräte', icon: <UsersIcon /> },
   { title: 'KI und Annahmestopp', icon: <PhoneIcon /> },
@@ -93,6 +93,7 @@ export function OwnerOverview({
   timezone,
   now = () => new Date(),
   onShowMenu,
+  onShowZones,
   onSessionExpired,
 }: OwnerOverviewProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -272,6 +273,18 @@ export function OwnerOverview({
                 <span className="tile__text">
                   <b>Speisekarte</b>
                   <span>{menu === null ? 'Artikel und Zutaten' : menuSummary(menu)}</span>
+                </span>
+                <ChevronIcon className="icon" />
+              </a>
+              <a
+                className="tile"
+                href={pathForOwnerView('zones')}
+                onClick={withoutReload(onShowZones)}
+              >
+                <PinIcon />
+                <span className="tile__text">
+                  <b>Lieferzonen</b>
+                  <span>Gebiete, Gebühren, Abholzeit</span>
                 </span>
                 <ChevronIcon className="icon" />
               </a>
