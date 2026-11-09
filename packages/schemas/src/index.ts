@@ -89,6 +89,27 @@ export {
   MenuItemIngredientCommandResponseSchema,
   type MenuItemIngredientCommandResponse,
 } from './menu-ingredient-commands.js';
+export {
+  MAX_MENU_OPTION_NAME_LENGTH,
+  MAX_MENU_OPTION_SURCHARGE_CENTS,
+  OptionSurchargeSchema,
+  type OptionSurcharge,
+  OptionSurchargesSchema,
+  CreateMenuOptionInputSchema,
+  type CreateMenuOptionInput,
+  ChangeMenuOptionPricesInputSchema,
+  type ChangeMenuOptionPricesInput,
+  MenuOptionActionInputSchema,
+  type MenuOptionActionInput,
+  CreateMenuOptionResponseSchema,
+  type CreateMenuOptionResponse,
+  MenuOptionCommandResponseSchema,
+  type MenuOptionCommandResponse,
+  MenuOptionCreatedPayloadSchema,
+  type MenuOptionCreatedPayload,
+  MenuOptionPricePayloadSchema,
+  MenuOptionRefPayloadSchema,
+} from './menu-option-commands.js';
 
 // Bestellung und createOrder
 export {
@@ -565,6 +586,13 @@ export {
   type UpdateMenuItemIngredientBody,
   ArchiveMenuItemIngredientBodySchema,
   type ArchiveMenuItemIngredientBody,
+  // Extras des Inhabers
+  CreateMenuOptionBodySchema,
+  type CreateMenuOptionBody,
+  ChangeMenuOptionPricesBodySchema,
+  type ChangeMenuOptionPricesBody,
+  MenuOptionActionBodySchema,
+  type MenuOptionActionBody,
   // Suche nach dem Ende der Rufnummer (Seite „Heute")
   PhoneSuffixSchema,
   PhoneSuffixSearchBodySchema,
@@ -784,6 +812,8 @@ export {
   type MaintenanceCategory,
   ArchivedMenuItemSchema,
   type ArchivedMenuItem,
+  RemovedMenuOptionSchema,
+  type RemovedMenuOption,
   MaintenanceItemSchema,
   type MaintenanceItem,
   MenuMaintenanceSchema,

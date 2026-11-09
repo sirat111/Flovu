@@ -38,6 +38,7 @@ Eins nach dem anderen in der Kopie `.claude/worktrees/w-inhaber`, je Paket der v
 | 6 | [AP-104](AP-104-oeffnungszeiten-pflegen.md) | Öffnungszeiten und Ausnahmen | 6–8 Std |
 | 7 | [AP-105](AP-105-inhaber-protokoll.md) | Protokoll | 3–4 Std |
 | 8 | [AP-106](AP-106-mitarbeiter-geraete.md) | Mitarbeiter und Geräte | 4–5 Std |
+| 9 | [AP-107](AP-107-speisekarte-extras.md) | Speisekarte: Extras je Größe (aus AP-102 ausgegliedert) | 2–4 Std |
 
 Summe 34–48 Stunden Bauzeit. Grundlage: Die Bau-Kette vom 2026-11-05 hat ihre Schätzung ungefähr getroffen.
 

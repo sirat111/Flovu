@@ -29,6 +29,10 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'menu_ingredient.created',
   'menu_ingredient.updated',
   'menu_ingredient.archived',
+  'menu_option.created',
+  'menu_option.price_changed',
+  'menu_option.archived',
+  'menu_option.restored',
   'delivery_zone.created',
   'delivery_zone.updated',
   'delivery_zone.archived',
@@ -59,6 +63,10 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'menu_ingredient.created': 'menu',
   'menu_ingredient.updated': 'menu',
   'menu_ingredient.archived': 'menu',
+  'menu_option.created': 'menu',
+  'menu_option.price_changed': 'menu',
+  'menu_option.archived': 'menu',
+  'menu_option.restored': 'menu',
   'delivery_zone.created': 'hours_zones',
   'delivery_zone.updated': 'hours_zones',
   'delivery_zone.archived': 'hours_zones',
@@ -165,7 +173,7 @@ export const StaffRefPayloadSchema = z.object({ user_id: z.uuid() });
 export const DeviceRefPayloadSchema = z.object({ device_id: z.uuid() });
 
 // --- Antwort ------------------------------------------------------------------------------------------------------
-// Namen von Gericht, Groesse, Zutat, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
+// Namen von Gericht, Groesse, Zutat, Extra, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
 // gespeichert ist nur die ID). `null`: Es gibt die Zeile nicht mehr. Keine Kundendaten, keine Bestellungen.
 
 const NameSchema = z.string().nullable();
@@ -243,6 +251,35 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       type: z.literal('menu_ingredient.archived'),
       ...MenuItemEntryShape,
       ingredient: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_option.created'),
+      ...MenuItemEntryShape,
+      option: NameSchema,
+      // Je Groesse in der Reihenfolge der Payload; `variant` ist der Name der Groesse beim Lesen.
+      surcharges: z.array(
+        z.object({ variant: NameSchema, surcharge_cents: NonNegativeCentsSchema }).strict(),
+      ),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_option.price_changed'),
+      ...MenuItemEntryShape,
+      option: NameSchema,
+      variant: NameSchema,
+      // `null`: Fuer diese Groesse gab es vorher keinen Aufpreis.
+      from_cents: NonNegativeCentsSchema.nullable(),
+      to_cents: NonNegativeCentsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['menu_option.archived', 'menu_option.restored']),
+      ...MenuItemEntryShape,
+      option: NameSchema,
     })
     .strict(),
   z

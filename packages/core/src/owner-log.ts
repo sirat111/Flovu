@@ -17,6 +17,9 @@ import {
   MenuItemPricePayloadSchema,
   MenuItemRefPayloadSchema,
   MenuItemTaxRatePayloadSchema,
+  MenuOptionCreatedPayloadSchema,
+  MenuOptionPricePayloadSchema,
+  MenuOptionRefPayloadSchema,
   OpeningHoursChangedPayloadSchema,
   OWNER_LOG_AREA,
   OwnerLogEventTypeSchema,
@@ -43,7 +46,7 @@ import { TENANT } from './sql-helpers.js';
 // Ereignisse haben keinen Bestellbezug; der Teilindex `order_events_tenant_unbound_occurred_idx` (Migration 0026)
 // traegt die Lesung nach Zeit rueckwaerts, ohne die Bestell-Ereignisse zu lesen.
 //
-// Namen (Gericht, Groesse, Zutat, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
+// Namen (Gericht, Groesse, Zutat, Extra, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
 // die ID (ADR 0052). Der Name der handelnden Person geht nur an den Inhaber; das Gate macht die Route. Eine Payload,
 // die nicht zur Lese-Form passt, faellt einzeln heraus; der Aufrufer loggt nur ihre ID.
 
@@ -81,6 +84,7 @@ interface Wanted {
   readonly items: Set<string>;
   readonly variants: Set<string>;
   readonly ingredients: Set<string>;
+  readonly options: Set<string>;
   readonly zones: Set<string>;
   readonly users: Set<string>;
   readonly devices: Set<string>;
@@ -90,6 +94,7 @@ interface Names {
   readonly items: ReadonlyMap<string, string | null>;
   readonly variants: ReadonlyMap<string, string | null>;
   readonly ingredients: ReadonlyMap<string, string | null>;
+  readonly options: ReadonlyMap<string, string | null>;
   readonly zones: ReadonlyMap<string, string | null>;
   readonly users: ReadonlyMap<string, string | null>;
   readonly devices: ReadonlyMap<
@@ -219,6 +224,42 @@ function pendingOf(type: OwnerLogEventType, payload: unknown, want: Wanted): Pen
           item: itemName(n),
           ingredient: name(n.ingredients, p.ingredient_id),
         }));
+      });
+    case 'menu_option.created':
+      return read(MenuOptionCreatedPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.options.add(p.option_id);
+        for (const s of p.surcharges) want.variants.add(s.variant_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          option: name(n.options, p.option_id),
+          surcharges: p.surcharges.map((s) => ({
+            variant: name(n.variants, s.variant_id),
+            surcharge_cents: s.surcharge_cents,
+          })),
+        }));
+      });
+    case 'menu_option.price_changed':
+      return read(MenuOptionPricePayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.options.add(p.option_id);
+        want.variants.add(p.variant_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          option: name(n.options, p.option_id),
+          variant: name(n.variants, p.variant_id),
+          from_cents: p.from,
+          to_cents: p.to,
+        }));
+      });
+    case 'menu_option.archived':
+    case 'menu_option.restored':
+      return read(MenuOptionRefPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.options.add(p.option_id);
+        return calm((n) => ({ type, item: itemName(n), option: name(n.options, p.option_id) }));
       });
     case 'delivery_zone.created':
     case 'delivery_zone.archived':
@@ -355,6 +396,7 @@ async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
       sql`select id, name from menu_item_ingredients`,
       want.ingredients,
     ),
+    options: await namesFrom(tx, sql`select id, name from menu_options`, want.options),
     zones: await namesFrom(tx, sql`select id, name from delivery_zones`, want.zones),
     users: await namesFrom(tx, sql`select id, display_name as name from users`, want.users),
     devices: await devicesFrom(tx, want.devices),
@@ -404,6 +446,7 @@ export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<Ow
     items: new Set(),
     variants: new Set(),
     ingredients: new Set(),
+    options: new Set(),
     zones: new Set(),
     users: new Set(),
     devices: new Set(),

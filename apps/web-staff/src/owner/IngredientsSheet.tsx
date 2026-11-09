@@ -36,7 +36,7 @@ import { formatCents } from '../orders/format';
 const CREDIT_ERROR = 'Bitte einen Betrag eingeben, zum Beispiel 1,50.';
 const NAME_ERROR = 'Bitte einen Namen eingeben.';
 const BUSY_WHY = 'Wird gerade gespeichert.';
-const DRAFT_WHY = 'Erst diese Zutat speichern oder abbrechen.';
+export const DRAFT_WHY = 'Erst diese Zutat speichern oder abbrechen.';
 const ROW_BUSY_KEY = 'ing-busy';
 const NEW_KEY = 'ing-new';
 const ASK_KEY = 'ing-remove';
@@ -138,6 +138,10 @@ export interface IngredientsSheetProps {
   readonly initialFocusKey?: string;
   // Tipp-Schutz des Blatts, wenn auch die Knöpfe aus `before`, `after` und `actions` ihn brauchen.
   readonly guard?: SheetTapGuard;
+  // Escape für ein Formular aus `before` oder `after`, nach der offenen Zutat; `true`: Es hat Escape verbraucht.
+  readonly onEscape?: () => boolean;
+  // Grund, warum gerade keine Zutat geöffnet werden kann, weil ein anderes Formular des Blatts offen ist.
+  readonly otherFormWhy?: string | null;
 }
 
 export function IngredientsSheet({
@@ -156,6 +160,8 @@ export function IngredientsSheet({
   actions,
   initialFocusKey = 'sheet-close',
   guard: sharedGuard,
+  onEscape,
+  otherFormWhy = null,
 }: IngredientsSheetProps) {
   const titleId = useId();
   const nameId = useId();
@@ -200,23 +206,26 @@ export function IngredientsSheet({
   const onCloseRef = useRef(onClose);
   const cancelRef = useRef(cancelDraft);
   const draftRef = useRef(draft);
+  const onEscapeRef = useRef(onEscape);
   useEffect(() => {
     onCloseRef.current = onClose;
     cancelRef.current = cancelDraft;
     draftRef.current = draft;
+    onEscapeRef.current = onEscape;
   });
   useEffect(() => {
     // Escape bricht zuerst nur die offene Zutat ab, nicht das ganze Blatt.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (draftRef.current !== null) cancelRef.current();
-      else onCloseRef.current();
+      else if (onEscapeRef.current?.() !== true) onCloseRef.current();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const rowLocked = blockedReason ?? (anyBusy ? BUSY_WHY : draft !== null ? DRAFT_WHY : null);
+  const rowLocked =
+    blockedReason ?? (anyBusy ? BUSY_WHY : draft !== null ? DRAFT_WHY : otherFormWhy);
   const saveLocked = blockedReason ?? (anyBusy ? BUSY_WHY : null);
 
   // Lag der Fokus auf der laufenden Zeile, zieht er mit ihrem Ende um; sonst bleibt er, wo er ist. Die Zeile kann

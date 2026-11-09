@@ -228,9 +228,20 @@ export const ArchivedMenuItemSchema = MenuItemSchema.pick({ name: true })
   .strict();
 export type ArchivedMenuItem = z.infer<typeof ArchivedMenuItemSchema>;
 
+// Ein entferntes Extra, das der Inhaber wiederherstellen kann: nur Name und ID; die Aufpreise kommen mit dem
+// Wiederherstellen zurueck auf die Karte.
+export const RemovedMenuOptionSchema = MenuOptionSchema.pick({ name: true })
+  .extend({ id: StoredIdSchema })
+  .strict();
+export type RemovedMenuOption = z.infer<typeof RemovedMenuOptionSchema>;
+
 // Eine leere Allergenliste heisst „ohne Allergen-Angabe", nicht „frei von Allergenen".
 export const MaintenanceItemSchema = MenuItemSchema.pick({ tax_rate: true, allergens: true })
-  .extend({ id: StoredIdSchema })
+  .extend({
+    id: StoredIdSchema,
+    // Fehlt die Liste (aelterer Server), ist kein entferntes Extra bekannt.
+    removed_options: z.array(RemovedMenuOptionSchema).readonly().default([]),
+  })
   .strict();
 export type MaintenanceItem = z.infer<typeof MaintenanceItemSchema>;
 

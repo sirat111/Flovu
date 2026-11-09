@@ -21,7 +21,16 @@ import { euroInputText, parseEuroInput } from '../new-order/money-input';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
 import { ChoiceChips } from './ChoiceChips';
-import { IngredientsSheet, type IngredientsSheetProps } from './IngredientsSheet';
+import {
+  extraPriceKey,
+  extraPriceText,
+  ExtrasSection,
+  FORM_WHY as EXTRA_FORM_WHY,
+  type ExtraChange,
+  type ExtraOutcome,
+  type ExtraPriceChange,
+} from './ExtrasSection';
+import { DRAFT_WHY, IngredientsSheet, type IngredientsSheetProps } from './IngredientsSheet';
 import {
   ALLERGENS,
   inListOrder,
@@ -33,8 +42,8 @@ import {
 } from './legal-text';
 import { AMOUNT_ERROR, BUSY_WHY, hasNoSizes, priceLabel } from './menu-text';
 
-// Blatt eines Gerichts (Prototyp inhaber-speisekarte): Preis je Größe, Name, Nummer und Kategorie, die Zutaten,
-// Allergene und Steuersatz und „Von der Karte nehmen“. Beträge werden hier nur vom Text in Cent gewandelt; ob etwas
+// Blatt eines Gerichts (Prototyp inhaber-speisekarte): Preis je Größe, Name, Nummer und Kategorie, Extras mit
+// Aufpreis je Größe, die Zutaten, Allergene und Steuersatz und „Von der Karte nehmen“. Beträge werden hier nur vom Text in Cent gewandelt; ob etwas
 // gilt, sagt der Server, und was danach dasteht, kommt aus der Karte (Regel 5). Geschickt wird nur, was sich geändert
 // hat; Allergene und Steuersatz erst nach der Warnung, die der Aufrufer zeigt.
 
@@ -53,6 +62,8 @@ export interface ItemDraft {
   readonly name: string;
   readonly number: string;
   readonly categoryId: string | null;
+  // Getippte Aufpreise der Extras, je `extraPriceKey`; ohne Eintrag gilt der Aufpreis vom Server.
+  readonly extras: Readonly<Record<string, string>>;
   // `null`: Allergene und Steuersatz sind nicht geladen, also auch nicht änderbar.
   readonly legal: LegalStand | null;
 }
@@ -62,6 +73,7 @@ export interface ItemPlan {
   readonly name: string;
   readonly details: ChangeMenuItemDetailsBody | null;
   readonly prices: readonly PriceChange[];
+  readonly extras: readonly ExtraPriceChange[];
   readonly legal: {
     readonly body: ChangeMenuItemLegalBody;
     readonly lines: readonly string[];
@@ -83,6 +95,9 @@ export interface ItemSheetProps extends IngredientsSheetProps {
   // `null`: nichts zu zeigen (gespeichert, Warnung offen, Sitzung abgelaufen).
   readonly onSave: (plan: ItemPlan) => Promise<SaveFailure | null>;
   readonly onAskArchive: () => void;
+  // Ein Extra anlegen, entfernen oder wiederherstellen; gilt für sich ab dem Speichern. `null`: Es läuft schon eine
+  // Änderung.
+  readonly onExtra: (change: ExtraChange) => Promise<ExtraOutcome | null>;
   readonly draft: ItemDraft | null;
   readonly onDraft: (draft: ItemDraft) => void;
   // Ablehnung aus der Warnung heraus; das Blatt zeigt sie beim Öffnen.
@@ -100,6 +115,7 @@ export function ItemSheet({
   saving,
   onSave,
   onAskArchive,
+  onExtra,
   draft: kept,
   onDraft,
   initialFailure,
@@ -118,10 +134,17 @@ export function ItemSheet({
         name: item.name,
         number: item.item_number ?? '',
         categoryId,
+        extras: {},
         legal: stored,
       },
   );
   const [priceErrors, setPriceErrors] = useState<ReadonlySet<string>>(new Set());
+  const [extraErrors, setExtraErrors] = useState<ReadonlySet<string>>(new Set());
+  const [extrasOpen, setExtrasOpen] = useState(Object.keys(draft.extras).length > 0);
+  // Ein Formular der Extras oder eine Zutat ist offen: Dann gibt es kein eigenes „Speichern“ des Blatts.
+  const [extraFormOpen, setExtraFormOpen] = useState(false);
+  const [ingredientOpen, setIngredientOpen] = useState(false);
+  const extraEscapeRef = useRef<() => boolean>(() => false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [failure, setFailure] = useState<SaveFailure | null>(initialFailure);
   // Kamen Allergene und Steuersatz erst nach dem Öffnen, gilt der gespeicherte Stand.
@@ -144,6 +167,12 @@ export function ItemSheet({
   };
   const single = hasNoSizes(item.variants);
   const priceId = (variantId: string) => `${baseId}-${variantId}`;
+  const extraId = (optionId: string, variantId: string) => `${baseId}-x-${optionId}-${variantId}`;
+  const { onDraftChange } = sheet;
+  const anyDraftOpen = extraFormOpen || ingredientOpen;
+  useEffect(() => {
+    onDraftChange(anyDraftOpen);
+  }, [anyDraftOpen, onDraftChange]);
   const saveLocked = blockedReason ?? (anyBusy || saving ? BUSY_WHY : null);
 
   useEffect(() => {
@@ -171,12 +200,39 @@ export function ItemSheet({
         prices.push({ variant_id: variant.id, price_cents: cents });
       }
     }
+    // Aufpreise der Extras: Ein leeres Feld zu einem fehlenden Aufpreis bleibt, wie es ist.
+    const wrongExtras = new Set<string>();
+    const extras: ExtraPriceChange[] = [];
+    let firstExtra: string | null = null;
+    for (const option of item.options) {
+      const surcharges: { variant_id: string; surcharge_cents: Cents }[] = [];
+      for (const variant of item.variants) {
+        const key = extraPriceKey(option.id, variant.id);
+        const stored = option.surcharges.find((s) => s.variant_id === variant.id)?.surcharge_cents;
+        const text = extraPriceText(item, draft.extras, option.id, variant.id);
+        if (stored === undefined && text.trim() === '') continue;
+        const cents = parseEuroInput(text);
+        if (cents === null) {
+          wrongExtras.add(key);
+          firstExtra ??= extraId(option.id, variant.id);
+        } else if (cents !== stored) {
+          surcharges.push({ variant_id: variant.id, surcharge_cents: cents });
+        }
+      }
+      if (surcharges.length > 0) extras.push({ optionId: option.id, body: { surcharges } });
+    }
     setPriceErrors(invalid);
+    setExtraErrors(wrongExtras);
     setNameError(name === '' ? NAME_ERROR : null);
     setFailure(null);
     const firstPrice = item.variants.find((v) => invalid.has(v.id));
     if (firstPrice !== undefined) {
       setFocusKey(priceId(firstPrice.id));
+      return null;
+    }
+    if (firstExtra !== null) {
+      setExtrasOpen(true);
+      setFocusKey(firstExtra);
       return null;
     }
     if (name === '') {
@@ -216,6 +272,7 @@ export function ItemSheet({
       name,
       details: Object.keys(details).length === 0 ? null : details,
       prices,
+      extras,
       legal,
     };
   };
@@ -352,6 +409,36 @@ export function ItemSheet({
     </details>
   );
 
+  const extrasSection = (
+    <ExtrasSection
+      item={item}
+      removed={facts?.removed_options ?? null}
+      values={draft.extras}
+      invalid={extraErrors}
+      onValue={(key, text) => {
+        setExtraErrors((current) => {
+          if (!current.has(key)) return current;
+          const next = new Set(current);
+          next.delete(key);
+          return next;
+        });
+        change({ extras: { ...draft.extras, [key]: text } });
+      }}
+      open={extrasOpen}
+      onToggle={setExtrasOpen}
+      blockedReason={blockedReason}
+      anyBusy={anyBusy || saving}
+      guard={guard}
+      onBlocked={onBlocked}
+      onExtra={onExtra}
+      onFormChange={setExtraFormOpen}
+      escapeRef={extraEscapeRef}
+      onFieldKey={onFieldKey}
+      fieldIdOf={extraId}
+      otherFormWhy={ingredientOpen ? DRAFT_WHY : null}
+    />
+  );
+
   const legalStand = chosen;
   const legal = (
     <details
@@ -432,11 +519,15 @@ export function ItemSheet({
   return (
     <IngredientsSheet
       {...sheet}
+      onDraftChange={setIngredientOpen}
+      onEscape={() => extraEscapeRef.current()}
+      otherFormWhy={extraFormOpen ? EXTRA_FORM_WHY : null}
       guard={guard}
       before={
         <>
           {prices}
           {details}
+          {extrasSection}
         </>
       }
       after={
@@ -445,7 +536,7 @@ export function ItemSheet({
           {archive}
         </>
       }
-      actions={actions}
+      actions={extraFormOpen ? undefined : actions}
     />
   );
 }

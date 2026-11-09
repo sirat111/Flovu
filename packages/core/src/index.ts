@@ -43,6 +43,14 @@ export {
   type CreateMenuItemIngredientResult,
   type MenuItemIngredientCommandResult,
 } from './menu-ingredient-commands.js';
+export {
+  createMenuOption,
+  changeMenuOptionPrices,
+  archiveMenuOption,
+  restoreMenuOption,
+  type CreateMenuOptionResult,
+  type MenuOptionCommandResult,
+} from './menu-option-commands.js';
 
 // Hereingereichte Abhaengigkeiten der Kern-Befehle (Uhr, ID-Erzeuger, Zufall)
 export type { Clock, IdSource, RandomBytes } from './deps.js';

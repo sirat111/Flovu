@@ -63,6 +63,10 @@ const ownerMenuApi: OwnerMenuApi = {
   createIngredient: async () => ({ status: 'session_expired' }),
   updateIngredient: async () => ({ status: 'unclear' }),
   archiveIngredient: async () => ({ status: 'unclear' }),
+  createOption: async () => ({ status: 'unclear' }),
+  changeOptionPrices: async () => ({ status: 'unclear' }),
+  archiveOption: async () => ({ status: 'unclear' }),
+  restoreOption: async () => ({ status: 'unclear' }),
   getMaintenance: async () => ({
     status: 'ok',
     maintenance: {

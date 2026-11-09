@@ -9,6 +9,7 @@ import {
   seedDevice,
   seedIngredient,
   seedMenuTree,
+  seedOption,
   seedOrder,
   seedOrderableItem,
   seedOrderEvent,
@@ -414,6 +415,56 @@ describe('readOwnerLog', () => {
     expect(byType('staff.deactivated')?.change).toEqual({
       type: 'staff.deactivated',
       person: 'Jana B. (erfunden)',
+    });
+  });
+
+  it('reads the changes of an extra with the names of dish, extra and size as they are now', async () => {
+    const f = await fixture('Extras');
+    const owner = `user:${f.ownerId}`;
+    const optionId = await seedOption(migrator, f.tenantId, f.itemId, { name: 'Eis (erfunden)' });
+    const ref = { item_id: f.itemId, option_id: optionId };
+    await event(f, 'menu_option.created', owner, 1, {
+      ...ref,
+      surcharges: [{ variant_id: f.variantId, surcharge_cents: 50 }],
+    });
+    await event(f, 'menu_option.price_changed', owner, 2, {
+      ...ref,
+      variant_id: f.variantId,
+      from: null,
+      to: 60,
+    });
+    await event(f, 'menu_option.archived', owner, 3, ref);
+    await event(f, 'menu_option.restored', owner, 4, ref);
+    // Eine Payload ohne Groesse faellt einzeln heraus.
+    const broken = await event(f, 'menu_option.price_changed', owner, 5, ref);
+
+    const read = await withTenant(f.tenantId, (tx) =>
+      readOwnerLog(tx, { area: 'menu', limit: 50 }),
+    );
+    expect(read.brokenEventIds).toEqual([broken]);
+    expect(read.page.entries.map((e) => e.change)).toEqual([
+      { type: 'menu_option.restored', item: 'Cola 0,33 l (erfunden)', option: 'Eis (erfunden)' },
+      { type: 'menu_option.archived', item: 'Cola 0,33 l (erfunden)', option: 'Eis (erfunden)' },
+      {
+        type: 'menu_option.price_changed',
+        item: 'Cola 0,33 l (erfunden)',
+        option: 'Eis (erfunden)',
+        variant: 'Flasche',
+        from_cents: null,
+        to_cents: 60,
+      },
+      {
+        type: 'menu_option.created',
+        item: 'Cola 0,33 l (erfunden)',
+        option: 'Eis (erfunden)',
+        surcharges: [{ variant: 'Flasche', surcharge_cents: 50 }],
+      },
+    ]);
+    expect(read.page.entries.every((e) => e.area === 'menu')).toBe(true);
+    expect(read.page.entries[0]?.actor).toEqual({
+      kind: 'staff',
+      name: 'Sven (erfunden)',
+      role: 'owner',
     });
   });
 

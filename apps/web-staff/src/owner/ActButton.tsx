@@ -10,6 +10,7 @@ export function ActButton({
   popup = false,
   icon,
   srLabel,
+  describedBy,
   focusKey,
   busy = false,
   counts,
@@ -23,6 +24,8 @@ export function ActButton({
   readonly popup?: boolean;
   readonly icon?: ReactNode;
   readonly srLabel?: string;
+  // Text, den ein Vorleser beim Fokus zusätzlich vorliest (ID eines Elements).
+  readonly describedBy?: string;
   readonly focusKey: string;
   // Läuft die Handlung gerade, sagt der Knopf es auch Vorlesern (`aria-busy`).
   readonly busy?: boolean;
@@ -38,6 +41,7 @@ export function ActButton({
         .join(' ')}
       data-focus-key={focusKey}
       aria-haspopup={popup ? 'dialog' : undefined}
+      aria-describedby={describedBy}
       aria-disabled={why === null ? undefined : true}
       aria-busy={busy ? true : undefined}
       onClick={(event) => {

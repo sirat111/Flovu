@@ -134,7 +134,7 @@ describe('getMaintenance', () => {
         variants: [{ id: VARIANT, name: 'klein', price_cents: 800 }],
       },
     ],
-    items: [{ id: VARIANT, tax_rate: 'reduced', allergens: ['gluten'] }],
+    items: [{ id: VARIANT, tax_rate: 'reduced', allergens: ['gluten'], removed_options: [] }],
   };
 
   it('reads the categories and the dishes taken off the menu', async () => {

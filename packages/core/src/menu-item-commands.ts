@@ -166,7 +166,7 @@ type ArchivedRow = {
 };
 
 // Was die Pflege-Ansicht neben der Karte braucht: alle Kategorien (auch leere), die von der Karte genommenen
-// Gerichte mit Groessen und Preisen und Steuersatz und Allergene der Gerichte auf der Karte. Joins zusaetzlich an den
+// Gerichte mit Groessen und Preisen und Steuersatz, Allergene und entfernte Extras der Gerichte auf der Karte. Joins zusaetzlich an den
 // Tenant gebunden. Ein kaputt gepflegtes Gericht faellt einzeln heraus, statt die Liste zu kippen.
 export async function readMenuMaintenance(
   tx: Tx,
@@ -219,9 +219,28 @@ export async function readMenuMaintenance(
      where tenant_id = ${TENANT} and archived_at is null
      order by sort_order, id
   `);
+  // Entfernte Extras der Gerichte auf der Karte, zum Wiederherstellen. Nur Name und ID; ein Extra eines
+  // abgenommenen Gerichts kommt mit dem Gericht zurueck.
+  const removed = await tx.execute<{ id: string; item_id: string; name: string }>(sql`
+    select o.id, o.item_id, o.name
+      from menu_options o
+      join menu_items i on i.id = o.item_id and i.tenant_id = o.tenant_id
+     where o.tenant_id = ${TENANT} and o.archived_at is not null and i.archived_at is null
+     order by o.archived_at desc, o.id
+  `);
+  const removedByItem = new Map<string, { id: string; name: string }[]>();
+  for (const r of removed.rows) {
+    const option = { id: r.id, name: r.name };
+    const list = removedByItem.get(r.item_id);
+    if (list === undefined) removedByItem.set(r.item_id, [option]);
+    else list.push(option);
+  }
   const facts: MaintenanceItem[] = [];
   for (const row of onMenu.rows) {
-    const item = MaintenanceItemSchema.safeParse(row);
+    const item = MaintenanceItemSchema.safeParse({
+      ...row,
+      removed_options: removedByItem.get(row.id) ?? [],
+    });
     if (item.success) facts.push(item.data);
     else options.onInvalid?.(row.id);
   }

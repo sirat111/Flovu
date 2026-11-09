@@ -513,6 +513,24 @@
   gap: var(--space-2) var(--space-3);
   min-height: var(--target-compact);
 }
+/* Extras: Name links, „Entfernen“ rechts, bündig mit den Feldern darunter; ein langer Name bricht um. */
+.owner-sheet .extra__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.owner-sheet .extra__head > h3 {
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+.owner-sheet .extra__head .btn {
+  min-height: var(--target-compact);
+  padding: 0 var(--space-4);
+}
 .owner-sheet .setrow__main {
   display: grid;
   min-width: 0;
