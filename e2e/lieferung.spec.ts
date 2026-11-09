@@ -1059,28 +1059,6 @@ test.describe('Annahme · Lieferung von Hand · Straßenvorschläge', () => {
               box.scrollHeight > box.clientHeight + 1,
       };
     });
-    console.log(
-      await attribution.evaluate((link) => {
-        const b = link.closest('.street__sug');
-        if (!b) return 'nobox';
-        const cs = getComputedStyle(b);
-        const kids = Array.from(b.children).map((c) => {
-          const r = c.getBoundingClientRect();
-          return `${c.tagName}.${c.className}:${Math.round(r.top)}-${Math.round(r.bottom)}`;
-        });
-        const r = b.getBoundingClientRect();
-        return JSON.stringify({
-          sh: b.scrollHeight,
-          ch: b.clientHeight,
-          ov: cs.overflowY,
-          mh: cs.maxHeight,
-          pad: cs.padding,
-          top: Math.round(r.top),
-          bottom: Math.round(r.bottom),
-          kids,
-        });
-      }),
-    );
     expect(layout.clipped).toEqual([]);
     expect(layout.listInBox).toBe(true);
     expect(layout.boxScrolls).toBe(false);

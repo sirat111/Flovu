@@ -682,6 +682,7 @@ describe.each(OUTAGES)('OrdersView bei Ausfall (%s)', (outage) => {
 
       expect(screen.queryByRole('dialog', { name: 'Bestellung 0413 stornieren' })).toBeNull();
       expect(recorded.commands()).toBe(0);
+      await historySettled();
     });
   });
 
@@ -933,6 +934,8 @@ describe.each(OUTAGES)('Ansage in offenen Dialogen (%s)', (outage) => {
         within(top).getByRole('button', { name: layer === 'Rückfrage' ? 'Abbrechen' : 'Zurück' }),
       );
 
+      expect(saidIn(sheet)).toBe('');
+      await historySettled();
       expect(saidIn(sheet)).toBe('');
     },
   );

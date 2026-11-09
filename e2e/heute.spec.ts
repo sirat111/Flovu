@@ -922,7 +922,17 @@ test.describe('Annahme · Heute · Detailblatt', () => {
     const number = await orderNumberOf(page, CANCELLED);
     await openSheetOf(page, CANCELLED);
 
+    // Nach dem Neuladen muss die Tagesliste geladen sein, bevor Escape schließt: Der Fokus geht nach dem
+    // Schließen auf den Knopf der Zeile und nur auf die Überschrift, solange die Zeile noch fehlt
+    // (`use-today-sheet`). Darum auf die Antwort der Tagesliste warten, nicht auf eine feste Zeit.
+    const dayList = page.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname.endsWith('/api/orders') &&
+        new URL(res.url()).searchParams.get('view') === 'day' &&
+        res.status() === 200,
+    );
     await page.reload();
+    await dayList;
 
     const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
     await expect(dialog.getByRole('heading', { name: `Bestellung ${number}` })).toBeFocused();

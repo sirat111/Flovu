@@ -14,6 +14,7 @@ import type { HealthCheckResult } from './api/health';
 import type { NewOrderApi } from './api/new-order';
 import type { DayOrdersApi, OrderCommandResult, OrdersApi, OrderHistoryApi } from './api/orders';
 import { App } from './App';
+import { historySettled } from '../test/history-settle';
 import { createTransportSignal } from './connectivity/transport-signal';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
 import { createWorkHolds, type WorkHolds } from './pwa/work-holds';
@@ -296,6 +297,7 @@ describe('Etwas offen: Übersicht', () => {
     fireEvent.click(within(cancel).getByRole('button', { name: 'Zurück' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /stornieren/i })).toBeNull());
     expect(holds.isHeld()).toBe(false);
+    await historySettled();
   });
 
   it('hält beim Nachtragen der Adresse', async () => {
