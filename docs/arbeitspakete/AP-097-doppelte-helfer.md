@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (Prüfung der PRs #94–#97 auf Doppeltes, 2026-11-09)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09
-- **Phase:** Planen
+- **Phase:** Testen zuerst
 - **Rang:** 2.97 — Notwendigkeit: vor AP-096, sonst wird die Zurück-Logik fünfmal kopiert
 - **Epic:** AP-060
 - **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
@@ -44,11 +44,18 @@ Die Kleinbefunde (AP-090) haben einige Helfer ein zweites Mal gebaut, obwohl es 
 
 ## Schritte
 
-1. Punkt 1 (Oberfläche), danach 2–4 (Server), zum Schluss 5 und 6.
+Plan `planner` 2026-11-09. Vier PRs; Charakterisierungstests (auf dem alten Code grün) sind je der erste Commit.
+
+1. **Server** (Punkte 2–4, Kleinschreibung aus 5): ein `logInvalidResponse` mit den heutigen Ereignis- und Logtexten; ein Drosselschlüssel je Gerät; ID-Prüfung über `OrderIdSchema` (Eingang) bzw. `StoredIdSchema` (gespeichert) ohne geänderten Antwortcode; `Classified`/`classifyPage` einmal in `order-list-rows.ts`; Kleinschreibung der Bestell-ID einmal in `@fluvo/db`.
+2. **Schemas und Testhilfen** (5, 6): Freitext-Fabrik statt sechs Feldketten, doppelter Zeichen-Testblock gekürzt, `movableClock` unter `apps/api/test/helpers/`, `key_reused` einmal, Querverweis Hook ↔ Logger.
+3. **Verlaufs-Baustein** (1, Teil 1): `useSheetHistory` mit Seite als Parameter, Eintragsform `{ order }` nur in `order-url.ts`.
+4. **Storno-Blatt** (1, Teil 2) auf den Baustein, mit E2E am Tablet-Format; danach prüft Sirat am Tablet.
+
+Weggelassen (Nutzen zu klein): `isDayList` teilen, Drossel-Testschleifen zusammenlegen, weitere Doppelzweige in `use-order-commands.ts`. Punkt 3 nicht wörtlich: „Geliefert/Übergeben“ und „Stornieren“ behalten 400 bei ungültiger ID (Sirat), die Leser das lockere Muster (`StoredIdSchema`).
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
+- [x] 1 · Planen — Plan liegt vor (`planner`, 2026-11-09), **Sirat hat freigegeben** am 2026-11-09
 - [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
 - [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
@@ -57,7 +64,10 @@ Die Kleinbefunde (AP-090) haben einige Helfer ein zweites Mal gebaut, obwohl es 
 
 ## Braucht von Sirat
 
-Code-Ansage: erteilt 2026-11-09 („ja ap97 anfangen“). Offen: Freigabe des Plans.
+Entschieden 2026-11-09:
+- Plan mit vier PRs freigegeben; Jarvis merged bei grüner CI.
+- „Ändern“ bekommt im Verlaufs-Baustein seine eigene Seite (seltener Randfall, mit Test).
+- 400 statt 404 bei ungültiger ID für „Geliefert/Übergeben“ und „Stornieren“ bleibt so; kein eigenes Paket.
 
 ## Ergebnis
 
