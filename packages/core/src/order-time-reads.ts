@@ -38,6 +38,7 @@ export async function readOrderTimeOptions(
   now: Date,
 ): Promise<OrderTimeOptionsResult> {
   // Ungueltige, unbekannte und fremde IDs geben dasselbe `not_found` (kein Orakel).
+  // Eine fehlerhafte ID erreicht die Abfrage nie: Der ::uuid-Cast wuerde sonst mit einem Fehler abbrechen.
   if (!StoredIdSchema.safeParse(orderId).success) return { ok: false, reason: 'not_found' };
   const res = await tx.execute<Row>(sql`
     select o.status, o.order_type, o.created_at, o.confirmed_minutes, o.requested_time,

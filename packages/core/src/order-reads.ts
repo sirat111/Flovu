@@ -357,8 +357,8 @@ function detailCustomer(
 }
 
 export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDetailResult> {
-  // Eine ungueltige, fremde oder unbekannte ID gibt dasselbe `not_found` (kein Orakel): eine
-  // fehlerhafte ID wird gar nicht erst an die Abfrage gereicht.
+  // Eine ungueltige, fremde oder unbekannte ID gibt dasselbe `not_found` (kein Orakel).
+  // Eine fehlerhafte ID erreicht die Abfrage nie: Der ::uuid-Cast wuerde sonst mit einem Fehler abbrechen.
   if (!StoredIdSchema.safeParse(orderId).success) return { ok: false, reason: 'not_found' };
 
   const headRes = await tx.execute<DetailHeadRow>(sql`

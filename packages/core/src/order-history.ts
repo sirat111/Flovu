@@ -3,16 +3,16 @@ import {
   actorKindOf,
   ActorSchema,
   ChannelSchema,
+  fieldIssuesOf,
   ManualTotalClearedSchema,
   ManualTotalSchema,
   OrderHistoryEntrySchema,
   OrderHistoryEventTypeSchema,
   RemovalSnapshotSchema,
-  type OrderHistoryEntry,
-  type OrderHistoryEventType,
-  fieldIssuesOf,
   StoredIdSchema,
   type FieldIssue,
+  type OrderHistoryEntry,
+  type OrderHistoryEventType,
 } from '@fluvo/schemas';
 import { toIso, type Numeric } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
@@ -164,6 +164,7 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
   // Ungueltige, unbekannte und fremde IDs geben dasselbe `not_found` (kein Orakel; RLS macht fremd ==
   // unbekannt). Die Existenz entscheidet `orders`, damit eine Bestellung ohne Ereignisse einen leeren
   // Verlauf hat statt `not_found`.
+  // Eine fehlerhafte ID erreicht die Abfrage nie: Der ::uuid-Cast wuerde sonst mit einem Fehler abbrechen.
   if (!StoredIdSchema.safeParse(orderId).success) return { ok: false, reason: 'not_found' };
   const head = await tx.execute<{ id: string }>(
     sql`select o.id from orders o where o.id = ${orderId} and o.tenant_id = ${TENANT}`,
