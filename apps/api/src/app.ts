@@ -308,7 +308,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
       });
       api.register(businessDayRoutes, { deps });
-      api.register(staffAdminRoutes, { deps });
+      api.register(staffAdminRoutes, { deps, throttle: ownerMenuThrottle });
     },
     { prefix: API_PREFIX },
   );

@@ -3,6 +3,7 @@ import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerMenuApi } from '../api/owner-menu';
 import type { OrdersApi } from '../api/orders';
+import type { OwnerStaffApi } from '../api/owner-staff';
 import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import type { OwnerView } from '../view-url';
@@ -11,6 +12,7 @@ import { OwnerClosing } from './OwnerClosing';
 import { OwnerOverview } from './OwnerOverview';
 import { OwnerProfile } from './OwnerProfile';
 import { OwnerShell } from './OwnerShell';
+import { OwnerStaff } from './OwnerStaff';
 import { OwnerZones } from './OwnerZones';
 
 // Seiten des Inhaberbereichs, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4). Je Ansicht ist nur
@@ -27,6 +29,7 @@ export interface OwnerPagesProps {
   // Gezeigter Tag des Tagesabschlusses; `null`: heute.
   readonly closingDay: string | null;
   readonly zonesApi: OwnerZonesApi;
+  readonly staffApi: OwnerStaffApi;
   readonly connection: ConnectionStatus;
   readonly leave: OwnerLeave;
   readonly onLeave: () => void;
@@ -46,6 +49,7 @@ export function OwnerPages({
   ordersApi,
   closingDay,
   zonesApi,
+  staffApi,
   connection,
   leave,
   onLeave,
@@ -60,11 +64,13 @@ export function OwnerPages({
         <OwnerOverview
           dayApi={dayApi}
           menuApi={menuApi}
+          staffApi={staffApi}
           connection={connection}
           timezone={session.timezone}
           onShowMenu={() => onNavigate('menu')}
           onShowClosing={onShowClosing}
           onShowZones={() => onNavigate('zones')}
+          onShowStaff={() => onNavigate('staff')}
           onSessionExpired={onSessionExpired}
         />
       );
@@ -99,6 +105,17 @@ export function OwnerPages({
       return (
         <OwnerZones
           api={zonesApi}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
+          onSheetChange={onSheetChange}
+          onShowOverview={() => onNavigate('overview')}
+        />
+      );
+    case 'staff':
+      return (
+        <OwnerStaff
+          api={staffApi}
           connection={connection}
           timezone={session.timezone}
           onSessionExpired={onSessionExpired}

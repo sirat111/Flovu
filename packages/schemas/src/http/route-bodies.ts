@@ -155,7 +155,9 @@ export type ArchiveMenuItemIngredientBody = z.infer<typeof ArchiveMenuItemIngred
 export const RegisterDeviceBodySchema = RegisterDeviceInputSchema.omit({
   tenantId: true,
   actor: true,
-}).strict();
+})
+  .required({ idempotency_key: true })
+  .strict();
 export type RegisterDeviceBody = z.infer<typeof RegisterDeviceBodySchema>;
 
 // POST /invitations: nur der Betreiber-Weg mit Pflicht-`tenant_id`, weil es noch keine Sitzung gibt.
@@ -187,7 +189,9 @@ export type RedeemInvitationBody = z.infer<typeof RedeemInvitationBodySchema>;
 export const CreateStaffUserBodySchema = CreateStaffUserInputSchema.omit({
   role_of_caller: true,
   actor: true,
-}).strict();
+})
+  .required({ idempotency_key: true })
+  .strict();
 export type CreateStaffUserBody = z.infer<typeof CreateStaffUserBodySchema>;
 
 export const SetStaffPinBodySchema = SetStaffPinInputSchema.omit({
@@ -206,6 +210,7 @@ export type DeactivateUserBody = z.infer<typeof DeactivateUserBodySchema>;
 
 export const RevokeDeviceBodySchema = RevokeDeviceInputSchema.omit({
   deviceId: true,
+  session_device_id: true,
   role_of_caller: true,
   actor: true,
 }).strict();

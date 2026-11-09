@@ -15,6 +15,7 @@ import type { OwnerClosingApi } from '../api/owner-closing';
 import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerMenuApi } from '../api/owner-menu';
 import type { OrdersApi } from '../api/orders';
+import type { OwnerStaffApi } from '../api/owner-staff';
 import type { OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { BrandButton, NoteIcon } from '../icons';
@@ -55,6 +56,7 @@ const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
   closing: 'Tagesabschluss',
   menu: 'Speisekarte',
   zones: 'Lieferzonen',
+  staff: 'Mitarbeiter und Geräte',
   profile: 'Profil',
 };
 
@@ -114,6 +116,7 @@ export function OwnerArea({
   closingApi,
   ordersApi,
   zonesApi,
+  staffApi,
   connection,
   onLeave,
   onSessionExpired,
@@ -126,6 +129,7 @@ export function OwnerArea({
   readonly closingApi: OwnerClosingApi;
   readonly ordersApi: OrdersApi;
   readonly zonesApi: OwnerZonesApi;
+  readonly staffApi: OwnerStaffApi;
   readonly connection: ConnectionStatus;
   readonly onLeave: () => void;
   readonly onSessionExpired: () => void;
@@ -246,6 +250,7 @@ export function OwnerArea({
             ordersApi={ordersApi}
             closingDay={closingDay}
             zonesApi={zonesApi}
+            staffApi={staffApi}
             connection={connection}
             leave={leave}
             onLeave={onLeave}

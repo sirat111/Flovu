@@ -173,6 +173,24 @@ export function UsersIcon() {
   );
 }
 
+export function TabletIcon() {
+  return (
+    <ShapeIcon>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M11 18h2" />
+    </ShapeIcon>
+  );
+}
+
+export function MobileIcon() {
+  return (
+    <ShapeIcon>
+      <rect x="7" y="2" width="10" height="20" rx="2" />
+      <path d="M11 18h2" />
+    </ShapeIcon>
+  );
+}
+
 export function LogIcon() {
   return (
     <ShapeIcon>

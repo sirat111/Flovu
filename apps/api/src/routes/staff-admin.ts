@@ -2,6 +2,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import {
   createStaffUser,
   deactivateUser,
+  listStaffDevices,
+  listStaffPeople,
   registerDevice,
   revokeDevice,
   setStaffPin,
@@ -13,18 +15,30 @@ import {
   RegisterDeviceBodySchema,
   RevokeDeviceBodySchema,
   SetStaffPinBodySchema,
+  StaffDevicesResponseSchema,
+  StaffPeopleResponseSchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { logInvalidResponse } from '../maintenance-notes.js';
 import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
+import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Inhaber-Verwaltung (ADR 0026). Tenant, Rolle und Akteur kommen nur aus der Sitzung; die strict
 // Body-Schemas kennen diese Felder nicht, ein `role` im Body ist also ein Fremdfeld (400) — so laesst
 // sich kein zweiter Inhaber anlegen. Der Kern prueft die Rolle selbst; das Gate hier erspart nur die
 // Transaktion. Fremde Personen und Geraete sind per RLS unsichtbar → 404.
+//
+// Lesen (`GET /users`, `GET /devices`): Das Gate ist die Rollenpruefung. Die Antwort traegt nie PIN, Hash oder
+// Token und wird vor dem Senden gegen das strikte Lese-Schema geprueft; geloggt werden dann nur Feldpfade.
+//
+// Anlegen verlangt einen Idempotenz-Schluessel (Body-Schema). Alle Wege laufen hinter der Drossel der
+// Inhaber-Pflege, je Geraet, je Tenant und global, gezaehlt erst nach dem Gate.
 
 export interface StaffAdminRoutesOptions {
   readonly deps: ApiDeps;
+  // Dieselbe Instanz wie die uebrige Inhaber-Pflege: ein Budget fuer alle Pflegewege des Inhabers.
+  readonly throttle: KeyedThrottle;
 }
 
 interface IdParams {
@@ -34,6 +48,40 @@ interface IdParams {
 export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
   app.addHook('preHandler', requireOwner);
+  app.addHook(
+    'preHandler',
+    throttlePreHandler(
+      opts.throttle,
+      (request) => {
+        const auth = authOf(request);
+        return { tenantId: auth.tenantId, deviceId: auth.deviceId };
+      },
+      opts.deps.now,
+      'throttle.staff_admin',
+    ),
+  );
+
+  app.get('/users', async (request, reply) => {
+    const auth = authOf(request);
+    const people = await withTenant(auth.tenantId, (tx) => listStaffPeople(tx));
+    const checked = StaffPeopleResponseSchema.safeParse(people);
+    if (!checked.success) {
+      logInvalidResponse(request, 'invalid_staff_response', auth.tenantId, checked.error);
+      throw new Error('GET /users: Antwort entspricht nicht dem Lese-Schema');
+    }
+    return reply.code(200).send(checked.data);
+  });
+
+  app.get('/devices', async (request, reply) => {
+    const auth = authOf(request);
+    const devices = await withTenant(auth.tenantId, (tx) => listStaffDevices(tx, auth.deviceId));
+    const checked = StaffDevicesResponseSchema.safeParse(devices);
+    if (!checked.success) {
+      logInvalidResponse(request, 'invalid_staff_response', auth.tenantId, checked.error);
+      throw new Error('GET /devices: Antwort entspricht nicht dem Lese-Schema');
+    }
+    return reply.code(200).send(checked.data);
+  });
 
   app.post('/users', async (request, reply) => {
     const auth = authOf(request);
@@ -83,7 +131,13 @@ export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = asy
     const result = await withTenant(auth.tenantId, (tx) =>
       revokeDevice(
         tx,
-        { ...body, deviceId: request.params.id, role_of_caller: auth.role, actor: actorOf(auth) },
+        {
+          ...body,
+          deviceId: request.params.id,
+          session_device_id: auth.deviceId,
+          role_of_caller: auth.role,
+          actor: actorOf(auth),
+        },
         opts.deps,
       ),
     );
@@ -96,7 +150,13 @@ export const staffAdminRoutes: FastifyPluginAsync<StaffAdminRoutesOptions> = asy
     const body = await parseBody(RegisterDeviceBodySchema, request.body, reply);
     if (body === undefined) return reply;
     const result = await registerDevice(
-      { tenantId: auth.tenantId, kind: body.kind, label: body.label, actor: actorOf(auth) },
+      {
+        tenantId: auth.tenantId,
+        kind: body.kind,
+        label: body.label,
+        idempotency_key: body.idempotency_key,
+        actor: actorOf(auth),
+      },
       opts.deps,
     );
     await sendOutcome(reply, result, 201);

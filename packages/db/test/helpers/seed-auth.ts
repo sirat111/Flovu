@@ -59,14 +59,26 @@ export async function seedDevice(
     readonly kind: 'annahme_tablet' | 'owner_phone' | 'printer';
     readonly tokenHash: string;
     readonly revokedAt?: Date | null;
+    readonly label?: string | null;
+    // Festes `created_at` (Standard: now()) — fuer Tests der Reihenfolge.
+    readonly createdAt?: Date;
   },
 ): Promise<string> {
   const deviceId = randomUUID();
   await runAsTenant(migrator, tenantId, async () => {
     await migrator.query(
-      `insert into devices (id, tenant_id, kind, token_hash, revoked_at, last_seen_at, created_at)
-       values ($1, $2, $3, $4, $5, null, now())`,
-      [deviceId, tenantId, opts.kind, opts.tokenHash, opts.revokedAt ?? null],
+      `insert into devices
+         (id, tenant_id, kind, label, token_hash, revoked_at, last_seen_at, created_at)
+       values ($1, $2, $3, $4, $5, $6, null, coalesce($7::timestamptz, now()))`,
+      [
+        deviceId,
+        tenantId,
+        opts.kind,
+        opts.label ?? null,
+        opts.tokenHash,
+        opts.revokedAt ?? null,
+        opts.createdAt ?? null,
+      ],
     );
   });
   return deviceId;
