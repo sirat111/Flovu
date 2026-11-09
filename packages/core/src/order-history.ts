@@ -164,7 +164,8 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
   // Ungueltige, unbekannte und fremde IDs geben dasselbe `not_found` (kein Orakel; RLS macht fremd ==
   // unbekannt). Die Existenz entscheidet `orders`, damit eine Bestellung ohne Ereignisse einen leeren
   // Verlauf hat statt `not_found`.
-  // Eine fehlerhafte ID erreicht die Abfrage nie: Der ::uuid-Cast wuerde sonst mit einem Fehler abbrechen.
+  // Eine fehlerhafte ID erreicht die Abfrage nie: Postgres liest den Parameter als uuid und braeche
+  // sonst Abfrage und Transaktion mit einem Fehler ab.
   if (!StoredIdSchema.safeParse(orderId).success) return { ok: false, reason: 'not_found' };
   const head = await tx.execute<{ id: string }>(
     sql`select o.id from orders o where o.id = ${orderId} and o.tenant_id = ${TENANT}`,

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 // Gemeinsame Bausteine der Lesewege: die Form gespeicherter IDs und die werte-freie Ursache einer
-// Fehlpflege (Karte, Orte, Strassen, Bestell-Listen, Verlauf, Stand fuer den Internetausfall).
+// Fehlpflege.
 
 // IDs nur auf das Format geprueft, wie Postgres sie als uuid speichert: auch ohne RFC-Version und
 // -Variante. Die strenge Pruefung der Schreib-Schemas wuerde sonst eine gespeicherte Zeile ablehnen und
