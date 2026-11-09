@@ -1,4 +1,5 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
+import { toIso } from './order-list-rows.js';
 import {
   ArchivedMenuItemSchema,
   MenuItemCreatedPayloadSchema,
@@ -158,7 +159,8 @@ type ArchivedRow = {
   name: string;
   item_number: string | null;
   category_id: string;
-  archived_at: Date;
+  // Rohes SQL liefert timestamptz je nach Treiber als String oder Date.
+  archived_at: Date | string;
 };
 
 // Was die Pflege-Ansicht neben der Karte braucht: alle Kategorien (auch leere) und die von der Karte genommenen
@@ -203,7 +205,7 @@ export async function readMenuMaintenance(
       name: row.name,
       item_number: row.item_number,
       category_id: row.category_id,
-      archived_at: row.archived_at.toISOString(),
+      archived_at: toIso(row.archived_at),
       variants: sizesByItem.get(row.id) ?? [],
     });
     if (item.success) archived.push(item.data);
