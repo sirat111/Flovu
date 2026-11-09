@@ -14,7 +14,7 @@ import type { OrdersApi } from '../api/orders';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { commandBlockedReason } from '../connectivity/outage-notice';
 import { useOutageChanges } from '../connectivity/page-reload';
-import { AlertIcon, ChevronIcon, NoteIcon, OfflineIcon, TickIcon } from '../icons';
+import { AlertIcon, BackIcon, NoteIcon, OfflineIcon, TickIcon } from '../icons';
 import { withoutReload } from '../link-click';
 import { CancelSheet, type EndChoice } from '../orders/CancelSheet';
 import { ConfirmAdvanceDialog } from '../orders/ConfirmAdvanceDialog';
@@ -384,7 +384,7 @@ export function OwnerClosing({
             href={pathForOwnerView('overview')}
             onClick={withoutReload(onShowOverview)}
           >
-            <ChevronIcon className="icon" />
+            <BackIcon />
             Übersicht
           </a>
           <h1 ref={headingRef} tabIndex={-1}>

@@ -142,7 +142,7 @@ export function AreaChoice({
         />
         <Tile
           title="Inhaber"
-          detail="Noch im Aufbau"
+          detail="Karte, Zeiten, Tagesabschluss"
           why={offline ? offlineWhy(connection) : null}
           icon={<HomeIcon />}
           onChoose={onOwner}
