@@ -3,8 +3,12 @@ import {
   archiveMenuItemIngredient,
   archiveMenuOption,
   changeMenuOptionPrices,
+  createMenuCategory,
   createMenuItemIngredient,
   createMenuOption,
+  moveMenuCategory,
+  removeMenuCategory,
+  renameMenuCategory,
   restoreMenuOption,
   updateMenuItemIngredient,
 } from '@fluvo/core';
@@ -13,11 +17,16 @@ import {
   ArchiveMenuItemIngredientBodySchema,
   ArchiveMenuItemIngredientInputSchema,
   ChangeMenuOptionPricesBodySchema,
+  CreateMenuCategoryBodySchema,
   CreateMenuItemIngredientBodySchema,
   CreateMenuItemIngredientInputSchema,
   CreateMenuOptionBodySchema,
+  MenuCategoryActionBodySchema,
+  MenuCategoryActionInputSchema,
   MenuOptionActionBodySchema,
   MenuOptionActionInputSchema,
+  MoveMenuCategoryBodySchema,
+  RenameMenuCategoryBodySchema,
   UpdateMenuItemIngredientBodySchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
@@ -25,7 +34,7 @@ import { parseBody, sendOutcome } from '../http-result.js';
 import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
-// Zutaten und Extras im Inhaberbereich (ADR 0049 Punkt 8, ADR 0050 Punkt 5, FA-12). Tenant, Akteur und Rolle kommen nur aus
+// Zutaten, Extras und Kategorien im Inhaberbereich (ADR 0049 Punkt 8, ADR 0050 Punkt 5, FA-12). Tenant, Akteur und Rolle kommen nur aus
 // der Sitzung; die strict Bodies kennen diese Felder nicht, ein mitgeschicktes ist 400. Der Kern prueft die Rolle
 // selbst; das Gate hier erspart die Transaktion. Fremdes ist per RLS unsichtbar → 404, eine ungueltige ID
 // antwortet genauso, damit die Route kein Orakel fuer ID-Formen ist. Gelesen wird ueber `GET /menu`.
@@ -43,6 +52,7 @@ interface IdParams {
 const ItemIdSchema = CreateMenuItemIngredientInputSchema.shape.item_id;
 const IngredientIdSchema = ArchiveMenuItemIngredientInputSchema.shape.ingredient_id;
 const OptionIdSchema = MenuOptionActionInputSchema.shape.option_id;
+const CategoryIdSchema = MenuCategoryActionInputSchema.shape.category_id;
 
 export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
@@ -158,4 +168,67 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
       return reply;
     });
   }
+
+  app.post('/menu/categories', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(CreateMenuCategoryBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const result = await withTenant(auth.tenantId, (tx) =>
+      createMenuCategory(tx, { ...body, role: auth.role, actor: actorOf(auth) }, opts.deps),
+    );
+    await sendOutcome(reply, result, 201);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/categories/:id/name', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(RenameMenuCategoryBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const categoryId = CategoryIdSchema.safeParse(request.params.id);
+    if (!categoryId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      renameMenuCategory(
+        tx,
+        { ...body, category_id: categoryId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/categories/:id/position', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(MoveMenuCategoryBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const categoryId = CategoryIdSchema.safeParse(request.params.id);
+    if (!categoryId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      moveMenuCategory(
+        tx,
+        { ...body, category_id: categoryId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Entfernen heisst archivieren; mit Gerichten darin 409 `category_not_empty`.
+  app.post<IdParams>('/menu/categories/:id/archive', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(MenuCategoryActionBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const categoryId = CategoryIdSchema.safeParse(request.params.id);
+    if (!categoryId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      removeMenuCategory(
+        tx,
+        { ...body, category_id: categoryId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
 };

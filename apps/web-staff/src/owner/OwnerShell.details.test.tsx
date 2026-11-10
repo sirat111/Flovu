@@ -129,6 +129,10 @@ function fakeApi(options: FakeOptions = {}) {
     changeOptionPrices: () => Promise.resolve({ status: 'unclear' }),
     archiveOption: () => Promise.resolve({ status: 'unclear' }),
     restoreOption: () => Promise.resolve({ status: 'unclear' }),
+    createCategory: () => Promise.resolve({ status: 'unclear' }),
+    renameCategory: () => Promise.resolve({ status: 'unclear' }),
+    moveCategory: () => Promise.resolve({ status: 'unclear' }),
+    removeCategory: () => Promise.resolve({ status: 'unclear' }),
     createItem: (body) => {
       calls.create.push(body);
       dishes.push({

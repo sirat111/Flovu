@@ -51,6 +51,14 @@ export {
   type CreateMenuOptionResult,
   type MenuOptionCommandResult,
 } from './menu-option-commands.js';
+export {
+  createMenuCategory,
+  renameMenuCategory,
+  moveMenuCategory,
+  removeMenuCategory,
+  type CreateMenuCategoryResult,
+  type MenuCategoryCommandResult,
+} from './menu-category-commands.js';
 
 // Hereingereichte Abhaengigkeiten der Kern-Befehle (Uhr, ID-Erzeuger, Zufall)
 export type { Clock, IdSource, RandomBytes } from './deps.js';

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type {
   ArchivedMenuItem,
+  CreateMenuCategoryBody,
   CreateMenuItemBody,
   MaintenanceCategory,
   MaintenanceItem,
@@ -8,6 +9,8 @@ import type {
   OrderingMenuItem,
 } from '@fluvo/schemas';
 import type {
+  CategoryCommandOutcome,
+  CreateCategoryOutcome,
   CreateIngredientOutcome,
   CreateItemOutcome,
   IngredientCommandOutcome,
@@ -16,7 +19,15 @@ import type {
 } from '../api/owner-menu';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
-import { BackIcon, NoteIcon, OfflineIcon, PlusIcon, SearchIcon, TickIcon } from '../icons';
+import {
+  BackIcon,
+  ListIcon,
+  NoteIcon,
+  OfflineIcon,
+  PlusIcon,
+  SearchIcon,
+  TickIcon,
+} from '../icons';
 import { withoutReload } from '../link-click';
 import { missingItemCount } from '../menu-incomplete';
 import { formatClock } from '../orders/format';
@@ -26,6 +37,7 @@ import { pathForOwnerView } from '../view-url';
 import { ActButton } from './ActButton';
 import { ARCHIVE_TOGGLE_KEY, ArchivedPanel, type ArchivedState } from './ArchivedPanel';
 import { ArchiveSheet } from './ArchiveSheet';
+import { CategoriesSheet, categoryFailureText } from './CategoriesSheet';
 import { extraFailureText, type ExtraChange, type ExtraOutcome } from './ExtrasSection';
 import {
   ingredientFailureText,
@@ -50,7 +62,7 @@ import './owner.css';
 // Seite „Speisekarte“ des Inhaberbereichs, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4; Prototyp
 // inhaber-speisekarte, FA-12): suchen und filtern, „momentan aus“, Preis je Größe, Name, Nummer und Kategorie, Extras
 // mit Aufpreis je Größe, Zutaten (ADR 0049 Punkt 8), Allergene und Steuersatz nur nach der Warnung, neues Gericht, von der Karte nehmen und
-// wiederherstellen. Die Liste ist die Karte der Annahme (`GET /menu`, Regel 9), dazu kommt die Pflege-Lesung mit allen
+// wiederherstellen, Kategorien anlegen, umbenennen, verschieben und leer entfernen. Die Liste ist die Karte der Annahme (`GET /menu`, Regel 9), dazu kommt die Pflege-Lesung mit allen
 // Kategorien, dem Abgenommenen und Allergenen und Steuersatz der Gerichte (nur hier, nie in der Annahme, Q17). Sie zeigt nur, was der Server hat; jeder
 // Betrag kommt vom Server. Es läuft immer nur eine Änderung; sie gilt für sich ab dem Speichern und läuft zu Ende,
 // auch wenn das Blatt inzwischen zu ist.
@@ -59,9 +71,11 @@ const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.'
 const DEGRADED_WHY = 'Server gestört: Ändern geht erst wieder, wenn der Server antwortet.';
 const SAVED_SUFFIX = 'Gilt ab sofort für neue Bestellungen.';
 const GONE = 'Das gibt es nicht mehr. Die Liste ist neu geladen.';
-const NO_CATEGORY_WHY = 'Es gibt noch keine Kategorie, in die ein Artikel kommen kann.';
+const NO_CATEGORY_WHY =
+  'Es gibt noch keine Kategorie, in die ein Artikel kommen kann. Erst unter „Kategorien“ eine anlegen.';
 const PAGE_TITLE_KEY = 'page-title';
 const NEW_ITEM_KEY = 'new-item';
+const CATEGORIES_KEY = 'categories';
 const STALE =
   'Allergene oder Steuersatz hat inzwischen jemand geändert. Bitte prüfen und noch einmal speichern.';
 
@@ -164,6 +178,9 @@ export function OwnerShell({
   // Allergene und Steuersatz je Gericht aus der Pflege-Lesung; `null`: (noch) nicht geladen.
   const [facts, setFacts] = useState<ReadonlyMap<string, MaintenanceItem> | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  // Gilt sofort beim Schließen: Eine Ablehnung, die danach ankommt, sähe am Blatt niemand.
+  const categoriesOpenRef = useRef(false);
   const [busy, setBusy] = useState<BusyIngredient | null>(null);
   // Gericht, für das gerade eine Änderung läuft; `new` beim Anlegen.
   const [itemBusy, setItemBusy] = useState<string | null>(null);
@@ -190,7 +207,14 @@ export function OwnerShell({
     connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
   const { backCount } = useOutageChanges(connection);
 
-  useWorkHold(busy !== null || itemBusy !== null || draftOpen || newOpen || legalAsk !== null);
+  useWorkHold(
+    busy !== null ||
+      itemBusy !== null ||
+      draftOpen ||
+      newOpen ||
+      categoriesOpen ||
+      legalAsk !== null,
+  );
 
   const say = useCallback((text: string) => {
     setToast((current) => ({ id: (current?.id ?? 0) + 1, text }));
@@ -198,11 +222,12 @@ export function OwnerShell({
 
   // Die Pflege-Lesung kann für sich scheitern: Die Karte bleibt nutzbar, nur das Abgenommene fehlt. Der neueste Abruf
   // gewinnt.
-  const loadMaintenance = useCallback(async () => {
+  // `true`: Diese Lesung ist angekommen.
+  const loadMaintenance = useCallback(async (): Promise<boolean> => {
     maintenanceSeqRef.current += 1;
     const seq = maintenanceSeqRef.current;
     const extra = await api.getMaintenance();
-    if (seq !== maintenanceSeqRef.current) return;
+    if (seq !== maintenanceSeqRef.current) return extra.status === 'ok';
     if (extra.status === 'session_expired') onSessionExpiredRef.current();
     setCategories((current) => (extra.status === 'ok' ? extra.maintenance.categories : current));
     setFacts((current) =>
@@ -214,6 +239,7 @@ export function OwnerShell({
       if (extra.status === 'ok') return { kind: 'ready', items: extra.maintenance.archived };
       return current.kind === 'ready' ? current : { kind: 'failed' };
     });
+    return extra.status === 'ok';
   }, [api]);
 
   // Der neueste Abruf gewinnt; ein Fehler lässt den letzten Stand stehen.
@@ -260,7 +286,7 @@ export function OwnerShell({
     void loadMaintenance();
   }, [backCount, loadMenu, loadMaintenance]);
 
-  const sheetOpen = sheetItemId !== null || newOpen;
+  const sheetOpen = sheetItemId !== null || newOpen || categoriesOpen;
   useEffect(() => {
     onSheetChange(sheetOpen);
   }, [sheetOpen, onSheetChange]);
@@ -692,6 +718,100 @@ export function OwnerShell({
     return outcome;
   };
 
+  // Kategorien: im selben Takt wie jede andere Änderung, das Blatt bleibt offen. Sofort sichtbar, was angekommen ist;
+  // die neue Lesung bringt danach den Stand des Servers (auch nach unklarem Ausgang).
+  const changeCategories = (
+    change: (current: readonly MaintenanceCategory[]) => readonly MaintenanceCategory[],
+  ) => setCategories((current) => (current === null ? current : change(current)));
+
+  const categoryName = (id: string) => categories?.find((c) => c.id === id)?.name ?? '';
+
+  // Was nicht angekommen ist: `not_found` sagt immer an; jede andere Ablehnung zeigt das Blatt selbst, ist es schon zu,
+  // wird sie angesagt.
+  const sayCategoryRejection = (
+    outcome: CategoryCommandOutcome | CreateCategoryOutcome,
+    name: string,
+  ) => {
+    if (outcome.status === 'ok' || outcome.status === 'session_expired') return;
+    if (outcome.status === 'not_found') say(GONE);
+    else if (!categoriesOpenRef.current) say(categoryFailureText(outcome, name));
+  };
+
+  const createCategory = async (
+    body: CreateMenuCategoryBody,
+  ): Promise<CreateCategoryOutcome | null> => {
+    const outcome = await runItem('categories', () => api.createCategory(body));
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      changeCategories((current) => [
+        ...current.filter((c) => c.id !== outcome.categoryId),
+        { id: outcome.categoryId, name: body.name, item_count: 0 },
+      ]);
+      say(`${body.name} angelegt. Neue Artikel können jetzt hinein.`);
+    }
+    sayCategoryRejection(outcome, body.name);
+    void load();
+    return outcome;
+  };
+
+  const renameCategory = async (
+    id: string,
+    name: string,
+  ): Promise<CategoryCommandOutcome | null> => {
+    const outcome = await runItem('categories', () => api.renameCategory(id, name));
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      changeCategories((current) => current.map((c) => (c.id === id ? { ...c, name } : c)));
+      say(`Kategorie heißt jetzt ${name}.`);
+    }
+    sayCategoryRejection(outcome, name);
+    void load();
+    return outcome;
+  };
+
+  const moveCategory = async (
+    id: string,
+    position: number,
+  ): Promise<CategoryCommandOutcome | null> => {
+    const name = categoryName(id);
+    const outcome = await runItem('categories', () => api.moveCategory(id, position));
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      changeCategories((current) => {
+        const moving = current.find((c) => c.id === id);
+        if (moving === undefined) return current;
+        const rest = current.filter((c) => c.id !== id);
+        rest.splice(position, 0, moving);
+        return rest;
+      });
+      say(`${name} steht jetzt an Platz ${position + 1}. Gilt ab sofort für Karte und Annahme.`);
+    }
+    sayCategoryRejection(outcome, name);
+    void load();
+    return outcome;
+  };
+
+  const removeCategory = async (id: string): Promise<CategoryCommandOutcome | null> => {
+    const name = categoryName(id);
+    const outcome = await runItem('categories', () => api.removeCategory(id));
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      changeCategories((current) => current.filter((c) => c.id !== id));
+      if (categoryId === id) setCategoryId(null);
+      say(`${name} entfernt.`);
+    }
+    sayCategoryRejection(outcome, name);
+    void load();
+    return outcome;
+  };
+
+  const archivedCounts = new Map<string, number>();
+  if (archivedState.kind === 'ready') {
+    for (const item of archivedState.items) {
+      archivedCounts.set(item.category_id, (archivedCounts.get(item.category_id) ?? 0) + 1);
+    }
+  }
+
   const queryText = query.trim().toLocaleLowerCase('de-DE');
   const visibleCategories =
     menu === null
@@ -724,6 +844,25 @@ export function OwnerShell({
       onBlocked={say}
       onPress={() => setNewOpen(true)}
     />
+  );
+  // Ansehen geht immer, auch ohne Verbindung; gesperrt sind dann nur die Änderungen im Blatt.
+  const headButtons = (
+    <div className="panel__acts">
+      <ActButton
+        label="Kategorien"
+        icon={<ListIcon />}
+        popup
+        why={null}
+        focusKey={CATEGORIES_KEY}
+        counts={() => true}
+        onBlocked={say}
+        onPress={() => {
+          categoriesOpenRef.current = true;
+          setCategoriesOpen(true);
+        }}
+      />
+      {newItemButton}
+    </div>
   );
 
   return (
@@ -797,7 +936,7 @@ export function OwnerShell({
             <section className="panel" aria-labelledby={`${searchId}-empty`}>
               <h2 id={`${searchId}-empty`}>Noch keine Artikel</h2>
             </section>
-            <div>{newItemButton}</div>
+            {headButtons}
           </>
         ) : null}
         {menu !== null && !empty ? (
@@ -818,7 +957,7 @@ export function OwnerShell({
                     />
                   </div>
                 </div>
-                {newItemButton}
+                {headButtons}
               </div>
               <div className="chips" role="group" aria-label="Kategorie">
                 {[{ id: null, name: 'Alle' }, ...menu.categories].map((category) => {
@@ -979,6 +1118,28 @@ export function OwnerShell({
           {...(sheetFocus === undefined ? {} : { initialFocusKey: sheetFocus })}
         />
       )}
+      {categoriesOpen ? (
+        <CategoriesSheet
+          categories={categories}
+          loadFailed={categories === null && archivedState.kind === 'failed'}
+          archivedCounts={archivedCounts}
+          why={blockedReason}
+          saving={itemBusy === 'categories'}
+          said={toast}
+          onCreate={createCategory}
+          onRename={renameCategory}
+          onMove={moveCategory}
+          onRemove={removeCategory}
+          onReload={loadMaintenance}
+          onSay={say}
+          onClose={() => {
+            categoriesOpenRef.current = false;
+            setCategoriesOpen(false);
+            focusSoon(CATEGORIES_KEY);
+          }}
+          onBlocked={say}
+        />
+      ) : null}
       {newOpen ? (
         <NewItemSheet
           categories={newCategories}

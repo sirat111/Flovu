@@ -151,6 +151,33 @@ describe('ownerLogText', () => {
     ).toBe(`Extra Käse bei Pizza Salami angelegt: ${formatCents(100)}`);
   });
 
+  it('says what happened to a category, places counted from 1', () => {
+    expect(sentence({ type: 'menu_category.created', category: 'Dessert' })).toBe(
+      'Kategorie Dessert angelegt',
+    );
+    expect(sentence({ type: 'menu_category.renamed', category: 'Nachtisch' })).toBe(
+      // Der Name kommt beim Lesen aus den Stammdaten: Bei mehreren Umbenennungen nennt jeder Eintrag den heutigen Namen.
+      'Kategorie Nachtisch umbenannt',
+    );
+    expect(
+      sentence({
+        type: 'menu_category.moved',
+        category: 'Dessert',
+        from_position: 4,
+        to_position: 0,
+      }),
+    ).toBe('Kategorie Dessert von Platz 5 auf Platz 1 verschoben');
+    expect(sentence({ type: 'menu_category.archived', category: 'Dessert' })).toBe(
+      'Kategorie Dessert entfernt',
+    );
+    expect(sentence({ type: 'menu_category.archived', category: null })).toBe(
+      'Eine Kategorie entfernt',
+    );
+    expect(sentence({ type: 'menu_category.renamed', category: null })).toBe(
+      'Eine Kategorie umbenannt',
+    );
+  });
+
   it('says when a zone moved to another postal code or got its first one', () => {
     const moved = {
       type: 'delivery_zone.updated',

@@ -213,7 +213,12 @@ export type OrderingMenu = z.infer<typeof OrderingMenuSchema>;
 // Wiederherstellen und Steuersatz und Allergene der Gerichte auf der Karte. Die bestellbare Karte selbst liest sie
 // ueber `GET /menu`, wie die Annahme (Regel 9); dort bleiben Allergene und Steuersatz weg (Q17).
 export const MaintenanceCategorySchema = MenuCategorySchema.pick({ name: true })
-  .extend({ id: StoredIdSchema })
+  .extend({
+    id: StoredIdSchema,
+    // Gerichte in der Kategorie, auch die von der Karte genommenen: Nur eine leere laesst sich entfernen. Fehlt die Zahl
+    // (aelterer Server), ist sie unbekannt, nicht 0; dann entscheidet allein der Server.
+    item_count: z.number().int().nonnegative().optional(),
+  })
   .strict();
 export type MaintenanceCategory = z.infer<typeof MaintenanceCategorySchema>;
 

@@ -160,6 +160,10 @@ function fakeApi(options: FakeOptions = {}) {
       change(id, (e) => ({ ...e, removed: false }));
       return Promise.resolve({ status: 'ok', changed: true });
     },
+    createCategory: () => Promise.resolve({ status: 'unclear' }),
+    renameCategory: () => Promise.resolve({ status: 'unclear' }),
+    moveCategory: () => Promise.resolve({ status: 'unclear' }),
+    removeCategory: () => Promise.resolve({ status: 'unclear' }),
   };
   return { api, calls };
 }

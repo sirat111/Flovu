@@ -1,8 +1,10 @@
 import {
+  CreateMenuCategoryResponseSchema,
   CreateMenuItemIngredientResponseSchema,
   CreateMenuItemResponseSchema,
   CreateMenuOptionResponseSchema,
   ErrorCodeResponseSchema,
+  MenuCategoryCommandResponseSchema,
   MenuItemCommandResponseSchema,
   MenuItemIngredientCommandResponseSchema,
   MenuMaintenanceSchema,
@@ -11,6 +13,7 @@ import {
   type ChangeMenuItemLegalBody,
   type ChangeMenuItemPricesBody,
   type ChangeMenuOptionPricesBody,
+  type CreateMenuCategoryBody,
   type CreateMenuItemBody,
   type CreateMenuItemIngredientBody,
   type CreateMenuOptionBody,
@@ -28,7 +31,7 @@ import {
 import { createNewOrderApi, type GetMenuResult } from './new-order';
 
 // Kartenpflege des Inhabers (FA-12, ADR 0049 Punkt 8). Gelesen wird dieselbe Karte wie in der Annahme, dazu die
-// Pflege-Lesung (alle Kategorien, von der Karte Genommenes); geschrieben je Gericht, Zutat oder Extra einzeln. Same-origin
+// Pflege-Lesung (alle Kategorien, von der Karte Genommenes); geschrieben je Gericht, Zutat, Extra oder Kategorie einzeln. Same-origin
 // `fetch` mit Zeitlimit, jede Antwort an der Grenze geprüft, nichts wird geworfen.
 //
 // `unclear` heißt: Ob es gespeichert ist, ist offen (Netz, Zeitlimit, 5xx, unverständliche Antwort). Wiederholen ist
@@ -43,6 +46,8 @@ type Rejection =
   | { readonly status: 'idempotency_key_reused' }
   // Die bestätigte Warnung zeigte einen anderen Stand als den gespeicherten: Es wurde nichts geschrieben.
   | { readonly status: 'confirmation_stale' }
+  // Die Kategorie hat noch Gerichte, auch von der Karte genommene: Es wurde nichts entfernt.
+  | { readonly status: 'category_not_empty' }
   | { readonly status: 'not_found' }
   | { readonly status: 'forbidden' }
   | { readonly status: 'invalid' }
@@ -65,6 +70,12 @@ export type CreateOptionOutcome = { readonly status: 'ok'; readonly optionId: st
 
 // Preise, Entfernen und Wiederherstellen eines Extras.
 export type OptionCommandOutcome = IngredientCommandOutcome;
+
+export type CreateCategoryOutcome =
+  { readonly status: 'ok'; readonly categoryId: string } | Rejection;
+
+// Umbenennen, Verschieben und Entfernen einer Kategorie.
+export type CategoryCommandOutcome = IngredientCommandOutcome;
 
 export type MaintenanceResult =
   | { readonly status: 'ok'; readonly maintenance: MenuMaintenance }
@@ -97,6 +108,11 @@ export interface OwnerMenuApi {
   ): Promise<OptionCommandOutcome>;
   archiveOption(optionId: string): Promise<OptionCommandOutcome>;
   restoreOption(optionId: string): Promise<OptionCommandOutcome>;
+  createCategory(body: CreateMenuCategoryBody): Promise<CreateCategoryOutcome>;
+  renameCategory(categoryId: string, name: string): Promise<CategoryCommandOutcome>;
+  // `position`: der Platz ab 0, an dem die Kategorie danach steht.
+  moveCategory(categoryId: string, position: number): Promise<CategoryCommandOutcome>;
+  removeCategory(categoryId: string): Promise<CategoryCommandOutcome>;
 }
 
 const API_BASE = '/api';
@@ -109,6 +125,7 @@ const KNOWN_CONFLICTS = [
   'item_number_taken',
   'idempotency_key_reused',
   'confirmation_stale',
+  'category_not_empty',
 ] as const;
 
 function isTransportFailure(result: { readonly status: string }): result is TransportFailure {
@@ -191,6 +208,17 @@ export function createOwnerMenuApi(
     return post<OptionCommandOutcome>(path, body, async (res) => {
       if (res.status !== 200) return rejectionOf(res);
       const parsed = await readParsed(res, MenuOptionCommandResponseSchema);
+      return parsed === undefined ? UNCLEAR : { status: 'ok', changed: parsed.changed };
+    });
+  }
+
+  const category = (categoryId: string, way: string) =>
+    `/menu/categories/${encodeURIComponent(categoryId)}/${way}`;
+
+  async function categoryCommand(path: string, body: unknown): Promise<CategoryCommandOutcome> {
+    return post<CategoryCommandOutcome>(path, body, async (res) => {
+      if (res.status !== 200) return rejectionOf(res);
+      const parsed = await readParsed(res, MenuCategoryCommandResponseSchema);
       return parsed === undefined ? UNCLEAR : { status: 'ok', changed: parsed.changed };
     });
   }
@@ -288,6 +316,26 @@ export function createOwnerMenuApi(
 
     restoreOption(optionId) {
       return optionCommand(option(optionId, 'restore'), {});
+    },
+
+    createCategory(body) {
+      return post<CreateCategoryOutcome>('/menu/categories', body, async (res) => {
+        if (res.status !== 201) return rejectionOf(res);
+        const parsed = await readParsed(res, CreateMenuCategoryResponseSchema);
+        return parsed === undefined ? UNCLEAR : { status: 'ok', categoryId: parsed.categoryId };
+      });
+    },
+
+    renameCategory(categoryId, name) {
+      return categoryCommand(category(categoryId, 'name'), { name });
+    },
+
+    moveCategory(categoryId, position) {
+      return categoryCommand(category(categoryId, 'position'), { position });
+    },
+
+    removeCategory(categoryId) {
+      return categoryCommand(category(categoryId, 'archive'), {});
     },
   };
 }

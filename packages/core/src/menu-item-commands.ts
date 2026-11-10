@@ -17,6 +17,7 @@ import {
   type SetAvailabilityInput,
   type UpdateMenuItemInput,
 } from '@fluvo/schemas';
+import { lockOpenCategory } from './menu-category-commands.js';
 import { assertMenuEditRole } from './menu-edit-role.js';
 import { resolveItemVariants } from './variants.js';
 import type { Clock, IdSource } from './deps.js';
@@ -81,11 +82,8 @@ export async function createMenuItem(
   if (resolved.length === 0) return { ok: false, error: 'price_missing' };
 
   // Vorab pruefen, sonst scheiterte eine fremde (per RLS unsichtbare) Rubrik erst am FK mit 23503
-  // statt mit typisiertem `not_found`.
-  const category = await tx.execute<{ ok: number }>(
-    sql`select 1 as ok from menu_categories where id = ${data.category_id}`,
-  );
-  if (category.rows[0] === undefined) return { ok: false, error: 'not_found' };
+  // statt mit typisiertem `not_found`. Eine entfernte Kategorie nimmt kein Gericht mehr auf.
+  if (!(await lockOpenCategory(tx, data.category_id))) return { ok: false, error: 'not_found' };
 
   const itemId = deps.newId();
   const allergens = data.allergens ?? [];
@@ -172,8 +170,19 @@ export async function readMenuMaintenance(
   tx: Tx,
   options: MenuMaintenanceOptions = {},
 ): Promise<MenuMaintenance> {
-  const categories = await tx.execute<{ id: string; name: string }>(sql`
-    select id, name from menu_categories where tenant_id = ${TENANT} order by sort_order, id
+  // Ohne die entfernten; je Kategorie die Zahl ihrer Gerichte, auch der von der Karte genommenen (nur leere lassen sich
+  // entfernen).
+  const categories = await tx.execute<{
+    id: string;
+    name: string;
+    item_count: string | number;
+  }>(sql`
+    select c.id, c.name,
+           (select count(*) from menu_items i
+             where i.tenant_id = c.tenant_id and i.category_id = c.id) as item_count
+      from menu_categories c
+     where c.tenant_id = ${TENANT} and c.archived_at is null
+     order by c.sort_order, c.id
   `);
   const items = await tx.execute<ArchivedRow>(sql`
     select id, name, item_number, category_id, archived_at
@@ -244,7 +253,11 @@ export async function readMenuMaintenance(
     if (item.success) facts.push(item.data);
     else options.onInvalid?.(row.id);
   }
-  return MenuMaintenanceSchema.parse({ categories: categories.rows, archived, items: facts });
+  return MenuMaintenanceSchema.parse({
+    categories: categories.rows.map((c) => ({ ...c, item_count: Number(c.item_count) })),
+    archived,
+    items: facts,
+  });
 }
 
 // `undefined` = kein Artikel des eigenen Tenants.
