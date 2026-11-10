@@ -198,7 +198,7 @@ describe('DeliveryZonesResponseSchema', () => {
   };
   const response = {
     zones: [zone],
-    incomplete: [{ place_id: ZONE_ID, zone_id: ZONE_ID, problem: 'zone_incomplete' }],
+    incomplete: [{ zone_id: ZONE_ID, problem: 'zone_incomplete' }],
     pickup_time_minutes: 20,
     delivery_raster_minutes: [15, 30],
     pickup_raster_minutes: [10, 20],
@@ -212,7 +212,7 @@ describe('DeliveryZonesResponseSchema', () => {
     const withoutPostal = {
       ...response,
       zones: [{ ...zone, postal_code: null }],
-      incomplete: [{ place_id: ZONE_ID, zone_id: ZONE_ID, problem: 'postal_code_missing' }],
+      incomplete: [{ zone_id: ZONE_ID, problem: 'postal_code_missing' }],
     };
     expect(DeliveryZonesResponseSchema.safeParse(withoutPostal).success).toBe(true);
   });

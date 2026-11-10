@@ -125,6 +125,7 @@ import {
   setCustomerField,
   setOrderType,
   setPlace,
+  withListedPlace,
   setPreorderField,
   setStep,
   shownPieceOf,
@@ -201,7 +202,7 @@ export const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
 // keine Summe, also keine Lieferung; der Tipp führt zum Ort. Straße und Hausnummer dürfen fehlen, das
 // nennt das Blatt vor dem Anlegen (ADR 0040, Nachtrag 2026-11-04).
 const NO_ITEMS_TEXT = 'Noch kein Artikel auf dem Zettel.';
-const PLACE_MISSING_TEXT = 'Erst den Ort wählen: Liefergebühr und Lieferzeit hängen daran.';
+const PLACE_MISSING_TEXT = 'Erst die Zone wählen: Liefergebühr und Lieferzeit hängen daran.';
 
 // Warum „Bestellung anlegen“ nicht geht: `shown` steht sichtbar am Knopf, `said` ist die Ansage
 // beim Tipp — eine Ansage nennt nie einen Betrag.
@@ -327,7 +328,7 @@ function addressErrorsOf(
     const field = addressFieldOfPath(path);
     if (field === undefined) continue;
     errors[field] =
-      field === 'place' ? 'So nicht möglich. Einen Ort aus der Liste wählen.' : INVISIBLE_CHAR_TEXT;
+      field === 'place' ? 'So nicht möglich. Eine Zone aus der Liste wählen.' : INVISIBLE_CHAR_TEXT;
   }
   return errors;
 }
@@ -1290,6 +1291,15 @@ function DraftPage({
     if (edit.ok) onDraftChange(draft, edit.draft);
   }, [closedNow, draft, today, onDraftChange]);
 
+  // Neu geladene Zonen: Der Entwurf übernimmt Name und PLZ seiner Zone (gleiche ID), damit Anzeige und Sendung
+  // übereinstimmen.
+  const listedPlaces = places.state.kind === 'ready' ? places.state.places : null;
+  useEffect(() => {
+    if (listedPlaces === null) return;
+    const next = withListedPlace(draft, listedPlaces);
+    if (next !== draft) onDraftChange(draft, next);
+  }, [listedPlaces, draft, onDraftChange]);
+
   const sendDraft = useCreateOrder(api, draft, {
     onBeginSend,
     onDraftUpdate,
@@ -1685,7 +1695,7 @@ function DraftPage({
   };
   // Antwort des Servers zur Zeit. Bleibt stehen, solange neu gerechnet wird, aber nur für dieselbe Bestellart und
   // denselben Ort: Sonst stünde kurz das Raster oder der Zonenwert der anderen Wahl da.
-  const timeKey = `${draft.orderType}|${draft.address.place?.place_id ?? ''}`;
+  const timeKey = `${draft.orderType}|${draft.address.place?.zone_id ?? ''}`;
   const [timeKnown, setTimeKnown] = useState<{
     readonly key: string;
     readonly choice: OrderTimeChoice;
@@ -1862,7 +1872,7 @@ function DraftPage({
     }
     setStatusSaid(NOTHING_SAID_STATUS);
     placeCheckRef.current = false;
-    say('Kein Ort gewählt.');
+    say('Keine Zone gewählt.');
   };
 
   // Straßenvorschlag übernehmen: Straße und, wenn eindeutig, der Ort aus der Ortsliste. Ändert sich

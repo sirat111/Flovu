@@ -43,12 +43,12 @@ export const deliveryRoutes: FastifyPluginAsync<DeliveryRoutesOptions> = async (
       listDeliveryPlaces(tx, { onInvalid: (entry, issues) => notes.push({ entry, issues }) }),
     );
     const warnOnce = (
-      entry: { readonly place_id: string; readonly problem: string },
+      entry: { readonly zone_id: string; readonly problem: string },
       issues: readonly PlaceIssue[] | undefined,
       message: string,
     ): void => {
       const paths = (issues ?? []).map((i) => `${i.path}:${i.code}`).join(',');
-      const key = `${entry.place_id}:${entry.problem}:${paths}`;
+      const key = `${entry.zone_id}:${entry.problem}:${paths}`;
       const decision = noteFor(auth.tenantId, key);
       if (decision === 'suppress_first') {
         request.log.warn(
@@ -60,7 +60,7 @@ export const deliveryRoutes: FastifyPluginAsync<DeliveryRoutesOptions> = async (
       request.log.warn(
         {
           tenant_id: auth.tenantId,
-          place_id: entry.place_id,
+          zone_id: entry.zone_id,
           problem: entry.problem,
           ...(issues === undefined ? {} : { issues }),
         },
@@ -69,9 +69,9 @@ export const deliveryRoutes: FastifyPluginAsync<DeliveryRoutesOptions> = async (
     };
     for (const entry of result.incomplete) {
       const issues = notes.find(
-        (n) => n.entry.place_id === entry.place_id && n.entry.problem === entry.problem,
+        (n) => n.entry.zone_id === entry.zone_id && n.entry.problem === entry.problem,
       )?.issues;
-      warnOnce(entry, issues, 'delivery places: area skipped');
+      warnOnce(entry, issues, 'delivery places: zone skipped');
     }
     const checked = DeliveryPlacesResponseSchema.safeParse(result);
     if (!checked.success) {

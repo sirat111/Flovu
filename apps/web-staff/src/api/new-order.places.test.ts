@@ -59,21 +59,17 @@ function hangingFetch(): typeof fetch {
 const PLACES: DeliveryPlacesResponse = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: PLACE_ALTDORF,
-      zone_id: ZONE_NORTH,
+      zone_id: PLACE_ALTDORF,
+      name: 'Altdorf (erfunden)',
       postal_code: '99911',
-      district: 'Altdorf (erfunden)',
-      display_name: 'Altdorf (erfunden)',
     },
     {
-      place_id: PLACE_CENTRE,
-      zone_id: ZONE_CENTRE,
+      zone_id: PLACE_CENTRE,
+      name: 'Teststadt-Mitte (erfunden)',
       postal_code: '99910',
-      district: null,
-      display_name: 'Teststadt-Mitte (erfunden)',
     },
   ],
-  incomplete: [{ place_id: PLACE_BROKEN, problem: 'ambiguous_area' }],
+  incomplete: [{ zone_id: PLACE_BROKEN, problem: 'ambiguous_name' }],
 });
 
 describe('new-order API: getDeliveryPlaces', () => {
@@ -114,12 +110,32 @@ describe('new-order API: getDeliveryPlaces', () => {
   it('macht aus einer Antwort, die ihr Schema verletzt, `error`', async () => {
     // Zwei Orte mit gleichem Namen wären in der Auswahl nicht zu unterscheiden.
     const twice = {
-      places: [PLACES.places[0], { ...PLACES.places[1], display_name: 'Altdorf (erfunden)' }],
+      places: [PLACES.places[0], { ...PLACES.places[1], name: 'Altdorf (erfunden)' }],
       incomplete: [],
     };
     const api = createNewOrderApi(stubFetch(() => jsonResponse(200, twice)).fetchImpl);
 
     expect(await api.getDeliveryPlaces()).toEqual({ status: 'error' });
+  });
+
+  // Ein Server im alten Stand (Ort mit Ortsteil und Anzeigename, vor ADR 0053) bricht die Oberfläche nicht: Die
+  // Antwort fällt an der Grenze durch, die Auswahl sagt „Zonen nicht geladen“.
+  it('nimmt die alte Form der Orte nicht an und meldet `error`, ohne zu werfen', async () => {
+    const old = {
+      places: [
+        {
+          place_id: PLACE_ALTDORF,
+          zone_id: ZONE_NORTH,
+          postal_code: '99911',
+          district: 'Altdorf (erfunden)',
+          display_name: 'Altdorf (erfunden)',
+        },
+      ],
+      incomplete: [{ place_id: PLACE_BROKEN, problem: 'ambiguous_area' }],
+    };
+    const api = createNewOrderApi(stubFetch(() => jsonResponse(200, old)).fetchImpl);
+
+    await expect(api.getDeliveryPlaces()).resolves.toEqual({ status: 'error' });
   });
 
   it('nimmt nur 200 als Erfolg', async () => {

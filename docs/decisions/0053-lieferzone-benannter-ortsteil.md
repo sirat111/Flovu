@@ -32,7 +32,7 @@ Das Restaurant denkt in benannten Ortsteilen („Musterstadt/Nord", „Mustersta
 - **Nachzuziehen (nicht hier):** FA-17, FA-05, ADR 0029 (Folgen), ADR 0041 (neue Problemart fehlende PLZ), Q46, Q47, Datenwörterbuch, ER-Modell.
 - Seed bekommt zwei Zonen mit derselben PLZ.
 - Die Übernahme setzt die PLZ nur, wenn der einzige aktive Ort keinen Ortsteil hat (auch ein Ortsteil gleich dem Zonennamen vergrößerte sonst das Gebiet auf die ganze PLZ); sonst bleibt die Zone ohne PLZ und erscheint als Pflege-Hinweis. Bestehende doppelte Namen lassen die Migration mit Meldung abbrechen; es gibt nur Entwicklungsdaten, keinen Betrieb.
-- **Grenzfall:** Beim Ändern einer alten Bestellung mit geteilter PLZ ist die Zuordnung mehrdeutig — die Annahme wählt neu.
+- **Grenzfall:** Beim Ändern gilt die gespeicherte Zone der Bestellung; neu gewählt wird nur, wenn sie nicht mehr angeboten wird.
 
 ## Wann neu bewerten
 

@@ -205,56 +205,32 @@
     variants: i.variants.map(([name, price]) => ({ name, price })),
   }));
 
+  // Lieferzonen als benannte Ortsteile mit genau einer PLZ (ADR 0053). Orte und PLZ erfunden (keine echten Orte,
+  // damit nichts auf den Piloten schließen lässt); 999xx gibt es nicht. „Beispielstadt“ hat zwei Zonen auf derselben
+  // PLZ, der Name unterscheidet sie; „Musterdorf“ und „Probehausen“ stehen allein auf ihrer PLZ.
+  // Zonenzeit liegt auf dem Lieferzeit-Raster (FA-17), sonst gäbe es keinen vorausgewählten Knopf.
   const zones = [
-    // Gebiete wie DeliveryZoneArea (PLZ + Ortsteil). Orte und PLZ erfunden (keine echten Orte, damit
-    // nichts auf den Piloten schließen lässt); 999xx gibt es nicht.
-    {
-      id: 'z1',
-      name: 'Zone 1',
-      minutes: 30,
-      fee: 200,
-      min: 1500,
-      areas: [
-        ['99901', 'Beispielstadt-Mitte'],
-        ['99901', 'Beispielstadt-Nord'],
-      ],
-    },
-    // Zonenzeit liegt auf dem Lieferzeit-Raster (FA-17), sonst gäbe es keinen vorausgewählten Knopf.
-    {
-      id: 'z2',
-      name: 'Zone 2',
-      minutes: 45,
-      fee: 300,
-      min: 2000,
-      areas: [
-        ['99902', 'Musterdorf'],
-        ['99903', 'Probehausen'],
-      ],
-    },
+    { id: 'z1', name: 'Beispielstadt/Mitte', postal_code: '99901', minutes: 30, fee: 200, min: 1500 },
+    { id: 'z2', name: 'Musterdorf', postal_code: '99902', minutes: 45, fee: 300, min: 2000 },
+    { id: 'z3', name: 'Beispielstadt/Nord', postal_code: '99901', minutes: 30, fee: 250, min: 1500 },
+    { id: 'z4', name: 'Probehausen', postal_code: '99903', minutes: 45, fee: 300, min: 2000 },
   ];
 
-  // Feste Orte für die Auswahl im Adressfeld (Sirat 2026-10-18: keine PLZ-Eingabe, nur der Ort). Jeder
-  // Ort ist ein Gebiet einer Zone und trägt die PLZ unsichtbar mit, weil createOrder sie braucht.
-  // Lücke: das Backend kennt je Gebiet nur PLZ + Ortsteil; ein Gebiet nur mit PLZ hätte keinen Namen.
-  const places = zones.flatMap((z) =>
-    z.areas.map(([postal_code, district]) => ({
-      id: `${postal_code}:${district}`,
-      name: district,
-      postal_code,
-      district,
-      zone: z,
-    })),
-  );
+  // Feste Auswahl im Adressfeld (Sirat 2026-10-18: keine PLZ-Eingabe): je Zone ein Eintrag mit ihrem Namen, die PLZ
+  // klein dahinter. Die Bestellung schickt PLZ und Zonenname als Ortsteil; die Zone bestimmt der Server.
+  const places = zones.map((z) => ({ id: z.id, name: z.name, postal_code: z.postal_code, zone: z }));
 
   // Straßenliste (ADR 0029). Testgasse liegt in keiner Zone: der Kern schlägt sie nicht vor, von Hand
-  // getippt führt sie zu „außerhalb des Liefergebiets“.
+  // getippt führt sie zu „außerhalb des Liefergebiets“. „Am Markt“ liegt auf der geteilten PLZ ohne Ortsteil: keine
+  // eindeutige Zone, die Annahme wählt sie selbst.
   const streets = [
-    ['Musterstraße', '99901', 'Beispielstadt-Mitte'],
+    ['Musterstraße', '99901', 'Beispielstadt/Mitte'],
     ['Musterweg', '99902', 'Musterdorf'],
-    ['Probestraße', '99901', 'Beispielstadt-Nord'],
-    ['Probeallee', '99901', 'Beispielstadt-Mitte'],
+    ['Probestraße', '99901', 'Beispielstadt/Nord'],
+    ['Probeallee', '99901', 'Beispielstadt/Mitte'],
     ['Beispielweg', '99903', 'Probehausen'],
-    ['Beispielplatz', '99902', 'Musterdorf'],
+    ['Beispielplatz', '99902', null],
+    ['Am Markt', '99901', null],
     ['Testgasse', '99909', 'Fernau'],
   ].map(([street, postal_code, district]) => ({ street, postal_code, district }));
 
@@ -316,7 +292,7 @@
   function streetSuggestions(q) {
     const t = normalizeStreetName(q);
     if (t.length < 2) return [];
-    const zonePostal = new Set(zones.flatMap((z) => z.areas.map(([p]) => p)));
+    const zonePostal = new Set(zones.map((z) => z.postal_code));
     return streets
       .filter((s) => zonePostal.has(s.postal_code) && normalizeStreetName(s.street).startsWith(t))
       .sort((a, b) =>
@@ -325,11 +301,17 @@
       .slice(0, 10);
   }
 
-  // Zone wie resolveDeliveryZone über PLZ + Ortsteil; der Ort aus der Liste hat genau eine.
   const placeById = (id) => places.find((p) => p.id === id) ?? null;
-  // Der Ort zu einem Straßenvorschlag (gleiche PLZ und gleicher Ortsteil).
-  const placeOfStreet = (s) =>
-    places.find((p) => p.postal_code === s.postal_code && p.district === s.district) ?? null;
+  // Zone wie resolveDeliveryZone: Zonen gleicher PLZ; Ortsteil gleich Zonenname gewinnt; allein auf der PLZ gilt die
+  // Zone für die ganze PLZ; sonst keine (die Annahme wählt die Zone).
+  const norm = (t) => (t ?? '').trim().toLocaleLowerCase('de-DE');
+  const placeOfAddress = (postal_code, district) => {
+    const same = places.filter((p) => p.postal_code === postal_code);
+    const byName = same.filter((p) => district && norm(p.name) === norm(district));
+    if (byName.length === 1) return byName[0];
+    return same.length === 1 ? same[0] : null;
+  };
+  const placeOfStreet = (s) => placeOfAddress(s.postal_code, s.district);
 
   // Gemerkte Kunden (Weg B: nur wer bei „Adresse merken?“ Ja gesagt hat). Erfunden, Rufnummern aus
   // 030 23125 xxx. Im Produkt kommen sie vom Server (Backend fehlt: Kundeneintrag, Suche, FA-02).
@@ -340,7 +322,7 @@
       name: 'Testkunde A',
       street: 'Musterstraße',
       house: '12',
-      place: '99901:Beispielstadt-Mitte',
+      place: 'z1',
       floor: '2. OG',
     },
     {
@@ -349,7 +331,7 @@
       name: 'Testkundin F',
       street: 'Beispielweg',
       house: '7',
-      place: '99903:Probehausen',
+      place: 'z4',
       floor: '',
     },
     {
@@ -358,7 +340,7 @@
       name: 'Testkunde G',
       street: 'Probeallee',
       house: '3a',
-      place: '99901:Beispielstadt-Mitte',
+      place: 'z1',
       floor: 'EG',
     },
   ];
@@ -403,6 +385,7 @@
     customerSuggestions,
     placeById,
     placeOfStreet,
+    placeOfAddress,
     raster,
     minutesLabel,
   };

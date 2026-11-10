@@ -55,6 +55,7 @@
     ['aendern', 'Ändern · geladen'],
     ['aendernmindest', 'Ändern · unter Mindestwert'],
     ['aendernadresse', 'Ändern · Adresse'],
+    ['aendernzone', 'Ändern · Zone neu wählen'],
     ['aendernwechsel', 'Ändern · zu Lieferung'],
     ['aenderndruck', 'Ändern · Fahrer-Bon?'],
     ['aendernbon', 'Ändern · gespeichert'],
@@ -97,6 +98,7 @@
     aenderndruck: '0414',
     aendernabgelehnt: '0414',
     aendernadresse: '0414',
+    aendernzone: '0414',
     aendernwechsel: '0417',
     aendernbon: '0417',
   };
@@ -286,7 +288,10 @@
   // amendOrder ändert Positionen und Bestellart (beim Wechsel zu Lieferung mit Adresse). Kontakt, eine
   // reine Adressänderung, Notiz und Zeit kann es nicht: die stehen nur zum Lesen da (Backend fehlt).
   // Die Bestellung bleibt in ihrem Status; der Server legt eine neue Fassung an (ADR 0022).
-  const placeOfPostal = (pc) => M.places.find((p) => p.postal_code === pc)?.id ?? '';
+  // Beim Ändern gilt die gespeicherte Zone der Bestellung (vom Server); neu gewählt wird nur, wenn sie nicht mehr
+  // angeboten wird (ADR 0053). Dann der Name der alten Zone, solange keine gewählt ist.
+  const zoneLost = (d) => (d.amend?.zoneToChoose && !d.cust.place ? d.amend.zoneToChoose : null);
+  const ZONE_TO_CHOOSE = 'Bitte zuerst die Zone neu wählen.';
   const lineKey = (l) =>
     [l.itemId, l.variant, [...l.options].sort().join('+'), [...l.without].sort().join('+'), l.note, l.qty].join('|');
   const amendSig = (d) =>
@@ -327,7 +332,9 @@
         name: c.contact_name ?? '',
         street: c.street ?? '',
         house: c.house_number ?? '',
-        place: c.postal_code ? placeOfPostal(c.postal_code) : '',
+        // Die Zone der Bestellung, wenn sie noch angeboten wird. Zustand „Zone neu wählen“: sie wird es nicht mehr.
+        place:
+          c.postal_code && preset !== 'aendernzone' ? (M.placeById(o.delivery_zone_id)?.id ?? '') : '',
         floor: c.floor ?? '',
         note: c.note ?? '',
       });
@@ -345,6 +352,10 @@
       warning: false,
       reprint: null,
     };
+    d.amend.zoneToChoose =
+      d.type === 'delivery' && o?.customer?.postal_code && !d.cust.place
+        ? (M.placeById(o.delivery_zone_id)?.name ?? 'der Bestellung')
+        : null;
     d.amend.origAddr = addrOf(d);
     d.amend.origAddrLabel = addrLabel(d);
     d.amend.base = amendSig(d);
@@ -353,7 +364,7 @@
     if (preset === 'aendernbon') addLine(d, 'i23', 'klein');
     if (preset === 'aendernadresse') {
       d.step = 'customer';
-      Object.assign(d.cust, { street: 'Probestraße', house: '15', place: '99901:Beispielstadt-Nord', floor: '' });
+      Object.assign(d.cust, { street: 'Probestraße', house: '15', place: 'z3', floor: '' });
     }
     if (preset === 'aendernwechsel') {
       d.type = 'delivery';
@@ -421,7 +432,7 @@
       name: 'Testkunde A',
       street: 'Musterstraße',
       house: '12',
-      place: '99901:Beispielstadt-Mitte',
+      place: 'z1',
       floor: '2. OG',
       remember: 'ja',
     };
@@ -459,7 +470,7 @@
         name: 'Testkunde C',
         street: 'Beispielweg',
         house: '3',
-        place: '99903:Probehausen',
+        place: 'z4',
         remember: 'nein',
       });
     if (preset === 'abgelehnt') addLine(first, 'i14', '');
@@ -514,7 +525,7 @@
             name: 'Testkunde A',
             street: 'Musterstraße',
             house: '12',
-            place: '99901:Beispielstadt-Mitte',
+            place: 'z1',
             floor: '2. OG',
             remember: 'ja',
           }
@@ -539,7 +550,7 @@
       name: 'Testkunde A',
       phone: '23125 017',
       address: 'Musterstraße 12',
-      address2: 'Beispielstadt-Mitte · 2. OG',
+      address2: 'Beispielstadt/Mitte · 2. OG',
       items: [
         ['1×', '23a Pizza Salami, groß', '+ Extra Käse', null, 1300],
         ['1×', '41 Döner Teller', null, 'ohne Zwiebeln', 990],
@@ -606,7 +617,7 @@
     return { state: 'zone', zone: M.placeById(place).zone };
   };
   // Vorausgewählt ist immer der Wert der Zone; eine Umstellung gilt nur für diese Bestellung (FA-05).
-  const PLACE_MISSING = 'Erst den Ort wählen: Liefergebühr und Lieferzeit hängen daran.';
+  const PLACE_MISSING = 'Erst die Zone wählen: Liefergebühr und Lieferzeit hängen daran.';
   const minutesOf = (d) => {
     if (d.type !== 'delivery') return d.cust.minutes ?? M.settings.pickupDefault;
     const t = terms(d);
@@ -840,7 +851,7 @@
     const t = terms(d);
     const min = minutesOf(d);
     if (t.state !== 'zone')
-      return `${goodsRows(d, subtotal)}${changedHint(d)}<span class="sum__hint">${t.state === 'outside' ? 'Außerhalb des Liefergebiets: keine Liefergebühr hinterlegt.' : 'Liefergebühr folgt mit dem Ort.'}</span>`;
+      return `${goodsRows(d, subtotal)}${changedHint(d)}<span class="sum__hint">${t.state === 'outside' ? 'Außerhalb des Liefergebiets: keine Liefergebühr hinterlegt.' : 'Liefergebühr folgt mit der Zone.'}</span>`;
     return `
       <span>Warenwert</span><span>${M.euro(subtotal)}</span>
       <span>Liefergebühr ${t.zone.name}</span><span>${M.euro(t.zone.fee)}</span>
@@ -899,12 +910,13 @@
     const off = d.lines.find((l) => !itemById(l.itemId).available);
     if (off) return `${itemById(off.itemId).name} ist inzwischen aus. Entfernen oder ersetzen.`;
     if (d.type === 'delivery' && terms(d).state === 'outside') return 'Außerhalb des Liefergebiets.';
+    if (d.type === 'delivery' && zoneLost(d)) return ZONE_TO_CHOOSE;
     // Wer die Adresse hier ändert, gibt sie ganz an (amendOrder); eine bestehende Lücke sperrt nichts.
     if (
       (needsAddress(d) || addressChanged(d)) &&
       (!d.cust.street.trim() || !d.cust.house.trim() || !d.cust.place)
     )
-      return 'Für die Lieferung fehlt noch die Adresse (Straße, Hausnummer, Ort).';
+      return 'Für die Lieferung fehlt noch die Adresse (Straße, Hausnummer, Zone).';
     if (amendSig(d) === d.amend.base) return 'Noch nichts geändert.';
     return null;
   };
@@ -942,7 +954,7 @@
       <div class="who ticket__who">
         ${d.cust.name ? `<p>${I('user')}<span>${esc(d.cust.name)}</span></p>` : ''}
         ${d.cust.phone ? `<p>${I('phone')}<span>${esc(d.cust.phone)}</span></p>` : ''}
-        ${addr ? `<p class="who__addr">${I('pin')}<span>${esc(addr)}${addressChanged(d) ? ' <b class="who__new">neu</b>' : ''}${gap ? '<span class="warn-note ticket__flag">Adresse nachtragen: im Detailblatt der Übersicht.</span>' : ''}</span>${d.step === 'items' && !gap ? '<button type="button" class="btn" data-act="step" data-step="customer" data-focus-key="addr-edit">Ändern<span class="visually-hidden">: Adresse</span></button>' : ''}</p>` : ''}
+        ${addr ? `<p class="who__addr">${I('pin')}<span>${esc(addr)}${addressChanged(d) ? ' <b class="who__new">neu</b>' : ''}${gap ? '<span class="warn-note ticket__flag">Adresse nachtragen: im Detailblatt der Übersicht.</span>' : ''}${zoneLost(d) ? '<span class="warn-note ticket__flag">Zone neu wählen: Die Zone der Bestellung wird nicht mehr angeboten.</span>' : ''}</span>${d.step === 'items' && !gap ? '<button type="button" class="btn" data-act="step" data-step="customer" data-focus-key="addr-edit">Ändern<span class="visually-hidden">: Adresse</span></button>' : ''}</p>` : ''}
         <p class="form__hint">Kontakt hier nur zum Lesen. ${gapTag('amendOrder ändert Positionen und Bestellart; Kontakt, Notiz und Zeit fehlen (FA-11 T14).')}</p>
       </div>`;
   };
@@ -1117,16 +1129,17 @@
         </div>
         <div class="form__row">
           <div class="field">
-            <label class="field__label" for="f-place">Ort</label>
+            <label class="field__label" for="f-place">Zone</label>
             <div class="field__box">
-              <select class="field__input field__select" id="f-place" data-field="place" aria-describedby="err-place">
+              <select class="field__input field__select" id="f-place" data-field="place" aria-describedby="err-place${zoneLost(d) ? ' zone-lost' : ''}">
                 <option value=""${d.cust.place ? '' : ' selected'}>Bitte wählen</option>
-                ${M.places.map((p) => `<option value="${esc(p.id)}"${d.cust.place === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
-                <option value="other"${d.cust.place === 'other' ? ' selected' : ''}>Anderer Ort (nicht im Liefergebiet)</option>
+                ${M.places.map((p) => `<option value="${esc(p.id)}"${d.cust.place === p.id ? ' selected' : ''}>${esc(p.name)} · ${esc(p.postal_code)}</option>`).join('')}
+                <option value="other"${d.cust.place === 'other' ? ' selected' : ''}>Andere Adresse (nicht im Liefergebiet)</option>
               </select>
               ${I('chevron', 'icon field__chevron')}
             </div>
             <p class="warn-note" id="err-place"></p>
+            ${zoneLost(d) ? `<p class="warn-note" id="zone-lost">Die Zone ${esc(zoneLost(d))} wird nicht mehr angeboten. Bitte die Zone neu wählen.</p>` : ''}
           </div>
           ${field(d, 'floor', 'Stockwerk', { optional: true })}
         </div>
@@ -1169,7 +1182,7 @@
   const zoneBox = (d) => {
     const t = terms(d);
     if (t.state === 'unknown')
-      return `<p class="zone">${I('pin')}<span>Liefergebiet steht fest, sobald der Ort gewählt ist.</span></p>`;
+      return `<p class="zone">${I('pin')}<span>Liefergebiet steht fest, sobald die Zone gewählt ist.</span></p>`;
     if (t.state === 'outside')
       return `<div class="zone zone--out">${I('alert')}<div><b>Außerhalb des Liefergebiets</b><span>${d.cust.otherPlace.trim() ? `${esc(d.cust.otherPlace.trim())} gehört` : 'Dieser Ort gehört'} zu keiner Zone.</span>
         <div class="zone__acts"><button type="button" class="btn" data-act="topickup" data-focus-key="topickup">Zu Abholung wechseln</button><button type="button" class="btn" data-act="gap" data-gap="outside" data-focus-key="gap-outside">Trotzdem liefern ${gapTag(GAPS.outside)}</button></div></div></div>`;
@@ -1336,7 +1349,7 @@
       ? `Vorausgewählt: ${M.minutesLabel(M.settings.pickupDefault)}.`
       : t.state === 'zone'
         ? `Vorausgewählt: ${M.minutesLabel(t.zone.minutes)} aus ${t.zone.name}.`
-        : 'Der Wert der Zone kommt mit dem Ort.';
+        : 'Der Wert kommt mit der Zone.';
     return `<p class="form__hint">${hint}</p>
       <div class="chips" role="group" aria-labelledby="g-zeit">${M.raster(
         pickup ? M.settings.pickupStep : M.settings.deliveryStep,
@@ -1407,7 +1420,7 @@
     setPart(
       'c-sug-none',
       d.sug.open && !sugs.length && d.cust.street.trim().length >= 2
-        ? 'Keine Straße aus dem Liefergebiet. Von Hand fertig schreiben und den Ort wählen.'
+        ? 'Keine Straße aus dem Liefergebiet. Von Hand fertig schreiben und die Zone wählen.'
         : '',
     );
     // Hinweise „leer“ erst nach dem ersten Tipp auf Anlegen; sie sperren nichts.
@@ -2552,6 +2565,12 @@
     const why = amendBlock(d);
     if (why) {
       announce(why);
+      // Die fehlende Zone steht im Schritt „Adresse“: dorthin, sonst hülfe der Tipp nicht weiter.
+      if (why === ZONE_TO_CHOOSE && d.step === 'items') {
+        d.step = 'customer';
+        paint();
+        focusKey('f-place');
+      }
       return;
     }
     if (preset === 'aendernabgelehnt') {

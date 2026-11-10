@@ -108,7 +108,7 @@ function hintOf(props: TimeSectionProps, preselected: number | null): string {
       : `Vorausgewählt: ${minutesLabel(preselected)} aus ${props.zoneName}.`;
   }
   if (props.orderType !== 'delivery') return 'Zeit wählen.';
-  return props.zoneName === null ? 'Der Wert der Zone kommt mit dem Ort.' : 'Zeit wählen.';
+  return props.zoneName === null ? 'Der Wert kommt mit der Zone.' : 'Zeit wählen.';
 }
 
 function DurationChoice(

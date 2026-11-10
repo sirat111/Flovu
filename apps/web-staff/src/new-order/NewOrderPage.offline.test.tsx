@@ -76,7 +76,7 @@ const OFFLINE_DETAIL =
 const OFFLINE_REASON = 'Offline: diese Bestellung auf Papier aufnehmen.';
 const DEGRADED_REASON = 'Server gestört: diese Bestellung auf Papier aufnehmen.';
 const MENU_OFFLINE_TEXT = 'Karte ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
-const PLACES_OFFLINE_TEXT = 'Ortsliste ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
+const PLACES_OFFLINE_TEXT = 'Zonenliste ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
 const OPEN_DURING_OUTAGE =
   'Während der Störung offen — schon auf Papier aufgenommen? Dann verwerfen, nicht zusätzlich anlegen.';
 const BACK_ONLINE_LOCKED =
@@ -93,14 +93,14 @@ const STREETS: readonly StreetSuggestion[] = [
     city: 'Vorschlagsstadt (erfunden)',
     district: null,
     postal_code: '99911',
-    place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+    zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
   }),
   StreetSuggestionSchema.parse({
     street: 'Lindenhof (erfunden)',
     city: 'Vorschlagsstadt (erfunden)',
     district: null,
     postal_code: '99911',
-    place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+    zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
   }),
 ];
 
@@ -143,11 +143,9 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
 const PLACES = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
-      zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000001',
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+      name: 'Altdorf (erfunden)',
       postal_code: '99911',
-      district: 'Altdorf (erfunden)',
-      display_name: 'Altdorf (erfunden)',
     },
   ],
   incomplete: [],
@@ -815,7 +813,7 @@ describe('NewOrderPage ohne Verbindung: Suche, Straßenvorschläge, Orte', () =>
 
     expect(liveTexts().some((text) => text.includes(PLACES_OFFLINE_TEXT))).toBe(true);
     expect(liveTexts().some((text) => /Erneut laden/.test(text))).toBe(false);
-    expect(screen.queryByRole('button', { name: 'Orte neu laden' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zonen neu laden' })).toBeNull();
   });
 
   it('Karte: offline nicht geladen — sagt „Karte ohne Verbindung nicht verfügbar“, ohne Knopf zum Neuladen', async () => {
@@ -845,10 +843,10 @@ describe('NewOrderPage ohne Verbindung: Suche, Straßenvorschläge, Orte', () =>
     expect(fake.menuCalls()).toBe(2);
     expect(fake.placesCalls()).toBe(2);
     expect(screen.queryByText(MENU_OFFLINE_TEXT)).toBeNull();
-    expect(screen.getByRole('combobox', { name: 'Ort' })).toBeDefined();
+    expect(screen.getByRole('combobox', { name: 'Zone' })).toBeDefined();
     expect(
-      within(screen.getByRole('combobox', { name: 'Ort' })).getByRole('option', {
-        name: 'Altdorf (erfunden)',
+      within(screen.getByRole('combobox', { name: 'Zone' })).getByRole('option', {
+        name: 'Altdorf (erfunden) · 99911',
       }),
     ).toBeDefined();
   });
@@ -1089,16 +1087,16 @@ describe('NewOrderPage ohne Verbindung: Fokus, wenn ein Knopf verschwindet', () 
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('„Orte neu laden“: der Fokus geht auf die Ortswahl', async () => {
+  it('„Zonen neu laden“: der Fokus geht auf die Ortswahl', async () => {
     const fake = fakeApi();
     fake.failing.places = true;
     const view = await renderPage(fake, deliveryDraft(), 'online');
-    screen.getByRole('button', { name: 'Orte neu laden' }).focus();
+    screen.getByRole('button', { name: 'Zonen neu laden' }).focus();
 
     await view.setConnection('offline');
 
-    expect(screen.queryByRole('button', { name: 'Orte neu laden' })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Ort' }));
+    expect(screen.queryByRole('button', { name: 'Zonen neu laden' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Zone' }));
   });
 });
 

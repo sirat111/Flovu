@@ -25,6 +25,7 @@ import {
   setCustomerField,
   setOrderType,
   setPlace,
+  withListedPlace,
   submitDraft,
   updateDraft,
   type DraftEdit,
@@ -60,25 +61,19 @@ const FLOOR = '3. OG links';
 const RESPONSE = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
-      zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000001',
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+      name: 'Altdorf (erfunden)',
       postal_code: '99911',
-      district: 'Altdorf (erfunden)',
-      display_name: 'Altdorf (erfunden)',
     },
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000002',
-      zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000002',
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000002',
+      name: 'Teststadt-Mitte (erfunden)',
       postal_code: '99910',
-      district: null,
-      display_name: 'Teststadt-Mitte (erfunden)',
     },
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000003',
-      zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000003',
-      postal_code: '99913',
-      district: 'Neudorf (erfunden)',
-      display_name: 'Neudorf (erfunden) (99913)',
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000003',
+      name: 'Neudorf/Süd (erfunden)',
+      postal_code: '99912',
     },
   ],
   incomplete: [],
@@ -126,8 +121,8 @@ function submitted(draft: OrderDraft): Submitted {
 const UNCLEAR: CreateOrderOutcome = { status: 'unclear' };
 const CREATED: CreateOrderOutcome = { status: 'created', orderId: ORDER_ID, orderNumber: '0042' };
 
-describe('order-draft Lieferung: Ort und Adresse im Entwurf', () => {
-  it('beginnt jeden Entwurf ohne Ort und ohne Adresse', () => {
+describe('order-draft Lieferung: Zone und Adresse im Entwurf', () => {
+  it('beginnt jeden Entwurf ohne Zone und ohne Adresse', () => {
     expect(createDraft(DRAFT_A, 'delivery').address).toEqual({
       street: '',
       houseNumber: '',
@@ -136,16 +131,33 @@ describe('order-draft Lieferung: Ort und Adresse im Entwurf', () => {
     });
   });
 
-  it('übernimmt den gewählten Ort und gibt einen neuen Entwurf zurück', () => {
+  it('übernimmt die gewählte Zone und gibt einen neuen Entwurf zurück', () => {
     const before = deliveryWithLine();
     const after = ok(setPlace(before, ALTDORF));
 
-    expect(after.address.place).toEqual(ALTDORF);
+    // Die Zone mit dem Ortsteil, den die Bestellung schickt: ihrem Namen (ADR 0053).
+    expect(after.address.place).toEqual({ ...ALTDORF, district: ALTDORF.name });
     expect(after).not.toBe(before);
     expect(before.address.place).toBeNull();
   });
 
-  it('nimmt die Wahl des Ortes auch wieder zurück („Bitte wählen“)', () => {
+  it('übernimmt nach neuem Laden der Zonen Name und PLZ der gewählten Zone (gleiche ID), sonst nichts', () => {
+    const chosen = ok(setPlace(deliveryWithLine(), ALTDORF));
+    const renamed = { ...ALTDORF, name: 'Altdorf/Mitte (erfunden)' };
+
+    const after = withListedPlace(chosen, [renamed, CENTRE]);
+    expect(after.address.place).toEqual({ ...renamed, district: renamed.name });
+    expect(quoteDraftOf(after)).toMatchObject({
+      delivery_address: { postal_code: '99911', city_district: 'Altdorf/Mitte (erfunden)' },
+    });
+    // Unverändert, ohne Zone oder nicht mehr in der Liste: derselbe Entwurf.
+    expect(withListedPlace(chosen, RESPONSE.places)).toBe(chosen);
+    expect(withListedPlace(chosen, [CENTRE])).toBe(chosen);
+    const empty = deliveryWithLine();
+    expect(withListedPlace(empty, [renamed])).toBe(empty);
+  });
+
+  it('nimmt die Wahl der Zone auch wieder zurück („Bitte wählen“)', () => {
     const chosen = ok(setPlace(deliveryWithLine(), ALTDORF));
 
     expect(ok(setPlace(chosen, null)).address.place).toBeNull();
@@ -176,7 +188,7 @@ describe('order-draft Lieferung: Ort und Adresse im Entwurf', () => {
     }
   });
 
-  it('zählt Ort oder Adresse als Inhalt (Verwerfen fragt nach)', () => {
+  it('zählt Zone oder Adresse als Inhalt (Verwerfen fragt nach)', () => {
     const empty = createDraft(DRAFT_A, 'delivery');
 
     expect(hasContent(ok(setPlace(empty, ALTDORF)))).toBe(true);
@@ -194,18 +206,28 @@ describe('order-draft Lieferung: Ort und Adresse im Entwurf', () => {
     expect(next.dayDiscards).toBe(1);
   });
 
-  it('hält Ort und Adresse je Entwurf: die Wahl in einem ändert den anderen nicht', () => {
+  it('hält Zone und Adresse je Entwurf: die Wahl in einem ändert den anderen nicht', () => {
     let state = openDraft(openDraft(emptyDrafts(), DRAFT_A, 'delivery'), DRAFT_B, 'delivery');
     state = updateDraft(state, DRAFT_A, (draft) => ok(setPlace(draft, ALTDORF)));
     state = updateDraft(state, DRAFT_B, (draft) => ok(setPlace(draft, NEUDORF)));
     state = updateDraft(state, DRAFT_B, (draft) => ok(setAddressField(draft, 'street', STREET)));
 
     const [a, b] = state.drafts;
-    expect(a?.address).toEqual({ street: '', houseNumber: '', floor: '', place: ALTDORF });
-    expect(b?.address).toEqual({ street: STREET, houseNumber: '', floor: '', place: NEUDORF });
+    expect(a?.address).toEqual({
+      street: '',
+      houseNumber: '',
+      floor: '',
+      place: { ...ALTDORF, district: ALTDORF.name },
+    });
+    expect(b?.address).toEqual({
+      street: STREET,
+      houseNumber: '',
+      floor: '',
+      place: { ...NEUDORF, district: NEUDORF.name },
+    });
   });
 
-  it('behält Ort und Adresse beim Wechsel zu Abholung und zurück', () => {
+  it('behält Zone und Adresse beim Wechsel zu Abholung und zurück', () => {
     const draft = completeDelivery();
 
     const back = setOrderType(setOrderType(draft, 'pickup'), 'delivery');
@@ -214,8 +236,8 @@ describe('order-draft Lieferung: Ort und Adresse im Entwurf', () => {
   });
 });
 
-describe('order-draft Lieferung: Vorschau mit und ohne Ort', () => {
-  it('fragt ohne Ort ohne Adresse, auch wenn Straße und Hausnummer getippt sind', () => {
+describe('order-draft Lieferung: Vorschau mit und ohne Zone', () => {
+  it('fragt ohne Zone ohne Adresse, auch wenn Straße und Hausnummer getippt sind', () => {
     let draft = ok(setAddressField(deliveryWithLine(), 'street', STREET));
     draft = ok(setAddressField(draft, 'houseNumber', HOUSE));
 
@@ -230,7 +252,7 @@ describe('order-draft Lieferung: Vorschau mit und ohne Ort', () => {
     expect(quoteDraftOf(createDraft(DRAFT_A, 'delivery'))).toBeNull();
   });
 
-  it('fragt mit Ort für PLZ und Ortsteil, so wie die Route es annimmt', () => {
+  it('fragt mit Zone für PLZ und Ortsteil, so wie die Route es annimmt', () => {
     const body = quoteDraftOf(ok(setPlace(deliveryWithLine(), ALTDORF)));
 
     expect(body).toEqual({
@@ -241,22 +263,22 @@ describe('order-draft Lieferung: Vorschau mit und ohne Ort', () => {
     expect(OrderQuoteDraftSchema.safeParse(body).success).toBe(true);
   });
 
-  it('lässt bei einem Ort ohne Ortsteil (ganze PLZ) den Ortsteil weg', () => {
+  it('schickt auch für eine Zone allein auf ihrer PLZ ihren Namen als Ortsteil', () => {
     const body = quoteDraftOf(ok(setPlace(deliveryWithLine(), CENTRE)));
 
-    expect(body).toMatchObject({ delivery_address: { postal_code: '99910' } });
-    expect(JSON.stringify(body)).not.toContain('city_district');
+    expect(body).toMatchObject({
+      delivery_address: { postal_code: '99910', city_district: 'Teststadt-Mitte (erfunden)' },
+    });
     expect(OrderQuoteDraftSchema.safeParse(body).success).toBe(true);
   });
 
-  it('schickt weder Straße, Hausnummer, Anzeigename noch IDs des Ortes in die Vorschau', () => {
+  it('schickt weder Straße, Hausnummer noch die ID der Zone in die Vorschau', () => {
     const text = JSON.stringify(quoteDraftOf(completeDelivery(DRAFT_A, NEUDORF)));
 
     expect(text).not.toContain(STREET);
     expect(text).not.toContain('house');
-    expect(text).not.toContain(NEUDORF.display_name);
-    expect(text).not.toContain(NEUDORF.place_id);
     expect(text).not.toContain(NEUDORF.zone_id);
+    expect(text).not.toContain('zone_id');
     expect(text).not.toContain(PHONE);
   });
 
@@ -276,12 +298,12 @@ describe('order-draft Lieferung: Vorschau mit und ohne Ort', () => {
     expect(JSON.stringify(quoteDraftOf(typed))).toBe(JSON.stringify(quoteDraftOf(chosen)));
   });
 
-  it('fragt nach einem Ortswechsel für den neuen Ort', () => {
+  it('fragt nach einem Zonenwechsel für die neue Zone', () => {
     const first = ok(setPlace(deliveryWithLine(), ALTDORF));
     const second = ok(setPlace(first, NEUDORF));
 
     expect(quoteDraftOf(second)).toMatchObject({
-      delivery_address: { postal_code: '99913', city_district: 'Neudorf (erfunden)' },
+      delivery_address: { postal_code: '99912', city_district: 'Neudorf/Süd (erfunden)' },
     });
   });
 
@@ -296,7 +318,7 @@ describe('order-draft Lieferung: Vorschau mit und ohne Ort', () => {
 });
 
 describe('order-draft Lieferung: Body zum Anlegen', () => {
-  it('legt eine Lieferung mit Ort, Straße und Hausnummer an, Body nach dem Schema der Route', () => {
+  it('legt eine Lieferung mit Zone, Straße und Hausnummer an, Body nach dem Schema der Route', () => {
     let draft = ok(setPlace(deliveryWithLine(), ALTDORF));
     draft = ok(setAddressField(draft, 'street', `  ${STREET} `));
     draft = ok(setAddressField(draft, 'houseNumber', ` ${HOUSE}`));
@@ -318,13 +340,14 @@ describe('order-draft Lieferung: Body zum Anlegen', () => {
     });
   });
 
-  it('schickt bei einem Ort ohne Ortsteil nur die PLZ', () => {
+  it('schickt auch für eine Zone allein auf ihrer PLZ ihren Namen als Ortsteil', () => {
     const { body } = submitted(completeDelivery(DRAFT_A, CENTRE));
 
     expect(body).toHaveProperty('delivery_address', {
       street: STREET,
       house_number: HOUSE,
       postal_code: '99910',
+      city_district: 'Teststadt-Mitte (erfunden)',
     });
     expect(CreateOrderBodySchema.safeParse(body).success).toBe(true);
   });
@@ -341,15 +364,14 @@ describe('order-draft Lieferung: Body zum Anlegen', () => {
     expect(CreateOrderBodySchema.safeParse(blank).success).toBe(true);
   });
 
-  it('schickt nie Anzeigename, Orts-ID oder Zonen-ID', () => {
+  it('schickt nie die ID der Zone: welche Zone gilt, bestimmt der Server', () => {
     const text = JSON.stringify(submitted(completeDelivery(DRAFT_A, NEUDORF)).body);
 
-    expect(text).not.toContain(NEUDORF.display_name);
-    expect(text).not.toContain(NEUDORF.place_id);
     expect(text).not.toContain(NEUDORF.zone_id);
+    expect(text).not.toContain('zone_id');
   });
 
-  it('legt ohne Ort nicht an („address“): Zone und Gebühr hängen daran', () => {
+  it('legt ohne Zone nicht an („address“): Zone und Gebühr hängen daran', () => {
     const draft = ok(setPlace(completeDelivery(), null));
 
     expect(submitDraft(draft, null)).toEqual({ ok: false, reason: 'address' });
@@ -378,7 +400,7 @@ describe('order-draft Lieferung: Body zum Anlegen', () => {
     });
   });
 
-  it('nennt die Lücken der Adresse in der Reihenfolge des Formulars; der Ort zählt nicht dazu', () => {
+  it('nennt die Lücken der Adresse in der Reihenfolge des Formulars; die Zone zählt nicht dazu', () => {
     const empty = deliveryWithLine().address;
     const full = completeDelivery().address;
 
@@ -404,7 +426,7 @@ describe('order-draft Lieferung: Body zum Anlegen', () => {
 });
 
 describe('order-draft Lieferung: genau einmal bei verlorener Antwort', () => {
-  it('sperrt nach unklarem Ausgang Ort und Adresse', () => {
+  it('sperrt nach unklarem Ausgang Zone und Adresse', () => {
     const sent = submitted(completeDelivery());
     const locked = applySendOutcome(sent.draft, sent.body, UNCLEAR);
 
@@ -427,7 +449,7 @@ describe('order-draft Lieferung: genau einmal bei verlorener Antwort', () => {
     expect(again.body).toHaveProperty('delivery_address.street', STREET);
   });
 
-  it('verwirft nach dem Anlegen Adresse, Ort und Kundenangaben; nur die letzten Ziffern bleiben', () => {
+  it('verwirft nach dem Anlegen Adresse, Zone und Kundenangaben; nur die letzten Ziffern bleiben', () => {
     const first = submitted(ok(setAddressField(completeDelivery(), 'floor', FLOOR)));
     const locked = applySendOutcome(first.draft, first.body, UNCLEAR);
     const again = submitted(locked);
@@ -439,7 +461,7 @@ describe('order-draft Lieferung: genau einmal bei verlorener Antwort', () => {
     expect(created.customer).toEqual({ name: '', phone: '', note: '' });
     expect(JSON.stringify(created)).not.toContain(STREET);
     expect(JSON.stringify(created)).not.toContain(FLOOR);
-    expect(JSON.stringify(created)).not.toContain(ALTDORF.display_name);
+    expect(JSON.stringify(created)).not.toContain(ALTDORF.name);
     if (created.submission.kind === 'created') {
       expect(created.submission.phoneTail).toBe('401');
     }
@@ -452,7 +474,7 @@ describe('order-draft Lieferung: sichere Ablehnung führt zum Feld', () => {
     return applySendOutcome(sent.draft, sent.body, error);
   }
 
-  it('macht außerhalb des Liefergebiets wieder änderbar, im Schritt mit dem Ort, mit neuem Schlüssel', () => {
+  it('macht außerhalb des Liefergebiets wieder änderbar, im Schritt mit der Zone, mit neuem Schlüssel', () => {
     const first = submitted(completeDelivery());
     const rejected = applySendOutcome(first.draft, first.body, {
       status: 'rejected',
@@ -465,7 +487,7 @@ describe('order-draft Lieferung: sichere Ablehnung führt zum Feld', () => {
     expect(submitted(rejected).body.idempotency_key).not.toBe(first.body.idempotency_key);
   });
 
-  it('erledigt die Ablehnung außerhalb des Liefergebiets mit der Wahl eines anderen Ortes', () => {
+  it('erledigt die Ablehnung außerhalb des Liefergebiets mit der Wahl einer anderen Zone', () => {
     const rejected = rejectedWith({
       status: 'rejected',
       error: 'outside_delivery_area',
@@ -477,7 +499,7 @@ describe('order-draft Lieferung: sichere Ablehnung führt zum Feld', () => {
     expect(changed.submission).toMatchObject({ kind: 'editing', rejection: null });
   });
 
-  it('führt bei „Lieferung dorthin nicht eingerichtet“ ebenfalls in den Schritt mit dem Ort', () => {
+  it('führt bei „Lieferung dorthin nicht eingerichtet“ ebenfalls in den Schritt mit der Zone', () => {
     const rejected = rejectedWith({ status: 'rejected', error: 'delivery_unavailable', paths: [] });
 
     expect(rejected.step).toBe('customer');
@@ -532,7 +554,7 @@ describe('order-draft Lieferung: Ablehnungen beim Wechsel und beim Ergänzen', (
     return draft.submission.kind === 'editing' ? draft.submission.rejection : 'not editing';
   }
 
-  it('nimmt beim Wechsel weg von Lieferung eine Ablehnung am Ort weg', () => {
+  it('nimmt beim Wechsel weg von Lieferung eine Ablehnung an der Zone weg', () => {
     for (const error of ['outside_delivery_area', 'delivery_unavailable'] as const) {
       const rejected = rejectedWith({ status: 'rejected', error, paths: [] });
 
@@ -560,7 +582,7 @@ describe('order-draft Lieferung: Ablehnungen beim Wechsel und beim Ergänzen', (
     expect(rejectionOf(setOrderType(rejected, 'pickup'))).toBeNull();
   });
 
-  it('erledigt „unter dem Mindestbestellwert“ mit jeder Änderung der Positionen und mit einem anderen Ort', () => {
+  it('erledigt „unter dem Mindestbestellwert“ mit jeder Änderung der Positionen und mit einer anderen Zone', () => {
     const rejected = rejectedWith({ status: 'rejected', error: 'below_minimum_order', paths: [] });
     const lineId = rejected.lines[0]?.lineId ?? '';
 

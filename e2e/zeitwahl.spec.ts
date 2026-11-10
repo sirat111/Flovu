@@ -188,10 +188,12 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
     await addFunghi(page);
     await addFunghi(page);
     await toCustomerStep(page);
-    await expect(timeSection(page)).toContainText('Der Wert der Zone kommt mit dem Ort.');
+    await expect(timeSection(page)).toContainText('Der Wert kommt mit der Zone.');
 
     const answer = page.waitForResponse(isPreview);
-    await page.getByRole('combobox', { name: 'Ort' }).selectOption({ label: 'Altdorf (erfunden)' });
+    await page
+      .getByRole('combobox', { name: 'Zone' })
+      .selectOption({ label: 'Altdorf (erfunden) · 99911' });
     await answer;
     const section = timeSection(page);
     await expect(section.getByRole('button', { name: '30 Min', pressed: true })).toBeVisible();
@@ -225,7 +227,9 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
     await addFunghi(page);
     await toCustomerStep(page);
     const answer = page.waitForResponse(isPreview);
-    await page.getByRole('combobox', { name: 'Ort' }).selectOption({ label: 'Altdorf (erfunden)' });
+    await page
+      .getByRole('combobox', { name: 'Zone' })
+      .selectOption({ label: 'Altdorf (erfunden) · 99911' });
     await answer;
     await expect(
       timeSection(page).getByRole('button', { name: '30 Min', pressed: true }),
@@ -455,8 +459,8 @@ test.describe('Annahme · Zeitwahl in der Bestellung von Hand', () => {
       await toCustomerStep(page);
       const answer = page.waitForResponse(isPreview);
       await page
-        .getByRole('combobox', { name: 'Ort' })
-        .selectOption({ label: 'Altdorf (erfunden)' });
+        .getByRole('combobox', { name: 'Zone' })
+        .selectOption({ label: 'Altdorf (erfunden) · 99911' });
       await answer;
       await expect(timeSection(page).getByRole('button', { pressed: true }).nth(1)).toBeVisible();
       await expectNoAxeViolations(page);

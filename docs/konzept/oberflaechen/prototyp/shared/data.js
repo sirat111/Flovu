@@ -460,6 +460,8 @@
                     street,
                     house_number,
                     postal_code: delivery_zone_id === 'z2' ? '99902' : '99901',
+                    // Die Annahme schickt den Zonennamen als Ortsteil (ADR 0053).
+                    city_district: delivery_zone_id === 'z2' ? 'Musterdorf' : 'Beispielstadt/Mitte',
                     floor: null,
                   }
                 : {}),
@@ -538,8 +540,8 @@
   const ACK_DEADLINE_SECONDS = 120; // ADR 0010: 2 Minuten bis zum Zwangsdruck
 
   const TYPE_LABEL = { delivery: 'Lieferung', pickup: 'Abholung', takeaway: 'Mitnehmen' };
-  // Erfundene Orte wie in menu.js (Liefergebiete der Zonen).
-  const PLACE_NAME = { 99901: 'Beispielstadt-Mitte', 99902: 'Musterdorf', 99903: 'Probehausen' };
+  // Erfundene Zonennamen wie in menu.js; auf der geteilten PLZ 99901 nennt die Liste die Zone der Bestellung.
+  const PLACE_NAME = { 99901: 'Beispielstadt/Mitte', 99902: 'Musterdorf', 99903: 'Probehausen' };
   const STATUS_LABEL = {
     received: 'offen',
     delivered: 'Geliefert',

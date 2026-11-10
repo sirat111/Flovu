@@ -1036,7 +1036,7 @@ describe('NewOrderPage: Bestellart wechseln', () => {
       },
     ]);
     expect(ticketText()).toMatch(/Warenwert\s*13,57\s*€/);
-    expect(ticketText()).toContain('Liefergebühr folgt mit dem Ort.');
+    expect(ticketText()).toContain('Liefergebühr folgt mit der Zone.');
     expect(ticketText()).not.toMatch(/Summe\s*\d+,\d{2}\s*€/);
   });
 

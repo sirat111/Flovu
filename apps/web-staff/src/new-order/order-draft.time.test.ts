@@ -30,11 +30,9 @@ const ITEM = '0f6f0f6f-0f6f-4f6f-8f6f-000000000023';
 const VARIANT = '0a7a0a7a-0a7a-4a7a-8a7a-000000002302';
 const TODAY = '2026-11-04';
 const NORTH: DeliveryPlace = {
-  place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
-  zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000001',
+  zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+  name: 'Altdorf (erfunden)',
   postal_code: '99911',
-  district: 'Altdorf (erfunden)',
-  display_name: 'Altdorf (erfunden)',
 };
 
 function ok(edit: DraftEdit): OrderDraft {

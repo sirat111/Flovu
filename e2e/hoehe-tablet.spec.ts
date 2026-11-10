@@ -486,7 +486,7 @@ test.describe('Annahme · Neue Bestellung füllt die Höhe des Tablets (Querform
     await expect(positionItems(page)).toHaveCount(1);
     await nextButton(page).click();
     const panel = page.getByRole('tabpanel');
-    await expect(panel.getByRole('combobox', { name: 'Ort' })).toBeAttached();
+    await expect(panel.getByRole('combobox', { name: 'Zone' })).toBeAttached();
 
     expect(await pageScrolls(page), 'die Seite scrollt nicht als Ganzes').toBe(false);
     expect(await pageFrameOverflows(page), 'der Rahmen der Seite läuft nicht über').toBe(false);
@@ -609,7 +609,7 @@ test.describe('Annahme · Neue Bestellung hochkant und bei sehr kleiner Höhe: d
     await leaveField(page);
     await nextButton(page).click();
     const panel = page.getByRole('tabpanel');
-    await expect(panel.getByRole('combobox', { name: 'Ort' })).toBeAttached();
+    await expect(panel.getByRole('combobox', { name: 'Zone' })).toBeAttached();
     await panel.getByRole('textbox', { name: /^Name/ }).focus();
     const focused = page.locator(':focus');
     let checked = 0;

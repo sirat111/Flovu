@@ -14,9 +14,11 @@ import {
   setAddressField,
   setOrderType,
   setPlace,
+  withListedPlace,
 } from '../new-order/order-draft';
 import {
   ADDRESS_MISSING_TEXT,
+  ZONE_TO_CHOOSE_TEXT,
   NOTHING_CHANGED_TEXT,
   NO_POSITION_TEXT,
   OUTSIDE_AREA_TEXT,
@@ -93,18 +95,25 @@ const MENU: OrderingMenu = {
 };
 
 const PLACE: DeliveryPlace = {
-  place_id: uuid(201),
-  zone_id: uuid(301),
+  zone_id: uuid(201),
+  name: 'Testviertel (erfunden)',
   postal_code: '99901',
-  district: 'Testviertel (erfunden)',
-  display_name: 'Testviertel (erfunden)',
 };
 const OTHER_PLACE: DeliveryPlace = {
-  place_id: uuid(202),
-  zone_id: uuid(302),
+  zone_id: uuid(202),
+  name: 'Andersort (erfunden)',
   postal_code: '99902',
-  district: null,
-  display_name: 'PLZ 99902',
+};
+// Zwei Zonen auf der PLZ der Bestellung (ADR 0053); die Bestellung nennt als Ortsteil keine von beiden.
+const NORTH_ON_99901: DeliveryPlace = {
+  zone_id: uuid(203),
+  name: 'Testviertel/Nord (erfunden)',
+  postal_code: '99901',
+};
+const SOUTH_ON_99901: DeliveryPlace = {
+  zone_id: uuid(204),
+  name: 'Testviertel/Süd (erfunden)',
+  postal_code: '99901',
 };
 
 function position(overrides: Partial<OrderDetailPosition> = {}): OrderDetailPosition {
@@ -155,7 +164,8 @@ function order(overrides: Partial<OrderDetail> = {}): OrderDetail {
         floor: 'EG',
       },
     },
-    delivery: { zone_name: 'Zone Nord', fee_cents: 250 },
+    // Die Zone der Bestellung, wie der Server sie nennt (eingefroren, mit ihrem heutigen Namen).
+    delivery: { zone_name: 'Testviertel (erfunden)', fee_cents: 250 },
     delivery_address_pending: false,
     ended_at: null,
     reason_code: null,
@@ -295,30 +305,101 @@ describe('createAmendTicket', () => {
     expect(ticket.gone[0]?.reason).toBe('item');
   });
 
-  it('takes the address over with the listed place', () => {
-    const { address } = ticketOf().draft;
+  // ADR 0053: Beim Ändern gilt die gespeicherte Zone der Bestellung; neu gewählt wird nur, wenn sie nicht mehr
+  // angeboten wird. Die Zone nennt der Server (`delivery.zone_name`); der Zettel rät sie nie aus der PLZ.
+  it('preselects the stored zone of the order, named by the server', () => {
+    const ticket = ticketOf();
 
-    expect(address).toEqual({
+    expect(ticket.draft.address).toEqual({
       street: 'Probeweg (erfunden)',
       houseNumber: '7R',
       floor: 'EG',
-      place: PLACE,
+      place: { ...PLACE, district: PLACE.name },
+    });
+    expect(ticket.origin.zoneToChoose).toBeNull();
+  });
+
+  it('never takes another zone of the same postal code when the stored zone is no longer offered', () => {
+    const ticket = createAmendTicket(
+      order({ delivery: { zone_name: 'Testviertel/Süd (erfunden)', fee_cents: 250 } }),
+      MENU,
+      [NORTH_ON_99901, OTHER_PLACE],
+    );
+
+    expect(ticket.draft.address.place).toBeNull();
+    expect(ticket.origin.zoneToChoose).toBe('Testviertel/Süd (erfunden)');
+  });
+
+  it('asks to choose the zone anew when the stored zone is no longer offered, and sends the chosen one', () => {
+    const ticket = createAmendTicket(order(), MENU, [NORTH_ON_99901, SOUTH_ON_99901]);
+
+    expect(ticket.draft.address.place).toBeNull();
+    expect(ticket.origin.zoneToChoose).toBe('Testviertel (erfunden)');
+    // Nichts geändert, solange keine Zone gewählt ist; die Wahl ist dann eine Adressänderung.
+    expect(addressChanged(ticket)).toBe(false);
+    const chosen = edit(ticket, (draft) => setPlace(draft, SOUTH_ON_99901));
+    expect(addressChanged(chosen)).toBe(true);
+    expect(saveBlockOf(chosen, NO_REASONS)).toBeNull();
+    expect(amendBodyOf(chosen, 'k')).toMatchObject({
+      delivery_address: { postal_code: '99901', city_district: 'Testviertel/Süd (erfunden)' },
     });
   });
 
-  it('an address outside the listed places keeps its postal code for the preview', () => {
-    const ticket = createAmendTicket(order(), MENU, [OTHER_PLACE]);
+  it('blocks saving a change of positions only while the zone is still to be chosen', () => {
+    const ticket = createAmendTicket(order(), MENU, [NORTH_ON_99901]);
+    const more = edit(ticket, (draft) => addItem(draft, uuid(2), SOLO));
+
+    expect(saveBlockOf(more, NO_REASONS)).toBe(ZONE_TO_CHOOSE_TEXT);
+    // Als Abholung braucht es keine Zone.
+    const pickupNow = edit(more, (draft) => setOrderType(draft, 'pickup'));
+    expect(saveBlockOf(pickupNow, NO_REASONS)).not.toBe(ZONE_TO_CHOOSE_TEXT);
+  });
+
+  it('without a loaded zone list the stored address stays usable, named by its district', () => {
+    const ticket = createAmendTicket(order(), MENU, null);
 
     expect(ticket.draft.address.place).toMatchObject({
+      name: 'Testviertel (erfunden)',
       postal_code: '99901',
       district: 'Testviertel (erfunden)',
     });
+    expect(ticket.origin.zoneToChoose).toBeNull();
   });
 
-  it('without a loaded place list the address stays usable', () => {
-    const ticket = createAmendTicket(order(), MENU, null);
+  it('without a loaded zone list and without a stored district the postal code names the address once', () => {
+    const ticket = createAmendTicket(
+      order({
+        customer: {
+          contact_name: 'Erika Beispiel (erfunden)',
+          contact_phone: '+49 30 23125 711',
+          note: null,
+          address: {
+            street: 'Probeweg (erfunden)',
+            house_number: '7R',
+            postal_code: '99901',
+            city_district: null,
+            floor: 'EG',
+          },
+        },
+      }),
+      MENU,
+      null,
+    );
 
-    expect(ticket.draft.address.place?.postal_code).toBe('99901');
+    expect(ticket.draft.address.place).toMatchObject({
+      name: 'PLZ 99901',
+      postal_code: '99901',
+      district: null,
+    });
+  });
+
+  it('a renamed zone after reloading the list is no change of the address', () => {
+    const ticket = ticketOf();
+    const renamed = { ...PLACE, name: 'Testviertel/Mitte (erfunden)' };
+    const reloaded = withDraft(ticket, withListedPlace(ticket.draft, [renamed, OTHER_PLACE]));
+
+    expect(reloaded.draft.address.place).toEqual({ ...renamed, district: renamed.name });
+    expect(addressChanged(reloaded)).toBe(false);
   });
 
   it('a pickup starts without an address', () => {
@@ -623,7 +704,7 @@ describe('amendBodyOf', () => {
     expect(addressChanged(ticket)).toBe(false);
   });
 
-  it('a changed address goes whole with the type: postal code and district from the place', () => {
+  it('a changed address goes whole with the type: postal code and name of the zone as district', () => {
     const street = edit(ticketOf(), (draft) => setAddressField(draft, 'street', ' Neuer Weg '));
     const ticket = edit(street, (draft) => setPlace(draft, OTHER_PLACE));
 
@@ -634,10 +715,11 @@ describe('amendBodyOf', () => {
         street: 'Neuer Weg',
         house_number: '7R',
         postal_code: '99902',
+        city_district: 'Andersort (erfunden)',
         floor: 'EG',
       },
     });
-    expect(amendBodyOf(ticket, 'k')).not.toHaveProperty('delivery_address.city_district');
+    expect(JSON.stringify(amendBodyOf(ticket, 'k'))).not.toContain(OTHER_PLACE.zone_id);
   });
 
   it('an emptied floor stays out of the address, the server clears it', () => {

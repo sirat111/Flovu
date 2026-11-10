@@ -141,11 +141,9 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
     const result = await withTenant(tenantA, (tx) => listDeliveryPlaces(tx));
     expect(DeliveryPlacesResponseSchema.safeParse(result).success).toBe(true);
     const place = (key: string, name: string, postal: string) => ({
-      place_id: zoneOf[key],
       zone_id: zoneOf[key],
+      name,
       postal_code: postal,
-      district: name,
-      display_name: name,
     });
     expect(result.places).toEqual(
       expect.arrayContaining([
@@ -159,12 +157,12 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
     expect(result.places).toHaveLength(4);
     expect(result.incomplete).toEqual(
       expect.arrayContaining([
-        { place_id: zoneOf.cornerOne, problem: 'ambiguous_area' },
-        { place_id: zoneOf.cornerTwo, problem: 'ambiguous_area' },
-        { place_id: zoneOf.doubleSecond, problem: 'name_collision' },
-        { place_id: zoneOf.noFee, zone_id: zoneOf.noFee, problem: 'zone_incomplete' },
-        { place_id: zoneOf.legacy, zone_id: zoneOf.legacy, problem: 'postal_code_missing' },
-        { place_id: zoneOf.broken, problem: 'invalid_area' },
+        { zone_id: zoneOf.cornerOne, problem: 'ambiguous_name' },
+        { zone_id: zoneOf.cornerTwo, problem: 'ambiguous_name' },
+        { zone_id: zoneOf.doubleSecond, problem: 'name_collision' },
+        { zone_id: zoneOf.noFee, problem: 'zone_incomplete' },
+        { zone_id: zoneOf.legacy, problem: 'postal_code_missing' },
+        { zone_id: zoneOf.broken, problem: 'invalid_entry' },
       ]),
     );
     expect(result.incomplete).toHaveLength(6);
@@ -177,11 +175,8 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
     );
     expect(found).toEqual([
       {
-        entry: { place_id: zoneOf.broken, problem: 'invalid_area' },
-        issues: [
-          { path: 'district', code: 'invalid_format' },
-          { path: 'display_name', code: 'invalid_format' },
-        ],
+        entry: { zone_id: zoneOf.broken, problem: 'invalid_entry' },
+        issues: [{ path: 'name', code: 'invalid_format' }],
       },
     ]);
     expect(JSON.stringify(found)).not.toContain('Kaputt');
@@ -206,10 +201,10 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
 
     expect(DeliveryPlacesResponseSchema.safeParse(result).success).toBe(true);
     expect(result.places.map((p) => p.postal_code)).toEqual(['98761']);
-    expect(result.incomplete).toEqual([{ place_id: tabbed, problem: 'invalid_area' }]);
+    expect(result.incomplete).toEqual([{ zone_id: tabbed, problem: 'invalid_entry' }]);
     expect(found).toEqual([
       {
-        entry: { place_id: tabbed, problem: 'invalid_area' },
+        entry: { zone_id: tabbed, problem: 'invalid_entry' },
         issues: [
           { path: 'postal_code', code: 'invalid_format' },
           { path: 'postal_code', code: 'custom' },
@@ -240,13 +235,13 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
     for (const zoneId of Object.values(zoneOfB)) expect(text).not.toContain(zoneId);
 
     const ofB = await withTenant(tenantB, (tx) => listDeliveryPlaces(tx));
-    expect(ofB.places.map((p) => p.place_id).sort()).toEqual(Object.values(zoneOfB).sort());
+    expect(ofB.places.map((p) => p.zone_id).sort()).toEqual(Object.values(zoneOfB).sort());
     for (const zoneId of Object.values(zoneOf)) expect(JSON.stringify(ofB)).not.toContain(zoneId);
     const streetsOfB = await withTenant(tenantB, (tx) => suggestDeliveryStreets(tx, 'linden'));
     // B hat auf 98771 nur eine Zone: Sie gilt für die ganze PLZ, auch für Straßen mit As Ortsteil.
     expect(streetsOfB.map((s) => s.postal_code).sort()).toEqual(['98771', '98771', '98779']);
-    expect(streetsOfB.find((s) => s.postal_code === '98779')?.place_id).toBe(zoneOfB.own);
-    expect(streetsOfB.filter((s) => s.postal_code === '98771').map((s) => s.place_id)).toEqual([
+    expect(streetsOfB.find((s) => s.postal_code === '98779')?.zone_id).toBe(zoneOfB.own);
+    expect(streetsOfB.filter((s) => s.postal_code === '98771').map((s) => s.zone_id)).toEqual([
       zoneOfB.shared,
       zoneOfB.shared,
     ]);
@@ -266,15 +261,15 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
     for (const place of result.places) {
       const address = {
         postal_code: place.postal_code,
-        ...(place.district === null ? {} : { city_district: place.district }),
+        city_district: place.name,
       };
-      expect(resolveDeliveryZone(address, zones), place.display_name).toEqual({
+      expect(resolveDeliveryZone(address, zones), place.name).toEqual({
         kind: 'zone',
         zone_id: place.zone_id,
       });
       // Die Lieferprüfung der Vorschau und des Anlegens lehnt keinen angebotenen Ort ab.
       const terms = await withTenant(tenantA, (tx) => resolveDeliveryTerms(tx, address));
-      expect(terms, place.display_name).toMatchObject({
+      expect(terms, place.name).toMatchObject({
         ok: true,
         terms: { zone_id: place.zone_id },
       });
@@ -286,27 +281,27 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
     const byPostal = (postal: string, district: string | null) =>
       suggestions.find((s) => s.postal_code === postal && s.district === district);
     // Geteilte PLZ: nur der Ortsteil, der wie eine Zone heißt, führt zu ihr.
-    expect(byPostal('98771', NORTH)?.place_id).toBe(zoneOf.north);
+    expect(byPostal('98771', NORTH)?.zone_id).toBe(zoneOf.north);
     expect(byPostal('98771', null)).toBeDefined();
-    expect(byPostal('98771', null)?.place_id).toBeNull();
+    expect(byPostal('98771', null)?.zone_id).toBeNull();
     // Allein auf der PLZ: die ganze PLZ.
-    expect(byPostal('98772', null)?.place_id).toBe(zoneOf.village);
+    expect(byPostal('98772', null)?.zone_id).toBe(zoneOf.village);
     // Mehrdeutige Zone: kein Ort.
     expect(byPostal('98774', CORNER)).toBeDefined();
-    expect(byPostal('98774', CORNER)?.place_id).toBeNull();
+    expect(byPostal('98774', CORNER)?.zone_id).toBeNull();
     // Die Zone der Straße wird nicht angeboten (Namenskollision): kein Ort.
     expect(byPostal('98777', DOUBLE)).toBeDefined();
-    expect(byPostal('98777', DOUBLE)?.place_id).toBeNull();
+    expect(byPostal('98777', DOUBLE)?.zone_id).toBeNull();
     // Eine PLZ nur von B: nie vorgeschlagen.
     expect(suggestions.some((s) => s.postal_code === '98779')).toBe(false);
 
     const zones = await candidates(tenantA);
     const offered = new Set(
-      (await withTenant(tenantA, (tx) => listDeliveryPlaces(tx))).places.map((p) => p.place_id),
+      (await withTenant(tenantA, (tx) => listDeliveryPlaces(tx))).places.map((p) => p.zone_id),
     );
     for (const s of suggestions) {
-      if (s.place_id === null) continue;
-      expect(offered.has(s.place_id)).toBe(true);
+      if (s.zone_id === null) continue;
+      expect(offered.has(s.zone_id)).toBe(true);
       expect(
         resolveDeliveryZone(
           {
@@ -315,7 +310,7 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
           },
           zones,
         ),
-      ).toEqual({ kind: 'zone', zone_id: s.place_id });
+      ).toEqual({ kind: 'zone', zone_id: s.zone_id });
     }
   });
 
@@ -367,11 +362,9 @@ describe('listDeliveryPlaces and suggestDeliveryStreets', () => {
     expect(result).toEqual({
       places: [
         {
-          place_id: zone,
           zone_id: zone,
+          name: 'Eschenviertel (erfunden)',
           postal_code: '98766',
-          district: 'Eschenviertel (erfunden)',
-          display_name: 'Eschenviertel (erfunden)',
         },
       ],
       incomplete: [],

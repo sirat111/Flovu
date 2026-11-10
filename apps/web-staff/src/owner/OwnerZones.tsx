@@ -920,13 +920,12 @@ function issueNote(
   }
   // Fehlende Werte sagt schon der Hinweis der Zone.
   if (issue.problem === 'zone_incomplete') return null;
-  // Ein Ort der Annahme ist eine Zone: Seine ID ist die der Zone.
-  const zone = zones.find((z) => z.id === issue.place_id);
+  const zone = zones.find((z) => z.id === issue.zone_id);
   const label = zone === undefined ? 'Eine Zone' : zoneName(zone);
   switch (issue.problem) {
     case 'postal_code_missing':
       return { title: `${label}: PLZ fehlt`, detail: `${NO_DELIVERY} Bitte die PLZ eintragen.` };
-    case 'ambiguous_area':
+    case 'ambiguous_name':
       return {
         title: `${label}: gleicher Name auf derselben PLZ`,
         detail: 'Die Annahme kann diese Zone nicht anbieten. Einen der beiden Namen ändern.',

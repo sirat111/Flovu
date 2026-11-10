@@ -30,11 +30,9 @@ const LARGE_23 = '0c3c0c3c-0c3c-4c3c-8c3c-000000002302';
 const ORDER_ID = '0e5e0e5e-0e5e-4e5e-8e5e-000000000042';
 
 const ALTDORF: DeliveryPlace = {
-  place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
-  zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000001',
+  zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+  name: 'Altdorf (erfunden)',
   postal_code: '99911',
-  district: 'Altdorf (erfunden)',
-  display_name: 'Altdorf (erfunden)',
 };
 
 const WAIVE = { waiveMinimumOrder: true } as const;

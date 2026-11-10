@@ -82,11 +82,9 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
 const PLACES = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
-      zone_id: ZONE_ID,
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+      name: 'Altdorf (erfunden)',
       postal_code: '99911',
-      district: 'Altdorf (erfunden)',
-      display_name: 'Altdorf (erfunden)',
     },
   ],
   incomplete: [],
@@ -626,7 +624,7 @@ describe('NewOrderPage geschlossen: Ort und Zonenbox', () => {
   it('lässt den Ort unmarkiert und wählbar, die Zonenbox sagt nichts Falsches', async () => {
     await readyPage(fakeApi(), deliveryWithPlace());
 
-    const place = screen.getByRole('combobox', { name: 'Ort' });
+    const place = screen.getByRole('combobox', { name: 'Zone' });
     expect(place.getAttribute('aria-invalid')).toBeNull();
     expect(place.hasAttribute('disabled')).toBe(false);
     expect(document.querySelector('.zone--out:not(.timebox *)')).toBeNull();
@@ -637,17 +635,17 @@ describe('NewOrderPage geschlossen: Ort und Zonenbox', () => {
 
     fireEvent.change(place, { target: { value: '' } });
     await advance(DELAY_MS);
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Ort' }).value).toBe('');
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Zone' }).value).toBe('');
   });
 
   it('sagt „wird geprüft“ nicht an, wenn geschlossen schon bekannt ist', async () => {
     const fake = fakeApi();
     await readyPage(fake, deliveryWithPlace());
     const said = recordLiveTexts();
-    const place = screen.getByRole('combobox', { name: 'Ort' });
+    const place = screen.getByRole('combobox', { name: 'Zone' });
     fireEvent.change(place, { target: { value: '' } });
     await advance(DELAY_MS);
-    fireEvent.change(place, { target: { value: altdorf().place_id } });
+    fireEvent.change(place, { target: { value: altdorf().zone_id } });
     await advance(DELAY_MS);
     expect(said().join(' ')).not.toContain('wird geprüft');
     expect(document.querySelector('.zone')?.textContent).toContain('Geschlossen');

@@ -102,11 +102,9 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
 const PLACES = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
-      zone_id: ZONE_ID,
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+      name: 'Altdorf (erfunden)',
       postal_code: '99911',
-      district: 'Altdorf (erfunden)',
-      display_name: 'Altdorf (erfunden)',
     },
   ],
   incomplete: [],
@@ -1405,7 +1403,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
     expectNoAmountToName();
     const text = ticket().textContent ?? '';
     expect(text).toMatch(new RegExp(`Warenwert\\s*${amountPattern(1357)}`));
-    expect(text).toContain('Liefergebühr folgt mit dem Ort.');
+    expect(text).toContain('Liefergebühr folgt mit der Zone.');
   });
 
   it('außerhalb mit gesetztem Betrag: der Warenwert steht in normaler Schrift', async () => {
