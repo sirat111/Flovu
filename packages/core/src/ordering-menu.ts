@@ -88,11 +88,13 @@ export async function readOrderingMenu(
      order by c.sort_order, c.id, i.sort_order, i.id
   `);
   const variants = await tx.execute<VariantRow>(sql`
-    select v.id, v.item_id, v.name, v.price_cents
+    select v.id, v.item_id, coalesce(s.name, v.name) as name, v.price_cents
       from menu_item_variants v
       join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
-     where i.archived_at is null
-     order by v.sort_order, v.id
+      left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = v.tenant_id
+     where i.archived_at is null and v.archived_at is null
+       and (v.size_id is null or s.archived_at is null)
+     order by coalesce(s.sort_order, v.sort_order), v.id
   `);
   const options = await tx.execute<OptionRow>(sql`
     select o.id, o.item_id, o.name, o.sort_order

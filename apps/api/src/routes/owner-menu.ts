@@ -3,12 +3,18 @@ import {
   archiveMenuItemIngredient,
   archiveMenuOption,
   changeMenuOptionPrices,
+  createCategorySize,
   createMenuCategory,
   createMenuItemIngredient,
   createMenuOption,
+  moveCategorySize,
   moveMenuCategory,
+  removeCategorySize,
   removeMenuCategory,
+  removeMenuItemSizePrice,
+  renameCategorySize,
   renameMenuCategory,
+  setMenuItemSizePrice,
   restoreMenuOption,
   updateMenuItemIngredient,
 } from '@fluvo/core';
@@ -17,6 +23,9 @@ import {
   ArchiveMenuItemIngredientBodySchema,
   ArchiveMenuItemIngredientInputSchema,
   ChangeMenuOptionPricesBodySchema,
+  CategorySizeActionBodySchema,
+  CategorySizeActionInputSchema,
+  CreateCategorySizeBodySchema,
   CreateMenuCategoryBodySchema,
   CreateMenuItemIngredientBodySchema,
   CreateMenuItemIngredientInputSchema,
@@ -25,8 +34,12 @@ import {
   MenuCategoryActionInputSchema,
   MenuOptionActionBodySchema,
   MenuOptionActionInputSchema,
+  MoveCategorySizeBodySchema,
   MoveMenuCategoryBodySchema,
+  RemoveMenuItemSizePriceBodySchema,
+  RenameCategorySizeBodySchema,
   RenameMenuCategoryBodySchema,
+  SetMenuItemSizePriceBodySchema,
   UpdateMenuItemIngredientBodySchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
@@ -34,7 +47,7 @@ import { parseBody, sendOutcome } from '../http-result.js';
 import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
-// Zutaten, Extras und Kategorien im Inhaberbereich (ADR 0049 Punkt 8, ADR 0050 Punkt 5, FA-12). Tenant, Akteur und Rolle kommen nur aus
+// Zutaten, Extras, Kategorien und ihre Groessen (ADR 0054) im Inhaberbereich (ADR 0049 Punkt 8, ADR 0050 Punkt 5, FA-12). Tenant, Akteur und Rolle kommen nur aus
 // der Sitzung; die strict Bodies kennen diese Felder nicht, ein mitgeschicktes ist 400. Der Kern prueft die Rolle
 // selbst; das Gate hier erspart die Transaktion. Fremdes ist per RLS unsichtbar → 404, eine ungueltige ID
 // antwortet genauso, damit die Route kein Orakel fuer ID-Formen ist. Gelesen wird ueber `GET /menu`.
@@ -53,6 +66,7 @@ const ItemIdSchema = CreateMenuItemIngredientInputSchema.shape.item_id;
 const IngredientIdSchema = ArchiveMenuItemIngredientInputSchema.shape.ingredient_id;
 const OptionIdSchema = MenuOptionActionInputSchema.shape.option_id;
 const CategoryIdSchema = MenuCategoryActionInputSchema.shape.category_id;
+const SizeIdSchema = CategorySizeActionInputSchema.shape.size_id;
 
 export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
@@ -225,6 +239,112 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
       removeMenuCategory(
         tx,
         { ...body, category_id: categoryId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Groessen einer Kategorie (ADR 0054).
+  app.post<IdParams>('/menu/categories/:id/sizes', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(CreateCategorySizeBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const categoryId = CategoryIdSchema.safeParse(request.params.id);
+    if (!categoryId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      createCategorySize(
+        tx,
+        { ...body, category_id: categoryId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result, 201);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/sizes/:id/name', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(RenameCategorySizeBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const sizeId = SizeIdSchema.safeParse(request.params.id);
+    if (!sizeId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      renameCategorySize(
+        tx,
+        { ...body, size_id: sizeId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/sizes/:id/position', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(MoveCategorySizeBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const sizeId = SizeIdSchema.safeParse(request.params.id);
+    if (!sizeId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      moveCategorySize(
+        tx,
+        { ...body, size_id: sizeId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Entfernen heisst archivieren, mit den Preisen dieser Groesse; liesse es ein Gericht auf der Karte ohne Preis, 409
+  // `would_leave_item_without_price` mit den IDs der Gerichte.
+  app.post<IdParams>('/menu/sizes/:id/archive', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(CategorySizeActionBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const sizeId = SizeIdSchema.safeParse(request.params.id);
+    if (!sizeId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      removeCategorySize(
+        tx,
+        { ...body, size_id: sizeId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Preis eines Gerichts in einer Groesse seiner Kategorie, mit den Aufpreisen der Extras fuer eine neue Groesse.
+  app.post<IdParams>('/menu/items/:id/size-price', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(SetMenuItemSizePriceBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const itemId = ItemIdSchema.safeParse(request.params.id);
+    if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      setMenuItemSizePrice(
+        tx,
+        { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/items/:id/size-price/remove', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(RemoveMenuItemSizePriceBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const itemId = ItemIdSchema.safeParse(request.params.id);
+    if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      removeMenuItemSizePrice(
+        tx,
+        { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
         opts.deps,
       ),
     );

@@ -11,6 +11,7 @@ import type {
   CreateItemOutcome,
   ItemCommandOutcome,
   MaintenanceResult,
+  SetSizePriceOutcome,
   OwnerMenuApi,
 } from '../api/owner-menu';
 import type { ConnectionStatus } from '../connectivity/connectivity';
@@ -32,6 +33,11 @@ const LARGE = '0c0c0c0c-0c0c-4c0c-8c0c-000000000002';
 const COLA_SIZE = '0c0c0c0c-0c0c-4c0c-8c0c-000000000005';
 const HAWAII_SMALL = '0c0c0c0c-0c0c-4c0c-8c0c-000000000006';
 const HAWAII_LARGE = '0c0c0c0c-0c0c-4c0c-8c0c-000000000007';
+// Größen der Kategorie Pizza (ADR 0054); „Party“ hat noch bei keinem Gericht einen Preis.
+const SIZE_SMALL = '0d0d0d0d-0d0d-4d0d-8d0d-000000000001';
+const SIZE_LARGE = '0d0d0d0d-0d0d-4d0d-8d0d-000000000002';
+const SIZE_PARTY = '0d0d0d0d-0d0d-4d0d-8d0d-000000000003';
+const PARTY_VARIANT = '0c0c0c0c-0c0c-4c0c-8c0c-000000000009';
 
 const FUNGHI_NAME = 'Pizza Funghi (erfunden)';
 const COLA_NAME = 'Cola (erfunden)';
@@ -88,15 +94,22 @@ const START: readonly Dish[] = [
   },
 ];
 
+const PIZZA_SIZES = [
+  { id: SIZE_SMALL, name: 'klein' },
+  { id: SIZE_LARGE, name: 'groß' },
+  { id: SIZE_PARTY, name: 'Party' },
+];
+
 const CATEGORIES = [
-  { id: PIZZA, name: 'Pizza (erfunden)' },
-  { id: DRINKS, name: 'Getränke (erfunden)' },
+  { id: PIZZA, name: 'Pizza (erfunden)', sizes: PIZZA_SIZES },
+  { id: DRINKS, name: 'Getränke (erfunden)', sizes: [] },
 ];
 
 function menuOf(dishes: readonly Dish[]): OrderingMenu {
   return OrderingMenuSchema.parse({
     categories: CATEGORIES.map((c) => ({
-      ...c,
+      id: c.id,
+      name: c.name,
       items: dishes
         .filter((d) => d.category === c.id && !d.archived)
         .map((d) => ({
@@ -137,6 +150,13 @@ interface FakeOptions {
   readonly prices?: Special<ItemCommandOutcome>;
   readonly availability?: Special<ItemCommandOutcome>;
   readonly maintenance?: () => MaintenanceResult;
+  readonly sizePrice?: Special<SetSizePriceOutcome>;
+  readonly removeSizePrice?: Special<ItemCommandOutcome>;
+  readonly details?: Special<ItemCommandOutcome>;
+  // Gesetzt: Die Pflege-Lesung antwortet erst, wenn das Versprechen erfüllt ist.
+  readonly maintenanceWait?: () => Promise<void> | undefined;
+  // Größen der Pizza-Kategorie in der Pflege-Lesung; ohne Angabe alle drei.
+  readonly pizzaSizes?: () => typeof PIZZA_SIZES;
 }
 
 function fakeApi(options: FakeOptions = {}) {
@@ -150,13 +170,28 @@ function fakeApi(options: FakeOptions = {}) {
     availability: [] as { id: string; available: boolean }[],
     archive: [] as string[],
     restore: [] as string[],
+    sizePrice: [] as { id: string; body: unknown }[],
+    removeSizePrice: [] as { id: string; sizeId: string }[],
   };
   const api: OwnerMenuApi = {
     getMenu: () => Promise.resolve({ status: 'ok', menu: menuOf(dishes) }),
-    getMaintenance: () =>
-      Promise.resolve(
-        options.maintenance?.() ?? { status: 'ok', maintenance: maintenanceOf(dishes) },
-      ),
+    getMaintenance: async () => {
+      await options.maintenanceWait?.();
+      const sizes = options.pizzaSizes?.();
+      const read = maintenanceOf(dishes);
+      return (
+        options.maintenance?.() ?? {
+          status: 'ok',
+          maintenance:
+            sizes === undefined
+              ? read
+              : {
+                  ...read,
+                  categories: read.categories.map((c) => (c.id === PIZZA ? { ...c, sizes } : c)),
+                },
+        }
+      );
+    },
     createIngredient: () => Promise.resolve({ status: 'unclear' }),
     updateIngredient: () => Promise.resolve({ status: 'unclear' }),
     archiveIngredient: () => Promise.resolve({ status: 'unclear' }),
@@ -168,13 +203,44 @@ function fakeApi(options: FakeOptions = {}) {
     renameCategory: () => Promise.resolve({ status: 'unclear' }),
     moveCategory: () => Promise.resolve({ status: 'unclear' }),
     removeCategory: () => Promise.resolve({ status: 'unclear' }),
+    createSize: () => Promise.resolve({ status: 'unclear' }),
+    renameSize: () => Promise.resolve({ status: 'unclear' }),
+    moveSize: () => Promise.resolve({ status: 'unclear' }),
+    removeSize: () => Promise.resolve({ status: 'unclear' }),
+    setSizePrice: (id, body) => {
+      calls.sizePrice.push({ id, body });
+      const special = options.sizePrice?.();
+      if (special !== undefined) return Promise.resolve(special);
+      const size = PIZZA_SIZES.find((z) => z.id === body.size_id);
+      change(id, (d) => ({
+        ...d,
+        variants: [
+          ...d.variants,
+          { id: PARTY_VARIANT, name: size?.name ?? '?', price_cents: body.price_cents },
+        ],
+      }));
+      return Promise.resolve({ status: 'ok', changed: true, variantId: PARTY_VARIANT });
+    },
+    removeSizePrice: (id, sizeId) => {
+      calls.removeSizePrice.push({ id, sizeId });
+      const special = options.removeSizePrice?.();
+      if (special !== undefined) return Promise.resolve(special);
+      const size = PIZZA_SIZES.find((z) => z.id === sizeId);
+      change(id, (d) => ({ ...d, variants: d.variants.filter((v) => v.name !== size?.name) }));
+      return Promise.resolve({ status: 'ok', changed: true });
+    },
     createItem: (body) => {
       calls.create.push(body);
       const special = options.create?.();
       if (special !== undefined) return Promise.resolve(special);
+      const prices = body.prices ?? [];
       const variants =
-        body.variants.length > 0
-          ? body.variants.map((v, n) => ({ id: `0c0c0c0c-0c0c-4c0c-8c0c-00000000010${n}`, ...v }))
+        prices.length > 0
+          ? prices.map((v, n) => ({
+              id: `0c0c0c0c-0c0c-4c0c-8c0c-00000000010${n}`,
+              name: PIZZA_SIZES.find((z) => z.id === v.size_id)?.name ?? '?',
+              price_cents: v.price_cents,
+            }))
           : [
               {
                 id: '0c0c0c0c-0c0c-4c0c-8c0c-000000000100',
@@ -224,7 +290,7 @@ function fakeApi(options: FakeOptions = {}) {
       change(id, (d) => ({ ...d, archived: false }));
       return Promise.resolve({ status: 'ok', changed: true });
     },
-    changeDetails: () => Promise.resolve({ status: 'unclear' }),
+    changeDetails: () => Promise.resolve(options.details?.() ?? { status: 'unclear' }),
     changeLegal: () => Promise.resolve({ status: 'unclear' }),
   };
   return { api, calls };
@@ -268,6 +334,13 @@ async function openEdit(name: string): Promise<void> {
 async function openNew(): Promise<void> {
   fireEvent.click(await screen.findByRole('button', { name: 'Neuer Artikel' }));
   await screen.findByRole('dialog', { name: 'Neuer Artikel' });
+}
+
+// Wie ein Finger am Tablet: erst eine Berührung im Blatt, dann ein einfacher Klick.
+function tap(element: HTMLElement): void {
+  const dialog = element.closest<HTMLElement>('[role="dialog"]');
+  if (dialog !== null) fireEvent.pointerDown(dialog);
+  fireEvent.click(element, { detail: 1 });
 }
 
 function type(label: string, value: string): void {
@@ -379,13 +452,330 @@ describe('Speisekarte: Preis je Größe', () => {
   });
 });
 
+describe('Speisekarte: Preis je Größe der Kategorie', () => {
+  it('zeigt jede Größe der Kategorie, eine ohne Preis leer', async () => {
+    renderPage();
+    await openEdit(FUNGHI_NAME);
+    expect((within(sheet()).getByLabelText('Party in €') as HTMLInputElement).value).toBe('');
+    expect(within(sheet()).getByText(/Leer heißt: in dieser Größe nicht bestellbar/)).toBeTruthy();
+  });
+
+  it('setzt einen Preis in einer neuen Größe', async () => {
+    const fake = renderPage();
+    await openEdit(FUNGHI_NAME);
+    type('Party in €', '18,90');
+    tap(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.calls.sizePrice).toEqual([
+      { id: FUNGHI, body: { size_id: SIZE_PARTY, price_cents: 1890, surcharges: [] } },
+    ]);
+    await waitFor(() =>
+      expect(readable(within(rowOf(FUNGHI_NAME)).getByText(/Party/).textContent)).toContain(
+        '18,90',
+      ),
+    );
+  });
+
+  it('nimmt einen Preis weg, wenn das Feld leer wird', async () => {
+    const fake = renderPage();
+    await openEdit(FUNGHI_NAME);
+    type('Groß in €', '');
+    tap(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.calls.removeSizePrice).toEqual([{ id: FUNGHI, sizeId: SIZE_LARGE }]);
+    expect(fake.calls.prices).toEqual([]);
+  });
+
+  it('nimmt keinen Preis weg, wenn die Größen erst nach dem Öffnen des Blatts ankommen', async () => {
+    let arrive: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const fake = renderPage(fakeApi({ maintenanceWait: () => wait }));
+    // Die Karte ist da, die Pflege-Lesung mit den Größen der Kategorie noch nicht.
+    await screen.findByRole('button', { name: `Bearbeiten: ${FUNGHI_NAME}` });
+    fireEvent.click(screen.getByRole('button', { name: `Bearbeiten: ${FUNGHI_NAME}` }));
+    await screen.findByRole('dialog');
+    arrive();
+    await waitFor(() => expect(within(sheet()).getByLabelText('Party in €')).toBeTruthy());
+    type('Groß in €', '12,90');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.calls.removeSizePrice).toEqual([]);
+    expect(fake.calls.prices).toEqual([
+      { id: FUNGHI, body: { variant_prices: [{ variant_id: LARGE, price_cents: 1290 }] } },
+    ]);
+  });
+
+  it('lässt nicht alle Preise weg und schickt dann nichts', async () => {
+    const fake = renderPage();
+    await openEdit(FUNGHI_NAME);
+    type('Klein in €', '');
+    type('Groß in €', '');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    expectLastPriceAtPrices();
+    expect(fake.calls.removeSizePrice).toEqual([]);
+    expect(fake.calls.sizePrice).toEqual([]);
+  });
+
+  it('nimmt auch mit gemerktem Entwurf keinen Preis weg, wenn die Größen erst danach ankommen', async () => {
+    let arrive: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const fake = renderPage(fakeApi({ maintenanceWait: () => wait }));
+    await openEdit(FUNGHI_NAME);
+    type('Groß in €', '12,90');
+    // Der Entwurf wird gemerkt, solange die Rückfrage offen ist.
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Von der Karte nehmen' }));
+    const ask = await screen.findByRole('dialog', { name: `${FUNGHI_NAME} von der Karte nehmen?` });
+    arrive();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Zurück' }));
+    await screen.findByRole('dialog', { name: FUNGHI_NAME });
+    await waitFor(() => expect(within(sheet()).getByLabelText('Party in €')).toBeTruthy());
+    expect((within(sheet()).getByLabelText('Groß in €') as HTMLInputElement).value).toBe('12,90');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.calls.removeSizePrice).toEqual([]);
+    expect(fake.calls.prices).toEqual([
+      { id: FUNGHI, body: { variant_prices: [{ variant_id: LARGE, price_cents: 1290 }] } },
+    ]);
+  });
+
+  it('zeigt last_price des Servers an der Preisgruppe', async () => {
+    renderPage(fakeApi({ removeSizePrice: () => ({ status: 'last_price' }) }));
+    await openEdit(FUNGHI_NAME);
+    type('Groß in €', '');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expectLastPriceAtPrices());
+  });
+
+  it('nennt price_missing des Servers beim Preis einer neuen Größe und lässt das Blatt offen', async () => {
+    renderPage(fakeApi({ sizePrice: () => ({ status: 'price_missing' }) }));
+    await openEdit(FUNGHI_NAME);
+    type('Party in €', '18,90');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    expect(
+      await within(sheet()).findByText(
+        'Für eine neue Größe fehlt ein Aufpreis. Bitte alle Aufpreise eintragen, auch 0,00.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('nennt sizes_differ des Servers beim Wechsel der Kategorie', async () => {
+    renderPage(fakeApi({ details: () => ({ status: 'sizes_differ' }) }));
+    await openEdit(FUNGHI_NAME);
+    fireEvent.click(within(sheet()).getByText('Name, Nummer und Kategorie'));
+    fireEvent.click(
+      within(within(sheet()).getByRole('group', { name: 'Kategorie' })).getByRole('button', {
+        name: 'Getränke (erfunden)',
+      }),
+    );
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    expect(
+      await within(sheet()).findByText(
+        'Ein Gericht mit Preisen je Größe bleibt in seiner Kategorie.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('schickt nach einem Teilerfolg nur noch, was nicht angekommen ist', async () => {
+    let answer: SetSizePriceOutcome | undefined = { status: 'price_missing' };
+    const fake = renderPage(fakeApi({ sizePrice: () => answer }));
+    await openEdit(FUNGHI_NAME);
+    type('Klein in €', '9,50');
+    type('Party in €', '18,90');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    await within(sheet()).findByText(/Für eine neue Größe fehlt ein Aufpreis/);
+    expect(fake.calls.prices).toHaveLength(1);
+    answer = undefined;
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.calls.prices).toHaveLength(1);
+    expect(fake.calls.sizePrice).toHaveLength(2);
+  });
+
+  it('meldet eine verschwundene Größe beim Entfernen eines Preises nicht als verschwundenes Gericht', async () => {
+    renderPage(fakeApi({ removeSizePrice: () => ({ status: 'not_found' }) }));
+    await openEdit(FUNGHI_NAME);
+    type('Groß in €', '');
+    tap(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    expect(
+      await within(sheet()).findByText(
+        'Diese Größe oder ein Extra gibt es nicht mehr. Die Preise sind neu geladen, bitte prüfen.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('ordnet Preise nur über die Größen der Pflege-Lesung zu, nicht über gleiche Namen', async () => {
+    renderPage(
+      fakeApi({
+        maintenance: () => ({
+          status: 'ok',
+          maintenance: {
+            ...maintenanceOf(START),
+            items: [
+              { id: FUNGHI, tax_rate: 'reduced', allergens: [], removed_options: [], sizes: [] },
+            ],
+          },
+        }),
+      }),
+    );
+    await openEdit(FUNGHI_NAME);
+    const old = await within(sheet()).findByLabelText<HTMLInputElement>(
+      'Klein (nicht mehr in der Kategorie) in €',
+    );
+    expect(old.value).toBe('8,50');
+    expect(within(sheet()).getByLabelText<HTMLInputElement>('Klein in €').value).toBe('');
+  });
+
+  it('meldet eine verschwundene Größe beim neuen Preis nicht als verschwundenes Gericht', async () => {
+    renderPage(fakeApi({ sizePrice: () => ({ status: 'not_found' }) }));
+    await openEdit(FUNGHI_NAME);
+    type('Party in €', '18,90');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    expect(
+      await within(sheet()).findByText(
+        'Diese Größe oder ein Extra gibt es nicht mehr. Die Preise sind neu geladen, bitte prüfen.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('zeigt einen Preis ohne Größe der Kategorie weiter an und lässt ihn entfernen', async () => {
+    const SIZE_OLD = '0d0d0d0d-0d0d-4d0d-8d0d-000000000077';
+    const fake = renderPage(
+      fakeApi({
+        maintenance: () => ({
+          status: 'ok',
+          maintenance: {
+            ...maintenanceOf(START),
+            items: [
+              {
+                id: FUNGHI,
+                tax_rate: 'reduced',
+                allergens: [],
+                removed_options: [],
+                sizes: [
+                  { variant_id: SMALL, size_id: SIZE_SMALL },
+                  { variant_id: LARGE, size_id: SIZE_OLD },
+                ],
+              },
+            ],
+          },
+        }),
+      }),
+    );
+    await openEdit(FUNGHI_NAME);
+    const old = await within(sheet()).findByLabelText<HTMLInputElement>(
+      'Groß (nicht mehr in der Kategorie) in €',
+    );
+    expect(old.value).toBe('11,50');
+    fireEvent.change(old, { target: { value: '' } });
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.calls.removeSizePrice).toEqual([{ id: FUNGHI, sizeId: SIZE_OLD }]);
+  });
+});
+
+// „Mindestens ein Preis“ steht in der Preisgruppe und ist mit dem ersten Preisfeld verbunden.
+function expectLastPriceAtPrices(): void {
+  const text = within(sheet()).getByText(
+    'Mindestens ein Preis muss bleiben. Zum Ausblenden „Von der Karte nehmen“.',
+  );
+  const group = text.closest('.sheet__group');
+  expect(group?.querySelector('h3')?.textContent).toBe('Preis je Größe');
+  const first = within(sheet()).getByLabelText('Klein in €');
+  expect(first.getAttribute('aria-invalid')).toBe('true');
+  expect(first.getAttribute('aria-describedby')?.split(' ')).toContain(text.id);
+}
+
 describe('Speisekarte: neues Gericht', () => {
+  it('lädt die Größen beim Öffnen und mit „Neu laden“ nach, wenn die Pflege-Lesung scheiterte', async () => {
+    let ok = false;
+    renderPage(
+      fakeApi({
+        maintenance: () =>
+          ok ? { status: 'ok', maintenance: maintenanceOf(START) } : { status: 'failed' },
+      }),
+    );
+    await openNew();
+    expect(
+      await within(sheet()).findByText('Die Größen der Kategorie lassen sich gerade nicht laden.'),
+    ).toBeTruthy();
+    ok = true;
+    tap(within(sheet()).getByRole('button', { name: 'Neu laden' }));
+    expect(await within(sheet()).findByLabelText('Klein in €')).toBeTruthy();
+  });
+
+  it('fragt beim Öffnen von selbst noch einmal nach den Größen', async () => {
+    let reads = 0;
+    renderPage(
+      fakeApi({
+        maintenance: () => {
+          reads += 1;
+          return reads > 1
+            ? { status: 'ok', maintenance: maintenanceOf(START) }
+            : { status: 'failed' };
+        },
+      }),
+    );
+    await screen.findByRole('button', { name: 'Neuer Artikel' });
+    await waitFor(() => expect(reads).toBe(1));
+    await openNew();
+    expect(await within(sheet()).findByLabelText('Klein in €')).toBeTruthy();
+  });
+
+  it('meldet eine inzwischen entfernte Größe und schickt ihren Preis nicht mehr', async () => {
+    let sizes = PIZZA_SIZES;
+    let answer: CreateItemOutcome | undefined = { status: 'not_found' };
+    const fake = renderPage(
+      fakeApi({
+        pizzaSizes: () => sizes,
+        create: () => {
+          const once = answer;
+          answer = undefined;
+          if (once !== undefined) sizes = PIZZA_SIZES.filter((z) => z.id !== SIZE_PARTY);
+          return once;
+        },
+      }),
+    );
+    await openNew();
+    type('Name', 'Pizza Spezial (erfunden)');
+    type('Klein in €', '8');
+    type('Party in €', '19,5');
+    tap(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    expect(
+      await within(sheet()).findByText('Eine Größe gibt es nicht mehr. Bitte die Preise prüfen.'),
+    ).toBeTruthy();
+    await waitFor(() => expect(within(sheet()).queryByLabelText('Party in €')).toBeNull());
+    tap(within(sheet()).getByRole('button', { name: 'Anlegen' }));
+    await waitFor(() => expect(fake.calls.create).toHaveLength(2));
+    expect(fake.calls.create[1]?.prices).toEqual([{ size_id: SIZE_SMALL, price_cents: 800 }]);
+  });
+
+  it('zeigt vor der Pflege-Lesung kein Preisfeld für alle Größen, sondern dass die Größen laden', async () => {
+    let arrive: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const fake = renderPage(fakeApi({ maintenanceWait: () => wait }));
+    await openNew();
+    expect(within(sheet()).queryByLabelText('Preis in €')).toBeNull();
+    expect(within(sheet()).getByText('Die Größen der Kategorie werden geladen…')).toBeTruthy();
+    type('Name', 'Pizza Diavolo (erfunden)');
+    fireEvent.click(within(sheet()).getByRole('button', { name: /^Anlegen/ }));
+    expect(fake.calls.create).toEqual([]);
+    arrive();
+    expect(await within(sheet()).findByLabelText('Klein in €')).toBeTruthy();
+  });
+
   it('verlangt vor dem Senden einen Preis am Feld, speichert nichts', async () => {
     const fake = renderPage();
     await openNew();
     type('Name', 'Pizza Spezial (erfunden)');
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
-    const price = within(sheet()).getByLabelText('Preis in €');
+    const price = within(sheet()).getByLabelText('Klein in €');
     expect(document.activeElement).toBe(price);
     expect(price.getAttribute('aria-invalid')).toBe('true');
     const describedBy = price.getAttribute('aria-describedby') ?? '';
@@ -407,7 +797,7 @@ describe('Speisekarte: neues Gericht', () => {
     );
     await openNew();
     type('Name', 'Pizza Spezial (erfunden)');
-    type('Preis in €', '9,50');
+    type('Klein in €', '9,50');
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
     expect(await within(sheet()).findByText(KEY_REUSED)).toBeTruthy();
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
@@ -415,20 +805,24 @@ describe('Speisekarte: neues Gericht', () => {
     expect(fake.calls.create[1]?.idempotency_key).not.toBe(fake.calls.create[0]?.idempotency_key);
   });
 
-  it(`bietet höchstens ${MAX_MENU_ITEM_SIZES} Größen an`, async () => {
+  it('bietet die Größen der Kategorie an, ohne eigene Größen hinzuzufügen', async () => {
     renderPage();
     await openNew();
-    const add = within(sheet()).getByRole('button', { name: /^Größe hinzufügen/ });
-    for (let n = 1; n < MAX_MENU_ITEM_SIZES + 3; n += 1) fireEvent.click(add);
-    expect(within(sheet()).getAllByLabelText('Preis in €')).toHaveLength(MAX_MENU_ITEM_SIZES);
-    expect(add.getAttribute('aria-disabled')).toBe('true');
+    for (const label of ['Klein in €', 'Groß in €', 'Party in €']) {
+      expect(within(sheet()).getByLabelText(label)).toBeTruthy();
+    }
+    expect(within(sheet()).queryByRole('button', { name: /Größe hinzufügen/ })).toBeNull();
+    expect(within(sheet()).queryByLabelText('Größe')).toBeNull();
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Getränke (erfunden)' }));
+    expect(within(sheet()).getByLabelText('Preis in €')).toBeTruthy();
+    expect(within(sheet()).queryByLabelText('Klein in €')).toBeNull();
   });
 
   it('zeigt dieselbe Meldung, wenn der Server den Preis vermisst', async () => {
     renderPage(fakeApi({ create: () => ({ status: 'price_missing' }) }));
     await openNew();
     type('Name', 'Pizza Spezial (erfunden)');
-    type('Preis in €', '9,50');
+    type('Klein in €', '9,50');
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
     expect(await within(sheet()).findByText(PRICE_MISSING)).toBeTruthy();
   });
@@ -436,7 +830,7 @@ describe('Speisekarte: neues Gericht', () => {
   it('verlangt einen Namen', async () => {
     const fake = renderPage();
     await openNew();
-    type('Preis in €', '9,50');
+    type('Klein in €', '9,50');
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
     expect(within(sheet()).getByText('Bitte einen Namen eingeben.')).toBeTruthy();
     expect(fake.calls.create).toEqual([]);
@@ -457,7 +851,6 @@ describe('Speisekarte: neues Gericht', () => {
       category_id: DRINKS,
       name: 'Fanta (erfunden)',
       tax_rate: 'standard',
-      variants: [],
       default_price_cents: 250,
     });
     expect(sent?.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
@@ -468,49 +861,37 @@ describe('Speisekarte: neues Gericht', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('legt ein Gericht mit zwei Größen und Nummer an', async () => {
+  it('legt ein Gericht mit Preisen in zwei Größen der Kategorie und Nummer an', async () => {
     const fake = renderPage();
     await openNew();
     type('Name', 'Pizza Spezial (erfunden)');
     type('Nummer · freiwillig', '45');
-    fireEvent.click(within(sheet()).getByRole('button', { name: 'Größe hinzufügen' }));
-    const sizes = within(sheet()).getAllByLabelText('Größe');
-    const prices = within(sheet()).getAllByLabelText('Preis in €');
-    fireEvent.change(sizes[0] as HTMLElement, { target: { value: 'klein' } });
-    fireEvent.change(prices[0] as HTMLElement, { target: { value: '8' } });
-    fireEvent.change(sizes[1] as HTMLElement, { target: { value: 'groß' } });
-    fireEvent.change(prices[1] as HTMLElement, { target: { value: '11,5' } });
+    type('Klein in €', '8');
+    type('Party in €', '19,5');
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
     await waitFor(() => expect(fake.calls.create).toHaveLength(1));
     expect(fake.calls.create[0]).toMatchObject({
       category_id: PIZZA,
       tax_rate: 'reduced',
       item_number: '45',
-      variants: [
-        { name: 'klein', price_cents: 800 },
-        { name: 'groß', price_cents: 1150 },
+      prices: [
+        { size_id: SIZE_SMALL, price_cents: 800 },
+        { size_id: SIZE_PARTY, price_cents: 1950 },
       ],
     });
     expect(fake.calls.create[0]).not.toHaveProperty('default_price_cents');
   });
 
-  it('verlangt bei mehreren Größen je Größe Name und Preis, und keine doppelt', async () => {
+  it('lehnt einen Betrag, der keiner ist, am Feld seiner Größe ab', async () => {
     const fake = renderPage();
     await openNew();
     type('Name', 'Pizza Spezial (erfunden)');
-    fireEvent.click(within(sheet()).getByRole('button', { name: 'Größe hinzufügen' }));
-    const sizes = within(sheet()).getAllByLabelText('Größe');
-    const prices = within(sheet()).getAllByLabelText('Preis in €');
-    fireEvent.change(sizes[0] as HTMLElement, { target: { value: 'klein' } });
-    fireEvent.change(prices[0] as HTMLElement, { target: { value: '8' } });
-    fireEvent.change(prices[1] as HTMLElement, { target: { value: '9' } });
+    type('Klein in €', '8');
+    type('Groß in €', '9,x');
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
-    expect(within(sheet()).getByText('Bitte die Größe benennen.')).toBeTruthy();
-    fireEvent.change(within(sheet()).getAllByLabelText('Größe')[1] as HTMLElement, {
-      target: { value: 'klein' },
-    });
-    fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
-    expect(within(sheet()).getByText('Jede Größe darf es nur einmal geben.')).toBeTruthy();
+    const large = within(sheet()).getByLabelText('Groß in €');
+    expect(large.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(large);
     expect(fake.calls.create).toEqual([]);
   });
 
@@ -519,7 +900,7 @@ describe('Speisekarte: neues Gericht', () => {
     await openNew();
     type('Name', 'Pizza Spezial (erfunden)');
     type('Nummer · freiwillig', '23');
-    type('Preis in €', '9,50');
+    type('Klein in €', '9,50');
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
     expect(await within(sheet()).findByText('Nummer 23 gibt es schon.')).toBeTruthy();
   });
@@ -537,7 +918,7 @@ describe('Speisekarte: neues Gericht', () => {
     );
     await openNew();
     type('Name', 'Pizza Spezial (erfunden)');
-    type('Preis in €', '9,50');
+    type('Klein in €', '9,50');
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));
     await within(sheet()).findByText(/Noch einmal speichern schadet nicht/);
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Anlegen' }));

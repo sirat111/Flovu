@@ -17,7 +17,9 @@ export type MenuEditAction =
   // Extras mit Aufpreis je Groesse anlegen, aendern, entfernen und wiederherstellen.
   | 'edit_options'
   // Kategorien anlegen, umbenennen, verschieben und leer entfernen.
-  | 'edit_categories';
+  | 'edit_categories'
+  // Groessen einer Kategorie anlegen, umbenennen, verschieben und entfernen (ADR 0054).
+  | 'edit_sizes';
 
 export type MenuEditPermission =
   { readonly ok: true } | { readonly ok: false; readonly error: 'forbidden' };

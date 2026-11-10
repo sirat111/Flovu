@@ -28,6 +28,10 @@ const SMALL = '0c0c0c0c-0c0c-4c0c-8c0c-000000000001';
 const LARGE = '0c0c0c0c-0c0c-4c0c-8c0c-000000000002';
 const CHEESE = '0d0d0d0d-0d0d-4d0d-8d0d-000000000001';
 const NEW_OPTION = '0d0d0d0d-0d0d-4d0d-8d0d-000000000099';
+// Größen der Kategorie (ADR 0054); „Party“ hat noch keinen Preis.
+const SIZE_SMALL = '0e0e0e0e-0e0e-4e0e-8e0e-000000000001';
+const SIZE_LARGE = '0e0e0e0e-0e0e-4e0e-8e0e-000000000002';
+const SIZE_PARTY = '0e0e0e0e-0e0e-4e0e-8e0e-000000000003';
 
 const FUNGHI_NAME = 'Pizza Funghi (erfunden)';
 const CHEESE_NAME = 'Käse (erfunden)';
@@ -71,7 +75,17 @@ function menuOf(extras: readonly Extra[]): OrderingMenu {
 
 function maintenanceOf(extras: readonly Extra[]): MenuMaintenance {
   return {
-    categories: [{ id: PIZZA, name: 'Pizza (erfunden)' }],
+    categories: [
+      {
+        id: PIZZA,
+        name: 'Pizza (erfunden)',
+        sizes: [
+          { id: SIZE_SMALL, name: 'klein' },
+          { id: SIZE_LARGE, name: 'groß' },
+          { id: SIZE_PARTY, name: 'Party' },
+        ],
+      },
+    ],
     archived: [],
     items: [
       {
@@ -79,6 +93,10 @@ function maintenanceOf(extras: readonly Extra[]): MenuMaintenance {
         tax_rate: 'reduced',
         allergens: [],
         removed_options: extras.filter((e) => e.removed).map((e) => ({ id: e.id, name: e.name })),
+        sizes: [
+          { variant_id: SMALL, size_id: SIZE_SMALL },
+          { variant_id: LARGE, size_id: SIZE_LARGE },
+        ],
       },
     ],
   };
@@ -87,6 +105,7 @@ function maintenanceOf(extras: readonly Extra[]): MenuMaintenance {
 interface FakeOptions {
   readonly create?: () => CreateOptionOutcome | undefined;
   readonly prices?: () => OptionCommandOutcome | undefined;
+  readonly restore?: () => OptionCommandOutcome | undefined;
   readonly maintenance?: () => MaintenanceResult;
 }
 
@@ -106,6 +125,7 @@ function fakeApi(options: FakeOptions = {}) {
     extras = extras.map((e) => (e.id === id ? f(e) : e));
   };
   const calls = {
+    sizePrice: [] as { id: string; body: unknown }[],
     create: [] as { itemId: string; body: CreateMenuOptionBody }[],
     optionPrices: [] as { id: string; body: ChangeMenuOptionPricesBody }[],
     itemPrices: [] as unknown[],
@@ -157,6 +177,8 @@ function fakeApi(options: FakeOptions = {}) {
     },
     restoreOption: (id) => {
       calls.restore.push(id);
+      const special = options.restore?.();
+      if (special !== undefined) return Promise.resolve(special);
       change(id, (e) => ({ ...e, removed: false }));
       return Promise.resolve({ status: 'ok', changed: true });
     },
@@ -164,6 +186,15 @@ function fakeApi(options: FakeOptions = {}) {
     renameCategory: () => Promise.resolve({ status: 'unclear' }),
     moveCategory: () => Promise.resolve({ status: 'unclear' }),
     removeCategory: () => Promise.resolve({ status: 'unclear' }),
+    createSize: () => Promise.resolve({ status: 'unclear' }),
+    renameSize: () => Promise.resolve({ status: 'unclear' }),
+    moveSize: () => Promise.resolve({ status: 'unclear' }),
+    removeSize: () => Promise.resolve({ status: 'unclear' }),
+    setSizePrice: (id, body) => {
+      calls.sizePrice.push({ id, body });
+      return Promise.resolve({ status: 'ok', changed: true, variantId: NEW_OPTION });
+    },
+    removeSizePrice: () => Promise.resolve({ status: 'unclear' }),
   };
   return { api, calls };
 }
@@ -340,6 +371,23 @@ describe('Speisekarte: Extras und Aufpreise', () => {
     expect(await within(sheet()).findByRole('heading', { name: CHEESE_NAME })).toBeTruthy();
   });
 
+  it('sagt beim Wiederherstellen, dass einer neuen Größe der Aufpreis fehlt', async () => {
+    const fake = renderPage(fakeApi({ restore: () => ({ status: 'price_missing' }) }));
+    await openExtras();
+    press(`Entfernen: ${CHEESE_NAME}`);
+    press('Entfernen');
+    const back = await within(sheet()).findByRole('button', {
+      name: `Wiederherstellen: ${CHEESE_NAME}`,
+    });
+    fireEvent.click(back);
+    await waitFor(() => expect(fake.calls.restore).toEqual([CHEESE]));
+    expect(
+      await screen.findAllByText(
+        `${CHEESE_NAME} hat für eine neue Größe keinen Aufpreis und lässt sich so nicht zurückholen. Bitte neu anlegen.`,
+      ),
+    ).not.toHaveLength(0);
+  });
+
   it('sperrt ohne Verbindung sichtbar und schickt nichts', async () => {
     const fake = renderPage(fakeApi(), 'offline');
     await openExtras();
@@ -419,5 +467,40 @@ describe('Speisekarte: Extras und Aufpreise', () => {
     press('Extra speichern');
     expect(await within(sheet()).findByText(text)).toBeTruthy();
     expect(within(sheet()).queryByText(/Keine sichere Antwort/)).toBeNull();
+  });
+});
+
+describe('Speisekarte: Aufpreise für eine neue Größe', () => {
+  it('verlangt beim ersten Preis einer Größe den Aufpreis jedes Extras und schickt beides zusammen', async () => {
+    const fake = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: `Bearbeiten: ${FUNGHI_NAME}` }));
+    await screen.findByRole('dialog');
+    fireEvent.change(within(sheet()).getByLabelText('Party in €'), { target: { value: '18,90' } });
+    const group = within(sheet()).getByRole('group', { name: 'Aufpreise Party' });
+    const surcharge = within(group).getByLabelText(`${CHEESE_NAME} in €`);
+    press('Speichern');
+    expect(surcharge.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(surcharge);
+    expect(fake.calls.sizePrice).toEqual([]);
+    // Unter „Preis je Größe“ eine Stufe tiefer.
+    expect(
+      within(sheet()).getByRole('heading', { level: 4, name: 'Aufpreise Party' }),
+    ).toBeTruthy();
+    fireEvent.change(surcharge, { target: { value: '2,50' } });
+    // Wer tippt, korrigiert: Die Meldung am Feld geht.
+    expect(surcharge.getAttribute('aria-invalid')).toBeNull();
+    expect(within(group).queryByText('Bitte den Aufpreis eingeben, auch 0,00.')).toBeNull();
+    press('Speichern');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.calls.sizePrice).toEqual([
+      {
+        id: FUNGHI,
+        body: {
+          size_id: SIZE_PARTY,
+          price_cents: 1890,
+          surcharges: [{ option_id: CHEESE, surcharge_cents: 250 }],
+        },
+      },
+    ]);
   });
 });

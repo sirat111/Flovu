@@ -104,7 +104,6 @@ describe('menu_item.* events are logged without order binding and with an id act
           name: 'Protokoll-Pizza (erfunden)',
           tax_rate: 'standard',
           allergens: ['gluten'],
-          variants: [],
           default_price_cents: 800,
         },
         makeDeps([ITEM_ID, VARIANT_ID]),

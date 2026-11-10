@@ -123,10 +123,13 @@ export async function resolveOrderLines(
   for (const [index, position] of items.entries()) {
     const res = await tx.execute<MenuLineRow>(sql`
       select i.name as item_name, i.item_number, i.tax_rate, i.available, i.archived_at,
-             v.name as variant_name, v.price_cents
+             coalesce(s.name, v.name) as variant_name, v.price_cents
         from menu_item_variants v
         join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
+        left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = v.tenant_id
        where v.id = ${position.variant_id} and v.item_id = ${position.item_id}
+         -- Ein entfernter Preis und eine entfernte Groesse sind wie unbekannt (ADR 0054).
+         and v.archived_at is null and (v.size_id is null or s.archived_at is null)
     `);
     const row = res.rows[0];
     if (row === undefined || row.archived_at !== null) {

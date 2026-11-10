@@ -33,9 +33,11 @@ const MenuTextSchema = (max: number) =>
 // Mehr als eine ganze Bestellung kostet kein Gericht; die `integer`-Spalte haelt das sicher.
 const MenuPriceCentsSchema = NonNegativeCentsSchema.max(MAX_ORDER_TOTAL_CENTS);
 
-const VariantInputSchema = z
-  .object({ name: MenuTextSchema(MAX_MENU_VARIANT_NAME_LENGTH), price_cents: MenuPriceCentsSchema })
+// Preis in einer Groesse der Kategorie (ADR 0054); den Namen der Groesse kennt nur die Kategorie.
+export const SizePriceSchema = z
+  .object({ size_id: z.uuid(), price_cents: MenuPriceCentsSchema })
   .strict();
+export type SizePrice = z.infer<typeof SizePriceSchema>;
 
 // Felder der Anlage ohne Verfeinerung: Zod 4 erlaubt `.omit()` nicht auf verfeinerten Objekten, Kern-Eingabe und
 // Route-Body bauen deshalb auf denselben Feldern und denselben Regeln auf.
@@ -47,7 +49,8 @@ export const CreateMenuItemFields = {
   item_number: ItemNumberSchema.optional(),
   tax_rate: TaxRateSchema,
   allergens: AllergensSchema.optional(),
-  variants: z.array(VariantInputSchema).max(MAX_MENU_ITEM_SIZES),
+  // Preise je Groesse der Kategorie, oder ein Einheitspreis (`default_price_cents`), nie beides (ADR 0054).
+  prices: z.array(SizePriceSchema).max(MAX_MENU_ITEM_SIZES).default([]),
   default_price_cents: MenuPriceCentsSchema.nullable().optional(),
   // Macht die Anlage wiederholbar: Derselbe Schluessel liefert dasselbe Gericht statt eines zweiten. Optional, weil
   // Aufrufer ohne Netz dazwischen (Seed, Tests) keinen brauchen; die Route verlangt ihn.
@@ -55,35 +58,35 @@ export const CreateMenuItemFields = {
 } as const;
 
 type CreateMenuItemShape = {
-  readonly variants: readonly { readonly name: string }[];
+  readonly prices: readonly { readonly size_id: string }[];
   readonly default_price_cents?: number | null | undefined;
 };
 
-// Nicht Groessen und Standardpreis zugleich, das waere mehrdeutig. „Keins von beiden" bleibt bewusst erlaubt: der
-// Kern meldet es als `price_missing`, damit die Oberflaeche „Preis fehlt" zeigen kann statt eines Schemafehlers
-// (FA-12).
+// Nicht Groessenpreise und Einheitspreis zugleich, das waere mehrdeutig (ADR 0054). „Keins von beiden" bleibt bewusst
+// erlaubt: der Kern meldet es als `price_missing`, damit die Oberflaeche „Preis fehlt" zeigen kann statt eines
+// Schemafehlers (FA-12).
 export function notSizesAndSinglePrice(d: CreateMenuItemShape): boolean {
   return !(
-    d.variants.length > 0 &&
+    d.prices.length > 0 &&
     d.default_price_cents !== null &&
     d.default_price_cents !== undefined
   );
 }
 export const SIZES_AND_SINGLE_PRICE_MESSAGE =
-  'provide either variants or default_price_cents, not both';
+  'provide either prices or default_price_cents, not both';
 
-// Variantennamen je Artikel eindeutig (keine zwei „klein").
-export function uniqueVariantNames(d: CreateMenuItemShape): boolean {
-  return new Set(d.variants.map((v) => v.name)).size === d.variants.length;
+// Je Groesse hoechstens ein Preis; verglichen klein geschrieben, wie die Datenbank die UUID liefert.
+export function uniqueSizeIds(d: CreateMenuItemShape): boolean {
+  return new Set(d.prices.map((p) => p.size_id.toLowerCase())).size === d.prices.length;
 }
-export const VARIANT_NAMES_MESSAGE = 'variant names must be unique';
+export const SIZE_IDS_MESSAGE = 'size_id must be unique in prices';
 
 export const CreateMenuItemInputSchema = z
   .object(CreateMenuItemFields)
   .strict()
   .refine(notSizesAndSinglePrice, { message: SIZES_AND_SINGLE_PRICE_MESSAGE })
-  .refine(uniqueVariantNames, { message: VARIANT_NAMES_MESSAGE });
-export type CreateMenuItemInput = z.infer<typeof CreateMenuItemInputSchema>;
+  .refine(uniqueSizeIds, { message: SIZE_IDS_MESSAGE });
+export type CreateMenuItemInput = z.input<typeof CreateMenuItemInputSchema>;
 
 // Name, Nummer und Kategorie eines Gerichts (FA-12): nur der Inhaber. `item_number: null` nimmt die Nummer weg.
 export const MenuItemDetailsFields = {

@@ -197,7 +197,6 @@ describe('category commands', () => {
           category_id: categoryId,
           name: uniqueName('Tiramisu (erfunden)'),
           tax_rate: 'reduced',
-          variants: [],
           default_price_cents: 450,
         },
         deps,
@@ -209,9 +208,9 @@ describe('category commands', () => {
     it('counts the dishes of each category, those taken off the menu included', async () => {
       const side = await seedSide('Zählen');
       expect(await categoriesOf(side)).toEqual([
-        { id: side.pizza, name: 'Pizza', item_count: 1 },
-        { id: side.pasta, name: 'Pasta', item_count: 0 },
-        { id: side.drinks, name: 'Getränke', item_count: 1 },
+        { id: side.pizza, name: 'Pizza', item_count: 1, sizes: [] },
+        { id: side.pasta, name: 'Pasta', item_count: 0, sizes: [] },
+        { id: side.drinks, name: 'Getränke', item_count: 1, sizes: [] },
       ]);
     });
   });
@@ -274,7 +273,6 @@ describe('category commands', () => {
             category_id: a.pasta,
             name: uniqueName('Schlüsselgericht (erfunden)'),
             tax_rate: 'reduced',
-            variants: [],
             default_price_cents: 500,
             idempotency_key: optionKey,
           },

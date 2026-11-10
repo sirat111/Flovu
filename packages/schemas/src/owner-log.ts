@@ -47,6 +47,11 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'menu_category.renamed',
   'menu_category.moved',
   'menu_category.archived',
+  'menu_category_size.created',
+  'menu_category_size.renamed',
+  'menu_category_size.moved',
+  'menu_category_size.archived',
+  'menu_item.price_removed',
   'delivery_zone.created',
   'delivery_zone.updated',
   'delivery_zone.archived',
@@ -89,6 +94,11 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'menu_category.renamed': 'menu',
   'menu_category.moved': 'menu',
   'menu_category.archived': 'menu',
+  'menu_category_size.created': 'menu',
+  'menu_category_size.renamed': 'menu',
+  'menu_category_size.moved': 'menu',
+  'menu_category_size.archived': 'menu',
+  'menu_item.price_removed': 'menu',
   'delivery_zone.created': 'hours_zones',
   'delivery_zone.updated': 'hours_zones',
   'delivery_zone.archived': 'hours_zones',
@@ -126,10 +136,11 @@ export const MenuItemAvailabilityPayloadSchema = z.object({
   available: z.boolean(),
 });
 
+// `from: null`: Fuer diese Groesse gab es noch keinen Preis (ADR 0054).
 export const MenuItemPricePayloadSchema = z.object({
   item_id: z.uuid(),
   variant_id: z.uuid(),
-  from: NonNegativeCentsSchema,
+  from: NonNegativeCentsSchema.nullable(),
   to: NonNegativeCentsSchema,
 });
 
@@ -265,7 +276,8 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       type: z.literal('menu_item.price_changed'),
       ...MenuItemEntryShape,
       variant: NameSchema,
-      from_cents: NonNegativeCentsSchema,
+      // `null`: Fuer diese Groesse gab es vorher keinen Preis.
+      from_cents: NonNegativeCentsSchema.nullable(),
       to_cents: NonNegativeCentsSchema,
     })
     .strict(),
@@ -352,6 +364,33 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
     .object({
       type: z.enum(['menu_category.created', 'menu_category.renamed', 'menu_category.archived']),
       category: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_item.price_removed'),
+      ...MenuItemEntryShape,
+      variant: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum([
+        'menu_category_size.created',
+        'menu_category_size.renamed',
+        'menu_category_size.archived',
+      ]),
+      category: NameSchema,
+      size: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_category_size.moved'),
+      category: NameSchema,
+      size: NameSchema,
+      from_position: z.number().int().nonnegative(),
+      to_position: z.number().int().nonnegative(),
     })
     .strict(),
   z

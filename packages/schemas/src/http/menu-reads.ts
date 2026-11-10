@@ -212,9 +212,25 @@ export type OrderingMenu = z.infer<typeof OrderingMenuSchema>;
 // auch leere, zum Anlegen, die von der Karte genommenen Gerichte mit Groessen und Preisen in Cent zum
 // Wiederherstellen und Steuersatz und Allergene der Gerichte auf der Karte. Die bestellbare Karte selbst liest sie
 // ueber `GET /menu`, wie die Annahme (Regel 9); dort bleiben Allergene und Steuersatz weg (Q17).
+// Groesse einer Kategorie in der Pflege (ADR 0054). `priced_items`: Gerichte mit Preis in dieser Groesse;
+// `sole_items`: Gerichte auf der Karte, fuer die sie der einzige Preis ist (Entfernen waere dann abgelehnt). Fehlen
+// die Zahlen (aelterer Server), sind sie unbekannt, nicht 0.
+export const MaintenanceSizeSchema = z
+  .object({
+    id: StoredIdSchema,
+    name: z.string().min(1),
+    priced_items: z.number().int().nonnegative().optional(),
+    sole_items: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+export type MaintenanceSize = z.infer<typeof MaintenanceSizeSchema>;
+
 export const MaintenanceCategorySchema = MenuCategorySchema.pick({ name: true })
   .extend({
     id: StoredIdSchema,
+    // In der Reihenfolge der Kategorie; leer heisst: Jedes Gericht hat einen Einheitspreis. Fehlt die Liste (aelterer
+    // Server), sind keine Groessen bekannt.
+    sizes: z.array(MaintenanceSizeSchema).readonly().optional(),
     // Gerichte in der Kategorie, auch die von der Karte genommenen: Nur eine leere laesst sich entfernen. Fehlt die Zahl
     // (aelterer Server), ist sie unbekannt, nicht 0; dann entscheidet allein der Server.
     item_count: z.number().int().nonnegative().optional(),
@@ -246,6 +262,12 @@ export const MaintenanceItemSchema = MenuItemSchema.pick({ tax_rate: true, aller
     id: StoredIdSchema,
     // Fehlt die Liste (aelterer Server), ist kein entferntes Extra bekannt.
     removed_options: z.array(RemovedMenuOptionSchema).readonly().default([]),
+    // Welche Groesse der Kategorie welcher Preis (Variante) ist; ein Einheitspreis steht hier nicht. Fehlt die Liste
+    // (aelterer Server), ist keine Zuordnung bekannt.
+    sizes: z
+      .array(z.object({ variant_id: StoredIdSchema, size_id: StoredIdSchema }).strict())
+      .readonly()
+      .optional(),
   })
   .strict();
 export type MaintenanceItem = z.infer<typeof MaintenanceItemSchema>;

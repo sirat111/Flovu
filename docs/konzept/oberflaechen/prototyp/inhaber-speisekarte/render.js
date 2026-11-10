@@ -31,6 +31,9 @@
     ['kategorie-doppelt', 'Kategorie doppelt'],
     ['kategorie-belegt', 'Kategorie mit Artikeln'],
     ['kategorie-entfernen', 'Leere Kategorie entfernen'],
+    ['groessen', 'Größen der Kategorie'],
+    ['groesse-belegt', 'Größe einziger Preis'],
+    ['preis-neu', 'Preis für neue Größe'],
   ];
   const s = O.preset ?? 'normal';
 
@@ -78,6 +81,20 @@
   // Kategorien in der Reihenfolge von Karte und Annahme (sort_order). Entfernen geht nur leer: Auch ein von der Karte
   // genommenes Gericht hält seine Kategorie, damit es beim Wiederherstellen dorthin zurückkommt.
   const cats = M.categories.map((c) => ({ ...c }));
+  // Größen gehören der Kategorie (ADR 0054); je Gericht steht nur der Preis. Ein Gericht ohne Größen hat einen
+  // Einheitspreis (Variante ohne Namen).
+  for (const c of cats) {
+    c.sizes = [];
+    for (const i of items.filter((x) => x.cat === c.id))
+      for (const v of i.variants)
+        if (v.name && !c.sizes.some((z) => z.name === v.name)) c.sizes.push({ id: `${c.id}-${v.name}`, name: v.name });
+  }
+  const sizesOf = (catId) => cats.find((c) => c.id === catId)?.sizes ?? [];
+  const singleOf = (i) => i.variants.length === 1 && !i.variants[0].name;
+  if (s === 'preis-neu' || s === 'groessen' || s === 'groesse-belegt') {
+    const pizza = cats.find((c) => c.id === 'pizza');
+    pizza.sizes.push({ id: 'pizza-party', name: 'Party' });
+  }
   if (s === 'kategorie-entfernen') cats.push({ id: 'dessert', name: 'Dessert' });
 
   const ui = { sheet: null, online: s !== 'offline' && s !== 'zutat-offline', q: '', cat: 'all', empty: s === 'leer', showArchive: s === 'archiv' };
@@ -92,7 +109,11 @@
       kind: 'edit',
       id,
       back,
-      prices: Object.fromEntries(i.variants.map((v) => [v.name, O.euroInput(v.price)])),
+      prices: Object.fromEntries(
+        singleOf(i)
+          ? [['', O.euroInput(i.variants[0].price)]]
+          : sizesOf(i.cat).map((z) => [z.name, O.euroInput(i.variants.find((v) => v.name === z.name)?.price ?? null)]),
+      ),
       extras: Object.fromEntries(i.options.flatMap((o) => Object.entries(o.price).map(([size, c]) => [`${o.id}|${size}`, O.euroInput(c)]))),
       tax: i.tax,
       allergens: [...i.allergens],
@@ -118,7 +139,7 @@
       name: '',
       no: '',
       cat: cats[0].id,
-      sizes: [{ name: '', price: '' }],
+      prices: {},
       tax: 'reduced',
       allergens: [],
       errors: {},
@@ -156,6 +177,13 @@
     'kategorie-entfernen': { ask: 'dessert' },
   }[s];
   if (catPreset) ui.sheet = catDraft(catPreset);
+  if (s === 'groessen' || s === 'groesse-belegt')
+    ui.sheet = { kind: 'sizes', back: 'sizes-pizza', cat: 'pizza', newName: '', newError: null, rename: null, ask: null, full: s === 'groesse-belegt' ? 'pizza-klein' : null };
+  if (s === 'groesse-belegt') {
+    const margherita = items.find((i) => i.id === 'i23');
+    margherita.variants = margherita.variants.filter((v) => v.name === 'klein');
+  }
+  if (s === 'preis-neu') openEdit('i23', 'edit-i23', { prices: { klein: '7,50', groß: '10,50', Party: '18,90' } });
   // Gerichte einer Kategorie, auch die von der Karte genommenen.
   const catItems = (id) => items.filter((i) => i.cat === id).length;
   const catArchived = (id) => archived.filter((a) => a.cat === id).length;
@@ -198,6 +226,7 @@
           ${arrowBtn(c, 'up', n)}${arrowBtn(c, 'down', n)}
           ${O.btn({ label: 'Umbenennen', act: 'catren', data: { id: c.id }, key: `catren-${c.id}`, why: why() ?? busy, srLabel: c.name })}
           ${O.btn({ label: 'Entfernen', act: 'catdel', data: { id: c.id }, key: `catdel-${c.id}`, why: why() ?? busy ?? (full ? fullWhy(c) : null), srLabel: c.name })}
+          ${O.btn({ label: `Größen (${c.sizes.length})`, act: 'sizes', data: { id: c.id }, key: `sizes-${c.id}`, why: busy, srLabel: c.name, popup: true })}
         </div>
       </li>`;
     };
@@ -209,6 +238,56 @@
         <div class="catnew">
           ${O.field({ id: 'cat-new', bind: 'catnew', label: 'Neue Kategorie', value: f.newName, error: f.newError, maxlength: 50 })}
           <div>${O.btn({ label: 'Anlegen', act: 'catnew', icon: 'plus', why: why() ?? busy })}</div>
+        </div>`,
+      actions: ui.online ? '' : `<p class="blocked">${esc(O.OFFLINE_WHY)}</p>`,
+    });
+  };
+  // Gerichte, für die diese Größe der einzige Preis ist: Entfernen ließe sie ohne Preis (ADR 0054).
+  const soleOn = (c, z) => items.filter((i) => i.cat === c.id && i.variants.length === 1 && i.variants[0].name === z.name);
+  const pricedOn = (c, z) => items.filter((i) => i.cat === c.id && i.variants.some((v) => v.name === z.name));
+  const sizeSheet = () => {
+    const f = ui.sheet;
+    const c = cats.find((x) => x.id === f.cat);
+    const busy = f.rename || f.ask ? 'Erst diese Größe speichern oder abbrechen.' : null;
+    const row = (z, n) => {
+      if (f.rename?.id === z.id)
+        return `<li><div class="ingform" role="group" aria-labelledby="sz-ren-title">
+          <h3 class="form__title" id="sz-ren-title">${esc(z.name)} umbenennen</h3>
+          ${O.field({ id: 'sz-ren', bind: 'szren', label: 'Name', value: f.rename.name, error: f.rename.error, maxlength: 50 })}
+          <div class="ingform__acts">${O.btn({ label: 'Speichern', act: 'szrensave', kind: 'primary', why: why() })}${O.btn({ label: 'Abbrechen', act: 'szrencancel' })}</div>
+        </div></li>`;
+      if (f.ask === z.id)
+        return `<li><div class="ingform" role="group" aria-labelledby="sz-ask-title">
+          <p class="form__title" id="sz-ask-title">${esc(z.name)} entfernen?</p>
+          <p class="panel__hint">${pricedOn(c, z).length ? `${pricedOn(c, z).length} Gerichte verlieren den Preis für diese Größe.` : 'Kein Gericht hat einen Preis für diese Größe.'} Aufgenommene Bestellungen bleiben, wie sie sind.</p>
+          <div class="ingform__acts">${O.btn({ label: 'Entfernen', act: 'szdelyes', kind: 'primary', why: why() })}${O.btn({ label: 'Abbrechen', act: 'szdelno' })}</div>
+        </div></li>`;
+      const sole = soleOn(c, z);
+      const soleWhy = sole.length ? `${sole[0].name} hätte dann keinen Preis mehr. Erst dort einen anderen Preis eintragen oder das Gericht von der Karte nehmen.` : null;
+      const arrow = (dir) => {
+        const edge = dir === 'up' ? n === 0 : n === c.sizes.length - 1;
+        const w = why() ?? busy ?? (edge ? (dir === 'up' ? 'Steht schon ganz oben.' : 'Steht schon ganz unten.') : null);
+        return `<button type="button" class="btn btn--square" data-act="szmove" data-id="${z.id}" data-dir="${dir}" data-focus-key="sz${dir}-${z.id}" title="${dir === 'up' ? 'Nach oben' : 'Nach unten'}"${w ? ` aria-disabled="true" data-why="${esc(w)}"` : ''}>${I(dir)}<span class="visually-hidden">${esc(`${z.name} ${dir === 'up' ? 'nach oben' : 'nach unten'}`)}${w ? `. Gesperrt. ${esc(w)}` : ''}</span></button>`;
+      };
+      return `<li class="setrow catrow">
+        <span class="catrow__grip" aria-hidden="true">${I('grip')}</span>
+        <div class="setrow__main"><b>${esc(z.name)}</b><span>${pricedOn(c, z).length ? `${pricedOn(c, z).length} Gerichte mit Preis` : 'Noch kein Preis, nicht bestellbar'}</span>
+          ${f.full === z.id ? `<span class="is-error" role="alert">${esc(soleWhy ?? '')}</span>` : ''}</div>
+        <div class="setrow__acts">
+          ${arrow('up')}${arrow('down')}
+          ${O.btn({ label: 'Umbenennen', act: 'szren', data: { id: z.id }, key: `szren-${z.id}`, why: why() ?? busy, srLabel: z.name })}
+          ${O.btn({ label: 'Entfernen', act: 'szdel', data: { id: z.id }, key: `szdel-${z.id}`, why: why() ?? busy ?? soleWhy, srLabel: z.name })}
+        </div>
+      </li>`;
+    };
+    return O.sheet({
+      title: `Größen: ${c.name}`,
+      body: `
+        <p class="panel__hint">Gelten für alle Gerichte der Kategorie; den Preis trägt jedes Gericht selbst ein. Eine neue Größe ist erst bestellbar, wenn ein Gericht dafür einen Preis hat.</p>
+        ${c.sizes.length ? `<ol class="setrows catrows">${c.sizes.map(row).join('')}</ol>` : '<p class="panel__hint">Keine Größen: Jedes Gericht hat einen Preis.</p>'}
+        <div class="catnew">
+          ${O.field({ id: 'sz-new', bind: 'sznew', label: 'Neue Größe', value: f.newName, error: f.newError, maxlength: 50 })}
+          <div>${O.btn({ label: 'Anlegen', act: 'sznew', icon: 'plus', why: why() ?? busy })}</div>
         </div>`,
       actions: ui.online ? '' : `<p class="blocked">${esc(O.OFFLINE_WHY)}</p>`,
     });
@@ -384,26 +463,50 @@
         actions: O.btn({ label: 'Von der Karte nehmen', act: 'archiveyes', kind: 'primary', big: true }),
       });
     }
-    const hasSizes = i.variants.length > 1 || i.variants[0].name;
+    const single = singleOf(i);
+    const sizes = single ? [{ name: '' }] : sizesOf(i.cat);
+    // Für eine Größe, die einen Preis bekommt, braucht jedes Extra seinen Aufpreis (sonst nicht bestellbar).
+    const fresh = sizes.filter((z) => z.name && !i.variants.some((v) => v.name === z.name) && (f.prices[z.name] ?? '').trim());
     return O.sheet({
       title: i.name,
       sub: `Nummer ${esc(i.no)} · ${esc(cats.find((c) => c.id === i.cat)?.name ?? '')} ${O.gap('Name, Nummer und Kategorie lassen sich laut updateMenuItem noch nicht ändern; alle Pflege-Befehle sind im Kern gebaut, aber ohne Route.')}`,
       body: `
         <div class="sheet__group">
-          <h3>${hasSizes ? 'Preis je Größe' : 'Preis'}</h3>
-          <div class="sheet__row">${i.variants
-            .map((v) =>
+          <h3>${single ? 'Preis' : 'Preis je Größe'}</h3>
+          <div class="sheet__row">${sizes
+            .map((z) =>
               O.field({
-                id: `price-${v.name || 'std'}`,
-                bind: `price:${v.name}`,
-                label: `${v.name ? `${v.name[0].toUpperCase()}${v.name.slice(1)} ` : ''}in €`,
-                value: f.prices[v.name],
+                id: `price-${z.name || 'std'}`,
+                bind: `price:${z.name}`,
+                label: `${z.name ? `${z.name[0].toUpperCase()}${z.name.slice(1)} ` : ''}in €`,
+                value: f.prices[z.name],
                 inputmode: 'decimal',
-                error: f.errors[`price:${v.name}`],
+                error: f.errors[`price:${z.name}`],
               }),
             )
             .join('')}</div>
-          <p class="panel__hint">Gilt ab dem Speichern. Aufgenommene Bestellungen behalten ihren Preis.</p>
+          ${
+            fresh.length && i.options.length
+              ? fresh
+                  .map(
+                    (z) => `<div class="sheet__group" role="group" aria-labelledby="fresh-${z.name}"><h3 id="fresh-${z.name}">Aufpreise ${esc(z.name)}</h3><div class="sheet__row">${i.options
+                      .map((o) =>
+                        O.field({
+                          id: `fx-${o.id}-${z.name}`,
+                          bind: `extra:${o.id}|${z.name}`,
+                          label: `${o.name} in €`,
+                          value: f.extras[`${o.id}|${z.name}`],
+                          inputmode: 'decimal',
+                          error: f.errors[`extra:${o.id}|${z.name}`],
+                        }),
+                      )
+                      .join('')}</div></div>`,
+                  )
+                  .join('')
+              : ''
+          }
+          <p class="panel__hint">${single ? '' : 'Leer heißt: in dieser Größe nicht bestellbar. '}Gilt ab dem Speichern. Aufgenommene Bestellungen behalten ihren Preis.</p>
+          ${f.errors.form ? `<p class="blocked" role="alert">${esc(f.errors.form)}</p>` : ''}
         </div>
         ${
           i.options.length
@@ -464,17 +567,20 @@
         </div>
         ${O.field({ id: 'new-no', bind: 'no', label: 'Nummer', opt: true, value: f.no, error: f.errors.no, maxlength: 16 })}
         <div class="sheet__group">
-          <h3>Preis</h3>
-          ${f.sizes
-            .map(
-              (z, n) => `<div class="sheet__row sheet__row--end">
-                ${O.field({ id: `sz-name-${n}`, bind: `szname:${n}`, label: f.sizes.length > 1 ? 'Größe' : 'Größe', opt: f.sizes.length === 1, value: z.name, error: f.errors[`szname:${n}`] })}
-                ${O.field({ id: `sz-price-${n}`, bind: `szprice:${n}`, label: 'Preis in €', value: z.price, inputmode: 'decimal', error: f.errors[`szprice:${n}`] })}
-                ${f.sizes.length > 1 ? `<button type="button" class="btn" data-act="szdel" data-n="${n}" data-focus-key="szdel-${n}" title="Größe entfernen">${I('close')}<span class="visually-hidden">Größe ${n + 1} entfernen</span></button>` : ''}
-              </div>`,
+          <h3>${sizesOf(f.cat).length ? 'Preis je Größe' : 'Preis'}</h3>
+          <div class="sheet__row">${(sizesOf(f.cat).length ? sizesOf(f.cat) : [{ name: '' }])
+            .map((z) =>
+              O.field({
+                id: `np-${z.name || 'std'}`,
+                bind: `np:${z.name}`,
+                label: z.name ? `${z.name[0].toUpperCase()}${z.name.slice(1)} in €` : 'Preis in €',
+                value: f.prices[z.name],
+                inputmode: 'decimal',
+                error: f.errors[`np:${z.name}`],
+              }),
             )
-            .join('')}
-          <div>${O.btn({ label: 'Größe hinzufügen', act: 'szadd', icon: 'plus' })}</div>
+            .join('')}</div>
+          <p class="panel__hint">${sizesOf(f.cat).length ? 'Größen legt die Kategorie fest. Leer heißt: in dieser Größe nicht bestellbar; mindestens ein Preis.' : 'Größen legt die Kategorie fest; diese hat keine.'}</p>
         </div>
         <div class="sheet__group"><h3>Steuersatz</h3>${taxChips(f)}</div>
         <div class="sheet__group"><h3>Allergene</h3>${allergenChips(f)}<p class="panel__hint">Du bist für diese Angaben verantwortlich.</p></div>`,
@@ -505,21 +611,34 @@
       <div class="page__lanes">${list()}</div>
       ${archivePanel()}
     </main>
-    ${ui.sheet?.kind === 'edit' ? editSheet() : ui.sheet?.kind === 'new' ? newSheet() : ui.sheet?.kind === 'cats' ? catSheet() : ''}`;
+    ${ui.sheet?.kind === 'edit' ? editSheet() : ui.sheet?.kind === 'new' ? newSheet() : ui.sheet?.kind === 'cats' ? catSheet() : ui.sheet?.kind === 'sizes' ? sizeSheet() : ''}`;
   };
 
+  const AMOUNT = 'Bitte einen Betrag eingeben, zum Beispiel 10,50.';
+  // Leer heißt bei Größen: nicht bestellbar. Mindestens ein Preis bleibt; eine neue Größe braucht die Aufpreise.
   const validateEdit = (f, i) => {
     const errors = {};
-    for (const v of i.variants)
-      if (O.cents(f.prices[v.name]) === null) errors[`price:${v.name}`] = 'Bitte einen Betrag eingeben, zum Beispiel 10,50.';
+    const sizes = singleOf(i) ? [{ name: '' }] : sizesOf(i.cat);
+    const filled = sizes.filter((z) => (f.prices[z.name] ?? '').trim());
+    for (const z of sizes) {
+      const text = (f.prices[z.name] ?? '').trim();
+      if ((text || singleOf(i)) && O.cents(text) === null) errors[`price:${z.name}`] = AMOUNT;
+      if (text && z.name && !i.variants.some((v) => v.name === z.name))
+        for (const o of i.options)
+          if (O.cents(f.extras[`${o.id}|${z.name}`]) === null) errors[`extra:${o.id}|${z.name}`] = 'Bitte den Aufpreis eingeben, auch 0,00.';
+    }
+    if (!filled.length) errors.form = 'Mindestens ein Preis muss bleiben. Zum Ausblenden „Von der Karte nehmen“.';
     return errors;
   };
   const commitEdit = (f, i) => {
-    for (const v of i.variants) v.price = O.cents(f.prices[v.name]);
+    const sizes = singleOf(i) ? [{ name: '' }] : sizesOf(i.cat);
+    i.variants = sizes
+      .filter((z) => (f.prices[z.name] ?? '').trim())
+      .map((z) => ({ name: z.name, price: O.cents(f.prices[z.name]) }));
     for (const o of i.options)
-      for (const size of Object.keys(o.price)) {
-        const c = O.cents(f.extras[`${o.id}|${size}`]);
-        if (c !== null) o.price[size] = c;
+      for (const z of sizes) {
+        const c = O.cents(f.extras[`${o.id}|${z.name}`]);
+        if (c !== null) o.price[z.name] = c;
       }
     i.tax = f.tax;
     i.allergens = [...f.allergens];
@@ -554,6 +673,14 @@
         f.newName = value;
         return;
       }
+      if (key === 'sznew') {
+        f.newName = value;
+        return;
+      }
+      if (key === 'szren') {
+        f.rename.name = value;
+        return;
+      }
       if (key === 'catren') {
         f.rename.name = value;
         return;
@@ -567,11 +694,80 @@
         f.extras[key.slice(6)] = value;
         f.openExtras = true;
       }
-      else if (key.startsWith('szname:')) f.sizes[Number(key.slice(7))].name = value;
-      else if (key.startsWith('szprice:')) f.sizes[Number(key.slice(8))].price = value;
+      else if (key.startsWith('np:')) f.prices[key.slice(3)] = value;
       else f[key] = value;
     },
     acts: {
+      sizes({ id }) {
+        ui.sheet = { kind: 'sizes', back: `sizes-${id}`, cat: id, newName: '', newError: null, rename: null, ask: null, full: null };
+        return 'sheetclose';
+      },
+      sznew() {
+        const f = ui.sheet;
+        const c = cats.find((x) => x.id === f.cat);
+        const name = f.newName.trim().replace(/\s+/g, ' ');
+        const twin = c.sizes.find((z) => sameCat(z.name, name));
+        f.newError = !name ? 'Bitte einen Namen eingeben.' : twin ? `${twin.name} gibt es in ${c.name} schon.` : null;
+        if (f.newError) return 'sz-new';
+        c.sizes.push({ id: `${c.id}-${Date.now()}`, name });
+        f.newName = '';
+        app.toast(`${name} angelegt. Bestellbar, sobald ein Gericht dafür einen Preis hat.`);
+        return 'sz-new';
+      },
+      szmove({ id, dir }) {
+        const c = cats.find((x) => x.id === ui.sheet.cat);
+        const from = c.sizes.findIndex((z) => z.id === id);
+        const to = dir === 'up' ? from - 1 : from + 1;
+        const [z] = c.sizes.splice(from, 1);
+        c.sizes.splice(to, 0, z);
+        app.toast(`${z.name} steht jetzt an Platz ${to + 1}.`);
+        const edge = dir === 'up' ? to === 0 : to === c.sizes.length - 1;
+        return `sz${edge ? (dir === 'up' ? 'down' : 'up') : dir}-${id}`;
+      },
+      szren({ id }) {
+        const z = cats.find((x) => x.id === ui.sheet.cat).sizes.find((x) => x.id === id);
+        ui.sheet.rename = { id, name: z.name, error: null };
+        return 'sz-ren';
+      },
+      szrencancel() {
+        const id = ui.sheet.rename.id;
+        ui.sheet.rename = null;
+        return `szren-${id}`;
+      },
+      szrensave() {
+        const f = ui.sheet;
+        const c = cats.find((x) => x.id === f.cat);
+        const name = f.rename.name.trim().replace(/\s+/g, ' ');
+        const twin = c.sizes.find((z) => z.id !== f.rename.id && sameCat(z.name, name));
+        f.rename.error = !name ? 'Bitte einen Namen eingeben.' : twin ? `${twin.name} gibt es in ${c.name} schon.` : null;
+        if (f.rename.error) return 'sz-ren';
+        const z = c.sizes.find((x) => x.id === f.rename.id);
+        for (const i of items.filter((x) => x.cat === c.id)) for (const v of i.variants) if (v.name === z.name) v.name = name;
+        z.name = name;
+        f.rename = null;
+        app.toast(`Größe heißt jetzt ${name}.`);
+        return `szren-${z.id}`;
+      },
+      szdel({ id }) {
+        ui.sheet.ask = id;
+        return 'szdelno';
+      },
+      szdelno() {
+        const id = ui.sheet.ask;
+        ui.sheet.ask = null;
+        return `szdel-${id}`;
+      },
+      szdelyes() {
+        const f = ui.sheet;
+        const c = cats.find((x) => x.id === f.cat);
+        const k = c.sizes.findIndex((z) => z.id === f.ask);
+        const [z] = c.sizes.splice(k, 1);
+        for (const i of items.filter((x) => x.cat === c.id)) i.variants = i.variants.filter((v) => v.name !== z.name);
+        f.ask = null;
+        app.toast(`${z.name} entfernt. Aufgenommene Bestellungen bleiben, wie sie sind.`);
+        const next = c.sizes[k] ?? c.sizes[k - 1];
+        return next ? `szren-${next.id}` : 'sz-new';
+      },
       cats() {
         ui.sheet = catDraft();
         return 'sheetclose';
@@ -685,6 +881,8 @@
         const i = items.find((x) => x.id === f.id);
         f.errors = validateEdit(f, i);
         const first = Object.keys(f.errors)[0];
+        if (first === 'form') return 'save';
+        if (first?.startsWith('extra:')) { const [o, z] = first.slice(6).split('|'); return `fx-${o}-${z}`; }
         if (first) return `price-${first.slice(6) || 'std'}`;
         if (legalChanges(f, i).length) {
           f.confirm = true;
@@ -802,33 +1000,21 @@
         ui.sheet.cat = key;
         return focusKey;
       },
-      szadd() {
-        const f = ui.sheet;
-        f.sizes.push({ name: '', price: '' });
-        return `sz-name-${f.sizes.length - 1}`;
-      },
-      szdel({ n }) {
-        ui.sheet.sizes.splice(Number(n), 1);
-        return 'szadd';
-      },
       create() {
         const f = ui.sheet;
         const errors = {};
         if (!f.name.trim()) errors.name = 'Bitte einen Namen eingeben.';
         if (f.no.trim() && items.some((i) => i.no.toLocaleLowerCase('de-DE') === f.no.trim().toLocaleLowerCase('de-DE')))
           errors.no = `Nummer ${f.no.trim()} gibt es schon.`;
-        const filled = f.sizes.filter((z) => z.price.trim());
+        const sizes = sizesOf(f.cat).length ? sizesOf(f.cat) : [{ name: '' }];
+        const filled = sizes.filter((z) => (f.prices[z.name] ?? '').trim());
         if (!filled.length) errors.price = 'Artikel konnte nicht angelegt werden, weil der Preis fehlt.';
-        f.sizes.forEach((z, n) => {
-          if (z.price.trim() && O.cents(z.price) === null) errors[`szprice:${n}`] = 'Bitte einen Betrag eingeben, zum Beispiel 10,50.';
-          if (f.sizes.length > 1 && !z.name.trim()) errors[`szname:${n}`] = 'Bitte die Größe benennen.';
-        });
-        const names = f.sizes.map((z) => z.name.trim()).filter(Boolean);
-        if (new Set(names).size !== names.length) errors['szname:0'] = 'Jede Größe darf es nur einmal geben.';
+        for (const z of filled)
+          if (O.cents(f.prices[z.name]) === null) errors[`np:${z.name}`] = 'Bitte einen Betrag eingeben, zum Beispiel 10,50.';
         f.errors = errors;
         if (Object.keys(errors).length) {
           const first = Object.keys(errors)[0];
-          return first === 'name' ? 'new-name' : first === 'no' ? 'new-no' : first.startsWith('szname') ? `sz-name-${first.slice(7)}` : first.startsWith('szprice') ? `sz-price-${first.slice(8)}` : 'sz-price-0';
+          return first === 'name' ? 'new-name' : first === 'no' ? 'new-no' : first.startsWith('np:') ? `np-${first.slice(3) || 'std'}` : `np-${sizes[0].name || 'std'}`;
         }
         const id = `n${Date.now()}`;
         items.push({
@@ -836,7 +1022,7 @@
           no: f.no.trim() || '–',
           name: f.name.trim(),
           cat: f.cat,
-          variants: f.sizes.map((z) => ({ name: z.name.trim(), price: O.cents(z.price) })),
+          variants: filled.map((z) => ({ name: z.name, price: O.cents(f.prices[z.name]) })),
           options: [],
           base: [],
           ingredients: [],

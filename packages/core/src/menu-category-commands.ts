@@ -67,12 +67,18 @@ async function lockMenu(tx: Tx): Promise<string | undefined> {
 }
 
 // Eine Kategorie, in die ein Gericht kommen darf: sichtbar und nicht entfernt. Die geteilte Sperre haelt sie bis zum
-// Ende der Transaktion offen; ein gleichzeitiges Entfernen wartet und zaehlt danach das neue Gericht mit.
-export async function lockOpenCategory(tx: Tx, categoryId: string): Promise<boolean> {
+// Ende der Transaktion offen; ein gleichzeitiges Entfernen wartet und zaehlt danach das neue Gericht mit. `update`
+// nehmen die Befehle an ihren Groessen (ADR 0054): Sie warten auf jedes laufende Anlegen oder Preissetzen darin.
+export async function lockOpenCategory(
+  tx: Tx,
+  categoryId: string,
+  mode: 'share' | 'update' = 'share',
+): Promise<boolean> {
+  const lock = mode === 'update' ? sql`for update` : sql`for share`;
   const res = await tx.execute<{ ok: number }>(sql`
     select 1 as ok from menu_categories
      where id = ${categoryId} and tenant_id = ${TENANT} and archived_at is null
-       for share
+       ${lock}
   `);
   return res.rows[0] !== undefined;
 }

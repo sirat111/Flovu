@@ -151,6 +151,39 @@ describe('ownerLogText', () => {
     ).toBe(`Extra Käse bei Pizza Salami angelegt: ${formatCents(100)}`);
   });
 
+  it('says what happened to a size of a category and to a price in it', () => {
+    expect(sentence({ type: 'menu_category_size.created', category: 'Pizza', size: 'Party' })).toBe(
+      'Größe Party bei Pizza angelegt',
+    );
+    expect(
+      sentence({ type: 'menu_category_size.renamed', category: 'Pizza', size: 'Familie' }),
+    ).toBe('Größe Familie bei Pizza umbenannt');
+    expect(
+      sentence({
+        type: 'menu_category_size.moved',
+        category: 'Pizza',
+        size: 'Party',
+        from_position: 2,
+        to_position: 0,
+      }),
+    ).toBe('Größe Party bei Pizza von Platz 3 auf Platz 1 verschoben');
+    expect(sentence({ type: 'menu_category_size.archived', category: null, size: null })).toBe(
+      'Eine Größe bei einer Kategorie entfernt',
+    );
+    expect(
+      sentence({
+        type: 'menu_item.price_changed',
+        item: 'Pizza Salami',
+        variant: 'Party',
+        from_cents: null,
+        to_cents: 1890,
+      }),
+    ).toBe(`Preis von Pizza Salami (Party) gesetzt: ${formatCents(1890)}`);
+    expect(
+      sentence({ type: 'menu_item.price_removed', item: 'Pizza Salami', variant: 'Party' }),
+    ).toBe('Preis von Pizza Salami (Party) entfernt, in dieser Größe nicht mehr bestellbar');
+  });
+
   it('says what happened to a category, places counted from 1', () => {
     expect(sentence({ type: 'menu_category.created', category: 'Dessert' })).toBe(
       'Kategorie Dessert angelegt',

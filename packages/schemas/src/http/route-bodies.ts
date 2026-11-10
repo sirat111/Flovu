@@ -38,9 +38,9 @@ import {
   SetAvailabilityInputSchema,
   SIZES_AND_SINGLE_PRICE_MESSAGE,
   uniqueVariantIds,
-  uniqueVariantNames,
+  uniqueSizeIds,
   VARIANT_IDS_MESSAGE,
-  VARIANT_NAMES_MESSAGE,
+  SIZE_IDS_MESSAGE,
   VariantPriceChangeSchema,
 } from '../menu-commands.js';
 import {
@@ -91,8 +91,8 @@ export const CreateMenuItemBodySchema = z
   .object({ ...createMenuItemBodyFields, idempotency_key: IdempotencyKeySchema })
   .strict()
   .refine(notSizesAndSinglePrice, { message: SIZES_AND_SINGLE_PRICE_MESSAGE })
-  .refine(uniqueVariantNames, { message: VARIANT_NAMES_MESSAGE });
-export type CreateMenuItemBody = z.infer<typeof CreateMenuItemBodySchema>;
+  .refine(uniqueSizeIds, { message: SIZE_IDS_MESSAGE });
+export type CreateMenuItemBody = z.input<typeof CreateMenuItemBodySchema>;
 
 // Nur der Preis je Groesse; Steuersatz und Allergene haben einen eigenen Weg mit Rueckfrage.
 export const ChangeMenuItemPricesBodySchema = z

@@ -272,6 +272,7 @@ describe('menu item details and legal routes', () => {
         tax_rate: 'reduced',
         allergens: ['celery'],
         removed_options: [],
+        sizes: [],
       });
       expect(read.items.map((i) => i.id)).not.toContain(foreign);
     });

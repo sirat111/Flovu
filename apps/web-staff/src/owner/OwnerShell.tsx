@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type {
   ArchivedMenuItem,
+  CreateCategorySizeBody,
   CreateMenuCategoryBody,
   CreateMenuItemBody,
   MaintenanceCategory,
+  MaintenanceSize,
   MaintenanceItem,
   OrderingMenu,
   OrderingMenuItem,
@@ -11,6 +13,8 @@ import type {
 import type {
   CategoryCommandOutcome,
   CreateCategoryOutcome,
+  CreateSizeOutcome,
+  SizeCommandOutcome,
   CreateIngredientOutcome,
   CreateItemOutcome,
   IngredientCommandOutcome,
@@ -37,7 +41,7 @@ import { pathForOwnerView } from '../view-url';
 import { ActButton } from './ActButton';
 import { ARCHIVE_TOGGLE_KEY, ArchivedPanel, type ArchivedState } from './ArchivedPanel';
 import { ArchiveSheet } from './ArchiveSheet';
-import { CategoriesSheet, categoryFailureText } from './CategoriesSheet';
+import { CategoriesSheet, categoryFailureText, SizesSheet } from './CategoriesSheet';
 import { extraFailureText, type ExtraChange, type ExtraOutcome } from './ExtrasSection';
 import {
   ingredientFailureText,
@@ -48,6 +52,7 @@ import {
 import {
   ARCHIVE_ASK_KEY,
   ItemSheet,
+  LAST_PRICE,
   SAVE_KEY,
   type ItemDraft,
   type ItemPlan,
@@ -71,16 +76,23 @@ const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.'
 const DEGRADED_WHY = 'Server gestört: Ändern geht erst wieder, wenn der Server antwortet.';
 const SAVED_SUFFIX = 'Gilt ab sofort für neue Bestellungen.';
 const GONE = 'Das gibt es nicht mehr. Die Liste ist neu geladen.';
+const SIZE_GONE =
+  'Diese Größe oder ein Extra gibt es nicht mehr. Die Preise sind neu geladen, bitte prüfen.';
 const NO_CATEGORY_WHY =
   'Es gibt noch keine Kategorie, in die ein Artikel kommen kann. Erst unter „Kategorien“ eine anlegen.';
 const PAGE_TITLE_KEY = 'page-title';
 const NEW_ITEM_KEY = 'new-item';
 const CATEGORIES_KEY = 'categories';
+
+interface SizesOf {
+  readonly id: string;
+  readonly name: string;
+}
 const STALE =
   'Allergene oder Steuersatz hat inzwischen jemand geändert. Bitte prüfen und noch einmal speichern.';
 
-type PlanStep = 'details' | 'prices' | 'extras' | 'legal';
-const STEPS: readonly PlanStep[] = ['details', 'prices', 'extras', 'legal'];
+type PlanStep = 'details' | 'prices' | 'added' | 'extras' | 'removed' | 'legal';
+const STEPS: readonly PlanStep[] = ['details', 'prices', 'added', 'extras', 'removed', 'legal'];
 
 interface PlanOutcome {
   readonly status: ItemCommandOutcome['status'];
@@ -179,6 +191,15 @@ export function OwnerShell({
   const [facts, setFacts] = useState<ReadonlyMap<string, MaintenanceItem> | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  // Blatt „Größen“ einer Kategorie (ADR 0054); ersetzt das Blatt „Kategorien“, „Zurück“ führt dorthin zurück. Der Name
+  // trägt das Blatt, solange die Pflege-Lesung fehlt, und die Ansage, wenn die Kategorie verschwindet.
+  const [sizesOf, setSizesOf] = useState<SizesOf | null>(null);
+  // Gilt sofort beim Schließen, wie beim Blatt „Kategorien“; die Pflege-Lesung prüft daran, ob die Kategorie noch da ist.
+  const sizesOfRef = useRef<SizesOf | null>(null);
+  // Eine Pflege-Lesung läuft; danach steht fest, ob Größen fehlen.
+  const [maintenanceLoading, setMaintenanceLoading] = useState(true);
+  // Nach „Zurück“ aus den Größen: Fokus auf ihren Knopf im Blatt „Kategorien“.
+  const [categoriesFocus, setCategoriesFocus] = useState<string | undefined>(undefined);
   // Gilt sofort beim Schließen: Eine Ablehnung, die danach ankommt, sähe am Blatt niemand.
   const categoriesOpenRef = useRef(false);
   const [busy, setBusy] = useState<BusyIngredient | null>(null);
@@ -213,6 +234,7 @@ export function OwnerShell({
       draftOpen ||
       newOpen ||
       categoriesOpen ||
+      sizesOf !== null ||
       legalAsk !== null,
   );
 
@@ -229,7 +251,22 @@ export function OwnerShell({
     const extra = await api.getMaintenance();
     if (seq !== maintenanceSeqRef.current) return extra.status === 'ok';
     if (extra.status === 'session_expired') onSessionExpiredRef.current();
+    setMaintenanceLoading(false);
     setCategories((current) => (extra.status === 'ok' ? extra.maintenance.categories : current));
+    // Die Kategorie des offenen Größen-Blatts gibt es nicht mehr: Das Blatt hätte nichts mehr zu zeigen.
+    const shown = sizesOfRef.current;
+    if (
+      extra.status === 'ok' &&
+      shown !== null &&
+      !extra.maintenance.categories.some((c) => c.id === shown.id)
+    ) {
+      sizesOfRef.current = null;
+      categoriesOpenRef.current = false;
+      pendingFocusRef.current = { key: CATEGORIES_KEY, untilLoad: false };
+      setSizesOf(null);
+      setCategoriesFocus(undefined);
+      say(`${shown.name} gibt es nicht mehr.`);
+    }
     setFacts((current) =>
       extra.status === 'ok'
         ? new Map(extra.maintenance.items.map((item) => [item.id, item]))
@@ -240,7 +277,7 @@ export function OwnerShell({
       return current.kind === 'ready' ? current : { kind: 'failed' };
     });
     return extra.status === 'ok';
-  }, [api]);
+  }, [api, say]);
 
   // Der neueste Abruf gewinnt; ein Fehler lässt den letzten Stand stehen.
   const loadMenu = useCallback(async () => {
@@ -276,6 +313,12 @@ export function OwnerShell({
     await Promise.all([loadMenu(), loadMaintenance()]);
   }, [loadMenu, loadMaintenance]);
 
+  // Erneut fragen, weil ein Blatt die Lesung braucht: Bis sie ankommt, zeigt es „lädt“ statt eines Fehlers.
+  const reloadMaintenance = (): Promise<boolean> => {
+    setMaintenanceLoading(true);
+    return loadMaintenance();
+  };
+
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
@@ -286,7 +329,7 @@ export function OwnerShell({
     void loadMaintenance();
   }, [backCount, loadMenu, loadMaintenance]);
 
-  const sheetOpen = sheetItemId !== null || newOpen || categoriesOpen;
+  const sheetOpen = sheetItemId !== null || newOpen || categoriesOpen || sizesOf !== null;
   useEffect(() => {
     onSheetChange(sheetOpen);
   }, [sheetOpen, onSheetChange]);
@@ -465,15 +508,29 @@ export function OwnerShell({
   // Angekommenes meldet `changed: false`. Die Aufpreise eines Extras zählen als ein Schritt; scheitert ein späteres
   // Extra, zeigt die neue Lesung, was davor ankam.
   const sendPlan = async (item: OrderingMenuItem, plan: ItemPlan): Promise<PlanFailure | null> => {
-    const { details, prices, extras, legal } = plan;
+    const { details, prices, added, removed, extras, legal } = plan;
     const result = await runItem(item.id, async (): Promise<PlanOutcome> => {
       const sends: [PlanStep, () => Promise<ItemCommandOutcome>][] = [];
       if (details !== null) sends.push(['details', () => api.changeDetails(item.id, details)]);
       if (prices.length > 0) {
         sends.push(['prices', () => api.changePrices(item.id, { variant_prices: [...prices] })]);
       }
+      // Reihenfolge (ADR 0054): erst neue Größenpreise samt ihren Aufpreisen, dann geänderte Aufpreise der übrigen
+      // Größen, entfernt wird zuletzt. So steht das Gericht zwischendurch nie ohne Preis da (`last_price`).
+      for (const body of added) {
+        sends.push([
+          'added',
+          async () => {
+            const outcome = await api.setSizePrice(item.id, body);
+            return outcome.status === 'ok' ? { status: 'ok', changed: outcome.changed } : outcome;
+          },
+        ]);
+      }
       for (const extra of extras) {
         sends.push(['extras', () => api.changeOptionPrices(extra.optionId, extra.body)]);
+      }
+      for (const sizeId of removed) {
+        sends.push(['removed', () => api.removeSizePrice(item.id, sizeId)]);
       }
       if (legal !== null) sends.push(['legal', () => api.changeLegal(item.id, legal.body)]);
       let last: ItemCommandOutcome = { status: 'ok', changed: false };
@@ -544,6 +601,10 @@ export function OwnerShell({
       case 'session_expired':
         return null;
       case 'not_found':
+        // Beim Setzen oder Entfernen eines Größenpreises fehlt die Größe oder ein Extra, nicht das Gericht.
+        if (failedAt === 'added' || failedAt === 'removed') {
+          return { field: 'form', text: SIZE_GONE, backToItem: true };
+        }
         closeSheet();
         focusSoon(PAGE_TITLE_KEY);
         say(GONE);
@@ -554,6 +615,17 @@ export function OwnerShell({
           text: `Nummer ${details?.item_number ?? ''} gibt es schon.`,
           backToItem: true,
         };
+      case 'last_price':
+        return { field: 'prices', text: LAST_PRICE, backToItem: true };
+      case 'price_missing':
+        return {
+          field: 'form',
+          text: 'Für eine neue Größe fehlt ein Aufpreis. Bitte alle Aufpreise eintragen, auch 0,00.',
+          backToItem: true,
+        };
+      case 'has_single_price':
+      case 'sizes_differ':
+        return { field: 'form', text: categoryFailureText(outcome, plan.name), backToItem: true };
       case 'confirmation_stale':
         return { field: 'form', text: STALE, backToItem: true };
       default:
@@ -566,6 +638,8 @@ export function OwnerShell({
     if (
       plan.details === null &&
       plan.prices.length === 0 &&
+      plan.added.length === 0 &&
+      plan.removed.length === 0 &&
       plan.extras.length === 0 &&
       plan.legal === null
     ) {
@@ -627,6 +701,9 @@ export function OwnerShell({
       );
       focusSoon(ARCHIVE_TOGGLE_KEY);
       say(`${item.name} ist wieder auf der Karte, mit den alten Preisen.`);
+    } else if (outcome.status === 'price_missing') {
+      // Seine Größen wurden entfernt (ADR 0054); ohne Preis kommt nichts auf die Karte.
+      say(`${item.name} hat keinen Preis mehr und lässt sich so nicht zurückholen.`);
     } else {
       sayFailure(outcome);
     }
@@ -695,6 +772,11 @@ export function OwnerShell({
       say(GONE);
     } else if (change.kind === 'restore' && outcome.status === 'name_taken') {
       say(`${change.name} gibt es bei diesem Gericht schon. Erst das andere entfernen.`);
+    } else if (change.kind === 'restore' && outcome.status === 'price_missing') {
+      // Das Gericht bekam inzwischen einen Preis in einer Größe, für die das Extra keinen Aufpreis hat (ADR 0054).
+      say(
+        `${change.name} hat für eine neue Größe keinen Aufpreis und lässt sich so nicht zurückholen. Bitte neu anlegen.`,
+      );
     } else if (change.kind === 'restore' && outcome.status !== 'session_expired') {
       say(extraFailureText(outcome));
     }
@@ -726,15 +808,16 @@ export function OwnerShell({
 
   const categoryName = (id: string) => categories?.find((c) => c.id === id)?.name ?? '';
 
-  // Was nicht angekommen ist: `not_found` sagt immer an; jede andere Ablehnung zeigt das Blatt selbst, ist es schon zu,
-  // wird sie angesagt.
+  // Was nicht angekommen ist: `not_found` sagt immer an; jede andere Ablehnung zeigt das Blatt selbst, ist es schon zu
+  // (`sheetShown` gilt im Moment der Antwort), wird sie angesagt.
   const sayCategoryRejection = (
-    outcome: CategoryCommandOutcome | CreateCategoryOutcome,
+    outcome: CategoryCommandOutcome | CreateCategoryOutcome | CreateSizeOutcome,
     name: string,
+    sheetShown: boolean,
   ) => {
     if (outcome.status === 'ok' || outcome.status === 'session_expired') return;
     if (outcome.status === 'not_found') say(GONE);
-    else if (!categoriesOpenRef.current) say(categoryFailureText(outcome, name));
+    else if (!sheetShown) say(categoryFailureText(outcome, name));
   };
 
   const createCategory = async (
@@ -749,7 +832,7 @@ export function OwnerShell({
       ]);
       say(`${body.name} angelegt. Neue Artikel können jetzt hinein.`);
     }
-    sayCategoryRejection(outcome, body.name);
+    sayCategoryRejection(outcome, body.name, categoriesOpenRef.current);
     void load();
     return outcome;
   };
@@ -764,7 +847,7 @@ export function OwnerShell({
       changeCategories((current) => current.map((c) => (c.id === id ? { ...c, name } : c)));
       say(`Kategorie heißt jetzt ${name}.`);
     }
-    sayCategoryRejection(outcome, name);
+    sayCategoryRejection(outcome, name, categoriesOpenRef.current);
     void load();
     return outcome;
   };
@@ -786,7 +869,7 @@ export function OwnerShell({
       });
       say(`${name} steht jetzt an Platz ${position + 1}. Gilt ab sofort für Karte und Annahme.`);
     }
-    sayCategoryRejection(outcome, name);
+    sayCategoryRejection(outcome, name, categoriesOpenRef.current);
     void load();
     return outcome;
   };
@@ -800,10 +883,104 @@ export function OwnerShell({
       if (categoryId === id) setCategoryId(null);
       say(`${name} entfernt.`);
     }
-    sayCategoryRejection(outcome, name);
+    sayCategoryRejection(outcome, name, categoriesOpenRef.current);
     void load();
     return outcome;
   };
+
+  // Größen einer Kategorie: anlegen, umbenennen, verschieben, entfernen, im selben Takt wie jede andere Änderung.
+  const changeSizes = (
+    categoryId: string,
+    change: (current: readonly MaintenanceSize[]) => readonly MaintenanceSize[],
+  ) =>
+    changeCategories((current) =>
+      current.map((c) => (c.id === categoryId ? { ...c, sizes: change(c.sizes ?? []) } : c)),
+    );
+  const sizeName = (categoryId: string, sizeId: string) =>
+    categories?.find((c) => c.id === categoryId)?.sizes?.find((z) => z.id === sizeId)?.name ?? '';
+
+  const createSize = async (
+    categoryId: string,
+    body: CreateCategorySizeBody,
+  ): Promise<CreateSizeOutcome | null> => {
+    const outcome = await runItem('sizes', () => api.createSize(categoryId, body));
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      changeSizes(categoryId, (current) => [
+        ...current.filter((z) => z.id !== outcome.sizeId),
+        { id: outcome.sizeId, name: body.name, priced_items: 0, sole_items: 0 },
+      ]);
+      say(`${body.name} angelegt. Bestellbar, sobald ein Gericht dafür einen Preis hat.`);
+    }
+    sayCategoryRejection(outcome, body.name, sizesOfRef.current !== null);
+    void load();
+    return outcome;
+  };
+
+  const renameSize = async (
+    categoryId: string,
+    id: string,
+    name: string,
+  ): Promise<SizeCommandOutcome | null> => {
+    const outcome = await runItem('sizes', () => api.renameSize(id, name));
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      changeSizes(categoryId, (current) => current.map((z) => (z.id === id ? { ...z, name } : z)));
+      say(`Größe heißt jetzt ${name}.`);
+    }
+    sayCategoryRejection(outcome, name, sizesOfRef.current !== null);
+    void load();
+    return outcome;
+  };
+
+  const moveSize = async (
+    categoryId: string,
+    id: string,
+    position: number,
+  ): Promise<SizeCommandOutcome | null> => {
+    const name = sizeName(categoryId, id);
+    const outcome = await runItem('sizes', () => api.moveSize(id, position));
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      changeSizes(categoryId, (current) => {
+        const moving = current.find((z) => z.id === id);
+        if (moving === undefined) return current;
+        const rest = current.filter((z) => z.id !== id);
+        rest.splice(position, 0, moving);
+        return rest;
+      });
+      say(`${name} steht jetzt an Platz ${position + 1}. Gilt ab sofort für Karte und Annahme.`);
+    }
+    sayCategoryRejection(outcome, name, sizesOfRef.current !== null);
+    void load();
+    return outcome;
+  };
+
+  const removeSize = async (categoryId: string, id: string): Promise<SizeCommandOutcome | null> => {
+    const name = sizeName(categoryId, id);
+    const outcome = await runItem('sizes', () => api.removeSize(id));
+    if (outcome === null) return null;
+    if (outcome.status === 'ok') {
+      changeSizes(categoryId, (current) => current.filter((z) => z.id !== id));
+      say(`${name} entfernt. Aufgenommene Bestellungen bleiben, wie sie sind.`);
+    }
+    sayCategoryRejection(outcome, name, sizesOfRef.current !== null);
+    void load();
+    return outcome;
+  };
+
+  // Ohne Pflege-Lesung steht das Blatt mit dem Namen da und zeigt, dass die Größen fehlen.
+  // Kategorien und Größen sind zwei Blätter derselben Pflege: Was im einen gespeichert wird, sperrt auch das andere.
+  const sheetSaving = itemBusy === 'categories' || itemBusy === 'sizes';
+  const sizesCategory: MaintenanceCategory | null =
+    sizesOf === null
+      ? null
+      : categories === null
+        ? sizesOf
+        : (categories.find((c) => c.id === sizesOf.id) ?? null);
+
+  const itemName = (itemId: string): string | null =>
+    menu === null ? null : (allItems(menu).find((i) => i.id === itemId)?.name ?? null);
 
   const archivedCounts = new Map<string, number>();
   if (archivedState.kind === 'ready') {
@@ -842,7 +1019,11 @@ export function OwnerShell({
       focusKey={NEW_ITEM_KEY}
       counts={() => true}
       onBlocked={say}
-      onPress={() => setNewOpen(true)}
+      onPress={() => {
+        setNewOpen(true);
+        // Ohne Pflege-Lesung sind die Größen der Kategorien unbekannt: gleich noch einmal fragen.
+        if (categories === null) void reloadMaintenance();
+      }}
     />
   );
   // Ansehen geht immer, auch ohne Verbindung; gesperrt sind dann nur die Änderungen im Blatt.
@@ -1124,25 +1305,64 @@ export function OwnerShell({
           loadFailed={categories === null && archivedState.kind === 'failed'}
           archivedCounts={archivedCounts}
           why={blockedReason}
-          saving={itemBusy === 'categories'}
+          saving={sheetSaving}
           said={toast}
           onCreate={createCategory}
           onRename={renameCategory}
           onMove={moveCategory}
           onRemove={removeCategory}
-          onReload={loadMaintenance}
+          onReload={reloadMaintenance}
           onSay={say}
           onClose={() => {
             categoriesOpenRef.current = false;
             setCategoriesOpen(false);
+            setCategoriesFocus(undefined);
             focusSoon(CATEGORIES_KEY);
+          }}
+          onSizes={(category) => {
+            const shown = { id: category.id, name: category.name };
+            sizesOfRef.current = shown;
+            // Ab jetzt sagt eine späte Ablehnung der Kategorien die Seite an; das Blatt ist weg.
+            categoriesOpenRef.current = false;
+            setCategoriesOpen(false);
+            setSizesOf(shown);
+            // Ohne Größen in der Lesung: gleich noch einmal fragen.
+            if (category.sizes === undefined) void reloadMaintenance();
+          }}
+          onBlocked={say}
+          {...(categoriesFocus === undefined ? {} : { initialFocusKey: categoriesFocus })}
+        />
+      ) : null}
+      {sizesCategory === null ? null : (
+        <SizesSheet
+          key={sizesCategory.id}
+          category={sizesCategory}
+          itemName={itemName}
+          loadFailed={sizesCategory.sizes === undefined && !maintenanceLoading}
+          why={blockedReason}
+          saving={sheetSaving}
+          said={toast}
+          onCreate={(body) => createSize(sizesCategory.id, body)}
+          onRename={(id, name) => renameSize(sizesCategory.id, id, name)}
+          onMove={(id, position) => moveSize(sizesCategory.id, id, position)}
+          onRemove={(id) => removeSize(sizesCategory.id, id)}
+          onReload={reloadMaintenance}
+          onSay={say}
+          onClose={() => {
+            sizesOfRef.current = null;
+            categoriesOpenRef.current = true;
+            setSizesOf(null);
+            setCategoriesFocus(`cat-sizes-${sizesCategory.id}`);
+            setCategoriesOpen(true);
           }}
           onBlocked={say}
         />
-      ) : null}
+      )}
       {newOpen ? (
         <NewItemSheet
           categories={newCategories}
+          sizes={categories !== null ? 'ready' : maintenanceLoading ? 'loading' : 'failed'}
+          onReload={reloadMaintenance}
           why={blockedReason}
           saving={itemBusy === 'new'}
           said={toast}

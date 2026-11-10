@@ -26,7 +26,7 @@ describe('CreateMenuItemBodySchema', () => {
     category_id: CATEGORY_ID,
     name: 'Pizza Spezial (erfunden)',
     tax_rate: 'reduced',
-    variants: [{ name: 'klein', price_cents: 850 }],
+    prices: [{ size_id: 'b0b0b0b0-b0b0-4b0b-8b0b-000000000001', price_cents: 850 }],
     idempotency_key: KEY,
   };
 
@@ -36,13 +36,13 @@ describe('CreateMenuItemBodySchema', () => {
 
   it('accepts one price without sizes', () => {
     expect(
-      CreateMenuItemBodySchema.safeParse({ ...valid, variants: [], default_price_cents: 950 })
+      CreateMenuItemBodySchema.safeParse({ ...valid, prices: [], default_price_cents: 950 })
         .success,
     ).toBe(true);
   });
 
   it('accepts no price at all, so the core can answer price_missing', () => {
-    expect(CreateMenuItemBodySchema.safeParse({ ...valid, variants: [] }).success).toBe(true);
+    expect(CreateMenuItemBodySchema.safeParse({ ...valid, prices: [] }).success).toBe(true);
   });
 
   it('requires the idempotency key', () => {
@@ -64,12 +64,22 @@ describe('CreateMenuItemBodySchema', () => {
     );
   });
 
-  it('rejects the same size twice, also when only spaces differ', () => {
+  it('rejects the same size twice', () => {
     const twice = [
-      { name: 'klein', price_cents: 800 },
-      { name: ' klein ', price_cents: 900 },
+      { size_id: 'b0b0b0b0-b0b0-4b0b-8b0b-000000000001', price_cents: 800 },
+      { size_id: 'b0b0b0b0-b0b0-4b0b-8b0b-000000000001', price_cents: 900 },
     ];
-    expect(CreateMenuItemBodySchema.safeParse({ ...valid, variants: twice }).success).toBe(false);
+    expect(CreateMenuItemBodySchema.safeParse({ ...valid, prices: twice }).success).toBe(false);
+  });
+
+  it('rejects a size given by name instead of id (sizes belong to the category)', () => {
+    expect(
+      CreateMenuItemBodySchema.safeParse({
+        ...valid,
+        prices: [],
+        variants: [{ name: 'klein', price_cents: 850 }],
+      }).success,
+    ).toBe(false);
   });
 
   it('trims the name and rejects one of only spaces', () => {
@@ -91,7 +101,7 @@ describe('CreateMenuItemBodySchema', () => {
     expect(
       CreateMenuItemBodySchema.safeParse({
         ...valid,
-        variants: [{ name: 'klein', price_cents: price }],
+        prices: [{ size_id: 'b0b0b0b0-b0b0-4b0b-8b0b-000000000001', price_cents: price }],
       }).success,
     ).toBe(false);
   });
@@ -224,34 +234,31 @@ describe('limits at the boundary', () => {
     category_id: CATEGORY_ID,
     name: 'Pizza Spezial (erfunden)',
     tax_rate: 'reduced',
-    variants: [{ name: 'klein', price_cents: 850 }],
+    prices: [{ size_id: 'b0b0b0b0-b0b0-4b0b-8b0b-000000000001', price_cents: 850 }],
     idempotency_key: KEY,
   };
 
-  it('allows spaces inside a name but rejects a NUL character in name or size', () => {
+  it('allows spaces inside a name but rejects a NUL character in the name', () => {
     expect(CreateMenuItemBodySchema.safeParse({ ...base, name: 'Pizza mit Ei' }).success).toBe(
       true,
     );
     expect(CreateMenuItemBodySchema.safeParse({ ...base, name: 'Pizza\u0000Ei' }).success).toBe(
       false,
     );
-    expect(
-      CreateMenuItemBodySchema.safeParse({
-        ...base,
-        variants: [{ name: 'kl\u0000ein', price_cents: 850 }],
-      }).success,
-    ).toBe(false);
   });
 
   const sizes = (count: number) =>
-    Array.from({ length: count }, (_v, n) => ({ name: `Größe ${n}`, price_cents: 100 + n }));
+    Array.from({ length: count }, (_v, n) => ({
+      size_id: `b0b0b0b0-b0b0-4b0b-8b0b-${String(n).padStart(12, '0')}`,
+      price_cents: 100 + n,
+    }));
 
   it(`accepts up to ${MAX_MENU_ITEM_SIZES} sizes and rejects one more`, () => {
     expect(
-      CreateMenuItemBodySchema.safeParse({ ...base, variants: sizes(MAX_MENU_ITEM_SIZES) }).success,
+      CreateMenuItemBodySchema.safeParse({ ...base, prices: sizes(MAX_MENU_ITEM_SIZES) }).success,
     ).toBe(true);
     expect(
-      CreateMenuItemBodySchema.safeParse({ ...base, variants: sizes(MAX_MENU_ITEM_SIZES + 1) })
+      CreateMenuItemBodySchema.safeParse({ ...base, prices: sizes(MAX_MENU_ITEM_SIZES + 1) })
         .success,
     ).toBe(false);
   });

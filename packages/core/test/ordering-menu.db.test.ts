@@ -100,6 +100,21 @@ async function seedMenuFor(migrator: DbClient, label: string): Promise<Seeded> {
     });
   }
 
+  // Ein entfernter Preis (ADR 0054): Die Groesse „Party" hat fuer Margherita keinen gueltigen Preis mehr, ihr alter
+  // Aufpreis bleibt stehen. Weder Karte noch Kern bieten sie an.
+  const party = await seedVariant(migrator, t, margherita, {
+    name: 'Party',
+    priceCents: 1890,
+    sortOrder: 2,
+    archivedAt: ARCHIVED,
+  });
+  await seedOptionVariantPrice(migrator, t, {
+    itemId: margherita,
+    optionId: cheese,
+    variantId: party,
+    surchargeCents: 250,
+  });
+
   const salami = await seedItem(migrator, t, pizza, {
     name: 'Pizza Salami (erfunden)',
     itemNumber: '7',

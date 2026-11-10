@@ -29,7 +29,13 @@ export type ChangeMenuItemDetailsResult =
   | { readonly ok: true; readonly changed: boolean }
   | {
       readonly ok: false;
-      readonly error: 'forbidden' | 'not_found' | 'invalid_input' | 'item_number_taken';
+      readonly error:
+        | 'forbidden'
+        | 'not_found'
+        | 'invalid_input'
+        | 'item_number_taken'
+        // Groessen gehoeren der Kategorie: Ein Gericht mit Groessenpreisen wechselt sie nicht (ADR 0054).
+        | 'sizes_differ';
     };
 
 export type ChangeMenuItemLegalResult =
@@ -70,6 +76,11 @@ export async function changeMenuItemDetails(
   if (!nameChanged && !numberChanged && !categoryChanged) return { ok: true, changed: false };
 
   if (categoryChanged) {
+    const sized = await tx.execute<{ ok: number }>(
+      sql`select 1 as ok from menu_item_variants
+           where item_id = ${data.item_id} and size_id is not null and archived_at is null limit 1`,
+    );
+    if (sized.rows[0] !== undefined) return { ok: false, error: 'sizes_differ' };
     // Vorab pruefen wie beim Anlegen: eine fremde Kategorie ist per RLS unsichtbar und waere sonst erst ein
     // FK-Fehler statt `not_found`; eine entfernte nimmt kein Gericht mehr auf.
     if (!(await lockOpenCategory(tx, categoryId))) return { ok: false, error: 'not_found' };

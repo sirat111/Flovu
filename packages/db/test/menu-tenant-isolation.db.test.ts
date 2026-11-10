@@ -1,7 +1,13 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
-import { seedCategory, seedItem, seedMenu, seedVariant } from './helpers/seed-menu.js';
+import {
+  seedCategory,
+  seedCategorySize,
+  seedItem,
+  seedMenu,
+  seedVariant,
+} from './helpers/seed-menu.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
 // Zwei-Tenant-Test je Karten-Tabelle (Pflicht, Skill fluvo-multi-tenant) gegen echtes
@@ -14,9 +20,16 @@ interface SeededMenuTree {
   readonly categoryId: string;
   readonly itemId: string;
   readonly variantId: string;
+  readonly sizeId: string;
 }
 
-const TABLES = ['menus', 'menu_categories', 'menu_items', 'menu_item_variants'] as const;
+const TABLES = [
+  'menus',
+  'menu_categories',
+  'menu_category_sizes',
+  'menu_items',
+  'menu_item_variants',
+] as const;
 
 describe('menu tenant isolation via RLS (fluvo_app)', () => {
   let app: Client;
@@ -30,8 +43,9 @@ describe('menu tenant isolation via RLS (fluvo_app)', () => {
     const menuId = await seedMenu(migrator, tenantId);
     const categoryId = await seedCategory(migrator, tenantId, menuId);
     const itemId = await seedItem(migrator, tenantId, categoryId);
-    const variantId = await seedVariant(migrator, tenantId, itemId);
-    return { menuId, categoryId, itemId, variantId };
+    const sizeId = await seedCategorySize(migrator, tenantId, categoryId, { name: 'klein' });
+    const variantId = await seedVariant(migrator, tenantId, itemId, { name: 'klein' });
+    return { menuId, categoryId, itemId, variantId, sizeId };
   }
 
   beforeAll(async () => {
@@ -98,6 +112,51 @@ describe('menu tenant isolation via RLS (fluvo_app)', () => {
         ),
       ),
     ).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('composite FK forbids a price of A in a size of B (23503)', async () => {
+    await expect(
+      runAsTenant(app, tenantA.id, () =>
+        app.query(
+          `insert into menu_item_variants (tenant_id, item_id, size_id, price_cents)
+           values ($1, $2, $3, 500)`,
+          [tenantA.id, treeA.itemId, treeB.sizeId],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('composite FK forbids a size of A in a category of B (23503)', async () => {
+    await expect(
+      runAsTenant(app, tenantA.id, () =>
+        app.query(
+          `insert into menu_category_sizes (tenant_id, category_id, name) values ($1, $2, 'Party')`,
+          [tenantA.id, treeB.categoryId],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('denies a size row for tenant B while acting as A (WITH CHECK, 42501)', async () => {
+    await expect(
+      runAsTenant(app, tenantA.id, () =>
+        app.query(
+          `insert into menu_category_sizes (tenant_id, category_id, name) values ($1, $2, 'Party')`,
+          [tenantB.id, treeB.categoryId],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it("renaming tenant B's size while acting as A affects 0 rows", async () => {
+    const affected = await runAsTenant(app, tenantA.id, async () => {
+      const res = await app.query(
+        `update menu_category_sizes set name = 'gekapert' where id = $1`,
+        [treeB.sizeId],
+      );
+      return res.rowCount;
+    });
+    expect(affected).toBe(0);
   });
 
   it('composite FK forbids an item of A pointing at a category of B (23503)', async () => {

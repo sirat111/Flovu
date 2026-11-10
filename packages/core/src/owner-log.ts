@@ -17,6 +17,10 @@ import {
   MenuItemAvailabilityPayloadSchema,
   MenuItemDetailsPayloadSchema,
   MenuItemPricePayloadSchema,
+  MenuItemPriceRemovedPayloadSchema,
+  CategorySizeArchivedPayloadSchema,
+  CategorySizeMovedPayloadSchema,
+  CategorySizeRefPayloadSchema,
   MenuItemRefPayloadSchema,
   MenuItemTaxRatePayloadSchema,
   MenuOptionCreatedPayloadSchema,
@@ -93,6 +97,7 @@ interface Wanted {
   readonly orders: Set<string>;
   readonly items: Set<string>;
   readonly variants: Set<string>;
+  readonly sizes: Set<string>;
   readonly ingredients: Set<string>;
   readonly options: Set<string>;
   readonly zones: Set<string>;
@@ -105,6 +110,7 @@ interface Names {
   readonly orders: ReadonlyMap<string, string | null>;
   readonly items: ReadonlyMap<string, string | null>;
   readonly variants: ReadonlyMap<string, string | null>;
+  readonly sizes: ReadonlyMap<string, string | null>;
   readonly ingredients: ReadonlyMap<string, string | null>;
   readonly options: ReadonlyMap<string, string | null>;
   readonly zones: ReadonlyMap<string, string | null>;
@@ -318,6 +324,45 @@ function pendingOf(
         want.categories.add(p.category_id);
         return calm((n) => ({ type, category: name(n.categories, p.category_id) }));
       });
+    case 'menu_item.price_removed':
+      return read(MenuItemPriceRemovedPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.variants.add(p.variant_id);
+        return calm((n) => ({ type, item: itemName(n), variant: name(n.variants, p.variant_id) }));
+      });
+    case 'menu_category_size.created':
+    case 'menu_category_size.renamed':
+      return read(CategorySizeRefPayloadSchema, payload, (p) => {
+        want.categories.add(p.category_id);
+        want.sizes.add(p.size_id);
+        return calm((n) => ({
+          type,
+          category: name(n.categories, p.category_id),
+          size: name(n.sizes, p.size_id),
+        }));
+      });
+    case 'menu_category_size.archived':
+      return read(CategorySizeArchivedPayloadSchema, payload, (p) => {
+        want.categories.add(p.category_id);
+        want.sizes.add(p.size_id);
+        return calm((n) => ({
+          type,
+          category: name(n.categories, p.category_id),
+          size: name(n.sizes, p.size_id),
+        }));
+      });
+    case 'menu_category_size.moved':
+      return read(CategorySizeMovedPayloadSchema, payload, (p) => {
+        want.categories.add(p.category_id);
+        want.sizes.add(p.size_id);
+        return calm((n) => ({
+          type,
+          category: name(n.categories, p.category_id),
+          size: name(n.sizes, p.size_id),
+          from_position: p.from,
+          to_position: p.to,
+        }));
+      });
     case 'menu_category.moved':
       return read(MenuCategoryMovedPayloadSchema, payload, (p) => {
         want.categories.add(p.category_id);
@@ -452,7 +497,17 @@ async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
     categories: await namesFrom(tx, sql`select id, name from menu_categories`, want.categories),
     orders: await namesFrom(tx, sql`select id, order_number as name from orders`, want.orders),
     items: await namesFrom(tx, sql`select id, name from menu_items`, want.items),
-    variants: await namesFrom(tx, sql`select id, name from menu_item_variants`, want.variants),
+    // Der Name einer Groesse steht an der Kategorie (ADR 0054), der eines Einheitspreises an der Variante.
+    variants: await namesFrom(
+      tx,
+      sql`select id, name from (
+            select v.id, v.tenant_id, coalesce(s.name, v.name) as name
+              from menu_item_variants v
+              left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = v.tenant_id
+          ) as named`,
+      want.variants,
+    ),
+    sizes: await namesFrom(tx, sql`select id, name from menu_category_sizes`, want.sizes),
     ingredients: await namesFrom(
       tx,
       sql`select id, name from menu_item_ingredients`,
@@ -519,6 +574,7 @@ export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<Ow
     orders: new Set(),
     items: new Set(),
     variants: new Set(),
+    sizes: new Set(),
     ingredients: new Set(),
     options: new Set(),
     zones: new Set(),

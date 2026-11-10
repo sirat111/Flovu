@@ -1,41 +1,36 @@
 import { describe, expect, it } from 'vitest';
-// Verhaltenstest fuer die reine Standardvariante-Invariante (FA-12). Jeder Artikel hat
-// mindestens eine Variante; ein Artikel OHNE Groesse bekommt GENAU EINE Standardvariante mit dem
-// einen Preis. Der Preis kommt immer aus der Variante — es gibt
-// keinen Artikel-Grundpreis. Ohne jeden Preis entsteht keine Variante (das „ohne Preis kein
-// Datensatz" entscheidet dann der Kern-Befehl).
+// Verhaltenstest fuer die reine Standardvariante-Invariante (FA-12, ADR 0054). Jeder Artikel hat mindestens einen
+// Preis; ein Artikel OHNE Groessen bekommt GENAU EINE Standardvariante ohne Groesse mit dem einen Preis, sonst je Groesse
+// der Kategorie einen. Es gibt keinen Artikel-Grundpreis. Ohne jeden Preis entsteht keine Variante (das „ohne Preis
+// kein Datensatz" entscheidet dann der Kern-Befehl).
 import { resolveItemVariants } from '@fluvo/core';
 
-// Erwartete Form einer aufgeloesten Variante (nur fuer die Lambda-Annotation im Test; die maßgebliche
-// Definition liegt in `@fluvo/schemas`/`@fluvo/core`).
-interface ResolvedVariant {
-  readonly name: string;
-  readonly price_cents: number;
-}
+const SMALL = '0c0c0c0c-0c0c-4c0c-8c0c-000000000001';
+const LARGE = '0c0c0c0c-0c0c-4c0c-8c0c-000000000002';
 
 describe('resolveItemVariants', () => {
-  it('creates exactly one standard variant for a sizeless item (price from default)', () => {
-    const variants = resolveItemVariants({ variants: [], defaultPriceCents: 500 });
-    expect(variants).toHaveLength(1);
-    expect(variants[0]?.price_cents).toBe(500);
+  it('creates exactly one standard variant without size for a sizeless item', () => {
+    expect(resolveItemVariants({ prices: [], defaultPriceCents: 500 })).toEqual([
+      { size_id: null, price_cents: 500 },
+    ]);
   });
 
-  it('keeps the given sizes unchanged when variants are provided', () => {
-    const variants = resolveItemVariants({
-      variants: [
-        { name: 'klein', price_cents: 790 },
-        { name: 'groß', price_cents: 990 },
-      ],
-      defaultPriceCents: null,
-    });
-    const list: readonly ResolvedVariant[] = variants;
-    expect(list).toHaveLength(2);
-    expect(list.map((v: ResolvedVariant) => v.name)).toEqual(['klein', 'groß']);
-    expect(list.map((v: ResolvedVariant) => v.price_cents)).toEqual([790, 990]);
+  it('keeps one price per given size of the category, in the given order', () => {
+    expect(
+      resolveItemVariants({
+        prices: [
+          { size_id: SMALL, price_cents: 790 },
+          { size_id: LARGE, price_cents: 990 },
+        ],
+        defaultPriceCents: null,
+      }),
+    ).toEqual([
+      { size_id: SMALL, price_cents: 790 },
+      { size_id: LARGE, price_cents: 990 },
+    ]);
   });
 
-  it('yields no variant when there is neither a size nor a default price', () => {
-    const variants = resolveItemVariants({ variants: [], defaultPriceCents: null });
-    expect(variants).toHaveLength(0);
+  it('yields no variant when there is neither a size price nor a default price', () => {
+    expect(resolveItemVariants({ prices: [], defaultPriceCents: null })).toHaveLength(0);
   });
 });

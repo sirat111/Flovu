@@ -1,19 +1,24 @@
 import {
+  CreateCategorySizeResponseSchema,
   CreateMenuCategoryResponseSchema,
   CreateMenuItemIngredientResponseSchema,
   CreateMenuItemResponseSchema,
   CreateMenuOptionResponseSchema,
-  ErrorCodeResponseSchema,
+  MenuConflictResponseSchema,
   MenuCategoryCommandResponseSchema,
   MenuItemCommandResponseSchema,
   MenuItemIngredientCommandResponseSchema,
   MenuMaintenanceSchema,
   MenuOptionCommandResponseSchema,
+  MenuSizeCommandResponseSchema,
+  SetMenuItemSizePriceResponseSchema,
   type ChangeMenuItemDetailsBody,
   type ChangeMenuItemLegalBody,
   type ChangeMenuItemPricesBody,
   type ChangeMenuOptionPricesBody,
+  type CreateCategorySizeBody,
   type CreateMenuCategoryBody,
+  type SetMenuItemSizePriceBody,
   type CreateMenuItemBody,
   type CreateMenuItemIngredientBody,
   type CreateMenuOptionBody,
@@ -48,6 +53,14 @@ type Rejection =
   | { readonly status: 'confirmation_stale' }
   // Die Kategorie hat noch Gerichte, auch von der Karte genommene: Es wurde nichts entfernt.
   | { readonly status: 'category_not_empty' }
+  // Groessen (ADR 0054): zu viele in der Kategorie, Gericht mit Einheitspreis, letzter Preis eines Gerichts, Gericht mit
+  // Groessenpreisen in eine andere Kategorie.
+  | { readonly status: 'too_many_sizes' }
+  | { readonly status: 'has_single_price' }
+  | { readonly status: 'last_price' }
+  | { readonly status: 'sizes_differ' }
+  // Diese Gerichte auf der Karte haetten danach keinen Preis mehr.
+  | { readonly status: 'would_leave_item_without_price'; readonly itemIds: readonly string[] }
   | { readonly status: 'not_found' }
   | { readonly status: 'forbidden' }
   | { readonly status: 'invalid' }
@@ -76,6 +89,15 @@ export type CreateCategoryOutcome =
 
 // Umbenennen, Verschieben und Entfernen einer Kategorie.
 export type CategoryCommandOutcome = IngredientCommandOutcome;
+
+export type CreateSizeOutcome = { readonly status: 'ok'; readonly sizeId: string } | Rejection;
+
+// Umbenennen, Verschieben und Entfernen einer Groesse, Preis je Groesse entfernen.
+export type SizeCommandOutcome = IngredientCommandOutcome;
+
+// Preis je Groesse setzen: dazu die ID des Preises.
+export type SetSizePriceOutcome =
+  { readonly status: 'ok'; readonly changed: boolean; readonly variantId: string } | Rejection;
 
 export type MaintenanceResult =
   | { readonly status: 'ok'; readonly maintenance: MenuMaintenance }
@@ -113,6 +135,12 @@ export interface OwnerMenuApi {
   // `position`: der Platz ab 0, an dem die Kategorie danach steht.
   moveCategory(categoryId: string, position: number): Promise<CategoryCommandOutcome>;
   removeCategory(categoryId: string): Promise<CategoryCommandOutcome>;
+  createSize(categoryId: string, body: CreateCategorySizeBody): Promise<CreateSizeOutcome>;
+  renameSize(sizeId: string, name: string): Promise<SizeCommandOutcome>;
+  moveSize(sizeId: string, position: number): Promise<SizeCommandOutcome>;
+  removeSize(sizeId: string): Promise<SizeCommandOutcome>;
+  setSizePrice(itemId: string, body: SetMenuItemSizePriceBody): Promise<SetSizePriceOutcome>;
+  removeSizePrice(itemId: string, sizeId: string): Promise<SizeCommandOutcome>;
 }
 
 const API_BASE = '/api';
@@ -126,6 +154,10 @@ const KNOWN_CONFLICTS = [
   'idempotency_key_reused',
   'confirmation_stale',
   'category_not_empty',
+  'too_many_sizes',
+  'has_single_price',
+  'last_price',
+  'sizes_differ',
 ] as const;
 
 function isTransportFailure(result: { readonly status: string }): result is TransportFailure {
@@ -143,7 +175,10 @@ async function rejectionOf(res: Response): Promise<Rejection> {
     case 404:
       return { status: 'not_found' };
     case 409: {
-      const body = await readParsed(res, ErrorCodeResponseSchema);
+      const body = await readParsed(res, MenuConflictResponseSchema);
+      if (body?.error === 'would_leave_item_without_price' && body.item_ids !== undefined) {
+        return { status: body.error, itemIds: body.item_ids };
+      }
       const known = KNOWN_CONFLICTS.find((code) => code === body?.error);
       return known === undefined ? UNCLEAR : { status: known };
     }
@@ -219,6 +254,14 @@ export function createOwnerMenuApi(
     return post<CategoryCommandOutcome>(path, body, async (res) => {
       if (res.status !== 200) return rejectionOf(res);
       const parsed = await readParsed(res, MenuCategoryCommandResponseSchema);
+      return parsed === undefined ? UNCLEAR : { status: 'ok', changed: parsed.changed };
+    });
+  }
+
+  async function sizeCommand(path: string, body: unknown): Promise<SizeCommandOutcome> {
+    return post<SizeCommandOutcome>(path, body, async (res) => {
+      if (res.status !== 200) return rejectionOf(res);
+      const parsed = await readParsed(res, MenuSizeCommandResponseSchema);
       return parsed === undefined ? UNCLEAR : { status: 'ok', changed: parsed.changed };
     });
   }
@@ -336,6 +379,40 @@ export function createOwnerMenuApi(
 
     removeCategory(categoryId) {
       return categoryCommand(category(categoryId, 'archive'), {});
+    },
+
+    createSize(categoryId, body) {
+      return post<CreateSizeOutcome>(category(categoryId, 'sizes'), body, async (res) => {
+        if (res.status !== 201) return rejectionOf(res);
+        const parsed = await readParsed(res, CreateCategorySizeResponseSchema);
+        return parsed === undefined ? UNCLEAR : { status: 'ok', sizeId: parsed.sizeId };
+      });
+    },
+
+    renameSize(sizeId, name) {
+      return sizeCommand(`/menu/sizes/${encodeURIComponent(sizeId)}/name`, { name });
+    },
+
+    moveSize(sizeId, position) {
+      return sizeCommand(`/menu/sizes/${encodeURIComponent(sizeId)}/position`, { position });
+    },
+
+    removeSize(sizeId) {
+      return sizeCommand(`/menu/sizes/${encodeURIComponent(sizeId)}/archive`, {});
+    },
+
+    setSizePrice(itemId, body) {
+      return post<SetSizePriceOutcome>(item(itemId, 'size-price'), body, async (res) => {
+        if (res.status !== 200) return rejectionOf(res);
+        const parsed = await readParsed(res, SetMenuItemSizePriceResponseSchema);
+        return parsed === undefined
+          ? UNCLEAR
+          : { status: 'ok', changed: parsed.changed, variantId: parsed.variantId };
+      });
+    },
+
+    removeSizePrice(itemId, sizeId) {
+      return sizeCommand(item(itemId, 'size-price/remove'), { size_id: sizeId });
     },
   };
 }

@@ -123,7 +123,7 @@ const VARIANT = '44444444-4444-4444-8444-444444444444';
 
 describe('getMaintenance', () => {
   const read = {
-    categories: [{ id: CATEGORY, name: 'Pizza (erfunden)' }],
+    categories: [{ id: CATEGORY, name: 'Pizza (erfunden)', sizes: [] }],
     archived: [
       {
         id: ITEM,
@@ -134,7 +134,9 @@ describe('getMaintenance', () => {
         variants: [{ id: VARIANT, name: 'klein', price_cents: 800 }],
       },
     ],
-    items: [{ id: VARIANT, tax_rate: 'reduced', allergens: ['gluten'], removed_options: [] }],
+    items: [
+      { id: VARIANT, tax_rate: 'reduced', allergens: ['gluten'], removed_options: [], sizes: [] },
+    ],
   };
 
   it('reads the categories and the dishes taken off the menu', async () => {

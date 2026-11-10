@@ -19,7 +19,7 @@ import {
 } from '@fluvo/schemas';
 import { lockOpenCategory } from './menu-category-commands.js';
 import { assertMenuEditRole } from './menu-edit-role.js';
-import { resolveItemVariants } from './variants.js';
+import { resolveItemVariants, STANDARD_VARIANT_NAME } from './variants.js';
 import type { Clock, IdSource } from './deps.js';
 import { assertAffected, assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
@@ -56,6 +56,11 @@ export type MenuItemCommandResult =
   | { readonly ok: true; readonly changed: boolean }
   | { readonly ok: false; readonly error: 'forbidden' | 'not_found' | 'invalid_input' };
 
+// Wiederherstellen kennt zusaetzlich `price_missing`: Das Gericht hat keinen Preis mehr (seine Groesse wurde entfernt,
+// ADR 0054), und auf der Karte steht nie ein Gericht ohne Preis.
+export type RestoreMenuItemResult =
+  MenuItemCommandResult | { readonly ok: false; readonly error: 'price_missing' };
+
 export async function createMenuItem(
   tx: Tx,
   input: CreateMenuItemInput,
@@ -76,14 +81,24 @@ export async function createMenuItem(
 
   // Ohne jeden Preis entsteht keine Variante und damit kein Artikel (FA-12).
   const resolved = resolveItemVariants({
-    variants: data.variants.map((v) => ({ name: v.name, price_cents: v.price_cents })),
+    prices: data.prices,
     defaultPriceCents: data.default_price_cents ?? null,
   });
   if (resolved.length === 0) return { ok: false, error: 'price_missing' };
 
   // Vorab pruefen, sonst scheiterte eine fremde (per RLS unsichtbare) Rubrik erst am FK mit 23503
-  // statt mit typisiertem `not_found`. Eine entfernte Kategorie nimmt kein Gericht mehr auf.
+  // statt mit typisiertem `not_found`. Eine entfernte Kategorie nimmt kein Gericht mehr auf. Die geteilte Sperre haelt
+  // auch ihre Groessen: Entfernen wartet (ADR 0054).
   if (!(await lockOpenCategory(tx, data.category_id))) return { ok: false, error: 'not_found' };
+  // Preise nur in nicht entfernten Groessen dieser Kategorie.
+  const sizes = await tx.execute<{ id: string; sort_order: string | number }>(sql`
+    select id, sort_order from menu_category_sizes
+     where tenant_id = ${TENANT} and category_id = ${data.category_id} and archived_at is null
+  `);
+  const sizeOrder = new Map(sizes.rows.map((s) => [s.id, Number(s.sort_order)]));
+  if (resolved.some((v) => v.size_id !== null && !sizeOrder.has(v.size_id.toLowerCase()))) {
+    return { ok: false, error: 'not_found' };
+  }
 
   const itemId = deps.newId();
   const allergens = data.allergens ?? [];
@@ -106,15 +121,16 @@ export async function createMenuItem(
   }
 
   const variantIds: string[] = [];
-  let sortOrder = 0;
   for (const variant of resolved) {
     const variantId = deps.newId();
+    const sizeId = variant.size_id === null ? null : variant.size_id.toLowerCase();
     await tx.execute(sql`
-      insert into menu_item_variants (id, tenant_id, item_id, name, price_cents, sort_order)
-      values (${variantId}, ${TENANT}, ${itemId}, ${variant.name}, ${variant.price_cents}, ${sortOrder})
+      insert into menu_item_variants (id, tenant_id, item_id, size_id, name, price_cents, sort_order)
+      values (${variantId}, ${TENANT}, ${itemId}, ${sizeId},
+              ${sizeId === null ? STANDARD_VARIANT_NAME : null}, ${variant.price_cents},
+              ${sizeId === null ? 0 : (sizeOrder.get(sizeId) ?? 0)})
     `);
     variantIds.push(variantId);
-    sortOrder += 1;
   }
 
   // Anfangs-Steuersatz und -Allergene gehoeren in den Audit-Trail, spaetere Aenderungen beziehen sich
@@ -172,6 +188,42 @@ export async function readMenuMaintenance(
 ): Promise<MenuMaintenance> {
   // Ohne die entfernten; je Kategorie die Zahl ihrer Gerichte, auch der von der Karte genommenen (nur leere lassen sich
   // entfernen).
+  const sizeRows = await tx.execute<{
+    id: string;
+    category_id: string;
+    name: string;
+    priced_items: string | number;
+    sole_items: string | number;
+  }>(sql`
+    select s.id, s.category_id, s.name,
+           (select count(*) from menu_item_variants v
+             where v.tenant_id = s.tenant_id and v.size_id = s.id and v.archived_at is null) as priced_items,
+           (select count(*) from menu_item_variants v
+              join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
+             where v.tenant_id = s.tenant_id and v.size_id = s.id and v.archived_at is null
+               and i.archived_at is null
+               and not exists (select 1 from menu_item_variants o
+                                where o.tenant_id = v.tenant_id and o.item_id = v.item_id
+                                  and o.archived_at is null and o.id <> v.id)) as sole_items
+      from menu_category_sizes s
+     where s.tenant_id = ${TENANT} and s.archived_at is null
+     order by s.sort_order, s.id
+  `);
+  const sizesByCategory = new Map<
+    string,
+    { id: string; name: string; priced_items: number; sole_items: number }[]
+  >();
+  for (const s of sizeRows.rows) {
+    const size = {
+      id: s.id,
+      name: s.name,
+      priced_items: Number(s.priced_items),
+      sole_items: Number(s.sole_items),
+    };
+    const list = sizesByCategory.get(s.category_id);
+    if (list === undefined) sizesByCategory.set(s.category_id, [size]);
+    else list.push(size);
+  }
   const categories = await tx.execute<{
     id: string;
     name: string;
@@ -196,11 +248,12 @@ export async function readMenuMaintenance(
     name: string;
     price_cents: string | number;
   }>(sql`
-    select v.id, v.item_id, v.name, v.price_cents
+    select v.id, v.item_id, coalesce(s.name, v.name) as name, v.price_cents
       from menu_item_variants v
       join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
-     where v.tenant_id = ${TENANT} and i.archived_at is not null
-     order by v.sort_order, v.id
+      left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = v.tenant_id
+     where v.tenant_id = ${TENANT} and i.archived_at is not null and v.archived_at is null
+     order by coalesce(s.sort_order, v.sort_order), v.id
   `);
   const sizesByItem = new Map<string, { id: string; name: string; price_cents: number }[]>();
   for (const v of variants.rows) {
@@ -244,17 +297,38 @@ export async function readMenuMaintenance(
     if (list === undefined) removedByItem.set(r.item_id, [option]);
     else list.push(option);
   }
+  // Welche Groesse welcher Preis ist, fuer die Preisfelder je Groesse der Kategorie.
+  const sized = await tx.execute<{ id: string; item_id: string; size_id: string }>(sql`
+    select v.id, v.item_id, v.size_id
+      from menu_item_variants v
+      join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
+     where v.tenant_id = ${TENANT} and v.size_id is not null and v.archived_at is null
+       and i.archived_at is null
+     order by v.id
+  `);
+  const pricedSizes = new Map<string, { variant_id: string; size_id: string }[]>();
+  for (const v of sized.rows) {
+    const entry = { variant_id: v.id, size_id: v.size_id };
+    const list = pricedSizes.get(v.item_id);
+    if (list === undefined) pricedSizes.set(v.item_id, [entry]);
+    else list.push(entry);
+  }
   const facts: MaintenanceItem[] = [];
   for (const row of onMenu.rows) {
     const item = MaintenanceItemSchema.safeParse({
       ...row,
       removed_options: removedByItem.get(row.id) ?? [],
+      sizes: pricedSizes.get(row.id) ?? [],
     });
     if (item.success) facts.push(item.data);
     else options.onInvalid?.(row.id);
   }
   return MenuMaintenanceSchema.parse({
-    categories: categories.rows.map((c) => ({ ...c, item_count: Number(c.item_count) })),
+    categories: categories.rows.map((c) => ({
+      ...c,
+      item_count: Number(c.item_count),
+      sizes: sizesByCategory.get(c.id) ?? [],
+    })),
     archived,
     items: facts,
   });
@@ -301,7 +375,7 @@ export async function restoreMenuItem(
   tx: Tx,
   input: MenuItemActionInput,
   _deps: Clock,
-): Promise<MenuItemCommandResult> {
+): Promise<RestoreMenuItemResult> {
   const parsed = MenuItemActionInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const data = parsed.data;
@@ -312,6 +386,12 @@ export async function restoreMenuItem(
   const archivedAt = await lockArchivedAt(tx, data.item_id);
   if (archivedAt === undefined) return { ok: false, error: 'not_found' };
   if (archivedAt === null) return { ok: true, changed: false };
+  // Auf der Karte steht nie ein Gericht ohne Preis.
+  const priced = await tx.execute<{ ok: number }>(sql`
+    select 1 as ok from menu_item_variants
+     where tenant_id = ${TENANT} and item_id = ${data.item_id} and archived_at is null limit 1
+  `);
+  if (priced.rows[0] === undefined) return { ok: false, error: 'price_missing' };
 
   const upd = await tx.execute(
     sql`update menu_items set archived_at = null where id = ${data.item_id} and archived_at is not null`,
@@ -382,7 +462,7 @@ export async function updateMenuItem(
   const priceChanges: { variant_id: string; from: number; to: number }[] = [];
   for (const vp of sorted) {
     const vRes = await tx.execute<{ price_cents: string | number }>(
-      sql`select price_cents from menu_item_variants where id = ${vp.variant_id} and item_id = ${data.item_id} for update`,
+      sql`select price_cents from menu_item_variants where id = ${vp.variant_id} and item_id = ${data.item_id} and archived_at is null for update`,
     );
     const current = vRes.rows[0];
     if (current === undefined) return { ok: false, error: 'not_found' };

@@ -38,6 +38,11 @@ export type CreateMenuOptionResult =
         | 'idempotency_key_reused';
     };
 
+// Wiederherstellen kennt zusaetzlich `price_missing`: Das Gericht bekam waehrend der Entfernung einen Preis in einer
+// Groesse, fuer die das Extra keinen Aufpreis hat (ADR 0054). Erst den Aufpreis setzen, dann wiederherstellen.
+export type RestoreMenuOptionResult =
+  MenuOptionCommandResult | { readonly ok: false; readonly error: 'price_missing' };
+
 // `changed:false`: Der Zielzustand bestand schon, es wurde kein Ereignis geschrieben.
 export type MenuOptionCommandResult =
   | { readonly ok: true; readonly changed: boolean }
@@ -53,7 +58,7 @@ const byVariantId = (a: OptionSurcharge, b: OptionSurcharge) =>
 async function sizesOf(tx: Tx, itemId: string): Promise<readonly string[]> {
   const res = await tx.execute<{ id: string }>(sql`
     select id from menu_item_variants
-     where tenant_id = ${TENANT} and item_id = ${itemId}
+     where tenant_id = ${TENANT} and item_id = ${itemId} and archived_at is null
      order by sort_order, id
   `);
   return res.rows.map((r) => r.id);
@@ -287,7 +292,7 @@ export async function restoreMenuOption(
   tx: Tx,
   input: MenuOptionActionInput,
   _deps: Clock,
-): Promise<MenuOptionCommandResult> {
+): Promise<RestoreMenuOptionResult> {
   const parsed = MenuOptionActionInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'invalid_input' };
   const data = parsed.data;
@@ -299,6 +304,19 @@ export async function restoreMenuOption(
     return { ok: false, error: 'not_found' };
   }
   if (current.archived_at === null) return { ok: true, changed: false };
+
+  // Die geteilte Sperre auf das Gericht wartet auf einen laufenden Preis-Befehl; danach ist jede aktive Groesse sichtbar.
+  await tx.execute(
+    sql`select 1 from menu_items where id = ${current.item_id} and tenant_id = ${TENANT} for share`,
+  );
+  const unpriced = await tx.execute<{ id: string }>(sql`
+    select v.id from menu_item_variants v
+     where v.tenant_id = ${TENANT} and v.item_id = ${current.item_id} and v.archived_at is null
+       and not exists (select 1 from menu_option_variant_prices p
+                        where p.tenant_id = ${TENANT} and p.option_id = ${data.option_id} and p.variant_id = v.id)
+     limit 1
+  `);
+  if (unpriced.rows[0] !== undefined) return { ok: false, error: 'price_missing' };
 
   // Ein inzwischen gleichnamiges aktives Extra laesst den Unique-Index entscheiden; der SAVEPOINT haelt die
   // Transaktion benutzbar.

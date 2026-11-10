@@ -14,6 +14,7 @@ import {
   type ChangeMenuItemLegalBody,
   type MaintenanceCategory,
   type MaintenanceItem,
+  type SetMenuItemSizePriceBody,
   type TaxRate,
 } from '@fluvo/schemas';
 import { DisclosureIcon } from '../icons';
@@ -42,7 +43,8 @@ import {
 } from './legal-text';
 import { AMOUNT_ERROR, BUSY_WHY, hasNoSizes, priceLabel } from './menu-text';
 
-// Blatt eines Gerichts (Prototyp inhaber-speisekarte): Preis je Größe, Name, Nummer und Kategorie, Extras mit
+// Blatt eines Gerichts (Prototyp inhaber-speisekarte, ADR 0054): Preis je Größe der Kategorie (leer heißt: in dieser
+// Größe nicht bestellbar; eine neue Größe braucht die Aufpreise der Extras), Name, Nummer und Kategorie, Extras mit
 // Aufpreis je Größe, die Zutaten, Allergene und Steuersatz und „Von der Karte nehmen“. Beträge werden hier nur vom Text in Cent gewandelt; ob etwas
 // gilt, sagt der Server, und was danach dasteht, kommt aus der Karte (Regel 5). Geschickt wird nur, was sich geändert
 // hat; Allergene und Steuersatz erst nach der Warnung, die der Aufrufer zeigt.
@@ -50,6 +52,9 @@ import { AMOUNT_ERROR, BUSY_WHY, hasNoSizes, priceLabel } from './menu-text';
 export const ARCHIVE_ASK_KEY = 'archive-ask';
 export const SAVE_KEY = 'item-save';
 const NAME_ERROR = 'Bitte einen Namen eingeben.';
+const SURCHARGE_ERROR = 'Bitte den Aufpreis eingeben, auch 0,00.';
+export const LAST_PRICE =
+  'Mindestens ein Preis muss bleiben. Zum Ausblenden „Von der Karte nehmen“.';
 
 export interface PriceChange {
   readonly variant_id: string;
@@ -58,7 +63,10 @@ export interface PriceChange {
 
 // Ungespeicherte Eingaben des offenen Gerichts; sie überdauern die Rückfragen, nicht das Schließen.
 export interface ItemDraft {
+  // Je Preisfeld: bei Größen der Kategorie unter der ID der Größe, sonst unter der ID der Variante.
   readonly prices: Readonly<Record<string, string>>;
+  // Aufpreise der Extras für eine Größe, die erst einen Preis bekommt, je `freshKey`.
+  readonly fresh: Readonly<Record<string, string>>;
   readonly name: string;
   readonly number: string;
   readonly categoryId: string | null;
@@ -73,6 +81,10 @@ export interface ItemPlan {
   readonly name: string;
   readonly details: ChangeMenuItemDetailsBody | null;
   readonly prices: readonly PriceChange[];
+  // Größen der Kategorie, die einen Preis bekommen, mit den Aufpreisen aller Extras.
+  readonly added: readonly SetMenuItemSizePriceBody[];
+  // Größen, deren Preis wegfällt (leeres Feld).
+  readonly removed: readonly string[];
   readonly extras: readonly ExtraPriceChange[];
   readonly legal: {
     readonly body: ChangeMenuItemLegalBody;
@@ -81,8 +93,9 @@ export interface ItemPlan {
 }
 
 // Eine Ablehnung des Servers, die das Blatt zeigt: an der Nummer oder unten am Speichern.
+// `prices`: an der Preisgruppe (kein Preis bliebe), `number`: am Feld der Nummer, `form`: über „Speichern“.
 export interface SaveFailure {
-  readonly field: 'number' | 'form';
+  readonly field: 'number' | 'prices' | 'form';
   readonly text: string;
 }
 
@@ -104,6 +117,67 @@ export interface ItemSheetProps extends IngredientsSheetProps {
   readonly initialFailure: SaveFailure | null;
 }
 
+const freshKey = (optionId: string, sizeId: string) => `${optionId}|${sizeId}`;
+
+// Ein Preisfeld: eine Größe der Kategorie (mit oder ohne Preis) oder, ohne Größen, der eine Preis des Gerichts.
+interface PriceField {
+  readonly key: string;
+  readonly name: string;
+  readonly sizeId: string | null;
+  readonly variant: { readonly id: string; readonly price_cents: Cents } | null;
+  // Ein Preis, dessen Größe die Kategorie nicht (mehr) führt; die Beschriftung sagt es.
+  readonly outside: boolean;
+}
+
+// Felder in der Reihenfolge der Kategorie. Welche Variante zu welcher Größe gehört, sagt die Pflege-Lesung; fehlt sie
+// (älterer Server), gilt der gleiche Name. Ohne bekannte Größen bleibt es bei den Preisen des Gerichts.
+function priceFields(
+  item: ItemSheetProps['item'],
+  sizes: readonly { readonly id: string; readonly name: string }[],
+  facts: MaintenanceItem | null,
+): readonly PriceField[] {
+  if (hasNoSizes(item.variants) || sizes.length === 0) {
+    return item.variants.map((v) => ({
+      key: v.id,
+      name: v.name,
+      sizeId: null,
+      variant: { id: v.id, price_cents: v.price_cents },
+      outside: false,
+    }));
+  }
+  const sizeOf = new Map((facts?.sizes ?? []).map((s) => [s.variant_id, s.size_id]));
+  const matched = new Set<string>();
+  const fields: PriceField[] = sizes.map((size) => {
+    const variant = item.variants.find((v) =>
+      // Nur ohne Zuordnung aus der Pflege-Lesung (noch nicht da) hilft der gleiche Name.
+      facts?.sizes === undefined ? v.name === size.name : sizeOf.get(v.id) === size.id,
+    );
+    if (variant !== undefined) matched.add(variant.id);
+    // Der Schlüssel bleibt der des Preises, solange es ihn gibt: Kommen die Größen erst nach dem Öffnen, passt der
+    // Entwurf weiter zu seinem Feld.
+    return {
+      key: variant === undefined ? `size:${size.id}` : variant.id,
+      name: size.name,
+      sizeId: size.id,
+      variant: variant === undefined ? null : { id: variant.id, price_cents: variant.price_cents },
+      outside: false,
+    };
+  });
+  // Ein Preis ohne bekannte Größe der Kategorie bleibt sichtbar und änderbar; kennt die Pflege-Lesung seine Größe, lässt
+  // er sich wie jeder andere leeren und damit entfernen.
+  for (const v of item.variants) {
+    if (matched.has(v.id)) continue;
+    fields.push({
+      key: v.id,
+      name: v.name,
+      sizeId: sizeOf.get(v.id) ?? null,
+      variant: { id: v.id, price_cents: v.price_cents },
+      outside: true,
+    });
+  }
+  return fields;
+}
+
 function standOf(facts: MaintenanceItem | null): LegalStand | null {
   return facts === null ? null : { allergens: facts.allergens, tax: facts.tax_rate };
 }
@@ -123,6 +197,8 @@ export function ItemSheet({
 }: ItemSheetProps) {
   const { item, blockedReason, anyBusy, onBlocked } = sheet;
   const baseId = useId();
+  const categorySizes = categories.find((c) => c.id === categoryId)?.sizes ?? [];
+  const fields = priceFields(item, categorySizes, facts);
   const nameId = `${baseId}-name`;
   const numberId = `${baseId}-no`;
   const guard = useSheetTapGuard();
@@ -130,7 +206,13 @@ export function ItemSheet({
   const [draft, setDraft] = useState<ItemDraft>(
     () =>
       kept ?? {
-        prices: Object.fromEntries(item.variants.map((v) => [v.id, euroInputText(v.price_cents)])),
+        prices: Object.fromEntries(
+          fields.map((f) => [
+            f.key,
+            f.variant === null ? '' : euroInputText(f.variant.price_cents),
+          ]),
+        ),
+        fresh: {},
         name: item.name,
         number: item.item_number ?? '',
         categoryId,
@@ -139,6 +221,7 @@ export function ItemSheet({
       },
   );
   const [priceErrors, setPriceErrors] = useState<ReadonlySet<string>>(new Set());
+  const [freshErrors, setFreshErrors] = useState<ReadonlySet<string>>(new Set());
   const [extraErrors, setExtraErrors] = useState<ReadonlySet<string>>(new Set());
   const [extrasOpen, setExtrasOpen] = useState(Object.keys(draft.extras).length > 0);
   // Ein Formular der Extras oder eine Zutat ist offen: Dann gibt es kein eigenes „Speichern“ des Blatts.
@@ -166,7 +249,8 @@ export function ItemSheet({
     focusRef.current = id;
   };
   const single = hasNoSizes(item.variants);
-  const priceId = (variantId: string) => `${baseId}-${variantId}`;
+  const priceId = (key: string) => `${baseId}-${key}`;
+  const freshId = (optionId: string, sizeId: string) => `${baseId}-f-${optionId}-${sizeId}`;
   const extraId = (optionId: string, variantId: string) => `${baseId}-x-${optionId}-${variantId}`;
   const { onDraftChange } = sheet;
   const anyDraftOpen = extraFormOpen || ingredientOpen;
@@ -193,12 +277,47 @@ export function ItemSheet({
     const name = draft.name.trim();
     const invalid = new Set<string>();
     const prices: PriceChange[] = [];
-    for (const variant of item.variants) {
-      const cents = parseEuroInput(draft.prices[variant.id] ?? '');
-      if (cents === null) invalid.add(variant.id);
-      else if (cents !== variant.price_cents) {
-        prices.push({ variant_id: variant.id, price_cents: cents });
+    const added: SetMenuItemSizePriceBody[] = [];
+    const removed: string[] = [];
+    const wrongFresh = new Set<string>();
+    let firstFresh: string | null = null;
+    let kept = 0;
+    for (const field of fields) {
+      // Ein Feld ohne Eintrag im Entwurf (kam nach dem Öffnen dazu) ist unverändert.
+      const typed = draft.prices[field.key];
+      const text = (
+        typed ?? (field.variant === null ? '' : euroInputText(field.variant.price_cents))
+      ).trim();
+      // Bei Größen der Kategorie heißt leer: in dieser Größe nicht bestellbar.
+      if (text === '' && field.sizeId !== null) {
+        if (field.variant !== null) removed.push(field.sizeId);
+        continue;
       }
+      const cents = parseEuroInput(text);
+      if (cents === null) {
+        invalid.add(field.key);
+        continue;
+      }
+      kept += 1;
+      if (field.variant !== null) {
+        if (cents !== field.variant.price_cents) {
+          prices.push({ variant_id: field.variant.id, price_cents: cents });
+        }
+        continue;
+      }
+      if (field.sizeId === null) continue;
+      const surcharges: { option_id: string; surcharge_cents: Cents }[] = [];
+      for (const option of item.options) {
+        const key = freshKey(option.id, field.sizeId);
+        const value = parseEuroInput(draft.fresh[key] ?? '');
+        if (value === null) {
+          wrongFresh.add(key);
+          firstFresh ??= freshId(option.id, field.sizeId);
+        } else {
+          surcharges.push({ option_id: option.id, surcharge_cents: value });
+        }
+      }
+      added.push({ size_id: field.sizeId, price_cents: cents, surcharges });
     }
     // Aufpreise der Extras: Ein leeres Feld zu einem fehlenden Aufpreis bleibt, wie es ist.
     const wrongExtras = new Set<string>();
@@ -222,12 +341,23 @@ export function ItemSheet({
       if (surcharges.length > 0) extras.push({ optionId: option.id, body: { surcharges } });
     }
     setPriceErrors(invalid);
+    setFreshErrors(wrongFresh);
     setExtraErrors(wrongExtras);
     setNameError(name === '' ? NAME_ERROR : null);
     setFailure(null);
-    const firstPrice = item.variants.find((v) => invalid.has(v.id));
+    const firstPrice = fields.find((f) => invalid.has(f.key));
     if (firstPrice !== undefined) {
-      setFocusKey(priceId(firstPrice.id));
+      setFocusKey(priceId(firstPrice.key));
+      return null;
+    }
+    if (firstFresh !== null) {
+      setFocusKey(firstFresh);
+      return null;
+    }
+    if (kept === 0) {
+      setFailure({ field: 'prices', text: LAST_PRICE });
+      const first = fields[0];
+      if (first !== undefined) setFocusKey(priceId(first.key));
       return null;
     }
     if (firstExtra !== null) {
@@ -272,6 +402,8 @@ export function ItemSheet({
       name,
       details: Object.keys(details).length === 0 ? null : details,
       prices,
+      added,
+      removed,
       extras,
       legal,
     };
@@ -291,6 +423,8 @@ export function ItemSheet({
       setDetailsOpen(true);
       setFocusKey(numberId);
     }
+    const first = fields[0];
+    if (result.field === 'prices' && first !== undefined) setFocusKey(priceId(first.key));
   };
 
   const onFieldKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -306,18 +440,38 @@ export function ItemSheet({
       </p>
     );
   const numberError = failure?.field === 'number' ? failure.text : null;
+  // „Mindestens ein Preis“ gehört zu allen Preisfeldern; es hängt an jedem, die Gruppe zeigt es einmal.
+  const pricesError = failure?.field === 'prices' ? failure.text : null;
+  const pricesErrorId = `${baseId}-prices-err`;
 
+  const sized = fields.some((f) => f.sizeId !== null);
+  const fresh = fields.filter(
+    (f) =>
+      f.sizeId !== null &&
+      f.variant === null &&
+      (draft.prices[f.key] ?? '').trim() !== '' &&
+      item.options.length > 0,
+  );
   const prices = (
     <div className="sheet__group">
       <h3>{single ? 'Preis' : 'Preis je Größe'}</h3>
       <div className="sheet__row">
-        {item.variants.map((variant) => {
-          const id = priceId(variant.id);
-          const wrong = priceErrors.has(variant.id);
+        {fields.map((field) => {
+          const id = priceId(field.key);
+          const wrong = priceErrors.has(field.key);
+          const describedBy = [
+            wrong ? `${id}-err` : null,
+            pricesError === null ? null : pricesErrorId,
+          ]
+            .filter((part) => part !== null)
+            .join(' ');
           return (
-            <div className="field" key={variant.id}>
+            <div className="field" key={field.key}>
               <label className="field__label" htmlFor={id}>
-                {priceLabel(variant.name, single)}
+                {priceLabel(
+                  field.outside ? `${field.name} (nicht mehr in der Kategorie)` : field.name,
+                  single,
+                )}
               </label>
               <input
                 className="field__input"
@@ -326,11 +480,14 @@ export function ItemSheet({
                 inputMode="decimal"
                 enterKeyHint="done"
                 autoComplete="off"
-                value={draft.prices[variant.id] ?? ''}
-                aria-invalid={wrong ? true : undefined}
-                aria-describedby={wrong ? `${id}-err` : undefined}
+                value={
+                  draft.prices[field.key] ??
+                  (field.variant === null ? '' : euroInputText(field.variant.price_cents))
+                }
+                aria-invalid={wrong || pricesError !== null ? true : undefined}
+                aria-describedby={describedBy === '' ? undefined : describedBy}
                 onChange={(event) =>
-                  change({ prices: { ...draft.prices, [variant.id]: event.target.value } })
+                  change({ prices: { ...draft.prices, [field.key]: event.target.value } })
                 }
                 onKeyDown={onFieldKey}
               />
@@ -339,8 +496,61 @@ export function ItemSheet({
           );
         })}
       </div>
+      {fresh.map((field) => {
+        const sizeId = field.sizeId ?? '';
+        const titleId = `${baseId}-fresh-${sizeId}`;
+        return (
+          <div className="sheet__group" role="group" aria-labelledby={titleId} key={sizeId}>
+            <h4 id={titleId}>{`Aufpreise ${field.name}`}</h4>
+            <div className="sheet__row">
+              {item.options.map((option) => {
+                const key = freshKey(option.id, sizeId);
+                const id = freshId(option.id, sizeId);
+                const wrong = freshErrors.has(key);
+                return (
+                  <div className="field" key={option.id}>
+                    <label className="field__label" htmlFor={id}>
+                      {`${option.name} in €`}
+                    </label>
+                    <input
+                      className="field__input"
+                      id={id}
+                      type="text"
+                      inputMode="decimal"
+                      enterKeyHint="done"
+                      autoComplete="off"
+                      value={draft.fresh[key] ?? ''}
+                      aria-invalid={wrong ? true : undefined}
+                      aria-describedby={wrong ? `${id}-err` : undefined}
+                      onChange={(event) => {
+                        change({ fresh: { ...draft.fresh, [key]: event.target.value } });
+                        // Wer tippt, korrigiert: Die Meldung am Feld geht, geprüft wird beim Speichern.
+                        if (wrong) {
+                          setFreshErrors((current) => {
+                            const next = new Set(current);
+                            next.delete(key);
+                            return next;
+                          });
+                        }
+                      }}
+                      onKeyDown={onFieldKey}
+                    />
+                    {wrong ? fieldError(id, SURCHARGE_ERROR) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+      {pricesError === null ? null : (
+        <p className="field__error" id={pricesErrorId} role="alert">
+          {pricesError}
+        </p>
+      )}
       <p className="panel__hint">
-        Gilt ab dem Speichern. Aufgenommene Bestellungen behalten ihren Preis.
+        {sized ? 'Leer heißt: in dieser Größe nicht bestellbar. ' : ''}Gilt ab dem Speichern.
+        Aufgenommene Bestellungen behalten ihren Preis.
       </p>
     </div>
   );
