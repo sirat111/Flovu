@@ -87,17 +87,6 @@
   font-weight: var(--weight-semibold);
 }
 
-/* Abholung: der gültige Wert als Zeile, darunter das Raster. */
-.owner-page .sumline {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-.owner-page .sumline b {
-  font-weight: var(--weight-bold);
-}
-
 /* Blatt der Zone */
 .owner-sheet .sheet__group {
   display: grid;

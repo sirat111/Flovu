@@ -19,7 +19,7 @@ import {
   UsersIcon,
 } from '../icons';
 import { withoutReload } from '../link-click';
-import { formatBusinessDay, formatClock } from '../orders/format';
+import { formatBusinessDay, formatCents, formatClock } from '../orders/format';
 import { pathForOwnerView } from '../view-url';
 import { openingNowText } from './opening-now';
 import { ownerLogDay, ownerLogText, ownerLogWho } from './owner-log-text';
@@ -27,8 +27,9 @@ import { UnclosedEarlierNote } from './UnclosedEarlierNote';
 
 // Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht), Handy zuerst: Läuft der Betrieb, wie läuft der Tag,
 // wo stelle ich etwas ein. Die eine große Sache ist der Stand des Betriebs, heute nur aus den Öffnungszeiten (KI und
-// Annahmestopp haben noch kein Backend). Die Tageszahlen sind Anzahlen ohne Geld (ADR 0033). Es steht nur da, was
-// der Server kennt; Bereiche, die es noch nicht gibt, sagen das und führen nirgendwohin.
+// Annahmestopp haben noch kein Backend). Die Tageszahlen sind Anzahlen und die Summe laut Bons, die der Server
+// rechnet; fluvo kassiert nicht (ADR 0033), deshalb der Hinweis darunter. Es steht nur da, was der Server kennt;
+// Bereiche, die es noch nicht gibt, sagen das und führen nirgendwohin.
 
 export interface OwnerOverviewProps {
   readonly dayApi: OwnerDayApi;
@@ -322,24 +323,32 @@ export function OwnerOverview({
                   Tablet.
                 </p>
               ) : (
-                <dl className="stats">
-                  <div>
-                    <dt>Bestellungen</dt>
-                    <dd>{day.summary.counts.orders}</dd>
-                  </div>
-                  <div>
-                    <dt>Noch offen</dt>
-                    <dd>{day.summary.counts.open}</dd>
-                  </div>
-                  <div>
-                    <dt>Storniert</dt>
-                    <dd>{day.summary.counts.cancelled}</dd>
-                  </div>
-                  <div>
-                    <dt>Nicht abgeholt</dt>
-                    <dd>{day.summary.counts.ended_unpaid}</dd>
-                  </div>
-                </dl>
+                <>
+                  <dl className="stats">
+                    <div>
+                      <dt>Bestellungen</dt>
+                      <dd>{day.summary.counts.orders}</dd>
+                    </div>
+                    <div>
+                      <dt>Noch offen</dt>
+                      <dd>{day.summary.counts.open}</dd>
+                    </div>
+                    <div>
+                      <dt>Storniert</dt>
+                      <dd>{day.summary.counts.cancelled}</dd>
+                    </div>
+                    <div>
+                      <dt>Nicht abgeholt</dt>
+                      <dd>{day.summary.counts.ended_unpaid}</dd>
+                    </div>
+                  </dl>
+                  <p className="sumline">
+                    <span>Summe laut Bons, geliefert oder abgeholt</span>
+                    <span className="visually-hidden">: </span>
+                    <b>{formatCents(day.summary.completed_total_cents)}</b>
+                  </p>
+                  <p className="panel__hint">Summe der Bons, nicht das Geld in der Kasse.</p>
+                </>
               )
             ) : null}
           </section>

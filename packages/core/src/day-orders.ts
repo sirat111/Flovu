@@ -1,8 +1,10 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
+  COMPLETED_STATES,
   DayOrderListItemSchema,
   OPEN_STATES,
   OrderStatusSchema,
+  type Cents,
   type DayCounts,
   type DayOrderListItem,
   type DayOrdersResponse,
@@ -20,6 +22,7 @@ import {
   overviewCandidate,
   problemRow,
   reasonMismatch,
+  toCents,
   toIso,
   type DayContext,
   type InvalidRowHook,
@@ -96,34 +99,54 @@ function daySetSql(day: DayContext) {
   `;
 }
 
-// Anzahlen der Tagesmenge fuer die Inhaber-Uebersicht, nach dem Zustand der Bestellung. Ohne Betrag (ADR 0033)
-// und ohne Kundendaten: Die Kundenzeile wird hier nicht gelesen.
-export async function countDayOrders(tx: Tx, day: DayContext): Promise<DayCounts> {
+export interface DayFigures {
+  readonly counts: DayCounts;
+  readonly completedTotalCents: Cents;
+}
+
+// Tageszahlen fuer Uebersicht und Tagesabschluss: Anzahlen der Tagesmenge nach Zustand und die Summe laut Bons der
+// gelieferten und uebergebenen, in einer Abfrage. `o.total_cents` ist der zahlbare Betrag der gueltigen Fassung, mit
+// Preis von Hand der gesetzte — dieselbe Spalte, die das Detail zeigt. Nur Anzeige, kein Kassieren (ADR 0033). Ohne
+// Kundendaten: Die Kundenzeile wird hier nicht gelesen.
+//
+// Die Summe ordnet anders zu als die Anzahlen: Sie zaehlt jede Bestellung nur an ihrem Geschaeftstag (`business_date`;
+// bei einer Vorbestellung der Tag der Wunschzeit). Die Tagesmenge nimmt auch Bestellungen auf, deren juengstes
+// Endereignis heute liegt; ueber sie stuende eine gestern angenommene und heute uebergebene Bestellung in der Summe von
+// gestern und von heute.
+export async function readDayFigures(tx: Tx, day: DayContext): Promise<DayFigures> {
   const res = await tx.execute<{
     orders: string | number;
     open: string | number;
     cancelled: string | number;
     ended_unpaid: string | number;
+    completed_total_cents: string | number;
   }>(sql`
     select count(*) as orders,
            count(*) filter (where o.status in ${[...OPEN_STATES]}) as open,
            count(*) filter (where o.status = 'cancelled') as cancelled,
-           count(*) filter (where o.status = 'ended_unpaid') as ended_unpaid
+           count(*) filter (where o.status = 'ended_unpaid') as ended_unpaid,
+           coalesce(sum(o.total_cents) filter (
+             where o.status in ${[...COMPLETED_STATES]}
+               and o.business_date = ${day.businessDate}::date
+           ), 0) as completed_total_cents
       ${dayMembersFrom(day)}
       ${dayMembersWhere(day)}
   `);
   const row = res.rows[0];
-  if (row === undefined) throw new Error('countDayOrders: keine Zaehlzeile');
+  if (row === undefined) throw new Error('readDayFigures: keine Zaehlzeile');
   return {
-    orders: Number(row.orders),
-    open: Number(row.open),
-    cancelled: Number(row.cancelled),
-    ended_unpaid: Number(row.ended_unpaid),
+    counts: {
+      orders: Number(row.orders),
+      open: Number(row.open),
+      cancelled: Number(row.cancelled),
+      ended_unpaid: Number(row.ended_unpaid),
+    },
+    completedTotalCents: toCents(row.completed_total_cents),
   };
 }
 
 // Storno und Ohne-Übergabe-Ende der Tagesmenge je Akteur (FA-16-T28), gezählt am jüngsten Endereignis — dieselbe
-// Menge wie `countDayOrders`, damit die Summe der Personen die Tageszahl ergibt. Beim Personal kommt der Name dazu, den
+// Menge wie `readDayFigures`, damit die Summe der Personen die Tageszahl ergibt. Beim Personal kommt der Name dazu, den
 // der Inhaber vergeben hat; der Join ist wie alle hier zusätzlich zur RLS an den Tenant gebunden.
 export interface DayEndActorRow {
   readonly actor: string;

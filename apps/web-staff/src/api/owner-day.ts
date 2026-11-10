@@ -2,9 +2,9 @@ import { DaySummaryResponseSchema, type DaySummaryResponse } from '@fluvo/schema
 import type { TransportSignal } from '../connectivity/transport-signal';
 import { DEFAULT_TIMEOUT_MS, readParsed, timedRequest } from './http';
 
-// Tageszahlen der Inhaber-Übersicht (ohne Geld, ADR 0033). Same-origin `fetch` mit Zeitlimit, die Antwort an der
-// Grenze geprüft, nichts wird geworfen. Was keine gültige Antwort ist, heißt `failed`; die Übersicht bietet dann
-// „Erneut versuchen“ oder wartet auf die Verbindung.
+// Tageszahlen der Inhaber-Übersicht (Summe laut Bons nur als Anzeige, ADR 0033). Same-origin `fetch` mit
+// Zeitlimit, die Antwort an der Grenze geprüft, nichts wird geworfen. Was keine gültige Antwort ist, heißt
+// `failed`; die Übersicht bietet dann „Erneut versuchen“ oder wartet auf die Verbindung.
 
 export type GetDaySummaryResult =
   | { readonly status: 'ok'; readonly summary: DaySummaryResponse }

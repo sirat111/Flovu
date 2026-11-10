@@ -129,6 +129,17 @@
   line-height: var(--leading-tight);
 }
 
+/* Ein Wert als Zeile: Bezeichnung links, Wert rechts, bei Platzmangel umbrochen (Summe laut Bons, Abholzeit). */
+.owner-page .sumline {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.owner-page .sumline b {
+  font-weight: var(--weight-bold);
+}
+
 /* Bereiche: die ganze Kachel ist der Link. Was es noch nicht gibt, ist kein Link und sagt es als Wort. */
 .owner-page .tiles {
   display: grid;
@@ -178,6 +189,9 @@
 
 /* Tagesabschluss (Prototyp inhaber-tagesabschluss/screen.css): der Stand als ruhige Fläche mit der einen Handlung,
    darunter offene Bestellungen, Zahlen und die Tabelle je Person. */
+.owner-closing .sumline {
+  padding-top: var(--space-2);
+}
 .owner-closing .state {
   display: grid;
   gap: var(--space-3);

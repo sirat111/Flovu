@@ -1,8 +1,10 @@
 import { useId } from 'react';
 import type { BusinessDayClosingResponse, ClosingActor } from '@fluvo/schemas';
+import { formatCents } from '../orders/format';
 
-// Zahlen des Tages und Storno je Person auf der Seite Tagesabschluss (Prototyp `figures()`), ohne Geld (ADR 0033):
-// keine Summe laut Bons. Gezählt wird dieselbe Tagesmenge wie auf der Übersicht.
+// Zahlen des Tages und Storno je Person auf der Seite Tagesabschluss (Prototyp `figures()`). Gezählt wird dieselbe
+// Tagesmenge wie auf der Übersicht; die Summe laut Bons rechnet der Server. fluvo kassiert nicht (ADR 0033), deshalb
+// der Hinweis darunter.
 
 const ACTOR_LABEL: Readonly<Record<Exclude<ClosingActor['kind'], 'staff'>, string>> = {
   voice: 'KI am Telefon',
@@ -46,6 +48,12 @@ export function ClosingFigures({ closing }: { readonly closing: BusinessDayClosi
           </div>
         </dl>
         <p className="panel__hint">{`Noch offen: ${counts.open}.`}</p>
+        <p className="sumline">
+          <span>Summe laut Bons, geliefert oder abgeholt</span>
+          <span className="visually-hidden">: </span>
+          <b>{formatCents(closing.completed_total_cents)}</b>
+        </p>
+        <p className="panel__hint">Summe der Bons, nicht das Geld in der Kasse.</p>
       </section>
       <section className="panel" aria-labelledby={peopleId}>
         <h2 id={peopleId}>Storno und Nicht abgeholt je Person</h2>

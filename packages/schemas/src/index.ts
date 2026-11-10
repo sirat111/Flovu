@@ -117,6 +117,7 @@ export {
   type OrderStatus,
   OPEN_STATES,
   TERMINAL_STATES,
+  COMPLETED_STATES,
 } from './order-status.js';
 export { OrderTypeSchema, type OrderType, ChannelSchema, type Channel } from './order-type.js';
 export {
@@ -698,7 +699,7 @@ export {
   type PhoneSuffixSearchResponse,
 } from './http/day-reads.js';
 
-// HTTP-Grenze: Tageszahlen und Öffnungsstand der Inhaber-Übersicht (ohne Geld, ADR 0033)
+// HTTP-Grenze: Tageszahlen mit Summe laut Bons (nur Anzeige, ADR 0033) und Öffnungsstand der Inhaber-Übersicht
 export {
   DayCountsSchema,
   type DayCounts,

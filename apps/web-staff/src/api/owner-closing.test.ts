@@ -21,6 +21,7 @@ const CLOSING: BusinessDayClosingResponse = {
   ],
   open_orders_truncated: false,
   counts: { orders: 6, open: 1, cancelled: 1, ended_unpaid: 1 },
+  completed_total_cents: 4800,
   by_person: [
     { who: { kind: 'staff', name: 'Jana Test (erfunden)' }, cancelled: 1, ended_unpaid: 1 },
   ],

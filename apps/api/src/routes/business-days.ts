@@ -41,8 +41,8 @@ export const businessDayRoutes: FastifyPluginAsync<BusinessDayRoutesOptions> = a
     return reply;
   });
 
-  // Tageszahlen und Oeffnungsstand fuer die Inhaber-Uebersicht (FA-16, ADR 0033): nur Anzahlen, kein Betrag.
-  // Nur der Inhaber; Tenant aus der Sitzung. Die Antwort wird vor dem Senden gegen das Schema geprueft.
+  // Tageszahlen und Oeffnungsstand fuer die Inhaber-Uebersicht (FA-16): Anzahlen und Summe laut Bons, nur Anzeige
+  // (ADR 0033). Nur der Inhaber; Tenant aus der Sitzung. Die Antwort wird vor dem Senden gegen das Schema geprueft.
   app.get('/business-days/today', { preHandler: requireOwner }, async (request, reply) => {
     const auth = authOf(request);
     const summary = await withTenant(auth.tenantId, (tx) => readDaySummary(tx, opts.deps.now()));
@@ -55,8 +55,8 @@ export const businessDayRoutes: FastifyPluginAsync<BusinessDayRoutesOptions> = a
   });
 
   // Seite Tagesabschluss (FA-16 Schritt b, ADR 0033): ohne `date` der laufende Geschäftstag, sonst ein Tag bis heute;
-  // ein künftiger Tag ist 404. Nur der Inhaber, Tenant aus der Sitzung, kein Betrag. Das Datum steht in der Query, es
-  // ist kein Personendatum. Die Antwort wird vor dem Senden gegen das Schema geprüft.
+  // ein künftiger Tag ist 404. Nur der Inhaber, Tenant aus der Sitzung, kein Betrag je Bestellung. Das Datum steht
+  // in der Query, es ist kein Personendatum. Die Antwort wird vor dem Senden gegen das Schema geprüft.
   app.get('/business-days/closing', { preHandler: requireOwner }, async (request, reply) => {
     const auth = authOf(request);
     const query = BusinessDayClosingQuerySchema.safeParse(request.query);
