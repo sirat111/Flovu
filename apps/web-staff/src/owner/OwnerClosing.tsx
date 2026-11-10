@@ -33,6 +33,12 @@ import { Toast } from '../orders/Toast';
 import { pathForOwnerClosing, pathForOwnerView } from '../view-url';
 import { ClosingFigures } from './ClosingFigures';
 import { CloseDaySheet, EndChoiceSheet, type EndChoiceKind } from './ClosingSheets';
+import { closingDetail, incompleteTitle } from './incomplete-text';
+import {
+  IncompleteNote,
+  IncompleteNotesRegion,
+  incompleteStatusNotes,
+} from './IncompleteOrdersNotes';
 import { UnclosedEarlierNote } from './UnclosedEarlierNote';
 
 // Seite Tagesabschluss des Inhabers (Prototyp inhaber-tagesabschluss, FA-16 Schritt b, ADR 0033): ein Tor ohne Geld.
@@ -370,6 +376,17 @@ export function OwnerClosing({
     setBlockedSaid((last) => ({ text: blockedReason, where: 'layer', id: (last?.id ?? 0) + 1 }));
   };
 
+  // Unvollständig gespeicherte Bestellungen (ADR 0041, Ergänzung 2026-11-10): Eine offene steht gekennzeichnet in der
+  // Liste und wird dort beendet; jede andere (schon beendet, oder offen, aber nicht in der Liste) steht oben als
+  // eigener Hinweis. Nur Nummern.
+  const incomplete = closing?.incomplete ?? null;
+  const incompleteOrders = incomplete?.orders ?? [];
+  const listedIds = new Set(closing?.open_orders.map((order) => order.id) ?? []);
+  const markedIds = new Set(
+    incompleteOrders.filter((item) => item.open && listedIds.has(item.id)).map((item) => item.id),
+  );
+  const unlisted = incompleteOrders.filter((item) => !markedIds.has(item.id));
+
   const stateId = `${ids}-state`;
   const openId = `${ids}-open`;
   const whyId = `${ids}-why`;
@@ -408,6 +425,21 @@ export function OwnerClosing({
         {closing?.is_today === true && closing.unclosed_earlier !== null ? (
           <UnclosedEarlierNote unclosed={closing.unclosed_earlier} onShowDay={onShowDay} />
         ) : null}
+        {incomplete === null ? null : (
+          <IncompleteNotesRegion>
+            {[
+              ...incompleteStatusNotes(incomplete, null),
+              ...unlisted.map((item) => (
+                <IncompleteNote
+                  key={item.id}
+                  title={incompleteTitle([item.order_number])}
+                  detail={closingDetail(item, closing?.open_orders_truncated ?? false)}
+                  tone={item.open ? 'warning' : 'info'}
+                />
+              )),
+            ]}
+          </IncompleteNotesRegion>
+        )}
         {notice === null ? null : (
           <div
             className={notice.tone === 'error' ? 'note note--error' : 'note note--info'}
@@ -507,7 +539,8 @@ export function OwnerClosing({
             </button>
           </section>
         )}
-        {closing !== null && closing.closed === null && closing.open_orders.length > 0 ? (
+        {/* Auch an einem abgeschlossenen Tag: Eine danach angelegte Bestellung steht hier und wird hier beendet. */}
+        {closing !== null && closing.open_orders.length > 0 ? (
           <section className="panel" aria-labelledby={openId}>
             <h2 id={openId}>Noch offen</h2>
             {closing.open_orders_truncated ? (
@@ -526,7 +559,15 @@ export function OwnerClosing({
                   <span className="open__no">{order.order_number}</span>
                   <span className="open__who">
                     <b>{order.contact_name ?? 'Gast ohne Namen'}</b>
-                    <span>{`${ORDER_TYPE_LABEL[order.order_type]} · ${formatClock(order.received_at, timezone)}`}</span>
+                    <span>
+                      {`${ORDER_TYPE_LABEL[order.order_type]} · ${formatClock(order.received_at, timezone)}`}
+                      {markedIds.has(order.id) ? (
+                        <>
+                          {' · '}
+                          <span className="open__mark">unvollständig gespeichert</span>
+                        </>
+                      ) : null}
+                    </span>
                   </span>
                   <button
                     type="button"

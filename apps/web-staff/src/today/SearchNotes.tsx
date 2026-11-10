@@ -1,12 +1,11 @@
-import type { IncompleteOrderListItem } from '@fluvo/schemas';
 import { NoteIcon } from '../icons';
 import { failureTitle } from '../orders/OverviewNotes';
 import type { DaySearchStatus } from './use-day-search';
 
 // Hinweise zur Suche: eine Rufnummer, die der Server nicht durchsuchen konnte (die lokale Suche gilt
-// weiter) oder die er noch sucht; eine Suche über eine gekürzte Liste; Treffer, die nur unter „Bitte
-// ansehen“ stehen; Treffer, die neuer sind als die geladene Liste. Nur Nummern, nie der Suchbegriff
-// oder andere Personendaten. Angesagt werden sie über die Live-Region der Seite, nicht hier.
+// weiter) oder die er noch sucht; eine Suche über eine gekürzte Liste; Treffer, die neuer sind als die
+// geladene Liste. Nie der Suchbegriff oder andere Personendaten. Angesagt werden sie über die Live-Region
+// der Seite, nicht hier.
 
 function Note({ title, detail }: { readonly title: string; readonly detail: string }) {
   return (
@@ -21,13 +20,11 @@ function Note({ title, detail }: { readonly title: string; readonly detail: stri
 }
 
 export function SearchNotes({
-  incompleteHits,
   unknownServerHits,
   truncated,
   status,
   hasHits,
 }: {
-  readonly incompleteHits: readonly IncompleteOrderListItem[];
   readonly unknownServerHits: number;
   // Liste oder Server-Suche waren gekürzt: ein Treffer kann fehlen.
   readonly truncated: boolean;
@@ -41,7 +38,6 @@ export function SearchNotes({
   // flackert.
   const stillSearching = status.kind === 'searching' && status.sent && hasHits;
   if (
-    incompleteHits.length === 0 &&
     unknownServerHits === 0 &&
     !truncated &&
     offline === null &&
@@ -50,7 +46,6 @@ export function SearchNotes({
   ) {
     return null;
   }
-  const numbers = incompleteHits.map((item) => item.order_number).join(', ');
   return (
     <div className="notes">
       {offline !== null ? (
@@ -84,16 +79,6 @@ export function SearchNotes({
         <Note
           title="Treffer ist neuer als die Liste — Neu laden"
           detail="Zur Rufnummer gibt es eine Bestellung, die nach dem letzten Laden dazukam."
-        />
-      ) : null}
-      {incompleteHits.length > 0 ? (
-        <Note
-          title={`Treffer unter „Bitte ansehen“: Bestellung ${numbers}`}
-          detail={
-            incompleteHits.length === 1
-              ? 'Sie ist unvollständig gespeichert und steht deshalb nicht in der Liste.'
-              : 'Sie sind unvollständig gespeichert und stehen deshalb nicht in der Liste.'
-          }
         />
       ) : null}
     </div>

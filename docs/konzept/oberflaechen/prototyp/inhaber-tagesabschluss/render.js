@@ -11,6 +11,8 @@
 
   window.fluvoStates = [
     ['offen', 'Noch offen'],
+    ['unvollstaendig', 'Bestellung unvollständig'],
+    ['unvollstaendigbeendet', 'Unvollständig, schon beendet'],
     ['beenden', 'Bestellung beenden'],
     ['bereit', 'Bereit'],
     ['bestaetigen', 'Abschließen?'],
@@ -56,6 +58,9 @@
   const MAX_NOTE = 200;
 
   const view = () => D.getView('normal', ov);
+  // Unvollständig gespeichert (ADR 0041, Ergänzung 2026-11-10): als Text in der Zeile, nicht nur als Farbe; beendet
+  // wird sie wie jede offene Bestellung. Nur der Inhaber sieht das, die Annahme nicht.
+  const incomplete = new Set(preset === 'unvollstaendig' ? ['0414'] : []);
   const dayLabel = () => (ui.day === 'today' ? 'Fr 16.10.' : 'Do 15.10.');
   // Wer beendet hat (wie im Verlauf von „Heute“): erfundene Zuordnung nach der Bestellnummer.
   const personOf = (o) => (Number(o.order_number) % 2 ? 'Jana' : 'Mehmet');
@@ -85,6 +90,12 @@
     if (!ui.online)
       n.push(
         `<div class="note note--error" role="status">${I('offline')}<div><b>Keine Verbindung</b><span>Angezeigt ist der Stand von 23:38. Abschließen geht erst wieder mit Verbindung.</span></div></div>`,
+      );
+    // Unvollständig gespeichert und schon beendet: kein Weg mehr, nur Bescheid. Bei gekürzter Liste hieße es „Sie ist
+    // noch offen, steht aber nicht in der gekürzten Liste. Erst die anderen beenden, dann erscheint sie.“
+    if (preset === 'unvollstaendigbeendet')
+      n.push(
+        `<div class="note note--info">${I('note')}<div><b>Bestellung 0402 ist unvollständig gespeichert</b><span>Sie ist schon beendet und zählt in den Zahlen des Tages mit.</span></div></div>`,
       );
     if (ui.yesterdayOpen && ui.day === 'today')
       n.push(
@@ -124,7 +135,7 @@
             (o) => `
           <li>
             <span class="open__no">${o.order_number}</span>
-            <span class="open__who"><b>${esc(o.name ?? 'Gast ohne Namen')}</b><span>${o.typeLabel} · ${o.createdLabel} · ${o.totalLabel}</span></span>
+            <span class="open__who"><b>${esc(o.name ?? 'Gast ohne Namen')}</b><span>${o.typeLabel} · ${o.createdLabel} · ${o.totalLabel}${incomplete.has(o.order_number) ? ' · <span class="open__mark">unvollständig gespeichert</span>' : ''}</span></span>
             <button type="button" class="btn btn--primary" data-act="end" data-no="${o.order_number}" data-focus-key="end-${o.order_number}" aria-haspopup="dialog">Beenden<span class="visually-hidden">: Bestellung ${o.order_number}</span></button>
           </li>`,
           )

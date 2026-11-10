@@ -2,9 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import type { ApiDeps } from '../src/deps.js';
-import { BusinessDayClosingResponseSchema } from '@fluvo/schemas';
+import { BusinessDayClosingResponseSchema, DaySummaryResponseSchema } from '@fluvo/schemas';
 import { connectMigrator, closeQuietly, type DbClient, runAsTenant } from '@fluvo/db/testing';
 import { seedSignedInSession, unknownSessionCookie } from './helpers/auth-fixture.js';
+import {
+  BROKEN_STREET,
+  checkedOrders,
+  insertBrokenDelivery,
+} from './helpers/incomplete-order-fixture.js';
 
 // `GET /api/business-days/closing`: Seite Tagesabschluss (FA-16 Schritt b, ADR 0033 — fluvo kassiert nicht; die Summe
 // laut Bons ist reine Anzeige). Ohne Datum der laufende Geschäftstag, mit `date` ein Vortag. Nur die Rolle `owner`;
@@ -12,6 +17,7 @@ import { seedSignedInSession, unknownSessionCookie } from './helpers/auth-fixtur
 // weder Bestellungen noch den Abschluss von B. Erfundene Testdaten.
 
 const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z'); // 12:00 Berlin, Geschäftstag 2026-10-06
+const TODAY = '2026-10-06';
 const deps: ApiDeps = {
   now: () => FIXED_NOW,
   newId: () => randomUUID(),
@@ -67,17 +73,26 @@ describe('GET /api/business-days/closing', () => {
     return id;
   }
 
-  async function get(cookie: string, query = '') {
+  async function getUrl(url: string, cookie: string) {
     const app = buildApp({ deps });
     try {
-      return await app.inject({
-        method: 'GET',
-        url: `/api/business-days/closing${query}`,
-        headers: { cookie },
-      });
+      return await app.inject({ method: 'GET', url, headers: { cookie } });
     } finally {
       await app.close();
     }
+  }
+
+  async function postUrl(url: string, cookie: string, payload: Record<string, string>) {
+    const app = buildApp({ deps });
+    try {
+      return await app.inject({ method: 'POST', url, headers: { cookie }, payload });
+    } finally {
+      await app.close();
+    }
+  }
+
+  async function get(cookie: string, query = '') {
+    return getUrl(`/api/business-days/closing${query}`, cookie);
   }
 
   it('gives the owner the running business day, matching the schema', async () => {
@@ -158,6 +173,138 @@ describe('GET /api/business-days/closing', () => {
     const res = await get(unknownSessionCookie());
 
     expect(res.statusCode).toBe(401);
+  });
+
+  it('names the incompletely saved orders of the shown day; the open one also stands under open orders', async () => {
+    const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    const open = await insertBrokenDelivery(migrator, owner.tenantId, { businessDate: TODAY });
+    const ended = await insertBrokenDelivery(migrator, owner.tenantId, {
+      state: 'cancelled_with_event',
+      businessDate: TODAY,
+    });
+    const yesterday = await insertBrokenDelivery(migrator, owner.tenantId, {
+      businessDate: '2026-10-05',
+    });
+
+    const res = await get(owner.cookie);
+    const closing = BusinessDayClosingResponseSchema.parse(res.json());
+    const earlier = BusinessDayClosingResponseSchema.parse(
+      (await get(owner.cookie, '?date=2026-10-05')).json(),
+    );
+
+    expect(closing.open_orders.map((o) => o.id)).toEqual([open]);
+    expect(new Map(checkedOrders(closing.incomplete).map((i) => [i.id, i.open]))).toEqual(
+      new Map([
+        [open, true],
+        [ended, false],
+      ]),
+    );
+    expect(checkedOrders(earlier.incomplete).map((i) => [i.id, i.open])).toEqual([
+      [yesterday, true],
+    ]);
+    expect(res.body).not.toContain(BROKEN_STREET);
+  });
+
+  it('every incompletely saved order of the overview stands in the closing of its business day', async () => {
+    const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    await insertBrokenDelivery(migrator, owner.tenantId, { businessDate: TODAY });
+    await insertBrokenDelivery(migrator, owner.tenantId, { businessDate: '2026-10-04' });
+    await insertBrokenDelivery(migrator, owner.tenantId, {
+      state: 'cancelled_without_event',
+      businessDate: TODAY,
+    });
+
+    const summary = DaySummaryResponseSchema.parse(
+      (await getUrl('/api/business-days/today', owner.cookie)).json(),
+    );
+
+    expect(checkedOrders(summary.incomplete)).toHaveLength(3);
+    for (const item of checkedOrders(summary.incomplete)) {
+      const query = item.business_date === TODAY ? '' : `?date=${item.business_date}`;
+      const closing = BusinessDayClosingResponseSchema.parse(
+        (await get(owner.cookie, query)).json(),
+      );
+      expect(checkedOrders(closing.incomplete)).toContainEqual(item);
+      if (item.open) expect(closing.open_orders.map((o) => o.id)).toContain(item.id);
+    }
+  });
+
+  it.each([
+    ['cancel', { reason: 'kunde_abgesagt' }],
+    ['advance', { to: 'delivered' }],
+  ] as const)(
+    'the owner ends an incompletely saved open order through the %s command',
+    async (command, payload) => {
+      const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+      const broken = await insertBrokenDelivery(migrator, owner.tenantId, { businessDate: TODAY });
+
+      const ended = await postUrl(`/api/orders/${broken}/${command}`, owner.cookie, payload);
+      const closing = BusinessDayClosingResponseSchema.parse((await get(owner.cookie)).json());
+
+      expect(ended.statusCode).toBe(200);
+      expect(closing.open_orders).toEqual([]);
+      expect(closing.counts.open).toBe(0);
+      expect(checkedOrders(closing.incomplete).map((i) => [i.id, i.open])).toEqual([
+        [broken, false],
+      ]);
+    },
+  );
+
+  it('names an order of an earlier day that was ended that day in the closing of that day, days later', async () => {
+    const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    const ended = await insertBrokenDelivery(migrator, owner.tenantId, {
+      state: 'cancelled_with_event',
+      businessDate: '2026-10-04',
+    });
+
+    const closing = BusinessDayClosingResponseSchema.parse(
+      (await get(owner.cookie, '?date=2026-10-04')).json(),
+    );
+
+    expect(checkedOrders(closing.incomplete).map((i) => [i.id, i.open])).toEqual([[ended, false]]);
+  });
+
+  it('shows an open order of an already closed day and lets the owner end it', async () => {
+    const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    await runAsTenant(migrator, owner.tenantId, async () => {
+      await migrator.query(
+        `insert into business_day_closings (id, tenant_id, business_date, closed_by, closed_at)
+         values ($1, $2, '2026-10-05'::date, $3, now())`,
+        [randomUUID(), owner.tenantId, owner.userId],
+      );
+    });
+    const late = await insertBrokenDelivery(migrator, owner.tenantId, {
+      businessDate: '2026-10-05',
+    });
+
+    const before = BusinessDayClosingResponseSchema.parse(
+      (await get(owner.cookie, '?date=2026-10-05')).json(),
+    );
+    const ended = await postUrl(`/api/orders/${late}/cancel`, owner.cookie, {
+      reason: 'kunde_abgesagt',
+    });
+    const after = BusinessDayClosingResponseSchema.parse(
+      (await get(owner.cookie, '?date=2026-10-05')).json(),
+    );
+
+    expect(before.closed).not.toBeNull();
+    expect(before.open_orders.map((o) => o.id)).toEqual([late]);
+    expect(checkedOrders(before.incomplete).map((i) => [i.id, i.open])).toEqual([[late, true]]);
+    expect(ended.statusCode).toBe(200);
+    expect(after.open_orders).toEqual([]);
+  });
+
+  it('two tenants: A is never told about an incompletely saved order of B', async () => {
+    const ownerA = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    const ownerB = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    const ofA = await insertBrokenDelivery(migrator, ownerA.tenantId, { businessDate: TODAY });
+    const ofB = await insertBrokenDelivery(migrator, ownerB.tenantId, { businessDate: TODAY });
+
+    const closingA = BusinessDayClosingResponseSchema.parse((await get(ownerA.cookie)).json());
+    const closingB = BusinessDayClosingResponseSchema.parse((await get(ownerB.cookie)).json());
+
+    expect(checkedOrders(closingA.incomplete).map((i) => i.id)).toEqual([ofA]);
+    expect(checkedOrders(closingB.incomplete).map((i) => i.id)).toEqual([ofB]);
   });
 
   it('two tenants: A never sees the orders or the closing of B', async () => {

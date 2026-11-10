@@ -15,6 +15,11 @@
   gap: var(--space-1);
   justify-items: start;
 }
+/* Übersicht: „Neu laden“ neben der Überschrift. */
+.owner-page .page__title:has(> .page__reload) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
 .owner-page .page__title h1 {
   font-size: var(--text-xl);
   font-weight: var(--weight-bold);
@@ -279,6 +284,11 @@
   font-size: var(--text-sm);
   color: var(--color-ink-2);
   overflow-wrap: anywhere;
+}
+/* Kennzeichen einer unvollständig gespeicherten Bestellung: als Text, nicht nur als Farbe. */
+.owner-closing .open__who .open__mark {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
 }
 /* Je Person: Tabelle, Linien nur hier. */
 .owner-closing .byperson {

@@ -45,6 +45,7 @@ const OPEN_DAY: BusinessDayClosingResponse = {
     { who: { kind: 'staff', name: 'Mehmet Test (erfunden)' }, cancelled: 0, ended_unpaid: 1 },
   ],
   unclosed_earlier: null,
+  incomplete: { orders: [], truncated: false, unchecked: [] },
 };
 
 const READY_DAY: BusinessDayClosingResponse = {
@@ -355,6 +356,211 @@ describe('OwnerClosing: offene Bestellungen', () => {
     expect(
       await screen.findByText('Es sind mehr offen, als hier stehen. Erst diese beenden.'),
     ).toBeDefined();
+  });
+});
+
+describe('OwnerClosing: unvollständig gespeicherte Bestellungen', () => {
+  const BROKEN_0418 = {
+    id: ID_0418,
+    order_number: '0418',
+    business_date: '2026-10-06',
+    problem: 'delivery_without_address',
+    open: true,
+  } as const;
+  const ENDED_0399 = {
+    id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000399',
+    order_number: '0399',
+    business_date: '2026-10-06',
+    problem: 'delivery_without_address',
+    open: false,
+  } as const;
+  type Orders = BusinessDayClosingResponse['incomplete']['orders'];
+
+  function checked(orders: Orders, truncated = false): BusinessDayClosingResponse['incomplete'] {
+    return { orders, truncated, unchecked: [] };
+  }
+
+  async function noteWith(title: string): Promise<HTMLElement> {
+    const note = (await screen.findByText(title)).closest<HTMLElement>('.note');
+    if (note === null) throw new Error(`kein Hinweis zu „${title}“`);
+    return note;
+  }
+
+  it('kennzeichnet die offene Bestellung in der Liste als unvollständig gespeichert', async () => {
+    renderClosing(
+      closingApi([{ status: 'ok', closing: { ...OPEN_DAY, incomplete: checked([BROKEN_0418]) } }])
+        .api,
+    );
+    const list = await screen.findByRole('region', { name: 'Noch offen' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.not.stringContaining('unvollständig'),
+      expect.stringContaining('Lieferung · 21:12 · unvollständig gespeichert'),
+    ]);
+  });
+
+  it('beendet sie über denselben Weg wie jede offene Bestellung', async () => {
+    const { api, requests } = closingApi([
+      { status: 'ok', closing: { ...OPEN_DAY, incomplete: checked([BROKEN_0418]) } },
+      {
+        status: 'ok',
+        closing: {
+          ...OPEN_DAY,
+          open_orders: OPEN_DAY.open_orders.slice(0, 1),
+          incomplete: checked([{ ...BROKEN_0418, open: false }]),
+        },
+      },
+    ]);
+    const { orders } = renderClosing(api);
+    fireEvent.click(await screen.findByRole('button', { name: 'Beenden: Bestellung 0418' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Storniert' }));
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0418 stornieren' });
+    fireEvent.click(
+      within(sheet).getByRole('button', { name: 'Fehleingabe oder doppelt angelegt' }),
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Stornieren' }));
+
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(orders.cancelOrder).toHaveBeenCalledWith(ID_0418, {
+      reason: 'fehleingabe',
+      idempotency_key: expect.any(String),
+    });
+    const note = await noteWith('Bestellung 0418 ist unvollständig gespeichert');
+    expect(note.textContent).toContain('Sie ist schon beendet');
+    expect(screen.queryByRole('button', { name: 'Beenden: Bestellung 0418' })).toBeNull();
+  });
+
+  it('nennt eine schon beendete mit Nummer und ohne Personendaten', async () => {
+    renderClosing(
+      closingApi([{ status: 'ok', closing: { ...READY_DAY, incomplete: checked([ENDED_0399]) } }])
+        .api,
+    );
+    const note = await noteWith('Bestellung 0399 ist unvollständig gespeichert');
+    expect(note.textContent).toContain(
+      'Sie ist schon beendet und zählt in den Zahlen des Tages mit.',
+    );
+  });
+
+  it('nennt eine offene, die nicht in der gekürzten Liste steht, oben mit dem, was zu tun ist', async () => {
+    const missing = {
+      ...BROKEN_0418,
+      id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000777',
+      order_number: '0777',
+    };
+    renderClosing(
+      closingApi([
+        {
+          status: 'ok',
+          closing: { ...OPEN_DAY, open_orders_truncated: true, incomplete: checked([missing]) },
+        },
+      ]).api,
+    );
+    const note = await noteWith('Bestellung 0777 ist unvollständig gespeichert');
+    expect(note.textContent).toContain(
+      'Sie ist noch offen, steht aber nicht in der gekürzten Liste. Erst die anderen beenden, dann erscheint sie.',
+    );
+  });
+
+  it('nennt eine offene, die aus anderem Grund nicht in der Liste steht, ohne auf die gekürzte Liste zu verweisen', async () => {
+    const missing = {
+      ...BROKEN_0418,
+      id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000778',
+      order_number: '0778',
+    };
+    renderClosing(
+      closingApi([{ status: 'ok', closing: { ...OPEN_DAY, incomplete: checked([missing]) } }]).api,
+    );
+    const note = await noteWith('Bestellung 0778 ist unvollständig gespeichert');
+    expect(note.textContent).toContain('Sie ist noch offen. Den Tagesabschluss neu öffnen.');
+    expect(note.textContent).not.toContain('gekürzt');
+  });
+
+  it('stellt mehrere Hinweise in eine gemeinsame Live-Region', async () => {
+    const other = {
+      ...ENDED_0399,
+      id: '0d0d0d0d-0d0d-4d0d-8d0d-000000000398',
+      order_number: '0398',
+    };
+    renderClosing(
+      closingApi([
+        { status: 'ok', closing: { ...READY_DAY, incomplete: checked([ENDED_0399, other]) } },
+      ]).api,
+    );
+    const first = await noteWith('Bestellung 0399 ist unvollständig gespeichert');
+    const second = await noteWith('Bestellung 0398 ist unvollständig gespeichert');
+    const region = first.closest('.notes');
+    expect(region?.getAttribute('role')).toBe('status');
+    expect(second.closest('.notes')).toBe(region);
+  });
+
+  it('nennt eine in der Liste gekennzeichnete Bestellung nicht noch einmal oben', async () => {
+    renderClosing(
+      closingApi([{ status: 'ok', closing: { ...OPEN_DAY, incomplete: checked([BROKEN_0418]) } }])
+        .api,
+    );
+    await screen.findByRole('region', { name: 'Noch offen' });
+    expect(screen.queryByText(/ist unvollständig gespeichert/)).toBeNull();
+  });
+
+  it('sagt bei gekürzter Liste, dass weitere betroffen sein können', async () => {
+    renderClosing(
+      closingApi([{ status: 'ok', closing: { ...READY_DAY, incomplete: checked([], true) } }]).api,
+    );
+    expect(
+      await screen.findByText('Liste gekürzt – es können weitere betroffen sein.'),
+    ).toBeDefined();
+  });
+
+  it('sagt, wenn sich nicht alles prüfen ließ, zeigt das Geprüfte und verweist auf die Liste', async () => {
+    renderClosing(
+      closingApi([
+        {
+          status: 'ok',
+          closing: {
+            ...OPEN_DAY,
+            incomplete: { orders: [BROKEN_0418], truncated: false, unchecked: ['outage_stand'] },
+          },
+        },
+      ]).api,
+    );
+    const note = await noteWith(
+      'Unvollständige Bestellungen lassen sich nicht vollständig prüfen.',
+    );
+    expect(note.textContent).toContain('Offene Bestellungen stehen unten unter „Noch offen“.');
+    const list = screen.getByRole('region', { name: 'Noch offen' });
+    expect(within(list).getAllByRole('listitem')[1]?.textContent).toContain(
+      'unvollständig gespeichert',
+    );
+  });
+
+  it('zeigt an einem schon abgeschlossenen Tag eine später angelegte offene Bestellung und lässt sie beenden', async () => {
+    const { orders } = renderClosing(
+      closingApi([
+        {
+          status: 'ok',
+          closing: {
+            ...CLOSED_DAY,
+            open_orders: OPEN_DAY.open_orders.slice(1),
+            counts: { ...CLOSED_DAY.counts, open: 1 },
+            incomplete: checked([BROKEN_0418]),
+          },
+        },
+      ]).api,
+    );
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Di., 6.10. ist abgeschlossen' }),
+    ).toBeDefined();
+    const list = screen.getByRole('region', { name: 'Noch offen' });
+    expect(within(list).getByRole('listitem').textContent).toContain('unvollständig gespeichert');
+
+    fireEvent.click(within(list).getByRole('button', { name: 'Beenden: Bestellung 0418' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Storniert' }));
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0418 stornieren' });
+    fireEvent.click(
+      within(sheet).getByRole('button', { name: 'Fehleingabe oder doppelt angelegt' }),
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Stornieren' }));
+    await waitFor(() => expect(orders.cancelOrder).toHaveBeenCalledTimes(1));
   });
 });
 

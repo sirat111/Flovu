@@ -484,7 +484,7 @@ describe('OrdersView: Marken', () => {
 });
 
 describe('OrdersView: unvollständig und gekürzt', () => {
-  it('zeigt eine unvollständige Bestellung als „Bitte ansehen" mit Nummer', async () => {
+  it('nennt eine unvollständige Bestellung ohne Nummer und sagt, wer sich kümmert', async () => {
     const { api } = makeApi(
       openList([delivery({ order_number: '7001' })], {
         incomplete: [
@@ -500,11 +500,30 @@ describe('OrdersView: unvollständig und gekürzt', () => {
     renderView(api);
     await screen.findByRole('heading', { level: 2, name: DELIVERIES });
 
-    const hint = screen.getByText(/Bitte ansehen/i);
-    const container = hint.closest('li, p, div, section');
-    expect(container?.textContent ?? '').toContain('7050');
-    // Nicht als normale Zeile in einer Spalte.
-    expect(lane(DELIVERIES).textContent ?? '').not.toContain('7050');
+    expect(
+      screen.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeDefined();
+    expect(document.body.textContent ?? '').not.toContain('7050');
+    expect(lane(DELIVERIES).textContent ?? '').toContain('7001');
+  });
+
+  it('nennt mehrere unvollständige Bestellungen mit ihrer Anzahl', async () => {
+    const broken = (orderNumber: string) => ({
+      id: nextId(),
+      order_number: orderNumber,
+      business_date: BUSINESS_DAY,
+      problem: 'invalid_list_row' as const,
+    });
+    const { api } = makeApi(
+      openList([delivery()], { incomplete: [broken('7051'), broken('7052')] }),
+    );
+    renderView(api);
+    await screen.findByRole('heading', { level: 2, name: DELIVERIES });
+
+    expect(
+      screen.getByText('2 Bestellungen können nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeDefined();
+    expect(document.body.textContent ?? '').not.toMatch(/7051|7052/);
   });
 
   it('zeigt bei gekürzter Liste einen Hinweis', async () => {
@@ -543,7 +562,7 @@ describe('OrdersView: Hinweise nach dem Neuladen ansagen', () => {
     renderView(api);
     await screen.findByRole('heading', { level: 2, name: DELIVERIES });
 
-    expect(statusTexts().some((t) => /gekürzt|Bitte ansehen/i.test(t))).toBe(false);
+    expect(statusTexts().some((t) => /gekürzt|angezeigt/i.test(t))).toBe(false);
   });
 
   it('sagt „gekürzt" nach „Neu laden" an', async () => {
@@ -560,19 +579,29 @@ describe('OrdersView: Hinweise nach dem Neuladen ansagen', () => {
     expect(region?.getAttribute('aria-live')).not.toBe('assertive');
   });
 
-  it('sagt eine unvollständige Bestellung mit Nummer nach „Neu laden" an', async () => {
-    const { api } = makeApi(
+  it('sagt eine neu unvollständige Bestellung nach „Neu laden" einmal an, ohne Nummer', async () => {
+    const { api, views } = makeApi(
       openList([delivery()]),
       openList([delivery()], { incomplete: [INCOMPLETE] }),
+      openList([delivery(), delivery({ order_number: '7151' })], { incomplete: [INCOMPLETE] }),
     );
     renderView(api);
     await screen.findByRole('heading', { level: 2, name: DELIVERIES });
 
     fireEvent.click(screen.getByRole('button', { name: /Neu laden/i }));
-
     await waitFor(() =>
-      expect(statusTexts().some((t) => /Bitte ansehen/i.test(t) && t.includes('7150'))).toBe(true),
+      expect(
+        statusTexts().some((t) =>
+          t.includes('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+        ),
+      ).toBe(true),
     );
+    expect(statusTexts().some((t) => t.includes('7150'))).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /Neu laden/i }));
+    await waitFor(() => expect(views).toHaveLength(3));
+    await waitFor(() => expect(lane(DELIVERIES).textContent ?? '').toContain('7151'));
+    expect(statusTexts().some((t) => /angezeigt/.test(t))).toBe(false);
   });
 
   it('sagt nach „Neu laden" nichts an, wenn es keine Hinweise gibt', async () => {
@@ -587,7 +616,7 @@ describe('OrdersView: Hinweise nach dem Neuladen ansagen', () => {
     await waitFor(() => expect(views).toHaveLength(2));
     await waitFor(() => expect(screen.queryByText(/gekürzt/i)).toBeNull());
 
-    expect(statusTexts().some((t) => /gekürzt|Bitte ansehen/i.test(t))).toBe(false);
+    expect(statusTexts().some((t) => /gekürzt|angezeigt/i.test(t))).toBe(false);
   });
 });
 

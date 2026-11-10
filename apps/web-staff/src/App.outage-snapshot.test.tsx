@@ -567,7 +567,7 @@ describe('Start ohne Netz', () => {
     expect(screen.getAllByText(/Stand von 18:00/).length).toBeGreaterThan(0);
   });
 
-  it('nennt gekürzte Listen und unvollständige Belege', async () => {
+  it('nennt gekürzte Listen und unvollständige Belege, diese ohne Nummer', async () => {
     coldStart({
       ...SNAPSHOT,
       truncated: true,
@@ -583,7 +583,10 @@ describe('Start ohne Netz', () => {
     await findReadOnly();
 
     expect(screen.getByText('Liste gekürzt.')).toBeTruthy();
-    expect(screen.getByText('Bitte ansehen: Bestellung 0422')).toBeTruthy();
+    expect(
+      screen.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeTruthy();
+    expect(document.body.textContent ?? '').not.toContain('0422');
   });
 
   it('zeigt ohne Stand die Meldung vor der Anmeldung', async () => {
