@@ -33,7 +33,7 @@ export function pathForView(view: ShellView): string {
 export const OWNER_PATH = '/inhaber';
 
 export type OwnerView =
-  'overview' | 'closing' | 'menu' | 'zones' | 'hours' | 'staff' | 'log' | 'profile';
+  'overview' | 'closing' | 'menu' | 'zones' | 'hours' | 'staff' | 'log' | 'order' | 'profile';
 
 const OWNER_VIEW_PATH: Readonly<Record<OwnerView, string>> = {
   overview: OWNER_PATH,
@@ -43,6 +43,8 @@ const OWNER_VIEW_PATH: Readonly<Record<OwnerView, string>> = {
   hours: `${OWNER_PATH}/oeffnungszeiten`,
   staff: `${OWNER_PATH}/mitarbeiter`,
   log: `${OWNER_PATH}/protokoll`,
+  // Ohne ID gibt es keine Bestellung: Der Pfad führt dann zur Übersicht, nie auf eine leere Seite.
+  order: OWNER_PATH,
   profile: `${OWNER_PATH}/profil`,
 };
 
@@ -67,6 +69,20 @@ export function pathForOwnerClosing(day: string | null): string {
   return day === null ? OWNER_VIEW_PATH.closing : `${OWNER_VIEW_PATH.closing}/${day}`;
 }
 
+// Eine Bestellung aus dem Protokoll trägt ihre ID im Pfad (`/inhaber/protokoll/bestellung/<id>`), damit Neuladen und
+// Zurück auf ihr bleiben. Nur eine ID in UUID-Form zählt, alles andere fällt auf die Übersicht zurück. Die ID ist kein
+// Personendatum; Kundendaten stehen nie im Pfad (Regel 8).
+const ORDER_PATH =
+  /^\/inhaber\/protokoll\/bestellung\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+export function orderIdFromPath(pathname: string): string | null {
+  return ORDER_PATH.exec(withoutTrailingSlash(pathname))?.[1] ?? null;
+}
+
+export function pathForOwnerOrder(orderId: string): string {
+  return `${OWNER_PATH}/protokoll/bestellung/${orderId}`;
+}
+
 export function isOwnerPath(pathname: string): boolean {
   const path = withoutTrailingSlash(pathname);
   return path === OWNER_PATH || path.startsWith(`${OWNER_PATH}/`);
@@ -80,6 +96,7 @@ export function ownerViewFromPath(pathname: string): OwnerView {
   if (path === OWNER_VIEW_PATH.profile) return 'profile';
   if (path === OWNER_VIEW_PATH.staff) return 'staff';
   if (path === OWNER_VIEW_PATH.log) return 'log';
+  if (orderIdFromPath(path) !== null) return 'order';
   if (path === OWNER_VIEW_PATH.closing || closingDayFromPath(path) !== null) return 'closing';
   return 'overview';
 }

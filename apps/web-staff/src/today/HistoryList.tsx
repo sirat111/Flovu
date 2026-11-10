@@ -4,13 +4,16 @@ import { historyLine } from './history-labels';
 // Verlauf als Liste in der Reihenfolge des Servers (Reihenfolge im Log): Uhrzeit als <time> mit dem
 // Zeitpunkt, Text, Akteur-Art. Fehlen Einträge, steht das vor der Liste, damit der Verlauf nicht als
 // vollständig gelesen wird. Ein ganz leerer Verlauf kommt nicht vor (jede Bestellung hat ihre Anlage)
-// und wird als Fehler benannt.
+// und wird als Fehler benannt. Für den Inhaber steht statt der Akteur-Art, wer es war (`actors`, ADR 0052).
 export function HistoryList({
   history,
   timezone,
+  actors,
 }: {
   readonly history: OrderHistoryResponse;
   readonly timezone: string;
+  // Je Eintrag, wer ihn getan hat, in derselben Reihenfolge; ohne Angabe die Art des Akteurs.
+  readonly actors?: readonly string[];
 }) {
   const { entries, omitted } = history;
   if (entries.length === 0 && omitted === 0) {
@@ -39,7 +42,7 @@ export function HistoryList({
                 <span>{line.text}</span>
                 <span className="history__actor">
                   <span className="visually-hidden">, durch </span>
-                  {line.actor}
+                  {actors?.[index] ?? line.actor}
                 </span>
               </li>
             );

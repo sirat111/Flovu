@@ -16,6 +16,7 @@ import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
 import type { OwnerLogApi } from '../api/owner-log';
 import type { OwnerMenuApi } from '../api/owner-menu';
+import type { OwnerOrderApi } from '../api/owner-order';
 import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
 import type { OwnerZonesApi } from '../api/owner-zones';
@@ -27,13 +28,16 @@ import {
   closingDayFromPath,
   isOwnerAreaEntryOf,
   isOwnerPath,
+  orderIdFromPath,
   ownerAreaEntry,
   ownerViewFromPath,
   pathForOwnerClosing,
+  pathForOwnerOrder,
   pathForOwnerView,
   type OwnerView,
 } from '../view-url';
 import type { OwnerLeave } from './owner-leave';
+import type { OwnerLogAreaChoice } from './OwnerLog';
 import { OwnerNavBar } from './OwnerNavBar';
 import type { OwnerPagesProps } from './OwnerPages';
 
@@ -61,8 +65,16 @@ const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
   hours: 'Öffnungszeiten',
   staff: 'Mitarbeiter und Geräte',
   log: 'Protokoll',
+  order: 'Bestellung',
   profile: 'Profil',
 };
+
+// Pfad einer Seite samt Tag des Tagesabschlusses oder ID der Bestellung.
+function pathOf(view: OwnerView, day: string | null, orderId: string | null): string {
+  if (view === 'closing') return pathForOwnerClosing(day);
+  if (view === 'order' && orderId !== null) return pathForOwnerOrder(orderId);
+  return pathForOwnerView(view);
+}
 
 interface Said {
   readonly id: number;
@@ -123,6 +135,7 @@ export function OwnerArea({
   hoursApi,
   staffApi,
   logApi,
+  orderApi,
   connection,
   onLeave,
   onSessionExpired,
@@ -138,6 +151,7 @@ export function OwnerArea({
   readonly hoursApi: OwnerHoursApi;
   readonly staffApi: OwnerStaffApi;
   readonly logApi: OwnerLogApi;
+  readonly orderApi: OwnerOrderApi;
   readonly connection: ConnectionStatus;
   readonly onLeave: () => void;
   readonly onSessionExpired: () => void;
@@ -147,13 +161,22 @@ export function OwnerArea({
   const [view, setView] = useState<OwnerView>(() => ownerViewFromPath(window.location.pathname));
   // Der Tag des Tagesabschlusses steht mit im Pfad; `null` ist heute.
   const [closingDay, setClosingDay] = useState(() => closingDayFromPath(window.location.pathname));
+  // Die Bestellung der Lese-Ansicht steht mit ihrer ID im Pfad.
+  const [orderId, setOrderId] = useState(() => orderIdFromPath(window.location.pathname));
+  // Woher die Bestellung geöffnet wurde; `null`: über die Adresse (Neuladen), dann führt Zurück ins Protokoll.
+  const [orderFrom, setOrderFrom] = useState<'log' | 'overview' | null>(null);
+  // Bereich des Protokolls und die zuletzt daraus geöffnete Bestellung, für den Weg zurück.
+  const [logArea, setLogArea] = useState<OwnerLogAreaChoice>('all');
+  const [returnToOrderId, setReturnToOrderId] = useState<string | null>(null);
   // Neueste Werte für den Zurück-Handler, schon vor dem nächsten Ereignis nachgezogen.
   const viewRef = useRef(view);
   const closingDayRef = useRef(closingDay);
+  const orderIdRef = useRef(orderId);
   const onLeaveRef = useRef(onLeave);
   useLayoutEffect(() => {
     viewRef.current = view;
     closingDayRef.current = closingDay;
+    orderIdRef.current = orderId;
     onLeaveRef.current = onLeave;
   });
   const [said, setSaid] = useState<Said | null>(null);
@@ -165,19 +188,45 @@ export function OwnerArea({
   const [covered, setCovered] = useState(false);
 
   const go = useCallback(
-    (next: OwnerView, day: string | null) => {
-      const path = next === 'closing' ? pathForOwnerClosing(day) : pathForOwnerView(next);
+    (wanted: OwnerView, day: string | null, order: string | null) => {
+      // Ohne Bestellung gibt es keine Lese-Ansicht; dann die Übersicht.
+      const next = wanted === 'order' && order === null ? 'overview' : wanted;
+      const path = pathOf(next, day, order);
       if (window.location.pathname !== path) {
         window.history.pushState(ownerAreaEntry(signedInAt), '', path);
       }
       setCovered(false);
       setView(next);
       setClosingDay(next === 'closing' ? day : null);
+      setOrderId(next === 'order' ? order : null);
     },
     [signedInAt],
   );
-  const navigate = useCallback((next: OwnerView) => go(next, null), [go]);
-  const showClosing = useCallback((day: string | null) => go('closing', day), [go]);
+  // Ein Seitenwechsel über Leiste, Kachel oder Link beginnt das Protokoll neu: alle Bereiche, kein Rückweg.
+  const navigate = useCallback(
+    (next: OwnerView) => {
+      setLogArea('all');
+      setReturnToOrderId(null);
+      go(next, null, null);
+    },
+    [go],
+  );
+  const showClosing = useCallback((day: string | null) => go('closing', day, null), [go]);
+  const showOrder = useCallback(
+    (order: string, from: 'log' | 'overview') => {
+      setOrderFrom(from);
+      setReturnToOrderId(order);
+      go('order', null, order);
+    },
+    [go],
+  );
+  const clearReturn = useCallback(() => setReturnToOrderId(null), []);
+  // Zurück aus der Bestellung geht im Verlauf zurück, statt einen neuen Eintrag anzulegen; nach dem Neuladen gibt es
+  // keinen Eintrag davor im Bereich, dann ins Protokoll.
+  const leaveOrder = useCallback(() => {
+    if (orderFrom === null) navigate('log');
+    else window.history.back();
+  }, [navigate, orderFrom]);
 
   // Geprüft wird der Eintrag, zu dem es zurückgeht (`event.state`), nicht der aktuelle.
   useEffect(() => {
@@ -186,14 +235,13 @@ export function OwnerArea({
         setCovered(false);
         setView(ownerViewFromPath(window.location.pathname));
         setClosingDay(closingDayFromPath(window.location.pathname));
+        setOrderId(orderIdFromPath(window.location.pathname));
         return;
       }
       window.history.replaceState(
         ownerAreaEntry(signedInAt),
         '',
-        viewRef.current === 'closing'
-          ? pathForOwnerClosing(closingDayRef.current)
-          : pathForOwnerView(viewRef.current),
+        pathOf(viewRef.current, closingDayRef.current, orderIdRef.current),
       );
       onLeaveRef.current();
     };
@@ -261,11 +309,20 @@ export function OwnerArea({
             hoursApi={hoursApi}
             staffApi={staffApi}
             logApi={logApi}
+            orderApi={orderApi}
+            orderId={orderId}
+            orderBackTo={orderFrom ?? 'log'}
+            onOrderBack={leaveOrder}
+            logArea={logArea}
+            onLogAreaChange={setLogArea}
+            returnToOrderId={returnToOrderId}
+            onReturnFocusDone={clearReturn}
             connection={connection}
             leave={leave}
             onLeave={onLeave}
             onNavigate={navigate}
             onShowClosing={showClosing}
+            onShowOrder={showOrder}
             onSessionExpired={onSessionExpired}
             onSheetChange={setCovered}
           />

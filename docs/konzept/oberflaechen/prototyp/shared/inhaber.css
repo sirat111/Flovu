@@ -562,6 +562,21 @@
 .setrow--off .setrow__main b {
   color: var(--color-ink-2);
 }
+/* Zeile, die etwas öffnet (Bestellung im Protokoll): die ganze Zeile ist der Link, wie bei den Kacheln */
+.setrow--link {
+  grid-template-columns: minmax(0, 1fr) auto;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.setrow--link.setrow--icon {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.setrow--link:hover {
+  background: var(--color-surface-3);
+}
+.setrow--link > .icon:last-child {
+  color: var(--color-ink-3);
+}
 
 /* Lieferzone als Karte: drei Werte groß, die Orte darunter */
 .zcards {
@@ -799,6 +814,12 @@
   }
   .setrow--icon {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+  .setrow--link {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .setrow--link.setrow--icon {
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
   .setrow--icon .setrow__acts {
     grid-column: 1 / -1;

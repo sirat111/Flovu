@@ -50,6 +50,14 @@ export const orderEvents = pgTable(
     index('order_events_tenant_unbound_occurred_idx')
       .on(t.tenantId, t.occurredAt, t.id)
       .where(sql`order_id is null`),
+    // Traegt das ganze Inhaber-Protokoll in einem Lauf nach Zeit rueckwaerts: die Ereignisse ohne Bestellbezug und von
+    // den Bestell-Ereignissen nur Storno, Aenderung, Ende ohne Uebergabe und eine Anlage mit Gesamtpreis von Hand. Die
+    // Bedingung steht Wort fuer Wort so in der Abfrage (`readOwnerLog`), damit der Planer den Index nimmt.
+    index('order_events_tenant_owner_log_idx')
+      .on(t.tenantId, t.occurredAt, t.id)
+      .where(
+        sql`order_id is null or type in ('order.cancelled', 'order.amended', 'order.ended_unpaid') or (type = 'order.created' and payload @> '{"manual_total": true}'::jsonb)`,
+      ),
     // Macht doppelte und nachgereichte Offline-Aktionen wirkungslos.
     uniqueIndex('order_events_tenant_idempotency_uq')
       .on(t.tenantId, t.idempotencyKey)

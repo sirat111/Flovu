@@ -143,6 +143,7 @@ function renderOverview(
     readonly connection?: ConnectionStatus;
     readonly menuApi?: { getMenu(): Promise<GetMenuResult> };
     readonly logApi?: OwnerLogApi;
+    readonly returnToOrderId?: string;
   } = {},
 ) {
   const onShowMenu = vi.fn();
@@ -151,6 +152,8 @@ function renderOverview(
   const onShowHours = vi.fn();
   const onShowStaff = vi.fn();
   const onShowLog = vi.fn();
+  const onShowOrder = vi.fn();
+  const onReturnFocusDone = vi.fn();
   const onSessionExpired = vi.fn();
   const view = render(
     <OwnerOverview
@@ -167,11 +170,16 @@ function renderOverview(
       onShowHours={onShowHours}
       onShowStaff={onShowStaff}
       onShowLog={onShowLog}
+      onShowOrder={onShowOrder}
+      returnToOrderId={extra.returnToOrderId ?? null}
+      onReturnFocusDone={onReturnFocusDone}
       onSessionExpired={onSessionExpired}
     />,
   );
   return {
+    onReturnFocusDone,
     onShowLog,
+    onShowOrder,
     onShowMenu,
     onShowClosing,
     onShowZones,
@@ -328,6 +336,7 @@ describe('OwnerOverview: Tageszahlen', () => {
         onShowHours={() => undefined}
         onShowStaff={() => undefined}
         onShowLog={() => undefined}
+        onShowOrder={() => undefined}
         onSessionExpired={() => undefined}
       />,
     );
@@ -449,6 +458,54 @@ describe('OwnerOverview: Bereiche', () => {
     expect(within(section).getByRole('listitem').textContent).toBe(
       'Allergene von Pizza Salami geändert: Senf ergänzt11:12 · Jana (erfunden) · mit Warnung',
     );
+  });
+
+  it('öffnet eine Bestellung der Annahme aus ihrer Zeile zum Lesen', async () => {
+    const orderId = 'bbbbbbbb-0000-4000-8000-000000000002';
+    const storno: OwnerLogEntry = {
+      ...ANNAHME_CHANGE,
+      area: 'orders',
+      change: {
+        type: 'order.cancelled',
+        order: { id: orderId, number: '0412' },
+        reason: 'kunde_abgesagt',
+      },
+    };
+    const logApi = logApiOf({
+      status: 'ok',
+      page: { entries: [storno, ANNAHME_CHANGE], next: null },
+    });
+    const { onShowOrder } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }), { logApi });
+    const section = await screen.findByRole('region', { name: 'Was die Annahme geändert hat' });
+    const link = within(section).getByRole('link', {
+      name: /Bestellung 0412 storniert: Kunde hat abgesagt/,
+    });
+    expect(link.getAttribute('href')).toBe(`/inhaber/protokoll/bestellung/${orderId}`);
+    fireEvent.click(link, { button: 0 });
+    expect(onShowOrder).toHaveBeenCalledWith(orderId);
+    const cola = within(section).getByText('Cola 0,33 l auf „momentan aus“ gestellt').closest('li');
+    expect(cola?.querySelector('a')).toBeNull();
+  });
+
+  it('setzt beim Zurückkommen aus einer Bestellung den Fokus auf ihre Zeile', async () => {
+    const orderId = 'bbbbbbbb-0000-4000-8000-000000000002';
+    const storno: OwnerLogEntry = {
+      ...ANNAHME_CHANGE,
+      area: 'orders',
+      change: {
+        type: 'order.cancelled',
+        order: { id: orderId, number: '0412' },
+        reason: 'kunde_abgesagt',
+      },
+    };
+    const logApi = logApiOf({ status: 'ok', page: { entries: [storno], next: null } });
+    const { onReturnFocusDone } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }), {
+      logApi,
+      returnToOrderId: orderId,
+    });
+    const link = await screen.findByRole('link', { name: /Bestellung 0412 storniert/ });
+    await waitFor(() => expect(document.activeElement).toBe(link));
+    expect(onReturnFocusDone).toHaveBeenCalledTimes(1);
   });
 
   it('zeigt den Abschnitt nicht, solange die Annahme nichts geändert hat', async () => {

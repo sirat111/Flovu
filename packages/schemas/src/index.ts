@@ -839,7 +839,8 @@ export {
 // HTTP-Grenze: gemeinsame Bausteine der Lese-Schemas mit Einzelpruefung
 export { StoredIdSchema, type FieldIssue, fieldIssuesOf } from './http/read-shared.js';
 
-// Protokoll des Inhabers: Pflege-Ereignisse, Zuordnung Ereignisart → Bereich, Lese-Formen der Payloads, Antwort
+// Protokoll des Inhabers: Pflege- und Bestell-Ereignisse, Zuordnung Ereignisart → Bereich, Lese-Formen der Payloads,
+// Antwort, Lese-Ansicht einer Bestellung
 export {
   OwnerLogAreaSchema,
   type OwnerLogArea,
@@ -862,6 +863,11 @@ export {
   PickupTimePayloadSchema,
   StaffRefPayloadSchema,
   DeviceRefPayloadSchema,
+  OrderCancelledPayloadSchema,
+  OrderEndedUnpaidPayloadSchema,
+  OrderAmendedPayloadSchema,
+  OwnerLogOrderRefSchema,
+  type OwnerLogOrderRef,
   OwnerLogChangeSchema,
   type OwnerLogChange,
   OwnerLogActorSchema,
@@ -874,4 +880,9 @@ export {
   type OwnerLogResponse,
   OwnerLogQuerySchema,
   type OwnerLogQuery,
+  OwnerOrderHistoryEntrySchema,
+  isOwnerLogStep,
+  type OwnerOrderHistoryEntry,
+  OwnerOrderViewSchema,
+  type OwnerOrderView,
 } from './owner-log.js';

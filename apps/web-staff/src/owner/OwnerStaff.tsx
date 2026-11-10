@@ -34,6 +34,7 @@ import {
   type StaffSheetCommon,
 } from './StaffSheets';
 import { DEVICE_KIND_LABEL } from './device-text';
+import { STAFF_ROLE_LABEL } from './owner-log-text';
 import './owner.css';
 import './owner-staff.css';
 
@@ -52,10 +53,7 @@ const NEW_DEVICE_KEY = 'newdevice';
 
 const KIND_LABEL = DEVICE_KIND_LABEL;
 
-const ROLE_LABEL: Readonly<Record<StaffPerson['role'], string>> = {
-  owner: 'Inhaber',
-  annahme: 'Annahme',
-};
+const ROLE_LABEL = STAFF_ROLE_LABEL;
 
 export interface OwnerStaffProps {
   readonly api: OwnerStaffApi;
