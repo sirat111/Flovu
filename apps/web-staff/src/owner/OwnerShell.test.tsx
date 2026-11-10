@@ -185,6 +185,10 @@ function fakeApi(options: FakeOptions = {}) {
     changeOptionPrices: async () => ({ status: 'unclear' }),
     archiveOption: async () => ({ status: 'unclear' }),
     restoreOption: async () => ({ status: 'unclear' }),
+    createCategory: async () => ({ status: 'unclear' }),
+    renameCategory: async () => ({ status: 'unclear' }),
+    moveCategory: async () => ({ status: 'unclear' }),
+    removeCategory: async () => ({ status: 'unclear' }),
     // Pflege der Gerichte selbst prüft OwnerShell.items.test.tsx; hier nur eine leere Liste ohne Abgenommenes.
     getMaintenance: () =>
       Promise.resolve({

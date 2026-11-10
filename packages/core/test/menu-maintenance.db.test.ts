@@ -83,9 +83,10 @@ describe('readMenuMaintenance (real PostgreSQL)', () => {
 
   it('lists every category of the tenant in menu order, also one without a dish', async () => {
     const read = await withTenant(a.id, (tx) => readMenuMaintenance(tx));
+    // Die Zahl zaehlt auch das von der Karte genommene Gericht mit (nur eine leere Kategorie laesst sich entfernen).
     expect(read.categories).toEqual([
-      { id: pizza, name: 'Pizza (erfunden)' },
-      { id: drinks, name: 'Getränke (erfunden)' },
+      { id: pizza, name: 'Pizza (erfunden)', item_count: 2 },
+      { id: drinks, name: 'Getränke (erfunden)', item_count: 0 },
     ]);
   });
 

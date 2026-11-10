@@ -10,6 +10,7 @@ import {
   type TaxRate,
 } from '@fluvo/schemas';
 import type { Clock } from './deps.js';
+import { lockOpenCategory } from './menu-category-commands.js';
 import { assertMenuEditRole } from './menu-edit-role.js';
 import { assertAffected, isUniqueViolation } from './sql-helpers.js';
 
@@ -70,11 +71,8 @@ export async function changeMenuItemDetails(
 
   if (categoryChanged) {
     // Vorab pruefen wie beim Anlegen: eine fremde Kategorie ist per RLS unsichtbar und waere sonst erst ein
-    // FK-Fehler statt `not_found`.
-    const category = await tx.execute<{ ok: number }>(
-      sql`select 1 as ok from menu_categories where id = ${categoryId}`,
-    );
-    if (category.rows[0] === undefined) return { ok: false, error: 'not_found' };
+    // FK-Fehler statt `not_found`; eine entfernte nimmt kein Gericht mehr auf.
+    if (!(await lockOpenCategory(tx, categoryId))) return { ok: false, error: 'not_found' };
   }
 
   // Doppelte Nummer ohne Vorab-SELECT: der Unique-Index entscheidet. Der SAVEPOINT haelt die aeussere Transaktion

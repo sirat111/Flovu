@@ -7,6 +7,8 @@ import {
   DeviceKindSchema,
   DeviceRefPayloadSchema,
   DeviceRegisteredPayloadSchema,
+  MenuCategoryMovedPayloadSchema,
+  MenuCategoryRefPayloadSchema,
   ManualTotalSchema,
   MenuIngredientCreatedPayloadSchema,
   MenuIngredientRefPayloadSchema,
@@ -51,7 +53,7 @@ import { LOGGED_ORDER_EVENTS, namedActorOf, USER_ID_OF_ACTOR } from './staff-nam
 // `order_events_tenant_owner_log_idx` (Migration 0029) traegt genau diese Ereignisse nach Zeit rueckwaerts, ohne die
 // uebrigen Bestell-Ereignisse zu lesen; fuer einen Pflege-Bereich allein reicht `..._unbound_occurred_idx` (0026).
 //
-// Namen (Gericht, Groesse, Zutat, Extra, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
+// Namen (Kategorie, Gericht, Groesse, Zutat, Extra, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
 // die ID (ADR 0052). Der Name der handelnden Person geht nur an den Inhaber; das Gate macht die Route. Eine Payload,
 // die nicht zur Lese-Form passt, faellt einzeln heraus; der Aufrufer loggt nur ihre ID.
 
@@ -87,6 +89,7 @@ type DeviceRow = { id: string; label: string | null; kind: string };
 
 // IDs, deren Namen eine Seite braucht; je Stammdatentabelle eine Abfrage.
 interface Wanted {
+  readonly categories: Set<string>;
   readonly orders: Set<string>;
   readonly items: Set<string>;
   readonly variants: Set<string>;
@@ -98,6 +101,7 @@ interface Wanted {
 }
 
 interface Names {
+  readonly categories: ReadonlyMap<string, string | null>;
   readonly orders: ReadonlyMap<string, string | null>;
   readonly items: ReadonlyMap<string, string | null>;
   readonly variants: ReadonlyMap<string, string | null>;
@@ -307,6 +311,23 @@ function pendingOf(
         want.options.add(p.option_id);
         return calm((n) => ({ type, item: itemName(n), option: name(n.options, p.option_id) }));
       });
+    case 'menu_category.created':
+    case 'menu_category.renamed':
+    case 'menu_category.archived':
+      return read(MenuCategoryRefPayloadSchema, payload, (p) => {
+        want.categories.add(p.category_id);
+        return calm((n) => ({ type, category: name(n.categories, p.category_id) }));
+      });
+    case 'menu_category.moved':
+      return read(MenuCategoryMovedPayloadSchema, payload, (p) => {
+        want.categories.add(p.category_id);
+        return calm((n) => ({
+          type,
+          category: name(n.categories, p.category_id),
+          from_position: p.from,
+          to_position: p.to,
+        }));
+      });
     case 'delivery_zone.created':
     case 'delivery_zone.archived':
       return read(DeliveryZoneRefPayloadSchema, payload, (p) => {
@@ -428,6 +449,7 @@ async function devicesFrom(
 
 async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
   return {
+    categories: await namesFrom(tx, sql`select id, name from menu_categories`, want.categories),
     orders: await namesFrom(tx, sql`select id, order_number as name from orders`, want.orders),
     items: await namesFrom(tx, sql`select id, name from menu_items`, want.items),
     variants: await namesFrom(tx, sql`select id, name from menu_item_variants`, want.variants),
@@ -493,6 +515,7 @@ export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<Ow
       : null;
 
   const want: Wanted = {
+    categories: new Set(),
     orders: new Set(),
     items: new Set(),
     variants: new Set(),

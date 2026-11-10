@@ -27,6 +27,10 @@
     ['zutat-offline', 'Zutaten offline'],
     ['zutat-speichert', 'Speichern läuft'],
     ['zutat-gespeichert', 'Gespeichert'],
+    ['kategorien', 'Kategorien'],
+    ['kategorie-doppelt', 'Kategorie doppelt'],
+    ['kategorie-belegt', 'Kategorie mit Artikeln'],
+    ['kategorie-entfernen', 'Leere Kategorie entfernen'],
   ];
   const s = O.preset ?? 'normal';
 
@@ -67,9 +71,14 @@
     options: i.options.map((o) => ({ ...o, price: { ...o.price } })),
   }));
   const archived = [
-    { id: 'a1', no: '31', name: 'Pizza Hawaii', by: 'Jana, Annahme · Do 15.10.', variants: [{ name: 'klein', price: 800 }, { name: 'groß', price: 1100 }] },
+    { id: 'a1', no: '31', cat: 'pizza', name: 'Pizza Hawaii', by: 'Jana, Annahme · Do 15.10.', variants: [{ name: 'klein', price: 800 }, { name: 'groß', price: 1100 }] },
     { id: 'a2', no: '58', cat: 'pasta', name: 'Lasagne vegetarisch', by: 'Sven · Mo 12.10.', variants: [{ name: '', price: 950 }] },
   ];
+
+  // Kategorien in der Reihenfolge von Karte und Annahme (sort_order). Entfernen geht nur leer: Auch ein von der Karte
+  // genommenes Gericht hält seine Kategorie, damit es beim Wiederherstellen dorthin zurückkommt.
+  const cats = M.categories.map((c) => ({ ...c }));
+  if (s === 'kategorie-entfernen') cats.push({ id: 'dessert', name: 'Dessert' });
 
   const ui = { sheet: null, online: s !== 'offline' && s !== 'zutat-offline', q: '', cat: 'all', empty: s === 'leer', showArchive: s === 'archiv' };
 
@@ -108,7 +117,7 @@
       back: 'new',
       name: '',
       no: '',
-      cat: M.categories[0].id,
+      cat: cats[0].id,
       sizes: [{ name: '', price: '' }],
       tax: 'reduced',
       allergens: [],
@@ -138,6 +147,79 @@
   if (s === 'zutaten-leer') demo.ingredients = [];
   if (ingPreset) openEdit(demo.id, `edit-${demo.id}`, { openIng: true, ...ingPreset });
 
+  // ---------- Kategorien ----------
+  const catDraft = (extra = {}) => ({ kind: 'cats', back: 'cats', newName: '', newError: null, rename: null, ask: null, full: null, ...extra });
+  const catPreset = {
+    kategorien: {},
+    'kategorie-doppelt': { newName: 'pizza', newError: 'Pizza gibt es schon.' },
+    'kategorie-belegt': { full: 'getraenke' },
+    'kategorie-entfernen': { ask: 'dessert' },
+  }[s];
+  if (catPreset) ui.sheet = catDraft(catPreset);
+  // Gerichte einer Kategorie, auch die von der Karte genommenen.
+  const catItems = (id) => items.filter((i) => i.cat === id).length;
+  const catArchived = (id) => archived.filter((a) => a.cat === id).length;
+  const catCountText = (id) => {
+    const on = catItems(id);
+    const off = catArchived(id);
+    if (!on && !off) return 'Leer';
+    return [on ? `${on} Artikel` : '', off ? `${off} von der Karte genommen` : ''].filter(Boolean).join(' · ');
+  };
+  const fullWhy = (c) => `${c.name} hat noch Artikel. Erst die Artikel in eine andere Kategorie verschieben, dann entfernen.`;
+  const sameCat = (a, b) => a.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE') === b.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE');
+  const arrowBtn = (c, dir, n) => {
+    const edge = dir === 'up' ? n === 0 : n === cats.length - 1;
+    const w = why() ?? (edge ? (dir === 'up' ? 'Steht schon ganz oben.' : 'Steht schon ganz unten.') : null);
+    const label = `${c.name} ${dir === 'up' ? 'nach oben' : 'nach unten'}`;
+    return `<button type="button" class="btn btn--square" data-act="catmove" data-id="${c.id}" data-dir="${dir}" data-focus-key="cat${dir}-${c.id}" title="${dir === 'up' ? 'Nach oben' : 'Nach unten'}"${w ? ` aria-disabled="true" data-why="${esc(w)}"` : ''}>${I(dir)}<span class="visually-hidden">${esc(label)}${w ? `. Gesperrt. ${esc(w)}` : ''}</span></button>`;
+  };
+  const catSheet = () => {
+    const f = ui.sheet;
+    const busy = f.rename || f.ask ? 'Erst diese Kategorie speichern oder abbrechen.' : null;
+    const row = (c, n) => {
+      if (f.rename?.id === c.id)
+        return `<li><div class="ingform" role="group" aria-labelledby="cat-ren-title">
+          <h3 class="form__title" id="cat-ren-title">${esc(c.name)} umbenennen</h3>
+          ${O.field({ id: 'cat-ren', bind: 'catren', label: 'Name', value: f.rename.name, error: f.rename.error, maxlength: 50 })}
+          <div class="ingform__acts">${O.btn({ label: 'Speichern', act: 'catrensave', kind: 'primary', why: why() })}${O.btn({ label: 'Abbrechen', act: 'catrencancel' })}</div>
+        </div></li>`;
+      if (f.ask === c.id)
+        return `<li><div class="ingform" role="group" aria-labelledby="cat-ask-title">
+          <p class="form__title" id="cat-ask-title">${esc(c.name)} entfernen?</p>
+          <p class="panel__hint">Die Kategorie ist leer. Karte und Annahme zeigen sie danach nicht mehr.</p>
+          <div class="ingform__acts">${O.btn({ label: 'Entfernen', act: 'catdelyes', kind: 'primary', why: why() })}${O.btn({ label: 'Abbrechen', act: 'catdelno' })}</div>
+        </div></li>`;
+      const full = catItems(c.id) + catArchived(c.id) > 0;
+      return `<li class="setrow catrow" draggable="${why() || busy ? 'false' : 'true'}" data-cat="${c.id}">
+        <span class="catrow__grip" aria-hidden="true">${I('grip')}</span>
+        <div class="setrow__main"><b>${esc(c.name)}</b><span>${esc(catCountText(c.id))}</span>
+          ${f.full === c.id ? `<span class="is-error" role="alert">${esc(fullWhy(c))}</span>` : ''}</div>
+        <div class="setrow__acts">
+          ${arrowBtn(c, 'up', n)}${arrowBtn(c, 'down', n)}
+          ${O.btn({ label: 'Umbenennen', act: 'catren', data: { id: c.id }, key: `catren-${c.id}`, why: why() ?? busy, srLabel: c.name })}
+          ${O.btn({ label: 'Entfernen', act: 'catdel', data: { id: c.id }, key: `catdel-${c.id}`, why: why() ?? busy ?? (full ? fullWhy(c) : null), srLabel: c.name })}
+        </div>
+      </li>`;
+    };
+    return O.sheet({
+      title: 'Kategorien',
+      body: `
+        <p class="panel__hint">In dieser Reihenfolge erscheinen sie auf der Karte und in der Annahme. Mit den Pfeilen verschieben oder ziehen.</p>
+        <ol class="setrows catrows">${cats.map(row).join('')}</ol>
+        <div class="catnew">
+          ${O.field({ id: 'cat-new', bind: 'catnew', label: 'Neue Kategorie', value: f.newName, error: f.newError, maxlength: 50 })}
+          <div>${O.btn({ label: 'Anlegen', act: 'catnew', icon: 'plus', why: why() ?? busy })}</div>
+        </div>`,
+      actions: ui.online ? '' : `<p class="blocked">${esc(O.OFFLINE_WHY)}</p>`,
+    });
+  };
+  const moveCat = (id, to) => {
+    const from = cats.findIndex((c) => c.id === id);
+    const [c] = cats.splice(from, 1);
+    cats.splice(to, 0, c);
+    app.toast(`${c.name} steht jetzt an Platz ${to + 1}. Gilt ab sofort für Karte und Annahme.`);
+  };
+
   // ---------- Liste ----------
   const list = () => {
     if (ui.empty)
@@ -146,9 +228,9 @@
     const hit = items.filter(
       (i) => (ui.cat === 'all' || i.cat === ui.cat) && (!q || i.name.toLocaleLowerCase('de-DE').includes(q) || i.no.toLocaleLowerCase('de-DE') === q),
     );
-    const cats = M.categories.filter((c) => hit.some((i) => i.cat === c.id));
+    const shown = cats.filter((c) => hit.some((i) => i.cat === c.id));
     if (!hit.length) return `<section class="panel"><p class="panel__hint" role="status">Nichts gefunden.</p></section>`;
-    return cats
+    return shown
       .map(
         (c) => `
       <section class="lane" aria-labelledby="c-${c.id}">
@@ -305,7 +387,7 @@
     const hasSizes = i.variants.length > 1 || i.variants[0].name;
     return O.sheet({
       title: i.name,
-      sub: `Nummer ${esc(i.no)} · ${esc(M.categories.find((c) => c.id === i.cat)?.name ?? '')} ${O.gap('Name, Nummer und Kategorie lassen sich laut updateMenuItem noch nicht ändern; alle Pflege-Befehle sind im Kern gebaut, aber ohne Route.')}`,
+      sub: `Nummer ${esc(i.no)} · ${esc(cats.find((c) => c.id === i.cat)?.name ?? '')} ${O.gap('Name, Nummer und Kategorie lassen sich laut updateMenuItem noch nicht ändern; alle Pflege-Befehle sind im Kern gebaut, aber ohne Route.')}`,
       body: `
         <div class="sheet__group">
           <h3>${hasSizes ? 'Preis je Größe' : 'Preis'}</h3>
@@ -376,7 +458,7 @@
         ${O.field({ id: 'new-name', bind: 'name', label: 'Name', value: f.name, error: f.errors.name, maxlength: 100 })}
         <div class="sheet__group">
           <h3 id="new-cat">Kategorie</h3>
-          <div class="chips" role="group" aria-labelledby="new-cat">${M.categories
+          <div class="chips" role="group" aria-labelledby="new-cat">${cats
             .map((c) => O.pick({ label: c.name, act: 'newcat', data: { key: c.id }, key: `newcat-${c.id}`, on: f.cat === c.id }))
             .join('')}</div>
         </div>
@@ -412,18 +494,18 @@
           : `<section class="panel" aria-label="Suchen und filtern">
               <div class="panel__head">
                 <div class="search card-search"><div class="search__box">${I('search')}<input class="search__input" id="q" type="search" data-bind="q" data-focus-key="q" placeholder="Name oder Nummer" aria-label="Artikel suchen" value="${esc(ui.q)}" autocomplete="off" /></div></div>
-                ${O.btn({ label: 'Neuer Artikel', act: 'new', kind: 'primary', icon: 'plus', why: why(), popup: true })}
+                <div class="panel__acts">${O.btn({ label: 'Kategorien', act: 'cats', icon: 'list', popup: true })}${O.btn({ label: 'Neuer Artikel', act: 'new', kind: 'primary', icon: 'plus', why: why(), popup: true })}</div>
               </div>
-              <div class="chips" role="group" aria-label="Kategorie">${[{ id: 'all', name: 'Alle' }, ...M.categories]
+              <div class="chips" role="group" aria-label="Kategorie">${[{ id: 'all', name: 'Alle' }, ...cats]
                 .map((c) => O.pick({ label: c.name, act: 'cat', data: { key: c.id }, key: `cat-${c.id}`, on: ui.cat === c.id }))
                 .join('')}</div>
             </section>`
       }
-      ${ui.empty ? `<div>${O.btn({ label: 'Neuer Artikel', act: 'new', kind: 'primary', icon: 'plus', why: why(), popup: true })}</div>` : ''}
+      ${ui.empty ? `<div class="panel__acts">${O.btn({ label: 'Kategorien', act: 'cats', icon: 'list', popup: true })}${O.btn({ label: 'Neuer Artikel', act: 'new', kind: 'primary', icon: 'plus', why: why(), popup: true })}</div>` : ''}
       <div class="page__lanes">${list()}</div>
       ${archivePanel()}
     </main>
-    ${ui.sheet?.kind === 'edit' ? editSheet() : ui.sheet?.kind === 'new' ? newSheet() : ''}`;
+    ${ui.sheet?.kind === 'edit' ? editSheet() : ui.sheet?.kind === 'new' ? newSheet() : ui.sheet?.kind === 'cats' ? catSheet() : ''}`;
   };
 
   const validateEdit = (f, i) => {
@@ -468,6 +550,14 @@
       }
       const f = ui.sheet;
       if (!f) return;
+      if (key === 'catnew') {
+        f.newName = value;
+        return;
+      }
+      if (key === 'catren') {
+        f.rename.name = value;
+        return;
+      }
       if (key.startsWith('ing:')) {
         f.ing[key.slice(4)] = value;
         return;
@@ -482,6 +572,76 @@
       else f[key] = value;
     },
     acts: {
+      cats() {
+        ui.sheet = catDraft();
+        return 'sheetclose';
+      },
+      catmove({ id, dir }) {
+        const from = cats.findIndex((c) => c.id === id);
+        moveCat(id, dir === 'up' ? from - 1 : from + 1);
+        ui.sheet.full = null;
+        // Der Knopf wandert mit der Zeile; am Rand bleibt der Fokus auf dem anderen Pfeil.
+        const at = cats.findIndex((c) => c.id === id);
+        const edge = dir === 'up' ? at === 0 : at === cats.length - 1;
+        return `cat${edge ? (dir === 'up' ? 'down' : 'up') : dir}-${id}`;
+      },
+      catnew() {
+        const f = ui.sheet;
+        const name = f.newName.trim().replace(/\s+/g, ' ');
+        const twin = cats.find((c) => sameCat(c.name, name));
+        f.newError = !name ? 'Bitte einen Namen eingeben.' : twin ? `${twin.name} gibt es schon.` : null;
+        if (f.newError) return 'cat-new';
+        const id = `k${Date.now()}`;
+        cats.push({ id, name });
+        f.newName = '';
+        app.toast(`${name} angelegt. Neue Artikel können jetzt hinein.`);
+        // Der Fokus bleibt im Feld: So lassen sich mehrere Kategorien hintereinander anlegen.
+        return 'cat-new';
+      },
+      catren({ id }) {
+        const c = cats.find((x) => x.id === id);
+        ui.sheet.rename = { id, name: c.name, error: null };
+        ui.sheet.full = null;
+        return 'cat-ren';
+      },
+      catrencancel() {
+        const id = ui.sheet.rename.id;
+        ui.sheet.rename = null;
+        return `catren-${id}`;
+      },
+      catrensave() {
+        const f = ui.sheet;
+        const name = f.rename.name.trim().replace(/\s+/g, ' ');
+        const twin = cats.find((c) => c.id !== f.rename.id && sameCat(c.name, name));
+        f.rename.error = !name ? 'Bitte einen Namen eingeben.' : twin ? `${twin.name} gibt es schon.` : null;
+        if (f.rename.error) return 'cat-ren';
+        const c = cats.find((x) => x.id === f.rename.id);
+        c.name = name;
+        f.rename = null;
+        app.toast(`Kategorie heißt jetzt ${name}.`);
+        return `catren-${c.id}`;
+      },
+      catdel({ id }) {
+        ui.sheet.ask = id;
+        ui.sheet.full = null;
+        return 'catdelno';
+      },
+      catdelno() {
+        const id = ui.sheet.ask;
+        ui.sheet.ask = null;
+        return `catdel-${id}`;
+      },
+      catdelyes() {
+        const f = ui.sheet;
+        const k = cats.findIndex((c) => c.id === f.ask);
+        const [c] = cats.splice(k, 1);
+        f.ask = null;
+        if (ui.cat === c.id) ui.cat = 'all';
+        app.toast(`${c.name} entfernt.`);
+        // Fokus auf die nachrückende Zeile (sonst die davor); ins Feld nur ohne Liste, dort ginge die Tastatur auf.
+        const next = cats[k] ?? cats[k - 1];
+        return next ? `catren-${next.id}` : 'cat-new';
+      },
       cat({ key }) {
         ui.cat = key;
       },
@@ -712,6 +872,49 @@
       } else if (e.key === 'Enter' && e.target.matches?.('.ingform input')) {
         e.preventDefault();
         document.querySelector('[data-act="ingsave"]')?.click();
+      }
+    },
+    true,
+  );
+  // Ziehen ist nur eine Abkürzung für die Pfeile: Abgelegt wird an den Platz der Zeile darunter.
+  let dragged = null;
+  document.addEventListener('dragstart', (e) => {
+    const row = e.target.closest?.('.catrow');
+    if (!row) return;
+    dragged = row.dataset.cat;
+    e.dataTransfer.effectAllowed = 'move';
+    row.classList.add('is-dragging');
+  });
+  document.addEventListener('dragover', (e) => {
+    if (dragged && e.target.closest?.('.catrow')) e.preventDefault();
+  });
+  document.addEventListener('drop', (e) => {
+    const row = e.target.closest?.('.catrow');
+    if (!dragged || !row) return;
+    e.preventDefault();
+    const to = cats.findIndex((c) => c.id === row.dataset.cat);
+    if (row.dataset.cat !== dragged) moveCat(dragged, to);
+    dragged = null;
+    app.paint();
+  });
+  document.addEventListener('dragend', () => {
+    dragged = null;
+    document.querySelector('.catrow.is-dragging')?.classList.remove('is-dragging');
+  });
+  // Escape und Enter gelten im offenen Formular einer Kategorie zuerst dort.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (ui.sheet?.kind !== 'cats') return;
+      if (e.key === 'Enter' && e.target.id === 'cat-new') {
+        e.preventDefault();
+        document.querySelector('[data-act="catnew"]')?.click();
+      } else if (e.key === 'Enter' && e.target.id === 'cat-ren') {
+        e.preventDefault();
+        document.querySelector('[data-act="catrensave"]')?.click();
+      } else if (e.key === 'Escape' && (ui.sheet.rename || ui.sheet.ask)) {
+        e.stopPropagation();
+        document.querySelector('[data-act="catrencancel"], [data-act="catdelno"]')?.click();
       }
     },
     true,
