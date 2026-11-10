@@ -1,14 +1,14 @@
 # AP-113 · Größen je Kategorie
 
-- **Status:** freigegeben
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-10
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Planen
+- **Phase:** Vorführen und Sichern (113a); 113b offen
 - **Rang:** 2.25 — Notwendigkeit: Familien- und Party-Pizza lassen sich heute nicht nachträglich anlegen
 - **Epic:** AP-098
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-10 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,11 +26,11 @@ Sirats Entscheidung 2026-11-10: Größen je Kategorie. Heute hat jeder Artikel e
 
 ## Abnahmekriterien
 
-- [ ] 1 · `architect` und `database-reviewer` haben das Modell entschieden; neue Migration, keine geänderte
-- [ ] 2 · Größen je Kategorie pflegbar, Preis je Artikel und Größe; ein Artikel darf eine Größe auslassen
-- [ ] 3 · Extras-Preise je Größe (AP-107) passen zu den Kategorie-Größen
-- [ ] 4 · Bestehende Bestellungen behalten ihre Größe (Test)
-- [ ] 5 · Tests zuerst für Preise und Summen; Zwei-Tenant-Test für jede neue Route und Abfrage
+- [x] 1 · `architect` und `database-reviewer` haben das Modell entschieden; neue Migration, keine geänderte
+- [x] 2 · Größen je Kategorie pflegbar, Preis je Artikel und Größe; ein Artikel darf eine Größe auslassen
+- [x] 3 · Extras-Preise je Größe (AP-107) passen zu den Kategorie-Größen
+- [x] 4 · Bestehende Bestellungen behalten ihre Größe (Test)
+- [x] 5 · Tests zuerst für Preise und Summen; Zwei-Tenant-Test für jede neue Route und Abfrage — erste Runde Kern vor den Tests geschrieben, ersatzweise per Mutation belegt; Nacharbeit streng Tests zuerst
 - [ ] 6 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt (Größen je Kategorie fehlen im Prototyp: Prototyp-Seite zuerst ergänzen oder Abweichung benennen)
 
 ## Team
@@ -50,17 +50,19 @@ Vom `planner` nach der Entscheidung von `architect` und `database-reviewer` und 
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — ADR 0054, Kette freigegeben von Sirat am 2026-11-10; Schnitt 113a (Modell und Pflege) / 113b (Umhängen, Einheitspreis umwandeln)
+- [x] 2 · Testen zuerst — Routen, Kern-Schutzregeln, Oberfläche rot; siehe Kriterium 5
+- [x] 3 · Bauen — 113a grün, Migration 0031
+- [x] 4 · Prüfen — `code-reviewer` (zweimal), `react-reviewer` (zweimal), `database-reviewer`, `tenant-isolation-guard` ohne Vorwissen; drei Blocker behoben (Antwortschema, Tipp auf „Größen“, Preise bei später Lesung), danach keine
+- [x] 5 · Verifizieren — `pnpm check` grün, E2E 610/610, `drizzle-kit check` ohne Befund, Nebenläufigkeit mit zwei Verbindungen getestet
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-- **Größe auslassen** (angefragt 2026-11-10): Ein Artikel darf eine Größe der Kategorie auslassen. Wie zeigt die Annahme das — Größe ausblenden oder sichtbar als „nicht für diesen Artikel“? Und bekommt eine neue Größe bei bestehenden Artikeln zunächst keinen Preis (= ausgelassen)?
+- ~~Größe auslassen~~ Beantwortet 2026-11-10: neue Größe ohne Preis = nicht bestellbar (ausgeblendet). Einheitspreis in Kategorie mit Größen erlaubt; Verschieben mit Größenpreisen in 113a gesperrt, Umhängen in 113b; Entfernen, das ein Gericht auf der Karte ohne Preis ließe, blockiert.
 
 ## Ergebnis
+
+113a: Größen je Kategorie (`menu_category_sizes`), Preis je Gericht × Größe, Pflege im Kategorien- und Gericht-Blatt, Migration 0031, ADR 0054. Offen: 113b (Gericht mit Größenpreisen umhängen, Einheitspreis in Größe umwandeln, zurückgeholtes Gericht ohne Preis bepreisen); Bildschirm-Abgleich bei der Vorführung.
 
 —

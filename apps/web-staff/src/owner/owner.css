@@ -459,6 +459,11 @@
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
 }
+/* Unterüberschrift in der Preisgruppe („Aufpreise Party“): eine Stufe unter der Gruppe. */
+.owner-sheet .sheet__group > h4 {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
 /* Größe, Preis und „entfernen“ in einer Zeile; der Knopf steht unten bündig mit den Feldern. */
 .owner-sheet .sheet__row--end {
   grid-template-columns: repeat(2, minmax(0, 1fr)) auto;

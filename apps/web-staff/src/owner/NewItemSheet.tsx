@@ -8,9 +8,7 @@ import {
 } from 'react';
 import {
   MAX_ITEM_NUMBER_LENGTH,
-  MAX_MENU_ITEM_SIZES,
   MAX_MENU_ITEM_NAME_LENGTH,
-  MAX_MENU_VARIANT_NAME_LENGTH,
   type Allergen,
   type CreateMenuItemBody,
   type MaintenanceCategory,
@@ -18,40 +16,40 @@ import {
 } from '@fluvo/schemas';
 import type { CreateItemOutcome } from '../api/owner-menu';
 import { keepFocusInside } from '../focus-trap';
-import { CloseIcon, NoteIcon, PlusIcon, TickIcon } from '../icons';
+import { NoteIcon, TickIcon } from '../icons';
 import { parseEuroInput } from '../new-order/money-input';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
 import { ChoiceChips } from './ChoiceChips';
 import { ingredientFailureText } from './IngredientsSheet';
 import { ALLERGENS, inListOrder, TAX_RATES, toggleAllergen } from './legal-text';
-import { AMOUNT_ERROR, BUSY_WHY, PRICE_MISSING, PRICE_NEEDED } from './menu-text';
+import { AMOUNT_ERROR, BUSY_WHY, PRICE_MISSING, PRICE_NEEDED, priceLabel } from './menu-text';
 
-// Blatt „Neuer Artikel“ (Prototyp inhaber-speisekarte, FA-12): Name, Kategorie, Nummer, Preis je Größe, Steuersatz
+// Blatt „Neuer Artikel“ (Prototyp inhaber-speisekarte, FA-12, ADR 0054): Name, Kategorie, Nummer, Preis je Größe der
+// Kategorie (leer heißt: in dieser Größe nicht bestellbar) oder ein Preis, wenn die Kategorie keine Größen hat, Steuersatz
 // und Allergene, was `createMenuItem` verlangt; die Anfangswerte stehen im Protokoll der Anlage. Ohne jeden Preis wird nichts geschickt; meldet der Server
 // `price_missing`, steht dieselbe Meldung da. Beträge werden nur vom Text in Cent gewandelt. Der Schlüssel entsteht
 // einmal je Blatt: Nach unklarem Ausgang legt erneutes „Anlegen“ das Gericht nicht doppelt an.
 
 const NAME_ERROR = 'Bitte einen Namen eingeben.';
-const SIZE_NAME_ERROR = 'Bitte die Größe benennen.';
-const SIZE_TWICE_ERROR = 'Jede Größe darf es nur einmal geben.';
-const SIZES_FULL_WHY = `Mehr als ${MAX_MENU_ITEM_SIZES} Größen gehen nicht.`;
-
-interface SizeDraft {
-  // Stabiler Schlüssel der Zeile, auch wenn eine davor entfernt wird.
-  readonly key: number;
-  readonly name: string;
-  readonly price: string;
-}
+const SIZES_LOADING = 'Die Größen der Kategorie werden geladen…';
+const SIZES_FAILED = 'Die Größen der Kategorie lassen sich gerade nicht laden.';
+const CATEGORY_GONE = 'Diese Kategorie gibt es nicht mehr. Die Liste ist neu geladen.';
+const SIZE_GONE = 'Eine Größe gibt es nicht mehr. Bitte die Preise prüfen.';
+const SIZES_WHY = 'Erst die Größen der Kategorie laden.';
+// Schlüssel des einen Preisfelds einer Kategorie ohne Größen.
+const SINGLE = 'single';
 
 interface Errors {
   readonly name?: string;
   readonly number?: string;
   // Der Server hat abgelehnt, weil der Preis fehlt.
   readonly missingPrice?: boolean;
-  readonly sizeName?: Readonly<Record<number, string>>;
-  readonly sizePrice?: Readonly<Record<number, string>>;
+  // Je Größe (oder `SINGLE`) die Meldung am Preisfeld.
+  readonly price?: Readonly<Record<string, string>>;
   readonly form?: string;
+  // Der Server kannte die Kategorie oder eine ihrer Größen nicht (`not_found`): Welche, zeigt die neue Lesung.
+  readonly goneIn?: string;
 }
 
 function newKey(): string {
@@ -60,20 +58,27 @@ function newKey(): string {
 
 export function NewItemSheet({
   categories,
+  sizes: sizesState,
   why,
   saving,
   said,
   onCreate,
   onClose,
   onBlocked,
+  onReload,
 }: {
   readonly categories: readonly MaintenanceCategory[];
+  // Stand der Pflege-Lesung mit den Größen je Kategorie: Vorher ist offen, ob die Kategorie Größen hat; ein Preis für
+  // alle Größen ginge dann womöglich am Modell vorbei (ADR 0054).
+  readonly sizes: 'loading' | 'failed' | 'ready';
   readonly why: string | null;
   readonly saving: boolean;
   readonly said: { readonly id: number; readonly text: string } | null;
   readonly onCreate: (body: CreateMenuItemBody) => Promise<CreateItemOutcome | null>;
   readonly onClose: () => void;
   readonly onBlocked: (why: string) => void;
+  // Fragt die Pflege-Lesung erneut; `true`: Sie ist angekommen.
+  readonly onReload: () => Promise<boolean>;
 }) {
   const baseId = useId();
   const titleId = `${baseId}-title`;
@@ -89,10 +94,10 @@ export function NewItemSheet({
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? '');
   const [tax, setTax] = useState<TaxRate>('reduced');
   const [allergens, setAllergens] = useState<readonly Allergen[]>([]);
-  const [sizes, setSizes] = useState<readonly SizeDraft[]>([{ key: 0, name: '', price: '' }]);
+  // Getippter Preis je Größe der Kategorie, ohne Größen unter `SINGLE`.
+  const [prices, setPrices] = useState<Readonly<Record<string, string>>>({});
   const [errors, setErrors] = useState<Errors>({});
   const pendingFocusRef = useRef<string | null>('sheet-close');
-  const nextSizeKey = useRef(1);
 
   useEffect(() => {
     const target = pendingFocusRef.current;
@@ -115,10 +120,11 @@ export function NewItemSheet({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const locked = why ?? (saving ? BUSY_WHY : null);
-  const several = sizes.length > 1;
-  const sizeNameId = (n: number) => `${baseId}-sz-name-${n}`;
-  const sizePriceId = (n: number) => `${baseId}-sz-price-${n}`;
+  const locked = why ?? (saving ? BUSY_WHY : null) ?? (sizesState === 'ready' ? null : SIZES_WHY);
+  // Größen legt die Kategorie fest (ADR 0054); ohne Größen gibt es ein Preisfeld.
+  const sizes = categories.find((c) => c.id === categoryId)?.sizes ?? [];
+  const fields = sizes.length === 0 ? [{ id: SINGLE, name: '' }] : sizes;
+  const priceId = (field: string) => `${baseId}-price-${field}`;
 
   const validate = (): {
     body: CreateMenuItemBody | null;
@@ -126,43 +132,24 @@ export function NewItemSheet({
     focus: string | null;
   } => {
     const trimmed = name.trim();
-    const sizeName: Record<number, string> = {};
-    const sizePrice: Record<number, string> = {};
-    const filled = sizes.filter((s) => s.price.trim() !== '');
-    const missingPrice = filled.length === 0;
-    const seen = new Set<string>();
-    const parsed = sizes.map((s, n) => {
-      const sizeLabel = s.name.trim();
-      const cents = s.price.trim() === '' ? null : parseEuroInput(s.price);
-      if (missingPrice && n === 0) sizePrice[n] = PRICE_NEEDED;
-      else if (!missingPrice && cents === null) sizePrice[n] = AMOUNT_ERROR;
-      if (several && sizeLabel === '') sizeName[n] = SIZE_NAME_ERROR;
-      const folded = sizeLabel.toLocaleLowerCase('de-DE');
-      if (sizeLabel !== '' && seen.has(folded)) sizeName[n] = SIZE_TWICE_ERROR;
-      seen.add(folded);
-      return { name: sizeLabel, cents };
-    });
+    const price: Record<string, string> = {};
+    const filled = fields.filter((f) => (prices[f.id] ?? '').trim() !== '');
+    const cents = new Map<string, number>();
+    for (const f of filled) {
+      const value = parseEuroInput(prices[f.id] ?? '');
+      if (value === null) price[f.id] = AMOUNT_ERROR;
+      else cents.set(f.id, value);
+    }
+    const first = fields[0];
+    if (filled.length === 0 && first !== undefined) price[first.id] = PRICE_NEEDED;
     const found: Errors = {
       ...(trimmed === '' ? { name: NAME_ERROR } : {}),
-      ...(Object.keys(sizeName).length > 0 ? { sizeName } : {}),
-      ...(Object.keys(sizePrice).length > 0 ? { sizePrice } : {}),
+      ...(Object.keys(price).length > 0 ? { price } : {}),
     };
-    const firstSize = sizes.findIndex(
-      (_s, n) => sizeName[n] !== undefined || sizePrice[n] !== undefined,
-    );
+    const wrong = fields.find((f) => price[f.id] !== undefined);
     const focus =
-      found.name !== undefined
-        ? nameId
-        : firstSize >= 0
-          ? sizeName[firstSize] !== undefined
-            ? sizeNameId(firstSize)
-            : sizePriceId(firstSize)
-          : null;
+      found.name !== undefined ? nameId : wrong === undefined ? null : priceId(wrong.id);
     if (focus !== null) return { body: null, errors: found, focus };
-    const prices: { name: string; price_cents: number }[] = [];
-    for (const p of parsed)
-      if (p.cents !== null) prices.push({ name: p.name, price_cents: p.cents });
-    const only = prices[0];
     const common = {
       category_id: categoryId,
       name: trimmed,
@@ -171,10 +158,17 @@ export function NewItemSheet({
       idempotency_key: key,
       ...(number.trim() === '' ? {} : { item_number: number.trim() }),
     };
+    const single = cents.get(SINGLE);
     const body: CreateMenuItemBody =
-      !several && only !== undefined && only.name === ''
-        ? { ...common, variants: [], default_price_cents: only.price_cents }
-        : { ...common, variants: prices };
+      sizes.length === 0 && single !== undefined
+        ? { ...common, default_price_cents: single }
+        : {
+            ...common,
+            prices: sizes.flatMap((size) => {
+              const value = cents.get(size.id);
+              return value === undefined ? [] : [{ size_id: size.id, price_cents: value }];
+            }),
+          };
     return { body, errors: {}, focus: null };
   };
 
@@ -183,6 +177,9 @@ export function NewItemSheet({
       onBlocked(locked);
       return;
     }
+    setPrices((current) =>
+      Object.fromEntries(Object.entries(current).filter(([id]) => fields.some((f) => f.id === id))),
+    );
     const checked = validate();
     setErrors(checked.errors);
     if (checked.body === null) {
@@ -208,7 +205,7 @@ export function NewItemSheet({
       return;
     }
     if (outcome.status === 'not_found') {
-      setErrors({ form: 'Diese Kategorie gibt es nicht mehr. Die Liste ist neu geladen.' });
+      setErrors({ goneIn: checked.body.category_id });
       return;
     }
     setErrors({ form: ingredientFailureText(outcome) });
@@ -222,10 +219,6 @@ export function NewItemSheet({
 
   const closeTap = (event: MouseEvent) => {
     if (guard.counts(event)) onClose();
-  };
-
-  const setSize = (n: number, change: Partial<Omit<SizeDraft, 'key'>>) => {
-    setSizes((current) => current.map((s, i) => (i === n ? { ...s, ...change } : s)));
   };
 
   const fieldError = (id: string, text: string | undefined) =>
@@ -332,99 +325,64 @@ export function NewItemSheet({
             {fieldError(numberId, errors.number)}
           </div>
           <div className="sheet__group">
-            <h3>Preis</h3>
-            {sizes.map((size, n) => {
-              const nId = sizeNameId(n);
-              const pId = sizePriceId(n);
-              const nameError = errors.sizeName?.[n];
-              const priceError = errors.sizePrice?.[n];
-              return (
-                <div
-                  className={several ? 'sheet__row sheet__row--end' : 'sheet__row'}
-                  key={size.key}
-                >
-                  <div className="field">
-                    <label className="field__label" htmlFor={nId}>
-                      Größe
-                      {several ? null : (
-                        <>
-                          {' '}
-                          <span className="field__opt">· freiwillig</span>
-                        </>
-                      )}
-                    </label>
-                    <input
-                      className="field__input"
-                      id={nId}
-                      data-focus-key={nId}
-                      type="text"
-                      autoComplete="off"
-                      enterKeyHint="done"
-                      maxLength={MAX_MENU_VARIANT_NAME_LENGTH}
-                      value={size.name}
-                      aria-invalid={nameError === undefined ? undefined : true}
-                      aria-describedby={nameError === undefined ? undefined : `${nId}-err`}
-                      onChange={(event) => setSize(n, { name: event.target.value })}
-                      onKeyDown={onFieldKey}
-                    />
-                    {fieldError(nId, nameError)}
-                  </div>
-                  <div className="field">
-                    <label className="field__label" htmlFor={pId}>
-                      Preis in €
-                    </label>
-                    <input
-                      className="field__input"
-                      id={pId}
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      enterKeyHint="done"
-                      value={size.price}
-                      aria-invalid={priceError === undefined ? undefined : true}
-                      aria-describedby={priceError === undefined ? undefined : `${pId}-err`}
-                      onChange={(event) => setSize(n, { price: event.target.value })}
-                      onKeyDown={onFieldKey}
-                    />
-                    {fieldError(pId, priceError)}
-                  </div>
-                  {several ? (
+            <h3>{sizes.length === 0 ? 'Preis' : 'Preis je Größe'}</h3>
+            {sizesState === 'loading' ? <p className="panel__hint">{SIZES_LOADING}</p> : null}
+            {sizesState === 'failed' ? (
+              <div className="note note--error">
+                <div>
+                  <b role="alert">{SIZES_FAILED}</b>
+                  <div>
                     <button
                       type="button"
                       className="btn"
-                      onClick={() => {
-                        setSizes((current) => current.filter((_s, i) => i !== n));
-                        setErrors({});
-                        pendingFocusRef.current = 'size-add';
+                      onClick={(event) => {
+                        if (guard.counts(event)) void onReload();
                       }}
                     >
-                      <CloseIcon />
-                      <span className="visually-hidden">{`Größe ${n + 1} entfernen`}</span>
+                      Neu laden
                     </button>
-                  ) : null}
+                  </div>
                 </div>
-              );
-            })}
-            <div>
-              <ActButton
-                label="Größe hinzufügen"
-                icon={<PlusIcon />}
-                why={sizes.length >= MAX_MENU_ITEM_SIZES ? SIZES_FULL_WHY : null}
-                focusKey="size-add"
-                counts={guard.counts}
-                onBlocked={onBlocked}
-                onPress={() => {
-                  const added = sizes.length;
-                  setSizes((current) => [
-                    ...current,
-                    { key: nextSizeKey.current, name: '', price: '' },
-                  ]);
-                  nextSizeKey.current += 1;
-                  setErrors({});
-                  pendingFocusRef.current = sizeNameId(added);
-                }}
-              />
-            </div>
+              </div>
+            ) : null}
+            {sizesState !== 'ready' ? null : (
+              <div className="sheet__row">
+                {fields.map((field) => {
+                  const id = priceId(field.id);
+                  const error = errors.price?.[field.id];
+                  return (
+                    <div className="field" key={field.id}>
+                      <label className="field__label" htmlFor={id}>
+                        {priceLabel(field.name, sizes.length === 0)}
+                      </label>
+                      <input
+                        className="field__input"
+                        id={id}
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        enterKeyHint="done"
+                        value={prices[field.id] ?? ''}
+                        aria-invalid={error === undefined ? undefined : true}
+                        aria-describedby={error === undefined ? undefined : `${id}-err`}
+                        onChange={(event) =>
+                          setPrices((current) => ({ ...current, [field.id]: event.target.value }))
+                        }
+                        onKeyDown={onFieldKey}
+                      />
+                      {fieldError(id, error)}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {sizesState !== 'ready' ? null : (
+              <p className="panel__hint">
+                {sizes.length === 0
+                  ? 'Größen legt die Kategorie fest; diese hat keine.'
+                  : 'Größen legt die Kategorie fest. Leer heißt: in dieser Größe nicht bestellbar; mindestens ein Preis.'}
+              </p>
+            )}
           </div>
           <div className="sheet__group">
             <h3 id={taxId}>Steuersatz</h3>
@@ -456,6 +414,11 @@ export function NewItemSheet({
         </div>
         <div className="sheet__actions">
           {why === null ? null : <p className="blocked">{why}</p>}
+          {errors.goneIn === undefined ? null : (
+            <p className="blocked" role="alert">
+              {categories.some((c) => c.id === errors.goneIn) ? SIZE_GONE : CATEGORY_GONE}
+            </p>
+          )}
           {errors.form === undefined ? null : (
             <p className="blocked" role="alert">
               {errors.form}

@@ -361,7 +361,7 @@ async function createNumberedItem(
         name,
         item_number: itemNumber,
         tax_rate: 'reduced',
-        variants: [{ name: 'normal', price_cents: PRICE_CENTS }],
+        default_price_cents: PRICE_CENTS,
       },
       deps,
     ),

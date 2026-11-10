@@ -104,7 +104,6 @@ describe('owner category routes', () => {
       category_id: categoryId,
       name: uniqueName('Tiramisu (erfunden)'),
       tax_rate: 'reduced',
-      variants: [],
       default_price_cents: 450,
       idempotency_key: `item-${randomUUID()}`,
     });
@@ -114,7 +113,12 @@ describe('owner category routes', () => {
     it('lets the owner create: 201, a new dish can go in, the annahme sees it with the dish', async () => {
       const name = uniqueName('Dessert');
       const id = await created(ownerA.cookie, name);
-      expect(await maintenance(ownerA.cookie)).toContainEqual({ id, name, item_count: 0 });
+      expect(await maintenance(ownerA.cookie)).toContainEqual({
+        id,
+        name,
+        item_count: 0,
+        sizes: [],
+      });
       expect((await dishInto(ownerA.cookie, id)).statusCode).toBe(201);
       const res = await app.inject({
         method: 'GET',

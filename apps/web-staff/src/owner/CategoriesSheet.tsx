@@ -1,4 +1,5 @@
 import {
+  type ReactNode,
   useEffect,
   useId,
   useLayoutEffect,
@@ -12,37 +13,42 @@ import {
   MAX_MENU_CATEGORY_NAME_LENGTH,
   type CreateMenuCategoryBody,
   type MaintenanceCategory,
+  type MaintenanceSize,
 } from '@fluvo/schemas';
-import type { CategoryCommandOutcome, CreateCategoryOutcome } from '../api/owner-menu';
+import type {
+  CategoryCommandOutcome,
+  CreateCategoryOutcome,
+  CreateSizeOutcome,
+  SizeCommandOutcome,
+} from '../api/owner-menu';
 import { keepFocusInside } from '../focus-trap';
 import { ArrowDownIcon, ArrowUpIcon, GripIcon, PlusIcon } from '../icons';
 import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
 import { BUSY_WHY } from './menu-text';
 
-// Blatt „Kategorien“ (Prototyp inhaber-speisekarte, FA-12): anlegen, umbenennen, verschieben und leer entfernen. Die
-// Reihenfolge ist die von Karte und Annahme; verschoben wird mit den Pfeilen, Ziehen ist nur eine Abkürzung dafür.
-// Entfernen geht nur ohne Artikel, auch ohne von der Karte genommene: Ein wiederhergestellter Artikel kehrt in seine
-// Kategorie zurück. Der Name wird vorab wie beim Server vereinheitlicht und gegen die Liste geprüft; entscheiden tut der
-// Server. Was danach dasteht, kommt aus der neuen Lesung.
+// Blätter „Kategorien“ und „Größen“ einer Kategorie (Prototyp inhaber-speisekarte, FA-12, ADR 0054), beide eine Liste
+// mit Namen in fester Reihenfolge: anlegen, umbenennen, verschieben und entfernen; was sich unterscheidet, sagen Texte
+// und Zahlen des Aufrufers. Die Reihenfolge ist die von Karte und Annahme; verschoben wird mit den Pfeilen, Ziehen ist
+// nur eine Abkürzung dafür. Eine Kategorie lässt sich nur ohne Artikel entfernen, auch ohne von der Karte genommene: Ein
+// wiederhergestellter Artikel kehrt in seine Kategorie zurück. Eine Größe nur, wenn kein Gericht auf der Karte damit
+// seinen letzten Preis verliert. Der Name wird vorab wie beim Server vereinheitlicht und gegen die Liste geprüft;
+// entscheiden tut der Server. Was danach dasteht, kommt aus der neuen Lesung.
 
 const NAME_ERROR = 'Bitte einen Namen eingeben.';
-const FORM_OPEN_WHY = 'Erst diese Kategorie speichern oder abbrechen.';
-const NOT_LOADED_WHY = 'Die Kategorien sind nicht geladen. Erst neu laden.';
 const TOP_WHY = 'Steht schon ganz oben.';
 const BOTTOM_WHY = 'Steht schon ganz unten.';
 const NEW_KEY = 'cat-new';
 const RENAME_FIELD_KEY = 'cat-rename-field';
 // Platzhalter für den Fokus: der erste Knopf der Liste, ohne Liste „Zurück“.
 const FIRST_ROW_KEY = 'cat-first-row';
-const RELOAD_FAILED = 'Kategorien lassen sich weiterhin nicht laden.';
 
 export function categoryFullText(name: string): string {
   return `${name} hat noch Artikel. Erst die Artikel in eine andere Kategorie verschieben, dann entfernen.`;
 }
 
 type Failure = Exclude<
-  CategoryCommandOutcome | CreateCategoryOutcome,
+  CategoryCommandOutcome | CreateCategoryOutcome | CreateSizeOutcome,
   | { readonly status: 'ok' }
   | { readonly status: 'session_expired' }
   | { readonly status: 'not_found' }
@@ -67,6 +73,17 @@ export function categoryFailureText(outcome: Failure, name: string): string {
       return 'So lässt sich der Name nicht speichern. Bitte prüfen.';
     case 'idempotency_key_reused':
       return 'Das ließ sich nicht eindeutig zuordnen. Bitte noch einmal anlegen.';
+    // Größen (ADR 0054).
+    case 'too_many_sizes':
+      return 'Mehr Größen gehen in dieser Kategorie nicht.';
+    case 'would_leave_item_without_price':
+      return 'Ein Gericht auf der Karte hätte dann keinen Preis mehr. Erst dort einen anderen Preis eintragen oder das Gericht von der Karte nehmen.';
+    case 'last_price':
+      return 'Mindestens ein Preis muss bleiben. Zum Ausblenden „Von der Karte nehmen“.';
+    case 'has_single_price':
+      return 'Dieses Gericht hat einen Preis für alle Größen.';
+    case 'sizes_differ':
+      return 'Ein Gericht mit Preisen je Größe bleibt in seiner Kategorie.';
     // Bei Kategorien kommen diese nicht vor; kämen sie doch, ist der Ausgang für die Seite nicht deutbar.
     case 'price_missing':
     case 'item_number_taken':
@@ -100,31 +117,96 @@ interface Rename {
   readonly problem: Problem | null;
 }
 
-function problemOf(outcome: Failure, name: string): Problem {
+function problemOf(outcome: Failure, name: string, text: NameListText): Problem {
   return {
-    text: categoryFailureText(outcome, name),
+    text: outcome.status === 'name_taken' ? text.taken(name) : categoryFailureText(outcome, name),
     field: outcome.status === 'invalid' || outcome.status === 'name_taken',
   };
 }
 
+// Ein Eintrag der Liste: Kategorie oder Größe.
+export interface NameListEntry {
+  readonly id: string;
+  readonly name: string;
+}
+
+// Was die Liste über sich sagt.
+interface NameListText {
+  readonly title: string;
+  readonly hint: string;
+  readonly newLabel: string;
+  readonly none: string;
+  readonly formOpenWhy: string;
+  readonly notLoadedWhy: string;
+  readonly loadFailed: string;
+  readonly reloadFailed: string;
+  // Text der Rückfrage vor dem Entfernen.
+  readonly removeHint: (entry: NameListEntry) => string;
+  // Der Name ist schon vergeben (vorab geprüft oder vom Server gemeldet).
+  readonly taken: (name: string) => string;
+  // Warum ein Name nicht geht, bevor er hinausgeht; `null`: Er geht.
+  readonly refused?: (name: string) => string | null;
+}
+
 // Wohin der Fokus geht, wenn die Zeile an `index` wegfällt: auf die nachrückende, sonst die davor; ohne Liste ins Feld.
-function neighbourKey(rows: readonly MaintenanceCategory[], index: number): string {
+function neighbourKey(rows: readonly NameListEntry[], index: number): string {
   const next = rows[index] ?? rows[index - 1];
   return next === undefined ? NEW_KEY : `cat-rename-${next.id}`;
 }
 
-// Ein Entfernen mit unklarem Ausgang: Zeigt die nächste Lesung die Kategorie nicht mehr, ist sie entfernt.
+// Ein Entfernen mit unklarem Ausgang: Zeigt die nächste Lesung den Eintrag nicht mehr, ist er entfernt.
 interface GoneWatch {
   readonly id: string;
   readonly name: string;
   readonly index: number;
-  readonly list: readonly MaintenanceCategory[] | null;
+  readonly list: readonly NameListEntry[] | null;
 }
 
-export function CategoriesSheet({
-  categories,
+interface NameListSheetProps<T extends NameListEntry> {
+  // `null`: Die Pflege-Lesung ist (noch) nicht da.
+  readonly entries: readonly T[] | null;
+  // Die Pflege-Lesung ist gescheitert und es gibt keinen älteren Stand.
+  readonly loadFailed: boolean;
+  readonly text: NameListText;
+  // Was unter dem Namen steht; `null`: nichts.
+  readonly countOf: (entry: T) => string | null;
+  // Warum Entfernen nicht geht; `null`: Es geht (der Server entscheidet trotzdem).
+  readonly removeWhy: (entry: T) => string | null;
+  // Meldung einer Ablehnung beim Entfernen oder Verschieben an der Zeile.
+  readonly rowFailure: (outcome: Failure, entry: T) => string;
+  // Weitere Handlung je Zeile (bei Kategorien: ihre Größen). `locked`: warum sie gerade nicht geht (nur ein offenes
+  // Formular sperrt sie, Ansehen geht auch ohne Verbindung); `counts`: der Tipp-Schutz dieses Blatts.
+  readonly extraAction?: (
+    entry: T,
+    locked: string | null,
+    counts: (event: MouseEvent) => boolean,
+  ) => ReactNode;
+  readonly why: string | null;
+  readonly saving: boolean;
+  readonly said: { readonly id: number; readonly text: string } | null;
+  readonly onCreate: (
+    body: CreateMenuCategoryBody,
+  ) => Promise<CreateCategoryOutcome | CreateSizeOutcome | null>;
+  readonly onRename: (id: string, name: string) => Promise<CategoryCommandOutcome | null>;
+  readonly onMove: (id: string, position: number) => Promise<CategoryCommandOutcome | null>;
+  readonly onRemove: (id: string) => Promise<CategoryCommandOutcome | null>;
+  // `true`: Die Lesung ist angekommen.
+  readonly onReload: () => Promise<boolean>;
+  readonly onClose: () => void;
+  readonly onBlocked: (why: string) => void;
+  readonly onSay: (text: string) => void;
+  // Wohin der Fokus beim Öffnen geht; ohne Angabe „Zurück“.
+  readonly initialFocusKey?: string;
+}
+
+function NameListSheet<T extends NameListEntry>({
+  entries,
   loadFailed,
-  archivedCounts,
+  text,
+  countOf,
+  removeWhy,
+  rowFailure,
+  extraAction,
   why,
   saving,
   said,
@@ -136,26 +218,8 @@ export function CategoriesSheet({
   onClose,
   onBlocked,
   onSay,
-}: {
-  // `null`: Die Pflege-Lesung ist (noch) nicht da.
-  readonly categories: readonly MaintenanceCategory[] | null;
-  // Die Pflege-Lesung ist gescheitert und es gibt keinen älteren Stand.
-  readonly loadFailed: boolean;
-  // Von der Karte genommene Artikel je Kategorie.
-  readonly archivedCounts: ReadonlyMap<string, number>;
-  readonly why: string | null;
-  readonly saving: boolean;
-  readonly said: { readonly id: number; readonly text: string } | null;
-  readonly onCreate: (body: CreateMenuCategoryBody) => Promise<CreateCategoryOutcome | null>;
-  readonly onRename: (id: string, name: string) => Promise<CategoryCommandOutcome | null>;
-  readonly onMove: (id: string, position: number) => Promise<CategoryCommandOutcome | null>;
-  readonly onRemove: (id: string) => Promise<CategoryCommandOutcome | null>;
-  // `true`: Die Lesung ist angekommen.
-  readonly onReload: () => Promise<boolean>;
-  readonly onClose: () => void;
-  readonly onBlocked: (why: string) => void;
-  readonly onSay: (text: string) => void;
-}) {
+  initialFocusKey,
+}: NameListSheetProps<T>) {
   const baseId = useId();
   const titleId = `${baseId}-title`;
   const hintId = `${baseId}-hint`;
@@ -175,14 +239,14 @@ export function CategoriesSheet({
   const [dragging, setDragging] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
   const draggedRef = useRef<string | null>(null);
-  const pendingFocusRef = useRef<string | null>('sheet-close');
+  const pendingFocusRef = useRef<string | null>(initialFocusKey ?? 'sheet-close');
   const goneWatchRef = useRef<GoneWatch | null>(null);
   // Der Schlüssel gilt für einen Namen: Nach unklarem Ausgang legt erneutes „Anlegen“ nicht doppelt an. Für diesen Namen
-  // entscheidet dann der Server, nicht die Liste: Die Kategorie kann schon angelegt sein.
+  // entscheidet dann der Server, nicht die Liste: Der Eintrag kann schon angelegt sein.
   const keyRef = useRef<{ readonly key: string; readonly name: string } | null>(null);
 
-  const list = categories ?? [];
-  // Ein Formular zu einer Kategorie, die es inzwischen nicht mehr gibt, ist vorbei.
+  const list = entries ?? [];
+  // Ein Formular zu einem Eintrag, den es inzwischen nicht mehr gibt, ist vorbei.
   const rename =
     renameState !== null && list.some((c) => c.id === renameState.id) ? renameState : null;
   const ask = askState !== null && list.some((c) => c.id === askState) ? askState : null;
@@ -195,11 +259,11 @@ export function CategoriesSheet({
           : `[data-focus-key="${CSS.escape(key)}"]`,
       ) ?? null;
     const watch = goneWatchRef.current;
-    if (watch !== null && categories !== watch.list) {
+    if (watch !== null && entries !== watch.list) {
       goneWatchRef.current = null;
-      if (categories !== null && !categories.some((c) => c.id === watch.id)) {
+      if (entries !== null && !entries.some((c) => c.id === watch.id)) {
         pendingFocusRef.current = null;
-        find(neighbourKey(categories, watch.index))?.focus();
+        find(neighbourKey(entries, watch.index))?.focus();
         onSay(`${watch.name} entfernt.`);
         return;
       }
@@ -243,35 +307,22 @@ export function CategoriesSheet({
   }, []);
 
   const locked = why ?? (saving ? BUSY_WHY : null);
-  const rowLocked = locked ?? (rename !== null || ask !== null ? FORM_OPEN_WHY : null);
+  const rowLocked = locked ?? (rename !== null || ask !== null ? text.formOpenWhy : null);
   const createLocked =
     locked ??
-    (categories === null && loadFailed ? NOT_LOADED_WHY : null) ??
-    (rename !== null || ask !== null ? FORM_OPEN_WHY : null);
+    (entries === null && loadFailed ? text.notLoadedWhy : null) ??
+    (rename !== null || ask !== null ? text.formOpenWhy : null);
 
-  const takenBy = (name: string, except: string | null): MaintenanceCategory | undefined =>
+  const takenBy = (name: string, except: string | null): T | undefined =>
     list.find((c) => c.id !== except && folded(c.name) === folded(name));
-
-  const isFull = (category: MaintenanceCategory): boolean =>
-    category.item_count === undefined
-      ? (archivedCounts.get(category.id) ?? 0) > 0
-      : category.item_count > 0;
-
-  const countText = (category: MaintenanceCategory): string | null => {
-    if (category.item_count === undefined) return null;
-    const off = archivedCounts.get(category.id) ?? 0;
-    const on = Math.max(0, category.item_count - off);
-    if (on === 0 && off === 0) return 'Leer';
-    return [on > 0 ? `${on} Artikel` : '', off > 0 ? `${off} von der Karte genommen` : '']
-      .filter((part) => part !== '')
-      .join(' · ');
-  };
 
   // Vorab: leer oder in der Liste schon vergeben. `null`: geht hinaus.
   const nameProblem = (name: string, except: string | null): Problem | null => {
     if (name === '') return { text: NAME_ERROR, field: true };
+    const refused = text.refused?.(name) ?? null;
+    if (refused !== null) return { text: refused, field: true };
     const twin = takenBy(name, except);
-    return twin === undefined ? null : { text: `${twin.name} gibt es schon.`, field: true };
+    return twin === undefined ? null : { text: text.taken(twin.name), field: true };
   };
 
   const create = async () => {
@@ -281,7 +332,7 @@ export function CategoriesSheet({
     }
     const name = normalized(newName);
     // Für denselben Namen mit offenem Schlüssel fragt nur der Server: Kennt die Liste ihn schon, ist das vermutlich die
-    // eigene Anlage mit verlorener Antwort; der Schlüssel liefert dann dieselbe Kategorie.
+    // eigene Anlage mit verlorener Antwort; der Schlüssel liefert dann denselben Eintrag.
     const pending = keyRef.current !== null && keyRef.current.name === folded(name);
     const problem = name === '' || !pending ? nameProblem(name, null) : null;
     setNewProblem(problem);
@@ -304,7 +355,7 @@ export function CategoriesSheet({
     if (outcome.status === 'idempotency_key_reused' || outcome.status === 'name_taken') {
       keyRef.current = null;
     }
-    const failure = problemOf(outcome, name);
+    const failure = problemOf(outcome, name, text);
     setNewProblem(failure);
     if (failure.field) document.getElementById(newId)?.focus();
   };
@@ -332,7 +383,7 @@ export function CategoriesSheet({
       return;
     }
     if (outcome.status === 'not_found') {
-      // Die Kategorie gibt es nicht mehr; die Zeile fällt mit der nächsten Lesung weg.
+      // Den Eintrag gibt es nicht mehr; die Zeile fällt mit der nächsten Lesung weg.
       setRename(null);
       focusSoon(
         neighbourKey(
@@ -342,17 +393,17 @@ export function CategoriesSheet({
       );
       return;
     }
-    const failure = problemOf(outcome, name);
+    const failure = problemOf(outcome, name, text);
     setRename((current) =>
       current === null || current.id !== id ? current : { ...current, problem: failure },
     );
     if (failure.field) focusSoon(RENAME_FIELD_KEY);
   };
 
-  const move = async (category: MaintenanceCategory, position: number, focus: string | null) => {
+  const move = async (entry: T, position: number, focus: string | null) => {
     setRowError(null);
-    const index = list.findIndex((c) => c.id === category.id);
-    const outcome = await onMove(category.id, position);
+    const index = list.findIndex((c) => c.id === entry.id);
+    const outcome = await onMove(entry.id, position);
     if (outcome === null || outcome.status === 'session_expired') return;
     if (outcome.status === 'ok') {
       if (focus !== null) focusSoon(focus);
@@ -361,28 +412,28 @@ export function CategoriesSheet({
     if (outcome.status === 'not_found') {
       focusSoon(
         neighbourKey(
-          list.filter((c) => c.id !== category.id),
+          list.filter((c) => c.id !== entry.id),
           index,
         ),
       );
       return;
     }
-    setRowError({ id: category.id, text: categoryFailureText(outcome, category.name) });
+    setRowError({ id: entry.id, text: rowFailure(outcome, entry) });
   };
 
-  const arrow = (category: MaintenanceCategory, index: number, direction: Direction) => {
+  const arrow = (entry: T, index: number, direction: Direction) => {
     const edge = direction === 'up' ? index === 0 : index === list.length - 1;
     const blocked = rowLocked ?? (edge ? (direction === 'up' ? TOP_WHY : BOTTOM_WHY) : null);
     const target = direction === 'up' ? index - 1 : index + 1;
     // Der Knopf wandert mit der Zeile; kommt sie an den Rand, bleibt der Fokus auf dem anderen Pfeil.
     const arrives = direction === 'up' ? target === 0 : target === list.length - 1;
-    const focus = `cat-${arrives ? (direction === 'up' ? 'down' : 'up') : direction}-${category.id}`;
+    const focus = `cat-${arrives ? (direction === 'up' ? 'down' : 'up') : direction}-${entry.id}`;
     return (
       <button
         type="button"
         className="btn btn--square"
         title={direction === 'up' ? 'Nach oben' : 'Nach unten'}
-        data-focus-key={`cat-${direction}-${category.id}`}
+        data-focus-key={`cat-${direction}-${entry.id}`}
         aria-disabled={blocked === null ? undefined : true}
         onClick={(event) => {
           if (!guard.counts(event)) return;
@@ -390,12 +441,12 @@ export function CategoriesSheet({
             onBlocked(blocked);
             return;
           }
-          void move(category, target, focus);
+          void move(entry, target, focus);
         }}
       >
         {direction === 'up' ? <ArrowUpIcon /> : <ArrowDownIcon />}
         <span className="visually-hidden">
-          {`${category.name} ${direction === 'up' ? 'nach oben' : 'nach unten'}`}
+          {`${entry.name} ${direction === 'up' ? 'nach oben' : 'nach unten'}`}
           {blocked === null ? null : `. Gesperrt. ${blocked}`}
         </span>
       </button>
@@ -407,7 +458,7 @@ export function CategoriesSheet({
     setDragging(null);
   };
 
-  const dropOn = (target: MaintenanceCategory) => (event: DragEvent) => {
+  const dropOn = (target: T) => (event: DragEvent) => {
     const dragged = draggedRef.current;
     endDrag();
     if (dragged === null) return;
@@ -422,33 +473,46 @@ export function CategoriesSheet({
     void move(moving, position, null);
   };
 
-  const remove = async (category: MaintenanceCategory) => {
+  const remove = async (entry: T) => {
     if (locked !== null) {
       onBlocked(locked);
       return;
     }
     // Nach dem Entfernen bleibt der Fokus in der Liste, auf der Zeile, die nachrückt, sonst der davor. Ins Feld nur, wenn
     // keine mehr da ist: Dort ginge am Tablet die Tastatur auf.
-    const index = list.findIndex((c) => c.id === category.id);
-    const outcome = await onRemove(category.id);
+    const index = list.findIndex((c) => c.id === entry.id);
+    const outcome = await onRemove(entry.id);
     if (outcome === null || outcome.status === 'session_expired') return;
     setAsk(null);
     if (outcome.status === 'ok' || outcome.status === 'not_found') {
       focusSoon(
         neighbourKey(
-          list.filter((c) => c.id !== category.id),
+          list.filter((c) => c.id !== entry.id),
           index,
         ),
       );
       return;
     }
-    focusSoon(`cat-remove-${category.id}`);
-    setRowError({ id: category.id, text: categoryFailureText(outcome, category.name) });
-    // Ist es doch angekommen, fehlt die Kategorie in der nächsten Lesung.
+    focusSoon(`cat-remove-${entry.id}`);
+    setRowError({ id: entry.id, text: rowFailure(outcome, entry) });
+    // Ist es doch angekommen, fehlt der Eintrag in der nächsten Lesung.
     if (outcome.status === 'unclear') {
-      goneWatchRef.current = { id: category.id, name: category.name, index, list: categories };
+      goneWatchRef.current = { id: entry.id, name: entry.name, index, list: entries };
     }
   };
+
+  // Ein Ladefehler sagt sich einmal an, auch beim Öffnen; das Neuladen sagt sein Ergebnis selbst.
+  const failedShown = entries === null && loadFailed;
+  const failSaidRef = useRef(false);
+  useEffect(() => {
+    if (!failedShown) {
+      failSaidRef.current = false;
+      return;
+    }
+    if (failSaidRef.current) return;
+    failSaidRef.current = true;
+    onSay(text.loadFailed);
+  });
 
   const reload = async () => {
     setReloading(true);
@@ -459,7 +523,7 @@ export function CategoriesSheet({
       return;
     }
     focusSoon('cat-reload');
-    onSay(RELOAD_FAILED);
+    onSay(text.reloadFailed);
   };
 
   // Enter im Feld schickt ab wie der Knopf daneben.
@@ -488,15 +552,15 @@ export function CategoriesSheet({
       </p>
     );
 
-  const row = (category: MaintenanceCategory, index: number) => {
-    if (rename?.id === category.id) {
+  const row = (entry: T, index: number) => {
+    if (rename?.id === entry.id) {
       const errorId = `${renameId}-err`;
       const fieldProblem = rename.problem?.field === true ? rename.problem : null;
       return (
-        <li key={category.id}>
+        <li key={entry.id}>
           <div className="ingform" role="group" aria-labelledby={`${renameId}-title`}>
             <h3 className="form__title" id={`${renameId}-title`}>
-              {`${category.name} umbenennen`}
+              {`${entry.name} umbenennen`}
             </h3>
             <div className="field">
               <label className="field__label" htmlFor={renameId}>
@@ -546,7 +610,7 @@ export function CategoriesSheet({
                 onBlocked={onBlocked}
                 onPress={() => {
                   setRename(null);
-                  focusSoon(`cat-rename-${category.id}`);
+                  focusSoon(`cat-rename-${entry.id}`);
                 }}
               />
             </div>
@@ -554,16 +618,14 @@ export function CategoriesSheet({
         </li>
       );
     }
-    if (ask === category.id) {
+    if (ask === entry.id) {
       return (
-        <li key={category.id}>
+        <li key={entry.id}>
           <div className="ingform" role="group" aria-labelledby={`${baseId}-ask`}>
             <p className="form__title" id={`${baseId}-ask`}>
-              {`${category.name} entfernen?`}
+              {`${entry.name} entfernen?`}
             </p>
-            <p className="panel__hint">
-              Die Kategorie ist leer. Karte und Annahme zeigen sie danach nicht mehr.
-            </p>
+            <p className="panel__hint">{text.removeHint(entry)}</p>
             <div className="ingform__acts">
               <ActButton
                 label="Entfernen"
@@ -573,7 +635,7 @@ export function CategoriesSheet({
                 focusKey="cat-remove-yes"
                 counts={guard.counts}
                 onBlocked={onBlocked}
-                onPress={() => void remove(category)}
+                onPress={() => void remove(entry)}
               />
               <ActButton
                 label="Abbrechen"
@@ -583,7 +645,7 @@ export function CategoriesSheet({
                 onBlocked={onBlocked}
                 onPress={() => {
                   setAsk(null);
-                  focusSoon(`cat-remove-${category.id}`);
+                  focusSoon(`cat-remove-${entry.id}`);
                 }}
               />
             </div>
@@ -591,33 +653,32 @@ export function CategoriesSheet({
         </li>
       );
     }
-    const count = countText(category);
-    const full = isFull(category);
-    const error = rowError?.id === category.id ? rowError.text : null;
+    const count = countOf(entry);
+    const error = rowError?.id === entry.id ? rowError.text : null;
     const draggable = rowLocked === null;
     return (
       <li
-        key={category.id}
-        className={dragging === category.id ? 'setrow catrow is-dragging' : 'setrow catrow'}
+        key={entry.id}
+        className={dragging === entry.id ? 'setrow catrow is-dragging' : 'setrow catrow'}
         draggable={draggable}
         onDragStart={(event) => {
-          draggedRef.current = category.id;
-          setDragging(category.id);
+          draggedRef.current = entry.id;
+          setDragging(entry.id);
           event.dataTransfer.effectAllowed = 'move';
           // Firefox zieht nur mit Daten.
-          event.dataTransfer.setData('text/plain', category.id);
+          event.dataTransfer.setData('text/plain', entry.id);
         }}
         onDragOver={(event) => {
           if (draggedRef.current !== null) event.preventDefault();
         }}
-        onDrop={dropOn(category)}
+        onDrop={dropOn(entry)}
         onDragEnd={endDrag}
       >
         <span className="catrow__grip" aria-hidden="true">
           <GripIcon />
         </span>
         <div className="setrow__main">
-          <b>{category.name}</b>
+          <b>{entry.name}</b>
           {count === null ? null : <span>{count}</span>}
           {error === null ? null : (
             <span className="is-error" role="alert">
@@ -626,34 +687,39 @@ export function CategoriesSheet({
           )}
         </div>
         <div className="setrow__acts">
-          {arrow(category, index, 'up')}
-          {arrow(category, index, 'down')}
+          {arrow(entry, index, 'up')}
+          {arrow(entry, index, 'down')}
           <ActButton
             label="Umbenennen"
-            srLabel={category.name}
+            srLabel={entry.name}
             why={rowLocked}
-            focusKey={`cat-rename-${category.id}`}
+            focusKey={`cat-rename-${entry.id}`}
             counts={guard.counts}
             onBlocked={onBlocked}
             onPress={() => {
               setRowError(null);
-              setRename({ id: category.id, name: category.name, problem: null });
+              setRename({ id: entry.id, name: entry.name, problem: null });
               focusSoon(RENAME_FIELD_KEY);
             }}
           />
           <ActButton
             label="Entfernen"
-            srLabel={category.name}
-            why={rowLocked ?? (full ? categoryFullText(category.name) : null)}
-            focusKey={`cat-remove-${category.id}`}
+            srLabel={entry.name}
+            why={rowLocked ?? removeWhy(entry)}
+            focusKey={`cat-remove-${entry.id}`}
             counts={guard.counts}
             onBlocked={onBlocked}
             onPress={() => {
               setRowError(null);
-              setAsk(category.id);
+              setAsk(entry.id);
               focusSoon('cat-remove-no');
             }}
           />
+          {extraAction?.(
+            entry,
+            rename !== null || ask !== null ? text.formOpenWhy : null,
+            guard.counts,
+          )}
         </div>
       </li>
     );
@@ -682,7 +748,7 @@ export function CategoriesSheet({
         onPointerDown={guard.onPointerDown}
       >
         <div className="sheet__head">
-          <h2 id={titleId}>Kategorien</h2>
+          <h2 id={titleId}>{text.title}</h2>
           <button
             type="button"
             className="btn sheet__close"
@@ -694,14 +760,14 @@ export function CategoriesSheet({
         </div>
         <div className="sheet__body">
           <p className="panel__hint" id={hintId}>
-            In dieser Reihenfolge erscheinen sie auf der Karte und in der Annahme. Mit den Pfeilen
-            verschieben oder ziehen.
+            {text.hint}
           </p>
-          {categories === null ? (
+          {entries === null ? (
             loadFailed && !reloading ? (
               <div className="note note--error">
                 <div>
-                  <b role="alert">Kategorien lassen sich gerade nicht laden.</b>
+                  {/* Angesagt wird über die Statuszeile, einmal, auch beim Öffnen. */}
+                  <b>{text.loadFailed}</b>
                   <div>
                     <button
                       type="button"
@@ -722,14 +788,14 @@ export function CategoriesSheet({
               </p>
             )
           ) : list.length === 0 ? (
-            <p className="panel__hint">Noch keine Kategorie.</p>
+            <p className="panel__hint">{text.none}</p>
           ) : (
             <ol className="setrows catrows">{list.map(row)}</ol>
           )}
           <div className="catnew">
             <div className="field">
               <label className="field__label" htmlFor={newId}>
-                Neue Kategorie
+                {text.newLabel}
               </label>
               <input
                 className="field__input"
@@ -780,5 +846,137 @@ export function CategoriesSheet({
         </p>
       </div>
     </>
+  );
+}
+
+const CATEGORY_TEXT: NameListText = {
+  title: 'Kategorien',
+  hint: 'In dieser Reihenfolge erscheinen sie auf der Karte und in der Annahme. Mit den Pfeilen verschieben oder ziehen.',
+  newLabel: 'Neue Kategorie',
+  none: 'Noch keine Kategorie.',
+  formOpenWhy: 'Erst diese Kategorie speichern oder abbrechen.',
+  notLoadedWhy: 'Die Kategorien sind nicht geladen. Erst neu laden.',
+  loadFailed: 'Kategorien lassen sich gerade nicht laden.',
+  reloadFailed: 'Kategorien lassen sich weiterhin nicht laden.',
+  removeHint: () => 'Die Kategorie ist leer. Karte und Annahme zeigen sie danach nicht mehr.',
+  taken: (name) => `${name} gibt es schon.`,
+};
+
+export function CategoriesSheet({
+  categories,
+  archivedCounts,
+  onSizes,
+  ...rest
+}: Omit<
+  NameListSheetProps<MaintenanceCategory>,
+  'entries' | 'text' | 'countOf' | 'removeWhy' | 'rowFailure' | 'extraAction'
+> & {
+  readonly categories: readonly MaintenanceCategory[] | null;
+  // Von der Karte genommene Artikel je Kategorie.
+  readonly archivedCounts: ReadonlyMap<string, number>;
+  // Öffnet das Blatt mit den Größen einer Kategorie (ADR 0054).
+  readonly onSizes: (category: MaintenanceCategory) => void;
+}) {
+  const isFull = (category: MaintenanceCategory): boolean =>
+    category.item_count === undefined
+      ? (archivedCounts.get(category.id) ?? 0) > 0
+      : category.item_count > 0;
+  const countOf = (category: MaintenanceCategory): string | null => {
+    if (category.item_count === undefined) return null;
+    const off = archivedCounts.get(category.id) ?? 0;
+    const on = Math.max(0, category.item_count - off);
+    if (on === 0 && off === 0) return 'Leer';
+    return [on > 0 ? `${on} Artikel` : '', off > 0 ? `${off} von der Karte genommen` : '']
+      .filter((part) => part !== '')
+      .join(' · ');
+  };
+  return (
+    <NameListSheet
+      {...rest}
+      entries={categories}
+      text={CATEGORY_TEXT}
+      countOf={countOf}
+      removeWhy={(category) => (isFull(category) ? categoryFullText(category.name) : null)}
+      rowFailure={(outcome, category) => categoryFailureText(outcome, category.name)}
+      extraAction={(category, locked, counts) => (
+        <ActButton
+          // Ohne Größen in der Lesung keine erfundene Null.
+          label={category.sizes === undefined ? 'Größen' : `Größen (${category.sizes.length})`}
+          srLabel={category.name}
+          popup
+          why={locked}
+          focusKey={`cat-sizes-${category.id}`}
+          counts={counts}
+          onBlocked={rest.onBlocked}
+          onPress={() => onSizes(category)}
+        />
+      )}
+    />
+  );
+}
+
+// Gerichte, die ohne diese Größe keinen Preis mehr hätten: Entfernen geht dann nicht (ADR 0054).
+export function sizeSoleText(count: number): string {
+  return `${count === 1 ? 'Ein Gericht' : `${count} Gerichte`} auf der Karte ${count === 1 ? 'hätte' : 'hätten'} dann keinen Preis mehr. Erst dort einen anderen Preis eintragen oder das Gericht von der Karte nehmen.`;
+}
+
+export function SizesSheet({
+  category,
+  itemName,
+  ...rest
+}: Omit<
+  NameListSheetProps<MaintenanceSize>,
+  'entries' | 'text' | 'countOf' | 'removeWhy' | 'rowFailure' | 'extraAction'
+> & {
+  readonly category: MaintenanceCategory;
+  // Name eines Gerichts für die Meldung, dass es ohne Preis bliebe; `null`: unbekannt.
+  readonly itemName: (itemId: string) => string | null;
+}) {
+  const text: NameListText = {
+    title: `Größen: ${category.name}`,
+    hint: 'Gelten für alle Gerichte der Kategorie; den Preis trägt jedes Gericht selbst ein. Eine neue Größe ist erst bestellbar, wenn ein Gericht dafür einen Preis hat.',
+    newLabel: 'Neue Größe',
+    none: 'Keine Größen: Jedes Gericht hat einen Preis.',
+    formOpenWhy: 'Erst diese Größe speichern oder abbrechen.',
+    notLoadedWhy: 'Die Größen sind nicht geladen. Erst neu laden.',
+    loadFailed: 'Größen lassen sich gerade nicht laden.',
+    reloadFailed: 'Größen lassen sich weiterhin nicht laden.',
+    taken: (name) => `${name} gibt es in ${category.name} schon.`,
+    // So heißt der Preis eines Gerichts ohne Größen; der Server lehnt den Namen ebenso ab.
+    refused: (name) =>
+      folded(name) === 'standard'
+        ? '„Standard“ ist der Preis ohne Größen. Bitte einen anderen Namen wählen.'
+        : null,
+    removeHint: (size) => {
+      const priced = category.sizes?.find((s) => s.id === size.id)?.priced_items ?? 0;
+      return `${priced === 0 ? 'Kein Gericht hat einen Preis für diese Größe.' : `${priced} ${priced === 1 ? 'Gericht verliert' : 'Gerichte verlieren'} den Preis für diese Größe.`} Aufgenommene Bestellungen bleiben, wie sie sind.`;
+    },
+  };
+  return (
+    <NameListSheet
+      {...rest}
+      entries={category.sizes ?? null}
+      text={text}
+      countOf={(size) =>
+        size.priced_items === undefined
+          ? null
+          : size.priced_items === 0
+            ? 'Noch kein Preis, nicht bestellbar'
+            : `${size.priced_items} ${size.priced_items === 1 ? 'Gericht' : 'Gerichte'} mit Preis`
+      }
+      removeWhy={(size) =>
+        size.sole_items !== undefined && size.sole_items > 0 ? sizeSoleText(size.sole_items) : null
+      }
+      rowFailure={(outcome, size) => {
+        if (outcome.status !== 'would_leave_item_without_price') {
+          return categoryFailureText(outcome, size.name);
+        }
+        const first = outcome.itemIds[0];
+        const name = first === undefined ? null : itemName(first);
+        return name === null || outcome.itemIds.length > 1
+          ? sizeSoleText(outcome.itemIds.length)
+          : `${name} hätte dann keinen Preis mehr. Erst dort einen anderen Preis eintragen oder das Gericht von der Karte nehmen.`;
+      }}
+    />
   );
 }

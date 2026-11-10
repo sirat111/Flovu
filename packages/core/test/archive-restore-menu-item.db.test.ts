@@ -25,7 +25,10 @@ import {
 
 type GuardResult =
   | { readonly ok: true; readonly changed: boolean }
-  | { readonly ok: false; readonly error: 'forbidden' | 'not_found' | 'invalid_input' };
+  | {
+      readonly ok: false;
+      readonly error: 'forbidden' | 'not_found' | 'invalid_input' | 'price_missing';
+    };
 
 const OWNER_ID = '0a11ce00-0000-4000-8000-000000000001';
 const ANNAHME_ID = '0a22ce00-0000-4000-8000-000000000002';

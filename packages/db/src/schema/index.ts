@@ -4,6 +4,7 @@ export { eventDispatch } from './event-dispatch.js';
 // Speisekarte
 export { menus } from './menus.js';
 export { menuCategories } from './menu-categories.js';
+export { menuCategorySizes } from './menu-category-sizes.js';
 export { menuItems } from './menu-items.js';
 export { menuItemVariants } from './menu-item-variants.js';
 export { menuOptions } from './menu-options.js';

@@ -107,6 +107,11 @@ function extraAt(option: string | null, item: string | null, inner = false): str
   return `${extra} bei ${item ?? GONE.itemAfterAt}`;
 }
 
+// „Größe Party bei Pizza“; fehlt ein Name, steht die Art da. Der Name ist der heutige (ADR 0052).
+function sizeAt(size: string | null, category: string | null): string {
+  return `${size === null ? 'Eine Größe' : `Größe ${size}`} bei ${category ?? 'einer Kategorie'}`;
+}
+
 function orderName(order: OwnerLogOrderRef): string {
   return order.number === null ? GONE.order : `Bestellung ${order.number}`;
 }
@@ -140,8 +145,28 @@ export function ownerLogText(change: OwnerLogChange): string {
         : `${change.item ?? GONE.item} auf „momentan aus“ gestellt`;
     case 'menu_item.price_changed': {
       const size = change.variant === null ? '' : ` (${change.variant})`;
-      return `Preis von ${change.item ?? GONE.item.toLowerCase()}${size} geändert: ${formatCents(change.from_cents)} auf ${formatCents(change.to_cents)}`;
+      const at = `Preis von ${change.item ?? GONE.item.toLowerCase()}${size}`;
+      // `null`: In dieser Größe gab es vorher keinen Preis (ADR 0054).
+      return change.from_cents === null
+        ? `${at} gesetzt: ${formatCents(change.to_cents)}`
+        : `${at} geändert: ${formatCents(change.from_cents)} auf ${formatCents(change.to_cents)}`;
     }
+    case 'menu_item.price_removed': {
+      const size = change.variant === null ? '' : ` (${change.variant})`;
+      return `Preis von ${change.item ?? GONE.item.toLowerCase()}${size} entfernt, in dieser Größe nicht mehr bestellbar`;
+    }
+    case 'menu_category_size.created':
+    case 'menu_category_size.renamed':
+    case 'menu_category_size.archived': {
+      const verb = {
+        'menu_category_size.created': 'angelegt',
+        'menu_category_size.renamed': 'umbenannt',
+        'menu_category_size.archived': 'entfernt',
+      }[change.type];
+      return `${sizeAt(change.size, change.category)} ${verb}`;
+    }
+    case 'menu_category_size.moved':
+      return `${sizeAt(change.size, change.category)} von Platz ${change.from_position + 1} auf Platz ${change.to_position + 1} verschoben`;
     case 'menu_item.allergens_changed': {
       const parts = [
         ...(change.added.length === 0

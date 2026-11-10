@@ -20,7 +20,7 @@ describe('CreateMenuItemInputSchema', () => {
     category_id: CATEGORY_ID,
     name: 'Pizza (erfunden)',
     tax_rate: 'standard',
-    variants: [{ name: 'klein', price_cents: 795 }],
+    prices: [{ size_id: 'b0b0b0b0-b0b0-4b0b-8b0b-000000000001', price_cents: 795 }],
   };
 
   it('accepts a valid create input (snake_case)', () => {
@@ -35,7 +35,7 @@ describe('CreateMenuItemInputSchema', () => {
     expect(
       CreateMenuItemInputSchema.safeParse({
         ...valid,
-        variants: [{ name: 'klein', price_cents: -1 }],
+        prices: [{ size_id: 'b0b0b0b0-b0b0-4b0b-8b0b-000000000001', price_cents: -1 }],
       }).success,
     ).toBe(false);
   });
@@ -46,22 +46,29 @@ describe('CreateMenuItemInputSchema', () => {
     );
   });
 
-  it('rejects providing both variants and default_price_cents (ambiguous price source)', () => {
+  it('rejects providing both size prices and default_price_cents (ambiguous price source)', () => {
     expect(
       CreateMenuItemInputSchema.safeParse({ ...valid, default_price_cents: 500 }).success,
     ).toBe(false);
   });
 
-  it('rejects duplicate variant names', () => {
+  it('rejects the same size twice, also in other letter case', () => {
     expect(
       CreateMenuItemInputSchema.safeParse({
         ...valid,
-        variants: [
-          { name: 'klein', price_cents: 795 },
-          { name: 'klein', price_cents: 850 },
+        prices: [
+          { size_id: 'b0b0b0b0-b0b0-4b0b-8b0b-000000000001', price_cents: 795 },
+          { size_id: 'b0b0b0b0-b0b0-4b0b-8b0b-000000000001'.toUpperCase(), price_cents: 850 },
         ],
       }).success,
     ).toBe(false);
+  });
+
+  it('takes no price list at all for a dish with one price', () => {
+    const { prices: _prices, ...single } = valid;
+    expect(
+      CreateMenuItemInputSchema.safeParse({ ...single, default_price_cents: 500 }).success,
+    ).toBe(true);
   });
 });
 

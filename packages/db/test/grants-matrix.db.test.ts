@@ -29,7 +29,10 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   menus: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   menu_categories: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   menu_items: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
-  menu_item_variants: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
+  // Preis je Groesse (Migration 0031, ADR 0054): geaendert werden nur Preis und Archiv (siehe COLUMN_UPDATE).
+  menu_item_variants: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Groessen einer Kategorie (Migration 0031): Entfernen heisst archivieren, nie DELETE.
+  menu_category_sizes: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
   // spaltenweise geaendert (siehe COLUMN_UPDATE). Die fruehere Ortsliste ist stillgelegt (Migration 0028, ADR 0053):
   // kein Recht fuer fluvo_app, weder lesen noch schreiben.
@@ -80,6 +83,16 @@ const COLUMN_UPDATE: Record<
   string,
   { updatable: readonly string[]; notUpdatable: readonly string[] }
 > = {
+  // Karte (Migration 0031, ADR 0054): Name, Reihenfolge und Archiv einer Groesse; Preis und Archiv einer Variante.
+  // Kategorie, Gericht, Groesse und Tenant bleiben, wie sie angelegt wurden.
+  menu_category_sizes: {
+    updatable: ['name', 'sort_order', 'archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'category_id'],
+  },
+  menu_item_variants: {
+    updatable: ['price_cents', 'archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'size_id', 'name', 'sort_order'],
+  },
   // auth-tables-rls-grants.db.test.ts
   users: {
     updatable: ['pin_hash', 'active'],

@@ -9,7 +9,9 @@ import {
 import type {
   CategoryCommandOutcome,
   CreateCategoryOutcome,
+  CreateSizeOutcome,
   OwnerMenuApi,
+  SizeCommandOutcome,
 } from '../api/owner-menu';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { createWorkHolds, WorkHoldsProvider } from '../pwa/work-holds';
@@ -28,6 +30,16 @@ const LIMO = '0b0b0b0b-0b0b-4b0b-8b0b-000000000002';
 const SMALL = '0c0c0c0c-0c0c-4c0c-8c0c-000000000001';
 
 const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.';
+const SIZE_SMALL = '0d0d0d0d-0d0d-4d0d-8d0d-000000000001';
+const SIZE_LARGE = '0d0d0d0d-0d0d-4d0d-8d0d-000000000002';
+const SIZE_NEW = '0d0d0d0d-0d0d-4d0d-8d0d-000000000099';
+
+interface Size {
+  readonly id: string;
+  readonly name: string;
+  readonly priced_items: number;
+  readonly sole_items: number;
+}
 
 interface Category {
   readonly id: string;
@@ -72,6 +84,16 @@ interface FakeOptions {
   readonly createLostOnce?: boolean;
   readonly removeLostOnce?: boolean;
   readonly initial?: readonly Category[];
+  // Antworten der Größen-Befehle; ohne Angabe wie der Server.
+  readonly createSize?: () => CreateSizeOutcome | undefined;
+  readonly renameSize?: () => SizeCommandOutcome | undefined;
+  readonly removeSize?: (id: string) => SizeCommandOutcome | undefined;
+  // Gesetzt: Das Anlegen einer Größe antwortet erst danach.
+  readonly createSizeWait?: Promise<void>;
+  // `true`: Die Pflege-Lesung kennt die Größen der Kategorien (noch) nicht.
+  readonly withoutSizes?: () => boolean;
+  // `true`: Pizza ist inzwischen entfernt (ab der nächsten Lesung).
+  readonly pizzaGone?: () => boolean;
 }
 
 function fakeApi(options: FakeOptions = {}) {
@@ -88,8 +110,19 @@ function fakeApi(options: FakeOptions = {}) {
   let removeLost = options.removeLostOnce === true;
   // Pizza hat ein Gericht auf der Karte, Getränke nur ein von der Karte genommenes, Pasta keins.
   const counts: Record<string, number> = { [PIZZA]: 1, [DRINKS]: 1 };
+  // Pizza hat Größen (ADR 0054): „klein“ ist für Margherita der einzige Preis, „groß“ hat noch keinen.
+  let sizes: Size[] = [
+    { id: SIZE_SMALL, name: 'klein', priced_items: 1, sole_items: 1 },
+    { id: SIZE_LARGE, name: 'groß', priced_items: 0, sole_items: 0 },
+  ];
   const maintenance = (): MenuMaintenance => ({
-    categories: categories.map((c) => ({ ...c, item_count: counts[c.id] ?? 0 })),
+    categories: categories
+      .filter((c) => !(c.id === PIZZA && options.pizzaGone?.() === true))
+      .map((c) => ({
+        ...c,
+        item_count: counts[c.id] ?? 0,
+        ...(options.withoutSizes?.() === true ? {} : { sizes: c.id === PIZZA ? sizes : [] }),
+      })),
     archived: [
       {
         id: LIMO,
@@ -107,6 +140,10 @@ function fakeApi(options: FakeOptions = {}) {
     rename: [] as { id: string; name: string }[],
     move: [] as { id: string; position: number }[],
     remove: [] as string[],
+    createSize: [] as { categoryId: string; name: string }[],
+    removeSize: [] as string[],
+    renameSize: [] as { id: string; name: string }[],
+    moveSize: [] as { id: string; position: number }[],
     maintenance: 0,
   };
   const unclear = () => Promise.resolve({ status: 'unclear' } as const);
@@ -177,6 +214,45 @@ function fakeApi(options: FakeOptions = {}) {
       }
       return Promise.resolve({ status: 'ok', changed: true });
     },
+    createSize: async (categoryId, body) => {
+      calls.createSize.push({ categoryId, name: body.name });
+      await options.createSizeWait;
+      const special = options.createSize?.();
+      if (special !== undefined) return special;
+      sizes = [...sizes, { id: SIZE_NEW, name: body.name, priced_items: 0, sole_items: 0 }];
+      return { status: 'ok', sizeId: SIZE_NEW };
+    },
+    renameSize: (id, name) => {
+      calls.renameSize.push({ id, name });
+      const special = options.renameSize?.();
+      if (special !== undefined) return Promise.resolve(special);
+      sizes = sizes.map((z) => (z.id === id ? { ...z, name } : z));
+      return Promise.resolve({ status: 'ok', changed: true });
+    },
+    moveSize: (id, position) => {
+      calls.moveSize.push({ id, position });
+      const moving = sizes.find((z) => z.id === id);
+      if (moving === undefined) return Promise.resolve({ status: 'not_found' });
+      const rest = sizes.filter((z) => z.id !== id);
+      rest.splice(position, 0, moving);
+      sizes = rest;
+      return Promise.resolve({ status: 'ok', changed: true });
+    },
+    removeSize: (id) => {
+      calls.removeSize.push(id);
+      const special = options.removeSize?.(id);
+      if (special !== undefined) return Promise.resolve(special);
+      if (id === SIZE_SMALL) {
+        return Promise.resolve({
+          status: 'would_leave_item_without_price',
+          itemIds: [MARGHERITA],
+        });
+      }
+      sizes = sizes.filter((z) => z.id !== id);
+      return Promise.resolve({ status: 'ok', changed: true });
+    },
+    setSizePrice: unclear,
+    removeSizePrice: unclear,
   };
   return { api, calls };
 }
@@ -213,6 +289,14 @@ function rows(): readonly string[] {
       const name = li.querySelector('b')?.textContent;
       return name ?? '';
     });
+}
+
+// Wie ein Finger am Tablet: erst eine Berührung im Blatt, dann ein einfacher Klick. Ein frisch eingehängtes Blatt
+// zählt einen Klick erst nach einer Berührung in ihm.
+function tap(element: HTMLElement): void {
+  const dialog = element.closest<HTMLElement>('[role="dialog"]');
+  if (dialog !== null) fireEvent.pointerDown(dialog);
+  fireEvent.click(element, { detail: 1 });
 }
 
 function press(name: string | RegExp): void {
@@ -525,7 +609,9 @@ describe('Speisekarte: Kategorien', () => {
     const fake = renderPage(fakeApi({ maintenanceOk: () => ok }));
     await openCategories();
     expect(
-      await within(sheet()).findByText('Kategorien lassen sich gerade nicht laden.'),
+      await within(sheet()).findByText('Kategorien lassen sich gerade nicht laden.', {
+        selector: 'b',
+      }),
     ).toBeTruthy();
     expect(within(sheet()).queryByText('Einen Moment…')).toBeNull();
     const create = within(sheet()).getByRole('button', { name: /^Anlegen/ });
@@ -548,14 +634,18 @@ describe('Speisekarte: Kategorien', () => {
     let wait: Promise<void> | undefined;
     renderPage(fakeApi({ maintenanceOk: () => ok, maintenanceWait: () => wait }));
     await openCategories();
-    await within(sheet()).findByText('Kategorien lassen sich gerade nicht laden.');
+    await within(sheet()).findByText('Kategorien lassen sich gerade nicht laden.', {
+      selector: 'b',
+    });
     ok = true;
     wait = new Promise<void>((resolve) => {
       finish = resolve;
     });
     press('Neu laden');
     expect(await within(sheet()).findByText('Einen Moment…')).toBeTruthy();
-    expect(within(sheet()).queryByText('Kategorien lassen sich gerade nicht laden.')).toBeNull();
+    expect(
+      within(sheet()).queryByText('Kategorien lassen sich gerade nicht laden.', { selector: 'b' }),
+    ).toBeNull();
     finish();
     await waitFor(() => expect(rows()).toEqual(['Pizza', 'Pasta', 'Getränke']));
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Umbenennen: Pizza'));
@@ -564,7 +654,9 @@ describe('Speisekarte: Kategorien', () => {
   it('sagt an, wenn auch das Neuladen scheitert, und lässt den Fokus auf „Neu laden“', async () => {
     const fake = renderPage(fakeApi({ maintenanceOk: () => false }));
     await openCategories();
-    await within(sheet()).findByText('Kategorien lassen sich gerade nicht laden.');
+    await within(sheet()).findByText('Kategorien lassen sich gerade nicht laden.', {
+      selector: 'b',
+    });
     const before = fake.calls.maintenance;
     press('Neu laden');
     await waitFor(() =>
@@ -687,5 +779,309 @@ describe('Speisekarte: Kategorien', () => {
       ),
     );
     expect(rows()).toEqual(['Pizza', 'Pasta', 'Getränke']);
+  });
+
+  describe('Größen einer Kategorie', () => {
+    async function openSizes(): Promise<HTMLElement> {
+      await openCategories();
+      fireEvent.click(within(sheet()).getByRole('button', { name: 'Größen (2): Pizza' }));
+      return screen.findByRole('dialog', { name: 'Größen: Pizza' });
+    }
+
+    function sizeRows(dialog: HTMLElement): readonly string[] {
+      return within(within(dialog).getByRole('list'))
+        .getAllByRole('listitem')
+        .map((li) => li.querySelector('b')?.textContent ?? '');
+    }
+
+    it('öffnet die Größen auch mit einem echten Tipp ins Blatt', async () => {
+      renderPage();
+      const dialog = await openCategories();
+      // Wie am Tablet: erst eine Berührung im Blatt, dann ein einfacher Klick.
+      fireEvent.pointerDown(dialog);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Größen (2): Pizza' }), {
+        detail: 1,
+      });
+      expect(await screen.findByRole('dialog', { name: 'Größen: Pizza' })).toBeTruthy();
+    });
+
+    it('zeigt die Größen der Kategorie mit der Zahl der Gerichte mit Preis', async () => {
+      renderPage();
+      const dialog = await openSizes();
+      expect(sizeRows(dialog)).toEqual(['klein', 'groß']);
+      expect(within(dialog).getByText('1 Gericht mit Preis')).toBeTruthy();
+      expect(within(dialog).getByText('Noch kein Preis, nicht bestellbar')).toBeTruthy();
+    });
+
+    it('legt eine Größe an, die erst mit einem Preis bestellbar wird', async () => {
+      const fake = renderPage();
+      const dialog = await openSizes();
+      fireEvent.change(within(dialog).getByLabelText('Neue Größe'), { target: { value: 'Party' } });
+      tap(within(dialog).getByRole('button', { name: 'Anlegen' }));
+      await waitFor(() => expect(sizeRows(dialog)).toEqual(['klein', 'groß', 'Party']));
+      expect(fake.calls.createSize).toEqual([{ categoryId: PIZZA, name: 'Party' }]);
+      await waitFor(() =>
+        expect(within(dialog).getByRole('status').textContent).toContain(
+          'Party angelegt. Bestellbar, sobald ein Gericht dafür einen Preis hat.',
+        ),
+      );
+    });
+
+    it('sperrt Entfernen, wenn ein Gericht sonst keinen Preis hätte, und nennt das Gericht', async () => {
+      const fake = renderPage();
+      const dialog = await openSizes();
+      const remove = within(dialog).getByRole('button', { name: /^Entfernen: klein/ });
+      expect(remove.getAttribute('aria-disabled')).toBe('true');
+      expect(remove.textContent).toContain(
+        'Ein Gericht auf der Karte hätte dann keinen Preis mehr.',
+      );
+      fireEvent.click(remove);
+      expect(fake.calls.removeSize).toEqual([]);
+    });
+
+    it('entfernt eine Größe ohne Preis nach Rückfrage', async () => {
+      const fake = renderPage();
+      const dialog = await openSizes();
+      tap(within(dialog).getByRole('button', { name: 'Entfernen: groß' }));
+      expect(
+        within(dialog).getByText('Kein Gericht hat einen Preis für diese Größe.', { exact: false }),
+      ).toBeTruthy();
+      tap(within(dialog).getByRole('button', { name: /^Entfernen$/ }));
+      await waitFor(() => expect(sizeRows(dialog)).toEqual(['klein']));
+      expect(fake.calls.removeSize).toEqual([SIZE_LARGE]);
+    });
+
+    it('verschiebt eine Größe mit den Pfeilen', async () => {
+      const fake = renderPage();
+      const dialog = await openSizes();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'groß nach oben' }));
+      await waitFor(() => expect(sizeRows(dialog)).toEqual(['groß', 'klein']));
+      expect(fake.calls.moveSize).toEqual([{ id: SIZE_LARGE, position: 0 }]);
+    });
+
+    it('nennt das Gericht aus der Antwort des Servers, das ohne die Größe keinen Preis hätte', async () => {
+      renderPage(
+        fakeApi({
+          removeSize: (id) =>
+            id === SIZE_LARGE
+              ? { status: 'would_leave_item_without_price', itemIds: [MARGHERITA] }
+              : undefined,
+        }),
+      );
+      const dialog = await openSizes();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen: groß' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: /^Entfernen$/ }));
+      expect(
+        await within(dialog).findByText(
+          'Pizza Margherita (erfunden) hätte dann keinen Preis mehr. Erst dort einen anderen Preis eintragen oder das Gericht von der Karte nehmen.',
+        ),
+      ).toBeTruthy();
+      expect(sizeRows(dialog)).toEqual(['klein', 'groß']);
+    });
+
+    it('setzt den Fokus nach dem Entfernen einer Größe auf die Zeile davor', async () => {
+      renderPage();
+      const dialog = await openSizes();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen: groß' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: /^Entfernen$/ }));
+      await waitFor(() => expect(sizeRows(dialog)).toEqual(['klein']));
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Umbenennen: klein'));
+    });
+
+    it('benennt eine Größe um, prüft den Namen vorher und zeigt eine Ablehnung am Feld', async () => {
+      let answer: SizeCommandOutcome | undefined = { status: 'name_taken' };
+      const fake = renderPage(fakeApi({ renameSize: () => answer }));
+      const dialog = await openSizes();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Umbenennen: klein' }));
+      const name = () => within(dialog).getByLabelText('Name');
+      fireEvent.change(name(), { target: { value: 'Groß' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+      expect(await within(dialog).findByText('groß gibt es in Pizza schon.')).toBeTruthy();
+      expect(fake.calls.renameSize).toEqual([]);
+      fireEvent.change(name(), { target: { value: 'Mittel' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+      expect(await within(dialog).findByText('Mittel gibt es in Pizza schon.')).toBeTruthy();
+      expect(name().getAttribute('aria-invalid')).toBe('true');
+      answer = undefined;
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+      await waitFor(() => expect(sizeRows(dialog)).toEqual(['Mittel', 'groß']));
+      expect(fake.calls.renameSize).toEqual([
+        { id: SIZE_SMALL, name: 'Mittel' },
+        { id: SIZE_SMALL, name: 'Mittel' },
+      ]);
+    });
+
+    it('zeigt die Größen auch ohne Verbindung und sperrt nur das Ändern', async () => {
+      const fake = renderPage(fakeApi(), 'offline');
+      await openCategories();
+      const sizesButton = await within(sheet()).findByRole('button', { name: 'Größen (2): Pizza' });
+      expect(sizesButton.getAttribute('aria-disabled')).toBeNull();
+      fireEvent.click(sizesButton);
+      const dialog = await screen.findByRole('dialog', { name: 'Größen: Pizza' });
+      expect(sizeRows(dialog)).toEqual(['klein', 'groß']);
+      const create = within(dialog).getByRole('button', { name: /^Anlegen/ });
+      expect(create.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.change(within(dialog).getByLabelText('Neue Größe'), {
+        target: { value: 'Party' },
+      });
+      fireEvent.click(create);
+      fireEvent.click(within(dialog).getByRole('button', { name: /^groß nach oben/ }));
+      expect(fake.calls.createSize).toEqual([]);
+      expect(fake.calls.moveSize).toEqual([]);
+      expect(within(dialog).getAllByText(OFFLINE_WHY).length).toBeGreaterThan(0);
+    });
+
+    it('zeigt „lässt sich nicht laden“ mit „Neu laden“, wenn die Größen fehlen und die Lesung scheitert', async () => {
+      let sizesKnown = false;
+      let ok = true;
+      const fake = renderPage(
+        fakeApi({ withoutSizes: () => !sizesKnown, maintenanceOk: () => ok }),
+      );
+      await openCategories();
+      const button = await within(sheet()).findByRole('button', { name: 'Größen: Pizza' });
+      ok = false;
+      fireEvent.click(button);
+      const dialog = await screen.findByRole('dialog', { name: 'Größen: Pizza' });
+      expect(
+        await within(dialog).findByText('Größen lassen sich gerade nicht laden.', {
+          selector: 'b',
+        }),
+      ).toBeTruthy();
+      ok = true;
+      sizesKnown = true;
+      const before = fake.calls.maintenance;
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Neu laden' }));
+      await waitFor(() => expect(sizeRows(dialog)).toEqual(['klein', 'groß']));
+      expect(fake.calls.maintenance).toBeGreaterThan(before);
+    });
+
+    it('schließt das Blatt, wenn die Kategorie verschwindet, setzt den Fokus auf „Kategorien“ und sagt es an', async () => {
+      let gone = false;
+      renderPage(
+        fakeApi({
+          pizzaGone: () => gone,
+          createSize: () => {
+            gone = true;
+            return { status: 'not_found' };
+          },
+        }),
+      );
+      const dialog = await openSizes();
+      fireEvent.change(within(dialog).getByLabelText('Neue Größe'), { target: { value: 'Party' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Kategorien'));
+      await waitFor(() =>
+        expect(screen.getAllByRole('status').map((st) => st.textContent)).toContain(
+          'Pizza gibt es nicht mehr.',
+        ),
+      );
+    });
+
+    it('sagt eine Ablehnung an, die erst nach dem Schließen der Größen kommt', async () => {
+      let answer: () => void = () => undefined;
+      const createSizeWait = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      renderPage(
+        fakeApi({
+          createSizeWait,
+          createSize: () => ({ status: 'rate_limited', retryAfterSeconds: 30 }),
+        }),
+      );
+      const dialog = await openSizes();
+      fireEvent.change(within(dialog).getByLabelText('Neue Größe'), { target: { value: 'Party' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Zurück' }));
+      const categoriesSheet = await screen.findByRole('dialog', { name: 'Kategorien' });
+      answer();
+      await waitFor(() =>
+        expect(within(categoriesSheet).getByRole('status').textContent).toBe(
+          'Gerade zu viele Änderungen. In 30 Sekunden noch einmal versuchen.',
+        ),
+      );
+    });
+
+    it('führt mit „Zurück“ zu den Kategorien, Fokus auf deren Knopf „Größen“', async () => {
+      renderPage();
+      const dialog = await openSizes();
+      tap(within(dialog).getByRole('button', { name: 'Zurück' }));
+      const again = await screen.findByRole('dialog', { name: 'Kategorien' });
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Größen (2): Pizza'));
+      // Das wieder eingehängte Blatt nimmt den nächsten echten Tipp an.
+      tap(within(again).getByRole('button', { name: 'Größen (2): Pizza' }));
+      expect(await screen.findByRole('dialog', { name: 'Größen: Pizza' })).toBeTruthy();
+    });
+
+    it('lässt den zweiten Tipp eines Doppeltipps auf „Größen“ im neuen Blatt nichts auslösen', async () => {
+      renderPage();
+      const dialog = await openCategories();
+      tap(within(dialog).getByRole('button', { name: 'Größen (2): Pizza' }));
+      const sizes = await screen.findByRole('dialog', { name: 'Größen: Pizza' });
+      // Der zweite Tipp landet an derselben Stelle, jetzt im Blatt der Größen.
+      fireEvent.pointerDown(sizes);
+      fireEvent.click(within(sizes).getByRole('button', { name: 'Zurück' }), { detail: 2 });
+      expect(screen.getByRole('dialog', { name: 'Größen: Pizza' })).toBeTruthy();
+    });
+
+    it('sagt eine Ablehnung der Kategorien an, die erst nach dem Wechsel zu den Größen kommt', async () => {
+      let answer: () => void = () => undefined;
+      const createWait = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      renderPage(fakeApi({ createWait, create: () => ({ status: 'name_taken' }) }));
+      const dialog = await openCategories();
+      fireEvent.change(field('Neue Kategorie'), { target: { value: 'Dessert' } });
+      tap(within(dialog).getByRole('button', { name: 'Anlegen' }));
+      tap(within(dialog).getByRole('button', { name: 'Größen (2): Pizza' }));
+      const sizes = await screen.findByRole('dialog', { name: 'Größen: Pizza' });
+      // Solange die Kategorie gespeichert wird, wartet auch das Anlegen einer Größe.
+      expect(
+        within(sizes)
+          .getByRole('button', { name: /^Anlegen/ })
+          .getAttribute('aria-disabled'),
+      ).toBe('true');
+      answer();
+      await waitFor(() =>
+        expect(within(sizes).getByRole('status').textContent).toBe('Dessert gibt es schon.'),
+      );
+    });
+
+    it('prüft vorher „Standard“ und einen schon vergebenen Namen und nennt die Kategorie', async () => {
+      const fake = renderPage();
+      const dialog = await openSizes();
+      const name = within(dialog).getByLabelText('Neue Größe');
+      fireEvent.change(name, { target: { value: ' standard ' } });
+      tap(within(dialog).getByRole('button', { name: 'Anlegen' }));
+      expect(
+        await within(dialog).findByText(
+          '„Standard“ ist der Preis ohne Größen. Bitte einen anderen Namen wählen.',
+        ),
+      ).toBeTruthy();
+      fireEvent.change(name, { target: { value: 'KLEIN' } });
+      tap(within(dialog).getByRole('button', { name: 'Anlegen' }));
+      expect(await within(dialog).findByText('klein gibt es in Pizza schon.')).toBeTruthy();
+      expect(name.getAttribute('aria-invalid')).toBe('true');
+      expect(fake.calls.createSize).toEqual([]);
+    });
+
+    it('nennt die Größen ohne Zahl, wenn die Lesung sie nicht kennt, und sagt es beim Öffnen an', async () => {
+      renderPage(fakeApi({ withoutSizes: () => true }));
+      await openCategories();
+      const button = await within(sheet()).findByRole('button', { name: 'Größen: Pizza' });
+      tap(button);
+      const dialog = await screen.findByRole('dialog', { name: 'Größen: Pizza' });
+      expect(
+        await within(dialog).findByText('Größen lassen sich gerade nicht laden.', {
+          selector: 'b',
+        }),
+      ).toBeTruthy();
+      await waitFor(() =>
+        expect(within(dialog).getByRole('status').textContent).toBe(
+          'Größen lassen sich gerade nicht laden.',
+        ),
+      );
+      expect(within(dialog).queryByText('Einen Moment…')).toBeNull();
+    });
   });
 });

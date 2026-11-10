@@ -124,9 +124,9 @@ describe('menu item routes', () => {
       category_id: a.categoryId,
       name,
       tax_rate: 'reduced',
-      variants: [
-        { name: 'klein', price_cents: 850 },
-        { name: 'groß', price_cents: 1150 },
+      prices: [
+        { size_id: a.sizeSmall, price_cents: 850 },
+        { size_id: a.sizeLarge, price_cents: 1150 },
       ],
       idempotency_key: randomUUID(),
       ...extra,
@@ -186,7 +186,7 @@ describe('menu item routes', () => {
         app,
         '/api/menu/items',
         ownerA.cookie,
-        createBody(name, { variants: [], default_price_cents: 250 }),
+        createBody(name, { prices: [], default_price_cents: 250 }),
       );
       expect(res.statusCode).toBe(201);
       const created = CreateMenuItemResponseSchema.parse(res.json());
@@ -212,7 +212,7 @@ describe('menu item routes', () => {
         app,
         '/api/menu/items',
         ownerA.cookie,
-        createBody(name, { variants: [] }),
+        createBody(name, { prices: [] }),
       );
       expect(res.statusCode).toBe(409);
       expect(res.json()).toEqual({ ok: false, error: 'price_missing' });

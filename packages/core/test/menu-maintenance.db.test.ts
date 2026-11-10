@@ -85,8 +85,17 @@ describe('readMenuMaintenance (real PostgreSQL)', () => {
     const read = await withTenant(a.id, (tx) => readMenuMaintenance(tx));
     // Die Zahl zaehlt auch das von der Karte genommene Gericht mit (nur eine leere Kategorie laesst sich entfernen).
     expect(read.categories).toEqual([
-      { id: pizza, name: 'Pizza (erfunden)', item_count: 2 },
-      { id: drinks, name: 'Getränke (erfunden)', item_count: 0 },
+      {
+        id: pizza,
+        name: 'Pizza (erfunden)',
+        item_count: 2,
+        // Die Groessen der Kategorie (ADR 0054); ihr einziger Preis haengt am von der Karte genommenen Gericht.
+        sizes: [
+          { id: expect.any(String), name: 'klein', priced_items: 1, sole_items: 0 },
+          { id: expect.any(String), name: 'groß', priced_items: 1, sole_items: 0 },
+        ],
+      },
+      { id: drinks, name: 'Getränke (erfunden)', item_count: 0, sizes: [] },
     ]);
   });
 
@@ -145,7 +154,7 @@ describe('createMenuItem with an idempotency key (real PostgreSQL)', () => {
       category_id: categoryId,
       name,
       tax_rate: 'reduced' as const,
-      variants: [{ name: 'klein', price_cents: 850 }],
+      default_price_cents: 850,
       idempotency_key: key,
     };
   }

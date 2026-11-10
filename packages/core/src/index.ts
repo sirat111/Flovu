@@ -28,6 +28,7 @@ export {
   readMenuMaintenance,
   type MenuMaintenanceOptions,
   type MenuItemCommandResult,
+  type RestoreMenuItemResult,
   type OrderableMenuItem,
 } from './menu-item-commands.js';
 export {
@@ -50,6 +51,7 @@ export {
   restoreMenuOption,
   type CreateMenuOptionResult,
   type MenuOptionCommandResult,
+  type RestoreMenuOptionResult,
 } from './menu-option-commands.js';
 export {
   createMenuCategory,
@@ -59,6 +61,18 @@ export {
   type CreateMenuCategoryResult,
   type MenuCategoryCommandResult,
 } from './menu-category-commands.js';
+export {
+  createCategorySize,
+  renameCategorySize,
+  moveCategorySize,
+  removeCategorySize,
+  setMenuItemSizePrice,
+  removeMenuItemSizePrice,
+  type CreateCategorySizeResult,
+  type CategorySizeCommandResult,
+  type SetMenuItemSizePriceResult,
+  type RemoveMenuItemSizePriceResult,
+} from './menu-size-commands.js';
 
 // Hereingereichte Abhaengigkeiten der Kern-Befehle (Uhr, ID-Erzeuger, Zufall)
 export type { Clock, IdSource, RandomBytes } from './deps.js';

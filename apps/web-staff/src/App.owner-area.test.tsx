@@ -72,6 +72,12 @@ const ownerMenuApi: OwnerMenuApi = {
   renameCategory: async () => ({ status: 'unclear' }),
   moveCategory: async () => ({ status: 'unclear' }),
   removeCategory: async () => ({ status: 'unclear' }),
+  createSize: async () => ({ status: 'unclear' }),
+  renameSize: async () => ({ status: 'unclear' }),
+  moveSize: async () => ({ status: 'unclear' }),
+  removeSize: async () => ({ status: 'unclear' }),
+  setSizePrice: async () => ({ status: 'unclear' }),
+  removeSizePrice: async () => ({ status: 'unclear' }),
   getMaintenance: async () => ({
     status: 'ok',
     maintenance: {
