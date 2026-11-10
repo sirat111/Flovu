@@ -11,14 +11,15 @@ import {
 } from '@fluvo/schemas';
 import { businessDateFor, businessDayBoundsForDate } from './business-date.js';
 import { readUnclosedEarlier } from './business-day-reads.js';
-import { countDayEndsByActor, countDayOrders } from './day-orders.js';
+import { countDayEndsByActor, readDayFigures } from './day-orders.js';
 import { toIso, type DayContext } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
 
-// Leseweg der Seite Tagesabschluss (FA-16 Schritt b, ADR 0033 — ein Tor ohne Geld). Offen sind genau die
-// Bestellungen, an denen `closeBusinessDay` den Tag scheitern liesse (`business_date` = Tag, offener Zustand); die
-// Zahlen und die Zaehlung je Person laufen ueber dieselbe Tagesmenge wie Uebersicht und „Heute". Gelesen wird je
-// Geschaeftstag bis heute; einen kuenftigen Tag gibt es noch nicht. Kein Betrag, keine Rufnummer, keine Adresse.
+// Leseweg der Seite Tagesabschluss (FA-16 Schritt b, ADR 0033 — ein Tor ohne Geld; die Summe laut Bons ist nur
+// Anzeige). Offen sind genau die Bestellungen, an denen `closeBusinessDay` den Tag scheitern liesse (`business_date` =
+// Tag, offener Zustand); die Zahlen und die Zaehlung je Person laufen wie auf Uebersicht und „Heute"
+// (`readDayFigures`). Gelesen wird je Geschaeftstag bis heute; einen kuenftigen Tag gibt es noch nicht. Kein Betrag je
+// Bestellung, keine Rufnummer, keine Adresse.
 
 export type ReadBusinessDayClosingResult =
   | { readonly ok: true; readonly closing: BusinessDayClosingResponse }
@@ -102,6 +103,7 @@ export async function readBusinessDayClosing(
   const day: DayContext = { start: bounds.start, end: bounds.end, businessDate: date };
   const open = await readOpenOrders(tx, date);
   const ends = await countDayEndsByActor(tx, day);
+  const figures = await readDayFigures(tx, day);
 
   return {
     ok: true,
@@ -111,7 +113,8 @@ export async function readBusinessDayClosing(
       closed: await readClosed(tx, date),
       open_orders: open.orders,
       open_orders_truncated: open.truncated,
-      counts: await countDayOrders(tx, day),
+      counts: figures.counts,
+      completed_total_cents: figures.completedTotalCents,
       by_person: ends.map((row) => ({
         who: closingActorOf(row.actor, row.displayName),
         cancelled: row.cancelled,

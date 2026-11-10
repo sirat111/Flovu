@@ -6,9 +6,9 @@ import { DaySummaryResponseSchema } from '@fluvo/schemas';
 import { connectMigrator, closeQuietly, type DbClient, runAsTenant } from '@fluvo/db/testing';
 import { seedSignedInSession, unknownSessionCookie } from './helpers/auth-fixture.js';
 
-// `GET /api/business-days/today`: Tageszahlen und Öffnungsstand der Inhaber-Übersicht (FA-16, ADR 0033), nur
-// Anzahlen, kein Betrag. Nur die Rolle `owner`; Tenant aus der Sitzung. Zwei-Tenant auf Routenebene: Die Zahlen
-// von A enthalten nie Bestellungen von B. Erfundene Testdaten.
+// `GET /api/business-days/today`: Tageszahlen und Öffnungsstand der Inhaber-Übersicht (FA-16), Anzahlen und die
+// Summe laut Bons als reine Anzeige (fluvo kassiert nicht, ADR 0033). Nur die Rolle `owner`; Tenant aus der Sitzung.
+// Zwei-Tenant auf Routenebene: Die Zahlen von A enthalten nie Bestellungen von B. Erfundene Testdaten.
 
 const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z'); // 12:00 Berlin, Geschäftstag 2026-10-06
 const deps: ApiDeps = {
@@ -30,7 +30,7 @@ describe('GET /api/business-days/today', () => {
 
   async function insertOrder(
     tenantId: string,
-    status: 'received' | 'cancelled' = 'received',
+    status: 'received' | 'cancelled' | 'handed_over' = 'received',
   ): Promise<void> {
     const id = randomUUID();
     await runAsTenant(migrator, tenantId, async () => {
@@ -46,6 +46,14 @@ describe('GET /api/business-days/today', () => {
           `insert into order_events (tenant_id, seq, order_id, type, payload, actor, occurred_at)
            values ($1, 1, $2, 'order.cancelled',
                    '{"to":"cancelled","reason_code":"fehleingabe"}'::jsonb, 'user:test',
+                   '2026-10-06T09:00:00.000Z'::timestamptz)`,
+          [tenantId, id],
+        );
+      }
+      if (status === 'handed_over') {
+        await migrator.query(
+          `insert into order_events (tenant_id, seq, order_id, type, payload, actor, occurred_at)
+           values ($1, 1, $2, 'order.handed_over', '{"to":"handed_over"}'::jsonb, 'user:test',
                    '2026-10-06T09:00:00.000Z'::timestamptz)`,
           [tenantId, id],
         );
@@ -83,13 +91,15 @@ describe('GET /api/business-days/today', () => {
     expect(parsed.data.opening.open).toBe(true);
   });
 
-  it('carries no amount', async () => {
+  it('carries the total of handed over orders in whole cents, without open or cancelled ones', async () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
     await insertOrder(owner.tenantId);
+    await insertOrder(owner.tenantId, 'cancelled');
+    await insertOrder(owner.tenantId, 'handed_over');
 
     const res = await get(owner.cookie);
 
-    expect(res.body).not.toMatch(/cents|total|sum/i);
+    expect(res.json()).toMatchObject({ completed_total_cents: 795 });
   });
 
   it('is 403 for an annahme session', async () => {
@@ -114,11 +124,14 @@ describe('GET /api/business-days/today', () => {
     await insertOrder(ownerB.tenantId);
     await insertOrder(ownerB.tenantId);
     await insertOrder(ownerB.tenantId, 'cancelled');
+    await insertOrder(ownerB.tenantId, 'handed_over');
 
     const ofA = DaySummaryResponseSchema.parse((await get(ownerA.cookie)).json());
     const ofB = DaySummaryResponseSchema.parse((await get(ownerB.cookie)).json());
 
     expect(ofA.counts).toEqual({ orders: 1, open: 1, cancelled: 0, ended_unpaid: 0 });
-    expect(ofB.counts).toEqual({ orders: 3, open: 2, cancelled: 1, ended_unpaid: 0 });
+    expect(ofA.completed_total_cents).toBe(0);
+    expect(ofB.counts).toEqual({ orders: 4, open: 2, cancelled: 1, ended_unpaid: 0 });
+    expect(ofB.completed_total_cents).toBe(795);
   });
 });

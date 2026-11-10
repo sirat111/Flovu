@@ -1,6 +1,7 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
   CancelOrderInputSchema,
+  COMPLETED_STATES,
   OrderStatusSchema,
   type CancelOrderInput,
   type CancelOrderResult,
@@ -72,7 +73,7 @@ export async function cancelOrder(
   // Sperr-Reihenfolge, deadlockfrei: hier erst die Bestellzeile, dann der Advisory-Lock;
   // `closeBusinessDay` erst den Advisory-Lock, dann die offenen Bestellungen. Hier geht es nur um
   // Endzustands-Zeilen, dort nur um offene, die Mengen sind disjunkt, also entsteht kein Zyklus.
-  if (from === 'delivered' || from === 'handed_over') {
+  if (COMPLETED_STATES.includes(from)) {
     const tenantRes = await tx.execute<{ tid: string }>(
       sql`select current_setting('app.tenant_id') as tid`,
     );

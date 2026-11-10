@@ -9,9 +9,10 @@ import type { ConnectionStatus } from '../connectivity/connectivity';
 import { OwnerOverview } from './OwnerOverview';
 
 // Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht): der Stand des Betriebs als eine große Sache, die
-// Tageszahlen ohne Geld (ADR 0033) und alle Bereiche als Kacheln. Was es noch nicht gibt, steht als „Noch nicht
-// da“ und ist kein Link. Der Stand kommt nur aus den Öffnungszeiten, weil KI und Annahmestopp noch kein Backend
-// haben. APIs hereingereicht, Uhr fest, erfundene Testdaten.
+// Tageszahlen mit der Summe laut Bons als reiner Anzeige (fluvo kassiert nicht, ADR 0033) und alle Bereiche als
+// Kacheln. Was es noch nicht gibt, steht als „Noch nicht da“ und ist kein Link. Der Stand kommt nur aus den
+// Öffnungszeiten, weil KI und Annahmestopp noch kein Backend haben. APIs hereingereicht, Uhr fest, erfundene
+// Testdaten.
 
 const TZ = 'Europe/Berlin';
 // Dienstag 2026-10-06, 12:00 Berlin.
@@ -20,6 +21,7 @@ const NOW = new Date('2026-10-06T10:00:00.000Z');
 const OPEN_DAY: DaySummaryResponse = {
   business_date: '2026-10-06',
   counts: { orders: 6, open: 2, cancelled: 1, ended_unpaid: 1 },
+  completed_total_cents: 4250,
   opening: { open: true, open_until: '23:00' },
   unclosed_earlier: null,
 };
@@ -246,19 +248,33 @@ describe('OwnerOverview: Tageszahlen', () => {
     expect(statOf('Nicht abgeholt')).toBe('1');
   });
 
-  it('zeigt keinen Betrag', async () => {
+  it('zeigt unter den Anzahlen die Summe laut Bons in Euro, darunter den Hinweis zur Kasse', async () => {
     renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }));
-    await screen.findByText('Bestellungen', { selector: 'dt' });
-    const main = screen.getByRole('main');
-    expect(main.textContent).not.toContain('€');
-    expect(main.textContent).not.toMatch(/Summe/);
+    const section = await screen.findByRole('region', { name: /^Heute, / });
+    expect(within(section).getByText('Summe laut Bons, geliefert oder abgeholt')).toBeDefined();
+    expect(within(section).getByText('Summe der Bons, nicht das Geld in der Kasse.')).toBeDefined();
+    // Reihenfolge wie im Prototyp: Anzahlen, Summe, Hinweis; Bezeichnung und Betrag getrennt vorgelesen.
+    expect(section.textContent).toMatch(
+      /Nicht abgeholt1Summe laut Bons, geliefert oder abgeholt: 42,50\s€Summe der Bons, nicht das Geld in der Kasse\.$/,
+    );
+  });
+
+  it('zeigt 0 € als Summe, solange nichts geliefert oder abgeholt ist', async () => {
+    renderOverview(dayApi({ status: 'ok', summary: { ...OPEN_DAY, completed_total_cents: 0 } }));
+    const section = await screen.findByRole('region', { name: /^Heute, / });
+    await within(section).findByText('Summe laut Bons, geliefert oder abgeholt');
+    expect(section.textContent).toMatch(/Summe laut Bons, geliefert oder abgeholt: 0,00\s€/);
   });
 
   it('sagt an einem Tag ohne Bestellung, wo neue erscheinen', async () => {
     renderOverview(
       dayApi({
         status: 'ok',
-        summary: { ...OPEN_DAY, counts: { orders: 0, open: 0, cancelled: 0, ended_unpaid: 0 } },
+        summary: {
+          ...OPEN_DAY,
+          counts: { orders: 0, open: 0, cancelled: 0, ended_unpaid: 0 },
+          completed_total_cents: 0,
+        },
       }),
     );
     expect(
@@ -267,6 +283,8 @@ describe('OwnerOverview: Tageszahlen', () => {
       ),
     ).toBeDefined();
     expect(screen.queryByText('Bestellungen', { selector: 'dt' })).toBeNull();
+    // Wie im Prototyp: ohne Bestellung steht nur der Hinweis, keine Summe.
+    expect(screen.queryByText('Summe laut Bons, geliefert oder abgeholt')).toBeNull();
   });
 
   it('zeigt einen Fehler mit „Erneut versuchen“ statt einer leeren Fläche', async () => {

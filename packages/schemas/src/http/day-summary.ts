@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { BusinessDateSchema } from '../business-date.js';
+import { NonNegativeCentsSchema } from '../money.js';
 import { TimeOfDaySchema } from '../opening-hours.js';
 import { ClosedOpeningStateSchema } from './order-preview.js';
 
-// Tageszahlen der Inhaber-Übersicht (FA-16, ADR 0033): nur Anzahlen, kein Betrag. Gezählt wird dieselbe
-// Tagesmenge wie auf der Seite „Heute“ (heute angelegt oder heute beendet), damit beide Seiten dieselbe Zahl
-// nennen. Dazu der Öffnungsstand aus den Öffnungszeiten, ohne KI und Annahmestopp (dafür gibt es noch kein
-// Backend).
+// Tageszahlen der Inhaber-Übersicht (FA-16): Anzahlen und die Summe laut Bons. Gezählt wird dieselbe Tagesmenge wie
+// auf der Seite „Heute“ (heute angelegt oder heute beendet), damit beide Seiten dieselbe Zahl nennen. Dazu der
+// Öffnungsstand aus den Öffnungszeiten, ohne KI und Annahmestopp (dafür gibt es noch kein Backend).
 
 const CountSchema = z.number().int().nonnegative();
 
@@ -24,6 +24,12 @@ export const DayCountsSchema = z
     message: 'parts must not exceed the day total',
   });
 export type DayCounts = z.infer<typeof DayCountsSchema>;
+
+// Summe laut Bons: der zahlbare Betrag (mit Preis von Hand der gesetzte, bei einer Änderung die gültige Fassung) der
+// gelieferten und übergebenen Bestellungen, je Bestellung nur an ihrem Geschäftstag (`business_date`; bei einer
+// Vorbestellung der Tag der Wunschzeit). Nur Anzeige, kein Geld in fluvo (ADR 0033): Was tatsächlich kassiert wurde,
+// weiß fluvo nicht.
+export const CompletedTotalCentsSchema = NonNegativeCentsSchema;
 
 // Geöffnet: bis wann das laufende Fenster geht, als Uhrzeit des Restaurants (Öffnungszeiten sind Ortszeiten).
 // Geschlossen: dieselbe Form wie in der Vorschau, `reopens_at` in UTC.
@@ -43,6 +49,7 @@ export const DaySummaryResponseSchema = z
   .object({
     business_date: BusinessDateSchema,
     counts: DayCountsSchema,
+    completed_total_cents: CompletedTotalCentsSchema,
     opening: OpeningNowSchema,
     // `null`: alle Vortage sind abgeschlossen.
     unclosed_earlier: UnclosedEarlierSchema.nullable(),

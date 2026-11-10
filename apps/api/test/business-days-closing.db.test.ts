@@ -6,10 +6,10 @@ import { BusinessDayClosingResponseSchema } from '@fluvo/schemas';
 import { connectMigrator, closeQuietly, type DbClient, runAsTenant } from '@fluvo/db/testing';
 import { seedSignedInSession, unknownSessionCookie } from './helpers/auth-fixture.js';
 
-// `GET /api/business-days/closing`: Seite Tagesabschluss (FA-16 Schritt b, ADR 0033 — ohne Geld). Ohne Datum der
-// laufende Geschäftstag, mit `date` ein Vortag. Nur die Rolle `owner`; Tenant aus der Sitzung, die Antwort vor dem
-// Senden gegen das Schema geprüft. Zwei-Tenant auf Routenebene: A sieht weder Bestellungen noch den Abschluss von B.
-// Erfundene Testdaten.
+// `GET /api/business-days/closing`: Seite Tagesabschluss (FA-16 Schritt b, ADR 0033 — fluvo kassiert nicht; die Summe
+// laut Bons ist reine Anzeige). Ohne Datum der laufende Geschäftstag, mit `date` ein Vortag. Nur die Rolle `owner`;
+// Tenant aus der Sitzung, die Antwort vor dem Senden gegen das Schema geprüft. Zwei-Tenant auf Routenebene: A sieht
+// weder Bestellungen noch den Abschluss von B. Erfundene Testdaten.
 
 const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z'); // 12:00 Berlin, Geschäftstag 2026-10-06
 const deps: ApiDeps = {
@@ -31,7 +31,10 @@ describe('GET /api/business-days/closing', () => {
 
   async function insertOrder(
     tenantId: string,
-    opts: { readonly status?: 'received' | 'cancelled'; readonly businessDate?: string } = {},
+    opts: {
+      readonly status?: 'received' | 'cancelled' | 'handed_over';
+      readonly businessDate?: string;
+    } = {},
   ): Promise<string> {
     const id = randomUUID();
     const status = opts.status ?? 'received';
@@ -48,6 +51,14 @@ describe('GET /api/business-days/closing', () => {
           `insert into order_events (tenant_id, seq, order_id, type, payload, actor, occurred_at)
            values ($1, 1, $2, 'order.cancelled',
                    '{"to":"cancelled","reason_code":"fehleingabe"}'::jsonb, 'system',
+                   '2026-10-06T09:00:00.000Z'::timestamptz)`,
+          [tenantId, id],
+        );
+      }
+      if (status === 'handed_over') {
+        await migrator.query(
+          `insert into order_events (tenant_id, seq, order_id, type, payload, actor, occurred_at)
+           values ($1, 1, $2, 'order.handed_over', '{"to":"handed_over"}'::jsonb, 'system',
                    '2026-10-06T09:00:00.000Z'::timestamptz)`,
           [tenantId, id],
         );
@@ -122,13 +133,15 @@ describe('GET /api/business-days/closing', () => {
     },
   );
 
-  it('carries no amount', async () => {
+  it('carries the total of handed over orders in whole cents, without open or cancelled ones', async () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
     await insertOrder(owner.tenantId);
+    await insertOrder(owner.tenantId, { status: 'cancelled' });
+    await insertOrder(owner.tenantId, { status: 'handed_over' });
 
     const res = await get(owner.cookie);
 
-    expect(res.body).not.toMatch(/cents|total|sum/i);
+    expect(res.json()).toMatchObject({ completed_total_cents: 795 });
   });
 
   it('is 403 for an annahme session', async () => {
@@ -154,6 +167,7 @@ describe('GET /api/business-days/closing', () => {
     const ofB = await insertOrder(ownerB.tenantId);
     await insertOrder(ownerB.tenantId, { status: 'cancelled' });
     await insertOrder(ownerB.tenantId, { businessDate: '2026-10-04' });
+    await insertOrder(ownerB.tenantId, { status: 'handed_over' });
     await runAsTenant(migrator, ownerB.tenantId, async () => {
       await migrator.query(
         `insert into business_day_closings (id, tenant_id, business_date, closed_by, closed_at)
@@ -171,9 +185,11 @@ describe('GET /api/business-days/closing', () => {
     expect(todayA.open_orders.map((o) => o.id)).toEqual([ofA]);
     expect(todayA.counts).toEqual({ orders: 1, open: 1, cancelled: 0, ended_unpaid: 0 });
     expect(todayA.by_person).toEqual([]);
+    expect(todayA.completed_total_cents).toBe(0);
     expect(todayA.unclosed_earlier).toBeNull();
     expect(pastA.closed).toBeNull();
     expect(todayB.open_orders.map((o) => o.id)).toEqual([ofB]);
     expect(todayB.unclosed_earlier).toEqual({ count: 1, oldest: '2026-10-04' });
+    expect(todayB.completed_total_cents).toBe(795);
   });
 });

@@ -13,8 +13,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // Tageszahlen der Inhaber-Übersicht (FA-16, ADR 0033): Anzahlen über dieselbe Tagesmenge wie die Seite „Heute“
-// (heute angelegt oder heute beendet), kein Betrag; dazu der Öffnungsstand aus den Öffnungszeiten. Mit der
-// Laufzeitrolle über `withTenant`, damit RLS greift. Erfundene Testdaten.
+// (heute angelegt oder heute beendet); dazu der Öffnungsstand aus den Öffnungszeiten. Die Summe laut Bons prüft
+// `day-completed-total.db.test.ts`. Mit der Laufzeitrolle über `withTenant`, damit RLS greift. Erfundene Testdaten.
 
 // Dienstag 2026-10-06, 12:00 Europe/Berlin; Geschäftstag 2026-10-06.
 const NOW = new Date('2026-10-06T10:00:00.000Z');

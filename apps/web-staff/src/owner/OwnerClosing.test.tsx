@@ -8,10 +8,10 @@ import { recordLiveTexts } from '../../test/live-regions';
 import { BackIcon } from '../icons';
 import { OwnerClosing } from './OwnerClosing';
 
-// Seite Tagesabschluss (Prototyp inhaber-tagesabschluss, FA-16 Schritt b, ADR 0033 — ohne Geld): „noch offen“ oder
-// „abgeschlossen“ als die eine große Sache; offene Bestellungen beendet der Inhaber hier über die bestehenden Wege
-// (Rückfrage „als … beenden?“, Grund-Blatt); Zahlen und Storno je Person; Abschließen mit Rückfrage; jede Ablehnung
-// des Kerns als klare Meldung. APIs hereingereicht, erfundene Testdaten.
+// Seite Tagesabschluss (Prototyp inhaber-tagesabschluss, FA-16 Schritt b, ADR 0033 — fluvo kassiert nicht; die Summe
+// laut Bons ist reine Anzeige): „noch offen“ oder „abgeschlossen“ als die eine große Sache; offene Bestellungen beendet
+// der Inhaber hier über die bestehenden Wege (Rückfrage „als … beenden?“, Grund-Blatt); Zahlen und Storno je Person;
+// Abschließen mit Rückfrage; jede Ablehnung des Kerns als klare Meldung. APIs hereingereicht, erfundene Testdaten.
 
 const TZ = 'Europe/Berlin';
 const ID_0418 = '0d0d0d0d-0d0d-4d0d-8d0d-000000000418';
@@ -39,6 +39,7 @@ const OPEN_DAY: BusinessDayClosingResponse = {
   ],
   open_orders_truncated: false,
   counts: { orders: 7, open: 2, cancelled: 1, ended_unpaid: 1 },
+  completed_total_cents: 6890,
   by_person: [
     { who: { kind: 'staff', name: 'Jana Test (erfunden)' }, cancelled: 1, ended_unpaid: 0 },
     { who: { kind: 'staff', name: 'Mehmet Test (erfunden)' }, cancelled: 0, ended_unpaid: 1 },
@@ -474,7 +475,7 @@ describe('OwnerClosing: Abschließen', () => {
 });
 
 describe('OwnerClosing: Zahlen und Personen', () => {
-  it('zeigt die Anzahlen des Tages, nie einen Betrag', async () => {
+  it('zeigt die Anzahlen des Tages', async () => {
     renderClosing(closingApi([{ status: 'ok', closing: OPEN_DAY }]).api);
     await screen.findByRole('region', { name: 'Zahlen des Tages' });
     expect(statOf('Bestellungen')).toBe('7');
@@ -482,7 +483,25 @@ describe('OwnerClosing: Zahlen und Personen', () => {
     expect(statOf('Storniert')).toBe('1');
     expect(statOf('Nicht abgeholt oder zugestellt')).toBe('1');
     expect(screen.getByText('Noch offen: 2.')).toBeDefined();
-    expect(screen.getByRole('main').textContent).not.toContain('€');
+  });
+
+  it('zeigt unter den Anzahlen die Summe laut Bons in Euro und den Hinweis zur Kasse', async () => {
+    renderClosing(closingApi([{ status: 'ok', closing: OPEN_DAY }]).api);
+    const figures = await screen.findByRole('region', { name: 'Zahlen des Tages' });
+    expect(within(figures).getByText('Summe laut Bons, geliefert oder abgeholt')).toBeDefined();
+    expect(within(figures).getByText('Summe der Bons, nicht das Geld in der Kasse.')).toBeDefined();
+    // Reihenfolge wie im Prototyp: Anzahlen, „Noch offen“, Summe, Hinweis; Bezeichnung und Betrag getrennt vorgelesen.
+    expect(figures.textContent).toMatch(
+      /Noch offen: 2\.Summe laut Bons, geliefert oder abgeholt: 68,90\s€Summe der Bons, nicht das Geld in der Kasse\.$/,
+    );
+  });
+
+  it('zeigt auch an einem Tag ohne Übergabe die Summe, dann 0 €', async () => {
+    renderClosing(
+      closingApi([{ status: 'ok', closing: { ...OPEN_DAY, completed_total_cents: 0 } }]).api,
+    );
+    const figures = await screen.findByRole('region', { name: 'Zahlen des Tages' });
+    expect(figures.textContent).toMatch(/Summe laut Bons, geliefert oder abgeholt: 0,00\s€/);
   });
 
   it('zeigt Storno und Nicht abgeholt je Person als Tabelle', async () => {

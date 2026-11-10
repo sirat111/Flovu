@@ -328,13 +328,15 @@ describe('readBusinessDayClosing', () => {
     expect(summary.unclosed_earlier).toEqual({ count: 2, oldest: '2026-10-02' });
   });
 
-  it('carries no amount', async () => {
+  it('carries no amount per order, only the total of the day', async () => {
     const tenant = await seedTenant(migrator);
     await insertOrder(tenant.id, { status: 'received', businessDate: '2026-10-06' });
 
     const closing = await read(tenant.id, null);
 
-    expect(JSON.stringify(closing)).not.toMatch(/cents|total|sum/i);
+    const { completed_total_cents: total, ...rest } = closing;
+    expect(total).toBe(0);
+    expect(JSON.stringify(rest)).not.toMatch(/cents|total|sum/i);
   });
 
   it('two tenants: each sees only its own day, also with identical rows', async () => {

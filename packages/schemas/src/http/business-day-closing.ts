@@ -2,11 +2,17 @@ import { z } from 'zod';
 import { HistoryActorKindSchema } from '../actor.js';
 import { BusinessDateSchema } from '../business-date.js';
 import { OrderTypeSchema } from '../order-type.js';
-import { DayCountsSchema, UnclosedEarlierSchema } from './day-summary.js';
+import {
+  CompletedTotalCentsSchema,
+  DayCountsSchema,
+  UnclosedEarlierSchema,
+} from './day-summary.js';
 
-// Seite Tagesabschluss des Inhabers (FA-16 Schritt b, ADR 0033): ein Tor ohne Geld. Je Geschäftstag die offenen
-// Bestellungen, die der Inhaber dort beendet, die Tageszahlen über dieselbe Tagesmenge wie die Übersicht, Storno und
-// Nicht abgeholt je Person und ob der Tag abgeschlossen ist. Kein Betrag, keine Rufnummer, keine Adresse.
+// Seite Tagesabschluss des Inhabers (FA-16 Schritt b, ADR 0033): ein Tor ohne Geld — es wird nichts kassiert oder
+// abgerechnet; die Summe laut Bons ist nur Anzeige. Je Geschäftstag die offenen Bestellungen, die der Inhaber dort
+// beendet, die Tageszahlen wie auf der Übersicht (Anzahlen über die Tagesmenge, die Summe je Bestellung an ihrem
+// Geschäftstag), Storno und Nicht abgeholt je Person und ob der Tag abgeschlossen ist. Kein Betrag je Bestellung,
+// keine Rufnummer, keine Adresse.
 
 // GET /business-days/closing: ohne `date` der laufende Geschäftstag, sonst ein Tag bis heute.
 export const BusinessDayClosingQuerySchema = z
@@ -65,6 +71,7 @@ export const BusinessDayClosingResponseSchema = z
     open_orders: z.array(ClosingOpenOrderSchema).max(CLOSING_OPEN_ORDERS_LIMIT),
     open_orders_truncated: z.boolean(),
     counts: DayCountsSchema,
+    completed_total_cents: CompletedTotalCentsSchema,
     by_person: z.array(ClosingPersonCountSchema),
     // Nicht abgeschlossene Tage vor heute, unabhängig vom gezeigten Tag.
     unclosed_earlier: UnclosedEarlierSchema.nullable(),

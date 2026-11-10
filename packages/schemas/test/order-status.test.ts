@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 // Bestellstatus als String-Literal-Union aus dem Schema (K3, kein DB-ENUM) und die abgeleiteten
 // Mengen OPEN_STATES/TERMINAL_STATES an EINER Stelle (K3-Vorgabe, fluvo-core-domain).
-import { OPEN_STATES, OrderStatusSchema, TERMINAL_STATES } from '@fluvo/schemas';
+import { COMPLETED_STATES, OPEN_STATES, OrderStatusSchema, TERMINAL_STATES } from '@fluvo/schemas';
 
 // Die fuenf Zustaende des Piloten (K3): received offen, die vier Enden terminal.
 const ALL = ['received', 'delivered', 'handed_over', 'ended_unpaid', 'cancelled'] as const;
@@ -39,5 +39,19 @@ describe('OPEN_STATES / TERMINAL_STATES (derived in one place)', () => {
     // keine Ueberschneidung, Vereinigung == alle
     for (const s of open) expect(terminal.has(s)).toBe(false);
     expect(new Set([...open, ...terminal])).toEqual(new Set(ALL));
+  });
+});
+
+describe('COMPLETED_STATES', () => {
+  it('are the ends with a handover: delivered and handed over (ADR 0033)', () => {
+    expect(new Set(COMPLETED_STATES)).toEqual(new Set(['delivered', 'handed_over']));
+  });
+
+  it('is a subset of TERMINAL_STATES, never open', () => {
+    const terminal = new Set<string>(TERMINAL_STATES);
+    for (const s of COMPLETED_STATES) {
+      expect(terminal.has(s)).toBe(true);
+      expect(OPEN_STATES.includes(s)).toBe(false);
+    }
   });
 });
