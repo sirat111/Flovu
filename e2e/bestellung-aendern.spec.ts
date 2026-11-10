@@ -13,7 +13,8 @@ const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 // Aus `pnpm seed`: Zone Teststadt/Mitte (Gebühr 2,50 €), Zone Altdorf (Gebühr 3,50 €).
 const POSTAL_MIDDLE = '99910';
-const PLACE_NORTH = 'Altdorf (erfunden)';
+// Der Eintrag der Zonenauswahl: Name, PLZ dahinter (ADR 0053).
+const PLACE_NORTH = 'Altdorf (erfunden) · 99911';
 
 interface SeedData {
   readonly deviceCode: string;
@@ -429,7 +430,7 @@ test.describe('Annahme · Bestellung ändern', () => {
 
     await view.getByRole('combobox', { name: 'Straße' }).fill('Neuer Weg (erfunden)');
     await view.getByRole('textbox', { name: 'Hausnummer' }).fill('5');
-    await view.getByLabel('Ort', { exact: true }).selectOption({ label: PLACE_NORTH });
+    await view.getByLabel('Zone', { exact: true }).selectOption({ label: PLACE_NORTH });
     await expect(save(view)).not.toHaveAttribute('aria-disabled', 'true');
     await save(view).click();
 
@@ -453,7 +454,7 @@ test.describe('Annahme · Bestellung ändern', () => {
 
     await view.getByRole('button', { name: 'Ändern: Adresse' }).click();
     await expect(view.getByRole('heading', { name: 'Adresse ändern' })).toBeVisible();
-    await view.getByLabel('Ort', { exact: true }).selectOption({ label: PLACE_NORTH });
+    await view.getByLabel('Zone', { exact: true }).selectOption({ label: PLACE_NORTH });
     await expect(view.getByText('neu', { exact: true })).toBeVisible();
     await expect(save(view)).not.toHaveAttribute('aria-disabled', 'true');
     await save(view).click();

@@ -56,14 +56,24 @@ export const CUSTOMER_FIELD_LIMIT: Readonly<Record<CustomerField, number>> = {
   note: MAX_NOTE_LENGTH,
 };
 
-// Lieferadresse so, wie sie getippt ist, mit dem gewählten Ort aus der Liste des Liefergebiets
-// (`null`: keiner gewählt). Für Zone und Beträge zählen nur PLZ und Ortsteil des Ortes; Straße,
-// Hausnummer und Stockwerk ändern keinen Betrag. Abgeschnitten und weggelassen wird erst im Body.
+// Die gewählte Lieferzone im Entwurf (ADR 0053): die Zone aus der Auswahl und der Ortsteil, den die Bestellung mit der
+// PLZ der Zone schickt — bei einer Zone der Auswahl ihr Name. Nur beim Ändern einer alten Bestellung, deren Adresse
+// in keiner Zone der Auswahl steht, bleibt der gespeicherte Ortsteil (auch keiner). Eine Zonen-ID geht nie hinaus;
+// welche Zone gilt, bestimmt der Server.
+export type DraftPlace = DeliveryPlace & { readonly district: string | null };
+
+export function draftPlaceOf(place: DeliveryPlace): DraftPlace {
+  return { ...place, district: place.name };
+}
+
+// Lieferadresse so, wie sie getippt ist, mit der gewählten Zone (`null`: keine gewählt). Für Zone und Beträge zählen
+// nur PLZ und Ortsteil; Straße, Hausnummer und Stockwerk ändern keinen Betrag. Abgeschnitten und weggelassen wird
+// erst im Body.
 export interface DraftAddress {
   readonly street: string;
   readonly houseNumber: string;
   readonly floor: string;
-  readonly place: DeliveryPlace | null;
+  readonly place: DraftPlace | null;
 }
 
 export type AddressField = 'street' | 'houseNumber' | 'floor';
@@ -902,7 +912,8 @@ export function isLineError(error: CreateRejectionCode): boolean {
   return error === 'item_unavailable' || error === 'not_found' || error === 'price_missing';
 }
 
-export function setPlace(draft: OrderDraft, place: DeliveryPlace | null): DraftEdit {
+export function setPlace(draft: OrderDraft, chosen: DeliveryPlace | null): DraftEdit {
+  const place = chosen === null ? null : draftPlaceOf(chosen);
   const { submission } = draft;
   if (submission.kind !== 'editing') return LOCKED;
   let { rejection } = submission;
@@ -918,6 +929,24 @@ export function setPlace(draft: OrderDraft, place: DeliveryPlace | null): DraftE
       time: { ...draft.time, minutes: null },
     },
   };
+}
+
+// Neu geladene Zonen: Der Entwurf übernimmt Name und PLZ seiner Zone (gleiche ID), damit Anzeige und Sendung
+// übereinstimmen. Ohne Zone, mit unveränderter oder nicht mehr gelisteter Zone und nach dem Absenden (der Body
+// bleibt für die Wiederholung gleich) bleibt der Entwurf derselbe.
+export function withListedPlace(draft: OrderDraft, places: readonly DeliveryPlace[]): OrderDraft {
+  const { place } = draft.address;
+  if (place === null || draft.submission.kind !== 'editing') return draft;
+  const listed = places.find((candidate) => candidate.zone_id === place.zone_id);
+  if (
+    listed === undefined ||
+    (listed.name === place.name &&
+      listed.postal_code === place.postal_code &&
+      place.district === listed.name)
+  ) {
+    return draft;
+  }
+  return { ...draft, address: { ...draft.address, place: draftPlaceOf(listed) } };
 }
 
 // Was die Übernahme eines Straßenvorschlags mit dem Ort gemacht hat: gesetzt (vorher keiner), geändert
@@ -950,11 +979,11 @@ export function pickStreetSuggestion(
     draft: withStreet.draft,
     place: current === null ? absent : 'kept',
   });
-  if (suggestion.place_id === null) return keepPlace('missing');
+  if (suggestion.zone_id === null) return keepPlace('missing');
   if (places === null) return keepPlace('places_unavailable');
-  const listed = places.find((candidate) => candidate.place_id === suggestion.place_id);
+  const listed = places.find((candidate) => candidate.zone_id === suggestion.zone_id);
   if (listed === undefined) return { ok: true, draft: withStreet.draft, place: 'unlisted' };
-  if (current !== null && current.place_id === listed.place_id) {
+  if (current !== null && current.zone_id === listed.zone_id) {
     return { ok: true, draft: withStreet.draft, place: 'kept' };
   }
   const withPlace = setPlace(withStreet.draft, listed);
@@ -1134,8 +1163,8 @@ type DeliveryBodyAddress = Extract<
   { readonly order_type: 'delivery' }
 >['delivery_address'];
 
-// Adresse für den Body: PLZ und Ortsteil vom Ort (nie sein Anzeigename), der Rest getrimmt; was leer
-// ist, fällt weg. `null` ohne Ort.
+// Adresse für den Body: PLZ und Ortsteil der Zone (nie ihre ID), der Rest getrimmt; was leer ist, fällt weg. `null`
+// ohne Zone.
 function deliveryAddressOf(address: DraftAddress): DeliveryBodyAddress | null {
   const { place } = address;
   if (place === null) return null;

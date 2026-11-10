@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-// Orte des Liefergebiets und Straßenvorschläge der Annahme. Der Straßen-Präfix ist Teil einer
+// Orte des Liefergebiets (je Lieferzone einer, ADR 0053) und Straßenvorschläge der Annahme. Der Straßen-Präfix ist Teil einer
 // Kundenadresse und steht nur im POST-Body (ADR 0038). IDs nur im Format geprüft, wie Postgres sie
 // speichert. Jede Form ist `.strict()`.
 import {
+  DeliveryAddressSchema,
   DeliveryPlaceSchema,
+  MAX_CITY_DISTRICT_LENGTH,
   DeliveryPlacesResponseSchema,
-  MAX_PLACE_DISPLAY_NAME_LENGTH,
+  MAX_ZONE_NAME_LENGTH,
   MIN_STREET_PREFIX_LENGTH,
   OPENSTREETMAP_ATTRIBUTION,
   StreetSearchBodySchema,
@@ -16,25 +18,19 @@ const id = (n: number) => `77777777-7777-4777-8777-${String(n).padStart(12, '0')
 // Ohne RFC-Version und -Variante, wie Postgres sie als uuid annimmt.
 const plain = (n: number) => `11111111-1111-1111-1111-${String(n).padStart(12, '0')}`;
 
+// Ein Ort der Annahme ist eine Lieferzone (ADR 0053): ihre ID, ihr Name, ihre PLZ.
 const PLACE = {
-  place_id: id(1),
   zone_id: id(2),
+  name: 'Neudorf/Nord (erfunden)',
   postal_code: '99901',
-  district: 'Mitte (erfunden)',
-  display_name: 'Mitte (erfunden)',
 };
 
-describe('DeliveryPlaceSchema display_name', () => {
-  // Der längste ableitbare Name: ein Ortsname der Straßenliste (200) mit PLZ-Zusatz „ (…)" (20).
-  it('pins the maximum to town plus postal code suffix', () => {
-    expect(MAX_PLACE_DISPLAY_NAME_LENGTH).toBe(200 + ' ('.length + 20 + ')'.length);
-  });
-
+describe('DeliveryPlaceSchema name', () => {
   it.each([
-    ['a name with its postal code', 'Neudorf (99912)'],
-    ['a name of maximum length', 'x'.repeat(MAX_PLACE_DISPLAY_NAME_LENGTH)],
-  ])('accepts %s', (_name, display_name) => {
-    expect(DeliveryPlaceSchema.safeParse({ ...PLACE, display_name }).success).toBe(true);
+    ['a zone name with a slash', 'Neudorf/Süd (erfunden)'],
+    ['a name of maximum length', 'x'.repeat(MAX_ZONE_NAME_LENGTH)],
+  ])('accepts %s', (_name, name) => {
+    expect(DeliveryPlaceSchema.safeParse({ ...PLACE, name }).success).toBe(true);
   });
 
   it.each([
@@ -42,10 +38,28 @@ describe('DeliveryPlaceSchema display_name', () => {
     ['a bidi override', 'Neu\u202Edorf'],
     ['a zero-width space', 'Neu\u200Bdorf'],
     ['a soft hyphen', 'Neu\u00ADdorf'],
-    ['a name beyond the maximum length', 'x'.repeat(MAX_PLACE_DISPLAY_NAME_LENGTH + 1)],
+    ['a name beyond the maximum length', 'x'.repeat(MAX_ZONE_NAME_LENGTH + 1)],
     ['an empty name', ''],
-  ])('rejects %s', (_name, display_name) => {
-    expect(DeliveryPlaceSchema.safeParse({ ...PLACE, display_name }).success).toBe(false);
+    ['a name of blanks only', '   '],
+  ])('rejects %s', (_name, name) => {
+    expect(DeliveryPlaceSchema.safeParse({ ...PLACE, name }).success).toBe(false);
+  });
+});
+
+describe('DeliveryPlaceSchema and the delivery address', () => {
+  // Die Annahme schickt den Namen als Ortsteil (ADR 0053): Er muss dort hineinpassen.
+  it('never allows a name longer than the district of an address', () => {
+    expect(MAX_ZONE_NAME_LENGTH).toBeLessThanOrEqual(MAX_CITY_DISTRICT_LENGTH);
+    const longest = 'x'.repeat(MAX_ZONE_NAME_LENGTH);
+    expect(DeliveryPlaceSchema.safeParse({ ...PLACE, name: longest }).success).toBe(true);
+    expect(
+      DeliveryAddressSchema.safeParse({
+        street: 'Probeweg (erfunden)',
+        house_number: '7',
+        postal_code: '99901',
+        city_district: longest,
+      }).success,
+    ).toBe(true);
   });
 });
 
@@ -61,36 +75,51 @@ describe('DeliveryPlaceSchema postal_code', () => {
 });
 
 describe('DeliveryPlacesResponseSchema', () => {
-  it('accepts places and ambiguous areas left out with a reason', () => {
+  it('accepts zones and zones left out with a reason, ids only', () => {
     const response = {
-      places: [PLACE, { ...PLACE, place_id: plain(3), district: null, display_name: 'PLZ 99901' }],
+      places: [PLACE, { ...PLACE, zone_id: plain(3), name: 'Neudorf/Süd (erfunden)' }],
       incomplete: [
-        { place_id: id(4), problem: 'ambiguous_area' },
-        { place_id: id(5), problem: 'duplicate_area' },
-        { place_id: id(6), problem: 'invalid_area' },
-        { place_id: id(7), zone_id: id(8), problem: 'zone_incomplete' },
+        { zone_id: id(4), problem: 'ambiguous_name' },
+        { zone_id: id(5), problem: 'name_collision' },
+        { zone_id: id(6), problem: 'invalid_entry' },
+        { zone_id: id(7), problem: 'zone_incomplete' },
+        { zone_id: id(8), problem: 'postal_code_missing' },
       ],
     };
     expect(DeliveryPlacesResponseSchema.safeParse(response).success).toBe(true);
   });
 
   it.each([
-    ['an empty display name', { places: [{ ...PLACE, display_name: '' }], incomplete: [] }],
-    ['an empty district', { places: [{ ...PLACE, district: '' }], incomplete: [] }],
+    ['an empty name', { places: [{ ...PLACE, name: '' }], incomplete: [] }],
     ['a foreign field', { places: [{ ...PLACE, tenant_id: id(9) }], incomplete: [] }],
-    ['the same place twice', { places: [PLACE, PLACE], incomplete: [] }],
     [
-      'a place that is also left out',
-      { places: [PLACE], incomplete: [{ place_id: PLACE.place_id, problem: 'ambiguous_area' }] },
+      'the old form with place, district and display name',
+      {
+        places: [
+          {
+            place_id: id(1),
+            zone_id: id(2),
+            postal_code: '99901',
+            district: 'Mitte (erfunden)',
+            display_name: 'Mitte (erfunden)',
+          },
+        ],
+        incomplete: [],
+      },
     ],
-    ['an unknown reason', { places: [], incomplete: [{ place_id: id(4), problem: 'other' }] }],
+    ['the same zone twice', { places: [PLACE, PLACE], incomplete: [] }],
     [
-      'an incomplete zone without its id',
-      { places: [], incomplete: [{ place_id: id(4), problem: 'zone_incomplete' }] },
+      'a zone that is also left out',
+      { places: [PLACE], incomplete: [{ zone_id: PLACE.zone_id, problem: 'ambiguous_name' }] },
+    ],
+    ['an unknown reason', { places: [], incomplete: [{ zone_id: id(4), problem: 'other' }] }],
+    [
+      'a reason that names the zone',
+      { places: [], incomplete: [{ zone_id: id(4), problem: 'zone_incomplete', name: 'X' }] },
     ],
     [
-      'a control character in the district',
-      { places: [{ ...PLACE, district: 'Mit\u0007te' }], incomplete: [] },
+      'the reason of a place that no longer exists',
+      { places: [], incomplete: [{ zone_id: id(4), problem: 'duplicate_area' }] },
     ],
     [
       'a format character in the postal code',
@@ -101,9 +130,9 @@ describe('DeliveryPlacesResponseSchema', () => {
       { places: [{ ...PLACE, postal_code: '999\u00a001' }], incomplete: [] },
     ],
     [
-      'two places with the same name',
+      'two zones with the same name',
       {
-        places: [PLACE, { ...PLACE, place_id: id(3), district: 'mitte (erfunden)' }],
+        places: [PLACE, { ...PLACE, zone_id: id(3), name: 'neudorf/NORD (erfunden)' }],
         incomplete: [],
       },
     ],
@@ -151,13 +180,13 @@ describe('StreetSearchResponseSchema', () => {
     city: 'Testort (erfunden)',
     district: null,
     postal_code: '99901',
-    place_id: plain(1),
+    zone_id: plain(1),
   };
 
-  it('carries street, town, district, postal code and an optional place', () => {
+  it('carries street, town, district, postal code and an optional zone', () => {
     expect(StreetSearchResponseSchema.safeParse({ suggestions: [suggestion] }).success).toBe(true);
     expect(
-      StreetSearchResponseSchema.safeParse({ suggestions: [{ ...suggestion, place_id: null }] })
+      StreetSearchResponseSchema.safeParse({ suggestions: [{ ...suggestion, zone_id: null }] })
         .success,
     ).toBe(true);
   });
@@ -165,7 +194,8 @@ describe('StreetSearchResponseSchema', () => {
   it.each([
     ['a house number', { ...suggestion, house_number: '7a' }],
     ['an empty street', { ...suggestion, street: '' }],
-    ['a missing place field', { ...suggestion, place_id: undefined }],
+    ['a missing zone field', { ...suggestion, zone_id: undefined }],
+    ['the old place field', { ...suggestion, zone_id: undefined, place_id: plain(1) }],
   ])('rejects %s', (_name, entry) => {
     expect(StreetSearchResponseSchema.safeParse({ suggestions: [entry] }).success).toBe(false);
   });

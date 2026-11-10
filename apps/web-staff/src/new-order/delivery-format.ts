@@ -23,7 +23,7 @@ export function belowMinimumText(shortfallCents: Cents, minimumCents: Cents): st
 }
 
 // Lieferung ohne Ort: am Zettel neben dem Warenwert und als Ansage, ohne Betrag.
-export const FEE_FOLLOWS_TEXT = 'Liefergebühr folgt mit dem Ort.';
+export const FEE_FOLLOWS_TEXT = 'Liefergebühr folgt mit der Zone.';
 
 // Die Vorschau scheiterte (Netz, Zeitlimit, Server): kein Betrag.
 export function previewFailedText(failure: LoadFailureKind): string {
@@ -34,7 +34,7 @@ export function previewFailedText(failure: LoadFailureKind): string {
 export const INVALID_PREVIEW_TEXT: Readonly<Record<OrderType, string>> = {
   // Eine 400 kann an Ort oder Position liegen.
   delivery:
-    'Mit diesen Angaben lässt sich keine Summe rechnen — Ort und Positionen prüfen oder Inhaber fragen.',
+    'Mit diesen Angaben lässt sich keine Summe rechnen — Zone und Positionen prüfen oder Inhaber fragen.',
   pickup: 'Mit diesen Angaben lässt sich keine Summe rechnen — Inhaber fragen.',
   takeaway: 'Mit diesen Angaben lässt sich keine Summe rechnen — Inhaber fragen.',
 };

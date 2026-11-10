@@ -71,11 +71,9 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
 const PLACES = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
-      zone_id: ZONE_ID,
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+      name: 'Altdorf (erfunden)',
       postal_code: '99911',
-      district: 'Altdorf (erfunden)',
-      display_name: 'Altdorf (erfunden)',
     },
   ],
   incomplete: [],
@@ -421,7 +419,7 @@ describe('NewOrderPage — time', () => {
 
     it('waits for the place: the value of the zone comes with it', async () => {
       await open('delivery', fakeApi().api);
-      expect(within(timeGroup()).getByText('Der Wert der Zone kommt mit dem Ort.')).toBeTruthy();
+      expect(within(timeGroup()).getByText('Der Wert kommt mit der Zone.')).toBeTruthy();
       expect(
         within(timeGroup()).queryByRole('button', { name: /Min|Std/, pressed: true }),
       ).toBeNull();

@@ -84,19 +84,19 @@ const QUIET_ANNOUNCEMENT: Readonly<Record<QuietOutcome, string>> = {
   error: 'Vorschläge nicht geladen.',
 };
 
-// Ansage nach der Übernahme: nur der Ort (aus der Ortsliste), nie der Straßenname.
+// Ansage nach der Übernahme: nur die Zone (aus der Auswahl), nie der Straßenname.
 function pickAnnouncement(outcome: StreetPlaceOutcome, place: DeliveryPlace | undefined): string {
   switch (outcome) {
     case 'set':
-      return place === undefined ? 'Ort gesetzt.' : `Ort gesetzt: ${place.display_name}.`;
+      return place === undefined ? 'Zone gesetzt.' : `Zone gesetzt: ${place.name}.`;
     case 'changed':
-      return place === undefined ? 'Ort geändert.' : `Ort geändert: ${place.display_name}.`;
+      return place === undefined ? 'Zone geändert.' : `Zone geändert: ${place.name}.`;
     case 'kept':
-      return 'Straße übernommen, Ort unverändert.';
+      return 'Straße übernommen, Zone unverändert.';
     case 'missing':
-      return 'Straße übernommen, bitte Ort wählen.';
+      return 'Straße übernommen, bitte Zone wählen.';
     case 'unlisted':
-      return 'Straße übernommen, Ort prüfen.';
+      return 'Straße übernommen, Zone prüfen.';
     case 'places_unavailable':
       return 'Straße übernommen.';
     default: {
@@ -114,8 +114,8 @@ export function placeOf(
   suggestion: StreetSuggestion,
   places: readonly DeliveryPlace[],
 ): DeliveryPlace | undefined {
-  const id = suggestion.place_id;
-  return id === null ? undefined : places.find((place) => place.place_id === id);
+  const id = suggestion.zone_id;
+  return id === null ? undefined : places.find((place) => place.zone_id === id);
 }
 
 interface ShownSuggestion {
@@ -137,7 +137,7 @@ function distinctShown(
   const shown: ShownSuggestion[] = [];
   for (const suggestion of suggestions) {
     const place = placeOf(suggestion, places);
-    const key = JSON.stringify([suggestion.street, place?.place_id ?? null]);
+    const key = JSON.stringify([suggestion.street, place?.zone_id ?? null]);
     const index = indexByKey.get(key);
     if (index === undefined) {
       indexByKey.set(key, shown.length);
@@ -145,8 +145,8 @@ function distinctShown(
       continue;
     }
     const first = shown[index];
-    if (first !== undefined && first.suggestion.place_id !== suggestion.place_id) {
-      shown[index] = { key, suggestion: { ...first.suggestion, place_id: null }, place };
+    if (first !== undefined && first.suggestion.zone_id !== suggestion.zone_id) {
+      shown[index] = { key, suggestion: { ...first.suggestion, zone_id: null }, place };
     }
   }
   return shown;
@@ -500,8 +500,7 @@ export function StreetField({
                     // Der Trenner macht den Namen der Zeile zu „Straße, Ort“; das Leerzeichen dahinter
                     // steht als eigener Knoten, weil die Namensberechnung den Rand eines Elements kürzt.
                     <>
-                      <span className="visually-hidden">, </span>{' '}
-                      <span>{item.place.display_name}</span>
+                      <span className="visually-hidden">, </span> <span>{item.place.name}</span>
                     </>
                   )}
                 </li>

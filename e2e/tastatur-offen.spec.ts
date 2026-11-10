@@ -207,7 +207,7 @@ function itemsStep(page: Page): Locator {
 }
 
 function placeField(page: Page): Locator {
-  return page.getByRole('combobox', { name: 'Ort' });
+  return page.getByRole('combobox', { name: 'Zone' });
 }
 
 function streetBox(page: Page): Locator {
@@ -242,6 +242,8 @@ const FUNGHI_LARGE: Variant = { number: '23', item: 'Pizza Funghi (erfunden)', s
 
 // Liefer-Ort der Seed-Daten, dessen Mindestbestellwert über einer Pizza liegt.
 const ALTDORF = 'Altdorf (erfunden)';
+// Der Eintrag der Zonenauswahl: Name, PLZ dahinter (ADR 0053).
+const ALTDORF_OPTION = `${ALTDORF} · 99911`;
 
 function variantButton(page: Page, variant: Variant): Locator {
   // Kein `\b`: „ß“ zählt in JavaScript nicht als Wortzeichen.
@@ -618,7 +620,7 @@ test.describe('Annahme · Neue Bestellung mit offener Bildschirmtastatur', () =>
     await page.getByRole('textbox', { name: /^Name/ }).fill('Tastaturprobe Mindestwert (erfunden)');
     await streetBox(page).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
-    await placeField(page).selectOption({ label: ALTDORF });
+    await placeField(page).selectOption({ label: ALTDORF_OPTION });
     const reason = ticket(page).getByText(/^Unter dem Mindestbestellwert von /);
     await expect(reason).toBeVisible();
 

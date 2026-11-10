@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Bauen (109b)
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.21 — Notwendigkeit: so arbeitet das Restaurant; die Annahme wählt die Zone beim Namen
 - **Epic:** AP-098
 - **In Arbeit seit:** 2026-11-10 · **Fertig am:** —
@@ -28,7 +28,7 @@ Sirats Entscheidung 2026-11-10: Eine Zone = ein Ortsteil mit genau einer PLZ, ei
 
 - [x] 1 · `architect` hat entschieden, wie es abgebildet wird (Datenmodell per neuer Migration oder Zone mit genau einem Ort erzwingen)
 - [x] 2 · Pflege: Zone mit Name, genau einer PLZ, Lieferzeit, Gebühr, Mindestwert; gleiche PLZ in zwei Zonen erlaubt, gleicher Name abgelehnt
-- [ ] 3 · Annahme und Bestellung ändern zeigen die Liste der Zonennamen statt „PLZ Ortsteil“; bestehende Straßenvorschläge führen weiter auf die Zone
+- [x] 3 · Annahme und Bestellung ändern zeigen die Liste der Zonennamen statt „PLZ Ortsteil“; bestehende Straßenvorschläge führen weiter auf die Zone
 - [x] 4 · Zwei-Tenant-Test für jede neue Route und Abfrage
 - [ ] 5 · Prototyp `inhaber-lieferzonen` und `annahme-bestellung` vorher angepasst; ganzer Bildschirm dagegen abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
 
@@ -66,6 +66,6 @@ Abbildung nach ADR 0053. Zwei Scheiben in diesem AP, nacheinander:
 
 ## Ergebnis
 
-109a (Modell und Pflege) gemergt: Migration 0028, ADR 0053, Journal-Test gegen still übersprungene Migrationen. Offen: 109b (Annahme und Ändern), Bildvergleich hell/dunkel bei der Vorführung.
+109a (Modell und Pflege) gemergt: Migration 0028, ADR 0053, Journal-Test gegen still übersprungene Migrationen. 109b (Annahme und Ändern auf Zonennamen; beim Ändern gilt die gespeicherte Zone, Speichern gesperrt bis eine nicht mehr angebotene Zone neu gewählt ist). Offen: Bildvergleich hell/dunkel bei der Vorführung; E2E für „Zone neu wählen“ fehlt (Einheits- und Komponententests decken es).
 
 —

@@ -313,7 +313,7 @@ export function AddressSheet({
               <p className="form__hint">
                 {place === null
                   ? null
-                  : `Ort: ${place}. Der Ort bleibt, die Summe ändert sich nicht. `}
+                  : `Zone: ${place}. Die Zone bleibt, die Summe ändert sich nicht. `}
                 <span id={finalId}>{FINAL_TEXT}</span>
               </p>
             </div>

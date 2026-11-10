@@ -16,19 +16,19 @@ import { TENANT } from './sql-helpers.js';
 import { findStreetSuggestions } from './street-suggestions.js';
 import { resolveDeliveryZone, type ZoneCandidate } from './zone-assignment.js';
 
-// Orte des Liefergebiets fuer die Annahme (ADR 0053): je aktive Lieferzone ein Ort, mit der ID, dem Namen und der PLZ
-// der Zone. Die Annahme schickt den Ort als Adresse (PLZ, Zonenname als Ortsteil); `createOrder` und die Vorschau
-// bestimmen die Zone daraus weiter selbst (`resolveDeliveryZone`) — so trifft der Ort genau seine Zone. Angeboten wird
+// Die Lieferzonen zur Auswahl in der Annahme (ADR 0053): je aktive Zone ein Eintrag mit ID, Namen und PLZ. Die Annahme
+// schickt die gewaehlte Zone als Adresse (PLZ, Zonenname als Ortsteil); `createOrder` und die Vorschau bestimmen die
+// Zone daraus weiter selbst (`resolveDeliveryZone`) — so trifft die Auswahl genau ihre Zone. Angeboten wird
 // nur, was dort auch geliefert wird: eine Zone ohne Gebuehr oder Mindestbestellwert, ohne PLZ oder mit einem Namen, der
 // auf ihrer PLZ nicht eindeutig ist, steht unter `incomplete` (Pflege-Hinweis nach ADR 0041).
 
 // Feldpfad und Zod-Code einer Fehlpflege — nie der Wert.
 export type PlaceIssue = FieldIssue;
 
-// Wozu der Aufrufer Feldpfade bekommt: eine Zone, die ihre Form als Ort verletzt.
+// Wozu der Aufrufer Feldpfade bekommt: eine Zone, die die Form der Auswahl verletzt.
 export type PlaceNote = {
-  readonly place_id: string;
-  readonly problem: Extract<DeliveryPlaceIssue['problem'], 'invalid_area'>;
+  readonly zone_id: string;
+  readonly problem: Extract<DeliveryPlaceIssue['problem'], 'invalid_entry'>;
 };
 
 export interface ListDeliveryPlacesOptions {
@@ -101,30 +101,28 @@ async function readZoneStatuses(
     const leaveOut = (issue: DeliveryPlaceIssue): ZoneStatus => ({ zone, offered: false, issue });
     const id = zone.zone_id;
     if (zone.postal_code === null) {
-      return leaveOut({ place_id: id, zone_id: id, problem: 'postal_code_missing' });
+      return leaveOut({ zone_id: id, problem: 'postal_code_missing' });
     }
     // Zwei Zonen derselben PLZ mit demselben Namen: Die Zuordnung waere mehrdeutig, also keine waehlbar.
     if ((twins.get(postalNameKey(zone)) ?? 0) > 1) {
-      return leaveOut({ place_id: id, problem: 'ambiguous_area' });
+      return leaveOut({ zone_id: id, problem: 'ambiguous_name' });
     }
     if (!isZoneComplete(row)) {
-      return leaveOut({ place_id: id, zone_id: id, problem: 'zone_incomplete' });
+      return leaveOut({ zone_id: id, problem: 'zone_incomplete' });
     }
     const place = DeliveryPlaceSchema.safeParse({
-      place_id: id,
       zone_id: id,
+      name: zone.name,
       postal_code: zone.postal_code,
-      district: zone.name,
-      display_name: zone.name,
     });
     if (!place.success) {
-      const note = { place_id: id, problem: 'invalid_area' } as const;
+      const note = { zone_id: id, problem: 'invalid_entry' } as const;
       settings.onInvalid?.(note, fieldIssuesOf(place.error));
       return leaveOut(note);
     }
     // Die Annahme waehlt beim Namen: Faellt er mit dem einer Zone anderer PLZ zusammen (nur jenseits des
     // Unique-Index moeglich), wird die erste angeboten und jede weitere gemeldet — die Liste kippt nicht.
-    if (takenNames.has(nameKey(zone))) return leaveOut({ place_id: id, problem: 'name_collision' });
+    if (takenNames.has(nameKey(zone))) return leaveOut({ zone_id: id, problem: 'name_collision' });
     takenNames.add(nameKey(zone));
     return { zone, offered: true, place: place.data };
   });
@@ -163,7 +161,7 @@ export async function suggestDeliveryStreets(
   for (const street of streets) {
     const checked = StreetSuggestionSchema.safeParse({
       ...street,
-      place_id: placeForStreet(street, zones, (id) => offered.has(id)),
+      zone_id: placeForStreet(street, zones, (id) => offered.has(id)),
     });
     if (checked.success) suggestions.push(checked.data);
     else settings.onInvalid?.(fieldIssuesOf(checked.error));

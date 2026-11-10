@@ -15,8 +15,10 @@ import {
 import type { AmendOrderOutcome, AmendRejectionCode } from '../api/orders';
 import {
   createDraft,
+  draftPlaceOf,
   type DraftAddress,
   type DraftLine,
+  type DraftPlace,
   type OrderDraft,
 } from '../new-order/order-draft';
 import { placeSentence } from '../new-order/delivery-format';
@@ -38,8 +40,9 @@ export const NO_POSITION_TEXT =
   'Keine Position mehr. Ganz absagen über „Stornieren“ in der Übersicht.';
 export const NOTHING_CHANGED_TEXT = 'Noch nichts geändert.';
 export const ADDRESS_MISSING_TEXT =
-  'Für die Lieferung fehlt noch die Adresse (Straße, Hausnummer, Ort).';
+  'Für die Lieferung fehlt noch die Adresse (Straße, Hausnummer, Zone).';
 export const NOT_OPEN_TEXT = 'Nicht mehr offen: nichts zu speichern.';
+export const ZONE_TO_CHOOSE_TEXT = 'Bitte zuerst die Zone neu wählen.';
 export const REVISION_CHANGED_TEXT = 'Die Bestellung wurde inzwischen geändert.';
 export const OUTSIDE_AREA_TEXT = placeSentence('outside_delivery_area');
 
@@ -98,6 +101,9 @@ interface AmendOrigin {
   readonly linesKey: string;
   // Markierte Positionen beim Öffnen: Wer eine entfernt, hat etwas geändert.
   readonly goneCount: number;
+  // Der Name der Zone der Bestellung, wenn sie nicht mehr angeboten wird (ADR 0053): Die Zone ist dann nicht
+  // gewählt, die Annahme wählt neu, und Speichern wartet darauf. Sonst `null`.
+  readonly zoneToChoose: string | null;
 }
 
 export interface AmendTicket {
@@ -203,50 +209,63 @@ function isGone(line: DraftLine | GoneLine): line is GoneLine {
   return 'reason' in line;
 }
 
-// Der Ort aus der Liste; steht er nicht darin (oder ist die Liste nicht geladen), bleibt der Ort der
-// Bestellung, damit die Vorschau weiter Zone und Gebühr rechnet. Sie steht dann als eigener Eintrag in der
-// Ortswahl.
+// Beim Ändern gilt die gespeicherte Zone der Bestellung (ADR 0053). Der Server nennt sie (`delivery.zone_name`,
+// eingefroren, mit ihrem heutigen Namen); steht sie in der Auswahl, ist sie vorgewählt. Steht sie nicht mehr darin,
+// ist keine gewählt (`toChoose`): Die Annahme wählt neu. Der Zettel leitet die Zone nie selbst aus PLZ oder Ortsteil
+// ab. Ist die Auswahl nicht geladen, bleibt die Adresse der Bestellung mit ihrem Ortsteil, damit die Vorschau weiter
+// rechnet; sie steht dann als eigener Eintrag in der Auswahl.
+type StoredPlace = { readonly place: DraftPlace | null; readonly toChoose: string | null };
+
+function storedAddressPlace(address: OrderDetailAddress): DraftPlace {
+  return {
+    zone_id: 'order-zone',
+    name: address.city_district ?? `PLZ ${address.postal_code}`,
+    postal_code: address.postal_code,
+    district: address.city_district,
+  };
+}
+
 function placeOf(
   address: OrderDetailAddress,
+  zoneName: string | null,
   places: readonly DeliveryPlace[] | null,
-): DeliveryPlace {
-  const listed = places?.find(
-    (place) =>
-      place.postal_code === address.postal_code && place.district === address.city_district,
-  );
-  return (
-    listed ?? {
-      place_id: 'order-place',
-      zone_id: 'order-zone',
-      postal_code: address.postal_code,
-      district: address.city_district,
-      display_name: address.city_district ?? address.postal_code,
-    }
-  );
+): StoredPlace {
+  if (places === null) return { place: storedAddressPlace(address), toChoose: null };
+  const listed = zoneName === null ? undefined : places.find((place) => place.name === zoneName);
+  if (listed !== undefined) return { place: draftPlaceOf(listed), toChoose: null };
+  return { place: null, toChoose: zoneName ?? address.city_district ?? address.postal_code };
 }
 
 const EMPTY_ADDRESS: DraftAddress = { street: '', houseNumber: '', floor: '', place: null };
 
 function addressOf(
-  address: OrderDetailAddress | null | undefined,
+  order: OrderDetail,
   places: readonly DeliveryPlace[] | null,
-): DraftAddress {
-  if (address === null || address === undefined) return EMPTY_ADDRESS;
+): { readonly address: DraftAddress; readonly zoneToChoose: string | null } {
+  const address = order.customer?.address;
+  if (address === null || address === undefined) {
+    return { address: EMPTY_ADDRESS, zoneToChoose: null };
+  }
+  const stored = placeOf(address, order.delivery?.zone_name ?? null, places);
   return {
-    street: address.street ?? '',
-    houseNumber: address.house_number ?? '',
-    floor: address.floor ?? '',
-    place: placeOf(address, places),
+    address: {
+      street: address.street ?? '',
+      houseNumber: address.house_number ?? '',
+      floor: address.floor ?? '',
+      place: stored.place,
+    },
+    zoneToChoose: stored.toChoose,
   };
 }
 
+// Die Zone zählt über ihre ID und PLZ: Ein neuer Name derselben Zone ändert die Adresse nicht.
 function addressKeyOf(address: DraftAddress): string {
   return JSON.stringify([
     address.street.trim(),
     address.houseNumber.trim(),
     address.floor.trim(),
+    address.place?.zone_id ?? null,
     address.place?.postal_code ?? null,
-    address.place?.district ?? null,
   ]);
 }
 
@@ -281,7 +300,7 @@ export function createAmendTicket(
     if (isGone(resolved)) gone.push(resolved);
     else lines.push(resolved);
   });
-  const address = addressOf(order.customer?.address, places);
+  const { address, zoneToChoose } = addressOf(order, places);
   const draft: OrderDraft = {
     ...createDraft(order.id, order.order_type),
     lines,
@@ -296,6 +315,7 @@ export function createAmendTicket(
       addressKey: addressKeyOf(address),
       linesKey: linesKeyOf(lines),
       goneCount: gone.length,
+      zoneToChoose,
     },
     draft,
     gone,
@@ -340,6 +360,15 @@ export function addressChanged(ticket: AmendTicket): boolean {
 // Wechsel zu Lieferung: Der Server verlangt die ganze Adresse.
 export function needsNewAddress(ticket: AmendTicket): boolean {
   return ticket.draft.orderType === 'delivery' && ticket.origin.orderType !== 'delivery';
+}
+
+// Die Zone der Bestellung wird nicht mehr angeboten und noch ist keine neue gewählt (ADR 0053).
+export function zoneToChoose(ticket: AmendTicket): boolean {
+  return (
+    ticket.draft.orderType === 'delivery' &&
+    ticket.origin.zoneToChoose !== null &&
+    ticket.draft.address.place === null
+  );
 }
 
 // Schritt „Adresse“ gibt es bei jeder Lieferung, außer eine Lücke wartet aufs Nachtragen im Detailblatt: Dort
@@ -396,6 +425,7 @@ export function saveBlockOf(ticket: AmendTicket, facts: SaveBlockFacts): string 
   const first = gone[0];
   if (first !== undefined) return `${first.label} ${GONE_TEXT}. Entfernen oder ersetzen.`;
   if (draft.lines.length === 0) return NO_POSITION_TEXT;
+  if (zoneToChoose(ticket)) return ZONE_TO_CHOOSE_TEXT;
   if (facts.previewReason !== null) return facts.previewReason;
   if ((needsNewAddress(ticket) || addressChanged(ticket)) && !addressComplete(draft.address)) {
     return ADDRESS_MISSING_TEXT;

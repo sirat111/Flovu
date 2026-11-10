@@ -736,7 +736,7 @@ test.describe('Annahme · Neue Bestellung · abgelehnter Ort nennt den Weg zur A
   const WAY = 'Oben auf Abholung umstellen.';
 
   function placeField(page: Page): Locator {
-    return page.getByRole('combobox', { name: 'Ort' });
+    return page.getByRole('combobox', { name: 'Zone' });
   }
 
   // Die Vorschau lehnt den Ort ab, wie der Server es täte: die Testdaten bieten nur belieferbare Orte an.
@@ -765,7 +765,7 @@ test.describe('Annahme · Neue Bestellung · abgelehnter Ort nennt den Weg zur A
     });
     await onePizzaOnTicket(page, 'Lieferung');
     await nextButton(page).click();
-    await placeField(page).selectOption({ label: 'Altdorf (erfunden)' });
+    await placeField(page).selectOption({ label: 'Altdorf (erfunden) · 99911' });
     await expect(page.getByText('Außerhalb des Liefergebiets', { exact: true })).toBeVisible();
   }
 

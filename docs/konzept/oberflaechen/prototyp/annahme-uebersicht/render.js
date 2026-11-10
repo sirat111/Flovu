@@ -355,7 +355,7 @@
         ${addressField(a, 'street', 'Straße')}
         ${addressField(a, 'house', 'Hausnummer')}
         ${addressField(a, 'floor', 'Stockwerk <span class="field__opt">(freiwillig)</span>', o.customer?.floor ? { hint: `Bisher ${o.customer.floor}. Leer lassen behält es.` } : {})}
-        <p class="form__hint">Ort: ${esc(o.placeLabel)}. Der Ort bleibt, die Summe ändert sich nicht. Später lässt sich die Adresse über „Ändern“ im Detailblatt korrigieren.</p>
+        <p class="form__hint">Zone: ${esc(o.placeLabel)}. Die Zone bleibt, die Summe ändert sich nicht. Später lässt sich die Adresse über „Ändern“ im Detailblatt korrigieren.</p>
       </div>
       <div class="sheet__actions">
         <button type="button" class="btn btn--primary btn--big" data-act="asave" data-focus-key="asave">Adresse speichern</button>

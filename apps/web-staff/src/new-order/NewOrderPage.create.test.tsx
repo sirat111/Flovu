@@ -646,7 +646,7 @@ describe('NewOrderPage anlegen: „Bestellung anlegen“', () => {
     const create = screen.getByRole('button', { name: 'Bestellung anlegen' });
     expect(create.getAttribute('aria-disabled')).toBe('true');
     expect(create.hasAttribute('disabled')).toBe(false);
-    expect(descriptionOf(create)).toMatch(/Ort/);
+    expect(descriptionOf(create)).toMatch(/Zone/);
     fireEvent.click(create);
     await advance();
     expect(fake.createCalls).toHaveLength(0);
@@ -1889,7 +1889,7 @@ describe('NewOrderPage: Schritte', () => {
     await advance();
     expect(stepTabs()[1]?.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('textbox', { name: /^Name/ })).toBeDefined();
-    expect(screen.getByRole('combobox', { name: 'Ort' })).toBeDefined();
+    expect(screen.getByRole('combobox', { name: 'Zone' })).toBeDefined();
   });
 
   it('öffnet einen gesperrten Entwurf direkt im Schritt mit Hinweis und „Erneut versuchen“', async () => {
@@ -2131,7 +2131,7 @@ describe('NewOrderPage: Reiter barrierefrei', () => {
     expect(stepTabs()[1]?.getAttribute('aria-selected')).toBe('true');
     expect(stepTabs()[1]?.textContent?.replace(/\s+/g, ' ').trim()).toBe('2 Kunde und Adresse');
     const panel = screen.getByRole('tabpanel');
-    expect(within(panel).getByRole('combobox', { name: 'Ort' })).toBeDefined();
+    expect(within(panel).getByRole('combobox', { name: 'Zone' })).toBeDefined();
     expect(valueOf(within(panel).getByRole('textbox', { name: /^Name/ }))).toBe(NAME);
   });
 

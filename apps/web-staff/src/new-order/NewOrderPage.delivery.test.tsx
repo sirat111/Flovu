@@ -71,8 +71,8 @@ const STREET = 'Linienweg (erfunden)';
 const HOUSE = '7a';
 
 const PLACE_TEXT = 'Bitte wählen';
-const ZONE_UNKNOWN_TEXT = 'Liefergebiet steht fest, sobald der Ort gewählt ist.';
-const PLACE_MISSING = 'Erst den Ort wählen: Liefergebühr und Lieferzeit hängen daran.';
+const ZONE_UNKNOWN_TEXT = 'Liefergebiet steht fest, sobald die Zone gewählt ist.';
+const PLACE_MISSING = 'Erst die Zone wählen: Liefergebühr und Lieferzeit hängen daran.';
 const GAP_SHEET_HINT =
   'Die Bestellung trägt dann „Adresse nachtragen“. Nachtragen geht später im Detailblatt der Übersicht.';
 const INVISIBLE_CHAR_TEXT =
@@ -100,50 +100,42 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
   incomplete: [],
 });
 
-// Orte wie aus `pnpm seed`: ein Ortsteil, eine ganze PLZ, ein doppelter Name mit PLZ-Zusatz.
+// Zonen wie aus `pnpm seed` (ADR 0053): zwei allein auf ihrer PLZ, zwei auf derselben PLZ.
 const PLACES = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
-      zone_id: ZONE_NORTH,
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+      name: 'Altdorf (erfunden)',
       postal_code: '99911',
-      district: 'Altdorf (erfunden)',
-      display_name: 'Altdorf (erfunden)',
     },
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000002',
-      zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000002',
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000002',
+      name: 'Teststadt-Mitte (erfunden)',
       postal_code: '99910',
-      district: null,
-      display_name: 'Teststadt-Mitte (erfunden)',
     },
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000003',
-      zone_id: ZONE_NORTH,
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000003',
+      name: 'Neudorf/Nord (erfunden)',
       postal_code: '99912',
-      district: 'Neudorf (erfunden)',
-      display_name: 'Neudorf (erfunden) (99912)',
     },
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000004',
-      zone_id: ZONE_SOUTH,
-      postal_code: '99913',
-      district: 'Neudorf (erfunden)',
-      display_name: 'Neudorf (erfunden) (99913)',
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000004',
+      name: 'Neudorf/Süd (erfunden)',
+      postal_code: '99912',
     },
   ],
-  incomplete: [{ place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000009', problem: 'ambiguous_area' }],
+  incomplete: [{ zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000009', problem: 'ambiguous_name' }],
 });
 
 function placeNamed(name: string): DeliveryPlace {
-  const found = PLACES.places.find((candidate) => candidate.display_name === name);
+  const found = PLACES.places.find((candidate) => candidate.name === name);
   if (found === undefined) throw new Error('test setup: place');
   return found;
 }
 
 const ALTDORF = placeNamed('Altdorf (erfunden)');
 const CENTRE = placeNamed('Teststadt-Mitte (erfunden)');
-const NEUDORF_SOUTH = placeNamed('Neudorf (erfunden) (99913)');
+const NEUDORF_SOUTH = placeNamed('Neudorf/Süd (erfunden)');
 
 // --- Antworten des Servers -----------------------------------------------------------------------
 
@@ -624,8 +616,8 @@ function toAddressStep(): void {
 }
 
 function placeField(): HTMLSelectElement {
-  if (screen.queryByRole('combobox', { name: 'Ort' }) === null) toAddressStep();
-  const field = screen.getByRole('combobox', { name: 'Ort' });
+  if (screen.queryByRole('combobox', { name: 'Zone' }) === null) toAddressStep();
+  const field = screen.getByRole('combobox', { name: 'Zone' });
   if (!(field instanceof HTMLSelectElement)) throw new Error('Ort ist keine Auswahl');
   return field;
 }
@@ -634,14 +626,21 @@ function optionTexts(select: HTMLSelectElement): string[] {
   return Array.from(select.options, (option) => option.textContent?.trim() ?? '');
 }
 
+// Der Name der Zone eines Eintrags; die PLZ steht dahinter („Name · PLZ“).
+function zoneNameOf(text: string): string {
+  return text.replace(/ · [^·]+$/, '');
+}
+
 function chosenPlace(): string {
-  return placeField().selectedOptions[0]?.textContent?.trim() ?? '';
+  return zoneNameOf(placeField().selectedOptions[0]?.textContent?.trim() ?? '');
 }
 
 // Wählt einen Ort über seinen sichtbaren Namen („Bitte wählen“ nimmt die Wahl zurück).
 function choosePlace(name: string): void {
   const select = placeField();
-  const option = Array.from(select.options).find((o) => o.textContent?.trim() === name);
+  const option = Array.from(select.options).find(
+    (o) => zoneNameOf(o.textContent?.trim() ?? '') === name,
+  );
   if (option === undefined) throw new Error(`Ort „${name}“ nicht angeboten`);
   fireEvent.change(select, { target: { value: option.value } });
 }
@@ -772,19 +771,19 @@ describe('NewOrderPage Lieferung: Schritt „Kunde und Adresse“', () => {
     expect(within(panel).getByRole('textbox', { name: /^Name/ })).toBeDefined();
     expect(within(panel).getByLabelText(/^Straße/)).toBeDefined();
     expect(within(panel).getByRole('textbox', { name: /^Hausnummer/ })).toBeDefined();
-    expect(within(panel).getByRole('combobox', { name: 'Ort' })).toBeDefined();
+    expect(within(panel).getByRole('combobox', { name: 'Zone' })).toBeDefined();
   });
 
-  it('bietet als Ort genau die Orte des Liefergebiets an, mit „Bitte wählen“ vorn und ohne „anderen Ort“', async () => {
+  it('bietet als Zone genau die Zonen des Liefergebiets an, Name mit PLZ dahinter, „Bitte wählen“ vorn, ohne „andere Zone“', async () => {
     renderView(fakeApi());
     await advance();
 
     expect(optionTexts(placeField())).toEqual([
       PLACE_TEXT,
-      'Altdorf (erfunden)',
-      'Teststadt-Mitte (erfunden)',
-      'Neudorf (erfunden) (99912)',
-      'Neudorf (erfunden) (99913)',
+      'Altdorf (erfunden) · 99911',
+      'Teststadt-Mitte (erfunden) · 99910',
+      'Neudorf/Nord (erfunden) · 99912',
+      'Neudorf/Süd (erfunden) · 99912',
     ]);
     expect(chosenPlace()).toBe(PLACE_TEXT);
   });
@@ -821,7 +820,7 @@ describe('NewOrderPage Lieferung: Schritt „Kunde und Adresse“', () => {
     expect(floor.getAttribute('autocomplete')).toBe('off');
   });
 
-  it('nennt unter dem Ort immer die Abholung als Ausweg, schon vor jeder Wahl', async () => {
+  it('nennt unter der Zone immer die Abholung als Ausweg, schon vor jeder Wahl', async () => {
     renderView(fakeApi());
     await advance();
 
@@ -833,7 +832,7 @@ describe('NewOrderPage Lieferung: Schritt „Kunde und Adresse“', () => {
     expect(screen.queryByRole('button', { name: /Trotzdem liefern/ })).toBeNull();
   });
 
-  it('wechselt über die Bestellart auch ohne gewählten Ort zur Abholung', async () => {
+  it('wechselt über die Bestellart auch ohne gewählte Zone zur Abholung', async () => {
     renderView(fakeApi());
     await advance();
     toAddressStep();
@@ -857,7 +856,7 @@ describe('NewOrderPage Lieferung: Schritt „Kunde und Adresse“', () => {
     expect(panelText()).not.toContain('Bezahlt wird');
   });
 
-  it('zeigt, wenn die Orte nicht laden, einen Hinweis und lädt sie auf Knopfdruck neu', async () => {
+  it('zeigt, wenn die Zonen nicht laden, einen Hinweis und lädt sie auf Knopfdruck neu', async () => {
     const fake = fakeApi({
       places: (call) =>
         call === 1
@@ -869,15 +868,15 @@ describe('NewOrderPage Lieferung: Schritt „Kunde und Adresse“', () => {
     toAddressStep();
     await advance();
 
-    expect(panelText()).toContain('Orte nicht geladen');
-    fireEvent.click(screen.getByRole('button', { name: 'Orte neu laden' }));
+    expect(panelText()).toContain('Zonen nicht geladen');
+    fireEvent.click(screen.getByRole('button', { name: 'Zonen neu laden' }));
     await advance();
 
     expect(fake.placeCalls()).toBe(2);
-    expect(optionTexts(placeField())).toContain('Altdorf (erfunden)');
+    expect(optionTexts(placeField())).toContain('Altdorf (erfunden) · 99911');
   });
 
-  it('meldet eine abgelaufene Sitzung beim Laden der Orte', async () => {
+  it('meldet eine abgelaufene Sitzung beim Laden der Zonen', async () => {
     const onSessionExpired = vi.fn();
     renderView(fakeApi({ places: () => ({ status: 'session_expired' }) }), { onSessionExpired });
     await advance();
@@ -885,13 +884,13 @@ describe('NewOrderPage Lieferung: Schritt „Kunde und Adresse“', () => {
     expect(onSessionExpired).toHaveBeenCalled();
   });
 
-  it('lädt die Orte einmal, nicht bei jedem Schritt- oder Ortswechsel', async () => {
+  it('lädt die Zonen einmal, nicht bei jedem Schritt- oder Zonenwechsel', async () => {
     const fake = fakeApi();
     await deliveryAt(fake, 'Altdorf (erfunden)');
     fireEvent.click(stepTabs()[0] ?? document.body);
     await advance();
     toAddressStep();
-    choosePlace('Neudorf (erfunden) (99913)');
+    choosePlace('Neudorf/Süd (erfunden)');
     await advance(DELAY_MS);
 
     expect(fake.placeCalls()).toBe(1);
@@ -905,9 +904,9 @@ function boldRows(): string[] {
   return Array.from(ticket().querySelectorAll('.total')).map((el) => el.textContent ?? '');
 }
 
-const FEE_FOLLOWS = 'Liefergebühr folgt mit dem Ort.';
+const FEE_FOLLOWS = 'Liefergebühr folgt mit der Zone.';
 
-describe('NewOrderPage Lieferung: ohne Ort der Warenwert des Servers', () => {
+describe('NewOrderPage Lieferung: ohne Zone der Warenwert des Servers', () => {
   it('fragt ohne Adresse und zeigt Warenwert und Zeilenbetrag, keine Summe', async () => {
     const fake = fakeApi();
     await deliveryWithFunghi(fake);
@@ -942,7 +941,7 @@ describe('NewOrderPage Lieferung: ohne Ort der Warenwert des Servers', () => {
     expect(within(ticket()).queryByRole('button', { name: /Gesamtpreis ändern/ })).toBeNull();
   });
 
-  it('Gebühr und Summe kommen mit dem Ort dazu, der Hinweis geht', async () => {
+  it('Gebühr und Summe kommen mit der Zone dazu, der Hinweis geht', async () => {
     const fake = fakeApi();
     await deliveryAt(fake, 'Altdorf (erfunden)');
 
@@ -991,13 +990,13 @@ describe('NewOrderPage Lieferung: ohne Ort der Warenwert des Servers', () => {
     expect(boldRows()).toEqual([]);
   });
 
-  it('sagt eine gescheiterte Vorschau auch ohne Ort an, nie mit Betrag', async () => {
+  it('sagt eine gescheiterte Vorschau auch ohne Zone an, nie mit Betrag', async () => {
     await deliveryWithFunghi(fakeApi({ previewWithoutPlace: () => ({ status: 'network' }) }));
 
     expect(liveTexts().join(' ')).toContain('Summe gerade nicht verfügbar');
   });
 
-  it('sagt ohne Ort einmal an, dass die Gebühr folgt, nie einen Betrag und nie eine Ablehnung', async () => {
+  it('sagt ohne Zone einmal an, dass die Gebühr folgt, nie einen Betrag und nie eine Ablehnung', async () => {
     const fake = fakeApi();
     renderView(fake);
     await advance();
@@ -1013,7 +1012,7 @@ describe('NewOrderPage Lieferung: ohne Ort der Warenwert des Servers', () => {
     expect(texts.join(' ')).not.toMatch(/Keine Summe|Summe steht wieder da|geprüft/);
   });
 
-  it('Position abgelehnt ohne Ort: kein Betrag, die Position ist markiert, der Grund steht da und wird angesagt', async () => {
+  it('Position abgelehnt ohne Zone: kein Betrag, die Position ist markiert, der Grund steht da und wird angesagt', async () => {
     await deliveryWithFunghi(fakeApi({ previewWithoutPlace: () => deliveryAwaitingItemOff() }));
 
     expect(ticketText()).not.toMatch(EURO_AMOUNT);
@@ -1024,7 +1023,7 @@ describe('NewOrderPage Lieferung: ohne Ort der Warenwert des Servers', () => {
     expect(liveTexts().join(' ')).toContain('Keine Summe: eine Position ist momentan aus.');
   });
 
-  it('Anlegen bleibt ohne Ort gesperrt: Grund am Knopf, keine Rückfrage, nichts angelegt', async () => {
+  it('Anlegen bleibt ohne Zone gesperrt: Grund am Knopf, keine Rückfrage, nichts angelegt', async () => {
     const fake = fakeApi();
     await deliveryWithFunghi(fake);
     await fillAddress();
@@ -1032,7 +1031,7 @@ describe('NewOrderPage Lieferung: ohne Ort der Warenwert des Servers', () => {
 
     const button = createButton();
     expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(descriptionOf(button)).toContain('Ort');
+    expect(descriptionOf(button)).toContain('Zone');
 
     fireEvent.click(button);
     await advance();
@@ -1158,7 +1157,7 @@ describe('NewOrderPage Lieferung: Grund neben den Beträgen', () => {
     expect(ticketText()).toContain('Gesamtpreis von Hand über der Obergrenze für eine Bestellung.');
   });
 
-  it('Position abgelehnt mit Ort: kein Betrag, Grund wie bisher', async () => {
+  it('Position abgelehnt mit Zone: kein Betrag, Grund wie bisher', async () => {
     await deliveryAt(fakeApi({ preview: () => deliveryItemOff(0) }), 'Altdorf (erfunden)');
 
     expect(ticketText()).not.toMatch(EURO_AMOUNT);
@@ -1181,8 +1180,8 @@ describe('NewOrderPage Lieferung: Grund neben den Beträgen', () => {
 
 // --- Mit Ort ----------------------------------------------------------------------------------------
 
-describe('NewOrderPage Lieferung: Beträge mit Ort', () => {
-  it('fragt mit Ort die Vorschau für PLZ und Ortsteil, ohne Straße und Hausnummer', async () => {
+describe('NewOrderPage Lieferung: Beträge mit Zone', () => {
+  it('fragt mit Zone die Vorschau für PLZ und Ortsteil, ohne Straße und Hausnummer', async () => {
     const fake = fakeApi();
     await deliveryWithFunghi(fake);
     await fillAddress();
@@ -1199,12 +1198,14 @@ describe('NewOrderPage Lieferung: Beträge mit Ort', () => {
     });
   });
 
-  it('schickt bei einem Ort ohne Ortsteil nur die PLZ', async () => {
+  it('schickt auch für eine Zone allein auf ihrer PLZ ihren Namen als Ortsteil, nie ihre ID', async () => {
     const fake = fakeApi();
     await deliveryAt(fake, 'Teststadt-Mitte (erfunden)');
 
-    expect(fake.previewCalls[0]).toMatchObject({ delivery_address: { postal_code: '99910' } });
-    expect(JSON.stringify(fake.previewCalls[0])).not.toContain('city_district');
+    expect(fake.previewCalls[0]).toMatchObject({
+      delivery_address: { postal_code: '99910', city_district: 'Teststadt-Mitte (erfunden)' },
+    });
+    expect(JSON.stringify(fake.previewCalls[0])).not.toContain(CENTRE.zone_id);
   });
 
   it('fragt beim Tippen von Straße oder Hausnummer keine neue Vorschau', async () => {
@@ -1315,17 +1316,18 @@ describe('NewOrderPage Lieferung: Beträge mit Ort', () => {
     expect(fake.createCalls).toHaveLength(0);
   });
 
-  it('nimmt bei einem Ortswechsel die alte Summe sofort weg und fragt für den neuen Ort', async () => {
+  it('nimmt bei einem Zonenwechsel die alte Summe sofort weg und fragt für die neue Zone', async () => {
     const fake = fakeApi({
       preview: (draft) =>
-        draft.order_type === 'delivery' && draft.delivery_address?.postal_code === '99913'
+        draft.order_type === 'delivery' &&
+        draft.delivery_address?.city_district === 'Neudorf/Süd (erfunden)'
           ? deliveryAccepted(draft, SOUTH)
           : deliveryAccepted(draft, NORTH),
     });
     await deliveryAt(fake, 'Altdorf (erfunden)');
     expect(ticketText()).toMatch(totalPattern(NORTH.totalCents));
 
-    choosePlace('Neudorf (erfunden) (99913)');
+    choosePlace('Neudorf/Süd (erfunden)');
 
     // Noch vor der Antwort zum neuen Ort: keine alte Summe, keine alte Gebühr, keine alte Zone.
     expect(showsTotal()).toBe(false);
@@ -1337,13 +1339,13 @@ describe('NewOrderPage Lieferung: Beträge mit Ort', () => {
 
     expect(fake.previewCalls).toHaveLength(2);
     expect(fake.previewCalls[1]).toMatchObject({
-      delivery_address: { postal_code: '99913', city_district: 'Neudorf (erfunden)' },
+      delivery_address: { postal_code: '99912', city_district: 'Neudorf/Süd (erfunden)' },
     });
     expect(ticketText()).toMatch(totalPattern(SOUTH.totalCents));
     expect(ticketText()).toContain(`Liefergebühr ${SOUTH.zoneName}`);
   });
 
-  it('verwirft eine späte Antwort zum alten Ort', async () => {
+  it('verwirft eine späte Antwort zur alten Zone', async () => {
     let releaseOld: () => void = () => undefined;
     const fake = fakeApi({
       preview: (draft, call) =>
@@ -1354,7 +1356,7 @@ describe('NewOrderPage Lieferung: Beträge mit Ort', () => {
           : deliveryAccepted(draft, SOUTH),
     });
     await deliveryAt(fake, 'Altdorf (erfunden)');
-    choosePlace('Neudorf (erfunden) (99913)');
+    choosePlace('Neudorf/Süd (erfunden)');
     await advance(DELAY_MS);
 
     releaseOld();
@@ -1389,7 +1391,7 @@ describe('NewOrderPage Lieferung: Beträge mit Ort', () => {
     });
     expect(ticketText()).toMatch(totalPattern(1150));
     // Ein Fehltipp kostet nichts: die Adresse bleibt im Entwurf; bei Abholung geht sie nie hinaus.
-    expect(heldDraft?.address.place?.place_id).toBe(ALTDORF.place_id);
+    expect(heldDraft?.address.place?.zone_id).toBe(ALTDORF.zone_id);
   });
 
   it('behält beim Wechsel über die Bestellart die Adresse (ein Vertippen kostet nichts)', async () => {
@@ -1416,7 +1418,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     await fillContact();
   }
 
-  it('legt eine Lieferung an: genau eine Anfrage, Body nach dem Schema der Route mit PLZ und Ortsteil des Ortes', async () => {
+  it('legt eine Lieferung an: genau eine Anfrage, Body nach dem Schema der Route mit PLZ und Ortsteil der Zone', async () => {
     const fake = fakeApi();
     await readyToCreate(fake);
 
@@ -1439,7 +1441,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
       city_district: 'Altdorf (erfunden)',
     });
     const text = JSON.stringify(body);
-    expect(text).not.toContain(ALTDORF.place_id);
+    expect(text).not.toContain(ALTDORF.zone_id);
     expect(text).not.toContain(ALTDORF.zone_id);
     expect(body).not.toHaveProperty('channel');
   });
@@ -1471,7 +1473,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(done.textContent ?? '').toContain('Summe weicht von der Vorschau ab');
   });
 
-  it('verwirft nach dem Anlegen Adresse und Ort aus dem Entwurf; nichts davon im Browser-Speicher oder in der Adresse', async () => {
+  it('verwirft nach dem Anlegen Adresse und Zone aus dem Entwurf; nichts davon im Browser-Speicher oder in der Adresse', async () => {
     const fake = fakeApi();
     await readyToCreate(fake);
 
@@ -1487,7 +1489,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(window.location.href).not.toContain('99911');
   });
 
-  it('legt ohne Ort nicht an: Knopf als nicht verfügbar markiert, mit Grund, der Tipp führt zum Ort', async () => {
+  it('legt ohne Zone nicht an: Knopf als nicht verfügbar markiert, mit Grund, der Tipp führt zur Zone', async () => {
     const fake = fakeApi();
     await deliveryWithFunghi(fake);
     await fillContact();
@@ -1505,7 +1507,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('ohne Ort sperrt der Ort, auch wenn Straße und Hausnummer fehlen', async () => {
+  it('ohne Zone sperrt die Zone, auch wenn Straße und Hausnummer fehlen', async () => {
     const fake = fakeApi();
     await deliveryWithFunghi(fake);
     await fillContact();
@@ -1518,7 +1520,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(fake.createCalls).toHaveLength(0);
   });
 
-  it('fehlen Straße und Hausnummer, sperrt der Knopf nicht: Das Blatt nennt beides, „Trotzdem anlegen“ schickt nur den Ort', async () => {
+  it('fehlen Straße und Hausnummer, sperrt der Knopf nicht: Das Blatt nennt beides, „Trotzdem anlegen“ schickt nur die Zone', async () => {
     const fake = fakeApi();
     await deliveryAt(fake, 'Altdorf (erfunden)');
     await fillContact();
@@ -1542,7 +1544,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(CreateOrderBodySchema.safeParse(body).success).toBe(true);
     expect(body).toHaveProperty('delivery_address', {
       postal_code: ALTDORF.postal_code,
-      city_district: ALTDORF.district,
+      city_district: ALTDORF.name,
     });
   });
 
@@ -1666,7 +1668,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(fake.createCalls[0]).toHaveProperty('delivery_address.street', STREET);
   });
 
-  it('legt bei verlorener Antwort genau einmal an: gesperrt, Adresse und Ort unveränderlich, „Erneut versuchen“ schickt denselben Body', async () => {
+  it('legt bei verlorener Antwort genau einmal an: gesperrt, Adresse und Zone unveränderlich, „Erneut versuchen“ schickt denselben Body', async () => {
     const fake = fakeApi({
       create: (_body, call) => (call === 1 ? { status: 'unclear' } : CREATED),
     });
@@ -1677,12 +1679,12 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined();
     expect(streetField().readOnly).toBe(true);
     expect(houseField().readOnly).toBe(true);
-    const lockedPlace = screen.getByRole('textbox', { name: 'Ort' });
+    const lockedPlace = screen.getByRole('textbox', { name: 'Zone' });
     if (!(lockedPlace instanceof HTMLInputElement)) throw new Error('Ort ist kein Eingabefeld');
     expect(lockedPlace.readOnly).toBe(true);
     expect(lockedPlace.disabled).toBe(false);
-    expect(lockedPlace.value).toBe('Altdorf (erfunden)');
-    expect(screen.queryByRole('combobox', { name: 'Ort' })).toBeNull();
+    expect(lockedPlace.value).toBe('Altdorf (erfunden) · 99911');
+    expect(screen.queryByRole('combobox', { name: 'Zone' })).toBeNull();
     typeInto(streetField(), 'Am Teich (erfunden)');
     await advance(DELAY_MS);
     expect(streetField().value).toBe(`  ${STREET} `);
@@ -1696,7 +1698,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(screen.getByRole('region', { name: /^Bestellung 0042 angelegt$/ })).toBeDefined();
   });
 
-  it('zeigt die Ablehnung „außerhalb des Liefergebiets“ ohne Summe und führt zum Ort, mit dem Angebot der Abholung', async () => {
+  it('zeigt die Ablehnung „außerhalb des Liefergebiets“ ohne Summe und führt zur Zone, mit dem Angebot der Abholung', async () => {
     const fake = fakeApi({
       preview: (draft, call) => (call === 1 ? deliveryAccepted(draft) : deliveryOutside(draft)),
       create: () => ({ status: 'rejected', error: 'outside_delivery_area', paths: [] }),
@@ -1715,7 +1717,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     expect(fake.createCalls).toHaveLength(1);
   });
 
-  it('nimmt die Markierung am Ort weg, sobald ein anderer Ort gewählt ist', async () => {
+  it('nimmt die Markierung an der Zone weg, sobald eine andere Zone gewählt ist', async () => {
     const fake = fakeApi({
       preview: (draft, call) => (call === 1 ? deliveryAccepted(draft) : deliveryOutside(draft)),
       create: () => ({ status: 'rejected', error: 'outside_delivery_area', paths: [] }),
@@ -1723,7 +1725,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
     await readyToCreate(fake);
     await clickCreate();
 
-    choosePlace('Neudorf (erfunden) (99913)');
+    choosePlace('Neudorf/Süd (erfunden)');
     await advance();
 
     expect(placeField().getAttribute('aria-invalid')).not.toBe('true');
@@ -1773,7 +1775,7 @@ describe('NewOrderPage Lieferung: anlegen', () => {
 
 // --- Mehrere Eingaben ----------------------------------------------------------------------------
 
-describe('NewOrderPage Lieferung: Ort und Adresse je Eingabe', () => {
+describe('NewOrderPage Lieferung: Zone und Adresse je Eingabe', () => {
   function props(api: NewOrderApi, draft: OrderDraft): NewOrderPageProps {
     return {
       api,
@@ -1798,7 +1800,7 @@ describe('NewOrderPage Lieferung: Ort und Adresse je Eingabe', () => {
     return setStep(draft, 'customer');
   }
 
-  it('zeigt beim Umschalten je Eingabe ihren Ort und ihre Straße; die Orte lädt die Seite einmal', async () => {
+  it('zeigt beim Umschalten je Eingabe ihre Zone und ihre Straße; die Zonen lädt die Seite einmal', async () => {
     const fake = fakeApi();
     const a = deliveryDraft(DRAFT_ID, ALTDORF, STREET);
     const b = deliveryDraft(DRAFT_B, NEUDORF_SOUTH, 'Am Teich (erfunden)');
@@ -1808,7 +1810,7 @@ describe('NewOrderPage Lieferung: Ort und Adresse je Eingabe', () => {
 
     view.rerender(<NewOrderPage {...props(fake.api, b)} />);
     await advance();
-    expect(chosenPlace()).toBe('Neudorf (erfunden) (99913)');
+    expect(chosenPlace()).toBe('Neudorf/Süd (erfunden)');
     expect(streetField().value).toBe('Am Teich (erfunden)');
 
     view.rerender(<NewOrderPage {...props(fake.api, a)} />);
@@ -1818,7 +1820,7 @@ describe('NewOrderPage Lieferung: Ort und Adresse je Eingabe', () => {
     expect(fake.placeCalls()).toBe(1);
   });
 
-  it('rechnet eine Eingabe mit schon gewähltem Ort sofort für diesen Ort', async () => {
+  it('rechnet eine Eingabe mit schon gewählter Zone sofort für diese Zone', async () => {
     const fake = fakeApi();
     render(<NewOrderPage {...props(fake.api, deliveryDraft(DRAFT_ID, CENTRE, STREET))} />);
     await advance();
@@ -1883,7 +1885,7 @@ describe('NewOrderPage Lieferung: Liefergebiet ansagen ohne Betrag', () => {
     expect(liveTexts()).toContain('Zone Nord (erfunden), Mindestbestellwert nicht erreicht.');
   });
 
-  it('sagt den Stand nicht erneut an, wenn eine neue Vorschau Ort, Zone und Stand nicht ändert', async () => {
+  it('sagt den Stand nicht erneut an, wenn eine neue Vorschau Zone und Stand nicht ändert', async () => {
     await deliveryAt(fakeApi(), 'Altdorf (erfunden)');
     fireEvent.click(stepTabs()[0] ?? document.body);
     await advance();
@@ -1904,7 +1906,7 @@ describe('NewOrderPage Lieferung: Liefergebiet ansagen ohne Betrag', () => {
   it('lässt die Zonenbox während der Neuberechnung stehen: „Liefergebiet wird geprüft …“, ohne Betrag', async () => {
     await deliveryAt(fakeApi(), 'Altdorf (erfunden)');
 
-    choosePlace('Neudorf (erfunden) (99913)');
+    choosePlace('Neudorf/Süd (erfunden)');
 
     expect(panelText()).toContain('Liefergebiet wird geprüft …');
     expect(panelText()).not.toMatch(EURO_AMOUNT);
@@ -1920,14 +1922,14 @@ describe('NewOrderPage Lieferung: gesperrter Entwurf', () => {
 
     expect(screen.getByRole('button', { name: 'Erneut versuchen' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Artikel ergänzen' })).toBeNull();
-    const place = screen.getByRole('textbox', { name: 'Ort' });
+    const place = screen.getByRole('textbox', { name: 'Zone' });
     if (!(place instanceof HTMLInputElement)) throw new Error('Ort ist kein Eingabefeld');
     expect(place.readOnly).toBe(true);
   });
 });
 
-describe('NewOrderPage Lieferung: Orte', () => {
-  it('setzt nach „Orte neu laden“ den Fokus auf den Ort', async () => {
+describe('NewOrderPage Lieferung: Zonen', () => {
+  it('setzt nach „Zonen neu laden“ den Fokus auf die Zone', async () => {
     renderView(
       fakeApi({
         places: (call) =>
@@ -1940,13 +1942,13 @@ describe('NewOrderPage Lieferung: Orte', () => {
     toAddressStep();
     await advance();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Orte neu laden' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zonen neu laden' }));
     await advance();
 
     expect(document.activeElement).toBe(placeField());
   });
 
-  it('nennt die Zahl nicht wählbarer Orte, ohne Namen', async () => {
+  it('nennt die Zahl nicht wählbarer Zonen, ohne Namen', async () => {
     renderView(
       fakeApi({ places: () => ({ status: 'ok', places: PLACES.places, incompleteCount: 2 }) }),
     );
@@ -1955,11 +1957,11 @@ describe('NewOrderPage Lieferung: Orte', () => {
     await advance();
 
     expect(panelText()).toContain(
-      '2 Orte des Liefergebiets sind nicht wählbar — beim Inhaber melden.',
+      '2 Zonen des Liefergebiets sind nicht wählbar — beim Inhaber melden.',
     );
   });
 
-  it('nennt einen einzelnen nicht wählbaren Ort in der Einzahl', async () => {
+  it('nennt eine einzelne nicht wählbare Zone in der Einzahl', async () => {
     renderView(
       fakeApi({ places: () => ({ status: 'ok', places: PLACES.places, incompleteCount: 1 }) }),
     );
@@ -1968,11 +1970,11 @@ describe('NewOrderPage Lieferung: Orte', () => {
     await advance();
 
     expect(panelText()).toContain(
-      '1 Ort des Liefergebiets ist nicht wählbar — beim Inhaber melden.',
+      '1 Zone des Liefergebiets ist nicht wählbar — beim Inhaber melden.',
     );
   });
 
-  it('sagt bei leerer Ortsliste, dass kein Liefergebiet eingerichtet ist', async () => {
+  it('sagt bei leerer Zonenliste, dass kein Liefergebiet eingerichtet ist', async () => {
     renderView(fakeApi({ places: () => ({ status: 'ok', places: [], incompleteCount: 0 }) }));
     await advance();
     toAddressStep();
@@ -1981,7 +1983,7 @@ describe('NewOrderPage Lieferung: Orte', () => {
     expect(panelText()).toContain('Kein Liefergebiet eingerichtet');
   });
 
-  it('sagt einmal an, wenn das Laden der Orte scheitert, während der Schritt offen ist', async () => {
+  it('sagt einmal an, wenn das Laden der Zonen scheitert, während der Schritt offen ist', async () => {
     let fail: () => void = () => undefined;
     renderView(
       fakeApi({
@@ -1998,10 +2000,10 @@ describe('NewOrderPage Lieferung: Orte', () => {
     fail();
     await advance();
 
-    expect(liveTexts().filter((text) => text.includes('Orte nicht geladen'))).toHaveLength(1);
+    expect(liveTexts().filter((text) => text.includes('Zonen nicht geladen'))).toHaveLength(1);
   });
 
-  it('nur der Ort ist Pflicht; Straße und Hausnummer heißen weder Pflicht noch freiwillig', async () => {
+  it('nur die Zone ist Pflicht; Straße und Hausnummer heißen weder Pflicht noch freiwillig', async () => {
     renderView(fakeApi());
     await advance();
 
@@ -2014,8 +2016,8 @@ describe('NewOrderPage Lieferung: Orte', () => {
   });
 });
 
-describe('NewOrderPage Lieferung: fehlender Ort', () => {
-  it('markiert nach dem ersten Versuch nur den Ort, mit Satz und `aria-invalid`', async () => {
+describe('NewOrderPage Lieferung: fehlendie Zone', () => {
+  it('markiert nach dem ersten Versuch nur die Zone, mit Satz und `aria-invalid`', async () => {
     const fake = fakeApi();
     await deliveryWithFunghi(fake);
     await fillContact();
@@ -2043,7 +2045,7 @@ describe('NewOrderPage Lieferung: Ablehnungen', () => {
     await fillContact();
   }
 
-  it('nimmt beim Wechsel zur Abholung über die Bestellart eine Ablehnung am Ort weg', async () => {
+  it('nimmt beim Wechsel zur Abholung über die Bestellart eine Ablehnung an der Zone weg', async () => {
     const fake = fakeApi({
       preview: (draft, call) =>
         draft.order_type !== 'delivery'
@@ -2106,13 +2108,13 @@ describe('NewOrderPage Lieferung: Ablehnungen', () => {
     await deliveryAt(fakeApi({ preview: () => ({ status: 'bad_request' }) }), 'Altdorf (erfunden)');
 
     expect(ticketText()).toContain(
-      'Mit diesen Angaben lässt sich keine Summe rechnen — Ort und Positionen prüfen oder Inhaber fragen.',
+      'Mit diesen Angaben lässt sich keine Summe rechnen — Zone und Positionen prüfen oder Inhaber fragen.',
     );
     expect(screen.queryByRole('button', { name: 'Summe erneut berechnen' })).toBeNull();
     expect(showsTotal()).toBe(false);
   });
 
-  it('markiert den Ort, wenn schon die Vorschau „außerhalb“ meldet, und führt der gesperrte Knopf dorthin', async () => {
+  it('markiert die Zone, wenn schon die Vorschau „außerhalb“ meldet, und führt der gesperrte Knopf dorthin', async () => {
     await deliveryAt(fakeApi({ preview: (draft) => deliveryOutside(draft) }), 'Altdorf (erfunden)');
     await fillAddress();
 
@@ -2139,7 +2141,7 @@ describe('NewOrderPage Lieferung: Ablehnungen', () => {
     expect(within(sheet).getByRole('button', { name: 'Artikel ergänzen' })).toBeDefined();
   });
 
-  it('nennt auch beim Stockwerk den Ausweg, beim Ort die Liste', async () => {
+  it('nennt auch beim Stockwerk den Ausweg, bei der Zone die Liste', async () => {
     const fake = fakeApi({
       create: (_body, call) => ({
         status: 'rejected',
@@ -2156,9 +2158,9 @@ describe('NewOrderPage Lieferung: Ablehnungen', () => {
     await clickCreate();
 
     expect(descriptionOf(placeField())).toContain(
-      'So nicht möglich. Einen Ort aus der Liste wählen.',
+      'So nicht möglich. Eine Zone aus der Liste wählen.',
     );
-    expect(ticketText()).toContain('Ort prüfen');
+    expect(ticketText()).toContain('Zone prüfen');
   });
 
   it('nennt bei einer Beanstandung der Hausnummer den Ausweg: Feld leeren und neu tippen', async () => {
@@ -2196,7 +2198,7 @@ describe('NewOrderPage Lieferung: keine Adressteile außerhalb des Arbeitsspeich
     expect(text).not.toContain(HOUSE);
   }
 
-  it('hält Straße und Ort aus Browser-Speicher, Verlauf und Adresse — vor dem Anlegen und gesperrt', async () => {
+  it('hält Straße und Zone aus Browser-Speicher, Verlauf und Adresse — vor dem Anlegen und gesperrt', async () => {
     const fake = fakeApi({ create: () => ({ status: 'unclear' }) });
     await deliveryAt(fake, 'Altdorf (erfunden)');
     await fillAddress();
@@ -2325,12 +2327,13 @@ describe('NewOrderPage Lieferung: Ansagen ohne Betrag, über die Zeit', () => {
     const said = recordAnnouncements();
     const fake = fakeApi({
       preview: (draft) =>
-        draft.order_type === 'delivery' && draft.delivery_address?.postal_code === '99913'
+        draft.order_type === 'delivery' &&
+        draft.delivery_address?.city_district === 'Neudorf/Süd (erfunden)'
           ? deliveryOutside(draft)
           : deliveryAccepted(draft),
     });
     await deliveryAt(fake, 'Altdorf (erfunden)');
-    choosePlace('Neudorf (erfunden) (99913)');
+    choosePlace('Neudorf/Süd (erfunden)');
     await advance(DELAY_MS);
     choosePlace('Altdorf (erfunden)');
     await advance(DELAY_MS);
@@ -2340,16 +2343,16 @@ describe('NewOrderPage Lieferung: Ansagen ohne Betrag, über die Zeit', () => {
     expect(texts.filter((text) => text === OUTSIDE_SAID)).toHaveLength(1);
   });
 
-  it('sagt bei zwei Orten nacheinander außerhalb beide Ergebnisse an', async () => {
+  it('sagt bei zwei Zonen nacheinander außerhalb beide Ergebnisse an', async () => {
     const said = recordAnnouncements();
     await deliveryAt(fakeApi({ preview: (draft) => deliveryOutside(draft) }), 'Altdorf (erfunden)');
-    choosePlace('Neudorf (erfunden) (99913)');
+    choosePlace('Neudorf/Süd (erfunden)');
     await advance(DELAY_MS);
 
     expect(said.read().filter((text) => text === OUTSIDE_SAID)).toHaveLength(2);
   });
 
-  it('sagt den Stand wieder an nach Lieferung → Abholung → Lieferung mit gleichem Ort', async () => {
+  it('sagt den Stand wieder an nach Lieferung → Abholung → Lieferung mit gleicher Zone', async () => {
     const said = recordAnnouncements();
     await deliveryAt(fakeApi(), 'Altdorf (erfunden)');
     const types = screen.getByRole('group', { name: 'Bestellart' });
@@ -2408,23 +2411,23 @@ describe('NewOrderPage Lieferung: Ansagen ohne Betrag, über die Zeit', () => {
     expect(panelText()).not.toMatch(EURO_AMOUNT);
   });
 
-  it('nennt bei 400 auf die Vorschau neutral Ort und Positionen und markiert den Ort nicht (es kann an einer Position liegen)', async () => {
+  it('nennt bei 400 auf die Vorschau neutral Zone und Positionen und markiert die Zone nicht (es kann an einer Position liegen)', async () => {
     await deliveryAt(fakeApi({ preview: () => ({ status: 'bad_request' }) }), 'Altdorf (erfunden)');
 
     expect(panelText()).toContain(
-      'Mit diesen Angaben lässt sich keine Summe rechnen — Ort und Positionen prüfen oder Inhaber fragen.',
+      'Mit diesen Angaben lässt sich keine Summe rechnen — Zone und Positionen prüfen oder Inhaber fragen.',
     );
     expect(placeField().getAttribute('aria-invalid')).not.toBe('true');
   });
 
-  it('markiert den Ort nicht, wenn die Vorschau nur „geschlossen“ meldet', async () => {
+  it('markiert die Zone nicht, wenn die Vorschau nur „geschlossen“ meldet', async () => {
     await deliveryAt(fakeApi({ preview: (draft) => deliveryClosed(draft) }), 'Altdorf (erfunden)');
 
     expect(placeField().getAttribute('aria-invalid')).not.toBe('true');
   });
 });
 
-describe('NewOrderPage Lieferung: Hinweise am Ort', () => {
+describe('NewOrderPage Lieferung: Hinweise an der Zone', () => {
   async function stepWith(result: GetDeliveryPlacesResult): Promise<void> {
     renderView(fakeApi({ places: () => result }));
     await advance();
@@ -2432,25 +2435,25 @@ describe('NewOrderPage Lieferung: Hinweise am Ort', () => {
     await advance();
   }
 
-  it('hängt „nicht wählbar“ per Beschreibung an den Ort', async () => {
+  it('hängt „nicht wählbar“ per Beschreibung an die Zone', async () => {
     await stepWith({ status: 'ok', places: PLACES.places, incompleteCount: 2 });
 
     expect(descriptionOf(placeField())).toContain(
-      '2 Orte des Liefergebiets sind nicht wählbar — beim Inhaber melden.',
+      '2 Zonen des Liefergebiets sind nicht wählbar — beim Inhaber melden.',
     );
   });
 
-  it('hängt „Kein Liefergebiet eingerichtet“ per Beschreibung an den Ort', async () => {
+  it('hängt „Kein Liefergebiet eingerichtet“ per Beschreibung an die Zone', async () => {
     await stepWith({ status: 'ok', places: [], incompleteCount: 0 });
 
     expect(descriptionOf(placeField())).toContain('Kein Liefergebiet eingerichtet');
   });
 
-  it('nennt bei leerer Liste mit nicht wählbaren Orten deren Zahl statt „kein Liefergebiet“', async () => {
+  it('nennt bei leerer Liste mit nicht wählbaren Zonen deren Zahl statt „kein Liefergebiet“', async () => {
     await stepWith({ status: 'ok', places: [], incompleteCount: 3 });
 
     expect(descriptionOf(placeField())).toContain(
-      '3 Orte des Liefergebiets sind nicht wählbar — beim Inhaber melden. Bis dahin als Abholung aufnehmen.',
+      '3 Zonen des Liefergebiets sind nicht wählbar — beim Inhaber melden. Bis dahin als Abholung aufnehmen.',
     );
     expect(panelText()).not.toContain('Kein Liefergebiet eingerichtet');
   });
@@ -2467,7 +2470,7 @@ describe('NewOrderPage Lieferung: Hinweise am Ort', () => {
     expect(screen.queryByRole('button', { name: 'Zu Abholung wechseln' })).toBeNull();
   });
 
-  it('vergisst die Meldung am Ort beim Wechsel weg von Lieferung', async () => {
+  it('vergisst die Meldung an der Zone beim Wechsel weg von Lieferung', async () => {
     await deliveryWithFunghi(fakeApi());
     await fillContact();
     fireEvent.click(createButton());
@@ -2593,7 +2596,7 @@ function pickupRejected(): PreviewOrderResult {
 describe('NewOrderPage Lieferung: Ablehnung nach dem Zurückschalten', () => {
   const TOGGLE_BACK = 'Testhilfe: Eingabe wechseln';
 
-  it('reagiert auf eine Ablehnung, die nach dem Zurückschalten ankommt: keine Summe, neue Vorschau, Fokus am Ort, Knopf gesperrt', async () => {
+  it('reagiert auf eine Ablehnung, die nach dem Zurückschalten ankommt: keine Summe, neue Vorschau, Fokus an der Zone, Knopf gesperrt', async () => {
     let reject: () => void = () => undefined;
     const fake = fakeApi({
       preview: (draft, call) => (call === 1 ? deliveryAccepted(draft) : deliveryOutside(draft)),
@@ -2698,7 +2701,7 @@ describe('NewOrderPage Lieferung: Ansagen nach Erholung und beim Einhängen', ()
     expect(liveTexts().join(' ')).not.toContain('erreicht');
   });
 
-  it('sagt bei schnellen Ortswechseln höchstens einmal „wird geprüft“ an, wenn die Anfrage hinausgeht', async () => {
+  it('sagt bei schnellen Zonenwechseln höchstens einmal „wird geprüft“ an, wenn die Anfrage hinausgeht', async () => {
     // Die Antwort bleibt aus, damit die Ansage nicht im selben Zeichnen von der Zone ersetzt wird.
     const fake = fakeApi({ preview: () => new Promise<PreviewOrderResult>(() => undefined) });
     await deliveryWithFunghi(fake);
@@ -2708,7 +2711,7 @@ describe('NewOrderPage Lieferung: Ansagen nach Erholung und beim Einhängen', ()
     await advance(100);
     choosePlace('Teststadt-Mitte (erfunden)');
     await advance(100);
-    choosePlace('Neudorf (erfunden) (99912)');
+    choosePlace('Neudorf/Nord (erfunden)');
     await advance(DELAY_MS);
 
     expect(said.read().filter((text) => text === 'Liefergebiet wird geprüft …')).toHaveLength(1);
@@ -2716,15 +2719,15 @@ describe('NewOrderPage Lieferung: Ansagen nach Erholung und beim Einhängen', ()
   });
 });
 
-describe('NewOrderPage Lieferung: Beschreibung am Ort ohne Doppelungen', () => {
-  it('hängt den Abhol-Hinweis nicht an den Ort', async () => {
+describe('NewOrderPage Lieferung: Beschreibung an der Zone ohne Doppelungen', () => {
+  it('hängt den Abhol-Hinweis nicht an die Zone', async () => {
     renderView(fakeApi());
     await advance();
 
     expect(descriptionOf(placeField())).not.toContain(OUTSIDE_HINT);
   });
 
-  it('nennt am Ort bei Feldfehler und Ablehnung der Vorschau den Grund nur einmal', async () => {
+  it('nennt an der Zone bei Feldfehler und Ablehnung der Vorschau den Grund nur einmal', async () => {
     const fake = fakeApi({
       preview: (draft, call) => (call === 1 ? deliveryAccepted(draft) : deliveryOutside(draft)),
       create: () => ({ status: 'rejected', error: 'outside_delivery_area', paths: [] }),
@@ -2739,20 +2742,20 @@ describe('NewOrderPage Lieferung: Beschreibung am Ort ohne Doppelungen', () => {
     expect(description.match(/Außerhalb des Liefergebiets/g)).toHaveLength(1);
   });
 
-  it('beschreibt den Ort bei „Orte nicht geladen“ ohne den Knopf', async () => {
+  it('beschreibt die Zone bei „Zonen nicht geladen“ ohne den Knopf', async () => {
     renderView(fakeApi({ places: () => ({ status: 'network' }) }));
     await advance();
 
-    expect(descriptionOf(placeField())).toContain('Orte nicht geladen');
-    expect(descriptionOf(placeField())).not.toContain('Orte neu laden');
+    expect(descriptionOf(placeField())).toContain('Zonen nicht geladen');
+    expect(descriptionOf(placeField())).not.toContain('Zonen neu laden');
   });
 
-  it('sagt bei abgelaufener Anmeldung, dass die Orte danach neu geladen werden', async () => {
+  it('sagt bei abgelaufener Anmeldung, dass die Zonen danach neu geladen werden', async () => {
     renderView(fakeApi({ places: () => ({ status: 'session_expired' }) }));
     await advance();
     toAddressStep();
 
-    expect(panelText()).toContain('Nach der Anmeldung werden die Orte neu geladen.');
+    expect(panelText()).toContain('Nach der Anmeldung werden die Zonen neu geladen.');
     expect(panelText()).not.toContain('Erneut laden');
   });
 });
@@ -3002,7 +3005,7 @@ describe('NewOrderPage Lieferung: Ablehnung als neue Fassung der Vorschau', () =
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Erneut versuchen' }));
   });
 
-  it('verarbeitet eine Ablehnung auch unter StrictMode: keine Summe, Fokus am Ort', async () => {
+  it('verarbeitet eine Ablehnung auch unter StrictMode: keine Summe, Fokus an der Zone', async () => {
     const fake = fakeApi({
       preview: (draft, call) =>
         call === 1 ? deliveryAccepted(draft) : new Promise<PreviewOrderResult>(() => undefined),
@@ -3103,7 +3106,7 @@ const OVER_LIMIT_SAID = 'Über der Obergrenze für eine Bestellung.';
 const FUNGHI_TWO = '23 Pizza Funghi (erfunden), groß: 2';
 
 describe('NewOrderPage Lieferung: ein Satz zum Stand', () => {
-  it('sagt nach dem Einhängen mit Ort und leerem Zettel den Stand zum ersten Artikel genau einmal an', async () => {
+  it('sagt nach dem Einhängen mit Zone und leerem Zettel den Stand zum ersten Artikel genau einmal an', async () => {
     const said = recordAnnouncements();
     const fake = fakeApi();
     renderView(fake, { initialDraft: ok(setPlace(createDraft(DRAFT_ID, 'delivery'), ALTDORF)) });
@@ -3839,7 +3842,7 @@ function deliveryNotSetUp(draft: OrderQuoteDraft): PreviewOrderResult {
   return { status: 'ok', preview };
 }
 
-describe('NewOrderPage Lieferung: abgelehnter Ort nennt den Weg zur Abholung', () => {
+describe('NewOrderPage Lieferung: abgelehnter Zone nennt den Weg zur Abholung', () => {
   const WAY_SAID = 'Bestellart oben umstellbar, sobald die Tastatur zu ist.';
   const WAY_SHOWN = 'Oben auf Abholung umstellen.';
 
@@ -3931,7 +3934,7 @@ describe('NewOrderPage Lieferung: abgelehnter Ort nennt den Weg zur Abholung', (
     });
   }
 
-  it('bei angenommenem Ort bleibt der Hinweis unverknüpft und außerhalb der Zonenbox', async () => {
+  it('bei angenommener Zone bleibt der Hinweis unverknüpft und außerhalb der Zonenbox', async () => {
     await deliveryAt(
       fakeApi({ preview: (draft) => deliveryAccepted(draft) }),
       'Altdorf (erfunden)',
@@ -3947,7 +3950,7 @@ describe('NewOrderPage Lieferung: abgelehnter Ort nennt den Weg zur Abholung', (
     expect(screen.getByText(OUTSIDE_HINT).closest('.zone--out')).toBeNull();
   });
 
-  it('die Ansage nennt den Weg nicht, wenn der Ort angenommen ist', async () => {
+  it('die Ansage nennt den Weg nicht, wenn die Zone angenommen ist', async () => {
     const said = recordAnnouncements();
     await deliveryAt(
       fakeApi({ preview: (draft) => deliveryAccepted(draft) }),
@@ -3957,13 +3960,15 @@ describe('NewOrderPage Lieferung: abgelehnter Ort nennt den Weg zur Abholung', (
     expect(said.read().join(' ')).not.toContain(WAY_SAID);
   });
 
-  it('im gesperrten Entwurf steht weder der Hinweis da noch hängt er am Ort', async () => {
+  it('im gesperrten Entwurf steht weder der Hinweis da noch hängt er an der Zone', async () => {
     renderView(fakeApi({ preview: (draft) => deliveryOutside(draft) }), {
       initialDraft: lockedDelivery(),
     });
     await advance(DELAY_MS);
 
     expect(screen.queryByText(OUTSIDE_HINT)).toBeNull();
-    expect(descriptionOf(screen.getByRole('textbox', { name: 'Ort' }))).not.toContain(OUTSIDE_HINT);
+    expect(descriptionOf(screen.getByRole('textbox', { name: 'Zone' }))).not.toContain(
+      OUTSIDE_HINT,
+    );
   });
 });

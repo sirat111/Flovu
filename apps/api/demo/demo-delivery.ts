@@ -79,9 +79,9 @@ export async function demoDelivery(migrator: Migrator, ui: DemoUi): Promise<void
     );
     const { places, incomplete } = DeliveryPlacesResponseSchema.parse(placesRes.json());
     for (const place of places) {
-      ui.print(`       • ${place.display_name} — PLZ ${place.postal_code}`);
+      ui.print(`       • ${place.name} — PLZ ${place.postal_code}`);
     }
-    const names = places.map((p) => p.display_name);
+    const names = places.map((p) => p.name);
     ui.check(
       names.includes(NORTH) && names.includes(SOUTH),
       'Zwei Zonen auf derselben PLZ stehen unter ihrem Namen da',
@@ -105,26 +105,26 @@ export async function demoDelivery(migrator: Migrator, ui: DemoUi): Promise<void
       }),
     );
     const { suggestions } = StreetSearchResponseSchema.parse(searchRes.json());
-    const nameOf = new Map(places.map((p) => [p.place_id, p.display_name]));
+    const nameOf = new Map(places.map((p) => [p.zone_id, p.name]));
     for (const s of suggestions) {
       const place =
-        s.place_id === null ? 'Ort selbst wählen' : `Ort ${nameOf.get(s.place_id) ?? '—'}`;
+        s.zone_id === null ? 'Zone selbst wählen' : `Zone ${nameOf.get(s.zone_id) ?? '—'}`;
       ui.print(`       • ${s.street}, ${s.postal_code} ${s.city ?? ''} → ${place}`);
     }
-    const placeNamed = (name: string) => places.find((p) => p.display_name === name)?.place_id;
+    const placeNamed = (name: string) => places.find((p) => p.name === name)?.zone_id;
     const avenue = suggestions.find((s) => s.street === 'Kastanienallee (erfunden)');
     ui.check(
-      avenue !== undefined && avenue.place_id === placeNamed(NORTH),
+      avenue !== undefined && avenue.zone_id === placeNamed(NORTH),
       'Eine Straße, deren Ortsteil wie eine Zone heißt, bekommt genau diese Zone',
     );
     const lane = suggestions.find((s) => s.street === 'Kastanienweg (erfunden)');
     ui.check(
-      lane !== undefined && lane.place_id === null,
+      lane !== undefined && lane.zone_id === null,
       'Eine Straße ohne Ortsteil auf einer geteilten PLZ bekommt keinen Ort',
     );
     const square = suggestions.find((s) => s.street === 'Kastanienplatz (erfunden)');
     ui.check(
-      square !== undefined && square.place_id === placeNamed(VILLAGE),
+      square !== undefined && square.zone_id === placeNamed(VILLAGE),
       'Eine Straße auf der PLZ einer einzigen Zone bekommt diese Zone',
     );
     ui.check(

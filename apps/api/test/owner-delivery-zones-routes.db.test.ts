@@ -306,11 +306,9 @@ describe('owner delivery zone routes', () => {
         headers: { cookie: a.session.cookie },
       });
       expect(DeliveryPlacesResponseSchema.parse(places.json()).places).toContainEqual({
-        place_id: zoneId,
         zone_id: zoneId,
+        name: 'Neuort (erfunden)',
         postal_code: '98792',
-        district: 'Neuort (erfunden)',
-        display_name: 'Neuort (erfunden)',
       });
     });
   });

@@ -159,7 +159,7 @@ function navBar(page: Page): Locator {
 }
 
 function placeField(page: Page): Locator {
-  return page.getByRole('combobox', { name: 'Ort' });
+  return page.getByRole('combobox', { name: 'Zone' });
 }
 
 function streetBox(page: Page): Locator {

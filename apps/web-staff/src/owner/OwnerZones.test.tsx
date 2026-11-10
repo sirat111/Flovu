@@ -47,7 +47,7 @@ const READ: DeliveryZonesResponse = {
       min_order_cents: 2000,
     },
   ],
-  incomplete: [{ place_id: SOUTH, zone_id: SOUTH, problem: 'zone_incomplete' }],
+  incomplete: [{ zone_id: SOUTH, problem: 'zone_incomplete' }],
   pickup_time_minutes: 20,
   delivery_raster_minutes: [15, 30, 45, 60],
   pickup_raster_minutes: [10, 20, 30],
@@ -168,7 +168,7 @@ describe('OwnerZones: Karten', () => {
         zones: {
           ...READ,
           zones: [legacy],
-          incomplete: [{ place_id: ALONE, zone_id: ALONE, problem: 'postal_code_missing' }],
+          incomplete: [{ zone_id: ALONE, problem: 'postal_code_missing' }],
         },
       }),
     );
@@ -181,7 +181,7 @@ describe('OwnerZones: Karten', () => {
     renderZones(
       fakeApi({
         status: 'ok',
-        zones: { ...READ, incomplete: [{ place_id: NORTH, problem: 'invalid_area' }] },
+        zones: { ...READ, incomplete: [{ zone_id: NORTH, problem: 'invalid_entry' }] },
       }),
     );
     const note = (await screen.findByText(NORTH_NAME, { selector: '.note b' })).closest('.note');

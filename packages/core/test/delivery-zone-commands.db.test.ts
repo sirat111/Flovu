@@ -435,11 +435,9 @@ describe('delivery zone maintenance commands', () => {
       expect(places).toEqual({
         places: [
           {
-            place_id: zoneId,
             zone_id: zoneId,
+            name: NORTH.name,
             postal_code: '99921',
-            district: NORTH.name,
-            display_name: NORTH.name,
           },
         ],
         incomplete: [],
@@ -575,8 +573,8 @@ describe('delivery zone maintenance commands', () => {
       expect(read.incomplete).toHaveLength(2);
       expect(read.incomplete).toEqual(
         expect.arrayContaining([
-          { place_id: incomplete, zone_id: incomplete, problem: 'zone_incomplete' },
-          { place_id: noPostal, zone_id: noPostal, problem: 'postal_code_missing' },
+          { zone_id: incomplete, problem: 'zone_incomplete' },
+          { zone_id: noPostal, problem: 'postal_code_missing' },
         ]),
       );
       expect(read.pickup_time_minutes).toBe(20);

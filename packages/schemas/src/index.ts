@@ -291,6 +291,7 @@ export {
 export {
   DeliveryAddressSchema,
   type DeliveryAddress,
+  MAX_CITY_DISTRICT_LENGTH,
   MAX_FLOOR_LENGTH,
   MAX_HOUSE_NUMBER_LENGTH,
   MAX_STREET_LENGTH,
@@ -856,7 +857,7 @@ export {
 export {
   DeliveryPlaceSchema,
   type DeliveryPlace,
-  MAX_PLACE_DISPLAY_NAME_LENGTH,
+  DELIVERY_PLACE_PROBLEMS,
   DeliveryPlaceIssueSchema,
   type DeliveryPlaceIssue,
   DeliveryPlacesResponseSchema,

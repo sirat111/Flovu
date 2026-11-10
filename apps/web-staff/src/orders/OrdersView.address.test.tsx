@@ -301,14 +301,14 @@ describe('Knopf „Adresse nachtragen“ im Detailblatt', () => {
 });
 
 describe('Das Blatt', () => {
-  it('nennt Bestellung, Ort und dass nichts sich am Betrag ändert; der Fokus steht in der leeren Straße', async () => {
+  it('nennt Bestellung, Zone und dass nichts sich am Betrag ändert; der Fokus steht in der leeren Straße', async () => {
     renderView(makeApi({}).api);
 
     const sheet = await openAddressSheet();
 
     expect(sheet.textContent).toContain(`Bestellung ${NUMBER} · Lieferung`);
     expect(sheet.textContent).toContain(
-      `Ort: ${DISTRICT}. Der Ort bleibt, die Summe ändert sich nicht.`,
+      `Zone: ${DISTRICT}. Die Zone bleibt, die Summe ändert sich nicht.`,
     );
     expect(sheet.textContent).toContain(FINAL_TEXT);
     expect(document.activeElement).toBe(streetOf(sheet));
@@ -451,7 +451,7 @@ describe('Dialog', () => {
     expect(within(sheet).queryByRole('alert')).toBeNull();
   });
 
-  it('nennt den späteren Korrekturweg beim Öffnen, aber nicht Name oder Ort; Straße und Hausnummer heißen Pflicht', async () => {
+  it('nennt den späteren Korrekturweg beim Öffnen, aber nicht Name oder Zone; Straße und Hausnummer heißen Pflicht', async () => {
     renderView(makeApi({}).api);
 
     const sheet = await openAddressSheet();

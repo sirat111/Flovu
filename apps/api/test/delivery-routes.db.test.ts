@@ -59,13 +59,15 @@ describe('delivery place routes', () => {
       });
       expect(res.statusCode).toBe(200);
       const { places } = DeliveryPlacesResponseSchema.parse(res.json());
-      expect(places.map((p) => [p.postal_code, p.district, p.display_name]).sort()).toEqual([
-        ['98781', DELIVERY_WEST, DELIVERY_WEST],
-        ['98782', DELIVERY_VILLAGE, DELIVERY_VILLAGE],
+      expect(places.map((p) => [p.postal_code, p.name]).sort()).toEqual([
+        ['98781', DELIVERY_WEST],
+        ['98782', DELIVERY_VILLAGE],
       ]);
-      // Je Zone ein Ort, mit der ID der Zone.
+      // Je Zone ein Eintrag mit ihrer ID, nur Name und PLZ dazu.
       expect(places.map((p) => p.zone_id).sort()).toEqual([...a.zoneIds].sort());
-      expect(places.every((p) => p.place_id === p.zone_id)).toBe(true);
+      expect(places.every((p) => Object.keys(p).sort().join() === 'name,postal_code,zone_id')).toBe(
+        true,
+      );
       expect(res.body).not.toContain('Fremdteil');
       expect(res.body).not.toContain('98789');
       for (const zoneId of b.zoneIds) expect(res.body).not.toContain(zoneId);
@@ -124,7 +126,7 @@ describe('delivery place routes', () => {
       const { suggestions } = StreetSearchResponseSchema.parse(res.json());
       expect(suggestions.map((s) => s.postal_code).sort()).toEqual(['98781', '98782']);
       for (const s of suggestions) {
-        const place = places.find((p) => p.place_id === s.place_id);
+        const place = places.find((p) => p.zone_id === s.zone_id);
         expect(place?.postal_code).toBe(s.postal_code);
       }
       // Die PLZ von B wird A nie vorgeschlagen.
@@ -233,7 +235,7 @@ describe('delivery place routes', () => {
         expect(res.statusCode).toBe(200);
         const body = DeliveryPlacesResponseSchema.parse(res.json());
         expect(body.places.map((p) => p.postal_code)).toEqual(['98783']);
-        expect(body.incomplete.map((e) => e.problem)).toEqual(['ambiguous_area', 'ambiguous_area']);
+        expect(body.incomplete.map((e) => e.problem)).toEqual(['ambiguous_name', 'ambiguous_name']);
       }
     } finally {
       await app.close();
@@ -245,14 +247,14 @@ describe('delivery place routes', () => {
           typeof entry === 'object' &&
           entry !== null &&
           'msg' in entry &&
-          entry.msg === 'delivery places: area skipped',
+          entry.msg === 'delivery places: zone skipped',
       );
     expect(warnings).toHaveLength(2);
     for (const entry of warnings) {
       expect(entry).toMatchObject({
         tenant_id: f.tenantId,
-        place_id: expect.any(String),
-        problem: 'ambiguous_area',
+        zone_id: expect.any(String),
+        problem: 'ambiguous_name',
       });
     }
     expect(lines.join('\n')).not.toContain('Süd-Ecke');
@@ -300,20 +302,17 @@ describe('delivery place routes', () => {
         });
         expect(res.statusCode).toBe(200);
         const body = DeliveryPlacesResponseSchema.parse(res.json());
-        expect(body.incomplete.map((e) => e.problem)).toEqual(['invalid_area', 'invalid_area']);
+        expect(body.incomplete.map((e) => e.problem)).toEqual(['invalid_entry', 'invalid_entry']);
         expect(res.body).not.toContain('Kaputt');
       }
     } finally {
       await app.close();
     }
-    expect(warnings(lines, 'delivery places: area skipped', f.tenantId)).toEqual([
+    expect(warnings(lines, 'delivery places: zone skipped', f.tenantId)).toEqual([
       expect.objectContaining({
-        problem: 'invalid_area',
-        place_id: expect.any(String),
-        issues: [
-          { path: 'district', code: 'invalid_format' },
-          { path: 'display_name', code: 'invalid_format' },
-        ],
+        problem: 'invalid_entry',
+        zone_id: expect.any(String),
+        issues: [{ path: 'name', code: 'invalid_format' }],
       }),
     ]);
     expect(
@@ -349,7 +348,7 @@ describe('delivery place routes', () => {
       });
       expect(res.statusCode).toBe(200);
       const body = DeliveryPlacesResponseSchema.parse(res.json());
-      expect(body.places.map((p) => [p.postal_code, p.display_name])).toEqual([
+      expect(body.places.map((p) => [p.postal_code, p.name])).toEqual([
         ['98780', 'Bruchweg-Viertel (erfunden)'],
       ]);
       expect(body.incomplete).toEqual([]);
@@ -387,18 +386,15 @@ describe('delivery place routes', () => {
     } finally {
       await app.close();
     }
-    expect(warnings(lines, 'delivery places: area skipped', f.tenantId)).toEqual([
+    expect(warnings(lines, 'delivery places: zone skipped', f.tenantId)).toEqual([
       expect.objectContaining({
-        place_id: broken,
-        issues: [
-          { path: 'district', code: 'invalid_format' },
-          { path: 'display_name', code: 'invalid_format' },
-        ],
+        zone_id: broken,
+        issues: [{ path: 'name', code: 'invalid_format' }],
       }),
       expect.objectContaining({
-        place_id: broken,
+        zone_id: broken,
         // Der neue Grund: zu lang.
-        issues: expect.arrayContaining([{ path: 'district', code: 'too_big' }]),
+        issues: expect.arrayContaining([{ path: 'name', code: 'too_big' }]),
       }),
     ]);
   });
@@ -446,7 +442,7 @@ describe('delivery place routes', () => {
       ).suggestions;
       const own = found.find((s) => s.postal_code === '98789');
       expect(own).toBeDefined();
-      expect(own?.place_id).toBe(places.find((p) => p.postal_code === '98789')?.place_id);
+      expect(own?.zone_id).toBe(places.find((p) => p.postal_code === '98789')?.zone_id);
     } finally {
       await app.close();
     }

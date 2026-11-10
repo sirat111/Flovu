@@ -96,6 +96,8 @@ function ticket(page: Page): Locator {
 
 const FUNGHI = 'Pizza Funghi (erfunden)';
 const ALTDORF = 'Altdorf (erfunden)';
+// Der Eintrag der Zonenauswahl: Name, PLZ dahinter (ADR 0053).
+const ALTDORF_OPTION = `${ALTDORF} · 99911`;
 
 // Nur in der Karte: nach dem Aufnehmen steht die Pizza auch im Zettel.
 function funghiLarge(page: Page): Locator {
@@ -287,7 +289,7 @@ async function createDeliveryWithManualTotal(
   await page.getByRole('combobox', { name: 'Straße', exact: true }).fill('Linienweg (erfunden)');
   await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
   const preview = page.waitForResponse(isPreviewWithPlace);
-  await page.getByRole('combobox', { name: 'Ort' }).selectOption({ label: ALTDORF });
+  await page.getByRole('combobox', { name: 'Zone' }).selectOption({ label: ALTDORF_OPTION });
   const body: unknown = await (await preview).json();
   const computed = numberAt(body, ['quote', 'charge', 'computed_total_cents']);
   const fee = numberAt(body, ['quote', 'delivery', 'terms', 'delivery_fee_cents']);
@@ -450,7 +452,7 @@ test.describe('Annahme · Gesamtpreis von Hand', () => {
     await page.getByRole('combobox', { name: 'Straße', exact: true }).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
     const preview = page.waitForResponse(isPreviewWithPlace);
-    await page.getByRole('combobox', { name: 'Ort' }).selectOption({ label: ALTDORF });
+    await page.getByRole('combobox', { name: 'Zone' }).selectOption({ label: ALTDORF_OPTION });
     const body: unknown = await (await preview).json();
     const computed = numberAt(body, ['quote', 'charge', 'computed_total_cents']);
     const fee = numberAt(body, ['quote', 'delivery', 'terms', 'delivery_fee_cents']);

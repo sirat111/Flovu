@@ -7,6 +7,7 @@ import {
   OrderingMenuSchema,
   type AmendOrderBody,
   type ChangeOrderNoteBody,
+  type DeliveryPlacesResponse,
   type OpenOrderListItem,
   type OrderDetail,
   type OrderListView,
@@ -86,18 +87,14 @@ const MENU = OrderingMenuSchema.parse({
 const PLACES = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: PLACE_NORTH,
-      zone_id: ZONE,
+      zone_id: PLACE_NORTH,
+      name: 'Nordviertel (erfunden)',
       postal_code: '99901',
-      district: 'Nordviertel (erfunden)',
-      display_name: 'Nordviertel (erfunden)',
     },
     {
-      place_id: PLACE_SOUTH,
-      zone_id: ZONE,
+      zone_id: PLACE_SOUTH,
+      name: 'Suedviertel (erfunden)',
       postal_code: '99902',
-      district: 'Suedviertel (erfunden)',
-      display_name: 'Suedviertel (erfunden)',
     },
   ],
   incomplete: [],
@@ -171,7 +168,8 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
         floor: null,
       },
     },
-    delivery: { zone_name: 'Zone Nord', fee_cents: 250 },
+    // Die Zone der Bestellung, wie der Server sie nennt; sie steht in der Auswahl (ADR 0053).
+    delivery: { zone_name: 'Nordviertel (erfunden)', fee_cents: 250 },
     delivery_address_pending: false,
     ended_at: null,
     reason_code: null,
@@ -320,10 +318,12 @@ interface Options {
   readonly amendAnswers?: readonly AmendOrderOutcome[];
   readonly noteAnswers?: readonly ChangeOrderNoteOutcome[];
   readonly preview?: (draft: OrderQuoteDraft) => PreviewOrderResult;
+  readonly places?: DeliveryPlacesResponse['places'];
 }
 
 function makeApis({
   details = [detail()],
+  places = PLACES.places,
   amendAnswers = [{ status: 'ok', revision: 2, changed: true, warnings: [] }],
   noteAnswers = [{ status: 'ok', changed: true }],
   preview,
@@ -391,7 +391,7 @@ function makeApis({
   };
   const ordering: NewOrderApi = {
     getMenu: async () => ({ status: 'ok', menu: MENU }),
-    getDeliveryPlaces: async () => ({ status: 'ok', places: PLACES.places, incompleteCount: 0 }),
+    getDeliveryPlaces: async () => ({ status: 'ok', places, incompleteCount: 0 }),
     previewOrder: async (draft) => {
       previews.push(draft);
       if (preview !== undefined) return preview(draft);
@@ -1528,7 +1528,7 @@ describe('changing the order type', () => {
     fireEvent.change(within(page).getByRole('textbox', { name: 'Hausnummer' }), {
       target: { value: '5R' },
     });
-    fireEvent.change(within(page).getByLabelText('Ort'), { target: { value: PLACE_SOUTH } });
+    fireEvent.change(within(page).getByLabelText('Zone'), { target: { value: PLACE_SOUTH } });
     await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBeNull());
     fireEvent.click(saveButton(page));
 
@@ -1551,6 +1551,63 @@ describe('changing the address', () => {
     await within(page).findByRole('heading', { name: 'Adresse ändern' });
   }
 
+  // ADR 0053: Beim Ändern gilt die gespeicherte Zone der Bestellung; wird sie nicht mehr angeboten, wählt die
+  // Annahme neu, auch wenn eine andere Zone auf derselben PLZ liegt.
+  const NOT_OFFERED_ANY_MORE = {
+    places: [
+      {
+        zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000003',
+        name: 'Nordviertel/West (erfunden)',
+        postal_code: '99901',
+      },
+      { zone_id: PLACE_SOUTH, name: 'Nordviertel/Ost (erfunden)', postal_code: '99901' },
+    ],
+  } as const;
+  const WEST = NOT_OFFERED_ANY_MORE.places[0].zone_id;
+
+  it('a zone no longer offered asks to choose the zone anew, then sends the chosen one', async () => {
+    const apis = makeApis(NOT_OFFERED_ANY_MORE);
+    renderView(apis);
+    const page = await openAmend();
+    expect(
+      within(page).getByText(/Zone neu wählen: Die Zone der Bestellung wird nicht mehr angeboten/),
+    ).toBeTruthy();
+    await openAddressStep(page);
+
+    const zone = within(page).getByLabelText('Zone');
+    if (!(zone instanceof HTMLSelectElement)) throw new Error('Zone ist keine Auswahl');
+    expect(zone.value).toBe('');
+    const note = within(page).getByText(
+      'Die Zone Nordviertel (erfunden) wird nicht mehr angeboten. Bitte die Zone neu wählen.',
+    );
+    expect(zone.getAttribute('aria-describedby')?.split(' ')).toContain(note.id);
+
+    fireEvent.change(zone, { target: { value: WEST } });
+    expect(within(page).queryByText(/wird nicht mehr angeboten/)).toBeNull();
+    await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBeNull());
+    fireEvent.click(saveButton(page));
+
+    await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
+    expect(apis.amendSent[0]).toMatchObject({
+      delivery_address: { postal_code: '99901', city_district: 'Nordviertel/West (erfunden)' },
+    });
+    expect(JSON.stringify(apis.amendSent[0])).not.toContain(WEST);
+  });
+
+  it('only positions changed while the zone is to be chosen: saving is blocked and leads to the address', async () => {
+    const apis = makeApis(NOT_OFFERED_ANY_MORE);
+    renderView(apis);
+    const page = await openAmend();
+    fireEvent.click(moreOf(page));
+
+    await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBe('true'));
+    expect(page.textContent).toContain('Bitte zuerst die Zone neu wählen.');
+    fireEvent.click(saveButton(page));
+
+    await within(page).findByRole('heading', { name: 'Adresse ändern' });
+    expect(apis.amendSent).toEqual([]);
+  });
+
   it('a new address goes whole with a new place, marked as new on the ticket', async () => {
     const apis = makeApis();
     renderView(apis);
@@ -1560,7 +1617,7 @@ describe('changing the address', () => {
     fireEvent.change(within(page).getByRole('textbox', { name: 'Hausnummer' }), {
       target: { value: '9R' },
     });
-    fireEvent.change(within(page).getByLabelText('Ort'), { target: { value: PLACE_SOUTH } });
+    fireEvent.change(within(page).getByLabelText('Zone'), { target: { value: PLACE_SOUTH } });
 
     expect(await within(page).findByText('neu')).toBeTruthy();
     await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBeNull());
@@ -1578,7 +1635,7 @@ describe('changing the address', () => {
     renderView(apis);
     const page = await openAmend();
     await openAddressStep(page);
-    fireEvent.change(within(page).getByLabelText('Ort'), { target: { value: PLACE_SOUTH } });
+    fireEvent.change(within(page).getByLabelText('Zone'), { target: { value: PLACE_SOUTH } });
 
     await within(page).findAllByText(/Außerhalb des Liefergebiets/);
     await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBe('true'));
@@ -1595,7 +1652,7 @@ describe('changing the address', () => {
     renderView(apis);
     const page = await openAmend();
     await openAddressStep(page);
-    fireEvent.change(within(page).getByLabelText('Ort'), { target: { value: PLACE_SOUTH } });
+    fireEvent.change(within(page).getByLabelText('Zone'), { target: { value: PLACE_SOUTH } });
     await waitFor(() => expect(saveButton(page).getAttribute('aria-disabled')).toBeNull());
     fireEvent.click(saveButton(page));
 

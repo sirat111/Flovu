@@ -279,10 +279,10 @@ test.describe('Annahme · Neue Bestellung außerhalb der Öffnungszeit', () => {
       .click();
     await chooseDuration(page);
     await expect(ticket(page).locator('.sum')).not.toContainText('Liefergebühr');
-    const place = page.getByRole('combobox', { name: 'Ort' });
+    const place = page.getByRole('combobox', { name: 'Zone' });
     await expect(place).toBeEnabled();
     const answer = page.waitForResponse(isPreview);
-    await place.selectOption({ label: 'Altdorf (erfunden)' });
+    await place.selectOption({ label: 'Altdorf (erfunden) · 99911' });
     const withPlace: unknown = await (await answer).json();
     expect(withPlace).toMatchObject({ quote: { open: false, charge: null } });
     expect(JSON.stringify(withPlace)).not.toContain('"delivery":');

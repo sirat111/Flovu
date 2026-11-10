@@ -69,14 +69,14 @@ const ANSWER: StreetSearchResponse = StreetSearchResponseSchema.parse({
       city: 'Teststadt (erfunden)',
       district: 'Altdorf (erfunden)',
       postal_code: '99911',
-      place_id: PLACE_ALTDORF,
+      zone_id: PLACE_ALTDORF,
     },
     {
       street: 'Lindenhof (erfunden)',
       city: 'Teststadt (erfunden)',
       district: null,
       postal_code: '99912',
-      place_id: null,
+      zone_id: null,
     },
   ],
 });
@@ -167,6 +167,23 @@ describe('new-order API: searchStreets', () => {
 
     expect(await extraApi.searchStreets(PREFIX)).toEqual({ status: 'error' });
     expect(await noPlaceApi.searchStreets(PREFIX)).toEqual({ status: 'error' });
+  });
+
+  it('nimmt Vorschläge in der alten Form (mit `place_id`) nicht an und meldet `error`', async () => {
+    const old = {
+      suggestions: [
+        {
+          street: 'Linienweg (erfunden)',
+          city: null,
+          district: null,
+          postal_code: '99911',
+          place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+        },
+      ],
+    };
+    const api = createNewOrderApi(stubFetch(() => jsonResponse(200, old)).fetchImpl);
+
+    await expect(api.searchStreets('Lin')).resolves.toMatchObject({ status: 'error' });
   });
 
   it('nimmt nur 200 als Erfolg', async () => {

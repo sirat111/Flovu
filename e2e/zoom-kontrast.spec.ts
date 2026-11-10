@@ -1222,8 +1222,8 @@ for (const { width, height, phones } of [
       await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
       const preview = page.waitForResponse(isPreviewWithPlace);
       await page
-        .getByRole('combobox', { name: 'Ort' })
-        .selectOption({ label: 'Altdorf (erfunden)' });
+        .getByRole('combobox', { name: 'Zone' })
+        .selectOption({ label: 'Altdorf (erfunden) · 99911' });
       expect((await preview).status()).toBe(200);
 
       await expect(sumButton(page)).toContainText(ANY_AMOUNT);

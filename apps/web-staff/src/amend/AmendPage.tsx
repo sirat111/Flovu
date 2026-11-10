@@ -37,7 +37,11 @@ import { BlockedSaidRegion } from '../orders/BlockedSaidRegion';
 import { KEY_REUSED_TEXT, type BlockedSaid } from '../orders/end-actions';
 import { INVISIBLE_CHAR_TEXT, ORDER_TYPE_LABEL, formatCents } from '../orders/format';
 import { ConfirmSheet } from '../new-order/ConfirmSheet';
-import { DeliveryAddressSection, type AddressFieldErrors } from '../new-order/DeliveryFields';
+import {
+  DeliveryAddressSection,
+  placeLabel,
+  type AddressFieldErrors,
+} from '../new-order/DeliveryFields';
 import { PLACE_REJECTION_TEXT, placeSentence } from '../new-order/delivery-format';
 import {
   ItemSearchField,
@@ -81,6 +85,7 @@ import {
   setPlace,
   setStep,
   shownPieceOf,
+  withListedPlace,
   type AddressErrorField,
   type AddressField,
   type DraftEdit,
@@ -103,6 +108,7 @@ import { firstSumSaid, nextAmendSumSaid } from './amend-sum-said';
 import {
   ADDRESS_MISSING_TEXT,
   REVISION_CHANGED_TEXT,
+  ZONE_TO_CHOOSE_TEXT,
   addressChanged,
   applyAmendOutcome,
   beginAmendSend,
@@ -116,6 +122,7 @@ import {
   removeGoneLine,
   saveBlockOf,
   withDraft,
+  zoneToChoose,
   type AmendRejection,
   type AmendTicket,
   type GoneLine,
@@ -149,6 +156,7 @@ const CONNECTION_REASON: Readonly<Record<Exclude<ConnectionStatus, 'online'>, st
 const LOCKED_TEXT = 'Der Zettel ist gesperrt, bis das Ergebnis klar ist.';
 const CONTACT_TEXT = 'Kontakt hier nur zum Lesen.';
 const GAP_TEXT = 'Adresse nachtragen: im Detailblatt der Übersicht.';
+const ZONE_FLAG_TEXT = 'Zone neu wählen: Die Zone der Bestellung wird nicht mehr angeboten.';
 
 const GONE_REASON_TEXT: Readonly<Record<GoneReason, string>> = {
   item: 'Artikel nicht mehr auf der Karte',
@@ -182,9 +190,9 @@ function rejectionText(rejection: AmendRejection): string {
     case 'price_missing':
       return 'Eine Position oder ein Extra hat keinen Preis auf der Karte. Entfernen oder den Inhaber fragen.';
     case 'outside_delivery_area':
-      return `${PLACE_REJECTION_TEXT.outside_delivery_area.title}. Einen anderen Ort wählen oder auf Abholung umstellen.`;
+      return `${PLACE_REJECTION_TEXT.outside_delivery_area.title}. Eine andere Zone wählen oder auf Abholung umstellen.`;
     case 'delivery_unavailable':
-      return `${placeSentence('delivery_unavailable')} Einen anderen Ort wählen oder auf Abholung umstellen.`;
+      return `${placeSentence('delivery_unavailable')} Eine andere Zone wählen oder auf Abholung umstellen.`;
     case 'invalid_input':
       return 'Eine Angabe ist so nicht möglich. Zettel und Adresse prüfen, dann erneut speichern.';
     case 'forbidden_origin':
@@ -441,6 +449,17 @@ function AmendEditor({
   };
   const { draft, submission } = ticket;
   const locked = isTicketLocked(ticket);
+  // Neu geladene Zonen: Der Zettel übernimmt Name und PLZ seiner Zone (gleiche ID), damit Anzeige und Sendung
+  // übereinstimmen; ein neuer Name ändert die Adresse nicht.
+  const listedPlaces = places.state.kind === 'ready' ? places.state.places : null;
+  useEffect(() => {
+    if (listedPlaces === null) return;
+    const current = ticketRef.current;
+    if (isTicketLocked(current)) return;
+    const next = withListedPlace(current.draft, listedPlaces);
+    if (next !== current.draft) setTicket(withDraft(current, next));
+    // Nur bei einer neuen Liste; den Zettel liest der Effekt über die Ref.
+  }, [listedPlaces]);
   const offline = isOffline(connection);
   const connectionReason = connection === 'online' ? null : CONNECTION_REASON[connection];
   const [said, setSaid] = useState<{ readonly text: string; readonly key: number } | null>(null);
@@ -827,7 +846,9 @@ function AmendEditor({
     if (block !== null) {
       say(block);
       // Die fehlende Adresse steht im anderen Schritt: dorthin, sonst hülfe der Tipp nicht weiter.
-      if (block === ADDRESS_MISSING_TEXT && step === 'items') goToStep('customer', 'address');
+      if ((block === ADDRESS_MISSING_TEXT || block === ZONE_TO_CHOOSE_TEXT) && step === 'items') {
+        goToStep('customer', 'address');
+      }
       return;
     }
     void send(crypto.randomUUID());
@@ -938,6 +959,7 @@ function AmendEditor({
   const customer = order.customer;
   const addressLine = whoAddress(ticket);
   const gap = ticket.origin.addressGap && draft.orderType === 'delivery';
+  const zoneFlag = zoneToChoose(ticket);
   const who = (
     <div className="who ticket__who">
       {customer?.contact_name === null || customer?.contact_name === undefined ? null : (
@@ -957,6 +979,7 @@ function AmendEditor({
               </>
             ) : null}
             {gap ? <span className="warn-note ticket__flag">{GAP_TEXT}</span> : null}
+            {zoneFlag ? <span className="warn-note ticket__flag">{ZONE_FLAG_TEXT}</span> : null}
           </span>
           {step === 'items' && !gap && !locked ? (
             <button type="button" className="btn" onClick={() => goToStep('customer', 'address')}>
@@ -1304,6 +1327,7 @@ function AmendEditor({
                   onMoreItems={() => goToStep('items', 'search')}
                   offline={offline}
                   closed={answer !== null && !answer.quote.open}
+                  zoneNote={zoneToChooseText(ticket)}
                 />
               </div>
             )}
@@ -1389,11 +1413,24 @@ function AmendEditor({
   );
 }
 
+// Die Zone der Bestellung wird nicht mehr angeboten (ADR 0053): Die Annahme wählt neu.
+function zoneToChooseText(ticket: AmendTicket): string | null {
+  const zone = ticket.origin.zoneToChoose;
+  return zone === null
+    ? null
+    : `Die Zone ${zone} wird nicht mehr angeboten. Bitte die Zone neu wählen.`;
+}
+
 function whoAddress(ticket: AmendTicket): string | null {
   const { draft } = ticket;
-  if (draft.orderType !== 'delivery' || draft.address.place === null) return null;
+  if (draft.orderType !== 'delivery') return null;
   const { street, houseNumber, floor, place } = draft.address;
-  const line = [`${street.trim()} ${houseNumber.trim()}`.trim(), place.display_name]
+  // Ist die Zone neu zu wählen (ADR 0053), steht die Adresse ohne Zone da; den Grund sagt ein eigener Hinweis.
+  if (place === null && !zoneToChoose(ticket)) return null;
+  const line = [
+    `${street.trim()} ${houseNumber.trim()}`.trim(),
+    place === null ? '' : placeLabel(place),
+  ]
     .filter((part) => part !== '')
     .join(', ');
   return floor.trim() === '' ? line : `${line} · ${floor.trim()}`;
