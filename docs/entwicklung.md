@@ -209,6 +209,8 @@ drizzle-kit lädt die `.env` **nicht** selbst — es erwartet die Datenbank-Vari
 
 **Row-Level-Security von Hand, in derselben Datei.** drizzle-kit erzeugt nur die Tabellen, Indizes und Fremdschlüssel. Die Zeilen-Sicherheit ist sicherheitskritisch und wird **nicht** aus dem Schema abgeleitet: `ENABLE`/`FORCE ROW LEVEL SECURITY`, die Policies über `current_setting('app.tenant_id')` und die exakten `GRANT`s für `fluvo_app` werden **von Hand unten an dieselbe Migrationsdatei** angehängt (siehe `packages/db/migrations/0000_narrow_wolfsbane.sql`). So steht die Tabelle nie ohne ihre Wände da. Keine pauschalen `DEFAULT PRIVILEGES` — jede Tabelle bekommt ihre Rechte einzeln (`order_events` z. B. nur `SELECT`/`INSERT`, append-only).
 
+**Migration 0028 (Lieferzonen, ADR 0053) auf einer bestehenden Entwicklungs-DB:** Sie bricht ab, wenn aktive Lieferzonen eines Restaurants denselben Namen tragen; `drizzle-kit migrate` zeigt die Meldung dazu nicht. Scheitert `pnpm db:migrate` nach diesem Stand ohne Meldung, liegen vermutlich doppelte Zonennamen aus alten Testdaten vor — dann die lokale Datenbank neu aufbauen (`pnpm db:reset`, danach `pnpm seed`).
+
 > **Migrationen nie nachträglich ändern.** Sobald eine Migrationsdatei eingecheckt ist, wird sie nicht mehr bearbeitet (auch nicht der von Hand ergänzte RLS-Teil). Eine Korrektur oder Erweiterung kommt immer als **neue** Migration (`.claude/rules/git.md`).
 
 ## 5. Die Vorführung: `pnpm demo`

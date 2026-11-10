@@ -68,6 +68,7 @@ create policy tenant_isolation on tenants
 - PUBLIC-Rechte auf DB und Schema `public` sind entzogen (`REVOKE ALL … FROM PUBLIC`). Ausnahme: die PostGIS-Referenztabellen (`spatial_ref_sys`, `geometry_columns`, `geography_columns`) behalten bewusst ihr PUBLIC-`SELECT` — reine Nachschlagetabellen ohne Tenant und ohne Personenbezug.
 - **Bewusst keine `DEFAULT PRIVILEGES`.** Jede Migration vergibt die Tabellenrechte für `fluvo_app` selbst und exakt. So bekommt `order_events` nur `SELECT`/`INSERT` (append-only Event-Log, kein `UPDATE`/`DELETE`), statt dass eine Default-Regel pauschal Schreibrechte auf jede neue Tabelle streut.
 - `FORCE ROW LEVEL SECURITY` ist Pflicht, weil `fluvo_migrator` als Eigentümer sonst die Policy umginge (RLS gilt für den Eigentümer ohne `FORCE` nicht).
+- `NO FORCE`/`FORCE` in einer Migration (etwa für eine Datenübernahme über alle Tenants) ist nur innerhalb der Migrator-Transaktion erlaubt und nur mit einem Test, dass `FORCE` danach wieder gilt (Muster: `packages/db/test/delivery-zone-migration.db.test.ts`).
 
 ### DB-Tests
 

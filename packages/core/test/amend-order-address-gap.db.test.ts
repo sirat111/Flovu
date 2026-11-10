@@ -8,7 +8,7 @@ import {
   connectMigrator,
   type DbClient,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOpeningHours,
   seedOrderableItem,
@@ -64,13 +64,13 @@ describe('amendOrder — a delivery address with a gap', () => {
       deliveryFeeCents: FEE,
       minOrderCents: PRICE,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, POSTAL);
     const otherZoneId = await seedDeliveryZone(migrator, tenant.id, {
       name: 'Zone Zwei (erfunden)',
       deliveryFeeCents: OTHER_FEE,
       minOrderCents: PRICE,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, otherZoneId, { postalCode: OTHER_POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, otherZoneId, OTHER_POSTAL);
     await seedOpeningHours(migrator, tenant.id, {
       weekday: 2,
       openTime: '11:00',

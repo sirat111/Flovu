@@ -3,11 +3,9 @@ import {
   connectMigrator,
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
   type DbClient,
 } from '@fluvo/db/testing';
 import {
-  AddDeliveryZoneAreaResponseSchema,
   CreateDeliveryZoneResponseSchema,
   DeliveryPlacesResponseSchema,
   DeliveryZonesResponseSchema,
@@ -25,10 +23,10 @@ import {
   TUESDAY_NOON_BERLIN,
 } from './helpers/preview-fixture.js';
 
-// Lieferzonen pflegen ueber die Routen (FA-17, Q47): Nur der Inhaber kommt durch, und zwar vor jeder Pruefung des
-// Bodys. Tenant, Akteur und Rolle stammen nur aus der Sitzung; ein Fremdfeld ist 400. Eine fremde oder unbekannte
-// ID sieht aus wie „gibt es nicht“ und aendert nichts. Die Annahme rechnet danach sofort mit den neuen Werten.
-// Erfundene Testdaten.
+// Lieferzonen pflegen ueber die Routen (FA-17, Q47, ADR 0053): Eine Zone ist ein benannter Ortsteil mit genau einer
+// PLZ, ihr Name ist im Restaurant eindeutig. Nur der Inhaber kommt durch, und zwar vor jeder Pruefung des Bodys.
+// Tenant, Akteur und Rolle stammen nur aus der Sitzung; ein Fremdfeld ist 400. Eine fremde oder unbekannte ID sieht aus
+// wie „gibt es nicht“ und aendert nichts. Die Annahme rechnet danach sofort mit den neuen Werten. Erfundene Testdaten.
 
 type App = ReturnType<typeof buildApp>;
 
@@ -43,11 +41,13 @@ function post(app: App, url: string, cookie: string | undefined, payload: unknow
 
 const NEW_ZONE = {
   name: 'Zone Route (erfunden)',
+  postal_code: '98793',
   delivery_time_minutes: 45,
   delivery_fee_cents: 350,
   min_order_cents: 2000,
-  areas: [{ postal_code: '98793' }],
 };
+// Name der Zone, die `seedDeliveryFixture` fuer die PLZ 98791 anlegt.
+const FIXTURE_ZONE_NAME = 'Zone 98791 (erfunden)';
 
 describe('owner delivery zone routes', () => {
   let migrator: DbClient;
@@ -82,12 +82,19 @@ describe('owner delivery zone routes', () => {
   }
 
   async function zoneFee(tenantId: string, zoneId: string) {
+    return (await zoneValues(tenantId, zoneId))?.delivery_fee_cents;
+  }
+
+  async function zoneValues(tenantId: string, zoneId: string) {
     return runAsTenant(migrator, tenantId, async () => {
-      const res = await migrator.query<{ delivery_fee_cents: number | null }>(
-        `select delivery_fee_cents from delivery_zones where id = $1`,
-        [zoneId],
-      );
-      return res.rows[0]?.delivery_fee_cents;
+      const res = await migrator.query<{
+        name: string;
+        postal_code: string | null;
+        delivery_fee_cents: number | null;
+      }>(`select name, postal_code, delivery_fee_cents from delivery_zones where id = $1`, [
+        zoneId,
+      ]);
+      return res.rows[0];
     });
   }
 
@@ -102,13 +109,14 @@ describe('owner delivery zone routes', () => {
   }
 
   describe('GET /delivery-zones', () => {
-    it('lists only the own zones with their places', async () => {
+    it('lists only the own zones with their postal code', async () => {
       const read = await zones(ownerA.cookie);
       expect(read.zones.map((z) => z.id)).toContain(a.zoneId);
       expect(read.zones.map((z) => z.id)).not.toContain(b.zoneId);
-      expect(read.zones.find((z) => z.id === a.zoneId)?.areas.map((x) => x.postal_code)).toEqual([
-        '98791',
-      ]);
+      expect(read.zones.find((z) => z.id === a.zoneId)).toMatchObject({
+        name: FIXTURE_ZONE_NAME,
+        postal_code: '98791',
+      });
     });
 
     it('answers 403 for the annahme role', async () => {
@@ -157,18 +165,36 @@ describe('owner delivery zone routes', () => {
       }
     });
 
-    it('answers 409 area_taken with the zone that holds the place', async () => {
+    it('answers 400 without a postal code or with a list of places', async () => {
+      const { postal_code: _postal, ...withoutPostal } = NEW_ZONE;
+      for (const body of [withoutPostal, { ...NEW_ZONE, areas: [{ postal_code: '98793' }] }]) {
+        const res = await post(app, '/api/delivery-zones', ownerA.cookie, body);
+        expect(res.statusCode).toBe(400);
+      }
+    });
+
+    it('answers 409 name_taken with the zone that has the name, not the name itself', async () => {
       const res = await post(app, '/api/delivery-zones', ownerA.cookie, {
         ...NEW_ZONE,
-        areas: [{ postal_code: '98791' }],
+        name: ' zone 98791 (ERFUNDEN)',
       });
       expect(res.statusCode).toBe(409);
-      expect(res.json()).toEqual({
-        ok: false,
-        error: 'area_taken',
-        zone_id: a.zoneId,
-        area_index: 0,
+      expect(res.json()).toEqual({ ok: false, error: 'name_taken', zone_id: a.zoneId });
+    });
+
+    it('creates a second zone on the same postal code under another name', async () => {
+      const res = await post(app, '/api/delivery-zones', ownerA.cookie, {
+        ...NEW_ZONE,
+        name: 'Zone Route Zwei (erfunden)',
+        postal_code: '98791',
       });
+      expect(res.statusCode).toBe(201);
+    });
+
+    it('lets another restaurant use the same name and postal code', async () => {
+      const zone = { ...NEW_ZONE, name: 'Gemeinsamer Name (erfunden)', postal_code: '98796' };
+      expect((await post(app, '/api/delivery-zones', ownerB.cookie, zone)).statusCode).toBe(201);
+      expect((await post(app, '/api/delivery-zones', ownerA.cookie, zone)).statusCode).toBe(201);
     });
 
     it('answers 403 for the annahme role before looking at the body', async () => {
@@ -190,6 +216,31 @@ describe('owner delivery zone routes', () => {
       expect(await zoneFee(a.tenantId, zoneId)).toBe(400);
     });
 
+    it('moves the own zone to another postal code', async () => {
+      const zoneId = await seedDeliveryZone(migrator, a.tenantId, {
+        name: 'Zone Umzug (erfunden)',
+        postalCode: '98794',
+      });
+      const res = await post(app, `/api/delivery-zones/${zoneId}`, ownerA.cookie, {
+        postal_code: '98795',
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ ok: true, changed: true });
+      expect((await zoneValues(a.tenantId, zoneId))?.postal_code).toBe('98795');
+    });
+
+    it('answers 409 name_taken when renaming to the name of another zone', async () => {
+      const zoneId = await seedDeliveryZone(migrator, a.tenantId, {
+        name: 'Zone Umbenennen (erfunden)',
+      });
+      const res = await post(app, `/api/delivery-zones/${zoneId}`, ownerA.cookie, {
+        name: FIXTURE_ZONE_NAME,
+      });
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ ok: false, error: 'name_taken', zone_id: a.zoneId });
+      expect((await zoneValues(a.tenantId, zoneId))?.name).toBe('Zone Umbenennen (erfunden)');
+    });
+
     it('answers 409 off_raster for a delivery time beside the raster', async () => {
       const zoneId = await seedDeliveryZone(migrator, a.tenantId, {
         name: 'Zone Raster (erfunden)',
@@ -203,16 +254,19 @@ describe('owner delivery zone routes', () => {
 
     it.each([
       ['change', '', { delivery_fee_cents: 0 }],
-      ['add place', '/areas', { postal_code: '98799' }],
+      ['move', '', { postal_code: '98799' }],
+      ['rename', '', { name: 'Uebernommen (erfunden)' }],
       ['archive', '/archive', {}],
     ])('%s: a zone of another tenant is 404 and stays as it is', async (_label, suffix, body) => {
       const res = await post(app, `/api/delivery-zones/${b.zoneId}${suffix}`, ownerA.cookie, body);
       expect(res.statusCode).toBe(404);
       expect(res.json()).toEqual({ error: 'not_found' });
-      expect(await zoneFee(b.tenantId, b.zoneId)).toBe(250);
-      expect((await zones(ownerB.cookie)).zones.find((z) => z.id === b.zoneId)?.areas).toHaveLength(
-        1,
-      );
+      expect(await zoneValues(b.tenantId, b.zoneId)).toEqual({
+        name: FIXTURE_ZONE_NAME,
+        postal_code: '98791',
+        delivery_fee_cents: 250,
+      });
+      expect((await zones(ownerB.cookie)).zones.map((z) => z.id)).toContain(b.zoneId);
       expect(await eventActors(b.tenantId, b.zoneId)).toEqual([]);
     });
 
@@ -223,45 +277,41 @@ describe('owner delivery zone routes', () => {
       expect(res.statusCode).toBe(404);
     });
 
-    it('removing a place of another tenant is 404 and keeps the place', async () => {
-      const placeB = (await zones(ownerB.cookie)).zones.find((z) => z.id === b.zoneId)?.areas[0];
-      if (placeB === undefined) throw new Error('setup: place of B missing');
-      const res = await post(
+    it('no longer knows the routes for places of a zone', async () => {
+      const add = await post(app, `/api/delivery-zones/${a.zoneId}/areas`, ownerA.cookie, {
+        postal_code: '98792',
+      });
+      expect(add.statusCode).toBe(404);
+      const remove = await post(
         app,
-        `/api/delivery-zone-areas/${placeB.id}/remove`,
+        `/api/delivery-zone-areas/${a.zoneId}/remove`,
         ownerA.cookie,
         {},
       );
-      expect(res.statusCode).toBe(404);
-      expect((await zones(ownerB.cookie)).zones.find((z) => z.id === b.zoneId)?.areas).toHaveLength(
-        1,
-      );
+      expect(remove.statusCode).toBe(404);
+      expect(await eventActors(a.tenantId, a.zoneId)).toEqual([]);
     });
 
-    it('adds and removes a place of the own zone; the annahme offers it at once', async () => {
-      const zoneId = await seedDeliveryZone(migrator, a.tenantId, { name: 'Zone Orte (erfunden)' });
-      const added = await post(app, `/api/delivery-zones/${zoneId}/areas`, ownerA.cookie, {
+    it('offers a new zone to the annahme at once, under its name and with its postal code', async () => {
+      const created = await post(app, '/api/delivery-zones', ownerA.cookie, {
+        ...NEW_ZONE,
+        name: 'Neuort (erfunden)',
         postal_code: '98792',
-        district: 'Neuort (erfunden)',
       });
-      expect(added.statusCode).toBe(201);
-      const { areaId } = AddDeliveryZoneAreaResponseSchema.parse(added.json());
+      expect(created.statusCode).toBe(201);
+      const { zoneId } = CreateDeliveryZoneResponseSchema.parse(created.json());
       const places = await app.inject({
         method: 'GET',
         url: '/api/delivery-places',
         headers: { cookie: a.session.cookie },
       });
-      expect(
-        DeliveryPlacesResponseSchema.parse(places.json()).places.map((p) => p.place_id),
-      ).toContain(areaId);
-      const removed = await post(
-        app,
-        `/api/delivery-zone-areas/${areaId}/remove`,
-        ownerA.cookie,
-        {},
-      );
-      expect(removed.statusCode).toBe(200);
-      expect(removed.json()).toEqual({ ok: true, changed: true });
+      expect(DeliveryPlacesResponseSchema.parse(places.json()).places).toContainEqual({
+        place_id: zoneId,
+        zone_id: zoneId,
+        postal_code: '98792',
+        district: 'Neuort (erfunden)',
+        display_name: 'Neuort (erfunden)',
+      });
     });
   });
 
@@ -293,7 +343,7 @@ describe('the annahme quotes with the new values at once', () => {
     await closeQuietly(migrator);
   });
 
-  it('a changed fee and a new place show up in the next order preview', async () => {
+  it('a changed fee and a moved zone show up in the next order preview', async () => {
     const f = await seedPreviewFixture(migrator, 'Zonen Vorschau');
     const owner = await seedSignedInSession(migrator, {
       role: 'owner',
@@ -306,11 +356,7 @@ describe('the annahme quotes with the new values at once', () => {
         delivery_fee_cents: 390,
       });
       expect(changed.statusCode).toBe(200);
-      const added = await post(app, `/api/delivery-zones/${f.zoneCentre}/areas`, owner.cookie, {
-        postal_code: '99908',
-      });
-      expect(added.statusCode).toBe(201);
-      for (const postal of [PREVIEW_POSTAL.centre, '99908']) {
+      const quote = async (postal: string) => {
         const res = await app.inject({
           method: 'POST',
           url: '/api/orders/preview',
@@ -321,11 +367,21 @@ describe('the annahme quotes with the new values at once', () => {
             delivery_address: { postal_code: postal },
           },
         });
-        const body = OrderPreviewResponseSchema.parse(res.json());
-        expect(body.quote).toMatchObject({
-          delivery: { ok: true, terms: { zone_id: f.zoneCentre, delivery_fee_cents: 390 } },
-        });
-      }
+        return OrderPreviewResponseSchema.parse(res.json()).quote;
+      };
+      expect(await quote(PREVIEW_POSTAL.centre)).toMatchObject({
+        delivery: { ok: true, terms: { zone_id: f.zoneCentre, delivery_fee_cents: 390 } },
+      });
+      const moved = await post(app, `/api/delivery-zones/${f.zoneCentre}`, owner.cookie, {
+        postal_code: '99908',
+      });
+      expect(moved.statusCode).toBe(200);
+      expect(await quote('99908')).toMatchObject({
+        delivery: { ok: true, terms: { zone_id: f.zoneCentre, delivery_fee_cents: 390 } },
+      });
+      expect(await quote(PREVIEW_POSTAL.centre)).toMatchObject({
+        delivery: { ok: false, error: 'outside_delivery_area' },
+      });
     } finally {
       await app.close();
     }
@@ -336,9 +392,9 @@ describe('the annahme quotes with the new values at once', () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner', tenant: f.session.tenant });
     const zoneId = await seedDeliveryZone(migrator, f.tenantId, {
       name: 'Ohne Mindestwert (erfunden)',
+      postalCode: '99909',
       minOrderCents: null,
     });
-    await seedDeliveryZoneArea(migrator, f.tenantId, zoneId, { postalCode: '99909' });
     const app = buildApp();
     try {
       const res = await app.inject({

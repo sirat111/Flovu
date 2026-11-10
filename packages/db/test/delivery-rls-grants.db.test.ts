@@ -1,13 +1,14 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helpers/db-clients.js';
-import { seedDeliveryZone, seedDeliveryZoneArea } from './helpers/seed-delivery.js';
+import { seedDeliveryZone } from './helpers/seed-delivery.js';
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
-// Laufzeit-Verhalten der Liefer-Stammdaten (fluvo_app). Lieferzonen pflegt der Inhaber (Migration 0024, Q47):
-// anlegen und spaltenweise aendern ja, loeschen nie (archivieren), und nur im eigenen Tenant. Oeffnungszeiten und
-// Ausnahmen ebenso (Migration 0025): anlegen und archivieren, nie loeschen. Die reinen Rechte-/RLS-Flag-Pruefungen stehen in grants-matrix.db.test.ts und
-// rls-catalogue.db.test.ts.
+// Laufzeit-Verhalten der Liefer-Stammdaten (fluvo_app). Lieferzonen pflegt der Inhaber (Migration 0024, Q47): anlegen
+// und spaltenweise aendern ja, loeschen nie (archivieren), und nur im eigenen Tenant. Seit Migration 0028 (ADR 0053)
+// traegt die Zone ihre PLZ und einen eindeutigen Namen; die fruehere Ortsliste ist stillgelegt. Oeffnungszeiten und
+// Ausnahmen ebenso (Migration 0025): anlegen und archivieren, nie loeschen. Die reinen Rechte-/RLS-Flag-Pruefungen
+// stehen in grants-matrix.db.test.ts und rls-catalogue.db.test.ts.
 
 describe('delivery master-data at runtime (fluvo_app)', () => {
   let app: Client;
@@ -67,48 +68,58 @@ describe('delivery master-data at runtime (fluvo_app)', () => {
     ).rejects.toMatchObject({ code: '42501' });
   });
 
-  it('archives a place instead of deleting it: DELETE and moving it are denied (SQLSTATE 42501)', async () => {
-    const zoneId = await seedDeliveryZone(migrator, tenant.id);
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: '99981' });
-    await expect(
-      runAsTenant(app, tenant.id, () =>
-        app.query(`delete from delivery_zone_areas where zone_id = $1`, [zoneId]),
-      ),
-    ).rejects.toMatchObject({ code: '42501' });
-    await expect(
-      runAsTenant(app, tenant.id, () =>
-        app.query(`update delivery_zone_areas set postal_code = '99982' where zone_id = $1`, [
-          zoneId,
-        ]),
-      ),
-    ).rejects.toMatchObject({ code: '42501' });
-    const archived = await runAsTenant(app, tenant.id, () =>
-      app.query(`update delivery_zone_areas set archived_at = now() where zone_id = $1`, [zoneId]),
+  it('lets fluvo_app change the postal code of its own zone, never of another tenant (ADR 0053)', async () => {
+    const own = await seedDeliveryZone(migrator, tenant.id, { name: 'PLZ eigen (erfunden)' });
+    const foreign = await seedDeliveryZone(migrator, other.id, { name: 'PLZ fremd (erfunden)' });
+    const changed = await runAsTenant(app, tenant.id, () =>
+      app.query(`update delivery_zones set postal_code = '99981' where id = $1`, [own]),
     );
-    expect(archived.rowCount).toBe(1);
+    expect(changed.rowCount).toBe(1);
+    const untouched = await runAsTenant(app, tenant.id, () =>
+      app.query(`update delivery_zones set postal_code = '99981' where id = $1`, [foreign]),
+    );
+    expect(untouched.rowCount).toBe(0);
   });
 
-  it('frees an archived place: the same place can be added again (partial unique index)', async () => {
-    const zoneId = await seedDeliveryZone(migrator, tenant.id);
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: '99983' });
+  it('keeps the name of an active zone unique per tenant, compared without case and outer blanks', async () => {
+    const insert = (tenantId: string, name: string) =>
+      runAsTenant(app, tenantId, () =>
+        app.query(
+          `insert into delivery_zones (tenant_id, name, postal_code, delivery_fee_cents, min_order_cents)
+             values ($1, $2, '99984', 250, 1500) returning id`,
+          [tenantId, name],
+        ),
+      );
+    const first = await insert(tenant.id, 'Neudorf/Nord (erfunden)');
+    await expect(insert(tenant.id, ' neudorf/NORD (erfunden) ')).rejects.toMatchObject({
+      code: '23505',
+    });
+    // Ein anderes Restaurant darf denselben Namen haben.
+    expect((await insert(other.id, 'Neudorf/Nord (erfunden)')).rowCount).toBe(1);
+    // Eine entfernte Zone gibt ihren Namen frei.
     await runAsTenant(app, tenant.id, () =>
-      app.query(`update delivery_zone_areas set archived_at = now() where zone_id = $1`, [zoneId]),
+      app.query(`update delivery_zones set archived_at = now() where id = $1`, [
+        (first.rows[0] as { id: string }).id,
+      ]),
     );
-    const again = await runAsTenant(app, tenant.id, () =>
-      app.query(
+    expect((await insert(tenant.id, 'Neudorf/Nord (erfunden)')).rowCount).toBe(1);
+  });
+
+  it('denies every access to the retired place list delivery_zone_areas (SQLSTATE 42501)', async () => {
+    const zoneId = await seedDeliveryZone(migrator, tenant.id, { name: 'Stillgelegt (erfunden)' });
+    for (const [query, params] of [
+      [`select id from delivery_zone_areas`, []],
+      [
         `insert into delivery_zone_areas (tenant_id, zone_id, postal_code) values ($1, $2, '99983')`,
         [tenant.id, zoneId],
-      ),
-    );
-    expect(again.rowCount).toBe(1);
-    await expect(
-      runAsTenant(app, tenant.id, () =>
-        app.query(
-          `insert into delivery_zone_areas (tenant_id, zone_id, postal_code) values ($1, $2, '999 83')`,
-          [tenant.id, zoneId],
-        ),
-      ),
-    ).rejects.toMatchObject({ code: '23505' });
+      ],
+      [`update delivery_zone_areas set archived_at = now() where zone_id = $1`, [zoneId]],
+      [`delete from delivery_zone_areas where zone_id = $1`, [zoneId]],
+    ] as const) {
+      await expect(
+        runAsTenant(app, tenant.id, () => app.query(query, [...params])),
+      ).rejects.toMatchObject({ code: '42501' });
+    }
   });
 
   // Die Pflege der Oeffnungszeiten serialisiert sich ueber `select … for update` auf die eigene Tenant-Zeile. Das

@@ -8,12 +8,15 @@ import { runAsTenant } from './db-clients.js';
 // Bestell-Zeilen; dieser Helper legt nur die Stammdaten an, gegen die der Liefer-Zweig prueft.
 // Erfundene, erkennbar unechte Testdaten; keine Personendaten.
 
+// Eine Zone ist ein benannter Ortsteil mit genau einer PLZ (ADR 0053). Ohne `postalCode` entsteht eine Zone ohne
+// PLZ wie ein Altbestand aus Migration 0028: Sie wird nicht angeboten und trifft keine Adresse.
 export async function seedDeliveryZone(
   migrator: Client,
   tenantId: string,
   overrides: {
     readonly id?: string;
     readonly name?: string;
+    readonly postalCode?: string | null;
     // `null` bedeutet „Wert fehlt" (unvollstaendige Zone, FA-17 1a); `undefined` nimmt den Standard.
     readonly deliveryTimeMinutes?: number | null;
     readonly deliveryFeeCents?: number | null;
@@ -24,12 +27,14 @@ export async function seedDeliveryZone(
   await runAsTenant(migrator, tenantId, async () => {
     await migrator.query(
       `insert into delivery_zones
-         (id, tenant_id, name, delivery_time_minutes, delivery_fee_cents, min_order_cents)
-       values ($1, $2, $3, $4, $5, $6)`,
+         (id, tenant_id, name, postal_code, delivery_time_minutes, delivery_fee_cents, min_order_cents)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
       [
         id,
         tenantId,
-        overrides.name ?? 'Testviertel-Nord (erfunden)',
+        // Der Name ist je Restaurant eindeutig (Migration 0028); ohne Angabe deshalb mit der ID.
+        overrides.name ?? `Testviertel ${id.slice(0, 8)} (erfunden)`,
+        overrides.postalCode ?? null,
         overrides.deliveryTimeMinutes === undefined ? 30 : overrides.deliveryTimeMinutes,
         overrides.deliveryFeeCents === undefined ? 250 : overrides.deliveryFeeCents,
         overrides.minOrderCents === undefined ? 1500 : overrides.minOrderCents,
@@ -39,18 +44,18 @@ export async function seedDeliveryZone(
   return id;
 }
 
-export async function seedDeliveryZoneArea(
+// Setzt die PLZ einer schon gesaeten Zone, als Eigentuemer unter Tenant-Kontext.
+export async function seedDeliveryZonePostalCode(
   migrator: Client,
   tenantId: string,
   zoneId: string,
-  area: { readonly postalCode: string; readonly district?: string | null },
+  postalCode: string | null,
 ): Promise<void> {
   await runAsTenant(migrator, tenantId, async () => {
-    await migrator.query(
-      `insert into delivery_zone_areas (id, tenant_id, zone_id, postal_code, district)
-       values ($1, $2, $3, $4, $5)`,
-      [randomUUID(), tenantId, zoneId, area.postalCode, area.district ?? null],
-    );
+    await migrator.query(`update delivery_zones set postal_code = $2 where id = $1`, [
+      zoneId,
+      postalCode,
+    ]);
   });
 }
 

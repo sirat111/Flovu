@@ -10,7 +10,7 @@ import {
   type DbClient,
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedOpeningHours,
   seedMenuTree,
   seedOrderableItem,
@@ -52,7 +52,7 @@ describe('createOrder — delivery writes one personal-data-free event (address 
       deliveryFeeCents: 250,
       minOrderCents: 1500,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, POSTAL);
     await seedOpeningHours(migrator, tenant.id, {
       weekday: 2,
       openTime: '11:00',

@@ -10,7 +10,7 @@ import {
   type DbClient,
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedAlwaysOpen,
   seedOrderableItem,
@@ -165,7 +165,7 @@ describe('createOrder — the contact name never blocks an order (Q62)', () => {
         deliveryFeeCents: 250,
         minOrderCents: 1500,
       });
-      await seedDeliveryZoneArea(migrator, seeded.tenant.id, zone, { postalCode: POSTAL });
+      await seedDeliveryZonePostalCode(migrator, seeded.tenant.id, zone, POSTAL);
       return seeded;
     }
 

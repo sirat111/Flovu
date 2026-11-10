@@ -10,7 +10,7 @@ import {
   type DbClient,
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedOpeningHours,
   seedMenuTree,
   seedOrderableItem,
@@ -75,7 +75,7 @@ describe('amendOrder — order-type switch recomputes delivery terms, no status 
       deliveryFeeCents: FEE,
       minOrderCents: 1500,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: IN_ZONE });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, IN_ZONE);
     await seedOpeningHours(migrator, tenant.id, {
       weekday: 2,
       openTime: '11:00',

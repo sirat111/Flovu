@@ -26,7 +26,7 @@ import {
   runAsTenant,
   seedAlwaysOpen,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -84,7 +84,7 @@ describe('changeOrderNote', () => {
       deliveryFeeCents: FEE,
       minOrderCents: PRICE,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zone, POSTAL);
     a = { tenantId: tenant.id, itemId, variantId };
   });
 

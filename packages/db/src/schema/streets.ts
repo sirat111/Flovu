@@ -3,7 +3,7 @@ import { index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/
 // Gemeinsame Strassenliste aus OpenStreetMap (ADR 0029) — die zweite dokumentierte Ausnahme von
 // Regel 6 nach `tenants`: KEINE `tenant_id`, weil die Zeilen oeffentliche Daten ohne Personenbezug
 // und fuer alle Tenants identisch sind. Die Trennung entsteht beim Lesen: die Suche laeuft in
-// `withTenant` und joint gegen `delivery_zone_areas` des Tenants (RLS dort). `fluvo_app` darf nur
+// `withTenant` und joint gegen die PLZ der `delivery_zones` des Tenants (RLS dort, ADR 0053). `fluvo_app` darf nur
 // lesen; geschrieben wird nur ueber den Import als Migrator. RLS, Policies und Grants in Migration 0011.
 //
 // Die `*_norm`-Spalten fuellt der Import mit den Normalisierungen aus `@fluvo/schemas`, weil SQL NFC

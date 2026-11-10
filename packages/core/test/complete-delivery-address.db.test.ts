@@ -29,7 +29,7 @@ import {
   runAsTenant,
   seedAlwaysOpen,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -140,13 +140,13 @@ describe('completeDeliveryAddress', () => {
       deliveryFeeCents: FEE,
       minOrderCents: PRICE,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, POSTAL);
     const otherZone = await seedDeliveryZone(migrator, tenant.id, {
       name: 'Zweite Zone Nachtrag (erfunden)',
       deliveryFeeCents: OTHER_FEE,
       minOrderCents: PRICE,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, otherZone, { postalCode: OTHER_POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, otherZone, OTHER_POSTAL);
     return { tenantId: tenant.id, itemId, variantId };
   }
 
@@ -425,7 +425,7 @@ describe('completeDeliveryAddress', () => {
         minOrderCents: PRICE,
       });
       const postal = `Q${randomUUID().slice(0, 8)}`;
-      await seedDeliveryZoneArea(migrator, a.tenantId, zone, { postalCode: postal });
+      await seedDeliveryZonePostalCode(migrator, a.tenantId, zone, postal);
       const id = await delivery({ postal_code: postal });
       const before = await receipt(id);
       await raiseZoneFee(zone, RAISED_FEE);
@@ -443,7 +443,7 @@ describe('completeDeliveryAddress', () => {
         minOrderCents: PRICE,
       });
       const postal = `Q${randomUUID().slice(0, 8)}`;
-      await seedDeliveryZoneArea(migrator, a.tenantId, zone, { postalCode: postal });
+      await seedDeliveryZonePostalCode(migrator, a.tenantId, zone, postal);
       const id = await delivery({ postal_code: postal }, { manual_total_cents: SET_TOTAL });
       const before = await receipt(id);
       await raiseZoneFee(zone, RAISED_FEE);

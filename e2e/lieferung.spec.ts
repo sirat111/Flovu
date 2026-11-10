@@ -6,8 +6,8 @@ import { expect, test, type Locator, type Page, type Response } from '@playwrigh
 // Ende-zu-Ende einer Lieferung von Hand im echten Browser gegen den echten Server mit Seed-Daten:
 // Lieferung über den Kopfknopf öffnen, Artikel 23 „Pizza Funghi (erfunden)“ groß auf den Zettel.
 // Ohne Ort fragt die Vorschau ohne Adresse: Der Warenwert des Servers steht da, die Liefergebühr folgt mit
-// dem Ort, eine Summe nicht. Im Schritt „Kunde und Adresse“ den Ort „Altdorf (erfunden)“ (Zone Nord, mit
-// Ortsteil) wählen: Gebühr und Summe kommen dazu, und unter dem Mindestwert bleiben alle Beträge neben dem
+// dem Ort, eine Summe nicht. Im Schritt „Kunde und Adresse“ den Ort „Altdorf (erfunden)“ (eigene Zone, PLZ
+// 99911) wählen: Gebühr und Summe kommen dazu, und unter dem Mindestwert bleiben alle Beträge neben dem
 // Fehlbetrag stehen; Anlegen geht nur als Ausnahme
 // nach Rückfrage im Blatt. Über „Artikel ergänzen“ ein zweites Mal Artikel 23 — jetzt über dem
 // Mindestwert, die Summe ist genau die der Vorschau. Anlegen: der Body trägt PLZ und Ortsteil des
@@ -991,7 +991,7 @@ test.describe('Annahme · Lieferung von Hand · Straßenvorschläge', () => {
     // Der Hinweis steht am Ort (als Beschreibung des Feldes), nicht nur in der Ansage.
     await expect(placeField(page)).toHaveAccessibleDescription(/bitte Ort wählen/i);
 
-    await placeField(page).selectOption({ label: 'Neudorf (erfunden) (99912)' });
+    await placeField(page).selectOption({ label: 'Neudorf/Nord (erfunden)' });
     await expect(placeField(page)).not.toHaveAccessibleDescription(/bitte Ort wählen/i);
   });
 

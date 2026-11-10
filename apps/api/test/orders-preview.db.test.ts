@@ -12,7 +12,7 @@ import {
   connectMigrator,
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   setRequireNameTakeaway,
   type DbClient,
 } from '@fluvo/db/testing';
@@ -20,6 +20,7 @@ import { seedSignedInSession } from './helpers/auth-fixture.js';
 import {
   clockAt,
   PREVIEW_DISTRICT,
+  PREVIEW_SPLIT_OTHER,
   PREVIEW_POSTAL,
   PREVIEW_ZONE_NAME,
   seedPreviewFixture,
@@ -65,7 +66,7 @@ const CASES: readonly Case[] = [
     }),
   },
   {
-    name: 'delivery to a postal code whose district has its own zone',
+    name: 'delivery to a postal code shared by two zones, by the name of one',
     build: (f) => ({
       order_type: 'delivery',
       postal_code: PREVIEW_POSTAL.split,
@@ -75,10 +76,11 @@ const CASES: readonly Case[] = [
     }),
   },
   {
-    name: 'delivery to the same postal code without a district',
+    name: 'delivery to the same postal code by the name of the other zone',
     build: (f) => ({
       order_type: 'delivery',
       postal_code: PREVIEW_POSTAL.split,
+      city_district: PREVIEW_SPLIT_OTHER,
       items: [one(f.pizza, 2)],
       expected: 'ok',
     }),
@@ -443,12 +445,9 @@ describe('POST /api/orders/preview', () => {
       expect(foreignItem.body).not.toContain(other.tenantId);
 
       // Nur B pflegt diese PLZ: fuer A liegt sie ausserhalb, auch mit A's eigenem Artikel.
-      await runAsTenant(migrator, other.tenantId, async () => {
-        await migrator.query(
-          `insert into delivery_zone_areas (id, tenant_id, zone_id, postal_code)
-           values ($1, $2, $3, '99977')`,
-          [randomUUID(), other.tenantId, other.zoneCentre],
-        );
+      const foreignZoneId = await seedDeliveryZone(migrator, other.tenantId, {
+        name: 'Nur Fremd (erfunden)',
+        postalCode: '99977',
       });
       const foreignZone = await preview(app, f.session.cookie, {
         order_type: 'delivery',
@@ -459,7 +458,7 @@ describe('POST /api/orders/preview', () => {
         quote: { delivery: { ok: false, error: 'outside_delivery_area' }, charge: null },
         verdict: { ok: false, error: 'outside_delivery_area' },
       });
-      expect(foreignZone.body).not.toContain(other.zoneCentre);
+      expect(foreignZone.body).not.toContain(foreignZoneId);
     } finally {
       await app.close();
     }
@@ -713,7 +712,7 @@ describe('POST /api/orders/preview', () => {
     }
   });
 
-  it('picks the zone of the district over the zone of the whole postal code', async () => {
+  it('picks the zone by its name when two zones share the postal code, and none without a name', async () => {
     const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN) });
     try {
       const items = [{ item_id: f.pizza.itemId, variant_id: f.pizza.variantId, quantity: 2 }];
@@ -721,6 +720,11 @@ describe('POST /api/orders/preview', () => {
         order_type: 'delivery',
         items,
         delivery_address: { postal_code: PREVIEW_POSTAL.split, city_district: PREVIEW_DISTRICT },
+      });
+      const withOther = await preview(app, f.session.cookie, {
+        order_type: 'delivery',
+        items,
+        delivery_address: { postal_code: PREVIEW_POSTAL.split, city_district: PREVIEW_SPLIT_OTHER },
       });
       const withoutDistrict = await preview(app, f.session.cookie, {
         order_type: 'delivery',
@@ -730,8 +734,12 @@ describe('POST /api/orders/preview', () => {
       expect(withDistrict.json()).toMatchObject({
         quote: { delivery: { ok: true, terms: { zone_id: f.zoneSplitDistrict } } },
       });
+      expect(withOther.json()).toMatchObject({
+        quote: { delivery: { ok: true, terms: { zone_id: f.zoneSplitOther } } },
+      });
+      // Ohne Namen ist die geteilte PLZ mehrdeutig: nichts raten.
       expect(withoutDistrict.json()).toMatchObject({
-        quote: { delivery: { ok: true, terms: { zone_id: f.zoneSplitPostal } } },
+        quote: { delivery: { ok: false, error: 'outside_delivery_area' } },
       });
     } finally {
       await app.close();
@@ -797,7 +805,7 @@ describe('POST /api/orders/preview', () => {
     // Fehlpflege, die die Datenbank zulaesst: eine Zone ohne Namen.
     const broken = await seedPreviewFixture(migrator, 'Vorschau Kaputt');
     const unnamed = await seedDeliveryZone(migrator, broken.tenantId, { name: '' });
-    await seedDeliveryZoneArea(migrator, broken.tenantId, unnamed, { postalCode: '99905' });
+    await seedDeliveryZonePostalCode(migrator, broken.tenantId, unnamed, '99905');
     const lines: string[] = [];
     const app = buildApp({ deps: clockAt(TUESDAY_NOON_BERLIN), log: collectingLog(lines) });
     try {

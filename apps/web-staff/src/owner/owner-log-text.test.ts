@@ -151,6 +151,26 @@ describe('ownerLogText', () => {
     ).toBe(`Extra Käse bei Pizza Salami angelegt: ${formatCents(100)}`);
   });
 
+  it('says when a zone moved to another postal code or got its first one', () => {
+    const moved = {
+      type: 'delivery_zone.updated',
+      zone: 'Neudorf/Nord',
+      name_changed: false,
+      delivery_time_from: 45,
+      delivery_time_to: 45,
+      delivery_fee_from_cents: 250,
+      delivery_fee_to_cents: 250,
+      min_order_from_cents: 1500,
+      min_order_to_cents: 1500,
+    } as const;
+    expect(sentence({ ...moved, postal_code_from: '99901', postal_code_to: '99902' })).toBe(
+      'Neudorf/Nord: PLZ 99902 statt 99901',
+    );
+    expect(sentence({ ...moved, postal_code_from: null, postal_code_to: '99902' })).toBe(
+      'Neudorf/Nord: PLZ 99902 eingetragen',
+    );
+  });
+
   it('says what changed in zones, pickup time, opening hours and closures', () => {
     expect(
       sentence({

@@ -155,9 +155,13 @@ export const DeliveryZoneRefPayloadSchema = z.object({ zone_id: z.uuid() });
 
 const MinutesSchema = z.number().int().nonnegative();
 
+// `postal_code_from`/`postal_code_to` nur, wenn die PLZ wechselte (ADR 0053); aeltere Ereignisse haben sie nie.
+// `from` ist null, wenn eine Zone ohne PLZ (Altbestand) ihre erste bekommt.
 export const DeliveryZoneUpdatedPayloadSchema = z.object({
   zone_id: z.uuid(),
   name_changed: z.boolean(),
+  postal_code_from: DeliveryZoneAreaSchema.shape.postal_code.nullable().optional(),
+  postal_code_to: DeliveryZoneAreaSchema.shape.postal_code.optional(),
   delivery_time_from: MinutesSchema.nullable(),
   delivery_time_to: MinutesSchema.nullable(),
   delivery_fee_from: NonNegativeCentsSchema.nullable(),
@@ -293,6 +297,8 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       type: z.literal('delivery_zone.updated'),
       zone: NameSchema,
       name_changed: z.boolean(),
+      postal_code_from: DeliveryZoneAreaSchema.shape.postal_code.nullable().optional(),
+      postal_code_to: DeliveryZoneAreaSchema.shape.postal_code.optional(),
       delivery_time_from: MinutesSchema.nullable(),
       delivery_time_to: MinutesSchema.nullable(),
       delivery_fee_from_cents: NonNegativeCentsSchema.nullable(),

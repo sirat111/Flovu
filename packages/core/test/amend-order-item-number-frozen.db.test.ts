@@ -10,7 +10,7 @@ import {
   type DbClient,
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedItem,
   seedMenuTree,
   seedOpeningHours,
@@ -55,7 +55,7 @@ describe('amendOrder — carries the frozen article number into the new revision
       deliveryFeeCents: 250,
       minOrderCents: 0,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: IN_ZONE });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, IN_ZONE);
     await seedOpeningHours(migrator, tenant.id, {
       weekday: 2,
       openTime: '11:00',

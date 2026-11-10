@@ -11,7 +11,7 @@ import {
   runAsTenant,
   seedAlwaysOpen,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -102,13 +102,13 @@ describe('amendOrder changes the address of a delivery', () => {
       deliveryFeeCents: NORTH_FEE,
       minOrderCents: PRICE,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, northZone, { postalCode: NORTH_POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, northZone, NORTH_POSTAL);
     const southZone = await seedDeliveryZone(migrator, tenant.id, {
       name: `Zone Sued ${label} (erfunden)`,
       deliveryFeeCents: SOUTH_FEE,
       minOrderCents: SOUTH_MIN,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, southZone, { postalCode: SOUTH_POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, southZone, SOUTH_POSTAL);
     return { tenantId: tenant.id, itemId, variantId, northZone, southZone };
   }
 

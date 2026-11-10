@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-// Datenformen der Lieferzone und ihrer PLZ-/Ortsteil-Liste (K5 `delivery_zones`,
-// `delivery_zone_areas`, FA-17). Eine Definition je Datenform in `@fluvo/schemas`, Typ per
-// z.infer; snake_case wie die DB-Spalten; `.strict()` lehnt unbekannte Felder ab. `tenant_id` ist
-// eine reine DB-Spalte (wie bei `OrderSchema`) und steht hier NICHT.
+// Datenformen der Lieferzone (K5 `delivery_zones`, FA-17, ADR 0053) und der Lese-Form der frueheren PLZ-/Ortsteil-Liste
+// `delivery_zone_areas` (nur noch fuer alte Protokoll-Ereignisse). Eine Definition je Datenform in `@fluvo/schemas`,
+// Typ per z.infer; snake_case wie die DB-Spalten; `.strict()` lehnt unbekannte Felder ab. `tenant_id` ist eine reine
+// DB-Spalte (wie bei `OrderSchema`) und steht hier NICHT.
 //
 // Die drei Zonenwerte sind je nullable (FA-17 1a): eine Zone darf ohne Lieferzeit/Gebuehr/
 // Mindestbestellwert existieren — der Kern macht daraus eine typisierte Ablehnung, kein DB-Fehler.
@@ -14,6 +14,7 @@ const ZONE_ID = '33333333-3333-4333-8333-333333333331';
 const fullZone = {
   id: ZONE_ID,
   name: 'Testviertel-Nord (erfunden)',
+  postal_code: '99901',
   delivery_time_minutes: 30,
   delivery_fee_cents: 250,
   min_order_cents: 1500,
@@ -50,6 +51,14 @@ describe('DeliveryZoneSchema', () => {
 
   it('rejects an empty name', () => {
     expect(DeliveryZoneSchema.safeParse({ ...fullZone, name: '' }).success).toBe(false);
+  });
+
+  // ADR 0053: genau eine PLZ; fehlt sie (Altbestand), ist die Zone ein Pflege-Hinweis, keine kaputte Zeile.
+  it('carries exactly one postal code, or none for an old zone', () => {
+    expect(DeliveryZoneSchema.safeParse({ ...fullZone, postal_code: null }).success).toBe(true);
+    expect(DeliveryZoneSchema.safeParse({ ...fullZone, postal_code: '' }).success).toBe(false);
+    const { postal_code: _postal, ...withoutPostal } = fullZone;
+    expect(DeliveryZoneSchema.safeParse(withoutPostal).success).toBe(false);
   });
 
   it('rejects an unknown field (.strict)', () => {

@@ -4,16 +4,16 @@ import { withTenant } from '@fluvo/db';
 import {
   connectMigrator,
   closeQuietly,
+  runAsTenant,
   seedTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
   buildStreetCsv,
   type DbClient,
   type SeededTenant,
 } from '@fluvo/db/testing';
 // Suche `findStreetSuggestions` laeuft INNERHALB `withTenant` (als fluvo_app) und
-// joint die gemeinsame `streets` (ADR 0029, ohne tenant_id) gegen `delivery_zone_areas` des Tenants.
-// Die bestehende RLS auf delivery_zone_areas sorgt dafuer, dass nur PLZ des EIGENEN Liefergebiets
+// joint die gemeinsame `streets` (ADR 0029, ohne tenant_id) gegen die PLZ der `delivery_zones` des Tenants
+// (ADR 0053). Die RLS auf delivery_zones sorgt dafuer, dass nur PLZ des EIGENEN Liefergebiets
 // herauskommen — ein Tenant sieht nie Strassen, die nur in den Zonen eines anderen liegen.
 //
 // Vertrag fuer die Bau-Phase:
@@ -73,7 +73,7 @@ const STREETS = [
   })),
 ];
 
-describe('findStreetSuggestions (within withTenant, join on delivery_zone_areas)', () => {
+describe('findStreetSuggestions (within withTenant, join on the postal codes of delivery_zones)', () => {
   let migrator: DbClient;
 
   beforeAll(async () => {
@@ -86,17 +86,17 @@ describe('findStreetSuggestions (within withTenant, join on delivery_zone_areas)
     await closeQuietly(migrator);
   });
 
-  // Legt einen frischen Tenant mit Zonen fuer die angegebenen PLZ an und gibt die Tenant-ID zurueck.
+  // Legt einen frischen Tenant mit je einer Zone fuer die angegebenen PLZ an und gibt die Tenant-ID zurueck.
   async function tenantWithPostalCodes(
     name: string,
-    areas: ReadonlyArray<{ postalCode: string; district?: string | null }>,
+    zones: ReadonlyArray<{ postalCode: string; name?: string }>,
   ): Promise<string> {
     const tenant: SeededTenant = await seedTenant(migrator, { name });
-    if (areas.length > 0) {
-      const zoneId = await seedDeliveryZone(migrator, tenant.id, { name: 'Zone (erfunden)' });
-      for (const area of areas) {
-        await seedDeliveryZoneArea(migrator, tenant.id, zoneId, area);
-      }
+    for (const zone of zones) {
+      await seedDeliveryZone(migrator, tenant.id, {
+        name: zone.name ?? `Zone ${zone.postalCode} (erfunden)`,
+        postalCode: zone.postalCode,
+      });
     }
     return tenant.id;
   }
@@ -148,12 +148,13 @@ describe('findStreetSuggestions (within withTenant, join on delivery_zone_areas)
     expect(new Set(res.map((r) => r.postal_code))).toEqual(new Set(['10115', '10117']));
   });
 
-  it('a zone restricted by district still suggests streets without a district (PLZ hit; resolveDeliveryZone decides)', async () => {
-    // Konservativ (FA-17): die Suche filtert nur ueber die PLZ, nicht ueber den Ortsteil der Zone —
+  it('zones sharing a postal code still suggest streets without a district (PLZ hit; resolveDeliveryZone decides)', async () => {
+    // Konservativ (FA-17): die Suche filtert nur ueber die PLZ, nicht ueber den Namen der Zone —
     // sonst verschwaende sie Treffer. Die eigentliche Zonen-Autoritaet bleibt resolveDeliveryZone;
     // die Liste schlaegt nur vor. Darum erscheint eine Strasse OHNE Ortsteil-Angabe bei PLZ-Treffer.
     const t = await tenantWithPostalCodes('Ortsteil-Zone (erfunden)', [
-      { postalCode: '99901', district: 'Testviertel-Nord (erfunden)' },
+      { postalCode: '99901', name: 'Testviertel-Nord (erfunden)' },
+      { postalCode: '99901', name: 'Testviertel-Sued (erfunden)' },
     ]);
     const res = await withTenant(t, (tx) => findStreetSuggestions(tx, 'Ruhe'));
     expect(res.some((r) => r.street === 'Ruhestraße (erfunden)' && r.postal_code === '99901')).toBe(
@@ -170,6 +171,19 @@ describe('findStreetSuggestions (within withTenant, join on delivery_zone_areas)
   it('a restaurant without delivery zones gets an empty list', async () => {
     const t = await tenantWithPostalCodes('Ohne Zonen (erfunden)', []);
     expect(await withTenant(t, (tx) => findStreetSuggestions(tx, 'Haupt'))).toHaveLength(0);
+  });
+
+  it('ignores zones without a postal code and archived zones', async () => {
+    const tenant = await seedTenant(migrator, { name: 'Ohne PLZ (erfunden)' });
+    await seedDeliveryZone(migrator, tenant.id, { name: 'Altbestand (erfunden)' });
+    const archived = await seedDeliveryZone(migrator, tenant.id, {
+      name: 'Entfernt (erfunden)',
+      postalCode: '10115',
+    });
+    await runAsTenant(migrator, tenant.id, () =>
+      migrator.query(`update delivery_zones set archived_at = now() where id = $1`, [archived]),
+    );
+    expect(await withTenant(tenant.id, (tx) => findStreetSuggestions(tx, 'Haupt'))).toHaveLength(0);
   });
 
   it('caps the result at the given limit', async () => {

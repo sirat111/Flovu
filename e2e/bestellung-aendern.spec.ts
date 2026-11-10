@@ -11,7 +11,7 @@ import { expect, test, type Cookie, type Locator, type Page } from '@playwright/
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-// Aus `pnpm seed`: Zone Mitte (Gebühr 2,50 €), Zone Nord (Gebühr 3,50 €).
+// Aus `pnpm seed`: Zone Teststadt/Mitte (Gebühr 2,50 €), Zone Altdorf (Gebühr 3,50 €).
 const POSTAL_MIDDLE = '99910';
 const PLACE_NORTH = 'Altdorf (erfunden)';
 

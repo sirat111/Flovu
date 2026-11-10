@@ -14,7 +14,7 @@
   gap: var(--space-2) var(--space-3);
 }
 
-/* Karte je Zone: drei Werte groß, die Orte darunter. */
+/* Karte je Zone: drei Werte groß, die PLZ darunter. */
 .owner-page .zcards {
   display: grid;
   gap: var(--space-2);
@@ -117,6 +117,8 @@
     outline-color: CanvasText;
   }
 }
+/* Zeilen in Blättern: Das Blatt der Zone hat keine Ortsliste mehr (ADR 0053), aber das Blatt der Öffnungszeiten lädt
+   dieses Stylesheet mit und zeigt darin die betroffenen Vorbestellungen; deshalb bleiben die Regeln stehen. */
 .owner-sheet .setrows {
   display: grid;
   gap: var(--space-2);

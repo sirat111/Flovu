@@ -9,7 +9,7 @@ import {
   closeQuietly,
   type DbClient,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedOpeningHours,
   seedMenuTree,
   seedOrderableItem,
@@ -74,23 +74,14 @@ describe('createOrder — delivery rejections (typed results, nothing written)',
       deliveryFeeCents: 250,
       minOrderCents: 1500,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, nord, { postalCode: '99901' });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, nord, '99901');
 
-    // Mehrdeutig (FA-17-T11b, fehlerhafte Pflege): zwei Zonen, deren Ortsteile sich nur in der
-    // Unicode-Schreibweise unterscheiden (vorkomponiertes ü vs. u + kombinierendes Trema). Der
-    // Unique-Index ist normalisiert (Groß/Klein, Leerzeichen) — „Nord"/„nord" wird mit 23505
-    // abgewiesen. SQL kann NFC nicht; genau diese Lücke lässt der Index durch, die NFC-normalisierte Zuordnung macht den
-    // Treffer mehrdeutig.
-    const ambA = await seedDeliveryZone(migrator, tenant.id, { name: 'Ambi-A (erfunden)' });
-    const ambB = await seedDeliveryZone(migrator, tenant.id, { name: 'Ambi-B (erfunden)' });
-    await seedDeliveryZoneArea(migrator, tenant.id, ambA, {
-      postalCode: '10200',
-      district: 'S\u00fcd',
-    });
-    await seedDeliveryZoneArea(migrator, tenant.id, ambB, {
-      postalCode: '10200',
-      district: 'Su\u0308d',
-    });
+    // Mehrdeutig (FA-17-T11b, fehlerhafte Pflege): zwei Zonen derselben PLZ, deren Namen sich nur in der
+    // Unicode-Schreibweise unterscheiden (vorkomponiertes ü vs. u + kombinierendes Trema). Der Unique-Index auf den
+    // Namen ist normalisiert (Groß/Klein, Leerzeichen); SQL kann NFC nicht. Genau diese Lücke lässt der Index durch,
+    // die NFC-normalisierte Zuordnung macht den Treffer mehrdeutig (ADR 0053).
+    await seedDeliveryZone(migrator, tenant.id, { name: 'S\u00fcd', postalCode: '10200' });
+    await seedDeliveryZone(migrator, tenant.id, { name: 'Su\u0308d', postalCode: '10200' });
 
     // Unvollständige Zonen (FA-17 1a): eine ohne Gebühr, eine ohne Mindestbestellwert.
     const noFee = await seedDeliveryZone(migrator, tenant.id, {
@@ -98,13 +89,13 @@ describe('createOrder — delivery rejections (typed results, nothing written)',
       deliveryFeeCents: null,
       minOrderCents: 1500,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, noFee, { postalCode: '10300' });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, noFee, '10300');
     const noMin = await seedDeliveryZone(migrator, tenant.id, {
       name: 'Ohne-MBW (erfunden)',
       deliveryFeeCents: 250,
       minOrderCents: null,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, noMin, { postalCode: '10301' });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, noMin, '10301');
   });
 
   afterAll(async () => {
@@ -157,7 +148,7 @@ describe('createOrder — delivery rejections (typed results, nothing written)',
     expect(await orderCount()).toBe(before);
   });
 
-  it('FA-17-T11b: an ambiguous address (two zones at equal specificity) → outside_delivery_area', async () => {
+  it('FA-17-T11b: an ambiguous address (two zones of the same name on one postal code) → outside_delivery_area', async () => {
     const result = await orderDelivery({
       postalCode: '10200',
       cityDistrict: 'Süd',

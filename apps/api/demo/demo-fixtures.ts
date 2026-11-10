@@ -1,7 +1,7 @@
 import {
   freshToken,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedDevice,
   seedMenuTree,
   seedAlwaysOpen,
@@ -52,7 +52,7 @@ export async function seedDayRestaurant(migrator: Migrator, name: string): Promi
     deliveryFeeCents: 200,
     minOrderCents: 0,
   });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '10115' });
+  await seedDeliveryZonePostalCode(migrator, tenant.id, zone, '10115');
   await seedAlwaysOpen(migrator, tenant.id);
   return { id: tenant.id, itemId: item.itemId, variantId: item.variantId };
 }

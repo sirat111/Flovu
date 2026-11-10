@@ -52,6 +52,39 @@ describe('delivery master-data CHECK constraints (23514)', () => {
     expect(code).toBe('23514');
   });
 
+  // ADR 0053: die PLZ der Zone wie im Schema — mindestens ein Zeichen, das kein Leerraum ist (gleich welcher Art),
+  // hoechstens 20 Zeichen; NULL bleibt erlaubt (Altbestand).
+  it.each([
+    ['blanks only', '   '],
+    ['empty', ''],
+    ['a tab only', '\t'],
+    ['a line break only', '\n'],
+    ['a no-break space only', '\u00a0'],
+    ['an ideographic space only', '\u3000'],
+    ['longer than 20 characters', '9'.repeat(21)],
+  ])('delivery_zones.postal_code %s is rejected', async (_label, postalCode) => {
+    const code = await insertErrorCode(migrator, tenant.id, () =>
+      migrator.query(
+        `insert into delivery_zones (id, tenant_id, name, postal_code) values ($1, $2, $3, $4)`,
+        [randomUUID(), tenant.id, `PLZ-Pruefung ${randomUUID()} (erfunden)`, postalCode],
+      ),
+    );
+    expect(code).toBe('23514');
+  });
+
+  it.each([
+    ['exactly 20 characters', '9'.repeat(20)],
+    ['NULL', null],
+  ])('delivery_zones.postal_code with %s is accepted', async (_label, postalCode) => {
+    const code = await insertErrorCode(migrator, tenant.id, () =>
+      migrator.query(
+        `insert into delivery_zones (id, tenant_id, name, postal_code) values ($1, $2, $3, $4)`,
+        [randomUUID(), tenant.id, `PLZ-Pruefung ${randomUUID()} (erfunden)`, postalCode],
+      ),
+    );
+    expect(code).toBeUndefined();
+  });
+
   it('delivery_zones.min_order_cents = -1 is rejected', async () => {
     const code = await insertErrorCode(migrator, tenant.id, () =>
       migrator.query(

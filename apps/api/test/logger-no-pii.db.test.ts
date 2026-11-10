@@ -14,7 +14,7 @@ import {
   freshToken,
   seedDevice,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOpeningHours,
   seedOrderableItem,
@@ -306,9 +306,7 @@ describe('apps/api request logger (no PII)', () => {
     const ADDRESS_POSTAL_CODE = '99Z01';
     const ADDRESS_HOUSE = '7Z';
     const ADDRESS_DISTRICT = 'Geheimviertel-Nord (erfunden)';
-    await seedDeliveryZoneArea(migrator, session.tenantId, zoneId, {
-      postalCode: ADDRESS_POSTAL_CODE,
-    });
+    await seedDeliveryZonePostalCode(migrator, session.tenantId, zoneId, ADDRESS_POSTAL_CODE);
     await seedOpeningHours(migrator, session.tenantId, {
       weekday: 2,
       openTime: '11:00',

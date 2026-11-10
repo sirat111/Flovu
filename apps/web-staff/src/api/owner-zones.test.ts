@@ -6,17 +6,16 @@ import { createOwnerZonesApi } from './owner-zones';
 
 const ZONE = '33333333-3333-4333-8333-333333333333';
 const OTHER_ZONE = '55555555-5555-4555-8555-555555555555';
-const AREA = '44444444-4444-4444-8444-444444444444';
 
 const READ = {
   zones: [
     {
       id: ZONE,
-      name: 'Zone Nord (erfunden)',
+      name: 'Neudorf/Nord (erfunden)',
+      postal_code: '99901',
       delivery_time_minutes: 30,
       delivery_fee_cents: 250,
       min_order_cents: 1500,
-      areas: [{ id: AREA, postal_code: '99901', district: null }],
     },
   ],
   incomplete: [],
@@ -55,11 +54,11 @@ describe('getZones', () => {
 
 describe('writing', () => {
   const zone = {
-    name: 'Zone Neu (erfunden)',
+    name: 'Neudorf/Süd (erfunden)',
+    postal_code: '99901',
     delivery_time_minutes: null,
     delivery_fee_cents: 250,
     min_order_cents: 1500,
-    areas: [],
   };
 
   it('creates a zone and returns its id', async () => {
@@ -72,27 +71,34 @@ describe('writing', () => {
     expect(JSON.parse(String(init?.body))).toEqual(zone);
   });
 
-  it('names the zone that already holds a place', async () => {
-    const outcome = await apiWith(
-      reply(409, { ok: false, error: 'area_taken', zone_id: OTHER_ZONE, area_index: 1 }),
-    ).createZone(zone);
-    expect(outcome).toEqual({ status: 'area_taken', zoneId: OTHER_ZONE, areaIndex: 1 });
-  });
-
-  it('adds a place and returns its id', async () => {
-    const fetchImpl = reply(201, { ok: true, areaId: AREA });
-    expect(await apiWith(fetchImpl).addArea(ZONE, { postal_code: '99902' })).toEqual({
-      status: 'ok',
-      areaId: AREA,
+  it('names the zone that already has the name, when creating and when renaming', async () => {
+    const taken = { ok: false, error: 'name_taken', zone_id: OTHER_ZONE };
+    expect(await apiWith(reply(409, taken)).createZone(zone)).toEqual({
+      status: 'name_taken',
+      zoneId: OTHER_ZONE,
     });
-    expect(fetchImpl.mock.calls[0]?.[0]).toBe(`/api/delivery-zones/${ZONE}/areas`);
+    expect(await apiWith(reply(409, taken)).updateZone(ZONE, { name: zone.name })).toEqual({
+      status: 'name_taken',
+      zoneId: OTHER_ZONE,
+    });
   });
 
-  it('knows a place of this or another zone without an index', async () => {
+  it('sends a new postal code of a zone', async () => {
+    const fetchImpl = reply(200, { ok: true, changed: true });
+    await apiWith(fetchImpl).updateZone(ZONE, { postal_code: '99902' });
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body))).toEqual({
+      postal_code: '99902',
+    });
+  });
+
+  it('passes the field paths of a 400 on, never values', async () => {
     const outcome = await apiWith(
-      reply(409, { ok: false, error: 'area_taken', zone_id: ZONE }),
-    ).addArea(ZONE, { postal_code: '99901' });
-    expect(outcome).toEqual({ status: 'area_taken', zoneId: ZONE, areaIndex: null });
+      reply(400, {
+        error: 'invalid_input',
+        issues: [{ path: 'postal_code', code: 'too_big' }],
+      }),
+    ).createZone(zone);
+    expect(outcome).toEqual({ status: 'invalid', paths: ['postal_code'] });
   });
 
   it.each([
@@ -100,11 +106,6 @@ describe('writing', () => {
       'updateZone',
       (api: ReturnType<typeof apiWith>) => api.updateZone(ZONE, { name: 'Neu' }),
       `/api/delivery-zones/${ZONE}`,
-    ],
-    [
-      'removeArea',
-      (api: ReturnType<typeof apiWith>) => api.removeArea(AREA),
-      `/api/delivery-zone-areas/${AREA}/remove`,
     ],
     [
       'archiveZone',
@@ -128,7 +129,7 @@ describe('writing', () => {
     [409, { ok: false, error: 'other' }, { status: 'unclear' }],
     [404, { error: 'not_found' }, { status: 'not_found' }],
     [403, { error: 'forbidden' }, { status: 'forbidden' }],
-    [400, { error: 'invalid_input' }, { status: 'invalid' }],
+    [400, { error: 'invalid_input' }, { status: 'invalid', paths: [] }],
     [401, { error: 'unauthorized' }, { status: 'session_expired' }],
     [502, { error: 'x' }, { status: 'unclear' }],
   ])('maps %i %j', async (status, body, expected) => {

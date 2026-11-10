@@ -13,7 +13,7 @@ import {
   runAsTenant,
   seedAlwaysOpen,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -75,7 +75,7 @@ describe('createOrder with a chosen duration', () => {
       deliveryTimeMinutes: zoneMinutes,
       minOrderCents: 0,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zone, POSTAL);
     return { tenantId: tenant.id, itemId, variantId };
   }
 
