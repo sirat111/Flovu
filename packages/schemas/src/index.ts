@@ -696,6 +696,12 @@ export {
   type OpeningNow,
   UnclosedEarlierSchema,
   type UnclosedEarlier,
+  OwnerIncompleteOrderSchema,
+  type OwnerIncompleteOrder,
+  OwnerIncompleteOrdersSchema,
+  type OwnerIncompleteOrders,
+  IncompleteSourceNameSchema,
+  type IncompleteSourceName,
   DaySummaryResponseSchema,
   type DaySummaryResponse,
 } from './http/day-summary.js';

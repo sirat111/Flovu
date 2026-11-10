@@ -22,6 +22,7 @@ import { withoutReload } from '../link-click';
 import { formatBusinessDay, formatCents, formatClock } from '../orders/format';
 import { pathForOwnerOrder, pathForOwnerView } from '../view-url';
 import { openingNowText } from './opening-now';
+import { IncompleteOrdersNotes } from './IncompleteOrdersNotes';
 import {
   orderFocusKey,
   ownerLogDay,
@@ -64,7 +65,13 @@ export interface OwnerOverviewProps {
 type DayState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed' }
-  | { readonly kind: 'ready'; readonly summary: DaySummaryResponse; readonly loadedAt: Date };
+  | {
+      readonly kind: 'ready';
+      readonly summary: DaySummaryResponse;
+      readonly loadedAt: Date;
+      // Das letzte Neuladen ist gescheitert; der Stand ist der von `loadedAt`.
+      readonly reloadFailed: boolean;
+    };
 
 const WAVE = (
   <svg className="wave" viewBox="52 70 104 30" aria-hidden="true" focusable="false">
@@ -175,6 +182,16 @@ export function OwnerOverview({
     onSessionExpiredRef.current = onSessionExpired;
   });
   const { backCount } = useOutageChanges(connection);
+  // Rückkehr in den Tab und „Neu laden“: Der Stand kann veraltet sein, etwa eine inzwischen unvollständig gespeicherte
+  // Bestellung.
+  const [reloadCount, setReloadCount] = useState(0);
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') setReloadCount((count) => count + 1);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 
   // Der neueste Abruf gewinnt; ein Fehler lässt den letzten Stand stehen.
   const loadDay = useCallback(async () => {
@@ -183,11 +200,18 @@ export function OwnerOverview({
     const result = await dayApi.getDaySummary();
     if (seq !== loadSeqRef.current) return;
     if (result.status === 'ok') {
-      setDay({ kind: 'ready', summary: result.summary, loadedAt: nowRef.current() });
+      setDay({
+        kind: 'ready',
+        summary: result.summary,
+        loadedAt: nowRef.current(),
+        reloadFailed: false,
+      });
     } else if (result.status === 'session_expired') {
       onSessionExpiredRef.current();
     } else {
-      setDay((current) => (current.kind === 'ready' ? current : { kind: 'failed' }));
+      setDay((current) =>
+        current.kind === 'ready' ? { ...current, reloadFailed: true } : { kind: 'failed' },
+      );
     }
   }, [dayApi]);
 
@@ -215,11 +239,11 @@ export function OwnerOverview({
     todayHeadingRef.current?.focus();
   }, [day]);
 
-  // Beim Öffnen und bei jeder Rückkehr nach online: Der Stand kann veraltet sein.
+  // Beim Öffnen, bei jeder Rückkehr nach online und in den Tab: Der Stand kann veraltet sein.
   useEffect(() => {
     void loadMenu();
     void loadDay();
-  }, [backCount, loadDay, loadMenu]);
+  }, [backCount, reloadCount, loadDay, loadMenu]);
 
   // Ebenso, aber ein späterer Abruf ersetzt einen früheren.
   useEffect(() => {
@@ -232,7 +256,7 @@ export function OwnerOverview({
     return () => {
       current = false;
     };
-  }, [backCount, staffApi]);
+  }, [backCount, reloadCount, staffApi]);
 
   // Was die Annahme zuletzt geändert hat. Scheitert es, fehlt der Abschnitt; das Protokoll bleibt über die Kachel.
   const [changes, setChanges] = useState<readonly OwnerLogEntry[]>([]);
@@ -249,7 +273,7 @@ export function OwnerOverview({
     return () => {
       current = false;
     };
-  }, [backCount, logApi]);
+  }, [backCount, reloadCount, logApi]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef(returnToOrderId);
@@ -285,6 +309,13 @@ export function OwnerOverview({
           <h1 ref={headingRef} tabIndex={-1}>
             Übersicht
           </h1>
+          <button
+            type="button"
+            className="btn page__reload"
+            onClick={() => setReloadCount((count) => count + 1)}
+          >
+            Neu laden
+          </button>
         </div>
         {opening === null ? null : (
           <section className="now now--calm" aria-labelledby={nowId}>
@@ -295,6 +326,17 @@ export function OwnerOverview({
             </div>
           </section>
         )}
+        {!offline && day.kind === 'ready' && day.reloadFailed ? (
+          <div className="note note--warning" role="status">
+            <NoteIcon />
+            <div>
+              <b>Neu laden hat nicht geklappt</b>
+              <span>
+                Angezeigt ist der Stand von {formatClock(day.loadedAt.toISOString(), timezone)}.
+              </span>
+            </div>
+          </div>
+        ) : null}
         {offline && day.kind === 'ready' ? (
           <div className="note note--error" role="status">
             <OfflineIcon />
@@ -309,6 +351,13 @@ export function OwnerOverview({
         {unclosed === null ? null : (
           <UnclosedEarlierNote unclosed={unclosed} onShowDay={onShowClosing} />
         )}
+        {day.kind === 'ready' ? (
+          <IncompleteOrdersNotes
+            incomplete={day.summary.incomplete}
+            today={day.summary.business_date}
+            onShowDay={onShowClosing}
+          />
+        ) : null}
         <div className="page__grid page__grid--home">
           <section className="panel owner-today" aria-labelledby={todayId}>
             <h2 id={todayId} ref={todayHeadingRef} tabIndex={-1}>

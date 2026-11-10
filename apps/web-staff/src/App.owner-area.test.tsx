@@ -93,6 +93,7 @@ const ownerDayApi: OwnerDayApi = {
       completed_total_cents: 1590,
       opening: { open: true, open_until: '23:00' },
       unclosed_earlier: { count: 1, oldest: '2026-10-05' },
+      incomplete: { orders: [], truncated: false, unchecked: [] },
     },
   }),
 };
@@ -144,6 +145,7 @@ const ownerClosingApi: OwnerClosingApi = {
         completed_total_cents: 1590,
         by_person: [],
         unclosed_earlier: { count: 1, oldest: '2026-10-05' },
+        incomplete: { orders: [], truncated: false, unchecked: [] },
       },
     };
   },

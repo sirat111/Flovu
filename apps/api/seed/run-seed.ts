@@ -490,8 +490,8 @@ function demoOrders(menu: SeededMenu): readonly DemoOrder[] {
       },
     },
     {
-      // Unvollstaendig gespeichert: eine Lieferung, deren Adresse fehlt. Steht nicht in der Spalte,
-      // sondern als „Bitte ansehen" ohne Personendaten (Decision D in order-reads).
+      // Unvollstaendig gespeichert: eine Lieferung, deren Adresse fehlt. Steht nicht in der Spalte; nur der
+      // Inhaber bekommt sie mit Nummer genannt (Decision D in order-reads, ADR 0041).
       then: 'none',
       breakDeliveryAddress: true,
       draft: {

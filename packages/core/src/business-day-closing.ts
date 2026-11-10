@@ -13,13 +13,19 @@ import { businessDateFor, businessDayBoundsForDate } from './business-date.js';
 import { readUnclosedEarlier } from './business-day-reads.js';
 import { countDayEndsByActor, readDayFigures } from './day-orders.js';
 import { toIso, type DayContext } from './order-list-rows.js';
+import {
+  incompleteSourcesOf,
+  readOwnerIncompleteOrders,
+  type IncompleteUnreadableHook,
+} from './owner-incomplete-orders.js';
 import { TENANT } from './sql-helpers.js';
 
 // Leseweg der Seite Tagesabschluss (FA-16 Schritt b, ADR 0033 — ein Tor ohne Geld; die Summe laut Bons ist nur
 // Anzeige). Offen sind genau die Bestellungen, an denen `closeBusinessDay` den Tag scheitern liesse (`business_date` =
 // Tag, offener Zustand); die Zahlen und die Zaehlung je Person laufen wie auf Uebersicht und „Heute"
 // (`readDayFigures`). Gelesen wird je Geschaeftstag bis heute; einen kuenftigen Tag gibt es noch nicht. Kein Betrag je
-// Bestellung, keine Rufnummer, keine Adresse.
+// Bestellung, keine Rufnummer, keine Adresse. Die unvollständig gespeicherten Bestellungen des Tages stehen nur mit
+// Nummer darin, genau wie die Übersicht sie nennt (ADR 0041, Ergänzung 2026-11-10).
 
 export type ReadBusinessDayClosingResult =
   | { readonly ok: true; readonly closing: BusinessDayClosingResponse }
@@ -88,6 +94,7 @@ export async function readBusinessDayClosing(
   tx: Tx,
   now: Date,
   businessDate: string | null,
+  onIncompleteUnreadable?: IncompleteUnreadableHook,
 ): Promise<ReadBusinessDayClosingResult> {
   const tenantRes = await tx.execute<{ timezone: string; business_day_cutoff: string }>(
     sql`select timezone, business_day_cutoff from tenants where id = ${TENANT}`,
@@ -121,6 +128,13 @@ export async function readBusinessDayClosing(
         ended_unpaid: row.endedUnpaid,
       })),
       unclosed_earlier: await readUnclosedEarlier(tx, today),
+      // Gezielt für diesen Tag: seine Tagesliste, dazu die offenen aller Tage; es zählt der Geschäftstag der Bestellung.
+      incomplete: await readOwnerIncompleteOrders(
+        tx,
+        incompleteSourcesOf(now, day),
+        (item) => item.business_date === date,
+        onIncompleteUnreadable,
+      ),
     },
   };
 }

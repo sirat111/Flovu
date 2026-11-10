@@ -34,6 +34,10 @@ Die Lesewege der Bestellung von Hand (AP-069: `GET /api/menu`, `POST /api/menu/s
 - **Bekannte Lücke:** Ein Artikel mit Nicht-RFC-ID steht auf der Karte, ist aber nicht bestellbar, weil die Eingabe streng prüft (Q74).
 - **Nachzuziehen:** Anzeige der Pflege-Hinweise in der Inhaber-Ansicht (bis dahin nur im Log); Skill `fluvo-multi-tenant` bzw. `fluvo-core-domain` um das Muster ergänzen, sobald der ADR angenommen ist.
 
+## Ergänzung 2026-11-10
+
+Um unvollständig gespeicherte Bestellungen kümmert sich nur der Inhaber (Sirat): Die Annahme nennt sie in Übersicht, „Heute“ und Ausfall-Stand nur als Anzahl ohne Nummer oder Daten („Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.“), die Suche ebenso für einen solchen Treffer; vorgelesen wird das nur, wenn sich die Anzahl ändert. Tageszahlen und Tagesabschluss nennen dem Inhaber unter `incomplete` genau die Bestellungen, die die Annahme-Lesewege aussortieren, mit Nummer, Geschäftstag, Problemart und ob sie offen ist, dazu `truncated` und unter `unchecked` jede Quelle, die sich nicht lesen ließ (das Gefundene der übrigen bleibt; Fehler einmal je Ursache im Log) (`packages/core/src/owner-incomplete-orders.ts`); der Tagesabschluss liest gezielt den gezeigten Tag. Die Übersicht nennt offene mit Nummer und beendete ruhig als Anzahl und führt zum Tagesabschluss des Geschäftstags, wo eine offene gekennzeichnet steht und über die üblichen Befehle beendet wird, auch an einem schon abgeschlossenen Tag.
+
 ## Wann neu bewerten
 
 - Wenn ein Pflegebefehl mit Prüfung (Q47) und DB-Prüfregeln (Q74) stehen: prüfen, ob die Einzelprüfung beim Lesen dünner werden kann.

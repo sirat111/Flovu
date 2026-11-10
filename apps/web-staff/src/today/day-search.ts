@@ -3,7 +3,6 @@ import {
   normalizeSearchText,
   type DayOrderListItem,
   type DayOrdersResponse,
-  type IncompleteOrderListItem,
 } from '@fluvo/schemas';
 import { listAddressLine } from '../orders/format';
 
@@ -31,16 +30,17 @@ export function matchesLocalSearch(order: DayOrderListItem, query: string): bool
 export interface DaySearchHits {
   // Die Bestellungen der Liste, die der Begriff trifft, in der Reihenfolge des Servers.
   readonly orders: readonly DayOrderListItem[];
-  // Treffer, die nur unter „Bitte ansehen“ stehen (unvollständig gespeichert).
-  readonly incomplete: readonly IncompleteOrderListItem[];
-  // Treffer des Servers, die weder in der Liste noch unter „Bitte ansehen“ stehen: neuer als die
-  // geladene Liste (oder schon aus ihr verschwunden).
+  // Wie viele Treffer unvollständig gespeichert sind (über ihre Nummer oder eine ID des Servers): Sie haben keine
+  // Zeile, und die Annahme nennt nur ihre Anzahl.
+  readonly incomplete: number;
+  // Treffer des Servers, die weder in der Liste noch unter den unvollständig gespeicherten stehen: neuer als
+  // die geladene Liste (oder schon aus ihr verschwunden).
   readonly unknownServerHits: number;
 }
 
 // Treffer = lokale Treffer ∪ Treffer des Servers, beide nur innerhalb der geladenen Tagesseite: eine ID
 // des Servers, die nicht in Liste oder `incomplete` steht, zeigt keine Zeile, wird aber gezählt. Ohne
-// Begriff ist alles getroffen und nichts unter „Bitte ansehen“ gemeldet.
+// Begriff ist alles getroffen.
 export function searchDay(
   list: DayOrdersResponse,
   query: string,
@@ -50,7 +50,7 @@ export function searchDay(
   serverIdsFresh = true,
 ): DaySearchHits {
   const needle = normalizeSearchText(query);
-  if (needle === '') return { orders: list.orders, incomplete: [], unknownServerHits: 0 };
+  if (needle === '') return { orders: list.orders, incomplete: 0, unknownServerHits: 0 };
   const byServer = (id: string) => serverIds?.has(id) === true;
   const known = new Set([...list.orders, ...list.incomplete].map((item) => item.id));
   let unknownServerHits = 0;
@@ -62,7 +62,7 @@ export function searchDay(
     // Unvollständige Bestellungen tragen nur ihre Nummer; nur die wird durchsucht.
     incomplete: list.incomplete.filter(
       (item) => normalizeSearchText(item.order_number).includes(needle) || byServer(item.id),
-    ),
+    ).length,
     unknownServerHits,
   };
 }

@@ -11,6 +11,7 @@
   window.fluvoStates = [
     ['normal', 'Normal'],
     ['vortag', 'Vortag offen'],
+    ['unvollstaendig', 'Bestellung unvollständig'],
     ['stopp', 'Annahmestopp'],
     ['kiaus', 'KI aus'],
     ['stoerung', 'KI gestört'],
@@ -66,6 +67,12 @@
     if (s === 'vortag')
       n.push(
         `<div class="note note--warning" role="status">${I('calendar')}<div><b>Do 15.10. ist noch nicht abgeschlossen</b><span>Der Betrieb läuft normal weiter. Nichts schließt automatisch.</span></div><div class="note__acts"><a class="btn" href="${O.link('inhaber-tagesabschluss')}?state=vortag">Do 15.10. ansehen</a></div></div>`,
+      );
+    // Unvollständig gespeicherte Bestellung (ADR 0041, Ergänzung 2026-11-10): Nur der Inhaber sieht den Hinweis, die
+    // Annahme nicht. Nur die Nummer; der Weg führt zum Tagesabschluss, wo sie gekennzeichnet steht und beendet wird.
+    if (s === 'unvollstaendig')
+      n.push(
+        `<div class="note note--warning" role="status">${I('note')}<div><b>Bestellung 0414 ist unvollständig gespeichert</b><span>Sie lässt sich im Tagesabschluss beenden.</span></div><div class="note__acts"><a class="btn" href="${O.link('inhaber-tagesabschluss')}?state=unvollstaendig">Tagesabschluss ansehen</a></div></div>`,
       );
     return n.length ? `<div class="notes">${n.join('')}</div>` : '';
   };

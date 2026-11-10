@@ -3,6 +3,7 @@ import { BusinessDateSchema } from '../business-date.js';
 import { NonNegativeCentsSchema } from '../money.js';
 import { TimeOfDaySchema } from '../opening-hours.js';
 import { ClosedOpeningStateSchema } from './order-preview.js';
+import { IncompleteOrderListItemSchema } from './order-reads.js';
 
 // Tageszahlen der Inhaber-Übersicht (FA-16): Anzahlen und die Summe laut Bons. Gezählt wird dieselbe Tagesmenge wie
 // auf der Seite „Heute“ (heute angelegt oder heute beendet), damit beide Seiten dieselbe Zahl nennen. Dazu der
@@ -45,6 +46,35 @@ export const UnclosedEarlierSchema = z
   .strict();
 export type UnclosedEarlier = z.infer<typeof UnclosedEarlierSchema>;
 
+// Eine unvollständig gespeicherte Bestellung, die die Lesewege der Annahme aussortieren (ADR 0041, Ergänzung
+// 2026-11-10): Nur der Inhaber bekommt sie genannt, mit Nummer, Geschäftstag und Problemart, ohne Personendaten.
+// `open`: Sie steht noch in einem offenen Zustand und lässt sich im Tagesabschluss ihres Geschäftstags beenden.
+export const OwnerIncompleteOrderSchema = IncompleteOrderListItemSchema.extend({
+  open: z.boolean(),
+}).strict();
+export type OwnerIncompleteOrder = z.infer<typeof OwnerIncompleteOrderSchema>;
+
+// Woher der Server sie liest: die Lesewege der Annahme und der Zustand der Bestellungen.
+export const IncompleteSourceNameSchema = z.enum([
+  'open_list',
+  'day_list',
+  'outage_stand',
+  'order_state',
+]);
+export type IncompleteSourceName = z.infer<typeof IncompleteSourceNameSchema>;
+
+// Was der Server dazu weiß, ältester Geschäftstag zuerst. `truncated`: Eine Quelle kam an ihre Obergrenze, weitere
+// können betroffen sein. `unchecked`: Quellen, die sich nicht lesen ließen; was die übrigen fanden, steht trotzdem
+// unter `orders`, und der Rest der Antwort gilt.
+export const OwnerIncompleteOrdersSchema = z
+  .object({
+    orders: z.array(OwnerIncompleteOrderSchema),
+    truncated: z.boolean(),
+    unchecked: z.array(IncompleteSourceNameSchema),
+  })
+  .strict();
+export type OwnerIncompleteOrders = z.infer<typeof OwnerIncompleteOrdersSchema>;
+
 export const DaySummaryResponseSchema = z
   .object({
     business_date: BusinessDateSchema,
@@ -53,6 +83,8 @@ export const DaySummaryResponseSchema = z
     opening: OpeningNowSchema,
     // `null`: alle Vortage sind abgeschlossen.
     unclosed_earlier: UnclosedEarlierSchema.nullable(),
+    // Alle unvollständig gespeicherten Bestellungen, die die Lesewege der Annahme gerade aussortieren.
+    incomplete: OwnerIncompleteOrdersSchema,
   })
   .strict();
 export type DaySummaryResponse = z.infer<typeof DaySummaryResponseSchema>;

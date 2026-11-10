@@ -17,6 +17,7 @@ import { CancelSheet } from './CancelSheet';
 import { ConfirmAdvanceDialog } from './ConfirmAdvanceDialog';
 import { ackFailureOverList } from './needs-ack';
 import { NoteSheet } from './NoteSheet';
+import { cannotShowText } from './cannot-show-text';
 import { NowBar } from './NowBar';
 import { useServerClock } from './order-clock';
 import { OrderColumns } from './OrderColumns';
@@ -119,7 +120,12 @@ function reducer(state: ViewState, action: ViewAction): ViewState {
         kind: 'ready',
         list: action.list,
         reloading: false,
-        announcement: action.announce ? notesAnnouncement(action.list) : null,
+        announcement: action.announce
+          ? notesAnnouncement(
+              action.list,
+              state.kind === 'ready' ? state.list.incomplete.length : 0,
+            )
+          : null,
         announceId: state.kind === 'ready' ? state.announceId + 1 : 0,
         outdated: false,
         fetch: state.fetch,
@@ -146,13 +152,13 @@ function reducer(state: ViewState, action: ViewAction): ViewState {
   }
 }
 
-// Was die Hinweise sagen, als ein Satz für die Live-Region; nur Nummern, keine Personendaten.
-function notesAnnouncement(list: OpenOrdersResponse): string | null {
+// Was die Hinweise sagen, als ein Satz für die Live-Region; nie eine Nummer. Nicht anzeigbare Bestellungen nur, wenn
+// sich ihre Anzahl seit dem letzten Laden geändert hat: einmal angesagt, nicht bei jedem Neuladen.
+function notesAnnouncement(list: OpenOrdersResponse, incompleteBefore: number): string | null {
   const parts: string[] = [];
   if (list.truncated) parts.push('Liste gekürzt: ältere offene Bestellungen sind ausgeblendet.');
-  for (const item of list.incomplete) {
-    parts.push(`Bitte ansehen: Bestellung ${item.order_number} ist unvollständig gespeichert.`);
-  }
+  const count = list.incomplete.length;
+  if (count > 0 && count !== incompleteBefore) parts.push(cannotShowText(count));
   return parts.length > 0 ? parts.join(' ') : null;
 }
 
@@ -166,8 +172,8 @@ function listPhaseOf(state: ViewState): ListPhase {
 
 interface DoneToday {
   readonly count: number;
-  // Unvollständige erledigte Einträge zählen nicht als erledigt, heute war aber etwas.
-  readonly hasIncomplete: boolean;
+  // Unvollständige erledigte Einträge zählen nicht als erledigt, heute war aber etwas; der Hinweis nennt sie mit.
+  readonly incompleteIds: readonly string[];
 }
 
 function latestDone(_previous: DoneToday | null, next: DoneToday | null): DoneToday | null {
@@ -294,7 +300,7 @@ export function OrdersView({
         // Endzustand, den die Zahl „erledigt“ verspräche.
         setDone({
           count: result.list.orders.length,
-          hasIncomplete: result.list.incomplete.length > 0,
+          incompleteIds: result.list.incomplete.map((item) => item.id),
         });
       } else {
         setDone(null);
@@ -546,7 +552,7 @@ export function OrdersView({
     connection === 'online' &&
     done !== null &&
     done.count === 0 &&
-    !done.hasIncomplete;
+    done.incompleteIds.length === 0;
 
   return (
     <>
@@ -596,6 +602,12 @@ export function OrdersView({
               stale={stale}
               ackFailure={ackFailureOverList(ackFailure, sheetOpen, state.list.orders)}
               list={state.list}
+              incompleteCount={
+                new Set([
+                  ...state.list.incomplete.map((item) => item.id),
+                  ...(done?.incompleteIds ?? []),
+                ]).size
+              }
               listOutdated={state.outdated && !isOffline(connection)}
               announcement={state.announcement}
               announceId={state.announceId}

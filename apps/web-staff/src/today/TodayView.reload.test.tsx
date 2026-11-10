@@ -192,23 +192,32 @@ describe('TodayView: Knopf „Neu laden“', () => {
     await waitFor(() => expect(liveTexts()).toContain('Liste aktualisiert, 2 Bestellungen.'));
   });
 
-  it('nennt in der Ansage auch eine neue unvollständige Bestellung', async () => {
+  it('nennt eine neu unvollständige Bestellung einmal in der Ansage, ohne Nummer', async () => {
     const incomplete: IncompleteOrderListItem = {
       id: nextId(),
       order_number: '5199',
       business_date: TODAY,
       problem: 'delivery_without_address',
     };
-    renderToday(makeApi(dayList([order('5106')]), dayList([order('5106')], [incomplete])).api);
+    renderToday(
+      makeApi(
+        dayList([order('5106')]),
+        dayList([order('5106')], [incomplete]),
+        dayList([order('5106'), order('5107')], [incomplete]),
+      ).api,
+    );
     await screen.findByRole('table');
 
     fireEvent.click(reloadButton());
-
     await waitFor(() =>
       expect(liveTexts()).toContain(
-        'Liste aktualisiert, 1 Bestellung. Bitte ansehen: Bestellung 5199.',
+        'Liste aktualisiert, 1 Bestellung. Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.',
       ),
     );
+    expect(liveTexts().some((text) => text.includes('5199'))).toBe(false);
+
+    fireEvent.click(reloadButton());
+    await waitFor(() => expect(liveTexts()).toContain('Liste aktualisiert, 2 Bestellungen.'));
   });
 
   it('sagt ein Neuladen nach Rückkehr in den Tab nicht an', async () => {

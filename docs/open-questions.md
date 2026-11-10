@@ -443,7 +443,7 @@ Seit AP-084 ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag 20
 **Wer:** Sirat (Produktregel/Platzierung); KI-Teil mit der Voice-Scheibe und AP-001 (Q15).
 
 ### Q84 · Gelöschte Kundendaten sehen aus wie ein kaputter Beleg
-[ADR 0016](decisions/0016-drei-datenklassen.md) Punkt 3 löscht die Zeile mit den Kundendaten hart, der Beleg bleibt. Seit AP-078 (Nachtrag in ADR 0040) gilt eine Lieferung ohne PLZ oder ohne Kundenzeile als kaputt. Eine gelöschte Lieferung stünde dann unter „Bitte ansehen", mit Warnung im Log, und ihr Detail antwortete dauerhaft mit einem Fehler. Heute tritt das nicht auf, weil der Löschweg noch nicht gebaut ist. Betroffen ist auch die Lese-Ansicht des Inhabers (`GET /api/owner-log/orders/:id`), die dasselbe Detail liest.
+[ADR 0016](decisions/0016-drei-datenklassen.md) Punkt 3 löscht die Zeile mit den Kundendaten hart, der Beleg bleibt. Seit AP-078 (Nachtrag in ADR 0040) gilt eine Lieferung ohne PLZ oder ohne Kundenzeile als kaputt. Eine gelöschte Lieferung erschiene dann in der Annahme als „Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.“ und beim Inhaber als unvollständig gespeichert, mit Warnung im Log, und ihr Detail antwortete dauerhaft mit einem Fehler. Heute tritt das nicht auf, weil der Löschweg noch nicht gebaut ist. Betroffen ist auch die Lese-Ansicht des Inhabers (`GET /api/owner-log/orders/:id`), die dasselbe Detail liest.
 **Beide Wege offen halten:** Der Löschweg muss „gelöscht" von „kaputt" unterscheiden können (eigenes Merkmal oder Eintrag im Ereignis-Log). Gehört in die Scheibe zum Löschweg (Q10/Q45), nicht in AP-078.
 **Wer:** `architect` beim Bau des Löschwegs; Sirat nur, falls die Anzeige für den Inhaber eine Produktfrage wird.
 
