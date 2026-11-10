@@ -20,6 +20,7 @@ import { ALLERGENS, TAX_RATES } from './legal-text';
 // Grund mit dem Wort der Annahme; nie Kundendaten, nie ein Betrag.
 
 const GONE = {
+  category: 'Eine Kategorie',
   order: 'Eine Bestellung',
   // Nach „von“: „Gesamtpreis einer Bestellung von Hand gesetzt“.
   orderOf: 'einer Bestellung',
@@ -198,6 +199,24 @@ export function ownerLogText(change: OwnerLogChange): string {
       return `${extraAt(change.option, change.item)} entfernt`;
     case 'menu_option.restored':
       return `${extraAt(change.option, change.item)} wiederhergestellt`;
+    case 'menu_category.created':
+      return change.category === null
+        ? `${GONE.category} angelegt`
+        : `Kategorie ${change.category} angelegt`;
+    // Der Name ist der heutige (ADR 0052): Ein „umbenannt in …“ wäre bei mehreren Umbenennungen für die älteren falsch.
+    case 'menu_category.renamed':
+      return change.category === null
+        ? `${GONE.category} umbenannt`
+        : `Kategorie ${change.category} umbenannt`;
+    case 'menu_category.moved': {
+      const what = change.category === null ? GONE.category : `Kategorie ${change.category}`;
+      // Gespeichert ab 0, gesagt ab 1.
+      return `${what} von Platz ${change.from_position + 1} auf Platz ${change.to_position + 1} verschoben`;
+    }
+    case 'menu_category.archived':
+      return change.category === null
+        ? `${GONE.category} entfernt`
+        : `Kategorie ${change.category} entfernt`;
     case 'delivery_zone.created':
       return `${change.zone ?? GONE.zone} angelegt`;
     case 'delivery_zone.archived':

@@ -43,6 +43,10 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'menu_option.price_changed',
   'menu_option.archived',
   'menu_option.restored',
+  'menu_category.created',
+  'menu_category.renamed',
+  'menu_category.moved',
+  'menu_category.archived',
   'delivery_zone.created',
   'delivery_zone.updated',
   'delivery_zone.archived',
@@ -81,6 +85,10 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'menu_option.price_changed': 'menu',
   'menu_option.archived': 'menu',
   'menu_option.restored': 'menu',
+  'menu_category.created': 'menu',
+  'menu_category.renamed': 'menu',
+  'menu_category.moved': 'menu',
+  'menu_category.archived': 'menu',
   'delivery_zone.created': 'hours_zones',
   'delivery_zone.updated': 'hours_zones',
   'delivery_zone.archived': 'hours_zones',
@@ -201,7 +209,7 @@ export const OrderAmendedPayloadSchema = ManualTotalClearedSchema.extend({
 });
 
 // --- Antwort ------------------------------------------------------------------------------------------------------
-// Namen von Gericht, Groesse, Zutat, Extra, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
+// Namen von Kategorie, Gericht, Groesse, Zutat, Extra, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
 // gespeichert ist nur die ID). `null`: Es gibt die Zeile nicht mehr. Eine Bestellung nur mit ID und Nummer; keine
 // Kundendaten, keine Betraege, kein Freitext.
 
@@ -338,6 +346,21 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       type: z.enum(['menu_option.archived', 'menu_option.restored']),
       ...MenuItemEntryShape,
       option: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['menu_category.created', 'menu_category.renamed', 'menu_category.archived']),
+      category: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_category.moved'),
+      category: NameSchema,
+      // Plaetze ab 0, wie gespeichert; die Oberflaeche zaehlt fuer Menschen ab 1.
+      from_position: z.number().int().nonnegative(),
+      to_position: z.number().int().nonnegative(),
     })
     .strict(),
   z

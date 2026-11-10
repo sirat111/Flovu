@@ -110,6 +110,35 @@ export {
   MenuOptionPricePayloadSchema,
   MenuOptionRefPayloadSchema,
 } from './menu-option-commands.js';
+export {
+  MAX_MENU_CATEGORY_NAME_LENGTH,
+  MAX_MENU_CATEGORY_POSITION,
+  MenuCategoryNameSchema,
+  CreateMenuCategoryInputSchema,
+  type CreateMenuCategoryInput,
+  RenameMenuCategoryInputSchema,
+  type RenameMenuCategoryInput,
+  MoveMenuCategoryInputSchema,
+  type MoveMenuCategoryInput,
+  MenuCategoryActionInputSchema,
+  type MenuCategoryActionInput,
+  CreateMenuCategoryBodySchema,
+  type CreateMenuCategoryBody,
+  RenameMenuCategoryBodySchema,
+  type RenameMenuCategoryBody,
+  MoveMenuCategoryBodySchema,
+  type MoveMenuCategoryBody,
+  MenuCategoryActionBodySchema,
+  type MenuCategoryActionBody,
+  CreateMenuCategoryResponseSchema,
+  type CreateMenuCategoryResponse,
+  MenuCategoryCommandResponseSchema,
+  type MenuCategoryCommandResponse,
+  MenuCategoryRefPayloadSchema,
+  type MenuCategoryRefPayload,
+  MenuCategoryMovedPayloadSchema,
+  type MenuCategoryMovedPayload,
+} from './menu-category-commands.js';
 
 // Bestellung und createOrder
 export {

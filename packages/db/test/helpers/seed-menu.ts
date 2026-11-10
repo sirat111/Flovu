@@ -47,7 +47,14 @@ export async function seedCategory(
   await inTenant(migrator, tenantId, async () => {
     await migrator.query(
       `insert into menu_categories (id, tenant_id, menu_id, name, sort_order) values ($1, $2, $3, $4, $5)`,
-      [id, tenantId, menuId, overrides.name ?? 'Pizza (erfunden)', overrides.sortOrder ?? 0],
+      // Ohne Namen je Aufruf ein eigener: Der Name ist je Tenant eindeutig (Migration 0030).
+      [
+        id,
+        tenantId,
+        menuId,
+        overrides.name ?? `Pizza ${id.slice(0, 8)} (erfunden)`,
+        overrides.sortOrder ?? 0,
+      ],
     );
   });
   return id;

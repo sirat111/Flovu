@@ -68,6 +68,10 @@ const ownerMenuApi: OwnerMenuApi = {
   changeOptionPrices: async () => ({ status: 'unclear' }),
   archiveOption: async () => ({ status: 'unclear' }),
   restoreOption: async () => ({ status: 'unclear' }),
+  createCategory: async () => ({ status: 'unclear' }),
+  renameCategory: async () => ({ status: 'unclear' }),
+  moveCategory: async () => ({ status: 'unclear' }),
+  removeCategory: async () => ({ status: 'unclear' }),
   getMaintenance: async () => ({
     status: 'ok',
     maintenance: {
