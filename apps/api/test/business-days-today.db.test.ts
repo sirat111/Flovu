@@ -2,15 +2,25 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import type { ApiDeps } from '../src/deps.js';
-import { DaySummaryResponseSchema } from '@fluvo/schemas';
+import { z } from 'zod';
+import { DaySummaryResponseSchema, IncompleteOrderListItemSchema } from '@fluvo/schemas';
 import { connectMigrator, closeQuietly, type DbClient, runAsTenant } from '@fluvo/db/testing';
 import { seedSignedInSession, unknownSessionCookie } from './helpers/auth-fixture.js';
+import {
+  BROKEN_NAME,
+  BROKEN_STREET,
+  insertBrokenDelivery,
+  checkedOrders,
+} from './helpers/incomplete-order-fixture.js';
 
 // `GET /api/business-days/today`: Tageszahlen und Öffnungsstand der Inhaber-Übersicht (FA-16), Anzahlen und die
 // Summe laut Bons als reine Anzeige (fluvo kassiert nicht, ADR 0033). Nur die Rolle `owner`; Tenant aus der Sitzung.
 // Zwei-Tenant auf Routenebene: Die Zahlen von A enthalten nie Bestellungen von B. Erfundene Testdaten.
 
 const FIXED_NOW = new Date('2026-10-06T10:00:00.000Z'); // 12:00 Berlin, Geschäftstag 2026-10-06
+const TODAY = '2026-10-06';
+// Nur das, was hier zählt: die ausgesonderten Einträge der Listen der Annahme.
+const IncompleteListSchema = z.object({ incomplete: z.array(IncompleteOrderListItemSchema) });
 const deps: ApiDeps = {
   now: () => FIXED_NOW,
   newId: () => randomUUID(),
@@ -61,17 +71,17 @@ describe('GET /api/business-days/today', () => {
     });
   }
 
-  async function get(cookie: string) {
+  async function getUrl(url: string, cookie: string) {
     const app = buildApp({ deps });
     try {
-      return await app.inject({
-        method: 'GET',
-        url: '/api/business-days/today',
-        headers: { cookie },
-      });
+      return await app.inject({ method: 'GET', url, headers: { cookie } });
     } finally {
       await app.close();
     }
+  }
+
+  async function get(cookie: string) {
+    return getUrl('/api/business-days/today', cookie);
   }
 
   it('gives the owner the day counts and the opening state, matching the schema', async () => {
@@ -115,6 +125,92 @@ describe('GET /api/business-days/today', () => {
     const res = await get(unknownSessionCookie());
 
     expect(res.statusCode).toBe(401);
+  });
+
+  it('names an open order saved incompletely by number, day and problem only, as still open', async () => {
+    const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    const broken = await insertBrokenDelivery(migrator, owner.tenantId, { businessDate: TODAY });
+
+    const res = await get(owner.cookie);
+
+    expect(res.statusCode).toBe(200);
+    const summary = DaySummaryResponseSchema.parse(res.json());
+    expect(checkedOrders(summary.incomplete)).toEqual([
+      {
+        id: broken,
+        order_number: broken,
+        business_date: TODAY,
+        problem: 'delivery_without_address',
+        open: true,
+      },
+    ]);
+    expect(res.body).not.toContain(BROKEN_NAME);
+    expect(res.body).not.toContain(BROKEN_STREET);
+  });
+
+  it('names an incompletely saved order that is already ended as no longer open', async () => {
+    const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    const ended = await insertBrokenDelivery(migrator, owner.tenantId, {
+      state: 'cancelled_with_event',
+      businessDate: TODAY,
+    });
+
+    const summary = DaySummaryResponseSchema.parse((await get(owner.cookie)).json());
+
+    expect(checkedOrders(summary.incomplete).map((item) => [item.id, item.open])).toEqual([
+      [ended, false],
+    ]);
+  });
+
+  it('loses nothing: every order the order lists and the outage snapshot set aside is named', async () => {
+    const owner = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    const broken = [
+      await insertBrokenDelivery(migrator, owner.tenantId, { businessDate: TODAY }),
+      await insertBrokenDelivery(migrator, owner.tenantId, { businessDate: '2026-10-05' }),
+      await insertBrokenDelivery(migrator, owner.tenantId, {
+        state: 'cancelled_with_event',
+        businessDate: TODAY,
+      }),
+      await insertBrokenDelivery(migrator, owner.tenantId, {
+        state: 'cancelled_without_event',
+        businessDate: TODAY,
+      }),
+    ];
+    await insertOrder(owner.tenantId);
+
+    const setAside = new Set<string>();
+    for (const url of [
+      '/api/orders?view=open',
+      '/api/orders?view=done',
+      '/api/orders?view=day',
+      '/api/orders/outage-snapshot',
+    ]) {
+      const res = await getUrl(url, owner.cookie);
+      expect(res.statusCode, url).toBe(200);
+      for (const item of IncompleteListSchema.parse(res.json()).incomplete) setAside.add(item.id);
+    }
+    const summary = DaySummaryResponseSchema.parse((await get(owner.cookie)).json());
+
+    for (const id of broken) expect(setAside).toContain(id);
+    expect(new Set(checkedOrders(summary.incomplete).map((item) => item.id))).toEqual(setAside);
+  });
+
+  it('two tenants: A is never told about an incompletely saved order of B', async () => {
+    const ownerA = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    const ownerB = await seedSignedInSession(migrator, { role: 'owner', now: FIXED_NOW });
+    const ofA = await insertBrokenDelivery(migrator, ownerA.tenantId, { businessDate: TODAY });
+    const ofB = await insertBrokenDelivery(migrator, ownerB.tenantId, { businessDate: TODAY });
+    await insertBrokenDelivery(migrator, ownerB.tenantId, {
+      state: 'cancelled_with_event',
+      businessDate: TODAY,
+    });
+
+    const ofTenantA = DaySummaryResponseSchema.parse((await get(ownerA.cookie)).json());
+    const ofTenantB = DaySummaryResponseSchema.parse((await get(ownerB.cookie)).json());
+
+    expect(checkedOrders(ofTenantA.incomplete).map((item) => item.id)).toEqual([ofA]);
+    expect(checkedOrders(ofTenantB.incomplete).map((item) => item.id)).toContain(ofB);
+    expect(checkedOrders(ofTenantB.incomplete).map((item) => item.id)).not.toContain(ofA);
   });
 
   it('two tenants: the counts of A never include orders of B', async () => {

@@ -1,6 +1,5 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
-  ActorSchema,
   ClosureEventPayloadSchema,
   DeliveryZoneAreaEventPayloadSchema,
   DeliveryZoneRefPayloadSchema,
@@ -8,6 +7,9 @@ import {
   DeviceKindSchema,
   DeviceRefPayloadSchema,
   DeviceRegisteredPayloadSchema,
+  MenuCategoryMovedPayloadSchema,
+  MenuCategoryRefPayloadSchema,
+  ManualTotalSchema,
   MenuIngredientCreatedPayloadSchema,
   MenuIngredientRefPayloadSchema,
   MenuIngredientUpdatedPayloadSchema,
@@ -21,13 +23,14 @@ import {
   MenuOptionPricePayloadSchema,
   MenuOptionRefPayloadSchema,
   OpeningHoursChangedPayloadSchema,
+  OrderAmendedPayloadSchema,
+  OrderCancelledPayloadSchema,
+  OrderEndedUnpaidPayloadSchema,
   OWNER_LOG_AREA,
   OwnerLogEventTypeSchema,
   ownerLogTypesOf,
   PickupTimePayloadSchema,
   StaffRefPayloadSchema,
-  UserRoleSchema,
-  actorKindOf,
   type DeviceKind,
   type OwnerLogActor,
   type OwnerLogArea,
@@ -35,18 +38,22 @@ import {
   type OwnerLogCursor,
   type OwnerLogEntry,
   type OwnerLogEventType,
+  type OwnerLogOrderRef,
   type OwnerLogResponse,
   type UserRole,
 } from '@fluvo/schemas';
 import { toIso } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
+import { LOGGED_ORDER_EVENTS, namedActorOf, USER_ID_OF_ACTOR } from './staff-names.js';
 
-// Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): die Pflege-Ereignisse aus dem unveraenderlichen
-// Event-Log, nur gelesen (Regel 7). Welche Arten dazugehoeren, sagt allein `OWNER_LOG_AREA` im Schema. Pflege-
-// Ereignisse haben keinen Bestellbezug; der Teilindex `order_events_tenant_unbound_occurred_idx` (Migration 0026)
-// traegt die Lesung nach Zeit rueckwaerts, ohne die Bestell-Ereignisse zu lesen.
+// Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): die Pflege-Ereignisse und die protokollwuerdigen
+// Bestell-Ereignisse aus dem unveraenderlichen Event-Log, nur gelesen (Regel 7). Welche Arten dazugehoeren, sagt
+// allein `OWNER_LOG_AREA` im Schema. Pflege-Ereignisse haben keinen Bestellbezug; von den Bestell-Ereignissen zaehlen
+// Storno, Aenderung, Ende ohne Uebergabe und eine Anlage mit Gesamtpreis von Hand. Der Teilindex
+// `order_events_tenant_owner_log_idx` (Migration 0029) traegt genau diese Ereignisse nach Zeit rueckwaerts, ohne die
+// uebrigen Bestell-Ereignisse zu lesen; fuer einen Pflege-Bereich allein reicht `..._unbound_occurred_idx` (0026).
 //
-// Namen (Gericht, Groesse, Zutat, Extra, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
+// Namen (Kategorie, Gericht, Groesse, Zutat, Extra, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
 // die ID (ADR 0052). Der Name der handelnden Person geht nur an den Inhaber; das Gate macht die Route. Eine Payload,
 // die nicht zur Lese-Form passt, faellt einzeln heraus; der Aufrufer loggt nur ihre ID.
 
@@ -65,6 +72,7 @@ export interface OwnerLogRead {
 type EventRow = {
   id: string;
   type: string;
+  order_id: string | null;
   payload: unknown;
   actor: string;
   occurred_at: Date | string;
@@ -81,6 +89,8 @@ type DeviceRow = { id: string; label: string | null; kind: string };
 
 // IDs, deren Namen eine Seite braucht; je Stammdatentabelle eine Abfrage.
 interface Wanted {
+  readonly categories: Set<string>;
+  readonly orders: Set<string>;
   readonly items: Set<string>;
   readonly variants: Set<string>;
   readonly ingredients: Set<string>;
@@ -91,6 +101,8 @@ interface Wanted {
 }
 
 interface Names {
+  readonly categories: ReadonlyMap<string, string | null>;
+  readonly orders: ReadonlyMap<string, string | null>;
   readonly items: ReadonlyMap<string, string | null>;
   readonly variants: ReadonlyMap<string, string | null>;
   readonly ingredients: ReadonlyMap<string, string | null>;
@@ -128,13 +140,51 @@ function read<T>(
 const name = (map: ReadonlyMap<string, string | null>, id: string): string | null =>
   map.get(id) ?? null;
 
-function pendingOf(type: OwnerLogEventType, payload: unknown, want: Wanted): Pending | undefined {
+function pendingOf(
+  type: OwnerLogEventType,
+  payload: unknown,
+  orderId: string | null,
+  want: Wanted,
+): Pending | undefined {
   const calm = (build: (names: Names) => OwnerLogChange): Pending => ({ warning: false, build });
   const item = (id: string) => {
     want.items.add(id);
     return (n: Names) => name(n.items, id);
   };
+  // Ein Bestell-Ereignis ohne Bestellung waere kaputt und faellt heraus.
+  const ofOrder = <T>(
+    schema: Parser<T>,
+    then: (data: T, order: (n: Names) => OwnerLogOrderRef) => Pending | undefined,
+  ): Pending | undefined => {
+    if (orderId === null) return undefined;
+    const parsed = schema.safeParse(payload);
+    if (!parsed.success) return undefined;
+    want.orders.add(orderId);
+    return then(parsed.data, (n) => ({ id: orderId, number: name(n.orders, orderId) }));
+  };
   switch (type) {
+    case 'order.cancelled':
+      return ofOrder(OrderCancelledPayloadSchema, (p, order) =>
+        calm((n) => ({ type, order: order(n), reason: p.reason_code })),
+      );
+    case 'order.ended_unpaid':
+      return ofOrder(OrderEndedUnpaidPayloadSchema, (p, order) =>
+        calm((n) => ({ type, order: order(n), reason: p.reason_code })),
+      );
+    case 'order.amended':
+      return ofOrder(OrderAmendedPayloadSchema, (p, order) =>
+        calm((n) => ({
+          type,
+          order: order(n),
+          revision: p.to_revision,
+          manual_total_cleared: p.manual_total_cleared,
+        })),
+      );
+    case 'order.created':
+      // Die Abfrage liest nur Anlagen mit Gesamtpreis von Hand; ohne das Merkmal waere die Zeile falsch.
+      return ofOrder(ManualTotalSchema, (p, order) =>
+        p.manual_total ? calm((n) => ({ type, order: order(n) })) : undefined,
+      );
     case 'menu_item.created':
     case 'menu_item.archived':
     case 'menu_item.restored':
@@ -261,6 +311,23 @@ function pendingOf(type: OwnerLogEventType, payload: unknown, want: Wanted): Pen
         want.options.add(p.option_id);
         return calm((n) => ({ type, item: itemName(n), option: name(n.options, p.option_id) }));
       });
+    case 'menu_category.created':
+    case 'menu_category.renamed':
+    case 'menu_category.archived':
+      return read(MenuCategoryRefPayloadSchema, payload, (p) => {
+        want.categories.add(p.category_id);
+        return calm((n) => ({ type, category: name(n.categories, p.category_id) }));
+      });
+    case 'menu_category.moved':
+      return read(MenuCategoryMovedPayloadSchema, payload, (p) => {
+        want.categories.add(p.category_id);
+        return calm((n) => ({
+          type,
+          category: name(n.categories, p.category_id),
+          from_position: p.from,
+          to_position: p.to,
+        }));
+      });
     case 'delivery_zone.created':
     case 'delivery_zone.archived':
       return read(DeliveryZoneRefPayloadSchema, payload, (p) => {
@@ -344,16 +411,6 @@ function pendingOf(type: OwnerLogEventType, payload: unknown, want: Wanted): Pen
   }
 }
 
-// Wer gehandelt hat. Name und Rolle nur fuer eine Person, so wie `users` sie jetzt fuehrt.
-function actorOf(row: EventRow): OwnerLogActor | undefined {
-  const actor = ActorSchema.safeParse(row.actor);
-  if (!actor.success) return undefined;
-  const kind = actorKindOf(actor.data);
-  if (kind !== 'staff') return { kind, name: null, role: null };
-  const role = UserRoleSchema.safeParse(row.user_role);
-  return { kind, name: row.user_name, role: role.success ? role.data : null };
-}
-
 function idList(ids: ReadonlySet<string>): SqlFragment {
   return sql.join(
     [...ids].map((id) => sql`${id}`),
@@ -392,6 +449,8 @@ async function devicesFrom(
 
 async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
   return {
+    categories: await namesFrom(tx, sql`select id, name from menu_categories`, want.categories),
+    orders: await namesFrom(tx, sql`select id, order_number as name from orders`, want.orders),
     items: await namesFrom(tx, sql`select id, name from menu_items`, want.items),
     variants: await namesFrom(tx, sql`select id, name from menu_item_variants`, want.variants),
     ingredients: await namesFrom(
@@ -406,14 +465,25 @@ async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
   };
 }
 
+// Welche Ereignisse ein Bereich liest: Pflege-Arten nur ohne Bestellbezug, Bestell-Arten nach `LOGGED_ORDER_EVENTS`.
+function kindsOf(types: readonly OwnerLogEventType[]): SqlFragment {
+  const unbound = types.filter((type) => OWNER_LOG_AREA[type] !== 'orders');
+  const parts: SqlFragment[] = [];
+  if (unbound.length > 0) {
+    const list = sql.join(
+      unbound.map((type) => sql`${type}`),
+      sql`, `,
+    );
+    parts.push(sql`(e.order_id is null and e.type in (${list}))`);
+  }
+  if (unbound.length < types.length) parts.push(LOGGED_ORDER_EVENTS);
+  return sql`(${sql.join(parts, sql` or `)})`;
+}
+
 export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<OwnerLogRead> {
   const types = ownerLogTypesOf(input.area);
   if (types.length === 0) return { page: { entries: [], next: null }, brokenEventIds: [] };
 
-  const typeList = sql.join(
-    types.map((type) => sql`${type}`),
-    sql`, `,
-  );
   const roleFilter = input.role === undefined ? sql`` : sql`and u.role = ${input.role}`;
   const before = input.before;
   const cursorFilter =
@@ -422,16 +492,15 @@ export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<Ow
       : sql`and (e.occurred_at, e.id) < (${before.at}::timestamptz, ${before.id}::uuid)`;
   // Eine Zeile mehr als die Seite: So ist bekannt, ob es Aelteres gibt.
   const res = await tx.execute<EventRow>(sql`
-    select e.id, e.type, e.payload, e.actor, e.occurred_at,
+    select e.id, e.type, e.order_id, e.payload, e.actor, e.occurred_at,
            to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
            u.display_name as user_name, u.role as user_role
       from order_events e
       left join users u
         on u.tenant_id = ${TENANT}
-       and u.id = case when e.actor like 'user:%' then substr(e.actor, 6)::uuid end
+       and u.id = ${USER_ID_OF_ACTOR}
      where e.tenant_id = ${TENANT}
-       and e.order_id is null
-       and e.type in (${typeList})
+       and ${kindsOf(types)}
        ${roleFilter}
        ${cursorFilter}
      order by e.occurred_at desc, e.id desc
@@ -446,6 +515,8 @@ export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<Ow
       : null;
 
   const want: Wanted = {
+    categories: new Set(),
+    orders: new Set(),
     items: new Set(),
     variants: new Set(),
     ingredients: new Set(),
@@ -463,8 +534,10 @@ export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<Ow
   }[] = [];
   for (const row of rows) {
     const type = OwnerLogEventTypeSchema.safeParse(row.type);
-    const actor = actorOf(row);
-    const pending = type.success ? pendingOf(type.data, row.payload, want) : undefined;
+    const actor = namedActorOf(row.actor, row.user_name, row.user_role);
+    const pending = type.success
+      ? pendingOf(type.data, row.payload, row.order_id, want)
+      : undefined;
     if (!type.success || actor === undefined || pending === undefined) {
       brokenEventIds.push(row.id);
       continue;

@@ -4,6 +4,7 @@ import {
   ActorSchema,
   ChannelSchema,
   fieldIssuesOf,
+  isOwnerLogStep,
   ManualTotalClearedSchema,
   ManualTotalSchema,
   OrderHistoryEntrySchema,
@@ -13,14 +14,17 @@ import {
   type FieldIssue,
   type OrderHistoryEntry,
   type OrderHistoryEventType,
+  type OwnerOrderHistoryEntry,
 } from '@fluvo/schemas';
 import { toIso, type Numeric } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
+import { LOGGED_ORDER_EVENTS, namedActorOf, USER_ID_OF_ACTOR } from './staff-names.js';
 
-// Leseweg des Verlaufs einer Bestellung (Seite „Heute", Detailblatt). `order_events` wird nur gelesen
-// (Regel 7). Der Akteur erscheint nur als Art; seine ID verlaesst den Kern nie (Beschaeftigtendaten,
-// Q10). Aus dem Payload werden nur Grund-Code, Fassungsnummer, Kanal und die Merkmale zum Gesamtpreis
-// von Hand gelesen — nie Betraege, nie Freitext, nie der Payload selbst. Andere Ereignisarten als die der Positivliste fallen schon in der
+// Leseweg des Verlaufs einer Bestellung (Seite „Heute", Detailblatt; Lese-Ansicht des Inhabers). `order_events` wird
+// nur gelesen (Regel 7). Der Akteur erscheint fuer die Annahme nur als Art; seine ID verlaesst den Kern nie
+// (Beschaeftigtendaten, Q10). Fuer den Inhaber kommen die Rolle und bei Protokoll-Ereignissen der Name dazu. Aus dem
+// Payload werden nur Grund-Code, Fassungsnummer, Kanal und die Merkmale zum Gesamtpreis von Hand gelesen — nie
+// Betraege, nie Freitext, nie der Payload selbst. Andere Ereignisarten als die der Positivliste fallen schon in der
 // Abfrage heraus. Die Namen weggelassener Zutaten stehen nicht im Ereignis: Sie kommen aus der eingefrorenen
 // Fassung des Schritts, ohne den Ausgleich (ADR 0049).
 
@@ -54,6 +58,18 @@ export type OrderHistoryResult =
     }
   | { readonly ok: false; readonly reason: 'not_found' };
 
+// Derselbe Verlauf fuer die Lese-Ansicht des Inhabers: je Schritt dazu die Rolle der handelnden Person, ihr Name nur
+// bei Storno, Aenderung, Ende ohne Uebergabe und Anlage mit Gesamtpreis von Hand, live aus `users` (ADR 0052). Nur
+// fuer den Inhaber; das Gate macht die Route.
+export type OrderHistoryWithActorsResult =
+  | {
+      readonly ok: true;
+      readonly history: readonly OwnerOrderHistoryEntry[];
+      readonly skipped: readonly SkippedHistoryEntry[];
+      readonly degraded: readonly DegradedHistoryEntry[];
+    }
+  | { readonly ok: false; readonly reason: 'not_found' };
+
 type EventRow = {
   seq: Numeric;
   type: string;
@@ -69,6 +85,9 @@ type EventRow = {
   // Eine Payload, die kein JSON-Objekt ist, traegt keine Felder: der Eintrag bekommt kein Merkmal und
   // scheitert wie bei fehlenden Pflichtfeldern an der Pruefung (ausgelassen und gemeldet).
   payload_is_object: boolean;
+  // Nur mit Personen gelesen (Lese-Ansicht des Inhabers), sonst nicht in der Abfrage.
+  user_name?: string | null;
+  user_role?: string | null;
 };
 
 const DIGITS = /^[0-9]+$/;
@@ -161,6 +180,52 @@ function toCandidate(
 }
 
 export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHistoryResult> {
+  const result = await readSteps(tx, orderId, false);
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    history: result.steps.map((step) => step.entry),
+    skipped: result.skipped,
+    degraded: result.degraded,
+  };
+}
+
+export async function readOrderHistoryWithActors(
+  tx: Tx,
+  orderId: string,
+): Promise<OrderHistoryWithActorsResult> {
+  const result = await readSteps(tx, orderId, true);
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    // Die Art des Akteurs ist mit dem Eintrag schon geprueft; ohne lesbaren Akteur gaebe es den Eintrag nicht.
+    history: result.steps.map(({ entry, actor }) => ({
+      step: entry,
+      actor: actor ?? { kind: entry.actor_kind, name: null, role: null },
+    })),
+    skipped: result.skipped,
+    degraded: result.degraded,
+  };
+}
+
+interface Step {
+  readonly entry: OrderHistoryEntry;
+  readonly actor: OwnerOrderHistoryEntry['actor'] | undefined;
+}
+
+type StepsResult =
+  | {
+      readonly ok: true;
+      readonly steps: readonly Step[];
+      readonly skipped: readonly SkippedHistoryEntry[];
+      readonly degraded: readonly DegradedHistoryEntry[];
+    }
+  | { readonly ok: false; readonly reason: 'not_found' };
+
+// Ein Leseweg fuer beide: `withActors` liest zusaetzlich die Rolle der handelnden Person und ihren Namen, den aber nur
+// bei den Schritten, die auch im Protokoll stehen (ADR 0052, Nachtrag 2026-11-10); ohne ihn kommt `users` gar nicht
+// in die Abfrage.
+async function readSteps(tx: Tx, orderId: string, withActors: boolean): Promise<StepsResult> {
   // Ungueltige, unbekannte und fremde IDs geben dasselbe `not_found` (kein Orakel; RLS macht fremd ==
   // unbekannt). Die Existenz entscheidet `orders`, damit eine Bestellung ohne Ereignisse einen leeren
   // Verlauf hat statt `not_found`.
@@ -183,7 +248,20 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
                 from jsonb_each(e.payload) f
                where f.key in ('manual_total', 'computed_total_cents', 'manual_total_cleared'))
            end as manual_fields
+           ${
+             withActors
+               ? sql`, case when ${LOGGED_ORDER_EVENTS} then u.display_name end as user_name,
+                    u.role as user_role`
+               : sql``
+           }
       from order_events e
+      ${
+        withActors
+          ? sql`left join users u
+                  on u.tenant_id = ${TENANT}
+                 and u.id = ${USER_ID_OF_ACTOR}`
+          : sql``
+      }
      where e.order_id = ${orderId}
        and e.tenant_id = ${TENANT}
        and e.type in ${[...OrderHistoryEventTypeSchema.options]}
@@ -201,7 +279,7 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
   `);
   const removals = removalsByRevision(removalRows.rows);
 
-  const history: OrderHistoryEntry[] = [];
+  const steps: Step[] = [];
   const skipped: SkippedHistoryEntry[] = [];
   const degraded: DegradedHistoryEntry[] = [];
   for (const row of res.rows) {
@@ -216,7 +294,18 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
       skipped.push({ seq, type: type.data, issues: fieldIssuesOf(entry.error) });
       continue;
     }
-    history.push(entry.data);
+    // Den Namen gibt es nur, wenn der gepruefte Schritt selbst ein Protokoll-Ereignis ist: Die Abfrage sieht nur die
+    // Payload, ein unlesbares Merkmal zum Gesamtpreis von Hand macht den Schritt aber zu einer gewoehnlichen Anlage.
+    steps.push({
+      entry: entry.data,
+      actor: withActors
+        ? namedActorOf(
+            row.actor,
+            isOwnerLogStep(entry.data) ? (row.user_name ?? null) : null,
+            row.user_role ?? null,
+          )
+        : undefined,
+    });
     // Ein vorhandener, aber unbekannter Kanal fehlt im Eintrag; das wird gemeldet, nicht verschwiegen.
     if (type.data === 'order.created' && row.channel !== null && !('channel' in entry.data)) {
       degraded.push({ seq, type: type.data, field: 'channel' });
@@ -232,5 +321,5 @@ export async function readOrderHistory(tx: Tx, orderId: string): Promise<OrderHi
       degraded.push({ seq, type: type.data, field: 'removed_ingredients' });
     }
   }
-  return { ok: true, history, skipped, degraded };
+  return { ok: true, steps, skipped, degraded };
 }

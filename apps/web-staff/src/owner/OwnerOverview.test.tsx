@@ -24,6 +24,7 @@ const OPEN_DAY: DaySummaryResponse = {
   completed_total_cents: 4250,
   opening: { open: true, open_until: '23:00' },
   unclosed_earlier: null,
+  incomplete: { orders: [], truncated: false, unchecked: [] },
 };
 
 const MENU = OrderingMenuSchema.parse({
@@ -143,6 +144,7 @@ function renderOverview(
     readonly connection?: ConnectionStatus;
     readonly menuApi?: { getMenu(): Promise<GetMenuResult> };
     readonly logApi?: OwnerLogApi;
+    readonly returnToOrderId?: string;
   } = {},
 ) {
   const onShowMenu = vi.fn();
@@ -151,6 +153,8 @@ function renderOverview(
   const onShowHours = vi.fn();
   const onShowStaff = vi.fn();
   const onShowLog = vi.fn();
+  const onShowOrder = vi.fn();
+  const onReturnFocusDone = vi.fn();
   const onSessionExpired = vi.fn();
   const view = render(
     <OwnerOverview
@@ -167,11 +171,16 @@ function renderOverview(
       onShowHours={onShowHours}
       onShowStaff={onShowStaff}
       onShowLog={onShowLog}
+      onShowOrder={onShowOrder}
+      returnToOrderId={extra.returnToOrderId ?? null}
+      onReturnFocusDone={onReturnFocusDone}
       onSessionExpired={onSessionExpired}
     />,
   );
   return {
+    onReturnFocusDone,
     onShowLog,
+    onShowOrder,
     onShowMenu,
     onShowClosing,
     onShowZones,
@@ -328,6 +337,7 @@ describe('OwnerOverview: Tageszahlen', () => {
         onShowHours={() => undefined}
         onShowStaff={() => undefined}
         onShowLog={() => undefined}
+        onShowOrder={() => undefined}
         onSessionExpired={() => undefined}
       />,
     );
@@ -451,12 +461,250 @@ describe('OwnerOverview: Bereiche', () => {
     );
   });
 
+  it('öffnet eine Bestellung der Annahme aus ihrer Zeile zum Lesen', async () => {
+    const orderId = 'bbbbbbbb-0000-4000-8000-000000000002';
+    const storno: OwnerLogEntry = {
+      ...ANNAHME_CHANGE,
+      area: 'orders',
+      change: {
+        type: 'order.cancelled',
+        order: { id: orderId, number: '0412' },
+        reason: 'kunde_abgesagt',
+      },
+    };
+    const logApi = logApiOf({
+      status: 'ok',
+      page: { entries: [storno, ANNAHME_CHANGE], next: null },
+    });
+    const { onShowOrder } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }), { logApi });
+    const section = await screen.findByRole('region', { name: 'Was die Annahme geändert hat' });
+    const link = within(section).getByRole('link', {
+      name: /Bestellung 0412 storniert: Kunde hat abgesagt/,
+    });
+    expect(link.getAttribute('href')).toBe(`/inhaber/protokoll/bestellung/${orderId}`);
+    fireEvent.click(link, { button: 0 });
+    expect(onShowOrder).toHaveBeenCalledWith(orderId);
+    const cola = within(section).getByText('Cola 0,33 l auf „momentan aus“ gestellt').closest('li');
+    expect(cola?.querySelector('a')).toBeNull();
+  });
+
+  it('setzt beim Zurückkommen aus einer Bestellung den Fokus auf ihre Zeile', async () => {
+    const orderId = 'bbbbbbbb-0000-4000-8000-000000000002';
+    const storno: OwnerLogEntry = {
+      ...ANNAHME_CHANGE,
+      area: 'orders',
+      change: {
+        type: 'order.cancelled',
+        order: { id: orderId, number: '0412' },
+        reason: 'kunde_abgesagt',
+      },
+    };
+    const logApi = logApiOf({ status: 'ok', page: { entries: [storno], next: null } });
+    const { onReturnFocusDone } = renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }), {
+      logApi,
+      returnToOrderId: orderId,
+    });
+    const link = await screen.findByRole('link', { name: /Bestellung 0412 storniert/ });
+    await waitFor(() => expect(document.activeElement).toBe(link));
+    expect(onReturnFocusDone).toHaveBeenCalledTimes(1);
+  });
+
   it('zeigt den Abschnitt nicht, solange die Annahme nichts geändert hat', async () => {
     const logApi = logApiOf({ status: 'ok', page: { entries: [], next: null } });
     renderOverview(dayApi({ status: 'ok', summary: OPEN_DAY }), { logApi });
     await screen.findByText('Bestellungen', { selector: 'dt' });
     await waitFor(() => expect(logApi.calls).toHaveLength(1));
     expect(screen.queryByText(/Was die Annahme geändert hat/)).toBeNull();
+  });
+});
+
+type OwnerIncomplete = DaySummaryResponse['incomplete'];
+
+function incompleteOf(
+  orderNumber: string,
+  businessDate: string,
+  open = true,
+): OwnerIncomplete['orders'][number] {
+  return {
+    id: `0d0d0d0d-0d0d-4d0d-8d0d-00000000${orderNumber}`,
+    order_number: orderNumber,
+    business_date: businessDate,
+    problem: 'delivery_without_address',
+    open,
+  };
+}
+
+function summaryWith(orders: OwnerIncomplete['orders'], truncated = false): GetDaySummaryResult {
+  return {
+    status: 'ok',
+    summary: { ...OPEN_DAY, incomplete: { orders, truncated, unchecked: [] } },
+  };
+}
+
+// Der Hinweis, in dem der Titel steht.
+async function noteWith(title: string): Promise<HTMLElement> {
+  const note = (await screen.findByText(title)).closest<HTMLElement>('.note');
+  if (note === null) throw new Error(`kein Hinweis zu „${title}“`);
+  return note;
+}
+
+describe('OwnerOverview: unvollständig gespeicherte Bestellungen', () => {
+  it('nennt eine offene Bestellung von heute nur mit Nummer und führt zum Tagesabschluss', async () => {
+    const { onShowClosing } = renderOverview(
+      dayApi(summaryWith([incompleteOf('0418', '2026-10-06')])),
+    );
+    const note = await noteWith('Bestellung 0418 ist unvollständig gespeichert');
+    expect(note.textContent).toContain('Sie lässt sich im Tagesabschluss beenden.');
+    const link = within(note).getByRole('link', { name: 'Tagesabschluss ansehen' });
+    expect(link.getAttribute('href')).toBe('/inhaber/tagesabschluss');
+
+    fireEvent.click(link, { button: 0 });
+    expect(onShowClosing).toHaveBeenCalledWith(null);
+  });
+
+  it('fasst mehrere eines Tages in einem Hinweis zusammen', async () => {
+    renderOverview(
+      dayApi(summaryWith([incompleteOf('0418', '2026-10-06'), incompleteOf('0420', '2026-10-06')])),
+    );
+    const note = await noteWith('Bestellungen 0418, 0420 sind unvollständig gespeichert');
+    expect(note.textContent).toContain('Sie lassen sich im Tagesabschluss beenden.');
+    expect(screen.getAllByRole('link', { name: 'Tagesabschluss ansehen' })).toHaveLength(1);
+  });
+
+  it('stellt mehrere Hinweise in eine gemeinsame Live-Region', async () => {
+    renderOverview(
+      dayApi(summaryWith([incompleteOf('0399', '2026-10-05'), incompleteOf('0418', '2026-10-06')])),
+    );
+    const first = await noteWith('Bestellung 0399 ist unvollständig gespeichert');
+    const second = await noteWith('Bestellung 0418 ist unvollständig gespeichert');
+    const region = first.closest('.notes');
+    expect(region?.getAttribute('role')).toBe('status');
+    expect(second.closest('.notes')).toBe(region);
+    expect(first.getAttribute('role')).toBeNull();
+  });
+
+  it('führt bei einer Bestellung eines Vortags zum Tagesabschluss dieses Tages', async () => {
+    const { onShowClosing } = renderOverview(
+      dayApi(summaryWith([incompleteOf('0399', '2026-10-05')])),
+    );
+    const note = await noteWith('Bestellung 0399 ist unvollständig gespeichert');
+    expect(note.textContent).toContain('Sie ist vom Mo., 5.10.');
+    const link = within(note).getByRole('link', { name: 'Tagesabschluss Mo., 5.10. ansehen' });
+    expect(link.getAttribute('href')).toBe('/inhaber/tagesabschluss/2026-10-05');
+
+    fireEvent.click(link, { button: 0 });
+    expect(onShowClosing).toHaveBeenCalledWith('2026-10-05');
+  });
+
+  it('nennt eine Vorbestellung für einen späteren Tag ohne Weg, der noch nicht geht', async () => {
+    renderOverview(dayApi(summaryWith([incompleteOf('0430', '2026-10-08')])));
+    const note = await noteWith('Bestellung 0430 ist unvollständig gespeichert');
+    expect(note.textContent).toContain(
+      'Sie ist für Do., 8.10. vorbestellt und lässt sich im Tagesabschluss beenden, sobald dieser Tag läuft.',
+    );
+    expect(within(note).queryByRole('link')).toBeNull();
+  });
+
+  it('nennt schon beendete ruhig mit ihrer Anzahl und dem Weg zum Tagesabschluss', async () => {
+    const { onShowClosing } = renderOverview(
+      dayApi(summaryWith([incompleteOf('0418', '2026-10-06', false)])),
+    );
+    const note = await noteWith('1 beendete Bestellung heute unvollständig gespeichert');
+    expect(note.className).toContain('note--info');
+    expect(note.textContent).not.toContain('0418');
+    fireEvent.click(within(note).getByRole('link', { name: 'Tagesabschluss ansehen' }), {
+      button: 0,
+    });
+    expect(onShowClosing).toHaveBeenCalledWith(null);
+  });
+
+  it('nennt beendete eines Vortags mit dem Tag und führt zu dessen Tagesabschluss', async () => {
+    renderOverview(
+      dayApi(
+        summaryWith([
+          incompleteOf('0397', '2026-10-05', false),
+          incompleteOf('0398', '2026-10-05', false),
+        ]),
+      ),
+    );
+    const note = await noteWith('2 beendete Bestellungen vom Mo., 5.10. unvollständig gespeichert');
+    expect(
+      within(note)
+        .getByRole('link', { name: 'Tagesabschluss Mo., 5.10. ansehen' })
+        .getAttribute('href'),
+    ).toBe('/inhaber/tagesabschluss/2026-10-05');
+  });
+
+  it('sagt bei gekürzter Liste, dass weitere betroffen sein können', async () => {
+    renderOverview(dayApi(summaryWith([], true)));
+    expect(
+      await screen.findByText('Liste gekürzt – es können weitere betroffen sein.'),
+    ).toBeDefined();
+  });
+
+  it('sagt, wenn sich nicht alles prüfen ließ, zeigt das Geprüfte und führt zum Tagesabschluss', async () => {
+    const { onShowClosing } = renderOverview(
+      dayApi({
+        status: 'ok',
+        summary: {
+          ...OPEN_DAY,
+          incomplete: {
+            orders: [incompleteOf('0418', '2026-10-06')],
+            truncated: false,
+            unchecked: ['day_list'],
+          },
+        },
+      }),
+    );
+    const note = await noteWith(
+      'Unvollständige Bestellungen lassen sich nicht vollständig prüfen.',
+    );
+    expect(note.textContent).toContain('Offene Bestellungen stehen im Tagesabschluss.');
+    expect(note.textContent).not.toContain('gerade');
+    expect(await screen.findByText('Bestellung 0418 ist unvollständig gespeichert')).toBeDefined();
+    expect(statOf('Bestellungen')).toBe('6');
+    fireEvent.click(within(note).getByRole('link', { name: 'Tagesabschluss ansehen' }), {
+      button: 0,
+    });
+    expect(onShowClosing).toHaveBeenCalledWith(null);
+  });
+
+  it('zeigt bei gescheitertem Neuladen trotz Verbindung den Stand von wann und lässt neu laden', async () => {
+    const api = dayApi(
+      { status: 'ok', summary: OPEN_DAY },
+      { status: 'failed' },
+      summaryWith([incompleteOf('0418', '2026-10-06')]),
+    );
+    renderOverview(api);
+    await screen.findByText('Bestellungen', { selector: 'dt' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }));
+    const note = await noteWith('Neu laden hat nicht geklappt');
+    expect(note.textContent).toContain('Angezeigt ist der Stand von 12:00.');
+    expect(statOf('Bestellungen')).toBe('6');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }));
+    expect(await screen.findByText('Bestellung 0418 ist unvollständig gespeichert')).toBeDefined();
+    expect(screen.queryByText('Neu laden hat nicht geklappt')).toBeNull();
+    expect(api.calls).toBe(3);
+  });
+
+  it('lädt bei Rückkehr in den Tab neu und nennt dann, was dazugekommen ist', async () => {
+    const api = dayApi(
+      { status: 'ok', summary: OPEN_DAY },
+      summaryWith([incompleteOf('0418', '2026-10-06')]),
+    );
+    renderOverview(api);
+    await screen.findByText('Bestellungen', { selector: 'dt' });
+    expect(api.calls).toBe(1);
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    fireEvent(document, new Event('visibilitychange'));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    fireEvent(document, new Event('visibilitychange'));
+
+    expect(await screen.findByText('Bestellung 0418 ist unvollständig gespeichert')).toBeDefined();
+    expect(api.calls).toBe(2);
   });
 });
 
@@ -468,10 +716,9 @@ describe('OwnerOverview: nicht abgeschlossene Vortage (FA-16-T33)', () => {
         summary: { ...OPEN_DAY, unclosed_earlier: { count: 1, oldest: '2026-10-05' } },
       }),
     );
-    const title = await screen.findByText('Mo., 5.10. ist noch nicht abgeschlossen');
-    const note = title.closest('.note');
-    expect(note?.textContent).toContain('Der Betrieb läuft normal weiter.');
-    const link = within(note as HTMLElement).getByRole('link', { name: 'Mo., 5.10. ansehen' });
+    const note = await noteWith('Mo., 5.10. ist noch nicht abgeschlossen');
+    expect(note.textContent).toContain('Der Betrieb läuft normal weiter.');
+    const link = within(note).getByRole('link', { name: 'Mo., 5.10. ansehen' });
     expect(link.getAttribute('href')).toBe('/inhaber/tagesabschluss/2026-10-05');
 
     fireEvent.click(link, { button: 0 });
@@ -489,8 +736,7 @@ describe('OwnerOverview: nicht abgeschlossene Vortage (FA-16-T33)', () => {
         summary: { ...OPEN_DAY, unclosed_earlier: { count: 3, oldest: '2026-10-02' } },
       }),
     );
-    const title = await screen.findByText('3 Vortage sind noch nicht abgeschlossen');
-    const note = title.closest('.note') as HTMLElement;
+    const note = await noteWith('3 Vortage sind noch nicht abgeschlossen');
     expect(note.textContent).toContain('Der älteste ist Fr., 2.10.');
     expect(
       within(note).getByRole('link', { name: 'Fr., 2.10. ansehen' }).getAttribute('href'),

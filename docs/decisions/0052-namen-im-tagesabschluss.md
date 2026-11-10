@@ -31,6 +31,10 @@ Die Zählung zeigt den **Anzeigenamen des Mitarbeiters**, nicht nur die Kennung.
 
 Sirat hat am 2026-11-09 („Ja, mit Namen") entschieden, dass auch das Inhaber-Protokoll (AP-105) bei jeder Pflege-Änderung den Anzeigenamen der Person zeigt, die sie vorgenommen hat — auf der Protokollseite und im Abschnitt „Was die Annahme geändert hat" der Übersicht. Es gelten dieselben Grenzen: gespeichert bleibt nur die User-ID im Event-Log, der Name wird beim Lesen live gejoint, nur an `owner` ausgeliefert und nie geloggt. Rechtlich ist es derselbe Punkt wie oben (Q10): Zuordnung von Handlungen zu einzelnen Beschäftigten.
 
+## Nachtrag 2026-11-10 · Bestellungen im Protokoll und Lese-Ansicht
+
+Sirat hat am 2026-11-10 entschieden: Im Inhaber-Protokoll und in der Lese-Ansicht einer Bestellung (`GET /api/owner-log/orders/:id`) steht der Name der Person nur bei Storno, Bestellung geändert, ohne Übergabe beendet und Anlage mit Gesamtpreis von Hand. Alle anderen Schritte des Verlaufs (quittiert, Zeit, Notiz, geliefert, übergeben …) zeigen nur Rolle oder Art („Annahme“, „Inhaber“, „KI“). Der Name kommt live aus `users`, wird nie gespeichert und nie geloggt; nur der Inhaber bekommt ihn. Rechtlich derselbe Punkt wie oben (Q10).
+
 ## Wann neu bewerten
 
 - Wenn der Anwalt die namentliche Zählung oder den Umfang beanstandet (Q10).

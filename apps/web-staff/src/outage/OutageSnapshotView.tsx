@@ -284,7 +284,9 @@ export function OutageSnapshotView({
           shownAt={shownAt}
           onRetry={onRetry}
         />
-        <ListNotes truncated={snapshot.truncated} incomplete={snapshot.incomplete} />
+        <ListNotes truncated={snapshot.truncated} incompleteCount={snapshot.incomplete.length} />
+        {/* Nur nicht anzeigbare Bestellungen: Dann war doch eine offen; statt „keine offen“ stehen die Spalten leer
+            unter dem Hinweis oben. */}
         {orders.length === 0 && snapshot.incomplete.length === 0 ? (
           <section className="overview__state" aria-labelledby="outage-empty-title">
             <NoteIcon />

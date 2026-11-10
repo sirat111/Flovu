@@ -10,6 +10,7 @@ const SUMMARY = {
   completed_total_cents: 4250,
   opening: { open: true, open_until: '23:00' },
   unclosed_earlier: { count: 1, oldest: '2026-10-05' },
+  incomplete: { orders: [], truncated: false, unchecked: [] },
 };
 
 function reply(status: number, body: unknown) {

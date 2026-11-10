@@ -428,7 +428,7 @@ describe('TodayView: Kopf und Hinweise', () => {
     expect(text).not.toMatch(/Geschäftstag seit/);
   });
 
-  it('zeigt eine unvollständige Bestellung als „Bitte ansehen" mit Nummer, nicht in der Tabelle', async () => {
+  it('nennt eine unvollständige Bestellung ohne Nummer, nicht in der Tabelle, und sagt, wer sich kümmert', async () => {
     await renderToday(
       dayList(ALL, {
         incomplete: [
@@ -441,11 +441,14 @@ describe('TodayView: Kopf und Hinweise', () => {
         ],
       }),
     );
-    expect(screen.getByText(/Bitte ansehen: Bestellung 2050/)).toBeDefined();
     const numbers = bodyRows(await table()).map(
       (r) => within(r).getByRole('rowheader').textContent ?? '',
     );
     expect(numbers.some((n) => n.includes('2050'))).toBe(false);
+    expect(
+      screen.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeDefined();
+    expect(document.body.textContent ?? '').not.toContain('2050');
   });
 
   it('zeigt bei gekürzter Liste einen Hinweis', async () => {
@@ -456,7 +459,7 @@ describe('TodayView: Kopf und Hinweise', () => {
   it('zeigt ohne Kürzung und ohne unvollständige Bestellung keinen Hinweis', async () => {
     const container = await renderToday(dayList(ALL));
     await table();
-    expect(container.textContent ?? '').not.toMatch(/Liste gekürzt|Bitte ansehen/);
+    expect(container.textContent ?? '').not.toMatch(/Liste gekürzt|angezeigt werden/);
   });
 
   it('zeigt beide Hinweise auch an einem Tag ohne vollständige Bestellung', async () => {
@@ -468,8 +471,11 @@ describe('TodayView: Kopf und Hinweise', () => {
         ],
       }),
     );
-    expect(await screen.findByText(/Bitte ansehen: Bestellung 2051/)).toBeDefined();
-    expect(screen.getByText(/Liste gekürzt/)).toBeDefined();
+    expect(await screen.findByText(/Liste gekürzt/)).toBeDefined();
+    expect(
+      screen.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeDefined();
+    expect(document.body.textContent ?? '').not.toContain('2051');
   });
 });
 
@@ -503,7 +509,7 @@ describe('TodayView: frühere Geschäftstage', () => {
 });
 
 describe('TodayView: nur unvollständige Bestellungen', () => {
-  it('sagt „Keine vollständige Bestellung in der Liste.", nicht „Noch keine Bestellung heute"', async () => {
+  it('sagt „Keine Bestellung in der Liste.", nicht „Noch keine Bestellung heute", und nennt die unvollständige ohne Nummer', async () => {
     const container = await renderToday(
       dayList([], {
         incomplete: [
@@ -511,9 +517,11 @@ describe('TodayView: nur unvollständige Bestellungen', () => {
         ],
       }),
     );
-    expect(await screen.findByText('Keine vollständige Bestellung in der Liste.')).toBeDefined();
-    expect(container.textContent ?? '').not.toMatch(/Noch keine Bestellung heute/);
-    expect(screen.getByText(/Bitte ansehen: Bestellung 2052/)).toBeDefined();
+    expect(await screen.findByText('Keine Bestellung in der Liste.')).toBeDefined();
+    expect(container.textContent ?? '').not.toMatch(/Noch keine Bestellung heute|2052/);
+    expect(
+      screen.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeDefined();
     expect(screen.queryByRole('table')).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { cannotShowHitsText, cannotShowText } from '../orders/cannot-show-text';
 import { failureTitle, type LoadFailureKind } from '../orders/OverviewNotes';
 import { formatClock } from '../orders/format';
 import { countWords } from './count-words';
@@ -30,9 +31,10 @@ export function outcomeText(state: ReadyState, shown: number, timezone: string):
   if (state.reloadFailure !== null) return staleText(state, state.reloadFailure, timezone);
   const parts = [`Liste aktualisiert, ${countWords(shown)}.`];
   if (state.list.truncated) parts.push('Liste gekürzt.');
-  for (const item of state.list.incomplete) {
-    parts.push(`Bitte ansehen: Bestellung ${item.order_number}.`);
-  }
+  // Nicht anzeigbare Bestellungen nur, wenn sich ihre Anzahl seit dem letzten Laden geändert hat.
+  const incomplete = state.list.incomplete.length;
+  if (incomplete > 0 && incomplete !== state.incompleteBefore)
+    parts.push(cannotShowText(incomplete));
   return parts.join(' ');
 }
 
@@ -81,10 +83,10 @@ export function countText(
     if (state.list.truncated || search.truncated) extras.push('Liste gekürzt.');
     if (view.hits.unknownServerHits > 0)
       extras.push('Treffer ist neuer als die Liste, bitte neu laden.');
-    if (view.hits.incomplete.length > 0) {
-      const numbers = view.hits.incomplete.map((item) => item.order_number).join(', ');
-      extras.push(`Treffer unter Bitte ansehen: Bestellung ${numbers}.`);
-    }
+    if (view.hits.incomplete > 0) extras.push(cannotShowHitsText(view.hits.incomplete));
+    // Ohne Zeile, aber mit nicht anzeigbaren Bestellungen: „0 Bestellungen“ allein wäre eine Behauptung.
+    else if (view.shown.length === 0 && state.list.incomplete.length > 0)
+      extras.push(cannotShowText(state.list.incomplete.length));
   }
   const count = countWords(view.shown.length);
   return extras.length === 0 ? count : `${count}. ${extras.join(' ')}`;

@@ -16,7 +16,7 @@ Personenbezogen sind hier vor allem: Rufnummer, Name, Adresse, Bestellhinweise i
 - Nie ganze Request-Bodies, Webhook-Payloads oder Fehlerobjekte mit Eingabedaten loggen.
 - Sentry: `sendDefaultPii: false`, Request-Daten entfernen, EU-Region.
 - URLs: keine Rufnummer, keine Adresse, kein Name in Pfad oder Query. Suche per Rufnummer läuft als POST — Regeln in ADR 0038 (vorgeschlagen): Begriff nur im Zod-strict-Body, keine Werte in Fehlerantworten und Logs, Antwort nur IDs (+ `truncated`), immer in `withTenant` mit fachlicher Vorauswahl (Geschäftstag), gedrosselt; Suche über alle Zeiträume braucht einen eigenen ADR. Auch eine Bestellnummer aus Ziffern geht als Rufnummern-Suffix an den Server. Die App hält den Begriff nur im Zustand der Ansicht (nicht in Adresse, `history.state`, Speicher, Konsole). Gebaut: `POST /api/orders/search` (AP-072).
-- **Verlauf einer Bestellung: Akteur nur als Art** (`voice | staff | device | system`), nie Mitarbeiter-ID oder Name, kein Payload außer festen Codes (`GET /api/orders/:id/history`). Auch die Art kann im kleinen Betrieb Beschäftigte erkennbar machen → Q10 (Anwalt, ggf. Rollenbindung).
+- **Verlauf einer Bestellung: Akteur nur als Art** — Annahme nur Art (`voice | staff | device | system`), nie Mitarbeiter-ID oder Name, kein Payload außer festen Codes (`GET /api/orders/:id/history`); Inhaber nach ADR 0052 bei den vier Protokoll-Ereignissen (Storno, geändert, ohne Übergabe beendet, Preis von Hand) mit Namen, sonst Rolle/Art (`GET /api/owner-log/orders/:id`). Auch die Art kann im kleinen Betrieb Beschäftigte erkennbar machen → Q10 (Anwalt, ggf. Rollenbindung).
 - Fehlermeldungen an Clients nennen keine Daten anderer Personen.
 
 ## Drei Datenklassen (ADR 0016)

@@ -5,19 +5,29 @@ import { DeliveryZoneAreaSchema } from './delivery-zone.js';
 import { DeviceKindSchema } from './device.js';
 import { NonNegativeCentsSchema } from './money.js';
 import { ClosureKindSchema, TimeOfDaySchema, WeekdaySchema } from './opening-hours.js';
+import { OrderDetailSchema } from './http/order-reads.js';
+import { OrderHistoryEntrySchema, type OrderHistoryEntry } from './http/history-reads.js';
 import { OpeningWindowEventSchema } from './opening-hours-commands.js';
-import { OrderEventTypeSchema } from './order-event.js';
+import { CancelReasonSchema, EndedUnpaidReasonSchema } from './order-end-reason.js';
+import { ManualTotalClearedSchema, OrderEventTypeSchema } from './order-event.js';
 import { TaxRateSchema } from './tax-rate.js';
 import { UserRoleSchema } from './user-role.js';
 
 // Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): wer wann was an Karte, Zeiten, Zonen und Personen
-// geaendert hat. Gelesen werden nur die Pflege-Ereignisse aus dem Event-Log, nie Bestell-Ereignisse, Anmeldungen,
-// Einladungen oder Kassen-Ereignisse. Hier steht die eine Zuordnung Ereignisart → Bereich.
+// geaendert hat, und was an Bestellungen geschah, das der Inhaber nachsehen will: Storno, Aenderung, „nicht
+// abgeholt“ (ohne Uebergabe beendet) und ein Gesamtpreis von Hand (ADR 0048). Nie quittiert, geliefert, uebergeben
+// oder schlicht angelegt; nie Anmeldungen, Einladungen oder Kassen-Ereignisse. Hier steht die eine Zuordnung
+// Ereignisart → Bereich.
 
-export const OwnerLogAreaSchema = z.enum(['menu', 'hours_zones', 'ki_stop', 'people']);
+export const OwnerLogAreaSchema = z.enum(['orders', 'menu', 'hours_zones', 'ki_stop', 'people']);
 export type OwnerLogArea = z.infer<typeof OwnerLogAreaSchema>;
 
 export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
+  'order.cancelled',
+  'order.amended',
+  'order.ended_unpaid',
+  // Nur mit Gesamtpreis von Hand (`manual_total: true` in der Payload); eine gewoehnliche Anlage steht nicht darin.
+  'order.created',
   'menu_item.created',
   'menu_item.archived',
   'menu_item.restored',
@@ -33,6 +43,10 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'menu_option.price_changed',
   'menu_option.archived',
   'menu_option.restored',
+  'menu_category.created',
+  'menu_category.renamed',
+  'menu_category.moved',
+  'menu_category.archived',
   'delivery_zone.created',
   'delivery_zone.updated',
   'delivery_zone.archived',
@@ -52,6 +66,10 @@ export type OwnerLogEventType = z.infer<typeof OwnerLogEventTypeSchema>;
 
 // „KI und Stopp“ hat noch keine Ereignisse; der Bereich bleibt leer, bis es sie gibt.
 export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> = {
+  'order.cancelled': 'orders',
+  'order.amended': 'orders',
+  'order.ended_unpaid': 'orders',
+  'order.created': 'orders',
   'menu_item.created': 'menu',
   'menu_item.archived': 'menu',
   'menu_item.restored': 'menu',
@@ -67,6 +85,10 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'menu_option.price_changed': 'menu',
   'menu_option.archived': 'menu',
   'menu_option.restored': 'menu',
+  'menu_category.created': 'menu',
+  'menu_category.renamed': 'menu',
+  'menu_category.moved': 'menu',
+  'menu_category.archived': 'menu',
   'delivery_zone.created': 'hours_zones',
   'delivery_zone.updated': 'hours_zones',
   'delivery_zone.archived': 'hours_zones',
@@ -176,15 +198,55 @@ export const StaffRefPayloadSchema = z.object({ user_id: z.uuid() });
 
 export const DeviceRefPayloadSchema = z.object({ device_id: z.uuid() });
 
+// Grund-Code beim Storno und beim Beenden ohne Uebergabe; nur die festen Listen. Eine Verweisform auf einen eigenen
+// Grund passt nicht und faellt wie im Verlauf einzeln heraus: Ein Storno mit eigenem Grund des Restaurants erscheint
+// heute nicht im Protokoll (nur die ID im Log), bis es die Tabelle eigener Gruende gibt.
+export const OrderCancelledPayloadSchema = z.object({ reason_code: CancelReasonSchema });
+export const OrderEndedUnpaidPayloadSchema = z.object({ reason_code: EndedUnpaidReasonSchema });
+
+export const OrderAmendedPayloadSchema = ManualTotalClearedSchema.extend({
+  to_revision: z.number().int().positive(),
+});
+
 // --- Antwort ------------------------------------------------------------------------------------------------------
-// Namen von Gericht, Groesse, Zutat, Extra, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
-// gespeichert ist nur die ID). `null`: Es gibt die Zeile nicht mehr. Keine Kundendaten, keine Bestellungen.
+// Namen von Kategorie, Gericht, Groesse, Zutat, Extra, Zone, Person und Geraet stehen so da, wie sie beim Lesen heissen (ADR 0052:
+// gespeichert ist nur die ID). `null`: Es gibt die Zeile nicht mehr. Eine Bestellung nur mit ID und Nummer; keine
+// Kundendaten, keine Betraege, kein Freitext.
 
 const NameSchema = z.string().nullable();
 
 const MenuItemEntryShape = { item: NameSchema } as const;
 
+// Die Bestellung einer Zeile: ID zum Oeffnen der Lese-Ansicht, Nummer zum Lesen (`null`: nicht mehr lesbar).
+export const OwnerLogOrderRefSchema = z
+  .object({ id: z.uuid(), number: z.string().min(1).nullable() })
+  .strict();
+export type OwnerLogOrderRef = z.infer<typeof OwnerLogOrderRefSchema>;
+
+const OrderEntryShape = { order: OwnerLogOrderRefSchema } as const;
+
 export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
+  z
+    .object({ type: z.literal('order.cancelled'), ...OrderEntryShape, reason: CancelReasonSchema })
+    .strict(),
+  z
+    .object({
+      type: z.literal('order.ended_unpaid'),
+      ...OrderEntryShape,
+      reason: EndedUnpaidReasonSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('order.amended'),
+      ...OrderEntryShape,
+      revision: z.number().int().positive(),
+      // Die Aenderung hat einen Gesamtpreis von Hand verworfen (ADR 0048); nie ein Betrag.
+      manual_total_cleared: z.boolean(),
+    })
+    .strict(),
+  // Angelegt mit Gesamtpreis von Hand; der Betrag steht nur in der Lese-Ansicht der Bestellung.
+  z.object({ type: z.literal('order.created'), ...OrderEntryShape }).strict(),
   z
     .object({
       type: z.enum(['menu_item.created', 'menu_item.archived', 'menu_item.restored']),
@@ -284,6 +346,21 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       type: z.enum(['menu_option.archived', 'menu_option.restored']),
       ...MenuItemEntryShape,
       option: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['menu_category.created', 'menu_category.renamed', 'menu_category.archived']),
+      category: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_category.moved'),
+      category: NameSchema,
+      // Plaetze ab 0, wie gespeichert; die Oberflaeche zaehlt fuer Menschen ab 1.
+      from_position: z.number().int().nonnegative(),
+      to_position: z.number().int().nonnegative(),
     })
     .strict(),
   z
@@ -410,3 +487,51 @@ export const OwnerLogQuerySchema = z
     path: ['before_at'],
   });
 export type OwnerLogQuery = z.infer<typeof OwnerLogQuerySchema>;
+
+// --- Lese-Ansicht einer Bestellung (`GET /owner-log/orders/:id`) -------------------------------------------------
+// Nur lesen. Das Detail ist dasselbe wie in der Annahme (`GET /orders/:id`, Summen vom Server), der Verlauf derselbe
+// wie dort (`GET /orders/:id/history`), je Schritt dazu die handelnde Person wie im Protokoll (ADR 0052, nur fuer den
+// Inhaber).
+
+// Schritte des Verlaufs, die auch im Protokoll stehen: Storno, Aenderung, Ende ohne Uebergabe und eine Anlage mit
+// Gesamtpreis von Hand. Nur bei ihnen nennt die Lese-Ansicht die Person mit Namen (ADR 0052, Nachtrag
+// 2026-11-10); alle anderen Schritte nur mit Art und Rolle.
+export function isOwnerLogStep(step: OrderHistoryEntry): boolean {
+  switch (step.type) {
+    case 'order.cancelled':
+    case 'order.amended':
+    case 'order.ended_unpaid':
+      return true;
+    case 'order.created':
+      return step.manual_total;
+    default:
+      return false;
+  }
+}
+
+export const OwnerOrderHistoryEntrySchema = z
+  .object({ step: OrderHistoryEntrySchema, actor: OwnerLogActorSchema })
+  .strict()
+  .refine((entry) => entry.actor.kind === entry.step.actor_kind, {
+    message: 'actor must match the kind of the step',
+    path: ['actor', 'kind'],
+  })
+  .refine((entry) => entry.actor.name === null || isOwnerLogStep(entry.step), {
+    message: 'a name only at a step of the owner log',
+    path: ['actor', 'name'],
+  });
+export type OwnerOrderHistoryEntry = z.infer<typeof OwnerOrderHistoryEntrySchema>;
+
+export const OwnerOrderViewSchema = z
+  .object({
+    order: OrderDetailSchema,
+    history: z
+      .object({
+        entries: z.array(OwnerOrderHistoryEntrySchema),
+        // Wie im Verlauf der Annahme: Zahl der Schritte, die die Verlaufsform verletzten und darum fehlen.
+        omitted: z.number().int().nonnegative(),
+      })
+      .strict(),
+  })
+  .strict();
+export type OwnerOrderView = z.infer<typeof OwnerOrderViewSchema>;

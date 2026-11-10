@@ -19,11 +19,13 @@ function entry(
   change: OwnerLogEntry['change'],
   extra: Partial<OwnerLogEntry> = {},
 ): OwnerLogEntry {
-  const area = change.type.startsWith('menu')
-    ? 'menu'
-    : change.type.startsWith('device')
-      ? 'people'
-      : 'hours_zones';
+  const area = change.type.startsWith('order')
+    ? 'orders'
+    : change.type.startsWith('menu')
+      ? 'menu'
+      : change.type.startsWith('device')
+        ? 'people'
+        : 'hours_zones';
   return {
     id: `aaaaaaaa-0000-4000-8000-00000000000${n}`,
     at,
@@ -63,6 +65,12 @@ const TABLET = entry(
   { type: 'device.revoked', device: 'Theke alt', kind: 'annahme_tablet' },
   { actor: { kind: 'staff', name: 'Sven (erfunden)', role: 'owner' } },
 );
+const ORDER_ID = 'bbbbbbbb-0000-4000-8000-000000000002';
+const STORNO = entry(5, '2026-10-16T17:34:00.000Z', {
+  type: 'order.cancelled',
+  order: { id: ORDER_ID, number: '0412' },
+  reason: 'kunde_abgesagt',
+});
 const CURSOR = { at: '2026-10-15T08:58:00.000123Z', id: TAX.id };
 
 function api(...answers: ReadOwnerLogResult[]): OwnerLogApi & { calls: OwnerLogRequest[] } {
@@ -82,6 +90,7 @@ const ok = (page: OwnerLogResponse): ReadOwnerLogResult => ({ status: 'ok', page
 function renderLog(logApi: OwnerLogApi, connection: ConnectionStatus = 'online') {
   const onSessionExpired = vi.fn();
   const onShowOverview = vi.fn();
+  const onShowOrder = vi.fn();
   const view = render(
     <OwnerLog
       api={logApi}
@@ -90,9 +99,10 @@ function renderLog(logApi: OwnerLogApi, connection: ConnectionStatus = 'online')
       now={() => NOW}
       onSessionExpired={onSessionExpired}
       onShowOverview={onShowOverview}
+      onShowOrder={onShowOrder}
     />,
   );
-  return { onSessionExpired, onShowOverview, view };
+  return { onSessionExpired, onShowOverview, onShowOrder, view };
 }
 
 afterEach(() => {
@@ -150,7 +160,14 @@ describe('OwnerLog', () => {
       within(chips)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Alles', 'Speisekarte', 'Zeiten und Zonen', 'KI und Stopp', 'Personen und Geräte']);
+    ).toEqual([
+      'Alles',
+      'Bestellungen',
+      'Speisekarte',
+      'Zeiten und Zonen',
+      'KI und Stopp',
+      'Personen und Geräte',
+    ]);
     expect(within(chips).getByRole('button', { name: 'Alles' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
@@ -173,6 +190,110 @@ describe('OwnerLog', () => {
     expect(await screen.findByText('In diesem Bereich steht nichts.')).toBeTruthy();
     expect(logApi.calls[2]).toEqual({ area: 'ki_stop' });
     expect(screen.getByText('0 Änderungen. Bereich KI und Stopp.')).toBeTruthy();
+  });
+
+  it('opens an order from its row to read it; other rows stay plain', async () => {
+    const { onShowOrder } = renderLog(api(ok({ entries: [STORNO, COLA], next: null })));
+    const link = await screen.findByRole('link', {
+      name: /Bestellung 0412 storniert: Kunde hat abgesagt/,
+    });
+    expect(link.getAttribute('href')).toBe(`/inhaber/protokoll/bestellung/${ORDER_ID}`);
+    expect(link.textContent).toContain('19:34 · Jana (erfunden)');
+    fireEvent.click(link, { button: 0 });
+    expect(onShowOrder).toHaveBeenCalledWith(ORDER_ID);
+    // Die Pflege-Zeile öffnet nichts.
+    const cola = screen.getByText('Cola 0,33 l auf „momentan aus“ gestellt').closest('li');
+    expect(cola?.querySelector('a')).toBeNull();
+  });
+
+  it('shows only the orders in their own area', async () => {
+    const logApi = api(
+      ok({ entries: [STORNO, COLA], next: null }),
+      ok({ entries: [STORNO], next: null }),
+    );
+    renderLog(logApi);
+    await screen.findByText('Cola 0,33 l auf „momentan aus“ gestellt');
+    const chips = screen.getByRole('group', { name: 'Bereich wählen' });
+    fireEvent.click(within(chips).getByRole('button', { name: 'Bestellungen' }));
+    await waitFor(() => expect(screen.queryByText(/Cola/)).toBeNull());
+    expect(logApi.calls[1]).toEqual({ area: 'orders' });
+    expect(screen.getByText('1 Änderung. Bereich Bestellungen.')).toBeTruthy();
+  });
+
+  it('comes back from an order with the chosen area and the focus on its row', async () => {
+    const logApi = api(ok({ entries: [STORNO], next: null }));
+    const onAreaChange = vi.fn();
+    const onReturnFocusDone = vi.fn();
+    render(
+      <OwnerLog
+        api={logApi}
+        connection="online"
+        timezone={TZ}
+        now={() => NOW}
+        onSessionExpired={vi.fn()}
+        onShowOrder={vi.fn()}
+        initialArea="orders"
+        onAreaChange={onAreaChange}
+        returnToOrderId={ORDER_ID}
+        onReturnFocusDone={onReturnFocusDone}
+      />,
+    );
+    const link = await screen.findByRole('link', { name: /Bestellung 0412 storniert/ });
+    expect(logApi.calls[0]).toEqual({ area: 'orders' });
+    const chips = screen.getByRole('group', { name: 'Bereich wählen' });
+    expect(
+      within(chips).getByRole('button', { name: 'Bestellungen' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    await waitFor(() => expect(document.activeElement).toBe(link));
+    expect(onReturnFocusDone).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(chips).getByRole('button', { name: 'Alles' }));
+    expect(onAreaChange).toHaveBeenCalledWith('all');
+  });
+
+  it('uses up the way back also when the first load fails; a later load does not jump to the row', async () => {
+    const onReturnFocusDone = vi.fn();
+    render(
+      <OwnerLog
+        api={api({ status: 'failed' }, ok({ entries: [STORNO], next: null }))}
+        connection="online"
+        timezone={TZ}
+        now={() => NOW}
+        onSessionExpired={vi.fn()}
+        onShowOrder={vi.fn()}
+        returnToOrderId={ORDER_ID}
+        onReturnFocusDone={onReturnFocusDone}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Erneut versuchen' }));
+    expect(onReturnFocusDone).toHaveBeenCalledTimes(1);
+    const link = await screen.findByRole('link', { name: /Bestellung 0412 storniert/ });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 2, name: 'Änderungen' }),
+      ),
+    );
+    expect(document.activeElement).not.toBe(link);
+  });
+
+  it('puts the focus on the list heading when the order is no longer in the list', async () => {
+    render(
+      <OwnerLog
+        api={api(ok({ entries: [COLA], next: null }))}
+        connection="online"
+        timezone={TZ}
+        now={() => NOW}
+        onSessionExpired={vi.fn()}
+        onShowOrder={vi.fn()}
+        returnToOrderId={ORDER_ID}
+      />,
+    );
+    await screen.findByText('Cola 0,33 l auf „momentan aus“ gestellt');
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 2, name: 'Änderungen' }),
+      ),
+    );
   });
 
   it('says when nothing has been changed yet', async () => {

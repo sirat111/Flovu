@@ -199,8 +199,8 @@ describe('runSeed (Testdaten-Kommando)', () => {
   });
 
   // Eine Lieferung mit PLZ ist regulaer, auch ohne Strasse und Hausnummer (Q62). Damit der vorgefuehrte
-  // „Bitte ansehen"-Fall kaputt bleibt, fehlt bei ihm auch die PLZ.
-  it('laesst die unvollstaendige Lieferung auch ohne PLZ und damit unter „Bitte ansehen"', async () => {
+  // Fall „kann nicht angezeigt werden“ kaputt bleibt, fehlt bei ihm auch die PLZ.
+  it('laesst die unvollstaendige Lieferung auch ohne PLZ und damit unter den nicht anzeigbaren', async () => {
     const summary = await runSeed(migrator, deps);
 
     const rows = await withTenant(summary.tenantId, async (tx) => {
@@ -276,7 +276,7 @@ describe('runSeed (Testdaten-Kommando)', () => {
     expect(actors[0]).toMatch(/^user:/);
   });
 
-  it('hat genau eine offene Lieferung ohne Strasse und genau einen Eintrag unter „Bitte ansehen"', async () => {
+  it('hat genau eine offene Lieferung ohne Strasse und genau eine nicht anzeigbare Bestellung', async () => {
     const summary = await runSeed(migrator, deps);
 
     const page = await withTenant(summary.tenantId, (tx) => readTodayOrders(tx, 'open', CLOCK));

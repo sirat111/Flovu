@@ -110,6 +110,35 @@ export {
   MenuOptionPricePayloadSchema,
   MenuOptionRefPayloadSchema,
 } from './menu-option-commands.js';
+export {
+  MAX_MENU_CATEGORY_NAME_LENGTH,
+  MAX_MENU_CATEGORY_POSITION,
+  MenuCategoryNameSchema,
+  CreateMenuCategoryInputSchema,
+  type CreateMenuCategoryInput,
+  RenameMenuCategoryInputSchema,
+  type RenameMenuCategoryInput,
+  MoveMenuCategoryInputSchema,
+  type MoveMenuCategoryInput,
+  MenuCategoryActionInputSchema,
+  type MenuCategoryActionInput,
+  CreateMenuCategoryBodySchema,
+  type CreateMenuCategoryBody,
+  RenameMenuCategoryBodySchema,
+  type RenameMenuCategoryBody,
+  MoveMenuCategoryBodySchema,
+  type MoveMenuCategoryBody,
+  MenuCategoryActionBodySchema,
+  type MenuCategoryActionBody,
+  CreateMenuCategoryResponseSchema,
+  type CreateMenuCategoryResponse,
+  MenuCategoryCommandResponseSchema,
+  type MenuCategoryCommandResponse,
+  MenuCategoryRefPayloadSchema,
+  type MenuCategoryRefPayload,
+  MenuCategoryMovedPayloadSchema,
+  type MenuCategoryMovedPayload,
+} from './menu-category-commands.js';
 
 // Bestellung und createOrder
 export {
@@ -697,6 +726,12 @@ export {
   type OpeningNow,
   UnclosedEarlierSchema,
   type UnclosedEarlier,
+  OwnerIncompleteOrderSchema,
+  type OwnerIncompleteOrder,
+  OwnerIncompleteOrdersSchema,
+  type OwnerIncompleteOrders,
+  IncompleteSourceNameSchema,
+  type IncompleteSourceName,
   DaySummaryResponseSchema,
   type DaySummaryResponse,
 } from './http/day-summary.js';
@@ -840,7 +875,8 @@ export {
 // HTTP-Grenze: gemeinsame Bausteine der Lese-Schemas mit Einzelpruefung
 export { StoredIdSchema, type FieldIssue, fieldIssuesOf } from './http/read-shared.js';
 
-// Protokoll des Inhabers: Pflege-Ereignisse, Zuordnung Ereignisart → Bereich, Lese-Formen der Payloads, Antwort
+// Protokoll des Inhabers: Pflege- und Bestell-Ereignisse, Zuordnung Ereignisart → Bereich, Lese-Formen der Payloads,
+// Antwort, Lese-Ansicht einer Bestellung
 export {
   OwnerLogAreaSchema,
   type OwnerLogArea,
@@ -863,6 +899,11 @@ export {
   PickupTimePayloadSchema,
   StaffRefPayloadSchema,
   DeviceRefPayloadSchema,
+  OrderCancelledPayloadSchema,
+  OrderEndedUnpaidPayloadSchema,
+  OrderAmendedPayloadSchema,
+  OwnerLogOrderRefSchema,
+  type OwnerLogOrderRef,
   OwnerLogChangeSchema,
   type OwnerLogChange,
   OwnerLogActorSchema,
@@ -875,4 +916,9 @@ export {
   type OwnerLogResponse,
   OwnerLogQuerySchema,
   type OwnerLogQuery,
+  OwnerOrderHistoryEntrySchema,
+  isOwnerLogStep,
+  type OwnerOrderHistoryEntry,
+  OwnerOrderViewSchema,
+  type OwnerOrderView,
 } from './owner-log.js';

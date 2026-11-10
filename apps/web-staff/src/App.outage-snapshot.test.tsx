@@ -324,6 +324,10 @@ describe('Löschen des Stands', () => {
           changeOptionPrices: async () => ({ status: 'session_expired' }),
           archiveOption: async () => ({ status: 'session_expired' }),
           restoreOption: async () => ({ status: 'session_expired' }),
+          createCategory: async () => ({ status: 'session_expired' }),
+          renameCategory: async () => ({ status: 'session_expired' }),
+          moveCategory: async () => ({ status: 'session_expired' }),
+          removeCategory: async () => ({ status: 'session_expired' }),
           getMaintenance: async () => ({ status: 'session_expired' }),
           createItem: async () => ({ status: 'session_expired' }),
           changePrices: async () => ({ status: 'session_expired' }),
@@ -563,7 +567,7 @@ describe('Start ohne Netz', () => {
     expect(screen.getAllByText(/Stand von 18:00/).length).toBeGreaterThan(0);
   });
 
-  it('nennt gekürzte Listen und unvollständige Belege', async () => {
+  it('nennt gekürzte Listen und unvollständige Belege, diese ohne Nummer', async () => {
     coldStart({
       ...SNAPSHOT,
       truncated: true,
@@ -579,7 +583,10 @@ describe('Start ohne Netz', () => {
     await findReadOnly();
 
     expect(screen.getByText('Liste gekürzt.')).toBeTruthy();
-    expect(screen.getByText('Bitte ansehen: Bestellung 0422')).toBeTruthy();
+    expect(
+      screen.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeTruthy();
+    expect(document.body.textContent ?? '').not.toContain('0422');
   });
 
   it('zeigt ohne Stand die Meldung vor der Anmeldung', async () => {

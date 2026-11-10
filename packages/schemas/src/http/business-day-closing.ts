@@ -5,6 +5,7 @@ import { OrderTypeSchema } from '../order-type.js';
 import {
   CompletedTotalCentsSchema,
   DayCountsSchema,
+  OwnerIncompleteOrdersSchema,
   UnclosedEarlierSchema,
 } from './day-summary.js';
 
@@ -75,6 +76,9 @@ export const BusinessDayClosingResponseSchema = z
     by_person: z.array(ClosingPersonCountSchema),
     // Nicht abgeschlossene Tage vor heute, unabhängig vom gezeigten Tag.
     unclosed_earlier: UnclosedEarlierSchema.nullable(),
+    // Die unvollständig gespeicherten Bestellungen dieses Geschäftstags (`business_date`), auch Tage später; offene
+    // stehen zugleich unter `open_orders`.
+    incomplete: OwnerIncompleteOrdersSchema,
   })
   .strict();
 export type BusinessDayClosingResponse = z.infer<typeof BusinessDayClosingResponseSchema>;

@@ -26,6 +26,7 @@ const CLOSING: BusinessDayClosingResponse = {
     { who: { kind: 'staff', name: 'Jana Test (erfunden)' }, cancelled: 1, ended_unpaid: 1 },
   ],
   unclosed_earlier: null,
+  incomplete: { orders: [], truncated: false, unchecked: [] },
 };
 
 function reply(status: number, body: unknown) {

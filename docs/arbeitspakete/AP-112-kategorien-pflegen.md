@@ -1,14 +1,14 @@
 # AP-112 · Kategorien pflegen
 
-- **Status:** freigegeben
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-10
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Planen
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.24 — Notwendigkeit: ohne neue Kategorie (z. B. Dessert) ist die Karte nicht vollständig pflegbar
 - **Epic:** AP-098
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-10 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,9 +26,9 @@ Heute gibt es keinen Befehl dafür; Kategorien kommen nur aus den Testdaten (`me
 
 ## Abnahmekriterien
 
-- [ ] 1 · Pflegebefehl im Kern (anlegen, umbenennen, sortieren, entfernen) mit Ereignis fürs Protokoll
-- [ ] 2 · Kategorie mit Artikeln kann nicht gelöscht werden (typisiertes Ergebnis, sichtbarer Hinweis)
-- [ ] 3 · Routen nur für den Inhaber; Zwei-Tenant-Test für jede neue Route und Abfrage
+- [x] 1 · Pflegebefehl im Kern (anlegen, umbenennen, sortieren, entfernen) mit Ereignis fürs Protokoll
+- [x] 2 · Kategorie mit Artikeln kann nicht gelöscht werden (typisiertes Ergebnis, sichtbarer Hinweis)
+- [x] 3 · Routen nur für den Inhaber; Zwei-Tenant-Test für jede neue Route und Abfrage
 - [ ] 4 · Prototyp `inhaber-speisekarte` zuerst ergänzt; ganzer Bildschirm dagegen abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
 
 ## Team
@@ -47,11 +47,11 @@ Vom `planner` nach der Freigabe.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Kette freigegeben von Sirat am 2026-11-10
+- [x] 2 · Testen zuerst — Schemas, Kern, Routen, Blatt rot wegen fehlender Befehle und Seite
+- [x] 3 · Bauen — Tests grün, Migration 0030 (archived_at, eindeutiger Name)
+- [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `react-reviewer` (zweimal) ohne Vorwissen; Blocker: keine; Nebenläufigkeit mit zwei Verbindungen getestet
+- [x] 5 · Verifizieren — `pnpm check` grün, E2E 607/607, `drizzle-kit check` ohne Befund
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -59,5 +59,7 @@ Vom `planner` nach der Freigabe.
 —
 
 ## Ergebnis
+
+Kategorien anlegen, umbenennen, sortieren (Pfeile und Ziehen), leere entfernen (archivieren); Migration 0030. Offen: Bildschirm-Abgleich hell/dunkel (Kriterium 4) bei der Vorführung; Ziehen am Tablet nicht am Gerät geprüft.
 
 —

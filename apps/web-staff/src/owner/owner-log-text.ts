@@ -1,13 +1,29 @@
-import type { Allergen, ClosureKind, OwnerLogActor, OwnerLogChange, TaxRate } from '@fluvo/schemas';
+import type {
+  Allergen,
+  ClosureKind,
+  OwnerLogActor,
+  OwnerLogChange,
+  OwnerLogOrderRef,
+  TaxRate,
+  UserRole,
+} from '@fluvo/schemas';
 import { formatBusinessDay, formatCents } from '../orders/format';
+import { REASON_LABEL } from '../orders/reason-labels';
+import { ENDED_WITHOUT_HANDOVER_LABEL } from '../orders/status-labels';
+import { HISTORY_ACTOR_LABEL } from '../today/history-labels';
 import { DEVICE_KIND_LABEL } from './device-text';
 import { ALLERGENS, TAX_RATES } from './legal-text';
 
 // Lesbare Sätze des Protokolls (Prototyp inhaber-protokoll) aus den Werten des Servers, an einer Stelle für die Seite
 // und die Übersicht. Hier wird nur formuliert, nichts gerechnet oder entschieden (Regel 5). Fehlt ein Name, weil es
-// die Zeile nicht mehr gibt, steht die Art da („Ein Artikel“).
+// die Zeile nicht mehr gibt, steht die Art da („Ein Artikel“). Eine Bestellung steht nur mit ihrer Nummer da, der
+// Grund mit dem Wort der Annahme; nie Kundendaten, nie ein Betrag.
 
 const GONE = {
+  category: 'Eine Kategorie',
+  order: 'Eine Bestellung',
+  // Nach „von“: „Gesamtpreis einer Bestellung von Hand gesetzt“.
+  orderOf: 'einer Bestellung',
   item: 'Ein Artikel',
   ingredient: 'eine Zutat',
   option: 'Ein Extra',
@@ -91,8 +107,27 @@ function extraAt(option: string | null, item: string | null, inner = false): str
   return `${extra} bei ${item ?? GONE.itemAfterAt}`;
 }
 
+function orderName(order: OwnerLogOrderRef): string {
+  return order.number === null ? GONE.order : `Bestellung ${order.number}`;
+}
+
 export function ownerLogText(change: OwnerLogChange): string {
   switch (change.type) {
+    case 'order.cancelled':
+      return `${orderName(change.order)} storniert: ${REASON_LABEL[change.reason]}`;
+    case 'order.ended_unpaid':
+      // „Sonstiges“ sagt als Wort nichts; dann wie im Verlauf der allgemeine Stand.
+      return `${orderName(change.order)}: ${
+        change.reason === 'sonstiges' ? ENDED_WITHOUT_HANDOVER_LABEL : REASON_LABEL[change.reason]
+      }`;
+    case 'order.amended': {
+      const amended = `${orderName(change.order)} geändert (Fassung ${change.revision})`;
+      return change.manual_total_cleared ? `${amended}, Gesamtpreis von Hand entfallen` : amended;
+    }
+    case 'order.created':
+      return `Gesamtpreis ${
+        change.order.number === null ? GONE.orderOf : `von Bestellung ${change.order.number}`
+      } von Hand gesetzt`;
     case 'menu_item.created':
       return `${change.item ?? GONE.item} neu auf der Karte`;
     case 'menu_item.archived':
@@ -164,6 +199,24 @@ export function ownerLogText(change: OwnerLogChange): string {
       return `${extraAt(change.option, change.item)} entfernt`;
     case 'menu_option.restored':
       return `${extraAt(change.option, change.item)} wiederhergestellt`;
+    case 'menu_category.created':
+      return change.category === null
+        ? `${GONE.category} angelegt`
+        : `Kategorie ${change.category} angelegt`;
+    // Der Name ist der heutige (ADR 0052): Ein „umbenannt in …“ wäre bei mehreren Umbenennungen für die älteren falsch.
+    case 'menu_category.renamed':
+      return change.category === null
+        ? `${GONE.category} umbenannt`
+        : `Kategorie ${change.category} umbenannt`;
+    case 'menu_category.moved': {
+      const what = change.category === null ? GONE.category : `Kategorie ${change.category}`;
+      // Gespeichert ab 0, gesagt ab 1.
+      return `${what} von Platz ${change.from_position + 1} auf Platz ${change.to_position + 1} verschoben`;
+    }
+    case 'menu_category.archived':
+      return change.category === null
+        ? `${GONE.category} entfernt`
+        : `Kategorie ${change.category} entfernt`;
     case 'delivery_zone.created':
       return `${change.zone ?? GONE.zone} angelegt`;
     case 'delivery_zone.archived':
@@ -237,6 +290,16 @@ export function ownerLogText(change: OwnerLogChange): string {
   }
 }
 
+// Die Bestellung, die eine Zeile öffnet; `null` für eine Zeile ohne Bestellung.
+export function ownerLogOrderId(change: OwnerLogChange): string | null {
+  return 'order' in change ? change.order.id : null;
+}
+
+// Schlüssel der Zeile einer Bestellung (Protokoll und Übersicht), für den Fokus beim Zurückkommen.
+export function orderFocusKey(orderId: string): string {
+  return `order-${orderId}`;
+}
+
 // Wer geändert hat: die Person mit Namen, sonst die Art.
 export function ownerLogWho(actor: OwnerLogActor): string {
   switch (actor.kind) {
@@ -249,6 +312,21 @@ export function ownerLogWho(actor: OwnerLogActor): string {
     case 'voice':
       return 'KI';
   }
+}
+
+export const STAFF_ROLE_LABEL: Readonly<Record<UserRole, string>> = {
+  owner: 'Inhaber',
+  annahme: 'Annahme',
+};
+
+// Wer einen Schritt im Verlauf einer Bestellung getan hat: der Name, wo der Server ihn liefert (nur bei den
+// Protokoll-Ereignissen), sonst die Rolle, sonst die Art wie im Verlauf der Annahme. Nie leer, damit ein Vorleser
+// nach „durch“ etwas hört.
+export function ownerOrderWho(actor: OwnerLogActor): string {
+  if (actor.kind !== 'staff') return HISTORY_ACTOR_LABEL[actor.kind];
+  return (
+    actor.name ?? (actor.role === null ? HISTORY_ACTOR_LABEL.staff : STAFF_ROLE_LABEL[actor.role])
+  );
 }
 
 // Kalendertag eines Zeitpunkts in der Zeitzone des Restaurants ('YYYY-MM-DD'), zum Gruppieren nach Tag.

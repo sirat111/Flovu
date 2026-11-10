@@ -1,14 +1,14 @@
 # AP-111 · Unvollständige Bestellung nur beim Inhaber
 
-- **Status:** freigegeben
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-10
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Planen
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.23 — Risiko: heute ein Hinweis, mit dem niemand etwas anfangen kann
 - **Epic:** AP-098
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-10 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,11 +26,11 @@ Sirats Entscheidung 2026-11-10: Nur der Inhaber kümmert sich. Die Annahme zeigt
 
 ## Abnahmekriterien
 
-- [ ] 1 · Annahme zeigt den Hinweis nicht mehr (Übersicht, Bestellungen, Heute)
-- [ ] 2 · Inhaber sieht jede unvollständige Bestellung sicher in Übersicht und Tagesabschluss; keine geht lautlos verloren (Test)
-- [ ] 3 · Inhaber öffnet das Lesbare und beendet die Bestellung über einen protokollierten Übergang
-- [ ] 4 · ADR 0041 durch `architect` ergänzt
-- [ ] 5 · Zwei-Tenant-Test für jede neue Route und Abfrage
+- [x] 1 · Annahme zeigt nur noch „Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.“ ohne Daten (Übersicht, Heute, Suche, Ausfall-Stand; Sirat 2026-11-10, ersetzt „gar kein Hinweis“)
+- [x] 2 · Inhaber sieht jede unvollständige Bestellung sicher in Übersicht und Tagesabschluss; keine geht lautlos verloren (Test)
+- [ ] 3 · Inhaber öffnet das Lesbare und beendet die Bestellung über einen protokollierten Übergang — Beenden ja (Tagesabschluss); Öffnen nein: das Detail solcher Belege scheitert (Q84), Abweichung
+- [x] 4 · ADR 0041 durch `architect` ergänzt
+- [x] 5 · Zwei-Tenant-Test für jede neue Route und Abfrage
 - [ ] 6 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt (fehlt der Hinweis im Prototyp: Prototyp-Seite zuerst ergänzen oder Abweichung benennen)
 
 ## Team
@@ -50,11 +50,11 @@ Vom `planner` nach der Entscheidung des `architect` und Sirats Freigabe.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Kette freigegeben von Sirat am 2026-11-10
+- [x] 2 · Testen zuerst — API, Kern, Oberfläche Inhaber und Annahme rot; einige Absicherungstests erst nach dem Code (im Bericht benannt)
+- [x] 3 · Bauen — Tests grün; keine Migration
+- [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `silent-failure-hunter` (zweimal) ohne Vorwissen; Blocker: keine; Lücken (Suche, Vortag, abgeschlossener Tag, gekürzt, Teilausfall) geschlossen
+- [x] 5 · Verifizieren — `pnpm check` grün, E2E grün (heute.spec nachgelaufen 45/45)
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -62,5 +62,7 @@ Vom `planner` nach der Entscheidung des `architect` und Sirats Freigabe.
 —
 
 ## Ergebnis
+
+Inhaber sieht unvollständige Bestellungen mit Nummer in Übersicht und Tagesabschluss und beendet sie dort; Annahme zeigt nur „Inhaber verständigen“. Bekannte Restrisiken: Vorbestellung für einen späteren Tag erst an diesem Tag beendbar; ein kaputter Wert im Antwortschema kippt die Seite; „Öffnen“ fehlt (Q84).
 
 —

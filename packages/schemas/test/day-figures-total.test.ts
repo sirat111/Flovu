@@ -12,6 +12,7 @@ const SUMMARY = {
   completed_total_cents: 2450,
   opening: { open: true, open_until: '22:00' },
   unclosed_earlier: null,
+  incomplete: { orders: [], truncated: false, unchecked: [] },
 };
 
 const CLOSING = {
@@ -24,6 +25,7 @@ const CLOSING = {
   completed_total_cents: 2450,
   by_person: [],
   unclosed_earlier: null,
+  incomplete: { orders: [], truncated: false, unchecked: [] },
 };
 
 const RESPONSES = [

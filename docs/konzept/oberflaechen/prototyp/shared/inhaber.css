@@ -368,6 +368,48 @@
 .card-search {
   flex: 1 1 100%;
 }
+/* Knöpfe rechts im Kopf: am Handy umbrechen statt überlaufen */
+.panel__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+/* Kategorien: Griff zum Ziehen, Name, Pfeile und Handlungen. Die Pfeile sind quadratisch und tragen ihr Wort für Vorleser. */
+.catrows {
+  list-style: none;
+}
+.catrow {
+  grid-template-columns: auto minmax(0, 1fr);
+  padding-left: var(--space-2);
+}
+/* Das Blatt ist schmal: Die Handlungen stehen unter dem Namen, nie neben ihm. */
+.catrow .setrow__acts {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+}
+.catrow__grip {
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  color: var(--color-ink-3);
+}
+.catrow[draggable='true'] .catrow__grip {
+  cursor: grab;
+}
+.catrow.is-dragging {
+  opacity: 0.6;
+}
+.catnew {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+.catrow .btn--square {
+  justify-content: center;
+  min-width: var(--target-compact);
+  padding: 0;
+}
 /* Zutaten im Blatt: Zeilen ohne eigene Fläche, damit nicht Karte in Karte steht; auch am Handy Name links, Knopf rechts */
 .ings .btn:not(.btn--primary, .btn--attention) {
   background: var(--color-surface);
@@ -561,6 +603,21 @@
 }
 .setrow--off .setrow__main b {
   color: var(--color-ink-2);
+}
+/* Zeile, die etwas öffnet (Bestellung im Protokoll): die ganze Zeile ist der Link, wie bei den Kacheln */
+.setrow--link {
+  grid-template-columns: minmax(0, 1fr) auto;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.setrow--link.setrow--icon {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.setrow--link:hover {
+  background: var(--color-surface-3);
+}
+.setrow--link > .icon:last-child {
+  color: var(--color-ink-3);
 }
 
 /* Lieferzone als Karte: drei Werte groß, die Orte darunter */
@@ -799,6 +856,12 @@
   }
   .setrow--icon {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+  .setrow--link {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .setrow--link.setrow--icon {
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
   .setrow--icon .setrow__acts {
     grid-column: 1 / -1;

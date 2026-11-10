@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   closingDayFromPath,
+  orderIdFromPath,
+  pathForOwnerOrder,
   isOwnerPath,
   ownerViewFromPath,
   pathForOwnerClosing,
@@ -125,6 +127,26 @@ describe('view-url: Seiten des Inhaberbereichs', () => {
     expect(closingDayFromPath('/inhaber/tagesabschluss')).toBeNull();
     expect(closingDayFromPath('/inhaber/tagesabschluss/2026-02-30')).toBeNull();
     expect(closingDayFromPath('/inhaber/speisekarte')).toBeNull();
+  });
+
+  // Eine Bestellung aus dem Protokoll hat ihre ID im Pfad, nie Kundendaten; nur eine gültige ID, sonst die Übersicht.
+  it('führt die Lese-Ansicht einer Bestellung über ihre ID im Pfad', () => {
+    const id = 'bbbbbbbb-0000-4000-8000-000000000002';
+    expect(pathForOwnerOrder(id)).toBe(`/inhaber/protokoll/bestellung/${id}`);
+    expect(ownerViewFromPath(`/inhaber/protokoll/bestellung/${id}`)).toBe('order');
+    expect(ownerViewFromPath(`/inhaber/protokoll/bestellung/${id}/`)).toBe('order');
+    expect(orderIdFromPath(`/inhaber/protokoll/bestellung/${id}`)).toBe(id);
+    expect(orderIdFromPath('/inhaber/protokoll')).toBeNull();
+    // Ohne ID gibt es keine Bestellung: Die Seite führt dann zur Übersicht, nie auf eine leere Seite.
+    expect(pathForOwnerView('order')).toBe('/inhaber');
+    for (const path of [
+      '/inhaber/protokoll/bestellung/0412',
+      '/inhaber/protokoll/bestellung/',
+      `/inhaber/protokoll/bestellung/${id}/x`,
+    ]) {
+      expect(ownerViewFromPath(path), path).toBe('overview');
+      expect(orderIdFromPath(path), path).toBeNull();
+    }
   });
 
   it('zählt jede Seite des Bereichs zum Bereich, aber keinen ähnlichen Pfad', () => {

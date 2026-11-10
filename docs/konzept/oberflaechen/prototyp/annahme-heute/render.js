@@ -19,6 +19,7 @@
     ['adressenachgetragen', 'Adresse · nachgetragen 0406'],
     ['adresseunvollstaendig', 'Adresse · beendet 0402'],
     ['adresseluecken', 'Adresse · alle Lücken'],
+    ['unvollstaendig', 'Bestellung nicht anzeigbar'],
   ];
   const params = new URLSearchParams(location.search);
   const preset = params.get('state') || 'normal';
@@ -147,6 +148,14 @@
         : `<div class="notes"><div class="note note--error" role="status">${I('offline')}<div><b>Keine Verbindung</b><span>Angezeigt ist der Stand von 19:41. Neue Bestellungen auf Papier aufnehmen.</span></div></div></div>`
     }
     <main class="day" id="day">
+      ${
+        // Unvollständig gespeichert (ADR 0041, Ergänzung 2026-11-10): ohne Nummer und Daten, nur was zu tun ist. Die
+        // Suche nennt einen solchen Treffer als „Zu „…“ gibt es eine Bestellung, die nicht angezeigt werden kann –
+        // Inhaber verständigen.“
+        preset === 'unvollstaendig'
+          ? `<div class="notes"><div class="note note--warning">${I('note')}<div><b>Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.</b></div></div></div>`
+          : ''
+      }
       <h1 class="day__title">Bestellungen heute ${gapTag('Lese-Route „Bestellungen des Geschäftstags“ mit Suche und Filter fehlt; ebenso der Verlauf aus order_events mit Namen.')}</h1>
       <div class="day__tools">
         <div class="chips" role="group" aria-label="Nach Stand filtern" id="r-filters"></div>

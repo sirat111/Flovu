@@ -211,6 +211,20 @@ export function PlusIcon() {
   return <LineIcon d="M12 5v14M5 12h14" />;
 }
 
+// Pfeile zum Verschieben einer Zeile (Prototyp `up`, `down`).
+export function ArrowUpIcon() {
+  return <LineIcon d="M12 19V5M6 11l6-6 6 6" />;
+}
+
+export function ArrowDownIcon() {
+  return <LineIcon d="M12 5v14M6 13l6 6 6-6" />;
+}
+
+// Griff einer Zeile, die sich ziehen lässt (Prototyp `grip`).
+export function GripIcon() {
+  return <LineIcon d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />;
+}
+
 export function CalendarIcon() {
   return (
     <LineIcon d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4" />

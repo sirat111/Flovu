@@ -225,7 +225,7 @@ export function TodayView({
             {/* Mit Suche fasst „Liste gekürzt — Suche unvollständig“ die Kürzung zusammen. */}
             <DayNotes
               truncated={state.list.truncated && !hasQuery}
-              incomplete={state.list.incomplete}
+              incompleteCount={state.list.incomplete.length}
             />
             <DayFilterBar
               counts={view.counts}
@@ -244,7 +244,6 @@ export function TodayView({
             />
             {hasQuery ? (
               <SearchNotes
-                incompleteHits={view.hits.incomplete}
                 unknownServerHits={view.hits.unknownServerHits}
                 truncated={state.list.truncated || search.truncated}
                 status={search.status}
@@ -257,6 +256,7 @@ export function TodayView({
               timezone={timezone}
               captionParts={[...(hasQuery ? ['Suchergebnis'] : []), ...activeFilterLabels(filters)]}
               query={hasQuery ? search.query.trim() : null}
+              incompleteHits={view.hits.incomplete}
               searching={searching}
               phoneUnsearched={
                 search.status.kind === 'offline' || search.status.kind === 'rate_limited'

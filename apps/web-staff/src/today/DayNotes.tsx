@@ -1,18 +1,18 @@
 import { useId } from 'react';
-import type { IncompleteOrderListItem } from '@fluvo/schemas';
 import { RELOAD_FAILED_DETAIL } from '../connectivity/outage-notice';
 import { NoteIcon } from '../icons';
+import { CannotShowNote } from '../orders/OverviewNotes';
 
-// Hinweise über der Tabelle: gekürzte Liste und unvollständig gespeicherte Bestellungen. Nur Nummern,
-// keine Personendaten (die schickt der Server für unvollständige Einträge gar nicht mit).
+// Hinweise über der Tabelle: gekürzte Liste und, nur mit ihrer Anzahl, unvollständig gespeicherte Bestellungen
+// (ADR 0041, Ergänzung 2026-11-10): Nummer und Beenden liegen beim Inhaber.
 export function DayNotes({
   truncated,
-  incomplete,
+  incompleteCount,
 }: {
   readonly truncated: boolean;
-  readonly incomplete: readonly IncompleteOrderListItem[];
+  readonly incompleteCount: number;
 }) {
-  if (!truncated && incomplete.length === 0) return null;
+  if (!truncated && incompleteCount === 0) return null;
   return (
     <div className="notes">
       {truncated ? (
@@ -24,15 +24,7 @@ export function DayNotes({
           </div>
         </div>
       ) : null}
-      {incomplete.map((item) => (
-        <div key={item.id} className="note note--warning">
-          <NoteIcon />
-          <div>
-            <b>Bitte ansehen: Bestellung {item.order_number}</b>
-            <span>Sie ist unvollständig gespeichert und steht deshalb nicht in der Liste.</span>
-          </div>
-        </div>
-      ))}
+      {incompleteCount > 0 ? <CannotShowNote count={incompleteCount} /> : null}
     </div>
   );
 }

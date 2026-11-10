@@ -31,6 +31,9 @@ const PERSONAL = {
   comment: 'Kommentar Kasse (erfunden)',
   discrepancy_reason: 'Wechselgeld vertauscht (erfunden)',
   ip: '203.0.113.77',
+  // Anzeigenamen des Personals (ADR 0052): nur in Antworten an den Inhaber, nie im Log.
+  display_name: 'Personal Anzeigename (erfunden)',
+  user_name: 'Personal Nutzername (erfunden)',
 } as const;
 
 const AUTH = {
@@ -92,6 +95,7 @@ describe('apps/api logger redacts personal and auth fields by name', () => {
         {
           order_id: 'order-ref-nested',
           customer: { ...PERSONAL },
+          actor: { kind: 'staff', name: 'Personal im Akteur (erfunden)', role: 'annahme' },
           headers: { ...AUTH },
         },
         'careless nested call',
@@ -100,5 +104,6 @@ describe('apps/api logger redacts personal and auth fields by name', () => {
 
     expect(log).toContain('order-ref-nested');
     for (const secret of SECRETS) expect(log).not.toContain(secret);
+    expect(log).not.toContain('Personal im Akteur');
   });
 });

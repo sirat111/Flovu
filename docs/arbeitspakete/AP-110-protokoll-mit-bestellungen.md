@@ -1,14 +1,14 @@
 # AP-110 · Protokoll mit Bestellungen
 
-- **Status:** freigegeben
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-10
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Planen
+- **Phase:** Vorführen und Sichern
 - **Rang:** 2.22 — Nutzen: Inhaber sieht, was die Annahme an Bestellungen getan hat, und kann nachsehen warum
 - **Epic:** AP-098
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-10 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,12 +26,12 @@ Heute zeigt das Protokoll (`packages/core/src/owner-log.ts`) nur Ereignisse ohne
 
 ## Abnahmekriterien
 
-- [ ] 1 · Protokoll zeigt mindestens Storno (mit Grund und Person), Bestellung geändert, nicht abgeholt; Filter-Bereich „Bestellungen“
-- [ ] 2 · Antippen öffnet die Bestellung nur zum Lesen: Positionen, Summe, Verlauf mit Grund und Person
-- [ ] 3 · Verlaufs-Leseweg der Annahme wiederverwendet, nicht kopiert
-- [ ] 4 · Abschnitt „Was die Annahme geändert hat“ auf der Übersicht zeigt diese Einträge
-- [ ] 5 · Keine Personendaten von Kunden in Logs; `compliance-guard` ohne Befund
-- [ ] 6 · Zwei-Tenant-Test für jede neue Route und Abfrage
+- [x] 1 · Protokoll zeigt mindestens Storno (mit Grund und Person), Bestellung geändert, nicht abgeholt; Filter-Bereich „Bestellungen“
+- [x] 2 · Antippen öffnet die Bestellung nur zum Lesen: Positionen, Summe, Verlauf mit Grund und Person
+- [x] 3 · Verlaufs-Leseweg der Annahme wiederverwendet, nicht kopiert
+- [x] 4 · Abschnitt „Was die Annahme geändert hat“ auf der Übersicht zeigt diese Einträge
+- [x] 5 · Keine Personendaten von Kunden in Logs; `compliance-guard` ohne Befund
+- [x] 6 · Zwei-Tenant-Test für jede neue Route und Abfrage
 - [ ] 7 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt (Bestell-Ansicht im Inhaberbereich: Prototyp-Seite zuerst ergänzen oder Abweichung benennen)
 
 ## Team
@@ -50,17 +50,19 @@ Vom `planner` nach der Freigabe.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — Kette freigegeben von Sirat am 2026-11-10
+- [x] 2 · Testen zuerst — Schema, Kern, Route, Oberfläche rot wegen fehlender Lesewege und Bereiche
+- [x] 3 · Bauen — Tests grün, Migration 0029 (Teilindex)
+- [x] 4 · Prüfen — `code-reviewer` (zweimal), `react-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `compliance-guard` (zweimal) ohne Vorwissen; Blocker: keine
+- [x] 5 · Verifizieren — `pnpm check` grün, E2E 607/607, `drizzle-kit check` ohne Befund
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-- **Welche Bestell-Ereignisse sind protokollwürdig?** (angefragt 2026-11-10): Gesetzt sind Storno, Bestellung geändert, nicht abgeholt. Gehören weitere dazu, z. B. quittiert oder übergeben?
+- ~~Welche Bestell-Ereignisse sind protokollwürdig?~~ Beantwortet 2026-11-10: zusätzlich „Preis von Hand gesetzt“, nicht quittiert/übergeben. Namen nur bei diesen vier Ereignissen (ADR 0052 Nachtrag).
 
 ## Ergebnis
+
+Protokoll-Bereich „Bestellungen“, Lese-Ansicht `/inhaber/protokoll/bestellung/:id`, Migration 0029. Offen: Bildschirm-Abgleich hell/dunkel (Kriterium 7) bei der Vorführung; Anwaltsfragen Q10 (b)–(d).
 
 —

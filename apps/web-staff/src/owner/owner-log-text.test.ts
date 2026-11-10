@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OwnerLogActor, OwnerLogChange } from '@fluvo/schemas';
 import { formatBusinessDay, formatCents } from '../orders/format';
-import { ownerLogDay, ownerLogText, ownerLogWho } from './owner-log-text';
+import { ownerLogDay, ownerLogOrderId, ownerLogText, ownerLogWho } from './owner-log-text';
 
 // Lesbare Sätze des Protokolls aus den Werten des Servers, an einer Stelle. Erfundene Namen.
 
@@ -151,6 +151,33 @@ describe('ownerLogText', () => {
     ).toBe(`Extra Käse bei Pizza Salami angelegt: ${formatCents(100)}`);
   });
 
+  it('says what happened to a category, places counted from 1', () => {
+    expect(sentence({ type: 'menu_category.created', category: 'Dessert' })).toBe(
+      'Kategorie Dessert angelegt',
+    );
+    expect(sentence({ type: 'menu_category.renamed', category: 'Nachtisch' })).toBe(
+      // Der Name kommt beim Lesen aus den Stammdaten: Bei mehreren Umbenennungen nennt jeder Eintrag den heutigen Namen.
+      'Kategorie Nachtisch umbenannt',
+    );
+    expect(
+      sentence({
+        type: 'menu_category.moved',
+        category: 'Dessert',
+        from_position: 4,
+        to_position: 0,
+      }),
+    ).toBe('Kategorie Dessert von Platz 5 auf Platz 1 verschoben');
+    expect(sentence({ type: 'menu_category.archived', category: 'Dessert' })).toBe(
+      'Kategorie Dessert entfernt',
+    );
+    expect(sentence({ type: 'menu_category.archived', category: null })).toBe(
+      'Eine Kategorie entfernt',
+    );
+    expect(sentence({ type: 'menu_category.renamed', category: null })).toBe(
+      'Eine Kategorie umbenannt',
+    );
+  });
+
   it('says when a zone moved to another postal code or got its first one', () => {
     const moved = {
       type: 'delivery_zone.updated',
@@ -245,6 +272,46 @@ describe('ownerLogText', () => {
     expect(sentence({ type: 'menu_item.archived', item: null })).toBe(
       'Ein Artikel von der Karte genommen',
     );
+  });
+});
+
+describe('ownerLogText for an order', () => {
+  const order = { id: 'bbbbbbbb-0000-4000-8000-000000000002', number: '0412' };
+
+  it('says what happened to an order, with the reason as a word', () => {
+    expect(sentence({ type: 'order.cancelled', order, reason: 'kunde_abgesagt' })).toBe(
+      'Bestellung 0412 storniert: Kunde hat abgesagt',
+    );
+    expect(sentence({ type: 'order.ended_unpaid', order, reason: 'nicht_abgeholt' })).toBe(
+      'Bestellung 0412: Nicht abgeholt',
+    );
+    expect(sentence({ type: 'order.ended_unpaid', order, reason: 'sonstiges' })).toBe(
+      'Bestellung 0412: Beendet ohne Übergabe',
+    );
+    expect(
+      sentence({ type: 'order.amended', order, revision: 2, manual_total_cleared: false }),
+    ).toBe('Bestellung 0412 geändert (Fassung 2)');
+    expect(
+      sentence({ type: 'order.amended', order, revision: 3, manual_total_cleared: true }),
+    ).toBe('Bestellung 0412 geändert (Fassung 3), Gesamtpreis von Hand entfallen');
+    expect(sentence({ type: 'order.created', order })).toBe(
+      'Gesamtpreis von Bestellung 0412 von Hand gesetzt',
+    );
+  });
+
+  it('says so when the number cannot be read', () => {
+    const gone = { ...order, number: null };
+    expect(sentence({ type: 'order.cancelled', order: gone, reason: 'fehleingabe' })).toBe(
+      'Eine Bestellung storniert: Fehleingabe oder doppelt angelegt',
+    );
+    expect(sentence({ type: 'order.created', order: gone })).toBe(
+      'Gesamtpreis einer Bestellung von Hand gesetzt',
+    );
+  });
+
+  it('gives the order to open only for a row of an order', () => {
+    expect(ownerLogOrderId({ type: 'order.created', order })).toBe(order.id);
+    expect(ownerLogOrderId({ type: 'menu_item.archived', item: 'Pizza Hawaii' })).toBeNull();
   });
 });
 

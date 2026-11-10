@@ -402,6 +402,7 @@
     ['zurueck', 'Wieder verbunden'],
     ['nachtragen', 'Ausfall · Uhrzeit der Übergabe'],
     ['vortag', 'Vortag offen'],
+    ['unvollstaendig', 'Bestellung nicht anzeigbar'],
     ['adressedetail', 'Adresse · Detail 0428'],
     ['adressenachtrag', 'Adresse · Blatt 0428'],
     ['adresseluecken', 'Adresse · alle Lücken'],
@@ -441,6 +442,13 @@
       }
       ${nowBar(v, ack, ui)}
       ${notes.some((a) => a.kind !== 'offline') ? `<div class="notes">${notes.filter((a) => a.kind !== 'offline').map(noteHtml).join('')}</div>` : ''}
+      ${
+        // Unvollständig gespeichert (ADR 0041, Ergänzung 2026-11-10): ohne Nummer und Daten, nur was zu tun ist.
+        // Nummer und Beenden liegen beim Inhaber.
+        new URLSearchParams(location.search).get('state') === 'unvollstaendig'
+          ? `<div class="notes"><div class="note note--warning">${I('note')}<div><b>Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.</b></div></div></div>`
+          : ''
+      }
       ${
         v.open.length
           ? `<main class="lanes">

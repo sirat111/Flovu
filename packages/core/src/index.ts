@@ -51,6 +51,14 @@ export {
   type CreateMenuOptionResult,
   type MenuOptionCommandResult,
 } from './menu-option-commands.js';
+export {
+  createMenuCategory,
+  renameMenuCategory,
+  moveMenuCategory,
+  removeMenuCategory,
+  type CreateMenuCategoryResult,
+  type MenuCategoryCommandResult,
+} from './menu-category-commands.js';
 
 // Hereingereichte Abhaengigkeiten der Kern-Befehle (Uhr, ID-Erzeuger, Zufall)
 export type { Clock, IdSource, RandomBytes } from './deps.js';
@@ -235,6 +243,8 @@ export {
 // Verlauf einer Bestellung (Akteur nur als Art)
 export {
   readOrderHistory,
+  readOrderHistoryWithActors,
+  type OrderHistoryWithActorsResult,
   type DegradedHistoryEntry,
   type OrderHistoryResult,
   type SkippedHistoryEntry,
@@ -261,3 +271,4 @@ export { deactivateUser } from './deactivate-user.js';
 export { revokeDevice } from './revoke-device.js';
 export { listStaffDevices, listStaffPeople } from './staff-reads.js';
 export { readOwnerLog, type OwnerLogRead, type ReadOwnerLogInput } from './owner-log.js';
+export { readOwnerOrder, type OwnerOrderResult } from './owner-order.js';
