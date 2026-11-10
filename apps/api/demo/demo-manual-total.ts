@@ -3,7 +3,7 @@ import { withTenant } from '@fluvo/db';
 import {
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedAlwaysOpen,
   seedOrderableItem,
@@ -48,7 +48,7 @@ async function seedManualTotalRestaurant(migrator: Migrator): Promise<ManualTota
     deliveryFeeCents: 250,
     minOrderCents: 0,
   });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: POSTAL });
+  await seedDeliveryZonePostalCode(migrator, tenant.id, zone, POSTAL);
   await seedAlwaysOpen(migrator, tenant.id);
   return { id: tenant.id, pizza, drink };
 }

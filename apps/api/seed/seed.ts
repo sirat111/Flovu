@@ -46,7 +46,7 @@ try {
   const euro = (cents: number): string => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
   for (const zone of summary.deliveryZones) {
     print(
-      `    ${zone.name.padEnd(24)} Gebühr ${euro(zone.deliveryFeeCents)}, Mindestwert ${euro(zone.minOrderCents)}: ${zone.areas.join('; ')}`,
+      `    ${zone.name.padEnd(28)} PLZ ${zone.postalCode}, Gebühr ${euro(zone.deliveryFeeCents)}, Mindestwert ${euro(zone.minOrderCents)}`,
     );
   }
   print('  Mitnehmen       Name erwartet (nur Hinweis, sperrt nicht)');

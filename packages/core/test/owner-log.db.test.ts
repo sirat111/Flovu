@@ -277,6 +277,79 @@ describe('readOwnerLog', () => {
     expect(JSON.stringify(read.page)).not.toContain(f.orderId);
   });
 
+  it('reads a changed postal code of a zone and keeps the old events of places readable (ADR 0053)', async () => {
+    const f = await fixture('Zonen alt und neu');
+    const owner = `user:${f.ownerId}`;
+    // Alte Ereignisse aus der Zeit der Ortsliste, wie sie im Protokoll stehen.
+    await event(f, 'delivery_zone.created', owner, 1, {
+      zone_id: f.zoneId,
+      area_ids: [randomUUID()],
+      delivery_time_minutes: 45,
+      delivery_fee_cents: 250,
+      min_order_cents: 1500,
+    });
+    await event(f, 'delivery_zone.area_added', owner, 2, {
+      zone_id: f.zoneId,
+      area_id: randomUUID(),
+      postal_code: '99901',
+      district: 'Nord (erfunden)',
+    });
+    await event(f, 'delivery_zone.area_removed', owner, 3, {
+      zone_id: f.zoneId,
+      area_id: randomUUID(),
+      postal_code: '99902',
+      district: null,
+    });
+    // Neu: die PLZ der Zone wechselt.
+    await event(f, 'delivery_zone.updated', owner, 4, {
+      zone_id: f.zoneId,
+      name_changed: false,
+      postal_code_from: '99901',
+      postal_code_to: '99903',
+      delivery_time_from: 45,
+      delivery_time_to: 45,
+      delivery_fee_from: 250,
+      delivery_fee_to: 250,
+      min_order_from: 1500,
+      min_order_to: 1500,
+    });
+
+    const read = await withTenant(f.tenantId, (tx) =>
+      readOwnerLog(tx, { area: 'hours_zones', limit: 50 }),
+    );
+
+    expect(OwnerLogResponseSchema.safeParse(read.page).success).toBe(true);
+    expect(read.brokenEventIds).toEqual([]);
+    expect(read.page.entries.map((entry) => entry.change)).toEqual([
+      {
+        type: 'delivery_zone.updated',
+        zone: 'Zone 2 (erfunden)',
+        name_changed: false,
+        postal_code_from: '99901',
+        postal_code_to: '99903',
+        delivery_time_from: 45,
+        delivery_time_to: 45,
+        delivery_fee_from_cents: 250,
+        delivery_fee_to_cents: 250,
+        min_order_from_cents: 1500,
+        min_order_to_cents: 1500,
+      },
+      {
+        type: 'delivery_zone.area_removed',
+        zone: 'Zone 2 (erfunden)',
+        postal_code: '99902',
+        district: null,
+      },
+      {
+        type: 'delivery_zone.area_added',
+        zone: 'Zone 2 (erfunden)',
+        postal_code: '99901',
+        district: 'Nord (erfunden)',
+      },
+      { type: 'delivery_zone.created', zone: 'Zone 2 (erfunden)' },
+    ]);
+  });
+
   it('filters by area and by the role of the person; AI and stop stays empty', async () => {
     const f = await fixture('Filter');
     const owner = `user:${f.ownerId}`;

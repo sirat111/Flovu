@@ -4,7 +4,7 @@ import {
   closeQuietly,
   connectMigrator,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   type DbClient,
 } from '@fluvo/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -28,7 +28,7 @@ describe('quoteOrder — tenant isolation', () => {
     a = await seedQuoteFixture(migrator, 'A');
     b = await seedQuoteFixture(migrator, 'B');
     zoneOnlyB = await seedDeliveryZone(migrator, b.tenantId, { name: 'Nur-B (erfunden)' });
-    await seedDeliveryZoneArea(migrator, b.tenantId, zoneOnlyB, { postalCode: POSTAL_ONLY_B });
+    await seedDeliveryZonePostalCode(migrator, b.tenantId, zoneOnlyB, POSTAL_ONLY_B);
   });
 
   afterAll(async () => {

@@ -14,7 +14,7 @@ import {
   runAsTenant,
   seedClosure,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOpeningHours,
   seedOrderableItem,
@@ -86,7 +86,7 @@ describe('a pre-order', () => {
       priceCents: 2000,
     });
     const zone = await seedDeliveryZone(migrator, tenant.id, { minOrderCents: 0 });
-    await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zone, POSTAL);
     return { tenantId: tenant.id, itemId, variantId };
   }
 

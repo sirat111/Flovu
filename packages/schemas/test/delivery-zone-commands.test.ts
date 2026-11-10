@@ -1,27 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AddDeliveryZoneAreaBodySchema,
-  AddDeliveryZoneAreaInputSchema,
   ArchiveDeliveryZoneInputSchema,
   CreateDeliveryZoneBodySchema,
   CreateDeliveryZoneInputSchema,
   DeliveryZoneAreaEventPayloadSchema,
-  DeliveryZoneAreaTakenResponseSchema,
+  DeliveryZoneNameTakenResponseSchema,
   DeliveryZonesResponseSchema,
   MAX_ZONE_AMOUNT_CENTS,
-  MAX_ZONE_AREAS,
   OrderEventInputSchema,
   OrderEventTypeSchema,
-  RemoveDeliveryZoneAreaInputSchema,
   SetPickupTimeBodySchema,
   SetPickupTimeInputSchema,
   UpdateDeliveryZoneBodySchema,
   UpdateDeliveryZoneInputSchema,
 } from '@fluvo/schemas';
 
-// Pflege der Lieferzonen an der Grenze (FA-17, Q47). Rolle und Akteur stehen nur in der Kern-Eingabe; der
-// HTTP-Body kennt sie nicht. Gebuehr und Mindestwert sind beim Anlegen Pflicht, die Lieferzeit nicht (FA-17 1a).
-// Erfundene Testdaten.
+// Pflege der Lieferzonen an der Grenze (FA-17, Q47, ADR 0053). Eine Zone ist ein benannter Ortsteil mit genau einer
+// PLZ. Rolle und Akteur stehen nur in der Kern-Eingabe; der HTTP-Body kennt sie nicht. Name, PLZ, Gebuehr und
+// Mindestwert sind beim Anlegen Pflicht, die Lieferzeit nicht (FA-17 1a). Erfundene Testdaten.
 
 const ZONE_ID = '33333333-3333-4333-8333-333333333333';
 const AREA_ID = '44444444-4444-4444-8444-444444444444';
@@ -30,15 +26,15 @@ const ACTOR = 'user:0a11ce00-0000-4000-8000-000000000103';
 const validCreate = {
   role: 'owner',
   actor: ACTOR,
-  name: 'Zone Nord (erfunden)',
+  name: 'Neudorf/Nord (erfunden)',
+  postal_code: '99901',
   delivery_time_minutes: 30,
   delivery_fee_cents: 250,
   min_order_cents: 1500,
-  areas: [{ postal_code: '99901', district: 'Testdorf (erfunden)' }, { postal_code: '99902' }],
 };
 
 describe('CreateDeliveryZoneInputSchema', () => {
-  it('accepts a zone with three values and its places', () => {
+  it('accepts a zone with name, one postal code and three values', () => {
     expect(CreateDeliveryZoneInputSchema.safeParse(validCreate).success).toBe(true);
   });
 
@@ -47,19 +43,16 @@ describe('CreateDeliveryZoneInputSchema', () => {
     expect(CreateDeliveryZoneInputSchema.safeParse(input).success).toBe(true);
   });
 
-  it('rejects a new zone without any place', () => {
-    expect(CreateDeliveryZoneInputSchema.safeParse({ ...validCreate, areas: [] }).success).toBe(
-      false,
-    );
-  });
-
-  it.each(['delivery_fee_cents', 'min_order_cents'])('rejects a zone without %s (Q47)', (key) => {
-    expect(CreateDeliveryZoneInputSchema.safeParse({ ...validCreate, [key]: null }).success).toBe(
-      false,
-    );
-    const { [key]: _dropped, ...rest } = validCreate as Record<string, unknown>;
-    expect(CreateDeliveryZoneInputSchema.safeParse(rest).success).toBe(false);
-  });
+  it.each(['postal_code', 'delivery_fee_cents', 'min_order_cents'])(
+    'rejects a zone without %s',
+    (key) => {
+      expect(CreateDeliveryZoneInputSchema.safeParse({ ...validCreate, [key]: null }).success).toBe(
+        false,
+      );
+      const { [key]: _dropped, ...rest } = validCreate as Record<string, unknown>;
+      expect(CreateDeliveryZoneInputSchema.safeParse(rest).success).toBe(false);
+    },
+  );
 
   it.each([
     ['a negative fee', { delivery_fee_cents: -1 }],
@@ -69,40 +62,25 @@ describe('CreateDeliveryZoneInputSchema', () => {
     ['a delivery time of 0', { delivery_time_minutes: 0 }],
     ['an empty name', { name: '   ' }],
     ['a name with a control character', { name: 'Zone\u0007 Nord' }],
-    [
-      'too many places',
-      {
-        areas: Array.from({ length: MAX_ZONE_AREAS + 1 }, (_, n) => ({
-          postal_code: String(10000 + n),
-        })),
-      },
-    ],
+    ['an empty postal code', { postal_code: '  ' }],
+    ['a postal code with a tab inside', { postal_code: '999\t01' }],
+    ['a postal code that is too long', { postal_code: '9'.repeat(21) }],
+    ['a postal code with a control character', { postal_code: '99901\u0000' }],
+    ['a list of places', { areas: [{ postal_code: '99901' }] }],
   ])('rejects %s', (_label, change) => {
     expect(CreateDeliveryZoneInputSchema.safeParse({ ...validCreate, ...change }).success).toBe(
       false,
     );
   });
 
-  it('trims the name and the place and treats an empty district as the whole postal code', () => {
+  it('trims name and postal code', () => {
     const parsed = CreateDeliveryZoneInputSchema.parse({
       ...validCreate,
-      name: '  Zone Nord (erfunden) ',
-      areas: [{ postal_code: ' 99901 ', district: '   ' }],
+      name: '  Neudorf/Nord (erfunden) ',
+      postal_code: ' 99901 ',
     });
-    expect(parsed.name).toBe('Zone Nord (erfunden)');
-    expect(parsed.areas).toEqual([{ postal_code: '99901', district: null }]);
-  });
-
-  it.each([
-    ['an empty postal code', { postal_code: '  ' }],
-    ['a postal code with a tab inside', { postal_code: '999\t01' }],
-    ['a postal code that is too long', { postal_code: '9'.repeat(21) }],
-    ['a district with a control character', { postal_code: '99901', district: 'Mitte\u0000' }],
-    ['an unknown field', { postal_code: '99901', city: 'Testort' }],
-  ])('rejects a place with %s', (_label, area) => {
-    expect(CreateDeliveryZoneInputSchema.safeParse({ ...validCreate, areas: [area] }).success).toBe(
-      false,
-    );
+    expect(parsed.name).toBe('Neudorf/Nord (erfunden)');
+    expect(parsed.postal_code).toBe('99901');
   });
 });
 
@@ -115,6 +93,12 @@ describe('UpdateDeliveryZoneInputSchema', () => {
     ).toBe(true);
   });
 
+  it('accepts a new postal code on its own and trims it', () => {
+    const parsed = UpdateDeliveryZoneInputSchema.safeParse({ ...base, postal_code: ' 99902 ' });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.postal_code).toBe('99902');
+  });
+
   it('accepts removing the delivery time', () => {
     expect(
       UpdateDeliveryZoneInputSchema.safeParse({ ...base, delivery_time_minutes: null }).success,
@@ -125,8 +109,17 @@ describe('UpdateDeliveryZoneInputSchema', () => {
     expect(UpdateDeliveryZoneInputSchema.safeParse(base).success).toBe(false);
   });
 
-  it.each(['delivery_fee_cents', 'min_order_cents'])('rejects removing %s (Q47)', (key) => {
-    expect(UpdateDeliveryZoneInputSchema.safeParse({ ...base, [key]: null }).success).toBe(false);
+  it.each(['postal_code', 'delivery_fee_cents', 'min_order_cents'])(
+    'rejects removing %s',
+    (key) => {
+      expect(UpdateDeliveryZoneInputSchema.safeParse({ ...base, [key]: null }).success).toBe(false);
+    },
+  );
+
+  it('rejects an empty postal code', () => {
+    expect(UpdateDeliveryZoneInputSchema.safeParse({ ...base, postal_code: ' ' }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -140,10 +133,6 @@ describe('route bodies never carry role, actor or ids of the session', () => {
       'update with a zone id',
       () => UpdateDeliveryZoneBodySchema.safeParse({ name: 'Neu', zone_id: ZONE_ID }),
     ],
-    [
-      'add place',
-      () => AddDeliveryZoneAreaBodySchema.safeParse({ postal_code: '99901', ...field }),
-    ],
     ['pickup time', () => SetPickupTimeBodySchema.safeParse({ pickup_time_minutes: 20, ...field })],
   ])('the %s body rejects a foreign field', (_label, parse) => {
     expect(parse().success).toBe(false);
@@ -153,26 +142,14 @@ describe('route bodies never carry role, actor or ids of the session', () => {
     const { role: _role, actor: _actor, ...body } = validCreate;
     expect(CreateDeliveryZoneBodySchema.safeParse(body).success).toBe(true);
   });
+
+  it('the update body accepts a postal code', () => {
+    expect(UpdateDeliveryZoneBodySchema.safeParse({ postal_code: '99902' }).success).toBe(true);
+  });
 });
 
 describe('other commands', () => {
-  it('adds a place to a zone', () => {
-    expect(
-      AddDeliveryZoneAreaInputSchema.safeParse({
-        role: 'owner',
-        actor: ACTOR,
-        zone_id: ZONE_ID,
-        postal_code: '99903',
-        district: null,
-      }).success,
-    ).toBe(true);
-  });
-
-  it('removes a place and a zone by id only', () => {
-    expect(
-      RemoveDeliveryZoneAreaInputSchema.safeParse({ role: 'owner', actor: ACTOR, area_id: AREA_ID })
-        .success,
-    ).toBe(true);
+  it('archives a zone by id only', () => {
     expect(
       ArchiveDeliveryZoneInputSchema.safeParse({ role: 'owner', actor: ACTOR, zone_id: ZONE_ID })
         .success,
@@ -190,20 +167,20 @@ describe('other commands', () => {
   });
 });
 
-describe('area taken answer', () => {
-  it('names only the zone that holds the place, never the place itself', () => {
+describe('name taken answer', () => {
+  it('names only the zone that has the name, never the name itself', () => {
     expect(
-      DeliveryZoneAreaTakenResponseSchema.safeParse({
+      DeliveryZoneNameTakenResponseSchema.safeParse({
         ok: false,
-        error: 'area_taken',
+        error: 'name_taken',
         zone_id: ZONE_ID,
-        postal_code: '99901',
+        name: 'Neudorf/Nord (erfunden)',
       }).success,
     ).toBe(false);
     expect(
-      DeliveryZoneAreaTakenResponseSchema.safeParse({
+      DeliveryZoneNameTakenResponseSchema.safeParse({
         ok: false,
-        error: 'area_taken',
+        error: 'name_taken',
         zone_id: ZONE_ID,
       }).success,
     ).toBe(true);
@@ -213,22 +190,39 @@ describe('area taken answer', () => {
 describe('DeliveryZonesResponseSchema', () => {
   const zone = {
     id: ZONE_ID,
-    name: 'Zone Nord (erfunden)',
+    name: 'Neudorf/Nord (erfunden)',
+    postal_code: '99901',
     delivery_time_minutes: null,
     delivery_fee_cents: null,
     min_order_cents: 1500,
-    areas: [{ id: AREA_ID, postal_code: '99901', district: null }],
   };
   const response = {
     zones: [zone],
-    incomplete: [{ place_id: AREA_ID, zone_id: ZONE_ID, problem: 'zone_incomplete' }],
+    incomplete: [{ place_id: ZONE_ID, zone_id: ZONE_ID, problem: 'zone_incomplete' }],
     pickup_time_minutes: 20,
     delivery_raster_minutes: [15, 30],
     pickup_raster_minutes: [10, 20],
   };
 
-  it('carries zones with missing values and the maintenance notes of the places', () => {
+  it('carries zones with missing values and the maintenance notes of the zones', () => {
     expect(DeliveryZonesResponseSchema.safeParse(response).success).toBe(true);
+  });
+
+  it('carries a zone without a postal code and its note', () => {
+    const withoutPostal = {
+      ...response,
+      zones: [{ ...zone, postal_code: null }],
+      incomplete: [{ place_id: ZONE_ID, zone_id: ZONE_ID, problem: 'postal_code_missing' }],
+    };
+    expect(DeliveryZonesResponseSchema.safeParse(withoutPostal).success).toBe(true);
+  });
+
+  it('no longer carries a list of places in a zone', () => {
+    const withAreas = {
+      ...response,
+      zones: [{ ...zone, areas: [{ id: AREA_ID, postal_code: '99901', district: null }] }],
+    };
+    expect(DeliveryZonesResponseSchema.safeParse(withAreas).success).toBe(false);
   });
 
   it('knows a zone that was left out because it breaks its form', () => {
@@ -241,6 +235,7 @@ describe('DeliveryZonesResponseSchema', () => {
 });
 
 describe('delivery zone events', () => {
+  // Die Ort-Ereignisse entstehen nicht mehr, bleiben aber im Protokoll lesbar (ADR 0053).
   const TYPES = [
     'delivery_zone.created',
     'delivery_zone.updated',
@@ -256,14 +251,14 @@ describe('delivery zone events', () => {
 
   it('logs without an order', () => {
     const result = OrderEventInputSchema.safeParse({
-      type: 'delivery_zone.area_added',
+      type: 'delivery_zone.created',
       actor: ACTOR,
-      payload: { zone_id: ZONE_ID, area_id: AREA_ID },
+      payload: { zone_id: ZONE_ID, postal_code: '99901' },
     });
     expect(result.success).toBe(true);
   });
 
-  it('makes a place recognisable in the log: postal code and district, no person', () => {
+  it('still reads a place of an old event: postal code and district, no person', () => {
     const payload = {
       zone_id: ZONE_ID,
       area_id: AREA_ID,

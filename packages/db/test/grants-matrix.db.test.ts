@@ -31,9 +31,10 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   menu_items: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   menu_item_variants: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
-  // spaltenweise geaendert (siehe COLUMN_UPDATE). Auch ein Ort wird nur archiviert, nie geloescht.
+  // spaltenweise geaendert (siehe COLUMN_UPDATE). Die fruehere Ortsliste ist stillgelegt (Migration 0028, ADR 0053):
+  // kein Recht fuer fluvo_app, weder lesen noch schreiben.
   delivery_zones: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
-  delivery_zone_areas: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  delivery_zone_areas: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
   // Oeffnungszeiten und Ausnahmen pflegt der Inhaber (Migration 0025, Q47): Ersetzen und Entfernen archiviert,
   // nie DELETE; geaendert wird nur `archived_at` (siehe COLUMN_UPDATE).
   opening_hours: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
@@ -168,6 +169,8 @@ const COLUMN_UPDATE: Record<
   delivery_zones: {
     updatable: [
       'name',
+      // Die PLZ einer Zone darf geaendert werden, mit Ereignis (ADR 0053).
+      'postal_code',
       'delivery_time_minutes',
       'delivery_fee_cents',
       'min_order_cents',
@@ -185,10 +188,10 @@ const COLUMN_UPDATE: Record<
     updatable: ['surcharge_cents'],
     notUpdatable: ['id', 'tenant_id', 'item_id', 'option_id', 'variant_id'],
   },
-  // Ein Ort aendert nie PLZ, Ortsteil oder Zone; Entfernen setzt nur `archived_at`.
+  // Stillgelegt (ADR 0053): auch `archived_at` nicht mehr.
   delivery_zone_areas: {
-    updatable: ['archived_at'],
-    notUpdatable: ['id', 'tenant_id', 'zone_id', 'postal_code', 'district'],
+    updatable: [],
+    notUpdatable: ['id', 'tenant_id', 'zone_id', 'postal_code', 'district', 'archived_at'],
   },
   // Ein Fenster oder eine Ausnahme aendert nie Tag, Zeiten, Daten oder Person; Ersetzen und Entfernen setzen nur
   // `archived_at`.

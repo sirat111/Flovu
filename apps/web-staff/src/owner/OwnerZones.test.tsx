@@ -5,8 +5,9 @@ import type { GetZonesResult, OwnerZonesApi } from '../api/owner-zones';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { OwnerZones } from './OwnerZones';
 
-// Lieferzonen des Inhabers (Prototyp inhaber-lieferzonen, FA-17): je Zone eine Karte mit den drei Werten groß und
-// den Orten, ein Blatt zum Anlegen und Ändern, der doppelte Ort abgelehnt mit der Zone, zu der er gehört, die
+// Lieferzonen des Inhabers (Prototyp inhaber-lieferzonen, FA-17, ADR 0053): je Zone eine Karte mit den drei Werten
+// groß und ihrer PLZ — allein auf der PLZ gilt sie für die ganze PLZ, sonst teilt sie sie mit den genannten Zonen. Ein
+// Blatt zum Anlegen und Ändern mit Name, PLZ und den drei Werten; ein doppelter Name wird am Feld abgelehnt. Dazu die
 // Abholzeit aus dem Raster und die Pflege-Hinweise mit ihrer Folge. Alles, was dasteht, kommt vom Server. API
 // hereingereicht, Uhr fest, erfundene Testdaten.
 
@@ -14,29 +15,39 @@ const TZ = 'Europe/Berlin';
 const NOW = new Date('2026-10-06T10:00:00.000Z');
 const NORTH = '33333333-3333-4333-8333-333333333331';
 const SOUTH = '33333333-3333-4333-8333-333333333332';
-const AREA_N = '44444444-4444-4444-8444-444444444441';
-const AREA_S = '44444444-4444-4444-8444-444444444442';
+const ALONE = '33333333-3333-4333-8333-333333333333';
+const NORTH_NAME = 'Neudorf/Nord (erfunden)';
+const SOUTH_NAME = 'Neudorf/Süd (erfunden)';
+const ALONE_NAME = 'Altdorf (erfunden)';
 
 const READ: DeliveryZonesResponse = {
   zones: [
     {
       id: NORTH,
-      name: 'Zone Nord (erfunden)',
+      name: NORTH_NAME,
+      postal_code: '99901',
       delivery_time_minutes: 30,
       delivery_fee_cents: 250,
       min_order_cents: 1500,
-      areas: [{ id: AREA_N, postal_code: '99901', district: 'Testdorf (erfunden)' }],
     },
     {
       id: SOUTH,
-      name: 'Zone Süd (erfunden)',
+      name: SOUTH_NAME,
+      postal_code: '99901',
       delivery_time_minutes: null,
       delivery_fee_cents: null,
       min_order_cents: 3000,
-      areas: [{ id: AREA_S, postal_code: '99902', district: null }],
+    },
+    {
+      id: ALONE,
+      name: ALONE_NAME,
+      postal_code: '99902',
+      delivery_time_minutes: 45,
+      delivery_fee_cents: 300,
+      min_order_cents: 2000,
     },
   ],
-  incomplete: [{ place_id: AREA_S, zone_id: SOUTH, problem: 'zone_incomplete' }],
+  incomplete: [{ place_id: SOUTH, zone_id: SOUTH, problem: 'zone_incomplete' }],
   pickup_time_minutes: 20,
   delivery_raster_minutes: [15, 30, 45, 60],
   pickup_raster_minutes: [10, 20, 30],
@@ -51,12 +62,6 @@ function fakeApi(read: GetZonesResult = { status: 'ok', zones: READ }): Api {
       Promise.resolve({ status: 'ok', zoneId: '33333333-3333-4333-8333-333333333339' }),
     ),
     updateZone: vi.fn<OwnerZonesApi['updateZone']>(() =>
-      Promise.resolve({ status: 'ok', changed: true }),
-    ),
-    addArea: vi.fn<OwnerZonesApi['addArea']>(() =>
-      Promise.resolve({ status: 'ok', areaId: '44444444-4444-4444-8444-444444444449' }),
-    ),
-    removeArea: vi.fn<OwnerZonesApi['removeArea']>(() =>
       Promise.resolve({ status: 'ok', changed: true }),
     ),
     archiveZone: vi.fn<OwnerZonesApi['archiveZone']>(() =>
@@ -103,42 +108,84 @@ function type(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
+async function edit(name: string): Promise<HTMLElement> {
+  fireEvent.click(within(await card(name)).getByRole('button', { name: /Bearbeiten/ }));
+  return screen.getByRole('dialog', { name });
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe('OwnerZones: Karten', () => {
-  it('setzt den Fokus auf die Überschrift und zeigt je Zone die drei Werte groß und die Orte', async () => {
+  it('setzt den Fokus auf die Überschrift und zeigt je Zone die drei Werte groß und ihre PLZ', async () => {
     renderZones(fakeApi());
     const heading = screen.getByRole('heading', { level: 1, name: 'Lieferzonen' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
-    const north = await card('Zone Nord (erfunden)');
+    const north = await card(NORTH_NAME);
     expect(valueOf(north, 'Lieferzeit')).toBe('30 Min');
     expect(valueOf(north, 'Gebühr')).toBe('2,50 €');
     expect(valueOf(north, 'Mindestwert')).toBe('15,00 €');
-    expect(north.textContent).toContain('99901 Testdorf (erfunden)');
+    expect(north.querySelector('.zcard__where')?.textContent).toBe(
+      `PLZ 99901 · geteilt mit ${SOUTH_NAME}`,
+    );
+    expect((await card(ALONE_NAME)).querySelector('.zcard__where')?.textContent).toBe(
+      'PLZ 99902 · ganze PLZ',
+    );
+  });
+
+  it('zeigt keine Liste von Orten und keinen Block „Zeitraster“', async () => {
+    renderZones(fakeApi());
+    await card(NORTH_NAME);
+    expect(screen.queryByText(/Zeitraster/)).toBeNull();
+    await edit(NORTH_NAME);
+    expect(screen.queryByText('Orte dieser Zone')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Ort hinzufügen/ })).toBeNull();
+    expect(screen.queryByLabelText(/Ortsteil/)).toBeNull();
   });
 
   it('sagt einen fehlenden Wert als Wort und nennt die Folge im Pflege-Hinweis', async () => {
     renderZones(fakeApi());
-    const south = await card('Zone Süd (erfunden)');
+    const south = await card(SOUTH_NAME);
     expect(valueOf(south, 'Gebühr')).toBe('fehlt');
     expect(valueOf(south, 'Lieferzeit')).toBe('fehlt');
-    const note = screen.getByText('Zone Süd (erfunden): Liefergebühr fehlt').closest('.note');
+    const note = screen.getByText(`${SOUTH_NAME}: Liefergebühr fehlt`).closest('.note');
     expect(note?.textContent).toContain('Die KI und die Annahme können dorthin nicht liefern.');
   });
 
-  it('nennt einen Ort, den die Annahme nicht anbieten kann', async () => {
+  it('sagt bei einer Zone ohne PLZ, dass sie fehlt, an der Karte und im Pflege-Hinweis', async () => {
+    const legacy = {
+      id: ALONE,
+      name: ALONE_NAME,
+      postal_code: null,
+      delivery_time_minutes: 45,
+      delivery_fee_cents: 300,
+      min_order_cents: 2000,
+    };
     renderZones(
       fakeApi({
         status: 'ok',
-        zones: { ...READ, incomplete: [{ place_id: AREA_N, problem: 'invalid_area' }] },
+        zones: {
+          ...READ,
+          zones: [legacy],
+          incomplete: [{ place_id: ALONE, zone_id: ALONE, problem: 'postal_code_missing' }],
+        },
       }),
     );
-    const note = (
-      await screen.findByText(/99901 Testdorf \(erfunden\)/, { selector: '.note b' })
-    ).closest('.note');
-    expect(note?.textContent).toContain('Die Annahme kann diesen Ort nicht anbieten.');
+    expect((await card(ALONE_NAME)).querySelector('.zcard__where')?.textContent).toBe('PLZ fehlt');
+    const note = screen.getByText(`${ALONE_NAME}: PLZ fehlt`).closest('.note');
+    expect(note?.textContent).toContain('Die KI und die Annahme können dorthin nicht liefern.');
+  });
+
+  it('nennt eine Zone, die die Annahme nicht anbieten kann', async () => {
+    renderZones(
+      fakeApi({
+        status: 'ok',
+        zones: { ...READ, incomplete: [{ place_id: NORTH, problem: 'invalid_area' }] },
+      }),
+    );
+    const note = (await screen.findByText(NORTH_NAME, { selector: '.note b' })).closest('.note');
+    expect(note?.textContent).toContain('Die Annahme kann diese Zone nicht anbieten.');
   });
 
   it('sagt, wenn es noch keine Zone gibt', async () => {
@@ -155,19 +202,19 @@ describe('OwnerZones: Karten', () => {
 });
 
 describe('OwnerZones: Zone ändern', () => {
-  it('speichert nur, was sich geändert hat, und schließt das Blatt', async () => {
+  it('speichert nur, was sich geändert hat, auch eine neue PLZ, und schließt das Blatt', async () => {
     const api = fakeApi();
     const { onSheetChange } = renderZones(api);
-    fireEvent.click(
-      within(await card('Zone Nord (erfunden)')).getByRole('button', { name: /Bearbeiten/ }),
-    );
-    const sheet = screen.getByRole('dialog', { name: 'Zone Nord (erfunden)' });
+    const sheet = await edit(NORTH_NAME);
     expect(onSheetChange).toHaveBeenLastCalledWith(true);
+    expect((screen.getByLabelText('PLZ') as HTMLInputElement).value).toBe('99901');
     type('Liefergebühr in €', '3,00');
+    type('PLZ', ' 99903 ');
     fireEvent.click(within(sheet).getByRole('button', { name: '45 Min' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Speichern' }));
     await waitFor(() =>
       expect(api.updateZone).toHaveBeenCalledWith(NORTH, {
+        postal_code: '99903',
         delivery_time_minutes: 45,
         delivery_fee_cents: 300,
       }),
@@ -179,9 +226,7 @@ describe('OwnerZones: Zone ändern', () => {
   it('verlangt Gebühr und Mindestwert, bevor etwas gesendet wird', async () => {
     const api = fakeApi();
     renderZones(api);
-    fireEvent.click(
-      within(await card('Zone Süd (erfunden)')).getByRole('button', { name: /Bearbeiten/ }),
-    );
+    await edit(SOUTH_NAME);
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
     const field = screen.getByLabelText('Liefergebühr in €');
     expect(field.getAttribute('aria-invalid')).toBe('true');
@@ -189,51 +234,151 @@ describe('OwnerZones: Zone ändern', () => {
     expect(api.updateZone).not.toHaveBeenCalled();
   });
 
-  it('fügt einen Ort hinzu und lehnt einen doppelten Ort mit der Zone ab, zu der er gehört', async () => {
+  it('lehnt den Namen einer anderen Zone am Feld ab, noch vor dem Senden', async () => {
     const api = fakeApi();
-    api.addArea.mockResolvedValueOnce({ status: 'area_taken', zoneId: SOUTH, areaIndex: null });
     renderZones(api);
-    fireEvent.click(
-      within(await card('Zone Nord (erfunden)')).getByRole('button', { name: /Bearbeiten/ }),
+    await edit(ALONE_NAME);
+    type('Name', ' neudorf/NORD (erfunden) ');
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    const error = await screen.findByRole('alert');
+    expect(error.textContent).toBe(
+      `${NORTH_NAME} gibt es schon. Jede Zone braucht einen eigenen Namen.`,
     );
-    // Die Seite kennt den Ort noch nicht; der Server weiß es besser (eine andere Sitzung war schneller).
-    type('PLZ', '99903');
-    fireEvent.click(screen.getByRole('button', { name: 'Ort hinzufügen' }));
+    const name = screen.getByLabelText('Name');
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(name.getAttribute('aria-describedby')).toContain(error.id);
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect(api.updateZone).not.toHaveBeenCalled();
+  });
+
+  it('zeigt einen doppelten Namen, den erst der Server kennt, am Namensfeld und setzt den Fokus dorthin', async () => {
+    const api = fakeApi();
+    // Eine andere Sitzung war schneller: die Seite kennt den Namen noch nicht.
+    api.updateZone.mockResolvedValueOnce({ status: 'name_taken', zoneId: SOUTH });
+    renderZones(api);
+    await edit(ALONE_NAME);
+    type('Name', 'Neudorf/Mitte (erfunden)');
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
     await waitFor(() =>
-      expect(api.addArea).toHaveBeenCalledWith(NORTH, { postal_code: '99903', district: null }),
+      expect(api.updateZone).toHaveBeenCalledWith(ALONE, { name: 'Neudorf/Mitte (erfunden)' }),
     );
     const error = await screen.findByRole('alert');
     expect(error.textContent).toBe(
-      '99903 gehört schon zu Zone Süd (erfunden). Ein Ort darf nur zu einer Zone gehören.',
+      'Neudorf/Mitte (erfunden) gibt es schon. Jede Zone braucht einen eigenen Namen.',
     );
-    const plz = screen.getByLabelText('PLZ');
-    expect(plz.getAttribute('aria-describedby')).toContain(error.id);
-    expect(plz.getAttribute('aria-invalid')).toBe('true');
+    const name = screen.getByLabelText('Name');
+    expect(name.getAttribute('aria-describedby')).toContain(error.id);
+    await waitFor(() => expect(document.activeElement).toBe(name));
   });
 
-  it('entfernt einen Ort der Zone', async () => {
+  it('setzt bei einer Ablehnung den Fokus auf das Feld, das der Server nennt', async () => {
+    const api = fakeApi();
+    api.updateZone.mockResolvedValueOnce({ status: 'invalid', paths: ['postal_code'] });
+    renderZones(api);
+    await edit(ALONE_NAME);
+    type('PLZ', '99977');
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    const error = await screen.findByRole('alert');
+    expect(error.textContent).toBe('Diese PLZ lässt sich so nicht speichern. Bitte prüfen.');
+    const plz = screen.getByLabelText('PLZ');
+    expect(plz.getAttribute('aria-describedby')).toContain(error.id);
+    await waitFor(() => expect(document.activeElement).toBe(plz));
+  });
+
+  it('setzt bei einer Ablehnung ohne Feld den Fokus auf die Meldung, die am Speichern-Knopf hängt', async () => {
+    const api = fakeApi();
+    api.updateZone.mockResolvedValueOnce({ status: 'invalid', paths: [] });
+    renderZones(api);
+    await edit(ALONE_NAME);
+    type('Liefergebühr in €', '3,10');
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    const error = await screen.findByRole('alert');
+    expect(error.textContent).toBe(
+      'So lässt sich das nicht speichern. Name, PLZ und Beträge prüfen.',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(error));
+    expect(
+      screen.getByRole('button', { name: /Speichern/ }).getAttribute('aria-describedby'),
+    ).toContain(error.id);
+  });
+
+  it('nennt eine Zeit, die nicht mehr zur Auswahl steht, ohne vom Zeitraster zu sprechen', async () => {
+    const api = fakeApi();
+    api.updateZone.mockResolvedValueOnce({ status: 'off_raster' });
+    renderZones(api);
+    const sheet = await edit(ALONE_NAME);
+    fireEvent.click(within(sheet).getByRole('button', { name: '30 Min' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Speichern' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Diese Zeit steht nicht mehr zur Auswahl. Bitte neu wählen.',
+    );
+  });
+
+  it('schließt das Blatt, wenn die Zone beim Speichern nicht mehr in der Liste steht', async () => {
+    const api = fakeApi();
+    const withoutAlone = { ...READ, zones: READ.zones.filter((z) => z.id !== ALONE) };
+    api.getZones
+      .mockResolvedValueOnce({ status: 'ok', zones: READ })
+      .mockResolvedValue({ status: 'ok', zones: withoutAlone });
+    const props = {
+      api,
+      timezone: TZ,
+      now: () => NOW,
+      onSessionExpired: vi.fn(),
+      onSheetChange: vi.fn(),
+    };
+    const view = render(<OwnerZones {...props} connection="online" />);
+    await edit(ALONE_NAME);
+    type('Liefergebühr in €', '3,10');
+    // Nach einem Ausfall lädt die Seite neu; die Zone ist inzwischen entfernt.
+    view.rerender(<OwnerZones {...props} connection="offline" />);
+    view.rerender(<OwnerZones {...props} connection="online" />);
+    await waitFor(() => expect(api.getZones).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.updateZone).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Diese Zone gibt es nicht mehr.');
+  });
+
+  it('sagt im Blatt, wenn auf der PLZ schon eine andere Zone liegt', async () => {
+    renderZones(fakeApi());
+    await edit(NORTH_NAME);
+    const plz = screen.getByLabelText('PLZ');
+    const shared =
+      'Auf PLZ 99901 liegen auch Neudorf/Süd (erfunden). Adressen werden über den Namen zugeordnet.';
+    expect(screen.getByText(shared).id).not.toBe('');
+    expect(plz.getAttribute('aria-describedby')).toContain(screen.getByText(shared).id);
+    type('PLZ', '99902');
+    const joining =
+      'Auf PLZ 99902 liegt schon Zone Altdorf (erfunden). Danach gilt keine der beiden mehr für die ganze PLZ – Adressen werden über den Namen zugeordnet.';
+    expect(screen.getByText(joining)).toBeTruthy();
+    type('PLZ', '99909');
+    expect(screen.queryByText(/Adressen werden über den Namen zugeordnet/)).toBeNull();
+  });
+
+  it('lässt eine Zone die Schreibweise ihres eigenen Namens ändern', async () => {
     const api = fakeApi();
     renderZones(api);
-    fireEvent.click(
-      within(await card('Zone Nord (erfunden)')).getByRole('button', { name: /Bearbeiten/ }),
+    await edit(NORTH_NAME);
+    type('Name', 'Neudorf/NORD (erfunden)');
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() =>
+      expect(api.updateZone).toHaveBeenCalledWith(NORTH, { name: 'Neudorf/NORD (erfunden)' }),
     );
-    fireEvent.click(screen.getByRole('button', { name: '99901 Testdorf (erfunden) entfernen' }));
-    await waitFor(() => expect(api.removeArea).toHaveBeenCalledWith(AREA_N));
   });
 
   it('entfernt die Zone erst nach der Rückfrage mit ihren Folgen', async () => {
     const api = fakeApi();
     renderZones(api);
-    fireEvent.click(
-      within(await card('Zone Nord (erfunden)')).getByRole('button', { name: /Bearbeiten/ }),
-    );
+    await edit(NORTH_NAME);
     fireEvent.click(screen.getByRole('button', { name: 'Zone entfernen' }));
-    const ask = screen.getByRole('dialog', { name: 'Zone Nord (erfunden) entfernen?' });
+    const ask = screen.getByRole('dialog', { name: `${NORTH_NAME} entfernen?` });
     expect(ask.textContent).toContain('Angenommene Bestellungen behalten ihre Werte.');
+    expect(ask.textContent).toContain('Bleibt auf ihrer PLZ genau eine andere Zone');
     // Der Fokus steht auf der Frage, damit sie mit ihren Folgen vorgelesen wird, nicht auf einem Knopf.
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(ask).getByRole('heading', { name: 'Zone Nord (erfunden) entfernen?' }),
+        within(ask).getByRole('heading', { name: `${NORTH_NAME} entfernen?` }),
       ),
     );
     expect(api.archiveZone).not.toHaveBeenCalled();
@@ -243,56 +388,60 @@ describe('OwnerZones: Zone ändern', () => {
 });
 
 describe('OwnerZones: neue Zone', () => {
-  it('legt eine Zone mit ihren Orten an', async () => {
+  it('legt eine Zone mit Name, PLZ und den drei Werten an, auch auf einer PLZ, die schon eine Zone hat', async () => {
     const api = fakeApi();
     renderZones(api);
-    await card('Zone Nord (erfunden)');
+    await card(NORTH_NAME);
     fireEvent.click(screen.getByRole('button', { name: 'Neue Zone' }));
-    screen.getByRole('dialog', { name: 'Neue Zone' });
-    type('Name', 'Zone West (erfunden)');
+    const sheet = screen.getByRole('dialog', { name: 'Neue Zone' });
+    type('Name', ' Neudorf/West (erfunden) ');
+    type('PLZ', '99901');
     type('Liefergebühr in €', '2');
     type('Mindestbestellwert in €', '12,50');
-    type('PLZ', '99905');
-    type('Ortsteil · freiwillig', 'Fernhausen (erfunden)');
-    fireEvent.click(screen.getByRole('button', { name: 'Ort hinzufügen' }));
-    expect(api.addArea).not.toHaveBeenCalled();
-    const sheet = screen.getByRole('dialog', { name: 'Neue Zone' });
-    await waitFor(() =>
-      expect(within(sheet).getByRole('status').textContent).toContain(
-        '99905 Fernhausen (erfunden) hinzugefügt.',
-      ),
-    );
-    fireEvent.click(screen.getByRole('button', { name: '99905 Fernhausen (erfunden) entfernen' }));
-    await waitFor(() =>
-      expect(within(sheet).getByRole('status').textContent).toContain(
-        '99905 Fernhausen (erfunden) entfernt.',
-      ),
-    );
-    type('PLZ', '99905');
-    type('Ortsteil · freiwillig', 'Fernhausen (erfunden)');
-    fireEvent.click(screen.getByRole('button', { name: 'Ort hinzufügen' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: '30 Min' }));
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }));
     await waitFor(() =>
       expect(api.createZone).toHaveBeenCalledWith({
-        name: 'Zone West (erfunden)',
-        delivery_time_minutes: null,
+        name: 'Neudorf/West (erfunden)',
+        postal_code: '99901',
+        delivery_time_minutes: 30,
         delivery_fee_cents: 200,
         min_order_cents: 1250,
-        areas: [{ postal_code: '99905', district: 'Fernhausen (erfunden)' }],
       }),
     );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('verlangt mindestens einen Ort und sagt es am Feld der PLZ', async () => {
+  it('zeigt einen doppelten Namen, den erst der Server kennt, auch beim Anlegen am Namensfeld', async () => {
     const api = fakeApi();
+    api.createZone.mockResolvedValueOnce({ status: 'name_taken', zoneId: SOUTH });
     renderZones(api);
-    await card('Zone Nord (erfunden)');
+    await card(NORTH_NAME);
     fireEvent.click(screen.getByRole('button', { name: 'Neue Zone' }));
+    type('Name', 'Neudorf/West (erfunden)');
+    type('PLZ', '99905');
     type('Liefergebühr in €', '2');
     type('Mindestbestellwert in €', '12,50');
     fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }));
     const error = await screen.findByRole('alert');
-    expect(error.textContent).toBe('Bitte mindestens einen Ort hinzufügen.');
+    expect(error.textContent).toBe(
+      'Neudorf/West (erfunden) gibt es schon. Jede Zone braucht einen eigenen Namen.',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Name')));
+    expect(screen.getByRole('dialog', { name: 'Neue Zone' })).toBeTruthy();
+  });
+
+  it('verlangt eine PLZ und sagt es an ihrem Feld', async () => {
+    const api = fakeApi();
+    renderZones(api);
+    await card(NORTH_NAME);
+    fireEvent.click(screen.getByRole('button', { name: 'Neue Zone' }));
+    type('Name', 'Neudorf/West (erfunden)');
+    type('Liefergebühr in €', '2');
+    type('Mindestbestellwert in €', '12,50');
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }));
+    const error = await screen.findByRole('alert');
+    expect(error.textContent).toBe('Bitte eine PLZ eingeben.');
     const plz = screen.getByLabelText('PLZ');
     expect(plz.getAttribute('aria-invalid')).toBe('true');
     expect(plz.getAttribute('aria-describedby')).toContain(error.id);
@@ -300,17 +449,20 @@ describe('OwnerZones: neue Zone', () => {
     expect(api.createZone).not.toHaveBeenCalled();
   });
 
-  it('lehnt einen Ort ab, der schon zu einer anderen Zone gehört, noch vor dem Senden', async () => {
+  it('lehnt einen Namen ab, den schon eine Zone hat, noch vor dem Senden', async () => {
     const api = fakeApi();
     renderZones(api);
-    await card('Zone Nord (erfunden)');
+    await card(NORTH_NAME);
     fireEvent.click(screen.getByRole('button', { name: 'Neue Zone' }));
-    type('PLZ', '999 01');
-    type('Ortsteil · freiwillig', ' testdorf (erfunden)');
-    fireEvent.click(screen.getByRole('button', { name: 'Ort hinzufügen' }));
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'gehört schon zu Zone Nord (erfunden)',
+    type('Name', 'altdorf (erfunden)');
+    type('PLZ', '99905');
+    type('Liefergebühr in €', '2');
+    type('Mindestbestellwert in €', '12,50');
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      `${ALONE_NAME} gibt es schon. Jede Zone braucht einen eigenen Namen.`,
     );
+    expect(api.createZone).not.toHaveBeenCalled();
   });
 });
 
@@ -331,7 +483,7 @@ describe('OwnerZones: offline', () => {
   it('lässt die Zonen sehen, sperrt Ändern sichtbar mit Grund und sendet nichts', async () => {
     const api = fakeApi();
     renderZones(api, 'offline');
-    await card('Zone Nord (erfunden)');
+    await card(NORTH_NAME);
     const add = screen.getByRole('button', { name: /Neue Zone/ });
     expect(add.getAttribute('aria-disabled')).toBe('true');
     expect(add.textContent).toContain('Keine Verbindung');

@@ -17,8 +17,8 @@ import { createTenantNotes, logInvalidResponse } from '../maintenance-notes.js';
 import { authOf, deviceThrottleKey } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
-// Lesewege der Annahme fuer die Lieferadresse: die Orte des eigenen Liefergebiets und
-// Strassenvorschlaege. Tenant kommt nur aus der Sitzung; Annahme und Inhaber lesen gleich. Ein Ort ist
+// Lesewege der Annahme fuer die Lieferadresse: die Orte des eigenen Liefergebiets (je Lieferzone einer, ADR 0053)
+// und Strassenvorschlaege. Tenant kommt nur aus der Sitzung; Annahme und Inhaber lesen gleich. Ein Ort ist
 // nur Hilfe fuer die Oberflaeche: Anlegen und Vorschau bestimmen die Zone weiter ueber PLZ und Ortsteil.
 
 export interface DeliveryRoutesOptions {
@@ -33,10 +33,9 @@ export const deliveryRoutes: FastifyPluginAsync<DeliveryRoutesOptions> = async (
   app.addHook('preHandler', app.requireSession);
   const noteFor = createTenantNotes(opts.notesPerTenant);
 
-  // Ein mehrdeutiges oder kaputt gepflegtes Gebiet faellt einzeln heraus (`incomplete`, nur ID und
-  // Grund); ein Gebiet, dessen Ort aus der Strassenliste nicht taugt, bleibt unter „PLZ <plz>" waehlbar.
-  // Beides steht einmal je Tenant und Grund als Warnung im Log — mit Feldpfaden, nie mit Werten. Die
-  // Feldpfade gehoeren zum Grund: ein neuer Fehler am selben Gebiet wird wieder gemeldet.
+  // Eine mehrdeutige oder kaputt gepflegte Zone faellt einzeln heraus (`incomplete`, nur ID und Grund) und
+  // steht einmal je Tenant und Grund als Warnung im Log — mit Feldpfaden, nie mit Werten. Die Feldpfade
+  // gehoeren zum Grund: ein neuer Fehler an derselben Zone wird wieder gemeldet.
   app.get('/delivery-places', async (request, reply) => {
     const auth = authOf(request);
     const notes: { readonly entry: PlaceNote; readonly issues: readonly PlaceIssue[] }[] = [];
@@ -73,11 +72,6 @@ export const deliveryRoutes: FastifyPluginAsync<DeliveryRoutesOptions> = async (
         (n) => n.entry.place_id === entry.place_id && n.entry.problem === entry.problem,
       )?.issues;
       warnOnce(entry, issues, 'delivery places: area skipped');
-    }
-    for (const { entry, issues } of notes) {
-      if (entry.problem === 'invalid_town') {
-        warnOnce(entry, issues, 'delivery places: town name not used');
-      }
     }
     const checked = DeliveryPlacesResponseSchema.safeParse(result);
     if (!checked.success) {

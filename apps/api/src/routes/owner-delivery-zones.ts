@@ -1,22 +1,18 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
-  addDeliveryZoneArea,
   archiveDeliveryZone,
   createDeliveryZone,
   readDeliveryZones,
-  removeDeliveryZoneArea,
   setPickupTime,
   updateDeliveryZone,
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
-  AddDeliveryZoneAreaBodySchema,
   ArchiveDeliveryZoneInputSchema,
   CreateDeliveryZoneBodySchema,
   DeliveryZonesResponseSchema,
   EmptyCommandBodySchema,
   fieldIssuesOf,
-  RemoveDeliveryZoneAreaInputSchema,
   SetPickupTimeBodySchema,
   UpdateDeliveryZoneBodySchema,
   type FieldIssue,
@@ -27,11 +23,12 @@ import { createTenantNotes } from '../maintenance-notes.js';
 import { actorOf, authOf, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
-// Lieferzonen und Abholzeit im Inhaberbereich (FA-17, Q47). Tenant, Akteur und Rolle kommen nur aus der Sitzung; die
-// strict Bodies kennen diese Felder nicht, ein mitgeschicktes ist 400. Der Kern prueft die Rolle selbst; das Gate hier
-// erspart die Transaktion und laesst die Annahme nichts ueber die Form der Bodies lernen. Fremdes ist per RLS
-// unsichtbar → 404, eine ungueltige ID antwortet genauso. Annahme und KI lesen dieselben Tabellen weiter ueber
-// `/delivery-places` und die Vorschau.
+// Lieferzonen und Abholzeit im Inhaberbereich (FA-17, Q47, ADR 0053). Eine Zone ist ein benannter Ortsteil mit genau
+// einer PLZ; ein doppelter Name ist 409 `name_taken` mit der Zone, die ihn hat. Tenant, Akteur und Rolle kommen nur
+// aus der Sitzung; die strict Bodies kennen diese Felder nicht, ein mitgeschicktes ist 400. Der Kern prueft die Rolle
+// selbst; das Gate hier erspart die Transaktion und laesst die Annahme nichts ueber die Form der Bodies lernen.
+// Fremdes ist per RLS unsichtbar → 404, eine ungueltige ID antwortet genauso. Annahme und KI lesen dieselben Tabellen
+// weiter ueber `/delivery-places` und die Vorschau.
 
 export interface OwnerDeliveryZoneRoutesOptions {
   readonly deps: ApiDeps;
@@ -46,7 +43,6 @@ interface IdParams {
 }
 
 const ZoneIdSchema = ArchiveDeliveryZoneInputSchema.shape.zone_id;
-const AreaIdSchema = RemoveDeliveryZoneAreaInputSchema.shape.area_id;
 
 export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutesOptions> = async (
   app,
@@ -131,23 +127,6 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
     return reply;
   });
 
-  app.post<IdParams>('/delivery-zones/:id/areas', async (request, reply) => {
-    const auth = authOf(request);
-    const body = await parseBody(AddDeliveryZoneAreaBodySchema, request.body, reply);
-    if (body === undefined) return reply;
-    const zoneId = ZoneIdSchema.safeParse(request.params.id);
-    if (!zoneId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
-      addDeliveryZoneArea(
-        tx,
-        { ...body, zone_id: zoneId.data, role: auth.role, actor: actorOf(auth) },
-        opts.deps,
-      ),
-    );
-    await sendOutcome(reply, result, 201);
-    return reply;
-  });
-
   app.post<IdParams>('/delivery-zones/:id/archive', async (request, reply) => {
     const auth = authOf(request);
     const body = await parseBody(EmptyCommandBodySchema, request.body, reply);
@@ -158,23 +137,6 @@ export const ownerDeliveryZoneRoutes: FastifyPluginAsync<OwnerDeliveryZoneRoutes
       archiveDeliveryZone(
         tx,
         { zone_id: zoneId.data, role: auth.role, actor: actorOf(auth) },
-        opts.deps,
-      ),
-    );
-    await sendOutcome(reply, result);
-    return reply;
-  });
-
-  app.post<IdParams>('/delivery-zone-areas/:id/remove', async (request, reply) => {
-    const auth = authOf(request);
-    const body = await parseBody(EmptyCommandBodySchema, request.body, reply);
-    if (body === undefined) return reply;
-    const areaId = AreaIdSchema.safeParse(request.params.id);
-    if (!areaId.success) return reply.code(404).send({ error: 'not_found' });
-    const result = await withTenant(auth.tenantId, (tx) =>
-      removeDeliveryZoneArea(
-        tx,
-        { area_id: areaId.data, role: auth.role, actor: actorOf(auth) },
         opts.deps,
       ),
     );

@@ -14,7 +14,7 @@ import {
   type DbClient,
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOrderableItem,
 } from '@fluvo/db/testing';
@@ -105,7 +105,7 @@ describe('POST /api/orders — a delivery without street or house number', () =>
       deliveryFeeCents: fee,
       minOrderCents: PRICE,
     });
-    await seedDeliveryZoneArea(migrator, session.tenantId, zoneId, { postalCode: POSTAL });
+    await seedDeliveryZonePostalCode(migrator, session.tenantId, zoneId, POSTAL);
     return { session, tenantId: session.tenantId, itemId, variantId, zoneId };
   }
 

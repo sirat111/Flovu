@@ -11,7 +11,7 @@ import {
   runAsTenant,
   seedAlwaysOpen,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -73,7 +73,7 @@ describe('completeDeliveryAddress honours tenant isolation', () => {
       deliveryFeeCents: 300,
       minOrderCents: 0,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, POSTAL);
     return { tenantId: tenant.id, itemId, variantId };
   }
 

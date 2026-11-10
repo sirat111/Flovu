@@ -1,11 +1,10 @@
 import {
-  AddDeliveryZoneAreaResponseSchema,
   CreateDeliveryZoneResponseSchema,
-  DeliveryZoneAreaTakenResponseSchema,
   DeliveryZoneCommandResponseSchema,
+  DeliveryZoneNameTakenResponseSchema,
   DeliveryZonesResponseSchema,
   ErrorCodeResponseSchema,
-  type AddDeliveryZoneAreaBody,
+  InvalidInputResponseSchema,
   type CreateDeliveryZoneBody,
   type DeliveryZonesResponse,
   type UpdateDeliveryZoneBody,
@@ -19,17 +18,19 @@ import {
   type TransportFailure,
 } from './http';
 
-// Lieferzonen und Abholzeit des Inhabers (FA-17). Same-origin `fetch` mit Zeitlimit, jede Antwort an der Grenze
-// geprüft, nichts wird geworfen. `unclear` heißt: Ob es gespeichert ist, ist offen (Netz, Zeitlimit, 5xx,
+// Lieferzonen und Abholzeit des Inhabers (FA-17, ADR 0053). Same-origin `fetch` mit Zeitlimit, jede Antwort an der
+// Grenze geprüft, nichts wird geworfen. `unclear` heißt: Ob es gespeichert ist, ist offen (Netz, Zeitlimit, 5xx,
 // unverständliche Antwort); die Seite lädt dann neu und zeigt den Stand des Servers.
 
 export type ZoneRejection =
-  | { readonly status: 'area_taken'; readonly zoneId: string; readonly areaIndex: number | null }
+  // Der Name gehoert schon einer anderen aktiven Zone; die Antwort nennt nur sie.
+  | { readonly status: 'name_taken'; readonly zoneId: string }
   | { readonly status: 'values_missing' }
   | { readonly status: 'off_raster' }
   | { readonly status: 'not_found' }
   | { readonly status: 'forbidden' }
-  | { readonly status: 'invalid' }
+  // Feldpfade der Pruefung (ohne Werte); leer, wenn der Kern selbst ablehnt.
+  | { readonly status: 'invalid'; readonly paths: readonly string[] }
   | { readonly status: 'session_expired' }
   | { readonly status: 'rate_limited'; readonly retryAfterSeconds: number }
   | { readonly status: 'unclear' };
@@ -37,7 +38,6 @@ export type ZoneRejection =
 export type ZoneCommandOutcome =
   { readonly status: 'ok'; readonly changed: boolean } | ZoneRejection;
 export type CreateZoneOutcome = { readonly status: 'ok'; readonly zoneId: string } | ZoneRejection;
-export type AddAreaOutcome = { readonly status: 'ok'; readonly areaId: string } | ZoneRejection;
 
 export type GetZonesResult =
   | { readonly status: 'ok'; readonly zones: DeliveryZonesResponse }
@@ -48,8 +48,6 @@ export interface OwnerZonesApi {
   getZones(): Promise<GetZonesResult>;
   createZone(body: CreateDeliveryZoneBody): Promise<CreateZoneOutcome>;
   updateZone(zoneId: string, body: UpdateDeliveryZoneBody): Promise<ZoneCommandOutcome>;
-  addArea(zoneId: string, body: AddDeliveryZoneAreaBody): Promise<AddAreaOutcome>;
-  removeArea(areaId: string): Promise<ZoneCommandOutcome>;
   archiveZone(zoneId: string): Promise<ZoneCommandOutcome>;
   setPickupTime(minutes: number): Promise<ZoneCommandOutcome>;
 }
@@ -71,14 +69,8 @@ async function conflictOf(res: Response): Promise<ZoneRejection> {
     // Kein JSON: offen, nie ein sicheres Nein.
     return UNCLEAR;
   }
-  const taken = DeliveryZoneAreaTakenResponseSchema.safeParse(body);
-  if (taken.success) {
-    return {
-      status: 'area_taken',
-      zoneId: taken.data.zone_id,
-      areaIndex: taken.data.area_index ?? null,
-    };
-  }
+  const taken = DeliveryZoneNameTakenResponseSchema.safeParse(body);
+  if (taken.success) return { status: 'name_taken', zoneId: taken.data.zone_id };
   const code = ErrorCodeResponseSchema.safeParse(body);
   if (!code.success) return UNCLEAR;
   if (code.data.error === 'values_missing') return { status: 'values_missing' };
@@ -88,8 +80,10 @@ async function conflictOf(res: Response): Promise<ZoneRejection> {
 
 async function rejectionOf(res: Response): Promise<ZoneRejection> {
   switch (res.status) {
-    case 400:
-      return { status: 'invalid' };
+    case 400: {
+      const body = await readParsed(res, InvalidInputResponseSchema);
+      return { status: 'invalid', paths: body?.issues?.map((issue) => issue.path) ?? [] };
+    }
     case 401:
       return { status: 'session_expired' };
     case 403:
@@ -170,22 +164,6 @@ export function createOwnerZonesApi(
 
     updateZone(zoneId, body) {
       return command(`/delivery-zones/${encodeURIComponent(zoneId)}`, body);
-    },
-
-    addArea(zoneId, body) {
-      return post<AddAreaOutcome>(
-        `/delivery-zones/${encodeURIComponent(zoneId)}/areas`,
-        body,
-        async (res) => {
-          if (res.status !== 201) return rejectionOf(res);
-          const parsed = await readParsed(res, AddDeliveryZoneAreaResponseSchema);
-          return parsed === undefined ? UNCLEAR : { status: 'ok', areaId: parsed.areaId };
-        },
-      );
-    },
-
-    removeArea(areaId) {
-      return command(`/delivery-zone-areas/${encodeURIComponent(areaId)}/remove`, {});
     },
 
     archiveZone(zoneId) {

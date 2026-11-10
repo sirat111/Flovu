@@ -78,7 +78,7 @@ export {
 export {
   resolveDeliveryZone,
   type ZoneLookupAddress,
-  type ZoneArea,
+  type ZoneCandidate,
   type ZoneResolution,
 } from './zone-assignment.js';
 export {
@@ -110,25 +110,20 @@ export { findStreetSuggestions } from './street-suggestions.js';
 export {
   listDeliveryPlaces,
   suggestDeliveryStreets,
-  placeDisplayNames,
   placeForStreet,
-  type PlaceArea,
   type PlaceIssue,
   type PlaceNote,
   type ListDeliveryPlacesOptions,
   type SuggestDeliveryStreetsOptions,
 } from './delivery-places.js';
-// Pflege der Lieferzonen und der Abholzeit durch den Inhaber (FA-17, Q47)
+// Pflege der Lieferzonen und der Abholzeit durch den Inhaber (FA-17, Q47, ADR 0053)
 export {
   createDeliveryZone,
   updateDeliveryZone,
-  addDeliveryZoneArea,
-  removeDeliveryZoneArea,
   archiveDeliveryZone,
   setPickupTime,
   type CreateDeliveryZoneResult,
   type UpdateDeliveryZoneResult,
-  type AddDeliveryZoneAreaResult,
   type DeliveryZoneCommandResult,
   type SetPickupTimeResult,
 } from './delivery-zone-commands.js';

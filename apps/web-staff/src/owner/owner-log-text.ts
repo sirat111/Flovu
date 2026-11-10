@@ -171,6 +171,13 @@ export function ownerLogText(change: OwnerLogChange): string {
     case 'delivery_zone.updated': {
       const parts = [
         ...(change.name_changed ? ['umbenannt'] : []),
+        ...(change.postal_code_to === undefined
+          ? []
+          : [
+              change.postal_code_from === null || change.postal_code_from === undefined
+                ? `PLZ ${change.postal_code_to} eingetragen`
+                : `PLZ ${change.postal_code_to} statt ${change.postal_code_from}`,
+            ]),
         ...deliveryTimeText(change.delivery_time_from, change.delivery_time_to),
         ...insteadOf(
           'Liefergebühr',

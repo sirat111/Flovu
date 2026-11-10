@@ -38,7 +38,7 @@ import {
   seedSession,
   seedTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOrderableItem,
   seedUser,
@@ -271,10 +271,10 @@ async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0])
   const gaildorfZone = await seedDeliveryZone(migrator, gaildorf.id, {
     name: 'Zone Gaildorf (erfunden)',
   });
-  await seedDeliveryZoneArea(migrator, gaildorf.id, gaildorfZone, { postalCode: '74405' });
+  await seedDeliveryZonePostalCode(migrator, gaildorf.id, gaildorfZone, '74405');
   const berlin = await seedTenant(migrator, { name: 'Pizzeria Berlin Demo (erfunden)' });
   const berlinZone = await seedDeliveryZone(migrator, berlin.id, { name: 'Zone Mitte (erfunden)' });
-  await seedDeliveryZoneArea(migrator, berlin.id, berlinZone, { postalCode: '10115' });
+  await seedDeliveryZonePostalCode(migrator, berlin.id, berlinZone, '10115');
   print('   Restaurant „Gaildorf" liefert in PLZ 74405, Restaurant „Berlin" in PLZ 10115.');
 
   const first = await importStreets(migrator, DEMO_STREETS_CSV);
@@ -617,7 +617,7 @@ async function demoOrderOverview(migrator: Parameters<typeof seedTenant>[0]): Pr
     deliveryFeeCents: 200,
     minOrderCents: 0,
   });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '10115' });
+  await seedDeliveryZonePostalCode(migrator, tenant.id, zone, '10115');
   await seedAlwaysOpen(migrator, tenant.id);
   const userId = await seedUser(migrator, tenant.id, {
     role: 'annahme',

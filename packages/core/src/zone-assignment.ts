@@ -1,11 +1,12 @@
-// Zuordnung Adresse → Lieferzone, deterministisch ueber die PLZ-/Ortsteil-Liste, nie per Geocoder und
-// nie geraten (FA-17). Regeln:
-//  - Ein Satz trifft bei gleicher normalisierter PLZ und (Ortsteil des Satzes leer ODER gleich dem
-//    Adress-Ortsteil). Normalisierung auf beiden Seiten: NFC, PLZ ohne Leerzeichen; Ortsteil trim +
-//    Kleinschreibung. Gespeichert wird die Adresse trotzdem wie erfasst, nur ohne Rand-Leerraum (Beleg).
-//  - Genauere gewinnt: ein Ortsteil-Treffer (Spezifitaet 1) schlaegt einen Nur-PLZ-Treffer (0).
-//  - Bleiben auf der obersten Spezifitaet >= 2 verschiedene Zonen → `ambiguous` (nichts raten; der
-//    Kern macht daraus `outside_delivery_area`, die KI uebergibt an einen Menschen, FA-03).
+// Zuordnung Adresse → Lieferzone, deterministisch ueber PLZ und Namen der Zone, nie per Geocoder und nie geraten
+// (FA-17, ADR 0053). Eine Zone ist ein benannter Ortsteil mit genau einer PLZ. Regeln:
+//  - Kandidaten sind die Zonen mit gleicher normalisierter PLZ (NFC, ohne Leerraum). Keine → `none`. Eine Zone ohne
+//    PLZ ist nie Kandidat (Pflege-Hinweis, ADR 0041).
+//  - Ist der Adress-Ortsteil gleich dem Namen genau einer Kandidatin (NFC, trim, deutsche Kleinschreibung), gilt sie.
+//  - Sonst gilt die einzige Kandidatin fuer die ganze PLZ.
+//  - Sonst `ambiguous` (nichts raten; der Kern macht daraus `outside_delivery_area`, die KI uebergibt an einen
+//    Menschen, FA-03, die Annahme waehlt die Zone beim Namen).
+// Gespeichert wird die Adresse trotzdem wie erfasst, nur ohne Rand-Leerraum (Beleg).
 //
 // `city_district` darf zusaetzlich `null` sein, weil die Adresse auch als DB-Zeile hereinkommen kann.
 
@@ -13,49 +14,42 @@ import {
   normalizeDistrict,
   normalizePostalCode,
   type DeliveryAddress,
-  type DeliveryZoneArea,
+  type DeliveryZone,
 } from '@fluvo/schemas';
 
 export type ZoneLookupAddress = Pick<DeliveryAddress, 'postal_code'> & {
   readonly city_district?: DeliveryAddress['city_district'] | null;
 };
 
-// `district` null = Satz gilt fuer die ganze PLZ.
-export type ZoneArea = Pick<DeliveryZoneArea, 'zone_id' | 'postal_code' | 'district'>;
+export type ZoneCandidate = { readonly zone_id: DeliveryZone['id'] } & Pick<
+  DeliveryZone,
+  'name' | 'postal_code'
+>;
 
 export type ZoneResolution =
   | { readonly kind: 'zone'; readonly zone_id: string }
   | { readonly kind: 'none' }
   | { readonly kind: 'ambiguous' };
 
-// PLZ und Ortsteil werden verglichen wie ueberall (`normalizePostalCode`, `normalizeDistrict` aus
-// `@fluvo/schemas`, eine Definition).
+// PLZ und Name werden verglichen wie ueberall (`normalizePostalCode`, `normalizeDistrict` aus `@fluvo/schemas`, eine
+// Definition).
 
 export function resolveDeliveryZone(
   address: ZoneLookupAddress,
-  areas: readonly ZoneArea[],
+  zones: readonly ZoneCandidate[],
 ): ZoneResolution {
   const postalCode = normalizePostalCode(address.postal_code);
   const district = normalizeDistrict(address.city_district);
 
-  // Je Spezifitaet die Menge der getroffenen Zonen (Set: derselbe Zonen-Treffer ueber zwei Saetze ist
-  // keine Mehrdeutigkeit).
-  const byDistrict = new Set<string>();
-  const byPostalOnly = new Set<string>();
-  for (const area of areas) {
-    if (normalizePostalCode(area.postal_code) !== postalCode) continue;
-    const areaDistrict = normalizeDistrict(area.district);
-    if (areaDistrict === null) {
-      byPostalOnly.add(area.zone_id);
-    } else if (district !== null && areaDistrict === district) {
-      byDistrict.add(area.zone_id);
-    }
-  }
+  const candidates = zones.filter(
+    (zone) => zone.postal_code !== null && normalizePostalCode(zone.postal_code) === postalCode,
+  );
+  if (candidates.length === 0) return { kind: 'none' };
 
-  const top = byDistrict.size > 0 ? byDistrict : byPostalOnly;
-  if (top.size === 0) return { kind: 'none' };
-  if (top.size > 1) return { kind: 'ambiguous' };
-  const [zoneId] = top;
-  if (zoneId === undefined) return { kind: 'none' };
-  return { kind: 'zone', zone_id: zoneId };
+  const byName =
+    district === null ? [] : candidates.filter((zone) => normalizeDistrict(zone.name) === district);
+  if (byName.length > 1) return { kind: 'ambiguous' };
+  const [hit] = byName.length === 1 ? byName : candidates.length === 1 ? candidates : [];
+  if (hit === undefined) return { kind: 'ambiguous' };
+  return { kind: 'zone', zone_id: hit.zone_id };
 }

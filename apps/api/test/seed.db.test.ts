@@ -121,7 +121,10 @@ describe('runSeed (Testdaten-Kommando)', () => {
 
     // Liefergebiet mit Strassen.
     expect(
-      await countOf(summary.tenantId, sql`select count(*)::text as n from delivery_zone_areas`),
+      await countOf(
+        summary.tenantId,
+        sql`select count(*)::text as n from delivery_zones where postal_code is not null`,
+      ),
       'Liefergebiet mit mindestens einer PLZ',
     ).toBeGreaterThan(0);
     expect(summary.streetCount).toBeGreaterThan(0);
@@ -610,19 +613,21 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
     ).toBe(true);
   });
 
-  it('unterscheidet einen mehrfach vorkommenden Ortsnamen durch die PLZ', async () => {
+  it('fuehrt zwei Zonen auf derselben PLZ, die ihr Name unterscheidet, und eine Zone allein auf ihrer PLZ', async () => {
     const listed = (await places()).places;
-    const byName = new Map<string, Set<string>>();
+    const byPostal = new Map<string, Set<string>>();
     for (const place of listed) {
-      if (place.district === null) continue;
-      if (place.display_name !== `${place.district} (${place.postal_code})`) continue;
-      const postals = byName.get(place.district) ?? new Set<string>();
-      postals.add(place.postal_code);
-      byName.set(place.district, postals);
+      const names = byPostal.get(place.postal_code) ?? new Set<string>();
+      names.add(place.display_name);
+      byPostal.set(place.postal_code, names);
     }
     expect(
-      [...byName.values()].some((postals) => postals.size >= 2),
-      'derselbe Ortsname in zwei PLZ, je mit PLZ angezeigt',
+      [...byPostal.values()].some((names) => names.size >= 2),
+      'eine PLZ mit zwei Zonen verschiedenen Namens',
+    ).toBe(true);
+    expect(
+      [...byPostal.values()].some((names) => names.size === 1),
+      'eine Zone allein auf ihrer PLZ',
     ).toBe(true);
   });
 
@@ -823,7 +828,7 @@ describe('runSeed (Oeffnungszeiten und Liefer-PLZ)', () => {
   it('liefert nur in erkennbar unechte PLZ (999xx)', async () => {
     const areaPostals = await withTenant(tenantId, async (tx) => {
       const r = await tx.execute<{ postal_code: string }>(
-        sql`select distinct postal_code from delivery_zone_areas order by postal_code`,
+        sql`select distinct postal_code from delivery_zones order by postal_code`,
       );
       return r.rows.map((row) => row.postal_code);
     });

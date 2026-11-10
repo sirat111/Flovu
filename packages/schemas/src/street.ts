@@ -30,7 +30,7 @@ export function normalizeStreetName(raw: string): string {
     .trim();
 }
 
-// Gleiche Regel wie `resolveDeliveryZone` und der Unique-Index auf `delivery_zone_areas`: NFC,
+// Gleiche Regel wie `resolveDeliveryZone` und die Strassensuche ueber die PLZ der Zonen: NFC,
 // Leerzeichen raus — damit der PLZ-Join Strassen ↔ Zonen auf beiden Seiten dieselbe Form vergleicht.
 export function normalizePostalCode(raw: string): string {
   return raw.normalize('NFC').replace(/\s+/g, '');

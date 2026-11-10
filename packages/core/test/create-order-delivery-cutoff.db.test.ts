@@ -10,7 +10,7 @@ import {
   type DbClient,
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedOpeningHours,
   seedMenuTree,
   seedOrderableItem,
@@ -51,7 +51,7 @@ describe('createOrder — delivery just after midnight (window over midnight, bu
       deliveryFeeCents: 250,
       minOrderCents: 1500,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: '99901' });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, '99901');
     // Freitag-Fenster über Mitternacht.
     await seedOpeningHours(migrator, tenant.id, {
       weekday: 5,

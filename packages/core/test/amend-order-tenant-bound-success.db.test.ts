@@ -10,7 +10,7 @@ import {
   type DbClient,
   recordStatements,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOpeningHours,
   seedOrderableItem,
@@ -57,7 +57,7 @@ describe('amendOrder binds every tenant table it reads on success, not only thro
       deliveryFeeCents: 250,
       minOrderCents: 1500,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: IN_ZONE });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, IN_ZONE);
     await seedOpeningHours(migrator, tenant.id, {
       weekday: 2,
       openTime: '11:00',

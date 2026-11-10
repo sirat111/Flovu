@@ -121,7 +121,8 @@ export const ManualTotalClearedSchema = z.object({
 export type ManualTotalCleared = z.infer<typeof ManualTotalClearedSchema>;
 
 // Payload von `delivery_zone.area_added` und `delivery_zone.area_removed` (FA-17): Das Protokoll macht den Ort
-// erkennbar, auch nachdem er entfernt ist. PLZ und Ortsteil sind hier Stammdaten des Restaurants, keine Adresse
+// erkennbar, auch nachdem er entfernt ist. Seit ADR 0053 entstehen diese Ereignisse nicht mehr; die alten bleiben
+// unveraendert lesbar. PLZ und Ortsteil sind hier Stammdaten des Restaurants, keine Adresse
 // einer Person; Strasse oder Hausnummer stehen nie darin. Der Kern schreibt den Ort wie gespeichert, auch einen
 // Altbestand, der diese Form verletzt; Leser pruefen deshalb mit `safeParse`.
 export const DeliveryZoneAreaEventPayloadSchema = z

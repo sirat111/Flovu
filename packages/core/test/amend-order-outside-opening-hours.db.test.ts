@@ -4,7 +4,7 @@ import {
   closeQuietly,
   connectMigrator,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOpeningHours,
   seedOrderableItem,
@@ -43,13 +43,13 @@ describe('amendOrder — opening hours never block a change', () => {
       deliveryFeeCents: 250,
       minOrderCents: 1500,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: ZONE_POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zone, ZONE_POSTAL);
     const other = await seedDeliveryZone(migrator, tenant.id, {
       name: 'Testviertel-Sued (erfunden)',
       deliveryFeeCents: 400,
       minOrderCents: 1500,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, other, { postalCode: OTHER_ZONE_POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, other, OTHER_ZONE_POSTAL);
     await seedOpeningHours(migrator, tenant.id, {
       weekday: 2,
       openTime: '11:00',

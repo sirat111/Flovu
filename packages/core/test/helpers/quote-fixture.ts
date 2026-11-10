@@ -1,7 +1,7 @@
 import {
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOpeningHours,
   seedOption,
@@ -142,7 +142,7 @@ export async function seedQuoteFixture(
     deliveryFeeCents: 250,
     minOrderCents: 1500,
   });
-  await seedDeliveryZoneArea(migrator, tenantId, zoneCentre, { postalCode: POSTAL.centre });
+  await seedDeliveryZonePostalCode(migrator, tenantId, zoneCentre, POSTAL.centre);
   // Lieferzeit nicht gepflegt: bleibt „keine Angabe", keine Ablehnung.
   const zoneEdge = await seedDeliveryZone(migrator, tenantId, {
     name: ZONE_EDGE_NAME,
@@ -150,12 +150,12 @@ export async function seedQuoteFixture(
     deliveryFeeCents: 400,
     minOrderCents: 2000,
   });
-  await seedDeliveryZoneArea(migrator, tenantId, zoneEdge, { postalCode: POSTAL.edge });
+  await seedDeliveryZonePostalCode(migrator, tenantId, zoneEdge, POSTAL.edge);
   const zoneNoFee = await seedDeliveryZone(migrator, tenantId, {
     name: 'Testviertel-Ohne-Gebuehr (erfunden)',
     deliveryFeeCents: null,
   });
-  await seedDeliveryZoneArea(migrator, tenantId, zoneNoFee, { postalCode: POSTAL.noFee });
+  await seedDeliveryZonePostalCode(migrator, tenantId, zoneNoFee, POSTAL.noFee);
 
   await seedOpeningHours(migrator, tenantId, { weekday: 2, openTime: '11:00', closeTime: '22:00' });
 

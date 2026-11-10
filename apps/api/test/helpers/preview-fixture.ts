@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import {
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOpeningHours,
   seedOption,
@@ -26,19 +26,22 @@ export const TUESDAY_BEFORE_OPEN_BERLIN = new Date('2026-10-06T06:00:00.000Z');
 export const PREVIEW_POSTAL = {
   centre: '99901',
   noFee: '99903',
-  // Eine PLZ mit zwei Zonen: eine fuer die ganze PLZ, eine genauere fuer einen Ortsteil.
+  // Eine PLZ mit zwei Zonen, die ihr Name unterscheidet (ADR 0053).
   split: '99904',
   outside: '99999',
 } as const;
+// Name der einen Zone der geteilten PLZ; eine Adresse mit diesem Ortsteil trifft sie.
 export const PREVIEW_DISTRICT = 'Suedteil (erfunden)';
+// Name der anderen Zone derselben PLZ.
+export const PREVIEW_SPLIT_OTHER = 'Nordteil (erfunden)';
 export const PREVIEW_ZONE_NAME = 'Testviertel-Mitte (erfunden)';
 
 export interface PreviewFixture {
   readonly session: SessionFixture;
   readonly tenantId: string;
   readonly zoneCentre: string;
-  // Zone der ganzen PLZ `split` und die genauere Zone ihres Ortsteils.
-  readonly zoneSplitPostal: string;
+  // Die beiden Zonen der PLZ `split`: `PREVIEW_SPLIT_OTHER` und `PREVIEW_DISTRICT`.
+  readonly zoneSplitOther: string;
   readonly zoneSplitDistrict: string;
   // 1200 Cent; Extra Basilikum 50 Cent.
   readonly pizza: OrderableItem;
@@ -101,29 +104,24 @@ export async function seedPreviewFixture(
     deliveryFeeCents: 250,
     minOrderCents: 1500,
   });
-  await seedDeliveryZoneArea(migrator, tenantId, zoneCentre, { postalCode: PREVIEW_POSTAL.centre });
+  await seedDeliveryZonePostalCode(migrator, tenantId, zoneCentre, PREVIEW_POSTAL.centre);
   const zoneNoFee = await seedDeliveryZone(migrator, tenantId, {
     name: 'Testviertel-Ohne-Gebuehr (erfunden)',
     deliveryFeeCents: null,
   });
-  await seedDeliveryZoneArea(migrator, tenantId, zoneNoFee, { postalCode: PREVIEW_POSTAL.noFee });
-  const zoneSplitPostal = await seedDeliveryZone(migrator, tenantId, {
-    name: 'Testviertel-Ganze-PLZ (erfunden)',
+  await seedDeliveryZonePostalCode(migrator, tenantId, zoneNoFee, PREVIEW_POSTAL.noFee);
+  const zoneSplitOther = await seedDeliveryZone(migrator, tenantId, {
+    name: PREVIEW_SPLIT_OTHER,
+    postalCode: PREVIEW_POSTAL.split,
     deliveryFeeCents: 450,
     minOrderCents: 1000,
   });
-  await seedDeliveryZoneArea(migrator, tenantId, zoneSplitPostal, {
-    postalCode: PREVIEW_POSTAL.split,
-  });
   const zoneSplitDistrict = await seedDeliveryZone(migrator, tenantId, {
-    name: 'Testviertel-Suedteil (erfunden)',
+    name: PREVIEW_DISTRICT,
+    postalCode: PREVIEW_POSTAL.split,
     deliveryTimeMinutes: 20,
     deliveryFeeCents: 300,
     minOrderCents: 1000,
-  });
-  await seedDeliveryZoneArea(migrator, tenantId, zoneSplitDistrict, {
-    postalCode: PREVIEW_POSTAL.split,
-    district: PREVIEW_DISTRICT,
   });
   await seedOpeningHours(migrator, tenantId, { weekday: 2, openTime: '11:00', closeTime: '22:00' });
 
@@ -132,7 +130,7 @@ export async function seedPreviewFixture(
     session,
     tenantId,
     zoneCentre,
-    zoneSplitPostal,
+    zoneSplitOther,
     zoneSplitDistrict,
     pizza,
     basil,

@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  MAX_DISTRICT_LENGTH,
   MAX_POSTAL_CODE_LENGTH,
   MAX_ZONE_NAME_LENGTH,
   normalizeDistrict,
@@ -23,16 +22,7 @@ import type { OwnerZonesApi, ZoneRejection } from '../api/owner-zones';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
 import { keepFocusInside } from '../focus-trap';
-import {
-  AlertIcon,
-  BackIcon,
-  CloseIcon,
-  NoteIcon,
-  OfflineIcon,
-  PinIcon,
-  PlusIcon,
-  TickIcon,
-} from '../icons';
+import { AlertIcon, BackIcon, NoteIcon, OfflineIcon, PinIcon, PlusIcon, TickIcon } from '../icons';
 import { withoutReload } from '../link-click';
 import { minutesLabel } from '../new-order/delivery-format';
 import { euroInputText, parseEuroInput } from '../new-order/money-input';
@@ -44,12 +34,13 @@ import { pathForOwnerView } from '../view-url';
 import './owner.css';
 import './owner-zones.css';
 
-// Lieferzonen des Inhabers (Prototyp inhaber-lieferzonen, FA-17): je Zone eine Karte mit den drei Werten groß und
-// ihren Orten, dazu die Abholzeit. Alles, was dasteht, kommt vom Server; Beträge werden hier nur vom Text in Cent
-// gewandelt, ob sie gelten, sagt der Server (Regel 5). Eine Zone braucht Gebühr und Mindestwert (Q47); ein Ort
-// gehört höchstens einer Zone — die Seite sagt es vor dem Senden, der Server entscheidet. Orte einer bestehenden Zone
-// gelten sofort beim Hinzufügen oder Entfernen; Name und Werte mit „Speichern“. Nach jeder Änderung lädt die Seite
-// neu, auch nach einem unklaren Ausgang. Pflege-Hinweise (ADR 0041) stehen oben mit ihrer Folge.
+// Lieferzonen des Inhabers (Prototyp inhaber-lieferzonen, FA-17, ADR 0053): je Zone eine Karte mit den drei Werten
+// groß und ihrer PLZ, dazu die Abholzeit. Eine Zone ist ein benannter Ortsteil mit genau einer PLZ; mehrere Zonen
+// dürfen dieselbe PLZ haben, der Name unterscheidet sie, und allein auf ihrer PLZ gilt eine Zone für die ganze PLZ.
+// Alles, was dasteht, kommt vom Server; Beträge werden hier nur vom Text in Cent gewandelt, ob sie gelten, sagt der
+// Server (Regel 5). Eine Zone braucht PLZ, Gebühr und Mindestwert (Q47); ihr Name ist im Restaurant eindeutig — die
+// Seite sagt es vor dem Senden, der Server entscheidet. Nach jeder Änderung lädt die Seite neu, auch nach einem
+// unklaren Ausgang. Pflege-Hinweise (ADR 0041) stehen oben mit ihrer Folge.
 
 const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.';
 const DEGRADED_WHY = 'Server gestört: Ändern geht erst wieder, wenn der Server antwortet.';
@@ -59,7 +50,52 @@ const NAME_ERROR = 'Bitte einen Namen eingeben.';
 const FEE_ERROR = 'Bitte die Liefergebühr eingeben, zum Beispiel 2,50.';
 const MIN_ERROR = 'Bitte den Mindestbestellwert eingeben, zum Beispiel 15,00.';
 const PLZ_ERROR = 'Bitte eine PLZ eingeben.';
-const NO_PLACE_ERROR = 'Bitte mindestens einen Ort hinzufügen.';
+const NAME_HINT = 'So wählt die Annahme die Zone, zum Beispiel Musterstadt/Nord.';
+const PLZ_HINT =
+  'Teilen sich Zonen eine PLZ, unterscheidet sie der Name. Allein gilt eine Zone für die ganze PLZ.';
+const ONE_NAME_EACH = 'Jede Zone braucht einen eigenen Namen.';
+const FORM_ERROR_KEY = 'zone-form-error';
+
+// Welches Feld des Blatts eine Ablehnung des Servers meint (Feldpfad der Prüfung), mit der Meldung dazu.
+const FIELD_OF_PATH: Readonly<
+  Record<string, { readonly field: keyof SheetErrors; readonly text: string }>
+> = {
+  name: { field: 'name', text: 'Dieser Name lässt sich so nicht speichern. Bitte prüfen.' },
+  postal_code: { field: 'plz', text: 'Diese PLZ lässt sich so nicht speichern. Bitte prüfen.' },
+  delivery_fee_cents: {
+    field: 'fee',
+    text: 'Dieser Betrag lässt sich so nicht speichern. Bitte prüfen.',
+  },
+  min_order_cents: {
+    field: 'min',
+    text: 'Dieser Betrag lässt sich so nicht speichern. Bitte prüfen.',
+  },
+};
+
+function takenText(name: string): string {
+  return `${name} gibt es schon. ${ONE_NAME_EACH}`;
+}
+
+// Der Hinweis, wenn auf der PLZ im Blatt schon eine andere aktive Zone liegt: Danach entscheidet der Name.
+function sharedPostalText(
+  plz: string,
+  zones: readonly OwnerDeliveryZone[],
+  zoneId: string | null,
+): string | null {
+  const postal = plz.trim();
+  if (postal === '') return null;
+  const others = zones.filter(
+    (zone) => zone.id !== zoneId && samePostalCode(zone.postal_code, postal),
+  );
+  const [only] = others;
+  if (only === undefined) return null;
+  const own = zones.find((zone) => zone.id === zoneId);
+  const joins = own === undefined || !samePostalCode(own.postal_code, postal);
+  if (joins && others.length === 1) {
+    return `Auf PLZ ${postal} liegt schon Zone ${zoneName(only)}. Danach gilt keine der beiden mehr für die ganze PLZ – Adressen werden über den Namen zugeordnet.`;
+  }
+  return `Auf PLZ ${postal} liegen auch ${others.map(zoneName).join(', ')}. Adressen werden über den Namen zugeordnet.`;
+}
 const NO_DELIVERY = 'Die KI und die Annahme können dorthin nicht liefern.';
 const PAGE_TITLE_KEY = 'page-title';
 const NEW_ZONE_KEY = 'new-zone';
@@ -83,16 +119,11 @@ type LoadState =
   | { readonly kind: 'failed' }
   | { readonly kind: 'ready'; readonly data: DeliveryZonesResponse; readonly loadedAt: Date };
 
-interface Place {
-  readonly postal_code: string;
-  readonly district: string | null;
-}
-
 interface SheetErrors {
   readonly name?: string | undefined;
+  readonly plz?: string | undefined;
   readonly fee?: string | undefined;
   readonly min?: string | undefined;
-  readonly area?: string | undefined;
   readonly form?: string | undefined;
 }
 
@@ -101,13 +132,10 @@ interface ZoneSheet {
   readonly zoneId: string | null;
   readonly title: string;
   readonly name: string;
+  readonly plz: string;
   readonly minutes: number | null;
   readonly fee: string;
   readonly min: string;
-  // Nur für eine neue Zone; die Orte einer bestehenden kommen vom Server.
-  readonly areas: readonly Place[];
-  readonly plz: string;
-  readonly district: string;
   readonly errors: SheetErrors;
   readonly ask: boolean;
 }
@@ -117,15 +145,13 @@ interface Said {
   readonly text: string;
 }
 
-function placeLabel(place: Place): string {
-  return place.district === null || place.district === ''
-    ? place.postal_code
-    : `${place.postal_code} ${place.district}`;
+// Dieselbe Vergleichsform wie der Server (Eindeutigkeit des Namens, Zuordnung); entscheiden tut er.
+function sameName(a: string, b: string): boolean {
+  return normalizeDistrict(a) === normalizeDistrict(b);
 }
 
-// Dieselbe Vergleichsform wie der Server (`resolveDeliveryZone`); entscheiden tut er.
-function placeKey(place: Place): string {
-  return `${normalizePostalCode(place.postal_code)}|${normalizeDistrict(place.district) ?? ''}`;
+function samePostalCode(a: string | null, b: string | null): boolean {
+  return a !== null && b !== null && normalizePostalCode(a) === normalizePostalCode(b);
 }
 
 function zoneName(zone: OwnerDeliveryZone): string {
@@ -139,9 +165,9 @@ function failureText(outcome: ZoneRejection): string {
     case 'rate_limited':
       return `Gerade zu viele Änderungen. In ${outcome.retryAfterSeconds} Sekunden noch einmal speichern.`;
     case 'invalid':
-      return 'So lässt sich das nicht speichern. Name, Beträge und Orte prüfen.';
+      return 'So lässt sich das nicht speichern. Name, PLZ und Beträge prüfen.';
     case 'off_raster':
-      return 'Diese Zeit passt nicht mehr zum Zeitraster. Bitte neu wählen.';
+      return 'Diese Zeit steht nicht mehr zur Auswahl. Bitte neu wählen.';
     case 'values_missing':
       return 'Liefergebühr und Mindestbestellwert sind Pflicht.';
     default:
@@ -177,6 +203,7 @@ function ActButton({
   focus,
   popup,
   pressed,
+  describedBy,
   counts,
   onBlocked,
   onPress,
@@ -190,6 +217,7 @@ function ActButton({
   readonly focus: string;
   readonly popup?: boolean;
   readonly pressed?: boolean;
+  readonly describedBy?: string | undefined;
   readonly counts?: (event: MouseEvent) => boolean;
   readonly onBlocked: (why: string) => void;
   readonly onPress: () => void;
@@ -205,6 +233,7 @@ function ActButton({
       aria-disabled={why === null ? undefined : true}
       aria-haspopup={popup === true ? 'dialog' : undefined}
       aria-pressed={pressed}
+      aria-describedby={describedBy}
       onClick={(event) => {
         if (counts !== undefined && !counts(event)) return;
         if (why !== null) {
@@ -419,13 +448,11 @@ export function OwnerZones({
     setSheet({
       zoneId: zone?.id ?? null,
       title: zone === null ? 'Neue Zone' : zoneName(zone),
-      name: zone?.name ?? `Zone ${zones.length + 1}`,
+      name: zone?.name ?? '',
+      plz: zone?.postal_code ?? '',
       minutes: zone?.delivery_time_minutes ?? null,
       fee: amountText(zone?.delivery_fee_cents ?? null),
       min: amountText(zone?.min_order_cents ?? null),
-      areas: [],
-      plz: '',
-      district: '',
       errors: {},
       ask: false,
     });
@@ -448,113 +475,40 @@ export function OwnerZones({
     }
   }
 
-  // Gemeinsame Antwort auf eine Ablehnung: Sitzung weg, Zone weg oder Meldung am Blatt.
-  const rejected = (outcome: ZoneRejection, sent: ZoneSheet, field: 'form' | 'area') => {
+  // Gemeinsame Antwort auf eine Ablehnung: Sitzung weg, Zone weg, doppelter Name am Feld oder Meldung am Blatt.
+  const rejected = (outcome: ZoneRejection, sent: ZoneSheet) => {
     if (outcome.status === 'session_expired') {
       onSessionExpiredRef.current();
       return;
     }
     if (outcome.status === 'not_found') {
-      setSheet(null);
-      pendingFocusRef.current = PAGE_TITLE_KEY;
-      say('Diese Zone gibt es nicht mehr. Die Liste ist neu geladen.');
+      gone();
       return;
     }
-    setSheet({ ...sent, errors: { ...sent.errors, [field]: failureText(outcome) } });
-    pendingFocusRef.current = field === 'area' ? `${ids}-plz` : `${ids}-name`;
+    if (outcome.status === 'name_taken') {
+      setSheet({ ...sent, errors: { ...sent.errors, name: takenText(sent.name.trim()) } });
+      pendingFocusRef.current = `${ids}-name`;
+      return;
+    }
+    // Nennt der Server ein Feld, steht die Meldung dort und der Fokus darauf; sonst auf der Meldung am Speichern.
+    const named =
+      outcome.status === 'invalid'
+        ? outcome.paths.map((path) => FIELD_OF_PATH[path]).find((entry) => entry !== undefined)
+        : undefined;
+    if (named !== undefined) {
+      setSheet({ ...sent, errors: { ...sent.errors, [named.field]: named.text } });
+      pendingFocusRef.current = `${ids}-${named.field}`;
+      return;
+    }
+    setSheet({ ...sent, errors: { ...sent.errors, form: failureText(outcome) } });
+    pendingFocusRef.current = FORM_ERROR_KEY;
   };
 
-  // `holder` ist die Zone, die den Ort hat; `'this'` steht fuer die Zone im Blatt, auch eine neue.
-  const takenText = (place: Place, holder: string | 'this', ownZone: string | null): string => {
-    const holderZone = zones.find((zone) => zone.id === holder);
-    const where =
-      holder === 'this' || holder === ownZone
-        ? 'dieser Zone'
-        : holderZone === undefined
-          ? 'einer anderen Zone'
-          : zoneName(holderZone);
-    return `${placeLabel(place)} gehört schon zu ${where}. Ein Ort darf nur zu einer Zone gehören.`;
-  };
-
-  const addPlace = async () => {
-    if (sheet === null) return;
-    const place: Place = {
-      postal_code: sheet.plz.trim(),
-      district: sheet.district.trim() === '' ? null : sheet.district.trim(),
-    };
-    const clean: ZoneSheet = { ...sheet, errors: { ...sheet.errors, area: undefined } };
-    if (place.postal_code === '') {
-      setSheet({ ...clean, errors: { ...clean.errors, area: PLZ_ERROR } });
-      pendingFocusRef.current = `${ids}-plz`;
-      return;
-    }
-    const key = placeKey(place);
-    const holder = zones.find((zone) => zone.areas.some((a) => placeKey(a) === key));
-    const inSheet = sheet.areas.some((a) => placeKey(a) === key);
-    if (holder !== undefined || inSheet) {
-      setSheet({
-        ...clean,
-        errors: {
-          ...clean.errors,
-          area: takenText(place, holder?.id ?? 'this', sheet.zoneId),
-        },
-      });
-      pendingFocusRef.current = `${ids}-plz`;
-      return;
-    }
-    if (sheet.zoneId === null) {
-      setSheet({ ...clean, areas: [...sheet.areas, place], plz: '', district: '' });
-      pendingFocusRef.current = `${ids}-plz`;
-      say(`${placeLabel(place)} hinzugefügt. Gilt mit „Anlegen“.`);
-      return;
-    }
-    if (why !== null) {
-      say(why);
-      return;
-    }
-    const zoneId = sheet.zoneId;
-    const outcome = await run(() => api.addArea(zoneId, place));
-    if (outcome === null) return;
-    if (outcome.status === 'ok') {
-      setSheet((current) =>
-        current === null ? null : { ...current, plz: '', district: '', errors: {} },
-      );
-      pendingFocusRef.current = `${ids}-plz`;
-      say(`${placeLabel(place)} hinzugefügt. ${SAVED_SUFFIX}`);
-      return;
-    }
-    if (outcome.status === 'area_taken') {
-      setSheet({
-        ...clean,
-        errors: { ...clean.errors, area: takenText(place, outcome.zoneId, zoneId) },
-      });
-      pendingFocusRef.current = `${ids}-plz`;
-      return;
-    }
-    rejected(outcome, clean, 'area');
-  };
-
-  const removePlace = async (place: Place & { readonly id?: string }, index: number) => {
-    if (sheet === null) return;
-    if (sheet.zoneId === null || place.id === undefined) {
-      setSheet({ ...sheet, areas: sheet.areas.filter((_, n) => n !== index) });
-      pendingFocusRef.current = `${ids}-plz`;
-      say(`${placeLabel(place)} entfernt.`);
-      return;
-    }
-    if (why !== null) {
-      say(why);
-      return;
-    }
-    const areaId = place.id;
-    const outcome = await run(() => api.removeArea(areaId));
-    if (outcome === null) return;
-    if (outcome.status === 'ok') {
-      pendingFocusRef.current = `${ids}-plz`;
-      say(`${placeLabel(place)} entfernt. ${SAVED_SUFFIX}`);
-      return;
-    }
-    rejected(outcome, sheet, 'area');
+  // Die Zone steht nicht mehr in der Liste (eine andere Sitzung hat sie entfernt): wie `not_found`.
+  const gone = () => {
+    setSheet(null);
+    pendingFocusRef.current = PAGE_TITLE_KEY;
+    say('Diese Zone gibt es nicht mehr. Die Liste ist neu geladen.');
   };
 
   const save = async () => {
@@ -564,24 +518,30 @@ export function OwnerZones({
       return;
     }
     const name = sheet.name.trim();
+    const plz = sheet.plz.trim();
     const fee = parseEuroInput(sheet.fee);
     const min = parseEuroInput(sheet.min);
+    const twin =
+      name === ''
+        ? undefined
+        : zones.find((zone) => zone.id !== sheet.zoneId && sameName(zone.name, name));
     const errors: SheetErrors = {
       ...(name === '' ? { name: NAME_ERROR } : {}),
+      ...(twin === undefined ? {} : { name: takenText(zoneName(twin)) }),
+      ...(plz === '' ? { plz: PLZ_ERROR } : {}),
       ...(fee === null ? { fee: FEE_ERROR } : {}),
       ...(min === null ? { min: MIN_ERROR } : {}),
-      ...(sheet.zoneId === null && sheet.areas.length === 0 ? { area: NO_PLACE_ERROR } : {}),
     };
-    if (fee === null || min === null || name === '' || errors.area !== undefined) {
+    if (fee === null || min === null || errors.name !== undefined || errors.plz !== undefined) {
       setSheet({ ...sheet, errors });
       pendingFocusRef.current =
         errors.name !== undefined
           ? `${ids}-name`
-          : errors.fee !== undefined
-            ? `${ids}-fee`
-            : errors.min !== undefined
-              ? `${ids}-min`
-              : `${ids}-plz`;
+          : errors.plz !== undefined
+            ? `${ids}-plz`
+            : errors.fee !== undefined
+              ? `${ids}-fee`
+              : `${ids}-min`;
       return;
     }
     const sent: ZoneSheet = { ...sheet, errors: {} };
@@ -589,10 +549,10 @@ export function OwnerZones({
       const outcome = await run(() =>
         api.createZone({
           name,
+          postal_code: plz,
           delivery_time_minutes: sheet.minutes,
           delivery_fee_cents: fee,
           min_order_cents: min,
-          areas: sheet.areas.map((a) => ({ postal_code: a.postal_code, district: a.district })),
         }),
       );
       if (outcome === null) return;
@@ -602,27 +562,18 @@ export function OwnerZones({
         say(`${name} angelegt. ${SAVED_SUFFIX}`);
         return;
       }
-      if (outcome.status === 'area_taken') {
-        const place = outcome.areaIndex === null ? undefined : sheet.areas[outcome.areaIndex];
-        setSheet({
-          ...sent,
-          errors: {
-            area:
-              place === undefined
-                ? 'Ein Ort gehört schon zu einer anderen Zone. Ein Ort darf nur zu einer Zone gehören.'
-                : takenText(place, outcome.zoneId, null),
-          },
-        });
-        pendingFocusRef.current = `${ids}-plz`;
-        return;
-      }
-      rejected(outcome, sent, 'form');
+      rejected(outcome, sent);
       return;
     }
     const zone = sheetZone;
-    if (zone === null) return;
+    if (zone === null) {
+      gone();
+      return;
+    }
     const body: UpdateDeliveryZoneBody = {
       ...(name === zone.name ? {} : { name }),
+      // Dieselbe PLZ in anderer Schreibweise ist keine Änderung (wie beim Server).
+      ...(samePostalCode(plz, zone.postal_code) ? {} : { postal_code: plz }),
       ...(sheet.minutes === zone.delivery_time_minutes
         ? {}
         : { delivery_time_minutes: sheet.minutes }),
@@ -642,7 +593,7 @@ export function OwnerZones({
       say(`${name} gespeichert. ${SAVED_SUFFIX}`);
       return;
     }
-    rejected(outcome, sent, 'form');
+    rejected(outcome, sent);
   };
 
   const removeZone = async () => {
@@ -661,7 +612,7 @@ export function OwnerZones({
       say(`${name} entfernt. Angenommene Bestellungen behalten ihre Werte.`);
       return;
     }
-    rejected(outcome, { ...sheet, ask: false }, 'form');
+    rejected(outcome, { ...sheet, ask: false });
   };
 
   const setPickup = async (minutes: number) => {
@@ -797,7 +748,16 @@ export function OwnerZones({
               ) : (
                 <ul className="zcards">
                   {zones.map((zone) => (
-                    <ZoneCard key={zone.id} zone={zone} onEdit={() => openSheet(zone)} />
+                    <ZoneCard
+                      key={zone.id}
+                      zone={zone}
+                      neighbours={zones.filter(
+                        (other) =>
+                          other.id !== zone.id &&
+                          samePostalCode(other.postal_code, zone.postal_code),
+                      )}
+                      onEdit={() => openSheet(zone)}
+                    />
                   ))}
                 </ul>
               )}
@@ -867,12 +827,21 @@ export function OwnerZones({
               <>
                 <div className="sheet__body">
                   <ul className="consequences">
-                    <li>Adressen dieser Orte liegen dann in keiner Zone mehr.</li>
+                    <li>
+                      Adressen dieser Zone liegen dann in keiner Zone mehr. Bleibt auf ihrer PLZ
+                      genau eine andere Zone, gilt diese für die ganze PLZ.
+                    </li>
                     <li>Die KI übergibt solche Anrufe an die Annahme.</li>
                     <li>Angenommene Bestellungen behalten ihre Werte.</li>
                   </ul>
                   {sheet.errors.form === undefined ? null : (
-                    <p className="blocked" role="alert">
+                    <p
+                      className="blocked"
+                      role="alert"
+                      id={`${ids}-form-err`}
+                      tabIndex={-1}
+                      data-focus-key={FORM_ERROR_KEY}
+                    >
                       {sheet.errors.form}
                     </p>
                   )}
@@ -883,6 +852,7 @@ export function OwnerZones({
                     kind="primary"
                     big
                     why={why}
+                    describedBy={sheet.errors.form === undefined ? undefined : `${ids}-form-err`}
                     focus="remove-zone-yes"
                     counts={guard.counts}
                     onBlocked={say}
@@ -905,14 +875,12 @@ export function OwnerZones({
               <ZoneForm
                 ids={ids}
                 sheet={sheet}
-                zone={sheetZone}
+                zones={zones}
                 raster={data.delivery_raster_minutes}
                 why={why}
                 counts={guard.counts}
                 onBlocked={say}
                 onChange={setSheet}
-                onAddPlace={() => void addPlace()}
-                onRemovePlace={(place, index) => void removePlace(place, index)}
                 onAskRemove={() => {
                   setSheet({ ...sheet, ask: true, errors: {} });
                   // Die Frage selbst bekommt den Fokus, damit sie mit ihren Folgen vorgelesen wird.
@@ -952,25 +920,26 @@ function issueNote(
   }
   // Fehlende Werte sagt schon der Hinweis der Zone.
   if (issue.problem === 'zone_incomplete') return null;
-  const zone = zones.find((z) => z.areas.some((a) => a.id === issue.place_id));
-  const area = zone?.areas.find((a) => a.id === issue.place_id);
-  const label = area === undefined ? 'Ein Ort' : placeLabel(area);
-  const inZone = zone === undefined ? '' : ` (${zoneName(zone)})`;
+  // Ein Ort der Annahme ist eine Zone: Seine ID ist die der Zone.
+  const zone = zones.find((z) => z.id === issue.place_id);
+  const label = zone === undefined ? 'Eine Zone' : zoneName(zone);
   switch (issue.problem) {
+    case 'postal_code_missing':
+      return { title: `${label}: PLZ fehlt`, detail: `${NO_DELIVERY} Bitte die PLZ eintragen.` };
     case 'ambiguous_area':
       return {
-        title: `${label}${inZone}: in zwei Zonen`,
-        detail: 'Die Annahme kann diesen Ort nicht anbieten. Den Ort aus einer Zone entfernen.',
+        title: `${label}: gleicher Name auf derselben PLZ`,
+        detail: 'Die Annahme kann diese Zone nicht anbieten. Einen der beiden Namen ändern.',
       };
-    case 'duplicate_area':
+    case 'name_collision':
       return {
-        title: `${label}${inZone}: doppelt eingetragen`,
-        detail: 'Die Annahme bietet ihn nur einmal an. Den doppelten Eintrag entfernen.',
+        title: `${label}: Name doppelt`,
+        detail: 'Die Annahme kann diese Zone nicht anbieten. Einen eigenen Namen wählen.',
       };
     default:
       return {
-        title: `${label}${inZone}`,
-        detail: 'Die Annahme kann diesen Ort nicht anbieten. PLZ und Ortsteil prüfen.',
+        title: label,
+        detail: 'Die Annahme kann diese Zone nicht anbieten. Name und PLZ prüfen.',
       };
   }
 }
@@ -978,9 +947,12 @@ function issueNote(
 // Karte je Zone: die drei Werte groß. Fehlt ein Wert, steht das Wort da, nicht nur die Farbe.
 function ZoneCard({
   zone,
+  neighbours,
   onEdit,
 }: {
   readonly zone: OwnerDeliveryZone;
+  // Die anderen Zonen auf derselben PLZ.
+  readonly neighbours: readonly OwnerDeliveryZone[];
   readonly onEdit: () => void;
 }) {
   const value = (label: string, text: string | null) => (
@@ -1028,10 +1000,16 @@ function ZoneCard({
       </dl>
       <p className="zcard__where">
         <PinIcon />
-        {zone.areas.length === 0 ? (
-          <span className="is-error">Noch kein Ort</span>
+        {zone.postal_code === null ? (
+          <span className="is-error">PLZ fehlt</span>
         ) : (
-          <span>{zone.areas.map(placeLabel).join(' · ')}</span>
+          <span>
+            {`PLZ ${zone.postal_code} · ${
+              neighbours.length === 0
+                ? 'ganze PLZ'
+                : `geteilt mit ${neighbours.map(zoneName).join(', ')}`
+            }`}
+          </span>
         )}
       </p>
     </li>
@@ -1041,40 +1019,36 @@ function ZoneCard({
 function ZoneForm({
   ids,
   sheet,
-  zone,
+  zones,
   raster,
   why,
   counts,
   onBlocked,
   onChange,
-  onAddPlace,
-  onRemovePlace,
   onAskRemove,
   onSave,
 }: {
   readonly ids: string;
   readonly sheet: ZoneSheet;
-  readonly zone: OwnerDeliveryZone | null;
+  readonly zones: readonly OwnerDeliveryZone[];
   readonly raster: readonly number[];
   readonly why: string | null;
   readonly counts: (event: MouseEvent) => boolean;
   readonly onBlocked: (why: string) => void;
   readonly onChange: (next: ZoneSheet) => void;
-  readonly onAddPlace: () => void;
-  readonly onRemovePlace: (place: Place & { readonly id?: string }, index: number) => void;
   readonly onAskRemove: () => void;
   readonly onSave: () => void;
 }) {
   const timeId = `${ids}-time`;
-  const placesId = `${ids}-places`;
   // Ein gespeicherter Wert neben dem Raster bleibt sichtbar gewählt, bis jemand ihn ändert.
   const choices =
     sheet.minutes !== null && !raster.includes(sheet.minutes)
       ? [...raster, sheet.minutes].sort((a, b) => a - b)
       : raster;
-  const places: readonly (Place & { readonly id?: string })[] =
-    sheet.zoneId === null ? sheet.areas : (zone?.areas ?? []);
   const edit = (change: Partial<ZoneSheet>) => onChange({ ...sheet, ...change });
+  const shared = sharedPostalText(sheet.plz, zones, sheet.zoneId);
+  const sharedId = `${ids}-plz-shared`;
+  const formErrorId = `${ids}-form-err`;
   return (
     <>
       <p className="panel__hint">Gilt ab dem nächsten Anruf.</p>
@@ -1084,10 +1058,28 @@ function ZoneForm({
           label="Name"
           value={sheet.name}
           error={sheet.errors.name}
+          hint={NAME_HINT}
           maxLength={MAX_ZONE_NAME_LENGTH}
           onChange={(name) => edit({ name, errors: { ...sheet.errors, name: undefined } })}
           onEnter={onSave}
         />
+        <Field
+          id={`${ids}-plz`}
+          label="PLZ"
+          value={sheet.plz}
+          error={sheet.errors.plz}
+          hint={PLZ_HINT}
+          inputMode="numeric"
+          maxLength={MAX_POSTAL_CODE_LENGTH}
+          describedBy={shared === null ? undefined : sharedId}
+          onChange={(plz) => edit({ plz, errors: { ...sheet.errors, plz: undefined } })}
+          onEnter={onSave}
+        />
+        {shared === null ? null : (
+          <p className="panel__hint" id={sharedId}>
+            {shared}
+          </p>
+        )}
         <div className="sheet__group">
           <h3 id={timeId}>Lieferzeit</h3>
           <div className="chips" role="group" aria-labelledby={timeId}>
@@ -1133,75 +1125,6 @@ function ZoneForm({
             onEnter={onSave}
           />
         </div>
-        <div className="sheet__group">
-          <h3 id={placesId}>Orte dieser Zone</h3>
-          {places.length === 0 ? (
-            <p className="blocked">Noch kein Ort.</p>
-          ) : (
-            <ul className="setrows" aria-labelledby={placesId}>
-              {places.map((place, index) => (
-                <li className="setrow" key={place.id ?? placeKey(place)}>
-                  <div className="setrow__main">
-                    <b>{placeLabel(place)}</b>
-                    {place.district === null ? <span>Ganze PLZ</span> : null}
-                  </div>
-                  <div className="setrow__acts">
-                    <ActButton
-                      icon={<CloseIcon />}
-                      label={
-                        <span className="visually-hidden">{`${placeLabel(place)} entfernen`}</span>
-                      }
-                      why={sheet.zoneId === null ? null : why}
-                      focus={`place-remove-${index}`}
-                      counts={counts}
-                      onBlocked={onBlocked}
-                      onPress={() => onRemovePlace(place, index)}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="sheet__row">
-            <Field
-              id={`${ids}-plz`}
-              label="PLZ"
-              value={sheet.plz}
-              inputMode="numeric"
-              maxLength={MAX_POSTAL_CODE_LENGTH}
-              error={sheet.errors.area}
-              onChange={(plz) => edit({ plz, errors: { ...sheet.errors, area: undefined } })}
-              onEnter={onAddPlace}
-            />
-            <Field
-              id={`${ids}-district`}
-              label="Ortsteil"
-              optional
-              value={sheet.district}
-              maxLength={MAX_DISTRICT_LENGTH}
-              onChange={(district) =>
-                edit({ district, errors: { ...sheet.errors, area: undefined } })
-              }
-              onEnter={onAddPlace}
-            />
-          </div>
-          <div>
-            <ActButton
-              label="Ort hinzufügen"
-              icon={<PlusIcon />}
-              why={sheet.zoneId === null ? null : why}
-              focus="place-add"
-              counts={counts}
-              onBlocked={onBlocked}
-              onPress={onAddPlace}
-            />
-          </div>
-          <p className="panel__hint">
-            {sheet.zoneId === null
-              ? 'Ohne Ortsteil gilt die ganze PLZ. Die Orte kommen mit „Anlegen“ dazu.'
-              : 'Ohne Ortsteil gilt die ganze PLZ. Ein Ort gilt sofort.'}
-          </p>
-        </div>
         {sheet.zoneId === null ? null : (
           <div className="sheet__group">
             <ActButton
@@ -1215,7 +1138,13 @@ function ZoneForm({
           </div>
         )}
         {sheet.errors.form === undefined ? null : (
-          <p className="blocked" role="alert">
+          <p
+            className="blocked"
+            role="alert"
+            id={formErrorId}
+            tabIndex={-1}
+            data-focus-key={FORM_ERROR_KEY}
+          >
             {sheet.errors.form}
           </p>
         )}
@@ -1227,6 +1156,7 @@ function ZoneForm({
           kind="primary"
           big
           why={why}
+          describedBy={sheet.errors.form === undefined ? undefined : formErrorId}
           focus="zone-save"
           counts={counts}
           onBlocked={onBlocked}

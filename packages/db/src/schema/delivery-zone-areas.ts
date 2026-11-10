@@ -3,6 +3,10 @@ import { foreignKey, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle
 import { deliveryZones } from './delivery-zones.js';
 import { tenants } from './tenants.js';
 
+// Stillgelegt seit Migration 0028 (ADR 0053): Eine Zone traegt ihre PLZ selbst; `fluvo_app` hat auf diese Tabelle
+// kein Recht mehr, kein Leseweg nutzt sie. Die Zeilen bleiben als Beleg, bis eine eigene Migration die Tabelle
+// loescht. Die Beschreibung unten gilt fuer den frueheren Stand.
+//
 // PLZ-/Ortsteil-Saetze einer Lieferzone; `district` null = ganze PLZ. Die Eindeutigkeit ist
 // normalisiert, damit „Mitte" und „mitte " nicht in zwei Zonen landen. SQL kann NFC und manche
 // Case-Sonderfaelle nicht wie `resolveDeliveryZone` abbilden; deshalb bleibt der Kern die letzte

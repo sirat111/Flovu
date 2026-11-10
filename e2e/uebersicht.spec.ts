@@ -294,7 +294,7 @@ test.describe('Annahme · Uebersicht', () => {
     await expect(dialog).toContainText('Familie Muster (erfunden)');
     await expect(dialog).toContainText('+49 30 23125 101');
     await expect(dialog).toContainText('Lindenweg (erfunden) 7');
-    await expect(dialog).toContainText('Zone Mitte (erfunden)');
+    await expect(dialog).toContainText('Teststadt/Mitte (erfunden)');
     await expect(dialog).toContainText('Summe');
 
     // In der Adresse steht nur die Bestell-ID als UUID, keine Personendaten (Regel 8).

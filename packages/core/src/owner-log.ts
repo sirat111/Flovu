@@ -274,6 +274,9 @@ function pendingOf(type: OwnerLogEventType, payload: unknown, want: Wanted): Pen
           type,
           zone: name(n.zones, p.zone_id),
           name_changed: p.name_changed,
+          ...(p.postal_code_to === undefined
+            ? {}
+            : { postal_code_from: p.postal_code_from ?? null, postal_code_to: p.postal_code_to }),
           delivery_time_from: p.delivery_time_from,
           delivery_time_to: p.delivery_time_to,
           delivery_fee_from_cents: p.delivery_fee_from,
