@@ -316,9 +316,13 @@ test.describe('Inhaberbereich: Zutaten und Ausgleich', () => {
         await expect(sheet(page).getByText(/^Zutaten \(\d+\)$/)).toBeVisible();
         await expectNoAxeViolations(page);
 
-        // Der Pfeil steht im Kopf des Abschnitts, vor dem Wort, wie im Prototyp.
-        const summary = await sheet(page).locator('summary').boundingBox();
-        const chevron = await sheet(page).locator('summary svg').boundingBox();
+        // Der Pfeil steht im Kopf des Zutaten-Abschnitts, vor dem Wort, wie im Prototyp. Das Blatt hat
+        // mehrere aufklappbare Abschnitte; geprüft wird der, um den es hier geht.
+        const ingredientsHead = sheet(page)
+          .locator('summary')
+          .filter({ hasText: /^Zutaten \(\d+\)$/ });
+        const summary = await ingredientsHead.boundingBox();
+        const chevron = await ingredientsHead.locator('svg').boundingBox();
         expect(chevron?.y ?? 0).toBeGreaterThanOrEqual(summary?.y ?? 1);
         expect((chevron?.y ?? 0) + (chevron?.height ?? 0)).toBeLessThanOrEqual(
           (summary?.y ?? 0) + (summary?.height ?? 0),
