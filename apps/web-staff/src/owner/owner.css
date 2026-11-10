@@ -67,6 +67,29 @@
   }
 }
 
+/* Zeile, die etwas öffnet (Bestellung im Protokoll und auf der Übersicht): die ganze Zeile ist der Link, wie bei den
+   Kacheln; der Pfeil am Ende sagt es. Auch schmal bleibt der Pfeil in der Zeile. */
+.owner-page .setrows .setrow.setrow--link {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-right: var(--space-3);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.owner-page .setrows .setrow--icon.setrow--link {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.owner-page a.setrow:hover {
+  background: var(--color-surface-3);
+}
+.owner-page .setrow--link > .icon:last-child {
+  color: var(--color-ink-3);
+}
+
+/* Lese-Ansicht einer Bestellung: lange Namen, Adressen und Notizen brechen um, statt die Seite zu verbreitern. */
+.owner-order .who p {
+  overflow-wrap: anywhere;
+}
+
 /* Kopf der Seite: der Weg zurück zur Übersicht steht über der Überschrift. */
 .owner-page .page a.btn {
   text-decoration: none;

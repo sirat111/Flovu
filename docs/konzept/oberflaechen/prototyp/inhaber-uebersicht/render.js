@@ -95,24 +95,31 @@
       </section>`;
   };
 
+  // Bestell-Zeilen (Storno, geändert, nicht abgeholt, Preis von Hand) öffnen die Bestellung im Protokoll zum Lesen.
   const LOG = [
+    ['19:34', 'Jana', 'Bestellung 0412 storniert: Kunde hat abgesagt', '0412'],
     ['19:12', 'Jana', 'Cola 0,33 l auf „momentan aus“ gestellt'],
     ['18:40', 'Mehmet', 'Lieferzeit Zone 2 heute 60 statt 45 Min'],
-    ['17:05', 'Jana', 'Do 24.12. als Feiertag eingetragen'],
   ];
+  const orderLink = (n) => {
+    const base = O.link('inhaber-protokoll');
+    return `${base}${base.includes('?') ? '&' : '?'}bestellung=${encodeURIComponent(n)}`;
+  };
   const changes = () =>
     s === 'leer'
       ? ''
       : `
       <section class="panel" aria-labelledby="h-log">
         <div class="panel__head">
-          <h2 id="h-log">Was die Annahme geändert hat ${O.gap('Inhaber-Protokoll: Lese-Route fehlt; die Ereignisse für Speisekarte, Lieferzeit und Ausnahmetage sind nicht gebaut.')}</h2>
+          <h2 id="h-log">Was die Annahme geändert hat ${O.gap('Ereignisse für KI und Annahmestopp sind noch nicht gebaut.')}</h2>
           <a class="btn" href="${O.link('inhaber-protokoll')}">Alles ansehen</a>
         </div>
-        <ul class="setrows">${LOG.map(
-          ([t, who, what]) =>
-            `<li class="setrow"><div class="setrow__main"><b>${esc(what)}</b><span>${t} · ${esc(who)}</span></div></li>`,
-        ).join('')}</ul>
+        <ul class="setrows">${LOG.map(([t, who, what, order]) => {
+          const main = `<div class="setrow__main"><b>${esc(what)}</b><span>${t} · ${esc(who)}</span></div>`;
+          return order
+            ? `<li><a class="setrow setrow--link" href="${orderLink(order)}">${main}${I('chevron')}</a></li>`
+            : `<li class="setrow">${main}</li>`;
+        }).join('')}</ul>
       </section>`;
 
   const TILES = () => [

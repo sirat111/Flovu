@@ -14,7 +14,7 @@ import { buildApp } from '../src/app.js';
 import type { ApiDeps } from '../src/deps.js';
 import { seedSignedInSession, type SessionFixture } from './helpers/auth-fixture.js';
 
-// Protokoll des Inhabers ueber die Route: nur der Inhaber, nur das eigene Restaurant, nur Pflege-Ereignisse. Eine
+// Protokoll des Inhabers ueber die Route: nur der Inhaber, nur das eigene Restaurant. Eine gewoehnliche
 // Bestellung mit Kundendaten steht nie darin, weder als Zeile noch als Wert. Die Query wird geprueft, die Antwort vor
 // dem Senden gegen das Schema. Ein kaputtes Ereignis faellt einzeln heraus, im Log steht nur seine ID. Erfundene
 // Testdaten.
@@ -221,7 +221,7 @@ describe('GET /api/owner-log', () => {
   it('answers 400 for an invalid query', async () => {
     for (const query of [
       'limit=51',
-      'area=orders',
+      'area=kasse',
       `before_id=${randomUUID()}`,
       `tenant_id=${ownerB.tenantId}`,
     ]) {

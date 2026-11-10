@@ -204,6 +204,13 @@
       "when": 1794322245932,
       "tag": "0028_delivery_zone_postal_code",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794325244926,
+      "tag": "0029_owner_log_orders_index",
+      "breakpoints": true
     }
   ]
 }

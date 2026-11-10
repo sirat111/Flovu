@@ -94,6 +94,9 @@ const REDACTED_FIELDS = [
   'delivery_city_district',
   'delivery_floor',
   'delivery_address',
+  // Anzeigenamen des Personals (ADR 0052): gehen nur an den Inhaber, nie ins Log; `name` deckt `actor.name` ab
+  'display_name',
+  'user_name',
   // Freitext mit moeglichem Personenbezug
   'note',
   'driver_hint',

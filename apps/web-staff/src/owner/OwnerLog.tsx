@@ -7,7 +7,9 @@ import { useOutageChanges } from '../connectivity/page-reload';
 import {
   BackIcon,
   BookIcon,
+  ChevronIcon,
   ClockIcon,
+  ListIcon,
   NoteIcon,
   OfflineIcon,
   PhoneIcon,
@@ -16,19 +18,29 @@ import {
 } from '../icons';
 import { withoutReload } from '../link-click';
 import { formatBusinessDay, formatClock } from '../orders/format';
-import { pathForOwnerView } from '../view-url';
-import { ownerLogDay, ownerLogText, ownerLogWho } from './owner-log-text';
+import { pathForOwnerOrder, pathForOwnerView } from '../view-url';
+import {
+  orderFocusKey,
+  ownerLogDay,
+  ownerLogOrderId,
+  ownerLogText,
+  ownerLogWho,
+} from './owner-log-text';
 import './owner.css';
 import './owner-log.css';
 
 // Protokoll des Inhabers (Prototyp inhaber-protokoll, FA-12, FA-18, FA-13, FA-23): wer wann was an Karte, Zeiten,
-// Zonen und Personen geändert hat, vor allem die Annahme mit ihren Betriebsrechten. Nur lesen. Bestellungen und ihr
-// Verlauf stehen an der Bestellung, nicht hier. Ältere Änderungen kommen seitenweise über „Mehr laden“.
+// Zonen und Personen geändert hat, vor allem die Annahme mit ihren Betriebsrechten, und was an Bestellungen geschah
+// (Storno, Änderung, nicht abgeholt, Preis von Hand). Nur lesen; eine Bestell-Zeile öffnet die Bestellung zum Lesen.
+// Ältere Änderungen kommen seitenweise über „Mehr laden“.
 
-type AreaChoice = 'all' | OwnerLogArea;
+// Gewählter Bereich der Seite; der Rahmen merkt ihn sich für den Weg zurück aus einer Bestellung.
+export type OwnerLogAreaChoice = 'all' | OwnerLogArea;
+type AreaChoice = OwnerLogAreaChoice;
 
 const AREAS: readonly { readonly id: AreaChoice; readonly label: string }[] = [
   { id: 'all', label: 'Alles' },
+  { id: 'orders', label: 'Bestellungen' },
   { id: 'menu', label: 'Speisekarte' },
   { id: 'hours_zones', label: 'Zeiten und Zonen' },
   { id: 'ki_stop', label: 'KI und Stopp' },
@@ -36,6 +48,7 @@ const AREAS: readonly { readonly id: AreaChoice; readonly label: string }[] = [
 ];
 
 const AREA_ICON: Readonly<Record<OwnerLogArea, ReactNode>> = {
+  orders: <ListIcon />,
   menu: <BookIcon />,
   hours_zones: <ClockIcon />,
   ki_stop: <PhoneIcon />,
@@ -54,6 +67,15 @@ export interface OwnerLogProps {
   readonly onSessionExpired: () => void;
   // Gesetzt: oben steht der Weg zurück zur Übersicht des Bereichs.
   readonly onShowOverview?: () => void;
+  // Öffnet eine Bestellung zum Lesen; ohne sie bleiben auch Bestell-Zeilen reine Zeilen.
+  readonly onShowOrder?: (orderId: string) => void;
+  // Bereich beim Öffnen (Standard: alles); jede Wahl geht an `onAreaChange`.
+  readonly initialArea?: AreaChoice;
+  readonly onAreaChange?: (area: AreaChoice) => void;
+  // Zurück aus dieser Bestellung: Der Fokus geht auf ihre Zeile, fehlt sie, auf die Überschrift der Liste.
+  readonly returnToOrderId?: string | null;
+  // Der Rückweg ist verbraucht (nach dem ersten Abruf, auch wenn er scheiterte); danach springt der Fokus nie mehr.
+  readonly onReturnFocusDone?: () => void;
 }
 
 type LogState =
@@ -101,12 +123,20 @@ export function OwnerLog({
   now = () => new Date(),
   onSessionExpired,
   onShowOverview,
+  onShowOrder,
+  initialArea = 'all',
+  onAreaChange,
+  returnToOrderId = null,
+  onReturnFocusDone,
 }: OwnerLogProps) {
   const ids = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
-  const [area, setArea] = useState<AreaChoice>('all');
-  const [state, setState] = useState<LogState>({ kind: 'loading', area: 'all' });
+  const [area, setArea] = useState<AreaChoice>(initialArea);
+  const [state, setState] = useState<LogState>({ kind: 'loading', area: initialArea });
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Einmal nach dem ersten Stand: zurück auf die Zeile der Bestellung, aus der man kam.
+  const returnFocusRef = useRef(returnToOrderId);
   const [moreBusy, setMoreBusy] = useState(false);
   const [said, setSaid] = useState('');
   const retryFocusRef = useRef(false);
@@ -172,6 +202,25 @@ export function OwnerLog({
     listHeadingRef.current?.focus();
   }, [state]);
 
+  const onReturnFocusDoneRef = useRef(onReturnFocusDone);
+  useEffect(() => {
+    onReturnFocusDoneRef.current = onReturnFocusDone;
+  });
+
+  useEffect(() => {
+    const orderId = returnFocusRef.current;
+    if (state.kind === 'loading' || orderId === null) return;
+    returnFocusRef.current = null;
+    onReturnFocusDoneRef.current?.();
+    // Gescheitert: Der Fokus bleibt, wo er ist; ein späterer Abruf springt nicht ungefragt auf die Zeile.
+    if (state.kind === 'failed') return;
+    const row = rootRef.current?.querySelector<HTMLElement>(
+      `[data-focus-key="${CSS.escape(orderFocusKey(orderId))}"]`,
+    );
+    if (row === null || row === undefined) listHeadingRef.current?.focus();
+    else row.focus();
+  }, [state]);
+
   const offline = isOffline(connection);
   const blockedReason =
     connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
@@ -213,27 +262,52 @@ export function OwnerLog({
     setSaid('');
     announceRef.current = true;
     setArea(choice);
+    onAreaChange?.(choice);
   };
 
   const listId = `${ids}-log`;
   const ready = state.kind === 'ready' && state.area === area ? state : null;
   const failed = state.kind === 'failed' && state.area === area;
 
-  const row = (entry: OwnerLogEntry) => (
-    <li key={entry.id} className="setrow setrow--icon">
-      <span className="setrow__ic">{AREA_ICON[OWNER_LOG_AREA[entry.change.type]]}</span>
-      <div className="setrow__main">
-        <b>{ownerLogText(entry.change)}</b>
-        <span>
-          {formatClock(entry.at, timezone)} · {ownerLogWho(entry.actor)}
-          {entry.warning_confirmed ? ' · mit Warnung' : ''}
-        </span>
-      </div>
-    </li>
-  );
+  const row = (entry: OwnerLogEntry) => {
+    const content = (
+      <>
+        <span className="setrow__ic">{AREA_ICON[OWNER_LOG_AREA[entry.change.type]]}</span>
+        <div className="setrow__main">
+          <b>{ownerLogText(entry.change)}</b>
+          <span>
+            {formatClock(entry.at, timezone)} · {ownerLogWho(entry.actor)}
+            {entry.warning_confirmed ? ' · mit Warnung' : ''}
+          </span>
+        </div>
+      </>
+    );
+    const orderId = ownerLogOrderId(entry.change);
+    if (orderId === null || onShowOrder === undefined) {
+      return (
+        <li key={entry.id} className="setrow setrow--icon">
+          {content}
+        </li>
+      );
+    }
+    // Die ganze Zeile ist der Link, wie die Kacheln der Übersicht.
+    return (
+      <li key={entry.id}>
+        <a
+          className="setrow setrow--icon setrow--link"
+          href={pathForOwnerOrder(orderId)}
+          data-focus-key={orderFocusKey(orderId)}
+          onClick={withoutReload(() => onShowOrder(orderId))}
+        >
+          {content}
+          <ChevronIcon className="icon" />
+        </a>
+      </li>
+    );
+  };
 
   return (
-    <div className="owner-page owner-log">
+    <div className="owner-page owner-log" ref={rootRef}>
       <main className="page">
         <div className="page__title">
           {onShowOverview === undefined ? null : (

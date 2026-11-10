@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OwnerLogActor, OwnerLogChange } from '@fluvo/schemas';
 import { formatBusinessDay, formatCents } from '../orders/format';
-import { ownerLogDay, ownerLogText, ownerLogWho } from './owner-log-text';
+import { ownerLogDay, ownerLogOrderId, ownerLogText, ownerLogWho } from './owner-log-text';
 
 // Lesbare Sätze des Protokolls aus den Werten des Servers, an einer Stelle. Erfundene Namen.
 
@@ -245,6 +245,46 @@ describe('ownerLogText', () => {
     expect(sentence({ type: 'menu_item.archived', item: null })).toBe(
       'Ein Artikel von der Karte genommen',
     );
+  });
+});
+
+describe('ownerLogText for an order', () => {
+  const order = { id: 'bbbbbbbb-0000-4000-8000-000000000002', number: '0412' };
+
+  it('says what happened to an order, with the reason as a word', () => {
+    expect(sentence({ type: 'order.cancelled', order, reason: 'kunde_abgesagt' })).toBe(
+      'Bestellung 0412 storniert: Kunde hat abgesagt',
+    );
+    expect(sentence({ type: 'order.ended_unpaid', order, reason: 'nicht_abgeholt' })).toBe(
+      'Bestellung 0412: Nicht abgeholt',
+    );
+    expect(sentence({ type: 'order.ended_unpaid', order, reason: 'sonstiges' })).toBe(
+      'Bestellung 0412: Beendet ohne Übergabe',
+    );
+    expect(
+      sentence({ type: 'order.amended', order, revision: 2, manual_total_cleared: false }),
+    ).toBe('Bestellung 0412 geändert (Fassung 2)');
+    expect(
+      sentence({ type: 'order.amended', order, revision: 3, manual_total_cleared: true }),
+    ).toBe('Bestellung 0412 geändert (Fassung 3), Gesamtpreis von Hand entfallen');
+    expect(sentence({ type: 'order.created', order })).toBe(
+      'Gesamtpreis von Bestellung 0412 von Hand gesetzt',
+    );
+  });
+
+  it('says so when the number cannot be read', () => {
+    const gone = { ...order, number: null };
+    expect(sentence({ type: 'order.cancelled', order: gone, reason: 'fehleingabe' })).toBe(
+      'Eine Bestellung storniert: Fehleingabe oder doppelt angelegt',
+    );
+    expect(sentence({ type: 'order.created', order: gone })).toBe(
+      'Gesamtpreis einer Bestellung von Hand gesetzt',
+    );
+  });
+
+  it('gives the order to open only for a row of an order', () => {
+    expect(ownerLogOrderId({ type: 'order.created', order })).toBe(order.id);
+    expect(ownerLogOrderId({ type: 'menu_item.archived', item: 'Pizza Hawaii' })).toBeNull();
   });
 });
 

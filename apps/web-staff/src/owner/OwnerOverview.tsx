@@ -20,9 +20,15 @@ import {
 } from '../icons';
 import { withoutReload } from '../link-click';
 import { formatBusinessDay, formatCents, formatClock } from '../orders/format';
-import { pathForOwnerView } from '../view-url';
+import { pathForOwnerOrder, pathForOwnerView } from '../view-url';
 import { openingNowText } from './opening-now';
-import { ownerLogDay, ownerLogText, ownerLogWho } from './owner-log-text';
+import {
+  orderFocusKey,
+  ownerLogDay,
+  ownerLogOrderId,
+  ownerLogText,
+  ownerLogWho,
+} from './owner-log-text';
 import { UnclosedEarlierNote } from './UnclosedEarlierNote';
 
 // Übersicht des Inhaberbereichs (Prototyp inhaber-uebersicht), Handy zuerst: Läuft der Betrieb, wie läuft der Tag,
@@ -47,6 +53,11 @@ export interface OwnerOverviewProps {
   readonly onShowHours: () => void;
   readonly onShowStaff: () => void;
   readonly onShowLog: () => void;
+  // Öffnet eine Bestellung aus „Was die Annahme geändert hat“ zum Lesen.
+  readonly onShowOrder: (orderId: string) => void;
+  // Zurück aus dieser Bestellung: Der Fokus geht auf ihre Zeile im Abschnitt der Annahme, einmal.
+  readonly returnToOrderId?: string | null;
+  readonly onReturnFocusDone?: () => void;
   readonly onSessionExpired: () => void;
 }
 
@@ -144,6 +155,9 @@ export function OwnerOverview({
   onShowHours,
   onShowStaff,
   onShowLog,
+  onShowOrder,
+  returnToOrderId = null,
+  onReturnFocusDone,
   onSessionExpired,
 }: OwnerOverviewProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -222,17 +236,37 @@ export function OwnerOverview({
 
   // Was die Annahme zuletzt geändert hat. Scheitert es, fehlt der Abschnitt; das Protokoll bleibt über die Kachel.
   const [changes, setChanges] = useState<readonly OwnerLogEntry[]>([]);
+  // Zählt die beendeten Abrufe des Abschnitts; der erste verbraucht den Rückweg aus einer Bestellung.
+  const [changesRead, setChangesRead] = useState(0);
   useEffect(() => {
     let current = true;
     void logApi.readLog({ role: 'annahme', limit: ANNAHME_CHANGES_LIMIT }).then((result) => {
       if (!current) return;
       if (result.status === 'session_expired') onSessionExpiredRef.current();
       else if (result.status === 'ok') setChanges(result.page.entries);
+      setChangesRead((count) => count + 1);
     });
     return () => {
       current = false;
     };
   }, [backCount, logApi]);
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const returnFocusRef = useRef(returnToOrderId);
+  const onReturnFocusDoneRef = useRef(onReturnFocusDone);
+  useEffect(() => {
+    onReturnFocusDoneRef.current = onReturnFocusDone;
+  });
+  // Einmal nach dem ersten Abruf: auf die Zeile der Bestellung, aus der man kam; fehlt sie, bleibt der Fokus.
+  useEffect(() => {
+    const orderId = returnFocusRef.current;
+    if (changesRead === 0 || orderId === null) return;
+    returnFocusRef.current = null;
+    onReturnFocusDoneRef.current?.();
+    rootRef.current
+      ?.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(orderFocusKey(orderId))}"]`)
+      ?.focus();
+  }, [changesRead]);
 
   const offline = isOffline(connection);
   const opening =
@@ -245,7 +279,7 @@ export function OwnerOverview({
   const unclosed = day.kind === 'ready' ? day.summary.unclosed_earlier : null;
 
   return (
-    <div className="owner-page">
+    <div className="owner-page" ref={rootRef}>
       <main className="page">
         <div className="page__title">
           <h1 ref={headingRef} tabIndex={-1}>
@@ -443,8 +477,8 @@ export function OwnerOverview({
                 </a>
               </div>
               <ul className="setrows">
-                {changes.map((entry) => (
-                  <li key={entry.id} className="setrow">
+                {changes.map((entry) => {
+                  const content = (
                     <div className="setrow__main">
                       <b>{ownerLogText(entry.change)}</b>
                       <span>
@@ -452,8 +486,26 @@ export function OwnerOverview({
                         {entry.warning_confirmed ? ' · mit Warnung' : ''}
                       </span>
                     </div>
-                  </li>
-                ))}
+                  );
+                  const orderId = ownerLogOrderId(entry.change);
+                  return orderId === null ? (
+                    <li key={entry.id} className="setrow">
+                      {content}
+                    </li>
+                  ) : (
+                    <li key={entry.id}>
+                      <a
+                        className="setrow setrow--link"
+                        href={pathForOwnerOrder(orderId)}
+                        data-focus-key={orderFocusKey(orderId)}
+                        onClick={withoutReload(() => onShowOrder(orderId))}
+                      >
+                        {content}
+                        <ChevronIcon className="icon" />
+                      </a>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}

@@ -4,6 +4,7 @@ import type { OwnerDayApi } from '../api/owner-day';
 import type { OwnerHoursApi } from '../api/owner-hours';
 import type { OwnerLogApi } from '../api/owner-log';
 import type { OwnerMenuApi } from '../api/owner-menu';
+import type { OwnerOrderApi } from '../api/owner-order';
 import type { OrdersApi } from '../api/orders';
 import type { OwnerStaffApi } from '../api/owner-staff';
 import type { OwnerZonesApi } from '../api/owner-zones';
@@ -12,7 +13,8 @@ import type { OwnerView } from '../view-url';
 import type { OwnerLeave } from './owner-leave';
 import { OwnerClosing } from './OwnerClosing';
 import { OwnerHours } from './OwnerHours';
-import { OwnerLog } from './OwnerLog';
+import { OwnerLog, type OwnerLogAreaChoice } from './OwnerLog';
+import { OwnerOrder } from './OwnerOrder';
 import { OwnerOverview } from './OwnerOverview';
 import { OwnerProfile } from './OwnerProfile';
 import { OwnerShell } from './OwnerShell';
@@ -36,11 +38,24 @@ export interface OwnerPagesProps {
   readonly hoursApi: OwnerHoursApi;
   readonly staffApi: OwnerStaffApi;
   readonly logApi: OwnerLogApi;
+  readonly orderApi: OwnerOrderApi;
+  // Gezeigte Bestellung der Lese-Ansicht; `null`, solange keine offen ist.
+  readonly orderId: string | null;
+  // Woher die Bestellung geöffnet wurde und der Weg zurück dorthin.
+  readonly orderBackTo: 'log' | 'overview';
+  readonly onOrderBack: () => void;
+  // Gewählter Bereich des Protokolls und die Bestellung, auf deren Zeile der Fokus beim Zurückkommen geht.
+  readonly logArea: OwnerLogAreaChoice;
+  readonly onLogAreaChange: (area: OwnerLogAreaChoice) => void;
+  readonly returnToOrderId: string | null;
+  // Der Rückweg ist verbraucht; ein späteres Zurück/Vor springt nicht erneut.
+  readonly onReturnFocusDone: () => void;
   readonly connection: ConnectionStatus;
   readonly leave: OwnerLeave;
   readonly onLeave: () => void;
   readonly onNavigate: (view: OwnerView) => void;
   readonly onShowClosing: (day: string | null) => void;
+  readonly onShowOrder: (orderId: string, from: 'log' | 'overview') => void;
   readonly onSessionExpired: () => void;
   // Blatt offen: Kopf, Hinweise und Leiste des Rahmens werden inert (Dialog-Muster).
   readonly onSheetChange: (open: boolean) => void;
@@ -58,11 +73,20 @@ export function OwnerPages({
   hoursApi,
   staffApi,
   logApi,
+  orderApi,
+  orderId,
+  orderBackTo,
+  onOrderBack,
+  logArea,
+  onLogAreaChange,
+  returnToOrderId,
+  onReturnFocusDone,
   connection,
   leave,
   onLeave,
   onNavigate,
   onShowClosing,
+  onShowOrder,
   onSessionExpired,
   onSheetChange,
 }: OwnerPagesProps) {
@@ -82,6 +106,9 @@ export function OwnerPages({
           onShowHours={() => onNavigate('hours')}
           onShowStaff={() => onNavigate('staff')}
           onShowLog={() => onNavigate('log')}
+          onShowOrder={(id) => onShowOrder(id, 'overview')}
+          returnToOrderId={returnToOrderId}
+          onReturnFocusDone={onReturnFocusDone}
           onSessionExpired={onSessionExpired}
         />
       );
@@ -153,6 +180,25 @@ export function OwnerPages({
           timezone={session.timezone}
           onSessionExpired={onSessionExpired}
           onShowOverview={() => onNavigate('overview')}
+          onShowOrder={(id) => onShowOrder(id, 'log')}
+          initialArea={logArea}
+          onAreaChange={onLogAreaChange}
+          returnToOrderId={returnToOrderId}
+          onReturnFocusDone={onReturnFocusDone}
+        />
+      );
+    case 'order':
+      // Je Bestellung eine eigene Seite: ein Wechsel beginnt mit leerem Stand und Fokus auf der Überschrift.
+      return orderId === null ? null : (
+        <OwnerOrder
+          key={orderId}
+          api={orderApi}
+          orderId={orderId}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
+          backTo={orderBackTo}
+          onBack={onOrderBack}
         />
       );
     case 'profile':

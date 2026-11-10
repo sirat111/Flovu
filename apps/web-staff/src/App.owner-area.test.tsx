@@ -5,6 +5,7 @@ import type { AppProps } from './App';
 import type { OwnerClosingApi } from './api/owner-closing';
 import type { OwnerDayApi } from './api/owner-day';
 import type { OwnerLogApi } from './api/owner-log';
+import type { OwnerOrderApi } from './api/owner-order';
 import type { OwnerStaffApi } from './api/owner-staff';
 import type { OwnerMenuApi } from './api/owner-menu';
 import {
@@ -997,5 +998,149 @@ describe('Seiten des Inhaberbereichs', () => {
       await screen.findByRole('heading', { level: 1, name: /^Tagesabschluss Mo\., 5\.10\./ }),
     ).toBeDefined();
     expect(window.location.pathname).toBe('/inhaber/tagesabschluss/2026-10-05');
+  });
+});
+
+describe('App: Bestellung aus dem Protokoll', () => {
+  const ORDER_ID = 'bbbbbbbb-0000-4000-8000-000000000002';
+  const ORDER_PATH = `/inhaber/protokoll/bestellung/${ORDER_ID}`;
+  const logWithOrder: OwnerLogApi = {
+    readLog: async () => ({
+      status: 'ok',
+      page: {
+        entries: [
+          {
+            id: 'aaaaaaaa-0000-4000-8000-000000000001',
+            at: '2026-10-06T09:34:00.000Z',
+            area: 'orders',
+            actor: { kind: 'staff', name: 'Jana (erfunden)', role: 'annahme' },
+            warning_confirmed: false,
+            change: {
+              type: 'order.cancelled',
+              order: { id: ORDER_ID, number: '0412' },
+              reason: 'kunde_abgesagt',
+            },
+          },
+        ],
+        next: null,
+      },
+    }),
+  };
+  const orderApi: OwnerOrderApi = {
+    readOrder: async () => ({
+      status: 'ok',
+      view: {
+        order: {
+          id: ORDER_ID,
+          order_number: '0412',
+          order_type: 'pickup',
+          status: 'cancelled',
+          channel: 'manual',
+          acknowledged: true,
+          is_preorder: false,
+          is_test: false,
+          current_revision: 1,
+          business_date: '2026-10-06',
+          received_at: '2026-10-06T09:02:00.000Z',
+          due_at: null,
+          confirmed_minutes: null,
+          subtotal_cents: 0,
+          total_cents: 0,
+          manual_total: null,
+          positions: [],
+          customer: null,
+          delivery: null,
+          delivery_address_pending: false,
+          ended_at: '2026-10-06T09:34:00.000Z',
+          reason_code: 'kunde_abgesagt',
+        },
+        history: { entries: [], omitted: 0 },
+      },
+    }),
+  };
+
+  it('öffnet die Bestellung aus dem Protokoll unter eigener Adresse, Zurück führt ins Protokoll', async () => {
+    atOwnerArea(pathForOwnerView('log'));
+    renderApp(fakeAuth(sessionOf(OWNER)), { ownerLogApi: logWithOrder, ownerOrderApi: orderApi });
+    await screen.findByRole('heading', { level: 1, name: 'Protokoll' });
+
+    fireEvent.click(
+      await screen.findByRole('link', { name: /Bestellung 0412 storniert: Kunde hat abgesagt/ }),
+      { button: 0 },
+    );
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bestellung 0412' })).toBeDefined();
+    expect(window.location.pathname).toBe(ORDER_PATH);
+    expect(document.title).toBe('Bestellung · Inhaber · fluvo');
+
+    window.history.back();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Protokoll' })).toBeDefined();
+    expect(window.location.pathname).toBe(pathForOwnerView('log'));
+  });
+
+  it('Zurück aus der Bestellung behält den Bereich „Bestellungen“ und setzt den Fokus auf ihre Zeile', async () => {
+    atOwnerArea(pathForOwnerView('log'));
+    renderApp(fakeAuth(sessionOf(OWNER)), { ownerLogApi: logWithOrder, ownerOrderApi: orderApi });
+    await screen.findByRole('heading', { level: 1, name: 'Protokoll' });
+    const chips = () => screen.getByRole('group', { name: 'Bereich wählen' });
+    fireEvent.click(within(chips()).getByRole('button', { name: 'Bestellungen' }));
+    await waitFor(() =>
+      expect(
+        within(chips()).getByRole('button', { name: 'Bestellungen' }).getAttribute('aria-pressed'),
+      ).toBe('true'),
+    );
+    fireEvent.click(
+      await screen.findByRole('link', { name: /Bestellung 0412 storniert: Kunde hat abgesagt/ }),
+      { button: 0 },
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Bestellung 0412' });
+    const historyLength = window.history.length;
+
+    fireEvent.click(screen.getByRole('link', { name: 'Protokoll' }), { button: 0 });
+
+    await screen.findByRole('heading', { level: 1, name: 'Protokoll' });
+    expect(window.location.pathname).toBe(pathForOwnerView('log'));
+    // Zurück im Verlauf, kein neuer Eintrag.
+    expect(window.history.length).toBe(historyLength);
+    expect(
+      within(chips()).getByRole('button', { name: 'Bestellungen' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    const row = await screen.findByRole('link', {
+      name: /Bestellung 0412 storniert: Kunde hat abgesagt/,
+    });
+    await waitFor(() => expect(document.activeElement).toBe(row));
+  });
+
+  it('Zurück aus einer Bestellung der Übersicht führt in die Übersicht und auf ihre Zeile', async () => {
+    atOwnerArea();
+    renderApp(fakeAuth(sessionOf(OWNER)), { ownerLogApi: logWithOrder, ownerOrderApi: orderApi });
+    await findOwnerArea();
+    fireEvent.click(
+      await screen.findByRole('link', { name: /Bestellung 0412 storniert: Kunde hat abgesagt/ }),
+      { button: 0 },
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Bestellung 0412' });
+    expect(window.location.pathname).toBe(ORDER_PATH);
+    const historyLength = window.history.length;
+
+    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Übersicht' }), {
+      button: 0,
+    });
+
+    await findOwnerArea();
+    expect(window.location.pathname).toBe(OWNER_PATH);
+    expect(window.history.length).toBe(historyLength);
+    const row = await screen.findByRole('link', {
+      name: /Bestellung 0412 storniert: Kunde hat abgesagt/,
+    });
+    await waitFor(() => expect(document.activeElement).toBe(row));
+  });
+
+  it('bleibt nach dem Neuladen auf der Bestellung', async () => {
+    atOwnerArea(ORDER_PATH);
+    renderApp(fakeAuth(sessionOf(OWNER)), { ownerLogApi: logWithOrder, ownerOrderApi: orderApi });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bestellung 0412' })).toBeDefined();
+    expect(window.location.pathname).toBe(ORDER_PATH);
   });
 });
