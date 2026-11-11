@@ -4,7 +4,7 @@ Stand: 2026-11-05 · Gepflegt vom Agenten `doc-updater`. (Die Verlaufs-Historie 
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
-**Vollständig beantwortete Fragen** stehen in [open-questions-erledigt.md](open-questions-erledigt.md) — mit Datum und ADR-Verweis. Hier bleiben nur die **offenen** und **teilweise beantworteten** Fragen. Die Nummern Qn bleiben unverändert; neue Fragen bekommen die nächste freie Nummer. Q1–Q8 stammen aus der Briefing-Analyse vom 2026-09-18, Q13–Q21 aus der K1-Konzeptarbeit (AP-003). Beantwortet und ausgelagert: Q13, Q27, Q28, Q31, Q35, Q36, Q40, Q42, Q58.
+**Vollständig beantwortete Fragen** stehen in [open-questions-erledigt.md](open-questions-erledigt.md) — mit Datum und ADR-Verweis. Hier bleiben nur die **offenen** und **teilweise beantworteten** Fragen. Die Nummern Qn bleiben unverändert; neue Fragen bekommen die nächste freie Nummer.
 
 ---
 
@@ -86,6 +86,7 @@ Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an de
 - Ist die unbegrenzte **Haltedauer gesperrter Entwürfe** mit Kundenangaben auf dem Tablet ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)) mit der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) vereinbar, oder braucht es eine Höchstdauer?
 - **AP-078 S3 (2026-11-04):** Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg — reicht das als Nachweis? Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen?
 - **Lese-Stand für den Ausfall (ADR 0051):** Er legt auf dem geteilten Tablet Adresse ohne PLZ, Gerichte mit „ohne" und Bestell-/Positionsnotizen als Freitext (ohne Name/Rufnummer) bis Geschäftstagsende bzw. 16 h ab. (1) Rechtsgrundlage, Art. 9 bei „ohne Nüsse"/Allergie-Notizen, Verarbeitungsverzeichnis, Hinweis an die Annahme für Notizen? (2) Reicht Löschen erst bei Zugriff ohne Netz? (3) Verzicht auf App-Verschlüsselung, wenn Geräteverschlüsselung und Bildschirmsperre Pflicht fürs Restaurant sind? (4) Anzeige nach Neustart ohne Sitzungsprüfung zulässig? (5) Betroffenenlöschung per Rufnummer findet diese Notizen auf dem Gerät nicht — sie verfallen nur über die Fristen.
+- **Sicherungen der Pilot-Datenbank (Q87):** Höchstdauer (Art. 5 Abs. 1 lit. e)? Reicht es nach Art. 17, Gelöschtes bis zum Ablauf in Sicherungen zu lassen, wenn es nach einem Rückspielen erneut gelöscht wird, und wie lange darf dafür ein personenfreies Löschregister bleiben? Gilt die Auskunft (Art. 15) auch für Sicherungen? Wie lange darf eine defekte Datenbank liegen?
 **Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage/Hinweis) und Löschfrist als Einstellung je Restaurant. Der Löschweg (Q45) darf nicht nur an der Rufnummer ansetzen (AP-023 schreibt eine Lieferadresse ohne Rufnummer).
 **Wer:** Anwalt (alle genannten Fristen/Rechtsfragen). Sirat leitet weiter.
 
@@ -204,7 +205,7 @@ Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_it
 **Wer:** Entwicklung, mit der **Onboarding-Scheibe** (FA-20).
 
 ### Q45 · Löschweg Klasse a und Betroffenenrechte als eigene Scheibe
-`order_customer_details` (Klasse a) wird getrennt angelegt, aber der **Löschweg** (ganze Zeile entfernen, Beleg bleibt) und die **Betroffenenrechte** (Auskunft, Löschung per Rufnummer, auch über `known_delivery_places`/`customers`) sind noch nicht gebaut. Gehört in eine **eigene Scheibe**, mit den Löschfristen (Anwalt A1–A6, Q10). Der Löschweg darf nicht nur an der Rufnummer ansetzen (AP-023: Lieferadresse ohne Rufnummer); Positionsnotizen (`order_item_notes`) mit aufnehmen (Löschung über alle Fassungen).
+`order_customer_details` (Klasse a) wird getrennt angelegt, aber der **Löschweg** (ganze Zeile entfernen, Beleg bleibt) und die **Betroffenenrechte** (Auskunft, Löschung per Rufnummer, auch über `known_delivery_places`/`customers`) sind noch nicht gebaut. Gehört in eine **eigene Scheibe**, mit den Löschfristen (Anwalt A1–A6, Q10). Der Löschweg darf nicht nur an der Rufnummer ansetzen (AP-023: Lieferadresse ohne Rufnummer); Positionsnotizen (`order_item_notes`) mit aufnehmen (Löschung über alle Fassungen). Löschkonzept und Löschjob müssen Sicherungen einbeziehen; um Löschanfragen nach einem Rückspielen nachzuholen, braucht es ein personenfreies Löschregister (Q87).
 **Eingeplant: AP-088.**
 **Beide Wege offen halten:** Löschung tabellen-/regelscharf (Klasse a), Beleg (b) bleibt; Fristen als Einstellung.
 **Wer:** Entwicklung / `architect` / Sirat, eigene Scheibe (hängt an Q10/A1–A6).
@@ -455,3 +456,10 @@ Seit AP-084 ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag 20
 ### Q86 · E2E-Tests in der GitHub-CI
 Die Oberflächen-Tests (Playwright) laufen nur lokal, Fehler fallen erst vor der Vorführung auf. In der CI würden sie jeden Lauf verlängern; die Laufzeit ist nicht gemessen.
 **Wer:** Sirat, ja oder nein.
+
+### Q87 · Datensicherung der Pilot-Datenbank: Rhythmus, zweiter Ort, Ernstfall und GoBD
+Gesichert wird heute von Hand vor jedem Update (`pnpm db:backup`, `docs/entwicklung.md` §9), nur auf dem verschlüsselten Systemlaufwerk. Das reicht, solange dort nur die Karte liegt.
+**Fragen an die Steuerberaterin:** Welcher Rhythmus, sobald Bestellungen erfasst werden? Was gilt für Bestellungen, die nach einem Rückspielen fehlen? Wie lange bleibt eine defekte Datenbank mit Belegen aufbewahrt? Später: TSE-Signaturen ohne zugehörige Bestellung, doppelte Bestellnummern nach dem Rückspielen (Q69).
+**Frage an Sirat:** Zweiter Ort für Sicherungen — eigener verschlüsselter Datenträger oder EU-Cloud mit AVV (neuer Unterauftragsverarbeiter)?
+**Beide Wege offen halten:** Ort und Rhythmus als Einstellung; Löschregister personenfrei.
+**Wer:** Steuerberaterin (GoBD), Sirat (Ort); Löschfragen beim Anwalt (Q10).

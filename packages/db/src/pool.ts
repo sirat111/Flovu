@@ -13,7 +13,7 @@ import * as schema from './schema/index.js';
 
 // Eine Aktion soll nach wenigen Sekunden laut scheitern statt an einer Sperre zu haengen.
 // positive(): 0 hiesse in PostgreSQL "kein Limit" — das Gegenteil der Absicht.
-const TIMEOUT_FIELDS = {
+export const TIMEOUT_FIELDS = {
   FLUVO_LOCK_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   FLUVO_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
   // Abstand des Client-Limits zum Server-Limit. Tests verkuerzen ihn, um das Client-Limit ohne lange
@@ -132,13 +132,17 @@ export interface PoolErrorLogEntry {
 const SAFE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const SAFE_CODE = /^[A-Z0-9_]{1,32}$/;
 
-function errorLogEntry(event: PoolErrorLogEntry['event'], error: unknown): PoolErrorLogEntry {
-  if (!(error instanceof Error)) return { event, name: 'unknown' };
+export function safeErrorParts(error: unknown): { readonly name: string; readonly code?: string } {
+  if (!(error instanceof Error)) return { name: 'unknown' };
   const name = SAFE_NAME.test(error.name) ? error.name : 'unknown';
   const code: unknown = 'code' in error ? error.code : undefined;
-  if (code === undefined) return { event, name };
+  if (code === undefined) return { name };
   const safeCode = typeof code === 'string' && SAFE_CODE.test(code) ? code : 'unknown';
-  return { event, name, code: safeCode };
+  return { name, code: safeCode };
+}
+
+function errorLogEntry(event: PoolErrorLogEntry['event'], error: unknown): PoolErrorLogEntry {
+  return { event, ...safeErrorParts(error) };
 }
 
 function writeToStderr(entry: PoolErrorLogEntry): void {

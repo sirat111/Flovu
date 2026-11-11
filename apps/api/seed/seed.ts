@@ -17,7 +17,7 @@ const print = (text: string): void => {
   process.stdout.write(`${text}\n`);
 };
 
-assertLocalTestDatabase({ PGHOST: process.env['PGHOST'], PGDATABASE: process.env['PGDATABASE'] });
+assertLocalTestDatabase(process.env);
 const closedNow = process.argv.includes('--closed');
 const migrator = await connectOrFail(newMigratorClient());
 try {

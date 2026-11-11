@@ -1,6 +1,13 @@
 // Zentrale Datenformen (Zod). Eine Definition je Datenform; Typen per z.infer.
 
-export { TenantSchema, type Tenant } from './tenant.js';
+export {
+  CreateTenantInputSchema,
+  type CreateTenantInput,
+  TenantCreatedPayloadSchema,
+  type TenantCreatedPayload,
+  TenantSchema,
+  type Tenant,
+} from './tenant.js';
 export {
   ActorSchema,
   type Actor,

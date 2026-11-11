@@ -1,7 +1,17 @@
-// PreToolUse (Bash|PowerShell): hält gefährliche Befehle auf und prüft vor einem Commit
-// die vorgemerkten Änderungen auf Geheimnisse. Exit 2 = blockieren.
+// PreToolUse (Bash|PowerShell): hält gefährliche Befehle auf, auch alles, was die echten Pilot-Daten
+// berührt, und prüft vor einem Commit die vorgemerkten Änderungen auf Geheimnisse. Exit 2 = blockieren.
 import { spawnSync } from 'node:child_process';
-import { readInput, projectDir, reject, findSecrets } from './lib.mjs';
+import {
+  readInput,
+  projectDir,
+  reject,
+  findSecrets,
+  sessionInPilotCopy,
+  PILOT_NAME,
+  BACKUP_DIR_NAME,
+  DUMP_FILE,
+  PILOT_ONLY_SIRAT,
+} from './lib.mjs';
 
 const input = readInput();
 const cmd = String((input.tool_input || {}).command || '');
@@ -25,6 +35,25 @@ if (/\b(drizzle-kit\s+push|db:push)\b/i.test(cmd)) {
 }
 if (/\b(drop\s+database|dropdb)\b/i.test(cmd)) {
   findings.push('Datenbank löschen: nur durch Sirat.');
+}
+
+// Docker-Speicher löschen kann die echte Pilot-Karte vernichten, egal aus welchem Ordner. Der Hook sieht
+// nur den Befehl des Agenten, nicht die Kindprozesse: `pnpm db:reset` (intern `docker compose down -v`)
+// bleibt erlaubt, die Werkzeug-Tests unter tools/pilot-db und tools/db-guard rufen Ersatz-Docker auf.
+const dockerDeletesStorage =
+  /\bdocker\b[^|;&\n]*\bvolume\s+(?:rm|remove|prune)\b/i.test(cmd) ||
+  /\bdocker\b[^|;&\n]*\bsystem\s+prune\b[^|;&\n]*\s--volumes\b/i.test(cmd) ||
+  /\bdocker(?:-compose\b|\b[^|;&\n]*\bcompose\b)[^|;&\n]*\bdown\b[^|;&\n]*\s(?:--volumes\b|-[a-z]*v)/i.test(cmd);
+if (dockerDeletesStorage) {
+  findings.push('Docker-Speicher löschen (volume rm/prune, system prune --volumes, compose down -v): nur durch Sirat — das könnte die echte Pilot-Karte löschen. In der Entwicklung `pnpm db:reset` oder `pnpm db:down` nehmen.');
+}
+
+// Pilot-Kopie und Sicherungen (lib.mjs, docs/entwicklung.md §9): jeder Befehl, der sie nennt, ist gesperrt —
+// auch Proben mit `fluvo-pilot` im Projektnamen; Proben nehmen deshalb einen Namen ohne „fluvo-pilot".
+// Der Sicherungsordner hat keinen festen Namen, daher auch kein Auflösen von FLUVO_BACKUP_DIR.
+const backupDirVariable = /\$\{?FLUVO_BACKUP_DIR\b|\$env:FLUVO_BACKUP_DIR\b|%FLUVO_BACKUP_DIR%/i;
+if (sessionInPilotCopy(input) || PILOT_NAME.test(cmd) || BACKUP_DIR_NAME.test(cmd) || DUMP_FILE.test(cmd) || backupDirVariable.test(cmd)) {
+  findings.push(PILOT_ONLY_SIRAT);
 }
 
 // Business Brain: von hier aus nur lesen

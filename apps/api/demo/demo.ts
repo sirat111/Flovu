@@ -1001,7 +1001,7 @@ async function demoAcknowledge(migrator: Parameters<typeof seedTenant>[0]): Prom
 }
 
 async function main(): Promise<void> {
-  assertLocalTestDatabase({ PGHOST: process.env['PGHOST'], PGDATABASE: process.env['PGDATABASE'] });
+  assertLocalTestDatabase(process.env);
   const migrator = await connectOrFail(newMigratorClient());
   const app = buildApp({ deps });
   try {

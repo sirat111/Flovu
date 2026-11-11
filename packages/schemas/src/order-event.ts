@@ -74,6 +74,8 @@ export const OrderEventTypeSchema = z.enum([
   'closure.added',
   'closure.removed',
   'menu_item.price_size_assigned',
+  // Restaurant angelegt (Betreiber-Skript, ADR 0026); Payload `TenantCreatedPayloadSchema`.
+  'tenant.created',
 ]);
 export type OrderEventType = z.infer<typeof OrderEventTypeSchema>;
 
