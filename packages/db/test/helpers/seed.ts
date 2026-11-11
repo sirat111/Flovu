@@ -149,7 +149,7 @@ export async function seedEventDispatch(
   migrator: Client,
   tenantId: string,
   eventId: string,
-  status: 'pending' | 'dispatched' = 'pending',
+  status: 'pending' | 'dispatched' | 'failed' = 'pending',
 ): Promise<void> {
   await migrator.query('begin');
   try {
