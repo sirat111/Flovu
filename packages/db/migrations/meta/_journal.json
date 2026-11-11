@@ -246,6 +246,13 @@
       "when": 1794417851618,
       "tag": "0034_menu_item_variants_active_size",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1794433903476,
+      "tag": "0035_event_dispatch_scan",
+      "breakpoints": true
     }
   ]
 }
