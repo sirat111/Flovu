@@ -1,5 +1,5 @@
 import type { Tx } from '@fluvo/db';
-import type { DispatchedEvent, OrderEventType } from '@fluvo/schemas';
+import { ModuleKeySchema, type DispatchedEvent, type OrderEventType } from '@fluvo/schemas';
 
 // Anmeldung der Modul-Handler beim Verteiler (ADR 0056 Punkt 4). `apps/api` meldet jedes Modul mit
 // seinem Entitlement-Schluessel an; das Modul registriert in seinem `ModuleContext` Handler je
@@ -36,6 +36,11 @@ export function createEventRegistry(): EventRegistry {
   const modules: RegisteredModule[] = [];
   return {
     module(key, register) {
+      // Ein ungueltiger Schluessel ist ein Programmierfehler der Verdrahtung: laut beim Start, statt
+      // spaeter einen Fehlercode zu bilden, den die Datenbank ablehnt.
+      if (!ModuleKeySchema.safeParse(key).success) {
+        throw new Error('createEventRegistry: invalid module key');
+      }
       const handlers: RegisteredHandler[] = [];
       register({
         events: {

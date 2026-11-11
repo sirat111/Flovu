@@ -43,14 +43,20 @@ export type EventDispatch = z.infer<typeof EventDispatchSchema>;
 export const DispatchErrorCodeSchema = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/);
 export type DispatchErrorCode = z.infer<typeof DispatchErrorCodeSchema>;
 
+// Schluessel, unter dem ein Modul beim Verteiler angemeldet ist (zugleich sein Entitlement-Schluessel).
+// Er steht im Fehlercode `<schluessel>:handler_failed`; das Muster haelt diesen Code immer innerhalb
+// von `DispatchErrorCodeSchema`.
+export const ModuleKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
+export type ModuleKey = z.infer<typeof ModuleKeySchema>;
+
 // Ein Ereignis, wie der Verteiler es den Modul-Handlern uebergibt: die Zeile aus dem Log, gelesen und an
 // der Grenze geprueft. `order_id` und `seq` sind bei Ereignissen ohne Bestellbezug null.
 export const DispatchedEventSchema = z
   .object({
-    id: z.guid(),
-    tenant_id: z.guid(),
+    id: z.uuid(),
+    tenant_id: z.uuid(),
     type: OrderEventTypeSchema,
-    order_id: z.guid().nullable(),
+    order_id: z.uuid().nullable(),
     seq: z.number().int().positive().nullable(),
     payload: z.record(z.string(), z.unknown()).nullable(),
     actor: ActorSchema,

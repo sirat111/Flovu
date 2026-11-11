@@ -21,8 +21,8 @@ import {
 
 // Fehlerbuchfuehrung des Verteilers (ADR 0056 Punkt 2 und 8): Wirft ein Handler, rollt die
 // Tenant-Transaktion zurueck — seine Wirkungen verschwinden, die Zeile bleibt `pending`. In einer
-// eigenen, kurzen Transaktion danach steigen `attempts`, `last_error_code` (nur ein Code, nie die
-// Meldung) und `next_attempt_at` = jetzt + 10 s. Vorher wird nicht erneut versucht. Nach dem fuenften
+// eigenen, kurzen Transaktion danach steigen `attempts`, `last_error_code` (`<modul>:handler_failed`
+// fuer das erste gescheiterte Modul in Anmeldereihenfolge, nie Meldung oder Fehlername) und `next_attempt_at` = jetzt + 10 s. Vorher wird nicht erneut versucht. Nach dem fuenften
 // Fehlschlag ist die Zeile `failed`, wird nicht mehr versucht und bleibt sichtbar. `dispatched` erst,
 // wenn alle Handler eines Ereignisses erfolgreich waren. Die Uhr wird hereingereicht, keine Wartezeit.
 
@@ -83,7 +83,7 @@ describe('runDispatchPass books handler failures without losing them', () => {
     expect(state?.dispatched_at).toBeNull();
   });
 
-  it('the failure is counted after the rollback: one attempt, an error code, the next attempt ten seconds later', async () => {
+  it('the failure is counted after the rollback: one attempt, the code of the failing module, the next attempt ten seconds later', async () => {
     const tenant = await freshTenant(migrator, 'Zaehlung');
     const eventId = await recordUnboundEvent(tenant.id);
 
@@ -99,7 +99,7 @@ describe('runDispatchPass books handler failures without losing them', () => {
     const state = await outboxState(app, tenant.id, eventId);
     expect(state?.status).toBe('pending');
     expect(state?.attempts).toBe(1);
-    expect(DispatchErrorCodeSchema.safeParse(state?.last_error_code).success).toBe(true);
+    expect(state?.last_error_code).toBe('printing:handler_failed');
     expect(state?.next_attempt_at?.getTime()).toBe(secondsAfter(T0, 10).getTime());
     expect(state?.dispatched_at).toBeNull();
   });
@@ -161,7 +161,7 @@ describe('runDispatchPass books handler failures without losing them', () => {
     const failed = await outboxState(app, tenant.id, eventId);
     expect(failed?.status).toBe('failed');
     expect(failed?.attempts).toBe(5);
-    expect(DispatchErrorCodeSchema.safeParse(failed?.last_error_code).success).toBe(true);
+    expect(failed?.last_error_code).toBe('printing:handler_failed');
     expect(failed?.dispatched_at).toBeNull();
 
     const later = await runDispatchPass(registry, passDeps(secondsAfter(T0, 50), [tenant.id]));
@@ -233,9 +233,60 @@ describe('runDispatchPass books handler failures without losing them', () => {
       expect(state?.attempts).toBe(1);
       const code = state?.last_error_code ?? '';
       expect(DispatchErrorCodeSchema.safeParse(code).success).toBe(true);
+      expect(code).toBe('printing:handler_failed');
       for (const fragment of ['Erika', 'Mustermann', '23125', 'Musterweg', '4930']) {
         expect(code).not.toContain(fragment);
       }
     }
+  });
+
+  it('the code names the first failing module in registration order', async () => {
+    const tenant = await freshTenant(migrator, 'Modul im Code');
+    const secondFails = await recordUnboundEvent(tenant.id);
+    const bothFail = await recordUnboundEvent(tenant.id);
+
+    const registry = createEventRegistry();
+    registry.module('printing', (ctx) => {
+      ctx.events.on('*', async (_tx, event) => {
+        if (event.id === bothFail) throw new Error('printer queue unavailable');
+      });
+    });
+    registry.module('kitchen', (ctx) => {
+      ctx.events.on('*', async () => {
+        throw new Error('display unavailable');
+      });
+    });
+
+    await runDispatchPass(registry, passDeps(T0, [tenant.id]));
+
+    expect((await outboxState(app, tenant.id, secondFails))?.last_error_code).toBe(
+      'kitchen:handler_failed',
+    );
+    expect((await outboxState(app, tenant.id, bothFail))?.last_error_code).toBe(
+      'printing:handler_failed',
+    );
+  });
+
+  it('the code carries neither the message nor the name of the error', async () => {
+    const tenant = await freshTenant(migrator, 'Fehlername');
+    const eventId = await recordUnboundEvent(tenant.id);
+
+    // Ein Fehlername, der wie ein gueltiger Code aussieht und doch einen erfundenen Namen traegt.
+    class ErikaMustermannError extends Error {
+      override name = 'ErikaMustermannError';
+    }
+    const registry = createEventRegistry();
+    registry.module('printing', (ctx) => {
+      ctx.events.on('*', async () => {
+        throw new ErikaMustermannError('printer_offline');
+      });
+    });
+
+    await runDispatchPass(registry, passDeps(T0, [tenant.id]));
+
+    const code = (await outboxState(app, tenant.id, eventId))?.last_error_code ?? '';
+    expect(code).toBe('printing:handler_failed');
+    expect(code).not.toContain('Erika');
+    expect(code).not.toContain('printer_offline');
   });
 });

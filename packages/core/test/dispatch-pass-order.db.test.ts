@@ -5,6 +5,7 @@ import { TUESDAY_NOON_BERLIN } from './helpers/clock.js';
 import {
   freshTenant,
   outboxState,
+  type OutboxState,
   passDeps,
   recordUnboundEvent,
   secondsAfter,
@@ -15,8 +16,9 @@ import {
 // Reihenfolge je Bestellung (ADR 0056 Punkt 2): Je Tenant wird nach `seq` aufsteigend zugestellt. Ein
 // noch offenes aelteres Ereignis derselben Bestellung haelt die juengeren zurueck, auch solange es
 // auf seinen naechsten Versuch wartet; keine `dispatched`-Markierung springt ueber eine offene Luecke.
-// Andere Bestellungen desselben Tenants laufen weiter; Ereignisse ohne Bestellbezug werden einzeln
-// zugestellt.
+// Ist das aeltere endgueltig `failed`, enden die juengeren derselben Bestellung im naechsten Durchlauf
+// ebenfalls `failed` mit `blocked_by_failed`, ohne Versuch und ohne Handler. Andere Bestellungen
+// desselben Tenants laufen weiter; Ereignisse ohne Bestellbezug werden einzeln zugestellt.
 
 const T0 = TUESDAY_NOON_BERLIN;
 
@@ -161,5 +163,67 @@ describe('runDispatchPass keeps the order of each order’s events', () => {
     expect(summary).toMatchObject({ dispatched: 1, errored: 1 });
     expect((await outboxState(app, tenant.id, laterId))?.status).toBe('dispatched');
     expect((await outboxState(app, tenant.id, failingId))?.status).toBe('pending');
+  });
+
+  it('once the older event has failed for good, the younger events of its order end failed as blocked, unseen by any handler, while another order runs on', async () => {
+    const tenant = await freshTenant(migrator, 'Festhaengender Schwanz');
+    const x = await seedOrderWithEvents(migrator, tenant.id, [
+      'order.created',
+      'order.amended',
+      'order.note_changed',
+    ]);
+    const y = await seedOrderWithEvents(migrator, tenant.id, ['order.created']);
+    const failingId = x.eventIds[0] ?? '';
+    const younger = x.eventIds.slice(1);
+
+    const arrivals: Arrival[] = [];
+    const registry = createEventRegistry();
+    registry.module('printing', (ctx) => {
+      ctx.events.on('*', async (_tx, event) => {
+        if (event.id === failingId) throw new Error('printer queue unavailable');
+        arrivals.push(arrivalOf(event));
+      });
+    });
+
+    // Vier Fehlschlaege: das aeltere ist noch offen, die juengeren warten unveraendert.
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      await runDispatchPass(registry, passDeps(secondsAfter(T0, (attempt - 1) * 10), [tenant.id]));
+      for (const eventId of younger) {
+        expect(await outboxState(app, tenant.id, eventId)).toEqual(UNTOUCHED);
+      }
+    }
+    await runDispatchPass(registry, passDeps(secondsAfter(T0, 40), [tenant.id]));
+    const failed = await outboxState(app, tenant.id, failingId);
+    expect(failed?.status).toBe('failed');
+    expect(failed?.last_error_code).toBe('printing:handler_failed');
+
+    // Im naechsten Durchlauf enden die juengeren sichtbar; die andere Bestellung laeuft weiter.
+    const later = await seedOrderWithEvents(migrator, tenant.id, ['order.created']);
+    await runDispatchPass(registry, passDeps(secondsAfter(T0, 50), [tenant.id]));
+
+    for (const eventId of younger) {
+      const state = await outboxState(app, tenant.id, eventId);
+      expect(state?.status).toBe('failed');
+      expect(state?.last_error_code).toBe('blocked_by_failed');
+      expect(state?.attempts).toBe(0);
+      expect(state?.dispatched_at).toBeNull();
+    }
+    expect(seqsOf(arrivals, x.orderId)).toEqual([]);
+    expect(seqsOf(arrivals, y.orderId)).toEqual([1]);
+    expect(seqsOf(arrivals, later.orderId)).toEqual([1]);
+    for (const eventId of [...y.eventIds, ...later.eventIds]) {
+      expect((await outboxState(app, tenant.id, eventId))?.status).toBe('dispatched');
+    }
+
+    // Endzustand: weitere Durchlaeufe aendern nichts mehr an der Bestellung.
+    const statesOfX = async (): Promise<(OutboxState | undefined)[]> => {
+      const states: (OutboxState | undefined)[] = [];
+      for (const eventId of x.eventIds) states.push(await outboxState(app, tenant.id, eventId));
+      return states;
+    };
+    const settled = await statesOfX();
+    await runDispatchPass(registry, passDeps(secondsAfter(T0, 3600), [tenant.id]));
+    expect(await statesOfX()).toEqual(settled);
+    expect(seqsOf(arrivals, x.orderId)).toEqual([]);
   });
 });

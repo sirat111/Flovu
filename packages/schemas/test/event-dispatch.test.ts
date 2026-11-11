@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 // Felder. Geprueft werden diese Grenzen: tenant_id Pflicht, dispatched_at an Status gekoppelt, strict.
 import {
   DispatchErrorCodeSchema,
+  DispatchedEventSchema,
   EventDispatchSchema,
   EventDispatchStatusSchema,
 } from '@fluvo/schemas';
@@ -140,5 +141,51 @@ describe('DispatchErrorCodeSchema', () => {
     ]) {
       expect(DispatchErrorCodeSchema.safeParse(text).success).toBe(false);
     }
+  });
+});
+
+// Ereignis, wie der Verteiler es den Handlern uebergibt. Kennungen wie ueberall als UUID geprueft, nicht
+// nur in GUID-Form.
+describe('DispatchedEventSchema', () => {
+  const ORDER_ID = '22222222-2222-4222-8222-222222222222';
+  // GUID-Form ohne gueltige UUID-Version (0) und Variante: von z.guid() angenommen, von z.uuid() nicht.
+  const GUID_NOT_UUID = '12345678-1234-0234-0234-123456789abc';
+  const valid = {
+    id: EVENT_ID,
+    tenant_id: TENANT_ID,
+    type: 'order.created',
+    order_id: ORDER_ID,
+    seq: 1,
+    payload: { revision: 1 },
+    actor: 'system',
+    occurred_at: WHEN,
+  };
+
+  it('accepts an event with UUID identifiers, and one without an order', () => {
+    expect(DispatchedEventSchema.safeParse(valid).success).toBe(true);
+    expect(
+      DispatchedEventSchema.safeParse({
+        ...valid,
+        type: 'consent.recorded',
+        order_id: null,
+        seq: null,
+        payload: null,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects an id, tenant_id or order_id that is a GUID but no UUID', () => {
+    for (const field of ['id', 'tenant_id', 'order_id'] as const) {
+      expect(DispatchedEventSchema.safeParse({ ...valid, [field]: GUID_NOT_UUID }).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it('rejects an unknown event type and a payload that is no object', () => {
+    expect(DispatchedEventSchema.safeParse({ ...valid, type: 'legacy.unknown_kind' }).success).toBe(
+      false,
+    );
+    expect(DispatchedEventSchema.safeParse({ ...valid, payload: [1, 2] }).success).toBe(false);
   });
 });
