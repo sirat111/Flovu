@@ -3,6 +3,8 @@
 // Bestellungen behalten ihren Preis, ein laufendes KI-Gespräch rechnet mit dem Preis vom Gesprächsbeginn.
 // Felder nach packages/schemas (menu.ts, menu-commands.ts). Allergene und Steuersatz nur mit Warnung.
 // Zutaten und Ausgleich je Gericht nach ADR 0049: Jede Änderung gilt für sich ab dem Speichern.
+// Pflicht-Auswahl je Gericht nach ADR 0055 (Wahlgruppen wie „Nudelsorte“, Aufpreis pauschal je Option): Jede Änderung
+// gilt für sich ab dem Speichern; Entfernen heißt archivieren, die letzte Option einer Gruppe bleibt.
 (function () {
   const I = window.fluvoIcon;
   const O = window.fluvoOwner;
@@ -34,6 +36,12 @@
     ['groessen', 'Größen der Kategorie'],
     ['groesse-belegt', 'Größe einziger Preis'],
     ['preis-neu', 'Preis für neue Größe'],
+    ['wahl', 'Wahlgruppen'],
+    ['wahl-neu', 'Wahlgruppe neu'],
+    ['wahl-option', 'Option ändern'],
+    ['wahl-letzte', 'Letzte Option'],
+    ['wahl-uebernehmen', 'Übernehmen von'],
+    ['wahl-doppelt', 'Übernehmen: Name schon da'],
   ];
   const s = O.preset ?? 'normal';
 
@@ -72,6 +80,7 @@
     })),
     variants: i.variants.map((v) => ({ ...v })),
     options: i.options.map((o) => ({ ...o, price: { ...o.price } })),
+    choices: (i.choices ?? []).map((g) => ({ ...g, options: g.options.map((o) => ({ ...o })) })),
   }));
   const archived = [
     { id: 'a1', no: '31', cat: 'pizza', name: 'Pizza Hawaii', by: 'Jana, Annahme · Do 15.10.', variants: [{ name: 'klein', price: 800 }, { name: 'groß', price: 1100 }] },
@@ -184,6 +193,28 @@
     margherita.variants = margherita.variants.filter((v) => v.name === 'klein');
   }
   if (s === 'preis-neu') openEdit('i23', 'edit-i23', { prices: { klein: '7,50', groß: '10,50', Party: '18,90' } });
+
+  // ---------- Pflicht-Auswahl (ADR 0055) ----------
+  const MAX_GROUPS = 5;
+  const MAX_CHOICES = 20;
+  const choiceRow = (o = {}) => ({ name: o.name ?? '', price: O.euroInput(o.price ?? 0) });
+  const chNew = () => ({ kind: 'new', name: '', rows: [choiceRow(), choiceRow()], errors: {} });
+  const casa = items.find((i) => i.id === 'i9');
+  const lasagne = items.find((i) => i.cat === 'pasta' && i.id !== 'i9' && !i.choices.length);
+  const wahlPreset = {
+    wahl: {},
+    'wahl-neu': { ch: chNew() },
+    'wahl-option': { ch: { kind: 'editc', gid: 'g-nudel', cid: 'tagliatelle', name: 'Tagliatelle', price: '0,50', errors: {} } },
+    'wahl-letzte': {},
+    'wahl-uebernehmen': { ch: { kind: 'copy', from: 'i9', error: null } },
+    'wahl-doppelt': { ch: { kind: 'copy', from: 'i9', error: 'Nudelsorte gibt es bei diesem Gericht schon. Erst hier umbenennen oder entfernen, dann übernehmen.' } },
+  }[s];
+  if (s === 'wahl-letzte') casa.choices[0].options = casa.choices[0].options.slice(0, 1);
+  if (s === 'wahl-doppelt') lasagne.choices = [{ id: 'g-l', name: 'Nudelsorte', options: [{ id: 'l-penne', name: 'Penne', price: 0 }] }];
+  if (wahlPreset) {
+    const target = s === 'wahl-uebernehmen' || s === 'wahl-doppelt' ? lasagne : casa;
+    openEdit(target.id, `edit-${target.id}`, { openChoices: true, ...wahlPreset });
+  }
   // Gerichte einer Kategorie, auch die von der Karte genommenen.
   const catItems = (id) => items.filter((i) => i.cat === id).length;
   const catArchived = (id) => archived.filter((a) => a.cat === id).length;
@@ -441,6 +472,116 @@
     </details>`;
   };
 
+  // Wahlgruppen des Gerichts: je Gruppe die Optionen mit Aufpreis; anlegen, umbenennen, ändern, entfernen und von einem
+  // anderen Gericht übernehmen. Ein offenes Formular zur Zeit; jedes gilt für sich ab seinem Speichern.
+  const choiceText = (o) => (o.price ? `+${M.euro(o.price)}` : 'ohne Aufpreis');
+  const LAST_WHY = 'Die letzte Option bleibt. Ohne Optionen erst die ganze Gruppe entfernen.';
+  const choiceForm = (f, i) => {
+    const d = f.ch;
+    const acts = (save) =>
+      `<div class="ingform__acts">${O.btn({ label: save, act: 'chsave', kind: 'primary', why: why() })}${O.btn({ label: 'Abbrechen', act: 'chcancel' })}</div>`;
+    const group = i.choices.find((g) => g.id === d.gid);
+    if (d.kind === 'askg' || d.kind === 'askc') {
+      const name = d.kind === 'askg' ? group.name : group.options.find((o) => o.id === d.cid).name;
+      return `<div class="ingform" role="group" aria-labelledby="ch-title" aria-describedby="ch-hint">
+        <p class="form__title" id="ch-title">${esc(name)} entfernen?</p>
+        <p class="panel__hint" id="ch-hint">${d.kind === 'askg' ? 'Die Annahme fragt dann nicht mehr danach.' : 'Die Annahme bietet die Option dann nicht mehr an.'} Aufgenommene Bestellungen ändern sich nicht.</p>
+        <div class="ingform__acts">${O.btn({ label: 'Entfernen', act: 'chsave', kind: 'primary', why: why() })}${O.btn({ label: 'Abbrechen', act: 'chcancel' })}</div>
+      </div>`;
+    }
+    if (d.kind === 'rename')
+      return `<div class="ingform" role="group" aria-labelledby="ch-title">
+        <h3 class="form__title" id="ch-title">${esc(group.name)} umbenennen</h3>
+        ${O.field({ id: 'ch-name', bind: 'ch:name', label: 'Name der Wahlgruppe', value: d.name, error: d.errors.name, maxlength: 100 })}
+        ${acts('Speichern')}
+      </div>`;
+    if (d.kind === 'newc' || d.kind === 'editc')
+      return `<div class="ingform" role="group" aria-labelledby="ch-title">
+        <h3 class="form__title" id="ch-title">${d.kind === 'newc' ? `Neue Option in ${esc(group.name)}` : `${esc(group.options.find((o) => o.id === d.cid).name)} ändern`}</h3>
+        <div class="sheet__row">
+          ${O.field({ id: 'ch-name', bind: 'ch:name', label: 'Name', value: d.name, error: d.errors.name, maxlength: 100 })}
+          ${O.field({ id: 'ch-price', bind: 'ch:price', label: 'Aufpreis in €', value: d.price, inputmode: 'decimal', error: d.errors.price })}
+        </div>
+        ${acts('Option speichern')}
+      </div>`;
+    if (d.kind === 'copy') {
+      const sources = items.filter((x) => x.id !== i.id && x.choices.length);
+      const from = items.find((x) => x.id === d.from);
+      return `<div class="ingform" role="group" aria-labelledby="ch-title">
+        <h3 class="form__title" id="ch-title">Wahlgruppen übernehmen von</h3>
+        <div class="chips" role="group" aria-label="Gericht">${sources
+          .map((x) => O.pick({ label: x.name, act: 'chfrom', data: { id: x.id }, key: `chfrom-${x.id}`, on: d.from === x.id }))
+          .join('')}</div>
+        ${from ? `<ul class="consequences">${from.choices.map((g) => `<li>${esc(g.name)}: ${g.options.map((o) => esc(o.name)).join(', ')}</li>`).join('')}</ul>
+          <p class="panel__hint">Eine Kopie: Spätere Änderungen dort ändern hier nichts.</p>` : ''}
+        ${d.error ? `<p class="blocked" role="alert">${esc(d.error)}</p>` : ''}
+        <div class="ingform__acts">${O.btn({ label: 'Übernehmen', act: 'chsave', kind: 'primary', why: why() ?? (from ? null : 'Erst ein Gericht wählen.') })}${O.btn({ label: 'Abbrechen', act: 'chcancel' })}</div>
+      </div>`;
+    }
+    // Neue Gruppe: Name und mindestens eine Option; leere Zeilen zählen nicht.
+    return `<div class="ingform" role="group" aria-labelledby="ch-title">
+      <h3 class="form__title" id="ch-title">Neue Wahlgruppe</h3>
+      ${O.field({ id: 'ch-name', bind: 'ch:name', label: 'Name der Wahlgruppe', value: d.name, error: d.errors.name, maxlength: 100, hint: 'Zum Beispiel Nudelsorte' })}
+      ${d.rows
+        .map(
+          (r, n) => `<div class="sheet__row">
+          ${O.field({ id: `ch-row-${n}`, bind: `ch:row:${n}:name`, label: `Option ${n + 1}`, value: r.name, error: d.errors[`row${n}`], maxlength: 100 })}
+          ${O.field({ id: `ch-rowp-${n}`, bind: `ch:row:${n}:price`, label: 'Aufpreis in €', value: r.price, inputmode: 'decimal', error: d.errors[`rowp${n}`] })}
+        </div>`,
+        )
+        .join('')}
+      ${d.errors.form ? `<p class="blocked" role="alert">${esc(d.errors.form)}</p>` : ''}
+      <div>${O.btn({ label: 'Weitere Option', act: 'chrow', icon: 'plus', why: d.rows.length >= MAX_CHOICES ? `Höchstens ${MAX_CHOICES} Optionen je Gruppe.` : null })}</div>
+      ${acts('Gruppe speichern')}
+    </div>`;
+  };
+  const choicesMore = (f, i) => {
+    const d = f.ch;
+    const locked = why() ?? (d || f.ing ? 'Erst dieses Formular speichern oder abbrechen.' : undefined);
+    const otherWithGroups = items.some((x) => x.id !== i.id && x.choices.length);
+    const group = (g) => {
+      if (d?.gid === g.id && (d.kind === 'rename' || d.kind === 'askg')) return `<div class="sheet__group">${choiceForm(f, i)}</div>`;
+      const last = g.options.length === 1;
+      return `<div class="sheet__group" role="group" aria-labelledby="chg-${g.id}">
+        <div class="extra__head">
+          <h3 id="chg-${g.id}">${esc(g.name)}</h3>
+          <div class="setrow__acts">
+            ${O.btn({ label: 'Umbenennen', act: 'chren', data: { gid: g.id }, key: `chren-${g.id}`, why: locked, srLabel: g.name })}
+            ${O.btn({ label: 'Entfernen', act: 'chdelg', data: { gid: g.id }, key: `chdelg-${g.id}`, why: locked, srLabel: g.name })}
+          </div>
+        </div>
+        <ul class="ings__list">${g.options
+          .map((o) =>
+            d?.cid === o.id
+              ? `<li>${choiceForm(f, i)}</li>`
+              : `<li class="setrow ingrow choicerow">
+            <div class="setrow__main"><b>${esc(o.name)}</b><span>${choiceText(o)}</span></div>
+            <div class="setrow__acts">
+              ${O.btn({ label: 'Ändern', act: 'chedit', data: { gid: g.id, cid: o.id }, key: `chedit-${o.id}`, why: locked, srLabel: o.name })}
+              ${O.btn({ label: 'Entfernen', act: 'chdelc', data: { gid: g.id, cid: o.id }, key: `chdelc-${o.id}`, why: locked ?? (last ? LAST_WHY : null), srLabel: o.name })}
+            </div>
+          </li>`,
+          )
+          .join('')}</ul>
+        ${d?.kind === 'newc' && d.gid === g.id ? choiceForm(f, i) : O.btn({ label: 'Option anlegen', act: 'chnewc', data: { gid: g.id }, key: `chnewc-${g.id}`, icon: 'plus', why: locked ?? (g.options.length >= MAX_CHOICES ? `Höchstens ${MAX_CHOICES} Optionen je Gruppe.` : null), srLabel: g.name })}
+      </div>`;
+    };
+    const full = i.choices.length >= MAX_GROUPS ? `Höchstens ${MAX_GROUPS} Wahlgruppen je Gericht.` : null;
+    return `<details class="more" id="ch-more" data-open="openChoices"${f.openChoices ? ' open' : ''}>
+      <summary data-focus-key="ch-more">${I('chevron')}Pflicht-Auswahl (${i.choices.length})</summary>
+      <div class="more__body ings">
+        <p class="panel__hint">Die Annahme muss je Gruppe genau eine Option wählen. Der Aufpreis gilt pauschal, in jeder Größe.</p>
+        ${i.choices.length ? '' : '<p class="panel__hint">Noch keine Wahlgruppe. Die Annahme wählt dann nichts aus.</p>'}
+        ${i.choices.map(group).join('')}
+        ${d?.kind === 'new' || d?.kind === 'copy' ? choiceForm(f, i) : ''}
+        ${d?.kind === 'new' || d?.kind === 'copy' ? '' : `<div class="ingform__acts">
+          ${O.btn({ label: 'Wahlgruppe anlegen', act: 'chnew', icon: 'plus', why: locked ?? full })}
+          ${otherWithGroups ? O.btn({ label: 'Übernehmen von …', act: 'chcopy', why: locked ?? full }) : ''}
+        </div>`}
+      </div>
+    </details>`;
+  };
+
   const editSheet = () => {
     const f = ui.sheet;
     const i = items.find((x) => x.id === f.id);
@@ -533,6 +674,7 @@
               </details>`
             : ''
         }
+        ${choicesMore(f, i)}
         ${ingredientsMore(f, i)}
         <details class="more" data-open="openLegal"${f.openLegal ? ' open' : ''}>
           <summary>${I('chevron')}Allergene und Steuersatz</summary>
@@ -547,8 +689,8 @@
         <div class="sheet__group">
           ${O.btn({ label: 'Von der Karte nehmen', act: 'archiveask', why: why(), popup: true })}
         </div>`,
-      // Solange eine Zutat offen ist, gibt es genau ein Speichern: das der Zutat.
-      actions: f.ing ? '' : `${!ui.online ? `<p class="blocked">${esc(O.OFFLINE_WHY)}</p>` : ''}${O.btn({ label: 'Speichern', act: 'save', kind: 'primary', big: true, why: why() })}`,
+      // Solange eine Zutat oder eine Wahlgruppe offen ist, gibt es genau ein Speichern: das des Formulars.
+      actions: f.ing || f.ch ? '' : `${!ui.online ? `<p class="blocked">${esc(O.OFFLINE_WHY)}</p>` : ''}${O.btn({ label: 'Speichern', act: 'save', kind: 'primary', big: true, why: why() })}`,
     });
   };
 
@@ -687,6 +829,15 @@
       }
       if (key.startsWith('ing:')) {
         f.ing[key.slice(4)] = value;
+        return;
+      }
+      if (key.startsWith('ch:row:')) {
+        const [, , n, part] = key.split(':');
+        f.ch.rows[Number(n)][part] = value;
+        return;
+      }
+      if (key.startsWith('ch:')) {
+        f.ch[key.slice(3)] = value;
         return;
       }
       if (key.startsWith('price:')) f.prices[key.slice(6)] = value;
@@ -903,6 +1054,129 @@
         app.toast(`${i.name} gespeichert und protokolliert.`);
         return back;
       },
+      chnew() {
+        ui.sheet.ch = chNew();
+        return 'ch-name';
+      },
+      chrow() {
+        ui.sheet.ch.rows.push(choiceRow());
+        return `ch-row-${ui.sheet.ch.rows.length - 1}`;
+      },
+      chcopy() {
+        ui.sheet.ch = { kind: 'copy', from: null, error: null };
+        const first = items.find((x) => x.id !== ui.sheet.id && x.choices.length);
+        return `chfrom-${first.id}`;
+      },
+      chfrom({ id, focusKey }) {
+        ui.sheet.ch.from = id;
+        ui.sheet.ch.error = null;
+        return focusKey;
+      },
+      chren({ gid }) {
+        const g = items.find((x) => x.id === ui.sheet.id).choices.find((x) => x.id === gid);
+        ui.sheet.ch = { kind: 'rename', gid, name: g.name, errors: {} };
+        return 'ch-name';
+      },
+      chdelg({ gid }) {
+        ui.sheet.ch = { kind: 'askg', gid };
+        return 'chcancel';
+      },
+      chnewc({ gid }) {
+        ui.sheet.ch = { kind: 'newc', gid, name: '', price: '0,00', errors: {} };
+        return 'ch-name';
+      },
+      chedit({ gid, cid }) {
+        const o = items.find((x) => x.id === ui.sheet.id).choices.find((x) => x.id === gid).options.find((x) => x.id === cid);
+        ui.sheet.ch = { kind: 'editc', gid, cid, name: o.name, price: O.euroInput(o.price), errors: {} };
+        return 'ch-name';
+      },
+      chdelc({ gid, cid }) {
+        ui.sheet.ch = { kind: 'askc', gid, cid };
+        return 'chcancel';
+      },
+      chcancel() {
+        const d = ui.sheet.ch;
+        ui.sheet.ch = null;
+        return { new: 'chnew', copy: 'chnew', rename: `chren-${d.gid}`, askg: `chdelg-${d.gid}`, newc: `chnewc-${d.gid}`, editc: `chedit-${d.cid}`, askc: `chdelc-${d.cid}` }[d.kind];
+      },
+      chsave() {
+        const f = ui.sheet;
+        const d = f.ch;
+        const i = items.find((x) => x.id === f.id);
+        const g = i.choices.find((x) => x.id === d.gid);
+        const done = (msg, key) => {
+          f.ch = null;
+          app.toast(`${msg} Gilt ab sofort für neue Bestellungen.`);
+          return key;
+        };
+        if (d.kind === 'askg') {
+          i.choices = i.choices.filter((x) => x.id !== g.id);
+          return done(`${g.name} entfernt. Aufgenommene Bestellungen bleiben, wie sie sind.`, 'chnew');
+        }
+        if (d.kind === 'askc') {
+          const o = g.options.find((x) => x.id === d.cid);
+          g.options = g.options.filter((x) => x.id !== d.cid);
+          return done(`${o.name} entfernt.`, `chnewc-${g.id}`);
+        }
+        if (d.kind === 'copy') {
+          const from = items.find((x) => x.id === d.from);
+          const twin = from.choices.find((c) => i.choices.some((x) => sameName(x.name, c.name)));
+          if (twin) {
+            d.error = `${twin.name} gibt es bei diesem Gericht schon. Erst hier umbenennen oder entfernen, dann übernehmen.`;
+            return 'chsave';
+          }
+          if (i.choices.length + from.choices.length > MAX_GROUPS) {
+            d.error = `Höchstens ${MAX_GROUPS} Wahlgruppen je Gericht.`;
+            return 'chsave';
+          }
+          const stamp = Date.now();
+          i.choices.push(...from.choices.map((c) => ({ ...c, id: `${c.id}-${stamp}`, options: c.options.map((o) => ({ ...o, id: `${o.id}-${stamp}` })) })));
+          return done(`${from.choices.map((c) => c.name).join(', ')} von ${from.name} übernommen.`, 'chnew');
+        }
+        const name = d.name.trim();
+        d.errors = {};
+        if (d.kind === 'rename') {
+          const twin = i.choices.find((x) => x.id !== g.id && sameName(x.name, name));
+          if (!name) d.errors.name = 'Bitte einen Namen eingeben.';
+          else if (twin) d.errors.name = `${twin.name} gibt es bei diesem Gericht schon.`;
+          if (d.errors.name) return 'ch-name';
+          g.name = name;
+          return done(`Wahlgruppe heißt jetzt ${name}.`, `chren-${g.id}`);
+        }
+        if (d.kind === 'newc' || d.kind === 'editc') {
+          const twin = g.options.find((x) => x.id !== d.cid && sameName(x.name, name));
+          const price = O.cents(d.price);
+          if (!name) d.errors.name = 'Bitte einen Namen eingeben.';
+          else if (twin) d.errors.name = `${twin.name} gibt es in ${g.name} schon.`;
+          if (price === null) d.errors.price = 'Bitte den Aufpreis eingeben, auch 0,00.';
+          if (d.errors.name) return 'ch-name';
+          if (d.errors.price) return 'ch-price';
+          if (d.kind === 'newc') {
+            const id = `c${Date.now()}`;
+            g.options.push({ id, name, price });
+            return done(`${name} angelegt.`, `chedit-${id}`);
+          }
+          Object.assign(g.options.find((x) => x.id === d.cid), { name, price });
+          return done(`${name} gespeichert.`, `chedit-${d.cid}`);
+        }
+        // Neue Gruppe
+        const rows = d.rows.map((r, n) => ({ name: r.name.trim(), price: O.cents(r.price), n }));
+        const used = rows.filter((r) => r.name);
+        if (!name) d.errors.name = 'Bitte einen Namen eingeben.';
+        else if (i.choices.some((x) => sameName(x.name, name))) d.errors.name = `${name} gibt es bei diesem Gericht schon.`;
+        for (const r of used) {
+          if (used.some((o) => o.n < r.n && sameName(o.name, r.name))) d.errors[`row${r.n}`] = `${r.name} steht schon darüber.`;
+          if (r.price === null) d.errors[`rowp${r.n}`] = 'Bitte den Aufpreis eingeben, auch 0,00.';
+        }
+        // Ein Aufpreis ohne Namen ist eine angefangene Zeile: nicht still verwerfen.
+        for (const r of rows) if (!r.name && r.price !== 0 && d.rows[r.n].price.trim()) d.errors[`row${r.n}`] = 'Bitte einen Namen eingeben.';
+        if (!used.length) d.errors.form = 'Mindestens eine Option eintragen.';
+        const first = Object.keys(d.errors)[0];
+        if (first) return first === 'name' ? 'ch-name' : first === 'form' ? 'ch-row-0' : first.startsWith('rowp') ? `ch-rowp-${first.slice(4)}` : `ch-row-${first.slice(3)}`;
+        const id = `g${Date.now()}`;
+        i.choices.push({ id, name, options: used.map((r) => ({ id: `${id}-${r.n}`, name: r.name, price: r.price })) });
+        return done(`${name} angelegt.`, `chren-${id}`);
+      },
       ingnew() {
         const f = ui.sheet;
         f.openIng = true;
@@ -1062,6 +1336,21 @@
     },
     true,
   );
+  // Escape bricht nur das offene Formular der Pflicht-Auswahl ab, Enter speichert es.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (!ui.sheet?.ch) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        document.querySelector('[data-act="chcancel"]')?.click();
+      } else if (e.key === 'Enter' && e.target.matches?.('.ingform input')) {
+        e.preventDefault();
+        document.querySelector('[data-act="chsave"]')?.click();
+      }
+    },
+    true,
+  );
   // Ziehen ist nur eine Abkürzung für die Pfeile: Abgelegt wird an den Platz der Zeile darunter.
   let dragged = null;
   document.addEventListener('dragstart', (e) => {
@@ -1113,6 +1402,12 @@
   if (s === 'zutat-gespeichert') {
     app.toast(`${demoChamp.name} gespeichert. Gilt ab sofort für neue Bestellungen.`);
     app.paint();
+  }
+  if (wahlPreset) {
+    const key = { 'wahl-neu': 'ch-name', 'wahl-option': 'ch-name', 'wahl-uebernehmen': 'chfrom-i9', 'wahl-doppelt': 'chsave' }[s];
+    const target = key ? document.querySelector(`[data-focus-key="${key}"]`) : document.querySelector('#ch-more > summary');
+    if (key) target.focus();
+    target.scrollIntoView({ block: key ? 'center' : 'start' });
   }
   // Fokus wie im echten Ablauf; das Blatt rollt zum Bereich, sonst läge der Zustand am Handy außer Sicht.
   if (ingPreset) {

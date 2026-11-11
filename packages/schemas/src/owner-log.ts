@@ -52,6 +52,12 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'menu_category_size.moved',
   'menu_category_size.archived',
   'menu_item.price_removed',
+  'menu_choice_group.created',
+  'menu_choice_group.renamed',
+  'menu_choice_group.archived',
+  'menu_choice.created',
+  'menu_choice.updated',
+  'menu_choice.archived',
   'delivery_zone.created',
   'delivery_zone.updated',
   'delivery_zone.archived',
@@ -99,6 +105,12 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'menu_category_size.moved': 'menu',
   'menu_category_size.archived': 'menu',
   'menu_item.price_removed': 'menu',
+  'menu_choice_group.created': 'menu',
+  'menu_choice_group.renamed': 'menu',
+  'menu_choice_group.archived': 'menu',
+  'menu_choice.created': 'menu',
+  'menu_choice.updated': 'menu',
+  'menu_choice.archived': 'menu',
   'delivery_zone.created': 'hours_zones',
   'delivery_zone.updated': 'hours_zones',
   'delivery_zone.archived': 'hours_zones',
@@ -371,6 +383,54 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       type: z.literal('menu_item.price_removed'),
       ...MenuItemEntryShape,
       variant: NameSchema,
+    })
+    .strict(),
+  // Pflicht-Auswahl (ADR 0055): `group` und `choice` heissen wie beim Lesen. `from_item` nur bei einer Kopie aus
+  // „Übernehmen von“ (`null`: Das Gericht gibt es nicht mehr).
+  z
+    .object({
+      type: z.literal('menu_choice_group.created'),
+      ...MenuItemEntryShape,
+      group: NameSchema,
+      choices: z.array(
+        z.object({ choice: NameSchema, surcharge_cents: NonNegativeCentsSchema }).strict(),
+      ),
+      from_item: NameSchema.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['menu_choice_group.renamed', 'menu_choice_group.archived']),
+      ...MenuItemEntryShape,
+      group: NameSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_choice.created'),
+      ...MenuItemEntryShape,
+      group: NameSchema,
+      choice: NameSchema,
+      surcharge_cents: NonNegativeCentsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_choice.updated'),
+      ...MenuItemEntryShape,
+      group: NameSchema,
+      choice: NameSchema,
+      name_changed: z.boolean(),
+      surcharge_from_cents: NonNegativeCentsSchema,
+      surcharge_to_cents: NonNegativeCentsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('menu_choice.archived'),
+      ...MenuItemEntryShape,
+      group: NameSchema,
+      choice: NameSchema,
     })
     .strict(),
   z

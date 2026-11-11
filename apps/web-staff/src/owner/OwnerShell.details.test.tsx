@@ -139,6 +139,13 @@ function fakeApi(options: FakeOptions = {}) {
     removeSize: () => Promise.resolve({ status: 'unclear' }),
     setSizePrice: () => Promise.resolve({ status: 'unclear' }),
     removeSizePrice: () => Promise.resolve({ status: 'unclear' }),
+    createChoiceGroup: () => Promise.resolve({ status: 'unclear' }),
+    renameChoiceGroup: () => Promise.resolve({ status: 'unclear' }),
+    removeChoiceGroup: () => Promise.resolve({ status: 'unclear' }),
+    createChoice: () => Promise.resolve({ status: 'unclear' }),
+    updateChoice: () => Promise.resolve({ status: 'unclear' }),
+    removeChoice: () => Promise.resolve({ status: 'unclear' }),
+    copyChoiceGroups: () => Promise.resolve({ status: 'unclear' }),
     createItem: (body) => {
       calls.create.push(body);
       dishes.push({

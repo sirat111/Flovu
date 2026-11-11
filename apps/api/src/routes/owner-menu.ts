@@ -1,5 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  archiveMenuChoice,
+  archiveMenuChoiceGroup,
+  copyMenuChoiceGroups,
+  createMenuChoice,
+  createMenuChoiceGroup,
+  renameMenuChoiceGroup,
+  updateMenuChoice,
   archiveMenuItemIngredient,
   archiveMenuOption,
   changeMenuOptionPrices,
@@ -41,13 +48,22 @@ import {
   RenameMenuCategoryBodySchema,
   SetMenuItemSizePriceBodySchema,
   UpdateMenuItemIngredientBodySchema,
+  CopyMenuChoiceGroupsBodySchema,
+  CreateMenuChoiceBodySchema,
+  CreateMenuChoiceGroupBodySchema,
+  MenuChoiceActionBodySchema,
+  MenuChoiceActionInputSchema,
+  MenuChoiceGroupActionBodySchema,
+  MenuChoiceGroupActionInputSchema,
+  RenameMenuChoiceGroupBodySchema,
+  UpdateMenuChoiceBodySchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
 import { actorOf, authOf, deviceThrottleKey, requireOwner } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
-// Zutaten, Extras, Kategorien und ihre Groessen (ADR 0054) im Inhaberbereich (ADR 0049 Punkt 8, ADR 0050 Punkt 5, FA-12). Tenant, Akteur und Rolle kommen nur aus
+// Zutaten, Extras, Kategorien und ihre Groessen (ADR 0054), Wahlgruppen (ADR 0055) im Inhaberbereich (ADR 0049 Punkt 8, ADR 0050 Punkt 5, FA-12). Tenant, Akteur und Rolle kommen nur aus
 // der Sitzung; die strict Bodies kennen diese Felder nicht, ein mitgeschicktes ist 400. Der Kern prueft die Rolle
 // selbst; das Gate hier erspart die Transaktion. Fremdes ist per RLS unsichtbar → 404, eine ungueltige ID
 // antwortet genauso, damit die Route kein Orakel fuer ID-Formen ist. Gelesen wird ueber `GET /menu`.
@@ -67,6 +83,8 @@ const IngredientIdSchema = ArchiveMenuItemIngredientInputSchema.shape.ingredient
 const OptionIdSchema = MenuOptionActionInputSchema.shape.option_id;
 const CategoryIdSchema = MenuCategoryActionInputSchema.shape.category_id;
 const SizeIdSchema = CategorySizeActionInputSchema.shape.size_id;
+const ChoiceGroupIdSchema = MenuChoiceGroupActionInputSchema.shape.group_id;
+const ChoiceIdSchema = MenuChoiceActionInputSchema.shape.choice_id;
 
 export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async (app, opts) => {
   app.addHook('preHandler', app.requireSession);
@@ -345,6 +363,128 @@ export const ownerMenuRoutes: FastifyPluginAsync<OwnerMenuRoutesOptions> = async
       removeMenuItemSizePrice(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+  // Pflicht-Auswahl am Gericht (ADR 0055): Gruppe mit ihren Optionen anlegen, umbenennen und entfernen.
+  app.post<IdParams>('/menu/items/:id/choice-groups', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(CreateMenuChoiceGroupBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const itemId = ItemIdSchema.safeParse(request.params.id);
+    if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      createMenuChoiceGroup(
+        tx,
+        { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result, 201);
+    return reply;
+  });
+
+  // „Übernehmen von“: Kopie der aktiven Gruppen eines anderen Gerichts, ganz oder gar nicht.
+  app.post<IdParams>('/menu/items/:id/choice-groups/copy', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(CopyMenuChoiceGroupsBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const itemId = ItemIdSchema.safeParse(request.params.id);
+    if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      copyMenuChoiceGroups(
+        tx,
+        { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/choice-groups/:id/name', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(RenameMenuChoiceGroupBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const groupId = ChoiceGroupIdSchema.safeParse(request.params.id);
+    if (!groupId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      renameMenuChoiceGroup(
+        tx,
+        { ...body, group_id: groupId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/choice-groups/:id/archive', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(MenuChoiceGroupActionBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const groupId = ChoiceGroupIdSchema.safeParse(request.params.id);
+    if (!groupId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      archiveMenuChoiceGroup(
+        tx,
+        { ...body, group_id: groupId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Optionen einer Gruppe: anlegen, Name und Aufpreis aendern, entfernen. Die letzte aktive Option bleibt: 409
+  // `last_choice`.
+  app.post<IdParams>('/menu/choice-groups/:id/choices', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(CreateMenuChoiceBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const groupId = ChoiceGroupIdSchema.safeParse(request.params.id);
+    if (!groupId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      createMenuChoice(
+        tx,
+        { ...body, group_id: groupId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result, 201);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/choices/:id', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(UpdateMenuChoiceBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const choiceId = ChoiceIdSchema.safeParse(request.params.id);
+    if (!choiceId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      updateMenuChoice(
+        tx,
+        { ...body, choice_id: choiceId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  app.post<IdParams>('/menu/choices/:id/archive', async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(MenuChoiceActionBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const choiceId = ChoiceIdSchema.safeParse(request.params.id);
+    if (!choiceId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      archiveMenuChoice(
+        tx,
+        { ...body, choice_id: choiceId.data, role: auth.role, actor: actorOf(auth) },
         opts.deps,
       ),
     );

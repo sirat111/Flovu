@@ -151,6 +151,82 @@ describe('ownerLogText', () => {
     ).toBe(`Extra Käse bei Pizza Salami angelegt: ${formatCents(100)}`);
   });
 
+  it('names choice groups and their options with the dish and the flat surcharge (ADR 0055)', () => {
+    const choices = [
+      { choice: 'Spaghetti', surcharge_cents: 0 },
+      { choice: 'Rigatoni', surcharge_cents: 50 },
+    ];
+    expect(
+      sentence({ type: 'menu_choice_group.created', item: 'Pasta', group: 'Nudelsorte', choices }),
+    ).toBe(
+      `Wahlgruppe Nudelsorte bei Pasta angelegt: Spaghetti ${formatCents(0)}, Rigatoni ${formatCents(50)}`,
+    );
+    expect(
+      sentence({
+        type: 'menu_choice_group.created',
+        item: 'Lasagne',
+        group: 'Nudelsorte',
+        choices,
+        from_item: 'Pasta',
+      }),
+    ).toBe(
+      `Wahlgruppe Nudelsorte bei Lasagne übernommen von Pasta: Spaghetti ${formatCents(0)}, Rigatoni ${formatCents(50)}`,
+    );
+    expect(
+      sentence({ type: 'menu_choice_group.renamed', item: 'Pasta', group: 'Nudelsorte' }),
+    ).toBe('Wahlgruppe Nudelsorte bei Pasta umbenannt');
+    expect(
+      sentence({ type: 'menu_choice_group.archived', item: 'Pasta', group: 'Nudelsorte' }),
+    ).toBe('Wahlgruppe Nudelsorte bei Pasta entfernt');
+    expect(
+      sentence({
+        type: 'menu_choice.created',
+        item: 'Pasta',
+        group: 'Nudelsorte',
+        choice: 'Penne',
+        surcharge_cents: 20,
+      }),
+    ).toBe(`Option Penne in Nudelsorte bei Pasta angelegt: ${formatCents(20)}`);
+    expect(
+      sentence({
+        type: 'menu_choice.updated',
+        item: 'Pasta',
+        group: 'Nudelsorte',
+        choice: 'Penne',
+        name_changed: true,
+        surcharge_from_cents: 20,
+        surcharge_to_cents: 30,
+      }),
+    ).toBe(
+      `Option Penne in Nudelsorte bei Pasta geändert: umbenannt, Aufpreis ${formatCents(20)} auf ${formatCents(30)}`,
+    );
+    expect(
+      sentence({
+        type: 'menu_choice.archived',
+        item: 'Pasta',
+        group: 'Nudelsorte',
+        choice: 'Penne',
+      }),
+    ).toBe('Option Penne in Nudelsorte bei Pasta entfernt');
+  });
+
+  it('names a choice group, option or dish that no longer exists by its kind', () => {
+    expect(sentence({ type: 'menu_choice.archived', item: null, group: null, choice: null })).toBe(
+      'Eine Option in einer Wahlgruppe bei einem Artikel entfernt',
+    );
+    expect(
+      sentence({
+        type: 'menu_choice_group.created',
+        item: 'Lasagne',
+        group: null,
+        choices: [{ choice: null, surcharge_cents: 0 }],
+        from_item: null,
+      }),
+    ).toBe(
+      `Eine Wahlgruppe bei Lasagne übernommen von einem Artikel: eine Option ${formatCents(0)}`,
+    );
+  });
+
   it('says what happened to a size of a category and to a price in it', () => {
     expect(sentence({ type: 'menu_category_size.created', category: 'Pizza', size: 'Party' })).toBe(
       'Größe Party bei Pizza angelegt',

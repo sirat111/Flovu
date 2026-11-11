@@ -107,6 +107,8 @@ interface FakeOptions {
   readonly prices?: () => OptionCommandOutcome | undefined;
   readonly restore?: () => OptionCommandOutcome | undefined;
   readonly maintenance?: () => MaintenanceResult;
+  // Gesetzt: Das Anlegen antwortet erst, wenn das Versprechen erfüllt ist.
+  readonly createWait?: Promise<void>;
 }
 
 function fakeApi(options: FakeOptions = {}) {
@@ -151,8 +153,9 @@ function fakeApi(options: FakeOptions = {}) {
     createIngredient: () => Promise.resolve({ status: 'unclear' }),
     updateIngredient: () => Promise.resolve({ status: 'unclear' }),
     archiveIngredient: () => Promise.resolve({ status: 'unclear' }),
-    createOption: (itemId, body) => {
+    createOption: async (itemId, body) => {
       calls.create.push({ itemId, body });
+      if (options.createWait !== undefined) await options.createWait;
       const special = options.create?.();
       if (special !== undefined) return Promise.resolve(special);
       extras.push({ id: NEW_OPTION, name: body.name, removed: false, surcharges: body.surcharges });
@@ -195,6 +198,13 @@ function fakeApi(options: FakeOptions = {}) {
       return Promise.resolve({ status: 'ok', changed: true, variantId: NEW_OPTION });
     },
     removeSizePrice: () => Promise.resolve({ status: 'unclear' }),
+    createChoiceGroup: () => Promise.resolve({ status: 'unclear' }),
+    renameChoiceGroup: () => Promise.resolve({ status: 'unclear' }),
+    removeChoiceGroup: () => Promise.resolve({ status: 'unclear' }),
+    createChoice: () => Promise.resolve({ status: 'unclear' }),
+    updateChoice: () => Promise.resolve({ status: 'unclear' }),
+    removeChoice: () => Promise.resolve({ status: 'unclear' }),
+    copyChoiceGroups: () => Promise.resolve({ status: 'unclear' }),
   };
   return { api, calls };
 }
@@ -467,6 +477,30 @@ describe('Speisekarte: Extras und Aufpreise', () => {
     press('Extra speichern');
     expect(await within(sheet()).findByText(text)).toBeTruthy();
     expect(within(sheet()).queryByText(/Keine sichere Antwort/)).toBeNull();
+  });
+});
+
+describe('Speisekarte: Extras nach „Zurück“', () => {
+  it('sagt eine unklare Antwort an, wenn das Blatt während des Anlegens geschlossen wurde', async () => {
+    let release!: () => void;
+    const createWait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    renderPage(fakeApi({ createWait, create: () => ({ status: 'unclear' }) }));
+    await openExtras();
+    press('Extra anlegen');
+    type('Name des Extras', 'Rucola (erfunden)');
+    type('Klein in €: neues Extra', '0,50');
+    type('Groß in €: neues Extra', '0,80');
+    press('Extra speichern');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Zurück' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    release();
+    expect(
+      await screen.findAllByText(
+        'Keine sichere Antwort vom Server. Der Stand wird neu geladen. Noch einmal speichern schadet nicht.',
+      ),
+    ).not.toHaveLength(0);
   });
 });
 

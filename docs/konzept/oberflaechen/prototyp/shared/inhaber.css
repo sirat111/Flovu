@@ -433,6 +433,13 @@
   padding: 0;
   background: transparent;
 }
+/* Optionen einer Wahlgruppe (ADR 0055): die beiden Knöpfe unter Name und Aufpreis, damit am Handy kein Wort bricht. */
+.more .choicerow {
+  grid-template-columns: minmax(0, 1fr);
+}
+.more .choicerow .setrow__acts {
+  justify-content: flex-start;
+}
 .ingrow .setrow__main {
   border-radius: var(--radius-sm);
 }

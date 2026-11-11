@@ -88,6 +88,10 @@ export function categoryFailureText(outcome: Failure, name: string): string {
     case 'price_missing':
     case 'item_number_taken':
     case 'confirmation_stale':
+    case 'too_many_groups':
+    case 'too_many_choices':
+    case 'last_choice':
+    case 'nothing_to_copy':
     case 'unclear':
       return UNCLEAR_TEXT;
   }
