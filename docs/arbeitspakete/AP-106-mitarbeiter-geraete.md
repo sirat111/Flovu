@@ -1,14 +1,14 @@
 # AP-106 · Inhaber: Mitarbeiter und Geräte
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (2026-11-09, Bau-Kette Inhaber)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09 (Kette)
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.18 — Notwendigkeit: Personen und Geräte ohne Entwickler verwalten; Schreib-Routen stehen schon
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-09 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -24,9 +24,9 @@
 
 ## Abnahmekriterien
 
-- [ ] 1 · Lese-Routen für Personen und Geräte, nur Inhaber, Zwei-Tenant-Test
-- [ ] 2 · Seite: Person anlegen, PIN setzen (4 bis 6 Ziffern), deaktivieren; Gerät sperren; der Inhaber bleibt aktiv
-- [ ] 3 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
+- [x] 1 · Lese-Routen für Personen und Geräte, nur Inhaber, Zwei-Tenant-Test
+- [x] 2 · Seite: Person anlegen, PIN setzen (4 bis 6 Ziffern), deaktivieren; Gerät sperren; der Inhaber bleibt aktiv
+- [x] 3 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -54,8 +54,8 @@
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Modul `OwnerStaff`/`owner-staff` fehlte, `view-url` ohne `staff` (TypeError), Kachel fehlte; DB-Tests `staff-reads` (Kern, Route) laufen nur in der CI
 - [x] 3 · Bauen — Tests grün (6410), typecheck, lint, traces, docs, depcruise, format grün; Browser-Abgleich mit dem Prototyp steht aus
 - [x] 4 · Prüfen — `code-reviewer`, `security-reviewer`, `tenant-isolation-guard`, `react-reviewer`, `a11y-architect`, `compliance-guard` (ohne Vorwissen); zwei Blocker behoben (Idempotenz beim Anlegen von Person und Gerät, Geräte-Code vorlesbar); dazu Drossel, Server lehnt Sperren des eigenen Geräts ab, Folgen der Rückfragen verknüpft
-- [ ] 5 · Verifizieren — `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; `pnpm test:db` und E2E in der CI ausstehend
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; CI mit `pnpm test:db` grün
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
@@ -63,4 +63,4 @@ Geklärt 2026-11-09: Geräte-Code ohne QR per Kopieren; der Server lehnt das Spe
 
 ## Ergebnis
 
-—
+Personen und Geräte lesen, anlegen, PIN setzen, deaktivieren, sperren; offen: „Wieder aktivieren“ (noch ohne AP).

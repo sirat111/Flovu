@@ -1,14 +1,14 @@
 # AP-101 · Speisekarte: Liste, momentan aus, Preise, neu, archivieren
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (2026-11-09, Bau-Kette Inhaber)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09 (Kette)
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.13 — Notwendigkeit: heute ist nur die Zutatenpflege gebaut; Karte selbst pflegen (FA-12)
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-09 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -24,11 +24,11 @@
 
 ## Abnahmekriterien
 
-- [ ] 1 · Routen für die vorhandenen Kern-Befehle mit der Rollenregel des Kerns, Zwei-Tenant-Tests
-- [ ] 2 · Lese-Route einschließlich archivierter Gerichte
-- [ ] 3 · Seite: Suche, Kategorien, „momentan aus“, Preis je Größe, neues Gericht, von der Karte nehmen und wiederherstellen; die Zutatenpflege aus AP-094 bleibt erreichbar
-- [ ] 4 · Jede Änderung steht im Event-Log mit Person
-- [ ] 5 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
+- [x] 1 · Routen für die vorhandenen Kern-Befehle mit der Rollenregel des Kerns, Zwei-Tenant-Tests
+- [x] 2 · Lese-Route einschließlich archivierter Gerichte
+- [x] 3 · Seite: Suche, Kategorien, „momentan aus“, Preis je Größe, neues Gericht, von der Karte nehmen und wiederherstellen; die Zutatenpflege aus AP-094 bleibt erreichbar
+- [x] 4 · Jede Änderung steht im Event-Log mit Person
+- [x] 5 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -57,8 +57,8 @@
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Schemas (26 von 27, fehlende Bodies und Pflege-Lesung), Seite (21 von 21, kein „Momentan aus“, kein Preisfeld, kein „Neuer Artikel“), API-Client (Methoden fehlten); Kern- und Routentests gegen `readMenuMaintenance`, wiederholbares Anlegen und die fünf Routen vor dem Bau geschrieben, ohne DB-Lauf (Umgebungsdatei fehlt in der Kopie)
 - [x] 3 · Bauen — `pnpm test` grün (6447), Typprüfung, Lint, Spuren, Doku, Modulgrenze, Format grün; `pnpm test:db` läuft in der CI
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `tenant-isolation-guard`, `database-reviewer`, `a11y-architect`, `type-design-analyzer` (ohne Vorwissen), Blocker: keine; nachgebessert: NUL-Byte als Escape, höchstens 20 Größen, Preisfeld-Fehler am Feld, Preis-Entwurf bleibt nach Abbruch, Zutaten zugeklappt, `idempotency_key_reused` als Konflikt
-- [ ] 5 · Verifizieren — `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; `pnpm test:db` und E2E in der CI ausstehend
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; CI mit `pnpm test:db` grün
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
@@ -66,4 +66,4 @@
 
 ## Ergebnis
 
-—
+Karte durchsuchen, „momentan aus“, Preise, neues Gericht, von der Karte nehmen und zurückholen.

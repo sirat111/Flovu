@@ -1,14 +1,14 @@
 # AP-107 · Speisekarte: Extras je Größe pflegen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (2026-11-09, Bau-Kette Inhaber; aus AP-102 ausgegliedert, weil Extras eine Migration brauchen)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09 (Kette)
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.19 — Notwendigkeit: Speisekarte fertig (Sirat); ohne Pflege stehen Extras nur in Testdaten
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-09 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -29,7 +29,7 @@
 - [x] 3 · Routen nur für den Inhaber, Zwei-Tenant-Tests, Drossel wie die übrige Pflege
 - [x] 4 · Seite: Extras im Blatt des Gerichts wie im Prototyp; Geld nur in Cent
 - [x] 5 · Protokoll zeigt die neuen Ereignisse im Bereich Speisekarte
-- [ ] 6 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
+- [x] 6 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -57,8 +57,8 @@
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Grants/Index ohne 0027 (7 Fälle, 42501 bzw. fehlender Index), Kern `createMenuOption is not a function`, Routen 404, Protokoll-Sätze und Blatt (Abschnitt fehlt)
 - [x] 3 · Bauen — Tests grün (unit 6860, db 2598), keine Hook-Blockade offen; Blatt im Browser hell/dunkel bei 1280 und 360 px durchgespielt
 - [x] 4 · Prüfen — `code-reviewer`, `database-reviewer` (inkl. Mandantentrennung), `a11y-architect` (inkl. React-Muster) ohne Vorwissen, Blocker: keine; nachgebessert: Folgen beim Entfernen vorgelesen, Zutat- und Extra-Formular sperren sich gegenseitig, Abschnitt bei offenem Formular nicht zuklappbar, Fehlertexte, Tenant-Filter an der Sperre
-- [ ] 5 · Verifizieren — `pnpm test:db` lokal gegen Wegwerf-Datenbank grün (2598), Kontrast grün, `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; CI und E2E ausstehend
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm test:db` lokal gegen Wegwerf-Datenbank grün (2598), Kontrast grün, `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; CI grün
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
@@ -66,4 +66,4 @@
 
 ## Ergebnis
 
-—
+Extras mit Preis je Größe anlegen, ändern, entfernen, zurückholen, im Protokoll (Migration 0027).

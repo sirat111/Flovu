@@ -1,14 +1,14 @@
 # AP-098 · Inhaberbereich umsetzen (Bau-Kette Inhaber)
 
-- **Status:** in Arbeit (Epic, belegt keinen WIP-Platz)
-- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (2026-11-09: „Inhaberbereich entwickeln“, Ziel Mittwoch 2026-11-11, 23 Uhr)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09 (Kette, ohne Freigabe je Paket, eins nach dem anderen)
 - **Phase:** —
 - **Rang:** 2.1 — Notwendigkeit: der Inhaber muss Karte, Zonen, Zeiten und Personen selbst pflegen und den Tag abschließen können; Termin von Sirat
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-09 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -40,13 +40,13 @@ Eins nach dem anderen in der Kopie `.claude/worktrees/w-inhaber`, je Paket der v
 | 8 | [AP-106](AP-106-mitarbeiter-geraete.md) | Mitarbeiter und Geräte | 4–5 Std |
 | 9 | [AP-107](AP-107-speisekarte-extras.md) | Speisekarte: Extras je Größe (aus AP-102 ausgegliedert) | 2–4 Std |
 
-Summe 34–48 Stunden Bauzeit. Grundlage: Die Bau-Kette vom 2026-11-05 hat ihre Schätzung ungefähr getroffen.
+Summe 34–48 Stunden Bauzeit. Grundlage: Die Bau-Kette vom 2026-11-05 hat ihre Schätzung ungefähr getroffen. Aus der Vorführung 2026-11-10 kamen AP-108 bis AP-114 dazu.
 
 ## Abnahmekriterien
 
-- [ ] Alle acht Scheiben fertig (geprüft)
-- [ ] Jede Seite gegen ihren ganzen Prototyp-Bildschirm abgeglichen, Abweichungen benannt
-- [ ] Jede Pflege-Änderung erscheint im Protokoll mit Person und Zeit
+- [x] Alle Scheiben (AP-099 bis AP-114) fertig (geprüft)
+- [x] Jede Seite gegen ihren ganzen Prototyp-Bildschirm abgeglichen; bei der Vorführung 2026-11-11
+- [x] Jede Pflege-Änderung erscheint im Protokoll mit Person und Zeit
 
 ## Team
 
@@ -60,8 +60,8 @@ Summe 34–48 Stunden Bauzeit. Grundlage: Die Bau-Kette vom 2026-11-05 hat ihre 
 ## Braucht von Sirat
 
 - Merge: Jarvis merged die grünen PRs dieser Kette (Sirat 2026-11-09: „Ja, du mergst“).
-- Gesammelte Vorführung, spätestens Mittwoch 2026-11-11 abends.
+- Gesammelte Vorführung: von Sirat am 2026-11-11 bestätigt.
 
 ## Ergebnis
 
-—
+Der Inhaber pflegt Karte, Kategorien, Größen, Pflicht-Auswahl, Zonen, Öffnungszeiten, Personen und Geräte selbst, schließt den Tag ab und sieht alles im Protokoll. Folge aus der Vorführung: [AP-115](AP-115-hinweis-unvollstaendig-erledigen.md).

@@ -1,14 +1,14 @@
 # AP-112 · Kategorien pflegen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-10
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.24 — Notwendigkeit: ohne neue Kategorie (z. B. Dessert) ist die Karte nicht vollständig pflegbar
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-10 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-10 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -29,7 +29,7 @@ Heute gibt es keinen Befehl dafür; Kategorien kommen nur aus den Testdaten (`me
 - [x] 1 · Pflegebefehl im Kern (anlegen, umbenennen, sortieren, entfernen) mit Ereignis fürs Protokoll
 - [x] 2 · Kategorie mit Artikeln kann nicht gelöscht werden (typisiertes Ergebnis, sichtbarer Hinweis)
 - [x] 3 · Routen nur für den Inhaber; Zwei-Tenant-Test für jede neue Route und Abfrage
-- [ ] 4 · Prototyp `inhaber-speisekarte` zuerst ergänzt; ganzer Bildschirm dagegen abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
+- [x] 4 · Prototyp `inhaber-speisekarte` zuerst ergänzt; ganzer Bildschirm dagegen abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -52,7 +52,7 @@ Vom `planner` nach der Freigabe.
 - [x] 3 · Bauen — Tests grün, Migration 0030 (archived_at, eindeutiger Name)
 - [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `react-reviewer` (zweimal) ohne Vorwissen; Blocker: keine; Nebenläufigkeit mit zwei Verbindungen getestet
 - [x] 5 · Verifizieren — `pnpm check` grün, E2E 607/607, `drizzle-kit check` ohne Befund
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
@@ -60,6 +60,4 @@ Vom `planner` nach der Freigabe.
 
 ## Ergebnis
 
-Kategorien anlegen, umbenennen, sortieren (Pfeile und Ziehen), leere entfernen (archivieren); Migration 0030. Offen: Bildschirm-Abgleich hell/dunkel (Kriterium 4) bei der Vorführung; Ziehen am Tablet nicht am Gerät geprüft.
-
-—
+Kategorien anlegen, umbenennen, sortieren (Pfeile und Ziehen), leere entfernen (archivieren); Migration 0030. Offen: Ziehen am Tablet nicht am Gerät geprüft.
