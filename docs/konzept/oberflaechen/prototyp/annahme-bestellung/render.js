@@ -27,6 +27,7 @@
     ['aus', 'Momentan aus'],
     ['zwei', 'Zwei Eingaben'],
     ['position', 'Extras und Notiz'],
+    ['wahl', 'Pasta · Sorte wählen'],
     ['teilen', '5 × Margherita einzeln'],
     ['ohne', 'Funghi ohne Champignons'],
     ['preis', '2 · Gesamtpreis geändert'],
@@ -249,8 +250,8 @@
     if (!params.get('state') && !isStage) keepDrafts();
   });
   // Gleicher Artikel in gleicher Größe ohne Extras und Notiz erhöht die Menge statt einer neuen Zeile.
-  const addLine = (d, itemId, variant, { options = [], note = '', qty = 1 } = {}) => {
-    const plain = !options.length && !note;
+  const addLine = (d, itemId, variant, { options = [], note = '', qty = 1, choice = {} } = {}) => {
+    const plain = !options.length && !note && !(itemById(itemId).choices ?? []).length;
     const same =
       plain &&
       d.lines.find(
@@ -272,11 +273,30 @@
       variant,
       options,
       without: [],
+      // Pflicht-Auswahl je Gruppe (ADR 0055): Gruppen-Id → Options-Id; fehlt eine, ist die Position offen.
+      choice: { ...choice },
       note,
       qty,
     };
     d.lines.push(line);
     return line;
+  };
+  // Pflicht-Auswahl (ADR 0055): offen heißt, mindestens eine Gruppe des Gerichts ist ohne Wahl.
+  const choiceGroups = (l) => itemById(l.itemId).choices ?? [];
+  const openGroup = (l) => choiceGroups(l).find((g) => !l.choice?.[g.id]) ?? null;
+  const chosenNames = (l) =>
+    choiceGroups(l)
+      .map((g) => g.options.find((o) => o.id === l.choice?.[g.id])?.name)
+      .filter(Boolean);
+  const choiceCents = (l) =>
+    choiceGroups(l).reduce(
+      (a, g) => a + (g.options.find((o) => o.id === l.choice?.[g.id])?.price ?? 0),
+      0,
+    );
+  const openLine = (d) => d.lines.find((l) => openGroup(l)) ?? null;
+  const openWhy = (d) => {
+    const l = openLine(d);
+    return l ? `Erst wählen: ${openGroup(l).name} bei ${itemById(l.itemId).name}.` : null;
   };
   const fillTicket = (d) => {
     addLine(d, 'i23a', 'groß', { options: ['kaese'] });
@@ -293,7 +313,7 @@
   const zoneLost = (d) => (d.amend?.zoneToChoose && !d.cust.place ? d.amend.zoneToChoose : null);
   const ZONE_TO_CHOOSE = 'Bitte zuerst die Zone neu wählen.';
   const lineKey = (l) =>
-    [l.itemId, l.variant, [...l.options].sort().join('+'), [...l.without].sort().join('+'), l.note, l.qty].join('|');
+    [l.itemId, l.variant, [...l.options].sort().join('+'), [...l.without].sort().join('+'), Object.values(l.choice ?? {}).sort().join('+'), l.note, l.qty].join('|');
   const amendSig = (d) =>
     `${d.type}#${d.lines.map(lineKey).sort().join(';')}#${d.type === 'delivery' ? addrOf(d) : ''}`;
   // Wechsel zu Lieferung braucht eine Adresse (AmendToDelivery); sonst genügt Schritt 1.
@@ -389,6 +409,10 @@
     funghi.without = ['champignons'];
     addLine(first, 'i52', '');
     openAtStart = funghi.id;
+  }
+  if (preset === 'wahl') {
+    fillTicket(first);
+    openAtStart = addLine(first, 'i9', '').id; // Pasta della Casa, Nudelsorte noch offen
   }
   if (preset === 'position') {
     fillTicket(first);
@@ -574,10 +598,12 @@
   const creditCents = (l) => Math.min(extrasCents(l), withoutCents(l));
   const variantCents = (itemId, variant) =>
     itemById(itemId).variants.find((v) => v.name === variant)?.price ?? 0;
-  const unitCents = (l) => variantCents(l.itemId, l.variant) + extrasCents(l) - creditCents(l);
+  const unitCents = (l) =>
+    variantCents(l.itemId, l.variant) + choiceCents(l) + extrasCents(l) - creditCents(l);
+  // Die Wahl steht nur mit ihrem Namen hinter Gericht und Größe, ohne „+“ (ADR 0055).
   const lineName = (l) => {
     const it = itemById(l.itemId);
-    return `${it.no} ${it.name}${l.variant ? `, ${l.variant}` : ''}`;
+    return [`${it.no} ${it.name}`, l.variant, ...chosenNames(l)].filter(Boolean).join(', ');
   };
   const totals = (d = D()) => ({
     count: d.lines.reduce((a, l) => a + l.qty, 0),
@@ -648,6 +674,7 @@
     const timeWhy = timeBlock(d);
     if (timeWhy) return timeWhy;
     if (!d.lines.length) return 'Noch kein Artikel auf dem Zettel.';
+    if (openWhy(d)) return openWhy(d);
     const t = terms(d);
     if (d.type === 'delivery' && t.state === 'unknown') return PLACE_MISSING;
     if (t.state === 'outside') return 'Außerhalb des Liefergebiets.';
@@ -837,6 +864,7 @@
         <button type="button" class="cart__what" data-act="edit" data-line="${l.id}" data-focus-key="edit-${l.id}">
           <span class="cart__name">${esc(name)}</span>
           ${it.available ? '' : '<small class="cart__off">momentan aus</small>'}
+          ${openGroup(l) ? `<small class="cart__off">${esc(openGroup(l).name)} wählen</small>` : ''}
           ${extras ? `<small>${esc(extras)}</small>` : ''}
           ${l.note ? `<small class="itemnote">Notiz: ${esc(l.note)}</small>` : ''}
           <span class="visually-hidden">: Extras und Notiz</span>
@@ -1003,7 +1031,7 @@
         ${
           // Schritt 1 führt mit „Weiter“ zu Schritt 2; dort steht „Anlegen“ (Zweig oben).
           D().step === 'items'
-            ? `<button type="button" class="btn btn--primary btn--big ticket__next" data-act="step" data-step="customer" data-focus-key="next"><span>Weiter<span class="next__more">: ${esc(type().next)}</span></span></button>`
+            ? `${openWhy(D()) ? `<p class="blocked" id="next-why">${esc(openWhy(D()))}</p>` : ''}<button type="button" class="btn btn--primary btn--big ticket__next" data-act="step" data-step="customer" data-focus-key="next"${openWhy(D()) ? ' aria-disabled="true" aria-describedby="next-why"' : ''}><span>Weiter<span class="next__more">: ${esc(type().next)}</span></span></button>`
             : ''
         }
         <button type="button" class="btn btn--big ticket__cancel" data-act="cancel" data-focus-key="cancel">Abbrechen</button>
@@ -1607,7 +1635,8 @@
     a.options.length === b.options.length &&
     a.options.every((o) => b.options.includes(o)) &&
     a.without.length === b.without.length &&
-    a.without.every((w) => b.without.includes(w));
+    a.without.every((w) => b.without.includes(w)) &&
+    choiceGroups(a).every((g) => a.choice?.[g.id] === b.choice?.[g.id]);
   const openPieces = (d, lineId) => {
     const line = d.lines.find((x) => x.id === lineId);
     const at = d.lines.findIndex((x) => x.itemId === line.itemId);
@@ -1620,6 +1649,7 @@
           qty: 1,
           options: [...l.options],
           without: [...l.without],
+          choice: { ...l.choice },
         })),
       );
     d.lines = d.lines.filter((x) => x.itemId !== line.itemId);
@@ -1647,6 +1677,8 @@
     const extras = p.options.map((o) => `+ ${it.options.find((x) => x.id === o).name}`);
     return [
       p.variant,
+      ...chosenNames(p),
+      openGroup(p) ? `${openGroup(p).name} wählen` : '',
       [...p.without.map((w) => `− ${it.base.find((b) => b.id === w).name}`), ...extras].join(
         ', ',
       ) || 'normal',
@@ -1722,6 +1754,20 @@
       <div class="scrim" data-act="lineclose"></div>
       <aside class="sheet sheet--line" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
         <div class="sheet__head"><h2 id="sheet-title">${esc(it.no)} ${esc(it.name)}</h2></div>
+        ${(it.choices ?? [])
+          .map(
+            (g) => `<section class="pos" aria-labelledby="pos-choice-${g.id}">
+              <h3 class="form__title" id="pos-choice-${g.id}" tabindex="-1" data-focus-key="pos-choice-head-${g.id}">${esc(g.name)}</h3>
+              ${l.choice?.[g.id] ? '' : `<p class="warn-note" id="pos-choice-${g.id}-open">Bitte ${esc(g.name)} wählen.</p>`}
+              <div class="chips" role="radiogroup" aria-labelledby="pos-choice-${g.id}"${l.choice?.[g.id] ? '' : ` aria-describedby="pos-choice-${g.id}-open"`}>${g.options
+                .map(
+                  (o) =>
+                    `<button type="button" class="btn" role="radio" data-act="pos-choice" data-group="${g.id}" data-option="${o.id}" data-focus-key="pos-choice-${o.id}" aria-checked="${l.choice?.[g.id] === o.id}">${l.choice?.[g.id] === o.id ? I('check') : ''}${esc(o.name)}${o.price ? ` +${M.euro(o.price)}` : ''}</button>`,
+                )
+                .join('')}</div>
+            </section>`,
+          )
+          .join('')}
         <section class="pos" aria-labelledby="pos-pieces">
           <h3 class="form__title" id="pos-pieces">Stücke (${list.length})</h3>
           <ul class="pieces">
@@ -2215,6 +2261,10 @@
       d.type = el.dataset.type;
       announce(`Bestellart ${type().label}`);
     } else if (act === 'step') {
+      if (el.dataset.step === 'customer' && openWhy(d)) {
+        announce(openWhy(d));
+        return;
+      }
       d.step = el.dataset.step;
       paint();
       if (el.getAttribute('role') === 'tab') focusKey(`tab-${d.step}`);
@@ -2323,6 +2373,15 @@
       } else {
         const line = addLine(d, it.id, variant);
         d.blocked = null;
+        if ((it.choices ?? []).length) {
+          S.sheet = 'line';
+          openPieces(d, line.id);
+          paint();
+          // Fokus auf die Überschrift der Wahl, nicht auf die erste Option: Eine zweite Leertaste wählt so nichts.
+          focusKey(`pos-choice-head-${it.choices[0].id}`);
+          announce(`${lineName(line)} aufgenommen. Bitte ${it.choices[0].name} wählen.`);
+          return;
+        }
         const { count, subtotal } = totals();
         announce(`${lineName(line)} aufgenommen. ${articles(count)}, ${M.euro(subtotal)}.`);
         if (d.q.trim()) {
@@ -2413,6 +2472,8 @@
           qty: 1,
           options: [],
           without: [],
+          // Ein neues Stück erbt die Wahl nicht: Sie wird für jedes Stück getroffen (ADR 0055).
+          choice: {},
           note: '',
         };
         d.lines.splice(d.lines.indexOf(list[list.length - 1]) + 1, 0, piece);
@@ -2427,6 +2488,10 @@
       paint();
       focusKey(`piece-${S.lineId}`);
       return;
+    } else if (act === 'pos-choice') {
+      const g = (itemById(S.group).choices ?? []).find((x) => x.id === el.dataset.group);
+      for (const p of targets()) p.choice = { ...p.choice, [g.id]: el.dataset.option };
+      announce(`${g.options.find((o) => o.id === el.dataset.option).name}, ${M.euro(unitCents(shownPiece()))}`);
     } else if (act === 'pos-size') {
       for (const p of targets()) p.variant = el.dataset.variant;
       announce(`Größe ${el.dataset.variant}, ${M.euro(unitCents(shownPiece()))}`);

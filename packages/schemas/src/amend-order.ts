@@ -67,6 +67,8 @@ export const AmendOrderErrorSchema = z.enum([
   'delivery_unavailable',
   'price_missing',
   'item_unavailable',
+  'choice_missing',
+  'choice_conflict',
 ]);
 export type AmendOrderError = z.infer<typeof AmendOrderErrorSchema>;
 

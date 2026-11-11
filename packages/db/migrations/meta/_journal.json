@@ -225,6 +225,13 @@
       "when": 1794341161670,
       "tag": "0031_menu_category_sizes",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794351778170,
+      "tag": "0032_menu_item_choices",
+      "breakpoints": true
     }
   ]
 }

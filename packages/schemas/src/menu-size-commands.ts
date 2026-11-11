@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ActorSchema } from './actor.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { MenuCategoryNameSchema, MAX_MENU_CATEGORY_POSITION } from './menu-category-commands.js';
-import { MAX_MENU_ITEM_SIZES } from './menu-commands.js';
+import { MAX_MENU_ITEM_SIZES, SINGLE_PRICE_VARIANT_NAME } from './menu-commands.js';
 import { MAX_MENU_OPTION_SURCHARGE_CENTS } from './menu-option-commands.js';
 import { MAX_ORDER_TOTAL_CENTS } from './create-order.js';
 import { NonNegativeCentsSchema } from './money.js';
@@ -18,7 +18,7 @@ export const MAX_CATEGORY_SIZES = MAX_MENU_ITEM_SIZES;
 // Dieselbe Regel wie fuer den Namen einer Kategorie: vereinheitlicht, eindeutig je Kategorie ohne Gross/klein. „Standard“
 // heisst der Einheitspreis eines Gerichts ohne Groessen; als Groesse waere er davon nicht zu unterscheiden (ADR 0054).
 export const MenuSizeNameSchema = MenuCategoryNameSchema.refine(
-  (name) => name.toLowerCase() !== 'standard',
+  (name) => name.toLowerCase() !== SINGLE_PRICE_VARIANT_NAME.toLowerCase(),
   { message: 'Standard is the single price, not a size' },
 );
 

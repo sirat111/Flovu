@@ -33,6 +33,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   menu_item_variants: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Groessen einer Kategorie (Migration 0031): Entfernen heisst archivieren, nie DELETE.
   menu_category_sizes: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Pflicht-Auswahl am Gericht (Migration 0032, ADR 0055): Entfernen heisst archivieren, nie DELETE.
+  menu_item_choice_groups: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  menu_item_choices: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
   // spaltenweise geaendert (siehe COLUMN_UPDATE). Die fruehere Ortsliste ist stillgelegt (Migration 0028, ADR 0053):
   // kein Recht fuer fluvo_app, weder lesen noch schreiben.
@@ -195,6 +198,15 @@ const COLUMN_UPDATE: Record<
   menu_options: {
     updatable: ['archived_at'],
     notUpdatable: ['id', 'tenant_id', 'item_id', 'name', 'sort_order'],
+  },
+  // Wahlgruppe und Option (ADR 0055): Gericht, Gruppe und Name bleiben; geaendert werden Archiv und Aufpreis.
+  menu_item_choice_groups: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'name', 'sort_order'],
+  },
+  menu_item_choices: {
+    updatable: ['archived_at', 'surcharge_cents'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'group_id', 'name', 'sort_order'],
   },
   // Ein Aufpreis aendert nur seinen Betrag, nie Extra, Groesse oder Gericht.
   menu_option_variant_prices: {

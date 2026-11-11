@@ -112,6 +112,7 @@ function answerFor(draft: OrderQuoteDraft): PreviewOrderResult {
             piece_total_cents: total,
             line_total_cents: total,
             tax_cents: 0,
+            choices_snapshot: [],
             options_snapshot: (item.option_ids ?? []).map(() => ({
               name: ONION_NAME,
               surcharge_cents: SERVER_SURCHARGE,

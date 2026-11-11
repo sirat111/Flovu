@@ -39,6 +39,10 @@ const FUNGHI = '0a7a0a7a-0a7a-4a7a-8a7a-000000002300';
 const FUNGHI_LARGE = '0a7a0a7a-0a7a-4a7a-8a7a-000000002301';
 const TIRAMISU = '0a7a0a7a-0a7a-4a7a-8a7a-000000002400';
 const TIRAMISU_STD = '0a7a0a7a-0a7a-4a7a-8a7a-000000002401';
+// Pflicht-Auswahl am Gericht (ADR 0055).
+const PASTA = '0f6f0f6f-0f6f-4f6f-8f6f-000000000009';
+const PASTA_STD = '0a7a0a7a-0a7a-4a7a-8a7a-000000000901';
+const NOODLE = '0c9c0c9c-0c9c-4c9c-8c9c-000000000001';
 const PIZZA_CAT = '0a7a0a7a-0a7a-4a7a-8a7a-000000000001';
 const ZONE = '0d1d0d1d-0d1d-4d1d-8d1d-000000000001';
 const PLACE_NORTH = '0d2d0d2d-0d2d-4d2d-8d2d-000000000001';
@@ -68,6 +72,33 @@ const MENU = OrderingMenuSchema.parse({
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1100 }],
           options: [],
           ingredients: [],
+        },
+        {
+          id: PASTA,
+          name: 'Pasta della Casa',
+          item_number: '9',
+          available: true,
+          variants: [{ id: PASTA_STD, name: 'Standard', price_cents: 990 }],
+          options: [],
+          ingredients: [],
+          choice_groups: [
+            {
+              id: NOODLE,
+              name: 'Nudelsorte',
+              choices: [
+                {
+                  id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000001',
+                  name: 'Spaghetti',
+                  surcharge_cents: 0,
+                },
+                {
+                  id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000002',
+                  name: 'Rigatoni',
+                  surcharge_cents: 0,
+                },
+              ],
+            },
+          ],
         },
         {
           id: TIRAMISU,
@@ -150,6 +181,7 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
         variant_name: 'groß',
         unit_price_cents: 1100,
         line_total_cents: 2200,
+        choices: [],
         options: [],
         removals: [],
         credit_cents: 0,
@@ -606,6 +638,55 @@ describe('the amend view', () => {
     await within(page).findByText(SERVER_TOTAL_TEXT);
   });
 
+  it('adds a dish with a mandatory choice as a new position and opens its sheet with the choice', async () => {
+    const apis = makeApis();
+    renderView(apis);
+    const page = await openAmend();
+    fireEvent.click(within(page).getByRole('button', { name: /^9 Pasta della Casa.*aufnehmen$/ }));
+    const sheet = await screen.findByRole('dialog', { name: '9 Pasta della Casa' });
+    expect(within(sheet).getByRole('radiogroup', { name: 'Nudelsorte' })).toBeTruthy();
+    expect(within(sheet).getByText(/Bitte Nudelsorte wählen./)).toBeTruthy();
+  });
+
+  it('keeps a position whose frozen choice is gone with the choice open and names it', async () => {
+    const apis = makeApis({
+      details: [
+        detail({
+          positions: [
+            {
+              position_no: 1,
+              quantity: 1,
+              item_number: '9',
+              item_name: 'Pasta della Casa',
+              variant_name: 'Standard',
+              unit_price_cents: 990,
+              line_total_cents: 990,
+              choices: [{ group: 'Nudelsorte', name: 'Penne', surcharge_cents: 0 }],
+              options: [],
+              removals: [],
+              credit_cents: 0,
+              note: null,
+            },
+          ],
+        }),
+      ],
+    });
+    renderView(apis);
+    const page = await openAmend();
+    expect(within(page).getByText('Nudelsorte wählen')).toBeTruthy();
+    fireEvent.click(
+      within(page).getByRole('button', {
+        name: /^1 × 9 Pasta della Casa|9 Pasta della Casa.*: Extras und Notiz$/,
+      }),
+    );
+    const sheet = await screen.findByRole('dialog', { name: '9 Pasta della Casa' });
+    expect(within(sheet).getByText(/vorher: Penne/)).toBeTruthy();
+    // Ein neues Stück stammt nicht aus der alten Position: kein Hinweis.
+    fireEvent.pointerDown(sheet);
+    fireEvent.click(within(sheet).getByRole('button', { name: /Noch ein Stück/ }), { detail: 1 });
+    await waitFor(() => expect(within(sheet).queryByText(/vorher: Penne/)).toBeNull());
+  });
+
   it('saving sends the full positions and shows old and new total from the server', async () => {
     const apis = makeApis({
       details: [
@@ -706,6 +787,7 @@ describe('the amend view', () => {
               variant_name: 'groß',
               unit_price_cents: 1100,
               line_total_cents: 1100,
+              choices: [],
               options: [],
               removals: [],
               credit_cents: 0,
@@ -738,6 +820,7 @@ describe('the amend view', () => {
               variant_name: 'groß',
               unit_price_cents: 1100,
               line_total_cents: 1100,
+              choices: [],
               options: [],
               removals: [],
               credit_cents: 0,
@@ -751,6 +834,7 @@ describe('the amend view', () => {
               variant_name: 'Standard',
               unit_price_cents: 500,
               line_total_cents: 500,
+              choices: [],
               options: [],
               removals: [],
               credit_cents: 0,
@@ -1322,6 +1406,7 @@ describe('another device saved in between', () => {
         variant_name: 'groß',
         unit_price_cents: 1100,
         line_total_cents: 5500,
+        choices: [],
         options: [],
         removals: [],
         credit_cents: 0,

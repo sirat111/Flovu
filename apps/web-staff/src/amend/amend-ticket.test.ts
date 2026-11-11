@@ -78,6 +78,7 @@ const MENU: OrderingMenu = {
               surcharges: [{ variant_id: LARGE, surcharge_cents: 150 }],
             },
           ],
+          choice_groups: [],
           ingredients: [],
         },
         {
@@ -87,6 +88,7 @@ const MENU: OrderingMenu = {
           available: true,
           variants: [{ id: SOLO, name: 'Standard', price_cents: 500 }],
           options: [],
+          choice_groups: [],
           ingredients: [],
         },
       ],
@@ -125,6 +127,7 @@ function position(overrides: Partial<OrderDetailPosition> = {}): OrderDetailPosi
     variant_name: 'groß',
     unit_price_cents: 1250,
     line_total_cents: 2500,
+    choices: [],
     options: [{ name: 'Extra Käse', surcharge_cents: 150 }],
     removals: [],
     credit_cents: 0,
@@ -201,7 +204,7 @@ function edit(ticket: AmendTicket, change: (draft: AmendTicket['draft']) => unkn
   return withDraft(ticket, result as AmendTicket['draft']);
 }
 
-const NO_REASONS = { connectionReason: null, previewReason: null } as const;
+const NO_REASONS = { connectionReason: null, previewReason: null, choiceReason: null } as const;
 
 describe('createAmendTicket', () => {
   it('resolves positions against the current menu: item, size, extras, note, quantity', () => {
@@ -215,6 +218,7 @@ describe('createAmendTicket', () => {
         itemId: uuid(1),
         variantId: LARGE,
         quantity: 2,
+        choiceIds: [],
         optionIds: [CHEESE],
         removedIngredientIds: [],
         note: 'gut durch',
@@ -270,6 +274,7 @@ describe('createAmendTicket', () => {
               available: true,
               variants: [{ id: uuid(51), name: 'Standard', price_cents: 1 }],
               options: [],
+              choice_groups: [],
               ingredients: [],
             },
             {
@@ -279,6 +284,7 @@ describe('createAmendTicket', () => {
               available: true,
               variants: [{ id: uuid(61), name: 'Standard', price_cents: 1 }],
               options: [],
+              choice_groups: [],
               ingredients: [],
             },
           ],
@@ -467,15 +473,23 @@ describe('saveBlockOf', () => {
   it('a reason from the preview blocks: an unavailable item, outside the area', () => {
     const ticket = edit(ticketOf(), (draft) => changeQuantity(draft, 'p1', 1));
 
-    expect(saveBlockOf(ticket, { connectionReason: null, previewReason: OUTSIDE_AREA_TEXT })).toBe(
-      OUTSIDE_AREA_TEXT,
-    );
+    expect(
+      saveBlockOf(ticket, {
+        connectionReason: null,
+        previewReason: OUTSIDE_AREA_TEXT,
+        choiceReason: null,
+      }),
+    ).toBe(OUTSIDE_AREA_TEXT);
   });
 
   it('the connection goes before everything else', () => {
-    expect(saveBlockOf(ticketOf(), { connectionReason: 'Offline.', previewReason: null })).toBe(
-      'Offline.',
-    );
+    expect(
+      saveBlockOf(ticketOf(), {
+        connectionReason: 'Offline.',
+        previewReason: null,
+        choiceReason: null,
+      }),
+    ).toBe('Offline.');
   });
 
   it('a delivery with a changed address needs street, house number and place', () => {

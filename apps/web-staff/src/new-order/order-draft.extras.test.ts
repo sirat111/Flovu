@@ -257,6 +257,7 @@ describe('order-draft: gleiche Positionen zusammenfassen', () => {
       itemId: ITEM_23,
       variantId: LARGE_23,
       quantity: 2,
+      choiceIds: [],
       optionIds: [CHEESE],
     });
   });
@@ -492,6 +493,7 @@ describe('order-draft: Größe eines Stücks', () => {
       itemId: ITEM_23,
       variantId: SMALL_23,
       quantity: 2,
+      choiceIds: [],
       optionIds: [CHEESE, ONION],
       removedIngredientIds: [],
       note: NOTE,

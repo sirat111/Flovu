@@ -427,6 +427,7 @@ describe('quoteOrder — delivery and goods are both evaluated', () => {
     });
     if (!q.goods.ok) throw new Error('test: expected priced goods');
     expect(Object.keys(q.goods.lines[0] ?? {}).sort()).toEqual([
+      'choices_snapshot',
       'credit_cents',
       'item_name',
       'item_number',

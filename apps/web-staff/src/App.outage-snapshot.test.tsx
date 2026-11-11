@@ -470,7 +470,10 @@ describe('Start ohne Netz', () => {
     expect(
       main.getByText(/Musterstraße \(erfunden\) 12, Testviertel-Nord \(erfunden\)/),
     ).toBeTruthy();
-    expect(main.getByText(/23 Pizza Funghi \(erfunden\), groß/)).toBeTruthy();
+    // Die Pflicht-Auswahl nur mit ihrem Namen hinter Gericht und Größe (ADR 0055).
+    expect(
+      main.getByText(/23 Pizza Funghi \(erfunden\), groß, Dünner Teig \(erfunden\)/),
+    ).toBeTruthy();
     expect(main.getByText('2×')).toBeTruthy();
     expect(main.getByText(/Extra Käse \(erfunden\)/)).toBeTruthy();
     expect(main.getByText(/− Zwiebeln \(erfunden\)/)).toBeTruthy();

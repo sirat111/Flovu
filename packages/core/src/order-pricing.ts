@@ -2,6 +2,7 @@ import {
   MAX_ORDER_TOTAL_CENTS,
   MAX_UNIT_PRICE_CENTS,
   type Cents,
+  type ChoiceSnapshot,
   type ItemTotal,
   type OptionSnapshot,
   type RemovalSnapshot,
@@ -43,6 +44,8 @@ export interface OrderLineInput {
   readonly quantity: number;
   readonly unit_price_cents: Cents;
   readonly tax_rate: TaxRate;
+  // Pflicht-Auswahl je Gruppe, in der Reihenfolge der Gruppen, mit pauschalem Aufpreis (ADR 0055).
+  readonly choices?: readonly ChoiceSnapshot[];
   readonly options?: readonly OrderLineOption[];
   readonly removals?: readonly OrderLineRemoval[];
 }
@@ -53,8 +56,9 @@ export interface FrozenOrderLine extends OrderLineInput {
   readonly piece_total_cents: Cents;
   readonly line_total_cents: Cents;
   readonly tax_cents: Cents;
-  // Mit den Aufpreisen und dem Ausgleich bleibt `line_total = (unit_price + Σ surcharge − credit) × quantity`
+  // Mit Wahl, Aufpreisen und Ausgleich bleibt `line_total = (unit_price + Σ Wahl + Σ surcharge − credit) × quantity`
   // jederzeit nachrechenbar, ohne die Kappung erneut auszufuehren.
+  readonly choices_snapshot: readonly ChoiceSnapshot[];
   readonly options_snapshot: readonly OptionSnapshot[];
   readonly removals_snapshot: readonly RemovalSnapshot[];
   // Der tatsaechlich abgezogene Ausgleich je Stueck.
@@ -73,9 +77,19 @@ function creditCentsOf(line: OrderLineInput): Cents {
   return Math.min(offered, surchargeSumCents(line.options));
 }
 
-// Grundlage auch fuer die Einzelpreis-Obergrenze, damit sie sich nicht ueber Extras umgehen laesst.
+function choiceSumCents(choices: readonly ChoiceSnapshot[] | undefined): Cents {
+  return (choices ?? []).reduce((sum, choice) => sum + choice.surcharge_cents, 0);
+}
+
+// Grundlage auch fuer die Einzelpreis-Obergrenze, damit sie sich nicht ueber Extras oder die Wahl umgehen laesst.
+// Der Ausgleich mindert nur die Extras, nie die Wahl (ADR 0055).
 function effectiveUnitPriceCents(line: OrderLineInput): Cents {
-  return line.unit_price_cents + surchargeSumCents(line.options) - creditCentsOf(line);
+  return (
+    line.unit_price_cents +
+    choiceSumCents(line.choices) +
+    surchargeSumCents(line.options) -
+    creditCentsOf(line)
+  );
 }
 
 // Vergleich per UTF-16-Code-Unit statt `localeCompare`: der Snapshot ist ein GoBD-Datensatz und muss
@@ -166,6 +180,7 @@ export function freezeOrderLines(lines: readonly OrderLineInput[]): FrozenOrder 
       piece_total_cents: pieceTotal,
       line_total_cents: lineTotal,
       tax_cents: lineTax,
+      choices_snapshot: (line.choices ?? []).map((choice) => ({ ...choice })),
       options_snapshot: frozenOptionsSnapshot(line.options),
       removals_snapshot: frozenRemovalsSnapshot(line.removals),
       credit_cents: creditCentsOf(line),

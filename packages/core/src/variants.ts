@@ -1,4 +1,4 @@
-import type { Cents } from '@fluvo/schemas';
+import { SINGLE_PRICE_VARIANT_NAME, type Cents } from '@fluvo/schemas';
 
 // Jeder Artikel hat mindestens einen Preis (ADR 0054): je Groesse der Kategorie einen, oder als Artikel ohne Groessen
 // genau eine Standardvariante ohne Groesse. So kommt der Preis immer aus der Variante und es gibt keinen zweiten Ort fuer
@@ -17,7 +17,7 @@ export interface ResolveVariantsInput {
 }
 
 // Interner Name der Standardvariante; die Anzeige ohne Groessennamen regelt die Oberflaeche.
-export const STANDARD_VARIANT_NAME = 'Standard';
+export const STANDARD_VARIANT_NAME = SINGLE_PRICE_VARIANT_NAME;
 
 export function resolveItemVariants(input: ResolveVariantsInput): readonly VariantDraft[] {
   if (input.prices.length > 0) {

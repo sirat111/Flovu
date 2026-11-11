@@ -17,6 +17,7 @@ const POSITION = {
   item_number: '23',
   item_name: 'Pizza Funghi (erfunden)',
   variant_name: 'groß',
+  choices: [],
   extras: ['Extra Käse'],
   removals: ['Zwiebeln'],
   note: 'gut durchgebacken',
@@ -98,6 +99,7 @@ describe('OutagePositionSchema', () => {
     expect(
       OutagePositionSchema.safeParse({
         ...POSITION,
+        choices: [],
         extras: [{ name: 'Extra Käse', surcharge_cents: 150 }],
       }).success,
     ).toBe(false);

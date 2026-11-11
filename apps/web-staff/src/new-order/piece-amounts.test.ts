@@ -49,6 +49,7 @@ function serverLine(piece: number): QuoteLine {
     piece_total_cents: piece,
     line_total_cents: 2,
     tax_cents: 0,
+    choices_snapshot: [],
     options_snapshot: [{ name: 'Extra (erfunden)', surcharge_cents: 3 }],
     removals_snapshot: [],
     credit_cents: 0,

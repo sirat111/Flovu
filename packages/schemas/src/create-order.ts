@@ -26,6 +26,9 @@ export const MAX_UNIT_PRICE_CENTS: Cents = 100_000;
 export const MAX_ORDER_TOTAL_CENTS: Cents = 1_000_000;
 export const MAX_POSITION_QUANTITY = 99;
 export const MAX_POSITION_OPTIONS = 10;
+// Pflicht-Auswahl am Gericht (ADR 0055): hoechstens so viele Wahlgruppen je Gericht, so viele Optionen je Gruppe.
+export const MAX_CHOICE_GROUPS = 5;
+export const MAX_CHOICES_PER_GROUP = 20;
 export const MAX_POSITION_REMOVALS = 20;
 
 // Begrenzen die Klasse-a-Spalten gegen Aufblaehung durch die KI oder einen fehlerhaften Aufrufer.
@@ -54,6 +57,15 @@ const CreateOrderItemSchema = z
       .max(MAX_POSITION_OPTIONS)
       .refine((ids) => new Set(ids).size === ids.length, {
         message: 'option_ids must not contain duplicates',
+      })
+      .readonly()
+      .optional(),
+    // Pflicht-Auswahl: je Wahlgruppe des Gerichts genau eine Option, nur die IDs, nie der Aufpreis (ADR 0055).
+    choice_ids: z
+      .array(z.uuid())
+      .max(MAX_CHOICE_GROUPS)
+      .refine((ids) => new Set(ids).size === ids.length, {
+        message: 'choice_ids must not contain duplicates',
       })
       .readonly()
       .optional(),
@@ -188,6 +200,8 @@ export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 //  - manual_total_exceeds_limit: der gesetzte Gesamtpreis liegt ueber der Summengrenze je Bestellung
 //    (ADR 0048); die Form des Betrags prueft das Schema (`invalid_input`).
 //  - requested_time_past: die Wunschzeit liegt nicht in der Zukunft (FA-05 1c).
+//  - choice_missing / choice_conflict: einer Wahlgruppe des Gerichts fehlt die Wahl, oder zwei Optionen derselben
+//    Gruppe sind gewaehlt (ADR 0055).
 export const CreateOrderErrorSchema = z.enum([
   'invalid_input',
   'not_found',
@@ -199,6 +213,8 @@ export const CreateOrderErrorSchema = z.enum([
   'price_missing',
   'manual_total_exceeds_limit',
   'requested_time_past',
+  'choice_missing',
+  'choice_conflict',
 ]);
 export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
 

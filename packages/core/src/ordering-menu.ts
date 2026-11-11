@@ -16,6 +16,7 @@ import {
 } from '@fluvo/schemas';
 import { findMenuItemSuggestions } from './menu-item-suggestions.js';
 import { compareOptions } from './order-pricing.js';
+import { TENANT } from './sql-helpers.js';
 
 // Vorschlaege fuer die Annahme: hoechstens zehn unter dem Eingabefeld. Gesucht wird mit der Obergrenze
 // der Suche, damit nach dem Aussortieren (nicht auf der Karte) noch genug Treffer bleiben.
@@ -62,6 +63,14 @@ type IngredientRow = {
   name: string;
   sort_order: string | number;
   credit_cents: string | number;
+};
+type ChoiceGroupRow = { id: string; item_id: string; name: string; sort_order: string | number };
+type ChoiceRow = {
+  id: string;
+  group_id: string;
+  name: string;
+  sort_order: string | number;
+  surcharge_cents: string | number;
 };
 type PriceRow = { option_id: string; variant_id: string; surcharge_cents: string | number };
 
@@ -117,7 +126,26 @@ export async function readOrderingMenu(
      where g.archived_at is null and i.archived_at is null
   `);
 
+  // Pflicht-Auswahl (ADR 0055): aktive Gruppen nicht entfernter Gerichte mit ihren aktiven Optionen.
+  const choiceGroups = await tx.execute<ChoiceGroupRow>(sql`
+    select g.id, g.item_id, g.name, g.sort_order
+      from menu_item_choice_groups g
+      join menu_items i on i.id = g.item_id and i.tenant_id = g.tenant_id
+     where g.tenant_id = ${TENANT} and g.archived_at is null and i.archived_at is null
+  `);
+  const choices = await tx.execute<ChoiceRow>(sql`
+    select c.id, c.group_id, c.name, c.sort_order, c.surcharge_cents
+      from menu_item_choices c
+      join menu_item_choice_groups g
+        on g.id = c.group_id and g.item_id = c.item_id and g.tenant_id = c.tenant_id
+      join menu_items i on i.id = c.item_id and i.tenant_id = c.tenant_id
+     where c.tenant_id = ${TENANT} and c.archived_at is null and g.archived_at is null
+       and i.archived_at is null
+  `);
+
   const variantsByItem = groupBy(variants.rows, (v) => v.item_id);
+  const groupsByItem = groupBy(choiceGroups.rows, (g) => g.item_id);
+  const choicesByGroup = groupBy(choices.rows, (c) => c.group_id);
   const optionsByItem = groupBy(options.rows, (o) => o.item_id);
   const pricesByOption = groupBy(prices.rows, (p) => p.option_id);
   const ingredientsByItem = groupBy(ingredients.rows, (g) => g.item_id);
@@ -198,6 +226,22 @@ export async function readOrderingMenu(
       }
       offeredIngredients.push(ingredient.data);
     }
+    // Eine Wahlgruppe ohne aktive Option nimmt das ganze Gericht weg: Die Pflicht-Auswahl liesse sich nicht treffen.
+    const groups = (groupsByItem.get(row.id) ?? [])
+      .map((g) => ({ id: g.id, name: g.name, sort_order: Number(g.sort_order) }))
+      .sort(compareOptions)
+      .map((g) => ({
+        id: g.id,
+        name: g.name,
+        choices: (choicesByGroup.get(g.id) ?? [])
+          .map((c) => ({ ...c, sort_order: Number(c.sort_order) }))
+          .sort(compareOptions)
+          .map((c) => ({ id: c.id, name: c.name, surcharge_cents: Number(c.surcharge_cents) })),
+      }));
+    if (groups.some((g) => g.choices.length === 0)) {
+      leaveOut({ item_id: row.id, problem: 'no_choice' });
+      continue;
+    }
     // Eine kaputte Groesse nimmt bewusst den ganzen Artikel weg, nicht nur sich selbst: fehlte eine
     // Groesse still, waehlte die Annahme womoeglich eine andere und der erwartete Preis stimmte nicht.
     const item = OrderingMenuItemSchema.safeParse({
@@ -208,6 +252,7 @@ export async function readOrderingMenu(
       variants: sizes,
       options: extras,
       ingredients: offeredIngredients,
+      choice_groups: groups,
     });
     if (!item.success) {
       leaveOut({ item_id: row.id, problem: 'invalid_item' }, fieldIssuesOf(item.error));

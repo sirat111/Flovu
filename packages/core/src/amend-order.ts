@@ -56,6 +56,7 @@ type ItemRow = {
   unit_price_cents: string | number;
   tax_rate: string;
   tax_cents: string | number | null;
+  choices_snapshot: unknown;
   options_snapshot: unknown;
   removals_snapshot: unknown;
   credit_cents: string | number;
@@ -71,7 +72,7 @@ async function readRevisionLines(
 ): Promise<readonly RevisionLine[]> {
   const res = await tx.execute<ItemRow>(sql`
     select position_no, item_name_snapshot, item_number_snapshot, variant_name_snapshot, quantity,
-           unit_price_cents, tax_rate, tax_cents, options_snapshot, removals_snapshot, credit_cents,
+           unit_price_cents, tax_rate, tax_cents, choices_snapshot, options_snapshot, removals_snapshot, credit_cents,
            line_total_cents
       from order_items
      where tenant_id = ${TENANT} and order_id = ${orderId} and revision = ${revision}
@@ -86,6 +87,7 @@ async function readRevisionLines(
     unit_price_cents: Number(r.unit_price_cents),
     tax_rate: r.tax_rate,
     tax_cents: r.tax_cents === null ? null : Number(r.tax_cents),
+    choices_snapshot: r.choices_snapshot,
     options_snapshot: r.options_snapshot,
     removals_snapshot: r.removals_snapshot,
     credit_cents: Number(r.credit_cents),

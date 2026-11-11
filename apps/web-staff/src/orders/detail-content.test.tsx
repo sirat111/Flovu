@@ -239,6 +239,7 @@ describe('Adresse im Detail: Ort statt PLZ', () => {
           variant_name: 'klein',
           unit_price_cents: 850,
           line_total_cents: 863,
+          choices: [],
           options: [{ name: 'Zwiebeln (erfunden)', surcharge_cents: 50 }],
           removals: [
             { name: 'Champignons (erfunden)', credit_cents: 41 },
@@ -258,6 +259,32 @@ describe('Adresse im Detail: Ort statt PLZ', () => {
     expect(text).toContain('Zwiebeln (erfunden) (+0,50 €)');
     // Nie der Wert der Zutat: abgezogen ist nur, was der Server nennt.
     expect(line.textContent).not.toContain('0,41');
+  });
+
+  it('nennt die Pflicht-Auswahl nur mit ihrem Namen hinter Gericht und Größe', () => {
+    const order = base({
+      positions: [
+        {
+          position_no: 1,
+          quantity: 1,
+          item_number: '9',
+          item_name: 'Pasta della Casa (erfunden)',
+          // Ein Gericht ohne Größen: „Standard“ steht nie da.
+          variant_name: 'Standard',
+          unit_price_cents: 990,
+          line_total_cents: 1040,
+          choices: [{ group: 'Nudelsorte', name: 'Tagliatelle', surcharge_cents: 50 }],
+          options: [],
+          removals: [],
+          credit_cents: 0,
+          note: null,
+        },
+      ],
+    });
+    render(<DetailContent order={order} timezone={TIMEZONE} />);
+    const line = screen.getByRole('list', { name: 'Positionen' });
+    expect(line.textContent).toContain('9 Pasta della Casa (erfunden), Tagliatelle');
+    expect(line.textContent).not.toContain('+ Tagliatelle');
   });
 
   it('nennt ohne Weggelassenes nichts davon', () => {

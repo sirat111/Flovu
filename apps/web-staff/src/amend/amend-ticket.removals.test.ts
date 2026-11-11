@@ -35,7 +35,7 @@ const ORDER_ID = uuid(900);
 
 const MUSHROOMS_NAME = 'Champignons (erfunden)';
 const SAUCE_NAME = 'Tomatensoße (erfunden)';
-const NO_REASONS = { connectionReason: null, previewReason: null } as const;
+const NO_REASONS = { connectionReason: null, previewReason: null, choiceReason: null } as const;
 
 function menuWith(ingredients: readonly unknown[]): OrderingMenu {
   return OrderingMenuSchema.parse({
@@ -80,6 +80,7 @@ function position(overrides: Partial<OrderDetailPosition> = {}): OrderDetailPosi
     variant_name: 'klein',
     unit_price_cents: 850,
     line_total_cents: 850,
+    choices: [],
     options: [{ name: 'Zwiebeln', surcharge_cents: 50 }],
     removals: [{ name: MUSHROOMS_NAME, credit_cents: 50 }],
     credit_cents: 50,

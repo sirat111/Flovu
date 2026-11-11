@@ -81,6 +81,7 @@ describe('OrderItemSchema', () => {
     tax_rate: 'standard',
     tax_cents: 254,
     // Pflichtfeld; leer, weil diese Position keine Extras traegt.
+    choices_snapshot: [],
     options_snapshot: [],
     removals_snapshot: [],
     credit_cents: 0,
@@ -114,6 +115,7 @@ describe('OrderItemSchema', () => {
       unit_price_cents: 795,
       tax_rate: 'standard',
       tax_cents: 254,
+      choices_snapshot: [],
       removals_snapshot: [],
       credit_cents: 0,
       line_total_cents: 1590,

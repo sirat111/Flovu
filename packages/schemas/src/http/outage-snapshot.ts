@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BusinessDateSchema } from '../business-date.js';
 import { NonNegativeCentsSchema } from '../money.js';
 import { OrderTypeSchema } from '../order-type.js';
-import { OptionSnapshotSchema, RemovalSnapshotSchema } from '../order.js';
+import { ChoiceSnapshotSchema, OptionSnapshotSchema, RemovalSnapshotSchema } from '../order.js';
 import {
   IncompleteOrderListItemSchema,
   OrderListAddressSchema,
@@ -29,6 +29,8 @@ export const OutagePositionSchema = z
     item_number: z.string().min(1).nullable(),
     item_name: z.string().min(1),
     variant_name: z.string().min(1).nullable(),
+    // Nur die Namen der Wahl („Rigatoni“). Ein Lesestand von vor der Wahl kennt sie nicht (ADR 0051, 0055).
+    choices: z.array(z.string().min(1)).default([]),
     extras: z.array(z.string().min(1)),
     removals: z.array(z.string().min(1)),
     // Positionsnotiz der aktuellen Fassung, wie im Detail.
@@ -39,11 +41,16 @@ export type OutagePosition = z.infer<typeof OutagePositionSchema>;
 
 // Dieselbe Position, wie der Kern sie aus den eingefrorenen Schnappschüssen liest: mit Beträgen, die hier enden.
 export const OutagePositionRowsSchema = z.array(
-  OutagePositionSchema.omit({ extras: true, removals: true })
-    .extend({ options: z.array(OptionSnapshotSchema), removals: z.array(RemovalSnapshotSchema) })
+  OutagePositionSchema.omit({ choices: true, extras: true, removals: true })
+    .extend({
+      choices: z.array(ChoiceSnapshotSchema),
+      options: z.array(OptionSnapshotSchema),
+      removals: z.array(RemovalSnapshotSchema),
+    })
     .strict()
-    .transform(({ options, removals, ...position }): OutagePosition => ({
+    .transform(({ choices, options, removals, ...position }): OutagePosition => ({
       ...position,
+      choices: choices.map((choice) => choice.name),
       extras: options.map((option) => option.name),
       removals: removals.map((removal) => removal.name),
     })),

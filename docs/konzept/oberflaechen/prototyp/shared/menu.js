@@ -120,6 +120,28 @@
       available: true,
     },
     {
+      // Pflicht-Auswahl am Gericht (ADR 0055): genau eine Nudelsorte, Aufpreis pauschal je Sorte.
+      id: 'i9',
+      no: '9',
+      name: 'Pasta della Casa',
+      cat: 'pasta',
+      variants: [['', 990]],
+      options: pastaExtras,
+      base: [z('parmesan', 'Parmesan', 80)],
+      choices: [
+        {
+          id: 'g-nudel',
+          name: 'Nudelsorte',
+          options: [
+            { id: 'spaghetti', name: 'Spaghetti', price: 0 },
+            { id: 'rigatoni', name: 'Rigatoni', price: 0 },
+            { id: 'tagliatelle', name: 'Tagliatelle', price: 50 },
+          ],
+        },
+      ],
+      available: true,
+    },
+    {
       id: 'i41',
       no: '41',
       name: 'Döner Teller',

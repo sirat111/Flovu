@@ -25,6 +25,7 @@ const LINE = {
   piece_total_cents: 1300,
   line_total_cents: 1300,
   tax_cents: 208,
+  choices_snapshot: [],
   options_snapshot: [],
   removals_snapshot: [],
   credit_cents: 0,

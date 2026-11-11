@@ -49,6 +49,8 @@ const GOODS_ERROR_TEXT: Readonly<Record<OrderLinesError, string>> = {
   item_unavailable: UNAVAILABLE_TEXT,
   not_found: 'nicht mehr auf der Karte',
   price_missing: 'ohne Preis auf der Karte, oder ein Extra dieser Position',
+  choice_missing: 'Wahl fehlt',
+  choice_conflict: 'zwei Wahlen aus einer Gruppe',
 };
 
 // Grund der Ablehnung, am Zettel und als Ansage, nie mit Betrag — vollständig je Code (der Typprüfer
@@ -61,6 +63,10 @@ export function rejectionText(error: OrderPreviewError): string {
       return 'Keine Summe: eine Position steht nicht mehr auf der Karte.';
     case 'price_missing':
       return 'Keine Summe: eine Position oder ein Extra dieser Position hat keinen Preis auf der Karte.';
+    case 'choice_missing':
+      return 'Keine Summe: bei einer Position fehlt die Wahl.';
+    case 'choice_conflict':
+      return 'Keine Summe: bei einer Position sind zwei Wahlen aus einer Gruppe.';
     case 'invalid_input':
       return 'Über der Obergrenze für eine Bestellung.';
     case 'below_minimum_order':
@@ -91,6 +97,8 @@ export interface TicketLine {
   readonly extras: readonly string[];
   // Positionsnotiz ohne Rand-Leerraum; '' = keine.
   readonly note: string;
+  // Offene Pflicht-Auswahl („Nudelsorte wählen“, ADR 0055); `null`: keine.
+  readonly open: string | null;
 }
 
 // Hinweis unter den Positionen, solange man sie antippen kann (Schritt „Artikel“).
@@ -216,8 +224,11 @@ export function OrderTicket({
           <ul className="cart" aria-label="Positionen">
             {lines.map((line, index) => {
               const serverLine = pricedLines?.[index];
+              // Eine offene Wahl steht schon als „… wählen“ da, nicht noch einmal als Ablehnung (ADR 0055).
               const rejected =
-                goods?.ok === false && goods.item_index === index
+                goods?.ok === false &&
+                goods.item_index === index &&
+                !(goods.error === 'choice_missing' && line.open !== null)
                   ? GOODS_ERROR_TEXT[goods.error]
                   : null;
               return (
@@ -311,6 +322,7 @@ function LineWhat({
     <>
       <span className="cart__name">{line.label}</span>
       {rejected === null ? null : <small className="cart__off">{rejected}</small>}
+      {line.open === null ? null : <small className="cart__off">{line.open}</small>}
       {line.extras.length === 0 ? null : <small>{line.extras.join(', ')}</small>}
       {line.note === '' ? null : <small className="itemnote">Notiz: {line.note}</small>}
     </>

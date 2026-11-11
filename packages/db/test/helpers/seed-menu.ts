@@ -211,6 +211,71 @@ export async function seedVariant(
   return id;
 }
 
+// Pflicht-Auswahl am Gericht (Migration 0032, ADR 0055): eine Wahlgruppe, etwa „Nudelsorte“.
+export async function seedChoiceGroup(
+  migrator: Client,
+  tenantId: string,
+  itemId: string,
+  overrides: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly sortOrder?: number;
+    readonly archivedAt?: string | null;
+  } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_item_choice_groups (id, tenant_id, item_id, name, sort_order, archived_at)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [
+        id,
+        tenantId,
+        itemId,
+        overrides.name ?? 'Nudelsorte (erfunden)',
+        overrides.sortOrder ?? 0,
+        overrides.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
+// Eine Option einer Wahlgruppe mit pauschalem Aufpreis (ADR 0055).
+export async function seedChoice(
+  migrator: Client,
+  tenantId: string,
+  params: {
+    readonly itemId: string;
+    readonly groupId: string;
+    readonly id?: string;
+    readonly name?: string;
+    readonly surchargeCents?: number;
+    readonly sortOrder?: number;
+    readonly archivedAt?: string | null;
+  },
+): Promise<string> {
+  const id = params.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_item_choices
+         (id, tenant_id, item_id, group_id, name, surcharge_cents, sort_order, archived_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        id,
+        tenantId,
+        params.itemId,
+        params.groupId,
+        params.name ?? 'Rigatoni (erfunden)',
+        params.surchargeCents ?? 0,
+        params.sortOrder ?? 0,
+        params.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
 // Extra zu einem Artikel (`menu_options`) — OHNE Preis; der Aufpreis haengt an der Groesse und
 // steht je Paar (Extra × Variante) in `menu_option_variant_prices`. `archived_at`
 // „entfernt = archiviert" (null = aktiv). Als Eigentuemer unter Tenant-Kontext (FORCE RLS bleibt aktiv).

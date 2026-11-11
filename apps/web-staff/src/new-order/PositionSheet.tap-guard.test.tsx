@@ -55,6 +55,7 @@ const LINE: DraftLine = {
   itemId: FUNGHI_ID,
   variantId: FUNGHI_LARGE,
   quantity: 1,
+  choiceIds: [],
   optionIds: [CHEESE],
   removedIngredientIds: [],
   note: '',
@@ -102,6 +103,7 @@ function Opener({
           amounts={null}
           notice={null}
           onSelectPiece={(pieceId) => onSelectPiece?.(pieceId)}
+          onChoose={() => false}
           onAddPiece={() => {
             onAddPiece?.();
             return true;

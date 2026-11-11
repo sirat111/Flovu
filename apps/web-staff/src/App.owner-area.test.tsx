@@ -54,6 +54,7 @@ const ownerMenuApi: OwnerMenuApi = {
               ],
               options: [],
               ingredients: [],
+              choice_groups: [],
             },
           ],
         },

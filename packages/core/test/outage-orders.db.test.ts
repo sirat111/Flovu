@@ -133,6 +133,7 @@ describe('readOutageOrders', () => {
         item_number: '23',
         item_name: 'Pizza Funghi (erfunden)',
         variant_name: 'groß',
+        choices: [],
         extras: ['Extra Käse (erfunden)'],
         removals: ['Champignons (erfunden)'],
         note: LINE_NOTE,

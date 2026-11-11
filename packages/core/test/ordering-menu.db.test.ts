@@ -5,6 +5,8 @@ import {
   connectMigrator,
   runAsTenant,
   seedCategory,
+  seedChoice,
+  seedChoiceGroup,
   seedItem,
   seedMenu,
   seedOption,
@@ -43,6 +45,17 @@ type Seeded = {
   readonly archivedItem: string;
   readonly archivedOption: string;
   readonly noSize: string;
+  // Pflicht-Auswahl (ADR 0055): „Teig“ mit zwei aktiven und einer entfernten Option; ein Gericht, dessen einzige
+  // Option entfernt ist, steht nicht auf der Karte.
+  readonly calzone: {
+    id: string;
+    standard: string;
+    group: string;
+    thin: string;
+    thick: string;
+    gone: string;
+  };
+  readonly noChoice: string;
 };
 
 async function seedMenuFor(migrator: DbClient, label: string): Promise<Seeded> {
@@ -160,8 +173,56 @@ async function seedMenuFor(migrator: DbClient, label: string): Promise<Seeded> {
     sortOrder: 5,
   });
 
+  const calzone = await seedItem(migrator, t, pizza, {
+    name: 'Calzone (erfunden)',
+    itemNumber: '30',
+    sortOrder: 6,
+  });
+  const calzoneStandard = await seedVariant(migrator, t, calzone, {
+    name: 'Standard',
+    priceCents: 1050,
+  });
+  const dough = await seedChoiceGroup(migrator, t, calzone, { name: 'Teig' });
+  const thin = await seedChoice(migrator, t, { itemId: calzone, groupId: dough, name: 'dünn' });
+  const thick = await seedChoice(migrator, t, {
+    itemId: calzone,
+    groupId: dough,
+    name: 'dick',
+    surchargeCents: 50,
+    sortOrder: 1,
+  });
+  const goneChoice = await seedChoice(migrator, t, {
+    itemId: calzone,
+    groupId: dough,
+    name: 'Vollkorn',
+    sortOrder: 2,
+    archivedAt: ARCHIVED,
+  });
+  const noChoice = await seedItem(migrator, t, pizza, {
+    name: 'Calzone leer (erfunden)',
+    itemNumber: '31',
+    sortOrder: 7,
+  });
+  await seedVariant(migrator, t, noChoice, { name: 'Standard', priceCents: 1050 });
+  const emptyGroup = await seedChoiceGroup(migrator, t, noChoice, { name: 'Teig' });
+  await seedChoice(migrator, t, {
+    itemId: noChoice,
+    groupId: emptyGroup,
+    name: 'dünn',
+    archivedAt: ARCHIVED,
+  });
+
   return {
     tenantId: t,
+    calzone: {
+      id: calzone,
+      standard: calzoneStandard,
+      group: dough,
+      thin,
+      thick,
+      gone: goneChoice,
+    },
+    noChoice,
     categories: { pizza, drinks },
     margherita: { id: margherita, small, large, onion, cheese },
     salami: { id: salami, standard: salamiStandard },
@@ -173,7 +234,12 @@ async function seedMenuFor(migrator: DbClient, label: string): Promise<Seeded> {
   };
 }
 
-type RawCombo = { item_id: string; variant_id: string; option_ids: string[] };
+type RawCombo = {
+  item_id: string;
+  variant_id: string;
+  option_ids: string[];
+  choice_ids: string[];
+};
 
 // Alle Kombinationen aus der Datenbank, auch archivierte: je Groesse ohne Extra, mit je einem Extra und
 // mit allen Extras des Artikels.
@@ -185,12 +251,25 @@ async function allCombos(migrator: DbClient, tenantId: string): Promise<RawCombo
     const options = await migrator.query<{ item_id: string; id: string }>(
       `select item_id, id from menu_options`,
     );
+    const choices = await migrator.query<{ item_id: string; id: string }>(
+      `select item_id, id from menu_item_choices`,
+    );
     const combos: RawCombo[] = [];
     for (const v of variants.rows) {
       const own = options.rows.filter((o) => o.item_id === v.item_id).map((o) => o.id);
-      combos.push({ item_id: v.item_id, variant_id: v.id, option_ids: [] });
-      for (const o of own) combos.push({ item_id: v.item_id, variant_id: v.id, option_ids: [o] });
-      if (own.length > 1) combos.push({ item_id: v.item_id, variant_id: v.id, option_ids: own });
+      // Je Wahl: keine, jede einzeln (auch entfernte) und zwei aus derselben Gruppe.
+      const picks = choices.rows.filter((c) => c.item_id === v.item_id).map((c) => c.id);
+      const choiceSets = [
+        [],
+        ...picks.map((c) => [c]),
+        ...(picks.length > 1 ? [picks.slice(0, 2)] : []),
+      ];
+      for (const choice_ids of choiceSets) {
+        const base = { item_id: v.item_id, variant_id: v.id, choice_ids };
+        combos.push({ ...base, option_ids: [] });
+        for (const o of own) combos.push({ ...base, option_ids: [o] });
+        if (own.length > 1) combos.push({ ...base, option_ids: own });
+      }
     }
     return combos;
   });
@@ -202,6 +281,16 @@ function orderableByMenu(menu: OrderingMenu, combo: RawCombo): boolean {
   const item = menu.categories.flatMap((c) => c.items).find((i) => i.id === combo.item_id);
   if (item === undefined || !item.available) return false;
   if (!item.variants.some((v) => v.id === combo.variant_id)) return false;
+  // Je Wahlgruppe genau eine angebotene Option, keine sonst (ADR 0055).
+  const offered = item.choice_groups.flatMap((g) => g.choices.map((c) => c.id));
+  if (!combo.choice_ids.every((id) => offered.includes(id))) return false;
+  if (
+    !item.choice_groups.every(
+      (g) => g.choices.filter((c) => combo.choice_ids.includes(c.id)).length === 1,
+    )
+  ) {
+    return false;
+  }
   return combo.option_ids.every((optionId) =>
     item.options
       .find((o) => o.id === optionId)
@@ -245,6 +334,7 @@ describe('readOrderingMenu', () => {
               variants: [{ id: a.salami.standard, name: 'Standard', price_cents: 900 }],
               options: [],
               ingredients: [],
+              choice_groups: [],
             },
             {
               id: a.margherita.id,
@@ -271,6 +361,7 @@ describe('readOrderingMenu', () => {
                 },
               ],
               ingredients: [],
+              choice_groups: [],
             },
             {
               id: a.tonno.id,
@@ -286,6 +377,27 @@ describe('readOrderingMenu', () => {
                 },
               ],
               ingredients: [],
+              choice_groups: [],
+            },
+            {
+              id: a.calzone.id,
+              item_number: '30',
+              name: 'Calzone (erfunden)',
+              available: true,
+              variants: [{ id: a.calzone.standard, name: 'Standard', price_cents: 1050 }],
+              options: [],
+              ingredients: [],
+              // Nur aktive Optionen, in ihrer Reihenfolge (ADR 0055).
+              choice_groups: [
+                {
+                  id: expect.any(String),
+                  name: 'Teig',
+                  choices: [
+                    { id: a.calzone.thin, name: 'dünn', surcharge_cents: 0 },
+                    { id: a.calzone.thick, name: 'dick', surcharge_cents: 50 },
+                  ],
+                },
+              ],
             },
           ],
         },
@@ -301,12 +413,14 @@ describe('readOrderingMenu', () => {
               variants: [{ id: a.cola.standard, name: '0,33 l', price_cents: 250 }],
               options: [],
               ingredients: [],
+              choice_groups: [],
             },
           ],
         },
       ],
       incomplete: [
         { item_id: a.margherita.id, option_id: a.margherita.onion, problem: 'surcharge_missing' },
+        { item_id: a.noChoice, problem: 'no_choice' },
         { item_id: a.noSize, problem: 'no_size' },
       ],
     });
@@ -329,6 +443,11 @@ describe('readOrderingMenu', () => {
       b.tonno.standard,
       b.tonno.cheese,
       b.cola.standard,
+      // Pflicht-Auswahl von B (ADR 0055): Gruppe und Optionen nie in der Karte von A.
+      b.calzone.id,
+      b.calzone.group,
+      b.calzone.thin,
+      b.calzone.thick,
     ];
     for (const hidden of ofB) expect(text).not.toContain(hidden);
   });
@@ -504,6 +623,7 @@ describe('readOrderingMenu', () => {
           },
         ],
         ingredients: [],
+        choice_groups: [],
       },
     ]);
     expect(menu.incomplete).toEqual([{ item_id: noSize, problem: 'no_size' }]);
