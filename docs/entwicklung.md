@@ -118,7 +118,7 @@ pnpm check:traces
 pnpm check
 ```
 
-> Genau dieses `pnpm check` läuft auch in der **GitHub-CI** (`.github/workflows/ci.yml`) — bei jedem Push auf `main` und bei jedem Pull Request, gegen ein echtes PostgreSQL mit denselben Rollen wie lokal. So fällt dasselbe rot auf wie auf deinem Rechner.
+> Genau dieses `pnpm check` läuft auch in der **GitHub-CI** (`.github/workflows/ci.yml`) — bei jedem Pull Request, der kein Entwurf ist (auf `main` nur von Hand), gegen ein echtes PostgreSQL mit denselben Rollen wie lokal. So fällt dasselbe rot auf wie auf deinem Rechner.
 
 **Ende-zu-Ende-Tests** — Playwright (ein Werkzeug, das einen echten Browser fernsteuert) klickt die Annahme-App gegen den echten Server durch, mit axe-Prüfung der Barrierefreiheit in hell und dunkel. Stand 2026-11-04: **504 Fälle** über die Spec-Dateien unter `e2e/` (darunter `e2e/heute.spec.ts` für die Seite „Heute“ und `e2e/geschlossen.spec.ts` für die Öffnungszeit außerhalb der Betriebszeiten). Läuft nicht in `pnpm check`, sondern getrennt; die Testdaten legt der Lauf selbst per `pnpm seed` an:
 

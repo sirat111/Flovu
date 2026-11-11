@@ -1,16 +1,19 @@
-# Prüft jeden Push und jeden Pull Request mit `pnpm check` (Typen, Lint, Prozess-Spuren, Grenzen, Format,
-# Unit- und DB-Tests). Die DB-Tests laufen gegen echtes PostgreSQL mit denselben Rollen wie lokal
+# Prüft jeden Pull Request mit `pnpm check` (Typen, Lint, Prozess-Spuren, Grenzen, Format, Unit- und
+# DB-Tests). Die DB-Tests laufen gegen echtes PostgreSQL mit denselben Rollen wie lokal
 # (docker-compose.yml + docker/postgres/init) — RLS lässt sich nicht mocken.
 #
 # Alle Zugangsdaten hier sind Wegwerf-Werte nur für den kurzlebigen CI-Container, keine Geheimnisse.
 # Actions sind auf Commit-SHA gepinnt (Kommentar = Release-Tag).
 name: CI
 
-# Push nur auf main; Zweige laufen über ihren Pull Request (sonst zwei Läufe je Push).
+# Die Minuten im Gratis-Tarif sind knapp. Deshalb kein eigener Lauf mehr nach dem Merge auf main: Jeder
+# Zweig holt vor dem Merge den neuesten Stand von main herein und wird damit im Pull Request geprüft.
+# Entwürfe laufen erst, wenn sie als fertig markiert werden. Einen Lauf auf main gibt es von Hand
+# (Actions → CI → Run workflow).
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,6 +24,7 @@ concurrency:
 
 jobs:
   check:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
