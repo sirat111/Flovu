@@ -75,6 +75,8 @@ export const OrderLinesErrorSchema = CreateOrderErrorSchema.extract([
   'not_found',
   'item_unavailable',
   'price_missing',
+  'choice_missing',
+  'choice_conflict',
 ]);
 export type OrderLinesError = z.infer<typeof OrderLinesErrorSchema>;
 
@@ -143,6 +145,8 @@ export const QuoteLineSchema = z
     piece_total_cents: NonNegativeCentsSchema,
     line_total_cents: ITEM.line_total_cents,
     tax_cents: NonNegativeCentsSchema,
+    // Die Wahl je Gruppe mit ihrem Aufpreis; der Stueckpreis oben enthaelt ihn (ADR 0055).
+    choices_snapshot: ITEM.choices_snapshot.readonly(),
     options_snapshot: ITEM.options_snapshot.readonly(),
     // Weggelassenes mit dem Ausgleich je Stueck, gekappt gegen die Extras der Groesse. Der Stueckpreis oben
     // ist schon um ihn gemindert (ADR 0049).

@@ -36,6 +36,10 @@ export const orderItems = pgTable(
     optionsSnapshot: jsonb('options_snapshot')
       .notNull()
       .default(sql`'[]'::jsonb`),
+    // Pflicht-Auswahl mit Gruppe, Option und pauschalem Aufpreis, eingefroren (ADR 0055).
+    choicesSnapshot: jsonb('choices_snapshot')
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     // Weggelassene Zutaten mit ihrem eingefrorenen Ausgleich (ADR 0049).
     removalsSnapshot: jsonb('removals_snapshot')
       .notNull()

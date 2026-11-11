@@ -1,12 +1,15 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
+  ChoiceSnapshotSchema,
   RemovalSnapshotSchema,
   TaxRateSchema,
+  type ChoiceSnapshot,
   type CreateOrderItem,
   type OrderLinesError,
   type RejectedGoods,
 } from '@fluvo/schemas';
 import {
+  compareOptions,
   type OrderLineInput,
   type OrderLineOption,
   type OrderLineRemoval,
@@ -73,6 +76,65 @@ async function resolveLineOptions(
   return { ok: true, options };
 }
 
+type ChoiceGroupRow = { id: string; item_id: string; name: string; sort_order: string | number };
+type ChoiceLineRow = {
+  id: string;
+  group_id: string;
+  name: string;
+  surcharge_cents: string | number;
+};
+
+// Pflicht-Auswahl (ADR 0055): je aktiver Wahlgruppe des Gerichts genau eine aktive Option. Weniger Treffer als
+// angefragt heisst: unbekannt, fremd (per RLS unsichtbar), entfernt, in einer entfernten Gruppe oder von einem anderen
+// Gericht → `not_found`. Ebenso eine Option, die die Karte als kaputt gepflegt auslaesst (wie eine Zutat): Der
+// eingefrorene Beleg liesse sich sonst nicht mehr lesen. Die Wahl steht in der Reihenfolge der Gruppen, wie die Karte
+// sie zeigt. `groups`: die aktiven Gruppen dieses Gerichts, einmal je Bestellung gelesen.
+async function resolveLineChoices(
+  tx: Tx,
+  groups: readonly ChoiceGroupRow[],
+  itemId: string,
+  choiceIds: readonly string[],
+): Promise<
+  | { readonly ok: true; readonly choices: readonly ChoiceSnapshot[] }
+  | { readonly ok: false; readonly error: OrderLinesError }
+> {
+  let picked: readonly ChoiceLineRow[] = [];
+  if (choiceIds.length > 0) {
+    const res = await tx.execute<ChoiceLineRow>(sql`
+      select c.id, c.group_id, c.name, c.surcharge_cents
+        from menu_item_choices c
+        join menu_item_choice_groups g
+          on g.tenant_id = c.tenant_id and g.item_id = c.item_id and g.id = c.group_id
+       where c.tenant_id = ${TENANT} and c.item_id = ${itemId}
+         and c.archived_at is null and g.archived_at is null and c.id in ${choiceIds}
+    `);
+    picked = res.rows;
+  }
+  // Der Treffer-Vergleich ist nur korrekt, weil das Eingabeschema Duplikate ausschliesst.
+  if (picked.length !== choiceIds.length) return { ok: false, error: 'not_found' };
+  const byGroup = new Map<string, ChoiceLineRow>();
+  for (const row of picked) {
+    if (byGroup.has(row.group_id)) return { ok: false, error: 'choice_conflict' };
+    byGroup.set(row.group_id, row);
+  }
+  const ordered = groups
+    .map((g) => ({ id: g.id, name: g.name, sort_order: Number(g.sort_order) }))
+    .sort(compareOptions);
+  const choices: ChoiceSnapshot[] = [];
+  for (const group of ordered) {
+    const row = byGroup.get(group.id);
+    if (row === undefined) return { ok: false, error: 'choice_missing' };
+    const frozen = ChoiceSnapshotSchema.safeParse({
+      group: group.name,
+      name: row.name,
+      surcharge_cents: Number(row.surcharge_cents),
+    });
+    if (!frozen.success) return { ok: false, error: 'not_found' };
+    choices.push(frozen.data);
+  }
+  return { ok: true, choices };
+}
+
 type IngredientLineRow = {
   id: string;
   name: string;
@@ -120,6 +182,17 @@ export async function resolveOrderLines(
   // Ueber `v.item_id` gebunden: eine Variante eines anderen Artikels ist wie unbekannt. Fremde IDs sind
   // per RLS unsichtbar, also ebenfalls `not_found`.
   const lines: OrderLineInput[] = [];
+  // Die aktiven Wahlgruppen aller Gerichte einmal je Bestellung, nicht je Position (ADR 0055).
+  const itemIds = [...new Set(items.map((position) => position.item_id))];
+  const groupRows =
+    itemIds.length === 0
+      ? []
+      : (
+          await tx.execute<ChoiceGroupRow>(sql`
+            select id, item_id, name, sort_order from menu_item_choice_groups
+             where tenant_id = ${TENANT} and archived_at is null and item_id in ${itemIds}
+          `)
+        ).rows;
   for (const [index, position] of items.entries()) {
     const res = await tx.execute<MenuLineRow>(sql`
       select i.name as item_name, i.item_number, i.tax_rate, i.available, i.archived_at,
@@ -139,6 +212,15 @@ export async function resolveOrderLines(
     // Die Spalte traegt einen CHECK auf die Literal-Werte; ein anderer Wert waere eine DB-Invariante.
     const taxRate = TaxRateSchema.safeParse(row.tax_rate);
     if (!taxRate.success) throw new Error('resolveOrderLines: unbekannter Steuersatz an der Karte');
+
+    // Die Wahl vor den Extras: Ohne sie ist die Position nicht bestimmt (ADR 0055).
+    const chosen = await resolveLineChoices(
+      tx,
+      groupRows.filter((group) => group.item_id === position.item_id),
+      position.item_id,
+      position.choice_ids ?? [],
+    );
+    if (!chosen.ok) return { ok: false, error: chosen.error, item_index: index };
 
     let options: readonly OrderLineOption[] | undefined;
     if (position.option_ids !== undefined && position.option_ids.length > 0) {
@@ -174,6 +256,7 @@ export async function resolveOrderLines(
       unit_price_cents: Number(row.price_cents),
       tax_rate: taxRate.data,
       // exactOptionalPropertyTypes: `options` nur setzen, wenn es Extras gibt (nie `undefined` zuweisen).
+      ...(chosen.choices.length > 0 ? { choices: chosen.choices } : {}),
       ...(options !== undefined ? { options } : {}),
       ...(removals !== undefined ? { removals } : {}),
     });

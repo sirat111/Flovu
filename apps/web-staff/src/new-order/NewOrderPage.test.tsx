@@ -1409,6 +1409,7 @@ describe('NewOrderPage: Namen der Positionen ohne Kartenzeile', () => {
           itemId,
           variantId,
           quantity: 1,
+          choiceIds: [],
           optionIds: [],
           removedIngredientIds: [],
           note: '',

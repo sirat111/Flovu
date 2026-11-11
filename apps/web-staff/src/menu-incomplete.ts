@@ -6,6 +6,7 @@ const MISSING_ITEM_PROBLEMS: ReadonlySet<IncompleteMenuItem['problem']> = new Se
   'no_size',
   'invalid_item',
   'invalid_category',
+  'no_choice',
 ]);
 
 export function missingItemCount(menu: OrderingMenu): number {

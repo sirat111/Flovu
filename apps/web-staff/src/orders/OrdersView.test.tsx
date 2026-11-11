@@ -812,6 +812,7 @@ function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
         variant_name: 'groß',
         unit_price_cents: 995,
         line_total_cents: 1990,
+        choices: [],
         options: [{ name: 'extra Testkäse', surcharge_cents: 0 }],
         removals: [],
         credit_cents: 0,

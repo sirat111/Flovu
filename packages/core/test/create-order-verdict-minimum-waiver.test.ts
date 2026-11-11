@@ -25,6 +25,7 @@ const LINE_795: FrozenOrderLine = {
   piece_total_cents: 795,
   line_total_cents: 795,
   tax_cents: 127,
+  choices_snapshot: [],
   options_snapshot: [],
   removals_snapshot: [],
   credit_cents: 0,

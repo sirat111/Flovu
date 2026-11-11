@@ -13,6 +13,7 @@ import {
   type OrderType,
 } from '@fluvo/schemas';
 import type { AmendOrderOutcome, AmendRejectionCode } from '../api/orders';
+import { withSize } from '../new-order/line-choices';
 import {
   createDraft,
   draftPlaceOf,
@@ -155,7 +156,7 @@ function goneLabel(position: OrderDetailPosition): string {
     position.item_number === null
       ? position.item_name
       : `${position.item_number} ${position.item_name}`;
-  return position.variant_name === null ? name : `${name}, ${position.variant_name}`;
+  return withSize(name, position.variant_name);
 }
 
 function goneLine(position: OrderDetailPosition, reason: GoneReason): GoneLine {
@@ -182,6 +183,19 @@ function resolveLine(
   const variants = item.variants.filter((variant) => variant.name === position.variant_name);
   const variant = variants.length === 1 ? variants[0] : undefined;
   if (variant === undefined) return goneLine(position, 'variant');
+  // Die Wahl über Gruppen- und Optionsnamen (ADR 0055). Fehlt sie heute, bleibt die Position mit offener Wahl
+  // stehen: Gewählt wird im Blatt neu, statt die Position zu verwerfen.
+  const former: Record<string, string> = {};
+  const choiceIds = position.choices.flatMap(({ group, name }) => {
+    const found = item.choice_groups
+      .find((candidate) => candidate.name === group)
+      ?.choices.find((choice) => choice.name === name);
+    if (found === undefined) {
+      former[group] = name;
+      return [];
+    }
+    return [found.id];
+  });
   const optionIds: string[] = [];
   for (const { name } of position.options) {
     const option = findOption(item, name, variant.id);
@@ -199,6 +213,8 @@ function resolveLine(
     itemId: item.id,
     variantId: variant.id,
     quantity: position.quantity,
+    choiceIds,
+    ...(Object.keys(former).length === 0 ? {} : { formerChoiceNames: former }),
     optionIds,
     removedIngredientIds,
     note: position.note ?? '',
@@ -278,6 +294,7 @@ function linesKeyOf(lines: readonly DraftLine[]): string {
           line.itemId,
           line.variantId,
           line.quantity,
+          [...line.choiceIds].sort(),
           [...line.optionIds].sort(),
           [...line.removedIngredientIds].sort(),
           line.note.trim(),
@@ -413,6 +430,8 @@ export interface SaveBlockFacts {
   readonly connectionReason: string | null;
   // Was die aktuelle Vorschau vorab ablehnt (`previewBlockText`).
   readonly previewReason: string | null;
+  // Eine Position mit offener Pflicht-Auswahl (`choiceBlockText`, ADR 0055).
+  readonly choiceReason: string | null;
 }
 
 // Warum „Änderung speichern“ gerade nicht geht; `null`: Es geht. Der Mindestwert steht hier bewusst nicht:
@@ -425,6 +444,7 @@ export function saveBlockOf(ticket: AmendTicket, facts: SaveBlockFacts): string 
   const first = gone[0];
   if (first !== undefined) return `${first.label} ${GONE_TEXT}. Entfernen oder ersetzen.`;
   if (draft.lines.length === 0) return NO_POSITION_TEXT;
+  if (facts.choiceReason !== null) return facts.choiceReason;
   if (zoneToChoose(ticket)) return ZONE_TO_CHOOSE_TEXT;
   if (facts.previewReason !== null) return facts.previewReason;
   if ((needsNewAddress(ticket) || addressChanged(ticket)) && !addressComplete(draft.address)) {
@@ -472,6 +492,7 @@ function bodyItemOf(line: DraftLine): AmendBodyItem {
     item_id: line.itemId,
     variant_id: line.variantId,
     quantity: line.quantity,
+    ...(line.choiceIds.length === 0 ? {} : { choice_ids: line.choiceIds }),
     ...(line.optionIds.length === 0 ? {} : { option_ids: line.optionIds }),
     ...(line.removedIngredientIds.length === 0
       ? {}

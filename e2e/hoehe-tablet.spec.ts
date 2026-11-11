@@ -430,10 +430,10 @@ test.describe('Annahme · Neue Bestellung füllt die Höhe des Tablets (Querform
     await variantButton(page, FUNGHI_LARGE).click();
     await expect(positionItems(page)).toHaveCount(1);
 
-    // Alle sechs Artikel der Seed-Karte als Treffer (Wortanfang „erfunden“): vier Treffer passen bei
+    // Alle sieben Artikel der Seed-Karte als Treffer (Wortanfang „erfunden“): vier Treffer passen bei
     // 1280 × 800 ganz in den Bereich, dann ließe sich das Scrollen in sich nicht prüfen.
     await searchBox(page).fill('erfunden');
-    await expect(hits(page).getByRole('listitem')).toHaveCount(6);
+    await expect(hits(page).getByRole('listitem')).toHaveCount(7);
 
     expect(await pageScrolls(page), 'die Seite scrollt nicht als Ganzes').toBe(false);
     expect(await pageFrameOverflows(page), 'der Rahmen der Seite läuft nicht über').toBe(false);

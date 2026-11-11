@@ -562,6 +562,7 @@ describe('order-draft: gleiche Stücke bündeln', () => {
       itemId: ITEM_23,
       variantId: LARGE_23,
       quantity: 1,
+      choiceIds: [],
       removedIngredientIds: [],
       note: '',
     };

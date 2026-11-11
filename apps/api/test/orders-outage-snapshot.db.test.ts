@@ -147,6 +147,7 @@ describe('GET /api/orders/outage-snapshot', () => {
           item_number: null,
           item_name: 'Pizza Vorschau (erfunden)',
           variant_name: expect.any(String) as string,
+          choices: [],
           extras: ['Basilikum (erfunden)'],
           removals: ['Champignons (erfunden)'],
           note: LINE_NOTE,

@@ -12,6 +12,7 @@ import {
   MAX_STREET_LENGTH,
   type Cents,
   type CreateOrderBody,
+  type OrderingMenuChoiceGroup,
   type DeliveryPlace,
   type OrderQuoteDraft,
   type OrderType,
@@ -33,6 +34,12 @@ export interface DraftLine {
   readonly itemId: string;
   readonly variantId: string;
   readonly quantity: number;
+  // Pflicht-Auswahl (ADR 0055): je Wahlgruppe des Gerichts höchstens eine Option, in der Reihenfolge der Karte. Fehlt
+  // eine, ist die Position offen; anlegen geht dann nicht.
+  readonly choiceIds: readonly string[];
+  // Beim Ändern: eingefrorene Wahl je Gruppenname, die es auf der Karte nicht mehr gibt („vorher: Penne“). Hängt an der
+  // Position und den Stücken daraus, nie an neuen Stücken oder Positionen.
+  readonly formerChoiceNames?: Readonly<Record<string, string>>;
   // Gewählte Extras (nur die Auswahl, nie ein Aufpreis — den rechnet der Server je Größe).
   readonly optionIds: readonly string[];
   // „Ohne“: nur die Auswahl, nie ein Ausgleich — den rechnet der Server (ADR 0049).
@@ -298,17 +305,39 @@ function remapPaths(
 
 function isPlain(line: DraftLine): boolean {
   return (
-    line.optionIds.length === 0 && line.removedIngredientIds.length === 0 && line.note.trim() === ''
+    line.choiceIds.length === 0 &&
+    line.optionIds.length === 0 &&
+    line.removedIngredientIds.length === 0 &&
+    line.note.trim() === ''
+  );
+}
+
+// Die erste Wahlgruppe des Gerichts ohne Wahl in dieser Position; `null`: Die Position ist bestimmt (ADR 0055).
+export function missingChoiceGroup(
+  line: DraftLine,
+  groups: readonly OrderingMenuChoiceGroup[],
+): OrderingMenuChoiceGroup | null {
+  return (
+    groups.find((group) => !group.choices.some((choice) => line.choiceIds.includes(choice.id))) ??
+    null
   );
 }
 
 // Gleicher Artikel in gleicher Größe ohne Extras, Weggelassenes und Notiz erhöht die Menge statt einer neuen
-// Zeile (wie im Prototyp); eine Zeile mit einem davon bleibt, wie sie ist.
-export function addItem(draft: OrderDraft, itemId: string, variantId: string): DraftEdit {
+// Zeile (wie im Prototyp); eine Zeile mit einem davon bleibt, wie sie ist. `needsChoice`: Das Gericht hat eine
+// Pflicht-Auswahl; dann entsteht immer eine neue Zeile, deren Wahl im Blatt getroffen wird (ADR 0055).
+export function addItem(
+  draft: OrderDraft,
+  itemId: string,
+  variantId: string,
+  needsChoice = false,
+): DraftEdit {
   if (isLocked(draft)) return LOCKED;
-  const same = draft.lines.find(
-    (line) => line.itemId === itemId && line.variantId === variantId && isPlain(line),
-  );
+  const same = needsChoice
+    ? undefined
+    : draft.lines.find(
+        (line) => line.itemId === itemId && line.variantId === variantId && isPlain(line),
+      );
   if (same !== undefined) return changeQuantity(draft, same.lineId, 1);
   if (draft.lines.length >= MAX_ORDER_POSITIONS) return { ok: false, reason: 'position_limit' };
   const line: DraftLine = {
@@ -316,6 +345,7 @@ export function addItem(draft: OrderDraft, itemId: string, variantId: string): D
     itemId,
     variantId,
     quantity: 1,
+    choiceIds: [],
     optionIds: [],
     removedIngredientIds: [],
     note: '',
@@ -437,6 +467,8 @@ export function sameLine(a: DraftLine, b: DraftLine): boolean {
     a.itemId === b.itemId &&
     a.variantId === b.variantId &&
     a.note.trim() === b.note.trim() &&
+    a.choiceIds.length === b.choiceIds.length &&
+    a.choiceIds.every((id) => b.choiceIds.includes(id)) &&
     a.optionIds.length === b.optionIds.length &&
     a.optionIds.every((id) => b.optionIds.includes(id)) &&
     a.removedIngredientIds.length === b.removedIngredientIds.length &&
@@ -629,6 +661,54 @@ export function changePieceVariant(
   return editTargets(draft, group, (piece) => withVariant(piece, variantId, pricedOptionIds));
 }
 
+// Die Wahl einer Gruppe: ersetzt die bisherige Option derselben Gruppe. `groupChoiceIds`: die Optionen dieser Gruppe,
+// `cardOrder`: alle Optionen des Gerichts in der Reihenfolge der Karte — der Entwurf kennt die Karte nicht.
+function withChoice(
+  line: DraftLine,
+  choiceId: string,
+  groupChoiceIds: readonly string[],
+  cardOrder: readonly string[],
+): DraftLine {
+  const rank = (id: string) => cardOrder.indexOf(id);
+  // Was nicht mehr auf der Karte steht (entfernte Option oder Gruppe), fällt dabei weg.
+  const choiceIds = [
+    ...line.choiceIds.filter((id) => !groupChoiceIds.includes(id) && cardOrder.includes(id)),
+    choiceId,
+  ].sort((a, b) => rank(a) - rank(b));
+  return { ...line, choiceIds };
+}
+
+// Nach jedem Laden der Karte: Wahlen, deren Option oder Gruppe es nicht mehr gibt, fallen weg; die Position ist dann
+// wieder offen (ADR 0055). `known`: die Optionen des Gerichts der Zeile auf der Karte, `undefined`: Gericht unbekannt,
+// dann bleibt die Zeile, wie sie ist. Ohne Änderung derselbe Entwurf.
+export function withKnownChoices(
+  draft: OrderDraft,
+  known: (line: DraftLine) => readonly string[] | undefined,
+): OrderDraft {
+  let changed = false;
+  const lines = draft.lines.map((line) => {
+    const ids = known(line);
+    if (ids === undefined) return line;
+    const kept = line.choiceIds.filter((id) => ids.includes(id));
+    if (kept.length === line.choiceIds.length) return line;
+    changed = true;
+    return { ...line, choiceIds: kept };
+  });
+  return changed ? { ...draft, lines } : draft;
+}
+
+export function setPieceChoice(
+  draft: OrderDraft,
+  group: PieceGroup,
+  choiceId: string,
+  groupChoiceIds: readonly string[],
+  cardOrder: readonly string[],
+): PieceEdit {
+  return editTargets(draft, group, (piece) =>
+    withChoice(piece, choiceId, groupChoiceIds, cardOrder),
+  );
+}
+
 export function addPieceOption(
   draft: OrderDraft,
   group: PieceGroup,
@@ -667,16 +747,19 @@ export function setPieceNote(draft: OrderDraft, group: PieceGroup, note: string)
   return editTargets(draft, group, (piece) => withNote(piece, note));
 }
 
-// Neues Stück wie das gezeigte, aber ohne Extras, Weggelassenes und Notiz („normal“); es steht hinten und ist gewählt. Die
+// Neues Stück wie das gezeigte, aber ohne Wahl, Extras, Weggelassenes und Notiz („normal“); es steht hinten und ist gewählt. Die
 // Grenze zählt alle Stücke des Gerichts wie im Prototyp, auch wenn sie auf mehreren Positionen liegen.
 export function addPiece(draft: OrderDraft, group: PieceGroup): PieceEdit {
   if (isLocked(draft)) return LOCKED;
   if (group.pieces.length >= MAX_POSITION_QUANTITY) return { ok: false, reason: 'quantity_limit' };
   const shown = shownPieceOf(group);
   if (shown === undefined) return { ok: false, reason: 'unknown_line' };
+  const { formerChoiceNames: _former, ...fresh } = shown;
   const piece: DraftLine = {
-    ...shown,
+    ...fresh,
     lineId: `p${group.nextLineNo}`,
+    // Die Wahl erbt das neue Stück nicht: Sie wird für jedes Stück getroffen (ADR 0055).
+    choiceIds: [],
     optionIds: [],
     removedIngredientIds: [],
     note: '',
@@ -1340,6 +1423,7 @@ function quoteItemOf(line: DraftLine) {
     item_id: line.itemId,
     variant_id: line.variantId,
     quantity: line.quantity,
+    ...(line.choiceIds.length === 0 ? {} : { choice_ids: line.choiceIds }),
     ...(line.optionIds.length === 0 ? {} : { option_ids: line.optionIds }),
     ...(line.removedIngredientIds.length === 0
       ? {}

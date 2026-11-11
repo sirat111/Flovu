@@ -111,6 +111,7 @@ const DETAIL: OrderDetail = {
       variant_name: null,
       unit_price_cents: 1990,
       line_total_cents: 1990,
+      choices: [],
       options: [],
       removals: [],
       credit_cents: 0,

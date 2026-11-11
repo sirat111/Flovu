@@ -9,6 +9,7 @@ import { PlusIcon, TickIcon } from '../icons';
 import { failureTitle, type LoadFailureKind } from '../orders/OverviewNotes';
 import { formatCents } from '../orders/format';
 import { missingItemCount } from '../menu-incomplete';
+import { shownVariantName } from './line-choices';
 
 // Karte der Seite „Neue Bestellung“ (Prototyp annahme-bestellung, Bausteine `.chips`, `.items`, `.item`):
 // Kategorien als Umschalter, darunter ihre Artikel mit Nummer und je Größe einem Knopf mit Kartenpreis —
@@ -195,7 +196,9 @@ export function ItemRow({
           >
             {/* Leerzeichen als eigene Textknoten: der Name einer Kind-Fläche wird ohne Rand gebildet. */}
             <span className="visually-hidden">{itemLabel(item)},</span> <PlusIcon />
-            {variant.name} {formatCents(variant.price_cents)}
+            {/* Der Einheitspreis heißt nicht „Standard“ (ADR 0054/0055). */}
+            {shownVariantName(variant.name) === null ? null : `${variant.name} `}
+            {formatCents(variant.price_cents)}
             {item.available ? ' ' : null}
             <span className="visually-hidden">
               {item.available ? 'aufnehmen' : `, ${UNAVAILABLE_TEXT}`}

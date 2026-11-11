@@ -124,6 +124,7 @@ function detailOf(item: OpenOrderListItem): OrderDetail {
         variant_name: null,
         unit_price_cents: subtotal,
         line_total_cents: subtotal,
+        choices: [],
         options: [],
         removals: [],
         credit_cents: 0,

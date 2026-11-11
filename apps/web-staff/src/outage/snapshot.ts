@@ -18,6 +18,7 @@ function positionOf(position: OutagePosition): OutagePosition {
     item_number: position.item_number,
     item_name: position.item_name,
     variant_name: position.variant_name,
+    choices: position.choices,
     extras: position.extras,
     removals: position.removals,
     note: position.note,

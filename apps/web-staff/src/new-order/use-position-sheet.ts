@@ -16,6 +16,7 @@ import {
   removePieceOption,
   removePieceRemoval,
   selectPiece,
+  setPieceChoice,
   setPieceNote,
   shownPieceOf,
   type DraftEdit,
@@ -42,6 +43,8 @@ export type PositionSheetFocus = { readonly edit: string } | 'ticket';
 
 export interface PositionSheetHandlers {
   readonly onSelectPiece: (pieceId: string | null) => void;
+  // Pflicht-Auswahl (ADR 0055): `groupChoiceIds` die Optionen der Gruppe; `false`: nichts geändert.
+  readonly onChoose: (choiceId: string, groupChoiceIds: readonly string[], said: string) => boolean;
   readonly onAddPiece: () => boolean;
   readonly onRemovePiece: (pieceId: string) => void;
   readonly onChangeVariant: (
@@ -120,6 +123,18 @@ export function usePositionSheet({
   };
 
   return {
+    onChoose: (choiceId, groupChoiceIds, said) => {
+      if (group === null || item === undefined) return false;
+      if (!item.available) {
+        say(unavailableHint(item));
+        return false;
+      }
+      const order = item.choice_groups.flatMap((g) => g.choices.map((c) => c.id));
+      if (!applyPieces(setPieceChoice(draft, group, choiceId, groupChoiceIds, order))) return false;
+      say(said);
+      return true;
+    },
+
     onSelectPiece: (pieceId) => {
       if (group === null) return;
       const next = selectPiece(group, pieceId);

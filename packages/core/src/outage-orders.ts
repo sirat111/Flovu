@@ -121,6 +121,7 @@ export async function readOutageOrders(
                    'item_number', i.item_number_snapshot,
                    'item_name', i.item_name_snapshot,
                    'variant_name', i.variant_name_snapshot,
+                   'choices', i.choices_snapshot,
                    'options', i.options_snapshot,
                    'removals', i.removals_snapshot,
                    'note', n.note

@@ -11,6 +11,8 @@ import { importStreets } from '@fluvo/db/maintenance';
 import {
   type DbClient,
   seedCategory,
+  seedChoice,
+  seedChoiceGroup,
   seedDevice,
   seedDeliveryZone,
   seedIngredient,
@@ -304,6 +306,29 @@ async function seedDemoMenu(migrator: DbClient, tenantId: string): Promise<Seede
     taxRate: 'reduced',
     sizes: [{ name: 'normal', priceCents: 950 }],
   });
+  // Pflicht-Auswahl am Gericht (ADR 0055): die Nudelsorte muss gewählt werden, Tagliatelle kostet mehr.
+  const casa = await addItem(pasta, {
+    name: 'Pasta della Casa (erfunden)',
+    itemNumber: '21',
+    taxRate: 'reduced',
+    sizes: [{ name: 'normal', priceCents: 990 }],
+  });
+  const noodles = await seedChoiceGroup(migrator, tenantId, casa.itemId, { name: 'Nudelsorte' });
+  for (const [sortOrder, [name, surchargeCents]] of (
+    [
+      ['Spaghetti', 0],
+      ['Rigatoni', 0],
+      ['Tagliatelle', 50],
+    ] as const
+  ).entries()) {
+    await seedChoice(migrator, tenantId, {
+      itemId: casa.itemId,
+      groupId: noodles,
+      name,
+      surchargeCents,
+      sortOrder,
+    });
+  }
   const cola = await addItem(drinks, {
     name: 'Cola 0,33 l (erfunden)',
     itemNumber: '40',

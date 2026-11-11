@@ -99,6 +99,15 @@ import {
   recheckDelayMs,
 } from './opening-text';
 import { changedLineId, revealInOwnArea } from './reveal-line';
+import {
+  choiceAskAfterAdd,
+  choiceBlockText,
+  choiceNamesOf,
+  openChoiceText,
+  sheetForNewChoice,
+  shownVariantName,
+  withSize,
+} from './line-choices';
 import { TimeSection } from './TimeSection';
 import {
   chosenMinutesOf,
@@ -121,6 +130,7 @@ import {
   isPlaceError,
   isUnclearLock,
   openPieces,
+  withKnownChoices,
   setAddressField,
   setCustomerField,
   setOrderType,
@@ -383,6 +393,11 @@ function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
       return `${PLACE_REJECTION_TEXT.delivery_unavailable.inSentence}. ${TO_PICKUP_TEXT}`;
     case 'manual_total_exceeds_limit':
       return 'der Gesamtpreis ist zu hoch. Betrag prüfen, dann erneut anlegen.';
+    // Die Seite sperrt das Anlegen ohne Wahl schon vorher; kommt es doch an, sagt es dasselbe (ADR 0055).
+    case 'choice_missing':
+      return 'bei einer Position fehlt die Wahl. Position antippen und wählen.';
+    case 'choice_conflict':
+      return 'bei einer Position sind zwei Wahlen aus einer Gruppe. Position antippen und eine wählen.';
     case 'forbidden_origin':
       return 'die Anfrage kam nicht von dieser Seite. Seite neu laden, dann erneut anlegen.';
     case 'unknown':
@@ -600,10 +615,14 @@ export function lineLabel(
   serverLine: QuoteLine | undefined,
   menu: MenuState,
 ): string {
-  if (entry !== undefined) return `${itemLabel(entry.item)}, ${entry.variant.name}`;
+  if (entry !== undefined) {
+    const size = shownVariantName(entry.variant.name);
+    return size === null ? itemLabel(entry.item) : `${itemLabel(entry.item)}, ${size}`;
+  }
   if (serverLine !== undefined) {
     const name = itemLabel({ item_number: serverLine.item_number, name: serverLine.item_name });
-    return serverLine.variant_name === null ? name : `${name}, ${serverLine.variant_name}`;
+    const size = shownVariantName(serverLine.variant_name);
+    return size === null ? name : `${name}, ${size}`;
   }
   if (menu.kind === 'ready') return 'Artikel nicht mehr auf der Karte';
   if (menu.kind === 'loading') return 'Artikel (Karte wird geladen)';
@@ -875,6 +894,7 @@ function DraftPage({
   const connectionReason = connectionReasonOf(connection);
   const menuHeadingId = useId();
   const createWhyId = useId();
+  const nextWhyId = useId();
   const outageId = useId();
   // Jede Ansage ist ein neuer Textknoten, damit auch eine Wiederholung angesagt wird.
   const [said, setSaid] = useState<{ readonly text: string; readonly key: number } | null>(null);
@@ -1315,6 +1335,16 @@ function DraftPage({
     () => (menu.state.kind === 'ready' ? itemsById(menu.state.menu) : NO_ITEMS),
     [menu.state],
   );
+  // Nach jedem Laden der Karte: eine Wahl, deren Option oder Gruppe es nicht mehr gibt, fällt weg (ADR 0055).
+  useEffect(() => {
+    if (entries === NO_ENTRIES || isLocked(draft)) return;
+    const next = withKnownChoices(draft, (line) =>
+      entries
+        .get(line.variantId)
+        ?.item.choice_groups.flatMap((group) => group.choices.map((choice) => choice.id)),
+    );
+    if (next !== draft) onDraftChange(draft, next);
+  }, [entries, draft, onDraftChange]);
 
   // Stand der Suche einmal ansagen, nie mit dem Begriff: die Zahl der Treffer je Begriff (wieder bei
   // jedem Wechsel des Begriffs, auch zurück zu einem schon beantworteten), gebremst, gescheitert,
@@ -1394,7 +1424,11 @@ function DraftPage({
   };
   const lines: readonly TicketLine[] = draft.lines.map((line, index) => ({
     lineId: line.lineId,
-    label: labelOf(index),
+    // Die Wahl nur mit ihrem Namen hinter Gericht und Größe (ADR 0055).
+    label: [
+      labelOf(index),
+      ...choiceNamesOf(entries.get(line.variantId)?.item, line.choiceIds, serverLines?.[index]),
+    ].join(', '),
     quantity: line.quantity,
     extras: [
       ...removalsOf(
@@ -1411,6 +1445,7 @@ function DraftPage({
       ),
     ],
     note: line.note.trim(),
+    open: openChoiceText(entries.get(line.variantId)?.item, line),
   }));
 
   const apply = (edit: DraftEdit): OrderDraft | null => {
@@ -1432,12 +1467,22 @@ function DraftPage({
       say(`${itemLabel(item)} ist ${UNAVAILABLE_TEXT}. Eine Alternative anbieten.`);
       return;
     }
-    const next = apply(addItem(draft, item.id, variant.id));
+    // Mit Pflicht-Auswahl (ADR 0055) immer eine neue Position, und das Blatt öffnet sich mit der Wahl oben.
+    const needsChoice = item.choice_groups.length > 0;
+    const next = apply(addItem(draft, item.id, variant.id, needsChoice));
     if (next === null) return;
     revealLineRef.current = changedLineId(draft.lines, next.lines);
     setBlockedItemId(null);
+    const opened = sheetForNewChoice(next, revealLineRef.current, item);
+    if (opened !== null) {
+      setSheet({ pieces: opened });
+      say(
+        `${itemLabel(item)} aufgenommen. ${articleCount(next)} Artikel.${choiceAskAfterAdd(item)}`,
+      );
+      return;
+    }
     // Mit der Zahl der Artikel, nie mit einem Betrag (den nennt nur der Server).
-    say(`${itemLabel(item)}, ${variant.name} aufgenommen. ${articleCount(next)} Artikel`);
+    say(`${withSize(itemLabel(item), variant.name)} aufgenommen. ${articleCount(next)} Artikel`);
     // Treffer bleiben stehen (zweiter Tipp, andere Größe); wer weitertippt, ersetzt den Begriff.
     if (fromSearch) {
       searchInputRef.current?.focus();
@@ -1655,19 +1700,26 @@ function DraftPage({
 
   const { submission } = draft;
   const locked = isLocked(draft);
+  // Eine offene Pflicht-Auswahl sperrt „Weiter“ und das Anlegen (ADR 0055).
+  const choiceBlock = choiceBlockText(draft.lines, (line) => entries.get(line.variantId)?.item);
   const sending = submission.kind === 'sending';
   // Ein abgeschickter Entwurf steht immer im Schritt „Kunde“: dort stehen Hinweis und „Erneut versuchen“.
   const step: DraftStep = submission.kind === 'editing' ? draft.step : 'customer';
   // Bei Lieferung umfasst Schritt 2 auch Adresse und Ort.
   const delivery = draft.orderType === 'delivery';
 
-  // Ein Reiter ist gesperrt, solange der Entwurf abgeschickt ist.
-  const tabBlocked = (candidate: DraftStep): boolean => candidate !== step && locked;
+  // Ein Reiter ist gesperrt, solange der Entwurf abgeschickt ist; „Kunde“ auch, solange eine Wahl offen ist (ADR 0055).
+  const tabBlocked = (candidate: DraftStep): boolean =>
+    candidate !== step && (locked || (candidate === 'customer' && choiceBlock !== null));
 
   const goToStep = (next: DraftStep, focus: FocusTarget) => {
     if (next === step) return;
     if (locked) {
       say(LIMIT_TEXT.locked);
+      return;
+    }
+    if (next === 'customer' && choiceBlock !== null) {
+      say(choiceBlock);
       return;
     }
     if (onDraftChange(draft, setStep(draft, next))) pendingFocusRef.current = focus;
@@ -1745,17 +1797,19 @@ function DraftPage({
       ? blockOf(connectionReason)
       : draft.lines.length === 0
         ? blockOf(NO_ITEMS_TEXT)
-        : closedReason !== null
-          ? blockOf(closedReason)
-          : preorderBlock !== null
-            ? blockOf(preorderBlock)
-            : placeMissing
-              ? blockOf(PLACE_MISSING_TEXT)
-              : unavailableLine !== null
-                ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
-                : preview.state.kind === 'ready'
-                  ? deliveryBlockOf(preview.state.preview)
-                  : null;
+        : choiceBlock !== null
+          ? blockOf(choiceBlock)
+          : closedReason !== null
+            ? blockOf(closedReason)
+            : preorderBlock !== null
+              ? blockOf(preorderBlock)
+              : placeMissing
+                ? blockOf(PLACE_MISSING_TEXT)
+                : unavailableLine !== null
+                  ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
+                  : preview.state.kind === 'ready'
+                    ? deliveryBlockOf(preview.state.preview)
+                    : null;
   const blockReason = block?.shown ?? null;
   // Unter dem Mindestbestellwert, laut Vorschau oder letzter sicherer Ablehnung: Anlegen nur als
   // Ausnahme. Der Hinweis am Knopf nennt den Mindestwert nur aus der Vorschau.
@@ -2164,10 +2218,23 @@ function DraftPage({
       </div>
       {step === 'items' ? (
         <>
+          {choiceBlock === null ? null : (
+            <p className="blocked" id={nextWhyId}>
+              {choiceBlock}
+            </p>
+          )}
           <button
             type="button"
             className="btn btn--primary btn--big ticket__next"
-            onClick={() => goToStep('customer', 'step')}
+            aria-disabled={choiceBlock === null ? undefined : true}
+            aria-describedby={choiceBlock === null ? undefined : nextWhyId}
+            onClick={() => {
+              if (choiceBlock !== null) {
+                say(choiceBlock);
+                return;
+              }
+              goToStep('customer', 'step');
+            }}
           >
             <span>
               Weiter<span className="next__more">: {stepLabel('customer', draft.orderType)}</span>
@@ -2313,7 +2380,7 @@ function DraftPage({
               })}
             </div>
             <span id={tabWhyId} className="visually-hidden">
-              {LIMIT_TEXT.locked}
+              {locked ? LIMIT_TEXT.locked : (choiceBlock ?? '')}
             </span>
           </div>
           {narrow && phoneField !== null ? <div className="entry__phone">{phoneField}</div> : null}

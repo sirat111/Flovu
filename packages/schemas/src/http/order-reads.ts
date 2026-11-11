@@ -15,6 +15,7 @@ import {
 } from '../order-status.js';
 import { ChannelSchema, OrderTypeSchema, type OrderType } from '../order-type.js';
 import {
+  ChoiceSnapshotSchema,
   OptionSnapshotSchema,
   refineCreditWithinExtras,
   refineFrozenLineTotal,
@@ -268,6 +269,8 @@ export const OrderDetailPositionSchema = z
     variant_name: z.string().min(1).nullable(),
     unit_price_cents: NonNegativeCentsSchema,
     line_total_cents: NonNegativeCentsSchema,
+    // Pflicht-Auswahl je Gruppe, wie eingefroren (ADR 0055).
+    choices: z.array(ChoiceSnapshotSchema),
     options: z.array(OptionSnapshotSchema),
     // Weggelassenes, wie eingefroren, und der tatsaechlich abgezogene Ausgleich je Stueck (ADR 0049).
     removals: z.array(RemovalSnapshotSchema),
@@ -278,7 +281,7 @@ export const OrderDetailPositionSchema = z
   // Ein Beleg, der nicht aufgeht, bricht im Detail laut ab, wie jeder andere inkonsistente Beleg (Decision D).
   .superRefine((position, ctx) => {
     refineCreditWithinExtras(position.options, position.credit_cents, ctx);
-    refineFrozenLineTotal(position, position.options, ctx);
+    refineFrozenLineTotal(position, position.options, position.choices, ctx);
   });
 export type OrderDetailPosition = z.infer<typeof OrderDetailPositionSchema>;
 

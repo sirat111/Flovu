@@ -36,6 +36,17 @@ export const OrderSchema = z
   .strict();
 export type Order = z.infer<typeof OrderSchema>;
 
+// Pflicht-Auswahl einer Position (ADR 0055): Gruppe, Option und der pauschale Aufpreis, eingefroren. Der Bon zeigt
+// nur den Namen der Option.
+export const ChoiceSnapshotSchema = z
+  .object({
+    group: z.string().min(1),
+    name: z.string().min(1),
+    surcharge_cents: NonNegativeCentsSchema,
+  })
+  .strict();
+export type ChoiceSnapshot = z.infer<typeof ChoiceSnapshotSchema>;
+
 // Gewaehltes Extra mit eingefrorenem Aufpreis, damit `line_total` nachrechenbar bleibt.
 export const OptionSnapshotSchema = z
   .object({ name: z.string().min(1), surcharge_cents: NonNegativeCentsSchema })
@@ -62,7 +73,8 @@ export function refineCreditWithinExtras(
   }
 }
 
-// Der Beleg muss aus sich selbst nachrechenbar sein, ohne die Kappung erneut auszufuehren (ADR 0049 Punkt 5).
+// Der Beleg muss aus sich selbst nachrechenbar sein, ohne die Kappung erneut auszufuehren (ADR 0049 Punkt 5):
+// `line_total = (Einzelpreis + Σ Wahl + Σ Extras − Ausgleich) × Menge` (ADR 0055).
 export function refineFrozenLineTotal(
   line: {
     readonly quantity: number;
@@ -71,10 +83,12 @@ export function refineFrozenLineTotal(
     readonly line_total_cents: number;
   },
   surcharges: readonly OptionSnapshot[],
+  choices: readonly ChoiceSnapshot[],
   ctx: z.core.$RefinementCtx,
 ): void {
   const extras = surcharges.reduce((sum, option) => sum + option.surcharge_cents, 0);
-  const expected = (line.unit_price_cents + extras - line.credit_cents) * line.quantity;
+  const chosen = choices.reduce((sum, choice) => sum + choice.surcharge_cents, 0);
+  const expected = (line.unit_price_cents + chosen + extras - line.credit_cents) * line.quantity;
   if (line.line_total_cents !== expected) {
     ctx.addIssue({
       code: 'custom',
@@ -100,6 +114,8 @@ export const OrderItemSchema = z
     tax_rate: TaxRateSchema,
     // Enthaltene USt je Position (Bauannahme brutto, offene Frage S1, siehe price.ts).
     tax_cents: NonNegativeCentsSchema.nullable().optional(),
+    // Pflicht (leer erlaubt) wie die Spalte: die Wahl je Gruppe mit ihrem Aufpreis (ADR 0055).
+    choices_snapshot: z.array(ChoiceSnapshotSchema),
     // Pflicht (leer erlaubt), wie die Spalte `NOT NULL DEFAULT '[]'`: Schema und Zeile haben denselben
     // Zustandsraum, und `line_total` ist aus Einzelpreis + Extras immer nachrechenbar.
     options_snapshot: z.array(OptionSnapshotSchema),
@@ -112,7 +128,7 @@ export const OrderItemSchema = z
   .strict()
   .superRefine((line, ctx) => {
     refineCreditWithinExtras(line.options_snapshot, line.credit_cents, ctx);
-    refineFrozenLineTotal(line, line.options_snapshot, ctx);
+    refineFrozenLineTotal(line, line.options_snapshot, line.choices_snapshot, ctx);
   });
 export type OrderItem = z.infer<typeof OrderItemSchema>;
 

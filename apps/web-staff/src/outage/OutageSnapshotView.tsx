@@ -19,6 +19,7 @@ import {
   formatListAddress,
   ORDER_TYPE_LABEL,
 } from '../orders/format';
+import { shownVariantName } from '../new-order/line-choices';
 import { ManualTotalMark } from '../orders/ManualTotalMark';
 import { needsAcknowledgement } from '../orders/needs-ack';
 import { ListNotes } from '../orders/OverviewNotes';
@@ -113,7 +114,9 @@ function Dishes({ order }: { readonly order: OutageOrder }) {
                 position.item_number === null
                   ? position.item_name
                   : `${position.item_number} ${position.item_name}`,
-                position.variant_name,
+                shownVariantName(position.variant_name),
+                // Die Pflicht-Auswahl nur mit ihrem Namen (ADR 0055).
+                ...position.choices,
               ]
                 .filter((part) => part !== null)
                 .join(', ')}

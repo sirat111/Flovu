@@ -14,6 +14,7 @@ import {
 } from './format';
 import { REASON_LABEL } from './reason-labels';
 import { STATUS_LABEL } from './status-labels';
+import { shownVariantName } from '../new-order/line-choices';
 
 // Inhalt eines Bestell-Detailblatts, gemeinsam für das Blatt der Übersicht und das der Seite „Heute“:
 // Stand, Positionen, Summen, Kunde — und die Fehlerfläche, wenn das Detail nicht geladen werden konnte.
@@ -132,7 +133,11 @@ export function DetailBreakdown({ order }: { readonly order: OrderDetail }) {
             <span>
               {position.item_number !== null ? `${position.item_number} ` : null}
               {position.item_name}
-              {position.variant_name !== null ? `, ${position.variant_name}` : null}
+              {/* Größe ohne „Standard“, die Pflicht-Auswahl nur mit ihrem Namen, ohne „+“ (ADR 0055). */}
+              {[shownVariantName(position.variant_name), ...position.choices.map((c) => c.name)]
+                .filter((part) => part !== null)
+                .map((part) => `, ${part}`)
+                .join('')}
               {position.removals.length > 0 ? (
                 <small>{position.removals.map((removal) => `− ${removal.name}`).join(', ')}</small>
               ) : null}

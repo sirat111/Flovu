@@ -87,6 +87,7 @@ function receiptLine(line: FrozenOrderLine): QuoteLine {
     piece_total_cents: line.piece_total_cents,
     line_total_cents: line.line_total_cents,
     tax_cents: line.tax_cents,
+    choices_snapshot: line.choices_snapshot,
     options_snapshot: line.options_snapshot,
     removals_snapshot: line.removals_snapshot,
     credit_cents: line.credit_cents,

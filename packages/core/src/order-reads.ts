@@ -4,6 +4,7 @@ import {
   DoneOrderListItemSchema,
   OpenOrderListItemSchema,
   OPEN_STATES,
+  ChoiceSnapshotSchema,
   OptionSnapshotSchema,
   RemovalSnapshotSchema,
   OrderStatusSchema,
@@ -12,6 +13,7 @@ import {
   type DoneOrderListItem,
   type IncompleteOrderListItem,
   type OpenOrderListItem,
+  type ChoiceSnapshot,
   type OptionSnapshot,
   type RemovalSnapshot,
   type OrderDetail,
@@ -72,6 +74,12 @@ export interface OrdersListPage<T> {
 
 function isTerminal(status: OrderStatus): boolean {
   return !OPEN_STATES.includes(status);
+}
+
+function parseChoices(value: unknown): ChoiceSnapshot[] {
+  // Die Spalte traegt NOT NULL DEFAULT '[]' (ADR 0055); ein Nicht-Array waere eine verletzte DB-Invariante.
+  if (!Array.isArray(value)) throw new Error('readOrderDetail: choices_snapshot ist kein Array');
+  return value.map((choice) => ChoiceSnapshotSchema.parse(choice));
 }
 
 function parseOptions(value: unknown): OptionSnapshot[] {
@@ -297,6 +305,7 @@ type DetailItemRow = {
   variant_name_snapshot: string | null;
   unit_price_cents: Numeric;
   line_total_cents: Numeric;
+  choices_snapshot: unknown;
   options_snapshot: unknown;
   removals_snapshot: unknown;
   credit_cents: Numeric;
@@ -400,7 +409,8 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
   const currentRevision = Number(head.current_revision);
   const itemsRes = await tx.execute<DetailItemRow>(sql`
     select i.position_no, i.quantity, i.item_number_snapshot, i.item_name_snapshot,
-           i.variant_name_snapshot, i.unit_price_cents, i.line_total_cents, i.options_snapshot,
+           i.variant_name_snapshot, i.unit_price_cents, i.line_total_cents, i.choices_snapshot,
+           i.options_snapshot,
            i.removals_snapshot, i.credit_cents, n.note
       from order_items i
       left join order_item_notes n
@@ -418,6 +428,7 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     variant_name: row.variant_name_snapshot,
     unit_price_cents: toCents(row.unit_price_cents),
     line_total_cents: toCents(row.line_total_cents),
+    choices: parseChoices(row.choices_snapshot),
     options: parseOptions(row.options_snapshot),
     removals: parseRemovals(row.removals_snapshot),
     credit_cents: toCents(row.credit_cents),

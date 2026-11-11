@@ -1335,7 +1335,7 @@ html {
 .new-order .seg--type .btn {
   min-height: var(--target-min);
 }
-/* Gewählte Bestellart, Kategorie und Größe nicht nur über die Fläche (WCAG 1.4.1/1.4.11), wie auf „Heute“:
+/* Gewählte Bestellart, Kategorie, Größe und Pflicht-Auswahl nicht nur über die Fläche (WCAG 1.4.1/1.4.11), wie auf „Heute“:
    Häkchen im Knopf, fette Schrift und ein Rand in Textfarbe. Der Fokus-Ring bleibt daneben sichtbar. */
 .new-order .seg--type .btn[aria-pressed='true'] {
   font-weight: var(--weight-bold);
@@ -1343,11 +1343,13 @@ html {
 }
 .new-order .menu__chips .btn[aria-pressed='true'],
 .sheet--line .chips .btn[aria-pressed='true'],
+.sheet--line .chips .btn[aria-checked='true'],
 .sheet--line .piece[aria-pressed='true'] {
   font-weight: var(--weight-bold);
 }
 .new-order .menu__chips .btn[aria-pressed='true']:not(:focus-visible),
 .sheet--line .chips .btn[aria-pressed='true']:not(:focus-visible),
+.sheet--line .chips .btn[aria-checked='true']:not(:focus-visible),
 .sheet--line .piece[aria-pressed='true']:not(:focus-visible) {
   outline: 3px solid var(--color-ink);
   outline-offset: -3px;

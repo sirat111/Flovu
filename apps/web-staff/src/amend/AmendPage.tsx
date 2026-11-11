@@ -1,4 +1,12 @@
 import {
+  choiceAskAfterAdd,
+  choiceBlockText,
+  choiceNamesOf,
+  openChoiceText,
+  sheetForNewChoice,
+  withSize,
+} from '../new-order/line-choices';
+import {
   useEffect,
   useId,
   useLayoutEffect,
@@ -86,6 +94,7 @@ import {
   setStep,
   shownPieceOf,
   withListedPlace,
+  withKnownChoices,
   type AddressErrorField,
   type AddressField,
   type DraftEdit,
@@ -199,6 +208,10 @@ function rejectionText(rejection: AmendRejection): string {
       return 'Die Anfrage kam nicht von dieser Seite. Seite neu laden, dann erneut versuchen.';
     case 'idempotency_key_reused':
       return KEY_REUSED_TEXT;
+    case 'choice_missing':
+      return 'Bei einer Position fehlt die Wahl. Position antippen und wählen.';
+    case 'choice_conflict':
+      return 'Bei einer Position sind zwei Wahlen aus einer Gruppe. Position antippen und eine wählen.';
     case 'unknown':
       return 'Der Server hat die Anfrage abgelehnt. Erneut versuchen; hilft das nicht, den Zettel in der Küche von Hand ergänzen.';
     // Führt schon im Zettel zu „nicht mehr offen“; hier nur, damit jeder Code einen Text hat.
@@ -510,6 +523,18 @@ function AmendEditor({
         : new Map<string, MenuEntry>(),
     [menuState.state],
   );
+  // Nach jedem Laden der Karte: eine Wahl, deren Option oder Gruppe es nicht mehr gibt, fällt weg (ADR 0055).
+  useEffect(() => {
+    const current = ticketRef.current;
+    if (isTicketLocked(current)) return;
+    const next = withKnownChoices(current.draft, (line) =>
+      entries
+        .get(line.variantId)
+        ?.item.choice_groups.flatMap((group) => group.choices.map((choice) => choice.id)),
+    );
+    if (next !== current.draft) setTicket(withDraft(current, next));
+    // Nur bei einer neuen Karte; den Zettel liest der Effekt über die Ref.
+  }, [entries]);
   const menuItems = useMemo(
     () =>
       menuState.state.kind === 'ready'
@@ -536,7 +561,11 @@ function AmendEditor({
   };
   const lines: readonly TicketLine[] = draft.lines.map((line, index) => ({
     lineId: line.lineId,
-    label: labelOf(index),
+    // Die Wahl nur mit ihrem Namen hinter Gericht und Größe (ADR 0055).
+    label: [
+      labelOf(index),
+      ...choiceNamesOf(entries.get(line.variantId)?.item, line.choiceIds, serverLines?.[index]),
+    ].join(', '),
     quantity: line.quantity,
     extras: [
       ...removalsOf(
@@ -553,6 +582,7 @@ function AmendEditor({
       ),
     ],
     note: line.note.trim(),
+    open: openChoiceText(entries.get(line.variantId)?.item, line),
   }));
 
   // Der Stand der Suche einmal, nie mit dem Begriff.
@@ -652,11 +682,18 @@ function AmendEditor({
       say(`${itemLabel(item)} ist ${UNAVAILABLE_TEXT}. Eine Alternative anbieten.`);
       return;
     }
-    const next = apply(addItem(draft, item.id, variant.id));
+    // Mit Pflicht-Auswahl (ADR 0055) wie auf „Neue Bestellung“: neue Position, das Blatt öffnet mit der Wahl oben.
+    const next = apply(addItem(draft, item.id, variant.id, item.choice_groups.length > 0));
     if (next === null) return;
     revealLineRef.current = changedLineId(draft.lines, next.lines);
     setBlockedItemId(null);
-    say(`${itemLabel(item)}, ${variant.name} aufgenommen.`);
+    const opened = sheetForNewChoice(next, revealLineRef.current, item);
+    if (opened !== null) {
+      setSheet({ pieces: opened });
+      say(`${itemLabel(item)} aufgenommen.${choiceAskAfterAdd(item)}`);
+      return;
+    }
+    say(`${withSize(itemLabel(item), variant.name)} aufgenommen.`);
     if (fromSearch) {
       searchRef.current?.focus();
       searchRef.current?.select();
@@ -762,7 +799,11 @@ function AmendEditor({
       : (entries.get(line.variantId)?.item.name ?? 'Ein Artikel');
   };
   const previewReason = answer === null ? null : previewBlockText(answer, nameOfLine);
-  const block = saveBlockOf(ticket, { connectionReason, previewReason });
+  const choiceReason = choiceBlockText(
+    ticket.draft.lines,
+    (line) => entries.get(line.variantId)?.item,
+  );
+  const block = saveBlockOf(ticket, { connectionReason, previewReason, choiceReason });
   const minimum = answer === null ? null : minimumOf(answer);
   const sending = submission.kind === 'sending';
   const step: DraftStep = hasAddressStep(ticket) ? draft.step : 'items';

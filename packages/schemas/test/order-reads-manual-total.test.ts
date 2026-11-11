@@ -102,6 +102,7 @@ describe('OrderDetailSchema — manual total', () => {
         variant_name: 'groß',
         unit_price_cents: 2140,
         line_total_cents: 2140,
+        choices: [],
         options: [],
         removals: [],
         credit_cents: 0,

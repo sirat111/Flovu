@@ -19,6 +19,8 @@ export const MAX_MENU_ITEM_NAME_LENGTH = 100;
 export const MAX_MENU_VARIANT_NAME_LENGTH = 50;
 // Mehr Groessen hat kein Gericht; die Grenze haelt Bodies und Sperrschleifen klein.
 export const MAX_MENU_ITEM_SIZES = 20;
+// Name des Einheitspreises eines Gerichts ohne Größen (ADR 0054). Angezeigt wird er nie; als Größenname ist er gesperrt.
+export const SINGLE_PRICE_VARIANT_NAME = 'Standard';
 
 // Getrimmt, damit Leerzeichen weder einen leeren Namen noch eine zweite gleichnamige Groesse ergeben. Ein
 // Nullbyte kann PostgreSQL in `text` nicht speichern.

@@ -8,6 +8,8 @@ import {
   MenuOptionSchema,
   MenuOptionVariantPriceSchema,
 } from '../menu.js';
+import { MAX_CHOICE_GROUPS, MAX_CHOICES_PER_GROUP } from '../create-order.js';
+import { NonNegativeCentsSchema } from '../money.js';
 import { StoredIdSchema } from './read-shared.js';
 
 // Lesewege der Annahme zum Bestellen: die Karte (`GET /menu`) und die Artikelsuche
@@ -48,6 +50,21 @@ export const OrderingMenuIngredientSchema = MenuItemIngredientSchema.pick({
   .strict();
 export type OrderingMenuIngredient = z.infer<typeof OrderingMenuIngredientSchema>;
 
+// Pflicht-Auswahl am Gericht (ADR 0055): eine Wahlgruppe mit ihren aktiven Optionen. Eine Gruppe ohne Option bietet
+// die Karte nicht an; das Gericht steht dann unter `incomplete`.
+export const OrderingMenuChoiceSchema = z
+  .object({ id: StoredIdSchema, name: z.string().min(1), surcharge_cents: NonNegativeCentsSchema })
+  .strict();
+export type OrderingMenuChoice = z.infer<typeof OrderingMenuChoiceSchema>;
+export const OrderingMenuChoiceGroupSchema = z
+  .object({
+    id: StoredIdSchema,
+    name: z.string().min(1),
+    choices: z.array(OrderingMenuChoiceSchema).min(1).max(MAX_CHOICES_PER_GROUP).readonly(),
+  })
+  .strict();
+export type OrderingMenuChoiceGroup = z.infer<typeof OrderingMenuChoiceGroupSchema>;
+
 function duplicates(ids: readonly string[]): number[] {
   const seen = new Set<string>();
   const repeated: number[] = [];
@@ -67,6 +84,12 @@ export const OrderingMenuItemSchema = MenuItemSchema.pick({ name: true, availabl
     options: z.array(OrderingMenuOptionSchema).readonly(),
     // Leer heisst: Fuer dieses Gericht ist keine Zutat festgelegt.
     ingredients: z.array(OrderingMenuIngredientSchema).readonly(),
+    // Je Gruppe genau eine Wahl ist Pflicht. Ein Lesestand von vor der Wahl kennt keine (ADR 0051, 0055).
+    choice_groups: z
+      .array(OrderingMenuChoiceGroupSchema)
+      .max(MAX_CHOICE_GROUPS)
+      .readonly()
+      .default([]),
   })
   .strict()
   .superRefine((item, ctx) => {
@@ -119,6 +142,8 @@ export type OrderingMenuCategory = z.infer<typeof OrderingMenuCategorySchema>;
 export const IncompleteMenuItemSchema = z.discriminatedUnion('problem', [
   z.object({ item_id: StoredIdSchema, problem: z.literal('no_size') }).strict(),
   z.object({ item_id: StoredIdSchema, problem: z.literal('invalid_item') }).strict(),
+  // Eine Wahlgruppe ohne aktive Option (ADR 0055): Die Pflicht-Auswahl liesse sich nicht treffen.
+  z.object({ item_id: StoredIdSchema, problem: z.literal('no_choice') }).strict(),
   z
     .object({
       item_id: StoredIdSchema,

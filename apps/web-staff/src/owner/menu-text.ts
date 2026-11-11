@@ -1,10 +1,10 @@
-import type { OrderingMenuVariant } from '@fluvo/schemas';
+import { SINGLE_PRICE_VARIANT_NAME, type OrderingMenuVariant } from '@fluvo/schemas';
 import { formatCents } from '../orders/format';
 
 // Darstellung der Größen eines Gerichts, an einer Stelle für Liste, Blatt und Abgenommenes.
 
 // Interner Name der einzigen Größe eines Gerichts ohne Größen (Kern, `resolveItemVariants`).
-export const STANDARD_VARIANT_NAME = 'Standard';
+export const STANDARD_VARIANT_NAME = SINGLE_PRICE_VARIANT_NAME;
 
 export const AMOUNT_ERROR = 'Bitte einen Betrag eingeben, zum Beispiel 10,50.';
 // Ablehnung des Servers (`price_missing`); vor dem Senden sagt das Feld selbst, was fehlt.

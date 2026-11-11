@@ -41,6 +41,7 @@ const VIEW: OwnerOrderView = {
         variant_name: 'groß',
         unit_price_cents: 1150,
         line_total_cents: 2300,
+        choices: [],
         options: [],
         removals: [],
         credit_cents: 0,

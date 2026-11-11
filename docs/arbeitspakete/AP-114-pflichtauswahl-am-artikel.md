@@ -1,14 +1,14 @@
 # AP-114 · Pflicht-Auswahl am Artikel
 
-- **Status:** freigegeben
+- **Status:** in Arbeit
 - **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-10
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Planen
+- **Phase:** Vorführen und Sichern (114a); 114b offen
 - **Rang:** 2.26 — Nutzen: eine Pasta mit Nudelsorte statt vieler Einzelartikel; Karte bleibt kurz
 - **Epic:** AP-098
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-11 · **Fertig am:** —
 
 ## Ziel
 
@@ -26,10 +26,10 @@ Sirats Entscheidung 2026-11-10: Pflicht-Auswahl am Artikel statt eigener Artikel
 
 ## Abnahmekriterien
 
-- [ ] 1 · `architect` hat das Modell entschieden (Abgrenzung zu Extras, Aufpreis, Größen aus AP-113)
-- [ ] 2 · Tests zuerst für `createOrder`, Preise und Zustand: ohne Wahl abgelehnt (typisiertes Ergebnis), genau eine Wahl, Aufpreis in der Summe
-- [ ] 3 · Bon und Bestellung ändern zeigen bzw. behalten die Wahl
-- [ ] 4 · Zwei-Tenant-Test für jede neue Route und Abfrage
+- [x] 1 · `architect` hat das Modell entschieden (Abgrenzung zu Extras, Aufpreis, Größen aus AP-113)
+- [x] 2 · Tests zuerst für `createOrder`, Preise und Zustand: ohne Wahl abgelehnt (typisiertes Ergebnis), genau eine Wahl, Aufpreis in der Summe
+- [x] 3 · Bon und Bestellung ändern zeigen bzw. behalten die Wahl
+- [x] 4 · Zwei-Tenant-Test für jede neue Route und Abfrage
 - [ ] 5 · Prototyp `inhaber-speisekarte` und `annahme-bestellung` zuerst ergänzt; ganzer Bildschirm dagegen abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
 
 ## Team
@@ -49,17 +49,19 @@ Vom `planner` nach der Entscheidung des `architect` und Sirats Freigabe.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 1 · Planen — ADR 0055, Entscheidungen Sirat 2026-11-10; Schnitt 114a (Kern und Aufnahme) / 114b (Pflege)
+- [x] 2 · Testen zuerst — DB, Schemas, Kern (`choice_missing`/`choice_conflict`, Preis, Zwei-Tenant), Annahme rot; einzelne Absicherungstests per Gegenprobe belegt
+- [x] 3 · Bauen — Migration 0032, `choices_snapshot`, Positionsblatt mit Radiogruppe
+- [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `react-reviewer` (zweimal) ohne Vorwissen; Blocker: keine
+- [x] 5 · Verifizieren — `pnpm check` grün, E2E 611/611
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
 
-—
+- Beantwortet 2026-11-10: Aufpreis pauschal je Option; Gruppe je Gericht mit „Übernehmen von“; Blatt öffnet mit Wahl, ohne Wahl gesperrt; Bon nur Optionsname.
 
 ## Ergebnis
+
+114a: Pflicht-Auswahl im Kern, in Bestellung, Ändern, Detail und Ausfall; „Standard“ wird nirgends mehr angezeigt. Gruppen kommen bis 114b nur aus Testdaten. Offen: 114b (Pflege im Inhaberbereich); Fokus nach Doppelklick-Öffnen im echten Browser nicht auf der Überschrift (nichts wird gewählt); Bildschirm-Abgleich bei der Vorführung.
 
 —
