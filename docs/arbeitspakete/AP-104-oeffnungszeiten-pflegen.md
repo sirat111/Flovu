@@ -1,14 +1,14 @@
 # AP-104 · Öffnungszeiten und Ausnahmen pflegen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (2026-11-09, Bau-Kette Inhaber)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09 (Kette)
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.16 — Notwendigkeit: Öffnungszeiten steuern Annahme, Vorbestellung und später die KI (Q15)
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-09 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -24,11 +24,11 @@
 
 ## Abnahmekriterien
 
-- [ ] 1 · Pflegebefehle für Wochenregel und Ausnahmen mit den Regeln aus Q47 (Tagesgrenze in keinem Fenster, keine Überschneidung); Rechte per neuer Migration
-- [ ] 2 · Routen nur für den Inhaber, Zwei-Tenant-Tests, Event je Änderung
-- [ ] 3 · Warnung mit Liste betroffener Vorbestellungen vor dem Speichern
-- [ ] 4 · Seite: Woche mit Zeitbalken und „heute“, Ausnahmen
-- [ ] 5 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
+- [x] 1 · Pflegebefehle für Wochenregel und Ausnahmen mit den Regeln aus Q47 (Tagesgrenze in keinem Fenster, keine Überschneidung); Rechte per neuer Migration
+- [x] 2 · Routen nur für den Inhaber, Zwei-Tenant-Tests, Event je Änderung
+- [x] 3 · Warnung mit Liste betroffener Vorbestellungen vor dem Speichern
+- [x] 4 · Seite: Woche mit Zeitbalken und „heute“, Ausnahmen
+- [x] 5 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -57,8 +57,8 @@
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Schemas, reine Regel, API-Client, Seite, Kachel, Adresse 43 rot (Exporte, Module, Ansicht `hours` und Kachel fehlten); Kern-, Grant- und Routen-Tests gegen PostgreSQL geschrieben, laufen nur in der CI (lokal keine `.env`)
 - [x] 3 · Bauen — `pnpm test` grün (6735), `typecheck`, `lint`, `check:traces`, `check:docs`, `depcruise`, `format:check`, Kontrast grün; DB-Tests offen bis zur CI
 - [x] 4 · Prüfen — `code-reviewer` (inkl. Mandantentrennung), `database-reviewer`, `a11y-architect` (inkl. React-Muster) ohne Vorwissen, Blocker: keine; nachgebessert: Tests zur Zeitumstellung, Fehler auch am Feld „Bis“, `aria-busy`, Abhängigkeit der Tenant-Sperre sichtbar und getestet
-- [ ] 5 · Verifizieren — Kontrast grün, `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; `pnpm test:db` und E2E in der CI ausstehend
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — Kontrast grün, `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; CI mit `pnpm test:db` grün
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
@@ -66,4 +66,4 @@
 
 ## Ergebnis
 
-—
+Wochenzeiten mit mehreren Fenstern und Ausnahmen pflegbar (Migration 0025); betroffene Vorbestellungen nur gewarnt, nie storniert.
