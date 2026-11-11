@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 // Zugangs-Test: `@fluvo/db` gibt `withTenant` als einzigen Weg zu Tabellen heraus
 // (Skill fluvo-multi-tenant) und reicht **keinen rohen Pool / kein db-Handle** nach aussen.
-// Benannte Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant) und `pingDatabase`
-// (Erreichbarkeitsprüfung ohne Tabelle). Jeder weitere Export muss hier bewusst eingetragen werden.
+// Benannte Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant), `pingDatabase`
+// (Erreichbarkeitsprüfung ohne Tabelle) und der Scan des Verteilers (`listTenantsWithPendingDispatch`,
+// nur Tenant-Kennungen mit offener Outbox-Arbeit, ADR 0056). Jeder weitere Export muss hier bewusst eingetragen werden.
 // Unit-Test (kein Netz): er prueft nur die oeffentliche Oberflaeche des Pakets.
 import { withTenant } from '@fluvo/db';
 import * as dbModule from '@fluvo/db';
@@ -13,6 +14,7 @@ const ALLOWED_EXPORTS = [
   'canonicalOrderId',
   'findSessionByToken',
   'hashAuthToken',
+  'listTenantsWithPendingDispatch',
   'pgError',
   'pingDatabase',
   'resolveDeviceByToken',
