@@ -365,3 +365,14 @@ describe('ownerLogWho and ownerLogDay', () => {
     expect(ownerLogDay('2026-10-15T21:30:00.000Z', 'Europe/Berlin')).toBe('2026-10-15');
   });
 });
+
+describe('ownerLogText for a single price turned into a size', () => {
+  it('names the dish and the size, or what they were', () => {
+    expect(
+      sentence({ type: 'menu_item.price_size_assigned', item: 'Pizza Salami', size: 'groß' }),
+    ).toBe('Einheitspreis von Pizza Salami gilt jetzt für Größe groß');
+    expect(sentence({ type: 'menu_item.price_size_assigned', item: null, size: null })).toBe(
+      'Einheitspreis von einem Artikel gilt jetzt für eine Größe',
+    );
+  });
+});

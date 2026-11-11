@@ -270,6 +270,12 @@ export const ArchivedMenuItemSchema = MenuItemSchema.pick({ name: true })
     category_id: StoredIdSchema,
     archived_at: z.iso.datetime(),
     variants: z.array(OrderingMenuVariantSchema).readonly(),
+    // Die aktiven Extras: Wer dem Gericht einen Preis gibt, nennt ihre Aufpreise mit (ADR 0054 Nachtrag). Fehlt die
+    // Liste (aelterer Server), ist kein Extra bekannt.
+    options: z
+      .array(MenuOptionSchema.pick({ name: true }).extend({ id: StoredIdSchema }).strict())
+      .readonly()
+      .optional(),
   })
   .strict();
 export type ArchivedMenuItem = z.infer<typeof ArchivedMenuItemSchema>;

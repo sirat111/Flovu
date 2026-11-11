@@ -112,6 +112,7 @@ describe('readMenuMaintenance (real PostgreSQL)', () => {
           { id: hawaiiSmall, name: 'klein', price_cents: 800 },
           { id: hawaiiLarge, name: 'groß', price_cents: 1100 },
         ],
+        options: [],
       },
     ]);
     expect(read.archived.map((i) => i.id)).not.toContain(margherita);

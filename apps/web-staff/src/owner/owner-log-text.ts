@@ -312,6 +312,10 @@ export function ownerLogText(change: OwnerLogChange): string {
       const device = change.device === null ? kind : `${kind} „${change.device}“`;
       return `${capitalized(device)} ${change.type === 'device.registered' ? 'eingerichtet' : 'gesperrt'}`;
     }
+    case 'menu_item.price_size_assigned': {
+      const size = change.size === null ? 'eine Größe' : `Größe ${change.size}`;
+      return `Einheitspreis von ${change.item ?? GONE.itemAfterAt} gilt jetzt für ${size}`;
+    }
   }
 }
 

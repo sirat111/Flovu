@@ -168,9 +168,56 @@ export const MenuItemPriceRemovedPayloadSchema = z.object({
 export type MenuItemPriceRemovedPayload = z.infer<typeof MenuItemPriceRemovedPayloadSchema>;
 
 // Ablehnung der Kartenpflege, wie die Oberflaeche sie liest: der Code, beim Entfernen einer Groesse dazu die Gerichte,
-// die ohne Preis blieben. Andere Felder werden ignoriert.
+// die ohne Preis blieben, beim Umhaengen (`confirmation_stale`) die Preise, die nach heutigem Stand wegfielen (auch
+// keine). Andere Felder werden ignoriert.
 export const MenuConflictResponseSchema = z.object({
   error: z.string().min(1),
   item_ids: z.array(StoredIdSchema).min(1).optional(),
+  dropped_variant_ids: z.array(StoredIdSchema).optional(),
 });
 export type MenuConflictResponse = z.infer<typeof MenuConflictResponseSchema>;
+
+// --- Umwandeln und Bepreisen (ADR 0054 Nachtrag) ----------------------------------------------------------------------
+
+// Der Einheitspreis eines Gerichts wird Preis einer Groesse seiner Kategorie; Zeile, Preis und Aufpreise bleiben.
+export const AssignMenuItemPriceSizeInputSchema = z
+  .object({ ...Who, item_id: z.uuid(), size_id: z.uuid() })
+  .strict();
+export type AssignMenuItemPriceSizeInput = z.infer<typeof AssignMenuItemPriceSizeInputSchema>;
+
+export const AssignMenuItemPriceSizeBodySchema = z.object({ size_id: z.uuid() }).strict();
+export type AssignMenuItemPriceSizeBody = z.infer<typeof AssignMenuItemPriceSizeBodySchema>;
+
+// Einheitspreis fuer ein Gericht ohne jeden aktiven Preis (ein von der Karte genommenes). Wie beim Groessenpreis nennt
+// der Aufruf die Aufpreise aller aktiven Extras (sonst `price_missing`).
+export const SinglePriceFields = {
+  price_cents: PriceCentsSchema,
+  surcharges: SurchargesSchema.optional(),
+} as const;
+
+export const SetMenuItemSinglePriceInputSchema = z
+  .object({ ...Who, item_id: z.uuid(), ...SinglePriceFields })
+  .strict();
+export type SetMenuItemSinglePriceInput = z.infer<typeof SetMenuItemSinglePriceInputSchema>;
+
+export const SetMenuItemSinglePriceBodySchema = z.object(SinglePriceFields).strict();
+export type SetMenuItemSinglePriceBody = z.infer<typeof SetMenuItemSinglePriceBodySchema>;
+
+// Lese-Form von `menu_item.price_size_assigned`: nur IDs. `size_from: null` heisst „war der Einheitspreis“.
+export const MenuItemPriceSizeAssignedPayloadSchema = z.object({
+  item_id: z.uuid(),
+  variant_id: z.uuid(),
+  size_from: z.uuid().nullable(),
+  size_to: z.uuid(),
+});
+export type MenuItemPriceSizeAssignedPayload = z.infer<
+  typeof MenuItemPriceSizeAssignedPayloadSchema
+>;
+
+// Ein Preis, der beim Umhaengen mit dem Gericht in eine gleichnamige Groesse der neuen Kategorie wanderte.
+export const VariantMovedSchema = z.object({
+  variant_id: z.uuid(),
+  size_from: z.uuid(),
+  size_to: z.uuid(),
+});
+export type VariantMoved = z.infer<typeof VariantMovedSchema>;

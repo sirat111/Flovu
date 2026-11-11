@@ -182,6 +182,9 @@ describe('changeMenuItemDetails and changeMenuItemLegal (real PostgreSQL)', () =
         category_changed: true,
         category_from: pizza,
         category_to: pasta,
+        // Bei jedem Wechsel der Kategorie, auch ohne Groessenpreise (ADR 0054 Nachtrag).
+        variants_moved: [],
+        variants_archived: [],
       });
     });
 

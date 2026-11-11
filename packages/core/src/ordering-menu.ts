@@ -102,7 +102,8 @@ export async function readOrderingMenu(
       join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
       left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = v.tenant_id
      where i.archived_at is null and v.archived_at is null
-       and (v.size_id is null or s.archived_at is null)
+       -- Nur eine nicht entfernte Groesse der eigenen Kategorie (ADR 0054 Nachtrag).
+       and (v.size_id is null or (s.archived_at is null and s.category_id = i.category_id))
      order by coalesce(s.sort_order, v.sort_order), v.id
   `);
   const options = await tx.execute<OptionRow>(sql`

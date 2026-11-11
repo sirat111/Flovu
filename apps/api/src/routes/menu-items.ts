@@ -1,16 +1,19 @@
 import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
 import {
   archiveMenuItem,
+  assignMenuItemPriceSize,
   changeMenuItemDetails,
   changeMenuItemLegal,
   createMenuItem,
   readMenuMaintenance,
   restoreMenuItem,
   setMenuItemAvailability,
+  setMenuItemSinglePrice,
   updateMenuItem,
 } from '@fluvo/core';
 import { withTenant } from '@fluvo/db';
 import {
+  AssignMenuItemPriceSizeBodySchema,
   ChangeMenuItemDetailsBodySchema,
   ChangeMenuItemLegalBodySchema,
   ChangeMenuItemPricesBodySchema,
@@ -18,6 +21,7 @@ import {
   MenuItemActionBodySchema,
   MenuItemActionInputSchema,
   SetMenuItemAvailabilityBodySchema,
+  SetMenuItemSinglePriceBodySchema,
 } from '@fluvo/schemas';
 import type { ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
@@ -26,10 +30,12 @@ import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
 
 // Kartenpflege je Gericht (FA-12): anlegen, Preis je Groesse, Name/Nummer/Kategorie, Allergene und Steuersatz (nur mit
 // bestaetigter Warnung, die der Kern gegen den gespeicherten Stand prueft), „momentan aus", von der Karte nehmen,
-// wiederherstellen, dazu die Lesung der Pflege. Wer was darf, sagt die Rollenregel des Kerns: Die Annahme darf
-// „momentan aus" und von der Karte nehmen, alles andere nur der Inhaber. Fuer die Inhaber-Wege steht das Gate
-// zusaetzlich vor der Body-Pruefung, damit Nicht-Inhaber nichts ueber die Body-Form erfahren und kein Budget
-// verbrauchen; der Kern prueft die Rolle trotzdem selbst. Tenant, Rolle und Akteur kommen nur aus der Sitzung, die
+// wiederherstellen, einen Einheitspreis setzen oder in eine Groesse umwandeln (ADR 0054 Nachtrag), dazu die Lesung der
+// Pflege. Umhaengen in eine andere Kategorie laeuft ueber `details`: Fallen dabei Preise weg, 409
+// `confirmation_stale`, bis der Body genau sie in `dropped_variant_ids` bestaetigt. Wer was darf, sagt die Rollenregel
+// des Kerns: Die Annahme darf „momentan aus" und von der Karte nehmen, alles andere nur der Inhaber. Fuer die
+// Inhaber-Wege steht das Gate zusaetzlich vor der Body-Pruefung, damit Nicht-Inhaber nichts ueber die Body-Form
+// erfahren und kein Budget verbrauchen; der Kern prueft die Rolle trotzdem selbst. Tenant, Rolle und Akteur kommen nur aus der Sitzung, die
 // strict Bodies kennen diese Felder nicht. Fremdes ist per RLS unsichtbar → 404; eine ungueltige ID antwortet
 // genauso. Die bestellbare Karte liest die Pflege ueber `GET /menu`, wie die Annahme (Regel 9).
 
@@ -181,6 +187,43 @@ export const menuItemRoutes: FastifyPluginAsync<MenuItemRoutesOptions> = async (
     if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
     const result = await withTenant(auth.tenantId, (tx) =>
       restoreMenuItem(
+        tx,
+        { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Einheitspreis fuer ein abgenommenes Gericht ohne jeden aktiven Preis, mit den Aufpreisen der aktiven Extras; steht
+  // schon ein Preis, 409 `has_price`.
+  app.post<IdParams>('/menu/items/:id/single-price', ownerWrite, async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(SetMenuItemSinglePriceBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const itemId = ItemIdSchema.safeParse(request.params.id);
+    if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      setMenuItemSinglePrice(
+        tx,
+        { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
+        opts.deps,
+      ),
+    );
+    await sendOutcome(reply, result);
+    return reply;
+  });
+
+  // Der Einheitspreis wird Preis einer Groesse der eigenen Kategorie; Preis, Zeile und Aufpreise bleiben.
+  app.post<IdParams>('/menu/items/:id/single-price/size', ownerWrite, async (request, reply) => {
+    const auth = authOf(request);
+    const body = await parseBody(AssignMenuItemPriceSizeBodySchema, request.body, reply);
+    if (body === undefined) return reply;
+    const itemId = ItemIdSchema.safeParse(request.params.id);
+    if (!itemId.success) return reply.code(404).send({ error: 'not_found' });
+    const result = await withTenant(auth.tenantId, (tx) =>
+      assignMenuItemPriceSize(
         tx,
         { ...body, item_id: itemId.data, role: auth.role, actor: actorOf(auth) },
         opts.deps,

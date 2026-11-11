@@ -18,6 +18,7 @@ import {
   MenuItemDetailsPayloadSchema,
   MenuItemPricePayloadSchema,
   MenuItemPriceRemovedPayloadSchema,
+  MenuItemPriceSizeAssignedPayloadSchema,
   CategorySizeArchivedPayloadSchema,
   CategorySizeMovedPayloadSchema,
   CategorySizeRefPayloadSchema,
@@ -239,12 +240,17 @@ function pendingOf(
     case 'menu_item.details_changed':
       return read(MenuItemDetailsPayloadSchema, payload, (p) => {
         const itemName = item(p.item_id);
+        // Ein weggefallener Preis haengt archiviert an seiner alten Groesse; ihr Name nach heutigem Stand.
+        for (const id of p.variants_archived) want.variants.add(id);
         return calm((n) => ({
           type,
           item: itemName(n),
           name_changed: p.name_changed,
           item_number_changed: p.item_number_changed,
           category_changed: p.category_changed,
+          ...(p.variants_archived.length === 0
+            ? {}
+            : { dropped_sizes: p.variants_archived.map((id) => name(n.variants, id)) }),
         }));
       });
     case 'menu_ingredient.created':
@@ -452,6 +458,12 @@ function pendingOf(
           const device = n.devices.get(p.device_id);
           return { type, device: device?.label ?? null, kind: device?.kind ?? null };
         });
+      });
+    case 'menu_item.price_size_assigned':
+      return read(MenuItemPriceSizeAssignedPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.sizes.add(p.size_to);
+        return calm((n) => ({ type, item: itemName(n), size: name(n.sizes, p.size_to) }));
       });
   }
 }

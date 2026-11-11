@@ -12,6 +12,7 @@ import { CancelReasonSchema, EndedUnpaidReasonSchema } from './order-end-reason.
 import { ManualTotalClearedSchema, OrderEventTypeSchema } from './order-event.js';
 import { TaxRateSchema } from './tax-rate.js';
 import { UserRoleSchema } from './user-role.js';
+import { VariantMovedSchema } from './menu-size-commands.js';
 
 // Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): wer wann was an Karte, Zeiten, Zonen und Personen
 // geaendert hat, und was an Bestellungen geschah, das der Inhaber nachsehen will: Storno, Aenderung, „nicht
@@ -66,6 +67,7 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'staff.deactivated',
   'device.registered',
   'device.revoked',
+  'menu_item.price_size_assigned',
 ]);
 export type OwnerLogEventType = z.infer<typeof OwnerLogEventTypeSchema>;
 
@@ -113,6 +115,7 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'staff.deactivated': 'people',
   'device.registered': 'people',
   'device.revoked': 'people',
+  'menu_item.price_size_assigned': 'menu',
 };
 
 // Die Arten eines Bereichs; ohne Bereich alle Arten des Protokolls.
@@ -158,11 +161,15 @@ export const MenuItemTaxRatePayloadSchema = z.object({
   warning_confirmed: z.boolean().default(false),
 });
 
+// Beim Wechsel der Kategorie die mitgewanderten und die weggefallenen Preise (ADR 0054 Nachtrag). Aeltere Ereignisse
+// ohne die Felder heissen „nichts gewandert“: Bis dahin wechselte kein Gericht mit Groessenpreisen die Kategorie.
 export const MenuItemDetailsPayloadSchema = z.object({
   item_id: z.uuid(),
   name_changed: z.boolean(),
   item_number_changed: z.boolean(),
   category_changed: z.boolean(),
+  variants_moved: z.array(VariantMovedSchema).default([]),
+  variants_archived: z.array(z.uuid()).default([]),
 });
 
 export const MenuIngredientCreatedPayloadSchema = z.object({
@@ -304,6 +311,8 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       name_changed: z.boolean(),
       item_number_changed: z.boolean(),
       category_changed: z.boolean(),
+      // Die Groessen, deren Preis beim Wechsel der Kategorie wegfiel, mit ihrem heutigen Namen; fehlt, wenn keiner.
+      dropped_sizes: z.array(NameSchema).min(1).optional(),
     })
     .strict(),
   z
@@ -466,6 +475,14 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       type: z.enum(['device.registered', 'device.revoked']),
       device: NameSchema,
       kind: DeviceKindSchema.nullable(),
+    })
+    .strict(),
+  // Der Einheitspreis wurde Preis dieser Groesse (ADR 0054 Nachtrag); ihr Name nach heutigem Stand.
+  z
+    .object({
+      type: z.literal('menu_item.price_size_assigned'),
+      ...MenuItemEntryShape,
+      size: NameSchema,
     })
     .strict(),
 ]);

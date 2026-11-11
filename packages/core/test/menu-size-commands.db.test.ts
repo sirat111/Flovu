@@ -689,12 +689,16 @@ describe('size commands', () => {
   });
 
   describe('changeMenuItemDetails', () => {
-    it('keeps a dish with size prices in its category, and lets a single price move', async () => {
-      const moved = await withTenant(a.tenantId, (tx) =>
-        changeMenuItemDetails(tx, { ...owner, item_id: a.margherita, category_id: a.drinks }, deps),
+    it('keeps a dish with size prices out of a category without sizes, and lets a single price move', async () => {
+      const side = await seedSide('Umziehen');
+      const moved = await withTenant(side.tenantId, (tx) =>
+        changeMenuItemDetails(
+          tx,
+          { ...owner, item_id: side.margherita, category_id: side.drinks },
+          deps,
+        ),
       );
       expect(moved).toEqual({ ok: false, error: 'sizes_differ' });
-      const side = await seedSide('Umziehen');
       const single = await withTenant(side.tenantId, (tx) =>
         changeMenuItemDetails(tx, { ...owner, item_id: side.cola, category_id: side.pizza }, deps),
       );

@@ -86,15 +86,16 @@ const COLUMN_UPDATE: Record<
   string,
   { updatable: readonly string[]; notUpdatable: readonly string[] }
 > = {
-  // Karte (Migration 0031, ADR 0054): Name, Reihenfolge und Archiv einer Groesse; Preis und Archiv einer Variante.
-  // Kategorie, Gericht, Groesse und Tenant bleiben, wie sie angelegt wurden.
+  // Karte (Migration 0031, ADR 0054): Name, Reihenfolge und Archiv einer Groesse; Preis und Archiv einer Variante,
+  // dazu Groesse und Name fuers Umwandeln und Umhaengen (ADR 0054 Nachtrag). Kategorie, Gericht und Tenant bleiben,
+  // wie sie angelegt wurden.
   menu_category_sizes: {
     updatable: ['name', 'sort_order', 'archived_at'],
     notUpdatable: ['id', 'tenant_id', 'category_id'],
   },
   menu_item_variants: {
-    updatable: ['price_cents', 'archived_at'],
-    notUpdatable: ['id', 'tenant_id', 'item_id', 'size_id', 'name', 'sort_order'],
+    updatable: ['price_cents', 'archived_at', 'size_id', 'name'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'sort_order'],
   },
   // auth-tables-rls-grants.db.test.ts
   users: {
