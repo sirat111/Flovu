@@ -63,7 +63,8 @@ Stripe ist für die SaaS-Abrechnung gesetzt (Connect auch für Kundenzahlungen =
 ### Q8 · Lokaler Bon-Druck ohne Internet
 Eine per HTTPS geladene PWA darf einen Drucker unter lokaler HTTP-Adresse nicht ohne Weiteres ansprechen (Mixed Content / PNA).
 **Stand:** Druckweg entschieden — **Star TSP143IV über CloudPRNT** ([ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)); Druck am Android-Handgerät verworfen. Q8 steht damit wieder auf dem ursprünglichen Fall (separater LAN-Drucker). Der Bon einer KI-Bestellung druckt erst nach Quittierung (nach 2 Min Notdruck; Handbestellungen sofort — ADR 0010). **Ende B geklärt (FA-14):** druckt der Bon offline nicht, bleibt die Bestellung sichtbar, Nachdruck nach Netz-Rückkehr, Küche bekommt solange einen Zettel.
-**Offen:** ob **Ende A** (lokaler Druck) technisch geht → **AP-002** am gelieferten Gerät; bis dahin Ende B.
+**Befund 2026-11-05:** Laut Star-Tabelle kann das gelieferte Modell (TSP143IV-UE) **kein WebPRNT über LAN**, nur über USB mit Android; am Gerät noch nicht ausprobiert.
+**Offen:** ob **Ende A** mit USB am Android-Gerät oder nur mit einem anderen Modell (z. B. mC-Print3) geht; bis dahin Ende B. Zu entscheiden vor weiteren Restaurants, der Pilot hängt nicht daran.
 **Wer:** AP-002 (Gerätetest) / Sirat.
 
 ### Q9 · Kostenampel: Was steckt in den gemessenen 0,13 €/Min?
