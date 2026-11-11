@@ -75,6 +75,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
 
   await page
@@ -429,10 +430,10 @@ test.describe('Annahme · Neue Bestellung füllt die Höhe des Tablets (Querform
     await variantButton(page, FUNGHI_LARGE).click();
     await expect(positionItems(page)).toHaveCount(1);
 
-    // Alle sechs Artikel der Seed-Karte als Treffer (Wortanfang „erfunden“): vier Treffer passen bei
+    // Alle sieben Artikel der Seed-Karte als Treffer (Wortanfang „erfunden“): vier Treffer passen bei
     // 1280 × 800 ganz in den Bereich, dann ließe sich das Scrollen in sich nicht prüfen.
     await searchBox(page).fill('erfunden');
-    await expect(hits(page).getByRole('listitem')).toHaveCount(6);
+    await expect(hits(page).getByRole('listitem')).toHaveCount(7);
 
     expect(await pageScrolls(page), 'die Seite scrollt nicht als Ganzes').toBe(false);
     expect(await pageFrameOverflows(page), 'der Rahmen der Seite läuft nicht über').toBe(false);
@@ -485,7 +486,7 @@ test.describe('Annahme · Neue Bestellung füllt die Höhe des Tablets (Querform
     await expect(positionItems(page)).toHaveCount(1);
     await nextButton(page).click();
     const panel = page.getByRole('tabpanel');
-    await expect(panel.getByRole('combobox', { name: 'Ort' })).toBeAttached();
+    await expect(panel.getByRole('combobox', { name: 'Zone' })).toBeAttached();
 
     expect(await pageScrolls(page), 'die Seite scrollt nicht als Ganzes').toBe(false);
     expect(await pageFrameOverflows(page), 'der Rahmen der Seite läuft nicht über').toBe(false);
@@ -608,7 +609,7 @@ test.describe('Annahme · Neue Bestellung hochkant und bei sehr kleiner Höhe: d
     await leaveField(page);
     await nextButton(page).click();
     const panel = page.getByRole('tabpanel');
-    await expect(panel.getByRole('combobox', { name: 'Ort' })).toBeAttached();
+    await expect(panel.getByRole('combobox', { name: 'Zone' })).toBeAttached();
     await panel.getByRole('textbox', { name: /^Name/ }).focus();
     const focused = page.locator(':focus');
     let checked = 0;

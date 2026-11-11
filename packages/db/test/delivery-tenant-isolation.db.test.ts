@@ -5,9 +5,10 @@ import { connectMigrator, connectApp, closeQuietly, runAsTenant } from './helper
 import { seedTenant, type SeededTenant } from './helpers/seed.js';
 
 // Zwei-Tenant-Test je Stammdaten-Tabelle (Pflicht, Skill fluvo-multi-tenant) gegen echtes
-// PostgreSQL als `fluvo_app`: A sieht nie Daten von B — Lesen UND Schreiben. `fluvo_app` darf diese
-// Tabellen nur LESEN; der Schreibversuch scheitert ohnehin mit 42501 (Grants). Zusätzlich: dieselbe
-// PLZ darf in beiden Tenants einer je eigenen Zone gehören (der Unique-Index ist je Tenant). Gesät
+// PostgreSQL als `fluvo_app`: A sieht nie Daten von B — Lesen UND Schreiben. Ein Schreibversuch fuer B
+// scheitert mit 42501 (RLS WITH CHECK oder Grants; die stillgelegte Ortsliste hat gar kein Recht mehr).
+// Zusätzlich: dieselbe PLZ und derselbe Zonenname duerfen in beiden Tenants stehen (der Unique-Index ist je
+// Tenant). Gesät
 // wird als Eigentümer (`fluvo_migrator`) unter Tenant-Kontext (FORCE RLS).
 
 describe('delivery master-data tenant isolation (fluvo_app)', () => {
@@ -28,16 +29,12 @@ describe('delivery master-data tenant isolation (fluvo_app)', () => {
 
     async function seedSide(tenantId: string, zoneId: string): Promise<void> {
       await runAsTenant(migrator, tenantId, async () => {
+        // Beide Tenants pflegen bewusst DIESELBE PLZ 99901 und denselben Zonennamen.
         await migrator.query(
-          `insert into delivery_zones (id, tenant_id, name, delivery_fee_cents, min_order_cents)
-             values ($1, $2, 'Nord (erfunden)', 250, 1500)`,
+          `insert into delivery_zones
+             (id, tenant_id, name, postal_code, delivery_fee_cents, min_order_cents)
+             values ($1, $2, 'Nord (erfunden)', '99901', 250, 1500)`,
           [zoneId, tenantId],
-        );
-        // Beide Tenants pflegen bewusst DIESELBE PLZ 99901.
-        await migrator.query(
-          `insert into delivery_zone_areas (id, tenant_id, zone_id, postal_code, district)
-             values ($1, $2, $3, '99901', null)`,
-          [randomUUID(), tenantId, zoneId],
         );
         await migrator.query(
           `insert into opening_hours (id, tenant_id, weekday, open_time, close_time)
@@ -66,7 +63,6 @@ describe('delivery master-data tenant isolation (fluvo_app)', () => {
 
   const COUNT = {
     delivery_zones: 'select count(*)::int as n from delivery_zones',
-    delivery_zone_areas: 'select count(*)::int as n from delivery_zone_areas',
     opening_hours: 'select count(*)::int as n from opening_hours',
     closures: 'select count(*)::int as n from closures',
   } as const;

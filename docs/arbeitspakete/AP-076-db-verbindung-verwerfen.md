@@ -1,14 +1,14 @@
 # AP-076 · Kaputte Datenbank-Verbindungen nach Zeitlimit verwerfen
 
-- **Status:** freigegeben (gebaut und verifiziert; Vorführung gesammelt nach der Kette)
-- **Angelegt:** 2026-10-29 · **Zuletzt geändert:** 2026-11-05
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-10-29 · **Zuletzt geändert:** 2026-11-06
 - **Herkunft:** Vorschlag Jarvis (Prüfbefund `security-reviewer` zu AP-070 Teil E-b1)
 - **Roadmap-Schritt:** 1
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
 - **Phase:** Sichern
 - **Rang:** 3.5 — Risiko: hängt eine Datenbank-Verbindung halb offen (Netz, Failover), gehen nach und nach alle Verbindungen des Pools verloren und jeder Weg scheitert bis zum Neustart; vor dem ersten Internet-Deployment nötig
 - **Epic:** —
-- **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** 2026-11-06
 
 ## Ziel
 
@@ -49,7 +49,7 @@ Heute gibt `withTenant` (und der Auth-Weg) die Verbindung nach einem Fehler unve
 - [x] 3 · Bauen — `runInTransaction` holt die Verbindung selbst und verwirft sie bei jedem Fehler; Tests grün
 - [x] 4 · Prüfen — `database-reviewer`, `tenant-isolation-guard`, `silent-failure-hunter`, `code-reviewer` ohne Vorwissen; Blocker: keine. Der Muss-Hinweis zum Zuhörer ist am Quelltext von pg-pool widerlegt (`_release` hängt seinen Zuhörer vor dem Entfernen an)
 - [x] 5 · Verifizieren — `pnpm check` grün (5249 Unit/Web, 1854 DB), `pnpm demo` grün, `pnpm audit --prod` ohne Funde, `security-reviewer` ohne Blocker und Muss; Zwei-Tenant-Fall auf wiederverwendeter Verbindung; Abdeckung 56 % nur Unit-Projekt, kein Maß
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat es am 2026-11-06 gesehen, ohne Einwand
 
 ## Braucht von Sirat
 

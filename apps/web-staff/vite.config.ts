@@ -1,7 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { resolveAppVersion } from './src/pwa/app-version-source';
 import { pwaOptions } from './src/pwa/pwa-config';
 
 // Das Design-System liegt bewusst nur einmal unter docs/ (Quelle der Wahrheit, ADR 0032). Die App
@@ -11,8 +13,26 @@ const designSystemDir = fileURLToPath(
   new URL('../../docs/konzept/oberflaechen/design-system', import.meta.url),
 );
 
+// Kurzer Git-Stand als Fassung; ohne Git (gepackte Quellen) steht die App als `dev` da, der Bau läuft weiter.
+function readGitSha(): string | null {
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      cwd: appRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+}
+
 export default defineConfig({
   plugins: [react(), VitePWA(pwaOptions)],
+  define: {
+    __FLUVO_APP_VERSION__: JSON.stringify(
+      resolveAppVersion(process.env.FLUVO_APP_VERSION, readGitSha),
+    ),
+  },
   resolve: {
     alias: {
       '@fluvo-ds': designSystemDir,

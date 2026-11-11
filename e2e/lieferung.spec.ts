@@ -6,8 +6,8 @@ import { expect, test, type Locator, type Page, type Response } from '@playwrigh
 // Ende-zu-Ende einer Lieferung von Hand im echten Browser gegen den echten Server mit Seed-Daten:
 // Lieferung über den Kopfknopf öffnen, Artikel 23 „Pizza Funghi (erfunden)“ groß auf den Zettel.
 // Ohne Ort fragt die Vorschau ohne Adresse: Der Warenwert des Servers steht da, die Liefergebühr folgt mit
-// dem Ort, eine Summe nicht. Im Schritt „Kunde und Adresse“ den Ort „Altdorf (erfunden)“ (Zone Nord, mit
-// Ortsteil) wählen: Gebühr und Summe kommen dazu, und unter dem Mindestwert bleiben alle Beträge neben dem
+// dem Ort, eine Summe nicht. Im Schritt „Kunde und Adresse“ den Ort „Altdorf (erfunden)“ (eigene Zone, PLZ
+// 99911) wählen: Gebühr und Summe kommen dazu, und unter dem Mindestwert bleiben alle Beträge neben dem
 // Fehlbetrag stehen; Anlegen geht nur als Ausnahme
 // nach Rückfrage im Blatt. Über „Artikel ergänzen“ ein zweites Mal Artikel 23 — jetzt über dem
 // Mindestwert, die Summe ist genau die der Vorschau. Anlegen: der Body trägt PLZ und Ortsteil des
@@ -54,6 +54,12 @@ function seedAndRead(): SeedData {
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 async function expectNoAxeViolations(page: Page): Promise<void> {
+  // Nach einem Themenwechsel läuft der Farbübergang der Knöpfe noch: Mitten darin mäße axe eine Mischfarbe, die
+  // es in keinem Thema gibt, und meldete zufällig zu wenig Kontrast.
+  await page.evaluate(async () => {
+    const transitions = document.getAnimations().filter((item) => item instanceof CSSTransition);
+    await Promise.allSettled(transitions.map((item) => item.finished));
+  });
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   expect(results.violations).toEqual([]);
 }
@@ -71,6 +77,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
 
   await page
@@ -104,6 +111,8 @@ const FUNGHI = 'Pizza Funghi (erfunden)';
 const MINIMUM_SHEET_TITLE = 'Unter dem Mindestbestellwert — trotzdem anlegen?';
 const BOTH_SHEET_TITLE = 'Unter dem Mindestbestellwert, nicht alles ausgefüllt — trotzdem anlegen?';
 const ALTDORF = 'Altdorf (erfunden)';
+// Der Eintrag der Zonenauswahl: Name, PLZ dahinter (ADR 0053).
+const ALTDORF_OPTION = `${ALTDORF} · 99911`;
 const OUTSIDE_AREA_HINT = 'Nicht im Liefergebiet?';
 
 // Nur in der Karte (Kategorien oder Treffer): nach dem Aufnehmen steht die Pizza auch im Zettel.
@@ -170,7 +179,7 @@ function isCreateRequest(url: URL, method: string): boolean {
 }
 
 function placeField(page: Page): Locator {
-  return page.getByRole('combobox', { name: 'Ort' });
+  return page.getByRole('combobox', { name: 'Zone' });
 }
 
 // Schritt „Kunde und Adresse“ über „Weiter“ im Zettel, falls er noch nicht offen ist.
@@ -227,7 +236,7 @@ async function deliveryAtAltdorf(
   await funghiLarge(page).click();
   await fillAddressAndContact(page, contact);
   const preview = page.waitForResponse(isPreviewWithPlace);
-  await placeField(page).selectOption({ label: ALTDORF });
+  await placeField(page).selectOption({ label: ALTDORF_OPTION });
   return preview;
 }
 
@@ -274,7 +283,7 @@ test.describe('Annahme · Lieferung von Hand', () => {
       `23 ${FUNGHI}, groß`,
     );
     await expect(ticket(page)).toContainText(new RegExp(`Warenwert\\s*${euroPattern(goodsValue)}`));
-    await expect(ticket(page)).toContainText('Liefergebühr folgt mit dem Ort.');
+    await expect(ticket(page)).toContainText('Liefergebühr folgt mit der Zone.');
     await expect(ticket(page)).not.toContainText(ANY_TOTAL);
 
     // Kundenangaben, Straße und Hausnummer ändern keinen Betrag.
@@ -284,7 +293,7 @@ test.describe('Annahme · Lieferung von Hand', () => {
 
     // Ort mit Ortsteil: Vorschau für PLZ und Ortsteil, unter dem Mindestwert.
     const below = page.waitForResponse(isPreviewWithPlace);
-    await placeField(page).selectOption({ label: ALTDORF });
+    await placeField(page).selectOption({ label: ALTDORF_OPTION });
     const belowResponse = await below;
     expect(belowResponse.status()).toBe(200);
     expect(belowResponse.request().postDataJSON()).toMatchObject({
@@ -492,7 +501,7 @@ test.describe('Annahme · Lieferung von Hand', () => {
 
     const sheet = page.getByRole('dialog', { name: 'Adresse nachtragen' });
     await expect(sheet).toContainText(
-      'Nach dem Speichern lässt sich die Adresse hier nicht mehr ändern.',
+      'Später lässt sich die Adresse über „Ändern“ im Detailblatt korrigieren.',
     );
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
@@ -791,7 +800,7 @@ test.describe('Annahme · Lieferung von Hand · Darstellung', () => {
       await expect
         .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen' })
         .toBe(true);
-      await expectTallEnough(placeField(page), 'Ort');
+      await expectTallEnough(placeField(page), 'Zone');
       await expectTallEnough(
         page.getByRole('tablist', { name: 'Schritte' }).getByRole('tab'),
         'Schritt-Reiter',
@@ -833,7 +842,7 @@ test.describe('Annahme · Lieferung von Hand · Darstellung', () => {
     }
   }
 
-  test('Orte nicht geladen: „Orte neu laden“ ist groß genug und lädt die Orte', async ({
+  test('Zonen nicht geladen: „Zonen neu laden“ ist groß genug und lädt die Zonen', async ({
     page,
   }) => {
     let failed = false;
@@ -853,9 +862,9 @@ test.describe('Annahme · Lieferung von Hand · Darstellung', () => {
     await openDelivery(page);
     await toAddressStep(page);
 
-    const reload = page.getByRole('button', { name: 'Orte neu laden' });
+    const reload = page.getByRole('button', { name: 'Zonen neu laden' });
     await expect(reload).toBeVisible();
-    await expectTallEnough(reload, 'Orte neu laden');
+    await expectTallEnough(reload, 'Zonen neu laden');
     await expect.poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen' }).toBe(true);
 
     await reload.click();
@@ -927,7 +936,7 @@ test.describe('Annahme · Lieferung von Hand · Straßenvorschläge', () => {
     expect(layout?.listOverflowsSideways).toBe(false);
   });
 
-  test('„Lin“ tippen: Vorschläge mit OpenStreetMap-Hinweis; Straße mit eindeutigem Ort wählen setzt den Ort; der Anfang steht nur im Body', async ({
+  test('„Lin“ tippen: Vorschläge mit OpenStreetMap-Hinweis; Straße mit eindeutiger Zone wählen setzt die Zone; der Anfang steht nur im Body', async ({
     page,
   }) => {
     const searches: { readonly url: string; readonly body: unknown }[] = [];
@@ -956,7 +965,7 @@ test.describe('Annahme · Lieferung von Hand · Straßenvorschläge', () => {
 
     await expect(streetBox(page)).toHaveValue('Linienweg (erfunden)');
     await expect(streetBox(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(chosenPlace(page)).toHaveText(ALTDORF);
+    await expect(chosenPlace(page)).toHaveText(ALTDORF_OPTION);
 
     expect(searches.length).toBeGreaterThan(0);
     for (const search of searches) {
@@ -968,7 +977,7 @@ test.describe('Annahme · Lieferung von Hand · Straßenvorschläge', () => {
     );
   });
 
-  test('„Lindenhof (erfunden)“ ohne eindeutigen Ort: der Ort bleibt leer, „bitte Ort wählen“ steht da', async ({
+  test('„Lindenhof (erfunden)“ auf der geteilten PLZ: die Zone bleibt leer, „bitte Zone wählen“ steht da', async ({
     page,
   }) => {
     await signIn(page, seed);
@@ -982,10 +991,10 @@ test.describe('Annahme · Lieferung von Hand · Straßenvorschläge', () => {
     await expect(streetBox(page)).toHaveValue('Lindenhof (erfunden)');
     await expect(chosenPlace(page)).toHaveText('Bitte wählen');
     // Der Hinweis steht am Ort (als Beschreibung des Feldes), nicht nur in der Ansage.
-    await expect(placeField(page)).toHaveAccessibleDescription(/bitte Ort wählen/i);
+    await expect(placeField(page)).toHaveAccessibleDescription(/bitte Zone wählen/i);
 
-    await placeField(page).selectOption({ label: 'Neudorf (erfunden) (99912)' });
-    await expect(placeField(page)).not.toHaveAccessibleDescription(/bitte Ort wählen/i);
+    await placeField(page).selectOption({ label: 'Neudorf/Nord (erfunden) · 99912' });
+    await expect(placeField(page)).not.toHaveAccessibleDescription(/bitte Zone wählen/i);
   });
 
   test('freie Straße ohne Vorschlag bleibt möglich; Escape schließt die Liste und leert das Feld nicht', async ({
@@ -1052,28 +1061,6 @@ test.describe('Annahme · Lieferung von Hand · Straßenvorschläge', () => {
               box.scrollHeight > box.clientHeight + 1,
       };
     });
-    console.log(
-      await attribution.evaluate((link) => {
-        const b = link.closest('.street__sug');
-        if (!b) return 'nobox';
-        const cs = getComputedStyle(b);
-        const kids = Array.from(b.children).map((c) => {
-          const r = c.getBoundingClientRect();
-          return `${c.tagName}.${c.className}:${Math.round(r.top)}-${Math.round(r.bottom)}`;
-        });
-        const r = b.getBoundingClientRect();
-        return JSON.stringify({
-          sh: b.scrollHeight,
-          ch: b.clientHeight,
-          ov: cs.overflowY,
-          mh: cs.maxHeight,
-          pad: cs.padding,
-          top: Math.round(r.top),
-          bottom: Math.round(r.bottom),
-          kids,
-        });
-      }),
-    );
     expect(layout.clipped).toEqual([]);
     expect(layout.listInBox).toBe(true);
     expect(layout.boxScrolls).toBe(false);

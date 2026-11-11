@@ -21,6 +21,7 @@ import {
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
 import { withExtra, withNote } from './draft-lines.test-support';
+import { LINE_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Positionsblatt der Seite „Neue Bestellung“ (Prototyp annahme-bestellung, `lineSheet`): eine Position
 // im Zettel antippen („Position antippen für Extras und Notiz.“) öffnet ein modales Blatt mit dem
@@ -102,6 +103,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
               surcharges: [{ variant_id: FUNGHI_LARGE, surcharge_cents: 400 }],
             },
           ],
+          ingredients: [],
         },
         {
           id: MIXED_ID,
@@ -114,6 +116,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
             name: `Belag ${n + 1} (erfunden)`,
             surcharges: [{ variant_id: MIXED_ONLY, surcharge_cents: 30 }],
           })),
+          ingredients: [],
         },
       ],
     },
@@ -128,6 +131,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: COLA_ONLY, name: '0,33 l', price_cents: 250 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -160,6 +164,7 @@ function collect(draft: OrderQuoteDraft, totalCents: number): PreviewOrderResult
           line_total_cents: totalCents,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         })),
         item_totals: itemTotalsFor(draft.items, () => totalCents),
         subtotal_cents: totalCents,
@@ -169,6 +174,7 @@ function collect(draft: OrderQuoteDraft, totalCents: number): PreviewOrderResult
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -984,6 +990,12 @@ describe('NewOrderPage: Extra ohne Aufpreis für die Größe', () => {
         },
         verdict: { ok: false, error: 'price_missing' },
         contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
         manual_total: null,
       }),
     });
@@ -1188,6 +1200,7 @@ function linesByVariant(quote: OrderQuoteDraft): PreviewOrderResult {
             line_total_cents: totals[index],
             tax_cents: 0,
             options_snapshot: [],
+            ...LINE_WITHOUT_REMOVALS,
           })),
           item_totals: itemTotalsFor(quote.items, (_, index) => totals[index] ?? 0),
           subtotal_cents: subtotal,
@@ -1197,6 +1210,7 @@ function linesByVariant(quote: OrderQuoteDraft): PreviewOrderResult {
       },
       verdict: { ok: true },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     }),
   };
@@ -1383,6 +1397,12 @@ describe('NewOrderPage: Positionspreis im Blatt', () => {
         },
         verdict: { ok: false, error: 'price_missing' },
         contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
         manual_total: null,
       }),
     });
@@ -1719,6 +1739,7 @@ describe('NewOrderPage: Größe eines Artikels „momentan aus“', () => {
               { id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 },
             ],
             options: [],
+            ingredients: [],
           },
         ],
       },

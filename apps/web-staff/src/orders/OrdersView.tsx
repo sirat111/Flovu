@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from 'react';
 import type { OpenOrdersResponse } from '@fluvo/schemas';
-import type { OrdersApi } from '../api/orders';
+import type { NewOrderApi } from '../api/new-order';
+import type { OrderAmendApi, OrdersApi } from '../api/orders';
+import { AmendPage } from '../amend/AmendPage';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import {
   firstLoadFailureView,
@@ -14,7 +16,10 @@ import { AddressSheet } from './AddressSheet';
 import { CancelSheet } from './CancelSheet';
 import { ConfirmAdvanceDialog } from './ConfirmAdvanceDialog';
 import { ackFailureOverList } from './needs-ack';
+import { NoteSheet } from './NoteSheet';
+import { cannotShowText } from './cannot-show-text';
 import { NowBar } from './NowBar';
+import { useServerClock } from './order-clock';
 import { OrderColumns } from './OrderColumns';
 import { OrderDetailSheet, type SheetLayer } from './OrderDetailSheet';
 import {
@@ -29,10 +34,20 @@ import {
   sheetAckNotice,
   type LoadFailureKind,
 } from './OverviewNotes';
+import { TimeSheet } from './TimeSheet';
 import { Toast } from './Toast';
 import type { ListPhase } from './use-command-focus';
+import { useWorkHold } from '../pwa/work-holds';
 import { useOrderCommands } from './use-order-commands';
-import { readOrderIdFromUrl, urlWithOrder, urlWithoutOrder } from './order-url';
+import {
+  endLayerEntry,
+  isEndLayerEntry,
+  orderEntry,
+  orderIdOfEntry,
+  readOrderIdFromUrl,
+  urlWithOrder,
+  urlWithoutOrder,
+} from './order-url';
 
 // Übersicht: offene Bestellungen in Spalten, darunter der Fuß „Erledigt heute: N“ (Prototyp
 // annahme-uebersicht; die erledigten Bestellungen selbst zeigt die Seite „Heute“). Lädt beim Öffnen, auf
@@ -105,7 +120,12 @@ function reducer(state: ViewState, action: ViewAction): ViewState {
         kind: 'ready',
         list: action.list,
         reloading: false,
-        announcement: action.announce ? notesAnnouncement(action.list) : null,
+        announcement: action.announce
+          ? notesAnnouncement(
+              action.list,
+              state.kind === 'ready' ? state.list.incomplete.length : 0,
+            )
+          : null,
         announceId: state.kind === 'ready' ? state.announceId + 1 : 0,
         outdated: false,
         fetch: state.fetch,
@@ -132,13 +152,13 @@ function reducer(state: ViewState, action: ViewAction): ViewState {
   }
 }
 
-// Was die Hinweise sagen, als ein Satz für die Live-Region; nur Nummern, keine Personendaten.
-function notesAnnouncement(list: OpenOrdersResponse): string | null {
+// Was die Hinweise sagen, als ein Satz für die Live-Region; nie eine Nummer. Nicht anzeigbare Bestellungen nur, wenn
+// sich ihre Anzahl seit dem letzten Laden geändert hat: einmal angesagt, nicht bei jedem Neuladen.
+function notesAnnouncement(list: OpenOrdersResponse, incompleteBefore: number): string | null {
   const parts: string[] = [];
   if (list.truncated) parts.push('Liste gekürzt: ältere offene Bestellungen sind ausgeblendet.');
-  for (const item of list.incomplete) {
-    parts.push(`Bitte ansehen: Bestellung ${item.order_number} ist unvollständig gespeichert.`);
-  }
+  const count = list.incomplete.length;
+  if (count > 0 && count !== incompleteBefore) parts.push(cannotShowText(count));
   return parts.length > 0 ? parts.join(' ') : null;
 }
 
@@ -152,8 +172,8 @@ function listPhaseOf(state: ViewState): ListPhase {
 
 interface DoneToday {
   readonly count: number;
-  // Unvollständige erledigte Einträge zählen nicht als erledigt, heute war aber etwas.
-  readonly hasIncomplete: boolean;
+  // Unvollständige erledigte Einträge zählen nicht als erledigt, heute war aber etwas; der Hinweis nennt sie mit.
+  readonly incompleteIds: readonly string[];
 }
 
 function latestDone(_previous: DoneToday | null, next: DoneToday | null): DoneToday | null {
@@ -163,6 +183,17 @@ function latestDone(_previous: DoneToday | null, next: DoneToday | null): DoneTo
 interface Selected {
   readonly id: string;
   readonly orderNumber: string | null;
+}
+
+const NO_AREA_CHOICE = () => undefined;
+
+export interface OrdersViewAmend {
+  readonly orders: OrderAmendApi;
+  // Karte, Orte und Vorschau: dieselben Lesewege wie auf „Neue Bestellung“.
+  readonly ordering: NewOrderApi;
+  // Tipp-Pausen; hereingereicht, damit Tests ohne echte Wartezeit prüfen.
+  readonly previewDelayMs?: number;
+  readonly searchDelayMs?: number;
 }
 
 export interface OrdersViewProps {
@@ -178,6 +209,13 @@ export interface OrdersViewProps {
   readonly connection?: ConnectionStatus;
   // Hauptüberschrift der Übersicht (in der Hülle): Ziel des Fokus, wenn die Fehlerfläche mit ihm weicht.
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
+  // Bestellung und Notiz ändern; ohne Angabe gibt es beide Wege nicht.
+  readonly amend?: OrdersViewAmend;
+  // Tipp aufs Logo in der Ansicht „Bestellung ändern“; die anderen Köpfe gehören der Hülle.
+  readonly onShowAreaChoice?: () => void;
+  // Die offene Liste wurde geladen. Die App frischt daraufhin den Stand für den Ausfall auf; die Seite wartet nicht
+  // darauf.
+  readonly onOpenListLoaded?: () => void;
 }
 
 export function OrdersView({
@@ -189,6 +227,9 @@ export function OrdersView({
   onShowToday,
   connection = 'online',
   headingRef,
+  amend,
+  onShowAreaChoice = NO_AREA_CHOICE,
+  onOpenListLoaded,
 }: OrdersViewProps) {
   const changes = useOutageChanges(connection);
   const [state, dispatch] = useReducer(reducer, stampOf(changes), (stamp): ViewState => ({
@@ -210,6 +251,10 @@ export function OrdersView({
   useEffect(() => {
     onExpiredRef.current = onSessionExpired;
   }, [onSessionExpired]);
+  const onLoadedRef = useRef(onOpenListLoaded);
+  useEffect(() => {
+    onLoadedRef.current = onOpenListLoaded;
+  }, [onOpenListLoaded]);
   const reportExpired = useCallback(() => {
     if (expiredRef.current) return;
     expiredRef.current = true;
@@ -226,6 +271,13 @@ export function OrdersView({
   });
   // Hat diese Ansicht den Adress-Eintrag selbst angelegt? Dann schließt „Zurück" ihn wieder.
   const pushedRef = useRef(false);
+  // Das Grund-Blatt hat einen eigenen Eintrag über dem des Detail-Blatts, ohne neue Adresse: Die
+  // Zurück-Taste schließt zuerst nur das Grund-Blatt. Steht er oben, gilt das hier.
+  const endEntryRef = useRef(false);
+  // Ein Schließen ohne eigenen Eintrag des Detail-Blatts (Start aus der Adresse) geht erst auf dessen
+  // Eintrag zurück; die Adresse wird danach ohne Bestellung ersetzt.
+  const clearOnPopRef = useRef(false);
+  const closeLayerRef = useRef<() => void>(() => undefined);
   const triggerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -248,7 +300,7 @@ export function OrdersView({
         // Endzustand, den die Zahl „erledigt“ verspräche.
         setDone({
           count: result.list.orders.length,
-          hasIncomplete: result.list.incomplete.length > 0,
+          incompleteIds: result.list.incomplete.map((item) => item.id),
         });
       } else {
         setDone(null);
@@ -271,8 +323,10 @@ export function OrdersView({
         const result = await api.listOrders('open');
         if (!current()) return;
         if (result.status === 'ok') {
-          if (result.view === 'open') dispatch({ type: 'loaded', list: result.list, announce });
-          else fail('error');
+          if (result.view === 'open') {
+            dispatch({ type: 'loaded', list: result.list, announce });
+            onLoadedRef.current?.();
+          } else fail('error');
         } else if (result.status === 'session_expired') {
           dispatch({ type: 'expired' });
           reportExpired();
@@ -331,9 +385,24 @@ export function OrdersView({
 
   // Zurück-/Vor-Taste: die Adresse bestimmt, ob und welches Blatt offen ist.
   useEffect(() => {
-    const onPopState = () => {
-      pushedRef.current = false;
+    const onPopState = (event: PopStateEvent) => {
+      if (clearOnPopRef.current) {
+        clearOnPopRef.current = false;
+        pushedRef.current = false;
+        window.history.replaceState(null, '', urlWithoutOrder());
+        setSelected(null);
+        return;
+      }
       const id = readOrderIdFromUrl();
+      if (endEntryRef.current && !isEndLayerEntry(event.state)) {
+        endEntryRef.current = false;
+        closeLayerRef.current();
+      } else if (!endEntryRef.current && isEndLayerEntry(event.state) && id !== null) {
+        // Ein Eintrag des Grund-Blatts ohne offenes Grund-Blatt (Vor-Taste) zählt wie der des Detail-Blatts.
+        window.history.replaceState(orderEntry(id), '');
+      }
+      // Steht wieder der eigene Eintrag des Detail-Blatts oben, schließt „Schließen“ ihn per Zurück.
+      pushedRef.current = id !== null && orderIdOfEntry(window.history.state) === id;
       if (id === null) setSelected(null);
       else setSelected((prev) => (prev?.id === id ? prev : { id, orderNumber: null }));
     };
@@ -343,15 +412,22 @@ export function OrdersView({
 
   const openOrder = (id: string, orderNumber: string, trigger: HTMLElement) => {
     triggerRef.current = trigger;
-    window.history.pushState({ order: id }, '', urlWithOrder(id));
+    window.history.pushState(orderEntry(id), '', urlWithOrder(id));
     pushedRef.current = true;
     setSelected({ id, orderNumber });
   };
 
   const closeSheet = () => {
     setSelected(null);
-    if (pushedRef.current) {
-      pushedRef.current = false;
+    // Liegt der Eintrag des Grund-Blatts noch oben, gehen beide in einem Schritt.
+    const pushed = pushedRef.current;
+    const endEntry = endEntryRef.current;
+    pushedRef.current = false;
+    endEntryRef.current = false;
+    if (pushed) {
+      window.history.go(endEntry ? -2 : -1);
+    } else if (endEntry) {
+      clearOnPopRef.current = true;
       window.history.back();
     } else {
       window.history.replaceState(null, '', urlWithoutOrder());
@@ -387,19 +463,47 @@ export function OrdersView({
     contentRef,
     reloadButtonRef,
     connection,
+    ...(amend === undefined ? {} : { amendApi: amend.orders }),
   });
   const { layer, stale, ackFailure, lock, toast, dismissToast, blockedSaid } = commands;
 
-  // Die Zurück-Taste schließt das Detailblatt über die Adresse. Das Nachtrag-Blatt gehört zu ihm und zeigt
-  // Personendaten, es bleibt deshalb nicht allein stehen.
+  // Die Zurück-Taste schließt das Detailblatt über die Adresse. Grund-Blatt, Nachtrag, Notiz und die
+  // Ansicht „Ändern“ gehören zu ihm und zeigen Personendaten, sie bleiben deshalb nicht allein stehen.
   // Läuft das Speichern noch, schließt es erst mit der Antwort.
-  const addressOrderId = layer?.kind === 'address' ? layer.target.id : null;
+  const addressOrderId =
+    layer?.kind === 'end' ||
+    layer?.kind === 'address' ||
+    layer?.kind === 'note' ||
+    layer?.kind === 'amend' ||
+    (layer?.kind === 'time' && selected !== null)
+      ? layer.target.id
+      : null;
   const addressBusy = layer?.busy === true;
   const selectedId = selected?.id ?? null;
   const { closeLayer } = commands;
   useEffect(() => {
+    closeLayerRef.current = closeLayer;
+  }, [closeLayer]);
+
+  // Eintrag des Grund-Blatts: beim Öffnen anlegen; schließt es anders als per Zurück-Taste (Knopf, Escape,
+  // Schleier), einen Schritt zurück, damit das nächste Zurück nicht ins Leere geht.
+  const endOrderId = layer?.kind === 'end' && selected !== null ? layer.target.id : null;
+  useEffect(() => {
+    if (endOrderId !== null && !endEntryRef.current) {
+      window.history.pushState(endLayerEntry(endOrderId), '');
+      endEntryRef.current = true;
+    } else if (endOrderId === null && endEntryRef.current) {
+      endEntryRef.current = false;
+      window.history.back();
+    }
+  }, [endOrderId]);
+  useEffect(() => {
     if (addressOrderId !== null && addressOrderId !== selectedId && !addressBusy) closeLayer();
   }, [addressOrderId, addressBusy, selectedId, closeLayer]);
+
+  // Das Detailblatt allein liest nur und kommt nach einem Neuladen aus der Adresse wieder; jede Ebene darauf
+  // (Rückfrage, Storno mit Freitext, Adresse nachtragen) liegt nur im Arbeitsspeicher.
+  useWorkHold(layer !== null);
 
   const covered = sheetOpen || layer !== null;
   useEffect(() => {
@@ -432,6 +536,13 @@ export function OrdersView({
     }
   }, [failure, headingRef]);
 
+  const listed = state.kind === 'ready' ? state.list : null;
+  const clock = useServerClock(
+    listed?.server_time ?? null,
+    listed?.preorder_highlight_minutes ?? 0,
+    listed?.orders.some((order) => order.due_at !== null) ?? false,
+  );
+
   const nothingToday =
     state.kind === 'ready' &&
     state.list.orders.length === 0 &&
@@ -441,7 +552,7 @@ export function OrdersView({
     connection === 'online' &&
     done !== null &&
     done.count === 0 &&
-    !done.hasIncomplete;
+    done.incompleteIds.length === 0;
 
   return (
     <>
@@ -479,14 +590,24 @@ export function OrdersView({
             <NowBar
               orders={state.list.orders}
               timezone={timezone}
+              businessDay={businessDay}
+              clock={clock}
               onOpen={openOrder}
               onAcknowledge={commands.acknowledgeBar}
+              onAdvance={commands.openConfirm}
+              onTime={amend === undefined ? undefined : commands.openTime}
               lock={lock}
             />
             <OverviewNotices
               stale={stale}
               ackFailure={ackFailureOverList(ackFailure, sheetOpen, state.list.orders)}
               list={state.list}
+              incompleteCount={
+                new Set([
+                  ...state.list.incomplete.map((item) => item.id),
+                  ...(done?.incompleteIds ?? []),
+                ]).size
+              }
               listOutdated={state.outdated && !isOffline(connection)}
               announcement={state.announcement}
               announceId={state.announceId}
@@ -499,6 +620,7 @@ export function OrdersView({
                 orders={state.list.orders}
                 timezone={timezone}
                 businessDay={businessDay}
+                clock={clock}
                 onOpen={openOrder}
                 onAdvance={commands.openConfirm}
                 onAcknowledge={commands.acknowledgeRow}
@@ -523,6 +645,10 @@ export function OrdersView({
           onEnd={commands.openEnd}
           onAcknowledge={commands.acknowledgeSheet}
           onAddress={commands.openAddress}
+          onAmend={amend === undefined ? undefined : commands.openAmend}
+          onNote={amend === undefined ? undefined : commands.openNote}
+          onTime={amend === undefined ? undefined : commands.openTime}
+          businessDay={businessDay}
           acknowledgeFailure={ackFailure?.orderId === selected.id ? ackFailure.failure : null}
           notice={sheetAckNotice(ackFailure, selected.id)}
           reloadKey={commands.sheetReloadKey}
@@ -557,6 +683,51 @@ export function OrdersView({
           onBlockedTap={commands.sayIfBlocked}
           onBack={commands.closeLayer}
           onSave={commands.saveAddress}
+        />
+      ) : null}
+      {layer?.kind === 'note' ? (
+        <NoteSheet
+          target={layer.target}
+          detail={layer.detail}
+          busy={layer.busy}
+          failure={layer.failure}
+          blockedReason={lock.blockedReason ?? null}
+          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
+          onBlockedTap={commands.sayIfBlocked}
+          onBack={commands.closeLayer}
+          onSave={commands.saveNote}
+        />
+      ) : null}
+      {layer?.kind === 'time' && amend !== undefined ? (
+        <TimeSheet
+          api={amend.orders}
+          target={layer.target}
+          timezone={timezone}
+          busy={layer.busy}
+          failure={layer.failure}
+          blockedReason={lock.blockedReason ?? null}
+          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
+          onBlockedTap={commands.sayIfBlocked}
+          onBack={commands.closeLayer}
+          onSessionExpired={onSessionExpired}
+          onSave={commands.saveTime}
+        />
+      ) : null}
+      {layer?.kind === 'amend' && amend !== undefined ? (
+        <AmendPage
+          key={layer.target.id}
+          api={amend.ordering}
+          order={layer.detail}
+          timezone={timezone}
+          connection={connection}
+          blockedSaid={blockedSaid?.where === 'layer' ? blockedSaid : null}
+          onSessionExpired={onSessionExpired}
+          onSend={commands.sendAmend}
+          onLeave={commands.closeLayer}
+          onDone={() => commands.finishAmend(layer.target.orderNumber)}
+          onShowAreaChoice={onShowAreaChoice}
+          {...(amend.previewDelayMs === undefined ? {} : { previewDelayMs: amend.previewDelayMs })}
+          {...(amend.searchDelayMs === undefined ? {} : { searchDelayMs: amend.searchDelayMs })}
         />
       ) : null}
       {layer?.kind === 'confirm' ? (

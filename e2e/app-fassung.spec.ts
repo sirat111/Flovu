@@ -1,0 +1,372 @@
+import { execSync } from 'node:child_process';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+// Ende-zu-Ende: eine neue App-Fassung kommt auf das laufende Tablet (Q63), mit dem echten Service Worker
+// gegen den echten Server. Die neue Fassung entsteht, indem die gebaute `sw.js` andere Bytes bekommt; nach
+// jedem Test steht sie wieder wie gebaut da. Der Takt läuft über die Uhr des Browsers, also ohne feste
+// Wartezeit. Beim echten Tablet kommen andere Größen und das Betriebssystem dazu; das belegt nur das Gerät.
+// Erfundene Rufnummer.
+
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+const SW_FILE = fileURLToPath(new URL('../apps/web-staff/dist/sw.js', import.meta.url));
+
+const PHONE = '+49 30 23125 781';
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const CHECK_INTERVAL = '05:00';
+const QUIET_PERIOD = '00:31';
+const WAITING_NOTE = 'Neue Fassung wartet, bis nichts mehr offen ist.';
+const RELOAD_NOTE = 'Die App lädt gleich neu.';
+const STUCK_NOTE = 'Aktualisierung klemmt, bitte melden.';
+const CHECK_FAILED = 'Prüfung auf neue App-Fassung fehlgeschlagen';
+
+declare global {
+  interface Window {
+    __sameDocument?: boolean;
+  }
+}
+
+interface SeedData {
+  readonly deviceCode: string;
+  readonly displayName: string;
+  readonly pin: string;
+}
+
+function seedAndRead(): SeedData {
+  const out = execSync('pnpm seed', { cwd: repoRoot, encoding: 'utf8' });
+  const lines = out.split('\n').map((line) => line.trimEnd());
+  let person: { readonly displayName: string; readonly pin: string } | undefined;
+  for (const line of lines) {
+    const match = /^(.*\S)\s{2,}annahme\s+PIN\s+(\d{4,6})$/.exec(line.trim());
+    const displayName = match?.[1];
+    const pin = match?.[2];
+    if (displayName === undefined || pin === undefined) continue;
+    person = { displayName, pin };
+    break;
+  }
+  const codeLine = [...lines].reverse().find((line) => /^[A-Za-z0-9_-]{32,}$/.test(line.trim()));
+  if (codeLine === undefined) throw new Error('Geraete-Code nicht in der Seed-Ausgabe gefunden');
+  if (person === undefined) throw new Error('keine Annahme-Person in der Seed-Ausgabe');
+  return { deviceCode: codeLine.trim(), ...person };
+}
+
+let seed: SeedData;
+let builtWorker = '';
+
+test.beforeAll(() => {
+  seed = seedAndRead();
+  builtWorker = readFileSync(SW_FILE, 'utf8');
+});
+
+test.afterEach(() => {
+  writeFileSync(SW_FILE, builtWorker);
+});
+
+function deployNewVersion(): void {
+  writeFileSync(SW_FILE, `${builtWorker}\n// neue Fassung ${String(Date.now())}\n`);
+}
+
+async function signIn(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.getByRole('textbox').fill(seed.deviceCode);
+  await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
+  await page
+    .getByRole('button', { name: new RegExp(seed.displayName.replace(/[()]/g, '\\$&'), 'i') })
+    .click();
+  for (const digit of seed.pin.split('')) {
+    await page.getByRole('button', { name: digit, exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+}
+
+// Der Service Worker läuft; noch gehört ihm die Seite nicht (erster Lauf, `clientsClaim` ist aus).
+async function workerActive(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+}
+
+async function controlledAfterReload(page: Page): Promise<void> {
+  await workerActive(page);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
+    .toBe(true);
+}
+
+function hasWaitingWorker(page: Page): Promise<boolean> {
+  return page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return registration?.waiting !== null && registration?.waiting !== undefined;
+  });
+}
+
+async function markDocument(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.__sameDocument = true;
+  });
+}
+
+function stillSameDocument(page: Page): Promise<boolean> {
+  return page.evaluate(() => window.__sameDocument === true);
+}
+
+function versionNote(page: Page) {
+  return page.getByRole('navigation', { name: 'Ansichten' }).getByText(/^Fassung /);
+}
+
+async function openPickupWithPhone(page: Page): Promise<void> {
+  await page
+    .getByRole('group', { name: 'Neue Bestellung' })
+    .getByRole('button', { name: /Abholung/ })
+    .click();
+  await page.getByRole('textbox', { name: /^Rufnummer/ }).fill(PHONE);
+  // Das Feld lässt los: mit Fokus darin gälte die Seite bei wenig Höhe als „Tastatur offen“.
+  await page.getByRole('heading', { level: 1 }).first().focus();
+}
+
+async function versionWaits(page: Page): Promise<void> {
+  deployNewVersion();
+  await page.clock.fastForward(CHECK_INTERVAL);
+  await expect.poll(() => hasWaitingWorker(page)).toBe(true);
+}
+
+// Die Rückkehr ans Tablet prüft sofort und beginnt die Ruhefrist neu, ohne dass sie abläuft.
+async function startFreshQuiet(page: Page): Promise<void> {
+  deployNewVersion();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => hasWaitingWorker(page)).toBe(true);
+}
+
+// Ohne `sw.js` scheitert `update()` wirklich. Je Prüfung wird der Fehler abgewartet, damit jede einzeln zählt.
+async function failChecks(page: Page, times: number): Promise<void> {
+  let failed = 0;
+  page.on('console', (message) => {
+    if (message.text().includes(CHECK_FAILED)) failed += 1;
+  });
+  rmSync(SW_FILE, { force: true });
+  for (let round = 1; round <= times; round += 1) {
+    await page.clock.fastForward(CHECK_INTERVAL);
+    await expect.poll(() => failed).toBeGreaterThanOrEqual(round);
+  }
+}
+
+test.describe('Neue App-Fassung auf dem laufenden Tablet', () => {
+  test('die Leiste nennt die gebaute Fassung', async ({ page }) => {
+    await signIn(page);
+    const sha = execSync('git rev-parse --short HEAD', { cwd: repoRoot, encoding: 'utf8' }).trim();
+    await expect(versionNote(page)).toHaveText(`Fassung ${process.env.FLUVO_APP_VERSION ?? sha}`);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe ohne Verstöße mit Fassung und wartendem Satz (${colorScheme})`, async ({ page }) => {
+      await page.clock.install();
+      await page.emulateMedia({ colorScheme });
+      await signIn(page);
+      await controlledAfterReload(page);
+      await expect(versionNote(page)).toBeVisible();
+      await openPickupWithPhone(page);
+      await versionWaits(page);
+      await expect(page.getByText(WAITING_NOTE)).toBeVisible();
+
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+
+      expect(results.violations).toEqual([]);
+    });
+
+    test(`axe ohne Verstöße mit der Ankündigung des Neuladens (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.clock.install();
+      await page.emulateMedia({ colorScheme });
+      await signIn(page);
+      await controlledAfterReload(page);
+      await startFreshQuiet(page);
+      await expect(
+        page.getByRole('navigation', { name: 'Ansichten' }).getByText(RELOAD_NOTE),
+      ).toBeVisible();
+
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+
+      expect(results.violations).toEqual([]);
+    });
+
+    test(`axe ohne Verstöße, wenn die Übernahme klemmt (${colorScheme})`, async ({ page }) => {
+      await page.clock.install();
+      await page.emulateMedia({ colorScheme });
+      await signIn(page);
+      await controlledAfterReload(page);
+      await failChecks(page, 3);
+      await expect(page.getByText(STUCK_NOTE)).toBeVisible();
+
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+
+      expect(results.violations).toEqual([]);
+    });
+  }
+
+  test('eine offene Eingabe bleibt stehen; erst danach kommt die Fassung, genau einmal', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await signIn(page);
+    await controlledAfterReload(page);
+    await markDocument(page);
+    let loads = 0;
+    page.on('load', () => {
+      loads += 1;
+    });
+
+    await openPickupWithPhone(page);
+    await versionWaits(page);
+    await expect(page.getByText(WAITING_NOTE)).toBeVisible();
+
+    // Beliebig viel Zeit ändert nichts: nie erzwingen, kein Zeitlimit.
+    await page.clock.fastForward('01:00:00');
+    await expect.poll(() => hasWaitingWorker(page)).toBe(true);
+    expect(await stillSameDocument(page)).toBe(true);
+    await expect(page.getByRole('textbox', { name: /^Rufnummer/ })).toHaveValue(PHONE);
+
+    // Eingabe leer, zurück in die Übersicht: jetzt ist nichts mehr offen.
+    await page.getByRole('textbox', { name: /^Rufnummer/ }).fill('');
+    await page
+      .getByRole('navigation', { name: 'Ansichten' })
+      .getByRole('link', { name: 'Bestellungen' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+    await expect(page.getByText(WAITING_NOTE)).toHaveCount(0);
+    await expect(page.locator('.nav__version').getByText(RELOAD_NOTE)).toBeVisible();
+    await expect(page.locator('.shell__sr')).toHaveText(RELOAD_NOTE);
+
+    const reloaded = page.waitForEvent('load');
+    await page.clock.fastForward(QUIET_PERIOD);
+    await reloaded;
+
+    await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+    await expect(versionNote(page)).toBeVisible();
+    await expect(page.getByText(RELOAD_NOTE)).toHaveCount(0);
+    expect(await stillSameDocument(page)).toBe(false);
+    expect(await hasWaitingWorker(page)).toBe(false);
+
+    // Kein zweites Neuladen, auch nicht nach dem nächsten Takt (Schleifenschutz).
+    await page.clock.fastForward(CHECK_INTERVAL);
+    await page.clock.fastForward(QUIET_PERIOD);
+    await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+    expect(loads).toBe(1);
+  });
+
+  test('im allerersten Lauf eines Tablets, ohne Controller, kommt die Fassung genauso an', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await signIn(page);
+    await workerActive(page);
+    expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+    await markDocument(page);
+
+    // Auch am längst ruhenden Tablet kündigt sich die Fassung erst an.
+    deployNewVersion();
+    await page.clock.fastForward(CHECK_INTERVAL);
+    await expect(page.locator('.nav__version').getByText(RELOAD_NOTE)).toBeVisible();
+    expect(await stillSameDocument(page)).toBe(true);
+
+    const reloaded = page.waitForEvent('load');
+    await page.clock.fastForward(QUIET_PERIOD);
+    await reloaded;
+
+    await expect(page.getByRole('heading', { name: 'Lieferungen' })).toBeVisible();
+    expect(await stillSameDocument(page)).toBe(false);
+    await expect
+      .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
+      .toBe(true);
+  });
+
+  test('scheitern die Prüfungen wiederholt, steht es neben der Kennung; die nächste gelungene nimmt es zurück', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await signIn(page);
+    await controlledAfterReload(page);
+
+    await failChecks(page, 2);
+    await expect(page.getByText(STUCK_NOTE)).toHaveCount(0);
+
+    await failChecks(page, 1);
+    const nav = page.getByRole('navigation', { name: 'Ansichten' });
+    await expect(nav.getByText(STUCK_NOTE)).toBeVisible();
+    await expect(versionNote(page)).toBeVisible();
+
+    writeFileSync(SW_FILE, builtWorker);
+    await page.clock.fastForward(CHECK_INTERVAL);
+    await expect(page.getByText(STUCK_NOTE)).toHaveCount(0);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`vor der Anmeldung kündigt sich das Neuladen genauso an, Tipps gehen durch (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.clock.install();
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/');
+      await page.getByRole('textbox').fill(seed.deviceCode);
+      await page.getByRole('button', { name: /einrichten/i }).click();
+      await page.getByRole('button', { name: /^Annahme/ }).click();
+      await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
+      await workerActive(page);
+      await markDocument(page);
+
+      // Hier ist die Seite noch unkontrolliert: der Browser aktiviert die neue Fassung ohne Warten, weil kein
+      // Client die Registrierung benutzt. Das Neuladen kündigt sich trotzdem an.
+      deployNewVersion();
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      const note = page.locator('.nav__version--alone').getByText(RELOAD_NOTE);
+      await expect(note).toBeVisible();
+      await expect(page.locator('p[aria-live="polite"].visually-hidden')).toHaveText(RELOAD_NOTE);
+      expect(await note.evaluate((element) => getComputedStyle(element).pointerEvents)).toBe(
+        'none',
+      );
+
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+      expect(results.violations).toEqual([]);
+
+      const reloaded = page.waitForEvent('load');
+      await page.clock.fastForward(QUIET_PERIOD);
+      await reloaded;
+      await expect(page.getByRole('heading', { name: 'Wähle deinen Bereich' })).toBeVisible();
+      expect(await stillSameDocument(page)).toBe(false);
+    });
+  }
+
+  test('eine Berührung schiebt die Übernahme hinaus', async ({ page }) => {
+    await page.clock.install();
+    await signIn(page);
+    await controlledAfterReload(page);
+    await markDocument(page);
+
+    await startFreshQuiet(page);
+    await expect(page.locator('.shell__sr')).toHaveText(RELOAD_NOTE);
+    // Jeder neue Textknoten in der Region würde vorgelesen; die Marke zeigt, dass es derselbe bleibt.
+    await page.evaluate(() => {
+      document.querySelector('.shell__sr span')?.setAttribute('data-same-node', '');
+    });
+
+    for (let round = 0; round < 3; round += 1) {
+      await page.clock.fastForward('00:20');
+      await page.getByRole('heading', { name: 'Lieferungen' }).click();
+    }
+    await page.clock.fastForward('00:20');
+    expect(await stillSameDocument(page)).toBe(true);
+    expect(await hasWaitingWorker(page)).toBe(true);
+    await expect(page.locator('.shell__sr span[data-same-node]')).toHaveText(RELOAD_NOTE);
+
+    const reloaded = page.waitForEvent('load');
+    await page.clock.fastForward(QUIET_PERIOD);
+    await reloaded;
+    expect(await stillSameDocument(page)).toBe(false);
+  });
+});

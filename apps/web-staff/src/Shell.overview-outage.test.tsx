@@ -22,6 +22,7 @@ import type { ConnectionStatus } from './connectivity/connectivity';
 import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
+import { POSITION_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Gesperrte Befehle in der Hülle (ADR 0013, ADR 0045): den Grund für Zeilen und Jetzt-Leiste trägt die
 // eine Papier-Meldung über der Liste, nicht jede Zeile für sich. Die Knöpfe hängen per `aria-describedby`
@@ -44,6 +45,7 @@ const SESSION: SessionInfo = {
     role: 'annahme',
   },
   signed_in_at: '2026-10-06T10:00:00.000Z',
+  tenant_id: '0d0d0d0d-0000-4000-8000-00000000a092',
   restaurant: { name: 'Pizzeria Vorführung (erfunden)' },
   timezone: 'Europe/Berlin',
   business_day: BUSINESS_DAY,
@@ -60,6 +62,7 @@ function openItem(id: string, orderNumber: string, acknowledged: boolean): OpenO
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T09:30:00.000Z',
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
@@ -80,10 +83,12 @@ function detailOf(item: OpenOrderListItem): OrderDetail {
     acknowledged: item.acknowledged,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: BUSINESS_DAY,
     received_at: item.received_at,
+    due_at: null,
     subtotal_cents: item.total_cents,
     total_cents: item.total_cents,
     manual_total: null,
@@ -97,6 +102,7 @@ function detailOf(item: OpenOrderListItem): OrderDetail {
         unit_price_cents: item.total_cents,
         line_total_cents: item.total_cents,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],
@@ -127,7 +133,17 @@ function makeApis(): Apis {
   const ordersApi: OrdersApi = {
     async listOrders(view: OrderListView): Promise<ListOrdersResult> {
       if (view === 'open') {
-        return { status: 'ok', view, list: { orders: OPEN, incomplete: [], truncated: false } };
+        return {
+          status: 'ok',
+          view,
+          list: {
+            orders: OPEN,
+            incomplete: [],
+            server_time: '2026-10-06T10:05:00.000Z',
+            preorder_highlight_minutes: 30,
+            truncated: false,
+          },
+        };
       }
       return { status: 'ok', view: 'done', list: { orders: [], incomplete: [], truncated: false } };
     },

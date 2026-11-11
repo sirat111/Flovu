@@ -60,6 +60,7 @@ function order(
     is_preorder: false,
     business_date: TODAY,
     received_at: '2026-10-06T16:00:00.000Z',
+    due_at: null,
     contact_name: contactName,
     total_cents: 1000,
     manual_total: false,
@@ -315,6 +316,23 @@ describe('TodayView: lokale Suche über die Tagesliste', () => {
     expect(search.calls).toEqual([]);
   });
 
+  it('behauptet bei nicht anzeigbaren Bestellungen nicht „Keine Bestellung zu …“, auch nicht in der Ansage', async () => {
+    renderToday({ day: dayApi(dayList(ORDERS, { incomplete: [INCOMPLETE] })) });
+    await screen.findByRole('table');
+
+    typeQuery('xyzname');
+
+    const text =
+      'Keine angezeigte Bestellung zu „xyzname“. Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.';
+    expect(await screen.findByText(text)).toBeDefined();
+    expect(screen.queryByText(/^Keine Bestellung zu/)).toBeNull();
+    await waitFor(() =>
+      expect(liveTexts()).toContain(
+        '0 Bestellungen. Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.',
+      ),
+    );
+  });
+
   it('zeigt bei keinem Treffer „Keine Bestellung zu „…““ mit Hinweis statt einer leeren Tabelle', async () => {
     renderToday();
     await screen.findByRole('table');
@@ -375,13 +393,18 @@ describe('TodayView: lokale Suche über die Tagesliste', () => {
     await waitFor(() => expect(liveTexts()).toContain('0 Bestellungen'));
   });
 
-  it('meldet einen Treffer, der nur unter „Bitte ansehen“ steht, mit seiner Nummer', async () => {
+  it('sagt bei einem Treffer auf eine unvollständige Bestellung, dass sie nicht angezeigt werden kann', async () => {
     renderToday({ day: dayApi(dayList(ORDERS, { incomplete: [INCOMPLETE] })) });
     await screen.findByRole('table');
 
     typeQuery('15');
 
-    expect(screen.getByText(/Treffer unter .Bitte ansehen.: Bestellung 5150/)).toBeDefined();
+    expect(
+      await screen.findByText(
+        'Zu „15“ gibt es eine Bestellung, die nicht angezeigt werden kann – Inhaber verständigen.',
+      ),
+    ).toBeDefined();
+    expect(document.body.textContent ?? '').not.toContain('5150');
   });
 });
 
@@ -660,7 +683,7 @@ describe('TodayView: Ende der Rufnummer am Server', () => {
     expect(liveTexts()).toContain('2 Bestellungen');
   });
 
-  it('meldet einen Server-Treffer, der nur unter „Bitte ansehen“ steht, mit seiner Nummer', async () => {
+  it('sagt bei einem Server-Treffer auf eine unvollständige Bestellung, dass sie nicht angezeigt werden kann, nicht „neuer als die Liste“', async () => {
     vi.useFakeTimers();
     const search = makeSearchApi(() => hits([INCOMPLETE.id]));
     renderToday({ search: search.api, day: dayApi(dayList(ORDERS, { incomplete: [INCOMPLETE] })) });
@@ -669,7 +692,13 @@ describe('TodayView: Ende der Rufnummer am Server', () => {
     typeQuery('777');
     await advance(300);
 
-    expect(screen.getByText(/Treffer unter .Bitte ansehen.: Bestellung 5150/)).toBeDefined();
+    expect(
+      screen.getByText(
+        'Zu „777“ gibt es eine Bestellung, die nicht angezeigt werden kann – Inhaber verständigen.',
+      ),
+    ).toBeDefined();
+    expect(document.body.textContent ?? '').not.toContain('5150');
+    expect(screen.queryByText(/neuer als die Liste/)).toBeNull();
   });
 });
 

@@ -13,6 +13,7 @@ import type { GetMenuResult, NewOrderApi, PreviewOrderResult } from '../api/new-
 import { formatCents } from '../orders/format';
 import { NewOrderPage } from './NewOrderPage';
 import { createDraft, type OrderDraft } from './order-draft';
+import { LINE_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Seite „Neue Bestellung“ (Prototyp annahme-bestellung, Schritt „Artikel“): links die Karte aus
 // `GET /api/menu` mit Kategorien, Artikeln mit Nummer und je Größe einem Knopf; ein Artikel „aus“ steht
@@ -57,6 +58,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
             { id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 },
           ],
           options: [],
+          ingredients: [],
         },
         {
           id: DAILY_ID,
@@ -68,6 +70,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
             { id: DAILY_LARGE, name: 'groß', price_cents: 1200 },
           ],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -82,6 +85,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: COLA_ONLY, name: '0,33 l', price_cents: 250 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -125,6 +129,7 @@ function collectPreview(
           line_total_cents: line.lineTotalCents,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         })),
         item_totals: lines.length === 0 ? [] : [{ item_id: FUNGHI_ID, total_cents: subtotalCents }],
         subtotal_cents: subtotalCents,
@@ -134,6 +139,7 @@ function collectPreview(
     },
     verdict: { ok: true },
     contact_name_expected: orderType === 'pickup',
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -161,6 +167,7 @@ function rejectedFirstPosition(): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -178,6 +185,7 @@ function awaitingPlace(subtotalCents: number): PreviewOrderResult {
     },
     verdict: { ok: false, incomplete: 'delivery_place_missing' },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -1028,7 +1036,7 @@ describe('NewOrderPage: Bestellart wechseln', () => {
       },
     ]);
     expect(ticketText()).toMatch(/Warenwert\s*13,57\s*€/);
-    expect(ticketText()).toContain('Liefergebühr folgt mit dem Ort.');
+    expect(ticketText()).toContain('Liefergebühr folgt mit der Zone.');
     expect(ticketText()).not.toMatch(/Summe\s*\d+,\d{2}\s*€/);
   });
 
@@ -1365,6 +1373,7 @@ describe('NewOrderPage: Vorschau nach Fehlern', () => {
               line_total_cents: 1150,
               tax_cents: 0,
               options_snapshot: [],
+              ...LINE_WITHOUT_REMOVALS,
             },
           ],
           item_totals: [{ item_id: FUNGHI_ID, total_cents: 1150 }],
@@ -1375,6 +1384,7 @@ describe('NewOrderPage: Vorschau nach Fehlern', () => {
       },
       verdict: { ok: false, error: 'invalid_input' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     renderView(fakeApi({ preview: () => ({ status: 'ok', preview: over }) }));
@@ -1393,7 +1403,18 @@ describe('NewOrderPage: Namen der Positionen ohne Kartenzeile', () => {
   function draftWith(variantId: string, itemId: string): OrderDraft {
     return {
       ...createDraft(DRAFT_ID, 'pickup'),
-      lines: [{ lineId: 'p1', itemId, variantId, quantity: 1, optionIds: [], note: '' }],
+      lines: [
+        {
+          lineId: 'p1',
+          itemId,
+          variantId,
+          quantity: 1,
+          choiceIds: [],
+          optionIds: [],
+          removedIngredientIds: [],
+          note: '',
+        },
+      ],
       nextLineNo: 2,
     };
   }

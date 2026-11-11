@@ -18,11 +18,14 @@ import {
 // Kern-Befehl `revokeDevice(tx, input, deps)` (ADR 0026 Teilentscheidung 5). Setzt
 // `revoked_at=now`. Nur `owner` (sonst `forbidden`); fremde ID (RLS) → `not_found`; doppelt →
 // `changed:false`. Nach dem Widerruf liefert `resolveSession` fuer eine Sitzung dieses Geraets `null` und
-// `signIn` dort `device_unknown`. Ereignis `device.revoked` personenfrei.
+// `signIn` dort `device_unknown`. Ereignis `device.revoked` personenfrei. Das Geraet der eigenen Sitzung
+// laesst sich nicht widerrufen (`own_device`): Wer es sperrt, sperrt sich selbst aus.
 
 const FIXED_NOW = new Date('2026-10-13T09:00:00.000Z');
 const OWNER_ACTOR = 'user:0a11ce00-0000-4000-8000-0000000000a1';
 const PIN = '1357';
+// Das Geraet der fragenden Sitzung; in den uebrigen Faellen ein anderes als das Ziel.
+const ASKING_DEVICE = randomUUID();
 
 let randomCounter = 1;
 const deps = {
@@ -74,7 +77,11 @@ describe('revokeDevice — owner-only, idempotent, kills sessions', () => {
       tokenHash: sha256Hex(freshToken()),
     });
     const result = await withTenant(tenant.id, (tx) =>
-      revokeDevice(tx, { deviceId, role_of_caller: 'owner', actor: OWNER_ACTOR }, deps),
+      revokeDevice(
+        tx,
+        { deviceId, role_of_caller: 'owner', actor: OWNER_ACTOR, session_device_id: ASKING_DEVICE },
+        deps,
+      ),
     );
     expect(result).toEqual({ ok: true, device_id: deviceId, changed: true });
     expect(await revokedAt(tenant.id, deviceId)).not.toBeNull();
@@ -88,10 +95,18 @@ describe('revokeDevice — owner-only, idempotent, kills sessions', () => {
       tokenHash: sha256Hex(freshToken()),
     });
     await withTenant(tenant.id, (tx) =>
-      revokeDevice(tx, { deviceId, role_of_caller: 'owner', actor: OWNER_ACTOR }, deps),
+      revokeDevice(
+        tx,
+        { deviceId, role_of_caller: 'owner', actor: OWNER_ACTOR, session_device_id: ASKING_DEVICE },
+        deps,
+      ),
     );
     const again = await withTenant(tenant.id, (tx) =>
-      revokeDevice(tx, { deviceId, role_of_caller: 'owner', actor: OWNER_ACTOR }, deps),
+      revokeDevice(
+        tx,
+        { deviceId, role_of_caller: 'owner', actor: OWNER_ACTOR, session_device_id: ASKING_DEVICE },
+        deps,
+      ),
     );
     expect(again).toEqual({ ok: true, device_id: deviceId, changed: false });
   });
@@ -115,7 +130,11 @@ describe('revokeDevice — owner-only, idempotent, kills sessions', () => {
     });
 
     await withTenant(tenant.id, (tx) =>
-      revokeDevice(tx, { deviceId, role_of_caller: 'owner', actor: OWNER_ACTOR }, deps),
+      revokeDevice(
+        tx,
+        { deviceId, role_of_caller: 'owner', actor: OWNER_ACTOR, session_device_id: ASKING_DEVICE },
+        deps,
+      ),
     );
 
     expect(await resolveSession(sessionToken, FIXED_NOW)).toBeNull();
@@ -130,10 +149,42 @@ describe('revokeDevice — owner-only, idempotent, kills sessions', () => {
       tokenHash: sha256Hex(freshToken()),
     });
     const result = await withTenant(tenant.id, (tx) =>
-      revokeDevice(tx, { deviceId, role_of_caller: 'annahme', actor: OWNER_ACTOR }, deps),
+      revokeDevice(
+        tx,
+        {
+          deviceId,
+          role_of_caller: 'annahme',
+          actor: OWNER_ACTOR,
+          session_device_id: ASKING_DEVICE,
+        },
+        deps,
+      ),
     );
     expect(result).toEqual({ ok: false, error: 'forbidden' });
     expect(await revokedAt(tenant.id, deviceId)).toBeNull();
+  });
+
+  it('refuses to revoke the device of the asking session (own_device), nothing changes', async () => {
+    const tenant = await seedTenant(migrator);
+    const deviceId = await seedDevice(migrator, tenant.id, {
+      kind: 'owner_phone',
+      tokenHash: sha256Hex(freshToken()),
+    });
+    const result = await withTenant(tenant.id, (tx) =>
+      revokeDevice(
+        tx,
+        {
+          deviceId: deviceId.toUpperCase(),
+          role_of_caller: 'owner',
+          actor: OWNER_ACTOR,
+          session_device_id: deviceId,
+        },
+        deps,
+      ),
+    );
+    expect(result).toEqual({ ok: false, error: 'own_device' });
+    expect(await revokedAt(tenant.id, deviceId)).toBeNull();
+    expect(await revokedEvents(tenant.id)).toHaveLength(0);
   });
 
   it('two-tenant: a device of B is not_found for A and stays active', async () => {
@@ -144,7 +195,16 @@ describe('revokeDevice — owner-only, idempotent, kills sessions', () => {
       tokenHash: sha256Hex(freshToken()),
     });
     const result = await withTenant(tenantA.id, (tx) =>
-      revokeDevice(tx, { deviceId: deviceB, role_of_caller: 'owner', actor: OWNER_ACTOR }, deps),
+      revokeDevice(
+        tx,
+        {
+          deviceId: deviceB,
+          role_of_caller: 'owner',
+          actor: OWNER_ACTOR,
+          session_device_id: ASKING_DEVICE,
+        },
+        deps,
+      ),
     );
     expect(result).toEqual({ ok: false, error: 'not_found' });
     expect(await revokedAt(tenantB.id, deviceB)).toBeNull();

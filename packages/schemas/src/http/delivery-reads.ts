@@ -1,91 +1,62 @@
 import { z } from 'zod';
-import {
-  DeliveryZoneAreaSchema,
-  MAX_DISTRICT_LENGTH,
-  MAX_POSTAL_CODE_LENGTH,
-  normalizeDistrict,
-} from '../delivery-zone.js';
-import { MAX_LOCALITY_LENGTH, NO_CONTROL_OR_FORMAT_CHARS, StreetRowSchema } from '../street.js';
+import { DeliveryZoneSchema, normalizeDistrict } from '../delivery-zone.js';
+import { NO_CONTROL_OR_FORMAT_CHARS, StreetRowSchema } from '../street.js';
 import { StoredIdSchema } from './read-shared.js';
 
-// Lesewege der Annahme fuer die Lieferadresse: die Orte des eigenen Liefergebiets
-// (`GET /delivery-places`) und Strassenvorschlaege (`POST /streets/search`). Ein Ort ist nur Hilfe fuer
-// die Oberflaeche — welche Zone gilt, bestimmen Anlegen und Vorschau weiter ueber PLZ und Ortsteil.
+// Lesewege der Annahme fuer die Lieferadresse: die Lieferzonen des eigenen Restaurants (`GET /delivery-places`) und
+// Strassenvorschlaege (`POST /streets/search`). Eine Zone ist ein benannter Ortsteil mit genau einer PLZ (ADR 0053).
+// Die Annahme waehlt sie beim Namen und schickt sie als Adresse (PLZ der Zone, Zonenname als Ortsteil); welche Zone
+// gilt und was sie kostet, bestimmen Anlegen und Vorschau weiter selbst — nie eine Zonen-ID aus der Oberflaeche.
 
-// --- Orte ------------------------------------------------------------------------------------------
+// --- Zonen zur Auswahl -------------------------------------------------------------------------------
 
 // Gleiche Leerzeichen-Regel wie die Zuordnung (`normalizePostalCode` entfernt jede Art) und die
 // Datenbank (entfernt nur das einfache Leerzeichen): eine PLZ mit anderen Leerzeichen wuerde von beiden
 // verschieden verglichen und wird deshalb nicht angeboten.
 const OTHER_WHITESPACE = /[^\S ]/u;
 
-// Der laengste ableitbare Name: Ort der Strassenliste oder Ortsteil mit PLZ-Zusatz „<Name> (<PLZ>)".
-// „PLZ <plz>" bleibt darunter.
-export const MAX_PLACE_DISPLAY_NAME_LENGTH =
-  Math.max(MAX_LOCALITY_LENGTH, MAX_DISTRICT_LENGTH) +
-  ' ('.length +
-  MAX_POSTAL_CODE_LENGTH +
-  ')'.length;
-
-// Fuer die Zone zaehlen nur `postal_code` und `district` des Ortes; die Oberflaeche schickt nie den
-// Ortsteil eines Strassenvorschlags.
 export const DeliveryPlaceSchema = z
   .object({
-    // ID des Gebiets (`delivery_zone_areas`).
-    place_id: StoredIdSchema,
     zone_id: StoredIdSchema,
-    postal_code: DeliveryZoneAreaSchema.shape.postal_code
+    // Wie der Name der Zone; unsichtbare Zeichen und reine Leerzeichen werden abgelehnt, nicht still entfernt: Die
+    // Annahme waehlt beim Namen und schickt ihn als Ortsteil.
+    name: DeliveryZoneSchema.shape.name
+      .regex(NO_CONTROL_OR_FORMAT_CHARS)
+      .refine((name) => name.trim() !== '', { message: 'name of blanks only' }),
+    postal_code: DeliveryZoneSchema.shape.postal_code
+      .unwrap()
       .regex(NO_CONTROL_OR_FORMAT_CHARS)
       .refine((postal) => !OTHER_WHITESPACE.test(postal), {
         message: 'postal code with other whitespace than plain blanks',
       })
       // Das Anlegen lehnt sie ab, also darf die Annahme sie nicht auswaehlen koennen.
       .refine((postal) => postal.trim() !== '', { message: 'postal code of blanks only' }),
-    // `null` = Gebiet der ganzen PLZ (auch ein leerer Ortsteil, wie bei der Zuordnung).
-    district: DeliveryZoneAreaSchema.shape.district
-      .unwrap()
-      .regex(NO_CONTROL_OR_FORMAT_CHARS)
-      .nullable(),
-    // Abgeleitet: Ortsteil, sonst der eine Ort der Strassenliste zur PLZ, sonst „PLZ <plz>"; kommt ein
-    // Name mehrfach vor, mit „(PLZ)". Unsichtbare Zeichen werden wie beim Ortsteil abgelehnt, nicht still
-    // entfernt.
-    display_name: z
-      .string()
-      .min(1)
-      .max(MAX_PLACE_DISPLAY_NAME_LENGTH)
-      .regex(NO_CONTROL_OR_FORMAT_CHARS),
   })
   .strict();
 export type DeliveryPlace = z.infer<typeof DeliveryPlaceSchema>;
 
-// Fehlpflege kippt die Liste nicht: ein Gebiet, das sich nicht anbieten laesst, steht nur mit ID und
-// Grund hier.
-//  - `ambiguous_area`: derselbe Ortsteil derselben PLZ in zwei Zonen (Q47) — weder verschwiegen noch
-//    waehlbar;
-//  - `duplicate_area`: derselbe Ortsteil derselben PLZ zweimal in derselben Zone — einer wird
-//    angeboten, die weiteren hier gemeldet;
-//  - `invalid_area`: ein Gebiet, das seine Form verletzt — auch mit seinem abgeleiteten Namen;
-//  - `name_collision`: der Name faellt auch mit PLZ-Zusatz mit einem anderen zusammen (z. B. ein Ortsteil,
-//    der selbst „X (12345)" heisst) — der erste wird angeboten, die weiteren hier gemeldet;
-//  - `zone_incomplete`: die Zone hat keine Gebuehr oder keinen Mindestbestellwert und liefert nicht.
-export const DeliveryPlaceIssueSchema = z.discriminatedUnion('problem', [
-  z
-    .object({
-      place_id: StoredIdSchema,
-      problem: z.enum(['ambiguous_area', 'duplicate_area', 'invalid_area', 'name_collision']),
-    })
-    .strict(),
-  z
-    .object({
-      place_id: StoredIdSchema,
-      zone_id: StoredIdSchema,
-      problem: z.literal('zone_incomplete'),
-    })
-    .strict(),
-]);
+// Fehlpflege kippt die Liste nicht: eine Zone, die sich nicht anbieten laesst, steht nur mit ID und Grund hier —
+// nie mit Namen.
+//  - `ambiguous_name`: zwei Zonen derselben PLZ mit demselben normalisierten Namen (der Unique-Index vergleicht ohne
+//    NFC) — weder verschwiegen noch waehlbar;
+//  - `name_collision`: der Name faellt mit dem einer Zone anderer PLZ zusammen — die erste wird angeboten;
+//  - `invalid_entry`: Name oder PLZ verletzen die Form der Auswahl;
+//  - `zone_incomplete`: die Zone hat keine Gebuehr oder keinen Mindestbestellwert und liefert nicht;
+//  - `postal_code_missing`: die Zone hat keine PLZ (Altbestand vor ADR 0053) und trifft keine Adresse.
+export const DELIVERY_PLACE_PROBLEMS = [
+  'ambiguous_name',
+  'name_collision',
+  'invalid_entry',
+  'zone_incomplete',
+  'postal_code_missing',
+] as const;
+
+export const DeliveryPlaceIssueSchema = z
+  .object({ zone_id: StoredIdSchema, problem: z.enum(DELIVERY_PLACE_PROBLEMS) })
+  .strict();
 export type DeliveryPlaceIssue = z.infer<typeof DeliveryPlaceIssueSchema>;
 
-// Namen werden verglichen wie Ortsteile.
+// Namen werden verglichen wie die Zuordnung sie vergleicht.
 function nameKey(name: string): string {
   return normalizeDistrict(name) ?? '';
 }
@@ -100,29 +71,29 @@ export const DeliveryPlacesResponseSchema = z
     const seen = new Set<string>();
     const names = new Set<string>();
     response.places.forEach((place, index) => {
-      if (seen.has(place.place_id)) {
-        ctx.addIssue({ code: 'custom', path: ['places', index], message: 'place listed twice' });
+      if (seen.has(place.zone_id)) {
+        ctx.addIssue({ code: 'custom', path: ['places', index], message: 'zone listed twice' });
       }
-      seen.add(place.place_id);
+      seen.add(place.zone_id);
       // Die Annahme waehlt nach dem Namen: zwei gleiche Namen waeren nicht zu unterscheiden.
-      if (names.has(nameKey(place.display_name))) {
+      if (names.has(nameKey(place.name))) {
         ctx.addIssue({
           code: 'custom',
-          path: ['places', index, 'display_name'],
-          message: 'display name listed twice',
+          path: ['places', index, 'name'],
+          message: 'name listed twice',
         });
       }
-      names.add(nameKey(place.display_name));
+      names.add(nameKey(place.name));
     });
     response.incomplete.forEach((entry, index) => {
-      if (seen.has(entry.place_id)) {
+      if (seen.has(entry.zone_id)) {
         ctx.addIssue({
           code: 'custom',
           path: ['incomplete', index],
           message: 'left out but listed',
         });
       }
-      seen.add(entry.place_id);
+      seen.add(entry.zone_id);
     });
   });
 export type DeliveryPlacesResponse = z.infer<typeof DeliveryPlacesResponseSchema>;
@@ -153,13 +124,13 @@ export const StreetSearchBodySchema = z
   .strict();
 export type StreetSearchBody = z.infer<typeof StreetSearchBodySchema>;
 
-// Strasse aus der gemeinsamen Liste mit dem Ort des eigenen Liefergebiets, zu dem sie eindeutig
-// gehoert — sonst `null` (die Annahme waehlt den Ort dann selbst).
-// Vertrag mit der Ortsliste: die Suche leitet keine Namen ab. Eine `place_id` kann deshalb in
-// `GET /delivery-places` fehlen (dort unter `incomplete`, etwa `name_collision` oder ein Name, der seine
-// Form verletzt). Die Oberflaeche behandelt sie dann wie `null`.
+// Strasse aus der gemeinsamen Liste mit der Zone des eigenen Liefergebiets, zu der sie eindeutig gehoert — sonst
+// `null` (die Annahme waehlt die Zone dann selbst). Teilen sich Zonen die PLZ, gehoert die Strasse nur zu einer, wenn
+// ihr Ortsteil gleich dem Zonennamen ist (ADR 0053).
+// Vertrag mit der Auswahl: Die Suche nennt nur Zonen, die `GET /delivery-places` anbietet. Zwischen zwei Lesungen
+// kann sich das aendern; fehlt eine `zone_id` dort, behandelt die Oberflaeche sie wie `null`.
 export const StreetSuggestionSchema = StreetRowSchema.extend({
-  place_id: StoredIdSchema.nullable(),
+  zone_id: StoredIdSchema.nullable(),
 }).strict();
 export type StreetSuggestion = z.infer<typeof StreetSuggestionSchema>;
 

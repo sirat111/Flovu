@@ -1,0 +1,348 @@
+import {
+  Component,
+  lazy,
+  useCallback,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
+import type { SessionInfo } from '@fluvo/schemas';
+import type { OwnerClosingApi } from '../api/owner-closing';
+import type { OwnerDayApi } from '../api/owner-day';
+import type { OwnerHoursApi } from '../api/owner-hours';
+import type { OwnerLogApi } from '../api/owner-log';
+import type { OwnerMenuApi } from '../api/owner-menu';
+import type { OwnerOrderApi } from '../api/owner-order';
+import type { OrdersApi } from '../api/orders';
+import type { OwnerStaffApi } from '../api/owner-staff';
+import type { OwnerZonesApi } from '../api/owner-zones';
+import type { ConnectionStatus } from '../connectivity/connectivity';
+import { BrandButton, NoteIcon } from '../icons';
+import { formatBusinessDay, formatClock } from '../orders/format';
+import { Toast } from '../orders/Toast';
+import {
+  closingDayFromPath,
+  isOwnerAreaEntryOf,
+  isOwnerPath,
+  orderIdFromPath,
+  ownerAreaEntry,
+  ownerViewFromPath,
+  pathForOwnerClosing,
+  pathForOwnerOrder,
+  pathForOwnerView,
+  type OwnerView,
+} from '../view-url';
+import type { OwnerLeave } from './owner-leave';
+import type { OwnerLogAreaChoice } from './OwnerLog';
+import { OwnerNavBar } from './OwnerNavBar';
+import type { OwnerPagesProps } from './OwnerPages';
+
+// Rahmen des Inhaberbereichs (ADR 0050 Punkt 4, 5). Er liegt im Hauptpaket, damit Logo und Leiste auch dann da
+// sind, wenn der nachgeladene Inhalt offline nicht kommt: Wer angemeldet ist, muss sich immer abmelden können. Das
+// Logo beendet die Sitzung; scheitert das, bleibt die Fläche stehen und sagt es (nie still weiter angemeldet).
+//
+// Jede Seite hat ihre Adresse unter `/inhaber` (ADR 0034: kein Router, nur der Pfad). Ein Seitenwechsel ist ein
+// eigener Verlaufseintrag mit der Marke dieser Sitzung; Zurück wechselt so zwischen den Seiten. Erst ein Zurück
+// hinter die erste Seite wirkt wie der Tipp aufs Logo: Bis der Server die Sitzung beendet hat, gilt die Adresse der
+// gezeigten Seite, damit Adresse und Ansicht nie auseinanderlaufen.
+
+export type LoadOwnerShell = () => Promise<{ readonly default: ComponentType<OwnerPagesProps> }>;
+
+export const loadOwnerShellChunk: LoadOwnerShell = async () => {
+  const { OwnerPages } = await import('./OwnerPages');
+  return { default: OwnerPages };
+};
+
+const PAGE_TITLE: Readonly<Record<OwnerView, string>> = {
+  overview: 'Übersicht',
+  closing: 'Tagesabschluss',
+  menu: 'Speisekarte',
+  zones: 'Lieferzonen',
+  hours: 'Öffnungszeiten',
+  staff: 'Mitarbeiter und Geräte',
+  log: 'Protokoll',
+  order: 'Bestellung',
+  profile: 'Profil',
+};
+
+// Pfad einer Seite samt Tag des Tagesabschlusses oder ID der Bestellung.
+function pathOf(view: OwnerView, day: string | null, orderId: string | null): string {
+  if (view === 'closing') return pathForOwnerClosing(day);
+  if (view === 'order' && orderId !== null) return pathForOwnerOrder(orderId);
+  return pathForOwnerView(view);
+}
+
+interface Said {
+  readonly id: number;
+  readonly text: string;
+}
+
+export type { OwnerLeave };
+
+class ChunkBoundary extends Component<
+  { readonly fallback: ReactNode; readonly children: ReactNode },
+  { readonly failed: boolean }
+> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown): void {
+    // Nur der Fehlertyp, nie die Meldung (Regel 8).
+    console.error('owner-area-load-error', error instanceof Error ? error.name : 'unknown');
+  }
+
+  override render(): ReactNode {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function LoadFailed({ onRetry }: { readonly onRetry: () => void }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+  return (
+    <main className="empty">
+      <h1 ref={headingRef} tabIndex={-1}>
+        Der Inhaberbereich lädt gerade nicht.
+      </h1>
+      <p>Ohne Verbindung geht es erst wieder mit Internet.</p>
+      <div className="empty__acts">
+        <button type="button" className="btn btn--primary btn--big" onClick={onRetry}>
+          Erneut versuchen
+        </button>
+      </div>
+    </main>
+  );
+}
+
+export function OwnerArea({
+  session,
+  leave,
+  load,
+  api,
+  dayApi,
+  closingApi,
+  ordersApi,
+  zonesApi,
+  hoursApi,
+  staffApi,
+  logApi,
+  orderApi,
+  connection,
+  onLeave,
+  onSessionExpired,
+}: {
+  readonly session: SessionInfo;
+  readonly leave: OwnerLeave;
+  readonly load: LoadOwnerShell;
+  readonly api: OwnerMenuApi;
+  readonly dayApi: OwnerDayApi;
+  readonly closingApi: OwnerClosingApi;
+  readonly ordersApi: OrdersApi;
+  readonly zonesApi: OwnerZonesApi;
+  readonly hoursApi: OwnerHoursApi;
+  readonly staffApi: OwnerStaffApi;
+  readonly logApi: OwnerLogApi;
+  readonly orderApi: OwnerOrderApi;
+  readonly connection: ConnectionStatus;
+  readonly onLeave: () => void;
+  readonly onSessionExpired: () => void;
+}) {
+  const name = session.user.display_name;
+  const signedInAt = session.signed_in_at;
+  const [view, setView] = useState<OwnerView>(() => ownerViewFromPath(window.location.pathname));
+  // Der Tag des Tagesabschlusses steht mit im Pfad; `null` ist heute.
+  const [closingDay, setClosingDay] = useState(() => closingDayFromPath(window.location.pathname));
+  // Die Bestellung der Lese-Ansicht steht mit ihrer ID im Pfad.
+  const [orderId, setOrderId] = useState(() => orderIdFromPath(window.location.pathname));
+  // Woher die Bestellung geöffnet wurde; `null`: über die Adresse (Neuladen), dann führt Zurück ins Protokoll.
+  const [orderFrom, setOrderFrom] = useState<'log' | 'overview' | null>(null);
+  // Bereich des Protokolls und die zuletzt daraus geöffnete Bestellung, für den Weg zurück.
+  const [logArea, setLogArea] = useState<OwnerLogAreaChoice>('all');
+  const [returnToOrderId, setReturnToOrderId] = useState<string | null>(null);
+  // Neueste Werte für den Zurück-Handler, schon vor dem nächsten Ereignis nachgezogen.
+  const viewRef = useRef(view);
+  const closingDayRef = useRef(closingDay);
+  const orderIdRef = useRef(orderId);
+  const onLeaveRef = useRef(onLeave);
+  useLayoutEffect(() => {
+    viewRef.current = view;
+    closingDayRef.current = closingDay;
+    orderIdRef.current = orderId;
+    onLeaveRef.current = onLeave;
+  });
+  const [said, setSaid] = useState<Said | null>(null);
+  // `lazy` merkt sich ein Scheitern für immer; ein neuer Versuch braucht deshalb eine neue Hülle um den Import.
+  const [content, setContent] = useState(() => ({ Shell: lazy(load), attempt: 0 }));
+  const { Shell, attempt } = content;
+  const retry = () => setContent({ Shell: lazy(load), attempt: attempt + 1 });
+  // Ein Blatt des Inhalts ist offen: Kopf, Hinweise und Leiste dahinter sind inert (Dialog-Muster).
+  const [covered, setCovered] = useState(false);
+
+  const go = useCallback(
+    (wanted: OwnerView, day: string | null, order: string | null) => {
+      // Ohne Bestellung gibt es keine Lese-Ansicht; dann die Übersicht.
+      const next = wanted === 'order' && order === null ? 'overview' : wanted;
+      const path = pathOf(next, day, order);
+      if (window.location.pathname !== path) {
+        window.history.pushState(ownerAreaEntry(signedInAt), '', path);
+      }
+      setCovered(false);
+      setView(next);
+      setClosingDay(next === 'closing' ? day : null);
+      setOrderId(next === 'order' ? order : null);
+    },
+    [signedInAt],
+  );
+  // Ein Seitenwechsel über Leiste, Kachel oder Link beginnt das Protokoll neu: alle Bereiche, kein Rückweg.
+  const navigate = useCallback(
+    (next: OwnerView) => {
+      setLogArea('all');
+      setReturnToOrderId(null);
+      go(next, null, null);
+    },
+    [go],
+  );
+  const showClosing = useCallback((day: string | null) => go('closing', day, null), [go]);
+  const showOrder = useCallback(
+    (order: string, from: 'log' | 'overview') => {
+      setOrderFrom(from);
+      setReturnToOrderId(order);
+      go('order', null, order);
+    },
+    [go],
+  );
+  const clearReturn = useCallback(() => setReturnToOrderId(null), []);
+  // Zurück aus der Bestellung geht im Verlauf zurück, statt einen neuen Eintrag anzulegen; nach dem Neuladen gibt es
+  // keinen Eintrag davor im Bereich, dann ins Protokoll.
+  const leaveOrder = useCallback(() => {
+    if (orderFrom === null) navigate('log');
+    else window.history.back();
+  }, [navigate, orderFrom]);
+
+  // Geprüft wird der Eintrag, zu dem es zurückgeht (`event.state`), nicht der aktuelle.
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      if (isOwnerPath(window.location.pathname) && isOwnerAreaEntryOf(event.state, signedInAt)) {
+        setCovered(false);
+        setView(ownerViewFromPath(window.location.pathname));
+        setClosingDay(closingDayFromPath(window.location.pathname));
+        setOrderId(orderIdFromPath(window.location.pathname));
+        return;
+      }
+      window.history.replaceState(
+        ownerAreaEntry(signedInAt),
+        '',
+        pathOf(viewRef.current, closingDayRef.current, orderIdRef.current),
+      );
+      onLeaveRef.current();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [signedInAt]);
+
+  useEffect(() => {
+    document.title = `${PAGE_TITLE[view]} · Inhaber · fluvo`;
+  }, [view]);
+  useEffect(
+    () => () => {
+      document.title = 'fluvo';
+    },
+    [],
+  );
+
+  const say = useCallback((text: string) => {
+    setSaid((current) => ({ id: (current?.id ?? 0) + 1, text }));
+  }, []);
+
+  return (
+    <div className="app-shell has-nav">
+      <header className="top" inert={covered}>
+        <BrandButton area="Inhaber" busy={leave === 'pending'} onClick={onLeave} />
+        <p className="top__meta">
+          <b>{session.restaurant.name}</b> · Inhaber {name} ·{' '}
+          {formatBusinessDay(session.business_day)} ·{' '}
+          {formatClock(session.server_time, session.timezone)}
+        </p>
+      </header>
+      {leave === 'failed' ? (
+        <div className="notes" inert={covered}>
+          <div className="note note--error" role="alert">
+            <NoteIcon />
+            <div>
+              <b>Abmelden hat nicht geklappt.</b>
+              <span>{`${name} ist noch angemeldet.`}</span>
+            </div>
+            <div className="note__acts">
+              <button type="button" className="btn" onClick={onLeave}>
+                Erneut versuchen
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <ChunkBoundary key={attempt} fallback={<LoadFailed onRetry={retry} />}>
+        <Suspense
+          fallback={
+            <main className="empty">
+              <p role="status">Einen Moment…</p>
+            </main>
+          }
+        >
+          <Shell
+            view={view}
+            session={session}
+            menuApi={api}
+            dayApi={dayApi}
+            closingApi={closingApi}
+            ordersApi={ordersApi}
+            closingDay={closingDay}
+            zonesApi={zonesApi}
+            hoursApi={hoursApi}
+            staffApi={staffApi}
+            logApi={logApi}
+            orderApi={orderApi}
+            orderId={orderId}
+            orderBackTo={orderFrom ?? 'log'}
+            onOrderBack={leaveOrder}
+            logArea={logArea}
+            onLogAreaChange={setLogArea}
+            returnToOrderId={returnToOrderId}
+            onReturnFocusDone={clearReturn}
+            connection={connection}
+            leave={leave}
+            onLeave={onLeave}
+            onNavigate={navigate}
+            onShowClosing={showClosing}
+            onShowOrder={showOrder}
+            onSessionExpired={onSessionExpired}
+            onSheetChange={setCovered}
+          />
+        </Suspense>
+      </ChunkBoundary>
+      <OwnerNavBar
+        current={view}
+        personName={name}
+        onNavigate={navigate}
+        onBlocked={say}
+        inert={covered}
+      />
+      <p className="visually-hidden" role="status">
+        {covered ? '' : (said?.text ?? '')}
+      </p>
+      {said === null ? null : (
+        <div aria-hidden="true">
+          <Toast key={said.id} text={said.text} onDone={() => setSaid(null)} />
+        </div>
+      )}
+    </div>
+  );
+}

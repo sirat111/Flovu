@@ -29,7 +29,10 @@ import {
 
 type GuardResult =
   | { readonly ok: true; readonly changed: boolean }
-  | { readonly ok: false; readonly error: 'forbidden' | 'not_found' | 'invalid_input' };
+  | {
+      readonly ok: false;
+      readonly error: 'forbidden' | 'not_found' | 'invalid_input' | 'price_missing';
+    };
 // Ergebnistyp aus dem Kern statt einer handgeschriebenen Kopie (eine Definition je Datenform).
 type CreateResult = CreateMenuItemResult;
 
@@ -144,7 +147,7 @@ describe('menu commands honour tenant isolation (A cannot touch B)', () => {
           category_id: categoryB,
           name: 'Schmuggelware (erfunden)',
           tax_rate: 'standard',
-          variants: [{ name: 'klein', price_cents: 500 }],
+          default_price_cents: 500,
         },
         { now: () => new Date(), newId: () => '11111111-1111-4111-8111-111111111111' },
       ),

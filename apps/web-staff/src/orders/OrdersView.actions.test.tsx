@@ -18,6 +18,7 @@ import type {
   OrdersApi,
 } from '../api/orders';
 import { OrdersView } from './OrdersView';
+import { historySettled } from '../../test/history-settle';
 
 // Statuswechsel aus der Übersicht (Prototyp annahme-uebersicht, `row__act`, `sheet()`, `stages()`,
 // `cancelSheet()`; K3: die Annahme löst die Enden aus, bis Fahrer- und Küchen-Oberflächen kommen).
@@ -45,6 +46,7 @@ function delivery(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
+    due_at: null,
     contact_name: CONTACT,
     total_cents: 2340,
     manual_total: false,
@@ -64,6 +66,7 @@ function pickup(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem {
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T16:10:00.000Z', // 18:10 Europe/Berlin
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 895,
     manual_total: false,
@@ -96,10 +99,12 @@ function detailOf(item: OpenOrderListItem, overrides: Partial<OrderDetail> = {})
     acknowledged: item.acknowledged,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: item.business_date,
     received_at: item.received_at,
+    due_at: null,
     subtotal_cents: isDelivery ? item.total_cents - 350 : item.total_cents,
     total_cents: item.total_cents,
     manual_total: null,
@@ -112,7 +117,10 @@ function detailOf(item: OpenOrderListItem, overrides: Partial<OrderDetail> = {})
         variant_name: null,
         unit_price_cents: isDelivery ? item.total_cents - 350 : item.total_cents,
         line_total_cents: isDelivery ? item.total_cents - 350 : item.total_cents,
+        choices: [],
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],
@@ -141,7 +149,13 @@ function openList(orders: readonly OpenOrderListItem[]): ListOrdersResult {
   return {
     status: 'ok',
     view: 'open',
-    list: { orders: [...orders], incomplete: [], truncated: false },
+    list: {
+      orders: [...orders],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+    },
   };
 }
 
@@ -331,7 +345,15 @@ function statusTexts(): string[] {
   return screen.queryAllByRole('status').map((el) => el.textContent ?? '');
 }
 
-afterEach(() => {
+// Das Grund-Blatt hat einen eigenen Eintrag im Verlauf; schließt es (Knopf, Escape, Befehl, abgelaufene
+// Sitzung), geht es einen Schritt zurück. Diesen Schritt warten Tests mit Grund-Blatt hier ab.
+let reasonSheetOpened = false;
+
+afterEach(async () => {
+  if (reasonSheetOpened) {
+    reasonSheetOpened = false;
+    await historySettled();
+  }
   window.history.replaceState(null, '', '/');
 });
 
@@ -863,6 +885,7 @@ if (
 }
 
 async function openReasonSheet(kind: EndKind): Promise<HTMLElement> {
+  reasonSheetOpened = true;
   const sheet = await openSheet(kind.number);
   fireEvent.click(within(sheet).getByRole('button', { name: kind.label }));
   return screen.findByRole('dialog', { name: kind.title });
@@ -948,6 +971,162 @@ describe('Grund-Blatt: Aufbau', () => {
       expect(screen.queryByRole('dialog', { name: UNPAID_PICKUP.title })).toBeNull(),
     );
     expect(screen.getByRole('dialog', { name: 'Bestellung 0413' })).toBeDefined();
+  });
+});
+
+// Das Grund-Blatt liegt über dem Detail-Blatt: Tab kreist nur in ihm, und Zurück-Taste oder Escape nehmen
+// zuerst nur das Grund-Blatt weg. Das Detail-Blatt bleibt stehen, der Fokus geht auf den Knopf, der das
+// Grund-Blatt geöffnet hat. Der Verlauf trägt dafür einen eigenen Eintrag ohne neue Adresse, der nur die
+// Bestell-ID kennt (Regel 8); schließt das Blatt anders, kostet das danach keinen Zurück-Schritt.
+describe('Grund-Blatt: Fokus und Zurück-Taste', () => {
+  const START = { probe: 'start' };
+
+  function triggerIn(sheet: HTMLElement): HTMLElement {
+    return within(sheet).getByRole('button', { name: 'Stornieren' });
+  }
+
+  it('Tab vom letzten Knopf bleibt im Blatt', async () => {
+    renderView(makeApi().api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    const last = confirmButton(dialog, CANCEL_DELIVERY);
+    last.focus();
+
+    fireEvent.keyDown(last, { key: 'Tab' });
+
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(last);
+  });
+
+  it('Umschalt+Tab vom ersten Knopf springt auf den letzten', async () => {
+    renderView(makeApi().api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    const first = within(dialog).getByRole('button', { name: 'Zurück' });
+    first.focus();
+
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+
+    expect(document.activeElement).toBe(confirmButton(dialog, CANCEL_DELIVERY));
+  });
+
+  it('die Zurück-Taste schließt nur das Grund-Blatt; Fokus auf den Auslöser', async () => {
+    const { api, cancels } = makeApi();
+    renderView(api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    pick(dialog, 'Kunde hat abgesagt');
+
+    act(() => window.history.back());
+    await historySettled();
+
+    expect(screen.queryByRole('dialog', { name: CANCEL_DELIVERY.title })).toBeNull();
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0412' });
+    expect(new URLSearchParams(window.location.search).get('order')).toBe(DELIVERY_ID);
+    await waitFor(() => expect(document.activeElement).toBe(triggerIn(sheet)));
+    expect(cancels).toHaveLength(0);
+  });
+
+  it('das nächste Zurück schließt dann das Detail-Blatt', async () => {
+    renderView(makeApi().api);
+    await openReasonSheet(CANCEL_DELIVERY);
+
+    act(() => window.history.back());
+    await historySettled();
+    await screen.findByRole('dialog', { name: 'Bestellung 0412' });
+    act(() => window.history.back());
+    await historySettled();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.location.search).toBe('');
+  });
+
+  it('Escape schließt nur das Grund-Blatt; Fokus auf den Auslöser', async () => {
+    renderView(makeApi().api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await historySettled();
+
+    expect(screen.queryByRole('dialog', { name: CANCEL_DELIVERY.title })).toBeNull();
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0412' });
+    await waitFor(() => expect(document.activeElement).toBe(triggerIn(sheet)));
+  });
+
+  it('nach „Zurück“ im Grund-Blatt schließt „Schließen“ das Detail-Blatt ohne Rest im Verlauf', async () => {
+    window.history.replaceState(START, '', '/');
+    renderView(makeApi().api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Zurück' }));
+    await historySettled();
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0412' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Schließen' }));
+    await historySettled();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.history.state).toEqual(START);
+  });
+
+  it('nach der Zurück-Taste schließt „Schließen“ das Detail-Blatt ohne Rest im Verlauf', async () => {
+    window.history.replaceState(START, '', '/');
+    renderView(makeApi().api);
+    await openReasonSheet(CANCEL_DELIVERY);
+
+    act(() => window.history.back());
+    await historySettled();
+    const sheet = screen.getByRole('dialog', { name: 'Bestellung 0412' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Schließen' }));
+    await historySettled();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.history.state).toEqual(START);
+  });
+
+  it('nach dem Stornieren sind beide Blätter zu und der Verlauf steht am Anfang', async () => {
+    window.history.replaceState(START, '', '/');
+    const { api, cancels } = makeApi();
+    renderView(api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    pick(dialog, 'Kunde hat abgesagt');
+
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+    await waitFor(() => expect(cancels).toHaveLength(1));
+    await historySettled();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.history.state).toEqual(START);
+    expect(window.location.search).toBe('');
+  });
+
+  it('mit dem Detail-Blatt aus der Adresse: nach dem Stornieren öffnet auch Zurück es nicht wieder', async () => {
+    window.history.replaceState(START, '', '/');
+    window.history.pushState(null, '', `/?order=${DELIVERY_ID}`);
+    const { api, cancels } = makeApi();
+    renderView(api);
+    const sheet = await screen.findByRole('dialog', { name: 'Bestellung 0412' });
+    await within(sheet).findByRole('list', { name: 'Positionen' });
+    fireEvent.click(triggerIn(sheet));
+    const dialog = await screen.findByRole('dialog', { name: CANCEL_DELIVERY.title });
+    pick(dialog, 'Kunde hat abgesagt');
+
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+    await waitFor(() => expect(cancels).toHaveLength(1));
+    await historySettled();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.location.search).toBe('');
+    act(() => window.history.back());
+    await historySettled();
+    expect(window.history.state).toEqual(START);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('der Eintrag im Verlauf trägt nur die Bestell-ID', async () => {
+    renderView(makeApi().api);
+    await openReasonSheet(CANCEL_DELIVERY);
+    await historySettled();
+
+    const stored = JSON.stringify(window.history.state);
+    expect(stored).not.toContain(CONTACT);
+    expect(stored).not.toContain('Musterweg');
   });
 });
 
@@ -1290,6 +1469,38 @@ describe('Befehle: Idempotenz-Schlüssel', () => {
     expect(validKey(cancelKeys[1])).toBe(validKey(cancelKeys[0]));
   });
 
+  // Der alte Schlüssel gehört schon einer anderen Aktion: derselbe würde wieder abgelehnt.
+  it('schickt nach key_reused in der Rückfrage beim nächsten Tipp einen neuen Schlüssel', async () => {
+    const { api, advanceKeys } = makeApi({
+      advance: [{ status: 'key_reused' }, { status: 'ok', changed: true }],
+    });
+    renderView(api);
+    const dialog = await openConfirmFromRow(DELIVERY_KIND);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+    await waitFor(() => expect(dialog.textContent ?? '').toContain('Seite neu laden'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+
+    await waitFor(() => expect(advanceKeys).toHaveLength(2));
+    expect(validKey(advanceKeys[1])).not.toBe(validKey(advanceKeys[0]));
+  });
+
+  it('schickt nach key_reused im Grund-Blatt beim nächsten Tipp einen neuen Schlüssel', async () => {
+    const { api, cancelKeys } = makeApi({
+      cancel: [{ status: 'key_reused' }, { status: 'ok', changed: true }],
+    });
+    renderView(api);
+    const dialog = await openReasonSheet(CANCEL_DELIVERY);
+    pick(dialog, 'Kunde hat abgesagt');
+
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+    await waitFor(() => expect(dialog.textContent ?? '').toContain('Seite neu laden'));
+    fireEvent.click(confirmButton(dialog, CANCEL_DELIVERY));
+
+    await waitFor(() => expect(cancelKeys).toHaveLength(2));
+    expect(validKey(cancelKeys[1])).not.toBe(validKey(cancelKeys[0]));
+  });
+
   it('schickt nach „Zurück" und erneutem Öffnen des Grund-Blatts einen neuen Schlüssel', async () => {
     const { api, cancelKeys } = makeApi({
       cancel: [{ status: 'network' }, { status: 'ok', changed: true }],
@@ -1427,6 +1638,25 @@ describe('Befehle: changed false ist keine Erfolgsmeldung', () => {
   });
 });
 
+describe('Befehle: Schlüssel schon vergeben', () => {
+  it('zeigt in der Rückfrage die Bitte, neu zu laden, ohne „Erneut versuchen"', async () => {
+    const { api, advances } = makeApi({ advance: [{ status: 'key_reused' }] });
+    renderView(api);
+    const dialog = await openConfirmFromRow(DELIVERY_KIND);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, geliefert' }));
+
+    await waitFor(() =>
+      expect(dialog.textContent ?? '').toContain(
+        'Diese Änderung passt nicht zur Bestellung. Seite neu laden und erneut versuchen.',
+      ),
+    );
+    expect(within(dialog).queryByRole('button', { name: /Erneut versuchen/i })).toBeNull();
+    expect(advances).toHaveLength(1);
+    expect(statusTexts().some((t) => t.includes('ließ sich nicht beenden'))).toBe(false);
+  });
+});
+
 describe('Befehle: 403 ohne „Erneut versuchen"', () => {
   it('zeigt in der Rückfrage „Das darfst du nicht." und keinen Knopf „Erneut versuchen"', async () => {
     const { api, advances } = makeApi({ advance: [{ status: 'forbidden' }] });
@@ -1491,6 +1721,8 @@ describe('Befehle: genau eine Ansage nach Erfolg', () => {
             problem: 'delivery_without_address',
           },
         ],
+        server_time: '2026-10-06T10:05:00.000Z',
+        preorder_highlight_minutes: 30,
         truncated: true,
       },
     };

@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { createInvitation, redeemInvitation } from '@fluvo/core';
+import { hashAuthToken } from '@fluvo/db';
 import {
   CreateInvitationOperatorBodySchema,
   RedeemInvitationBodySchema,
@@ -8,7 +9,9 @@ import {
 } from '@fluvo/schemas';
 import { DEFAULT_MAIL_TIMEOUT_MS, type ApiDeps } from '../deps.js';
 import { parseBody, sendOutcome } from '../http-result.js';
+import { invitationLink } from '../invitation-link.js';
 import { OPERATOR_KEY_HEADER, operatorKeyMatches } from '../operator-key.js';
+import { throttlePreHandler, type Throttle } from '../throttle.js';
 
 // Einladungen (ADR 0026). `POST /invitations` oeffnet nur der Betreiber-Schluessel, auch eine gueltige
 // Inhaber-Sitzung nicht: sonst koennte eine gekaperte Sitzung sich per Einladung einen neuen Code und
@@ -16,14 +19,19 @@ import { OPERATOR_KEY_HEADER, operatorKeyMatches } from '../operator-key.js';
 // `POST /invitations/redeem` ist oeffentlich, der Token steht im Body (nie in der URL). Unbekannt,
 // verbraucht und abgelaufen sind ein einziger generischer 409.
 
-// Der Token steht im Fragment, damit er nie als Query an einen Server geht.
-function invitationLink(token: string): string {
-  return `/einladung#${token}`;
-}
-
 export interface InvitationRoutesOptions {
   readonly deps: ApiDeps;
   readonly mail: MailProvider;
+  readonly throttle: Throttle;
+}
+
+// `token` aus dem Body lesen, ohne Cast. Fehlt er, lehnt die Route den Body mit 400 ab, ohne die Datenbank
+// zu beruehren; das ist kein Drossel-Fall.
+function invitationTokenOf(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null || !('token' in body)) return undefined;
+  const token = body.token;
+  if (typeof token !== 'string' || token.length === 0) return undefined;
+  return token;
 }
 
 // Vom Ergebnis der Route entkoppelt: ein werfender oder haengender Adapter wird zu `failed`, denn die
@@ -85,7 +93,19 @@ export const invitationRoutes: FastifyPluginAsync<InvitationRoutesOptions> = asy
     return reply;
   });
 
-  app.post('/invitations/redeem', async (request, reply) => {
+  // Dieselbe Drossel wie die Anmeldung (ADR 0050 Punkt 6, ADR 0036 D2): ein geteilter globaler Deckel je
+  // Prozess. Schluessel ist der Hash des Tokens, nie der Token.
+  const throttleByToken = throttlePreHandler(
+    opts.throttle,
+    (request) => {
+      const token = invitationTokenOf(request.body);
+      return token === undefined ? undefined : hashAuthToken(token);
+    },
+    opts.deps.now,
+    'throttle',
+  );
+
+  app.post('/invitations/redeem', { preHandler: throttleByToken }, async (request, reply) => {
     const body = await parseBody(RedeemInvitationBodySchema, request.body, reply);
     if (body === undefined) return reply;
 

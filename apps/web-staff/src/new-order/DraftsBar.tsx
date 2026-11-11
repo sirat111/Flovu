@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import { BackIcon, Brand, NoteIcon, OrderTypeIcon, PlusIcon, TickIcon } from '../icons';
+import { BackIcon, BrandButton, NoteIcon, OrderTypeIcon, PlusIcon, TickIcon } from '../icons';
 import { draftLabel } from './draft-label';
 import { MAX_DRAFTS, type OrderDraft } from './order-draft';
 
@@ -24,6 +24,7 @@ export interface DraftsBarProps {
   readonly activeId: string;
   readonly full: boolean;
   readonly onShowOverview: () => void;
+  readonly onShowAreaChoice: () => void;
   readonly onSelect: (id: string) => void;
   readonly onNew: () => void;
 }
@@ -33,6 +34,7 @@ export function DraftsBar({
   activeId,
   full,
   onShowOverview,
+  onShowAreaChoice,
   onSelect,
   onNew,
 }: DraftsBarProps) {
@@ -55,7 +57,7 @@ export function DraftsBar({
         <BackIcon />
         <span className="top__label">Übersicht</span>
       </button>
-      <Brand />
+      <BrandButton area="Annahme" onClick={onShowAreaChoice} />
       <div className="drafts">
         <div ref={groupRef} className="seg seg--drafts" role="group" aria-label="Offene Eingaben">
           {drafts.map((draft) => {

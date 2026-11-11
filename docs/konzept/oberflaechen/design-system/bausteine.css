@@ -767,12 +767,15 @@ body {
 .chips .btn:hover {
   background: var(--color-surface-3);
 }
-.chips .btn[aria-pressed='true'] {
+/* Gewählt: gedrückter Knopf oder gewählte Option einer Radiogruppe (Pflicht-Auswahl, ADR 0055). */
+.chips .btn[aria-pressed='true'],
+.chips .btn[aria-checked='true'] {
   background: var(--color-surface-3);
   outline: 3px solid var(--color-accent);
   outline-offset: -3px;
 }
-.chips .btn[aria-pressed='true']:focus-visible {
+.chips .btn[aria-pressed='true']:focus-visible,
+.chips .btn[aria-checked='true']:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;
 }
@@ -1330,7 +1333,8 @@ body {
   background: var(--color-surface-2);
 }
 .sheet .chips .btn:hover,
-.sheet .chips .btn[aria-pressed='true'] {
+.sheet .chips .btn[aria-pressed='true'],
+.sheet .chips .btn[aria-checked='true'] {
   background: var(--color-surface-3);
 }
 .pos .qty {

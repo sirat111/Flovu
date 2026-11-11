@@ -22,6 +22,7 @@ const OPEN_DELIVERY = {
   is_preorder: false,
   business_date: '2026-10-06',
   received_at: '2026-10-06T17:41:00.000Z',
+  due_at: null,
   contact_name: 'Testkunde A (erfunden)',
   total_cents: 2340,
   manual_total: false,

@@ -55,6 +55,18 @@ const SAMPLE: Readonly<Record<OrderHistoryEventType, OrderHistoryEntry>> = {
     actor_kind: 'staff',
     reason_code: null,
   }),
+  'order.note_changed': entry({
+    type: 'order.note_changed',
+    occurred_at: AT,
+    actor_kind: 'staff',
+    reason_code: null,
+  }),
+  'order.time_changed': entry({
+    type: 'order.time_changed',
+    occurred_at: AT,
+    actor_kind: 'staff',
+    reason_code: null,
+  }),
   'order.delivered': entry({
     type: 'order.delivered',
     occurred_at: AT,
@@ -88,6 +100,8 @@ function assertHandled(type: OrderHistoryEventType): string {
     case 'order.acknowledged':
     case 'order.amended':
     case 'order.delivery_address_completed':
+    case 'order.note_changed':
+    case 'order.time_changed':
     case 'order.delivered':
     case 'order.handed_over':
     case 'order.ended_unpaid':
@@ -145,6 +159,33 @@ describe('historyEntryText: Wortlaut', () => {
     expect(historyEntryText(unknown)).toBe('Angelegt');
   });
 
+  it('nennt bei einer Anlage und einer Änderung, was weggelassen ist, ohne Betrag', () => {
+    const created = entry({
+      type: 'order.created',
+      occurred_at: AT,
+      actor_kind: 'staff',
+      reason_code: null,
+      channel: 'manual',
+      manual_total: false,
+      removed_ingredients: ['Champignons (erfunden)', 'Mais (erfunden)'],
+    });
+    expect(historyEntryText(created)).toBe(
+      'Angelegt von Hand · ohne Champignons (erfunden), Mais (erfunden)',
+    );
+    const amended = entry({
+      type: 'order.amended',
+      occurred_at: AT,
+      actor_kind: 'staff',
+      reason_code: null,
+      revision: 3,
+      manual_total_cleared: true,
+      removed_ingredients: ['Champignons (erfunden)'],
+    });
+    expect(historyEntryText(amended)).toBe(
+      'Geändert (Fassung 3) · Gesamtpreis von Hand entfallen · ohne Champignons (erfunden)',
+    );
+  });
+
   it('nennt Quittieren, Liefern und Übergeben als Wort', () => {
     expect(historyEntryText(SAMPLE['order.acknowledged'])).toBe('Quittiert');
     expect(historyEntryText(SAMPLE['order.delivered'])).toBe('Geliefert');
@@ -173,6 +214,14 @@ describe('historyEntryText: Wortlaut', () => {
       text: 'Adresse nachgetragen',
       actor: 'Mitarbeiter',
     });
+  });
+
+  it('nennt die Änderung der Notiz „Notiz geändert“, ohne den Text', () => {
+    expect(historyEntryText(SAMPLE['order.note_changed'])).toBe('Notiz geändert');
+  });
+
+  it('nennt das Umstellen „Zeit geändert“, ohne den Wert', () => {
+    expect(historyEntryText(SAMPLE['order.time_changed'])).toBe('Zeit geändert');
   });
 
   it('nennt ein Storno mit dem Grund als Text, nie mit dem Code', () => {

@@ -31,6 +31,7 @@ function item(overrides: Partial<OpenOrderListItem> & { readonly id: string }): 
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T16:10:00.000Z',
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
@@ -54,10 +55,12 @@ function detailOf(order: OpenOrderListItem): OrderDetail {
     acknowledged: order.acknowledged,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: order.business_date,
     received_at: order.received_at,
+    due_at: null,
     subtotal_cents: order.total_cents,
     total_cents: order.total_cents,
     manual_total: null,
@@ -70,7 +73,10 @@ function detailOf(order: OpenOrderListItem): OrderDetail {
         variant_name: null,
         unit_price_cents: order.total_cents,
         line_total_cents: order.total_cents,
+        choices: [],
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],
@@ -85,7 +91,13 @@ function openList(orders: readonly OpenOrderListItem[]): ListOrdersResult {
   return {
     status: 'ok',
     view: 'open',
-    list: { orders: [...orders], incomplete: [], truncated: false },
+    list: {
+      orders: [...orders],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+    },
   };
 }
 

@@ -29,6 +29,7 @@ function order(overrides: {
     is_preorder: false,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:00:00.000Z',
+    due_at: null,
     contact_name: overrides.contact_name === undefined ? null : overrides.contact_name,
     total_cents: 1500,
     manual_total: false,
@@ -306,7 +307,7 @@ describe('searchDay', () => {
   it('lässt bei leerem Begriff alles stehen und meldet nichts', () => {
     const hits = searchDay(list, '  ', new Set([UNKNOWN]));
     expect(hits.orders).toEqual(list.orders);
-    expect(hits.incomplete).toEqual([]);
+    expect(hits.incomplete).toBe(0);
     expect(hits.unknownServerHits).toBe(0);
   });
 
@@ -316,10 +317,9 @@ describe('searchDay', () => {
     expect(hits.orders.map((o) => o.order_number)).toEqual(['1042', '1060']);
   });
 
-  it('zählt eine Server-ID, die weder in der Liste noch unter „Bitte ansehen“ steht, ohne Zeile', () => {
+  it('zählt eine Server-ID, die weder in der Liste noch unter den unvollständigen steht, ohne Zeile', () => {
     const hits = searchDay(list, '777', new Set([UNKNOWN, SECOND.id]));
     expect(hits.orders.map((o) => o.order_number)).toEqual(['1060']);
-    expect(hits.incomplete).toEqual([]);
     expect(hits.unknownServerHits).toBe(1);
   });
 
@@ -329,10 +329,11 @@ describe('searchDay', () => {
     expect(hits.unknownServerHits).toBe(0);
   });
 
-  it('trifft unvollständige Bestellungen über ihre Nummer und über eine Server-ID', () => {
-    expect(searchDay(list, '099', null).incomplete).toEqual([INCOMPLETE]);
-    expect(searchDay(list, '777', new Set([INCOMPLETE.id])).incomplete).toEqual([INCOMPLETE]);
+  it('zählt unvollständige Bestellungen über ihre Nummer und über eine Server-ID, nicht als neuer als die Liste', () => {
+    expect(searchDay(list, '099', null).incomplete).toBe(1);
+    expect(searchDay(list, '777', new Set([INCOMPLETE.id])).incomplete).toBe(1);
     expect(searchDay(list, '777', new Set([INCOMPLETE.id])).unknownServerHits).toBe(0);
+    expect(searchDay(list, 'erika', null).incomplete).toBe(0);
   });
 });
 

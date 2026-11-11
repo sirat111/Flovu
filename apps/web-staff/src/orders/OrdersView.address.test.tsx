@@ -30,7 +30,7 @@ const HOUSE = '77Q';
 const FLOOR = 'Drittes OG (erfunden)';
 const OTHER_STREET = 'Zweitgeraet-Weg (erfunden)';
 const OTHER_HOUSE = '88Q';
-const FINAL_TEXT = 'Nach dem Speichern lässt sich die Adresse hier nicht mehr ändern.';
+const FINAL_TEXT = 'Später lässt sich die Adresse über „Ändern“ im Detailblatt korrigieren.';
 const INVISIBLE_TEXT =
   'So nicht möglich, vermutlich ein unsichtbares Zeichen. Feld leeren und neu tippen.';
 
@@ -44,6 +44,7 @@ function listItem(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem
     is_preorder: false,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:05:00.000Z',
+    due_at: null,
     contact_name: NAME,
     total_cents: 2340,
     manual_total: false,
@@ -70,10 +71,12 @@ function detail(parts: AddressParts = { street: null, house_number: null }): Ord
     acknowledged: true,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: pending,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:05:00.000Z',
+    due_at: null,
     subtotal_cents: 1990,
     total_cents: 2340,
     manual_total: null,
@@ -86,7 +89,10 @@ function detail(parts: AddressParts = { street: null, house_number: null }): Ord
         variant_name: null,
         unit_price_cents: 1990,
         line_total_cents: 1990,
+        choices: [],
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],
@@ -109,7 +115,17 @@ function detail(parts: AddressParts = { street: null, house_number: null }): Ord
 }
 
 function openList(item: OpenOrderListItem): ListOrdersResult {
-  return { status: 'ok', view: 'open', list: { orders: [item], incomplete: [], truncated: false } };
+  return {
+    status: 'ok',
+    view: 'open',
+    list: {
+      orders: [item],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+    },
+  };
 }
 
 interface Options {
@@ -119,6 +135,8 @@ interface Options {
 
 function makeApi({ details = [detail()], answers = [{ status: 'ok', changed: true }] }: Options) {
   const sent: CompleteDeliveryAddressBody[] = [];
+  // Wie oft das Detail abgerufen wurde, auch nach dem Speichern.
+  const detailCalls = { count: 0 };
   const detailQueue = [...details];
   const answerQueue = [...answers];
   const unused = () => Promise.resolve({ status: 'error' as const });
@@ -134,6 +152,7 @@ function makeApi({ details = [detail()], answers = [{ status: 'ok', changed: tru
       return openList(listItem());
     },
     async getOrderDetail(): Promise<GetOrderDetailResult> {
+      detailCalls.count += 1;
       const next = detailQueue.length > 1 ? detailQueue.shift() : detailQueue[0];
       if (next === undefined) return { status: 'not_found' };
       return 'order_number' in next ? { status: 'ok', order: next } : next;
@@ -147,7 +166,7 @@ function makeApi({ details = [detail()], answers = [{ status: 'ok', changed: tru
       return answer ?? { status: 'error' };
     },
   };
-  return { api, sent };
+  return { api, sent, detailCalls };
 }
 
 function renderView(api: OrdersApi, connection: 'online' | 'offline' = 'online') {
@@ -229,6 +248,27 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+describe('the conflict names the way to correct it', () => {
+  it('a known conflict points to „Ändern“, no longer to cancelling and creating anew', async () => {
+    const { api } = makeApi({
+      details: [detail(), detail({ street: OTHER_STREET, house_number: OTHER_HOUSE })],
+      answers: [{ status: 'conflict', error: 'not_pending' }],
+    });
+    renderView(api);
+    const sheet = await openAddressSheet();
+    fireEvent.change(streetOf(sheet), { target: { value: STREET } });
+    fireEvent.change(houseOf(sheet), { target: { value: HOUSE } });
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Adresse speichern' }));
+
+    await within(sheet).findByText(/Gilt jetzt/);
+    expect(sheet.textContent).toContain(
+      'Stimmt die geltende Adresse nicht, dem Fahrer Bescheid sagen oder im Detailblatt über „Ändern“ korrigieren.',
+    );
+    expect(sheet.textContent).not.toContain('neu anlegen');
+  });
+});
+
 describe('Knopf „Adresse nachtragen“ im Detailblatt', () => {
   it('steht bei einer Lücke vor den anderen Nebenaktionen', async () => {
     renderView(makeApi({}).api);
@@ -262,14 +302,14 @@ describe('Knopf „Adresse nachtragen“ im Detailblatt', () => {
 });
 
 describe('Das Blatt', () => {
-  it('nennt Bestellung, Ort und dass nichts sich am Betrag ändert; der Fokus steht in der leeren Straße', async () => {
+  it('nennt Bestellung, Zone und dass nichts sich am Betrag ändert; der Fokus steht in der leeren Straße', async () => {
     renderView(makeApi({}).api);
 
     const sheet = await openAddressSheet();
 
     expect(sheet.textContent).toContain(`Bestellung ${NUMBER} · Lieferung`);
     expect(sheet.textContent).toContain(
-      `Ort: ${DISTRICT}. Der Ort bleibt, die Summe ändert sich nicht.`,
+      `Zone: ${DISTRICT}. Die Zone bleibt, die Summe ändert sich nicht.`,
     );
     expect(sheet.textContent).toContain(FINAL_TEXT);
     expect(document.activeElement).toBe(streetOf(sheet));
@@ -412,7 +452,7 @@ describe('Dialog', () => {
     expect(within(sheet).queryByRole('alert')).toBeNull();
   });
 
-  it('nennt die Endgültigkeit beim Öffnen, aber nicht Name oder Ort; Straße und Hausnummer heißen Pflicht', async () => {
+  it('nennt den späteren Korrekturweg beim Öffnen, aber nicht Name oder Zone; Straße und Hausnummer heißen Pflicht', async () => {
     renderView(makeApi({}).api);
 
     const sheet = await openAddressSheet();
@@ -691,6 +731,22 @@ describe('Der Schlüssel', () => {
     expect(sent[1]?.idempotency_key).not.toBe(sent[0]?.idempotency_key);
   });
 
+  it('ist nach idempotency_key_reused ein neuer: Der alte gehört einer anderen Aktion', async () => {
+    const { api, sent } = makeApi({
+      answers: [
+        { status: 'conflict', error: 'idempotency_key_reused' },
+        { status: 'ok', changed: true },
+      ],
+    });
+    renderView(api);
+
+    const sheet = await openAddressSheet();
+    await fillAndSave(sheet);
+    await save(sheet);
+
+    expect(sent[1]?.idempotency_key).not.toBe(sent[0]?.idempotency_key);
+  });
+
   it('ist nach einem Serverfehler ein neuer: Ein schon vergebener Schlüssel scheiterte sonst immer wieder', async () => {
     const { api, sent } = makeApi({
       answers: [{ status: 'error' }, { status: 'ok', changed: true }],
@@ -725,6 +781,41 @@ describe('Konflikt', () => {
       expect(document.activeElement?.textContent).toContain('Nicht gespeichert');
     },
   );
+
+  it('idempotency_key_reused: kein Abruf des Stands, er sagt über den Schlüssel nichts', async () => {
+    const { api, detailCalls } = makeApi({
+      answers: [{ status: 'conflict', error: 'idempotency_key_reused' }],
+      details: [detail()],
+    });
+    renderView(api);
+
+    const sheet = await openAddressSheet();
+    const before = detailCalls.count;
+    await fillAndSave(sheet);
+    await within(sheet).findAllByText(/Seite neu laden/);
+
+    expect(detailCalls.count).toBe(before);
+  });
+
+  it('idempotency_key_reused: Das Blatt bleibt offen und bittet, neu zu laden', async () => {
+    const { api } = makeApi({
+      answers: [{ status: 'conflict', error: 'idempotency_key_reused' }],
+      details: [detail()],
+    });
+    renderView(api);
+
+    const sheet = await openAddressSheet();
+    await fillAndSave(sheet);
+
+    expect(
+      (
+        await within(sheet).findAllByText(
+          'Diese Änderung passt nicht zur Bestellung. Seite neu laden und erneut versuchen.',
+        )
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(within(sheet).queryByText('Nicht gespeichert: Die Adresse steht schon da.')).toBeNull();
+  });
 
   it('die Ansage nennt keine Adresse', async () => {
     const { api } = makeApi({

@@ -101,6 +101,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
 
   await page
@@ -301,6 +302,12 @@ async function previewSaysItemOff(page: Page): Promise<void> {
         verdict: { ok: false, error: 'item_unavailable' },
         contact_name_expected: true,
         manual_total: null,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
       },
     });
   });
@@ -729,7 +736,7 @@ test.describe('Annahme · Neue Bestellung · abgelehnter Ort nennt den Weg zur A
   const WAY = 'Oben auf Abholung umstellen.';
 
   function placeField(page: Page): Locator {
-    return page.getByRole('combobox', { name: 'Ort' });
+    return page.getByRole('combobox', { name: 'Zone' });
   }
 
   // Die Vorschau lehnt den Ort ab, wie der Server es täte: die Testdaten bieten nur belieferbare Orte an.
@@ -747,12 +754,18 @@ test.describe('Annahme · Neue Bestellung · abgelehnter Ort nennt den Weg zur A
           verdict: { ok: false, error: 'outside_delivery_area' },
           contact_name_expected: true,
           manual_total: null,
+          time: {
+            now: { open: true },
+            raster_minutes: [],
+            preselected_minutes: null,
+            requested: null,
+          },
         },
       });
     });
     await onePizzaOnTicket(page, 'Lieferung');
     await nextButton(page).click();
-    await placeField(page).selectOption({ label: 'Altdorf (erfunden)' });
+    await placeField(page).selectOption({ label: 'Altdorf (erfunden) · 99911' });
     await expect(page.getByText('Außerhalb des Liefergebiets', { exact: true })).toBeVisible();
   }
 

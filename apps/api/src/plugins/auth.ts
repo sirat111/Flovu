@@ -2,6 +2,7 @@ import fastifyCookie from '@fastify/cookie';
 import type { FastifyPluginAsync, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import { resolveSession } from '@fluvo/db';
 import type { UserRole } from '@fluvo/schemas';
+import type { KeyedThrottleKey } from '../throttle.js';
 
 // Auth-Grenze (ADR 0025). Tenant, Rolle und Akteur der Kern-Befehle stammen ausschliesslich aus
 // `request.auth`, nie aus dem Body.
@@ -40,6 +41,21 @@ export function authOf(request: FastifyRequest): RequestAuth {
   if (request.auth === null) throw new Error('authOf: route reached without a resolved session');
   return request.auth;
 }
+
+// Drosselschluessel der Routen hinter der Sitzung: das Geraet, nicht die Sitzung, damit eine Neuanmeldung kein
+// frisches Budget gibt. Die Geraete-ID lebt nur im Speicher der Drossel und wird nie geloggt.
+export function deviceThrottleKey(request: FastifyRequest): KeyedThrottleKey {
+  const auth = authOf(request);
+  return { tenantId: auth.tenantId, deviceId: auth.deviceId };
+}
+
+// Inhaber-Routen (ADR 0050 Punkt 5), hinter `requireSession`. Vor der Body-Pruefung, damit Nicht-Inhaber nichts
+// ueber die Body-Form erfahren.
+export const requireOwner: preHandlerAsyncHookHandler = async (request, reply) => {
+  if (authOf(request).role !== 'owner') {
+    await reply.code(403).send({ error: 'forbidden' });
+  }
+};
 
 export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (app, opts) => {
   // Unsigniert: das Sitzungs-Token ist selbst 256 Bit Zufall und wird serverseitig nachgeschlagen.

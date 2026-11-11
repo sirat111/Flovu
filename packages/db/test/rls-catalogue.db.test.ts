@@ -19,7 +19,7 @@ import { hasTablePrivilege } from './helpers/grants.js';
 //    umrissene, dokumentierte Ausnahme von Regel 6 nach Vorbild `tenants`: RLS ist ENABLE+FORCE mit
 //    Policy fuer alle lesbar; `fluvo_app` hat nur SELECT (kein INSERT/UPDATE/DELETE — Pflege nur ueber
 //    den Import als Migrator-/Importer-Rolle). Jede Lese-Abfrage laeuft weiter INNERHALB `withTenant`
-//    und joint auf `delivery_zone_areas` des Tenants. Separat geprueft (siehe unten + grants-matrix).
+//    und joint auf die PLZ der `delivery_zones` des Tenants. Separat geprueft (siehe unten + grants-matrix).
 const EXCEPTIONS = new Set<string>(['tenants', 'streets']);
 
 interface CatalogueRow {

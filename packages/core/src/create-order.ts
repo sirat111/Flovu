@@ -13,6 +13,7 @@ import { businessDateFor } from './business-date.js';
 import type { Clock, IdSource } from './deps.js';
 import { positionNotesFromItems } from './order-item-notes.js';
 import { createOrderVerdict, quoteOrder } from './order-quote.js';
+import { isOnRaster, rasterOf, requestedScheduleOf } from './order-time.js';
 import { revisionLinesFrom, writeOrderRevision } from './order-revision-write.js';
 import { assertRecorded, isUniqueViolation, TENANT } from './sql-helpers.js';
 
@@ -30,6 +31,10 @@ type ExistingOrderRow = { id: string; order_number: string; status: OrderStatus 
 type TenantSettingsRow = {
   timezone: string;
   business_day_cutoff: string;
+  delivery_time_step_minutes: number;
+  delivery_time_max_minutes: number;
+  pickup_time_step_minutes: number;
+  pickup_time_max_minutes: number;
 };
 type CounterRow = { next_order_number: string | number };
 
@@ -78,7 +83,9 @@ export async function createOrder(
   if (existing !== undefined) return existing;
 
   const tenantRes = await tx.execute<TenantSettingsRow>(
-    sql`select timezone, business_day_cutoff from tenants where id = ${TENANT}`,
+    sql`select timezone, business_day_cutoff, delivery_time_step_minutes, delivery_time_max_minutes,
+               pickup_time_step_minutes, pickup_time_max_minutes
+          from tenants where id = ${TENANT}`,
   );
   const tenant = tenantRes.rows[0];
   if (tenant === undefined) {
@@ -89,11 +96,18 @@ export async function createOrder(
   // wenn die Karte sich inzwischen geaendert hat. Ein fehlender Name wird nicht geprueft, er sperrt nie
   // (Q62); ob einer erwartet wird, meldet nur die Vorschau.
   const now = deps.now();
+  // Eine Dauer ausserhalb des Rasters wird abgelehnt, nie still gerundet (FA-05-T11).
+  const minutes = data.confirmed_minutes;
+  if (minutes !== undefined && !isOnRaster(rasterOf(data.order_type, tenant), minutes)) {
+    return { ok: false, error: 'invalid_input' };
+  }
+  const schedule = requestedScheduleOf(data.requested_time, tenant.timezone, now);
   // Ob der Akteur die Ausnahmen geben darf, hat das Schema schon geprueft (nur eine Person).
   const waive = data.order_type === 'delivery' && data.waive_minimum_order === true;
   const verdict = createOrderVerdict(await quoteOrder(tx, data, tenant.timezone, now), {
     ...(waive ? { waiveMinimumOrder: true } : {}),
     ...(data.manual_total_cents === undefined ? {} : { manualTotalCents: data.manual_total_cents }),
+    ...(schedule.kind === 'past' ? { requestedTimePast: true } : {}),
   });
   if (!verdict.ok) {
     // Das Schema oben verlangt bei Lieferung die Adresse; dieser Zustand heisst, der Code ist falsch.
@@ -129,7 +143,13 @@ export async function createOrder(
       : { manual_total: false },
   );
 
-  const businessDate = businessDateFor(now, tenant.timezone, tenant.business_day_cutoff);
+  // Geschaeftstag einer Vorbestellung ist der Tag der Wunschzeit (K3, Faelligkeit).
+  const requestedAt = schedule.kind === 'at' ? schedule.instant : null;
+  const businessDate = businessDateFor(
+    requestedAt ?? now,
+    tenant.timezone,
+    tenant.business_day_cutoff,
+  );
   const orderId = deps.newId();
   // Klasse-a-Zeile nur, wenn eine Personenangabe vorliegt: ohne Angaben gibt es spaeter nichts zu
   // loeschen (ADR 0016).
@@ -150,13 +170,14 @@ export async function createOrder(
         insert into orders
           (id, tenant_id, order_number, order_type, status, current_revision, business_date,
            is_preorder, is_test, channel, acknowledged, subtotal_cents, total_cents,
-           manual_total_cents, delivery_zone_id, delivery_fee_cents, idempotency_key, created_at)
+           manual_total_cents, delivery_zone_id, delivery_fee_cents, idempotency_key, created_at,
+           confirmed_minutes, requested_time)
         values
           (${orderId}, ${TENANT}, ${orderNumber}, ${data.order_type}, 'received', 1, ${businessDate},
-           false, false, ${data.channel}, ${data.acknowledged ?? false},
+           ${requestedAt !== null}, false, ${data.channel}, ${data.acknowledged ?? false},
            ${frozen.subtotal_cents}, ${payableTotalCents}, ${manualTotalCents},
            ${terms?.zone_id ?? null}, ${terms?.delivery_fee_cents ?? null},
-           ${data.idempotency_key}, ${now})
+           ${data.idempotency_key}, ${now}, ${minutes ?? null}, ${requestedAt})
       `);
 
       await writeOrderRevision(sp, deps, {
@@ -205,6 +226,9 @@ export async function createOrder(
           acknowledged: data.acknowledged ?? false,
           ...waiver,
           ...manualTotal,
+          // Nur Minuten oder eine Zeit, nie etwas zur Person.
+          ...(minutes === undefined ? {} : { confirmed_minutes: minutes }),
+          ...(requestedAt === null ? {} : { requested_time: requestedAt.toISOString() }),
         },
       });
       // Heute unerreichbar (ohne idempotency_key am Ereignis gibt es kein `already_recorded`); schuetzt

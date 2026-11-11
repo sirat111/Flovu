@@ -18,6 +18,7 @@ import type { ConnectionStatus } from './connectivity/connectivity';
 import { Shell, type ShellProps } from './Shell';
 import { newDraftId } from './new-order/order-draft';
 import { useDraftsStore } from './new-order/use-drafts-store';
+import { LINE_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Fokus nach dem Beginn einer neuen Bestellung (Tablet mit Bildschirmtastatur): Ein Tipp auf einen
 // Kopfknopf Lieferung/Abholung/Mitnehmen der Übersicht setzt den Fokus wie „+ Neue Bestellung“ direkt ins
@@ -44,6 +45,7 @@ const SESSION: SessionInfo = {
     role: 'annahme',
   },
   signed_in_at: '2026-10-06T10:00:00.000Z',
+  tenant_id: '0d0d0d0d-0000-4000-8000-00000000a092',
   restaurant: { name: 'Pizzeria Vorführung (erfunden)' },
   timezone: 'Europe/Berlin',
   business_day: '2026-10-06',
@@ -68,6 +70,7 @@ const MENU = OrderingMenuSchema.parse({
             { id: '0c9c0c9c-0c9c-4c9c-8c9c-000000002302', name: 'groß', price_cents: 1150 },
           ],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -93,6 +96,7 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
           line_total_cents: 1150,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         },
       ],
       item_totals: [{ item_id: '0c9c0c9c-0c9c-4c9c-8c9c-000000000023', total_cents: 1150 }],
@@ -103,6 +107,7 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
   manual_total: null,
 });
 
@@ -115,10 +120,12 @@ const DETAIL = OrderDetailSchema.parse({
   acknowledged: true,
   is_preorder: false,
   is_test: false,
+  confirmed_minutes: null,
   delivery_address_pending: false,
   current_revision: 1,
   business_date: '2026-10-06',
   received_at: '2026-10-06T10:05:00.000Z',
+  due_at: null,
   subtotal_cents: 1150,
   total_cents: 1150,
   manual_total: null,
@@ -140,7 +147,19 @@ function makeApis(create: CreateOrderOutcome): {
 } {
   const ordersApi: OrdersApi = {
     async listOrders(view): Promise<ListOrdersResult> {
-      return { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
+      return view === 'open'
+        ? {
+            status: 'ok',
+            view,
+            list: {
+              orders: [],
+              incomplete: [],
+              server_time: '2026-10-06T10:05:00.000Z',
+              preorder_highlight_minutes: 30,
+              truncated: false,
+            },
+          }
+        : { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
     },
     async advanceOrder(): Promise<OrderCommandResult> {
       return { status: 'error' };

@@ -7,7 +7,8 @@ import { expect, test, type Locator, type Page, type Response } from '@playwrigh
 // 2026-11-03). `pnpm seed:closed` legt die üblichen Testdaten an und schließt das Restaurant ab jetzt; der
 // Server antwortet selbst, nichts ist nachgestellt. Es öffnet noch heute oder, spät am Abend, morgen. Danach
 // setzt `pnpm seed` die Daten zurück, damit keine andere Spezifikation davon etwas merkt. Für alle drei
-// Bestellarten: Hinweis oben, „Bestellung anlegen“ gesperrt mit Grund, der Betrag des Servers steht da. Geräte-
+// Bestellarten: Hinweis oben, die Vorbestellung ist vorgewählt und geht in die Öffnungszeit, auf „Dauer“ ist
+// „Bestellung anlegen“ gesperrt mit Grund, der Betrag des Servers steht da. Geräte-
 // Code und PIN aus der Seed-Ausgabe. Keine festen Wartezeiten. Namen und Rufnummern erfunden.
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -46,6 +47,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
   await page
     .getByRole('button', { name: new RegExp(data.displayName.replace(/[()]/g, '\\$&'), 'i') })
@@ -115,6 +117,18 @@ function numberAt(body: unknown, path: readonly string[]): number {
   return node;
 }
 
+function textAt(body: unknown, path: readonly string[]): string {
+  let node: unknown = body;
+  for (const key of path) {
+    if (typeof node !== 'object' || node === null || !(key in node)) {
+      throw new Error(`Antwort ohne ${path.join('.')}`);
+    }
+    node = Reflect.get(node, key);
+  }
+  if (typeof node !== 'string') throw new Error(`${path.join('.')} ist kein Text`);
+  return node;
+}
+
 // Funghi aufnehmen; liefert die echte Antwort des Servers.
 async function addFunghi(page: Page): Promise<unknown> {
   const answer = page.waitForResponse(isPreview);
@@ -129,8 +143,16 @@ async function addFunghi(page: Page): Promise<unknown> {
 }
 
 const DETAIL =
-  /Das Restaurant öffnet (heute|morgen) um \d{2}:\d{2}\. Bis dahin keine Bestellung anlegen\./;
+  /Das Restaurant öffnet (heute|morgen) um \d{2}:\d{2}\. Bis dahin geht nur eine Vorbestellung\./;
 const REASON = /^Geschlossen: das Restaurant öffnet (heute|morgen) um \d{2}:\d{2}\.$/;
+
+// Geschlossen ist die Vorbestellung vorgewählt; eine sofortige Bestellung wählt die Annahme bewusst.
+async function chooseDuration(page: Page): Promise<void> {
+  const answer = page.waitForResponse(isPreview);
+  await page.locator('.timebox').getByRole('button', { name: 'Dauer' }).click();
+  await answer;
+  await expect(page.locator('.timebox')).toContainText('Jetzt geschlossen');
+}
 
 async function expectClosedStep(page: Page): Promise<void> {
   const button = createButton(page);
@@ -164,16 +186,15 @@ test.describe('Annahme · Neue Bestellung außerhalb der Öffnungszeit', () => {
 
       await expect(closedNote(page)).toBeVisible();
       await expect(closedNote(page)).toContainText(DETAIL);
-      await expect(ticket(page).locator('.sum .total').last()).toHaveText(amountPattern(total));
-      await expect(ticket(page).locator('.sum .blocked')).toHaveText('Geschlossen.');
-      await expect(ticket(page).getByRole('button', { name: /Gesamtpreis ändern$/ })).toHaveCount(
-        0,
-      );
-
       await ticket(page)
         .getByRole('button', { name: /^Weiter/ })
         .click();
       await expect(closedNote(page)).toContainText(DETAIL);
+      await chooseDuration(page);
+      await expect(ticket(page).locator('.sum .total').last()).toHaveText(amountPattern(total));
+      await expect(ticket(page).getByRole('button', { name: /Gesamtpreis ändern$/ })).toHaveCount(
+        0,
+      );
       await expectClosedStep(page);
 
       let created = false;
@@ -188,6 +209,57 @@ test.describe('Annahme · Neue Bestellung außerhalb der Öffnungszeit', () => {
     });
   }
 
+  test('Vorbestellung: vorgewählt und in die Öffnungszeit anlegbar, eine sofortige Bestellung nicht', async ({
+    page,
+  }) => {
+    await signIn(page, seed);
+    await openNewOrder(page, 'Abholung');
+    const body = await addFunghi(page);
+    const opens = new Date(textAt(body, ['time', 'now', 'reopens_at']));
+    await ticket(page)
+      .getByRole('button', { name: /^Weiter/ })
+      .click();
+    const section = page.locator('.timebox');
+    await expect(
+      section.getByRole('button', { name: 'Vorbestellung', pressed: true }),
+    ).toBeVisible();
+    const wall = (moment: Date) => ({
+      date: new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Berlin',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(moment),
+      clock: new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Berlin',
+        hourCycle: 'h23',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(moment),
+    });
+    // Am Tag der nächsten Öffnung, eine halbe Stunde davor: zur Wunschzeit geschlossen, der Grund steht am Feld
+    // und am Knopf. Gemessen an der Öffnung des Servers, nicht an der Uhrzeit des Laufs: Spät am Abend ist heute
+    // im Testaufbau ein Feiertag, und dann hieße die Antwort zu Recht „Feiertag“.
+    const tooEarly = wall(new Date(opens.getTime() - 30 * 60_000));
+    await section.getByLabel('Datum').fill(tooEarly.date);
+    await section.getByLabel('Uhrzeit').fill(tooEarly.clock);
+    await expect(section).toContainText(`Um ${tooEarly.clock} geschlossen`);
+    await expect(createButton(page)).toHaveAttribute('aria-disabled', 'true');
+
+    const at = new Date(opens.getTime() + 10 * 60_000);
+    const { date, clock } = wall(at);
+    await section.getByLabel('Datum').fill(date);
+    await section.getByLabel('Uhrzeit').fill(clock);
+    await expect(section).toContainText('Geöffnet von');
+    await expect(createButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await page.getByRole('textbox', { name: /^Name/ }).fill('Testkundin Vor (erfunden)');
+    await page.getByRole('textbox', { name: /Rufnummer/ }).fill('+49 30 23125 341');
+    const created = page.waitForResponse(isCreate);
+    await createButton(page).click();
+    expect((await created).status()).toBe(201);
+    await expect(page.locator('.done__when')).toContainText('Vorbestellung');
+  });
+
   test('Lieferung: Hinweis oben, der fette Warenwert, keine Gebühr; der Ort bleibt wählbar und unmarkiert', async ({
     page,
   }) => {
@@ -201,23 +273,24 @@ test.describe('Annahme · Neue Bestellung außerhalb der Öffnungszeit', () => {
       'Warenwert',
       amountPattern(goods),
     ]);
-    await expect(ticket(page).locator('.sum')).not.toContainText('Liefergebühr');
 
     await ticket(page)
       .getByRole('button', { name: /^Weiter/ })
       .click();
-    const place = page.getByRole('combobox', { name: 'Ort' });
+    await chooseDuration(page);
+    await expect(ticket(page).locator('.sum')).not.toContainText('Liefergebühr');
+    const place = page.getByRole('combobox', { name: 'Zone' });
     await expect(place).toBeEnabled();
     const answer = page.waitForResponse(isPreview);
-    await place.selectOption({ label: 'Altdorf (erfunden)' });
+    await place.selectOption({ label: 'Altdorf (erfunden) · 99911' });
     const withPlace: unknown = await (await answer).json();
     expect(withPlace).toMatchObject({ quote: { open: false, charge: null } });
     expect(JSON.stringify(withPlace)).not.toContain('"delivery":');
 
-    await expect(page.locator('.zone')).toHaveText(
+    await expect(page.locator('.zone:not(.timebox *)')).toHaveText(
       'Geschlossen: Liefergebiet und Liefergebühr stehen fest, sobald geöffnet ist.',
     );
-    await expect(page.locator('.zone--out')).toHaveCount(0);
+    await expect(page.locator('.zone--out:not(.timebox *)')).toHaveCount(0);
     await expect(place).not.toHaveAttribute('aria-invalid');
     await expect(place).toHaveValue(/.+/);
     await expect(closedNote(page)).toContainText(DETAIL);
@@ -269,13 +342,15 @@ test.describe('Annahme · Neue Bestellung außerhalb der Öffnungszeit', () => {
       await ticket(page)
         .getByRole('button', { name: /^Weiter/ })
         .click();
+      await expectNoAxeViolations(page);
+      await chooseDuration(page);
       await expectClosedStep(page);
       await expectNoAxeViolations(page);
 
       const delivery = page.waitForResponse(isPreview);
       await orderType.getByRole('button', { name: 'Lieferung' }).click();
       await delivery;
-      await expect(page.locator('.zone')).toBeVisible();
+      await expect(page.locator('.zone:not(.timebox *)')).toBeVisible();
       await expectClosedStep(page);
       await expectNoAxeViolations(page);
     });

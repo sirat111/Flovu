@@ -29,7 +29,7 @@ import {
   revisionLinesFrom,
   writeOrderRevision,
 } from './order-revision-write.js';
-import { assertAffected, assertRecorded, TENANT } from './sql-helpers.js';
+import { assertAffected, assertRecorded, keyUseOf, TENANT } from './sql-helpers.js';
 
 // Aendert Positionen und/oder Bestellart einer offenen, unbezahlten Bestellung. Nichts wird
 // ueberschrieben: jede Aenderung legt eine neue Fassung an (order_items/order_revisions sind
@@ -56,7 +56,10 @@ type ItemRow = {
   unit_price_cents: string | number;
   tax_rate: string;
   tax_cents: string | number | null;
+  choices_snapshot: unknown;
   options_snapshot: unknown;
+  removals_snapshot: unknown;
+  credit_cents: string | number;
   line_total_cents: string | number;
 };
 
@@ -69,9 +72,10 @@ async function readRevisionLines(
 ): Promise<readonly RevisionLine[]> {
   const res = await tx.execute<ItemRow>(sql`
     select position_no, item_name_snapshot, item_number_snapshot, variant_name_snapshot, quantity,
-           unit_price_cents, tax_rate, tax_cents, options_snapshot, line_total_cents
+           unit_price_cents, tax_rate, tax_cents, choices_snapshot, options_snapshot, removals_snapshot, credit_cents,
+           line_total_cents
       from order_items
-     where order_id = ${orderId} and revision = ${revision}
+     where tenant_id = ${TENANT} and order_id = ${orderId} and revision = ${revision}
      order by position_no
   `);
   return res.rows.map((r) => ({
@@ -83,7 +87,10 @@ async function readRevisionLines(
     unit_price_cents: Number(r.unit_price_cents),
     tax_rate: r.tax_rate,
     tax_cents: r.tax_cents === null ? null : Number(r.tax_cents),
+    choices_snapshot: r.choices_snapshot,
     options_snapshot: r.options_snapshot,
+    removals_snapshot: r.removals_snapshot,
+    credit_cents: Number(r.credit_cents),
     line_total_cents: Number(r.line_total_cents),
   }));
 }
@@ -112,8 +119,8 @@ async function resolveAmendedLines(
       frozen,
     };
   }
-  // Kopier-Pfad (reiner Bestellartwechsel): die Fassung unveraendert uebernehmen. Die Extras werden
-  // fuer `frozen` bewusst nicht rekonstruiert: die Einzelpreise stammen aus einer bereits geprueften
+  // Kopier-Pfad (reiner Bestellartwechsel): die Fassung unveraendert uebernehmen, auch Weglassungen und
+  // Ausgleich (ADR 0049). Die Extras werden fuer `frozen` bewusst nicht rekonstruiert: die Einzelpreise stammen aus einer bereits geprueften
   // Fassung, neu zu pruefen ist allein die Gesamtsumme mit Gebuehr.
   const lines = await readRevisionLines(tx, orderId, currentRevision);
   const subtotal = lines.reduce((sum, line) => sum + line.line_total_cents, 0);
@@ -145,7 +152,8 @@ async function deriveWarnings(
     delivery_zone_id: string | null;
   }>(sql`
     select order_type, subtotal_cents, delivery_zone_id
-      from order_revisions where order_id = ${orderId} and revision = ${revision}
+      from order_revisions
+     where tenant_id = ${TENANT} and order_id = ${orderId} and revision = ${revision}
   `);
   const row = res.rows[0];
   // Die Fassungszeile wurde beim ersten Lauf geschrieben und steht unter der Bestellzeilensperre.
@@ -160,7 +168,7 @@ async function deriveWarnings(
 async function readZoneMinOrderCents(tx: Tx, zoneId: string | null): Promise<number> {
   if (zoneId === null) throw new Error('amendOrder: Lieferung ohne Zone (Invariante)');
   const zoneRes = await tx.execute<{ min_order_cents: string | number | null }>(
-    sql`select min_order_cents from delivery_zones where id = ${zoneId}`,
+    sql`select min_order_cents from delivery_zones where tenant_id = ${TENANT} and id = ${zoneId}`,
   );
   const minRaw = zoneRes.rows[0]?.min_order_cents;
   if (minRaw === null || minRaw === undefined) {
@@ -236,11 +244,12 @@ export async function amendOrder(
   const inputAddress: DeliveryAddress | undefined =
     'delivery_address' in data ? data.delivery_address : undefined;
 
-  // Die Zeilensperre serialisiert gleichzeitige Aenderungen derselben Bestellung.
+  // Die Zeilensperre serialisiert gleichzeitige Aenderungen derselben Bestellung. Der Tenant-Filter ist
+  // die zweite Sicherung neben RLS (Regel 6).
   const orderRes = await tx.execute<OrderRow>(sql`
     select status, current_revision, order_type, total_cents, manual_total_cents, delivery_zone_id,
            delivery_fee_cents
-      from orders where id = ${data.order_id} for update
+      from orders where tenant_id = ${TENANT} and id = ${data.order_id} for update
   `);
   const order = orderRes.rows[0];
   if (order === undefined) return { ok: false, error: 'not_found' };
@@ -253,18 +262,11 @@ export async function amendOrder(
   const manualTotalCleared = order.manual_total_cents !== null;
 
   // Idempotenz VOR dem Schreiben pruefen, damit beim Replay keine verwaiste Fassung entsteht. Ein
-  // Treffer fuer eine andere Bestellung oder Ereignisart ist ein Programmierfehler und wird geworfen
-  // (wie in appendOrderEvent), nicht als `changed:false` verschluckt.
-  const dup = await tx.execute<{ order_id: string | null; type: string }>(
-    // Der Tenant-Filter ist die zweite Sicherung neben RLS (Regel 6).
-    sql`select order_id, type from order_events
-         where tenant_id = ${TENANT} and idempotency_key = ${data.idempotency_key} limit 1`,
-  );
-  const dupRow = dup.rows[0];
-  if (dupRow !== undefined) {
-    if (dupRow.type !== 'order.amended' || dupRow.order_id !== data.order_id) {
-      throw new Error('amendOrder: idempotency_key bereits für ein anderes Ereignis verwendet');
-    }
+  // Schluessel einer anderen Bestellung oder Ereignisart ist keine Wiederholung und wird abgelehnt, nicht
+  // als `changed:false` verschluckt.
+  const keyUse = await keyUseOf(tx, data.idempotency_key, 'order.amended', data.order_id);
+  if (keyUse === 'other') return { ok: false, error: 'idempotency_key_reused' };
+  if (keyUse === 'same') {
     return {
       ok: true,
       order_id: data.order_id,
@@ -280,6 +282,12 @@ export async function amendOrder(
   const paymentRecorded = await cashCollectionExists(tx, data.order_id);
   if (mayAmend({ status: from, payment_recorded: paymentRecorded }) === 'not_amendable') {
     return { ok: false, error: 'not_amendable' };
+  }
+
+  // Unter der Sperre und nach der Wiederholungs-Pruefung: Eine Wiederholung traefe sonst auf die Fassung, die
+  // sie selbst angelegt hat. Nach `not_amendable`, weil es bei einer beendeten Bestellung nichts neu zu laden gibt.
+  if (data.expected_revision !== undefined && data.expected_revision !== currentRevision) {
+    return { ok: false, error: 'revision_changed' };
   }
 
   const resolvedLines = await resolveAmendedLines(tx, data.order_id, data.items, currentRevision);

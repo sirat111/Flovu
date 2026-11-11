@@ -156,6 +156,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
 
   await page
@@ -1221,8 +1222,8 @@ for (const { width, height, phones } of [
       await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
       const preview = page.waitForResponse(isPreviewWithPlace);
       await page
-        .getByRole('combobox', { name: 'Ort' })
-        .selectOption({ label: 'Altdorf (erfunden)' });
+        .getByRole('combobox', { name: 'Zone' })
+        .selectOption({ label: 'Altdorf (erfunden) · 99911' });
       expect((await preview).status()).toBe(200);
 
       await expect(sumButton(page)).toContainText(ANY_AMOUNT);

@@ -1,21 +1,18 @@
 import { importStreets } from '@fluvo/db/maintenance';
-import {
-  buildStreetCsv,
-  seedDeliveryZone,
-  seedDeliveryZoneArea,
-  seedTenant,
-} from '@fluvo/db/testing';
+import { buildStreetCsv, seedDeliveryZone, seedTenant } from '@fluvo/db/testing';
 import { DeliveryPlacesResponseSchema, StreetSearchResponseSchema } from '@fluvo/schemas';
 import { buildApp } from '../src/app.js';
 import { clockAt, seedAnnahmeCookie, type DemoUi, type Migrator } from './demo-fixtures.js';
 
-// Abschnitt „Orte und Strassen" der Vorfuehrung: die Orte des Liefergebiets mit abgeleitetem Namen und
-// Strassenvorschlaege mit ihrem Ort. Erfundene PLZ 9879x, erkennbar unechte Strassen; keine
-// Personendaten — der Praefix steht nur im Body.
+// Abschnitt „Orte und Strassen" der Vorfuehrung: je Lieferzone ein Ort unter dem Namen der Zone (ADR 0053) und
+// Strassenvorschlaege mit ihrem Ort. Erfundene PLZ 9879x, erkennbar unechte Strassen; keine Personendaten — der
+// Praefix steht nur im Body.
 
-const NORTH = 'Demoort-Nord (erfunden)';
-// Zwei ganze PLZ im selben Ort: beide Namen bekommen die PLZ dazu.
-const TWIN_TOWN = 'Demostadt (erfunden)';
+// Zwei Zonen auf derselben PLZ, der Name unterscheidet sie.
+const NORTH = 'Demoort/Nord (erfunden)';
+const SOUTH = 'Demoort/Süd (erfunden)';
+// Allein auf ihrer PLZ: gilt fuer die ganze PLZ.
+const VILLAGE = 'Demodorf (erfunden)';
 
 async function seedDemoStreets(migrator: Migrator): Promise<void> {
   await importStreets(
@@ -40,30 +37,6 @@ async function seedDemoStreets(migrator: Migrator): Promise<void> {
         postalCode: '98792',
       },
       {
-        street: 'Kastanienring (erfunden)',
-        city: 'Erstdorf (erfunden)',
-        district: null,
-        postalCode: '98793',
-      },
-      {
-        street: 'Kastaniengasse (erfunden)',
-        city: 'Zweitdorf (erfunden)',
-        district: null,
-        postalCode: '98793',
-      },
-      {
-        street: 'Kastanienstieg (erfunden)',
-        city: TWIN_TOWN,
-        district: null,
-        postalCode: '98794',
-      },
-      {
-        street: 'Kastanienpfad (erfunden)',
-        city: TWIN_TOWN,
-        district: null,
-        postalCode: '98795',
-      },
-      {
         street: 'Kastanienhof (erfunden)',
         city: 'Fremdstadt (erfunden)',
         district: null,
@@ -77,28 +50,25 @@ export async function demoDelivery(migrator: Migrator, ui: DemoUi): Promise<void
   ui.heading(
     26,
     'Orte des Liefergebiets und Straßenvorschläge',
-    'Die Annahme sieht die Orte, in die das Restaurant liefert — benannt nach dem Ortsteil, eine ganze PLZ nach ihrem einzigen Ort, sonst „PLZ …"; kommt ein Name mehrfach vor, steht die PLZ dabei. Orte einer Zone, die nicht liefert, werden nicht angeboten. Straßen werden nur aus diesen PLZ vorgeschlagen, jeweils mit dem Ort, zu dem sie eindeutig gehören. Der Ort ist nur eine Hilfe: welche Zone gilt, entscheidet beim Anlegen weiter PLZ und Ortsteil.',
+    'Die Annahme sieht je Lieferzone einen Ort, benannt wie die Zone. Zwei Zonen dürfen dieselbe PLZ haben, der Name unterscheidet sie; steht eine Zone allein auf ihrer PLZ, gilt sie für die ganze PLZ. Eine Zone, die nicht liefert, wird nicht angeboten. Straßen werden nur aus diesen PLZ vorgeschlagen, jeweils mit der Zone, zu der sie eindeutig gehören. Welche Zone gilt, entscheidet beim Anlegen weiter der Server aus PLZ und Ortsteil.',
   );
   const now = new Date();
   await seedDemoStreets(migrator);
   const tenant = await seedTenant(migrator, { name: 'Pizzeria Orte Demo (erfunden)' });
-  const zone = await seedDeliveryZone(migrator, tenant.id, { name: 'Zone Demo (erfunden)' });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '98791', district: NORTH });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '98792' });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '98793' });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '98794' });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '98795' });
-  // Eine Zone ohne Gebühr liefert nicht: ihr Ort wird nicht angeboten.
-  const noFee = await seedDeliveryZone(migrator, tenant.id, {
+  await seedDeliveryZone(migrator, tenant.id, { name: NORTH, postalCode: '98791' });
+  await seedDeliveryZone(migrator, tenant.id, { name: SOUTH, postalCode: '98791' });
+  await seedDeliveryZone(migrator, tenant.id, { name: VILLAGE, postalCode: '98792' });
+  // Eine Zone ohne Gebühr liefert nicht: sie wird nicht angeboten.
+  await seedDeliveryZone(migrator, tenant.id, {
     name: 'Zone ohne Gebühr (erfunden)',
+    postalCode: '98796',
     deliveryFeeCents: null,
   });
-  await seedDeliveryZoneArea(migrator, tenant.id, noFee, { postalCode: '98796' });
   const foreign = await seedTenant(migrator, { name: 'Pizzeria Orte Fremd (erfunden)' });
-  const foreignZone = await seedDeliveryZone(migrator, foreign.id, {
+  await seedDeliveryZone(migrator, foreign.id, {
     name: 'Zone Fremd (erfunden)',
+    postalCode: '98799',
   });
-  await seedDeliveryZoneArea(migrator, foreign.id, foreignZone, { postalCode: '98799' });
   const cookie = await seedAnnahmeCookie(migrator, tenant.id, now);
 
   const app = buildApp({ deps: clockAt(now) });
@@ -107,29 +77,21 @@ export async function demoDelivery(migrator: Migrator, ui: DemoUi): Promise<void
     const placesRes = await ui.expectStatus('GET /api/delivery-places', 200, () =>
       app.inject({ method: 'GET', url: '/api/delivery-places', headers: { cookie } }),
     );
-    const { places } = DeliveryPlacesResponseSchema.parse(placesRes.json());
+    const { places, incomplete } = DeliveryPlacesResponseSchema.parse(placesRes.json());
     for (const place of places) {
-      ui.print(
-        `       • ${place.display_name} — PLZ ${place.postal_code}${place.district === null ? ', ganze PLZ' : ''}`,
-      );
+      ui.print(`       • ${place.name} — PLZ ${place.postal_code}`);
     }
-    const names = places.map((p) => p.display_name);
-    ui.check(names.includes(NORTH), 'Ein Gebiet mit Ortsteil heißt nach dem Ortsteil');
+    const names = places.map((p) => p.name);
     ui.check(
-      names.includes('Demodorf (erfunden)'),
-      'Eine ganze PLZ mit einem einzigen Ort in der Straßenliste heißt nach diesem Ort',
+      names.includes(NORTH) && names.includes(SOUTH),
+      'Zwei Zonen auf derselben PLZ stehen unter ihrem Namen da',
     );
-    ui.check(names.includes('PLZ 98793'), 'Eine PLZ mit mehreren Orten heißt „PLZ …"');
-    ui.check(
-      names.includes(`${TWIN_TOWN} (98794)`) && names.includes(`${TWIN_TOWN} (98795)`),
-      'Zwei ganze PLZ im selben Ort: der Name bekommt die PLZ dazu, jeder Name bleibt eindeutig',
-    );
-    const { incomplete } = DeliveryPlacesResponseSchema.parse(placesRes.json());
+    ui.check(names.includes(VILLAGE), 'Eine Zone allein auf ihrer PLZ steht unter ihrem Namen da');
     for (const entry of incomplete) ui.print(`       Pflege-Hinweis (${entry.problem})`);
     ui.check(
       !places.some((p) => p.postal_code === '98796') &&
         incomplete.some((e) => e.problem === 'zone_incomplete'),
-      'Der Ort einer Zone ohne Gebühr wird nicht angeboten, sondern als Pflege-Hinweis gemeldet',
+      'Eine Zone ohne Gebühr wird nicht angeboten, sondern als Pflege-Hinweis gemeldet',
     );
     ui.check(!placesRes.body.includes('98799'), 'Kein Ort des anderen Restaurants');
 
@@ -143,22 +105,27 @@ export async function demoDelivery(migrator: Migrator, ui: DemoUi): Promise<void
       }),
     );
     const { suggestions } = StreetSearchResponseSchema.parse(searchRes.json());
-    const nameOf = new Map(places.map((p) => [p.place_id, p.display_name]));
+    const nameOf = new Map(places.map((p) => [p.zone_id, p.name]));
     for (const s of suggestions) {
       const place =
-        s.place_id === null ? 'Ort selbst wählen' : `Ort ${nameOf.get(s.place_id) ?? '—'}`;
+        s.zone_id === null ? 'Zone selbst wählen' : `Zone ${nameOf.get(s.zone_id) ?? '—'}`;
       ui.print(`       • ${s.street}, ${s.postal_code} ${s.city ?? ''} → ${place}`);
     }
-    const northPlace = places.find((p) => p.district === NORTH)?.place_id;
+    const placeNamed = (name: string) => places.find((p) => p.name === name)?.zone_id;
     const avenue = suggestions.find((s) => s.street === 'Kastanienallee (erfunden)');
     ui.check(
-      avenue !== undefined && northPlace !== undefined && avenue.place_id === northPlace,
-      'Eine Straße im Ortsteil bekommt genau diesen Ort',
+      avenue !== undefined && avenue.zone_id === placeNamed(NORTH),
+      'Eine Straße, deren Ortsteil wie eine Zone heißt, bekommt genau diese Zone',
     );
     const lane = suggestions.find((s) => s.street === 'Kastanienweg (erfunden)');
     ui.check(
-      lane !== undefined && lane.place_id === null,
-      'Eine Straße ohne Ortsteil in einer PLZ, die nur Ortsteil-Gebiete hat, bekommt keinen Ort',
+      lane !== undefined && lane.zone_id === null,
+      'Eine Straße ohne Ortsteil auf einer geteilten PLZ bekommt keinen Ort',
+    );
+    const square = suggestions.find((s) => s.street === 'Kastanienplatz (erfunden)');
+    ui.check(
+      square !== undefined && square.zone_id === placeNamed(VILLAGE),
+      'Eine Straße auf der PLZ einer einzigen Zone bekommt diese Zone',
     );
     ui.check(
       !searchRes.body.includes('Kastanienhof') && !searchRes.body.includes('98799'),

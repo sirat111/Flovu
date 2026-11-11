@@ -59,6 +59,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
 
   await page
@@ -82,6 +83,8 @@ async function openDelivery(page: Page): Promise<void> {
 
 const FUNGHI = 'Pizza Funghi (erfunden)';
 const ALTDORF = 'Altdorf (erfunden)';
+// Der Eintrag der Zonenauswahl: Name, PLZ dahinter (ADR 0053).
+const ALTDORF_OPTION = `${ALTDORF} · 99911`;
 const MINIMUM_SHEET_TITLE = 'Unter dem Mindestbestellwert — trotzdem anlegen?';
 
 function funghiLarge(page: Page): Locator {
@@ -92,7 +95,7 @@ function funghiLarge(page: Page): Locator {
 }
 
 function placeField(page: Page): Locator {
-  return page.getByRole('combobox', { name: 'Ort' });
+  return page.getByRole('combobox', { name: 'Zone' });
 }
 
 function streetBox(page: Page): Locator {
@@ -179,7 +182,7 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
     await streetBox(page).press('Escape');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
     const preview = page.waitForResponse(isPreviewWithPlace);
-    await placeField(page).selectOption({ label: ALTDORF });
+    await placeField(page).selectOption({ label: ALTDORF_OPTION });
     await preview;
     await createButton(page).tap();
     // Ohne Name und Rufnummer nennt die Überschrift auch die fehlenden Angaben.
@@ -206,7 +209,7 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
     await streetBox(page).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
     const preview = page.waitForResponse(isPreviewWithPlace);
-    await placeField(page).selectOption({ label: ALTDORF });
+    await placeField(page).selectOption({ label: ALTDORF_OPTION });
     await preview;
 
     await createButton(page).tap();
@@ -275,7 +278,7 @@ test.describe('Annahme · Tipp-Schutz auf dem Tablet', () => {
     await streetBox(page).fill('Linienweg (erfunden)');
     await page.getByRole('textbox', { name: /^Hausnummer/ }).fill('7a');
     const preview = page.waitForResponse(isPreviewWithPlace);
-    await placeField(page).selectOption({ label: ALTDORF });
+    await placeField(page).selectOption({ label: ALTDORF_OPTION });
     await preview;
 
     await createButton(page).focus();

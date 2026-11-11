@@ -98,4 +98,22 @@ describe('POST /orders/:id/advance — advanceOrder behind the session', () => {
       await app.close();
     }
   });
+
+  // Anders als Quittieren, Notiz und Aendern prueft hier erst der Kern die Pfad-ID: ungueltig ist 400.
+  it('a malformed id in the path answers 400 invalid_input', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const app = buildApp();
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/orders/not-a-uuid/advance',
+        headers: { cookie: session.cookie },
+        payload: { to: 'handed_over' },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid_input' });
+    } finally {
+      await app.close();
+    }
+  });
 });

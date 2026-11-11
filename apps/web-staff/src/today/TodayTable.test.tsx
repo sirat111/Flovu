@@ -16,6 +16,7 @@ function delivery(address: OrderListAddress): DayOrderListItem {
     is_preorder: false,
     business_date: '2026-10-06',
     received_at: '2026-10-06T16:00:00.000Z',
+    due_at: null,
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 1500,
     manual_total: false,
@@ -41,6 +42,24 @@ describe('TodayTable: Kennzeichnung der Lücke', () => {
     );
     return container.textContent ?? '';
   }
+
+  it('offen mit Zeit: „bis HH:MM“ vom Server in der Zeitzone des Restaurants', () => {
+    const shown = text({ ...delivery(GAP), due_at: '2026-10-06T16:45:00.000Z' });
+
+    expect(shown).toContain('bis 18:45');
+  });
+
+  it('beendet: kein „bis“ mehr, die Endzeit zählt', () => {
+    const shown = text({
+      ...delivery(GAP),
+      due_at: '2026-10-06T16:45:00.000Z',
+      status: 'delivered',
+      ended_at: '2026-10-06T16:30:00.000Z',
+      delivery_address_pending: false,
+    });
+
+    expect(shown).not.toContain('bis 18:45');
+  });
 
   it('offen: „Adresse nachtragen“', () => {
     const shown = text(delivery(GAP));

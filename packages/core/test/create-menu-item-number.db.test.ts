@@ -44,7 +44,7 @@ async function create(
         category_id: categoryId,
         name: overrides.name,
         tax_rate: 'standard',
-        variants: [{ name: 'klein', price_cents: 795 }],
+        default_price_cents: 795,
         ...(overrides.item_number === undefined ? {} : { item_number: overrides.item_number }),
       },
       deps,

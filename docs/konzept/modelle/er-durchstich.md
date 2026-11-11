@@ -270,6 +270,8 @@ erDiagram
     int current_revision "gueltige Positions-Fassung, ab 1"
     date business_date "Geschaeftstag, fix bei Anlage aus Faelligkeit"
     bool is_preorder
+    int confirmed_minutes "zugesagte Dauer (Rasterwert), nullable (AP-073)"
+    timestamptz requested_time "Wunschzeit Vorbestellung, nullable (AP-073)"
     bool is_test
     text channel "voice | manual"
     bool acknowledged "quittiert (Befund: 3-Wert? s.u.)"

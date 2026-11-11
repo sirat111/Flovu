@@ -41,6 +41,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
               surcharges: [{ variant_id: FUNGHI_LARGE, surcharge_cents: 150 }],
             },
           ],
+          ingredients: [],
         },
       ],
     },
@@ -54,7 +55,9 @@ const LINE: DraftLine = {
   itemId: FUNGHI_ID,
   variantId: FUNGHI_LARGE,
   quantity: 1,
+  choiceIds: [],
   optionIds: [CHEESE],
+  removedIngredientIds: [],
   note: '',
 };
 
@@ -100,6 +103,7 @@ function Opener({
           amounts={null}
           notice={null}
           onSelectPiece={(pieceId) => onSelectPiece?.(pieceId)}
+          onChoose={() => false}
           onAddPiece={() => {
             onAddPiece?.();
             return true;
@@ -111,6 +115,8 @@ function Opener({
           }}
           onAddOption={() => true}
           onRemoveOption={(optionId) => onRemoveOption(optionId)}
+          onAddRemoval={() => true}
+          onRemoveRemoval={() => undefined}
           onNoteChange={() => undefined}
           onDone={() => {
             onDone();

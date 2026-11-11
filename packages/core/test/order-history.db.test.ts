@@ -15,7 +15,8 @@ import {
 // Kern-Leser des Verlaufs einer Bestellung: readOrderHistory(tx, orderId) →
 //   { ok: true, history: OrderHistoryEntry[] } | { ok: false, reason: 'not_found' }
 // (dieselbe Form wie readOrderDetail). Eintraege nach `seq`, nur Arten der Positivliste (created,
-// acknowledged, amended, delivery_address_completed, delivered, handed_over, ended_unpaid, cancelled);
+// acknowledged, amended, delivery_address_completed, note_changed, delivered, handed_over, ended_unpaid,
+// cancelled);
 // andere Arten werden ausgelassen, nicht als Fehler gemeldet. Der Akteur erscheint nur als Art (voice/staff/device/system),
 // nie mit seiner ID (Beschaeftigtendaten, Q10). Aus dem Payload gelangen nur Grund-Code, Fassungsnummer
 // und Kanal in die Antwort — nie Betraege, nie Freitext, nie der Payload selbst.

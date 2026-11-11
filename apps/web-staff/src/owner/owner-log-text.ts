@@ -1,0 +1,410 @@
+import type {
+  Allergen,
+  ClosureKind,
+  OwnerLogActor,
+  OwnerLogChange,
+  OwnerLogOrderRef,
+  TaxRate,
+  UserRole,
+} from '@fluvo/schemas';
+import { formatBusinessDay, formatCents } from '../orders/format';
+import { REASON_LABEL } from '../orders/reason-labels';
+import { ENDED_WITHOUT_HANDOVER_LABEL } from '../orders/status-labels';
+import { HISTORY_ACTOR_LABEL } from '../today/history-labels';
+import { DEVICE_KIND_LABEL } from './device-text';
+import { ALLERGENS, TAX_RATES } from './legal-text';
+import { listText } from './menu-text';
+
+// Lesbare Sätze des Protokolls (Prototyp inhaber-protokoll) aus den Werten des Servers, an einer Stelle für die Seite
+// und die Übersicht. Hier wird nur formuliert, nichts gerechnet oder entschieden (Regel 5). Fehlt ein Name, weil es
+// die Zeile nicht mehr gibt, steht die Art da („Ein Artikel“). Eine Bestellung steht nur mit ihrer Nummer da, der
+// Grund mit dem Wort der Annahme; nie Kundendaten, nie ein Betrag.
+
+const GONE = {
+  category: 'Eine Kategorie',
+  order: 'Eine Bestellung',
+  // Nach „von“: „Gesamtpreis einer Bestellung von Hand gesetzt“.
+  orderOf: 'einer Bestellung',
+  item: 'Ein Artikel',
+  ingredient: 'eine Zutat',
+  option: 'Ein Extra',
+  // Nach „bei“: „Ein Extra bei einem Artikel entfernt“.
+  itemAfterAt: 'einem Artikel',
+  zone: 'Eine Zone',
+  person: 'Eine Person',
+} as const;
+
+const CLOSURE_AS: Readonly<Record<ClosureKind, string>> = {
+  urlaub: 'als Urlaub',
+  feiertag: 'als Feiertag',
+  ruhetag: 'als geschlossen',
+  sonderzeit: 'mit anderen Zeiten',
+};
+
+const CLOSURE_NOUN: Readonly<Record<ClosureKind, string>> = {
+  urlaub: 'Urlaub',
+  feiertag: 'Feiertag',
+  ruhetag: 'Geschlossen',
+  sonderzeit: 'Andere Zeiten',
+};
+
+// 0 = Sonntag wie im Schema; der 4. Januar 2026 ist ein Sonntag.
+const WEEKDAY = new Intl.DateTimeFormat('de-DE', { weekday: 'long', timeZone: 'UTC' });
+function weekdayName(weekday: number): string {
+  return WEEKDAY.format(new Date(Date.UTC(2026, 0, 4 + weekday)));
+}
+
+function allergenLabel(id: Allergen): string {
+  return ALLERGENS.find((a) => a.id === id)?.label ?? id;
+}
+
+function taxLabel(rate: TaxRate): string {
+  return TAX_RATES.find((r) => r.id === rate)?.label ?? rate;
+}
+
+function cents(value: number | null): string {
+  return value === null ? 'ohne Angabe' : formatCents(value);
+}
+
+function insteadOf<T>(
+  label: string,
+  from: T,
+  to: T,
+  show: (value: T) => string,
+): readonly string[] {
+  return from === to ? [] : [`${label} ${show(to)} statt ${show(from)}`];
+}
+
+// Wie im Prototyp: „Lieferzeit 60 statt 45 Min“; ein fehlender Wert heißt „ohne Angabe“.
+function deliveryTimeText(from: number | null, to: number | null): readonly string[] {
+  if (from === to) return [];
+  if (from === null || to === null) {
+    const show = (value: number | null) => (value === null ? 'ohne Angabe' : `${value} Min`);
+    return [`Lieferzeit ${show(to)} statt ${show(from)}`];
+  }
+  return [`Lieferzeit ${to} statt ${from} Min`];
+}
+
+function daysText(from: string, to: string): string {
+  return from === to
+    ? formatBusinessDay(from)
+    : `${formatBusinessDay(from)} bis ${formatBusinessDay(to)}`;
+}
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// „Extra Käse bei Pizza Salami“; fehlt ein Name, steht die Art da. `inner`: mitten im Satz, klein.
+function extraAt(option: string | null, item: string | null, inner = false): string {
+  const extra =
+    option === null ? (inner ? GONE.option.toLowerCase() : GONE.option) : `Extra ${option}`;
+  return `${extra} bei ${item ?? GONE.itemAfterAt}`;
+}
+
+// „Wahlgruppe Nudelsorte bei Pasta“ (ADR 0055); fehlt ein Name, steht die Art da.
+function groupAt(group: string | null, item: string | null): string {
+  return `${group === null ? 'Eine Wahlgruppe' : `Wahlgruppe ${group}`} bei ${item ?? GONE.itemAfterAt}`;
+}
+
+// „Option Penne in Nudelsorte bei Pasta“.
+function choiceAt(choice: string | null, group: string | null, item: string | null): string {
+  const what = choice === null ? 'Eine Option' : `Option ${choice}`;
+  return `${what} in ${group ?? 'einer Wahlgruppe'} bei ${item ?? GONE.itemAfterAt}`;
+}
+
+// „Größe Party bei Pizza“; fehlt ein Name, steht die Art da. Der Name ist der heutige (ADR 0052).
+function sizeAt(size: string | null, category: string | null): string {
+  return `${size === null ? 'Eine Größe' : `Größe ${size}`} bei ${category ?? 'einer Kategorie'}`;
+}
+
+function orderName(order: OwnerLogOrderRef): string {
+  return order.number === null ? GONE.order : `Bestellung ${order.number}`;
+}
+
+export function ownerLogText(change: OwnerLogChange): string {
+  switch (change.type) {
+    case 'order.cancelled':
+      return `${orderName(change.order)} storniert: ${REASON_LABEL[change.reason]}`;
+    case 'order.ended_unpaid':
+      // „Sonstiges“ sagt als Wort nichts; dann wie im Verlauf der allgemeine Stand.
+      return `${orderName(change.order)}: ${
+        change.reason === 'sonstiges' ? ENDED_WITHOUT_HANDOVER_LABEL : REASON_LABEL[change.reason]
+      }`;
+    case 'order.amended': {
+      const amended = `${orderName(change.order)} geändert (Fassung ${change.revision})`;
+      return change.manual_total_cleared ? `${amended}, Gesamtpreis von Hand entfallen` : amended;
+    }
+    case 'order.created':
+      return `Gesamtpreis ${
+        change.order.number === null ? GONE.orderOf : `von Bestellung ${change.order.number}`
+      } von Hand gesetzt`;
+    case 'menu_item.created':
+      return `${change.item ?? GONE.item} neu auf der Karte`;
+    case 'menu_item.archived':
+      return `${change.item ?? GONE.item} von der Karte genommen`;
+    case 'menu_item.restored':
+      return `${change.item ?? GONE.item} wieder auf die Karte genommen`;
+    case 'menu_item.availability_changed':
+      return change.available
+        ? `${change.item ?? GONE.item} wieder verfügbar`
+        : `${change.item ?? GONE.item} auf „momentan aus“ gestellt`;
+    case 'menu_item.price_changed': {
+      const size = change.variant === null ? '' : ` (${change.variant})`;
+      const at = `Preis von ${change.item ?? GONE.item.toLowerCase()}${size}`;
+      // `null`: In dieser Größe gab es vorher keinen Preis (ADR 0054).
+      return change.from_cents === null
+        ? `${at} gesetzt: ${formatCents(change.to_cents)}`
+        : `${at} geändert: ${formatCents(change.from_cents)} auf ${formatCents(change.to_cents)}`;
+    }
+    case 'menu_item.price_removed': {
+      const size = change.variant === null ? '' : ` (${change.variant})`;
+      return `Preis von ${change.item ?? GONE.item.toLowerCase()}${size} entfernt, in dieser Größe nicht mehr bestellbar`;
+    }
+    case 'menu_category_size.created':
+    case 'menu_category_size.renamed':
+    case 'menu_category_size.archived': {
+      const verb = {
+        'menu_category_size.created': 'angelegt',
+        'menu_category_size.renamed': 'umbenannt',
+        'menu_category_size.archived': 'entfernt',
+      }[change.type];
+      return `${sizeAt(change.size, change.category)} ${verb}`;
+    }
+    case 'menu_category_size.moved':
+      return `${sizeAt(change.size, change.category)} von Platz ${change.from_position + 1} auf Platz ${change.to_position + 1} verschoben`;
+    case 'menu_item.allergens_changed': {
+      const parts = [
+        ...(change.added.length === 0
+          ? []
+          : [`${listText(change.added.map(allergenLabel))} ergänzt`]),
+        ...(change.removed.length === 0
+          ? []
+          : [`${listText(change.removed.map(allergenLabel))} entfernt`]),
+      ];
+      return `Allergene von ${change.item ?? GONE.item.toLowerCase()} geändert: ${parts.join(', ')}`;
+    }
+    case 'menu_item.tax_rate_changed':
+      return `Steuersatz von ${change.item ?? GONE.item.toLowerCase()} geändert: ${taxLabel(change.from)} auf ${taxLabel(change.to)}`;
+    case 'menu_item.details_changed': {
+      const parts = [
+        ...(change.name_changed ? ['Name'] : []),
+        ...(change.item_number_changed ? ['Nummer'] : []),
+        ...(change.category_changed ? ['Kategorie'] : []),
+      ];
+      const what = parts.length === 0 ? '' : `: ${listText(parts)}`;
+      // Beim Wechsel der Kategorie weggefallene Preise (ADR 0054 Nachtrag), mit dem heutigen Namen der Größe.
+      const dropped =
+        change.dropped_sizes === undefined
+          ? ''
+          : `; Preis für ${listText(change.dropped_sizes.map((size) => size ?? 'eine Größe'))} entfernt`;
+      return `Angaben von ${change.item ?? GONE.item.toLowerCase()} geändert${what}${dropped}`;
+    }
+    case 'menu_ingredient.created':
+      return `Zutat ${change.ingredient ?? GONE.ingredient} bei ${change.item ?? GONE.item.toLowerCase()} angelegt`;
+    case 'menu_ingredient.updated': {
+      const parts = [
+        ...(change.name_changed ? ['umbenannt'] : []),
+        ...(change.credit_from_cents === change.credit_to_cents
+          ? []
+          : [
+              `Ausgleich ${formatCents(change.credit_from_cents)} auf ${formatCents(change.credit_to_cents)}`,
+            ]),
+      ];
+      const what = parts.length === 0 ? '' : `: ${parts.join(', ')}`;
+      return `Zutat ${change.ingredient ?? GONE.ingredient} bei ${change.item ?? GONE.item.toLowerCase()} geändert${what}`;
+    }
+    case 'menu_ingredient.archived':
+      return `Zutat ${change.ingredient ?? GONE.ingredient} bei ${change.item ?? GONE.item.toLowerCase()} entfernt`;
+    case 'menu_option.created': {
+      const prices = change.surcharges.map((s) =>
+        s.variant === null || change.surcharges.length === 1
+          ? formatCents(s.surcharge_cents)
+          : `${s.variant} ${formatCents(s.surcharge_cents)}`,
+      );
+      return `${extraAt(change.option, change.item)} angelegt: ${prices.join(', ')}`;
+    }
+    case 'menu_option.price_changed': {
+      const size = change.variant === null ? '' : ` (${change.variant})`;
+      const at = `Aufpreis von ${extraAt(change.option, change.item, true)}${size}`;
+      return change.from_cents === null
+        ? `${at} gesetzt: ${formatCents(change.to_cents)}`
+        : `${at} geändert: ${formatCents(change.from_cents)} auf ${formatCents(change.to_cents)}`;
+    }
+    case 'menu_option.archived':
+      return `${extraAt(change.option, change.item)} entfernt`;
+    case 'menu_option.restored':
+      return `${extraAt(change.option, change.item)} wiederhergestellt`;
+    case 'menu_choice_group.created': {
+      const choices = change.choices.map(
+        (c) => `${c.choice ?? 'eine Option'} ${formatCents(c.surcharge_cents)}`,
+      );
+      const how =
+        change.from_item === undefined
+          ? 'angelegt'
+          : `übernommen von ${change.from_item ?? GONE.itemAfterAt}`;
+      return `${groupAt(change.group, change.item)} ${how}: ${choices.join(', ')}`;
+    }
+    case 'menu_choice_group.renamed':
+      return `${groupAt(change.group, change.item)} umbenannt`;
+    case 'menu_choice_group.archived':
+      return `${groupAt(change.group, change.item)} entfernt`;
+    case 'menu_choice.created':
+      return `${choiceAt(change.choice, change.group, change.item)} angelegt: ${formatCents(change.surcharge_cents)}`;
+    case 'menu_choice.updated': {
+      const parts = [
+        ...(change.name_changed ? ['umbenannt'] : []),
+        ...(change.surcharge_from_cents === change.surcharge_to_cents
+          ? []
+          : [
+              `Aufpreis ${formatCents(change.surcharge_from_cents)} auf ${formatCents(change.surcharge_to_cents)}`,
+            ]),
+      ];
+      const what = parts.length === 0 ? '' : `: ${parts.join(', ')}`;
+      return `${choiceAt(change.choice, change.group, change.item)} geändert${what}`;
+    }
+    case 'menu_choice.archived':
+      return `${choiceAt(change.choice, change.group, change.item)} entfernt`;
+    case 'menu_category.created':
+      return change.category === null
+        ? `${GONE.category} angelegt`
+        : `Kategorie ${change.category} angelegt`;
+    // Der Name ist der heutige (ADR 0052): Ein „umbenannt in …“ wäre bei mehreren Umbenennungen für die älteren falsch.
+    case 'menu_category.renamed':
+      return change.category === null
+        ? `${GONE.category} umbenannt`
+        : `Kategorie ${change.category} umbenannt`;
+    case 'menu_category.moved': {
+      const what = change.category === null ? GONE.category : `Kategorie ${change.category}`;
+      // Gespeichert ab 0, gesagt ab 1.
+      return `${what} von Platz ${change.from_position + 1} auf Platz ${change.to_position + 1} verschoben`;
+    }
+    case 'menu_category.archived':
+      return change.category === null
+        ? `${GONE.category} entfernt`
+        : `Kategorie ${change.category} entfernt`;
+    case 'delivery_zone.created':
+      return `${change.zone ?? GONE.zone} angelegt`;
+    case 'delivery_zone.archived':
+      return `${change.zone ?? GONE.zone} entfernt`;
+    case 'delivery_zone.updated': {
+      const parts = [
+        ...(change.name_changed ? ['umbenannt'] : []),
+        ...(change.postal_code_to === undefined
+          ? []
+          : [
+              change.postal_code_from === null || change.postal_code_from === undefined
+                ? `PLZ ${change.postal_code_to} eingetragen`
+                : `PLZ ${change.postal_code_to} statt ${change.postal_code_from}`,
+            ]),
+        ...deliveryTimeText(change.delivery_time_from, change.delivery_time_to),
+        ...insteadOf(
+          'Liefergebühr',
+          change.delivery_fee_from_cents,
+          change.delivery_fee_to_cents,
+          cents,
+        ),
+        ...insteadOf(
+          'Mindestbestellwert',
+          change.min_order_from_cents,
+          change.min_order_to_cents,
+          cents,
+        ),
+      ];
+      return `${change.zone ?? GONE.zone}: ${parts.length === 0 ? 'geändert' : parts.join(', ')}`;
+    }
+    case 'delivery_zone.area_added':
+    case 'delivery_zone.area_removed': {
+      const place =
+        change.district === null ? change.postal_code : `${change.postal_code} ${change.district}`;
+      const zone = change.zone ?? GONE.zone.toLowerCase();
+      return change.type === 'delivery_zone.area_added'
+        ? `${place} zu ${zone} hinzugefügt`
+        : `${place} aus ${zone} entfernt`;
+    }
+    case 'pickup_time.changed':
+      return `Abholzeit ${change.to_minutes} statt ${change.from_minutes} Min`;
+    case 'opening_hours.changed': {
+      const times =
+        change.windows.length === 0
+          ? 'geschlossen'
+          : listText(change.windows.map((w) => `${w.open}–${w.close}`));
+      return `Öffnungszeiten ${weekdayName(change.weekday)}: ${times}`;
+    }
+    case 'closure.added': {
+      const days = daysText(change.date_from, change.date_to);
+      const times =
+        change.special_open === null || change.special_close === null
+          ? ''
+          : ` (${change.special_open}–${change.special_close})`;
+      return `${days} ${CLOSURE_AS[change.kind]}${times} eingetragen`;
+    }
+    case 'closure.removed':
+      return `${CLOSURE_NOUN[change.kind]} ${daysText(change.date_from, change.date_to)} entfernt`;
+    case 'staff.created':
+      return `${change.person ?? GONE.person} angelegt`;
+    case 'staff.pin_set':
+      return `PIN von ${change.person ?? GONE.person.toLowerCase()} neu gesetzt`;
+    case 'staff.deactivated':
+      return `${change.person ?? GONE.person} deaktiviert`;
+    case 'device.registered':
+    case 'device.revoked': {
+      const kind = change.kind === null ? 'Gerät' : DEVICE_KIND_LABEL[change.kind];
+      const device = change.device === null ? kind : `${kind} „${change.device}“`;
+      return `${capitalized(device)} ${change.type === 'device.registered' ? 'eingerichtet' : 'gesperrt'}`;
+    }
+    case 'menu_item.price_size_assigned': {
+      const size = change.size === null ? 'eine Größe' : `Größe ${change.size}`;
+      return `Einheitspreis von ${change.item ?? GONE.itemAfterAt} gilt jetzt für ${size}`;
+    }
+  }
+}
+
+// Die Bestellung, die eine Zeile öffnet; `null` für eine Zeile ohne Bestellung.
+export function ownerLogOrderId(change: OwnerLogChange): string | null {
+  return 'order' in change ? change.order.id : null;
+}
+
+// Schlüssel der Zeile einer Bestellung (Protokoll und Übersicht), für den Fokus beim Zurückkommen.
+export function orderFocusKey(orderId: string): string {
+  return `order-${orderId}`;
+}
+
+// Wer geändert hat: die Person mit Namen, sonst die Art.
+export function ownerLogWho(actor: OwnerLogActor): string {
+  switch (actor.kind) {
+    case 'staff':
+      return actor.name ?? 'Person';
+    case 'device':
+      return 'Gerät';
+    case 'system':
+      return 'fluvo';
+    case 'voice':
+      return 'KI';
+  }
+}
+
+export const STAFF_ROLE_LABEL: Readonly<Record<UserRole, string>> = {
+  owner: 'Inhaber',
+  annahme: 'Annahme',
+};
+
+// Wer einen Schritt im Verlauf einer Bestellung getan hat: der Name, wo der Server ihn liefert (nur bei den
+// Protokoll-Ereignissen), sonst die Rolle, sonst die Art wie im Verlauf der Annahme. Nie leer, damit ein Vorleser
+// nach „durch“ etwas hört.
+export function ownerOrderWho(actor: OwnerLogActor): string {
+  if (actor.kind !== 'staff') return HISTORY_ACTOR_LABEL[actor.kind];
+  return (
+    actor.name ?? (actor.role === null ? HISTORY_ACTOR_LABEL.staff : STAFF_ROLE_LABEL[actor.role])
+  );
+}
+
+// Kalendertag eines Zeitpunkts in der Zeitzone des Restaurants ('YYYY-MM-DD'), zum Gruppieren nach Tag.
+export function ownerLogDay(iso: string, timezone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(iso));
+}

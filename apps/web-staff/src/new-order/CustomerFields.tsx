@@ -125,7 +125,8 @@ const NOTE_PLACEHOLDER: Readonly<Record<OrderType, string>> = {
 
 // Schritt „Kunde“: Name, bei Abholung und Mitnehmen die Zahlung (nur angezeigt), bei Lieferung die
 // Adresse (`address`), dann die Notiz.
-// Bei Lieferung ist der Abschnitt „Adresse“ Pflicht, sonst gibt es ihn nicht.
+// Bei Lieferung ist der Abschnitt „Adresse“ Pflicht, sonst gibt es ihn nicht. Der Zeit-Abschnitt (`time`) steht nach
+// Name bzw. Adresse wie im Prototyp.
 type CustomerStepProps = (
   | { readonly orderType: 'delivery'; readonly address: ReactNode }
   | { readonly orderType: Exclude<OrderType, 'delivery'>; readonly address?: never }
@@ -141,6 +142,7 @@ type CustomerStepProps = (
   readonly nameRef: RefObject<HTMLInputElement | null>;
   readonly noteRef: RefObject<HTMLTextAreaElement | null>;
   readonly onChange: (field: CustomerField, value: string) => void;
+  readonly time?: ReactNode;
 };
 
 export function CustomerStep(props: CustomerStepProps) {
@@ -207,9 +209,9 @@ export function CustomerStep(props: CustomerStepProps) {
           <FieldError id={ids.nameError} message={errors.name} />
         </div>
       </section>
-      {props.orderType === 'delivery' ? (
-        props.address
-      ) : (
+      {props.orderType === 'delivery' ? props.address : null}
+      {props.time}
+      {props.orderType === 'delivery' ? null : (
         <section className="form__group" aria-labelledby={ids.payment}>
           <h2 className="form__title" id={ids.payment}>
             Zahlung

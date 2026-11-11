@@ -3,9 +3,11 @@ import {
   OPENING_LOOKAHEAD_DAYS,
   type Closure,
   type OpeningHours,
+  type OpeningWindowText,
+  type RestDayReason,
 } from '@fluvo/schemas';
 import { zonedWallTimeToUtc } from './business-date.js';
-import { minutesOfDay } from './time-of-day.js';
+import { clockOfMinutes, minutesOfDay } from './time-of-day.js';
 
 // „Ist zur Zeit X geoeffnet?" (FA-18). Regeln:
 //  - Kalender-Wochentag + Ortszeit in `timezone`; `weekday` 0 = Sonntag … 6 = Samstag.
@@ -109,26 +111,63 @@ function localClock(
   };
 }
 
+function windowText(window: MinuteWindow): OpeningWindowText {
+  return { open: clockOfMinutes(window.open), close: clockOfMinutes(window.close) };
+}
+
+// Das Fenster, das den Zeitpunkt traegt, nach den Regeln oben; `null`, wenn zu ist. Es kann vom Vortag stammen.
+export function windowCarrying(
+  now: Date,
+  timezone: string,
+  openingHours: readonly OpeningWindow[],
+  closures: readonly DatedClosure[],
+): OpeningWindowText | null {
+  const { nowMinutes, todayUtc } = localClock(now, timezone);
+  const today = localDayFromUtcMidnight(todayUtc);
+  const yesterday = localDayFromUtcMidnight(todayUtc - MS_PER_DAY);
+
+  // Heute beginnende Fenster: normal bis `close`, ueber Mitternacht bis Tagesende.
+  const fromToday = windowsForBeginDay(today, openingHours, closures).find((w) =>
+    crossesMidnight(w) ? nowMinutes >= w.open : w.open <= nowMinutes && nowMinutes < w.close,
+  );
+  if (fromToday !== undefined) return windowText(fromToday);
+
+  // Gestern begonnene Fenster ueber Mitternacht reichen bis `close` heute.
+  const fromYesterday = windowsForBeginDay(yesterday, openingHours, closures).find(
+    (w) => crossesMidnight(w) && nowMinutes < w.close,
+  );
+  return fromYesterday === undefined ? null : windowText(fromYesterday);
+}
+
 export function isOpenAt(
   now: Date,
   timezone: string,
   openingHours: readonly OpeningWindow[],
   closures: readonly DatedClosure[],
 ): boolean {
-  const { nowMinutes, todayUtc } = localClock(now, timezone);
-  const today = localDayFromUtcMidnight(todayUtc);
-  const yesterday = localDayFromUtcMidnight(todayUtc - MS_PER_DAY);
+  return windowCarrying(now, timezone, openingHours, closures) !== null;
+}
 
-  // Heute beginnende Fenster: normal bis `close`, ueber Mitternacht bis Tagesende.
-  const openToday = windowsForBeginDay(today, openingHours, closures).some((w) =>
-    crossesMidnight(w) ? nowMinutes >= w.open : w.open <= nowMinutes && nowMinutes < w.close,
-  );
-  if (openToday) return true;
+// Die Fenster, die an einem Kalendertag beginnen, nach Uhrzeit. Ein Fenster mit `open === close` ist nie offen.
+export function openingWindowsOn(
+  date: string,
+  openingHours: readonly OpeningWindow[],
+  closures: readonly DatedClosure[],
+): readonly OpeningWindowText[] {
+  const day = localDayFromUtcMidnight(Date.parse(`${date}T00:00:00.000Z`));
+  return windowsForBeginDay(day, openingHours, closures)
+    .filter((w) => w.open !== w.close)
+    .sort((a, b) => a.open - b.open)
+    .map(windowText);
+}
 
-  // Gestern begonnene Fenster ueber Mitternacht reichen bis `close` heute.
-  return windowsForBeginDay(yesterday, openingHours, closures).some(
-    (w) => crossesMidnight(w) && nowMinutes < w.close,
-  );
+// Warum ein Tag kein Fenster hat: die datierte Ausnahme, sonst der Ruhetag der Woche.
+export function restDayReasonOn(date: string, closures: readonly DatedClosure[]): RestDayReason {
+  for (const closure of closures) {
+    if (closure.date_from > date || date > closure.date_to) continue;
+    if (closure.kind === 'urlaub' || closure.kind === 'feiertag') return closure.kind;
+  }
+  return 'ruhetag';
 }
 
 // Der naechste Fensterbeginn nach `now`, nach denselben Regeln wie `isOpenAt`; `null`, wenn im Vorausblick

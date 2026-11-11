@@ -1,5 +1,5 @@
 import { sql, type Tx } from '@fluvo/db';
-import type { EndReasonActorCount, UnclosedBusinessDay } from '@fluvo/schemas';
+import type { UnclosedBusinessDay, UnclosedEarlier } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
 import { TENANT } from './sql-helpers.js';
 
@@ -28,28 +28,21 @@ export async function listUnclosedBusinessDays(
   return res.rows.map((r) => ({ business_date: r.business_date }));
 }
 
-// Zaehlung je Person fuer den Tagesabschluss, bewusst ohne Vorab-Freigabe oder Warnschwelle (FA-16).
-export async function countEndReasonsByActor(
-  tx: Tx,
-  businessDate: string,
-): Promise<readonly EndReasonActorCount[]> {
-  const res = await tx.execute<{
-    actor: string;
-    ended_unpaid: string | number;
-    cancelled: string | number;
-  }>(sql`
-    select e.actor,
-           count(*) filter (where e.type = 'order.ended_unpaid') as ended_unpaid,
-           count(*) filter (where e.type = 'order.cancelled') as cancelled
-      from order_events e
-      join orders o on o.id = e.order_id
-     where o.business_date = ${businessDate}::date
-       and e.type in ('order.ended_unpaid', 'order.cancelled')
-     group by e.actor
+// Dieselbe Menge wie `listUnclosedBusinessDays`, nur als Anzahl und aeltester Tag: Der Hinweis braucht nicht jeden Tag,
+// und die Antwort bleibt klein, auch wenn lange nicht abgeschlossen wurde. `today` ist der laufende Geschaeftstag.
+export async function readUnclosedEarlier(tx: Tx, today: string): Promise<UnclosedEarlier | null> {
+  const res = await tx.execute<{ count: string | number; oldest: string | null }>(sql`
+    select count(distinct o.business_date) as count, min(o.business_date)::text as oldest
+      from orders o
+     where o.tenant_id = ${TENANT}
+       and o.business_date < ${today}::date
+       and not exists (
+         select 1 from business_day_closings c
+          where c.tenant_id = o.tenant_id and c.business_date = o.business_date
+       )
   `);
-  return res.rows.map((r) => ({
-    actor: r.actor,
-    ended_unpaid: Number(r.ended_unpaid),
-    cancelled: Number(r.cancelled),
-  }));
+  const row = res.rows[0];
+  if (row === undefined) throw new Error('readUnclosedEarlier: keine Zaehlzeile');
+  const count = Number(row.count);
+  return count === 0 || row.oldest === null ? null : { count, oldest: row.oldest };
 }

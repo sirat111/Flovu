@@ -440,6 +440,7 @@ describe('order-draft: Noch ein Stück', () => {
       variantId: LARGE_23,
       quantity: 1,
       optionIds: [],
+      removedIngredientIds: [],
       note: '',
     });
     expect(next.group.selected).toBe(pieceId(next.group, 1));
@@ -556,7 +557,15 @@ describe('order-draft: gleiche Stücke bündeln', () => {
   });
 
   it('vergleicht Extras als Menge, unabhängig von der Reihenfolge', () => {
-    const base = { lineId: 'a', itemId: ITEM_23, variantId: LARGE_23, quantity: 1, note: '' };
+    const base = {
+      lineId: 'a',
+      itemId: ITEM_23,
+      variantId: LARGE_23,
+      quantity: 1,
+      choiceIds: [],
+      removedIngredientIds: [],
+      note: '',
+    };
 
     expect(
       sameLine({ ...base, optionIds: [CHEESE, ONION] }, { ...base, optionIds: [ONION, CHEESE] }),
@@ -649,6 +658,25 @@ describe('order-draft: Stücke und Ablehnungen', () => {
     expect(next.draft.submission).toMatchObject({
       kind: 'editing',
       rejection: { error: 'invalid_input', paths: ['items.2.quantity'] },
+    });
+  });
+
+  it('schiebt die Zeichen-Pfade mit den Pfaden nach', () => {
+    const two = ok(addItem(large23Times(2), ITEM_41, ONLY_41));
+    const sent = submitDraft(two, null);
+    if (!sent.ok) throw new Error('test setup: submit');
+    const draft = applySendOutcome(sent.draft, sent.body, {
+      status: 'rejected',
+      error: 'invalid_input',
+      paths: ['items.0.quantity', 'items.1.note'],
+      formatPaths: ['items.1.note'],
+    });
+
+    const next = step(addPieceOption(draft, opened(draft), CHEESE, CARD));
+
+    expect(next.draft.submission).toMatchObject({
+      kind: 'editing',
+      rejection: { paths: ['items.2.note'], formatPaths: ['items.2.note'] },
     });
   });
 

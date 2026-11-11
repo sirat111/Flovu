@@ -25,6 +25,7 @@ function accepted(): PreviewOrderResult {
     },
     verdict: { ok: true },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -178,11 +179,9 @@ describe('useOrderPreview: Antworten einer verworfenen Generation', () => {
 
 describe('useOrderPreview: Lieferung ohne Ort', () => {
   const PLACE = {
-    place_id: '0d1d0d1d-0d1d-4d1d-8d1d-0000000000a1',
-    display_name: 'Altdorf (erfunden)',
+    zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-0000000000a1',
+    name: 'Altdorf (erfunden)',
     postal_code: '99911',
-    district: 'Altdorf (erfunden)',
-    zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-0000000000a2',
   };
 
   function awaitingPlace(): PreviewOrderResult {
@@ -196,6 +195,7 @@ describe('useOrderPreview: Lieferung ohne Ort', () => {
       },
       verdict: { ok: false, incomplete: 'delivery_place_missing' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };

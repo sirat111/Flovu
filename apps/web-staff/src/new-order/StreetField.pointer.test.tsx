@@ -20,21 +20,21 @@ const LINIENWEG: StreetSuggestion = StreetSuggestionSchema.parse({
   city: 'Vorschlagsstadt (erfunden)',
   district: null,
   postal_code: '99911',
-  place_id: null,
+  zone_id: null,
 });
 const LINDENALLEE: StreetSuggestion = StreetSuggestionSchema.parse({
   street: 'Lindenallee (erfunden)',
   city: 'Vorschlagsstadt (erfunden)',
   district: null,
   postal_code: '99912',
-  place_id: null,
+  zone_id: null,
 });
 const LINDENHOF: StreetSuggestion = StreetSuggestionSchema.parse({
   street: 'Lindenhof (erfunden)',
   city: 'Vorschlagsstadt (erfunden)',
   district: null,
   postal_code: '99913',
-  place_id: null,
+  zone_id: null,
 });
 
 // Zu „Lin“ drei Vorschläge, zu längeren Anfängen nur die Linden-Straßen ohne den Linienweg.

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OrderIdSchema } from './order-id.js';
 import { ActorSchema } from './actor.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { NonNegativeCentsSchema } from './money.js';
@@ -11,7 +12,7 @@ export type ReprintDecision = z.infer<typeof ReprintDecisionSchema>;
 
 export const ReprintDecisionInputSchema = z
   .object({
-    order_id: z.uuid(),
+    order_id: OrderIdSchema,
     actor: ActorSchema,
     decision: ReprintDecisionSchema,
     // Betrag des bereits gedruckten Bons. Kommt von aussen, weil nur die Druck-Stufe weiss, was auf dem
@@ -24,7 +25,15 @@ export const ReprintDecisionInputSchema = z
   .strict();
 export type ReprintDecisionInput = z.infer<typeof ReprintDecisionInputSchema>;
 
-export const ReprintDecisionErrorSchema = z.enum(['not_found', 'invalid_input']);
+// `replay_mismatch`: Der Schluessel wurde schon benutzt, aber mit einer anderen Wahl oder einem anderen
+// gedruckten Betrag; ein Erfolg verloere die neue Wahl still. `idempotency_key_reused`: Der Schluessel gehoert
+// schon zu einer anderen Bestellung oder einem anderen Befehl.
+export const ReprintDecisionErrorSchema = z.enum([
+  'not_found',
+  'replay_mismatch',
+  'idempotency_key_reused',
+  'invalid_input',
+]);
 export type ReprintDecisionError = z.infer<typeof ReprintDecisionErrorSchema>;
 
 const ReprintDecisionOkSchema = z

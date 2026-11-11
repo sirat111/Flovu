@@ -24,6 +24,7 @@ import {
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
 import { withExtra, withNote } from './draft-lines.test-support';
+import { LINE_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Stücke im Positionsblatt (Prototyp annahme-bestellung, `lineSheet`): Das Blatt zieht alle Positionen
 // desselben Gerichts als einzelne Stücke zusammen. Größe, Extras und Notiz wirken auf das gewählte Stück
@@ -86,6 +87,7 @@ const FUNGHI_ITEM = {
       surcharges: [{ variant_id: FUNGHI_LARGE, surcharge_cents: 400 }],
     },
   ],
+  ingredients: [],
 };
 
 function menuWith(available: boolean): OrderingMenu {
@@ -103,6 +105,7 @@ function menuWith(available: boolean): OrderingMenu {
             available: true,
             variants: [{ id: COLA_ONLY, name: '0,33 l', price_cents: 250 }],
             options: [],
+            ingredients: [],
           },
         ],
       },
@@ -138,6 +141,7 @@ function byKarte(quote: OrderQuoteDraft): PreviewOrderResult {
       line_total_cents: each * item.quantity,
       tax_cents: 0,
       options_snapshot: options,
+      ...LINE_WITHOUT_REMOVALS,
     };
   });
   const subtotal = lines.reduce((sum, line) => sum + line.line_total_cents, 0);
@@ -161,6 +165,7 @@ function byKarte(quote: OrderQuoteDraft): PreviewOrderResult {
       },
       verdict: { ok: true },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     }),
   };
@@ -842,6 +847,12 @@ describe('NewOrderPage: Beträge der Stücke', () => {
         },
         verdict: { ok: false, error: 'item_unavailable' },
         contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
         manual_total: null,
       }),
     });

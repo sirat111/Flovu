@@ -7,6 +7,7 @@ import {
   type OrderQuoteDraft,
 } from '@fluvo/schemas';
 import { createNewOrderApi } from './new-order';
+import { LINE_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
 // Lesewege der Seite „Neue Bestellung“ (Muster wie api/orders.ts): die Karte (`GET /api/menu`) und die
 // Vorschau (`POST /api/orders/preview`). Same-origin `fetch` mit Zeitlimit, jede 200-Antwort an der
@@ -73,6 +74,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: VARIANT_ID, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -103,6 +105,7 @@ const PREVIEW: OrderPreviewResponse = OrderPreviewResponseSchema.parse({
           line_total_cents: 2300,
           tax_cents: 150,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         },
       ],
       item_totals: [{ item_id: ITEM_ID, total_cents: 2300 }],
@@ -113,6 +116,7 @@ const PREVIEW: OrderPreviewResponse = OrderPreviewResponseSchema.parse({
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
   manual_total: null,
 });
 
@@ -202,6 +206,7 @@ describe('new-order API: previewOrder', () => {
       },
       verdict: { ok: true },
       contact_name_expected: false,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     };
     const api = createNewOrderApi(stubFetch(() => jsonResponse(200, contradicting)).fetchImpl);

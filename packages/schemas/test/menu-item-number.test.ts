@@ -27,7 +27,7 @@ const validCreate = {
   category_id: CATEGORY_ID,
   name: 'Pizza Salami (erfunden)',
   tax_rate: 'standard',
-  variants: [{ name: 'klein', price_cents: 795 }],
+  default_price_cents: 795,
 } as const;
 
 describe('MenuItemSchema — optional item_number (text, 1–16)', () => {

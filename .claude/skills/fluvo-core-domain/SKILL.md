@@ -53,7 +53,7 @@ Regeln:
 
 ## Befehle und Events
 
-Jede Änderung ist ein Befehl im Kern: `createOrder`, `amendOrder`, `completeDeliveryAddress`, `recordReprintDecision`, `advanceOrder`, `cancelOrder`, `settleShift`, … Ein Befehl
+Jede Änderung ist ein Befehl im Kern: `createOrder`, `amendOrder`, `completeDeliveryAddress`, `changeOrderNote`, `recordReprintDecision`, `advanceOrder`, `cancelOrder`, `settleShift`, … Ein Befehl
 1. validiert (Zod-Schema + Domänenregeln),
 2. ändert den Zustand **und** schreibt das Event in `order_events` — in **derselben Transaktion**,
 3. gibt das Ergebnis zurück.
@@ -73,7 +73,7 @@ Event-Felder: `id`, `tenant_id`, `seq` (Sequenz **je Bestellung** — bestimmt d
 - **DB-Invariante:** CHECK `order_events_seq_order_ck`: `(order_id is null) = (seq is null)` — `seq` ist genau dann gesetzt, wenn `order_id` gesetzt ist.
 - **Idempotenz** (`order_events_tenant_idempotency_uq`, `23505` auf diesem Constraint): Gleicher `idempotency_key` **und** gleicher `type` **und** gleiche `order_id` → das vorhandene Ereignis wird als `already_recorded` zurückgegeben (**wirkungslos**, kein Fehler, keine neue `seq`; K3/FA-06 4c). Weicht bei gleichem Schlüssel `type` oder `order_id` ab, ist der Schlüssel für ein **anderes** Ereignis vergeben → **laut scheitern** (Exception, Programmierfehler, `security.md`); kein typisiertes Ergebnis. Die **Payload wird nicht verglichen** — ihre Form je Ereignistyp kommt erst mit K6.
 
-Ereignisnamen (K3, vorläufig bis K6): `order.created`, `order.acknowledged` (menschliche Quittierung), `order.printed_unacknowledged` (2-Minuten-Notdruck — eigenes Ereignis, nicht `acknowledged`), `order.paid`/`payment.captured` (an einen Zahlungssatz gebunden, entkoppelt von der Erfüllungskante), `order.amended` (AP-023), `order.reprint_decision` (AP-023), `order.delivered`, `order.handed_over`, `order.cancelled`, `order.ended_unpaid`, `consent.recorded`, `consent.revoked`. Namen sind bedeutungsstabil (`order.delivered` = „Lieferung abgeschlossen", auch wenn später `out_for_delivery` davorsteht). Die **`OrderEventType`-Union wächst je Scheibe** — in AP-017 nur die entschiedenen Namen (`order.created`, `consent.recorded`). Die Spalte `type` ist **`text` ohne Werte-CHECK** (architect-Entscheidung 3); der Grenzschutz ist die **Zod-Union**, nicht die DB.
+Ereignisnamen (K3, vorläufig bis K6): `order.created`, `order.acknowledged` (menschliche Quittierung), `order.printed_unacknowledged` (2-Minuten-Notdruck — eigenes Ereignis, nicht `acknowledged`), `order.paid`/`payment.captured` (an einen Zahlungssatz gebunden, entkoppelt von der Erfüllungskante), `order.amended` (AP-023), `order.reprint_decision` (AP-023), `order.delivery_address_completed` (AP-078), `order.note_changed` (AP-071), `order.delivered`, `order.handed_over`, `order.cancelled`, `order.ended_unpaid`, `consent.recorded`, `consent.revoked`. Namen sind bedeutungsstabil (`order.delivered` = „Lieferung abgeschlossen", auch wenn später `out_for_delivery` davorsteht). Die **`OrderEventType`-Union wächst je Scheibe** — in AP-017 nur die entschiedenen Namen (`order.created`, `consent.recorded`). Die Spalte `type` ist **`text` ohne Werte-CHECK** (architect-Entscheidung 3); der Grenzschutz ist die **Zod-Union**, nicht die DB.
 
 ### Kern-Befehle: core → db, `tx`/`now`/`newId` hereingereicht (ADR 0020, AP-018)
 
@@ -90,6 +90,8 @@ Ereignisnamen (K3, vorläufig bis K6): `order.created`, `order.acknowledged` (me
 ### Karten-Ereignisse `menu_item.*` (AP-018)
 
 Das Event-Log trägt auch Ereignisse **ohne Bestellbezug**: `menu_item.created` (Payload `item_id`, `variant_ids`, `tax_rate`, `allergens`), `.archived`, `.restored`, `.availability_changed`, `.price_changed` (Payload `variant_id`, `from`/`to`), `.tax_rate_changed`, `.allergens_changed`. Diese tragen **kein `order_id`/`seq`** (CHECK `(order_id is null) = (seq is null)`) und **keinen `idempotency_key`** — das Ergebnis von `appendOrderEvent` ist hier bedeutungslos (kein `already_recorded`, keine `seq`); die Idempotenz steckt in der Zustandsprüfung (`changed`). Nur IDs und betriebliche Werte in den Payloads, **keine Personendaten**. (Der Typname `OrderEventType` ist dadurch zu eng → Umbenennung erwägen, `open-questions.md` Q41.)
+
+Ebenso ohne Bestellbezug die **Zutatenpflege** (AP-094, ADR 0049, Befehle `createMenuItemIngredient`/`updateMenuItemIngredient`/`archiveMenuItemIngredient`, nur Inhaber über `assertMenuEditRole(role, 'edit_ingredients')`): `menu_ingredient.created` (Payload `item_id`, `ingredient_id`, `credit_cents`), `.updated` (`item_id`, `ingredient_id`, `name_changed`, `credit_from`, `credit_to`), `.archived` (`item_id`, `ingredient_id`) — **nie der Name**, damit das Protokoll unveränderlich bleibt und der Name pflegbar.
 
 ### AP-022: Zustandsübergänge `advanceOrder`/`cancelOrder` (`packages/core`)
 
@@ -113,6 +115,16 @@ Eine **Änderung ist kein Zustandsübergang:** die Bestellung bleibt `received`,
 - **Adresse/Notiz (Klasse a):** Wechsel zu Lieferung mit Adresse schreibt `order_customer_details.delivery_*` per **Upsert** (die a-Zeile kann fehlen; `GRANT UPDATE`, ADR 0022 Punkt 4) — **nie** im Ereignis ([FEST 8]). Die alte Adresse beim Wechsel zu Abholung wird (noch) nicht geräumt (Datensparsamkeit, Privacy-Scheibe).
 - **Ereignis & Idempotenz:** genau ein `order.amended` mit personenfreier Payload `{ from_revision, to_revision, from_total_cents, to_total_cents, manual_total_cleared }` (Summen = zahlbar; `manual_total_cleared` seit AP-077). Idempotenz-Vorabprüfung über `order_events.idempotency_key`, **eingegrenzt** auf diese Bestellung + `order.amended` (Treffer mit abweichender Bestellung/Art → **laut werfen**, wie `appendOrderEvent`); Treffer → `{ changed: false }` ohne zweite Fassung/zweites Ereignis, die `below_minimum_order`-Warnung wird beim Replay aus der gespeicherten `order_revisions`-Fassung **neu abgeleitet** (nicht still `[]`). `SELECT … FOR UPDATE` auf die Bestellzeile serialisiert gleichzeitige Änderungen; das bedingte Kopf-`UPDATE … WHERE status = from AND current_revision = alt` darf nie 0 Zeilen treffen (sonst Invariante → werfen).
 - **`recordReprintDecision(tx, input, deps)`** ist ein **eigener**, schlanker Befehl (nicht Teil von `amendOrder`, ADR 0022 Punkt 9): protokolliert die Wahl aus dem nicht wegklickbaren Hinweis nach Betragsänderung eines gedruckten Liefer-Bons — ein Ereignis `order.reprint_decision` (`decision: printed | driver_informed`, `from_total_cents` als Parameter bis zur Druck-Stufe, **`to_total_cents` serverseitig** aus `orders.total_cents`). Kein Statuswechsel, keine Kopfänderung; `idempotency_key` Pflicht. Der Hinweis selbst ist Oberfläche (Druck-/UI-Stufe); der Befehl schreibt nur, wenn aufgerufen.
+- **Optimistische Sperre `expected_revision`** (ADR 0022 Nachtrag 2026-11-05): `amendOrder` nimmt optional `expected_revision`. Die `FOR UPDATE`-Zeilensperre verhindert zwar doppelte `revision`-Vergabe, aber die zweite Änderung überschreibt sonst die erste still. Nennt die Eingabe die Fassung, auf der sie beruht, und ist das nicht mehr die gültige, lehnt der Befehl **unter der Sperre** mit `revision_changed` ab (HTTP 409, nichts geschrieben) — geprüft **nach** `not_found`, Wiederholung (`changed:false`) und `not_amendable`. Fehlt das Feld, gewinnt wie bisher die letzte Änderung. Eine Adressänderung an einer bestehenden Lieferung läuft weiter über `amendOrder` (seit AP-071 per Test belegt).
+
+### AP-071: Notiz ändern — `changeOrderNote` ([ADR 0022](../../../docs/decisions/0022-bestellung-aendern-fassungen-spaltengrant.md), Nachtrag 2026-11-05)
+
+Muster wie `completeDeliveryAddress`: Eine Notiz bestimmt keinen Betrag, also **kein** `amendOrder` mit Fassung, sondern ein eigener Befehl.
+
+- **Keine Fassung, kein Kopf, kein Preis:** schreibt nur `order_customer_details.note` (Upsert, weil Mitnehmen keine Kundenzeile hat) und ein leeres Ereignis `order.note_changed`. Ein gesetzter Gesamtpreis bleibt. Der Text steht **nie** im Ereignis ([FEST 8], ADR 0016); `null` räumt die Notiz. Grenzen wie beim Anlegen (`MAX_NOTE_LENGTH`), Nullbyte abgelehnt.
+- **Recht** über `mayAmend` (offen via `OPEN_STATES`, keine Zahlung erfasst), sonst `not_amendable`. Rolle/Akteur setzt der Server, nie der Body.
+- **Reihenfolge unter der Zeilensperre:** `not_found` → Idempotenz-Replay über `order_events.idempotency_key` (gleicher Text → `changed:false`, anderer Text → `replay_mismatch`, Treffer für andere Bestellung/Art → werfen) → `not_amendable` → gleicher Text wie gespeichert → `changed:false` → sonst schreiben. Der Vergleich läuft gegen die Zeile, weil das Ereignis den Text (auch keinen Hash) nicht trägt.
+- Route `POST /orders/:id/note`; `amendOrder` mit `items` ersetzt die Notiz weiter als Teil der Fassung.
 
 ### AP-032: Positionsnotiz und Artikelsuche (`packages/core`)
 
@@ -183,6 +195,16 @@ Der `delivery`-Zweig verzweigt **nur** an `order_type`, nie an `channel` (Regel 
 - **Neuer typisierter Fehler `price_missing`** (Extra gefunden, aber **kein Aufpreissatz** für die gewählte Größe — **kein stilles 0 €**). Unbekannt/fremd/artikelfremd/archiviert → `not_found`; **`not_found` gewinnt vor `price_missing`**.
 - Tabellen `menu_options` (Extras ohne Preis) / `menu_option_variant_prices` (Migration `0004`, RLS, Laufzeitrolle **nur SELECT**); die Preiszeile trägt `item_id` und **dreispaltige** FKs (Extra und Variante nur zum **selben Artikel**), `surcharge_cents ≥ 0`, `unique (tenant_id, option_id, variant_id)`; in `0004` auch `unique (tenant_id, item_id, id)` auf `menu_item_variants` nachgezogen. **Nicht in dieser Scheibe:** Pflegebefehl, Mengen je Extra, Pflicht-/Auswahlgruppen, kostenlose Abwahl, eigener Steuersatz je Extra, Extras im Karten-Leseweg (Q37).
 
+### AP-075: „Ohne"-Zutaten mit Ausgleich ([ADR 0049](../../../docs/decisions/0049-ohne-zutaten-ausgleich.md), `order-pricing.ts`/`order-lines.ts`)
+
+Weglassen allein macht nicht billiger; eine weggelassene Zutat gleicht Extras aus, höchstens bis zu deren Wert. Inhaber legt Zutaten und Ausgleich je **Gericht und Zutat** fest (Pflege-Seite AP-094).
+
+- **Stammdaten je Gericht:** `menu_item_ingredients` mit flachem `credit_cents` je (Gericht, Zutat), ≥ 0 (auch 0); „Entfernen" = archivieren; nichts hinterlegt = kein Ausgleich. Keine Kopplung an ein Extra.
+- **Eingabe:** eine Position trägt optional `removed_ingredient_ids` (UUIDs, max 20, duplikatfrei → `invalid_input`) — nur die Auswahl, nie den Betrag. Die KI bekommt das Feld erst mit der Voice-Scheibe ([FEST 11]).
+- **Rechnung (`creditCentsOf`):** `Ausgleich = min(Σ credit_cents der weggelassenen Zutaten, Σ Aufpreise der Extras der gewählten Größe)`; effektiver Stückpreis `Variantenpreis + Σ Aufpreise − Ausgleich`, nie unter den Variantenpreis. Der flache Ausgleich ist größenunabhängig; größenabhängig wird er nur durch die Kappung gegen die Aufpreise.
+- **Eine Rechnung, ein Eingang:** `resolveLineRemovals`/`resolveOrderLines` und `freezeOrderLines` für Vorschau, `createOrder` und `amendOrder` identisch. Fehler wie bei Extras: unbekannte/fremde/artikelfremde/archivierte Zutat → `not_found`.
+- **Eingefroren in `order_items`** (append-only): `removals_snapshot` (`{name, credit_cents}`, deterministisch sortiert) und `credit_cents` (gekappt, je Stück), damit `line_total = (unit_price + Σ Aufpreis − credit) × quantity` selbsttragend bleibt. In den Lese-/Beleg-Schemas Pflicht ohne Vorgabewert; die Beleg-Form rechnet `line_total` nach, die Kappung bleibt allein im Kern.
+
 ### AP-077: Personen-Ausnahmen an `createOrder` — Gesamtpreis von Hand ([ADR 0048](../../../docs/decisions/0048-preis-ausnahme-merkmal-im-anlege-ereignis.md))
 
 Muster für jede Ausnahme, die nur ein Mensch auslösen darf (Mindestwert-Ausnahme `waive_minimum_order`, gesetzter Gesamtpreis `manual_total_cents`, künftige weitere):
@@ -228,7 +250,7 @@ Zweite Kernressource, genau eine Wahrheit. Jeder Verbraucher (KI-Prompt, Website
 
 ### Struktur und Regeln (AP-018)
 
-- Tabellen `menus` (genau eine je Tenant, `unique (tenant_id)`), `menu_categories`, `menu_items` (**ohne** Preisfeld), `menu_item_variants` (`price_cents`). Preis hängt **immer** an der (Standard-)Variante — **jeder Artikel hat mindestens eine Variante** (K5, Runde 55). Ohne jeden Preis entsteht keine Variante → `createMenuItem` legt den Artikel nicht an (`price_missing`).
+- Tabellen `menus` (genau eine je Tenant, `unique (tenant_id)`), `menu_categories`, `menu_items` (**ohne** Preisfeld), `menu_item_variants` (`price_cents`), `menu_item_ingredients` (Zutaten je Gericht mit `credit_cents` für „Ohne", AP-075). Preis hängt **immer** an der (Standard-)Variante — **jeder Artikel hat mindestens eine Variante** (K5, Runde 55). Ohne jeden Preis entsteht keine Variante → `createMenuItem` legt den Artikel nicht an (`price_missing`).
 - **„Entfernen" = archivieren** (`archived_at`): archiviert bleibt alles erhalten, die Karten-Leseabfrage (`listMenuForOrdering`) filtert `archived_at is not null` **heraus**. **Wiederherstellen nur Inhaber.** Endgültig gelöscht wird nichts → `fluvo_app` hat auf den Karten-Tabellen `SELECT`/`INSERT`/`UPDATE`, **kein DELETE**.
 - **„Momentan aus"** (`available=false`) bleibt in der Leseabfrage sichtbar (nur markiert), kein automatisches Zurücksetzen.
 - **Steuersatz** `tax_rate` ist eine Literal-Union (`standard | reduced`), in der DB `text` mit **CHECK** `tax_rate in ('standard','reduced')`; Grenzschutz bleibt die Zod-Union. **Allergene** sind die feste Liste der **14 LMIV-Allergene** (`packages/schemas/src/allergen`), kein Freitext.

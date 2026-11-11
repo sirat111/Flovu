@@ -62,6 +62,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
 
   await page
@@ -181,8 +182,10 @@ test.describe('Annahme · Heute', () => {
     await expect(rowWith(page, CANCELLED)).toContainText('Kunde hat abgesagt');
     await expect(rowWith(page, UNPAID)).toContainText('Nicht abgeholt');
 
-    // Die unvollständige Bestellung steht als Hinweis ohne Personendaten, nicht in der Tabelle.
-    await expect(page.getByText(/Bitte ansehen: Bestellung \d+/)).toBeVisible();
+    // Die unvollständige Bestellung steht nicht in der Tabelle, sondern als Hinweis ohne Nummer oder Daten.
+    await expect(
+      page.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeVisible();
     await expect(page.getByText(INCOMPLETE)).toHaveCount(0);
 
     // Keine Rufnummer und keine Tagessumme auf der Seite.
@@ -492,7 +495,7 @@ test.describe('Annahme · Heute · Suche', () => {
     await expectTermNotStored(page, spellings(term));
   });
 
-  test('ein Treffer, der nur unter „Bitte ansehen" steht, wird mit seiner Nummer gemeldet', async ({
+  test('ein Treffer auf die unvollständige Bestellung sagt, dass sie nicht angezeigt werden kann', async ({
     page,
   }) => {
     await signIn(page, seed);
@@ -500,7 +503,12 @@ test.describe('Annahme · Heute · Suche', () => {
 
     await searchbox(page).fill('23125 107');
 
-    await expect(page.getByText(/Treffer unter .Bitte ansehen.: Bestellung \d+/)).toBeVisible();
+    await expect(
+      page.getByText(
+        'Zu „23125 107“ gibt es eine Bestellung, die nicht angezeigt werden kann – Inhaber verständigen.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByText(/neuer als die Liste/)).toHaveCount(0);
     await expect(page.getByText(INCOMPLETE)).toHaveCount(0);
   });
 
@@ -540,7 +548,12 @@ test.describe('Annahme · Heute · Suche', () => {
 
       await searchbox(page).fill('Zzqx');
 
-      await expect(page.getByText(/Keine Bestellung zu „Zzqx“/)).toBeVisible();
+      // Die Testdaten enthalten eine nicht anzeigbare Bestellung: Der Satz behauptet deshalb nicht „Keine Bestellung“.
+      await expect(
+        page.getByText(
+          /Keine angezeigte Bestellung zu „Zzqx“\. Eine Bestellung kann nicht angezeigt werden/,
+        ),
+      ).toBeVisible();
       await expect(page.getByRole('table')).toHaveCount(0);
       await expectNoAxeViolations(page);
     });
@@ -629,11 +642,11 @@ test.describe('Annahme · Heute · Suche', () => {
       .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen bei 320 px mit Suche' })
       .toBe(true);
 
-    // Ein langer Begriff ohne Leerzeichen steht im Satz „Keine Bestellung zu „…““ und muss umbrechen.
+    // Ein langer Begriff ohne Leerzeichen steht im Satz „Keine angezeigte Bestellung zu „…““ und muss umbrechen.
     const longTerm = 'Zzqxyzzqxyzzqxyzzqxyzzqxyzzqxyzzqxyzzqx';
     await searchbox(page).fill(longTerm);
     await expect(
-      page.getByText(`Keine Bestellung zu „${longTerm}“`, { exact: false }),
+      page.getByText(`Keine angezeigte Bestellung zu „${longTerm}“`, { exact: false }),
     ).toBeVisible();
     await expect
       .poll(() => noHScroll(page), { message: 'kein waagerechtes Scrollen mit langem Begriff' })
@@ -646,9 +659,13 @@ test.describe('Annahme · Heute · Suche', () => {
       await signIn(page, seed);
       await openToday(page);
 
-      // Treffer nur unter „Bitte ansehen“ (Seed: Rufnummer …107 der unvollständigen Bestellung).
+      // Treffer, der nicht angezeigt werden kann (Seed: Rufnummer …107 der unvollständigen Bestellung).
       await searchbox(page).fill('23125 107');
-      await expect(page.getByText(/Treffer unter .Bitte ansehen.: Bestellung \d+/)).toBeVisible();
+      await expect(
+        page.getByText(
+          'Zu „23125 107“ gibt es eine Bestellung, die nicht angezeigt werden kann – Inhaber verständigen.',
+        ),
+      ).toBeVisible();
       await expectNoAxeViolations(page);
 
       // Ohne Verbindung zur Suche: Hinweis „Rufnummer nicht durchsucht“.
@@ -921,7 +938,17 @@ test.describe('Annahme · Heute · Detailblatt', () => {
     const number = await orderNumberOf(page, CANCELLED);
     await openSheetOf(page, CANCELLED);
 
+    // Nach dem Neuladen muss die Tagesliste geladen sein, bevor Escape schließt: Der Fokus geht nach dem
+    // Schließen auf den Knopf der Zeile und nur auf die Überschrift, solange die Zeile noch fehlt
+    // (`use-today-sheet`). Darum auf die Antwort der Tagesliste warten, nicht auf eine feste Zeit.
+    const dayList = page.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname.endsWith('/api/orders') &&
+        new URL(res.url()).searchParams.get('view') === 'day' &&
+        res.status() === 200,
+    );
     await page.reload();
+    await dayList;
 
     const dialog = page.getByRole('dialog', { name: `Bestellung ${number}` });
     await expect(dialog.getByRole('heading', { name: `Bestellung ${number}` })).toBeFocused();

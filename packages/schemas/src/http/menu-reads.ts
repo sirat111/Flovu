@@ -2,11 +2,14 @@ import { z } from 'zod';
 import {
   MAX_ITEM_NUMBER_LENGTH,
   MenuCategorySchema,
+  MenuItemIngredientSchema,
   MenuItemSchema,
   MenuItemVariantSchema,
   MenuOptionSchema,
   MenuOptionVariantPriceSchema,
 } from '../menu.js';
+import { MAX_CHOICE_GROUPS, MAX_CHOICES_PER_GROUP } from '../create-order.js';
+import { NonNegativeCentsSchema } from '../money.js';
 import { StoredIdSchema } from './read-shared.js';
 
 // Lesewege der Annahme zum Bestellen: die Karte (`GET /menu`) und die Artikelsuche
@@ -38,6 +41,30 @@ export const OrderingMenuOptionSchema = MenuOptionSchema.pick({ name: true })
   .strict();
 export type OrderingMenuOption = z.infer<typeof OrderingMenuOptionSchema>;
 
+// Der Ausgleich ist nur Anzeige: Was abgezogen wird, nennt allein die Rechnung (ADR 0049 Punkt 6).
+export const OrderingMenuIngredientSchema = MenuItemIngredientSchema.pick({
+  name: true,
+  credit_cents: true,
+})
+  .extend({ id: StoredIdSchema })
+  .strict();
+export type OrderingMenuIngredient = z.infer<typeof OrderingMenuIngredientSchema>;
+
+// Pflicht-Auswahl am Gericht (ADR 0055): eine Wahlgruppe mit ihren aktiven Optionen. Eine Gruppe ohne Option bietet
+// die Karte nicht an; das Gericht steht dann unter `incomplete`.
+export const OrderingMenuChoiceSchema = z
+  .object({ id: StoredIdSchema, name: z.string().min(1), surcharge_cents: NonNegativeCentsSchema })
+  .strict();
+export type OrderingMenuChoice = z.infer<typeof OrderingMenuChoiceSchema>;
+export const OrderingMenuChoiceGroupSchema = z
+  .object({
+    id: StoredIdSchema,
+    name: z.string().min(1),
+    choices: z.array(OrderingMenuChoiceSchema).min(1).max(MAX_CHOICES_PER_GROUP).readonly(),
+  })
+  .strict();
+export type OrderingMenuChoiceGroup = z.infer<typeof OrderingMenuChoiceGroupSchema>;
+
 function duplicates(ids: readonly string[]): number[] {
   const seen = new Set<string>();
   const repeated: number[] = [];
@@ -55,6 +82,14 @@ export const OrderingMenuItemSchema = MenuItemSchema.pick({ name: true, availabl
     // Ein Artikel ohne Groesse steht nicht hier, sondern unter `incomplete`.
     variants: z.array(OrderingMenuVariantSchema).min(1).readonly(),
     options: z.array(OrderingMenuOptionSchema).readonly(),
+    // Leer heisst: Fuer dieses Gericht ist keine Zutat festgelegt.
+    ingredients: z.array(OrderingMenuIngredientSchema).readonly(),
+    // Je Gruppe genau eine Wahl ist Pflicht. Ein Lesestand von vor der Wahl kennt keine (ADR 0051, 0055).
+    choice_groups: z
+      .array(OrderingMenuChoiceGroupSchema)
+      .max(MAX_CHOICE_GROUPS)
+      .readonly()
+      .default([]),
   })
   .strict()
   .superRefine((item, ctx) => {
@@ -70,6 +105,13 @@ export const OrderingMenuItemSchema = MenuItemSchema.pick({ name: true, availabl
         code: 'custom',
         path: ['options', index, 'id'],
         message: 'extra listed twice',
+      });
+    }
+    for (const index of duplicates(item.ingredients.map((i) => i.id))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ingredients', index, 'id'],
+        message: 'ingredient listed twice',
       });
     }
     // Aufpreise nur fuer Groessen desselben Artikels, je Groesse hoechstens einer.
@@ -100,6 +142,8 @@ export type OrderingMenuCategory = z.infer<typeof OrderingMenuCategorySchema>;
 export const IncompleteMenuItemSchema = z.discriminatedUnion('problem', [
   z.object({ item_id: StoredIdSchema, problem: z.literal('no_size') }).strict(),
   z.object({ item_id: StoredIdSchema, problem: z.literal('invalid_item') }).strict(),
+  // Eine Wahlgruppe ohne aktive Option (ADR 0055): Die Pflicht-Auswahl liesse sich nicht treffen.
+  z.object({ item_id: StoredIdSchema, problem: z.literal('no_choice') }).strict(),
   z
     .object({
       item_id: StoredIdSchema,
@@ -115,6 +159,14 @@ export const IncompleteMenuItemSchema = z.discriminatedUnion('problem', [
       problem: z.literal('invalid_option'),
     })
     .strict(),
+  // Eine kaputt gepflegte Zutat faellt einzeln heraus; das Gericht bleibt ohne sie bestellbar.
+  z
+    .object({
+      item_id: StoredIdSchema,
+      ingredient_id: StoredIdSchema,
+      problem: z.literal('invalid_ingredient'),
+    })
+    .strict(),
   // Eine kaputt gepflegte Kategorie nimmt ihre Artikel von der Karte, nicht die Karte.
   z
     .object({
@@ -128,9 +180,9 @@ export type IncompleteMenuItem = z.infer<typeof IncompleteMenuItemSchema>;
 
 // Eindeutiger Schluessel eines Eintrags — auch fuer das einmalige Log der Route.
 export function incompleteMenuItemKey(entry: IncompleteMenuItem): string {
-  return 'option_id' in entry
-    ? `${entry.item_id}:${entry.option_id}:${entry.problem}`
-    : `${entry.item_id}:${entry.problem}`;
+  if ('option_id' in entry) return `${entry.item_id}:${entry.option_id}:${entry.problem}`;
+  if ('ingredient_id' in entry) return `${entry.item_id}:${entry.ingredient_id}:${entry.problem}`;
+  return `${entry.item_id}:${entry.problem}`;
 }
 
 export const OrderingMenuSchema = z
@@ -158,8 +210,8 @@ export const OrderingMenuSchema = z
     const onMenu = new Set(listed);
     menu.incomplete.forEach((entry, index) => {
       // Ein herausgefallener Artikel steht nicht zugleich auf der Karte; ein fehlender Aufpreis nur zu
-      // einem Artikel darauf. Ein kaputtes Extra kann zu beiden gehoeren.
-      if (entry.problem === 'invalid_option') return;
+      // einem Artikel darauf. Ein kaputtes Extra oder eine kaputte Zutat kann zu beiden gehoeren.
+      if (entry.problem === 'invalid_option' || entry.problem === 'invalid_ingredient') return;
       const expectedOnMenu = entry.problem === 'surcharge_missing';
       if (onMenu.has(entry.item_id) !== expectedOnMenu) {
         ctx.addIssue({
@@ -178,6 +230,88 @@ export const OrderingMenuSchema = z
     }
   });
 export type OrderingMenu = z.infer<typeof OrderingMenuSchema>;
+
+// --- Pflege ----------------------------------------------------------------------------------------
+
+// Was die Pflege-Ansicht des Inhabers zusaetzlich zur Karte braucht (`GET /menu/maintenance`): alle Kategorien,
+// auch leere, zum Anlegen, die von der Karte genommenen Gerichte mit Groessen und Preisen in Cent zum
+// Wiederherstellen und Steuersatz und Allergene der Gerichte auf der Karte. Die bestellbare Karte selbst liest sie
+// ueber `GET /menu`, wie die Annahme (Regel 9); dort bleiben Allergene und Steuersatz weg (Q17).
+// Groesse einer Kategorie in der Pflege (ADR 0054). `priced_items`: Gerichte mit Preis in dieser Groesse;
+// `sole_items`: Gerichte auf der Karte, fuer die sie der einzige Preis ist (Entfernen waere dann abgelehnt). Fehlen
+// die Zahlen (aelterer Server), sind sie unbekannt, nicht 0.
+export const MaintenanceSizeSchema = z
+  .object({
+    id: StoredIdSchema,
+    name: z.string().min(1),
+    priced_items: z.number().int().nonnegative().optional(),
+    sole_items: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+export type MaintenanceSize = z.infer<typeof MaintenanceSizeSchema>;
+
+export const MaintenanceCategorySchema = MenuCategorySchema.pick({ name: true })
+  .extend({
+    id: StoredIdSchema,
+    // In der Reihenfolge der Kategorie; leer heisst: Jedes Gericht hat einen Einheitspreis. Fehlt die Liste (aelterer
+    // Server), sind keine Groessen bekannt.
+    sizes: z.array(MaintenanceSizeSchema).readonly().optional(),
+    // Gerichte in der Kategorie, auch die von der Karte genommenen: Nur eine leere laesst sich entfernen. Fehlt die Zahl
+    // (aelterer Server), ist sie unbekannt, nicht 0; dann entscheidet allein der Server.
+    item_count: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+export type MaintenanceCategory = z.infer<typeof MaintenanceCategorySchema>;
+
+export const ArchivedMenuItemSchema = MenuItemSchema.pick({ name: true })
+  .extend({
+    id: StoredIdSchema,
+    item_number: ItemNumberOutputSchema,
+    category_id: StoredIdSchema,
+    archived_at: z.iso.datetime(),
+    variants: z.array(OrderingMenuVariantSchema).readonly(),
+    // Die aktiven Extras: Wer dem Gericht einen Preis gibt, nennt ihre Aufpreise mit (ADR 0054 Nachtrag). Fehlt die
+    // Liste (aelterer Server), ist kein Extra bekannt.
+    options: z
+      .array(MenuOptionSchema.pick({ name: true }).extend({ id: StoredIdSchema }).strict())
+      .readonly()
+      .optional(),
+  })
+  .strict();
+export type ArchivedMenuItem = z.infer<typeof ArchivedMenuItemSchema>;
+
+// Ein entferntes Extra, das der Inhaber wiederherstellen kann: nur Name und ID; die Aufpreise kommen mit dem
+// Wiederherstellen zurueck auf die Karte.
+export const RemovedMenuOptionSchema = MenuOptionSchema.pick({ name: true })
+  .extend({ id: StoredIdSchema })
+  .strict();
+export type RemovedMenuOption = z.infer<typeof RemovedMenuOptionSchema>;
+
+// Eine leere Allergenliste heisst „ohne Allergen-Angabe", nicht „frei von Allergenen".
+export const MaintenanceItemSchema = MenuItemSchema.pick({ tax_rate: true, allergens: true })
+  .extend({
+    id: StoredIdSchema,
+    // Fehlt die Liste (aelterer Server), ist kein entferntes Extra bekannt.
+    removed_options: z.array(RemovedMenuOptionSchema).readonly().default([]),
+    // Welche Groesse der Kategorie welcher Preis (Variante) ist; ein Einheitspreis steht hier nicht. Fehlt die Liste
+    // (aelterer Server), ist keine Zuordnung bekannt.
+    sizes: z
+      .array(z.object({ variant_id: StoredIdSchema, size_id: StoredIdSchema }).strict())
+      .readonly()
+      .optional(),
+  })
+  .strict();
+export type MaintenanceItem = z.infer<typeof MaintenanceItemSchema>;
+
+export const MenuMaintenanceSchema = z
+  .object({
+    categories: z.array(MaintenanceCategorySchema).readonly(),
+    archived: z.array(ArchivedMenuItemSchema).readonly(),
+    // Fehlt die Liste (aelterer Server), ist zu keinem Gericht etwas bekannt; die Seite behauptet dann nichts.
+    items: z.array(MaintenanceItemSchema).readonly().default([]),
+  })
+  .strict();
+export type MenuMaintenance = z.infer<typeof MenuMaintenanceSchema>;
 
 // --- Suche -----------------------------------------------------------------------------------------
 

@@ -1,16 +1,21 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
   ChannelSchema,
-  DoneOrderStatusSchema,
+  DoneOrderListItemSchema,
+  OpenOrderListItemSchema,
   OPEN_STATES,
+  ChoiceSnapshotSchema,
   OptionSnapshotSchema,
+  RemovalSnapshotSchema,
   OrderStatusSchema,
   OrderTypeSchema,
   TERMINAL_STATES,
   type DoneOrderListItem,
   type IncompleteOrderListItem,
   type OpenOrderListItem,
+  type ChoiceSnapshot,
   type OptionSnapshot,
+  type RemovalSnapshot,
   type OrderDetail,
   type OrderDetailAddress,
   type OrderDetailCustomer,
@@ -19,30 +24,37 @@ import {
   type OrderDetailPosition,
   type OrderListProblem,
   type OrderStatus,
+  StoredIdSchema,
 } from '@fluvo/schemas';
 import {
   businessDayContext,
+  checkedIncompleteOf,
+  type Classified,
+  classifyPage,
   END_TYPES,
   hasBrokenDeliveryAddress,
-  incompleteOf,
+  type InvalidRowHook,
+  invalidRow,
   isDeliveryAddressPending,
   LIST_COLUMNS,
+  overviewCandidate,
+  problemRow,
   reasonCodeOf,
   reasonMismatch,
   toCents,
   toIso,
-  toOpenItem,
   type ListRow,
   type Numeric,
-  UUID_PATTERN,
 } from './order-list-rows.js';
 import { computedTotalOf } from './order-pricing.js';
+import { dueAtOf } from './order-time.js';
+import { TENANT } from './sql-helpers.js';
 
 // Lesewege der Bestelluebersicht (ADR 0016/0033, K3/K5). Reine Server-Entscheidung: Zustaende, Betraege
 // und Gruende kommen vom Server, nie vom Client. Personendaten (Name/Adresse/Notiz) stehen nur im
 // Detail; der Grund-Freitext (`end_reason_note`) gelangt NIE in ein Ergebnis — gelesen wird nur der
 // Grund-Code aus dem Ereignis. „offen/terminal" ueber die abgeleiteten Mengen, nicht an Einzelwerte
-// gebunden.
+// gebunden. Jede Tabelle ist zusaetzlich zur RLS an den Tenant gebunden (Regel 6), wie in der Tagesliste.
 //
 // Decision C: „erledigt heute" = Bestellungen, deren JUENGSTES Endereignis im heutigen Geschaeftstag
 //   liegt (Zeitzone + Tagesgrenze, UTC-Grenzen aus `businessDayBoundsUtc` — keine doppelte
@@ -64,10 +76,22 @@ function isTerminal(status: OrderStatus): boolean {
   return !OPEN_STATES.includes(status);
 }
 
+function parseChoices(value: unknown): ChoiceSnapshot[] {
+  // Die Spalte traegt NOT NULL DEFAULT '[]' (ADR 0055); ein Nicht-Array waere eine verletzte DB-Invariante.
+  if (!Array.isArray(value)) throw new Error('readOrderDetail: choices_snapshot ist kein Array');
+  return value.map((choice) => ChoiceSnapshotSchema.parse(choice));
+}
+
 function parseOptions(value: unknown): OptionSnapshot[] {
   // Die Spalte traegt NOT NULL DEFAULT '[]'; ein Nicht-Array waere eine verletzte DB-Invariante.
   if (!Array.isArray(value)) throw new Error('readOrderDetail: options_snapshot ist kein Array');
   return value.map((option) => OptionSnapshotSchema.parse(option));
+}
+
+function parseRemovals(value: unknown): RemovalSnapshot[] {
+  // Dieselbe Invariante wie bei den Extras (Spalte NOT NULL DEFAULT '[]').
+  if (!Array.isArray(value)) throw new Error('readOrderDetail: removals_snapshot ist kein Array');
+  return value.map((removal) => RemovalSnapshotSchema.parse(removal));
 }
 
 type DoneRow = ListRow & {
@@ -75,44 +99,51 @@ type DoneRow = ListRow & {
   reason_code: string | null;
 };
 
-function openProblem(row: ListRow): OrderListProblem | null {
-  return hasBrokenDeliveryAddress(row) ? 'delivery_without_address' : null;
+function classifyOpen(row: ListRow): Classified<OpenOrderListItem> {
+  const status = OrderStatusSchema.safeParse(row.status);
+  if (!status.success) return invalidRow(status.error);
+  if (hasBrokenDeliveryAddress(row)) return problemRow('delivery_without_address');
+  const item = OpenOrderListItemSchema.safeParse(overviewCandidate(row, status.data));
+  if (!item.success) return invalidRow(item.error);
+  return { kind: 'item', item: item.data };
 }
 
-function doneProblem(row: DoneRow): OrderListProblem | null {
+// Reihenfolge wie in der Tagesliste: zuerst der Widerspruch zwischen Zustand und Protokoll, dann die
+// Adresse, dann der Grund.
+function doneProblem(row: DoneRow, status: OrderStatus): OrderListProblem | null {
+  if (!isTerminal(status)) return 'open_with_end_event';
   if (row.ended_at === null) return 'end_state_without_event';
   if (hasBrokenDeliveryAddress(row)) return 'delivery_without_address';
-  if (reasonMismatch(row.status, row.reason_code)) return 'unknown_reason_code';
+  if (reasonMismatch(status, row.reason_code)) return 'unknown_reason_code';
   return null;
 }
 
-function toDoneItem(row: DoneRow): DoneOrderListItem {
-  if (row.ended_at === null) throw new Error('toDoneItem: Endereignis fehlt (vorher aussondern)');
-  return {
-    ...toOpenItem(row),
+function classifyDone(row: DoneRow): Classified<DoneOrderListItem> {
+  const status = OrderStatusSchema.safeParse(row.status);
+  if (!status.success) return invalidRow(status.error);
+  const problem = doneProblem(row, status.data);
+  if (problem !== null) return problemRow(problem);
+  const item = DoneOrderListItemSchema.safeParse({
+    ...overviewCandidate(row, status.data),
     delivery_address_pending: false,
-    status: DoneOrderStatusSchema.parse(row.status),
-    ended_at: toIso(row.ended_at),
-    reason_code: reasonCodeOf(row.reason_code),
-  };
+    status: status.data,
+    ended_at: row.ended_at === null ? null : toIso(row.ended_at),
+    reason_code: row.reason_code,
+  });
+  if (!item.success) return invalidRow(item.error);
+  return { kind: 'item', item: item.data };
 }
 
-// Klassifiziert eine (bereits begrenzte) Trefferseite: intakte Zeilen werden zu vollen Eintraegen,
-// inkonsistente zu markierten `incomplete`-Eintraegen.
-function classify<Row extends ListRow, Item>(
-  page: readonly Row[],
-  truncated: boolean,
-  problemOf: (row: Row) => OrderListProblem | null,
-  toItem: (row: Row) => Item,
-): OrdersListPage<Item> {
-  const orders: Item[] = [];
-  const incomplete: IncompleteOrderListItem[] = [];
-  for (const row of page) {
-    const problem = problemOf(row);
-    if (problem !== null) incomplete.push(incompleteOf(row, problem));
-    else orders.push(toItem(row));
-  }
-  return { orders, incomplete, truncated };
+export interface OverviewReadOptions {
+  // Wird je Zeile aufgerufen, die als `invalid_list_row` ausgesondert wurde.
+  readonly onInvalidRow?: InvalidRowHook;
+}
+
+// Die offene Liste nennt dazu die Uhr des Servers und das Fenster der Hervorhebung: Daran misst die Oberflaeche
+// `due_at`, ohne selbst zu rechnen, wann etwas faellig ist.
+export interface OpenOrdersPage extends OrdersListPage<OpenOrderListItem> {
+  readonly server_time: string;
+  readonly preorder_highlight_minutes: number;
 }
 
 export function readTodayOrders(
@@ -120,19 +151,22 @@ export function readTodayOrders(
   view: 'open',
   now: Date,
   limit?: number,
-): Promise<OrdersListPage<OpenOrderListItem>>;
+  options?: OverviewReadOptions,
+): Promise<OpenOrdersPage>;
 export function readTodayOrders(
   tx: Tx,
   view: 'done',
   now: Date,
   limit?: number,
+  options?: OverviewReadOptions,
 ): Promise<OrdersListPage<DoneOrderListItem>>;
 export async function readTodayOrders(
   tx: Tx,
   view: 'open' | 'done',
   now: Date,
   limit: number = ORDER_LIST_LIMIT,
-): Promise<OrdersListPage<OpenOrderListItem> | OrdersListPage<DoneOrderListItem>> {
+  options: OverviewReadOptions = {},
+): Promise<OpenOrdersPage | OrdersListPage<DoneOrderListItem>> {
   if (view === 'open') {
     // Decision A: ALLE offenen Tage. Ueber der Obergrenze bleiben die NEUESTEN erhalten — eine eben
     // angenommene Bestellung darf nie fehlen, abgeschnitten werden die aeltesten. Darum wird neueste
@@ -142,14 +176,24 @@ export async function readTodayOrders(
     const res = await tx.execute<ListRow>(sql`
       select ${LIST_COLUMNS}
         from orders o
-        left join order_customer_details d on d.order_id = o.id
-       where o.status in ${[...OPEN_STATES]}
+        left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
+       where o.tenant_id = ${TENANT} and o.status in ${[...OPEN_STATES]}
        order by o.business_date desc, o.created_at desc, o.id desc
        limit ${limit + 1}
     `);
     const truncated = res.rows.length > limit;
     const oldestFirst = res.rows.slice(0, limit).reverse();
-    return classify(oldestFirst, truncated, openProblem, toOpenItem);
+    const settings = await tx.execute<{ preorder_highlight_minutes: number }>(
+      sql`select preorder_highlight_minutes from tenants where id = ${TENANT}`,
+    );
+    const highlight = settings.rows[0]?.preorder_highlight_minutes;
+    if (highlight === undefined) throw new Error('readTodayOrders: Tenant nicht lesbar');
+    return {
+      ...classifyPage(oldestFirst, classifyOpen, options, 'readTodayOrders'),
+      truncated,
+      server_time: now.toISOString(),
+      preorder_highlight_minutes: highlight,
+    };
   }
 
   // Decision C + Option A (ereignisgetrieben): aus den Endereignissen des heutigen Geschaeftstags, NICHT
@@ -162,21 +206,23 @@ export async function readTodayOrders(
     with candidates as (
       select distinct e.order_id
         from order_events e
-       where e.type in ${END_TYPES}
+       where e.tenant_id = ${TENANT}
+         and e.type in ${END_TYPES}
          and e.occurred_at >= ${start} and e.occurred_at < ${end}
     ),
     latest as (
       select distinct on (e.order_id)
              e.order_id, e.occurred_at, e.payload ->> 'reason_code' as reason_code
         from order_events e
-       where e.order_id in (select order_id from candidates)
+       where e.tenant_id = ${TENANT}
+         and e.order_id in (select order_id from candidates)
          and e.type in ${END_TYPES}
        order by e.order_id, e.seq desc
     )
     select ${LIST_COLUMNS}, latest.occurred_at as ended_at, latest.reason_code
       from latest
-      join orders o on o.id = latest.order_id
-      left join order_customer_details d on d.order_id = o.id
+      join orders o on o.id = latest.order_id and o.tenant_id = ${TENANT}
+      left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
      where latest.occurred_at >= ${start} and latest.occurred_at < ${end}
      order by latest.occurred_at desc, o.created_at desc
      limit ${limit + 1}
@@ -191,11 +237,12 @@ export async function readTodayOrders(
   }>(sql`
     select o.id, o.order_number, o.business_date::text as business_date
       from orders o
-     where o.status in ${[...TERMINAL_STATES]}
+     where o.tenant_id = ${TENANT}
+       and o.status in ${[...TERMINAL_STATES]}
        and o.business_date = ${businessDate}::date
        and not exists (
          select 1 from order_events e
-          where e.order_id = o.id
+          where e.order_id = o.id and e.tenant_id = o.tenant_id
             and e.type in ${END_TYPES}
        )
      order by o.created_at desc
@@ -207,20 +254,9 @@ export async function readTodayOrders(
   const endedPage = endedTruncated ? endedRes.rows.slice(0, limit) : endedRes.rows;
   const noEventPage = noEventTruncated ? noEventRes.rows.slice(0, limit) : noEventRes.rows;
 
-  const orders: DoneOrderListItem[] = [];
-  const incomplete: IncompleteOrderListItem[] = [];
-  for (const row of endedPage) {
-    const problem = doneProblem(row);
-    if (problem !== null) incomplete.push(incompleteOf(row, problem));
-    else orders.push(toDoneItem(row));
-  }
+  const { orders, incomplete } = classifyPage(endedPage, classifyDone, options, 'readTodayOrders');
   for (const row of noEventPage) {
-    incomplete.push({
-      id: row.id,
-      order_number: row.order_number,
-      business_date: row.business_date,
-      problem: 'end_state_without_event',
-    });
+    incomplete.push(checkedIncompleteOf(row, 'end_state_without_event', 'readTodayOrders'));
   }
   return { orders, incomplete, truncated: endedTruncated || noEventTruncated };
 }
@@ -241,6 +277,8 @@ type DetailHeadRow = {
   current_revision: Numeric;
   business_date: string;
   created_at: Date | string;
+  confirmed_minutes: Numeric | null;
+  requested_time: Date | string | null;
   subtotal_cents: Numeric;
   total_cents: Numeric;
   manual_total_cents: Numeric | null;
@@ -267,7 +305,10 @@ type DetailItemRow = {
   variant_name_snapshot: string | null;
   unit_price_cents: Numeric;
   line_total_cents: Numeric;
+  choices_snapshot: unknown;
   options_snapshot: unknown;
+  removals_snapshot: unknown;
+  credit_cents: Numeric;
   note: string | null;
 };
 
@@ -325,13 +366,15 @@ function detailCustomer(
 }
 
 export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDetailResult> {
-  // Eine ungueltige, fremde oder unbekannte ID gibt dasselbe `not_found` (kein Orakel): eine
-  // fehlerhafte ID wird gar nicht erst an die Abfrage gereicht.
-  if (!UUID_PATTERN.test(orderId)) return { ok: false, reason: 'not_found' };
+  // Eine ungueltige, fremde oder unbekannte ID gibt dasselbe `not_found` (kein Orakel).
+  // Eine fehlerhafte ID erreicht die Abfrage nie: Postgres liest den Parameter als uuid und braeche
+  // sonst Abfrage und Transaktion mit einem Fehler ab.
+  if (!StoredIdSchema.safeParse(orderId).success) return { ok: false, reason: 'not_found' };
 
   const headRes = await tx.execute<DetailHeadRow>(sql`
     select o.id, o.order_number, o.order_type, o.status, o.channel, o.acknowledged, o.is_preorder,
            o.is_test, o.current_revision, o.business_date::text as business_date, o.created_at,
+           o.confirmed_minutes, o.requested_time,
            o.subtotal_cents, o.total_cents, o.manual_total_cents, o.delivery_fee_cents,
            d.order_id as details_order_id, d.contact_name, d.contact_phone, d.note,
            d.delivery_street, d.delivery_house_number, d.delivery_postal_code,
@@ -339,17 +382,17 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
            z.name as zone_name,
            ev.occurred_at as ended_at, ev.reason_code
       from orders o
-      left join order_customer_details d on d.order_id = o.id
-      left join delivery_zones z on z.id = o.delivery_zone_id
+      left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
+      left join delivery_zones z on z.id = o.delivery_zone_id and z.tenant_id = o.tenant_id
       left join lateral (
         select e.occurred_at, e.payload ->> 'reason_code' as reason_code
           from order_events e
-         where e.order_id = o.id
+         where e.order_id = o.id and e.tenant_id = o.tenant_id
            and e.type in ${END_TYPES}
          order by e.seq desc
          limit 1
       ) ev on true
-     where o.id = ${orderId}
+     where o.tenant_id = ${TENANT} and o.id = ${orderId}
   `);
   const head = headRes.rows[0];
   if (head === undefined) return { ok: false, reason: 'not_found' };
@@ -366,12 +409,14 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
   const currentRevision = Number(head.current_revision);
   const itemsRes = await tx.execute<DetailItemRow>(sql`
     select i.position_no, i.quantity, i.item_number_snapshot, i.item_name_snapshot,
-           i.variant_name_snapshot, i.unit_price_cents, i.line_total_cents, i.options_snapshot,
-           n.note
+           i.variant_name_snapshot, i.unit_price_cents, i.line_total_cents, i.choices_snapshot,
+           i.options_snapshot,
+           i.removals_snapshot, i.credit_cents, n.note
       from order_items i
       left join order_item_notes n
         on n.order_id = i.order_id and n.revision = i.revision and n.position_no = i.position_no
-     where i.order_id = ${orderId} and i.revision = ${currentRevision}
+       and n.tenant_id = i.tenant_id
+     where i.tenant_id = ${TENANT} and i.order_id = ${orderId} and i.revision = ${currentRevision}
      order by i.position_no
   `);
 
@@ -383,7 +428,10 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     variant_name: row.variant_name_snapshot,
     unit_price_cents: toCents(row.unit_price_cents),
     line_total_cents: toCents(row.line_total_cents),
+    choices: parseChoices(row.choices_snapshot),
     options: parseOptions(row.options_snapshot),
+    removals: parseRemovals(row.removals_snapshot),
+    credit_cents: toCents(row.credit_cents),
     note: row.note,
   }));
 
@@ -399,6 +447,8 @@ export async function readOrderDetail(tx: Tx, orderId: string): Promise<OrderDet
     current_revision: currentRevision,
     business_date: head.business_date,
     received_at: toIso(head.created_at),
+    due_at: dueAtOf(head),
+    confirmed_minutes: head.confirmed_minutes === null ? null : Number(head.confirmed_minutes),
     subtotal_cents: toCents(head.subtotal_cents),
     total_cents: toCents(head.total_cents),
     manual_total: detailManualTotal(head),

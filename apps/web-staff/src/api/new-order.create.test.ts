@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OrderDetailSchema, type CreateOrderBody, type OrderDetail } from '@fluvo/schemas';
 import { createNewOrderApi } from './new-order';
+import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
 // Anlegen und Lesen der Seite „Neue Bestellung“: `POST /api/orders` (createOrder) und
 // `GET /api/orders/:id` für die Bestätigung — die Antwort auf das Anlegen trägt keine Summe. Same-origin
@@ -86,10 +87,12 @@ const DETAIL: OrderDetail = OrderDetailSchema.parse({
   acknowledged: true,
   is_preorder: false,
   is_test: false,
+  confirmed_minutes: null,
   delivery_address_pending: false,
   current_revision: 1,
   business_date: '2026-10-06',
   received_at: '2026-10-06T10:05:00.000Z',
+  due_at: null,
   subtotal_cents: 2300,
   total_cents: 2300,
   manual_total: null,
@@ -103,6 +106,7 @@ const DETAIL: OrderDetail = OrderDetailSchema.parse({
       unit_price_cents: 1150,
       line_total_cents: 2300,
       options: [],
+      ...POSITION_WITHOUT_REMOVALS,
       note: null,
     },
   ],
@@ -208,6 +212,28 @@ describe('createNewOrderApi: createOrder — sicher abgelehnt', () => {
       status: 'rejected',
       error: 'invalid_input',
       paths: [],
+    });
+  });
+
+  // Unsichtbare Zeichen meldet der Server als `invalid_format`; die Seite nennt dafür einen anderen
+  // Ausweg als bei zu großer Länge.
+  it('nennt bei 400 die Feldpfade mit einem ungültigen Zeichen gesondert', async () => {
+    const { fetchImpl } = stubFetch(() =>
+      jsonResponse(400, {
+        error: 'invalid_input',
+        issues: [
+          { path: 'contact_name', code: 'invalid_format' },
+          { path: 'contact_phone', code: 'too_big' },
+          { path: 'note', code: 'invalid_format' },
+        ],
+      }),
+    );
+
+    expect(await createNewOrderApi(fetchImpl).createOrder(BODY)).toEqual({
+      status: 'rejected',
+      error: 'invalid_input',
+      paths: ['contact_name', 'contact_phone', 'note'],
+      formatPaths: ['contact_name', 'note'],
     });
   });
 });

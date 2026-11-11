@@ -1,12 +1,21 @@
-import { advanceOrder, businessDateFor, cancelOrder, createOrder, hashPin } from '@fluvo/core';
+import {
+  advanceOrder,
+  businessDateFor,
+  cancelOrder,
+  createInvitation,
+  createOrder,
+  hashPin,
+} from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
 import { importStreets } from '@fluvo/db/maintenance';
 import {
   type DbClient,
   seedCategory,
+  seedChoice,
+  seedChoiceGroup,
   seedDevice,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedIngredient,
   seedItem,
   seedMenu,
   seedClosure,
@@ -20,6 +29,7 @@ import {
   sha256Hex,
 } from '@fluvo/db/testing';
 import type { Channel, CreateOrderInput, UserRole } from '@fluvo/schemas';
+import { invitationLink } from '../src/invitation-link.js';
 
 // Testdaten fuer die Vorfuehrung am Geraet (ADR 0035 Punkt 7): ein erkennbar erfundenes
 // Restaurant mit Karte, Liefergebiet, Oeffnungszeiten, Personen, einem Geraet und Bestellungen auf dem
@@ -40,6 +50,8 @@ export interface SeedSummary {
   readonly businessDate: string;
   // Klartext genau einmal fuer das Hinterlegen am Geraet; gespeichert ist nur der Hash.
   readonly deviceToken: string;
+  // Einmaliger Einrichtungs-Link fuer ein neues Geraet; ebenfalls nur hier im Klartext (ADR 0050 Punkt 2).
+  readonly invitationLink: string;
   readonly staff: readonly {
     readonly userId: string;
     readonly displayName: string;
@@ -47,12 +59,12 @@ export interface SeedSummary {
     readonly pin: string;
   }[];
   readonly menuItemCount: number;
-  // Lieferzonen mit Gebuehr, Mindestwert und ihren Gebieten (PLZ, ggf. Ortsteil) fuer die Ausgabe.
+  // Lieferzonen mit Gebuehr, Mindestwert und ihrer PLZ fuer die Ausgabe.
   readonly deliveryZones: readonly {
     readonly name: string;
+    readonly postalCode: string;
     readonly deliveryFeeCents: number;
     readonly minOrderCents: number;
-    readonly areas: readonly string[];
   }[];
   readonly orderCountByStatus: Readonly<Record<string, number>>;
   readonly streetCount: number;
@@ -74,53 +86,64 @@ const STAFF: readonly {
   { displayName: 'Aushilfe Kim (erfunden)', role: 'annahme', pin: '1470' },
 ];
 
-// Weitere Gebiete im erkennbar unechten PLZ-Bereich 999xx. „Neudorf" liegt in zwei PLZ und zwei Zonen,
-// damit die Ortsliste den Namen mit PLZ unterscheidet; „Altdorf" ist ein eindeutiger Ortsteil.
+// Lieferzonen als benannte Ortsteile mit genau einer PLZ (ADR 0053), im erkennbar unechten PLZ-Bereich 999xx.
+// „Neudorf/Nord" und „Neudorf/Süd" teilen sich eine PLZ, der Name unterscheidet sie; „Altdorf" und „Teststadt/Mitte"
+// stehen allein auf ihrer PLZ und gelten fuer die ganze PLZ.
 const TOWN = 'Teststadt (erfunden)';
+const MIDDLE = 'Teststadt/Mitte (erfunden)';
 const ALTDORF = 'Altdorf (erfunden)';
 const NEUDORF = 'Neudorf (erfunden)';
+const NEUDORF_NORTH = 'Neudorf/Nord (erfunden)';
+const NEUDORF_SOUTH = 'Neudorf/Süd (erfunden)';
+const NEUDORF_POSTAL_CODE = '99912';
 
 interface DemoZone {
   readonly name: string;
+  readonly postalCode: string;
   readonly deliveryFeeCents: number;
   readonly minOrderCents: number;
   readonly deliveryTimeMinutes: number;
-  readonly areas: readonly { readonly postalCode: string; readonly district: string | null }[];
 }
 
 // Verschiedene Gebuehren und Mindestwerte je Zone; jeder Mindestwert liegt ueber dem guenstigsten
 // Artikel, damit „unter Mindestwert" in jeder Zone vorfuehrbar ist.
 const ZONES: readonly DemoZone[] = [
   {
-    name: 'Zone Mitte (erfunden)',
+    name: MIDDLE,
+    postalCode: POSTAL_CODE,
     deliveryFeeCents: 250,
     minOrderCents: 1500,
     deliveryTimeMinutes: 30,
-    areas: [{ postalCode: POSTAL_CODE, district: null }],
   },
   {
-    name: 'Zone Nord (erfunden)',
+    name: ALTDORF,
+    postalCode: '99911',
     deliveryFeeCents: 350,
     minOrderCents: 2000,
-    deliveryTimeMinutes: 40,
-    areas: [
-      { postalCode: '99911', district: ALTDORF },
-      { postalCode: '99912', district: NEUDORF },
-    ],
+    // Auf dem Standard-Raster (15er bis 2 Std): Nur so ist der Wert der Zone vorausgewählt.
+    deliveryTimeMinutes: 30,
   },
   {
-    name: 'Zone Süd (erfunden)',
+    name: NEUDORF_NORTH,
+    postalCode: NEUDORF_POSTAL_CODE,
+    deliveryFeeCents: 350,
+    minOrderCents: 2000,
+    deliveryTimeMinutes: 30,
+  },
+  {
+    name: NEUDORF_SOUTH,
+    postalCode: NEUDORF_POSTAL_CODE,
     deliveryFeeCents: 450,
     minOrderCents: 2500,
     deliveryTimeMinutes: 45,
-    areas: [{ postalCode: '99913', district: NEUDORF }],
   },
 ];
 
-// Mehrere Strassen mit „Lin" fuer die Auswahlliste; die in den Ortsteilen gehoeren eindeutig zu ihrem
-// Ort, so wird der Ort beim Waehlen uebernommen. Der „Lindenhof" liegt in 99912 ohne Ortsteil: dort gibt
-// es nur ein Ortsteil-Gebiet, also keinen eindeutigen Ort — die Annahme waehlt ihn selbst. Mindestens
-// sechs „Lin"-Strassen, damit die Vorschlagsliste scrollt (Scrollen, Tastatur und axe im Ende-zu-Ende-Test).
+// Mehrere Strassen mit „Lin" fuer die Auswahlliste. Auf einer PLZ mit nur einer Zone gehoert jede Strasse zu ihr; auf
+// der geteilten PLZ 99912 nur die, deren Ortsteil wie eine Zone heisst („Lindenstieg" → Neudorf/Süd), so wird die
+// Zone beim Waehlen uebernommen. „Lindenhof" (ohne Ortsteil) und „Lindenallee" (Ortsteil „Neudorf") liegen dort ohne
+// eindeutige Zone — die Annahme waehlt sie selbst. Mindestens sechs „Lin"-Strassen, damit die Vorschlagsliste scrollt
+// (Scrollen, Tastatur und axe im Ende-zu-Ende-Test).
 const STREETS_CSV = [
   'street,city,district,postal_code',
   `Lindenweg (erfunden),${TOWN},,${POSTAL_CODE}`,
@@ -128,12 +151,12 @@ const STREETS_CSV = [
   `Beispielallee (erfunden),${TOWN},,${POSTAL_CODE}`,
   `Linienweg (erfunden),${TOWN},${ALTDORF},99911`,
   `Am Dorfplatz (erfunden),${TOWN},${ALTDORF},99911`,
-  `Lindenallee (erfunden),${TOWN},${NEUDORF},99912`,
-  `Lindenhof (erfunden),${TOWN},,99912`,
+  `Lindenallee (erfunden),${TOWN},${NEUDORF},${NEUDORF_POSTAL_CODE}`,
+  `Lindenhof (erfunden),${TOWN},,${NEUDORF_POSTAL_CODE}`,
   `Lindenring (erfunden),${TOWN},${ALTDORF},99911`,
-  `Lindenstieg (erfunden),${TOWN},${NEUDORF},99913`,
+  `Lindenstieg (erfunden),${TOWN},${NEUDORF_SOUTH},${NEUDORF_POSTAL_CODE}`,
   `Linsenweg (erfunden),${TOWN},,${POSTAL_CODE}`,
-  `Am Teich (erfunden),${TOWN},${NEUDORF},99913`,
+  `Am Teich (erfunden),${TOWN},${NEUDORF_NORTH},${NEUDORF_POSTAL_CODE}`,
 ].join('\n');
 
 interface Variant {
@@ -170,6 +193,8 @@ async function seedSizedItem(
       readonly name: string;
       readonly surchargeCents: readonly number[];
     }[];
+    // Zutaten zum Weglassen mit dem Ausgleich, den sonst der Inhaber festlegt (ADR 0049).
+    readonly ingredients?: readonly { readonly name: string; readonly creditCents: number }[];
   },
 ): Promise<MenuEntry> {
   const itemId = await seedItem(migrator, tenantId, categoryId, {
@@ -198,6 +223,9 @@ async function seedSizedItem(
       });
     }
     optionIds.push(optionId);
+  }
+  for (const [sortOrder, ingredient] of (item.ingredients ?? []).entries()) {
+    await seedIngredient(migrator, tenantId, itemId, { ...ingredient, sortOrder });
   }
   return { itemId, variants, optionIds };
 }
@@ -240,6 +268,8 @@ async function seedDemoMenu(migrator: DbClient, tenantId: string): Promise<Seede
       { name: 'groß', priceCents: 1195 },
     ],
     extras,
+    // Ein anderer Ausgleich als bei der Funghi: Der Inhaber legt ihn je Gericht und Zutat fest.
+    ingredients: [{ name: 'Salami', creditCents: 80 }],
   });
   await addItem(pizza, {
     name: 'Pizza Funghi (erfunden)',
@@ -250,6 +280,13 @@ async function seedDemoMenu(migrator: DbClient, tenantId: string): Promise<Seede
       { name: 'groß', priceCents: 1150 },
     ],
     extras,
+    // Champignons so viel wert wie Zwiebeln bei „klein“: „ohne Champignons, dafür Zwiebeln“ bleibt dort beim
+    // Preis, bei „groß“ bleibt ein Rest. Die übrigen Zutaten gleichen nichts aus.
+    ingredients: [
+      { name: 'Tomatensoße', creditCents: 0 },
+      { name: 'Käse', creditCents: 0 },
+      { name: 'Champignons', creditCents: 50 },
+    ],
   });
   // „aus": steht auf der Karte und in der Suche, die Annahme kann ihn nicht waehlen.
   await addItem(pizza, {
@@ -269,6 +306,29 @@ async function seedDemoMenu(migrator: DbClient, tenantId: string): Promise<Seede
     taxRate: 'reduced',
     sizes: [{ name: 'normal', priceCents: 950 }],
   });
+  // Pflicht-Auswahl am Gericht (ADR 0055): die Nudelsorte muss gewählt werden, Tagliatelle kostet mehr.
+  const casa = await addItem(pasta, {
+    name: 'Pasta della Casa (erfunden)',
+    itemNumber: '21',
+    taxRate: 'reduced',
+    sizes: [{ name: 'normal', priceCents: 990 }],
+  });
+  const noodles = await seedChoiceGroup(migrator, tenantId, casa.itemId, { name: 'Nudelsorte' });
+  for (const [sortOrder, [name, surchargeCents]] of (
+    [
+      ['Spaghetti', 0],
+      ['Rigatoni', 0],
+      ['Tagliatelle', 50],
+    ] as const
+  ).entries()) {
+    await seedChoice(migrator, tenantId, {
+      itemId: casa.itemId,
+      groupId: noodles,
+      name,
+      surchargeCents,
+      sortOrder,
+    });
+  }
   const cola = await addItem(drinks, {
     name: 'Cola 0,33 l (erfunden)',
     itemNumber: '40',
@@ -455,8 +515,8 @@ function demoOrders(menu: SeededMenu): readonly DemoOrder[] {
       },
     },
     {
-      // Unvollstaendig gespeichert: eine Lieferung, deren Adresse fehlt. Steht nicht in der Spalte,
-      // sondern als „Bitte ansehen" ohne Personendaten (Decision D in order-reads).
+      // Unvollstaendig gespeichert: eine Lieferung, deren Adresse fehlt. Steht nicht in der Spalte; nur der
+      // Inhaber bekommt sie mit Nummer genannt (Decision D in order-reads, ADR 0041).
       then: 'none',
       breakDeliveryAddress: true,
       draft: {
@@ -638,15 +698,13 @@ export async function runSeed(
   const menu = await seedDemoMenu(migrator, tenant.id);
 
   for (const zone of ZONES) {
-    const zoneId = await seedDeliveryZone(migrator, tenant.id, {
+    await seedDeliveryZone(migrator, tenant.id, {
       name: zone.name,
+      postalCode: zone.postalCode,
       deliveryFeeCents: zone.deliveryFeeCents,
       minOrderCents: zone.minOrderCents,
       deliveryTimeMinutes: zone.deliveryTimeMinutes,
     });
-    for (const area of zone.areas) {
-      await seedDeliveryZoneArea(migrator, tenant.id, zoneId, area);
-    }
   }
   const streets = await importStreets(migrator, STREETS_CSV);
 
@@ -675,6 +733,16 @@ export async function runSeed(
     tokenHash: sha256Hex(deviceToken),
   });
 
+  const owner = staff.find((person) => person.role === 'owner');
+  if (owner === undefined) throw new Error('Testdaten: kein Inhaber angelegt');
+  // `owner_reset` statt `owner_setup`: die Testdaten haben ihren einen Inhaber schon (ADR 0027 N1), und eine
+  // Erst-Einladung legte einen zweiten an. Das Einloesen setzt deshalb seine PIN neu.
+  const invitation = await createInvitation(
+    { tenantId: tenant.id, purpose: 'owner_reset', userId: owner.userId, actor: 'system' },
+    deps,
+  );
+  if (!invitation.ok) throw new Error(`Testdaten: Einladung nicht angelegt (${invitation.error})`);
+
   const counter = staff.find((person) => person.role === 'annahme');
   if (counter === undefined) throw new Error('Testdaten: keine Annahme-Person angelegt');
   const orders =
@@ -690,15 +758,14 @@ export async function runSeed(
     tenantId: tenant.id,
     businessDate: businessDateFor(deps.now(), TIMEZONE),
     deviceToken,
+    invitationLink: invitationLink(invitation.token),
     staff,
     menuItemCount: menu.itemCount,
     deliveryZones: ZONES.map((zone) => ({
       name: zone.name,
+      postalCode: zone.postalCode,
       deliveryFeeCents: zone.deliveryFeeCents,
       minOrderCents: zone.minOrderCents,
-      areas: zone.areas.map((area) =>
-        area.district === null ? area.postalCode : `${area.postalCode} ${area.district}`,
-      ),
     })),
     orderCountByStatus: await countByStatus(tenant.id),
     streetCount: streets.inserted + streets.skipped,

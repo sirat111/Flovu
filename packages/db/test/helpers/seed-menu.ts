@@ -47,7 +47,14 @@ export async function seedCategory(
   await inTenant(migrator, tenantId, async () => {
     await migrator.query(
       `insert into menu_categories (id, tenant_id, menu_id, name, sort_order) values ($1, $2, $3, $4, $5)`,
-      [id, tenantId, menuId, overrides.name ?? 'Pizza (erfunden)', overrides.sortOrder ?? 0],
+      // Ohne Namen je Aufruf ein eigener: Der Name ist je Tenant eindeutig (Migration 0030).
+      [
+        id,
+        tenantId,
+        menuId,
+        overrides.name ?? `Pizza ${id.slice(0, 8)} (erfunden)`,
+        overrides.sortOrder ?? 0,
+      ],
     );
   });
   return id;
@@ -114,6 +121,43 @@ export async function seedItem(
   return id;
 }
 
+// Groesse einer Kategorie (ADR 0054). Der Name steht nur hier; der Preis je Gericht an `menu_item_variants`.
+export async function seedCategorySize(
+  migrator: Client,
+  tenantId: string,
+  categoryId: string,
+  overrides: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly sortOrder?: number;
+    readonly archivedAt?: string | null;
+  } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_category_sizes (id, tenant_id, category_id, name, sort_order, archived_at)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [
+        id,
+        tenantId,
+        categoryId,
+        overrides.name ?? 'klein',
+        overrides.sortOrder ?? 0,
+        overrides.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
+// Name der einzigen Variante eines Gerichts ohne Groessen (wie im Kern).
+const SINGLE_PRICE_NAME = 'Standard';
+
+// Preis eines Gerichts. Mit dem Namen „Standard" der Einheitspreis eines Gerichts ohne Groessen; jeder andere Name ist
+// eine Groesse der Kategorie des Gerichts: Gibt es sie unter den nicht entfernten noch nicht (ohne Gross/klein),
+// entsteht sie mit `sortOrder` als Reihenfolge. So bleibt `seedVariant(…, { name: 'klein' })` ein Gericht mit der
+// Groesse „klein".
 export async function seedVariant(
   migrator: Client,
   tenantId: string,
@@ -123,20 +167,109 @@ export async function seedVariant(
     readonly name?: string;
     readonly priceCents?: number;
     readonly sortOrder?: number;
+    readonly archivedAt?: string | null;
+  } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  const name = overrides.name ?? 'klein';
+  await inTenant(migrator, tenantId, async () => {
+    let sizeId: string | null = null;
+    if (name !== SINGLE_PRICE_NAME) {
+      const existing = await migrator.query<{ id: string }>(
+        `select s.id from menu_category_sizes s
+           join menu_items i on i.category_id = s.category_id and i.tenant_id = s.tenant_id
+          where i.id = $1 and s.archived_at is null and lower(s.name) = lower($2)`,
+        [itemId, name],
+      );
+      sizeId = existing.rows[0]?.id ?? null;
+      if (sizeId === null) {
+        const created = await migrator.query<{ id: string }>(
+          `insert into menu_category_sizes (tenant_id, category_id, name, sort_order)
+           select tenant_id, category_id, $2::text, $3::integer from menu_items where id = $1
+           returning id`,
+          [itemId, name, overrides.sortOrder ?? 0],
+        );
+        sizeId = created.rows[0]?.id ?? null;
+      }
+    }
+    await migrator.query(
+      `insert into menu_item_variants
+         (id, tenant_id, item_id, size_id, name, price_cents, sort_order, archived_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        id,
+        tenantId,
+        itemId,
+        sizeId,
+        sizeId === null ? name : null,
+        overrides.priceCents ?? 795,
+        overrides.sortOrder ?? 0,
+        overrides.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
+// Pflicht-Auswahl am Gericht (Migration 0032, ADR 0055): eine Wahlgruppe, etwa „Nudelsorte“.
+export async function seedChoiceGroup(
+  migrator: Client,
+  tenantId: string,
+  itemId: string,
+  overrides: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly sortOrder?: number;
+    readonly archivedAt?: string | null;
   } = {},
 ): Promise<string> {
   const id = overrides.id ?? randomUUID();
   await inTenant(migrator, tenantId, async () => {
     await migrator.query(
-      `insert into menu_item_variants (id, tenant_id, item_id, name, price_cents, sort_order)
+      `insert into menu_item_choice_groups (id, tenant_id, item_id, name, sort_order, archived_at)
        values ($1, $2, $3, $4, $5, $6)`,
       [
         id,
         tenantId,
         itemId,
-        overrides.name ?? 'klein',
-        overrides.priceCents ?? 795,
+        overrides.name ?? 'Nudelsorte (erfunden)',
         overrides.sortOrder ?? 0,
+        overrides.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
+// Eine Option einer Wahlgruppe mit pauschalem Aufpreis (ADR 0055).
+export async function seedChoice(
+  migrator: Client,
+  tenantId: string,
+  params: {
+    readonly itemId: string;
+    readonly groupId: string;
+    readonly id?: string;
+    readonly name?: string;
+    readonly surchargeCents?: number;
+    readonly sortOrder?: number;
+    readonly archivedAt?: string | null;
+  },
+): Promise<string> {
+  const id = params.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_item_choices
+         (id, tenant_id, item_id, group_id, name, surcharge_cents, sort_order, archived_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        id,
+        tenantId,
+        params.itemId,
+        params.groupId,
+        params.name ?? 'Rigatoni (erfunden)',
+        params.surchargeCents ?? 0,
+        params.sortOrder ?? 0,
+        params.archivedAt ?? null,
       ],
     );
   });
@@ -167,6 +300,40 @@ export async function seedOption(
         tenantId,
         itemId,
         overrides.name ?? 'extra Zwiebeln (erfunden)',
+        overrides.sortOrder ?? 0,
+        overrides.archivedAt ?? null,
+      ],
+    );
+  });
+  return id;
+}
+
+// Zutat eines Gerichts (`menu_item_ingredients`) mit dem Ausgleich, den der Inhaber je Gericht und Zutat
+// festlegt (ADR 0049). Schreiben darf bis zur Pflege-Seite nur der Eigentuemer, unter Tenant-Kontext.
+export async function seedIngredient(
+  migrator: Client,
+  tenantId: string,
+  itemId: string,
+  overrides: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly creditCents?: number;
+    readonly sortOrder?: number;
+    readonly archivedAt?: string | null;
+  } = {},
+): Promise<string> {
+  const id = overrides.id ?? randomUUID();
+  await inTenant(migrator, tenantId, async () => {
+    await migrator.query(
+      `insert into menu_item_ingredients
+         (id, tenant_id, item_id, name, credit_cents, sort_order, archived_at)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        id,
+        tenantId,
+        itemId,
+        overrides.name ?? 'Champignons (erfunden)',
+        overrides.creditCents ?? 0,
         overrides.sortOrder ?? 0,
         overrides.archivedAt ?? null,
       ],

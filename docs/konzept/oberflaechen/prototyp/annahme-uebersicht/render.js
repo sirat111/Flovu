@@ -58,8 +58,13 @@
 
   const LOGO = `<svg class="brand__mark" viewBox="52 70 104 30" aria-hidden="true" focusable="false"><path d="M60 92 Q82 70 104 92 T148 92" fill="none" stroke="var(--brand-teal)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="104" cy="92" r="6" fill="var(--brand-teal-dark)"/><circle cx="148" cy="92" r="6" fill="var(--brand-teal-dark)"/></svg>`;
 
+  // Dringlichkeit: unquittiert, über der Zeit, dann eine Vorbestellung im Fenster vor der Wunschzeit.
   const pickNow = (open) =>
-    open.find((o) => o.needsAck) || open.find((o) => o.overdueMin > 0) || null;
+    open.find((o) => o.needsAck) ||
+    open.find((o) => o.overdueMin > 0) ||
+    open.find((o) => o.highlight) ||
+    null;
+  const dueSoon = (o) => (o.soonMin > 0 ? `in ${o.soonMin} Min fällig` : 'jetzt fällig');
 
   const nowBar = (v, ack, ui) => {
     if (!v.open.length) return '';
@@ -71,20 +76,31 @@
       isAck && ack.length > 1
         ? `<p class="now__more">+ ${ack.length - 1} weitere zu quittieren, siehe Spalte „Quittieren“.</p>`
         : '';
+    const soonElse = v.open.filter((x) => x.highlight && x !== o);
+    const moreSoon = soonElse.length
+      ? `<p class="now__more">+ ${soonElse.length === 1 ? `Vorbestellung ${soonElse[0].order_number}` : `${soonElse.length} Vorbestellungen`} bald fällig, siehe „Heute fällig“.</p>`
+      : '';
     // Groß steht die zugesagte Uhrzeit; ein Tipp öffnet die Zeitwahl (Zeit-Knöpfe im Raster, wie die
     // Lieferzeit in der Bestellung von Hand). Daneben nur Zustand, Nummer, Art und Adresse — kein Preis,
     // kein Name, keine Sätze zur Zeit (Sirat 2026-10-18). Die Restzeit bis zum Selbstdruck (ADR 0010)
     // zeigen Balken, Spalte „Quittieren“ und der Vorlesetext.
     const what = o.order_type === 'delivery' ? 'Lieferzeit' : 'Abholzeit';
+    const isPre = !isAck && !(o.overdueMin > 0);
     const label = isAck
       ? o.printedWithoutAck
         ? `${I('printer')} Unquittiert gedruckt`
         : `${I('ai')} Neue KI-Bestellung<span class="visually-hidden">, Bon druckt von selbst in ${o.ackLeftLabel}</span>`
-      : `${I('alert')} ${o.overdueMin} Min über der Zeit`;
+      : isPre
+        ? `${I('calendar')} Vorbestellung · ${dueSoon(o)}`
+        : `${I('alert')} ${o.overdueMin} Min über der Zeit`;
     const open = ui.timePick === o.order_number;
-    const timePick = `
+    const until = '<span class="now__until">bis</span>';
+    // Vorbestellung: Die Zeit ist die Wunschzeit, deshalb keine Zeitwahl (FA-05-T19).
+    const timePick = o.is_preorder
+      ? `<div class="now__time now__fixed">${until}${o.promisedLabel}</div>`
+      : `
         <div class="now__time now__pick">
-          <button type="button" class="now__clock" data-act="timepick" data-no="${o.order_number}" data-focus-key="now-time" aria-expanded="${open}" aria-controls="timepick"><span>${o.promisedLabel}</span>${I('chevron', 'icon now__chev')}<span class="visually-hidden">, ${what} ändern</span></button>
+          <button type="button" class="now__clock" data-act="timepick" data-no="${o.order_number}" data-focus-key="now-time" aria-expanded="${open}" aria-controls="timepick"><span>${until}${o.promisedLabel}</span>${I('chevron', 'icon now__chev')}<span class="visually-hidden">, ${what} ändern</span></button>
           ${
             open
               ? `<div class="timepick" id="timepick" role="group" aria-labelledby="timepick-title">
@@ -102,7 +118,7 @@
     const pct =
       isAck && !o.printedWithoutAck ? Math.round((o.ackSecondsLeft / ACK_SECONDS) * 100) : null;
     return `
-      <section class="now ${isAck ? 'now--ack' : 'now--late'}" aria-label="Jetzt">
+      <section class="now ${isAck ? 'now--ack' : isPre ? 'now--pre' : 'now--late'}" aria-label="Jetzt">
         ${timePick}
         <div class="now__what">
           <p class="now__label">${label}</p>
@@ -114,6 +130,7 @@
         </div>
         ${pct !== null ? `<span class="now__bar" aria-hidden="true"><span style="width:${pct}%"></span></span>` : ''}
         ${more}
+        ${moreSoon}
       </section>`;
   };
 
@@ -123,26 +140,32 @@
       bits.push(
         `<span class="is-ack">${o.printedWithoutAck ? 'unquittiert gedruckt' : `KI · noch ${o.ackLeftLabel}`}</span>`,
       );
+    if (o.highlight) bits.push(`<span class="is-soon">${I('clock')}${dueSoon(o)}</span>`);
     if (o.overdueMin > 0)
       bits.push(`<span class="is-late">${o.overdueMin} Min über der Zeit</span>`);
-    else if (o.dueLabel && !o.needsAck) bits.push(`bis ${o.dueLabel}`);
+    else if (o.dueLabel && !o.needsAck)
+      bits.push(`${o.isLater ? `${o.dueDayLabel} · ` : ''}bis ${o.dueLabel}`);
     if (o.is_preorder) bits.push('<span class="is-info">Vorbestellung</span>');
     if (o.amended) bits.push('<span class="is-info">geändert</span>');
     if (o.reprint) bits.push('<span class="is-info">Bon kommt nach</span>');
     if (o.addressPending) bits.push('<span class="warn-note">Adresse nachtragen</span>');
-    if (lane === 'counter') bits.unshift(o.typeLabel);
+    if (lane === 'counter' || lane === 'pre') bits.unshift(o.typeLabel);
     if (!o.dueLabel && !o.is_preorder && !o.needsAck) bits.push(`seit ${o.ageMin} Min`);
     return bits.join(' · ');
   };
 
   const row = (o, lane, sel) => `
-    <li class="row${o.needsAck ? ' row--ack' : ''}${o.overdueMin > 0 ? ' row--late' : ''}" data-selected="${sel}">
+    <li class="row${o.needsAck ? ' row--ack' : ''}${o.overdueMin > 0 ? ' row--late' : ''}${o.highlight ? ' row--soon' : ''}" data-selected="${sel}">
       <button type="button" class="row__open" ${selAttrs(o, sel)}><span class="visually-hidden">Details zu Bestellung ${o.order_number}</span></button>
       <span class="row__no">${o.order_number}</span>
       <span class="row__who">${o.name ? esc(o.name) : 'Gast ohne Namen'}${o.addressLabel ? `<span class="row__addr">${esc(o.addressLabel)}</span>` : ''}</span>
       <span class="row__sum">${o.totalLabel}</span>
       <span class="row__sub">${sub(o, lane)}</span>
-      <span class="row__act"><button type="button" class="btn ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${esc(o.needsAck ? 'Quittieren' : o.next.label)}</button></span>
+      <span class="row__act">${
+        o.isLater
+          ? `<button type="button" class="btn" ${selAttrs(o, sel)}>Ansehen<span class="visually-hidden"> ${o.order_number}</span></button>`
+          : `<button type="button" class="btn ${o.needsAck ? 'btn--attention' : 'btn--primary'}" ${runAttrs(o, o.next.key)}>${esc(o.needsAck ? 'Quittieren' : o.next.label)}</button>`
+      }</span>
     </li>`;
 
   const lane = (key, cls, title, icon, list, ui, emptyText) => `
@@ -150,6 +173,25 @@
       <div class="lane__head">${I(icon)}<h2 id="h-${cls}">${title}</h2><span class="lane__count" aria-label="${list.length} Bestellungen">${list.length}</span></div>
       ${list.length ? `<ul class="rows">${list.map((o) => row(o, key, ui.picked && ui.selected === o.order_number)).join('')}</ul>` : `<p class="lane__empty">${emptyText}</p>`}
     </section>`;
+
+  // Vorbestellungen (FA-05 1c, T19, T20): eigene Liste, weil ihre nächste Handlung erst zur Wunschzeit kommt.
+  // Über die volle Breite unter den drei Spalten, innen getrennt nach „Heute fällig“ und „Später“.
+  const prePart = (id, title, list, ui, emptyText) => `
+    <div class="pre__part">
+      <h3 class="pre__title" id="${id}">${title}<span class="lane__count" aria-label="${list.length} Bestellungen">${list.length}</span></h3>
+      ${list.length ? `<ul class="rows" aria-labelledby="${id}">${list.map((o) => row(o, 'pre', ui.picked && ui.selected === o.order_number)).join('')}</ul>` : `<p class="lane__empty">${emptyText}</p>`}
+    </div>`;
+  const preLane = (today, later, ui) =>
+    today.length || later.length
+      ? `
+    <section class="lane lane--pre" aria-labelledby="h-pre">
+      <div class="lane__head">${I('calendar')}<h2 id="h-pre">Vorbestellungen</h2><span class="lane__count" aria-label="${today.length + later.length} Bestellungen">${today.length + later.length}</span></div>
+      <div class="pre">
+        ${prePart('h-pre-today', 'Heute fällig', today, ui, 'Heute ist keine fällig.')}
+        ${prePart('h-pre-later', 'Später', later, ui, 'Für später liegt nichts vor.')}
+      </div>
+    </section>`
+      : '';
 
   // Wellen-Status mit Beschriftung: 1 eingegangen, 2 quittiert/Bon, 3 übergeben/geliefert.
   const stages = (o) => {
@@ -160,7 +202,7 @@
         <svg viewBox="0 0 300 32" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="stage-wave" d="M50 16 Q100 0 150 16 T250 16"/><circle class="stage-node is-done" cx="50" cy="16" r="8"/><circle class="stage-node ${second}" cx="150" cy="16" r="8"/><circle class="stage-node" cx="250" cy="16" r="8"/></svg>
         <li><b>Eingegangen</b>${o.createdLabel} · ${o.channelLabel}</li>
         <li><b>${o.needsAck ? (o.printedWithoutAck ? 'Bon gedruckt' : 'Quittieren') : 'Bon gedruckt'}</b>${o.needsAck ? (o.printedWithoutAck ? 'ohne Quittung' : `noch ${o.ackLeftLabel}`) : 'quittiert'}</li>
-        <li><b>${third}</b>offen${o.dueLabel ? ` · bis ${o.dueLabel}` : ''}</li>
+        <li><b>${third}</b>offen${o.dueLabel ? ` · ${o.isLater ? `${o.dueDayLabel} ` : ''}bis ${o.dueLabel}` : ''}</li>
       </ol>`;
   };
 
@@ -180,6 +222,7 @@
         <button type="button" class="btn sheet__close" data-act="select" data-no="${o.order_number}" data-focus-key="close-${o.order_number}">Schließen</button>
       </div>
       ${stages(o)}
+      ${o.is_preorder ? `<div class="note note--info">${I('calendar')}<div><b>Vorbestellung</b><span>${o.dueDayLong} · bis ${o.dueLabel}</span></div></div>` : ''}
       <ul class="lines" aria-label="Positionen">
         ${o.items.map((i) => `<li><span>${i.quantity}×</span><span>${esc(i.item_number)} ${esc(i.item_name_snapshot)}${i.variant_name_snapshot ? `, ${esc(i.variant_name_snapshot)}` : ''}${i.optionsLabel ? `<small>${esc(i.optionsLabel)}</small>` : ''}${i.note ? `<small class="itemnote">Notiz: ${esc(i.note)}</small>` : ''}</span><span>${i.lineLabel}</span></li>`).join('')}
       </ul>
@@ -312,7 +355,7 @@
         ${addressField(a, 'street', 'Straße')}
         ${addressField(a, 'house', 'Hausnummer')}
         ${addressField(a, 'floor', 'Stockwerk <span class="field__opt">(freiwillig)</span>', o.customer?.floor ? { hint: `Bisher ${o.customer.floor}. Leer lassen behält es.` } : {})}
-        <p class="form__hint">Ort: ${esc(o.placeLabel)}. Der Ort bleibt, die Summe ändert sich nicht. Nach dem Speichern lässt sich die Adresse hier nicht mehr ändern.</p>
+        <p class="form__hint">Zone: ${esc(o.placeLabel)}. Die Zone bleibt, die Summe ändert sich nicht. Später lässt sich die Adresse über „Ändern“ im Detailblatt korrigieren.</p>
       </div>
       <div class="sheet__actions">
         <button type="button" class="btn btn--primary btn--big" data-act="asave" data-focus-key="asave">Adresse speichern</button>
@@ -359,21 +402,32 @@
     ['zurueck', 'Wieder verbunden'],
     ['nachtragen', 'Ausfall · Uhrzeit der Übergabe'],
     ['vortag', 'Vortag offen'],
+    ['unvollstaendig', 'Bestellung nicht anzeigbar'],
     ['adressedetail', 'Adresse · Detail 0428'],
     ['adressenachtrag', 'Adresse · Blatt 0428'],
     ['adresseluecken', 'Adresse · alle Lücken'],
+    ['vorbestellung', 'Vorbestellung · gleich fällig'],
+    ['vorbestellungspaeter', 'Vorbestellung · heute keine'],
   ];
 
   window.fluvoApp.start((v, ui) => {
     const staff = { ...v.staff, ...(signedIn ?? {}) };
     const ack = v.open.filter((o) => o.needsAck);
-    const counter = v.open.filter((o) => !o.needsAck && o.order_type !== 'delivery');
-    const deliver = v.open.filter((o) => !o.needsAck && o.order_type === 'delivery');
+    const counter = v.open.filter(
+      (o) => !o.needsAck && !o.is_preorder && o.order_type !== 'delivery',
+    );
+    const deliver = v.open.filter(
+      (o) => !o.needsAck && !o.is_preorder && o.order_type === 'delivery',
+    );
+    const preToday = v.open
+      .filter((o) => !o.needsAck && o.is_preorder && !o.isLater)
+      .sort((a, b) => a.dueAt - b.dueAt);
+    const preLater = v.open.filter((o) => o.isLater);
     const picked = ui.picked ? v.open.find((o) => o.order_number === ui.selected) : null;
     const notes = v.alerts.filter((a) => a.kind !== 'unacked');
     return `
       <header class="top">
-        <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Annahme</span></div>
+        ${window.fluvoBrand(LOGO, 'Annahme')}
         <p class="top__meta"><b>${esc(v.restaurant)}</b> · ${v.businessDateLabel} · ${v.nowLabel}</p>
         <div class="top__right">
           ${openDrafts ? `<a class="btn btn--attention top__resume" href="${resumeHref}">${I('note')}${openDrafts === 1 ? 'Offene Eingabe' : `${openDrafts} offene Eingaben`}</a>` : ''}
@@ -389,16 +443,24 @@
       ${nowBar(v, ack, ui)}
       ${notes.some((a) => a.kind !== 'offline') ? `<div class="notes">${notes.filter((a) => a.kind !== 'offline').map(noteHtml).join('')}</div>` : ''}
       ${
+        // Unvollständig gespeichert (ADR 0041, Ergänzung 2026-11-10): ohne Nummer und Daten, nur was zu tun ist.
+        // Nummer und Beenden liegen beim Inhaber.
+        new URLSearchParams(location.search).get('state') === 'unvollstaendig'
+          ? `<div class="notes"><div class="note note--warning">${I('note')}<div><b>Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.</b></div></div></div>`
+          : ''
+      }
+      ${
         v.open.length
           ? `<main class="lanes">
               <h1 class="visually-hidden">Offene Bestellungen</h1>
               ${lane('ack', 'lane--ack', 'Quittieren', 'ai', ack, ui, 'Alles quittiert. Neue KI-Bestellungen erscheinen oben mit Ton.')}
               ${lane('counter', 'lane--counter', 'Abholung und Mitnehmen', 'pickup', counter, ui, 'Niemand wartet am Tresen.')}
               ${lane('deliver', 'lane--deliver', 'Lieferungen', 'delivery', deliver, ui, 'Keine Lieferung offen.')}
+              ${preLane(preToday, preLater, ui)}
             </main>`
           : `<main class="empty"><h1>Alles im Fluss. Noch keine Bestellung heute.</h1><p>Angemeldet seit ${staff.sinceLabel}. Die nächste KI-Bestellung erscheint oben in der Jetzt-Leiste, mit Ton und Restzeit. Eine Bestellung von Hand beginnt oben rechts.</p></main>`
       }
-      <footer class="foot">${v.done.length ? `<a class="btn foot__all" href="${todayHref}">${I('calendar')}Erledigt heute: ${v.done.length} · alle ${v.done.length + v.open.length} von heute ansehen</a>` : ''}</footer>
+      <footer class="foot">${v.done.length ? `<a class="btn foot__all" href="${todayHref}">${I('calendar')}Erledigt heute: ${v.done.length} · alle ${v.done.length + v.open.length - preLater.length} von heute ansehen</a>` : ''}</footer>
       ${window.fluvoNav('orders', staff)}
       ${ui.late ? lateSheet(v.open.find((o) => o.order_number === ui.late.no), v) : ''}
       ${
@@ -423,5 +485,5 @@
             ? `<div class="toast" aria-hidden="true">${esc(ui.toast)}</div>`
             : ''
       }`;
-  });
+  }, { withLater: true });
 })();

@@ -14,7 +14,7 @@ import {
   freshToken,
   seedDevice,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOpeningHours,
   seedOrderableItem,
@@ -93,6 +93,34 @@ describe('apps/api request logger (no PII)', () => {
 
   afterAll(async () => {
     await closeQuietly(migrator);
+  });
+
+  it('loggt beim Einloesen einer Einladung und an der Drossel weder Token noch PIN', async () => {
+    const lines: string[] = [];
+    const app = buildApp({
+      log: collectingLog(lines),
+      deps: fixedDeps(FIXED_NOW),
+      throttle: { limit: 1, windowMs: 60_000, maxKeys: 100, globalLimit: 1 },
+    });
+    const invitationToken = 'einladungs-token-erfunden-nie-im-log';
+    const invitationPin = '864213';
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await app.inject({
+          method: 'POST',
+          url: '/api/invitations/redeem',
+          payload: { token: `${invitationToken}-${attempt}`, pin: invitationPin },
+        });
+      }
+    } finally {
+      await app.close();
+    }
+    const log = withoutTime(lines);
+    expect(log).toContain('/api/invitations/redeem');
+    expect(log).toContain('429');
+    expect(log).toContain('throttle.global_cap');
+    expect(log).not.toContain(invitationToken);
+    expect(log).not.toContain(invitationPin);
   });
 
   it('loggt Methode, Routen-Muster und Status, aber nie Token, IP, Rufnummer oder Name', async () => {
@@ -278,9 +306,7 @@ describe('apps/api request logger (no PII)', () => {
     const ADDRESS_POSTAL_CODE = '99Z01';
     const ADDRESS_HOUSE = '7Z';
     const ADDRESS_DISTRICT = 'Geheimviertel-Nord (erfunden)';
-    await seedDeliveryZoneArea(migrator, session.tenantId, zoneId, {
-      postalCode: ADDRESS_POSTAL_CODE,
-    });
+    await seedDeliveryZonePostalCode(migrator, session.tenantId, zoneId, ADDRESS_POSTAL_CODE);
     await seedOpeningHours(migrator, session.tenantId, {
       weekday: 2,
       openTime: '11:00',
@@ -680,6 +706,56 @@ describe('apps/api request logger (no PII)', () => {
       .join('\n');
     // Der Feldpfad `contact_name` darf als Ursache im Log stehen, der Wert nie.
     for (const forbidden of [DAY_NAME, DAY_PHONE, '23125', session.sessionToken]) {
+      expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
+  // Die offene Uebersicht protokolliert eine formwidrige Zeile wie die Tagesliste: ID, Problemart und
+  // die Ursache als Feldpfad und Zod-Code, nie den Wert.
+  it('loggt eine formwidrige Zeile der offenen Uebersicht mit Feldpfad und Code, ohne Werte', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme', now: FIXED_NOW });
+    const OPEN_PHONE = '+49 30 23125 089';
+    const invalidId = randomUUID();
+    await runAsTenant(migrator, session.tenantId, async () => {
+      await migrator.query(
+        `insert into orders
+           (id, tenant_id, order_number, order_type, status, business_date, channel,
+            subtotal_cents, total_cents, created_at)
+         values ($1, $2, 'U-1', 'pickup', 'received', '2026-10-06'::date, 'manual', 795, 795,
+                 '2026-10-06T09:10:00.000Z'::timestamptz)`,
+        [invalidId, session.tenantId],
+      );
+      await migrator.query(
+        `insert into order_customer_details (order_id, tenant_id, contact_name, contact_phone)
+         values ($1, $2, '', $3)`,
+        [invalidId, session.tenantId, OPEN_PHONE],
+      );
+    });
+
+    const lines: string[] = [];
+    const app = buildApp({ deps: fixedDeps(FIXED_NOW), log: collectingLog(lines) });
+    try {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/orders?view=open',
+        headers: { cookie: session.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+    const invalidWarning = lines.find(
+      (line) => line.includes('incomplete order skipped') && line.includes(invalidId),
+    );
+    expect(invalidWarning).toContain('invalid_list_row');
+    expect(invalidWarning).toContain('"path":"contact_name"');
+    expect(invalidWarning).toContain('"code":"too_small"');
+    expect(invalidWarning).not.toContain('"message"');
+    expect(invalidWarning).not.toContain('"input"');
+    const log = lines
+      .map((line) => line.replace(/"time":\d+,?/, '').replace(/"responseTime":[\d.e+-]+,?/, ''))
+      .join('\n');
+    for (const forbidden of [OPEN_PHONE, '23125', session.sessionToken]) {
       expect(log, `Logzeile enthaelt Verbotenes: ${forbidden}`).not.toContain(forbidden);
     }
   });

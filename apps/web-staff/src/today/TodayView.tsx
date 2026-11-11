@@ -21,6 +21,7 @@ import { countText, staleText, viewOf } from './day-view';
 import type { DayFilters } from './day-filters';
 import { DayNotes, ReloadFailedNote } from './DayNotes';
 import { DaySearchField } from './DaySearchField';
+import { useWorkHold } from '../pwa/work-holds';
 import { SearchNotes } from './SearchNotes';
 import { TodaySheet } from './TodaySheet';
 import { useDayOrders } from './use-day-orders';
@@ -133,6 +134,8 @@ export function TodayView({
   }, [failure, titleRef]);
 
   const hasQuery = normalizeSearchText(search.query) !== '';
+  // Der Begriff steht bewusst nur im Arbeitsspeicher (Regel 8); ein Neuladen nähme ihn mitten in der Suche.
+  useWorkHold(hasQuery);
   const view = state.kind === 'ready' ? viewOf(state, search, filters) : null;
   const outcome = state.kind === 'ready' ? state.outcome : null;
   const failureSpeaks = outcome?.kind !== 'failed' || pageSpeaks(outcome.stamp, changes);
@@ -222,7 +225,7 @@ export function TodayView({
             {/* Mit Suche fasst „Liste gekürzt — Suche unvollständig“ die Kürzung zusammen. */}
             <DayNotes
               truncated={state.list.truncated && !hasQuery}
-              incomplete={state.list.incomplete}
+              incompleteCount={state.list.incomplete.length}
             />
             <DayFilterBar
               counts={view.counts}
@@ -241,7 +244,6 @@ export function TodayView({
             />
             {hasQuery ? (
               <SearchNotes
-                incompleteHits={view.hits.incomplete}
                 unknownServerHits={view.hits.unknownServerHits}
                 truncated={state.list.truncated || search.truncated}
                 status={search.status}
@@ -254,6 +256,7 @@ export function TodayView({
               timezone={timezone}
               captionParts={[...(hasQuery ? ['Suchergebnis'] : []), ...activeFilterLabels(filters)]}
               query={hasQuery ? search.query.trim() : null}
+              incompleteHits={view.hits.incomplete}
               searching={searching}
               phoneUnsearched={
                 search.status.kind === 'offline' || search.status.kind === 'rate_limited'

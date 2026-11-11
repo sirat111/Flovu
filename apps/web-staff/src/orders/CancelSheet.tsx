@@ -4,6 +4,7 @@ import {
   type CancelReason,
   type EndedUnpaidReason,
 } from '@fluvo/schemas';
+import { keepFocusInside } from '../focus-trap';
 import { NoteIcon } from '../icons';
 import { BlockedSaidRegion } from './BlockedSaidRegion';
 import {
@@ -177,11 +178,13 @@ export function CancelSheet({
       {/* Tipp neben das Grund-Blatt führt zurück zum Detail-Blatt (Prototyp); Tastatur hat Escape
           und „Zurück“, deshalb bleibt der Schleier aus Fokus und Zugänglichkeitsbaum. */}
       <div className="scrim" aria-hidden="true" onClick={() => onBackRef.current()} />
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- nur der Fokus-Einschluss */}
       <aside
         className="sheet sheet--line"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        onKeyDown={keepFocusInside}
       >
         <div className="sheet__head">
           <h2 id={titleId} ref={headingRef} tabIndex={-1}>

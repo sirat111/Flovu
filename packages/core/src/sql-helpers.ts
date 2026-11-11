@@ -1,4 +1,5 @@
-import { pgError, sql, type AppendOrderEventResult } from '@fluvo/db';
+import { canonicalOrderId, pgError, sql, type AppendOrderEventResult, type Tx } from '@fluvo/db';
+import type { OrderEventType } from '@fluvo/schemas';
 
 // Gemeinsame SQL-Helfer der Kern-Befehle. Nur intern — bewusst NICHT aus index.ts exportiert.
 
@@ -24,9 +25,34 @@ export function assertAffected(res: { readonly rowCount?: number | null }, messa
   }
 }
 
+// Wem gehoert ein Idempotenz-Schluessel? `free`: noch nicht vergeben. `same`: dieselbe Aktion auf derselben
+// Bestellung, also eine Wiederholung. `other`: eine andere Bestellung oder ein anderer Befehl; der Befehl lehnt
+// dann typisiert ab, bevor er etwas schreibt. Die Bestell-ID wird in der Form der Datenbank verglichen.
+export type KeyUse = 'free' | 'same' | 'other';
+
+export async function keyUseOf(
+  tx: Tx,
+  key: string,
+  type: OrderEventType,
+  orderId: string,
+): Promise<KeyUse> {
+  const res = await tx.execute<{ order_id: string | null; type: string }>(sql`
+    select order_id, type from order_events
+     where tenant_id = ${TENANT} and idempotency_key = ${key} limit 1
+  `);
+  const row = res.rows[0];
+  if (row === undefined) return 'free';
+  return row.type === type && row.order_id === canonicalOrderId(orderId) ? 'same' : 'other';
+}
+
 // Hat der Befehl tatsaechlich geaendert, MUSS `appendOrderEvent` ein neues Ereignis liefern. Ein
-// `already_recorded` hiesse: Zustand und Protokoll liefen still auseinander → laut werfen.
+// `already_recorded` hiesse: Zustand und Protokoll liefen still auseinander → laut werfen. Einen fremd
+// vergebenen Schluessel fangen die Befehle vorher mit `keyUseOf` ab; trifft er hier doch ein (zwei Anfragen
+// mit demselben Schluessel gleichzeitig), ist schon geschrieben, und nur der Wurf rollt es zurueck.
 export function assertRecorded(event: AppendOrderEventResult, message: string): void {
+  if (event.status === 'idempotency_key_reused') {
+    throw new Error(`${message}: idempotency_key gleichzeitig für ein anderes Ereignis verwendet`);
+  }
   if (event.status !== 'recorded') {
     throw new Error(message);
   }

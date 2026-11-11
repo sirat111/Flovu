@@ -63,6 +63,7 @@
 | **Im Piloten:** Preisänderung gilt **sofort ab dem Speichern** — **keine** in der Zukunft geplante Änderung | [ENTSCHIEDEN Sirat] | — |
 | „Gültig ab"-Datum in der Zukunft und Preis-Historie sind **späterer Ausbau**, nicht im Piloten; `menu_items.price_valid_from` entfällt | [ENTSCHIEDEN Sirat] | K5 |
 | **Extra-Zutaten** sind bepreiste Optionen; der Aufpreis je Extra hängt von der **Größe/Variante** ab und liegt als **direkter Wert je Paar (Extra × Variante)** vor (kein Faktor/keine Staffel); der Server rechnet | [ENTSCHIEDEN Sirat] | K5 (`menu_option_variant_prices`) |
+| **„Ohne“-Zutaten mit Ausgleich:** Zutatenliste und Ausgleich legt **nur der Inhaber** je **Gericht und je Zutat** fest. **Reines Weglassen macht nicht billiger**; eine weggelassene Zutat gleicht hinzugefügte Extras aus, höchstens bis zu deren Wert. Der Server rechnet und kappt; die Pflege-Seite ist der Inhaberbereich (AP-094) | [ENTSCHIEDEN Sirat] | ADR 0049, Q62, K5 (`menu_item_ingredients`) |
 | **Jeder Artikel hat mindestens eine Variante**; ein Artikel **ohne Größe** bekommt **genau eine Standardvariante**. Der Preis kommt immer aus der Variante — **`menu_items.base_price_cents` entfällt** ([FEST 9]). Extra-Aufpreis immer an einer Variante. Invariante im Kern beim Speichern durchgesetzt | [ENTSCHIEDEN Sirat] | K5 (`menu_item_variants`) |
 | Laufendes KI-Gespräch rechnet mit Preisstand vom Gesprächsbeginn; Änderung gilt ab nächstem Anruf | [ENTSCHIEDEN Sirat] | — |
 | Bereits aufgenommene Bestellungen behalten Preis und Artikeltext (eingefroren) | [FEST] | Briefing §5.2 |

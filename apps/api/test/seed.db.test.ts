@@ -16,6 +16,7 @@ import {
   OrderingMenuSchema,
   isAwaitingPlace,
   OrderPreviewResponseSchema,
+  RedeemInvitationResponseSchema,
   StreetSearchResponseSchema,
   type DeliveryPlace,
   type OrderingMenu,
@@ -120,7 +121,10 @@ describe('runSeed (Testdaten-Kommando)', () => {
 
     // Liefergebiet mit Strassen.
     expect(
-      await countOf(summary.tenantId, sql`select count(*)::text as n from delivery_zone_areas`),
+      await countOf(
+        summary.tenantId,
+        sql`select count(*)::text as n from delivery_zones where postal_code is not null`,
+      ),
       'Liefergebiet mit mindestens einer PLZ',
     ).toBeGreaterThan(0);
     expect(summary.streetCount).toBeGreaterThan(0);
@@ -195,8 +199,8 @@ describe('runSeed (Testdaten-Kommando)', () => {
   });
 
   // Eine Lieferung mit PLZ ist regulaer, auch ohne Strasse und Hausnummer (Q62). Damit der vorgefuehrte
-  // „Bitte ansehen"-Fall kaputt bleibt, fehlt bei ihm auch die PLZ.
-  it('laesst die unvollstaendige Lieferung auch ohne PLZ und damit unter „Bitte ansehen"', async () => {
+  // Fall „kann nicht angezeigt werden“ kaputt bleibt, fehlt bei ihm auch die PLZ.
+  it('laesst die unvollstaendige Lieferung auch ohne PLZ und damit unter den nicht anzeigbaren', async () => {
     const summary = await runSeed(migrator, deps);
 
     const rows = await withTenant(summary.tenantId, async (tx) => {
@@ -272,7 +276,7 @@ describe('runSeed (Testdaten-Kommando)', () => {
     expect(actors[0]).toMatch(/^user:/);
   });
 
-  it('hat genau eine offene Lieferung ohne Strasse und genau einen Eintrag unter „Bitte ansehen"', async () => {
+  it('hat genau eine offene Lieferung ohne Strasse und genau eine nicht anzeigbare Bestellung', async () => {
     const summary = await runSeed(migrator, deps);
 
     const page = await withTenant(summary.tenantId, (tx) => readTodayOrders(tx, 'open', CLOCK));
@@ -326,6 +330,52 @@ describe('runSeed (Testdaten-Kommando)', () => {
     } finally {
       await app.close();
     }
+  });
+
+  // ADR 0027 N1: genau ein Inhaber. Der Link gehoert deshalb zum Inhaber der Testdaten (`owner_reset`), es
+  // entsteht keine zweite Inhaber-Person.
+  it('stellt einen einmaligen Einrichtungs-Link fuer den einen Inhaber aus', async () => {
+    const summary = await runSeed(migrator, deps);
+    const owner = summary.staff.find((s) => s.role === 'owner');
+    if (owner === undefined) throw new Error('kein Inhaber in der Zusammenfassung');
+
+    const match = /^\/einladung#t=(.+)$/.exec(summary.invitationLink);
+    const token = match?.[1];
+    if (token === undefined) throw new Error('Link ohne Token im Fragment');
+
+    const app = buildApp({ deps });
+    try {
+      const redeemed = await app.inject({
+        method: 'POST',
+        url: '/api/invitations/redeem',
+        payload: { token, pin: '8642' },
+      });
+      expect(redeemed.statusCode).toBe(200);
+      const device = RedeemInvitationResponseSchema.parse(redeemed.json());
+      expect(device.user_id).toBe(owner.userId);
+
+      const again = await app.inject({
+        method: 'POST',
+        url: '/api/invitations/redeem',
+        payload: { token, pin: '8642' },
+      });
+      expect(again.statusCode).toBe(409);
+
+      const login = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { device_token: device.device_token, user_id: owner.userId, pin: '8642' },
+      });
+      expect(login.statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+    expect(
+      await countOf(
+        summary.tenantId,
+        sql`select count(*)::text as n from users where role = 'owner'`,
+      ),
+    ).toBe(1);
   });
 
   it(
@@ -387,9 +437,8 @@ function cheapestAvailable(menu: OrderingMenu): {
 }
 
 function addressOf(place: DeliveryPlace): { postal_code: string; city_district?: string } {
-  return place.district === null
-    ? { postal_code: place.postal_code }
-    : { postal_code: place.postal_code, city_district: place.district };
+  // Wie die Annahme: PLZ der Zone, Zonenname als Ortsteil (ADR 0053).
+  return { postal_code: place.postal_code, city_district: place.name };
 }
 
 // Je Zone ein Ort, ueber den die Vorschau die Zone aufloest.
@@ -554,46 +603,47 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
     }
   });
 
-  it('fuehrt einen Ort mit Ortsteil, angezeigt unter dem Namen des Ortsteils', async () => {
-    const withDistrict = (await places()).places.filter((p) => p.district !== null);
-    expect(withDistrict.length, 'mindestens ein Ort mit Ortsteil').toBeGreaterThan(0);
-    expect(
-      withDistrict.some((p) => p.display_name === p.district),
-      'ein Ortsteil, dessen Name nur einmal vorkommt',
-    ).toBe(true);
+  it('fuehrt jede Zone unter ihrem Namen, eindeutig', async () => {
+    const names = (await places()).places.map((p) => p.name);
+    expect(names.length, 'mindestens eine Zone').toBeGreaterThan(0);
+    expect(new Set(names).size, 'jeder Name nur einmal').toBe(names.length);
   });
 
-  it('unterscheidet einen mehrfach vorkommenden Ortsnamen durch die PLZ', async () => {
+  it('fuehrt zwei Zonen auf derselben PLZ, die ihr Name unterscheidet, und eine Zone allein auf ihrer PLZ', async () => {
     const listed = (await places()).places;
-    const byName = new Map<string, Set<string>>();
+    const byPostal = new Map<string, Set<string>>();
     for (const place of listed) {
-      if (place.district === null) continue;
-      if (place.display_name !== `${place.district} (${place.postal_code})`) continue;
-      const postals = byName.get(place.district) ?? new Set<string>();
-      postals.add(place.postal_code);
-      byName.set(place.district, postals);
+      const names = byPostal.get(place.postal_code) ?? new Set<string>();
+      names.add(place.name);
+      byPostal.set(place.postal_code, names);
     }
     expect(
-      [...byName.values()].some((postals) => postals.size >= 2),
-      'derselbe Ortsname in zwei PLZ, je mit PLZ angezeigt',
+      [...byPostal.values()].some((names) => names.size >= 2),
+      'eine PLZ mit zwei Zonen verschiedenen Namens',
+    ).toBe(true);
+    expect(
+      [...byPostal.values()].some((names) => names.size === 1),
+      'eine Zone allein auf ihrer PLZ',
     ).toBe(true);
   });
 
-  it('schlaegt zu „Lin" mehrere Strassen vor, eine davon mit eindeutigem Ort samt Ortsteil', async () => {
-    const offered = new Map((await places()).places.map((p) => [p.place_id, p]));
+  it('schlaegt zu „Lin" mehrere Strassen vor, eine davon mit eindeutiger Zone auf der geteilten PLZ', async () => {
+    const listed = (await places()).places;
+    const offered = new Map(listed.map((p) => [p.zone_id, p]));
     const suggestions = (await searchStreets('Lin')).filter((s) => s.street.startsWith('Lin'));
     expect(suggestions.length, 'mehrere Vorschlaege fuer die Auswahlliste').toBeGreaterThanOrEqual(
       2,
     );
 
     const withPlace = suggestions.flatMap((s) => {
-      const place = s.place_id === null ? undefined : offered.get(s.place_id);
+      const place = s.zone_id === null ? undefined : offered.get(s.zone_id);
       return place === undefined ? [] : [place];
     });
     expect(withPlace.length, 'mindestens ein Vorschlag mit eindeutigem Ort').toBeGreaterThan(0);
+    const shared = (postal: string) => listed.filter((p) => p.postal_code === postal).length > 1;
     expect(
-      withPlace.some((place) => place.district !== null),
-      'ein Vorschlag, dessen Ort einen Ortsteil hat',
+      withPlace.some((place) => shared(place.postal_code)),
+      'ein Vorschlag, dessen Zone sich die PLZ mit einer anderen teilt',
     ).toBe(true);
   });
 
@@ -605,7 +655,7 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
   it('schlaegt zu „Lin" auch eine Strasse im Liefergebiet ohne eindeutigen Ort vor', async () => {
     const offeredPostals = new Set((await places()).places.map((p) => p.postal_code));
     const suggestions = (await searchStreets('Lin')).filter((s) => s.street.startsWith('Lin'));
-    const withoutPlace = suggestions.filter((s) => s.place_id === null);
+    const withoutPlace = suggestions.filter((s) => s.zone_id === null);
     expect(
       withoutPlace.length,
       'ein Vorschlag, bei dem die Annahme den Ort waehlt',
@@ -668,10 +718,7 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
           const listed = await listDeliveryPlaces(tx);
           const ordering = await readOrderingMenu(tx);
           return {
-            districtPlaces: listed.places
-              .filter((p) => p.district !== null)
-              .map((p) => p.display_name)
-              .sort(),
+            zoneNames: listed.places.map((p) => p.name).sort(),
             zones: new Set(listed.places.map((p) => p.zone_id)).size,
             items: itemsOf(ordering)
               .map((i) => `${i.item_number ?? ''}|${String(i.available)}|${i.variants.length}`)
@@ -681,7 +728,7 @@ describe('runSeed (Testdaten fuer die Bestellung von Hand)', () => {
 
       const first = await shapeOf((await runSeed(migrator, deps)).tenantId);
       const second = await shapeOf((await runSeed(migrator, deps)).tenantId);
-      expect(first.districtPlaces.length, 'Orte mit Ortsteil').toBeGreaterThan(0);
+      expect(first.zoneNames.length, 'Zonen').toBeGreaterThan(0);
       expect(second).toEqual(first);
     },
     TWO_SEEDS_TIMEOUT_MS,
@@ -776,7 +823,7 @@ describe('runSeed (Oeffnungszeiten und Liefer-PLZ)', () => {
   it('liefert nur in erkennbar unechte PLZ (999xx)', async () => {
     const areaPostals = await withTenant(tenantId, async (tx) => {
       const r = await tx.execute<{ postal_code: string }>(
-        sql`select distinct postal_code from delivery_zone_areas order by postal_code`,
+        sql`select distinct postal_code from delivery_zones order by postal_code`,
       );
       return r.rows.map((row) => row.postal_code);
     });

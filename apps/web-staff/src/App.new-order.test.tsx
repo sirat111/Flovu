@@ -6,6 +6,7 @@ import type { NewOrderApi, PreviewOrderResult } from './api/new-order';
 import type { OrderCommandResult, OrdersApi } from './api/orders';
 import { App } from './App';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
+import { chooseAnnahme } from './area/area.test-support';
 
 // Offene Eingaben bleiben auf dem Tablet, auch über „Person wechseln“ und über eine abgelaufene Sitzung
 // hinweg: nach der neuen Anmeldung (auch durch eine andere Person) stehen die Positionen unverändert da.
@@ -26,6 +27,7 @@ const OWNER: PersonForDevice = {
 const SESSION: SessionInfo = {
   user: ALEX,
   signed_in_at: '2026-10-06T10:00:00.000Z',
+  tenant_id: '0d0d0d0d-0000-4000-8000-00000000a092',
   restaurant: { name: 'Pizzeria Vorführung (erfunden)' },
   timezone: 'Europe/Berlin',
   business_day: '2026-10-06',
@@ -47,6 +49,7 @@ const MENU = OrderingMenuSchema.parse({
             { id: '0d1d0d1d-0d1d-4d1d-8d1d-000000002302', name: 'groß', price_cents: 1150 },
           ],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -57,7 +60,17 @@ const MENU = OrderingMenuSchema.parse({
 const emptyOrdersApi: OrdersApi = {
   async listOrders(view) {
     return view === 'open'
-      ? { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } }
+      ? {
+          status: 'ok',
+          view,
+          list: {
+            orders: [],
+            incomplete: [],
+            server_time: '2026-10-06T10:05:00.000Z',
+            preorder_highlight_minutes: 30,
+            truncated: false,
+          },
+        }
       : { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
   },
   async advanceOrder(): Promise<OrderCommandResult> {
@@ -253,6 +266,7 @@ describe('App: Gerät neu eingerichtet', () => {
       target: { value: 'geraet-erfunden-neu' },
     });
     fireEvent.click(screen.getByRole('button', { name: /einrichten/i }));
+    await chooseAnnahme();
     await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i });
     await signInAs(/Aushilfe Alex/, ['1', '2', '3', '4']);
 

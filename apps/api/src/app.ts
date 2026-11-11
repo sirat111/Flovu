@@ -15,6 +15,11 @@ import { deliveryRoutes } from './routes/delivery.js';
 import { healthRoutes } from './routes/health.js';
 import { menuRoutes } from './routes/menu.js';
 import { orderRoutes } from './routes/orders.js';
+import { menuItemRoutes } from './routes/menu-items.js';
+import { ownerMenuRoutes } from './routes/owner-menu.js';
+import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
+import { ownerLogRoutes } from './routes/owner-log.js';
+import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
 import { sessionRoutes } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
@@ -50,11 +55,18 @@ export interface BuildAppOptions {
   readonly searchThrottle?: KeyedThrottleConfig;
   // Drossel der Bestell-Vorschau, eigene Instanz neben der Suche. Ohne Angabe gilt der Standard unten.
   readonly previewThrottle?: KeyedThrottleConfig;
+  // Drossel des Stands für den Internetausfall; ohne Angabe `DEFAULT_OUTAGE_SNAPSHOT_THROTTLE`.
+  readonly outageSnapshotThrottle?: KeyedThrottleConfig;
+  // Drosseln von „Ändern“ und „Notiz“, je eine eigene Instanz; ohne Angabe `DEFAULT_ORDER_WRITE_THROTTLE`.
+  readonly amendThrottle?: KeyedThrottleConfig;
+  readonly noteThrottle?: KeyedThrottleConfig;
   // Drossel der Artikelsuche, eigene Instanz neben Rufnummernsuche und Vorschau. Ohne Angabe gilt der
   // Standard unten.
   readonly menuSearchThrottle?: KeyedThrottleConfig;
   // Drossel der Strassensuche, eigene Instanz. Ohne Angabe gilt der Standard unten.
   readonly streetSearchThrottle?: KeyedThrottleConfig;
+  // Drossel der Zutatenpflege des Inhabers, eigene Instanz. Ohne Angabe gilt der Standard unten.
+  readonly ownerMenuThrottle?: KeyedThrottleConfig;
   // Drossel der oeffentlichen Erreichbarkeitspruefung je IP, eigene Instanz, ohne globalen Deckel. Ohne
   // Angabe gilt der Standard unten.
   readonly healthThrottle?: HealthThrottleConfig;
@@ -101,6 +113,29 @@ const DEFAULT_PREVIEW_THROTTLE: KeyedThrottleConfig = {
   globalLimit: 6_000,
 };
 
+// Standard-Drossel von „Ändern“ und „Notiz“ (je Route eine eigene Instanz): 60 je Minute und Geraet wie bei
+// Suche und Vorschau. Kein Mensch speichert so oft; die Bremse schuetzt die Datenbank vor einem Geraet, das in
+// einer Schleife schreibt. Tenant-, Schluessel- und globaler Deckel wie bei der Vorschau.
+const DEFAULT_ORDER_WRITE_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
+// Standard-Drossel des Stands für den Internetausfall: Er läuft nach jedem Neuladen der Übersicht und im Takt der
+// Sitzungsprüfung mit, also höchstens so oft wie die Annahme arbeitet — 60 je Minute und Geraet, 600 je Tenant.
+// Die Bremse schuetzt die Datenbank vor einem Geraet, das in einer Schleife fragt. Schluessel- und globaler
+// Deckel wie oben (Speicher eines Prozesses, ADR 0035).
+const DEFAULT_OUTAGE_SNAPSHOT_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
 // Standard-Drossel der Artikelsuche: Die Annahme sucht beim Tippen (die App entprellt), also doppelt so
 // viel wie die Rufnummernsuche — 60 je Minute und Geraet, 600 je Tenant. Die Karte ist kein
 // Personendatum; die Bremse schuetzt die Datenbank vor einem Geraet, das in einer Schleife fragt.
@@ -117,6 +152,17 @@ const DEFAULT_MENU_SEARCH_THROTTLE: KeyedThrottleConfig = {
 // entprellt), 60 je Minute und Geraet, 600 je Tenant. Der Praefix ist Teil einer Kundenadresse; die
 // Bremse schuetzt vor dem Abfragen der Strassenliste in einer Schleife.
 const DEFAULT_STREET_SEARCH_THROTTLE: KeyedThrottleConfig = {
+  limit: 60,
+  tenantLimit: 600,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+  globalLimit: 6_000,
+};
+
+// Standard-Drossel der Zutatenpflege: Der Inhaber speichert von Hand, jede Aenderung einzeln. 60 je Minute und
+// Geraet reichen auch fuer eine ganze Karte am Stueck; die Bremse trifft ein Geraet, das in einer Schleife
+// schreibt und das Protokoll fuellt. Schluessel- und globaler Deckel wie oben (Speicher eines Prozesses, ADR 0035).
+const DEFAULT_OWNER_MENU_THROTTLE: KeyedThrottleConfig = {
   limit: 60,
   tenantLimit: 600,
   windowMs: 60_000,
@@ -170,11 +216,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const throttle = createThrottle(options.throttle ?? DEFAULT_THROTTLE);
   const searchThrottle = createKeyedThrottle(options.searchThrottle ?? DEFAULT_SEARCH_THROTTLE);
   const previewThrottle = createKeyedThrottle(options.previewThrottle ?? DEFAULT_PREVIEW_THROTTLE);
+  const outageSnapshotThrottle = createKeyedThrottle(
+    options.outageSnapshotThrottle ?? DEFAULT_OUTAGE_SNAPSHOT_THROTTLE,
+  );
+  const amendThrottle = createKeyedThrottle(options.amendThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE);
+  const noteThrottle = createKeyedThrottle(options.noteThrottle ?? DEFAULT_ORDER_WRITE_THROTTLE);
   const streetSearchThrottle = createKeyedThrottle(
     options.streetSearchThrottle ?? DEFAULT_STREET_SEARCH_THROTTLE,
   );
   const menuSearchThrottle = createKeyedThrottle(
     options.menuSearchThrottle ?? DEFAULT_MENU_SEARCH_THROTTLE,
+  );
+  const ownerMenuThrottle = createKeyedThrottle(
+    options.ownerMenuThrottle ?? DEFAULT_OWNER_MENU_THROTTLE,
   );
   const healthThrottle = createThrottle({
     ...(options.healthThrottle ?? DEFAULT_HEALTH_THROTTLE),
@@ -224,12 +278,15 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       api.register(healthRoutes, { deps, throttle: healthThrottle });
       api.register(authRoutes, { deps, throttle });
       api.register(sessionRoutes, { deps });
-      api.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider });
+      api.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider, throttle });
       api.register(orderRoutes, {
         deps,
         listLimit: options.orderListLimit ?? ORDER_LIST_LIMIT,
         searchThrottle,
         previewThrottle,
+        outageSnapshotThrottle,
+        amendThrottle,
+        noteThrottle,
       });
       // Schicht- und Abschluss-Routen (routes/shifts.ts, routes/settlements.ts) sind stillgelegt
       // (ADR 0033, fluvo kassiert nicht) und bewusst nicht registriert; Rueckkehr = hier wieder
@@ -244,8 +301,18 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         searchThrottle: menuSearchThrottle,
         notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
       });
+      api.register(ownerMenuRoutes, { deps, throttle: ownerMenuThrottle });
+      api.register(menuItemRoutes, { deps, throttle: ownerMenuThrottle });
+      // Lieferzonen teilen sich die Drossel der Pflege mit der Karte: ein Budget je Geraet fuer alles Pflegen.
+      api.register(ownerDeliveryZoneRoutes, {
+        deps,
+        throttle: ownerMenuThrottle,
+        notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
+      });
+      api.register(ownerOpeningHoursRoutes, { deps, throttle: ownerMenuThrottle });
+      api.register(ownerLogRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });
-      api.register(staffAdminRoutes, { deps });
+      api.register(staffAdminRoutes, { deps, throttle: ownerMenuThrottle });
     },
     { prefix: API_PREFIX },
   );

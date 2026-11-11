@@ -4,21 +4,22 @@ import { buildApp } from '../src/app.js';
 import {
   closeQuietly,
   connectMigrator,
+  runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
   type DbClient,
 } from '@fluvo/db/testing';
 import { seedSignedInSession } from './helpers/auth-fixture.js';
 import {
+  DELIVERY_VILLAGE,
   DELIVERY_WEST,
   seedDeliveryFixture,
   seedDeliveryStreets,
   type DeliveryFixture,
 } from './helpers/delivery-fixture.js';
 
-// `GET /api/delivery-places` liefert der Annahme die Orte ihres Liefergebiets mit abgeleitetem Namen,
-// `POST /api/streets/search` schlägt Straßen aus den eigenen PLZ vor (Präfix nur im Body,
-// ADR 0038). Tenant kommt nur aus der Sitzung; die Antwort wird vor dem Senden geprüft.
+// `GET /api/delivery-places` liefert der Annahme die Orte ihres Liefergebiets — je Lieferzone einen, unter dem
+// Namen der Zone (ADR 0053) —, `POST /api/streets/search` schlägt Straßen aus den eigenen PLZ vor (Präfix nur im
+// Body, ADR 0038). Tenant kommt nur aus der Sitzung; die Antwort wird vor dem Senden geprüft.
 
 describe('delivery place routes', () => {
   let migrator: DbClient;
@@ -29,10 +30,10 @@ describe('delivery place routes', () => {
     migrator = await connectMigrator();
     await seedDeliveryStreets(migrator);
     a = await seedDeliveryFixture(migrator, 'Orte A');
-    // B liefert in eine eigene PLZ und in dieselbe PLZ wie A mit anderem Ortsteil.
+    // B liefert in eine eigene PLZ und in dieselbe PLZ wie A unter anderem Namen.
     b = await seedDeliveryFixture(migrator, 'Orte B', [
       { postalCode: '98789' },
-      { postalCode: '98781', district: 'Fremdteil (erfunden)' },
+      { postalCode: '98781', name: 'Fremdteil (erfunden)' },
     ]);
   });
 
@@ -58,14 +59,18 @@ describe('delivery place routes', () => {
       });
       expect(res.statusCode).toBe(200);
       const { places } = DeliveryPlacesResponseSchema.parse(res.json());
-      expect(places.map((p) => [p.postal_code, p.district, p.display_name]).sort()).toEqual([
-        ['98781', DELIVERY_WEST, DELIVERY_WEST],
-        ['98782', null, 'Testdorf (erfunden)'],
+      expect(places.map((p) => [p.postal_code, p.name]).sort()).toEqual([
+        ['98781', DELIVERY_WEST],
+        ['98782', DELIVERY_VILLAGE],
       ]);
-      expect(places.every((p) => p.zone_id === a.zoneId)).toBe(true);
+      // Je Zone ein Eintrag mit ihrer ID, nur Name und PLZ dazu.
+      expect(places.map((p) => p.zone_id).sort()).toEqual([...a.zoneIds].sort());
+      expect(places.every((p) => Object.keys(p).sort().join() === 'name,postal_code,zone_id')).toBe(
+        true,
+      );
       expect(res.body).not.toContain('Fremdteil');
       expect(res.body).not.toContain('98789');
-      expect(res.body).not.toContain(b.zoneId);
+      for (const zoneId of b.zoneIds) expect(res.body).not.toContain(zoneId);
     } finally {
       await app.close();
     }
@@ -121,7 +126,7 @@ describe('delivery place routes', () => {
       const { suggestions } = StreetSearchResponseSchema.parse(res.json());
       expect(suggestions.map((s) => s.postal_code).sort()).toEqual(['98781', '98782']);
       for (const s of suggestions) {
-        const place = places.find((p) => p.place_id === s.place_id);
+        const place = places.find((p) => p.zone_id === s.zone_id);
         expect(place?.postal_code).toBe(s.postal_code);
       }
       // Die PLZ von B wird A nie vorgeschlagen.
@@ -199,15 +204,15 @@ describe('delivery place routes', () => {
     }
   });
 
-  it('leaves an ambiguous area out with its reason and warns once with ids only', async () => {
+  it('leaves an ambiguous zone out with its reason and warns once with ids only', async () => {
     const f = await seedDeliveryFixture(migrator, 'Orte Mehrdeutig', [{ postalCode: '98783' }]);
-    // Derselbe Ortsteil in zwei Zonen, nur in der Unicode-Form verschieden (Fehlpflege, Q47).
-    const district = 'Süd-Ecke (erfunden)';
-    await seedDeliveryZoneArea(migrator, f.tenantId, f.zoneId, { postalCode: '98784', district });
-    const second = await seedDeliveryZone(migrator, f.tenantId, { name: 'Zone Zwei (erfunden)' });
-    await seedDeliveryZoneArea(migrator, f.tenantId, second, {
+    // Zwei Zonen derselben PLZ, deren Namen nur in der Unicode-Form verschieden sind: Der Unique-Index laesst sie
+    // durch, die Zuordnung waere mehrdeutig (Fehlpflege, Q47).
+    const name = 'Süd-Ecke (erfunden)';
+    await seedDeliveryZone(migrator, f.tenantId, { name, postalCode: '98784' });
+    await seedDeliveryZone(migrator, f.tenantId, {
+      name: name.normalize('NFD'),
       postalCode: '98784',
-      district: district.normalize('NFD'),
     });
     const lines: string[] = [];
     const app = buildApp({
@@ -230,7 +235,7 @@ describe('delivery place routes', () => {
         expect(res.statusCode).toBe(200);
         const body = DeliveryPlacesResponseSchema.parse(res.json());
         expect(body.places.map((p) => p.postal_code)).toEqual(['98783']);
-        expect(body.incomplete.map((e) => e.problem)).toEqual(['ambiguous_area', 'ambiguous_area']);
+        expect(body.incomplete.map((e) => e.problem)).toEqual(['ambiguous_name', 'ambiguous_name']);
       }
     } finally {
       await app.close();
@@ -242,14 +247,14 @@ describe('delivery place routes', () => {
           typeof entry === 'object' &&
           entry !== null &&
           'msg' in entry &&
-          entry.msg === 'delivery places: area skipped',
+          entry.msg === 'delivery places: zone skipped',
       );
     expect(warnings).toHaveLength(2);
     for (const entry of warnings) {
       expect(entry).toMatchObject({
         tenant_id: f.tenantId,
-        place_id: expect.any(String),
-        problem: 'ambiguous_area',
+        zone_id: expect.any(String),
+        problem: 'ambiguous_name',
       });
     }
     expect(lines.join('\n')).not.toContain('Süd-Ecke');
@@ -280,11 +285,11 @@ describe('delivery place routes', () => {
       );
   }
 
-  it('logs an invalid area once with field paths and caps the notes per tenant', async () => {
+  it('logs an invalid zone once with field paths and caps the notes per tenant', async () => {
     const f = await seedDeliveryFixture(migrator, 'Orte Fehlpflege', [{ postalCode: '98785' }]);
-    // Fehlpflege, die die Datenbank zulässt: Steuerzeichen im Ortsteil.
-    for (const district of ['Kaputt\u0007eins (erfunden)', 'Kaputt\u0007zwei (erfunden)']) {
-      await seedDeliveryZoneArea(migrator, f.tenantId, f.zoneId, { postalCode: '98786', district });
+    // Fehlpflege, die die Datenbank zulässt: Steuerzeichen im Namen der Zone.
+    for (const name of ['Kaputt\u0007eins (erfunden)', 'Kaputt\u0007zwei (erfunden)']) {
+      await seedDeliveryZone(migrator, f.tenantId, { name, postalCode: '98786' });
     }
     const lines: string[] = [];
     const app = buildApp({ log: collect(lines), maintenanceNotesPerTenant: 1 });
@@ -297,17 +302,17 @@ describe('delivery place routes', () => {
         });
         expect(res.statusCode).toBe(200);
         const body = DeliveryPlacesResponseSchema.parse(res.json());
-        expect(body.incomplete.map((e) => e.problem)).toEqual(['invalid_area', 'invalid_area']);
+        expect(body.incomplete.map((e) => e.problem)).toEqual(['invalid_entry', 'invalid_entry']);
         expect(res.body).not.toContain('Kaputt');
       }
     } finally {
       await app.close();
     }
-    expect(warnings(lines, 'delivery places: area skipped', f.tenantId)).toEqual([
+    expect(warnings(lines, 'delivery places: zone skipped', f.tenantId)).toEqual([
       expect.objectContaining({
-        problem: 'invalid_area',
-        place_id: expect.any(String),
-        issues: [{ path: 'district', code: 'invalid_format' }],
+        problem: 'invalid_entry',
+        zone_id: expect.any(String),
+        issues: [{ path: 'name', code: 'invalid_format' }],
       }),
     ]);
     expect(
@@ -327,12 +332,11 @@ describe('delivery place routes', () => {
     );
   }
 
-  it('answers 200 with the postal code as name when a town of the street list breaks its form', async () => {
+  it('names a place after its zone, whatever towns the street list knows for the postal code', async () => {
     const f = await seedDeliveryFixture(migrator, 'Orte Ortsname', [
-      { postalCode: '98780' },
-      { postalCode: '98781', district: DELIVERY_WEST },
+      { postalCode: '98780', name: 'Bruchweg-Viertel (erfunden)' },
     ]);
-    // Ein Bidi-Steuerzeichen im Ort, der sonst zum Namen des Gebiets der ganzen PLZ würde.
+    // Ein Bidi-Steuerzeichen im Ort der gemeinsamen Liste: Er gibt dem Ort keinen Namen mehr.
     await insertRawStreet('Eschenweg (erfunden)', 'Bruch\u202Eort (erfunden)', '98780');
     const lines: string[] = [];
     const app = buildApp({ log: collect(lines) });
@@ -344,28 +348,23 @@ describe('delivery place routes', () => {
       });
       expect(res.statusCode).toBe(200);
       const body = DeliveryPlacesResponseSchema.parse(res.json());
-      expect(body.places.map((p) => [p.postal_code, p.display_name]).sort()).toEqual([
-        ['98780', 'PLZ 98780'],
-        ['98781', DELIVERY_WEST],
+      expect(body.places.map((p) => [p.postal_code, p.name])).toEqual([
+        ['98780', 'Bruchweg-Viertel (erfunden)'],
       ]);
       expect(body.incomplete).toEqual([]);
-      expect(res.body).not.toContain('Bruch');
+      expect(res.body).not.toContain('Bruch\u202E');
     } finally {
       await app.close();
     }
-    expect(warnings(lines, 'delivery places: town name not used', f.tenantId)).toEqual([
-      expect.objectContaining({
-        place_id: expect.any(String),
-        problem: 'invalid_town',
-        issues: [{ path: 'city', code: 'invalid_format' }],
-      }),
-    ]);
-    expect(lines.join('\n')).not.toContain('Bruch');
+    expect(lines.join('\n')).not.toContain('Bruch\u202E');
   });
 
-  it('logs a new reason for the same place again', async () => {
+  it('logs a new reason for the same zone again', async () => {
     const f = await seedDeliveryFixture(migrator, 'Orte Neuer Grund', [{ postalCode: '98790' }]);
-    await insertRawStreet('Eschenweg (erfunden)', 'Bruch\u202Eort (erfunden)', '98790');
+    const broken = await seedDeliveryZone(migrator, f.tenantId, {
+      name: 'Kaputt\u0007drei (erfunden)',
+      postalCode: '98790',
+    });
     const lines: string[] = [];
     const app = buildApp({ log: collect(lines) });
     const read = async () => {
@@ -378,22 +377,24 @@ describe('delivery place routes', () => {
     };
     try {
       await read();
-      const longTown = `Langort (erfunden) ${'x'.repeat(201 - 'Langort (erfunden) '.length)}`;
-      await insertRawStreet('Eschenweg (erfunden)', longTown, '98790');
+      const longName = `Kaputt\u0007 ${'x'.repeat(102)}`;
+      await runAsTenant(migrator, f.tenantId, () =>
+        migrator.query(`update delivery_zones set name = $2 where id = $1`, [broken, longName]),
+      );
       await read();
       await read();
     } finally {
       await app.close();
     }
-    expect(warnings(lines, 'delivery places: town name not used', f.tenantId)).toEqual([
+    expect(warnings(lines, 'delivery places: zone skipped', f.tenantId)).toEqual([
       expect.objectContaining({
-        issues: [{ path: 'city', code: 'invalid_format' }],
+        zone_id: broken,
+        issues: [{ path: 'name', code: 'invalid_format' }],
       }),
       expect.objectContaining({
-        issues: [
-          { path: 'city', code: 'invalid_format' },
-          { path: 'city', code: 'too_big' },
-        ],
+        zone_id: broken,
+        // Der neue Grund: zu lang.
+        issues: expect.arrayContaining([{ path: 'name', code: 'too_big' }]),
       }),
     ]);
   });
@@ -435,13 +436,13 @@ describe('delivery place routes', () => {
       });
       const { places } = DeliveryPlacesResponseSchema.parse(res.json());
       expect(places.map((p) => p.postal_code).sort()).toEqual(['98781', '98789']);
-      expect(places.every((p) => p.zone_id === b.zoneId)).toBe(true);
+      expect(places.map((p) => p.zone_id).sort()).toEqual([...b.zoneIds].sort());
       const found = StreetSearchResponseSchema.parse(
         (await search(app, b.session.cookie, { prefix: 'Linden' })).json(),
       ).suggestions;
       const own = found.find((s) => s.postal_code === '98789');
       expect(own).toBeDefined();
-      expect(own?.place_id).toBe(places.find((p) => p.postal_code === '98789')?.place_id);
+      expect(own?.zone_id).toBe(places.find((p) => p.postal_code === '98789')?.zone_id);
     } finally {
       await app.close();
     }

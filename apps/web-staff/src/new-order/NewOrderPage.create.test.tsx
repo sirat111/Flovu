@@ -28,6 +28,7 @@ import {
   type OrderDraft,
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
+import { LINE_WITHOUT_REMOVALS, POSITION_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Seite „Neue Bestellung“: Abholung und Mitnehmen anlegen. Zum Entwurf gehören Name, Rufnummer
 // (freiwillig) und Notiz, begrenzt wie im Schema. „Bestellung anlegen“ schickt den Entwurf an
@@ -59,6 +60,8 @@ const COLA = 'Cola 0,33 l (erfunden)';
 const NAME = 'Testkundin Abholung (erfunden)';
 const PHONE = '+49 30 23125 301';
 const NOTE = 'Kommt mit dem Rad (erfunden)';
+const INVISIBLE_CHAR_TEXT =
+  'So nicht möglich, vermutlich ein unsichtbares Zeichen. Feld leeren und neu tippen.';
 
 const NAME_MAX = MAX_CONTACT_NAME_LENGTH;
 const PHONE_MAX = MAX_CONTACT_PHONE_LENGTH;
@@ -79,6 +82,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -93,6 +97,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: COLA_ONLY, name: '0,33 l', price_cents: 250 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -127,6 +132,7 @@ function acceptedPreview(
           line_total_cents: 100 * item.quantity,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         })),
         item_totals: itemTotalsFor(draft.items, (item) => 100 * item.quantity),
         subtotal_cents: total,
@@ -136,6 +142,7 @@ function acceptedPreview(
     },
     verdict: { ok: true },
     contact_name_expected: opts.nameExpected ?? orderType === 'pickup',
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -152,6 +159,7 @@ function rejectedPosition(itemIndex: number): PreviewOrderResult {
     },
     verdict: { ok: false, error: 'item_unavailable' },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -167,10 +175,12 @@ function detail(totalCents: number, orderNumber = '0042'): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: false,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T10:05:00.000Z',
+    due_at: null,
     subtotal_cents: totalCents,
     total_cents: totalCents,
     manual_total: null,
@@ -184,6 +194,7 @@ function detail(totalCents: number, orderNumber = '0042'): OrderDetail {
         unit_price_cents: totalCents,
         line_total_cents: totalCents,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],
@@ -635,7 +646,7 @@ describe('NewOrderPage anlegen: „Bestellung anlegen“', () => {
     const create = screen.getByRole('button', { name: 'Bestellung anlegen' });
     expect(create.getAttribute('aria-disabled')).toBe('true');
     expect(create.hasAttribute('disabled')).toBe(false);
-    expect(descriptionOf(create)).toMatch(/Ort/);
+    expect(descriptionOf(create)).toMatch(/Zone/);
     fireEvent.click(create);
     await advance();
     expect(fake.createCalls).toHaveLength(0);
@@ -1852,7 +1863,8 @@ describe('NewOrderPage: Schritte', () => {
     expect(within(panel).getByRole('textbox', { name: 'Notiz für die Küche (freiwillig)' })).toBe(
       noteField(),
     );
-    expect(panel.textContent ?? '').not.toMatch(/Abholzeit|Fertig in/);
+    // Die Zeit steht vor der Zahlung (FA-05 Schritt 5).
+    expect(within(panel).getByRole('heading', { name: 'Abholzeit' })).toBeDefined();
   });
 
   it('nennt bei Mitnehmen die Zahlung an der Kasse und den Abruf über die Bestellnummer', async () => {
@@ -1877,7 +1889,7 @@ describe('NewOrderPage: Schritte', () => {
     await advance();
     expect(stepTabs()[1]?.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('textbox', { name: /^Name/ })).toBeDefined();
-    expect(screen.getByRole('combobox', { name: 'Ort' })).toBeDefined();
+    expect(screen.getByRole('combobox', { name: 'Zone' })).toBeDefined();
   });
 
   it('öffnet einen gesperrten Entwurf direkt im Schritt mit Hinweis und „Erneut versuchen“', async () => {
@@ -2119,7 +2131,7 @@ describe('NewOrderPage: Reiter barrierefrei', () => {
     expect(stepTabs()[1]?.getAttribute('aria-selected')).toBe('true');
     expect(stepTabs()[1]?.textContent?.replace(/\s+/g, ' ').trim()).toBe('2 Kunde und Adresse');
     const panel = screen.getByRole('tabpanel');
-    expect(within(panel).getByRole('combobox', { name: 'Ort' })).toBeDefined();
+    expect(within(panel).getByRole('combobox', { name: 'Zone' })).toBeDefined();
     expect(valueOf(within(panel).getByRole('textbox', { name: /^Name/ }))).toBe(NAME);
   });
 
@@ -2161,6 +2173,31 @@ describe('NewOrderPage: Reiter barrierefrei', () => {
 
     expect(descriptionOf(phoneField())).toMatch(/höchstens 50 Zeichen/);
   });
+
+  // Ein unsichtbares Zeichen sieht man nicht; die Längenangabe führte in die Irre. Der Satz nennt den
+  // Ausweg wie an den Adressfeldern.
+  it('nennt bei einem unsichtbaren Zeichen in Name oder Notiz den Ausweg, bei zu langer Rufnummer die Länge', async () => {
+    await readyWithFunghi(
+      fakeApi({
+        create: () => ({
+          status: 'rejected',
+          error: 'invalid_input',
+          paths: ['contact_name', 'contact_phone', 'note'],
+          formatPaths: ['contact_name', 'note'],
+        }),
+      }),
+    );
+    await fillCustomer();
+    await clickCreate();
+
+    for (const field of [nameField(), noteField()]) {
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(descriptionOf(field)).toContain(INVISIBLE_CHAR_TEXT);
+      expect(descriptionOf(field)).not.toContain('höchstens');
+    }
+    expect(descriptionOf(phoneField())).toMatch(/höchstens 50 Zeichen/);
+    expect(descriptionOf(phoneField())).not.toContain(INVISIBLE_CHAR_TEXT);
+  });
 });
 
 // Hinweis einer Sperre, die beim Einhängen schon bestand: sichtbar, aber außerhalb der Alarm-Region
@@ -2191,6 +2228,7 @@ describe('NewOrderPage anlegen: Artikel „momentan aus“ sperrt „Bestellung 
       },
       verdict: { ok: false, error: 'item_unavailable' },
       contact_name_expected: nameExpected,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };
@@ -2302,6 +2340,12 @@ describe('NewOrderPage anlegen: Artikel „momentan aus“ sperrt „Bestellung 
         },
         verdict: { ok: false, error },
         contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
         manual_total: null,
       });
       await readyWithFunghi(fakeApi({ preview: () => ({ status: 'ok', preview }) }));

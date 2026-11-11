@@ -68,6 +68,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
 
   await page
@@ -293,7 +294,7 @@ test.describe('Annahme · Uebersicht', () => {
     await expect(dialog).toContainText('Familie Muster (erfunden)');
     await expect(dialog).toContainText('+49 30 23125 101');
     await expect(dialog).toContainText('Lindenweg (erfunden) 7');
-    await expect(dialog).toContainText('Zone Mitte (erfunden)');
+    await expect(dialog).toContainText('Teststadt/Mitte (erfunden)');
     await expect(dialog).toContainText('Summe');
 
     // In der Adresse steht nur die Bestell-ID als UUID, keine Personendaten (Regel 8).
@@ -329,14 +330,18 @@ test.describe('Annahme · Uebersicht', () => {
     await expect(page).not.toHaveURL(/order=/);
   });
 
-  // (8) Unvollstaendige Bestellung „Bitte ansehen" ohne Personendaten; Fuss und Leiste; Person meldet ab.
+  // (8) Unvollstaendige Bestellung: Hinweis ohne Nummer oder Daten, Inhaber verstaendigen; Fuss und Leiste;
+  // Person meldet ab.
   test('unvollstaendige Bestellung, Fuss und Leiste; Personenwechsel und Abmelden', async ({
     page,
   }) => {
     await signIn(page, seed);
 
-    // „Bitte ansehen" ohne Name, Strasse oder Telefon der unvollstaendigen Bestellung.
-    await expect(page.getByText(/Bitte ansehen: Bestellung \d+/)).toBeVisible();
+    // Hinweis auf die unvollstaendige Bestellung ohne Nummer, Name, Strasse oder Telefon.
+    await expect(
+      page.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeVisible();
+    await expect(page.getByText(/Bitte ansehen|unvollständig gespeichert/)).toHaveCount(0);
     await expect(page.getByText('Lieferung Unvollständig (erfunden)')).toHaveCount(0);
     await expect(page.getByText('Musterweg (erfunden)')).toHaveCount(0);
     await expect(page.getByText('+49 30 23125 107')).toHaveCount(0);

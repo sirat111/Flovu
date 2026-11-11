@@ -4,10 +4,13 @@ export { eventDispatch } from './event-dispatch.js';
 // Speisekarte
 export { menus } from './menus.js';
 export { menuCategories } from './menu-categories.js';
+export { menuCategorySizes } from './menu-category-sizes.js';
 export { menuItems } from './menu-items.js';
 export { menuItemVariants } from './menu-item-variants.js';
 export { menuOptions } from './menu-options.js';
 export { menuOptionVariantPrices } from './menu-option-variant-prices.js';
+export { menuItemIngredients } from './menu-item-ingredients.js';
+export { menuItemChoiceGroups, menuItemChoices } from './menu-item-choices.js';
 // Bestellung
 export { orders } from './orders.js';
 export { orderItems } from './order-items.js';

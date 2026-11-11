@@ -38,7 +38,7 @@ import {
   seedSession,
   seedTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOrderableItem,
   seedUser,
@@ -271,10 +271,10 @@ async function demoStreetSuggestions(migrator: Parameters<typeof seedTenant>[0])
   const gaildorfZone = await seedDeliveryZone(migrator, gaildorf.id, {
     name: 'Zone Gaildorf (erfunden)',
   });
-  await seedDeliveryZoneArea(migrator, gaildorf.id, gaildorfZone, { postalCode: '74405' });
+  await seedDeliveryZonePostalCode(migrator, gaildorf.id, gaildorfZone, '74405');
   const berlin = await seedTenant(migrator, { name: 'Pizzeria Berlin Demo (erfunden)' });
   const berlinZone = await seedDeliveryZone(migrator, berlin.id, { name: 'Zone Mitte (erfunden)' });
-  await seedDeliveryZoneArea(migrator, berlin.id, berlinZone, { postalCode: '10115' });
+  await seedDeliveryZonePostalCode(migrator, berlin.id, berlinZone, '10115');
   print('   Restaurant „Gaildorf" liefert in PLZ 74405, Restaurant „Berlin" in PLZ 10115.');
 
   const first = await importStreets(migrator, DEMO_STREETS_CSV);
@@ -361,7 +361,7 @@ async function createNumberedItem(
         name,
         item_number: itemNumber,
         tax_rate: 'reduced',
-        variants: [{ name: 'normal', price_cents: PRICE_CENTS }],
+        default_price_cents: PRICE_CENTS,
       },
       deps,
     ),
@@ -617,7 +617,7 @@ async function demoOrderOverview(migrator: Parameters<typeof seedTenant>[0]): Pr
     deliveryFeeCents: 200,
     minOrderCents: 0,
   });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '10115' });
+  await seedDeliveryZonePostalCode(migrator, tenant.id, zone, '10115');
   await seedAlwaysOpen(migrator, tenant.id);
   const userId = await seedUser(migrator, tenant.id, {
     role: 'annahme',
@@ -1092,7 +1092,7 @@ async function main(): Promise<void> {
     heading(
       2,
       'Inhaber löst den Link ein',
-      'Der Link registriert das Handy des Inhabers als Gerät und setzt seinen Code. Er meldet NICHT an.',
+      'Der Link registriert das Gerät des Inhabers und setzt seinen Code. Er meldet NICHT an.',
     );
     const redeemed = await expectStatus('POST /api/invitations/redeem (Handy, Code)', 200, () =>
       redeem(invitationToken, PIN_OWNER, 'Inhaber-Handy (erfunden)'),
@@ -1169,10 +1169,15 @@ async function main(): Promise<void> {
       post('/api/users', ownerPhoneCookie, {
         role: 'owner',
         displayName: 'Zweiter Inhaber (erfunden)',
+        idempotency_key: `demo-${randomUUID()}`,
       }),
     );
     const staffCreated = await expectStatus('POST /api/users (Annahme mit PIN)', 201, () =>
-      post('/api/users', ownerPhoneCookie, { displayName: 'Annahme (erfunden)', pin: PIN_STAFF }),
+      post('/api/users', ownerPhoneCookie, {
+        displayName: 'Annahme (erfunden)',
+        pin: PIN_STAFF,
+        idempotency_key: `demo-${randomUUID()}`,
+      }),
     );
     const staffId = requireField(staffCreated.json(), 'user_id');
     check(!staffCreated.body.includes(PIN_STAFF), 'PIN steht nicht in der Antwort');
@@ -1192,15 +1197,27 @@ async function main(): Promise<void> {
         payload: { kind: 'annahme_tablet' },
       }),
     );
+    const tabletRequest = {
+      kind: 'annahme_tablet',
+      label: 'Annahme-Tablet (erfunden)',
+      idempotency_key: `demo-${randomUUID()}`,
+    };
     const tabletRegistered = await expectStatus('POST /api/devices als Inhaber', 201, () =>
-      post('/api/devices', ownerPhoneCookie, {
-        kind: 'annahme_tablet',
-        label: 'Annahme-Tablet (erfunden)',
-      }),
+      post('/api/devices', ownerPhoneCookie, tabletRequest),
     );
     const tabletBody: unknown = tabletRegistered.json();
     const tabletId = requireField(tabletBody, 'device_id');
     const tabletToken = requireField(tabletBody, 'token');
+    const tabletAgain = await expectStatus(
+      'POST /api/devices erneut mit demselben Schlüssel',
+      409,
+      () => post('/api/devices', ownerPhoneCookie, tabletRequest),
+    );
+    check(
+      stringField(tabletAgain.json(), 'error') === 'code_already_issued' &&
+        !tabletAgain.body.includes(tabletToken),
+      'Wiederholung legt kein zweites Gerät an und gibt den Code nicht noch einmal heraus',
+    );
     print(
       `   Tablet ${short(tabletId)}, Token ${tabletToken.slice(0, 6)}… (wird nie wieder angezeigt, nur als Hash gespeichert).`,
     );
@@ -1255,7 +1272,10 @@ async function main(): Promise<void> {
     );
     // Ein Wegwerf-Tablet registrieren und widerrufen, um „widerrufen → 401" zu zeigen.
     const scrapDevice = await expectStatus('POST /api/devices (Wegwerf-Tablet)', 201, () =>
-      post('/api/devices', ownerPhoneCookie, { kind: 'annahme_tablet' }),
+      post('/api/devices', ownerPhoneCookie, {
+        kind: 'annahme_tablet',
+        idempotency_key: `demo-${randomUUID()}`,
+      }),
     );
     const scrapBody: unknown = scrapDevice.json();
     const scrapId = requireField(scrapBody, 'device_id');
@@ -1309,7 +1329,10 @@ async function main(): Promise<void> {
     );
     print(`   Angemeldet seit ${signedInAt ?? '—'}, Geschäftstag ${businessDay ?? '—'}.`);
     await expectStatus('POST /api/users als Mitarbeiter', 403, () =>
-      post('/api/users', staffCookie, { displayName: 'Kollege (erfunden)' }),
+      post('/api/users', staffCookie, {
+        displayName: 'Kollege (erfunden)',
+        idempotency_key: `demo-${randomUUID()}`,
+      }),
     );
 
     // ------------------------------------------------------------------ 10) Bestellung anlegen

@@ -1,16 +1,20 @@
 import { useEffect, useId, useRef } from 'react';
 import type { OrderDetail, OrderDetailAddress } from '@fluvo/schemas';
 import type { ConnectionStatus } from '../connectivity/connectivity';
+import { CalendarIcon } from '../icons';
+import { shortDay, todayIn } from '../new-order/time-text';
 import { AddressMark } from './AddressMark';
 import {
   CHANNEL_LABEL,
   ORDER_TYPE_LABEL,
   formatCents,
   formatClock,
+  formatDue,
   formatStreetLine,
 } from './format';
 import { REASON_LABEL } from './reason-labels';
 import { STATUS_LABEL } from './status-labels';
+import { shownVariantName } from '../new-order/line-choices';
 
 // Inhalt eines Bestell-Detailblatts, gemeinsam für das Blatt der Übersicht und das der Seite „Heute“:
 // Stand, Positionen, Summen, Kunde — und die Fehlerfläche, wenn das Detail nicht geladen werden konnte.
@@ -103,6 +107,10 @@ export function DetailStatus({
     CHANNEL_LABEL[order.channel],
     `Eingang ${formatClock(order.received_at, timezone)}`,
   ];
+  // Bei einer Vorbestellung nennt der Hinweis darunter Tag und Zeit.
+  if (order.due_at !== null && order.ended_at === null && !order.is_preorder) {
+    facts.push(formatDue(order.due_at, timezone));
+  }
   if (order.ended_at !== null) facts.push(`Ende ${formatClock(order.ended_at, timezone)}`);
   if (order.reason_code !== null) facts.push(REASON_LABEL[order.reason_code]);
   return (
@@ -125,7 +133,14 @@ export function DetailBreakdown({ order }: { readonly order: OrderDetail }) {
             <span>
               {position.item_number !== null ? `${position.item_number} ` : null}
               {position.item_name}
-              {position.variant_name !== null ? `, ${position.variant_name}` : null}
+              {/* Größe ohne „Standard“, die Pflicht-Auswahl nur mit ihrem Namen, ohne „+“ (ADR 0055). */}
+              {[shownVariantName(position.variant_name), ...position.choices.map((c) => c.name)]
+                .filter((part) => part !== null)
+                .map((part) => `, ${part}`)
+                .join('')}
+              {position.removals.length > 0 ? (
+                <small>{position.removals.map((removal) => `− ${removal.name}`).join(', ')}</small>
+              ) : null}
               {position.options.length > 0 ? (
                 <small>
                   {position.options
@@ -136,6 +151,9 @@ export function DetailBreakdown({ order }: { readonly order: OrderDetail }) {
                     )
                     .join(', ')}
                 </small>
+              ) : null}
+              {position.credit_cents > 0 ? (
+                <small>Ausgleich −{formatCents(position.credit_cents)}</small>
               ) : null}
               {position.note !== null ? (
                 <small className="itemnote">Notiz: {position.note}</small>
@@ -195,6 +213,18 @@ export function DetailContent({
   return (
     <>
       <DetailStatus order={order} timezone={timezone} />
+      {order.is_preorder && order.due_at !== null ? (
+        <div className="note note--info">
+          <CalendarIcon />
+          <div>
+            <b>Vorbestellung</b>
+            <span>
+              {shortDay(todayIn(Date.parse(order.due_at), timezone))} ·{' '}
+              {formatDue(order.due_at, timezone)}
+            </span>
+          </div>
+        </div>
+      ) : null}
       <DetailBreakdown order={order} />
     </>
   );

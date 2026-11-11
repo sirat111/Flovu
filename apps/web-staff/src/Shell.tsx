@@ -16,15 +16,20 @@ import type {
   OrderHistoryApi,
   OrdersApi,
   TodaySheetApi,
+  OrderAmendApi,
 } from './api/orders';
-import { ConnectionNotes } from './connectivity/ConnectionNotes';
+import {
+  ConnectionNotes,
+  SNAPSHOT_NOT_SAVED,
+  SnapshotNotSavedNote,
+} from './connectivity/ConnectionNotes';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
 import { BACK_SAID } from './connectivity/outage-notice';
 import {
   MOUNT_OUTAGE_SAY_DELAY_MS,
   useOutageAnnouncement,
 } from './connectivity/use-outage-announcement';
-import { Brand, NoteIcon, OfflineIcon, PlusIcon } from './icons';
+import { BrandButton, NoteIcon, OfflineIcon, PlusIcon } from './icons';
 import { NavBar } from './NavBar';
 import { ORDER_TYPE_LABEL, formatBusinessDay, formatClock } from './orders/format';
 import { urlWithOrderAt } from './orders/order-url';
@@ -46,6 +51,8 @@ import { CREATED_DURING_OUTAGE_TEXT } from './new-order/OrderConfirmation';
 import { hasVisibleOutageHint, NO_OUTAGE_MARKS, type OutageMarks } from './new-order/outage-marks';
 import type { DraftsStore } from './new-order/use-drafts-store';
 import { isNewOrderSheetEntry } from './new-order/use-sheet-history';
+import { useReloadAnnouncement } from './pwa/AppVersionNote';
+import { useWorkHold } from './pwa/work-holds';
 import { TodayView } from './today/TodayView';
 import { pathForView, viewFromPath, type ShellView } from './view-url';
 
@@ -248,6 +255,8 @@ export interface ShellProps {
   readonly orderHistoryApi?: OrderHistoryApi;
   // Karte und Vorschau der Seite „Neue Bestellung“.
   readonly newOrderApi: NewOrderApi;
+  // Bestellung und Notiz ändern; ohne sie bietet das Detailblatt beides nicht an.
+  readonly orderAmendApi?: OrderAmendApi;
   // Offene Eingaben des Tablets; die App hält sie, damit sie Personenwechsel und neue Anmeldung
   // überstehen.
   readonly drafts: DraftsStore;
@@ -265,8 +274,16 @@ export interface ShellProps {
   readonly outageSayDelayMs?: number;
   readonly onSwitchPerson: () => void;
   readonly onSessionExpired: () => void;
+  // Tipp aufs Logo: zur Bereichswahl (ADR 0050). Die App behält dabei Sitzung, Adresse und Eingaben.
+  readonly onShowAreaChoice?: () => void;
   readonly headingRef?: RefObject<HTMLHeadingElement | null>;
+  // Die Übersicht hat die offene Liste geladen; die App frischt daraufhin den Stand für den Ausfall auf.
+  readonly onOpenListLoaded?: () => void;
+  // Der Stand für den Ausfall ließ sich zuletzt nicht sichern.
+  readonly snapshotNotSaved?: boolean;
 }
+
+const NO_AREA_CHOICE = () => undefined;
 
 export function Shell({
   session,
@@ -275,6 +292,7 @@ export function Shell({
   daySearchApi,
   orderHistoryApi,
   newOrderApi,
+  orderAmendApi,
   drafts,
   connection = 'online',
   outageMarks = NO_OUTAGE_MARKS,
@@ -283,7 +301,10 @@ export function Shell({
   outageSayDelayMs = MOUNT_OUTAGE_SAY_DELAY_MS,
   onSwitchPerson,
   onSessionExpired,
+  onShowAreaChoice = NO_AREA_CHOICE,
   headingRef,
+  onOpenListLoaded,
+  snapshotNotSaved = false,
 }: ShellProps) {
   // Kleiner Status im Kopf, in jeder Ansicht; den Grund nennen die Seiten selbst.
   const offlineStatus = isOffline(connection) ? (
@@ -325,6 +346,9 @@ export function Shell({
     if (shellMountedRef.current) onSessionExpiredRef.current();
   }, []);
   const [view, setView] = useState<ShellView>(() => viewFromPath(window.location.pathname));
+  // Auf „Neue Bestellung“ nimmt jemand an, auch bevor etwas getippt ist: ein Neuladen schlösse die Tastatur
+  // und setzte eine gewählte Abholung still auf Lieferung zurück. Das schließt auch die Blätter der Seite ein.
+  useWorkHold(view === 'new');
   // Meldungen der Hülle. Jede ist ein neuer Textknoten (fortlaufender Schlüssel), damit auch eine
   // Wiederholung angesagt wird.
   const [notes, setNotes] = useState<{
@@ -346,6 +370,13 @@ export function Shell({
     (text: string) => setSpoken((last) => ({ text, key: (last?.key ?? 0) + 1 })),
     [],
   );
+  useReloadAnnouncement(speak);
+  // Einmal je Wechsel zu „nicht gesichert“, abgeleitet beim Zeichnen wie die übrigen Meldungen.
+  const [snapshotNoteSaid, setSnapshotNoteSaid] = useState(false);
+  if (snapshotNoteSaid !== snapshotNotSaved) {
+    setSnapshotNoteSaid(snapshotNotSaved);
+    if (snapshotNotSaved) speak(SNAPSHOT_NOT_SAVED);
+  }
   // Wechsel der Verbindung: einmal ansagen; ein schon beim Einhängen geltender Ausfall verzögert.
   useOutageAnnouncement({
     connection,
@@ -714,6 +745,7 @@ export function Shell({
             activeId={draft.id}
             full={full}
             onShowOverview={() => show('orders')}
+            onShowAreaChoice={onShowAreaChoice}
             onSelect={switchTo}
             onNew={openNewDraft}
           />
@@ -721,7 +753,7 @@ export function Shell({
         </header>
       ) : (
         <header className="top" inert={covered}>
-          <Brand />
+          <BrandButton area="Annahme" onClick={onShowAreaChoice} />
           <p className="top__meta">
             <b>{session.restaurant.name}</b> · {formatBusinessDay(session.business_day)} ·{' '}
             {formatClock(session.server_time, session.timezone)}
@@ -838,6 +870,10 @@ export function Shell({
             }}
             onFocusLost={focusOverviewTarget}
           />
+          {/* Bei Ausfall steht nur die Papier-Meldung: dann ist das Sichern ohnehin kein Thema mehr. */}
+          {snapshotNotSaved && !isOffline(connection) ? (
+            <SnapshotNotSavedNote inert={covered} />
+          ) : null}
           <OrdersView
             api={ordersApi}
             timezone={session.timezone}
@@ -847,6 +883,11 @@ export function Shell({
             onShowToday={() => show('today')}
             connection={connection}
             headingRef={activeHeadingRef}
+            onShowAreaChoice={onShowAreaChoice}
+            {...(onOpenListLoaded === undefined ? {} : { onOpenListLoaded })}
+            {...(orderAmendApi === undefined
+              ? {}
+              : { amend: { orders: orderAmendApi, ordering: newOrderApi } })}
           />
         </main>
       )}

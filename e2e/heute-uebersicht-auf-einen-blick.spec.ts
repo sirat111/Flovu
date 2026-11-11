@@ -63,6 +63,7 @@ async function signIn(page: Page, data: SeedData): Promise<void> {
   await expect(page.getByRole('heading', { name: /Tablet einrichten/i })).toBeVisible();
   await page.getByRole('textbox').fill(data.deviceCode);
   await page.getByRole('button', { name: /einrichten/i }).click();
+  await page.getByRole('button', { name: /^Annahme/ }).click();
   await expect(page.getByRole('heading', { name: /Wer arbeitet jetzt/i })).toBeVisible();
   await page
     .getByRole('button', { name: new RegExp(data.displayName.replace(/[()]/g, '\\$&'), 'i') })
@@ -403,7 +404,15 @@ test.describe('Annahme · Heute und Übersicht auf einen Blick', () => {
         route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ orders: [], incomplete: [], truncated: false }),
+          body: JSON.stringify({
+            orders: [],
+            incomplete: [],
+            truncated: false,
+            // Nur die offene Liste nennt die Uhr des Servers.
+            ...(route.request().url().includes('view=open')
+              ? { server_time: new Date().toISOString(), preorder_highlight_minutes: 30 }
+              : {}),
+          }),
         }),
       );
     }

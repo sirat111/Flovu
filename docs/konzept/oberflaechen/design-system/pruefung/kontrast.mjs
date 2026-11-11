@@ -58,6 +58,8 @@ const PAIRS = [
   ['color-error', 'color-surface', 4.5, '„über der Zeit“ in Zeile'],
   ['color-ink', 'color-error-bg', 4.5, 'Text in roter Leiste'],
   ['color-info', 'color-info-bg', 4.5, 'Info-Fläche'],
+  ['color-ink', 'color-info-bg', 4.5, 'Vorbestellung gleich fällig: Name und Nummer, Jetzt-Leiste'],
+  ['color-ink-2', 'color-info-bg', 4.5, 'Vorbestellung gleich fällig: Adresse und Zustand'],
   ['color-info', 'color-surface', 4.5, '„Vorbestellung“ in Zeile'],
   ['color-ink', 'color-primary-soft', 4.5, 'ruhige Jetzt-Leiste'],
   ['color-surface', 'color-ink', 4.5, 'Meldung (Toast)'],
@@ -72,6 +74,11 @@ const PAIRS = [
   ['color-ink-2', 'color-surface-3', 4.5, 'Nebentext im gewählten Chip'],
   ['color-ink-2', 'color-attention-bg', 4.5, 'Nebentext in gelber Fläche'],
   ['color-info', 'color-attention-bg', 4.5, 'Info-Marke („Vortag“, „Vorbestellung“) in gelber Zeile'],
+  ['color-info', 'color-surface-3', 3, 'Auswahl-Umriss Chip im Zonen-Blatt'],
+  // Öffnungszeiten (Woche mit Balken, Zeile „heute“)
+  ['color-ink-3', 'color-primary-soft', 3, 'Pfeil in der Zeile „heute“'],
+  ['color-success', 'color-surface-3', 3, 'Öffnungszeit-Balken auf seiner Spur'],
+  ['color-success', 'color-surface', 3, 'Öffnungszeit-Balken in der Zeile „heute“'],
 ];
 
 // Markierung der aktiven Zeile in Vorschlagslisten (`.sug__opt[aria-selected='true']`): die Fläche allein

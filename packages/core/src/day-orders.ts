@@ -1,30 +1,32 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
+  COMPLETED_STATES,
   DayOrderListItemSchema,
-  IncompleteOrderListItemSchema,
   OPEN_STATES,
   OrderStatusSchema,
+  type Cents,
+  type DayCounts,
   type DayOrderListItem,
   type DayOrdersResponse,
-  type IncompleteOrderListItem,
   type OrderListProblem,
   type OrderStatus,
 } from '@fluvo/schemas';
 import {
   businessDayContext,
+  type Classified,
+  classifyPage,
   END_TYPES,
   hasBrokenDeliveryAddress,
-  incompleteOf,
-  isDeliveryAddressPending,
+  invalidRow,
   LIST_COLUMNS,
-  listAddress,
+  overviewCandidate,
+  problemRow,
   reasonMismatch,
   toCents,
   toIso,
   type DayContext,
-  issuesOf,
+  type InvalidRowHook,
   type ListRow,
-  type RowIssue,
 } from './order-list-rows.js';
 import { TENANT } from './sql-helpers.js';
 
@@ -39,18 +41,18 @@ export type DayOrdersPage = Readonly<DayOrdersResponse>;
 export interface DayReadOptions {
   readonly limit: number;
   // Wird je Zeile aufgerufen, die als `invalid_list_row` ausgesondert wurde.
-  readonly onInvalidRow?: (orderId: string, issues: readonly RowIssue[]) => void;
+  readonly onInvalidRow?: InvalidRowHook;
 }
 
-// Die Tagesmenge mit allen Listenspalten, Zustand sowie Endzeit und Grund-Code aus dem juengsten
-// Endereignis. `candidates` grenzt billig vor: der Geschaeftstag ueber
+// Die Tagesmenge: Bestellungen mit `business_date = heute` und Bestellungen, deren JUENGSTES Endereignis im
+// heutigen Geschaeftstag liegt. `candidates` grenzt billig vor: der Geschaeftstag ueber
 // `orders_tenant_business_date_idx`, die heute beendeten ueber den Teilindex
 // `order_events_tenant_end_occurred_idx`. Der Filter auf dem JUENGSTEN Endereignis haelt die Regel
 // „juengstes Endereignis zaehlt" (gestern uebergeben und heute storniert zaehlt heute; heute geliefert
-// und morgen storniert erst morgen). Joins sind zusaetzlich zur RLS an den Tenant gebunden.
-function daySetSql(day: DayContext) {
+// und morgen storniert erst morgen). Joins sind zusaetzlich zur RLS an den Tenant gebunden. Liste und
+// Tageszahlen lesen dieselbe Menge, damit beide dieselbe Zahl nennen.
+function dayMembersFrom(day: DayContext) {
   return sql`
-    select ${LIST_COLUMNS}, ev.occurred_at as ended_at, ev.reason_code
       from (
         select o2.id as order_id
           from orders o2
@@ -63,17 +65,123 @@ function daySetSql(day: DayContext) {
            and e.occurred_at >= ${day.start} and e.occurred_at < ${day.end}
       ) candidates
       join orders o on o.id = candidates.order_id and o.tenant_id = ${TENANT}
-      left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
       left join lateral (
-        select e.occurred_at, e.payload ->> 'reason_code' as reason_code
+        select e.occurred_at, e.payload ->> 'reason_code' as reason_code, e.actor
           from order_events e
          where e.order_id = o.id and e.tenant_id = o.tenant_id and e.type in ${END_TYPES}
          order by e.seq desc
          limit 1
       ) ev on true
-     where o.business_date = ${day.businessDate}::date
-        or (ev.occurred_at >= ${day.start} and ev.occurred_at < ${day.end})
   `;
+}
+
+function dayMembersCondition(day: DayContext) {
+  return sql`(
+        o.business_date = ${day.businessDate}::date
+        or (ev.occurred_at >= ${day.start} and ev.occurred_at < ${day.end})
+      )`;
+}
+
+function dayMembersWhere(day: DayContext) {
+  return sql`
+     where ${dayMembersCondition(day)}
+  `;
+}
+
+// Die Tagesmenge mit allen Listenspalten, Zustand sowie Endzeit und Grund-Code aus dem juengsten
+// Endereignis.
+function daySetSql(day: DayContext) {
+  return sql`
+    select ${LIST_COLUMNS}, ev.occurred_at as ended_at, ev.reason_code
+      ${dayMembersFrom(day)}
+      left join order_customer_details d on d.order_id = o.id and d.tenant_id = o.tenant_id
+      ${dayMembersWhere(day)}
+  `;
+}
+
+export interface DayFigures {
+  readonly counts: DayCounts;
+  readonly completedTotalCents: Cents;
+}
+
+// Tageszahlen fuer Uebersicht und Tagesabschluss: Anzahlen der Tagesmenge nach Zustand und die Summe laut Bons der
+// gelieferten und uebergebenen, in einer Abfrage. `o.total_cents` ist der zahlbare Betrag der gueltigen Fassung, mit
+// Preis von Hand der gesetzte — dieselbe Spalte, die das Detail zeigt. Nur Anzeige, kein Kassieren (ADR 0033). Ohne
+// Kundendaten: Die Kundenzeile wird hier nicht gelesen.
+//
+// Die Summe ordnet anders zu als die Anzahlen: Sie zaehlt jede Bestellung nur an ihrem Geschaeftstag (`business_date`;
+// bei einer Vorbestellung der Tag der Wunschzeit). Die Tagesmenge nimmt auch Bestellungen auf, deren juengstes
+// Endereignis heute liegt; ueber sie stuende eine gestern angenommene und heute uebergebene Bestellung in der Summe von
+// gestern und von heute.
+export async function readDayFigures(tx: Tx, day: DayContext): Promise<DayFigures> {
+  const res = await tx.execute<{
+    orders: string | number;
+    open: string | number;
+    cancelled: string | number;
+    ended_unpaid: string | number;
+    completed_total_cents: string | number;
+  }>(sql`
+    select count(*) as orders,
+           count(*) filter (where o.status in ${[...OPEN_STATES]}) as open,
+           count(*) filter (where o.status = 'cancelled') as cancelled,
+           count(*) filter (where o.status = 'ended_unpaid') as ended_unpaid,
+           coalesce(sum(o.total_cents) filter (
+             where o.status in ${[...COMPLETED_STATES]}
+               and o.business_date = ${day.businessDate}::date
+           ), 0) as completed_total_cents
+      ${dayMembersFrom(day)}
+      ${dayMembersWhere(day)}
+  `);
+  const row = res.rows[0];
+  if (row === undefined) throw new Error('readDayFigures: keine Zaehlzeile');
+  return {
+    counts: {
+      orders: Number(row.orders),
+      open: Number(row.open),
+      cancelled: Number(row.cancelled),
+      ended_unpaid: Number(row.ended_unpaid),
+    },
+    completedTotalCents: toCents(row.completed_total_cents),
+  };
+}
+
+// Storno und Ohne-Übergabe-Ende der Tagesmenge je Akteur (FA-16-T28), gezählt am jüngsten Endereignis — dieselbe
+// Menge wie `readDayFigures`, damit die Summe der Personen die Tageszahl ergibt. Beim Personal kommt der Name dazu, den
+// der Inhaber vergeben hat; der Join ist wie alle hier zusätzlich zur RLS an den Tenant gebunden.
+export interface DayEndActorRow {
+  readonly actor: string;
+  readonly displayName: string | null;
+  readonly cancelled: number;
+  readonly endedUnpaid: number;
+}
+
+export async function countDayEndsByActor(
+  tx: Tx,
+  day: DayContext,
+): Promise<readonly DayEndActorRow[]> {
+  const res = await tx.execute<{
+    actor: string;
+    display_name: string | null;
+    cancelled: string | number;
+    ended_unpaid: string | number;
+  }>(sql`
+    select ev.actor,
+           u.display_name,
+           count(*) filter (where o.status = 'cancelled') as cancelled,
+           count(*) filter (where o.status = 'ended_unpaid') as ended_unpaid
+      ${dayMembersFrom(day)}
+      left join users u on u.tenant_id = o.tenant_id and ev.actor = 'user:' || u.id::text
+     where ${dayMembersCondition(day)}
+       and o.status in ('cancelled', 'ended_unpaid')
+     group by ev.actor, u.display_name
+     order by u.display_name nulls last, ev.actor
+  `);
+  return res.rows.map((row) => ({
+    actor: row.actor,
+    displayName: row.display_name,
+    cancelled: Number(row.cancelled),
+    endedUnpaid: Number(row.ended_unpaid),
+  }));
 }
 
 type DayRow = ListRow & {
@@ -101,60 +209,21 @@ function toDayCandidate(row: DayRow, status: OrderStatus): Record<string, unknow
     throw new Error('toDayCandidate: offene Bestellung mit Endereignis (vorher aussondern)');
   }
   return {
-    id: row.id,
-    order_number: row.order_number,
-    order_type: row.order_type,
-    channel: row.channel,
-    acknowledged: row.acknowledged,
-    is_preorder: row.is_preorder,
-    business_date: row.business_date,
-    received_at: toIso(row.created_at),
-    contact_name: row.contact_name,
-    total_cents: toCents(row.total_cents),
-    manual_total: row.manual_total,
-    delivery_address: listAddress(row),
-    delivery_address_pending: isDeliveryAddressPending({ ...row, status }),
+    ...overviewCandidate(row, status),
     status,
     ended_at: row.ended_at === null ? null : toIso(row.ended_at),
     reason_code: row.reason_code,
   };
 }
 
-type Classified =
-  | { readonly kind: 'item'; readonly item: DayOrderListItem }
-  | {
-      readonly kind: 'incomplete';
-      readonly problem: OrderListProblem;
-      readonly issues: readonly RowIssue[];
-    };
-
-// Eine Zeile, die die Listenform verletzt, kippt die Liste nicht (das waere ein 500 fuer alle), sondern
-// steht personenfrei in `incomplete`.
-function classify(row: DayRow): Classified {
+function classify(row: DayRow): Classified<DayOrderListItem> {
   const status = OrderStatusSchema.safeParse(row.status);
-  if (!status.success) {
-    return { kind: 'incomplete', problem: 'invalid_list_row', issues: issuesOf(status.error) };
-  }
+  if (!status.success) return invalidRow(status.error);
   const problem = dayProblem(row, status.data);
-  if (problem !== null) return { kind: 'incomplete', problem, issues: [] };
+  if (problem !== null) return problemRow(problem);
   const item = DayOrderListItemSchema.safeParse(toDayCandidate(row, status.data));
-  if (!item.success) {
-    return { kind: 'incomplete', problem: 'invalid_list_row', issues: issuesOf(item.error) };
-  }
+  if (!item.success) return invalidRow(item.error);
   return { kind: 'item', item: item.data };
-}
-
-// Auch der personenfreie Ersatzeintrag muss seine Form halten (z. B. nicht-leere Bestellnummer). Haelt
-// er sie nicht, ist das eine verletzte DB-Invariante: laut werfen, mit ID und Feldpfaden, ohne Werte.
-function checkedIncomplete(row: DayRow, problem: OrderListProblem): IncompleteOrderListItem {
-  const entry = IncompleteOrderListItemSchema.safeParse(incompleteOf(row, problem));
-  if (entry.success) return entry.data;
-  const paths = issuesOf(entry.error)
-    .map((issue) => issue.path)
-    .join(', ');
-  throw new Error(
-    `readDayPage: Bestellung ${row.id} ohne gueltigen Ersatzeintrag (Felder: ${paths})`,
-  );
 }
 
 export async function readDayOrders(
@@ -192,18 +261,7 @@ export async function readDayPageInOrder(
   `);
   const truncated = res.rows.length > limit;
   const page = truncated ? res.rows.slice(0, limit) : res.rows;
-
-  const orders: DayOrderListItem[] = [];
-  const incomplete: IncompleteOrderListItem[] = [];
-  for (const row of page) {
-    const result = classify(row);
-    if (result.kind === 'item') {
-      orders.push(result.item);
-      continue;
-    }
-    if (result.problem === 'invalid_list_row') options.onInvalidRow?.(row.id, result.issues);
-    incomplete.push(checkedIncomplete(row, result.problem));
-  }
+  const { orders, incomplete } = classifyPage(page, classify, options, 'readDayPage');
   return {
     page: { orders, incomplete, truncated, business_date: day.businessDate },
     ids: page.map((row) => row.id),

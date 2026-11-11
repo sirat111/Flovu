@@ -29,7 +29,7 @@ import {
   runAsTenant,
   seedAlwaysOpen,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOrderableItem,
   seedTenant,
@@ -140,13 +140,13 @@ describe('completeDeliveryAddress', () => {
       deliveryFeeCents: FEE,
       minOrderCents: PRICE,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, POSTAL);
     const otherZone = await seedDeliveryZone(migrator, tenant.id, {
       name: 'Zweite Zone Nachtrag (erfunden)',
       deliveryFeeCents: OTHER_FEE,
       minOrderCents: PRICE,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, otherZone, { postalCode: OTHER_POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, otherZone, OTHER_POSTAL);
     return { tenantId: tenant.id, itemId, variantId };
   }
 
@@ -425,7 +425,7 @@ describe('completeDeliveryAddress', () => {
         minOrderCents: PRICE,
       });
       const postal = `Q${randomUUID().slice(0, 8)}`;
-      await seedDeliveryZoneArea(migrator, a.tenantId, zone, { postalCode: postal });
+      await seedDeliveryZonePostalCode(migrator, a.tenantId, zone, postal);
       const id = await delivery({ postal_code: postal });
       const before = await receipt(id);
       await raiseZoneFee(zone, RAISED_FEE);
@@ -443,7 +443,7 @@ describe('completeDeliveryAddress', () => {
         minOrderCents: PRICE,
       });
       const postal = `Q${randomUUID().slice(0, 8)}`;
-      await seedDeliveryZoneArea(migrator, a.tenantId, zone, { postalCode: postal });
+      await seedDeliveryZonePostalCode(migrator, a.tenantId, zone, postal);
       const id = await delivery({ postal_code: postal }, { manual_total_cents: SET_TOTAL });
       const before = await receipt(id);
       await raiseZoneFee(zone, RAISED_FEE);
@@ -675,20 +675,20 @@ describe('completeDeliveryAddress', () => {
       expect(await complete(command)).toEqual({ ok: true, changed: false });
     });
 
-    it('a key already used on another order is thrown and changes nothing', async () => {
+    it('a key already used on another order is rejected as reused and changes nothing', async () => {
       const first = await delivery();
       const second = await delivery();
       const idempotencyKey = `complete-cross-${randomUUID()}`;
       await complete(input(first, { idempotency_key: idempotencyKey }));
 
-      await expectNothingWritten(second, () =>
-        expect(complete(input(second, { idempotency_key: idempotencyKey }))).rejects.toThrow(
-          /idempotency_key/,
-        ),
+      const result = await expectNothingWritten(second, () =>
+        complete(input(second, { idempotency_key: idempotencyKey })),
       );
+
+      expect(result).toEqual({ ok: false, error: 'idempotency_key_reused' });
     });
 
-    it('a key already used for another kind of event is thrown and changes nothing', async () => {
+    it('a key already used for another kind of event is rejected as reused and changes nothing', async () => {
       const id = await delivery();
       const idempotencyKey = `complete-amend-${randomUUID()}`;
       await withTenant(a.tenantId, (tx) =>
@@ -705,11 +705,11 @@ describe('completeDeliveryAddress', () => {
         ),
       );
 
-      await expectNothingWritten(id, () =>
-        expect(complete(input(id, { idempotency_key: idempotencyKey }))).rejects.toThrow(
-          /idempotency_key/,
-        ),
+      const result = await expectNothingWritten(id, () =>
+        complete(input(id, { idempotency_key: idempotencyKey })),
       );
+
+      expect(result).toEqual({ ok: false, error: 'idempotency_key_reused' });
     });
   });
 
@@ -1000,7 +1000,7 @@ describe('completeDeliveryAddress', () => {
       const key = `complete-then-amend-${randomUUID()}`;
       await complete(input(id, { idempotency_key: key }));
 
-      await expect(amendItems(id, 2, key)).rejects.toThrow(/idempotency_key/);
+      expect(await amendItems(id, 2, key)).toEqual({ ok: false, error: 'idempotency_key_reused' });
       expect((await detailOf(id)).current_revision).toBe(1);
     });
 

@@ -42,6 +42,7 @@ function order(
     is_preorder: false,
     business_date: TODAY,
     received_at: '2026-10-06T16:00:00.000Z',
+    due_at: null,
     contact_name: contactName,
     total_cents: 1000,
     manual_total: false,
@@ -263,7 +264,7 @@ describe('TodayView: Ansage beim Tippen', () => {
     await advance(400);
 
     expect(liveRegion().textContent).toBe(
-      '0 Bestellungen. Rufnummer konnte nicht durchsucht werden, keine Verbindung. Liste gekürzt. Treffer unter Bitte ansehen: Bestellung 6150.',
+      '0 Bestellungen. Rufnummer konnte nicht durchsucht werden, keine Verbindung. Liste gekürzt. Ein Treffer kann nicht angezeigt werden – Inhaber verständigen.',
     );
     expect(liveRegion().textContent).not.toContain('615.');
   });
@@ -281,7 +282,7 @@ describe('TodayView: Ansage beim Tippen', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Storniert, / }));
 
     expect(liveRegion().textContent).toBe(
-      '1 Bestellung. Treffer unter Bitte ansehen: Bestellung 6150.',
+      '1 Bestellung. Ein Treffer kann nicht angezeigt werden – Inhaber verständigen.',
     );
   });
 });
@@ -314,7 +315,7 @@ describe('TodayView: Suche und Liste', () => {
     expect(screen.getByText('Liste gekürzt — Suche unvollständig')).toBeDefined();
   });
 
-  it('sagt „Sie sind“, wenn mehrere Treffer nur unter „Bitte ansehen“ stehen', async () => {
+  it('sagt bei Treffern, die nicht angezeigt werden können, wie viele es sind und wer sich kümmert', async () => {
     vi.useFakeTimers();
     const first = incomplete('6150');
     const second = incomplete('6151');
@@ -327,9 +328,15 @@ describe('TodayView: Suche und Liste', () => {
     await advance();
 
     typeQuery('615');
+    await advance(400);
 
-    expect(screen.getByText(/Treffer unter .Bitte ansehen.: Bestellung 6150, 6151/)).toBeDefined();
-    expect(screen.getByText(/Sie sind unvollständig gespeichert/)).toBeDefined();
+    expect(
+      screen.getByText(
+        'Zu „615“ gibt es 2 Bestellungen, die nicht angezeigt werden können – Inhaber verständigen.',
+      ),
+    ).toBeDefined();
+    expect(document.body.textContent ?? '').not.toMatch(/6150|6151/);
+    expect(screen.queryByText(/neuer als die Liste/)).toBeNull();
   });
 
   it('nennt ohne Verbindung und ohne Treffer, dass die Rufnummer nicht durchsucht wurde', async () => {

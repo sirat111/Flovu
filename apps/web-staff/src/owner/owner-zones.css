@@ -1,0 +1,158 @@
+/* Lieferzonen nach dem Prototyp (prototyp/shared/inhaber.css, Abschnitt „Lieferzone als Karte“), Handy zuerst, nur
+   Tokens. Alles unter `.owner-page` bzw. `.owner-sheet`, weil das Stylesheet nach dem Laden im Dokument bleibt. */
+
+.owner-page .notes {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.owner-page .panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Karte je Zone: drei Werte groß, die PLZ darunter. */
+.owner-page .zcards {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-page .zcard {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.owner-page .zcard__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.owner-page .zcard__head b {
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+.owner-page .zcard__head .btn {
+  flex: none;
+  min-height: var(--target-compact);
+  padding: 0 var(--space-4);
+  background: var(--color-surface);
+}
+.owner-page .zcard__head .btn:hover {
+  background: var(--color-surface-3);
+}
+.owner-page .zcard__vals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.owner-page .zcard__vals dt {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.owner-page .zcard__vals dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+.owner-page .zcard__vals .is-warn {
+  color: var(--color-attention);
+}
+.owner-page .zcard__where {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.owner-page .zcard__where > span {
+  min-width: 0;
+}
+.owner-page .zcard__where .is-error {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+}
+
+/* Blatt der Zone */
+.owner-sheet .sheet__group {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-sheet .sheet__group > h3 {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+.owner-sheet .sheet__group > div:has(> .btn) {
+  justify-self: start;
+}
+.owner-sheet .chips .btn {
+  white-space: normal;
+}
+/* Gewählt nie nur über den Flächenton: Rahmen in Info-Blau plus Häkchen im Knopf. */
+.owner-sheet .chips .btn[aria-pressed='true'] {
+  outline: 3px solid var(--color-info);
+  outline-offset: -3px;
+  font-weight: var(--weight-bold);
+}
+.owner-sheet .chips .btn[aria-pressed='true']:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .owner-sheet .chips .btn[aria-pressed='true']:not(:focus-visible) {
+    outline-color: CanvasText;
+  }
+}
+/* Zeilen in Blättern: Das Blatt der Zone hat keine Ortsliste mehr (ADR 0053), aber das Blatt der Öffnungszeiten lädt
+   dieses Stylesheet mit und zeigt darin die betroffenen Vorbestellungen; deshalb bleiben die Regeln stehen. */
+.owner-sheet .setrows {
+  display: grid;
+  gap: var(--space-2);
+}
+.owner-sheet .setrows .setrow {
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.owner-sheet .setrows .setrow .btn {
+  min-width: var(--target-compact);
+  padding: 0 var(--space-3);
+  background: var(--color-surface);
+}
+.owner-sheet .consequences {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+.owner-sheet .sheet__actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Tablet quer: die Zonen brauchen mehr Platz, die Abholung steht daneben. */
+@media (min-width: 1024px) {
+  .owner-page .page__grid--zones {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .owner-page .zcard__vals dd {
+    font-size: var(--text-md);
+  }
+}

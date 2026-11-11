@@ -1,5 +1,6 @@
 import {
   CancelReasonSchema,
+  COMPLETED_STATES,
   EndedUnpaidReasonSchema,
   type OrderStatus,
   type UserRole,
@@ -17,8 +18,6 @@ export interface EndReasonInput {
 
 export type EndReasonCheck = 'ok' | 'reason_required' | 'invalid_reason';
 
-const END_STATES: readonly OrderStatus[] = ['delivered', 'handed_over'];
-
 export function checkEndReason({ kind, role, from, reason, note }: EndReasonInput): EndReasonCheck {
   // Ein angegebener, aber ungueltiger Code (auch der leere String) ist kein fehlender Grund, sondern
   // ein ungueltiger.
@@ -27,8 +26,8 @@ export function checkEndReason({ kind, role, from, reason, note }: EndReasonInpu
   const schema = kind === 'ended_unpaid' ? EndedUnpaidReasonSchema : CancelReasonSchema;
   if (!schema.safeParse(reason).success) return 'invalid_reason';
 
-  // `reklamation` ist dem Inhaber vorbehalten und nur aus einem Endzustand gueltig.
-  if (reason === 'reklamation' && (role !== 'owner' || !END_STATES.includes(from))) {
+  // `reklamation` ist dem Inhaber vorbehalten und nur aus einem Ende mit Uebergabe gueltig.
+  if (reason === 'reklamation' && (role !== 'owner' || !COMPLETED_STATES.includes(from))) {
     return 'invalid_reason';
   }
 

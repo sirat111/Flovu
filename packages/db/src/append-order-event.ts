@@ -11,11 +11,13 @@ import type { Tx } from './pool.js';
 //  - seq-Unique: Kollision der laufenden Nummer → begrenzt erneut versuchen (Sicherung; der
 //    Advisory-Lock unten serialisiert ohnehin).
 //  - idempotency-Unique: die Aktion gab es schon → wirkungslos, kein Fehler; das vorhandene Ereignis
-//    als `already_recorded` zurueckgeben, ohne eine seq zu verbrauchen.
+//    als `already_recorded` zurueckgeben, ohne eine seq zu verbrauchen. Gehoert der Schluessel zu einem
+//    anderen Ereignis, ist es keine Wiederholung: `idempotency_key_reused`, nichts geschrieben.
 
 export type AppendOrderEventResult =
   | { readonly status: 'recorded'; readonly id: string; readonly seq: number | null }
-  | { readonly status: 'already_recorded'; readonly id: string; readonly seq: number | null };
+  | { readonly status: 'already_recorded'; readonly id: string; readonly seq: number | null }
+  | { readonly status: 'idempotency_key_reused' };
 
 // Type-Alias (nicht interface), damit der generische execute<…>-Constraint Record<string, unknown>
 // erfuellt ist (Interfaces haben keine implizite Index-Signatur).
@@ -58,6 +60,12 @@ export function pgError(error: unknown): {
   };
 }
 
+// Die Bestell-ID so, wie die Datenbank sie liefert: klein geschrieben. Die Eingabe darf die UUID gross
+// schreiben; wer sie mit einer gelesenen ID vergleicht oder daraus einen Sperrschluessel bildet, nimmt diese Form.
+export function canonicalOrderId(orderId: string): string {
+  return orderId.toLowerCase();
+}
+
 function normalizeSeq(seq: string | number | null): number | null {
   if (seq === null) return null;
   return typeof seq === 'number' ? seq : Number(seq);
@@ -71,13 +79,15 @@ export async function appendOrderEvent(
   const parsed = OrderEventInputSchema.parse(input);
   const type = parsed.type;
   const actor = parsed.actor;
-  const orderId = parsed.order_id ?? null;
+  // Sonst waere eine Wiederholung mit grossgeschriebener UUID ein anderes Ereignis, und der Advisory-Lock
+  // unten traefe einen anderen Schluessel.
+  const orderId = parsed.order_id === undefined ? null : canonicalOrderId(parsed.order_id);
   const idempotencyKey = parsed.idempotency_key ?? null;
   const payloadJson = parsed.payload === undefined ? null : JSON.stringify(parsed.payload);
 
-  // Gleiche `type` und `order_id` → dieselbe Aktion. Sonst ist der Schluessel fuer ein anderes
-  // Ereignis vergeben: Programmierfehler, laut werfen (ohne Payload in der Meldung). Die Payload wird
-  // nicht verglichen, weil ihre Form je Ereignistyp noch nicht festgelegt ist.
+  // Gleiche `type` und `order_id` → dieselbe Aktion. Sonst ist der Schluessel fuer ein anderes Ereignis
+  // vergeben; der Aufrufer lehnt typisiert ab. Die Payload wird nicht verglichen, weil ihre Form je
+  // Ereignistyp noch nicht festgelegt ist.
   const findExisting = async (): Promise<AppendOrderEventResult> => {
     const res = await tx.execute<ExistingRow>(sql`
       select id, seq, type, order_id from order_events
@@ -91,11 +101,7 @@ export async function appendOrderEvent(
     }
     const sameType = row.type === type;
     const sameOrder = (row.order_id ?? null) === orderId;
-    if (!sameType || !sameOrder) {
-      throw new Error(
-        'appendOrderEvent: idempotency_key bereits für ein anderes Ereignis verwendet',
-      );
-    }
+    if (!sameType || !sameOrder) return { status: 'idempotency_key_reused' };
     return { status: 'already_recorded', id: row.id, seq: normalizeSeq(row.seq) };
   };
 

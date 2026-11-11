@@ -25,15 +25,83 @@ export {
   setMenuItemAvailability,
   updateMenuItem,
   listMenuForOrdering,
+  readMenuMaintenance,
+  type MenuMaintenanceOptions,
   type MenuItemCommandResult,
+  type RestoreMenuItemResult,
   type OrderableMenuItem,
 } from './menu-item-commands.js';
+export {
+  changeMenuItemDetails,
+  changeMenuItemLegal,
+  type ChangeMenuItemDetailsResult,
+  type ChangeMenuItemLegalResult,
+} from './menu-item-details.js';
+export {
+  createMenuItemIngredient,
+  updateMenuItemIngredient,
+  archiveMenuItemIngredient,
+  type CreateMenuItemIngredientResult,
+  type MenuItemIngredientCommandResult,
+} from './menu-ingredient-commands.js';
+export {
+  createMenuOption,
+  changeMenuOptionPrices,
+  archiveMenuOption,
+  restoreMenuOption,
+  type CreateMenuOptionResult,
+  type MenuOptionCommandResult,
+  type RestoreMenuOptionResult,
+} from './menu-option-commands.js';
+export {
+  createMenuCategory,
+  renameMenuCategory,
+  moveMenuCategory,
+  removeMenuCategory,
+  type CreateMenuCategoryResult,
+  type MenuCategoryCommandResult,
+} from './menu-category-commands.js';
+export {
+  createCategorySize,
+  renameCategorySize,
+  moveCategorySize,
+  removeCategorySize,
+  setMenuItemSizePrice,
+  removeMenuItemSizePrice,
+  type CreateCategorySizeResult,
+  type CategorySizeCommandResult,
+  type SetMenuItemSizePriceResult,
+  type RemoveMenuItemSizePriceResult,
+  setMenuItemSinglePrice,
+  assignMenuItemPriceSize,
+  type SetMenuItemSinglePriceResult,
+  type AssignMenuItemPriceSizeResult,
+} from './menu-size-commands.js';
+export {
+  createMenuChoiceGroup,
+  renameMenuChoiceGroup,
+  archiveMenuChoiceGroup,
+  createMenuChoice,
+  updateMenuChoice,
+  archiveMenuChoice,
+  copyMenuChoiceGroups,
+  type CreateMenuChoiceGroupResult,
+  type CreateMenuChoiceResult,
+  type MenuChoiceCommandResult,
+  type ArchiveMenuChoiceResult,
+  type CopyMenuChoiceGroupsResult,
+} from './menu-choice-commands.js';
 
 // Hereingereichte Abhaengigkeiten der Kern-Befehle (Uhr, ID-Erzeuger, Zufall)
 export type { Clock, IdSource, RandomBytes } from './deps.js';
 
 // Bestellung: reine Logik
-export { businessDateFor, businessDayBoundsUtc, shiftBusinessDate } from './business-date.js';
+export {
+  businessDateFor,
+  businessDayBoundsForDate,
+  businessDayBoundsUtc,
+  shiftBusinessDate,
+} from './business-date.js';
 export { expectsContactName } from './contact-name-rule.js';
 export {
   freezeOrderLines,
@@ -41,6 +109,7 @@ export {
   itemTotalsOf,
   type OrderLineInput,
   type OrderLineOption,
+  type OrderLineRemoval,
   type FrozenOrderLine,
   type FrozenOrder,
 } from './order-pricing.js';
@@ -49,15 +118,31 @@ export {
 export {
   resolveDeliveryZone,
   type ZoneLookupAddress,
-  type ZoneArea,
+  type ZoneCandidate,
   type ZoneResolution,
 } from './zone-assignment.js';
 export {
   isOpenAt,
   nextOpeningAt,
+  windowCarrying,
+  openingWindowsOn,
   type OpeningWindow,
   type DatedClosure,
 } from './opening-hours-rule.js';
+export {
+  businessClockInstant,
+  clockIn,
+  dueAtOf,
+  isOnRaster,
+  rasterOf,
+  rasterValues,
+  requestedInstantOf,
+  requestedScheduleOf,
+  requestedTimeStateOf,
+  type RequestedSchedule,
+  type TimeRaster,
+  type TimeRasterSettings,
+} from './order-time.js';
 export { resolveOpeningState, type OpeningState } from './opening-state.js';
 // Strassenvorschlaege aus der gemeinsamen Liste, begrenzt auf das eigene Liefergebiet (ADR 0029)
 export { findStreetSuggestions } from './street-suggestions.js';
@@ -65,14 +150,40 @@ export { findStreetSuggestions } from './street-suggestions.js';
 export {
   listDeliveryPlaces,
   suggestDeliveryStreets,
-  placeDisplayNames,
   placeForStreet,
-  type PlaceArea,
   type PlaceIssue,
   type PlaceNote,
   type ListDeliveryPlacesOptions,
   type SuggestDeliveryStreetsOptions,
 } from './delivery-places.js';
+// Pflege der Lieferzonen und der Abholzeit durch den Inhaber (FA-17, Q47, ADR 0053)
+export {
+  createDeliveryZone,
+  updateDeliveryZone,
+  archiveDeliveryZone,
+  setPickupTime,
+  type CreateDeliveryZoneResult,
+  type UpdateDeliveryZoneResult,
+  type DeliveryZoneCommandResult,
+  type SetPickupTimeResult,
+} from './delivery-zone-commands.js';
+export { readDeliveryZones, type ReadDeliveryZonesOptions } from './delivery-zone-reads.js';
+// Pflege der Oeffnungszeiten und der datierten Ausnahmen (FA-18, Q47)
+export {
+  openingWindowIssues,
+  specialHoursIssue,
+  preordersClosedBy,
+  type OpeningRulesSnapshot,
+} from './opening-hours-maintenance-rule.js';
+export {
+  setOpeningDay,
+  addClosure,
+  removeClosure,
+  type SetOpeningDayResult,
+  type AddClosureResult,
+  type RemoveClosureResult,
+} from './opening-hours-commands.js';
+export { readOpeningHours } from './opening-hours-reads.js';
 // Artikelsuche fuer die Annahme per Nummer oder Name
 export { findMenuItemSuggestions } from './menu-item-suggestions.js';
 // Karte zum Bestellen fuer die Annahme
@@ -117,6 +228,9 @@ export { checkEndReason, type EndReasonCheck, type EndReasonInput } from './end-
 export { advanceOrder } from './advance-order.js';
 export { acknowledgeOrder } from './acknowledge-order.js';
 export { completeDeliveryAddress } from './complete-delivery-address.js';
+export { changeOrderNote } from './change-order-note.js';
+export { rescheduleOrder } from './reschedule-order.js';
+export { readOrderTimeOptions, type OrderTimeOptionsResult } from './order-time-reads.js';
 export { cancelOrder } from './cancel-order.js';
 
 // Bestellung aendern und Nachdruck-Entscheidung
@@ -132,24 +246,37 @@ export { recordCollection } from './record-collection.js';
 export { settleShift } from './settle-shift.js';
 export { confirmSettlement } from './confirm-settlement.js';
 export { closeBusinessDay } from './close-business-day.js';
-export { listUnclosedBusinessDays, countEndReasonsByActor } from './business-day-reads.js';
+export { listUnclosedBusinessDays, readUnclosedEarlier } from './business-day-reads.js';
+export {
+  readBusinessDayClosing,
+  type ReadBusinessDayClosingResult,
+} from './business-day-closing.js';
 // Lesewege der Bestelluebersicht: offene/erledigte Listen des Geschaeftstags und das Detail
 export {
   ORDER_LIST_LIMIT,
   readTodayOrders,
   readOrderDetail,
   type OrderDetailResult,
+  type OverviewReadOptions,
 } from './order-reads.js';
+// Leseweg des Stands fuer den Internetausfall: offene Bestellungen mit Gerichten, ohne Personendaten
+export {
+  readOutageOrders,
+  type OutageOrdersPage,
+  type OutageReadOptions,
+} from './outage-orders.js';
 // Leseweg der Seite „Heute": alle Bestellungen des Geschaeftstags und die Suche nach dem Rufnummern-Ende
 export { readDayOrders, type DayOrdersPage, type DayReadOptions } from './day-orders.js';
+export { readDaySummary } from './day-summary.js';
 export {
   searchOrderIdsByPhoneSuffix,
   type PhoneSuffixSearchResult,
 } from './phone-suffix-search.js';
-export type { RowIssue } from './order-list-rows.js';
 // Verlauf einer Bestellung (Akteur nur als Art)
 export {
   readOrderHistory,
+  readOrderHistoryWithActors,
+  type OrderHistoryWithActorsResult,
   type DegradedHistoryEntry,
   type OrderHistoryResult,
   type SkippedHistoryEntry,
@@ -174,3 +301,6 @@ export { createStaffUser } from './create-staff-user.js';
 export { setStaffPin } from './set-staff-pin.js';
 export { deactivateUser } from './deactivate-user.js';
 export { revokeDevice } from './revoke-device.js';
+export { listStaffDevices, listStaffPeople } from './staff-reads.js';
+export { readOwnerLog, type OwnerLogRead, type ReadOwnerLogInput } from './owner-log.js';
+export { readOwnerOrder, type OwnerOrderResult } from './owner-order.js';

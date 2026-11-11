@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { OpenOrderListItem } from '@fluvo/schemas';
 import { COMMANDS_BLOCKED_ID } from '../connectivity/outage-notice';
-import { UNLOCKED, type CommandLock } from './end-actions';
-import type { AcknowledgeHandler, OpenOrderHandler } from './OrderColumns';
+import { CalendarIcon, ChevronIcon } from '../icons';
+import { ADVANCE_ACTION, UNLOCKED, type CommandLock, type OrderTarget } from './end-actions';
+import type { AcknowledgeHandler, AdvanceHandler, OpenOrderHandler } from './OrderColumns';
 import { ORDER_TYPE_LABEL, formatClock, formatListAddress } from './format';
 import { needsAcknowledgement } from './needs-ack';
+import { dueSoonText, timeMarksOf, type OrderClock } from './order-clock';
 
-// Jetzt-Leiste (Prototyp annahme-uebersicht, `nowBar()`): die erste unquittierte Bestellung in der
-// Reihenfolge des Servers — die App sortiert und urteilt nicht selbst. Groß steht die Eingangszeit
-// (eine zugesagte Zeit gibt es noch nicht); daneben nur Nummer, Art und Adresszeile, kein Name und
-// kein Preis. Ohne Druck gibt es keine Restzeit bis zum Selbstdruck, deshalb kein Balken.
-// „Quittieren" ist ein Tipp ohne Rückfrage: es setzt nur ein Merkmal (ADR 0010).
+// Jetzt-Leiste (Prototyp annahme-uebersicht, `nowBar()`): genau die dringendste Bestellung, in der Reihenfolge
+// des Servers. Zuerst, was aufs Quittieren wartet (groß die Eingangszeit: Eine KI nennt noch keine Zeit), dann, was
+// über der Zeit ist, dann eine Vorbestellung im Fenster vor der Wunschzeit. Groß steht dort „bis HH:MM“ vom Server;
+// bei einer sofortigen Bestellung führt ein Tipp zur Zeitwahl, bei einer Vorbestellung ist die Zeit die Wunschzeit
+// (FA-05-T19). Daneben nur Nummer, Art und Adresszeile, kein Name und kein Preis. Ohne Druck gibt es keine Restzeit
+// bis zum Selbstdruck, deshalb kein Balken. „Quittieren" ist ein Tipp ohne Rückfrage: es setzt nur ein Merkmal
+// (ADR 0010).
 
 export interface NowBarProps {
   readonly orders: readonly OpenOrderListItem[];
@@ -19,17 +23,127 @@ export interface NowBarProps {
   readonly onAcknowledge: AcknowledgeHandler;
   // Ohne Angabe laeuft kein Befehl.
   readonly lock?: CommandLock;
+  // Uhr des Servers und heutiger Geschaeftstag; ohne sie misst die Leiste keine Zeit.
+  readonly clock?: OrderClock | undefined;
+  readonly businessDay?: string;
+  readonly onAdvance?: AdvanceHandler;
+  // Zeit umstellen; ohne Angabe gibt es den Weg nicht.
+  readonly onTime?: ((target: OrderTarget, trigger: HTMLElement) => void) | undefined;
 }
 
-export function NowBar({ orders, timezone, onOpen, onAcknowledge, lock = UNLOCKED }: NowBarProps) {
+export function NowBar({
+  orders,
+  timezone,
+  onOpen,
+  onAcknowledge,
+  lock = UNLOCKED,
+  clock,
+  businessDay = '',
+  onAdvance,
+  onTime,
+}: NowBarProps) {
   const ref = useStickyHeight();
   if (orders.length === 0) return null;
   const waiting = orders.filter(needsAcknowledgement);
   const [first] = waiting;
   if (first === undefined) {
+    const marked = orders.map((order) => ({
+      order,
+      marks: timeMarksOf(order, clock, businessDay),
+    }));
+    const soon = marked.filter(({ marks }) => marks.soonMinutes !== null);
+    const picked = marked.find(({ marks }) => marks.overdueMinutes > 0) ?? soon[0];
+    if (picked === undefined) {
+      return (
+        <section ref={ref} className="now now--calm" aria-label="Jetzt">
+          <p className="now__calm">
+            Alles im Fluss. Nichts ist überfällig, nichts wartet aufs Quittieren.
+          </p>
+        </section>
+      );
+    }
+    const { order, marks } = picked;
+    const late = marks.overdueMinutes > 0;
+    const others = soon.filter((entry) => entry.order.id !== order.id);
+    const target: OrderTarget = {
+      id: order.id,
+      orderNumber: order.order_number,
+      orderType: order.order_type,
+    };
+    const what = [order.order_number, ORDER_TYPE_LABEL[order.order_type]];
+    if (order.delivery_address !== null) what.push(formatListAddress(order.delivery_address));
+    const timeWord = order.order_type === 'delivery' ? 'Lieferzeit' : 'Abholzeit';
+    const due = order.due_at === null ? '' : formatClock(order.due_at, timezone);
+    const action = ADVANCE_ACTION[order.order_type];
     return (
-      <section ref={ref} className="now now--calm" aria-label="Jetzt">
-        <p className="now__calm">Alles im Fluss. Nichts wartet aufs Quittieren.</p>
+      <section ref={ref} className={late ? 'now now--late' : 'now now--pre'} aria-label="Jetzt">
+        {order.is_preorder || onTime === undefined ? (
+          <div className="now__time now__fixed">
+            <span className="now__until">bis</span> {due}
+          </div>
+        ) : (
+          <div className="now__time now__pick">
+            <button
+              type="button"
+              className="now__clock"
+              aria-haspopup="dialog"
+              aria-disabled={lock.locked || undefined}
+              aria-describedby={lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID}
+              onClick={(event) => onTime(target, event.currentTarget)}
+            >
+              <span>
+                <span className="now__until">bis</span> {due}
+              </span>
+              <ChevronIcon className="icon now__chev" />
+              <span className="visually-hidden">, {timeWord} ändern</span>
+            </button>
+          </div>
+        )}
+        <div className="now__what">
+          <p className="now__label">
+            {late ? (
+              `${marks.overdueMinutes} Min über der Zeit`
+            ) : (
+              <>
+                <CalendarIcon /> Vorbestellung · {dueSoonText(marks.soonMinutes ?? 0)}
+              </>
+            )}
+          </p>
+          <b>{what.join(' · ')}</b>
+        </div>
+        <div className="now__actions">
+          {onAdvance === undefined ? null : (
+            <button
+              type="button"
+              className="btn btn--big btn--primary"
+              aria-haspopup="dialog"
+              aria-disabled={lock.locked || undefined}
+              aria-describedby={lock.blockedReason === undefined ? undefined : COMMANDS_BLOCKED_ID}
+              onClick={(event) => onAdvance(target, event.currentTarget)}
+            >
+              {action.label}
+              <span className="visually-hidden">, Bestellung {order.order_number}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn--big"
+            aria-haspopup="dialog"
+            onClick={(event) => onOpen(order.id, order.order_number, event.currentTarget)}
+          >
+            Ansehen
+            <span className="visually-hidden">, Bestellung {order.order_number}</span>
+          </button>
+        </div>
+        {others.length > 0 ? (
+          <p className="now__more">
+            +{' '}
+            {others.length === 1
+              ? `Vorbestellung ${others[0]?.order.order_number ?? ''}`
+              : `${others.length} Vorbestellungen`}{' '}
+            bald fällig, siehe „Heute fällig“.
+          </p>
+        ) : null}
       </section>
     );
   }

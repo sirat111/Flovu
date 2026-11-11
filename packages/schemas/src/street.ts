@@ -30,7 +30,7 @@ export function normalizeStreetName(raw: string): string {
     .trim();
 }
 
-// Gleiche Regel wie `resolveDeliveryZone` und der Unique-Index auf `delivery_zone_areas`: NFC,
+// Gleiche Regel wie `resolveDeliveryZone` und die Strassensuche ueber die PLZ der Zonen: NFC,
 // Leerzeichen raus — damit der PLZ-Join Strassen ↔ Zonen auf beiden Seiten dieselbe Form vergleicht.
 export function normalizePostalCode(raw: string): string {
   return raw.normalize('NFC').replace(/\s+/g, '');
@@ -54,23 +54,42 @@ export function normalizeLocality(raw: string | null): string {
 // diesem Ausdruck auch die Antworten. Ein neues Zeichen in einem alten Browser kippte sonst die ganze
 // Vorschlagsliste. Ein Kombinationszeichen (M) am Anfang lehnt sich an nichts an; hinter einem Buchstaben
 // ist es gewoehnliche zerlegte Schreibweise und bleibt erlaubt.
-export const NO_CONTROL_OR_FORMAT_CHARS =
-  /^(?!\p{M})[^\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]*$/u;
+// Die gesperrte Klasse steht einmal; beide Ausdruecke unten setzen sie ein.
+const FORBIDDEN_CHAR_CLASS = String.raw`\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800`;
 
-const optionalLocality = z
-  .string()
-  .trim()
-  .min(1)
-  .max(MAX_LOCALITY_LENGTH)
-  .regex(NO_CONTROL_OR_FORMAT_CHARS)
-  .nullable();
+export const NO_CONTROL_OR_FORMAT_CHARS = new RegExp(
+  String.raw`^(?!\p{M})[^${FORBIDDEN_CHAR_CLASS}]*$`,
+  'u',
+);
+
+// Freitext-Notizen: dieselbe Sperre, aber Zeilenumbrueche (\n, \r\n) bleiben erlaubt, ebenso
+// Variantenselektor U+FE0F und Verbinder U+200D, sonst scheiterten zusammengesetzte Emoji von der
+// Handy-Tastatur. Am Anfang verbindet U+200D nichts; dort ist es gesperrt, damit eine Notiz nicht nur
+// aus Unsichtbarem bestehen kann. Ein einzelnes \r, Tab und Nullbreite U+200B bleiben gesperrt.
+export const NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS = new RegExp(
+  String.raw`^(?![\p{M}\u200d])(?:\r\n|\n|\u200d|\ufe0f|[^${FORBIDDEN_CHAR_CLASS}])*$`,
+  'u',
+);
+
+// Die eine Form fuer Freitext: Rand-Leerraum ab, nicht leer, Laenge nach dem Abschneiden, dann die
+// Zeichenregel. Die Reihenfolge bestimmt Reihenfolge und Codes der Zod-Probleme. Einzeilig fuer Namen,
+// Rufnummer und Adressteile, mehrzeilig fuer Notizen.
+export function singleLineText(max: number) {
+  return z.string().trim().min(1).max(max).regex(NO_CONTROL_OR_FORMAT_CHARS);
+}
+
+export function multiLineText(max: number) {
+  return z.string().trim().min(1).max(max).regex(NO_CONTROL_OR_FORMAT_CHARS_EXCEPT_LINE_BREAKS);
+}
+
+const optionalLocality = singleLineText(MAX_LOCALITY_LENGTH).nullable();
 
 // Eine Zeile der Strassenliste — zugleich Zeile des neutralen CSV-Zwischenformats (Regel 10:
 // austauschbare Datenquelle), Ausgabe des OSM-Werkzeugs und Treffer der Suche. Eine Form, eine
 // Definition. `city`/`district` null = unbekannt (OSM traegt Ort/Ortsteil nicht ueberall).
 export const StreetRowSchema = z
   .object({
-    street: z.string().trim().min(1).max(MAX_STREET_NAME_LENGTH).regex(NO_CONTROL_OR_FORMAT_CHARS),
+    street: singleLineText(MAX_STREET_NAME_LENGTH),
     city: optionalLocality,
     district: optionalLocality,
     postal_code: z

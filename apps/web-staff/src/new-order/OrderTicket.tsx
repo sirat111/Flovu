@@ -13,7 +13,6 @@ import {
   belowMinimumText,
   FEE_FOLLOWS_TEXT,
   INVALID_PREVIEW_TEXT,
-  minutesLabel,
   placeSumText,
   previewFailedText,
 } from './delivery-format';
@@ -50,6 +49,8 @@ const GOODS_ERROR_TEXT: Readonly<Record<OrderLinesError, string>> = {
   item_unavailable: UNAVAILABLE_TEXT,
   not_found: 'nicht mehr auf der Karte',
   price_missing: 'ohne Preis auf der Karte, oder ein Extra dieser Position',
+  choice_missing: 'Wahl fehlt',
+  choice_conflict: 'zwei Wahlen aus einer Gruppe',
 };
 
 // Grund der Ablehnung, am Zettel und als Ansage, nie mit Betrag — vollständig je Code (der Typprüfer
@@ -62,6 +63,10 @@ export function rejectionText(error: OrderPreviewError): string {
       return 'Keine Summe: eine Position steht nicht mehr auf der Karte.';
     case 'price_missing':
       return 'Keine Summe: eine Position oder ein Extra dieser Position hat keinen Preis auf der Karte.';
+    case 'choice_missing':
+      return 'Keine Summe: bei einer Position fehlt die Wahl.';
+    case 'choice_conflict':
+      return 'Keine Summe: bei einer Position sind zwei Wahlen aus einer Gruppe.';
     case 'invalid_input':
       return 'Über der Obergrenze für eine Bestellung.';
     case 'below_minimum_order':
@@ -74,6 +79,8 @@ export function rejectionText(error: OrderPreviewError): string {
       return CLOSED_ON_TICKET_TEXT;
     case 'manual_total_exceeds_limit':
       return 'Gesamtpreis von Hand über der Obergrenze für eine Bestellung.';
+    case 'requested_time_past':
+      return 'Die Wunschzeit ist schon vorbei.';
     default: {
       const unknown: never = error;
       return unknown;
@@ -86,10 +93,12 @@ export interface TicketLine {
   // „23 Pizza Funghi, groß“ aus der Karte oder der Rechnung; sonst ein Platzhalter für den Stand.
   readonly label: string;
   readonly quantity: number;
-  // Gewählte Extras als „+ Name“, in der Reihenfolge der Karte.
+  // Weggelassenes als „− Name“ vor den Extras als „+ Name“, je in der Reihenfolge der Karte.
   readonly extras: readonly string[];
   // Positionsnotiz ohne Rand-Leerraum; '' = keine.
   readonly note: string;
+  // Offene Pflicht-Auswahl („Nudelsorte wählen“, ADR 0055); `null`: keine.
+  readonly open: string | null;
 }
 
 // Hinweis unter den Positionen, solange man sie antippen kann (Schritt „Artikel“).
@@ -156,6 +165,8 @@ export function OrderTicket({
   editHint = false,
   manualTotal = NO_MANUAL_TOTAL,
   reasonNamedBeside = false,
+  totalLabel = 'Summe',
+  timeHint,
 }: {
   readonly draft: OrderDraft;
   readonly lines: readonly TicketLine[];
@@ -182,6 +193,10 @@ export function OrderTicket({
   // Fehlbetrag. Der Satz im Zettel fiele dann doppelt und kostete die Zeile, die bei niedriger Höhe die Seite
   // zum Scrollen brächte.
   readonly reasonNamedBeside?: boolean;
+  // Bezeichnung der fetten Summenzeile; beim Ändern „Neue Summe“ (Prototyp).
+  readonly totalLabel?: string;
+  // Zeit unter der Summe: beim Anlegen die gewählte, beim Ändern die zugesagte. `null`: keine.
+  readonly timeHint: string | null;
 }) {
   const titleId = useId();
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -209,8 +224,11 @@ export function OrderTicket({
           <ul className="cart" aria-label="Positionen">
             {lines.map((line, index) => {
               const serverLine = pricedLines?.[index];
+              // Eine offene Wahl steht schon als „… wählen“ da, nicht noch einmal als Ablehnung (ADR 0055).
               const rejected =
-                goods?.ok === false && goods.item_index === index
+                goods?.ok === false &&
+                goods.item_index === index &&
+                !(goods.error === 'choice_missing' && line.open !== null)
                   ? GOODS_ERROR_TEXT[goods.error]
                   : null;
               return (
@@ -283,6 +301,8 @@ export function OrderTicket({
           onEditTotal={manualTotal.onEdit}
           reasonNamedBeside={reasonNamedBeside}
           manualUnconfirmed={manualTotal.setWithoutSum}
+          totalLabel={totalLabel}
+          timeHint={timeHint}
         />
         {manualTotal.setWithoutSum ? <ManualTotalMark onRevert={manualTotal.onRevert} /> : null}
         {actions}
@@ -302,6 +322,7 @@ function LineWhat({
     <>
       <span className="cart__name">{line.label}</span>
       {rejected === null ? null : <small className="cart__off">{rejected}</small>}
+      {line.open === null ? null : <small className="cart__off">{line.open}</small>}
       {line.extras.length === 0 ? null : <small>{line.extras.join(', ')}</small>}
       {line.note === '' ? null : <small className="itemnote">Notiz: {line.note}</small>}
     </>
@@ -415,15 +436,17 @@ function TotalRow({
   cents,
   onEdit,
   describedBy,
+  label,
 }: {
   readonly cents: Cents;
+  readonly label: string;
   readonly onEdit: (() => void) | undefined;
   readonly describedBy: string | undefined;
 }) {
   if (onEdit === undefined) {
     return (
       <>
-        <span className="total">Summe</span>
+        <span className="total">{label}</span>
         <span className="total">{formatCents(cents)}</span>
       </>
     );
@@ -436,7 +459,7 @@ function TotalRow({
       aria-describedby={describedBy}
       onClick={onEdit}
     >
-      <span className="total">Summe</span>{' '}
+      <span className="total">{label}</span>{' '}
       <span className="total sum__amount">
         {formatCents(cents)}
         <PenIcon />
@@ -453,6 +476,8 @@ function TicketSum({
   onEditTotal,
   reasonNamedBeside,
   manualUnconfirmed,
+  totalLabel,
+  timeHint,
 }: {
   readonly preview: OrderPreviewState;
   readonly orderType: OrderType;
@@ -461,8 +486,11 @@ function TicketSum({
   readonly reasonNamedBeside: boolean;
   // Ein Betrag von Hand ist gesetzt, der Server bestätigt ihn nicht: keine Zeile fett.
   readonly manualUnconfirmed: boolean;
+  readonly totalLabel: string;
+  readonly timeHint: string | null;
 }) {
   const changedId = useId();
+  const timeLine = timeHint === null ? null : <span className="sum__hint">{timeHint}</span>;
   switch (preview.kind) {
     case 'empty':
     case 'expired':
@@ -504,7 +532,8 @@ function TicketSum({
       const { quote, manual_total: manual } = preview.preview;
       const rejection = previewRejectionOf(preview.preview);
       // Geschlossen steht im Schritt „Kunde“ schon am Knopf.
-      const closedBeside = rejection === 'closed' && reasonNamedBeside;
+      const closedBeside =
+        (rejection === 'closed' || rejection === 'requested_time_past') && reasonNamedBeside;
       // Abgelehnte Position: Der Server hat keinen Warenwert. „Angenommen“ schließt das Antwort-Schema
       // hier aus; der Satz ist nur Absicherung, damit nie ein Stand ohne Grund dasteht. Auch wenn
       // geschlossen ist, sagt hier die Position, warum die Summe fehlt.
@@ -531,6 +560,7 @@ function TicketSum({
             ) : (
               <p className="blocked sum__hint">{rejectionText(rejection)}</p>
             )}
+            {timeLine}
           </div>
         );
       }
@@ -547,6 +577,7 @@ function TicketSum({
               cents={manual?.total_cents ?? quote.charge.computed_total_cents}
               onEdit={onEditTotal}
               describedBy={manual === null ? undefined : changedId}
+              label={totalLabel}
             />
             {manual === null ? null : <ChangedHint id={changedId} manual={manual} />}
           </>
@@ -571,11 +602,7 @@ function TicketSum({
                   : rejectionText(rejection)}
               </p>
             )}
-            {terms.delivery_time_minutes === null ? null : (
-              <span className="sum__hint">
-                Lieferzeit {minutesLabel(terms.delivery_time_minutes)}
-              </span>
-            )}
+            {timeLine}
           </div>
         );
       }
@@ -585,6 +612,7 @@ function TicketSum({
           {rejection === null || closedBeside ? null : (
             <p className="blocked sum__hint">{rejectionText(rejection)}</p>
           )}
+          {timeLine}
         </div>
       );
     }

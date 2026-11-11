@@ -34,6 +34,7 @@ function base(orderNumber: string): DayOrderListItem {
     is_preorder: false,
     business_date: TODAY,
     received_at: '2026-10-06T14:00:00.000Z',
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
@@ -52,6 +53,7 @@ const OPEN_VOICE: DayOrderListItem = {
   channel: 'voice',
   acknowledged: false,
   received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
+  due_at: null,
   contact_name: 'Erika Beispiel (erfunden)',
   total_cents: 2340,
   delivery_address: {
@@ -63,6 +65,7 @@ const OPEN_VOICE: DayOrderListItem = {
 const CANCELLED: DayOrderListItem = {
   ...base('2005'),
   received_at: '2026-10-06T15:40:00.000Z', // 17:40
+  due_at: null,
   status: 'cancelled',
   ended_at: '2026-10-06T15:55:00.000Z', // 17:55
   reason_code: 'kunde_abgesagt',
@@ -71,6 +74,7 @@ const DELIVERED: DayOrderListItem = {
   ...base('2004'),
   order_type: 'delivery',
   received_at: '2026-10-06T15:10:00.000Z', // 17:10
+  due_at: null,
   contact_name: 'Büro Probe (erfunden)',
   total_cents: 3190,
   delivery_address: { street: 'Probeweg', house_number: '3', city_district: null },
@@ -82,6 +86,7 @@ const HANDED_OVER_NO_NAME: DayOrderListItem = {
   order_type: 'takeaway',
   contact_name: null,
   received_at: '2026-10-06T14:30:00.000Z', // 16:30
+  due_at: null,
   total_cents: 870,
   status: 'handed_over',
   ended_at: '2026-10-06T14:35:00.000Z', // 16:35
@@ -90,6 +95,7 @@ const UNPAID: DayOrderListItem = {
   ...base('2002'),
   contact_name: 'Abholung Schwund (erfunden)',
   received_at: '2026-10-06T14:00:00.000Z', // 16:00
+  due_at: null,
   total_cents: 640,
   status: 'ended_unpaid',
   ended_at: '2026-10-06T15:30:00.000Z', // 17:30
@@ -101,6 +107,7 @@ const FROM_YESTERDAY: DayOrderListItem = {
   order_type: 'delivery',
   business_date: '2026-10-05',
   received_at: '2026-10-05T21:50:00.000Z', // 23:50 am Vortag
+  due_at: null,
   contact_name: 'Spät Bestellt (erfunden)',
   total_cents: 1500,
   delivery_address: { street: 'Nachtweg', house_number: '9', city_district: null },
@@ -421,7 +428,7 @@ describe('TodayView: Kopf und Hinweise', () => {
     expect(text).not.toMatch(/Geschäftstag seit/);
   });
 
-  it('zeigt eine unvollständige Bestellung als „Bitte ansehen" mit Nummer, nicht in der Tabelle', async () => {
+  it('nennt eine unvollständige Bestellung ohne Nummer, nicht in der Tabelle, und sagt, wer sich kümmert', async () => {
     await renderToday(
       dayList(ALL, {
         incomplete: [
@@ -434,11 +441,14 @@ describe('TodayView: Kopf und Hinweise', () => {
         ],
       }),
     );
-    expect(screen.getByText(/Bitte ansehen: Bestellung 2050/)).toBeDefined();
     const numbers = bodyRows(await table()).map(
       (r) => within(r).getByRole('rowheader').textContent ?? '',
     );
     expect(numbers.some((n) => n.includes('2050'))).toBe(false);
+    expect(
+      screen.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeDefined();
+    expect(document.body.textContent ?? '').not.toContain('2050');
   });
 
   it('zeigt bei gekürzter Liste einen Hinweis', async () => {
@@ -449,7 +459,7 @@ describe('TodayView: Kopf und Hinweise', () => {
   it('zeigt ohne Kürzung und ohne unvollständige Bestellung keinen Hinweis', async () => {
     const container = await renderToday(dayList(ALL));
     await table();
-    expect(container.textContent ?? '').not.toMatch(/Liste gekürzt|Bitte ansehen/);
+    expect(container.textContent ?? '').not.toMatch(/Liste gekürzt|angezeigt werden/);
   });
 
   it('zeigt beide Hinweise auch an einem Tag ohne vollständige Bestellung', async () => {
@@ -461,8 +471,11 @@ describe('TodayView: Kopf und Hinweise', () => {
         ],
       }),
     );
-    expect(await screen.findByText(/Bitte ansehen: Bestellung 2051/)).toBeDefined();
-    expect(screen.getByText(/Liste gekürzt/)).toBeDefined();
+    expect(await screen.findByText(/Liste gekürzt/)).toBeDefined();
+    expect(
+      screen.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeDefined();
+    expect(document.body.textContent ?? '').not.toContain('2051');
   });
 });
 
@@ -496,7 +509,7 @@ describe('TodayView: frühere Geschäftstage', () => {
 });
 
 describe('TodayView: nur unvollständige Bestellungen', () => {
-  it('sagt „Keine vollständige Bestellung in der Liste.", nicht „Noch keine Bestellung heute"', async () => {
+  it('sagt „Keine Bestellung in der Liste.", nicht „Noch keine Bestellung heute", und nennt die unvollständige ohne Nummer', async () => {
     const container = await renderToday(
       dayList([], {
         incomplete: [
@@ -504,9 +517,11 @@ describe('TodayView: nur unvollständige Bestellungen', () => {
         ],
       }),
     );
-    expect(await screen.findByText('Keine vollständige Bestellung in der Liste.')).toBeDefined();
-    expect(container.textContent ?? '').not.toMatch(/Noch keine Bestellung heute/);
-    expect(screen.getByText(/Bitte ansehen: Bestellung 2052/)).toBeDefined();
+    expect(await screen.findByText('Keine Bestellung in der Liste.')).toBeDefined();
+    expect(container.textContent ?? '').not.toMatch(/Noch keine Bestellung heute|2052/);
+    expect(
+      screen.getByText('Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.'),
+    ).toBeDefined();
     expect(screen.queryByRole('table')).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { sql, type Tx } from '@fluvo/db';
 import {
   CancelOrderInputSchema,
+  COMPLETED_STATES,
   OrderStatusSchema,
   type CancelOrderInput,
   type CancelOrderResult,
@@ -12,6 +13,7 @@ import { checkEndReason } from './end-reason-rule.js';
 import type { Clock, IdSource } from './deps.js';
 import { writeTransition } from './order-state-write.js';
 import { canTransition } from './order-transitions.js';
+import { keyUseOf } from './sql-helpers.js';
 
 // Storno als eigener, protokollierter Pfad neben der Vorwaerts-Zustandsmaschine (FA-11). Moeglich aus
 // `received` (Annahme, solange keine Zahlung erfasst ist, sonst nur Inhaber) oder aus einem Endzustand
@@ -71,7 +73,7 @@ export async function cancelOrder(
   // Sperr-Reihenfolge, deadlockfrei: hier erst die Bestellzeile, dann der Advisory-Lock;
   // `closeBusinessDay` erst den Advisory-Lock, dann die offenen Bestellungen. Hier geht es nur um
   // Endzustands-Zeilen, dort nur um offene, die Mengen sind disjunkt, also entsteht kein Zyklus.
-  if (from === 'delivered' || from === 'handed_over') {
+  if (COMPLETED_STATES.includes(from)) {
     const tenantRes = await tx.execute<{ tid: string }>(
       sql`select current_setting('app.tenant_id') as tid`,
     );
@@ -84,6 +86,14 @@ export async function cancelOrder(
       sql`select 1 from business_day_closings where business_date = ${row.business_date}::date`,
     );
     if (closed.rows[0] !== undefined) return { ok: false, error: 'day_closed' };
+  }
+
+  // Vor dem Schreiben: Gehoert der Schluessel schon einer anderen Aktion, wird nichts geschrieben.
+  if (
+    data.idempotency_key !== undefined &&
+    (await keyUseOf(tx, data.idempotency_key, 'order.cancelled', data.order_id)) === 'other'
+  ) {
+    return { ok: false, error: 'idempotency_key_reused' };
   }
 
   await writeTransition(tx, {

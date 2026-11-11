@@ -44,6 +44,7 @@ function session(overrides: Partial<SessionInfo> = {}, role: UserRole = 'annahme
       role,
     },
     signed_in_at: '2026-10-06T10:00:00.000Z', // 12:00 Europe/Berlin
+    tenant_id: '0d0d0d0d-0000-4000-8000-00000000a092',
     restaurant: { name: 'Pizzeria Vorführung (erfunden)' },
     timezone: 'Europe/Berlin',
     business_day: BUSINESS_DAY, // ein Dienstag
@@ -68,6 +69,7 @@ function openOrder(orderNumber: string): OpenOrderListItem {
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T09:30:00.000Z',
+    due_at: null,
     contact_name: 'Max Muster (erfunden)',
     total_cents: 1250,
     manual_total: false,
@@ -90,7 +92,13 @@ function openList(orders: readonly OpenOrderListItem[]): ListOrdersResult {
   return {
     status: 'ok',
     view: 'open',
-    list: { orders: [...orders], incomplete: [], truncated: false },
+    list: {
+      orders: [...orders],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+    },
   };
 }
 

@@ -14,6 +14,7 @@ import type { GetOrderDetailResult, OrderCommandResult, OrdersApi } from './api/
 import { App } from './App';
 import { createTransportSignal, type TransportSignal } from './connectivity/transport-signal';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
+import { LINE_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Verbindungszustand auf App-Ebene (ADR 0013: ohne Netz auf Papier). Die App hört auf `offline`/`online`
 // des Fensters und auf die Meldungen der Anfragen (Transport-Signal, hereingereicht wie die APIs). Eine
@@ -39,6 +40,7 @@ const ALEX: PersonForDevice = {
 const SESSION: SessionInfo = {
   user: ALEX,
   signed_in_at: '2026-10-06T10:00:00.000Z',
+  tenant_id: '0d0d0d0d-0000-4000-8000-00000000a092',
   restaurant: { name: 'Pizzeria Vorführung (erfunden)' },
   timezone: 'Europe/Berlin',
   business_day: '2026-10-06',
@@ -71,6 +73,7 @@ const MENU = OrderingMenuSchema.parse({
             { id: '0d1d0d1d-0d1d-4d1d-8d1d-0000000023d2', name: 'groß', price_cents: 1150 },
           ],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -96,6 +99,7 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
           line_total_cents: 1150,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         },
       ],
       item_totals: [{ item_id: '0d1d0d1d-0d1d-4d1d-8d1d-0000000000d3', total_cents: 1150 }],
@@ -106,12 +110,25 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
   manual_total: null,
 });
 
 const emptyOrdersApi: OrdersApi = {
   async listOrders(view) {
-    return { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
+    return view === 'open'
+      ? {
+          status: 'ok',
+          view,
+          list: {
+            orders: [],
+            incomplete: [],
+            server_time: '2026-10-06T10:05:00.000Z',
+            preorder_highlight_minutes: 30,
+            truncated: false,
+          },
+        }
+      : { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
   },
   async advanceOrder(): Promise<OrderCommandResult> {
     return { status: 'error' };

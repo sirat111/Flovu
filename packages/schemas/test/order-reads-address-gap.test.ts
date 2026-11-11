@@ -33,6 +33,7 @@ const OPEN_ITEM = {
   is_preorder: false,
   business_date: '2026-10-06',
   received_at: '2026-10-06T17:41:00.000Z',
+  due_at: null,
   contact_name: 'Testkunde A (erfunden)',
   total_cents: 2340,
   manual_total: false,
@@ -66,9 +67,11 @@ const DETAIL = {
   acknowledged: true,
   is_preorder: false,
   is_test: false,
+  confirmed_minutes: null,
   current_revision: 1,
   business_date: '2026-10-06',
   received_at: '2026-10-06T17:41:00.000Z',
+  due_at: null,
   subtotal_cents: 2140,
   total_cents: 2340,
   manual_total: null,
@@ -141,6 +144,8 @@ describe('list address with a gap', () => {
         ],
         incomplete: [],
         truncated: false,
+        server_time: '2026-10-06T10:05:00.000Z',
+        preorder_highlight_minutes: 30,
       }).success,
     ).toBe(true);
   });

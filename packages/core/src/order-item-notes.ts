@@ -22,7 +22,7 @@ export async function readPositionNotes(
 ): Promise<readonly PositionNote[]> {
   const res = await tx.execute<{ position_no: string | number; note: string }>(sql`
     select position_no, note from order_item_notes
-     where order_id = ${orderId} and revision = ${revision}
+     where tenant_id = ${TENANT} and order_id = ${orderId} and revision = ${revision}
      order by position_no
   `);
   return res.rows.map((r) => ({ position_no: Number(r.position_no), note: r.note }));

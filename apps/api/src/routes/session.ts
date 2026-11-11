@@ -21,6 +21,7 @@ export const sessionRoutes: FastifyPluginAsync<SessionRoutesOptions> = async (ap
     const now = opts.deps.now();
     const head = await withTenant(auth.tenantId, (tx) => readSessionHead(tx, auth.userId, now));
     const body: SessionInfo = {
+      tenant_id: auth.tenantId,
       user: head.user,
       signed_in_at: auth.signedInAt.toISOString(),
       restaurant: head.restaurant,

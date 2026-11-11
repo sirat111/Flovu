@@ -22,7 +22,7 @@ import {
 } from './order-draft';
 
 // Übernahme eines Straßenvorschlags in den Entwurf einer Lieferung. Übernommen wird der Straßenname.
-// Gehört die Straße eindeutig zu einem Ort (`place_id`) und steht dieser Ort in der geladenen Ortsliste,
+// Gehört die Straße eindeutig zu einem Ort (`zone_id`) und steht dieser Ort in der geladenen Ortsliste,
 // wird er gesetzt — ein schon gewählter anderer Ort wird überschrieben, und das Ergebnis sagt es
 // („Ort geändert“). Ohne eindeutigen Ort bleibt der Ort unverändert; fehlt er, sagt das Ergebnis „bitte
 // Ort wählen“. Nennt der Vorschlag einen Ort, den die geladene Ortsliste nicht anbietet, bleibt der Ort
@@ -47,32 +47,31 @@ const PLACE_NOT_LISTED = '0d2d0d2d-0d2d-4d2d-8d2d-000000000099';
 const PLACES = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: PLACE_ALTDORF,
-      zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000001',
+      zone_id: PLACE_ALTDORF,
+      name: 'Altdorf (erfunden)',
       postal_code: '99911',
-      district: 'Altdorf (erfunden)',
-      display_name: 'Altdorf (erfunden)',
     },
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000002',
-      zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000002',
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000002',
+      name: 'Teststadt-Mitte (erfunden)',
       postal_code: '99910',
-      district: null,
-      display_name: 'Teststadt-Mitte (erfunden)',
     },
     {
-      place_id: PLACE_NEUDORF,
-      zone_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000001',
+      zone_id: PLACE_NEUDORF,
+      name: 'Neudorf/Nord (erfunden)',
       postal_code: '99912',
-      district: 'Neudorf (erfunden)',
-      display_name: 'Neudorf (erfunden) (99912)',
     },
   ],
   incomplete: [],
 }).places;
 
+// Die Zone, wie der Entwurf sie hält: mit ihrem Namen als Ortsteil (ADR 0053).
+function held(place: DeliveryPlace): DeliveryPlace & { readonly district: string } {
+  return { ...place, district: place.name };
+}
+
 function place(id: string): DeliveryPlace {
-  const found = PLACES.find((candidate) => candidate.place_id === id);
+  const found = PLACES.find((candidate) => candidate.zone_id === id);
   if (found === undefined) throw new Error('test setup: place');
   return found;
 }
@@ -87,28 +86,28 @@ const LINIENWEG: StreetSuggestion = StreetSuggestionSchema.parse({
   city: 'Vorschlagsstadt (erfunden)',
   district: 'Vorschlagsteil (erfunden)',
   postal_code: '99911',
-  place_id: PLACE_ALTDORF,
+  zone_id: PLACE_ALTDORF,
 });
 const LINDENALLEE: StreetSuggestion = StreetSuggestionSchema.parse({
   street: 'Lindenallee (erfunden)',
   city: 'Teststadt (erfunden)',
   district: 'Neudorf (erfunden)',
   postal_code: '99912',
-  place_id: PLACE_NEUDORF,
+  zone_id: PLACE_NEUDORF,
 });
 const LINDENHOF: StreetSuggestion = StreetSuggestionSchema.parse({
   street: 'Lindenhof (erfunden)',
   city: 'Teststadt (erfunden)',
   district: null,
   postal_code: '99912',
-  place_id: null,
+  zone_id: null,
 });
 const LINDENPFAD: StreetSuggestion = StreetSuggestionSchema.parse({
   street: 'Lindenpfad (erfunden)',
   city: 'Teststadt (erfunden)',
   district: 'Unbekanntteil (erfunden)',
   postal_code: '99914',
-  place_id: PLACE_NOT_LISTED,
+  zone_id: PLACE_NOT_LISTED,
 });
 
 function ok(edit: DraftEdit): OrderDraft {
@@ -125,8 +124,8 @@ function deliveryWithLine(): OrderDraft {
   return ok(addItem(createDraft(DRAFT_A, 'delivery'), ITEM_23, LARGE_23));
 }
 
-describe('pickStreetSuggestion: Straße und eindeutiger Ort', () => {
-  it('übernimmt den Straßennamen und den Ort aus der Ortsliste, wenn noch keiner gewählt ist', () => {
+describe('pickStreetSuggestion: Straße und eindeutiger Zone', () => {
+  it('übernimmt den Straßennamen und die Zone aus der Zonenliste, wenn noch keine gewählt ist', () => {
     let before = ok(setAddressField(deliveryWithLine(), 'houseNumber', HOUSE));
     before = ok(setAddressField(before, 'floor', FLOOR));
 
@@ -137,35 +136,35 @@ describe('pickStreetSuggestion: Straße und eindeutiger Ort', () => {
       street: 'Linienweg (erfunden)',
       houseNumber: HOUSE,
       floor: FLOOR,
-      place: ALTDORF,
+      place: held(ALTDORF),
     });
     expect(result.draft).not.toBe(before);
     expect(before.address.street).toBe('');
     expect(before.address.place).toBeNull();
   });
 
-  it('überschreibt einen schon gewählten anderen Ort und meldet „Ort geändert“', () => {
+  it('überschreibt eine schon gewählte andere Zone und meldet „Zone geändert“', () => {
     const before = ok(setPlace(deliveryWithLine(), ALTDORF));
 
     const result = picked(pickStreetSuggestion(before, LINDENALLEE, PLACES));
 
     expect(result.place).toBe('changed');
-    expect(result.draft.address.place).toEqual(NEUDORF);
+    expect(result.draft.address.place).toEqual(held(NEUDORF));
     expect(result.draft.address.street).toBe('Lindenallee (erfunden)');
   });
 
-  it('meldet keinen Wechsel, wenn der eindeutige Ort schon gewählt ist', () => {
+  it('meldet keinen Wechsel, wenn die eindeutige Zone schon gewählt ist', () => {
     const before = ok(setPlace(deliveryWithLine(), ALTDORF));
 
     const result = picked(pickStreetSuggestion(before, LINIENWEG, PLACES));
 
     expect(result.place).toBe('kept');
-    expect(result.draft.address.place).toEqual(ALTDORF);
+    expect(result.draft.address.place).toEqual(held(ALTDORF));
   });
 });
 
-describe('pickStreetSuggestion: kein eindeutiger Ort', () => {
-  it('lässt den Ort leer und meldet „bitte Ort wählen“, wenn die Straße zu keinem eindeutigen Ort gehört', () => {
+describe('pickStreetSuggestion: kein eindeutiger Zone', () => {
+  it('lässt die Zone leer und meldet „bitte Zone wählen“, wenn die Straße zu keiner eindeutigen Zone gehört', () => {
     const result = picked(pickStreetSuggestion(deliveryWithLine(), LINDENHOF, PLACES));
 
     expect(result.place).toBe('missing');
@@ -173,17 +172,17 @@ describe('pickStreetSuggestion: kein eindeutiger Ort', () => {
     expect(result.draft.address.place).toBeNull();
   });
 
-  it('behält einen schon gewählten Ort, wenn die Straße zu keinem eindeutigen Ort gehört', () => {
+  it('behält eine schon gewählte Zone, wenn die Straße zu keiner eindeutigen Zone gehört', () => {
     const before = ok(setPlace(deliveryWithLine(), ALTDORF));
 
     const result = picked(pickStreetSuggestion(before, LINDENHOF, PLACES));
 
     expect(result.place).toBe('kept');
-    expect(result.draft.address.place).toEqual(ALTDORF);
+    expect(result.draft.address.place).toEqual(held(ALTDORF));
     expect(result.draft.address.street).toBe('Lindenhof (erfunden)');
   });
 
-  it('meldet einen Ort, den die Ortsliste nicht anbietet, als `unlisted` und lässt den Ort unverändert', () => {
+  it('meldet eine Zone, die die Zonenliste nicht anbietet, als `unlisted` und lässt die Zone unverändert', () => {
     const empty = picked(pickStreetSuggestion(deliveryWithLine(), LINDENPFAD, PLACES));
     const chosen = picked(
       pickStreetSuggestion(ok(setPlace(deliveryWithLine(), NEUDORF)), LINDENPFAD, PLACES),
@@ -193,10 +192,10 @@ describe('pickStreetSuggestion: kein eindeutiger Ort', () => {
     expect(empty.draft.address.place).toBeNull();
     expect(empty.draft.address.street).toBe('Lindenpfad (erfunden)');
     expect(chosen.place).toBe('unlisted');
-    expect(chosen.draft.address.place).toEqual(NEUDORF);
+    expect(chosen.draft.address.place).toEqual(held(NEUDORF));
   });
 
-  it('meldet bei geladener, aber leerer Ortsliste einen eindeutigen Ort als `unlisted`', () => {
+  it('meldet bei geladener, aber leerer Zonenliste eine eindeutige Zone als `unlisted`', () => {
     const result = picked(pickStreetSuggestion(deliveryWithLine(), LINIENWEG, []));
 
     expect(result.place).toBe('unlisted');
@@ -205,8 +204,8 @@ describe('pickStreetSuggestion: kein eindeutiger Ort', () => {
   });
 });
 
-describe('pickStreetSuggestion: Ortsliste nicht geladen', () => {
-  it('setzt keinen Ort und meldet `places_unavailable` statt „kein eindeutiger Ort“', () => {
+describe('pickStreetSuggestion: Zonenliste nicht geladen', () => {
+  it('setzt keine Zone und meldet `places_unavailable` statt „keine eindeutige Zone“', () => {
     const result = picked(pickStreetSuggestion(deliveryWithLine(), LINIENWEG, null));
 
     expect(result.place).toBe('places_unavailable');
@@ -214,17 +213,17 @@ describe('pickStreetSuggestion: Ortsliste nicht geladen', () => {
     expect(result.draft.address.street).toBe('Linienweg (erfunden)');
   });
 
-  it('behält einen schon gewählten Ort, ohne ihn mit dem Vorschlag zu vergleichen', () => {
+  it('behält eine schon gewählte Zone, ohne sie mit dem Vorschlag zu vergleichen', () => {
     const before = ok(setPlace(deliveryWithLine(), NEUDORF));
 
     const result = picked(pickStreetSuggestion(before, LINIENWEG, null));
 
     expect(result.place).toBe('kept');
-    expect(result.draft.address.place).toEqual(NEUDORF);
+    expect(result.draft.address.place).toEqual(held(NEUDORF));
     expect(result.draft.address.street).toBe('Linienweg (erfunden)');
   });
 
-  it('meldet eine Straße ohne eindeutigen Ort weiterhin als `missing`', () => {
+  it('meldet eine Straße ohne eindeutige Zone weiterhin als `missing`', () => {
     const result = picked(pickStreetSuggestion(deliveryWithLine(), LINDENHOF, null));
 
     expect(result.place).toBe('missing');
@@ -232,8 +231,8 @@ describe('pickStreetSuggestion: Ortsliste nicht geladen', () => {
   });
 });
 
-describe('pickStreetSuggestion: PLZ und Ortsteil nur vom Ort', () => {
-  it('fragt die Vorschau mit PLZ und Ortsteil des Ortes aus der Ortsliste', () => {
+describe('pickStreetSuggestion: PLZ und Ortsteil nur vom Zone', () => {
+  it('fragt die Vorschau mit PLZ und Ortsteil der Zone aus der Zonenliste', () => {
     const { draft } = picked(pickStreetSuggestion(deliveryWithLine(), LINIENWEG, PLACES));
 
     expect(quoteDraftOf(draft)).toMatchObject({
@@ -241,7 +240,7 @@ describe('pickStreetSuggestion: PLZ und Ortsteil nur vom Ort', () => {
     });
   });
 
-  it('schickt beim Anlegen weder Ort noch Ortsteil des Vorschlags', () => {
+  it('schickt beim Anlegen weder Zone noch Ortsteil des Vorschlags', () => {
     let draft = picked(pickStreetSuggestion(deliveryWithLine(), LINIENWEG, PLACES)).draft;
     draft = ok(setAddressField(draft, 'houseNumber', HOUSE));
     draft = ok(setCustomerField(draft, 'phone', PHONE));
@@ -272,13 +271,13 @@ describe('pickStreetSuggestion: PLZ und Ortsteil nur vom Ort', () => {
 });
 
 describe('pickStreetSuggestion: freie Straße, Ablehnungen, Sperre', () => {
-  it('lässt die Straße nach der Übernahme frei ändern, ohne den Ort anzutasten', () => {
+  it('lässt die Straße nach der Übernahme frei ändern, ohne die Zone anzutasten', () => {
     const { draft } = picked(pickStreetSuggestion(deliveryWithLine(), LINIENWEG, PLACES));
 
     const edited = ok(setAddressField(draft, 'street', 'Linienweg Hinterhof (erfunden)'));
 
     expect(edited.address.street).toBe('Linienweg Hinterhof (erfunden)');
-    expect(edited.address.place).toEqual(ALTDORF);
+    expect(edited.address.place).toEqual(held(ALTDORF));
   });
 
   it('erledigt eine beanstandete Straße wie das Tippen', () => {
@@ -299,7 +298,7 @@ describe('pickStreetSuggestion: freie Straße, Ablehnungen, Sperre', () => {
     expect(result.draft.submission).toMatchObject({ kind: 'editing', rejection: null });
   });
 
-  it('erledigt eine Ablehnung außerhalb des Liefergebiets, wenn der Ort wechselt', () => {
+  it('erledigt eine Ablehnung außerhalb des Liefergebiets, wenn die Zone wechselt', () => {
     let draft = ok(setPlace(deliveryWithLine(), ALTDORF));
     draft = ok(setAddressField(draft, 'street', 'Alter Weg (erfunden)'));
     draft = ok(setAddressField(draft, 'houseNumber', HOUSE));

@@ -17,7 +17,7 @@ import {
   type DbClient,
   runAsTenant,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedItem,
   seedMenuTree,
   seedAlwaysOpen,
@@ -86,7 +86,7 @@ describe('readTodayOrders / readOrderDetail — order overview read paths', () =
       deliveryFeeCents: 200,
       minOrderCents: 0,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: IN_ZONE });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, IN_ZONE);
     await seedAlwaysOpen(migrator, tenant.id);
     return { tenant, itemId, variantId, zoneName };
   }

@@ -66,6 +66,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
             { id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 },
           ],
           options: [],
+          ingredients: [],
         },
         {
           id: DAILY_ID,
@@ -74,6 +75,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: false,
           variants: [{ id: DAILY_SMALL, name: 'klein', price_cents: 900 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -88,6 +90,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: COLA_ONLY, name: '0,33 l', price_cents: 250 }],
           options: [],
+          ingredients: [],
         },
       ],
     },

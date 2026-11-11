@@ -2,8 +2,10 @@ import {
   MAX_ORDER_TOTAL_CENTS,
   MAX_UNIT_PRICE_CENTS,
   type Cents,
+  type ChoiceSnapshot,
   type ItemTotal,
   type OptionSnapshot,
+  type RemovalSnapshot,
   type TaxRate,
 } from '@fluvo/schemas';
 import { includedTax, priceLine } from './price.js';
@@ -23,6 +25,15 @@ export interface OrderLineOption {
   readonly id?: string;
 }
 
+// Weggelassene Zutat mit dem Ausgleich, den der Inhaber fuer dieses Gericht festgelegt hat (ADR 0049).
+export interface OrderLineRemoval {
+  readonly name: string;
+  readonly credit_cents: Cents;
+  readonly sort_order: number;
+  // Wie bei den Extras nur letzter Tiebreak der Ordnung, nie im Snapshot.
+  readonly id?: string;
+}
+
 export interface OrderLineInput {
   readonly item_name: string;
   // Artikelnummer der Karte, eingefroren; NULL bei einem Artikel ohne Nummer. Pflichtfeld (nicht
@@ -33,26 +44,52 @@ export interface OrderLineInput {
   readonly quantity: number;
   readonly unit_price_cents: Cents;
   readonly tax_rate: TaxRate;
+  // Pflicht-Auswahl je Gruppe, in der Reihenfolge der Gruppen, mit pauschalem Aufpreis (ADR 0055).
+  readonly choices?: readonly ChoiceSnapshot[];
   readonly options?: readonly OrderLineOption[];
+  readonly removals?: readonly OrderLineRemoval[];
 }
 
 export interface FrozenOrderLine extends OrderLineInput {
-  // Preis eines Stuecks mit Extras, ohne Menge; nur fuer die Anzeige in der Rechnung, nie gespeichert.
+  // Preis eines Stuecks mit Extras und Ausgleich, ohne Menge; nur fuer die Anzeige in der Rechnung, nie
+  // gespeichert.
   readonly piece_total_cents: Cents;
   readonly line_total_cents: Cents;
   readonly tax_cents: Cents;
-  // Mit den Aufpreisen bleibt `line_total = (unit_price + Σ surcharge) × quantity` jederzeit
-  // nachrechenbar.
+  // Mit Wahl, Aufpreisen und Ausgleich bleibt `line_total = (unit_price + Σ Wahl + Σ surcharge − credit) × quantity`
+  // jederzeit nachrechenbar, ohne die Kappung erneut auszufuehren.
+  readonly choices_snapshot: readonly ChoiceSnapshot[];
   readonly options_snapshot: readonly OptionSnapshot[];
+  readonly removals_snapshot: readonly RemovalSnapshot[];
+  // Der tatsaechlich abgezogene Ausgleich je Stueck.
+  readonly credit_cents: Cents;
 }
 
 function surchargeSumCents(options: readonly OrderLineOption[] | undefined): Cents {
   return (options ?? []).reduce((sum, option) => sum + option.surcharge_cents, 0);
 }
 
-// Grundlage auch fuer die Einzelpreis-Obergrenze, damit sie sich nicht ueber Extras umgehen laesst.
+// Reines Weglassen macht nicht billiger (Q62, Variante A): Der Ausgleich ist gegen die Aufpreise der gewaehlten
+// Groesse gekappt, der Preis faellt nie unter den der Variante. Der flache Wert kennt keine Groesse; die
+// Abhaengigkeit von ihr entsteht allein ueber diese Kappung (ADR 0049).
+function creditCentsOf(line: OrderLineInput): Cents {
+  const offered = (line.removals ?? []).reduce((sum, removal) => sum + removal.credit_cents, 0);
+  return Math.min(offered, surchargeSumCents(line.options));
+}
+
+function choiceSumCents(choices: readonly ChoiceSnapshot[] | undefined): Cents {
+  return (choices ?? []).reduce((sum, choice) => sum + choice.surcharge_cents, 0);
+}
+
+// Grundlage auch fuer die Einzelpreis-Obergrenze, damit sie sich nicht ueber Extras oder die Wahl umgehen laesst.
+// Der Ausgleich mindert nur die Extras, nie die Wahl (ADR 0055).
 function effectiveUnitPriceCents(line: OrderLineInput): Cents {
-  return line.unit_price_cents + surchargeSumCents(line.options);
+  return (
+    line.unit_price_cents +
+    choiceSumCents(line.choices) +
+    surchargeSumCents(line.options) -
+    creditCentsOf(line)
+  );
 }
 
 // Vergleich per UTF-16-Code-Unit statt `localeCompare`: der Snapshot ist ein GoBD-Datensatz und muss
@@ -76,6 +113,14 @@ function frozenOptionsSnapshot(
   return [...(options ?? [])]
     .sort(compareOptions)
     .map((option) => ({ name: option.name, surcharge_cents: option.surcharge_cents }));
+}
+
+function frozenRemovalsSnapshot(
+  removals: readonly OrderLineRemoval[] | undefined,
+): readonly RemovalSnapshot[] {
+  return [...(removals ?? [])]
+    .sort(compareOptions)
+    .map((removal) => ({ name: removal.name, credit_cents: removal.credit_cents }));
 }
 
 export interface FrozenOrder {
@@ -135,7 +180,10 @@ export function freezeOrderLines(lines: readonly OrderLineInput[]): FrozenOrder 
       piece_total_cents: pieceTotal,
       line_total_cents: lineTotal,
       tax_cents: lineTax,
+      choices_snapshot: (line.choices ?? []).map((choice) => ({ ...choice })),
       options_snapshot: frozenOptionsSnapshot(line.options),
+      removals_snapshot: frozenRemovalsSnapshot(line.removals),
+      credit_cents: creditCentsOf(line),
     };
   });
   return {

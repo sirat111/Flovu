@@ -368,6 +368,118 @@
 .card-search {
   flex: 1 1 100%;
 }
+/* Knöpfe rechts im Kopf: am Handy umbrechen statt überlaufen */
+.panel__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+/* Kategorien: Griff zum Ziehen, Name, Pfeile und Handlungen. Die Pfeile sind quadratisch und tragen ihr Wort für Vorleser. */
+.catrows {
+  list-style: none;
+}
+.catrow {
+  grid-template-columns: auto minmax(0, 1fr);
+  padding-left: var(--space-2);
+}
+/* Das Blatt ist schmal: Die Handlungen stehen unter dem Namen, nie neben ihm. */
+.catrow .setrow__acts {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+}
+.catrow__grip {
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  color: var(--color-ink-3);
+}
+.catrow[draggable='true'] .catrow__grip {
+  cursor: grab;
+}
+.catrow.is-dragging {
+  opacity: 0.6;
+}
+.catnew {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+.catrow .btn--square {
+  justify-content: center;
+  min-width: var(--target-compact);
+  padding: 0;
+}
+/* Zutaten im Blatt: Zeilen ohne eigene Fläche, damit nicht Karte in Karte steht; auch am Handy Name links, Knopf rechts */
+.ings .btn:not(.btn--primary, .btn--attention) {
+  background: var(--color-surface);
+}
+.ings .btn:not(.btn--primary, .btn--attention):hover {
+  background: var(--color-surface-3);
+}
+#ing-more > summary {
+  scroll-margin-top: var(--space-3);
+}
+.ings > .btn {
+  justify-self: start;
+}
+.ings__list {
+  display: grid;
+  gap: var(--space-2);
+}
+.more .ingrow {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: var(--target-compact);
+  padding: 0;
+  background: transparent;
+}
+/* Optionen einer Wahlgruppe (ADR 0055): die beiden Knöpfe unter Name und Aufpreis, damit am Handy kein Wort bricht. */
+.more .choicerow {
+  grid-template-columns: minmax(0, 1fr);
+}
+.more .choicerow .setrow__acts {
+  justify-content: flex-start;
+}
+.ingrow .setrow__main {
+  border-radius: var(--radius-sm);
+}
+.ingex {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+}
+.ingex__title {
+  color: var(--color-ink-2);
+}
+.ingex ul {
+  display: grid;
+  gap: var(--space-1);
+}
+.ingex li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+.ingex__sum {
+  font-weight: var(--weight-bold);
+}
+.ingform {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.ingform__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ingform__acts .btn {
+  flex: 1 1 auto;
+}
 .panel__hint a {
   color: inherit;
   font-weight: var(--weight-semibold);
@@ -498,6 +610,21 @@
 }
 .setrow--off .setrow__main b {
   color: var(--color-ink-2);
+}
+/* Zeile, die etwas öffnet (Bestellung im Protokoll): die ganze Zeile ist der Link, wie bei den Kacheln */
+.setrow--link {
+  grid-template-columns: minmax(0, 1fr) auto;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.setrow--link.setrow--icon {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.setrow--link:hover {
+  background: var(--color-surface-3);
+}
+.setrow--link > .icon:last-child {
+  color: var(--color-ink-3);
 }
 
 /* Lieferzone als Karte: drei Werte groß, die Orte darunter */
@@ -736,6 +863,12 @@
   }
   .setrow--icon {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+  .setrow--link {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .setrow--link.setrow--icon {
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
   .setrow--icon .setrow__acts {
     grid-column: 1 / -1;

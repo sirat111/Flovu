@@ -16,19 +16,19 @@ const NOW = Date.parse('2026-11-03T10:00:00.000Z');
 describe('closedDetailText — the sentence of the note at the top', () => {
   it('says today with the time in the timezone of the restaurant', () => {
     expect(closedDetailText('2026-11-03T16:00:00.000Z', BERLIN, NOW)).toBe(
-      'Das Restaurant öffnet heute um 17:00. Bis dahin keine Bestellung anlegen.',
+      'Das Restaurant öffnet heute um 17:00. Bis dahin geht nur eine Vorbestellung.',
     );
   });
 
   it('says tomorrow for the next calendar day', () => {
     expect(closedDetailText('2026-11-04T10:00:00.000Z', BERLIN, NOW)).toBe(
-      'Das Restaurant öffnet morgen um 11:00. Bis dahin keine Bestellung anlegen.',
+      'Das Restaurant öffnet morgen um 11:00. Bis dahin geht nur eine Vorbestellung.',
     );
   });
 
   it('names weekday and date from the day after tomorrow on', () => {
     expect(closedDetailText('2026-11-05T10:00:00.000Z', BERLIN, NOW)).toBe(
-      'Das Restaurant öffnet am Do., 05.11. um 11:00. Bis dahin keine Bestellung anlegen.',
+      'Das Restaurant öffnet am Do., 05.11. um 11:00. Bis dahin geht nur eine Vorbestellung.',
     );
   });
 
@@ -36,7 +36,7 @@ describe('closedDetailText — the sentence of the note at the top', () => {
     // 2026-11-03 23:30 Ortszeit; 00:30 Ortszeit ist eine Stunde spaeter, aber morgen — in UTC noch heute.
     const lateEvening = Date.parse('2026-11-03T22:30:00.000Z');
     expect(closedDetailText('2026-11-03T23:30:00.000Z', BERLIN, lateEvening)).toBe(
-      'Das Restaurant öffnet morgen um 00:30. Bis dahin keine Bestellung anlegen.',
+      'Das Restaurant öffnet morgen um 00:30. Bis dahin geht nur eine Vorbestellung.',
     );
   });
 
@@ -44,20 +44,20 @@ describe('closedDetailText — the sentence of the note at the top', () => {
     // Samstag 2026-10-24 12:00 Ortszeit; Montag ist uebermorgen, obwohl der Sonntag 25 Stunden hat.
     const saturday = Date.parse('2026-10-24T10:00:00.000Z');
     expect(closedDetailText('2026-10-25T23:00:00.000Z', BERLIN, saturday)).toBe(
-      'Das Restaurant öffnet am Mo., 26.10. um 00:00. Bis dahin keine Bestellung anlegen.',
+      'Das Restaurant öffnet am Mo., 26.10. um 00:00. Bis dahin geht nur eine Vorbestellung.',
     );
   });
 
   it('reads day and time in another timezone', () => {
     // New York (UTC-5): 2026-11-03 05:00 Ortszeit, geoeffnet ab 17:00 Ortszeit desselben Tages.
     expect(closedDetailText('2026-11-03T22:00:00.000Z', 'America/New_York', NOW)).toBe(
-      'Das Restaurant öffnet heute um 17:00. Bis dahin keine Bestellung anlegen.',
+      'Das Restaurant öffnet heute um 17:00. Bis dahin geht nur eine Vorbestellung.',
     );
   });
 
   it('never guesses when no opening is known', () => {
     expect(closedDetailText(null, BERLIN, NOW)).toBe(
-      'Das Restaurant hat gerade geschlossen. In den nächsten 14 Tagen ist keine Öffnung eingetragen.',
+      'Das Restaurant hat gerade geschlossen. In den nächsten 14 Tagen ist keine Öffnung eingetragen. Es geht nur eine Vorbestellung.',
     );
   });
 });
@@ -114,6 +114,12 @@ describe('nextOpeningKnown — what stands while nothing new is known', () => {
       },
       verdict: { ok: false as const, error: 'closed' as const },
       contact_name_expected: false,
+      time: {
+        now: { open: false as const, reopens_at },
+        raster_minutes: [],
+        preselected_minutes: null,
+        requested: null,
+      },
       manual_total: null,
     },
   });
@@ -128,10 +134,24 @@ describe('nextOpeningKnown — what stands while nothing new is known', () => {
       },
       verdict: { ok: false as const, error: 'not_found' as const },
       contact_name_expected: false,
+      time: {
+        now: { open: true as const },
+        raster_minutes: [],
+        preselected_minutes: null,
+        requested: null,
+      },
       manual_total: null,
     },
   };
   const AT = '2026-11-03T16:00:00.000Z';
+
+  it('measures now, not the requested time: a closed pre-order time on an open restaurant says nothing', () => {
+    const preorderClosed = {
+      ...closed(AT),
+      preview: { ...closed(AT).preview, time: open.preview.time },
+    };
+    expect(nextOpeningKnown({ reopensAt: AT }, preorderClosed)).toBeNull();
+  });
 
   it('takes closed and the opening from an answer', () => {
     expect(nextOpeningKnown(null, closed(AT))).toEqual({ reopensAt: AT });

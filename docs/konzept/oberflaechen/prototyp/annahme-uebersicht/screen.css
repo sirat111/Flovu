@@ -208,3 +208,72 @@
     600 12px/1.4 system-ui,
     sans-serif;
 } /* taste-skill-ignore: Prototyp-Marke */
+/* Jetzt-Leiste: „bis“ kleiner vor der einen großen Uhrzeit */
+.now__until {
+  margin-right: var(--space-2);
+  font-size: var(--text-xl);
+}
+.now__fixed {
+  white-space: nowrap;
+}
+.now--pre {
+  background: var(--color-info-bg);
+}
+.now--pre .now__label {
+  color: var(--color-info);
+}
+/* Vorbestellungen: volle Breite unter den Spalten, innen „Heute fällig“ und „Später“ nebeneinander */
+.lane--pre {
+  grid-column: 1 / -1;
+}
+.pre {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.pre__part {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pre__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+/* Heute fällig im Fenster vor der Wunschzeit: Rahmen, Symbol und Wort, nicht nur die Fläche */
+.row--soon {
+  background: var(--color-info-bg);
+  outline: 3px solid var(--color-info);
+  outline-offset: -3px;
+}
+.row__sub .is-soon {
+  color: var(--color-info);
+  font-weight: var(--weight-bold);
+}
+.row__sub .is-soon .icon {
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-right: var(--space-1);
+  vertical-align: text-bottom;
+}
+@media (max-width: 640px) {
+  .now__until {
+    font-size: var(--text-md);
+  }
+  .pre {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Sehr schmal: Mit „bis“ braucht die Uhrzeit die ganze Zeile, die Adresse steht darunter */
+@media (max-width: 420px) {
+  .now {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lane--pre .row {
+    grid-template-areas: 'no who sum' 'sub sub act';
+  }
+}

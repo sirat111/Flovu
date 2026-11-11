@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { OrderDetailSchema, type OrderDetail } from '@fluvo/schemas';
 import { DetailContent, formatDetailAddress } from './detail-content';
+import { POSITION_WITHOUT_REMOVALS } from '../new-order/preview-fixtures.test-support';
 
 // Summenblock des Detailblatts, gemeinsam für das Blatt der Übersicht und das der Seite „Heute“
 // (ADR 0048 §7): Steht ein Gesamtpreis von Hand an der Bestellung, nennt der Block nach Zwischensumme und
@@ -23,10 +24,12 @@ function base(overrides: Partial<OrderDetail>): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T15:40:00.000Z',
+    due_at: null,
     subtotal_cents: 1400,
     total_cents: 1400,
     manual_total: null,
@@ -40,6 +43,7 @@ function base(overrides: Partial<OrderDetail>): OrderDetail {
         unit_price_cents: 1400,
         line_total_cents: 1400,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],
@@ -89,6 +93,39 @@ function sumRows(container: HTMLElement): (readonly [string, string])[] {
   }
   return rows;
 }
+
+describe('DetailContent: time', () => {
+  it('names the due time of an immediate order among the facts', () => {
+    render(
+      <DetailContent
+        order={base({ confirmed_minutes: 20, due_at: '2026-10-06T16:00:00.000Z' })}
+        timezone={TIMEZONE}
+      />,
+    );
+    expect(screen.getByText(/bis 18:00/)).toBeDefined();
+    expect(screen.queryByText('Vorbestellung')).toBeNull();
+  });
+
+  it('marks a pre-order with its day and time, in the zone of the restaurant', () => {
+    render(
+      <DetailContent
+        order={base({
+          is_preorder: true,
+          business_date: '2026-10-07',
+          due_at: '2026-10-07T17:00:00.000Z',
+        })}
+        timezone={TIMEZONE}
+      />,
+    );
+    expect(screen.getByText('Vorbestellung')).toBeDefined();
+    expect(screen.getByText(/Mi 7\.10\. · bis 19:00/)).toBeDefined();
+  });
+
+  it('names no time without one', () => {
+    render(<DetailContent order={base({})} timezone={TIMEZONE} />);
+    expect(screen.queryByText(/bis \d/)).toBeNull();
+  });
+});
 
 describe('DetailContent: Summenblock mit Gesamtpreis von Hand', () => {
   it('nennt bei Abholung Zwischensumme, „Berechnet“ und als Schlusszeile „Gesamtpreis von Hand“', () => {
@@ -189,6 +226,72 @@ describe('Adresse im Detail: Ort statt PLZ', () => {
     expect(formatDetailAddress({ ...ADDRESS, city_district: 'Altdorf (erfunden)' })).toBe(
       'Probeweg (erfunden) 3, Altdorf (erfunden)',
     );
+  });
+
+  it('nennt Weggelassenes vor den Extras und den abgezogenen Ausgleich des Servers', () => {
+    const order = base({
+      positions: [
+        {
+          position_no: 1,
+          quantity: 1,
+          item_number: '23',
+          item_name: 'Pizza Funghi (erfunden)',
+          variant_name: 'klein',
+          unit_price_cents: 850,
+          line_total_cents: 863,
+          choices: [],
+          options: [{ name: 'Zwiebeln (erfunden)', surcharge_cents: 50 }],
+          removals: [
+            { name: 'Champignons (erfunden)', credit_cents: 41 },
+            { name: 'Mais (erfunden)', credit_cents: 0 },
+          ],
+          credit_cents: 37,
+          note: null,
+        },
+      ],
+    });
+    render(<DetailContent order={order} timezone={TIMEZONE} />);
+
+    const line = screen.getByRole('list', { name: 'Positionen' });
+    expect(line.textContent).toContain('− Champignons (erfunden), − Mais (erfunden)');
+    const text = (line.textContent ?? '').replace(/ /g, ' ');
+    expect(text).toContain('Ausgleich −0,37 €');
+    expect(text).toContain('Zwiebeln (erfunden) (+0,50 €)');
+    // Nie der Wert der Zutat: abgezogen ist nur, was der Server nennt.
+    expect(line.textContent).not.toContain('0,41');
+  });
+
+  it('nennt die Pflicht-Auswahl nur mit ihrem Namen hinter Gericht und Größe', () => {
+    const order = base({
+      positions: [
+        {
+          position_no: 1,
+          quantity: 1,
+          item_number: '9',
+          item_name: 'Pasta della Casa (erfunden)',
+          // Ein Gericht ohne Größen: „Standard“ steht nie da.
+          variant_name: 'Standard',
+          unit_price_cents: 990,
+          line_total_cents: 1040,
+          choices: [{ group: 'Nudelsorte', name: 'Tagliatelle', surcharge_cents: 50 }],
+          options: [],
+          removals: [],
+          credit_cents: 0,
+          note: null,
+        },
+      ],
+    });
+    render(<DetailContent order={order} timezone={TIMEZONE} />);
+    const line = screen.getByRole('list', { name: 'Positionen' });
+    expect(line.textContent).toContain('9 Pasta della Casa (erfunden), Tagliatelle');
+    expect(line.textContent).not.toContain('+ Tagliatelle');
+  });
+
+  it('nennt ohne Weggelassenes nichts davon', () => {
+    render(<DetailContent order={base({})} timezone={TIMEZONE} />);
+    const line = screen.getByRole('list', { name: 'Positionen' });
+    expect(line.textContent).not.toContain('−');
+    expect(line.textContent).not.toContain('Ausgleich');
   });
 
   it('nennt ohne Ortsteil wie bisher die PLZ', () => {

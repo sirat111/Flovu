@@ -50,6 +50,7 @@ function item(overrides: Partial<OpenOrderListItem>): OpenOrderListItem {
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T16:05:00.000Z',
+    due_at: null,
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
     manual_total: false,
@@ -90,10 +91,12 @@ function detailOf(order: OpenOrderListItem): OrderDetail {
     acknowledged: order.acknowledged,
     is_preorder: false,
     is_test: true,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: order.business_date,
     received_at: order.received_at,
+    due_at: null,
     subtotal_cents: order.total_cents,
     total_cents: order.total_cents,
     manual_total: null,
@@ -106,7 +109,10 @@ function detailOf(order: OpenOrderListItem): OrderDetail {
         variant_name: null,
         unit_price_cents: order.total_cents,
         line_total_cents: order.total_cents,
+        choices: [],
         options: [],
+        removals: [],
+        credit_cents: 0,
         note: null,
       },
     ],
@@ -134,7 +140,13 @@ function openList(): ListOrdersResult {
   return {
     status: 'ok',
     view: 'open',
-    list: { orders: [...ORDERS], incomplete: [], truncated: false },
+    list: {
+      orders: [...ORDERS],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+    },
   };
 }
 
@@ -671,6 +683,7 @@ describe.each(OUTAGES)('OrdersView bei Ausfall (%s)', (outage) => {
 
       expect(screen.queryByRole('dialog', { name: 'Bestellung 0413 stornieren' })).toBeNull();
       expect(recorded.commands()).toBe(0);
+      await historySettled();
     });
   });
 
@@ -922,6 +935,8 @@ describe.each(OUTAGES)('Ansage in offenen Dialogen (%s)', (outage) => {
         within(top).getByRole('button', { name: layer === 'Rückfrage' ? 'Abbrechen' : 'Zurück' }),
       );
 
+      expect(saidIn(sheet)).toBe('');
+      await historySettled();
       expect(saidIn(sheet)).toBe('');
     },
   );

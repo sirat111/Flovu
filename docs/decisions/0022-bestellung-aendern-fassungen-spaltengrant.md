@@ -86,6 +86,21 @@ Die spaltenbeschränkte Grant-Liste auf `orders` aus Punkt 2 ist um **`UPDATE (a
 
 **Neu bewerten,** falls die Zone je von der Straße abhängen soll. Dann ändert ein Nachtrag den Betrag und braucht eine Fassung.
 
+## Nachtrag 2026-11-05 (Notiz ändern, erwartete Fassung)
+
+Entschieden in Sirats Bau-Kette vom 2026-11-05.
+
+- **Eigener Befehl `changeOrderNote`, keine Fassung.** Wie `completeDeliveryAddress` (Nachtrag 2026-11-04): Eine Notiz bestimmt weder Positionen noch Bestellart noch Betrag, also keine Fassung (`order_revisions` hat keine Notizspalte), kein Kopf, kein neu gerechneter Preis — ein gesetzter Gesamtpreis bleibt. Der Befehl schreibt nur die Klasse-a-Spalte `order_customer_details.note` (Upsert, Mitnehmen hat keine Kundenzeile) und ein leeres Ereignis `order.note_changed`; der Text steht nie im Ereignis (Regel 8, [ADR 0016](0016-drei-datenklassen.md)). `amendOrder` mit `items` ersetzt die Notiz weiter als Teil der Fassung (ADR 0022 Punkt 8 unberührt). Recht wie beim Ändern (`mayAmend`: offen über `OPEN_STATES`, keine Zahlung erfasst). Replay wie `completeDeliveryAddress` über `idempotency_key`: gleicher Text → `changed: false`, anderer Text → `replay_mismatch`.
+- **`amendOrder` nimmt optional `expected_revision`.** Punkt 6 sicherte Nebenläufigkeit bisher nur über die Zeilensperre (`FOR UPDATE`) — zwei Geräte vergaben nie dieselbe `revision`, aber die zweite Änderung überschrieb die erste still. Nennt die Eingabe die Fassung, auf der sie beruht, und ist das nicht mehr die gültige, lehnt der Befehl mit `revision_changed` ab (HTTP 409, nichts geschrieben), statt die fremde Änderung zurückzunehmen. Geprüft unter der Sperre, nach Wiederholung (`changed: false`) und `not_amendable`. Fehlt das Feld, gewinnt wie bisher die letzte Änderung.
+
+## Nachtrag 2026-11-05 (Zeit umstellen)
+
+Entschieden in Sirats Bau-Kette vom 2026-11-05 (AP-073).
+
+- **Eigener Befehl `rescheduleOrder`, keine Fassung.** Muster `changeOrderNote`: Die Zeit bestimmt weder Positionen noch Bestellart noch Betrag. Kein Statuswechsel, kein Bezug zu `expected_revision`, ein gesetzter Gesamtpreis bleibt stehen. Nur offen, nur am heutigen Geschäftstag, nie in die Vergangenheit; anders als die Notiz hängt das Recht nicht an einer erfassten Zahlung.
+- **Spalten-Grant `UPDATE (confirmed_minutes, requested_time)`, Migration 0022.** `is_preorder` und `business_date` bleiben fest: Eine Vorbestellung bekommt nur eine neue Uhrzeit innerhalb ihres Geschäftstags, eine sofortige Bestellung nur eine neue Dauer aus dem Raster ihrer Bestellart.
+- **Ereignis `order.time_changed`, personenfrei:** `from_minutes`/`to_minutes` oder `from_requested_time`/`to_requested_time`. Im Verlauf steht nur die Art, kein Wert.
+
 ## Wann neu bewerten
 
 wenn die Grant-Liste auf `orders` so wächst, dass sie unübersichtlich wird (Zeichen für eine gröbere Schnittform) · wenn die Steuerberaterin zu Q3 eine Vorgabe macht, die Änderung/Teilstorno nach Zahlung betrifft.

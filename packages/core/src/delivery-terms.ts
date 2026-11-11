@@ -1,6 +1,11 @@
 import { sql, type Tx } from '@fluvo/db';
 import type { DeliveryTerms, DeliveryTermsError } from '@fluvo/schemas';
-import { resolveDeliveryZone, type ZoneArea, type ZoneLookupAddress } from './zone-assignment.js';
+import {
+  resolveDeliveryZone,
+  type ZoneCandidate,
+  type ZoneLookupAddress,
+} from './zone-assignment.js';
+import { TENANT } from './sql-helpers.js';
 
 // Lieferpruefung in der Reihenfolge Zone, Vollstaendigkeit der Zone; gemeinsam fuer `amendOrder` und die
 // Rechnung `quoteOrder`. Die Oeffnungszeit gehoert nicht zur Zone (`opening-state.ts`). Die Adresse geht
@@ -16,7 +21,7 @@ export type DeliveryTermsResult =
   | { readonly ok: false; readonly error: DeliveryTermsError };
 
 // Type-Aliase statt interface, damit der Constraint Record<string, unknown> von execute<…> passt.
-type ZoneAreaRow = { zone_id: string; postal_code: string; district: string | null };
+type ZoneCandidateRow = { zone_id: string; name: string; postal_code: string | null };
 type ZoneRow = {
   name: string;
   delivery_fee_cents: string | number | null;
@@ -37,21 +42,24 @@ export async function resolveDeliveryTerms(
   tx: Tx,
   address: ZoneLookupAddress,
 ): Promise<DeliveryTermsResult> {
-  const areasRes = await tx.execute<ZoneAreaRow>(
-    sql`select zone_id, postal_code, district from delivery_zone_areas`,
+  // Kandidaten sind die aktiven Zonen mit PLZ; auch eine ohne Gebuehr oder Mindestwert, damit ihre Adressen nie still
+  // einer Nachbarzone derselben PLZ zufallen (ADR 0053). Trifft die Zuordnung sie, liefert sie nicht.
+  const zonesRes = await tx.execute<ZoneCandidateRow>(
+    sql`select id as zone_id, name, postal_code from delivery_zones
+         where tenant_id = ${TENANT} and archived_at is null and postal_code is not null`,
   );
-  const areas: readonly ZoneArea[] = areasRes.rows;
-  const resolution = resolveDeliveryZone(address, areas);
+  const zones: readonly ZoneCandidate[] = zonesRes.rows;
+  const resolution = resolveDeliveryZone(address, zones);
   // Mehrdeutig heisst fehlerhafte Pflege: nichts raten, gleiche Antwort wie „ausserhalb" (FA-17).
   if (resolution.kind !== 'zone') return { ok: false, error: 'outside_delivery_area' };
 
   const zoneRes = await tx.execute<ZoneRow>(sql`
     select name, delivery_fee_cents, min_order_cents, delivery_time_minutes
-      from delivery_zones where id = ${resolution.zone_id}
+      from delivery_zones where tenant_id = ${TENANT} and id = ${resolution.zone_id}
   `);
   const zone = zoneRes.rows[0];
-  // Die Zone ist ueber ihren Satz referenziert (FK) — fehlt sie, ist das eine verletzte Invariante.
-  if (zone === undefined) throw new Error('resolveDeliveryTerms: Zone zum Satz nicht lesbar');
+  // Die Zone kommt aus derselben Transaktion — fehlt sie, ist das eine verletzte Invariante.
+  if (zone === undefined) throw new Error('resolveDeliveryTerms: zugeordnete Zone nicht lesbar');
   if (!isZoneComplete(zone)) {
     return { ok: false, error: 'delivery_unavailable' };
   }

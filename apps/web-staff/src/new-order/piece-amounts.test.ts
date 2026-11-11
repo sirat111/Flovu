@@ -49,7 +49,10 @@ function serverLine(piece: number): QuoteLine {
     piece_total_cents: piece,
     line_total_cents: 2,
     tax_cents: 0,
+    choices_snapshot: [],
     options_snapshot: [{ name: 'Extra (erfunden)', surcharge_cents: 3 }],
+    removals_snapshot: [],
+    credit_cents: 0,
   };
 }
 
@@ -88,6 +91,20 @@ describe('pieceAmountsOf', () => {
     expect(edit.group.pieces.map((piece) => amounts?.unitCents.get(piece.lineId))).toEqual([
       1270, 1127,
     ]);
+  });
+
+  it('führt je Stück die Zeile des Servers, damit das Blatt den Ausgleich daraus nennt', () => {
+    const draft = large23();
+    const group = opened(draft);
+    const line = {
+      ...serverLine(1127),
+      removals_snapshot: [{ name: 'Champignons (erfunden)', credit_cents: 41 }],
+      credit_cents: 37,
+    };
+
+    const amounts = pieceAmountsOf(draft, group, [line], TOTAL_23);
+
+    expect(amounts?.lines.get('p1')).toBe(line);
   });
 
   it('nimmt die Summe des Gerichts auch bei getrennt stehenden Positionen unverändert', () => {

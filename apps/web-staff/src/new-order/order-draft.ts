@@ -8,9 +8,11 @@ import {
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_OPTIONS,
   MAX_POSITION_QUANTITY,
+  MAX_POSITION_REMOVALS,
   MAX_STREET_LENGTH,
   type Cents,
   type CreateOrderBody,
+  type OrderingMenuChoiceGroup,
   type DeliveryPlace,
   type OrderQuoteDraft,
   type OrderType,
@@ -19,7 +21,7 @@ import {
 import type { CreateOrderOutcome, CreateRejectionCode } from '../api/new-order';
 
 // Entwurf einer Bestellung von Hand, bevor sie angelegt wird: Bestellart und Positionen (Artikel, Größe,
-// Menge, Extras, Positionsnotiz). Bewusst ohne Preise und Summen — die rechnet nur der Server (Regel 5). Jede Eingabe ist ein
+// Menge, Extras, Weggelassenes, Positionsnotiz). Bewusst ohne Preise und Summen — die rechnet nur der Server (Regel 5). Jede Eingabe ist ein
 // eigener Entwurf mit eigener ID, damit mehrere Eingaben nebeneinander offen sein können. Alle
 // Funktionen sind rein: jede Änderung gibt einen neuen Entwurf zurück. Die Vorschau gilt nach dem Inhalt
 // des Zettels (Bestellart und Positionen, `quoteDraftOf`), nicht nach dem Objekt: Kundenangaben und der
@@ -32,8 +34,16 @@ export interface DraftLine {
   readonly itemId: string;
   readonly variantId: string;
   readonly quantity: number;
+  // Pflicht-Auswahl (ADR 0055): je Wahlgruppe des Gerichts höchstens eine Option, in der Reihenfolge der Karte. Fehlt
+  // eine, ist die Position offen; anlegen geht dann nicht.
+  readonly choiceIds: readonly string[];
+  // Beim Ändern: eingefrorene Wahl je Gruppenname, die es auf der Karte nicht mehr gibt („vorher: Penne“). Hängt an der
+  // Position und den Stücken daraus, nie an neuen Stücken oder Positionen.
+  readonly formerChoiceNames?: Readonly<Record<string, string>>;
   // Gewählte Extras (nur die Auswahl, nie ein Aufpreis — den rechnet der Server je Größe).
   readonly optionIds: readonly string[];
+  // „Ohne“: nur die Auswahl, nie ein Ausgleich — den rechnet der Server (ADR 0049).
+  readonly removedIngredientIds: readonly string[];
   // Positionsnotiz so, wie sie getippt ist; abgeschnitten wird erst im Body.
   readonly note: string;
 }
@@ -53,14 +63,24 @@ export const CUSTOMER_FIELD_LIMIT: Readonly<Record<CustomerField, number>> = {
   note: MAX_NOTE_LENGTH,
 };
 
-// Lieferadresse so, wie sie getippt ist, mit dem gewählten Ort aus der Liste des Liefergebiets
-// (`null`: keiner gewählt). Für Zone und Beträge zählen nur PLZ und Ortsteil des Ortes; Straße,
-// Hausnummer und Stockwerk ändern keinen Betrag. Abgeschnitten und weggelassen wird erst im Body.
+// Die gewählte Lieferzone im Entwurf (ADR 0053): die Zone aus der Auswahl und der Ortsteil, den die Bestellung mit der
+// PLZ der Zone schickt — bei einer Zone der Auswahl ihr Name. Nur beim Ändern einer alten Bestellung, deren Adresse
+// in keiner Zone der Auswahl steht, bleibt der gespeicherte Ortsteil (auch keiner). Eine Zonen-ID geht nie hinaus;
+// welche Zone gilt, bestimmt der Server.
+export type DraftPlace = DeliveryPlace & { readonly district: string | null };
+
+export function draftPlaceOf(place: DeliveryPlace): DraftPlace {
+  return { ...place, district: place.name };
+}
+
+// Lieferadresse so, wie sie getippt ist, mit der gewählten Zone (`null`: keine gewählt). Für Zone und Beträge zählen
+// nur PLZ und Ortsteil; Straße, Hausnummer und Stockwerk ändern keinen Betrag. Abgeschnitten und weggelassen wird
+// erst im Body.
 export interface DraftAddress {
   readonly street: string;
   readonly houseNumber: string;
   readonly floor: string;
-  readonly place: DeliveryPlace | null;
+  readonly place: DraftPlace | null;
 }
 
 export type AddressField = 'street' | 'houseNumber' | 'floor';
@@ -74,6 +94,21 @@ export const ADDRESS_FIELD_LIMIT: Readonly<Record<AddressField, number>> = {
   floor: MAX_FLOOR_LENGTH,
 };
 
+// Zeit, so wie die Annahme sie gewählt hat (FA-05 Schritt 5 und 1c), nie eine Rechnung. `when`: `null`, solange
+// nichts gewählt ist; dann entscheidet die Seite (geschlossen: Vorbestellung). `minutes`: die eigene Wahl aus dem
+// Raster; ohne sie gilt der Wert, den der Server vorauswählt. So bleibt eine frühere Umstellung nicht hängen. Datum
+// und Uhrzeit stehen, wie die Felder sie liefern; `''` heißt leer. Das Datum ist der Kalendertag des Restaurants.
+export type DraftWhen = 'minutes' | 'preorder';
+
+export interface DraftTime {
+  readonly when: DraftWhen | null;
+  readonly minutes: number | null;
+  readonly date: string;
+  readonly clock: string;
+}
+
+export type PreorderField = 'date' | 'clock';
+
 export interface CreatedOrder {
   readonly orderId: string;
   readonly orderNumber: string;
@@ -83,6 +118,7 @@ export interface CreatedOrder {
 export interface DraftRejection {
   readonly error: CreateRejectionCode;
   readonly paths: readonly string[];
+  readonly formatPaths?: readonly string[];
 }
 
 // Warum ein abgeschickter Entwurf gesperrt bleibt:
@@ -158,10 +194,17 @@ export interface OrderDraft {
   // Gesamtpreis von Hand (ADR 0048), nur der getippte Betrag; ob er gilt und was berechnet ist, sagt der
   // Server. Bleibt bei Änderungen am Zettel stehen. `null`: nicht gesetzt.
   readonly manualTotalCents: Cents | null;
+  readonly time: DraftTime;
 }
 
 export type DraftEditFailure =
-  'position_limit' | 'quantity_limit' | 'option_limit' | 'unknown_line' | 'field_limit' | 'locked';
+  | 'position_limit'
+  | 'quantity_limit'
+  | 'option_limit'
+  | 'removal_limit'
+  | 'unknown_line'
+  | 'field_limit'
+  | 'locked';
 
 export type DraftEdit =
   | { readonly ok: true; readonly draft: OrderDraft }
@@ -169,6 +212,7 @@ export type DraftEdit =
 
 const EMPTY_CUSTOMER: DraftCustomer = { name: '', phone: '', note: '' };
 const EMPTY_ADDRESS: DraftAddress = { street: '', houseNumber: '', floor: '', place: null };
+const EMPTY_TIME: DraftTime = { when: null, minutes: null, date: '', clock: '' };
 
 export function createDraft(id: string, orderType: OrderType): OrderDraft {
   return {
@@ -182,6 +226,7 @@ export function createDraft(id: string, orderType: OrderType): OrderDraft {
     submission: { kind: 'editing', attempt: 1, rejection: null },
     carriedFrom: null,
     manualTotalCents: null,
+    time: EMPTY_TIME,
   };
 }
 
@@ -225,34 +270,74 @@ function withoutLine(
   if (isLineError(error) || error === 'below_minimum_order') {
     return null;
   }
-  const paths: string[] = [];
-  for (const path of rejection.paths) {
+  return remapPaths(rejection, (path) => {
     const match = LINE_PATH.exec(path);
-    if (match === null) {
-      paths.push(path);
-      continue;
-    }
+    if (match === null) return path;
     const at = Number(match[1]);
-    if (at === index) continue;
-    paths.push(removed && at > index ? `items.${at - 1}${match[2] ?? ''}` : path);
-  }
-  if (paths.length === rejection.paths.length && paths.every((p, i) => p === rejection.paths[i])) {
+    if (at === index) return null;
+    return removed && at > index ? `items.${at - 1}${match[2] ?? ''}` : path;
+  });
+}
+
+// Bildet die beanstandeten Pfade ab (null = erledigt). Die Zeichen-Pfade folgen derselben Abbildung, damit
+// eine Meldung nie an einer anderen Stelle stehen bleibt als ihr Pfad. Ohne Änderung bleibt das Objekt gleich.
+function remapPaths(
+  rejection: DraftRejection,
+  map: (path: string) => string | null,
+): DraftRejection | null {
+  const mapAll = (list: readonly string[]): string[] =>
+    list.flatMap((path) => {
+      const next = map(path);
+      return next === null ? [] : [next];
+    });
+  const paths = mapAll(rejection.paths);
+  const formatPaths = rejection.formatPaths === undefined ? [] : mapAll(rejection.formatPaths);
+  const unchanged = (before: readonly string[], after: readonly string[]): boolean =>
+    before.length === after.length && after.every((p, i) => p === before[i]);
+  if (unchanged(rejection.paths, paths) && unchanged(rejection.formatPaths ?? [], formatPaths)) {
     return rejection;
   }
-  return paths.length === 0 ? null : { ...rejection, paths };
+  if (paths.length === 0) return null;
+  return formatPaths.length === 0
+    ? { error: rejection.error, paths }
+    : { error: rejection.error, paths, formatPaths };
 }
 
 function isPlain(line: DraftLine): boolean {
-  return line.optionIds.length === 0 && line.note.trim() === '';
+  return (
+    line.choiceIds.length === 0 &&
+    line.optionIds.length === 0 &&
+    line.removedIngredientIds.length === 0 &&
+    line.note.trim() === ''
+  );
 }
 
-// Gleicher Artikel in gleicher Größe ohne Extras und Notiz erhöht die Menge statt einer neuen Zeile (wie
-// im Prototyp); eine Zeile mit Extras oder Notiz bleibt, wie sie ist.
-export function addItem(draft: OrderDraft, itemId: string, variantId: string): DraftEdit {
-  if (isLocked(draft)) return LOCKED;
-  const same = draft.lines.find(
-    (line) => line.itemId === itemId && line.variantId === variantId && isPlain(line),
+// Die erste Wahlgruppe des Gerichts ohne Wahl in dieser Position; `null`: Die Position ist bestimmt (ADR 0055).
+export function missingChoiceGroup(
+  line: DraftLine,
+  groups: readonly OrderingMenuChoiceGroup[],
+): OrderingMenuChoiceGroup | null {
+  return (
+    groups.find((group) => !group.choices.some((choice) => line.choiceIds.includes(choice.id))) ??
+    null
   );
+}
+
+// Gleicher Artikel in gleicher Größe ohne Extras, Weggelassenes und Notiz erhöht die Menge statt einer neuen
+// Zeile (wie im Prototyp); eine Zeile mit einem davon bleibt, wie sie ist. `needsChoice`: Das Gericht hat eine
+// Pflicht-Auswahl; dann entsteht immer eine neue Zeile, deren Wahl im Blatt getroffen wird (ADR 0055).
+export function addItem(
+  draft: OrderDraft,
+  itemId: string,
+  variantId: string,
+  needsChoice = false,
+): DraftEdit {
+  if (isLocked(draft)) return LOCKED;
+  const same = needsChoice
+    ? undefined
+    : draft.lines.find(
+        (line) => line.itemId === itemId && line.variantId === variantId && isPlain(line),
+      );
   if (same !== undefined) return changeQuantity(draft, same.lineId, 1);
   if (draft.lines.length >= MAX_ORDER_POSITIONS) return { ok: false, reason: 'position_limit' };
   const line: DraftLine = {
@@ -260,7 +345,9 @@ export function addItem(draft: OrderDraft, itemId: string, variantId: string): D
     itemId,
     variantId,
     quantity: 1,
+    choiceIds: [],
     optionIds: [],
+    removedIngredientIds: [],
     note: '',
   };
   const next = { ...draft, lines: [...draft.lines, line], nextLineNo: draft.nextLineNo + 1 };
@@ -324,6 +411,33 @@ function withoutOption(line: DraftLine, optionId: string): DraftLine {
     : line;
 }
 
+// Wie bei den Extras: einmal je Zutat, geordnet nach der Karte, damit Zettel und Beleg gleich lesen.
+function withRemoval(
+  line: DraftLine,
+  ingredientId: string,
+  cardOrder: readonly string[],
+): DraftLine | DraftEditFailure {
+  if (line.removedIngredientIds.includes(ingredientId)) return line;
+  if (line.removedIngredientIds.length >= MAX_POSITION_REMOVALS) return 'removal_limit';
+  const rank = (id: string) => {
+    const at = cardOrder.indexOf(id);
+    return at < 0 ? cardOrder.length : at;
+  };
+  const removedIngredientIds = [...line.removedIngredientIds, ingredientId].sort(
+    (a, b) => rank(a) - rank(b),
+  );
+  return { ...line, removedIngredientIds };
+}
+
+function withoutRemoval(line: DraftLine, ingredientId: string): DraftLine {
+  return line.removedIngredientIds.includes(ingredientId)
+    ? {
+        ...line,
+        removedIngredientIds: line.removedIngredientIds.filter((id) => id !== ingredientId),
+      }
+    : line;
+}
+
 // Grenze am rohen Wert: das Feld trägt dieselbe Grenze als `maxLength`.
 function withNote(line: DraftLine, note: string): DraftLine | DraftEditFailure {
   if (note.length > MAX_POSITION_NOTE_LENGTH) return 'field_limit';
@@ -331,7 +445,7 @@ function withNote(line: DraftLine, note: string): DraftLine | DraftEditFailure {
 }
 
 // Andere Größe; gleiche Größe: dieselbe Zeile, also keine neue Vorschau. Extras ohne Aufpreis in der neuen
-// Größe fallen weg, der Server lehnte sie sonst ab. `pricedOptionIds`: die IDs der Extras mit Aufpreis für
+// Größe fallen weg, der Server lehnte sie sonst ab. Weggelassenes bleibt, es hängt nicht an der Größe. `pricedOptionIds`: die IDs der Extras mit Aufpreis für
 // diese Größe aus der Karte — der Entwurf kennt die Karte nicht.
 function withVariant(
   line: DraftLine,
@@ -346,15 +460,19 @@ function withVariant(
   };
 }
 
-// Gleich heißt: dasselbe Gericht in derselben Größe, Extras als Menge, Notiz ohne Rand-Leerraum (`sameLine`
-// im Prototyp). Die Menge zählt nicht mit.
+// Gleich heißt: dasselbe Gericht in derselben Größe, Extras und Weggelassenes als Menge, Notiz ohne
+// Rand-Leerraum (`sameLine` im Prototyp). Die Menge zählt nicht mit.
 export function sameLine(a: DraftLine, b: DraftLine): boolean {
   return (
     a.itemId === b.itemId &&
     a.variantId === b.variantId &&
     a.note.trim() === b.note.trim() &&
+    a.choiceIds.length === b.choiceIds.length &&
+    a.choiceIds.every((id) => b.choiceIds.includes(id)) &&
     a.optionIds.length === b.optionIds.length &&
-    a.optionIds.every((id) => b.optionIds.includes(id))
+    a.optionIds.every((id) => b.optionIds.includes(id)) &&
+    a.removedIngredientIds.length === b.removedIngredientIds.length &&
+    a.removedIngredientIds.every((id) => b.removedIngredientIds.includes(id))
   );
 }
 
@@ -466,14 +584,13 @@ function withMovedLines(
   if (rejection === null) return null;
   const { error } = rejection;
   if (isLineError(error) || error === 'below_minimum_order') return null;
-  const paths = rejection.paths.flatMap((path) => {
+  return remapPaths(rejection, (path) => {
     const match = LINE_PATH.exec(path);
-    if (match === null) return [path];
+    if (match === null) return path;
     const line = before[Number(match[1])];
     const moved = line === undefined ? -1 : after.indexOf(line);
-    return moved < 0 ? [] : [`items.${moved}${match[2] ?? ''}`];
+    return moved < 0 ? null : `items.${moved}${match[2] ?? ''}`;
   });
-  return paths.length === 0 ? null : { ...rejection, paths };
 }
 
 // Die Zeilen eines Gerichts neu: Sie stehen zusammen an der Stelle der ersten (wie im Prototyp), die übrigen
@@ -544,6 +661,54 @@ export function changePieceVariant(
   return editTargets(draft, group, (piece) => withVariant(piece, variantId, pricedOptionIds));
 }
 
+// Die Wahl einer Gruppe: ersetzt die bisherige Option derselben Gruppe. `groupChoiceIds`: die Optionen dieser Gruppe,
+// `cardOrder`: alle Optionen des Gerichts in der Reihenfolge der Karte — der Entwurf kennt die Karte nicht.
+function withChoice(
+  line: DraftLine,
+  choiceId: string,
+  groupChoiceIds: readonly string[],
+  cardOrder: readonly string[],
+): DraftLine {
+  const rank = (id: string) => cardOrder.indexOf(id);
+  // Was nicht mehr auf der Karte steht (entfernte Option oder Gruppe), fällt dabei weg.
+  const choiceIds = [
+    ...line.choiceIds.filter((id) => !groupChoiceIds.includes(id) && cardOrder.includes(id)),
+    choiceId,
+  ].sort((a, b) => rank(a) - rank(b));
+  return { ...line, choiceIds };
+}
+
+// Nach jedem Laden der Karte: Wahlen, deren Option oder Gruppe es nicht mehr gibt, fallen weg; die Position ist dann
+// wieder offen (ADR 0055). `known`: die Optionen des Gerichts der Zeile auf der Karte, `undefined`: Gericht unbekannt,
+// dann bleibt die Zeile, wie sie ist. Ohne Änderung derselbe Entwurf.
+export function withKnownChoices(
+  draft: OrderDraft,
+  known: (line: DraftLine) => readonly string[] | undefined,
+): OrderDraft {
+  let changed = false;
+  const lines = draft.lines.map((line) => {
+    const ids = known(line);
+    if (ids === undefined) return line;
+    const kept = line.choiceIds.filter((id) => ids.includes(id));
+    if (kept.length === line.choiceIds.length) return line;
+    changed = true;
+    return { ...line, choiceIds: kept };
+  });
+  return changed ? { ...draft, lines } : draft;
+}
+
+export function setPieceChoice(
+  draft: OrderDraft,
+  group: PieceGroup,
+  choiceId: string,
+  groupChoiceIds: readonly string[],
+  cardOrder: readonly string[],
+): PieceEdit {
+  return editTargets(draft, group, (piece) =>
+    withChoice(piece, choiceId, groupChoiceIds, cardOrder),
+  );
+}
+
 export function addPieceOption(
   draft: OrderDraft,
   group: PieceGroup,
@@ -561,21 +726,42 @@ export function removePieceOption(
   return editTargets(draft, group, (piece) => withoutOption(piece, optionId));
 }
 
+export function addPieceRemoval(
+  draft: OrderDraft,
+  group: PieceGroup,
+  ingredientId: string,
+  cardOrder: readonly string[],
+): PieceEdit {
+  return editTargets(draft, group, (piece) => withRemoval(piece, ingredientId, cardOrder));
+}
+
+export function removePieceRemoval(
+  draft: OrderDraft,
+  group: PieceGroup,
+  ingredientId: string,
+): PieceEdit {
+  return editTargets(draft, group, (piece) => withoutRemoval(piece, ingredientId));
+}
+
 export function setPieceNote(draft: OrderDraft, group: PieceGroup, note: string): PieceEdit {
   return editTargets(draft, group, (piece) => withNote(piece, note));
 }
 
-// Neues Stück wie das gezeigte, aber ohne Extras und Notiz („normal“); es steht hinten und ist gewählt. Die
+// Neues Stück wie das gezeigte, aber ohne Wahl, Extras, Weggelassenes und Notiz („normal“); es steht hinten und ist gewählt. Die
 // Grenze zählt alle Stücke des Gerichts wie im Prototyp, auch wenn sie auf mehreren Positionen liegen.
 export function addPiece(draft: OrderDraft, group: PieceGroup): PieceEdit {
   if (isLocked(draft)) return LOCKED;
   if (group.pieces.length >= MAX_POSITION_QUANTITY) return { ok: false, reason: 'quantity_limit' };
   const shown = shownPieceOf(group);
   if (shown === undefined) return { ok: false, reason: 'unknown_line' };
+  const { formerChoiceNames: _former, ...fresh } = shown;
   const piece: DraftLine = {
-    ...shown,
+    ...fresh,
     lineId: `p${group.nextLineNo}`,
+    // Die Wahl erbt das neue Stück nicht: Sie wird für jedes Stück getroffen (ADR 0055).
+    choiceIds: [],
     optionIds: [],
+    removedIngredientIds: [],
     note: '',
   };
   return withPieces(draft, group, {
@@ -629,7 +815,9 @@ export function closePieces(draft: OrderDraft, group: PieceGroup): DraftEdit {
 // Mitnehmen: es gibt keine Rufnummer, also auch keine Ablehnung an ihr.
 export function setOrderType(draft: OrderDraft, orderType: OrderType): OrderDraft {
   if (draft.orderType === orderType || isLocked(draft)) return draft;
-  const left = draft.orderType === 'delivery' ? withoutDeliveryRejection(draft) : draft;
+  // Das Raster einer anderen Bestellart hat andere Werte: Die eigene Wahl gilt nicht mehr.
+  const moved = { ...draft, time: { ...draft.time, minutes: null } };
+  const left = draft.orderType === 'delivery' ? withoutDeliveryRejection(moved) : moved;
   if (orderType !== 'takeaway') return { ...left, orderType };
   const { submission } = left;
   const cleared =
@@ -676,9 +864,10 @@ function withoutDeliveryRejection(draft: OrderDraft): OrderDraft {
   if (clearsOnPlaceChange(rejection.error)) {
     return { ...draft, submission: { ...submission, rejection: null } };
   }
-  const paths = rejection.paths.filter((path) => addressFieldOfPath(path) === undefined);
-  if (paths.length === rejection.paths.length) return draft;
-  const next = paths.length === 0 ? null : { ...rejection, paths };
+  const next = remapPaths(rejection, (path) =>
+    addressFieldOfPath(path) === undefined ? path : null,
+  );
+  if (next === rejection) return draft;
   return { ...draft, submission: { ...submission, rejection: next } };
 }
 
@@ -768,8 +957,7 @@ function withoutPaths(
 
 function withoutPath(rejection: DraftRejection | null, path: string): DraftRejection | null {
   if (rejection === null || !rejection.paths.includes(path)) return rejection;
-  const paths = rejection.paths.filter((candidate) => candidate !== path);
-  return paths.length === 0 ? null : { ...rejection, paths };
+  return remapPaths(rejection, (candidate) => (candidate === path ? null : candidate));
 }
 
 // Grenze am rohen Wert: das Feld trägt dieselbe Grenze als `maxLength`.
@@ -807,7 +995,8 @@ export function isLineError(error: CreateRejectionCode): boolean {
   return error === 'item_unavailable' || error === 'not_found' || error === 'price_missing';
 }
 
-export function setPlace(draft: OrderDraft, place: DeliveryPlace | null): DraftEdit {
+export function setPlace(draft: OrderDraft, chosen: DeliveryPlace | null): DraftEdit {
+  const place = chosen === null ? null : draftPlaceOf(chosen);
   const { submission } = draft;
   if (submission.kind !== 'editing') return LOCKED;
   let { rejection } = submission;
@@ -819,8 +1008,28 @@ export function setPlace(draft: OrderDraft, place: DeliveryPlace | null): DraftE
       ...draft,
       address: { ...draft.address, place },
       submission: { ...submission, rejection },
+      // Vorausgewählt ist immer der Wert der Zone; eine frühere Umstellung bleibt nicht hängen (FA-05-T18).
+      time: { ...draft.time, minutes: null },
     },
   };
+}
+
+// Neu geladene Zonen: Der Entwurf übernimmt Name und PLZ seiner Zone (gleiche ID), damit Anzeige und Sendung
+// übereinstimmen. Ohne Zone, mit unveränderter oder nicht mehr gelisteter Zone und nach dem Absenden (der Body
+// bleibt für die Wiederholung gleich) bleibt der Entwurf derselbe.
+export function withListedPlace(draft: OrderDraft, places: readonly DeliveryPlace[]): OrderDraft {
+  const { place } = draft.address;
+  if (place === null || draft.submission.kind !== 'editing') return draft;
+  const listed = places.find((candidate) => candidate.zone_id === place.zone_id);
+  if (
+    listed === undefined ||
+    (listed.name === place.name &&
+      listed.postal_code === place.postal_code &&
+      place.district === listed.name)
+  ) {
+    return draft;
+  }
+  return { ...draft, address: { ...draft.address, place: draftPlaceOf(listed) } };
 }
 
 // Was die Übernahme eines Straßenvorschlags mit dem Ort gemacht hat: gesetzt (vorher keiner), geändert
@@ -853,11 +1062,11 @@ export function pickStreetSuggestion(
     draft: withStreet.draft,
     place: current === null ? absent : 'kept',
   });
-  if (suggestion.place_id === null) return keepPlace('missing');
+  if (suggestion.zone_id === null) return keepPlace('missing');
   if (places === null) return keepPlace('places_unavailable');
-  const listed = places.find((candidate) => candidate.place_id === suggestion.place_id);
+  const listed = places.find((candidate) => candidate.zone_id === suggestion.zone_id);
   if (listed === undefined) return { ok: true, draft: withStreet.draft, place: 'unlisted' };
-  if (current !== null && current.place_id === listed.place_id) {
+  if (current !== null && current.zone_id === listed.zone_id) {
     return { ok: true, draft: withStreet.draft, place: 'kept' };
   }
   const withPlace = setPlace(withStreet.draft, listed);
@@ -883,12 +1092,59 @@ export function clearManualTotal(draft: OrderDraft): DraftEdit {
   return withManualTotal(draft, null);
 }
 
+// --- Zeit --------------------------------------------------------------------------------------------
+
+export function chooseMinutes(draft: OrderDraft, minutes: number): DraftEdit {
+  if (draft.submission.kind !== 'editing') return LOCKED;
+  return { ok: true, draft: { ...draft, time: { ...draft.time, when: 'minutes', minutes } } };
+}
+
+// Bei der Vorbestellung steht das Datum zuerst auf heute (FA-05 1c), die Uhrzeit wählt die Annahme bewusst.
+// Eine einmal gewählte Angabe bleibt beim Hin- und Herschalten stehen.
+export function chooseWhen(draft: OrderDraft, when: DraftWhen, today: string): DraftEdit {
+  const { submission, time } = draft;
+  if (submission.kind !== 'editing') return LOCKED;
+  const date =
+    when === 'preorder' && time.when !== 'preorder' && time.date === '' ? today : time.date;
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      time: { ...time, when, date },
+      submission: { ...submission, rejection: withoutTimeRejection(submission.rejection) },
+    },
+  };
+}
+
+export function setPreorderField(
+  draft: OrderDraft,
+  field: PreorderField,
+  value: string,
+): DraftEdit {
+  const { submission } = draft;
+  if (submission.kind !== 'editing') return LOCKED;
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      time: { ...draft.time, when: 'preorder', [field]: value },
+      submission: { ...submission, rejection: withoutTimeRejection(submission.rejection) },
+    },
+  };
+}
+
+// Eine andere Zeit erledigt, was an der Zeit hing.
+function withoutTimeRejection(rejection: DraftRejection | null): DraftRejection | null {
+  if (rejection?.error === 'closed' || rejection?.error === 'requested_time_past') return null;
+  return withoutPaths(rejection, ['confirmed_minutes', 'requested_time']);
+}
+
 // --- Anlegen -----------------------------------------------------------------------------------------
 
 // `sending`: es läuft schon eine Anfrage für diesen Entwurf — nie zwei zugleich. `carried`: vom Vortag
 // mitgenommen; eine Bestellung von gestern gehört nicht in den neuen Tag.
-// `address`: bei Lieferung fehlt der Ort.
-export type SubmitFailure = 'no_items' | 'address' | 'sending' | 'created' | 'carried';
+// `address`: bei Lieferung fehlt der Ort. `time`: bei einer Vorbestellung fehlt Datum oder Uhrzeit.
+export type SubmitFailure = 'no_items' | 'address' | 'time' | 'sending' | 'created' | 'carried';
 
 export type DraftSubmit =
   | { readonly ok: true; readonly draft: OrderDraft; readonly body: CreateOrderBody }
@@ -903,6 +1159,8 @@ function idempotencyKeyOf(draft: OrderDraft, attempt: number): string {
 // nur bei Lieferung. Wer sie geben darf, prüft der Server am Akteur der Sitzung.
 export interface SubmitOptions {
   readonly waiveMinimumOrder?: true;
+  // Der Wert, den der Server vorauswählt; er geht mit, wenn die Annahme nichts anderes gewählt hat.
+  readonly preselectedMinutes?: number;
 }
 
 // Die Ausnahme anbieten nur, solange ein neuer Body entstehen kann: änderbar, Lieferung, von heute. Ein
@@ -915,6 +1173,19 @@ export function canWaiveMinimum(draft: OrderDraft): boolean {
   );
 }
 
+// Eine Dauer oder eine Wunschzeit, nie beides; `null`, wenn bei einer Vorbestellung etwas fehlt.
+function timeBodyOf(
+  time: DraftTime,
+  preselected: number | undefined,
+): Pick<CreateOrderBody, 'confirmed_minutes' | 'requested_time'> | null {
+  if (time.when === 'preorder') {
+    if (time.date === '' || time.clock === '') return null;
+    return { requested_time: { date: time.date, time: time.clock } };
+  }
+  const minutes = time.minutes ?? preselected;
+  return minutes === undefined ? {} : { confirmed_minutes: minutes };
+}
+
 function bodyOf(
   draft: OrderDraft,
   attempt: number,
@@ -925,6 +1196,8 @@ function bodyOf(
   // Mitnehmen: Gast am Tresen, kein Anruf — eine bei Abholung getippte Rufnummer geht nicht mit.
   const phone = draft.orderType === 'takeaway' ? '' : draft.customer.phone.trim();
   const note = draft.customer.note.trim();
+  const time = timeBodyOf(draft.time, options.preselectedMinutes);
+  if (time === null) return 'time';
   const common = {
     idempotency_key: idempotencyKeyOf(draft, attempt),
     items: draft.lines.map((line) => {
@@ -935,6 +1208,7 @@ function bodyOf(
     ...(phone === '' ? {} : { contact_phone: phone }),
     ...(note === '' ? {} : { note }),
     ...manualTotalOf(draft),
+    ...time,
   };
   switch (draft.orderType) {
     case 'pickup':
@@ -972,8 +1246,8 @@ type DeliveryBodyAddress = Extract<
   { readonly order_type: 'delivery' }
 >['delivery_address'];
 
-// Adresse für den Body: PLZ und Ortsteil vom Ort (nie sein Anzeigename), der Rest getrimmt; was leer
-// ist, fällt weg. `null` ohne Ort.
+// Adresse für den Body: PLZ und Ortsteil der Zone (nie ihre ID), der Rest getrimmt; was leer ist, fällt weg. `null`
+// ohne Zone.
 function deliveryAddressOf(address: DraftAddress): DeliveryBodyAddress | null {
   const { place } = address;
   if (place === null) return null;
@@ -1109,7 +1383,10 @@ export function applySendOutcome(
         submission: {
           kind: 'editing',
           attempt: submission.attempt + 1,
-          rejection: { error: outcome.error, paths: outcome.paths },
+          rejection:
+            outcome.formatPaths === undefined
+              ? { error: outcome.error, paths: outcome.paths }
+              : { error: outcome.error, paths: outcome.paths, formatPaths: outcome.formatPaths },
         },
       };
   }
@@ -1124,13 +1401,14 @@ function stepFor(
   current: DraftStep,
 ): DraftStep {
   if (isLineError(error) || error === 'below_minimum_order') return 'items';
-  if (isPlaceError(error)) return 'customer';
+  if (isPlaceError(error) || error === 'requested_time_past') return 'customer';
   const path = paths[0];
   if (path === undefined) return current;
   if (path.startsWith('items.')) return 'items';
   if (path === 'contact_name' || path === 'note' || path.startsWith('delivery_address.')) {
     return 'customer';
   }
+  if (path === 'confirmed_minutes' || path.startsWith('requested_time')) return 'customer';
   return current;
 }
 
@@ -1139,13 +1417,17 @@ function manualTotalOf(draft: OrderDraft): { readonly manual_total_cents?: Cents
   return draft.manualTotalCents === null ? {} : { manual_total_cents: draft.manualTotalCents };
 }
 
-// Position ohne Notiz, so wie die Vorschau rechnet; keine Extras → kein Feld.
+// Position ohne Notiz, so wie die Vorschau rechnet; keine Extras oder Weggelassenes → kein Feld.
 function quoteItemOf(line: DraftLine) {
   return {
     item_id: line.itemId,
     variant_id: line.variantId,
     quantity: line.quantity,
+    ...(line.choiceIds.length === 0 ? {} : { choice_ids: line.choiceIds }),
     ...(line.optionIds.length === 0 ? {} : { option_ids: line.optionIds }),
+    ...(line.removedIngredientIds.length === 0
+      ? {}
+      : { removed_ingredient_ids: line.removedIngredientIds }),
   };
 }
 
@@ -1157,7 +1439,14 @@ export function quoteDraftOf(draft: OrderDraft): OrderQuoteDraft | null {
   // Angelegt: die Bestätigung nennt die Summe des Servers; es gibt nichts mehr zu rechnen.
   if (draft.lines.length === 0 || draft.submission.kind === 'created') return null;
   const items = draft.lines.map(quoteItemOf);
-  const manual = manualTotalOf(draft);
+  const { time } = draft;
+  // Nur eine Vorbestellung mit Datum fragt nach der Wunschzeit. Die Dauer ändert keinen Betrag.
+  const manual = {
+    ...manualTotalOf(draft),
+    ...(time.when === 'preorder' && time.date !== ''
+      ? { requested_time: { date: time.date, time: time.clock === '' ? null : time.clock } }
+      : {}),
+  };
   if (draft.orderType === 'pickup') return { order_type: 'pickup', items, ...manual };
   if (draft.orderType === 'takeaway') return { order_type: 'takeaway', items, ...manual };
   const { place } = draft.address;
@@ -1210,6 +1499,12 @@ export function hasContent(draft: OrderDraft): boolean {
 // ohne Rückfrage verworfen werden.
 export function isEmptyDraft(draft: OrderDraft): boolean {
   return draft.submission.kind === 'editing' && !hasContent(draft);
+}
+
+// Verlöre ein Neuladen hier etwas (ADR 0042)? Auch eine angelegte Eingabe: ihre Bestätigung nennt die
+// Bestellnummer, und im Hintergrund angelegt hat sie noch niemand gesehen.
+export function draftHoldsWork(draft: OrderDraft): boolean {
+  return !isEmptyDraft(draft);
 }
 
 export function canOpenDraft(state: DraftsState): boolean {

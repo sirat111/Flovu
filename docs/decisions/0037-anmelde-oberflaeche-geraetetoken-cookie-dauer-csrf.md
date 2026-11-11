@@ -1,6 +1,6 @@
 # 0037 · Anmelde-Oberfläche: Geräte-Token im Browser, Sitzungs-Cookie-Dauer, CSRF-Herkunftsprüfung (AP-064)
 
-- **Status:** angenommen
+- **Status:** angenommen; präzisiert durch ADR [0050](0050-anmeldung-bereichswahl-geraeteeinrichtung.md) (Normalweg der Einrichtung ist das Einlösen des Links, das Einfügen bleibt Rückfall).
 - **Datum:** 2026-10-20
 - **Stufe:** [STACK] — ergänzt/präzisiert ADR [0025](0025-http-grenze-sitzung-geraet-pin.md) (Punkt 1 Sitzungsträger, Punkt 2 Geräte-Token, Punkt 5 Sitzungsdauer, Punkt 6 CSRF/same-origin) und ADR [0035](0035-betriebsschale-auslieferung-https-csp-logger.md) (dort ausdrücklich offen gelassen: „Cookie-Dauer (AP-064)"; CSP). Baut auf ADR [0034](0034-werkzeugkette-web-staff-importregel-oberflaechen.md) (web-staff, Importregel), [0032](0032-design-system-fokus.md) (Design-System) und [0036](0036-anmeldung-ohne-schicht-und-prozesslokale-drossel.md) (Lesewege, Drossel) auf. **Keine [FEST]-Entscheidung wird neu verhandelt** (Regel 2, 3, 5, 6, 8 bleiben erfüllt). Entscheidung liegt bei Sirat.
 - **Entschieden von:** Sirat am 2026-10-20 (Freigabe des AP-064-Plans mit allen Empfehlungen: D1 Geräte-Token in localStorage unter Auflagen, D2 Einfügen als Standard und Fragment-Link optional, D3 Cookie bis zum Ende der Serverfrist, D4 Herkunftsprüfung nur bei positivem Fremd-Signal; Navigationsleiste nur „Bestellungen“; ohne Internet nur Hinweis). Rahmen: AP-064 (Anmelde-Oberfläche), Epic AP-060, Code von Sirat je Scheibe nach Planfreigabe angesagt.

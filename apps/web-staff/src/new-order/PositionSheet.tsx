@@ -10,22 +10,33 @@ import {
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_OPTIONS,
   MAX_POSITION_QUANTITY,
+  type OrderingMenuChoiceGroup,
+  type OrderingMenuIngredient,
   type OrderingMenuItem,
   type OrderingMenuOption,
   type OrderingMenuVariant,
 } from '@fluvo/schemas';
+import { movesClosedSelect } from './closed-select';
 import { keepFocusInside } from '../focus-trap';
 import { ChevronIcon, CloseIcon, PlusIcon, TickIcon, TrashIcon } from '../icons';
 import { formatCents } from '../orders/format';
 import { itemLabel, UNAVAILABLE_TEXT, unavailableHint } from './MenuPanel';
-import { sameLine, targetPiecesOf, type DraftLine, type PieceGroup } from './order-draft';
+import {
+  missingChoiceGroup,
+  sameLine,
+  targetPiecesOf,
+  type DraftLine,
+  type PieceGroup,
+} from './order-draft';
 import type { PieceAmounts } from './piece-amounts';
 import type { OrderPreviewState } from './use-order-preview';
 import { useSheetTapGuard } from './use-sheet-tap-guard';
+import { removalLabels, WithoutSection } from './WithoutSection';
+import { choiceAskText, choiceOpenText, shownVariantName } from './line-choices';
 
 // Positionsblatt (Baustein `PositionSheet`, Prototyp annahme-bestellung `lineSheet`): die Stücke aller
-// Positionen eines Gerichts, darunter Größe, Extras der gewählten Größe und die Notiz — genau die Felder von
-// `CreateOrderItem`. Größe, Extras und Notiz wirken auf das gewählte Stück oder bei „Alle“ auf jedes; gezeigt
+// Positionen eines Gerichts, darunter Größe, Extras der gewählten Größe, „Ohne“ und die Notiz — genau die Felder von
+// `CreateOrderItem`. Größe, Extras, „Ohne“ und Notiz wirken auf das gewählte Stück oder bei „Alle“ auf jedes; gezeigt
 // werden die Werte des gewählten, bei „Alle“ des ersten Stücks. Der Arbeitsstand der Stücke gehört der Seite
 // (`PieceGroup`), das Blatt bleibt beim Stückwechsel eingehängt. Der Preis steht fest über den Aktionen, anders
 // als im Prototyp, wo er mitscrollt: Die Zeile trägt auch „Keinen Betrag nennen“ und darf bei wenig Höhe nie
@@ -41,8 +52,8 @@ import { useSheetTapGuard } from './use-sheet-tap-guard';
 // Öffnen, nach „Noch ein Stück“ und nach „Stück entfernen“ auf dem gewählten Stück, wie im Prototyp; nach einer
 // Größe und einer Stückwahl auf deren Knopf; ist nach einer Wahl nichts mehr wählbar, auf dem Entfernen-Knopf
 // des eben gewählten Extras; nach dem Entfernen eines Extras auf dem nächsten Entfernen-Knopf, sonst dem vorigen,
-// sonst der Auswahl. Tab kreist im Blatt, die Seite dahinter ist inert. „Ohne …“ geht über die Notiz. Alle Knöpfe
-// und der Schleier haben den Tipp-Schutz der Blätter (`useSheetTapGuard`).
+// sonst der Auswahl. Tab kreist im Blatt, die Seite dahinter ist inert. „Ohne“ ist ein eigener Baustein
+// (`WithoutSection`). Alle Knöpfe und der Schleier haben den Tipp-Schutz der Blätter (`useSheetTapGuard`).
 
 export const ALL_EXTRAS_TEXT = 'Alle Extras gewählt.';
 export const EXTRAS_LIMIT_TEXT = `Höchstens ${MAX_POSITION_OPTIONS} Extras je Position.`;
@@ -68,9 +79,13 @@ export function pieceScopeText(group: PieceGroup): string {
   return `Änderungen gelten für alle ${pieces.length} Stück${warning}.`;
 }
 
-// Beschreibung eines Stücks (`pieceLabel` im Prototyp): Größe nur, wenn es mehrere gibt; Extras, sonst
-// „normal“; bei einer Notiz nur „mit Notiz“, nie ihr Text.
+// Beschreibung eines Stücks (`pieceLabel` im Prototyp): Größe nur, wenn es mehrere gibt; Weggelassenes vor den
+// Extras, sonst „normal“; bei einer Notiz nur „mit Notiz“, nie ihr Text.
 export function pieceLabel(piece: DraftLine, item: OrderingMenuItem): string {
+  // Die Wahl nur mit ihrem Namen, eine offene Gruppe als „… wählen“ (ADR 0055).
+  const choices = item.choice_groups.map(
+    (g) => g.choices.find((c) => piece.choiceIds.includes(c.id))?.name ?? choiceOpenText(g.name),
+  );
   const extras = piece.optionIds.map((id) => {
     const name = item.options.find((option) => option.id === id)?.name ?? GONE_EXTRA_TEXT;
     return `+ ${name}`;
@@ -80,7 +95,8 @@ export function pieceLabel(piece: DraftLine, item: OrderingMenuItem): string {
       ? (item.variants.find((candidate) => candidate.id === piece.variantId)?.name ??
         GONE_VARIANT_TEXT)
       : null;
-  return [size, extras.join(', ') || 'normal', piece.note.trim() === '' ? null : 'mit Notiz']
+  const what = [...removalLabels(item, piece.removedIngredientIds), ...extras].join(', ');
+  return [size, ...choices, what || 'normal', piece.note.trim() === '' ? null : 'mit Notiz']
     .filter((part) => part !== null)
     .join(' · ');
 }
@@ -122,16 +138,124 @@ interface ChosenExtra {
   readonly surcharge: number | null;
 }
 
-type SheetFocus = { readonly remove: string } | 'select' | 'piece';
+type SheetFocus = { readonly remove: string } | 'select' | 'piece' | 'heading' | 'choice';
 
-// Tasten, mit denen eine geschlossene Auswahlliste ihren Wert wechselt, ohne dass gewählt ist: Pfeile,
-// Pos1/Ende, Bild auf/ab und Buchstaben (Sprung zum Anfangsbuchstaben). Leertaste und Alt+Pfeil öffnen
-// die Liste; dort gilt die Wahl im Popup.
-const MOVE_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
-
-function movesClosedSelect(event: ReactKeyboardEvent<HTMLSelectElement>): boolean {
-  if (event.altKey || event.ctrlKey || event.metaKey) return false;
-  return MOVE_KEYS.has(event.key) || (event.key.length === 1 && event.key !== ' ');
+// Eine Wahlgruppe als Radiogruppe nach APG: ein Tab-Halt (die gewählte, sonst die erste Option), Pfeile, Pos1 und Ende
+// verschieben Fokus und Wahl, die Leertaste wählt, Enter nicht. Gewählt heißt bei „Alle“: jedes Ziel-Stück hat sie;
+// sonst ist keine markiert, und ein Tipp gleicht alle an. Ein Tipp zählt nur mit Berührung im Blatt (Tipp-Schutz).
+function ChoiceGroupSection({
+  group,
+  targets,
+  available,
+  former,
+  counts,
+  onChoose,
+}: {
+  readonly group: OrderingMenuChoiceGroup;
+  readonly targets: readonly DraftLine[];
+  readonly available: boolean;
+  // Name der eingefrorenen Wahl, die es auf der Karte nicht mehr gibt (beim Ändern, nur an Stücken aus der alten
+  // Position); `null`: keiner.
+  readonly former: string | null;
+  readonly counts: (event: MouseEvent) => boolean;
+  readonly onChoose: (choiceId: string, groupChoiceIds: readonly string[], said: string) => boolean;
+}) {
+  const headingId = useId();
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const groupIds = group.choices.map((c) => c.id);
+  const allHave = (choiceId: string) =>
+    targets.length > 0 && targets.every((piece) => piece.choiceIds.includes(choiceId));
+  const checkedIndex = group.choices.findIndex((choice) => allHave(choice.id));
+  // Offen, sobald ein Ziel-Stück keine Wahl in dieser Gruppe hat (auch ein gemischter Stand bei „Alle“).
+  const open = targets.some((piece) => !groupIds.some((id) => piece.choiceIds.includes(id)));
+  // Der Tab-Halt folgt dem Fokus, auch wenn eine Wahl abgelehnt wurde; sonst der gewählten, sonst der ersten Option.
+  const [focused, setFocused] = useState<number | null>(null);
+  const stop = focused ?? (checkedIndex < 0 ? 0 : checkedIndex);
+  const choose = (index: number) => {
+    const choice = group.choices[index];
+    // „Momentan aus“ sagt die Seite an (`onChoose`), wie bei der Größe.
+    if (choice === undefined) return;
+    if (allHave(choice.id)) return;
+    onChoose(choice.id, groupIds, `${group.name}: ${choice.name}`);
+  };
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    // Enter wählt nicht (APG); die Leertaste löst den Klick des Knopfs aus.
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      return;
+    }
+    const last = group.choices.length - 1;
+    const next =
+      event.key === 'ArrowRight' || event.key === 'ArrowDown'
+        ? index === last
+          ? 0
+          : index + 1
+        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+          ? index === 0
+            ? last
+            : index - 1
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    setFocused(next);
+    refs.current[next]?.focus();
+    choose(next);
+  };
+  return (
+    <section className="pos" aria-labelledby={headingId} data-open-choice={open || undefined}>
+      {/* Start-Fokus beim Öffnen: die Überschrift, nicht die erste Option — eine zweite Leertaste wählt so nichts. */}
+      <h3 className="form__title" id={headingId} tabIndex={-1} data-choice-heading>
+        {group.name}
+      </h3>
+      {open ? (
+        <p className="warn-note" id={`${headingId}-open`}>
+          {choiceAskText(group.name)}
+          {former === null ? null : <span className="form__hint"> vorher: {former}</span>}
+        </p>
+      ) : null}
+      <div
+        className="chips"
+        role="radiogroup"
+        aria-labelledby={headingId}
+        aria-required="true"
+        aria-describedby={open ? `${headingId}-open` : undefined}
+      >
+        {group.choices.map((choice, index) => {
+          const checked = index === checkedIndex;
+          return (
+            <button
+              key={choice.id}
+              ref={(element) => {
+                refs.current[index] = element;
+              }}
+              type="button"
+              className="btn"
+              role="radio"
+              aria-checked={checked}
+              aria-disabled={available ? undefined : true}
+              tabIndex={index === stop ? 0 : -1}
+              onKeyDown={(event) => onKeyDown(event, index)}
+              onClick={(event) => {
+                if (!counts(event)) return;
+                setFocused(index);
+                event.currentTarget.focus();
+                choose(index);
+              }}
+            >
+              {checked ? <TickIcon /> : null}
+              {choice.name}
+              {choice.surcharge_cents > 0 ? ` +${formatCents(choice.surcharge_cents)}` : null}
+              {available ? null : <span className="visually-hidden">, {UNAVAILABLE_TEXT}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 export function PositionSheet({
@@ -144,11 +268,14 @@ export function PositionSheet({
   amounts,
   notice,
   onSelectPiece,
+  onChoose,
   onAddPiece,
   onRemovePiece,
   onChangeVariant,
   onAddOption,
   onRemoveOption,
+  onAddRemoval,
+  onRemoveRemoval,
   onNoteChange,
   onDone,
   onRemove,
@@ -166,6 +293,8 @@ export function PositionSheet({
   readonly notice: string | null;
   // `null`: „Alle“.
   readonly onSelectPiece: (pieceId: string | null) => void;
+  // Wahl einer Option der Pflicht-Auswahl; `said`: der Satz für die Ansage. `false`: nichts geändert.
+  readonly onChoose: (choiceId: string, groupChoiceIds: readonly string[], said: string) => boolean;
   // `false`: kein Stück kam dazu.
   readonly onAddPiece: () => boolean;
   readonly onRemovePiece: (pieceId: string) => void;
@@ -180,6 +309,9 @@ export function PositionSheet({
   // geändert.
   readonly onAddOption: (option: OrderingMenuOption, rest: string | null) => boolean;
   readonly onRemoveOption: (optionId: string, name: string) => void;
+  // `false`: nichts geändert.
+  readonly onAddRemoval: (ingredient: OrderingMenuIngredient) => boolean;
+  readonly onRemoveRemoval: (ingredientId: string, name: string) => void;
   readonly onNoteChange: (note: string) => void;
   readonly onDone: () => void;
   readonly onRemove: () => void;
@@ -195,7 +327,9 @@ export function PositionSheet({
   const rootRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
-  const pendingFocusRef = useRef<SheetFocus | null>('piece');
+  const pendingFocusRef = useRef<SheetFocus | null>(
+    item.choice_groups.some((g) => missingChoiceGroup(line, [g]) !== null) ? 'choice' : 'piece',
+  );
   // Per Tastatur angesteuert, aber noch nicht gewählt (Enter nimmt es auf); '' = keins.
   const [pending, setPending] = useState('');
   // Satz über die zuletzt mit einer Größe weggefallenen Extras; `null`: keiner, oder er stimmt nicht mehr.
@@ -221,6 +355,17 @@ export function PositionSheet({
     if (target === 'piece') {
       const chosen = rootRef.current?.querySelector<HTMLElement>('.piece[aria-pressed="true"]');
       (chosen ?? headingRef.current)?.focus();
+      return;
+    }
+    if (target === 'heading') {
+      headingRef.current?.focus();
+      return;
+    }
+    if (target === 'choice') {
+      const heading = rootRef.current?.querySelector<HTMLElement>(
+        '[data-open-choice] [data-choice-heading]',
+      );
+      (heading ?? headingRef.current)?.focus();
       return;
     }
     if (target === 'select') {
@@ -368,6 +513,18 @@ export function PositionSheet({
             {itemLabel(item)}
           </h2>
         </div>
+        {/* Pflicht-Auswahl oben (ADR 0055): genau eine je Gruppe; der Aufpreis steht nur da, die Summe nennt der Server. */}
+        {item.choice_groups.map((choiceGroup) => (
+          <ChoiceGroupSection
+            key={choiceGroup.id}
+            group={choiceGroup}
+            targets={targetPiecesOf(group)}
+            available={item.available}
+            former={line.formerChoiceNames?.[choiceGroup.name] ?? null}
+            counts={tapGuard.counts}
+            onChoose={onChoose}
+          />
+        ))}
         <section className="pos" aria-labelledby={piecesId}>
           <h3 className="form__title" id={piecesId}>
             Stücke ({count})
@@ -489,7 +646,9 @@ export function PositionSheet({
                         {entry.option === null
                           ? null
                           : entry.surcharge === null
-                            ? `für „${variant.name}“ kein Preis — abwählen`
+                            ? shownVariantName(variant.name) === null
+                              ? 'kein Preis — abwählen'
+                              : `für „${variant.name}“ kein Preis — abwählen`
                             : formatCents(entry.surcharge)}
                       </span>
                       <button
@@ -554,13 +713,33 @@ export function PositionSheet({
               <p className="form__hint">{full ? EXTRAS_LIMIT_TEXT : ALL_EXTRAS_TEXT}</p>
             )}
             <p className="form__hint" id={extrasHintId}>
-              Aufpreis für „{variant.name}“.
+              {shownVariantName(variant.name) === null
+                ? 'Aufpreis je Stück.'
+                : `Aufpreis für „${variant.name}“.`}
               <span className="visually-hidden">
                 {' '}
                 Mit den Pfeiltasten wählen, mit Enter aufnehmen.
               </span>
             </p>
           </section>
+        ) : null}
+        {item.ingredients.length > 0 || line.removedIngredientIds.length > 0 ? (
+          <WithoutSection
+            // Eine angesteuerte Zutat gilt nur für dieses Stück.
+            key={group.selected ?? 'all'}
+            item={item}
+            line={line}
+            serverLine={amounts?.lines.get(line.lineId)}
+            countsTap={tapGuard.counts}
+            onAdd={onAddRemoval}
+            onRemove={(ingredientId, name) => {
+              // Mit der letzten nicht mehr vorhandenen Zutat verschwindet der Baustein samt Fokus-Ziel.
+              if (item.ingredients.length === 0 && line.removedIngredientIds.length === 1) {
+                pendingFocusRef.current = 'heading';
+              }
+              onRemoveRemoval(ingredientId, name);
+            }}
+          />
         ) : null}
         <section className="pos">
           <label className="form__title" htmlFor={noteId}>

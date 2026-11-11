@@ -12,6 +12,7 @@ import {
 } from 'react';
 import {
   type Cents,
+  isAwaitingPlace,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_QUANTITY,
@@ -21,6 +22,7 @@ import {
   type OrderingMenuOption,
   type OrderingMenuVariant,
   type OrderPreviewResponse,
+  type OrderTimeChoice,
   type OrderType,
   type QuoteLine,
   type DeliveryPlace,
@@ -56,6 +58,7 @@ import {
   searchFailedText,
 } from './ItemSearch';
 import { EXTRAS_LIMIT_TEXT, PositionSheet } from './PositionSheet';
+import { removalLabels, REMOVALS_LIMIT_TEXT } from './WithoutSection';
 import { usePositionSheet } from './use-position-sheet';
 import { useMenuSearch } from './use-menu-search';
 import { ConfirmSheet } from './ConfirmSheet';
@@ -79,6 +82,7 @@ import {
 import { OrderConfirmation } from './OrderConfirmation';
 import { describedBy } from './described-by';
 import {
+  minutesLabel,
   PLACE_REJECTION_TEXT,
   TO_PICKUP_TEXT,
   placeSaid,
@@ -96,20 +100,43 @@ import {
 } from './opening-text';
 import { changedLineId, revealInOwnArea } from './reveal-line';
 import {
+  choiceAskAfterAdd,
+  choiceBlockText,
+  choiceNamesOf,
+  openChoiceText,
+  sheetForNewChoice,
+  shownVariantName,
+  withSize,
+} from './line-choices';
+import { TimeSection } from './TimeSection';
+import {
+  chosenMinutesOf,
+  durationHint,
+  preorderHint,
+  requestedText,
+  todayIn,
+  whenOf,
+} from './time-text';
+import {
   addItem,
   addressGaps,
   canWaiveMinimum,
   changeQuantity,
+  chooseMinutes,
+  chooseWhen,
   hasContent,
   isLocked,
   isLineError,
   isPlaceError,
   isUnclearLock,
   openPieces,
+  withKnownChoices,
   setAddressField,
   setCustomerField,
   setOrderType,
   setPlace,
+  withListedPlace,
+  setPreorderField,
   setStep,
   shownPieceOf,
   addressFieldOfPath,
@@ -126,6 +153,7 @@ import {
   type LockReason,
   type OrderDraft,
   type PieceGroup,
+  type PreorderField,
   type StreetPlaceOutcome,
 } from './order-draft';
 import { pieceAmountsOf } from './piece-amounts';
@@ -169,10 +197,11 @@ import {
 
 const ORDER_TYPES: readonly OrderType[] = ['delivery', 'pickup', 'takeaway'];
 
-const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
+export const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
   position_limit: `Höchstens ${MAX_ORDER_POSITIONS} Positionen je Bestellung.`,
   quantity_limit: `Menge höchstens ${MAX_POSITION_QUANTITY} je Position.`,
   option_limit: EXTRAS_LIMIT_TEXT,
+  removal_limit: REMOVALS_LIMIT_TEXT,
   unknown_line: 'Diese Position steht nicht mehr auf dem Zettel.',
   field_limit: 'Zu lang für dieses Feld.',
   locked: 'Die Bestellung ist abgeschickt; der Zettel ist bis zum Ergebnis gesperrt.',
@@ -183,7 +212,7 @@ const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
 // keine Summe, also keine Lieferung; der Tipp führt zum Ort. Straße und Hausnummer dürfen fehlen, das
 // nennt das Blatt vor dem Anlegen (ADR 0040, Nachtrag 2026-11-04).
 const NO_ITEMS_TEXT = 'Noch kein Artikel auf dem Zettel.';
-const PLACE_MISSING_TEXT = 'Erst den Ort wählen: Liefergebühr und Lieferzeit hängen daran.';
+const PLACE_MISSING_TEXT = 'Erst die Zone wählen: Liefergebühr und Lieferzeit hängen daran.';
 
 // Warum „Bestellung anlegen“ nicht geht: `shown` steht sichtbar am Knopf, `said` ist die Ansage
 // beim Tipp — eine Ansage nennt nie einen Betrag.
@@ -309,7 +338,7 @@ function addressErrorsOf(
     const field = addressFieldOfPath(path);
     if (field === undefined) continue;
     errors[field] =
-      field === 'place' ? 'So nicht möglich. Einen Ort aus der Liste wählen.' : INVISIBLE_CHAR_TEXT;
+      field === 'place' ? 'So nicht möglich. Eine Zone aus der Liste wählen.' : INVISIBLE_CHAR_TEXT;
   }
   return errors;
 }
@@ -322,7 +351,7 @@ function positionOfPath(path: string): number | null {
 
 // Grund einer sicheren Ablehnung, mit nächstem Schritt; vollständig je Code. Nie ein Wert aus der
 // Eingabe (Regel 8) — nur Feldname oder Nummer der Position.
-function rejectionReason(rejection: DraftRejection): string {
+function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
   switch (rejection.error) {
     case 'item_unavailable':
       return 'eine Position ist momentan aus. Entfernen oder ersetzen, dann erneut anlegen.';
@@ -351,7 +380,11 @@ function rejectionReason(rejection: DraftRejection): string {
       return 'eine Angabe ist so nicht möglich. Angaben prüfen, dann erneut anlegen.';
     }
     case 'closed':
-      return 'das Restaurant hat gerade geschlossen. Auf Papier aufnehmen oder später erneut anlegen.';
+      return preorder
+        ? 'zur Wunschzeit hat das Restaurant geschlossen. Datum oder Uhrzeit ändern, dann erneut anlegen.'
+        : 'das Restaurant hat gerade geschlossen. Auf Papier aufnehmen oder später erneut anlegen.';
+    case 'requested_time_past':
+      return 'die Wunschzeit ist schon vorbei. Datum oder Uhrzeit ändern, dann erneut anlegen.';
     case 'below_minimum_order':
       return 'unter dem Mindestbestellwert. Artikel ergänzen oder als Ausnahme anlegen.';
     case 'outside_delivery_area':
@@ -360,6 +393,11 @@ function rejectionReason(rejection: DraftRejection): string {
       return `${PLACE_REJECTION_TEXT.delivery_unavailable.inSentence}. ${TO_PICKUP_TEXT}`;
     case 'manual_total_exceeds_limit':
       return 'der Gesamtpreis ist zu hoch. Betrag prüfen, dann erneut anlegen.';
+    // Die Seite sperrt das Anlegen ohne Wahl schon vorher; kommt es doch an, sagt es dasselbe (ADR 0055).
+    case 'choice_missing':
+      return 'bei einer Position fehlt die Wahl. Position antippen und wählen.';
+    case 'choice_conflict':
+      return 'bei einer Position sind zwei Wahlen aus einer Gruppe. Position antippen und eine wählen.';
     case 'forbidden_origin':
       return 'die Anfrage kam nicht von dieser Seite. Seite neu laden, dann erneut anlegen.';
     case 'unknown':
@@ -378,7 +416,10 @@ function fieldErrorsOf(rejection: DraftRejection | null): CustomerFieldErrors {
   for (const path of rejection.paths) {
     const field = FIELD_OF_PATH.get(path);
     if (field !== undefined) {
-      errors[field] = fieldErrorText(field);
+      // Unzulässiges Zeichen statt zu langer Eingabe: die Längenmeldung führte hier in die Irre.
+      errors[field] = rejection.formatPaths?.includes(path)
+        ? INVISIBLE_CHAR_TEXT
+        : fieldErrorText(field);
     }
   }
   return errors;
@@ -474,18 +515,18 @@ const BACK_ONLINE_LOCKED_TEXT =
 const OPEN_DURING_OUTAGE_TEXT =
   'Während der Störung offen — schon auf Papier aufgenommen? Dann verwerfen, nicht zusätzlich anlegen.';
 
-const SEARCH_OFFLINE_TEXT =
+export const SEARCH_OFFLINE_TEXT =
   'Artikelsuche ohne Verbindung nicht verfügbar. Suche leeren und über die Kategorien wählen.';
 
 // Das Senden durfte nicht beginnen, weil sich der Entwurf inzwischen geändert hat.
 const STALE_TEXT = 'Die Eingabe hat sich gerade geändert. Bitte noch einmal „Bestellung anlegen“.';
 
-interface MenuEntry {
+export interface MenuEntry {
   readonly item: OrderingMenuItem;
   readonly variant: OrderingMenuVariant;
 }
 
-function entriesByVariant(menu: OrderingMenu): ReadonlyMap<string, MenuEntry> {
+export function entriesByVariant(menu: OrderingMenu): ReadonlyMap<string, MenuEntry> {
   const entries = new Map<string, MenuEntry>();
   for (const category of menu.categories) {
     for (const item of category.items) {
@@ -497,14 +538,14 @@ function entriesByVariant(menu: OrderingMenu): ReadonlyMap<string, MenuEntry> {
 
 const NO_ENTRIES: ReadonlyMap<string, MenuEntry> = new Map<string, MenuEntry>();
 
-interface ItemOnMenu {
+export interface ItemOnMenu {
   readonly item: OrderingMenuItem;
   readonly categoryId: string;
   readonly categoryName: string;
 }
 
 // Artikel der geladenen Karte nach ID: die Treffer der Suche tragen keine Größen.
-function itemsById(menu: OrderingMenu): ReadonlyMap<string, ItemOnMenu> {
+export function itemsById(menu: OrderingMenu): ReadonlyMap<string, ItemOnMenu> {
   const items = new Map<string, ItemOnMenu>();
   for (const category of menu.categories) {
     for (const item of category.items) {
@@ -519,7 +560,7 @@ const NO_ITEMS: ReadonlyMap<string, ItemOnMenu> = new Map<string, ItemOnMenu>();
 // Gewählte Extras einer Position als „+ Name“: aus der Karte (in deren Reihenfolge; ein Extra, das nicht
 // mehr darauf steht, als solches benannt), sonst aus der Rechnung des Servers, sonst ein Hinweis — nie
 // still nichts, wenn Extras gewählt sind.
-function extrasOf(
+export function extrasOf(
   item: OrderingMenuItem | undefined,
   optionIds: readonly string[],
   serverLine: QuoteLine | undefined,
@@ -539,8 +580,26 @@ function extrasOf(
   return [menu.kind === 'ready' ? 'Extras gewählt' : 'Extras gewählt, Karte nicht geladen'];
 }
 
+// Weggelassenes einer Position als „− Name“: aus der Karte, sonst aus der Rechnung des Servers, sonst ein
+// Hinweis — nie still nichts, wenn etwas weggelassen ist.
+export function removalsOf(
+  item: OrderingMenuItem | undefined,
+  removedIngredientIds: readonly string[],
+  serverLine: QuoteLine | undefined,
+  menu: MenuState,
+): readonly string[] {
+  if (removedIngredientIds.length === 0) return [];
+  if (item !== undefined) return removalLabels(item, removedIngredientIds);
+  if (serverLine !== undefined && serverLine.removals_snapshot.length > 0) {
+    return serverLine.removals_snapshot.map((removal) => `− ${removal.name}`);
+  }
+  return [
+    menu.kind === 'ready' ? 'Zutaten weggelassen' : 'Zutaten weggelassen, Karte nicht geladen',
+  ];
+}
+
 // Stand eines Treffers ohne Größen aus der Karte.
-function hitStateText(menu: MenuState): string {
+export function hitStateText(menu: MenuState): string {
   if (menu.kind === 'ready') return 'nicht auf der geladenen Karte';
   if (menu.kind === 'loading') return 'Karte wird geladen';
   return 'Karte nicht geladen';
@@ -551,22 +610,26 @@ const SHEET_WITHOUT_MENU_TEXT = 'Extras und Notiz erst, wenn die Karte geladen i
 
 // Name einer Position: aus der Karte, sonst aus der Rechnung des Servers, sonst ein Platzhalter, der den
 // Stand nennt.
-function lineLabel(
+export function lineLabel(
   entry: MenuEntry | undefined,
   serverLine: QuoteLine | undefined,
   menu: MenuState,
 ): string {
-  if (entry !== undefined) return `${itemLabel(entry.item)}, ${entry.variant.name}`;
+  if (entry !== undefined) {
+    const size = shownVariantName(entry.variant.name);
+    return size === null ? itemLabel(entry.item) : `${itemLabel(entry.item)}, ${size}`;
+  }
   if (serverLine !== undefined) {
     const name = itemLabel({ item_number: serverLine.item_number, name: serverLine.item_name });
-    return serverLine.variant_name === null ? name : `${name}, ${serverLine.variant_name}`;
+    const size = shownVariantName(serverLine.variant_name);
+    return size === null ? name : `${name}, ${size}`;
   }
   if (menu.kind === 'ready') return 'Artikel nicht mehr auf der Karte';
   if (menu.kind === 'loading') return 'Artikel (Karte wird geladen)';
   return 'Artikel (Karte nicht geladen)';
 }
 
-function useMenu(api: NewOrderApi, onSessionExpired: () => void) {
+export function useMenu(api: NewOrderApi, onSessionExpired: () => void) {
   const [state, setState] = useState<MenuState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const onExpiredRef = useRef(onSessionExpired);
@@ -604,7 +667,7 @@ function useMenu(api: NewOrderApi, onSessionExpired: () => void) {
 }
 
 // Orte des Liefergebiets, einmal je Seite geladen (wie die Karte); ohne Orte keine Ortswahl.
-function usePlaces(api: NewOrderApi, onSessionExpired: () => void) {
+export function usePlaces(api: NewOrderApi, onSessionExpired: () => void) {
   const [state, setState] = useState<PlacesState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const onExpiredRef = useRef(onSessionExpired);
@@ -651,6 +714,7 @@ type FocusTarget =
   | { readonly category: string }
   | { readonly field: CustomerField }
   | { readonly address: AddressErrorField }
+  | { readonly preorder: PreorderField }
   | { readonly tab: DraftStep }
   | 'search'
   | 'ticket'
@@ -830,6 +894,7 @@ function DraftPage({
   const connectionReason = connectionReasonOf(connection);
   const menuHeadingId = useId();
   const createWhyId = useId();
+  const nextWhyId = useId();
   const outageId = useId();
   // Jede Ansage ist ein neuer Textknoten, damit auch eine Wiederholung angesagt wird.
   const [said, setSaid] = useState<{ readonly text: string; readonly key: number } | null>(null);
@@ -854,23 +919,30 @@ function DraftPage({
   const [opening, setOpening] = useState(() => nextOpeningKnown(null, preview.state));
   const nextOpening = nextOpeningKnown(opening, preview.state);
   if (nextOpening !== opening) setOpening(nextOpening);
+  const closedNow = nextOpening !== null;
+  const when = whenOf(draft.time, closedNow);
+  // Bei geschlossenem Restaurant geht nur die Vorbestellung: Eine Dauer sperrt, eine Wunschzeit prüft der Server.
   const closedReason =
-    nextOpening === null ? null : closedBlockText(nextOpening.reopensAt, timezone, now());
+    nextOpening === null || when === 'preorder'
+      ? null
+      : closedBlockText(nextOpening.reopensAt, timezone, now());
+  const today = todayIn(now(), timezone);
   // Wechsel nach geschlossen: einmal mit der Uhrzeit ansagen, gleich bei welcher Bestellart. Was beim
   // Einhängen schon galt, ist bekannt. Die Rückkehr sagen die Summe bzw. der Satz zur Lieferung an.
-  const [closedSaid, setClosedSaid] = useState(nextOpening !== null);
-  if (closedSaid !== (nextOpening !== null) && connection !== 'checking') {
-    setClosedSaid(nextOpening !== null);
-    if (closedReason !== null) {
-      setSaid((last) => ({ text: closedReason, key: (last?.key ?? 0) + 1 }));
+  const [closedSaid, setClosedSaid] = useState(closedNow);
+  if (closedSaid !== closedNow && connection !== 'checking') {
+    setClosedSaid(closedNow);
+    if (nextOpening !== null) {
+      const text = closedBlockText(nextOpening.reopensAt, timezone, now());
+      setSaid((last) => ({ text, key: (last?.key ?? 0) + 1 }));
     }
   }
   // Solange geschlossen ist, fragt die Seite wieder: zur genannten Öffnung, sonst gilt der stehende
   // Zettel erst, wenn jemand ihn ändert. Der Knopf bliebe gesperrt, obwohl längst geöffnet ist.
   const { retry: retryPreview } = preview;
   const closedAnswer =
-    preview.state.kind === 'ready' && !preview.state.preview.quote.open
-      ? preview.state.preview.quote
+    preview.state.kind === 'ready' && !preview.state.preview.time.now.open
+      ? preview.state.preview.time.now
       : null;
   useEffect(() => {
     if (closedAnswer === null) return;
@@ -904,6 +976,8 @@ function DraftPage({
   const floorRef = useRef<HTMLInputElement>(null);
   const placeRef = useRef<HTMLSelectElement>(null);
   const placeReadOnlyRef = useRef<HTMLInputElement>(null);
+  const preorderDateRef = useRef<HTMLInputElement>(null);
+  const preorderClockRef = useRef<HTMLInputElement>(null);
   // Nach dem ersten Versuch, ohne Ort anzulegen, steht die Meldung am Ort.
   const [addressTried, setAddressTried] = useState(false);
   const pendingFocusRef = useRef<FocusTarget | null>(null);
@@ -1095,6 +1169,8 @@ function DraftPage({
       awaitLineFocusRef.current = true;
     } else if (isPlaceError(error)) {
       pendingFocusRef.current = { address: 'place' };
+    } else if (error === 'requested_time_past' || (error === 'closed' && when === 'preorder')) {
+      pendingFocusRef.current = { preorder: 'clock' };
     } else if (error === 'below_minimum_order') {
       // Wie „Artikel ergänzen“: in den Schritt „Artikel“ (setzt der Entwurf), Fokus ins Suchfeld.
       pendingFocusRef.current = 'search';
@@ -1136,6 +1212,10 @@ function DraftPage({
     }
     if (target === 'search') {
       searchInputRef.current?.focus();
+      return;
+    }
+    if ('preorder' in target) {
+      (target.preorder === 'date' ? preorderDateRef : preorderClockRef).current?.focus();
       return;
     }
     if ('address' in target) {
@@ -1223,6 +1303,23 @@ function DraftPage({
   }, [sheetOpen]);
   useEffect(() => () => onCoverRef.current?.(false), []);
 
+  // Geschlossen und noch nichts gewählt: Die Vorbestellung ist vorgewählt, das Datum steht auf heute. Über den
+  // Entwurf, damit die Vorschau schon nach der Wunschzeit fragt.
+  useEffect(() => {
+    if (!closedNow || draft.time.when !== null) return;
+    const edit = chooseWhen(draft, 'preorder', today);
+    if (edit.ok) onDraftChange(draft, edit.draft);
+  }, [closedNow, draft, today, onDraftChange]);
+
+  // Neu geladene Zonen: Der Entwurf übernimmt Name und PLZ seiner Zone (gleiche ID), damit Anzeige und Sendung
+  // übereinstimmen.
+  const listedPlaces = places.state.kind === 'ready' ? places.state.places : null;
+  useEffect(() => {
+    if (listedPlaces === null) return;
+    const next = withListedPlace(draft, listedPlaces);
+    if (next !== draft) onDraftChange(draft, next);
+  }, [listedPlaces, draft, onDraftChange]);
+
   const sendDraft = useCreateOrder(api, draft, {
     onBeginSend,
     onDraftUpdate,
@@ -1238,6 +1335,16 @@ function DraftPage({
     () => (menu.state.kind === 'ready' ? itemsById(menu.state.menu) : NO_ITEMS),
     [menu.state],
   );
+  // Nach jedem Laden der Karte: eine Wahl, deren Option oder Gruppe es nicht mehr gibt, fällt weg (ADR 0055).
+  useEffect(() => {
+    if (entries === NO_ENTRIES || isLocked(draft)) return;
+    const next = withKnownChoices(draft, (line) =>
+      entries
+        .get(line.variantId)
+        ?.item.choice_groups.flatMap((group) => group.choices.map((choice) => choice.id)),
+    );
+    if (next !== draft) onDraftChange(draft, next);
+  }, [entries, draft, onDraftChange]);
 
   // Stand der Suche einmal ansagen, nie mit dem Begriff: die Zahl der Treffer je Begriff (wieder bei
   // jedem Wechsel des Begriffs, auch zurück zu einem schon beantworteten), gebremst, gescheitert,
@@ -1317,15 +1424,28 @@ function DraftPage({
   };
   const lines: readonly TicketLine[] = draft.lines.map((line, index) => ({
     lineId: line.lineId,
-    label: labelOf(index),
+    // Die Wahl nur mit ihrem Namen hinter Gericht und Größe (ADR 0055).
+    label: [
+      labelOf(index),
+      ...choiceNamesOf(entries.get(line.variantId)?.item, line.choiceIds, serverLines?.[index]),
+    ].join(', '),
     quantity: line.quantity,
-    extras: extrasOf(
-      entries.get(line.variantId)?.item,
-      line.optionIds,
-      serverLines?.[index],
-      menu.state,
-    ),
+    extras: [
+      ...removalsOf(
+        entries.get(line.variantId)?.item,
+        line.removedIngredientIds,
+        serverLines?.[index],
+        menu.state,
+      ),
+      ...extrasOf(
+        entries.get(line.variantId)?.item,
+        line.optionIds,
+        serverLines?.[index],
+        menu.state,
+      ),
+    ],
     note: line.note.trim(),
+    open: openChoiceText(entries.get(line.variantId)?.item, line),
   }));
 
   const apply = (edit: DraftEdit): OrderDraft | null => {
@@ -1347,12 +1467,22 @@ function DraftPage({
       say(`${itemLabel(item)} ist ${UNAVAILABLE_TEXT}. Eine Alternative anbieten.`);
       return;
     }
-    const next = apply(addItem(draft, item.id, variant.id));
+    // Mit Pflicht-Auswahl (ADR 0055) immer eine neue Position, und das Blatt öffnet sich mit der Wahl oben.
+    const needsChoice = item.choice_groups.length > 0;
+    const next = apply(addItem(draft, item.id, variant.id, needsChoice));
     if (next === null) return;
     revealLineRef.current = changedLineId(draft.lines, next.lines);
     setBlockedItemId(null);
+    const opened = sheetForNewChoice(next, revealLineRef.current, item);
+    if (opened !== null) {
+      setSheet({ pieces: opened });
+      say(
+        `${itemLabel(item)} aufgenommen. ${articleCount(next)} Artikel.${choiceAskAfterAdd(item)}`,
+      );
+      return;
+    }
     // Mit der Zahl der Artikel, nie mit einem Betrag (den nennt nur der Server).
-    say(`${itemLabel(item)}, ${variant.name} aufgenommen. ${articleCount(next)} Artikel`);
+    say(`${withSize(itemLabel(item), variant.name)} aufgenommen. ${articleCount(next)} Artikel`);
     // Treffer bleiben stehen (zweiter Tipp, andere Größe); wer weitertippt, ersetzt den Begriff.
     if (fromSearch) {
       searchInputRef.current?.focus();
@@ -1570,19 +1700,26 @@ function DraftPage({
 
   const { submission } = draft;
   const locked = isLocked(draft);
+  // Eine offene Pflicht-Auswahl sperrt „Weiter“ und das Anlegen (ADR 0055).
+  const choiceBlock = choiceBlockText(draft.lines, (line) => entries.get(line.variantId)?.item);
   const sending = submission.kind === 'sending';
   // Ein abgeschickter Entwurf steht immer im Schritt „Kunde“: dort stehen Hinweis und „Erneut versuchen“.
   const step: DraftStep = submission.kind === 'editing' ? draft.step : 'customer';
   // Bei Lieferung umfasst Schritt 2 auch Adresse und Ort.
   const delivery = draft.orderType === 'delivery';
 
-  // Ein Reiter ist gesperrt, solange der Entwurf abgeschickt ist.
-  const tabBlocked = (candidate: DraftStep): boolean => candidate !== step && locked;
+  // Ein Reiter ist gesperrt, solange der Entwurf abgeschickt ist; „Kunde“ auch, solange eine Wahl offen ist (ADR 0055).
+  const tabBlocked = (candidate: DraftStep): boolean =>
+    candidate !== step && (locked || (candidate === 'customer' && choiceBlock !== null));
 
   const goToStep = (next: DraftStep, focus: FocusTarget) => {
     if (next === step) return;
     if (locked) {
       say(LIMIT_TEXT.locked);
+      return;
+    }
+    if (next === 'customer' && choiceBlock !== null) {
+      say(choiceBlock);
       return;
     }
     if (onDraftChange(draft, setStep(draft, next))) pendingFocusRef.current = focus;
@@ -1608,6 +1745,45 @@ function DraftPage({
     }
     goToStep(next, { tab: next });
   };
+  // Antwort des Servers zur Zeit. Bleibt stehen, solange neu gerechnet wird, aber nur für dieselbe Bestellart und
+  // denselben Ort: Sonst stünde kurz das Raster oder der Zonenwert der anderen Wahl da.
+  const timeKey = `${draft.orderType}|${draft.address.place?.zone_id ?? ''}`;
+  const [timeKnown, setTimeKnown] = useState<{
+    readonly key: string;
+    readonly choice: OrderTimeChoice;
+    readonly zoneName: string | null;
+  } | null>(null);
+  if (preview.state.kind === 'ready' && timeKnown?.choice !== preview.state.preview.time) {
+    const { quote, time } = preview.state.preview;
+    const zone =
+      quote.order_type === 'delivery' &&
+      quote.open &&
+      !isAwaitingPlace(quote.delivery) &&
+      quote.delivery.ok
+        ? quote.delivery.terms.zone_name
+        : null;
+    setTimeKnown({ key: timeKey, choice: time, zoneName: zone });
+  }
+  const timeChoice = timeKnown?.key === timeKey ? timeKnown.choice : null;
+  const zoneName = timeKnown?.key === timeKey ? timeKnown.zoneName : null;
+  const preselectedMinutes = timeChoice?.preselected_minutes ?? null;
+  const requestedState =
+    preview.state.kind === 'ready' ? preview.state.preview.time.requested : null;
+  const preorderText = requestedText({
+    state: requestedState,
+    date: draft.time.date,
+    clock: draft.time.clock,
+    timezone,
+    checking: preview.state.kind === 'ready' || preview.state.kind === 'pending',
+  });
+  const preorderBlock = when === 'preorder' ? preorderText.block : null;
+  const chosenMinutes = chosenMinutesOf(draft.time, preselectedMinutes);
+  const timeHint =
+    when === 'preorder'
+      ? preorderHint(draft.time.date, draft.time.clock, today)
+      : chosenMinutes === null
+        ? null
+        : durationHint(draft.orderType, chosenMinutes);
   const placeMissing = delivery && draft.address.place === null;
   const unavailableLine =
     preview.state.kind === 'ready' ? unavailableIndexOf(preview.state.preview) : null;
@@ -1621,15 +1797,19 @@ function DraftPage({
       ? blockOf(connectionReason)
       : draft.lines.length === 0
         ? blockOf(NO_ITEMS_TEXT)
-        : closedReason !== null
-          ? blockOf(closedReason)
-          : placeMissing
-            ? blockOf(PLACE_MISSING_TEXT)
-            : unavailableLine !== null
-              ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
-              : preview.state.kind === 'ready'
-                ? deliveryBlockOf(preview.state.preview)
-                : null;
+        : choiceBlock !== null
+          ? blockOf(choiceBlock)
+          : closedReason !== null
+            ? blockOf(closedReason)
+            : preorderBlock !== null
+              ? blockOf(preorderBlock)
+              : placeMissing
+                ? blockOf(PLACE_MISSING_TEXT)
+                : unavailableLine !== null
+                  ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
+                  : preview.state.kind === 'ready'
+                    ? deliveryBlockOf(preview.state.preview)
+                    : null;
   const blockReason = block?.shown ?? null;
   // Unter dem Mindestbestellwert, laut Vorschau oder letzter sicherer Ablehnung: Anlegen nur als
   // Ausnahme. Der Hinweis am Knopf nennt den Mindestwert nur aus der Vorschau.
@@ -1689,6 +1869,32 @@ function DraftPage({
     apply(setCustomerField(draft, field, value));
   };
 
+  const changeWhen = (next: 'minutes' | 'preorder') => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    apply(chooseWhen(draft, next, today));
+    say(next === 'preorder' ? 'Vorbestellung' : 'Dauer');
+  };
+
+  const changeMinutes = (minutes: number) => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    apply(chooseMinutes(draft, minutes));
+    say(minutesLabel(minutes));
+  };
+
+  const changePreorder = (field: PreorderField, value: string) => {
+    if (locked) {
+      say(LIMIT_TEXT.locked);
+      return;
+    }
+    apply(setPreorderField(draft, field, value));
+  };
+
   const changeAddress = (field: AddressField, value: string) => {
     if (locked) {
       say(LIMIT_TEXT.locked);
@@ -1704,8 +1910,8 @@ function DraftPage({
   const placeChanged = () => {
     setStatusSaid(NOTHING_SAID_STATUS);
     setSaid(null);
-    // Ist geschlossen, prüft der Server kein Liefergebiet.
-    placeCheckRef.current = draft.lines.length > 0 && nextOpening === null;
+    // Ist geschlossen, prüft der Server kein Liefergebiet; bei einer Vorbestellung gilt die Wunschzeit.
+    placeCheckRef.current = draft.lines.length > 0 && (nextOpening === null || when === 'preorder');
   };
 
   const choosePlace = (place: DeliveryPlace | null) => {
@@ -1720,7 +1926,7 @@ function DraftPage({
     }
     setStatusSaid(NOTHING_SAID_STATUS);
     placeCheckRef.current = false;
-    say('Kein Ort gewählt.');
+    say('Keine Zone gewählt.');
   };
 
   // Straßenvorschlag übernehmen: Straße und, wenn eindeutig, der Ort aus der Ortsliste. Ändert sich
@@ -1777,7 +1983,10 @@ function DraftPage({
           : draft.manualTotalCents === null
             ? charge.computed_total_cents
             : null;
-    const refused = sendDraft(payable, waive ? { waiveMinimumOrder: true } : {});
+    const refused = sendDraft(payable, {
+      ...(waive ? { waiveMinimumOrder: true } : {}),
+      ...(preselectedMinutes === null ? {} : { preselectedMinutes }),
+    });
     switch (refused) {
       case null:
         say(text);
@@ -1794,6 +2003,7 @@ function DraftPage({
       // Zettel, Adresse), läuft gerade, ist angelegt oder vom Vortag.
       case 'no_items':
       case 'address':
+      case 'time':
       case 'sending':
       case 'created':
       case 'carried':
@@ -1815,7 +2025,9 @@ function DraftPage({
       say(block.said);
       // Ist geschlossen, hilft kein Feld und keine Position: Es gibt nichts, wohin der Fokus führen könnte.
       if (draft.lines.length === 0 || closedReason !== null) return;
-      if (placeMissing) {
+      if (preorderBlock !== null) {
+        pendingFocusRef.current = { preorder: preorderText.field === 'date' ? 'date' : 'clock' };
+      } else if (placeMissing) {
         setAddressTried(true);
         pendingFocusRef.current = { address: 'place' };
       } else if (delivery && previewRejectsPlace(preview.state)) {
@@ -1900,6 +2112,8 @@ function DraftPage({
           focusHeading={createdHere || focusNotice}
           previewTotalCents={submission.submittedTotal}
           createdDuringOutage={openDuringOutage}
+          timezone={timezone}
+          nowMs={now()}
           onSessionExpired={onSessionExpired}
           onNewOrder={onNewOrder}
           onShowOverview={onShowOverview}
@@ -1974,7 +2188,7 @@ function DraftPage({
       <div className="note note--error">
         <NoteIcon />
         <div>
-          <b tabIndex={-1}>Nicht angelegt: {rejectionReason(rejection)}</b>
+          <b tabIndex={-1}>Nicht angelegt: {rejectionReason(rejection, when === 'preorder')}</b>
         </div>
       </div>
     );
@@ -2004,10 +2218,23 @@ function DraftPage({
       </div>
       {step === 'items' ? (
         <>
+          {choiceBlock === null ? null : (
+            <p className="blocked" id={nextWhyId}>
+              {choiceBlock}
+            </p>
+          )}
           <button
             type="button"
             className="btn btn--primary btn--big ticket__next"
-            onClick={() => goToStep('customer', 'step')}
+            aria-disabled={choiceBlock === null ? undefined : true}
+            aria-describedby={choiceBlock === null ? undefined : nextWhyId}
+            onClick={() => {
+              if (choiceBlock !== null) {
+                say(choiceBlock);
+                return;
+              }
+              goToStep('customer', 'step');
+            }}
           >
             <span>
               Weiter<span className="next__more">: {stepLabel('customer', draft.orderType)}</span>
@@ -2153,7 +2380,7 @@ function DraftPage({
               })}
             </div>
             <span id={tabWhyId} className="visually-hidden">
-              {LIMIT_TEXT.locked}
+              {locked ? LIMIT_TEXT.locked : (choiceBlock ?? '')}
             </span>
           </div>
           {narrow && phoneField !== null ? <div className="entry__phone">{phoneField}</div> : null}
@@ -2237,12 +2464,38 @@ function DraftPage({
                           onRetryPlaces={retryPlaces}
                           onMoreItems={moreItems}
                           offline={offline}
-                          closed={nextOpening !== null}
+                          closed={
+                            when === 'preorder'
+                              ? preview.state.kind === 'ready' && !preview.state.preview.quote.open
+                              : nextOpening !== null
+                          }
                         />
                       ),
                     }
                   : { orderType: draft.orderType })}
                 customer={draft.customer}
+                time={
+                  <TimeSection
+                    orderType={draft.orderType}
+                    time={draft.time}
+                    when={when}
+                    choice={timeChoice}
+                    zoneName={zoneName}
+                    closedText={
+                      nextOpening === null
+                        ? null
+                        : closedDetailText(nextOpening.reopensAt, timezone, now())
+                    }
+                    preorderText={preorderText}
+                    today={today}
+                    locked={locked}
+                    dateRef={preorderDateRef}
+                    clockRef={preorderClockRef}
+                    onWhen={changeWhen}
+                    onMinutes={changeMinutes}
+                    onPreorderField={changePreorder}
+                  />
+                }
                 nameOptional={!nameExpected}
                 locked={locked}
                 errors={fieldErrorsOf(rejection)}
@@ -2272,6 +2525,7 @@ function DraftPage({
           onEditLine={locked ? undefined : openLine}
           editHint={step === 'items'}
           reasonNamedBeside={step === 'customer'}
+          timeHint={timeHint}
           manualTotal={{
             onEdit: manualTotal.facts === null ? undefined : manualTotal.open,
             setWithoutSum: manualTotal.setWithoutSum,

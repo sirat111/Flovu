@@ -39,13 +39,14 @@
     return `<nav class="nav" aria-label="Ansichten"><div class="seg">${views}${who}</div></nav>`;
   };
 
+  // `back`: Standard zurück zur Übersicht; `{ label, act }` führt per Handlung zurück (z. B. ins Protokoll).
   const head = ({ title, sub = '', back = true }) => `
     <header class="top">
-      <div class="brand">${LOGO}<span class="brand__word">fluvo</span><span class="visually-hidden">, Inhaber</span></div>
+      ${window.fluvoBrand(LOGO, 'Inhaber')}
       <p class="top__meta"><b>Pizzeria Beispiel</b> · Inhaber Sven · Fr 16.10. · 19:42</p>
     </header>
     <div class="page__title">
-      ${back ? `<a class="btn page__back" href="${link('inhaber-uebersicht')}">${I('chevron')}Übersicht</a>` : ''}
+      ${back && typeof back === 'object' ? `<a class="btn page__back" href="#" data-act="${back.act}" data-focus-key="${back.act}">${I('chevron')}${esc(back.label)}</a>` : back ? `<a class="btn page__back" href="${link('inhaber-uebersicht')}">${I('chevron')}Übersicht</a>` : ''}
       <h1>${esc(title)}</h1>
       ${sub ? `<p class="page__sub">${esc(sub)}</p>` : ''}
     </div>`;
@@ -73,9 +74,10 @@
     return `<button type="button" class="btn" data-act="${act}" ${attrs} data-focus-key="${esc(key)}" aria-pressed="${Boolean(on)}"${why ? ` aria-disabled="true" data-why="${esc(why)}"` : ''}>${on ? I('check') : ''}${esc(label)}${why ? `<span class="visually-hidden">. Gesperrt. ${esc(why)}</span>` : ''}</button>`;
   };
 
-  const field = ({ id, label, value = '', hint, error, opt, type = 'text', inputmode, bind, area = false, maxlength, describedBy }) => {
+  // `readonly`: sichtbar und vorlesbar, aber gerade nicht änderbar (etwa während einer Rückfrage).
+  const field = ({ id, label, value = '', hint, error, opt, type = 'text', inputmode, bind, area = false, maxlength, describedBy, readonly = false }) => {
     const desc = [hint && `${id}-hint`, error && `${id}-err`, describedBy].filter(Boolean).join(' ');
-    const common = `class="field__input${area ? ' field__input--area' : ''}" id="${id}" data-focus-key="${id}" data-bind="${bind ?? id}"${maxlength ? ` maxlength="${maxlength}"` : ''}${desc ? ` aria-describedby="${desc}"` : ''}${error ? ' aria-invalid="true"' : ''}`;
+    const common = `class="field__input${area ? ' field__input--area' : ''}" id="${id}" data-focus-key="${id}" data-bind="${bind ?? id}"${maxlength ? ` maxlength="${maxlength}"` : ''}${desc ? ` aria-describedby="${desc}"` : ''}${error ? ' aria-invalid="true"' : ''}${readonly ? ' readonly aria-readonly="true"' : ''}`;
     return `<div class="field">
       <label class="field__label" for="${id}">${esc(label)}${opt ? ' <span class="field__opt">· freiwillig</span>' : ''}</label>
       ${area ? `<textarea ${common} rows="2">${esc(value)}</textarea>` : `<input ${common} type="${type}"${inputmode ? ` inputmode="${inputmode}"` : ''} value="${esc(value)}" autocomplete="off" />`}

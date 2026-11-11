@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import { OrderIdSchema } from './order-id.js';
 import { actorKindOf, ActorSchema } from './actor.js';
 import { DeliveryAddressWithGapsSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { NonNegativeCentsSchema, type Cents } from './money.js';
 import { OrderStatusSchema } from './order-status.js';
 import { ChannelSchema } from './order-type.js';
+import { ConfirmedMinutesSchema, refineOneTime, RequestedTimeSchema } from './order-time.js';
+import { multiLineText, singleLineText } from './street.js';
 
 // Alle Kanaele rufen dieselbe Form auf; `channel` ist nur Information fuers Ereignis.
 //
@@ -23,6 +26,10 @@ export const MAX_UNIT_PRICE_CENTS: Cents = 100_000;
 export const MAX_ORDER_TOTAL_CENTS: Cents = 1_000_000;
 export const MAX_POSITION_QUANTITY = 99;
 export const MAX_POSITION_OPTIONS = 10;
+// Pflicht-Auswahl am Gericht (ADR 0055): hoechstens so viele Wahlgruppen je Gericht, so viele Optionen je Gruppe.
+export const MAX_CHOICE_GROUPS = 5;
+export const MAX_CHOICES_PER_GROUP = 20;
+export const MAX_POSITION_REMOVALS = 20;
 
 // Begrenzen die Klasse-a-Spalten gegen Aufblaehung durch die KI oder einen fehlerhaften Aufrufer.
 export const MAX_CONTACT_NAME_LENGTH = 100;
@@ -53,7 +60,26 @@ const CreateOrderItemSchema = z
       })
       .readonly()
       .optional(),
-    note: z.string().trim().min(1).max(MAX_POSITION_NOTE_LENGTH).optional(),
+    // Pflicht-Auswahl: je Wahlgruppe des Gerichts genau eine Option, nur die IDs, nie der Aufpreis (ADR 0055).
+    choice_ids: z
+      .array(z.uuid())
+      .max(MAX_CHOICE_GROUPS)
+      .refine((ids) => new Set(ids).size === ids.length, {
+        message: 'choice_ids must not contain duplicates',
+      })
+      .readonly()
+      .optional(),
+    // „Ohne“: nur die Auswahl, nie der Ausgleich; den rechnet der Server (ADR 0049). Keine Personen-Ausnahme,
+    // darum ohne Akteur-Regel. Dieselbe Zutat zweimal waere ein Eingabefehler wie bei den Extras.
+    removed_ingredient_ids: z
+      .array(z.uuid())
+      .max(MAX_POSITION_REMOVALS)
+      .refine((ids) => new Set(ids).size === ids.length, {
+        message: 'removed_ingredient_ids must not contain duplicates',
+      })
+      .readonly()
+      .optional(),
+    note: multiLineText(MAX_POSITION_NOTE_LENGTH).optional(),
   })
   .strict();
 // `amendOrder` nimmt dieselbe Positions-Form.
@@ -72,9 +98,10 @@ const CreateOrderBaseShape = {
   // Klasse-a-Felder (ADR 0016) — landen nur in order_customer_details, nie im Ereignis. Rand-Leerraum
   // wird abgeschnitten, nur Leerraum ist keine Angabe (wie bei der Positionsnotiz). Die Rufnummer bleibt
   // sonst wie eingegeben (keine Normalisierung, Q70).
-  contact_name: z.string().trim().min(1).max(MAX_CONTACT_NAME_LENGTH).optional(),
-  contact_phone: z.string().trim().min(1).max(MAX_CONTACT_PHONE_LENGTH).optional(),
-  note: z.string().trim().min(1).max(MAX_NOTE_LENGTH).optional(),
+  // Steuer- und unsichtbare Zeichen wie bei den Adressfeldern; die Notiz darf Zeilenumbrueche tragen.
+  contact_name: singleLineText(MAX_CONTACT_NAME_LENGTH).optional(),
+  contact_phone: singleLineText(MAX_CONTACT_PHONE_LENGTH).optional(),
+  note: multiLineText(MAX_NOTE_LENGTH).optional(),
   // Tatsache der Eingangsschicht (die manuelle Annahme hat die Bestellung gesehen), nie aus `channel`
   // abgeleitet. Fehlt sie, ist die Bestellung nicht quittiert. Optional statt `.default(false)`, damit
   // das Feld im Eingabetyp nicht Pflicht wird.
@@ -82,6 +109,11 @@ const CreateOrderBaseShape = {
   // Gesamtpreis von Hand (ADR 0046): was der Kunde zahlt, bei Lieferung mit Gebuehr. Wer ihn setzen
   // darf, prueft die Union unten; ob er zur Rechnung passt, der Kern.
   manual_total_cents: NonNegativeCentsSchema.optional(),
+  // Zugesagte Dauer aus dem Raster der Bestellart (FA-05 Schritt 5); ob sie passt, prueft der Kern. Fehlt sie,
+  // traegt die Bestellung keine Zeit.
+  confirmed_minutes: ConfirmedMinutesSchema.optional(),
+  // Wunschzeit einer Vorbestellung (FA-05 1c): Wanduhr des Restaurants; schliesst die Dauer aus.
+  requested_time: RequestedTimeSchema.optional(),
 } as const;
 
 // `.strict()` lehnt bei Abholen/Mitnehmen ein mitgeschicktes `delivery_address` ab.
@@ -117,6 +149,7 @@ export const CreateOrderInputSchema = z
     CreateOrderDeliveryInputSchema,
   ])
   .superRefine((input, ctx) => {
+    refineOneTime(input, ctx);
     const exceptions: Array<{ readonly path: readonly string[]; readonly message: string }> = [];
     if (input.order_type === 'delivery' && input.waive_minimum_order === true) {
       exceptions.push({
@@ -166,6 +199,9 @@ export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 //    still 0 EUR zu berechnen.
 //  - manual_total_exceeds_limit: der gesetzte Gesamtpreis liegt ueber der Summengrenze je Bestellung
 //    (ADR 0048); die Form des Betrags prueft das Schema (`invalid_input`).
+//  - requested_time_past: die Wunschzeit liegt nicht in der Zukunft (FA-05 1c).
+//  - choice_missing / choice_conflict: einer Wahlgruppe des Gerichts fehlt die Wahl, oder zwei Optionen derselben
+//    Gruppe sind gewaehlt (ADR 0055).
 export const CreateOrderErrorSchema = z.enum([
   'invalid_input',
   'not_found',
@@ -176,13 +212,16 @@ export const CreateOrderErrorSchema = z.enum([
   'delivery_unavailable',
   'price_missing',
   'manual_total_exceeds_limit',
+  'requested_time_past',
+  'choice_missing',
+  'choice_conflict',
 ]);
 export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
 
 const CreateOrderOkSchema = z
   .object({
     ok: z.literal(true),
-    order_id: z.uuid(),
+    order_id: OrderIdSchema,
     order_number: z.string(),
     // Neu angelegt ist sie `received`; ein spaeter Replay liefert den aktuellen Status.
     status: OrderStatusSchema,

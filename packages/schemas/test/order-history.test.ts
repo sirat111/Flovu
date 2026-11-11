@@ -44,6 +44,12 @@ const ADDRESS_COMPLETED = {
   actor_kind: 'staff',
   reason_code: null,
 } as const;
+const NOTE_CHANGED = {
+  type: 'order.note_changed',
+  occurred_at: AT,
+  actor_kind: 'staff',
+  reason_code: null,
+} as const;
 const DELIVERED = {
   type: 'order.delivered',
   occurred_at: AT,
@@ -74,6 +80,7 @@ const ALL = [
   ACKNOWLEDGED,
   AMENDED,
   ADDRESS_COMPLETED,
+  NOTE_CHANGED,
   DELIVERED,
   HANDED_OVER,
   ENDED_UNPAID,
@@ -165,6 +172,7 @@ describe('OrderHistoryEntrySchema', () => {
       ACKNOWLEDGED,
       AMENDED,
       ADDRESS_COMPLETED,
+      NOTE_CHANGED,
       DELIVERED,
       HANDED_OVER,
     ]) {
@@ -267,6 +275,8 @@ const ALLOWED_ENTRY_FIELDS = [
   'revision',
   'manual_total',
   'manual_total_cleared',
+  // Namen aus der Karte, eingefroren je Fassung: keine Personendaten, kein Freitext, kein Betrag (ADR 0049).
+  'removed_ingredients',
 ];
 const FORBIDDEN_FIELD = /_cents$|actor_id|payload|name|phone|note/;
 

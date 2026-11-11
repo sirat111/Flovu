@@ -22,7 +22,7 @@ import {
   connectMigrator,
   type DbClient,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedOpeningHours,
   seedOrderableItem,
@@ -108,22 +108,18 @@ describe('createOrder — a delivery without street or house number', () => {
   beforeAll(async () => {
     migrator = await connectMigrator();
     a = await seedFixture('A', FEE);
-    const districtZone = await seedDeliveryZone(migrator, a.tenantId, {
-      name: 'Zone Süd-Viertel (erfunden)',
+    // Zwei Zonen auf derselben PLZ; die Zone heisst wie der Ortsteil der Adresse (ADR 0053).
+    await seedDeliveryZone(migrator, a.tenantId, {
+      name: DISTRICT,
+      postalCode: POSTAL_WITH_DISTRICT,
       deliveryFeeCents: DISTRICT_FEE,
       minOrderCents: MIN_ORDER,
     });
-    await seedDeliveryZoneArea(migrator, a.tenantId, districtZone, {
+    await seedDeliveryZone(migrator, a.tenantId, {
+      name: 'Nord-Viertel (erfunden)',
       postalCode: POSTAL_WITH_DISTRICT,
-      district: DISTRICT,
-    });
-    const wholePostalZone = await seedDeliveryZone(migrator, a.tenantId, {
-      name: 'Zone ganze PLZ (erfunden)',
       deliveryFeeCents: FEE,
       minOrderCents: MIN_ORDER,
-    });
-    await seedDeliveryZoneArea(migrator, a.tenantId, wholePostalZone, {
-      postalCode: POSTAL_WITH_DISTRICT,
     });
   });
 
@@ -142,7 +138,7 @@ describe('createOrder — a delivery without street or house number', () => {
       deliveryFeeCents: fee,
       minOrderCents: MIN_ORDER,
     });
-    await seedDeliveryZoneArea(migrator, tenant.id, zoneId, { postalCode: POSTAL });
+    await seedDeliveryZonePostalCode(migrator, tenant.id, zoneId, POSTAL);
     await seedOpeningHours(migrator, tenant.id, {
       weekday: 2,
       openTime: '11:00',
@@ -360,7 +356,7 @@ describe('createOrder — a delivery without street or house number', () => {
       });
     });
 
-    it('the district still picks the more specific zone', async () => {
+    it('the district still picks the zone of that name on a shared postal code', async () => {
       const id = await createdId(
         a,
         input(a, { postal_code: POSTAL_WITH_DISTRICT, city_district: DISTRICT }),
@@ -657,9 +653,7 @@ describe('createOrder — a delivery without street or house number', () => {
     it('a postal code only the other tenant delivers to is outside the delivery area', async () => {
       const first = await seedFixture('Gebiet-A', FEE);
       const second = await seedFixture('Gebiet-B', FEE_OF_B);
-      await seedDeliveryZoneArea(migrator, second.tenantId, second.zoneId, {
-        postalCode: POSTAL_OF_B_ONLY,
-      });
+      await seedDeliveryZonePostalCode(migrator, second.tenantId, second.zoneId, POSTAL_OF_B_ONLY);
       const before = await writtenCounts(first.tenantId);
 
       expect(await create(first, input(first, { postal_code: POSTAL_OF_B_ONLY }))).toEqual({

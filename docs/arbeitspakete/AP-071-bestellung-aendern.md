@@ -1,14 +1,14 @@
 # AP-071 · Angelegte Bestellung ändern
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-05
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-05 · **Zuletzt geändert:** 2026-11-06
 - **Herkunft:** Auftrag Sirat (Scheibe 11 aus Epic AP-060, Datei angelegt 2026-11-05)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
-- **Phase:** —
+- **Phase:** Sichern
 - **Rang:** 2.8935 — Nutzen: Ohne diese Scheibe heißt jede Änderung stornieren und neu aufnehmen; Sirat 2026-11-05: vor „Ohne“ (AP-075)
 - **Epic:** AP-060
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** 2026-11-06
 
 ## Ziel
 
@@ -16,7 +16,7 @@
 
 Der Server kann das schon (`POST /api/orders/:id/amend`, neue Fassung statt Überschreiben). In der App fehlt der Weg: Stornieren und Adresse nachtragen gibt es, Positionen ändern nicht. Vorlage ist der Bearbeiten-Modus im Prototyp (AP-042).
 
-**Vorführung:** Eine Lieferung in der Übersicht öffnen, ein Gericht tauschen, die Summe kommt neu vom Server, speichern. Der Verlauf auf „Heute“ zeigt die Änderung mit alter und neuer Summe.
+**Vorführung:** Eine Lieferung in der Übersicht öffnen, ein Gericht tauschen, die Summe kommt neu vom Server, speichern. Die Bestätigung zeigt „Summe alt → neu“, der Verlauf auf „Heute“ zeigt „Geändert (Fassung 2)“, ohne Betrag (ADR 0048 §7).
 
 ## Einordnung
 
@@ -26,13 +26,13 @@ Der Server kann das schon (`POST /api/orders/:id/amend`, neue Fassung statt Übe
 
 ## Abnahmekriterien
 
-- [ ] Positionen einer offenen Bestellung lassen sich in der App ändern und die Bestellart wechseln; es entsteht eine neue Fassung, Status bleibt `received`.
-- [ ] Summen nur vom Server; alte Summe verschwindet sofort nach jeder Änderung.
-- [ ] Liegt die Summe unter dem Mindestwert, warnt die App und speichert trotzdem (FA-11).
-- [ ] Adresse einer Lieferung lässt sich ändern, nicht nur fehlende Angaben nachtragen (Server-Lücke L63); Notiz lässt sich ändern (L64).
-- [ ] Doppeltipp und verlorene Antwort erzeugen genau eine Fassung; Zwei-Tenant-Test für jede neue Route.
-- [ ] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt; axe hell und dunkel.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
+- [x] Positionen einer offenen Bestellung lassen sich in der App ändern und die Bestellart wechseln; es entsteht eine neue Fassung, Status bleibt `received`.
+- [x] Summen nur vom Server; alte Summe verschwindet sofort nach jeder Änderung.
+- [x] Liegt die Summe unter dem Mindestwert, warnt die App und speichert trotzdem (FA-11).
+- [x] Adresse einer Lieferung lässt sich ändern, nicht nur fehlende Angaben nachtragen (Server-Lücke L63); Notiz lässt sich ändern (L64).
+- [x] Doppeltipp und verlorene Antwort erzeugen genau eine Fassung; Zwei-Tenant-Test für jede neue Route.
+- [x] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt; axe hell und dunkel.
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-06).
 
 ## Team
 
@@ -45,21 +45,34 @@ Der Server kann das schon (`POST /api/orders/:id/amend`, neue Fassung statt Übe
 
 ## Schritte
 
-Folgt in Phase 1 (`planner`).
+Plan von `planner` (2026-11-05), acht Schritte: Adressänderung belegen; `changeOrderNote`; Zettel aus der Bestellung bauen; Ändern-Ansicht; Bestellart; Adresse; Notiz-Blatt; e2e und Abgleich.
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 1 · Planen — Plan von `planner`; Sirat 2026-11-05: Kette ohne weitere Freigabe
+- [x] 2 · Testen zuerst — rot aus dem richtigen Grund: Notiz-Schema, Kern und Route, Zettel, Fassungsprüfung, Ansagen. Nicht sauber: Ein Teil der Ansichts-Tests und alle e2e-Fälle liefen erst nach der Umsetzung. Adressänderung war sofort grün, also Beleg statt Lücke
+- [x] 3 · Bauen — eigene Ansicht `apps/web-staff/src/amend/`, Befehl `changeOrderNote`, `expected_revision`; keine Migration
+- [x] 4 · Prüfen — `code-reviewer` (zweimal), `react-reviewer`, `a11y-architect`, `tenant-isolation-guard`, `database-reviewer`, `compliance-guard` ohne Vorwissen; Blocker: keine. Behoben: gewählter Reiter nur per Farbe; Summe und Mindestwert nicht angesagt; 320 px ungeprüft; zwei Geräte überschrieben sich still
+- [x] 5 · Verifizieren — `pnpm check` grün (5430 Unit/Web, 1926 DB), `pnpm test:e2e` 527 grün, `security-reviewer` ohne Blocker und Muss; Zwei-Tenant-Test für Route und Befehl
+- [x] 6 · Vorführen und Sichern — Sirat hat es am 2026-11-06 gesehen, ohne Einwand
 
 ## Braucht von Sirat
 
-Nichts vor dem Bau. Vorführung gesammelt nach der Kette.
+Vorführung gesammelt nach der Kette. Dabei bestätigen oder ändern:
+
+- Der Verlauf zeigt keine Beträge (ADR 0048 §7). Mit Beträgen wäre das ein Nachtrag zum ADR.
+- Nach einer fremden Änderung gibt es nur „Aktuellen Stand laden“ oder „Abbrechen“, kein „trotzdem speichern“.
+- Beim Ändern entfällt ein Gesamtpreis von Hand; die Ansicht sagt das vor dem Speichern.
 
 ## Ergebnis
 
-—
+Stand 2026-11-05: gebaut und verifiziert. Nachtrag in ADR 0022 (`changeOrderNote`, `expected_revision`).
+
+**Nur am Gerät prüfbar:** Zurück-Geste, Bildschirmtastatur, Vorleser, 200 % Zoom, Kontrastdesign.
+
+**Offen:**
+
+- Notiz und Adress-Nachtrag prüfen keine Fassung; zwei Geräte können nacheinander die Notiz ändern, beide stehen als Ereignis im Log.
+- Ohne Adressänderung friert `amendOrder` die Gebühr ein, die Vorschau rechnet die aktuelle. Das fällt nur auf, wenn sich der Zonenpreis geändert hat; die Bestätigung zeigt den echten Betrag.
+- Das Logo beim Ändern kommt mit AP-085.
+- Bewusst nicht gebaut: Rollen-Gate für Fahrer (kein Fahrer im Piloten), Ausnahme außerhalb des Liefergebiets (FA-11-T20), geänderter Bon.

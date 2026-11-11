@@ -14,6 +14,8 @@ import type { GetOrderDetailResult, OrderCommandResult, OrdersApi } from './api/
 import { App } from './App';
 import { DEVICE_TOKEN_STORAGE_KEY } from './device-token';
 import { formatBusinessDay } from './orders/format';
+import { chooseAnnahme } from './area/area.test-support';
+import { LINE_WITHOUT_REMOVALS } from './new-order/preview-fixtures.test-support';
 
 // Ein gesperrter Entwurf übersteht eine abgelaufene Sitzung: Ist der Ausgang des Anlegens unklar und
 // trifft „Erneut versuchen“ auf eine abgelaufene Sitzung (401), steht nach der neuen Anmeldung derselbe
@@ -29,6 +31,7 @@ const ALEX: PersonForDevice = {
 const SESSION: SessionInfo = {
   user: ALEX,
   signed_in_at: '2026-10-06T10:00:00.000Z',
+  tenant_id: '0d0d0d0d-0000-4000-8000-00000000a092',
   restaurant: { name: 'Pizzeria Vorführung (erfunden)' },
   timezone: 'Europe/Berlin',
   business_day: '2026-10-06',
@@ -54,6 +57,7 @@ const MENU = OrderingMenuSchema.parse({
             { id: '0d1d0d1d-0d1d-4d1d-8d1d-000000002302', name: 'groß', price_cents: 1150 },
           ],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -79,6 +83,7 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
           line_total_cents: 1150,
           tax_cents: 0,
           options_snapshot: [],
+          ...LINE_WITHOUT_REMOVALS,
         },
       ],
       item_totals: [{ item_id: '0d1d0d1d-0d1d-4d1d-8d1d-000000000023', total_cents: 1150 }],
@@ -89,6 +94,7 @@ const PREVIEW = OrderPreviewResponseSchema.parse({
   },
   verdict: { ok: true },
   contact_name_expected: true,
+  time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
   manual_total: null,
 });
 
@@ -101,10 +107,12 @@ const DETAIL = OrderDetailSchema.parse({
   acknowledged: true,
   is_preorder: false,
   is_test: false,
+  confirmed_minutes: null,
   delivery_address_pending: false,
   current_revision: 1,
   business_date: '2026-10-06',
   received_at: '2026-10-06T10:05:00.000Z',
+  due_at: null,
   subtotal_cents: 1150,
   total_cents: 1150,
   manual_total: null,
@@ -118,7 +126,17 @@ const DETAIL = OrderDetailSchema.parse({
 const emptyOrdersApi: OrdersApi = {
   async listOrders(view) {
     return view === 'open'
-      ? { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } }
+      ? {
+          status: 'ok',
+          view,
+          list: {
+            orders: [],
+            incomplete: [],
+            server_time: '2026-10-06T10:05:00.000Z',
+            preorder_highlight_minutes: 30,
+            truncated: false,
+          },
+        }
       : { status: 'ok', view, list: { orders: [], incomplete: [], truncated: false } };
   },
   async advanceOrder(): Promise<OrderCommandResult> {
@@ -436,6 +454,7 @@ describe('App: Kundenangaben über Personenwechsel und Neu-Einrichten', () => {
       target: { value: 'geraet-erfunden-neu' },
     });
     fireEvent.click(screen.getByRole('button', { name: /einrichten/i }));
+    await chooseAnnahme();
     await screen.findByRole('heading', { name: /Wer arbeitet jetzt/i });
     await signIn(/Aushilfe Alex/, ['1', '2', '3', '4']);
     fireEvent.click(headButton('Abholung'));

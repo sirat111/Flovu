@@ -8,7 +8,9 @@ import { ChannelSchema } from '../order-type.js';
 // Art des Ereignisses, den Zeitpunkt und die ART des Akteurs — nie dessen ID (Beschaeftigtendaten, Q10),
 // nie den Payload, nie Freitext. Aus dem Payload kommen nur feste Codes: Grund-Code bei Storno und
 // „nicht bezahlt", Fassungsnummer bei der Aenderung, Kanal bei der Anlage — und nur das Merkmal, dass
-// ein Gesamtpreis von Hand gesetzt oder beim Aendern verworfen wurde, nie ein Betrag (ADR 0048).
+// ein Gesamtpreis von Hand gesetzt oder beim Aendern verworfen wurde, nie ein Betrag (ADR 0048). Die Namen
+// weggelassener Zutaten kommen nicht aus dem Payload, sondern aus der eingefrorenen Fassung dieses Schritts:
+// Stammdaten der Karte, keine Personendaten und ohne Betrag (ADR 0049).
 //
 // Ein Grund-Code in der Verweisform `tenant_end_reason:<uuid>` passt in keine Variante und wird darum
 // heute ausgelassen (gemeldet, nicht still) — bewusst wie in Listen und Detail, die ihn ebenso nicht
@@ -21,6 +23,8 @@ export const OrderHistoryEventTypeSchema = OrderEventTypeSchema.extract([
   'order.acknowledged',
   'order.amended',
   'order.delivery_address_completed',
+  'order.note_changed',
+  'order.time_changed',
   'order.delivered',
   'order.handed_over',
   'order.ended_unpaid',
@@ -38,10 +42,15 @@ const base = {
   actor_kind: HistoryActorKindSchema,
 } as const;
 
+// Fehlt, wenn in dieser Fassung nichts weggelassen ist.
+const RemovedIngredients = z.array(z.string().min(1)).min(1).optional();
+
 const withoutReason = (
   type:
     | 'order.acknowledged'
     | 'order.delivery_address_completed'
+    | 'order.note_changed'
+    | 'order.time_changed'
     | 'order.delivered'
     | 'order.handed_over',
 ) => z.object({ type: z.literal(type), ...base, reason_code: z.null() }).strict();
@@ -55,6 +64,7 @@ export const OrderHistoryEntrySchema = z.discriminatedUnion('type', [
       // Fehlt, wenn das Ereignis keinen gueltigen Kanal traegt — statt geraten zu werden.
       channel: ChannelSchema.optional(),
       manual_total: z.boolean(),
+      removed_ingredients: RemovedIngredients,
     })
     .strict(),
   withoutReason('order.acknowledged'),
@@ -65,9 +75,12 @@ export const OrderHistoryEntrySchema = z.discriminatedUnion('type', [
       reason_code: z.null(),
       revision: z.number().int().positive(),
       manual_total_cleared: z.boolean(),
+      removed_ingredients: RemovedIngredients,
     })
     .strict(),
   withoutReason('order.delivery_address_completed'),
+  withoutReason('order.note_changed'),
+  withoutReason('order.time_changed'),
   withoutReason('order.delivered'),
   withoutReason('order.handed_over'),
   z

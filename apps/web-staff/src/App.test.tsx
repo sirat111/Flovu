@@ -8,7 +8,17 @@ import type { OrdersApi, OrderCommandResult } from './api/orders';
 // `fetch` läuft. Geprüft wird hier die Anmeldung bzw. die Hülle, nicht die Übersicht.
 const emptyOrdersApi: OrdersApi = {
   async listOrders() {
-    return { status: 'ok', view: 'open', list: { orders: [], incomplete: [], truncated: false } };
+    return {
+      status: 'ok',
+      view: 'open',
+      list: {
+        orders: [],
+        incomplete: [],
+        server_time: '2026-10-06T10:05:00.000Z',
+        preorder_highlight_minutes: 30,
+        truncated: false,
+      },
+    };
   },
   async advanceOrder(): Promise<OrderCommandResult> {
     return { status: 'error' };

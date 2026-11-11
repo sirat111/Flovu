@@ -23,6 +23,237 @@
   fill: var(--brand-teal-dark);
 }
 
+/* Logo als Weg zur Bereichswahl (ADR 0050): sieht aus wie das Logo, Tippziel ab 44 px. */
+.brand--button {
+  min-height: var(--target-compact);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Wahl und Aktivierung füllen den Bildschirm genau, ohne den Randabstand des Browsers: sonst rollte die Seite. */
+body:has(.area-choice),
+body:has(.activation) {
+  margin: 0;
+}
+
+/* Bereichswahl (Prototyp bereichswahl/screen.css): die zwei Kacheln sind die einzige Handlung der Seite. */
+.area-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 760px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: var(--space-5);
+}
+.area-choice__head {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  text-align: center;
+}
+.area-choice__head .brand__mark {
+  width: calc(var(--space-7) * 2);
+  height: auto;
+  /* Der Ausschnitt des Zeichens schneidet den unteren Bogen ab; im großen Maßstab sähe man das. */
+  overflow: visible;
+}
+.area-choice__head .brand__word {
+  font-size: var(--text-xl);
+}
+.area-choice__place {
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.area-choice__head h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.area-choice .notes {
+  padding: 0;
+}
+.area-choice__hint {
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.choices {
+  display: grid;
+  gap: var(--space-4);
+}
+.choices--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.choice {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--space-4);
+  min-height: calc(var(--target-big) * 3);
+  padding: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.choice:hover {
+  background: var(--color-surface-3);
+}
+.choice[aria-disabled='true'] {
+  color: var(--color-ink-3);
+  cursor: not-allowed;
+}
+.choice[aria-disabled='true']:hover {
+  background: var(--color-surface);
+}
+.choice__ic .icon {
+  width: var(--space-7);
+  height: var(--space-7);
+}
+.choice__text {
+  display: grid;
+  min-width: 0;
+}
+.choice__text b {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+.choice__text span {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.choice[aria-disabled='true'] .choice__text span {
+  color: var(--color-ink-3);
+}
+@media (max-width: 640px) {
+  .area-choice {
+    padding: var(--space-4) var(--space-3);
+  }
+  .choices {
+    gap: var(--space-3);
+  }
+  .choices--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Untereinander als breite Zeilen: Symbol links, Name rechts. */
+  .choice {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    align-content: center;
+    gap: var(--space-3);
+    min-height: calc(var(--target-big) * 1.5);
+    padding: var(--space-4);
+  }
+  .choice__ic .icon {
+    width: var(--space-6);
+    height: var(--space-6);
+  }
+  .choice__text b {
+    font-size: var(--text-lg);
+  }
+}
+
+/* Restaurant einrichten (Prototyp aktivierung/screen.css): eine schmale Spalte in der Mitte. */
+.activation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 440px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: var(--space-5);
+}
+.activation__head {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+.activation__head h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.activation__head .brand__mark {
+  /* Der Ausschnitt des Zeichens schneidet den unteren Bogen ab. */
+  overflow: visible;
+}
+.activation .notes {
+  padding: 0;
+}
+.activation .panel {
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+.activation .pin__head {
+  min-height: var(--target-min);
+}
+.activation .panel .note {
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+}
+.activation__rule {
+  text-align: center;
+}
+/* Hinweis ohne Link und ungültiger Link: Leerzustand in der Spalte. */
+.activation__dead-end {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  text-align: center;
+}
+.activation__dead-end h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.activation__dead-end p {
+  color: var(--color-ink-2);
+}
+.activation__dead-end .empty__acts {
+  justify-content: center;
+}
+.activation__dead-end-icon {
+  color: var(--color-ink-2);
+}
+.activation__dead-end-icon .icon {
+  width: var(--space-6);
+  height: var(--space-6);
+}
+/* Schmalstes Handy: die Wort-Tasten passen sonst nicht in ihr Drittel. */
+@media (max-width: 360px) {
+  .activation {
+    padding: var(--space-4) var(--space-3);
+  }
+  .activation .panel {
+    padding: var(--space-3) var(--space-3) var(--space-4);
+  }
+  .activation .keys .key--word {
+    padding: 0;
+    font-size: var(--text-sm);
+  }
+}
+
 /* Kopf wie .top im Prototyp (annahme-uebersicht/screen.css), .appbar auf den Anmeldeseiten:
    Wortmarke, Restaurant · Geschäftstag · Uhrzeit, rechts „Neue Bestellung". Ränder buendig mit der
    Leerzustand-Karte (.empty, --space-6). */
@@ -188,6 +419,42 @@
   gap: var(--space-4);
   align-items: start;
 }
+/* Stand für den Internetausfall: Zeile mit den Gerichten darunter, nur zum Lesen. Größe und Farben kommen aus dem
+   Baustein .row. */
+.row--stand {
+  grid-template-areas: 'no who sum' 'no sub act' 'dishes dishes dishes';
+}
+.row__dishes {
+  grid-area: dishes;
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  font-size: var(--text-md);
+}
+.row__dishes ul {
+  display: grid;
+  gap: var(--space-1);
+}
+/* Notizen wie im Detailblatt (.lines .itemnote, .who .ordernote): Hervorhebung als Farbe und Gewicht, das Wort
+   „Notiz“ trägt die Bedeutung. */
+.row__dishes .itemnote,
+.row__dishes .ordernote {
+  color: var(--color-attention);
+  font-weight: var(--weight-semibold);
+}
+.row__dishes .ordernote {
+  overflow-wrap: anywhere;
+}
+.row__dishes li {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.row__dishes small {
+  display: block;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
 /* Laden und Fehler: ruhige Karte wie .empty, aber ohne eigene Ränder (die setzt .overview). */
 .overview__state {
   background: var(--color-surface);
@@ -209,6 +476,15 @@
 @media (forced-colors: active) {
   .signin .btn[aria-disabled='true'],
   .overview .btn[aria-disabled='true'] {
+    color: GrayText;
+  }
+  /* Die Fläche der Kachel fällt dort weg; der Rand hält sie als Schaltfläche erkennbar. */
+  .choice {
+    border: 3px solid ButtonText;
+  }
+  .choice[aria-disabled='true'],
+  .choice[aria-disabled='true'] .choice__text span {
+    border-color: GrayText;
     color: GrayText;
   }
 }
@@ -358,6 +634,45 @@ html:has(.has-nav) {
 /* Aktuelle Ansicht in der Leiste nicht nur über die Fläche: ein Strich in Textfarbe unter dem Symbol. */
 .nav .btn[aria-current='page'] {
   box-shadow: inset 0 -3px 0 var(--color-ink);
+}
+
+/* Fassung der App, dezent rechts neben der Leiste. Die Leiste steht schwebend über der Liste; die eigene
+   Fläche hält den Text lesbar, wenn eine Zeile darunter durchrollt. Tipps gehen wie überall in .nav durch. */
+.nav__version {
+  position: absolute;
+  right: var(--space-3);
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  max-width: calc(50% - 8rem);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  color: var(--color-ink-3);
+  font-size: var(--text-sm);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+/* Klemmt die Übernahme, steht die Kennung nicht mehr ruhig da. */
+.nav__version--stuck {
+  background: var(--color-attention-bg);
+  color: var(--color-attention);
+}
+/* Neben der Leiste bleibt schmal kein Platz für ein ganzes Wort: darüber, rechtsbündig. */
+@media (max-width: 640px) {
+  .nav__version {
+    bottom: calc(100% - var(--space-2));
+    max-width: calc(100% - 2 * var(--space-3));
+  }
+}
+/* Vor der Hülle gibt es keine Leiste: am Bildschirm statt an ihr verankert, in voller Breite möglich. */
+.nav__version--alone {
+  position: fixed;
+  pointer-events: none;
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  max-width: calc(100% - 2 * var(--space-3));
 }
 
 /* Die Jetzt-Leiste klebt oben; ihre Hoehe setzt die Leiste selbst als --now-height. So rollt der
@@ -1020,7 +1335,7 @@ html {
 .new-order .seg--type .btn {
   min-height: var(--target-min);
 }
-/* Gewählte Bestellart, Kategorie und Größe nicht nur über die Fläche (WCAG 1.4.1/1.4.11), wie auf „Heute“:
+/* Gewählte Bestellart, Kategorie, Größe und Pflicht-Auswahl nicht nur über die Fläche (WCAG 1.4.1/1.4.11), wie auf „Heute“:
    Häkchen im Knopf, fette Schrift und ein Rand in Textfarbe. Der Fokus-Ring bleibt daneben sichtbar. */
 .new-order .seg--type .btn[aria-pressed='true'] {
   font-weight: var(--weight-bold);
@@ -1028,11 +1343,13 @@ html {
 }
 .new-order .menu__chips .btn[aria-pressed='true'],
 .sheet--line .chips .btn[aria-pressed='true'],
+.sheet--line .chips .btn[aria-checked='true'],
 .sheet--line .piece[aria-pressed='true'] {
   font-weight: var(--weight-bold);
 }
 .new-order .menu__chips .btn[aria-pressed='true']:not(:focus-visible),
 .sheet--line .chips .btn[aria-pressed='true']:not(:focus-visible),
+.sheet--line .chips .btn[aria-checked='true']:not(:focus-visible),
 .sheet--line .piece[aria-pressed='true']:not(:focus-visible) {
   outline: 3px solid var(--color-ink);
   outline-offset: -3px;
@@ -1185,15 +1502,23 @@ html {
   font-size: var(--text-sm);
 }
 
-/* Schmal (Prototyp): eine Zeile — zurück · offene Eingaben (wischbar) · neu; die Marke entfällt,
-   „Übersicht“ und „Neue Bestellung“ bleiben als Name für Vorleser. */
+/* Schmal: eine Zeile — zurück · Logo · offene Eingaben (wischbar) · neu. Das Logo führt immer zur
+   Bereichswahl (ADR 0050, weicht vom Prototyp ab, der es hier weglässt); nur das Wort entfällt. */
 @media (max-width: 760px) {
   .top--drafts {
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
   }
-  .top--drafts .brand {
+  .top--drafts .brand__word {
     display: none;
+  }
+  .top--drafts .brand--button {
+    flex: none;
+    justify-content: center;
+    min-width: var(--target-compact);
+  }
+  .top--drafts .brand__mark {
+    width: var(--space-6);
   }
   .drafts {
     flex: 1 1 0;
@@ -1891,5 +2216,210 @@ html {
     flex: 1 0 auto;
     white-space: nowrap;
     overflow-wrap: normal;
+  }
+}
+
+/* Ansicht „Bestellung ändern“ (Prototyp annahme-bestellung, `?amend=`): eigene Fläche über der Übersicht mit
+   eigenem Kopf. Karte, Zettel und Blätter sind dieselben Bausteine wie auf „Neue Bestellung“. Über Kopf und
+   Leiste der Hülle (z-index bis 21), die dahinter inert sind. */
+.amend {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  overflow-y: auto;
+  background: var(--color-bg);
+}
+.top__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+.ticket__who {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+}
+.who__addr {
+  align-items: center;
+}
+.who__addr .btn {
+  margin-left: auto;
+  min-height: var(--target-compact);
+  padding: 0 var(--space-4);
+}
+.who__new {
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+.ticket__flag {
+  display: block;
+}
+/* Karte ohne eigene Fläche wie im Prototyp, in jeder Breite: Die Regel `.panel` stammt von der Anmeldeseite und
+   die Artikelzeilen haben selbst die helle Fläche. Der Schritt „Adresse“ behält sie. */
+.amend .new-order .entry .panel:not(.panel--customer) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+/* Nach einer fremden Änderung: Was jetzt gilt, darunter der Weg dorthin. */
+.amend__current {
+  display: grid;
+  gap: var(--space-2);
+}
+/* Position ohne Entsprechung auf der Karte: Menge, Texte der Bestellung, Entfernen. */
+.amend__gone .cart__line {
+  align-items: center;
+}
+
+/* Zeit-Abschnitt der Bestellung von Hand: Dauer oder Vorbestellung (Prototyp annahme-bestellung/screen.css). */
+.timebox,
+.pre-state {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+/* Die Spalte neben dem Zettel ist auf dem Tablet hoch schmaler als die Fensterbreite vermuten lässt */
+.timebox {
+  container-type: inline-size;
+}
+.pre-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.pre-fields .field__input {
+  min-width: 0;
+}
+.seg--when {
+  justify-self: start;
+  max-width: 100%;
+  background: var(--color-surface-2);
+}
+.seg--when .btn {
+  min-height: var(--target-min);
+}
+.seg--when .btn:hover {
+  background: var(--color-surface-3);
+}
+.seg--when .btn[aria-pressed='true'] {
+  font-weight: var(--weight-bold);
+}
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+@container (max-width: 320px) {
+  .pre-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 340px) {
+  .seg--when {
+    justify-self: stretch;
+  }
+  .seg--when .btn {
+    flex: 1 1 auto;
+    padding: 0 var(--space-2);
+  }
+  /* Schmal bleibt nur das Häkchen der Wahl, damit beide Wörter in eine Zeile passen */
+  .seg--when .btn[aria-pressed='false'] .icon {
+    display: none;
+  }
+}
+.done .done__when {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-info-bg);
+  color: var(--color-info);
+}
+.done__when b {
+  display: block;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+.done__when span span {
+  display: block;
+  font-weight: var(--weight-semibold);
+}
+
+/* Zeit in der Übersicht (Prototyp annahme-uebersicht/screen.css). Jetzt-Leiste: „bis“ kleiner vor der einen großen
+   Uhrzeit. */
+.now__until {
+  margin-right: var(--space-2);
+  font-size: var(--text-xl);
+}
+.now__fixed {
+  white-space: nowrap;
+}
+.now--pre {
+  background: var(--color-info-bg);
+}
+.now--pre .now__label {
+  color: var(--color-info);
+}
+/* Vorbestellungen: volle Breite unter den Spalten, innen „Heute fällig“ und „Später“ nebeneinander */
+.lane--pre {
+  grid-column: 1 / -1;
+}
+.pre {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.pre__part {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pre__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+/* Heute fällig im Fenster vor der Wunschzeit: Rahmen, Symbol und Wort, nicht nur die Fläche */
+.row--soon {
+  background: var(--color-info-bg);
+  outline: 3px solid var(--color-info);
+  outline-offset: -3px;
+}
+.row__sub .is-soon {
+  color: var(--color-info);
+  font-weight: var(--weight-bold);
+}
+.row__sub .is-soon .icon {
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-right: var(--space-1);
+  vertical-align: text-bottom;
+}
+@media (max-width: 640px) {
+  .now__until {
+    font-size: var(--text-md);
+  }
+  .pre {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Sehr schmal: Mit „bis“ braucht die Uhrzeit die ganze Zeile, die Adresse steht darunter */
+@media (max-width: 420px) {
+  .now {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lane--pre .row {
+    grid-template-areas: 'no who sum' 'sub sub act';
   }
 }

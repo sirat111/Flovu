@@ -8,15 +8,27 @@ export type MenuEditAction =
   | 'change_price'
   | 'change_tax_rate'
   | 'change_allergens'
+  // Name, Nummer und Kategorie.
+  | 'change_details'
   | 'set_availability'
   | 'archive'
-  | 'restore';
+  | 'restore'
+  | 'edit_ingredients'
+  // Extras mit Aufpreis je Groesse anlegen, aendern, entfernen und wiederherstellen.
+  | 'edit_options'
+  // Kategorien anlegen, umbenennen, verschieben und leer entfernen.
+  | 'edit_categories'
+  // Groessen einer Kategorie anlegen, umbenennen, verschieben und entfernen (ADR 0054).
+  | 'edit_sizes'
+  // Wahlgruppen und ihre Optionen anlegen, aendern, entfernen und uebernehmen (ADR 0055).
+  | 'edit_choices';
 
 export type MenuEditPermission =
   { readonly ok: true } | { readonly ok: false; readonly error: 'forbidden' };
 
 // Annahme darf nur „momentan aus" (set_availability) und Archivieren (archive). Alles Weitere
-// — Anlegen, Preis/Steuer/Allergene aendern, Wiederherstellen — darf nur der Inhaber (FA-12).
+// — Anlegen, Preis/Steuer/Allergene, Name/Nummer/Kategorie aendern, Wiederherstellen, Zutaten, Extras und Kategorien pflegen — darf nur der
+// Inhaber (FA-12).
 const ANNAHME_ALLOWED: ReadonlySet<MenuEditAction> = new Set<MenuEditAction>([
   'set_availability',
   'archive',

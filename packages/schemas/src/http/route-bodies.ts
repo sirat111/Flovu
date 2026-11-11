@@ -11,6 +11,7 @@ import {
   AmendToPickupLikeSchema,
 } from '../amend-order.js';
 import { CancelOrderInputSchema } from '../cancel-order.js';
+import { ChangeOrderNoteInputSchema } from '../change-order-note.js';
 import { CloseBusinessDayInputSchema } from '../close-business-day.js';
 import { CompleteDeliveryAddressInputSchema } from '../complete-delivery-address.js';
 import { ConfirmSettlementInputSchema } from '../confirm-settlement.js';
@@ -20,6 +21,43 @@ import {
   CreateOrderPickupInputSchema,
   CreateOrderTakeawayInputSchema,
 } from '../create-order.js';
+import { IdempotencyKeySchema } from '../idempotency-key.js';
+import {
+  changesDetails,
+  changesLegal,
+  CreateMenuItemFields,
+  DETAILS_REQUIRED_MESSAGE,
+  DROPPED_VARIANTS_MESSAGE,
+  droppedWithCategory,
+  LEGAL_REQUIRED_MESSAGE,
+  MAX_MENU_ITEM_SIZES,
+  MenuItemDetailsFields,
+  MenuItemLegalFields,
+  WARNING_MISMATCH_MESSAGE,
+  warningNamesTheChange,
+  MenuItemActionInputSchema,
+  notSizesAndSinglePrice,
+  SetAvailabilityInputSchema,
+  SIZES_AND_SINGLE_PRICE_MESSAGE,
+  uniqueVariantIds,
+  uniqueSizeIds,
+  VARIANT_IDS_MESSAGE,
+  SIZE_IDS_MESSAGE,
+  VariantPriceChangeSchema,
+} from '../menu-commands.js';
+import {
+  ArchiveMenuItemIngredientInputSchema,
+  CHANGE_REQUIRED_MESSAGE,
+  changesSomething,
+  CreateMenuItemIngredientInputSchema,
+  IngredientChangeShape,
+} from '../menu-ingredient-commands.js';
+import { MenuOptionCreateFields, OptionSurchargesSchema } from '../menu-option-commands.js';
+import {
+  refineOneTime,
+  RescheduleToClockSchema,
+  RescheduleToMinutesSchema,
+} from '../order-time.js';
 import { RecordCollectionFieldsSchema } from '../record-collection.js';
 import { RedeemInvitationInputSchema } from '../redeem-invitation.js';
 import { RegisterDeviceInputSchema } from '../register-device.js';
@@ -43,11 +81,103 @@ import {
 // unverfeinerten Feldern abgeleitet; die Regel „occurred_at nur mit collected_late" prueft der Kern
 // ueber das volle Schema, bevor etwas geschrieben wird.
 
+// Kartenpflege (FA-12): Gericht im Pfad, Rolle und Akteur aus der Sitzung. Anlegen verlangt hier den Schluessel,
+// den die Kern-Eingabe offen laesst: Ueber das Netz kann eine Antwort verloren gehen, und die Wiederholung darf kein
+// zweites Gericht anlegen.
+const {
+  role: _createRole,
+  actor: _createActor,
+  ...createMenuItemBodyFields
+} = CreateMenuItemFields;
+export const CreateMenuItemBodySchema = z
+  .object({ ...createMenuItemBodyFields, idempotency_key: IdempotencyKeySchema })
+  .strict()
+  .refine(notSizesAndSinglePrice, { message: SIZES_AND_SINGLE_PRICE_MESSAGE })
+  .refine(uniqueSizeIds, { message: SIZE_IDS_MESSAGE });
+export type CreateMenuItemBody = z.input<typeof CreateMenuItemBodySchema>;
+
+// Nur der Preis je Groesse; Steuersatz und Allergene haben einen eigenen Weg mit Rueckfrage.
+export const ChangeMenuItemPricesBodySchema = z
+  .object({ variant_prices: z.array(VariantPriceChangeSchema).min(1).max(MAX_MENU_ITEM_SIZES) })
+  .strict()
+  .refine((d) => uniqueVariantIds(d.variant_prices), { message: VARIANT_IDS_MESSAGE });
+export type ChangeMenuItemPricesBody = z.infer<typeof ChangeMenuItemPricesBodySchema>;
+
+// Name, Nummer und Kategorie; Gericht im Pfad.
+export const ChangeMenuItemDetailsBodySchema = z
+  .object(MenuItemDetailsFields)
+  .strict()
+  .refine(changesDetails, { message: DETAILS_REQUIRED_MESSAGE })
+  .refine(droppedWithCategory, { message: DROPPED_VARIANTS_MESSAGE });
+export type ChangeMenuItemDetailsBody = z.infer<typeof ChangeMenuItemDetailsBodySchema>;
+
+// Allergene und Steuersatz mit der bestaetigten Warnung; Gericht im Pfad.
+export const ChangeMenuItemLegalBodySchema = z
+  .object(MenuItemLegalFields)
+  .strict()
+  .refine(changesLegal, { message: LEGAL_REQUIRED_MESSAGE })
+  .refine(warningNamesTheChange, { message: WARNING_MISMATCH_MESSAGE });
+export type ChangeMenuItemLegalBody = z.infer<typeof ChangeMenuItemLegalBodySchema>;
+
+export const SetMenuItemAvailabilityBodySchema = SetAvailabilityInputSchema.omit({
+  role: true,
+  actor: true,
+  item_id: true,
+}).strict();
+export type SetMenuItemAvailabilityBody = z.infer<typeof SetMenuItemAvailabilityBodySchema>;
+
+// Von der Karte nehmen und wiederherstellen: leerer Body.
+export const MenuItemActionBodySchema = MenuItemActionInputSchema.omit({
+  role: true,
+  actor: true,
+  item_id: true,
+}).strict();
+export type MenuItemActionBody = z.infer<typeof MenuItemActionBodySchema>;
+
+// Zutatenpflege (Inhaber-Sitzung): Gericht und Zutat stehen im Pfad, Rolle und Akteur kommen aus der Sitzung.
+export const CreateMenuItemIngredientBodySchema = CreateMenuItemIngredientInputSchema.omit({
+  role: true,
+  actor: true,
+  item_id: true,
+}).strict();
+export type CreateMenuItemIngredientBody = z.infer<typeof CreateMenuItemIngredientBodySchema>;
+
+export const UpdateMenuItemIngredientBodySchema = z
+  .object(IngredientChangeShape)
+  .strict()
+  .refine(changesSomething, { message: CHANGE_REQUIRED_MESSAGE });
+export type UpdateMenuItemIngredientBody = z.infer<typeof UpdateMenuItemIngredientBodySchema>;
+
+export const ArchiveMenuItemIngredientBodySchema = ArchiveMenuItemIngredientInputSchema.omit({
+  role: true,
+  actor: true,
+  ingredient_id: true,
+}).strict();
+export type ArchiveMenuItemIngredientBody = z.infer<typeof ArchiveMenuItemIngredientBodySchema>;
+
+// Extras (Inhaber-Sitzung): Gericht und Extra stehen im Pfad. Anlegen verlangt den Schluessel wie beim Gericht: Eine
+// verlorene Antwort darf beim Wiederholen kein zweites Extra anlegen.
+export const CreateMenuOptionBodySchema = z
+  .object({ ...MenuOptionCreateFields, idempotency_key: IdempotencyKeySchema })
+  .strict();
+export type CreateMenuOptionBody = z.infer<typeof CreateMenuOptionBodySchema>;
+
+export const ChangeMenuOptionPricesBodySchema = z
+  .object({ surcharges: OptionSurchargesSchema })
+  .strict();
+export type ChangeMenuOptionPricesBody = z.infer<typeof ChangeMenuOptionPricesBodySchema>;
+
+// Entfernen und wiederherstellen: leerer Body.
+export const MenuOptionActionBodySchema = z.object({}).strict();
+export type MenuOptionActionBody = z.infer<typeof MenuOptionActionBodySchema>;
+
 // POST /devices (Inhaber-Sitzung): ein `tenant_id` im Body ist ein Fremdfeld.
 export const RegisterDeviceBodySchema = RegisterDeviceInputSchema.omit({
   tenantId: true,
   actor: true,
-}).strict();
+})
+  .required({ idempotency_key: true })
+  .strict();
 export type RegisterDeviceBody = z.infer<typeof RegisterDeviceBodySchema>;
 
 // POST /invitations: nur der Betreiber-Weg mit Pflicht-`tenant_id`, weil es noch keine Sitzung gibt.
@@ -79,7 +209,9 @@ export type RedeemInvitationBody = z.infer<typeof RedeemInvitationBodySchema>;
 export const CreateStaffUserBodySchema = CreateStaffUserInputSchema.omit({
   role_of_caller: true,
   actor: true,
-}).strict();
+})
+  .required({ idempotency_key: true })
+  .strict();
 export type CreateStaffUserBody = z.infer<typeof CreateStaffUserBodySchema>;
 
 export const SetStaffPinBodySchema = SetStaffPinInputSchema.omit({
@@ -98,6 +230,7 @@ export type DeactivateUserBody = z.infer<typeof DeactivateUserBodySchema>;
 
 export const RevokeDeviceBodySchema = RevokeDeviceInputSchema.omit({
   deviceId: true,
+  session_device_id: true,
   role_of_caller: true,
   actor: true,
 }).strict();
@@ -117,11 +250,13 @@ export type SignInBody = z.infer<typeof SignInBodySchema>;
 // `channel` ist ein Fremdfeld. Der Voice-Kanal ruft `createOrder` ueber seinen eigenen Adapter.
 // `acknowledged` setzt ebenfalls der Server: sonst koennte ein Client an der Quittierung vorbei anlegen.
 const CREATE_ORDER_OMIT = { actor: true, channel: true, acknowledged: true } as const;
-export const CreateOrderBodySchema = z.discriminatedUnion('order_type', [
-  CreateOrderPickupInputSchema.omit(CREATE_ORDER_OMIT).strict(),
-  CreateOrderTakeawayInputSchema.omit(CREATE_ORDER_OMIT).strict(),
-  CreateOrderDeliveryInputSchema.omit(CREATE_ORDER_OMIT).strict(),
-]);
+export const CreateOrderBodySchema = z
+  .discriminatedUnion('order_type', [
+    CreateOrderPickupInputSchema.omit(CREATE_ORDER_OMIT).strict(),
+    CreateOrderTakeawayInputSchema.omit(CREATE_ORDER_OMIT).strict(),
+    CreateOrderDeliveryInputSchema.omit(CREATE_ORDER_OMIT).strict(),
+  ])
+  .superRefine(refineOneTime);
 export type CreateOrderBody = z.infer<typeof CreateOrderBodySchema>;
 
 // POST /orders/:id/advance → advanceOrder (order_id im Pfad; ohne role/actor).
@@ -149,6 +284,23 @@ export const CompleteDeliveryAddressBodySchema = CompleteDeliveryAddressInputSch
   actor: true,
 }).strict();
 export type CompleteDeliveryAddressBody = z.infer<typeof CompleteDeliveryAddressBodySchema>;
+
+// POST /orders/:id/note → changeOrderNote (order_id im Pfad; ohne role/actor). Die Notiz steht nur hier im
+// Body, nie in der URL (Regel 8).
+export const ChangeOrderNoteBodySchema = ChangeOrderNoteInputSchema.omit({
+  order_id: true,
+  role: true,
+  actor: true,
+}).strict();
+export type ChangeOrderNoteBody = z.infer<typeof ChangeOrderNoteBodySchema>;
+
+// POST /orders/:id/time → rescheduleOrder (order_id im Pfad; ohne role/actor).
+const RESCHEDULE_ORDER_OMIT = { order_id: true, role: true, actor: true } as const;
+export const RescheduleOrderBodySchema = z.union([
+  RescheduleToMinutesSchema.omit(RESCHEDULE_ORDER_OMIT).strict(),
+  RescheduleToClockSchema.omit(RESCHEDULE_ORDER_OMIT).strict(),
+]);
+export type RescheduleOrderBody = z.infer<typeof RescheduleOrderBodySchema>;
 
 // POST /orders/:id/cancel → cancelOrder (order_id im Pfad; ohne role/actor).
 export const CancelOrderBodySchema = CancelOrderInputSchema.omit({

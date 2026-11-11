@@ -24,6 +24,9 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     chevron: '<path d="M9 6l6 6-6 6"/>',
+    up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
@@ -41,6 +44,15 @@
   window.fluvoIcon = (name, cls = 'icon') =>
     `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`;
 
+  // Tipp aufs Logo führt zur Bereichswahl (ADR 0050). Wer so den Inhaber-Bereich verlässt, ist abgemeldet;
+  // die Bereichswahl beendet die Sitzung und meldet es. Vor der PIN (Anmeldung) gibt es nichts abzumelden.
+  window.fluvoBrand = (logo, area, signsOut = area === 'Inhaber') => {
+    const q = [signsOut ? 'von=inhaber' : '', new URLSearchParams(location.search).get('chrome') === '0' ? 'chrome=0' : '']
+      .filter(Boolean)
+      .join('&');
+    return `<a class="brand" href="../bereichswahl/index.html${q ? `?${q}` : ''}" title="Zur Bereichswahl">${logo}<span class="brand__word">fluvo</span><span class="visually-hidden">, ${area}. Zur Bereichswahl</span></a>`;
+  };
+
   // Rufnummer ohne Ortsvorwahl des Restaurants zeigen (Sirat 2026-10-18): „+49 30 23125 017“ wird
   // „23125 017“, fremde Vorwahlen und Handynummern mit 0 („0151 …“). Ortsvorwahl 030 erfunden
   // (Testbereich); im Produkt eine Einstellung je Restaurant, gespeichert wird die volle Nummer.
@@ -52,7 +64,8 @@
   };
 
   window.fluvoApp = {
-    start(render) {
+    // withLater: Vorbestellungen späterer Tage zählen zu den offenen Zeilen dieser Seite (Übersicht).
+    start(render, { withLater = false } = {}) {
       const root = document.getElementById('app');
       const state = window.fluvoState();
       // Geänderte Bestellungen kommen von der Seite „Ändern“ (Prototyp: sessionStorage, AP-042).
@@ -148,7 +161,10 @@
       root.after(live);
       let toastTimer;
 
-      const view = () => window.fluvoData.getView(state, ov);
+      const view = () => {
+        const v = window.fluvoData.getView(state, ov);
+        return withLater ? { ...v, open: [...v.open, ...v.later] } : v;
+      };
       const paint = () => {
         persist();
         const v = view();
@@ -238,7 +254,7 @@
         }
         const el = e.target.closest('[data-act]');
         if (!el) return;
-        // Zugesagte Zeit umstellen: gilt nur für diese Bestellung (Backend fehlt: confirmed_minutes).
+        // Zugesagte Zeit umstellen: gilt nur für diese Bestellung (rescheduleOrder, confirmed_minutes).
         if (el.dataset.act === 'timepick' || el.dataset.act === 'timeset') {
           const no = el.dataset.no;
           const before = view().open.find((x) => x.order_number === no);

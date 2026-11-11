@@ -134,6 +134,118 @@
       "when": 1793644252336,
       "tag": "0018_manual_total_differs",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793886754628,
+      "tag": "0019_menu_item_ingredients",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793898450566,
+      "tag": "0020_order_time_raster",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793898464918,
+      "tag": "0021_order_requested_time",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1793898465918,
+      "tag": "0022_order_time_grant",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1793920167511,
+      "tag": "0023_menu_ingredient_commands",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794235286625,
+      "tag": "0024_delivery_zone_commands",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794238490982,
+      "tag": "0025_opening_hours_commands",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794241948925,
+      "tag": "0026_owner_log_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1794247084853,
+      "tag": "0027_menu_option_commands",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794322245932,
+      "tag": "0028_delivery_zone_postal_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794325244926,
+      "tag": "0029_owner_log_orders_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1794333944169,
+      "tag": "0030_menu_category_commands",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1794341161670,
+      "tag": "0031_menu_category_sizes",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794351778170,
+      "tag": "0032_menu_item_choices",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1794392338059,
+      "tag": "0033_menu_item_choice_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1794417851618,
+      "tag": "0034_menu_item_variants_active_size",
+      "breakpoints": true
     }
   ]
 }

@@ -25,14 +25,14 @@ const LINIENWEG: StreetSuggestion = {
   city: 'Teststadt (erfunden)',
   district: 'Altdorf (erfunden)',
   postal_code: '99911',
-  place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+  zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
 };
 const LINDENHOF: StreetSuggestion = {
   street: 'Lindenhof (erfunden)',
   city: 'Teststadt (erfunden)',
   district: null,
   postal_code: '99912',
-  place_id: null,
+  zone_id: null,
 };
 
 interface Deferred<T> {

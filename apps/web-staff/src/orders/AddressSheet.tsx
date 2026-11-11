@@ -21,8 +21,8 @@ import { INVISIBLE_CHAR_TEXT, ORDER_TYPE_LABEL, formatCents } from './format';
 
 // Adresse nachtragen (Prototyp annahme-uebersicht, `addressSheet`; ADR 0022, Nachtrag 2026-11-04): Straße
 // und Hausnummer zusammen, das Stockwerk freiwillig. Eine vorhandene halbe Angabe steht vorbelegt da und
-// wird mit überschrieben. PLZ und Ort stehen nur zum Lesen da, denn Zone und Summe hängen an ihnen. Einen
-// Korrekturweg danach gibt es am Tablet noch nicht, das sagt das Blatt vor dem Speichern. Während des
+// wird mit überschrieben. PLZ und Ort stehen nur zum Lesen da, denn Zone und Summe hängen an ihnen.
+// Korrigiert wird danach über „Ändern“ im Detailblatt, das sagt das Blatt vor dem Speichern. Während des
 // Speicherns sind die Felder nur lesbar: Eine Korrektur in dieser Zeit ginge bei Erfolg still verloren.
 //
 // Die Eingabe lebt nur hier: nie in der Adresszeile, im Verlauf, im Browser-Speicher oder in einer Ansage
@@ -33,7 +33,7 @@ import { INVISIBLE_CHAR_TEXT, ORDER_TYPE_LABEL, formatCents } from './format';
 // Abgleich mit der geltenden Adresse den Ausgang. Ein Konflikt schließt das Blatt nicht, damit die eigene
 // Eingabe nicht verloren geht und man sieht, was jetzt gilt.
 
-const FINAL_TEXT = 'Nach dem Speichern lässt sich die Adresse hier nicht mehr ändern.';
+const FINAL_TEXT = 'Später lässt sich die Adresse über „Ändern“ im Detailblatt korrigieren.';
 const STREET_MISSING = 'Straße fehlt.';
 const HOUSE_MISSING = 'Hausnummer fehlt.';
 
@@ -313,7 +313,7 @@ export function AddressSheet({
               <p className="form__hint">
                 {place === null
                   ? null
-                  : `Ort: ${place}. Der Ort bleibt, die Summe ändert sich nicht. `}
+                  : `Zone: ${place}. Die Zone bleibt, die Summe ändert sich nicht. `}
                 <span id={finalId}>{FINAL_TEXT}</span>
               </p>
             </div>
@@ -379,7 +379,7 @@ function ConflictView({
       </dl>
       <p className="form__hint">
         {conflict.kind === 'known'
-          ? 'Stimmt die geltende Adresse nicht, dem Fahrer Bescheid sagen oder stornieren und neu anlegen.'
+          ? 'Stimmt die geltende Adresse nicht, dem Fahrer Bescheid sagen oder im Detailblatt über „Ändern“ korrigieren.'
           : 'Zurück und die Bestellung neu öffnen, dann siehst du den Stand.'}
       </p>
     </div>

@@ -1,5 +1,6 @@
 import {
   MAX_POSITION_NOTE_LENGTH,
+  type OrderingMenuIngredient,
   type OrderingMenuItem,
   type OrderingMenuOption,
 } from '@fluvo/schemas';
@@ -7,12 +8,15 @@ import { itemLabel, unavailableHint } from './MenuPanel';
 import {
   addPiece,
   addPieceOption,
+  addPieceRemoval,
   changePieceVariant,
   closePieces,
   removeAllPieces,
   removePiece,
   removePieceOption,
+  removePieceRemoval,
   selectPiece,
+  setPieceChoice,
   setPieceNote,
   shownPieceOf,
   type DraftEdit,
@@ -23,6 +27,7 @@ import {
   type PieceRemoval,
 } from './order-draft';
 import { PIECE_LIMIT_TEXT, pieceExtrasLimitText, pieceScopeText } from './PositionSheet';
+import { pieceRemovalsLimitText } from './WithoutSection';
 
 // Positionsblatt auf „Neue Bestellung“: Verdrahtung zwischen Blatt und Entwurf, damit die Seite nicht weiter
 // wächst. Die Regeln stehen in den Reducern (`order-draft.ts`); hier entscheidet sich nur, was nach einer
@@ -38,6 +43,8 @@ export type PositionSheetFocus = { readonly edit: string } | 'ticket';
 
 export interface PositionSheetHandlers {
   readonly onSelectPiece: (pieceId: string | null) => void;
+  // Pflicht-Auswahl (ADR 0055): `groupChoiceIds` die Optionen der Gruppe; `false`: nichts geändert.
+  readonly onChoose: (choiceId: string, groupChoiceIds: readonly string[], said: string) => boolean;
   readonly onAddPiece: () => boolean;
   readonly onRemovePiece: (pieceId: string) => void;
   readonly onChangeVariant: (
@@ -47,6 +54,8 @@ export interface PositionSheetHandlers {
   ) => boolean;
   readonly onAddOption: (option: OrderingMenuOption, rest: string | null) => boolean;
   readonly onRemoveOption: (optionId: string, name: string) => void;
+  readonly onAddRemoval: (ingredient: OrderingMenuIngredient) => boolean;
+  readonly onRemoveRemoval: (ingredientId: string, name: string) => void;
   readonly onNoteChange: (note: string) => void;
   readonly onDone: () => void;
   readonly onRemove: () => void;
@@ -89,11 +98,13 @@ export function usePositionSheet({
   const applyFromSheet = (edit: DraftEdit | PieceEdit | PieceRemoval): boolean => {
     if (!edit.ok) {
       const piece = 'piece' in edit ? edit.piece : undefined;
-      refuse(
-        edit.reason === 'option_limit' && piece !== undefined
-          ? pieceExtrasLimitText(piece)
-          : limitText(edit.reason),
-      );
+      if (edit.reason === 'option_limit' && piece !== undefined) {
+        refuse(pieceExtrasLimitText(piece));
+      } else if (edit.reason === 'removal_limit' && piece !== undefined) {
+        refuse(pieceRemovalsLimitText(piece));
+      } else {
+        refuse(limitText(edit.reason));
+      }
       return false;
     }
     if (edit.draft !== draft && !onDraftChange(draft, edit.draft)) {
@@ -112,6 +123,18 @@ export function usePositionSheet({
   };
 
   return {
+    onChoose: (choiceId, groupChoiceIds, said) => {
+      if (group === null || item === undefined) return false;
+      if (!item.available) {
+        say(unavailableHint(item));
+        return false;
+      }
+      const order = item.choice_groups.flatMap((g) => g.choices.map((c) => c.id));
+      if (!applyPieces(setPieceChoice(draft, group, choiceId, groupChoiceIds, order))) return false;
+      say(said);
+      return true;
+    },
+
     onSelectPiece: (pieceId) => {
       if (group === null) return;
       const next = selectPiece(group, pieceId);
@@ -170,6 +193,19 @@ export function usePositionSheet({
     onRemoveOption: (optionId, name) => {
       if (group === null) return;
       if (applyPieces(removePieceOption(draft, group, optionId))) say(`${name} entfernt`);
+    },
+
+    onAddRemoval: (ingredient) => {
+      if (group === null || item === undefined) return false;
+      const order = item.ingredients.map((candidate) => candidate.id);
+      if (!applyPieces(addPieceRemoval(draft, group, ingredient.id, order))) return false;
+      say(`ohne ${ingredient.name}`);
+      return true;
+    },
+
+    onRemoveRemoval: (ingredientId, name) => {
+      if (group === null) return;
+      if (applyPieces(removePieceRemoval(draft, group, ingredientId))) say(`${name} wieder dabei`);
     },
 
     // Die Grenze der Notiz einmal ansagen, wenn sie erreicht wird.

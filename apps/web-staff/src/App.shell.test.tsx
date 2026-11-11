@@ -9,7 +9,17 @@ import type { OrdersApi, OrderCommandResult } from './api/orders';
 // `fetch` läuft. Geprüft wird hier die Anmeldung bzw. die Hülle, nicht die Übersicht.
 const emptyOrdersApi: OrdersApi = {
   async listOrders() {
-    return { status: 'ok', view: 'open', list: { orders: [], incomplete: [], truncated: false } };
+    return {
+      status: 'ok',
+      view: 'open',
+      list: {
+        orders: [],
+        incomplete: [],
+        server_time: '2026-10-06T10:05:00.000Z',
+        preorder_highlight_minutes: 30,
+        truncated: false,
+      },
+    };
   },
   async advanceOrder(): Promise<OrderCommandResult> {
     return { status: 'error' };
@@ -39,6 +49,7 @@ const SESSION: SessionInfo = {
     role: 'annahme',
   },
   signed_in_at: '2026-10-06T10:00:00.000Z',
+  tenant_id: '0d0d0d0d-0000-4000-8000-00000000a092',
   restaurant: { name: 'Pizzeria Vorführung (erfunden)' },
   timezone: 'Europe/Berlin',
   business_day: '2026-10-06',

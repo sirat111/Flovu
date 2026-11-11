@@ -57,9 +57,9 @@ export function closedDetailText(
 ): string {
   if (reopensAt === null) {
     // Auch langer Urlaub landet hier: Der Server schaut nur begrenzt voraus. „Nichts hinterlegt“ wäre falsch.
-    return `Das Restaurant hat gerade geschlossen. In den nächsten ${OPENING_LOOKAHEAD_DAYS} Tagen ist keine Öffnung eingetragen.`;
+    return `Das Restaurant hat gerade geschlossen. In den nächsten ${OPENING_LOOKAHEAD_DAYS} Tagen ist keine Öffnung eingetragen. Es geht nur eine Vorbestellung.`;
   }
-  return `Das Restaurant ${opensText(reopensAt, timezone, nowMs)}. Bis dahin keine Bestellung anlegen.`;
+  return `Das Restaurant ${opensText(reopensAt, timezone, nowMs)}. Bis dahin geht nur eine Vorbestellung.`;
 }
 
 // Grund am Knopf „Bestellung anlegen“, zugleich die Ansage. Nie ein Betrag.
@@ -75,7 +75,8 @@ export interface OpeningKnown {
   readonly reopensAt: string | null;
 }
 
-// Stand nach dem nächsten Zeichnen. Während neu gerechnet wird oder kurz gebremst ist, bleibt er stehen: Bei
+// Stand nach dem nächsten Zeichnen, gemessen an jetzt: Die Rechnung selbst gilt bei einer Vorbestellung für die
+// Wunschzeit. Während neu gerechnet wird oder kurz gebremst ist, bleibt er stehen: Bei
 // jedem Antippen verschwände der Hinweis sonst kurz, und die Seite spränge. Ohne Antwort ist nichts bekannt
 // (offline, ADR 0013; leerer Zettel: Es geht keine Vorschau hinaus). Gleiche Antwort, dasselbe Objekt.
 export function nextOpeningKnown(
@@ -87,9 +88,9 @@ export function nextOpeningKnown(
     case 'rate_limited':
       return last;
     case 'ready': {
-      const { quote } = state.preview;
-      if (quote.open) return null;
-      return last?.reopensAt === quote.reopens_at ? last : { reopensAt: quote.reopens_at };
+      const { now } = state.preview.time;
+      if (now.open) return null;
+      return last?.reopensAt === now.reopens_at ? last : { reopensAt: now.reopens_at };
     }
     case 'empty':
     case 'failed':

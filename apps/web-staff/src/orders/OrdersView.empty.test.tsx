@@ -28,6 +28,7 @@ const OPEN_ORDER: OpenOrderListItem = {
   is_preorder: false,
   business_date: BUSINESS_DAY,
   received_at: '2026-10-06T15:30:00.000Z',
+  due_at: null,
   contact_name: 'Max Muster (erfunden)',
   total_cents: 1250,
   manual_total: false,
@@ -56,7 +57,14 @@ function open(extra: Partial<OpenOrdersResponse> = {}): ListOrdersResult {
   return {
     status: 'ok',
     view: 'open',
-    list: { orders: [], incomplete: [], truncated: false, ...extra },
+    list: {
+      orders: [],
+      incomplete: [],
+      server_time: '2026-10-06T10:05:00.000Z',
+      preorder_highlight_minutes: 30,
+      truncated: false,
+      ...extra,
+    },
   };
 }
 
@@ -207,20 +215,42 @@ describe('OrdersView: Leerzustand', () => {
     expect(screen.getByRole('heading', { name: 'Lieferungen' })).toBeDefined();
   });
 
-  it('behauptet nichts, wenn nur eine unvollständige offene Bestellung da ist', async () => {
+  it('behauptet nichts und nennt ohne Nummer, was nicht angezeigt werden kann, wenn nur eine unvollständige offene Bestellung da ist', async () => {
     renderView(makeApi([open({ incomplete: [INCOMPLETE] })]));
 
-    expect(await screen.findByText('Bitte ansehen: Bestellung 7003')).toBeDefined();
+    expect(
+      await screen.findByText(
+        'Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.',
+      ),
+    ).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Lieferungen' })).toBeDefined();
     await settled();
     expect(emptyHeading()).toBeNull();
+    expect(document.body.textContent ?? '').not.toContain('7003');
   });
 
-  it('behauptet nichts, wenn die erledigte Liste nur Unvollständiges enthält', async () => {
+  it('behauptet nichts und nennt ohne Nummer, was nicht angezeigt werden kann, wenn die erledigte Liste nur Unvollständiges enthält', async () => {
     renderView(makeApi([open()], [done({ incomplete: [INCOMPLETE] })]));
 
-    expect(await screen.findByRole('heading', { name: 'Lieferungen' })).toBeDefined();
+    expect(
+      await screen.findByText(
+        'Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.',
+      ),
+    ).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Lieferungen' })).toBeDefined();
     await settled();
     expect(emptyHeading()).toBeNull();
+    expect(document.body.textContent ?? '').not.toContain('7003');
+  });
+
+  it('zählt eine Bestellung, die offen und erledigt aussortiert ist, nur einmal', async () => {
+    renderView(makeApi([open({ incomplete: [INCOMPLETE] })], [done({ incomplete: [INCOMPLETE] })]));
+
+    expect(
+      await screen.findByText(
+        'Eine Bestellung kann nicht angezeigt werden – Inhaber verständigen.',
+      ),
+    ).toBeDefined();
   });
 
   it('zeigt die Spalten, sobald eine Bestellung offen ist', async () => {

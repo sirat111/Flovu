@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
-// Gemeinsame Bausteine der Lese-Schemas mit Einzelpruefung (Karte, Orte, Strassen).
+// Gemeinsame Bausteine der Lesewege: die Form gespeicherter IDs und die werte-freie Ursache einer
+// Fehlpflege.
 
-// IDs der Antwort nur auf das Format geprueft, wie Postgres sie als uuid speichert: auch ohne
-// RFC-Version und -Variante. Die strenge Pruefung der Schreib-Schemas wuerde sonst eine gespeicherte
-// Zeile ablehnen und die ganze Antwort kippen.
+// IDs nur auf das Format geprueft, wie Postgres sie als uuid speichert: auch ohne RFC-Version und
+// -Variante. Die strenge Pruefung der Schreib-Schemas wuerde sonst eine gespeicherte Zeile ablehnen und
+// die ganze Antwort kippen. Die Bestell-Lesewege im Kern pruefen damit die angefragte ID vor der Abfrage.
 export const StoredIdSchema = z.guid();
 
 // Feldpfad und Zod-Code einer Fehlpflege — fuers Log, nie der Wert selbst.

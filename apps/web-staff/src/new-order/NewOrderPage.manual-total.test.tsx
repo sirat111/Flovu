@@ -27,6 +27,7 @@ import {
   type OrderDraft,
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
+import { LINE_WITHOUT_REMOVALS, POSITION_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // Gesamtpreis von Hand auf „Neue Bestellung“ (ADR 0046, ADR 0048 §8; Prototyp annahme-bestellung,
 // Summenzeile `sum__tap` und Blatt „Gesamtpreis ändern“): Steht eine angenommene Summe des Servers da und
@@ -75,6 +76,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -89,6 +91,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: COLA_ONLY, name: '0,33 l', price_cents: 250 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -99,11 +102,9 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
 const PLACES = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
-      zone_id: ZONE_ID,
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+      name: 'Altdorf (erfunden)',
       postal_code: '99911',
-      district: 'Altdorf (erfunden)',
-      display_name: 'Altdorf (erfunden)',
     },
   ],
   incomplete: [],
@@ -129,6 +130,7 @@ function lines(draft: OrderQuoteDraft) {
     line_total_cents: 100 * item.quantity,
     tax_cents: 0,
     options_snapshot: [],
+    ...LINE_WITHOUT_REMOVALS,
   }));
 }
 
@@ -181,6 +183,7 @@ function previewFor(
       verdict:
         mode === 'below_minimum' ? { ok: false, error: 'below_minimum_order' } : { ok: true },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: mode === 'below_minimum' ? null : manualOf(draft, DELIVERY_COMPUTED),
     });
     return { status: 'ok', preview };
@@ -196,6 +199,7 @@ function previewFor(
       },
       verdict: { ok: false, error: 'item_unavailable' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };
@@ -216,6 +220,7 @@ function previewFor(
     },
     verdict: exceeds ? { ok: false, error: 'manual_total_exceeds_limit' } : { ok: true },
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: exceeds ? null : manualOf(draft, computed),
   });
   return { status: 'ok', preview };
@@ -231,10 +236,12 @@ function detail(totalCents: number): OrderDetail {
     acknowledged: true,
     is_preorder: false,
     is_test: false,
+    confirmed_minutes: null,
     delivery_address_pending: false,
     current_revision: 1,
     business_date: '2026-10-06',
     received_at: '2026-10-06T10:05:00.000Z',
+    due_at: null,
     subtotal_cents: COMPUTED,
     total_cents: totalCents,
     manual_total: totalCents === COMPUTED ? null : { computed_total_cents: COMPUTED },
@@ -248,6 +255,7 @@ function detail(totalCents: number): OrderDetail {
         unit_price_cents: COMPUTED,
         line_total_cents: COMPUTED,
         options: [],
+        ...POSITION_WITHOUT_REMOVALS,
         note: null,
       },
     ],
@@ -1294,6 +1302,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
             line_total_cents: 1357,
             tax_cents: 0,
             options_snapshot: [],
+            ...LINE_WITHOUT_REMOVALS,
           })),
           item_totals: itemTotalsFor(draft.items, () => 1357),
           subtotal_cents: 1357,
@@ -1303,6 +1312,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
       },
       verdict: { ok: false, incomplete: 'delivery_place_missing' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };
@@ -1344,6 +1354,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
       },
       verdict: { ok: false, error: 'outside_delivery_area' },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };
@@ -1392,7 +1403,7 @@ describe('Gesamtpreis von Hand: gesetzt, aber keine Summe — nie unsichtbar', (
     expectNoAmountToName();
     const text = ticket().textContent ?? '';
     expect(text).toMatch(new RegExp(`Warenwert\\s*${amountPattern(1357)}`));
-    expect(text).toContain('Liefergebühr folgt mit dem Ort.');
+    expect(text).toContain('Liefergebühr folgt mit der Zone.');
   });
 
   it('außerhalb mit gesetztem Betrag: der Warenwert steht in normaler Schrift', async () => {

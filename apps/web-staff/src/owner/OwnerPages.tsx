@@ -1,0 +1,215 @@
+import type { SessionInfo } from '@fluvo/schemas';
+import type { OwnerClosingApi } from '../api/owner-closing';
+import type { OwnerDayApi } from '../api/owner-day';
+import type { OwnerHoursApi } from '../api/owner-hours';
+import type { OwnerLogApi } from '../api/owner-log';
+import type { OwnerMenuApi } from '../api/owner-menu';
+import type { OwnerOrderApi } from '../api/owner-order';
+import type { OrdersApi } from '../api/orders';
+import type { OwnerStaffApi } from '../api/owner-staff';
+import type { OwnerZonesApi } from '../api/owner-zones';
+import type { ConnectionStatus } from '../connectivity/connectivity';
+import type { OwnerView } from '../view-url';
+import type { OwnerLeave } from './owner-leave';
+import { OwnerClosing } from './OwnerClosing';
+import { OwnerHours } from './OwnerHours';
+import { OwnerLog, type OwnerLogAreaChoice } from './OwnerLog';
+import { OwnerOrder } from './OwnerOrder';
+import { OwnerOverview } from './OwnerOverview';
+import { OwnerProfile } from './OwnerProfile';
+import { OwnerShell } from './OwnerShell';
+import { OwnerStaff } from './OwnerStaff';
+import { OwnerZones } from './OwnerZones';
+
+// Seiten des Inhaberbereichs, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4). Je Ansicht ist nur
+// ihre Seite eingehängt; jede setzt beim Einhängen den Fokus auf ihre Überschrift.
+
+export interface OwnerPagesProps {
+  readonly view: OwnerView;
+  readonly session: SessionInfo;
+  readonly menuApi: OwnerMenuApi;
+  readonly dayApi: OwnerDayApi;
+  readonly closingApi: OwnerClosingApi;
+  // Beenden offener Bestellungen im Tagesabschluss über die Befehle der Annahme.
+  readonly ordersApi: OrdersApi;
+  // Gezeigter Tag des Tagesabschlusses; `null`: heute.
+  readonly closingDay: string | null;
+  readonly zonesApi: OwnerZonesApi;
+  readonly hoursApi: OwnerHoursApi;
+  readonly staffApi: OwnerStaffApi;
+  readonly logApi: OwnerLogApi;
+  readonly orderApi: OwnerOrderApi;
+  // Gezeigte Bestellung der Lese-Ansicht; `null`, solange keine offen ist.
+  readonly orderId: string | null;
+  // Woher die Bestellung geöffnet wurde und der Weg zurück dorthin.
+  readonly orderBackTo: 'log' | 'overview';
+  readonly onOrderBack: () => void;
+  // Gewählter Bereich des Protokolls und die Bestellung, auf deren Zeile der Fokus beim Zurückkommen geht.
+  readonly logArea: OwnerLogAreaChoice;
+  readonly onLogAreaChange: (area: OwnerLogAreaChoice) => void;
+  readonly returnToOrderId: string | null;
+  // Der Rückweg ist verbraucht; ein späteres Zurück/Vor springt nicht erneut.
+  readonly onReturnFocusDone: () => void;
+  readonly connection: ConnectionStatus;
+  readonly leave: OwnerLeave;
+  readonly onLeave: () => void;
+  readonly onNavigate: (view: OwnerView) => void;
+  readonly onShowClosing: (day: string | null) => void;
+  readonly onShowOrder: (orderId: string, from: 'log' | 'overview') => void;
+  readonly onSessionExpired: () => void;
+  // Blatt offen: Kopf, Hinweise und Leiste des Rahmens werden inert (Dialog-Muster).
+  readonly onSheetChange: (open: boolean) => void;
+}
+
+export function OwnerPages({
+  view,
+  session,
+  menuApi,
+  dayApi,
+  closingApi,
+  ordersApi,
+  closingDay,
+  zonesApi,
+  hoursApi,
+  staffApi,
+  logApi,
+  orderApi,
+  orderId,
+  orderBackTo,
+  onOrderBack,
+  logArea,
+  onLogAreaChange,
+  returnToOrderId,
+  onReturnFocusDone,
+  connection,
+  leave,
+  onLeave,
+  onNavigate,
+  onShowClosing,
+  onShowOrder,
+  onSessionExpired,
+  onSheetChange,
+}: OwnerPagesProps) {
+  switch (view) {
+    case 'overview':
+      return (
+        <OwnerOverview
+          dayApi={dayApi}
+          menuApi={menuApi}
+          staffApi={staffApi}
+          logApi={logApi}
+          connection={connection}
+          timezone={session.timezone}
+          onShowMenu={() => onNavigate('menu')}
+          onShowClosing={onShowClosing}
+          onShowZones={() => onNavigate('zones')}
+          onShowHours={() => onNavigate('hours')}
+          onShowStaff={() => onNavigate('staff')}
+          onShowLog={() => onNavigate('log')}
+          onShowOrder={(id) => onShowOrder(id, 'overview')}
+          returnToOrderId={returnToOrderId}
+          onReturnFocusDone={onReturnFocusDone}
+          onSessionExpired={onSessionExpired}
+        />
+      );
+    case 'closing':
+      // Je Tag eine eigene Seite: ein Wechsel des Tages beginnt mit leerem Stand und Fokus auf der Überschrift.
+      return (
+        <OwnerClosing
+          key={closingDay ?? 'today'}
+          closingApi={closingApi}
+          ordersApi={ordersApi}
+          day={closingDay}
+          connection={connection}
+          timezone={session.timezone}
+          onShowDay={onShowClosing}
+          onShowOverview={() => onNavigate('overview')}
+          onSessionExpired={onSessionExpired}
+          onSheetChange={onSheetChange}
+        />
+      );
+    case 'menu':
+      return (
+        <OwnerShell
+          api={menuApi}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
+          onSheetChange={onSheetChange}
+          onShowOverview={() => onNavigate('overview')}
+        />
+      );
+    case 'zones':
+      return (
+        <OwnerZones
+          api={zonesApi}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
+          onSheetChange={onSheetChange}
+          onShowOverview={() => onNavigate('overview')}
+        />
+      );
+    case 'hours':
+      return (
+        <OwnerHours
+          api={hoursApi}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
+          onSheetChange={onSheetChange}
+          onShowOverview={() => onNavigate('overview')}
+        />
+      );
+    case 'staff':
+      return (
+        <OwnerStaff
+          api={staffApi}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
+          onSheetChange={onSheetChange}
+          onShowOverview={() => onNavigate('overview')}
+        />
+      );
+    case 'log':
+      return (
+        <OwnerLog
+          api={logApi}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
+          onShowOverview={() => onNavigate('overview')}
+          onShowOrder={(id) => onShowOrder(id, 'log')}
+          initialArea={logArea}
+          onAreaChange={onLogAreaChange}
+          returnToOrderId={returnToOrderId}
+          onReturnFocusDone={onReturnFocusDone}
+        />
+      );
+    case 'order':
+      // Je Bestellung eine eigene Seite: ein Wechsel beginnt mit leerem Stand und Fokus auf der Überschrift.
+      return orderId === null ? null : (
+        <OwnerOrder
+          key={orderId}
+          api={orderApi}
+          orderId={orderId}
+          connection={connection}
+          timezone={session.timezone}
+          onSessionExpired={onSessionExpired}
+          backTo={orderBackTo}
+          onBack={onOrderBack}
+        />
+      );
+    case 'profile':
+      return (
+        <OwnerProfile
+          name={session.user.display_name}
+          restaurantName={session.restaurant.name}
+          leave={leave}
+          onLeave={onLeave}
+          onShowOverview={() => onNavigate('overview')}
+        />
+      );
+  }
+}

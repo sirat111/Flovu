@@ -1,5 +1,6 @@
 import {
   seedCategory,
+  seedCategorySize,
   seedItem,
   seedMenu,
   seedOption,
@@ -24,6 +25,9 @@ export interface MenuFixture {
   // Name beginnt mit „23", Nummer nicht: die Suche nach „23" listet die Nummer zuerst.
   readonly byName: string;
   readonly small: string;
+  // Groessen der Kategorie (ADR 0054): „klein“ (mit Preisen) und „groß“ (noch ohne).
+  readonly sizeSmall: string;
+  readonly sizeLarge: string;
 }
 
 export async function seedMenuFixture(
@@ -35,6 +39,8 @@ export async function seedMenuFixture(
   const t = tenant.id;
   const menuId = await seedMenu(migrator, t);
   const pizza = await seedCategory(migrator, t, menuId, { name: 'Pizza (erfunden)' });
+  const sizeSmall = await seedCategorySize(migrator, t, pizza, { name: 'klein', sortOrder: 0 });
+  const sizeLarge = await seedCategorySize(migrator, t, pizza, { name: 'groß', sortOrder: 1 });
   const margherita = await seedItem(migrator, t, pizza, {
     name: overrides.itemName ?? 'Pizza Margherita (erfunden)',
     itemNumber: '23',
@@ -59,5 +65,16 @@ export async function seedMenuFixture(
     sortOrder: 2,
   });
   const session = await seedSignedInSession(migrator, { role: 'annahme', tenant });
-  return { session, tenantId: t, categoryId: pizza, margherita, cheese, noSize, byName, small };
+  return {
+    session,
+    tenantId: t,
+    categoryId: pizza,
+    margherita,
+    cheese,
+    noSize,
+    byName,
+    small,
+    sizeSmall,
+    sizeLarge,
+  };
 }

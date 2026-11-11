@@ -9,12 +9,14 @@ import { hashPin } from './pin-hash.js';
 import { insertDevice } from './register-device.js';
 import { assertAffected } from './sql-helpers.js';
 
-// Einloesen einer Inhaber-Einladung: Einladung verbrauchen, Inhaber-Handy registrieren und Code setzen,
-// alles in einer Transaktion. Es entsteht bewusst keine Sitzung; der Inhaber meldet sich danach regulaer
-// am neuen Geraet an. Jeder Ablehnungsgrund liefert dasselbe `invitation_invalid`, damit nichts ueber
-// die Existenz einer Einladung oder Person verraten wird (ADR 0026).
-
-const OWNER_PHONE = 'owner_phone';
+// Einloesen einer Inhaber-Einladung: Einladung verbrauchen, Geraet des Restaurants registrieren und Code
+// setzen, alles in einer Transaktion. Es entsteht bewusst keine Sitzung; der Inhaber meldet sich danach
+// regulaer am neuen Geraet an. Jeder Ablehnungsgrund liefert dasselbe `invitation_invalid`, damit nichts
+// ueber die Existenz einer Einladung oder Person verraten wird (ADR 0026).
+//
+// Die Geraeteart legt den Bereich nicht fest: ein Geraet bietet Annahme und Inhaberbereich an, was
+// offensteht, entscheidet die Rolle der angemeldeten Person (ADR 0050 Punkt 1).
+const RESTAURANT_DEVICE_KIND = 'annahme_tablet';
 
 type UserRow = { role: string; active: boolean };
 type RedeemedRow = { id: string };
@@ -70,7 +72,7 @@ export async function redeemInvitation(
 
     const device = await insertDevice(
       tx,
-      { kind: OWNER_PHONE, label: data.deviceLabel, actor },
+      { kind: RESTAURANT_DEVICE_KIND, label: data.deviceLabel, actor },
       deps,
     );
 

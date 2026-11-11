@@ -31,6 +31,8 @@ export type DayViewState =
   | {
       readonly kind: 'ready';
       readonly list: DayOrdersResponse;
+      // Anzahl der nicht anzeigbaren Bestellungen im Laden davor: Angesagt wird nur eine Änderung.
+      readonly incompleteBefore: number;
       readonly loadedAt: Date;
       // Zählt jedes erfolgreiche Laden: woran eine laufende Suche merkt, dass die Liste neu ist.
       readonly generation: number;
@@ -72,6 +74,7 @@ function reducer(state: DayViewState, action: Action): DayViewState {
       return {
         kind: 'ready',
         list: action.list,
+        incompleteBefore: state.kind === 'ready' ? state.list.incomplete.length : 0,
         loadedAt: action.at,
         generation: state.kind === 'ready' ? state.generation + 1 : 1,
         reloading: false,

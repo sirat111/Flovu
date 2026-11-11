@@ -95,7 +95,11 @@ jobs:
             echo "FLUVO_MIGRATOR_PASSWORD=$FLUVO_MIGRATOR_PASSWORD"
           } > .env
 
+      # ESLint mit Typinformationen über das ganze Repo braucht mehr als die Standardgrenze von Node
+      # (rund 2 GB); ohne Anhebung bricht der Lauf mit „heap out of memory“ ab.
       - name: pnpm check
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm check
 
       # Nur der Produktivpfad: Eine Lücke in einem Entwicklungswerkzeug erreicht keinen Kunden. Erst ab

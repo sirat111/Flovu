@@ -21,6 +21,7 @@ import {
   type AddressField,
   type AddressGapField,
   type DraftAddress,
+  type DraftPlace,
   type StreetPlaceOutcome,
 } from './order-draft';
 import { describedBy } from './described-by';
@@ -29,9 +30,9 @@ import { previewRejectionOf, type OrderPreviewState } from './use-order-preview'
 
 // Schritt „Kunde und Adresse“ bei Lieferung, Abschnitt „Adresse“ (Prototyp annahme-bestellung,
 // `addressFields`, `zoneBox`): Straße mit Vorschlägen (Combobox, siehe `StreetField`), Hausnummer als
-// einfaches Textfeld, der Ort als Auswahl
-// aus den Orten des Liefergebiets (`GET /api/delivery-places`), Stockwerk freiwillig. Einen
-// „anderen Ort“ gibt es nicht; unter dem Ort steht immer der Hinweis auf die Abholung. Darunter das
+// einfaches Textfeld, die Zone als Auswahl aus den Lieferzonen (`GET /api/delivery-places`, ADR 0053: Name, PLZ
+// dahinter), Stockwerk freiwillig. Eine „andere Zone“ gibt es nicht; unter der Zone steht immer der Hinweis auf die
+// Abholung. Im Code heißt die Auswahl weiter „Ort“ (`place`). Darunter das
 // Liefergebiet so, wie die Vorschau des Servers es nennt: Zone, Liefergebühr, Mindestbestellwert
 // erreicht oder Fehlbetrag — nie selbst gerechnet (Regel 5), nur zur aktuellen Antwort; während neu
 // gerechnet wird, steht „wird geprüft“ da. Ist geschlossen, bestimmt der Server keine Zone: Die Box sagt das,
@@ -45,7 +46,7 @@ export type PlacesState =
   | {
       readonly kind: 'ready';
       readonly places: readonly DeliveryPlace[];
-      // Wie viele Orte der Server nicht anbieten kann (Fehlpflege) — nur die Zahl, keine Namen.
+      // Wie viele Zonen der Server nicht anbieten kann (Fehlpflege) — nur die Zahl, keine Namen.
       readonly incompleteCount: number;
     }
   | { readonly kind: 'failed'; readonly failure: LoadFailureKind }
@@ -57,15 +58,23 @@ export const ADDRESS_FIELD_LABEL: Readonly<Record<AddressErrorField, string>> = 
   street: 'Straße',
   houseNumber: 'Hausnummer',
   floor: 'Stockwerk',
-  place: 'Ort',
+  place: 'Zone',
 };
 
 export const OUTSIDE_AREA_HINT = `Nicht im Liefergebiet? ${TO_PICKUP_TEXT}`;
 
-export const PLACES_FAILED_TEXT = 'Orte nicht geladen.';
+export const PLACES_FAILED_TEXT = 'Zonen nicht geladen.';
 
 export const PLACES_OFFLINE_TEXT =
-  'Ortsliste ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
+  'Zonenliste ohne Verbindung nicht verfügbar — auf Papier aufnehmen.';
+
+// Eintrag der Auswahl: der Name der Zone, die PLZ dahinter (Prototyp). Die Adresse einer Bestellung ohne Ortsteil
+// heißt schon nach ihrer PLZ; die PLZ steht dann nicht doppelt da.
+export function placeLabel(place: { readonly name: string; readonly postal_code: string }): string {
+  return place.name === `PLZ ${place.postal_code}`
+    ? place.name
+    : `${place.name} · ${place.postal_code}`;
+}
 
 // Lehnt die aktuelle Vorschau den Ort ab (außerhalb, nicht eingerichtet)? „Geschlossen“ liegt nicht
 // am Ort: Dann ist die Zone gar nicht bestimmt.
@@ -120,8 +129,8 @@ function placesNoteText(state: PlacesState): string | null {
   const count = state.incompleteCount;
   const notSelectable =
     count === 1
-      ? '1 Ort des Liefergebiets ist nicht wählbar — beim Inhaber melden.'
-      : `${count} Orte des Liefergebiets sind nicht wählbar — beim Inhaber melden.`;
+      ? '1 Zone des Liefergebiets ist nicht wählbar — beim Inhaber melden.'
+      : `${count} Zonen des Liefergebiets sind nicht wählbar — beim Inhaber melden.`;
   if (state.places.length === 0) {
     return count === 0
       ? 'Kein Liefergebiet eingerichtet — beim Inhaber melden. Bis dahin als Abholung aufnehmen.'
@@ -199,8 +208,9 @@ function TextField({
   );
 }
 
-export const CHOOSE_PLACE_HINT = 'Die Straße gehört zu keinem eindeutigen Ort — bitte Ort wählen.';
-export const UNLISTED_PLACE_HINT = 'Der Ort dieser Straße ist nicht wählbar — Ort prüfen.';
+export const CHOOSE_PLACE_HINT =
+  'Die Straße gehört zu keiner eindeutigen Zone — bitte Zone wählen.';
+export const UNLISTED_PLACE_HINT = 'Die Zone dieser Straße ist nicht wählbar — Zone prüfen.';
 
 // Hinweis am Ort nach der Übernahme einer Straße: Ort fehlt (bitte wählen), der Ort der Straße steht
 // nicht in der Ortsliste (prüfen) oder ein gewählter Ort wurde überschrieben.
@@ -219,7 +229,7 @@ function placeNoteOf(
     case 'unlisted':
       return { kind: 'unlisted' };
     case 'changed':
-      return place === undefined ? null : { kind: 'changed', name: place.display_name };
+      return place === undefined ? null : { kind: 'changed', name: place.name };
     case 'set':
     case 'kept':
     case 'places_unavailable':
@@ -252,6 +262,9 @@ export function DeliveryAddressSection({
   onMoreItems,
   offline = false,
   closed = false,
+  title = 'Adresse',
+  intro,
+  zoneNote = null,
 }: {
   readonly api: NewOrderApi;
   readonly onSessionExpired: () => void;
@@ -278,6 +291,11 @@ export function DeliveryAddressSection({
   readonly offline?: boolean;
   // Geschlossen, auch während neu gerechnet wird: Die Zonenbox sagt dann nicht „wird geprüft“.
   readonly closed?: boolean;
+  // Beim Ändern heißt der Abschnitt anders und sagt vorab, was der Server neu rechnet (Prototyp).
+  readonly title?: string;
+  readonly intro?: string;
+  // Beim Ändern: Die gespeicherte Adresse passt zu keiner Zone eindeutig, die Annahme wählt neu (ADR 0053).
+  readonly zoneNote?: string | null;
 }) {
   const ids = {
     title: useId(),
@@ -286,6 +304,7 @@ export function DeliveryAddressSection({
     placeState: useId(),
     outsideHint: useId(),
     placeNote: useId(),
+    zoneNote: useId(),
     zone: useId(),
   };
   // Nach der Übernahme einer Straße steht ein Hinweis am Ort, bis die Straße frei geändert oder ein Ort
@@ -296,19 +315,22 @@ export function DeliveryAddressSection({
   const listed = places.kind === 'ready' ? places.places : [];
   // Ein gewählter Ort bleibt sichtbar, auch wenn die Liste (noch) nicht geladen ist.
   const chosen = address.place;
-  const options =
-    chosen !== null && !listed.some((place) => place.place_id === chosen.place_id)
+  const options: readonly (DeliveryPlace | DraftPlace)[] =
+    chosen !== null && !listed.some((place) => place.zone_id === chosen.zone_id)
       ? [chosen, ...listed]
       : listed;
-  const choose = (placeId: string) => {
+  const choose = (zoneId: string) => {
     setPlaceNote(null);
-    if (placeId === '') {
+    if (zoneId === '') {
       onPlaceChange(null);
       return;
     }
-    const place = options.find((candidate) => candidate.place_id === placeId);
+    // Die schon gewählte Zone erneut: nichts zu ändern (auch die Adresse einer Bestellung außerhalb der Liste).
+    if (zoneId === chosen?.zone_id) return;
+    const place = listed.find((candidate) => candidate.zone_id === zoneId);
     if (place !== undefined) onPlaceChange(place);
   };
+  const zoneNoteShown = locked || chosen !== null ? null : zoneNote;
   // Lehnt die Vorschau den Ort ab, ist er markiert und verweist auf die Zonenbox, die den Grund
   // nennt — außer eine Meldung am Feld sagt es schon (kein Satz doppelt). Eine 400 markiert den Ort
   // nicht: sie kann an einer Position liegen. Abgelehnt braucht der Ort auch den Ausweg: Der Hinweis zur
@@ -324,6 +346,7 @@ export function DeliveryAddressSection({
     hintInZone ? ids.outsideHint : null,
     !locked && noteShown ? ids.placeState : null,
     placeNoteShown === null ? null : ids.placeNote,
+    zoneNoteShown === null ? null : ids.zoneNote,
   );
   const pickStreet = (suggestion: StreetSuggestion): StreetPlaceOutcome | null => {
     const outcome = onStreetPick(suggestion);
@@ -334,8 +357,9 @@ export function DeliveryAddressSection({
   return (
     <section className="form__group" aria-labelledby={ids.title}>
       <h2 className="form__title" id={ids.title}>
-        Adresse
+        {title}
       </h2>
+      {intro === undefined ? null : <p className="form__hint">{intro}</p>}
       <div className="form__row form__row--street">
         {locked ? (
           <TextField
@@ -378,7 +402,7 @@ export function DeliveryAddressSection({
       <div className="form__row">
         <div className="field">
           <label className="field__label" htmlFor={ids.place}>
-            Ort
+            {ADDRESS_FIELD_LABEL.place}
           </label>
           {locked ? (
             // Abgeschickt: nur lesbar wie die anderen Felder (fokussierbar, nicht deaktiviert).
@@ -391,7 +415,7 @@ export function DeliveryAddressSection({
               aria-required
               aria-invalid={placeInvalid || undefined}
               aria-describedby={placeDescribedBy}
-              value={chosen?.display_name ?? ''}
+              value={chosen === null ? '' : placeLabel(chosen)}
             />
           ) : (
             <div className="field__box">
@@ -402,13 +426,13 @@ export function DeliveryAddressSection({
                 aria-required
                 aria-invalid={placeInvalid || undefined}
                 aria-describedby={placeDescribedBy}
-                value={chosen?.place_id ?? ''}
+                value={chosen?.zone_id ?? ''}
                 onChange={(event) => choose(event.target.value)}
               >
                 <option value="">Bitte wählen</option>
                 {options.map((place) => (
-                  <option key={place.place_id} value={place.place_id}>
-                    {place.display_name}
+                  <option key={place.zone_id} value={place.zone_id}>
+                    {placeLabel(place)}
                   </option>
                 ))}
               </select>
@@ -422,11 +446,16 @@ export function DeliveryAddressSection({
           )}
           {placeNoteShown === null ? null : placeNoteShown.kind === 'changed' ? (
             <p className="field__hint" id={ids.placeNote}>
-              {`Ort geändert auf ${placeNoteShown.name}.`}
+              {`Zone geändert auf ${placeNoteShown.name}.`}
             </p>
           ) : (
             <p className="warn-note" id={ids.placeNote}>
               {placeNoteShown.kind === 'choose' ? CHOOSE_PLACE_HINT : UNLISTED_PLACE_HINT}
+            </p>
+          )}
+          {zoneNoteShown === null ? null : (
+            <p className="warn-note" id={ids.zoneNote}>
+              {zoneNoteShown}
             </p>
           )}
           {locked ? null : (
@@ -484,28 +513,28 @@ function PlacesNote({
   if (state.kind === 'loading') {
     return (
       <p className="field__hint" id={id}>
-        Orte werden geladen …
+        Zonen werden geladen …
       </p>
     );
   }
   return (
     <div className="note note--warning">
       <NoteIcon />
-      {/* Nur der Text beschreibt den Ort, nicht der Knopf daneben. */}
+      {/* Nur der Text beschreibt die Zone, nicht der Knopf daneben. */}
       <div id={id}>
         <b>{PLACES_FAILED_TEXT}</b>
         <span>
           {offline
             ? PLACES_OFFLINE_TEXT
             : state.kind === 'failed'
-              ? 'Ohne Ort keine Endsumme. Erneut laden oder auf Papier aufnehmen.'
-              : 'Nach der Anmeldung werden die Orte neu geladen.'}
+              ? 'Ohne Zone keine Endsumme. Erneut laden oder auf Papier aufnehmen.'
+              : 'Nach der Anmeldung werden die Zonen neu geladen.'}
         </span>
       </div>
       {state.kind === 'failed' && !offline ? (
         <div className="note__acts">
           <button type="button" className="btn" data-refocus="place" onClick={onRetry}>
-            Orte neu laden
+            Zonen neu laden
           </button>
         </div>
       ) : null}
@@ -537,7 +566,7 @@ function ZoneBox({
     return (
       <p className="zone">
         <InfoIcon />
-        <span>Liefergebiet steht fest, sobald der Ort gewählt ist.</span>
+        <span>Liefergebiet steht fest, sobald die Zone gewählt ist.</span>
       </p>
     );
   }

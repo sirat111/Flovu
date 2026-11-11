@@ -1,7 +1,7 @@
 # AP-079 · Prototyp: Inhaber-Bereich komplett
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-02 · **Zuletzt geändert:** 2026-11-02
+- **Status:** freigegeben (pausiert)
+- **Angelegt:** 2026-11-02 · **Zuletzt geändert:** 2026-11-09
 - **Herkunft:** Auftrag Sirat (2026-11-02: „die Inhaberseite, also komplett“)
 - **Roadmap-Schritt:** K10
 - **Entsteht Code?** nein (klickbarer Prototyp mit erfundenen Daten, kein Produktionscode)
@@ -38,6 +38,8 @@ Sieben neue Seiten plus der schon gebaute Tagesabschluss (AP-046), verbunden üb
 | 1 | Jarvis + Skill `fluvo-design-system` | Seiten aus Bausteinen entwerfen, Inhalt aus Schemas und Anwendungsfällen |
 | 2 | `a11y-architect` | Barrierefreiheit, unabhängig vom Bau |
 | 3 | Sirat | Durchsicht und Bestätigung |
+
+**Pausiert 2026-11-09 (Sirat):** angehalten zugunsten der Umsetzung im Epic [AP-098](AP-098-inhaberbereich-umsetzen.md). Die Seiten gelten dort als Vorlage; Sirats Durchsicht geschieht an der echten App statt am Prototyp.
 
 ## Braucht von Sirat
 

@@ -1,7 +1,7 @@
 import {
   countOrders,
   seedDeliveryZone,
-  seedDeliveryZoneArea,
+  seedDeliveryZonePostalCode,
   seedMenuTree,
   seedAlwaysOpen,
   seedOrderableItem,
@@ -47,7 +47,7 @@ async function seedPreviewRestaurant(migrator: Migrator, name: string): Promise<
     deliveryFeeCents: 250,
     minOrderCents: 1500,
   });
-  await seedDeliveryZoneArea(migrator, tenant.id, zone, { postalCode: '99915' });
+  await seedDeliveryZonePostalCode(migrator, tenant.id, zone, '99915');
   await seedAlwaysOpen(migrator, tenant.id);
   return { id: tenant.id, pizza, drink };
 }

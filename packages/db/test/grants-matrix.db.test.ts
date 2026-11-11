@@ -29,15 +29,28 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   menus: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   menu_categories: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   menu_items: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
-  menu_item_variants: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
-  // Liefer-Stammdaten (delivery-rls-grants.db.test.ts) — nur lesen im Piloten
-  delivery_zones: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  delivery_zone_areas: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  opening_hours: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  closures: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  // Options-Stammdaten (menu-option-rls-grants.db.test.ts) — nur lesen im Piloten
-  menu_options: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
-  menu_option_variant_prices: { SELECT: true, INSERT: false, UPDATE: false, DELETE: false },
+  // Preis je Groesse (Migration 0031, ADR 0054): geaendert werden nur Preis und Archiv (siehe COLUMN_UPDATE).
+  menu_item_variants: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Groessen einer Kategorie (Migration 0031): Entfernen heisst archivieren, nie DELETE.
+  menu_category_sizes: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Pflicht-Auswahl am Gericht (Migration 0032, ADR 0055): Entfernen heisst archivieren, nie DELETE.
+  menu_item_choice_groups: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  menu_item_choices: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Lieferzonen pflegt der Inhaber (Migration 0024, Q47): Zonen werden archiviert, nie geloescht, und nur
+  // spaltenweise geaendert (siehe COLUMN_UPDATE). Die fruehere Ortsliste ist stillgelegt (Migration 0028, ADR 0053):
+  // kein Recht fuer fluvo_app, weder lesen noch schreiben.
+  delivery_zones: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  delivery_zone_areas: { SELECT: false, INSERT: false, UPDATE: false, DELETE: false },
+  // Oeffnungszeiten und Ausnahmen pflegt der Inhaber (Migration 0025, Q47): Ersetzen und Entfernen archiviert,
+  // nie DELETE; geaendert wird nur `archived_at` (siehe COLUMN_UPDATE).
+  opening_hours: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  closures: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Extras pflegt der Inhaber (Migration 0027): Entfernen heisst archivieren, nie DELETE; geaendert wird nur
+  // spaltenweise (siehe COLUMN_UPDATE).
+  menu_options: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  menu_option_variant_prices: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Zutaten je Gericht (ADR 0049): Entfernen heisst archivieren, deshalb nie DELETE.
+  menu_item_ingredients: { SELECT: true, INSERT: true, UPDATE: true, DELETE: false },
   // Bestellungen (order-rls-grants.db.test.ts): orders/order_items/order_customer_details haben KEIN
   // Tabellen-UPDATE (nur spaltenbeschraenkt, siehe COLUMN_UPDATE), order_counters braucht UPDATE.
   orders: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
@@ -73,6 +86,17 @@ const COLUMN_UPDATE: Record<
   string,
   { updatable: readonly string[]; notUpdatable: readonly string[] }
 > = {
+  // Karte (Migration 0031, ADR 0054): Name, Reihenfolge und Archiv einer Groesse; Preis und Archiv einer Variante,
+  // dazu Groesse und Name fuers Umwandeln und Umhaengen (ADR 0054 Nachtrag). Kategorie, Gericht und Tenant bleiben,
+  // wie sie angelegt wurden.
+  menu_category_sizes: {
+    updatable: ['name', 'sort_order', 'archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'category_id'],
+  },
+  menu_item_variants: {
+    updatable: ['price_cents', 'archived_at', 'size_id', 'name'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'sort_order'],
+  },
   // auth-tables-rls-grants.db.test.ts
   users: {
     updatable: ['pin_hash', 'active'],
@@ -126,6 +150,9 @@ const COLUMN_UPDATE: Record<
       'acknowledged',
       // Gesamtpreis von Hand (ADR 0046): beim Aendern einer Bestellung entfaellt er wieder.
       'manual_total_cents',
+      // Zeit umstellen (FA-05): ein Merkmal am Kopf, keine Fassung und kein Beleg.
+      'confirmed_minutes',
+      'requested_time',
     ],
     notUpdatable: [
       'order_number',
@@ -134,8 +161,82 @@ const COLUMN_UPDATE: Record<
       'channel',
       'idempotency_key',
       'is_test',
+      // Vorbestellung bleibt Vorbestellung; umgestellt wird nur ihre Uhrzeit.
+      'is_preorder',
       'id',
       'tenant_id',
+    ],
+  },
+  // Raster und Hervorhebung stellt nur der Inhaber um; die Laufzeitrolle liest sie heute nur (ADR 0019). Die
+  // Abholzeit pflegt der Inhaber auf der Seite der Lieferzonen (Migration 0024).
+  tenants: {
+    updatable: ['pickup_time_minutes'],
+    notUpdatable: [
+      'id',
+      'name',
+      'timezone',
+      'business_day_cutoff',
+      'delivery_time_step_minutes',
+      'delivery_time_max_minutes',
+      'pickup_time_step_minutes',
+      'pickup_time_max_minutes',
+      'preorder_highlight_minutes',
+    ],
+  },
+  delivery_zones: {
+    updatable: [
+      'name',
+      // Die PLZ einer Zone darf geaendert werden, mit Ereignis (ADR 0053).
+      'postal_code',
+      'delivery_time_minutes',
+      'delivery_fee_cents',
+      'min_order_cents',
+      'archived_at',
+    ],
+    notUpdatable: ['id', 'tenant_id'],
+  },
+  // Ein Extra aendert nie Name, Gericht oder Reihenfolge; Entfernen und Wiederherstellen setzen nur `archived_at`.
+  menu_options: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'name', 'sort_order'],
+  },
+  // Wahlgruppe und Option (ADR 0055): Gericht, Gruppe und Reihenfolge bleiben; geaendert werden Name, Archiv und (bei
+  // der Option) der Aufpreis (Migration 0033).
+  menu_item_choice_groups: {
+    updatable: ['name', 'archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'sort_order'],
+  },
+  menu_item_choices: {
+    updatable: ['name', 'archived_at', 'surcharge_cents'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'group_id', 'sort_order'],
+  },
+  // Ein Aufpreis aendert nur seinen Betrag, nie Extra, Groesse oder Gericht.
+  menu_option_variant_prices: {
+    updatable: ['surcharge_cents'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'option_id', 'variant_id'],
+  },
+  // Stillgelegt (ADR 0053): auch `archived_at` nicht mehr.
+  delivery_zone_areas: {
+    updatable: [],
+    notUpdatable: ['id', 'tenant_id', 'zone_id', 'postal_code', 'district', 'archived_at'],
+  },
+  // Ein Fenster oder eine Ausnahme aendert nie Tag, Zeiten, Daten oder Person; Ersetzen und Entfernen setzen nur
+  // `archived_at`.
+  opening_hours: {
+    updatable: ['archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'weekday', 'open_time', 'close_time'],
+  },
+  closures: {
+    updatable: ['archived_at'],
+    notUpdatable: [
+      'id',
+      'tenant_id',
+      'kind',
+      'date_from',
+      'date_to',
+      'special_open',
+      'special_close',
+      'created_by',
     ],
   },
   order_customer_details: {
@@ -160,6 +261,9 @@ const COLUMN_UPDATE: Record<
       'item_name_snapshot',
       // Eingefrorene Artikelnummer: wie die uebrigen Positionsspalten nur SELECT/INSERT, nie UPDATE.
       'item_number_snapshot',
+      // Weglassungen und der abgezogene Ausgleich sind eingefroren wie die Extras (ADR 0049).
+      'removals_snapshot',
+      'credit_cents',
     ],
   },
   // Fassungen sind nur anzufuegen; auch der gesetzte Gesamtpreis einer Fassung bleibt unveraenderlich.

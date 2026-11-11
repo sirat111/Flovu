@@ -12,6 +12,7 @@ import { checkEndReason } from './end-reason-rule.js';
 import type { Clock, IdSource } from './deps.js';
 import { canTransition } from './order-transitions.js';
 import { writeTransition } from './order-state-write.js';
+import { keyUseOf } from './sql-helpers.js';
 
 // Fuehrt eine Bestellung aus `received` in einen Endzustand. Der Client sendet nur die Absicht (`to`),
 // der Server entscheidet, ob der Uebergang erlaubt ist. `deps` bleibt der Einheitlichkeit halber in der
@@ -64,11 +65,20 @@ export async function advanceOrder(
     note = data.note;
   }
 
+  // Vor dem Schreiben: Gehoert der Schluessel schon einer anderen Aktion, wird nichts geschrieben.
+  const eventType = EVENT_BY_TARGET[data.to];
+  if (
+    data.idempotency_key !== undefined &&
+    (await keyUseOf(tx, data.idempotency_key, eventType, data.order_id)) === 'other'
+  ) {
+    return { ok: false, error: 'idempotency_key_reused' };
+  }
+
   await writeTransition(tx, {
     orderId: data.order_id,
     from,
     to: data.to,
-    eventType: EVENT_BY_TARGET[data.to],
+    eventType,
     actor: data.actor,
     ...(reasonCode !== undefined ? { reasonCode } : {}),
     ...(note !== undefined ? { note } : {}),

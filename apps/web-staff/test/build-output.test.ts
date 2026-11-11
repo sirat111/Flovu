@@ -13,6 +13,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
 const repoRoot = resolve(appRoot, '..', '..');
+// Erkennbar erfundene Fassung für diesen Bau.
+const BUILT_VERSION = 'bautest-0815';
 
 // Nur Text-Dateien inhaltlich durchsuchen; woff2/png/ico sind binaer und tragen die gesuchten
 // ASCII-Zeichenketten nicht sinnvoll.
@@ -57,7 +59,9 @@ describe('vite build output', () => {
     // absolute Pfade) und der Test wuerde Build-Artefakte pruefen, die es im Versand nie gibt. Darum
     // NODE_ENV fuer den Bau auf 'production' setzen und danach den vorigen Wert wiederherstellen.
     const previousNodeEnv = process.env.NODE_ENV;
+    const previousVersion = process.env.FLUVO_APP_VERSION;
     process.env.NODE_ENV = 'production';
+    process.env.FLUVO_APP_VERSION = BUILT_VERSION;
     try {
       await build({
         root: appRoot,
@@ -68,6 +72,8 @@ describe('vite build output', () => {
       });
     } finally {
       process.env.NODE_ENV = previousNodeEnv;
+      if (previousVersion === undefined) delete process.env.FLUVO_APP_VERSION;
+      else process.env.FLUVO_APP_VERSION = previousVersion;
     }
     files = walk(outDir);
     relFiles = files.map((f) => f.slice(outDir.length + 1).replaceAll('\\', '/'));
@@ -128,6 +134,23 @@ describe('vite build output', () => {
       expect(text, `${rel} enthaelt den absoluten Repo-Pfad`).not.toContain(repoForward);
       expect(text, `${rel} enthaelt den absoluten Repo-Pfad`).not.toContain(repoBack);
     }
+  });
+
+  it('traegt die beim Bauen gesetzte Fassung im Bündel', () => {
+    const scripts = textContents.filter(
+      ([rel]) => rel.startsWith('assets/') && rel.endsWith('.js'),
+    );
+    expect(scripts.length).toBeGreaterThan(0);
+    expect(scripts.some(([, text]) => text.includes(BUILT_VERSION))).toBe(true);
+  });
+
+  // Die Übernahme einer neuen Fassung (pwa/app-update.ts) baut auf genau diesem Verhalten: eine neue Fassung
+  // wartet, bis die App sie im Leerlauf ruft, und die Seite gehört ihr erst nach dem Neuladen.
+  it('der Service Worker wartet auf SKIP_WAITING und übernimmt offene Seiten nicht von selbst', () => {
+    const sw = textContents.find(([rel]) => rel === 'sw.js')?.[1] ?? '';
+    expect(sw).toMatch(/"SKIP_WAITING"===\w+\.data\.type&&self\.skipWaiting\(\)/);
+    expect(sw.match(/skipWaiting\(\)/g)).toHaveLength(1);
+    expect(sw).not.toMatch(/clients\.claim|clientsClaim/);
   });
 
   it('Service Worker und Manifest liegen im Build', () => {

@@ -5,7 +5,8 @@
 // Das Pfadmuster lässt den Zwischenschritt `__fixtures__/` zu, damit der Test
 // `packages/modules/test/module-boundary.test.ts` die Regel an absichtlich verbotenen
 // Importen nachweisen kann. Echte Module liegen nie unter `__fixtures__/`; für sie gilt die
-// Regel unverändert. `pnpm depcruise` schließt `__fixtures__` per `--exclude` aus.
+// Regel unverändert. `pnpm depcruise` schließt `__fixtures__` und die Build-Ausgabe `/dist/` per
+// `--exclude` aus: Die nachgeladenen Chunks importieren einander im Kreis, das sagt nichts über den Quelltext.
 const MODULE = '^packages/modules/(?:__fixtures__/)?([^/]+)/';
 const SAME_MODULE = '^packages/modules/(?:__fixtures__/)?$1/';
 

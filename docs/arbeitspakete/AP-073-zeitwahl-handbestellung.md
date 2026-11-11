@@ -1,14 +1,14 @@
 # AP-073 · Zeitwahl in der Bestellung von Hand: Dauer oder Vorbestellung
 
-- **Status:** vorgeschlagen
-- **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-11-05
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-10-21 · **Zuletzt geändert:** 2026-11-06
 - **Herkunft:** Auftrag Sirat (2026-10-21, neu zugeschnitten 2026-11-05: KI erst einmal weg, Hand-Bestellung zuerst)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-05: Kette ohne weitere Freigabe (AP-060, Bau-Kette)
-- **Phase:** —
+- **Phase:** Sichern
 - **Rang:** 2.9 — Nutzen: Die Annahme nennt dem Kunden eine verbindliche Zeit, und die Bestellung trägt sie
 - **Epic:** AP-060
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** 2026-11-06
 
 ## Ziel
 
@@ -33,15 +33,15 @@ Das Tablet rechnet nicht: Die Fälligkeit kommt vom Server.
 
 ## Abnahmekriterien
 
-- [ ] Bestellung von Hand: Dauer aus dem Raster wählen; Zonenwert vorausgewählt; eine frühere Umstellung bleibt nicht hängen; kein Freitext (FA-05-T11, T18).
-- [ ] Vorbestellung: Wunschzeit wählen; der Server prüft den Betrieb zur Wunschzeit und lehnt sonst mit Grund ab; die Bestellung trägt die Marke und ihr Geschäftstag ist der Tag der Wunschzeit (FA-05-T7, K3-T11).
-- [ ] Datenmodell per Migration: zugesagte Dauer, Wunschzeit, Raster-Einstellungen je Restaurant (K5); `createOrder` nimmt die Zeit an, im selben Eingang für alle Kanäle.
-- [ ] Der Leseweg liefert die vom Server gerechnete Fälligkeit; Übersicht, Jetzt-Leiste und „Heute“ zeigen sie; die App rechnet nicht.
-- [ ] Eine Vorbestellung zeigt die Annahme getrennt nach „heute fällig“ und „später“; eine heute fällige wird 30 Min vorher hervorgehoben (FA-05-T19).
-- [ ] Zeit einer offenen Bestellung lässt sich umstellen (nur heute, nicht in die Vergangenheit), als eigener Befehl mit Ereignis.
-- [ ] Zwei-Tenant-Test, Idempotenz, Ereignis ohne Personendaten; Uhr hereingereicht.
-- [ ] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt; axe hell und dunkel.
-- [ ] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt.
+- [x] Bestellung von Hand: Dauer aus dem Raster wählen; Zonenwert vorausgewählt; eine frühere Umstellung bleibt nicht hängen; kein Freitext (FA-05-T11, T18).
+- [x] Vorbestellung: Wunschzeit wählen; der Server prüft den Betrieb zur Wunschzeit und lehnt sonst mit Grund ab; die Bestellung trägt die Marke und ihr Geschäftstag ist der Tag der Wunschzeit (FA-05-T7, K3-T11).
+- [x] Datenmodell per Migration: zugesagte Dauer, Wunschzeit, Raster-Einstellungen je Restaurant (K5); `createOrder` nimmt die Zeit an, im selben Eingang für alle Kanäle.
+- [x] Der Leseweg liefert die vom Server gerechnete Fälligkeit; Übersicht, Jetzt-Leiste und „Heute“ zeigen sie; die App rechnet nicht.
+- [x] Eine Vorbestellung zeigt die Annahme getrennt nach „heute fällig“ und „später“; eine heute fällige wird 30 Min vorher hervorgehoben (FA-05-T19).
+- [x] Zeit einer offenen Bestellung lässt sich umstellen (nur heute, nicht in die Vergangenheit), als eigener Befehl mit Ereignis.
+- [x] Zwei-Tenant-Test, Idempotenz, Ereignis ohne Personendaten; Uhr hereingereicht.
+- [x] Ganzer Bildschirm gegen den Prototyp abgeglichen (ADR 0044), Abweichungen benannt; axe hell und dunkel.
+- [x] `pnpm check` grün, `pnpm test:e2e` grün; Sirat hat die Vorführung bestätigt (2026-11-06).
 
 ## Team
 
@@ -61,12 +61,12 @@ Größer als eine Scheibe, deshalb in zwei Teilen, je ein PR:
 
 ## Arbeitszyklus
 
-- [ ] 1 · Planen — Plan liegt vor, **Sirat hat freigegeben** am …
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 1 · Planen — Plan liegt vor, Freigabe Sirat 2026-11-05 für die Kette; Vorbestellung nur Datum und Uhrzeit (Sirat 2026-11-05)
+- [x] 2 · Testen zuerst — Kern, DB, Route, Schema, Entwurf rot vor dem Code; einige Oberflächentests gleich mit dem Code entstanden, per Mutation belegt
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
+- [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `react-reviewer`, `a11y-architect`, `security-reviewer` (ohne Vorwissen), Blocker: keine; Befunde zu Feldbeschreibung, axe am Blatt und Pfeil der Jetzt-Leiste behoben
+- [x] 5 · Verifizieren — `pnpm check` grün (5919 Unit/Web, 2134 DB), `pnpm test:e2e` 585 grün, CI grün (#90), `pnpm audit --prod` ohne Funde
+- [x] 6 · Vorführen und Sichern — Sirat hat es am 2026-11-06 gesehen, ohne Einwand
 
 ## Braucht von Sirat
 
@@ -74,4 +74,16 @@ Nichts mehr vor dem Bau. Vorführung gesammelt nach der Kette.
 
 ## Ergebnis
 
-—
+Stand 2026-11-05: gebaut und verifiziert. Dauer aus dem Raster mit Vorauswahl (Zone bei Lieferung, `pickup_time_minutes` 20 bei Abholung und Mitnehmen), Vorbestellung mit Datum und Uhrzeit, Zeit umstellen (`rescheduleOrder`, Ereignis `order.time_changed`), „bis HH:MM“ in Übersicht, Jetzt-Leiste, „Heute“ und Detail. Migrationen 0020 bis 0022, Nachträge in ADR 0040 und ADR 0022.
+
+**Abweichungen vom Prototyp:** Zeitwahl der Jetzt-Leiste öffnet ein Blatt statt eines Aufklappers. „Lieferzeit/Abholzeit ändern“ im Detail steht zusätzlich da. KI-Bestellungen zeigen weiter die Eingangszeit. Wechselt die Wunschzeit auf geschlossen, fällt die Liefergebühr aus der Summe.
+
+**Nur am Gerät prüfbar:** native Datums- und Uhrzeitauswahl auf iPad und Android, auch mit offener Tastatur; Umbruch in schmaler Spalte; Lesbarkeit der Hervorhebung im echten Licht; Vorleser, 200 % Zoom.
+
+**Offen:**
+
+- Tagesabschluss nennt die Zahl späterer Vorbestellungen noch nicht (keine Oberfläche dafür).
+- Über 500 offenen Bestellungen kann eine weit vorausliegende Vorbestellung ältere aus der Liste drängen.
+- Tippt die Annahme „Anlegen“ kurz nach einem Ortswechsel, bevor die Vorschau zurück ist, geht die Bestellung ohne Dauer hinaus.
+- Bei einem Wechsel der Bestellart bleibt eine zugesagte Dauer stehen, auch wenn sie nicht auf dem neuen Raster liegt.
+- Keine Obergrenze, wie weit eine Vorbestellung in der Zukunft liegen darf.

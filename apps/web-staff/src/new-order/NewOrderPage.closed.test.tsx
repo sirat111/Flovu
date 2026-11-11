@@ -17,6 +17,7 @@ import type { ConnectionStatus } from '../connectivity/connectivity';
 import { NewOrderPage } from './NewOrderPage';
 import {
   addItem,
+  chooseWhen,
   createDraft,
   setAddressField,
   setCustomerField,
@@ -27,6 +28,7 @@ import {
   type OrderDraft,
 } from './order-draft';
 import { itemTotalsFor } from './preview-fixtures.test-support';
+import { LINE_WITHOUT_REMOVALS } from './preview-fixtures.test-support';
 
 // „Neue Bestellung“ außerhalb der Öffnungszeit (ADR 0040, Nachtrag 2026-11-03; Prototyp annahme-bestellung,
 // `notes` und `blockReason`): Oben steht der Hinweis mit der Uhrzeit des Servers in der Zeitzone des
@@ -49,7 +51,7 @@ const PHONE = '+49 30 23125 312';
 const NOW = '2026-11-03T10:00:00.000Z';
 const OPENS_17 = '2026-11-03T16:00:00.000Z';
 const OPENS_TODAY_TEXT =
-  'Das Restaurant öffnet heute um 17:00. Bis dahin keine Bestellung anlegen.';
+  'Das Restaurant öffnet heute um 17:00. Bis dahin geht nur eine Vorbestellung.';
 const BLOCK_TODAY_TEXT = 'Geschlossen: das Restaurant öffnet heute um 17:00.';
 
 const AMOUNT = 1400;
@@ -69,6 +71,7 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
           available: true,
           variants: [{ id: FUNGHI_LARGE, name: 'groß', price_cents: 1150 }],
           options: [],
+          ingredients: [],
         },
       ],
     },
@@ -79,11 +82,9 @@ const MENU: OrderingMenu = OrderingMenuSchema.parse({
 const PLACES = DeliveryPlacesResponseSchema.parse({
   places: [
     {
-      place_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
-      zone_id: ZONE_ID,
+      zone_id: '0d2d0d2d-0d2d-4d2d-8d2d-000000000001',
+      name: 'Altdorf (erfunden)',
       postal_code: '99911',
-      district: 'Altdorf (erfunden)',
-      display_name: 'Altdorf (erfunden)',
     },
   ],
   incomplete: [],
@@ -109,6 +110,7 @@ function priced(draft: OrderQuoteDraft) {
       line_total_cents: AMOUNT * item.quantity,
       tax_cents: 0,
       options_snapshot: [],
+      ...LINE_WITHOUT_REMOVALS,
     })),
     item_totals: itemTotalsFor(draft.items, (item) => AMOUNT * item.quantity),
     subtotal_cents: AMOUNT,
@@ -138,6 +140,12 @@ function closedAnswer(
     },
     verdict: { ok: false, error: 'closed' },
     contact_name_expected: true,
+    time: {
+      now: { open: false, reopens_at: reopensAt },
+      raster_minutes: [],
+      preselected_minutes: null,
+      requested: null,
+    },
     manual_total: null,
   });
   return { status: 'ok', preview };
@@ -154,6 +162,7 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
       },
       verdict: { ok: true },
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: null,
     });
     return { status: 'ok', preview };
@@ -170,6 +179,12 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
           },
           verdict: { ok: false, incomplete: 'delivery_place_missing' },
           contact_name_expected: true,
+          time: {
+            now: { open: true },
+            raster_minutes: [],
+            preselected_minutes: null,
+            requested: null,
+          },
           manual_total: null,
         }
       : {
@@ -196,6 +211,12 @@ function openAnswer(draft: OrderQuoteDraft): PreviewOrderResult {
           },
           verdict: { ok: true },
           contact_name_expected: true,
+          time: {
+            now: { open: true },
+            raster_minutes: [],
+            preselected_minutes: null,
+            requested: null,
+          },
           manual_total: null,
         },
   );
@@ -308,10 +329,14 @@ async function renderPage(
   opts: { readonly connection?: ConnectionStatus; readonly timezone?: string } = {},
 ) {
   const timezone = opts.timezone ?? 'Europe/Berlin';
+  // Diese Datei prüft die sofortige Bestellung bei geschlossenem Restaurant, also die gewählte Dauer. Die
+  // Vorbestellung steht in NewOrderPage.time.test.tsx.
+  const onDuration = chooseWhen(draft, 'minutes', '2026-11-03');
+  if (!onDuration.ok) throw new Error('test setup: Dauer');
   const view = render(
     <DraftHolder
       api={fake.api}
-      initialDraft={draft}
+      initialDraft={onDuration.draft}
       connection={opts.connection ?? 'online'}
       timezone={timezone}
     />,
@@ -320,7 +345,12 @@ async function renderPage(
   return {
     async setConnection(next: ConnectionStatus) {
       view.rerender(
-        <DraftHolder api={fake.api} initialDraft={draft} connection={next} timezone={timezone} />,
+        <DraftHolder
+          api={fake.api}
+          initialDraft={onDuration.draft}
+          connection={next}
+          timezone={timezone}
+        />,
       );
       await advance();
     },
@@ -594,10 +624,10 @@ describe('NewOrderPage geschlossen: Ort und Zonenbox', () => {
   it('lässt den Ort unmarkiert und wählbar, die Zonenbox sagt nichts Falsches', async () => {
     await readyPage(fakeApi(), deliveryWithPlace());
 
-    const place = screen.getByRole('combobox', { name: 'Ort' });
+    const place = screen.getByRole('combobox', { name: 'Zone' });
     expect(place.getAttribute('aria-invalid')).toBeNull();
     expect(place.hasAttribute('disabled')).toBe(false);
-    expect(document.querySelector('.zone--out')).toBeNull();
+    expect(document.querySelector('.zone--out:not(.timebox *)')).toBeNull();
     expect(document.querySelector('.zone')?.textContent).toBe(
       'Geschlossen: Liefergebiet und Liefergebühr stehen fest, sobald geöffnet ist.',
     );
@@ -605,17 +635,17 @@ describe('NewOrderPage geschlossen: Ort und Zonenbox', () => {
 
     fireEvent.change(place, { target: { value: '' } });
     await advance(DELAY_MS);
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Ort' }).value).toBe('');
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Zone' }).value).toBe('');
   });
 
   it('sagt „wird geprüft“ nicht an, wenn geschlossen schon bekannt ist', async () => {
     const fake = fakeApi();
     await readyPage(fake, deliveryWithPlace());
     const said = recordLiveTexts();
-    const place = screen.getByRole('combobox', { name: 'Ort' });
+    const place = screen.getByRole('combobox', { name: 'Zone' });
     fireEvent.change(place, { target: { value: '' } });
     await advance(DELAY_MS);
-    fireEvent.change(place, { target: { value: altdorf().place_id } });
+    fireEvent.change(place, { target: { value: altdorf().zone_id } });
     await advance(DELAY_MS);
     expect(said().join(' ')).not.toContain('wird geprüft');
     expect(document.querySelector('.zone')?.textContent).toContain('Geschlossen');

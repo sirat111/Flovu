@@ -1,6 +1,7 @@
 import { useId, type ReactNode, type RefObject } from 'react';
-import type { IncompleteOrderListItem, OpenOrdersResponse } from '@fluvo/schemas';
+import type { OpenOrdersResponse } from '@fluvo/schemas';
 import { RELOAD_FAILED_DETAIL } from '../connectivity/outage-notice';
+import { cannotShowText } from './cannot-show-text';
 import { CalendarIcon, NoteIcon } from '../icons';
 import { withoutReload } from '../link-click';
 import {
@@ -11,7 +12,9 @@ import {
   type StaleNotice,
 } from './end-actions';
 
-// Hinweise, Fehlerfläche und Fuß der Übersicht. Sie zeigen nur Bestellnummern, keine Personendaten.
+// Hinweise, Fehlerfläche und Fuß der Übersicht. Sie zeigen nur Bestellnummern, keine Personendaten. Unvollständig
+// gespeicherte Bestellungen nennt die Annahme nur mit ihrer Anzahl und dem Hinweis, den Inhaber zu verständigen; Nummer
+// und Beenden liegen beim Inhaber (ADR 0041, Ergänzung 2026-11-10).
 
 export type LoadFailureKind = 'network' | 'timeout' | 'error';
 
@@ -144,6 +147,7 @@ export function OverviewNotices({
   stale,
   ackFailure,
   list,
+  incompleteCount,
   listOutdated,
   announcement,
   announceId,
@@ -152,6 +156,8 @@ export function OverviewNotices({
   readonly stale: StaleNotice | null;
   readonly ackFailure: AcknowledgeFailure | null;
   readonly list: OpenOrdersResponse;
+  // Nicht anzeigbare Bestellungen aus offener Liste und „erledigt heute“, jede einmal.
+  readonly incompleteCount: number;
   // Das letzte Neuladen ist gescheitert, und der Hinweis dazu soll stehen.
   readonly listOutdated: boolean;
   readonly announcement: string | null;
@@ -170,7 +176,7 @@ export function OverviewNotices({
       {ackFailure !== null ? (
         <AcknowledgeFailureNote failure={ackFailure} alert={ackFailure.sheetId === null} />
       ) : null}
-      <ListNotes truncated={list.truncated} incomplete={list.incomplete} />
+      <ListNotes truncated={list.truncated} incompleteCount={incompleteCount} />
       <p className="visually-hidden" role="status">
         {said}
       </p>
@@ -231,14 +237,14 @@ function AcknowledgeFailureNote({
   );
 }
 
-function ListNotes({
+export function ListNotes({
   truncated,
-  incomplete,
+  incompleteCount,
 }: {
   readonly truncated: boolean;
-  readonly incomplete: readonly IncompleteOrderListItem[];
+  readonly incompleteCount: number;
 }) {
-  if (!truncated && incomplete.length === 0) return null;
+  if (!truncated && incompleteCount === 0) return null;
   return (
     <div className="notes">
       {truncated ? (
@@ -250,22 +256,19 @@ function ListNotes({
           </div>
         </div>
       ) : null}
-      {incomplete.map((item) => (
-        <IncompleteNote key={item.id} item={item} />
-      ))}
+      {incompleteCount > 0 ? <CannotShowNote count={incompleteCount} /> : null}
     </div>
   );
 }
 
-// Unvollständig gespeicherte Bestellung: nur Nummer, keine Personendaten (die hat der Server dafür
-// gar nicht mitgeschickt).
-function IncompleteNote({ item }: { readonly item: IncompleteOrderListItem }) {
+// Nur die Anzahl: Nummer und Daten hat der Server dafür ohnehin nicht geschickt, und die Aushilfe kann nur den
+// Inhaber verständigen. Auch für „Heute“.
+export function CannotShowNote({ count }: { readonly count: number }) {
   return (
     <div className="note note--warning">
       <NoteIcon />
       <div>
-        <b>Bitte ansehen: Bestellung {item.order_number}</b>
-        <span>Sie ist unvollständig gespeichert und steht deshalb nicht in der Liste.</span>
+        <b>{cannotShowText(count)}</b>
       </div>
     </div>
   );

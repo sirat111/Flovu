@@ -2,7 +2,12 @@
 // Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant) und `pingDatabase` (ohne Tabelle).
 
 export { withTenant } from './with-tenant.js';
-export { appendOrderEvent, type AppendOrderEventResult, pgError } from './append-order-event.js';
+export {
+  appendOrderEvent,
+  type AppendOrderEventResult,
+  canonicalOrderId,
+  pgError,
+} from './append-order-event.js';
 // Tenant-agnostische Lookups (Token → Tenant), vor `withTenant`.
 export {
   hashAuthToken,

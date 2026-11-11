@@ -32,6 +32,16 @@ export type EndSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents' | 'man
 // Was das Blatt „Adresse nachtragen“ aus dem Detail nennt und vorbelegt; Personendaten wie oben.
 export type AddressSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents'>;
 
+// Was das Blatt „Notiz ändern“ nennt und vorbelegt; Personendaten wie oben.
+export type NoteSheetDetail = Pick<OrderDetail, 'customer' | 'total_cents'>;
+
+// Was das Blatt nach dem Speichern noch tun muss. `done`: nichts, die Übersicht hat es erledigt.
+export type NoteSaveOutcome =
+  | { readonly kind: 'done' }
+  | { readonly kind: 'fields' }
+  | { readonly kind: 'mismatch' }
+  | { readonly kind: 'failed'; readonly failure: CommandFailure };
+
 // Was das Blatt nach dem Speichern noch tun muss. `done`: nichts, die Übersicht hat es erledigt (zu,
 // gesperrt, Sitzung vorbei).
 export type AddressSaveOutcome =
@@ -54,8 +64,11 @@ export const UNPAID_ACTION_LABEL: Readonly<Record<OrderType, string>> = {
 
 // Fehler, bei denen die Rückfrage bzw. das Grund-Blatt offen bleibt. Bei `forbidden` hilft ein neuer
 // Versuch nicht (die Rolle darf das nicht), deshalb bietet ihn keine Fläche an. `bad_request` hat der
-// Server sicher abgelehnt; bei `error` (auch eine unlesbare Antwort) ist offen, was er getan hat.
-export type CommandFailure = 'network' | 'timeout' | 'error' | 'bad_request' | 'forbidden';
+// Server sicher abgelehnt; bei `error` (auch eine unlesbare Antwort) ist offen, was er getan hat. `key_reused`:
+// Der Schlüssel der Anfrage gehört schon zu einer anderen Aktion; nichts wurde geändert, ein neuer Versuch mit
+// demselben Schlüssel hilft nicht, erst ein neues Laden.
+export type CommandFailure =
+  'network' | 'timeout' | 'error' | 'bad_request' | 'forbidden' | 'key_reused';
 
 // Ob ein Befehl angekommen ist, weiss die App bei diesen Fehlern nicht: die Anfrage kann den Server
 // erreicht haben, nur die Antwort fehlt oder ist unlesbar.
@@ -64,6 +77,9 @@ export type UnclearFailure = 'network' | 'timeout' | 'error';
 export function isUnclearFailure(failure: CommandFailure): failure is UnclearFailure {
   return failure === 'network' || failure === 'timeout' || failure === 'error';
 }
+
+export const KEY_REUSED_TEXT =
+  'Diese Änderung passt nicht zur Bestellung. Seite neu laden und erneut versuchen.';
 
 const UNCLEAR_TEXT = 'Unklar, ob die Änderung angekommen ist — die Liste wird neu geladen.';
 
@@ -75,6 +91,7 @@ export const COMMAND_FAILURE_TEXT: Readonly<Record<CommandFailure, string>> = {
   error: `Etwas ist schiefgelaufen. ${UNCLEAR_TEXT}`,
   bad_request: 'Etwas ist schiefgelaufen. Nichts wurde geändert. Bitte erneut versuchen.',
   forbidden: 'Das darfst du nicht. Nichts wurde geändert.',
+  key_reused: KEY_REUSED_TEXT,
 };
 
 // Laeuft ein Befehl oder fehlt die Verbindung, sind alle Befehlsknoepfe `aria-disabled` (nicht
@@ -101,7 +118,7 @@ export interface BlockedSaid {
 }
 
 // Welcher Befehl auf einen veralteten Stand traf; der Hinweis nennt nur, was wirklich versucht wurde.
-export type StaleCommand = 'end' | 'acknowledge' | 'address';
+export type StaleCommand = 'end' | 'acknowledge' | 'address' | 'amend' | 'note' | 'time';
 
 export interface StaleNotice {
   readonly command: StaleCommand;
@@ -126,6 +143,11 @@ export function alreadyEnded(target: OrderTarget): string {
 export const STALE_TEXT: Readonly<
   Record<StaleCommand, { readonly title: string; readonly detail: string }>
 > = {
+  time: {
+    title: 'ließ sich nicht mehr umstellen.',
+    detail:
+      'Sie ist nicht mehr offen oder gehört zu einem anderen Tag. Die Zeit ist nicht geändert, die Liste ist neu geladen.',
+  },
   end: {
     title: 'ließ sich nicht beenden.',
     detail: 'Sie wurde inzwischen geändert oder ist nicht mehr offen. Die Liste ist neu geladen.',
@@ -138,6 +160,14 @@ export const STALE_TEXT: Readonly<
     title: 'ließ sich nicht mehr ergänzen.',
     detail:
       'Sie ist nicht mehr offen. Die Adresse ist nicht gespeichert, die Liste ist neu geladen.',
+  },
+  amend: {
+    title: 'ließ sich nicht mehr ändern.',
+    detail: 'Sie ist nicht mehr offen. Es wurde nichts geändert, die Liste ist neu geladen.',
+  },
+  note: {
+    title: 'ließ sich nicht mehr ändern.',
+    detail: 'Sie ist nicht mehr offen. Die Notiz ist nicht gespeichert, die Liste ist neu geladen.',
   },
 };
 
@@ -155,6 +185,7 @@ export function commandFailureOf(status: FailedStatus): CommandFailure {
     case 'forbidden':
     case 'bad_request':
     case 'error':
+    case 'key_reused':
       return status;
   }
 }
@@ -177,7 +208,17 @@ export type Layer =
       readonly endKind: EndKind;
       readonly detail: EndSheetDetail | null;
     })
-  | (LayerBase & { readonly kind: 'address'; readonly detail: AddressSheetDetail });
+  | (LayerBase & { readonly kind: 'address'; readonly detail: AddressSheetDetail })
+  | (LayerBase & { readonly kind: 'note'; readonly detail: NoteSheetDetail })
+  | (LayerBase & { readonly kind: 'time' })
+  // Die ganze Ansicht „Bestellung ändern“: braucht Positionen, Kontakt und Adresse aus dem Detail.
+  | (LayerBase & { readonly kind: 'amend'; readonly detail: OrderDetail });
+
+// Ausgang beim Umstellen der Zeit: Ist die Eingabe beanstandet, bleibt das Blatt offen und nennt den Grund.
+export type TimeSaveOutcome =
+  | { readonly kind: 'done' }
+  | { readonly kind: 'failed'; readonly failure: CommandFailure }
+  | { readonly kind: 'rejected'; readonly error: 'closed' | 'time_past' | 'invalid' };
 
 export function newLayer(target: OrderTarget, trigger: HTMLElement): LayerBase {
   return { target, trigger, busy: false, failure: null, idempotencyKey: crypto.randomUUID() };

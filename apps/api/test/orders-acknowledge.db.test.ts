@@ -116,6 +116,37 @@ describe('POST /orders/:id/acknowledge — acknowledgeOrder behind the session',
     }
   });
 
+  it('a key already used for a note answers 409 idempotency_key_reused; the flag stays unset', async () => {
+    const session = await seedSignedInSession(migrator, { role: 'annahme' });
+    const orderId = await buildVoiceOrder(session.tenantId);
+    const key = `ack-route-reused-${randomUUID()}`;
+    const app = buildApp();
+    try {
+      const noted = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${orderId}/note`,
+        headers: { cookie: session.cookie },
+        payload: { idempotency_key: key, note: 'Schluessel vergeben (erfunden)' },
+      });
+      expect(noted.statusCode).toBe(200);
+
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${orderId}/acknowledge`,
+        headers: { cookie: session.cookie },
+        payload: { idempotency_key: key },
+      });
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ ok: false, error: 'idempotency_key_reused' });
+      const state = await stateOf(session.tenantId, orderId);
+      expect(state.acknowledged).toBe(false);
+      expect(state.ackEvents).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('the owner may acknowledge as well, and an idempotency_key in the body is accepted', async () => {
     const owner = await seedSignedInSession(migrator, { role: 'owner' });
     const orderId = await buildVoiceOrder(owner.tenantId);

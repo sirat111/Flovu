@@ -177,7 +177,10 @@ const LINE = {
   piece_total_cents: 1300,
   line_total_cents: 1300,
   tax_cents: 208,
+  choices_snapshot: [],
   options_snapshot: [{ name: 'Basilikum (erfunden)', surcharge_cents: 0 }],
+  removals_snapshot: [],
+  credit_cents: 0,
 };
 const PRICED_ITEM = '44444444-4444-4444-8444-444444444444';
 const PRICED = {
@@ -211,6 +214,7 @@ function accepts(quote: unknown, verdict: unknown): boolean {
     quote,
     verdict,
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: null,
   }).success;
 }
@@ -386,7 +390,10 @@ describe('OrderPreviewResponseSchema — flat quote', () => {
               tax_rate: LINE.tax_rate,
               line_total_cents: LINE.line_total_cents,
               tax_cents: LINE.tax_cents,
+              choices_snapshot: [],
               options_snapshot: LINE.options_snapshot,
+              removals_snapshot: [],
+              credit_cents: 0,
             },
           ],
         },
@@ -680,6 +687,7 @@ describe('OrderPreviewResponseSchema — delivery without a place', () => {
       quote: awaitingPriced,
       verdict: INCOMPLETE,
       contact_name_expected: true,
+      time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
       manual_total: { total_cents: 900, computed_total_cents: 1300 },
     });
     expect(parsed.success).toBe(false);
@@ -709,6 +717,12 @@ describe('OrderPreviewResponseSchema — contact name hint', () => {
           quote,
           verdict: OK,
           contact_name_expected: expected,
+          time: {
+            now: { open: true },
+            raster_minutes: [],
+            preselected_minutes: null,
+            requested: null,
+          },
           manual_total: null,
         }).success,
       ).toBe(true);
@@ -725,6 +739,12 @@ describe('OrderPreviewResponseSchema — contact name hint', () => {
           quote,
           verdict: OK,
           contact_name_expected: value,
+          time: {
+            now: { open: true },
+            raster_minutes: [],
+            preselected_minutes: null,
+            requested: null,
+          },
           manual_total: null,
         }).success,
       ).toBe(false);
@@ -737,6 +757,12 @@ describe('OrderPreviewResponseSchema — contact name hint', () => {
         quote,
         verdict: fail('name_required'),
         contact_name_expected: true,
+        time: {
+          now: { open: true },
+          raster_minutes: [],
+          preselected_minutes: null,
+          requested: null,
+        },
         manual_total: null,
       }).success,
     ).toBe(false);

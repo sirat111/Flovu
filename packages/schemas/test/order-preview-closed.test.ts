@@ -25,7 +25,10 @@ const LINE = {
   piece_total_cents: 1300,
   line_total_cents: 1300,
   tax_cents: 208,
+  choices_snapshot: [],
   options_snapshot: [],
+  removals_snapshot: [],
+  credit_cents: 0,
 } as const;
 const PRICED = {
   ok: true,
@@ -88,6 +91,7 @@ function accepts(quote: unknown, verdict: unknown, manualTotal: unknown = null):
     quote,
     verdict,
     contact_name_expected: true,
+    time: { now: { open: true }, raster_minutes: [], preselected_minutes: null, requested: null },
     manual_total: manualTotal,
   }).success;
 }

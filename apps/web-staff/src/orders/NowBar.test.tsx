@@ -23,6 +23,7 @@ function order(overrides: Partial<OpenOrderListItem> = {}): OpenOrderListItem {
     is_preorder: false,
     business_date: BUSINESS_DAY,
     received_at: '2026-10-06T16:05:00.000Z', // 18:05 Europe/Berlin
+    due_at: null,
     contact_name: 'Erika Beispiel (erfunden)',
     total_cents: 2340,
     manual_total: false,
@@ -126,11 +127,13 @@ describe('NowBar: unquittierte KI-Bestellung', () => {
       id: '0f0f0f0f-0f0f-4f0f-8f0f-000000000010',
       order_number: '0420',
       received_at: '2026-10-06T16:30:00.000Z',
+      due_at: null,
     });
     const earlier = order({
       id: '0f0f0f0f-0f0f-4f0f-8f0f-000000000011',
       order_number: '0419',
       received_at: '2026-10-06T16:00:00.000Z',
+      due_at: null,
     });
     const { bar } = renderBar([later, earlier]);
     const text = bar.textContent ?? '';
