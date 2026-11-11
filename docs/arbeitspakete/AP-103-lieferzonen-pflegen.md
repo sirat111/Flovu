@@ -1,14 +1,14 @@
 # AP-103 · Lieferzonen pflegen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (2026-11-09, Bau-Kette Inhaber)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09 (Kette)
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.15 — Risiko: heute zeigt sich Fehlpflege erst als Ablehnung beim Kunden (Q47)
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-09 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -24,10 +24,10 @@
 
 ## Abnahmekriterien
 
-- [ ] 1 · Pflegebefehle im Kern mit den Regeln aus Q47 (keine Zone ohne Gebühr und Mindestwert, kein doppelter Ort); Rechte per neuer Migration
-- [ ] 2 · Routen nur für den Inhaber, Zwei-Tenant-Tests, Event je Änderung
-- [ ] 3 · Seite: Zonen als Karten mit drei großen Werten, Orte, Abholzeit; Pflege-Hinweise aus ADR 0041 sichtbar
-- [ ] 4 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
+- [x] 1 · Pflegebefehle im Kern mit den Regeln aus Q47 (keine Zone ohne Gebühr und Mindestwert, kein doppelter Ort); Rechte per neuer Migration
+- [x] 2 · Routen nur für den Inhaber, Zwei-Tenant-Tests, Event je Änderung
+- [x] 3 · Seite: Zonen als Karten mit drei großen Werten, Orte, Abholzeit; Pflege-Hinweise aus ADR 0041 sichtbar
+- [x] 4 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -56,8 +56,8 @@
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Schemas, API-Client, Seite, Kachel, Adresse 48 rot (Exporte, Module, Ansicht `zones` und Kachel fehlten); Kern-, Grant- und Routen-Tests gegen PostgreSQL geschrieben, laufen nur in der CI (lokal keine `.env`)
 - [x] 3 · Bauen — `pnpm test` grün (6457), `typecheck`, `lint`, `check:traces`, `check:docs`, `depcruise`, `format:check` grün; DB-Tests offen bis zur CI
 - [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `react-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine; nachgebessert: Transport-Signal, Ort im Ereignis (PLZ, Ortsteil), neue Zone mit mindestens einem Ort, Feldfehler am PLZ-Feld, Fokus der Rückfrage, Kontrastpaar, Ansagen
-- [ ] 5 · Verifizieren — Kontrast grün, `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; `pnpm test:db` und E2E in der CI ausstehend
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — Kontrast grün, `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; CI mit `pnpm test:db` grün
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
@@ -65,4 +65,4 @@
 
 ## Ergebnis
 
-—
+Zonen und Abholzeit pflegbar (Migration 0024); die Orte je Zone hat AP-109 durch eine PLZ je Zone ersetzt.

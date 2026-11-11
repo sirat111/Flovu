@@ -1,14 +1,14 @@
 # AP-114 · Pflicht-Auswahl am Artikel
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Vorführen und Sichern (114a und 114b)
+- **Phase:** Sichern
 - **Rang:** 2.26 — Nutzen: eine Pasta mit Nudelsorte statt vieler Einzelartikel; Karte bleibt kurz
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-11 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-11 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -30,7 +30,7 @@ Sirats Entscheidung 2026-11-10: Pflicht-Auswahl am Artikel statt eigener Artikel
 - [x] 2 · Tests zuerst für `createOrder`, Preise und Zustand: ohne Wahl abgelehnt (typisiertes Ergebnis), genau eine Wahl, Aufpreis in der Summe
 - [x] 3 · Bon und Bestellung ändern zeigen bzw. behalten die Wahl
 - [x] 4 · Zwei-Tenant-Test für jede neue Route und Abfrage
-- [ ] 5 · Prototyp `inhaber-speisekarte` und `annahme-bestellung` zuerst ergänzt; ganzer Bildschirm dagegen abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt — Pflege-Seite abgeglichen (114b), Annahme bei der Vorführung
+- [x] 5 · Prototyp `inhaber-speisekarte` und `annahme-bestellung` zuerst ergänzt; ganzer Bildschirm dagegen abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf — Pflege-Seite abgeglichen (114b), Annahme bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -54,7 +54,7 @@ Vom `planner` nach der Entscheidung des `architect` und Sirats Freigabe.
 - [x] 3 · Bauen — Migration 0032, `choices_snapshot`, Positionsblatt mit Radiogruppe
 - [x] 4 · Prüfen — `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `react-reviewer` (zweimal) ohne Vorwissen; Blocker: keine. 114b: `code-reviewer`, `tenant-isolation-guard`, `react-reviewer`; ein Blocker (Zwei-Tenant-Test Protokollnamen) behoben
 - [x] 5 · Verifizieren — `pnpm check` grün, E2E 611/611 (114a); 114b: `pnpm check` grün, E2E Wahlgruppen, Pflichtauswahl, neue Bestellung grün
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
@@ -63,8 +63,6 @@ Vom `planner` nach der Entscheidung des `architect` und Sirats Freigabe.
 
 ## Ergebnis
 
-114a: Pflicht-Auswahl im Kern, in Bestellung, Ändern, Detail und Ausfall; „Standard“ wird nirgends mehr angezeigt. Gruppen kommen bis 114b nur aus Testdaten. Offen: 114b (Pflege im Inhaberbereich); Fokus nach Doppelklick-Öffnen im echten Browser nicht auf der Überschrift (nichts wird gewählt); Bildschirm-Abgleich bei der Vorführung.
+114a: Pflicht-Auswahl im Kern, in Bestellung, Ändern, Detail und Ausfall; „Standard“ wird nirgends mehr angezeigt. Offen: Fokus nach Doppelklick-Öffnen im echten Browser nicht auf der Überschrift (nichts wird gewählt).
 
 114b: Pflege der Wahlgruppen im Gericht-Blatt (anlegen, umbenennen, Aufpreis, entfernen, „Übernehmen von“ mit Idempotenz-Schlüssel), Grenzen 5/20, `last_choice`, Protokoll; Migration 0033 (Umbenennen erlaubt). Umbenennen löst bei späterem Ändern einer älteren Bestellung deren Wahl nicht mehr auf (ADR 0055 Nr. 7). Ungeprüft: echtes Tablet, Bildschirmleser.
-
-—

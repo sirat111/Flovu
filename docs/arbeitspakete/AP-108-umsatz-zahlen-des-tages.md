@@ -1,14 +1,14 @@
 # AP-108 · Summe laut Bons bei den Zahlen des Tages
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-10
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.20 — Nutzen: Inhaber sieht die Tagessumme auf einen Blick; kleinstes Paket
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-10 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-10 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -53,7 +53,7 @@ Vom `planner` nach der Freigabe.
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen
 - [x] 4 · Prüfen — `code-reviewer` (zweimal), `react-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `compliance-guard` ohne Vorwissen, Blocker: keine; Doppelzählung über Tagesgrenze behoben
 - [x] 5 · Verifizieren — `pnpm check` grün, `security-reviewer` ohne Befund, `pnpm audit --prod` sauber, Summe im Browser nachgerechnet
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 

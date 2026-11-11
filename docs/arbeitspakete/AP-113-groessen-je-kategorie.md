@@ -1,14 +1,14 @@
 # AP-113 · Größen je Kategorie
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Vorführen und Sichern (113a und 113b)
+- **Phase:** Sichern
 - **Rang:** 2.25 — Notwendigkeit: Familien- und Party-Pizza lassen sich heute nicht nachträglich anlegen
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-10 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-10 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -31,7 +31,7 @@ Sirats Entscheidung 2026-11-10: Größen je Kategorie. Heute hat jeder Artikel e
 - [x] 3 · Extras-Preise je Größe (AP-107) passen zu den Kategorie-Größen
 - [x] 4 · Bestehende Bestellungen behalten ihre Größe (Test)
 - [x] 5 · Tests zuerst für Preise und Summen; Zwei-Tenant-Test für jede neue Route und Abfrage — erste Runde Kern vor den Tests geschrieben, ersatzweise per Mutation belegt; Nacharbeit streng Tests zuerst
-- [ ] 6 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt (Größen je Kategorie fehlen im Prototyp: Prototyp-Seite zuerst ergänzen oder Abweichung benennen)
+- [x] 6 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -55,17 +55,15 @@ Vom `planner` nach der Entscheidung von `architect` und `database-reviewer` und 
 - [x] 3 · Bauen — 113a grün, Migration 0031; 113b grün, Migration 0034
 - [x] 4 · Prüfen — `code-reviewer` (zweimal), `react-reviewer` (zweimal), `database-reviewer`, `tenant-isolation-guard` ohne Vorwissen; drei Blocker behoben (Antwortschema, Tipp auf „Größen“, Preise bei später Lesung), danach keine. 113b: `planner`, `architect` (Nachtrag ADR 0054), `code-reviewer`, `database-reviewer` (zweimal), `react-reviewer` (zweimal); Blocker behoben (Umbenennen hinter Umhängen, getippte Preise beim Kategoriewechsel), danach keine
 - [x] 5 · Verifizieren — `pnpm check` grün, E2E 610/610, `drizzle-kit check` ohne Befund, Nebenläufigkeit mit zwei Verbindungen getestet; 113b: `pnpm check` grün, E2E Umhängen, Wahlgruppen, Zutaten grün, Gegenproben je Behebung rot gesehen
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
 - ~~Größe auslassen~~ Beantwortet 2026-11-10: neue Größe ohne Preis = nicht bestellbar (ausgeblendet). Einheitspreis in Kategorie mit Größen erlaubt; Verschieben mit Größenpreisen in 113a gesperrt, Umhängen in 113b; Entfernen, das ein Gericht auf der Karte ohne Preis ließe, blockiert.
-- Beantwortet 2026-11-11: Umhängen, Größe ohne Gegenstück → Preis fällt nach Rückfrage weg, Gericht auf der Karte ohne Preis → abgelehnt; Zielkategorie ohne Größen → abgelehnt. Bei der Vorführung bestätigen: gilt auch für abgenommene Gerichte.
+- Beantwortet 2026-11-11: Umhängen, Größe ohne Gegenstück → Preis fällt nach Rückfrage weg, Gericht auf der Karte ohne Preis → abgelehnt; Zielkategorie ohne Größen → abgelehnt, auch für abgenommene Gerichte (bestätigt 2026-11-11).
 
 ## Ergebnis
 
-113a: Größen je Kategorie (`menu_category_sizes`), Preis je Gericht × Größe, Pflege im Kategorien- und Gericht-Blatt, Migration 0031, ADR 0054. Offen: 113b (Gericht mit Größenpreisen umhängen, Einheitspreis in Größe umwandeln, zurückgeholtes Gericht ohne Preis bepreisen); Bildschirm-Abgleich bei der Vorführung.
+113a: Größen je Kategorie (`menu_category_sizes`), Preis je Gericht × Größe, Pflege im Kategorien- und Gericht-Blatt, Migration 0031, ADR 0054.
 
-113b: Umhängen mit Rückfrage (gleichnamige Größen wandern, Rest nur bestätigt), Einheitspreis einer Größe zuweisen, abgenommenes Gericht über „Preis eintragen“ bepreisen und zurückholen; Eindeutigkeit nur unter aktiven Preisen, Lesewege prüfen Größe gehört zur Kategorie; Migration 0034, Nachtrag ADR 0054 (vorgeschlagen bis zur Vorführung). Kategoriewechsel ist gesperrt, solange Preise ungespeichert geändert sind. Ungeprüft: echtes Tablet, Bildschirmleser.
-
-—
+113b: Umhängen mit Rückfrage (gleichnamige Größen wandern, Rest nur bestätigt), Einheitspreis einer Größe zuweisen, abgenommenes Gericht über „Preis eintragen“ bepreisen und zurückholen; Eindeutigkeit nur unter aktiven Preisen, Lesewege prüfen Größe gehört zur Kategorie; Migration 0034, Nachtrag ADR 0054. Kategoriewechsel ist gesperrt, solange Preise ungespeichert geändert sind. Ungeprüft: echtes Tablet, Bildschirmleser.

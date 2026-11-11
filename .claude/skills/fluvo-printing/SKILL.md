@@ -35,6 +35,13 @@ Das Layout ist eine reine Funktion `renderReceipt(order, options) → Druckdaten
 
 ## Rückfall ohne Internet
 
-CloudPRNT braucht den Server. Rückfall: Druck aus der PWA direkt an den Drucker im selben WLAN (Star WebPRNT). Bekannte Hürde: HTTPS-Seite → Drucker unter lokaler HTTP-Adresse (Mixed Content / Private Network Access). Mögliche Wege: TLS auf dem Drucker, oder Bluetooth/USB je nach Gerät. **Vor dem Bau mit echtem Drucker klären** — steht in `docs/open-questions.md`.
+CloudPRNT braucht den Server. Rückfall heute: handgeschriebener Zettel, Nachdruck nach Netz-Rückkehr (FA-14, ADR 0039). Das Referenzgerät TSP143IV-UE kann laut Star-Tabelle **kein WebPRNT über LAN**, nur über USB mit Android; lokaler Druck ist offen (Q8). Modelle mit WebPRNT über LAN haben die Hürde HTTPS-Seite → lokale HTTP-Adresse (Mixed Content / Private Network Access).
+
+## Am Gerät belegt (TSP143IV-UE, 2026-11-05)
+
+- Star Micronics Cloud: Der Testausdruck zeigt „Service und Receipt Upload ENABLE“. Laut Sirat landen Bon-Inhalte dort nicht; Digital Journal zeigte nur Anzahl und Länge der Drucke (Q87 erledigt).
+- Format `application/vnd.star.starprnt` druckt Umlaute und € mit Codepage 1252 (`ESC GS t 32`); 48 Zeichen je Zeile bei 80 mm.
+- `statusCode` über die Zahl auswerten (`410` Papier leer, `420` Deckel offen). Im Fehlerzustand holt der Drucker nichts ab und holt den wartenden Auftrag danach von selbst.
+- Nach Stromausfall holt er einen unbestätigten Auftrag erneut. Beim Start fragt er zusätzlich `/cloudprnt-setting.json` ab; eine 404 genügt.
 
 Im Rückfall gedruckte Bons tragen einen Hinweis, wenn die TSE-Signatur noch aussteht.

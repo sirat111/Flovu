@@ -1,14 +1,14 @@
 # AP-099 · Inhaber: Leiste, Profil und Übersicht
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (2026-11-09, Bau-Kette Inhaber)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09 (Kette)
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.11 — Notwendigkeit: Rahmen für alle weiteren Inhaber-Seiten; zuerst gewünscht (Sirat)
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-09 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -24,11 +24,11 @@
 
 ## Abnahmekriterien
 
-- [ ] 1 · Leiste unten mit den vier Ansichten plus Person wie im Prototyp; Seitenwechsel per Adresse, die Zurück-Taste funktioniert
-- [ ] 2 · Lese-Route für die Tageszahlen (Bestellungen, offen, Storno, nicht abgeholt) nur für den Inhaber, mit Zwei-Tenant-Test
-- [ ] 3 · Übersicht zeigt den Stand des Betriebs (geöffnet oder geschlossen aus den Öffnungszeiten), die Tageszahlen und alle Bereiche als Kacheln; noch nicht gebaute Bereiche sind als solche erkennbar
-- [ ] 4 · Profil-Seite: wer angemeldet ist, Thema, Abmelden
-- [ ] 5 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
+- [x] 1 · Leiste unten mit den vier Ansichten plus Person wie im Prototyp; Seitenwechsel per Adresse, die Zurück-Taste funktioniert
+- [x] 2 · Lese-Route für die Tageszahlen (Bestellungen, offen, Storno, nicht abgeholt) nur für den Inhaber, mit Zwei-Tenant-Test
+- [x] 3 · Übersicht zeigt den Stand des Betriebs (geöffnet oder geschlossen aus den Öffnungszeiten), die Tageszahlen und alle Bereiche als Kacheln; noch nicht gebaute Bereiche sind als solche erkennbar
+- [x] 4 · Profil-Seite: wer angemeldet ist, Thema, Abmelden
+- [x] 5 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -58,8 +58,8 @@
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Oberfläche und Adressen (fehlende Module `OwnerPages`, `OwnerNavBar`, `OwnerOverview`, `OwnerProfile`, `theme`, `api/owner-day`; `pathForOwnerView`/`ownerViewFromPath` keine Funktion); Kern- und Routentest gegen `readDaySummary` und `GET /api/business-days/today` vor dem Bau geschrieben, aber ohne DB-Lauf (siehe unten)
 - [x] 3 · Bauen — `pnpm test` grün (6374 Tests), Typprüfung, Lint, Spuren, Modulgrenze, Format grün; `pnpm test:db` lokal nicht möglich (Umgebungsdatei fehlt in der Kopie), läuft in der CI
 - [x] 4 · Prüfen — `code-reviewer`, `react-reviewer`, `tenant-isolation-guard`, `database-reviewer`, `a11y-architect` (ohne Vorwissen), Blocker: keine; Nachbesserung: Doppel-Tipp beim Abmelden gesperrt, Schema unabhängig von der Union-Reihenfolge, Tenant nur einmal gelesen
-- [ ] 5 · Verifizieren — Kontrast hell und dunkel ok, `pnpm audit --prod` ohne Befund, keine Geheimnisse im Diff; `pnpm test:db` in der CI steht aus
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — Kontrast hell und dunkel ok, `pnpm audit --prod` ohne Befund, keine Geheimnisse im Diff; CI mit `pnpm test:db` grün
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
@@ -67,4 +67,4 @@
 
 ## Ergebnis
 
-—
+Leiste, Seitenwechsel, Profil und Übersicht mit Tageszahlen (`GET /api/business-days/today`).

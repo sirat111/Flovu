@@ -63,7 +63,8 @@ Stripe ist für die SaaS-Abrechnung gesetzt (Connect auch für Kundenzahlungen =
 ### Q8 · Lokaler Bon-Druck ohne Internet
 Eine per HTTPS geladene PWA darf einen Drucker unter lokaler HTTP-Adresse nicht ohne Weiteres ansprechen (Mixed Content / PNA).
 **Stand:** Druckweg entschieden — **Star TSP143IV über CloudPRNT** ([ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)); Druck am Android-Handgerät verworfen. Q8 steht damit wieder auf dem ursprünglichen Fall (separater LAN-Drucker). Der Bon einer KI-Bestellung druckt erst nach Quittierung (nach 2 Min Notdruck; Handbestellungen sofort — ADR 0010). **Ende B geklärt (FA-14):** druckt der Bon offline nicht, bleibt die Bestellung sichtbar, Nachdruck nach Netz-Rückkehr, Küche bekommt solange einen Zettel.
-**Offen:** ob **Ende A** (lokaler Druck) technisch geht → **AP-002** am gelieferten Gerät; bis dahin Ende B.
+**Befund 2026-11-05:** Laut Star-Tabelle kann das gelieferte Modell (TSP143IV-UE) **kein WebPRNT über LAN**, nur über USB mit Android; am Gerät noch nicht ausprobiert.
+**Offen:** ob **Ende A** mit USB am Android-Gerät oder nur mit einem anderen Modell (z. B. mC-Print3) geht; bis dahin Ende B. Zu entscheiden vor weiteren Restaurants, der Pilot hängt nicht daran.
 **Wer:** AP-002 (Gerätetest) / Sirat.
 
 ### Q9 · Kostenampel: Was steckt in den gemessenen 0,13 €/Min?
@@ -86,7 +87,7 @@ Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an de
 - Ist die unbegrenzte **Haltedauer gesperrter Entwürfe** mit Kundenangaben auf dem Tablet ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)) mit der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) vereinbar, oder braucht es eine Höchstdauer?
 - **AP-078 S3 (2026-11-04):** Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg — reicht das als Nachweis? Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen?
 - **Lese-Stand für den Ausfall (ADR 0051):** Er legt auf dem geteilten Tablet Adresse ohne PLZ, Gerichte mit „ohne" und Bestell-/Positionsnotizen als Freitext (ohne Name/Rufnummer) bis Geschäftstagsende bzw. 16 h ab. (1) Rechtsgrundlage, Art. 9 bei „ohne Nüsse"/Allergie-Notizen, Verarbeitungsverzeichnis, Hinweis an die Annahme für Notizen? (2) Reicht Löschen erst bei Zugriff ohne Netz? (3) Verzicht auf App-Verschlüsselung, wenn Geräteverschlüsselung und Bildschirmsperre Pflicht fürs Restaurant sind? (4) Anzeige nach Neustart ohne Sitzungsprüfung zulässig? (5) Betroffenenlöschung per Rufnummer findet diese Notizen auf dem Gerät nicht — sie verfallen nur über die Fristen.
-- **Sicherungen der Pilot-Datenbank (Q87):** Höchstdauer (Art. 5 Abs. 1 lit. e)? Reicht es nach Art. 17, Gelöschtes bis zum Ablauf in Sicherungen zu lassen, wenn es nach einem Rückspielen erneut gelöscht wird, und wie lange darf dafür ein personenfreies Löschregister bleiben? Gilt die Auskunft (Art. 15) auch für Sicherungen? Wie lange darf eine defekte Datenbank liegen?
+- **Sicherungen der Pilot-Datenbank (Q87):** Höchstdauer (Art. 5 Abs. 1 lit. e)? Darf Gelöschtes bis zum Ablauf in Sicherungen bleiben, wenn es nach einem Rückspielen erneut gelöscht wird (Art. 17), und wie lange ein personenfreies Löschregister? Gilt Art. 15 auch für Sicherungen? Frist für eine defekte Datenbank?
 **Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage/Hinweis) und Löschfrist als Einstellung je Restaurant. Der Löschweg (Q45) darf nicht nur an der Rufnummer ansetzen (AP-023 schreibt eine Lieferadresse ohne Rufnummer).
 **Wer:** Anwalt (alle genannten Fristen/Rechtsfragen). Sirat leitet weiter.
 
@@ -458,8 +459,8 @@ Die Oberflächen-Tests (Playwright) laufen nur lokal, Fehler fallen erst vor der
 **Wer:** Sirat, ja oder nein.
 
 ### Q87 · Datensicherung der Pilot-Datenbank: Rhythmus, zweiter Ort, Ernstfall und GoBD
-Gesichert wird heute von Hand vor jedem Update (`pnpm db:backup`, `docs/entwicklung.md` §9), nur auf dem verschlüsselten Systemlaufwerk. Das reicht, solange dort nur die Karte liegt.
-**Fragen an die Steuerberaterin:** Welcher Rhythmus, sobald Bestellungen erfasst werden? Was gilt für Bestellungen, die nach einem Rückspielen fehlen? Wie lange bleibt eine defekte Datenbank mit Belegen aufbewahrt? Später: TSE-Signaturen ohne zugehörige Bestellung, doppelte Bestellnummern nach dem Rückspielen (Q69).
-**Frage an Sirat:** Zweiter Ort für Sicherungen — eigener verschlüsselter Datenträger oder EU-Cloud mit AVV (neuer Unterauftragsverarbeiter)?
+Gesichert wird heute von Hand vor jedem Update (`pnpm db:backup`, `docs/entwicklung.md` §9), nur auf dem Systemlaufwerk.
+**Fragen an die Steuerberaterin:** Welcher Rhythmus, sobald Bestellungen erfasst werden? Was gilt für nach einem Rückspielen fehlende Bestellungen und eine defekte Datenbank mit Belegen? Später: TSE-Signaturen ohne Bestellung, doppelte Bestellnummern (Q69).
+**Frage an Sirat:** Zweiter Ort — verschlüsselter Datenträger oder EU-Cloud mit AVV?
 **Beide Wege offen halten:** Ort und Rhythmus als Einstellung; Löschregister personenfrei.
 **Wer:** Steuerberaterin (GoBD), Sirat (Ort); Löschfragen beim Anwalt (Q10).

@@ -41,7 +41,7 @@ Heute hat jedes Gericht eigene Größen (`menu_item_variants`), angelegt nur bei
 
 ## Nachtrag 2026-11-11 · Umhängen, Umwandeln, Bepreisen (AP-113b)
 
-- **Status des Nachtrags:** vorgeschlagen (architect); fachlicher Inhalt von Sirat am 2026-11-11 entschieden
+- **Status des Nachtrags:** angenommen — Sirat 2026-11-11 (Vorführung)
 - **Stufe:** [STACK] — ersetzt Punkt 7, präzisiert Punkt 1 und 2. Respektiert [FEST] Regel 5, 6, 7 und 9. Kein neues bewegliches Teil; eine neue Migration.
 
 1. **Umhängen:** Ein Gericht mit Größenpreisen wechselt die Kategorie. Aktive Preise, deren Größe in der Zielkategorie ein gleichnamiges Gegenstück hat (ohne Groß/klein), wandern mit: `size_id` wird umgesetzt, Varianten-ID und Aufpreise der Extras bleiben. Preise ohne Gegenstück werden archiviert, aber nur, wenn die Eingabe genau diese Varianten als bestätigt nennt (`dropped_variant_ids`); weicht die Menge vom Stand unter der Sperre ab, `confirmation_stale`. Hat die Zielkategorie keine aktive Größe, `sizes_differ`. Bliebe ein Gericht auf der Karte ohne Preis, `last_price`; ein von der Karte genommenes darf alle verlieren. Archivierte Preise bleiben, wo sie sind. Ein Gericht mit Einheitspreis wechselt wie bisher.
