@@ -72,6 +72,10 @@ export {
   type CategorySizeCommandResult,
   type SetMenuItemSizePriceResult,
   type RemoveMenuItemSizePriceResult,
+  setMenuItemSinglePrice,
+  assignMenuItemPriceSize,
+  type SetMenuItemSinglePriceResult,
+  type AssignMenuItemPriceSizeResult,
 } from './menu-size-commands.js';
 export {
   createMenuChoiceGroup,

@@ -401,7 +401,8 @@ describe('size commands under concurrency', () => {
       expect(await activeSizes(d.itemId)).toEqual([d.large]);
     });
 
-    // Ohne Preis wechselt ein abgenommenes Gericht die Kategorie; mit einem Groessenpreis nicht (`sizes_differ`).
+    // Ohne Preis wechselt ein abgenommenes Gericht die Kategorie; mit einem Groessenpreis nicht in eine Kategorie ohne
+    // Groessen (`sizes_differ`).
     async function withoutPrice(d: Dish): Promise<string> {
       await runAsTenant(migrator, tenant.id, () =>
         migrator.query(`update menu_item_variants set archived_at = now() where item_id = $1`, [

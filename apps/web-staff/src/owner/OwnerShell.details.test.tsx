@@ -146,6 +146,8 @@ function fakeApi(options: FakeOptions = {}) {
     updateChoice: () => Promise.resolve({ status: 'unclear' }),
     removeChoice: () => Promise.resolve({ status: 'unclear' }),
     copyChoiceGroups: () => Promise.resolve({ status: 'unclear' }),
+    assignPriceSize: () => Promise.resolve({ status: 'unclear' }),
+    setSinglePrice: () => Promise.resolve({ status: 'unclear' }),
     createItem: (body) => {
       calls.create.push(body);
       dishes.push({
@@ -283,7 +285,11 @@ describe('Speisekarte: Name, Nummer und Kategorie', () => {
     save();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(fake.calls.details).toEqual([
-      { id: FUNGHI, body: { name: 'Pizza Pilz (erfunden)', category_id: DRINKS } },
+      // Ein Wechsel der Kategorie bestätigt zunächst, dass kein Preis wegfällt (ADR 0054 Nachtrag).
+      {
+        id: FUNGHI,
+        body: { name: 'Pizza Pilz (erfunden)', category_id: DRINKS, dropped_variant_ids: [] },
+      },
     ]);
     expect(fake.calls.legal).toEqual([]);
     expect(fake.calls.prices).toEqual([]);
@@ -291,7 +297,10 @@ describe('Speisekarte: Name, Nummer und Kategorie', () => {
       await screen.findByRole('button', { name: 'Bearbeiten: Pizza Pilz (erfunden)' }),
     ).toBeTruthy();
     expect(
-      screen.getAllByText('Pizza Pilz (erfunden) gespeichert. Gilt ab dem nächsten Anruf.').length,
+      // Ein Wechsel der Kategorie wird als Wechsel angesagt (ADR 0054 Nachtrag).
+      screen.getAllByText(
+        'Pizza Pilz (erfunden) ist jetzt in Getränke (erfunden). Gilt ab dem nächsten Anruf.',
+      ).length,
     ).toBeGreaterThan(0);
   });
 

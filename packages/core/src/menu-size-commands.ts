@@ -1,5 +1,6 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
+  AssignMenuItemPriceSizeInputSchema,
   CategorySizeActionInputSchema,
   CategorySizeRefPayloadSchema,
   CreateCategorySizeInputSchema,
@@ -7,13 +8,18 @@ import {
   MoveCategorySizeInputSchema,
   RemoveMenuItemSizePriceInputSchema,
   RenameCategorySizeInputSchema,
+  SetMenuItemSinglePriceInputSchema,
   SetMenuItemSizePriceInputSchema,
+  SINGLE_PRICE_VARIANT_NAME,
+  type AssignMenuItemPriceSizeInput,
   type CategorySizeActionInput,
   type CreateCategorySizeInput,
   type MoveCategorySizeInput,
   type RemoveMenuItemSizePriceInput,
   type RenameCategorySizeInput,
+  type SetMenuItemSinglePriceInput,
   type SetMenuItemSizePriceInput,
+  type SizeSurcharge,
 } from '@fluvo/schemas';
 import type { Clock, IdSource } from './deps.js';
 import { lockOpenCategory } from './menu-category-commands.js';
@@ -22,14 +28,12 @@ import { assertAffected, assertRecorded, isUniqueViolation, TENANT } from './sql
 
 // Groessen einer Kategorie und der Preis eines Gerichts je Groesse (ADR 0054), nur fuer den Inhaber.
 //
-// Sperrreihenfolge Kategorie → Gericht → Extras → Variante: Die Groessen-Befehle sperren die Kategorie mit FOR UPDATE,
-// die Preis-Befehle und das Anlegen eines Gerichts mit FOR SHARE. So kann eine Groesse nie entfernt werden, waehrend
-// ein Gericht gerade einen Preis in ihr bekommt. Zwei Befehle ausserhalb sperren umgekehrt, ohne Kreis:
-//  - `changeMenuItemDetails` sperrt erst das Gericht, dann die Zielkategorie (FOR SHARE). Exklusiv halten eine
-//    Kategorie nur die Groessen-Befehle, und die sperren danach nur Gerichte mit einem Preis in einer ihrer Groessen;
-//    das wechselnde Gericht hat keinen (sonst `sizes_differ`).
-//  - `restoreMenuOption` sperrt erst das Extra, dann das Gericht (FOR SHARE). Der Preis-Befehl sperrt nur aktive
-//    Extras (FOR KEY SHARE); ein entferntes, das gerade zurueckkommt, gehoert nicht dazu.
+// Sperrreihenfolge Karte → Kategorien nach ID → Gericht → Extras → Varianten nach ID → Aufpreise (ADR 0054 Nachtrag):
+// Die Groessen-Befehle sperren die Kategorie mit FOR UPDATE, die Preis-Befehle, das Anlegen und das Umhaengen eines
+// Gerichts mit FOR SHARE. So kann eine Groesse nie entfernt werden, waehrend ein Gericht gerade einen Preis in ihr
+// bekommt oder mit ihm die Kategorie wechselt. Einzige Ausnahme: `restoreMenuOption` sperrt erst das Extra, dann das
+// Gericht (FOR SHARE). Der Preis-Befehl sperrt nur aktive Extras (FOR KEY SHARE); ein entferntes, das gerade
+// zurueckkommt, gehoert nicht dazu.
 //
 // Entfernen heisst archivieren, fuer Groesse und Preis. Ein Gericht auf der Karte behaelt immer mindestens einen Preis
 // (`would_leave_item_without_price`, `last_price`); ein von der Karte genommenes darf seinen letzten verlieren. Das
@@ -371,6 +375,131 @@ type VariantRow = {
   archived_at: Date | null;
 };
 
+// Aktive Extras des Gerichts, vor jeder Variante gesperrt (FOR KEY SHARE, dieselbe Sperre wie spaeter der
+// Fremdschluessel eines neuen Satzes): Ein laufendes Entfernen, Wiederherstellen oder Aendern eines Extras ist dann
+// abgeschlossen und sichtbar, und kein Befehl haelt eine Variante, waehrend er auf ein Extra wartet.
+async function lockActiveOptions(tx: Tx, itemId: string): Promise<ReadonlySet<string>> {
+  const options = await tx.execute<{ id: string }>(sql`
+    select id from menu_options
+     where tenant_id = ${TENANT} and item_id = ${itemId} and archived_at is null
+     order by id
+       for key share
+  `);
+  return new Set(options.rows.map((o) => o.id));
+}
+
+interface PriceWrite {
+  readonly actor: string;
+  readonly itemId: string;
+  readonly priceCents: number;
+  // Genannte Aufpreise je Extra (klein geschriebene ID).
+  readonly given: ReadonlyMap<string, number>;
+  readonly active: ReadonlySet<string>;
+  // Die Zeile, die den Preis bekommt; `undefined`: Es entsteht eine neue.
+  readonly row: VariantRow | undefined;
+  // Legt die neue Zeile an (nur wenn `row` fehlt).
+  readonly insert: (variantId: string) => ReturnType<typeof sql>;
+}
+
+// Schreibt einen Preis in seine Zeile (setzen, aendern oder zurueckholen) und die genannten Aufpreise. Bekommt die
+// Zeile erst einen Preis, braucht jedes aktive Extra seinen Aufpreis, genannt oder an der Zeile gespeichert, sonst
+// `price_missing`. Aufpreise werden nach den Extras gesperrt, unter der Sperre des Gerichts.
+async function writePrice(
+  tx: Tx,
+  write: PriceWrite,
+  deps: IdSource,
+): Promise<
+  | { readonly ok: true; readonly changed: boolean; readonly variantId: string }
+  | { readonly ok: false; readonly error: 'price_missing' }
+> {
+  const { row } = write;
+  const wasActive = row !== undefined && row.archived_at === null;
+  const variantId = row?.id ?? deps.newId();
+  const stored = new Map<string, number>();
+  if (row !== undefined) {
+    const prices = await tx.execute<{
+      option_id: string;
+      surcharge_cents: string | number;
+    }>(sql`
+      select option_id, surcharge_cents from menu_option_variant_prices
+       where tenant_id = ${TENANT} and variant_id = ${row.id}
+       order by option_id
+         for update
+    `);
+    for (const p of prices.rows) stored.set(p.option_id, Number(p.surcharge_cents));
+  }
+  if (!wasActive && [...write.active].some((id) => !write.given.has(id) && !stored.has(id))) {
+    return { ok: false, error: 'price_missing' };
+  }
+
+  const from = wasActive ? Number(row.price_cents) : null;
+  let changed = false;
+  if (row === undefined) {
+    await tx.execute(write.insert(variantId));
+    changed = true;
+  } else if (!wasActive || from !== write.priceCents) {
+    const upd = await tx.execute(sql`
+      update menu_item_variants set price_cents = ${write.priceCents}, archived_at = null
+       where id = ${variantId}
+    `);
+    assertAffected(upd, SIZE_INVARIANT_MESSAGE);
+    changed = true;
+  }
+  if (changed) {
+    await appendOrderEvent(tx, {
+      type: 'menu_item.price_changed',
+      actor: write.actor,
+      payload: {
+        item_id: write.itemId,
+        variant_id: variantId,
+        from,
+        to: write.priceCents,
+      },
+    });
+  }
+
+  for (const [optionId, cents] of [...write.given].sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  )) {
+    const before = stored.get(optionId);
+    if (before === cents) continue;
+    if (before === undefined) {
+      await tx.execute(sql`
+        insert into menu_option_variant_prices (tenant_id, item_id, option_id, variant_id, surcharge_cents)
+        values (${TENANT}, ${write.itemId}, ${optionId}, ${variantId}, ${cents})
+      `);
+    } else {
+      const upd = await tx.execute(sql`
+        update menu_option_variant_prices set surcharge_cents = ${cents}
+         where tenant_id = ${TENANT} and option_id = ${optionId} and variant_id = ${variantId}
+      `);
+      assertAffected(upd, SIZE_INVARIANT_MESSAGE);
+    }
+    await appendOrderEvent(tx, {
+      type: 'menu_option.price_changed',
+      actor: write.actor,
+      payload: {
+        item_id: write.itemId,
+        option_id: optionId,
+        variant_id: variantId,
+        from: before ?? null,
+        to: cents,
+      },
+    });
+    changed = true;
+  }
+  return { ok: true, changed, variantId };
+}
+
+// Genannte Aufpreise je Extra, klein geschrieben. `undefined`: Einer gehoert zu keinem aktiven Extra.
+function givenSurcharges(
+  surcharges: readonly SizeSurcharge[] | undefined,
+  active: ReadonlySet<string>,
+): ReadonlyMap<string, number> | undefined {
+  const given = new Map((surcharges ?? []).map((s) => [lower(s.option_id), s.surcharge_cents]));
+  return [...given.keys()].every((id) => active.has(id)) ? given : undefined;
+}
+
 export async function setMenuItemSizePrice(
   tx: Tx,
   input: SetMenuItemSizePriceInput,
@@ -398,99 +527,37 @@ export async function setMenuItemSizePrice(
   `);
   if (single.rows[0] !== undefined) return { ok: false, error: 'has_single_price' };
 
-  // Aufpreise: Jedes aktive Extra braucht fuer eine Groesse, die erst einen Preis bekommt, seinen Satz. Genannte Saetze
-  // gelten immer (setzen oder aendern); ein Satz fuer ein unbekanntes oder entferntes Extra ist `not_found`. Die
-  // Extras werden vor der Variante gesperrt (FOR KEY SHARE, dieselbe Sperre wie spaeter der Fremdschluessel eines neuen
-  // Satzes): Ein laufendes Entfernen, Wiederherstellen oder Aendern eines Extras ist dann abgeschlossen und sichtbar,
-  // und kein Befehl haelt die Variante, waehrend er auf ein Extra wartet.
-  const options = await tx.execute<{ id: string }>(sql`
-    select id from menu_options
-     where tenant_id = ${TENANT} and item_id = ${data.item_id} and archived_at is null
-     order by id
-       for key share
-  `);
-  const active = new Set(options.rows.map((o) => o.id));
-  const given = new Map(
-    (data.surcharges ?? []).map((s) => [lower(s.option_id), s.surcharge_cents]),
-  );
-  if ([...given.keys()].some((id) => !active.has(id))) return { ok: false, error: 'not_found' };
+  // Genannte Saetze gelten immer (setzen oder aendern); ein Satz fuer ein unbekanntes oder entferntes Extra ist
+  // `not_found`.
+  const active = await lockActiveOptions(tx, data.item_id);
+  const given = givenSurcharges(data.surcharges, active);
+  if (given === undefined) return { ok: false, error: 'not_found' };
 
+  // Die aktive Zeile dieser Groesse, sonst die zuletzt archivierte (ADR 0054 Nachtrag); erst sonst eine neue.
   const existing = await tx.execute<VariantRow>(sql`
     select id, price_cents, archived_at from menu_item_variants
      where tenant_id = ${TENANT} and item_id = ${data.item_id} and size_id = ${data.size_id}
+     order by archived_at desc nulls first, id
+     limit 1
        for update
   `);
-  const row = existing.rows[0];
-  const wasActive = row !== undefined && row.archived_at === null;
-
-  const variantId = row?.id ?? deps.newId();
-  const stored = new Map<string, number>();
-  if (row !== undefined) {
-    const prices = await tx.execute<{ option_id: string; surcharge_cents: string | number }>(sql`
-      select option_id, surcharge_cents from menu_option_variant_prices
-       where tenant_id = ${TENANT} and variant_id = ${row.id}
-       order by option_id
-         for update
-    `);
-    for (const p of prices.rows) stored.set(p.option_id, Number(p.surcharge_cents));
-  }
-  if (!wasActive && [...active].some((id) => !given.has(id) && !stored.has(id))) {
-    return { ok: false, error: 'price_missing' };
-  }
-
-  const from = wasActive && row !== undefined ? Number(row.price_cents) : null;
-  let changed = false;
-  if (row === undefined) {
-    await tx.execute(sql`
-      insert into menu_item_variants (id, tenant_id, item_id, size_id, name, price_cents)
-      values (${variantId}, ${TENANT}, ${data.item_id}, ${data.size_id}, null, ${data.price_cents})
-    `);
-    changed = true;
-  } else if (!wasActive || from !== data.price_cents) {
-    const upd = await tx.execute(sql`
-      update menu_item_variants set price_cents = ${data.price_cents}, archived_at = null
-       where id = ${variantId}
-    `);
-    assertAffected(upd, SIZE_INVARIANT_MESSAGE);
-    changed = true;
-  }
-  if (changed) {
-    await appendOrderEvent(tx, {
-      type: 'menu_item.price_changed',
+  const sizeId = lower(data.size_id);
+  return writePrice(
+    tx,
+    {
       actor: data.actor,
-      payload: { item_id: lower(data.item_id), variant_id: variantId, from, to: data.price_cents },
-    });
-  }
-
-  for (const [optionId, cents] of [...given].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const before = stored.get(optionId);
-    if (before === cents) continue;
-    if (before === undefined) {
-      await tx.execute(sql`
-        insert into menu_option_variant_prices (tenant_id, item_id, option_id, variant_id, surcharge_cents)
-        values (${TENANT}, ${data.item_id}, ${optionId}, ${variantId}, ${cents})
-      `);
-    } else {
-      const upd = await tx.execute(sql`
-        update menu_option_variant_prices set surcharge_cents = ${cents}
-         where tenant_id = ${TENANT} and option_id = ${optionId} and variant_id = ${variantId}
-      `);
-      assertAffected(upd, SIZE_INVARIANT_MESSAGE);
-    }
-    await appendOrderEvent(tx, {
-      type: 'menu_option.price_changed',
-      actor: data.actor,
-      payload: {
-        item_id: lower(data.item_id),
-        option_id: optionId,
-        variant_id: variantId,
-        from: before ?? null,
-        to: cents,
-      },
-    });
-    changed = true;
-  }
-  return { ok: true, changed, variantId };
+      itemId: lower(data.item_id),
+      priceCents: data.price_cents,
+      given,
+      active,
+      row: existing.rows[0],
+      insert: (variantId) => sql`
+        insert into menu_item_variants (id, tenant_id, item_id, size_id, name, price_cents)
+        values (${variantId}, ${TENANT}, ${data.item_id}, ${sizeId}, null, ${data.price_cents})
+      `,
+    },
+    deps,
+  );
 }
 
 export async function removeMenuItemSizePrice(
@@ -507,14 +574,24 @@ export async function removeMenuItemSizePrice(
   const item = await lockItemInCategory(tx, data.item_id);
   if (item === undefined) return { ok: false, error: 'not_found' };
 
-  const res = await tx.execute<{ id: string; archived_at: Date | null }>(sql`
-    select id, archived_at from menu_item_variants
+  // Nur die aktive Zeile; archivierte derselben Groesse heissen „schon entfernt“.
+  const res = await tx.execute<{ id: string }>(sql`
+    select id from menu_item_variants
      where tenant_id = ${TENANT} and item_id = ${data.item_id} and size_id = ${data.size_id}
+       and archived_at is null
        for update
   `);
   const row = res.rows[0];
-  if (row === undefined) return { ok: false, error: 'not_found' };
-  if (row.archived_at !== null) return { ok: true, changed: false };
+  if (row === undefined) {
+    const archived = await tx.execute<{ ok: number }>(sql`
+      select 1 as ok from menu_item_variants
+       where tenant_id = ${TENANT} and item_id = ${data.item_id} and size_id = ${data.size_id}
+       limit 1
+    `);
+    return archived.rows[0] === undefined
+      ? { ok: false, error: 'not_found' }
+      : { ok: true, changed: false };
+  }
 
   const others = await tx.execute<{ n: string | number }>(sql`
     select count(*) as n from menu_item_variants
@@ -533,6 +610,139 @@ export async function removeMenuItemSizePrice(
     type: 'menu_item.price_removed',
     actor: data.actor,
     payload: { item_id: lower(data.item_id), variant_id: row.id },
+  });
+  return { ok: true, changed: true };
+}
+
+// --- Bepreisen und Umwandeln (ADR 0054 Nachtrag) ---------------------------------------------------------------------
+
+export type SetMenuItemSinglePriceResult =
+  | { readonly ok: true; readonly changed: boolean; readonly variantId: string }
+  | {
+      readonly ok: false;
+      readonly error:
+        | 'forbidden'
+        | 'not_found'
+        | 'invalid_input'
+        // Das Gericht hat schon einen aktiven Preis; aendern geht allein ueber `updateMenuItem`.
+        | 'has_price'
+        // Fuer ein aktives Extra fehlt der Aufpreis.
+        | 'price_missing';
+    };
+
+export type AssignMenuItemPriceSizeResult =
+  | { readonly ok: true; readonly changed: boolean }
+  | {
+      readonly ok: false;
+      readonly error: 'forbidden' | 'not_found' | 'invalid_input' | 'no_single_price';
+    };
+
+// Einheitspreis fuer ein Gericht ohne jeden aktiven Preis, wie beim Anlegen: ein von der Karte genommenes, das danach
+// zurueckkommen soll. Steht schon ein Preis, ist `updateMenuItem` der eine Weg, ihn zu aendern. Der Einheitspreis
+// bleibt hoechstens eine Zeile je Gericht, auch archiviert: Eine archivierte kommt zurueck.
+export async function setMenuItemSinglePrice(
+  tx: Tx,
+  input: SetMenuItemSinglePriceInput,
+  deps: IdSource,
+): Promise<SetMenuItemSinglePriceResult> {
+  const parsed = SetMenuItemSinglePriceInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'invalid_input' };
+  const data = parsed.data;
+
+  if (!assertMenuEditRole(data.role, 'change_price').ok) return { ok: false, error: 'forbidden' };
+
+  const item = await lockItemInCategory(tx, data.item_id);
+  if (item === undefined) return { ok: false, error: 'not_found' };
+
+  const priced = await tx.execute<{ ok: number }>(sql`
+    select 1 as ok from menu_item_variants
+     where tenant_id = ${TENANT} and item_id = ${data.item_id} and archived_at is null
+     limit 1
+  `);
+  if (priced.rows[0] !== undefined) return { ok: false, error: 'has_price' };
+
+  const active = await lockActiveOptions(tx, data.item_id);
+  const given = givenSurcharges(data.surcharges, active);
+  if (given === undefined) return { ok: false, error: 'not_found' };
+
+  const existing = await tx.execute<VariantRow>(sql`
+    select id, price_cents, archived_at from menu_item_variants
+     where tenant_id = ${TENANT} and item_id = ${data.item_id} and size_id is null
+       for update
+  `);
+  return writePrice(
+    tx,
+    {
+      actor: data.actor,
+      itemId: lower(data.item_id),
+      priceCents: data.price_cents,
+      given,
+      active,
+      row: existing.rows[0],
+      insert: (variantId) => sql`
+        insert into menu_item_variants (id, tenant_id, item_id, size_id, name, price_cents, sort_order)
+        values (${variantId}, ${TENANT}, ${data.item_id}, null, ${SINGLE_PRICE_VARIANT_NAME},
+                ${data.price_cents}, 0)
+      `,
+    },
+    deps,
+  );
+}
+
+// Der Einheitspreis wird Preis einer Groesse der eigenen Kategorie: dieselbe Zeile bekommt die Groesse, ihr Name wird
+// leer; ID, Preis und Aufpreise bleiben. Eine archivierte Zeile derselben Groesse bleibt daneben stehen.
+export async function assignMenuItemPriceSize(
+  tx: Tx,
+  input: AssignMenuItemPriceSizeInput,
+  _deps: Clock,
+): Promise<AssignMenuItemPriceSizeResult> {
+  const parsed = AssignMenuItemPriceSizeInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: 'invalid_input' };
+  const data = parsed.data;
+
+  if (!assertMenuEditRole(data.role, 'change_price').ok) return { ok: false, error: 'forbidden' };
+
+  const item = await lockItemInCategory(tx, data.item_id);
+  if (item === undefined) return { ok: false, error: 'not_found' };
+  const size = await tx.execute<{ ok: number }>(sql`
+    select 1 as ok from menu_category_sizes
+     where id = ${data.size_id} and tenant_id = ${TENANT}
+       and category_id = ${item.category_id} and archived_at is null
+  `);
+  if (size.rows[0] === undefined) return { ok: false, error: 'not_found' };
+
+  const single = await tx.execute<{ id: string }>(sql`
+    select id from menu_item_variants
+     where tenant_id = ${TENANT} and item_id = ${data.item_id} and size_id is null and archived_at is null
+       for update
+  `);
+  const row = single.rows[0];
+  if (row === undefined) {
+    // Nach einer verlorenen Antwort steht der Preis schon in dieser Groesse.
+    const done = await tx.execute<{ ok: number }>(sql`
+      select 1 as ok from menu_item_variants
+       where tenant_id = ${TENANT} and item_id = ${data.item_id} and size_id = ${data.size_id}
+         and archived_at is null
+    `);
+    return done.rows[0] === undefined
+      ? { ok: false, error: 'no_single_price' }
+      : { ok: true, changed: false };
+  }
+
+  const sizeId = lower(data.size_id);
+  const upd = await tx.execute(sql`
+    update menu_item_variants set size_id = ${sizeId}, name = null where id = ${row.id}
+  `);
+  assertAffected(upd, SIZE_INVARIANT_MESSAGE);
+  await appendOrderEvent(tx, {
+    type: 'menu_item.price_size_assigned',
+    actor: data.actor,
+    payload: {
+      item_id: lower(data.item_id),
+      variant_id: row.id,
+      size_from: null,
+      size_to: sizeId,
+    },
   });
   return { ok: true, changed: true };
 }

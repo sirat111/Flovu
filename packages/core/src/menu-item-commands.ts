@@ -180,8 +180,8 @@ type ArchivedRow = {
 };
 
 // Was die Pflege-Ansicht neben der Karte braucht: alle Kategorien (auch leere), die von der Karte genommenen
-// Gerichte mit Groessen und Preisen und Steuersatz, Allergene und entfernte Extras der Gerichte auf der Karte. Joins zusaetzlich an den
-// Tenant gebunden. Ein kaputt gepflegtes Gericht faellt einzeln heraus, statt die Liste zu kippen.
+// Gerichte mit Groessen, Preisen und aktiven Extras und Steuersatz, Allergene und entfernte Extras der Gerichte auf der
+// Karte. Joins zusaetzlich an den Tenant gebunden. Ein kaputt gepflegtes Gericht faellt einzeln heraus, statt die Liste zu kippen.
 export async function readMenuMaintenance(
   tx: Tx,
   options: MenuMaintenanceOptions = {},
@@ -262,6 +262,22 @@ export async function readMenuMaintenance(
     if (list === undefined) sizesByItem.set(v.item_id, [size]);
     else list.push(size);
   }
+  // Aktive Extras der abgenommenen Gerichte: Wer einem davon einen Preis gibt, nennt ihre Aufpreise mit (ADR 0054
+  // Nachtrag).
+  const archivedOptions = await tx.execute<{ id: string; item_id: string; name: string }>(sql`
+    select o.id, o.item_id, o.name
+      from menu_options o
+      join menu_items i on i.id = o.item_id and i.tenant_id = o.tenant_id
+     where o.tenant_id = ${TENANT} and o.archived_at is null and i.archived_at is not null
+     order by o.sort_order, o.id
+  `);
+  const optionsByItem = new Map<string, { id: string; name: string }[]>();
+  for (const o of archivedOptions.rows) {
+    const option = { id: o.id, name: o.name };
+    const list = optionsByItem.get(o.item_id);
+    if (list === undefined) optionsByItem.set(o.item_id, [option]);
+    else list.push(option);
+  }
   const archived: ArchivedMenuItem[] = [];
   for (const row of items.rows) {
     const item = ArchivedMenuItemSchema.safeParse({
@@ -271,6 +287,7 @@ export async function readMenuMaintenance(
       category_id: row.category_id,
       archived_at: toIso(row.archived_at),
       variants: sizesByItem.get(row.id) ?? [],
+      options: optionsByItem.get(row.id) ?? [],
     });
     if (item.success) archived.push(item.data);
     else options.onInvalid?.(row.id);

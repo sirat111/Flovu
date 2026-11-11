@@ -86,6 +86,8 @@ const ownerMenuApi: OwnerMenuApi = {
   updateChoice: async () => ({ status: 'unclear' }),
   removeChoice: async () => ({ status: 'unclear' }),
   copyChoiceGroups: async () => ({ status: 'unclear' }),
+  assignPriceSize: async () => ({ status: 'unclear' }),
+  setSinglePrice: async () => ({ status: 'unclear' }),
   getMaintenance: async () => ({
     status: 'ok',
     maintenance: {

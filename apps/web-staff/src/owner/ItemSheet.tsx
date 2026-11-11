@@ -49,12 +49,18 @@ import {
   type LegalStand,
 } from './legal-text';
 import { AMOUNT_ERROR, BUSY_WHY, hasNoSizes, priceLabel } from './menu-text';
+import { formatCents } from '../orders/format';
 
 // Blatt eines Gerichts (Prototyp inhaber-speisekarte, ADR 0054): Preis je Größe der Kategorie (leer heißt: in dieser
 // Größe nicht bestellbar; eine neue Größe braucht die Aufpreise der Extras), Name, Nummer und Kategorie, Extras mit
-// Aufpreis je Größe, die Pflicht-Auswahl (ADR 0055), die Zutaten, Allergene und Steuersatz und „Von der Karte nehmen“. Beträge werden hier nur vom Text in Cent gewandelt; ob etwas
-// gilt, sagt der Server, und was danach dasteht, kommt aus der Karte (Regel 5). Geschickt wird nur, was sich geändert
-// hat; Allergene und Steuersatz erst nach der Warnung, die der Aufrufer zeigt.
+// Aufpreis je Größe, die Pflicht-Auswahl (ADR 0055), die Zutaten, Allergene und Steuersatz und „Von der Karte nehmen“.
+// Beträge werden hier nur vom Text in Cent gewandelt; ob etwas gilt, sagt der Server, und was danach dasteht, kommt aus
+// der Karte (Regel 5). Geschickt wird nur, was sich geändert hat; Allergene und Steuersatz erst nach der Warnung, die
+// der Aufrufer zeigt.
+//
+// ADR 0054 Nachtrag: Ein Einheitspreis in einer Kategorie mit Größen kann Preis einer Größe werden („Preis gilt für“).
+// Beim Wechsel der Kategorie gelten bis dahin die alten Preise (die Felder stehen fest); was dabei wegfiele, nennt der
+// Server, und das Blatt fragt genau das nach. Welche Größe wohin gehört, entscheidet nur der Server.
 
 export const ARCHIVE_ASK_KEY = 'archive-ask';
 export const SAVE_KEY = 'item-save';
@@ -62,6 +68,10 @@ const NAME_ERROR = 'Bitte einen Namen eingeben.';
 const SURCHARGE_ERROR = 'Bitte den Aufpreis eingeben, auch 0,00.';
 export const LAST_PRICE =
   'Mindestens ein Preis muss bleiben. Zum Ausblenden „Von der Karte nehmen“.';
+export const MOVE_CONFIRM_KEY = 'move-confirm';
+const PRICES_FIRST = 'Erst die geänderten Preise speichern oder zurücksetzen.';
+const QUESTION_FIRST = 'Erst die Rückfrage beantworten.';
+const MORE_DROPPED = 'Inzwischen fällt mehr weg. Bitte prüfen.';
 
 export interface PriceChange {
   readonly variant_id: string;
@@ -77,6 +87,8 @@ export interface ItemDraft {
   readonly name: string;
   readonly number: string;
   readonly categoryId: string | null;
+  // Einheitspreis in einer Kategorie mit Größen: die Größe, deren Preis er werden soll; `null`: Er gilt weiter für alle.
+  readonly priceSize: string | null;
   // Getippte Aufpreise der Extras, je `extraPriceKey`; ohne Eintrag gilt der Aufpreis vom Server.
   readonly extras: Readonly<Record<string, string>>;
   // `null`: Allergene und Steuersatz sind nicht geladen, also auch nicht änderbar.
@@ -92,6 +104,8 @@ export interface ItemPlan {
   readonly added: readonly SetMenuItemSizePriceBody[];
   // Größen, deren Preis wegfällt (leeres Feld).
   readonly removed: readonly string[];
+  // Der Einheitspreis wird Preis dieser Größe.
+  readonly assign: string | null;
   readonly extras: readonly ExtraPriceChange[];
   readonly legal: {
     readonly body: ChangeMenuItemLegalBody;
@@ -100,11 +114,15 @@ export interface ItemPlan {
 }
 
 // Eine Ablehnung des Servers, die das Blatt zeigt: an der Nummer oder unten am Speichern.
-// `prices`: an der Preisgruppe (kein Preis bliebe), `number`: am Feld der Nummer, `form`: über „Speichern“.
-export interface SaveFailure {
-  readonly field: 'number' | 'prices' | 'form';
-  readonly text: string;
-}
+// `prices`: an der Preisgruppe (kein Preis bliebe), `number`: am Feld der Nummer, `form`: über „Speichern“, `move`: beim
+// Wechsel in diese Kategorie fielen diese Preise weg (vom Server genannt); das Blatt fragt nach.
+export type SaveFailure =
+  | { readonly field: 'number' | 'prices' | 'form'; readonly text: string }
+  | {
+      readonly field: 'move';
+      readonly categoryId: string;
+      readonly dropped: readonly string[];
+    };
 
 export interface ItemSheetProps extends IngredientsSheetProps {
   readonly categories: readonly MaintenanceCategory[];
@@ -229,6 +247,7 @@ export function ItemSheet({
         name: item.name,
         number: item.item_number ?? '',
         categoryId,
+        priceSize: null,
         extras: {},
         legal: stored,
       },
@@ -259,12 +278,67 @@ export function ItemSheet({
       draft.categoryId !== categoryId,
   );
   const [legalOpen, setLegalOpen] = useState(legalChanged);
-  // Wohin der Fokus nach dem nächsten Zeichnen soll: Ein Feld in einem zugeklappten Abschnitt ist erst dann da.
-  const focusRef = useRef<string | null>(initialFailure?.field === 'number' ? numberId : null);
+  // Wohin der Fokus nach dem nächsten Zeichnen soll: Ein Feld in einem zugeklappten Abschnitt ist erst dann da. Eine ID
+  // oder ein `data-focus-key`. `guarded`: Der Wunsch kommt aus einer Antwort; er gilt nur, wenn der Fokus noch im Blatt
+  // oder auf dem Dokument liegt.
+  const focusRef = useRef<{ readonly id: string; readonly guarded: boolean } | null>(
+    initialFailure?.field === 'number'
+      ? { id: numberId, guarded: false }
+      : initialFailure?.field === 'move'
+        ? { id: MOVE_CONFIRM_KEY, guarded: true }
+        : null,
+  );
   const setFocusKey = (id: string) => {
-    focusRef.current = id;
+    focusRef.current = { id, guarded: false };
+  };
+  const focusAfter = (id: string) => {
+    focusRef.current = { id, guarded: true };
   };
   const single = hasNoSizes(item.variants);
+  // Die Kategorie wechselt: Bis dahin gelten die Preise der alten Größen, ändern geht erst danach.
+  // Die gewählte Zielkategorie gibt es nach einem Neuladen nicht mehr: Dann gilt wieder die eigene Kategorie (der
+  // Wechsel samt Rückfrage ist weg). Nicht, solange die eigene Antwort aussteht.
+  const chosenGone =
+    draft.categoryId !== null &&
+    draft.categoryId !== categoryId &&
+    categories.length > 0 &&
+    !categories.some((c) => c.id === draft.categoryId) &&
+    !saving;
+  const chosenCategoryId = chosenGone ? categoryId : draft.categoryId;
+  const moving = chosenCategoryId !== null && chosenCategoryId !== categoryId;
+  const targetName = categories.find((c) => c.id === chosenCategoryId)?.name ?? '';
+  const moveLockId = `${baseId}-move-lock`;
+  const chipId = (id: string) => `${baseId}-cat-${id}`;
+  // Die Rückfrage gilt nur für die Kategorie, für die der Server sie gestellt hat.
+  const question =
+    failure?.field === 'move' && failure.categoryId === chosenCategoryId ? failure : null;
+  // Nach einer Bestätigung nannte der Server eine andere Liste: Die Rückfrage sagt es.
+  const [moreDropped, setMoreDropped] = useState(false);
+  // Preise und Kategorie ändern sich nie im selben Speichern: Weicht ein Preis, „Preis gilt für“ oder ein Aufpreis vom
+  // gespeicherten Stand ab, ist der Wechsel gesperrt; ist ein Wechsel gewählt, stehen Preise und Aufpreise fest.
+  const storedPriceText = (field: PriceField) =>
+    field.variant === null ? '' : euroInputText(field.variant.price_cents);
+  const pricesDirty =
+    fields.some(
+      (field) =>
+        (draft.prices[field.key] ?? storedPriceText(field)).trim() !== storedPriceText(field),
+    ) ||
+    draft.priceSize !== null ||
+    item.options.some((option) =>
+      item.variants.some(
+        (variant) =>
+          extraPriceText(item, draft.extras, option.id, variant.id).trim() !==
+          extraPriceText(item, {}, option.id, variant.id),
+      ),
+    );
+  const categoryLockedWhy =
+    question !== null ? QUESTION_FIRST : !moving && pricesDirty ? PRICES_FIRST : null;
+  // Die zuletzt bekannte Zielkategorie, für die Ansage, wenn sie verschwindet.
+  const lastTargetRef = useRef<string>('');
+  const draftTargetName = categories.find((c) => c.id === draft.categoryId)?.name ?? '';
+  useEffect(() => {
+    if (draftTargetName !== '') lastTargetRef.current = draftTargetName;
+  });
   const priceId = (key: string) => `${baseId}-${key}`;
   const freshId = (optionId: string, sizeId: string) => `${baseId}-f-${optionId}-${sizeId}`;
   const extraId = (optionId: string, variantId: string) => `${baseId}-x-${optionId}-${variantId}`;
@@ -277,10 +351,22 @@ export function ItemSheet({
   const saveLocked = blockedReason ?? (anyBusy || saving ? BUSY_WHY : null);
 
   useEffect(() => {
-    const id = focusRef.current;
-    if (id === null) return;
+    const wish = focusRef.current;
+    if (wish === null) return;
     focusRef.current = null;
-    document.getElementById(id)?.focus();
+    const active = document.activeElement;
+    if (
+      wish.guarded &&
+      active !== null &&
+      active !== document.body &&
+      active.closest('[role="dialog"]') === null
+    ) {
+      return;
+    }
+    const target =
+      document.getElementById(wish.id) ??
+      document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(wish.id)}"]`);
+    target?.focus();
   });
 
   const change = (next: Partial<ItemDraft>) => {
@@ -288,9 +374,23 @@ export function ItemSheet({
     setDraft(merged);
     onDraft(merged);
     setFailure(null);
+    setMoreDropped(false);
   };
 
-  const plan = (): ItemPlan | null => {
+  // Einmal ansagen, dass die gewählte Zielkategorie fehlt; der Fokus geht auf die eigene, wenn er im Blatt lag.
+  const goneAnnouncedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!chosenGone || categoryId === null || goneAnnouncedRef.current === draft.categoryId) return;
+    goneAnnouncedRef.current = draft.categoryId;
+    onBlocked(`${lastTargetRef.current} gibt es nicht mehr.`);
+    const active = document.activeElement;
+    if (active === null || active === document.body || active.closest('[role="dialog"]') !== null) {
+      document.getElementById(chipId(categoryId))?.focus();
+    }
+  });
+
+  // `confirmed`: die Preise, die beim Wechsel der Kategorie wegfallen dürfen (aus der Rückfrage des Servers).
+  const plan = (confirmed?: readonly string[]): ItemPlan | null => {
     const name = draft.name.trim();
     const invalid = new Set<string>();
     const prices: PriceChange[] = [];
@@ -299,7 +399,8 @@ export function ItemSheet({
     const wrongFresh = new Set<string>();
     let firstFresh: string | null = null;
     let kept = 0;
-    for (const field of fields) {
+    // Beim Wechsel der Kategorie stehen die Preise fest; geschickt wird nur der Wechsel.
+    for (const field of moving ? [] : fields) {
       // Ein Feld ohne Eintrag im Entwurf (kam nach dem Öffnen dazu) ist unverändert.
       const typed = draft.prices[field.key];
       const text = (
@@ -361,7 +462,8 @@ export function ItemSheet({
     setFreshErrors(wrongFresh);
     setExtraErrors(wrongExtras);
     setNameError(name === '' ? NAME_ERROR : null);
-    setFailure(null);
+    // Die Bestätigung der Rückfrage lässt sie stehen, bis die Antwort da ist.
+    if (confirmed === undefined) setFailure(null);
     const firstPrice = fields.find((f) => invalid.has(f.key));
     if (firstPrice !== undefined) {
       setFocusKey(priceId(firstPrice.key));
@@ -371,7 +473,7 @@ export function ItemSheet({
       setFocusKey(firstFresh);
       return null;
     }
-    if (kept === 0) {
+    if (kept === 0 && !moving) {
       setFailure({ field: 'prices', text: LAST_PRICE });
       const first = fields[0];
       if (first !== undefined) setFocusKey(priceId(first.key));
@@ -392,10 +494,17 @@ export function ItemSheet({
     const details: ChangeMenuItemDetailsBody = {
       ...(name === item.name ? {} : { name }),
       ...(numberNow === item.item_number ? {} : { item_number: numberNow }),
-      ...(draft.categoryId === null || draft.categoryId === categoryId
+      ...(chosenCategoryId === null || !moving
         ? {}
-        : { category_id: draft.categoryId }),
+        : { category_id: chosenCategoryId, dropped_variant_ids: [...(confirmed ?? [])] }),
     };
+    const assign =
+      !moving &&
+      single &&
+      draft.priceSize !== null &&
+      categorySizes.some((size) => size.id === draft.priceSize)
+        ? draft.priceSize
+        : null;
     let legal: ItemPlan['legal'] = null;
     if (stored !== null && chosen !== null) {
       const allergensChange = !sameAllergens(stored.allergens, chosen.allergens);
@@ -421,21 +530,33 @@ export function ItemSheet({
       prices,
       added,
       removed,
+      assign,
       extras,
       legal,
     };
   };
 
-  const save = async () => {
+  const save = async (confirmed?: readonly string[]) => {
     if (saveLocked !== null) {
       onBlocked(saveLocked);
       return;
     }
-    const next = plan();
+    const next = plan(confirmed);
     if (next === null) return;
     const result = await onSave(next);
     if (result === null) return;
     setFailure(result);
+    setMoreDropped(
+      result.field === 'move' &&
+        confirmed !== undefined &&
+        (result.dropped.length !== confirmed.length ||
+          result.dropped.some((id) => !confirmed.includes(id))),
+    );
+    if (result.field === 'move') {
+      setDetailsOpen(true);
+      focusAfter(MOVE_CONFIRM_KEY);
+      return;
+    }
     if (result.field === 'number') {
       setDetailsOpen(true);
       setFocusKey(numberId);
@@ -479,6 +600,7 @@ export function ItemSheet({
           const describedBy = [
             wrong ? `${id}-err` : null,
             pricesError === null ? null : pricesErrorId,
+            moving ? moveLockId : null,
           ]
             .filter((part) => part !== null)
             .join(' ');
@@ -503,9 +625,13 @@ export function ItemSheet({
                 }
                 aria-invalid={wrong || pricesError !== null ? true : undefined}
                 aria-describedby={describedBy === '' ? undefined : describedBy}
-                onChange={(event) =>
-                  change({ prices: { ...draft.prices, [field.key]: event.target.value } })
-                }
+                readOnly={moving}
+                aria-readonly={moving ? true : undefined}
+                onChange={(event) => {
+                  if (!moving) {
+                    change({ prices: { ...draft.prices, [field.key]: event.target.value } });
+                  }
+                }}
                 onKeyDown={onFieldKey}
               />
               {wrong ? fieldError(id, AMOUNT_ERROR) : null}
@@ -565,12 +691,109 @@ export function ItemSheet({
           {pricesError}
         </p>
       )}
+      {moving ? (
+        <p className="panel__hint" id={moveLockId}>
+          {`Die Preise ändern sich erst nach dem Wechsel nach ${targetName}.`}
+        </p>
+      ) : null}
       <p className="panel__hint">
         {sized ? 'Leer heißt: in dieser Größe nicht bestellbar. ' : ''}Gilt ab dem Speichern.
         Aufgenommene Bestellungen behalten ihren Preis.
       </p>
     </div>
   );
+
+  // Einheitspreis in einer Kategorie mit Größen: Er kann Preis einer ihrer Größen werden.
+  const chosenSize = categorySizes.find((size) => size.id === draft.priceSize) ?? null;
+  const priceSize =
+    single && !moving && categorySizes.length > 0 ? (
+      <ChoiceChips
+        title="Preis gilt für"
+        options={[
+          { id: '', label: 'Alle Größen' },
+          ...categorySizes.map((size) => ({ id: size.id, label: size.name })),
+        ]}
+        isOn={(id) => id === (chosenSize?.id ?? '')}
+        onPick={(id) => change({ priceSize: id === '' ? null : id })}
+        lockedWhy={saving ? BUSY_WHY : null}
+        onBlocked={onBlocked}
+        hint={
+          <p className="panel__hint">
+            {chosenSize === null
+              ? 'Ein Preis für alle Größen. Für Preise je Größe hier eine Größe wählen.'
+              : `Gilt dann nur für ${chosenSize.name}. Die anderen Größen sind erst bestellbar, wenn sie einen Preis haben.`}
+          </p>
+        }
+      />
+    ) : null;
+
+  const questionTitleId = `${baseId}-move-title`;
+  const questionHintId = `${baseId}-move-hint`;
+  const moveQuestion =
+    question === null ? null : (
+      <div
+        className="ingform"
+        role="group"
+        aria-labelledby={questionTitleId}
+        aria-describedby={questionHintId}
+      >
+        <p className="form__title" id={questionTitleId}>
+          {`Nach ${targetName} wechseln?`}
+        </p>
+        {moreDropped ? (
+          <p className="blocked" role="alert">
+            {MORE_DROPPED}
+          </p>
+        ) : null}
+        <ul className="consequences">
+          {item.variants
+            .filter((v) => !question.dropped.includes(v.id))
+            .map((v) => (
+              <li key={v.id}>{`Geht mit: ${v.name}, ${formatCents(v.price_cents)}`}</li>
+            ))}
+          {item.variants
+            .filter((v) => question.dropped.includes(v.id))
+            .map((v) => (
+              <li key={v.id}>{`Fällt weg: ${v.name}, ${formatCents(v.price_cents)}`}</li>
+            ))}
+        </ul>
+        <p className="panel__hint" id={questionHintId}>
+          {`${targetName} hat dafür keine Größe. ${
+            question.dropped.length === 1
+              ? 'Der Preis wird entfernt; aufgenommene Bestellungen behalten ihn.'
+              : 'Die Preise werden entfernt; aufgenommene Bestellungen behalten sie.'
+          }`}
+        </p>
+        <div className="ingform__acts">
+          <ActButton
+            label={
+              question.dropped.length === 1
+                ? 'Wechseln, Preis entfernen'
+                : 'Wechseln, Preise entfernen'
+            }
+            kind="primary"
+            why={saveLocked}
+            busy={saving}
+            focusKey={MOVE_CONFIRM_KEY}
+            counts={guard.counts}
+            onBlocked={onBlocked}
+            onPress={() => void save(question.dropped)}
+          />
+          <ActButton
+            label="Abbrechen"
+            why={saving ? BUSY_WHY : null}
+            focusKey="move-cancel"
+            counts={guard.counts}
+            onBlocked={onBlocked}
+            onPress={() => {
+              if (categoryId === null) return;
+              change({ categoryId });
+              setFocusKey(chipId(categoryId));
+            }}
+          />
+        </div>
+      </div>
+    );
 
   const details = (
     <details
@@ -628,10 +851,16 @@ export function ItemSheet({
           <ChoiceChips
             title="Kategorie"
             options={categories.map((c) => ({ id: c.id, label: c.name }))}
-            isOn={(id) => id === draft.categoryId}
-            onPick={(id) => change({ categoryId: id })}
+            isOn={(id) => id === chosenCategoryId}
+            onPick={(id) => {
+              if (!saving) change({ categoryId: id });
+            }}
+            idOf={chipId}
+            lockedWhy={categoryLockedWhy}
+            onBlocked={onBlocked}
           />
         )}
+        {moveQuestion}
       </div>
     </details>
   );
@@ -663,6 +892,7 @@ export function ItemSheet({
       onFieldKey={onFieldKey}
       fieldIdOf={extraId}
       otherFormWhy={ingredientOpen ? DRAFT_WHY : choiceFormOpen ? CHOICE_FORM_WHY : null}
+      surchargesLocked={moving}
     />
   );
 
@@ -779,6 +1009,7 @@ export function ItemSheet({
       before={
         <>
           {prices}
+          {priceSize}
           {details}
           {extrasSection}
           {choicesSection}
@@ -790,7 +1021,7 @@ export function ItemSheet({
           {archive}
         </>
       }
-      actions={sectionFormOpen ? undefined : actions}
+      actions={sectionFormOpen || question !== null ? undefined : actions}
     />
   );
 }

@@ -13,6 +13,7 @@ import { ENDED_WITHOUT_HANDOVER_LABEL } from '../orders/status-labels';
 import { HISTORY_ACTOR_LABEL } from '../today/history-labels';
 import { DEVICE_KIND_LABEL } from './device-text';
 import { ALLERGENS, TAX_RATES } from './legal-text';
+import { listText } from './menu-text';
 
 // Lesbare Sätze des Protokolls (Prototyp inhaber-protokoll) aus den Werten des Servers, an einer Stelle für die Seite
 // und die Übersicht. Hier wird nur formuliert, nichts gerechnet oder entschieden (Regel 5). Fehlt ein Name, weil es
@@ -51,12 +52,6 @@ const CLOSURE_NOUN: Readonly<Record<ClosureKind, string>> = {
 const WEEKDAY = new Intl.DateTimeFormat('de-DE', { weekday: 'long', timeZone: 'UTC' });
 function weekdayName(weekday: number): string {
   return WEEKDAY.format(new Date(Date.UTC(2026, 0, 4 + weekday)));
-}
-
-// „A“, „A und B“, „A, B und C“.
-function listText(parts: readonly string[]): string {
-  if (parts.length <= 1) return parts.join('');
-  return `${parts.slice(0, -1).join(', ')} und ${parts.at(-1) ?? ''}`;
 }
 
 function allergenLabel(id: Allergen): string {
@@ -198,7 +193,12 @@ export function ownerLogText(change: OwnerLogChange): string {
         ...(change.category_changed ? ['Kategorie'] : []),
       ];
       const what = parts.length === 0 ? '' : `: ${listText(parts)}`;
-      return `Angaben von ${change.item ?? GONE.item.toLowerCase()} geändert${what}`;
+      // Beim Wechsel der Kategorie weggefallene Preise (ADR 0054 Nachtrag), mit dem heutigen Namen der Größe.
+      const dropped =
+        change.dropped_sizes === undefined
+          ? ''
+          : `; Preis für ${listText(change.dropped_sizes.map((size) => size ?? 'eine Größe'))} entfernt`;
+      return `Angaben von ${change.item ?? GONE.item.toLowerCase()} geändert${what}${dropped}`;
     }
     case 'menu_ingredient.created':
       return `Zutat ${change.ingredient ?? GONE.ingredient} bei ${change.item ?? GONE.item.toLowerCase()} angelegt`;
@@ -352,6 +352,10 @@ export function ownerLogText(change: OwnerLogChange): string {
       const kind = change.kind === null ? 'Gerät' : DEVICE_KIND_LABEL[change.kind];
       const device = change.device === null ? kind : `${kind} „${change.device}“`;
       return `${capitalized(device)} ${change.type === 'device.registered' ? 'eingerichtet' : 'gesperrt'}`;
+    }
+    case 'menu_item.price_size_assigned': {
+      const size = change.size === null ? 'eine Größe' : `Größe ${change.size}`;
+      return `Einheitspreis von ${change.item ?? GONE.itemAfterAt} gilt jetzt für ${size}`;
     }
   }
 }

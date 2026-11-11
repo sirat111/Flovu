@@ -38,3 +38,19 @@ Heute hat jedes Gericht eigene Größen (`menu_item_variants`), angelegt nur bei
 ## Wann neu bewerten
 
 - Wenn ein Restaurant Größen braucht, die nur für einzelne Gerichte gelten (dann Größe je Gericht zusätzlich).
+
+## Nachtrag 2026-11-11 · Umhängen, Umwandeln, Bepreisen (AP-113b)
+
+- **Status des Nachtrags:** vorgeschlagen (architect); fachlicher Inhalt von Sirat am 2026-11-11 entschieden
+- **Stufe:** [STACK] — ersetzt Punkt 7, präzisiert Punkt 1 und 2. Respektiert [FEST] Regel 5, 6, 7 und 9. Kein neues bewegliches Teil; eine neue Migration.
+
+1. **Umhängen:** Ein Gericht mit Größenpreisen wechselt die Kategorie. Aktive Preise, deren Größe in der Zielkategorie ein gleichnamiges Gegenstück hat (ohne Groß/klein), wandern mit: `size_id` wird umgesetzt, Varianten-ID und Aufpreise der Extras bleiben. Preise ohne Gegenstück werden archiviert, aber nur, wenn die Eingabe genau diese Varianten als bestätigt nennt (`dropped_variant_ids`); weicht die Menge vom Stand unter der Sperre ab, `confirmation_stale`. Hat die Zielkategorie keine aktive Größe, `sizes_differ`. Bliebe ein Gericht auf der Karte ohne Preis, `last_price`; ein von der Karte genommenes darf alle verlieren. Archivierte Preise bleiben, wo sie sind. Ein Gericht mit Einheitspreis wechselt wie bisher.
+2. **Umwandeln:** Der Einheitspreis wird Preis einer aktiven Größe der eigenen Kategorie. Dieselbe Zeile bekommt `size_id`, ihr Name wird leer; ID, Preis und Aufpreise bleiben.
+3. **Bepreisen:** Ein von der Karte genommenes Gericht ohne Preis bekommt einen Größenpreis oder, wie beim Anlegen, einen Einheitspreis; danach lässt es sich zurückholen.
+4. **Eindeutig nur unter den aktiven:** Je Gericht und Größe gibt es höchstens eine aktive Zeile (Teil-Index `WHERE archived_at IS NULL` statt Unique über alle). Ein gesetzter Preis nimmt die aktive Zeile, sonst die zuletzt archivierte dieser Größe, erst sonst eine neue. Der Einheitspreis bleibt höchstens eine Zeile je Gericht, auch archiviert. Gelöscht wird weiter nichts.
+5. **Sperrreihenfolge:** Karte → Kategorien nach ID → Gericht → Extras → Varianten nach ID → Aufpreise. Umhängen sperrt Quell- und Zielkategorie geteilt, dann das Gericht, und prüft, dass es noch in der Quellkategorie steht (sonst `not_found`). Einzige Ausnahme bleibt `restoreMenuOption` (Extra → Gericht, geteilt).
+6. **Ereignisse, nur IDs:** Umhängen bleibt `menu_item.details_changed`, bei Kategoriewechsel immer mit `variants_moved` (`variant_id`, `size_from`, `size_to`) und `variants_archived`. Umwandeln ist `menu_item.price_size_assigned` (`item_id`, `variant_id`, `size_from: null`, `size_to`). Bepreisen bleibt `menu_item.price_changed` mit `from: null`. Ältere Ereignisse ohne die neuen Felder heißen „nichts gewandert“; das stimmt, weil bis hierher kein Gericht mit Größenpreisen die Kategorie wechseln konnte.
+7. **Lesewege prüfen mit:** Karte und Bestellung nehmen einen Größenpreis nur an, wenn die Größe zur Kategorie des Gerichts gehört; sonst fehlt das Gericht auf der Karte, und die Position ist `not_found`.
+8. **Rechte:** `fluvo_app` darf an `menu_item_variants` zusätzlich `size_id` und `name` ändern (Name, weil Größe und Name sich ausschließen).
+
+**Folgen:** Das Inhaber-Protokoll zeigt Größennamen nach heutigem Stand (ADR 0052). Nach dem Umwandeln steht bei älteren Preisänderungen dieser Variante der Größenname statt „Standard“; die Herkunft steht in `size_from: null`. Beim Kategoriewechsel zeigt das Protokoll die weggefallenen Größen.

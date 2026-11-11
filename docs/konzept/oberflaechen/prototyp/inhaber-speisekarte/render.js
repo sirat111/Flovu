@@ -5,6 +5,9 @@
 // Zutaten und Ausgleich je Gericht nach ADR 0049: Jede Änderung gilt für sich ab dem Speichern.
 // Pflicht-Auswahl je Gericht nach ADR 0055 (Wahlgruppen wie „Nudelsorte“, Aufpreis pauschal je Option): Jede Änderung
 // gilt für sich ab dem Speichern; Entfernen heißt archivieren, die letzte Option einer Gruppe bleibt.
+// Umhängen, Umwandeln und Bepreisen nach ADR 0054 (Nachtrag): Ein Gericht mit Preisen je Größe wechselt die Kategorie,
+// gleichnamige Größen nehmen ihren Preis mit; was wegfiele, nennt der Server, und erst eine Rückfrage lässt es los. Ein
+// Einheitspreis kann Preis einer Größe werden. Ein abgenommenes Gericht ohne Preis bekommt erst einen, dann kommt es zurück.
 (function () {
   const I = window.fluvoIcon;
   const O = window.fluvoOwner;
@@ -42,6 +45,9 @@
     ['wahl-letzte', 'Letzte Option'],
     ['wahl-uebernehmen', 'Übernehmen von'],
     ['wahl-doppelt', 'Übernehmen: Name schon da'],
+    ['einheit-groesse', 'Einheitspreis für eine Größe'],
+    ['umhaengen', 'Kategorie wechseln mit Rückfrage'],
+    ['preis-eintragen', 'Preis eintragen und zurückholen'],
   ];
   const s = O.preset ?? 'normal';
 
@@ -85,6 +91,8 @@
   const archived = [
     { id: 'a1', no: '31', cat: 'pizza', name: 'Pizza Hawaii', by: 'Jana, Annahme · Do 15.10.', variants: [{ name: 'klein', price: 800 }, { name: 'groß', price: 1100 }] },
     { id: 'a2', no: '58', cat: 'pasta', name: 'Lasagne vegetarisch', by: 'Sven · Mo 12.10.', variants: [{ name: '', price: 950 }] },
+    // Ohne Preis: Seine Größen wurden entfernt, während es von der Karte war. Erst ein Preis, dann zurück.
+    { id: 'a3', no: '27', cat: 'pizza', name: 'Pizza Spinaci', by: 'Sven · Di 10.11.', variants: [], options: [{ id: 'kaese', name: 'Extra Käse' }] },
   ];
 
   // Kategorien in der Reihenfolge von Karte und Annahme (sort_order). Entfernen geht nur leer: Auch ein von der Karte
@@ -105,8 +113,12 @@
     pizza.sizes.push({ id: 'pizza-party', name: 'Party' });
   }
   if (s === 'kategorie-entfernen') cats.push({ id: 'dessert', name: 'Dessert' });
+  // Pasta bekommt Größen; „Klein“ ist das Gegenstück zu „klein“ der Pizza, „groß“ hat dort keins.
+  if (s === 'umhaengen') cats.find((c) => c.id === 'pasta').sizes = [{ id: 'pasta-klein', name: 'Klein' }, { id: 'pasta-familie', name: 'Familie' }];
+  // Pizza Tonno hat einen Einheitspreis, die Kategorie aber Größen.
+  if (s === 'einheit-groesse') items.find((i) => i.id === 'i24').variants = [{ name: '', price: 990 }];
 
-  const ui = { sheet: null, online: s !== 'offline' && s !== 'zutat-offline', q: '', cat: 'all', empty: s === 'leer', showArchive: s === 'archiv' };
+  const ui = { sheet: null, online: s !== 'offline' && s !== 'zutat-offline', q: '', cat: 'all', empty: s === 'leer', showArchive: s === 'archiv' || s === 'preis-eintragen' };
 
   const pricesOf = (i) =>
     i.variants.map((v) => `${v.name ? `${v.name} ` : ''}${M.euro(v.price)}`).join(' · ');
@@ -126,6 +138,9 @@
       extras: Object.fromEntries(i.options.flatMap((o) => Object.entries(o.price).map(([size, c]) => [`${o.id}|${size}`, O.euroInput(c)]))),
       tax: i.tax,
       allergens: [...i.allergens],
+      cat: i.cat,
+      // Einheitspreis in einer Kategorie mit Größen: `null` heißt, er gilt weiter für alle.
+      priceSize: null,
       errors: {},
       ...extra,
     };
@@ -193,6 +208,11 @@
     margherita.variants = margherita.variants.filter((v) => v.name === 'klein');
   }
   if (s === 'preis-neu') openEdit('i23', 'edit-i23', { prices: { klein: '7,50', groß: '10,50', Party: '18,90' } });
+  if (s === 'einheit-groesse') openEdit('i24', 'edit-i24', { priceSize: 'groß' });
+  // Der Server hat beim ersten Speichern gemeldet, was wegfiele; die Namen stehen hier nur zum Zeigen.
+  if (s === 'umhaengen') openEdit('i23', 'edit-i23', { cat: 'pasta', openDetails: true, move: { goes: [['klein', 'Klein']], drops: ['groß'] } });
+  const archPriceDraft = (id) => ({ kind: 'archprice', id, back: `archprice-${id}`, prices: {}, extras: {}, errors: {} });
+  if (s === 'preis-eintragen') ui.sheet = archPriceDraft('a3');
 
   // ---------- Pflicht-Auswahl (ADR 0055) ----------
   const MAX_GROUPS = 5;
@@ -382,7 +402,11 @@
           ? archived.length
             ? `<ul class="setrows">${archived
                 .map(
-                  (a) => `<li class="setrow"><div class="setrow__main"><b>${esc(a.no)} · ${esc(a.name)}</b><span>${esc(pricesOf(a))}</span><span>Entfernt von ${esc(a.by)}</span></div><div class="setrow__acts">${O.btn({ label: 'Wiederherstellen', act: 'restore', data: { id: a.id }, key: `restore-${a.id}`, why: why(), srLabel: a.name })}</div></li>`,
+                  (a) => `<li class="setrow"><div class="setrow__main"><b>${esc(a.no)} · ${esc(a.name)}</b><span>${a.variants.length ? esc(pricesOf(a)) : 'Ohne Preis: Erst einen eintragen, dann kommt es zurück.'}</span><span>Entfernt von ${esc(a.by)}</span></div><div class="setrow__acts">${
+                    a.variants.length
+                      ? O.btn({ label: 'Wiederherstellen', act: 'restore', data: { id: a.id }, key: `restore-${a.id}`, why: why(), srLabel: a.name })
+                      : O.btn({ label: 'Preis eintragen', act: 'archprice', data: { id: a.id }, key: `archprice-${a.id}`, why: why(), srLabel: a.name, popup: true })
+                  }</div></li>`,
                 )
                 .join('')}</ul>
                <p class="panel__hint">Preise und Größen bleiben gespeichert.</p>`
@@ -606,6 +630,40 @@
     }
     const single = singleOf(i);
     const sizes = single ? [{ name: '' }] : sizesOf(i.cat);
+    // Solange die Kategorie wechselt, gelten die Preise der alten Größen; ändern erst danach.
+    const moving = f.cat !== i.cat;
+    const target = cats.find((c) => c.id === f.cat);
+    const priceSizeChips =
+      single && !moving && sizesOf(i.cat).length
+        ? `<div class="sheet__group">
+            <h3 id="psize-title">Preis gilt für</h3>
+            <div class="chips" role="group" aria-labelledby="psize-title">${[{ name: null, label: 'Alle Größen' }, ...sizesOf(i.cat).map((z) => ({ name: z.name, label: z.name }))]
+              .map((z) => O.pick({ label: z.label, act: 'pricesize', data: { key: z.name ?? '' }, key: `psize-${z.name ?? 'all'}`, on: f.priceSize === z.name }))
+              .join('')}</div>
+            <p class="panel__hint">${f.priceSize ? `Gilt dann nur für ${esc(f.priceSize)}. Die anderen Größen sind erst bestellbar, wenn sie einen Preis haben.` : 'Ein Preis für alle Größen. Für Preise je Größe hier eine Größe wählen.'}</p>
+          </div>`
+        : '';
+    const moveQuestion = f.move
+      ? `<div class="ingform" role="group" aria-labelledby="move-title" aria-describedby="move-hint">
+          <p class="form__title" id="move-title">Nach ${esc(target.name)} wechseln?</p>
+          <ul class="consequences">
+            ${f.move.goes.map(([from]) => `<li>Geht mit: ${esc(from)}, ${M.euro(i.variants.find((v) => v.name === from).price)}</li>`).join('')}
+            ${f.move.drops.map((n) => `<li>Fällt weg: ${esc(n)}, ${M.euro(i.variants.find((v) => v.name === n).price)}</li>`).join('')}
+          </ul>
+          <p class="panel__hint" id="move-hint">${esc(target.name)} hat dafür keine Größe. Der Preis wird entfernt; aufgenommene Bestellungen behalten ihn.</p>
+          <div class="ingform__acts">${O.btn({ label: 'Wechseln, Preis entfernen', act: 'moveyes', kind: 'primary', why: why() })}${O.btn({ label: 'Abbrechen', act: 'moveno' })}</div>
+        </div>`
+      : '';
+    const detailsMore = `<details class="more" data-open="openDetails"${f.openDetails ? ' open' : ''}>
+        <summary>${I('chevron')}Name, Nummer und Kategorie</summary>
+        <div class="more__body">
+          <h3 class="form__title" id="move-cat">Kategorie</h3>
+          <div class="chips" role="group" aria-labelledby="move-cat">${cats
+            .map((c) => O.pick({ label: c.name, act: 'movecat', data: { key: c.id }, key: `movecat-${c.id}`, on: f.cat === c.id, why: f.move ? 'Erst die Rückfrage beantworten.' : null }))
+            .join('')}</div>
+          ${moveQuestion}
+        </div>
+      </details>`;
     // Für eine Größe, die einen Preis bekommt, braucht jedes Extra seinen Aufpreis (sonst nicht bestellbar).
     const fresh = sizes.filter((z) => z.name && !i.variants.some((v) => v.name === z.name) && (f.prices[z.name] ?? '').trim());
     return O.sheet({
@@ -623,9 +681,12 @@
                 value: f.prices[z.name],
                 inputmode: 'decimal',
                 error: f.errors[`price:${z.name}`],
+                readonly: moving,
+                describedBy: moving ? 'move-lock' : undefined,
               }),
             )
             .join('')}</div>
+          ${moving ? `<p class="panel__hint" id="move-lock">Die Preise ändern sich erst nach dem Wechsel nach ${esc(target.name)}.</p>` : ''}
           ${
             fresh.length && i.options.length
               ? fresh
@@ -649,6 +710,8 @@
           <p class="panel__hint">${single ? '' : 'Leer heißt: in dieser Größe nicht bestellbar. '}Gilt ab dem Speichern. Aufgenommene Bestellungen behalten ihren Preis.</p>
           ${f.errors.form ? `<p class="blocked" role="alert">${esc(f.errors.form)}</p>` : ''}
         </div>
+        ${priceSizeChips}
+        ${detailsMore}
         ${
           i.options.length
             ? `<details class="more" data-open="openExtras"${f.openExtras ? ' open' : ''}>
@@ -690,7 +753,41 @@
           ${O.btn({ label: 'Von der Karte nehmen', act: 'archiveask', why: why(), popup: true })}
         </div>`,
       // Solange eine Zutat oder eine Wahlgruppe offen ist, gibt es genau ein Speichern: das des Formulars.
-      actions: f.ing || f.ch ? '' : `${!ui.online ? `<p class="blocked">${esc(O.OFFLINE_WHY)}</p>` : ''}${O.btn({ label: 'Speichern', act: 'save', kind: 'primary', big: true, why: why() })}`,
+      actions: f.ing || f.ch || f.move ? '' : `${!ui.online ? `<p class="blocked">${esc(O.OFFLINE_WHY)}</p>` : ''}${O.btn({ label: 'Speichern', act: 'save', kind: 'primary', big: true, why: why() })}`,
+    });
+  };
+
+  // Abgenommenes Gericht ohne Preis: erst Preise (je Größe der Kategorie oder ein Preis) mit den Aufpreisen seiner
+  // aktiven Extras, dann zurück auf die Karte.
+  const archPriceSheet = () => {
+    const f = ui.sheet;
+    const a = archived.find((x) => x.id === f.id);
+    const sizes = sizesOf(a.cat).length ? sizesOf(a.cat) : [{ name: '' }];
+    const options = a.options ?? [];
+    const filled = sizes.filter((z) => (f.prices[z.name] ?? '').trim());
+    return O.sheet({
+      title: `Preis für ${a.name}`,
+      body: `
+        <div class="sheet__group">
+          <h3>${sizes[0].name ? 'Preis je Größe' : 'Preis'}</h3>
+          <div class="sheet__row">${sizes
+            .map((z) =>
+              O.field({ id: `ap-${z.name || 'std'}`, bind: `ap:${z.name}`, label: z.name ? `${z.name[0].toUpperCase()}${z.name.slice(1)} in €` : 'Preis in €', value: f.prices[z.name], inputmode: 'decimal', error: f.errors[`ap:${z.name}`] }),
+            )
+            .join('')}</div>
+          ${options.length && filled.length
+            ? filled
+                .map(
+                  (z) => `<div class="sheet__group" role="group" aria-labelledby="apx-${z.name || 'std'}"><h3 id="apx-${z.name || 'std'}">Aufpreise${z.name ? ` ${esc(z.name)}` : ''}</h3><div class="sheet__row">${options
+                    .map((o) => O.field({ id: `apx-${o.id}-${z.name || 'std'}`, bind: `apx:${o.id}|${z.name}`, label: `${o.name} in €`, value: f.extras[`${o.id}|${z.name}`], inputmode: 'decimal', error: f.errors[`apx:${o.id}|${z.name}`] }))
+                    .join('')}</div></div>`,
+                )
+                .join('')
+            : ''}
+          <p class="panel__hint">${sizes[0].name ? 'Leer heißt: in dieser Größe nicht bestellbar; mindestens ein Preis. ' : ''}Danach ist ${esc(a.name)} wieder auf der Karte.</p>
+          ${f.errors.form ? `<p class="blocked" role="alert">${esc(f.errors.form)}</p>` : ''}
+        </div>`,
+      actions: `${!ui.online ? `<p class="blocked">${esc(O.OFFLINE_WHY)}</p>` : ''}${O.btn({ label: 'Speichern und zurückholen', act: 'archpricesave', kind: 'primary', big: true, why: why() })}`,
     });
   };
 
@@ -753,7 +850,7 @@
       <div class="page__lanes">${list()}</div>
       ${archivePanel()}
     </main>
-    ${ui.sheet?.kind === 'edit' ? editSheet() : ui.sheet?.kind === 'new' ? newSheet() : ui.sheet?.kind === 'cats' ? catSheet() : ui.sheet?.kind === 'sizes' ? sizeSheet() : ''}`;
+    ${ui.sheet?.kind === 'edit' ? editSheet() : ui.sheet?.kind === 'new' ? newSheet() : ui.sheet?.kind === 'cats' ? catSheet() : ui.sheet?.kind === 'sizes' ? sizeSheet() : ui.sheet?.kind === 'archprice' ? archPriceSheet() : ''}`;
   };
 
   const AMOUNT = 'Bitte einen Betrag eingeben, zum Beispiel 10,50.';
@@ -784,6 +881,18 @@
       }
     i.tax = f.tax;
     i.allergens = [...f.allergens];
+  };
+
+  // Wechsel der Kategorie nach der Rückfrage (oder ohne, wenn nichts wegfällt): Gleichnamige Größen nehmen ihren Preis mit.
+  const moveNow = (f, i) => {
+    const to = cats.find((c) => c.id === f.cat);
+    const goes = f.move?.goes ?? i.variants.map((v) => [v.name, v.name]);
+    if (!singleOf(i)) i.variants = i.variants.filter((v) => goes.some(([n]) => n === v.name)).map((v) => ({ ...v, name: goes.find(([n]) => n === v.name)[1] }));
+    i.cat = f.cat;
+    const back = f.back;
+    ui.sheet = null;
+    app.toast(f.move ? `${i.name} ist jetzt in ${to.name}; ${f.move.drops.join(', ')} entfernt. Gilt ab dem nächsten Anruf.` : `${i.name} ist jetzt in ${to.name}. Gilt ab dem nächsten Anruf.`);
+    return back;
   };
 
   // Zutaten gelten einzeln ab dem Speichern; das Blatt darf inzwischen zu sein, der Stand bleibt trotzdem richtig.
@@ -846,6 +955,8 @@
         f.openExtras = true;
       }
       else if (key.startsWith('np:')) f.prices[key.slice(3)] = value;
+      else if (key.startsWith('apx:')) f.extras[key.slice(4)] = value;
+      else if (key.startsWith('ap:')) f.prices[key.slice(3)] = value;
       else f[key] = value;
     },
     acts: {
@@ -1030,6 +1141,35 @@
       save() {
         const f = ui.sheet;
         const i = items.find((x) => x.id === f.id);
+        if (f.cat !== i.cat) {
+          // Im Produkt nennt der Server, welche Preise wegfielen; hier stellvertretend der gleiche Name.
+          const to = sizesOf(f.cat);
+          const twin = (v) => to.find((z) => z.name.toLowerCase() === v.name.toLowerCase());
+          const goes = i.variants.filter((v) => v.name && twin(v)).map((v) => [v.name, twin(v).name]);
+          const drops = singleOf(i) ? [] : i.variants.filter((v) => !goes.some(([n]) => n === v.name)).map((v) => v.name);
+          const toName = cats.find((c) => c.id === f.cat).name;
+          if (!singleOf(i) && !to.length) {
+            f.errors = { form: `${toName} hat keine Größen. Ein Gericht mit Preisen je Größe kann dort nicht hin.` };
+            return 'save';
+          }
+          if (!singleOf(i) && !goes.length) {
+            f.errors = { form: `${toName} hat keine dieser Größen; ${i.name} stünde ohne Preis auf der Karte.` };
+            return 'save';
+          }
+          if (drops.length) {
+            f.move = { goes, drops };
+            f.openDetails = true;
+            return 'moveyes';
+          }
+          return moveNow(f, i);
+        }
+        if (f.priceSize) {
+          i.variants = [{ name: f.priceSize, price: O.cents(f.prices['']) ?? i.variants[0].price }];
+          const back = f.back;
+          ui.sheet = null;
+          app.toast(`${i.name}: Der Preis gilt jetzt für ${f.priceSize}. Gilt ab dem nächsten Anruf.`);
+          return back;
+        }
         f.errors = validateEdit(f, i);
         const first = Object.keys(f.errors)[0];
         if (first === 'form') return 'save';
@@ -1260,6 +1400,50 @@
         ui.sheet.archive = true;
         return 'sheetclose';
       },
+      movecat({ key, focusKey }) {
+        ui.sheet.cat = key;
+        ui.sheet.openDetails = true;
+        ui.sheet.errors = {};
+        return focusKey;
+      },
+      moveno() {
+        const f = ui.sheet;
+        f.cat = items.find((x) => x.id === f.id).cat;
+        f.move = null;
+        return `movecat-${f.cat}`;
+      },
+      moveyes() {
+        const f = ui.sheet;
+        return moveNow(f, items.find((x) => x.id === f.id));
+      },
+      pricesize({ key, focusKey }) {
+        ui.sheet.priceSize = key || null;
+        return focusKey;
+      },
+      archprice({ id }) {
+        ui.sheet = archPriceDraft(id);
+        return 'sheetclose';
+      },
+      archpricesave() {
+        const f = ui.sheet;
+        const a = archived.find((x) => x.id === f.id);
+        const sizes = sizesOf(a.cat).length ? sizesOf(a.cat) : [{ name: '' }];
+        const filled = sizes.filter((z) => (f.prices[z.name] ?? '').trim());
+        const errors = {};
+        if (!filled.length) errors.form = 'Bitte mindestens einen Preis eintragen.';
+        for (const z of filled) {
+          if (O.cents(f.prices[z.name]) === null) errors[`ap:${z.name}`] = AMOUNT;
+          for (const o of a.options ?? []) if (O.cents(f.extras[`${o.id}|${z.name}`]) === null) errors[`apx:${o.id}|${z.name}`] = 'Bitte den Aufpreis eingeben, auch 0,00.';
+        }
+        f.errors = errors;
+        const first = Object.keys(errors)[0];
+        if (first) return first === 'form' ? 'archpricesave' : first.startsWith('apx:') ? `apx-${first.slice(4).replace('|', '-') || 'std'}` : `ap-${first.slice(3) || 'std'}`;
+        archived.splice(archived.findIndex((x) => x.id === f.id), 1);
+        items.push({ tax: 'reduced', allergens: [], ingredients: [], choices: [], base: [], ...a, variants: filled.map((z) => ({ name: z.name, price: O.cents(f.prices[z.name]) })), options: [], available: true });
+        ui.sheet = null;
+        app.toast(`${a.name} hat einen Preis und ist wieder auf der Karte.`);
+        return 'archtoggle';
+      },
       archiveyes() {
         const f = ui.sheet;
         const k = items.findIndex((x) => x.id === f.id);
@@ -1399,6 +1583,12 @@
     if (e.target.id === 'ing-credit') e.target.select();
   });
 
+  if (s === 'umhaengen' || s === 'einheit-groesse' || s === 'preis-eintragen') {
+    const key = { umhaengen: 'moveyes', 'einheit-groesse': 'psize-groß', 'preis-eintragen': 'ap-klein' }[s];
+    const target = document.querySelector(`[data-focus-key="${key}"]`);
+    target?.focus();
+    target?.scrollIntoView({ block: 'center' });
+  }
   if (s === 'zutat-gespeichert') {
     app.toast(`${demoChamp.name} gespeichert. Gilt ab sofort für neue Bestellungen.`);
     app.paint();

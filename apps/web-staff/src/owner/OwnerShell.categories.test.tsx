@@ -260,6 +260,8 @@ function fakeApi(options: FakeOptions = {}) {
     updateChoice: unclear,
     removeChoice: unclear,
     copyChoiceGroups: unclear,
+    assignPriceSize: unclear,
+    setSinglePrice: unclear,
   };
   return { api, calls };
 }

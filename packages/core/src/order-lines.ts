@@ -201,8 +201,10 @@ export async function resolveOrderLines(
         join menu_items i on i.id = v.item_id and i.tenant_id = v.tenant_id
         left join menu_category_sizes s on s.id = v.size_id and s.tenant_id = v.tenant_id
        where v.id = ${position.variant_id} and v.item_id = ${position.item_id}
-         -- Ein entfernter Preis und eine entfernte Groesse sind wie unbekannt (ADR 0054).
-         and v.archived_at is null and (v.size_id is null or s.archived_at is null)
+         -- Ein entfernter Preis, eine entfernte Groesse und eine Groesse einer anderen Kategorie sind wie unbekannt
+         -- (ADR 0054 und Nachtrag).
+         and v.archived_at is null
+         and (v.size_id is null or (s.archived_at is null and s.category_id = i.category_id))
     `);
     const row = res.rows[0];
     if (row === undefined || row.archived_at !== null) {

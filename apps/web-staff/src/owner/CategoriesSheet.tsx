@@ -83,7 +83,11 @@ export function categoryFailureText(outcome: Failure, name: string): string {
     case 'has_single_price':
       return 'Dieses Gericht hat einen Preis für alle Größen.';
     case 'sizes_differ':
-      return 'Ein Gericht mit Preisen je Größe bleibt in seiner Kategorie.';
+      return 'Ein Gericht mit Preisen je Größe kann nur in eine Kategorie mit Größen.';
+    case 'has_price':
+      return 'Dieses Gericht hat schon einen Preis.';
+    case 'no_single_price':
+      return 'Dieses Gericht hat keinen Preis für alle Größen mehr. Die Liste ist neu geladen, bitte prüfen.';
     // Bei Kategorien kommen diese nicht vor; kämen sie doch, ist der Ausgang für die Seite nicht deutbar.
     case 'price_missing':
     case 'item_number_taken':

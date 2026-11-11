@@ -27,6 +27,8 @@ import {
   changesLegal,
   CreateMenuItemFields,
   DETAILS_REQUIRED_MESSAGE,
+  DROPPED_VARIANTS_MESSAGE,
+  droppedWithCategory,
   LEGAL_REQUIRED_MESSAGE,
   MAX_MENU_ITEM_SIZES,
   MenuItemDetailsFields,
@@ -105,7 +107,8 @@ export type ChangeMenuItemPricesBody = z.infer<typeof ChangeMenuItemPricesBodySc
 export const ChangeMenuItemDetailsBodySchema = z
   .object(MenuItemDetailsFields)
   .strict()
-  .refine(changesDetails, { message: DETAILS_REQUIRED_MESSAGE });
+  .refine(changesDetails, { message: DETAILS_REQUIRED_MESSAGE })
+  .refine(droppedWithCategory, { message: DROPPED_VARIANTS_MESSAGE });
 export type ChangeMenuItemDetailsBody = z.infer<typeof ChangeMenuItemDetailsBodySchema>;
 
 // Allergene und Steuersatz mit der bestaetigten Warnung; Gericht im Pfad.

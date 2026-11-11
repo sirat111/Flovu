@@ -91,16 +91,20 @@ export const CreateMenuItemInputSchema = z
 export type CreateMenuItemInput = z.input<typeof CreateMenuItemInputSchema>;
 
 // Name, Nummer und Kategorie eines Gerichts (FA-12): nur der Inhaber. `item_number: null` nimmt die Nummer weg.
+// `dropped_variant_ids`: beim Umhaengen die Preise, deren Groesse in der neuen Kategorie kein Gegenstueck hat und die
+// der Inhaber wegfallen laesst (ADR 0054 Nachtrag); der Kern vergleicht sie mit dem Stand unter der Sperre.
 export const MenuItemDetailsFields = {
   name: CreateMenuItemFields.name.optional(),
   item_number: ItemNumberSchema.nullable().optional(),
   category_id: z.uuid().optional(),
+  dropped_variant_ids: z.array(z.uuid()).max(MAX_MENU_ITEM_SIZES).optional(),
 } as const;
 
 type MenuItemDetailsShape = {
   readonly name?: string | undefined;
   readonly item_number?: string | null | undefined;
   readonly category_id?: string | undefined;
+  readonly dropped_variant_ids?: readonly string[] | undefined;
 };
 
 export function changesDetails(d: MenuItemDetailsShape): boolean {
@@ -109,10 +113,23 @@ export function changesDetails(d: MenuItemDetailsShape): boolean {
 export const DETAILS_REQUIRED_MESSAGE =
   'at least one of name, item_number or category_id is required';
 
+// Wegfallende Preise gibt es nur beim Wechsel der Kategorie, jeden hoechstens einmal (klein geschrieben verglichen).
+export function droppedWithCategory(d: MenuItemDetailsShape): boolean {
+  const dropped = d.dropped_variant_ids;
+  if (dropped === undefined) return true;
+  return (
+    d.category_id !== undefined &&
+    new Set(dropped.map((id) => id.toLowerCase())).size === dropped.length
+  );
+}
+export const DROPPED_VARIANTS_MESSAGE =
+  'dropped_variant_ids needs category_id and each id only once';
+
 export const ChangeMenuItemDetailsInputSchema = z
   .object({ role: UserRoleSchema, actor: ActorSchema, item_id: z.uuid(), ...MenuItemDetailsFields })
   .strict()
-  .refine(changesDetails, { message: DETAILS_REQUIRED_MESSAGE });
+  .refine(changesDetails, { message: DETAILS_REQUIRED_MESSAGE })
+  .refine(droppedWithCategory, { message: DROPPED_VARIANTS_MESSAGE });
 export type ChangeMenuItemDetailsInput = z.infer<typeof ChangeMenuItemDetailsInputSchema>;
 
 // Allergene und Steuersatz nur nach bestaetigter Warnung (FA-12, Q17). Die Bestaetigung nennt den Stand, den die

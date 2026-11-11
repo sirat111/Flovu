@@ -189,6 +189,18 @@ export {
   type MenuItemPriceRemovedPayload,
   MenuConflictResponseSchema,
   type MenuConflictResponse,
+  AssignMenuItemPriceSizeInputSchema,
+  type AssignMenuItemPriceSizeInput,
+  AssignMenuItemPriceSizeBodySchema,
+  type AssignMenuItemPriceSizeBody,
+  SetMenuItemSinglePriceInputSchema,
+  type SetMenuItemSinglePriceInput,
+  SetMenuItemSinglePriceBodySchema,
+  type SetMenuItemSinglePriceBody,
+  MenuItemPriceSizeAssignedPayloadSchema,
+  type MenuItemPriceSizeAssignedPayload,
+  VariantMovedSchema,
+  type VariantMoved,
 } from './menu-size-commands.js';
 export {
   MAX_MENU_CHOICE_NAME_LENGTH,

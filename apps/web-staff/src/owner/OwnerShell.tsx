@@ -40,6 +40,7 @@ import { useWorkHold } from '../pwa/work-holds';
 import { pathForOwnerView } from '../view-url';
 import { ActButton } from './ActButton';
 import { ARCHIVE_TOGGLE_KEY, ArchivedPanel, type ArchivedState } from './ArchivedPanel';
+import { ArchivedPriceSheet, type ArchivedPricePlan } from './ArchivedPriceSheet';
 import { ArchiveSheet } from './ArchiveSheet';
 import { CategoriesSheet, categoryFailureText, SizesSheet } from './CategoriesSheet';
 import {
@@ -70,7 +71,7 @@ import {
 } from './ItemSheet';
 import { WITHOUT_ALLERGENS } from './legal-text';
 import { LegalSheet } from './LegalSheet';
-import { BUSY_WHY, NEXT_CALL, pricesText } from './menu-text';
+import { BUSY_WHY, listText, NEXT_CALL, pricesText } from './menu-text';
 import { NewItemSheet } from './NewItemSheet';
 import './owner.css';
 
@@ -100,9 +101,21 @@ interface SizesOf {
 }
 const STALE =
   'Allergene oder Steuersatz hat inzwischen jemand geändert. Bitte prüfen und noch einmal speichern.';
+const MOVE_STALE =
+  'Die Größen haben sich inzwischen geändert. Bitte die Kategorie noch einmal wählen und speichern.';
+const PRICE_GONE =
+  'Diese Größe oder ein Extra gibt es nicht mehr. Die Liste ist neu geladen, bitte prüfen.';
 
-type PlanStep = 'details' | 'prices' | 'added' | 'extras' | 'removed' | 'legal';
-const STEPS: readonly PlanStep[] = ['details', 'prices', 'added', 'extras', 'removed', 'legal'];
+type PlanStep = 'details' | 'prices' | 'assign' | 'added' | 'extras' | 'removed' | 'legal';
+const STEPS: readonly PlanStep[] = [
+  'details',
+  'prices',
+  'assign',
+  'added',
+  'extras',
+  'removed',
+  'legal',
+];
 
 interface PlanOutcome {
   readonly status: ItemCommandOutcome['status'];
@@ -113,8 +126,21 @@ interface PlanOutcome {
 
 // `backToItem`: Die Ablehnung gehört ans Blatt des Gerichts (Nummer vergeben, Stand inzwischen geändert), nicht an die
 // Warnung.
-interface PlanFailure extends SaveFailure {
-  readonly backToItem: boolean;
+type PlanFailure = SaveFailure & { readonly backToItem: boolean };
+
+function sheetFailureOf(failure: PlanFailure): SaveFailure {
+  return failure.field === 'move'
+    ? { field: 'move', categoryId: failure.categoryId, dropped: failure.dropped }
+    : { field: failure.field, text: failure.text };
+}
+
+// Blatt „Preis eintragen“ eines abgenommenen Gerichts; `formId` unterscheidet ein später geöffnetes vom gesendeten.
+interface PriceSheet {
+  readonly itemId: string;
+  readonly name: string;
+  readonly formId: string;
+  // Ein eigener Teilerfolg hat schon einen Preis gespeichert: Dann schließt der Preis das Blatt nicht.
+  readonly selfPriced?: boolean;
 }
 
 export interface OwnerShellProps {
@@ -208,6 +234,9 @@ export function OwnerShell({
   // Allergene und Steuersatz je Gericht aus der Pflege-Lesung; `null`: (noch) nicht geladen.
   const [facts, setFacts] = useState<ReadonlyMap<string, MaintenanceItem> | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  const [priceSheet, setPriceSheet] = useState<PriceSheet | null>(null);
+  // Gilt sofort beim Schließen: Eine Antwort, die danach ankommt, sagt die Seite an.
+  const priceSheetRef = useRef<PriceSheet | null>(null);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   // Blatt „Größen“ einer Kategorie (ADR 0054); ersetzt das Blatt „Kategorien“, „Zurück“ führt dorthin zurück. Der Name
   // trägt das Blatt, solange die Pflege-Lesung fehlt, und die Ansage, wenn die Kategorie verschwindet.
@@ -246,6 +275,12 @@ export function OwnerShell({
     connection === 'offline' ? OFFLINE_WHY : connection === 'degraded' ? DEGRADED_WHY : null;
   const { backCount } = useOutageChanges(connection);
 
+  const priceTarget =
+    priceSheet === null || archivedState.kind !== 'ready'
+      ? null
+      : (archivedState.items.find((i) => i.id === priceSheet.itemId) ?? null);
+  const priceSheetShown = priceSheet !== null && priceTarget !== null;
+
   useWorkHold(
     busy !== null ||
       itemBusy !== null ||
@@ -253,7 +288,8 @@ export function OwnerShell({
       newOpen ||
       categoriesOpen ||
       sizesOf !== null ||
-      legalAsk !== null,
+      legalAsk !== null ||
+      priceSheetShown,
   );
 
   const say = useCallback((text: string) => {
@@ -284,6 +320,25 @@ export function OwnerShell({
       setSizesOf(null);
       setCategoriesFocus(undefined);
       say(`${shown.name} gibt es nicht mehr.`);
+    }
+    // Das Gericht des Blatts „Preis eintragen“ steht nicht mehr unter dem Abgenommenen (anderswo zurückgeholt) oder hat
+    // anderswo einen Preis bekommen: Das Blatt schließt sich einmal sichtbar, außer solange eine Änderung läuft.
+    const priced = priceSheetRef.current;
+    if (extra.status === 'ok' && priced !== null && !sendingRef.current) {
+      const target = extra.maintenance.archived.find((i) => i.id === priced.itemId);
+      if (target === undefined || (target.variants.length > 0 && priced.selfPriced !== true)) {
+        priceSheetRef.current = null;
+        setPriceSheet(null);
+        pendingFocusRef.current = {
+          key: target === undefined ? ARCHIVE_TOGGLE_KEY : `restore-${priced.itemId}`,
+          untilLoad: false,
+        };
+        say(
+          target === undefined
+            ? `${priced.name} ist nicht mehr unter „Von der Karte genommen“.`
+            : `${priced.name} hat inzwischen einen Preis. Zurückholen geht unten.`,
+        );
+      }
     }
     setFacts((current) =>
       extra.status === 'ok'
@@ -361,7 +416,8 @@ export function OwnerShell({
     void loadMaintenance();
   }, [backCount, loadMenu, loadMaintenance]);
 
-  const sheetOpen = sheetItemId !== null || newOpen || categoriesOpen || sizesOf !== null;
+  const sheetOpen =
+    sheetItemId !== null || newOpen || categoriesOpen || sizesOf !== null || priceSheetShown;
   useEffect(() => {
     onSheetChange(sheetOpen);
   }, [sheetOpen, onSheetChange]);
@@ -540,13 +596,15 @@ export function OwnerShell({
   // Angekommenes meldet `changed: false`. Die Aufpreise eines Extras zählen als ein Schritt; scheitert ein späteres
   // Extra, zeigt die neue Lesung, was davor ankam.
   const sendPlan = async (item: OrderingMenuItem, plan: ItemPlan): Promise<PlanFailure | null> => {
-    const { details, prices, added, removed, extras, legal } = plan;
+    const { details, prices, added, removed, assign, extras, legal } = plan;
     const result = await runItem(item.id, async (): Promise<PlanOutcome> => {
       const sends: [PlanStep, () => Promise<ItemCommandOutcome>][] = [];
       if (details !== null) sends.push(['details', () => api.changeDetails(item.id, details)]);
       if (prices.length > 0) {
         sends.push(['prices', () => api.changePrices(item.id, { variant_prices: [...prices] })]);
       }
+      // Erst der Preis, dann wird er Preis der Größe (dieselbe Zeile, ADR 0054 Nachtrag).
+      if (assign !== null) sends.push(['assign', () => api.assignPriceSize(item.id, assign)]);
       // Reihenfolge (ADR 0054): erst neue Größenpreise samt ihren Aufpreisen, dann geänderte Aufpreise der übrigen
       // Größen, entfernt wird zuletzt. So steht das Gericht zwischendurch nie ohne Preis da (`last_price`).
       for (const body of added) {
@@ -619,49 +677,116 @@ export function OwnerShell({
     }
     // Auch nach einem unklaren Ausgang: Der Stand des Servers zeigt, was angekommen ist.
     void load();
+    const target = details?.category_id;
+    const targetName =
+      target === undefined ? '' : (categories?.find((c) => c.id === target)?.name ?? '');
+    const dropped = item.variants
+      .filter((v) => details?.dropped_variant_ids?.includes(v.id) === true)
+      .map((v) => v.name);
+    // Der Wechsel ist angekommen: Was danach scheiterte, nennt ihn trotzdem.
+    const moved =
+      target === undefined || !arrived('details')
+        ? ''
+        : `${plan.name} ist jetzt in ${targetName}${
+            dropped.length === 0 ? '' : `; ${listText(dropped)} entfernt`
+          }`;
     if (failedAt === null) {
       closeSheet();
+      const sizeName =
+        assign === null
+          ? null
+          : (categories?.flatMap((c) => c.sizes ?? []).find((size) => size.id === assign)?.name ??
+            null);
       say(
-        legal === null
-          ? `${plan.name} gespeichert. ${NEXT_CALL}`
-          : `${plan.name} gespeichert und protokolliert.`,
+        moved !== ''
+          ? legal !== null
+            ? `${moved}; gespeichert und protokolliert.`
+            : `${moved}. ${NEXT_CALL}`
+          : legal !== null
+            ? `${plan.name} gespeichert und protokolliert.`
+            : sizeName !== null
+              ? `${plan.name}: Der Preis gilt jetzt für ${sizeName}. ${NEXT_CALL}`
+              : `${plan.name} gespeichert. ${NEXT_CALL}`,
       );
       return null;
     }
-    const outcome = result.outcome;
-    switch (outcome.status) {
-      case 'session_expired':
-        return null;
-      case 'not_found':
-        // Beim Setzen oder Entfernen eines Größenpreises fehlt die Größe oder ein Extra, nicht das Gericht.
-        if (failedAt === 'added' || failedAt === 'removed') {
-          return { field: 'form', text: SIZE_GONE, backToItem: true };
+    const failure = planFailureOf(result.outcome);
+    if (moved === '' || failure === null || failure.field === 'move') return failure;
+    // Angekommen ist der Wechsel; die spätere Ablehnung steht dahinter.
+    return { ...failure, text: `${moved}. ${failure.text}` };
+
+    function planFailureOf(outcome: ItemCommandOutcome): PlanFailure | null {
+      // Beim Wechsel der Kategorie (ADR 0054 Nachtrag): Was wegfiele, nennt der Server; das Blatt fragt genau das nach.
+      if (failedAt === 'details' && target !== undefined) {
+        if (outcome.status === 'confirmation_stale') {
+          return outcome.droppedVariantIds === undefined
+            ? { field: 'form', text: MOVE_STALE, backToItem: true }
+            : {
+                field: 'move',
+                categoryId: target,
+                dropped: outcome.droppedVariantIds,
+                backToItem: true,
+              };
         }
-        closeSheet();
-        focusSoon(PAGE_TITLE_KEY);
-        say(GONE);
-        return null;
-      case 'item_number_taken':
-        return {
-          field: 'number',
-          text: `Nummer ${details?.item_number ?? ''} gibt es schon.`,
-          backToItem: true,
-        };
-      case 'last_price':
-        return { field: 'prices', text: LAST_PRICE, backToItem: true };
-      case 'price_missing':
-        return {
-          field: 'form',
-          text: 'Für eine neue Größe fehlt ein Aufpreis. Bitte alle Aufpreise eintragen, auch 0,00.',
-          backToItem: true,
-        };
-      case 'has_single_price':
-      case 'sizes_differ':
-        return { field: 'form', text: categoryFailureText(outcome, plan.name), backToItem: true };
-      case 'confirmation_stale':
-        return { field: 'form', text: STALE, backToItem: true };
-      default:
-        return { field: 'form', text: ingredientFailureText(outcome), backToItem: false };
+        if (outcome.status === 'sizes_differ') {
+          return {
+            field: 'form',
+            text: `${targetName} hat keine Größen. Ein Gericht mit Preisen je Größe kann dort nicht hin.`,
+            backToItem: true,
+          };
+        }
+        if (outcome.status === 'last_price') {
+          return {
+            field: 'form',
+            text: `${targetName} hat keine dieser Größen; ${plan.name} stünde ohne Preis auf der Karte.`,
+            backToItem: true,
+          };
+        }
+        // Die Zielkategorie gibt es nicht mehr (oder das Gericht; dann schließt die neue Lesung das Blatt).
+        if (outcome.status === 'not_found') {
+          return {
+            field: 'form',
+            text: `${targetName === '' ? 'Diese Kategorie' : targetName} gibt es nicht mehr. Die Liste ist neu geladen.`,
+            backToItem: true,
+          };
+        }
+      }
+      switch (outcome.status) {
+        case 'session_expired':
+          return null;
+        case 'not_found':
+          // Beim Setzen oder Entfernen eines Größenpreises fehlt die Größe oder ein Extra, nicht das Gericht.
+          if (failedAt === 'added' || failedAt === 'removed' || failedAt === 'assign') {
+            return { field: 'form', text: SIZE_GONE, backToItem: true };
+          }
+          closeSheet();
+          focusSoon(PAGE_TITLE_KEY);
+          say(moved === '' ? GONE : `${moved}. ${GONE}`);
+          return null;
+        case 'item_number_taken':
+          return {
+            field: 'number',
+            text: `Nummer ${details?.item_number ?? ''} gibt es schon.`,
+            backToItem: true,
+          };
+        case 'last_price':
+          return { field: 'prices', text: LAST_PRICE, backToItem: true };
+        case 'price_missing':
+          return {
+            field: 'form',
+            text: 'Für eine neue Größe fehlt ein Aufpreis. Bitte alle Aufpreise eintragen, auch 0,00.',
+            backToItem: true,
+          };
+        case 'has_single_price':
+        case 'no_single_price':
+        case 'has_price':
+        case 'sizes_differ':
+          return { field: 'form', text: categoryFailureText(outcome, plan.name), backToItem: true };
+        case 'confirmation_stale':
+          return { field: 'form', text: STALE, backToItem: true };
+        default:
+          return { field: 'form', text: ingredientFailureText(outcome), backToItem: false };
+      }
     }
   };
 
@@ -672,6 +797,7 @@ export function OwnerShell({
       plan.prices.length === 0 &&
       plan.added.length === 0 &&
       plan.removed.length === 0 &&
+      plan.assign === null &&
       plan.extras.length === 0 &&
       plan.legal === null
     ) {
@@ -683,16 +809,17 @@ export function OwnerShell({
       setLegalAsk({ plan, error: null });
       return null;
     }
-    return sendPlan(item, plan);
+    const failure = await sendPlan(item, plan);
+    return failure === null ? null : sheetFailureOf(failure);
   };
 
   const confirmLegal = async (item: OrderingMenuItem, plan: ItemPlan) => {
     const failure = await sendPlan(item, plan);
     if (failure === null) return;
-    if (failure.backToItem) {
+    if (failure.backToItem || failure.field === 'move') {
       setLegalAsk(null);
-      setSheetFailure({ field: failure.field, text: failure.text });
-      setSheetFocus(SAVE_KEY);
+      setSheetFailure(sheetFailureOf(failure));
+      if (failure.field !== 'move') setSheetFocus(SAVE_KEY);
       return;
     }
     setLegalAsk({ plan, error: failure.text });
@@ -740,6 +867,112 @@ export function OwnerShell({
       sayFailure(outcome);
     }
     void load();
+  };
+
+  const openPriceSheet = (item: ArchivedMenuItem) => {
+    const next = { itemId: item.id, name: item.name, formId: crypto.randomUUID() };
+    priceSheetRef.current = next;
+    setPriceSheet(next);
+  };
+
+  const closePriceSheet = () => {
+    const shown = priceSheetRef.current;
+    priceSheetRef.current = null;
+    setPriceSheet(null);
+    if (shown !== null) focusSoon(`price-${shown.itemId}`);
+  };
+
+  // Ein abgenommenes Gericht ohne Preis (ADR 0054 Nachtrag): erst die Preise samt Aufpreisen, dann zurück auf die Karte.
+  // Die erste Ablehnung hält an; was davor ankam, gilt. Steht der Preis und scheitert nur das Zurückholen, sagt die Seite
+  // genau das. `null`: erledigt, angesagt oder es läuft schon eine Änderung.
+  const priceArchived = async (
+    item: ArchivedMenuItem,
+    formId: string,
+    plan: ArchivedPricePlan,
+  ): Promise<string | null> => {
+    // Was schon steht, wenn ein späterer Preis abgelehnt wird: die Größen in ihrer Reihenfolge.
+    const saved: string[] = [];
+    const sizeName = (sizeId: string) =>
+      categories?.flatMap((c) => c.sizes ?? []).find((size) => size.id === sizeId)?.name ?? '';
+    const done = await runItem(item.id, async () => {
+      const sends =
+        plan.kind === 'single'
+          ? [{ name: null, send: () => api.setSinglePrice(item.id, plan.body) }]
+          : plan.prices.map((body) => ({
+              name: sizeName(body.size_id),
+              send: () => api.setSizePrice(item.id, body),
+            }));
+      for (const { name, send } of sends) {
+        const outcome = await send();
+        if (outcome.status !== 'ok')
+          return { status: outcome.status, step: 'price', outcome } as const;
+        if (name !== null) saved.push(name);
+      }
+      const outcome = await api.restoreItem(item.id);
+      return { status: outcome.status, step: 'restore', outcome } as const;
+    });
+    if (done === null || done.status === 'session_expired') return null;
+    // Das Blatt ist dasselbe, das gesendet hat: Dann gehört eine Ablehnung des Preises an seine Felder.
+    const stillOpen = priceSheetRef.current?.formId === formId;
+    if (done.step === 'price') {
+      void load();
+      const outcome = done.outcome;
+      const reason =
+        outcome.status === 'price_missing'
+          ? 'Für ein Extra fehlt der Aufpreis. Die Liste ist neu geladen, bitte prüfen.'
+          : outcome.status === 'not_found'
+            ? PRICE_GONE
+            : outcome.status === 'has_price'
+              ? `${item.name} hat inzwischen einen Preis. Die Liste ist neu geladen.`
+              : ingredientFailureText(outcome);
+      const text =
+        saved.length === 0 ? reason : `Gespeichert ist schon: ${listText(saved)}. ${reason}`;
+      const open = priceSheetRef.current;
+      if (stillOpen && open !== null && saved.length > 0) {
+        const next = { ...open, selfPriced: true };
+        priceSheetRef.current = next;
+        setPriceSheet(next);
+      }
+      if (stillOpen) return text;
+      say(text);
+      return null;
+    }
+    if (stillOpen) {
+      priceSheetRef.current = null;
+      setPriceSheet(null);
+    }
+    if (done.status === 'ok') {
+      setArchivedState((current) =>
+        current.kind === 'ready'
+          ? { ...current, items: current.items.filter((i) => i.id !== item.id) }
+          : current,
+      );
+      focusSoon(ARCHIVE_TOGGLE_KEY);
+      // Der Name aus der neuen Karte: Er kann sich inzwischen geändert haben.
+      const fresh = await loadMenu();
+      void loadMaintenance();
+      const name =
+        (fresh === null ? undefined : allItems(fresh).find((i) => i.id === item.id)?.name) ??
+        item.name;
+      say(`${name} hat einen Preis und ist wieder auf der Karte.`);
+      return null;
+    }
+    void load();
+    if (done.status === 'unclear') {
+      // Ob es angekommen ist, zeigt erst die neue Lesung; die Zeile kann dann schon fehlen.
+      focusSoon(ARCHIVE_TOGGLE_KEY);
+      say(
+        `Der Preis von ${item.name} ist gespeichert; ob es zurück auf der Karte ist, ist unklar. Die Liste ist neu geladen.`,
+      );
+      return null;
+    }
+    focusSoon(done.status === 'price_missing' ? `price-${item.id}` : `restore-${item.id}`, true);
+    say(
+      done.status === 'price_missing'
+        ? `${item.name} hat inzwischen wieder keinen Preis und ist nicht zurück. Unten „Preis eintragen“.`
+        : `Der Preis von ${item.name} ist gespeichert, zurück auf der Karte ist es noch nicht. Unten „Wiederherstellen“ noch einmal versuchen.`,
+    );
+    return null;
   };
 
   // Ein Extra anlegen, entfernen oder wiederherstellen, im selben Takt wie jede andere Änderung. Gilt für sich ab dem
@@ -1329,10 +1562,24 @@ export function OwnerShell({
             why={changeWhy}
             onToggle={() => setArchiveShown((shown) => !shown)}
             onRestore={(item) => void restore(item)}
+            onPrice={openPriceSheet}
             onBlocked={say}
           />
         )}
       </main>
+      {priceSheet === null || priceTarget === null ? null : (
+        <ArchivedPriceSheet
+          key={priceSheet.formId}
+          item={priceTarget}
+          sizes={categories?.find((c) => c.id === priceTarget.category_id)?.sizes ?? []}
+          why={blockedReason}
+          sending={itemBusy === priceTarget.id}
+          said={toast}
+          onSave={(plan) => priceArchived(priceTarget, priceSheet.formId, plan)}
+          onClose={closePriceSheet}
+          onBlocked={say}
+        />
+      )}
       {sheetItem === null ? null : archiveAsk !== null ? (
         <ArchiveSheet
           name={sheetItem.name}
