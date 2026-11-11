@@ -1,14 +1,14 @@
 # AP-002 · Bon-Druck: Gerätetest Star TSP143IV über CloudPRNT
 
-- **Status:** freigegeben
-- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-10-26
+- **Status:** in Arbeit
+- **Angelegt:** 2026-09-18 · **Zuletzt geändert:** 2026-11-05
 - **Herkunft:** Vorschlag Jarvis; am 2026-10-06 umgebaut nach dem Pilot-Befund (Auftrag Sirat)
 - **Roadmap-Schritt:** R2
-- **Entsteht Code?** nein (Entscheidungsvorlage; ein Prototyp der Android-Hülle bräuchte eine eigene Code-Ansage)
+- **Entsteht Code?** ja — nur Wegwerf-Testserver unter `tools/risikotests/ap-002/`, nicht im Produkt (Ansage Sirat 2026-11-05)
 - **Phase:** —
 - **Rang:** 5 — Risiko: CloudPRNT und lokaler Rückfall (Q8) sind noch nie am echten Gerät geprüft; Druck ist Voraussetzung für den Pilot-Betrieb
 - **Epic:** —
-- **In Arbeit seit:** — · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-05 · **Fertig am:** —
 
 > **Entschieden am 2026-10-26 ([ADR 0039](../decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)).** Sirat hat einen **Star TSP143IV** (USB-C + LAN, CloudPRNT) bestellt; der Druck am Android-Handgerät ist verworfen. Die Entscheidungsvorlage (Wege a–c, `/council`) entfällt. Übrig bleibt der **Gerätetest nach Lieferung** — siehe Abnahmekriterien unten.
 >
@@ -29,10 +29,10 @@ Eine Entscheidungsvorlage, wie fluvo beim Piloten (und künftig bei ähnlichen R
 ## Abnahmekriterien
 
 - [x] Druckweg entschieden: Star TSP143IV über CloudPRNT, Android-Handgerät verworfen (Sirat 2026-10-26, ADR 0039) — _ersetzt die frühere Entscheidungsvorlage (Wege a–c, `/council`)_
-- [ ] Gerät im Netz: LAN, CloudPRNT-Server-URL im Drucker eingetragen, Abfrage-Intervall notiert; das Gerät fragt unseren Testserver ab (Wegwerf-Testskript nur auf Ansage — siehe Testprotokoll)
-- [ ] Testbon gedruckt: Umlaute, €-Zeichen, QR, 80 mm und 58 mm, Autocutter, Druckzeit vom Auftrag bis Papier
+- [x] Gerät im Netz: LAN, CloudPRNT-Server-URL im Drucker eingetragen, Abfrage-Intervall notiert; das Gerät fragt unseren Testserver ab (Wegwerf-Testskript nur auf Ansage — siehe Testprotokoll) — _geprüft 2026-11-05, Abstand gemessen rund 5,05 s_
+- [ ] Testbon gedruckt: Umlaute, €-Zeichen, QR, 80 mm und 58 mm, Autocutter, Druckzeit vom Auftrag bis Papier — _alles geprüft außer 58 mm und Stoppen bis Papier fertig (Server misst bis Bestätigung)_
 - [ ] Q8 am Gerät geprüft: kann die PWA ohne Internet lokal drucken (WebPRNT / TLS auf dem Drucker / Private Network Access)? Ergebnis als Antwort auf Q8
-- [ ] Für den Piloten geklärt: Netzwerkdose/Router und Steckdose in Kabelreichweite des Tresens
+- [x] Für den Piloten geklärt: Netzwerkdose/Router und Steckdose in Kabelreichweite des Tresens — _laut Sirat möglich, 2026-11-05_
 - [ ] Ergebnis im AP, Folgen für Skill `fluvo-printing` und FA-06 benannt; Planung des Moduls `printing` als eigenes AP
 
 ## Team
@@ -59,4 +59,19 @@ Eine Entscheidungsvorlage, wie fluvo beim Piloten (und künftig bei ähnlichen R
 ## Ergebnis
 
 - **2026-10-26 — Druckweg entschieden** ([ADR 0039](../decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)): Star TSP143IV über CloudPRNT; Druck am Android-Handgerät verworfen. Grundlage: Produktseite (USB-C + LAN, CloudPRNT, 58/80 mm, Autocutter, ~250 €) gegen Briefing §4, Skill `fluvo-printing` und ADR 0008 (zwei Bons). Nicht über `/council`, sondern direkte Entscheidung Sirats durch Kauf.
-- Gerätetest: _steht aus, bis das Gerät da ist._
+- **2026-11-05 — Gerät eingerichtet:** Am Router per LAN, Weboberfläche erreichbar, Passwort geändert, Status „Ready“. CloudPRNT ist vorhanden, Abfrage-Abstand ab Werk 5 s.
+- **2026-11-05 — Befund WebPRNT:** Laut [Star-Tabelle](https://star-m.jp/products/s_print/sdk/webprnt/manual/en/_interfaceTable.htm) kein WebPRNT über LAN beim TSP143IV-UE, nur über USB mit Android; die Weboberfläche zeigt auch keinen Menüpunkt dazu. Spaltenzuordnung der Tabelle aus der Reihenfolge abgeleitet, am Gerät nicht ausprobiert. Folge siehe Q8.
+- **2026-11-05 — Testserver:** `tools/risikotests/ap-002/cloudprnt-testserver.mjs`, gegen simulierten und echten Drucker gelaufen.
+- **2026-11-05 — Erster Testbon am Gerät:** Abfrage, Abholung und Bestätigung funktionieren (StarPRNT-Format). Foto von Bon 1: Umlaute, ß, €, Fettdruck, doppelte Schriftgröße, 48 Zeichen je Zeile und Schnitt in Ordnung, QR sauber gedruckt.
+  - QR mit dem Handy gelesen (Sirat).
+  - Zeit vom Bereitstellen bis zur Bestätigung ohne Störung: 3,28 s · 3,43 s · 6,40 s (drei Messungen, Abfrage-Abstand 5 s). Bis Papier fertig nicht von Hand gestoppt.
+  - Bon 1 (17,33 s): Direkt davor fragte der Drucker `/cloudprnt-setting.json` ab, was sonst nur nach einem Neustart vorkam. Vermutlich also ein Neustart, Ursache nicht belegt. Die Antwort 404 stört den Druck nicht.
+- **2026-11-05 — Fehlerfälle am Gerät (je einmal, Verhalten laut Server-Protokoll und Sirats Beobachtung):**
+  - **Papier leer und Deckel offen:** Der Drucker meldet `410 Out of paper` bzw. `420 Cover Open` und holt in dieser Zeit nichts ab. Sobald der Status wieder `200` ist, holt und druckt er den wartenden Bon. Statuswechsel meldet er sofort, nicht erst beim nächsten Abstand.
+  - **Strom weg nach dem Abholen, vor der Bestätigung:** Nach dem Neustart holt er denselben Auftrag erneut, druckt und bestätigt. Es kam genau ein Bon (Sirat). Fällt der Strom erst nach dem Druck und vor der Bestätigung aus, ist ein Doppeldruck weiter möglich (nicht getestet).
+  - **Server weg:** Der Drucker fragt nach dem Neustart des Servers von selbst wieder ab und druckt normal. Kurze Pause, nicht die vollen 60 s. Ein echter Internetausfall am Router ist nicht getestet.
+- **Folge für das Modul `printing`:** Warnung „Bon nicht gedruckt“ ist baubar, Status über die Zahl am Anfang des `statusCode` auswerten (der Text ist laut Star nur zur Protokollierung). Abholen zählt nicht als gedruckt, erst die Bestätigung. Ein abgeholter Auftrag bleibt bis dahin abrufbar. Der Pfad `cloudprnt-setting.json` kommt beim Start und braucht nur eine 404.
+- **2026-11-05 — Befund Datenschutz:** Der Testausdruck zeigt „Star Micronics Cloud: Service ENABLE, Receipt Upload ENABLE“. Laut Star bietet der Dienst digitalisierte Bondaten und Fernkonfiguration; ob ohne Konto und Registrierung etwas übertragen wird und ob das der Werkszustand ist, sagt das Handbuch nicht. Die Weboberfläche zeigt ohne Konto nur „Connect your printer“ und hat keinen Schalter; auch in der Star-Konfigurationsspezifikation fand sich keiner. Bisher liefen nur erfundene Testdaten. Vor echten Bons muss geklärt sein, ob etwas übertragen wird (Anfrage an Star).
+- **2026-11-05 — Gerätedaten:** Modell TSP143IV-UE, Firmware 3.4 (laut Star Device Monitor). Der Drucker ist testweise mit einem Star-Konto verbunden.
+- **2026-11-05 — Q87 erledigt (Sirat):** Bon-Inhalte landen nicht in der Star-Cloud, das Thema ist für fluvo irrelevant. Digital Journal zeigte nur Anzahl und Länge der Drucke.
+- Offen: 58 mm nicht getestet, Druck über USB mit Android nicht getestet, Modul-AP anlegen.

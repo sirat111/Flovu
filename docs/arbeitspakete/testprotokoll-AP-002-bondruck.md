@@ -1,7 +1,7 @@
 # Testprotokoll zu AP-002 · Bon-Druck: CloudPRNT und Druck ohne Internet
 
 - **Gehört zu:** [AP-002](AP-002-drucker-test.md) · Roadmap R2 · offene Frage Q8
-- **Angelegt:** 2026-09-21 · **Stand:** Anleitung fertig, Test noch nicht durchgeführt
+- **Angelegt:** 2026-09-21 · **Stand:** Stufe 1 und 2 am 2026-11-05 durchgeführt, Ergebnisse in AP-002; Stufe 3 entfällt für dieses Modell über LAN
 - **Dauer:** Beschaffung (Tage) + ca. 3–4 Stunden Test zu Hause · **Ort:** dein Schreibtisch, **nicht** beim Piloten
 - **Code:** Zwei Wegwerf-Hilfen nötig (Testserver, Testseite) — **nur nach deiner ausdrücklichen Ansage** (steht so in AP-002, Schritt 2)
 
@@ -75,7 +75,7 @@ Beide Tests brauchen eine winzige Hilfe, die es nicht fertig gibt:
 ## Stufe 1 — Drucker in Betrieb nehmen (20 Minuten)
 
 1. [ ] Auspacken, Bonrolle einlegen, Strom an, LAN-Kabel an den Router
-2. [ ] **Selbsttest drucken:** Drucker ausschalten → FEED-Taste gedrückt halten → einschalten → loslassen, sobald er druckt. Auf dem Ausdruck steht die **IP-Adresse** und die Firmware-Version.
+2. [ ] **Selbsttest drucken:** Drucker einschalten → Abdeckung öffnen → FEED-Taste halten, bis die Power-LED blau blinkt → loslassen → Abdeckung schließen. Auf dem Ausdruck steht die **IP-Adresse** und die Firmware-Version.
 3. [ ] Am Laptop im Browser `http://<IP-des-Druckers>` öffnen → Weboberfläche des Druckers. Anmelden (Standard-Zugang steht im Handbuch des Modells) — **Passwort sofort ändern**.
 4. [ ] Im Router der IP-Adresse des Druckers eine **feste Zuordnung** geben (DHCP-Reservierung) — sonst ändert sich die Adresse und Stufe 3 misst Unsinn.
 
@@ -156,6 +156,8 @@ Nur wenn du magst und Jarvis es einrichtet: Testserver über einen Tunnel-Dienst
 ---
 
 ## Stufe 3 — Weg 2: Lokaler Druck ohne Internet (Kriterium 3) — **der eigentliche Risikotest**
+
+> **Stand 2026-11-05:** Das gelieferte Modell kann laut Star-Tabelle kein WebPRNT über LAN (siehe Q8). Die Matrix unten gilt damit nur für ein anderes Modell; am TSP143IV-UE bleibt allenfalls USB mit Android (C4).
 
 ### A. Vorbereiten
 
