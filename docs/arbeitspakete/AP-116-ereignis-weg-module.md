@@ -1,11 +1,11 @@
 # AP-116 · Ereignis-Weg zu den Modulen (Druck-Modul S1)
 
 - **Status:** in Arbeit
-- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-11
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-12
 - **Herkunft:** Auftrag Sirat (Druck bei „Bestellung anlegen“), Scheibe S1 aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-11
-- **Phase:** Testen zuerst
+- **Phase:** Vorführen
 - **Rang:** 2.93 — Notwendigkeit: ohne diesen Weg erfährt kein Modul von einer Bestellung, also kein Bon
 - **Epic:** AP-087
 - **In Arbeit seit:** 2026-11-11 · **Fertig am:** —
@@ -69,10 +69,10 @@ Plan `planner` 2026-11-11, geprüft von Jarvis. Sechs PRs, jeder zuerst rot; DB-
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Plan liegt vor (`planner`, 2026-11-11, Jarvis geprüft), **Sirat hat freigegeben** am 2026-11-11
-- [ ] 2 · Testen zuerst — Tests geschrieben, waren rot: …
-- [ ] 3 · Bauen — Tests grün, keine Hook-Blockade offen
-- [ ] 4 · Prüfen — `/review` durch … (ohne Vorwissen), Blocker: keine
-- [ ] 5 · Verifizieren — `/verify`: Standards · Sicherheit · Abdeckung
+- [x] 2 · Testen zuerst — `tdd-guide` je Schritt, alle rot aus dem richtigen Grund; ein Testhelfer korrigiert (timestamptz als Text), eine Registry-Prüfung als Schutztest nach dem Code
+- [x] 3 · Bauen — Tests grün (zuletzt 7352 Unit, 3057 DB), keine Hook-Blockade
+- [x] 4 · Prüfen — je PR `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `silent-failure-hunter` ohne Vorwissen; ein Blocker (stiller Schwanz hinter `failed`) und fehlende Obergrenze behoben und nachgeprüft
+- [x] 5 · Verifizieren — `pnpm check` je PR grün, `pnpm audit --prod` ohne Befund, CI grün (#129, #130, #131; #132 läuft)
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
@@ -84,4 +84,10 @@ Plan `planner` 2026-11-11, geprüft von Jarvis. Sechs PRs, jeder zuerst rot; DB-
 
 ## Ergebnis
 
-—
+Gebaut in vier PRs: #129 Outbox-Erweiterung (Migration 0035, Scan-Policy), #130 Outbox-Zeile beim Ereignis und Rundblick, #131 Verteiler im Kern, #132 Takt im Server, Druck-Modul-Gerüst, `pnpm demo` Abschnitt 28. Vorführung steht aus.
+
+**Offene Reste (aus den Prüfungen, kein Blocker):**
+- Eigenes Signal, wenn eine Zeile endgültig `failed` wird; Meldung an Sentry, sobald entschieden (AP-089); Warnung „Bon nicht gedruckt“ in der Annahme mit AP-087 S7.
+- Log-Drosselung, solange die Datenbank weg ist; Schutz, falls der Logger selbst wirft.
+- Faire Reihenfolge bei Rückstau über 100 Zeilen und Zählung älterer Ereignisse nur für beanspruchte Zeilen.
+- Ab Inbetriebnahme werden offene Zeilen ohne Druck-Handler als zugestellt markiert; das Druck-Modul holt ältere Ereignisse nicht nach (gewollt).
