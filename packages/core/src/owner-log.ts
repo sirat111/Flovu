@@ -27,6 +27,11 @@ import {
   MenuOptionCreatedPayloadSchema,
   MenuOptionPricePayloadSchema,
   MenuOptionRefPayloadSchema,
+  MenuChoiceCreatedPayloadSchema,
+  MenuChoiceGroupCreatedPayloadSchema,
+  MenuChoiceGroupRefPayloadSchema,
+  MenuChoiceRefPayloadSchema,
+  MenuChoiceUpdatedPayloadSchema,
   OpeningHoursChangedPayloadSchema,
   OrderAmendedPayloadSchema,
   OrderCancelledPayloadSchema,
@@ -58,7 +63,7 @@ import { LOGGED_ORDER_EVENTS, namedActorOf, USER_ID_OF_ACTOR } from './staff-nam
 // `order_events_tenant_owner_log_idx` (Migration 0029) traegt genau diese Ereignisse nach Zeit rueckwaerts, ohne die
 // uebrigen Bestell-Ereignisse zu lesen; fuer einen Pflege-Bereich allein reicht `..._unbound_occurred_idx` (0026).
 //
-// Namen (Kategorie, Gericht, Groesse, Zutat, Extra, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
+// Namen (Kategorie, Gericht, Groesse, Zutat, Extra, Wahlgruppe, Option, Zone, Person, Geraet) kommen beim Lesen aus den Stammdaten; gespeichert ist nur
 // die ID (ADR 0052). Der Name der handelnden Person geht nur an den Inhaber; das Gate macht die Route. Eine Payload,
 // die nicht zur Lese-Form passt, faellt einzeln heraus; der Aufrufer loggt nur ihre ID.
 
@@ -101,6 +106,8 @@ interface Wanted {
   readonly sizes: Set<string>;
   readonly ingredients: Set<string>;
   readonly options: Set<string>;
+  readonly choiceGroups: Set<string>;
+  readonly choices: Set<string>;
   readonly zones: Set<string>;
   readonly users: Set<string>;
   readonly devices: Set<string>;
@@ -114,6 +121,8 @@ interface Names {
   readonly sizes: ReadonlyMap<string, string | null>;
   readonly ingredients: ReadonlyMap<string, string | null>;
   readonly options: ReadonlyMap<string, string | null>;
+  readonly choiceGroups: ReadonlyMap<string, string | null>;
+  readonly choices: ReadonlyMap<string, string | null>;
   readonly zones: ReadonlyMap<string, string | null>;
   readonly users: ReadonlyMap<string, string | null>;
   readonly devices: ReadonlyMap<
@@ -323,6 +332,70 @@ function pendingOf(
         want.options.add(p.option_id);
         return calm((n) => ({ type, item: itemName(n), option: name(n.options, p.option_id) }));
       });
+    case 'menu_choice_group.created':
+      return read(MenuChoiceGroupCreatedPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        const fromName = p.from_item_id === undefined ? undefined : item(p.from_item_id);
+        want.choiceGroups.add(p.group_id);
+        for (const c of p.choices) want.choices.add(c.choice_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          group: name(n.choiceGroups, p.group_id),
+          choices: p.choices.map((c) => ({
+            choice: name(n.choices, c.choice_id),
+            surcharge_cents: c.surcharge_cents,
+          })),
+          ...(fromName === undefined ? {} : { from_item: fromName(n) }),
+        }));
+      });
+    case 'menu_choice_group.renamed':
+    case 'menu_choice_group.archived':
+      return read(MenuChoiceGroupRefPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.choiceGroups.add(p.group_id);
+        return calm((n) => ({ type, item: itemName(n), group: name(n.choiceGroups, p.group_id) }));
+      });
+    case 'menu_choice.created':
+      return read(MenuChoiceCreatedPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.choiceGroups.add(p.group_id);
+        want.choices.add(p.choice_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          group: name(n.choiceGroups, p.group_id),
+          choice: name(n.choices, p.choice_id),
+          surcharge_cents: p.surcharge_cents,
+        }));
+      });
+    case 'menu_choice.updated':
+      return read(MenuChoiceUpdatedPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.choiceGroups.add(p.group_id);
+        want.choices.add(p.choice_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          group: name(n.choiceGroups, p.group_id),
+          choice: name(n.choices, p.choice_id),
+          name_changed: p.name_changed,
+          surcharge_from_cents: p.surcharge_from,
+          surcharge_to_cents: p.surcharge_to,
+        }));
+      });
+    case 'menu_choice.archived':
+      return read(MenuChoiceRefPayloadSchema, payload, (p) => {
+        const itemName = item(p.item_id);
+        want.choiceGroups.add(p.group_id);
+        want.choices.add(p.choice_id);
+        return calm((n) => ({
+          type,
+          item: itemName(n),
+          group: name(n.choiceGroups, p.group_id),
+          choice: name(n.choices, p.choice_id),
+        }));
+      });
     case 'menu_category.created':
     case 'menu_category.renamed':
     case 'menu_category.archived':
@@ -526,6 +599,12 @@ async function namesOf(tx: Tx, want: Wanted): Promise<Names> {
       want.ingredients,
     ),
     options: await namesFrom(tx, sql`select id, name from menu_options`, want.options),
+    choiceGroups: await namesFrom(
+      tx,
+      sql`select id, name from menu_item_choice_groups`,
+      want.choiceGroups,
+    ),
+    choices: await namesFrom(tx, sql`select id, name from menu_item_choices`, want.choices),
     zones: await namesFrom(tx, sql`select id, name from delivery_zones`, want.zones),
     users: await namesFrom(tx, sql`select id, display_name as name from users`, want.users),
     devices: await devicesFrom(tx, want.devices),
@@ -589,6 +668,8 @@ export async function readOwnerLog(tx: Tx, input: ReadOwnerLogInput): Promise<Ow
     sizes: new Set(),
     ingredients: new Set(),
     options: new Set(),
+    choiceGroups: new Set(),
+    choices: new Set(),
     zones: new Set(),
     users: new Set(),
     devices: new Set(),

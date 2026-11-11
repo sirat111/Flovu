@@ -73,22 +73,26 @@ describe('menu_item_choice_groups and menu_item_choices at runtime (fluvo_app)',
     await expect(insert('Vollkorn', -1)).rejects.toMatchObject({ code: '23514' });
   });
 
-  it('denies DELETE and keeps dish, group and name of a choice fixed (42501)', async () => {
+  // Seit Migration 0033 benennt der Inhaber Gruppe und Option um (ADR 0055); Gericht, Gruppe und Reihenfolge bleiben.
+  it('denies DELETE and keeps dish, group and order of a choice fixed (42501), but allows a new name', async () => {
     const groupId = await seedChoiceGroup(migrator, tenant.id, itemId, { name: 'Nudeln' });
     const choiceId = await seedChoice(migrator, tenant.id, { itemId, groupId, name: 'Penne' });
     for (const [statement, id] of [
       ['delete from menu_item_choices where id = $1', choiceId],
       ['delete from menu_item_choice_groups where id = $1', groupId],
-      ["update menu_item_choices set name = 'Fusilli' where id = $1", choiceId],
       ['update menu_item_choices set group_id = id where id = $1', choiceId],
-      ["update menu_item_choice_groups set name = 'Sorte' where id = $1", groupId],
+      ['update menu_item_choices set sort_order = 9 where id = $1', choiceId],
+      ['update menu_item_choice_groups set sort_order = 9 where id = $1', groupId],
     ] as const) {
       await expect(asApp(statement, [id])).rejects.toMatchObject({ code: '42501' });
     }
-    expect(
-      (await asApp('update menu_item_choices set surcharge_cents = 50 where id = $1', [choiceId]))
-        .rowCount,
-    ).toBe(1);
+    for (const [statement, id] of [
+      ['update menu_item_choices set surcharge_cents = 50 where id = $1', choiceId],
+      ["update menu_item_choices set name = 'Fusilli' where id = $1", choiceId],
+      ["update menu_item_choice_groups set name = 'Sorte' where id = $1", groupId],
+    ] as const) {
+      expect((await asApp(statement, [id])).rowCount).toBe(1);
+    }
   });
 
   it('shows no group and no choice without a tenant context', async () => {

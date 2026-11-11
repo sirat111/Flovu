@@ -77,6 +77,20 @@ export {
   type SetMenuItemSinglePriceResult,
   type AssignMenuItemPriceSizeResult,
 } from './menu-size-commands.js';
+export {
+  createMenuChoiceGroup,
+  renameMenuChoiceGroup,
+  archiveMenuChoiceGroup,
+  createMenuChoice,
+  updateMenuChoice,
+  archiveMenuChoice,
+  copyMenuChoiceGroups,
+  type CreateMenuChoiceGroupResult,
+  type CreateMenuChoiceResult,
+  type MenuChoiceCommandResult,
+  type ArchiveMenuChoiceResult,
+  type CopyMenuChoiceGroupsResult,
+} from './menu-choice-commands.js';
 
 // Hereingereichte Abhaengigkeiten der Kern-Befehle (Uhr, ID-Erzeuger, Zufall)
 export type { Clock, IdSource, RandomBytes } from './deps.js';

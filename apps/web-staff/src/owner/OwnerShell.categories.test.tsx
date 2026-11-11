@@ -253,6 +253,13 @@ function fakeApi(options: FakeOptions = {}) {
     },
     setSizePrice: unclear,
     removeSizePrice: unclear,
+    createChoiceGroup: unclear,
+    renameChoiceGroup: unclear,
+    removeChoiceGroup: unclear,
+    createChoice: unclear,
+    updateChoice: unclear,
+    removeChoice: unclear,
+    copyChoiceGroups: unclear,
   };
   return { api, calls };
 }

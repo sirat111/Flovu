@@ -232,6 +232,13 @@
       "when": 1794351778170,
       "tag": "0032_menu_item_choices",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1794392338059,
+      "tag": "0033_menu_item_choice_names",
+      "breakpoints": true
     }
   ]
 }

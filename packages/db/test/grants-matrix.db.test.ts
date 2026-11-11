@@ -200,14 +200,15 @@ const COLUMN_UPDATE: Record<
     updatable: ['archived_at'],
     notUpdatable: ['id', 'tenant_id', 'item_id', 'name', 'sort_order'],
   },
-  // Wahlgruppe und Option (ADR 0055): Gericht, Gruppe und Name bleiben; geaendert werden Archiv und Aufpreis.
+  // Wahlgruppe und Option (ADR 0055): Gericht, Gruppe und Reihenfolge bleiben; geaendert werden Name, Archiv und (bei
+  // der Option) der Aufpreis (Migration 0033).
   menu_item_choice_groups: {
-    updatable: ['archived_at'],
-    notUpdatable: ['id', 'tenant_id', 'item_id', 'name', 'sort_order'],
+    updatable: ['name', 'archived_at'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'sort_order'],
   },
   menu_item_choices: {
-    updatable: ['archived_at', 'surcharge_cents'],
-    notUpdatable: ['id', 'tenant_id', 'item_id', 'group_id', 'name', 'sort_order'],
+    updatable: ['name', 'archived_at', 'surcharge_cents'],
+    notUpdatable: ['id', 'tenant_id', 'item_id', 'group_id', 'sort_order'],
   },
   // Ein Aufpreis aendert nur seinen Betrag, nie Extra, Groesse oder Gericht.
   menu_option_variant_prices: {
