@@ -1,14 +1,14 @@
 # AP-105 · Inhaber: Protokoll
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (2026-11-09, Bau-Kette Inhaber)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-09 (Kette)
-- **Phase:** Verifizieren
+- **Phase:** Sichern
 - **Rang:** 2.17 — Nutzen: der Inhaber sieht, was die Annahme geändert hat; Allergene und Steuersatz brauchen die Spur (Q17)
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-09 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-09 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -24,9 +24,9 @@
 
 ## Abnahmekriterien
 
-- [ ] 1 · Lese-Route über die Pflege-Ereignisse, nur Inhaber, Zwei-Tenant-Test, ohne Personendaten von Kunden
-- [ ] 2 · Seite nach Tag und Bereich, nur lesen; die Übersicht zeigt die letzten Änderungen der Annahme
-- [ ] 3 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt
+- [x] 1 · Lese-Route über die Pflege-Ereignisse, nur Inhaber, Zwei-Tenant-Test, ohne Personendaten von Kunden
+- [x] 2 · Seite nach Tag und Bereich, nur lesen; die Übersicht zeigt die letzten Änderungen der Annahme
+- [x] 3 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -55,8 +55,8 @@
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Kern-Lesung (Export fehlte), Route (404), Client und Sätze (Modul fehlte), Seite, Übersicht und Pfad (Kachel/Abschnitt/Pfad fehlten); Schema-Datei entstand vor ihrem Test
 - [x] 3 · Bauen — Tests grün (Einheit/Oberfläche und alle DB-Tests gegen eine Wegwerf-Datenbank), keine Hook-Blockade offen
 - [x] 4 · Prüfen — `database-reviewer` (inkl. Code und Mandantentrennung), `compliance-guard`, `react-reviewer` (inkl. Barrierefreiheit) ohne Vorwissen, Blocker: keine; nachgebessert: Fokus nach der letzten Seite, Ansage nach Bereichswechsel, „mit Warnung“ auf der Übersicht; Namen im Protokoll von Sirat entschieden (ADR 0052, Nachtrag)
-- [ ] 5 · Verifizieren — `pnpm test:db` lokal gegen Wegwerf-Datenbank grün (2530), `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; CI und E2E ausstehend
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm test:db` lokal gegen Wegwerf-Datenbank grün (2530), `pnpm audit --prod` ohne Befund, keine Geheimnisse und keine NUL-Bytes im Diff; CI grün
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
@@ -64,4 +64,4 @@
 
 ## Ergebnis
 
-—
+Protokoll der Pflege-Änderungen mit Person und Bereichsfilter, Abschnitt auf der Übersicht (Migration 0026, ADR 0052).

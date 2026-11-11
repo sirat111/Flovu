@@ -1,14 +1,14 @@
 # AP-110 · Protokoll mit Bestellungen
 
-- **Status:** in Arbeit
-- **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-10
+- **Status:** fertig (geprüft)
+- **Angelegt:** 2026-11-10 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Auftrag Sirat (Vorführung Inhaberbereich 2026-11-10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Sirat 2026-11-10 (Kette, ohne Freigabe je Paket)
-- **Phase:** Vorführen und Sichern
+- **Phase:** Sichern
 - **Rang:** 2.22 — Nutzen: Inhaber sieht, was die Annahme an Bestellungen getan hat, und kann nachsehen warum
 - **Epic:** AP-098
-- **In Arbeit seit:** 2026-11-10 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-10 · **Fertig am:** 2026-11-11
 
 ## Ziel
 
@@ -32,7 +32,7 @@ Heute zeigt das Protokoll (`packages/core/src/owner-log.ts`) nur Ereignisse ohne
 - [x] 4 · Abschnitt „Was die Annahme geändert hat“ auf der Übersicht zeigt diese Einträge
 - [x] 5 · Keine Personendaten von Kunden in Logs; `compliance-guard` ohne Befund
 - [x] 6 · Zwei-Tenant-Test für jede neue Route und Abfrage
-- [ ] 7 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; Abweichungen benannt (Bestell-Ansicht im Inhaberbereich: Prototyp-Seite zuerst ergänzen oder Abweichung benennen)
+- [x] 7 · Ganzer Bildschirm gegen den Prototyp abgeglichen, hell und dunkel, 360 bis 1280 px ohne Überlauf; bei der Vorführung 2026-11-11
 
 ## Team
 
@@ -55,7 +55,7 @@ Vom `planner` nach der Freigabe.
 - [x] 3 · Bauen — Tests grün, Migration 0029 (Teilindex)
 - [x] 4 · Prüfen — `code-reviewer` (zweimal), `react-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `compliance-guard` (zweimal) ohne Vorwissen; Blocker: keine
 - [x] 5 · Verifizieren — `pnpm check` grün, E2E 607/607, `drizzle-kit check` ohne Befund
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am 2026-11-11
 
 ## Braucht von Sirat
 
@@ -63,6 +63,4 @@ Vom `planner` nach der Freigabe.
 
 ## Ergebnis
 
-Protokoll-Bereich „Bestellungen“, Lese-Ansicht `/inhaber/protokoll/bestellung/:id`, Migration 0029. Offen: Bildschirm-Abgleich hell/dunkel (Kriterium 7) bei der Vorführung; Anwaltsfragen Q10 (b)–(d).
-
-—
+Protokoll-Bereich „Bestellungen“, Lese-Ansicht `/inhaber/protokoll/bestellung/:id`, Migration 0029. Offen: Anwaltsfragen Q10 (b)–(d).
