@@ -19,7 +19,9 @@ export type MenuEditAction =
   // Kategorien anlegen, umbenennen, verschieben und leer entfernen.
   | 'edit_categories'
   // Groessen einer Kategorie anlegen, umbenennen, verschieben und entfernen (ADR 0054).
-  | 'edit_sizes';
+  | 'edit_sizes'
+  // Wahlgruppen und ihre Optionen anlegen, aendern, entfernen und uebernehmen (ADR 0055).
+  | 'edit_choices';
 
 export type MenuEditPermission =
   { readonly ok: true } | { readonly ok: false; readonly error: 'forbidden' };

@@ -23,6 +23,13 @@ import { useSheetTapGuard } from '../new-order/use-sheet-tap-guard';
 import { ActButton } from './ActButton';
 import { ChoiceChips } from './ChoiceChips';
 import {
+  CHOICE_FORM_WHY,
+  ChoicesSection,
+  type ChoiceChange,
+  type ChoiceResult,
+  type ChoiceSource,
+} from './ChoicesSection';
+import {
   extraPriceKey,
   extraPriceText,
   ExtrasSection,
@@ -45,7 +52,7 @@ import { AMOUNT_ERROR, BUSY_WHY, hasNoSizes, priceLabel } from './menu-text';
 
 // Blatt eines Gerichts (Prototyp inhaber-speisekarte, ADR 0054): Preis je Größe der Kategorie (leer heißt: in dieser
 // Größe nicht bestellbar; eine neue Größe braucht die Aufpreise der Extras), Name, Nummer und Kategorie, Extras mit
-// Aufpreis je Größe, die Zutaten, Allergene und Steuersatz und „Von der Karte nehmen“. Beträge werden hier nur vom Text in Cent gewandelt; ob etwas
+// Aufpreis je Größe, die Pflicht-Auswahl (ADR 0055), die Zutaten, Allergene und Steuersatz und „Von der Karte nehmen“. Beträge werden hier nur vom Text in Cent gewandelt; ob etwas
 // gilt, sagt der Server, und was danach dasteht, kommt aus der Karte (Regel 5). Geschickt wird nur, was sich geändert
 // hat; Allergene und Steuersatz erst nach der Warnung, die der Aufrufer zeigt.
 
@@ -111,6 +118,10 @@ export interface ItemSheetProps extends IngredientsSheetProps {
   // Ein Extra anlegen, entfernen oder wiederherstellen; gilt für sich ab dem Speichern. `null`: Es läuft schon eine
   // Änderung.
   readonly onExtra: (change: ExtraChange) => Promise<ExtraOutcome | null>;
+  // Eine Wahlgruppe oder Option anlegen, ändern, entfernen oder übernehmen; gilt für sich ab dem Speichern.
+  readonly onChoice: (change: ChoiceChange) => Promise<ChoiceResult | null>;
+  // Andere Gerichte mit Wahlgruppen für „Übernehmen von“.
+  readonly choiceSources: readonly ChoiceSource[];
   readonly draft: ItemDraft | null;
   readonly onDraft: (draft: ItemDraft) => void;
   // Ablehnung aus der Warnung heraus; das Blatt zeigt sie beim Öffnen.
@@ -190,6 +201,8 @@ export function ItemSheet({
   onSave,
   onAskArchive,
   onExtra,
+  onChoice,
+  choiceSources,
   draft: kept,
   onDraft,
   initialFailure,
@@ -228,6 +241,9 @@ export function ItemSheet({
   const [extraFormOpen, setExtraFormOpen] = useState(false);
   const [ingredientOpen, setIngredientOpen] = useState(false);
   const extraEscapeRef = useRef<() => boolean>(() => false);
+  const [choicesOpen, setChoicesOpen] = useState(false);
+  const [choiceFormOpen, setChoiceFormOpen] = useState(false);
+  const choiceEscapeRef = useRef<() => boolean>(() => false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [failure, setFailure] = useState<SaveFailure | null>(initialFailure);
   // Kamen Allergene und Steuersatz erst nach dem Öffnen, gilt der gespeicherte Stand.
@@ -253,7 +269,8 @@ export function ItemSheet({
   const freshId = (optionId: string, sizeId: string) => `${baseId}-f-${optionId}-${sizeId}`;
   const extraId = (optionId: string, variantId: string) => `${baseId}-x-${optionId}-${variantId}`;
   const { onDraftChange } = sheet;
-  const anyDraftOpen = extraFormOpen || ingredientOpen;
+  const sectionFormOpen = extraFormOpen || choiceFormOpen;
+  const anyDraftOpen = sectionFormOpen || ingredientOpen;
   useEffect(() => {
     onDraftChange(anyDraftOpen);
   }, [anyDraftOpen, onDraftChange]);
@@ -645,7 +662,24 @@ export function ItemSheet({
       escapeRef={extraEscapeRef}
       onFieldKey={onFieldKey}
       fieldIdOf={extraId}
-      otherFormWhy={ingredientOpen ? DRAFT_WHY : null}
+      otherFormWhy={ingredientOpen ? DRAFT_WHY : choiceFormOpen ? CHOICE_FORM_WHY : null}
+    />
+  );
+
+  const choicesSection = (
+    <ChoicesSection
+      item={item}
+      sources={choiceSources}
+      open={choicesOpen}
+      onToggle={setChoicesOpen}
+      blockedReason={blockedReason}
+      anyBusy={anyBusy || saving}
+      guard={guard}
+      onBlocked={onBlocked}
+      onChoice={onChoice}
+      onFormChange={setChoiceFormOpen}
+      escapeRef={choiceEscapeRef}
+      otherFormWhy={ingredientOpen ? DRAFT_WHY : extraFormOpen ? EXTRA_FORM_WHY : null}
     />
   );
 
@@ -696,7 +730,16 @@ export function ItemSheet({
     <div className="sheet__group">
       <ActButton
         label="Von der Karte nehmen"
-        why={blockedReason ?? (anyBusy ? BUSY_WHY : null)}
+        why={
+          blockedReason ??
+          (anyBusy
+            ? BUSY_WHY
+            : extraFormOpen
+              ? EXTRA_FORM_WHY
+              : choiceFormOpen
+                ? CHOICE_FORM_WHY
+                : null)
+        }
         popup
         focusKey={ARCHIVE_ASK_KEY}
         counts={guard.counts}
@@ -730,14 +773,15 @@ export function ItemSheet({
     <IngredientsSheet
       {...sheet}
       onDraftChange={setIngredientOpen}
-      onEscape={() => extraEscapeRef.current()}
-      otherFormWhy={extraFormOpen ? EXTRA_FORM_WHY : null}
+      onEscape={() => extraEscapeRef.current() || choiceEscapeRef.current()}
+      otherFormWhy={extraFormOpen ? EXTRA_FORM_WHY : choiceFormOpen ? CHOICE_FORM_WHY : null}
       guard={guard}
       before={
         <>
           {prices}
           {details}
           {extrasSection}
+          {choicesSection}
         </>
       }
       after={
@@ -746,7 +790,7 @@ export function ItemSheet({
           {archive}
         </>
       }
-      actions={extraFormOpen ? undefined : actions}
+      actions={sectionFormOpen ? undefined : actions}
     />
   );
 }

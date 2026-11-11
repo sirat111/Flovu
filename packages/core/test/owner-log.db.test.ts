@@ -5,6 +5,8 @@ import {
   closeQuietly,
   connectMigrator,
   runAsTenant,
+  seedChoice,
+  seedChoiceGroup,
   seedDeliveryZone,
   seedDevice,
   seedIngredient,
@@ -539,6 +541,93 @@ describe('readOwnerLog', () => {
       name: 'Sven (erfunden)',
       role: 'owner',
     });
+  });
+
+  it('two-tenant: names of choice groups and options of A never show in the log of B (ADR 0055)', async () => {
+    const a = await fixture('A');
+    const b = await fixture('B');
+    const groupOf = async (f: Fixture, name: string) => {
+      const groupId = await seedChoiceGroup(migrator, f.tenantId, f.itemId, { name });
+      const choiceId = await seedChoice(migrator, f.tenantId, {
+        itemId: f.itemId,
+        groupId,
+        name: `${name} Option`,
+        surchargeCents: 50,
+      });
+      return { groupId, choiceId };
+    };
+    const ownA = await groupOf(a, 'Geheimsorte A (erfunden)');
+    const ownB = await groupOf(b, 'Sorte B (erfunden)');
+    const created = (f: Fixture, ids: { groupId: string; choiceId: string }) => ({
+      item_id: f.itemId,
+      group_id: ids.groupId,
+      choices: [{ choice_id: ids.choiceId, surcharge_cents: 50 }],
+    });
+    const updated = (f: Fixture, ids: { groupId: string; choiceId: string }) => ({
+      item_id: f.itemId,
+      group_id: ids.groupId,
+      choice_id: ids.choiceId,
+      name_changed: true,
+      surcharge_from: 50,
+      surcharge_to: 60,
+    });
+    await event(a, 'menu_choice_group.created', `user:${a.ownerId}`, 1, created(a, ownA));
+    await event(b, 'menu_choice_group.created', `user:${b.ownerId}`, 2, created(b, ownB));
+    // Ereignisse in B, die auf IDs von A zeigen: B liest keinen Namen von A.
+    await event(b, 'menu_choice_group.created', `user:${b.ownerId}`, 3, created(a, ownA));
+    await event(b, 'menu_choice.updated', `user:${b.ownerId}`, 4, updated(a, ownA));
+    // Eine Kopie in B mit der Quelle aus A: Auch das Quellgericht bleibt ohne Namen.
+    await event(b, 'menu_choice_group.created', `user:${b.ownerId}`, 5, {
+      ...created(b, ownB),
+      from_item_id: a.itemId,
+    });
+
+    const asB = await withTenant(b.tenantId, (tx) => readOwnerLog(tx, { area: 'menu', limit: 50 }));
+    expect(asB.brokenEventIds).toEqual([]);
+    expect(asB.page.entries.map((e) => e.change)).toEqual([
+      {
+        type: 'menu_choice_group.created',
+        item: 'Cola 0,33 l (erfunden)',
+        group: 'Sorte B (erfunden)',
+        choices: [{ choice: 'Sorte B (erfunden) Option', surcharge_cents: 50 }],
+        from_item: null,
+      },
+      {
+        type: 'menu_choice.updated',
+        item: null,
+        group: null,
+        choice: null,
+        name_changed: true,
+        surcharge_from_cents: 50,
+        surcharge_to_cents: 60,
+      },
+      {
+        type: 'menu_choice_group.created',
+        item: null,
+        group: null,
+        choices: [{ choice: null, surcharge_cents: 50 }],
+      },
+      {
+        type: 'menu_choice_group.created',
+        item: 'Cola 0,33 l (erfunden)',
+        group: 'Sorte B (erfunden)',
+        choices: [{ choice: 'Sorte B (erfunden) Option', surcharge_cents: 50 }],
+      },
+    ]);
+    expect(JSON.stringify(asB.page)).not.toContain('Geheimsorte');
+
+    const asA = await withTenant(a.tenantId, (tx) => readOwnerLog(tx, { area: 'menu', limit: 50 }));
+    expect(asA.page.entries.map((e) => e.change)).toEqual([
+      {
+        type: 'menu_choice_group.created',
+        item: 'Cola 0,33 l (erfunden)',
+        group: 'Geheimsorte A (erfunden)',
+        choices: [{ choice: 'Geheimsorte A (erfunden) Option', surcharge_cents: 50 }],
+      },
+    ]);
+    const seenByA = JSON.stringify(asA.page);
+    for (const id of [b.itemId, ownB.groupId, ownB.choiceId]) expect(seenByA).not.toContain(id);
+    expect(seenByA).not.toContain('Sorte B');
   });
 
   it('two-tenant: A never sees the changes or names of B', async () => {

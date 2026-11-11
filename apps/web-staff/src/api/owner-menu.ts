@@ -1,4 +1,12 @@
 import {
+  CopyMenuChoiceGroupsResponseSchema,
+  CreateMenuChoiceGroupResponseSchema,
+  CreateMenuChoiceResponseSchema,
+  MenuChoiceCommandResponseSchema,
+  type CopyMenuChoiceGroupsBody,
+  type CreateMenuChoiceBody,
+  type CreateMenuChoiceGroupBody,
+  type UpdateMenuChoiceBody,
   CreateCategorySizeResponseSchema,
   CreateMenuCategoryResponseSchema,
   CreateMenuItemIngredientResponseSchema,
@@ -36,7 +44,7 @@ import {
 import { createNewOrderApi, type GetMenuResult } from './new-order';
 
 // Kartenpflege des Inhabers (FA-12, ADR 0049 Punkt 8). Gelesen wird dieselbe Karte wie in der Annahme, dazu die
-// Pflege-Lesung (alle Kategorien, von der Karte Genommenes); geschrieben je Gericht, Zutat, Extra oder Kategorie einzeln. Same-origin
+// Pflege-Lesung (alle Kategorien, von der Karte Genommenes); geschrieben je Gericht, Zutat, Extra, Kategorie oder Wahlgruppe einzeln. Same-origin
 // `fetch` mit Zeitlimit, jede Antwort an der Grenze geprüft, nichts wird geworfen.
 //
 // `unclear` heißt: Ob es gespeichert ist, ist offen (Netz, Zeitlimit, 5xx, unverständliche Antwort). Wiederholen ist
@@ -61,6 +69,12 @@ type Rejection =
   | { readonly status: 'sizes_differ' }
   // Diese Gerichte auf der Karte haetten danach keinen Preis mehr.
   | { readonly status: 'would_leave_item_without_price'; readonly itemIds: readonly string[] }
+  // Pflicht-Auswahl (ADR 0055): zu viele Gruppen bzw. Optionen, die letzte Option einer Gruppe, „Übernehmen von“ einem
+  // Gericht ohne Gruppe.
+  | { readonly status: 'too_many_groups' }
+  | { readonly status: 'too_many_choices' }
+  | { readonly status: 'last_choice' }
+  | { readonly status: 'nothing_to_copy' }
   | { readonly status: 'not_found' }
   | { readonly status: 'forbidden' }
   | { readonly status: 'invalid' }
@@ -98,6 +112,17 @@ export type SizeCommandOutcome = IngredientCommandOutcome;
 // Preis je Groesse setzen: dazu die ID des Preises.
 export type SetSizePriceOutcome =
   { readonly status: 'ok'; readonly changed: boolean; readonly variantId: string } | Rejection;
+
+export type CreateChoiceGroupOutcome =
+  { readonly status: 'ok'; readonly groupId: string } | Rejection;
+
+export type CreateChoiceOutcome = { readonly status: 'ok'; readonly choiceId: string } | Rejection;
+
+export type CopyChoiceGroupsOutcome =
+  { readonly status: 'ok'; readonly groupIds: readonly string[] } | Rejection;
+
+// Umbenennen und Entfernen einer Gruppe, Ändern und Entfernen einer Option.
+export type ChoiceCommandOutcome = IngredientCommandOutcome;
 
 export type MaintenanceResult =
   | { readonly status: 'ok'; readonly maintenance: MenuMaintenance }
@@ -141,6 +166,19 @@ export interface OwnerMenuApi {
   removeSize(sizeId: string): Promise<SizeCommandOutcome>;
   setSizePrice(itemId: string, body: SetMenuItemSizePriceBody): Promise<SetSizePriceOutcome>;
   removeSizePrice(itemId: string, sizeId: string): Promise<SizeCommandOutcome>;
+  createChoiceGroup(
+    itemId: string,
+    body: CreateMenuChoiceGroupBody,
+  ): Promise<CreateChoiceGroupOutcome>;
+  renameChoiceGroup(groupId: string, name: string): Promise<ChoiceCommandOutcome>;
+  removeChoiceGroup(groupId: string): Promise<ChoiceCommandOutcome>;
+  createChoice(groupId: string, body: CreateMenuChoiceBody): Promise<CreateChoiceOutcome>;
+  updateChoice(choiceId: string, body: UpdateMenuChoiceBody): Promise<ChoiceCommandOutcome>;
+  removeChoice(choiceId: string): Promise<ChoiceCommandOutcome>;
+  copyChoiceGroups(
+    itemId: string,
+    body: CopyMenuChoiceGroupsBody,
+  ): Promise<CopyChoiceGroupsOutcome>;
 }
 
 const API_BASE = '/api';
@@ -158,6 +196,10 @@ const KNOWN_CONFLICTS = [
   'has_single_price',
   'last_price',
   'sizes_differ',
+  'too_many_groups',
+  'too_many_choices',
+  'last_choice',
+  'nothing_to_copy',
 ] as const;
 
 function isTransportFailure(result: { readonly status: string }): result is TransportFailure {
@@ -265,6 +307,17 @@ export function createOwnerMenuApi(
       return parsed === undefined ? UNCLEAR : { status: 'ok', changed: parsed.changed };
     });
   }
+
+  async function choiceCommand(path: string, body: unknown): Promise<ChoiceCommandOutcome> {
+    return post<ChoiceCommandOutcome>(path, body, async (res) => {
+      if (res.status !== 200) return rejectionOf(res);
+      const parsed = await readParsed(res, MenuChoiceCommandResponseSchema);
+      return parsed === undefined ? UNCLEAR : { status: 'ok', changed: parsed.changed };
+    });
+  }
+
+  const choiceGroup = (groupId: string, way: string) =>
+    `/menu/choice-groups/${encodeURIComponent(groupId)}/${way}`;
 
   return {
     getMenu: createNewOrderApi(fetchImpl, timeoutMs, Date.now, transport).getMenu,
@@ -413,6 +466,50 @@ export function createOwnerMenuApi(
 
     removeSizePrice(itemId, sizeId) {
       return sizeCommand(item(itemId, 'size-price/remove'), { size_id: sizeId });
+    },
+
+    createChoiceGroup(itemId, body) {
+      return post<CreateChoiceGroupOutcome>(item(itemId, 'choice-groups'), body, async (res) => {
+        if (res.status !== 201) return rejectionOf(res);
+        const parsed = await readParsed(res, CreateMenuChoiceGroupResponseSchema);
+        return parsed === undefined ? UNCLEAR : { status: 'ok', groupId: parsed.groupId };
+      });
+    },
+
+    renameChoiceGroup(groupId, name) {
+      return choiceCommand(choiceGroup(groupId, 'name'), { name });
+    },
+
+    removeChoiceGroup(groupId) {
+      return choiceCommand(choiceGroup(groupId, 'archive'), {});
+    },
+
+    createChoice(groupId, body) {
+      return post<CreateChoiceOutcome>(choiceGroup(groupId, 'choices'), body, async (res) => {
+        if (res.status !== 201) return rejectionOf(res);
+        const parsed = await readParsed(res, CreateMenuChoiceResponseSchema);
+        return parsed === undefined ? UNCLEAR : { status: 'ok', choiceId: parsed.choiceId };
+      });
+    },
+
+    updateChoice(choiceId, body) {
+      return choiceCommand(`/menu/choices/${encodeURIComponent(choiceId)}`, body);
+    },
+
+    removeChoice(choiceId) {
+      return choiceCommand(`/menu/choices/${encodeURIComponent(choiceId)}/archive`, {});
+    },
+
+    copyChoiceGroups(itemId, body) {
+      return post<CopyChoiceGroupsOutcome>(
+        item(itemId, 'choice-groups/copy'),
+        body,
+        async (res) => {
+          if (res.status !== 200) return rejectionOf(res);
+          const parsed = await readParsed(res, CopyMenuChoiceGroupsResponseSchema);
+          return parsed === undefined ? UNCLEAR : { status: 'ok', groupIds: parsed.groupIds };
+        },
+      );
     },
   };
 }

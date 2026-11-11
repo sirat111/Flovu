@@ -221,6 +221,13 @@ function fakeApi(options: FakeOptions = {}) {
       }));
       return Promise.resolve({ status: 'ok', changed: true, variantId: PARTY_VARIANT });
     },
+    createChoiceGroup: () => Promise.resolve({ status: 'unclear' }),
+    renameChoiceGroup: () => Promise.resolve({ status: 'unclear' }),
+    removeChoiceGroup: () => Promise.resolve({ status: 'unclear' }),
+    createChoice: () => Promise.resolve({ status: 'unclear' }),
+    updateChoice: () => Promise.resolve({ status: 'unclear' }),
+    removeChoice: () => Promise.resolve({ status: 'unclear' }),
+    copyChoiceGroups: () => Promise.resolve({ status: 'unclear' }),
     removeSizePrice: (id, sizeId) => {
       calls.removeSizePrice.push({ id, sizeId });
       const special = options.removeSizePrice?.();

@@ -42,6 +42,16 @@ import { ActButton } from './ActButton';
 import { ARCHIVE_TOGGLE_KEY, ArchivedPanel, type ArchivedState } from './ArchivedPanel';
 import { ArchiveSheet } from './ArchiveSheet';
 import { CategoriesSheet, categoryFailureText, SizesSheet } from './CategoriesSheet';
+import {
+  choiceFailureText,
+  choiceSavedText,
+  removedAfterAll,
+  SAVED_WITHOUT_RELOAD,
+  type ChoiceChange,
+  type ChoiceOutcome,
+  type ChoiceResult,
+  type ChoiceSource,
+} from './ChoicesSection';
 import { extraFailureText, type ExtraChange, type ExtraOutcome } from './ExtrasSection';
 import {
   ingredientFailureText,
@@ -139,6 +149,14 @@ interface PendingFocus {
 
 function allItems(menu: OrderingMenu): readonly OrderingMenuItem[] {
   return menu.categories.flatMap((category) => category.items);
+}
+
+// Andere Gerichte auf der Karte mit Wahlgruppen, von denen „Übernehmen von“ kopieren kann (ADR 0055).
+function choiceSourcesFor(menu: OrderingMenu | null, itemId: string): readonly ChoiceSource[] {
+  if (menu === null) return [];
+  return allItems(menu)
+    .filter((item) => item.id !== itemId && item.choice_groups.length > 0)
+    .map((item) => ({ id: item.id, name: item.name, groups: item.choice_groups }));
 }
 
 function matches(item: OrderingMenuItem, query: string): boolean {
@@ -280,32 +298,46 @@ export function OwnerShell({
   }, [api, say]);
 
   // Der neueste Abruf gewinnt; ein Fehler lässt den letzten Stand stehen.
-  const loadMenu = useCallback(async () => {
-    loadSeqRef.current += 1;
-    const seq = loadSeqRef.current;
-    const result = await api.getMenu();
-    if (seq !== loadSeqRef.current) return;
-    if (result.status === 'ok') {
-      // Ein Fokuswunsch, der auf diese Lesung gewartet hat, gilt noch für das nächste Zeichnen, dann verfällt er.
-      const pending = pendingFocusRef.current;
-      if (pending?.untilLoad === true) pendingFocusRef.current = { ...pending, untilLoad: false };
-      setMenuState({ kind: 'ready', menu: result.menu, loadedAt: nowRef.current() });
-      // Das Gericht ist inzwischen nicht mehr auf der Karte: Das Blatt hätte nichts mehr zu zeigen.
-      const open = sheetItemIdRef.current;
-      if (open !== null && !allItems(result.menu).some((item) => item.id === open)) {
-        sheetItemIdRef.current = null;
-        pendingFocusRef.current = { key: PAGE_TITLE_KEY, untilLoad: false };
-        setSheetItemId(null);
-        setArchiveAsk(null);
-        setLegalAsk(null);
-        setItemDraft(null);
-        setDraftOpen(false);
-        say('Dieses Gericht steht nicht mehr auf der Karte.');
+  // Die gelesene Karte; `null`: Sie kam nicht. Hat eine neuere Lesung übernommen, gilt deren Karte: Sie ist mindestens
+  // so neu wie diese.
+  const latestMenuLoadRef = useRef<Promise<OrderingMenu | null> | null>(null);
+  const loadMenu = useCallback((): Promise<OrderingMenu | null> => {
+    const run = readMenu();
+    latestMenuLoadRef.current = run;
+    return run;
+    async function readMenu(): Promise<OrderingMenu | null> {
+      loadSeqRef.current += 1;
+      const seq = loadSeqRef.current;
+      const result = await api.getMenu();
+      if (seq !== loadSeqRef.current) {
+        const newer = latestMenuLoadRef.current;
+        return newer === null || newer === run ? null : newer;
       }
-    } else if (result.status === 'session_expired') {
-      onSessionExpiredRef.current();
-    } else {
-      setMenuState((current) => (current.kind === 'ready' ? current : { kind: 'failed' }));
+      if (result.status === 'ok') {
+        // Ein Fokuswunsch, der auf diese Lesung gewartet hat, gilt noch für das nächste Zeichnen, dann verfällt er.
+        const pending = pendingFocusRef.current;
+        if (pending?.untilLoad === true) pendingFocusRef.current = { ...pending, untilLoad: false };
+        setMenuState({ kind: 'ready', menu: result.menu, loadedAt: nowRef.current() });
+        // Das Gericht ist inzwischen nicht mehr auf der Karte: Das Blatt hätte nichts mehr zu zeigen.
+        const open = sheetItemIdRef.current;
+        if (open !== null && !allItems(result.menu).some((item) => item.id === open)) {
+          sheetItemIdRef.current = null;
+          pendingFocusRef.current = { key: PAGE_TITLE_KEY, untilLoad: false };
+          setSheetItemId(null);
+          setArchiveAsk(null);
+          setLegalAsk(null);
+          setItemDraft(null);
+          setDraftOpen(false);
+          say('Dieses Gericht steht nicht mehr auf der Karte.');
+        }
+        return result.menu;
+      }
+      if (result.status === 'session_expired') {
+        onSessionExpiredRef.current();
+      } else {
+        setMenuState((current) => (current.kind === 'ready' ? current : { kind: 'failed' }));
+      }
+      return null;
     }
   }, [api, say]);
 
@@ -779,10 +811,67 @@ export function OwnerShell({
       );
     } else if (change.kind === 'restore' && outcome.status !== 'session_expired') {
       say(extraFailureText(outcome));
+    } else if (sheetItemIdRef.current !== item.id && outcome.status !== 'session_expired') {
+      // Das Blatt ist zu, die Meldung am Formular sähe niemand.
+      say(extraFailureText(outcome));
     }
     // Auch nach einem unklaren Ausgang: Der Stand des Servers zeigt, ob es angekommen ist.
     void load();
     return outcome;
+  };
+
+  // Pflicht-Auswahl (ADR 0055): Gruppe oder Option anlegen, ändern, entfernen oder übernehmen, im selben Takt wie
+  // jede andere Änderung. Gilt für sich ab dem Speichern; das Blatt bleibt offen und zeigt danach die neue Karte. Die
+  // Sperre hält bis nach dem Neuladen: Sonst gäbe es einen Moment mit offenem Formular, freiem Knopf und alter Karte.
+  // `null`: Es läuft schon eine Änderung.
+  const runChoice = async (
+    item: OrderingMenuItem,
+    change: ChoiceChange,
+  ): Promise<ChoiceResult | null> => {
+    const send = (): Promise<ChoiceOutcome> => {
+      switch (change.kind) {
+        case 'create-group':
+          return api.createChoiceGroup(item.id, change.body);
+        case 'rename-group':
+          return api.renameChoiceGroup(change.groupId, change.name);
+        case 'remove-group':
+          return api.removeChoiceGroup(change.groupId);
+        case 'create-choice':
+          return api.createChoice(change.groupId, change.body);
+        case 'update-choice':
+          return api.updateChoice(change.choiceId, change.body);
+        case 'remove-choice':
+          return api.removeChoice(change.choiceId);
+        case 'copy':
+          return api.copyChoiceGroups(item.id, {
+            from_item_id: change.from.id,
+            idempotency_key: change.key,
+          });
+      }
+    };
+    const done = await runItem(item.id, async () => {
+      const answer = await send();
+      // Was danach dasteht, kommt aus der Karte; auch nach einem unklaren Ausgang zeigt sie, ob es ankam.
+      const menu = answer.status === 'session_expired' ? null : await loadMenu();
+      return { status: answer.status, answer, menu };
+    });
+    if (done === null) return null;
+    // `null`: Die neue Karte kam nicht; das Blatt zeigt noch den alten Stand.
+    const fresh =
+      done.menu === null ? undefined : allItems(done.menu).find((i) => i.id === item.id);
+    // Das Gericht steht nicht mehr auf der Karte: Das Blatt schließt sich, und `loadMenu` hat es schon angesagt.
+    if (done.menu !== null && fresh === undefined) return { outcome: done.answer, groups: null };
+    const groups = fresh?.choice_groups ?? null;
+    const outcome = removedAfterAll(change, done.answer, groups);
+    if (outcome.status === 'ok') {
+      say(groups === null ? SAVED_WITHOUT_RELOAD : choiceSavedText(change, outcome, groups));
+    } else if (outcome.status === 'not_found') {
+      say(GONE);
+    } else if (sheetItemIdRef.current !== item.id && outcome.status !== 'session_expired') {
+      // Das Blatt ist zu, die Meldung am Formular sähe niemand.
+      say(choiceFailureText(outcome));
+    }
+    return { outcome, groups };
   };
 
   const createItem = async (body: CreateMenuItemBody): Promise<CreateItemOutcome | null> => {
@@ -1293,6 +1382,8 @@ export function OwnerShell({
           onSave={(plan) => savePlan(sheetItem, plan)}
           onAskArchive={() => setArchiveAsk({ error: null })}
           onExtra={(change) => runExtra(sheetItem, change)}
+          onChoice={(change) => runChoice(sheetItem, change)}
+          choiceSources={choiceSourcesFor(menu, sheetItem.id)}
           draft={itemDraft}
           onDraft={setItemDraft}
           initialFailure={sheetFailure}

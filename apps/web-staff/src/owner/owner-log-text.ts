@@ -107,6 +107,17 @@ function extraAt(option: string | null, item: string | null, inner = false): str
   return `${extra} bei ${item ?? GONE.itemAfterAt}`;
 }
 
+// „Wahlgruppe Nudelsorte bei Pasta“ (ADR 0055); fehlt ein Name, steht die Art da.
+function groupAt(group: string | null, item: string | null): string {
+  return `${group === null ? 'Eine Wahlgruppe' : `Wahlgruppe ${group}`} bei ${item ?? GONE.itemAfterAt}`;
+}
+
+// „Option Penne in Nudelsorte bei Pasta“.
+function choiceAt(choice: string | null, group: string | null, item: string | null): string {
+  const what = choice === null ? 'Eine Option' : `Option ${choice}`;
+  return `${what} in ${group ?? 'einer Wahlgruppe'} bei ${item ?? GONE.itemAfterAt}`;
+}
+
 // „Größe Party bei Pizza“; fehlt ein Name, steht die Art da. Der Name ist der heutige (ADR 0052).
 function sizeAt(size: string | null, category: string | null): string {
   return `${size === null ? 'Eine Größe' : `Größe ${size}`} bei ${category ?? 'einer Kategorie'}`;
@@ -224,6 +235,36 @@ export function ownerLogText(change: OwnerLogChange): string {
       return `${extraAt(change.option, change.item)} entfernt`;
     case 'menu_option.restored':
       return `${extraAt(change.option, change.item)} wiederhergestellt`;
+    case 'menu_choice_group.created': {
+      const choices = change.choices.map(
+        (c) => `${c.choice ?? 'eine Option'} ${formatCents(c.surcharge_cents)}`,
+      );
+      const how =
+        change.from_item === undefined
+          ? 'angelegt'
+          : `übernommen von ${change.from_item ?? GONE.itemAfterAt}`;
+      return `${groupAt(change.group, change.item)} ${how}: ${choices.join(', ')}`;
+    }
+    case 'menu_choice_group.renamed':
+      return `${groupAt(change.group, change.item)} umbenannt`;
+    case 'menu_choice_group.archived':
+      return `${groupAt(change.group, change.item)} entfernt`;
+    case 'menu_choice.created':
+      return `${choiceAt(change.choice, change.group, change.item)} angelegt: ${formatCents(change.surcharge_cents)}`;
+    case 'menu_choice.updated': {
+      const parts = [
+        ...(change.name_changed ? ['umbenannt'] : []),
+        ...(change.surcharge_from_cents === change.surcharge_to_cents
+          ? []
+          : [
+              `Aufpreis ${formatCents(change.surcharge_from_cents)} auf ${formatCents(change.surcharge_to_cents)}`,
+            ]),
+      ];
+      const what = parts.length === 0 ? '' : `: ${parts.join(', ')}`;
+      return `${choiceAt(change.choice, change.group, change.item)} geändert${what}`;
+    }
+    case 'menu_choice.archived':
+      return `${choiceAt(change.choice, change.group, change.item)} entfernt`;
     case 'menu_category.created':
       return change.category === null
         ? `${GONE.category} angelegt`
