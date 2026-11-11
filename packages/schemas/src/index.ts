@@ -27,6 +27,10 @@ export {
   type EventDispatchStatus,
   EventDispatchSchema,
   type EventDispatch,
+  DispatchErrorCodeSchema,
+  type DispatchErrorCode,
+  DispatchedEventSchema,
+  type DispatchedEvent,
 } from './event-dispatch.js';
 
 // Speisekarte und Preisrechnung
