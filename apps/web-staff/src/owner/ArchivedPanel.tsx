@@ -4,8 +4,9 @@ import { ActButton } from './ActButton';
 import { pricesText } from './menu-text';
 
 // Abschnitt „Von der Karte genommen“ (Prototyp inhaber-speisekarte): zugeklappt nur mit der Anzahl, aufgeklappt je
-// Gericht Nummer, Name, Preise, Tag und „Wiederherstellen“. Der Kopf mit dem Knopf bleibt immer stehen, damit der
-// Fokus nach dem Wiederherstellen einen Platz hat.
+// Gericht Nummer, Name, Preise, Tag und „Wiederherstellen“; ein Gericht ohne Preis (seine Größen wurden entfernt, ADR
+// 0054) bekommt erst einen („Preis eintragen“) und kommt dann zurück. Der Kopf mit dem Knopf bleibt immer stehen, damit
+// der Fokus nach dem Wiederherstellen einen Platz hat.
 
 export const ARCHIVE_TOGGLE_KEY = 'archtoggle';
 
@@ -30,6 +31,7 @@ export function ArchivedPanel({
   why,
   onToggle,
   onRestore,
+  onPrice,
   onBlocked,
 }: {
   readonly state: ArchivedState;
@@ -38,6 +40,7 @@ export function ArchivedPanel({
   readonly why: string | null;
   readonly onToggle: () => void;
   readonly onRestore: (item: ArchivedMenuItem) => void;
+  readonly onPrice: (item: ArchivedMenuItem) => void;
   readonly onBlocked: (why: string) => void;
 }) {
   const headingId = useId();
@@ -75,19 +78,36 @@ export function ArchivedPanel({
                     <b>
                       {item.item_number === null ? item.name : `${item.item_number} · ${item.name}`}
                     </b>
-                    <span>{pricesText(item.variants)}</span>
+                    <span>
+                      {item.variants.length === 0
+                        ? 'Ohne Preis: Erst einen eintragen, dann kommt es zurück.'
+                        : pricesText(item.variants)}
+                    </span>
                     <span>{`Von der Karte genommen am ${dayOf(item.archived_at, timezone)}`}</span>
                   </div>
                   <div className="setrow__acts">
-                    <ActButton
-                      label="Wiederherstellen"
-                      srLabel={item.name}
-                      why={why}
-                      focusKey={`restore-${item.id}`}
-                      counts={() => true}
-                      onBlocked={onBlocked}
-                      onPress={() => onRestore(item)}
-                    />
+                    {item.variants.length === 0 ? (
+                      <ActButton
+                        label="Preis eintragen"
+                        srLabel={item.name}
+                        popup
+                        why={why}
+                        focusKey={`price-${item.id}`}
+                        counts={() => true}
+                        onBlocked={onBlocked}
+                        onPress={() => onPrice(item)}
+                      />
+                    ) : (
+                      <ActButton
+                        label="Wiederherstellen"
+                        srLabel={item.name}
+                        why={why}
+                        focusKey={`restore-${item.id}`}
+                        counts={() => true}
+                        onBlocked={onBlocked}
+                        onPress={() => onRestore(item)}
+                      />
+                    )}
                   </div>
                 </li>
               ))}

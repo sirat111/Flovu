@@ -228,6 +228,8 @@ function fakeApi(options: FakeOptions = {}) {
     updateChoice: () => Promise.resolve({ status: 'unclear' }),
     removeChoice: () => Promise.resolve({ status: 'unclear' }),
     copyChoiceGroups: () => Promise.resolve({ status: 'unclear' }),
+    assignPriceSize: () => Promise.resolve({ status: 'unclear' }),
+    setSinglePrice: () => Promise.resolve({ status: 'unclear' }),
     removeSizePrice: (id, sizeId) => {
       calls.removeSizePrice.push({ id, sizeId });
       const special = options.removeSizePrice?.();
@@ -581,7 +583,7 @@ describe('Speisekarte: Preis je Größe der Kategorie', () => {
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Speichern' }));
     expect(
       await within(sheet()).findByText(
-        'Ein Gericht mit Preisen je Größe bleibt in seiner Kategorie.',
+        'Getränke (erfunden) hat keine Größen. Ein Gericht mit Preisen je Größe kann dort nicht hin.',
       ),
     ).toBeTruthy();
   });

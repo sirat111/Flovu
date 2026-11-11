@@ -130,7 +130,8 @@ describe('moving a dish while its categories change', () => {
       await release.wait;
       return result;
     });
-    await done.wait;
+    // Wirft der erste Befehl, wird der Lauf sofort rot, statt auf sein Halten zu warten.
+    await Promise.race([done.wait, running.then(() => undefined)]);
     const waiting = started(tenant.id, second);
     try {
       await untilWaitingOnLock(await waiting.pid);

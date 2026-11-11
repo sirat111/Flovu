@@ -296,6 +296,8 @@ function fakeApi(options: FakeOptions = {}) {
         return { status: 'ok', groupIds: copied.map((g) => g.id) };
       });
     },
+    assignPriceSize: () => Promise.resolve({ status: 'unclear' }),
+    setSinglePrice: () => Promise.resolve({ status: 'unclear' }),
   };
   return {
     api,

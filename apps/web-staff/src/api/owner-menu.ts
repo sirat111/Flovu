@@ -26,6 +26,7 @@ import {
   type ChangeMenuOptionPricesBody,
   type CreateCategorySizeBody,
   type CreateMenuCategoryBody,
+  type SetMenuItemSinglePriceBody,
   type SetMenuItemSizePriceBody,
   type CreateMenuItemBody,
   type CreateMenuItemIngredientBody,
@@ -57,8 +58,9 @@ type Rejection =
   | { readonly status: 'item_number_taken' }
   // Der Schlüssel gehört schon zu einer anderen Änderung: Es wurde nichts geschrieben, ein neuer Schlüssel hilft.
   | { readonly status: 'idempotency_key_reused' }
-  // Die bestätigte Warnung zeigte einen anderen Stand als den gespeicherten: Es wurde nichts geschrieben.
-  | { readonly status: 'confirmation_stale' }
+  // Die bestätigte Warnung zeigte einen anderen Stand als den gespeicherten: Es wurde nichts geschrieben. Beim Umhängen
+  // eines Gerichts (ADR 0054 Nachtrag) nennt der Server dazu die Preise, die nach heutigem Stand wegfielen.
+  | { readonly status: 'confirmation_stale'; readonly droppedVariantIds?: readonly string[] }
   // Die Kategorie hat noch Gerichte, auch von der Karte genommene: Es wurde nichts entfernt.
   | { readonly status: 'category_not_empty' }
   // Groessen (ADR 0054): zu viele in der Kategorie, Gericht mit Einheitspreis, letzter Preis eines Gerichts, Gericht mit
@@ -75,6 +77,9 @@ type Rejection =
   | { readonly status: 'too_many_choices' }
   | { readonly status: 'last_choice' }
   | { readonly status: 'nothing_to_copy' }
+  // Bepreisen und Umwandeln (ADR 0054 Nachtrag): Das Gericht hat schon einen Preis bzw. keinen Einheitspreis mehr.
+  | { readonly status: 'has_price' }
+  | { readonly status: 'no_single_price' }
   | { readonly status: 'not_found' }
   | { readonly status: 'forbidden' }
   | { readonly status: 'invalid' }
@@ -179,6 +184,10 @@ export interface OwnerMenuApi {
     itemId: string,
     body: CopyMenuChoiceGroupsBody,
   ): Promise<CopyChoiceGroupsOutcome>;
+  // Der Einheitspreis wird Preis dieser Größe der eigenen Kategorie.
+  assignPriceSize(itemId: string, sizeId: string): Promise<ItemCommandOutcome>;
+  // Einheitspreis für ein abgenommenes Gericht ohne Preis, mit den Aufpreisen seiner aktiven Extras.
+  setSinglePrice(itemId: string, body: SetMenuItemSinglePriceBody): Promise<SetSizePriceOutcome>;
 }
 
 const API_BASE = '/api';
@@ -200,6 +209,8 @@ const KNOWN_CONFLICTS = [
   'too_many_choices',
   'last_choice',
   'nothing_to_copy',
+  'has_price',
+  'no_single_price',
 ] as const;
 
 function isTransportFailure(result: { readonly status: string }): result is TransportFailure {
@@ -220,6 +231,9 @@ async function rejectionOf(res: Response): Promise<Rejection> {
       const body = await readParsed(res, MenuConflictResponseSchema);
       if (body?.error === 'would_leave_item_without_price' && body.item_ids !== undefined) {
         return { status: body.error, itemIds: body.item_ids };
+      }
+      if (body?.error === 'confirmation_stale' && body.dropped_variant_ids !== undefined) {
+        return { status: body.error, droppedVariantIds: body.dropped_variant_ids };
       }
       const known = KNOWN_CONFLICTS.find((code) => code === body?.error);
       return known === undefined ? UNCLEAR : { status: known };
@@ -510,6 +524,20 @@ export function createOwnerMenuApi(
           return parsed === undefined ? UNCLEAR : { status: 'ok', groupIds: parsed.groupIds };
         },
       );
+    },
+
+    assignPriceSize(itemId, sizeId) {
+      return itemCommand(item(itemId, 'single-price/size'), { size_id: sizeId });
+    },
+
+    setSinglePrice(itemId, body) {
+      return post<SetSizePriceOutcome>(item(itemId, 'single-price'), body, async (res) => {
+        if (res.status !== 200) return rejectionOf(res);
+        const parsed = await readParsed(res, SetMenuItemSizePriceResponseSchema);
+        return parsed === undefined
+          ? UNCLEAR
+          : { status: 'ok', changed: parsed.changed, variantId: parsed.variantId };
+      });
     },
   };
 }

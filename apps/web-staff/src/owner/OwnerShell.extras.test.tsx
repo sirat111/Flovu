@@ -205,6 +205,8 @@ function fakeApi(options: FakeOptions = {}) {
     updateChoice: () => Promise.resolve({ status: 'unclear' }),
     removeChoice: () => Promise.resolve({ status: 'unclear' }),
     copyChoiceGroups: () => Promise.resolve({ status: 'unclear' }),
+    assignPriceSize: () => Promise.resolve({ status: 'unclear' }),
+    setSinglePrice: () => Promise.resolve({ status: 'unclear' }),
   };
   return { api, calls };
 }

@@ -23,9 +23,9 @@ import { assertAffected, isUniqueViolation, TENANT } from './sql-helpers.js';
 // Umhaengen (ADR 0054 Nachtrag): Wechselt ein Gericht mit Groessenpreisen die Kategorie, wandert jeder aktive Preis in
 // die gleichnamige Groesse der neuen Kategorie (ohne Gross/klein); Varianten-ID und Aufpreise bleiben. Ein Preis ohne
 // Gegenstueck wird archiviert, aber nur, wenn die Eingabe genau diese Preise bestaetigt. Sperrreihenfolge wie die
-// Groessen-Befehle: Quell- und Zielkategorie geteilt nach ID, dann das Gericht, dann seine Preise nach ID. Ein
-// gleichzeitiges Entfernen einer Groesse der Quellkategorie wartet so auf den Wechsel oder umgekehrt; der Spaetere
-// sieht den Stand des Frueheren.
+// Groessen-Befehle: die Karte geteilt, Quell- und Zielkategorie geteilt nach ID, dann das Gericht, dann seine Preise
+// nach ID. Ein gleichzeitiges Entfernen einer Groesse der Quell- oder Zielkategorie wartet so auf den Wechsel oder
+// umgekehrt; der Spaetere sieht den Stand des Frueheren.
 
 // Name des partiellen Unique-Index aus Migration 0012 (je Tenant, ohne Gross/klein).
 const ITEM_NUMBER_UNIQUE_INDEX = 'menu_items_tenant_item_number_uq';
@@ -160,9 +160,22 @@ export async function changeMenuItemDetails(
       ? source
       : data.category_id.toLowerCase();
   const categoryChanged = target !== source;
-  // Wegfallende Preise gibt es nur bei einem Wechsel; mit der eigenen Kategorie waeren sie ein Widerspruch.
-  if (!categoryChanged && data.dropped_variant_ids !== undefined) {
-    return { ok: false, error: 'invalid_input' };
+  // Wegfallende Preise gibt es nur bei einem Wechsel. Mit der eigenen Kategorie ist eine Liste nur als Wiederholung
+  // eines schon ausgefuehrten Wechsels stimmig: leer oder nur schon Weggefallenes (der Zielzustand besteht). Ein noch
+  // aktiver oder fremder Preis darin waere ein Widerspruch.
+  const confirmed = [...new Set((data.dropped_variant_ids ?? []).map((id) => id.toLowerCase()))];
+  if (!categoryChanged && confirmed.length > 0) {
+    const gone = await tx.execute<{ n: string | number }>(sql`
+      select count(*) as n from menu_item_variants
+       where tenant_id = ${TENANT} and item_id = ${data.item_id} and archived_at is not null
+         and id in (${sql.join(
+           confirmed.map((id) => sql`${id}`),
+           sql`, `,
+         )})
+    `);
+    if (Number(gone.rows[0]?.n ?? 0) !== confirmed.length) {
+      return { ok: false, error: 'invalid_input' };
+    }
   }
   if (categoryChanged && !(await lockCategories(tx, [source, target]))) {
     return { ok: false, error: 'not_found' };

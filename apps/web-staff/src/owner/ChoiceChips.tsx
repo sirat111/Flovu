@@ -9,12 +9,20 @@ export function ChoiceChips<T extends string>({
   isOn,
   onPick,
   hint,
+  idOf,
+  lockedWhy = null,
+  onBlocked,
 }: {
   readonly title: string;
   readonly options: readonly { readonly id: T; readonly label: string }[];
   readonly isOn: (id: T) => boolean;
   readonly onPick: (id: T) => void;
   readonly hint?: ReactNode;
+  // Gesetzt: Jeder Chip hat diese ID, etwa damit der Fokus nach einer Rückfrage dorthin zurückfindet.
+  readonly idOf?: (id: T) => string;
+  // Gesetzt: Gerade lässt sich nichts wählen; ein Tipp nennt den Grund (nie stumm gesperrt).
+  readonly lockedWhy?: string | null;
+  readonly onBlocked?: (why: string) => void;
 }) {
   const titleId = useId();
   return (
@@ -26,13 +34,21 @@ export function ChoiceChips<T extends string>({
           return (
             <button
               key={option.id}
+              id={idOf?.(option.id)}
               type="button"
               className="btn"
               aria-pressed={on}
-              onClick={() => onPick(option.id)}
+              aria-disabled={lockedWhy === null ? undefined : true}
+              onClick={() => {
+                if (lockedWhy === null) onPick(option.id);
+                else onBlocked?.(lockedWhy);
+              }}
             >
               {on ? <TickIcon /> : null}
               {option.label}
+              {lockedWhy === null ? null : (
+                <span className="visually-hidden">. Gesperrt. {lockedWhy}</span>
+              )}
             </button>
           );
         })}

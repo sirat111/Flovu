@@ -74,9 +74,10 @@
     return `<button type="button" class="btn" data-act="${act}" ${attrs} data-focus-key="${esc(key)}" aria-pressed="${Boolean(on)}"${why ? ` aria-disabled="true" data-why="${esc(why)}"` : ''}>${on ? I('check') : ''}${esc(label)}${why ? `<span class="visually-hidden">. Gesperrt. ${esc(why)}</span>` : ''}</button>`;
   };
 
-  const field = ({ id, label, value = '', hint, error, opt, type = 'text', inputmode, bind, area = false, maxlength, describedBy }) => {
+  // `readonly`: sichtbar und vorlesbar, aber gerade nicht änderbar (etwa während einer Rückfrage).
+  const field = ({ id, label, value = '', hint, error, opt, type = 'text', inputmode, bind, area = false, maxlength, describedBy, readonly = false }) => {
     const desc = [hint && `${id}-hint`, error && `${id}-err`, describedBy].filter(Boolean).join(' ');
-    const common = `class="field__input${area ? ' field__input--area' : ''}" id="${id}" data-focus-key="${id}" data-bind="${bind ?? id}"${maxlength ? ` maxlength="${maxlength}"` : ''}${desc ? ` aria-describedby="${desc}"` : ''}${error ? ' aria-invalid="true"' : ''}`;
+    const common = `class="field__input${area ? ' field__input--area' : ''}" id="${id}" data-focus-key="${id}" data-bind="${bind ?? id}"${maxlength ? ` maxlength="${maxlength}"` : ''}${desc ? ` aria-describedby="${desc}"` : ''}${error ? ' aria-invalid="true"' : ''}${readonly ? ' readonly aria-readonly="true"' : ''}`;
     return `<div class="field">
       <label class="field__label" for="${id}">${esc(label)}${opt ? ' <span class="field__opt">· freiwillig</span>' : ''}</label>
       ${area ? `<textarea ${common} rows="2">${esc(value)}</textarea>` : `<input ${common} type="${type}"${inputmode ? ` inputmode="${inputmode}"` : ''} value="${esc(value)}" autocomplete="off" />`}

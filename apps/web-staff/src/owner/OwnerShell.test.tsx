@@ -202,6 +202,8 @@ function fakeApi(options: FakeOptions = {}) {
     updateChoice: async () => ({ status: 'unclear' }),
     removeChoice: async () => ({ status: 'unclear' }),
     copyChoiceGroups: async () => ({ status: 'unclear' }),
+    assignPriceSize: async () => ({ status: 'unclear' }),
+    setSinglePrice: async () => ({ status: 'unclear' }),
     // Pflege der Gerichte selbst prüft OwnerShell.items.test.tsx; hier nur eine leere Liste ohne Abgenommenes.
     getMaintenance: () =>
       Promise.resolve({

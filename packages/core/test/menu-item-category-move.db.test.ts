@@ -447,14 +447,24 @@ describe('moving a dish with size prices', () => {
     expect(JSON.stringify(await detailsEvents(side, d.item))).not.toContain('groß');
   });
 
-  it('refuses prices to drop when the category stays the same', async () => {
+  // Eine Wiederholung nach verlorener Antwort trifft die schon gewechselte Kategorie: Ihre Liste nennt nichts oder nur
+  // schon Weggefallenes, das ist der Zielzustand. Ein noch aktiver Preis in der Liste wäre ein Widerspruch.
+  it('answers a repeated move as done, and refuses an active price to drop in the same category', async () => {
     const d = await dish(a);
     expect(await move(a, d.item, a.pizza, [d.large])).toEqual({
       ok: false,
       error: 'invalid_input',
     });
-    expect(await move(a, d.item, a.pizza, [])).toEqual({ ok: false, error: 'invalid_input' });
+    expect(await move(a, d.item, a.pizza, [])).toEqual({ ok: true, changed: false });
     expect((await variantRows(a, d.item)).every((v) => !v.archived)).toBe(true);
+
+    expect(await move(a, d.item, a.calzone, [d.large])).toEqual({ ok: true, changed: true });
+    expect(await move(a, d.item, a.calzone, [d.large])).toEqual({ ok: true, changed: false });
+    expect(await move(a, d.item, a.calzone, [d.small])).toEqual({
+      ok: false,
+      error: 'invalid_input',
+    });
+    expect(await detailsEvents(a, d.item)).toHaveLength(1);
   });
 
   it('treats a dish or a category of another restaurant as unknown', async () => {

@@ -102,6 +102,7 @@ interface PriceFieldSpec {
   readonly wrong: boolean;
   readonly onChange: (text: string) => void;
   readonly onEnter: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
+  readonly readOnly?: boolean;
 }
 
 type Form =
@@ -145,6 +146,8 @@ export interface ExtrasSectionProps {
   readonly fieldIdOf: (optionId: string, variantId: string) => string;
   // Grund, warum gerade kein Extra geöffnet werden kann, weil ein anderes Formular des Blatts offen ist.
   readonly otherFormWhy: string | null;
+  // Gesetzt: Die Aufpreise der Extras stehen fest (die Kategorie wechselt gerade).
+  readonly surchargesLocked?: boolean;
 }
 
 // Ein Aufpreisfeld; die Beschriftung nennt Vorlesern auch das Extra.
@@ -164,9 +167,13 @@ function SurchargeField(spec: PriceFieldSpec) {
         enterKeyHint="done"
         autoComplete="off"
         value={spec.value}
+        readOnly={spec.readOnly}
+        aria-readonly={spec.readOnly === true ? true : undefined}
         aria-invalid={spec.wrong ? true : undefined}
         aria-describedby={spec.wrong ? `${spec.id}-err` : undefined}
-        onChange={(event) => spec.onChange(event.target.value)}
+        onChange={(event) => {
+          if (spec.readOnly !== true) spec.onChange(event.target.value);
+        }}
         onKeyDown={spec.onEnter}
       />
       {spec.wrong ? (
@@ -208,6 +215,7 @@ export function ExtrasSection({
   onFieldKey,
   fieldIdOf,
   otherFormWhy,
+  surchargesLocked = false,
 }: ExtrasSectionProps) {
   const baseId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -510,6 +518,7 @@ export function ExtrasSection({
                       onEnter={onFieldKey}
                       value={extraPriceText(item, values, option.id, variant.id)}
                       wrong={invalid.has(key)}
+                      readOnly={surchargesLocked}
                       onChange={(text) => onValue(key, text)}
                     />
                   );

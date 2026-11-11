@@ -452,3 +452,28 @@ describe('ownerLogText for a single price turned into a size', () => {
     );
   });
 });
+
+describe('ownerLogText for a move that dropped prices', () => {
+  it('names the sizes whose price fell away, or that one did', () => {
+    expect(
+      sentence({
+        type: 'menu_item.details_changed',
+        item: 'Pizza Salami',
+        name_changed: false,
+        item_number_changed: false,
+        category_changed: true,
+        dropped_sizes: ['groß', 'Party'],
+      }),
+    ).toBe('Angaben von Pizza Salami geändert: Kategorie; Preis für groß und Party entfernt');
+    expect(
+      sentence({
+        type: 'menu_item.details_changed',
+        item: 'Pizza Salami',
+        name_changed: false,
+        item_number_changed: false,
+        category_changed: true,
+        dropped_sizes: [null],
+      }),
+    ).toBe('Angaben von Pizza Salami geändert: Kategorie; Preis für eine Größe entfernt');
+  });
+});

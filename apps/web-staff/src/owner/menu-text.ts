@@ -26,6 +26,12 @@ export function pricesText(variants: readonly Size[]): string {
   return variants.map((v) => `${v.name} ${formatCents(v.price_cents)}`).join(' · ');
 }
 
+// „A“, „A und B“, „A, B und C“.
+export function listText(parts: readonly string[]): string {
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} und ${parts.at(-1) ?? ''}`;
+}
+
 // Beschriftung des Preisfelds einer Größe: „Klein in €“, ohne Größen „Preis in €“.
 export function priceLabel(name: string, single: boolean): string {
   if (single) return 'Preis in €';
