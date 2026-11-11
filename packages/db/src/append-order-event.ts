@@ -13,6 +13,9 @@ import type { Tx } from './pool.js';
 //  - idempotency-Unique: die Aktion gab es schon → wirkungslos, kein Fehler; das vorhandene Ereignis
 //    als `already_recorded` zurueckgeben, ohne eine seq zu verbrauchen. Gehoert der Schluessel zu einem
 //    anderen Ereignis, ist es keine Wiederholung: `idempotency_key_reused`, nichts geschrieben.
+//
+// Jedes neu aufgezeichnete Ereignis bekommt in derselben Transaktion seine Outbox-Zeile in
+// `event_dispatch` (Zustand `pending`), die der Verteiler den Modulen zustellt (ADR 0056).
 
 export type AppendOrderEventResult =
   | { readonly status: 'recorded'; readonly id: string; readonly seq: number | null }
@@ -124,6 +127,12 @@ export async function appendOrderEvent(
       `);
       const row = res.rows[0];
       if (row === undefined) throw new Error('appendOrderEvent: insert returned no row');
+      // Outbox-Zeile im selben Savepoint (ADR 0056): Log und Outbox entstehen zusammen oder gar
+      // nicht, damit der Verteiler kein Ereignis verpasst. Nur neue Ereignisse, keine Wiederholungen.
+      await sp.execute(sql`
+        insert into event_dispatch (tenant_id, event_id)
+        values (current_setting('app.tenant_id')::uuid, ${row.id})
+      `);
       return { status: 'recorded', id: row.id, seq: normalizeSeq(row.seq) };
     });
 
