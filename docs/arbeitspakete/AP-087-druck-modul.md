@@ -1,7 +1,7 @@
 # AP-087 · Druck-Modul: Bon über Star CloudPRNT (packages/modules/printing)
 
 - **Status:** vorgeschlagen
-- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-11-04
+- **Angelegt:** 2026-11-04 · **Zuletzt geändert:** 2026-11-11
 - **Herkunft:** Vorschlag Jarvis, Plan `planner` (Anlass: Auftrag Sirat zu [AP-086](AP-086-nachdruck-heute.md))
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — Ansage steht aus
@@ -18,7 +18,7 @@ Danach druckt fluvo: Bestellungen werden zu Druckaufträgen in einer Warteschlan
 
 **Vorführung:** Eine Lieferung von Hand anlegen, zwei Bons „Station“ und „Fahrer/Kunde“ kommen aus dem echten Drucker. Papier herausnehmen, die Annahme sieht „Bon nicht gedruckt: Papier leer“.
 
-**Nichts wird jetzt gebaut.** Der Star TSP143IV ist bestellt und noch nicht da.
+**Nichts wird ohne Ansage gebaut.** Der Star TSP143IV ist da und am 2026-11-05 geprüft (AP-002).
 
 ## Einordnung
 
@@ -101,18 +101,17 @@ Geprüft am Stand dieses Zweigs, mit Fundstelle. Wird beim Start abgearbeitet, S
 
 ## Braucht von Sirat
 
-Angefragt 2026-11-04. Vor dem Bau beantwortet: F1 bis F4. Die Empfehlungen stammen von Jarvis und `planner`.
+Angefragt 2026-11-04, beantwortet 2026-11-11 (Sirat, Gespräch mit Jarvis), außer F4.
 
-- **F1 · Mehrfach-Nachdruck:** Erstdruck bleibt eindeutig je Exemplar, geänderter Bon je Fassung, Nachdruck eindeutig je Tipp (Idempotenz-Schlüssel) mit höchstens einem offenen Auftrag je Exemplar. Empfehlung: so freigeben, `architect` schreibt es fest.
-- **F2 · Start vor der Lieferung?** S1 bis S8 gehen ohne Gerät, ADR 0039 sagt „nach Lieferung des Geräts“. Empfehlung: erst das Gerät und AP-002, weil S6 sonst auf Annahmen baut; S3 kann vorgezogen werden.
-- **F3 · Ereignis-Weg:** `architect` bekommt den Auftrag für Verteiler samt ADR? Entfällt die Entitlement-Prüfung im ersten Piloten, weil der Druck zur Basis gehört?
-- **F4 · Name auf dem Bon?** FA-06 lässt es offen, setzt ihn an anderer Stelle aber voraus (Stations-Exemplar mit Name, ADR 0008).
-- **F5 · Nach Netz-Rückkehr:** Offene Aufträge automatisch drucken oder verfallen lassen und von Hand nachdrucken? Der handgeschriebene Zettel kann sonst doppeltes Kochen auslösen (ADR 0013). Gleiche Frage bei einem Storno, während der Auftrag noch offen ist.
-- **F6 · Warnung:** Nach wie vielen Sekunden? Reicht eine Anzeige beim Abfragen als „Push in der App“ (FA-06 4a), solange es die Live-Meldung nicht gibt?
-- **F7 · Fehlgeschlagener Erstdruck:** Ist „noch einmal drucken“ ein Nachdruck oder ein neuer Versuch desselben Auftrags?
+- **F1 · Mehrfach-Nachdruck — entschieden:** Dasselbe Exemplar darf beliebig oft nachgedruckt werden. Jeder bewusste Tipp ist ein eigener Nachdruck (Bon „NACHDRUCK“, Eintrag im Verlauf); ein Doppeltipp zählt einmal (Idempotenz-Schlüssel), je Exemplar höchstens ein offener Auftrag. Erstdruck eindeutig je Exemplar, geänderter Bon je Fassung. `architect` schreibt die Eindeutigkeit fest.
+- **F2 · Start vor der Lieferung — erledigt:** Das Gerät ist da und am 2026-11-05 geprüft (AP-002); S9 hat seine Grundlage.
+- **F3 · Ereignis-Weg — entschieden:** `architect` plant den Verteiler samt ADR. Drucken gehört zur Grundausstattung, im Piloten keine Freischalt-Prüfung je Restaurant.
+- **F4 · Bon-Inhalt — entschieden (Sirat 2026-11-11):** Aufbau und Größen am Drucker erprobt ([Bon-Muster](../konzept/oberflaechen/bon/bon-muster.md)), alle Inhalte, Grenzfälle und die Entscheidungen E1–E10 in [Bon-Inhalte](../konzept/oberflaechen/bon/bon-inhalte.md); Name steht drauf. Gedruckt wird als Text mit StarPRNT-Befehlen, nicht als Bild. Neu nötig: Adresse und Telefon des Restaurants als Stammdaten (E10, eigene kleine Scheibe vor S3), KI-Zeit `quoted_minutes` mit der KI-Anbindung (E1).
+- **F5 · Nach Netz-Rückkehr — entschieden:** Ein wartender Auftrag druckt von selbst nach, solange die Annahme noch keine Warnung „Bon nicht gedruckt“ gesehen hat. Nach der Warnung druckt er nur noch per Tipp, damit eine Bestellung mit Handzettel nicht doppelt in die Küche kommt. _Lesart Jarvis, zu bestätigen:_ ein Storno zieht einen noch offenen Auftrag zurück (kein Storno-Bon, ADR 0009).
+- **F6 · Warnung — entschieden:** nach **30 Sekunden** ohne Bestätigung des Druckers (gemessen normal 3–6 s, Abfrage alle 5 s). _Offen:_ ob die Anzeige beim nächsten Abruf der App als „Push“ (FA-06 4a) reicht, solange es die Live-Meldung (AP-067) nicht gibt.
+- **F7 · Fehlgeschlagener Erstdruck — entschieden:** „Noch einmal drucken“ ist ein neuer Versuch desselben Auftrags, der Bon trägt **kein** „NACHDRUCK“; der Verlauf nennt „erneut versucht“ mit Person und Zeit.
 - **F8 · Nachdruck auf dem Bon und im Verlauf:** Entschieden (Sirat 2026-11-04): Der Bon trägt „NACHDRUCK“, damit die Küche nicht doppelt kocht; FA-06 regelt das bisher nur für „GEÄNDERT“ und muss nachgezogen werden. Der von Sirat bestätigte Prototyp zeigt im Verlauf den Namen der Person. Wie der Name in den Lese-Weg kommt, bleibt offen (Punkt 10 oben).
-- **F9 · Mehrere Drucker:** Empfehlung: Modell für mehrere, Pilot mit einem.
-- **AP-002 vorziehen:** Steht auf Rang 5. Empfehlung: Sobald das Gerät da ist, rückt es vor, sonst blockiert es S9.
+- **F9 · Mehrere Drucker — entschieden:** Datenmodell für mehrere Drucker je Restaurant, der Pilot nutzt einen.
 - **Ansage** für den Bau, je Scheibe.
 
 ## Ergebnis
