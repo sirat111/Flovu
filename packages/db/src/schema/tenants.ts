@@ -1,9 +1,23 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, integer, pgTable, text, time, timestamp, uuid } from 'drizzle-orm/pg-core';
 
+// Mindestens ein Zeichen, das kein Leerraum ist — auch kein geschuetztes oder typografisches Leerzeichen, die `\s` in
+// PostgreSQL nicht erfasst (wie delivery_zones_postal_code_ck).
+const NOT_BLANK = '[^\\s\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]';
+
+// Adresse und Telefon des Restaurants: NULL heisst nicht gesetzt, nie ein leerer Text, dieselben Hoechstlaengen wie das
+// Schema. Zweites Netz hinter der Pruefung im Kern, aber nur fuer Leere und Laenge: Zeichenregel und
+// Telefonformat prueft allein der Kern. Feste Spaltennamen aus dieser Datei, keine Eingabe.
+function contactCheck(column: 'street_line' | 'postal_code' | 'city' | 'phone', max: number) {
+  return check(
+    `tenants_${column}_ck`,
+    sql.raw(`${column} is null or (${column} ~ '${NOT_BLANK}' and length(${column}) <= ${max})`),
+  );
+}
+
 // Restaurant (Mandant). `business_day_cutoff` ist die Tagesgrenze in `timezone`: alles davor zaehlt
 // zum Vortag. Zeitraster und Hervorhebung sind Einstellungen je Restaurant, die nur der Inhaber umstellt
-// (ADR 0019); die Laufzeitrolle liest sie nur.
+// (ADR 0019); die Laufzeitrolle liest sie nur. Adresse und Telefon (Bon-Fuss) pflegt ebenfalls nur der Inhaber.
 export const tenants = pgTable(
   'tenants',
   {
@@ -20,6 +34,10 @@ export const tenants = pgTable(
     // Abhol-Zeitwert: bei Abholung und Mitnehmen vorausgewählt, wie der Wert der Zone bei einer Lieferung.
     pickupTimeMinutes: integer('pickup_time_minutes').notNull().default(20),
     preorderHighlightMinutes: integer('preorder_highlight_minutes').notNull().default(30),
+    streetLine: text('street_line'),
+    postalCode: text('postal_code'),
+    city: text('city'),
+    phone: text('phone'),
   },
   () => [
     check(
@@ -32,5 +50,9 @@ export const tenants = pgTable(
     ),
     check('tenants_pickup_time_minutes_ck', sql`pickup_time_minutes > 0`),
     check('tenants_preorder_highlight_ck', sql`preorder_highlight_minutes >= 0`),
+    contactCheck('street_line', 200),
+    contactCheck('postal_code', 20),
+    contactCheck('city', 100),
+    contactCheck('phone', 50),
   ],
 );

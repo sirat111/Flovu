@@ -58,7 +58,7 @@ const DEFAULTS = {
   create: OK,
   grant: OK,
   restore: OK,
-  catalogue: { ...OK, stdout: '0|34|f|0|0|INSERT,SELECT||SELECT|pickup_time_minutes:UPDATE|\n' },
+  catalogue: { ...OK, stdout: '0|34|f|0|0|INSERT,SELECT||SELECT|city:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|\n' },
   probe: { ...OK, stderr: 'NOTICE:  tenant_context_required\n' },
   migrationSource: { ...OK, stdout: '42|1794400000000\n' },
   migrationTarget: { ...OK, stdout: '42|1794400000000\n' },
@@ -173,13 +173,13 @@ describe('restoreCheck', () => {
   });
 
   it('drops the restore database when a check fails', async () => {
-    const docker = fakeDocker({ catalogue: { stdout: '2|34|f|0|0|INSERT,SELECT||SELECT|pickup_time_minutes:UPDATE|orders,tenants\n' } });
+    const docker = fakeDocker({ catalogue: { stdout: '2|34|f|0|0|INSERT,SELECT||SELECT|city:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|orders,tenants\n' } });
     await expect(restoreCheck(context(docker), [])).rejects.toThrow(/orders, tenants/);
     expect(docker.steps).toContain('drop');
   });
 
   it('drops a failed copy even with --keep', async () => {
-    const docker = fakeDocker({ catalogue: { stdout: '2|34|f|0|0|INSERT,SELECT||SELECT|pickup_time_minutes:UPDATE|orders,tenants\n' } });
+    const docker = fakeDocker({ catalogue: { stdout: '2|34|f|0|0|INSERT,SELECT||SELECT|city:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|orders,tenants\n' } });
     await expect(restoreCheck(context(docker), ['--keep'])).rejects.toThrow(/Abbruch/);
     expect(docker.steps).toContain('drop');
   });
@@ -286,7 +286,7 @@ describe('restoreCheck', () => {
   });
 
   it('fails when the runtime role may do more than SELECT and INSERT on order_events', async () => {
-    for (const stdout of ['0|34|f|0|0|DELETE,INSERT,SELECT||SELECT|pickup_time_minutes:UPDATE|\n', '0|34|f|0|0|INSERT,SELECT|UPDATE|SELECT|pickup_time_minutes:UPDATE|\n']) {
+    for (const stdout of ['0|34|f|0|0|DELETE,INSERT,SELECT||SELECT|city:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|\n', '0|34|f|0|0|INSERT,SELECT|UPDATE|SELECT|city:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|\n']) {
       const docker = fakeDocker({ catalogue: { stdout } });
       await expect(restoreCheck(context(docker), [])).rejects.toThrow(/order_events/);
       expect(docker.steps).toContain('drop');
@@ -295,8 +295,8 @@ describe('restoreCheck', () => {
 
   it('fails when the runtime role may do more on tenants than read and set the pickup time', async () => {
     for (const stdout of [
-      '0|34|f|0|0|INSERT,SELECT||INSERT,SELECT|pickup_time_minutes:UPDATE|\n',
-      '0|34|f|0|0|INSERT,SELECT||SELECT|name:UPDATE,pickup_time_minutes:UPDATE|\n',
+      '0|34|f|0|0|INSERT,SELECT||INSERT,SELECT|city:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|\n',
+      '0|34|f|0|0|INSERT,SELECT||SELECT|city:UPDATE,name:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|\n',
     ]) {
       const docker = fakeDocker({ catalogue: { stdout } });
       await expect(restoreCheck(context(docker), [])).rejects.toThrow(/tenants/);
@@ -305,7 +305,7 @@ describe('restoreCheck', () => {
   });
 
   it('fails when a superuser or the runtime role owns objects', async () => {
-    for (const stdout of ['0|34|f|1|0|INSERT,SELECT||SELECT|pickup_time_minutes:UPDATE|\n', '0|34|f|0|1|INSERT,SELECT||SELECT|pickup_time_minutes:UPDATE|\n']) {
+    for (const stdout of ['0|34|f|1|0|INSERT,SELECT||SELECT|city:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|\n', '0|34|f|0|1|INSERT,SELECT||SELECT|city:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE|\n']) {
       const docker = fakeDocker({ catalogue: { stdout } });
       await expect(restoreCheck(context(docker), [])).rejects.toThrow(/Abbruch/);
       expect(docker.steps).toContain('drop');

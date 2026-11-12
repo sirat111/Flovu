@@ -188,6 +188,12 @@ export {
   type SetPickupTimeResult,
 } from './delivery-zone-commands.js';
 export { readDeliveryZones, type ReadDeliveryZonesOptions } from './delivery-zone-reads.js';
+// Profil des Restaurants: Name, Zeitzone, Adresse und Telefon (Bon-Fuss)
+export {
+  readTenantProfile,
+  setTenantContact,
+  type SetTenantContactResult,
+} from './tenant-profile.js';
 // Pflege der Oeffnungszeiten und der datierten Ausnahmen (FA-18, Q47)
 export {
   openingWindowIssues,
