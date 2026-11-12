@@ -1,6 +1,6 @@
 # Bon-Muster · Was auf dem Bon steht
 
-- **Status:** Entwurf zur Durchsicht mit Sirat — nicht abgenommen
+- **Status:** Aufbau und Größen von Sirat am Drucker bestätigt (Testdruck 2026-11-11, danach nur Datum und Minuten bei sofortiger Bestellung entfernt); die Text-Muster der Sonderfälle werden mit AP-126 zu Tests
 - **Stand:** 2026-11-11
 - **Gehört zu:** [AP-087](../../../arbeitspakete/AP-087-druck-modul.md) (F4, Scheibe S3 `renderReceipt`) · [FA-06](../../anwendungsfaelle/FA-06-bon-druck.md) · [ADR 0008](../../../decisions/0008-fahrer-teil-spaeter-zwei-bons.md), [0009](../../../decisions/0009-storno-ohne-bon-annahmestopp-statt-bestellschluss.md), [0010](../../../decisions/0010-bon-nach-quittierung-hier-essen-raus-nie-abgeholt.md), [0022](../../../decisions/0022-bestellung-aendern-fassungen-spaltengrant.md), [0039](../../../decisions/0039-druckweg-star-tsp143iv-cloudprnt.md), [0046](../../../decisions/0046-gesamtpreis-von-hand.md)
 
@@ -36,7 +36,7 @@ Das Bild ist 1:1 in Druckpunkten des Star TSP143IV gezeichnet: 80 mm Papier, 72 
 
 **Befund am Gerät (Sirat 2026-11-11):** Als Bild gedruckt ist der Bon zu klein und zu blass, große schwarze Flächen werden grau. In der eingebauten Druckerschrift (StarPRNT-Befehle) druckt er kräftig und gut lesbar. **Der Bon wird deshalb als Text mit Druckbefehlen gebaut, nicht als Bild;** nur das Logo bleibt eine kleine Rastergrafik. Weiß auf schwarz (`ESC 4`) druckt als Befehl sauber.
 
-**Größen (Entwurf, am Gerät gedruckt 2026-11-11, Sirats Urteil steht aus):** groß (doppelt breit und hoch, fett) nur Bestellnummer, Bestellart, Vorbestellung, Uhrzeit, Summe und bei Lieferung die Lieferzone; Artikelzeilen doppelt hoch und fett (48 Zeichen, Preis rechts); alles andere in normaler Größe. Alles größer zu drucken war zu groß (Sirat).
+**Größen (am Gerät gedruckt 2026-11-11, von Sirat bestätigt):** groß (doppelt breit und hoch, fett) nur Bestellnummer, Bestellart, Vorbestellung, Uhrzeit, Summe und bei Lieferung die Lieferzone; Artikelzeilen doppelt hoch und fett (48 Zeichen, Preis rechts); alles andere in normaler Größe. Alles größer zu drucken war zu groß (Sirat).
 
 > Die Text-Muster weiter unten stammen aus dem ersten Entwurf mit anderer Reihenfolge. Sie werden nach Sirats Abnahme des Bildes auf diesen Aufbau umgestellt; die Fälle (Notdruck, Geändert, Nachdruck, Adresse fehlt, Preis von Hand, Test) bleiben.
 
