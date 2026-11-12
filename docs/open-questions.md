@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-11-05 · Gepflegt vom Agenten `doc-updater`. (Die Verlaufs-Historie trägt Git.)
+Stand: 2026-11-12 · Gepflegt vom Agenten `doc-updater`. (Die Verlaufs-Historie trägt Git.)
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -171,10 +171,6 @@ Im Piloten-Gerüst läuft die lokale PostgreSQL ohne TLS (nur `127.0.0.1`), in A
 ### Q33 · Eigene Test-DB `fluvo_test` statt lokaler `fluvo` für den Lösch-Schutz
 Der Lösch-Schutz der DB-Tests (`assertLocalTestDatabase`) erlaubt destruktive Operationen auf einer lokalen DB namens `fluvo` **oder** einer, die auf `_test` endet — solange die Entwicklungs-DB `fluvo` heißt, baut das Test-Setup sie mit auf. Sauberer: eigene `fluvo_test`. Braucht eine Änderung in Sirats lokaler `.env` (`PGDATABASE=fluvo_test`) — Agenten fassen `.env` nicht an.
 **Wer:** Sirat (lokale `.env`).
-
-### Q34 · `pnpm test:coverage` soll beide Testprojekte messen
-Misst derzeit nur das Unit-Projekt (`--project unit`); der Kern-Code in `packages/db` (Event-Writer, `withTenant`) fehlt in der Standard-Abdeckungszahl (nur über DB-Tests abgedeckt, Gesamtzahl bisher von Hand, siehe `docs/entwicklung.md`). Folgeaufgabe: beide Projekte messen.
-**Wer:** Entwicklung (nächste passende Scheibe).
 
 ### Q37 · Kategorie-Gruppierung und Varianten im Karten-Leseweg
 `listMenuForOrdering` liefert bewusst nur eine flache Liste aktiver Artikel. Für KI-Prompt, Website und Annahme werden später **Gruppierung nach Kategorie** und **Varianten/Preise je Artikel** gebraucht — mit der jeweiligen Oberfläche, nicht vorab.

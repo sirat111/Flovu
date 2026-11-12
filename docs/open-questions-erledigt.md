@@ -1,6 +1,6 @@
 # Beantwortete Fragen (Archiv der offenen Fragen)
 
-Stand: 2026-10-20 · Gepflegt vom Agenten `doc-updater`.
+Stand: 2026-11-12 · Gepflegt vom Agenten `doc-updater`.
 
 Hier stehen die Fragen aus [open-questions.md](open-questions.md), die mit ✅ / „erledigt" / „geschlossen" markiert sind — mit Datum und Verweis auf das jeweilige ADR. Sie werden **nicht gelöscht**, nur aus der Liste der offenen Fragen ausgelagert. Die **Nummern Qn bleiben unverändert**; neue Fragen bekommen weiterhin in `open-questions.md` die nächste freie Nummer. Teilweise beantwortete Fragen (z. B. Q1, Q11) bleiben in `open-questions.md`.
 
@@ -76,6 +76,11 @@ Zu klären als **eine** Frage mit Unterpunkten:
 **Wer:** Sirat (erledigt); ausarbeiten in K3/K10 (FA-16).
 
 ---
+
+### Q34 · `pnpm test:coverage` soll beide Testprojekte messen ✅ erledigt (2026-11-12, AP-131)
+**Frage:** `pnpm test:coverage` maß nur das Unit-Projekt (`--project unit`); der Kern-Code in `packages/db` (Event-Writer, `withTenant`) fehlte in der Standard-Abdeckungszahl, die Gesamtzahl gab es nur von Hand.
+**Erledigt (AP-131, 2026-11-12):** `pnpm test:coverage` misst alle drei Testprojekte (`unit`, `db`, `web-staff`) über Backend und Tablet-App und braucht dafür die laufende Datenbank. Umfang und Schwellen stehen in `vitest.config.ts` (`coverage`), die gemessenen Zahlen in `docs/entwicklung.md`. Die Messung ist nicht Teil von `pnpm check`.
+**Wer:** Entwicklung — erledigt.
 
 ### Q35 · Obergrenze für Menge und Preis an der Bestellgrenze ✅ beantwortet (Sirat, 2026-10-06, AP-019)
 **Warum wichtig:** Die reine Preisrechnung (`priceLine` = `unit_price_cents × quantity`) und die Karten-Preise haben in AP-018 **keine Obergrenze**; ein Überlauf entstünde erst bei unrealistisch großen Werten. Das wurde als Abweichung **akzeptiert** (Sirat, 2026-10-06, zur Vorführung vorgelegt). Die sinnvolle Obergrenze für Menge und Einzelpreis gehört **an die Bestellgrenze** (`createOrder`, Eingangsvalidierung der Position), nicht in die reine Rechenfunktion — dort mit AP-019 setzen (Zod am Eingang, typisierter Fehler).

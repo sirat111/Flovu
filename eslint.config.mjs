@@ -8,6 +8,8 @@ import tseslint from 'typescript-eslint';
 import reactPlugin from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
+import { FROZEN_LIMITS } from './tools/lint-limits/frozen-limits.mjs';
+import { frozenOverrides, sizeLimitConfig } from './tools/lint-limits/lint-limits.mjs';
 
 // Die Oberflaechen-App apps/web-staff bringt ihre eigenen Regeln mit: React-Hooks (richtiger Umgang
 // mit Hooks) und jsx-a11y (Barrierefreiheit). Diese laufen nur auf apps/web-staff, der Rest des Repos
@@ -74,4 +76,9 @@ export default defineConfig(
     // Version wird dieser Pfad uebersprungen.
     settings: { react: { version: '19.3' } },
   },
+  // Größenbremse: Verzweigung und Länge je Funktion im Quellcode, Tests ausgenommen. Dateien, die
+  // bei Einführung darüber lagen, sind auf ihrem Wert eingefroren (tools/lint-limits). Die
+  // eingefrorenen Dateien stehen zuletzt, damit ihr Wert die allgemeine Grenze überschreibt.
+  sizeLimitConfig(),
+  ...frozenOverrides(FROZEN_LIMITS),
 );

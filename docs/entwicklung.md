@@ -104,6 +104,8 @@ pnpm format:check
 pnpm lint
 ```
 
+Zum Lint gehört die **Größenbremse**: Im Quellcode (nicht in Tests, Vorführung und Seed) darf eine Funktion höchstens 20 Verzweigungen (`complexity`) und 150 Zeilen (`max-lines-per-function`, ohne Leer- und Kommentarzeilen) haben. Dateien, die bei der Einführung darüber lagen, sind in `tools/lint-limits/frozen-limits.mjs` auf ihrem Wert eingefroren — die Werte dürfen nur sinken, neue Einträge sind nicht vorgesehen. Nach einer Zerlegung schreibt `node tools/lint-limits/measure.mjs` die Liste neu.
+
 **Prozess-Spuren** — `pnpm check:traces` sucht in Code und Tests (`apps`, `packages`, `tools/osm-streets`) nach Spuren der Arbeitsweise, die dort nicht hingehören: AP-Nummern, Prüfrunden, Phasen, Namen, Prüfer-Agenten — und seit AP-072 auch die Fragenummern eines Arbeitspakets (`F1`, `F12`). Erlaubt bleiben Verweise auf ADR, Qn, FA-/TU-Nummern (`FA-12` hat den Bindestrich) und Migrationen. Geprüft werden nur Dateien mit den Endungen `.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`, `.sql` (siehe `tools/process-traces/process-traces.mjs`).
 
 ```bash
@@ -134,19 +136,28 @@ Reihenfolge in der Praxis: erst `pnpm format` (schreibt die Form), dann `pnpm ch
 
 ### Abdeckung (Coverage)
 
-„Abdeckung" (Coverage) misst, wie viel vom Code die Tests tatsächlich ausführen. Dafür ist `@vitest/coverage-v8` eingebunden (seit AP-017, von Sirat freigegeben).
+„Abdeckung" (Coverage) misst, wie viel vom Code die Tests tatsächlich ausführen (`@vitest/coverage-v8`). Ein Befehl misst alle drei Testprojekte (`unit`, `db`, `web-staff`) über Backend und Tablet-App; dafür muss die Datenbank laufen (Abschnitt 4), der Lauf dauert gut zehn Minuten:
 
 ```bash
 pnpm test:coverage
 ```
 
-> **Einschränkung (offener Punkt, siehe `docs/open-questions.md`):** `pnpm test:coverage` misst derzeit **nur das Unit-Testprojekt** (`--project unit`), nicht die Datenbank-Tests. Der entscheidende Kern-Code in `packages/db` (Event-Writer, `withTenant`) wird aber über die DB-Tests abgedeckt. Die **Gesamtabdeckung über beide Testprojekte** erhältst du vorläufig von Hand so (DB muss laufen):
->
-> ```bash
-> npx vitest run --coverage --coverage.include='packages/*/src/**'
-> ```
->
-> Gemessen am 2026-10-19 (Audit): 96,8 % Zeilen / 84,4 % Zweige über alle Tests. Dass `pnpm test:coverage` beide Projekte misst, ist als Folgeaufgabe notiert.
+Umfang, Ausnahmen (Einstiegspunkte, die nach ADR 0033 stillgelegten Routen) und Schwellen stehen in `vitest.config.ts` unter `coverage`. Die Schwellen liegen knapp unter dem gemessenen Stand; fällt die Abdeckung darunter, endet der Befehl rot. Die Messung ist nicht Teil von `pnpm check`.
+
+Gemessen am 2026-11-12 über alle Tests:
+
+| Bereich | Zeilen | Zweige |
+|---|---|---|
+| Gesamt | 95,46 % | 88,74 % |
+| `apps/api/src` (ohne Unterordner) | 96,61 % | 85,09 % |
+| `apps/api/src/routes` | 95,04 % | 84,63 % |
+| `apps/web-staff/src` (ohne Unterordner) | 97,38 % | 93,83 % |
+| `packages/core/src` | 97,63 % | 89,11 % |
+| `packages/db/src` (ohne Unterordner) | 95,20 % | 87,23 % |
+| `packages/modules/printing/src` | 99,16 % | 92,30 % |
+| `packages/schemas/src` (ohne Unterordner) | 99,76 % | 97,22 % |
+
+Gesamt außerdem: Funktionen 96,28 %, Anweisungen 93,46 %. Schwellen: Zeilen 94, Zweige 87, Funktionen 95, Anweisungen 92. Am schwächsten abgedeckt sind in der Tablet-App `amend` (84,52 % Zeilen), `outage` (82,75 %) und `owner` (90,98 %).
 
 ---
 
