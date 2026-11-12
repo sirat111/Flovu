@@ -327,6 +327,7 @@ export { createStaffUser } from './create-staff-user.js';
 export { setStaffPin } from './set-staff-pin.js';
 export { deactivateUser } from './deactivate-user.js';
 export { revokeDevice } from './revoke-device.js';
+export { registerPrinter } from './register-printer.js';
 export { listStaffDevices, listStaffPeople } from './staff-reads.js';
 export { readOwnerLog, type OwnerLogRead, type ReadOwnerLogInput } from './owner-log.js';
 export { readOwnerOrder, type OwnerOrderResult } from './owner-order.js';

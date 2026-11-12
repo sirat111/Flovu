@@ -119,6 +119,31 @@ export async function seedOrder(
   return orderId;
 }
 
+// Legt den Kopf-Stand einer Fassung (order_revisions) als Eigentuemer an, z. B. als Anker fuer einen Druckauftrag, der
+// genau eine Fassung druckt. Unter Tenant-Kontext; erfundene Betraege, `created_by` ist eine Akteur-ID.
+export async function seedOrderRevision(
+  migrator: Client,
+  tenantId: string,
+  orderId: string,
+  revision: number,
+): Promise<void> {
+  await migrator.query('begin');
+  try {
+    await migrator.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await migrator.query(
+      `insert into order_revisions
+         (id, tenant_id, order_id, revision, order_type, subtotal_cents, delivery_fee_cents,
+          total_cents, delivery_zone_id, created_by, created_at)
+       values ($1, $2, $3, $4, 'takeaway', 0, null, 0, null, 'system', now())`,
+      [randomUUID(), tenantId, orderId, revision],
+    );
+    await migrator.query('commit');
+  } catch (error) {
+    await migrator.query('rollback').catch(() => {});
+    throw error;
+  }
+}
+
 // Legt eine Bestellposition (order_items) als Eigentuemer an, z. B. als Anker fuer eine
 // Positionsnotiz (FK order_item_notes → order_items). Unter Tenant-Kontext; erfundene Werte.
 export async function seedOrderItem(

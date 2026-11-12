@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { HistoryActorKindSchema } from './actor.js';
 import { AllergenSchema, AllergensSchema } from './allergen.js';
 import { DeliveryZoneAreaSchema } from './delivery-zone.js';
-import { DeviceKindSchema } from './device.js';
+import { AnyDeviceKindSchema } from './device.js';
 import { NonNegativeCentsSchema } from './money.js';
 import { ClosureKindSchema, TimeOfDaySchema, WeekdaySchema } from './opening-hours.js';
 import { OrderDetailSchema } from './http/order-reads.js';
@@ -534,7 +534,7 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
     .object({
       type: z.enum(['device.registered', 'device.revoked']),
       device: NameSchema,
-      kind: DeviceKindSchema.nullable(),
+      kind: AnyDeviceKindSchema.nullable(),
     })
     .strict(),
   // Der Einheitspreis wurde Preis dieser Groesse (ADR 0054 Nachtrag); ihr Name nach heutigem Stand.

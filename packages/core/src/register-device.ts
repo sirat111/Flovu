@@ -3,6 +3,7 @@ import {
   DeviceRegisteredPayloadSchema,
   RegisterDeviceInputSchema,
   type Actor,
+  type AnyDeviceKind,
   type DeviceKind,
   type RegisterDeviceInput,
   type RegisterDeviceResult,
@@ -29,7 +30,8 @@ const DEVICE_TOKEN_BYTES = 32;
 type InsertedDevice = { id: string };
 
 export interface InsertDeviceInput {
-  readonly kind: DeviceKind;
+  // Auch `printer` (`registerPrinter`); Anmelde-Geraete kommen ueber `registerDevice` und Einladungen.
+  readonly kind: AnyDeviceKind;
   readonly label?: string | undefined;
   // `system` fuer den Betreiber-Bootstrap, weil dort keine Person authentifiziert ist.
   readonly actor: Actor;

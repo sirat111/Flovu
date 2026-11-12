@@ -22,6 +22,8 @@ export const devices = pgTable(
   (t) => [
     foreignKey({ columns: [t.tenantId], foreignColumns: [tenants.id] }),
     unique('devices_tenant_id_id_uq').on(t.tenantId, t.id),
+    // Ziel des Fremdschluessels von `print_jobs`: nur ein Drucker desselben Tenants.
+    unique('devices_tenant_id_id_kind_uq').on(t.tenantId, t.id, t.kind),
     // Bewusst ohne tenant_id (tenant-agnostischer Lookup).
     unique('devices_token_hash_uq').on(t.tokenHash),
     check('devices_kind_ck', sql`kind in ('annahme_tablet', 'owner_phone', 'printer')`),

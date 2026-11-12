@@ -601,7 +601,31 @@ export {
 export { UnclosedBusinessDaySchema, type UnclosedBusinessDay } from './business-day-reads.js';
 
 // Geraete und Anmelde-Sitzung
-export { DeviceKindSchema, type DeviceKind } from './device.js';
+export {
+  DeviceKindSchema,
+  type DeviceKind,
+  AnyDeviceKindSchema,
+  type AnyDeviceKind,
+} from './device.js';
+export {
+  RegisterPrinterInputSchema,
+  type RegisterPrinterInput,
+  RegisterPrinterErrorSchema,
+  type RegisterPrinterError,
+  RegisterPrinterResultSchema,
+  type RegisterPrinterResult,
+} from './register-printer.js';
+// Druckauftraege (ADR 0056 Punkt 6)
+export {
+  PrintJobStatusSchema,
+  type PrintJobStatus,
+  PrintCopyLabelSchema,
+  type PrintCopyLabel,
+  PrintBonTypeSchema,
+  type PrintBonType,
+  PrintJobTriggerSchema,
+  type PrintJobTrigger,
+} from './print-job.js';
 export {
   RegisterDeviceInputSchema,
   type RegisterDeviceInput,
