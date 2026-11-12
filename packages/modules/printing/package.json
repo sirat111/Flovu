@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@fluvo/core": "workspace:*",
+    "@fluvo/db": "workspace:*",
     "@fluvo/schemas": "workspace:*"
   }
 }

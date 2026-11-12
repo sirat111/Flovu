@@ -1,12 +1,15 @@
 import type { ModuleContext } from '@fluvo/core';
+import { queueInitialPrintJobs } from './handlers.js';
 
 // Druck-Modul (ADR 0056 Punkt 4): meldet sich unter seinem Entitlement-Schluessel am Verteiler an. Es
 // importiert nur Kern, Schemas und Datenbank; `apps/api` ruft die Anmeldung.
 
 export const PRINTING_MODULE_KEY = 'printing';
 
-// Noch keine Handler: Sie kommen mit den Druckauftraegen (ADR 0056 Punkt 6).
-export function registerPrintingModule(_ctx: ModuleContext): void {}
+// Druckauftraege entstehen beim Anlegen einer quittierten Bestellung (ADR 0056 Punkt 6).
+export function registerPrintingModule(ctx: ModuleContext): void {
+  ctx.events.on('order.created', queueInitialPrintJobs);
+}
 
 export {
   receiptCopies,
