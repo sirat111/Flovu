@@ -1,27 +1,11 @@
-import { AllergenSchema, type Allergen, type TaxRate } from '@fluvo/schemas';
+import { ALLERGEN_LABELS_DE, AllergenSchema, type Allergen, type TaxRate } from '@fluvo/schemas';
 
 // Allergene und Steuersatz in der Sprache der Seite, an einer Stelle für Liste, Blatt, Warnung und neuen Artikel. Die
-// Allergene heißen wie die Gruppen in LMIV Anhang II (Kurzform), in dessen Reihenfolge.
-
-const ALLERGEN_LABELS: Readonly<Record<Allergen, string>> = {
-  gluten: 'Glutenhaltiges Getreide',
-  crustaceans: 'Krebstiere',
-  eggs: 'Eier',
-  fish: 'Fische',
-  peanuts: 'Erdnüsse',
-  soybeans: 'Sojabohnen',
-  milk: 'Milch',
-  nuts: 'Schalenfrüchte',
-  celery: 'Sellerie',
-  mustard: 'Senf',
-  sesame: 'Sesamsamen',
-  sulphites: 'Schwefeldioxid und Sulfite',
-  lupin: 'Lupinen',
-  molluscs: 'Weichtiere',
-};
+// Allergene heißen wie die Gruppen in LMIV Anhang II (Kurzform), in dessen Reihenfolge; die Bezeichnungen kommen aus
+// derselben Liste, die der Speisekarten-Import liest.
 
 export const ALLERGENS: readonly { readonly id: Allergen; readonly label: string }[] =
-  AllergenSchema.options.map((id) => ({ id, label: ALLERGEN_LABELS[id] }));
+  AllergenSchema.options.map((id) => ({ id, label: ALLERGEN_LABELS_DE[id] }));
 
 export const TAX_RATES: readonly { readonly id: TaxRate; readonly label: string }[] = [
   { id: 'reduced', label: '7 %' },
@@ -62,7 +46,7 @@ export function legalChangeLines(before: LegalStand, after: LegalStand): string[
   const lines: string[] = [];
   const label = (ids: readonly Allergen[]) =>
     inListOrder(ids)
-      .map((id) => ALLERGEN_LABELS[id])
+      .map((id) => ALLERGEN_LABELS_DE[id])
       .join(', ');
   const added = after.allergens.filter((a) => !before.allergens.includes(a));
   const removed = before.allergens.filter((a) => !after.allergens.includes(a));

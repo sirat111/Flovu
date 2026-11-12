@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MenuImportedPayloadSchema,
   OrderEventTypeSchema,
   OWNER_LOG_AREA,
   OwnerLogEntrySchema,
@@ -280,5 +281,43 @@ describe('OwnerOrderViewSchema', () => {
 
   it('rejects any extra field', () => {
     expect(OwnerOrderViewSchema.safeParse({ ...view, actor_id: ID }).success).toBe(false);
+  });
+});
+
+describe('menu.imported', () => {
+  const counts = {
+    categories: 3,
+    sizes: 4,
+    items: 6,
+    ingredients: 4,
+    extras: 7,
+    choice_groups: 2,
+    choices: 5,
+  };
+
+  it('is an event of the log and carries only counts', () => {
+    expect(OrderEventTypeSchema.safeParse('menu.imported').success).toBe(true);
+    expect(MenuImportedPayloadSchema.parse(counts)).toEqual(counts);
+    expect(MenuImportedPayloadSchema.safeParse({ ...counts, name: 'Testpizzeria' }).success).toBe(
+      false,
+    );
+    expect(MenuImportedPayloadSchema.safeParse({ ...counts, items: -1 }).success).toBe(false);
+  });
+
+  it('appears in the menu area of the owner log, by fluvo', () => {
+    expect(OWNER_LOG_AREA['menu.imported']).toBe('menu');
+    const entry = {
+      id: ID,
+      at: '2026-11-11T10:00:00.000Z',
+      area: 'menu',
+      actor: { kind: 'system', name: null, role: null },
+      warning_confirmed: false,
+      change: { type: 'menu.imported', ...counts },
+    };
+    expect(OwnerLogEntrySchema.safeParse(entry).success).toBe(true);
+    expect(
+      OwnerLogEntrySchema.safeParse({ ...entry, change: { ...entry.change, menu: 'Testkarte' } })
+        .success,
+    ).toBe(false);
   });
 });

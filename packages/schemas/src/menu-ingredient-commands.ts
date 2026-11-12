@@ -11,7 +11,7 @@ export const MAX_INGREDIENT_NAME_LENGTH = 100;
 
 // Getrimmt, damit Leerzeichen keine zweite gleichnamige Zutat ergeben: Der Unique-Index kennt nur
 // Gross/klein. Ein Nullbyte kann PostgreSQL in `text` nicht speichern.
-const IngredientNameSchema = z
+export const IngredientNameSchema = z
   .string()
   .trim()
   .min(1)
