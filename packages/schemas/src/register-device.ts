@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
-import { DeviceKindSchema } from './device.js';
+import { AnyDeviceKindSchema, DeviceKindSchema } from './device.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 
 // Geraeteregistrierung (ADR 0025). Das Token kommt genau einmal im Klartext zurueck und existiert
@@ -21,10 +21,11 @@ export const RegisterDeviceInputSchema = z
 export type RegisterDeviceInput = z.infer<typeof RegisterDeviceInputSchema>;
 
 // `code_already_issued`: Zu diesem Schluessel gibt es das Geraet schon, sein Code ist nicht mehr abrufbar.
-// Nutzlast des Ereignisses `device.registered`: nur ID und Art, nie Name oder Token.
+// Nutzlast des Ereignisses `device.registered`: nur ID und Art, nie Name oder Token. Auch ein Drucker wird so
+// registriert (`registerPrinter`).
 export const DeviceRegisteredPayloadSchema = z.object({
   device_id: z.uuid(),
-  kind: DeviceKindSchema,
+  kind: AnyDeviceKindSchema,
 });
 export type DeviceRegisteredPayload = z.infer<typeof DeviceRegisteredPayloadSchema>;
 

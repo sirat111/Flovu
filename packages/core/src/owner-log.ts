@@ -4,7 +4,7 @@ import {
   DeliveryZoneAreaEventPayloadSchema,
   DeliveryZoneRefPayloadSchema,
   DeliveryZoneUpdatedPayloadSchema,
-  DeviceKindSchema,
+  AnyDeviceKindSchema,
   DeviceRefPayloadSchema,
   DeviceRegisteredPayloadSchema,
   MenuCategoryMovedPayloadSchema,
@@ -41,7 +41,7 @@ import {
   ownerLogTypesOf,
   PickupTimePayloadSchema,
   StaffRefPayloadSchema,
-  type DeviceKind,
+  type AnyDeviceKind,
   type OwnerLogActor,
   type OwnerLogArea,
   type OwnerLogChange,
@@ -127,7 +127,7 @@ interface Names {
   readonly users: ReadonlyMap<string, string | null>;
   readonly devices: ReadonlyMap<
     string,
-    { readonly label: string | null; readonly kind: DeviceKind | null }
+    { readonly label: string | null; readonly kind: AnyDeviceKind | null }
   >;
 }
 
@@ -563,15 +563,15 @@ async function namesFrom(
 async function devicesFrom(
   tx: Tx,
   ids: ReadonlySet<string>,
-): Promise<Map<string, { readonly label: string | null; readonly kind: DeviceKind | null }>> {
+): Promise<Map<string, { readonly label: string | null; readonly kind: AnyDeviceKind | null }>> {
   if (ids.size === 0) return new Map();
   const res = await tx.execute<DeviceRow>(sql`
     select id, label, kind from devices where tenant_id = ${TENANT} and id in (${idList(ids)})
   `);
   return new Map(
     res.rows.map((r) => {
-      // Ein Drucker ist kein Anmelde-Geraet; seine Art steht dann nicht in der Zeile.
-      const kind = DeviceKindSchema.safeParse(r.kind);
+      // Der CHECK `devices_kind_ck` haelt die Art in dieser Union, auch fuer einen Drucker.
+      const kind = AnyDeviceKindSchema.safeParse(r.kind);
       return [r.id, { label: r.label, kind: kind.success ? kind.data : null }];
     }),
   );

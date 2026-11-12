@@ -1,0 +1,19 @@
+import { z } from 'zod';
+
+// Druckauftrag `print_jobs` (ADR 0056 Punkt 6). Zustand und Herkunft sind getrennte Felder: `status` traegt nur den
+// Zustand, `triggered_by` nur den Ausloeser. Die Datenbank prueft dieselben Werte per CHECK (Migration 0037).
+
+// `queued` und `fetched` sind offen: hoechstens ein offener Auftrag je Bestellung und Exemplar.
+export const PrintJobStatusSchema = z.enum(['queued', 'fetched', 'printed', 'failed', 'withdrawn']);
+export type PrintJobStatus = z.infer<typeof PrintJobStatusSchema>;
+
+// Exemplar: bei Lieferung Station und Fahrer/Kunde, sonst ein einzelnes (ADR 0008).
+export const PrintCopyLabelSchema = z.enum(['station', 'fahrer_kunde', 'single']);
+export type PrintCopyLabel = z.infer<typeof PrintCopyLabelSchema>;
+
+export const PrintBonTypeSchema = z.enum(['initial', 'changed', 'reprint']);
+export type PrintBonType = z.infer<typeof PrintBonTypeSchema>;
+
+// `ack`: Bestaetigung (auch die Handanlage), `timeout`: nach zwei Minuten ohne Bestaetigung, `manual`: bewusster Tipp.
+export const PrintJobTriggerSchema = z.enum(['ack', 'timeout', 'manual']);
+export type PrintJobTrigger = z.infer<typeof PrintJobTriggerSchema>;

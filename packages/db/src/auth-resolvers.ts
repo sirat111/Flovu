@@ -8,6 +8,7 @@ import {
 } from '@fluvo/schemas';
 import { sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
+import { z } from 'zod';
 import { runInTransaction, type Tx } from './pool.js';
 import { withTenant } from './with-tenant.js';
 
@@ -59,6 +60,34 @@ export async function resolveDeviceByToken(token: string): Promise<ResolvedDevic
     const kind = DeviceKindSchema.safeParse(row.kind);
     if (!kind.success) return null;
     return { tenant_id: row.tenant_id, device_id: row.id, kind: kind.data };
+  });
+}
+
+// Ausweis eines Druckers (ADR 0025): Geraete-ID und Token kommen per HTTP Basic, so steht das Token nie in der URL.
+// Gefunden wird nur ein nicht widerrufener Drucker, dessen Token-Hash UND ID passen; sonst `null`, ohne Auskunft, was
+// nicht passte. Die Anmelde-Lookups weisen Drucker weiter ab (`resolveDeviceByToken`).
+export interface ResolvedPrinter {
+  readonly tenant_id: string;
+  readonly device_id: string;
+}
+
+const PrinterIdSchema = z.uuid();
+
+export async function resolvePrinterByCredentials(
+  deviceId: string,
+  token: string,
+): Promise<ResolvedPrinter | null> {
+  // Eine ID, die keine UUID ist, kann kein Drucker sein; geprueft vor der Abfrage, damit der Cast nicht wirft.
+  const id = PrinterIdSchema.safeParse(deviceId);
+  if (!id.success) return null;
+  return inTokenLookup(token, async (tx, hash) => {
+    const res = await tx.execute<{ tenant_id: string; id: string }>(
+      sql`select tenant_id, id from devices
+           where token_hash = ${hash} and id = ${id.data}
+             and kind = 'printer' and revoked_at is null`,
+    );
+    const row = res.rows[0];
+    return row === undefined ? null : { tenant_id: row.tenant_id, device_id: row.id };
   });
 }
 
