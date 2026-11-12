@@ -2,12 +2,15 @@ import {
   createEventRegistry,
   DISPATCH_MAX_ATTEMPTS,
   DISPATCH_RETRY_DELAY_MS,
+  registerPrinter,
   type EventRegistry,
 } from '@fluvo/core';
 import { sql, withTenant } from '@fluvo/db';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
+import { createModuleRegistry } from '../src/modules.js';
 import { manualTicker, type ManualTicker } from '../test/helpers/manual-ticker.js';
+import { seedUser } from '@fluvo/db/testing';
 import {
   seedAnnahmeCookie,
   seedDayRestaurant,
@@ -193,6 +196,114 @@ export async function demoDispatch(migrator: Migrator, ui: DemoUi): Promise<void
     ui.check(
       settled?.status === 'failed' && settled.attempts === DISPATCH_MAX_ATTEMPTS,
       'Ein weiterer Takt versucht es nicht mehr; die Zeile bleibt sichtbar',
+    );
+  });
+}
+
+type PrintJobRow = { id: string; copy_label: string; status: string; device_id: string };
+
+async function printJobsOf(tenantId: string, orderId: string): Promise<readonly PrintJobRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.execute<PrintJobRow>(sql`
+      select id, copy_label, status, device_id
+        from print_jobs
+       where tenant_id = ${tenantId} and order_id = ${orderId}
+       order by copy_label
+    `);
+    return res.rows;
+  });
+}
+
+function printJobLines(jobs: readonly PrintJobRow[]): string {
+  if (jobs.length === 0) return '       (keine Druckaufträge)';
+  return jobs
+    .map(
+      (job) =>
+        `       Auftrag ${short(job.id)}  Exemplar ${job.copy_label.padEnd(12)}  ${job.status}  Drucker ${short(job.device_id)}`,
+    )
+    .join('\n');
+}
+
+// Abschnitt „Druckaufträge beim Anlegen" (FA-06, ADR 0056 Punkt 6): Der Inhaber ordnet einen Drucker zu, die
+// Annahme legt eine Lieferung von Hand an (gilt als quittiert, ADR 0010), der Verteiler-Takt stellt
+// `order.created` an das Druck-Modul des Servers zu, und das legt je Exemplar einen wartenden Auftrag an.
+export async function demoPrintJobs(migrator: Migrator, ui: DemoUi): Promise<void> {
+  ui.heading(
+    29,
+    'Druckaufträge beim Anlegen: das Druck-Modul am Verteiler',
+    'Legt die Annahme eine Bestellung von Hand an, gilt sie als quittiert. Beim nächsten Takt bekommt das Druck-Modul das Ereignis und stellt je Exemplar einen Auftrag in die Warteschlange des ältesten Druckers: bei Lieferung „station" und „fahrer_kunde", sonst eines. Eine KI-Bestellung ohne Quittierung bekommt beim Anlegen keinen Auftrag. Ein zweiter Takt legt nichts nach.',
+  );
+  const r = await seedDayRestaurant(migrator, 'Pizzeria Druck Demo (erfunden)');
+  const cookie = await seedAnnahmeCookie(migrator, r.id, START);
+  const ownerId = await seedUser(migrator, r.id, {
+    role: 'owner',
+    pinHash: null,
+    displayName: 'Inhaber Druck (erfunden)',
+  });
+  const clock = movableDeps(START);
+
+  ui.print('\n   (1) Der Inhaber ordnet einen Drucker zu:');
+  const printer = await withTenant(r.id, (tx) =>
+    registerPrinter(
+      tx,
+      { role_of_caller: 'owner', actor: `user:${ownerId}`, label: 'Drucker Tresen (erfunden)' },
+      clock.deps,
+    ),
+  );
+  if (!printer.ok) throw new Error(`Drucker: Zuordnung abgelehnt (${printer.error})`);
+  ui.print(
+    `       Drucker ${short(printer.device_id)} angelegt (Token nur einmal ausgegeben, hier nicht gezeigt)`,
+  );
+
+  await withDispatchApp(r, createModuleRegistry(), clock, ui, async (app, ticks) => {
+    ui.print('\n   (2) Lieferung von Hand anlegen, dann ein Takt:');
+    const res = await ui.expectStatus('POST /api/orders (Lieferung)', 201, () =>
+      app.inject({
+        method: 'POST',
+        url: '/api/orders',
+        headers: { cookie },
+        payload: {
+          order_type: 'delivery',
+          idempotency_key: `demo-druck-${randomUUID()}`,
+          items: [{ item_id: r.itemId, variant_id: r.variantId, quantity: 1 }],
+          contact_name: 'Kunde Druck (erfunden)',
+          delivery_address: {
+            street: 'Druckerweg (erfunden)',
+            house_number: '1',
+            postal_code: '10115',
+          },
+        },
+      }),
+    );
+    const body: unknown = res.json();
+    const orderId =
+      typeof body === 'object' && body !== null ? Reflect.get(body, 'order_id') : undefined;
+    if (typeof orderId !== 'string') throw new Error('Druck: Antwort ohne order_id');
+    ui.print(`       Bestellung ${short(orderId)}; Aufträge vor dem Takt:`);
+    ui.print(printJobLines(await printJobsOf(r.id, orderId)));
+
+    await ticks.fire();
+    const afterFirst = await printJobsOf(r.id, orderId);
+    ui.print('       Aufträge nach dem Takt:');
+    ui.print(printJobLines(afterFirst));
+    ui.check(
+      afterFirst.length === 2 &&
+        afterFirst.map((job) => job.copy_label).join(',') === 'fahrer_kunde,station',
+      'Zwei Aufträge: Exemplar „station" und „fahrer_kunde"',
+    );
+    ui.check(
+      afterFirst.every((job) => job.status === 'queued' && job.device_id === printer.device_id),
+      'Beide warten auf den zugeordneten Drucker',
+    );
+
+    ui.print('\n   (3) Ein zweiter Takt:');
+    await ticks.fire();
+    const afterSecond = await printJobsOf(r.id, orderId);
+    ui.print(printJobLines(afterSecond));
+    ui.check(
+      afterSecond.length === 2 &&
+        afterSecond.every((job, index) => job.id === afterFirst[index]?.id),
+      'Weiter genau zwei Aufträge, kein zweiter Erstdruck',
     );
   });
 }

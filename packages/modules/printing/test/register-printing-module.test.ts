@@ -4,7 +4,8 @@ import { PRINTING_MODULE_KEY, registerPrintingModule } from '../src/index.js';
 
 // Geruest des Druck-Moduls (ADR 0056 Punkt 4): Es meldet sich mit seinem Entitlement-Schluessel am
 // Verteiler an. `apps/api` ruft die Anmeldung; das Modul selbst kennt nur `ModuleContext` aus dem Kern.
-// Handler kommen erst mit dem Druckauftrag dazu, deshalb prueft dieser Test nur Schluessel und Anmeldung.
+// Es hoert auf `order.created` (Druckauftraege beim Anlegen); was der Handler anlegt, pruefen die
+// Datenbank-Tests in `apps/api/test/printing-*.db.test.ts`.
 
 describe('printing module', () => {
   it('uses the module key printing', () => {
@@ -16,5 +17,13 @@ describe('printing module', () => {
     registry.module(PRINTING_MODULE_KEY, registerPrintingModule);
 
     expect(registry.modules().map((module) => module.key)).toEqual(['printing']);
+  });
+
+  it('listens to order.created with one handler, and to nothing else', () => {
+    const registry = createEventRegistry();
+    registry.module(PRINTING_MODULE_KEY, registerPrintingModule);
+
+    const [printing] = registry.modules();
+    expect(printing?.handlers.map((registered) => registered.type)).toEqual(['order.created']);
   });
 });
