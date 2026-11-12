@@ -4,6 +4,7 @@ import {
   normalizeStreetName,
   parseStreetCsv,
 } from '@fluvo/schemas';
+import { inMaintenanceTransaction } from './transaction.js';
 
 // Import der gemeinsamen Strassenliste (ADR 0029) aus dem neutralen CSV-Zwischenformat
 // (`parseStreetCsv` in @fluvo/schemas; Regel 10: die Datenquelle — heute das Werkzeug
@@ -44,8 +45,7 @@ export async function importStreets(
     postalCodeNorm: normalizePostalCode(row.postal_code),
   }));
   let inserted = 0;
-  await client.query('begin');
-  try {
+  await inMaintenanceTransaction(client, async () => {
     for (let start = 0; start < rows.length; start += BATCH_SIZE) {
       const batch = rows.slice(start, start + BATCH_SIZE);
       // Spaltenweise als Arrays: eine feste, parametrisierte Abfrage je Stapel statt eines
@@ -71,19 +71,6 @@ export async function importStreets(
       );
       inserted += res.rowCount ?? 0;
     }
-    await client.query('commit');
-  } catch (error) {
-    // Der Ursprungsfehler ist die eigentliche Ursache und wird immer weitergeworfen. Scheitert auch
-    // das Rollback (z. B. Verbindung weg), haengt es als `cause` daran, statt ihn zu ueberdecken —
-    // die Datenbank verwirft die offene Transaktion dann ohnehin mit der Verbindung.
-    try {
-      await client.query('rollback');
-    } catch (rollbackError) {
-      if (error instanceof Error && error.cause === undefined) {
-        error.cause = rollbackError;
-      }
-    }
-    throw error;
-  }
+  });
   return { inserted, skipped: rows.length - inserted };
 }

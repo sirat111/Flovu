@@ -172,6 +172,8 @@ pnpm db:down
 pnpm db:reset
 ```
 
+Vorher prüft ein Wächter (`tools/db-guard/cli.mjs`), ob überhaupt zurückgesetzt werden darf. Erlaubt ist das nur im Entwicklungs-Projekt (`COMPOSE_PROJECT_NAME` leer oder `fluvo`) mit der Datenbank `fluvo` oder einer Test-Datenbank (`…_test`), und nie, wenn ein Name `pilot` enthält. Läuft der Datenbank-Container, schaut der Wächter zusätzlich nach, welche Datenbanken wirklich im Speicher (Volume) liegen. Ist dort eine mit `pilot` dabei, bricht er ab. Läuft der Container nicht, kann er nicht hineinschauen und bricht ebenfalls ab: dann erst `pnpm db:up`, danach noch einmal `pnpm db:reset`. Auch `pnpm db:up` und `pnpm db:migrate` haben einen Wächter: Sie verweigern eine Pilot-Datenbank (`PGDATABASE` mit `pilot`) ohne eigenes Pilot-Projekt (`COMPOSE_PROJECT_NAME` ohne `pilot`), denn sie landete sonst im Speicher der Entwicklung (siehe Abschnitt 9).
+
 Zurücksetzen brauchst du, wenn sich das Einrichtungs-Skript `docker/postgres/init/20-fluvo-roles.sh` geändert hat. Dieses Skript läuft nämlich **nur bei einer leeren Datenbank**. Solange alte Daten da sind, greift eine Änderung darin nicht — deshalb der Neuaufbau.
 
 ### Zwei Rollen (getrennt, mit Absicht)
@@ -235,10 +237,33 @@ Das Skript (`apps/api/demo/demo.ts`) führt in 27 Abschnitten durch den ganzen W
 
 > **Neue App-Fassung aufs Tablet (Q63):** Nach einem neuen Build den Server neu starten; den Rest erledigt die App. Sie fragt alle 5 Minuten und bei jeder Rückkehr ans Tablet nach einer neuen Fassung und übernimmt sie von selbst, sobald nichts offen ist und 30 Sekunden niemand das Tablet berührt hat. Solange etwas offen ist, steht unten rechts „Neue Fassung wartet, bis nichts mehr offen ist.“; erzwungen wird nichts. Während der 30 Sekunden steht dort „Die App lädt gleich neu.“, ein Vorleser hört es einmal. Steht dort „Aktualisierung klemmt, bitte melden.“, kommt keine neue Fassung an: Die Registrierung ist gescheitert, drei Prüfungen nacheinander schlugen fehl (auch bei längerem Ausfall, die nächste gelungene Prüfung nimmt es zurück), oder eine gerufene Fassung wurde binnen 60 Sekunden nicht aktiv; den Grund nennt die Browser-Konsole. Welche Fassung läuft, steht daneben („Fassung 99f03f3“): beim Bauen `FLUVO_APP_VERSION`, sonst der kurze Git-Stand, sonst `dev`. Zwei Bauten desselben Commits unterscheidet nur ein gesetztes `FLUVO_APP_VERSION`. **Einmalig von Hand:** Ein Tablet, das noch eine Fassung ohne diese Übernahme zeigt (keine „Fassung“ in der Leiste), bekommt die erste neue Fassung nur, wenn die App einmal aus der Übersicht der letzten Apps weggewischt wird.
 
+### Ein echtes Restaurant anlegen: `pnpm tenant:create`
+
+Für ein echtes Restaurant (ohne Testdaten) gibt es einen eigenen Befehl. Er legt das Restaurant mit einer **leeren Speisekarte** an und hält das Anlegen im Ereignis-Log fest (`tenant.created`, nur Zeitzone und Tagesgrenze, kein Name) — sonst nichts: keine Öffnungszeiten, kein Liefergebiet, keine Personen, keine Geräte. Das pflegt danach der Inhaber selbst.
+
+```bash
+pnpm tenant:create --name "Name des Restaurants" --timezone Europe/Berlin --cutoff 04:00 --invite
+```
+
+- `--name`: der Name, wie er im Restaurant erscheinen soll (1 bis 120 Zeichen).
+- `--timezone`: die Zeitzone des Restaurants in der Form Gebiet/Ort, z. B. `Europe/Berlin`, `Europe/Vienna` oder `Europe/Zurich`. Kürzel wie `CET` oder `UTC` lehnt der Befehl ab, damit nicht still eine andere Zone gespeichert wird.
+- `--cutoff`: die Tagesgrenze. Alles vor dieser Uhrzeit zählt noch zum Vortag (meist `04:00`). Nicht zwischen `02:00` und `02:59`: Diese Stunde fehlt bei der Umstellung auf Sommerzeit und kommt bei der Rückstellung doppelt vor, der Befehl lehnt sie deshalb ab.
+- `--invite` (empfohlen): stellt gleich den **Einladungs-Link für den Inhaber** aus. Eine E-Mail-Adresse wird dabei nicht gespeichert.
+
+So gehst du vor:
+
+0. **Selbst ausführen, in deinem eigenen Terminal** — nicht über Jarvis oder eine andere Claude-Sitzung. Den Einladungs-Link nie in eine Agenten-Sitzung einfügen: Alles, was dort steht, geht an den KI-Anbieter.
+
+1. **Nur einmal ausführen.** Jeder Aufruf legt ein neues Restaurant an. Das System kann doppelte Namen nicht erkennen, weil es wegen der Mandantentrennung immer nur das eine Restaurant sieht, das es gerade anlegt. Zwei Aufrufe mit demselben Namen ergeben also zwei Restaurants.
+2. **Die Tenant-ID notieren — außerhalb des Repos** (z. B. in deinem Passwort-Manager). Sie steht nur dieses eine Mal auf dem Bildschirm.
+3. **Den Link von Hand weitergeben.** Er beginnt mit `/einladung#t=…`. Hänge ihn an die Adresse des Servers an und schick ihn dem Inhaber persönlich. Er gilt 7 Tage und nur einmal. Der Inhaber setzt damit seinen Code und meldet sich danach ganz normal an. Der Link ist ein Zugangsschlüssel und erscheint nur dieses eine Mal: nicht in eine Datei im Repo umleiten, nicht in Tickets, Chats mit Dritten oder Notizen kopieren, die andere lesen.
+
+Der Befehl zerstört nichts und darf deshalb auch auf der Pilot-Datenbank laufen. Er arbeitet aber nur gegen eine Datenbank **auf diesem Rechner** (`PGHOST` lokal, notfalls über einen SSH-Tunnel). Diese Prüfung schützt nur vor Versehen, sie ist keine Sicherheitsgrenze: Eine lokale und eine getunnelte Datenbank unterscheiden sich nur im Port. Welche Datenbank gemeint ist, bestimmt allein die `.env` — vor dem Aufruf prüfen. Scheitert nach dem Anlegen die Einladung, steht die Tenant-ID trotzdem auf dem Bildschirm; die Einladung dann über `POST /invitations` mit Betreiber-Schlüssel nachholen, **nicht** den Befehl wiederholen (sonst entsteht ein zweites Restaurant). Meldet der Befehl „Ausgang unklar“ (die Verbindung riss beim Speichern ab), nennt er die Tenant-ID, unter der das Restaurant entstanden sein könnte: erst nachsehen, ob es sie gibt, dann entscheiden — auch hier nicht einfach wiederholen. Unbekannte oder doppelte Angaben lehnt er ab, statt zu raten. Der Name des Restaurants und der Link landen in keiner Fehlermeldung.
+
 ## 6. Die Datenbank-Tests im Detail
 
 - **Frischer Aufbau vor jedem Lauf:** Vor dem db-Testprojekt wendet ein globaler Setup-Schritt (`packages/db/test/global-setup.db.ts`) die Migrationen als `fluvo_migrator` an. Er verwirft zuvor die fluvo-Tabellen und baut sie frisch aus den Migrationen auf — so sind die Läufe deterministisch und wiederholbar und hängen nicht an angesammelten Seed-Zeilen. Test-Seeds laufen als `fluvo_migrator`; die eigentlichen Tests verbinden als `fluvo_app` (sonst griffe RLS nicht).
-- **Lösch-Schutz (`assertLocalTestDatabase`):** Bevor irgendetwas verworfen wird, prüft eine Schutzfunktion, dass die Ziel-DB wirklich lokal ist. Zwei Bedingungen müssen beide gelten, sonst bricht der Lauf **laut** ab: `PGHOST` ist eine lokale Adresse (`localhost` / `127.0.0.1` / `::1`), **und** `PGDATABASE` ist die dokumentierte Entwicklungs-DB `fluvo` **oder** endet auf `_test` (z. B. `fluvo_test`). So kann eine entfernte oder produktive Datenbank nie getroffen werden.
+- **Lösch-Schutz (`assertLocalTestDatabase`):** Bevor irgendetwas verworfen wird, prüft eine Schutzfunktion, dass die Ziel-DB wirklich lokal ist. Zwei Bedingungen müssen beide gelten, sonst bricht der Lauf **laut** ab: `PGHOST` ist eine lokale Adresse (`localhost` / `127.0.0.1` / `::1`), **und** `PGDATABASE` ist die dokumentierte Entwicklungs-DB `fluvo` **oder** endet auf `_test` (z. B. `fluvo_test`). So kann eine entfernte oder produktive Datenbank nie getroffen werden. Vorrang hat eine dritte Regel: Enthält der Name `pilot` (auch `fluvo_pilot_test`), wird immer abgebrochen. `resetDatabase` fragt außerdem selbst bei der Datenbank nach, mit welcher DB es wirklich verbunden ist, und prüft das vor dem ersten Löschen noch einmal — unabhängig davon, was in der `.env` steht.
 - **Keine erreichbare DB → lauter Fehler**, kein stilles Überspringen (siehe oben).
 
 ### Woher der Verbindungs-Pool seine Zugangsdaten nimmt
@@ -256,7 +281,7 @@ Der Datenbank-Pool wird in `packages/db/src/pool.ts` erst beim ersten Zugriff ge
 
 | Ordner | Inhalt |
 |---|---|
-| `apps/api` | die Server-Anwendung (Fastify): Routen für Anmeldung, Einladungen, Personal, Bestellungen, Schichten, Abschlüsse in `src/routes/`; die Vorführung in `demo/` |
+| `apps/api` | die Server-Anwendung (Fastify): Routen für Anmeldung, Einladungen, Personal, Bestellungen, Schichten, Abschlüsse in `src/routes/`; die Vorführung in `demo/`; Betreiber-Skripte wie `pnpm tenant:create` in `ops/` |
 | `packages/core` | der Kern — die Fachlogik (Zustandsmaschine, Regeln) |
 | `packages/schemas` | die Datenformen, einmal zentral definiert (mit Zod, dem Werkzeug zum Prüfen von Eingaben) |
 | `packages/db` | der Datenbank-Zugang |
@@ -284,3 +309,75 @@ wsl --install --no-distribution
 
 **Eine Datei zeigt im git-Status nur Änderungen, obwohl du nichts geändert hast (nur Zeilenenden):**
 Das regelt `.gitattributes` — es erzwingt einheitliche LF-Zeilenenden (die unsichtbaren Zeichen am Zeilenende; Windows und Linux setzen sie unterschiedlich). Wenn eine Datei trotzdem auffällt, hilft in aller Regel `pnpm format`.
+
+---
+
+## 9. Pilot-Kopie — die echte Karte sicher halten
+
+Die echte Speisekarte des Pilot-Restaurants liegt **nicht** in der Entwicklungs-Datenbank, sondern in einer eigenen **Pilot-Kopie**: ein zweiter Klon des Repos in einem eigenen Ordner neben dem Arbeitsordner (z. B. `C:\Users\<name>\Projekte\fluvo-pilot`), mit eigener `.env` und eigenem Docker-Projekt. Tests, Seed, Vorführung und Zurücksetzen der Entwicklung erreichen sie so nicht.
+
+### Einrichten (einmal)
+
+Repo in den neuen Ordner klonen, `pnpm install`, `.env` aus `.env.example` anlegen. Darin zusätzlich zu den Namen aus Abschnitt 2:
+
+| Name                                    | Wert in der Pilot-Kopie                                                                                                                                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `COMPOSE_PROJECT_NAME`                  | `fluvo-pilot` — **Pflicht.** Eigenes Docker-Projekt mit eigenem Speicher (Volume `fluvo-pilot_fluvo-pgdata`). Fehlt der Name, landet die Pilot-Datenbank im Speicher der Entwicklung. Sichern und Zurückspielen verweigern dann den Dienst |
+| `PGDATABASE`                            | `fluvo_pilot`                                                                                                                                                                                                                              |
+| `PGPORT`                                | `5433` (die Entwicklung bleibt auf ihrem Port)                                                                                                                                                                                             |
+| `FLUVO_PORT`                            | `4300` — Port der Pilot-App                                                                                                                                                                                                                |
+| `FLUVO_APP_USER`, `FLUVO_MIGRATOR_USER` | **unverändert** `fluvo_app` und `fluvo_migrator` — die Migrationen vergeben ihre Rechte fest an diese Namen                                                                                                                                |
+| `FLUVO_BACKUP_DIR`                      | Sicherungsordner, siehe unten                                                                                                                                                                                                              |
+| Passwörter                              | eigene, neue Zufallswerte — nicht die der Entwicklung                                                                                                                                                                                      |
+
+Dann `pnpm db:up` (legt beim ersten Start Rollen, Datenbank und Rechte an) und `pnpm db:migrate`.
+
+**Starten:** `pnpm serve` baut die App und startet den Server auf `FLUVO_PORT`. Aufrufen über **`http://pilot.localhost:4300`**. Chrome und Edge leiten jeden Namen `….localhost` auf den eigenen Rechner und behandeln ihn als sichere Verbindung, das Anmelde-Cookie funktioniert also. Der eigene Name ist nötig, weil Browser Cookies nach Rechnername trennen, **nicht nach Port**. Die Entwicklung läuft über `127.0.0.1` (z. B. Port 4178). Riefe man den Pilot ebenfalls über `127.0.0.1` auf, teilten sich beide dasselbe Cookie `fluvo_session` und würden sich gegenseitig abmelden. Mit `pilot.localhost` hat der Pilot sein eigenes.
+
+### Was in der Pilot-Kopie verboten ist
+
+`pnpm check`, `pnpm seed`, `pnpm demo`, `pnpm test:e2e`, `pnpm db:reset` — und keine Agenten-Sitzungen in diesem Ordner. Seed, Demo, DB-Tests und Zurücksetzen brechen bei einem Namen mit `pilot` zwar selbst ab, die Regel gilt trotzdem.
+
+Zum Anhalten der Datenbank in der Pilot-Kopie `docker compose stop` nehmen, nicht `pnpm db:down`. **Nie** `docker compose down -v` direkt und **nie** einen `docker … prune`-Befehl: Beide können den Speicher mit der echten Karte löschen, und dabei hilft kein Wächter.
+
+**Ändert sich `docker/postgres/init/20-fluvo-roles.sh`** (das Einrichtungs-Skript läuft nur beim allerersten Start): in der Pilot-Kopie **nicht** `pnpm db:reset` — das löschte die echte Karte. Stattdessen Jarvis fragen; die Änderung kommt dann als einzelner, geprüfter Schritt in die laufende Pilot-Datenbank.
+
+### Sicherungsordner
+
+Ein Ordner im eigenen Benutzerprofil, aber **nicht** unter Dokumente, Desktop oder Bilder und nicht in einem Ordner von OneDrive, Dropbox, Google Drive oder iCloud. Der Grund ist Datenschutz: Was ein solcher Dienst abgleicht, geht an einen weiteren Dienstleister, ohne Auftragsverarbeitungsvertrag und womöglich in ein Drittland. `pnpm db:backup` lehnt OneDrive-Ordner, Netzwerkfreigaben und jeden Ordner in einem Git-Repo von selbst ab; andere Cloud-Dienste kann das Werkzeug nicht erkennen.
+
+Die Sicherungen enthalten echte Daten. Deshalb gehören sie nur auf einen **verschlüsselten Datenträger**. Unter Windows 11 Home deckt die Geräteverschlüsselung (Einstellungen → Datenschutz und Sicherheit → Geräteverschlüsselung, muss „Ein“ sein) höchstens das Systemlaufwerk `C:` ab. Ein USB-Stick oder eine externe Platte ist damit nicht verschlüsselt. `pnpm db:backup` lehnt deshalb jeden Sicherungsordner ab, der nicht auf dem Systemlaufwerk liegt. Dasselbe gilt für die Pilot-Datenbank selbst: Docker Desktop speichert sie in einer eigenen Plattendatei (Einstellungen → Resources → Advanced → „Disk image location“). Auch die muss auf dem Systemlaufwerk liegen, sonst liegt die echte Karte unverschlüsselt.
+
+Einmal anlegen und so einstellen, dass nur das eigene Konto, das System und die Administratoren hineinkommen (PowerShell; `*S-1-5-18` ist SYSTEM, `*S-1-5-32-544` die Administratoren, unabhängig von der Sprache von Windows):
+
+```powershell
+New-Item -ItemType Directory "$env:USERPROFILE\fluvo-sicherung"
+icacls "$env:USERPROFILE\fluvo-sicherung" /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+```
+
+In der `.env`: `FLUVO_BACKUP_DIR` = der vollständige Pfad dieses Ordners.
+
+**Aufbewahrung:** vorläufig die letzten 5 Sicherungen behalten, ältere von Hand löschen. Dazu kommt eine Höchstdauer, nach der auch eine der letzten 5 weg muss — **Höchstdauer: offen, Q10** (Löschfristen, `docs/open-questions.md`).
+
+### Sichern und Zurückspielen
+
+**Sichern:** `pnpm db:backup` schreibt eine Datei `fluvo_pilot-<Datum>T<Uhrzeit>Z.dump` (Zeit in UTC) in den Sicherungsordner, sorgt dafür, dass sie wirklich auf der Platte steht, und liest sie danach einmal **ganz** zurück. Erst dann meldet es „Gesichert“. Bis dahin heißt die Datei `….dump.partial`; wird die Sicherung abgebrochen (auch mit Strg+C oder durch Schließen des Fensters), räumt sie diese Zwischendatei weg. Eine liegen gebliebene `.partial` ist nie eine gültige Sicherung und wird nie zurückgespielt. Eine vorhandene Datei wird nie überschrieben (zwei Sicherungen in derselben Sekunde: kurz warten). Läuft nur in der Pilot-Kopie (`PGDATABASE` und `COMPOSE_PROJECT_NAME` mit `pilot`).
+
+**Zurückspielen prüfen:** `pnpm db:restore-check` nimmt die neueste Sicherung aus dem Sicherungsordner, oder eine dort liegende Datei, deren Namen man dazuschreibt (`pnpm db:restore-check fluvo_pilot-20261111T143005Z.dump`; Pfade oder fremde Dateien lehnt es ab). Es spielt die Sicherung in eine **neue** Datenbank `fluvo_pilot_restore_<Zeit>` und prüft dort: Zeilen-Sicherheit an allen Tabellen, ohne Restaurant nichts lesbar, die Laufzeitrolle besitzt nichts und darf auf `order_events` nur lesen und anfügen (auch keine Rechte auf einzelne Spalten). Dazu vergleicht es Besitzer, Rechte und Policies aller Tabellen mit dem Original. Fehlt das Original oder hat es einen anderen Migrationsstand als die Sicherung, wird nur dieser Vergleich übersprungen und angesagt, die übrigen Prüfungen laufen trotzdem. Danach **verwirft es die neue Datenbank wieder**, auch wenn etwas schiefging oder der Lauf mit Strg+C oder durch Schließen des Fensters abgebrochen wird. Sie ist eine vollständige Kopie echter Daten und darf nicht liegen bleiben. Zu Beginn und am Ende sucht es nach Kopien `fluvo_pilot_restore_…`, die frühere Läufe hinterlassen haben (etwa nach einem Absturz). Die meldet es laut mit dem Befehl zum Löschen, löscht sie aber nicht selbst. Die laufende Pilot-Datenbank fasst es nie an.
+
+**Vor jedem `git pull` mit anschließendem `pnpm db:migrate`:** erst `pnpm db:backup`, dann `pnpm db:restore-check`. Erst wenn beides grün ist, ziehen und migrieren. Das reicht nur, solange die Pilot-Datenbank allein die Karte trägt. Sobald dort Bestellungen anfallen, braucht es einen festen Sicherungsrhythmus und einen zweiten Ort (offen, Q87).
+
+### Ernstfall: eine Sicherung in Betrieb nehmen
+
+1. `pnpm db:restore-check --keep fluvo_pilot-<Zeit>.dump` (die gewünschte Sicherung). Mit `--keep` bleibt die Kopie nur bestehen, wenn die Prüfung bestanden hat; eine durchgefallene wird immer verworfen. **In Betrieb nehmen nur eine Kopie, bei der „Prüfung bestanden“ steht.** Ist die kaputte Pilot-Datenbank nicht mehr lesbar oder hat einen anderen Migrationsstand, sagt die Ausgabe, dass der Vergleich mit ihr übersprungen wurde; die übrigen Prüfungen gelten trotzdem.
+2. Pilot-Server stoppen. Dann die Datenbanken umbenennen, damit die geprüfte Kopie wieder `fluvo_pilot` heißt und der Name `fluvo_pilot_restore_…` nur für kurzlebige Prüf-Kopien steht (`.env` bleibt unverändert):
+
+   ```powershell
+   docker compose exec db psql -U postgres -d postgres -c "ALTER DATABASE fluvo_pilot RENAME TO fluvo_pilot_defekt_<Zeit>;"
+   docker compose exec db psql -U postgres -d postgres -c "ALTER DATABASE fluvo_pilot_restore_<Zeit> RENAME TO fluvo_pilot;"
+   ```
+
+3. `pnpm serve` neu starten.
+4. **Löschanfragen nachholen:** Alles, was seit der Sicherung auf Wunsch von Kunden gelöscht wurde (Art. 17 DSGVO), steht in der zurückgespielten Sicherung wieder drin und muss erneut gelöscht werden.
+5. **Zugänge nachholen:** Was seit der Sicherung gesperrt oder geändert wurde, gilt nach dem Rückspielen wieder: widerrufene Geräte, deaktivierte Personen, alte PINs, schon eingelöste Einladungen. Das alles erneut widerrufen, deaktivieren oder ändern.
+6. Die alte, kaputte Datenbank (`fluvo_pilot_defekt_<Zeit>`) **nicht löschen**, solange sie Bestellungen oder Ereignisse enthalten kann, die in der Kopie fehlen — das sind Belege (GoBD). Wie lange sie bleibt und was mit den fehlenden Belegen geschieht, klärt Q87. Löschen tut sie Sirat selbst.

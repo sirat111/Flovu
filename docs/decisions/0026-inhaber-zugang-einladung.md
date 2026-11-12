@@ -204,3 +204,11 @@ Zusätzlich zu den bestehenden Auslösern neu zu bewerten:
 ## Nachtrag 2026-10-14 — Routenpfade
 
 Umgesetzt sind die Inhaber-Routen als `POST /users`, `POST /users/:id/pin` und `POST /users/:id/deactivate` (`apps/api/src/routes/staff-admin.ts`), nicht als `/staff…` wie in der Tabelle zu Teilentscheidung 5. Inhalt und Rechte sind unverändert; maßgeblich sind die Pfade im Code.
+
+## Nachtrag 2026-11-11 — Betreiber-Skript `pnpm tenant:create` (6-A)
+
+Das „Betreiber-Skript“ aus Teilentscheidung 6-A gibt es jetzt: `pnpm tenant:create --name … --timezone … --cutoff … [--invite]` (`apps/api/ops/create-tenant.ts`, Befehl `createTenant` im Wartungseingang `@fluvo/db/maintenance`). Es legt als `fluvo_migrator` in einer Transaktion genau eine `tenants`- und eine leere `menus`-Zeile an, mit `app.tenant_id` auf der neuen id, ohne `BYPASSRLS` und ohne neues Recht für `fluvo_app`. Mit `--invite` stellt es über das bestehende `createInvitation` die Erst-Einladung `owner_setup` aus — ohne Person und ohne E-Mail; Tenant-ID und Link stehen genau einmal auf stdout. Das Skript läuft nur gegen einen lokalen `PGHOST` und zerstört nichts. Doppelte Namen kann es unter RLS nicht erkennen.
+
+**6-B (`POST /tenants`) bleibt verschoben** bis zur Betreiber-Zentrale/FA-20-Onboarding.
+
+**Ereignis `tenant.created` (Sirat, 2026-11-11):** In derselben Transaktion schreibt `createTenant` das unveränderliche Ereignis `tenant.created` in `order_events` (Akteur `system`, `order_id`/`seq` null), zwischen Restaurant und Karte: Scheitert ein Schritt, gibt es weder Restaurant noch Ereignis. Die Payload ist personenfrei und streng (`TenantCreatedPayloadSchema`): nur `timezone` und `business_day_cutoff`, kein Name. Keine Migration nötig — `order_events` kennt keine Liste der Ereignisarten in der Datenbank, der Migrator darf anfügen, und die Policy greift über `app.tenant_id`. Das Ereignis steht weder im Inhaber-Protokoll noch im Bestellverlauf.

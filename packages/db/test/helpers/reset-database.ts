@@ -1,4 +1,6 @@
 import type { Client } from 'pg';
+import { z } from 'zod';
+import { assertLocalTestDatabase } from './assert-local-db.js';
 import { applyMigrations } from './migrate.js';
 
 // Baut die lokale Test-/Demo-DB deterministisch neu auf: alle fluvo-Tabellen im Schema `public`
@@ -14,7 +16,8 @@ import { applyMigrations } from './migrate.js';
 // `drop ... cascade` löst die Fremdschlüssel auf, die Reihenfolge ist egal. Die Namen werden in
 // der DB per `format('%I')` gequotet — kein im Client zusammengesetzter SQL-String.
 //
-// Aufrufer prüfen vorher mit `assertLocalTestDatabase`, dass nur eine lokale DB betroffen ist.
+// Aufrufer prüfen vorher mit `assertLocalTestDatabase`, dass nur eine lokale DB betroffen ist;
+// `resetDatabase` prüft vor dem ersten drop zusätzlich selbst die verbundene DB (siehe unten).
 const DROP_OWNED_PUBLIC_TABLES = `
 do $$
 declare
@@ -37,7 +40,18 @@ begin
 end
 $$`;
 
+const ConnectedDatabase = z.object({ database: z.string() });
+
+// Zweiter Boden unabhängig vom Aufrufer: geprüft wird die DB, mit der die Verbindung wirklich besteht
+// (Server-Antwort), und der Host, mit dem der Client verbunden ist — nicht, was in der Umgebung steht.
+async function assertConnectedToLocalTestDatabase(migrator: Client): Promise<void> {
+  const result = await migrator.query('select current_database() as database');
+  const { database } = ConnectedDatabase.parse(result.rows[0]);
+  assertLocalTestDatabase({ PGHOST: migrator.host, PGDATABASE: database });
+}
+
 export async function resetDatabase(migrator: Client): Promise<void> {
+  await assertConnectedToLocalTestDatabase(migrator);
   await migrator.query(DROP_OWNED_PUBLIC_TABLES);
   await migrator.query('drop schema if exists drizzle cascade');
   await applyMigrations(migrator);

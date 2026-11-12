@@ -70,6 +70,28 @@ export function reject(title, findings) {
   process.exit(2);
 }
 
+// Echte Restaurantdaten liegen in der Pilot-Kopie (Ordner und Docker-Projekt `fluvo-pilot`,
+// Datenbank `fluvo_pilot`) und in ihren Sicherungen (Ordner `fluvo-sicherung`, Dateien `*.dump`,
+// `*.dump.partial`), siehe docs/entwicklung.md §9. Was ein Agent liest, geht an den KI-Anbieter —
+// deshalb weder lesen noch schreiben noch löschen. Sirat arbeitet dort selbst im Terminal.
+// Der Name des Sicherungsordners ist nicht fest; erkannt wird nur der empfohlene Name.
+export const PILOT_NAME = /fluvo[-_]pilot/i;
+export const BACKUP_DIR_NAME = /fluvo-sicherung/i;
+// `.dump` als Dateiendung, nicht als Methode (`json.dump(`) oder Namensteil (`x.dump.ts`).
+export const DUMP_FILE = /\.dump(?:\.partial)?(?![\w(.-])/i;
+export const PILOT_ONLY_SIRAT = 'Echte Pilot-Daten (Pilot-Kopie, Sicherungen): Zugriff nur durch Sirat selbst im Terminal. Agenten lesen, schreiben und löschen dort nichts — was ein Agent liest, geht an den KI-Anbieter.';
+
+// Pfade unter Windows ohne Rücksicht auf Groß/Klein und mit `/` wie `\`.
+export function isPilotDataPath(path) {
+  const p = String(path || '').replace(/\\/g, '/');
+  return PILOT_NAME.test(p) || BACKUP_DIR_NAME.test(p) || DUMP_FILE.test(p);
+}
+
+// Läuft die Sitzung selbst in der Pilot-Kopie, ist jeder Zugriff einer auf echte Daten.
+export function sessionInPilotCopy(input) {
+  return [input.cwd, projectDir(input)].some((dir) => typeof dir === 'string' && PILOT_NAME.test(dir));
+}
+
 export function findUp(startDir, fileName, stopDir) {
   let dir = startDir;
   for (;;) {
