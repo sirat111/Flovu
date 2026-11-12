@@ -16,3 +16,5 @@ export {
   type ReceiptLine,
   type ReceiptTextSize,
 } from './receipt-layout.js';
+export { toCp1252, toPrintableText } from './cp1252.js';
+export { encodeStarPrnt } from './starprnt.js';

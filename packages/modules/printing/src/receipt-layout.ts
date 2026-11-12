@@ -7,6 +7,7 @@ import type {
   PrintCopyLabel,
   TenantProfile,
 } from '@fluvo/schemas';
+import { toPrintableText } from './cp1252.js';
 
 // Bon-Layout als reine Funktion: Bestelldetail, Restaurant-Profil und Exemplar rein, Zeilenmodell raus. Wie eine
 // Zeile auf dem Drucker kodiert wird (Codepage 1252, Befehle fuer Groesse und Fettdruck), entscheidet die Stufe
@@ -251,12 +252,15 @@ function withAmount(prefix: string, body: string, amount: string): string[] {
 
 // Haengender Einzug: die erste Zeile beginnt mit `prefix`, Folgezeilen stehen unter dem Text dahinter. Jeder
 // Zeilenumbruch im Text beginnt eine neue Zeile; leere Zeilen fallen weg.
-function hanging(prefix: string, body: string, width = WIDTH.normal, reserve = 0): string[] {
+// Freitexte und Namen werden vor dem Messen fuer den Drucker umgeschrieben (E6), sonst stimmen Breite und
+// Auffuellung nicht mehr. Erst nach dem Teilen in Absaetze: die Umschreibung entfernt Zeilenumbrueche.
+function hanging(rawPrefix: string, body: string, width = WIDTH.normal, reserve = 0): string[] {
+  const prefix = toPrintableText(rawPrefix);
   const indent = ' '.repeat(prefix.length);
   const lines: string[] = [];
   for (const paragraph of body.split(/\r?\n/)) {
     const firstWidth = lines.length === 0 ? width - prefix.length - reserve : width - indent.length;
-    for (const piece of wrapWords(paragraph, firstWidth, width - indent.length)) {
+    for (const piece of wrapWords(toPrintableText(paragraph), firstWidth, width - indent.length)) {
       lines.push(`${lines.length === 0 ? prefix : indent}${piece}`);
     }
   }
