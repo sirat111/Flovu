@@ -1,14 +1,14 @@
 # AP-116 · Ereignis-Weg zu den Modulen (Druck-Modul S1)
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-12
 - **Herkunft:** Auftrag Sirat (Druck bei „Bestellung anlegen“), Scheibe S1 aus AP-087
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-11
-- **Phase:** Vorführen
+- **Phase:** —
 - **Rang:** 2.93 — Notwendigkeit: ohne diesen Weg erfährt kein Modul von einer Bestellung, also kein Bon
 - **Epic:** AP-087
-- **In Arbeit seit:** 2026-11-11 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-11 · **Fertig am:** 2026-11-12
 
 ## Ziel
 
@@ -72,8 +72,8 @@ Plan `planner` 2026-11-11, geprüft von Jarvis. Sechs PRs, jeder zuerst rot; DB-
 - [x] 2 · Testen zuerst — `tdd-guide` je Schritt, alle rot aus dem richtigen Grund; ein Testhelfer korrigiert (timestamptz als Text), eine Registry-Prüfung als Schutztest nach dem Code
 - [x] 3 · Bauen — Tests grün (zuletzt 7352 Unit, 3057 DB), keine Hook-Blockade
 - [x] 4 · Prüfen — je PR `code-reviewer`, `database-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `silent-failure-hunter` ohne Vorwissen; ein Blocker (stiller Schwanz hinter `failed`) und fehlende Obergrenze behoben und nachgeprüft
-- [x] 5 · Verifizieren — `pnpm check` je PR grün, `pnpm audit --prod` ohne Befund, CI grün (#129, #130, #131; #132 läuft)
-- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+- [x] 5 · Verifizieren — `pnpm check` je PR grün, `pnpm audit --prod` ohne Befund, CI grün (#129–#132)
+- [x] 6 · Vorführen und Sichern — `pnpm demo` Abschnitt 28 auf `main`, Sirat hat die Vorführung bestätigt am 2026-11-12
 
 ## Braucht von Sirat
 
@@ -84,7 +84,7 @@ Plan `planner` 2026-11-11, geprüft von Jarvis. Sechs PRs, jeder zuerst rot; DB-
 
 ## Ergebnis
 
-Gebaut in vier PRs: #129 Outbox-Erweiterung (Migration 0035, Scan-Policy), #130 Outbox-Zeile beim Ereignis und Rundblick, #131 Verteiler im Kern, #132 Takt im Server, Druck-Modul-Gerüst, `pnpm demo` Abschnitt 28. Vorführung steht aus.
+Gebaut in vier PRs: #129 Outbox-Erweiterung (Migration 0035, Scan-Policy), #130 Outbox-Zeile beim Ereignis und Rundblick, #131 Verteiler im Kern, #132 Takt im Server, Druck-Modul-Gerüst, `pnpm demo` Abschnitt 28. Vorführung von Sirat bestätigt 2026-11-12.
 
 **Offene Reste (aus den Prüfungen, kein Blocker):**
 - Eigenes Signal, wenn eine Zeile endgültig `failed` wird; Meldung an Sentry, sobald entschieden (AP-089); Warnung „Bon nicht gedruckt“ in der Annahme mit AP-087 S7.

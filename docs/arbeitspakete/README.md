@@ -16,7 +16,6 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 |---|---|---|---|---|---|---|---|
 | 1 | [AP-001](AP-001-rufumleitung-test.md) | Risikotest Rufumleitung am Pilot-Anschluss | freigegeben | R1 | nein | Risiko: kann die Telefonie-Anbindung kippen; Stufe 2 (Klingeldauer, „besetzt", Anschlussart) offen (Q1) | 2026-10-12 |
 | 2 | [AP-060](AP-060-annahme-app.md) | Annahme als echte App (apps/web-staff) gegen das echte Backend | in Arbeit (Epic, belegt keinen WIP-Platz) | 3 | ja — von Sirat angesagt am 2026-10-19 (je Scheibe nach Planfreigabe) | Notwendigkeit: erste echte Oberfläche am echten Backend, Voraussetzung für die Pilot-Vorführung; Epic mit Scheiben AP-040 und AP-061 … AP-074 | 2026-10-27 |
-| 2.93 | [AP-116](AP-116-ereignis-weg-module.md) | Ereignis-Weg zu den Modulen (Druck-Modul S1) | in Arbeit | 3 | ja — Sirat 2026-11-11 | Notwendigkeit: ohne diesen Weg erfährt kein Modul von einer Bestellung, also kein Bon | 2026-11-11 |
 | 2.94 | [AP-087](AP-087-druck-modul.md) | Druck-Modul: Bon über Star CloudPRNT | vorgeschlagen (Epic) | 3 | ja — Ansage steht aus | Notwendigkeit: ohne Modul kein Durchstich bis zum Bon, AP-086 hängt daran; Gerät geprüft (AP-002), Fragen F1–F9 offen | 2026-11-11 |
 | 2.94 | [AP-115](AP-115-hinweis-unvollstaendig-erledigen.md) | Hinweis auf unvollständige Bestellung erledigen | vorgeschlagen | 3 | ja — Ansage steht aus | Nutzen: ein beendeter Fehlerfall bleibt sonst dauerhaft sichtbar, ohne dass jemand etwas tun kann | 2026-11-11 |
 | 2.95 | [AP-086](AP-086-nachdruck-heute.md) | Nachdruck aus „Heute“: Bon einer Bestellung erneut ausdrucken | vorgeschlagen | 3 | ja — Ansage steht aus (Epic AP-060) | Nutzen: verlorener Bon sofort ersetzt; hängt am Druck-Modul (AP-087 in PR #70), das mit dem KI-Modul kommt (Sirat) | 2026-11-05 |
@@ -48,6 +47,7 @@ Als Board ansehen: `node tools/cockpit/server.mjs` → http://localhost:4777
 
 | Rang | AP | Titel | Status | Roadmap | Code? | Warum dieser Rang | Zuletzt |
 |---|---|---|---|---|---|---|---|
+| 2.93 | [AP-116](AP-116-ereignis-weg-module.md) | Ereignis-Weg zu den Modulen (Druck-Modul S1) | fertig (geprüft) | 3 | ja — Sirat 2026-11-11 | Notwendigkeit: ohne diesen Weg erfährt kein Modul von einer Bestellung; gebaut #129–#132 | 2026-11-12 |
 | 2.1 | [AP-098](AP-098-inhaberbereich-umsetzen.md) | Inhaberbereich umsetzen (Bau-Kette Inhaber) | fertig (geprüft) | 3 | ja — Sirat 2026-11-09 (Kette) | Notwendigkeit: Inhaber pflegt seinen Betrieb selbst | 2026-11-11 |
 | 2.11 | [AP-099](AP-099-inhaber-geruest-uebersicht.md) | Inhaber: Leiste, Profil und Übersicht | fertig (geprüft) | 3 | ja — Sirat 2026-11-09 (Kette) | Notwendigkeit: Rahmen für alle weiteren Inhaber-Seiten | 2026-11-11 |
 | 2.12 | [AP-100](AP-100-inhaber-tagesabschluss.md) | Inhaber: Tagesabschluss | fertig (geprüft) | 3 | ja — Sirat 2026-11-09 (Kette) | Notwendigkeit: der Tag muss abgeschlossen werden können (FA-16) | 2026-11-11 |
