@@ -18,8 +18,9 @@ import { assertAffected, TENANT } from './sql-helpers.js';
 // dessen Wirkungen. Die Fehlerbuchfuehrung folgt in einer zweiten, kurzen Transaktion. Die Uhr wird
 // hereingereicht; gelesen wird sie einmal je Durchlauf.
 
-const MAX_ATTEMPTS = 5;
-const RETRY_DELAY_MS = 10_000;
+// Teil der Kern-Schnittstelle: Server, Vorfuehrung und Tests rechnen mit denselben Werten.
+export const DISPATCH_MAX_ATTEMPTS = 5;
+export const DISPATCH_RETRY_DELAY_MS = 10_000;
 const DEFAULT_BATCH_SIZE = 100;
 // Feste Codes, nie aus Meldung oder Name des Fehlers abgeleitet: die koennten Personendaten tragen und
 // waeren im Scan ueber alle Tenants lesbar (Regel 8). Ein Handler-Fehler nennt nur den Modulschluessel,
@@ -84,9 +85,12 @@ type EventOutcome =
 
 // Grenzt den Wurf eines Handlers von Fehlern des Verteilers selbst ab. Traegt bewusst weder Meldung noch
 // Ursache des Handler-Fehlers weiter, nur das Modul.
+// Ohne Parameter-Property: Node fuehrt den Kern auch per Typ-Entfernung aus (Vorfuehrung).
 class HandlerFailed extends Error {
-  constructor(readonly moduleKey: string) {
+  readonly moduleKey: string;
+  constructor(moduleKey: string) {
     super('handler failed');
+    this.moduleKey = moduleKey;
   }
 }
 
@@ -287,14 +291,14 @@ async function endRow(
 // aussehen wie beim Beanspruchen: Hat ein zweiter Verteiler sie inzwischen erledigt oder gebucht, bleibt
 // das UPDATE ohne Wirkung — kein Doppelzaehlen.
 async function bookFailures(tx: Tx, failures: readonly Failure[], at: Date): Promise<void> {
-  const retryAt = new Date(at.getTime() + RETRY_DELAY_MS);
+  const retryAt = new Date(at.getTime() + DISPATCH_RETRY_DELAY_MS);
   for (const failure of failures) {
     await tx.execute(sql`
       update event_dispatch
          set attempts = attempts + 1,
              last_error_code = ${failure.code},
-             status = case when attempts + 1 >= ${MAX_ATTEMPTS} then 'failed' else 'pending' end,
-             next_attempt_at = case when attempts + 1 >= ${MAX_ATTEMPTS} then null
+             status = case when attempts + 1 >= ${DISPATCH_MAX_ATTEMPTS} then 'failed' else 'pending' end,
+             next_attempt_at = case when attempts + 1 >= ${DISPATCH_MAX_ATTEMPTS} then null
                                     else ${retryAt}::timestamptz end
        where tenant_id = ${TENANT}
          and event_id = ${failure.eventId}

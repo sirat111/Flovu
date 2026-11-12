@@ -108,6 +108,8 @@ export {
 export { hasEntitlement } from './entitlement.js';
 export {
   runDispatchPass,
+  DISPATCH_MAX_ATTEMPTS,
+  DISPATCH_RETRY_DELAY_MS,
   type DispatchPassDeps,
   type DispatchPassSummary,
 } from './dispatch-pass.js';

@@ -1,6 +1,6 @@
 # packages/modules
 
-Hier liegen die Fachmodule von fluvo (z. B. `intake`, `voice`, `kitchen`, `printing`, `fiscal`), je Modul ein Ordner `packages/modules/<name>/`. Noch gibt es keines.
+Hier liegen die Fachmodule von fluvo (z. B. `intake`, `voice`, `kitchen`, `printing`, `fiscal`), je Modul ein Ordner `packages/modules/<name>/`. Gebaut ist bisher `printing` (Gerüst ohne Handler, ADR 0056).
 
 ## Grenzregel (maschinell geprüft)
 
