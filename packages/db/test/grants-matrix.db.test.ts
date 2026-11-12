@@ -78,6 +78,9 @@ const TABLE_GRANTS: Record<string, Partial<Record<Priv, boolean>>> = {
   order_collections: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   cash_settlements: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
   cash_settlement_confirmations: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
+  // Druckauftraege (ADR 0056 Punkt 6): angelegt und gelesen werden sie, geaendert nur ihr Zustand (siehe COLUMN_UPDATE),
+  // nie geloescht — ein Auftrag bleibt als Spur, auch wenn er zurueckgezogen wurde.
+  print_jobs: { SELECT: true, INSERT: true, UPDATE: false, DELETE: false },
 };
 
 // Spaltenweise UPDATE-Rechte (spaltenbeschraenktes GRANT UPDATE (...)). `updatable` MUSS true sein,
@@ -168,9 +171,10 @@ const COLUMN_UPDATE: Record<
     ],
   },
   // Raster und Hervorhebung stellt nur der Inhaber um; die Laufzeitrolle liest sie heute nur (ADR 0019). Die
-  // Abholzeit pflegt der Inhaber auf der Seite der Lieferzonen (Migration 0024).
+  // Abholzeit pflegt der Inhaber auf der Seite der Lieferzonen (Migration 0024), Adresse und Telefon fuer den Bon-Fuss
+  // im Profil.
   tenants: {
-    updatable: ['pickup_time_minutes'],
+    updatable: ['pickup_time_minutes', 'street_line', 'postal_code', 'city', 'phone'],
     notUpdatable: [
       'id',
       'name',
@@ -275,6 +279,23 @@ const COLUMN_UPDATE: Record<
   staff_shifts: {
     updatable: ['status', 'ended_at'],
     notUpdatable: ['started_at', 'user_id'],
+  },
+  // Ein Druckauftrag aendert nur Zustand, Abhol- und Bestaetigungszeit; Ziel, Exemplar, Bon-Art, Fassung, Schluessel und
+  // Ausloeser bleiben, wie er angelegt wurde.
+  print_jobs: {
+    updatable: ['status', 'fetched_at', 'confirmed_at'],
+    notUpdatable: [
+      'id',
+      'tenant_id',
+      'order_id',
+      'device_id',
+      'copy_label',
+      'bon_type',
+      'revision',
+      'idempotency_key',
+      'triggered_by',
+      'created_at',
+    ],
   },
 };
 

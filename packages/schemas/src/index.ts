@@ -1,6 +1,27 @@
 // Zentrale Datenformen (Zod). Eine Definition je Datenform; Typen per z.infer.
 
-export { TenantSchema, type Tenant } from './tenant.js';
+export {
+  CreateTenantInputSchema,
+  type CreateTenantInput,
+  TenantCreatedPayloadSchema,
+  type TenantCreatedPayload,
+  TenantSchema,
+  type Tenant,
+} from './tenant.js';
+// Adresse und Telefon des Restaurants (Bon-Fuss)
+export {
+  TENANT_CONTACT_FIELDS,
+  TenantContactFieldSchema,
+  type TenantContactField,
+  SetTenantContactBodySchema,
+  type SetTenantContactBody,
+  SetTenantContactInputSchema,
+  type SetTenantContactInput,
+  TenantProfileSchema,
+  type TenantProfile,
+  TenantContactChangedPayloadSchema,
+  type TenantContactChangedPayload,
+} from './tenant-contact.js';
 export {
   ActorSchema,
   type Actor,
@@ -27,6 +48,12 @@ export {
   type EventDispatchStatus,
   EventDispatchSchema,
   type EventDispatch,
+  DispatchErrorCodeSchema,
+  type DispatchErrorCode,
+  ModuleKeySchema,
+  type ModuleKey,
+  DispatchedEventSchema,
+  type DispatchedEvent,
 } from './event-dispatch.js';
 
 // Speisekarte und Preisrechnung
@@ -34,7 +61,14 @@ export { NonNegativeCentsSchema, type Cents } from './money.js';
 export { UserRoleSchema, type UserRole } from './user-role.js';
 export { PinSchema, type Pin } from './pin.js';
 export { TaxRateSchema, type TaxRate } from './tax-rate.js';
-export { AllergenSchema, type Allergen, AllergensSchema, type Allergens } from './allergen.js';
+export {
+  AllergenSchema,
+  type Allergen,
+  AllergensSchema,
+  type Allergens,
+  ALLERGEN_LABELS_DE,
+  ALLERGEN_SHORT_NAMES_DE,
+} from './allergen.js';
 export {
   MAX_ITEM_NUMBER_LENGTH,
   MenuCategorySchema,
@@ -81,6 +115,7 @@ export {
 export {
   MAX_INGREDIENT_NAME_LENGTH,
   MAX_INGREDIENT_CREDIT_CENTS,
+  IngredientNameSchema,
   CreateMenuItemIngredientInputSchema,
   type CreateMenuItemIngredientInput,
   UpdateMenuItemIngredientInputSchema,
@@ -430,6 +465,81 @@ export {
   normalizeLocality,
 } from './street.js';
 export { parseStreetCsv, streetRowsToCsv } from './street-csv.js';
+
+// Speisekarten-Import aus CSV
+export {
+  MAX_IMPORT_CSV_BYTES,
+  MAX_IMPORT_CSV_ROWS,
+  MAX_IMPORT_CSV_COLUMNS,
+  CsvReadErrorSchema,
+  readImportCsv,
+  type CsvRecord,
+  type CsvReadError,
+  type CsvReadResult,
+} from './import-csv.js';
+export {
+  ImportSheetSchema,
+  type ImportSheet,
+  MAX_IMPORT_SIZES,
+  MAX_IMPORT_CATEGORIES,
+  MAX_IMPORT_ITEMS,
+  MAX_IMPORT_EXTRAS_PER_ITEM,
+  MAX_IMPORT_INGREDIENTS_PER_ITEM,
+  MAX_IMPORT_PLAN_ELEMENTS,
+  MAX_IMPORT_ISSUES_PER_SHEET,
+  importLookupKey,
+  ImportGroupLabelSchema,
+  ImportAllergenReasonSchema,
+  countMenuImport,
+  countMenuImportElements,
+  menuImportSourceSha256,
+  ImportColumnNameSchema,
+  type ImportColumnName,
+  type ImportSheetSpec,
+  MENU_IMPORT_SHEETS,
+  ImportColumnSchema,
+  type ImportColumn,
+  ImportIssueReasonSchema,
+  type ImportIssueReason,
+  ImportHintReasonSchema,
+  type ImportHintReason,
+  ImportIssueSchema,
+  type ImportIssue,
+  ImportHintSchema,
+  type ImportHint,
+  IMPORT_ISSUE_TEXT,
+  type ImportAmount,
+  parseImportCents,
+  parseImportTaxRate,
+  type ImportAllergens,
+  parseImportAllergens,
+  ImportSourceSchema,
+  type ImportSource,
+  PlannedVariantSchema,
+  type PlannedVariant,
+  PlannedSurchargeSchema,
+  type PlannedSurcharge,
+  PlannedExtraSchema,
+  type PlannedExtra,
+  PlannedIngredientSchema,
+  type PlannedIngredient,
+  PlannedChoiceSchema,
+  type PlannedChoice,
+  PlannedChoiceGroupSchema,
+  type PlannedChoiceGroup,
+  PlannedItemSchema,
+  type PlannedItem,
+  PlannedCategorySchema,
+  type PlannedCategory,
+  MenuImportPlanSchema,
+  type MenuImportPlan,
+  MenuImportFilesSchema,
+  type MenuImportFiles,
+  MenuImportCountsSchema,
+  type MenuImportCounts,
+  MenuImportedPayloadSchema,
+  type MenuImportedPayload,
+} from './menu-import.js';
 // Gemeinsame Such-Normalisierung fuer Strassen- und Artikelsuche
 export { normalizeSearchText } from './search-normalize.js';
 
@@ -574,7 +684,31 @@ export {
 export { UnclosedBusinessDaySchema, type UnclosedBusinessDay } from './business-day-reads.js';
 
 // Geraete und Anmelde-Sitzung
-export { DeviceKindSchema, type DeviceKind } from './device.js';
+export {
+  DeviceKindSchema,
+  type DeviceKind,
+  AnyDeviceKindSchema,
+  type AnyDeviceKind,
+} from './device.js';
+export {
+  RegisterPrinterInputSchema,
+  type RegisterPrinterInput,
+  RegisterPrinterErrorSchema,
+  type RegisterPrinterError,
+  RegisterPrinterResultSchema,
+  type RegisterPrinterResult,
+} from './register-printer.js';
+// Druckauftraege (ADR 0056 Punkt 6)
+export {
+  PrintJobStatusSchema,
+  type PrintJobStatus,
+  PrintCopyLabelSchema,
+  type PrintCopyLabel,
+  PrintBonTypeSchema,
+  type PrintBonType,
+  PrintJobTriggerSchema,
+  type PrintJobTrigger,
+} from './print-job.js';
 export {
   RegisterDeviceInputSchema,
   type RegisterDeviceInput,

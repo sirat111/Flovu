@@ -240,6 +240,9 @@ importers:
       '@fluvo/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@fluvo/module-printing':
+        specifier: workspace:*
+        version: link:../../packages/modules/printing
       '@fluvo/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
@@ -302,6 +305,18 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+
+  packages/modules/printing:
+    dependencies:
+      '@fluvo/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@fluvo/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@fluvo/schemas':
+        specifier: workspace:*
+        version: link:../../schemas
 
   packages/schemas:
     dependencies:

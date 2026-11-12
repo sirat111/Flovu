@@ -1,0 +1,75 @@
+# AP-119 · Speisekarte importieren (Kern)
+
+- **Status:** in Arbeit
+- **Angelegt:** 2026-11-11 · **Zuletzt geändert:** 2026-11-12
+- **Herkunft:** Auftrag Sirat
+- **Roadmap-Schritt:** 3 (vor dem Pilot)
+- **Entsteht Code?** ja — von Sirat angesagt am 2026-11-11 (als AP-118)
+- **Phase:** Vorführen und Sichern
+- **Rang:** 2.281 — Notwendigkeit: Kern der Onboarding-Strecke; mit ihm wird die Pilot-Karte eingerichtet
+- **Epic:** AP-118
+- **In Arbeit seit:** 2026-11-11 · **Fertig am:** —
+
+## Ziel
+
+> Als Betreiber will ich die Speisekarte eines Restaurants aus vier CSV-Dateien prüfen und in seine leere Karte schreiben, damit kein Gericht, Preis oder Extra von Hand eingetippt werden muss.
+
+Eine Kern-Funktion liest `kategorien.csv`, `gerichte.csv`, `extras.csv` und `pflichtauswahl.csv`, prüft jede Zelle mit denselben Regeln wie der Inhaber-Bereich und schreibt alles oder nichts über dieselben Kern-Befehle. Aufgerufen wird sie in dieser Scheibe aus Tests; den Befehl für Sirat bringt AP-120.
+
+**Vorführung:** Ein Test-Lauf mit der erfundenen Vorlage zeigt die Fehlerliste einer absichtlich fehlerhaften Datei (Blatt, Zeile, Spalte, Grund), danach den erfolgreichen Import in ein leeres Test-Restaurant und den Sammel-Eintrag im Inhaber-Protokoll.
+
+## Einordnung
+
+- **Berührt:** Regel 9 (nur Kern-Befehle, kein eigenes SQL), Regel 6 (`withTenant` als `fluvo_app`, Zwei-Tenant-Test), Regel 7 (Ereignisse wie bei der Pflege von Hand; Rollback hinterlässt nichts), [OFFEN] Q17 (Akteur „fluvo“ + `menu.imported`). Neuer ADR für den Import-Eingang.
+- **Business Brain:** keine Annahme berührt.
+- **Nicht Teil:** Befehl und Restaurant-Anlage (AP-120), Lieferzonen/Öffnungszeiten (AP-121), Beschreibung der Gerichte, Bestätigung durch den Inhaber.
+
+## Abnahmekriterien
+
+- [ ] Der CSV-Leser nimmt UTF-8 mit und ohne BOM, `;` und `,`, Felder in Anführungszeichen auch mit Zeilenumbruch, und lehnt anderes (z. B. Windows-1252) mit klarer Meldung ab; Zeilennummern entsprechen Excel.
+- [ ] Probelauf: Alle Fehler kommen auf einmal als `{Blatt, Zeile, Spalte, Grund}` mit Gründen aus einer festen Liste; kein Zelleninhalt in Meldungen oder Logs.
+- [ ] Beträge werden über den Text in Cent umgerechnet (keine Kommazahlen); 7 %/19 % → `reduced`/`standard`; deutsche Allergen-Namen aus einer einzigen Liste (zieht aus `apps/web-staff` nach `schemas`).
+- [ ] Schreiben in einem `withTenant`: Karte sperren, nur wenn leer (auch keine entfernten Kategorien oder Gerichte), dann die Kern-Befehle; jedes erwartbare Scheitern rollt alles zurück. Der Probelauf rollt am Ende immer zurück.
+- [ ] Extras mit Aufpreis je Größe und Wahlgruppen werden je Gericht aus den Gruppen der Tabelle angelegt.
+- [ ] Akteur „fluvo“ (System); ein Sammel-Eintrag `menu.imported` (nur Anzahlen) erscheint im Inhaber-Protokoll.
+- [ ] Zwei-Tenant-Test: Ein Import in A lässt B unverändert.
+- [ ] Vorlage mit erfundenen Zeilen liegt im Repo und dient als Testdaten.
+- [ ] `pnpm check` grün.
+
+## Team
+
+| Reihenfolge | Agent / Skill | Wofür |
+|---|---|---|
+| 1 | `architect` | ADR „Speisekarte-Import“ (Eingang, Akteur, Einmal-Quelle) |
+| 2 | `tdd-guide` + Skills `fluvo-core-domain`, `fluvo-multi-tenant` | Tests zuerst je Schritt |
+| 3 | `code-reviewer`, `type-design-analyzer`, `database-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard` | Prüfung ohne Vorwissen |
+| 4 | `doc-updater`, `code-erklaerer` | Doku, Code-Übersicht |
+
+## Schritte
+
+Aus dem Plan von `planner` und `architect` (2026-11-11):
+
+1. CSV-Leser (`schemas`).
+2. Zellregeln: Cent, Steuersatz, Allergen-Namen, Fehlerliste (`schemas`).
+3. Plan ohne Datenbank: Kategorien, Größen, Gerichte, Preise, Zutaten (`core`).
+4. Schreiben in einer Transaktion mit Probelauf (`core`).
+5. Extras je Größe und Wahlgruppen (`core`).
+6. Sammel-Eintrag `menu.imported` und Anzeige im Inhaber-Protokoll.
+7. Vorlage mit erfundenen Zeilen, ADR.
+
+## Arbeitszyklus
+
+- [x] 1 · Planen — Plan von `planner` und `architect`, **Sirat hat freigegeben** am 2026-11-11 (CSV×4, Akteur „fluvo“ + `menu.imported`, Beschreibung nicht importiert)
+- [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Leser, Zellregeln, Plan, Import, `menu.imported` fehlten (`… is not a function`, Protokoll-Text `undefined`); Gegenprobe mit eingebauten Fehlern fängt Rundung, Folgefehler, Varianten-Zuordnung, Probelauf und leere Karte
+- [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen: `pnpm check` grün am 2026-11-12
+- [x] 4 · Prüfen — `code-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard`, danach Nachprüfung ohne Vorwissen; Blocker (Komma-Zelle als „keine Allergene“, Parameter-Property bricht Node-Loader) behoben; offen keine
+- [x] 5 · Verifizieren — nach Merge von `main` am 2026-11-12 `pnpm check` grün (Unit 7857, DB 3169), `pnpm audit --prod` ohne Befund; Abdeckung nur Unit-Projekt (Q34) — vorher: `pnpm check` grün (Unit 7469, DB 3040), `pnpm audit --prod` ohne Befund, `pnpm demo` und Laden über den Node-Loader belegt; neu `erasableSyntaxOnly` in `tsconfig.base.json`; Abbruch-Test ersetzt einen Kern-Befehl durch einen ablehnenden Ersatz (DB echt)
+- [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
+
+## Braucht von Sirat
+
+- ~~Freigabe des Plans~~ — erteilt 2026-11-11.
+
+## Ergebnis
+
+—

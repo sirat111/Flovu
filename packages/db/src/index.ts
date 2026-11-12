@@ -1,5 +1,7 @@
 // Der rohe Pool wird bewusst nicht exportiert: der einzige Weg zu Tabellen ist `withTenant`. Benannte
-// Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant) und `pingDatabase` (ohne Tabelle).
+// Ausnahmen ohne Tenant-Kontext: die Auth-Resolver (Token → Tenant), `pingDatabase` (ohne Tabelle),
+// der Rundblick des Verteilers (nur Tenant-Kennungen mit offener Outbox-Arbeit, ADR 0056) und der Ausweis
+// eines Druckers (`resolvePrinterByCredentials`, Geraete-ID und Token → Tenant).
 
 export { withTenant } from './with-tenant.js';
 export {
@@ -19,7 +21,11 @@ export {
   type ResolvedSession,
   resolveInvitationByToken,
   type ResolvedInvitation,
+  resolvePrinterByCredentials,
+  type ResolvedPrinter,
 } from './auth-resolvers.js';
+// Rundblick des Verteilers: welche Tenants offene Outbox-Zeilen haben, vor `withTenant`.
+export { listTenantsWithPendingDispatch } from './dispatch-scan.js';
 // Erreichbarkeitsprüfung ohne Mandantendaten (keine Tabelle), vor und neben `withTenant`.
 export { pingDatabase } from './ping.js';
 export { assertDatabaseEnv, setDatabaseErrorLog, type PoolErrorLogEntry } from './pool.js';

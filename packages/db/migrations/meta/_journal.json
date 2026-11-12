@@ -246,6 +246,27 @@
       "when": 1794417851618,
       "tag": "0034_menu_item_variants_active_size",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1794433903476,
+      "tag": "0035_event_dispatch_scan",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1794443365756,
+      "tag": "0036_tenant_contact",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1794469654739,
+      "tag": "0037_print_jobs",
+      "breakpoints": true
     }
   ]
 }

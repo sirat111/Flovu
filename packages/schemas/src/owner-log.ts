@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { HistoryActorKindSchema } from './actor.js';
 import { AllergenSchema, AllergensSchema } from './allergen.js';
 import { DeliveryZoneAreaSchema } from './delivery-zone.js';
-import { DeviceKindSchema } from './device.js';
+import { AnyDeviceKindSchema } from './device.js';
 import { NonNegativeCentsSchema } from './money.js';
 import { ClosureKindSchema, TimeOfDaySchema, WeekdaySchema } from './opening-hours.js';
 import { OrderDetailSchema } from './http/order-reads.js';
@@ -13,6 +13,7 @@ import { ManualTotalClearedSchema, OrderEventTypeSchema } from './order-event.js
 import { TaxRateSchema } from './tax-rate.js';
 import { UserRoleSchema } from './user-role.js';
 import { VariantMovedSchema } from './menu-size-commands.js';
+import { MenuImportCountsSchema } from './menu-import.js';
 
 // Protokoll des Inhabers (FA-12, FA-13, FA-17, FA-18, FA-23): wer wann was an Karte, Zeiten, Zonen und Personen
 // geaendert hat, und was an Bestellungen geschah, das der Inhaber nachsehen will: Storno, Aenderung, „nicht
@@ -74,6 +75,7 @@ export const OwnerLogEventTypeSchema = OrderEventTypeSchema.extract([
   'device.registered',
   'device.revoked',
   'menu_item.price_size_assigned',
+  'menu.imported',
 ]);
 export type OwnerLogEventType = z.infer<typeof OwnerLogEventTypeSchema>;
 
@@ -128,6 +130,7 @@ export const OWNER_LOG_AREA: Readonly<Record<OwnerLogEventType, OwnerLogArea>> =
   'device.registered': 'people',
   'device.revoked': 'people',
   'menu_item.price_size_assigned': 'menu',
+  'menu.imported': 'menu',
 };
 
 // Die Arten eines Bereichs; ohne Bereich alle Arten des Protokolls.
@@ -534,7 +537,7 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
     .object({
       type: z.enum(['device.registered', 'device.revoked']),
       device: NameSchema,
-      kind: DeviceKindSchema.nullable(),
+      kind: AnyDeviceKindSchema.nullable(),
     })
     .strict(),
   // Der Einheitspreis wurde Preis dieser Groesse (ADR 0054 Nachtrag); ihr Name nach heutigem Stand.
@@ -545,6 +548,8 @@ export const OwnerLogChangeSchema = z.discriminatedUnion('type', [
       size: NameSchema,
     })
     .strict(),
+  // Ein Speisekarten-Import (ADR 0057): nur Anzahlen; der Hash der Quelle bleibt im Ereignis.
+  z.object({ type: z.literal('menu.imported'), ...MenuImportCountsSchema.shape }).strict(),
 ]);
 export type OwnerLogChange = z.infer<typeof OwnerLogChangeSchema>;
 
@@ -568,7 +573,8 @@ export const OwnerLogEntrySchema = z
     at: z.iso.datetime(),
     area: OwnerLogAreaSchema,
     actor: OwnerLogActorSchema,
-    // Steuersatz und Allergene speichert der Kern nur nach bestaetigter Warnung (FA-12).
+    // Eine Änderung von Steuersatz oder Allergenen speichert der Kern nur nach bestätigter Warnung (FA-12). Beim
+    // Anlegen eines Gerichts und beim Speisekarten-Import gibt es keine Warnung (ADR 0057, Q17).
     warning_confirmed: z.boolean(),
     change: OwnerLogChangeSchema,
   })

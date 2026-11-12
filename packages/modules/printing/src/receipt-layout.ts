@@ -1,0 +1,328 @@
+import { businessDateFor, clockIn } from '@fluvo/core';
+import type {
+  Cents,
+  OrderDetail,
+  OrderType,
+  PrintBonType,
+  PrintCopyLabel,
+  TenantProfile,
+} from '@fluvo/schemas';
+import { toPrintableText } from './cp1252.js';
+
+// Bon-Layout als reine Funktion: Bestelldetail, Restaurant-Profil und Exemplar rein, Zeilenmodell raus. Wie eine
+// Zeile auf dem Drucker kodiert wird (Codepage 1252, Befehle fuer Groesse und Fettdruck), entscheidet die Stufe
+// darunter. Zeiten kommen als UTC und erscheinen in der Zeitzone des Restaurants.
+
+// Das Exemplar heisst wie in den Druckauftraegen (`print_jobs.copy_label`), eine Definition im Schema.
+export type ReceiptCopy = PrintCopyLabel;
+
+export type ReceiptTextSize = 'normal' | 'tall' | 'wide_tall';
+
+export type ReceiptLine =
+  | { readonly kind: 'logo' }
+  | {
+      readonly kind: 'text';
+      readonly text: string;
+      readonly size: ReceiptTextSize;
+      readonly bold: boolean;
+      readonly invert: boolean;
+    }
+  | { readonly kind: 'rule'; readonly char: '-' | '=' }
+  | { readonly kind: 'cut' };
+
+export interface ReceiptInput {
+  readonly order: OrderDetail;
+  readonly restaurant: TenantProfile;
+  // Vorerst nur der Erstdruck; geaenderter Bon und Nachdruck kommen mit eigenen Paketen.
+  readonly bon_type: Extract<PrintBonType, 'initial'>;
+  readonly copy: ReceiptCopy;
+}
+
+// 80-mm-Bon: 48 Zeichen je Zeile, doppelt breite Schrift halbiert das.
+const WIDTH: Record<ReceiptTextSize, number> = { normal: 48, tall: 48, wide_tall: 24 };
+// Mindestabstand zwischen Text und rechtsbuendigem Betrag, damit beides nicht zusammenlaeuft.
+const AMOUNT_GAP = 2;
+const DETAIL_INDENT = '     ';
+const UNPRINTABLE = '(nicht druckbar)';
+
+// Lieferung: zwei Exemplare (ADR 0008), zuerst das fuer die Station.
+const COPIES: Record<OrderType, readonly ReceiptCopy[]> = {
+  delivery: ['station', 'fahrer_kunde'],
+  pickup: ['single'],
+  takeaway: ['single'],
+};
+
+const COPY_LABEL: Record<ReceiptCopy, string> = {
+  station: 'Station',
+  fahrer_kunde: 'Fahrer/Kunde',
+  single: '',
+};
+
+const ORDER_TYPE_LABEL: Record<OrderType, string> = {
+  delivery: 'LIEFERUNG',
+  pickup: 'ABHOLUNG',
+  takeaway: 'MITNEHMEN',
+};
+
+const CHANNEL_LABEL: Record<OrderDetail['channel'], string> = {
+  voice: 'KI-Telefon',
+  manual: 'von Hand',
+};
+
+const WEEKDAY = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] as const;
+
+export function receiptCopies(orderType: OrderType): readonly ReceiptCopy[] {
+  return COPIES[orderType];
+}
+
+export function renderReceipt(input: ReceiptInput): ReceiptLine[] {
+  const { order, restaurant, copy } = input;
+  const copies = receiptCopies(order.order_type);
+  // Ein Exemplar, das es fuer die Bestellart nicht gibt, ist ein Fehler des Aufrufers.
+  if (!copies.includes(copy)) {
+    throw new Error(`copy ${copy} does not belong to order type ${order.order_type}`);
+  }
+  return [
+    ...header(order, restaurant.timezone, copy, copies),
+    ...positionLines(order),
+    { kind: 'rule', char: '-' },
+    ...amountLines(order),
+    ...customerLines(order),
+    ...footer(restaurant),
+  ];
+}
+
+function header(
+  order: OrderDetail,
+  timezone: string,
+  copy: ReceiptCopy,
+  copies: readonly ReceiptCopy[],
+): ReceiptLine[] {
+  const lines: ReceiptLine[] = [
+    { kind: 'logo' },
+    big(center(`Nr. ${order.order_number}`, WIDTH.wide_tall)),
+    big(center(ORDER_TYPE_LABEL[order.order_type], WIDTH.wide_tall)),
+  ];
+  if (copies.length > 1) {
+    const label = `Exemplar ${COPY_LABEL[copy]} · ${copies.indexOf(copy) + 1} von ${copies.length}`;
+    lines.push(normal(center(label, WIDTH.normal)));
+  }
+  if (order.is_preorder) {
+    const bar = center('VORBESTELLUNG', WIDTH.wide_tall).padEnd(WIDTH.wide_tall);
+    lines.push(textLine(bar, 'wide_tall', true, true));
+  }
+  if (order.due_at === null) {
+    lines.push(big('Ohne Zeitangabe'));
+  } else {
+    const due = new Date(order.due_at);
+    lines.push(big(spread('Für', `${clockIn(due, timezone)} Uhr`, WIDTH.wide_tall)));
+    // Nur die Vorbestellung nennt ihr Datum; bei „sofort“ ist es heute.
+    if (order.is_preorder) {
+      lines.push(textLine(dateIn(due, timezone).padStart(WIDTH.tall), 'tall', true));
+    }
+  }
+  const received = new Date(order.received_at);
+  const receivedText = `${dateIn(received, timezone)} · ${clockIn(received, timezone)} Uhr · ${CHANNEL_LABEL[order.channel]}`;
+  lines.push(normal(spread('Eingang', receivedText, WIDTH.normal)));
+  lines.push({ kind: 'rule', char: '-' });
+  return lines;
+}
+
+function positionLines(order: OrderDetail): ReceiptLine[] {
+  const lines: ReceiptLine[] = [];
+  for (const position of order.positions) {
+    const name =
+      position.variant_name === null
+        ? shown(position.item_name)
+        : `${shown(position.item_name)}, ${shown(position.variant_name)}`;
+    const title = position.item_number === null ? name : `${position.item_number} ${name}`;
+    for (const text of withAmount(
+      `${position.quantity}x `,
+      title,
+      euros(position.line_total_cents),
+    )) {
+      lines.push(textLine(text, 'tall', true));
+    }
+    const details = [
+      ...position.choices.map((choice) =>
+        hanging(`${DETAIL_INDENT}${shown(choice.group)}: `, shown(choice.name)),
+      ),
+      ...position.options.map((option) => hanging(`${DETAIL_INDENT}+ `, shown(option.name))),
+      ...position.removals.map((removal) =>
+        hanging(`${DETAIL_INDENT}- `, `ohne ${shown(removal.name)}`),
+      ),
+      ...(position.note === null ? [] : [hanging(`${DETAIL_INDENT}Notiz: `, shown(position.note))]),
+    ];
+    for (const text of details.flat()) lines.push(normal(text));
+  }
+  return lines;
+}
+
+function amountLines(order: OrderDetail): ReceiptLine[] {
+  const lines: ReceiptLine[] = [];
+  if (order.delivery !== null) {
+    const fee = withAmount(
+      'Liefergebühr ',
+      `Zone ${shown(order.delivery.zone_name)}`,
+      euros(order.delivery.fee_cents),
+    );
+    for (const text of fee) lines.push(normal(text));
+  }
+  // Ein Gesamtpreis von Hand (ADR 0048) erscheint als eigene Zeile; die berechnete Summe steht nie auf dem Bon.
+  if (order.manual_total !== null) {
+    const difference = order.total_cents - order.manual_total.computed_total_cents;
+    const label = difference > 0 ? 'Aufpreis (von Hand)' : 'Nachlass (von Hand)';
+    const amount = `${difference > 0 ? '+' : '-'}${euros(Math.abs(difference))}`;
+    lines.push(normal(spread(label, amount, WIDTH.normal)));
+  }
+  lines.push(big(spread('GESAMT', euros(order.total_cents), WIDTH.wide_tall)));
+  return lines;
+}
+
+function customerLines(order: OrderDetail): ReceiptLine[] {
+  const lines: ReceiptLine[] = [];
+  if (order.delivery !== null) {
+    const zone = `Zone ${shown(order.delivery.zone_name)}`.toLocaleUpperCase('de-DE');
+    for (const text of hanging('', zone, WIDTH.wide_tall)) lines.push(big(text));
+  }
+  const customer = order.customer;
+  if (customer !== null) {
+    if (customer.contact_name !== null) {
+      for (const text of hanging('', shown(customer.contact_name)))
+        lines.push(textLine(text, 'normal', true));
+    }
+    const address = customer.address;
+    if (address !== null) {
+      const street = joinPresent([address.street, address.house_number], ' ');
+      const streetLine = joinPresent([street, address.floor], ', ');
+      const placeLine = joinPresent([address.postal_code, address.city_district], ' ');
+      for (const part of [streetLine, placeLine]) {
+        for (const text of hanging('', part)) lines.push(normal(text));
+      }
+    }
+    if (order.delivery_address_pending) lines.push(big('ADRESSE NACHTRAGEN'));
+    if (customer.contact_phone !== null) {
+      for (const text of hanging('', `Tel. ${shown(customer.contact_phone)}`))
+        lines.push(normal(text));
+    }
+    if (customer.note !== null) {
+      for (const text of hanging('Notiz: ', shown(customer.note))) lines.push(normal(text));
+    }
+  }
+  return lines.length === 0 ? [] : [{ kind: 'rule', char: '-' }, ...lines];
+}
+
+function footer(restaurant: TenantProfile): ReceiptLine[] {
+  const lines: ReceiptLine[] = [{ kind: 'rule', char: '=' }];
+  for (const text of hanging('', shown(restaurant.name))) {
+    lines.push(textLine(center(text, WIDTH.normal), 'normal', true));
+  }
+  const place = joinPresent([restaurant.postal_code, restaurant.city], ' ');
+  const address = joinPresent([restaurant.street_line, place], ' · ');
+  const phone = restaurant.phone === null ? '' : `Tel. ${shown(restaurant.phone)}`;
+  for (const part of [address, phone]) {
+    for (const text of hanging('', part)) lines.push(normal(center(text, WIDTH.normal)));
+  }
+  lines.push({ kind: 'cut' });
+  return lines;
+}
+
+function textLine(text: string, size: ReceiptTextSize, bold = false, invert = false): ReceiptLine {
+  return { kind: 'text', text, size, bold, invert };
+}
+
+function normal(text: string): ReceiptLine {
+  return textLine(text, 'normal');
+}
+
+function big(text: string): ReceiptLine {
+  return textLine(text, 'wide_tall', true);
+}
+
+function center(text: string, width: number): string {
+  return ' '.repeat(Math.max(0, Math.floor((width - text.length) / 2))) + text;
+}
+
+// Links der Text, rechtsbuendig der Wert, dazwischen mindestens ein Leerzeichen.
+function spread(left: string, right: string, width: number): string {
+  return `${left.padEnd(width - right.length - 1)} ${right}`;
+}
+
+// Text mit Betrag rechts: der Betrag steht in der ersten Zeile, der Rest des Textes bricht unter dem Text um.
+function withAmount(prefix: string, body: string, amount: string): string[] {
+  const [first = '', ...rest] = hanging(prefix, body, WIDTH.normal, amount.length + AMOUNT_GAP);
+  return [spread(first, amount, WIDTH.normal), ...rest];
+}
+
+// Haengender Einzug: die erste Zeile beginnt mit `prefix`, Folgezeilen stehen unter dem Text dahinter. Jeder
+// Zeilenumbruch im Text beginnt eine neue Zeile; leere Zeilen fallen weg.
+// Freitexte und Namen werden vor dem Messen fuer den Drucker umgeschrieben (E6), sonst stimmen Breite und
+// Auffuellung nicht mehr. Erst nach dem Teilen in Absaetze: die Umschreibung entfernt Zeilenumbrueche.
+function hanging(rawPrefix: string, body: string, width = WIDTH.normal, reserve = 0): string[] {
+  const prefix = toPrintableText(rawPrefix);
+  const indent = ' '.repeat(prefix.length);
+  const lines: string[] = [];
+  for (const paragraph of body.split(/\r?\n/)) {
+    const firstWidth = lines.length === 0 ? width - prefix.length - reserve : width - indent.length;
+    for (const piece of wrapWords(toPrintableText(paragraph), firstWidth, width - indent.length)) {
+      lines.push(`${lines.length === 0 ? prefix : indent}${piece}`);
+    }
+  }
+  return lines;
+}
+
+// Umbruch an Wortgrenzen; ein Wort laenger als die Zeile wird hart an der Zeilenbreite getrennt.
+function wrapWords(text: string, firstWidth: number, restWidth: number): string[] {
+  const lines: string[] = [];
+  const limit = (): number => Math.max(1, lines.length === 0 ? firstWidth : restWidth);
+  let current = '';
+  for (const word of text.split(/\s+/).filter((part) => part !== '')) {
+    const candidate = current === '' ? word : `${current} ${word}`;
+    if (candidate.length <= limit()) {
+      current = candidate;
+      continue;
+    }
+    if (current !== '') lines.push(current);
+    let rest = word;
+    for (let size = limit(); rest.length > size; size = limit()) {
+      lines.push(rest.slice(0, size));
+      rest = rest.slice(size);
+    }
+    current = rest;
+  }
+  if (current !== '') lines.push(current);
+  return lines;
+}
+
+// Fehlende und leere Teile fallen weg; ein Teil, von dem nach der Umschreibung nichts bleibt, steht als Platzhalter da.
+function joinPresent(parts: readonly (string | null)[], separator: string): string {
+  return parts
+    .filter((part): part is string => part !== null && part !== '')
+    .map(shown)
+    .join(separator);
+}
+
+// Ein eingegebener Wert, von dem nach der Umschreibung (E6) nichts Druckbares bleibt (nur Emojis, fremde Steuer- oder
+// Formatzeichen), verschwindet nicht still: die Kueche soll sehen, dass dort etwas stand. Ein leerer Wert bleibt leer.
+function shown(value: string): string {
+  if (value.trim() === '') return value;
+  return toPrintableText(value).trim() === '' ? UNPRINTABLE : value;
+}
+
+// Betrag ohne Vorzeichen in deutscher Schreibweise: 125000 → „1.250,00 €“. Ganzzahlig gerechnet, nie ueber
+// Gleitkomma; ein normales Leerzeichen vor dem Euro-Zeichen, weil der Drucker kein geschuetztes kennt.
+// Nur fuer nicht negative Betraege; ein Vorzeichen setzt der Aufrufer selbst (Aufpreis/Nachlass).
+function euros(cents: Cents): string {
+  if (cents < 0) throw new Error('euros: negative amount');
+  const whole = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${whole},${String(cents % 100).padStart(2, '0')} €`;
+}
+
+// Kalenderdatum in der Zeitzone des Restaurants, z. B. „Mi 11.11.2026“. Tagesgrenze 00:00, nicht die des
+// Geschaeftstags: auf den Bon gehoert der Kalendertag.
+function dateIn(instant: Date, timezone: string): string {
+  const date = businessDateFor(instant, timezone, '00:00');
+  const [year, month, day] = date.split('-');
+  const weekday = WEEKDAY[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  return `${weekday ?? ''} ${day ?? ''}.${month ?? ''}.${year ?? ''}`;
+}

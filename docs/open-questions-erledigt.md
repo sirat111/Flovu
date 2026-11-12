@@ -113,3 +113,6 @@ Zu klären als **eine** Frage mit Unterpunkten:
 **Herkunft:** ADR 0032 (Nachtrag), AP-037.
 **Wer:** Entwicklung / Sirat, im ersten Oberflächen-Code-AP.
 **Antwort Sirat 2026-10-18 (AP-038):** Die Bausteine liegen als `docs/konzept/oberflaechen/design-system/bausteine.css` neben `tokens.css` (gleicher Inhalt wie `components/bundle.css` im Artifact; Änderungen an beiden Stellen). Prototyp und spätere App nutzen dieselbe Datei.
+
+### Q87 · Star-Drucker: Überträgt er Bons an die Star-Cloud? ✅ erledigt (Sirat, 2026-11-05, AP-002)
+**Antwort Sirat 2026-11-05:** Die Bon-Inhalte landen nicht in der Star-Cloud, das Thema ist damit für fluvo irrelevant. Digital Journal zeigte am testweise verbundenen Gerät nur Anzahl und Länge der Drucke. Eine Bestätigung von Star liegt nicht vor.

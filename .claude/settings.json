@@ -35,6 +35,12 @@
         ]
       },
       {
+        "matcher": "Read|Glob|Grep|NotebookRead|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre-read-guard.mjs\"", "timeout": 15 }
+        ]
+      },
+      {
         "matcher": "Bash|PowerShell",
         "hooks": [
           { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre-bash-guard.mjs\"", "timeout": 30 }

@@ -15,6 +15,13 @@ export {
   type MenuEditPermission,
 } from './menu-edit-role.js';
 export { resolveItemVariants, type VariantDraft, type ResolveVariantsInput } from './variants.js';
+export { planMenuImport, type MenuImportPlanResult } from './plan-menu-import.js';
+export {
+  importMenu,
+  type ImportMenuOptions,
+  type ImportMenuResult,
+  type ImportStepError,
+} from './import-menu.js';
 
 // Kartenpflege
 export {
@@ -95,6 +102,26 @@ export {
 // Hereingereichte Abhaengigkeiten der Kern-Befehle (Uhr, ID-Erzeuger, Zufall)
 export type { Clock, IdSource, RandomBytes } from './deps.js';
 
+// Ereignis-Weg zu den Modulen (ADR 0056): Anmeldung der Handler, Entitlement und Verteiler
+export {
+  createEventRegistry,
+  type EventHandler,
+  type EventRegistry,
+  type EventSelector,
+  type ModuleContext,
+  type RegisteredHandler,
+  type RegisteredModule,
+} from './event-registry.js';
+export { hasEntitlement } from './entitlement.js';
+export {
+  runDispatchPass,
+  DISPATCH_MAX_ATTEMPTS,
+  DISPATCH_RETRY_DELAY_MS,
+  type DispatchPassDeps,
+  type DispatchPassSummary,
+} from './dispatch-pass.js';
+export type { DispatchedEvent } from '@fluvo/schemas';
+
 // Bestellung: reine Logik
 export {
   businessDateFor,
@@ -168,6 +195,12 @@ export {
   type SetPickupTimeResult,
 } from './delivery-zone-commands.js';
 export { readDeliveryZones, type ReadDeliveryZonesOptions } from './delivery-zone-reads.js';
+// Profil des Restaurants: Name, Zeitzone, Adresse und Telefon (Bon-Fuss)
+export {
+  readTenantProfile,
+  setTenantContact,
+  type SetTenantContactResult,
+} from './tenant-profile.js';
 // Pflege der Oeffnungszeiten und der datierten Ausnahmen (FA-18, Q47)
 export {
   openingWindowIssues,
@@ -301,6 +334,7 @@ export { createStaffUser } from './create-staff-user.js';
 export { setStaffPin } from './set-staff-pin.js';
 export { deactivateUser } from './deactivate-user.js';
 export { revokeDevice } from './revoke-device.js';
+export { registerPrinter } from './register-printer.js';
 export { listStaffDevices, listStaffPeople } from './staff-reads.js';
 export { readOwnerLog, type OwnerLogRead, type ReadOwnerLogInput } from './owner-log.js';
 export { readOwnerOrder, type OwnerOrderResult } from './owner-order.js';

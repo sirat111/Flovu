@@ -1,6 +1,7 @@
 import type {
   Allergen,
   ClosureKind,
+  MenuImportCounts,
   OwnerLogActor,
   OwnerLogChange,
   OwnerLogOrderRef,
@@ -120,6 +121,23 @@ function sizeAt(size: string | null, category: string | null): string {
 
 function orderName(order: OwnerLogOrderRef): string {
   return order.number === null ? GONE.order : `Bestellung ${order.number}`;
+}
+
+// Was ein Speisekarten-Import angelegt hat (ADR 0057), in Einzahl oder Mehrzahl; was er nicht anlegte, fehlt.
+const IMPORTED_PARTS: readonly (readonly [keyof MenuImportCounts, string, string])[] = [
+  ['categories', 'Kategorie', 'Kategorien'],
+  ['sizes', 'Größe', 'Größen'],
+  ['items', 'Gericht', 'Gerichte'],
+  ['ingredients', 'Zutat', 'Zutaten'],
+  ['extras', 'Extra', 'Extras'],
+  ['choice_groups', 'Wahlgruppe', 'Wahlgruppen'],
+  ['choices', 'Auswahl', 'Auswahlen'],
+];
+
+function importedCounts(counts: MenuImportCounts): string {
+  return IMPORTED_PARTS.filter(([key]) => counts[key] > 0)
+    .map(([key, one, many]) => `${counts[key]} ${counts[key] === 1 ? one : many}`)
+    .join(', ');
 }
 
 export function ownerLogText(change: OwnerLogChange): string {
@@ -357,6 +375,8 @@ export function ownerLogText(change: OwnerLogChange): string {
       const size = change.size === null ? 'eine Größe' : `Größe ${change.size}`;
       return `Einheitspreis von ${change.item ?? GONE.itemAfterAt} gilt jetzt für ${size}`;
     }
+    case 'menu.imported':
+      return `Speisekarte importiert: ${importedCounts(change)}`;
   }
 }
 

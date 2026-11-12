@@ -18,6 +18,8 @@ test-results/
 *.ogg
 *.m4a
 *.dump
+# Unfertige Sicherung der Pilot-Datenbank (tools/pilot-db)
+*.dump.partial
 *.sql.gz
 
 # Lokale Einstellungen
