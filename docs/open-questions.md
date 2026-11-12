@@ -4,7 +4,7 @@ Stand: 2026-11-05 · Gepflegt vom Agenten `doc-updater`. (Die Verlaufs-Historie 
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
-**Vollständig beantwortete Fragen** stehen in [open-questions-erledigt.md](open-questions-erledigt.md) — mit Datum und ADR-Verweis. Hier bleiben nur die **offenen** und **teilweise beantworteten** Fragen. Die Nummern Qn bleiben unverändert; neue Fragen bekommen die nächste freie Nummer. Q1–Q8 stammen aus der Briefing-Analyse vom 2026-09-18, Q13–Q21 aus der K1-Konzeptarbeit (AP-003). Beantwortet und ausgelagert: Q13, Q27, Q28, Q31, Q35, Q36, Q40, Q42, Q58.
+**Vollständig beantwortete Fragen** stehen in [open-questions-erledigt.md](open-questions-erledigt.md) — mit Datum und ADR-Verweis. Hier bleiben nur die **offenen** und **teilweise beantworteten** Fragen. Die Nummern Qn bleiben unverändert; neue Fragen bekommen die nächste freie Nummer.
 
 ---
 
@@ -87,6 +87,7 @@ Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an de
 - Ist die unbegrenzte **Haltedauer gesperrter Entwürfe** mit Kundenangaben auf dem Tablet ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)) mit der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) vereinbar, oder braucht es eine Höchstdauer?
 - Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg — reicht das als Nachweis? Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen?
 - **Lese-Stand für den Ausfall (ADR 0051):** Er legt auf dem geteilten Tablet Adresse ohne PLZ, Gerichte mit „ohne" und Bestell-/Positionsnotizen als Freitext (ohne Name/Rufnummer) bis Geschäftstagsende bzw. 16 h ab. (1) Rechtsgrundlage, Art. 9 bei „ohne Nüsse"/Allergie-Notizen, Verarbeitungsverzeichnis, Hinweis an die Annahme für Notizen? (2) Reicht Löschen erst bei Zugriff ohne Netz? (3) Verzicht auf App-Verschlüsselung, wenn Geräteverschlüsselung und Bildschirmsperre Pflicht fürs Restaurant sind? (4) Anzeige nach Neustart ohne Sitzungsprüfung zulässig? (5) Betroffenenlöschung per Rufnummer findet diese Notizen auf dem Gerät nicht — sie verfallen nur über die Fristen.
+- **Sicherungen der Pilot-Datenbank (Q87):** Höchstdauer (Art. 5 Abs. 1 lit. e)? Darf Gelöschtes bis zum Ablauf in Sicherungen bleiben, wenn es nach einem Rückspielen erneut gelöscht wird (Art. 17), und wie lange ein personenfreies Löschregister? Gilt Art. 15 auch für Sicherungen? Frist für eine defekte Datenbank?
 **Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage/Hinweis) und Löschfrist als Einstellung je Restaurant. Der Löschweg (Q45) darf nicht nur an der Rufnummer ansetzen (AP-023 schreibt eine Lieferadresse ohne Rufnummer).
 **Wer:** Anwalt (alle genannten Fristen/Rechtsfragen). Sirat leitet weiter.
 
@@ -122,7 +123,7 @@ Der Betreiber sieht je Restaurant nur personenfreie Gesundheitswerte (KI erreich
 ### Q17 · Haftung bei selbst gepflegten Allergenen und Steuersatz
 Nur der Inhaber darf Preise, Allergene und Steuersatz ändern (mit Warnung und Protokoll). Offen ist die Haftung bei selbst gepflegten falschen Allergen-/Steuerangaben.
 **Stand:** Die Speisekarte der Annahme (`GET /api/menu`) zeigt vorerst **keine Allergene** (Sirat 2026-10-26); später ohne Umbau ergänzbar. Haftungsfrage bleibt für Telefon-KI, Website und die Pflege durch den Inhaber offen. Anwalt: Reicht ein Klick auf „Änderung bestätigen“ als Bestätigung und das Ereignis mit `warning_confirmed`, Person und Zeit als Nachweis? Steuerberaterin: Braucht eine Neuzuordnung des Steuersatzes eine dokumentierte Begründung?
-**Import ([ADR 0057](decisions/0057-speisekarte-import.md)):** Der Betreiber legt Allergene und Steuersatz im Auftrag an; der Kunde bestätigt sie schriftlich außerhalb von fluvo, `menu.imported` trägt einen Hash der Quelldateien. Anwalt: Haftung, wenn fluvo die Angaben überträgt? Reicht die Bestätigung außerhalb von fluvo, oder braucht es eine in der App, bevor KI oder Website Allergene nennen? Reichen die Gruppenbezeichnungen? Allergene an Extras und Wahlen (Q88)? Ab wann sind Zusatzstoffe Pflicht? Steuerberaterin: Reicht der Hash als Nachvollziehbarkeit, wie lange wird die Kundenbestätigung aufbewahrt? **Fällig:** vor der ersten Allergen-Ausgabe durch KI oder Website.
+**Import ([ADR 0057](decisions/0057-speisekarte-import.md)):** Der Betreiber legt Allergene und Steuersatz im Auftrag an, der Kunde bestätigt schriftlich. Anwalt: Haftung von fluvo? Bestätigung in der App nötig, bevor KI oder Website Allergene nennen? Gruppenbezeichnungen genug? Zusatzstoffe ab wann Pflicht (Q88)? Steuerberaterin: Hash in `menu.imported` als Nachweis genug, Aufbewahrung der Bestätigung? **Fällig:** vor der ersten Allergen-Ausgabe.
 **Wer:** Anwalt; Steuerberaterin für den Import.
 
 ### Q18 · Abschluss je Mitarbeiter am Tresen und mehrere Börsen
@@ -206,7 +207,7 @@ Das Event-Log trägt seit AP-018 auch Ereignisse **ohne Bestellbezug** (`menu_it
 **Wer:** Entwicklung, mit der **Onboarding-Scheibe** (FA-20).
 
 ### Q45 · Löschweg Klasse a und Betroffenenrechte als eigene Scheibe
-`order_customer_details` (Klasse a) wird getrennt angelegt, aber der **Löschweg** (ganze Zeile entfernen, Beleg bleibt) und die **Betroffenenrechte** (Auskunft, Löschung per Rufnummer, auch über `known_delivery_places`/`customers`) sind noch nicht gebaut. Gehört in eine **eigene Scheibe**, mit den Löschfristen (Anwalt A1–A6, Q10). Der Löschweg darf nicht nur an der Rufnummer ansetzen (AP-023: Lieferadresse ohne Rufnummer); Positionsnotizen (`order_item_notes`) mit aufnehmen (Löschung über alle Fassungen).
+`order_customer_details` (Klasse a) wird getrennt angelegt, aber der **Löschweg** (ganze Zeile entfernen, Beleg bleibt) und die **Betroffenenrechte** (Auskunft, Löschung per Rufnummer, auch über `known_delivery_places`/`customers`) sind noch nicht gebaut. Gehört in eine **eigene Scheibe**, mit den Löschfristen (Anwalt A1–A6, Q10). Der Löschweg darf nicht nur an der Rufnummer ansetzen (AP-023: Lieferadresse ohne Rufnummer); Positionsnotizen (`order_item_notes`) mit aufnehmen (Löschung über alle Fassungen). Löschkonzept und Löschjob müssen Sicherungen einbeziehen; um Löschanfragen nach einem Rückspielen nachzuholen, braucht es ein personenfreies Löschregister (Q87).
 **Eingeplant: AP-088.**
 **Beide Wege offen halten:** Löschung tabellen-/regelscharf (Klasse a), Beleg (b) bleibt; Fristen als Einstellung.
 **Wer:** Entwicklung / `architect` / Sirat, eigene Scheibe (hängt an Q10/A1–A6).
@@ -309,11 +310,7 @@ Referenz-Screen und Design-System „Fokus" sind gegen Prüfwerkzeuge und WCAG A
 
 ### Q62 · Handannahme-Prototyp (AP-039): offene Produktregeln vor dem Code-AP
 Beim Durchgehen des Annahme-Prototyps ([AP-039](arbeitspakete/AP-039-prototyp-bestellung-von-hand.md)) hat Sirat Punkte nur als Annahme gebaut; sie müssen vor dem jeweiligen Code-AP entschieden werden (Kern: Preisrechnung, `createOrder`). Entschiedenes steht in [FA-05](konzept/anwendungsfaelle/FA-05-annahme-von-hand.md).
-**Entschieden und meist gebaut:**
-- **Name weich** (Sirat 2026-10-27, AP-070 F1): „Name Pflicht" = Hinweis, keine Sperre; `name_required` entfällt, der Server liefert `contact_name_expected` als Hinweis. Bestellungen ohne Namen sind regulär ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag).
-- **Gesamtpreis von Hand** (Sirat 2026-10-30/11-02, [ADR 0046](decisions/0046-gesamtpreis-von-hand.md)/[ADR 0048](decisions/0048-preis-ausnahme-merkmal-im-anlege-ereignis.md), gebaut AP-077, abgenommen 2026-11-03): jede angemeldete Annahme-Kraft darf die Summe setzen, keine Obergrenze, kein Grund nötig, billiger und teurer, 0 € erlaubt, Bremse 10.000 €, Liefergebühr im gesetzten Betrag enthalten; der Mindestbestellwert gilt gegen die berechnete Summe. Server rechnet, Änderung im Event-Log mit Person, Zeit, alter/neuer Summe; die KI darf das nie ([FEST 11]). Steuerfolge → Q82; Missbrauch nur über das Protokoll erkennbar (Auswertung vormerken).
-- **Weiche Adressfelder** (Sirat 2026-11-01, F12, gebaut AP-078, abgenommen 2026-11-04): Straße und Hausnummer nur ein Hinweis, PLZ/Ort Pflicht ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)/[ADR 0022](decisions/0022-bestellung-aendern-fassungen-spaltengrant.md), je Nachtrag).
-- **Preisregel „Ohne"** (Sirat 2026-11-04 Variante A, 2026-11-05 je Gericht und Zutat, [ADR 0049](decisions/0049-ohne-zutaten-ausgleich.md)): reines Weglassen macht nicht billiger, der Ausgleich geht höchstens bis zum Wert der Extras. **Gebaut** (AP-075): Zutaten je Gericht (`menu_item_ingredients`), Kern-Kappung (`order-pricing.ts`), Einfrieren im Beleg und Karten-Leseweg. Die Inhaber-**Pflege-Seite** (Zutaten/Ausgleich setzen) folgt mit [AP-094](arbeitspakete/AP-094-inhaber-zutaten-ausgleich.md); bis dahin `fluvo_app` nur lesend.
+**Entschieden und gebaut** (Einzelheiten in den ADRs): Name nur Hinweis ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)), Gesamtpreis von Hand ([ADR 0046](decisions/0046-gesamtpreis-von-hand.md)/[ADR 0048](decisions/0048-preis-ausnahme-merkmal-im-anlege-ereignis.md); Steuerfolge → Q82), weiche Adressfelder ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md)/[ADR 0022](decisions/0022-bestellung-aendern-fassungen-spaltengrant.md)), Preisregel „Ohne“ ([ADR 0049](decisions/0049-ohne-zutaten-ausgleich.md)).
 **Offen:**
 - **Übersteuern des Annahmestopps bei „keine Lieferung mehr":** FA-05 1d nennt bisher nur „gar nichts mehr" als warnend-übersteuerbar. Annahme: auch bei „keine Lieferung mehr" nur gewarnt und übersteuerbar (protokolliert). Gilt das? (Backend fehlt: FA-23.)
 - **„Adresse merken?" nach Übernahme eines gemerkten Kunden:** Annahme: steht auf **Ja** (Eintrag besteht), umstellbar; Nein lässt ihn unverändert. Gilt diese Vorbelegung? (FA-02; Backend fehlt: Kundeneintrag + Rufnummer-Suche je Tenant, Weg B.)
@@ -458,7 +455,14 @@ Seit AP-084 ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag 20
 Die Oberflächen-Tests (Playwright) laufen nur lokal, Fehler fallen erst vor der Vorführung auf. In der CI würden sie jeden Lauf verlängern; die Laufzeit ist nicht gemessen.
 **Wer:** Sirat, ja oder nein.
 
+### Q87 · Datensicherung der Pilot-Datenbank: Rhythmus, zweiter Ort, Ernstfall und GoBD
+Gesichert wird heute von Hand vor jedem Update (`pnpm db:backup`, `docs/entwicklung.md` §9), nur auf dem Systemlaufwerk.
+**Fragen an die Steuerberaterin:** Welcher Rhythmus, sobald Bestellungen erfasst werden? Was gilt für nach einem Rückspielen fehlende Bestellungen und eine defekte Datenbank mit Belegen? Später: TSE-Signaturen ohne Bestellung, doppelte Bestellnummern (Q69).
+**Frage an Sirat:** Zweiter Ort — verschlüsselter Datenträger oder EU-Cloud mit AVV?
+**Beide Wege offen halten:** Ort und Rhythmus als Einstellung; Löschregister personenfrei.
+**Wer:** Steuerberaterin (GoBD), Sirat (Ort); Löschfragen beim Anwalt (Q10).
+
 ### Q88 · Zusatzstoffe und Allergene an Extras und Wahlen fehlen im Datenmodell
-Allergene stehen nur am Gericht; Extras und Wahlen tragen keine, Zusatzstoffe kennt die Karte nicht. Der Import meldet gefüllte Spalten `Zusatzstoffe` und `Kennzeichnung` nur als Hinweis.
-**Beide Wege offen halten:** Allergene und Zusatzstoffe später als eigene Felder an Gericht, Extra und Wahl ergänzbar; bis dahin trägt das Gericht die Allergene seiner Extras und Wahlen.
+Allergene stehen nur am Gericht, Zusatzstoffe gar nicht; der Import meldet sie nur als Hinweis.
+**Beide Wege offen halten:** später eigene Felder an Gericht, Extra und Wahl; bis dahin trägt das Gericht die Allergene seiner Extras und Wahlen.
 **Wer:** Anwalt (Pflicht, Q17), dann Sirat; `architect` für das Datenmodell.

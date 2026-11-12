@@ -63,7 +63,7 @@ Aus dem Plan von `planner` und `architect` (2026-11-11):
 - [x] 2 · Testen zuerst — Tests geschrieben, waren rot: Leser, Zellregeln, Plan, Import, `menu.imported` fehlten (`… is not a function`, Protokoll-Text `undefined`); Gegenprobe mit eingebauten Fehlern fängt Rundung, Folgefehler, Varianten-Zuordnung, Probelauf und leere Karte
 - [x] 3 · Bauen — Tests grün, keine Hook-Blockade offen: `pnpm check` grün am 2026-11-12
 - [x] 4 · Prüfen — `code-reviewer`, `tenant-isolation-guard`, `security-reviewer`, `compliance-guard`, danach Nachprüfung ohne Vorwissen; Blocker (Komma-Zelle als „keine Allergene“, Parameter-Property bricht Node-Loader) behoben; offen keine
-- [x] 5 · Verifizieren — `pnpm check` grün (Unit 7469, DB 3040), `pnpm audit --prod` ohne Befund, `pnpm demo` und Laden über den Node-Loader belegt; neu `erasableSyntaxOnly` in `tsconfig.base.json`; Abbruch-Test ersetzt einen Kern-Befehl durch einen ablehnenden Ersatz (DB echt)
+- [x] 5 · Verifizieren — nach Merge von `main` am 2026-11-12 `pnpm check` grün (Unit 7857, DB 3169), `pnpm audit --prod` ohne Befund; Abdeckung nur Unit-Projekt (Q34) — vorher: `pnpm check` grün (Unit 7469, DB 3040), `pnpm audit --prod` ohne Befund, `pnpm demo` und Laden über den Node-Loader belegt; neu `erasableSyntaxOnly` in `tsconfig.base.json`; Abbruch-Test ersetzt einen Kern-Befehl durch einen ablehnenden Ersatz (DB echt)
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat

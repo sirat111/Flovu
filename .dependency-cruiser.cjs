@@ -91,7 +91,7 @@ module.exports = {
     {
       name: 'no-maintenance-in-runtime',
       comment:
-        'Der Wartungs-Eingang @fluvo/db/maintenance schreibt als Migrator ohne withTenant (ADR 0029). Erlaubt nur in packages/db, Werkzeugen unter tools/ und der Vorführung apps/api/demo — nie in Laufzeitcode (apps/*/src, packages/core/src, packages/modules).',
+        'Der Wartungs-Eingang @fluvo/db/maintenance schreibt als Migrator ohne withTenant (ADR 0029). Erlaubt nur in packages/db, Werkzeugen unter tools/, der Vorführung apps/api/demo und den Betreiber-Skripten apps/api/ops — nie in Laufzeitcode (apps/*/src, packages/core/src, packages/modules).',
       severity: 'error',
       from: {
         path: [

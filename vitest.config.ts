@@ -22,6 +22,9 @@ export default defineConfig({
             'tools/e2e/**/*.test.ts',
             'tools/process-traces/**/*.test.mjs',
             'tools/doc-budget/**/*.test.mjs',
+            // Lösch-Schutz und Sicherung der Pilot-Datenbank; ohne Docker und ohne Netz.
+            'tools/db-guard/**/*.test.mjs',
+            'tools/pilot-db/**/*.test.mjs',
             '.claude/hooks/test/**/*.test.mjs',
             'docs/konzept/oberflaechen/design-system/pruefung/**/*.test.mjs',
           ],

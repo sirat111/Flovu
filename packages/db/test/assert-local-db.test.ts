@@ -26,6 +26,33 @@ describe('assertLocalTestDatabase', () => {
     ).toThrow();
   });
 
+  it('rejects every database whose name contains "pilot", even with a _test suffix', () => {
+    for (const database of ['fluvo_pilot', 'fluvo_pilot_test', 'pilot_test', 'FLUVO_PILOT']) {
+      expect(() => assertLocalTestDatabase({ PGHOST: '127.0.0.1', PGDATABASE: database })).toThrow(
+        /Abbruch/,
+      );
+    }
+  });
+
+  it('rejects any database inside a pilot compose project, whatever its name', () => {
+    expect(() =>
+      assertLocalTestDatabase({
+        PGHOST: '127.0.0.1',
+        PGDATABASE: 'fluvo',
+        COMPOSE_PROJECT_NAME: 'fluvo-pilot',
+      }),
+    ).toThrow(/Abbruch/);
+  });
+
+  it('still accepts the local dev database and a worktree test database', () => {
+    expect(() =>
+      assertLocalTestDatabase({ PGHOST: '127.0.0.1', PGDATABASE: 'fluvo' }),
+    ).not.toThrow();
+    expect(() =>
+      assertLocalTestDatabase({ PGHOST: '127.0.0.1', PGDATABASE: 'fluvo_w2_test' }),
+    ).not.toThrow();
+  });
+
   it('rejects when host or database is missing', () => {
     expect(() => assertLocalTestDatabase({ PGDATABASE: 'fluvo' })).toThrow();
     expect(() => assertLocalTestDatabase({ PGHOST: '127.0.0.1' })).toThrow();

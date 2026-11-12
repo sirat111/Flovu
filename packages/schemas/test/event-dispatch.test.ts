@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 // ab (K5 DB 2.3): tenant_id, event_id, status, dispatched_at. Diskriminierte Union ueber `status`:
 // `pending` ohne dispatched_at, `dispatched` mit Pflicht-dispatched_at. `.strict`: keine unbekannten
 // Felder. Geprueft werden diese Grenzen: tenant_id Pflicht, dispatched_at an Status gekoppelt, strict.
-import { EventDispatchSchema, EventDispatchStatusSchema } from '@fluvo/schemas';
+import {
+  DispatchErrorCodeSchema,
+  DispatchedEventSchema,
+  EventDispatchSchema,
+  EventDispatchStatusSchema,
+} from '@fluvo/schemas';
 
 // Erfundene, erkennbar unechte IDs.
 const EVENT_ID = '44444444-4444-4444-8444-444444444444';
@@ -14,6 +19,14 @@ describe('EventDispatchStatusSchema', () => {
   it('accepts pending and dispatched', () => {
     expect(EventDispatchStatusSchema.safeParse('pending').success).toBe(true);
     expect(EventDispatchStatusSchema.safeParse('dispatched').success).toBe(true);
+  });
+
+  it('accepts failed, the visible end state after the last attempt (ADR 0056)', () => {
+    expect(EventDispatchStatusSchema.safeParse('failed').success).toBe(true);
+  });
+
+  it('knows exactly the three states of the database check', () => {
+    expect(EventDispatchStatusSchema.options).toEqual(['pending', 'dispatched', 'failed']);
   });
 
   it('rejects an unknown dispatch status', () => {
@@ -50,6 +63,25 @@ describe('EventDispatchSchema', () => {
     expect(result.success).toBe(false);
   });
 
+  it('accepts a failed row without dispatched_at', () => {
+    const result = EventDispatchSchema.safeParse({
+      tenant_id: TENANT_ID,
+      event_id: EVENT_ID,
+      status: 'failed',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects a failed row that carries dispatched_at', () => {
+    const result = EventDispatchSchema.safeParse({
+      tenant_id: TENANT_ID,
+      event_id: EVENT_ID,
+      status: 'failed',
+      dispatched_at: WHEN,
+    });
+    expect(result.success).toBe(false);
+  });
+
   it('rejects a pending row that carries dispatched_at', () => {
     const result = EventDispatchSchema.safeParse({
       tenant_id: TENANT_ID,
@@ -82,5 +114,78 @@ describe('EventDispatchSchema', () => {
       status: 'done',
     });
     expect(result.success).toBe(false);
+  });
+});
+
+// Fehlercode einer gescheiterten Zustellung: nur ein kurzer Code, nie eine Meldung. Dasselbe Muster wie
+// der CHECK `event_dispatch_last_error_code_ck` (Migration 0035).
+describe('DispatchErrorCodeSchema', () => {
+  it('accepts short codes of letters, digits and _ . : -', () => {
+    for (const code of ['handler_failed', 'Error', 'printing:timeout', 'a.b-c_1', 'x'.repeat(64)]) {
+      expect(DispatchErrorCodeSchema.safeParse(code).success).toBe(true);
+    }
+  });
+
+  it('rejects an empty code and one longer than 64 characters', () => {
+    expect(DispatchErrorCodeSchema.safeParse('').success).toBe(false);
+    expect(DispatchErrorCodeSchema.safeParse('x'.repeat(65)).success).toBe(false);
+  });
+
+  it('rejects anything that looks like a message: spaces, plus sign, umlauts, line breaks', () => {
+    for (const text of [
+      'Bon fuer Erika Mustermann',
+      '+4930231250999',
+      'Drucker_für_Küche',
+      'handler_failed\n',
+      'handler_failed\nErika',
+    ]) {
+      expect(DispatchErrorCodeSchema.safeParse(text).success).toBe(false);
+    }
+  });
+});
+
+// Ereignis, wie der Verteiler es den Handlern uebergibt. Kennungen wie ueberall als UUID geprueft, nicht
+// nur in GUID-Form.
+describe('DispatchedEventSchema', () => {
+  const ORDER_ID = '22222222-2222-4222-8222-222222222222';
+  // GUID-Form ohne gueltige UUID-Version (0) und Variante: von z.guid() angenommen, von z.uuid() nicht.
+  const GUID_NOT_UUID = '12345678-1234-0234-0234-123456789abc';
+  const valid = {
+    id: EVENT_ID,
+    tenant_id: TENANT_ID,
+    type: 'order.created',
+    order_id: ORDER_ID,
+    seq: 1,
+    payload: { revision: 1 },
+    actor: 'system',
+    occurred_at: WHEN,
+  };
+
+  it('accepts an event with UUID identifiers, and one without an order', () => {
+    expect(DispatchedEventSchema.safeParse(valid).success).toBe(true);
+    expect(
+      DispatchedEventSchema.safeParse({
+        ...valid,
+        type: 'consent.recorded',
+        order_id: null,
+        seq: null,
+        payload: null,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects an id, tenant_id or order_id that is a GUID but no UUID', () => {
+    for (const field of ['id', 'tenant_id', 'order_id'] as const) {
+      expect(DispatchedEventSchema.safeParse({ ...valid, [field]: GUID_NOT_UUID }).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it('rejects an unknown event type and a payload that is no object', () => {
+    expect(DispatchedEventSchema.safeParse({ ...valid, type: 'legacy.unknown_kind' }).success).toBe(
+      false,
+    );
+    expect(DispatchedEventSchema.safeParse({ ...valid, payload: [1, 2] }).success).toBe(false);
   });
 });

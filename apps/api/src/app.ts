@@ -1,10 +1,12 @@
 import fastifyStatic from '@fastify/static';
-import { ORDER_LIST_LIMIT } from '@fluvo/core';
+import { ORDER_LIST_LIMIT, runDispatchPass, type EventRegistry } from '@fluvo/core';
 import { setDatabaseErrorLog } from '@fluvo/db';
 import { fastify, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { createServer as createHttpsServer } from 'node:https';
 import { defaultDeps, type ApiDeps } from './deps.js';
+import { createDispatchLoop, type Ticker } from './dispatch-loop.js';
 import { loggerOptions, type LogTarget } from './logger.js';
+import { createModuleRegistry } from './modules.js';
 import { authPlugin } from './plugins/auth.js';
 import { corsOriginsFromEnv, securityHeadersPlugin } from './plugins/security-headers.js';
 import { nullMailProvider } from './mail/null-mail-provider.js';
@@ -18,6 +20,7 @@ import { orderRoutes } from './routes/orders.js';
 import { menuItemRoutes } from './routes/menu-items.js';
 import { ownerMenuRoutes } from './routes/owner-menu.js';
 import { ownerDeliveryZoneRoutes } from './routes/owner-delivery-zones.js';
+import { ownerTenantProfileRoutes } from './routes/owner-tenant-profile.js';
 import { ownerLogRoutes } from './routes/owner-log.js';
 import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
 import { sessionRoutes } from './routes/session.js';
@@ -40,6 +43,16 @@ function clientError(
   if (error.statusCode < 400 || error.statusCode >= 500) return undefined;
   const code = 'code' in error && typeof error.code === 'string' ? error.code : 'unknown';
   return { status: error.statusCode, code };
+}
+
+// Takt des Outbox-Verteilers (ADR 0056 Punkt 2). `registry` und `listTenants` ersetzen Tests und die
+// Vorfuehrung; ohne Angabe gelten die Module des Servers und der Rundblick ueber alle Tenants.
+export interface DispatchOptions {
+  readonly intervalMs: number;
+  readonly ticker?: Ticker;
+  readonly closeTimeoutMs?: number;
+  readonly registry?: EventRegistry;
+  readonly listTenants?: () => Promise<readonly string[]>;
 }
 
 export interface BuildAppOptions {
@@ -74,6 +87,8 @@ export interface BuildAppOptions {
   readonly maintenanceNotesPerTenant?: number;
   // Obergrenze der Bestelllisten. Ohne Angabe gilt die des Kerns.
   readonly orderListLimit?: number;
+  // Ohne Angabe laeuft kein Verteiler-Takt: inject()-Tests ziehen keine Hintergrund-Schleife mit.
+  readonly dispatch?: DispatchOptions;
 }
 
 export const API_PREFIX = '/api';
@@ -310,6 +325,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         notesPerTenant: options.maintenanceNotesPerTenant ?? DEFAULT_MAINTENANCE_NOTES_PER_TENANT,
       });
       api.register(ownerOpeningHoursRoutes, { deps, throttle: ownerMenuThrottle });
+      api.register(ownerTenantProfileRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(ownerLogRoutes, { deps, throttle: ownerMenuThrottle });
       api.register(businessDayRoutes, { deps });
       api.register(staffAdminRoutes, { deps, throttle: ownerMenuThrottle });
@@ -317,5 +333,34 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     { prefix: API_PREFIX },
   );
 
+  if (options.dispatch !== undefined) registerDispatchLoop(app, deps, options.dispatch);
+
   return app;
+}
+
+// Startet mit `ready`, nicht beim Bauen, und endet mit `close`; die Uhr ist die der App.
+function registerDispatchLoop(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  dispatch: DispatchOptions,
+): void {
+  const registry = dispatch.registry ?? createModuleRegistry();
+  const listTenants = dispatch.listTenants;
+  const loop = createDispatchLoop({
+    intervalMs: dispatch.intervalMs,
+    log: app.log,
+    runPass: () =>
+      runDispatchPass(registry, {
+        now: () => deps.now(),
+        ...(listTenants === undefined ? {} : { listTenants }),
+      }),
+    ...(dispatch.ticker === undefined ? {} : { ticker: dispatch.ticker }),
+    ...(dispatch.closeTimeoutMs === undefined ? {} : { closeTimeoutMs: dispatch.closeTimeoutMs }),
+  });
+  app.addHook('onReady', async () => {
+    loop.start();
+  });
+  app.addHook('onClose', async () => {
+    await loop.stop();
+  });
 }

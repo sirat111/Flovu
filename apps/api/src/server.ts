@@ -19,6 +19,8 @@ const tls =
 const app = buildApp({
   staticDir: config.staticDir,
   log: { level: config.logLevel, stream: process.stdout },
+  // Outbox-Verteiler im Sekundentakt (ADR 0056 Punkt 2).
+  dispatch: { intervalMs: 1_000 },
   ...(tls === undefined ? {} : { tls }),
 });
 

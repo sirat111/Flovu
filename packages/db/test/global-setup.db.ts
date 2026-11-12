@@ -12,7 +12,7 @@ import { resetDatabase } from './helpers/reset-database.js';
 
 export default async function setup(): Promise<void> {
   // Schutz: nur auf lokaler Entwicklungs-/Test-DB droppen (bricht laut ab, bevor etwas passiert).
-  assertLocalTestDatabase({ PGHOST: process.env['PGHOST'], PGDATABASE: process.env['PGDATABASE'] });
+  assertLocalTestDatabase(process.env);
   const migrator = await connectMigrator();
   try {
     await resetDatabase(migrator);

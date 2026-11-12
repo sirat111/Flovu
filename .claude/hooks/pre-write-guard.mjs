@@ -1,6 +1,18 @@
 // PreToolUse (Write|Edit|MultiEdit): blockiert Verstöße gegen die nicht verhandelbaren fluvo-Regeln,
 // bevor sie in einer Datei landen. Exit 2 = blockieren, Begründung geht an das Modell.
-import { readInput, relPath, newText, isFullWrite, reject, findSecrets } from './lib.mjs';
+import { resolve } from 'node:path';
+import {
+  readInput,
+  relPath,
+  newText,
+  isFullWrite,
+  reject,
+  findSecrets,
+  projectDir,
+  isPilotDataPath,
+  sessionInPilotCopy,
+  PILOT_ONLY_SIRAT,
+} from './lib.mjs';
 
 const input = readInput();
 const file = relPath(input, (input.tool_input || {}).file_path);
@@ -12,6 +24,13 @@ if (/Business_Brain/i.test(file) || /Business_Brain/i.test(String((input.tool_in
   reject(`Schreibzugriff auf den Business Brain blockiert (${file})`, [
     'Aus dem fluvo-Repo wird der Business Brain nur gelesen. Änderungen dort als fertigen Auftrag für Sirat formulieren; er führt sie im Vault aus (index.md/log.md-Buchführung, raw/ ist unveränderlich).',
   ]);
+}
+
+// 0b) Echte Pilot-Daten (Pilot-Kopie, Sicherungen) fasst kein Agent an. Geprüft wird nur der Pfad —
+//     Inhalte dürfen die Namen nennen (Doku, Werkzeuge). Lesen sperrt pre-read-guard.mjs.
+const rawPath = String((input.tool_input || {}).file_path || '');
+if (sessionInPilotCopy(input) || isPilotDataPath(rawPath) || isPilotDataPath(resolve(input.cwd || projectDir(input), rawPath))) {
+  reject('Schreibzugriff auf echte Pilot-Daten blockiert', [PILOT_ONLY_SIRAT]);
 }
 
 const isDoc = /\.(md|mdx|txt)$/i.test(file);

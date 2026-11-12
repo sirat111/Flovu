@@ -1,6 +1,27 @@
 // Zentrale Datenformen (Zod). Eine Definition je Datenform; Typen per z.infer.
 
-export { TenantSchema, type Tenant } from './tenant.js';
+export {
+  CreateTenantInputSchema,
+  type CreateTenantInput,
+  TenantCreatedPayloadSchema,
+  type TenantCreatedPayload,
+  TenantSchema,
+  type Tenant,
+} from './tenant.js';
+// Adresse und Telefon des Restaurants (Bon-Fuss)
+export {
+  TENANT_CONTACT_FIELDS,
+  TenantContactFieldSchema,
+  type TenantContactField,
+  SetTenantContactBodySchema,
+  type SetTenantContactBody,
+  SetTenantContactInputSchema,
+  type SetTenantContactInput,
+  TenantProfileSchema,
+  type TenantProfile,
+  TenantContactChangedPayloadSchema,
+  type TenantContactChangedPayload,
+} from './tenant-contact.js';
 export {
   ActorSchema,
   type Actor,
@@ -27,6 +48,12 @@ export {
   type EventDispatchStatus,
   EventDispatchSchema,
   type EventDispatch,
+  DispatchErrorCodeSchema,
+  type DispatchErrorCode,
+  ModuleKeySchema,
+  type ModuleKey,
+  DispatchedEventSchema,
+  type DispatchedEvent,
 } from './event-dispatch.js';
 
 // Speisekarte und Preisrechnung
