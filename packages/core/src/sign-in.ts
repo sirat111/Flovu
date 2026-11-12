@@ -152,8 +152,14 @@ export async function signIn(input: SignInInput, deps: Clock & RandomBytes): Pro
     if (lockRes.rows[0] !== undefined) return { ok: false, reason: 'locked' };
 
     // RLS: eine Person eines fremden Tenants ist hier unbekannt.
+    // FOR SHARE haelt den gelesenen PIN-Stand bis zum Commit fest: ein PIN-Wechsel (`setStaffPin`,
+    // `redeemInvitation`) wartet und beendet danach auch die hier entstehende Sitzung; laeuft er zuerst,
+    // wartet die Anmeldung und sieht den neuen PIN. Ohne die Sperre ueberlebte eine Sitzung mit dem alten
+    // PIN den Wechsel. SHARE statt UPDATE, weil die Anmeldung `users` nie schreibt: Anmeldungen derselben
+    // Person an mehreren Geraeten warten so nicht aufeinander. Reihenfolge der Sperren: Geraet, dann
+    // Person, dann Zaehler und Sitzungen — kein Befehl sperrt eine Person und danach ein bestehendes Geraet.
     const userRes = await tx.execute<UserRow>(
-      sql`select role, pin_hash, active from users where id = ${userId}`,
+      sql`select role, pin_hash, active from users where id = ${userId} for share`,
     );
     const user = userRes.rows[0];
     const usable = user !== undefined && user.active && user.pin_hash !== null;

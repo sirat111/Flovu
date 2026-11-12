@@ -5,6 +5,7 @@ import {
   type SetStaffPinResult,
 } from '@fluvo/schemas';
 import type { Clock, IdSource, RandomBytes } from './deps.js';
+import { endSessionsAfterPinReset } from './end-user-sessions.js';
 import { hashPin } from './pin-hash.js';
 import { assertAffected } from './sql-helpers.js';
 
@@ -39,6 +40,9 @@ export async function setStaffPin(
     upd,
     'setStaffPin: PIN-Aenderung trotz Zeilensperre ohne Wirkung (Invariante verletzt)',
   );
+  // Nach dem PIN-Wechsel und unter der Zeilensperre der Person: wer den alten PIN kannte, verliert auch
+  // die laufende Sitzung.
+  await endSessionsAfterPinReset(tx, data.userId, deps.now());
 
   await appendOrderEvent(tx, {
     type: 'staff.pin_set',

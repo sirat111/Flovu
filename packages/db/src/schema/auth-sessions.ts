@@ -53,7 +53,11 @@ export const authSessions = pgTable(
       .where(sql`ended_at is null`),
     // Kein Kopplungs-CHECK ended_at ↔ end_reason: der Ablauf wirkt nur lesend in `resolveSession`,
     // eine abgelaufene Sitzung kann also `ended_at = null` tragen.
-    check('auth_sessions_end_reason_ck', sql`end_reason in ('replaced', 'signed_out', 'expired')`),
+    // `pin_reset`: ein neu gesetzter PIN entzieht der Person ihre offenen Sitzungen (Migration 0038).
+    check(
+      'auth_sessions_end_reason_ck',
+      sql`end_reason in ('replaced', 'signed_out', 'expired', 'pin_reset')`,
+    ),
     check('auth_sessions_expires_after_created_ck', sql`expires_at > created_at`),
   ],
 );

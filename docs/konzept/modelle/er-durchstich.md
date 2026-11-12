@@ -106,7 +106,7 @@ erDiagram
     text token_hash "GLOBAL-UNIQUE, nie geloggt (Cookie)"
     timestamptz expires_at "+24h Deckel"
     timestamptz ended_at "null=aktiv"
-    text end_reason "replaced | signed_out | expired"
+    text end_reason "replaced | signed_out | expired | pin_reset"
   }
   AUTH_ATTEMPTS {
     uuid id PK
