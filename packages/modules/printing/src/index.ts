@@ -7,3 +7,12 @@ export const PRINTING_MODULE_KEY = 'printing';
 
 // Noch keine Handler: Sie kommen mit den Druckauftraegen (ADR 0056 Punkt 6).
 export function registerPrintingModule(_ctx: ModuleContext): void {}
+
+export {
+  receiptCopies,
+  renderReceipt,
+  type ReceiptCopy,
+  type ReceiptInput,
+  type ReceiptLine,
+  type ReceiptTextSize,
+} from './receipt-layout.js';

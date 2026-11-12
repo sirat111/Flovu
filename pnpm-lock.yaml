@@ -311,6 +311,9 @@ importers:
       '@fluvo/core':
         specifier: workspace:*
         version: link:../../core
+      '@fluvo/schemas':
+        specifier: workspace:*
+        version: link:../../schemas
 
   packages/schemas:
     dependencies:
