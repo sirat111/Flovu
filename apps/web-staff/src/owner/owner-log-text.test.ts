@@ -477,3 +477,48 @@ describe('ownerLogText for a move that dropped prices', () => {
     ).toBe('Angaben von Pizza Salami geändert: Kategorie; Preis für eine Größe entfernt');
   });
 });
+
+describe('Speisekarte importiert', () => {
+  it('nennt nur Anzahlen, in Einzahl und Mehrzahl, und lässt Leeres weg', () => {
+    expect(
+      sentence({
+        type: 'menu.imported',
+        categories: 12,
+        sizes: 4,
+        items: 150,
+        ingredients: 30,
+        extras: 20,
+        choice_groups: 2,
+        choices: 5,
+      }),
+    ).toBe(
+      'Speisekarte importiert: 12 Kategorien, 4 Größen, 150 Gerichte, 30 Zutaten, 20 Extras, 2 Wahlgruppen, 5 Auswahlen',
+    );
+    expect(
+      sentence({
+        type: 'menu.imported',
+        categories: 1,
+        sizes: 1,
+        items: 1,
+        ingredients: 1,
+        extras: 1,
+        choice_groups: 1,
+        choices: 1,
+      }),
+    ).toBe(
+      'Speisekarte importiert: 1 Kategorie, 1 Größe, 1 Gericht, 1 Zutat, 1 Extra, 1 Wahlgruppe, 1 Auswahl',
+    );
+    expect(
+      sentence({
+        type: 'menu.imported',
+        categories: 2,
+        sizes: 0,
+        items: 9,
+        ingredients: 0,
+        extras: 0,
+        choice_groups: 0,
+        choices: 0,
+      }),
+    ).toBe('Speisekarte importiert: 2 Kategorien, 9 Gerichte');
+  });
+});

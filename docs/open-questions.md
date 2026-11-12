@@ -62,7 +62,7 @@ Stripe ist für die SaaS-Abrechnung gesetzt (Connect auch für Kundenzahlungen =
 
 ### Q8 · Lokaler Bon-Druck ohne Internet
 Eine per HTTPS geladene PWA darf einen Drucker unter lokaler HTTP-Adresse nicht ohne Weiteres ansprechen (Mixed Content / PNA).
-**Stand:** Druckweg entschieden — **Star TSP143IV über CloudPRNT** ([ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)); Druck am Android-Handgerät verworfen. Q8 steht damit wieder auf dem ursprünglichen Fall (separater LAN-Drucker). Der Bon einer KI-Bestellung druckt erst nach Quittierung (nach 2 Min Notdruck; Handbestellungen sofort — ADR 0010). **Ende B geklärt (FA-14):** druckt der Bon offline nicht, bleibt die Bestellung sichtbar, Nachdruck nach Netz-Rückkehr, Küche bekommt solange einen Zettel.
+**Stand:** Druckweg entschieden — **Star TSP143IV über CloudPRNT** ([ADR 0039](decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)); Der Bon einer KI-Bestellung druckt erst nach Quittierung (nach 2 Min Notdruck; Handbestellungen sofort — ADR 0010). **Ende B geklärt (FA-14):** druckt der Bon offline nicht, bleibt die Bestellung sichtbar, Nachdruck nach Netz-Rückkehr, Küche bekommt solange einen Zettel.
 **Befund 2026-11-05:** Laut Star-Tabelle kann das gelieferte Modell (TSP143IV-UE) **kein WebPRNT über LAN**, nur über USB mit Android; am Gerät noch nicht ausprobiert.
 **Offen:** ob **Ende A** mit USB am Android-Gerät oder nur mit einem anderen Modell (z. B. mC-Print3) geht; bis dahin Ende B. Zu entscheiden vor weiteren Restaurants, der Pilot hängt nicht daran.
 **Wer:** AP-002 (Gerätetest) / Sirat.
@@ -85,7 +85,7 @@ Das Löschkonzept braucht konkrete Fristen für Kundenstamm, Lieferadresse an de
 - **Namentliche Zählung im Tagesabschluss und Inhaber-Protokoll ([ADR 0052](decisions/0052-namen-im-tagesabschluss.md)):** Der Inhaber sieht Storno/`ended_unpaid` je Beschäftigtem und im Protokoll, wer welche Pflege-Änderung vorgenommen hat, jeweils mit **Anzeigenamen** (live aus `users.display_name`, nur für `owner`, nie gespeichert/geloggt) — ist diese Auswertung der Arbeit einzelner Beschäftigter zulässig, und gehört sie in die Datenschutzinformation fürs Personal (A5, § 26 BDSG, ggf. § 87 Abs. 1 Nr. 6 BetrVG)?
 - **Bestellungen im Inhaber-Protokoll (ADR 0052, Nachtrag 2026-11-10):** (a) Ist die namentliche Zuordnung von Storno, Änderung, „ohne Übergabe beendet“ und Gesamtpreis von Hand zu Beschäftigten für den Inhaber ohne Zeitgrenze zulässig (§ 26 BDSG, § 87 Abs. 1 Nr. 6 BetrVG, Datenschutzinformation fürs Personal)? (b) Darf der Inhaber über das Protokoll ältere Bestellungen bis zum Ablauf der Löschfrist (vorerst 12 Monate, A2) samt Kundendaten einsehen — Rufnummer, Name, Adresse, Bestell- und Positionsnotizen (evtl. Allergieangaben, Art. 9), Gesamtpreis von Hand —, während die Annahme praktisch nur Tagesbestellungen sieht? (c) Ist die Rolle („Annahme“/„Inhaber“) bei allen übrigen Schritten zulässig, wenn sie im kleinen Betrieb die Person erkennbar macht, oder nur die Art? (d) Wie lange darf der Name ausgeschiedener (deaktivierter) Beschäftigter angezeigt werden (A5)?
 - Ist die unbegrenzte **Haltedauer gesperrter Entwürfe** mit Kundenangaben auf dem Tablet ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md)) mit der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) vereinbar, oder braucht es eine Höchstdauer?
-- **AP-078 S3 (2026-11-04):** Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg — reicht das als Nachweis? Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen?
+- Der Nachtrag einer Adresse schreibt nur ein Ereignis ohne Werte; die alte halbe Angabe ist danach weg — reicht das als Nachweis? Darf die volle Mitarbeiter-ID in einem 10-Jahre-Protokoll stehen?
 - **Lese-Stand für den Ausfall (ADR 0051):** Er legt auf dem geteilten Tablet Adresse ohne PLZ, Gerichte mit „ohne" und Bestell-/Positionsnotizen als Freitext (ohne Name/Rufnummer) bis Geschäftstagsende bzw. 16 h ab. (1) Rechtsgrundlage, Art. 9 bei „ohne Nüsse"/Allergie-Notizen, Verarbeitungsverzeichnis, Hinweis an die Annahme für Notizen? (2) Reicht Löschen erst bei Zugriff ohne Netz? (3) Verzicht auf App-Verschlüsselung, wenn Geräteverschlüsselung und Bildschirmsperre Pflicht fürs Restaurant sind? (4) Anzeige nach Neustart ohne Sitzungsprüfung zulässig? (5) Betroffenenlöschung per Rufnummer findet diese Notizen auf dem Gerät nicht — sie verfallen nur über die Fristen.
 **Beide Wege offen halten:** Umfang der vorgelesenen Adresse, Modus (Frage/Hinweis) und Löschfrist als Einstellung je Restaurant. Der Löschweg (Q45) darf nicht nur an der Rufnummer ansetzen (AP-023 schreibt eine Lieferadresse ohne Rufnummer).
 **Wer:** Anwalt (alle genannten Fristen/Rechtsfragen). Sirat leitet weiter.
@@ -122,7 +122,8 @@ Der Betreiber sieht je Restaurant nur personenfreie Gesundheitswerte (KI erreich
 ### Q17 · Haftung bei selbst gepflegten Allergenen und Steuersatz
 Nur der Inhaber darf Preise, Allergene und Steuersatz ändern (mit Warnung und Protokoll). Offen ist die Haftung bei selbst gepflegten falschen Allergen-/Steuerangaben.
 **Stand:** Die Speisekarte der Annahme (`GET /api/menu`) zeigt vorerst **keine Allergene** (Sirat 2026-10-26); später ohne Umbau ergänzbar. Haftungsfrage bleibt für Telefon-KI, Website und die Pflege durch den Inhaber offen. Anwalt: Reicht ein Klick auf „Änderung bestätigen“ als Bestätigung und das Ereignis mit `warning_confirmed`, Person und Zeit als Nachweis? Steuerberaterin: Braucht eine Neuzuordnung des Steuersatzes eine dokumentierte Begründung?
-**Wer:** Anwalt.
+**Import ([ADR 0057](decisions/0057-speisekarte-import.md)):** Der Betreiber legt Allergene und Steuersatz im Auftrag an; der Kunde bestätigt sie schriftlich außerhalb von fluvo, `menu.imported` trägt einen Hash der Quelldateien. Anwalt: Haftung, wenn fluvo die Angaben überträgt? Reicht die Bestätigung außerhalb von fluvo, oder braucht es eine in der App, bevor KI oder Website Allergene nennen? Reichen die Gruppenbezeichnungen? Allergene an Extras und Wahlen (Q88)? Ab wann sind Zusatzstoffe Pflicht? Steuerberaterin: Reicht der Hash als Nachvollziehbarkeit, wie lange wird die Kundenbestätigung aufbewahrt? **Fällig:** vor der ersten Allergen-Ausgabe durch KI oder Website.
+**Wer:** Anwalt; Steuerberaterin für den Import.
 
 ### Q18 · Abschluss je Mitarbeiter am Tresen und mehrere Börsen
 Abschluss **je Mitarbeiter** mit eigener Börse und eigenem Wechselgeld; abends können zwei Leute gleichzeitig kassieren. Mit fluvo wird jede Bestellung erstmals elektronisch erfasst — fiskalische Behandlung **vor** Pilotstart klären. Ergänzt Q2.
@@ -137,7 +138,7 @@ Abschluss **je Mitarbeiter** mit eigener Börse und eigenem Wechselgeld; abends 
 
 ### Q20 · Stations-Exemplar des Liefer-Bons (Papier mit Name, Adresse, Rufnummer)
 Im ersten Piloten druckt fluvo bei Lieferung zwei Bons (ADR 0008); ein Exemplar bleibt an der Station mit **Name, Adresse, Rufnummer** — **außerhalb der Löschfunktion**. Sirat: die Zettel werden abends gesammelt, nicht weggeworfen → wachsender Papierstapel mit Personendaten. Eine **Aufbewahrungs- und Vernichtungsregel** (Frist, Wegschließen, Vernichtungsweg) wird zwingend.
-**Frage an die Steuerberaterin (2026-11-04, AP-078 S3):** Wird die Lieferadresse Teil eines aufbewahrungspflichtigen Belegs, wenn ein Bon mit halber Adresse gedruckt und später ersetzt wird?
+**Frage an die Steuerberaterin:** Wird die Lieferadresse Teil eines aufbewahrungspflichtigen Belegs, wenn ein Bon mit halber Adresse gedruckt und später ersetzt wird?
 **Beide Wege offen halten:** Aufbewahrungsfrist und Vernichtungsweg als Vorgabe an das Restaurant, nicht in fluvo verdrahtet.
 **Wer:** Anwalt (mit Q10), Umsetzung in der Einweisung (FA-20).
 
@@ -321,13 +322,13 @@ Beim Durchgehen des Annahme-Prototyps ([AP-039](arbeitspakete/AP-039-prototyp-be
 
 ### Q63 · Aktualisierung der Annahme-App auf dauerhaft laufenden Tablets — **dringend vor dem Piloten**
 Die Annahme-App (`apps/web-staff`) ist eine PWA mit Service Worker (AP-061, [ADR 0034](decisions/0034-werkzeugkette-web-staff-importregel-oberflaechen.md)), der eine neue Fassung erst übernimmt, wenn alle Fenster geschlossen wurden. Auf einem dauerhaft laufenden Tablet (Q53) bliebe die alte Fassung beliebig lange aktiv. Mehrfach eingetreten (AP-064/066/072/070): nach einem Neubau lieferte Chrome weiter die alte Fassung, bis hart neu geladen bzw. alle Tabs geschlossen; zusätzlich merkt sich der Server die ausgelieferten Dateinamen beim Start. Workaround in `docs/entwicklung.md` (Abschnitt 5).
-**Technische Ursache (2026-11-02):** `sw.js` ruft `skipWaiting` nur auf eine `SKIP_WAITING`-Nachricht, die `register.ts` nie sendet; die neue Fassung bleibt „wartend", bis **alle** Fenster geschlossen sind — bei der **installierten App** (Q78): aus der Übersicht der letzten Apps wegwischen, nicht Zurück/Home. Der Asset-Hash im Serverlog belegt nur das Vorabladen, **nicht**, dass die App die neue Fassung zeigt — **kein** Nachweis; nötig ist eine sichtbare Fassungskennung oder die Update-Strategie selbst.
+**Technische Ursache:** `sw.js` ruft `skipWaiting` nur auf eine `SKIP_WAITING`-Nachricht, die `register.ts` nie sendet; die neue Fassung bleibt „wartend", bis **alle** Fenster geschlossen sind — bei der **installierten App** (Q78): aus der Übersicht der letzten Apps wegwischen, nicht Zurück/Home. Der Asset-Hash im Serverlog belegt nur das Vorabladen, **nicht**, dass die App die neue Fassung zeigt — **kein** Nachweis; nötig ist eine sichtbare Fassungskennung oder die Update-Strategie selbst.
 **Zu klären:** zuverlässige Übernahme (z. B. `skipWaiting` mit Hinweis und Neuladen, Prüfintervall) ohne eine laufende Annahme zu stören — und für die installierte PWA ohne Tabs. Die Übernahme darf keine laufende/gesperrte Eingabe im Arbeitsspeicher überfahren ([ADR 0042](decisions/0042-entwuerfe-handannahme-nur-arbeitsspeicher.md), Q75).
 **Beide Wege offen halten:** Update-Weg (automatisch vs. sichtbarer Hinweis mit manuellem Neuladen) als bewusste Entscheidung; der Service Worker bedient vorerst nur die App-Hülle.
 **Stand 2026-11-05:** Automatische Übernahme gebaut ([AP-093](arbeitspakete/AP-093-app-update-tablet.md)), Test am Pilot-Tablet und Sirats Bestätigung der Strategie stehen aus.
 
 ### Q64 · HTTPS-Aufruf vom zweiten Gerät: Gast-WLAN-Abschottung oder WebKit-Fehler der Hülle?
-**Stand (gelöst für „normales WLAN", 2026-10-30, AP-070 E-b1):** Rechner und Tablet/Handy im **normalen** WLAN der FRITZ!Box (nicht Gast), Zertifikat für die neue Adresse erzeugt — App lädt, Anmeldung und alle Abläufe laufen am Gerät (Sirat). Ursache bestätigt: Gast-WLAN schottet Geräte ab. AP-062 war zuvor am Entwicklungsrechner über Chrome abgenommen (Abweichung, akzeptiert); auf einem zweiten Gerät (iPhone, Safari) blieb die Seite schwarz.
+**Stand (gelöst für „normales WLAN"):** Rechner und Tablet/Handy im **normalen** WLAN der FRITZ!Box (nicht Gast), Zertifikat für die neue Adresse erzeugt — App lädt, Anmeldung und alle Abläufe laufen am Gerät (Sirat). Ursache bestätigt: Gast-WLAN schottet Geräte ab.
 **Offen (nicht mehr relevant):** ob Safari/WebKit im Gast-WLAN-Fall etwas anderes zeigen würde.
 **Wer:** Sirat / Entwicklung; Anleitung [betrieb-tablet-vorfuehrung.md](betrieb-tablet-vorfuehrung.md).
 
@@ -456,3 +457,8 @@ Seit AP-084 ([ADR 0040](decisions/0040-quoteorder-eine-rechnung.md), Nachtrag 20
 ### Q86 · E2E-Tests in der GitHub-CI
 Die Oberflächen-Tests (Playwright) laufen nur lokal, Fehler fallen erst vor der Vorführung auf. In der CI würden sie jeden Lauf verlängern; die Laufzeit ist nicht gemessen.
 **Wer:** Sirat, ja oder nein.
+
+### Q88 · Zusatzstoffe und Allergene an Extras und Wahlen fehlen im Datenmodell
+Allergene stehen nur am Gericht; Extras und Wahlen tragen keine, Zusatzstoffe kennt die Karte nicht. Der Import meldet gefüllte Spalten `Zusatzstoffe` und `Kennzeichnung` nur als Hinweis.
+**Beide Wege offen halten:** Allergene und Zusatzstoffe später als eigene Felder an Gericht, Extra und Wahl ergänzbar; bis dahin trägt das Gericht die Allergene seiner Extras und Wahlen.
+**Wer:** Anwalt (Pflicht, Q17), dann Sirat; `architect` für das Datenmodell.

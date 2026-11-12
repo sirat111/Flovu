@@ -15,6 +15,13 @@ export {
   type MenuEditPermission,
 } from './menu-edit-role.js';
 export { resolveItemVariants, type VariantDraft, type ResolveVariantsInput } from './variants.js';
+export { planMenuImport, type MenuImportPlanResult } from './plan-menu-import.js';
+export {
+  importMenu,
+  type ImportMenuOptions,
+  type ImportMenuResult,
+  type ImportStepError,
+} from './import-menu.js';
 
 // Kartenpflege
 export {

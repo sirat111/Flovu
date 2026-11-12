@@ -74,6 +74,8 @@ export const OrderEventTypeSchema = z.enum([
   'closure.added',
   'closure.removed',
   'menu_item.price_size_assigned',
+  // Sammel-Eintrag eines Speisekarten-Imports (ADR 0057), nur Anzahlen; die Einzelereignisse stehen daneben.
+  'menu.imported',
 ]);
 export type OrderEventType = z.infer<typeof OrderEventTypeSchema>;
 

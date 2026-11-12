@@ -59,7 +59,7 @@ export type MenuCategoryCommandResult =
 const lower = (id: string) => id.toLowerCase();
 
 // Sperrt die Karte des Restaurants. `undefined`: Das Restaurant hat (noch) keine Karte.
-async function lockMenu(tx: Tx): Promise<string | undefined> {
+export async function lockMenu(tx: Tx): Promise<string | undefined> {
   const res = await tx.execute<{ id: string }>(
     sql`select id from menus where tenant_id = ${TENANT} for update`,
   );

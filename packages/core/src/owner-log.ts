@@ -10,6 +10,7 @@ import {
   MenuCategoryMovedPayloadSchema,
   MenuCategoryRefPayloadSchema,
   ManualTotalSchema,
+  MenuImportedPayloadSchema,
   MenuIngredientCreatedPayloadSchema,
   MenuIngredientRefPayloadSchema,
   MenuIngredientUpdatedPayloadSchema,
@@ -538,6 +539,19 @@ function pendingOf(
         want.sizes.add(p.size_to);
         return calm((n) => ({ type, item: itemName(n), size: name(n.sizes, p.size_to) }));
       });
+    case 'menu.imported':
+      return read(MenuImportedPayloadSchema, payload, (p) =>
+        calm(() => ({
+          type,
+          categories: p.categories,
+          sizes: p.sizes,
+          items: p.items,
+          ingredients: p.ingredients,
+          extras: p.extras,
+          choice_groups: p.choice_groups,
+          choices: p.choices,
+        })),
+      );
   }
 }
 

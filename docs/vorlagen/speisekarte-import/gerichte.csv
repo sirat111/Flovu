@@ -1,0 +1,7 @@
+﻿Kategorie;Nr.;Name;Beschreibung;Preis Größe 1;Preis Größe 2;Preis Größe 3;Preis Größe 4;Allergene;Steuersatz;Zutaten;Ausgleich;Pflichtauswahl;Extras-Gruppe;Hinweis
+Pizza;1;Pizza Testpizzeria Margherita;;7,50;9,50;;;Gluten, Milch;7 %;Tomatensoße, Mozzarella;0,50;;Pizza-Extras;erfundenes Beispiel
+Pizza;2;Pizza Testpizzeria Salami;;8,50 €;10,50 €;;;Glutenhaltiges Getreide, Milch;reduziert (7 %);Testsalami, Mozzarella;1,00;;Pizza-Extras, Schärfe-Extras;
+Pizza;2a;Pizza Testpizzeria Klein;;6,00;;;;Gluten, Milch;7%;;;;Pizza-Extras;nur in 26 cm
+Nudeln;10;Nudeln Testpizzeria;;9,90;;;;"Gluten, Eier";7 %;;;Nudelsorte, Soße;;
+Getränke;50;Testwasser;;;2,50;;;keine;19 %;;;;;nur in 1,0 l
+Getränke;51;Testlimonade;;2,00;3,50;;;Sulfite;Standard (19 %);;;;;
