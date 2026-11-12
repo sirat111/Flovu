@@ -113,15 +113,12 @@ export function toPrintableText(text: string): string {
 
 // Bytes in Codepage 1252 fuer genau den Text, den `toPrintableText` liefert.
 export function toCp1252(text: string): Uint8Array {
-  const printable = toPrintableText(text);
-  const bytes = new Uint8Array(printable.length);
-  let index = 0;
-  for (const character of printable) {
+  const bytes: number[] = [];
+  for (const character of toPrintableText(text)) {
     const byte = cp1252Byte(character);
     if (byte === undefined)
       throw new Error('toCp1252: unprintable character after transliteration');
-    bytes[index] = byte;
-    index += 1;
+    bytes.push(byte);
   }
-  return bytes;
+  return Uint8Array.from(bytes);
 }

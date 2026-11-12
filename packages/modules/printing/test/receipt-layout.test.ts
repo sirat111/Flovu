@@ -787,3 +787,140 @@ describe('renderReceipt: characters the printer cannot print (E6)', () => {
     }
   });
 });
+
+describe('renderReceipt: nothing disappears silently (E6)', () => {
+  const MAX_WIDTH = { normal: 48, tall: 48, wide_tall: 24 } as const;
+  const UNPRINTABLE = '(nicht druckbar)';
+  // Eine Lieferung braucht eine Adresse.
+  const TEST_ADDRESS = {
+    street: 'Teststraße',
+    house_number: '12',
+    postal_code: '12345',
+    city_district: 'Musterstadt',
+    floor: null,
+  };
+
+  // Jeder Freitext und jeder Name besteht nur aus Emojis: nach der Umschreibung bliebe nichts. Der Bon zeigt dann
+  // einen Platzhalter, damit die Kueche sieht, dass dort etwas stand.
+  const emojiOnly = orderWith(deliveryNow, {
+    positions: [
+      {
+        ...pizzaSalami,
+        choices: [{ group: 'Teig', name: '🌶', surcharge_cents: 0 }],
+        options: [{ name: '🧀🧀', surcharge_cents: 100 }],
+        removals: [{ name: '🧅', credit_cents: 0 }],
+        note: '🌶🌶🌶',
+      },
+      tiramisu,
+    ],
+    customer: {
+      contact_name: '🙂',
+      contact_phone: '+49 30 23125 001',
+      note: '🔔',
+      address: {
+        street: 'Teststraße',
+        house_number: '12',
+        postal_code: '12345',
+        city_district: 'Musterstadt',
+        floor: null,
+      },
+    },
+  });
+
+  it('prints the placeholder after "Notiz:" for an item note of emojis only', () => {
+    const expected = [
+      `...      Notiz: ${UNPRINTABLE}`,
+      'HB. 1x Tiramisu                               4,50 €',
+    ];
+
+    expect(blockStartingWith(text(emojiOnly, 'station'), expected)).toEqual(expected);
+  });
+
+  it('prints the placeholder for an extra, a choice and a removal of emojis only', () => {
+    const expected = [
+      'HB. 2x Pizza Salami, groß                    23,00 €',
+      `...      Teig: ${UNPRINTABLE}`,
+      `...      + ${UNPRINTABLE}`,
+      `...      - ohne ${UNPRINTABLE}`,
+    ];
+
+    expect(blockStartingWith(text(emojiOnly, 'station'), expected)).toEqual(expected);
+  });
+
+  it('prints the placeholder in bold for a customer name of emojis only', () => {
+    expect(text(emojiOnly, 'station')).toContain(`.B. ${UNPRINTABLE}`);
+  });
+
+  it('prints the placeholder after "Notiz:" for an order note of emojis only', () => {
+    const expected = [
+      '... Tel. +49 30 23125 001',
+      `... Notiz: ${UNPRINTABLE}`,
+      '    ================================================',
+    ];
+
+    expect(blockStartingWith(text(emojiOnly, 'station'), expected)).toEqual(expected);
+  });
+
+  it('prints the placeholder for an item name of emojis only and keeps the price right-aligned', () => {
+    const order = orderWith(takeawayWithoutTime, {
+      positions: [
+        positionWith({ position_no: 1, quantity: 1, item_name: '🍕', unit_price_cents: 1250 }),
+      ],
+      subtotal_cents: 1250,
+      total_cents: 1250,
+    });
+
+    expect(text(order, 'single')).toContain(`HB. 1x ${UNPRINTABLE}                      12,50 €`);
+  });
+
+  it('keeps every line with a placeholder within the width of its size', () => {
+    const order = orderWith(emojiOnly, {
+      positions: [
+        {
+          ...pizzaSalami,
+          choices: [{ group: 'Teigart nach Wunsch des Gastes', name: '🌶', surcharge_cents: 0 }],
+          note: '🌶🌶🌶',
+        },
+        tiramisu,
+      ],
+    });
+    const textLines = lines(order, 'station').filter(
+      (line): line is Extract<ReceiptLine, { kind: 'text' }> => line.kind === 'text',
+    );
+
+    expect(textLines.some((line) => line.text.includes(UNPRINTABLE))).toBe(true);
+    for (const line of textLines) {
+      expect([...line.text].length, line.text).toBeLessThanOrEqual(MAX_WIDTH[line.size]);
+    }
+  });
+
+  it('prints no placeholder when a value is missing or empty from the start', () => {
+    const order = orderWith(deliveryNow, {
+      positions: [{ ...pizzaSalami, note: null }, tiramisu],
+      customer: {
+        contact_name: null,
+        contact_phone: '+49 30 23125 001',
+        note: null,
+        address: TEST_ADDRESS,
+      },
+    });
+
+    expect(text(order, 'station').some((line) => line.includes(UNPRINTABLE))).toBe(false);
+  });
+
+  it('prints no placeholder when only part of a note is unprintable', () => {
+    const order = orderWith(deliveryNow, {
+      customer: {
+        contact_name: 'Max 🙂 Mustermann',
+        contact_phone: '+49 30 23125 001',
+        note: 'Bitte klingeln\n🔔',
+        address: TEST_ADDRESS,
+      },
+    });
+    const rendered = text(order, 'station');
+
+    expect(rendered).toContain('.B. Max Mustermann');
+    expect(rendered).toContain('... Notiz: Bitte klingeln');
+    expect(rendered.some((line) => line.includes(UNPRINTABLE))).toBe(false);
+  });
+});

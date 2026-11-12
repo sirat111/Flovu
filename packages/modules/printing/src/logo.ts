@@ -48,3 +48,9 @@ const LOGO_BITS_BASE64 = [
 ].join('');
 
 export const LOGO_BITS: Uint8Array = Uint8Array.from(Buffer.from(LOGO_BITS_BASE64, 'base64'));
+
+// Passen Daten und Groesse nicht zusammen, liefe der Rest des Bons als Bilddaten in den Drucker. Lieber gar nicht
+// laden als falsch drucken.
+if (LOGO_BITS.length !== (LOGO_WIDTH_DOTS / 8) * LOGO_HEIGHT_DOTS) {
+  throw new Error('logo: bit data does not match the logo size');
+}

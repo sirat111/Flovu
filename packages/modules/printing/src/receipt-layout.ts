@@ -43,6 +43,7 @@ const WIDTH: Record<ReceiptTextSize, number> = { normal: 48, tall: 48, wide_tall
 // Mindestabstand zwischen Text und rechtsbuendigem Betrag, damit beides nicht zusammenlaeuft.
 const AMOUNT_GAP = 2;
 const DETAIL_INDENT = '     ';
+const UNPRINTABLE = '(nicht druckbar)';
 
 // Lieferung: zwei Exemplare (ADR 0008), zuerst das fuer die Station.
 const COPIES: Record<OrderType, readonly ReceiptCopy[]> = {
@@ -132,8 +133,8 @@ function positionLines(order: OrderDetail): ReceiptLine[] {
   for (const position of order.positions) {
     const name =
       position.variant_name === null
-        ? position.item_name
-        : `${position.item_name}, ${position.variant_name}`;
+        ? shown(position.item_name)
+        : `${shown(position.item_name)}, ${shown(position.variant_name)}`;
     const title = position.item_number === null ? name : `${position.item_number} ${name}`;
     for (const text of withAmount(
       `${position.quantity}x `,
@@ -144,11 +145,13 @@ function positionLines(order: OrderDetail): ReceiptLine[] {
     }
     const details = [
       ...position.choices.map((choice) =>
-        hanging(`${DETAIL_INDENT}${choice.group}: `, choice.name),
+        hanging(`${DETAIL_INDENT}${shown(choice.group)}: `, shown(choice.name)),
       ),
-      ...position.options.map((option) => hanging(`${DETAIL_INDENT}+ `, option.name)),
-      ...position.removals.map((removal) => hanging(`${DETAIL_INDENT}- `, `ohne ${removal.name}`)),
-      ...(position.note === null ? [] : [hanging(`${DETAIL_INDENT}Notiz: `, position.note)]),
+      ...position.options.map((option) => hanging(`${DETAIL_INDENT}+ `, shown(option.name))),
+      ...position.removals.map((removal) =>
+        hanging(`${DETAIL_INDENT}- `, `ohne ${shown(removal.name)}`),
+      ),
+      ...(position.note === null ? [] : [hanging(`${DETAIL_INDENT}Notiz: `, shown(position.note))]),
     ];
     for (const text of details.flat()) lines.push(normal(text));
   }
@@ -160,7 +163,7 @@ function amountLines(order: OrderDetail): ReceiptLine[] {
   if (order.delivery !== null) {
     const fee = withAmount(
       'Liefergebühr ',
-      `Zone ${order.delivery.zone_name}`,
+      `Zone ${shown(order.delivery.zone_name)}`,
       euros(order.delivery.fee_cents),
     );
     for (const text of fee) lines.push(normal(text));
@@ -179,13 +182,13 @@ function amountLines(order: OrderDetail): ReceiptLine[] {
 function customerLines(order: OrderDetail): ReceiptLine[] {
   const lines: ReceiptLine[] = [];
   if (order.delivery !== null) {
-    const zone = `Zone ${order.delivery.zone_name}`.toLocaleUpperCase('de-DE');
+    const zone = `Zone ${shown(order.delivery.zone_name)}`.toLocaleUpperCase('de-DE');
     for (const text of hanging('', zone, WIDTH.wide_tall)) lines.push(big(text));
   }
   const customer = order.customer;
   if (customer !== null) {
     if (customer.contact_name !== null) {
-      for (const text of hanging('', customer.contact_name))
+      for (const text of hanging('', shown(customer.contact_name)))
         lines.push(textLine(text, 'normal', true));
     }
     const address = customer.address;
@@ -199,10 +202,11 @@ function customerLines(order: OrderDetail): ReceiptLine[] {
     }
     if (order.delivery_address_pending) lines.push(big('ADRESSE NACHTRAGEN'));
     if (customer.contact_phone !== null) {
-      for (const text of hanging('', `Tel. ${customer.contact_phone}`)) lines.push(normal(text));
+      for (const text of hanging('', `Tel. ${shown(customer.contact_phone)}`))
+        lines.push(normal(text));
     }
     if (customer.note !== null) {
-      for (const text of hanging('Notiz: ', customer.note)) lines.push(normal(text));
+      for (const text of hanging('Notiz: ', shown(customer.note))) lines.push(normal(text));
     }
   }
   return lines.length === 0 ? [] : [{ kind: 'rule', char: '-' }, ...lines];
@@ -210,12 +214,12 @@ function customerLines(order: OrderDetail): ReceiptLine[] {
 
 function footer(restaurant: TenantProfile): ReceiptLine[] {
   const lines: ReceiptLine[] = [{ kind: 'rule', char: '=' }];
-  for (const text of hanging('', restaurant.name)) {
+  for (const text of hanging('', shown(restaurant.name))) {
     lines.push(textLine(center(text, WIDTH.normal), 'normal', true));
   }
   const place = joinPresent([restaurant.postal_code, restaurant.city], ' ');
   const address = joinPresent([restaurant.street_line, place], ' · ');
-  const phone = restaurant.phone === null ? '' : `Tel. ${restaurant.phone}`;
+  const phone = restaurant.phone === null ? '' : `Tel. ${shown(restaurant.phone)}`;
   for (const part of [address, phone]) {
     for (const text of hanging('', part)) lines.push(normal(center(text, WIDTH.normal)));
   }
@@ -290,8 +294,19 @@ function wrapWords(text: string, firstWidth: number, restWidth: number): string[
   return lines;
 }
 
+// Fehlende und leere Teile fallen weg; ein Teil, von dem nach der Umschreibung nichts bleibt, steht als Platzhalter da.
 function joinPresent(parts: readonly (string | null)[], separator: string): string {
-  return parts.filter((part): part is string => part !== null && part !== '').join(separator);
+  return parts
+    .filter((part): part is string => part !== null && part !== '')
+    .map(shown)
+    .join(separator);
+}
+
+// Ein eingegebener Wert, von dem nach der Umschreibung (E6) nichts Druckbares bleibt (nur Emojis, fremde Steuer- oder
+// Formatzeichen), verschwindet nicht still: die Kueche soll sehen, dass dort etwas stand. Ein leerer Wert bleibt leer.
+function shown(value: string): string {
+  if (value.trim() === '') return value;
+  return toPrintableText(value).trim() === '' ? UNPRINTABLE : value;
 }
 
 // Betrag ohne Vorzeichen in deutscher Schreibweise: 125000 → „1.250,00 €“. Ganzzahlig gerechnet, nie ueber
