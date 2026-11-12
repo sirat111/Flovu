@@ -8,6 +8,20 @@ export {
   TenantSchema,
   type Tenant,
 } from './tenant.js';
+// Adresse und Telefon des Restaurants (Bon-Fuss)
+export {
+  TENANT_CONTACT_FIELDS,
+  TenantContactFieldSchema,
+  type TenantContactField,
+  SetTenantContactBodySchema,
+  type SetTenantContactBody,
+  SetTenantContactInputSchema,
+  type SetTenantContactInput,
+  TenantProfileSchema,
+  type TenantProfile,
+  TenantContactChangedPayloadSchema,
+  type TenantContactChangedPayload,
+} from './tenant-contact.js';
 export {
   ActorSchema,
   type Actor,

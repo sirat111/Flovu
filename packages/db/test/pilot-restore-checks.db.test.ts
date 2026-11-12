@@ -56,9 +56,11 @@ describe('pilot restore checks against a correctly set up database (fluvo_app)',
     expect(row?.app_owned).toBe('0');
     expect(row?.order_events_privileges).toBe('INSERT,SELECT');
     expect(row?.order_events_column_privileges).toBe('');
-    // Soll-Stand aus den Migrationen: lesen (0000) und nur die Abholzeit setzen (0024).
+    // Soll-Stand aus den Migrationen: lesen (0000), nur Abholzeit (0024) sowie Adresse und Telefon (0036) setzen.
     expect(row?.tenants_privileges).toBe('SELECT');
-    expect(row?.tenants_column_privileges).toBe('pickup_time_minutes:UPDATE');
+    expect(row?.tenants_column_privileges).toBe(
+      'city:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE',
+    );
     expect(row?.unsealed_names).toBe('');
   });
 
@@ -67,7 +69,9 @@ describe('pilot restore checks against a correctly set up database (fluvo_app)',
     try {
       await migrator.query('grant update (name) on public.tenants to fluvo_app');
       const row = (await migrator.query<CatalogueRow>(sql('security-catalogue.sql'))).rows[0];
-      expect(row?.tenants_column_privileges).toBe('name:UPDATE,pickup_time_minutes:UPDATE');
+      expect(row?.tenants_column_privileges).toBe(
+        'city:UPDATE,name:UPDATE,phone:UPDATE,pickup_time_minutes:UPDATE,postal_code:UPDATE,street_line:UPDATE',
+      );
     } finally {
       await migrator.query('rollback');
     }
