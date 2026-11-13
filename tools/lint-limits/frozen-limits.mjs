@@ -7,7 +7,7 @@ export const FROZEN_LIMITS = {
   'apps/api/src/routes/menu-items.ts': { maxLines: 165 },
   'apps/api/src/routes/orders.ts': { maxLines: 357 },
   'apps/api/src/routes/owner-menu.ts': { maxLines: 375 },
-  'apps/web-staff/src/App.tsx': { complexity: 97, maxLines: 1198 },
+  'apps/web-staff/src/App.tsx': { complexity: 80, maxLines: 1198 },
   'apps/web-staff/src/Shell.tsx': { complexity: 47, maxLines: 523 },
   'apps/web-staff/src/activation/ActivationScreen.tsx': { maxLines: 220 },
   'apps/web-staff/src/amend/AmendPage.tsx': { complexity: 94, maxLines: 963 },
