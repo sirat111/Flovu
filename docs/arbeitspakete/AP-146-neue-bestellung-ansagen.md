@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S6)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-13 (Epic AP-138, je Scheibe)
-- **Phase:** Bauen
+- **Phase:** Sichern
 - **Rang:** 3.78 — Notwendigkeit: zweiter Schnitt in der größten Datei der Oberfläche, dazu die Reste aus S5
 - **Epic:** AP-138
 - **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
@@ -26,13 +26,13 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Abnahmekriterien
 
-- [ ] Die Ansagen für Vorleser liegen außerhalb von `apps/web-staff/src/new-order/NewOrderPage.tsx`
-- [ ] In sich geschlossene Darstellungs-Abschnitte der Seite sind eigene Komponenten
-- [ ] Die längste Funktion in `NewOrderPage.tsx` ist um mindestens 250 Zeilen kürzer (von 1412)
-- [ ] Die vermeidbaren Ausnahmen von der Lint-Regel für Effekt-Abhängigkeiten aus AP-144 sind entfernt
-- [ ] Tests für die seltenen Fokus-Rückfälle aus AP-144 liegen vor
-- [ ] Kein bestehender Test wurde geändert
-- [ ] Prüfkette grün
+- [x] Die Ansagen für Vorleser liegen außerhalb von `apps/web-staff/src/new-order/NewOrderPage.tsx`
+- [x] In sich geschlossene Darstellungs-Abschnitte der Seite sind eigene Komponenten
+- [x] Die längste Funktion in `NewOrderPage.tsx` ist um mindestens 250 Zeilen kürzer (1412 → 1155, Komplexität 176 → 124)
+- [x] Die vermeidbaren Ausnahmen von der Lint-Regel für Effekt-Abhängigkeiten aus AP-144 sind entfernt (fünf)
+- [ ] Tests für die seltenen Fokus-Rückfälle aus AP-144 liegen vor — teilweise: zwei ergänzt; vier weitere lassen sich über die echte Oberfläche nicht auslösen, dafür bewusst kein Test
+- [x] Kein bestehender Test wurde geändert
+- [x] Prüfkette grün (CI des Pull Requests)
 
 ## Team
 
@@ -51,11 +51,11 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Scheibenplan im Epic AP-138; Sirat: „jetzt als Epic“ (2026-11-13)
-- [ ] 2 · Testen zuerst —
-- [ ] 3 · Bauen —
-- [ ] 4 · Prüfen —
-- [ ] 5 · Verifizieren —
-- [ ] 6 · Vorführen und Sichern —
+- [x] 2 · Testen zuerst — 19 neue Tests, zuerst am alten Code grün, mit absichtlichen Fehlern rot
+- [x] 3 · Bauen — herausgelöst nach `announcements.ts`, `use-draft-announcements.ts` (acht kleine Hooks) und fünf zustandslose Komponenten; fünf Lint-Ausnahmen entfernt; bestehende Tests unverändert grün
+- [x] 4 · Prüfen — unabhängige Prüfung ohne Vorwissen: keine Verhaltensänderung, keine Blocker; 143 Ende-zu-Ende-Tests der Seite grün
+- [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
+- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
 
 ## Braucht von Sirat
 
@@ -63,4 +63,8 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-—
+Stand 2026-11-13, gemergt, Vorführung steht aus.
+
+- **Entstanden:** unter `apps/web-staff/src/new-order/` die Ansagetexte in `announcements.ts`, Zustand und Effekte der Ansagen in `use-draft-announcements.ts` (acht kleine Hooks) und die zustandslosen Komponenten `AnnouncementRegions.tsx` (Live-Regionen), `DraftNotes.tsx` (Hinweise oben), `EntryTop.tsx` (Bestellart, Schritt-Reiter), `TicketActions.tsx` (Fußleiste des Zettels), `DiscardSheet.tsx` (Rückfrage vor dem Verwerfen); 19 neue Tests.
+- **Größe:** längste Funktion von `NewOrderPage.tsx` 1412 → 1155 Zeilen, Komplexität 176 → 124.
+- **Offen:** vier seltene Fokus-Rückfälle ohne Test, weil über die echte Oberfläche nicht auslösbar; Ansagen nicht mit einem Vorleser am Gerät geprüft.

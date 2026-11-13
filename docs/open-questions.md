@@ -1,6 +1,6 @@
 # Offene Fragen [OFFEN]
 
-Stand: 2026-11-12 · Gepflegt vom Agenten `doc-updater`. (Die Verlaufs-Historie trägt Git.)
+Stand: 2026-11-13 · Gepflegt vom Agenten `doc-updater`. (Die Verlaufs-Historie trägt Git.)
 
 Regel: **Nicht raten.** So bauen, dass beide Antworten möglich bleiben, und Sirat fragen.
 
@@ -458,3 +458,7 @@ Gesichert wird heute von Hand vor jedem Update (`pnpm db:backup`, `docs/entwickl
 Allergene stehen nur am Gericht, Zusatzstoffe gar nicht; der Import meldet sie nur als Hinweis.
 **Beide Wege offen halten:** später eigene Felder an Gericht, Extra und Wahl; bis dahin trägt das Gericht die Allergene seiner Extras und Wahlen.
 **Wer:** Anwalt (Pflicht, Q17), dann Sirat; `architect` für das Datenmodell.
+
+### Q89 · „Bestellung anlegen“ bei gescheiterter Preisvorschau sperren?
+Soll „Bestellung anlegen“ am Tablet gesperrt sein, solange die Preisvorschau gescheitert ist — oder weiter senden und den Server entscheiden lassen (heutiges Verhalten, aufgefallen in [AP-148](arbeitspakete/AP-148-neue-bestellung-anlegen.md))?
+**Wer:** Sirat.
