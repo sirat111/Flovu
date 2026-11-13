@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S10)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-13 (Epic AP-138, je Scheibe)
-- **Phase:** Bauen
+- **Phase:** Sichern
 - **Rang:** 3.73 — Notwendigkeit: bringt die längste Funktion der App-Hülle unter 800 Zeilen
 - **Epic:** AP-138
 - **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
@@ -26,10 +26,10 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Abnahmekriterien
 
-- [ ] Die Bildschirm-Zweige aus `renderScreen` in `apps/web-staff/src/App.tsx` sind eigene Komponenten
-- [ ] Die längste Funktion in `App.tsx` liegt unter 800 Zeilen
-- [ ] Kein bestehender Test wurde geändert
-- [ ] Prüfkette grün
+- [x] Die Bildschirm-Zweige aus `renderScreen` in `apps/web-staff/src/App.tsx` sind eigene Komponenten (unter `apps/web-staff/src/screens/`)
+- [x] Die längste Funktion in `App.tsx` liegt unter 800 Zeilen (1198 → 791)
+- [x] Kein bestehender Test wurde geändert
+- [x] Prüfkette grün (CI des Pull Requests)
 
 ## Team
 
@@ -48,11 +48,11 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Scheibenplan im Epic AP-138; Sirat: „jetzt als Epic“ (2026-11-13)
-- [ ] 2 · Testen zuerst —
-- [ ] 3 · Bauen —
-- [ ] 4 · Prüfen —
-- [ ] 5 · Verifizieren —
-- [ ] 6 · Vorführen und Sichern —
+- [x] 2 · Testen zuerst — 14 neue Tests zu Fokuszielen und erhaltenen Feldern, zuerst am alten Code grün
+- [x] 3 · Bauen — Bildschirme nach `apps/web-staff/src/screens/`; bestehende Tests unverändert grün
+- [x] 4 · Prüfen — zwei unabhängige Prüfungen (React, Barrierefreiheit): keine bleibende Verhaltensänderung, keine Blocker
+- [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
+- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
 
 ## Braucht von Sirat
 
@@ -60,4 +60,8 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-—
+Stand 2026-11-13, gemergt, Vorführung steht aus.
+
+- **Entstanden:** Bildschirm-Komponenten unter `apps/web-staff/src/screens/`.
+- **Größe:** längste Funktion von `App.tsx` 1198 → 791 Zeilen; die Komplexität bleibt bei 80, das geschätzte Ziel „etwa 45“ wurde nicht erreicht.
+- **Offen:** Komplexität der App-Hülle; ein Weg wäre, den Fokus-Schlüssel als reine Funktion herauszulösen (mögliche Folgescheibe).
