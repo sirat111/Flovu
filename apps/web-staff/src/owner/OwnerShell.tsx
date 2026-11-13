@@ -1,40 +1,24 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type {
   ArchivedMenuItem,
-  CreateCategorySizeBody,
-  CreateMenuCategoryBody,
   CreateMenuItemBody,
   MaintenanceCategory,
-  MaintenanceSize,
   MaintenanceItem,
   OrderingMenu,
   OrderingMenuItem,
 } from '@fluvo/schemas';
 import type {
-  CategoryCommandOutcome,
-  CreateCategoryOutcome,
-  CreateSizeOutcome,
-  SizeCommandOutcome,
   CreateIngredientOutcome,
   CreateItemOutcome,
   IngredientCommandOutcome,
   ItemCommandOutcome,
   OwnerMenuApi,
 } from '../api/owner-menu';
-import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
+import type { ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
-import {
-  BackIcon,
-  ListIcon,
-  NoteIcon,
-  OfflineIcon,
-  PlusIcon,
-  SearchIcon,
-  TickIcon,
-} from '../icons';
+import { BackIcon, ListIcon, PlusIcon, SearchIcon, TickIcon } from '../icons';
 import { withoutReload } from '../link-click';
 import { missingItemCount } from '../menu-incomplete';
-import { formatClock } from '../orders/format';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
 import { pathForOwnerView } from '../view-url';
@@ -42,7 +26,7 @@ import { ActButton } from './ActButton';
 import { ARCHIVE_TOGGLE_KEY, ArchivedPanel, type ArchivedState } from './ArchivedPanel';
 import { ArchivedPriceSheet, type ArchivedPricePlan } from './ArchivedPriceSheet';
 import { ArchiveSheet } from './ArchiveSheet';
-import { CategoriesSheet, categoryFailureText, SizesSheet } from './CategoriesSheet';
+import { CategoriesSheet, SizesSheet } from './CategoriesSheet';
 import {
   choiceFailureText,
   choiceSavedText,
@@ -70,10 +54,12 @@ import {
 } from './ItemSheet';
 import { WITHOUT_ALLERGENS } from './legal-text';
 import { LegalSheet } from './LegalSheet';
-import { GONE, PAGE_TITLE_KEY } from './menu-page';
+import { GONE, PAGE_TITLE_KEY, type MenuState } from './menu-page';
 import { BUSY_WHY, listText, NEXT_CALL, pricesText } from './menu-text';
+import { MenuStateNotes } from './MenuStateNotes';
 import { NewItemSheet } from './NewItemSheet';
 import { useItemPlan } from './use-item-plan';
+import { useMaintenanceCommands } from './use-maintenance-commands';
 import './owner.css';
 
 // Seite „Speisekarte“ des Inhaberbereichs, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4; Prototyp
@@ -120,11 +106,6 @@ export interface OwnerShellProps {
   // Gesetzt: oben steht der Weg zurück zur Übersicht des Bereichs.
   readonly onShowOverview?: () => void;
 }
-
-type MenuState =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'failed' }
-  | { readonly kind: 'ready'; readonly menu: OrderingMenu; readonly loadedAt: Date };
 
 interface Said {
   readonly id: number;
@@ -868,174 +849,27 @@ export function OwnerShell({
     return outcome;
   };
 
-  // Kategorien: im selben Takt wie jede andere Änderung, das Blatt bleibt offen. Sofort sichtbar, was angekommen ist;
-  // die neue Lesung bringt danach den Stand des Servers (auch nach unklarem Ausgang).
-  const changeCategories = (
-    change: (current: readonly MaintenanceCategory[]) => readonly MaintenanceCategory[],
-  ) => setCategories((current) => (current === null ? current : change(current)));
-
-  const categoryName = (id: string) => categories?.find((c) => c.id === id)?.name ?? '';
-
-  // Was nicht angekommen ist: `not_found` sagt immer an; jede andere Ablehnung zeigt das Blatt selbst, ist es schon zu
-  // (`sheetShown` gilt im Moment der Antwort), wird sie angesagt.
-  const sayCategoryRejection = (
-    outcome: CategoryCommandOutcome | CreateCategoryOutcome | CreateSizeOutcome,
-    name: string,
-    sheetShown: boolean,
-  ) => {
-    if (outcome.status === 'ok' || outcome.status === 'session_expired') return;
-    if (outcome.status === 'not_found') say(GONE);
-    else if (!sheetShown) say(categoryFailureText(outcome, name));
-  };
-
-  const createCategory = async (
-    body: CreateMenuCategoryBody,
-  ): Promise<CreateCategoryOutcome | null> => {
-    const outcome = await runItem('categories', () => api.createCategory(body));
-    if (outcome === null) return null;
-    if (outcome.status === 'ok') {
-      changeCategories((current) => [
-        ...current.filter((c) => c.id !== outcome.categoryId),
-        { id: outcome.categoryId, name: body.name, item_count: 0 },
-      ]);
-      say(`${body.name} angelegt. Neue Artikel können jetzt hinein.`);
-    }
-    sayCategoryRejection(outcome, body.name, categoriesOpenRef.current);
-    void load();
-    return outcome;
-  };
-
-  const renameCategory = async (
-    id: string,
-    name: string,
-  ): Promise<CategoryCommandOutcome | null> => {
-    const outcome = await runItem('categories', () => api.renameCategory(id, name));
-    if (outcome === null) return null;
-    if (outcome.status === 'ok') {
-      changeCategories((current) => current.map((c) => (c.id === id ? { ...c, name } : c)));
-      say(`Kategorie heißt jetzt ${name}.`);
-    }
-    sayCategoryRejection(outcome, name, categoriesOpenRef.current);
-    void load();
-    return outcome;
-  };
-
-  const moveCategory = async (
-    id: string,
-    position: number,
-  ): Promise<CategoryCommandOutcome | null> => {
-    const name = categoryName(id);
-    const outcome = await runItem('categories', () => api.moveCategory(id, position));
-    if (outcome === null) return null;
-    if (outcome.status === 'ok') {
-      changeCategories((current) => {
-        const moving = current.find((c) => c.id === id);
-        if (moving === undefined) return current;
-        const rest = current.filter((c) => c.id !== id);
-        rest.splice(position, 0, moving);
-        return rest;
-      });
-      say(`${name} steht jetzt an Platz ${position + 1}. Gilt ab sofort für Karte und Annahme.`);
-    }
-    sayCategoryRejection(outcome, name, categoriesOpenRef.current);
-    void load();
-    return outcome;
-  };
-
-  const removeCategory = async (id: string): Promise<CategoryCommandOutcome | null> => {
-    const name = categoryName(id);
-    const outcome = await runItem('categories', () => api.removeCategory(id));
-    if (outcome === null) return null;
-    if (outcome.status === 'ok') {
-      changeCategories((current) => current.filter((c) => c.id !== id));
-      if (categoryId === id) setCategoryId(null);
-      say(`${name} entfernt.`);
-    }
-    sayCategoryRejection(outcome, name, categoriesOpenRef.current);
-    void load();
-    return outcome;
-  };
-
-  // Größen einer Kategorie: anlegen, umbenennen, verschieben, entfernen, im selben Takt wie jede andere Änderung.
-  const changeSizes = (
-    categoryId: string,
-    change: (current: readonly MaintenanceSize[]) => readonly MaintenanceSize[],
-  ) =>
-    changeCategories((current) =>
-      current.map((c) => (c.id === categoryId ? { ...c, sizes: change(c.sizes ?? []) } : c)),
-    );
-  const sizeName = (categoryId: string, sizeId: string) =>
-    categories?.find((c) => c.id === categoryId)?.sizes?.find((z) => z.id === sizeId)?.name ?? '';
-
-  const createSize = async (
-    categoryId: string,
-    body: CreateCategorySizeBody,
-  ): Promise<CreateSizeOutcome | null> => {
-    const outcome = await runItem('sizes', () => api.createSize(categoryId, body));
-    if (outcome === null) return null;
-    if (outcome.status === 'ok') {
-      changeSizes(categoryId, (current) => [
-        ...current.filter((z) => z.id !== outcome.sizeId),
-        { id: outcome.sizeId, name: body.name, priced_items: 0, sole_items: 0 },
-      ]);
-      say(`${body.name} angelegt. Bestellbar, sobald ein Gericht dafür einen Preis hat.`);
-    }
-    sayCategoryRejection(outcome, body.name, sizesOfRef.current !== null);
-    void load();
-    return outcome;
-  };
-
-  const renameSize = async (
-    categoryId: string,
-    id: string,
-    name: string,
-  ): Promise<SizeCommandOutcome | null> => {
-    const outcome = await runItem('sizes', () => api.renameSize(id, name));
-    if (outcome === null) return null;
-    if (outcome.status === 'ok') {
-      changeSizes(categoryId, (current) => current.map((z) => (z.id === id ? { ...z, name } : z)));
-      say(`Größe heißt jetzt ${name}.`);
-    }
-    sayCategoryRejection(outcome, name, sizesOfRef.current !== null);
-    void load();
-    return outcome;
-  };
-
-  const moveSize = async (
-    categoryId: string,
-    id: string,
-    position: number,
-  ): Promise<SizeCommandOutcome | null> => {
-    const name = sizeName(categoryId, id);
-    const outcome = await runItem('sizes', () => api.moveSize(id, position));
-    if (outcome === null) return null;
-    if (outcome.status === 'ok') {
-      changeSizes(categoryId, (current) => {
-        const moving = current.find((z) => z.id === id);
-        if (moving === undefined) return current;
-        const rest = current.filter((z) => z.id !== id);
-        rest.splice(position, 0, moving);
-        return rest;
-      });
-      say(`${name} steht jetzt an Platz ${position + 1}. Gilt ab sofort für Karte und Annahme.`);
-    }
-    sayCategoryRejection(outcome, name, sizesOfRef.current !== null);
-    void load();
-    return outcome;
-  };
-
-  const removeSize = async (categoryId: string, id: string): Promise<SizeCommandOutcome | null> => {
-    const name = sizeName(categoryId, id);
-    const outcome = await runItem('sizes', () => api.removeSize(id));
-    if (outcome === null) return null;
-    if (outcome.status === 'ok') {
-      changeSizes(categoryId, (current) => current.filter((z) => z.id !== id));
-      say(`${name} entfernt. Aufgenommene Bestellungen bleiben, wie sie sind.`);
-    }
-    sayCategoryRejection(outcome, name, sizesOfRef.current !== null);
-    void load();
-    return outcome;
-  };
+  const {
+    createCategory,
+    renameCategory,
+    moveCategory,
+    removeCategory,
+    createSize,
+    renameSize,
+    moveSize,
+    removeSize,
+  } = useMaintenanceCommands({
+    api,
+    runItem,
+    load,
+    categories,
+    categoryId,
+    setCategories,
+    setCategoryId,
+    say,
+    categoriesOpenRef,
+    sizesOfRef,
+  });
 
   // Ohne Pflege-Lesung steht das Blatt mit dem Namen da und zeigt, dass die Größen fehlen.
   // Kategorien und Größen sind zwei Blätter derselben Pflege: Was im einen gespeichert wird, sperrt auch das andere.
@@ -1137,49 +971,12 @@ export function OwnerShell({
             </p>
           )}
         </div>
-        {isOffline(connection) && menuState.kind === 'ready' ? (
-          <div className="note note--error" role="status">
-            <OfflineIcon />
-            <div>
-              <b>{connection === 'offline' ? 'Keine Verbindung' : 'Server gestört'}</b>
-              <span>
-                Angezeigt ist der Stand von{' '}
-                {formatClock(menuState.loadedAt.toISOString(), timezone)}.{' '}
-                {connection === 'offline'
-                  ? 'Ändern geht erst wieder mit Verbindung.'
-                  : 'Ändern geht erst wieder, wenn der Server antwortet.'}
-              </span>
-            </div>
-          </div>
-        ) : null}
-        {menuState.kind === 'loading' ? (
-          <section className="panel">
-            <p className="panel__hint" role="status">
-              Einen Moment…
-            </p>
-          </section>
-        ) : null}
-        {menuState.kind === 'failed' ? (
-          isOffline(connection) ? (
-            <div className="note note--error" role="status">
-              <NoteIcon />
-              <div>
-                <span>
-                  Die Karte lädt ohne Verbindung nicht. Sie kommt, sobald wieder Verbindung da ist.
-                </span>
-              </div>
-            </div>
-          ) : (
-            <section className="panel">
-              <p role="status">Die Karte lädt gerade nicht.</p>
-              <div>
-                <button type="button" className="btn btn--primary" onClick={() => void load()}>
-                  Erneut versuchen
-                </button>
-              </div>
-            </section>
-          )
-        ) : null}
+        <MenuStateNotes
+          menuState={menuState}
+          connection={connection}
+          timezone={timezone}
+          onRetry={() => void load()}
+        />
         {empty ? (
           <>
             <section className="panel" aria-labelledby={`${searchId}-empty`}>
