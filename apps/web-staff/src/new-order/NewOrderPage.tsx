@@ -126,8 +126,6 @@ import {
   chooseWhen,
   hasContent,
   isLocked,
-  isLineError,
-  isPlaceError,
   isUnclearLock,
   openPieces,
   withKnownChoices,
@@ -157,6 +155,15 @@ import {
   type StreetPlaceOutcome,
 } from './order-draft';
 import { pieceAmountsOf } from './piece-amounts';
+import { FIELD_OF_PATH, positionOfPath } from './rejection-paths';
+import {
+  useDraftFocusRefs,
+  useFocusAfterOutcome,
+  useFocusDispatcher,
+  useLineFocusAfterPreview,
+  useNoticeFocus,
+  type FocusTarget,
+} from './use-draft-focus';
 import { useCreateOrder } from './use-create-order';
 import { ManualTotalSheet } from './ManualTotalSheet';
 import { useManualTotal, type ManualTotalFacts } from './use-manual-total';
@@ -314,14 +321,6 @@ function createSheetTitle(belowMinimum: boolean, missingCount: number): string {
   return missingCount === 0 ? MINIMUM_SHEET_TITLE : BOTH_SHEET_TITLE;
 }
 
-// Feldpfade des Servers, die ein Kundenfeld meinen. `Map` statt Objekt: ein Pfad wie `constructor` darf
-// nie auf etwas Geerbtes treffen.
-const FIELD_OF_PATH: ReadonlyMap<string, CustomerField> = new Map<string, CustomerField>([
-  ['contact_name', 'name'],
-  ['contact_phone', 'phone'],
-  ['note', 'note'],
-]);
-
 // Meldung an den Adressfeldern: nach einem Versuch anzulegen am leeren Ort; nach einer Ablehnung am
 // Ort, wenn sie am Ort hing, sonst je beanstandetem Pfad, nie mit einem Wert.
 function addressErrorsOf(
@@ -341,12 +340,6 @@ function addressErrorsOf(
       field === 'place' ? 'So nicht möglich. Eine Zone aus der Liste wählen.' : INVISIBLE_CHAR_TEXT;
   }
   return errors;
-}
-
-// Position (1-basiert) aus einem Pfad wie `items.2.quantity`.
-function positionOfPath(path: string): number | null {
-  const index = /^items\.(\d+)(\.|$)/.exec(path)?.[1];
-  return index === undefined ? null : Number(index);
 }
 
 // Grund einer sicheren Ablehnung, mit nächstem Schritt; vollständig je Code. Nie ein Wert aus der
@@ -709,26 +702,6 @@ export function usePlaces(api: NewOrderApi, onSessionExpired: () => void) {
   return useMemo(() => ({ state, retry }), [state, retry]);
 }
 
-// Wohin der Fokus nach dem nächsten Zeichnen geht: Mengenwahl einer Zeile, die Überschrift des
-// Zettels, ein Kundenfeld, ein Feld der Lieferadresse, das Suchfeld, „Bestellung anlegen“, „Erneut
-// versuchen“, „Eingabe verwerfen“, die Überschrift des Schritts „Kunde“ oder ein Schritt-Reiter.
-type FocusTarget =
-  | { readonly line: string }
-  | { readonly edit: string }
-  | { readonly category: string }
-  | { readonly field: CustomerField }
-  | { readonly address: AddressErrorField }
-  | { readonly preorder: PreorderField }
-  | { readonly tab: DraftStep }
-  | 'search'
-  | 'ticket'
-  // Summen-Knopf „Gesamtpreis ändern“ (sonst die Überschrift des Zettels).
-  | 'sum'
-  | 'create'
-  | 'retry'
-  | 'discard'
-  | 'step';
-
 const STEPS: readonly DraftStep[] = ['items', 'customer'];
 
 // Leerer Zettel im Schritt „Artikel“ (Prototyp).
@@ -956,37 +929,39 @@ function DraftPage({
   // Angelegt, während diese Eingabe zu sehen war (oder über „… öffnen“ hierher): dann bekommt die
   // Bestätigung den Fokus. Beim bloßen Umschalten auf eine angelegte Eingabe bleibt er am Umschalter.
   const [createdHere] = useState(draft.submission.kind !== 'created');
-  const menuHeadingRef = useRef<HTMLHeadingElement>(null);
-  const ticketHeadingRef = useRef<HTMLHeadingElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const draftFocus = useDraftFocusRefs(searchFieldRef);
+  const {
+    menuHeadingRef,
+    ticketHeadingRef,
+    rootRef,
+    createRef,
+    retryRef,
+    discardRef,
+    nameRef,
+    stepHeadingRef,
+    tabRefs,
+    phoneRef,
+    noteRef,
+    streetRef,
+    houseNumberRef,
+    floorRef,
+    placeRef,
+    placeReadOnlyRef,
+    preorderDateRef,
+    preorderClockRef,
+    searchInputRef,
+    requestFocus,
+  } = draftFocus;
   // Zuletzt hinzugefügte oder erhöhte Position: nach dem Zeichnen im Zettel sichtbar machen.
   const revealLineRef = useRef<string | null>(null);
   // Ein Artikel „momentan aus“ wurde angetippt: seinen Hinweis nach dem Zeichnen in der Liste zeigen.
   const revealBlockedRef = useRef(false);
-  const createRef = useRef<HTMLButtonElement>(null);
-  const retryRef = useRef<HTMLButtonElement>(null);
-  const discardRef = useRef<HTMLButtonElement>(null);
-  const nameRef = useRef<HTMLInputElement>(null);
-  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
-  const tabRefs = useRef<Partial<Record<DraftStep, HTMLButtonElement | null>>>({});
   const tabIds = { items: useId(), customer: useId() };
   const panelId = useId();
   const tabWhyId = useId();
   const narrow = useNarrow();
-  const phoneRef = useRef<HTMLInputElement>(null);
-  const noteRef = useRef<HTMLTextAreaElement>(null);
-  const streetRef = useRef<HTMLInputElement>(null);
-  const houseNumberRef = useRef<HTMLInputElement>(null);
-  const floorRef = useRef<HTMLInputElement>(null);
-  const placeRef = useRef<HTMLSelectElement>(null);
-  const placeReadOnlyRef = useRef<HTMLInputElement>(null);
-  const preorderDateRef = useRef<HTMLInputElement>(null);
-  const preorderClockRef = useRef<HTMLInputElement>(null);
   // Nach dem ersten Versuch, ohne Ort anzulegen, steht die Meldung am Ort.
   const [addressTried, setAddressTried] = useState(false);
-  const pendingFocusRef = useRef<FocusTarget | null>(null);
-  // Nach der Ablehnung einer Position: die neue Vorschau nennt sie, dann geht der Fokus dorthin.
-  const awaitLineFocusRef = useRef(false);
   // Offenes Blatt: Rückfrage bei fehlendem Namen, vor dem Verwerfen, oder eine Position (Extras, Notiz).
   // `create`: die eine Rückfrage vor dem Anlegen (Mindestbestellwert und leere Felder). `total`:
   // „Gesamtpreis ändern“ mit den Beträgen beim Öffnen.
@@ -1001,8 +976,6 @@ function DraftPage({
   const [query, setQuery] = useState('');
   // Offline fragt die Suche nicht; der Begriff bleibt im Feld.
   const search = useMenuSearch(api, offline ? '' : query, onSessionExpired, searchDelayMs);
-  const ownSearchInputRef = useRef<HTMLInputElement>(null);
-  const searchInputRef = searchFieldRef ?? ownSearchInputRef;
   // Zuletzt fokussiertes Element der Seite: verschwindet es beim Wechsel der Verbindung (ein Knopf zum
   // Neuladen, der offline nicht hilft), geht der Fokus auf einen bleibenden Nachbarn statt ins Leere.
   // Geht der Fokus woandershin oder ins Leere, während das Element noch steht (Tipp daneben), ist es kein
@@ -1034,6 +1007,8 @@ function DraftPage({
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
     };
+    // `rootRef` stammt aus `useDraftFocusRefs` und bleibt für die Lebensdauer der Seite derselbe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useLayoutEffect(() => {
     const last = lastFocusRef.current;
@@ -1057,6 +1032,9 @@ function DraftPage({
       default:
         return;
     }
+    // Die Überschriften und der Ort sind Refs aus `useDraftFocusRefs`, beständig für die Lebensdauer
+    // der Seite; das Suchfeld kann die Hülle hereinreichen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offline, searchInputRef]);
   // Nach jedem Zeichnen: steht die zuletzt hinzugefügte Position schon im Zettel, rollt nur der
   // Positionsbereich zu ihr (bei voller Liste stünde sie sonst unsichtbar unten). Ohne eigenen
@@ -1137,165 +1115,19 @@ function DraftPage({
     }
   }
 
-  // Fokus nach dem Ausgang des Anlegens: eine sichere Ablehnung führt zum Feld oder zur Position,
-  // ein unklarer Ausgang zu „Erneut versuchen“. Abgeleitet aus dem Entwurf, gleich welche Seite
-  // gesendet hat; nur wenn sich der Stand ändert, während diese Seite eingehängt ist — was beim
-  // Einhängen schon da war, gilt als gesehen (nach einem Wechsel der Ansicht behält die Hülle den
-  // Fokus auf der Überschrift). Vor dem Effekt, der den Fokus setzt, damit er das Ziel im selben
-  // Durchgang anwendet.
   const outcomeKey = outcomeKeyOf(draft);
-  const seenOutcomeRef = useRef(outcomeKey);
   // Eine Sperre, die beim Einhängen schon bestand, ist bekannt: ihr Hinweis steht sichtbar, aber nicht in
   // der Alarm-Region (sonst läse ein Vorleser ihn beim Öffnen des Entwurfs sofort vor). Die Region
   // bleibt eingehängt, damit ein neuer Stand angesagt wird.
   const [lockKeyAtMount] = useState(() => (draft.submission.kind === 'locked' ? outcomeKey : null));
-  useEffect(() => {
-    if (outcomeKey === seenOutcomeRef.current) return;
-    seenOutcomeRef.current = outcomeKey;
-    const { submission } = draft;
-    if (submission.kind === 'locked') {
-      pendingFocusRef.current = 'retry';
-      return;
-    }
-    if (submission.kind !== 'editing' || submission.rejection === null) return;
-    const { error, paths } = submission.rejection;
-    const path = paths[0];
-    const field = path === undefined ? undefined : FIELD_OF_PATH.get(path);
-    const addressField = path === undefined ? undefined : addressFieldOfPath(path);
-    const position = path === undefined ? null : positionOfPath(path);
-    const line = position === null ? undefined : draft.lines[position];
-    if (field !== undefined) pendingFocusRef.current = { field };
-    else if (addressField !== undefined) pendingFocusRef.current = { address: addressField };
-    else if (line !== undefined) pendingFocusRef.current = { line: line.lineId };
-    else if (isLineError(error)) {
-      // Die Antwort nennt die Position nicht; die neue Vorschau tut es.
-      pendingFocusRef.current = 'ticket';
-      awaitLineFocusRef.current = true;
-    } else if (isPlaceError(error)) {
-      pendingFocusRef.current = { address: 'place' };
-    } else if (error === 'requested_time_past' || (error === 'closed' && when === 'preorder')) {
-      pendingFocusRef.current = { preorder: 'clock' };
-    } else if (error === 'below_minimum_order') {
-      // Wie „Artikel ergänzen“: in den Schritt „Artikel“ (setzt der Entwurf), Fokus ins Suchfeld.
-      pendingFocusRef.current = 'search';
-    } else pendingFocusRef.current = 'create';
-    // Nur bei einem neuen Stand; der Entwurf dazu ist der dieser Kennung.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outcomeKey]);
+  // Vor dem Effekt, der den Fokus setzt, damit er das Ziel des Ausgangs im selben Durchgang anwendet.
+  useFocusAfterOutcome(draftFocus, outcomeKey, draft, when);
 
-  // Fokus nach dem Entfernen erst, wenn die neue Zeilenliste gezeichnet ist.
-  useEffect(() => {
-    const target = pendingFocusRef.current;
-    if (target === null) return;
-    pendingFocusRef.current = null;
-    if (target === 'ticket') {
-      ticketHeadingRef.current?.focus();
-      return;
-    }
-    if (target === 'sum') {
-      const button = rootRef.current?.querySelector<HTMLElement>('[data-sum-tap]');
-      if (button === null || button === undefined) ticketHeadingRef.current?.focus();
-      else button.focus();
-      return;
-    }
-    if (target === 'create') {
-      createRef.current?.focus();
-      return;
-    }
-    if (target === 'retry') {
-      retryRef.current?.focus();
-      return;
-    }
-    if (target === 'discard') {
-      discardRef.current?.focus();
-      return;
-    }
-    if (target === 'step') {
-      stepHeadingRef.current?.focus();
-      return;
-    }
-    if (target === 'search') {
-      searchInputRef.current?.focus();
-      return;
-    }
-    if ('preorder' in target) {
-      (target.preorder === 'date' ? preorderDateRef : preorderClockRef).current?.focus();
-      return;
-    }
-    if ('address' in target) {
-      const field = target.address;
-      if (field === 'place') (placeRef.current ?? placeReadOnlyRef.current)?.focus();
-      else if (field === 'street') streetRef.current?.focus();
-      else if (field === 'houseNumber') houseNumberRef.current?.focus();
-      else floorRef.current?.focus();
-      return;
-    }
-    if ('edit' in target) {
-      const button = rootRef.current?.querySelector<HTMLElement>(
-        `[data-edit-line-id="${CSS.escape(target.edit)}"]`,
-      );
-      if (button === null || button === undefined) ticketHeadingRef.current?.focus();
-      else button.focus();
-      return;
-    }
-    if ('category' in target) {
-      rootRef.current
-        ?.querySelector<HTMLElement>(`[data-category-id="${CSS.escape(target.category)}"]`)
-        ?.focus();
-      return;
-    }
-    if ('tab' in target) {
-      tabRefs.current[target.tab]?.focus();
-      return;
-    }
-    if ('field' in target) {
-      const field =
-        target.field === 'name' ? nameRef : target.field === 'phone' ? phoneRef : noteRef;
-      field.current?.focus();
-      return;
-    }
-    const group = rootRef.current?.querySelector<HTMLElement>(
-      `[data-line-id="${CSS.escape(target.line)}"]`,
-    );
-    if (group === null || group === undefined) ticketHeadingRef.current?.focus();
-    else group.focus();
-  });
+  useFocusDispatcher(draftFocus);
 
-  // Nach einer abgelehnten Position: sobald die neue Vorschau sie nennt, Fokus auf ihre Mengenwahl.
-  useEffect(() => {
-    if (!awaitLineFocusRef.current) return;
-    const state = preview.state;
-    if (state.kind === 'pending') return;
-    awaitLineFocusRef.current = false;
-    if (state.kind !== 'ready') return;
-    const { goods } = state.preview.quote;
-    if (goods.ok) return;
-    const line = draft.lines[goods.item_index];
-    const group =
-      line === undefined
-        ? null
-        : rootRef.current?.querySelector<HTMLElement>(
-            `[data-line-id="${CSS.escape(line.lineId)}"]`,
-          );
-    group?.focus();
-  }, [preview.state, draft.lines]);
+  useLineFocusAfterPreview(draftFocus, preview.state, draft.lines);
 
-  const onNoticeFocusedRef = useRef(onNoticeFocused);
-  useEffect(() => {
-    onNoticeFocusedRef.current = onNoticeFocused;
-  }, [onNoticeFocused]);
-  useEffect(() => {
-    if (!focusNotice) return;
-    const root = rootRef.current;
-    const target =
-      // Bei einer Sperre zuerst ihr Titel: er nennt den Grund, den „Erneut versuchen“ allein nicht sagt.
-      root?.querySelector<HTMLElement>('.ticket__alert [tabindex="-1"]') ??
-      root?.querySelector<HTMLElement>('.ticket__alert button') ??
-      root?.querySelector<HTMLElement>('.ticket__notice [tabindex="-1"]') ??
-      createRef.current;
-    target?.focus();
-    onNoticeFocusedRef.current?.();
-  }, [focusNotice]);
+  useNoticeFocus(draftFocus, focusNotice, onNoticeFocused);
 
   // Offenes Blatt: Kopf und Leiste der Hülle inert; beim Aushängen wieder frei.
   const onCoverRef = useRef(onCoverChange);
@@ -1516,7 +1348,7 @@ function DraftPage({
     setChosenCategoryId(categoryId);
     setQuery('');
     setBlockedItemId(null);
-    pendingFocusRef.current = { category: categoryId };
+    requestFocus({ category: categoryId });
   };
 
   const retrySearch = () => {
@@ -1610,6 +1442,8 @@ function DraftPage({
   }
   useEffect(() => {
     if (sheetLost > 0) ticketHeadingRef.current?.focus();
+    // `ticketHeadingRef` stammt aus `useDraftFocusRefs` und bleibt für die Lebensdauer der Seite derselbe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetLost]);
 
   const positionSheet = usePositionSheet({
@@ -1620,7 +1454,7 @@ function DraftPage({
     onGroupChange: (next) => setSheet({ pieces: next }),
     onClosed: (focus) => {
       setSheet(null);
-      pendingFocusRef.current = focus;
+      requestFocus(focus);
     },
     say,
     setNotice,
@@ -1639,7 +1473,7 @@ function DraftPage({
     onOpen: (facts) => setSheet({ total: facts }),
     onClose: (focus) => {
       setSheet(null);
-      pendingFocusRef.current = focus;
+      requestFocus(focus);
     },
   });
 
@@ -1648,13 +1482,13 @@ function DraftPage({
   const [warned, setWarned] = useState(false);
   const backToFill = ({ field }: MissingField) => {
     setWarned(true);
-    pendingFocusRef.current = isAddressGap(field) ? { address: field } : { field };
+    requestFocus(isAddressGap(field) ? { address: field } : { field });
   };
   // Ohne Wirkung schließen (Escape, Schleier, Zurück-Geste): mit unterschrittenem Mindestwert zurück auf
   // „Bestellung anlegen“, sonst wie „Zurück zum Ausfüllen“.
   const dismissCreateSheet = (shown: CreateSheet) => {
     const first = shown.missing[0];
-    if (shown.belowMinimum || first === undefined) pendingFocusRef.current = 'create';
+    if (shown.belowMinimum || first === undefined) requestFocus('create');
     else backToFill(first);
   };
 
@@ -1672,14 +1506,14 @@ function DraftPage({
     }
     setSheet(null);
     if (sheet === 'discard') {
-      pendingFocusRef.current = draft.submission.kind === 'editing' ? 'discard' : 'retry';
+      requestFocus(draft.submission.kind === 'editing' ? 'discard' : 'retry');
       return;
     }
     if (typeof sheet === 'object' && sheet !== null && 'kind' in sheet) {
       dismissCreateSheet(sheet);
       return;
     }
-    pendingFocusRef.current = 'create';
+    requestFocus('create');
   };
   useSheetHistory(sheet !== null, closeSheetByBack);
 
@@ -1699,7 +1533,7 @@ function DraftPage({
     const active = document.activeElement;
     if (active !== null && opensKeyboard(active)) return;
     const neighbour = next.lines[index] ?? next.lines[index - 1];
-    pendingFocusRef.current = neighbour === undefined ? 'ticket' : { line: neighbour.lineId };
+    requestFocus(neighbour === undefined ? 'ticket' : { line: neighbour.lineId });
   };
 
   const { submission } = draft;
@@ -1726,7 +1560,7 @@ function DraftPage({
       say(choiceBlock);
       return;
     }
-    if (onDraftChange(draft, setStep(draft, next))) pendingFocusRef.current = focus;
+    if (onDraftChange(draft, setStep(draft, next))) requestFocus(focus);
   };
 
   // Reiter-Muster (Prototyp annahme-bestellung): Pfeile, Pos1 und Ende wechseln den Schritt; der Fokus bleibt
@@ -1957,7 +1791,7 @@ function DraftPage({
       say(LIMIT_TEXT.locked);
       return;
     }
-    if (onDraftChange(draft, setStep(draft, 'items'))) pendingFocusRef.current = 'search';
+    if (onDraftChange(draft, setStep(draft, 'items'))) requestFocus('search');
   };
 
   const retryPlaces = () => {
@@ -2030,12 +1864,12 @@ function DraftPage({
       // Ist geschlossen, hilft kein Feld und keine Position: Es gibt nichts, wohin der Fokus führen könnte.
       if (draft.lines.length === 0 || closedReason !== null) return;
       if (preorderBlock !== null) {
-        pendingFocusRef.current = { preorder: preorderText.field === 'date' ? 'date' : 'clock' };
+        requestFocus({ preorder: preorderText.field === 'date' ? 'date' : 'clock' });
       } else if (placeMissing) {
         setAddressTried(true);
-        pendingFocusRef.current = { address: 'place' };
+        requestFocus({ address: 'place' });
       } else if (delivery && previewRejectsPlace(preview.state)) {
-        pendingFocusRef.current = { address: 'place' };
+        requestFocus({ address: 'place' });
       } else if (unavailableEntry !== undefined) {
         // Wie bei einer Ablehnung der Position: zu den Artikeln, Fokus auf die Position.
         goToStep('items', { line: unavailableEntry.lineId });
@@ -2056,7 +1890,7 @@ function DraftPage({
       say(connectionReason);
       return;
     }
-    pendingFocusRef.current = 'create';
+    requestFocus('create');
     // Der abgeschickte Body geht unverändert noch einmal hinaus, mit oder ohne Ausnahme.
     send('Bestellung wird erneut angelegt …', false);
   };
@@ -2549,7 +2383,7 @@ function DraftPage({
           sheet={sheet}
           onConfirm={() => {
             setSheet(null);
-            pendingFocusRef.current = 'create';
+            requestFocus('create');
             send('Bestellung wird angelegt …', sheet.belowMinimum);
           }}
           onBack={() => {
@@ -2611,7 +2445,7 @@ function DraftPage({
           }}
           onBack={() => {
             setSheet(null);
-            pendingFocusRef.current = submission.kind === 'editing' ? 'discard' : 'retry';
+            requestFocus(submission.kind === 'editing' ? 'discard' : 'retry');
           }}
         >
           <p className="sheet__hint">
