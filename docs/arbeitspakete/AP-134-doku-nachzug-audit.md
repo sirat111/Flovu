@@ -22,10 +22,10 @@
 
 ## Abnahmekriterien
 
-- [ ] `docs/roadmap.md` nennt den Druck als begonnen und widerspricht dem Code nicht mehr
-- [ ] `docs/code-uebersicht.md` beschreibt Ereignis-Weg, Druck-Modul, Kartenimport und Pilot-Werkzeuge in Alltagssprache
-- [ ] `README.md`: Schnellstart mit `.env`-Schritt, richtiger CI-Auslöser, vollständige Prüfkette
-- [ ] `pnpm check:docs` und `pnpm format:check` grün
+- [x] `docs/roadmap.md` nennt den Druck als begonnen und widerspricht dem Code nicht mehr
+- [x] `docs/code-uebersicht.md` beschreibt Ereignis-Weg, Druck-Modul, Kartenimport und Pilot-Werkzeuge in Alltagssprache
+- [x] `README.md`: Schnellstart mit `.env`-Schritt, richtiger CI-Auslöser, vollständige Prüfkette
+- [x] `pnpm check:docs` und `pnpm format:check` grün
 
 ## Team
 
@@ -47,4 +47,10 @@
 
 ## Ergebnis
 
-—
+Stand 2026-11-13, wartet auf Sirats Merge.
+
+- **Roadmap:** Stufe 3 nennt den Druck als begonnen (Layout, Druckbefehle, Druckauftrag und Ereignis-Weg auf `main`, Abhol-Route des Druckers noch nicht); Risikotest R2 nach dem Gerätetest aus AP-002 nachgezogen.
+- **Code-Übersicht:** Ereignis-Weg, Druck-Modul, Kartenimport und Pilot-Werkzeuge ergänzt, Migrationsstand berichtigt; dafür an anderer Stelle gekürzt (2698 von 2700 Wörtern).
+- **README:** `.env`-Schritt im Schnellstart, richtiger CI-Auslöser, vollständige Prüfkette.
+- **Geprüft:** `pnpm check:docs` und `pnpm format:check` grün; Roadmap und README gegen `package.json` und die CI-Datei gegengelesen. Die Code-Übersicht ist nicht Satz für Satz gegen den Code gegengelesen.
+- **Offen:** Sobald der Doku-Zweig zum Druck gemergt ist, AP-087 und ADR 0056 in Roadmap und Code-Übersicht verlinken.
