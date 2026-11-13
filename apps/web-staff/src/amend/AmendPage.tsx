@@ -13,15 +13,12 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent,
   type RefObject,
 } from 'react';
 import {
-  OPEN_STATES,
   type AmendOrderBody,
   type Cents,
   type DeliveryPlace,
-  type MenuItemSuggestion,
   type OrderDetail,
   type OrderingMenuItem,
   type OrderingMenuVariant,
@@ -32,48 +29,18 @@ import {
 import type { NewOrderApi } from '../api/new-order';
 import type { AmendOrderOutcome, GetOrderDetailResult } from '../api/orders';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
-import {
-  BackIcon,
-  BrandButton,
-  NoteIcon,
-  OfflineIcon,
-  PenIcon,
-  TickIcon,
-  TrashIcon,
-} from '../icons';
+import { BackIcon, BrandButton, NoteIcon, OfflineIcon, PenIcon, TickIcon } from '../icons';
 import { BlockedSaidRegion } from '../orders/BlockedSaidRegion';
 import { KEY_REUSED_TEXT, type BlockedSaid } from '../orders/end-actions';
-import { INVISIBLE_CHAR_TEXT, ORDER_TYPE_LABEL, formatCents } from '../orders/format';
+import { ORDER_TYPE_LABEL, formatCents } from '../orders/format';
 import { ConfirmSheet } from '../new-order/ConfirmSheet';
-import {
-  DeliveryAddressSection,
-  placeLabel,
-  type AddressFieldErrors,
-} from '../new-order/DeliveryFields';
+import { DeliveryAddressSection } from '../new-order/DeliveryFields';
 import { PLACE_REJECTION_TEXT, placeSentence } from '../new-order/delivery-format';
-import {
-  ItemSearchField,
-  ItemSearchResults,
-  NO_SELECTABLE_TEXT,
-  SEARCH_INVALID_TEXT,
-  SEARCH_LIMITED_TEXT,
-  hitsAnnouncement,
-  searchFailedText,
-} from '../new-order/ItemSearch';
-import {
-  ItemRow,
-  MENU_OFFLINE_TEXT,
-  MenuPanel,
-  UNAVAILABLE_TEXT,
-  itemLabel,
-  unavailableHint,
-} from '../new-order/MenuPanel';
+import { MenuPanel, UNAVAILABLE_TEXT, itemLabel } from '../new-order/MenuPanel';
 import {
   LIMIT_TEXT,
-  SEARCH_OFFLINE_TEXT,
   entriesByVariant,
   extrasOf,
-  hitStateText,
   itemsById,
   lineLabel,
   removalsOf,
@@ -84,7 +51,6 @@ import {
 } from '../new-order/NewOrderPage';
 import {
   addItem,
-  addressFieldOfPath,
   changeQuantity,
   openPieces,
   pickStreetSuggestion,
@@ -95,7 +61,6 @@ import {
   shownPieceOf,
   withListedPlace,
   withKnownChoices,
-  type AddressErrorField,
   type AddressField,
   type DraftEdit,
   type DraftStep,
@@ -111,20 +76,12 @@ import { changedLineId, revealInOwnArea } from '../new-order/reveal-line';
 import { useMenuSearch } from '../new-order/use-menu-search';
 import { previewRejectionOf } from '../new-order/use-order-preview';
 import { usePositionSheet } from '../new-order/use-position-sheet';
-import { GONE_INGREDIENT_TEXT } from '../new-order/WithoutSection';
 import { useSheetHistory } from '../new-order/use-sheet-history';
 import { firstSumSaid, nextAmendSumSaid } from './amend-sum-said';
 import {
-  ADDRESS_MISSING_TEXT,
   REVISION_CHANGED_TEXT,
-  ZONE_TO_CHOOSE_TEXT,
-  addressChanged,
-  applyAmendOutcome,
-  beginAmendSend,
-  closeAmendTicket,
   createAmendTicket,
   hasAddressStep,
-  hasUnsavedChange,
   isTicketLocked,
   linesToCheckOf,
   needsNewAddress,
@@ -132,13 +89,21 @@ import {
   removeGoneLine,
   saveBlockOf,
   withDraft,
-  zoneToChoose,
   type AmendRejection,
   type AmendTicket,
   type GoneLine,
-  type GoneReason,
 } from './amend-ticket';
+import { AmendItemsPanel } from './AmendItemsPanel';
+import { AmendTicketHead } from './AmendTicketHead';
+import { useAmendFocus, type FocusTarget } from './use-amend-focus';
 import { useAmendPreview } from './use-amend-preview';
+import { useAmendSearchSaid } from './use-amend-search-said';
+import {
+  CURRENT_UNREADABLE_TEXT,
+  addressErrorsOf,
+  useAmendSubmit,
+  type LatestRead,
+} from './use-amend-submit';
 
 // Ansicht „Bestellung ändern“ (Prototyp annahme-bestellung, `?amend=`; FA-11, ADR 0022): Karte und Zettel
 // über der Übersicht, Kopf mit „Übersicht“ und Bestellnummer, darunter wie im Prototyp Bestellart und, bei
@@ -165,16 +130,6 @@ const CONNECTION_REASON: Readonly<Record<Exclude<ConnectionStatus, 'online'>, st
 };
 
 const LOCKED_TEXT = 'Der Zettel ist gesperrt, bis das Ergebnis klar ist.';
-const CONTACT_TEXT = 'Kontakt hier nur zum Lesen.';
-const GAP_TEXT = 'Adresse nachtragen: im Detailblatt der Übersicht.';
-const ZONE_FLAG_TEXT = 'Zone neu wählen: Die Zone der Bestellung wird nicht mehr angeboten.';
-
-const GONE_REASON_TEXT: Readonly<Record<GoneReason, string>> = {
-  item: 'Artikel nicht mehr auf der Karte',
-  variant: 'Größe nicht mehr auf der Karte',
-  extra: 'Extra nicht mehr auf der Karte',
-  ingredient: GONE_INGREDIENT_TEXT,
-};
 
 const LOCK_NOTE = {
   unclear: {
@@ -224,19 +179,6 @@ function rejectionText(rejection: AmendRejection): string {
       return unknown;
     }
   }
-}
-
-function addressErrorsOf(rejection: AmendRejection | null): AddressFieldErrors {
-  if (rejection === null) return {};
-  const errors: Partial<Record<AddressErrorField, string>> = {};
-  if (rejection.error === 'outside_delivery_area' || rejection.error === 'delivery_unavailable') {
-    errors.place = placeSentence(rejection.error);
-  }
-  for (const path of rejection.paths) {
-    const field = addressFieldOfPath(path);
-    if (field !== undefined) errors[field] = INVISIBLE_CHAR_TEXT;
-  }
-  return errors;
 }
 
 // Fehlbetrag und Mindestwert aus der Vorschau des Servers; `null` ohne Unterschreitung.
@@ -406,23 +348,8 @@ function ConnectionNote({ connection }: { readonly connection: ConnectionStatus 
 
 type Sheet = 'discard' | { readonly pieces: PieceGroup };
 
-// Was der Server nach einer fremden Änderung liest; steht nur daneben, solange der eigene Zettel gilt.
-type LatestRead =
-  { readonly kind: 'ok'; readonly order: OrderDetail } | { readonly kind: 'failed' };
-
 const STALE_DETAIL_TEXT =
   'Nicht gespeichert: Auf einem anderen Gerät wurde gespeichert. Dein Zettel bleibt stehen, „Aktuellen Stand laden“ ersetzt ihn; deine Änderung geht dann verloren.';
-const CURRENT_UNREADABLE_TEXT = 'Stand gerade nicht abrufbar. Erneut versuchen.';
-
-type FocusTarget =
-  | { readonly line: string }
-  | { readonly edit: string }
-  | { readonly tab: DraftStep }
-  | 'ticket'
-  | 'address'
-  | 'save'
-  | 'retry'
-  | 'search';
 
 function AmendEditor({
   timezone,
@@ -580,57 +507,19 @@ function AmendEditor({
   }));
 
   // Der Stand der Suche einmal, nie mit dem Begriff.
-  const searchState = search.state;
-  const searchTerm = query.trim();
-  const searchSaidRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (searchTerm === '' || offline) {
-      searchSaidRef.current = null;
-      return;
-    }
-    if (searchState.kind === 'idle' || searchState.kind === 'pending') return;
-    if (searchState.kind === 'expired') return;
-    const mark = `${searchTerm}|${searchState.kind}`;
-    if (searchSaidRef.current === mark) return;
-    searchSaidRef.current = mark;
-    const text =
-      searchState.kind === 'ready'
-        ? hitsAnnouncement(searchState.suggestions.length)
-        : searchState.kind === 'rate_limited'
-          ? SEARCH_LIMITED_TEXT
-          : searchState.kind === 'invalid'
-            ? SEARCH_INVALID_TEXT
-            : searchFailedText(searchState);
-    setSaid((last) => ({ text, key: (last?.key ?? 0) + 1 }));
-  }, [searchState, searchTerm, offline]);
-  const [lastReady, setLastReady] = useState<Extract<
-    typeof searchState,
-    { readonly kind: 'ready' }
-  > | null>(null);
-  if (searchState.kind === 'ready' && searchState !== lastReady) setLastReady(searchState);
-  if (searchState.kind === 'idle' && lastReady !== null) setLastReady(null);
+  const { lastReady, searchSaidRef } = useAmendSearchSaid(search.state, query, offline, setSaid);
 
   // Nach dem Zeichnen: Fokus auf das gemerkte Ziel und die zuletzt geänderte Position ins Bild.
-  useEffect(() => {
-    const target = pendingFocusRef.current;
-    if (target === null) return;
-    pendingFocusRef.current = null;
-    const root = rootRef.current;
-    if (target === 'ticket') ticketHeadingRef.current?.focus();
-    else if (target === 'save') saveRef.current?.focus();
-    else if (target === 'retry') retryRef.current?.focus();
-    else if (target === 'search') searchRef.current?.focus();
-    else if (target === 'address') (streetRef.current ?? placeRef.current)?.focus();
-    else if ('tab' in target) tabRefs.current[target.tab]?.focus();
-    else {
-      const selector =
-        'line' in target
-          ? `[data-line-id="${CSS.escape(target.line)}"]`
-          : `[data-edit-line-id="${CSS.escape(target.edit)}"]`;
-      const element = root?.querySelector<HTMLElement>(selector);
-      if (element === null || element === undefined) ticketHeadingRef.current?.focus();
-      else element.focus();
-    }
+  useAmendFocus({
+    pendingFocusRef,
+    rootRef,
+    ticketHeadingRef,
+    saveRef,
+    retryRef,
+    searchRef,
+    streetRef,
+    placeRef,
+    tabRefs,
   });
   useLayoutEffect(() => {
     const lineId = revealLineRef.current;
@@ -803,128 +692,30 @@ function AmendEditor({
   const step: DraftStep = hasAddressStep(ticket) ? draft.step : 'items';
   const rejection = submission.kind === 'editing' ? submission.rejection : null;
 
-  // Was jetzt gilt, vom Server. Ist die Bestellung nicht mehr offen, gibt es nichts mehr zu speichern.
-  const readCurrent = async (): Promise<OrderDetail | null> => {
-    let result: GetOrderDetailResult;
-    try {
-      result = await api.getOrderDetail(order.id);
-    } catch {
-      // Die API wirft vertragsgemäß nicht; tut sie es doch, gilt der Stand als nicht abrufbar.
-      result = { status: 'error' };
-    }
-    if (result.status === 'session_expired') {
-      onSessionExpired();
-      return null;
-    }
-    if (
-      result.status === 'not_found' ||
-      (result.status === 'ok' && !OPEN_STATES.includes(result.order.status))
-    ) {
-      setTicket(closeAmendTicket(ticketRef.current));
-      return null;
-    }
-    if (result.status !== 'ok') {
-      setLatest({ kind: 'failed' });
-      say(CURRENT_UNREADABLE_TEXT);
-      return null;
-    }
-    setLatest({ kind: 'ok', order: result.order });
-    return result.order;
-  };
-
-  // Nur auf ausdrücklichen Tipp: Der Zettel entsteht neu aus dem aktuellen Stand, die eigene Eingabe geht.
-  const loadCurrent = async () => {
-    const fresh = await readCurrent();
-    if (fresh === null || menuState.state.kind !== 'ready') return;
-    setOrder(fresh);
-    setLatest(null);
-    setNotice(null);
-    setTicket(
-      createAmendTicket(
-        fresh,
-        menuState.state.menu,
-        places.state.kind === 'ready' ? places.state.places : null,
-      ),
-    );
-    say('Aktueller Stand geladen.');
-    pendingFocusRef.current = 'ticket';
-  };
-
-  const send = async (key: string) => {
-    const begun = beginAmendSend(ticketRef.current, key);
-    if (begun === null) return;
-    setTicket(begun.ticket);
-    say('Änderung wird gespeichert …');
-    const outcome = await onSend(begun.body);
-    // Nichts ging hinaus: Wie bei einer abgelaufenen Sitzung gilt der Stand vor dem Senden weiter.
-    const next = applyAmendOutcome(
-      ticketRef.current,
-      begun.body,
-      outcome ?? { status: 'session_expired' },
-    );
-    setTicket(next);
-    if (next.submission.kind === 'locked') pendingFocusRef.current = 'retry';
-    if (next.submission.kind === 'stale') {
-      pendingFocusRef.current = 'retry';
-      void readCurrent();
-    }
-    if (next.submission.kind === 'editing' && next.submission.rejection !== null) {
-      // Die Karte kann sich geändert haben: Die Vorschau sagt danach, welche Position es ist.
-      preview.retry();
-      pendingFocusRef.current =
-        addressErrorsOf(next.submission.rejection).place !== undefined ? 'address' : 'save';
-    }
-  };
-
-  const onSave = () => {
-    if (ticketRef.current.submission.kind !== 'editing') return;
-    if (block !== null) {
-      say(block);
-      // Die fehlende Adresse steht im anderen Schritt: dorthin, sonst hülfe der Tipp nicht weiter.
-      if ((block === ADDRESS_MISSING_TEXT || block === ZONE_TO_CHOOSE_TEXT) && step === 'items') {
-        goToStep('customer', 'address');
-      }
-      return;
-    }
-    void send(crypto.randomUUID());
-  };
-
-  const retry = () => {
-    if (connectionReason !== null) {
-      say(connectionReason);
-      return;
-    }
-    // `key` wird im gesperrten Zettel nicht gebraucht: Es geht derselbe Body hinaus.
-    void send('');
-  };
-
-  // Wohin „Verwerfen“ führt; jede Rückfrage setzt es beim Öffnen neu.
-  const discardToChoiceRef = useRef(false);
-  const askDiscard = (toChoice: boolean) => {
-    discardToChoiceRef.current = toChoice;
-    setSheet('discard');
-  };
-
-  // „Abbrechen“, „Übersicht“ und Logo: ohne etwas Ungespeichertes sofort, sonst mit Rückfrage. Läuft die Anfrage,
-  // bleibt die Ansicht stehen, bis die Antwort da ist. Das Logo führt danach zur Bereichswahl (ADR 0050).
-  const askLeave = (toChoice: boolean) => {
-    const current = ticketRef.current;
-    if (current.submission.kind === 'sending') {
-      say('Bitte warten, die Änderung wird gespeichert.');
-      return;
-    }
-    if (current.submission.kind === 'saved') {
-      onDone();
-      if (toChoice) onShowAreaChoice();
-      return;
-    }
-    if (hasUnsavedChange(current)) {
-      askDiscard(toChoice);
-      return;
-    }
-    onLeave();
-    if (toChoice) onShowAreaChoice();
-  };
+  const { loadCurrent, onSave, retry, askDiscard, askLeave, discardToChoiceRef } = useAmendSubmit({
+    api,
+    order,
+    menuState,
+    places,
+    preview,
+    ticketRef,
+    setTicket,
+    setOrder,
+    setLatest,
+    setNotice,
+    openDiscard: setSheet,
+    say,
+    pendingFocusRef,
+    block,
+    step,
+    goToStep,
+    connectionReason,
+    onSessionExpired,
+    onSend,
+    onLeave,
+    onDone,
+    onShowAreaChoice,
+  });
 
   const closeSheetByBack = () => {
     if (sheetGroup !== null) positionSheet.onDone();
@@ -951,102 +742,17 @@ function AmendEditor({
     );
   }
 
-  // --- Suche und Treffer ---
-
-  const hitRow = (hit: MenuItemSuggestion) => {
-    const known = menuItems.get(hit.item_id);
-    if (known === undefined) {
-      return (
-        <li key={hit.item_id} className="item item--off">
-          <span className="item__no">{hit.item_number ?? ''}</span>
-          <span className="item__name">
-            {hit.name}
-            <span className="item__state">{hitStateText(menuState.state)}</span>
-          </span>
-        </li>
-      );
-    }
-    const item = { ...known.item, available: hit.available };
-    return (
-      <ItemRow
-        key={item.id}
-        item={item}
-        onAdd={(chosen, variant) => add(chosen, variant, true)}
-        blocked={
-          item.id === blockedItemId ? (
-            <p className="blocked item__blocked">{unavailableHint(item)}</p>
-          ) : null
-        }
-      />
-    );
-  };
-
-  const keepTyping = (event: MouseEvent<HTMLDivElement>) => {
-    const field = searchRef.current;
-    if (field === null || document.activeElement !== field) return;
-    if (event.target instanceof Element && event.target.closest('button') !== null) {
-      event.preventDefault();
-    }
-  };
-
   // --- Zeichnen ---
 
-  const customer = order.customer;
-  const addressLine = whoAddress(ticket);
-  const gap = ticket.origin.addressGap && draft.orderType === 'delivery';
-  const zoneFlag = zoneToChoose(ticket);
   const who = (
-    <div className="who ticket__who">
-      {customer?.contact_name === null || customer?.contact_name === undefined ? null : (
-        <p>{customer.contact_name}</p>
-      )}
-      {customer?.contact_phone === null || customer?.contact_phone === undefined ? null : (
-        <p>{customer.contact_phone}</p>
-      )}
-      {addressLine === null && !gap ? null : (
-        <p className="who__addr">
-          <span>
-            {addressLine ?? 'ohne Adresse'}
-            {addressChanged(ticket) ? (
-              <>
-                {' '}
-                <b className="who__new">neu</b>
-              </>
-            ) : null}
-            {gap ? <span className="warn-note ticket__flag">{GAP_TEXT}</span> : null}
-            {zoneFlag ? <span className="warn-note ticket__flag">{ZONE_FLAG_TEXT}</span> : null}
-          </span>
-          {step === 'items' && !gap && !locked ? (
-            <button type="button" className="btn" onClick={() => goToStep('customer', 'address')}>
-              {/* Der ganze Name in einem Stück: Ein versteckter Zusatz allein bekäme in Chrome ein Leerzeichen
-                  davor, weil der Baustein ihn absolut setzt. */}
-              <span aria-hidden="true">Ändern</span>
-              <span className="visually-hidden">Ändern: Adresse</span>
-            </button>
-          ) : null}
-        </p>
-      )}
-      <p className="form__hint">{CONTACT_TEXT}</p>
-      {ticket.gone.length === 0 ? null : (
-        <ul className="cart amend__gone" aria-label="Nicht mehr auf der Karte">
-          {ticket.gone.map((line) => (
-            <li key={line.id} className="cart__line">
-              <span className="qty__n">{line.quantity}</span>
-              <div className="cart__what">
-                <span className="cart__name">{line.label}</span>
-                <small className="cart__off">{GONE_REASON_TEXT[line.reason]}</small>
-                {line.extras.length === 0 ? null : <small>{line.extras.join(', ')}</small>}
-                {line.note === '' ? null : <small className="itemnote">Notiz: {line.note}</small>}
-              </div>
-              <button type="button" className="btn" onClick={() => removeGone(line)}>
-                <TrashIcon />
-                <span className="visually-hidden">Entfernen: {line.label}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <AmendTicketHead
+      customer={order.customer}
+      ticket={ticket}
+      step={step}
+      locked={locked}
+      onChangeAddress={() => goToStep('customer', 'address')}
+      onRemoveGone={removeGone}
+    />
   );
 
   const staleNote =
@@ -1275,62 +981,25 @@ function AmendEditor({
             className={step === 'customer' ? 'panel panel--customer' : 'panel'}
           >
             {step === 'items' ? (
-              <section aria-labelledby={menuHeadingId} className="panel">
-                <h3 id={menuHeadingId} className="visually-hidden">
-                  Karte
-                </h3>
-                <ItemSearchField
-                  query={query}
-                  inputRef={searchRef}
-                  resultsRef={resultsRef}
-                  onChange={(next) => {
-                    setQuery(next);
-                    setBlockedItemId(null);
-                  }}
-                  onClear={() => {
-                    setQuery('');
-                    setBlockedItemId(null);
-                    searchRef.current?.focus();
-                    say('Suche geleert');
-                  }}
-                  onNoSelectable={() => say(NO_SELECTABLE_TEXT)}
-                />
-                {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- nur das Halten des Fokus beim Antippen, keine eigene Bedienung */}
-                <div ref={resultsRef} className="results" onMouseDown={keepTyping}>
-                  {query.trim() !== '' && offline ? (
-                    <p className="results__head">{SEARCH_OFFLINE_TEXT}</p>
-                  ) : query.trim() === '' ? (
-                    <MenuPanel
-                      state={menuState.state}
-                      offline={offline}
-                      chosenCategoryId={chosenCategoryId}
-                      blockedItemId={blockedItemId}
-                      onChooseCategory={(id) => {
-                        setChosenCategoryId(id);
-                        setBlockedItemId(null);
-                      }}
-                      onAdd={(item, variant) => add(item, variant)}
-                      onRetry={menuState.retry}
-                    />
-                  ) : (
-                    <ItemSearchResults
-                      state={search.state}
-                      lastReady={lastReady}
-                      rows={(suggestions) => suggestions.map(hitRow)}
-                      menuNote={
-                        menuState.state.kind === 'failed' && offline ? (
-                          <p className="results__head">{MENU_OFFLINE_TEXT}</p>
-                        ) : null
-                      }
-                      onRetry={() => {
-                        searchSaidRef.current = null;
-                        search.retry();
-                        searchRef.current?.focus();
-                      }}
-                    />
-                  )}
-                </div>
-              </section>
+              <AmendItemsPanel
+                headingId={menuHeadingId}
+                query={query}
+                offline={offline}
+                menuState={menuState}
+                menuItems={menuItems}
+                search={search}
+                lastReady={lastReady}
+                searchSaidRef={searchSaidRef}
+                chosenCategoryId={chosenCategoryId}
+                blockedItemId={blockedItemId}
+                searchRef={searchRef}
+                resultsRef={resultsRef}
+                setQuery={setQuery}
+                setChosenCategoryId={setChosenCategoryId}
+                setBlockedItemId={setBlockedItemId}
+                say={say}
+                add={add}
+              />
             ) : (
               <div className="form">
                 <DeliveryAddressSection
@@ -1454,21 +1123,6 @@ function zoneToChooseText(ticket: AmendTicket): string | null {
   return zone === null
     ? null
     : `Die Zone ${zone} wird nicht mehr angeboten. Bitte die Zone neu wählen.`;
-}
-
-function whoAddress(ticket: AmendTicket): string | null {
-  const { draft } = ticket;
-  if (draft.orderType !== 'delivery') return null;
-  const { street, houseNumber, floor, place } = draft.address;
-  // Ist die Zone neu zu wählen (ADR 0053), steht die Adresse ohne Zone da; den Grund sagt ein eigener Hinweis.
-  if (place === null && !zoneToChoose(ticket)) return null;
-  const line = [
-    `${street.trim()} ${houseNumber.trim()}`.trim(),
-    place === null ? '' : placeLabel(place),
-  ]
-    .filter((part) => part !== '')
-    .join(', ');
-  return floor.trim() === '' ? line : `${line} · ${floor.trim()}`;
 }
 
 // Nach dem Speichern: alte und neue Summe vom Server. Liest das Detail einmal neu; steht es nicht, sagt die

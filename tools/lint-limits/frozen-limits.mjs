@@ -5,12 +5,12 @@
 // die Funktion. Nach einer Zerlegung erzeugt `node tools/lint-limits/measure.mjs` die Liste neu.
 export const FROZEN_LIMITS = {
   'apps/api/src/routes/menu-items.ts': { maxLines: 165 },
-  'apps/api/src/routes/orders.ts': { maxLines: 357 },
+  'apps/api/src/routes/orders.ts': { maxLines: 347 },
   'apps/api/src/routes/owner-menu.ts': { maxLines: 375 },
-  'apps/web-staff/src/App.tsx': { complexity: 80, maxLines: 1198 },
+  'apps/web-staff/src/App.tsx': { complexity: 80, maxLines: 791 },
   'apps/web-staff/src/Shell.tsx': { complexity: 47, maxLines: 523 },
   'apps/web-staff/src/activation/ActivationScreen.tsx': { maxLines: 220 },
-  'apps/web-staff/src/amend/AmendPage.tsx': { complexity: 94, maxLines: 963 },
+  'apps/web-staff/src/amend/AmendPage.tsx': { complexity: 66, maxLines: 717 },
   'apps/web-staff/src/api/new-order.ts': { maxLines: 197 },
   'apps/web-staff/src/api/orders.ts': { maxLines: 225 },
   'apps/web-staff/src/api/owner-menu.ts': { maxLines: 250 },
