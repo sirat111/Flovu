@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type MouseEvent,
   type RefObject,
 } from 'react';
 import {
@@ -16,11 +15,8 @@ import {
   MAX_ORDER_POSITIONS,
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_QUANTITY,
-  type MenuItemSuggestion,
-  type OrderingMenu,
   type OrderingMenuItem,
   type OrderingMenuOption,
-  type OrderingMenuVariant,
   type OrderPreviewResponse,
   type OrderTimeChoice,
   type OrderType,
@@ -33,20 +29,10 @@ import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
 import { NoteIcon } from '../icons';
 import { INVISIBLE_CHAR_TEXT, formatCents } from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
-import {
-  ItemRow,
-  MENU_OFFLINE_TEXT,
-  MenuPanel,
-  UNAVAILABLE_TEXT,
-  itemLabel,
-  unavailableHint,
-  type MenuState,
-} from './MenuPanel';
-import { ItemSearchField, ItemSearchResults, NO_SELECTABLE_TEXT } from './ItemSearch';
+import { itemLabel, type MenuState } from './MenuPanel';
 import { EXTRAS_LIMIT_TEXT, PositionSheet } from './PositionSheet';
 import { removalLabels, REMOVALS_LIMIT_TEXT } from './WithoutSection';
 import { usePositionSheet } from './use-position-sheet';
-import { useMenuSearch } from './use-menu-search';
 import { ConfirmSheet } from './ConfirmSheet';
 import {
   CUSTOMER_FIELD_LABEL,
@@ -72,7 +58,6 @@ import {
   placeSentence,
   shortfallText,
 } from './delivery-format';
-import { articleCount } from './draft-label';
 import { opensKeyboard } from './keyboard-open';
 import {
   closedBlockText,
@@ -80,16 +65,7 @@ import {
   nextOpeningKnown,
   recheckDelayMs,
 } from './opening-text';
-import { changedLineId, revealInOwnArea } from './reveal-line';
-import {
-  choiceAskAfterAdd,
-  choiceBlockText,
-  choiceNamesOf,
-  openChoiceText,
-  sheetForNewChoice,
-  shownVariantName,
-  withSize,
-} from './line-choices';
+import { choiceBlockText, choiceNamesOf, openChoiceText, shownVariantName } from './line-choices';
 import { TimeSection } from './TimeSection';
 import {
   chosenMinutesOf,
@@ -100,7 +76,6 @@ import {
   whenOf,
 } from './time-text';
 import {
-  addItem,
   addressGaps,
   canWaiveMinimum,
   changeQuantity,
@@ -109,7 +84,6 @@ import {
   hasContent,
   isLocked,
   openPieces,
-  withKnownChoices,
   setAddressField,
   setCustomerField,
   setOrderType,
@@ -146,6 +120,14 @@ import {
   type FocusTarget,
 } from './use-draft-focus';
 import { useCreateOrder } from './use-create-order';
+import {
+  useItemsStepState,
+  useMenuEntries,
+  useRevealAfterRender,
+  useSearchAnswer,
+} from './use-items-step';
+import type { MenuEntry } from './menu-entries';
+import { ItemsStep } from './ItemsStep';
 import { ManualTotalSheet } from './ManualTotalSheet';
 import { useManualTotal, type ManualTotalFacts } from './use-manual-total';
 import { useSheetHistory } from './use-sheet-history';
@@ -170,7 +152,6 @@ import {
   useMenuAnnouncement,
   usePlaceCheckAnnouncement,
   usePlacesFailedAnnouncement,
-  useSearchAnnouncement,
   useSumAnnouncement,
 } from './use-draft-announcements';
 
@@ -442,41 +423,13 @@ export { SEARCH_OFFLINE_TEXT };
 // Das Senden durfte nicht beginnen, weil sich der Entwurf inzwischen geändert hat.
 const STALE_TEXT = 'Die Eingabe hat sich gerade geändert. Bitte noch einmal „Bestellung anlegen“.';
 
-export interface MenuEntry {
-  readonly item: OrderingMenuItem;
-  readonly variant: OrderingMenuVariant;
-}
-
-export function entriesByVariant(menu: OrderingMenu): ReadonlyMap<string, MenuEntry> {
-  const entries = new Map<string, MenuEntry>();
-  for (const category of menu.categories) {
-    for (const item of category.items) {
-      for (const variant of item.variants) entries.set(variant.id, { item, variant });
-    }
-  }
-  return entries;
-}
-
-const NO_ENTRIES: ReadonlyMap<string, MenuEntry> = new Map<string, MenuEntry>();
-
-export interface ItemOnMenu {
-  readonly item: OrderingMenuItem;
-  readonly categoryId: string;
-  readonly categoryName: string;
-}
-
-// Artikel der geladenen Karte nach ID: die Treffer der Suche tragen keine Größen.
-export function itemsById(menu: OrderingMenu): ReadonlyMap<string, ItemOnMenu> {
-  const items = new Map<string, ItemOnMenu>();
-  for (const category of menu.categories) {
-    for (const item of category.items) {
-      items.set(item.id, { item, categoryId: category.id, categoryName: category.name });
-    }
-  }
-  return items;
-}
-
-const NO_ITEMS: ReadonlyMap<string, ItemOnMenu> = new Map<string, ItemOnMenu>();
+export {
+  entriesByVariant,
+  hitStateText,
+  itemsById,
+  type ItemOnMenu,
+  type MenuEntry,
+} from './menu-entries';
 
 // Gewählte Extras einer Position als „+ Name“: aus der Karte (in deren Reihenfolge; ein Extra, das nicht
 // mehr darauf steht, als solches benannt), sonst aus der Rechnung des Servers, sonst ein Hinweis — nie
@@ -517,13 +470,6 @@ export function removalsOf(
   return [
     menu.kind === 'ready' ? 'Zutaten weggelassen' : 'Zutaten weggelassen, Karte nicht geladen',
   ];
-}
-
-// Stand eines Treffers ohne Größen aus der Karte.
-export function hitStateText(menu: MenuState): string {
-  if (menu.kind === 'ready') return 'nicht auf der geladenen Karte';
-  if (menu.kind === 'loading') return 'Karte wird geladen';
-  return 'Karte nicht geladen';
 }
 
 const SHEET_LOST_TEXT = 'Die Position steht nicht mehr auf dem Zettel.';
@@ -851,10 +797,6 @@ function DraftPage({
     searchInputRef,
     requestFocus,
   } = draftFocus;
-  // Zuletzt hinzugefügte oder erhöhte Position: nach dem Zeichnen im Zettel sichtbar machen.
-  const revealLineRef = useRef<string | null>(null);
-  // Ein Artikel „momentan aus“ wurde angetippt: seinen Hinweis nach dem Zeichnen in der Liste zeigen.
-  const revealBlockedRef = useRef(false);
   const tabIds = { items: useId(), customer: useId() };
   const panelId = useId();
   const tabWhyId = useId();
@@ -871,10 +813,7 @@ function DraftPage({
     | { readonly total: ManualTotalFacts }
     | null
   >(null);
-  // Suche: der Begriff lebt nur hier (nicht gemerkt, nie im Browser-Speicher).
-  const [query, setQuery] = useState('');
-  // Offline fragt die Suche nicht; der Begriff bleibt im Feld.
-  const search = useMenuSearch(api, offline ? '' : query, onSessionExpired, searchDelayMs);
+  const itemsState = useItemsStepState(api, offline, onSessionExpired, searchDelayMs);
   // Zuletzt fokussiertes Element der Seite: verschwindet es beim Wechsel der Verbindung (ein Knopf zum
   // Neuladen, der offline nicht hilft), geht der Fokus auf einen bleibenden Nachbarn statt ins Leere.
   // Geht der Fokus woandershin oder ins Leere, während das Element noch steht (Tipp daneben), ist es kein
@@ -934,35 +873,7 @@ function DraftPage({
     // Die Überschriften und der Ort sind Refs aus `useDraftFocusRefs`, beständig für die Lebensdauer
     // der Seite; das Suchfeld kann die Hülle hereinreichen. Auslöser ist der Wechsel der Verbindung.
   }, [offline, searchInputRef, ticketHeadingRef, placeRef, placeReadOnlyRef, menuHeadingRef]);
-  // Nach jedem Zeichnen: steht die zuletzt hinzugefügte Position schon im Zettel, rollt nur der
-  // Positionsbereich zu ihr (bei voller Liste stünde sie sonst unsichtbar unten). Ohne eigenen
-  // Scrollbereich (hochkant, schmal) bewegt sich nichts. Ebenso der Hinweis unter einem angetippten
-  // Artikel „momentan aus“: an der letzten sichtbaren Zeile entstünde er sonst unter dem Rand der Liste.
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (root === null) return;
-    const lineId = revealLineRef.current;
-    // Je Hinzufügen nur ein Versuch: fehlt die Zeile, soll ein späteres Zeichnen nicht ungefragt rollen.
-    revealLineRef.current = null;
-    if (lineId !== null) {
-      const ticket = root.querySelector('.ticket');
-      const row = ticket
-        ?.querySelector(`[data-line-id="${CSS.escape(lineId)}"]`)
-        ?.closest('.cart__line');
-      if (ticket !== null && row !== null && row !== undefined) revealInOwnArea(row, ticket);
-    }
-    if (!revealBlockedRef.current) return;
-    revealBlockedRef.current = false;
-    const blockedRow = root.querySelector('.items .item__blocked')?.closest('.item');
-    const list = blockedRow?.closest('.items');
-    if (blockedRow !== null && blockedRow !== undefined && list !== null && list !== undefined) {
-      revealInOwnArea(blockedRow, list);
-    }
-  });
-  const resultsRef = useRef<HTMLDivElement>(null);
-  const [chosenCategoryId, setChosenCategoryId] = useState<string | null>(null);
-  // Zuletzt angetippter Artikel „momentan aus“: unter seiner Zeile steht der Grund.
-  const [blockedItemId, setBlockedItemId] = useState<string | null>(null);
+  useRevealAfterRender(rootRef, itemsState);
   const sheetOpen = sheet !== null;
   // Grenze sichtbar am Zettel, bis zur nächsten gelungenen Änderung.
   const [notice, setNotice] = useState<string | null>(null);
@@ -1023,36 +934,9 @@ function DraftPage({
     connection,
   });
 
-  const entries = useMemo(
-    () => (menu.state.kind === 'ready' ? entriesByVariant(menu.state.menu) : NO_ENTRIES),
-    [menu.state],
-  );
-  const menuItems = useMemo(
-    () => (menu.state.kind === 'ready' ? itemsById(menu.state.menu) : NO_ITEMS),
-    [menu.state],
-  );
-  // Nach jedem Laden der Karte: eine Wahl, deren Option oder Gruppe es nicht mehr gibt, fällt weg (ADR 0055).
-  useEffect(() => {
-    if (entries === NO_ENTRIES || isLocked(draft)) return;
-    const next = withKnownChoices(draft, (line) =>
-      entries
-        .get(line.variantId)
-        ?.item.choice_groups.flatMap((group) => group.choices.map((choice) => choice.id)),
-    );
-    if (next !== draft) onDraftChange(draft, next);
-  }, [entries, draft, onDraftChange]);
+  const { entries, menuItems } = useMenuEntries(menu.state, draft, onDraftChange);
 
-  const searchState = search.state;
-  const forgetSearchSaid = useSearchAnnouncement(searchState, query.trim(), offline, setSaid);
-
-  // Letzte Antwort zu ihrem eigenen Begriff: bleibt stehen, solange eine neue Suche läuft (abgeleiteter
-  // Zustand, nachgeführt beim Zeichnen).
-  const [lastReady, setLastReady] = useState<Extract<
-    typeof searchState,
-    { readonly kind: 'ready' }
-  > | null>(null);
-  if (searchState.kind === 'ready' && searchState !== lastReady) setLastReady(searchState);
-  if (searchState.kind === 'idle' && lastReady !== null) setLastReady(null);
+  const searchAnswer = useSearchAnswer(itemsState, setSaid);
   // Einmal abgeleitet: Zeilen der Rechnung nur, wenn sie zum Zettel passen — für Namen und Beträge.
   const serverLines = matchingServerLines(preview.state, draft);
   const labelOf = (index: number): string => {
@@ -1099,115 +983,6 @@ function DraftPage({
     if (!onDraftChange(draft, edit.draft)) return null;
     setNotice(null);
     return edit.draft;
-  };
-
-  const add = (item: OrderingMenuItem, variant: OrderingMenuVariant, fromSearch = false) => {
-    if (!item.available) {
-      revealBlockedRef.current = true;
-      setBlockedItemId(item.id);
-      say(`${itemLabel(item)} ist ${UNAVAILABLE_TEXT}. Eine Alternative anbieten.`);
-      return;
-    }
-    // Mit Pflicht-Auswahl (ADR 0055) immer eine neue Position, und das Blatt öffnet sich mit der Wahl oben.
-    const needsChoice = item.choice_groups.length > 0;
-    const next = apply(addItem(draft, item.id, variant.id, needsChoice));
-    if (next === null) return;
-    revealLineRef.current = changedLineId(draft.lines, next.lines);
-    setBlockedItemId(null);
-    const opened = sheetForNewChoice(next, revealLineRef.current, item);
-    if (opened !== null) {
-      setSheet({ pieces: opened });
-      say(
-        `${itemLabel(item)} aufgenommen. ${articleCount(next)} Artikel.${choiceAskAfterAdd(item)}`,
-      );
-      return;
-    }
-    // Mit der Zahl der Artikel, nie mit einem Betrag (den nennt nur der Server).
-    say(`${withSize(itemLabel(item), variant.name)} aufgenommen. ${articleCount(next)} Artikel`);
-    // Treffer bleiben stehen (zweiter Tipp, andere Größe); wer weitertippt, ersetzt den Begriff.
-    if (fromSearch) {
-      searchInputRef.current?.focus();
-      searchInputRef.current?.select();
-    }
-  };
-
-  const chooseCategory = (categoryId: string) => {
-    setChosenCategoryId(categoryId);
-    setBlockedItemId(null);
-  };
-
-  const changeQuery = (next: string) => {
-    setQuery(next);
-    setBlockedItemId(null);
-  };
-
-  const clearSearch = () => {
-    setQuery('');
-    setBlockedItemId(null);
-    searchInputRef.current?.focus();
-    say('Suche geleert');
-  };
-
-  // Vom Treffer „momentan aus“ zu den Alternativen seiner Kategorie.
-  const showCategory = (categoryId: string) => {
-    setChosenCategoryId(categoryId);
-    setQuery('');
-    setBlockedItemId(null);
-    requestFocus({ category: categoryId });
-  };
-
-  const retrySearch = () => {
-    // Ein erneuter Fehler ist eine neue Nachricht: wieder ansagen.
-    forgetSearchSaid();
-    search.retry();
-    // Der Knopf verschwindet; weiter geht es im Feld.
-    searchInputRef.current?.focus();
-  };
-
-  const hitRow = (hit: MenuItemSuggestion) => {
-    const known = menuItems.get(hit.item_id);
-    if (known === undefined) {
-      return (
-        <li key={hit.item_id} className="item item--off">
-          <span className="item__no">{hit.item_number ?? ''}</span>
-          <span className="item__name">
-            {hit.name}
-            <span className="item__state">{hitStateText(menu.state)}</span>
-          </span>
-        </li>
-      );
-    }
-    // Die Suche ist frischer als die einmal geladene Karte: ihr „aus“ gilt.
-    const item = { ...known.item, available: hit.available };
-    return (
-      <ItemRow
-        key={item.id}
-        item={item}
-        onAdd={(chosen, variant) => add(chosen, variant, true)}
-        blocked={
-          item.id === blockedItemId ? (
-            <>
-              <p className="blocked item__blocked">{unavailableHint(item)}</p>
-              <button
-                type="button"
-                className="btn item__alt"
-                onClick={() => showCategory(known.categoryId)}
-              >
-                {known.categoryName} zeigen
-              </button>
-            </>
-          ) : null
-        }
-      />
-    );
-  };
-
-  const keepTyping = (event: MouseEvent<HTMLDivElement>) => {
-    const field = searchInputRef.current;
-    if (field === null || document.activeElement !== field) return;
-    if (event.target instanceof Element && event.target.closest('button') !== null) {
-      event.preventDefault();
-    }
   };
 
   // --- Positionsblatt ---
@@ -1689,36 +1464,7 @@ function DraftPage({
     else onDiscard();
   };
 
-  const retryMenu = () => {
-    menu.retry();
-    // Der Knopf verschwindet beim Laden; die Überschrift der Karte bleibt.
-    menuHeadingRef.current?.focus();
-  };
-
   const menuText = useMenuAnnouncement(menu.state, menu.quietLoading, offline);
-
-  // Stand der Karte über den Treffern, solange sie nicht bereit ist: die Treffer brauchen ihre Größen.
-  // Offline hilft „Karte neu laden“ nicht; nach der Rückkehr lädt die Seite selbst neu.
-  const hitsMenuNote = () =>
-    menu.state.kind === 'loading' ? (
-      <p className="results__head">Karte wird geladen…</p>
-    ) : menu.state.kind === 'failed' && offline ? (
-      <p className="results__head">{MENU_OFFLINE_TEXT}</p>
-    ) : menu.state.kind === 'failed' ? (
-      <div className="menu__state">
-        <p>
-          <b>Karte nicht geladen.</b> Ohne Karte lassen sich Treffer nicht aufnehmen.
-        </p>
-        <button
-          type="button"
-          className="btn btn--primary"
-          data-refocus="search"
-          onClick={retryMenu}
-        >
-          Karte neu laden
-        </button>
-      </div>
-    ) : null;
 
   if (submission.kind === 'created') {
     return (
@@ -1869,50 +1615,16 @@ function DraftPage({
             className={step === 'customer' ? 'panel panel--customer' : 'panel'}
           >
             {step === 'items' ? (
-              <section aria-labelledby={menuHeadingId} className="panel">
-                <h2
-                  id={menuHeadingId}
-                  ref={menuHeadingRef}
-                  tabIndex={-1}
-                  className="visually-hidden"
-                >
-                  Karte
-                </h2>
-                <ItemSearchField
-                  query={query}
-                  inputRef={searchInputRef}
-                  resultsRef={resultsRef}
-                  onChange={changeQuery}
-                  onClear={clearSearch}
-                  onNoSelectable={() => say(NO_SELECTABLE_TEXT)}
-                />
-                {/* Tippen bleibt Tippen (Prototyp): ein Tipp auf einen Knopf nimmt dem Suchfeld den Fokus
-                    nicht, die Bildschirmtastatur bleibt offen. Tastatur und Vorleser bleiben unberührt. */}
-                {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- nur das Halten des Fokus beim Antippen, keine eigene Bedienung */}
-                <div ref={resultsRef} className="results" onMouseDown={keepTyping}>
-                  {query.trim() !== '' && offline ? (
-                    <p className="results__head">{SEARCH_OFFLINE_TEXT}</p>
-                  ) : query.trim() === '' ? (
-                    <MenuPanel
-                      state={menu.state}
-                      offline={offline}
-                      chosenCategoryId={chosenCategoryId}
-                      blockedItemId={blockedItemId}
-                      onChooseCategory={chooseCategory}
-                      onAdd={(item, variant) => add(item, variant)}
-                      onRetry={retryMenu}
-                    />
-                  ) : (
-                    <ItemSearchResults
-                      state={search.state}
-                      lastReady={lastReady}
-                      rows={(suggestions) => suggestions.map(hitRow)}
-                      menuNote={hitsMenuNote()}
-                      onRetry={retrySearch}
-                    />
-                  )}
-                </div>
-              </section>
+              <ItemsStep
+                headingId={menuHeadingId}
+                focus={draftFocus}
+                state={itemsState}
+                answer={searchAnswer}
+                menu={menu}
+                menuItems={menuItems}
+                edit={{ draft, apply, say }}
+                onChoiceSheet={(group) => setSheet({ pieces: group })}
+              />
             ) : (
               <CustomerStep
                 {...(draft.orderType === 'delivery'

@@ -62,7 +62,11 @@ export function nextStatus(
 // nicht noch einmal angesagt wird.
 export interface SearchSaid {
   readonly term: string;
-  readonly kind: string;
+  readonly kind:
+    | Exclude<MenuSearchState['kind'], 'idle' | 'pending' | 'expired'>
+    | 'offline'
+    | 'offline_unsaid'
+    | 'resumed';
 }
 
 // Nächster Stand der Suchansage und ggf. der Text dazu (`null`: nichts sagen).

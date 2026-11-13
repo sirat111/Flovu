@@ -464,6 +464,26 @@ describe('NewOrderPage Ansagen: welche Region spricht', () => {
     expect(second?.textContent).toBe('Suche geleert');
     expect(second).not.toBe(first);
   });
+
+  it('dieselbe Ansage direkt zweimal nacheinander wird zweimal angesagt, jedes Mal als neuer Knoten', async () => {
+    await renderPage(
+      fakeApi({ search: () => ({ status: 'ok', suggestions: [] }) }),
+      draftOf('pickup'),
+    );
+    await typeQuery('fun');
+    await advance();
+    const said = recordLiveTexts();
+
+    fireEvent.keyDown(searchBox(), { key: 'Enter' });
+    const first = pageRegions().said.firstElementChild;
+    fireEvent.keyDown(searchBox(), { key: 'Enter' });
+    const second = pageRegions().said.firstElementChild;
+
+    expect(first?.textContent).toBe('Kein wählbarer Treffer.');
+    expect(second?.textContent).toBe('Kein wählbarer Treffer.');
+    expect(second).not.toBe(first);
+    expect(said()).toEqual(['Kein wählbarer Treffer.', 'Kein wählbarer Treffer.']);
+  });
 });
 
 describe('NewOrderPage Ansagen: geschlossen', () => {
