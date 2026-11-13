@@ -215,6 +215,8 @@ export const CreateOrderErrorSchema = z.enum([
   'requested_time_past',
   'choice_missing',
   'choice_conflict',
+  // Der Geschaeftstag der Bestellung ist schon abgeschlossen (Q50); derselbe Code wie beim Storno.
+  'day_closed',
 ]);
 export type CreateOrderError = z.infer<typeof CreateOrderErrorSchema>;
 

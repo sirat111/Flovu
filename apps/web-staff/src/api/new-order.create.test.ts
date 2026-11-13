@@ -177,6 +177,16 @@ describe('createNewOrderApi: createOrder — sicher abgelehnt', () => {
     });
   }
 
+  it('liefert bei 409 „day_closed“ die Ablehnung mit dem Code (Q50)', async () => {
+    const { fetchImpl } = stubFetch(() => jsonResponse(409, { ok: false, error: 'day_closed' }));
+
+    expect(await createNewOrderApi(fetchImpl).createOrder(BODY)).toEqual({
+      status: 'rejected',
+      error: 'day_closed',
+      paths: [],
+    });
+  });
+
   it('liefert bei 404 die Ablehnung „not_found“ (Artikel oder Größe unbekannt)', async () => {
     const { fetchImpl } = stubFetch(() => jsonResponse(404, { error: 'not_found' }));
 

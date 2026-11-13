@@ -47,7 +47,7 @@ describe('POST /business-days/close — closeBusinessDay behind the session', ()
   it('role gate: closing is 403 for annahme, allowed for owner (empty day)', async () => {
     const annahme = await seedSignedInSession(migrator, { role: 'annahme' });
     const owner = await seedSignedInSession(migrator, { role: 'owner', tenant: annahme.tenant });
-    const businessDate = '2099-02-20';
+    const businessDate = '2020-02-20';
     const app = buildApp();
     try {
       const asAnnahme = await app.inject({
@@ -75,7 +75,7 @@ describe('POST /business-days/close — closeBusinessDay behind the session', ()
     const ownerB = await seedSignedInSession(migrator, { role: 'owner' });
     // Datum je Lauf eindeutig, damit ein erneuter Lauf nicht auf eine bestehende Schliessung trifft.
     const suffix = randomUUID().slice(0, 2);
-    const businessDate = `2099-03-${suffix === '00' ? '01' : '15'}`;
+    const businessDate = `2020-03-${suffix === '00' ? '01' : '15'}`;
     const app = buildApp();
     try {
       const a = await app.inject({

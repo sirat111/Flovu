@@ -1465,6 +1465,13 @@ async function main(): Promise<void> {
     print(
       '   Der Tag ist abgeschlossen — ganz ohne Schicht- oder Kassenabschluss (ADR 0033/0036).',
     );
+    const afterClose = await expectStatus('POST /api/orders in den abgeschlossenen Tag', 409, () =>
+      post('/api/orders', ownerPhoneCookie, pickupBody(a)),
+    );
+    check(
+      afterClose.body.includes('day_closed'),
+      'Grund „day_closed": der abgeschlossene Tag nimmt keine Bestellung mehr an',
+    );
 
     // ------------------------------------------------------------------ 15) Tablet widerrufen
     heading(

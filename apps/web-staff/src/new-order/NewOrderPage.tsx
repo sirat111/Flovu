@@ -385,6 +385,10 @@ function rejectionReason(rejection: DraftRejection, preorder: boolean): string {
         : 'das Restaurant hat gerade geschlossen. Auf Papier aufnehmen oder später erneut anlegen.';
     case 'requested_time_past':
       return 'die Wunschzeit ist schon vorbei. Datum oder Uhrzeit ändern, dann erneut anlegen.';
+    case 'day_closed':
+      return preorder
+        ? 'der Tag der Wunschzeit ist schon abgeschlossen. Datum oder Uhrzeit ändern, dann erneut anlegen.'
+        : 'der Tag ist schon abgeschlossen. Auf Papier aufnehmen und beim Inhaber melden.';
     case 'below_minimum_order':
       return 'unter dem Mindestbestellwert. Artikel ergänzen oder als Ausnahme anlegen.';
     case 'outside_delivery_area':

@@ -22,6 +22,8 @@ export const CloseBusinessDayErrorSchema = z.enum([
   'forbidden',
   'day_not_closable',
   'invalid_input',
+  // Der Tag hat noch nicht begonnen: abschliessen laesst sich nur der laufende oder ein vergangener Tag.
+  'future_day',
 ]);
 export type CloseBusinessDayError = z.infer<typeof CloseBusinessDayErrorSchema>;
 
@@ -46,6 +48,7 @@ const CloseBusinessDayErrSchema = z.discriminatedUnion('error', [
   CloseBusinessDayNotClosableSchema,
   z.object({ ok: z.literal(false), error: z.literal('forbidden') }).strict(),
   z.object({ ok: z.literal(false), error: z.literal('invalid_input') }).strict(),
+  z.object({ ok: z.literal(false), error: z.literal('future_day') }).strict(),
 ]);
 export const CloseBusinessDayResultSchema = z.union([
   CloseBusinessDayOkSchema,

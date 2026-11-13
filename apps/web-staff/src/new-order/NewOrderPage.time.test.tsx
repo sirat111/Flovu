@@ -628,6 +628,21 @@ describe('NewOrderPage — time', () => {
       expect(screen.queryByText(/Nicht angelegt/)).toBeNull();
     });
 
+    it('a requested time in a closed day says to change the date or the time (Q50)', async () => {
+      const fake = fakeApi({
+        create: () => ({ status: 'rejected', error: 'day_closed', paths: [] }),
+      });
+      await preorder(fake);
+      await setClock('20:00');
+      fireEvent.click(createButton());
+      await settle();
+      expect(
+        screen.getByText(
+          /Nicht angelegt: der Tag der Wunschzeit ist schon abgeschlossen\. Datum oder Uhrzeit ändern, dann erneut anlegen\./,
+        ),
+      ).toBeTruthy();
+    });
+
     it('takeaway says „Fertig um“', async () => {
       await preorder(fakeApi(), 'takeaway');
       expect(screen.getByRole('heading', { name: 'Fertig um' })).toBeTruthy();

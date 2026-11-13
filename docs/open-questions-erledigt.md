@@ -121,3 +121,7 @@ Zu klären als **eine** Frage mit Unterpunkten:
 
 ### Q87 · Star-Drucker: Überträgt er Bons an die Star-Cloud? ✅ erledigt (Sirat, 2026-11-05, AP-002)
 **Antwort Sirat 2026-11-05:** Die Bon-Inhalte landen nicht in der Star-Cloud, das Thema ist damit für fluvo irrelevant. Digital Journal zeigte am testweise verbundenen Gerät nur Anzahl und Länge der Drucke. Eine Bestätigung von Star liegt nicht vor.
+
+### Q50 · Verhalten von `createOrder` für einen bereits geschlossenen Geschäftstag — ✅ erledigt (2026-11-13, AP-137)
+**Entschieden (Sirat 2026-11-13):** Ablehnung. Eine Bestellung für einen abgeschlossenen Geschäftstag wird mit `day_closed` abgelehnt, auch wenn Anlage und Abschluss gleichzeitig laufen. Künftige Tage lassen sich nicht abschließen (`future_day`).
+
