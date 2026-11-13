@@ -16,6 +16,7 @@ export {
 } from './menu-edit-role.js';
 export { resolveItemVariants, type VariantDraft, type ResolveVariantsInput } from './variants.js';
 export { planMenuImport, type MenuImportPlanResult } from './plan-menu-import.js';
+export { planTenantImport, type TenantImportPlanResult } from './plan-tenant-import.js';
 export {
   importMenu,
   type ImportMenuOptions,
@@ -197,6 +198,7 @@ export {
 export { readDeliveryZones, type ReadDeliveryZonesOptions } from './delivery-zone-reads.js';
 // Profil des Restaurants: Name, Zeitzone, Adresse und Telefon (Bon-Fuss)
 export {
+  findTenantIdentity,
   readTenantProfile,
   setTenantContact,
   type SetTenantContactResult,

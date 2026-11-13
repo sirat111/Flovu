@@ -57,6 +57,18 @@ function delimiterOf(text: string): ';' | ',' {
   return firstFilled.includes(';') ? ';' : ',';
 }
 
+// Excel-Buchstabe einer Spalte, Platz ab 0: A, B, …, Z, AA. So nennt eine Meldung eine Spalte ohne festen Namen.
+export function importColumnLetter(index: number): string {
+  let n = index + 1;
+  let letters = '';
+  while (n > 0) {
+    const rest = (n - 1) % 26;
+    letters = String.fromCharCode(65 + rest) + letters;
+    n = Math.floor((n - 1) / 26);
+  }
+  return letters;
+}
+
 const isBlank = (cells: readonly string[]): boolean => cells.every((c) => c.trim() === '');
 
 export function readImportCsv(bytes: Uint8Array): CsvReadResult {
