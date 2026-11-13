@@ -1,6 +1,6 @@
 # AP-097 · Doppelte Helfer zusammenführen
 
-- **Status:** in Arbeit
+- **Status:** freigegeben (pausiert)
 - **Angelegt:** 2026-11-09 · **Zuletzt geändert:** 2026-11-09
 - **Herkunft:** Auftrag Sirat (Prüfung der PRs #94–#97 auf Doppeltes, 2026-11-09)
 - **Roadmap-Schritt:** 3
@@ -63,6 +63,9 @@ Weggelassen (Nutzen zu klein): `isDayList` teilen, Drossel-Testschleifen zusamme
 - [ ] 6 · Vorführen und Sichern — Sirat hat die Vorführung bestätigt am …; `/handoff`, Doku und Skills nachgezogen
 
 ## Braucht von Sirat
+
+**Pausiert am 2026-11-11 (Sirat):** Der Bau-Platz geht an AP-116 (Ereignis-Weg, Druck-Modul). Teil 3 liegt mit drei Commits ungepusht im Worktree `w-ap-097c` (Zweig `refactor/ap-097-zurueck-baustein`) und muss beim Fortsetzen auf `main` nachgezogen werden.
+
 
 Entschieden 2026-11-09:
 - Plan mit vier PRs freigegeben; Jarvis merged bei grüner CI.
