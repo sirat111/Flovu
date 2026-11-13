@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import {
   addressFieldOfPath,
   isLineError,
@@ -266,4 +266,68 @@ export function useNoticeFocus(
     onNoticeFocusedRef.current?.();
     // Die Refs bleiben für die Lebensdauer der Seite dieselben; Auslöser ist allein `focusNotice`.
   }, [focusNotice, rootRef, createRef]);
+}
+
+// Zuletzt fokussiertes Element der Seite: verschwindet es beim Wechsel der Verbindung (ein Knopf zum
+// Neuladen, der offline nicht hilft), geht der Fokus auf einen bleibenden Nachbarn statt ins Leere.
+// Geht der Fokus woandershin oder ins Leere, während das Element noch steht (Tipp daneben), ist es kein
+// Ziel mehr; ebenso nach einer Behandlung — so holt kein veraltetes Ziel den Fokus zurück.
+export function useRefocusAfterLoss(focus: DraftFocus, offline: boolean): void {
+  const { rootRef, ticketHeadingRef, searchInputRef, placeRef, placeReadOnlyRef, menuHeadingRef } =
+    focus;
+  const lastFocusRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      lastFocusRef.current =
+        target instanceof HTMLElement && rootRef.current?.contains(target) === true ? target : null;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget !== null) return;
+      const target = event.target;
+      // Erst nach dem Ereignis entscheiden: verschwand das Element, bleibt es das Ziel für den Nachbarn.
+      queueMicrotask(() => {
+        if (
+          target instanceof HTMLElement &&
+          target.isConnected &&
+          lastFocusRef.current === target
+        ) {
+          lastFocusRef.current = null;
+        }
+      });
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+    // `rootRef` stammt aus `useDraftFocusRefs` und bleibt für die Lebensdauer der Seite derselbe: der
+    // Effekt läuft einmal.
+  }, [rootRef]);
+  useLayoutEffect(() => {
+    const last = lastFocusRef.current;
+    if (last === null || last.isConnected) return;
+    lastFocusRef.current = null;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    switch (last.dataset['refocus']) {
+      case 'ticket':
+        ticketHeadingRef.current?.focus();
+        return;
+      case 'search':
+        searchInputRef.current?.focus();
+        return;
+      case 'place':
+        (placeRef.current ?? placeReadOnlyRef.current)?.focus();
+        return;
+      case 'menu':
+        menuHeadingRef.current?.focus();
+        return;
+      default:
+        return;
+    }
+    // Die Überschriften und der Ort sind Refs aus `useDraftFocusRefs`, beständig für die Lebensdauer
+    // der Seite; das Suchfeld kann die Hülle hereinreichen. Auslöser ist der Wechsel der Verbindung.
+  }, [offline, searchInputRef, ticketHeadingRef, placeRef, placeReadOnlyRef, menuHeadingRef]);
 }

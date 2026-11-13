@@ -10,54 +10,53 @@ import {
   type RefObject,
 } from 'react';
 import {
-  type Cents,
   isAwaitingPlace,
   MAX_ORDER_POSITIONS,
   MAX_POSITION_NOTE_LENGTH,
   MAX_POSITION_QUANTITY,
-  type OrderingMenuItem,
   type OrderingMenuOption,
-  type OrderPreviewResponse,
   type OrderTimeChoice,
   type OrderType,
-  type QuoteLine,
   type DeliveryPlace,
   type StreetSuggestion,
 } from '@fluvo/schemas';
 import type { CreateOrderOutcome, CreateRejectionCode, NewOrderApi } from '../api/new-order';
 import { isOffline, type ConnectionStatus } from '../connectivity/connectivity';
-import { NoteIcon } from '../icons';
-import { INVISIBLE_CHAR_TEXT, formatCents } from '../orders/format';
+import { INVISIBLE_CHAR_TEXT } from '../orders/format';
 import { toLoadFailure } from '../today/load-failure';
-import { itemLabel, type MenuState } from './MenuPanel';
-import { EXTRAS_LIMIT_TEXT, PositionSheet } from './PositionSheet';
-import { removalLabels, REMOVALS_LIMIT_TEXT } from './WithoutSection';
+import type { MenuState } from './MenuPanel';
+import { EXTRAS_LIMIT_TEXT } from './PositionSheet';
+import { REMOVALS_LIMIT_TEXT } from './WithoutSection';
 import { usePositionSheet } from './use-position-sheet';
-import { ConfirmSheet } from './ConfirmSheet';
 import {
   CUSTOMER_FIELD_LABEL,
-  CustomerStep,
   PhoneField,
   fieldErrorText,
   type CustomerFieldErrors,
 } from './CustomerFields';
-import {
-  ADDRESS_FIELD_LABEL,
-  DeliveryAddressSection,
-  previewRejectsPlace,
-  type AddressFieldErrors,
-  type PlacesState,
-} from './DeliveryFields';
+import { ADDRESS_FIELD_LABEL, type AddressFieldErrors, type PlacesState } from './DeliveryFields';
 import { OrderConfirmation } from './OrderConfirmation';
-import { describedBy } from './described-by';
+import { CustomerPanel } from './CustomerPanel';
+import { customerEditsOf } from './customer-edits';
+import { ticketLinesOf } from './ticket-lines';
+import { createActionsOf } from './create-actions';
 import {
-  minutesLabel,
-  PLACE_REJECTION_TEXT,
-  TO_PICKUP_TEXT,
-  placeSaid,
-  placeSentence,
-  shortfallText,
-} from './delivery-format';
+  connectionReasonOf,
+  createFactsOf,
+  outageTextOf,
+  isAddressGap,
+  PLACE_MISSING_TEXT,
+  type MissingField,
+} from './create-block';
+import type { CreateSheet } from './CreateSheet';
+import {
+  DraftSheets,
+  createSheetOf,
+  sheetGroupOf,
+  sheetTotalOf,
+  type DraftSheet,
+} from './DraftSheets';
+import { PLACE_REJECTION_TEXT, TO_PICKUP_TEXT, placeSentence } from './delivery-format';
 import { opensKeyboard } from './keyboard-open';
 import {
   closedBlockText,
@@ -65,39 +64,23 @@ import {
   nextOpeningKnown,
   recheckDelayMs,
 } from './opening-text';
-import { choiceBlockText, choiceNamesOf, openChoiceText, shownVariantName } from './line-choices';
-import { TimeSection } from './TimeSection';
+import { choiceBlockText } from './line-choices';
+import { timeTextsOf, todayIn, whenOf } from './time-text';
 import {
-  chosenMinutesOf,
-  durationHint,
-  preorderHint,
-  requestedText,
-  todayIn,
-  whenOf,
-} from './time-text';
-import {
-  addressGaps,
-  canWaiveMinimum,
   changeQuantity,
-  chooseMinutes,
   chooseWhen,
   hasContent,
   isLocked,
   openPieces,
-  setAddressField,
-  setCustomerField,
   setOrderType,
   setPlace,
   withListedPlace,
-  setPreorderField,
   setStep,
   shownPieceOf,
   addressFieldOfPath,
   openRejectionKey,
   pickStreetSuggestion,
   type AddressErrorField,
-  type AddressField,
-  type AddressGapField,
   type CustomerField,
   type DraftStep,
   type DraftEdit,
@@ -105,11 +88,8 @@ import {
   type DraftRejection,
   type LockReason,
   type OrderDraft,
-  type PieceGroup,
-  type PreorderField,
   type StreetPlaceOutcome,
 } from './order-draft';
-import { pieceAmountsOf } from './piece-amounts';
 import { FIELD_OF_PATH, positionOfPath } from './rejection-paths';
 import {
   useDraftFocusRefs,
@@ -117,6 +97,7 @@ import {
   useFocusDispatcher,
   useLineFocusAfterPreview,
   useNoticeFocus,
+  useRefocusAfterLoss,
   type FocusTarget,
 } from './use-draft-focus';
 import { useCreateOrder } from './use-create-order';
@@ -126,25 +107,16 @@ import {
   useRevealAfterRender,
   useSearchAnswer,
 } from './use-items-step';
-import type { MenuEntry } from './menu-entries';
 import { ItemsStep } from './ItemsStep';
-import { ManualTotalSheet } from './ManualTotalSheet';
-import { useManualTotal, type ManualTotalFacts } from './use-manual-total';
+import { useManualTotal } from './use-manual-total';
 import { useSheetHistory } from './use-sheet-history';
-import { OrderTicket, matchingServerLines, type TicketLine } from './OrderTicket';
-import {
-  createPreviewMemo,
-  previewRejectionOf,
-  useOrderPreview,
-  type OrderPreviewState,
-  type PreviewMemo,
-} from './use-order-preview';
+import { OrderTicket, matchingServerLines } from './OrderTicket';
+import { createPreviewMemo, useOrderPreview, type PreviewMemo } from './use-order-preview';
 import { SEARCH_OFFLINE_TEXT } from './announcements';
 import { AnnouncementRegions } from './AnnouncementRegions';
-import { DiscardSheet } from './DiscardSheet';
 import { DraftNotes } from './DraftNotes';
-import { EntryTop, stepLabel } from './EntryTop';
-import { LockNote, RejectionNote, TicketActions } from './TicketActions';
+import { EntryTop } from './EntryTop';
+import { DraftActions } from './DraftActions';
 import {
   useAnnouncer,
   useClosedAnnouncement,
@@ -182,113 +154,6 @@ export const LIMIT_TEXT: Readonly<Record<DraftEditFailure, string>> = {
   field_limit: 'Zu lang für dieses Feld.',
   locked: 'Die Bestellung ist abgeschickt; der Zettel ist bis zum Ergebnis gesperrt.',
 };
-
-// Anlegen: geht es noch nicht, ist der Knopf da, aber als nicht verfügbar markiert und nennt den
-// Grund — wie der Prototyp jedes noch nicht mögliche Anlegen zeigt. Ohne Ort gibt es keine Zone und
-// keine Summe, also keine Lieferung; der Tipp führt zum Ort. Straße und Hausnummer dürfen fehlen, das
-// nennt das Blatt vor dem Anlegen (ADR 0040, Nachtrag 2026-11-04).
-const NO_ITEMS_TEXT = 'Noch kein Artikel auf dem Zettel.';
-const PLACE_MISSING_TEXT = 'Erst die Zone wählen: Liefergebühr und Lieferzeit hängen daran.';
-
-// Warum „Bestellung anlegen“ nicht geht: `shown` steht sichtbar am Knopf, `said` ist die Ansage
-// beim Tipp — eine Ansage nennt nie einen Betrag.
-interface BlockReason {
-  readonly shown: string;
-  readonly said: string;
-}
-
-function blockOf(text: string): BlockReason {
-  return { shown: text, said: text };
-}
-
-// Was die Vorschau einer Lieferung am Ort ablehnt, legt auch `createOrder` nicht an; Grund wie im
-// Prototyp. Unter dem Mindestbestellwert sperrt nichts: angelegt wird dann nur als Ausnahme (FA-05
-// Ausnahme 4b), nach Rückfrage im Blatt.
-function deliveryBlockOf(preview: OrderPreviewResponse): BlockReason | null {
-  if (preview.quote.order_type !== 'delivery') return null;
-  switch (previewRejectionOf(preview)) {
-    case 'outside_delivery_area':
-      return {
-        shown: placeSentence('outside_delivery_area'),
-        said: placeSaid('outside_delivery_area'),
-      };
-    case 'delivery_unavailable':
-      return {
-        shown: placeSentence('delivery_unavailable'),
-        said: placeSaid('delivery_unavailable'),
-      };
-    default:
-      return null;
-  }
-}
-
-// Stelle der Position, die das Urteil der Vorschau als „aus“ nennt. Wie im Prototyp sperrt das vorab; was
-// sonst an einer Position hängt (nicht auf der Karte, kein Preis), entscheidet erst der Server beim Anlegen.
-function unavailableIndexOf(preview: OrderPreviewResponse): number | null {
-  const { goods } = preview.quote;
-  if (previewRejectionOf(preview) !== 'item_unavailable' || goods.ok) return null;
-  return goods.item_index;
-}
-
-// Fehlbetrag und Mindestwert einer Lieferung unter dem Mindestbestellwert, nur aus der Vorschau des
-// Servers; `null` ohne eine solche Vorschau.
-interface MinimumShortfall {
-  readonly shortfallCents: Cents;
-  readonly minimumCents: Cents;
-}
-
-function minimumShortfallOf(preview: OrderPreviewState): MinimumShortfall | null {
-  if (preview.kind !== 'ready') return null;
-  const { quote } = preview.preview;
-  if (previewRejectionOf(preview.preview) !== 'below_minimum_order') return null;
-  if (quote.order_type !== 'delivery' || quote.charge === null) return null;
-  return {
-    shortfallCents: quote.charge.minimum_order_shortfall_cents,
-    minimumCents: quote.delivery.terms.min_order_cents,
-  };
-}
-
-// Rückfrage vor dem Anlegen: ein Blatt für alle offenen Punkte (unter dem Mindestbestellwert, leere
-// Felder), damit ein Doppeltipp auf „Trotzdem anlegen“ nie zwei Rückfragen ungesehen bestätigt. Die
-// Überschrift richtet sich nach dem Inhalt. Der Betrag steht nie in einer Live-Ansage; im Text des
-// Blatts und im Hinweis am Knopf ist er zulässig (nur sichtbar bzw. Beschreibung).
-const MINIMUM_SHEET_TITLE = 'Unter dem Mindestbestellwert — trotzdem anlegen?';
-const MISSING_SHEET_TITLE = 'Nicht alles ausgefüllt';
-const BOTH_SHEET_TITLE = 'Unter dem Mindestbestellwert, nicht alles ausgefüllt — trotzdem anlegen?';
-const MINIMUM_SHEET_TEXT = 'Angelegt wird dann als Ausnahme; das wird protokolliert.';
-const ADDRESS_GAP_SHEET_TEXT =
-  'Die Bestellung trägt dann „Adresse nachtragen“. Nachtragen geht später im Detailblatt der Übersicht.';
-
-// Leeres Feld im Blatt; die Reihenfolge ist die, in der „Zurück zum Ausfüllen“ den Fokus setzt.
-interface MissingField {
-  readonly field: 'name' | 'phone' | AddressGapField;
-  readonly text: string;
-}
-
-const NAME_MISSING: MissingField = { field: 'name', text: 'Name leer.' };
-const PHONE_MISSING: MissingField = { field: 'phone', text: 'Rufnummer leer.' };
-const ADDRESS_GAP_MISSING: Readonly<Record<AddressGapField, MissingField>> = {
-  street: { field: 'street', text: 'Straße leer.' },
-  houseNumber: { field: 'houseNumber', text: 'Hausnummer leer.' },
-};
-
-function isAddressGap(field: MissingField['field']): field is AddressGapField {
-  return field === 'street' || field === 'houseNumber';
-}
-
-// Inhalt der Rückfrage, festgehalten beim Öffnen: ändert sich der Stand (etwa eine Vorschau trifft
-// erst danach ein), bleibt das Blatt, wie es gesehen wurde, und „Trotzdem anlegen“ wirkt nur so.
-interface CreateSheet {
-  readonly kind: 'create';
-  readonly belowMinimum: boolean;
-  readonly shortfall: MinimumShortfall | null;
-  readonly missing: readonly MissingField[];
-}
-
-function createSheetTitle(belowMinimum: boolean, missingCount: number): string {
-  if (!belowMinimum) return MISSING_SHEET_TITLE;
-  return missingCount === 0 ? MINIMUM_SHEET_TITLE : BOTH_SHEET_TITLE;
-}
 
 // Meldung an den Adressfeldern: nach einem Versuch anzulegen am leeren Ort; nach einer Ablehnung am
 // Ort, wenn sie am Ort hing, sonst je beanstandetem Pfad, nie mit einem Wert.
@@ -391,37 +256,7 @@ function fieldErrorsOf(rejection: DraftRejection | null): CustomerFieldErrors {
   return errors;
 }
 
-// Ohne gesicherte Verbindung kein Anlegen (ADR 0013: auf Papier, keine Warteschlange); der Grund steht
-// am Knopf und geht jedem anderen vor. Bei gestörtem Server (5xx) ebenso, mit eigenem Grund. Während der
-// Prüfung nur kurz warten.
-const OFFLINE_REASON = 'Offline: diese Bestellung auf Papier aufnehmen.';
-const DEGRADED_REASON = 'Server gestört: diese Bestellung auf Papier aufnehmen.';
-const CHECKING_REASON = 'Verbindung wird geprüft — einen Moment.';
-
-function connectionReasonOf(connection: ConnectionStatus): string | null {
-  switch (connection) {
-    case 'offline':
-      return OFFLINE_REASON;
-    case 'degraded':
-      return DEGRADED_REASON;
-    case 'checking':
-      return CHECKING_REASON;
-    case 'online':
-      return null;
-  }
-}
-
-// Nach der Rückkehr, für Eingaben, die während der Störung offen waren: eine gesperrte wird nie von selbst
-// gesendet (ADR 0043); eine änderbare mit Inhalt kann schon auf Papier stehen.
-const BACK_ONLINE_LOCKED_TEXT =
-  'Verbindung wieder da — erst in der Übersicht prüfen, dann erneut versuchen oder verwerfen.';
-const OPEN_DURING_OUTAGE_TEXT =
-  'Während der Störung offen — schon auf Papier aufgenommen? Dann verwerfen, nicht zusätzlich anlegen.';
-
 export { SEARCH_OFFLINE_TEXT };
-
-// Das Senden durfte nicht beginnen, weil sich der Entwurf inzwischen geändert hat.
-const STALE_TEXT = 'Die Eingabe hat sich gerade geändert. Bitte noch einmal „Bestellung anlegen“.';
 
 export {
   entriesByVariant,
@@ -431,70 +266,10 @@ export {
   type MenuEntry,
 } from './menu-entries';
 
-// Gewählte Extras einer Position als „+ Name“: aus der Karte (in deren Reihenfolge; ein Extra, das nicht
-// mehr darauf steht, als solches benannt), sonst aus der Rechnung des Servers, sonst ein Hinweis — nie
-// still nichts, wenn Extras gewählt sind.
-export function extrasOf(
-  item: OrderingMenuItem | undefined,
-  optionIds: readonly string[],
-  serverLine: QuoteLine | undefined,
-  menu: MenuState,
-): string[] {
-  if (optionIds.length === 0) return [];
-  if (item !== undefined) {
-    const known = item.options
-      .filter((option) => optionIds.includes(option.id))
-      .map((option) => `+ ${option.name}`);
-    const gone = optionIds.filter((id) => !item.options.some((option) => option.id === id));
-    return [...known, ...gone.map(() => '+ Extra (nicht mehr auf der Karte)')];
-  }
-  if (serverLine !== undefined && serverLine.options_snapshot.length > 0) {
-    return serverLine.options_snapshot.map((option) => `+ ${option.name}`);
-  }
-  return [menu.kind === 'ready' ? 'Extras gewählt' : 'Extras gewählt, Karte nicht geladen'];
-}
-
-// Weggelassenes einer Position als „− Name“: aus der Karte, sonst aus der Rechnung des Servers, sonst ein
-// Hinweis — nie still nichts, wenn etwas weggelassen ist.
-export function removalsOf(
-  item: OrderingMenuItem | undefined,
-  removedIngredientIds: readonly string[],
-  serverLine: QuoteLine | undefined,
-  menu: MenuState,
-): readonly string[] {
-  if (removedIngredientIds.length === 0) return [];
-  if (item !== undefined) return removalLabels(item, removedIngredientIds);
-  if (serverLine !== undefined && serverLine.removals_snapshot.length > 0) {
-    return serverLine.removals_snapshot.map((removal) => `− ${removal.name}`);
-  }
-  return [
-    menu.kind === 'ready' ? 'Zutaten weggelassen' : 'Zutaten weggelassen, Karte nicht geladen',
-  ];
-}
+export { extrasOf, lineLabel, removalsOf } from './ticket-lines';
 
 const SHEET_LOST_TEXT = 'Die Position steht nicht mehr auf dem Zettel.';
 const SHEET_WITHOUT_MENU_TEXT = 'Extras und Notiz erst, wenn die Karte geladen ist.';
-
-// Name einer Position: aus der Karte, sonst aus der Rechnung des Servers, sonst ein Platzhalter, der den
-// Stand nennt.
-export function lineLabel(
-  entry: MenuEntry | undefined,
-  serverLine: QuoteLine | undefined,
-  menu: MenuState,
-): string {
-  if (entry !== undefined) {
-    const size = shownVariantName(entry.variant.name);
-    return size === null ? itemLabel(entry.item) : `${itemLabel(entry.item)}, ${size}`;
-  }
-  if (serverLine !== undefined) {
-    const name = itemLabel({ item_number: serverLine.item_number, name: serverLine.item_name });
-    const size = shownVariantName(serverLine.variant_name);
-    return size === null ? name : `${name}, ${size}`;
-  }
-  if (menu.kind === 'ready') return 'Artikel nicht mehr auf der Karte';
-  if (menu.kind === 'loading') return 'Artikel (Karte wird geladen)';
-  return 'Artikel (Karte nicht geladen)';
-}
 
 export function useMenu(api: NewOrderApi, onSessionExpired: () => void) {
   const [state, setState] = useState<MenuState>({ kind: 'loading' });
@@ -775,104 +550,16 @@ function DraftPage({
   // Bestätigung den Fokus. Beim bloßen Umschalten auf eine angelegte Eingabe bleibt er am Umschalter.
   const [createdHere] = useState(draft.submission.kind !== 'created');
   const draftFocus = useDraftFocusRefs(searchFieldRef);
-  const {
-    menuHeadingRef,
-    ticketHeadingRef,
-    rootRef,
-    createRef,
-    retryRef,
-    discardRef,
-    nameRef,
-    stepHeadingRef,
-    tabRefs,
-    phoneRef,
-    noteRef,
-    streetRef,
-    houseNumberRef,
-    floorRef,
-    placeRef,
-    placeReadOnlyRef,
-    preorderDateRef,
-    preorderClockRef,
-    searchInputRef,
-    requestFocus,
-  } = draftFocus;
+  const { ticketHeadingRef, rootRef, tabRefs, phoneRef, placeRef, requestFocus } = draftFocus;
   const tabIds = { items: useId(), customer: useId() };
   const panelId = useId();
   const tabWhyId = useId();
   const narrow = useNarrow();
   // Nach dem ersten Versuch, ohne Ort anzulegen, steht die Meldung am Ort.
   const [addressTried, setAddressTried] = useState(false);
-  // Offenes Blatt: Rückfrage bei fehlendem Namen, vor dem Verwerfen, oder eine Position (Extras, Notiz).
-  // `create`: die eine Rückfrage vor dem Anlegen (Mindestbestellwert und leere Felder). `total`:
-  // „Gesamtpreis ändern“ mit den Beträgen beim Öffnen.
-  const [sheet, setSheet] = useState<
-    | CreateSheet
-    | 'discard'
-    | { readonly pieces: PieceGroup }
-    | { readonly total: ManualTotalFacts }
-    | null
-  >(null);
+  const [sheet, setSheet] = useState<DraftSheet>(null);
   const itemsState = useItemsStepState(api, offline, onSessionExpired, searchDelayMs);
-  // Zuletzt fokussiertes Element der Seite: verschwindet es beim Wechsel der Verbindung (ein Knopf zum
-  // Neuladen, der offline nicht hilft), geht der Fokus auf einen bleibenden Nachbarn statt ins Leere.
-  // Geht der Fokus woandershin oder ins Leere, während das Element noch steht (Tipp daneben), ist es kein
-  // Ziel mehr; ebenso nach einer Behandlung — so holt kein veraltetes Ziel den Fokus zurück.
-  const lastFocusRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const onFocusIn = (event: FocusEvent) => {
-      const target = event.target;
-      lastFocusRef.current =
-        target instanceof HTMLElement && rootRef.current?.contains(target) === true ? target : null;
-    };
-    const onFocusOut = (event: FocusEvent) => {
-      if (event.relatedTarget !== null) return;
-      const target = event.target;
-      // Erst nach dem Ereignis entscheiden: verschwand das Element, bleibt es das Ziel für den Nachbarn.
-      queueMicrotask(() => {
-        if (
-          target instanceof HTMLElement &&
-          target.isConnected &&
-          lastFocusRef.current === target
-        ) {
-          lastFocusRef.current = null;
-        }
-      });
-    };
-    document.addEventListener('focusin', onFocusIn);
-    document.addEventListener('focusout', onFocusOut);
-    return () => {
-      document.removeEventListener('focusin', onFocusIn);
-      document.removeEventListener('focusout', onFocusOut);
-    };
-    // `rootRef` stammt aus `useDraftFocusRefs` und bleibt für die Lebensdauer der Seite derselbe: der
-    // Effekt läuft einmal.
-  }, [rootRef]);
-  useLayoutEffect(() => {
-    const last = lastFocusRef.current;
-    if (last === null || last.isConnected) return;
-    lastFocusRef.current = null;
-    const active = document.activeElement;
-    if (active !== null && active !== document.body) return;
-    switch (last.dataset['refocus']) {
-      case 'ticket':
-        ticketHeadingRef.current?.focus();
-        return;
-      case 'search':
-        searchInputRef.current?.focus();
-        return;
-      case 'place':
-        (placeRef.current ?? placeReadOnlyRef.current)?.focus();
-        return;
-      case 'menu':
-        menuHeadingRef.current?.focus();
-        return;
-      default:
-        return;
-    }
-    // Die Überschriften und der Ort sind Refs aus `useDraftFocusRefs`, beständig für die Lebensdauer
-    // der Seite; das Suchfeld kann die Hülle hereinreichen. Auslöser ist der Wechsel der Verbindung.
-  }, [offline, searchInputRef, ticketHeadingRef, placeRef, placeReadOnlyRef, menuHeadingRef]);
+  useRefocusAfterLoss(draftFocus, offline);
   useRevealAfterRender(rootRef, itemsState);
   const sheetOpen = sheet !== null;
   // Grenze sichtbar am Zettel, bis zur nächsten gelungenen Änderung.
@@ -939,39 +626,7 @@ function DraftPage({
   const searchAnswer = useSearchAnswer(itemsState, setSaid);
   // Einmal abgeleitet: Zeilen der Rechnung nur, wenn sie zum Zettel passen — für Namen und Beträge.
   const serverLines = matchingServerLines(preview.state, draft);
-  const labelOf = (index: number): string => {
-    const line = draft.lines[index];
-    return lineLabel(
-      line === undefined ? undefined : entries.get(line.variantId),
-      serverLines?.[index],
-      menu.state,
-    );
-  };
-  const lines: readonly TicketLine[] = draft.lines.map((line, index) => ({
-    lineId: line.lineId,
-    // Die Wahl nur mit ihrem Namen hinter Gericht und Größe (ADR 0055).
-    label: [
-      labelOf(index),
-      ...choiceNamesOf(entries.get(line.variantId)?.item, line.choiceIds, serverLines?.[index]),
-    ].join(', '),
-    quantity: line.quantity,
-    extras: [
-      ...removalsOf(
-        entries.get(line.variantId)?.item,
-        line.removedIngredientIds,
-        serverLines?.[index],
-        menu.state,
-      ),
-      ...extrasOf(
-        entries.get(line.variantId)?.item,
-        line.optionIds,
-        serverLines?.[index],
-        menu.state,
-      ),
-    ],
-    note: line.note.trim(),
-    open: openChoiceText(entries.get(line.variantId)?.item, line),
-  }));
+  const { labelOf, lines } = ticketLinesOf(draft, entries, serverLines, menu.state);
 
   const apply = (edit: DraftEdit): OrderDraft | null => {
     if (!edit.ok) {
@@ -1004,8 +659,7 @@ function DraftPage({
     setSheet({ pieces: opening.group });
   };
 
-  const sheetGroup =
-    typeof sheet === 'object' && sheet !== null && 'pieces' in sheet ? sheet.pieces : null;
+  const sheetGroup = sheetGroupOf(sheet);
   // Das gezeigte Stück: das gewählte, bei „Alle“ das erste.
   const sheetLine = sheetGroup === null ? undefined : shownPieceOf(sheetGroup);
   const sheetEntry = sheetLine === undefined ? undefined : entries.get(sheetLine.variantId);
@@ -1041,8 +695,7 @@ function DraftPage({
     labelOf,
   });
 
-  const sheetTotal =
-    typeof sheet === 'object' && sheet !== null && 'total' in sheet ? sheet.total : null;
+  const sheetTotal = sheetTotalOf(sheet);
   const manualTotal = useManualTotal({
     draft,
     preview: preview.state,
@@ -1088,8 +741,9 @@ function DraftPage({
       requestFocus(draft.submission.kind === 'editing' ? 'discard' : 'retry');
       return;
     }
-    if (typeof sheet === 'object' && sheet !== null && 'kind' in sheet) {
-      dismissCreateSheet(sheet);
+    const createSheet = createSheetOf(sheet);
+    if (createSheet !== null) {
+      dismissCreateSheet(createSheet);
       return;
     }
     requestFocus('create');
@@ -1119,7 +773,6 @@ function DraftPage({
   const locked = isLocked(draft);
   // Eine offene Pflicht-Auswahl sperrt „Weiter“ und das Anlegen (ADR 0055).
   const choiceBlock = choiceBlockText(draft.lines, (line) => entries.get(line.variantId)?.item);
-  const sending = submission.kind === 'sending';
   // Ein abgeschickter Entwurf steht immer im Schritt „Kunde“: dort stehen Hinweis und „Erneut versuchen“.
   const step: DraftStep = submission.kind === 'editing' ? draft.step : 'customer';
   // Bei Lieferung umfasst Schritt 2 auch Adresse und Ort.
@@ -1184,77 +837,25 @@ function DraftPage({
   const timeChoice = timeKnown?.key === timeKey ? timeKnown.choice : null;
   const zoneName = timeKnown?.key === timeKey ? timeKnown.zoneName : null;
   const preselectedMinutes = timeChoice?.preselected_minutes ?? null;
-  const requestedState =
-    preview.state.kind === 'ready' ? preview.state.preview.time.requested : null;
-  const preorderText = requestedText({
-    state: requestedState,
-    date: draft.time.date,
-    clock: draft.time.clock,
+  const { preorderText, preorderBlock, timeHint } = timeTextsOf({
+    time: draft.time,
+    orderType: draft.orderType,
+    when,
+    preview: preview.state,
+    preselectedMinutes,
     timezone,
-    checking: preview.state.kind === 'ready' || preview.state.kind === 'pending',
+    today,
   });
-  const preorderBlock = when === 'preorder' ? preorderText.block : null;
-  const chosenMinutes = chosenMinutesOf(draft.time, preselectedMinutes);
-  const timeHint =
-    when === 'preorder'
-      ? preorderHint(draft.time.date, draft.time.clock, today)
-      : chosenMinutes === null
-        ? null
-        : durationHint(draft.orderType, chosenMinutes);
-  const placeMissing = delivery && draft.address.place === null;
-  const unavailableLine =
-    preview.state.kind === 'ready' ? unavailableIndexOf(preview.state.preview) : null;
-  const unavailableEntry = unavailableLine === null ? undefined : draft.lines[unavailableLine];
-  const unavailableName =
-    unavailableEntry === undefined
-      ? 'Ein Artikel'
-      : (entries.get(unavailableEntry.variantId)?.item.name ?? 'Ein Artikel');
-  const block: BlockReason | null =
-    connectionReason !== null
-      ? blockOf(connectionReason)
-      : draft.lines.length === 0
-        ? blockOf(NO_ITEMS_TEXT)
-        : choiceBlock !== null
-          ? blockOf(choiceBlock)
-          : closedReason !== null
-            ? blockOf(closedReason)
-            : preorderBlock !== null
-              ? blockOf(preorderBlock)
-              : placeMissing
-                ? blockOf(PLACE_MISSING_TEXT)
-                : unavailableLine !== null
-                  ? blockOf(`${unavailableName} ist inzwischen aus. Entfernen oder ersetzen.`)
-                  : preview.state.kind === 'ready'
-                    ? deliveryBlockOf(preview.state.preview)
-                    : null;
-  const blockReason = block?.shown ?? null;
-  // Unter dem Mindestbestellwert, laut Vorschau oder letzter sicherer Ablehnung: Anlegen nur als
-  // Ausnahme. Der Hinweis am Knopf nennt den Mindestwert nur aus der Vorschau.
-  const shortfall = delivery ? minimumShortfallOf(preview.state) : null;
-  const belowMinimum =
-    canWaiveMinimum(draft) &&
-    (shortfall !== null ||
-      (submission.kind === 'editing' && submission.rejection?.error === 'below_minimum_order'));
-  // Ohne Vorschau, die den Mindestwert nennt (etwa nach einer 409 bei Vorschau „erreicht“), ohne Betrag.
-  const minimumHint = !belowMinimum
-    ? null
-    : shortfall === null
-      ? 'Unter dem Mindestbestellwert — Anlegen nur als Ausnahme.'
-      : `Unter dem Mindestbestellwert von ${formatCents(shortfall.minimumCents)} — Anlegen nur als Ausnahme.`;
-  const createHint = blockReason ?? minimumHint;
-  // Ob der Server einen Namen erwartet, sagt die Vorschau; ohne sie gilt er als erwartet (nur ein Hinweis).
-  const nameExpected =
-    preview.state.kind === 'ready' ? preview.state.preview.contact_name_expected : true;
-  // Wie im Prototyp (`empties`): bei Abholung und Lieferung fehlen Name und Rufnummer, bei
-  // Mitnehmen nur ein erwarteter Name (keine Rufnummer am Tresen), bei Lieferung auch Straße und
-  // Hausnummer. Nur ein Hinweis — „Trotzdem anlegen“ bleibt möglich.
-  const missing: readonly MissingField[] = [
-    ...(draft.orderType !== 'takeaway' && draft.customer.phone.trim() === ''
-      ? [PHONE_MISSING]
-      : []),
-    ...(nameExpected && draft.customer.name.trim() === '' ? [NAME_MISSING] : []),
-    ...(delivery ? addressGaps(draft.address).map((gap) => ADDRESS_GAP_MISSING[gap]) : []),
-  ];
+  const createFacts = createFactsOf({
+    draft,
+    preview: preview.state,
+    connectionReason,
+    choiceBlock,
+    closedReason,
+    preorderBlock,
+    itemNameOf: (variantId) => entries.get(variantId)?.item.name,
+  });
+  const { placeMissing, nameExpected, missing } = createFacts;
 
   // Nach dem Absenden ist nichts mehr zu füllen; die Felder sind dann nur lesbar.
   const emptyHintOf = (wanted: MissingField['field']): string | null =>
@@ -1262,47 +863,17 @@ function DraftPage({
 
   usePlacesFailedAnnouncement(places.state.kind, step, delivery, offline, setSaid);
 
-  const changeCustomer = (field: CustomerField, value: string) => {
-    if (locked) {
-      say(LIMIT_TEXT.locked);
-      return;
-    }
-    apply(setCustomerField(draft, field, value));
-  };
-
-  const changeWhen = (next: 'minutes' | 'preorder') => {
-    if (locked) {
-      say(LIMIT_TEXT.locked);
-      return;
-    }
-    apply(chooseWhen(draft, next, today));
-    say(next === 'preorder' ? 'Vorbestellung' : 'Dauer');
-  };
-
-  const changeMinutes = (minutes: number) => {
-    if (locked) {
-      say(LIMIT_TEXT.locked);
-      return;
-    }
-    apply(chooseMinutes(draft, minutes));
-    say(minutesLabel(minutes));
-  };
-
-  const changePreorder = (field: PreorderField, value: string) => {
-    if (locked) {
-      say(LIMIT_TEXT.locked);
-      return;
-    }
-    apply(setPreorderField(draft, field, value));
-  };
-
-  const changeAddress = (field: AddressField, value: string) => {
-    if (locked) {
-      say(LIMIT_TEXT.locked);
-      return;
-    }
-    apply(setAddressField(draft, field, value));
-  };
+  const { changeCustomer, changeWhen, changeMinutes, changePreorder, changeAddress, moreItems } =
+    customerEditsOf({
+      draft,
+      locked,
+      lockedText: LIMIT_TEXT.locked,
+      today,
+      say,
+      apply,
+      onDraftChange,
+      requestFocus,
+    });
 
   // Ein Ort ist gesetzt (gewählt oder aus einem Straßenvorschlag): das Ergebnis wird wieder angesagt,
   // auch wenn es dasselbe ist wie vorher. Eine Ansage zum alten Ort verschwindet sofort; „wird geprüft“
@@ -1348,115 +919,33 @@ function DraftPage({
     return pick.place;
   };
 
-  // „Artikel ergänzen“ (unter dem Mindestwert): zurück zu den Artikeln, Fokus ins Suchfeld.
-  const moreItems = () => {
-    if (locked) {
-      say(LIMIT_TEXT.locked);
-      return;
-    }
-    if (onDraftChange(draft, setStep(draft, 'items'))) requestFocus('search');
-  };
-
   const retryPlaces = () => {
     places.retry();
     // Der Knopf verschwindet beim Laden; die Ortsauswahl bleibt.
     placeRef.current?.focus();
   };
 
-  // Summe der Vorschau beim Absenden, für den Abgleich in der Bestätigung: eine angenommene, mit der
-  // Ausnahme auch die unter dem Mindestbestellwert (sie ist vollständig gerechnet). Bewusst die aktuelle
-  // Vorschau, nicht der beim Öffnen des Blatts festgehaltene Stand: der Body entsteht aus dem aktuellen
-  // Entwurf, und die Bestätigung vergleicht mit der Summe genau dieses Bodys.
-  const send = (text: string, waive: boolean) => {
-    const ready = preview.state.kind === 'ready' ? preview.state.preview : null;
-    const charge =
-      ready !== null && (ready.verdict.ok || (waive && shortfall !== null))
-        ? ready.quote.charge
-        : null;
-    // Zahlbar laut Vorschau: ein gesetzter Betrag nur, wenn der Server ihn in dieser Antwort nennt.
-    // Ist ein Betrag gesetzt, nennt die Vorschau ihn aber nicht (etwa unter dem Mindestwert), gibt es
-    // keinen Vergleichswert.
-    const payable =
-      ready === null || charge === null
-        ? null
-        : ready.manual_total !== null
-          ? ready.manual_total.total_cents
-          : draft.manualTotalCents === null
-            ? charge.computed_total_cents
-            : null;
-    const refused = sendDraft(payable, {
-      ...(waive ? { waiveMinimumOrder: true } : {}),
-      ...(preselectedMinutes === null ? {} : { preselectedMinutes }),
-    });
-    switch (refused) {
-      case null:
-        say(text);
-        return;
-      case 'stale':
-        setNotice(STALE_TEXT);
-        say(STALE_TEXT);
-        return;
-      // Inzwischen ohne Verbindung: nichts ging hinaus, der Knopf nennt den Grund.
-      case 'offline':
-        say(connectionReason ?? OFFLINE_REASON);
-        return;
-      // Schon vorher abgefangen und sichtbar: der Knopf ist gesperrt und nennt den Grund (leerer
-      // Zettel, Adresse), läuft gerade, ist angelegt oder vom Vortag.
-      case 'no_items':
-      case 'address':
-      case 'time':
-      case 'sending':
-      case 'created':
-      case 'carried':
-        return;
-      default: {
-        const unknown: never = refused;
-        return unknown;
-      }
-    }
-  };
-
-  const onCreate = () => {
-    if (locked) return;
-    if (connectionReason !== null) {
-      say(connectionReason);
-      return;
-    }
-    if (block !== null) {
-      say(block.said);
-      // Ist geschlossen, hilft kein Feld und keine Position: Es gibt nichts, wohin der Fokus führen könnte.
-      if (draft.lines.length === 0 || closedReason !== null) return;
-      if (preorderBlock !== null) {
-        requestFocus({ preorder: preorderText.field === 'date' ? 'date' : 'clock' });
-      } else if (placeMissing) {
-        setAddressTried(true);
-        requestFocus({ address: 'place' });
-      } else if (delivery && previewRejectsPlace(preview.state)) {
-        requestFocus({ address: 'place' });
-      } else if (unavailableEntry !== undefined) {
-        // Wie bei einer Ablehnung der Position: zu den Artikeln, Fokus auf die Position.
-        goToStep('items', { line: unavailableEntry.lineId });
-      }
-      return;
-    }
-    if (belowMinimum || missing.length > 0) {
-      setSheet({ kind: 'create', belowMinimum, shortfall, missing });
-      return;
-    }
-    send('Bestellung wird angelegt …', false);
-  };
-
-  // Der Anlegen-Knopf bleibt während des Sendens stehen (beschäftigt): ein bleibendes Fokusziel.
-  const retry = () => {
-    // Ohne gesicherte Verbindung nichts senden; nach der Rückkehr nur auf ausdrücklichen Tipp (ADR 0043).
-    if (connectionReason !== null) {
-      say(connectionReason);
-      return;
-    }
-    requestFocus('create');
-    // Der abgeschickte Body geht unverändert noch einmal hinaus, mit oder ohne Ausnahme.
-    send('Bestellung wird erneut angelegt …', false);
-  };
+  const { onCreate, retry, sheetActionsOf } = createActionsOf({
+    draft,
+    preview: preview.state,
+    facts: createFacts,
+    locked,
+    connectionReason,
+    closedReason,
+    preorderBlock,
+    preorderField: preorderText.field,
+    preselectedMinutes,
+    sendDraft,
+    say,
+    setNotice,
+    requestFocus,
+    setAddressTried,
+    setSheet,
+    goToStep,
+    moreItems,
+    backToFill,
+    dismissCreateSheet,
+  });
 
   // „Eingabe verwerfen“ wie „Abbrechen“ im Prototyp: eine leere Eingabe ohne Rückfrage, sonst mit.
   const askDiscard = () => {
@@ -1486,36 +975,8 @@ function DraftPage({
     );
   }
 
-  // Hinweis nach der Rückkehr für eine Eingabe, die während der Störung offen war; er hängt am Knopf.
-  const outageText =
-    !openDuringOutage || offline
-      ? null
-      : submission.kind === 'locked'
-        ? BACK_ONLINE_LOCKED_TEXT
-        : submission.kind === 'editing' && hasContent(draft)
-          ? OPEN_DURING_OUTAGE_TEXT
-          : null;
+  const outageText = outageTextOf(draft, openDuringOutage, offline);
   const rejection = submission.kind === 'editing' ? submission.rejection : null;
-  const alert =
-    submission.kind === 'locked' ? (
-      <LockNote
-        reason={submission.reason}
-        carriedFrom={draft.carriedFrom}
-        connectionReason={connectionReason}
-        createWhyId={createWhyId}
-        outageText={outageText}
-        outageId={outageId}
-        retryRef={retryRef}
-        onRetry={retry}
-        onShowOverview={onShowOverview}
-        onDiscard={() => setSheet('discard')}
-      />
-    ) : null;
-  // Sichere Ablehnung: höflich (Status), damit sie beim Korrigieren nicht erneut dringend vorgelesen wird.
-  const rejectionNote =
-    rejection === null ? null : (
-      <RejectionNote reason={rejectionReason(rejection, when === 'preorder')} />
-    );
 
   const phoneField =
     draft.orderType === 'takeaway' ? null : (
@@ -1529,7 +990,6 @@ function DraftPage({
       />
     );
 
-  const unavailable = blockReason !== null || sending;
   const lockKnownAtMount = lockKeyAtMount !== null && outcomeKey === lockKeyAtMount;
   const next = () => {
     if (choiceBlock !== null) {
@@ -1539,30 +999,22 @@ function DraftPage({
     goToStep('customer', 'step');
   };
   const actions = (
-    <TicketActions
-      alert={alert}
-      lockKnownAtMount={lockKnownAtMount}
-      rejectionNote={rejectionNote}
+    <DraftActions
+      draft={draft}
       step={step}
-      submissionKind={submission.kind}
-      carriedFrom={draft.carriedFrom}
       choiceBlock={choiceBlock}
-      nextWhyId={nextWhyId}
-      nextLabel={stepLabel('customer', draft.orderType)}
-      onNext={next}
       connectionReason={connectionReason}
-      createWhyId={createWhyId}
-      blockReason={blockReason}
-      minimumHint={minimumHint}
-      createRef={createRef}
-      unavailable={unavailable}
-      sending={sending}
-      createDescribedBy={describedBy(
-        createHint === null ? null : createWhyId,
-        outageText === null ? null : outageId,
-      )}
+      outageText={outageText}
+      ids={{ createWhyId, nextWhyId, outageId }}
+      focus={draftFocus}
+      facts={createFacts}
+      rejectionText={rejection === null ? null : rejectionReason(rejection, when === 'preorder')}
+      lockKnownAtMount={lockKnownAtMount}
+      onRetry={retry}
+      onShowOverview={onShowOverview}
+      onDiscardLocked={() => setSheet('discard')}
+      onNext={next}
       onCreate={onCreate}
-      discardRef={discardRef}
       onAskDiscard={askDiscard}
     />
   );
@@ -1626,74 +1078,46 @@ function DraftPage({
                 onChoiceSheet={(group) => setSheet({ pieces: group })}
               />
             ) : (
-              <CustomerStep
-                {...(draft.orderType === 'delivery'
-                  ? {
-                      orderType: 'delivery',
-                      address: (
-                        <DeliveryAddressSection
-                          api={api}
-                          onSessionExpired={onSessionExpired}
-                          onStreetPick={pickStreet}
-                          address={draft.address}
-                          places={places.state}
-                          preview={preview.state}
-                          locked={locked}
-                          errors={addressErrorsOf(rejection, addressTried && placeMissing)}
-                          emptyHints={{
-                            street: emptyHintOf('street'),
-                            houseNumber: emptyHintOf('houseNumber'),
-                          }}
-                          streetRef={streetRef}
-                          houseNumberRef={houseNumberRef}
-                          floorRef={floorRef}
-                          placeRef={placeRef}
-                          placeReadOnlyRef={placeReadOnlyRef}
-                          onFieldChange={changeAddress}
-                          onPlaceChange={choosePlace}
-                          onRetryPlaces={retryPlaces}
-                          onMoreItems={moreItems}
-                          offline={offline}
-                          closed={
-                            when === 'preorder'
-                              ? preview.state.kind === 'ready' && !preview.state.preview.quote.open
-                              : nextOpening !== null
-                          }
-                        />
-                      ),
-                    }
-                  : { orderType: draft.orderType })}
-                customer={draft.customer}
-                time={
-                  <TimeSection
-                    orderType={draft.orderType}
-                    time={draft.time}
-                    when={when}
-                    choice={timeChoice}
-                    zoneName={zoneName}
-                    closedText={
-                      nextOpening === null
-                        ? null
-                        : closedDetailText(nextOpening.reopensAt, timezone, now())
-                    }
-                    preorderText={preorderText}
-                    today={today}
-                    locked={locked}
-                    dateRef={preorderDateRef}
-                    clockRef={preorderClockRef}
-                    onWhen={changeWhen}
-                    onMinutes={changeMinutes}
-                    onPreorderField={changePreorder}
-                  />
-                }
-                nameOptional={!nameExpected}
+              <CustomerPanel
+                api={api}
+                onSessionExpired={onSessionExpired}
+                draft={draft}
+                places={places.state}
+                preview={preview.state}
                 locked={locked}
-                errors={fieldErrorsOf(rejection)}
-                nameEmptyHint={emptyHintOf('name')}
-                headingRef={stepHeadingRef}
-                nameRef={nameRef}
-                noteRef={noteRef}
-                onChange={changeCustomer}
+                offline={offline}
+                when={when}
+                closedNow={nextOpening !== null}
+                addressErrors={addressErrorsOf(rejection, addressTried && placeMissing)}
+                fieldErrors={fieldErrorsOf(rejection)}
+                emptyHints={{
+                  street: emptyHintOf('street'),
+                  houseNumber: emptyHintOf('houseNumber'),
+                  name: emptyHintOf('name'),
+                }}
+                focus={draftFocus}
+                time={{
+                  choice: timeChoice,
+                  zoneName,
+                  closedText:
+                    nextOpening === null
+                      ? null
+                      : closedDetailText(nextOpening.reopensAt, timezone, now()),
+                  preorderText,
+                  today,
+                }}
+                nameOptional={!nameExpected}
+                edits={{
+                  onStreetPick: pickStreet,
+                  onAddressField: changeAddress,
+                  onPlaceChange: choosePlace,
+                  onRetryPlaces: retryPlaces,
+                  onMoreItems: moreItems,
+                  onWhen: changeWhen,
+                  onMinutes: changeMinutes,
+                  onPreorderField: changePreorder,
+                  onCustomerField: changeCustomer,
+                }}
               />
             )}
           </div>
@@ -1727,76 +1151,20 @@ function DraftPage({
           actions={actions}
         />
       </div>
-      {/* Eigener `key` je Blatt: Rückfrage und Verwerfen stehen an derselben Stelle; ein neues Blatt
-          wird neu eingehängt, der Fokus geht auf seine Überschrift. */}
-      {typeof sheet === 'object' && sheet !== null && 'kind' in sheet ? (
-        <CreateSheetView
-          key="create"
-          sheet={sheet}
-          onConfirm={() => {
-            setSheet(null);
-            requestFocus('create');
-            send('Bestellung wird angelegt …', sheet.belowMinimum);
-          }}
-          onBack={() => {
-            setSheet(null);
-            const first = sheet.missing[0];
-            if (first === undefined) moreItems();
-            else backToFill(first);
-          }}
-          onDismiss={() => {
-            setSheet(null);
-            dismissCreateSheet(sheet);
-          }}
-        />
-      ) : sheetGroup !== null && sheetLine !== undefined && sheetEntry !== undefined ? (
-        <PositionSheet
-          // Je Gericht ein Blatt: Beim Stückwechsel bleibt es eingehängt, Fokus und Tipp-Schutz bleiben. Die
-          // Berührung gilt nicht für das nächste Gericht, dazwischen ist das Blatt zu.
-          key={sheetGroup.itemId}
-          item={sheetEntry.item}
-          variant={sheetEntry.variant}
-          categoryName={menuItems.get(sheetEntry.item.id)?.categoryName ?? ''}
-          group={sheetGroup}
-          line={sheetLine}
-          preview={preview.state}
-          amounts={pieceAmountsOf(
-            draft,
-            sheetGroup,
-            serverLines,
-            preview.state.kind === 'ready' && preview.state.preview.quote.goods.ok
-              ? preview.state.preview.quote.goods.item_totals
-              : [],
-          )}
-          notice={notice}
-          {...positionSheet}
-        />
-      ) : sheetTotal !== null ? (
-        <ManualTotalSheet
-          key="total"
-          initialCents={sheetTotal.payableCents}
-          withDeliveryFee={sheetTotal.deliveryFeeCents !== null}
-          facts={manualTotal.current}
-          sumState={manualTotal.sumState}
-          isSet={draft.manualTotalCents !== null}
-          onApply={manualTotal.apply}
-          onRevert={manualTotal.revert}
-          onDismiss={manualTotal.dismiss}
-        />
-      ) : sheet === 'discard' ? (
-        <DiscardSheet
-          key="discard"
-          draft={draft}
-          onConfirm={() => {
-            setSheet(null);
-            onDiscard();
-          }}
-          onBack={() => {
-            setSheet(null);
-            requestFocus(submission.kind === 'editing' ? 'discard' : 'retry');
-          }}
-        />
-      ) : null}
+      <DraftSheets
+        sheet={sheet}
+        draft={draft}
+        preview={preview.state}
+        serverLines={serverLines}
+        notice={notice}
+        menuItems={menuItems}
+        pieces={{ group: sheetGroup, line: sheetLine, entry: sheetEntry, handlers: positionSheet }}
+        manualTotal={manualTotal}
+        createSheetActionsOf={sheetActionsOf}
+        setSheet={setSheet}
+        requestFocus={requestFocus}
+        onDiscard={onDiscard}
+      />
       <AnnouncementRegions said={said} menuText={menuText} sumText={sumText} />
     </div>
   );
@@ -1811,57 +1179,4 @@ function outcomeKeyOf(draft: OrderDraft): string | null {
     return `locked:${submission.attempt}:${submission.sends}:${submission.reason}`;
   }
   return openRejectionKey(draft);
-}
-
-// Die eine Rückfrage vor dem Anlegen; liest nur den beim Öffnen festgehaltenen Inhalt.
-function CreateSheetView({
-  sheet,
-  onConfirm,
-  onBack,
-  onDismiss,
-}: {
-  readonly sheet: CreateSheet;
-  readonly onConfirm: () => void;
-  readonly onBack: () => void;
-  readonly onDismiss: () => void;
-}) {
-  const { belowMinimum, shortfall, missing } = sheet;
-  return (
-    <ConfirmSheet
-      title={createSheetTitle(belowMinimum, missing.length)}
-      confirmLabel="Trotzdem anlegen"
-      backLabel={missing.length > 0 ? 'Zurück zum Ausfüllen' : 'Artikel ergänzen'}
-      onConfirm={onConfirm}
-      onBack={onBack}
-      // Mit dem Mindestwert hat der Nebenknopf eine eigene Wirkung; Escape und Schleier schließen
-      // dann nur. Fehlen nur Angaben, wirken sie wie „Zurück zum Ausfüllen“ (wie bisher).
-      {...(belowMinimum ? { onDismiss } : {})}
-    >
-      {/* `role="list"`: Safari mit VoiceOver lässt eine Liste mit `list-style: none` sonst als Liste
-          fallen; das Tablet der Annahme kann ein iPad sein. */}
-      {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- siehe Kommentar oben (Safari/VoiceOver) */}
-      <ul className="empty-list" role="list">
-        {belowMinimum ? (
-          <li>
-            <NoteIcon />
-            <span>
-              {shortfall === null
-                ? 'Unter dem Mindestbestellwert.'
-                : `Unter dem Mindestbestellwert: ${shortfallText(shortfall.shortfallCents, shortfall.minimumCents)}.`}
-            </span>
-          </li>
-        ) : null}
-        {missing.map(({ field, text }) => (
-          <li key={field}>
-            <NoteIcon />
-            <span>{text}</span>
-          </li>
-        ))}
-      </ul>
-      {belowMinimum ? <p className="sheet__hint">{MINIMUM_SHEET_TEXT}</p> : null}
-      {missing.some(({ field }) => isAddressGap(field)) ? (
-        <p className="sheet__hint">{ADDRESS_GAP_SHEET_TEXT}</p>
-      ) : null}
-    </ConfirmSheet>
-  );
 }

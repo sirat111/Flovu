@@ -8,6 +8,7 @@ import type {
 import { formatClock } from '../orders/format';
 import { minutesLabel } from './delivery-format';
 import type { DraftTime, DraftWhen } from './order-draft';
+import type { OrderPreviewState } from './use-order-preview';
 
 // Zeit auf „Neue Bestellung“ in Wörtern (Prototyp annahme-bestellung, `preStatus`). Ob die Wunschzeit geht, sagt
 // nur der Server; hier wird es nur benannt, in der Zeitzone des Restaurants. Die Uhr kommt herein.
@@ -179,4 +180,42 @@ export function whenOf(time: DraftTime, closedNow: boolean): DraftWhen {
 
 export function chosenMinutesOf(time: DraftTime, preselected: number | null): number | null {
   return time.minutes ?? preselected;
+}
+
+// Texte zur Zeit auf der Seite „Neue Bestellung“: was zur Wunschzeit einer Vorbestellung gilt, ob das die
+// Anlage sperrt, und der Hinweis zur Zeit am Zettel (Wunschzeit oder Dauer).
+export function timeTextsOf({
+  time,
+  orderType,
+  when,
+  preview,
+  preselectedMinutes,
+  timezone,
+  today,
+}: {
+  readonly time: DraftTime;
+  readonly orderType: OrderType;
+  readonly when: DraftWhen;
+  readonly preview: OrderPreviewState;
+  readonly preselectedMinutes: number | null;
+  readonly timezone: string;
+  readonly today: string;
+}) {
+  const requestedState = preview.kind === 'ready' ? preview.preview.time.requested : null;
+  const preorderText = requestedText({
+    state: requestedState,
+    date: time.date,
+    clock: time.clock,
+    timezone,
+    checking: preview.kind === 'ready' || preview.kind === 'pending',
+  });
+  const preorderBlock = when === 'preorder' ? preorderText.block : null;
+  const chosenMinutes = chosenMinutesOf(time, preselectedMinutes);
+  const timeHint =
+    when === 'preorder'
+      ? preorderHint(time.date, time.clock, today)
+      : chosenMinutes === null
+        ? null
+        : durationHint(orderType, chosenMinutes);
+  return { preorderText, preorderBlock, timeHint };
 }
