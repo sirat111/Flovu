@@ -1,6 +1,7 @@
 // Prototyp K10 · Annahme · Heute (AP-044, Sirat 2026-10-19). Alle Bestellungen des Geschäftstags, auch
 // erledigte: Anzahlen als Filter, Suche (Nummer, Name, Straße, Ende der Rufnummer), Bestellart, Liste neueste
 // zuerst (Tablet quer als Tabelle), Detailblatt mit Verlauf. Bearbeitet wird in der Übersicht; „Heute“ zeigt.
+// Einzige Aktion im Blatt: Ausdrucken (FA-06 4d), je Exemplar. Sie ändert nichts an der Bestellung.
 // Keine Tagessumme für die Annahme (Sirat 2026-10-19): Summen gehören in den Tagesabschluss des Inhabers.
 // Das Suchfeld wird nur einmal gezeichnet (Cursor und Bildschirmtastatur bleiben); der Rest neu.
 (function () {
@@ -20,6 +21,15 @@
     ['adresseunvollstaendig', 'Adresse · beendet 0402'],
     ['adresseluecken', 'Adresse · alle Lücken'],
     ['unvollstaendig', 'Bestellung nicht anzeigbar'],
+    ['druckliefer', 'Drucken · Lieferung 0410'],
+    ['druckabhol', 'Drucken · Abholung 0411'],
+    ['drucklaeuft', 'Drucken · läuft'],
+    ['druckok', 'Drucken · gedruckt'],
+    ['druckpapier', 'Drucken · Papier leer'],
+    ['drucknetz', 'Drucken · Drucker antwortet nicht'],
+    ['druckquitt', 'Drucken · nicht quittiert 0418'],
+    ['druckstorno', 'Drucken · storniert 0409'],
+    ['druckoffline', 'Drucken · offline'],
   ];
   const params = new URLSearchParams(location.search);
   const preset = params.get('state') || 'normal';
@@ -50,7 +60,12 @@
     amended: (live && readJson('fluvo-amended')) || {},
     minutes: {},
   };
-  const dataState = ['leer', 'offline', 'adresseluecken'].includes(preset) ? preset : 'normal';
+  const dataState =
+    preset === 'druckoffline'
+      ? 'offline'
+      : ['leer', 'offline', 'adresseluecken'].includes(preset)
+        ? preset
+        : 'normal';
   const v = window.fluvoData.getView(dataState, ov);
   const staff = { ...v.staff, ...((live && readJson('fluvo-staff')) || {}) };
 
@@ -103,8 +118,72 @@
         adresseoffen: '0428',
         adressenachgetragen: '0406',
         adresseunvollstaendig: '0402',
+        druckliefer: '0410',
+        druckabhol: '0411',
+        drucklaeuft: '0410',
+        druckok: '0410',
+        druckpapier: '0410',
+        drucknetz: '0410',
+        druckquitt: '0418',
+        druckstorno: '0409',
+        druckoffline: '0410',
       }[preset] ?? null,
+    prints: {},
+    printLog: {},
   };
+
+  // Ausdrucken (FA-06 4d). Lieferung zwei Exemplare, einzeln wählbar, nie beide auf einmal (FA-06-T9, ADR 0008).
+  const copiesOf = (o) =>
+    o.order_type === 'delivery'
+      ? [
+          { key: 'station', label: 'Station', action: 'Station drucken', inHistory: ' Station' },
+          {
+            key: 'fahrer_kunde',
+            label: 'Fahrer/Kunde',
+            action: 'Fahrer/Kunde drucken',
+            inHistory: ' Fahrer/Kunde',
+          },
+        ]
+      : [{ key: 'single', label: 'Bon', action: 'Bon drucken', inHistory: '' }];
+  const PRINT_FAULTS = {
+    paper: { cause: 'Papier leer', fix: 'Papier einlegen, dann noch einmal drucken.' },
+    noanswer: {
+      cause: 'Drucker antwortet nicht',
+      fix: 'Strom und Netzkabel prüfen, dann noch einmal drucken.',
+    },
+  };
+  // Geht es gerade nicht, bleibt der Knopf antippbar und nennt den Grund. Eine KI-Bestellung druckt nicht vor
+  // dem Quittieren (FA-06), und eine stornierte hat keinen Bon mehr (ADR 0009).
+  const printBlocked = (o) => {
+    if (!v.online) return 'Keine Verbindung. Drucken geht wieder, sobald die Verbindung zurück ist.';
+    if (o.status === 'cancelled')
+      return 'Storniert, deshalb kein Bon. Die Küche könnte ihn für eine offene Bestellung halten.';
+    if (o.needsAck && !o.printedWithoutAck)
+      return 'Noch nicht quittiert. Der Bon druckt von selbst, sobald die Bestellung in der Übersicht quittiert ist.';
+    return null;
+  };
+  // Die Bestätigung des Druckers zählt, nicht das Antippen. Eine Zeile je Auftrag im Verlauf, nie Personendaten.
+  const setPrint = (no, copy, state, fault) => {
+    const order = all.find((x) => x.order_number === no);
+    const c = copiesOf(order).find((x) => x.key === copy);
+    const job = (ui.prints[no] ??= {});
+    const log = (ui.printLog[no] ??= []);
+    const text = {
+      pending: `Nachdruck${c.inHistory} angefordert · ${staff.name}`,
+      printed: `Nachdruck${c.inHistory} gedruckt · ${staff.name}`,
+      failed: `Nachdruck${c.inHistory} nicht gedruckt, ${PRINT_FAULTS[fault]?.cause} · ${staff.name}`,
+    }[state];
+    if (state === 'pending' || !job[copy]) log.push({ copy, atLabel: v.nowLabel, text });
+    else log.findLast((e) => e.copy === copy).text = text;
+    job[copy] = { state, fault, atLabel: v.nowLabel };
+  };
+  const printSeed = {
+    drucklaeuft: ['pending'],
+    druckok: ['printed'],
+    druckpapier: ['failed', 'paper'],
+    drucknetz: ['failed', 'noanswer'],
+  }[preset];
+  if (printSeed) setPrint('0410', 'station', ...printSeed);
   // Nur lesen: offen als Aufforderung, beendet neutral. Nachgetragen wird in der Übersicht.
   const addressFlag = (o) =>
     o.addressPending
@@ -147,6 +226,7 @@
         ? ''
         : `<div class="notes"><div class="note note--error" role="status">${I('offline')}<div><b>Keine Verbindung</b><span>Angezeigt ist der Stand von 19:41. Neue Bestellungen auf Papier aufnehmen.</span></div></div></div>`
     }
+    <div class="notes print-alerts" id="r-print-alerts"></div>
     <main class="day" id="day">
       ${
         // Unvollständig gespeichert (ADR 0041, Ergänzung 2026-11-10): ohne Nummer und Daten, nur was zu tun ist. Die
@@ -183,6 +263,25 @@
   say.setAttribute('aria-live', 'polite');
   say.className = 'visually-hidden';
   root.after(say);
+  // Druckmeldungen in eigenen Regionen, unabhängig vom Such-Puffer: Stand als Status, Störung als Alarm.
+  const liveRegion = (attr, value) => {
+    const el = document.createElement('div');
+    el.setAttribute(attr, value);
+    el.setAttribute('aria-atomic', 'true');
+    el.className = 'visually-hidden';
+    say.after(el);
+    return el;
+  };
+  const printStatus = liveRegion('role', 'status');
+  const alarm = liveRegion('role', 'alert');
+  // Erst leeren, dann setzen: Gleicher Text würde sonst nicht erneut angesagt.
+  let printTimer;
+  const tellPrint = (msg, region = printStatus) => {
+    clearTimeout(printTimer);
+    printStatus.textContent = '';
+    alarm.textContent = '';
+    printTimer = setTimeout(() => (region.textContent = msg), 60);
+  };
   let sayTimer;
   const announce = (msg) => {
     clearTimeout(sayTimer);
@@ -239,6 +338,75 @@
       </table>`;
   };
 
+  const jobOf = (o, c) => ui.prints[o.order_number]?.[c.key];
+  const printLabel = (o, c) =>
+    jobOf(o, c)?.state === 'pending' ? `${c.label} wird gedruckt` : c.action;
+  const printNotesHtml = (o) =>
+    copiesOf(o)
+      .map((c) => {
+        const job = jobOf(o, c);
+        if (job?.state === 'printed')
+          return `<div class="note note--info">${I('check')}<div><b>${c.label} gedruckt</b><span>${job.atLabel}, vom Drucker bestätigt.</span></div></div>`;
+        if (job?.state === 'failed') {
+          const f = PRINT_FAULTS[job.fault];
+          return `<div class="note note--error">${I('alert')}<div><b>${c.label} nicht gedruckt</b><span>${f.cause}. ${f.fix}</span></div></div>`;
+        }
+        return '';
+      })
+      .join('');
+  const historyHtml = (o) =>
+    [...o.history, ...(ui.printLog[o.order_number] ?? [])]
+      .map((h) => `<li><time>${h.atLabel}</time><span>${esc(h.text)}</span></li>`)
+      .join('');
+  const printHtml = (o) => {
+    const copies = copiesOf(o);
+    const blocked = printBlocked(o);
+    const buttons = copies.map((c) => {
+      const pending = jobOf(o, c)?.state === 'pending';
+      const attrs = blocked
+        ? ' aria-disabled="true" aria-describedby="print-why"'
+        : pending
+          ? ' aria-disabled="true" aria-busy="true"'
+          : '';
+      return `<button type="button" class="btn" data-act="print" data-no="${o.order_number}" data-copy="${c.key}" data-focus-key="print-${c.key}"${attrs}>${I('printer')}<span>${printLabel(o, c)}</span></button>`;
+    });
+    return `
+        <section class="print" aria-labelledby="h-print">
+          <h3 class="form__title" id="h-print">Ausdrucken ${gapTag('Druck-Modul fehlt: Druckaufträge, CloudPRNT am Star TSP143IV, Ereignis „Nachdruck“.')}</h3>
+          ${blocked ? `<p class="blocked" id="print-why">${esc(blocked)}</p>` : copies.length > 1 ? '<p class="sheet__hint">Nur das getippte Exemplar kommt aus dem Drucker.</p>' : ''}
+          <div class="print__copies">${buttons.join('')}</div>
+          <div class="print__notes">${printNotesHtml(o)}</div>
+        </section>`;
+  };
+  // Druckstand im offenen Blatt: nur Knopf, Hinweis und Verlauf ändern. Das Blatt bleibt stehen, damit Fokus
+  // und Rollposition nicht springen und der Vorleser den Dialog nicht neu ansagt.
+  const refreshPrint = (o) => {
+    const sheet = $('r-sheet');
+    for (const c of copiesOf(o)) {
+      const b = sheet.querySelector(`[data-copy="${c.key}"]`);
+      b.querySelector('span').textContent = printLabel(o, c);
+      const pending = jobOf(o, c)?.state === 'pending';
+      for (const attr of ['aria-disabled', 'aria-busy'])
+        if (pending) b.setAttribute(attr, 'true');
+        else b.removeAttribute(attr);
+    }
+    sheet.querySelector('.print__notes').innerHTML = printNotesHtml(o);
+    sheet.querySelector('.history').innerHTML = historyHtml(o);
+    lastSheet = sheetHtml();
+  };
+  // Eine Störung bleibt sichtbar, auch wenn das Blatt längst zu ist (FA-06 4a).
+  const printAlertsHtml = () =>
+    all
+      .flatMap((o) =>
+        copiesOf(o)
+          .filter((c) => jobOf(o, c)?.state === 'failed')
+          .map((c) => {
+            const f = PRINT_FAULTS[jobOf(o, c).fault];
+            return `<div class="note note--error">${I('alert')}<div><b>Bestellung ${o.order_number}: ${c.label} nicht gedruckt</b><span>${f.cause}. ${f.fix}</span></div><div class="note__acts"><button type="button" class="btn" data-act="open" data-no="${o.order_number}" data-focus-key="alert-${o.order_number}-${c.key}">Ansehen</button></div></div>`;
+          }),
+      )
+      .join('');
+
   const sheetHtml = () => {
     const o = all.find((x) => x.order_number === ui.selected);
     if (!o) return '';
@@ -251,9 +419,10 @@
           <button type="button" class="btn sheet__close" data-act="close" data-focus-key="close">Schließen</button>
         </div>
         <p class="st ${st.cls}">${esc(st.word)}<small>${o.typeLabel}${o.channel === 'voice' ? ' · KI' : ' · von Hand'} · ${esc(st.sub)}</small></p>
+        ${printHtml(o)}
         <section aria-labelledby="h-history">
           <h3 class="form__title" id="h-history">Verlauf</h3>
-          <ol class="history">${o.history.map((h) => `<li><time>${h.atLabel}</time><span>${esc(h.text)}</span></li>`).join('')}</ol>
+          <ol class="history">${historyHtml(o)}</ol>
         </section>
         <ul class="lines" aria-label="Positionen">
           ${o.items.map((i) => `<li><span>${i.quantity}×</span><span>${esc(i.item_number)} ${esc(i.item_name_snapshot)}${i.variant_name_snapshot ? `, ${esc(i.variant_name_snapshot)}` : ''}${i.optionsLabel ? `<small>${esc(i.optionsLabel)}</small>` : ''}${i.note ? `<small class="itemnote">Notiz: ${esc(i.note)}</small>` : ''}</span><span>${i.lineLabel}</span></li>`).join('')}
@@ -283,6 +452,7 @@
     $('r-filters').innerHTML = filtersHtml();
     $('r-types').innerHTML = typesHtml();
     $('r-list').innerHTML = listHtml();
+    $('r-print-alerts').innerHTML = printAlertsHtml();
     root.querySelector('.search__clear').hidden = !ui.q;
     const sheet = sheetHtml();
     if (sheet !== lastSheet) $('r-sheet').innerHTML = lastSheet = sheet;
@@ -317,6 +487,34 @@
       announce(countWords(shown().length));
     } else if (act === 'open') openSheet(no);
     else if (act === 'close') closeSheet();
+    else if (act === 'print') {
+      const o = all.find((x) => x.order_number === no);
+      const copy = copiesOf(o).find((c) => c.key === el.dataset.copy);
+      const blocked = printBlocked(o);
+      if (blocked) return tellPrint(blocked);
+      // Doppeltipp: Solange der Auftrag läuft, entsteht kein zweiter.
+      if (jobOf(o, copy)?.state === 'pending') return tellPrint(`${copy.label} wird gerade gedruckt`);
+      // Prototyp: In den Störungs-Zuständen scheitert der erste Versuch je Exemplar, „noch einmal“ gelingt.
+      const fault =
+        jobOf(o, copy)?.state === 'failed'
+          ? null
+          : { druckpapier: 'paper', drucknetz: 'noanswer' }[preset];
+      setPrint(no, copy.key, 'pending');
+      refreshPrint(o);
+      tellPrint(`Bestellung ${no}: ${copy.label} wird gedruckt`);
+      // Prototyp: Der Drucker antwortet nach kurzer Zeit. Im Vorführ-Zustand „läuft“ bleibt es dabei.
+      if (preset !== 'drucklaeuft')
+        setTimeout(() => {
+          setPrint(no, copy.key, fault ? 'failed' : 'printed', fault);
+          // Blatt inzwischen zu oder eine andere Bestellung offen: Die Liste trägt die Störung.
+          if (ui.selected === no) refreshPrint(o);
+          paint();
+          if (fault) {
+            const f = PRINT_FAULTS[fault];
+            tellPrint(`Bestellung ${no}: ${copy.label} nicht gedruckt. ${f.cause}. ${f.fix}`, alarm);
+          } else tellPrint(`Bestellung ${no}: ${copy.label} gedruckt`);
+        }, 1400);
+    }
     else if (act === 'clear') {
       ui.q = '';
       input.value = '';
