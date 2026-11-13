@@ -63,7 +63,6 @@ import {
 import {
   ARCHIVE_ASK_KEY,
   ItemSheet,
-  LAST_PRICE,
   SAVE_KEY,
   type ItemDraft,
   type ItemPlan,
@@ -71,8 +70,10 @@ import {
 } from './ItemSheet';
 import { WITHOUT_ALLERGENS } from './legal-text';
 import { LegalSheet } from './LegalSheet';
+import { GONE, PAGE_TITLE_KEY } from './menu-page';
 import { BUSY_WHY, listText, NEXT_CALL, pricesText } from './menu-text';
 import { NewItemSheet } from './NewItemSheet';
+import { useItemPlan } from './use-item-plan';
 import './owner.css';
 
 // Seite „Speisekarte“ des Inhaberbereichs, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4; Prototyp
@@ -86,12 +87,8 @@ import './owner.css';
 const OFFLINE_WHY = 'Keine Verbindung: Ändern geht erst wieder mit Verbindung.';
 const DEGRADED_WHY = 'Server gestört: Ändern geht erst wieder, wenn der Server antwortet.';
 const SAVED_SUFFIX = 'Gilt ab sofort für neue Bestellungen.';
-const GONE = 'Das gibt es nicht mehr. Die Liste ist neu geladen.';
-const SIZE_GONE =
-  'Diese Größe oder ein Extra gibt es nicht mehr. Die Preise sind neu geladen, bitte prüfen.';
 const NO_CATEGORY_WHY =
   'Es gibt noch keine Kategorie, in die ein Artikel kommen kann. Erst unter „Kategorien“ eine anlegen.';
-const PAGE_TITLE_KEY = 'page-title';
 const NEW_ITEM_KEY = 'new-item';
 const CATEGORIES_KEY = 'categories';
 
@@ -99,40 +96,8 @@ interface SizesOf {
   readonly id: string;
   readonly name: string;
 }
-const STALE =
-  'Allergene oder Steuersatz hat inzwischen jemand geändert. Bitte prüfen und noch einmal speichern.';
-const MOVE_STALE =
-  'Die Größen haben sich inzwischen geändert. Bitte die Kategorie noch einmal wählen und speichern.';
 const PRICE_GONE =
   'Diese Größe oder ein Extra gibt es nicht mehr. Die Liste ist neu geladen, bitte prüfen.';
-
-type PlanStep = 'details' | 'prices' | 'assign' | 'added' | 'extras' | 'removed' | 'legal';
-const STEPS: readonly PlanStep[] = [
-  'details',
-  'prices',
-  'assign',
-  'added',
-  'extras',
-  'removed',
-  'legal',
-];
-
-interface PlanOutcome {
-  readonly status: ItemCommandOutcome['status'];
-  // `null`: alles angekommen.
-  readonly failedAt: PlanStep | null;
-  readonly outcome: ItemCommandOutcome;
-}
-
-// `backToItem`: Die Ablehnung gehört ans Blatt des Gerichts (Nummer vergeben, Stand inzwischen geändert), nicht an die
-// Warnung.
-type PlanFailure = SaveFailure & { readonly backToItem: boolean };
-
-function sheetFailureOf(failure: PlanFailure): SaveFailure {
-  return failure.field === 'move'
-    ? { field: 'move', categoryId: failure.categoryId, dropped: failure.dropped }
-    : { field: failure.field, text: failure.text };
-}
 
 // Blatt „Preis eintragen“ eines abgenommenen Gerichts; `formId` unterscheidet ein später geöffnetes vom gesendeten.
 interface PriceSheet {
@@ -591,239 +556,20 @@ export function OwnerShell({
     void load();
   };
 
-  // Schickt, was `Speichern` geplant hat, der Reihe nach: Name/Nummer/Kategorie, Preise, Aufpreise der Extras,
-  // Allergene und Steuersatz. Die erste Ablehnung hält an; was davor ankam, gilt. Wiederholen ist ungefährlich:
-  // Angekommenes meldet `changed: false`. Die Aufpreise eines Extras zählen als ein Schritt; scheitert ein späteres
-  // Extra, zeigt die neue Lesung, was davor ankam.
-  const sendPlan = async (item: OrderingMenuItem, plan: ItemPlan): Promise<PlanFailure | null> => {
-    const { details, prices, added, removed, assign, extras, legal } = plan;
-    const result = await runItem(item.id, async (): Promise<PlanOutcome> => {
-      const sends: [PlanStep, () => Promise<ItemCommandOutcome>][] = [];
-      if (details !== null) sends.push(['details', () => api.changeDetails(item.id, details)]);
-      if (prices.length > 0) {
-        sends.push(['prices', () => api.changePrices(item.id, { variant_prices: [...prices] })]);
-      }
-      // Erst der Preis, dann wird er Preis der Größe (dieselbe Zeile, ADR 0054 Nachtrag).
-      if (assign !== null) sends.push(['assign', () => api.assignPriceSize(item.id, assign)]);
-      // Reihenfolge (ADR 0054): erst neue Größenpreise samt ihren Aufpreisen, dann geänderte Aufpreise der übrigen
-      // Größen, entfernt wird zuletzt. So steht das Gericht zwischendurch nie ohne Preis da (`last_price`).
-      for (const body of added) {
-        sends.push([
-          'added',
-          async () => {
-            const outcome = await api.setSizePrice(item.id, body);
-            return outcome.status === 'ok' ? { status: 'ok', changed: outcome.changed } : outcome;
-          },
-        ]);
-      }
-      for (const extra of extras) {
-        sends.push(['extras', () => api.changeOptionPrices(extra.optionId, extra.body)]);
-      }
-      for (const sizeId of removed) {
-        sends.push(['removed', () => api.removeSizePrice(item.id, sizeId)]);
-      }
-      if (legal !== null) sends.push(['legal', () => api.changeLegal(item.id, legal.body)]);
-      let last: ItemCommandOutcome = { status: 'ok', changed: false };
-      for (const [step, send] of sends) {
-        const outcome = await send();
-        if (outcome.status !== 'ok') return { status: outcome.status, failedAt: step, outcome };
-        last = outcome;
-      }
-      return { status: 'ok', failedAt: null, outcome: last };
-    });
-    if (result === null) return null;
-    const failedAt = result.failedAt;
-    const arrived = (step: PlanStep) =>
-      failedAt === null || STEPS.indexOf(step) < STEPS.indexOf(failedAt);
-    if (details !== null && arrived('details')) {
-      applyLocally(item.id, (current) => ({
-        ...current,
-        name: details.name ?? current.name,
-        item_number: details.item_number === undefined ? current.item_number : details.item_number,
-      }));
-    }
-    if (prices.length > 0 && arrived('prices')) {
-      applyLocally(item.id, (current) => ({
-        ...current,
-        variants: current.variants.map((v) => ({
-          ...v,
-          price_cents: prices.find((c) => c.variant_id === v.id)?.price_cents ?? v.price_cents,
-        })),
-      }));
-    }
-    if (extras.length > 0 && arrived('extras')) {
-      applyLocally(item.id, (current) => ({
-        ...current,
-        options: current.options.map((o) => {
-          const sent = extras.find((e) => e.optionId === o.id)?.body.surcharges;
-          if (sent === undefined) return o;
-          const kept = o.surcharges.filter((s) => !sent.some((n) => n.variant_id === s.variant_id));
-          return { ...o, surcharges: [...kept, ...sent] };
-        }),
-      }));
-    }
-    if (legal !== null && arrived('legal')) {
-      setFacts((current) => {
-        const known = current?.get(item.id);
-        if (current === null || known === undefined) return current;
-        const next = new Map(current);
-        next.set(item.id, {
-          ...known,
-          allergens: legal.body.allergens ?? known.allergens,
-          tax_rate: legal.body.tax_rate ?? known.tax_rate,
-        });
-        return next;
-      });
-    }
-    // Auch nach einem unklaren Ausgang: Der Stand des Servers zeigt, was angekommen ist.
-    void load();
-    const target = details?.category_id;
-    const targetName =
-      target === undefined ? '' : (categories?.find((c) => c.id === target)?.name ?? '');
-    const dropped = item.variants
-      .filter((v) => details?.dropped_variant_ids?.includes(v.id) === true)
-      .map((v) => v.name);
-    // Der Wechsel ist angekommen: Was danach scheiterte, nennt ihn trotzdem.
-    const moved =
-      target === undefined || !arrived('details')
-        ? ''
-        : `${plan.name} ist jetzt in ${targetName}${
-            dropped.length === 0 ? '' : `; ${listText(dropped)} entfernt`
-          }`;
-    if (failedAt === null) {
-      closeSheet();
-      const sizeName =
-        assign === null
-          ? null
-          : (categories?.flatMap((c) => c.sizes ?? []).find((size) => size.id === assign)?.name ??
-            null);
-      say(
-        moved !== ''
-          ? legal !== null
-            ? `${moved}; gespeichert und protokolliert.`
-            : `${moved}. ${NEXT_CALL}`
-          : legal !== null
-            ? `${plan.name} gespeichert und protokolliert.`
-            : sizeName !== null
-              ? `${plan.name}: Der Preis gilt jetzt für ${sizeName}. ${NEXT_CALL}`
-              : `${plan.name} gespeichert. ${NEXT_CALL}`,
-      );
-      return null;
-    }
-    const failure = planFailureOf(result.outcome);
-    if (moved === '' || failure === null || failure.field === 'move') return failure;
-    // Angekommen ist der Wechsel; die spätere Ablehnung steht dahinter.
-    return { ...failure, text: `${moved}. ${failure.text}` };
-
-    function planFailureOf(outcome: ItemCommandOutcome): PlanFailure | null {
-      // Beim Wechsel der Kategorie (ADR 0054 Nachtrag): Was wegfiele, nennt der Server; das Blatt fragt genau das nach.
-      if (failedAt === 'details' && target !== undefined) {
-        if (outcome.status === 'confirmation_stale') {
-          return outcome.droppedVariantIds === undefined
-            ? { field: 'form', text: MOVE_STALE, backToItem: true }
-            : {
-                field: 'move',
-                categoryId: target,
-                dropped: outcome.droppedVariantIds,
-                backToItem: true,
-              };
-        }
-        if (outcome.status === 'sizes_differ') {
-          return {
-            field: 'form',
-            text: `${targetName} hat keine Größen. Ein Gericht mit Preisen je Größe kann dort nicht hin.`,
-            backToItem: true,
-          };
-        }
-        if (outcome.status === 'last_price') {
-          return {
-            field: 'form',
-            text: `${targetName} hat keine dieser Größen; ${plan.name} stünde ohne Preis auf der Karte.`,
-            backToItem: true,
-          };
-        }
-        // Die Zielkategorie gibt es nicht mehr (oder das Gericht; dann schließt die neue Lesung das Blatt).
-        if (outcome.status === 'not_found') {
-          return {
-            field: 'form',
-            text: `${targetName === '' ? 'Diese Kategorie' : targetName} gibt es nicht mehr. Die Liste ist neu geladen.`,
-            backToItem: true,
-          };
-        }
-      }
-      switch (outcome.status) {
-        case 'session_expired':
-          return null;
-        case 'not_found':
-          // Beim Setzen oder Entfernen eines Größenpreises fehlt die Größe oder ein Extra, nicht das Gericht.
-          if (failedAt === 'added' || failedAt === 'removed' || failedAt === 'assign') {
-            return { field: 'form', text: SIZE_GONE, backToItem: true };
-          }
-          closeSheet();
-          focusSoon(PAGE_TITLE_KEY);
-          say(moved === '' ? GONE : `${moved}. ${GONE}`);
-          return null;
-        case 'item_number_taken':
-          return {
-            field: 'number',
-            text: `Nummer ${details?.item_number ?? ''} gibt es schon.`,
-            backToItem: true,
-          };
-        case 'last_price':
-          return { field: 'prices', text: LAST_PRICE, backToItem: true };
-        case 'price_missing':
-          return {
-            field: 'form',
-            text: 'Für eine neue Größe fehlt ein Aufpreis. Bitte alle Aufpreise eintragen, auch 0,00.',
-            backToItem: true,
-          };
-        case 'has_single_price':
-        case 'no_single_price':
-        case 'has_price':
-        case 'sizes_differ':
-          return { field: 'form', text: categoryFailureText(outcome, plan.name), backToItem: true };
-        case 'confirmation_stale':
-          return { field: 'form', text: STALE, backToItem: true };
-        default:
-          return { field: 'form', text: ingredientFailureText(outcome), backToItem: false };
-      }
-    }
-  };
-
-  // „Speichern“ im Blatt: Allergene und Steuersatz erst nach der Warnung, alles andere sofort.
-  const savePlan = async (item: OrderingMenuItem, plan: ItemPlan): Promise<SaveFailure | null> => {
-    if (
-      plan.details === null &&
-      plan.prices.length === 0 &&
-      plan.added.length === 0 &&
-      plan.removed.length === 0 &&
-      plan.assign === null &&
-      plan.extras.length === 0 &&
-      plan.legal === null
-    ) {
-      closeSheet();
-      say(`${item.name} ist unverändert.`);
-      return null;
-    }
-    if (plan.legal !== null) {
-      setLegalAsk({ plan, error: null });
-      return null;
-    }
-    const failure = await sendPlan(item, plan);
-    return failure === null ? null : sheetFailureOf(failure);
-  };
-
-  const confirmLegal = async (item: OrderingMenuItem, plan: ItemPlan) => {
-    const failure = await sendPlan(item, plan);
-    if (failure === null) return;
-    if (failure.backToItem || failure.field === 'move') {
-      setLegalAsk(null);
-      setSheetFailure(sheetFailureOf(failure));
-      if (failure.field !== 'move') setSheetFocus(SAVE_KEY);
-      return;
-    }
-    setLegalAsk({ plan, error: failure.text });
-  };
+  const { savePlan, confirmLegal } = useItemPlan({
+    api,
+    runItem,
+    applyLocally,
+    setFacts,
+    load,
+    categories,
+    closeSheet,
+    say,
+    focusSoon,
+    setLegalAsk,
+    setSheetFailure,
+    setSheetFocus,
+  });
 
   const confirmArchive = async (item: OrderingMenuItem) => {
     const outcome = await runItem(item.id, () => api.archiveItem(item.id));
