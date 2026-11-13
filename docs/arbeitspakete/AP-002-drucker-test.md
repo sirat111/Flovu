@@ -59,6 +59,7 @@ Eine Entscheidungsvorlage, wie fluvo beim Piloten (und künftig bei ähnlichen R
 ## Ergebnis
 
 - **2026-10-26 — Druckweg entschieden** ([ADR 0039](../decisions/0039-druckweg-star-tsp143iv-cloudprnt.md)): Star TSP143IV über CloudPRNT; Druck am Android-Handgerät verworfen. Grundlage: Produktseite (USB-C + LAN, CloudPRNT, 58/80 mm, Autocutter, ~250 €) gegen Briefing §4, Skill `fluvo-printing` und ADR 0008 (zwei Bons). Nicht über `/council`, sondern direkte Entscheidung Sirats durch Kauf.
+- **2026-11-04 — Modul `printing` als [AP-087](AP-087-druck-modul.md) vorgeschlagen.** Von hier braucht es zusätzlich die Antwort, wie sich der Drucker beim Server ausweist (Token nicht in der URL).
 - **2026-11-05 — Gerät eingerichtet:** Am Router per LAN, Weboberfläche erreichbar, Passwort geändert, Status „Ready“. CloudPRNT ist vorhanden, Abfrage-Abstand ab Werk 5 s.
 - **2026-11-05 — Befund WebPRNT:** Laut [Star-Tabelle](https://star-m.jp/products/s_print/sdk/webprnt/manual/en/_interfaceTable.htm) kein WebPRNT über LAN beim TSP143IV-UE, nur über USB mit Android; die Weboberfläche zeigt auch keinen Menüpunkt dazu. Spaltenzuordnung der Tabelle aus der Reihenfolge abgeleitet, am Gerät nicht ausprobiert. Folge siehe Q8.
 - **2026-11-05 — Testserver:** `tools/risikotests/ap-002/cloudprnt-testserver.mjs`, gegen simulierten und echten Drucker gelaufen.
