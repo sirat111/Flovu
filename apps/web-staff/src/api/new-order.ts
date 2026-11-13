@@ -17,7 +17,7 @@ import {
   type MenuItemSuggestion,
   type OrderingMenu,
   type OrderPreviewResponse,
-  type OrderQuoteDraft,
+  type OrderPreviewBody,
   type StreetSuggestion,
 } from '@fluvo/schemas';
 import {
@@ -103,7 +103,8 @@ export type CreateOrderOutcome =
 export interface NewOrderApi {
   getMenu(): Promise<GetMenuResult>;
   getDeliveryPlaces(): Promise<GetDeliveryPlacesResult>;
-  previewOrder(draft: OrderQuoteDraft): Promise<PreviewOrderResult>;
+  // Beim Ändern einer Bestellung trägt der Body zusätzlich `amend` (ADR 0022); jeder Entwurf ohne ist gültig.
+  previewOrder(draft: OrderPreviewBody): Promise<PreviewOrderResult>;
   searchMenu(query: string): Promise<SearchMenuResult>;
   searchStreets(prefix: string, signal?: AbortSignal): Promise<SearchStreetsResult>;
   createOrder(body: CreateOrderBody): Promise<CreateOrderOutcome>;

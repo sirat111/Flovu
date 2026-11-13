@@ -692,21 +692,13 @@ describe('previewBlockText', () => {
 });
 
 describe('amendBodyOf', () => {
-  it('always sends the full items with extras and notes; no type without a change', () => {
+  it('sends an untouched position as a reference with quantity and note; no type without a change', () => {
     const ticket = edit(ticketOf(), (draft) => changeQuantity(draft, 'p1', 1));
 
     expect(amendBodyOf(ticket, 'key-1')).toEqual({
       idempotency_key: 'key-1',
       expected_revision: 1,
-      items: [
-        {
-          item_id: uuid(1),
-          variant_id: LARGE,
-          quantity: 3,
-          option_ids: [CHEESE],
-          note: 'gut durch',
-        },
-      ],
+      items: [{ from_position_no: 1, quantity: 3, note: 'gut durch' }],
     });
   });
 

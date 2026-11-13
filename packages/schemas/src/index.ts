@@ -618,6 +618,11 @@ export {
 export {
   AmendOrderInputSchema,
   type AmendOrderInput,
+  CarriedLineSchema,
+  type CarriedLine,
+  AmendOrderItemSchema,
+  type AmendOrderItem,
+  isCarriedLine,
   AmendOrderErrorSchema,
   type AmendOrderError,
   AmendOrderWarningSchema,
@@ -1027,6 +1032,10 @@ export {
 export {
   OrderQuoteDraftSchema,
   type OrderQuoteDraft,
+  AmendPreviewContextSchema,
+  type AmendPreviewContext,
+  OrderPreviewBodySchema,
+  type OrderPreviewBody,
   DeliveryTermsErrorSchema,
   type DeliveryTermsError,
   OrderLinesErrorSchema,

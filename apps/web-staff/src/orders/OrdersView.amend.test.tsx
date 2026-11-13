@@ -687,7 +687,7 @@ describe('the amend view', () => {
     await waitFor(() => expect(within(sheet).queryByText(/vorher: Penne/)).toBeNull());
   });
 
-  it('saving sends the full positions and shows old and new total from the server', async () => {
+  it('saving sends the untouched position as a reference and shows old and new total from the server', async () => {
     const apis = makeApis({
       details: [
         detail(),
@@ -703,7 +703,7 @@ describe('the amend view', () => {
     const done = await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
     expect(apis.amendSent).toHaveLength(1);
     expect(apis.amendSent[0]).toMatchObject({
-      items: [{ item_id: FUNGHI, variant_id: FUNGHI_LARGE, quantity: 3 }],
+      items: [{ from_position_no: 1, quantity: 3 }],
     });
     expect(apis.amendSent[0]).not.toHaveProperty('order_type');
     const section = done.closest('section');
@@ -860,7 +860,7 @@ describe('the amend view', () => {
     fireEvent.click(saveButton(page));
     await screen.findByRole('heading', { name: `Bestellung ${NUMBER} geändert` });
     expect(apis.amendSent[0]).toMatchObject({
-      items: [{ item_id: TIRAMISU, variant_id: TIRAMISU_STD, quantity: 1 }],
+      items: [{ from_position_no: 2, quantity: 1 }],
     });
   });
 

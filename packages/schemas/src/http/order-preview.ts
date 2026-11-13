@@ -14,6 +14,7 @@ import { DeliveryAddressSchema } from '../delivery-address.js';
 import { DeliveryZoneSchema } from '../delivery-zone.js';
 import { NonNegativeCentsSchema } from '../money.js';
 import { OrderItemSchema, refineCreditWithinExtras, RemovalSnapshotSchema } from '../order.js';
+import { OrderIdSchema } from '../order-id.js';
 import { ComputedTotalShape } from '../order-event.js';
 import { RequestedTimeDraftSchema } from '../order-time.js';
 import { OrderTypeSchema } from '../order-type.js';
@@ -46,22 +47,101 @@ const QuoteRequestedTime = RequestedTimeDraftSchema.optional();
 // hat immer eine Sitzung einer Person. Ein kuenftiger Voice-Weg bekommt eine eigene Eingangsform ohne
 // das Feld. Bei Lieferung darf die Adresse fehlen, solange kein Ort gewaehlt ist (ADR 0040, Nachtrag
 // 2026-11-03); `null` ist kein Ort. Anlegen verlangt sie weiter, die volle Eingabe bleibt zuweisbar.
+const QuotePickupDraftSchema = CreateOrderPickupInputSchema.pick(QUOTE_FIELDS)
+  .extend({ items: QuoteItemsSchema, requested_time: QuoteRequestedTime })
+  .strict();
+const QuoteTakeawayDraftSchema = CreateOrderTakeawayInputSchema.pick(QUOTE_FIELDS)
+  .extend({ items: QuoteItemsSchema, requested_time: QuoteRequestedTime })
+  .strict();
+const QuoteDeliveryDraftSchema = CreateOrderDeliveryInputSchema.pick(QUOTE_FIELDS)
+  .extend({
+    items: QuoteItemsSchema,
+    delivery_address: QuoteAddressSchema.optional(),
+    requested_time: QuoteRequestedTime,
+  })
+  .strict();
 export const OrderQuoteDraftSchema = z.discriminatedUnion('order_type', [
-  CreateOrderPickupInputSchema.pick(QUOTE_FIELDS)
-    .extend({ items: QuoteItemsSchema, requested_time: QuoteRequestedTime })
-    .strict(),
-  CreateOrderTakeawayInputSchema.pick(QUOTE_FIELDS)
-    .extend({ items: QuoteItemsSchema, requested_time: QuoteRequestedTime })
-    .strict(),
-  CreateOrderDeliveryInputSchema.pick(QUOTE_FIELDS)
-    .extend({
-      items: QuoteItemsSchema,
-      delivery_address: QuoteAddressSchema.optional(),
-      requested_time: QuoteRequestedTime,
-    })
-    .strict(),
+  QuotePickupDraftSchema,
+  QuoteTakeawayDraftSchema,
+  QuoteDeliveryDraftSchema,
 ]);
 export type OrderQuoteDraft = z.infer<typeof OrderQuoteDraftSchema>;
+
+// Vorschau beim Aendern einer Bestellung (ADR 0022, Nachtrag 2026-11-13): welche Positionen der Eingabe unberuehrt
+// sind und aus welcher Zeile der genannten Fassung sie stammen. Der Server rechnet sie wie beim Speichern aus der
+// eingefrorenen Zeile statt aus der Karte, damit Vorschau und Speichern dieselbe Summe nennen. Von der Position der
+// Eingabe zaehlen dann nur Menge und Gericht (fuer die Summe je Gericht), nie Groesse oder Extras.
+export const AmendPreviewContextSchema = z
+  .object({
+    order_id: OrderIdSchema,
+    expected_revision: z.number().int().positive(),
+    carried: z
+      .array(
+        z
+          .object({
+            // Stelle (0-basiert) in `items`.
+            item_index: z
+              .number()
+              .int()
+              .nonnegative()
+              .max(MAX_ORDER_POSITIONS - 1),
+            from_position_no: z.number().int().positive(),
+          })
+          .strict(),
+      )
+      .max(MAX_ORDER_POSITIONS)
+      .readonly(),
+  })
+  .strict()
+  // Am Kontext selbst, nicht erst am Body: Auch wer den Kern direkt ruft, zaehlt so nie eine eingefrorene Zeile
+  // doppelt und belegt nie eine Stelle der Eingabe zweimal.
+  .superRefine(({ carried }, ctx) => {
+    const indexes = new Set<number>();
+    const positions = new Set<number>();
+    carried.forEach((line, at) => {
+      if (indexes.has(line.item_index)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['carried', at, 'item_index'],
+          message: 'position carried twice',
+        });
+      }
+      if (positions.has(line.from_position_no)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['carried', at, 'from_position_no'],
+          message: 'a position can be carried only once',
+        });
+      }
+      indexes.add(line.item_index);
+      positions.add(line.from_position_no);
+    });
+  });
+export type AmendPreviewContext = z.infer<typeof AmendPreviewContextSchema>;
+
+const PreviewAmend = AmendPreviewContextSchema.optional();
+
+// Body von `POST /api/orders/preview`: der Entwurf der Rechnung, beim Aendern zusaetzlich mit `amend`. Jeder
+// Entwurf ohne `amend` ist ein gueltiger Body; `createOrder` und die Rechnung kennen das Feld nicht.
+export const OrderPreviewBodySchema = z
+  .discriminatedUnion('order_type', [
+    QuotePickupDraftSchema.extend({ amend: PreviewAmend }).strict(),
+    QuoteTakeawayDraftSchema.extend({ amend: PreviewAmend }).strict(),
+    QuoteDeliveryDraftSchema.extend({ amend: PreviewAmend }).strict(),
+  ])
+  .superRefine(({ items, amend }, ctx) => {
+    if (amend === undefined) return;
+    // Nur was die Positionen daneben braucht; Doppelte lehnt der Kontext selbst ab.
+    amend.carried.forEach((carried, at) => {
+      if (carried.item_index < items.length) return;
+      ctx.addIssue({
+        code: 'custom',
+        path: ['amend', 'carried', at, 'item_index'],
+        message: 'no such position',
+      });
+    });
+  });
+export type OrderPreviewBody = z.infer<typeof OrderPreviewBodySchema>;
 
 // --- Rechnung --------------------------------------------------------------------------------------
 

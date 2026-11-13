@@ -7,7 +7,6 @@ import {
   changeOrderNote,
   completeDeliveryAddress,
   createOrder,
-  previewOrder,
   readDayOrders,
   readOrderDetail,
   readOrderHistory,
@@ -36,8 +35,6 @@ import {
   OrderHistoryResponseSchema,
   OrderIdSchema,
   OrderListViewSchema,
-  OrderPreviewResponseSchema,
-  OrderQuoteDraftSchema,
   OutageOrdersResponseSchema,
   OrderTimeOptionsSchema,
   PhoneSuffixSearchBodySchema,
@@ -50,6 +47,7 @@ import { logInvalidResponse } from '../maintenance-notes.js';
 import { createSeenOnce } from '../seen-once.js';
 import { actorOf, authOf, deviceThrottleKey } from '../plugins/auth.js';
 import { throttlePreHandler, type KeyedThrottle } from '../throttle.js';
+import { answerOrderPreview } from './order-preview.js';
 
 // Tenant, Rolle und Akteur kommen nur aus der Sitzung; die Body-Schemas sind strict und kennen diese
 // Felder nicht, sodass ein Client sie nicht unterschieben kann. `channel='manual'` setzt der Server,
@@ -297,19 +295,9 @@ export const orderRoutes: FastifyPluginAsync<OrderRoutesOptions> = async (app, o
     'throttle.preview',
   );
 
-  app.post('/orders/preview', { preHandler: throttlePreview }, async (request, reply) => {
-    const auth = authOf(request);
-    const body = await parseBody(OrderQuoteDraftSchema, request.body, reply);
-    if (body === undefined) return reply;
-    const now = opts.deps.now();
-    const preview = await withTenant(auth.tenantId, (tx) => previewOrder(tx, body, now));
-    const checked = OrderPreviewResponseSchema.safeParse(preview);
-    if (!checked.success) {
-      logInvalidResponse(request, 'invalid_preview_response', auth.tenantId, checked.error);
-      throw new Error('POST /orders/preview: Antwort entspricht nicht dem Antwort-Schema');
-    }
-    return reply.code(200).send(checked.data);
-  });
+  app.post('/orders/preview', { preHandler: throttlePreview }, (request, reply) =>
+    answerOrderPreview(request, reply, opts.deps.now()),
+  );
 
   app.post('/orders', async (request, reply) => {
     const auth = authOf(request);
