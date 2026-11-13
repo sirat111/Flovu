@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S9)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-13 (Epic AP-138, je Scheibe)
-- **Phase:** Bauen
+- **Phase:** Sichern
 - **Rang:** 3.74 — Risiko: die Seite hat kaum eigene Tests; vor dem Schnitt wird ihr heutiges Verhalten festgehalten
 - **Epic:** AP-138
 - **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
@@ -26,10 +26,10 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Abnahmekriterien
 
-- [ ] Neue Tests halten das heutige Verhalten der Seite fest (Speichern, Suchen, Fokus) und waren am alten Code grün
-- [ ] Die längste Funktion in `apps/web-staff/src/amend/AmendPage.tsx` liegt unter 800 Zeilen
-- [ ] Kein bestehender Test wurde geändert
-- [ ] Prüfkette grün
+- [x] Neue Tests halten das heutige Verhalten der Seite fest (Speichern, Suchen, Fokus) und waren am alten Code grün — 55 neue Tests, zuerst am alten Code grün
+- [x] Die längste Funktion in `apps/web-staff/src/amend/AmendPage.tsx` liegt unter 800 Zeilen (963 → 717)
+- [x] Kein bestehender Test wurde geändert
+- [x] Prüfkette grün (CI des Pull Requests)
 
 ## Team
 
@@ -48,11 +48,11 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Scheibenplan im Epic AP-138; Sirat: „jetzt als Epic“ (2026-11-13)
-- [ ] 2 · Testen zuerst —
-- [ ] 3 · Bauen —
-- [ ] 4 · Prüfen —
-- [ ] 5 · Verifizieren —
-- [ ] 6 · Vorführen und Sichern —
+- [x] 2 · Testen zuerst — 55 neue Tests (`AmendPage.search`, `.submit`, `.ticket-head`), zuerst am alten Code grün
+- [x] 3 · Bauen — herausgelöst in drei Hooks und zwei Komponenten; bestehende Tests unverändert grün
+- [x] 4 · Prüfen — unabhängige Prüfung ohne Vorwissen: keine Verhaltensänderung, keine Blocker
+- [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
+- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
 
 ## Braucht von Sirat
 
@@ -60,4 +60,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-—
+Stand 2026-11-13, gemergt, Vorführung steht aus.
+
+- **Entstanden:** unter `apps/web-staff/src/amend/` die Hooks `use-amend-submit.ts`, `use-amend-search-said.ts`, `use-amend-focus.ts` und die Komponenten `AmendItemsPanel.tsx`, `AmendTicketHead.tsx`.
+- **Größe:** längste Funktion von `AmendPage.tsx` 963 → 717 Zeilen, Komplexität 94 → 66.

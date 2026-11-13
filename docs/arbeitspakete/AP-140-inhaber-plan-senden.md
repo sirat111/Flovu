@@ -5,7 +5,7 @@
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S2)
 - **Roadmap-Schritt:** 3
 - **Entsteht Code?** ja — von Sirat angesagt am 2026-11-13 (Epic AP-138, je Scheibe)
-- **Phase:** Bauen
+- **Phase:** Sichern
 - **Rang:** 3.72 — Notwendigkeit: größter Einzelhebel in der längsten Datei des Inhaber-Bereichs
 - **Epic:** AP-138
 - **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
@@ -26,10 +26,10 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Abnahmekriterien
 
-- [ ] `sendPlan` samt `savePlan` und `confirmLegal` liegen außerhalb von `apps/web-staff/src/owner/OwnerShell.tsx`
-- [ ] Die Größenwerte von `OwnerShell.tsx` sind gesunken (längste Funktion von 1395 auf etwa 1200 Zeilen)
-- [ ] Kein bestehender Test wurde geändert
-- [ ] Prüfkette grün
+- [x] `sendPlan` samt `savePlan` und `confirmLegal` liegen außerhalb von `apps/web-staff/src/owner/OwnerShell.tsx` (in `use-item-plan.ts`)
+- [x] Die längste Funktion von `OwnerShell.tsx` ist gesunken (1395 → 1193 Zeilen); die Komplexität blieb bei 94
+- [x] Kein bestehender Test wurde geändert
+- [x] Prüfkette grün (CI des Pull Requests)
 
 ## Team
 
@@ -48,11 +48,11 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 ## Arbeitszyklus
 
 - [x] 1 · Planen — Scheibenplan im Epic AP-138; Sirat: „jetzt als Epic“ (2026-11-13)
-- [ ] 2 · Testen zuerst —
-- [ ] 3 · Bauen —
-- [ ] 4 · Prüfen —
-- [ ] 5 · Verifizieren —
-- [ ] 6 · Vorführen und Sichern —
+- [x] 2 · Testen zuerst — 8 neue Tests, zuerst am alten Code grün, mit zwei absichtlichen Fehlern rot
+- [x] 3 · Bauen — herausgelöst nach `use-item-plan.ts`, `item-plan.ts`, `menu-page.ts`; bestehende Tests unverändert grün
+- [x] 4 · Prüfen — unabhängige Prüfung ohne Vorwissen: keine Verhaltensänderung, keine Blocker
+- [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
+- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
 
 ## Braucht von Sirat
 
@@ -60,4 +60,8 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-—
+Stand 2026-11-13, gemergt, Vorführung steht aus.
+
+- **Entstanden:** `apps/web-staff/src/owner/use-item-plan.ts` (Speichern und Bestätigen eines Artikelplans), `item-plan.ts`, `menu-page.ts`.
+- **Größe:** längste Funktion von `OwnerShell.tsx` 1395 → 1193 Zeilen (Ausgangswert der Folgescheibe S3); die Komplexität blieb bei 94, das geschätzte Ziel „etwa 75“ wurde nicht erreicht.
+- **Folge:** Scheiben S3 ([AP-143](AP-143-inhaber-pflege-befehle.md)) und S4 ([AP-145](AP-145-inhaber-laden.md)).
