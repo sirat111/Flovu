@@ -1,7 +1,8 @@
 import {
   createEventRegistry,
   DISPATCH_MAX_ATTEMPTS,
-  DISPATCH_RETRY_DELAY_MS,
+  DISPATCH_RETRY_MAX_DELAY_MS,
+  dispatchRetryDelayMs,
   type EventRegistry,
 } from '@fluvo/core';
 import { sql, type Tx } from '@fluvo/db';
@@ -229,9 +230,11 @@ describe('dispatch loop in the server delivers events of orders created over the
       await ticks.fire();
       expect((await createdEventOutbox(session.tenantId, orderId))?.attempts).toBe(1);
 
+      // Die Wartezeit steigt nach jedem Fehlschlag; die Uhr springt genau auf den naechsten Versuch.
       for (let attempt = 2; attempt <= DISPATCH_MAX_ATTEMPTS; attempt += 1) {
-        clock.advance(DISPATCH_RETRY_DELAY_MS);
+        clock.advance(dispatchRetryDelayMs(attempt - 1));
         await ticks.fire();
+        expect((await createdEventOutbox(session.tenantId, orderId))?.attempts).toBe(attempt);
       }
       expect(await createdEventOutbox(session.tenantId, orderId)).toMatchObject({
         status: 'failed',
@@ -239,7 +242,7 @@ describe('dispatch loop in the server delivers events of orders created over the
       });
 
       // Danach bleibt die Zeile sichtbar `failed`, auch nach weiteren Durchlaeufen.
-      clock.advance(DISPATCH_RETRY_DELAY_MS);
+      clock.advance(DISPATCH_RETRY_MAX_DELAY_MS);
       await ticks.fire();
       expect(await createdEventOutbox(session.tenantId, orderId)).toMatchObject({
         status: 'failed',

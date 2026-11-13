@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { DispatchPassDeps } from '@fluvo/core';
+import {
+  createEventRegistry,
+  DISPATCH_MAX_ATTEMPTS,
+  dispatchRetryDelayMs,
+  runDispatchPass,
+  type DispatchPassDeps,
+} from '@fluvo/core';
 import { appendOrderEvent, sql, withTenant, type OrderEventInput, type Tx } from '@fluvo/db';
 import {
   runAsTenant,
@@ -31,6 +37,17 @@ export function passDeps(
 
 export function secondsAfter(base: Date, seconds: number): Date {
   return new Date(base.getTime() + seconds * 1000);
+}
+
+// Die Zeitpunkte, zu denen ein immer wieder scheiterndes Ereignis versucht wird: der erste bei `base`,
+// jeder weitere genau dann, wenn die ansteigende Wartezeit nach dem vorigen Fehlschlag um ist.
+export function retrySchedule(base: Date): readonly Date[] {
+  const times: Date[] = [base];
+  for (let failed = 1; failed < DISPATCH_MAX_ATTEMPTS; failed += 1) {
+    const previous = times[failed - 1] ?? base;
+    times.push(new Date(previous.getTime() + dispatchRetryDelayMs(failed)));
+  }
+  return times;
 }
 
 export async function freshTenant(migrator: DbClient, label: string): Promise<SeededTenant> {
@@ -70,6 +87,28 @@ export async function seedOrderWithEvents(
 export async function recordUnboundEvent(tenantId: string): Promise<string> {
   const event = await recordEvent(tenantId, { type: 'consent.recorded', actor: 'system' });
   return event.id;
+}
+
+// Treibt die Bestellung ueber den echten Verteiler in den Endzustand „aelteres Ereignis endgueltig
+// gescheitert, juengere blockiert": Der Handler scheitert an den genannten Ereignissen und stellt alle
+// anderen zu, je Stunde ein Durchlauf (jeder Versuch ist faellig, egal wie lang die Wartezeit ist),
+// danach ein weiterer, der die juengeren beendet. Gibt den Zeitpunkt nach dem letzten Durchlauf zurueck.
+export async function failForGood(
+  tenantId: string,
+  failingEventIds: readonly string[],
+  base: Date,
+): Promise<Date> {
+  const registry = createEventRegistry();
+  registry.module('printing', (ctx) => {
+    ctx.events.on('*', async (_tx, event) => {
+      if (failingEventIds.includes(event.id)) throw new Error('printer queue unavailable');
+    });
+  });
+  let pass = 0;
+  for (; pass <= DISPATCH_MAX_ATTEMPTS; pass += 1) {
+    await runDispatchPass(registry, passDeps(secondsAfter(base, pass * 3600), [tenantId]));
+  }
+  return secondsAfter(base, pass * 3600);
 }
 
 export interface OutboxState {

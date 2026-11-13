@@ -114,12 +114,21 @@ export {
 } from './event-registry.js';
 export { hasEntitlement } from './entitlement.js';
 export {
+  DispatchPassError,
   runDispatchPass,
-  DISPATCH_MAX_ATTEMPTS,
-  DISPATCH_RETRY_DELAY_MS,
   type DispatchPassDeps,
   type DispatchPassSummary,
+  type TenantPassFailure,
 } from './dispatch-pass.js';
+export {
+  DISPATCH_MAX_ATTEMPTS,
+  DISPATCH_RETRY_BASE_DELAY_MS,
+  DISPATCH_RETRY_MAX_DELAY_MS,
+  dispatchRetryDelayMs,
+  type DispatchDeliveryFailure,
+} from './dispatch-bookkeeping.js';
+export { classifyHandlerError, type HandlerErrorClass } from './dispatch-failure-class.js';
+export { requeueFailedDispatch } from './requeue-failed-dispatch.js';
 export type { DispatchedEvent } from '@fluvo/schemas';
 
 // Bestellung: reine Logik
