@@ -3,8 +3,6 @@ import type {
   ArchivedMenuItem,
   CreateMenuItemBody,
   MaintenanceCategory,
-  MaintenanceItem,
-  OrderingMenu,
   OrderingMenuItem,
 } from '@fluvo/schemas';
 import type {
@@ -16,16 +14,11 @@ import type {
 } from '../api/owner-menu';
 import type { ConnectionStatus } from '../connectivity/connectivity';
 import { useOutageChanges } from '../connectivity/page-reload';
-import { BackIcon, ListIcon, PlusIcon, SearchIcon, TickIcon } from '../icons';
-import { withoutReload } from '../link-click';
 import { missingItemCount } from '../menu-incomplete';
 import { Toast } from '../orders/Toast';
 import { useWorkHold } from '../pwa/work-holds';
-import { pathForOwnerView } from '../view-url';
-import { ActButton } from './ActButton';
-import { ARCHIVE_TOGGLE_KEY, ArchivedPanel, type ArchivedState } from './ArchivedPanel';
+import { ARCHIVE_TOGGLE_KEY, ArchivedPanel } from './ArchivedPanel';
 import { ArchivedPriceSheet, type ArchivedPricePlan } from './ArchivedPriceSheet';
-import { ArchiveSheet } from './ArchiveSheet';
 import { CategoriesSheet, SizesSheet } from './CategoriesSheet';
 import {
   choiceFailureText,
@@ -35,7 +28,6 @@ import {
   type ChoiceChange,
   type ChoiceOutcome,
   type ChoiceResult,
-  type ChoiceSource,
 } from './ChoicesSection';
 import { extraFailureText, type ExtraChange, type ExtraOutcome } from './ExtrasSection';
 import {
@@ -46,20 +38,30 @@ import {
 } from './IngredientsSheet';
 import {
   ARCHIVE_ASK_KEY,
-  ItemSheet,
   SAVE_KEY,
   type ItemDraft,
   type ItemPlan,
   type SaveFailure,
 } from './ItemSheet';
-import { WITHOUT_ALLERGENS } from './legal-text';
-import { LegalSheet } from './LegalSheet';
-import { GONE, PAGE_TITLE_KEY, type MenuState } from './menu-page';
-import { BUSY_WHY, listText, NEXT_CALL, pricesText } from './menu-text';
+import { ItemSheets } from './ItemSheets';
+import {
+  allItems,
+  CATEGORIES_KEY,
+  GONE,
+  PAGE_TITLE_KEY,
+  type PendingFocus,
+  type PriceSheet,
+  type SizesOf,
+} from './menu-page';
+import { BUSY_WHY, listText, NEXT_CALL } from './menu-text';
+import { MenuHeadActions, MenuTitle, NEW_ITEM_KEY } from './MenuHead';
+import { MenuLanes } from './MenuLanes';
+import { MenuSearchPanel } from './MenuSearchPanel';
 import { MenuStateNotes } from './MenuStateNotes';
 import { NewItemSheet } from './NewItemSheet';
 import { useItemPlan } from './use-item-plan';
 import { useMaintenanceCommands } from './use-maintenance-commands';
+import { useMenuLoadState, useOwnerLoad } from './use-owner-load';
 import './owner.css';
 
 // Seite „Speisekarte“ des Inhaberbereichs, nachgeladen, damit das Tablet schlank bleibt (ADR 0050 Punkt 4; Prototyp
@@ -75,24 +77,8 @@ const DEGRADED_WHY = 'Server gestört: Ändern geht erst wieder, wenn der Server
 const SAVED_SUFFIX = 'Gilt ab sofort für neue Bestellungen.';
 const NO_CATEGORY_WHY =
   'Es gibt noch keine Kategorie, in die ein Artikel kommen kann. Erst unter „Kategorien“ eine anlegen.';
-const NEW_ITEM_KEY = 'new-item';
-const CATEGORIES_KEY = 'categories';
-
-interface SizesOf {
-  readonly id: string;
-  readonly name: string;
-}
 const PRICE_GONE =
   'Diese Größe oder ein Extra gibt es nicht mehr. Die Liste ist neu geladen, bitte prüfen.';
-
-// Blatt „Preis eintragen“ eines abgenommenen Gerichts; `formId` unterscheidet ein später geöffnetes vom gesendeten.
-interface PriceSheet {
-  readonly itemId: string;
-  readonly name: string;
-  readonly formId: string;
-  // Ein eigener Teilerfolg hat schon einen Preis gespeichert: Dann schließt der Preis das Blatt nicht.
-  readonly selfPriced?: boolean;
-}
 
 export interface OwnerShellProps {
   readonly api: OwnerMenuApi;
@@ -110,33 +96,6 @@ export interface OwnerShellProps {
 interface Said {
   readonly id: number;
   readonly text: string;
-}
-
-// Wohin der Fokus nach dem nächsten Zeichnen soll. `untilLoad`: Das Ziel entsteht erst mit der nächsten Lesung (ein
-// neues Gericht, das Abgenommene); bis dahin bleibt der Wunsch stehen, danach verfällt er.
-interface PendingFocus {
-  readonly key: string;
-  readonly untilLoad: boolean;
-}
-
-function allItems(menu: OrderingMenu): readonly OrderingMenuItem[] {
-  return menu.categories.flatMap((category) => category.items);
-}
-
-// Andere Gerichte auf der Karte mit Wahlgruppen, von denen „Übernehmen von“ kopieren kann (ADR 0055).
-function choiceSourcesFor(menu: OrderingMenu | null, itemId: string): readonly ChoiceSource[] {
-  if (menu === null) return [];
-  return allItems(menu)
-    .filter((item) => item.id !== itemId && item.choice_groups.length > 0)
-    .map((item) => ({ id: item.id, name: item.name, groups: item.choice_groups }));
-}
-
-function matches(item: OrderingMenuItem, query: string): boolean {
-  if (query === '') return true;
-  return (
-    item.name.toLocaleLowerCase('de-DE').includes(query) ||
-    item.item_number?.toLocaleLowerCase('de-DE') === query
-  );
 }
 
 function focusOwnerKey(root: HTMLElement | null, key: string): boolean {
@@ -158,9 +117,9 @@ export function OwnerShell({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const searchId = useId();
-  const [menuState, setMenuState] = useState<MenuState>({ kind: 'loading' });
-  const [archivedState, setArchivedState] = useState<ArchivedState>({ kind: 'loading' });
-  const [categories, setCategories] = useState<readonly MaintenanceCategory[] | null>(null);
+  const loaded = useMenuLoadState();
+  const { menuState, setMenuState, archivedState, setArchivedState } = loaded;
+  const { categories, setCategories, facts, setFacts, maintenanceLoading } = loaded;
   const [archiveShown, setArchiveShown] = useState(false);
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -177,8 +136,6 @@ export function OwnerShell({
   } | null>(null);
   // Ablehnung aus der Warnung heraus, die das Blatt des Gerichts beim Öffnen zeigt.
   const [sheetFailure, setSheetFailure] = useState<SaveFailure | null>(null);
-  // Allergene und Steuersatz je Gericht aus der Pflege-Lesung; `null`: (noch) nicht geladen.
-  const [facts, setFacts] = useState<ReadonlyMap<string, MaintenanceItem> | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const [priceSheet, setPriceSheet] = useState<PriceSheet | null>(null);
   // Gilt sofort beim Schließen: Eine Antwort, die danach ankommt, sagt die Seite an.
@@ -189,8 +146,6 @@ export function OwnerShell({
   const [sizesOf, setSizesOf] = useState<SizesOf | null>(null);
   // Gilt sofort beim Schließen, wie beim Blatt „Kategorien“; die Pflege-Lesung prüft daran, ob die Kategorie noch da ist.
   const sizesOfRef = useRef<SizesOf | null>(null);
-  // Eine Pflege-Lesung läuft; danach steht fest, ob Größen fehlen.
-  const [maintenanceLoading, setMaintenanceLoading] = useState(true);
   // Nach „Zurück“ aus den Größen: Fokus auf ihren Knopf im Blatt „Kategorien“.
   const [categoriesFocus, setCategoriesFocus] = useState<string | undefined>(undefined);
   // Gilt sofort beim Schließen: Eine Ablehnung, die danach ankommt, sähe am Blatt niemand.
@@ -203,8 +158,6 @@ export function OwnerShell({
   // Gilt sofort, noch im selben Tipp; `busy` kommt erst mit dem nächsten Zeichnen.
   const sendingRef = useRef(false);
   const pendingFocusRef = useRef<PendingFocus | null>(null);
-  const loadSeqRef = useRef(0);
-  const maintenanceSeqRef = useRef(0);
   const sheetItemIdRef = useRef<string | null>(null);
   const nowRef = useRef(now);
   const onSessionExpiredRef = useRef(onSessionExpired);
@@ -242,125 +195,32 @@ export function OwnerShell({
     setToast((current) => ({ id: (current?.id ?? 0) + 1, text }));
   }, []);
 
-  // Die Pflege-Lesung kann für sich scheitern: Die Karte bleibt nutzbar, nur das Abgenommene fehlt. Der neueste Abruf
-  // gewinnt.
-  // `true`: Diese Lesung ist angekommen.
-  const loadMaintenance = useCallback(async (): Promise<boolean> => {
-    maintenanceSeqRef.current += 1;
-    const seq = maintenanceSeqRef.current;
-    const extra = await api.getMaintenance();
-    if (seq !== maintenanceSeqRef.current) return extra.status === 'ok';
-    if (extra.status === 'session_expired') onSessionExpiredRef.current();
-    setMaintenanceLoading(false);
-    setCategories((current) => (extra.status === 'ok' ? extra.maintenance.categories : current));
-    // Die Kategorie des offenen Größen-Blatts gibt es nicht mehr: Das Blatt hätte nichts mehr zu zeigen.
-    const shown = sizesOfRef.current;
-    if (
-      extra.status === 'ok' &&
-      shown !== null &&
-      !extra.maintenance.categories.some((c) => c.id === shown.id)
-    ) {
-      sizesOfRef.current = null;
-      categoriesOpenRef.current = false;
-      pendingFocusRef.current = { key: CATEGORIES_KEY, untilLoad: false };
-      setSizesOf(null);
-      setCategoriesFocus(undefined);
-      say(`${shown.name} gibt es nicht mehr.`);
-    }
-    // Das Gericht des Blatts „Preis eintragen“ steht nicht mehr unter dem Abgenommenen (anderswo zurückgeholt) oder hat
-    // anderswo einen Preis bekommen: Das Blatt schließt sich einmal sichtbar, außer solange eine Änderung läuft.
-    const priced = priceSheetRef.current;
-    if (extra.status === 'ok' && priced !== null && !sendingRef.current) {
-      const target = extra.maintenance.archived.find((i) => i.id === priced.itemId);
-      if (target === undefined || (target.variants.length > 0 && priced.selfPriced !== true)) {
-        priceSheetRef.current = null;
-        setPriceSheet(null);
-        pendingFocusRef.current = {
-          key: target === undefined ? ARCHIVE_TOGGLE_KEY : `restore-${priced.itemId}`,
-          untilLoad: false,
-        };
-        say(
-          target === undefined
-            ? `${priced.name} ist nicht mehr unter „Von der Karte genommen“.`
-            : `${priced.name} hat inzwischen einen Preis. Zurückholen geht unten.`,
-        );
-      }
-    }
-    setFacts((current) =>
-      extra.status === 'ok'
-        ? new Map(extra.maintenance.items.map((item) => [item.id, item]))
-        : current,
-    );
-    setArchivedState((current) => {
-      if (extra.status === 'ok') return { kind: 'ready', items: extra.maintenance.archived };
-      return current.kind === 'ready' ? current : { kind: 'failed' };
-    });
-    return extra.status === 'ok';
-  }, [api, say]);
-
-  // Der neueste Abruf gewinnt; ein Fehler lässt den letzten Stand stehen.
-  // Die gelesene Karte; `null`: Sie kam nicht. Hat eine neuere Lesung übernommen, gilt deren Karte: Sie ist mindestens
-  // so neu wie diese.
-  const latestMenuLoadRef = useRef<Promise<OrderingMenu | null> | null>(null);
-  const loadMenu = useCallback((): Promise<OrderingMenu | null> => {
-    const run = readMenu();
-    latestMenuLoadRef.current = run;
-    return run;
-    async function readMenu(): Promise<OrderingMenu | null> {
-      loadSeqRef.current += 1;
-      const seq = loadSeqRef.current;
-      const result = await api.getMenu();
-      if (seq !== loadSeqRef.current) {
-        const newer = latestMenuLoadRef.current;
-        return newer === null || newer === run ? null : newer;
-      }
-      if (result.status === 'ok') {
-        // Ein Fokuswunsch, der auf diese Lesung gewartet hat, gilt noch für das nächste Zeichnen, dann verfällt er.
-        const pending = pendingFocusRef.current;
-        if (pending?.untilLoad === true) pendingFocusRef.current = { ...pending, untilLoad: false };
-        setMenuState({ kind: 'ready', menu: result.menu, loadedAt: nowRef.current() });
-        // Das Gericht ist inzwischen nicht mehr auf der Karte: Das Blatt hätte nichts mehr zu zeigen.
-        const open = sheetItemIdRef.current;
-        if (open !== null && !allItems(result.menu).some((item) => item.id === open)) {
-          sheetItemIdRef.current = null;
-          pendingFocusRef.current = { key: PAGE_TITLE_KEY, untilLoad: false };
-          setSheetItemId(null);
-          setArchiveAsk(null);
-          setLegalAsk(null);
-          setItemDraft(null);
-          setDraftOpen(false);
-          say('Dieses Gericht steht nicht mehr auf der Karte.');
-        }
-        return result.menu;
-      }
-      if (result.status === 'session_expired') {
-        onSessionExpiredRef.current();
-      } else {
-        setMenuState((current) => (current.kind === 'ready' ? current : { kind: 'failed' }));
-      }
-      return null;
-    }
-  }, [api, say]);
-
-  const load = useCallback(async () => {
-    await Promise.all([loadMenu(), loadMaintenance()]);
-  }, [loadMenu, loadMaintenance]);
-
-  // Erneut fragen, weil ein Blatt die Lesung braucht: Bis sie ankommt, zeigt es „lädt“ statt eines Fehlers.
-  const reloadMaintenance = (): Promise<boolean> => {
-    setMaintenanceLoading(true);
-    return loadMaintenance();
-  };
-
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
 
-  // Beim Öffnen und bei jeder Rückkehr nach online: Der Stand kann veraltet sein.
-  useEffect(() => {
-    void loadMenu();
-    void loadMaintenance();
-  }, [backCount, loadMenu, loadMaintenance]);
+  const { load, loadMenu, loadMaintenance, reloadMaintenance } = useOwnerLoad({
+    api,
+    say,
+    backCount,
+    loaded,
+    nowRef,
+    onSessionExpiredRef,
+    pendingFocusRef,
+    sheetItemIdRef,
+    sizesOfRef,
+    categoriesOpenRef,
+    priceSheetRef,
+    sendingRef,
+    setSizesOf,
+    setCategoriesFocus,
+    setPriceSheet,
+    setSheetItemId,
+    setArchiveAsk,
+    setLegalAsk,
+    setItemDraft,
+    setDraftOpen,
+  });
 
   const sheetOpen =
     sheetItemId !== null || newOpen || categoriesOpen || sizesOf !== null || priceSheetShown;
@@ -394,11 +254,6 @@ export function OwnerShell({
     menu === null || sheetItemId === null
       ? null
       : (allItems(menu).find((item) => item.id === sheetItemId) ?? null);
-  const sheetCategory =
-    menu === null || sheetItemId === null
-      ? null
-      : (menu.categories.find((c) => c.items.some((item) => item.id === sheetItemId)) ?? null);
-
   const applyLocally = useCallback(
     (itemId: string, change: (item: OrderingMenuItem) => OrderingMenuItem) => {
       setMenuState((current) =>
@@ -416,6 +271,8 @@ export function OwnerShell({
             },
       );
     },
+    // `setMenuState` stammt aus dem Ladezustand und ist wie jeder Setter immer derselbe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
 
@@ -891,17 +748,6 @@ export function OwnerShell({
     }
   }
 
-  const queryText = query.trim().toLocaleLowerCase('de-DE');
-  const visibleCategories =
-    menu === null
-      ? []
-      : menu.categories
-          .filter((category) => categoryId === null || category.id === categoryId)
-          .map((category) => ({
-            category,
-            items: category.items.filter((item) => matches(item, queryText)),
-          }))
-          .filter(({ items }) => items.length > 0);
   const items = menu === null ? [] : allItems(menu);
   const offCount = items.filter((item) => !item.available).length;
   const missing = menu === null ? 0 : missingItemCount(menu);
@@ -911,66 +757,30 @@ export function OwnerShell({
   const newCategories: readonly MaintenanceCategory[] =
     categories ?? (menu === null ? [] : menu.categories.map(({ id, name }) => ({ id, name })));
   const newWhy = blockedReason ?? (newCategories.length === 0 ? NO_CATEGORY_WHY : null);
-  const newItemButton = (
-    <ActButton
-      label="Neuer Artikel"
-      kind="primary"
-      icon={<PlusIcon />}
-      popup
-      why={newWhy}
-      focusKey={NEW_ITEM_KEY}
-      counts={() => true}
+  const headButtons = (
+    <MenuHeadActions
+      newWhy={newWhy}
       onBlocked={say}
-      onPress={() => {
+      onCategories={() => {
+        categoriesOpenRef.current = true;
+        setCategoriesOpen(true);
+      }}
+      onNewItem={() => {
         setNewOpen(true);
         // Ohne Pflege-Lesung sind die Größen der Kategorien unbekannt: gleich noch einmal fragen.
         if (categories === null) void reloadMaintenance();
       }}
     />
   );
-  // Ansehen geht immer, auch ohne Verbindung; gesperrt sind dann nur die Änderungen im Blatt.
-  const headButtons = (
-    <div className="panel__acts">
-      <ActButton
-        label="Kategorien"
-        icon={<ListIcon />}
-        popup
-        why={null}
-        focusKey={CATEGORIES_KEY}
-        counts={() => true}
-        onBlocked={say}
-        onPress={() => {
-          categoriesOpenRef.current = true;
-          setCategoriesOpen(true);
-        }}
-      />
-      {newItemButton}
-    </div>
-  );
 
   return (
     <div className="owner-page" ref={rootRef}>
       <main className="page" inert={sheetOpen}>
-        <div className="page__title">
-          {onShowOverview === undefined ? null : (
-            <a
-              className="btn page__back"
-              href={pathForOwnerView('overview')}
-              onClick={withoutReload(onShowOverview)}
-            >
-              <BackIcon />
-              Übersicht
-            </a>
-          )}
-          <h1 ref={headingRef} tabIndex={-1} data-focus-key={PAGE_TITLE_KEY}>
-            Speisekarte
-          </h1>
-          {menu === null || empty ? null : (
-            <p className="page__sub">
-              {items.length} Artikel{offCount > 0 ? ` · ${offCount} momentan aus` : ''}
-            </p>
-          )}
-        </div>
+        <MenuTitle
+          headingRef={headingRef}
+          onShowOverview={onShowOverview}
+          count={menu === null || empty ? null : { items: items.length, off: offCount }}
+        />
         <MenuStateNotes
           menuState={menuState}
           connection={connection}
@@ -987,114 +797,33 @@ export function OwnerShell({
         ) : null}
         {menu !== null && !empty ? (
           <>
-            <section className="panel" aria-label="Suchen und filtern">
-              <div className="panel__head">
-                <div className="search card-search">
-                  <div className="search__box">
-                    <SearchIcon />
-                    <input
-                      className="search__input"
-                      type="search"
-                      aria-label="Artikel suchen"
-                      placeholder="Name oder Nummer"
-                      autoComplete="off"
-                      value={query}
-                      onChange={(event) => setQuery(event.target.value)}
-                    />
-                  </div>
-                </div>
-                {headButtons}
-              </div>
-              <div className="chips" role="group" aria-label="Kategorie">
-                {[{ id: null, name: 'Alle' }, ...menu.categories].map((category) => {
-                  const on = categoryId === category.id;
-                  return (
-                    <button
-                      key={category.id ?? 'all'}
-                      type="button"
-                      className="btn"
-                      aria-pressed={on}
-                      onClick={() => setCategoryId(category.id)}
-                    >
-                      {on ? <TickIcon /> : null}
-                      {category.name}
-                    </button>
-                  );
-                })}
-              </div>
-              {missing === 0 ? null : (
-                <p className="panel__hint">
-                  {missing === 1 ? '1 Artikel fehlt' : `${missing} Artikel fehlen`} wegen
-                  unvollständiger Pflege der Karte.
-                </p>
-              )}
-            </section>
-            {visibleCategories.length === 0 ? (
-              <section className="panel">
-                <p className="panel__hint" role="status">
-                  Nichts gefunden.
-                </p>
-              </section>
-            ) : (
-              <div className="page__lanes">
-                {visibleCategories.map(({ category, items: shown }) => (
-                  <section
-                    key={category.id}
-                    className="lane"
-                    aria-labelledby={`${searchId}-${category.id}`}
-                  >
-                    <div className="lane__head">
-                      <h2 id={`${searchId}-${category.id}`}>{category.name}</h2>
-                      <span className="lane__count">{shown.length}</span>
-                    </div>
-                    <ul className="items">
-                      {shown.map((item) => (
-                        <li key={item.id} className={item.available ? 'item' : 'item item--off'}>
-                          <span className="item__no">{item.item_number ?? '–'}</span>
-                          <span className="item__name">
-                            {item.name}
-                            {item.available ? null : (
-                              <span className="item__state">momentan aus</span>
-                            )}
-                            <span className="item__sub">{pricesText(item.variants)}</span>
-                            {facts?.get(item.id)?.allergens.length === 0 ? (
-                              <span className="item__sub">{WITHOUT_ALLERGENS}</span>
-                            ) : null}
-                          </span>
-                          <div className="item__acts">
-                            <ActButton
-                              label={item.available ? 'Momentan aus' : 'Wieder an'}
-                              srLabel={item.name}
-                              why={changeWhy}
-                              focusKey={`toggle-${item.id}`}
-                              counts={() => true}
-                              onBlocked={say}
-                              onPress={() => void toggleAvailability(item)}
-                            />
-                            <button
-                              type="button"
-                              className="btn"
-                              aria-haspopup="dialog"
-                              data-focus-key={`edit-${item.id}`}
-                              onClick={() => {
-                                sheetItemIdRef.current = item.id;
-                                setSheetFocus(undefined);
-                                setItemDraft(null);
-                                setSheetFailure(null);
-                                setLegalAsk(null);
-                                setSheetItemId(item.id);
-                              }}
-                            >
-                              Bearbeiten<span className="visually-hidden">: {item.name}</span>
-                            </button>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            )}
+            <MenuSearchPanel
+              query={query}
+              onQuery={setQuery}
+              categories={menu.categories}
+              categoryId={categoryId}
+              onCategory={setCategoryId}
+              missing={missing}
+              actions={headButtons}
+            />
+            <MenuLanes
+              searchId={searchId}
+              categories={menu.categories}
+              categoryId={categoryId}
+              query={query}
+              facts={facts}
+              changeWhy={changeWhy}
+              onBlocked={say}
+              onToggle={(item) => void toggleAvailability(item)}
+              onEdit={(item) => {
+                sheetItemIdRef.current = item.id;
+                setSheetFocus(undefined);
+                setItemDraft(null);
+                setSheetFailure(null);
+                setLegalAsk(null);
+                setSheetItemId(item.id);
+              }}
+            />
           </>
         ) : null}
         {menu === null ? null : (
@@ -1123,48 +852,31 @@ export function OwnerShell({
           onBlocked={say}
         />
       )}
-      {sheetItem === null ? null : archiveAsk !== null ? (
-        <ArchiveSheet
-          name={sheetItem.name}
+      {sheetItem === null ? null : (
+        <ItemSheets
+          menu={menu}
+          item={sheetItem}
+          archiveAsk={archiveAsk}
+          legalAsk={legalAsk}
           why={changeWhy}
-          error={archiveAsk.error}
+          categories={newCategories}
+          facts={facts}
+          blockedReason={blockedReason}
+          busy={busy}
+          itemBusy={itemBusy}
           said={toast}
-          onConfirm={() => void confirmArchive(sheetItem)}
-          onBack={() => {
+          onConfirmArchive={() => void confirmArchive(sheetItem)}
+          onArchiveBack={() => {
             setArchiveAsk(null);
             setSheetFailure(null);
             setSheetFocus(ARCHIVE_ASK_KEY);
           }}
-          onBlocked={say}
-        />
-      ) : legalAsk !== null ? (
-        <LegalSheet
-          name={legalAsk.plan.name}
-          lines={legalAsk.plan.legal?.lines ?? []}
-          why={changeWhy}
-          error={legalAsk.error}
-          said={toast}
-          onConfirm={() => void confirmLegal(sheetItem, legalAsk.plan)}
-          onBack={() => {
+          onConfirmLegal={(plan) => void confirmLegal(sheetItem, plan)}
+          onLegalBack={() => {
             setLegalAsk(null);
             setSheetFailure(null);
             setSheetFocus(SAVE_KEY);
           }}
-          onBlocked={say}
-        />
-      ) : (
-        <ItemSheet
-          key={sheetItem.id}
-          item={sheetItem}
-          categoryName={sheetCategory?.name ?? null}
-          categories={newCategories}
-          categoryId={sheetCategory?.id ?? null}
-          facts={facts?.get(sheetItem.id) ?? null}
-          blockedReason={blockedReason}
-          busy={busy?.itemId === sheetItem.id ? busy : null}
-          anyBusy={busy !== null || itemBusy !== null}
-          saving={itemBusy === sheetItem.id}
-          said={toast}
           onChange={runChange}
           onBlocked={say}
           onClose={closeSheet}
@@ -1173,11 +885,10 @@ export function OwnerShell({
           onAskArchive={() => setArchiveAsk({ error: null })}
           onExtra={(change) => runExtra(sheetItem, change)}
           onChoice={(change) => runChoice(sheetItem, change)}
-          choiceSources={choiceSourcesFor(menu, sheetItem.id)}
           draft={itemDraft}
           onDraft={setItemDraft}
           initialFailure={sheetFailure}
-          {...(sheetFocus === undefined ? {} : { initialFocusKey: sheetFocus })}
+          sheetFocus={sheetFocus}
         />
       )}
       {categoriesOpen ? (
