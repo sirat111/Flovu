@@ -56,3 +56,15 @@ D2 gilt seit AP-072 auch für `POST /api/orders/search` (Suche nach dem Rufnumme
 - **Eigene Instanz:** Die Such-Drossel hat ihren eigenen globalen Deckel neben dem der Anmelde-Drossel (`/auth/login`, `/auth/people`); die Anmelde-Drossel hat weiterhin **keine** Mandanten-Stufe (Q72).
 
 Die Gründe aus „Wann neu bewerten“ gelten unverändert (Mehr-Instanz-Betrieb, Internet-Deployment). Offen bleibt die Obergrenze für Geräte und Sitzungen je Restaurant ([Q72](../open-questions.md)).
+
+## Nachtrag 2026-11-13 (AP-133): Stufe je Quell-Adresse vor der Anmelde-Drossel, Drossel abgelehnter Betreiber-Schlüssel
+
+Aus dem Qualitätsaudit (Befunde E4-01, E4-06), gebaut auf Sirats Ansage vom 2026-11-12; seine Bestätigung der Werte bei der Vorführung steht aus.
+
+- Vor der Token-Drossel von `/auth/login`, `/auth/people` und `/invitations/redeem` sitzt eine prozesslokale Stufe je Quell-Adresse: 120 je Minute, ohne globalen Deckel, Speicher durch Verdrängung begrenzt (10 000 Schlüssel). Dasselbe Muster wie `/health` ([ADR 0045](0045-verbindungs-und-stoerungserkennung-tablet-app.md) Punkt 7); `/health` nutzt jetzt denselben Zähler.
+- Sie verhindert, dass eine Flut mit Zufalls-Codes aus einer Quelle den geteilten Deckel erschöpft, und greift vor Token-Hash und Datenbank. IPv6 zählt je /64, IPv4 je Adresse.
+- **Voraussetzung:** Jede Quelle hat ihre eigene Adresse. Im Piloten im lokalen Netz trifft das zu. Hinter einem späteren Proxy braucht es `trustProxy` oder ein Limit am Netzrand ([ADR 0035](0035-betriebsschale-auslieferung-https-csp-logger.md)); das ist nicht Teil dieses Pakets.
+- **Restrisiko:** Eine verteilte Flut aus rund 50 Quellen (oder aus einem IPv6-Präfix, das größer ist als /64) erreicht den geteilten Deckel weiterhin.
+- Abgelehnte Betreiber-Schlüssel auf `POST /invitations` werden je Quell-Adresse gezählt (10 je Minute, darüber 429 statt 401) und erzeugen höchstens eine Warnzeile `operator_key.rejected` je Fenster. Ein korrekter Schlüssel wird nie gedrosselt.
+- Die Adresse ist reiner Speicherschlüssel und steht in keiner Logzeile (Regel 8).
+

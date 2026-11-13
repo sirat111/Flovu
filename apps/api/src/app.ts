@@ -26,8 +26,12 @@ import { ownerOpeningHoursRoutes } from './routes/owner-opening-hours.js';
 import { sessionRoutes } from './routes/session.js';
 import { staffAdminRoutes } from './routes/staff-admin.js';
 import {
+  createIpThrottle,
   createKeyedThrottle,
   createThrottle,
+  createWindowGate,
+  ipThrottlePreHandler,
+  type IpThrottleConfig,
   type KeyedThrottleConfig,
   type ThrottleConfig,
 } from './throttle.js';
@@ -64,6 +68,10 @@ export interface BuildAppOptions {
   readonly tls?: { readonly key: Buffer; readonly cert: Buffer };
   // Drossel fuer die oeffentlichen Anmelde-Lesewege (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
   readonly throttle?: ThrottleConfig;
+  // Stufe je Quell-IP vor dieser Drossel, ohne globalen Deckel. Ohne Angabe gilt der Standard unten.
+  readonly signInIpThrottle?: IpThrottleConfig;
+  // Drossel abgelehnter Betreiber-Schluessel je Quell-IP. Ohne Angabe gilt der Standard unten.
+  readonly operatorKeyThrottle?: IpThrottleConfig;
   // Drossel der Rufnummern-Suche (ADR 0036 D2). Ohne Angabe gilt der Standard unten.
   readonly searchThrottle?: KeyedThrottleConfig;
   // Drossel der Bestell-Vorschau, eigene Instanz neben der Suche. Ohne Angabe gilt der Standard unten.
@@ -101,6 +109,30 @@ const DEFAULT_THROTTLE: ThrottleConfig = {
   windowMs: 60_000,
   maxKeys: 10_000,
   globalLimit: 6_000,
+};
+
+// Standard der Stufe je Quell-IP vor der Anmelde-Drossel: 120 je Minute und Adresse fuer Anmeldung,
+// Personenliste und Einloesen zusammen. Ein Tablet meldet sich selten an, und selbst mehrere hinter einer
+// Adresse bleiben weit darunter; eine einzelne flutende Quelle belegt so hoechstens 120 der 6.000 Plaetze
+// des geteilten Deckels oben. Kein Deckel ueber alle Adressen — den Speicher begrenzt die
+// Schluessel-Obergrenze.
+//
+// Voraussetzung: jeder Client hat eine eigene Quell-IP. Im LAN-Betrieb ohne Proxy trifft das zu. Hinter
+// einem Proxy ohne `trustProxy` saehe der Server fuer alle dieselbe Adresse und braechte bei einer Flut
+// alle Geraete mit; das Limit am Netzrand und `trustProxy` gehoeren zum Internet-Betrieb (ADR 0035,
+// ADR 0036).
+const DEFAULT_SIGN_IN_IP_THROTTLE: IpThrottleConfig = {
+  limit: 120,
+  windowMs: 60_000,
+  maxKeys: 10_000,
+};
+
+// Standard-Drossel abgelehnter Betreiber-Schluessel: 10 Ablehnungen je Minute und Adresse. Ein Mensch
+// vertippt sich seltener; wer durchprobiert, wird gebremst. Der richtige Schluessel zaehlt nie mit.
+const DEFAULT_OPERATOR_KEY_THROTTLE: IpThrottleConfig = {
+  limit: 10,
+  windowMs: 60_000,
+  maxKeys: 10_000,
 };
 
 // Standard-Drossel der Rufnummern-Suche (ADR 0036 D2): 30 je Minute und Geraet reichen fuer eine
@@ -188,7 +220,7 @@ const DEFAULT_OWNER_MENU_THROTTLE: KeyedThrottleConfig = {
 // Drossel der Erreichbarkeitspruefung ohne globalen Deckel: ein Deckel ueber alle IPs liesse eine Flut
 // fremder Abrufer die Tablets aller Restaurants aussperren. Den Speicher begrenzt die
 // Schluessel-Obergrenze, die Last auf der Datenbank die Buendelung der Route (eine Pruefung je Prozess).
-export type HealthThrottleConfig = Omit<ThrottleConfig, 'globalLimit'>;
+export type HealthThrottleConfig = IpThrottleConfig;
 
 // Standard-Drossel der Erreichbarkeitspruefung: grosszuegig, je IP 120 je Minute. Ein Tablet prueft
 // offline alle 10 s und bei jedem Anlass (Fokus, Rueckkehr in den Tab), mehrere Tablets eines Restaurants
@@ -245,10 +277,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const ownerMenuThrottle = createKeyedThrottle(
     options.ownerMenuThrottle ?? DEFAULT_OWNER_MENU_THROTTLE,
   );
-  const healthThrottle = createThrottle({
-    ...(options.healthThrottle ?? DEFAULT_HEALTH_THROTTLE),
-    globalLimit: Number.POSITIVE_INFINITY,
-  });
+  const healthThrottle = createIpThrottle(options.healthThrottle ?? DEFAULT_HEALTH_THROTTLE);
+  // Eine Instanz fuer Anmeldung, Personenliste und Einloesen: ein Budget je Quell-IP ueber alle drei Wege.
+  const throttleSignInByIp = ipThrottlePreHandler(
+    createIpThrottle(options.signInIpThrottle ?? DEFAULT_SIGN_IN_IP_THROTTLE),
+    deps.now,
+    'throttle.ip_cap',
+  );
+  const operatorKeyThrottle = options.operatorKeyThrottle ?? DEFAULT_OPERATOR_KEY_THROTTLE;
+  // Die Warnung haengt an einer eigenen Fenster-Schranke, nicht an der des Zaehlers: der meldet erst die
+  // Bremsung, hier soll aber schon die ERSTE Ablehnung eines Fensters auffallen — auch ein langsames
+  // Durchprobieren unter der Grenze oder eines ueber viele Adressen verteilt.
+  const rejectedOperatorKeys = createIpThrottle(operatorKeyThrottle);
+  const rejectedOperatorKeyWarning = createWindowGate(operatorKeyThrottle.windowMs);
   const app = fastify(serverOptions(options));
 
   // Ohne Logziel bleibt die Zeile auf stderr, damit der Wegfall einer Verbindung nie unsichtbar ist.
@@ -291,9 +332,16 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.register(
     async (api) => {
       api.register(healthRoutes, { deps, throttle: healthThrottle });
-      api.register(authRoutes, { deps, throttle });
+      api.register(authRoutes, { deps, throttle, throttleByIp: throttleSignInByIp });
       api.register(sessionRoutes, { deps });
-      api.register(invitationRoutes, { deps, mail: deps.mail ?? nullMailProvider, throttle });
+      api.register(invitationRoutes, {
+        deps,
+        mail: deps.mail ?? nullMailProvider,
+        throttle,
+        throttleByIp: throttleSignInByIp,
+        rejectedOperatorKeys,
+        rejectedOperatorKeyWarning,
+      });
       api.register(orderRoutes, {
         deps,
         listLimit: options.orderListLimit ?? ORDER_LIST_LIMIT,
