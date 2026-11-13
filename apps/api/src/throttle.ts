@@ -1,4 +1,5 @@
 import type { FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
+import { isIP, SocketAddress } from 'node:net';
 
 // Prozesslokale In-Memory-Drossel (ADR 0036 D2). Gilt fuer genau einen Serverprozess (der Pilot laeuft
 // als eine Instanz, ADR 0035) — kein Redis, keine neue Abhaengigkeit (Regel 1). Die Uhr wird je Aufruf
@@ -152,6 +153,130 @@ function createStage(windowMs: number, maxKeys: number) {
       }
       return window;
     },
+    size(): number {
+      return windows.size;
+    },
+  };
+}
+
+// Hoechstens einmal je Fenster `true` — fuer Warnzeilen, die auffallen sollen, ohne das Log zu fluten.
+export interface WindowGate {
+  firstInWindow(now: Date): boolean;
+}
+
+export function createWindowGate(windowMs: number): WindowGate {
+  const stage = createStage(windowMs, 1);
+  return {
+    firstInWindow(now: Date): boolean {
+      const window = stage.get('gate', now.getTime());
+      const first = !window.warned;
+      window.warned = true;
+      return first;
+    },
+  };
+}
+
+// Zaehler je Quell-IP OHNE Deckel ueber alle Adressen: ein solcher Deckel liesse eine einzelne flutende
+// Quelle alle anderen aussperren. Den Speicher begrenzt allein die Schluessel-Obergrenze (Verdraengung).
+// Die Adresse ist nur Schluessel im Speicher des Prozesses und wird nie geloggt (Regel 8).
+//
+// Voraussetzung: jeder Client hat eine eigene Quell-IP (im LAN-Betrieb ohne Proxy der Fall). Hinter einem
+// Proxy ohne `trustProxy` saehe der Server fuer alle dieselbe Adresse; dann gehoert das Limit an den
+// Netzrand (ADR 0035, ADR 0036).
+export type IpThrottleConfig = Omit<ThrottleConfig, 'globalLimit'>;
+
+export interface IpThrottleDecision {
+  // Der Treffer wird nur gezaehlt, wenn er erlaubt ist.
+  readonly allowed: boolean;
+  // Sekunden bis zum Ende des Fensters dieser Adresse (`Retry-After`); 0, wenn erlaubt.
+  readonly retryAfterSeconds: number;
+  // `true` genau bei der ersten Bremsung je Fenster, gleich fuer welche Adresse.
+  readonly logCap: boolean;
+}
+
+export interface IpThrottle {
+  hit(ip: string, now: Date): IpThrottleDecision;
+  // Zahl gespeicherter Adressen (fuer den Verdraengungs-Nachweis im Test).
+  size(): number;
+}
+
+const IPV4_IN_IPV6_PREFIX = '::ffff:';
+
+// Zaehler-Schluessel zu einer Quell-IP. IPv4 zaehlt je Adresse. IPv6 zaehlt je /64: ein Anschluss bekommt
+// ueblicherweise ein ganzes /64 und koennte sonst mit jeder Anfrage eine neue Adresse und damit ein
+// frisches Budget nehmen. Eine IPv4-Adresse in IPv6-Schreibweise zaehlt wie die IPv4-Adresse, damit
+// derselbe Client nicht ueber zwei Schreibweisen zwei Budgets hat.
+//
+// Was sich nicht als Adresse lesen laesst, bleibt unveraendert der Schluessel. Ein gemeinsamer Schluessel
+// fuer alles Unlesbare liesse eine solche Quelle alle anderen mitbremsen, und ein Fehler wuerde die
+// oeffentliche Route mit 500 beantworten. Umgehen laesst sich die Stufe so nicht: der Wert kommt vom
+// Socket, nicht aus einem Header des Clients (kein `trustProxy`).
+export function ipThrottleKey(ip: string): string {
+  if (isIP(ip) !== 6) return ip;
+  let canonical: string;
+  try {
+    // Vereinheitlicht die Schreibweise (Kurzform, Grossbuchstaben, Zonen-Anhang).
+    canonical = new SocketAddress({ address: ip, family: 'ipv6' }).address;
+  } catch {
+    // `isIP` und `SocketAddress` sind sich uneins: wie unlesbar behandeln.
+    return ip;
+  }
+  if (canonical.startsWith(IPV4_IN_IPV6_PREFIX)) {
+    const embedded = canonical.slice(IPV4_IN_IPV6_PREFIX.length);
+    if (isIP(embedded) === 4) return embedded;
+  }
+  // Die vereinheitlichte Form kuerzt hoechstens eine Null-Folge mit `::`; sie wird wieder aufgefuellt.
+  const [head = '', tail = ''] = canonical.split('::');
+  const leading = head === '' ? [] : head.split(':');
+  const trailing = tail === '' ? [] : tail.split(':');
+  const groups = canonical.includes('::')
+    ? [...leading, ...Array<string>(8 - leading.length - trailing.length).fill('0'), ...trailing]
+    : leading;
+  return `${groups.slice(0, 4).join(':')}::/64`;
+}
+
+export function createIpThrottle(config: IpThrottleConfig): IpThrottle {
+  const addresses = createStage(config.windowMs, config.maxKeys);
+  const warning = createWindowGate(config.windowMs);
+  return {
+    hit(ip: string, now: Date): IpThrottleDecision {
+      const t = now.getTime();
+      const window = addresses.get(ipThrottleKey(ip), t);
+      if (window.count < config.limit) {
+        window.count += 1;
+        return { allowed: true, retryAfterSeconds: 0, logCap: false };
+      }
+      return {
+        allowed: false,
+        retryAfterSeconds: Math.max(1, Math.ceil((window.resetAt - t) / 1000)),
+        logCap: warning.firstInWindow(now),
+      };
+    },
+    size(): number {
+      return addresses.size();
+    },
+  };
+}
+
+// Vorlauf je Quell-IP fuer oeffentliche Routen: laeuft VOR allem, was Arbeit kostet (Token-Hash,
+// Datenbank, weitere Drosseln), damit eine gebremste Anfrage deren Budget nicht verbraucht. Antwort 429
+// mit festem Body ohne Echo; die Warnzeile traegt nur den Ereignisnamen.
+//
+// Als preHandler laeuft die Stufe NACH dem Lesen des Bodys (Fastify begrenzt dessen Groesse, das Lesen
+// ist billig), aber VOR Token-Hash, Datenbank und Token-Drossel. Frueher (`onRequest`) saesse sie nur,
+// wenn das Lesen des Bodys selbst zur Last wuerde.
+export function ipThrottlePreHandler(
+  throttle: IpThrottle,
+  now: () => Date,
+  event: string,
+): preHandlerAsyncHookHandler {
+  return async (request, reply) => {
+    const decision = throttle.hit(request.ip, now());
+    if (decision.allowed) return;
+    if (decision.logCap) request.log.warn({ event }, 'throttle: per-source limit reached');
+    reply.header('Retry-After', String(decision.retryAfterSeconds));
+    await reply.code(429).send({ error: 'too_many_requests' });
+    return reply;
   };
 }
 

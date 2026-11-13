@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from 'fastify';
 import { listPeopleForDevice, signIn, signOut, SESSION_LIFETIME_MS } from '@fluvo/core';
 import { hashAuthToken } from '@fluvo/db';
 import { AuthPeopleBodySchema, SignInBodySchema, type SignInResponse } from '@fluvo/schemas';
@@ -9,8 +9,8 @@ import { throttlePreHandler, type Throttle } from '../throttle.js';
 
 // Anmeldung (ADR 0025): falscher PIN, unbekannte Person und unbekanntes Geraet ergeben dasselbe
 // generische 401, damit nichts ueber Existenz verraten wird. PIN und Token erscheinen in keiner Antwort.
-// `POST /auth/login` und `POST /auth/people` sind oeffentlich (vor der Anmeldung) und gedrosselt
-// (ADR 0036 D2): Schluessel ist der Hash des Geraete-Tokens, keine IP; nach der Schwelle 429.
+// `POST /auth/login` und `POST /auth/people` sind oeffentlich (vor der Anmeldung) und in zwei Stufen
+// gedrosselt (ADR 0036 D2): zuerst je Quell-IP, dann je Hash des Geraete-Tokens; nach der Schwelle 429.
 
 // Beim Loeschen dieselben Attribute, damit der Browser das richtige Cookie trifft.
 const SESSION_COOKIE_OPTIONS = {
@@ -23,6 +23,8 @@ const SESSION_COOKIE_OPTIONS = {
 export interface AuthRoutesOptions {
   readonly deps: ApiDeps;
   readonly throttle: Throttle;
+  // Stufe je Quell-IP, geteilt mit dem Einloesen von Einladungen.
+  readonly throttleByIp: preHandlerAsyncHookHandler;
 }
 
 // `device_token` aus dem Body lesen, ohne `as`-Cast: `in`-Pruefung verengt die Form, danach ist das Feld
@@ -48,8 +50,12 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
     opts.deps.now,
     'throttle',
   );
+  // Die Stufe je Quell-IP steht vorn: Eine Flut mit immer neuen, unbekannten Token liefe an der Drossel je
+  // Token vorbei und verbrauchte deren Deckel ueber alle Geraete — damit waere die Anmeldung aller
+  // Restaurants gesperrt. So endet sie vor Token-Hash, Datenbank und geteiltem Deckel.
+  const preHandler = [opts.throttleByIp, throttleByDevice];
 
-  app.post('/auth/login', { preHandler: throttleByDevice }, async (request, reply) => {
+  app.post('/auth/login', { preHandler }, async (request, reply) => {
     const body = await parseBody(SignInBodySchema, request.body, reply);
     if (body === undefined) return reply;
 
@@ -78,7 +84,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
   });
 
   // Personen des Geraete-Restaurants VOR der Anmeldung. Unbekannt/widerrufen/Drucker → 401 generisch.
-  app.post('/auth/people', { preHandler: throttleByDevice }, async (request, reply) => {
+  app.post('/auth/people', { preHandler }, async (request, reply) => {
     const body = await parseBody(AuthPeopleBodySchema, request.body, reply);
     if (body === undefined) return reply;
 

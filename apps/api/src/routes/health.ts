@@ -2,7 +2,7 @@ import type { FastifyBaseLogger, FastifyPluginAsync } from 'fastify';
 import { pingDatabase } from '@fluvo/db';
 import type { HealthResponse } from '@fluvo/schemas';
 import { DEFAULT_DATABASE_CHECK_TIMEOUT_MS, type ApiDeps } from '../deps.js';
-import type { Throttle } from '../throttle.js';
+import type { IpThrottle } from '../throttle.js';
 
 // Erreichbarkeitspruefung des Tablets (ADR 0013): ohne Anmeldung, ohne Mandantendaten. Sie fragt die
 // Datenbank mit einer Mini-Abfrage ohne Tabelle; antwortet die nicht oder nicht innerhalb des kurzen
@@ -23,7 +23,7 @@ import type { Throttle } from '../throttle.js';
 
 export interface HealthRoutesOptions {
   readonly deps: ApiDeps;
-  readonly throttle: Throttle;
+  readonly throttle: IpThrottle;
 }
 
 const OK: HealthResponse = { ok: true };
