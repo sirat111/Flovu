@@ -1,5 +1,4 @@
 import { sql, type Tx } from '@fluvo/db';
-import type { CreateOrderItem } from '@fluvo/schemas';
 import { TENANT } from './sql-helpers.js';
 
 // Positionsnotizen (Klasse a nach ADR 0016). Sie stehen nur in `order_item_notes`, je Fassung
@@ -8,8 +7,11 @@ import { TENANT } from './sql-helpers.js';
 
 export type PositionNote = { readonly position_no: number; readonly note: string };
 
-// Die Positionsnummer folgt der Reihenfolge der Eingabe — genau wie beim Schreiben von `order_items`.
-export function positionNotesFromItems(items: readonly CreateOrderItem[]): readonly PositionNote[] {
+// Die Positionsnummer folgt der Reihenfolge der Eingabe — genau wie beim Schreiben von `order_items`. Gilt fuer
+// volle wie fuer uebernommene Positionen: Beide tragen ihre Notiz selbst.
+export function positionNotesFromItems(
+  items: readonly { readonly note?: string | undefined }[],
+): readonly PositionNote[] {
   return items.flatMap((item, index) =>
     item.note === undefined ? [] : [{ position_no: index + 1, note: item.note }],
   );

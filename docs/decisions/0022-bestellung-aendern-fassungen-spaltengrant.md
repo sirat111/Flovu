@@ -101,6 +101,17 @@ Entschieden in Sirats Bau-Kette vom 2026-11-05 (AP-073).
 - **Spalten-Grant `UPDATE (confirmed_minutes, requested_time)`, Migration 0022.** `is_preorder` und `business_date` bleiben fest: Eine Vorbestellung bekommt nur eine neue Uhrzeit innerhalb ihres Geschäftstags, eine sofortige Bestellung nur eine neue Dauer aus dem Raster ihrer Bestellart.
 - **Ereignis `order.time_changed`, personenfrei:** `from_minutes`/`to_minutes` oder `from_requested_time`/`to_requested_time`. Im Verlauf steht nur die Art, kein Wert.
 
+## Nachtrag 2026-11-13 (AP-136): unveränderte Positionen bleiben eingefroren
+
+Entschieden von Sirat am 2026-11-13.
+
+- Beim Ändern einer offenen Bestellung werden unveränderte Positionen aus der gültigen Fassung wortgleich übernommen. Nur neue und geänderte Positionen werden gegen die aktuelle Karte aufgelöst und frisch bepreist.
+- Das Tablet kennzeichnet eine unveränderte Position durch einen Verweis `{ from_position_no, quantity, note? }` auf ihre `position_no` in `expected_revision`. Der Verweis trägt keinen Inhalt; der Server kopiert die eingefrorene Zeile und kann so keinen alten Preis für anderen Inhalt übernehmen (Regel 5 bleibt gewahrt). Jede Position lässt sich höchstens einmal übernehmen.
+- Eine so übernommene Position geht auch dann durch, wenn ihr Gericht inzwischen „momentan aus“ ist oder einen anderen Preis hat. Die Vorschau nimmt denselben Weg, damit Vorschau und Speichern gleich rechnen.
+- **Menge:** Verringern und unverändert übernehmen gehen immer. Erhöhen geht mit dem eingefrorenen Stückpreis, solange das Gericht zu haben ist; sonst wird abgelehnt. Diese Regel steht an einer Stelle (`packages/core/src/carried-quantity-rule.ts`) und ist vorläufig; ob das Erhöhen bei „aus“ erlaubt sein soll, entscheidet Sirat noch.
+- Punkt 8 (jede Änderung ist eine neue Fassung mit einem `order.amended`) und die Punkte 2 und 7 (Kopf als Projektion, Fassungen nur anfügen) bleiben unberührt. Keine Migration, kein neues Grant.
+- **Offen:** Positionen, deren Gericht gar nicht mehr auf der Karte steht, sperren am Tablet weiter das Speichern. Der Server kann sie übernehmen; es fehlt der Weg, sie in der Vorschau mitzurechnen (eigenes Paket).
+
 ## Wann neu bewerten
 
 wenn die Grant-Liste auf `orders` so wächst, dass sie unübersichtlich wird (Zeichen für eine gröbere Schnittform) · wenn die Steuerberaterin zu Q3 eine Vorgabe macht, die Änderung/Teilstorno nach Zahlung betrifft.

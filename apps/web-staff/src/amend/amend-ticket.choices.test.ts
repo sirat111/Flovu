@@ -96,11 +96,11 @@ function order(positions: readonly OrderDetailPosition[]): OrderDetail {
 }
 
 describe('amend ticket: mandatory choice', () => {
-  it('finds the frozen choice on the menu by group and name and sends it again', () => {
+  it('finds the frozen choice on the menu by group and name; untouched it goes out as a reference', () => {
     const ticket = createAmendTicket(order([position('Rigatoni')]), MENU, null);
     expect(ticket.draft.lines.map((l) => l.choiceIds)).toEqual([[RIGATONI]]);
     expect(amendBodyOf(ticket, 'amend-key-1').items).toEqual([
-      { item_id: PASTA, variant_id: ONLY, quantity: 2, choice_ids: [RIGATONI] },
+      { from_position_no: 1, quantity: 2 },
     ]);
   });
 
@@ -119,7 +119,7 @@ describe('amend ticket: mandatory choice', () => {
     expect(ticket.gone.map((g) => g.label)).toEqual(['12 Lasagne']);
   });
 
-  it('keeps a position whose choice is gone with the choice open, and does not save it', () => {
+  it('choiceBlockText blocks a position that is not carried and whose choice is gone', () => {
     const ticket = createAmendTicket(order([position('Penne')]), MENU, null);
     expect(ticket.gone).toEqual([]);
     expect(ticket.draft.lines.map((l) => [l.itemId, l.choiceIds])).toEqual([[PASTA, []]]);

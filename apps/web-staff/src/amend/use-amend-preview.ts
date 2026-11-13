@@ -1,0 +1,37 @@
+import { useMemo } from 'react';
+import type { NewOrderApi } from '../api/new-order';
+import { useOrderPreview, type OrderPreview } from '../new-order/use-order-preview';
+import { amendPreviewContextOf, type AmendTicket } from './amend-ticket';
+
+// Vorschau zum Zettel einer Änderung: dieselbe wie auf „Neue Bestellung“, nur sagt der Body dem Server zusätzlich,
+// welche Positionen unberührt sind (ADR 0022). Er rechnet sie aus der eingefrorenen Zeile der Bestellung statt aus
+// der Karte, genau wie beim Speichern; ein Gericht, das inzwischen aus ist, sperrt so nur noch neue und geänderte
+// Positionen. Beträge kommen weiter nur vom Server (Regel 5).
+export function useAmendPreview(
+  api: NewOrderApi,
+  ticket: AmendTicket,
+  onSessionExpired: () => void,
+  delayMs: number | undefined,
+  offline: boolean,
+): OrderPreview {
+  const context = amendPreviewContextOf(ticket);
+  const contextKey = context === null ? '' : JSON.stringify(context);
+  const amendApi = useMemo<NewOrderApi>(
+    () =>
+      context === null
+        ? api
+        : { ...api, previewOrder: (body) => api.previewOrder({ ...body, amend: context }) },
+    // `context` gehört zu `contextKey`: gleicher Schlüssel, gleicher Inhalt.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [api, contextKey],
+  );
+  return useOrderPreview(
+    amendApi,
+    ticket.draft,
+    onSessionExpired,
+    delayMs,
+    undefined,
+    undefined,
+    offline,
+  );
+}

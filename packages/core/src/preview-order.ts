@@ -7,7 +7,12 @@ import {
 } from '@fluvo/schemas';
 import { expectsContactName } from './contact-name-rule.js';
 import { readOpeningRules, resolveOpeningState } from './opening-state.js';
-import { createOrderVerdict, quoteOrder, type CreateOrderVerdict } from './order-quote.js';
+import {
+  createOrderVerdict,
+  quoteOrder,
+  type CreateOrderVerdict,
+  type QuotedGoodsSource,
+} from './order-quote.js';
 import {
   isOnRaster,
   rasterOf,
@@ -96,10 +101,13 @@ async function requestedStateOf(
 
 // Nur als einziger Aufruf einer eigenen Transaktion verwenden: sie wird hier auf „nur lesen" gestellt,
 // danach scheitert jedes Schreiben in derselben Transaktion.
+// `goodsOf`: woher die Waren kommen; ohne Angabe aus der Karte. Nur die Vorschau beim Aendern reicht eine eigene
+// Quelle herein (`previewAmendment`).
 export async function previewOrder(
   tx: Tx,
   draft: OrderQuoteDraft,
   now: Date,
+  goodsOf?: QuotedGoodsSource,
 ): Promise<OrderPreview> {
   // Die Datenbank selbst verbietet in dieser Transaktion jedes Schreiben (25006), nicht nur der Code.
   await tx.execute(sql`set transaction read only`);
@@ -113,7 +121,7 @@ export async function previewOrder(
   if (tenant === undefined) {
     throw new Error('previewOrder: Tenant-Einstellungen nicht lesbar (kein Tenant-Kontext?)');
   }
-  const quote = await quoteOrder(tx, draft, tenant.timezone, now);
+  const quote = await quoteOrder(tx, draft, tenant.timezone, now, goodsOf);
   // Wer den Gesamtpreis setzen darf, entscheidet die Route (nur Sitzungen einer Person).
   const schedule = requestedScheduleOf(draft.requested_time, tenant.timezone, now);
   const verdict = createOrderVerdict(quote, {
