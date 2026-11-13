@@ -10,6 +10,7 @@ import {
   type OrderStatus,
 } from '@fluvo/schemas';
 import { businessDateFor } from './business-date.js';
+import { isBusinessDayClosedForNewOrders } from './business-day-gate.js';
 import type { Clock, IdSource } from './deps.js';
 import { positionNotesFromItems } from './order-item-notes.js';
 import { createOrderVerdict, quoteOrder } from './order-quote.js';
@@ -102,6 +103,18 @@ export async function createOrder(
     return { ok: false, error: 'invalid_input' };
   }
   const schedule = requestedScheduleOf(data.requested_time, tenant.timezone, now);
+  // Geschaeftstag einer Vorbestellung ist der Tag der Wunschzeit (K3, Faelligkeit).
+  const requestedAt = schedule.kind === 'at' ? schedule.instant : null;
+  const businessDate = businessDateFor(
+    requestedAt ?? now,
+    tenant.timezone,
+    tenant.business_day_cutoff,
+  );
+  // Vor Rechnung und Urteil: Ein abgeschlossener Tag nimmt nichts mehr an, was auch immer bestellt wird
+  // (Q50). Die Rechnung danach liest nur, die Sperr-Reihenfolge des Tors bleibt also gewahrt.
+  if (await isBusinessDayClosedForNewOrders(tx, businessDate)) {
+    return { ok: false, error: 'day_closed' };
+  }
   // Ob der Akteur die Ausnahmen geben darf, hat das Schema schon geprueft (nur eine Person).
   const waive = data.order_type === 'delivery' && data.waive_minimum_order === true;
   const verdict = createOrderVerdict(await quoteOrder(tx, data, tenant.timezone, now), {
@@ -143,13 +156,6 @@ export async function createOrder(
       : { manual_total: false },
   );
 
-  // Geschaeftstag einer Vorbestellung ist der Tag der Wunschzeit (K3, Faelligkeit).
-  const requestedAt = schedule.kind === 'at' ? schedule.instant : null;
-  const businessDate = businessDateFor(
-    requestedAt ?? now,
-    tenant.timezone,
-    tenant.business_day_cutoff,
-  );
   const orderId = deps.newId();
   // Klasse-a-Zeile nur, wenn eine Personenangabe vorliegt: ohne Angaben gibt es spaeter nichts zu
   // loeschen (ADR 0016).

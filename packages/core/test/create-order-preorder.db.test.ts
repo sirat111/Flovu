@@ -304,7 +304,7 @@ describe('a pre-order', () => {
   describe('and the closing of the day', () => {
     const DAY = '2026-11-18'; // ein Mittwoch ohne andere Bestellungen
 
-    const close = (f: Fixture, businessDate: string) =>
+    const close = (f: Fixture, businessDate: string, now = new Date('2026-11-19T02:00:00.000Z')) =>
       withTenant(f.tenantId, (tx) =>
         closeBusinessDay(
           tx,
@@ -314,7 +314,7 @@ describe('a pre-order', () => {
             actor: OWNER,
             closed_by: OWNER.slice('user:'.length),
           },
-          fixedDeps(new Date('2026-11-19T02:00:00.000Z')),
+          fixedDeps(now),
         ),
       );
 
@@ -326,7 +326,8 @@ describe('a pre-order', () => {
     it('an order due today blocks the day until it is ended (K3-T12)', async () => {
       const day = '2026-11-25';
       const id = await created(b, requested(day, '21:00'), new Date('2026-11-24T18:00:00.000Z'));
-      expect(await close(b, day)).toEqual({
+      // Abschliessen laesst sich ein Tag erst, wenn er begonnen hat: die Uhr steht am Abend dieses Tages.
+      expect(await close(b, day, new Date('2026-11-25T19:30:00.000Z'))).toEqual({
         ok: false,
         error: 'day_not_closable',
         open_due_orders: [id],

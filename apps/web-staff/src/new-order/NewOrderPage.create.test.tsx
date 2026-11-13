@@ -1721,6 +1721,18 @@ describe('NewOrderPage anlegen: letzte Feinheiten', () => {
     expect(within(ticket()).getByRole('alert').textContent ?? '').toBe('');
   });
 
+  it('sagt bei einem abgeschlossenen Tag, was zu tun ist (Q50)', async () => {
+    await readyWithFunghi(
+      fakeApi({ create: () => ({ status: 'rejected', error: 'day_closed', paths: [] }) }),
+    );
+    await fillCustomer();
+    await clickCreate();
+
+    expect(rejectionNotice().textContent ?? '').toContain(
+      'Nicht angelegt: der Tag ist schon abgeschlossen. Auf Papier aufnehmen und beim Inhaber melden.',
+    );
+  });
+
   it('zeigt sichtbar einen Hinweis, wenn das Senden nicht beginnen darf (Entwurf hat sich geändert)', async () => {
     const fake = fakeApi();
     renderView(fake, { refuseBeginSend: true });
