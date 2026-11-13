@@ -8,7 +8,7 @@ import {
 } from '@fluvo/schemas';
 import { cashCollectionExists } from './collection-fact.js';
 import { mayCancel } from './cancel-right.js';
-import { closingLockKey } from './closing-lock.js';
+import { closingLockKey, LOCK_TENANT_ID } from './closing-lock.js';
 import { checkEndReason } from './end-reason-rule.js';
 import type { Clock, IdSource } from './deps.js';
 import { writeTransition } from './order-state-write.js';
@@ -74,9 +74,7 @@ export async function cancelOrder(
   // `closeBusinessDay` erst den Advisory-Lock, dann die offenen Bestellungen. Hier geht es nur um
   // Endzustands-Zeilen, dort nur um offene, die Mengen sind disjunkt, also entsteht kein Zyklus.
   if (COMPLETED_STATES.includes(from)) {
-    const tenantRes = await tx.execute<{ tid: string }>(
-      sql`select current_setting('app.tenant_id') as tid`,
-    );
+    const tenantRes = await tx.execute<{ tid: string }>(sql`select ${LOCK_TENANT_ID} as tid`);
     const tid = tenantRes.rows[0]?.tid;
     if (tid === undefined) throw new Error('cancelOrder: app.tenant_id nicht gesetzt');
     await tx.execute(

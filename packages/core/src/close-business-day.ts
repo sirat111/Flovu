@@ -5,7 +5,8 @@ import {
   type CloseBusinessDayInput,
   type CloseBusinessDayResult,
 } from '@fluvo/schemas';
-import { closingLockKey } from './closing-lock.js';
+import { businessDateFor } from './business-date.js';
+import { closingLockKey, LOCK_TENANT_ID } from './closing-lock.js';
 import type { Clock, IdSource } from './deps.js';
 import { assertRecorded, TENANT } from './sql-helpers.js';
 
@@ -16,7 +17,8 @@ import { assertRecorded, TENANT } from './sql-helpers.js';
 // Sperr-Reihenfolge, deadlockfrei: hier zuerst der Advisory-Lock auf (Tenant, Geschaeftstag), dann
 // FOR UPDATE auf die offenen Bestellungen. Der Endzustands-Storno nimmt zuerst FOR UPDATE auf eine
 // Endzustands-Zeile, dann denselben Advisory-Lock. Die Zeilenmengen (offen vs. Endzustand) sind
-// disjunkt, also entsteht kein Wartezyklus.
+// disjunkt, also entsteht kein Wartezyklus. `createOrder` nimmt denselben Lock geteilt und haelt dabei
+// keine Zeile, auf die dieser Befehl wartet (siehe `business-day-gate.ts`).
 
 export async function closeBusinessDay(
   tx: Tx,
@@ -29,10 +31,20 @@ export async function closeBusinessDay(
 
   if (data.role !== 'owner') return { ok: false, error: 'forbidden' };
 
-  // Derselbe Schluessel wie im Endzustands-Storno.
-  const tenantRes = await tx.execute<{ tid: string }>(
-    sql`select current_setting('app.tenant_id') as tid`,
+  // Ein kuenftiger Tag hat noch keine Zahlen, und sein Abschluss wuerde jede spaetere Bestellung dieses
+  // Tages sperren (Q50). „Heute" ist der Geschaeftstag nach Zeitzone und Tagesgrenze des Restaurants.
+  const settingsRes = await tx.execute<{ timezone: string; business_day_cutoff: string }>(
+    sql`select timezone, business_day_cutoff from tenants where id = ${TENANT}`,
   );
+  const settings = settingsRes.rows[0];
+  if (settings === undefined)
+    throw new Error('closeBusinessDay: Tenant-Einstellungen nicht lesbar');
+  const today = businessDateFor(deps.now(), settings.timezone, settings.business_day_cutoff);
+  // ISO-Daten vergleichen sich als Text richtig.
+  if (data.business_date > today) return { ok: false, error: 'future_day' };
+
+  // Derselbe Schluessel wie im Endzustands-Storno.
+  const tenantRes = await tx.execute<{ tid: string }>(sql`select ${LOCK_TENANT_ID} as tid`);
   const tid = tenantRes.rows[0]?.tid;
   if (tid === undefined) throw new Error('closeBusinessDay: app.tenant_id nicht gesetzt');
   await tx.execute(
