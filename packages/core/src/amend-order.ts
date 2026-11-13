@@ -1,13 +1,14 @@
 import { appendOrderEvent, sql, type Tx } from '@fluvo/db';
 import {
   AmendOrderInputSchema,
+  isCarriedLine,
   OrderStatusSchema,
   OrderTypeSchema,
   TaxRateSchema,
   type AmendOrderInput,
+  type AmendOrderItem,
   type AmendOrderResult,
   type AmendOrderWarning,
-  type CreateOrderItem,
   type DeliveryAddress,
   type OrderStatus,
   type OrderType,
@@ -17,13 +18,8 @@ import { cashCollectionExists } from './collection-fact.js';
 import { resolveDeliveryTerms } from './delivery-terms.js';
 import type { Clock, IdSource } from './deps.js';
 import { positionNotesFromItems, readPositionNotes } from './order-item-notes.js';
-import { resolveOrderLines } from './order-lines.js';
-import {
-  computedTotalOf,
-  exceedsOrderLimits,
-  freezeOrderLines,
-  type LimitCheckedOrder,
-} from './order-pricing.js';
+import { readRevisionLines, resolveAmendLines, type AmendLineRequest } from './amend-lines.js';
+import { computedTotalOf, exceedsOrderLimits, type LimitCheckedOrder } from './order-pricing.js';
 import {
   type RevisionLine,
   revisionLinesFrom,
@@ -47,55 +43,17 @@ type OrderRow = {
   delivery_fee_cents: string | number | null;
 };
 
-type ItemRow = {
-  position_no: string | number;
-  item_name_snapshot: string;
-  item_number_snapshot: string | null;
-  variant_name_snapshot: string | null;
-  quantity: string | number;
-  unit_price_cents: string | number;
-  tax_rate: string;
-  tax_cents: string | number | null;
-  choices_snapshot: unknown;
-  options_snapshot: unknown;
-  removals_snapshot: unknown;
-  credit_cents: string | number;
-  line_total_cents: string | number;
-};
-
 type Rejected = Extract<AmendOrderResult, { ok: false }>;
 
-async function readRevisionLines(
-  tx: Tx,
-  orderId: string,
-  revision: number,
-): Promise<readonly RevisionLine[]> {
-  const res = await tx.execute<ItemRow>(sql`
-    select position_no, item_name_snapshot, item_number_snapshot, variant_name_snapshot, quantity,
-           unit_price_cents, tax_rate, tax_cents, choices_snapshot, options_snapshot, removals_snapshot, credit_cents,
-           line_total_cents
-      from order_items
-     where tenant_id = ${TENANT} and order_id = ${orderId} and revision = ${revision}
-     order by position_no
-  `);
-  return res.rows.map((r) => ({
-    position_no: Number(r.position_no),
-    item_name_snapshot: r.item_name_snapshot,
-    item_number_snapshot: r.item_number_snapshot,
-    variant_name_snapshot: r.variant_name_snapshot,
-    quantity: Number(r.quantity),
-    unit_price_cents: Number(r.unit_price_cents),
-    tax_rate: r.tax_rate,
-    tax_cents: r.tax_cents === null ? null : Number(r.tax_cents),
-    choices_snapshot: r.choices_snapshot,
-    options_snapshot: r.options_snapshot,
-    removals_snapshot: r.removals_snapshot,
-    credit_cents: Number(r.credit_cents),
-    line_total_cents: Number(r.line_total_cents),
-  }));
+// Ein Verweis nennt nur Position und Menge; die Notiz geht getrennt in die Positionsnotizen.
+function requestOf(item: AmendOrderItem): AmendLineRequest {
+  return isCarriedLine(item)
+    ? { kind: 'carried', from_position_no: item.from_position_no, quantity: item.quantity }
+    : { kind: 'priced', item };
 }
 
-// Positionen der neuen Fassung: aus der Eingabe neu bepreisen ODER die gueltige Fassung kopieren.
+// Positionen der neuen Fassung: aus der Eingabe (uebernommene Positionen eingefroren, alle anderen neu bepreist)
+// ODER die gueltige Fassung als Ganzes kopiert.
 // `frozen` ist auch im Kopier-Pfad gesetzt, weil ein Wechsel zu Lieferung eine Gebuehr aufschlaegt, die
 // einen sonst gueltigen Abhol-Stand ueber die Gesamtobergrenze schieben kann.
 type ResolvedLines = {
@@ -106,17 +64,20 @@ type ResolvedLines = {
 async function resolveAmendedLines(
   tx: Tx,
   orderId: string,
-  items: readonly CreateOrderItem[] | undefined,
+  items: readonly AmendOrderItem[] | undefined,
   currentRevision: number,
 ): Promise<ResolvedLines | Rejected> {
   if (items !== undefined) {
-    const resolved = await resolveOrderLines(tx, items);
-    if (!resolved.ok) return { ok: false, error: resolved.error };
-    const frozen = freezeOrderLines(resolved.lines);
+    const resolved = await resolveAmendLines(tx, orderId, currentRevision, items.map(requestOf));
+    if (!resolved.ok) {
+      // Ein Verweis ins Leere ist ein Fehler der Eingabe, keine Auskunft ueber die Karte.
+      const missing = resolved.error === 'carried_position_missing';
+      return { ok: false, error: missing ? 'invalid_input' : resolved.error };
+    }
     return {
-      lines: revisionLinesFrom(frozen.lines),
-      subtotal_cents: frozen.subtotal_cents,
-      frozen,
+      lines: revisionLinesFrom(resolved.order.lines),
+      subtotal_cents: resolved.order.subtotal_cents,
+      frozen: resolved.order,
     };
   }
   // Kopier-Pfad (reiner Bestellartwechsel): die Fassung unveraendert uebernehmen, auch Weglassungen und

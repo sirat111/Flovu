@@ -9,6 +9,7 @@ import {
   AmendNoTypeChangeSchema,
   AmendToDeliverySchema,
   AmendToPickupLikeSchema,
+  refineCarriedLines,
 } from '../amend-order.js';
 import { CancelOrderInputSchema } from '../cancel-order.js';
 import { ChangeOrderNoteInputSchema } from '../change-order-note.js';
@@ -312,11 +313,13 @@ export type CancelOrderBody = z.infer<typeof CancelOrderBodySchema>;
 
 // POST /orders/:id/amend → amendOrder (order_id im Pfad; ohne role/actor).
 const AMEND_ORDER_OMIT = { order_id: true, role: true, actor: true } as const;
-export const AmendOrderBodySchema = z.union([
-  AmendNoTypeChangeSchema.omit(AMEND_ORDER_OMIT).strict(),
-  AmendToPickupLikeSchema.omit(AMEND_ORDER_OMIT).strict(),
-  AmendToDeliverySchema.omit(AMEND_ORDER_OMIT).strict(),
-]);
+export const AmendOrderBodySchema = z
+  .union([
+    AmendNoTypeChangeSchema.omit(AMEND_ORDER_OMIT).strict(),
+    AmendToPickupLikeSchema.omit(AMEND_ORDER_OMIT).strict(),
+    AmendToDeliverySchema.omit(AMEND_ORDER_OMIT).strict(),
+  ])
+  .superRefine(refineCarriedLines);
 export type AmendOrderBody = z.infer<typeof AmendOrderBodySchema>;
 
 // POST /orders/:id/collect → recordCollection (order_id im Pfad; collected_by/actor aus der Sitzung).

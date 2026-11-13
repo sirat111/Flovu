@@ -247,6 +247,7 @@ export {
 } from './order-quote.js';
 // Vorschau fuer die Annahme: Rechnung und Urteil, nur lesend
 export { previewOrder, type OrderPreview } from './preview-order.js';
+export { previewAmendment, type AmendmentPreview } from './preview-amendment.js';
 export {
   type DeliveryTerms,
   type DeliveryTermsError,
@@ -269,6 +270,13 @@ export { cancelOrder } from './cancel-order.js';
 // Bestellung aendern und Nachdruck-Entscheidung
 export { mayAmend, type AmendRight, type AmendRightInput } from './amend-right.js';
 export { amendOrder } from './amend-order.js';
+export {
+  CARRIED_QUANTITY_INCREASE_RULE,
+  mayCarryQuantity,
+  type CarriedQuantityFacts,
+  type CarriedQuantityIncreaseRule,
+  type CarriedQuantityVerdict,
+} from './carried-quantity-rule.js';
 export { recordReprintDecision } from './record-reprint-decision.js';
 
 // Schicht, Kassierung, Abschluss je Mitarbeiter und Tagesabschluss

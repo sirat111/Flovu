@@ -109,7 +109,7 @@ import { PositionSheet } from '../new-order/PositionSheet';
 import { pieceAmountsOf } from '../new-order/piece-amounts';
 import { changedLineId, revealInOwnArea } from '../new-order/reveal-line';
 import { useMenuSearch } from '../new-order/use-menu-search';
-import { useOrderPreview, previewRejectionOf } from '../new-order/use-order-preview';
+import { previewRejectionOf } from '../new-order/use-order-preview';
 import { usePositionSheet } from '../new-order/use-position-sheet';
 import { GONE_INGREDIENT_TEXT } from '../new-order/WithoutSection';
 import { useSheetHistory } from '../new-order/use-sheet-history';
@@ -126,6 +126,7 @@ import {
   hasAddressStep,
   hasUnsavedChange,
   isTicketLocked,
+  linesToCheckOf,
   needsNewAddress,
   previewBlockText,
   removeGoneLine,
@@ -137,6 +138,7 @@ import {
   type GoneLine,
   type GoneReason,
 } from './amend-ticket';
+import { useAmendPreview } from './use-amend-preview';
 
 // Ansicht „Bestellung ändern“ (Prototyp annahme-bestellung, `?amend=`; FA-11, ADR 0022): Karte und Zettel
 // über der Übersicht, Kopf mit „Übersicht“ und Bestellnummer, darunter wie im Prototyp Bestellart und, bei
@@ -506,15 +508,7 @@ function AmendEditor({
   const revealLineRef = useRef<string | null>(null);
   const pendingFocusRef = useRef<FocusTarget | null>(null);
 
-  const preview = useOrderPreview(
-    api,
-    draft,
-    onSessionExpired,
-    previewDelayMs,
-    undefined,
-    undefined,
-    offline,
-  );
+  const preview = useAmendPreview(api, ticket, onSessionExpired, previewDelayMs, offline);
   const search = useMenuSearch(api, offline ? '' : query, onSessionExpired, searchDelayMs);
   const entries = useMemo(
     () =>
@@ -800,7 +794,7 @@ function AmendEditor({
   };
   const previewReason = answer === null ? null : previewBlockText(answer, nameOfLine);
   const choiceReason = choiceBlockText(
-    ticket.draft.lines,
+    linesToCheckOf(ticket),
     (line) => entries.get(line.variantId)?.item,
   );
   const block = saveBlockOf(ticket, { connectionReason, previewReason, choiceReason });

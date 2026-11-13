@@ -1,6 +1,7 @@
 import {
   type AmendOrderBody,
   type AmendOrderWarning,
+  type AmendPreviewContext,
   type DeliveryPlace,
   type OrderDetail,
   type OrderDetailAddress,
@@ -14,6 +15,7 @@ import {
 } from '@fluvo/schemas';
 import type { AmendOrderOutcome, AmendRejectionCode } from '../api/orders';
 import { withSize } from '../new-order/line-choices';
+import { carriedPositionsOf, carryOriginOf, type CarryOrigin } from './amend-carry';
 import {
   createDraft,
   draftPlaceOf,
@@ -100,6 +102,9 @@ interface AmendOrigin {
   readonly addressGap: boolean;
   readonly addressKey: string;
   readonly linesKey: string;
+  // Die Positionen der Bestellung, wie sie beim Öffnen auf dem Zettel stehen: Was davon unberührt bleibt, geht als
+  // Verweis hinaus (ADR 0022).
+  readonly carry: readonly CarryOrigin[];
   // Markierte Positionen beim Öffnen: Wer eine entfernt, hat etwas geändert.
   readonly goneCount: number;
   // Der Name der Zone der Bestellung, wenn sie nicht mehr angeboten wird (ADR 0053): Die Zone ist dann nicht
@@ -312,10 +317,15 @@ export function createAmendTicket(
   const items = itemsOf(menu);
   const lines: DraftLine[] = [];
   const gone: GoneLine[] = [];
+  const carry: CarryOrigin[] = [];
   order.positions.forEach((position, index) => {
     const resolved = resolveLine(items, position, `p${index + 1}`);
-    if (isGone(resolved)) gone.push(resolved);
-    else lines.push(resolved);
+    if (isGone(resolved)) {
+      gone.push(resolved);
+      return;
+    }
+    lines.push(resolved);
+    carry.push(carryOriginOf(resolved, position.position_no));
   });
   const { address, zoneToChoose } = addressOf(order, places);
   const draft: OrderDraft = {
@@ -331,6 +341,7 @@ export function createAmendTicket(
       addressGap: order.delivery_address_pending,
       addressKey: addressKeyOf(address),
       linesKey: linesKeyOf(lines),
+      carry,
       goneCount: gone.length,
       zoneToChoose,
     },
@@ -486,8 +497,17 @@ export function previewBlockText(
 
 type AmendBodyItem = NonNullable<AmendOrderBody['items']>[number];
 
-function bodyItemOf(line: DraftLine): AmendBodyItem {
+// Eine unberührte Zeile als Verweis auf ihre eingefrorene Position, jede andere voll: Nur die volle löst der Server
+// gegen die aktuelle Karte auf (ADR 0022).
+function bodyItemOf(line: DraftLine, carriedFrom: number | null): AmendBodyItem {
   const note = line.note.trim();
+  if (carriedFrom !== null) {
+    return {
+      from_position_no: carriedFrom,
+      quantity: line.quantity,
+      ...(note === '' ? {} : { note }),
+    };
+  }
   return {
     item_id: line.itemId,
     variant_id: line.variantId,
@@ -501,14 +521,35 @@ function bodyItemOf(line: DraftLine): AmendBodyItem {
   };
 }
 
-// Immer die vollen Positionen, weil `amendOrder` mit `items` die ganze Liste samt Notizen ersetzt. Bestellart
-// nur bei einem Wechsel; die Adresse nur, wenn sie neu ist: Ohne sie bleiben Zone und Gebühr eingefroren.
+// Für die Vorschau: welche Zeilen des Zettels unberührt sind und aus welcher Position sie stammen. `null`, wenn
+// keine übernommen wird; dann rechnet die Vorschau wie beim Anlegen.
+export function amendPreviewContextOf(ticket: AmendTicket): AmendPreviewContext | null {
+  const carried = carriedPositionsOf(ticket.origin.carry, ticket.draft.lines).flatMap(
+    (positionNo, index) =>
+      positionNo === null ? [] : [{ item_index: index, from_position_no: positionNo }],
+  );
+  if (carried.length === 0) return null;
+  return { order_id: ticket.draft.id, expected_revision: ticket.origin.revision, carried };
+}
+
+// Die Zeilen, die der Server gegen die aktuelle Karte prüft: alle außer den unberührten. Nur sie brauchen eine
+// vollständige Pflicht-Auswahl; eine übernommene Zeile behält ihre eingefrorene Wahl, auch wenn es sie auf der Karte
+// nicht mehr gibt (ADR 0022, ADR 0055).
+export function linesToCheckOf(ticket: AmendTicket): readonly DraftLine[] {
+  const carried = carriedPositionsOf(ticket.origin.carry, ticket.draft.lines);
+  return ticket.draft.lines.filter((_, index) => carried[index] === null);
+}
+
+// Immer alle Positionen, weil `amendOrder` mit `items` die ganze Liste samt Notizen ersetzt: die unberührten als
+// Verweis, die neuen und geänderten voll. Bestellart nur bei einem Wechsel; die Adresse nur, wenn sie neu ist: Ohne
+// sie bleiben Zone und Gebühr eingefroren.
 export function amendBodyOf(ticket: AmendTicket, idempotencyKey: string): AmendOrderBody {
   const { draft } = ticket;
+  const carried = carriedPositionsOf(ticket.origin.carry, draft.lines);
   const common = {
     idempotency_key: idempotencyKey,
     expected_revision: ticket.origin.revision,
-    items: draft.lines.map(bodyItemOf),
+    items: draft.lines.map((line, index) => bodyItemOf(line, carried[index] ?? null)),
   };
   if (draft.orderType !== 'delivery') {
     return draft.orderType === ticket.origin.orderType

@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { ActorSchema } from './actor.js';
-import { CreateOrderItemSchema, orderPositionsSchema } from './create-order.js';
+import {
+  CreateOrderItemSchema,
+  MAX_ORDER_POSITIONS,
+  orderPositionsSchema,
+} from './create-order.js';
 import { DeliveryAddressSchema } from './delivery-address.js';
 import { IdempotencyKeySchema } from './idempotency-key.js';
 import { OrderIdSchema } from './order-id.js';
@@ -16,6 +20,60 @@ import { UserRoleSchema } from './user-role.js';
 // zu `delivery` erlaubt und dort Pflicht; als Union strikter Varianten statt superRefine wird eine
 // Adresse ohne Lieferwechsel abgewiesen. Rolle und Akteur setzt der Server, nie der Client-Body.
 
+// Uebernahme-Verweis: Die Position bleibt, wie sie in der Fassung `expected_revision` eingefroren ist (ADR 0022,
+// Nachtrag 2026-11-13). Der Verweis traegt bewusst keinen Inhalt, nur Menge und Notiz: Der Server kopiert die
+// eingefrorene Zeile, ohne die Karte zu lesen. So erbt nie ein anderer Inhalt den alten Preis, und ein Gericht, das
+// inzwischen aus oder teurer ist, haelt die Aenderung nicht auf.
+export const CarriedLineSchema = z
+  .object({
+    from_position_no: z.number().int().positive(),
+    quantity: CreateOrderItemSchema.shape.quantity,
+    note: CreateOrderItemSchema.shape.note,
+  })
+  .strict();
+export type CarriedLine = z.infer<typeof CarriedLineSchema>;
+
+// Eine Position der Aenderung: voll (neu oder geaendert, gegen die aktuelle Karte aufgeloest) oder uebernommen.
+export const AmendOrderItemSchema = z.union([CreateOrderItemSchema, CarriedLineSchema]);
+export type AmendOrderItem = z.infer<typeof AmendOrderItemSchema>;
+
+export function isCarriedLine(item: AmendOrderItem): item is CarriedLine {
+  return 'from_position_no' in item;
+}
+
+// Ein Verweis zeigt in eine bestimmte Fassung: Ohne `expected_revision` waere offen, welche Zeile gemeint ist. Jede
+// Position der Fassung laesst sich hoechstens einmal uebernehmen, sonst waere „mehr als vorher“ nicht entscheidbar.
+// Steht an der Union, nicht an den Objekten: Zod 4 erlaubt `.omit()` nicht auf verfeinerten Objekten, und der
+// Route-Body leitet per `.omit()` aus den Objekten ab.
+export function refineCarriedLines(
+  input: { readonly items?: unknown; readonly expected_revision?: unknown },
+  ctx: z.RefinementCtx,
+): void {
+  // Zod 4 ruft die Verfeinerung auch nach einem Formfehler auf; dann ist hier nichts zu pruefen.
+  const items = z.array(z.unknown()).max(MAX_ORDER_POSITIONS).safeParse(input.items);
+  if (!items.success) return;
+  const seen = new Set<number>();
+  items.data.forEach((item, index) => {
+    const carried = CarriedLineSchema.safeParse(item);
+    if (!carried.success) return;
+    if (input.expected_revision === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['expected_revision'],
+        message: 'a carried position needs the revision it is carried from',
+      });
+    }
+    if (seen.has(carried.data.from_position_no)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['items', index, 'from_position_no'],
+        message: 'a position can be carried only once',
+      });
+    }
+    seen.add(carried.data.from_position_no);
+  });
+}
+
 const AmendOrderBaseShape = {
   order_id: OrderIdSchema,
   // Der Kern wertet `role` fuer die Aenderbarkeit bewusst nicht aus (`mayAmend` kennt keine Rollen).
@@ -25,9 +83,10 @@ const AmendOrderBaseShape = {
   actor: ActorSchema,
   idempotency_key: IdempotencyKeySchema,
   // Optional: ein reiner Bestellartwechsel kopiert die bestehenden Positionen (ADR 0022).
-  items: orderPositionsSchema(CreateOrderItemSchema).optional(),
+  items: orderPositionsSchema(AmendOrderItemSchema).optional(),
   // Die Fassung, auf der die Eingabe beruht. Passt sie nicht mehr, hat ein anderes Geraet inzwischen gespeichert,
-  // und die neuen Positionen naehmen dessen Aenderung still zurueck. Fehlt sie, gewinnt die letzte Aenderung.
+  // und die neuen Positionen naehmen dessen Aenderung still zurueck. Fehlt sie, gewinnt die letzte Aenderung;
+  // mit einer uebernommenen Position ist sie Pflicht (`refineCarriedLines`).
   expected_revision: z.number().int().positive().optional(),
 } as const;
 
@@ -45,11 +104,9 @@ export const AmendToDeliverySchema = z
   })
   .strict();
 
-export const AmendOrderInputSchema = z.union([
-  AmendNoTypeChangeSchema,
-  AmendToPickupLikeSchema,
-  AmendToDeliverySchema,
-]);
+export const AmendOrderInputSchema = z
+  .union([AmendNoTypeChangeSchema, AmendToPickupLikeSchema, AmendToDeliverySchema])
+  .superRefine(refineCarriedLines);
 export type AmendOrderInput = z.infer<typeof AmendOrderInputSchema>;
 
 // Erwartbare Faelle als typisiertes Ergebnis, nie geworfen; Bedeutung wie bei createOrder. Die

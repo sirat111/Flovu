@@ -21,6 +21,7 @@ import {
   OPERATOR_KEY_MIN_LENGTH,
 } from '../src/operator-key.js';
 import { COOKIE_NAME } from '../src/plugins/auth.js';
+import { demoAmendFrozen } from './demo-amend-frozen.js';
 import { demoDayList } from './demo-day.js';
 import { demoDelivery } from './demo-delivery.js';
 import { demoDispatch, demoPrintJobs } from './demo-dispatch.js';
@@ -1541,6 +1542,7 @@ async function main(): Promise<void> {
     await demoManualTotal(migrator, { print, heading, check, expectStatus });
     await demoDispatch(migrator, { print, heading, check, expectStatus });
     await demoPrintJobs(migrator, { print, heading, check, expectStatus });
+    await demoAmendFrozen(migrator, { print, heading, check, expectStatus });
 
     print(`\n${'='.repeat(78)}\nAlle Schritte wie erwartet.`);
   } finally {

@@ -208,9 +208,9 @@ describe('changes to the removals of a placed order', () => {
     expect(amendBodyOf(next, 'key-2').items?.[0]).not.toHaveProperty('removed_ingredient_ids');
   });
 
-  it('keeps removals in the body when only the quantity changes', () => {
+  it('an untouched position with removals goes out as a reference to its frozen line', () => {
     const ticket = ticketOf(order([position()]));
     const body = amendBodyOf(ticket, 'key-3');
-    expect(body.items?.[0]).toMatchObject({ removed_ingredient_ids: [MUSHROOMS] });
+    expect(body.items?.[0]).toMatchObject({ from_position_no: 1 });
   });
 });

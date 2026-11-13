@@ -19,7 +19,7 @@ import {
 } from './delivery-terms.js';
 import { resolveOpeningState } from './opening-state.js';
 import { requestedScheduleOf } from './order-time.js';
-import { resolveOrderLines, type OrderLinesError, type OrderLinesResult } from './order-lines.js';
+import { resolveOrderLines, type OrderLinesError } from './order-lines.js';
 import { isAwaitingPlace, MAX_ORDER_TOTAL_CENTS, type Cents } from '@fluvo/schemas';
 import {
   applyDeliveryFee,
@@ -112,17 +112,29 @@ function charge(order: FrozenOrder): Charge {
   return { computed_total_cents: order.total_cents, exceeds_limits: exceedsOrderLimits(order) };
 }
 
+// Die eingefrorenen Waren einer Rechnung oder die erste abgelehnte Position.
+export type QuotedGoods = { readonly ok: true; readonly order: FrozenOrder } | RejectedGoods;
+
+// Woher die Waren der Rechnung kommen. Beim Anlegen immer aus der Karte; beim Aendern teils aus den eingefrorenen
+// Zeilen der Bestellung (ADR 0022). Je Position der Eingabe genau eine Zeile in derselben Reihenfolge.
+export type QuotedGoodsSource = (tx: Tx, items: OrderQuoteDraft['items']) => Promise<QuotedGoods>;
+
+const goodsFromMenu: QuotedGoodsSource = async (tx, items) => {
+  const lines = await resolveOrderLines(tx, items);
+  return lines.ok ? { ok: true, order: freezeOrderLines(lines.lines) } : lines;
+};
+
 // Warenteil ohne Summe, wenn die Zone fehlt oder abgelehnt ist.
 function goodsValue(
-  lines: OrderLinesResult,
+  lines: QuotedGoods,
   items: OrderQuoteDraft['items'],
 ): PricedGoods | RejectedGoods {
-  return lines.ok ? priced(freezeOrderLines(lines.lines), items) : lines;
+  return lines.ok ? priced(lines.order, items) : lines;
 }
 
 function quoteDelivery(
   zone: DeliveryTermsResult,
-  lines: OrderLinesResult,
+  lines: QuotedGoods,
   items: OrderQuoteDraft['items'],
 ): OrderQuote {
   if (!zone.ok) {
@@ -140,7 +152,7 @@ function quoteDelivery(
     return { open: true, order_type: 'delivery', delivery, goods: lines, charge: null };
   }
 
-  const frozen = freezeOrderLines(lines.lines);
+  const frozen = lines.order;
   const { min_order_cents: minimum, delivery_fee_cents: fee } = zone.terms;
   return {
     open: true,
@@ -162,6 +174,7 @@ export async function quoteOrder(
   draft: OrderQuoteDraft,
   timezone: string,
   now: Date,
+  goodsOf: QuotedGoodsSource = goodsFromMenu,
 ): Promise<OrderQuote> {
   const schedule = requestedScheduleOf(draft.requested_time, timezone, now);
   const opening =
@@ -172,9 +185,9 @@ export async function quoteOrder(
         : ({ open: true } as const);
   // Abholung und Mitnehmen: offen wie geschlossen dieselbe Rechnung, ohne Zone.
   if (draft.order_type !== 'delivery') {
-    const lines = await resolveOrderLines(tx, draft.items);
+    const lines = await goodsOf(tx, draft.items);
     if (!lines.ok) return { ...opening, order_type: draft.order_type, goods: lines, charge: null };
-    const frozen = freezeOrderLines(lines.lines);
+    const frozen = lines.order;
     return {
       ...opening,
       order_type: draft.order_type,
@@ -183,7 +196,7 @@ export async function quoteOrder(
     };
   }
   if (!opening.open) {
-    const lines = await resolveOrderLines(tx, draft.items);
+    const lines = await goodsOf(tx, draft.items);
     return {
       ...opening,
       order_type: 'delivery',
@@ -192,7 +205,7 @@ export async function quoteOrder(
     };
   }
   if (draft.delivery_address === undefined) {
-    const lines = await resolveOrderLines(tx, draft.items);
+    const lines = await goodsOf(tx, draft.items);
     return {
       open: true,
       order_type: 'delivery',
@@ -203,7 +216,7 @@ export async function quoteOrder(
   }
   // Lieferteil zuerst, wie bisher in `createOrder`.
   const zone = await resolveDeliveryTerms(tx, draft.delivery_address);
-  const lines = await resolveOrderLines(tx, draft.items);
+  const lines = await goodsOf(tx, draft.items);
   return quoteDelivery(zone, lines, draft.items);
 }
 
