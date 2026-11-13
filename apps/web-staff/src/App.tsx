@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import type { OutageSnapshot, PersonForDevice, SessionInfo } from '@fluvo/schemas';
+import type { PersonForDevice, SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
 import { createOwnerClosingApi, type OwnerClosingApi } from './api/owner-closing';
@@ -28,14 +28,25 @@ import {
 import { ActivationScreen } from './activation/ActivationScreen';
 import { isActivationPath, takeInvitationTokenFromFragment } from './activation/invitation-token';
 import { createInvitationsApi, type InvitationsApi } from './api/invitations';
-import { AreaChoice, type DeniedNote } from './area/AreaChoice';
+import { AreaChoice } from './area/AreaChoice';
+import {
+  isOutageLike,
+  type ActiveSession,
+  type Action,
+  type ConnectVariant,
+  type LoadError,
+  type PinError,
+  type ScreenToast,
+  type SignInArea,
+  type State,
+} from './app-state';
+import { enteredArea, PIN_MIN, signinReducer } from './signin-reducer';
 import { ErrorBoundary } from './ErrorBoundary';
 import {
   createAuthApi,
   type AuthApi,
   type GetSessionResult,
   type ListPeopleResult,
-  type LoginResult,
 } from './api/auth';
 import {
   createOrdersApi,
@@ -56,12 +67,7 @@ import {
 import { NavBar, type NavPerson } from './NavBar';
 import { formatClock } from './orders/format';
 import { Toast } from './orders/Toast';
-import {
-  loadOwnerShellChunk,
-  OwnerArea,
-  type LoadOwnerShell,
-  type OwnerLeave,
-} from './owner/OwnerArea';
+import { loadOwnerShellChunk, OwnerArea, type LoadOwnerShell } from './owner/OwnerArea';
 import { readOrderIdFromUrl } from './orders/order-url';
 import { currentDeviceBinding } from './outage/device-binding';
 import { createOutageSnapshots, type OutageSnapshots } from './outage/outage-snapshots';
@@ -97,14 +103,6 @@ import {
 // Fehlerweg ist sichtbar mit „Erneut versuchen" — nie ein ewiger Spinner, nie ein toter Knopf. Die API
 // wird hereingereicht (Standard: echtes fetch). Geraete-Code und PIN stehen nie in URL/Log.
 
-const PIN_MIN = 4; // Anmelden ab 4 Ziffern (ADR 0025)
-const PIN_MAX = 6;
-
-type PinError =
-  'invalid' | 'locked' | 'throttled' | 'network' | 'timeout' | 'bad_request' | 'error';
-type LoadError = 'throttled' | 'bad_request' | 'network' | 'timeout' | 'error';
-type ConnectVariant = 'network' | 'timeout' | 'error';
-
 // Was ein Neuladen auf diesem Bildschirm verlöre. Über alle Bildschirme, damit ein neuer eine Antwort
 // braucht. Die Personenliste verliert nichts; eine gewählte Person oder eine Ziffer schon. Der Code aus der
 // Rückfrage steht nur noch im Arbeitsspeicher, weil die Adresse ihn beim Start abgibt.
@@ -136,13 +134,6 @@ function screenHoldsWork(state: State): boolean {
   }
 }
 
-// Fehler, die von einer Störung kommen können (kein Netz, Zeitlimit, 5xx); bei offline/gestört oder
-// während der Prüfung ersetzt sie der Störungshinweis. Antworten des Servers (401, 423, 429, 400) bleiben.
-type OutageLikeError = 'network' | 'timeout' | 'error';
-function isOutageLike(error: LoadError | PinError | null): error is OutageLikeError {
-  return error === 'network' || error === 'timeout' || error === 'error';
-}
-
 // Warum „Anmelden“ gerade nicht geht, als Satz; `null`, wenn es geht. Ohne Verbindung oder bei gestörtem
 // Server kann keine Anmeldung gelingen (Prototyp annahme-anmelden); die Ziffern bleiben bedienbar.
 function connectionBlockedReason(connection: ConnectionStatus): string | null {
@@ -171,143 +162,6 @@ function signinBlockedReason(
 const START_ERROR_DETAIL_ID = 'start-error-detail';
 const ENTERING_DETAIL_ID = 'entering-detail';
 const ENTERING_CONTEXT_ID = 'entering-context';
-type PeopleState = 'loading' | readonly PersonForDevice[];
-
-// Bestehende Sitzung, von der aus der Personenwechsel geöffnet wurde. Zurück zur Übersicht braucht
-// keinen Serveraufruf; meldet sich jemand an, ersetzt der Server die Sitzung des Geräts.
-interface ActiveSession {
-  readonly session: SessionInfo;
-  readonly loggingOut: boolean;
-  readonly logoutError: boolean;
-}
-
-// In welchen Bereich eine Anmeldung führt. Das ist Führung, kein Recht: Die Rolle kommt aus der Sitzung.
-type SignInArea = 'annahme' | 'owner';
-
-// Kurze Bestätigung in der dauerhaften Live-Region; der Schlüssel macht eine Wiederholung zu einer neuen Ansage.
-interface ScreenToast {
-  readonly text: string;
-  readonly key: number;
-}
-
-type State =
-  | { readonly screen: 'loading' }
-  | { readonly screen: 'start_error'; readonly variant: ConnectVariant }
-  | { readonly screen: 'setup'; readonly emptySubmit: boolean }
-  | { readonly screen: 'storage_unavailable' }
-  | { readonly screen: 'confirm_code'; readonly incoming: string }
-  | { readonly screen: 'device_unknown' }
-  | { readonly screen: 'activation'; readonly token: string | null }
-  | {
-      readonly screen: 'choice';
-      // Sitzung, die beim Weg über die Wahl weiterläuft; „Annahme“ führt dann ohne PIN zurück.
-      readonly active: SessionInfo | null;
-      readonly denied: DeniedNote | null;
-      readonly toast: ScreenToast | null;
-    }
-  | { readonly screen: 'owner'; readonly session: SessionInfo; readonly leave: OwnerLeave }
-  // Angemeldet, aber nicht Inhaber: die Sitzung wird beendet, bevor die Wahl es sagt.
-  | { readonly screen: 'denying'; readonly session: SessionInfo }
-  | {
-      readonly screen: 'signin';
-      readonly area: SignInArea;
-      readonly toast: ScreenToast | null;
-      // Die Sperre ist eben abgelaufen; die höfliche Region sagt es, bis wieder getippt wird.
-      readonly lockOverSaid: boolean;
-      readonly people: PeopleState;
-      readonly peopleError: LoadError | null;
-      readonly selectedId: string | null;
-      readonly pin: string;
-      readonly error: PinError | null;
-      readonly expired: boolean;
-      readonly submitting: boolean;
-      // Zählt jede Auswahländerung; ein Login-Ergebnis zählt nur, wenn der Zähler noch stimmt — so
-      // gewinnt kein Ergebnis eines abgebrochenen Versuchs (ADR 0037, Review).
-      readonly generation: number;
-      // Der letzte Login lief in das Zeitlimit: vielleicht kam er an, nur die Antwort nicht. Der nächste
-      // Versuch prüft deshalb zuerst die Sitzung. Getrennt vom angezeigten Fehler, weil die Rückkehr nach
-      // einer Störung den Fehler ausblendet, das Wissen um den verlorenen Login aber bleiben muss.
-      readonly loginTimedOut: boolean;
-      // Grund, den ein Tipp auf das gesperrte „Anmelden“ ansagte; weg mit jeder Eingabe, Personenwahl und
-      // jedem Login-Ergebnis. Der Zähler macht jede Ansage zu einem neuen Textknoten.
-      // `silent`: die Verbindung wechselte nach der Ansage — die Region bleibt bis zur nächsten Eingabe
-      // leer, statt den Grund oder sachfremd die Ziffernzahl erneut vorzulesen.
-      readonly blockedSaid: { readonly text: string; readonly key: number } | 'silent' | null;
-      readonly blockedSeq: number;
-      readonly active: ActiveSession | null;
-    }
-  | {
-      readonly screen: 'entering';
-      readonly area: SignInArea;
-      readonly error: ConnectVariant | null;
-    }
-  | { readonly screen: 'shell'; readonly session: SessionInfo }
-  // Start ohne Netz mit gültigem Stand: nur lesen, niemand ist angemeldet. `check` zählt die Anlässe, die Sitzung
-  // zu prüfen, sobald die Verbindung steht; `checkFailed`: die letzte Prüfung brachte keine Antwort.
-  | {
-      readonly screen: 'outage_snapshot';
-      readonly snapshot: OutageSnapshot;
-      readonly check: number;
-      readonly checkFailed: boolean;
-    };
-
-type Action =
-  | { readonly type: 'restart' }
-  | { readonly type: 'start_ok'; readonly session: SessionInfo; readonly area: SignInArea }
-  | { readonly type: 'start_error'; readonly variant: ConnectVariant }
-  | { readonly type: 'show_snapshot'; readonly snapshot: OutageSnapshot }
-  | { readonly type: 'snapshot_check_failed'; readonly check: number }
-  | { readonly type: 'retry_snapshot_check' }
-  | { readonly type: 'need_setup' }
-  | { readonly type: 'setup_empty' }
-  | { readonly type: 'storage_unavailable' }
-  | { readonly type: 'confirm_code'; readonly incoming: string }
-  | { readonly type: 'to_device_unknown' }
-  | { readonly type: 'to_activation'; readonly token: string | null }
-  // Neu auf die Wahl, ohne Sitzung (Start, Einrichten, Aktivierung).
-  | { readonly type: 'to_choice'; readonly toast?: string }
-  // Tipp aufs Logo in der Annahme: die Sitzung läuft weiter.
-  | { readonly type: 'open_choice' }
-  | { readonly type: 'choose_annahme' }
-  | { readonly type: 'choose_owner' }
-  | { readonly type: 'toast'; readonly text: string }
-  | { readonly type: 'dismiss_toast' }
-  | { readonly type: 'denied'; readonly stillSignedIn: boolean }
-  | { readonly type: 'leave_owner_pending' }
-  | { readonly type: 'leave_owner_failed' }
-  | { readonly type: 'left_owner' }
-  | { readonly type: 'lock_over' }
-  | {
-      readonly type: 'to_signin';
-      readonly expired: boolean;
-      readonly area?: SignInArea;
-      readonly signedOut?: string;
-    }
-  | { readonly type: 'people_loaded'; readonly people: readonly PersonForDevice[] }
-  | { readonly type: 'people_failed'; readonly error: LoadError }
-  | { readonly type: 'retry_people' }
-  | { readonly type: 'select'; readonly id: string }
-  | { readonly type: 'unpick' }
-  | { readonly type: 'digit'; readonly d: string }
-  | { readonly type: 'del' }
-  | { readonly type: 'submitting' }
-  | { readonly type: 'login_result'; readonly generation: number; readonly result: LoginResult }
-  | { readonly type: 'blocked_tap'; readonly reason: string }
-  | { readonly type: 'entering_failed'; readonly variant: ConnectVariant }
-  | { readonly type: 'retry_entering' }
-  | { readonly type: 'entered'; readonly session: SessionInfo }
-  // Erneute Prüfung der Sitzung, solange Hülle oder Inhaberbereich stehen.
-  | { readonly type: 'session_refreshed'; readonly session: SessionInfo }
-  | { readonly type: 'switch_person' }
-  | { readonly type: 'back_to_shell' }
-  | { readonly type: 'logout_pending' }
-  | { readonly type: 'logout_failed' }
-  // Nach offline oder gestört wieder online: was an der Störung scheiterte, ohne Tipp erneut laden.
-  | { readonly type: 'connection_back' }
-  // Jeder Wechsel der Verbindung (idempotent).
-  | { readonly type: 'connection_changed' }
-  // Nach einem Zeitlimit fand die Sitzungsprüfung die Sitzung der gewählten Person.
-  | { readonly type: 'session_found'; readonly generation: number; readonly session: SessionInfo };
 
 function signinBase(
   expired: boolean,
@@ -341,15 +195,6 @@ function firstToast(text: string | undefined): ScreenToast | null {
 
 function activeOf(session: SessionInfo): ActiveSession {
   return { session, loggingOut: false, logoutError: false };
-}
-
-// Welche Fläche eine Sitzung im gewählten Bereich bekommt. Für den Inhaberbereich zählt allein die Rolle vom
-// Server; die Annahme steht jeder Person offen, auch dem Inhaber.
-function enteredArea(session: SessionInfo, area: SignInArea): State {
-  if (area === 'annahme') return { screen: 'shell', session };
-  return session.user.role === 'owner'
-    ? { screen: 'owner', session, leave: 'idle' }
-    : { screen: 'denying', session };
 }
 
 function reducer(state: State, action: Action): State {
@@ -399,6 +244,8 @@ function reducer(state: State, action: Action): State {
   if (action.type === 'dismiss_toast' && (state.screen === 'choice' || state.screen === 'signin')) {
     return { ...state, toast: null };
   }
+
+  if (state.screen === 'signin') return signinReducer(state, action);
 
   if (state.screen === 'outage_snapshot') {
     if (action.type === 'snapshot_check_failed') {
@@ -453,28 +300,11 @@ function reducer(state: State, action: Action): State {
     return { ...state, emptySubmit: true };
   }
 
-  if (action.type === 'connection_changed') {
-    // Ein angesagter Sperrgrund gehört zum Tipp, nicht zur Verbindung: kehrt derselbe Grund nach einem
-    // Wechsel zurück, darf er nicht von selbst erneut angesagt werden.
-    return state.screen === 'signin' && state.blockedSaid !== null && state.blockedSaid !== 'silent'
-      ? { ...state, blockedSaid: 'silent' }
-      : state;
-  }
-
   if (action.type === 'connection_back') {
     if (state.screen === 'start_error') return { screen: 'loading' };
     if (state.screen === 'entering')
       return state.error === null ? state : { ...state, error: null };
-    if (state.screen !== 'signin') return state;
-    // Jeder Ladefehler der Personen wird nach der Rückkehr neu geladen, nicht nur einer aus der Störung.
-    const reloadPeople = state.peopleError !== null;
-    const clearPinError = isOutageLike(state.error);
-    if (!reloadPeople && !clearPinError) return state;
-    return {
-      ...state,
-      ...(reloadPeople ? { people: 'loading', peopleError: null } : {}),
-      ...(clearPinError ? { error: null } : {}),
-    };
+    return state;
   }
 
   if (state.screen === 'entering') {
@@ -493,106 +323,7 @@ function reducer(state: State, action: Action): State {
     return state;
   }
 
-  if (state.screen !== 'signin') return state;
-  const active = state.active;
-  if (action.type === 'open_choice') {
-    // Das laufende Abmelden entscheidet noch, ob die Sitzung lebt.
-    if (active?.loggingOut === true) return state;
-    return { screen: 'choice', active: active?.session ?? null, denied: null, toast: null };
-  }
-  if (active !== null) {
-    if (action.type === 'back_to_shell') return { screen: 'shell', session: active.session };
-    if (action.type === 'logout_pending') {
-      return { ...state, active: { ...active, loggingOut: true, logoutError: false } };
-    }
-    if (action.type === 'logout_failed') {
-      return { ...state, active: { ...active, loggingOut: false, logoutError: true } };
-    }
-  }
-  switch (action.type) {
-    case 'people_loaded':
-      return { ...state, people: action.people, peopleError: null };
-    case 'people_failed':
-      return { ...state, peopleError: action.error };
-    case 'retry_people':
-      return { ...state, people: 'loading', peopleError: null };
-    case 'select':
-      return {
-        ...state,
-        selectedId: action.id,
-        pin: '',
-        error: null,
-        submitting: false,
-        generation: state.generation + 1,
-        loginTimedOut: false,
-        blockedSaid: null,
-        lockOverSaid: false,
-      };
-    case 'unpick':
-      return {
-        ...state,
-        selectedId: null,
-        pin: '',
-        error: null,
-        submitting: false,
-        generation: state.generation + 1,
-        loginTimedOut: false,
-        blockedSaid: null,
-        lockOverSaid: false,
-      };
-    case 'lock_over':
-      return {
-        ...state,
-        error: state.error === 'locked' ? null : state.error,
-        blockedSaid: null,
-        lockOverSaid: true,
-      };
-    case 'digit':
-      if (state.submitting || state.pin.length >= PIN_MAX) return state;
-      return {
-        ...state,
-        pin: state.pin + action.d,
-        error: state.error === 'invalid' ? null : state.error,
-        blockedSaid: null,
-        lockOverSaid: false,
-      };
-    case 'del':
-      if (state.submitting) return state;
-      return { ...state, pin: state.pin.slice(0, -1), blockedSaid: null, lockOverSaid: false };
-    case 'session_found':
-      // Ergebnis einer Prüfung, nach der die Person gewechselt wurde: verwerfen.
-      if (action.generation !== state.generation) return state;
-      return enteredArea(action.session, state.area);
-    case 'blocked_tap':
-      return {
-        ...state,
-        blockedSaid: { text: action.reason, key: state.blockedSeq + 1 },
-        blockedSeq: state.blockedSeq + 1,
-        lockOverSaid: false,
-      };
-    case 'submitting':
-      return { ...state, submitting: true, error: null };
-    case 'login_result':
-      // Ergebnis eines abgebrochenen Versuchs (Person gewechselt) verwerfen.
-      if (action.generation !== state.generation) return state;
-      if (action.result.status === 'ok') {
-        return { screen: 'entering', area: state.area, error: null };
-      }
-      return {
-        ...state,
-        submitting: false,
-        pin: '',
-        error: action.result.status,
-        // Nach einem Zeitlimit bleibt die Kennung, solange auch der nächste Versuch an der Störung
-        // scheitert: erst eine echte Antwort des Servers klärt, ob der verlorene Login ankam.
-        loginTimedOut:
-          action.result.status === 'timeout' ||
-          (state.loginTimedOut && isOutageLike(action.result.status)),
-        blockedSaid: null,
-      };
-    default:
-      return state;
-  }
+  return state;
 }
 
 function CheckIcon() {
