@@ -17,7 +17,7 @@ export const FROZEN_LIMITS = {
   'apps/web-staff/src/connectivity/connectivity.ts': { complexity: 23 },
   'apps/web-staff/src/new-order/DeliveryFields.tsx': { complexity: 45, maxLines: 231 },
   'apps/web-staff/src/new-order/ManualTotalSheet.tsx': { complexity: 25, maxLines: 181 },
-  'apps/web-staff/src/new-order/NewOrderPage.tsx': { complexity: 116, maxLines: 955 },
+  'apps/web-staff/src/new-order/NewOrderPage.tsx': { complexity: 51, maxLines: 595 },
   'apps/web-staff/src/new-order/OrderConfirmation.tsx': { maxLines: 172 },
   'apps/web-staff/src/new-order/OrderTicket.tsx': { complexity: 32 },
   'apps/web-staff/src/new-order/PositionSheet.tsx': { complexity: 26, maxLines: 485 },
