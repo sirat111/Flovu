@@ -1,6 +1,6 @@
 # AP-142 · Seite „Ändern“ entlasten
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S9)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.74 — Risiko: die Seite hat kaum eigene Tests; vor dem Schnitt wird ihr heutiges Verhalten festgehalten
 - **Epic:** AP-138
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -52,7 +52,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] 3 · Bauen — herausgelöst in drei Hooks und zwei Komponenten; bestehende Tests unverändert grün
 - [x] 4 · Prüfen — unabhängige Prüfung ohne Vorwissen: keine Verhaltensänderung, keine Blocker
 - [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
-- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -60,7 +60,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-Stand 2026-11-13, gemergt, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** unter `apps/web-staff/src/amend/` die Hooks `use-amend-submit.ts`, `use-amend-search-said.ts`, `use-amend-focus.ts` und die Komponenten `AmendItemsPanel.tsx`, `AmendTicketHead.tsx`.
 - **Größe:** längste Funktion von `AmendPage.tsx` 963 → 717 Zeilen, Komplexität 94 → 66.

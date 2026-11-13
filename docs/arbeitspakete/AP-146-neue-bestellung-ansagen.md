@@ -1,6 +1,6 @@
 # AP-146 · Neue Bestellung: Ansagen und Darstellungs-Abschnitte herauslösen
 
-- **Status:** in Arbeit
+- **Status:** fertig (geprüft)
 - **Angelegt:** 2026-11-13 · **Zuletzt geändert:** 2026-11-13
 - **Herkunft:** Auftrag Sirat (Epic AP-138, Scheibe S6)
 - **Roadmap-Schritt:** 3
@@ -8,7 +8,7 @@
 - **Phase:** Sichern
 - **Rang:** 3.78 — Notwendigkeit: zweiter Schnitt in der größten Datei der Oberfläche, dazu die Reste aus S5
 - **Epic:** AP-138
-- **In Arbeit seit:** 2026-11-13 · **Fertig am:** —
+- **In Arbeit seit:** 2026-11-13 · **Fertig am:** 2026-11-13
 
 ## Ziel
 
@@ -30,7 +30,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] In sich geschlossene Darstellungs-Abschnitte der Seite sind eigene Komponenten
 - [x] Die längste Funktion in `NewOrderPage.tsx` ist um mindestens 250 Zeilen kürzer (1412 → 1155, Komplexität 176 → 124)
 - [x] Die vermeidbaren Ausnahmen von der Lint-Regel für Effekt-Abhängigkeiten aus AP-144 sind entfernt (fünf)
-- [ ] Tests für die seltenen Fokus-Rückfälle aus AP-144 liegen vor — teilweise: zwei ergänzt; vier weitere lassen sich über die echte Oberfläche nicht auslösen, dafür bewusst kein Test
+- [ ] Tests für die seltenen Fokus-Rückfälle aus AP-144 liegen vor — teilweise: zwei ergänzt; vier weitere lassen sich über die echte Oberfläche nicht auslösen, dafür bewusst kein Test — so abgenommen (Sirat 2026-11-13)
 - [x] Kein bestehender Test wurde geändert
 - [x] Prüfkette grün (CI des Pull Requests)
 
@@ -55,7 +55,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 - [x] 3 · Bauen — herausgelöst nach `announcements.ts`, `use-draft-announcements.ts` (acht kleine Hooks) und fünf zustandslose Komponenten; fünf Lint-Ausnahmen entfernt; bestehende Tests unverändert grün
 - [x] 4 · Prüfen — unabhängige Prüfung ohne Vorwissen: keine Verhaltensänderung, keine Blocker; 143 Ende-zu-Ende-Tests der Seite grün
 - [x] 5 · Verifizieren — `pnpm check` in der CI des Pull Requests grün
-- [ ] 6 · Vorführen und Sichern — gemergt, Vorführung mit Sirat steht aus
+- [x] 6 · Vorführen und Sichern — Sirat hat die Vorführung am Tablet bestätigt am 2026-11-13
 
 ## Braucht von Sirat
 
@@ -63,7 +63,7 @@ Reine Umstrukturierung: Die App verhält sich danach genau wie vorher.
 
 ## Ergebnis
 
-Stand 2026-11-13, gemergt, Vorführung steht aus.
+Stand 2026-11-13, von Sirat bei der Vorführung bestätigt.
 
 - **Entstanden:** unter `apps/web-staff/src/new-order/` die Ansagetexte in `announcements.ts`, Zustand und Effekte der Ansagen in `use-draft-announcements.ts` (acht kleine Hooks) und die zustandslosen Komponenten `AnnouncementRegions.tsx` (Live-Regionen), `DraftNotes.tsx` (Hinweise oben), `EntryTop.tsx` (Bestellart, Schritt-Reiter), `TicketActions.tsx` (Fußleiste des Zettels), `DiscardSheet.tsx` (Rückfrage vor dem Verwerfen); 19 neue Tests.
 - **Größe:** längste Funktion von `NewOrderPage.tsx` 1412 → 1155 Zeilen, Komplexität 176 → 124.
