@@ -49,12 +49,12 @@ Geprüft wird mit Sirats Quality-Audit-System (Skill `quality-audit`, Agenten `q
 
 Alle offenen Fragen aus dem Audit und den ersten beiden Wellen an einer Stelle (Stand 2026-11-13). Einzelheiten stehen im [Verbesserungsplan](../quality/PLAN-2026-11-12.md), Abschnitt „Entscheidungen“.
 
-1. **Bestellung ändern (WS-03, Befund E1-01):** Sollen unveränderte Positionen beim Ändern eingefroren bleiben, statt neu gegen die aktuelle Karte aufgelöst zu werden? Empfehlung: ja.
-2. **Tagesabschluss (WS-06, Q50):** Was passiert mit einer Bestellung, die nach dem Abschluss des Tages angelegt wird?
+1. **Bestellung ändern (WS-03, Befund E1-01):** Sollen unveränderte Positionen beim Ändern eingefroren bleiben, statt neu gegen die aktuelle Karte aufgelöst zu werden? **Entschieden 2026-11-13: ja, eingefroren übernehmen (AP-136).**
+2. **Tagesabschluss (WS-06, Q50):** Was passiert mit einer Bestellung, die nach dem Abschluss des Tages angelegt wird? **Entschieden 2026-11-13: ablehnen (AP-137).**
 3. **Sicherung und Neustart im Piloten (WS-07, Q87):** Wo liegt der zweite Sicherungsort, und was startet den Server nach einem Absturz neu?
-4. **PIN-Sperre (Befund E4-02):** So lassen, oder Hinweis an den Inhaber bei wiederholter Sperre und 6 Ziffern für den Inhaber-PIN? ADR 0025 hat eine ansteigende Sperrzeit verworfen.
+4. **PIN-Sperre (Befund E4-02):** So lassen, oder Hinweis an den Inhaber bei wiederholter Sperre und 6 Ziffern für den Inhaber-PIN? ADR 0025 hat eine ansteigende Sperrzeit verworfen. **Entschieden 2026-11-13: so lassen.**
 5. **Übersicht lädt von selbst (WS-09, Befund E2-01):** Abruf im Takt schon jetzt, oder wie am 2026-11-05 gesagt erst mit dem KI-Modul (AP-067)?
-6. **Große Oberflächen-Dateien zerlegen (WS-11):** jetzt als Epic oder nach dem Durchstich?
+6. **Große Oberflächen-Dateien zerlegen (WS-11):** jetzt als Epic oder nach dem Durchstich? **Entschieden 2026-11-13: jetzt als Epic (AP-138).**
 7. **Fünf ADRs auf „vorgeschlagen“** (0024, 0035, 0041, 0044, 0047): je Ja oder Nein.
 8. **Inhaber-Reset (aus AP-132):** Sollen dabei auch vorher registrierte Geräte widerrufen und fremd angelegte Annahme-Personen deaktiviert werden? Heute bleibt beides bestehen.
 9. **Drossel-Werte (aus AP-133):** 120 Anmeldeversuche je Minute und Quell-Adresse, 10 je Minute für abgelehnte Betreiber-Schlüssel — bestätigen oder ändern.
