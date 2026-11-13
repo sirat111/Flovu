@@ -141,6 +141,37 @@
   color: var(--color-ink-2);
 }
 
+/* Ausdrucken im Detailblatt: Knöpfe je Exemplar, schmal untereinander */
+.print {
+  display: grid;
+  gap: var(--space-2);
+}
+.print__copies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.print__copies .btn {
+  flex: 1 1 auto;
+  padding: 0 var(--space-3);
+  white-space: normal;
+  text-align: center;
+}
+.print__notes {
+  display: grid;
+  gap: var(--space-2);
+}
+.print__notes:empty,
+.print-alerts:empty {
+  display: none;
+}
+/* Kontrastdesign: Flächen fallen weg, gesperrt bleibt so unterscheidbar. */
+@media (forced-colors: active) {
+  .print__copies .btn[aria-disabled='true'] {
+    color: GrayText;
+    border-color: GrayText;
+  }
+}
 /* Verlauf im Detailblatt */
 .history {
   display: grid;
