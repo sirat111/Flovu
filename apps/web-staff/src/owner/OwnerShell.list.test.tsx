@@ -182,9 +182,10 @@ describe('Speisekarte: Kopf der Seite', () => {
     const empty = await screen.findByRole('region', { name: 'Noch keine Artikel' });
     expect(document.querySelector('.page__sub')).toBeNull();
     const acts = empty.nextElementSibling;
-    expect(acts?.className).toBe('panel__acts');
+    if (!(acts instanceof HTMLElement)) throw new Error('no element after the empty-menu region');
+    expect(acts.className).toBe('panel__acts');
     expect(
-      within(acts as HTMLElement)
+      within(acts)
         .getAllByRole('button')
         .map((b) => b.textContent),
     ).toEqual(['Kategorien', 'Neuer Artikel']);
