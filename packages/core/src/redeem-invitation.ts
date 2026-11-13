@@ -5,6 +5,7 @@ import {
   type RedeemInvitationResult,
 } from '@fluvo/schemas';
 import type { Clock, IdSource, RandomBytes } from './deps.js';
+import { endSessionsAfterPinReset } from './end-user-sessions.js';
 import { hashPin } from './pin-hash.js';
 import { insertDevice } from './register-device.js';
 import { assertAffected } from './sql-helpers.js';
@@ -84,6 +85,9 @@ export async function redeemInvitation(
       pinUpd,
       'redeemInvitation: pin_hash konnte nicht gesetzt werden (Invariante verletzt)',
     );
+    // Der Code ist neu, also enden die bisherigen Sitzungen des Inhabers — der Zweck eines Resets. Bei
+    // der ersten Einladung gibt es noch keine. Das Geraet aus dieser Einladung hat noch keine Sitzung.
+    await endSessionsAfterPinReset(tx, found.user_id, now);
 
     await appendOrderEvent(tx, {
       type: 'invitation.redeemed',

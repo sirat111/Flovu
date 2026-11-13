@@ -134,7 +134,7 @@ export async function seedSession(
     readonly createdAt: Date;
     readonly expiresAt: Date;
     readonly endedAt?: Date | null;
-    readonly endReason?: 'replaced' | 'signed_out' | 'expired' | null;
+    readonly endReason?: 'replaced' | 'signed_out' | 'expired' | 'pin_reset' | null;
   },
 ): Promise<string> {
   const sessionId = randomUUID();

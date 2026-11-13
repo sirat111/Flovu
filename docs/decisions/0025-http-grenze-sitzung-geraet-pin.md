@@ -244,6 +244,15 @@ AP-026 ist umgesetzt, geprüft (zwei Review-Runden, 0 Blocker), verifiziert und 
 - **Rechtsfrage:** Auth-Ereignisse mit Beschäftigtenbezug (`staff.signed_in`/`auth.failed`/`auth.locked`) im 10-Jahre-GoBD-Trail — klären mit dem **Anwalt**.
 - **`endShift`** für liegengebliebene Schichten (FA-19-T6/T7) und der **Inhaber-E-Mail-Login** (löst den Betreiber-Bootstrap aus Punkt 9 ab) bleiben eigene Folge-Scheiben.
 
+## Nachtrag 2026-11-13: Sitzungen enden beim PIN-Wechsel (AP-132)
+
+Aus dem Qualitätsaudit (Befund E4-03), gebaut auf Sirats Ansage vom 2026-11-12; seine Bestätigung bei der Vorführung steht aus.
+
+- Eine Sitzung endet zusätzlich, wenn der PIN der Person neu gesetzt wird: durch `setStaffPin` oder durch das Einlösen einer Inhaber-Einladung ([ADR 0026](0026-inhaber-zugang-einladung.md)). Alle offenen Sitzungen der Person enden in derselben Transaktion wie der PIN-Wechsel, auf jedem Gerät. `end_reason` trägt dafür den vierten Wert `pin_reset` (Migration 0038).
+- `signIn` sperrt die Personenzeile mit `FOR SHARE`, damit Anmeldung und PIN-Wechsel nacheinander laufen. Sperr-Reihenfolge: Gerät → Person → Zähler → Sitzungen.
+- Unverändert: Geräte bleiben registriert, die Sperrlogik bleibt, das Einlösen erzeugt weiterhin keine Sitzung.
+- **Offen (Frage an Sirat):** Beim Inhaber-Reset bleiben vorher registrierte Geräte und vom Angreifer angelegte Annahme-Personen bestehen; der Inhaber muss sie von Hand widerrufen bzw. deaktivieren.
+
 ## Qn-Nachträge — was dieses AP beantwortet
 
 - **Q11 (Login-Details):** AP-026 beantwortet den Annahme-/Inhaber-Teil: **Gerätebindung** (Geräte-Token, Punkt 2), **Sperrschwelle/-dauer** (Punkt 4: 5 Versuche / 5 min, beide Zähler), **Gültigkeit am geteilten Tablet** (Punkt 5: eine aktive Person, 24-h-Deckel). **Offen bleibt:** QR-Token des Fahrers (ADR 0008), **Offline-Anmeldung** (FA-14/ADR 0013). Q11 wird dadurch **teilweise** beantwortet, nicht geschlossen.
