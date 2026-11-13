@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import type { PersonForDevice, SessionInfo } from '@fluvo/schemas';
+import type { SessionInfo } from '@fluvo/schemas';
 import { Shell } from './Shell';
 import { createNewOrderApi, type NewOrderApi } from './api/new-order';
 import { createOwnerClosingApi, type OwnerClosingApi } from './api/owner-closing';
@@ -13,9 +13,8 @@ import { createOwnerHoursApi, type OwnerHoursApi } from './api/owner-hours';
 import { createHealthApi, type HealthApi } from './api/health';
 import { DEFAULT_TIMEOUT_MS } from './api/http';
 import { isOffline, type ConnectionStatus } from './connectivity/connectivity';
-import { enteringOutageNoticeOf, outageNoticeOf } from './connectivity/outage-notice';
-import { SnapshotNotDeletedNote } from './connectivity/ConnectionNotes';
-import { OUTAGE_NOTE_ATTRIBUTE, OutageAnnouncer, OutageNote } from './connectivity/OutageNote';
+import { outageNoticeOf } from './connectivity/outage-notice';
+import { OutageAnnouncer } from './connectivity/OutageNote';
 import { createTransportSignal, type TransportSignal } from './connectivity/transport-signal';
 import { useConnectivity, type ConnectivityTicker } from './connectivity/use-connectivity';
 import { NO_OUTAGE_MARKS, nextOutageMarks, type OutageMarks } from './new-order/outage-marks';
@@ -25,22 +24,17 @@ import {
   useDraftsStore,
   type DraftsStore,
 } from './new-order/use-drafts-store';
-import { ActivationScreen } from './activation/ActivationScreen';
 import { isActivationPath, takeInvitationTokenFromFragment } from './activation/invitation-token';
 import { createInvitationsApi, type InvitationsApi } from './api/invitations';
-import { AreaChoice } from './area/AreaChoice';
 import {
   isOutageLike,
   type ActiveSession,
   type Action,
-  type ConnectVariant,
-  type LoadError,
-  type PinError,
   type ScreenToast,
   type SignInArea,
   type State,
 } from './app-state';
-import { enteredArea, PIN_MIN, signinReducer } from './signin-reducer';
+import { enteredArea, signinReducer } from './signin-reducer';
 import { ErrorBoundary } from './ErrorBoundary';
 import {
   createAuthApi,
@@ -57,15 +51,12 @@ import {
   type OrdersApi,
   type OutageOrdersApi,
 } from './api/orders';
-import { AlertIcon, Brand, BrandButton, NoteIcon, UserIcon } from './icons';
 import {
   clearDeviceCode,
   readDeviceCode,
   takeDeviceCodeFromFragment,
   writeDeviceCode,
 } from './device-token';
-import { NavBar, type NavPerson } from './NavBar';
-import { formatClock } from './orders/format';
 import { Toast } from './orders/Toast';
 import { loadOwnerShellChunk, OwnerArea, type LoadOwnerShell } from './owner/OwnerArea';
 import { readOrderIdFromUrl } from './orders/order-url';
@@ -83,6 +74,17 @@ import {
   WorkHoldsProvider,
   type WorkHolds,
 } from './pwa/work-holds';
+import {
+  ConfirmCodeScreen,
+  DeviceUnknownScreen,
+  SetupScreen,
+  StorageUnavailableScreen,
+} from './screens/DeviceScreens';
+import { ActivationRoute, ChoiceScreen } from './screens/EntryScreens';
+import type { PinKey } from './screens/PinPanel';
+import { SigninScreen } from './screens/SigninScreen';
+import { LOCKED_REASON, signinBlockedReason } from './screens/signin-text';
+import { EnteringScreen, LoadingScreen, StartErrorScreen } from './screens/StartScreens';
 import { systemLockClock, useSignInLocks, type LockClock } from './signin-lock';
 import {
   isOwnerAreaEntryOf,
@@ -133,35 +135,6 @@ function screenHoldsWork(state: State): boolean {
       return false;
   }
 }
-
-// Warum „Anmelden“ gerade nicht geht, als Satz; `null`, wenn es geht. Ohne Verbindung oder bei gestörtem
-// Server kann keine Anmeldung gelingen (Prototyp annahme-anmelden); die Ziffern bleiben bedienbar.
-function connectionBlockedReason(connection: ConnectionStatus): string | null {
-  if (connection === 'degraded') {
-    return 'Server gestört. Anmelden geht erst wieder, wenn der Server antwortet.';
-  }
-  return connection === 'offline'
-    ? 'Keine Verbindung. Anmelden geht erst wieder mit Internet.'
-    : null;
-}
-
-const LOCKED_REASON = 'Anmelden ist gesperrt. In 5 Minuten noch einmal versuchen.';
-
-function signinBlockedReason(
-  connection: ConnectionStatus,
-  pin: string,
-  locked: boolean,
-): string | null {
-  const offline = connectionBlockedReason(connection);
-  if (offline !== null) return offline;
-  if (locked) return LOCKED_REASON;
-  return pin.length < PIN_MIN ? `Die PIN hat mindestens ${PIN_MIN} Ziffern.` : null;
-}
-
-// Beschreibung der Überschrift auf Start-Fehler und „Anmeldung läuft“ (je nur einer zu sehen).
-const START_ERROR_DETAIL_ID = 'start-error-detail';
-const ENTERING_DETAIL_ID = 'entering-detail';
-const ENTERING_CONTEXT_ID = 'entering-context';
 
 function signinBase(
   expired: boolean,
@@ -324,108 +297,6 @@ function reducer(state: State, action: Action): State {
   }
 
   return state;
-}
-
-function CheckIcon() {
-  return (
-    <svg
-      className="icon person__check"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M5 13l4 4L19 7" />
-    </svg>
-  );
-}
-
-const PIN_ERROR_TEXT: Record<PinError, { readonly title: string; readonly detail: string }> = {
-  invalid: {
-    title: 'PIN stimmt nicht.',
-    // Die Regel, keine Restversuche: die sagt der Server bewusst nicht (ADR 0025 Punkt 8).
-    detail: 'Noch einmal eingeben. Nach 5 falschen Versuchen ist Anmelden für 5 Minuten gesperrt.',
-  },
-  locked: { title: 'Zu viele falsche Versuche.', detail: LOCKED_REASON },
-  throttled: { title: 'Zu viele Versuche.', detail: 'Einen Moment warten und erneut versuchen.' },
-  network: { title: 'Keine Verbindung.', detail: 'Anmelden geht erst wieder mit Internet.' },
-  timeout: { title: 'Das hat zu lange gedauert.', detail: 'Bitte erneut versuchen.' },
-  bad_request: { title: 'Anmelden nicht möglich.', detail: 'Bitte erneut versuchen.' },
-  error: { title: 'Etwas ist schiefgelaufen.', detail: 'Bitte erneut versuchen.' },
-};
-
-const LOAD_ERROR_TEXT: Record<LoadError, { readonly title: string; readonly detail: string }> = {
-  network: {
-    title: 'Keine Verbindung.',
-    detail: 'Die Personen ließen sich nicht laden. Mit Internet erneut versuchen.',
-  },
-  throttled: { title: 'Zu viele Versuche.', detail: 'Einen Moment warten und erneut versuchen.' },
-  timeout: {
-    title: 'Das hat zu lange gedauert.',
-    detail: 'Die Personen ließen sich nicht laden. Bitte erneut versuchen.',
-  },
-  bad_request: {
-    title: 'Etwas ist schiefgelaufen.',
-    detail: 'Die Personen ließen sich nicht laden.',
-  },
-  error: {
-    title: 'Etwas ist schiefgelaufen.',
-    detail: 'Die Personen ließen sich nicht laden.',
-  },
-};
-
-const CONNECT_TEXT: Record<ConnectVariant, { readonly title: string; readonly detail: string }> = {
-  network: {
-    title: 'Keine Verbindung.',
-    detail: 'Sobald wieder Internet da ist, erneut versuchen.',
-  },
-  timeout: {
-    title: 'Das hat zu lange gedauert.',
-    detail: 'Bitte erneut versuchen.',
-  },
-  error: { title: 'Etwas ist schiefgelaufen.', detail: 'Bitte erneut versuchen.' },
-};
-
-const FORGOT_PIN: Record<SignInArea, string> = {
-  annahme: 'PIN vergessen: Der Inhaber setzt sie neu.',
-  owner: 'PIN vergessen: fluvo schickt dir einen neuen Link.',
-};
-
-function PersonTile({
-  person,
-  selected,
-  signedIn,
-  onPick,
-}: {
-  readonly person: PersonForDevice;
-  readonly selected: boolean;
-  readonly signedIn: boolean;
-  readonly onPick: () => void;
-}) {
-  // Person wechseln bleibt auch während eines laufenden Logins möglich; ein veraltetes Ergebnis wird
-  // über die Generation verworfen (Review), statt die Auswahl zu sperren.
-  return (
-    <li>
-      <button type="button" className="person" aria-pressed={selected} onClick={onPick}>
-        <UserIcon />
-        <span className="person__name">
-          {person.display_name}
-          {person.role === 'owner' ? <small>Inhaber</small> : null}
-          {signedIn ? <small>angemeldet</small> : null}
-        </span>
-        {selected ? (
-          <>
-            <CheckIcon />
-            <span className="visually-hidden">, gewählt</span>
-          </>
-        ) : null}
-      </button>
-    </li>
-  );
 }
 
 // Die nächste Person beginnt in der Übersicht unter `/`, ohne Blatt und ohne Ansicht der vorigen.
@@ -897,7 +768,7 @@ function AppScreens({
   }, [pinPersonId, pinLocked]);
   // Gesperrt nimmt das Ziffernfeld nichts an und sagt warum, per Tipp wie per Tastatur.
   const pressPinKey = useCallback(
-    (action: { readonly type: 'digit'; readonly d: string } | { readonly type: 'del' }) => {
+    (action: PinKey) => {
       if (pinPersonId !== null && isLocked(pinPersonId)) {
         dispatch({ type: 'blocked_tap', reason: LOCKED_REASON });
         return;
@@ -1344,55 +1215,18 @@ function AppScreens({
 
   function renderScreen() {
     if (state.screen === 'loading') {
-      return (
-        <div className="app-shell">
-          <header className="appbar">
-            <Brand />
-          </header>
-          <main className="empty">
-            {/* Ohne Verbindung den Weg auf Papier schon zeigen, statt bis zum Zeitlimit zu warten. */}
-            {outage ? <OutageNote connection={connection} /> : null}
-            <p role="status" ref={loadingRef} tabIndex={-1}>
-              Einen Moment…
-            </p>
-          </main>
-        </div>
-      );
+      return <LoadingScreen connection={connection} statusRef={loadingRef} />;
     }
 
     if (state.screen === 'start_error') {
-      // Bei einer Störung der Hinweis mit dem Weg auf Papier; nach der Rückkehr startet die App selbst neu.
-      const text = notice ?? CONNECT_TEXT[state.variant];
       return (
-        <div className="app-shell">
-          <header className="appbar">
-            <Brand />
-          </header>
-          {snapshotNotDeleted ? <SnapshotNotDeletedNote /> : null}
-          <main className="empty">
-            <h1
-              key={noticeShown}
-              ref={startErrorRef}
-              tabIndex={-1}
-              aria-describedby={text.detail === null ? undefined : START_ERROR_DETAIL_ID}
-              {...(notice === null ? {} : { [OUTAGE_NOTE_ATTRIBUTE]: '' })}
-            >
-              {text.title}
-            </h1>
-            {text.detail === null ? null : <p id={START_ERROR_DETAIL_ID}>{text.detail}</p>}
-            {notice === null || notice.retryUseful ? (
-              <div className="empty__acts">
-                <button
-                  type="button"
-                  className="btn btn--primary btn--big"
-                  onClick={() => dispatch({ type: 'restart' })}
-                >
-                  Erneut versuchen
-                </button>
-              </div>
-            ) : null}
-          </main>
-        </div>
+        <StartErrorScreen
+          variant={state.variant}
+          notice={notice}
+          snapshotNotDeleted={snapshotNotDeleted}
+          headingRef={startErrorRef}
+          dispatch={dispatch}
+        />
       );
     }
 
@@ -1413,159 +1247,55 @@ function AppScreens({
     }
 
     if (state.screen === 'storage_unavailable') {
-      return (
-        <div className="app-shell">
-          <header className="appbar">
-            <Brand />
-          </header>
-          <main className="empty">
-            <h1 ref={storageRef} tabIndex={-1}>
-              Dieses Tablet kann den Code nicht dauerhaft speichern.
-            </h1>
-            <p>
-              Das geht oft im privaten Modus nicht. Das Tablet im normalen Modus öffnen oder den
-              privaten Modus beenden, dann erneut einrichten.
-            </p>
-            <div className="empty__acts">
-              <button
-                type="button"
-                className="btn btn--primary btn--big"
-                onClick={() => dispatch({ type: 'need_setup' })}
-              >
-                Erneut einrichten
-              </button>
-            </div>
-          </main>
-        </div>
-      );
+      return <StorageUnavailableScreen headingRef={storageRef} dispatch={dispatch} />;
     }
 
     if (state.screen === 'confirm_code') {
-      const incoming = state.incoming;
       return (
-        <div className="app-shell">
-          <header className="appbar">
-            <Brand />
-          </header>
-          <main className="empty">
-            <h1 ref={confirmRef} tabIndex={-1}>
-              Neuen Geräte-Code übernehmen?
-            </h1>
-            <p>
-              Dieser Link enthält einen anderen Geräte-Code als den gespeicherten. Nur übernehmen,
-              wenn das Tablet neu eingerichtet werden soll.
-            </p>
-            <div className="empty__acts">
-              <button
-                type="button"
-                className="btn btn--primary btn--big"
-                onClick={() => {
-                  if (writeDeviceCode(incoming)) dispatch({ type: 'restart' });
-                  else dispatch({ type: 'storage_unavailable' });
-                }}
-              >
-                Neuen Code übernehmen
-              </button>
-              <button
-                type="button"
-                className="btn btn--big"
-                onClick={() => dispatch({ type: 'restart' })}
-              >
-                Alten Code behalten
-              </button>
-            </div>
-          </main>
-        </div>
+        <ConfirmCodeScreen incoming={state.incoming} headingRef={confirmRef} dispatch={dispatch} />
       );
     }
 
     if (state.screen === 'setup') {
       return (
-        <div className="app-shell">
-          <header className="appbar">
-            <Brand />
-          </header>
-          <SetupScreen
-            connection={connection}
-            pendingHint={resetWhilePending}
-            emptySubmit={state.emptySubmit}
-            headingRef={setupHeadingRef}
-            onSubmit={(code) => {
-              if (writeDeviceCode(code)) dispatch({ type: 'to_choice' });
-              else dispatch({ type: 'storage_unavailable' });
-            }}
-            onEmpty={() => dispatch({ type: 'setup_empty' })}
-          />
-        </div>
+        <SetupScreen
+          connection={connection}
+          pendingHint={resetWhilePending}
+          emptySubmit={state.emptySubmit}
+          headingRef={setupHeadingRef}
+          dispatch={dispatch}
+        />
       );
     }
 
     if (state.screen === 'device_unknown') {
-      return (
-        <div className="app-shell">
-          <header className="appbar">
-            <Brand />
-          </header>
-          <main className="empty">
-            <h1 ref={deviceUnknownRef} tabIndex={-1}>
-              Dieses Tablet ist nicht als Annahme-Gerät eingerichtet.
-            </h1>
-            <ResetPendingNote shown={resetWhilePending} afterSetup={false} />
-            <p>
-              Ohne eingerichtetes Gerät geht Anmelden nicht, auch nicht mit der richtigen PIN. Der
-              Inhaber richtet das Tablet ein. Wurde es gesperrt, etwa nach einem Verlust, wird es
-              dort neu eingerichtet.
-            </p>
-          </main>
-        </div>
-      );
+      return <DeviceUnknownScreen pendingHint={resetWhilePending} headingRef={deviceUnknownRef} />;
     }
 
     if (state.screen === 'activation') {
       return (
-        <ActivationScreen
-          key={state.token ?? 'no-link'}
+        <ActivationRoute
           token={state.token}
           connection={connection}
           api={invitationsApi}
-          deviceIsSetUp={readDeviceCode() !== null}
-          onRedeemed={(deviceToken) => {
-            dropSnapshot();
-            window.history.replaceState(null, '', pathForView('orders'));
-            if (writeDeviceCode(deviceToken)) {
-              dispatch({ type: 'to_choice', toast: 'Dein Restaurant ist eingerichtet.' });
-            } else dispatch({ type: 'storage_unavailable' });
-          }}
-          onStorageUnavailable={() => {
-            window.history.replaceState(null, '', pathForView('orders'));
-            dispatch({ type: 'storage_unavailable' });
-          }}
-          onShowChoice={() => {
-            window.history.replaceState(null, '', pathForView('orders'));
-            dispatch({ type: 'to_choice' });
-          }}
+          dropSnapshot={dropSnapshot}
+          dispatch={dispatch}
         />
       );
     }
 
     if (state.screen === 'choice') {
       return (
-        <div className="app-shell">
-          {snapshotNotDeleted ? <SnapshotNotDeletedNote /> : null}
-          <AreaChoice
-            active={state.active}
-            denied={state.denied}
-            connection={connection}
-            openInputs={drafts.state.drafts.filter(draftHoldsWork).length}
-            headingRef={choiceHeadingRef}
-            deniedRef={deniedNoteRef}
-            onAnnahme={() => dispatch({ type: 'choose_annahme' })}
-            onOwner={() => dispatch({ type: 'choose_owner' })}
-            onBlocked={() =>
-              dispatch({ type: 'toast', text: connectionBlockedReason(connection) ?? '' })
-            }
-          />
-        </div>
+        <ChoiceScreen
+          active={state.active}
+          denied={state.denied}
+          connection={connection}
+          openInputs={drafts.state.drafts.filter(draftHoldsWork).length}
+          snapshotNotDeleted={snapshotNotDeleted}
+          headingRef={choiceHeadingRef}
+          deniedRef={deniedNoteRef}
+          dispatch={dispatch}
+        />
       );
     }
 
@@ -1591,69 +1321,17 @@ function AppScreens({
       );
     }
 
-    if (state.screen === 'denying') {
+    // Derselbe Bildschirm für beide Zustände, damit beim Übergang der Ladehinweis samt Fokus bleibt.
+    if (state.screen === 'entering' || state.screen === 'denying') {
       return (
-        <div className="app-shell">
-          <header className="appbar">
-            <Brand area={null} />
-          </header>
-          <main className="empty">
-            <p role="status" ref={setEnteringRef} tabIndex={-1}>
-              Anmeldung läuft…
-            </p>
-          </main>
-        </div>
-      );
-    }
-
-    if (state.screen === 'entering') {
-      const enteringNotice = enteringOutageNoticeOf(connection);
-      return (
-        <div className="app-shell">
-          <header className="appbar">
-            <Brand />
-          </header>
-          <main className="empty">
-            {state.error === null ? (
-              <p role="status" ref={setEnteringRef} tabIndex={-1}>
-                Anmeldung läuft…
-              </p>
-            ) : (
-              <>
-                <h1
-                  key={noticeShown}
-                  ref={setEnteringRef}
-                  tabIndex={-1}
-                  aria-describedby={
-                    enteringNotice === null || enteringNotice.detail === null
-                      ? ENTERING_CONTEXT_ID
-                      : `${ENTERING_CONTEXT_ID} ${ENTERING_DETAIL_ID}`
-                  }
-                  {...(enteringNotice === null ? {} : { [OUTAGE_NOTE_ATTRIBUTE]: '' })}
-                >
-                  {(enteringNotice ?? CONNECT_TEXT[state.error]).title}
-                </h1>
-                <p id={ENTERING_CONTEXT_ID}>
-                  Die Anmeldung hat geklappt, aber der Start lädt gerade nicht.
-                </p>
-                {enteringNotice === null || enteringNotice.detail === null ? null : (
-                  <p id={ENTERING_DETAIL_ID}>{enteringNotice.detail}</p>
-                )}
-                {enteringNotice === null || enteringNotice.retryUseful ? (
-                  <div className="empty__acts">
-                    <button
-                      type="button"
-                      className="btn btn--primary btn--big"
-                      onClick={() => dispatch({ type: 'retry_entering' })}
-                    >
-                      Erneut versuchen
-                    </button>
-                  </div>
-                ) : null}
-              </>
-            )}
-          </main>
-        </div>
+        <EnteringScreen
+          brandArea={state.screen === 'denying' ? null : 'Annahme'}
+          error={state.screen === 'denying' ? null : state.error}
+          connection={connection}
+          notice={notice}
+          statusRef={setEnteringRef}
+          dispatch={dispatch}
+        />
       );
     }
 
@@ -1684,256 +1362,26 @@ function AppScreens({
     }
 
     // screen === 'signin'
-    const { people, peopleError, selectedId, pin, error, expired, submitting, active, area } =
-      state;
-    // Bei „Inhaber“ stehen nur Inhaber-Personen zur Wahl: Führung, kein Recht (ADR 0050 Punkt 5).
-    const offered =
-      people === 'loading' || area === 'annahme'
-        ? people
-        : people.filter((person) => person.role === 'owner');
-    const showsNav = active !== null && area === 'annahme';
-    const selected =
-      people !== 'loading' ? (people.find((p) => p.user_id === selectedId) ?? null) : null;
-    const pinError: PinError | null = pinLocked
-      ? 'locked'
-      : error !== null && error !== 'locked' && !(signinOutage && isOutageLike(error))
-        ? error
-        : null;
-    // Ohne Verbindung oder bei gestörtem Server kann keine Anmeldung gelingen: gesperrt mit Grund
-    // (Prototyp annahme-anmelden); die Ziffern bleiben bedienbar.
-    const reason = signinBlockedReason(connection, pin, pinLocked);
-    // Ein Tipp auf das gesperrte „Anmelden“ sagte den Grund. Jeder Wechsel der Verbindung stellt ihn
-    // still: die Region bleibt bis zur nächsten Eingabe leer, weder der Grund noch sachfremd die
-    // Ziffernzahl wird von selbst erneut vorgelesen.
-    const blockedSaid = state.blockedSaid;
-    const blocked = reason !== null || submitting;
-
     return (
-      <div className={showsNav ? 'app-shell has-nav' : 'app-shell'}>
-        <header className="appbar">
-          <BrandButton
-            area={area === 'owner' ? 'Inhaber' : 'Annahme'}
-            onClick={() => dispatch({ type: 'open_choice' })}
-          />
-        </header>
-        {signinOutage ? (
-          <div className="notes">
-            <OutageNote connection={connection} noteRef={outageNoteRef} />
-          </div>
-        ) : null}
-        {active !== null ? (
-          <SwitchNotes
-            active={active}
-            noteRef={switchNoteRef}
-            onLogout={() => void logout(active.session.user.display_name, area)}
-          />
-        ) : null}
-        {snapshotNotDeleted ? <SnapshotNotDeletedNote /> : null}
-        {expired ? (
-          <div className="notes">
-            {/* Fokusziel, keine Live-Region: beides zusammen würde den Hinweis doppelt ansagen. */}
-            <div
-              className="note note--info"
-              role="group"
-              aria-labelledby="expired-note-title"
-              ref={expiredNoteRef}
-              tabIndex={-1}
-            >
-              <NoteIcon />
-              <div>
-                <b id="expired-note-title">Bitte neu anmelden.</b>
-                <span>Eine Anmeldung gilt aus Sicherheitsgründen höchstens 24 Stunden.</span>
-              </div>
-            </div>
-          </div>
-        ) : null}
-        <main className={`signin ${selectedId !== null ? 'signin--pin' : 'signin--people'}`}>
-          <h1 className="visually-hidden">Anmelden</h1>
-
-          <section className="panel panel--people" aria-labelledby="h-people">
-            <h2 id="h-people" ref={peopleHeadingRef} tabIndex={-1}>
-              {area === 'owner' ? 'Inhaber anmelden' : 'Wer arbeitet jetzt?'}
-            </h2>
-            {peopleErrorReplaced ? null : peopleError !== null ? (
-              // Benannter Bereich (aria-labelledby auf den Titel): wird beim Fokus vorgelesen (Review).
-              <div
-                className="note note--error"
-                role="group"
-                aria-labelledby="people-error-title"
-                ref={peopleErrorRef}
-                tabIndex={-1}
-              >
-                <NoteIcon />
-                <div>
-                  <b id="people-error-title">{LOAD_ERROR_TEXT[peopleError].title}</b>
-                  <span>{LOAD_ERROR_TEXT[peopleError].detail}</span>
-                </div>
-                <div className="note__acts">
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => dispatch({ type: 'retry_people' })}
-                  >
-                    Erneut versuchen
-                  </button>
-                </div>
-              </div>
-            ) : people === 'loading' ? (
-              <p role="status">Personen werden geladen…</p>
-            ) : offered === 'loading' ? null : offered.length === 0 ? (
-              <p className="panel__hint">
-                {area === 'owner'
-                  ? 'Noch kein Inhaber angelegt. fluvo richtet den Inhaber ein.'
-                  : 'Noch niemand angelegt. Der Inhaber legt jede Person mit Namen und PIN an.'}
-              </p>
-            ) : (
-              <ul className="people">
-                {offered.map((person) => (
-                  <PersonTile
-                    key={person.user_id}
-                    person={person}
-                    selected={person.user_id === selectedId}
-                    signedIn={active !== null && person.user_id === active.session.user.user_id}
-                    onPick={() => dispatch({ type: 'select', id: person.user_id })}
-                  />
-                ))}
-              </ul>
-            )}
-            <p className="panel__hint">
-              {`Den eigenen Namen antippen, dann die PIN eingeben. ${FORGOT_PIN[area]}`}
-            </p>
-          </section>
-
-          <section
-            className="panel panel--pin"
-            aria-label={selected === null ? 'PIN' : undefined}
-            aria-labelledby={selected === null ? undefined : 'h-pin'}
-          >
-            {selected === null ? (
-              <div className="pin__wait">
-                <UserIcon />
-                <b>Zuerst den eigenen Namen antippen.</b>
-                <span>Dann erscheint hier das Ziffernfeld.</span>
-              </div>
-            ) : (
-              <>
-                <div className="pin__head">
-                  <h2 id="h-pin" ref={pinHeadingRef} tabIndex={-1}>
-                    PIN für {selected.display_name}
-                  </h2>
-                  <button
-                    type="button"
-                    className="btn pin__back"
-                    onClick={() => dispatch({ type: 'unpick' })}
-                  >
-                    Andere Person
-                  </button>
-                </div>
-
-                <div className="dots" aria-hidden="true">
-                  {Array.from({ length: Math.max(PIN_MIN, pin.length) }, (_, index) => (
-                    <span key={index} className={`dot${index < pin.length ? ' dot--on' : ''}`} />
-                  ))}
-                </div>
-                {/* Dauerhafte Live-Regionen (Prototyp): Ziffernzahl höflich, Fehler als alert — nie frisch
-                  eingefügt, damit Vorleser sie zuverlässig ansagen. */}
-                <div className="visually-hidden" aria-live="polite">
-                  {state.lockOverSaid ? (
-                    'Anmelden geht wieder.'
-                  ) : blockedSaid !== null ? (
-                    blockedSaid !== 'silent' && blockedSaid.text === reason ? (
-                      <span key={blockedSaid.key}>{blockedSaid.text}</span>
-                    ) : (
-                      ''
-                    )
-                  ) : pin.length > 0 ? (
-                    `${pin.length} ${pin.length === 1 ? 'Ziffer' : 'Ziffern'} eingegeben`
-                  ) : (
-                    ''
-                  )}
-                </div>
-                <div className="visually-hidden" role="alert">
-                  {pinError !== null
-                    ? `${PIN_ERROR_TEXT[pinError].title} ${pinErrorDetail(pinError, area)}`
-                    : ''}
-                </div>
-
-                {pinError !== null ? (
-                  // Sichtbar für Sehende; die Ansage macht die dauerhafte alert-Region oben, damit der
-                  // Fehler nicht doppelt vorgelesen wird (Review).
-                  <div
-                    className="note note--error"
-                    aria-hidden="true"
-                    {...(pinError === 'locked' ? { id: 'pin-reason' } : {})}
-                  >
-                    {pinError === 'locked' ? <AlertIcon /> : <NoteIcon />}
-                    <div>
-                      <b>{PIN_ERROR_TEXT[pinError].title}</b>
-                      <span>{pinErrorDetail(pinError, area)}</span>
-                    </div>
-                  </div>
-                ) : null}
-
-                <div className="keys" role="group" aria-label="Ziffernfeld">
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
-                    <button
-                      key={digit}
-                      type="button"
-                      className="btn"
-                      aria-disabled={pinLocked ? true : undefined}
-                      onClick={() => pressPinKey({ type: 'digit', d: String(digit) })}
-                    >
-                      {digit}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="btn key--word"
-                    aria-disabled={pinLocked ? true : undefined}
-                    onClick={() => pressPinKey({ type: 'del' })}
-                  >
-                    Löschen
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    aria-disabled={pinLocked ? true : undefined}
-                    onClick={() => pressPinKey({ type: 'digit', d: '0' })}
-                  >
-                    0
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--primary key--word"
-                    aria-disabled={blocked}
-                    aria-busy={submitting}
-                    aria-describedby={!submitting && reason !== null ? 'pin-reason' : undefined}
-                    onClick={() => void submit()}
-                  >
-                    Anmelden
-                  </button>
-                </div>
-                {submitting ? (
-                  <p className="panel__hint">Anmeldung läuft…</p>
-                ) : reason !== null && reason !== LOCKED_REASON ? (
-                  <p className="panel__hint" id="pin-reason">
-                    {reason}
-                  </p>
-                ) : null}
-              </>
-            )}
-          </section>
-        </main>
-        {showsNav ? (
-          <NavBar
-            current="person"
-            person={personOf(active.session)}
-            onSwitchPerson={() => undefined}
-            onShowOrders={() => backToShell('orders')}
-            onShowToday={() => backToShell('today')}
-          />
-        ) : null}
-      </div>
+      <SigninScreen
+        state={state}
+        connection={connection}
+        pinLocked={pinLocked}
+        signinOutage={signinOutage}
+        peopleErrorReplaced={peopleErrorReplaced}
+        snapshotNotDeleted={snapshotNotDeleted}
+        outageNoteRef={outageNoteRef}
+        switchNoteRef={switchNoteRef}
+        expiredNoteRef={expiredNoteRef}
+        peopleHeadingRef={peopleHeadingRef}
+        peopleErrorRef={peopleErrorRef}
+        pinHeadingRef={pinHeadingRef}
+        dispatch={dispatch}
+        onPinKey={pressPinKey}
+        submit={submit}
+        logout={logout}
+        backToShell={backToShell}
+      />
     );
   }
 }
@@ -1941,170 +1389,4 @@ function AppScreens({
 // Der Baustein des Stands wirft vertragsgemäß nicht; tut er es doch, nur der Fehlername, nie ein Inhalt.
 function reportSnapshotError(error: unknown): void {
   console.error('outage-snapshot-error', error instanceof Error ? error.name : 'unknown');
-}
-
-function pinErrorDetail(error: PinError, area: SignInArea): string {
-  const detail = PIN_ERROR_TEXT[error].detail;
-  return error === 'locked' ? `${detail} ${FORGOT_PIN[area]}` : detail;
-}
-
-function personOf(session: SessionInfo): NavPerson {
-  return {
-    name: session.user.display_name,
-    sinceLabel: formatClock(session.signed_in_at, session.timezone),
-  };
-}
-
-// Hinweis auf dem Personenwechsel (Prototyp annahme-anmelden, Zustand „wechsel"): wer angemeldet ist,
-// was eine neue Anmeldung bewirkt, und Abmelden ohne neue Anmeldung.
-function SwitchNotes({
-  active,
-  noteRef,
-  onLogout,
-}: {
-  readonly active: ActiveSession;
-  readonly noteRef: React.RefObject<HTMLDivElement | null>;
-  readonly onLogout: () => void;
-}) {
-  const { name, sinceLabel } = personOf(active.session);
-  return (
-    <div className="notes">
-      {active.logoutError ? (
-        <div className="note note--error" role="alert">
-          <NoteIcon />
-          <div>
-            <b>Abmelden hat nicht geklappt.</b>
-            <span>{`${name} ist noch angemeldet. Bitte erneut versuchen.`}</span>
-          </div>
-        </div>
-      ) : null}
-      {/* Fokusziel, keine Live-Region: beides zusammen würde den Hinweis doppelt ansagen. */}
-      <div
-        className="note note--info"
-        role="group"
-        aria-labelledby="switch-note-title"
-        ref={noteRef}
-        tabIndex={-1}
-      >
-        <UserIcon />
-        <div>
-          <b id="switch-note-title">{`${name} ist angemeldet seit ${sinceLabel}.`}</b>
-          <span>{`Wer sich jetzt anmeldet, übernimmt das Tablet; ${name} wird abgemeldet.`}</span>
-        </div>
-        <div className="note__acts">
-          <button
-            type="button"
-            className="btn"
-            aria-busy={active.loggingOut}
-            // aria-disabled statt disabled: der Fokus bleibt auf dem Knopf, auch wenn das Abmelden
-            // scheitert; doppelte Anfragen verhindert zusätzlich die App.
-            aria-disabled={active.loggingOut ? true : undefined}
-            onClick={active.loggingOut ? undefined : onLogout}
-          >
-            {`${name} abmelden`}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// Beim Neu-Einrichten war eine Anlage unterwegs oder ungeklärt; ihre Eingabe ist mit dem Gerät verworfen.
-// Ohne Personendaten: nur, was zu tun ist — passend zum Bildschirm. Die Live-Region steht von Anfang an
-// im Baum, damit der Hinweis angesagt wird.
-function ResetPendingNote({
-  shown,
-  afterSetup,
-}: {
-  readonly shown: boolean;
-  // Einrichten-Bildschirm: der Weg führt über Einrichten und Anmelden.
-  readonly afterSetup: boolean;
-}) {
-  return (
-    <div role="status">
-      {shown ? (
-        <p className="note note--warning">
-          {afterSetup
-            ? 'Eine Bestellung war noch nicht geklärt. Nach dem Einrichten und Anmelden zuerst in der Übersicht prüfen, ob sie schon da ist — nur wenn nicht, neu aufnehmen.'
-            : 'Eine Bestellung war noch nicht geklärt. Sobald das Tablet wieder eingerichtet ist, zuerst in der Übersicht prüfen, ob sie schon da ist — nur wenn nicht, neu aufnehmen.'}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function SetupScreen({
-  connection,
-  pendingHint,
-  emptySubmit,
-  headingRef,
-  onSubmit,
-  onEmpty,
-}: {
-  readonly connection: ConnectionStatus;
-  readonly pendingHint: boolean;
-  readonly emptySubmit: boolean;
-  readonly headingRef: React.RefObject<HTMLHeadingElement | null>;
-  readonly onSubmit: (code: string) => void;
-  readonly onEmpty: () => void;
-}) {
-  const [code, setCode] = useState('');
-  useWorkHold(code !== '');
-  const inputRef = useRef<HTMLInputElement>(null);
-  return (
-    <main className="empty">
-      <h1 ref={headingRef} tabIndex={-1}>
-        Tablet einrichten
-      </h1>
-      {/* Einrichten bleibt möglich: der Code wird nur auf dem Tablet gespeichert. */}
-      {isOffline(connection) ? <OutageNote connection={connection} /> : null}
-      <ResetPendingNote shown={pendingHint} afterSetup />
-      <p>
-        Dieses Tablet ist noch nicht als Annahme-Gerät hinterlegt. Den Geräte-Code aus der
-        Einrichtung hier einfügen; danach erscheinen die Personen zum Anmelden.
-      </p>
-      <form
-        className="setup__form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const trimmed = code.trim();
-          if (trimmed.length > 0) onSubmit(trimmed);
-          else {
-            // Leeres Absenden: Feld markieren, Fokus hinein, Hinweis als Ansage (Review).
-            onEmpty();
-            inputRef.current?.focus();
-          }
-        }}
-      >
-        <div className="field">
-          <label className="field__label" htmlFor="device-code">
-            Geräte-Code
-          </label>
-          <input
-            id="device-code"
-            ref={inputRef}
-            className="field__input"
-            type="text"
-            autoComplete="off"
-            aria-invalid={emptySubmit}
-            aria-describedby="device-code-hint"
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-          />
-          <p
-            className="field__hint"
-            id="device-code-hint"
-            {...(emptySubmit ? { role: 'alert' } : {})}
-          >
-            {emptySubmit
-              ? 'Bitte den Geräte-Code einfügen.'
-              : 'Der Code wurde beim Einrichten einmal angezeigt.'}
-          </p>
-        </div>
-        <button type="submit" className="btn btn--primary btn--big">
-          Einrichten
-        </button>
-      </form>
-    </main>
-  );
 }
